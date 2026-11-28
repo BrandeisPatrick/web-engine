@@ -51,7 +51,7 @@
 // Seeded and deterministic (per building: its index and name).
 import * as THREE from 'three';
 import { RBIT } from './RoadNetwork.js';
-import { BuildingBuilder, buildingStyle, DEFAULT_BUILDING_STYLE } from './Buildings.js';
+import { BuildingBuilder, buildingStyle, facadePlan, DEFAULT_BUILDING_STYLE } from './Buildings.js';
 import { inferDescriptor, resolveDescriptor } from './BuildingDescriptors.js';
 import { TileStreamer } from './TileStreamer.js';
 import { mulberry32, hashStr, clamp } from './geom.js';
@@ -949,8 +949,10 @@ export class Storefronts {
     const rnd = mulberry32(((hashStr(String(b.n || '')) * 1e9) ^ (i * 2654435761)) >>> 0); // the builder's own seed
     const st = buildingStyle(b, F.h, F.area, rnd, { xb: F.c[0] + world.offset.x, zb: F.c[1] + world.offset.z }, this.style);
     if (st.cat === 'shed' || b.water) return K;
+    // the ground floor the builder builds: the grammar's (facadePlan: style.grammar), else a floor of h / round(h / floorH)
+    const G = st.grammar && (st.win >= 0 || st.curtain) ? facadePlan(st, F.h) : null;
     const floors = Math.max(1, Math.round(F.h / st.floorH)), fh = F.h / floors;
-    const gH = Math.max(2.8, st.groundH ?? fh);
+    const gH = Math.max(2.8, G ? G.gH : st.groundH ?? fh);
     if (F.h < 3.2) return K;
     const walls = this._streetWalls(F.outer);
     if (!walls.length) return K;
@@ -989,21 +991,33 @@ export class Storefronts {
       const mixed = /^(office|masonry|res|modern)$/.test(st.cat) && F.h < 60 && Fw.L >= 8;
       const shopsHere = (st.store || slots.some((q) => q.cat) || (mixed && !this.points.pois && R() < this.o.shops)) && Fw.L >= 3;
       const officeHere = !shopsHere && w.b - w.a >= 6 && ((/^(office|glass)$/.test(st.cat) && F.h > 14) || (k === lobbyWall && F.h > 20));
-      const lob = k === lobbyWall && w.b - w.a >= 7;
-      const lobbyW = lob ? clamp(Fw.L * 0.22, 3.6, F.h > 30 ? 6.5 : 4.6) : 0;
-      const lobbyAt = lob ? clamp(lobbyS, w.a + lobbyW / 2 + 0.7, w.b - lobbyW / 2 - 0.7) : null;
-      if (shopsHere) {
-        shopRun(K, Fw, w.a, w.b, z, R, ctx, { slots, lobbyAt, lobbyW, prewar: st.prewar || (b.sd > 0 && b.sd < 1940), h: F.h, sparse: dense && !slots.some((q) => q.cat), door: !lob && F.h > 7 && F.h < 30 && Fw.L > 11 });
-      } else if (officeHere) {
-        officeFront(K, Fw, w.a, w.b, z, R, ctx, { lobbyAt, lobbyW, h: F.h });
+      // the runs between the grammar's piers (solid corner piers, a wider one every few bays on long walls): the glass
+      // of a front never runs through a pier
+      const segs = (G ? this.probe.grammarCols(Fw, st).filter((c) => !c.pier) : [{ sa: 0, sb: Fw.L }])
+        .map((c) => [Math.max(c.sa, w.a), Math.min(c.sb, w.b)]).filter(([p, q]) => q - p > 0.8);
+      // the lobby inside one run: the one that holds lobbyS, else the widest
+      let lob = k === lobbyWall && segs.length > 0, lobbyW = 0, lobbyAt = null, lseg = null;
+      if (lob) {
+        lseg = segs.find(([p, q]) => lobbyS >= p && lobbyS <= q) || segs.reduce((p, q) => (q[1] - q[0] > p[1] - p[0] ? q : p));
+        lobbyW = Math.min(clamp(Fw.L * 0.22, 3.6, F.h > 30 ? 6.5 : 4.6), lseg[1] - lseg[0] - 1.4);
+        if (lobbyW < 3.4) { lob = false; lobbyW = 0; lseg = null; } else lobbyAt = clamp(lobbyS, lseg[0] + lobbyW / 2 + 0.7, lseg[1] - lobbyW / 2 - 0.7);
+      }
+      if (shopsHere || officeHere) {
+        segs.forEach((sg, j) => {
+          const zl = lseg === sg ? { lobbyAt, lobbyW } : { lobbyAt: null, lobbyW: 0 };
+          if (shopsHere) shopRun(K, Fw, sg[0], sg[1], z, R, ctx, { slots: slots.filter((q) => q.s >= sg[0] - 0.5 && q.s <= sg[1] + 0.5), ...zl, prewar: st.prewar || (b.sd > 0 && b.sd < 1940), h: F.h, sparse: dense && !slots.some((q) => q.cat), door: j === 0 && !lob && F.h > 7 && F.h < 30 && sg[1] - sg[0] > 11 });
+          else officeFront(K, Fw, sg[0], sg[1], z, R, ctx, { ...zl, h: F.h });
+        });
+        if (!segs.length) plainWall(K, Fw, w.a, w.b, z, R, ctx, { h: F.h });
       } else {
         // a plain street wall: base course and clutter, a lobby or an entry door, doors at map entrances
         const cuts = [];
         if (lob) {
           if (F.h > 14) { lobby(K, Fw, lobbyAt, lobbyW, z, R, ctx, { canopy: F.h > 18, hotel }); cuts.push([lobbyAt - lobbyW / 2 - 0.6, lobbyAt + lobbyW / 2 + 0.6]); }
           else { entryDoor(K, Fw, lobbyAt, z, R, ctx); cuts.push([lobbyAt - 0.9, lobbyAt + 0.9]); }
-        } else if (/^(res|masonry)$/.test(st.cat) && Fw.L > 8 && R() < 0.55) {
-          const s = clamp(w.a + (w.b - w.a) * (0.25 + 0.5 * R()), w.a + 1.2, w.b - 1.2);
+        } else if (/^(res|masonry)$/.test(st.cat) && Fw.L > 8 && segs.length && R() < 0.55) {
+          const sg = segs.reduce((p, q) => (q[1] - q[0] > p[1] - p[0] ? q : p));
+          const s = clamp(sg[0] + (sg[1] - sg[0]) * (0.25 + 0.5 * R()), sg[0] + 1.2, sg[1] - 1.2);
           entryDoor(K, Fw, s, z, R, ctx); cuts.push([s - 0.9, s + 0.9]);
         }
         for (const q of slots) if (q.door && !cuts.some(([p0, p1]) => q.s > p0 - 1 && q.s < p1 + 1)) { entryDoor(K, Fw, q.s, z, R, ctx); cuts.push([q.s - 0.9, q.s + 0.9]); }

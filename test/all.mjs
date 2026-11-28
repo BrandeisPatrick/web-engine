@@ -25,6 +25,8 @@ const SUITES = [
   // world: per-building descriptors (landmarks.json): schema, matching, every archetype / crown / plan builds, inference
   // from OSM tags, MapWorld; buildings without a descriptor pinned to what the generic builder made before
   { file: 'building-descriptors.mjs', shim: true },
+  // world: the generic builder's opt-in facade grammar (style.grammar): no new random draws, floors, bands, furniture
+  { file: 'building-grammar.mjs', shim: true },
   // world: the street level (Storefronts.js, Signage.js): shop fronts, lobbies, doors and signs per tile round the
   // camera, packed and deterministic, map POIs / entrances, the sign atlas, the buildings untouched
   { file: 'storefronts.mjs', shim: true, slow: true },

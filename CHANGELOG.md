@@ -1,6 +1,13 @@
 # Changelog
 
 ## Unreleased
+- Buildings: an opt-in facade grammar for the generic builder (`buildings.style.grammar`, on in atlanta-drive): a ground
+  floor of its own height (4.2 to 5.5 m behind shops and offices) with the window layer restarting above it, a base
+  zone in stone / precast with a water table, a top zone on 6+ floors (new ATTIC and LOUVRE window layers) under a
+  frieze, solid corner piers and wider piers on long walls; windows that differ (flats, offices and store rooms behind
+  the glass, blinds, roller shades, curtains, glazing bars, a lamp colour per building); in the near level sash frames,
+  rails, air conditioners, raised sashes and boarded windows in the one instanced window draw; more roof plant. Off,
+  every byte is as before; `test/building-grammar.mjs` checks it on.
 - World: the street level as geometry (`storefronts` plugin, `world/Storefronts.js` + `world/Signage.js`): shop fronts
   with their signs (invented names by category, or the map's real names), shutters, empty shops, service and dock
   doors, lobbies with canopies, entry doors, wall lamps and clutter on every street wall of the engine-built buildings,

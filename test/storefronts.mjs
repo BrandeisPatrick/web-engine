@@ -105,6 +105,16 @@ ok(hashBuildingMeshes(w0.group).hash === hashBuildingMeshes(w1.group).hash, 'bui
   ok(ws.storefronts.tiles.length === 0, 'skip: a game can keep buildings to itself');
 }
 
+// ---------------------------------------------------------------- the facade grammar (style.grammar): fronts between its piers
+{
+  const wg = new MapWorld({ scene: new THREE.Scene(), renderer: null, forceProcedural: true, traffic: false, streaming: false,
+    buildings: { style: { storeProb: { prewar: 0.9, other: 0.7, curtain: 0.4 }, storeDressing: false, grammar: true } }, plugins: [storefronts({ radius: 200 })] });
+  await wg.load(() => {});
+  wg.storefronts.buildNear(0, 0, 200);
+  const sg = wg.storefronts.stats();
+  ok(sg.tris > 2000 && sg.counts.shops > 5, 'grammar: shop fronts on the grammar\'s ground floors', JSON.stringify(sg.counts));
+}
+
 // ---------------------------------------------------------------- map points
 {
   // POIs on street walls (bake frame), a main entrance on one: shops there, the real name on a sign
