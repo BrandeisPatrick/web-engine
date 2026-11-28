@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { Engine, Assets, PoseInterpolator, resolveQuality, createBenchHarness } from '@vibe/engine/core';
 import { PhysicsWorld, CharacterController } from '@vibe/engine/physics';
-import { Atmosphere, PostFX, NearestLights, AirParticles, registerRenderLoaders, loadTextureManifest, loadTextureSet, softDotTexture, applyPatches, weathering } from '@vibe/engine/render';
+import { Atmosphere, PostFX, NearestLights, AirParticles, registerRenderLoaders, loadTextureManifest, loadTextureSet, softDotTexture, applyPatches, weathering, antiTile } from '@vibe/engine/render';
 import { parkCorner, groundCover, finishPerson, PersonFace } from '@vibe/engine/world';
 import { AnimationController } from '@vibe/engine/anim';
 import { CharacterInput } from '@vibe/engine/input';
@@ -69,7 +69,7 @@ async function boot() {
   // #endregion howto:lamp
   // ---- the place around the lamp (world/Scenery.js): a gravel path, a bench, a fence, boulders, trees (colliders too)
   const place = parkCorner({ physics, lamp: [lampAt.x, lampAt.z] }); scene.add(place.group);
-  applyPatches(ground.material, [groundCover({ paths: place.paths })]); // broad lush / dry / bare patches, the path
+  applyPatches(ground.material, [antiTile({ mode: Q.tier === 'mobile' ? 'offset' : 'hex' }), groundCover({ paths: place.paths })]); // no 2 m grid; lush / dry / bare patches, the path
   const air = new AirParticles({ preset: 'fireflies', budget: S.effects.particles }); scene.add(air.mesh); // fireflies over the grass (render)
 
   // ---- the character: a GLB with clips. Change the file, the height and the clip names for your own model

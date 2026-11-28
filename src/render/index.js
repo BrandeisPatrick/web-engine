@@ -59,6 +59,7 @@ export { DEFAULT_RINGS, impostorViews, bakeImpostors, createImpostorMaterial, Im
 export {
   createTimeUniforms, updateTimeUniforms, windSway, ditherFade, applyPatches, makeDepthMaterial, GLSL_IGN, GLSL_HASH,
   weathering, weatheringUniforms, weatheringAt, bakeWeathering, GLSL_WEATHERING, WEATHERING_DEFAULTS,
+  antiTile, GLSL_ANTITILE, ANTI_TILE_DEFAULTS,
 } from './MaterialPatches.js';
 export { InstancedPool } from './InstancedPool.js';
 // CPU copies of GPU data (opt-in, one-way): static geometry arrays and data / compressed texture pixels after upload

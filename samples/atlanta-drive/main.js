@@ -46,7 +46,7 @@ const Q = resolveQuality({
       shadows: { cascades: 3, kernel: 'fast', nearMapSize: 2048, farInterval: 4 }, // towers throw long shadows at this hour
       postfx: { ssr: false, volumetric: { scale: 0.25, steps: 12, maxDistance: 320, intensity: 0.4, density: 1 } },
       lights: { clustered: true, clusteredRange: 160, cutoff: 0.0025 },
-      world: { streamRadius: 1000, traffic: 90, trafficHd: { count: 3, radius: 18, midCount: 8, midRadius: 45, parked: true } },
+      world: { streamRadius: 1000, traffic: 90, trafficHd: { count: 3, radius: 18, midCount: 16, midRadius: 80, parked: true } }, // mid ring to 80 m: no 1.2k-triangle cars in the first block
       atl: { textures: 'textures', pbrSize: 1024, pedestrians: 14 },
     },
     mobile: {

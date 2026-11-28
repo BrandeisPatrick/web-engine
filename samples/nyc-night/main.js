@@ -72,7 +72,7 @@ const Q = resolveQuality({
       // cutoff: each point light ends, faded, where it stops showing (ClusteredLights): 0.45 ms a frame on square and
       // sidewalk for <= 0.012 / 255 mean (0.01 would save 0.1 ms more and take a soft far highlight off the pavement)
       lights: { clustered: true, clusteredRange: 200, cutoff: 0.0025 },
-      world: { streamRadius: 900, traffic: 110, trafficHd: { count: 3, radius: 18, midCount: 10, midRadius: 50, parked: true } },
+      world: { streamRadius: 900, traffic: 110, trafficHd: { count: 3, radius: 18, midCount: 18, midRadius: 80, parked: true } }, // mid ring to 80 m
       nyc: { pedestrians: 16, signRange: 150, cars: 16, steam: 1, textures: 'textures', pbrSize: 1024, maxScreens: 90, gpuParticles: true },
     },
     mobile: {

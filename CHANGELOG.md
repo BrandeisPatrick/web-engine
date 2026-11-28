@@ -26,6 +26,14 @@
   paces, stops, waiting at the kerb, texting and calls with a lit phone, pairs talking, smooth turns at block ends,
   walkers keep 0.6 m apart and pass side by side, glances at the car; mixer rates by distance and visibility, sun
   shadows within 30 m, more avatars loaded after the start.
+- Ground, cars and trees in more detail: the five Poly Haven sets the shore and natural-ground shader always read
+  (rock_boulder_dry, withered_grass, aerial_grass_rock, rocky_terrain_02, concrete_wall_008) now ship in
+  `nyc/textures(-512)/` and `miami/textures/` (islands, rock banks, rip-rap and seawalls drew a one-colour noise
+  stand-in), with the facade roles `wood_siding` and `roof_slate` in nyc's sets; `antiTile` (render) hex-tiles the
+  starters' grass and asphalt and the natural ground (no 2 m / 15 m grid) with a close-range detail normal; every
+  vehicle level carries baked per-vertex AO (arches, underside, cabin, gaps; `ao: false` keeps the old LOD 0 / 1
+  bytes); near broadleaf trees draw a dense level (~520 twig cards of 0.9-1.2 m with leaf normals, three variants per
+  species) within 56 m; the desktop mid traffic ring reaches 80 m in atlanta-drive and nyc-night.
 - Graphics balance: the light sources carry the picture. Measured first (software GL, 1280x720, one effect off at a
   time on nyc-night): screen-space reflections changed the frame by 0.2 to 0.5 of 255, the volumetric pass by 0.16
   to 1.6, bloom by under 0.1, the wet street by 4.5: the costly passes ran with almost nothing bright to work on,
