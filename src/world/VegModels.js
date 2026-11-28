@@ -1,6 +1,6 @@
 // Procedural tree / shrub / grass geometry for the near (full-detail) LOD. Each model is one BufferGeometry
 // getDenseVegModels(species): the dense level in front of it (broadleaf species: DENSE_VARIANTS seeded variants of
-// ~1.5-2.8k triangles, 250-480 twig cards of 0.7-1.1 m from the dense atlas; Vegetation.js draws them near the camera).
+// ~2.9k triangles, ~520 twig cards of 0.9-1.2 m from the dense atlas; Vegetation.js draws them near the camera).
 // (bark tubes + alpha-tested leaf cards share the vegetation atlas, so a species is ONE instanced draw call).
 // Attributes: position, normal, uv, color (baked AO), veg = (windWeight m, leafFlag, cardRandom, flutter).
 // Leaf-card normals are "crown normals": blended toward the crown-ellipsoid gradient so a crown of cards
@@ -265,7 +265,7 @@ function broadleafDense(o, seed) {
   const aoFn = (p) => {
     const dx = (p.x - C.x) / Rad.x, dy = (p.y - C.y) / Rad.y, dz = (p.z - C.z) / Rad.z;
     const rn = Math.sqrt(dx * dx + dy * dy + dz * dz);
-    return (0.5 + 0.5 * smooth(0.35, 1.0, rn)) * (0.78 + 0.22 * clamp01((p.y - crownBottom) / (top - crownBottom)));
+    return (0.6 + 0.4 * smooth(0.25, 1.0, rn)) * (0.8 + 0.2 * clamp01((p.y - crownBottom) / (top - crownBottom))); // as the near model's, so the hand-over keeps its tone
   };
   const windFn = (p) => o.wind * Math.pow(clamp01((p.y - o.trunkH * 0.8) / (top - o.trunkH * 0.8)), 1.3);
   const cp = { C, Rad, sph: (o.sph ?? 0.78) * 0.85, upMix: o.upMix ?? 0.12, ao: aoFn, wind: windFn };

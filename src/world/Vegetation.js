@@ -17,7 +17,7 @@
 // cross-fade with complementary screen-space dither between 150 and 185 m, so nothing pops. Near trees cast
 // alpha-tested shadows (custom depth material with the same wind); impostors don't.
 // Dense level (opt-out: `dense: false`, VegetationDefaults): within DENSE_TREE_FADE (40-56 m) the broadleaf species
-// are drawn from getDenseVegModels (twig cards of 0.7-1.1 m with a leaf normal map, ~2.4-2.8k triangles, three seeded
+// are drawn from getDenseVegModels (twig cards of 0.9-1.2 m with a leaf normal map, ~2.9k triangles, three seeded
 // variants per species, one instanced draw per species and variant), handing over to the near model with the same
 // complementary dither; re-partitioned every 8 m of camera travel.
 import * as THREE from 'three';

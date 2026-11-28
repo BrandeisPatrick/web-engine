@@ -109,6 +109,7 @@ expose state that changes through a function (`{ game: () => ({ mode, score }) }
 | Hills, a small track | `PhysicsWorld` (physics) | `new PhysicsWorld({ heightfield: (x, z) => y })`, `setSurfaceProvider(fn)` | `test/howto/recipes.js` |
 | Desktop / phone tiers | `resolveQuality` (core), `GameShell` / `QualityMenu` (ui) | `const S = resolveQuality().settings`; `new GameShell({ quality })` puts the tiers in the pause card (or `new QualityMenu({ quality })` without a shell) | starters |
 | Weathered walls and props | `applyPatches`, `weathering` (render) | `applyPatches(mat, [weathering({ grime: 0.4, streaks: 0.35 })])`; props: `weathering({ ground: 'origin' })` | HOWTO "Weathered walls and props", `samples/starter-drive/main.js` |
+| A tiling grass / asphalt texture without its grid | `applyPatches`, `antiTile` (render) | `applyPatches(ground.material, [antiTile({ mode: Q.tier === 'mobile' ? 'offset' : 'hex' })])` (all maps on the `map`'s repeat) | starters |
 | Lit clouds and a key light after sunset | `Atmosphere` (render) | `new Atmosphere({ ..., cloudStyle: 'lit', lowSunEnv: true, twilightKey: true })` | `samples/miami-drive/world.js` |
 | Leaves lit like leaves (wrap, light through, rim) | `applyFoliageLightingTo`, `buildTreeMeshes` (world) | `applyFoliageLightingTo(group, true)` or `buildTreeMeshes(p, { foliageLight: true })` | `samples/nyc-night/main.js` |
 | Facade windows with dim rooms, shades and panes that differ | `createFacadeMaterials`, `enableFacadeDetail` (world) | `enableFacadeDetail(createFacadeMaterials(...), { dimRooms: 0.22 })` | `samples/nyc-night/facades.js` |
@@ -197,6 +198,9 @@ there:
   nobody has compared them with photographs.
 
 - Touch controls (`touch: 'auto'`) are wired in both starters but have not been tested on a touch device.
+- The asset detail pass's ground photo sets, `antiTile`, the vehicles' baked AO and the dense near trees were checked in
+  software-rendered stills only (SwiftShader, 1280x720); no GPU frame time was measured for them, nor for the wider mid
+  traffic ring (80 m) in atlanta-drive and nyc-night.
 - Audio is measured, not listened to: every preset's peak, DC, loop seam and spectral band, and a ten-second mix
   (`samples/sound-check/`: no clipping, peak <= 0.85, no silent or over-loud half-second) are checked by machine, the
   car engine (`EngineAudio` on a `Gearbox`) is checked for its firing harmonics and a pitch drop at each upshift, and
