@@ -19,7 +19,8 @@
 // and the quality tiers.
 // Query: ?autostart=1, ?quality=desktop|mobile, ?t=<hours>|noon|golden|dusk|night, ?bench=1&size=WxH (window.__sample:
 // poses peachtree / park / skyline / capitol / drive), ?notraffic, ?nopeople, ?noinfer (the seeded style pick for
-// undescribed buildings), ?nolandmarks (no descriptors: the generic builder everywhere, for an A/B).
+// undescribed buildings), ?nolandmarks (no descriptors: the generic builder everywhere, for an A/B), ?nogrammar (the generic
+// builder without its facade grammar).
 import * as THREE from 'three';
 import { Engine, Assets, PoseInterpolator, createBenchHarness, readBenchParams, resolveQuality } from '@vibe/engine/core';
 import { VehicleController, Gearbox } from '@vibe/engine/physics';
@@ -94,7 +95,10 @@ async function boot() {
     buildings: {
       landmarks: params.has('nolandmarks') ? null : `${ATL}map/landmarks.json`, // what each known building is
       infer: !params.has('noinfer'),                                           // and a deduction for the rest
-      style: { oldProb: () => 0.3, victorianProb: () => 0, storeProb: { prewar: 0.8, other: 0.5, curtain: 0.4, anyType: false } },
+      style: { oldProb: () => 0.3, victorianProb: () => 0, storeProb: { prewar: 0.8, other: 0.5, curtain: 0.4, anyType: false },
+        // the facade grammar (ground floor, base / top zones, piers, windows that differ, roof plant); no window
+        // furniture on phones. ?nogrammar: the plain generic builder, for an A/B
+        grammar: params.has('nogrammar') ? false : DESK ? true : { furniture: false } },
     },
     // the city in a forest: broad-crowned street trees on every street, denser in the parks
     vegetation: { rules: [{ road: () => true, species: 'round', share: 0.9, other: 'round', radius: 34 }] },
