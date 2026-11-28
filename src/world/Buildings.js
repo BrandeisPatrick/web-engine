@@ -949,15 +949,14 @@ function buildUnitWindow(furnished) {
     const fx = (x0, x1, ox0, ox1, y, oy, z0, z1, n, pt) => Q(V(x0, y, z0, n, ox0, oy, pt), V(x1, y, z0, n, ox1, oy, pt), V(x1, y, z1, n, ox1, oy, pt), V(x0, y, z1, n, ox0, oy, pt), n);
     const fy = (x, ox, y0, y1, oy0, oy1, z0, z1, n, pt) => Q(V(x, y0, z0, n, ox, oy0, pt), V(x, y0, z1, n, ox, oy0, pt), V(x, y1, z1, n, ox, oy1, pt), V(x, y1, z0, n, ox, oy1, pt), n);
     const W = 0.06, zf = 0.06, zb = 0.012, F = [0, 0, 1];
-    // 4: sash frame: stiles (front + inner side), head (front + underside), bottom rail (front + top)
-    fq(0, 0, 0, W, 0, 1, 0, 0, zf, F, 4); fy(0, W, 0, 1, 0, 0, zb, zf, [1, 0, 0], 4);
-    fq(1, 1, -W, 0, 0, 1, 0, 0, zf, F, 4); fy(1, -W, 0, 1, 0, 0, zb, zf, [-1, 0, 0], 4);
+    // 4: sash frame: stiles, head (front + underside), bottom rail
+    fq(0, 0, 0, W, 0, 1, 0, 0, zf, F, 4); fq(1, 1, -W, 0, 0, 1, 0, 0, zf, F, 4);
     fq(0, 1, W, -W, 1, 1, -W, 0, zf, F, 4); fx(0, 1, W, -W, 1, -W, zb, zf, [0, -1, 0], 4);
-    fq(0, 1, W, -W, 0, 0, 0, W * 0.8, zf, F, 4); fx(0, 1, W, -W, 0, W * 0.8, zb, zf, [0, 1, 0], 4);
+    fq(0, 1, W, -W, 0, 0, 0, W * 0.8, zf, F, 4);
     // 5: rail at the instance's height (y 0 + flags): front, top, underside
     fq(0, 1, W, -W, 0, 0, -0.035, 0.035, 0.085, F, 5); fx(0, 1, W, -W, 0, 0.035, 0.02, 0.085, [0, 1, 0], 5); fx(0, 1, W, -W, 0, -0.035, 0.02, 0.085, [0, -1, 0], 5);
-    // 6: centre mullion: front and sides
-    fq(0.5, 0.5, -0.022, 0.022, 0, 1, W, -W, 0.05, F, 6); fy(0.5, -0.022, 0, 1, W, -W, zb, 0.05, [-1, 0, 0], 6); fy(0.5, 0.022, 0, 1, W, -W, zb, 0.05, [1, 0, 0], 6);
+    // 6: centre mullion
+    fq(0.5, 0.5, -0.022, 0.022, 0, 1, W, -W, 0.05, F, 6);
     // 7: the dark gap under a raised lower sash
     fq(0, 1, W, -W, 0, 0.4, W * 0.8, 0, 0.006, F, 7);
     // 8: air conditioner (0.66 x 0.4 m, from 6 cm inside the wall to 36 cm out): front, top, underside, sides; 10: grille
@@ -977,8 +976,8 @@ function buildUnitWindow(furnished) {
   return g;
 }
 export const UNIT_WINDOW_TRIS = 20;
-/** Triangles of the furnished window unit (style.grammar): the plain unit's 20 and the furniture parts' 44. */
-export const UNIT_WINDOW_FURNISHED_TRIS = 64;
+/** Triangles of the furnished window unit (style.grammar): the plain unit's 20 and the furniture parts' 34. */
+export const UNIT_WINDOW_FURNISHED_TRIS = 54;
 
 // window furniture (style.grammar): which openings of the near level get a sash frame, an air conditioner, a raised
 // sash or plywood (the logic of samples/nyc-night/windowkit.js, as flags of the instanced unit)
@@ -1481,7 +1480,7 @@ export class BuildingBuilder {
         // a plain plinth where the street climbs along the wall (no windows / reveals below street level)
         const gl = this.groundAt && isOuter && mh < 0.5 && !b.lod ? (s) => this.groundAt(f.ax + f.dx * s, f.az + f.dz * s) - base : null;
         const o = { gl, split: storeLayer >= 0 ? fh : null, pInfo: [-1, -1, seed, enc(st.pbr, MODE.WALLONLY)], pTint: st.tint };
-        if (G) { o.G = G; o.cols = this.grammarCols(f, st); o.rows = this.grammarRows(st, G, seed, storeLayer, flatTop, isOuter ? parapet : 0, [parPbr, parTint]); }
+        if (G) { o.G = G; o.cols = this.grammarCols(f, st, !street); o.rows = this.grammarRows(st, G, seed, storeLayer, flatTop, isOuter ? parapet : 0, [parPbr, parTint]); }
         if (st.curtain) {
           o.pInfo = [-1, -1, seed, enc(PBR.GRANITE, MODE.PLAIN)]; o.pTint = tb([0.5, 0.49, 0.48]);
           this.wallPieces(B, f, yBot, ya + (isOuter ? parapet : 0), yb + (isOuter ? parapet : 0), u0, bw, fh, [st.glassVariant, -1, seed, enc(PBR.PLAIN, MODE.CURTAIN)], st.glassTint, o);
@@ -1524,8 +1523,8 @@ export class BuildingBuilder {
       if (G) {
         // the grammar's bands: a water table on the base zone, a course under the top zone, a frieze under the cornice /
         // coping (the top zone's material, set slightly forward)
-        if (st.waterTable > 0 && G.floors >= 2 && flatTop > G.baseTop + 2) this.ledge(B, outer, G.baseTop - st.waterTable, st.waterTable, 0.09, [-1, -1, seed, enc(st.basePbr, MODE.PLAIN)], st.baseTint);
-        if (G.topY != null && !rs) this.ledge(B, outer, G.topY - 0.2, 0.24, 0.07, trimInfo, st.trimTint);
+        if (st.waterTable > 0 && G.floors >= 2 && flatTop > G.baseTop + 2) this.ledge(B, outer, G.baseTop - st.waterTable, st.waterTable, 0.09, [-1, -1, seed, enc(st.basePbr, MODE.PLAIN)], st.baseTint, true, false, 1.5);
+        if (G.topY != null && !rs) this.ledge(B, outer, G.topY - 0.2, 0.24, 0.07, trimInfo, st.trimTint, true, false, 1.5);
         if (st.frieze > 0 && !rs && G.floors >= 3) {
           // never over the top floor's windows: between their heads and the cornice, else on the parapet's face
           const lay = G.topY != null ? st.topWin : st.win, head = G.rowY(G.floors - 1) + Math.max(...WIN_RECTS[lay].map((r) => r[3])) * fh + 0.08;
@@ -1534,7 +1533,7 @@ export class BuildingBuilder {
           if (st.cornice) { y1 = flatTop - 0.25 - corniceP * 0.9; y0 = Math.max(head, y1 - st.frieze); }
           else if (parapet > 0) { y0 = flatTop + 0.05; y1 = flatTop + Math.min(st.frieze, parapet - 0.15); }
           else { y1 = flatTop - 0.35; y0 = Math.max(head, y1 - st.frieze); }
-          if (y1 - y0 > 0.15) this.ledge(B, outer, y0, y1 - y0, 0.05, fInfo, fTint);
+          if (y1 - y0 > 0.15) this.ledge(B, outer, y0, y1 - y0, 0.05, fInfo, fTint, false, true, 1.5);
         }
       }
       if (st.curtain && !rs && h > 40) this.ledge(B, outer, flatTop - 1.2, 1.2, 0.04, [-1, -1, seed, enc(PBR.PLAIN, MODE.PLAIN)], tb([0.6, 0.62, 0.64]));
@@ -1651,11 +1650,12 @@ export class BuildingBuilder {
   // ---------------------------------------------------------------- facade grammar (style.grammar)
   /**
    * The columns of a wall under the grammar: solid end piers at the corners, the bays between them in groups of
-   * st.pierEvery split by wider piers on walls over 30 m. [{ sa, sb, pier } | { sa, sb, nb, bw }] along the wall.
+   * st.pierEvery split by wider piers on walls over 30 m (plain: one column, the walls off the street).
+   * [{ sa, sb, pier } | { sa, sb, nb, bw }] along the wall.
    */
-  grammarCols(f, st) {
+  grammarCols(f, st, plain = false) {
     const L = f.L, bayW = st.bayW, ep = st.endPier || 0;
-    if (!ep || L < 2 * ep + 1.5 * bayW) {
+    if (plain || !ep || L < 2 * ep + 1.5 * bayW) {
       const nb = L >= 0.6 * bayW ? Math.max(1, Math.round(L / bayW)) : L / bayW;
       return [{ sa: 0, sb: L, nb, bw: L / nb }];
     }
@@ -1910,17 +1910,17 @@ export class BuildingBuilder {
     }
   }
   /** Thin projecting band (string course / fascia): front + top + bottom. */
-  ledge(buf, outer, y, hgt, proj, info, tint) {
+  ledge(buf, outer, y, hgt, proj, info, tint, top = true, bottom = true, minLen = 0.05) {
     const off = offsetRing(outer, proj);
     const n = outer.length;
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n, a = outer[i], b = outer[j], oa = off[i], ob = off[j];
       const ex = ob[0] - oa[0], ez = ob[1] - oa[1], El = Math.hypot(ex, ez);
-      if (El < 0.05) continue;
+      if (El < minLen) continue;
       const nx = ez / El, nz = -ex / El;
       buf.q([[oa[0], y, oa[1]], [ob[0], y, ob[1]], [ob[0], y + hgt, ob[1]], [oa[0], y + hgt, oa[1]]], [nx, 0, nz], info, tint);
-      buf.q([[a[0], y + hgt, a[1]], [b[0], y + hgt, b[1]], [ob[0], y + hgt, ob[1]], [oa[0], y + hgt, oa[1]]], [0, 1, 0], info, tint);
-      buf.q([[a[0], y, a[1]], [b[0], y, b[1]], [ob[0], y, ob[1]], [oa[0], y, oa[1]]], [0, -1, 0], info, tint);
+      if (top) buf.q([[a[0], y + hgt, a[1]], [b[0], y + hgt, b[1]], [ob[0], y + hgt, ob[1]], [oa[0], y + hgt, oa[1]]], [0, 1, 0], info, tint);
+      if (bottom) buf.q([[a[0], y, a[1]], [b[0], y, b[1]], [ob[0], y, ob[1]], [oa[0], y, oa[1]]], [0, -1, 0], info, tint);
     }
   }
   /** Classical cornice: soffit, bed moulding (sloped), fascia, top. */
@@ -2343,7 +2343,7 @@ export class BuildingBuilder {
     };
     const grey = tb([0.66, 0.67, 0.68]), dark = tb([0.3, 0.31, 0.32]), tar = [-1, -1, seed, enc(PBR.ROOF_TAR, MODE.PLAIN)];
     // roof hatches (a curb and a lid)
-    const nHatch = area > 150 ? 1 + (area > 1200 && rr() < 0.5 ? 1 : 0) : 0;
+    const nHatch = area > 300 ? 1 + (area > 1500 && rr() < 0.5 ? 1 : 0) : 0;
     for (let i = 0; i < nHatch; i++) {
       const p = place(0.6, 0.6);
       if (p) { this.box(buf, p[0], p[1], y, 1.0, 1.0, 0.55, ang, o.metalInfo, grey); this.box(buf, p[0], p[1], y + 0.55, 1.2, 1.2, 0.08, ang, o.plainInfo, dark); }
@@ -2354,7 +2354,7 @@ export class BuildingBuilder {
       if (p) this.box(buf, p[0], p[1], y, w, d, hh, ang, o.wallInfo, o.wallTint, tar, st.roofTint);
     }
     // duct runs on sleepers, along or across the roof, a riser at one end
-    const nD = area > 300 ? Math.min(3, 1 + Math.floor(area / 1500)) : 0;
+    const nD = area > 500 ? Math.min(3, 1 + Math.floor(area / 2000)) : 0;
     for (let i = 0; i < nD; i++) {
       const len = 4 + rr() * 10, along = rr() < 0.6, w = 0.6 + rr() * 0.3, sx = along ? len : w, sz = along ? w : len;
       const p = place(sx / 2, sz / 2);

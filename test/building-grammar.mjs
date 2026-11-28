@@ -112,6 +112,8 @@ const build = (style) => {
   ok(ha.hash !== hp.hash && a.bb.stats.baseTris > plain.bb.stats.baseTris, 'the grammar changes the generic buildings (base buffers gain bands, piers, ledges, roof plant)');
   ok(a.bb.stats.baseTris < plain.bb.stats.baseTris * 1.6, 'the grammar costs under 60 % more base triangles on the tagged set', `${a.bb.stats.baseTris} vs ${plain.bb.stats.baseTris}`);
   ok(a.bb.stats.windowTris === a.bb.stats.windows * UNIT_WINDOW_FURNISHED_TRIS && plain.bb.stats.windowTris === plain.bb.stats.windows * UNIT_WINDOW_TRIS, 'the near level draws the furnished window unit under the grammar');
+  const unitTris = (bb) => { let t = 0; group(bb).traverse((m) => { if (m.isMesh && m.name === 'building-windows' && !t) t = m.geometry.index.count / 3; }); return t; };
+  ok(unitTris(a.bb) === UNIT_WINDOW_FURNISHED_TRIS && unitTris(plain.bb) === UNIT_WINDOW_TRIS, 'the window units have the triangles their constants say', `${unitTris(a.bb)} ${unitTris(plain.bb)}`);
 }
 
 // one building: a 34 m office with a shop front on every wall (streetAt everywhere), 44 x 20 m
