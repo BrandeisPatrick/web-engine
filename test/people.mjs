@@ -1,15 +1,22 @@
 // Headless checks for the people helpers (src/world/People.js), the people baker's image code (tools/bake-people.mjs)
 // and the baked files (samples/public/people/*.glb): smooth normals keep hard edges, flat-coloured parts merge into
 // one skinned mesh, finishPerson fits / lights / bounds a model and gives a person its own cloth colours, the light
-// patch finds its anchors in this three.js, contact shadows follow the feet, and every baked person stays inside the
-// budget (triangles, joints, draw calls, bytes) with its clips, speeds and licence notice. No browser.
+// patch finds its anchors in this three.js (also for the packed normal / roughness map), contact shadows follow the
+// feet, the bake's normal maps are OpenGL-green and its roughness is sane, every baked person stays inside the budget
+// (triangles, joints, draw calls, bytes) with its facial bones, clips, speeds and licence notice, the clip libraries fit
+// a person with the feet on the ground, PersonFace turns the head and eyes, blinks and talks, and the sidewalk crowd
+// (samples/nyc-night/pedestrians.js, on the real files) has its roles, keeps people apart and never flips round in one
+// frame. No browser (the GLBs are read without their images).
 // Run: node test/people.mjs
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
-import { finishPerson, personLight, personVariety, clothMatrix, smoothNormals, mergePersonParts, ContactShadows, DEFAULT_PERSON_LIGHT } from '../src/world/People.js';
-import { PEOPLE, CLIPS, decodeTga, resizeImage, encodePng } from '../tools/bake-people.mjs';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { finishPerson, personLight, personVariety, clothMatrix, smoothNormals, mergePersonParts, ContactShadows, DEFAULT_PERSON_LIGHT, personClips, PersonFace, BLINK_OFFSET } from '../src/world/People.js';
+import { roadStyle } from '../src/world/RoadNetwork.js';
+import { PEOPLE, CLIPS, LIBRARY, decodeTga, resizeImage, encodePng, normalRoughness, specToRoughness, normalConvention } from '../tools/bake-people.mjs';
 
 let failures = 0;
 function check(name, ok, detail = '') {
@@ -211,39 +218,205 @@ function figure({ h = 2, parts = 1, masked = false, textured = false, scale = 1 
   check('png: signature, header, the rows inflate', png.readUInt32BE(0) === 0x89504e47 && ihdr && png.readUInt32BE(16) === 4 && png.readUInt32BE(20) === 4 && raw.length === 4 * (4 * 4 + 1));
 }
 
-// ---- the baked people
+// ---- the baker's normal / roughness maps
 {
-  const dir = here('../samples/public/people/');
+  // a height field and its normal map in the OpenGL convention (+Y up the image): n = normalize(-dh/dx, +dh/drow, 1)
+  const W = 64, H = 64, h = (x, y) => Math.sin(x / 5) * Math.cos(y / 7) * 3 + Math.sin((x + y) / 9) * 2;
+  const gl = { width: W, height: H, data: new Uint8Array(W * H * 4) }, dx = { width: W, height: H, data: new Uint8Array(W * H * 4) };
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const a = -(h(x + 1, y) - h(x - 1, y)) / 2, b = (h(x, y + 1) - h(x, y - 1)) / 2, l = Math.hypot(a, b, 1), o = (y * W + x) * 4;
+    gl.data.set([Math.round((a / l * 0.5 + 0.5) * 255), Math.round((b / l * 0.5 + 0.5) * 255), Math.round((1 / l * 0.5 + 0.5) * 255), 255], o);
+    dx.data.set([gl.data[o], 255 - gl.data[o + 1], gl.data[o + 2], 255], o);
+  }
+  const cg = normalConvention(gl), cd = normalConvention(dx);
+  check('normals: an OpenGL map is curl-free in the OpenGL reading, a DirectX one in its own', cg.opengl * 5 < cg.directx && cd.directx * 5 < cd.opengl, `${cg.opengl.toExponential(1)} / ${cg.directx.toExponential(1)}; ${cd.opengl.toExponential(1)} / ${cd.directx.toExponential(1)}`);
+  check('roughness: cloth and skin matte, leather satin, eyes and teeth glossy, within [0.08, 0.92]', near(specToRoughness(0), 0.92) && specToRoughness(10) > 0.85 && specToRoughness(30) > 0.85 && specToRoughness(100) > 0.4 && specToRoughness(100) < 0.6 && specToRoughness(220) < 0.12 && near(specToRoughness(255), 0.08),
+    [0, 10, 30, 100, 220].map((s) => specToRoughness(s).toFixed(2)).join(' '));
+  const flat = { width: 4, height: 4, data: new Uint8Array(64).fill(255).map((v, i) => [128, 128, 255, 255][i % 4]) };
+  const spec = { width: 4, height: 4, data: new Uint8Array(64).map((v, i) => (i % 4 === 3 ? 255 : 220)) };
+  const nr = normalRoughness(flat, spec, 2, 2);
+  check('normal / roughness: a flat normal stays flat, B is the roughness', nr.width === 2 && Math.abs(nr.data[0] - 128) <= 1 && Math.abs(nr.data[1] - 128) <= 1 && near(nr.data[2] / 255, specToRoughness(220), 0.01), Array.from(nr.data.slice(0, 4)).join(' '));
+  // a downsample of normals that disagree (a fine fold) is rougher than its texels
+  const folds = { width: 2, height: 1, data: Uint8Array.from([230, 128, 168, 255, 26, 128, 168, 255]) };
+  const rf = normalRoughness(folds, null, 1, 1);
+  check('normal / roughness: disagreeing normals in one texel make it rougher (no sparkle)', rf.data[2] / 255 > specToRoughness(0) - 0.001 && Math.abs(rf.data[0] - 128) <= 1, Array.from(rf.data).join(' '));
+  check('normal / roughness: padding (black) reads as flat', normalRoughness({ width: 1, height: 1, data: Uint8Array.from([0, 0, 0, 255]) }, null, 1, 1).data[0] === 128);
+}
+
+// ---- the light patch with the packed normal / roughness map
+{
+  const mat = new THREE.MeshStandardMaterial({ normalMap: new THREE.Texture() }); mat.userData.people = { normalRoughness: true };
+  const U = personLight(mat, true, { mask: true });
+  const sh = { uniforms: {}, vertexShader: THREE.ShaderLib.physical.vertexShader, fragmentShader: THREE.ShaderLib.physical.fragmentShader };
+  const warn = console.warn; let warned = ''; console.warn = (m) => { warned = String(m); };
+  mat.onBeforeCompile(sh, null);
+  console.warn = warn;
+  check('packed normals: the bake\'s extras switch them on, no missing anchor', !!U && mat.defines.PEOPLE_NR === '' && warned === '', warned);
+  check('packed normals: roughness from B and the normal\'s z rebuilt, inside the chunks', sh.fragmentShader.includes('roughnessFactor *= pNR.b') && sh.fragmentShader.includes('mapN.z = sqrt') && !sh.fragmentShader.includes('#include <roughnessmap_fragment>') && !sh.fragmentShader.includes('#include <normal_fragment_maps>'));
+  check('packed normals: a program of their own', mat.customProgramCacheKey().includes('-nr'));
+  const plain = new THREE.MeshStandardMaterial(); personLight(plain);
+  check('packed normals: off for other materials', !('PEOPLE_NR' in plain.defines) && !plain.customProgramCacheKey().includes('-nr'));
+}
+
+// ---- the baked people
+const DIR = here('../samples/public/people/');
+/** A GLB without its images (Node has no image decoder), parsed by three's GLTFLoader. */
+async function loadGlb(file) {
+  const buf = fs.readFileSync(DIR + file), jl = buf.readUInt32LE(12), json = JSON.parse(buf.subarray(20, 20 + jl).toString('utf8'));
+  delete json.images; delete json.textures; delete json.samplers;
+  for (const m of json.materials || []) { if (m.pbrMetallicRoughness) delete m.pbrMetallicRoughness.baseColorTexture; delete m.normalTexture; }
+  let js = Buffer.from(JSON.stringify(json)); js = Buffer.concat([js, Buffer.alloc((4 - (js.length % 4)) % 4, 0x20)]);
+  const rest = buf.subarray(20 + jl), head = Buffer.alloc(20);
+  head.writeUInt32LE(0x46546c67, 0); head.writeUInt32LE(2, 4); head.writeUInt32LE(20 + js.length + rest.length, 8); head.writeUInt32LE(js.length, 12); head.writeUInt32LE(0x4e4f534a, 16);
+  const out = Buffer.concat([head, js, rest]);
+  const gltf = await new Promise((res, rej) => new GLTFLoader().parse(out.buffer.slice(out.byteOffset, out.byteOffset + out.byteLength), '', res, rej));
+  // stand-ins for the maps (finishPerson merges untextured parts)
+  gltf.scene.traverse((o) => { if (o.isMesh) o.material.map = new THREE.Texture(); });
+  return gltf;
+}
+{
+  const dir = DIR;
   const files = fs.readdirSync(dir).filter((f) => f.endsWith('.glb')).sort();
-  check('baked: one file per person of the baker\'s list', files.join() === PEOPLE.map((p) => `${p.id}.glb`).sort().join(), files.join(' '));
+  const libs = ['clips-m.glb', 'clips-f.glb'];
+  check('baked: one file per person of the baker\'s list, and the two clip libraries', files.join() === [...PEOPLE.map((p) => `${p.id}.glb`), ...libs].sort().join(), files.join(' '));
   const credits = fs.readFileSync(dir + 'CREDITS.md', 'utf8'), licence = fs.readFileSync(dir + 'LICENSE-Rocketbox.md', 'utf8');
   check('baked: the licence text ships next to the files', licence.includes('MIT License') && licence.includes('Copyright (c) 2020 Microsoft') && licence.includes('Permission is hereby granted'));
   const game = fs.readFileSync(here('../samples/nyc-night/pedestrians.js'), 'utf8'), list = /export const PEOPLE = \[([^\]]+)\]/.exec(game);
   const ids = list ? list[1].split(',').map((s) => s.trim().replace(/'/g, '')) : [];
   check('baked: the demo\'s list names files that exist', ids.length > 0 && ids.every((id) => files.includes(`${id}.glb`)), ids.join(' '));
   let total = 0;
-  for (const f of files) {
+  for (const f of files.filter((x) => !libs.includes(x))) {
     const b = fs.readFileSync(dir + f), j = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString('utf8'));
     total += b.length;
     const prims = j.meshes.flatMap((m) => m.primitives), tris = prims.reduce((s, p) => s + j.accessors[p.indices].count / 3, 0);
     const person = (j.scenes[0].extras || {}).person || {}, clips = j.animations.map((a) => a.name);
     const pos = j.accessors[prims[0].attributes.POSITION];
+    const names = j.nodes.map((n) => n.name), face = ['LEye', 'REye', 'LEyeBlinkTop', 'REyeBlinkTop', 'MJaw'].filter((n) => !names.includes(`Bip01_${n}`));
     const problems = [];
     if (b.readUInt32LE(0) !== 0x46546c67 || b.readUInt32LE(8) !== b.length) problems.push('not a whole GLB');
-    if (b.length > 1.2e6) problems.push(`${b.length} bytes`);
+    if (b.length > 1.25e6) problems.push(`${b.length} bytes`);
     if (prims.length > 2) problems.push(`${prims.length} primitives`);
     if (tris > 15000 || tris < 3000) problems.push(`${tris} triangles`);
     if (j.skins.length !== 1 || j.skins[0].joints.length > 64) problems.push(`${j.skins[0].joints.length} joints`);
+    if (face.length) problems.push(`no facial bones ${face}`);
     if (Object.keys(CLIPS).some((c) => !clips.includes(c))) problems.push(`clips ${clips}`);
     if (!(person.speed && person.speed.Walk > 1 && person.speed.Walk < 1.8 && person.speed.Run > 4 && person.speed.Idle === 0)) problems.push(`speeds ${JSON.stringify(person.speed)}`);
     if (!(person.height > 1.5 && person.height < 2 && near(pos.max[1] - pos.min[1], person.height, 0.02) && Math.abs(pos.min[1]) < 0.01)) problems.push(`height ${person.height}, y ${pos.min[1]} .. ${pos.max[1]}`);
+    if (!(person.legs > 0.6 && person.legs < 1 && /^[mf]$/.test(person.sex) && Object.keys(person.floor || {}).length >= Object.keys(LIBRARY).length - 1)) problems.push(`legs / sex / floors ${person.legs} ${person.sex} ${Object.keys(person.floor || {}).length}`);
     if (prims[0].attributes._PEOPLE === undefined || prims[0].attributes.COLOR_0 !== undefined) problems.push('mask attribute');
     if (!/MIT License/.test(j.asset.copyright) || !/Microsoft/.test(j.asset.copyright)) problems.push('copyright');
-    if (j.materials.length !== prims.length || j.images.length !== prims.length) problems.push('one material and one image per primitive');
+    const body = j.materials[0];
+    if (j.materials.length !== prims.length || j.images.length !== prims.length + 1) problems.push('one material per primitive, a colour and a normal image for the body');
+    if (!(body.normalTexture && body.extras && body.extras.people && body.extras.people.normalRoughness && body.pbrMetallicRoughness.roughnessFactor === 1)) problems.push('packed normal / roughness map');
     if (!credits.includes(`\`${f}\``)) problems.push('not in CREDITS.md');
-    check(`baked: ${f}`, problems.length === 0, problems.length ? problems.join('; ') : `${b.length} bytes, ${tris} triangles, ${prims.length} draw(s), ${j.skins[0].joints.length} joints, walk ${person.speed.Walk} m/s`);
+    check(`baked: ${f}`, problems.length === 0, problems.length ? problems.join('; ') : `${(b.length / 1e6).toFixed(2)} MB, ${tris} triangles, ${prims.length} draw(s), ${j.skins[0].joints.length} joints, walk ${person.speed.Walk} m/s`);
   }
-  check('baked: the set stays small', total < 7e6, `${(total / 1e6).toFixed(2)} MB in ${files.length} files`);
+  for (const f of libs) {
+    const b = fs.readFileSync(dir + f), j = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString('utf8'));
+    total += b.length;
+    const info = (j.scenes[0].extras || {}).peopleClips || {}, clips = j.animations.map((a) => a.name);
+    const walks = j.animations.filter((a) => /^Walk/.test(a.name));
+    const problems = [];
+    if (j.meshes) problems.push('has a mesh');
+    if (Object.keys(LIBRARY).some((c) => !clips.includes(c))) problems.push(`clips ${clips}`);
+    if (!(info.legs > 0.6 && info.root === 'Bip01' && info.sex === f[6])) problems.push(`extras ${JSON.stringify(info)}`);
+    if (!walks.every((a) => a.extras.speed > 0.5 && a.extras.speed < 2)) problems.push(`walk speeds ${walks.map((a) => a.extras.speed)}`);
+    if (b.length > 0.8e6) problems.push(`${b.length} bytes`);
+    if (!credits.includes(`\`${f}\``)) problems.push('not in CREDITS.md');
+    check(`baked: ${f}`, problems.length === 0, problems.length ? problems.join('; ') : `${(b.length / 1e6).toFixed(2)} MB, ${clips.length} clips, walks ${walks.map((a) => a.extras.speed).join(' ')} m/s`);
+  }
+  check('baked: the set stays within 30 MB', total < 30e6, `${(total / 1e6).toFixed(2)} MB in ${files.length} files`);
+}
+
+// ---- library clips fitted to a person; a face that lives (real files, without their images)
+{
+  const man = await loadGlb('man-grey-jacket.glb'), woman = await loadGlb('woman-leather-jacket.glb'), lib = await loadGlb('clips-m.glb');
+  const clips = personClips(man, lib), info = man.scene.userData.person;
+  check('personClips: every library clip, cached per person and library', clips.length === lib.animations.length && personClips(man, lib) === clips && personClips(woman, lib) !== clips);
+  const walk = clips.find((c) => c.name === 'WalkCasual'), src = lib.animations.find((c) => c.name === 'WalkCasual');
+  const k = info.legs / lib.scene.userData.peopleClips.legs;
+  check('personClips: the speed scales with the legs', near(walk.userData.speed, src.userData.speed * k, 1e-6), `${src.userData.speed} -> ${walk.userData.speed.toFixed(3)} m/s`);
+  // feet on the ground: the lowest foot bone over each clip sits where it sits in the person's own idle (the ankle)
+  const footLow = (clip) => {
+    const m = SkeletonUtils.clone(man.scene), mixer = new THREE.AnimationMixer(m), a = mixer.clipAction(clip); a.play();
+    const feet = []; m.traverse((o) => { if (o.isBone && /Foot$/.test(o.name)) feet.push(o); });
+    let low = Infinity; const v = new THREE.Vector3();
+    for (let t = 0; t <= clip.duration; t += clip.duration / 24) { mixer.setTime(t); m.updateMatrixWorld(true); for (const f of feet) low = Math.min(low, v.setFromMatrixPosition(f.matrixWorld).y); }
+    return low;
+  };
+  const ref = footLow(man.animations.find((c) => c.name === 'Idle'));
+  const off = ['WalkCasual', 'Wait', 'Talk', 'Texting'].map((n) => [n, footLow(clips.find((c) => c.name === n)) - ref]);
+  check('personClips: the feet stay on the ground in the library clips (within 4 cm of the own idle)', off.every(([, d]) => Math.abs(d) < 0.04), off.map(([n, d]) => `${n} ${(d * 100).toFixed(1)} cm`).join(', '));
+  check('personClips: nothing without the bake\'s extras', personClips({ scene: new THREE.Group() }, lib).length === 0 && personClips(man, { scene: new THREE.Group(), animations: [] }).length === 0);
+
+  // the face: on a posed clone, a target to the person's left and up turns the head there and the eyes lead
+  const model = SkeletonUtils.clone(man.scene), holder = new THREE.Group().add(model);
+  holder.rotation.y = 0.4; holder.position.set(3, 0, -2); holder.updateMatrixWorld(true);
+  const mixer = new THREE.AnimationMixer(model); mixer.clipAction(man.animations.find((c) => c.name === 'Idle')).play(); mixer.update(0.5);
+  const face = new PersonFace(model, { rand: rng(3) });
+  const headFwd = () => { model.updateMatrixWorld(true); const q = face.head.getWorldQuaternion(new THREE.Quaternion()); return face._headFwd.clone().applyQuaternion(q); };
+  const before = headFwd();
+  const target = new THREE.Vector3(1.2, 1.6, 1.4).applyMatrix4(model.matrixWorld); // in front, to the left (+x of the person)
+  for (let i = 0; i < 60; i++) { mixer.update(1 / 30); face.update(1 / 30, target); }
+  const after = headFwd(), want = target.clone().sub(face.head.getWorldPosition(new THREE.Vector3())).normalize();
+  check('face: the head turns toward a target in front', after.dot(want) > before.dot(want) + 0.1, `cos to target ${before.dot(want).toFixed(2)} -> ${after.dot(want).toFixed(2)}`);
+  const eyeFwd = () => { const q = face.eyes[0].getWorldQuaternion(new THREE.Quaternion()); return face._eyeFwd[0].clone().applyQuaternion(q); };
+  check('face: the eyes look nearer the target than the head', eyeFwd().dot(want) > after.dot(want) && eyeFwd().dot(want) > 0.9, `eye cos ${eyeFwd().dot(want).toFixed(3)}`);
+  // no mixer update between two face updates: the turn is not added twice
+  const q0 = face.head.quaternion.clone().normalize(), y0 = face.yaw; face.update(1 / 30, target); face.update(1 / 30, target);
+  check('face: without a mixer update the head turn is not added again', face.head.quaternion.angleTo(q0) < 0.02, `${face.head.quaternion.angleTo(q0).toFixed(4)} rad, yaw ${y0.toFixed(3)} -> ${face.yaw.toFixed(3)}`);
+  // behind the person: ignored, the head goes back to the clip's
+  const behind = new THREE.Vector3(0, 1.6, -3).applyMatrix4(model.matrixWorld);
+  for (let i = 0; i < 90; i++) { mixer.update(1 / 30); face.update(1 / 30, behind); }
+  check('face: a target behind is ignored', Math.abs(face.yaw) < 0.05 && Math.abs(face.pitch) < 0.05, `yaw ${face.yaw.toFixed(3)}`);
+  // blinks: within 8 s the top lids move down by the blink offset and come back
+  let closed = 0, lidMax = 0; const li = face.lids.findIndex(([, w]) => w === 'top'), lid = face.lids[li][0], rest = face._lidRest[li];
+  for (let i = 0; i < 240; i++) { mixer.update(1 / 30); face.update(1 / 30, null); const d = lid.position.distanceTo(rest); lidMax = Math.max(lidMax, d); if (face.blink > 0.9) closed++; }
+  const full = Math.hypot(...BLINK_OFFSET.top);
+  check('face: blinks (a top lid moves by the blink offset, briefly)', lidMax > full * 0.85 && closed > 0 && closed < 40, `lid ${(lidMax * 1000).toFixed(1)} mm of ${(full * 1000).toFixed(1)}, closed ${closed} of 240 frames`);
+  let jawOpen = 0; for (let i = 0; i < 60; i++) { face.update(1 / 30, null, { talk: 1 }); jawOpen = Math.max(jawOpen, face.jaw.quaternion.angleTo(face._jawRest)); }
+  face.rest();
+  check('face: talking opens the jaw; rest() puts eyes, lids and jaw back', jawOpen > 0.005 && face.jaw.quaternion.equals(face._jawRest) && lid.position.equals(rest) && face.eyes[0].quaternion.equals(face._eyeRest[0]), `jaw ${(jawOpen * 180 / Math.PI).toFixed(1)} deg`);
+}
+
+// ---- the sidewalk crowd (samples/nyc-night/pedestrians.js) on a straight avenue: roles, separation, smooth turns
+{
+  const { Pedestrians, PEOPLE: IDS } = await import('../samples/nyc-night/pedestrians.js');
+  const sources = await Promise.all(['man-grey-jacket.glb', 'woman-leather-jacket.glb', 'man-blazer.glb', 'woman-blazer.glb', 'clips-m.glb', 'clips-f.glb'].map(async (f) => ({ gltf: await loadGlb(f) })));
+  const world = { data: { roads: [{ c: 'primary', p: [[0, 0], [0, -60]] }, { c: 'primary', p: [[0, -60], [0, -120]] }] }, getGroundHeight: () => 0 };
+  const scene = new THREE.Scene();
+  const peds = new Pedestrians({ scene, world, sources, count: 24, center: { x: 0, z: -60 }, radius: 400, seed: 5, keep: 400 });
+  const roles = {}; for (const p of peds.people) roles[p.role] = (roles[p.role] || 0) + 1;
+  check('crowd: the clip libraries are told apart from the people', peds.sources.length === 4 && peds.libs.m && peds.libs.f);
+  check('crowd: walkers and standers (waiting, phones, pairs)', peds.people.length === 24 && roles.walk >= 8 && (roles.pair || 0) >= 2 && (roles.wait || 0) + (roles.text || 0) + (roles.phone || 0) >= 2, JSON.stringify(roles));
+  peds.scatter(0, -60, 5);
+  const pairs = peds.people.filter((p) => p.role === 'pair' && !p.follower);
+  check('crowd: a pair stands about 1.1 m apart, facing each other', pairs.length > 0 && pairs.every((p) => { const q = p.partner, d = Math.hypot(p.x - q.x, p.z - q.z), f = [-Math.sin(p.yaw), -Math.cos(p.yaw)]; return d > 0.9 && d < 1.3 && (f[0] * (q.x - p.x) + f[1] * (q.z - p.z)) / d > 0.8; }));
+  let close = 0, frames = 0, worstTurn = 0, clipsSeen = new Set(), talked = 0;
+  const dt = 1 / 30, yaw = peds.people.map((p) => p.yaw);
+  for (let i = 0; i < 30 * 40; i++) {
+    peds.update(dt, 0, -60);
+    for (let a = 0; a < peds.people.length; a++) {
+      const p = peds.people[a];
+      worstTurn = Math.max(worstTurn, Math.abs(Math.atan2(Math.sin(p.yaw - yaw[a]), Math.cos(p.yaw - yaw[a])))); yaw[a] = p.yaw;
+      clipsSeen.add(p.curName); if (p.talking) talked++;
+      if (i < 60 || p.state !== 'walk') continue;
+      for (const q of peds.people) if (q !== p && q !== p.partner && Math.hypot(p.x - q.x, p.z - q.z) < 0.4) close++;
+    }
+    frames++;
+  }
+  check('crowd: walkers keep apart (pairs of people closer than 0.4 m, per walker-frame)', close / (frames * 24) < 0.01, `${close} close calls in ${frames} frames`);
+  check('crowd: no instant about-turn (heading changes at most 4.2 rad/s)', worstTurn <= 4.2 * dt + 1e-6, `${(worstTurn / dt).toFixed(2)} rad/s at most`);
+  check('crowd: many clips in play (walk styles, stops, talk, phones)', clipsSeen.size >= 8 && talked > 0, [...clipsSeen].join(' '));
+  // cost: the whole update for 24 people with the distance rates, in Node
+  const t0 = performance.now(); for (let i = 0; i < 300; i++) peds.update(dt, 0, -60); const ms = (performance.now() - t0) / 300;
+  check('crowd: the update stays cheap (24 people, Node)', ms < 8, `${ms.toFixed(2)} ms per frame, ${(ms / 24 * 1000).toFixed(0)} us per person`);
+  check('crowd: the list holds every baked person', IDS.length === PEOPLE.length);
+  // sidewalk lines stop at the kerb of a crossing street (nobody walks on its crosswalk)
+  const cross = new Pedestrians({ scene: new THREE.Scene(), world: { data: { roads: [{ c: 'primary', p: [[-80, 0], [0, 0], [80, 0]] }, { c: 'secondary', p: [[0, -80], [0, 0], [0, 80]] }] }, getGroundHeight: () => 0 }, sources: [], count: 0, center: { x: 0, z: 0 }, radius: 400 });
+  const hwA = roadStyle({ c: 'primary' }).hw, hwB = roadStyle({ c: 'secondary' }).hw;
+  const onRoad = cross.segs.filter((g) => { for (const s of [0, g.len]) { const x = g.ax + g.tx * s, z = g.az + g.tz * s; if (Math.abs(x) < hwB && Math.abs(z) < hwA + 4) return true; if (Math.abs(z) < hwA && Math.abs(x) < hwB + 4) return true; } return false; });
+  check('crowd: sidewalk lines end at the kerb of the crossing street', cross.segs.length === 8 && onRoad.length === 0, `${cross.segs.length} lines, ${onRoad.length} reach into a carriageway`);
 }
 
 console.log(failures ? `\n${failures} check(s) failed` : '\nall people checks passed');

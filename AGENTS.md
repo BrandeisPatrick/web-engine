@@ -87,6 +87,7 @@ expose state that changes through a function (`{ game: () => ({ mode, score }) }
 | Walk a character | `CharacterController` (physics), `CharacterInput` (input), `ThirdPersonRig` (camera) | `cc.step(dt, moveX, moveZ, jump, sprint, physics)` | `samples/starter-walk/main.js` |
 | Load a GLB, play clips | `Assets` (core), `registerRenderLoaders` (render), `AnimationController` (anim) | `assets.get(key).instantiate()`; states name clips by exact string | `samples/starter-walk/main.js` |
 | A person: the walker, a sidewalk crowd | `finishPerson`, `personVariety`, `ContactShadows` (world) | `finishPerson(model, { height: 1.8 })` (fit, cloth-and-skin light, culling bounds); a crowd: `finishPerson(model, { height, build, clothes })` from `personVariety(rand)`, `shadows.add(holder, model)`, per frame `shadows.update((x, z) => groundY)` | `samples/starter-walk/main.js`, `samples/nyc-night/pedestrians.js` |
+| A face that blinks and looks; walk styles, phones, people talking | `PersonFace`, `personClips` (world) | `face = new PersonFace(model)`; per frame after the mixer `face.update(dt, lookAt, { talk })`; `personClips(personGltf, clipsGltf)` (`people/clips-m.glb`, `clips-f.glb`) -> `WalkCasual`, `Wait`, `Texting`, `Talk`, ... | `samples/starter-walk/main.js`, `samples/nyc-night/pedestrians.js` |
 | Drive a car | `VehicleController` (physics), `createCarVisual` (world), `VehicleInput` (input), `ChaseRig` (camera) | `const visual = createCarVisual('hatchback'); car = new VehicleController(visual.spec); car.step(dt, { throttle, brake, steer, handbrake }, physics); visual.update(dt, car, { darkness })` | `samples/starter-drive/main.js` |
 | Keyboard steering that holds the grip limit and catches slides | `VehicleInput`, `SteeringAssist` (input) | `new VehicleInput(el, { assist: true })`; per frame `input.update(dt, car)`; `input.assist.enabled` toggles it | `samples/starter-drive/main.js` |
 | Skid marks and tyre smoke | `TyreFx` (render) | `new TyreFx({ scene, atmosphere })`; per frame `tyres.update(dt, car, body)`; `tyres.clear()` on reset | `samples/starter-drive/main.js` |
@@ -127,7 +128,8 @@ Everything else, layer by layer: [ENGINE.md](ENGINE.md). Every source file start
   inherits every field you leave out from it. Start from `ROAD_CAR_SPEC` and spread it to tune.
 - Fitting a skinned GLB to a height with `new THREE.Box3().setFromObject(model)` gives wrong bounds unless
   `model.updateMatrixWorld(true)` runs first.
-- Animation clip names are the GLB's exact names: `Idle`, `Walk`, `Run` in the people of `samples/public/people/`,
+- Animation clip names are the GLB's exact names: `Idle`, `Walk`, `Run` in the people of `samples/public/people/` (the
+  other clips are in `clips-m.glb` / `clips-f.glb`, fitted by `personClips`),
   `HumanArmature|Man_Walk` (not `Walk`) in the Quaternius characters. A wrong name throws and lists the real ones.
 - Lamp intensity is three.js `PointLight` intensity: 8 to 12 for a garden lamp (reach 12 m, decay 1.5; 12 over dark
   gravel and earth, as starter-walk), up to 260 for a city street lamp (reach 48 m, decay 2). At 1 the lamp is invisible
@@ -206,6 +208,10 @@ there:
   hand.
 - Night NYC's three cars, its pedestrians stepping clear and its map-edge wall were checked by scripted drives in the
   page and Node runs of the car specs; nobody has driven them by hand, and the page has not run on a real phone.
+- The people's normal / roughness maps, bigger faces, 22 avatars, clip library, face (blinks, look-at, jaw) and crowd
+  behaviours (walk styles, stops, kerb waiting, phones, pairs, passing side by side) were checked in Node tests and
+  software-rendered stills; no GPU frame time was measured (the crowd's CPU per frame was, in Node: about equal to
+  before for 16 people), and nobody has watched a blink or a glance in motion. The phone's grip was placed by eye.
 - The people (the walker of starter-walk, the pedestrians) were checked in stills from software rendering: poses of the
   idle, the walk, the run and their blend, light, contact shadows. Nobody has watched them move or seen them on a GPU.
 - Neither starter has been run on a real phone; the mobile tier was checked only through `?quality=mobile`.

@@ -1,24 +1,37 @@
 #!/usr/bin/env node
 // Bake people for the samples: avatars of the Microsoft Rocketbox Avatar Library (MIT, Copyright (c) 2020 Microsoft:
-// https://github.com/microsoft/Microsoft-Rocketbox) into one compact GLB each under samples/public/people/. The source
-// is an FBX in centimetres with 2048 px TGA textures per body part and 81 bones; a baked person is in metres, feet at
-// y = 0, facing +Z, with
-//   - one opaque primitive (body and head on one 1536 x 1024 JPEG atlas) and, when the avatar has hair cards, one
-//     alpha-tested primitive (512 px PNG): 1 or 2 draw calls
+// https://github.com/microsoft/Microsoft-Rocketbox) into one compact GLB each under samples/public/people/, plus one
+// shared clip library per sex. The source is an FBX in centimetres with 2048 px TGA colour, normal and specular maps
+// per body part and 81 bones; a baked person is in metres, feet at y = 0, facing +Z, with
+//   - one opaque primitive and, when the avatar has hair cards, one alpha-tested primitive (512 px PNG): 1 or 2 draw
+//     calls. The opaque part's body and head share one JPEG atlas, each at 1024 px (ATLAS: the head, 42 % of the
+//     triangles, has 4x the texels of the old 512 px slot); extra parts (a hard hat, a police belt) get 512 px slots
+//     to the right. Its normal map is a second JPEG at half the atlas size holding the source's tangent-space normal
+//     in R / G (OpenGL convention, +Y up: checked by integrability on the sources, see test/people.mjs) and a
+//     roughness made from the source's specular map in B (eyes, teeth, lips, buttons and leather glossy, cloth
+//     matte; texels whose normals disagree inside the downsample get rougher). The material says so in its extras
+//     ({ people: { normalRoughness: true } }): world/People.js rebuilds the normal's z and reads the roughness
 //   - quantised vertices (KHR_mesh_quantization: 8-bit normals and weights, 16-bit UVs), welded and indexed
-//   - the body skeleton only: the facial bones are folded into the head (about 50 joints with the fingers)
+//   - the body skeleton and seven facial bones (the eyes, the four eyelids, the jaw; world/People.js PersonFace
+//     drives them): the other facial bones fold into the head or the jaw (about 60 joints with the fingers)
 //   - the clips Idle, Walk and Run from the library's animation set (m_ / f_ by sex): rotations only, the root's
 //     height scaled to the avatar's legs and its feet put on the ground, keys reduced, 16-bit quaternions
 //   - a `_PEOPLE` vertex attribute (three reads it as `_people`) for the engine's people shader (world/People.js):
 //     R = cloth on the upper body, G = cloth on the legs (both 0 on skin, hair and shoes, so a tint changes the
 //     clothes only), B = ambient occlusion. Other glTF viewers ignore it
+//   - scene extras `person`: { sex, height, legs (m, calf + foot), speed: { clip: m/s }, floor: { library clip: m } }
+// The clip library (people/clips-m.glb, clips-f.glb; LIBRARY): the same skeleton without a mesh and more clips (walk
+// styles and paces, idles, waiting, looking around, texting, a phone call, talking and listening), each with extras
+// { speed (m/s at the library's legs), loop }; the root's translation is in metres at the library's own leg length
+// (scene extras `peopleClips`: { sex, legs, root }). world/People.js personClips() fits them to an avatar: the root
+// scaled by the avatar's legs over the library's and lifted by its `floor` for that clip (its feet on the ground).
 // The files are parsed with three's FBXLoader in Node (no native converter). Nothing here runs in the package.
 //
 //   node tools/bake-people.mjs --src <dir> [--out samples/public/people] [--only id,id] [--fetch] [--dry-run]
 //   export async function bakePeople(opts)         (same options, camelCase)
 // <dir> holds the source files as the library lays them out (only the files named below are read):
-//   <dir>/Avatars/Adults/<Avatar>/Export/<Avatar>.fbx, <dir>/Avatars/Adults/<Avatar>/Textures/*.tga and
-//   <dir>/Animations/all_animations_max_motextr_{static,xy}/<clip>.max.fbx
+//   <dir>/Avatars/<Adults|Professions>/<Avatar>/Export/<Avatar>.fbx, .../Textures/*_{color,normal,specular}.tga and
+//   <dir>/Animations/all_animations_max_motextr_{static,xy,xyz}/<clip>.max.fbx
 // --fetch downloads the missing ones from raw.githubusercontent.com first (about 90 MB per avatar, the TGAs).
 // To add a person: add a row to PEOPLE, bake, add the file to tools/asset-registry.mjs and to the CREDITS.md.
 import fs from 'node:fs';
@@ -27,7 +40,10 @@ import zlib from 'node:zlib';
 import * as THREE from 'three';
 import { runCli } from './cli.mjs';
 
-/** The baked people: id (file name), the library's avatar folder, sex (which animation set), what they wear. */
+/**
+ * The baked people: id (file name), the library's avatar folder (under Avatars/<dir>, default Adults), sex (which
+ * animation set), what they wear. The first eight are the original set (pages load PEOPLE.slice(0, n)).
+ */
 export const PEOPLE = [
   { id: 'man-grey-jacket', avatar: 'Male_Adult_07', sex: 'm', note: 'grey jacket, jeans' },
   { id: 'man-blazer', avatar: 'Male_Adult_03', sex: 'm', note: 'older, grey blazer, dark trousers' },
@@ -37,15 +53,55 @@ export const PEOPLE = [
   { id: 'woman-dark-jacket', avatar: 'Female_Adult_07', sex: 'f', note: 'dark jacket, jeans, boots' },
   { id: 'woman-blazer', avatar: 'Female_Adult_09', sex: 'f', note: 'beige blazer, black trousers' },
   { id: 'woman-beige-jacket', avatar: 'Female_Adult_14', sex: 'f', note: 'beige jacket, dark jeans, boots' },
+  { id: 'man-navy-suit', avatar: 'Business_Male_02', dir: 'Professions', sex: 'm', note: 'navy business suit, tie' },
+  { id: 'woman-black-suit', avatar: 'Business_Female_01', dir: 'Professions', sex: 'f', note: 'black trouser suit' },
+  { id: 'man-grey-hoodie', avatar: 'Male_Adult_18', sex: 'm', note: 'grey hoodie, black jeans' },
+  { id: 'woman-blue-blouse', avatar: 'Female_Adult_15', sex: 'f', note: 'blue blouse, black skirt, boots' },
+  { id: 'man-hi-vis', avatar: 'Construction_Male_07', dir: 'Professions', sex: 'm', note: 'orange hi-vis vest, white hard hat, blue work trousers' },
+  { id: 'woman-white-sweater', avatar: 'Female_Adult_02', sex: 'f', note: 'white sweater, denim skirt' },
+  { id: 'man-older-vest', avatar: 'Male_Adult_05', sex: 'm', note: 'older, bearded, khaki vest, brown trousers' },
+  { id: 'woman-skirt-suit', avatar: 'Business_Female_03', dir: 'Professions', sex: 'f', note: 'beige skirt suit' },
+  { id: 'man-police', avatar: 'Police_Male_01', dir: 'Professions', sex: 'm', note: 'police uniform: blue shirt, cap, duty belt' },
+  { id: 'woman-pink-blouse', avatar: 'Female_Adult_01', sex: 'f', note: 'pink blouse, jeans' },
+  { id: 'man-grey-suit', avatar: 'Business_Male_04', dir: 'Professions', sex: 'm', note: 'older, grey business suit' },
+  { id: 'woman-sports', avatar: 'Sports_Female_02', dir: 'Professions', sex: 'f', note: 'grey sports top, black trousers' },
+  { id: 'man-older-shirt', avatar: 'Male_Adult_14', sex: 'm', note: 'older, grey shirt, khaki trousers' },
+  { id: 'man-plaid-shirt', avatar: 'Delivery_Male_01', dir: 'Professions', sex: 'm', note: 'red plaid shirt, jeans' },
 ];
-/** Clip name -> the library's animation (folder, file with the sex prefix), whether it loops and its sample rate. */
+const STATIC = 'all_animations_max_motextr_static', XY = 'all_animations_max_motextr_xy', XYZ = 'all_animations_max_motextr_xyz';
+/** Clip name -> the library's animation (folder, file with the sex prefix) and its sample rate: in every person's file. */
 export const CLIPS = {
-  Idle: { dir: 'all_animations_max_motextr_static', file: 'idle_neutral_01', fps: 15 },
-  Walk: { dir: 'all_animations_max_motextr_xy', file: 'walk_neutral_02', fps: 30 }, // 1.35 m/s (m), 1.32 (f)
-  Run: { dir: 'all_animations_max_motextr_xy', file: 'run_fast_01', fps: 30 },      // 5.8 m/s (m), 5.4 (f)
+  Idle: { dir: STATIC, file: 'idle_neutral_01', fps: 15 },
+  Walk: { dir: XY, file: 'walk_neutral_02', fps: 30 }, // 1.35 m/s (m), 1.32 (f)
+  Run: { dir: XY, file: 'run_fast_01', fps: 30 },      // 5.8 m/s (m), 5.4 (f)
+};
+/** The shared clip library (people/clips-<sex>.glb): more walks and the standing behaviours (cut to LIBRARY_SECONDS, looped over 1.2 s). */
+export const LIBRARY_SECONDS = 18;
+export const LIBRARY = {
+  WalkCasual: { dir: XY, file: 'walk_neutral_01', fps: 30 },
+  WalkSlow: { dir: XY, file: 'walk_slow_01', fps: 30 },
+  WalkFast: { dir: XY, file: 'walk_fast_01', fps: 30 },
+  WalkStroll: { dir: XY, file: 'walk_stroll_01', fps: 30 },
+  WalkCool: { dir: XY, file: 'walk_cool_01', fps: 30 },
+  Idle2: { dir: STATIC, file: 'idle_neutral_02', fps: 15 },
+  LookAround: { dir: STATIC, file: 'idle_look_around_01', fps: 15 },
+  LookAround2: { dir: STATIC, file: 'idle_look_around_02', fps: 15 },
+  Wait: { dir: STATIC, file: 'idle_waiting_01', fps: 15 },
+  Texting: { dir: STATIC, file: 'cell_phone_textmessage', fps: 15 },
+  Phone: { dir: XYZ, file: 'cell_phone_talk_02', fps: 15 },
+  Talk: { dir: STATIC, file: 'gestic_talk_neutral_01', fps: 15 },
+  Talk2: { dir: STATIC, file: 'gestic_talk_neutral_02', fps: 15 },
+  Listen: { dir: STATIC, file: 'gestic_listen_neutral_01', fps: 15 },
+  Listen2: { dir: STATIC, file: 'gestic_listen_neutral_02', fps: 15 },
 };
 export const SOURCE = { repo: 'https://github.com/microsoft/Microsoft-Rocketbox', raw: 'https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/master/Assets', licence: 'MIT', copyright: 'Copyright (c) 2020 Microsoft' };
-export const ATLAS = { w: 1536, h: 1024, slots: [[0, 0, 1024, 1024], [1024, 0, 512, 512], [1024, 512, 512, 512]], hair: 512 };
+/**
+ * The colour atlas: body and head at 1024 px side by side, up to two extra parts at 512 px to their right (the width
+ * grows only when an avatar has them). The normal / roughness atlas has the same layout at `normal` times the size.
+ */
+export const ATLAS = { slots: [[0, 0, 1024, 1024], [1024, 0, 1024, 1024], [2048, 0, 512, 512], [2048, 512, 512, 512]], h: 1024, normal: 0.5, hair: 512 };
+/** Facial bones kept as joints (PersonFace drives them); the others fold into the nearest kept bone above them. */
+export const FACE_BONES = /(?:^|_)(?:LEye|REye|LEyeBlinkTop|REyeBlinkTop|LEyeBlinkBottom|REyeBlinkBottom|MJaw)$/;
 
 export const SPEC = {
   src: { type: 'string', def: '', help: 'folder with the library files (Avatars/, Animations/)' },
@@ -53,6 +109,8 @@ export const SPEC = {
   only: { type: 'string', def: '', help: 'bake only these ids (comma separated)' },
   fetch: { type: 'bool', def: false, help: 'download missing source files first' },
   quality: { type: 'number', def: 84, help: 'JPEG quality of the atlas' },
+  'normal-quality': { type: 'number', def: 88, help: 'JPEG quality of the normal / roughness atlas' },
+  library: { type: 'bool', def: true, help: 'also write the clip libraries (clips-m.glb, clips-f.glb)' },
   'dry-run': { type: 'bool', def: false, help: 'print the plan only (no network, no files)' },
 };
 
@@ -97,6 +155,62 @@ export function resizeImage(im, W, H, weighted = false) {
     }
   }
   return { width: W, height: H, data: out, alpha: im.alpha };
+}
+
+/**
+ * Roughness (0..1) from a Rocketbox specular level (0..255): cloth (about 10) and skin (15-45) stay matte (a glossier
+ * skin read as plastic and flattened the faces under a lit sky), leather and plastic (60-120) satin, the eyes and teeth
+ * (150-250) glossy.
+ */
+export const specToRoughness = (s) => { const t = Math.min(1, Math.max(0, (Math.max(0, s) / 255 - 0.08) / 0.62)); return 0.92 - 0.84 * t * t * (3 - 2 * t); };
+
+/**
+ * The normal / roughness map at W x H from a tangent-space normal map and a specular map (both RGBA, any size; either
+ * may be null: flat, matte): R / G = the area-mean normal's x / y, B = roughness. Where the normals inside a texel
+ * disagree (the mean is shorter than 1) the roughness grows (Toksvig), so a downsampled fold does not sparkle.
+ */
+export function normalRoughness(nIm, sIm, W, H) {
+  const out = new Uint8Array(W * H * 4);
+  const sample = (im, x0, x1, y0, y1, fn) => {
+    const kx = im.width / W, ky = im.height / H;
+    const a0 = Math.floor(x0 * kx), a1 = Math.max(a0 + 1, Math.floor(x1 * kx)), b0 = Math.floor(y0 * ky), b1 = Math.max(b0 + 1, Math.floor(y1 * ky));
+    for (let j = b0; j < b1; j++) for (let i = a0; i < a1; i++) fn((j * im.width + i) * 4);
+  };
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    let nx = 0, ny = 0, nz = 0, c = 0, len = 1, s = 0, sc = 0;
+    if (nIm) {
+      sample(nIm, x, x + 1, y, y + 1, (o) => {
+        const vx = nIm.data[o] / 127.5 - 1, vy = nIm.data[o + 1] / 127.5 - 1, vz = nIm.data[o + 2] / 127.5 - 1, l = Math.hypot(vx, vy, vz) || 1;
+        nx += vx / l; ny += vy / l; nz += vz / l; c++;
+      });
+      nx /= c; ny /= c; nz /= c; len = Math.hypot(nx, ny, nz) || 1;
+      nx /= len; ny /= len; nz /= len;
+      if (nz < 0.05) { nx = 0; ny = 0; } // padding outside the islands (black in the source)
+    }
+    if (sIm) { sample(sIm, x, x + 1, y, y + 1, (o) => { s += (sIm.data[o] + sIm.data[o + 1] + sIm.data[o + 2]) / 3; sc++; }); s /= sc; }
+    const r0 = specToRoughness(s), variance = Math.max(0, 1 - Math.min(1, len)) * 2;
+    const d = (y * W + x) * 4;
+    out[d] = Math.round((nx * 0.5 + 0.5) * 255); out[d + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+    out[d + 2] = Math.round(Math.min(1, Math.sqrt(r0 * r0 + variance)) * 255); out[d + 3] = 255;
+  }
+  return { width: W, height: H, data: out, alpha: false };
+}
+
+/**
+ * Which green convention a tangent-space normal map (top-down RGBA) follows: a normal map baked from a surface is the
+ * gradient of a height, so it is curl-free. Returns the mean squared curl for OpenGL (+Y up the image) and DirectX
+ * (+Y down); the smaller one is the map's convention. glTF and three.js read OpenGL.
+ */
+export function normalConvention(im) {
+  const { width: W, height: H, data: d } = im, n = (x, y, c) => d[(y * W + x) * 4 + c] / 127.5 - 1;
+  let gl = 0, dx = 0, cnt = 0;
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+    if (n(x, y, 2) < 0.3) continue;
+    const a = (n(x, y + 1, 0) - n(x, y - 1, 0)) / 2, b = (n(x + 1, y, 1) - n(x - 1, y, 1)) / 2;
+    if (Math.abs(a) + Math.abs(b) > 0.5) continue; // UV seams
+    gl += (a + b) ** 2; dx += (a - b) ** 2; cnt++;
+  }
+  return { opengl: cnt ? gl / cnt : 0, directx: cnt ? dx / cnt : 0, texels: cnt };
 }
 
 /** Spread the colour of covered texels into the empty ones next to them (`rounds` texels far), so filtering finds hair. */
@@ -171,8 +285,9 @@ async function parseFbx(file) {
 const V = new THREE.Vector3(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), M = new THREE.Matrix4();
 
 /**
- * The avatar as plain arrays: the kept bones (parents first; local rest pose in metres, inverse bind matrices), the
- * welded vertices of each part and the texture files. Facial bones are folded into the head.
+ * The avatar as plain arrays: the kept bones (parents first; local rest pose in metres, inverse bind matrices; `face`
+ * on the kept facial bones), the welded vertices of each part and the texture files. Facial bones other than
+ * FACE_BONES fold into the nearest kept bone above them (the head, or the jaw for the lower lip and the tongue).
  */
 function readAvatar(root) {
   root.updateMatrixWorld(true);
@@ -182,8 +297,13 @@ function readAvatar(root) {
   for (const m of meshes) if (m.skeleton.bones.length !== skel.bones.length || m.skeleton.bones.some((b, i) => b !== skel.bones[i])) throw new Error('the meshes do not share one skeleton');
   const head = skel.bones.find((b) => /Head$/.test(b.name));
   const underHead = (b) => { for (let p = b.parent; p; p = p.parent) if (p === head) return true; return false; };
-  // which source bone each skin index ends on (a facial bone -> the head)
-  const target = skel.bones.map((b) => (head && underHead(b) ? head : b));
+  const keptFace = (b) => head && underHead(b) && FACE_BONES.test(b.name);
+  // which source bone each skin index ends on (a facial bone -> itself when kept, else the nearest kept one above it)
+  const target = skel.bones.map((b) => {
+    if (!head || !underHead(b)) return b;
+    let t = b; while (t !== head && !keptFace(t)) t = t.parent;
+    return t;
+  });
   const used = new Set();
   const parts = new Map(); // texture file -> { file, alpha, verts: Map(key -> index), pos, nrm, uv, ji, jw, idx }
   const part = (file, alpha) => { if (!parts.has(file)) parts.set(file, { file, alpha, keys: new Map(), pos: [], nrm: [], uv: [], ji: [], jw: [], idx: [] }); return parts.get(file); };
@@ -235,31 +355,35 @@ function readAvatar(root) {
     if (Math.abs(S.x - 1) > 1e-3 || Math.abs(S.y - 1) > 1e-3 || Math.abs(S.z - 1) > 1e-3) throw new Error(`bone ${b.name} is scaled (${S.toArray()})`);
     const si = skel.bones.indexOf(b), ibm = si >= 0 ? skel.boneInverses[si].clone() : b.matrixWorld.clone().invert(); // (a bone without weights)
     ibm.elements[12] *= 0.01; ibm.elements[13] *= 0.01; ibm.elements[14] *= 0.01;
-    return { name: b.name, parent, t: [V.x * 0.01, V.y * 0.01, V.z * 0.01], r: [Q.x, Q.y, Q.z, Q.w], ibm: ibm.elements.slice() };
+    return { name: b.name, parent, t: [V.x * 0.01, V.y * 0.01, V.z * 0.01], r: [Q.x, Q.y, Q.z, Q.w], ibm: ibm.elements.slice(), face: keptFace(b) };
   });
   for (const pt of parts.values()) { pt.ji = pt.ji.map((b) => (b ? index.get(b) : 0)); delete pt.keys; }
   return { bones: out, parts: [...parts.values()] };
 }
 
 // ------------------------------------------------------------------------------------------------ animation
-/** Sample a clip of an animation FBX on the avatar's bones: per bone a quaternion per frame, and the root's position. */
-function sampleClip(animRoot, avatar, fps) {
+/**
+ * Sample a clip of an animation FBX on the avatar's bones: per bone a quaternion per frame, and the root's position.
+ * The kept facial bones get no track (PersonFace drives them).
+ */
+function sampleClip(animRoot, avatar, fps, maxSeconds = Infinity) {
   const clip = animRoot.animations[0];
   if (!clip) throw new Error('no animation in the FBX');
-  const frames = Math.max(2, Math.round(clip.duration * fps) + 1), dt = clip.duration / (frames - 1);
+  const duration = Math.min(clip.duration, maxSeconds);
+  const frames = Math.max(2, Math.round(duration * fps) + 1), dt = duration / (frames - 1);
   const track = (name) => clip.tracks.find((t) => t.name === name);
   const interp = (t) => (t ? t.createInterpolant() : null);
-  const rot = avatar.bones.map((b) => interp(track(`${b.name}.quaternion`)));
+  const rot = avatar.bones.map((b) => (b.face ? null : interp(track(`${b.name}.quaternion`))));
   const rootName = avatar.bones[0].name, pos = interp(track(`${rootName}.position`));
   const quats = avatar.bones.map((b, i) => (rot[i] ? new Float32Array(frames * 4) : null)), rootPos = pos ? new Float32Array(frames * 3) : null;
   for (let f = 0; f < frames; f++) {
-    const t = Math.min(clip.duration, f * dt);
+    const t = Math.min(duration, f * dt);
     avatar.bones.forEach((b, i) => { if (rot[i]) quats[i].set(rot[i].evaluate(t), f * 4); });
     if (pos) rootPos.set(pos.evaluate(t), f * 3);
   }
   // the animation skeleton's legs, to scale the root's motion to the avatar's
   const leg = (name) => { const o = animRoot.getObjectByName(name); return o ? o.position.length() * 0.01 : 0; };
-  return { frames, dt, duration: clip.duration, quats, rootPos, legs: leg('Bip01_L_Calf') + leg('Bip01_L_Foot') };
+  return { frames, dt, duration, quats, rootPos, legs: leg('Bip01_L_Calf') + leg('Bip01_L_Foot') };
 }
 
 /** Make a sampled clip loop: when the last frame is not the first, blend the last `n` frames into the first. */
@@ -350,7 +474,7 @@ function vertexMasks(pt, avatar, atlas, slotOfVertex) {
   const y = (re) => { const i = bone(re); return i < 0 ? 0 : world[i].elements[13]; };
   const ankle = y(/L_Foot$/), knee = y(/L_Calf$/), hip = y(/Pelvis$/), neck = y(/Neck$/), headY = y(/Head$/);
   const is = (re) => avatar.bones.map((b) => re.test(b.name));
-  const isHand = is(/Hand$|Finger/), isHead = is(/Head$|Neck$/), isShin = is(/Calf$|Foot$|Toe/), isThigh = is(/Thigh$/), isArm = is(/UpperArm$|Forearm$|Clavicle$/);
+  const isHand = is(/Hand$|Finger/), isHead = avatar.bones.map((b) => /Head$|Neck$/.test(b.name) || !!b.face), isShin = is(/Calf$|Foot$|Toe/), isThigh = is(/Thigh$/), isArm = is(/UpperArm$|Forearm$|Clavicle$/);
   const weight = (i, set) => { let w = 0; for (let k = 0; k < 4; k++) if (set[pt.ji[i * 4 + k]]) w += pt.jw[i * 4 + k] / 255; return w; };
   // texel colour at each vertex (a 5 x 5 mean)
   const rgb = new Float32Array(n * 3), hsv = new Float32Array(n * 3);
@@ -464,30 +588,145 @@ function lowestPoint(avatar, world) {
   return min;
 }
 
-/** Bake one person: returns { glb: Buffer, stats }. files: { fbx, tga(name) -> path, clip(name) -> path }. */
-export async function bakePerson(person, files, { quality = 84 } = {}) {
+// ------------------------------------------------------------------------------------------------ clips
+/**
+ * Make a sampled clip ready to write, in place: the root in metres times `k` (the leg scale), its steady travel
+ * taken out (the cycle stays in place; that travel is its speed, m/s) and kept over the origin; the loop closed (the
+ * cycles end on their first frame already; an idle is blended into it over `blend` seconds). Returns { speed, gap }.
+ */
+function fitClip(c, k, blend = 0.6) {
+  let speed = 0; // metres per second the cycle covers (0: a clip that stays in place)
+  if (c.rootPos) {
+    const T = c.frames - 1, dx = c.rootPos[T * 3] - c.rootPos[0], dz = c.rootPos[T * 3 + 2] - c.rootPos[2];
+    speed = Math.hypot(dx, dz) * 0.01 * k / c.duration;
+    if (speed > 0.15) for (let f = 0; f < c.frames; f++) { c.rootPos[f * 3] -= dx * f / T; c.rootPos[f * 3 + 2] -= dz * f / T; } else speed = 0;
+    let mx = 0, mz = 0; for (let f = 0; f < c.frames; f++) { mx += c.rootPos[f * 3]; mz += c.rootPos[f * 3 + 2]; } mx /= c.frames; mz /= c.frames;
+    for (let f = 0; f < c.frames; f++) { c.rootPos[f * 3] = (c.rootPos[f * 3] - mx) * 0.01 * k; c.rootPos[f * 3 + 1] *= 0.01 * k; c.rootPos[f * 3 + 2] = (c.rootPos[f * 3 + 2] - mz) * 0.01 * k; }
+  }
+  const first = new THREE.Quaternion(), last = new THREE.Quaternion(); let gap = 0;
+  for (const q of c.quats) if (q) gap = Math.max(gap, first.fromArray(q, 0).angleTo(last.fromArray(q, (c.frames - 1) * 4)));
+  if (gap > 0.02) closeLoop(c, Math.max(2, Math.round(blend / c.dt)));
+  return { speed, gap };
+}
+
+/**
+ * How far the clip's lowest point (over every `step`th frame) sits above the avatar's rest floor, with the root's
+ * positions scaled by `k` (metres): subtract it from the root's height to put the feet on the ground.
+ */
+function clipLift(avatar, quats, rootPos, frames, k, floor, step = 1) {
+  let low = Infinity;
+  const p = new Float32Array(3);
+  for (let f = 0; f < frames; f += step) {
+    p[0] = rootPos[f * 3] * k; p[1] = rootPos[f * 3 + 1] * k; p[2] = rootPos[f * 3 + 2] * k;
+    low = Math.min(low, lowestPoint(avatar, boneWorld(avatar, { quats: quats.map((q) => (q ? q.subarray(f * 4, f * 4 + 4) : null)), rootPos: p })));
+  }
+  return low - floor;
+}
+
+/** Write a clip's tracks (rotations of `bones`' quats, the root's translation) as a glTF animation; nodes: bone i -> node i + 1. */
+function writeClip(W, J, name, c, bones, rootPos, extras, tol = 0.006) {
+  const channels = [], samplers = [];
+  const times = (keys) => W.accessor(new Float32Array(keys.map((f) => f * c.dt)), 'SCALAR', GL.FLOAT, { minmax: true });
+  let keysTotal = 0;
+  bones.forEach((b, i) => {
+    const q = c.quats[i]; if (!q) return;
+    const keys = reduceQuatKeys(q, c.frames, tol);
+    const out = new Int16Array(keys.length * 4);
+    keys.forEach((f, n) => { for (let d = 0; d < 4; d++) out[n * 4 + d] = Math.round(Math.max(-1, Math.min(1, q[f * 4 + d])) * 32767); });
+    keysTotal += keys.length;
+    samplers.push({ input: times(keys), output: W.accessor(out, 'VEC4', GL.SHORT, { normalized: true }), interpolation: 'LINEAR' });
+    channels.push({ sampler: samplers.length - 1, target: { node: i + 1, path: 'rotation' } });
+  });
+  if (rootPos) {
+    samplers.push({ input: times(Array.from({ length: c.frames }, (_, f) => f)), output: W.accessor(rootPos, 'VEC3', GL.FLOAT), interpolation: 'LINEAR' });
+    channels.push({ sampler: samplers.length - 1, target: { node: 1, path: 'translation' } });
+  }
+  J.animations.push({ name, channels, samplers, extras });
+  return keysTotal;
+}
+
+/** The skeleton as glTF nodes under node 0 (bone i -> node i + 1, parents first). */
+function writeSkeleton(J, rootName, bones) {
+  J.nodes = [{ name: rootName, children: [] }];
+  bones.forEach((b, i) => {
+    J.nodes.push({ name: b.name, translation: b.t, rotation: b.r });
+    const parent = J.nodes[b.parent < 0 ? 0 : b.parent + 1]; (parent.children ||= []).push(i + 1);
+  });
+}
+
+/**
+ * The clip library of one sex, sampled on a reference avatar's skeleton (`ref`, a readAvatar result): parses every
+ * LIBRARY clip. Returns { sex, ref, legs (the animation skeleton's calf + foot, m), clips: { name: { c, speed, gap } } }
+ * with each c's root in metres at the library's legs (k = 1).
+ */
+async function sampleLibrary(sex, ref, clipFile) {
+  const clips = {};
+  let legs = 0;
+  for (const [name, def] of Object.entries(LIBRARY)) {
+    const c = sampleClip(await parseFbx(clipFile(def.dir, `${sex}_${def.file}`)), ref, def.fps, def.dir === XY ? Infinity : LIBRARY_SECONDS);
+    legs = legs || c.legs;
+    const { speed, gap } = fitClip(c, legs / c.legs, def.dir === XY ? 0.6 : 1.2);
+    clips[name] = { c, speed, gap };
+  }
+  return { sex, ref, legs, clips };
+}
+
+/** The library's GLB: the reference skeleton (no mesh) and every clip, root heights as sampled (personClips lifts them). */
+function writeLibrary(lib) {
+  const W = new GlbWriter(), J = W.json;
+  J.asset.generator = '@vibe/engine tools/bake-people.mjs';
+  J.asset.copyright = `Microsoft Rocketbox Avatar Library (animations, ${lib.sex === 'm' ? 'male' : 'female'} set), ${SOURCE.copyright}, MIT License, ${SOURCE.repo}`;
+  J.extensionsUsed = ['KHR_mesh_quantization']; J.extensionsRequired = ['KHR_mesh_quantization'];
+  writeSkeleton(J, `clips-${lib.sex}`, lib.ref.bones);
+  J.scene = 0; J.scenes = [{ nodes: [0], extras: { peopleClips: { sex: lib.sex, legs: +lib.legs.toFixed(4), root: lib.ref.bones[0].name } } }];
+  J.animations = [];
+  const stats = {};
+  for (const [name, { c, speed, gap }] of Object.entries(lib.clips)) {
+    const keys = writeClip(W, J, name, c, lib.ref.bones, c.rootPos ? new Float32Array(c.rootPos) : null, { speed: +speed.toFixed(3) }, speed > 0 ? 0.006 : 0.009);
+    stats[name] = { seconds: +c.duration.toFixed(2), keys, speed: +speed.toFixed(3), loopGap: +gap.toFixed(4) };
+  }
+  return { glb: W.build(), stats };
+}
+
+// ------------------------------------------------------------------------------------------------ the bake
+/**
+ * Bake one person: returns { glb: Buffer, stats }. files: { fbx, tga(name) -> path or null when missing, clip(dir,
+ * name) -> path }. lib: the sampleLibrary() of the person's sex, or null (then no `floor` per library clip).
+ */
+export async function bakePerson(person, files, { quality = 84, normalQuality = 88, lib = null } = {}) {
   const jpeg = (await import('jpeg-js')).default;
   const avatar = readAvatar(await parseFbx(files.fbx));
   const opaque = avatar.parts.filter((p) => !p.alpha), hair = avatar.parts.filter((p) => p.alpha);
   if (opaque.length > ATLAS.slots.length) throw new Error(`${opaque.length} opaque textures: the atlas has ${ATLAS.slots.length} slots`);
-  // the body texture (the one with the most triangles) takes the large slot
-  opaque.sort((a, b) => b.idx.length - a.idx.length);
+  // the body texture takes the first slot, the head the second, extras (a hard hat, a duty belt) the small ones
+  const rank = (p) => (/_body_color/i.test(p.file) ? 0 : /_head_color/i.test(p.file) ? 1 : 2);
+  opaque.sort((a, b) => rank(a) - rank(b) || b.idx.length - a.idx.length);
+  const slots = ATLAS.slots.slice(0, opaque.length), aw = Math.max(...slots.map((s) => s[0] + s[2])), ah = ATLAS.h;
+  const read = (name) => { const f = files.tga(name); return f && fs.existsSync(f) ? decodeTga(fs.readFileSync(f)) : null; };
 
-  // ---- atlas
-  const atlas = { width: ATLAS.w, height: ATLAS.h, data: new Uint8Array(ATLAS.w * ATLAS.h * 4) };
+  // ---- atlases: colour, and normal / roughness at ATLAS.normal of the size
+  const atlas = { width: aw, height: ah, data: new Uint8Array(aw * ah * 4) };
+  const k = ATLAS.normal, nw = Math.round(aw * k), nh = Math.round(ah * k);
+  const nAtlas = { width: nw, height: nh, data: new Uint8Array(nw * nh * 4) };
+  for (let i = 0; i < nw * nh; i++) nAtlas.data.set([128, 128, Math.round(specToRoughness(0) * 255), 255], i * 4);
+  const blit = (dst, im, x0, y0) => { for (let y = 0; y < im.height; y++) dst.data.set(im.data.subarray(y * im.width * 4, (y + 1) * im.width * 4), ((y0 + y) * dst.width + x0) * 4); };
+  const conventions = [];
   opaque.forEach((pt, s) => {
-    const [x0, y0, w, h] = ATLAS.slots[s], im = resizeImage(decodeTga(fs.readFileSync(files.tga(pt.file))), w, h);
-    for (let y = 0; y < h; y++) atlas.data.set(im.data.subarray(y * w * 4, (y + 1) * w * 4), ((y0 + y) * ATLAS.w + x0) * 4);
+    const [x0, y0, w, h] = slots[s];
+    blit(atlas, resizeImage(read(pt.file), w, h), x0, y0);
+    const nIm = read(pt.file.replace(/_color\.tga$/i, '_normal.tga')), sIm = read(pt.file.replace(/_color\.tga$/i, '_specular.tga'));
+    if (nIm) { const cv = normalConvention(resizeImage(nIm, 512, 512)); conventions.push(cv.opengl <= cv.directx ? 'opengl' : 'directx'); }
+    blit(nAtlas, normalRoughness(nIm, sIm, Math.round(w * k), Math.round(h * k)), Math.round(x0 * k), Math.round(y0 * k));
   });
   // ---- one opaque part on the atlas
   const body = { pos: [], nrm: [], uv: [], ji: [], jw: [], idx: [] }, slotOfVertex = [];
   opaque.forEach((pt, s) => {
-    const base = body.pos.length / 3, [x0, y0, w, h] = ATLAS.slots[s];
+    const base = body.pos.length / 3, [x0, y0, w, h] = slots[s];
     for (let i = 0; i < pt.uv.length / 2; i++) {
       const u = pt.uv[i * 2], v = pt.uv[i * 2 + 1];
       if (u < -0.02 || u > 1.02 || v < -0.02 || v > 1.02) throw new Error(`${pt.file}: UV ${u}, ${v} repeats (cannot go on an atlas)`);
-      const inset = 0.5; // half a texel inside the slot, so a neighbour does not bleed in
-      body.uv.push((x0 + inset + Math.min(1, Math.max(0, u)) * (w - 2 * inset)) / ATLAS.w, (y0 + inset + Math.min(1, Math.max(0, v)) * (h - 2 * inset)) / ATLAS.h);
+      const inset = 1; // a texel of the normal atlas (half of it here) inside the slot, so a neighbour does not bleed in
+      body.uv.push((x0 + inset + Math.min(1, Math.max(0, u)) * (w - 2 * inset)) / aw, (y0 + inset + Math.min(1, Math.max(0, v)) * (h - 2 * inset)) / ah);
       slotOfVertex.push(s);
     }
     body.pos.push(...pt.pos); body.nrm.push(...pt.nrm); body.ji.push(...pt.ji); body.jw.push(...pt.jw);
@@ -498,12 +737,13 @@ export async function bakePerson(person, files, { quality = 84 } = {}) {
   if (hair.length) {
     if (hair.length > 1) throw new Error('more than one alpha texture');
     hairPart = hair[0];
-    const im = dilateColour(resizeImage(decodeTga(fs.readFileSync(files.tga(hairPart.file))), ATLAS.hair, ATLAS.hair, true));
+    const im = dilateColour(resizeImage(read(hairPart.file), ATLAS.hair, ATLAS.hair, true));
     // fewer distinct values deflate far better and hair does not show it: 5 bits of colour, 4 of coverage
     for (let i = 0; i < im.data.length; i += 4) { for (let d = 0; d < 3; d++) im.data[i + d] = (im.data[i + d] >> 3) * 255 / 31; im.data[i + 3] = (im.data[i + 3] >> 4) * 17; }
     hairPng = encodePng(im);
   }
-  const atlasJpg = Buffer.from(jpeg.encode({ data: Buffer.from(atlas.data.buffer), width: ATLAS.w, height: ATLAS.h }, quality).data);
+  const atlasJpg = Buffer.from(jpeg.encode({ data: Buffer.from(atlas.data.buffer), width: aw, height: ah }, quality).data);
+  const normalJpg = Buffer.from(jpeg.encode({ data: Buffer.from(nAtlas.data.buffer), width: nw, height: nh }, normalQuality).data);
 
   // ---- glb
   const W = new GlbWriter(), J = W.json;
@@ -512,11 +752,7 @@ export async function bakePerson(person, files, { quality = 84 } = {}) {
   J.extensionsUsed = ['KHR_mesh_quantization']; J.extensionsRequired = ['KHR_mesh_quantization'];
   J.scene = 0; J.scenes = [{ nodes: [0] }];
   // nodes: 0 = the person, then the bones (parents first), then the mesh
-  J.nodes = [{ name: person.id, children: [] }];
-  avatar.bones.forEach((b, i) => {
-    J.nodes.push({ name: b.name, translation: b.t, rotation: b.r });
-    const parent = J.nodes[b.parent < 0 ? 0 : b.parent + 1]; (parent.children ||= []).push(i + 1);
-  });
+  writeSkeleton(J, person.id, avatar.bones);
   const meshNode = J.nodes.length; J.nodes.push({ name: `${person.id}-mesh`, mesh: 0, skin: 0 }); J.nodes[0].children.push(meshNode);
   J.skins = [{ joints: avatar.bones.map((b, i) => i + 1), skeleton: 1, inverseBindMatrices: W.accessor(new Float32Array(avatar.bones.flatMap((b) => b.ibm)), 'MAT4', GL.FLOAT) }];
   const ARRAY = 34962, ELEMENT = 34963;
@@ -536,18 +772,22 @@ export async function bakePerson(person, files, { quality = 84 } = {}) {
     return { attributes, indices: W.accessor(new Uint16Array(pt.idx), 'SCALAR', GL.USHORT, { view: { target: ELEMENT } }), material };
   };
   J.meshes = [{ name: person.id, primitives: [prim(body, 0, mask)] }];
-  J.images = [{ mimeType: 'image/jpeg', bufferView: W.view(atlasJpg), name: `${person.id}-atlas` }];
+  J.images = [
+    { mimeType: 'image/jpeg', bufferView: W.view(atlasJpg), name: `${person.id}-atlas` },
+    { mimeType: 'image/jpeg', bufferView: W.view(normalJpg), name: `${person.id}-normal-roughness` },
+  ];
   J.samplers = [{ magFilter: 9729, minFilter: 9987, wrapS: 33071, wrapT: 33071 }];
-  J.textures = [{ sampler: 0, source: 0 }];
-  J.materials = [{ name: 'person', pbrMetallicRoughness: { baseColorTexture: { index: 0 }, metallicFactor: 0, roughnessFactor: 0.82 } }];
+  J.textures = [{ sampler: 0, source: 0 }, { sampler: 0, source: 1 }];
+  // roughness 1: the map's B holds it (world/People.js reads it; a plain glTF viewer shows a matte person)
+  J.materials = [{ name: 'person', pbrMetallicRoughness: { baseColorTexture: { index: 0 }, metallicFactor: 0, roughnessFactor: 1 }, normalTexture: { index: 1 }, extras: { people: { normalRoughness: true } } }];
   if (hairPart) {
     J.meshes[0].primitives.push(prim(hairPart, 1, null));
     J.images.push({ mimeType: 'image/png', bufferView: W.view(hairPng), name: `${person.id}-hair` });
-    J.textures.push({ sampler: 0, source: 1 });
-    J.materials.push({ name: 'hair', pbrMetallicRoughness: { baseColorTexture: { index: 1 }, metallicFactor: 0, roughnessFactor: 0.7 }, alphaMode: 'MASK', alphaCutoff: 0.4, doubleSided: true });
+    J.textures.push({ sampler: 0, source: 2 });
+    J.materials.push({ name: 'hair', pbrMetallicRoughness: { baseColorTexture: { index: 2 }, metallicFactor: 0, roughnessFactor: 0.7 }, alphaMode: 'MASK', alphaCutoff: 0.4, doubleSided: true });
   }
 
-  // ---- clips
+  // ---- clips: the person's own (Idle, Walk, Run), and the floor of each library clip
   const restWorld = boneWorld(avatar), nameIndex = (re) => avatar.bones.findIndex((b) => re.test(b.name));
   const calf = nameIndex(/L_Calf$/), foot = nameIndex(/L_Foot$/);
   const legs = Math.hypot(...avatar.bones[calf].t) + Math.hypot(...avatar.bones[foot].t);
@@ -556,56 +796,31 @@ export async function bakePerson(person, files, { quality = 84 } = {}) {
   const clipStats = {};
   for (const [name, def] of Object.entries(CLIPS)) {
     const c = sampleClip(await parseFbx(files.clip(def.dir, `${person.sex}_${def.file}`)), avatar, def.fps);
-    const k = legs / c.legs;
-    let speed = 0; // metres per second the cycle covers (0: a clip that stays in place)
-    if (c.rootPos) {
-      // the root: centimetres -> metres at the avatar's leg length. The library's cycles travel (the body walks away
-      // from the origin): take the steady travel out, which leaves the cycle in place and gives its speed; then keep
-      // the body over the origin
-      const T = c.frames - 1, dx = c.rootPos[T * 3] - c.rootPos[0], dz = c.rootPos[T * 3 + 2] - c.rootPos[2];
-      speed = Math.hypot(dx, dz) * 0.01 * k / c.duration;
-      if (speed > 0.15) for (let f = 0; f < c.frames; f++) { c.rootPos[f * 3] -= dx * f / T; c.rootPos[f * 3 + 2] -= dz * f / T; } else speed = 0;
-      let mx = 0, mz = 0; for (let f = 0; f < c.frames; f++) { mx += c.rootPos[f * 3]; mz += c.rootPos[f * 3 + 2]; } mx /= c.frames; mz /= c.frames;
-      for (let f = 0; f < c.frames; f++) { c.rootPos[f * 3] = (c.rootPos[f * 3] - mx) * 0.01 * k; c.rootPos[f * 3 + 1] *= 0.01 * k; c.rootPos[f * 3 + 2] = (c.rootPos[f * 3 + 2] - mz) * 0.01 * k; }
+    const kk = legs / c.legs, { speed, gap } = fitClip(c, kk);
+    if (c.rootPos) { const lift = clipLift(avatar, c.quats, c.rootPos, c.frames, 1, floor); for (let f = 0; f < c.frames; f++) c.rootPos[f * 3 + 1] -= lift; }
+    const keys = writeClip(W, J, name, c, avatar.bones, c.rootPos ? new Float32Array(c.rootPos) : null, { speed: +speed.toFixed(3) });
+    clipStats[name] = { seconds: +c.duration.toFixed(3), frames: c.frames, keys, speed: +speed.toFixed(3), loopGap: +gap.toFixed(4), legScale: +kk.toFixed(3) };
+  }
+  const floors = {};
+  if (lib) {
+    const index = new Map(lib.ref.bones.map((b, i) => [b.name, i])), kk = legs / lib.legs;
+    for (const [name, { c }] of Object.entries(lib.clips)) {
+      if (!c.rootPos) continue;
+      const quats = avatar.bones.map((b) => (index.has(b.name) ? c.quats[index.get(b.name)] : null));
+      floors[name] = +(-clipLift(avatar, quats, c.rootPos, c.frames, kk, floor, 3)).toFixed(4);
     }
-    // loop: the cycles end on their first frame already; the idle is blended into it over 0.6 s
-    const first = new THREE.Quaternion(), last = new THREE.Quaternion(); let gap = 0;
-    for (const q of c.quats) if (q) gap = Math.max(gap, first.fromArray(q, 0).angleTo(last.fromArray(q, (c.frames - 1) * 4)));
-    if (gap > 0.02) closeLoop(c, Math.max(2, Math.round(0.6 / c.dt)));
-    if (c.rootPos) {
-      let low = Infinity;
-      for (let f = 0; f < c.frames; f++) low = Math.min(low, lowestPoint(avatar, boneWorld(avatar, { quats: c.quats.map((q) => (q ? q.subarray(f * 4, f * 4 + 4) : null)), rootPos: c.rootPos.subarray(f * 3, f * 3 + 3) })));
-      for (let f = 0; f < c.frames; f++) c.rootPos[f * 3 + 1] -= low - floor;
-    }
-    const channels = [], samplers = [];
-    const times = (keys) => W.accessor(new Float32Array(keys.map((f) => f * c.dt)), 'SCALAR', GL.FLOAT, { minmax: true });
-    const all = Array.from({ length: c.frames }, (_, f) => f);
-    let keysTotal = 0, allTimes = -1;
-    avatar.bones.forEach((b, i) => {
-      const q = c.quats[i]; if (!q) return;
-      const keys = reduceQuatKeys(q, c.frames, 0.006);
-      const out = new Int16Array(keys.length * 4);
-      keys.forEach((f, n) => { for (let d = 0; d < 4; d++) out[n * 4 + d] = Math.round(Math.max(-1, Math.min(1, q[f * 4 + d])) * 32767); });
-      keysTotal += keys.length;
-      samplers.push({ input: times(keys), output: W.accessor(out, 'VEC4', GL.SHORT, { normalized: true }), interpolation: 'LINEAR' });
-      channels.push({ sampler: samplers.length - 1, target: { node: i + 1, path: 'rotation' } });
-    });
-    if (c.rootPos) {
-      if (allTimes < 0) allTimes = times(all);
-      samplers.push({ input: allTimes, output: W.accessor(new Float32Array(c.rootPos), 'VEC3', GL.FLOAT), interpolation: 'LINEAR' });
-      channels.push({ sampler: samplers.length - 1, target: { node: 1, path: 'translation' } });
-    }
-    J.animations.push({ name, channels, samplers, extras: { speed: +speed.toFixed(3) } });
-    clipStats[name] = { seconds: +c.duration.toFixed(3), frames: c.frames, keys: keysTotal, speed: +speed.toFixed(3), loopGap: +gap.toFixed(4), legScale: +k.toFixed(3) };
   }
   let height = -Infinity; for (let i = 1; i < body.pos.length; i += 3) height = Math.max(height, body.pos[i]);
-  // for the game: the person's height and the ground speed each cycle was made for (m/s, at this height)
-  J.scenes[0].extras = { person: { height: +(height - floor).toFixed(3), speed: Object.fromEntries(Object.entries(clipStats).map(([n, c]) => [n, c.speed])) } };
+  // for the game: the person's height, leg length, the ground speed each cycle was made for (m/s, at this height) and
+  // the lift that puts the feet on the ground in each library clip
+  J.scenes[0].extras = { person: { sex: person.sex, height: +(height - floor).toFixed(3), legs: +legs.toFixed(4), speed: Object.fromEntries(Object.entries(clipStats).map(([n, c]) => [n, c.speed])), floor: floors } };
   const glb = W.build();
   const stats = {
     id: person.id, avatar: person.avatar, bytes: glb.length, triangles: (body.idx.length + (hairPart ? hairPart.idx.length : 0)) / 3,
     vertices: body.pos.length / 3 + (hairPart ? hairPart.pos.length / 3 : 0), primitives: hairPart ? 2 : 1, joints: avatar.bones.length,
-    height: +(height - floor).toFixed(3), atlasBytes: atlasJpg.length, hairBytes: hairPng ? hairPng.length : 0, clips: clipStats,
+    face: avatar.bones.filter((b) => b.face).map((b) => b.name.replace(/^Bip01_/, '')),
+    height: +(height - floor).toFixed(3), atlas: `${aw}x${ah}`, normalAtlas: `${nw}x${nh}`, atlasBytes: atlasJpg.length, normalBytes: normalJpg.length, hairBytes: hairPng ? hairPng.length : 0,
+    normalConvention: conventions.join(','), clips: clipStats,
   };
   return { glb, stats };
 }
@@ -617,35 +832,62 @@ async function download(url, file) {
   fs.writeFileSync(file, Buffer.from(await r.arrayBuffer()));
 }
 
-/** Texture file names an avatar's FBX refers to (read from the file's text, so nothing else is needed to plan). */
+/** Texture file names an avatar's FBX refers to (read from the file's text, so nothing else is needed to plan), with the normal and specular maps beside each colour map. */
 function textureNames(fbx) {
   const names = new Set(), s = fs.readFileSync(fbx).toString('latin1');
-  for (const m of s.matchAll(/([A-Za-z0-9_-]+_(?:body|head|opacity)_color\.tga)/g)) names.add(m[1]);
+  for (const m of s.matchAll(/([A-Za-z0-9_-]+)_color\.tga/g)) {
+    names.add(`${m[1]}_color.tga`);
+    if (!/_opacity$/.test(m[1])) { names.add(`${m[1]}_normal.tga`); names.add(`${m[1]}_specular.tga`); }
+  }
   return [...names];
 }
 
-/** Bake the people. opts: SPEC keys in camelCase + people (default PEOPLE). Returns the stats of each. */
+/** Bake the people and the clip libraries. opts: SPEC keys in camelCase + people (default PEOPLE). Returns the stats of each. */
 export async function bakePeople(opts = {}) {
   const d = (k, def) => (opts[k] !== undefined ? opts[k] : def);
   const src = d('src', ''), out = path.resolve(d('out', SPEC.out.def)), only = String(d('only', '')).split(',').filter(Boolean);
-  const people = (opts.people || PEOPLE).filter((p) => !only.length || only.includes(p.id));
+  const all = opts.people || PEOPLE, people = all.filter((p) => !only.length || only.includes(p.id));
   if (!src && !d('dryRun', false)) throw new Error('--src <dir> is required (the folder with the library files)');
-  const all = [];
-  for (const person of people) {
-    const dir = path.join(src, 'Avatars', 'Adults', person.avatar), fbx = path.join(dir, 'Export', `${person.avatar}.fbx`);
-    const clipFile = (folder, name) => path.join(src, 'Animations', folder, `${name}.max.fbx`);
-    const needed = [[fbx, `${SOURCE.raw}/Avatars/Adults/${person.avatar}/Export/${person.avatar}.fbx`]];
-    for (const def of Object.values(CLIPS)) needed.push([clipFile(def.dir, `${person.sex}_${def.file}`), `${SOURCE.raw}/Animations/${def.dir}/${person.sex}_${def.file}.max.fbx`]);
-    if (d('dryRun', false)) { console.log(`${person.id}: ${person.avatar} (${person.note}) -> ${path.join(out, person.id + '.glb')}\n  ${needed.map((n) => n[1]).join('\n  ')}\n  + the *_color.tga files its FBX names (Textures/)`); continue; }
-    for (const [file, url] of needed) if (!fs.existsSync(file)) { if (!d('fetch', false)) throw new Error(`missing ${file} (pass --fetch to download it)`); await download(url, file); }
-    for (const t of textureNames(fbx)) { const file = path.join(dir, 'Textures', t); if (!fs.existsSync(file)) { if (!d('fetch', false)) throw new Error(`missing ${file} (pass --fetch to download it)`); await download(`${SOURCE.raw}/Avatars/Adults/${person.avatar}/Textures/${t}`, file); } }
-    const { glb, stats } = await bakePerson(person, { fbx, tga: (name) => path.join(dir, 'Textures', name), clip: clipFile }, { quality: d('quality', SPEC.quality.def) });
-    fs.mkdirSync(out, { recursive: true });
-    fs.writeFileSync(path.join(out, `${person.id}.glb`), glb);
-    console.log(`${person.id}: ${stats.bytes} bytes, ${stats.triangles} triangles, ${stats.vertices} vertices, ${stats.primitives} primitive(s), ${stats.joints} joints, ${stats.height} m; atlas ${stats.atlasBytes}, hair ${stats.hairBytes}; ${Object.entries(stats.clips).map(([n, c]) => `${n} ${c.seconds}s ${c.keys} keys ${c.speed} m/s`).join(', ')}`);
-    all.push(stats);
+  const fetchMissing = async (file, url) => { if (fs.existsSync(file)) return; if (!d('fetch', false)) throw new Error(`missing ${file} (pass --fetch to download it)`); await download(url, file); };
+  const clipFile = (folder, name) => path.join(src, 'Animations', folder, `${name}.max.fbx`);
+  const where = (person) => { const rel = path.join('Avatars', person.dir || 'Adults', person.avatar); return { dir: path.join(src, rel), url: `${SOURCE.raw}/${rel.split(path.sep).join('/')}` }; };
+  const results = [];
+  if (d('dryRun', false)) {
+    for (const person of people) console.log(`${person.id}: ${person.avatar} (${person.note}) -> ${path.join(out, person.id + '.glb')}\n  ${where(person).url}/Export/${person.avatar}.fbx\n  + the *_{color,normal,specular}.tga files its FBX names (Textures/)`);
+    for (const sex of ['m', 'f']) console.log(`clips-${sex}.glb: ${[...Object.values(CLIPS), ...Object.values(LIBRARY)].map((c) => `${c.dir}/${sex}_${c.file}`).join(', ')}`);
+    return results;
   }
-  return all;
+  // the sources: avatars, their textures, every clip of both sets
+  const fbxOf = (person) => path.join(where(person).dir, 'Export', `${person.avatar}.fbx`);
+  for (const person of people) {
+    const { dir, url } = where(person);
+    await fetchMissing(fbxOf(person), `${url}/Export/${person.avatar}.fbx`);
+    for (const t of textureNames(fbxOf(person))) await fetchMissing(path.join(dir, 'Textures', t), `${url}/Textures/${t}`).catch((e) => { if (!/_(normal|specular)\.tga$/.test(t)) throw e; });
+  }
+  const sexes = [...new Set(people.map((p) => p.sex))];
+  for (const sex of sexes) for (const def of [...Object.values(CLIPS), ...Object.values(LIBRARY)]) await fetchMissing(clipFile(def.dir, `${sex}_${def.file}`), `${SOURCE.raw}/Animations/${def.dir}/${sex}_${def.file}.max.fbx`);
+  // the libraries, sampled on the first person of each sex in the full list (the same skeleton every time)
+  const libs = {};
+  for (const sex of sexes) {
+    const refPerson = all.find((p) => p.sex === sex);
+    await fetchMissing(fbxOf(refPerson), `${where(refPerson).url}/Export/${refPerson.avatar}.fbx`);
+    libs[sex] = await sampleLibrary(sex, readAvatar(await parseFbx(fbxOf(refPerson))), clipFile);
+  }
+  fs.mkdirSync(out, { recursive: true });
+  for (const person of people) {
+    const dir = where(person).dir, tga = (name) => path.join(dir, 'Textures', name);
+    const { glb, stats } = await bakePerson(person, { fbx: fbxOf(person), tga, clip: clipFile }, { quality: d('quality', SPEC.quality.def), normalQuality: d('normalQuality', SPEC['normal-quality'].def), lib: libs[person.sex] });
+    fs.writeFileSync(path.join(out, `${person.id}.glb`), glb);
+    console.log(`${person.id}: ${stats.bytes} bytes, ${stats.triangles} triangles, ${stats.vertices} vertices, ${stats.primitives} primitive(s), ${stats.joints} joints (face: ${stats.face.join(' ')}), ${stats.height} m; atlas ${stats.atlas} ${stats.atlasBytes}, normal ${stats.normalAtlas} ${stats.normalBytes} (${stats.normalConvention}), hair ${stats.hairBytes}; ${Object.entries(stats.clips).map(([n, c]) => `${n} ${c.seconds}s ${c.keys} keys ${c.speed} m/s`).join(', ')}`);
+    results.push(stats);
+  }
+  if (d('library', true)) for (const sex of sexes) {
+    const { glb, stats } = writeLibrary(libs[sex]);
+    fs.writeFileSync(path.join(out, `clips-${sex}.glb`), glb);
+    console.log(`clips-${sex}.glb: ${glb.length} bytes; ${Object.entries(stats).map(([n, c]) => `${n} ${c.seconds}s ${c.keys} keys ${c.speed} m/s`).join(', ')}`);
+    results.push({ id: `clips-${sex}`, bytes: glb.length, clips: stats });
+  }
+  return results;
 }
 
 runCli(import.meta.url, 'tools/bake-people.mjs', 'bake Microsoft Rocketbox avatars (MIT) into the people GLBs of the samples', SPEC, bakePeople);
