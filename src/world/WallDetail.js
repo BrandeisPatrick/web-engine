@@ -45,9 +45,12 @@
 import * as THREE from 'three';
 import { WIN_RECTS, PBR, PBR_SETS } from './FacadeTextures.js';
 
-// anti-tiling: which offsets each PBR role may use (1 along u, 2 along v, 3 both, 0 none)
-const NO_TILE_AXES = {
-  brick_red: 1, brick_painted: 1, brick_dark: 1, concrete_panel: 0, concrete_rough: 3, stucco_a: 3, stucco_b: 3,
+// anti-tiling: which offsets each PBR role may use (1 along u, 2 along v, 3 both, 0 none). A role's scan differs by
+// manifest (the engine's ids, or a game's own with TextureSets manifestIds: nyc's concrete_rough is a panel grid, its
+// stucco_b and granite are coursed), so a role gets the axes that keep every known scan of it whole; o.noTileAxes
+// overrides them per role for a game that knows its sets
+export const NO_TILE_AXES = {
+  brick_red: 1, brick_painted: 1, brick_dark: 1, concrete_panel: 0, concrete_rough: 0, stucco_a: 3, stucco_b: 1,
   granite: 0, wood_siding: 1, metal_corrugated: 2, roof_slate: 1, roof_tar: 3, grass: 3, plain: 3, fabric: 0,
 };
 
@@ -368,6 +371,7 @@ export function dominantAxis(buildings) {
  * @param {number} [o.damp=1]  rising damp
  * @param {number} [o.repointing=1]  repointing / patch repairs
  * @param {number|boolean} [o.noTile=true]  anti-tiling offset scale (true = 1; desktop only)
+ * @param {Object<string, number>} [o.noTileAxes]  per PBR role: the offsets anti-tiling may use (1 along u, 2 along v, 3 both, 0 none; NO_TILE_AXES)
  * @param {boolean|{ distance?: number, roofline?: number, spread?: number, litWindows?: number, reflectance?: number }} [o.glass=true]  the canyon reflected in glass (street width 22 m, lowest roofline 16 m, spread 40 m, lit windows 1, the least reflectance 0.12)
  * @param {boolean|{ axis?: number }} [o.roofs=true]  roof membranes; axis (radians) of the sheets, default the map's dominant footprint direction
  * @param {boolean} [o.occupancy=true]  runs of lit windows, a cast per building, a brighter top in the far average
@@ -395,7 +399,8 @@ export function enableWallDetail(mats, o = {}) {
     win.push(r ? new THREE.Vector4(r[0], r[1], r[2], r[3]) : new THREE.Vector4(0, 0, 0, 0));
   }
   const nt = new Array(16).fill(0);
-  PBR_SETS.forEach((s, i) => { if (i < 16) nt[i] = NO_TILE_AXES[s.role] ?? 0; });
+  const axesO = o.noTileAxes || {};
+  PBR_SETS.forEach((s, i) => { if (i < 16) nt[i] = axesO[s.role] ?? NO_TILE_AXES[s.role] ?? 0; });
   let axis = roofsO && Number.isFinite(roofsO.axis) ? roofsO.axis : null;
   if (axis == null) axis = world && world.data ? dominantAxis(world.data.buildings) : 0;
 

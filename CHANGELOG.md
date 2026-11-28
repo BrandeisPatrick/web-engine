@@ -8,6 +8,32 @@
   the glass, blinds, roller shades, curtains, glazing bars, a lamp colour per building); in the near level sash frames,
   rails, air conditioners, raised sashes and boarded windows in the one instanced window draw; more roof plant. Off,
   every byte is as before; `test/building-grammar.mjs` checks it on.
+- Streets as rich as Night NYC's in every MapWorld city (opt-in `street` option, `world/StreetStyle.js`; on in
+  atlanta-drive and miami-drive, `?street=0` for the old street): asphalt in several ages and scales, a crack network
+  partly tar-sealed, alligator cracking, joints, oil, polished tracks, a concrete gutter pan or a grime band with
+  litter, chipped paint; sidewalks in street-aligned flags (Atlanta, with a brick band behind the kerb) or pavers
+  (Miami); a battered kerb with a rounded arris, joints and curb-opening inlet throats; crosswalks where OSM puts them
+  and in its style (Atlanta: 1064 of 1766 junction arms mapped, mostly ladder), mid-block crossings, ramps and tactile
+  pads only where OSM maps a crossing; junction boxes sit 12 mm below their arms, so crossing ribbons no longer
+  z-fight over each other's crosswalks (the broken, stair-stepped bars). `tools/bake-map.mjs` bakes crossings,
+  kerbs, tactile paving, entrances, shops / amenities / offices / tourism and the year built (`sd`); Atlanta re-baked
+  from the same Overpass cache (buildings and roads unchanged, +122 KB). `world.entrances`, `world.pois`.
+- People: re-baked from the Rocketbox sources with their normal maps and a roughness from the specular maps (one packed
+  JPEG; OpenGL green, checked), the face at 4x the texels (body and head at 1024 px each), the eye, eyelid and jaw
+  bones kept; 14 more avatars (business, police, a construction worker, older people; 22, 20.6 MB with two shared
+  clip libraries of 15 clips each). `PersonFace` (blinks, saccades, head and eye look-at, a talking jaw), `personClips`,
+  `finishPerson({ hair: 'hash' })`, eye catchlights. The sidewalk crowd (nyc-night, atlanta-drive): walk styles and
+  paces, stops, waiting at the kerb, texting and calls with a lit phone, pairs talking, smooth turns at block ends,
+  walkers keep 0.6 m apart and pass side by side, glances at the car; mixer rates by distance and visibility, sun
+  shadows within 30 m, more avatars loaded after the start.
+- Ground, cars and trees in more detail: the five Poly Haven sets the shore and natural-ground shader always read
+  (rock_boulder_dry, withered_grass, aerial_grass_rock, rocky_terrain_02, concrete_wall_008) now ship in
+  `nyc/textures(-512)/` and `miami/textures/` (islands, rock banks, rip-rap and seawalls drew a one-colour noise
+  stand-in), with the facade roles `wood_siding` and `roof_slate` in nyc's sets; `antiTile` (render) hex-tiles the
+  starters' grass and asphalt and the natural ground (no 2 m / 15 m grid) with a close-range detail normal; every
+  vehicle level carries baked per-vertex AO (arches, underside, cabin, gaps; `ao: false` keeps the old LOD 0 / 1
+  bytes); near broadleaf trees draw a dense level (~520 twig cards of 0.9-1.2 m with leaf normals, three variants per
+  species) within 56 m; the desktop mid traffic ring reaches 80 m in atlanta-drive and nyc-night.
 - New `enableWallDetail` (world, `src/world/WallDetail.js`): an opt-in chained patch on the facade materials. Walls:
   the ambient follows the normal maps, scan contrast, tone at two scales, drip runs from the floor lines, streaks
   under sills, rain runs, repointing, rising damp, soot, anti-tiling of the wall scans (Quilez's two-fetch method).

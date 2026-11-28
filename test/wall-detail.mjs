@@ -124,6 +124,12 @@ wa.setEnabled(true);
 check('setEnabled(true): back as they were', U.uWdA.value.equals(a0) && U.uWdB.value.equals(b0) && U.uWdOpp.value.x === 22 && U.uWdOcc.value === 1 && wa.enabled);
 check('setEnabled: same program', ma.facade.customProgramCacheKey() === keyBefore);
 
+// ---- anti-tiling axes per role, and a game's override
+const ntD = enableWallDetail(createFacadeMaterials(fakeTex, fakePbr), {}).uniforms.uWdNt.value;
+const ntO = enableWallDetail(createFacadeMaterials(fakeTex, fakePbr), { noTileAxes: { concrete_rough: 3 } }).uniforms.uWdNt.value;
+check('anti-tiling: bricks along u only, coursed / panel roles none, stucco both', ntD[0] === 1 && ntD[3] === 0 && ntD[4] === 0 && ntD[5] === 3 && ntD[11] === 3, ntD.join(','));
+check('anti-tiling: noTileAxes overrides a role', ntO[4] === 3 && ntO[0] === 1);
+
 // ---- the roof axis
 const sq = (cx, cz, a, s) => ({ p: [[-s, -s], [s, -s], [s, s], [-s, s]].map(([x, z]) => [cx + x * Math.cos(a) - z * Math.sin(a), cz + x * Math.sin(a) + z * Math.cos(a)]) });
 const a30 = dominantAxis([sq(0, 0, 0.3, 10), sq(50, 0, 0.3 + Math.PI / 2, 8), sq(100, 0, 1.2, 3)]);

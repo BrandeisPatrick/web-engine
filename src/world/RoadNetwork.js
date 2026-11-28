@@ -5,9 +5,15 @@
 // agree) whose corridors flatten the ground surface; ribbons, sidewalks, paths and rails are sampled
 // from that surface; elevated decks start at the real ground at their grounded ends. Long suspended bridges can hold
 // their decks level over the water (`deckHolds` option, e.g. a bay crossing's upper / lower decks).
+// Street styles (opt-in `street`, world/StreetStyle.js; MapWorld's `street` option): the road material gets the city
+// surface and crosswalks by style, the sidewalks a battered kerb with a rounded arris, inlet throats and per-vertex aSt
+// (what each face is, distance behind the kerb, street-aligned u / v) for the paving shader; crosswalks, ramps and
+// tactile pads follow the baked OSM crossings and kerbs; junction boxes sit BOX_DROP below their arms. Without it
+// every buffer, shader string and mesh is built exactly as before.
 import * as THREE from 'three';
 import { SegmentHash, MinHeap } from '../physics/spatial.js';
 import { clamp, signedArea } from './geom.js';
+import { STREET_GLSL, STREET_NORMAL_TAIL, streetRoadUniforms, createTactileNormalMap, CROSSWALK, crosswalkCode, KIND } from './StreetStyle.js';
 
 export const RBIT = { ROAD: 1, BUILDING: 2, WATER: 4, PARK: 8, SERVICE: 16, SIDEWALK: 32, PROP: 64 };
 
@@ -43,9 +49,14 @@ export function roadStyle(r) {
 // ------------------------------------------------------------------ materials
 /** asphalt: procedural canvas texture (8 m tile); pbr (optional): {map, normalMap, roughnessMap, size} photo set
  *  tiled at its real-world size, with the procedural texture kept as a large-scale patch / crack layer. */
-export function createRoadMaterial(asphalt, pbr = null) {
+export function createRoadMaterial(asphalt, pbr = null, street = null) {
   const m = new THREE.MeshStandardMaterial({ map: pbr ? pbr.map : asphalt, roughness: 0.92, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
   const macro = { uMacro: { value: asphalt }, uMacroK: { value: 1 } };
+  // street style (StreetStyle.js, opt-in): the city surface, crosswalks by style, desktop anti-tiling. Off, every
+  // shader string below is the same as before (the NYC sample patches this material by its text)
+  const ST = street ? STREET_GLSL : null;
+  if (street) { Object.assign(macro, streetRoadUniforms(street)); m.userData.street = { style: street, uniforms: macro }; if (street.lite) m.defines = { STREET_LITE: '' }; }
+  const mapInc = street && pbr && !street.lite ? ST.noTile : '#include <map_fragment>';
   if (pbr) {
     const r = 8 / (pbr.size || 3); // ribbon uv = metres / 8
     for (const t of [pbr.map, pbr.normalMap, pbr.roughnessMap]) if (t) t.repeat.set(r, r);
@@ -58,17 +69,27 @@ export function createRoadMaterial(asphalt, pbr = null) {
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
 attribute vec4 aRoad; attribute vec4 aRoad2; attribute vec4 aInt;
-varying vec4 vRoad; varying vec4 vRoad2; varying vec4 vInt;`)
+varying vec4 vRoad; varying vec4 vRoad2; varying vec4 vInt;${street ? `
+varying vec3 vStP; flat varying vec4 vXs; flat varying float vXk;` : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-vRoad = aRoad; vRoad2 = aRoad2; vInt = aInt;`);
+vRoad = aRoad; vRoad2 = aRoad2; vInt = aInt;${street ? `
+{ // crosswalk style + centre of the previous / next junction arm and the kerb flag (RoadBuf.v xw, packed integers)
+  float xw = aRoad2.w; vXk = step(4194303.5, xw); xw -= vXk * 4194304.0;
+  float xs0 = mod(xw, 8.0); xw = floor(xw / 8.0); float xs1 = mod(xw, 8.0); xw = floor(xw / 8.0);
+  vXs = vec4(xs0, xs1, mod(xw, 256.0) * 0.1, floor(xw / 256.0) * 0.1);
+}` : ''}`);
+    if (street) sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvStP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
 varying vec4 vRoad; varying vec4 vRoad2; varying vec4 vInt;
 float rLine(float d, float w, float aa) { return 1.0 - smoothstep(w - aa, w + aa, abs(d)); }
 float rBand(float x, float a, float b, float aa) { return smoothstep(a - aa, a + aa, x) * (1.0 - smoothstep(b - aa, b + aa, x)); }
 float rHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-uniform sampler2D uMacro; uniform float uMacroK;`)
-      .replace('#include <map_fragment>', `#include <map_fragment>
+uniform sampler2D uMacro; uniform float uMacroK;${street ? `
+flat varying vec4 vXs; flat varying float vXk;
+uniform vec4 uSR0; uniform vec4 uSR1; uniform vec4 uSR2; uniform vec4 uSR3; uniform vec3 uSPW; uniform vec3 uSPY; uniform vec3 uSGC; uniform vec3 uSXC;
+${ST.common}` : ''}`)
+      .replace('#include <map_fragment>', `${mapInc}
 ${pbr ? `{ // procedural patches / cracks / tone over the photo asphalt (8 m tile)
   vec3 mc = texture2D(uMacro, vMapUv * uMacroK * 0.31 + 0.17).rgb;
   vec3 mc2 = texture2D(uMacro, vMapUv * uMacroK * 0.083 + 0.61).rgb;
@@ -83,7 +104,8 @@ float rPaint = 0.0; vec3 rPaintCol = vec3(0.86); float rTrack = 0.0; float rPatc
   float aaS = fwidth(s) * 0.6 + 0.002;
   float dP = s - vInt.x, dN = vInt.z - s;
   float dI = dN; float rI = vInt.w; float sideN = 1.0;
-  if (dP < dN) { dI = dP; rI = vInt.y; sideN = -1.0; }
+  if (dP < dN) { dI = dP; rI = vInt.y; sideN = -1.0; }${street ? `
+  float sXsty = dP < dN ? vXs.x : vXs.y, sXoff = dP < dN ? vXs.z : vXs.w, sXsurf = 0.0, sXzone = 0.0, sKerb = vXk;` : ''}
   float rA = abs(rI);              // junction half-width (negative: geometric junction, no stop line)
   float hasI = step(0.01, rA);
   float ad = abs(ac);
@@ -130,9 +152,14 @@ float rPaint = 0.0; vec3 rPaintCol = vec3(0.86); float rTrack = 0.0; float rPatc
   }
   float white = 0.0, yellow = 0.0;
   if (mode > 0.5) {
-    float cw0 = rA + 1.0, cw1 = rA + 4.0, st0 = cw1 + 1.2, st1 = st0 + 0.45;
+    float cw0 = rA + 1.0, cw1 = rA + 4.0, st0 = cw1 + 1.2, st1 = st0 + 0.45;${street ? `
+    { // the crosswalk where OSM puts it (centre sXoff m from the junction; 0 = the default band), a mid-block one on its node
+      float cwC = hasI > 0.5 ? (sXoff > 0.05 ? sXoff : rA + 2.5) : 0.0;
+      cw0 = cwC - 1.5; cw1 = cwC + 1.5; st0 = cw1 + 1.2; st1 = st0 + 0.45;
+    }` : ''}
     // lane lines end at the stop line (crosswalk zone on motorways: just short of the junction)
-    float keep = hasI > 0.5 ? (mode < 1.5 ? smoothstep(st1 + 0.15, st1 + 0.5, dI) : smoothstep(rA + 0.6, rA + 1.2, dI)) : 1.0;
+    float keep = hasI > 0.5 ? (mode < 1.5 ? smoothstep(st1 + 0.15, st1 + 0.5, dI) : smoothstep(rA + 0.6, rA + 1.2, dI)) : 1.0;${street ? `
+    if (hasI < 0.5 && sXsty > 1.5) keep *= smoothstep(1.7, 2.3, dI);` : ''}
     float dash = rBand(fract(s / 12.0), 0.0, 0.25, aaS / 12.0);     // 3 m dashes, 9 m gaps (US urban)
     float kk = floor(lx / lw + 0.5);                                // nearest lane divider
     float divider = (kk >= 1.0 && kk < nL - 0.5) ? rLine(lx - kk * lw, 0.05, aaA) * dash : 0.0;
@@ -147,7 +174,7 @@ float rPaint = 0.0; vec3 rPaintCol = vec3(0.86); float rTrack = 0.0; float rPatc
     if (pw > 0.1) white = max(white, rLine(ad - ch, 0.05, aaA));     // parking-lane lines
     else if (mode > 1.5) white = max(white, rLine(ow < 0.5 ? ad - (ch - 0.3) : ac - (ch - 0.3), 0.075, aaA));
     white *= keep; yellow *= keep;
-    if (mode < 1.5 && hasI > 0.5) {
+    ${street ? `if (mode < 1.5) ${ST.crosswalk}` : `if (mode < 1.5 && hasI > 0.5) {
       // continental crosswalk: 0.6 m bars on 1.2 m centres, symmetric about the road axis, crisp ends
       float bars = rBand(fract(ac / 1.2 + 0.25), 0.0, 0.5, aaA / 1.2);
       float cw = rBand(dI, cw0, cw1, aaS) * bars * step(ad, hw - 0.3);
@@ -158,24 +185,42 @@ float rPaint = 0.0; vec3 rPaintCol = vec3(0.86); float rTrack = 0.0; float rPatc
         white = max(white, rBand(dI, st0, st1, aaS) * side * step(ad, ch - 0.15));
       }
       paintWear *= 1.0 - rBand(dI, cw0 - 0.5, st1 + 0.5, aaS) * 0.6;   // crosswalks / stop lines kept crisp
-    }
+    }`}
   }
   float wear = (0.72 + 0.4 * clamp(diffuseColor.g * 3.0, 0.0, 1.0)) * (1.0 - 0.35 * paintWear);
   rPaint = clamp(max(white, yellow) * wear, 0.0, 1.0);
-  rPaintCol = yellow > white ? vec3(0.86, 0.6, 0.08) : vec3(0.9, 0.9, 0.88);
+  rPaintCol = yellow > white ? vec3(0.86, 0.6, 0.08) : vec3(0.9, 0.9, 0.88);${street ? `
+${ST.road}` : ''}
   diffuseColor.rgb = mix(diffuseColor.rgb, rPaintCol, rPaint);
 }`)
-      .replace('#include <roughnessmap_fragment>', pbr ? `#include <roughnessmap_fragment>
+      .replace('#include <roughnessmap_fragment>', (pbr ? `#include <roughnessmap_fragment>
 roughnessFactor *= (1.0 - 0.14 * rTrack) * (rPatchK < 0.0 ? 0.94 : 1.0);
-roughnessFactor = mix(roughnessFactor, 0.6, rPaint);` : `float roughnessFactor = mix(roughness * (1.0 - 0.14 * rTrack), 0.6, rPaint);`);
+roughnessFactor = mix(roughnessFactor, 0.6, rPaint);` : `float roughnessFactor = mix(roughness * (1.0 - 0.14 * rTrack), 0.6, rPaint);`) + (street ? `
+roughnessFactor = clamp(roughnessFactor * sRough, 0.04, 1.0);
+#ifdef ENGINE_GBUFFER
+engineGbRoughness = roughnessFactor;
+#endif` : ''));
+    if (street) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${STREET_NORMAL_TAIL}`);
   };
-  m.customProgramCacheKey = () => (pbr ? 'roadster-road-pbr-2' : 'roadster-road-2');
+  m.customProgramCacheKey = () => (pbr ? 'roadster-road-pbr-2' : 'roadster-road-2') + (street ? `-street${street.lite ? '-lite' : ''}-1` : '');
   return m;
 }
 
-/** Yellow truncated-dome tactile warning pads (uv: 0.5 m tiles of 8 x 8 domes). */
+/**
+ * Yellow truncated-dome tactile warning pads (uv: 0.5 m tiles of 8 x 8 domes). With a street style: the preset's
+ * colour (weathered, darker) and the domes in relief (a normal map), one material per style.
+ */
 let _tactileMat = null;
-export function createTactileMaterial() {
+export function createTactileMaterial(street = null) {
+  if (street) {
+    if (street._tactileMat) return street._tactileMat;
+    const m = createTactileMaterial().clone();
+    const c = street.tactile.color, nm = createTactileNormalMap();
+    m.map = null; m.color.setRGB(c[0], c[1], c[2]); // the domes come from the normal map (lit), not the yellow canvas
+    if (nm) { m.normalMap = nm; m.normalScale.set(1.2, 1.2); }
+    m.roughness = 0.7;
+    return (street._tactileMat = m);
+  }
   if (_tactileMat) return _tactileMat;
   let map = null;
   try {
@@ -198,11 +243,13 @@ export function createTactileMaterial() {
 }
 
 // ------------------------------------------------------------------ buffers
+const ST0 = Object.freeze([0, 0, 0, 0]);
 class RoadBuf {
   constructor() { this.pos = []; this.uv = []; this.r = []; this.r2 = []; this.int = []; this.nor = []; this.idx = []; this.n = 0; }
-  v(x, y, z, ac, s, hw, pw, lanes, ow, mode, ip, rp, inx, rn, n) {
+  /** xw (street styles): crosswalk style codes / centres of the previous and next junction arm + kerb flag (packStreet). */
+  v(x, y, z, ac, s, hw, pw, lanes, ow, mode, ip, rp, inx, rn, n, xw = 0) {
     this.pos.push(x, y, z); if (n) this.nor.push(n[0], n[1], n[2]); else this.nor.push(0, 1, 0); this.uv.push(x / 8, z / 8);
-    this.r.push(ac, s, hw, pw); this.r2.push(lanes, ow, mode, 0); this.int.push(ip, rp, inx, rn);
+    this.r.push(ac, s, hw, pw); this.r2.push(lanes, ow, mode, xw); this.int.push(ip, rp, inx, rn);
     return this.n++;
   }
   build(mat) {
@@ -222,11 +269,15 @@ class RoadBuf {
   }
 }
 
-/** Generic buffer: position, normal, uv, color. */
+/**
+ * Generic buffer: position, normal, uv, color; with street styles (`st` = []) also aSt = (KIND, metres from the kerb
+ * face, u along the street, v across) for every vertex: the current `cur` value ([0, 0, 0, 0] = other concrete).
+ */
 export class SolidBuf {
-  constructor(uvScale = 1) { this.pos = []; this.nor = []; this.uv = []; this.col = []; this.idx = []; this.n = 0; this.uvScale = uvScale; }
+  constructor(uvScale = 1) { this.pos = []; this.nor = []; this.uv = []; this.col = []; this.idx = []; this.n = 0; this.uvScale = uvScale; this.st = null; this.cur = ST0; }
   v(x, y, z, nx, ny, nz, c, u, w) {
     this.pos.push(x, y, z); this.nor.push(nx, ny, nz);
+    if (this.st) this.st.push(this.cur[0], this.cur[1], this.cur[2], this.cur[3]);
     if (u === undefined) {
       if (Math.abs(ny) >= 0.5) { u = x / this.uvScale; w = z / this.uvScale; }
       else { u = (x * Math.abs(nz) + z * Math.abs(nx)) / this.uvScale; w = y / this.uvScale; }
@@ -270,6 +321,7 @@ export class SolidBuf {
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    if (this.st) g.setAttribute('aSt', new THREE.Float32BufferAttribute(this.st, 4));
     g.setIndex(this.n > 65535 ? new THREE.Uint32BufferAttribute(this.idx, 1) : new THREE.Uint16BufferAttribute(this.idx, 1));
     g.computeBoundingSphere();
     const m = new THREE.Mesh(g, mat);
@@ -393,11 +445,19 @@ export const DEFAULT_DECK_HOLD = { top: 58, lowerGap: 9, anchorage: 146, minWet:
 
 export class RoadNetwork {
   /**
-   * @param {{ roads: object[], rail?: object[], raster: object, isWater: Function, surface: object, deckHolds?: object[] }} o
+   * @param {{ roads: object[], rail?: object[], raster: object, isWater: Function, surface: object, deckHolds?: object[], street?: object|null, crossings?: number[][], kerbs?: number[][], signals?: number[][] }} o
    *   roads, rail (city.json arrays), raster (Raster with RBIT bits), isWater(x, z), surface (GroundSurface),
-   *   deckHolds: [{ name: RegExp, ...DEFAULT_DECK_HOLD }] suspended decks held level over the water (none by default)
+   *   deckHolds: [{ name: RegExp, ...DEFAULT_DECK_HOLD }] suspended decks held level over the water (none by default),
+   *   street: a resolved StreetStyle (opt-in; null = the network as before): kerb profile, inlet throats, aSt on the
+   *   sidewalk geometry, crosswalks per junction arm from `crossings` (city.json [x, z, style, tactile], world frame),
+   *   tactile pads from `kerbs` / `crossings`, signalised junctions from `signals`, junction boxes dropped 12 mm
+   *   below their arms (crossing ribbons no longer z-fight over each other's crosswalks)
    */
-  constructor({ roads, rail, raster, isWater, surface, deckHolds = [] }) {
+  constructor({ roads, rail, raster, isWater, surface, deckHolds = [], street = null, crossings = [], kerbs = [], signals = [] }) {
+    this.street = street || null;
+    this.crossIn = (street && crossings) || [];
+    this.kerbIn = (street && kerbs) || [];
+    this.signalIn = (street && signals) || [];
     this.deckHolds = (deckHolds || []).filter((h) => h && h.name).map((h) => ({ ...DEFAULT_DECK_HOLD, ...h }));
     this.heldDecks = [];
     this.input = roads || [];
@@ -415,6 +475,8 @@ export class RoadNetwork {
     this.piers = [];                // collider boxes [minX,minY,maxX,maxY,minZ,maxZ]
     this.minimap = [];
     this.minimapClass = [];
+    if (this.street) this.solid.st = [];
+    this.crossStats = null;          // street styles: { arms, mapped, none, internal, mids } (assignCrossings)
   }
 
   /** Ground surface height / normal (0 / up without a surface). */
@@ -497,6 +559,7 @@ export class RoadNetwork {
       }
     }
     this.findGeometricJunctions(roads);
+    if (this.street) this.assignCrossings(roads);
     this.footZones(roads);
 
     // ---- raster of ground-level carriageways (needed before sidewalks / piers); a ramp-foot zone is paving too
@@ -593,6 +656,89 @@ export class RoadNetwork {
     this.geoJunctions = n;
   }
 
+  /**
+   * Street styles: the crosswalk of every junction arm and the mid-block crossings. A baked OSM crossing
+   * (this.crossIn [x, z, style, tactile]) on the carriageway near a junction gives that arm its style and centre; one
+   * farther from any junction is a mid-block crossing. An arm without one: the preset's `crossing.unmapped` rule when
+   * the map has crossings (a marked crossing at signalised junctions only, by default), the preset's style when it
+   * has none; an arm that runs into another junction of the same road (a composite junction, a dual carriageway)
+   * gets no crosswalk and no stop line. Sets R.arms (Map cutKey(s, dir) -> { code, off, t }) and R.mids [{ s, code, t }].
+   */
+  assignCrossings(roads) {
+    const st = this.street, C = this.crossIn, hasData = C.length > 0;
+    const defCode = crosswalkCode(st.crossing.style), unm = st.crossing.unmapped || 'signals';
+    const CELL = 16, ck = (i, k) => (i + 4096) * 8192 + (k + 4096);
+    const index = (pts) => { const g = new Map(); pts.forEach((p, n) => { const k = ck(Math.floor(p[0] / CELL), Math.floor(p[1] / CELL)); let l = g.get(k); if (!l) g.set(k, (l = [])); l.push(n); }); return g; };
+    const cg = index(C), sg = index(this.signalIn);
+    const anyNear = (g, pts, x, z, r) => {
+      for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++) for (let k = Math.floor((z - r) / CELL); k <= Math.floor((z + r) / CELL); k++) {
+        for (const n of g.get(ck(i, k)) || []) if (Math.hypot(pts[n][0] - x, pts[n][1] - z) < r) return true;
+      }
+      return false;
+    };
+    const used = new Uint8Array(C.length);
+    const S = { arms: 0, mapped: 0, none: 0, internal: 0, mids: 0, crossings: C.length };
+    for (const R of roads) {
+      R.arms = new Map(); R.mids = [];
+      if (R.bridge || R.st.minor || R.filler) continue;
+      const pp = R.pp0, P = R.pts, all = R.ints.concat(R.xints || []).map((q) => ({ s: q.s, r: Math.abs(q.r) })).sort((a, b) => a.s - b.s);
+      // the crossings on this carriageway (within its half-width, at most 2.5 m, of the centre line)
+      const found = [];
+      if (hasData && R.st.base !== 'service') {
+        const lim = Math.min(2.5, R.st.hw);
+        for (let i = 0; i < P.length - 1; i++) {
+          const a = P[i], b = P[i + 1], [dx, dz, L] = pp.d[i];
+          for (let gi = Math.floor((Math.min(a[0], b[0]) - lim) / CELL); gi <= Math.floor((Math.max(a[0], b[0]) + lim) / CELL); gi++) {
+            for (let gk = Math.floor((Math.min(a[1], b[1]) - lim) / CELL); gk <= Math.floor((Math.max(a[1], b[1]) + lim) / CELL); gk++) {
+              for (const n of cg.get(ck(gi, gk)) || []) {
+                if (used[n]) continue;
+                const c = C[n], ex = c[0] - a[0], ez = c[1] - a[1], t = ex * dx + ez * dz;
+                if (t < -0.05 || t > L + 0.05 || Math.abs(ex * dz - ez * dx) > lim) continue;
+                used[n] = 1; found.push({ s: pp.s[i] + clamp(t, 0, L), m: c[2] | 0, t: c[3] ?? -1 });
+              }
+            }
+          }
+        }
+      }
+      const armData = new Map();
+      for (const f of found) {
+        let q = null, d = Infinity;
+        for (const o of all) { const e = Math.abs(f.s - o.s); if (e < d) { d = e; q = o; } }
+        if (q && d < q.r + 14) {
+          const k = cutKey(q.s, f.s >= q.s ? 1 : -1), prev = armData.get(k);
+          if (!prev || Math.abs(Math.abs(f.s - q.s) - q.r - 2.5) < Math.abs(Math.abs(prev.s - q.s) - q.r - 2.5)) armData.set(k, f);
+        } else if (f.m !== CROSSWALK.NONE && f.s > 2 && f.s < pp.L - 2) { R.mids.push({ s: f.s, code: f.m || defCode, t: f.t }); S.mids++; }
+      }
+      for (const q of all) {
+        const at = samplePolyline(P, pp, q.s);
+        for (const dir of [1, -1]) {
+          if ((dir > 0 ? pp.L - q.s : q.s) < 0.5) continue;
+          const k = cutKey(q.s, dir), f = armData.get(k);
+          const other = all.some((o) => o !== q && (o.s - q.s) * dir > 0 && Math.abs(o.s - q.s) < q.r + o.r + 5);
+          let code, off = 0, t = -1;
+          if (f) { code = f.m || defCode; off = clamp(Math.abs(f.s - q.s), q.r + 2, q.r + 14); t = f.t; S.mapped++; }
+          else if (other) { code = 0; S.internal++; }
+          else if (!hasData || unm === 'all') code = defCode;
+          else if (unm === 'none') code = CROSSWALK.NONE;
+          else code = anyNear(sg, this.signalIn, at[0], at[1], q.r + 14) ? defCode : CROSSWALK.NONE;
+          if (code === CROSSWALK.NONE) S.none++;
+          S.arms++;
+          R.arms.set(k, { code, off, t });
+        }
+      }
+    }
+    this.crossStats = S;
+  }
+
+  /** Street styles: tactile pad at a kerb ramp? OSM says so near it (kerb / crossing nodes), else yes where unmapped. */
+  tactileAt(x, z, arm) {
+    if (arm && arm.t === 1) return true;
+    let best = null, bd = 7;
+    for (const k of this.kerbIn) { const d = Math.hypot(k[0] - x, k[1] - z); if (d < bd && k[3] !== -1) { bd = d; best = k; } }
+    if (best) return best[3] === 1;
+    return !(arm && arm.t === 0);
+  }
+
   /** Smoothed centre-line height profile of every ground-level carriageway (5 m samples). */
   groundProfiles(roads) {
     this.corridors = [];
@@ -636,6 +782,16 @@ export class RoadNetwork {
         mints = ints.concat(R.xints.map((q) => ({ s: q.s, r: -q.r }))).sort((a, b) => a.s - b.s);
         pts = insertVertices(pts, prep(pts), R.xints.map((q) => q.s));
       }
+      if (this.street && !R.bridge && !R.filler && R.arms) {
+        // street styles: each junction carries its arms' crosswalks, mid-block crossings join as junction-less entries,
+        // and the ribbon gets vertices where its junction box drops (ribbon())
+        mints = mints.map((q) => ({ ...q, xa: R.arms.get(cutKey(q.s, 1)), xb: R.arms.get(cutKey(q.s, -1)) }));
+        for (const m of R.mids) { const x = { code: m.code, off: 0 }; mints.push({ s: m.s, r: 0, xa: x, xb: x }); }
+        mints.sort((a, b) => a.s - b.s);
+        const extra = [];
+        for (const q of mints) { const r = Math.abs(q.r); if (r > 0) extra.push(q.s - r - BOX_FADE[1], q.s - r + BOX_FADE[0], q.s + r - BOX_FADE[0], q.s + r + BOX_FADE[1]); else extra.push(q.s); }
+        pts = insertVertices(pts, prep(pts), extra);
+      }
       const pp = prep(pts);
       this.ribbon(pts, pp, R.bridge ? R.hs : null, st, mints, R.bridge ? R.dzone : null);
       if (R.bridge) this.deckStructure(R, pts, pp);
@@ -660,6 +816,14 @@ export class RoadNetwork {
     const B = this.roadBuf, n = pts.length;
     const lanes = st.lanes, ow = st.oneway ? 1 : 0, mode = st.markings, hw = st.hw, pw = st.parkW;
     const yBase = 0.05;
+    // street styles: a ground ribbon's junction box sits BOX_DROP below its arms, so where crossing ribbons overlap
+    // the arm (its crosswalk, stop line) is drawn over the other's plain box instead of z-fighting with it
+    const street = this.street, kerb = street && st.sidewalk > 0 ? 1 : 0;
+    const drop = street && !hs ? pp.s.map((s) => {
+      let d = 0;
+      for (const q of ints) { const r = Math.abs(q.r); if (r > 0) d = Math.max(d, 1 - smooth(r - BOX_FADE[0], r + BOX_FADE[1], Math.abs(s - q.s))); }
+      return d * BOX_DROP;
+    }) : null;
     let ip = 0;
     for (let i = 0; i < n - 1; i++) {
       const s0 = pp.s[i], s1 = pp.s[i + 1];
@@ -676,12 +840,13 @@ export class RoadNetwork {
       // surface (whose road corridors are flattened to the centre-line profile) so it never pokes through;
       // a deck's ramp-foot zone (zone[k]) is ground too, ZONE_LIFT above the street it runs over
       const flat = (k) => hs && !(zone && zone[k]);
-      const yv = (P, k) => (flat(k) ? hs[k] : this.gh(P[0], P[1]) + (hs ? ZONE_LIFT : 0)) + yBase;
+      const yv = (P, k) => (flat(k) ? hs[k] : this.gh(P[0], P[1]) + (hs ? ZONE_LIFT : 0)) + yBase - (drop ? drop[k] : 0);
       const nv = (P, k) => (flat(k) ? null : this.gn(P[0], P[1]));
-      const v0 = B.v(P0[0], yv(P0, i), P0[1], -hw, s0, hw, pw, lanes, ow, mode, sp, rp, sn, rn, nv(P0, i));
-      const v1 = B.v(P1[0], yv(P1, i), P1[1], hw, s0, hw, pw, lanes, ow, mode, sp, rp, sn, rn, nv(P1, i));
-      const v2 = B.v(P2[0], yv(P2, i + 1), P2[1], -hw, s1, hw, pw, lanes, ow, mode, sp, rp, sn, rn, nv(P2, i + 1));
-      const v3 = B.v(P3[0], yv(P3, i + 1), P3[1], hw, s1, hw, pw, lanes, ow, mode, sp, rp, sn, rn, nv(P3, i + 1));
+      const xw = street ? packStreet(prev && prev.xa, next && next.xb, kerb) : 0;
+      const v0 = B.v(P0[0], yv(P0, i), P0[1], -hw, s0, hw, pw, lanes, ow, mode, sp, rp, sn, rn, nv(P0, i), xw);
+      const v1 = B.v(P1[0], yv(P1, i), P1[1], hw, s0, hw, pw, lanes, ow, mode, sp, rp, sn, rn, nv(P1, i), xw);
+      const v2 = B.v(P2[0], yv(P2, i + 1), P2[1], -hw, s1, hw, pw, lanes, ow, mode, sp, rp, sn, rn, nv(P2, i + 1), xw);
+      const v3 = B.v(P3[0], yv(P3, i + 1), P3[1], hw, s1, hw, pw, lanes, ow, mode, sp, rp, sn, rn, nv(P3, i + 1), xw);
       upTri(B, v0, v2, v1); upTri(B, v1, v2, v3);
     }
   }
@@ -726,7 +891,7 @@ export class RoadNetwork {
           let capA = true, capB = true;
           for (const [c0, c1, , pf] of cuts) if (a > c0 && a < c1 + step * 1.01) { a = c1; if (pf) capA = false; }
           for (const [c0, c1, pb] of cuts) if (b < c1 && b > c0 - step * 1.01) { b = c0; if (pb) capB = false; }
-          if (b - a > 1.0) this.sidewalkStrip(pts, pp, a, b, side, hw, sw, capA, capB);
+          if (b - a > 1.0) this.sidewalkStrip(pts, pp, a, b, side, hw, sw, capA, capB, L);
           start = -1;
         }
       }
@@ -747,7 +912,7 @@ export class RoadNetwork {
     }
     return d0;
   }
-  sidewalkStrip(pts, pp, a, b, side, hw, sw, capA = true, capB = true) {
+  sidewalkStrip(pts, pp, a, b, side, hw, sw, capA = true, capB = true, L = pp.L) {
     // sub-polyline between s=a and s=b (<= 2.5 m steps so the frontage edge follows the buildings)
     let sub = [];
     const pa = samplePolyline(pts, pp, a), pb = samplePolyline(pts, pp, b);
@@ -777,7 +942,8 @@ export class RoadNetwork {
     const n = sub.length;
     const off = (i, d) => [sub[i][0] + q.m[i][0] * d * side, sub[i][1] + q.m[i][1] * d * side];
     const G = (p) => this.gh(p[0], p[1]);
-    for (let i = 0; i < n - 1; i++) {
+    if (this.street) this.streetStrip(sub, q, ext, a, b, side, hw, capA, capB, L, pts, pp);
+    else for (let i = 0; i < n - 1; i++) {
       const i0 = off(i, hw), i1 = off(i + 1, hw);
       const k0 = off(i, hw + kerbW), k1 = off(i + 1, hw + kerbW);
       const o0 = off(i, ext[i]), o1 = off(i + 1, ext[i + 1]);
@@ -793,7 +959,7 @@ export class RoadNetwork {
       S.quadP([o0[0], go0 - 0.4, o0[1]], [o1[0], go1 - 0.4, o1[1]], [o1[0], go1 + yTop, o1[1]], [o0[0], go0 + yTop, o0[1]], [-fn[0], 0, -fn[2]], faceC);
     }
     // end caps (not where a corner patch continues the paving)
-    for (const i of [0, n - 1]) {
+    if (!this.street) for (const i of [0, n - 1]) {
       if (i === 0 ? !capA : !capB) continue;
       const i0 = off(i, hw), o0 = off(i, ext[i]);
       const d = i === 0 ? q.d[0] : q.d[q.d.length - 1];
@@ -807,6 +973,83 @@ export class RoadNetwork {
         this.raster.fillPolygon([[i0, i1, o1, o0]], RBIT.SIDEWALK);
       }
     }
+  }
+
+  /** Kerb profile of the street style as [l, y, normal l, normal y] rows (l: m from the kerb line toward the walk). */
+  kerbProfile(h = 0.17) {
+    const K = this.street.kerb, y0 = KERB_FOOT, ar = Math.max(0, Math.min(K.arris, (h - y0) * 0.35)), bt = K.batter * clamp((h - y0) / 0.14, 0, 1);
+    const fh = h - ar - y0, fl = Math.hypot(fh, bt) || 1;
+    const face = [[-(bt + ar), y0, -fh / fl, bt / fl], [-ar, h - ar, -fh / fl, bt / fl]];
+    const arris = [];
+    for (let k = 0; k <= 2; k++) { const t = Math.PI - (k / 2) * (Math.PI / 2); arris.push([Math.cos(t) * ar, h - ar + Math.sin(t) * ar, Math.cos(t), Math.sin(t)]); }
+    return { face, arris, ar, bt };
+  }
+  /**
+   * Street-style sidewalk strip between arc lengths a and b of the road: the kerb (battered face, rounded arris, top),
+   * the walk to the frontage, the back face, end caps, and a curb-opening inlet throat near a junction end. Every
+   * vertex carries aSt (KIND, m behind the kerb top, s along the road, v).
+   */
+  streetStrip(sub, q, ext, a, b, side, hw, capA, capB, L, pts, pp) {
+    const S = this.solid, K = this.street.kerb, yTop = 0.17, n = sub.length, top = K.top;
+    const kerbC = [0.82, 0.81, 0.78], walkC = [0.72, 0.71, 0.68], faceC = [0.75, 0.74, 0.71];
+    const prof = this.kerbProfile(yTop);
+    const at = (i, l) => { const m = q.m[i], ml = Math.hypot(m[0], m[1]) || 1; return { x: sub[i][0] + m[0] * (hw + l) * side, z: sub[i][1] + m[1] * (hw + l) * side, nx: m[0] / ml * side, nz: m[1] / ml * side }; };
+    const V = (i, l, y, nl, ny, kind, kd, v, c) => {
+      const p = at(i, l);
+      S.cur = [kind, kd, a + q.s[i], v];
+      return S.v(p.x, this.gh(p.x, p.z) + y, p.z, p.nx * nl, ny, p.nz * nl, c);
+    };
+    // profile rows: [l, y, normal l (toward the walk), normal y, kind, kd, v]; the kerb top and the walk are one quad
+    // (the paving shader draws the kerb where kd < 0)
+    const rows = (i) => [
+      prof.face.map(([l, y, nl, ny]) => [l, y, nl, ny, KIND.FACE, 0, y - KERB_FOOT]),
+      prof.arris.map(([l, y, nl, ny]) => [l, y, nl, ny, KIND.KERB, l - top, l]),
+      [[0, yTop, 0, 1, KIND.WALK, -top, -top], [ext[i] - hw, yTop, 0, 1, KIND.WALK, ext[i] - hw - top, ext[i] - hw - top]],
+    ];
+    for (let i = 0; i < n - 1; i++) {
+      const A = rows(i), B = rows(i + 1);
+      for (let g = 0; g < A.length; g++) {
+        const c = g === 0 ? faceC : g === 2 ? walkC : kerbC;
+        const ra = A[g].map((r) => V(i, r[0], r[1], r[2], r[3], r[4], r[5], r[6], c));
+        const rb = B[g].map((r) => V(i + 1, r[0], r[1], r[2], r[3], r[4], r[5], r[6], c));
+        for (let k = 0; k + 1 < ra.length; k++) S.quad(ra[k], rb[k], rb[k + 1], ra[k + 1]);
+      }
+      // back face (building side)
+      const o0 = at(i, ext[i] - hw), o1 = at(i + 1, ext[i + 1] - hw);
+      S.cur = [KIND.BACK, 0, 0, 0];
+      const g0 = this.gh(o0.x, o0.z), g1 = this.gh(o1.x, o1.z);
+      S.quadP([o0.x, g0 - 0.4, o0.z], [o1.x, g1 - 0.4, o1.z], [o1.x, g1 + yTop, o1.z], [o0.x, g0 + yTop, o0.z], [o0.nx, 0, o0.nz], faceC);
+    }
+    // end caps (not where a corner patch continues the paving): from the kerb foot to the frontage
+    for (const i of [0, n - 1]) {
+      if (i === 0 ? !capA : !capB) continue;
+      const k0 = at(i, prof.face[0][0]), o0 = at(i, ext[i] - hw);
+      const d = i === 0 ? q.d[0] : q.d[q.d.length - 1], sg = i === 0 ? -1 : 1;
+      const gk = this.gh(k0.x, k0.z), go = this.gh(o0.x, o0.z);
+      S.cur = [KIND.BACK, 0, 0, 0];
+      S.quadP([k0.x, gk + KERB_FOOT, k0.z], [o0.x, go + KERB_FOOT, o0.z], [o0.x, go + yTop, o0.z], [k0.x, gk + yTop, k0.z], [d[0] * sg, 0, d[1] * sg], faceC);
+    }
+    // curb-opening inlet throats a couple of metres in from a junction end (drains sit upstream of the crosswalks)
+    if (K.throats > 0 && b - a > 7) {
+      for (const [end, s0] of [[a > 0.5, a + 1.3], [b < L - 0.5, b - 2.5]]) {
+        if (!end || hash01(Math.round(s0 * 3) * 7 + side * 13) >= K.throats) continue;
+        this.throat(pts, pp, s0, s0 + 1.2, side, hw, prof);
+      }
+    }
+    S.cur = ST0;
+  }
+  /** A dark curb-opening slot on the kerb face between arc lengths s0 and s1 (street styles). */
+  throat(pts, pp, s0, s1, side, hw, prof) {
+    const S = this.solid, y0 = KERB_FOOT + 0.012, y1 = KERB_FOOT + 0.1;
+    const [f0, f1] = prof.face, lAt = (y) => f0[0] + (f1[0] - f0[0]) * (y - f0[1]) / (f1[1] - f0[1]) - 0.004;
+    const ids = [];
+    for (const [s, y] of [[s0, y0], [s1, y0], [s1, y1], [s0, y1]]) {
+      const [x, z, dx, dz] = samplePolyline(pts, pp, s), nx = -dz * side, nz = dx * side, l = lAt(y);
+      S.cur = [KIND.THROAT, 0, s, y1 - y];
+      ids.push(S.v(x + nx * (hw + l), this.gh(x, z) + y, z + nz * (hw + l), nx * f0[2], f0[3], nz * f0[2], [0.3, 0.3, 0.3]));
+    }
+    S.quad(ids[0], ids[1], ids[2], ids[3]);
+    this.throatCount = (this.throatCount || 0) + 1;
   }
 
   // ---------------------------------------------------------------- sidewalk corners, kerb ramps, tactile pads
@@ -843,7 +1086,12 @@ export class RoadNetwork {
       for (let k = 0; k < arms.length; k++) {
         const A = arms[k], B = arms[(k + 1) % arms.length];
         let th = B.ang - A.ang; if (th <= 1e-6) th += Math.PI * 2;
-        try { this.cornerPatch(J, A, B, th); } catch (e) { /* degenerate corner: keep the plain cut */ }
+        try {
+          const n0 = this.cornerCount;
+          this.cornerPatch(J, A, B, th);
+          // street styles: a corner the OSM ramps do not fit gets the default ramps instead of none
+          if (this.street && this.cornerCount === n0) this.cornerPatch(J, A, B, th, true);
+        } catch (e) { /* degenerate corner: keep the plain cut */ }
       }
     }
   }
@@ -852,7 +1100,7 @@ export class RoadNetwork {
     const q = samplePolyline(arm.pts, arm.pp, clamp(arm.s + arm.dir * t, 0, arm.pp.L));
     return [q[0] - q[3] * o * side, q[1] + q[2] * o * side];
   }
-  cornerPatch(J, A, B, th) {
+  cornerPatch(J, A, B, th, plainRamps = false) {
     if (!A.sw || !B.sw || !(A.r > 0) || !(B.r > 0)) return;
     if (A.R === B.R && A.dir === B.dir) return;
     const sideA = A.dir > 0 ? 1 : -1, sideB = B.dir > 0 ? -1 : 1;
@@ -867,6 +1115,20 @@ export class RoadNetwork {
     const depA = Math.min(1.2, A.sw - 0.5), depB = Math.min(1.2, B.sw - 0.5);
     let rampA = depA > 0.6 ? { c0: A.r + 1.4, c1: A.r + 3.6, f0: A.r + 0.9, f1: A.r + 4.1, dep: depA } : null;
     let rampB = depB > 0.6 ? { c0: B.r + 1.4, c1: B.r + 3.6, f0: B.r + 0.9, f1: B.r + 4.1, dep: depB } : null;
+    // street styles: a ramp only where the arm has a crossing (marked, or an unmarked one OSM maps), centred on it
+    const xA = this.street && A.R.arms ? A.R.arms.get(cutKey(A.s, A.dir)) : null, xB = this.street && B.R.arms ? B.R.arms.get(cutKey(B.s, B.dir)) : null;
+    const rampAt = (x, r, dep, ramp) => {
+      if (!x || !ramp) return ramp;
+      if (x.code === 0 || (x.code === CROSSWALK.NONE && !(x.off > 0))) return null;
+      const c = x.off > 0 ? x.off : r + 2.5;
+      return { c0: c - 1.1, c1: c + 1.1, f0: c - 1.6, f1: c + 1.6, dep, x };
+    };
+    if (this.street && !plainRamps) {
+      rampA = rampAt(xA, A.r, depA, rampA); rampB = rampAt(xB, B.r, depB, rampB);
+      // a ramp beyond the arm's room would cost the whole corner: no ramp there instead
+      if (rampA && rampA.f1 + 0.3 > A.avail) rampA = null;
+      if (rampB && rampB.f1 + 0.3 > B.avail) rampB = null;
+    }
     let tKA = 0, tKB = 0, T = 0, rc = 0, K = null, u = null;
     if (!open) {
       const rhs = [-mB[0] * hB - mA[0] * hA, -mB[1] * hB - mA[1] * hA];
@@ -878,8 +1140,13 @@ export class RoadNetwork {
       const tanH = Math.tan(th / 2);
       // kerb return radius: up to 2 m, but the ramps (when there is room for them) stay on the straight kerb
       let Tlim = 2.0 / tanH;
-      if (rampA && rampA.f0 - tKA - 0.1 < 0.6 / tanH) rampA = null;
-      if (rampB && rampB.f0 - tKB - 0.1 < 0.6 / tanH) rampB = null;
+      // a ramp that runs into the kerb return: dropped (street styles: moved out along the kerb by up to 1.5 m)
+      const fit = (rp, tK, arm) => {
+        const need = rp ? tK + 0.1 + 0.6 / tanH - rp.f0 : 0;
+        if (need <= 0) return rp;
+        return this.street && need < 1.5 && rp.f1 + need + 0.3 <= arm.avail ? { ...rp, c0: rp.c0 + need, c1: rp.c1 + need, f0: rp.f0 + need, f1: rp.f1 + need } : null;
+      };
+      rampA = fit(rampA, tKA, A); rampB = fit(rampB, tKB, B);
       if (rampA) Tlim = Math.min(Tlim, rampA.f0 - tKA - 0.1);
       if (rampB) Tlim = Math.min(Tlim, rampB.f0 - tKB - 0.1);
       T = Math.max(0, Tlim); rc = T * tanH;
@@ -889,8 +1156,10 @@ export class RoadNetwork {
       u = [ux / ul, uz / ul];
     }
     // strip starts + frontage widths (iterate once: the outer corner may push the start out)
-    let tSA = Math.max(open ? A.r + 0.5 : tKA + T + 0.3, rampA ? rampA.f1 + 0.3 : 0);
-    let tSB = Math.max(open ? B.r + 0.5 : tKB + T + 0.3, rampB ? rampB.f1 + 0.3 : 0);
+    // (street styles: an arm without a ramp keeps the patch as long as one with the default ramp, clear of the box)
+    const minA = this.street && !rampA && depA > 0.6 ? Math.min(A.r + 4.4, A.avail) : 0, minB = this.street && !rampB && depB > 0.6 ? Math.min(B.r + 4.4, B.avail) : 0;
+    let tSA = Math.max(open ? A.r + 0.5 : tKA + T + 0.3, rampA ? rampA.f1 + 0.3 : minA);
+    let tSB = Math.max(open ? B.r + 0.5 : tKB + T + 0.3, rampB ? rampB.f1 + 0.3 : minB);
     let eA = hA + A.sw, eB = hB + B.sw, O = null, tOA = 0, tOB = 0;
     const outer = () => {
       const rhs = [-mB[0] * eB - mA[0] * eA, -mB[1] * eB - mA[1] * eA];
@@ -974,10 +1243,15 @@ export class RoadNetwork {
     setCut(A.R, A.s, sideA, A.dir, tSA); setCut(B.R, B.s, sideB, B.dir, tSB);
     const S = this.solid;
     const kerbC = [0.82, 0.81, 0.78], walkC = [0.72, 0.71, 0.68], faceC = [0.75, 0.74, 0.71];
-    const base = contour.map((c) => this.vg(S, c.p[0], c.p[1], yTop, c.k ? kerbC : walkC));
+    // street styles: aSt on every vertex (the corner's flags follow arm A; m behind the kerb top from the kerb line)
+    const top = this.street ? this.street.kerb.top : 0;
+    const kerbDist = (p) => { let d = Infinity; for (let i = 0; i + 1 < kerb.length; i++) d = Math.min(d, segDist(p, kerb[i].p, kerb[i + 1].p)); return d; };
+    const stAt = (p) => [KIND.CORNER, kerbDist(p) - top, (p[0] - N[0]) * dA[0] + (p[1] - N[1]) * dA[1], (p[0] - N[0]) * mA[0] + (p[1] - N[1]) * mA[1] - hA - top];
+    const base = contour.map((c) => { if (this.street) S.cur = stAt(c.p); return this.vg(S, c.p[0], c.p[1], yTop, c.k ? kerbC : walkC); });
     for (const f of faces) S.tri(base[f[0]], base[f[1]], base[f[2]]);
+    if (this.street) this.cornerKerb(kerb, N, faceC, kerbC);
     // kerb faces (toward the junction centre), tapering down into the ramps
-    for (let i = 0; i + 1 < kerb.length; i++) {
+    if (!this.street) for (let i = 0; i + 1 < kerb.length; i++) {
       const a = kerb[i], b = kerb[i + 1];
       if (Math.max(a.h, b.h) < 0.07) continue;
       const ex = b.p[0] - a.p[0], ez = b.p[1] - a.p[1], el = Math.hypot(ex, ez);
@@ -994,6 +1268,7 @@ export class RoadNetwork {
       let nx = ez / el, nz = -ex / el;
       if (nx * (N[0] - (a[0] + b[0]) / 2) + nz * (N[1] - (a[1] + b[1]) / 2) > 0) { nx = -nx; nz = -nz; }
       const ga = this.gh(a[0], a[1]), gb = this.gh(b[0], b[1]);
+      if (this.street) S.cur = [KIND.BACK, 0, 0, 0];
       S.quadP([a[0], ga - 0.4, a[1]], [b[0], gb - 0.4, b[1]], [b[0], gb + yTop, b[1]], [a[0], ga + yTop, a[1]], [nx, 0, nz], faceC);
     }
     // ramps (sloped quad + flared sides) and tactile pads
@@ -1002,9 +1277,23 @@ export class RoadNetwork {
       const g = (p) => this.gh(p[0], p[1]);
       const V = (p, y) => [p[0], g(p) + y, p[1]];
       const k0 = P(ramp.c0, h), k1 = P(ramp.c1, h), i0 = P(ramp.c0, h + ramp.dep), i1 = P(ramp.c1, h + ramp.dep);
-      quad3(S, V(k0, yLow), V(k1, yLow), V(i1, yTop), V(i0, yTop), [0.7, 0.69, 0.66]);
-      tri3(S, V(P(ramp.f1, h), yTop), V(k1, yLow), V(i1, yTop), walkC);
-      tri3(S, V(P(ramp.f0, h), yTop), V(k0, yLow), V(i0, yTop), walkC);
+      if (this.street) {
+        // the ramp (broom grooves parallel to the kerb: u = m up the slope) and its flares
+        const q = [V(k0, yLow), V(k1, yLow), V(i1, yTop), V(i0, yTop)], n = triNormal(q[0], q[1], q[2]);
+        const ids = q.map((v, i) => { S.cur = [KIND.RAMP, 0, i < 2 ? 0 : ramp.dep, 0]; return S.v(v[0], v[1], v[2], n[0], n[1], n[2], [0.7, 0.69, 0.66]); });
+        S.quad(ids[0], ids[1], ids[2], ids[3]);
+        for (const [f, k, i] of [[P(ramp.f1, h), k1, i1], [P(ramp.f0, h), k0, i0]]) {
+          const t = [V(f, yTop), V(k, yLow), V(i, yTop)], tn = triNormal(t[0], t[1], t[2]);
+          const ti = t.map((v, j) => { S.cur = stAt(j === 0 ? f : j === 1 ? k : i); return S.v(v[0], v[1], v[2], tn[0], tn[1], tn[2], walkC); });
+          S.tri(ti[0], ti[1], ti[2]);
+        }
+        S.cur = ST0;
+      } else {
+        quad3(S, V(k0, yLow), V(k1, yLow), V(i1, yTop), V(i0, yTop), [0.7, 0.69, 0.66]);
+        tri3(S, V(P(ramp.f1, h), yTop), V(k1, yLow), V(i1, yTop), walkC);
+        tri3(S, V(P(ramp.f0, h), yTop), V(k0, yLow), V(i0, yTop), walkC);
+      }
+      if (this.street) { const pc = P((ramp.c0 + ramp.c1) / 2, h + 0.3); if (!this.tactileAt(pc[0], pc[1], ramp.x)) { this.rampCount++; continue; } }
       // tactile warning pad (truncated domes, yellow) on the lower 0.6 m of the ramp
       const pad = (t, o) => { const p = P(t, h + o); return [p[0], g(p) + yLow + (o / ramp.dep) * (yTop - yLow) + 0.006, p[1]]; };
       const t0 = ramp.c0 + 0.12, t1 = ramp.c1 - 0.12, o0 = 0.06, o1 = 0.66;
@@ -1016,8 +1305,49 @@ export class RoadNetwork {
       U.quad(ids[0], ids[1], ids[2], ids[3]);
       this.rampCount++;
     }
+    S.cur = ST0;
     if (this.raster) this.raster.fillPolygon([P2], RBIT.SIDEWALK);
     this.cornerCount++;
+  }
+  /**
+   * Street styles: the corner's kerb (rounded return, ramp notches) swept with the kerb profile at each point's
+   * height; per-point normals (the mean of the adjacent edges') keep the swept faces closed round the return.
+   */
+  cornerKerb(kerb, N, faceC, kerbC) {
+    const S = this.solid, n = kerb.length;
+    if (n < 2) return;
+    const en = [];
+    for (let i = 0; i + 1 < n; i++) {
+      const a = kerb[i].p, b = kerb[i + 1].p, ex = b[0] - a[0], ez = b[1] - a[1], el = Math.hypot(ex, ez) || 1;
+      let nx = ez / el, nz = -ex / el;
+      if (nx * (N[0] - (a[0] + b[0]) / 2) + nz * (N[1] - (a[1] + b[1]) / 2) < 0) { nx = -nx; nz = -nz; }
+      en.push([nx, nz, el]);
+    }
+    let u = 0;
+    const pts = kerb.map((k, i) => {
+      const e0 = en[Math.max(0, i - 1)], e1 = en[Math.min(en.length - 1, i)];
+      let nx = e0[0] + e1[0], nz = e0[1] + e1[1]; const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l;
+      const prof = this.kerbProfile(Math.max(k.h, KERB_FOOT + 0.01));
+      const r = { p: k.p, nx, nz, u, prof };
+      if (i < en.length) u += en[i][2];
+      return r;
+    });
+    // l in the profile points toward the walk: the road side is +n (toward the junction centre)
+    const V = (q, l, y, nl, ny, kind, v, c) => {
+      const x = q.p[0] - q.nx * l, z = q.p[1] - q.nz * l;
+      S.cur = [kind, 0, q.u, v];
+      return S.v(x, this.gh(x, z) + y, z, -q.nx * nl, ny, -q.nz * nl, c);
+    };
+    for (let i = 0; i + 1 < n; i++) {
+      const a = pts[i], b = pts[i + 1];
+      if (Math.max(kerb[i].h, kerb[i + 1].h) < 0.07 || en[i][2] < 0.02) continue;
+      for (const [part, kind, c] of [['face', KIND.FACE, faceC], ['arris', KIND.KERB, kerbC]]) {
+        const ra = a.prof[part].map(([l, y, nl, ny]) => V(a, l, y, nl, ny, kind, y - KERB_FOOT, c));
+        const rb = b.prof[part].map(([l, y, nl, ny]) => V(b, l, y, nl, ny, kind, y - KERB_FOOT, c));
+        for (let k = 0; k + 1 < ra.length; k++) S.quad(ra[k], rb[k], rb[k + 1], ra[k + 1]);
+      }
+    }
+    S.cur = ST0;
   }
   minorPath(R) {
     const st = R.st, pts = this.surface ? subdivide(R.pts, 5).pts : R.pts, pp = prep(pts), hw = st.hw;
@@ -1464,15 +1794,29 @@ export class RoadNetwork {
     const b = this.solid.build(concreteMat, { cast: true, receive: true }); if (b) { b.name = 'sidewalks+structures'; out.push(b); }
     const c = this.railBuf.build(railMat); if (c) { c.name = 'rails'; out.push(c); }
     if (this.tactile && this.tactile.n) {
-      const t = this.tactile.build(createTactileMaterial(), { cast: false, receive: true });
+      const t = this.tactile.build(createTactileMaterial(this.street), { cast: false, receive: true });
       if (t) { t.name = 'tactile-pads'; out.push(t); }
     }
     return out;
   }
 }
 
-/** Sidewalk cut override key (junction arc position + side). */
+/** Sidewalk cut override key (junction arc position + side); also the junction-arm key (arc position + direction). */
 const cutKey = (s, side) => `${Math.round(s * 10)}|${side}`;
+/** Street styles: how far (m) a junction box sits below its arms, and the fade (m inside / outside the box edge). */
+const BOX_DROP = 0.012, BOX_FADE = [0.3, 0.7];
+/** Street styles: the kerb face starts this far above the ground (under the ribbon's 0.05: no gap at its foot). */
+const KERB_FOOT = 0.03;
+const hash01 = (n) => { n = Math.imul(n ^ (n >>> 15), 0x2c1b3c6d); n = Math.imul(n ^ (n >>> 12), 0x297a2d39); return ((n ^ (n >>> 15)) >>> 0) / 4294967296; };
+const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+/**
+ * RoadBuf xw (aRoad2.w): crosswalk style codes (3 bits each) and centres (0.1 m steps, 8 bits each, 0 = the default
+ * band) of the previous / next junction arm, and the kerb flag (bit 22). Integers below 2^23: exact in a float.
+ */
+function packStreet(a, b, kerb) {
+  const q = (o) => clamp(Math.round(((o && o.off) || 0) * 10), 0, 255);
+  return ((a && a.code) || 0) + 8 * ((b && b.code) || 0) + 64 * (q(a) + 256 * q(b)) + (kerb ? 4194304 : 0);
+}
 function setCut(R, s, side, dir, t) {
   if (!R.cutOv) R.cutOv = new Map();
   const k = cutKey(s, side);
@@ -1494,6 +1838,12 @@ function selfIntersects(P) {
     if (segX(P[i], P[(i + 1) % n], P[j], P[(j + 1) % n])) return true;
   }
   return false;
+}
+/** Distance from point p to segment ab (xz). */
+function segDist(p, a, b) {
+  const dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz || 1e-12;
+  const t = clamp(((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / L2, 0, 1);
+  return Math.hypot(a[0] + dx * t - p[0], a[1] + dz * t - p[1]);
 }
 function triNormal(a, b, c) {
   const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];

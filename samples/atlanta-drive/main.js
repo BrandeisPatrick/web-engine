@@ -22,8 +22,9 @@
 // Query: ?autostart=1, ?quality=desktop|mobile, ?t=<hours>|noon|golden|dusk|night, ?bench=1&size=WxH (window.__sample:
 // poses peachtree / park / skyline / capitol / drive), ?notraffic, ?nopeople, ?noinfer (the seeded style pick for
 // undescribed buildings), ?nolandmarks (no descriptors: the generic builder everywhere, for an A/B), ?nogrammar (the generic
-// builder without its facade grammar), ?nowalldetail (the facades without enableFacadeDetail / enableWallDetail, for an
-// A/B).
+// builder without its facade grammar), ?street=0 (the engine's plain street instead of the Atlanta street style:
+// concrete gutters, brick band, ladder crosswalks), ?nowalldetail (the facades without enableFacadeDetail /
+// enableWallDetail, for an A/B).
 import * as THREE from 'three';
 import { Engine, Assets, PoseInterpolator, createBenchHarness, readBenchParams, resolveQuality } from '@vibe/engine/core';
 import { VehicleController, Gearbox } from '@vibe/engine/physics';
@@ -33,7 +34,7 @@ import { ChaseRig } from '@vibe/engine/camera';
 import { GameShell, UILayer, Panel, Readout } from '@vibe/engine/ui';
 import { AudioBus, SoundBank, EngineAudio } from '@vibe/engine/audio';
 import { MapWorld, createCarVisual, roadStyle, enableFacadeDetail, enableWallDetail } from '@vibe/engine/world';
-import { Pedestrians, PEOPLE } from '../nyc-night/pedestrians.js'; // sidewalk people on the engine's People module (world)
+import { Pedestrians, PEOPLE, PEOPLE_CLIPS } from '../nyc-night/pedestrians.js'; // sidewalk people on the engine's People module (world)
 
 const params = new URLSearchParams(location.search);
 const BASE = import.meta.env.BASE_URL, ATL = `${BASE}atlanta/`;
@@ -48,7 +49,7 @@ const Q = resolveQuality({
       shadows: { cascades: 3, kernel: 'fast', nearMapSize: 2048, farInterval: 4 }, // towers throw long shadows at this hour
       postfx: { ssr: false, volumetric: { scale: 0.25, steps: 12, maxDistance: 320, intensity: 0.4, density: 1 } },
       lights: { clustered: true, clusteredRange: 160, cutoff: 0.0025 },
-      world: { streamRadius: 1000, traffic: 90, trafficHd: { count: 3, radius: 18, midCount: 8, midRadius: 45, parked: true } },
+      world: { streamRadius: 1000, traffic: 90, trafficHd: { count: 3, radius: 18, midCount: 16, midRadius: 80, parked: true } }, // mid ring to 80 m: no 1.2k-triangle cars in the first block
       atl: { textures: 'textures', pbrSize: 1024, pedestrians: 14 },
     },
     mobile: {
@@ -79,8 +80,10 @@ async function boot() {
   shell.setProgress(0, 'Reading the map…');
   const engine = new Engine({ container: document.getElementById('app'), fixedHz: 120, maxSubsteps: 4, far: 4200, fov: 60, renderer: { antialias: false }, ...S.engine });
   const { scene, camera, renderer } = engine;
-  // the wall, road and ground photo sets are the ones the NYC demo ships (Poly Haven, CC0)
-  TextureSets.configure({ base: `${BASE}nyc/${S.atl.textures}/` });
+  // the wall, road and ground photo sets are the ones the NYC demo ships (Poly Haven, CC0); manifestIds: each role's
+  // folder is the manifest's id (brick_red -> brick_wall_006), as in nyc-night; without it the roles ask for the
+  // engine's default ids, which this folder does not have, and every wall falls back to a procedural layer
+  TextureSets.configure({ base: `${BASE}nyc/${S.atl.textures}/`, manifestIds: true });
   if (DESK) TextureSets.configure({ maxAnisotropy: S.textures.anisotropy });
 
   // ---------------------------------------------------------------- the city
@@ -108,6 +111,8 @@ async function boot() {
     traffic: params.has('notraffic') ? false : { count: S.world.traffic, seed: 23, hd: S.world.trafficHd, mix: { pickup: 0.12, bus: 0.03, police: 0.02 }, area: { recycleRadius: DESK ? 360 : 280, spawnRadius: DESK ? 280 : 220 } },
     streaming: { radius: S.world.streamRadius, spawnRadius: DESK ? 600 : 400 },
     lights: clustered ? { clustered, clusteredRange: S.lights.clusteredRange, clusteredFade: 30 } : undefined,
+    // the street surface, kerbs and crosswalks of the Atlanta preset (?street=0: the engine's plain street, for an A/B)
+    street: params.get('street') === '0' ? false : { preset: 'atlanta', lite: !DESK },
     physics: true,
     pbrSize: S.atl.pbrSize,
   });
@@ -115,7 +120,7 @@ async function boot() {
   // the people's models load with the world (samples/public/people: one file per person; phones load four)
   const assets = new Assets({ base: `${BASE}people/` });
   registerRenderLoaders(assets, renderer, { ktx2: false, meshopt: false });
-  const peopleIds = params.has('nopeople') ? [] : PEOPLE.slice(0, DESK ? 8 : 4);
+  const peopleIds = params.has('nopeople') ? [] : [...PEOPLE.slice(0, DESK ? 8 : 4), ...PEOPLE_CLIPS];
   for (const id of peopleIds) assets.add(`person-${id}`, { type: 'gltf', url: `${id}.glb`, weight: 1 });
   engine.addSystem(assets.system({ loadWeight: 1 }), 'assets');
   try { await engine.load((p, label) => shell.setProgress(0.95 * p, label)); } catch (e) { if (!e.key) throw e; console.warn('[atlanta] a person model failed to load: fewer people', e); }
@@ -168,6 +173,7 @@ async function boot() {
   const mid = { x: (world.bounds.minX + world.bounds.maxX) / 2, z: (world.bounds.minZ + world.bounds.maxZ) / 2 };
   const peds = people.length ? new Pedestrians({ scene, world, sources: people, count: S.atl.pedestrians, center: mid, radius: 2000, seed: 77, postfx }) : null;
   if (peds) peds.scatter(START.x, START.z, 77);
+  if (peds && DESK && !params.has('bench')) peds.loadMore(assets, PEOPLE.slice(8, S.atl.pedestrians), (id) => `${id}.glb`); // more faces, later
   const carInfo = { x: START.x, z: START.z, fx: 0, fz: -1, hl: visual.spec.length / 2, hw: visual.spec.width / 2, speed: 0 };
 
   const canvas = renderer.domElement;

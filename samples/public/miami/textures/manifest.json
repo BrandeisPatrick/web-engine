@@ -587,6 +587,86 @@
     }
    },
    "ktx2": true
+  },
+  "rock": {
+   "role": "rock",
+   "id": "rock_boulder_dry",
+   "name": "Rock Boulder Dry",
+   "size": [
+    1.8,
+    1.8
+   ],
+   "authors": [
+    "Dimitrios Savva",
+    "Rico Cilliers"
+   ],
+   "maps": {
+    "Diffuse": "diff.jpg",
+    "nor_gl": "nor_gl.jpg"
+   }
+  },
+  "dry_grass": {
+   "role": "dry_grass",
+   "id": "withered_grass",
+   "name": "Withered Grass",
+   "size": [
+    2,
+    2
+   ],
+   "authors": [
+    "Charlotte Baglioni"
+   ],
+   "maps": {
+    "Diffuse": "diff.jpg",
+    "nor_gl": "nor_gl.jpg"
+   }
+  },
+  "grass_aerial": {
+   "role": "grass_aerial",
+   "id": "aerial_grass_rock",
+   "name": "Aerial Grass Rock",
+   "size": [
+    15,
+    15
+   ],
+   "authors": [
+    "Rob Tuytel"
+   ],
+   "maps": {
+    "Diffuse": "diff.jpg"
+   }
+  },
+  "terrain_aerial": {
+   "role": "terrain_aerial",
+   "id": "rocky_terrain_02",
+   "name": "Rocky Terrain 02",
+   "size": [
+    90,
+    90
+   ],
+   "authors": [
+    "Amal Kumar"
+   ],
+   "maps": {
+    "Diffuse": "diff.jpg"
+   }
+  },
+  "seawall": {
+   "role": "seawall",
+   "id": "concrete_wall_008",
+   "name": "Concrete Wall 008",
+   "size": [
+    2.71,
+    2.71
+   ],
+   "authors": [
+    "Dario Barresi",
+    "Charlotte Baglioni"
+   ],
+   "maps": {
+    "Diffuse": "diff.jpg",
+    "nor_gl": "nor_gl.jpg"
+   }
   }
  },
  "ktx2": {

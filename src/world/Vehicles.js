@@ -13,15 +13,23 @@
 // (getVehicleAtlas: plates, tyre lettering + tread, paint flake + orange peel, disc machining, lens flutes / prisms,
 // fabric, grain, the taxi sign) and are drawn with createVehicleMaterial({ hd: true }). Vans / box truck / bus: their
 // LOD 0 under the same API.
+// Every level carries baked per-vertex ambient occlusion (aoGrid / aoBake / aoPacked below: voxel visibility sweeps at
+// build time, ~20-150 ms per HD type, nothing per frame): wheel arches, the underside and the ground contact, the
+// cabin, grilles and the gaps under bumpers go dark in the sky light (createVehicleMaterial applies it to the indirect
+// light and the reflections, and about half to the direct light). makeVehicleParts' wheels carry the mean over four
+// turns about the axle (they spin). LOD 0 / 1 with { ao: false } are the bytes from before the bake.
 //
 // Geometry (LOD 0 / 1) is non-indexed with attributes the vehicle material reads:
-//   color (vec3, linear), aPaint (1 = body paint, multiplied by the instance colour), aLamp (0 none,
+//   color (vec3, linear), aPaint (paint 0 / 1 + 2 x the AO code 1..127, 0 = none; paint is multiplied by the instance
+//   colour), aLamp (0 none,
 //   1 head, 2 tail/brake, 3 amber, 4 lit sign, 5/6 police red/blue; HD / mid use n +- d for a part that glows
 //   at 1 - 2d of its lamp, e.g. 2.35 = a tail-lamp rib at 30 %), aSurf (roughness, metalness, clearcoat).
-//   HD / mid pack these as aSurf4 (roughness, metalness, clear coat, paint) and aUvT (atlas u, v, tile code, aLamp).
+//   HD / mid pack these as aSurf4 (roughness, metalness, clear coat, paint bit 128 + AO code) and aUvT (atlas u, v,
+//   tile code, aLamp).
 // Local frame: forward = -Z, up = +Y, right = +X, origin on the ground between the axles.
 //
-//   makeVehicleGeometry(type, { lod, livery }) -> THREE.BufferGeometry; LOD 0 / 1: a fresh clone (userData: tris, spec)
+//   makeVehicleGeometry(type, { lod, livery, ao }) -> THREE.BufferGeometry; LOD 0 / 1: a fresh clone (userData: tris, spec;
+//                                          ao: default true, false = no baked AO)
 //                                          livery (bus only): { lower, stripe } vertex materials ({ c, rough, metal, cc })
 //                                          for the lower body band and the window-line stripe (DEFAULT_BUS_LIVERY)
 //                                          lod 'hd' / 'mid': ONE shared, cached object per type and level (do not mutate;
@@ -169,7 +177,8 @@ export class PartBuilder {
     return this;
   }
   /**
-   * Build a BufferGeometry. layout 'vehicle': aPaint, aLamp, aSurf(rough, metal, clearcoat);
+   * Build a BufferGeometry. layout 'vehicle': aPaint (paint 0 / 1 + 2 x the baked AO code, see aoBake), aLamp,
+   * aSurf(rough, metal, clearcoat);
    * 'furniture': aSurf(rough, metal, emit, paint).
    */
   build(layout = 'vehicle') {
@@ -181,7 +190,8 @@ export class PartBuilder {
     const A = this.A;
     if (layout === 'vehicle') {
       const pa = new Float32Array(n), la = new Float32Array(n), su = new Float32Array(n * 3);
-      for (let i = 0; i < n; i++) { pa[i] = A[i * 6]; la[i] = A[i * 6 + 1]; su[i * 3] = A[i * 6 + 2]; su[i * 3 + 1] = A[i * 6 + 3]; su[i * 3 + 2] = A[i * 6 + 4]; }
+      const O = this.O; // baked AO (Vehicles.js aoBake): aPaint = paint + 2 x AO code (0 = none: the bytes as before)
+      for (let i = 0; i < n; i++) { pa[i] = A[i * 6] + (O ? 2 * aoCode(O[i]) : 0); la[i] = A[i * 6 + 1]; su[i * 3] = A[i * 6 + 2]; su[i * 3 + 1] = A[i * 6 + 3]; su[i * 3 + 2] = A[i * 6 + 4]; }
       g.setAttribute('aPaint', new THREE.BufferAttribute(pa, 1));
       g.setAttribute('aLamp', new THREE.BufferAttribute(la, 1));
       g.setAttribute('aSurf', new THREE.BufferAttribute(su, 3));
@@ -1807,10 +1817,179 @@ function plate(B, x, y, z, dir) { // the number, frame and band come from the at
   B.uv = prev;
 }
 
+// ------------------------------------------------------------------ baked ambient occlusion (per vertex, at build time)
+// Directional visibility sweeps, no dependency: the parts are rasterised into an occupancy grid (AO_CELL per level),
+// closed volumes filled (a flood fill from outside: what it cannot reach is inside a panel, a bumper, the engine bay),
+// the ground (y < 0) solid. Then, for each of 14 grid directions, one sweep through the grid gives every cell the
+// share of light that reaches it from that direction (each cell passes on what its neighbour sees, attenuated by its
+// occupancy; far occluders fade, AO_REACH). A vertex reads the 7 or so directions on its side of its normal
+// (cosine-weighted, trilinear) just off its surface; the result is scaled so a flat panel over a closed volume reads 1.
+// Wheel arches, the underside and the ground contact, the cabin, the grille and the gaps under the bumpers go dark.
+// Stored per vertex in the paint channel (aPaint / aSurf4.w: see aoCode) and applied by createVehicleMaterial to the
+// sky / environment light (and half of the direct light).
+const AO_CELL = { hd: 0.06, mid: 0.075, 0: 0.09, 1: 0.11 };
+const AO_REACH = 0.55;       // metres over which an occluder's weight halves (sky light comes round small things)
+const AO_GROUND = 0.3;       // what a direction that meets the ground still brings (light bounced off the road)
+const AO_DIRS = [];          // 14 directions (cube faces and corners): [di, dj, dk, unit x, y, z, length in cells]
+for (let k = -1; k <= 1; k++) for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+  const m = Math.abs(i) + Math.abs(j) + Math.abs(k);
+  if (m !== 1 && m !== 3) continue;
+  const l = Math.hypot(i, j, k);
+  AO_DIRS.push([i, j, k, i / l, j / l, k / l, l]);
+}
+/** AO code stored with the paint flag: 0 = none baked (AO 1), 1..127 = AO 0..1. */
+const aoCode = (ao) => 1 + Math.round(clamp(ao, 0, 1) * 126);
+
+/** Occupancy grid of parts [{ B, t }] (t: translation or none) and its visibility sweeps. ground: y < 0 is solid. */
+function aoGrid(parts, cell, ground) {
+  let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+  for (const { B, t } of parts) {
+    const P = B.P, tx = t ? t[0] : 0, ty = t ? t[1] : 0, tz = t ? t[2] : 0;
+    for (let i = 0; i < P.length; i += 3) {
+      const x = P[i] + tx, y = P[i + 1] + ty, z = P[i + 2] + tz;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z;
+    }
+  }
+  if (!Number.isFinite(x0)) return null;
+  const pad = 3 * cell;
+  x0 -= pad; z0 -= pad; x1 += pad; z1 += pad; y1 += pad; y0 = ground ? Math.min(y0, 0) - pad : y0 - pad;
+  const nx = Math.ceil((x1 - x0) / cell) + 1, ny = Math.ceil((y1 - y0) / cell) + 1, nz = Math.ceil((z1 - z0) / cell) + 1;
+  const sxy = nx * ny, N = sxy * nz, occ = new Uint8Array(N);
+  // rasterise every triangle by sampling it at under 0.7 of a cell
+  for (const { B, t } of parts) {
+    const P = B.P, tx = (t ? t[0] : 0) - x0, ty = (t ? t[1] : 0) - y0, tz = (t ? t[2] : 0) - z0;
+    for (let i = 0; i < P.length; i += 9) {
+      const ax = (P[i] + tx) / cell, ay = (P[i + 1] + ty) / cell, az = (P[i + 2] + tz) / cell;
+      const ux = P[i + 3] - P[i], uy = P[i + 4] - P[i + 1], uz = P[i + 5] - P[i + 2], vx = P[i + 6] - P[i], vy = P[i + 7] - P[i + 1], vz = P[i + 8] - P[i + 2];
+      const e = Math.sqrt(Math.max(ux * ux + uy * uy + uz * uz, vx * vx + vy * vy + vz * vz, (ux - vx) ** 2 + (uy - vy) ** 2 + (uz - vz) ** 2));
+      const n = Math.max(1, Math.ceil(e / (cell * 0.7))), r = 1 / (n * cell);
+      for (let a = 0; a <= n; a++) for (let b = 0; a + b <= n; b++) {
+        const ci = Math.floor(ax + (ux * a + vx * b) * r), cj = Math.floor(ay + (uy * a + vy * b) * r), ck = Math.floor(az + (uz * a + vz * b) * r);
+        if (ci >= 0 && cj >= 0 && ck >= 0 && ci < nx && cj < ny && ck < nz) occ[ck * sxy + cj * nx + ci] = 1;
+      }
+    }
+  }
+  if (ground) for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) if (y0 + (j + 0.5) * cell < 0) occ.fill(2, k * sxy + j * nx, k * sxy + (j + 1) * nx);
+  // flood the outside (6-neighbour) from the box faces; the empty cells it cannot reach are inside closed parts
+  const seen = new Uint8Array(N), q = new Int32Array(N);
+  let qh = 0, qt = 0;
+  const push = (c) => { if (!occ[c] && !seen[c]) { seen[c] = 1; q[qt++] = c; } };
+  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    if (i && j && k && i < nx - 1 && j < ny - 1 && k < nz - 1) continue;
+    push(k * sxy + j * nx + i);
+  }
+  while (qh < qt) {
+    const c = q[qh++], i = c % nx, j = ((c - i) / nx) % ny, k = (c - i - j * nx) / sxy;
+    if (i > 0) push(c - 1); if (i < nx - 1) push(c + 1);
+    if (j > 0) push(c - nx); if (j < ny - 1) push(c + nx);
+    if (k > 0) push(c - sxy); if (k < nz - 1) push(c + sxy);
+  }
+  for (let c = 0; c < N; c++) if (!seen[c] && !occ[c]) occ[c] = 1;
+  // visibility sweeps: V(c) = 0 behind an occupied neighbour (AO_GROUND behind the ground), else
+  // V(c + d) + (1 - V(c + d)) * forget (an occluder further away lets more light round); outside the box: open sky, or
+  // the ground below it
+  const vis = AO_DIRS.map(([di, dj, dk, , , , len]) => {
+    const V = new Float32Array(N), forget = 1 - Math.pow(0.5, (len * cell) / AO_REACH), out = ground && dj < 0 ? AO_GROUND : 1;
+    const ks = dk > 0 ? nz - 1 : 0, ke = dk > 0 ? -1 : nz, kd = dk > 0 ? -1 : 1;
+    const js = dj > 0 ? ny - 1 : 0, je = dj > 0 ? -1 : ny, jd = dj > 0 ? -1 : 1;
+    const is = di > 0 ? nx - 1 : 0, ie = di > 0 ? -1 : nx, id = di > 0 ? -1 : 1;
+    const step = dk * sxy + dj * nx + di;
+    for (let k = ks; k !== ke; k += kd) {
+      const kIn = k + dk >= 0 && k + dk < nz;
+      for (let j = js; j !== je; j += jd) {
+        const jIn = kIn && j + dj >= 0 && j + dj < ny;
+        for (let i = is, c = k * sxy + j * nx + is; i !== ie; i += id, c += id) {
+          if (!jIn || i + di < 0 || i + di >= nx) { V[c] = out; continue; }
+          const n2 = c + step, v = V[n2];
+          const o = occ[n2];
+          V[c] = o ? (o === 2 ? AO_GROUND : 0) : v + (1 - v) * forget;
+        }
+      }
+    }
+    return V;
+  });
+  return { x0, y0, z0, nx, ny, nz, cell, vis, ground };
+}
+
+/** AO (0..1, before calibration) at point p with unit normal n through grid G. */
+const _aoI = new Int32Array(8), _aoW = new Float32Array(8);
+function aoRaw(G, px, py, pz, nx, ny, nz) {
+  const c = G.cell, gx = G.nx, gy = G.ny, gz = G.nz, sxy = gx * gy;
+  // just off the surface (the vertex's own cell is occupied); the trilinear corners once for every direction
+  const fx = (px + nx * c * 0.75 - G.x0) / c - 0.5, fy = (py + ny * c * 0.75 - G.y0) / c - 0.5, fz = (pz + nz * c * 0.75 - G.z0) / c - 0.5;
+  const i = Math.floor(fx), j = Math.floor(fy), k = Math.floor(fz), ax = fx - i, ay = fy - j, az = fz - k;
+  let m = 0, sw = 0;
+  for (let c8 = 0; c8 < 8; c8++) {
+    const ii = i + (c8 & 1), jj = j + ((c8 >> 1) & 1), kk = k + (c8 >> 2);
+    if (ii < 0 || jj < 0 || kk < 0 || ii >= gx || jj >= gy || kk >= gz) continue;
+    const wt = ((c8 & 1) ? ax : 1 - ax) * (((c8 >> 1) & 1) ? ay : 1 - ay) * ((c8 >> 2) ? az : 1 - az);
+    _aoI[m] = kk * sxy + jj * gx + ii; _aoW[m] = wt; sw += wt; m++;
+  }
+  if (sw <= 0) return 1;
+  let sum = 0, wsum = 0;
+  for (let d = 0; d < AO_DIRS.length; d++) {
+    const D = AO_DIRS[d], w = D[3] * nx + D[4] * ny + D[5] * nz;
+    if (w <= 0.05) continue;
+    const V = G.vis[d];
+    let s = 0;
+    for (let q = 0; q < m; q++) s += V[_aoI[q]] * _aoW[q];
+    sum += (s / sw) * w; wsum += w;
+  }
+  return wsum > 0 ? sum / wsum : 1;
+}
+// what a flat panel over a closed volume reads (per cell size): the scale that makes it 1
+const _aoFlat = new Map();
+function aoFlat(cell) {
+  let f = _aoFlat.get(cell);
+  if (f === undefined) {
+    const B = new PartBuilder();
+    B.box(0, -0.25, 0, 4, 0.5, 4, VM.paint);
+    const G = aoGrid([{ B }], cell, false);
+    f = 0;
+    for (const o of [0, 0.3, 0.6]) f += aoRaw(G, o * cell, 0, o * cell * 0.7, 0, 1, 0) / 3;
+    _aoFlat.set(cell, f);
+  }
+  return f;
+}
+function aoAt(G, px, py, pz, nx, ny, nz) { return Math.min(1, aoRaw(G, px, py, pz, nx, ny, nz) / aoFlat(G.cell)); }
+
+/** Bake AO into a builder's O array (one value per corner, a non-indexed LOD 0 / 1 build) through grid G. */
+function aoBake(B, G) {
+  const P = B.P, Nn = B.N, n = P.length / 3, O = B.O = new Float32Array(n).fill(1);
+  if (!G) return;
+  for (let i = 0; i < n; i++) { const k = i * 3; O[i] = aoAt(G, P[k], P[k + 1], P[k + 2], Nn[k], Nn[k + 1], Nn[k + 2]); }
+}
+/**
+ * Bake AO into a packed geometry's aSurf4.w (paint flag 128 + aoCode) through grid G: every vertex, except those of
+ * the index range from `skipFrom` on (the HD glass and lenses: see-through, they keep code 0 = AO 1).
+ */
+function aoPacked(g, G, skipFrom = Infinity, { t = null, spin = 0 } = {}) {
+  if (!G) return g;
+  const P = g.attributes.position.array, N = g.attributes.normal.array, S = g.attributes.aSurf4.array, I = g.index.array;
+  const n = P.length / 3, skip = new Uint8Array(n), tx = t ? t[0] : 0, ty = t ? t[1] : 0, tz = t ? t[2] : 0;
+  for (let k = Math.min(skipFrom, I.length); k < I.length; k++) skip[I[k]] = 1;
+  for (let i = 0; i < n; i++) {
+    if (skip[i]) continue;
+    const k = i * 3, l = Math.hypot(N[k], N[k + 1], N[k + 2]) || 1, nx = N[k] / l, ny = N[k + 1] / l, nz = N[k + 2] / l;
+    let a = 0;
+    if (!spin) a = aoAt(G, P[k] + tx, P[k + 1] + ty, P[k + 2] + tz, nx, ny, nz);
+    else { // a wheel (axle X, hub at the origin): the mean over `spin` turns, so the arch and the ground shade it the same at any angle
+      for (let j = 0; j < spin; j++) {
+        const c = Math.cos((j / spin) * Math.PI * 2), sn = Math.sin((j / spin) * Math.PI * 2);
+        a += aoAt(G, P[k] + tx, P[k + 1] * c - P[k + 2] * sn + ty, P[k + 1] * sn + P[k + 2] * c + tz, nx, ny * c - nz * sn, ny * sn + nz * c);
+      }
+      a /= spin;
+    }
+    S[i * 4 + 3] = (S[i * 4 + 3] & 128) | aoCode(a);
+  }
+  g.userData.ao = true;
+  return g;
+}
+
 /**
  * Indexed, compact copy of PartBuilders (each with an optional translation): identical vertices merged (the
  * deliberate hard edges keep their duplicates, which differ in normal): position float32, normal int8 and colour
- * uint16 (normalized), aSurf4 uint8 (normalized: roughness, metalness, clear coat, paint), aUvT float32 (atlas u, v,
+ * uint16 (normalized), aSurf4 uint8 (normalized: roughness, metalness, clear coat, paint 128 + AO code 0..127), aUvT float32 (atlas u, v,
  * tile + 1 + 32 x tiles per unit, aLamp). 41 B per unique vertex (a non-indexed layout: 72 B per triangle corner).
  * Five vertex attributes, so an instanced draw with colour, brake and previous matrices stays within 16: read only
  * by createVehicleMaterial({ hd: true }). Groups: [start, count] in indices.
@@ -1831,7 +2010,7 @@ function packGeometry(list) {
       q[0] = fb(P[k] + tx0); q[1] = fb(P[k + 1] + ty0); q[2] = fb(P[k + 2] + tz0);
       q[3] = Math.round(N[k] * 127); q[4] = Math.round(N[k + 1] * 127); q[5] = Math.round(N[k + 2] * 127);
       q[6] = Math.round(clamp(C[k], 0, 1) * 65535); q[7] = Math.round(clamp(C[k + 1], 0, 1) * 65535); q[8] = Math.round(clamp(C[k + 2], 0, 1) * 65535);
-      q[9] = A[a] ? 255 : 0; q[10] = fb(A[a + 1]);
+      q[9] = A[a] ? 128 : 0; q[10] = fb(A[a + 1]); // paint flag (bit 7); aoPacked writes the AO code into bits 0-6
       q[11] = Math.round(clamp(A[a + 2], 0, 1) * 255); q[12] = Math.round(clamp(A[a + 3], 0, 1) * 255); q[13] = Math.round(clamp(A[a + 4], 0, 1) * 255);
       q[14] = U ? fb(U[i * 2]) : 0; q[15] = U ? fb(U[i * 2 + 1]) : 0; q[16] = X ? X[i * 2] : -1; q[17] = X ? Math.round(X[i * 2 + 1]) : 0;
       let h = 2166136261;
@@ -1908,6 +2087,11 @@ function hdGeometry(type, level = 'hd') {
   let nO = 0; for (const { B } of opaque) nO += B.P.length / 3;
   g = packGeometry([...opaque, { B: r.G }]);
   if (level !== 'mid') { g.addGroup(0, nO, 0); g.addGroup(nO, g.index.count - nO, 1); }
+  // AO through the whole car standing on the ground (traffic wheels do not spin); the HD glass neither occludes (the
+  // cabin is lit through it) nor is shaded; the mid level's opaque dark glass does both
+  const tA = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  aoPacked(g, aoGrid(level === 'mid' ? [...opaque, { B: r.G }] : opaque, AO_CELL[level === 'mid' ? 'mid' : 'hd'], true), level === 'mid' ? Infinity : nO);
+  g.userData.aoMs = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - tA;
   g.userData.spec = spec; g.userData.type = type; g.userData.lod = level;
   g.userData.glassTris = r.G.triCount; g.userData.shared = true;
   g.userData.buildMs = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
@@ -1925,13 +2109,15 @@ const _cache = new Map();
  * geometry that shares its attributes when you need per-mesh attributes (Traffic does). Draw with
  * createVehicleMaterial({ hd: true }) ('hd' groups: 0 opaque, 1 glass + lenses -> ({ glass: true, hd: true })).
  * @param {string} type one of VEHICLE_TYPES
- * @param {{lod?: 0|1|'hd'|'mid', livery?: {lower?: object, stripe?: object}}} [opts] livery: bus colours (DEFAULT_BUS_LIVERY)
+ * @param {{lod?: 0|1|'hd'|'mid', livery?: {lower?: object, stripe?: object}, ao?: boolean}} [opts] livery: bus colours
+ *   (DEFAULT_BUS_LIVERY); ao (LOD 0 / 1, default true): baked per-vertex ambient occlusion in aPaint (false: the bytes
+ *   of the library before the AO bake). 'hd' / 'mid' always carry it (aSurf4.w)
  */
 export function makeVehicleGeometry(type, opts = {}) {
   if (opts.lod === 'hd' || opts.lod === 'mid') return hdGeometry(type, opts.lod);
-  const lod = opts.lod ? 1 : 0;
+  const lod = opts.lod ? 1 : 0, ao = opts.ao !== false;
   const livery = type === 'bus' && opts.livery ? opts.livery : null;
-  const key = livery ? `${type}:${lod}:${JSON.stringify(livery)}` : `${type}:${lod}`;
+  const key = `${livery ? `${type}:${lod}:${JSON.stringify(livery)}` : `${type}:${lod}`}${ao ? ':ao' : ''}`;
   let g = _cache.get(key);
   if (!g) {
     const s = BASE[type] || BASE.sedan;
@@ -1939,7 +2125,9 @@ export function makeVehicleGeometry(type, opts = {}) {
     if (type === 'bus') buildBus(B, s, lod, livery || DEFAULT_BUS_LIVERY);
     else if (type === 'boxtruck') buildBoxTruck(B, s, lod);
     else buildCar(B, s, lod);
+    if (ao) aoBake(B, aoGrid([{ B }], AO_CELL[lod], true));
     g = B.build('vehicle');
+    g.userData.ao = ao;
     g.userData.spec = VEHICLE_SPECS[type] || VEHICLE_SPECS.sedan;
     g.userData.type = type; g.userData.lod = lod;
     _cache.set(key, g);
@@ -1966,16 +2154,25 @@ export const VEHICLE_HD_TYPES = [...HD_TYPES];
  */
 export function makeVehicleParts(type, opts = {}) {
   const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
-  const r = hdBuild(type, opts.lod === 'mid' ? 'mid' : 'hd');
-  const one = (B) => packGeometry([{ B }]), bw = (o) => (o ? Object.fromEntries(Object.entries(o).map(([k, B]) => [k, one(B)])) : null);
-  const wheels = bw(r.wheels);
+  const lv = opts.lod === 'mid' ? 'mid' : 'hd', r = hdBuild(type, lv);
+  // AO through the whole car on the ground (wheels at their pivots): the body, interior and calipers as they stand,
+  // each wheel as the mean over four turns about its axle (it spins: arch and ground shade the tread, not one spot of it)
+  const car = [{ B: r.B }, { B: r.I }];
+  if (r.wheels) for (const k of ['FL', 'FR', 'RL', 'RR']) car.push({ B: r.wheels[k], t: r.pivots[k] }, { B: r.calipers[k], t: r.pivots[k] });
+  const tA = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const G = aoGrid(car, AO_CELL[lv], true);
+  const tG = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const one = (B, o) => aoPacked(packGeometry([{ B }]), G, Infinity, o);
+  const bw = (o, spin) => (o ? Object.fromEntries(Object.entries(o).map(([k, B]) => [k, one(B, { t: r.pivots[k], spin })])) : null);
+  const wheels = bw(r.wheels, 4);
   const out = {
-    body: one(r.B), glass: one(r.G), interior: one(r.I), wheels, calipers: bw(r.calipers),
+    body: one(r.B), glass: packGeometry([{ B: r.G }]), interior: one(r.I), wheels, calipers: bw(r.calipers, 0),
     pivots: r.pivots ? Object.fromEntries(Object.entries(r.pivots).map(([k, p]) => [k, new THREE.Vector3(p[0], p[1], p[2])])) : null,
     spec: VEHICLE_SPECS[type] || VEHICLE_SPECS.sedan,
   };
   out.tris = [out.body, out.glass, out.interior, ...Object.values(wheels || {}), ...Object.values(out.calipers || {})].reduce((a, g) => a + g.userData.tris, 0);
   out.buildMs = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
+  out.aoGridMs = tG - tA; // the AO grid (the per-vertex pass is inside the packing above)
   if (wheels) { out.wheelFL = wheels.FL; out.wheelFR = wheels.FR; out.wheelRL = wheels.RL; out.wheelRR = wheels.RR; }
   return out;
 }
@@ -2033,8 +2230,11 @@ export function createVehicleMaterial({ brake = true, lamps = true, glass = fals
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
 attribute float aPaint; attribute float aLamp; attribute vec3 aSurf;${brake ? '\nattribute float aBrake;' : ''}
-uniform float uDark; varying vec3 vLampE; varying vec3 vSurf;`)
+uniform float uDark; varying vec3 vLampE; varying vec3 vSurf; varying float vVehAo;`)
       .replace('#include <color_vertex>', `
+${hd ? `float vehW = floor( aSurf4.w * 255.0 + 0.5 ), vehP = step( 127.5, vehW ), vehQ = vehW - 128.0 * vehP; // paint bit, AO code`
+    : 'float vehQ = floor( aPaint * 0.5 + 0.25 ), vehP = aPaint - 2.0 * vehQ; // paint + 2 x AO code'}
+vVehAo = vehQ > 0.5 ? ( vehQ - 1.0 ) / 126.0 : 1.0;
 vColor = vec3( 1.0 );
 #ifdef USE_COLOR
 vColor *= color;
@@ -2046,7 +2246,7 @@ tintC = instanceColor.xyz;
 #ifdef USE_BATCHING_COLOR
 tintC = getBatchingColor( getIndirectIndex( gl_DrawID ) );
 #endif
-vColor = mix( vColor, vColor * tintC, aPaint );
+vColor = mix( vColor, vColor * tintC, vehP );
 vSurf = aSurf;
 vLampE = vec3( 0.0 );
 ${lamps ? `float brk = ${brake ? 'aBrake' : '0.0'};
@@ -2058,13 +2258,27 @@ else if ( aLamp > 4.5 && aLamp < 5.5 ) vLampE = vec3( 1.0, 0.04, 0.04 ) * ( uDar
 else if ( aLamp > 5.5 ) vLampE = vec3( 0.08, 0.2, 1.0 ) * ( uDark * 0.5 );
 vLampE *= 1.0 - 2.0 * abs( aLamp - floor( aLamp + 0.5 ) ); // HD: code n +- d glows at 1 - 2d (integer codes: x1)${hd ? `
 if ( aLamp > 1.5 && aLamp < 2.5 ) vLampE = vec3( 1.0, 0.25, 0.11 ) * vLampE.r * ( 1.1 + uDark * 1.3 ); // warm tail / brake light, into the bloom at night` : ''}` : ''}${hd ? `
-vTexP = vec3( aUv * aTex.y, aTex.x ); vObjPos = position; vPaint = aPaint;
+vTexP = vec3( aUv * aTex.y, aTex.x ); vObjPos = position; vPaint = vehP;
 vDirt = ( aLamp < 0.5 && aSurf.y < 0.95 && aTex.x > -0.5 ? 1.0 : 0.0 ) * ( 1.0 - smoothstep( 0.16, 0.52, position.y ) );` : ''}`);
     if (hd) sh.vertexShader = sh.vertexShader
-      .replace('attribute float aPaint; attribute float aLamp; attribute vec3 aSurf;', 'attribute vec4 aSurf4; attribute vec4 aUvT;\n#define aPaint aSurf4.w\n#define aSurf aSurf4.xyz\n#define aUv aUvT.xy\n#define aLamp aUvT.w\n#define aTex vec2( mod( aUvT.z, 32.0 ) - 1.0, floor( aUvT.z / 32.0 ) )')
+      .replace('attribute float aPaint; attribute float aLamp; attribute vec3 aSurf;', 'attribute vec4 aSurf4; attribute vec4 aUvT;\n#define aSurf aSurf4.xyz\n#define aUv aUvT.xy\n#define aLamp aUvT.w\n#define aTex vec2( mod( aUvT.z, 32.0 ) - 1.0, floor( aUvT.z / 32.0 ) )')
       .replace('#include <common>', '#include <common>\nvarying vec3 vTexP; varying vec3 vObjPos; varying float vPaint; varying float vDirt;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vLampE; varying vec3 vSurf;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLampE; varying vec3 vSurf; varying float vVehAo;')
+      // baked AO: all of the sky / environment light (diffuse, and the reflections as specular occlusion), and of the
+      // direct light about half, most in deep cavities (the shadow maps are too coarse to darken an arch or the gap under
+      // a bumper)
+      .replace('#include <aomap_fragment>', `#include <aomap_fragment>
+{
+	float vehAo = pow( vVehAo, 1.25 ); // a little more contrast than the baked visibility (the sky is brighter overhead)
+	reflectedLight.indirectDiffuse *= vehAo;
+	reflectedLight.indirectSpecular *= computeSpecularOcclusion( saturate( dot( geometryNormal, geometryViewDir ) ), vehAo, material.roughness );
+#ifdef USE_CLEARCOAT
+	clearcoatSpecularIndirect *= vehAo;
+#endif
+	float vehAoD = mix( 1.0, vehAo, 0.55 + 0.35 * ( 1.0 - smoothstep( 0.3, 0.8, vehAo ) ) ); // deep cavities lose most of it
+	reflectedLight.directDiffuse *= vehAoD; reflectedLight.directSpecular *= vehAoD;
+}`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vSurf.x;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSurf.y;')
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\nmaterial.clearcoat *= vSurf.z;\n#endif')
