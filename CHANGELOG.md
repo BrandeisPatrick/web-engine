@@ -13,7 +13,8 @@
   (rounded slats and scrolled cast ends on the bench, a slatted can, flange bolts and chains on the hydrant, bevelled
   mailbox and news box, lamp base plates); a new `lantern` pedestrian lamp. Props: `streets.treeSpacing` /
   `streets.pedLights` (Atlanta SPI-1: trees at most 30 ft apart, lanterns at most 60 ft apart between them), OSM
-  hydrants and bus stops first when the map has them, `hideFurniture` / `hideDecals`; `makeLoosePropGeometry` gives
+  hydrants and bus stops first when the map has them, `hideFurniture` / `hideDecals`, and with street styles
+  `onRamp`: furniture, trees and the kit keep off the kerb ramps and tactile pads; `makeLoosePropGeometry` gives
   Miami's crates and boxes real geometry. No GPU frame time measured.
 - Buildings: an opt-in facade grammar for the generic builder (`buildings.style.grammar`, on in atlanta-drive): a ground
   floor of its own height (4.2 to 5.5 m behind shops and offices) with the window layer restarting above it, a base
