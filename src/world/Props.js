@@ -33,9 +33,12 @@
 //   lights                          { clustered: ClusteredLights, clusteredRange = 220, clusteredFade = 30 } lamp lights
 //                                   in a cluster list (NearestLights mode 'clustered'); default: the 8-PointLight pool
 // After build(): hideFurniture(types, filter?) / hideDecals(kinds) hide placed furniture instances (colliders kept) and
-// road decals for a layer that draws its own (world/StreetKit.js); each returns what it hid.
+// road decals for a layer that draws its own (world/StreetKit.js); each returns what it hid. With street styles (the
+// network's `street`), onRamp(x, z, pad) marks where the kerb ramps and their tactile pads land: the furniture, the
+// trees and the street kit keep off them (the corner's signal pole stands beside them).
 import * as THREE from 'three';
 import { RBIT, samplePolyline } from './RoadNetwork.js';
+import { CROSSWALK } from './StreetStyle.js';
 import { pointInPoly, ringBounds, signedArea, mulberry32, hashStr, clamp } from './geom.js';
 import { buildTreeMeshes } from './Vegetation.js';
 import { NearestLights } from '../render/NearestLights.js';
@@ -144,6 +147,7 @@ export class Props {
 
   build() {
     this.grid = new PointGrid(8);
+    this.buildRampZones();
     this.buildStreetLights();
     this.buildSignals();
     const c0 = this.colliders.boxes ? this.colliders.boxes.length : 0;
@@ -166,6 +170,57 @@ export class Props {
   }
 
   rasterFree(x, z, r, bits) { return !this.raster || !this.raster.any(x, z, r, bits); }
+
+  /**
+   * Street styles (the network has `street`): where the kerb ramps land, as RoadNetwork.buildCorners places them (centred
+   * on the arm's OSM crossing, else |r| + 2.5 m out, flares to +-1.6 m, up to 1.2 m deep, moved out by up to 1.5 m at a
+   * tight corner) plus the mid-block crossings, on both kerbs. onRamp(x, z, pad) is true on one of them or its tactile
+   * pad (with `pad` m to spare): the furniture keeps off. Without street styles there is no keep-out (placement as before).
+   */
+  buildRampZones() {
+    this.rampGrid = null;
+    const net = this.net;
+    if (!net || !net.street || !net.roads) return;
+    const G = this.rampGrid = new Map(), C = 8;
+    const add = (kx, kz, dx, dz, nx, nz) => {
+      const rec = [kx, kz, dx, dz, nx, nz];
+      for (let i = Math.floor((kx - 5) / C); i <= Math.floor((kx + 5) / C); i++) for (let j = Math.floor((kz - 5) / C); j <= Math.floor((kz + 5) / C); j++) {
+        const k = i * 100003 + j; let a = G.get(k); if (!a) G.set(k, a = []); a.push(rec);
+      }
+    };
+    let n = 0;
+    for (const R of net.roads) {
+      if (R.bridge || R.filler || !R.st || R.st.minor || !(R.st.sidewalk > 0) || !R.arms || !R.pp0) continue;
+      const hw = R.st.hw, L = R.pp0.L, all = R.ints.concat(R.xints || []);
+      const land = (s) => {
+        if (s < 0 || s > L) return;
+        const [x, z, dx, dz] = samplePolyline(R.pts, R.pp0, s);
+        for (const side of [-1, 1]) { const nx = -dz * side, nz = dx * side; add(x + nx * hw, z + nz * hw, dx, dz, nx, nz); n++; }
+      };
+      for (const [k, X] of R.arms) {
+        if (!X || X.code === 0 || (X.code === CROSSWALK.NONE && !(X.off > 0))) continue;
+        const [sk, dk] = String(k).split('|'), dir = +dk;
+        const q = all.find((o) => Math.round(o.s * 10) === +sk); if (!q) continue;
+        const r = Math.abs(q.r);
+        land(q.s + dir * ((X.off > 0 ? X.off : r + 2.5) + 0.5));
+        if (X.off > 0) land(q.s + dir * (r + 3)); // the default ramp, where the OSM one does not fit
+      }
+      for (const m of R.mids || []) land(m.s);
+    }
+    this.counts.rampZones = n;
+  }
+  /** On a kerb ramp or its tactile pad (street styles), with `pad` m to spare. */
+  onRamp(x, z, pad = 0) {
+    const G = this.rampGrid;
+    if (!G) return false;
+    const a = G.get(Math.floor(x / 8) * 100003 + Math.floor(z / 8));
+    if (!a) return false;
+    for (const [kx, kz, dx, dz, nx, nz] of a) {
+      const vx = x - kx, vz = z - kz, al = vx * dx + vz * dz, l = vx * nx + vz * nz;
+      if (Math.abs(al) < 2.6 + pad && l > -0.6 && l < 1.9 + pad) return true;
+    }
+    return false;
+  }
 
   // -------------------------------------------------------------- street lights
   buildStreetLights() {
@@ -204,7 +259,7 @@ export class Props {
           const off = st.hw + (st.sidewalk ? 0.55 : 1.2);
           const px = x - dz * off * side, pz = z + dx * off * side;
           if (!this.rasterFree(px, pz, 0.6, RBIT.BUILDING | RBIT.ROAD | RBIT.WATER)) continue;
-          if (this.grid.near(px, pz, 12)) continue;
+          if (this.grid.near(px, pz, 12) || this.onRamp(px, pz, 0.3)) continue;
           this.grid.add(px, pz);
           // arm points toward the carriageway
           P.push([px, this.gy(px, pz) + 0.17, pz, dz * side, -dx * side, false, style]);
@@ -457,6 +512,7 @@ export class Props {
       if (!isFinite(x) || !isFinite(z)) return false;
       if (!this.rasterFree(x, z, 0.8, blocked)) return false;
       if (this.raster && this.raster.any(x, z, 1.6, RBIT.BUILDING)) return false;
+      if (this.onRamp(x, z, 1.4)) return false; // street styles: a tree and its bed stay off the kerb ramps
       if (this.grid.near(x, z, minGap)) return false;
       if (this.isLand && !this.isLand(x, z)) return false;
       this.grid.add(x, z);
@@ -599,6 +655,7 @@ export class Props {
   /** Free sidewalk spot: not on a road / driveway / water, clear of buildings and other props. */
   spot(x, z, rb = 0.4, gap = 0.8, walk = true) {
     if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
+    if (this.onRamp(x, z, rb)) return false; // street styles: nothing on a kerb ramp or its tactile pad
     const r = this.raster;
     if (r) {
       if (r.get(x, z) & (RBIT.ROAD | RBIT.SERVICE | RBIT.WATER)) return false;
@@ -973,7 +1030,7 @@ export class Props {
       if (r && ((r.get(q.x, q.z) & (RBIT.ROAD | RBIT.SERVICE | RBIT.WATER)) || r.any(q.x, q.z, 0.3, RBIT.BUILDING))) return;
     }
     if (this._swBits && r && !(r.get(p.x, p.z) & RBIT.SIDEWALK)) return;
-    if (this.grid.near(p.x, p.z, 2.4)) return;
+    if (this.grid.near(p.x, p.z, 2.4) || this.onRamp(p.x, p.z, 2.2)) return;
     const [di, ri] = distToInt(R.ints, s);
     if (di < ri + 3) return;
     const ends = [at(R, s - 2, dir * lat), at(R, s + 2, dir * lat)];

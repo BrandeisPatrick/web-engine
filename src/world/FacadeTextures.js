@@ -18,9 +18,11 @@ export { makeAsphaltTexture, makePavingTexture, makeGroundTexture, makeGrassText
 //                                           G = roughness, B = metalness.
 // WIN_RECTS gives the window openings of each layer in cell fractions [x0, x1, y0, y1] (y from the bottom of
 // the floor) so buildings.js can cut real recessed openings that line up with the drawn frames.
+// ATTIC and LOUVRE are top-zone layers (Buildings.js style.grammar: the top floor of a masonry block, the mechanical
+// floor of an office); nothing else picks them, so a builder without the grammar draws the same layers 0 to 11 as before.
 export const FACADE = {
   PUNCHED: 0, PAIR: 1, CLASSIC: 2, RIBBON: 3, VERTICAL: 4, INDUSTRIAL: 5,
-  GARAGE: 6, MODERN_RES: 7, STOREFRONT: 8, VICTORIAN: 9, OFFICE_MODERN: 10, SMALL: 11,
+  GARAGE: 6, MODERN_RES: 7, STOREFRONT: 8, VICTORIAN: 9, OFFICE_MODERN: 10, SMALL: 11, ATTIC: 12, LOUVRE: 13,
 };
 export const WIN_RECTS = [
   [[0.16, 0.84, 0.22, 0.84]],                          // PUNCHED
@@ -35,8 +37,10 @@ export const WIN_RECTS = [
   [[0.28, 0.72, 0.12, 0.86]],                          // VICTORIAN
   [[0.03, 0.97, 0.28, 0.95]],                          // OFFICE_MODERN
   [[0.25, 0.75, 0.22, 0.84]],                          // SMALL
+  [[0.3, 0.7, 0.26, 0.7]],                             // ATTIC (squat windows under a panel frieze)
+  [[0.07, 0.93, 0.14, 0.9]],                           // LOUVRE (plant-room louvres, no glass)
 ];
-const LAYERS = 12, CS = 512, B = 128;
+const LAYERS = 14, CS = 512, B = 128;
 
 function rgb(r, g, b) { return `rgb(${r | 0},${g | 0},${b | 0})`; }
 function D(kind, rough, metal) { return rgb(kind === 'w' ? 255 : kind === 't' ? 128 : 0, rough * 255, metal * 255); }
@@ -129,6 +133,21 @@ const LAYER_DRAW = [
   (ga, gd) => eachCell((x, y) => {
     framed(ga, gd, cr(x, y, 0.25, 0.75, 0.22, 0.84), [220, 218, 212], 3, 0.6, 0, { hbars: [0.5] });
     rect(ga, gd, cr(x, y, 0.22, 0.78, 0.18, 0.22), [200, 196, 186], 't', 0.8, 0);
+  }),
+  // 12 attic: squat windows in a stone surround, a sunk panel above each (the frieze of the top floor), a sill band
+  (ga, gd) => eachCell((x, y) => {
+    rect(ga, gd, cr(x, y, 0.24, 0.76, 0.2, 0.76), [206, 198, 184], 't', 0.75, 0);
+    framed(ga, gd, cr(x, y, 0.3, 0.7, 0.26, 0.7), [64, 58, 52], 3, 0.45, 0.4, { vbars: 1 });
+    rect(ga, gd, cr(x, y, 0.18, 0.82, 0.82, 0.95), [196, 188, 174], 't', 0.8, 0);
+    rect(ga, gd, cr(x, y, 0.21, 0.79, 0.845, 0.925), [150, 142, 130], 't', 0.85, 0);
+    rect(ga, gd, cr(x, y, 0, 1, 0.12, 0.17), [200, 194, 182], 't', 0.8, 0);
+  }),
+  // 13 louvre: a plant-room floor, louvre panels between the piers (dark metal slats, no glass)
+  (ga, gd) => eachCell((x, y) => {
+    const r = cr(x, y, 0.07, 0.93, 0.14, 0.9);
+    rect(ga, gd, r, [58, 60, 62], 't', 0.5, 0.6);
+    for (let k = 0; k < 13; k++) rect(ga, gd, [r[0] + 2, r[1] + 3 + k * 7.5, r[2] - 4, 3], [104, 106, 108], 't', 0.45, 0.7);
+    rect(ga, gd, [r[0] + r[2] / 2 - 2, r[1], 4, r[3]], [44, 46, 48], 't', 0.5, 0.6);
   }),
 ];
 

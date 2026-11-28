@@ -168,6 +168,7 @@ async function boot() {
   const mbld = params.get('bld') === 'engine' ? null : miamiBuildingsPlugin({ tier: Q.tier }); // the Miami buildings (buildings.js); ?bld=engine: the generic builder
   const world = new MapWorld(miamiWorldOptions({
     scene, renderer, map, q: { ...QS, world: { ...QS.world, traffic: flag('notraffic') ? 0 : QS.world.traffic } }, timeOfDay, plugins: [plugin, mbld], camera,
+    street: params.get('street') === '0' ? false : { preset: 'miami', lite: MOBILE }, // ?street=0: the engine's plain street
   }));
   engine.addSystem(world.system({ camera, loadWeight: 6 }), 'world');
   const W = {};
@@ -191,7 +192,7 @@ async function boot() {
   world.trimMemory(renderer); // (frees the network's build buffers; the scene-wide trim below keeps sweeping)
   // the street kit (the NYC demo's baked atlas, by URL): covers, grates, valves, shell-and-soil palm pits, scanned
   // hydrants and cans, contact shadows under the furniture and parked cars
-  world.streetKit = await buildStreetKit({ world, scene, url: `${BASE}nyc/street/`, desk: !MOBILE, style: 'miami' });
+  world.streetKit = flag('nokit') ? null : await buildStreetKit({ world, scene, url: `${BASE}nyc/street/`, desk: !MOBILE, style: 'miami' }); // ?nokit: A/B
   // (the static world meshes drop their CPU vertex arrays through the heap trim below: createMemoryTrim)
   console.info('[miami] world', world.stats, 'plugin', plugin.stats, 'car', W.model.stats);
 

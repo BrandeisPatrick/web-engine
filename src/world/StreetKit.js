@@ -389,7 +389,8 @@ export async function buildStreetKit(o) {
   const isBld = (x, z) => !!(raster && raster.get(x, z) & RBIT.BUILDING);
   const gy = (x, z) => world.getGroundHeight(x, z);
   const mine = new Grid(4);
-  const busy = (x, z, r) => mine.near(x, z, r) || (props && props.grid && props.grid.near(x, z, r)) || (props && props.treeGrid && props.treeGrid.near(x, z, r + 0.4));
+  const onRamp = (x, z, r) => !!(props && props.onRamp && props.onRamp(x, z, r)); // street styles: keep off the kerb ramps and tactile pads
+  const busy = (x, z, r) => mine.near(x, z, r) || onRamp(x, z, r) || (props && props.grid && props.grid.near(x, z, r)) || (props && props.treeGrid && props.treeGrid.near(x, z, r + 0.4));
   const spots = { piles: [], cans: [], hydrants: [], boxes: [], barriers: [], pits: [] };
 
   // ---------------------------------------------------------------- records (bucketed by streaming cell)
@@ -560,6 +561,7 @@ export async function buildStreetKit(o) {
     const sg = seg(x, z, 14); if (!sg) continue;
     const L = Math.hypot(sg.bx - sg.ax, sg.bz - sg.az) || 1, dx = (sg.bx - sg.ax) / L, dz = (sg.bz - sg.az) / L, yaw = yawAlong(dx, dz);
     const k = pick(ST.pits), [bl, bw] = ST.bed;
+    if (onRamp(x, z, 0.6)) continue; // a pit or bed never runs onto a kerb ramp
     // a bed must fit on the paving (the long side along the kerb): shrink it until its corners are sidewalk
     let len = k === 'grate' ? 1.5 : bl, wid = k === 'grate' ? 1.5 : bw;
     const fits = (l, w) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].every(([a, c]) => sw(x + dx * a * l / 2 - dz * c * w / 2, z + dz * a * l / 2 + dx * c * w / 2));

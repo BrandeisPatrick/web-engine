@@ -105,5 +105,22 @@ const ruled = await build({ streets: { treeSpacing: { road: every, step: 9.1 }, 
   m.dispose();
 }
 
+// ---------------------------------------------------------------------------------------------- kerb ramps (street styles)
+{
+  const scene = new THREE.Scene();
+  const world = new MapWorld({ scene, renderer: null, forceProcedural: true, traffic: false, streaming: false, physics: true, street: { preset: 'atlanta' },
+    props: { streets: { treeSpacing: { road: every }, pedLights: { road: every, style: 'lantern' } } } });
+  await world.load(() => {});
+  const P = world.props;
+  let onRamp = 0, items = 0;
+  const SIGNAL = new Set(['mastPole', 'mastArm', 'sigHead', 'pedHead', 'pedPole']); // the corner's signal pole stands beside its ramps
+  for (const [t, list] of P.F.types) for (const it of list) { if (SIGNAL.has(t)) continue; items++; if (P.onRamp(it.x, it.z, 0)) onRamp++; }
+  check('ramps: street styles give kerb-ramp keep-outs; no furniture but the signal poles stands on one', P.counts.rampZones > 50 && items > 1000 && onRamp === 0, `${P.counts.rampZones} ramp zones, ${onRamp} of ${items} items on one`);
+  const kit = await buildStreetKit({ world, scene, url: null, desk: true, style: 'atlanta', seed: 9 });
+  const bad = Object.values(kit.spots).flat().filter(([x, z]) => P.onRamp(x, z, 0)).length;
+  check('ramps: the kit keeps its cans, boxes, barriers and beds off them', bad === 0, `${bad} on a ramp`);
+  kit.dispose();
+}
+
 console.log(failures ? `\n${failures} streetkit check(s) FAILED` : '\nstreetkit: all checks passed');
 process.exit(failures ? 1 : 0);

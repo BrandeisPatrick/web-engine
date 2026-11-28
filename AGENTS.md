@@ -112,12 +112,14 @@ expose state that changes through a function (`{ game: () => ({ mode, score }) }
 | Lit clouds and a key light after sunset | `Atmosphere` (render) | `new Atmosphere({ ..., cloudStyle: 'lit', lowSunEnv: true, twilightKey: true })` | `samples/miami-drive/world.js` |
 | Leaves lit like leaves (wrap, light through, rim) | `applyFoliageLightingTo`, `buildTreeMeshes` (world) | `applyFoliageLightingTo(group, true)` or `buildTreeMeshes(p, { foliageLight: true })` | `samples/nyc-night/main.js` |
 | Facade windows with dim rooms, shades and panes that differ | `createFacadeMaterials`, `enableFacadeDetail` (world) | `enableFacadeDetail(createFacadeMaterials(...), { dimRooms: 0.22 })` | `samples/nyc-night/facades.js` |
+| Generic buildings with a ground floor, base and top zones, corner piers, windows that differ, roof plant | `MapWorld` / `BuildingBuilder` (world) | `buildings: { style: { grammar: true } }` (`{ furniture: false }` on phones); `facadePlan(buildingStyle(...), h)` gives the floor lines | `samples/atlanta-drive/main.js` |
 | AO only on the ambient, a lifted black, TAA sharpen | `PostFX` (render) | `new PostFX(..., { look: { aoLit: 0.8, aoTint: [0, 0.03, 0.07], lift: [0.002, 0.003, 0.004] }, taa: { sharpen: 0.25 } })` | `samples/nyc-night/main.js` |
 | Lamp light in round pools on the ground, the pole left dark | `NearestLights` (render) | `new NearestLights({ mode: 'clustered', clustered, spot: { cosInner: 0.82, cosOuter: 0.12, near: 5 } })`; `near` (m) shields the first metres below the head; a spot's decay must stay below 8 for it (`ClusteredLights.setSpot(..., near)`) | `samples/nyc-night/main.js` |
 | A small place to start in: a road or a park corner | `countryRoad`, `parkCorner`, `groundCover` (world) | `const place = countryRoad({ physics }); scene.add(place.group)`; per frame `place.update(dt, camera.position, darkness)`; `applyPatches(ground.material, [groundCover({ paths: place.paths })])` | starters |
 | See a demo's earlier low-key grade | the demos' own flag | open `nyc-night/` or `miami-drive/` with `?look=low` (the default is the brighter two-temperature open look, the one the smoke look gate checks) | `samples/nyc-night/main.js` (`LOOK`) |
 | A whole city | `MapWorld` (world) | only for map-scale cities from baked OpenStreetMap data | `samples/nyc-night/main.js` |
 | Manholes, grates, valves, tree beds, hydrants, cans and contact shadows on a MapWorld city's streets | `buildStreetKit` (world) | after `world.load`: `const kit = await buildStreetKit({ world, scene, url: \`${BASE}nyc/street/\`, desk, style: 'atlanta' })` (one batch + one shadow mesh, streamed round the camera; `url` null = procedural insets); harness `after(cam)`: `kit.update(cam.position, true)`. Street-tree and lamp spacing: `MapWorld({ props: { streets: { treeSpacing: { road }, pedLights: { road, style: 'lantern' } } } })` | `samples/atlanta-drive/main.js`, `samples/miami-drive/main.js` |
+| City streets: cracked, sealed asphalt, gutters, kerbs, paved sidewalks, crosswalks as OSM maps them | `MapWorld` `street` (world, StreetStyle.js) | `new MapWorld({ ..., street: { preset: 'atlanta', lite: !desktop } })` ('atlanta' \| 'miami' \| 'nyc' \| 'default'; overrides per group); crossings, kerbs, entrances and shops come from a city.json baked since 2026-11 (`world.entrances`, `world.pois`) | `samples/atlanta-drive/main.js` |
 | Say what a building is (landmarks, crowns, cladding) | `MapWorld` (world) | `new MapWorld({ buildings: { landmarks: url, infer: true } })`: a `landmarks.json` of descriptors beside `city.json` (schema: the header of `src/world/BuildingDescriptors.js`); `infer` deduces the rest from the map's tags | `samples/atlanta-drive/main.js`, `samples/dev/buildings.js` |
 
 Everything else, layer by layer: [ENGINE.md](ENGINE.md). Every source file starts with a header documenting its API.
@@ -192,7 +194,11 @@ there:
   bevelled benches, slatted cans, the Atlanta lanterns) were checked in SwiftShader stills only: no GPU frame time
   was measured for the extra batch, the shadow quads, the furniture atlas lookups or the ~2,000 more street trees and
   lanterns Atlanta's spacing rules add, and nobody has driven through the streamed window to watch it fill in.
-
+- The facade grammar (`style.grammar`, on in Atlanta) was checked in software-rendered stills only: no GPU frame time
+  was measured for its extra base triangles or for the furnished window unit (54 triangles an instance, 20 before).
+- The street styles (`MapWorld` `street`: Atlanta and Miami) were tuned from software-rendered stills at 1280x720;
+  no GPU frame time was measured for the road and sidewalk shaders, and nobody has driven or walked them on a phone.
+  The Miami gutter width and both cities' kerb joint spacing are estimates.
 - The balance pass (Night NYC, Miami and the starters' new light, bloom, haze, wet gloss and air particles) and
   `samples/atlanta-drive/` were tuned and checked from software-rendered stills (headless Chrome on SwiftShader,
   1280x720, both tiers' look numbers measured). No frame time was measured for any of it, `npm run perf`'s golden
