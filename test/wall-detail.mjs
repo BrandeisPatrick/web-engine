@@ -13,6 +13,7 @@
 import * as THREE from 'three';
 import { createFacadeMaterials } from '../src/world/Buildings.js';
 import { enableWallDetail, dominantAxis } from '../src/world/WallDetail.js';
+import { WIN_RECTS } from '../src/world/FacadeTextures.js';
 
 let failures = 0;
 const results = [];
@@ -56,7 +57,7 @@ for (const [name, m] of [['facade', mats.facade], ['windows', mats.windows]]) {
   check(`${name}: relief and glass after the AO, before totalDiffuse`, iAO > 0 && iLight > iAO && iLight < iTot);
   check(`${name}: occupancy in the three glass kinds`, (f.match(/wdLitAt\(/g) || []).length === 4, String((f.match(/wdLitAt\(/g) || []).length));
   check(`${name}: desktop defines`, ['WD_WALLS', 'WD_CONTRAST', 'WD_SILLS', 'WD_RELIEF', 'WD_GLASS', 'WD_ROOFS', 'WD_DETAIL'].every((d) => f.includes(`#define ${d}\n`)));
-  check(`${name}: uniforms merged`, sh.uniforms.uWdA && sh.uniforms.uWdOpp && sh.uniforms.uWdNt && sh.uniforms.uWdNt.value.length === 16);
+  check(`${name}: uniforms merged`, sh.uniforms.uWdA && sh.uniforms.uWdOpp && sh.uniforms.uWdNt && sh.uniforms.uWdNt.value.length === 16 && sh.uniforms.uWdWin.value.length === 2 * WIN_RECTS.length && f.includes(`#define WD_WIN_RECTS ${2 * WIN_RECTS.length}`));
   check(`${name}: cache key extends the engine's`, m.customProgramCacheKey() !== refKey && m.customProgramCacheKey().startsWith(name === 'facade' ? refKey : 'roadster-facade-win'));
 }
 check('unpatched set unchanged', compile(plain.facade).fragmentShader === ref.fragmentShader && plain.facade.customProgramCacheKey() === refKey);

@@ -53,7 +53,7 @@ const NO_TILE_AXES = {
 
 // ------------------------------------------------------------------ GLSL
 const HEAD = /* glsl */`
-uniform vec4 uWdWin[24];  // window rects of the facade layers (WIN_RECTS: x0, x1, y0, y1; two per layer)
+uniform vec4 uWdWin[WD_WIN_RECTS]; // window rects of the facade layers (WIN_RECTS: x0, x1, y0, y1; two per layer)
 uniform vec4 uWdA;        // x relief, y scan contrast, z grime (tone, streaks, soot), w drip runs
 uniform vec4 uWdB;        // x rising damp, y repointing, z roofs, w anti-tiling offset scale
 uniform vec3 uWdSky;      // world direction the ambient comes from (up, leaning toward a low sun)
@@ -159,7 +159,7 @@ if (vWall.z > 0.5 && fGlass < 0.5 && fMetal < 0.3 && abs(wdNw.y) < 0.5 && (fMode
   float st = run * 0.28;
 #ifdef WD_SILLS
   if (fMode == 0 && vInfo.x >= 0.0) {          // under the sills of the texture windows
-    int L = int(vInfo.x + 0.5);
+    int L = min(int(vInfo.x + 0.5), WD_WIN_RECTS / 2 - 1);
     vec2 cf = fract(vFuv), ci = floor(vFuv);
     float s = max(wdSill(cf, ci, uWdWin[L * 2], wdS), wdSill(cf, ci, uWdWin[L * 2 + 1], wdS + 3.1));
     s *= 0.55 + 0.45 * wdN(vec2(cf.x * 22.0 + ci.x * 7.0, cf.y * 3.0));
@@ -389,7 +389,8 @@ export function enableWallDetail(mats, o = {}) {
   const relief = num(o.relief, 1.8);
 
   const win = [];
-  for (let l = 0; l < 12; l++) for (let k = 0; k < 2; k++) {
+  const nWin = WIN_RECTS.length;
+  for (let l = 0; l < nWin; l++) for (let k = 0; k < 2; k++) {
     const r = WIN_RECTS[l] && WIN_RECTS[l][k];
     win.push(r ? new THREE.Vector4(r[0], r[1], r[2], r[3]) : new THREE.Vector4(0, 0, 0, 0));
   }
@@ -493,7 +494,7 @@ export function enableWallDetail(mats, o = {}) {
       if (!f.includes('#include <common>')) { console.warn('[WallDetail] facade shader has no `#include <common>`: wall detail is off'); return; }
       Object.assign(sh.uniforms, U);
       const miss = [];
-      const head = defs.map((d) => `#define ${d}\n`).join('') + `#define WD_ROOF_LAYER ${PBR.ROOF_TAR}\n` + HEAD;
+      const head = defs.map((d) => `#define ${d}\n`).join('') + `#define WD_ROOF_LAYER ${PBR.ROOF_TAR}\n#define WD_WIN_RECTS ${nWin * 2}\n` + HEAD;
       f = f.replace('#include <common>', `#include <common>\n${head}`);
       let tiled = false;
       if (noTile) {

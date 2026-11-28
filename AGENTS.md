@@ -112,6 +112,7 @@ expose state that changes through a function (`{ game: () => ({ mode, score }) }
 | Lit clouds and a key light after sunset | `Atmosphere` (render) | `new Atmosphere({ ..., cloudStyle: 'lit', lowSunEnv: true, twilightKey: true })` | `samples/miami-drive/world.js` |
 | Leaves lit like leaves (wrap, light through, rim) | `applyFoliageLightingTo`, `buildTreeMeshes` (world) | `applyFoliageLightingTo(group, true)` or `buildTreeMeshes(p, { foliageLight: true })` | `samples/nyc-night/main.js` |
 | Facade windows with dim rooms, shades and panes that differ | `createFacadeMaterials`, `enableFacadeDetail` (world) | `enableFacadeDetail(createFacadeMaterials(...), { dimRooms: 0.22 })` | `samples/nyc-night/facades.js` |
+| Generic buildings with a ground floor, base and top zones, corner piers, windows that differ, roof plant | `MapWorld` / `BuildingBuilder` (world) | `buildings: { style: { grammar: true } }` (`{ furniture: false }` on phones); `facadePlan(buildingStyle(...), h)` gives the floor lines | `samples/atlanta-drive/main.js` |
 | City walls that are not clean CG, glass that mirrors the street, real flat roofs, lit floors at dusk | `enableWallDetail` (world) | `enableWallDetail(world.mat.facadeSet, { atmosphere: world.atmo, camera, world, tier: Q.tier })` (not with nyc-night's own walls.js / facades.js) | `samples/atlanta-drive/main.js` |
 | AO only on the ambient, a lifted black, TAA sharpen | `PostFX` (render) | `new PostFX(..., { look: { aoLit: 0.8, aoTint: [0, 0.03, 0.07], lift: [0.002, 0.003, 0.004] }, taa: { sharpen: 0.25 } })` | `samples/nyc-night/main.js` |
 | Lamp light in round pools on the ground, the pole left dark | `NearestLights` (render) | `new NearestLights({ mode: 'clustered', clustered, spot: { cosInner: 0.82, cosOuter: 0.12, near: 5 } })`; `near` (m) shields the first metres below the head; a spot's decay must stay below 8 for it (`ClusteredLights.setSpot(..., near)`) | `samples/nyc-night/main.js` |
@@ -188,6 +189,8 @@ there:
 
 ## What nobody has verified
 
+- The facade grammar (`style.grammar`, on in Atlanta) was checked in software-rendered stills only: no GPU frame time
+  was measured for its extra base triangles or for the furnished window unit (54 triangles an instance, 20 before).
 - The balance pass (Night NYC, Miami and the starters' new light, bloom, haze, wet gloss and air particles) and
   `samples/atlanta-drive/` were tuned and checked from software-rendered stills (headless Chrome on SwiftShader,
   1280x720, both tiers' look numbers measured). No frame time was measured for any of it, `npm run perf`'s golden
