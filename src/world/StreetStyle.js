@@ -86,7 +86,7 @@ export const STREET_PRESETS = {
   // downtown Atlanta: concrete curb and gutter, concrete sidewalks scored in 5 ft squares with a brick band at the back
   // of the curb (SPI-1 narrow sidewalks), mostly ladder crosswalks (OSM: ladder 386, zebra 98), red-brown domes
   atlanta: {
-    road: { tone: 1.05, crack: 0.55, seal: 0.55, gutter: 0.6, gutterJoint: 3.0, gutterColor: [0.34, 0.33, 0.31] },
+    road: { tone: 1.05, crack: 0.55, seal: 0.55, paintWear: 0.75, gutter: 0.6, gutterJoint: 3.0, gutterColor: [0.34, 0.33, 0.31] },
     walk: { pattern: 'flags', flag: [1.524, 1.524], tint: [0.98, 0.98, 0.97], desat: 0.7, band: { from: 0, width: 0.61, kind: 'brick', color: [0.42, 0.17, 0.1] } },
     kerb: { profile: 'concrete', top: 0.15, joint: 3.0, color: [0.95, 0.93, 0.88] },
     crossing: { style: 'ladder', unmapped: 'signals' },
@@ -350,8 +350,9 @@ const ROAD = /* glsl */`
   float chip = 1.0;
   if (rPaint > 0.0) chip = smoothstep(0.3, 0.56, sNoise(vec2(s * 1.6, ac * 9.0)) * 0.45 + sNoise(P * 24.0) * 0.3 + sNoise(P * 0.45 + 2.0) * 0.4);
   float erode = 1.0 - 0.6 * rTrack - 0.5 * smoothstep(0.1, 0.4, oil);
-  // (crosswalks are renewed more often: thick thermoplastic, chipped less)
-  rPaint *= mix(1.0, mix(chip, 1.0, 0.6 * sXzone) * erode * (1.0 - crack) * (1.0 - 0.6 * seal) * (0.7 + 0.3 * n2), uSR2.y);
+  // (crosswalks are renewed more often: thick thermoplastic, chipped less and worn half as much in the tracks)
+  float pWear = mix(chip, 1.0, 0.75 * sXzone) * erode * (1.0 - crack) * (1.0 - 0.6 * seal) * (0.7 + 0.3 * n2);
+  rPaint *= mix(1.0, mix(pWear, 1.0, 0.5 * sXzone), uSR2.y);
   rPaintCol = (yellow > white ? uSPY : uSPW) * (0.88 + 0.12 * n1);
   sRough = (1.0 - 0.25 * rTrack) * mix(1.0, 0.72, seal) * mix(1.0, 0.8, oil) * (1.0 + 0.1 * gut) * (1.0 + 0.4 * scrap) * mix(1.0, 0.95, gpan);
   sH = seal * 0.25 - crack * 0.9 - gut * 0.1 - gutJ * 0.8 - gutSeam * 0.6;
