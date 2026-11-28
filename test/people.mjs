@@ -411,6 +411,13 @@ async function loadGlb(file) {
   // cost: the whole update for 24 people with the distance rates, in Node
   const t0 = performance.now(); for (let i = 0; i < 300; i++) peds.update(dt, 0, -60); const ms = (performance.now() - t0) / 300;
   check('crowd: the update stays cheap (24 people, Node)', ms < 8, `${ms.toFixed(2)} ms per frame, ${(ms / 24 * 1000).toFixed(0)} us per person`);
+  // a respawn starts a new activity: the person is posed at once (stopping the old actions leaves the bind pose,
+  // arms 45 degrees out, and the next mixer step can be frames away)
+  const arm = (p) => { let ua = null, fa = null; p.model.traverse((o) => { if (o.name === 'Bip01_L_UpperArm') ua = o; if (o.name === 'Bip01_L_Forearm') fa = o; }); const a = ua.getWorldPosition(new THREE.Vector3()), b = fa.getWorldPosition(new THREE.Vector3()); return Math.acos(-b.sub(a).normalize().y) * 180 / Math.PI; };
+  for (const p of peds.people) peds._start(p, 1.3);
+  scene.updateMatrixWorld();
+  const arms = peds.people.map(arm);
+  check('crowd: a new activity is posed at once (never the bind pose)', arms.every((a) => a < 35), `upper arm ${Math.min(...arms).toFixed(0)}..${Math.max(...arms).toFixed(0)} degrees from down`);
   check('crowd: the list holds every baked person', IDS.length === PEOPLE.length);
   // sidewalk lines stop at the kerb of a crossing street (nobody walks on its crosswalk)
   const cross = new Pedestrians({ scene: new THREE.Scene(), world: { data: { roads: [{ c: 'primary', p: [[-80, 0], [0, 0], [80, 0]] }, { c: 'secondary', p: [[0, -80], [0, 0], [0, 80]] }] }, getGroundHeight: () => 0 }, sources: [], count: 0, center: { x: 0, z: 0 }, radius: 400 });

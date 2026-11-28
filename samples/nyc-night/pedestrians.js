@@ -270,6 +270,8 @@ export class Pedestrians {
       p.talking = first.startsWith('Talk');
     }
     if (p.cur && time) { p.cur.time = time % p.cur.getClip().duration; }
+    // stopping the actions put the bones back in the bind pose: pose them now (the next mixer step may be frames away)
+    p.mixer.update(0); p.acc = 0;
     if (p.face && p.faceOn) { p.face.rest(); p.faceOn = false; }
   }
 
@@ -325,7 +327,6 @@ export class Pedestrians {
       this._place(p, x, z, 4, 70);
       this._start(p, this.R() * 8);
       this._pos(p);
-      p.mixer.update(0);
     }
     this.update(0, x, z);
   }
