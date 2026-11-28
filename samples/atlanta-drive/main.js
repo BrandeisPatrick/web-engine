@@ -10,7 +10,9 @@
 //   - every other building is INFERRED from what the map says about it (`buildings.infer`: parking decks, churches,
 //     hotels, towers with a top, warehouses) instead of the seeded style pick;
 //   - street trees and parks (the "city in a forest"), traffic, people on the sidewalks, and pollen in the low sun
-//     (the engine's AirParticles).
+//     (the engine's AirParticles);
+//   - the engine's opt-in facade and wall detail (enableFacadeDetail, enableWallDetail): weathered walls without
+//     visible tiling, glass that mirrors the street across, real flat roofs, windows lit floor by floor at dusk.
 // The light is the engine's default daylight look (the measured sun-to-sky ratio): a warm low sun from the west-south-
 // west down the cross streets, cool sky fill in the shade. No screen-space reflections (a dry city has nothing for
 // them to do); light shafts at 0.4. Driving: a sedan on VehicleController with the steering assist, chase camera with
@@ -19,7 +21,8 @@
 // and the quality tiers.
 // Query: ?autostart=1, ?quality=desktop|mobile, ?t=<hours>|noon|golden|dusk|night, ?bench=1&size=WxH (window.__sample:
 // poses peachtree / park / skyline / capitol / drive), ?notraffic, ?nopeople, ?noinfer (the seeded style pick for
-// undescribed buildings), ?nolandmarks (no descriptors: the generic builder everywhere, for an A/B).
+// undescribed buildings), ?nolandmarks (no descriptors: the generic builder everywhere, for an A/B), ?nowalldetail
+// (the facades without enableFacadeDetail / enableWallDetail, for an A/B).
 import * as THREE from 'three';
 import { Engine, Assets, PoseInterpolator, createBenchHarness, readBenchParams, resolveQuality } from '@vibe/engine/core';
 import { VehicleController, Gearbox } from '@vibe/engine/physics';
@@ -28,7 +31,7 @@ import { VehicleInput } from '@vibe/engine/input';
 import { ChaseRig } from '@vibe/engine/camera';
 import { GameShell, UILayer, Panel, Readout } from '@vibe/engine/ui';
 import { AudioBus, SoundBank, EngineAudio } from '@vibe/engine/audio';
-import { MapWorld, createCarVisual, roadStyle } from '@vibe/engine/world';
+import { MapWorld, createCarVisual, roadStyle, enableFacadeDetail, enableWallDetail } from '@vibe/engine/world';
 import { Pedestrians, PEOPLE } from '../nyc-night/pedestrians.js'; // sidewalk people on the engine's People module (world)
 
 const params = new URLSearchParams(location.search);
@@ -118,6 +121,11 @@ async function boot() {
   const C = data.center, COS0 = Math.cos(C.lat * DEG);
   const geo = (lat, lon) => ({ x: (lon - C.lon) * DEG * R_EARTH * COS0 - world.offset.x, z: -(lat - C.lat) * DEG * R_EARTH - world.offset.z });
   console.info('[atlanta] world', world.stats, 'described', world.described);
+  // the facades: dim rooms, panes that differ, shades (enableFacadeDetail); weathered walls, the street mirrored in the
+  // glass, membrane roofs, lit floors at dusk (enableWallDetail; phones: its cheaper path)
+  const plainFacades = params.has('nowalldetail');
+  if (!plainFacades) enableFacadeDetail(world.mat.facadeSet);
+  const wallDetail = plainFacades ? null : enableWallDetail(world.mat.facadeSet, { atmosphere: atmo, camera, world, tier: Q.tier, glass: { roofline: 22, spread: 120 } }); // downtown: tall blocks across
 
   // ---------------------------------------------------------------- post-processing
   const { width, height } = engine.size;
@@ -317,7 +325,7 @@ async function boot() {
   await shell.ready();
   if (bp.enabled) { delete engine.start; harness.freeze(); }
   shell.onStart(() => { placeCar(START.x, START.z, START.h); rig.snap(); tyres.clear(); });
-  window.__atlanta = { THREE, engine, world, postfx, atmo, car, visual, input, rig, air, peds, bounce, geo, shell, harness, quality: Q };
+  window.__atlanta = { THREE, engine, world, postfx, atmo, car, visual, input, rig, air, peds, bounce, geo, shell, harness, quality: Q, wallDetail };
   window.__sample = Object.assign(harness, { shell }).setReady();
 }
 

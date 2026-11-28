@@ -10,14 +10,14 @@
 // builder). Car (car.js on car-model.js / car-sdf.js / spec.js). Props + ramps (props.js). Sound (audio.js).
 // HUD (hud.js). Harness: window.__sample (poses chase / strip / beach / car, knobs), window.__miami for the console.
 // Query: ?quality=desktop|mobile, ?t=dusk|night|noon|golden|<hours>, ?bench=1&size=WxH, ?notraffic, ?nofx=1, ?profile=N,
-// ?look=low (the earlier low-key grade).
+// ?look=low (the earlier low-key grade), ?nowalldetail (the engine-built facades without enableWallDetail).
 import * as THREE from 'three';
 import {
   Engine, PostFX, ChaseRig, VehicleInput, PAD_BUTTONS as B, PAD_AXES as AX, inputRamp, LoadingScreen,
   createBenchHarness, readBenchParams, resolveQuality, isTouchDevice, lutFromFunction, DEFAULT_GRADE, TextureSets, loadTextureSet, loadTextureManifest,
 } from '@vibe/engine';
 import { createMemoryTrim } from '@vibe/engine/render';
-import { applyFoliageLightingTo, vegUV } from '@vibe/engine/world';
+import { applyFoliageLightingTo, vegUV, enableWallDetail } from '@vibe/engine/world';
 import { QualityMenu } from '@vibe/engine/ui';
 import { MapWorld, ExtraLights, miamiPlugin, miamiWorldOptions, prepareMiamiData, MIAMI_MAP_URL, MIAMI_PRESETS } from './world.js';
 import { buildCarModel } from './car-model.js';
@@ -190,6 +190,9 @@ async function boot() {
   world.trimMemory(renderer); // (frees the network's build buffers; the scene-wide trim below keeps sweeping)
   // (the static world meshes drop their CPU vertex arrays through the heap trim below: createMemoryTrim)
   console.info('[miami] world', world.stats, 'plugin', plugin.stats, 'car', W.model.stats);
+  // the engine-built facades (what buildings.js leaves to the generic builder: the far shells, ?bld=engine): weathered
+  // walls, the street mirrored in the glass, membrane roofs, lit floors (buildings.js weathers its own material set)
+  const wallDetail = flag('nowalldetail') ? null : enableWallDetail(world.mat.facadeSet, { atmosphere: world.atmo, camera, world, tier: Q.tier });
 
   // ---------------------------------------------------------------- physics: the ground gets the sand and the ramps
   const physics = world.physics;
@@ -481,7 +484,7 @@ async function boot() {
   const harness = makeHarness({ engine, world, atmo, postfx, car, props, rig, placeCar, plugin, spawn, ramps, physics, extra, input, hud, hold, streets, QS, START, sky, roadside, nearPalms, cadence });
   // a resumed loop after bench poses: TAA / volumetric jitter back on
   engine.addSystem({ lateUpdate() { if (hold.still && !harness.frozen) { hold.still = false; if (postfx && postfx.history) postfx.set('jitter', true); if (postfx && postfx.volumetric) { postfx.set('volumetric.jitter', true); postfx.set('volumetric.temporal', true); } } } }, 'unhold');
-  window.__miami = { THREE, engine, world, atmo, postfx, car, props, rig, input, audio, hud, plugin, quality: Q, loadMs, physics, ramps, extra, resetToRoad, placeCar, streets };
+  window.__miami = { THREE, engine, world, atmo, postfx, car, props, rig, input, audio, hud, plugin, quality: Q, loadMs, physics, ramps, extra, resetToRoad, placeCar, streets, wallDetail };
   const bp = readBenchParams(location.search); if (bp.size) harness.resize(bp.size.w, bp.size.h);
   // the programs, pipelines and uploads of the first frames, drawn under the loading screen at the final size (Engine
   // warmUp: dt 0, nothing moves) and finished on the GPU, so the first live frame does not stall

@@ -15,6 +15,9 @@ export {
 } from './BuildingDescriptors.js';
 export { buildDescribed, planRing, packGrid, packGridSeed, packSurf, rgb555, tintFor } from './BuildingForms.js';
 export { FACADE, WIN_RECTS, makeFacadeTextures, PBR, PBR_SETS, GROUND_SETS, loadPbrTextures } from './FacadeTextures.js';
+// opt-in surface detail on the facade materials: weathered walls without tiling, glass mirroring the street, membrane
+// roofs, lit floors at dusk (a chained shader patch; the geometry is unchanged)
+export { enableWallDetail, dominantAxis } from './WallDetail.js';
 export { Props } from './Props.js';
 export {
   FM, FURNITURE_META, FURNITURE_TYPES, makeFurnitureGeometry, makeShelterGlassGeometry, makePanelGeometry, makeDecalGeometry,

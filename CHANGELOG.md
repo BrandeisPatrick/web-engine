@@ -1,6 +1,14 @@
 # Changelog
 
 ## Unreleased
+- New `enableWallDetail` (world, `src/world/WallDetail.js`): an opt-in chained patch on the facade materials. Walls:
+  the ambient follows the normal maps, scan contrast, tone at two scales, drip runs from the floor lines, streaks
+  under sills, rain runs, repointing, rising damp, soot, anti-tiling of the wall scans (Quilez's two-fetch method).
+  Glass: the block across the street (wall, windows, lit rooms, the street) below its roofline, the low sun's glow
+  above. Flat roofs: white / black / grey membranes or gravel, seams, laps, walkway pads, drains with ponding stains.
+  Dusk: lit floors in runs, a cast per building, a brighter top far away. Mobile: no anti-tiling, contrast or sill
+  streaks. On in atlanta-drive (with `enableFacadeDetail`) and miami-drive's engine-built facades; `?nowalldetail`.
+  `test/wall-detail.mjs`. No GPU frame time measured.
 - Graphics balance: the light sources carry the picture. Measured first (software GL, 1280x720, one effect off at a
   time on nyc-night): screen-space reflections changed the frame by 0.2 to 0.5 of 255, the volumetric pass by 0.16
   to 1.6, bloom by under 0.1, the wet street by 4.5: the costly passes ran with almost nothing bright to work on,
