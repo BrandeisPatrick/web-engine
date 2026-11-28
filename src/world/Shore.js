@@ -32,6 +32,7 @@ import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32, hash2, clamp, smoothstep, signedArea } from './geom.js';
 import { buildShoreField, createWaterMaterial, makeNoiseTexture, Water } from './Water.js';
 import { textureBase, sharedTextureManifest, manifestListsSet } from '../render/TextureSets.js';
+import { GLSL_ANTITILE } from '../render/MaterialPatches.js';
 import { Boats, createBoatMaterial, fishingBoatGeometry, sailboatGeometry, launchGeometry } from './Boats.js';
 
 // ====================================================================== textures (Poly Haven CC0, fetch-textures.mjs)
@@ -39,21 +40,35 @@ import { Boats, createBoatMaterial, fishingBoatGeometry, sailboatGeometry, launc
 // a game set one, else `${BASE_URL}textures/`). When that root has a manifest.json that does not list a set, the
 // set's maps are not requested (a game that ships its own sets gets no 404 per map) and the procedural stand-in is
 // used at once; without a manifest the maps are tried as before and fall back when they fail.
+// The samples ship the five sets (rock_boulder_dry, withered_grass, aerial_grass_rock, rocky_terrain_02,
+// concrete_wall_008: manifest roles rock, dry_grass, grass_aerial, terrain_aerial, seawall) in nyc/textures(-512)/ and
+// miami/textures/. The maps are requested only once a Waterfront is built (a map with a coastline: seawalls, rock banks,
+// natural land); an inland city's ground material never reads them, so it downloads and uploads nothing.
 const _loader = new THREE.ImageLoader();
-let _tex = null;
-function loadMap(renderer, id, file, srgb, fb) {
-  const t = new THREE.Texture();
+let _tex = null, _texLoading = false;
+function loadMap(renderer, t, id, file, fb) {
   const fallback = () => { t.image = fallbackImage(file, fb); t.needsUpdate = true; }; // offline / not shipped: procedural stand-in
   const base = textureBase();
   sharedTextureManifest(base).then((manifest) => {
     if (!manifestListsSet(manifest, id)) { fallback(); return; }
     _loader.load(`${base}${id}/${file}.jpg`, (image) => { t.image = image; t.needsUpdate = true; }, undefined, fallback);
   });
+}
+function mapTexture(renderer, srgb) {
+  const t = new THREE.Texture();
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = renderer ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 4;
   return t;
 }
+// [key, set id, map file, sRGB, stand-in colour]
+const SHORE_MAPS = [
+  ['rock', 'rock_boulder_dry', 'diff', true, [150, 145, 135]], ['rockN', 'rock_boulder_dry', 'nor_gl', false],
+  ['dry', 'withered_grass', 'diff', true, [150, 125, 80]], ['dryN', 'withered_grass', 'nor_gl', false],
+  ['aer', 'aerial_grass_rock', 'diff', true, [120, 110, 60]],
+  ['ter', 'rocky_terrain_02', 'diff', true, [80, 95, 50]],
+  ['conc', 'concrete_wall_008', 'diff', true, [160, 158, 150]], ['concN', 'concrete_wall_008', 'nor_gl', false],
+];
 function fallbackImage(file, rgb) {
   const S = 64, c = document.createElement('canvas');
   c.width = c.height = S;
@@ -68,19 +83,20 @@ function fallbackImage(file, rgb) {
   g.putImageData(img, 0, 0);
   return c;
 }
-/** Shared texture set (loaded once, async; materials pick them up when they arrive). */
-export function shoreTextures(renderer) {
-  if (_tex) return _tex;
-  _tex = {
-    rock: loadMap(renderer, 'rock_boulder_dry', 'diff', true, [150, 145, 135]),
-    rockN: loadMap(renderer, 'rock_boulder_dry', 'nor_gl', false),
-    dry: loadMap(renderer, 'withered_grass', 'diff', true, [150, 125, 80]),
-    dryN: loadMap(renderer, 'withered_grass', 'nor_gl', false),
-    aer: loadMap(renderer, 'aerial_grass_rock', 'diff', true, [120, 110, 60]),
-    ter: loadMap(renderer, 'rocky_terrain_02', 'diff', true, [80, 95, 50]),
-    conc: loadMap(renderer, 'concrete_wall_008', 'diff', true, [160, 158, 150]),
-    concN: loadMap(renderer, 'concrete_wall_008', 'nor_gl', false),
-  };
+/**
+ * Shared texture set { rock, rockN, dry, dryN, aer, ter, conc, concN } (created once; the maps load async and the
+ * materials pick them up when they arrive). `load: false` hands out the textures without requesting their maps yet (the
+ * ground material, made before it is known whether the map has a shore); the first call with `load` (default true)
+ * starts the downloads.
+ * @param {THREE.WebGLRenderer} [renderer]
+ * @param {{ load?: boolean }} [o]
+ */
+export function shoreTextures(renderer, { load = true } = {}) {
+  if (!_tex) _tex = Object.fromEntries(SHORE_MAPS.map(([k, , , srgb]) => [k, mapTexture(renderer, srgb)]));
+  if (load && !_texLoading) {
+    _texLoading = true;
+    for (const [k, id, file, , fb] of SHORE_MAPS) loadMap(renderer, _tex[k], id, file, fb);
+  }
   return _tex;
 }
 
@@ -95,18 +111,26 @@ float shHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453
  * islets, the high hills) golden October grass / dark scrub / rock by slope, land class and large-scale
  * noise (15 m and 90 m aerial photo textures + 2 m detail with normal map near the camera).
  * Land class + grid uniforms are filled in later by Waterfront.build (bakeLandClass).
+ * o.antiTile: 'hex' (default: the 15 m aerial and the 2 m grass layers hex-tiled, render/MaterialPatches.js
+ * GLSL_ANTITILE, so neither repeats on an island or a hillside), 'offset' (the two-tap variant: phones) or 'off'.
+ * The 2 m grass layer's normal map (withered_grass) shades the natural ground within ~60 m.
+ * @param {THREE.Texture} urbanMap
+ * @param {THREE.WebGLRenderer} [renderer]
+ * @param {{ antiTile?: 'hex'|'offset'|'off' }} [o]
  */
-export function createGroundMaterial(urbanMap, renderer) {
-  const tx = shoreTextures(renderer);
+export function createGroundMaterial(urbanMap, renderer, { antiTile = 'hex' } = {}) {
+  const tx = shoreTextures(renderer, { load: false }); // Waterfront.build requests the maps (inland maps never read them)
   const m = new THREE.MeshStandardMaterial({ map: urbanMap, roughness: 0.95, metalness: 0 });
   const u = {
     uClass: { value: null }, uClassRect: { value: new THREE.Vector4(0, 0, 1, 1) },
     uGrid: { value: new THREE.Vector4(0, 0, 1e6, 0) }, uAng: { value: new THREE.Vector4() },
     uBlock: { value: new THREE.Vector3(128, 92, 9.5) }, uCity: { value: new THREE.Vector4(-1e6, -1e6, 1e6, 1e6) },
-    uDry: { value: tx.dry }, uAer: { value: tx.aer }, uTer: { value: tx.ter }, uRock: { value: tx.rock },
+    uDry: { value: tx.dry }, uDryN: { value: tx.dryN }, uAer: { value: tx.aer }, uTer: { value: tx.ter }, uRock: { value: tx.rock },
     uNight: { value: 0 },
   };
   m.userData.u = u;
+  const AT = antiTile === 'off' ? 0 : antiTile === 'offset' ? 2 : 1;
+  m.defines = { GROUND_AT: AT };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader
@@ -115,11 +139,12 @@ export function createGroundMaterial(urbanMap, renderer) {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
 uniform sampler2D uClass; uniform vec4 uClassRect; uniform vec4 uGrid; uniform vec4 uAng; uniform vec3 uBlock; uniform vec4 uCity;
-uniform sampler2D uDry; uniform sampler2D uAer; uniform sampler2D uTer; uniform sampler2D uRock; uniform float uNight;
+uniform sampler2D uDry; uniform sampler2D uDryN; uniform sampler2D uAer; uniform sampler2D uTer; uniform sampler2D uRock; uniform float uNight;
 varying vec3 vGWP; varying vec3 vGWN;
-${HASH_GLSL}`)
+${HASH_GLSL}${AT ? GLSL_ANTITILE : ''}`)
       .replace('#include <map_fragment>', /* glsl */`#include <map_fragment>
 float gNat = 0.0, gDet = 0.0, gStreet = 0.0;
+vec2 gDx = dFdx(vGWP.xz), gDy = dFdy(vGWP.xz); // outside the branches below (derivatives need uniform control flow)
 {
   vec2 p = vGWP.xz;
   float dist = distance(cameraPosition, vGWP);
@@ -152,14 +177,27 @@ float gNat = 0.0, gDet = 0.0, gStreet = 0.0;
   }
   vec3 nat = built;
   if (urban < 0.995) {
-    vec2 dx = dFdx(p), dy = dFdy(p);
+    vec2 dx = gDx, dy = gDy;
     vec3 ter = textureGrad(uTer, p / 90.0, dx / 90.0, dy / 90.0).rgb;
     float big = textureGrad(uTer, p / 733.0 + 0.37, dx / 733.0, dy / 733.0).g;
+#if GROUND_AT == 1
+    vec3 aer = hexTextureGrad(uAer, p / 15.0, dx / 15.0, dy / 15.0, 0.6, 1.0).rgb;
+#elif GROUND_AT == 2
+    atSetup2Grad(p / 15.0, dx / 15.0, dy / 15.0); vec3 aer = atBlend2(uAer).rgb;
+#else
     vec3 aer = textureGrad(uAer, p / 15.0, dx / 15.0, dy / 15.0).rgb;
+#endif
     float det = 1.0 - smoothstep(45.0, 200.0, dist);
     vec3 grass = aer * vec3(1.2, 1.02, 0.66);
     if (det > 0.0) {
+      // the 2 m layer: its lattice (atS / atR / atW) stays set for the normal map in normal_fragment_maps
+#if GROUND_AT == 1
+      vec3 dry = hexTextureGrad(uDry, p / 2.0, dx / 2.0, dy / 2.0, 0.5, 1.0).rgb;
+#elif GROUND_AT == 2
+      atSetup2Grad(p / 2.0, dx / 2.0, dy / 2.0); vec3 dry = atBlend2(uDry).rgb;
+#else
       vec3 dry = textureGrad(uDry, p / 2.0, dx / 2.0, dy / 2.0).rgb;
+#endif
       grass = mix(grass, dry * vec3(0.95, 0.9, 0.78), det * 0.7);
       grass *= 0.86 + 0.28 * dry.g / max(0.05, dot(dry, vec3(0.333))) * det; // fake micro relief
     }
@@ -177,13 +215,30 @@ float gNat = 0.0, gDet = 0.0, gStreet = 0.0;
       nat = mix(nat, r3 * vec3(0.78, 0.72, 0.64), rk);
     }
     nat *= mix(0.62, 1.0, smoothstep(0.2, 2.2, vGWP.y)); // damp ground at the waterline
-    gNat = 1.0 - urban; gDet = det;
+    gNat = (1.0 - urban) * (1.0 - rk); gDet = det;
   }
   diffuseColor.rgb = mix(nat, built, urban);
 }`)
+      // natural ground near the camera: the 2 m grass layer's normal map (same lattice as its albedo), on the ground's
+      // world frame (u along +x, v along +z), faded out with the detail layer
+      .replace('#include <normal_fragment_maps>', /* glsl */`#include <normal_fragment_maps>
+{
+  float gN = gNat * (1.0 - smoothstep(25.0, 60.0, distance(cameraPosition, vGWP)));
+  if (gN > 0.01) {
+#if GROUND_AT == 1
+    vec3 dn = atNormal(uDryN);
+#elif GROUND_AT == 2
+    vec3 dn = atBlend2(uDryN).xyz * 2.0 - 1.0;
+#else
+    vec3 dn = textureGrad(uDryN, vGWP.xz / 2.0, gDx / 2.0, gDy / 2.0).xyz * 2.0 - 1.0;
+#endif
+    vec3 gw = normalize(vGWN + vec3(dn.x, 0.0, dn.y) * (0.9 * gN));
+    normal = normalize((viewMatrix * vec4(gw, 0.0)).xyz);
+  }
+}`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.0, 0.62, 0.32) * (0.05 * uNight * gStreet);');
   };
-  m.customProgramCacheKey = () => 'roadster-ground-3';
+  m.customProgramCacheKey = () => `roadster-ground-4-${AT}`;
   return m;
 }
 
@@ -531,6 +586,7 @@ export class Waterfront {
   build() {
     const t0 = performance.now();
     const { world, renderer, level } = this.o;
+    shoreTextures(renderer); // a coastline: the ground, seawall and rock maps are needed now (requested once)
     this.noise = makeNoiseTexture(renderer);
     // ---- shoreline distance field + bay surface
     const field = this.field = buildShoreField(world, renderer);
