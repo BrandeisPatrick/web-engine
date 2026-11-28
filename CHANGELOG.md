@@ -8,6 +8,16 @@
   the glass, blinds, roller shades, curtains, glazing bars, a lamp colour per building); in the near level sash frames,
   rails, air conditioners, raised sashes and boarded windows in the one instanced window draw; more roof plant. Off,
   every byte is as before; `test/building-grammar.mjs` checks it on.
+- Streets as rich as Night NYC's in every MapWorld city (opt-in `street` option, `world/StreetStyle.js`; on in
+  atlanta-drive and miami-drive, `?street=0` for the old street): asphalt in several ages and scales, a crack network
+  partly tar-sealed, alligator cracking, joints, oil, polished tracks, a concrete gutter pan or a grime band with
+  litter, chipped paint; sidewalks in street-aligned flags (Atlanta, with a brick band behind the kerb) or pavers
+  (Miami); a battered kerb with a rounded arris, joints and curb-opening inlet throats; crosswalks where OSM puts them
+  and in its style (Atlanta: 1064 of 1766 junction arms mapped, mostly ladder), mid-block crossings, ramps and tactile
+  pads only where OSM maps a crossing; junction boxes sit 12 mm below their arms, so crossing ribbons no longer
+  z-fight over each other's crosswalks (the broken, stair-stepped bars). `tools/bake-map.mjs` bakes crossings,
+  kerbs, tactile paving, entrances, shops / amenities / offices / tourism and the year built (`sd`); Atlanta re-baked
+  from the same Overpass cache (buildings and roads unchanged, +122 KB). `world.entrances`, `world.pois`.
 - World: the street level as geometry (`storefronts` plugin, `world/Storefronts.js` + `world/Signage.js`): shop fronts
   with their signs (invented names by category, or the map's real names), shutters, empty shops, service and dock
   doors, lobbies with canopies, entry doors, wall lamps and clutter on every street wall of the engine-built buildings,

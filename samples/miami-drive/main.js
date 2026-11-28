@@ -173,6 +173,7 @@ async function boot() {
   const shops = !mbld && !flag('nostorefronts') ? storefronts({ radius: MOBILE ? 150 : 220, atlasSize: MOBILE ? 1024 : 2048, clutter: MOBILE ? 0.5 : 1, skip: offOcean }) : null;
   const wopts = miamiWorldOptions({
     scene, renderer, map, q: { ...QS, world: { ...QS.world, traffic: flag('notraffic') ? 0 : QS.world.traffic } }, timeOfDay, plugins: [plugin, mbld, shops], camera,
+    street: params.get('street') === '0' ? false : { preset: 'miami', lite: MOBILE }, // ?street=0: the engine's plain street
   });
   if (shops) wopts.buildings = { ...wopts.buildings, style: { ...wopts.buildings.style, storeDressing: false } };
   const world = new MapWorld(wopts);

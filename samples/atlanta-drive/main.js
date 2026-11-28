@@ -22,8 +22,9 @@
 // Query: ?autostart=1, ?quality=desktop|mobile, ?t=<hours>|noon|golden|dusk|night, ?bench=1&size=WxH (window.__sample:
 // poses peachtree / park / skyline / capitol / drive), ?notraffic, ?nopeople, ?noinfer (the seeded style pick for
 // undescribed buildings), ?nolandmarks (no descriptors: the generic builder everywhere, for an A/B), ?nogrammar (the generic
-// builder without its facade grammar), ?nostorefronts (the engine's flat shop-front boards instead of the street-level
-// kit, for an A/B).
+// builder without its facade grammar), ?street=0 (the engine's plain street instead of the Atlanta street style:
+// concrete gutters, brick band, ladder crosswalks), ?nostorefronts (the engine's flat shop-front boards instead of the
+// street-level kit, for an A/B).
 import * as THREE from 'three';
 import { Engine, Assets, PoseInterpolator, createBenchHarness, readBenchParams, resolveQuality } from '@vibe/engine/core';
 import { VehicleController, Gearbox } from '@vibe/engine/physics';
@@ -110,6 +111,8 @@ async function boot() {
     traffic: params.has('notraffic') ? false : { count: S.world.traffic, seed: 23, hd: S.world.trafficHd, mix: { pickup: 0.12, bus: 0.03, police: 0.02 }, area: { recycleRadius: DESK ? 360 : 280, spawnRadius: DESK ? 280 : 220 } },
     streaming: { radius: S.world.streamRadius, spawnRadius: DESK ? 600 : 400 },
     lights: clustered ? { clustered, clusteredRange: S.lights.clusteredRange, clusteredFade: 30 } : undefined,
+    // the street surface, kerbs and crosswalks of the Atlanta preset (?street=0: the engine's plain street, for an A/B)
+    street: params.get('street') === '0' ? false : { preset: 'atlanta', lite: !DESK },
     physics: true,
     pbrSize: S.atl.pbrSize,
   });
