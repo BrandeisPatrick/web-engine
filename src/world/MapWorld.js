@@ -52,6 +52,7 @@ import { createWaterMaterial, makeWaterNormalMap, setWaterRefraction as setMater
 import { SceneCopy } from '../render/SceneCopy.js';
 import { createMemoryTrim } from '../render/Memory.js';
 import { Waterfront, createGroundMaterial } from './Shore.js';
+import { configureVegetation } from './Vegetation.js';
 import { replaceWithChunks, localizeMeshOrigin } from './MeshChunker.js';
 
 export const DEFAULT_WATER_LEVEL = -0.6;
@@ -148,7 +149,7 @@ export class MapWorld {
    *        world.described = { matched, suppressed, unmatched } after load) and infer: true (buildings without a
    *        descriptor get one deduced from their OSM tags: parking decks, churches, hotels, towers with a top, ...)
    * @param {object} [o.props]  Props options ({ seed, streets, signStyle })
-   * @param {object} [o.vegetation]  Vegetation options ({ rules, mix })
+   * @param {object} [o.vegetation]  Vegetation options ({ rules, mix, dense: the dense near trees, default: on unless pbrSize <= 512 })
    * @param {object|number|false} [o.traffic]  Traffic options ({ count, seed, busLivery, worker, mix }) or a vehicle count; false = none.
    *        mix (opt-in): { typeName: share } fleet shares (TrafficSim typeCounts, e.g. { taxi: 0.3 }); default unchanged
    *        area (opt-in): { recycleRadius, spawnRadius } m around the camera the fleet is kept in (default 700 / 620)
@@ -303,6 +304,7 @@ export class MapWorld {
     P(0.86, 'Street furniture');
     const PO = o.props || {}, VO = o.vegetation || {};
     const LO = await this._initClustered(); // null unless o.lights.clustered
+    configureVegetation({ dense: VO.dense ?? (o.pbrSize || 1024) > 512 }); // dense near trees: off on phones (pbrSize 512)
     this.props = new Props({
       net: this.net, raster: this.raster, colliders: this.colliders, data, isLand: (x, z) => this.isLand(x, z), groundAt: (x, z) => this._groundAt(x, z),
       seed: PO.seed ?? 4242, streets: PO.streets || null, signStyle: PO.signStyle || null, treeRules: VO.rules || null, treeMix: VO.mix || null,
@@ -506,7 +508,7 @@ export class MapWorld {
     this.street = resolveStreetStyle(this.opts.street);
     // land: urban ground in the district, built-up / street-grid context outside, natural blend (grass, scrub,
     // rock by slope + land class) on the islands and hills - see Shore.js createGroundMaterial
-    const ground = createGroundMaterial(T.ground, this.renderer);
+    const ground = createGroundMaterial(T.ground, this.renderer, { antiTile: (this.opts.pbrSize || 1024) <= 512 ? 'offset' : 'hex' }); // phones (pbrSize 512): two taps
     // open water + ponds: Water.js (shore field / noise uniforms are filled in by the Waterfront)
     const refraction = (this.opts.water && this.opts.water.refraction) || false; // see setWaterRefraction
     const water = createWaterMaterial({ normalMap: T.water, noiseMap: null, refraction });

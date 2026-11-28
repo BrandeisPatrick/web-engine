@@ -37,13 +37,13 @@ export { countryRoad, parkCorner, groundCover, paintedLines, COVER_MAX_SEGMENTS 
 /** @typedef {import('./Scenery.js').CoverPath} CoverPath */
 // people: finish a rigged character (smooth normals, one draw call, wrap / rim light, cloth colours, culling bounds),
 // per-person variety, and soft contact shadows under a crowd's feet in one draw call
-export { finishPerson, personLight, personVariety, clothMatrix, smoothNormals, mergePersonParts, ContactShadows, DEFAULT_PERSON_LIGHT } from './People.js';
+export { finishPerson, personLight, personVariety, clothMatrix, smoothNormals, mergePersonParts, ContactShadows, DEFAULT_PERSON_LIGHT, personClips, PersonFace, BLINK_OFFSET } from './People.js';
 /** @typedef {import('./People.js').FinishPersonOptions} FinishPersonOptions */
 export { Traffic } from './Traffic.js';
 export { TrafficSim, TRAFFIC_TYPES, POSE_STRIDE, buildSignalInfos, playerInfoFrom, typeCounts } from './TrafficSim.js';
-export { buildTreeMeshes, bakeVegImpostors, IMP_VIEWS, impostorView } from './Vegetation.js';
-export { SPECIES, getVegModels } from './VegModels.js';
-export { makeVegAtlas, vegUV, VEG_ATLAS_SIZE, VEG_REGIONS } from './VegTextures.js';
+export { buildTreeMeshes, bakeVegImpostors, IMP_VIEWS, impostorView, DENSE_TREE_FADE, VegetationDefaults, configureVegetation } from './Vegetation.js';
+export { SPECIES, getVegModels, getDenseVegModels, DENSE_VARIANTS } from './VegModels.js';
+export { makeVegAtlas, vegUV, VEG_ATLAS_SIZE, VEG_REGIONS, makeVegDenseAtlas, denseUV, DENSE_ATLAS_SIZE, DENSE_REGIONS } from './VegTextures.js';
 export { createVegMaterial, createImpostorMaterial as createVegImpostorMaterial, applyFoliageLighting, applyFoliageLightingTo, DEFAULT_FOLIAGE_LIGHT } from './VegMaterials.js';
 export {
   Water, WAVES, NWAVES, waveHeight, waveSlope, waveUniforms, WAVE_GLSL, makeWaterNormalMap, makeNoiseTexture, shoreSegments, buildShoreField, createWaterMaterial,

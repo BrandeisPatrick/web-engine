@@ -2,7 +2,8 @@
 // makeVehicleParts) and the opt-in Traffic `hd` swap: LOD 0 / LOD 1 bytes pinned to their values before the HD level
 // existed, HD output deterministic (a fresh module instance rebuilds the same bytes), triangle budget, no NaN /
 // degenerate triangles / zero normals, wheel pivots inside the body, parts merge to the merged car, generation time,
-// and Traffic drawing exactly the active fleet with HD on (nearest N swapped, nothing doubled or lost).
+// and Traffic drawing exactly the active fleet with HD on (nearest N swapped, nothing doubled or lost); the baked AO
+// (every level: dark underside, open roof, paint flag kept, glass left open; LOD 0 / 1 pinned bytes with { ao: false }).
 // Run: node test/vehicles-hd.mjs
 import './helpers/dom-shim.mjs'; // MapWorld's canvas painters in Node (as test/world-build.mjs)
 import { createHash } from 'node:crypto';
@@ -35,11 +36,46 @@ const PIN = {
 {
   const bad = [];
   for (const t of V.VEHICLE_TYPES) for (const lod of [0, 1]) {
-    const g = V.makeVehicleGeometry(t, lod ? { lod: 1 } : undefined), got = `${hashOf(g)} ${g.userData.tris}`;
+    const g = V.makeVehicleGeometry(t, lod ? { lod: 1, ao: false } : { ao: false }), got = `${hashOf(g)} ${g.userData.tris}`;
     if (got !== PIN[`${t}:${lod}`]) bad.push(`${t}:${lod} ${got}`);
   }
-  check('LOD 0 / LOD 1 geometry unchanged (20 pinned hashes)', !bad.length, bad.join(', '));
+  check('LOD 0 / LOD 1 geometry with { ao: false } unchanged (20 pinned hashes)', !bad.length, bad.join(', '));
   check('makeVehicleGeometry(type) and { lod: 0 } are the same bytes', hashOf(V.makeVehicleGeometry('sedan')) === hashOf(V.makeVehicleGeometry('sedan', { lod: 0 })));
+}
+// ---- baked AO (default on): LOD 0 / 1 in aPaint (paint + 2 x code), hd / mid in aSurf4.w (paint 128 + code)
+{
+  const dec = (q) => (q ? (q - 1) / 126 : 1);
+  const lod0 = (t, lod) => {
+    const on = V.makeVehicleGeometry(t, { lod }), off = V.makeVehicleGeometry(t, { lod, ao: false });
+    const A = on.attributes.aPaint.array, B0 = off.attributes.aPaint.array, P = on.attributes.position.array, N = on.attributes.normal.array;
+    let paintOk = true, under = 0, nu = 0, top = 0, nt = 0;
+    for (let i = 0; i < A.length; i++) {
+      const q = Math.floor(A[i] * 0.5 + 0.25), paint = A[i] - 2 * q;
+      if (paint !== B0[i] || q < 1 || q > 127) paintOk = false;
+      if (N[i * 3 + 1] < -0.9 && P[i * 3 + 1] < 0.5) { under += dec(q); nu++; }
+      if (N[i * 3 + 1] > 0.9 && P[i * 3 + 1] > 1.0) { top += dec(q); nt++; }
+    }
+    return { paintOk, under: under / Math.max(1, nu), top: top / Math.max(1, nt), same: on.attributes.position.array.length === off.attributes.position.array.length };
+  };
+  for (const [t, lod] of [['sedan', 0], ['bus', 0], ['suv', 1]]) {
+    const r = lod0(t, lod);
+    check(`${t} LOD ${lod} AO: paint flag kept, every vertex coded; underside ${r.under.toFixed(2)} dark, roof ${r.top.toFixed(2)} open`, r.paintOk && r.same && r.under < 0.5 && r.top > 0.75);
+  }
+  for (const lv of ['hd', 'mid']) {
+    const g = V.makeVehicleGeometry('sedan', { lod: lv }), S = g.attributes.aSurf4.array, P = g.attributes.position.array, N = g.attributes.normal.array, I = g.index.array;
+    const glass = new Set(); if (g.groups.length) for (let k = g.groups[1].start; k < I.length; k++) glass.add(I[k]);
+    let coded = 0, glassFree = true, under = 0, nu = 0, top = 0, nt = 0, paint = 0;
+    for (let i = 0; i < S.length / 4; i++) {
+      const w = S[i * 4 + 3], q = w & 127;
+      if (w & 128) paint++;
+      if (glass.has(i)) { if (q) glassFree = false; continue; }
+      if (q) coded++;
+      if (N[i * 3 + 1] < -120 && P[i * 3 + 1] < 0.4) { under += dec(q); nu++; }
+      if (N[i * 3 + 1] > 120 && P[i * 3 + 1] > 1.2) { top += dec(q); nt++; }
+    }
+    check(`sedan ${lv} AO: ${coded} vertices coded (${glass.size} glass left open), underside ${(under / nu).toFixed(2)}, roof ${(top / nt).toFixed(2)}, ${(g.userData.aoMs || 0).toFixed(0)} ms`,
+      g.userData.ao && glassFree && coded === S.length / 4 - glass.size && paint > 1000 && under / nu < 0.5 && top / nt > 0.75);
+  }
 }
 
 // ---- HD: budget, validity, timing

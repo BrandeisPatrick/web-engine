@@ -184,7 +184,7 @@ const gltf = assets.get('hero');
 const model = gltf.instantiate(); // an Object3D (a skinning-safe clone)
 // world/People.js: fit to 1.8 m with the feet at y = 0, cast shadows, and light the figure as cloth and skin (light
 // wraps past the terminator, a soft rim against the dusk); a low-poly model also gets smooth normals here
-finishPerson(model, { height: 1.8 });
+finishPerson(model, { height: 1.8, hair: S.postfx.aa === 'taa' ? 'hash' : 'test' }); // soft hair edges under TAA
 model.rotation.y = Math.PI; // this GLB faces +Z; the engine's forward is -Z
 const player = new THREE.Group().add(model); // the game moves and turns this group
 scene.add(player);

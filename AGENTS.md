@@ -87,6 +87,7 @@ expose state that changes through a function (`{ game: () => ({ mode, score }) }
 | Walk a character | `CharacterController` (physics), `CharacterInput` (input), `ThirdPersonRig` (camera) | `cc.step(dt, moveX, moveZ, jump, sprint, physics)` | `samples/starter-walk/main.js` |
 | Load a GLB, play clips | `Assets` (core), `registerRenderLoaders` (render), `AnimationController` (anim) | `assets.get(key).instantiate()`; states name clips by exact string | `samples/starter-walk/main.js` |
 | A person: the walker, a sidewalk crowd | `finishPerson`, `personVariety`, `ContactShadows` (world) | `finishPerson(model, { height: 1.8 })` (fit, cloth-and-skin light, culling bounds); a crowd: `finishPerson(model, { height, build, clothes })` from `personVariety(rand)`, `shadows.add(holder, model)`, per frame `shadows.update((x, z) => groundY)` | `samples/starter-walk/main.js`, `samples/nyc-night/pedestrians.js` |
+| A face that blinks and looks; walk styles, phones, people talking | `PersonFace`, `personClips` (world) | `face = new PersonFace(model)`; per frame after the mixer `face.update(dt, lookAt, { talk })`; `personClips(personGltf, clipsGltf)` (`people/clips-m.glb`, `clips-f.glb`) -> `WalkCasual`, `Wait`, `Texting`, `Talk`, ... | `samples/starter-walk/main.js`, `samples/nyc-night/pedestrians.js` |
 | Drive a car | `VehicleController` (physics), `createCarVisual` (world), `VehicleInput` (input), `ChaseRig` (camera) | `const visual = createCarVisual('hatchback'); car = new VehicleController(visual.spec); car.step(dt, { throttle, brake, steer, handbrake }, physics); visual.update(dt, car, { darkness })` | `samples/starter-drive/main.js` |
 | Keyboard steering that holds the grip limit and catches slides | `VehicleInput`, `SteeringAssist` (input) | `new VehicleInput(el, { assist: true })`; per frame `input.update(dt, car)`; `input.assist.enabled` toggles it | `samples/starter-drive/main.js` |
 | Skid marks and tyre smoke | `TyreFx` (render) | `new TyreFx({ scene, atmosphere })`; per frame `tyres.update(dt, car, body)`; `tyres.clear()` on reset | `samples/starter-drive/main.js` |
@@ -109,6 +110,7 @@ expose state that changes through a function (`{ game: () => ({ mode, score }) }
 | Hills, a small track | `PhysicsWorld` (physics) | `new PhysicsWorld({ heightfield: (x, z) => y })`, `setSurfaceProvider(fn)` | `test/howto/recipes.js` |
 | Desktop / phone tiers | `resolveQuality` (core), `GameShell` / `QualityMenu` (ui) | `const S = resolveQuality().settings`; `new GameShell({ quality })` puts the tiers in the pause card (or `new QualityMenu({ quality })` without a shell) | starters |
 | Weathered walls and props | `applyPatches`, `weathering` (render) | `applyPatches(mat, [weathering({ grime: 0.4, streaks: 0.35 })])`; props: `weathering({ ground: 'origin' })` | HOWTO "Weathered walls and props", `samples/starter-drive/main.js` |
+| A tiling grass / asphalt texture without its grid | `applyPatches`, `antiTile` (render) | `applyPatches(ground.material, [antiTile({ mode: Q.tier === 'mobile' ? 'offset' : 'hex' })])` (all maps on the `map`'s repeat) | starters |
 | Lit clouds and a key light after sunset | `Atmosphere` (render) | `new Atmosphere({ ..., cloudStyle: 'lit', lowSunEnv: true, twilightKey: true })` | `samples/miami-drive/world.js` |
 | Leaves lit like leaves (wrap, light through, rim) | `applyFoliageLightingTo`, `buildTreeMeshes` (world) | `applyFoliageLightingTo(group, true)` or `buildTreeMeshes(p, { foliageLight: true })` | `samples/nyc-night/main.js` |
 | Facade windows with dim rooms, shades and panes that differ | `createFacadeMaterials`, `enableFacadeDetail` (world) | `enableFacadeDetail(createFacadeMaterials(...), { dimRooms: 0.22 })` | `samples/nyc-night/facades.js` |
@@ -130,7 +132,8 @@ Everything else, layer by layer: [ENGINE.md](ENGINE.md). Every source file start
   inherits every field you leave out from it. Start from `ROAD_CAR_SPEC` and spread it to tune.
 - Fitting a skinned GLB to a height with `new THREE.Box3().setFromObject(model)` gives wrong bounds unless
   `model.updateMatrixWorld(true)` runs first.
-- Animation clip names are the GLB's exact names: `Idle`, `Walk`, `Run` in the people of `samples/public/people/`,
+- Animation clip names are the GLB's exact names: `Idle`, `Walk`, `Run` in the people of `samples/public/people/` (the
+  other clips are in `clips-m.glb` / `clips-f.glb`, fitted by `personClips`),
   `HumanArmature|Man_Walk` (not `Walk`) in the Quaternius characters. A wrong name throws and lists the real ones.
 - Lamp intensity is three.js `PointLight` intensity: 8 to 12 for a garden lamp (reach 12 m, decay 1.5; 12 over dark
   gravel and earth, as starter-walk), up to 260 for a city street lamp (reach 48 m, decay 2). At 1 the lamp is invisible
@@ -208,6 +211,9 @@ there:
   light at night) was judged from software-rendered stills of Atlanta (and Miami's `?bld=engine`); no frame time was
   measured on a GPU; the real names on Atlanta's signs (its 574 map POIs) were not checked against the places.
 - Touch controls (`touch: 'auto'`) are wired in both starters but have not been tested on a touch device.
+- The asset detail pass's ground photo sets, `antiTile`, the vehicles' baked AO and the dense near trees were checked in
+  software-rendered stills only (SwiftShader, 1280x720); no GPU frame time was measured for them, nor for the wider mid
+  traffic ring (80 m) in atlanta-drive and nyc-night.
 - Audio is measured, not listened to: every preset's peak, DC, loop seam and spectral band, and a ten-second mix
   (`samples/sound-check/`: no clipping, peak <= 0.85, no silent or over-loud half-second) are checked by machine, the
   car engine (`EngineAudio` on a `Gearbox`) is checked for its firing harmonics and a pitch drop at each upshift, and
@@ -217,6 +223,11 @@ there:
   hand.
 - Night NYC's three cars, its pedestrians stepping clear and its map-edge wall were checked by scripted drives in the
   page and Node runs of the car specs; nobody has driven them by hand, and the page has not run on a real phone.
+- The people's normal / roughness maps, bigger faces, 22 avatars, clip library, face (blinks, look-at, jaw) and crowd
+  behaviours (walk styles, stops, kerb waiting, phones, pairs, passing side by side) were checked in Node tests and
+  software-rendered stills; no GPU frame time was measured (the crowd's CPU per frame was, in Node: about equal to
+  before for 16 people), and nobody has watched a blink or a glance in motion. The phone's grip was fitted to where the
+  clips hold the right hand, not checked in motion; the 14 later avatars load after the start (an upload hitch unmeasured).
 - The people (the walker of starter-walk, the pedestrians) were checked in stills from software rendering: poses of the
   idle, the walk, the run and their blend, light, contact shadows. Nobody has watched them move or seen them on a GPU.
 - Neither starter has been run on a real phone; the mobile tier was checked only through `?quality=mobile`.

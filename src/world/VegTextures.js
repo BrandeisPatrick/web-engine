@@ -1,6 +1,8 @@
 // Procedural vegetation texture atlas (one 2048² RGBA DataTexture shared by every near tree, shrub and grass
 // tuft): leaf-cluster cards (London plane palmate leaves, small elliptic leaves), Monterey-cypress sprays,
 // pine needle tufts, shrub leaves, grass blades, a Canary-palm frond, and three bark strips.
+// makeVegDenseAtlas: the dense near level's twig cards (1024², DENSE_REGIONS: plane, small-leaf, oak twigs and a
+// cypress spray at true leaf size) with a tangent-space normal map painted alongside (leaf domes, midribs, veins).
 // Painted with Canvas2D, then post-processed on the CPU: transparent texels get leaf-coloured RGB (no dark
 // fringes), mipmaps are built in linear space with alpha-weighted colour and *coverage-preserving* alpha
 // (per region) so alpha-tested foliage does not thin out / vanish with distance.
@@ -375,6 +377,173 @@ function paintBarkPalm(ctx, R, rnd) {
     ctx.fillRect(R.x + rnd() * R.w, R.y + rnd() * R.h, 1, 2 + rnd() * 5);
   }
   ctx.restore();
+}
+
+// ------------------------------------------------------------------ dense (near) level: twig cards with a normal map
+// The near trees' small cards (0.6-1.2 m) each carry one twig with a few dozen leaves at true size, so a crown reads as
+// leaves with gaps between them instead of sheets. A second, 1024 x 1024 atlas (DENSE_REGIONS) and its tangent-space
+// normal map: every leaf a dome with a midrib groove and side veins, overlapping leaves stepped (the height canvas is
+// painted in the same back-to-front order as the colour). Procedural, like the main atlas (no image files).
+export const DENSE_ATLAS_SIZE = 1024;
+export const DENSE_REGIONS = {
+  planeTwig: { x: 8, y: 8, w: 496, h: 496 },
+  smallTwig: { x: 520, y: 8, w: 496, h: 496 },
+  cypressTwig: { x: 8, y: 520, w: 496, h: 496 },
+  oakTwig: { x: 520, y: 520, w: 496, h: 496 },
+};
+/** UV rect of a dense-atlas region (same convention as vegUV). */
+export function denseUV(name) {
+  const r = DENSE_REGIONS[name], S = DENSE_ATLAS_SIZE;
+  return { u0: r.x / S, v0: r.y / S, u1: (r.x + r.w) / S, v1: (r.y + r.h) / S };
+}
+
+// a leaf into the height canvas: a dome (light centre, dark rim), a midrib groove and side veins, in the colour
+// canvas's transform
+function heightLeaf(h, shape, x, y, ang, sz, rnd, aspect) {
+  h.save();
+  h.translate(x, y); h.rotate(ang); h.translate(0, sz * 0.5);
+  h.beginPath();
+  if (shape === 'palmate') palmatePath(h, sz, rnd); else ovalPath(h, sz, aspect);
+  const g = h.createRadialGradient(0, -sz * 0.5, sz * 0.05, 0, -sz * 0.5, sz * 0.62);
+  g.addColorStop(0, 'rgb(215,215,215)'); g.addColorStop(1, 'rgb(70,70,70)');
+  h.fillStyle = g; h.fill();
+  h.save(); h.clip();
+  h.strokeStyle = 'rgba(40,40,40,0.75)'; h.lineWidth = Math.max(1.2, sz * 0.045);
+  h.beginPath(); h.moveTo(0, 0); h.lineTo(0, -sz * 0.92); h.stroke();
+  h.lineWidth = Math.max(0.8, sz * 0.02); h.strokeStyle = 'rgba(60,60,60,0.55)';
+  h.beginPath();
+  if (shape === 'palmate') {
+    for (const a of [0.92, -0.92, 1.8, -1.8]) { const r = Math.abs(a) > 1.5 ? 0.3 : 0.46; h.moveTo(0, -0.12 * sz); h.lineTo(Math.sin(a) * r * sz, -0.47 * sz - Math.cos(a) * r * sz); }
+  } else {
+    for (let k = 1; k < 6; k++) { const yv = -sz * (0.12 + k * 0.14); h.moveTo(0, yv); h.lineTo(sz * aspect * 0.55, yv - sz * 0.12); h.moveTo(0, yv); h.lineTo(-sz * aspect * 0.55, yv - sz * 0.12); }
+  }
+  h.stroke();
+  h.restore();
+  h.restore();
+}
+
+// one twig card: a woody stem from the bottom centre with side shoots, leaves on them back to front (colour + height)
+function paintTwig(ctx, hctx, R, rnd, o) {
+  const cx = R.x + R.w * 0.5, baseY = R.y + R.h * 0.99;
+  const ecx = cx, ecy = R.y + R.h * 0.47, erx = R.w * 0.44, ery = R.h * 0.43;
+  const inside = envelope(ecx, ecy, erx, ery, rnd);
+  for (const c of [ctx, hctx]) { c.save(); c.beginPath(); c.rect(R.x, R.y, R.w, R.h); c.clip(); c.lineCap = 'round'; c.lineJoin = 'round'; }
+  // stem and shoots (shoot ends are where the leaves sit)
+  const top = [ecx + (rnd() - 0.5) * erx * 0.4, ecy - ery * 0.7];
+  const shoots = [];
+  const stroke = (x0, y0, qx, qy, x1, y1, w) => {
+    ctx.strokeStyle = hsl(26, 24, 19); ctx.lineWidth = w;
+    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.quadraticCurveTo(qx, qy, x1, y1); ctx.stroke();
+    hctx.strokeStyle = 'rgb(150,150,150)'; hctx.lineWidth = w;
+    hctx.beginPath(); hctx.moveTo(x0, y0); hctx.quadraticCurveTo(qx, qy, x1, y1); hctx.stroke();
+  };
+  stroke(cx, baseY, cx + (rnd() - 0.5) * 30, lerp(baseY, top[1], 0.5), top[0], top[1], o.twigW);
+  const nS = o.shoots;
+  for (let k = 0; k < nS; k++) {
+    const t = 0.18 + (0.75 * k) / nS, sx = lerp(cx, top[0], t), sy = lerp(baseY, top[1], t);
+    const side = k % 2 ? 1 : -1, ex = sx + side * erx * (0.45 + rnd() * 0.5), ey = sy - ery * (0.15 + rnd() * 0.35);
+    stroke(sx, sy, lerp(sx, ex, 0.5), lerp(sy, ey, 0.5) - 12, ex, ey, o.twigW * (0.65 - 0.3 * t));
+    shoots.push([sx, sy, ex, ey]);
+  }
+  shoots.push([cx, baseY, top[0], top[1]]);
+  // leaves along the shoots, petiole toward the shoot
+  const L = [];
+  for (let i = 0, tries = 0; i < o.count && tries < o.count * 40; tries++) {
+    if (rnd() < 0.3) { // a third of the leaves anywhere in the envelope (the shoots' gaps fill in)
+      const x = ecx + (rnd() * 2 - 1) * erx, y = ecy + (rnd() * 2 - 1) * ery;
+      if (!inside(x, y, 0.9)) continue;
+      L.push({ x, y, a: rnd() * Math.PI * 2, d: rnd() }); i++; continue;
+    }
+    const s = shoots[(rnd() * shoots.length) | 0], t = 0.25 + rnd() * 0.75;
+    const bx = lerp(s[0], s[2], t), by = lerp(s[1], s[3], t);
+    const a = Math.atan2(s[3] - s[1], s[2] - s[0]) + (rnd() < 0.5 ? -1 : 1) * (0.5 + rnd() * 0.9);
+    const off = o.size * (0.35 + rnd() * 0.35), x = bx + Math.cos(a) * off, y = by + Math.sin(a) * off;
+    if (!inside(x, y, 0.98)) continue;
+    L.push({ x, y, a, d: rnd() }); i++;
+  }
+  L.sort((p, q) => p.d - q.d);
+  for (const f of L) {
+    const ang = f.a + Math.PI / 2 + (rnd() - 0.5) * 0.5; // leaf axis away from the shoot
+    const sz = o.size * (0.75 + rnd() * 0.5) * (0.88 + 0.24 * f.d);
+    const hh = lerp(o.hue[0], o.hue[1], rnd()), ss = lerp(o.sat[0], o.sat[1], rnd());
+    const ll = lerp(o.light[0], o.light[1], f.d) + (rnd() - 0.5) * 6;
+    const st = (rnd() * 1e9) | 0; // the same leaf outline in both canvases
+    drawLeaf(ctx, o.shape, f.x, f.y, ang, sz, hh, ss, ll, mulberry32(st), o.aspect ?? 0.42);
+    heightLeaf(hctx, o.shape, f.x, f.y, ang, sz, mulberry32(st), o.aspect ?? 0.42);
+  }
+  for (const c of [ctx, hctx]) c.restore();
+}
+
+// cypress spray: flat scale-leaf fans (colour) with a rounded relief per fan (height)
+function paintSpray(ctx, hctx, R, rnd) {
+  const cx = R.x + R.w / 2, baseY = R.y + R.h * 0.99;
+  for (const c of [ctx, hctx]) { c.save(); c.beginPath(); c.rect(R.x, R.y, R.w, R.h); c.clip(); c.lineCap = 'round'; }
+  const fans = [];
+  for (let i = 0; i < 16; i++) {
+    const a = -Math.PI / 2 + (rnd() - 0.5) * 2.0, r = R.h * (0.25 + rnd() * 0.5);
+    fans.push({ x: cx + Math.cos(a) * r * 0.85, y: baseY + Math.sin(a) * r, a, d: rnd(), s: R.w * (0.1 + rnd() * 0.06) });
+  }
+  fans.sort((p, q) => p.d - q.d);
+  ctx.strokeStyle = hsl(25, 22, 18); ctx.lineWidth = 5; hctx.strokeStyle = 'rgb(140,140,140)'; hctx.lineWidth = 5;
+  for (const f of fans) for (const c of [ctx, hctx]) { c.beginPath(); c.moveTo(cx, baseY); c.quadraticCurveTo(lerp(cx, f.x, 0.4), lerp(baseY, f.y, 0.7), f.x, f.y); c.stroke(); }
+  for (const f of fans) {
+    for (let k = 0; k < 160; k++) {
+      const a = f.a + (rnd() - 0.5) * 2.2, rr = Math.pow(rnd(), 0.6) * f.s;
+      const px = f.x + Math.cos(a) * rr, py = f.y + Math.sin(a) * rr, len = 6 + rnd() * 9, dir = a + (rnd() - 0.5) * 0.9;
+      const edge = rr / f.s, l = 15 + 16 * (1 - edge) * (py < f.y ? 1 : 0.6) + f.d * 6 + (rnd() - 0.5) * 5;
+      ctx.strokeStyle = hsl(100 + rnd() * 26, 30 + rnd() * 14, l); ctx.lineWidth = 2.6 + rnd() * 2;
+      ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + Math.cos(dir) * len, py + Math.sin(dir) * len); ctx.stroke();
+      const hv = Math.round(90 + 130 * (1 - edge * edge));
+      hctx.strokeStyle = `rgb(${hv},${hv},${hv})`; hctx.lineWidth = 2.6 + rnd() * 2;
+      hctx.beginPath(); hctx.moveTo(px, py); hctx.lineTo(px + Math.cos(dir) * len, py + Math.sin(dir) * len); hctx.stroke();
+    }
+  }
+  for (const c of [ctx, hctx]) c.restore();
+}
+
+/**
+ * Paint the dense level's atlas: { texture (sRGB, coverage-preserving mips), normal (tangent-space, OpenGL convention,
+ * v down the canvas like the colour), levels } or null without a DOM. 1024 x 1024 each (about 11 MB of GPU memory).
+ */
+export function makeVegDenseAtlas(seed = 11) {
+  if (typeof document === 'undefined') return null;
+  const S = DENSE_ATLAS_SIZE, R = DENSE_REGIONS;
+  const mk = () => { const c = document.createElement('canvas'); c.width = c.height = S; return c; };
+  const cv = mk(), hv = mk();
+  const ctx = cv.getContext('2d', { willReadFrequently: true }), hctx = hv.getContext('2d', { willReadFrequently: true });
+  hctx.fillStyle = 'rgb(128,128,128)'; hctx.fillRect(0, 0, S, S);
+  const rnd = mulberry32(seed);
+  // the leaf colours of the main atlas's clusters (paintLeafCluster), so a dense crown and its far model match
+  paintTwig(ctx, hctx, R.planeTwig, rnd, { shape: 'palmate', count: 46, size: 104, shoots: 6, twigW: 7, hue: [78, 98], sat: [34, 48], light: [31, 44] });
+  paintTwig(ctx, hctx, R.smallTwig, rnd, { shape: 'oval', count: 240, size: 50, aspect: 0.5, shoots: 9, twigW: 5, hue: [86, 112], sat: [32, 46], light: [26, 39] });
+  paintSpray(ctx, hctx, R.cypressTwig, rnd);
+  paintTwig(ctx, hctx, R.oakTwig, rnd, { shape: 'oval', count: 190, size: 58, aspect: 0.62, shoots: 8, twigW: 6, hue: [80, 104], sat: [28, 42], light: [24, 36] });
+  const img = ctx.getImageData(0, 0, S, S), d = new Uint8Array(img.data.buffer);
+  const hd = hctx.getImageData(0, 0, S, S).data;
+  // normals from the height (Sobel), flat where there is no leaf
+  const nrm = new Uint8Array(S * S * 4), H = (x, y) => hd[(Math.min(S - 1, Math.max(0, y)) * S + Math.min(S - 1, Math.max(0, x))) * 4] / 255;
+  const k = 5.0;
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const o = (y * S + x) * 4;
+    let nx = 0, ny = 0, nz = 1;
+    if (d[o + 3] > 12) {
+      const gx = (H(x + 1, y - 1) + 2 * H(x + 1, y) + H(x + 1, y + 1)) - (H(x - 1, y - 1) + 2 * H(x - 1, y) + H(x - 1, y + 1));
+      const gy = (H(x - 1, y + 1) + 2 * H(x, y + 1) + H(x + 1, y + 1)) - (H(x - 1, y - 1) + 2 * H(x, y - 1) + H(x + 1, y - 1));
+      nx = -gx * k; ny = -gy * k; const l = Math.hypot(nx, ny, nz); nx /= l; ny /= l; nz /= l;
+    }
+    nrm[o] = Math.round((nx * 0.5 + 0.5) * 255); nrm[o + 1] = Math.round((ny * 0.5 + 0.5) * 255); nrm[o + 2] = Math.round((nz * 0.5 + 0.5) * 255); nrm[o + 3] = 255;
+  }
+  for (let i = 0; i < d.length; i += 4) if (d[i + 3] < 12) { d[i] = 52; d[i + 1] = 64; d[i + 2] = 34; d[i + 3] = 0; }
+  for (const r of Object.values(R)) fillTransparent(d, S, Math.max(0, r.x - 8), Math.max(0, r.y - 8), r.w + 16, r.h + 16);
+  const regions = Object.values(R).map((r) => ({ x: r.x, y: r.y, w: r.w, h: r.h, cov: true }));
+  const levels = buildMipChain(d, S, S, regions, true);
+  const texture = dataTextureFromMips(levels, THREE.SRGBColorSpace);
+  texture.anisotropy = 4; texture.name = 'vegDenseAtlas';
+  const normal = new THREE.DataTexture(nrm, S, S, THREE.RGBAFormat);
+  normal.colorSpace = THREE.NoColorSpace; normal.generateMipmaps = true;
+  normal.minFilter = THREE.LinearMipmapLinearFilter; normal.magFilter = THREE.LinearFilter; normal.anisotropy = 4;
+  normal.name = 'vegDenseNormal'; normal.needsUpdate = true;
+  return { texture, normal, levels };
 }
 
 // CPU post-processing + mip chain: engine render/MipChain.js (fillTransparent, buildMipChain, dataTextureFromMips)

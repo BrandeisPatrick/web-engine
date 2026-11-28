@@ -1,11 +1,13 @@
 // Procedural tree / shrub / grass geometry for the near (full-detail) LOD. Each model is one BufferGeometry
+// getDenseVegModels(species): the dense level in front of it (broadleaf species: DENSE_VARIANTS seeded variants of
+// ~2.9k triangles, ~520 twig cards of 0.9-1.2 m from the dense atlas; Vegetation.js draws them near the camera).
 // (bark tubes + alpha-tested leaf cards share the vegetation atlas, so a species is ONE instanced draw call).
 // Attributes: position, normal, uv, color (baked AO), veg = (windWeight m, leafFlag, cardRandom, flutter).
 // Leaf-card normals are "crown normals": blended toward the crown-ellipsoid gradient so a crown of cards
 // shades like one soft volume (the shader does not flip them on back faces).
 import * as THREE from 'three';
 import { mulberry32 } from './geom.js';
-import { vegUV } from './VegTextures.js';
+import { vegUV, denseUV } from './VegTextures.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const UP = V(0, 1, 0);
@@ -203,6 +205,110 @@ function broadleaf(o) {
   return { geo, tris: gb.I.length / 3, height: top, trunkR: o.trunkR, colH: o.trunkH + 1.2 };
 }
 
+// ------------------------------------------------------------------ dense near level of a broadleaf (twig cards)
+/**
+ * The same crown as broadleaf(o) (centre, radii, trunk) at near detail: about four times as many cards of a third the
+ * size (o.dense.card, 0.6-1.2 m), each one twig of the dense atlas (VegTextures.js DENSE_REGIONS[o.dense.region]), more
+ * of them on the outer shell; scaffold limbs, second-order branches to clusters of cards. `seed` makes the variant
+ * (several per species, so neighbouring trees differ). Leaf UVs index the dense atlas, bark UVs the main atlas (the
+ * material tells them apart by the leaf flag).
+ */
+function broadleafDense(o, seed) {
+  const D = o.dense, rnd = mulberry32(seed);
+  const gb = new GB();
+  const bark = vegUV(o.bark), leaf = denseUV(D.region);
+  const C = V((rnd() - 0.5) * o.rx * 0.1, o.cy, (rnd() - 0.5) * o.rz * 0.1);
+  // the near model's big cards reach ~0.4 of their size past its shell: the small cards' shell grows by the difference
+  const ext = (o.card - D.card) * 0.4;
+  const Rad = V((o.rx + ext) * (0.95 + rnd() * 0.1), (o.ry + ext) * (0.95 + rnd() * 0.1), (o.rz + ext) * (0.95 + rnd() * 0.1));
+  const top = o.cy + o.ry + ext, crownBottom = o.cy - o.ry - ext;
+  // anchors: a lumpy shell (its own lumps per variant), denser outside, a few sprays further in
+  const area = 4 * Math.PI * Math.pow((Rad.x * Rad.y + Rad.y * Rad.z + Rad.x * Rad.z) / 3, 1);
+  const nCards = Math.min(D.max ?? 520, Math.round((area * (D.cover ?? 1.7)) / (D.card * D.card * 0.62)));
+  const anchors = [], ph = [rnd() * 6.28, rnd() * 6.28, rnd() * 6.28, rnd() * 6.28];
+  let minD = D.card * 0.42, tries = 0;
+  const cellA = minD, hash = new Map(), hk = (i, j, k) => (i * 73856093) ^ (j * 19349663) ^ (k * 83492791);
+  const near = (q) => { // any anchor closer than minD (grid of cell >= minD: the 27 cells around)
+    const i0 = Math.floor(q.x / cellA), j0 = Math.floor(q.y / cellA), k0 = Math.floor(q.z / cellA);
+    for (let i = i0 - 1; i <= i0 + 1; i++) for (let j = j0 - 1; j <= j0 + 1; j++) for (let k = k0 - 1; k <= k0 + 1; k++) {
+      const b = hash.get(hk(i, j, k)); if (b) for (const a of b) if (a.distanceToSquared(q) < minD * minD) return true;
+    }
+    return false;
+  };
+  while (anchors.length < nCards && tries < 30000) {
+    tries++; if (tries % 4000 === 0) minD *= 0.92;
+    const u = rnd() * 2 - 1, th = rnd() * Math.PI * 2, s = Math.sqrt(1 - u * u);
+    const d = V(s * Math.cos(th), u, s * Math.sin(th));
+    if (d.y < -0.5 && rnd() < 0.35) continue; // the underside a little thinner (seen from below it still reads as full)
+    const lump = 1 + 0.12 * Math.sin(3 * th + ph[0]) + 0.08 * Math.sin(2 * th + 3 * u + ph[1]) + 0.06 * Math.sin(5 * u + ph[2]) + 0.05 * Math.sin(7 * th + 2 * u + ph[3]);
+    const r = (rnd() < 0.8 ? 0.82 + 0.18 * Math.sqrt(rnd()) : 0.45 + 0.4 * rnd()) * lump;
+    const q = V(C.x + d.x * Rad.x * r, C.y + d.y * Rad.y * r, C.z + d.z * Rad.z * r);
+    if (o.flatTop && q.y > top - D.card * 0.4) q.y = top - D.card * 0.4 - rnd() * 0.4;
+    if (q.y < o.trunkH + D.card * 0.3 || near(q)) continue;
+    anchors.push(q);
+    const key = hk(Math.floor(q.x / cellA), Math.floor(q.y / cellA), Math.floor(q.z / cellA));
+    const b = hash.get(key); if (b) b.push(q); else hash.set(key, [q]);
+  }
+  // trunk (as broadleaf: buried 0.6 m, root flare)
+  const tp = [], tr = [];
+  const lean = V((rnd() - 0.5) * 0.3, 0, (rnd() - 0.5) * 0.3);
+  const tN = 6, tTop = o.trunkH + 0.35;
+  for (let k = 0; k <= tN; k++) {
+    const t = k / tN, y = -0.6 + (tTop + 0.6) * t;
+    tp.push(V(lean.x * t * t + Math.sin(t * 3 + ph[0]) * 0.03, y, lean.z * t * t + Math.cos(t * 3 + ph[1]) * 0.03));
+    tr.push(o.trunkR * (1 - 0.2 * t) * (y < 0.35 ? 1 + 0.5 * Math.pow((0.35 - y) / 0.95, 1.5) : 1));
+  }
+  tube(gb, tp, tr, (o.trunkSides ?? 7) + 1, bark, { vScale: 9, vOff: rnd() * 0.15, ao: (y) => 0.7 + 0.3 * smooth(-0.3, 1.6, y) });
+  const fork = tp[tN].clone();
+  const limbs = kmeans(anchors, o.limbs + 1, (p) => Math.atan2(p.z - fork.z, p.x - fork.x));
+  const r0 = o.trunkR * (o.limbR ?? 0.6);
+  const aoFn = (p) => {
+    const dx = (p.x - C.x) / Rad.x, dy = (p.y - C.y) / Rad.y, dz = (p.z - C.z) / Rad.z;
+    const rn = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    return (0.6 + 0.4 * smooth(0.25, 1.0, rn)) * (0.8 + 0.2 * clamp01((p.y - crownBottom) / (top - crownBottom))); // as the near model's, so the hand-over keeps its tone
+  };
+  const windFn = (p) => o.wind * Math.pow(clamp01((p.y - o.trunkH * 0.8) / (top - o.trunkH * 0.8)), 1.3);
+  const cp = { C, Rad, sph: (o.sph ?? 0.78) * 0.85, upMix: o.upMix ?? 0.12, ao: aoFn, wind: windFn };
+  const along = (pts, t) => { const seg = t * (pts.length - 1), i = Math.min(pts.length - 2, Math.floor(seg)); return pts[i].clone().lerp(pts[i + 1], seg - i); };
+  for (const g of limbs) {
+    const S = fork.clone().add(V(0, -0.25 - rnd() * 0.3, 0));
+    const dir = g.c.clone().sub(S), L = dir.length() * (o.reach ?? 0.72);
+    dir.normalize();
+    const E = S.clone().addScaledVector(dir, L);
+    const j1 = randUnitPerp(dir, rnd).multiplyScalar(L * 0.07), j2 = randUnitPerp(dir, rnd).multiplyScalar(L * 0.06);
+    const pts = [S, S.clone().lerp(E, 0.36).add(V(0, L * 0.07, 0)).add(j1), S.clone().lerp(E, 0.7).add(V(0, L * 0.05, 0)).add(j2), E];
+    tube(gb, pts, [r0, r0 * 0.74, r0 * 0.5, r0 * 0.3], o.limbSides ?? 5, bark, { vScale: 9, vOff: rnd() * 0.3, uSpan: 0.6, ao: () => 0.66 });
+    // second-order branches to clusters of cards, then the cards on twigs from the branch end
+    const subs = kmeans(g.members, Math.max(2, Math.round(g.members.length / 12)), (p) => p.y + p.x * 0.3 + p.z * 0.17);
+    for (const sg of subs) {
+      let best = pts[3], bd = Infinity, bt = 1;
+      for (let t = 0.35; t <= 1.001; t += 0.08) { const q = along(pts, t), dd = q.distanceToSquared(sg.c); if (dd < bd) { bd = dd; best = q; bt = t; } }
+      const rb = r0 * (0.42 - 0.18 * bt);
+      const mid = best.clone().lerp(sg.c, 0.45).add(V(0, 0.12 + rnd() * 0.2, 0)).add(randUnitPerp(UP, rnd).multiplyScalar(0.12));
+      const end = best.clone().lerp(sg.c, 0.62); // stops inside its cluster of cards (no bare spikes past the leaves)
+      tube(gb, [best, mid, end], [rb, rb * 0.55, rb * 0.22], 3, bark, { vScale: 9, vOff: rnd() * 0.5, uSpan: 0.3, ao: () => 0.62 });
+      for (const a of sg.members) {
+        const stem = a.clone().sub(end); if (stem.lengthSq() < 1e-4) stem.set(0, 1, 0); stem.normalize();
+        const out = a.clone().sub(C).divide(Rad).normalize();
+        let up, side;
+        if (o.padTilt && rnd() < (o.padFrac ?? 0.7)) { // cypress: sprays lie flat, long axis outward
+          const h = V(out.x, 0, out.z); if (h.lengthSq() < 1e-4) h.set(1, 0, 0); h.normalize();
+          const ya = (rnd() - 0.5) * 1.4, c = Math.cos(ya), sn = Math.sin(ya);
+          const hx = h.x * c - h.z * sn, hz = h.x * sn + h.z * c, tilt = (o.padTilt[0] + rnd() * (o.padTilt[1] - o.padTilt[0])) * DEG;
+          up = V(hx * Math.cos(tilt), Math.sin(tilt), hz * Math.cos(tilt)); side = V(-hz, 0, hx);
+        } else {
+          up = stem.multiplyScalar(0.55).add(out.multiplyScalar(0.45)).add(V(0, 0.25 + rnd() * 0.2, 0)).normalize();
+          side = randUnitPerp(up, rnd);
+        }
+        const hh = D.card * 0.5 * (0.8 + rnd() * 0.4), hw = hh * (0.92 + rnd() * 0.16);
+        card(gb, a.clone().addScaledVector(up, hh * 0.2), up, side, hw, hh, o.fold ?? 0.3, leaf, { ...cp, rnd: rnd(), flutter: 1.2 });
+      }
+    }
+  }
+  const geo = gb.geometry();
+  return { geo, tris: gb.I.length / 3, cards: anchors.length, height: top, trunkR: o.trunkR, colH: o.trunkH + 1.2 };
+}
+
 // ------------------------------------------------------------------ Canary Island date palm
 function palm(o) {
   const rnd = mulberry32(o.seed);
@@ -366,20 +472,48 @@ function grassTuft() {
 // ------------------------------------------------------------------ registry
 export const SPECIES = ['planeA', 'planeB', 'round', 'oak', 'palm', 'cypress', 'pine'];
 
+// the species' parameters (broadleaf / palm / pine); `dense`: the near level's twig cards (region of the dense atlas,
+// card size in metres)
+const SPEC = {
+  planeA: { seed: 11, trunkH: 3.1, trunkR: 0.27, cy: 7.7, rx: 4.6, ry: 4.4, rz: 4.4, cards: 70, card: 2.8, limbs: 4, twigs: 4, reach: 0.72, leaf: 'plane', bark: 'barkPlane', wind: 0.3, shell: 0.5, dense: { region: 'planeTwig', card: 1.2 } },
+  planeB: { seed: 23, trunkH: 3.5, trunkR: 0.25, cy: 8.7, rx: 3.9, ry: 5.0, rz: 4.1, cards: 72, card: 2.7, limbs: 3, twigs: 5, reach: 0.7, leaf: 'plane', bark: 'barkPlane', wind: 0.32, shell: 0.5, dense: { region: 'planeTwig', card: 1.15 } },
+  round: { seed: 37, trunkH: 2.2, trunkR: 0.2, cy: 5.3, rx: 3.3, ry: 3.1, rz: 3.3, cards: 64, card: 2.3, limbs: 4, twigs: 3, reach: 0.7, leaf: 'small', bark: 'barkDark', wind: 0.22, shell: 0.4, dense: { region: 'smallTwig', card: 0.9 } },
+  oak: { seed: 41, trunkH: 1.9, trunkR: 0.36, cy: 5.6, rx: 6.0, ry: 3.6, rz: 5.6, cards: 66, card: 3.0, limbs: 5, twigs: 3, reach: 0.8, leaf: 'small', bark: 'barkDark', wind: 0.24, flatTop: true, shell: 0.45, dense: { region: 'oakTwig', card: 1.05 } },
+  palm: { seed: 53, height: 10.5, trunkR: 0.46, fronds: 42, frondL: 4.9, frondW: 1.7, wind: 0.45 },
+  cypress: { seed: 61, trunkH: 2.3, trunkR: 0.5, cy: 8.4, rx: 6.8, ry: 4.6, rz: 6.2, cards: 72, card: 3.2, limbs: 5, twigs: 3, reach: 0.78, limbR: 0.66, leaf: 'cypress', bark: 'barkDark', wind: 0.22, flatTop: true, shell: 0.45, padTilt: [8, 34], padFrac: 0.5, upMix: 0.3, sph: 0.65, fold: 0.3, dense: { region: 'cypressTwig', card: 1.2 } },
+  pine: { seed: 71, height: 16.5, trunkR: 0.38, crownBase: 5.0, spread: 3.4, whorl: 1.5, wind: 0.3 },
+};
+/** Seeded variants of the dense near level per broadleaf species (neighbouring trees pick different ones). */
+export const DENSE_VARIANTS = 3;
+
 let _cache = null;
 /** Build (once) every model: { planeA, planeB, round, oak, palm, cypress, pine, shrub, grass } -> {geo, tris, height, trunkR, colH} */
 export function getVegModels() {
   if (_cache) return _cache;
   _cache = {
-    planeA: broadleaf({ seed: 11, trunkH: 3.1, trunkR: 0.27, cy: 7.7, rx: 4.6, ry: 4.4, rz: 4.4, cards: 70, card: 2.8, limbs: 4, twigs: 4, reach: 0.72, leaf: 'plane', bark: 'barkPlane', wind: 0.3, shell: 0.5 }),
-    planeB: broadleaf({ seed: 23, trunkH: 3.5, trunkR: 0.25, cy: 8.7, rx: 3.9, ry: 5.0, rz: 4.1, cards: 72, card: 2.7, limbs: 3, twigs: 5, reach: 0.7, leaf: 'plane', bark: 'barkPlane', wind: 0.32, shell: 0.5 }),
-    round: broadleaf({ seed: 37, trunkH: 2.2, trunkR: 0.2, cy: 5.3, rx: 3.3, ry: 3.1, rz: 3.3, cards: 64, card: 2.3, limbs: 4, twigs: 3, reach: 0.7, leaf: 'small', bark: 'barkDark', wind: 0.22, shell: 0.4 }),
-    oak: broadleaf({ seed: 41, trunkH: 1.9, trunkR: 0.36, cy: 5.6, rx: 6.0, ry: 3.6, rz: 5.6, cards: 66, card: 3.0, limbs: 5, twigs: 3, reach: 0.8, leaf: 'small', bark: 'barkDark', wind: 0.24, flatTop: true, shell: 0.45 }),
-    palm: palm({ seed: 53, height: 10.5, trunkR: 0.46, fronds: 42, frondL: 4.9, frondW: 1.7, wind: 0.45 }),
-    cypress: broadleaf({ seed: 61, trunkH: 2.3, trunkR: 0.5, cy: 8.4, rx: 6.8, ry: 4.6, rz: 6.2, cards: 72, card: 3.2, limbs: 5, twigs: 3, reach: 0.78, limbR: 0.66, leaf: 'cypress', bark: 'barkDark', wind: 0.22, flatTop: true, shell: 0.45, padTilt: [8, 34], padFrac: 0.5, upMix: 0.3, sph: 0.65, fold: 0.3 }),
-    pine: pine({ seed: 71, height: 16.5, trunkR: 0.38, crownBase: 5.0, spread: 3.4, whorl: 1.5, wind: 0.3 }),
+    planeA: broadleaf(SPEC.planeA),
+    planeB: broadleaf(SPEC.planeB),
+    round: broadleaf(SPEC.round),
+    oak: broadleaf(SPEC.oak),
+    palm: palm(SPEC.palm),
+    cypress: broadleaf(SPEC.cypress),
+    pine: pine(SPEC.pine),
     shrub: shrub({ seed: 83, cards: 10 }),
     grass: grassTuft(),
   };
   return _cache;
+}
+
+const _dense = new Map();
+/**
+ * The dense near level of a species (built once, on first use): an array of DENSE_VARIANTS models
+ * { geo, tris, cards, ... } with the species' crown and trunk, or null for species without one (palm, pine).
+ * @param {string} species
+ */
+export function getDenseVegModels(species) {
+  if (_dense.has(species)) return _dense.get(species);
+  const o = SPEC[species];
+  const v = o && o.dense ? Array.from({ length: DENSE_VARIANTS }, (_, i) => broadleafDense(o, o.seed * 31 + 7 + i * 101)) : null;
+  _dense.set(species, v);
+  return v;
 }
