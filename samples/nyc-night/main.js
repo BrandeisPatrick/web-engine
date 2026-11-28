@@ -37,7 +37,7 @@ import { buildSignage, updateSignage, quietBuildingSigns } from './signage.js';
 import { ExtraLights } from './lights.js';
 import { Steam } from './steam.js';
 import { CARS, DEFAULT_CAR, carById, carSpec } from './cars.js';
-import { Pedestrians, PEOPLE } from './pedestrians.js';
+import { Pedestrians, PEOPLE, PEOPLE_CLIPS } from './pedestrians.js';
 import { buildStructures } from './structures.js';
 import { CarShadows } from './carshadows.js';
 import { buildStreet } from './street.js';
@@ -187,8 +187,9 @@ async function boot() {
   // the people's models load with the world
   const assets = new Assets({ base: NYC });
   registerRenderLoaders(assets, renderer, { ktx2: false, meshopt: false });
-  // (samples/public/people: one file per person; a small crowd loads the first four, men and women alternate)
-  const peopleIds = NY.pedestrians ? PEOPLE.slice(0, NY.pedestrians > 8 ? 8 : 4) : [];
+  // (samples/public/people: one file per person; a small crowd loads the first four, men and women alternate; the
+  // clip libraries give them their walk styles and what they do standing)
+  const peopleIds = NY.pedestrians ? [...PEOPLE.slice(0, NY.pedestrians > 8 ? 8 : 4), ...PEOPLE_CLIPS] : [];
   for (const id of peopleIds) assets.add(`person-${id}`, { type: 'gltf', url: `../people/${id}.glb`, weight: 1 });
   // photographed interiors for the open shops (Poly Haven CC0 indoor HDRIs, tone-mapped to 512 x 256 equirect JPGs) and
   // the night environment for glass, cars and the damp street (a CC0 urban night HDRI, dimmed)
@@ -468,6 +469,7 @@ async function boot() {
   const people = peopleIds.map((id) => assets.peek(`person-${id}`)).filter(Boolean).map((gltf) => ({ gltf })); // the height is the file's
   const peds = NY.pedestrians && people.length ? new Pedestrians({ scene, world, sources: people, count: NY.pedestrians, center: SQUARE, radius: 520, seed: 4711, postfx }) : null;
   if (peds) peds.scatter(CAR_START.x, CAR_START.z, 4711);
+  if (peds && !params.has('bench')) peds.loadMore(assets, PEOPLE.slice(8, NY.pedestrians), (id) => `../people/${id}.glb`); // more faces, later
   // the traffic brakes for the player's car and never drives into it (TrafficSim)
   if (world.traffic) world.traffic.setPlayer(() => (drive.visual.root.visible ? drive.visual.root : null));
 

@@ -18,6 +18,14 @@
   z-fight over each other's crosswalks (the broken, stair-stepped bars). `tools/bake-map.mjs` bakes crossings,
   kerbs, tactile paving, entrances, shops / amenities / offices / tourism and the year built (`sd`); Atlanta re-baked
   from the same Overpass cache (buildings and roads unchanged, +122 KB). `world.entrances`, `world.pois`.
+- People: re-baked from the Rocketbox sources with their normal maps and a roughness from the specular maps (one packed
+  JPEG; OpenGL green, checked), the face at 4x the texels (body and head at 1024 px each), the eye, eyelid and jaw
+  bones kept; 14 more avatars (business, police, a construction worker, older people; 22, 20.6 MB with two shared
+  clip libraries of 15 clips each). `PersonFace` (blinks, saccades, head and eye look-at, a talking jaw), `personClips`,
+  `finishPerson({ hair: 'hash' })`, eye catchlights. The sidewalk crowd (nyc-night, atlanta-drive): walk styles and
+  paces, stops, waiting at the kerb, texting and calls with a lit phone, pairs talking, smooth turns at block ends,
+  walkers keep 0.6 m apart and pass side by side, glances at the car; mixer rates by distance and visibility, sun
+  shadows within 30 m, more avatars loaded after the start.
 - Graphics balance: the light sources carry the picture. Measured first (software GL, 1280x720, one effect off at a
   time on nyc-night): screen-space reflections changed the frame by 0.2 to 0.5 of 255, the volumetric pass by 0.16
   to 1.6, bloom by under 0.1, the wet street by 4.5: the costly passes ran with almost nothing bright to work on,

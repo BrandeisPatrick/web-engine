@@ -12,6 +12,10 @@
 //   shadows.add(holder, model);                             // holder: the object the game moves; model: has the feet
 //   // per frame, after the mixers: shadows.update((x, z) => world.getGroundHeight(x, z));
 //
+//   // a face that lives, and more clips (a people GLB and its sex's clip library, loaded like any glTF)
+//   const face = new PersonFace(model);                     // per frame after the mixer: face.update(dt, camera.position)
+//   const clips = personClips(gltf, clipsGltf);             // WalkCasual, Wait, Texting, Talk, ... fitted to this person
+//
 // finishPerson(model, opts) does, in this order:
 //   smooth    faceted meshes get smooth normals: faces round a point are averaged unless they meet at more than
 //             `crease` radians, so a low-poly body shades as a body while a shoe sole keeps its edge. Skin weights and
@@ -29,6 +33,8 @@
 //             meshes are otherwise drawn (and skinned) off screen too. `cull: false` keeps frustumCulled off
 //   shadows   every mesh casts and receives (castShadow / receiveShadow: false to change), except alpha-tested hair
 //             cards, which do not cast: their shadow is not worth a second draw and a depth program of its own
+//   hair      'hash': alpha-tested hair cards switch to hashed alpha (soft edges under TAA; the material of the file,
+//             so every clone shares it); default 'test' keeps the alpha test
 // It returns { model, height, materials, meshes }. Call it before the model goes into the scene (materials are
 // replaced: the engine's clustered-light and G-buffer hooks classify a material when its object is added).
 //
@@ -42,8 +48,22 @@
 //
 // ContactShadows: one InstancedMesh of ground quads, a soft blob under each person and a tighter one under each foot
 // that fades as the foot lifts; they follow the feet bones. add(holder, model, { radius, feet: [left, right] }) ->
-// index (the feet default to the bones named ...Foot with L / R); remove(index); update(ground) per frame with a
-// height (number) or (x, z) => y; opacity (0..1); dispose(). One draw call, no texture, no allocation per update.
+// index (the feet default to the bones named ...Foot with L / R); remove(index); update(ground, eye?) per frame with a
+// height (number) or (x, z) => y (with `eye` {x, z}: people beyond `feetRange` m, 30, get still foot blobs, no bone
+// lookups); opacity (0..1); dispose(). One draw call, no texture, no allocation per update.
+//
+// The people bake's packed map (tools/bake-people.mjs; the material's userData.people.normalRoughness, from the glTF
+// extras): personLight then rebuilds the normal's z from R / G, reads the roughness from B (inside the chunks, so a
+// G-buffer stores both), softens the normal on skin and gives the glossy eyes a catchlight.
+//
+// personClips(person, library) -> AnimationClip[]: the shared clip library (people/clips-m.glb, clips-f.glb: walk
+// styles, idles, waiting, texting, a phone call, talking, listening) fitted to one baked person: the root's motion
+// scaled to its legs and lifted by its `floor` per clip (feet on the ground), `userData.speed` scaled the same way.
+//
+// PersonFace(model, { rand, glance }): the face of a baked person (its eye, eyelid and jaw bones): update(dt,
+// lookTarget, { talk }) after the mixer each frame: blinks, saccades, a look at a world point (eyes lead, the upper
+// spine, neck and head follow, clamped and smoothed, ignored behind the person; `glance`: now and then rather than all
+// the time), a talking jaw; rest(). BLINK_OFFSET: the lids' travel.
 //
 // personVariety(rand) -> { height (0.95..1.05), build (0.94..1.07), clothes } from a () => 0..1 generator: muted
 // street colours for the top and the legs. smoothNormals(geometry, crease) and mergePersonParts(root, recolour) are
@@ -172,6 +192,7 @@ const LIGHT_TO = /* glsl */`reflectedLight.directDiffuse += irradiance * BRDF_La
 const FRAG_PARS = /* glsl */`
 uniform vec4 uPeople;
 float pSkin = 0.0;
+vec4 pNR = vec4( 0.5, 0.5, 1.0, 1.0 );
 #ifdef PEOPLE_MASK
 	uniform mat3 uPeopleTop;
 	uniform mat3 uPeopleLegs;
@@ -194,18 +215,49 @@ const FRAG_END = /* glsl */`
 	#endif
 	reflectedLight.indirectDiffuse *= ( 1.0 + uPeople.z + pEdgeA * uPeople.y ) * pAO;
 	reflectedLight.directDiffuse *= mix( 1.0, pAO, 0.5 );
+	#ifdef PEOPLE_NR
+	{ // catchlights: the glossiest texels (the eyes' cornea, roughness under 0.3 from the bake's map) mirror a small light
+	  // just above the viewer, as eyes do in any lit street; scaled by the light the face receives
+		float pEye = smoothstep( 0.34, 0.18, roughnessFactor ) * pSkin;
+		if ( pEye > 0.0 ) {
+			vec3 pR = reflect( - geometryViewDir, normal );
+			float pC = pow( saturate( dot( pR, normalize( vec3( - 0.3, 0.45, 1.0 ) ) ) ), 120.0 );
+			float pLit = dot( reflectedLight.indirectDiffuse + reflectedLight.directDiffuse, vec3( 0.333 ) );
+			reflectedLight.directSpecular += pC * pEye * clamp( 0.35 + pLit * 10.0, 0.35, 2.5 );
+		}
+	}
+	#endif
 }
 `;
+
+// the packed normal / roughness map (tools/bake-people.mjs): roughness from B, the normal's z rebuilt from R / G, the
+// normal softened on skin (pores read as plastic at full strength). Inlined into the (possibly G-buffer patched)
+// chunks before their tails, so the G-buffer stores the mapped roughness and normal too
+const NR_ROUGH = 'float roughnessFactor = roughness;';
+const NR_ROUGH_TO = /* glsl */`float roughnessFactor = roughness;
+#if defined( PEOPLE_NR ) && defined( USE_NORMALMAP )
+	pNR = texture2D( normalMap, vNormalMapUv );
+	roughnessFactor *= pNR.b;
+#endif`;
+const NR_MAP = 'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;';
+const NR_MAP_TO = /* glsl */`vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;
+	#ifdef PEOPLE_NR
+		mapN = vec3( pNR.xy * 2.0 - 1.0, 0.0 );
+		mapN.z = sqrt( saturate( 1.0 - dot( mapN.xy, mapN.xy ) ) );
+		mapN.xy *= 1.0 - 0.25 * pSkin;
+	#endif`;
 
 /**
  * Light a material as a clothed figure (wrap, rim, lifted sky light; see the file header). Patches a
  * MeshStandardMaterial / MeshPhysicalMaterial in place, chaining its own onBeforeCompile and cache key; idempotent.
  * @param {THREE.Material} material
  * @param {boolean|Partial<typeof DEFAULT_PERSON_LIGHT>} [opts=true]  false: nothing
- * @param {{ mask?: boolean }} [o]  mask: the mesh has the `_people` attribute (cloth tints and baked occlusion)
+ * @param {{ mask?: boolean, normalRoughness?: boolean }} [o]  mask: the mesh has the `_people` attribute (cloth tints
+ *   and baked occlusion); normalRoughness: the normal map is the people bake's packed one (R / G normal, B roughness;
+ *   default: the material's userData.people.normalRoughness, which the bake's glTF extras set)
  * @returns {{ uPeople: { value: THREE.Vector4 }, uPeopleTop: { value: THREE.Matrix3 }, uPeopleLegs: { value: THREE.Matrix3 } }|null}
  */
-export function personLight(material, opts = true, { mask = false } = {}) {
+export function personLight(material, opts = true, { mask = false, normalRoughness } = {}) {
   if (!opts || !material || !material.isMeshStandardMaterial) return null;
   if (material.userData.personLight) return material.userData.personLight;
   const f = { ...DEFAULT_PERSON_LIGHT, ...(opts === true ? {} : opts) };
@@ -216,6 +268,8 @@ export function personLight(material, opts = true, { mask = false } = {}) {
   material.userData.personLight = U;
   material.defines = { ...(material.defines || {}), PEOPLE_LIGHT: '' };
   if (mask) material.defines.PEOPLE_MASK = '';
+  const nr = normalRoughness ?? !!(material.userData.people && material.userData.people.normalRoughness);
+  if (nr) material.defines.PEOPLE_NR = '';
   const prev = material.onBeforeCompile;
   const ownKey = material.customProgramCacheKey !== THREE.Material.prototype.customProgramCacheKey ? material.customProgramCacheKey : null;
   const prevSrc = prev ? prev.toString() : '';
@@ -232,8 +286,15 @@ export function personLight(material, opts = true, { mask = false } = {}) {
       .replace('#include <lights_physical_pars_fragment>', chunk.replace(LIGHT_FROM, LIGHT_TO))
       .replace('#include <color_fragment>', `#include <color_fragment>\n${FRAG_COLOUR}`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${FRAG_END}`);
+    if (nr) {
+      const rough = THREE.ShaderChunk.roughnessmap_fragment, nmap = THREE.ShaderChunk.normal_fragment_maps;
+      if (!rough.includes(NR_ROUGH) || !nmap.includes(NR_MAP)) { console.warn('[People] the normal-map anchors are missing in this three.js: the packed normal map is read as a plain one'); return; }
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <roughnessmap_fragment>', rough.replace(NR_ROUGH, NR_ROUGH_TO))
+        .replace('#include <normal_fragment_maps>', nmap.replace(NR_MAP, NR_MAP_TO));
+    }
   };
-  material.customProgramCacheKey = function () { return (ownKey ? ownKey.call(this) : prevSrc) + '|people-light-v1'; };
+  material.customProgramCacheKey = function () { return (ownKey ? ownKey.call(this) : prevSrc) + (nr ? '|people-light-v2-nr' : '|people-light-v1'); };
   material.needsUpdate = true;
   return U;
 }
@@ -294,6 +355,8 @@ const _box = new THREE.Box3(), _v = new THREE.Vector3(), _m = new THREE.Matrix4(
  * @property {boolean} [castShadow=true]
  * @property {boolean} [receiveShadow=true]
  * @property {boolean} [cull=true]  bounding spheres round the pose, frustum culling on
+ * @property {'test'|'hash'} [hair='test']  alpha-tested hair cards: 'test' keeps the file's alpha test (hard edges, any
+ *   anti-aliasing); 'hash' switches them to hashed alpha (Material.alphaHash), soft edges under TAA (grainy without it)
  */
 
 /**
@@ -304,7 +367,7 @@ const _box = new THREE.Box3(), _v = new THREE.Vector3(), _m = new THREE.Matrix4(
  * @returns {{ model: THREE.Object3D, height: number, materials: THREE.Material[], meshes: THREE.Mesh[] }}
  */
 export function finishPerson(model, o = {}) {
-  const { merge = true, smooth = 'auto', crease = 1.15, light = true, castShadow = true, receiveShadow = true, cull = true } = o;
+  const { merge = true, smooth = 'auto', crease = 1.15, light = true, castShadow = true, receiveShadow = true, cull = true, hair = 'test' } = o;
   // normals first, on the file's geometries: clones share them, so a geometry is measured and smoothed once however
   // many people are made from it (the merge below copies the result)
   if (smooth) model.traverse((m) => {
@@ -320,7 +383,10 @@ export function finishPerson(model, o = {}) {
     const masked = !!mesh.geometry.attributes._people;
     const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
     // hair cards (alpha-tested) cast nothing worth a second shadow draw and its own depth program
-    mesh.castShadow = castShadow && !list.some((m) => m.alphaTest > 0); mesh.receiveShadow = receiveShadow;
+    const cards = list.some((m) => m.alphaTest > 0 || m.alphaHash);
+    mesh.castShadow = castShadow && !cards; mesh.receiveShadow = receiveShadow;
+    // soft hair edges: hashed alpha (TAA resolves the noise into coverage); the file's material, switched once
+    if (cards && hair === 'hash') for (const m of list) if (m.alphaTest > 0) { m.userData.peopleAlphaTest = m.alphaTest; m.alphaHash = true; m.alphaTest = 0; m.needsUpdate = true; }
     const out = list.map((src) => {
       // this person's own copy when its colours differ from the file's; otherwise the shared material, patched once
       const own = !!(o.clothes && masked) || (o.tint !== undefined && !masked && !!src.map);
@@ -328,7 +394,7 @@ export function finishPerson(model, o = {}) {
       if (!mat) {
         mat = src.clone(); owned.set(src, mat);
         delete mat.userData.personLight; // (clone() copies defines and userData but not the patch)
-        if (mat.defines) { delete mat.defines.PEOPLE_LIGHT; delete mat.defines.PEOPLE_MASK; }
+        if (mat.defines) { delete mat.defines.PEOPLE_LIGHT; delete mat.defines.PEOPLE_MASK; delete mat.defines.PEOPLE_NR; }
         if (!masked) mat.color.multiply(_c.set(o.tint));
       }
       if (mat.isMeshStandardMaterial) {
@@ -369,6 +435,226 @@ export function finishPerson(model, o = {}) {
   return { model, height, materials, meshes };
 }
 const _c = new THREE.Color();
+
+// ------------------------------------------------------------------------------------------------ shared clips
+const _clipCache = new WeakMap();
+/**
+ * The clips of a clip library (people/clips-<sex>.glb of tools/bake-people.mjs) fitted to one baked person: tracks of
+ * bones the person lacks dropped, the root's translation scaled by the person's legs over the library's and lifted by
+ * the person's `floor` for that clip (feet on the ground), `userData.speed` (m/s the cycle covers) scaled the same way.
+ * Cached per (person, library): every clone of a person shares the clips. Returns [] for a library or person without
+ * the bake's extras.
+ * @param {{ scene: THREE.Object3D }} person  a loaded people GLB (core/Assets gltf value or GLTFLoader result)
+ * @param {{ scene: THREE.Object3D, animations: THREE.AnimationClip[] }} library
+ * @returns {THREE.AnimationClip[]}
+ */
+export function personClips(person, library) {
+  const info = person && person.scene && person.scene.userData.person, lib = library && library.scene && library.scene.userData.peopleClips;
+  if (!info || !lib) return [];
+  let per = _clipCache.get(person.scene);
+  if (!per) _clipCache.set(person.scene, (per = new WeakMap()));
+  const hit = per.get(library.scene);
+  if (hit) return hit;
+  const names = new Set(); person.scene.traverse((o) => { if (o.name) names.add(o.name); });
+  const k = info.legs && lib.legs ? info.legs / lib.legs : 1, floors = info.floor || {};
+  const fallback = Object.values(floors).length ? Object.values(floors).reduce((a, b) => a + b, 0) / Object.values(floors).length : 0;
+  const rootTrack = `${lib.root}.position`;
+  const out = library.animations.map((clip) => {
+    const tracks = [];
+    for (const t of clip.tracks) {
+      if (!names.has(t.name.slice(0, t.name.lastIndexOf('.')))) continue;
+      if (t.name !== rootTrack) { tracks.push(t); continue; }
+      const r = t.clone(), v = r.values, lift = floors[clip.name] ?? fallback;
+      for (let i = 0; i < v.length; i += 3) { v[i] *= k; v[i + 1] = v[i + 1] * k + lift; v[i + 2] *= k; }
+      tracks.push(r);
+    }
+    const c = new THREE.AnimationClip(clip.name, clip.duration, tracks);
+    c.userData = { ...(clip.userData || {}), speed: ((clip.userData && clip.userData.speed) || 0) * k };
+    return c;
+  });
+  per.set(library.scene, out);
+  return out;
+}
+
+// ------------------------------------------------------------------------------------------------ the face
+/** The eyelid bones' offsets at a full blink, metres in the head bone's frame (measured on the library's talk clips). */
+export const BLINK_OFFSET = { top: [-0.0113, 0.0029, 0], bottom: [0.0035, -0.0009, 0] };
+const _fq = new THREE.Quaternion(), _fq2 = new THREE.Quaternion(), _fq3 = new THREE.Quaternion(), _fv = new THREE.Vector3(), _fv2 = new THREE.Vector3(), _fv3 = new THREE.Vector3();
+const _fp = new THREE.Vector3(), _fm = new THREE.Matrix4(), _fs = new THREE.Vector3(), _fUp = new THREE.Vector3(0, 1, 0), _fZ = new THREE.Vector3(0, 0, 1);
+const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+
+/**
+ * A face that lives on a baked person (the eye, eyelid and jaw bones tools/bake-people.mjs keeps; a model without them
+ * still gets the head turn): blinks every 2-6 s, small eye saccades, and a look at a world point that the eyes lead
+ * and the head and neck follow (spread over the upper spine, neck and head, clamped to 70 degrees of yaw and 35 of
+ * pitch, smoothed; a point behind the person is ignored). `talk` (0..1) moves the jaw as in speech. Run update() each
+ * frame AFTER the AnimationMixer: the head turn is added to the clip's pose (a frame without a mixer update does not
+ * add it twice). About 10 matrix-free bone updates: cheap, but give it to the people near the camera only.
+ *
+ *   const face = new PersonFace(model, { rand });
+ *   face.update(dt, lookTarget /* world Vector3 or null *\/, { talk: 0 });
+ *   face.rest();   // eyes, lids and jaw back to rest (when a far person stops being updated)
+ */
+export class PersonFace {
+  /**
+   * @param {THREE.Object3D} model  the person (finishPerson's model; facing +Z inside)
+   * @param {{ rand?: () => number, blink?: boolean, saccades?: boolean, glance?: boolean }} [o]  glance: look at the
+   *   target in glances (1.5-3.5 s, then 2-6 s away) instead of all the time
+   */
+  constructor(model, o = {}) {
+    this.model = model; this.rand = o.rand || Math.random;
+    this.blinkOn = o.blink !== false; this.saccadesOn = o.saccades !== false;
+    this.glance = !!o.glance; this._attT = 0; this._att = false;
+    const find = (re) => { let b = null; model.traverse((x) => { if (!b && x.isBone && re.test(x.name)) b = x; }); return b; };
+    this.head = find(/Head$/); this.neck = find(/Neck$/); this.spine = find(/Spine2$/);
+    this.eyes = [find(/LEye$/), find(/REye$/)].filter(Boolean);
+    this.lids = [[find(/LEyeBlinkTop$/), 'top'], [find(/REyeBlinkTop$/), 'top'], [find(/LEyeBlinkBottom$/), 'bottom'], [find(/REyeBlinkBottom$/), 'bottom']].filter((l) => l[0]);
+    this.jaw = find(/MJaw$/);
+    this.chain = [[this.spine, 0.15, 0], [this.neck, 0.35, 0.4], [this.head, 0.5, 0.6]].filter((c) => c[0]);
+    this._base = this.chain.map(() => new THREE.Quaternion()); this._out = this.chain.map(() => new THREE.Quaternion().set(2, 2, 2, 2));
+    // rest of the bones no clip moves
+    this._eyeRest = this.eyes.map((e) => e.quaternion.clone());
+    this._lidRest = this.lids.map(([l]) => l.position.clone());
+    this._jawRest = this.jaw ? this.jaw.quaternion.clone() : null;
+    // the face's forward (+Z of the person) in the head's and each eye's frame, from the bind pose
+    let skinned = null; model.traverse((x) => { if (!skinned && x.isSkinnedMesh) skinned = x; });
+    const bindDir = (bone) => {
+      const i = skinned ? skinned.skeleton.bones.indexOf(bone) : -1;
+      if (i < 0) return new THREE.Vector3(0, 0, 1);
+      _fm.copy(skinned.skeleton.boneInverses[i]).invert().decompose(_fp, _fq, _fs);
+      return new THREE.Vector3(0, 0, 1).applyQuaternion(_fq.invert()).normalize();
+    };
+    this._headFwd = this.head ? bindDir(this.head) : new THREE.Vector3(0, 0, 1);
+    this._eyeFwd = this.eyes.map(bindDir);
+    this._eyeOff = this.eyes.map(() => new THREE.Quaternion());
+    // state
+    this.yaw = 0; this.pitch = 0; this.eyeYaw = 0; this.eyePitch = 0;
+    this.blink = 0; this._blinkT = 0.5 + this.rand() * 3; this._blinkPhase = -1;
+    this._sacT = 0; this._sacYaw = 0; this._sacPitch = 0; this._jawT = this.rand() * 10; this._jaw = 0;
+  }
+
+  /** Eyes, lids and jaw back to rest (the head turn goes with the next mixer update). */
+  rest() {
+    this.eyes.forEach((e, i) => e.quaternion.copy(this._eyeRest[i]));
+    this.lids.forEach(([l], i) => l.position.copy(this._lidRest[i]));
+    if (this.jaw) this.jaw.quaternion.copy(this._jawRest);
+    this.yaw = this.pitch = this.blink = 0;
+    this._matrices();
+  }
+
+  /** Facial bones with matrixAutoUpdate off (a crowd saves their matrix work while no face runs): recompose them. */
+  _matrices() {
+    for (const e of this.eyes) if (!e.matrixAutoUpdate) e.updateMatrix();
+    for (const [l] of this.lids) if (!l.matrixAutoUpdate) l.updateMatrix();
+    if (this.jaw && !this.jaw.matrixAutoUpdate) this.jaw.updateMatrix();
+  }
+
+  /** The person-space (model local) rotation and position of a bone's parent chain down to `bone`. */
+  _space(bone, q, p) {
+    const list = [];
+    for (let b = bone; b && b.isBone; b = b.parent) list.push(b);
+    q.identity(); p.set(0, 0, 0);
+    for (let i = list.length - 1; i >= 0; i--) { p.add(_fv3.copy(list[i].position).applyQuaternion(q)); q.multiply(list[i].quaternion); }
+    q.normalize(); // (16-bit clip keys are not quite unit length)
+    // the bones' root sits under the person node (identity in a baked person); other models: its transform as well
+    const top = list[list.length - 1].parent;
+    if (top && top !== this.model) { _fq3.copy(top.quaternion); q.premultiply(_fq3); p.applyQuaternion(_fq3).add(top.position); }
+  }
+
+  /**
+   * @param {number} dt
+   * @param {THREE.Vector3|null} [target]  world point to look at (null: ahead, with saccades)
+   * @param {{ talk?: number }} [o]
+   */
+  update(dt, target = null, o = {}) {
+    if (!this.head || dt <= 0) return this;
+    const R = this.rand;
+    if (this.glance) { // attention comes and goes
+      this._attT -= dt;
+      if (this._attT <= 0) { this._att = !this._att; this._attT = this._att ? 1.5 + R() * 2 : 2 + R() * 4; }
+      if (!this._att) target = null;
+    }
+    // ---- the chain's base pose: the mixer's, or (no mixer update since the last call) the one remembered
+    this.chain.forEach(([b], i) => {
+      if (b.quaternion.equals(this._out[i])) b.quaternion.copy(this._base[i]); else this._base[i].copy(b.quaternion);
+    });
+    // ---- where to look, as yaw / pitch offsets from the clip's head direction (person space)
+    const first = this.chain[0][0];
+    this._space(first.parent, _fq, _fp); // parent of the chain
+    const parentQ = _fq.clone(), parentP = _fp.clone();
+    this._space(this.head, _fq2, _fp);
+    const headQ = _fq2.clone(), headP = _fp.clone();
+    const F = _fv.copy(this._headFwd).applyQuaternion(headQ); // the clip's face direction
+    let yawGoal = 0, pitchGoal = 0;
+    if (target) {
+      this.model.updateWorldMatrix(true, false);
+      const t = _fv2.copy(target).applyMatrix4(_fm.copy(this.model.matrixWorld).invert());
+      t.sub(_fp.copy(headP).addScaledVector(_fUp, 0.08)).normalize(); // from between the eyes
+      const yawT = Math.atan2(t.x, t.z), yawF = Math.atan2(F.x, F.z);
+      if (Math.abs(yawT) < 1.75) { // in front of the body (person +Z), not behind it
+        yawGoal = THREE.MathUtils.clamp(wrapAngle(yawT - yawF), -1.22, 1.22);
+        pitchGoal = THREE.MathUtils.clamp(Math.asin(THREE.MathUtils.clamp(t.y, -1, 1)) - Math.asin(THREE.MathUtils.clamp(F.y, -1, 1)), -0.6, 0.45);
+      }
+    }
+    const kh = 1 - Math.exp(-dt * 4.5);
+    this.yaw += (yawGoal - this.yaw) * kh; this.pitch += (pitchGoal - this.pitch) * kh;
+    // ---- the head turn, spread over the chain (each a rotation in person space about the bone's own pivot)
+    const right = _fv2.crossVectors(F, _fUp); if (right.lengthSq() < 1e-6) right.set(-1, 0, 0); right.normalize();
+    const P = parentQ;
+    this.chain.forEach(([b, wy, wp], i) => {
+      _fq3.setFromAxisAngle(_fUp, this.yaw * wy).multiply(_fq2.setFromAxisAngle(right, this.pitch * wp));
+      // local' = inv(P) * R * P * local
+      const inv = _fq2.copy(P).invert();
+      b.quaternion.premultiply(_fq.copy(inv).multiply(_fq3).multiply(P)).normalize();
+      P.multiply(b.quaternion).normalize();
+      this._out[i].copy(b.quaternion);
+    });
+    // ---- eyes: lead the head to the target (what the head did not cover), or saccades
+    this._sacT -= dt;
+    if (this._sacT <= 0) { this._sacT = 0.4 + R() * 2.2; this._sacYaw = this.saccadesOn ? (R() - 0.5) * 0.3 : 0; this._sacPitch = this.saccadesOn ? (R() - 0.5) * 0.12 : 0; }
+    const ey = THREE.MathUtils.clamp(target ? yawGoal - this.yaw : this._sacYaw, -0.45, 0.45), ep = THREE.MathUtils.clamp(target ? pitchGoal - this.pitch : this._sacPitch, -0.3, 0.25);
+    const ke = 1 - Math.exp(-dt * 30);
+    this.eyeYaw += (ey - this.eyeYaw) * ke; this.eyePitch += (ep - this.eyePitch) * ke;
+    if (this.eyes.length) {
+      // the gaze in person space: the head's new face direction turned by the eyes' yaw / pitch
+      const headNow = P; // after the head
+      const d = _fv.copy(this._headFwd).applyQuaternion(headNow);
+      const rgt = _fv3.crossVectors(d, _fUp).normalize();
+      d.applyAxisAngle(_fUp, this.eyeYaw).applyAxisAngle(rgt, this.eyePitch);
+      this.eyes.forEach((e, i) => {
+        const eyeW = _fq.copy(headNow).multiply(this._eyeRest[i]);
+        const local = _fv2.copy(d).applyQuaternion(eyeW.invert());
+        this._eyeOff[i].setFromUnitVectors(this._eyeFwd[i], local.normalize());
+        e.quaternion.copy(this._eyeRest[i]).multiply(this._eyeOff[i]);
+      });
+    }
+    // ---- blinks (and the top lid follows the gaze down)
+    if (this.blinkOn) {
+      this._blinkT -= dt;
+      if (this._blinkPhase < 0 && this._blinkT <= 0) { this._blinkPhase = 0; this._blinkT = 2 + R() * 4; if (R() < 0.15) this._blinkT = 0.35; }
+      if (this._blinkPhase >= 0) {
+        this._blinkPhase += dt;
+        const p = this._blinkPhase; // close 0.07 s, hold 0.04 s, open 0.13 s
+        this.blink = p < 0.07 ? p / 0.07 : p < 0.11 ? 1 : Math.max(0, 1 - (p - 0.11) / 0.13);
+        if (p > 0.24) { this._blinkPhase = -1; this.blink = 0; }
+      }
+    }
+    const down = Math.max(0, -this.eyePitch) * 0.9;
+    this.lids.forEach(([l, which], i) => {
+      const off = BLINK_OFFSET[which], b = which === 'top' ? Math.min(1, this.blink + down) : this.blink;
+      l.position.copy(this._lidRest[i]); l.position.x += off[0] * b; l.position.y += off[1] * b; l.position.z += off[2] * b;
+    });
+    // ---- jaw: speech-like opening while talking
+    if (this.jaw) {
+      this._jawT += dt * (5 + R() * 3);
+      const talk = o.talk || 0, open = talk > 0 ? talk * Math.max(0, Math.sin(this._jawT) * 0.6 + Math.sin(this._jawT * 2.3) * 0.4) * 0.12 : 0;
+      this._jaw += (open - this._jaw) * (1 - Math.exp(-dt * 18));
+      this.jaw.quaternion.copy(this._jawRest).multiply(_fq.setFromAxisAngle(_fZ, this._jaw));
+    }
+    this._matrices();
+    return this;
+  }
+}
 
 // ------------------------------------------------------------------------------------------------ contact shadows
 const SHADOW_VS = /* glsl */`
@@ -468,16 +754,19 @@ export class ContactShadows {
   /**
    * Follow the people. Call once per frame after the animation mixers and after the holders moved.
    * @param {number|((x: number, z: number) => number)} [ground=0]  ground height under a person
+   * @param {{ x: number, z: number }|null} [eye=null]  the viewer: people farther than `feetRange` metres (30) keep
+   *   still foot blobs beside the body's (their feet bones are not looked up: a crowd saves the matrix walks)
    */
-  update(ground = 0) {
-    const feet = this._feet.array, fade = this._fade.array, im = this.mesh.instanceMatrix.array;
+  update(ground = 0, eye = null) {
+    const feet = this._feet.array, fade = this._fade.array, im = this.mesh.instanceMatrix.array, far2 = (this.feetRange ?? 30) ** 2;
     for (let i = 0; i < this.people.length; i++) {
       const p = this.people[i], h = p.holder;
       h.updateWorldMatrix(true, false);
       h.matrixWorld.decompose(_p, _q, _s);
       let x = _p.x, z = _p.z; const hy = _p.y, r = p.radius;
       const yaw = _e.setFromQuaternion(_q, 'YXZ').y, c = Math.cos(yaw), s = Math.sin(yaw);
-      if (p.feet) { // the body's blob sits between the feet (a clip may carry the body off the holder)
+      const track = p.feet && (!eye || (x - eye.x) ** 2 + (z - eye.z) ** 2 < far2);
+      if (track) { // the body's blob sits between the feet (a clip may carry the body off the holder)
         p.feet[0].updateWorldMatrix(true, false); p.feet[1].updateWorldMatrix(true, false);
         _f0.setFromMatrixPosition(p.feet[0].matrixWorld); _f1.setFromMatrixPosition(p.feet[1].matrixWorld);
         x = (_f0.x + _f1.x) / 2; z = (_f0.z + _f1.z) / 2;
@@ -488,7 +777,7 @@ export class ContactShadows {
       _im.compose(_p.set(x, gy + this.lift, z), _q.setFromAxisAngle(_up, yaw), _s.set(r, 1, r)).toArray(im, i * 16);
       for (let f = 0; f < 2; f++) {
         let fx = (f ? 0.09 : -0.09) / r, fz = 0, lift = 0;
-        if (p.feet) {
+        if (track) {
           const ft = f ? _f1 : _f0, dx = ft.x - x, dz = ft.z - z;
           fx = (dx * c - dz * s) / r; fz = (dx * s + dz * c) / r; // into the quad's frame (rotated by yaw about y)
           lift = Math.max(0, ft.y - gy - p.rest);

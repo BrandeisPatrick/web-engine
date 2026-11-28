@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { Engine, Assets, PoseInterpolator, resolveQuality, createBenchHarness } from '@vibe/engine/core';
 import { PhysicsWorld, CharacterController } from '@vibe/engine/physics';
 import { Atmosphere, PostFX, NearestLights, AirParticles, registerRenderLoaders, loadTextureManifest, loadTextureSet, softDotTexture, applyPatches, weathering } from '@vibe/engine/render';
-import { parkCorner, groundCover, finishPerson } from '@vibe/engine/world';
+import { parkCorner, groundCover, finishPerson, PersonFace } from '@vibe/engine/world';
 import { AnimationController } from '@vibe/engine/anim';
 import { CharacterInput } from '@vibe/engine/input';
 import { ThirdPersonRig } from '@vibe/engine/camera';
@@ -84,7 +84,7 @@ async function boot() {
   const model = gltf.instantiate(); // an Object3D (a skinning-safe clone)
   // world/People.js: fit to 1.8 m with the feet at y = 0, cast shadows, and light the figure as cloth and skin (light
   // wraps past the terminator, a soft rim against the dusk); a low-poly model also gets smooth normals here
-  finishPerson(model, { height: 1.8 });
+  finishPerson(model, { height: 1.8, hair: S.postfx.aa === 'taa' ? 'hash' : 'test' }); // soft hair edges under TAA
   model.rotation.y = Math.PI; // this GLB faces +Z; the engine's forward is -Z
   const player = new THREE.Group().add(model); // the game moves and turns this group
   scene.add(player);
@@ -101,6 +101,7 @@ async function boot() {
   });
   anim.play('move');
   // #endregion howto:glb-anim
+  const face = new PersonFace(model, { glance: true }); // world/People.js: blinks, saccades, glances at the camera in front
 
   // ---- movement: a capsule controller stepped at the fixed rate, drawn between steps by PoseInterpolator
   // #region howto:character-controller
@@ -177,7 +178,7 @@ async function boot() {
     },
     // #endregion howto:walk-draw
     lateUpdate(dt) {
-      atmosphere.update(camera.position, dt); air.update(dt, camera);
+      atmosphere.update(camera.position, dt); air.update(dt, camera); face.update(dt, camera.position); // after the clips
       // #region howto:lamp-update
       lamps.update(dt, { position: camera.position }, 12); // PointLight intensity: 8-12 for a garden lamp at 12 m reach
       // #endregion howto:lamp-update

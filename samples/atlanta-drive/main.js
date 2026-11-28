@@ -31,7 +31,7 @@ import { ChaseRig } from '@vibe/engine/camera';
 import { GameShell, UILayer, Panel, Readout } from '@vibe/engine/ui';
 import { AudioBus, SoundBank, EngineAudio } from '@vibe/engine/audio';
 import { MapWorld, createCarVisual, roadStyle } from '@vibe/engine/world';
-import { Pedestrians, PEOPLE } from '../nyc-night/pedestrians.js'; // sidewalk people on the engine's People module (world)
+import { Pedestrians, PEOPLE, PEOPLE_CLIPS } from '../nyc-night/pedestrians.js'; // sidewalk people on the engine's People module (world)
 
 const params = new URLSearchParams(location.search);
 const BASE = import.meta.env.BASE_URL, ATL = `${BASE}atlanta/`;
@@ -115,7 +115,7 @@ async function boot() {
   // the people's models load with the world (samples/public/people: one file per person; phones load four)
   const assets = new Assets({ base: `${BASE}people/` });
   registerRenderLoaders(assets, renderer, { ktx2: false, meshopt: false });
-  const peopleIds = params.has('nopeople') ? [] : PEOPLE.slice(0, DESK ? 8 : 4);
+  const peopleIds = params.has('nopeople') ? [] : [...PEOPLE.slice(0, DESK ? 8 : 4), ...PEOPLE_CLIPS];
   for (const id of peopleIds) assets.add(`person-${id}`, { type: 'gltf', url: `${id}.glb`, weight: 1 });
   engine.addSystem(assets.system({ loadWeight: 1 }), 'assets');
   try { await engine.load((p, label) => shell.setProgress(0.95 * p, label)); } catch (e) { if (!e.key) throw e; console.warn('[atlanta] a person model failed to load: fewer people', e); }
@@ -163,6 +163,7 @@ async function boot() {
   const mid = { x: (world.bounds.minX + world.bounds.maxX) / 2, z: (world.bounds.minZ + world.bounds.maxZ) / 2 };
   const peds = people.length ? new Pedestrians({ scene, world, sources: people, count: S.atl.pedestrians, center: mid, radius: 2000, seed: 77, postfx }) : null;
   if (peds) peds.scatter(START.x, START.z, 77);
+  if (peds && DESK && !params.has('bench')) peds.loadMore(assets, PEOPLE.slice(8, S.atl.pedestrians), (id) => `${id}.glb`); // more faces, later
   const carInfo = { x: START.x, z: START.z, fx: 0, fz: -1, hl: visual.spec.length / 2, hw: visual.spec.width / 2, speed: 0 };
 
   const canvas = renderer.domElement;
