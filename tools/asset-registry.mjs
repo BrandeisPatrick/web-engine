@@ -195,7 +195,7 @@ scene.add(gltf.scene);`,
     },
   })),
   // the people (tools/bake-people.mjs: Microsoft Rocketbox avatars, MIT), shared by the walking starter and the demos
-  ...[
+  ...((LATER) => [
     ['man-grey-jacket', 'Man in a grey jacket', 'Male_Adult_07', 'grey jacket and jeans', 'The walker of the walking starter and one of the Night NYC drive\'s pedestrians.'],
     ['man-blazer', 'Older man in a blazer', 'Male_Adult_03', 'grey checked blazer and dark trousers', 'One of the Night NYC drive\'s pedestrians.'],
     ['man-hooded-jacket', 'Man in a hooded jacket', 'Male_Adult_04', 'dark hooded jacket and khaki trousers', 'One of the Night NYC drive\'s pedestrians.'],
@@ -204,16 +204,46 @@ scene.add(gltf.scene);`,
     ['woman-dark-jacket', 'Woman in a dark jacket', 'Female_Adult_07', 'dark jacket, jeans and boots', 'One of the Night NYC drive\'s pedestrians.'],
     ['woman-blazer', 'Woman in a blazer', 'Female_Adult_09', 'beige blazer and black trousers', 'One of the Night NYC drive\'s pedestrians.'],
     ['woman-beige-jacket', 'Woman in a beige jacket', 'Female_Adult_14', 'beige jacket, dark jeans and boots', 'One of the Night NYC drive\'s pedestrians.'],
+    ['man-navy-suit', 'Man in a navy suit', 'Business_Male_02', 'navy business suit and tie', LATER],
+    ['woman-black-suit', 'Woman in a black suit', 'Business_Female_01', 'black trouser suit', LATER],
+    ['man-grey-hoodie', 'Man in a grey hoodie', 'Male_Adult_18', 'grey hoodie and black jeans', LATER],
+    ['woman-blue-blouse', 'Woman in a blue blouse', 'Female_Adult_15', 'blue blouse, black skirt and boots', LATER],
+    ['man-hi-vis', 'Construction worker', 'Construction_Male_07', 'orange hi-vis vest, white hard hat and blue work trousers', LATER],
+    ['woman-white-sweater', 'Woman in a white sweater', 'Female_Adult_02', 'white sweater and denim skirt', LATER],
+    ['man-older-vest', 'Older man in a vest', 'Male_Adult_05', 'khaki vest and brown trousers (older, bearded)', LATER],
+    ['woman-skirt-suit', 'Woman in a skirt suit', 'Business_Female_03', 'beige skirt suit', LATER],
+    ['man-police', 'Police officer', 'Police_Male_01', 'police uniform (blue shirt, cap, duty belt)', LATER],
+    ['woman-pink-blouse', 'Woman in a pink blouse', 'Female_Adult_01', 'pink blouse and jeans', LATER],
+    ['man-grey-suit', 'Older man in a grey suit', 'Business_Male_04', 'grey business suit (older)', LATER],
+    ['woman-sports', 'Woman in sportswear', 'Sports_Female_02', 'grey sports top and black trousers', LATER],
+    ['man-older-shirt', 'Older man in a grey shirt', 'Male_Adult_14', 'grey shirt and khaki trousers (older)', LATER],
+    ['man-plaid-shirt', 'Man in a plaid shirt', 'Delivery_Male_01', 'red plaid shirt and jeans', LATER],
   ].map(([id, name, avatar, wears, use]) => gltfModel({
     base: 'people/', key: 'person', url: `${id}.glb`, walk: "c.name === 'Walk'",
     rest: {
       id: `people-${id}`, name, category: 'character', usedBy: ['nyc-night'], files: [`samples/public/people/${id}.glb`],
       credit: { file: 'samples/public/people/CREDITS.md', row: `\`${id}.glb\``, author: 'Microsoft (Rocketbox Avatar Library)', licence: 'MIT (Copyright (c) 2020 Microsoft; keep LICENSE-Rocketbox.md with the file)', source: 'Microsoft Rocketbox Avatar Library', url: 'https://github.com/microsoft/Microsoft-Rocketbox' },
       tags: ['character', 'person', 'pedestrian', 'rigged', 'animated', 'textured', 'glb', 'rocketbox', id.startsWith('man') ? 'man' : 'woman'],
-      facts: { avatar, clips: 'Idle, Walk (1.3 m/s), Run (5.4 to 5.8 m/s)', bakedWith: 'tools/bake-people.mjs' },
-      description: `Rigged, textured adult in ${wears}, baked from the Microsoft Rocketbox avatar ${avatar} (MIT) by tools/bake-people.mjs: metres, one atlas, one or two draw calls, Idle / Walk / Run. ${use} Finish a clone with finishPerson (world/People.js) for the height, the light and per-person cloth colours.`,
+      facts: { avatar, clips: 'Idle, Walk (1.3 m/s), Run (5.4 to 5.8 m/s); 15 more in clips-m.glb / clips-f.glb (personClips)', maps: 'colour atlas 2048 x 1024 (body and head at 1024 px), normal + roughness 1024 x 512', face: 'eye, eyelid and jaw bones (PersonFace)', bakedWith: 'tools/bake-people.mjs' },
+      description: `Rigged, textured adult in ${wears}, baked from the Microsoft Rocketbox avatar ${avatar} (MIT) by tools/bake-people.mjs: metres, a colour atlas and a normal / roughness map, one or two draw calls, eye, eyelid and jaw bones, Idle / Walk / Run. ${use} Finish a clone with finishPerson (world/People.js) for the height, the light and per-person cloth colours; PersonFace blinks and turns the head and eyes.`,
       preview: { az: 30, el: 10, frames: 20, result: 'gltf' },
     },
+  })))('One of the sidewalk people of the Night NYC and Atlanta drives (loaded after the first eight).'),
+  ...['m', 'f'].map((sex) => ({
+    id: `people-clips-${sex}`, name: `People clip library (${sex === 'm' ? 'men' : 'women'})`, category: 'character', usedBy: ['nyc-night'], files: [`samples/public/people/clips-${sex}.glb`],
+    credit: { file: 'samples/public/people/CREDITS.md', row: `\`clips-${sex}.glb\``, author: 'Microsoft (Rocketbox Avatar Library)', licence: 'MIT (Copyright (c) 2020 Microsoft; keep LICENSE-Rocketbox.md with the file)', source: 'Microsoft Rocketbox Avatar Library (animations)', url: 'https://github.com/microsoft/Microsoft-Rocketbox' },
+    tags: ['animation', 'clips', 'walk', 'idle', 'talk', 'phone', 'rocketbox', sex === 'm' ? 'man' : 'woman'],
+    facts: { clips: 'WalkCasual, WalkSlow, WalkFast, WalkStroll, WalkCool, Idle2, LookAround, LookAround2, Wait, Texting, Phone, Talk, Talk2, Listen, Listen2', bakedWith: 'tools/bake-people.mjs' },
+    description: `The shared animation clips of the ${sex === 'm' ? 'men' : 'women'} among the people GLBs (the same skeleton, no mesh): five walk styles and paces, idles, waiting, looking around, texting, a phone call, talking and listening. personClips (world/People.js) fits them to a person (legs, feet on the ground); the sidewalk crowd of the demos plays them.`,
+    snippet: `import { Assets } from '@vibe/engine/core';
+import { registerRenderLoaders } from '@vibe/engine/render';
+import { personClips } from '@vibe/engine/world';
+const assets = new Assets({ base: ${B} + 'people/' });
+registerRenderLoaders(assets, renderer, { ktx2: false, meshopt: false });
+assets.add('person', { type: 'gltf', url: '${sex === 'm' ? 'man-grey-jacket' : 'woman-blazer'}.glb' }).add('clips', { type: 'gltf', url: 'clips-${sex}.glb' });
+await assets.load();
+const clips = personClips(assets.get('person'), assets.get('clips')); // AnimationClips: WalkCasual, Talk, Texting, ...`,
+    preview: { mode: 'card', label: 'Animation clips', note: '15 clips, MIT' },
   })),
   ...STREET_KIT.map(streetKit),
   ...NYC_ENV.map(envEntry),

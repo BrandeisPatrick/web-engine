@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { Engine, PoseInterpolator, resolveQuality, createBenchHarness } from '@vibe/engine/core';
 import { PhysicsWorld, VehicleController, Gearbox } from '@vibe/engine/physics';
-import { Atmosphere, PostFX, TyreFx, AirParticles, loadTextureManifest, loadTextureSet, applyPatches, weathering } from '@vibe/engine/render';
+import { Atmosphere, PostFX, TyreFx, AirParticles, loadTextureManifest, loadTextureSet, applyPatches, weathering, antiTile } from '@vibe/engine/render';
 import { VehicleInput } from '@vibe/engine/input';
 import { ChaseRig } from '@vibe/engine/camera';
 import { createCarVisual, countryRoad, groundCover } from '@vibe/engine/world';
@@ -54,8 +54,7 @@ async function boot() {
   scene.add(ground, place.group);
   // broad patches of dry and lush grass on the field, and the gravel verges and track
   applyPatches(ground.material, [groundCover({ paths: place.paths })]);
-  shell.setProgress(0.2, 'Road');
-  // PBR sets: `base` is the folder holding manifest.json and one folder per set id; repeat = metres / tile size
+  shell.setProgress(0.2, 'Road'); // PBR sets: `base` is the folder holding manifest.json and one folder per set id; repeat = metres / tile size
   const texBase = `${BASE}nyc/textures/`, manifest = await loadTextureManifest(texBase);
   const [asphalt, grass] = await Promise.all(['asphalt_02', 'leafy_grass'].map((id) => loadTextureSet(id, { renderer, base: texBase, manifest })));
   const surfaces = [...place.surfaces, { mesh: ground, w: 6000, l: 6000, set: grass }]; // place.surfaces: the road and lay-by
@@ -64,6 +63,7 @@ async function boot() {
     const maps = [set.map, set.normalMap, set === asphalt && set.roughnessMap].map((t) => t && t.clone()); // grass stays matt: no sheen toward the sun
     for (const t of maps) if (t) t.repeat.set(w / set.size, l / set.size);
     Object.assign(mesh.material, { map: maps[0], normalMap: maps[1], roughnessMap: maps[2] || null, color: new THREE.Color(set === asphalt ? 0xe6e6e6 : 0xffffff) });
+    applyPatches(mesh.material, [antiTile({ mode: Q.tier === 'mobile' ? 'offset' : 'hex' })]); // antiTile (render): the 2 m / 3 m tile grid is gone
   }
   // distance haze (PostFX's fog): the far road and the field fade into the sky instead of meeting it at a hard line
   atmosphere.fogParams.haze = 0.0007;

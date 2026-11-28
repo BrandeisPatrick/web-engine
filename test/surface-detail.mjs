@@ -1,4 +1,4 @@
-// The weathering patch (src/render/MaterialPatches.js weathering / weatheringAt / bakeWeathering), headless. Checks
+// The weathering patch (src/render/MaterialPatches.js weathering / weatheringAt / bakeWeathering) and antiTile, headless. Checks
 //   - it builds: the patched standard shader gets the world-position varyings, the GLSL library and the surface call
 //     after normal_fragment_maps; the depth material leaves it out;
 //   - deterministic: the same options and point give the same CPU result and the same baked colours; another seed
@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import {
   applyPatches, weathering, weatheringAt, bakeWeathering, windSway, createTimeUniforms, makeDepthMaterial, WEATHERING_DEFAULTS,
+  antiTile, ANTI_TILE_DEFAULTS,
 } from '../src/render/MaterialPatches.js';
 
 let failures = 0;
@@ -78,6 +79,28 @@ const sway = compile(applyPatches(new THREE.MeshStandardMaterial(), [windSway(U,
 check('windSway alone: no world varyings, fragment untouched', !sway.vertexShader.includes('vMpWorld') && sway.fragmentShader === THREE.ShaderLib.standard.fragmentShader);
 const both = compile(applyPatches(new THREE.MeshStandardMaterial(), [windSway(U), weathering()]));
 check('composes with windSway', both.vertexShader.includes('uWind') && both.vertexShader.includes('vMpWorld =') && both.fragmentShader.includes('wxWeather('));
+
+// ---- antiTile: the map / normal / roughness chunks replaced (hex: three taps each, the lattice set up once), the
+// surface patches still find their anchor, a second applyPatches call merges into one program
+{
+  const tex = () => new THREE.Texture();
+  const lawn = () => new THREE.MeshStandardMaterial({ map: tex(), normalMap: tex(), roughnessMap: tex() });
+  const hx = compile(applyPatches(lawn(), [antiTile()]));
+  const f = hx.fragmentShader;
+  check('antiTile hex: map, roughness and normal chunks replaced', !f.includes('#include <map_fragment>') && !f.includes('#include <roughnessmap_fragment>') && !f.includes('#include <normal_fragment_maps>')
+    && f.includes('atSetup( atUv, uAt.x, uAt.y );') && f.includes('atNormal( normalMap )') && f.includes('atBlend( roughnessMap )'));
+  check('antiTile hex: the lattice set up once (in map_fragment), the GLSL library declared once', f.split('atSetup( atUv').length === 2 && f.split('void atSetupGrad(').length === 2);
+  check('antiTile: uniforms (scale, rotation, contrast / detail)', hx.uniforms.uAt.value.x === ANTI_TILE_DEFAULTS.scale && hx.uniforms.uAtD.value.x === ANTI_TILE_DEFAULTS.detail);
+  const off = compile(applyPatches(lawn(), [antiTile({ mode: 'offset' })]));
+  check('antiTile offset: two-tap path, no rotation, no detail tap', off.fragmentShader.includes('atSetup2( atUv );') && off.fragmentShader.includes('atBlend2( normalMap )') && !off.fragmentShader.includes('atNormal( normalMap )'));
+  const none = compile(applyPatches(lawn(), [antiTile({ mode: 'off' })]));
+  check('antiTile off: the stock chunks', none.fragmentShader.includes('#include <map_fragment>') && none.fragmentShader.includes('#include <normal_fragment_maps>'));
+  const m2 = lawn(); applyPatches(m2, [weathering({ grime: 0 })]); const ob1 = m2.onBeforeCompile; applyPatches(m2, [antiTile()]);
+  const two = compile(m2);
+  check('a second applyPatches call merges: one program, both patches, each library once, surface patch kept',
+    m2.onBeforeCompile !== ob1 && m2.userData.patches.length === 2 && two.fragmentShader.includes('wxWeather( diffuseColor.rgb') && two.fragmentShader.includes('atNormal( normalMap )')
+    && two.fragmentShader.split('float mpIGN(').length === 2 && two.vertexShader.split('vec3 mpOffset;').length === 2 && m2.customProgramCacheKey().includes('weather|antiTile(hex)'));
+}
 
 console.log(results.join('\n'));
 console.log(failures ? `\n${failures} check(s) FAILED` : `\nsurface detail: all ${results.length} checks passed`);

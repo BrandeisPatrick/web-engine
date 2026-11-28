@@ -1,6 +1,7 @@
 // Headless checks for the starters' scenery (src/world/Scenery.js): countryRoad and parkCorner build, are deterministic,
 // put their colliders into the PhysicsWorld (and none on the road or the path), paint faces up with the right dashes,
-// and groundCover packs its path segments (capped at COVER_MAX_SEGMENTS). No browser: trees build their colliders only.
+// and groundCover packs its path segments (capped at COVER_MAX_SEGMENTS); the trees' dense near level (budget, variants,
+// crown). No browser: trees build their colliders only.
 // Run: node test/scenery.mjs
 import * as THREE from 'three';
 import { countryRoad, parkCorner, groundCover, paintedLines, COVER_MAX_SEGMENTS } from '../src/world/Scenery.js';
@@ -74,6 +75,25 @@ const hashPos = (g) => { let h = 0; const a = g.getAttribute('position').array; 
   check('cover: two segments, half widths', c.uniforms.uScN.value === 2 && c.uniforms.uScHalf.value[0] === 1);
   const many = groundCover({ paths: [{ points: Array.from({ length: 40 }, (_, i) => [i, 0]) }] });
   check('cover: capped at COVER_MAX_SEGMENTS', many.uniforms.uScN.value === COVER_MAX_SEGMENTS && many.uniforms.uScSeg.value.length === COVER_MAX_SEGMENTS);
+}
+
+// ---- trees: the dense near level (VegModels.js getDenseVegModels): budget, variants that differ, the crown of the
+// near model (so the hand-over between them does not jump), deterministic
+{
+  const { getVegModels, getDenseVegModels, DENSE_VARIANTS, SPECIES } = await import('../src/world/VegModels.js');
+  const base = getVegModels();
+  const box = (g) => { g.computeBoundingBox(); return g.boundingBox; };
+  for (const sp of SPECIES) {
+    const d = getDenseVegModels(sp);
+    if (sp === 'palm' || sp === 'pine') { check(`${sp}: no dense level (near model all the way in)`, d === null); continue; }
+    const tris = d.map((v) => v.tris), cards = d.map((v) => v.cards);
+    check(`${sp} dense: ${DENSE_VARIANTS} variants of ${tris.join(' / ')} triangles (1.5k-3.2k), ${cards.join(' / ')} cards`, d.length === DENSE_VARIANTS && tris.every((t) => t >= 1500 && t <= 3200) && cards.every((c) => c >= 200));
+    check(`${sp} dense: the variants differ`, new Set(d.map((v) => hashPos(v.geo))).size === DENSE_VARIANTS);
+    const b0 = box(base[sp].geo), ok = d.every((v) => { const b = box(v.geo); return Math.abs(b.max.y - b0.max.y) < 1.2 && Math.abs((b.max.x - b.min.x) - (b0.max.x - b0.min.x)) < 2.4; });
+    check(`${sp} dense: crown height and spread within ~1-2 m of the near model's`, ok);
+  }
+  const fresh = await import(`../src/world/VegModels.js?fresh=${Date.now()}`);
+  check('dense level deterministic (a fresh module builds the same bytes)', hashPos(fresh.getDenseVegModels('round')[1].geo) === hashPos(getDenseVegModels('round')[1].geo));
 }
 
 console.log(failures ? `\n${failures} scenery check(s) failed` : '\nall scenery checks passed');

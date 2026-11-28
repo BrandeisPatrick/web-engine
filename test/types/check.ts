@@ -302,10 +302,10 @@ const packed: number = packGrid({ pier: 0.3, span: 0.4, emph: 2, kind: 0, lit: 0
 const archetypeNames: string[] = [...ARCHETYPES, ...CROWN_TYPES]; void archetypeNames;
 const worldWithLandmarks = new MapWorld({ scene: engine.scene, renderer: engine.renderer, buildings: { landmarks, infer: true } }); void worldWithLandmarks;
 // people: finish a rigged character, per-person variety, contact shadows under a crowd
-import { finishPerson, personLight, personVariety, clothMatrix, smoothNormals, mergePersonParts, ContactShadows, DEFAULT_PERSON_LIGHT, type FinishPersonOptions } from '@vibe/engine/world';
+import { finishPerson, personLight, personVariety, clothMatrix, smoothNormals, mergePersonParts, ContactShadows, DEFAULT_PERSON_LIGHT, personClips, PersonFace, BLINK_OFFSET, type FinishPersonOptions } from '@vibe/engine/world';
 const personModel = new THREE.Group();
 const personLook = personVariety(Math.random);
-const personOpts: FinishPersonOptions = { height: 1.76 * personLook.height, build: personLook.build, clothes: personLook.clothes, light: { rim: 1.2 }, smooth: 'auto', cull: true };
+const personOpts: FinishPersonOptions = { height: 1.76 * personLook.height, build: personLook.build, clothes: personLook.clothes, light: { rim: 1.2 }, smooth: 'auto', cull: true, hair: 'hash' };
 const person = finishPerson(personModel, personOpts);
 const personHeight: number = person.height + person.materials.length + person.meshes.length; void personHeight;
 const personU = personLight(new THREE.MeshStandardMaterial(), { wrap: DEFAULT_PERSON_LIGHT.wrap }, { mask: false });
@@ -316,8 +316,15 @@ const mergedParts: THREE.SkinnedMesh[] = mergePersonParts(personModel, { Shirt: 
 const personShadows = new ContactShadows({ parent: engine.scene, max: 16, opacity: 0.8 });
 const personSlot: number = personShadows.add(personModel, person.model, { radius: 0.6 });
 personShadows.update((x, z) => x * 0 + z * 0);
-personShadows.update(0);
+personShadows.update(0, { x: 0, z: 0 });
 personShadows.opacity = 0.5;
+// people: the shared clip library fitted to a person, a face that lives
+const fittedClips: THREE.AnimationClip[] = personClips({ scene: personModel }, { scene: new THREE.Group(), animations: [] }); void fittedClips;
+const personFace = new PersonFace(person.model, { rand: Math.random, blink: true });
+personFace.update(1 / 60, new THREE.Vector3(0, 1.6, -3), { talk: 0.5 }).update(1 / 60, null);
+personFace.rest();
+const blinkDrop: number = BLINK_OFFSET.top[0] + personFace.yaw + personFace.blink; void blinkDrop;
+const personU2 = personLight(new THREE.MeshStandardMaterial(), true, { mask: true, normalRoughness: true }); void personU2;
 personShadows.remove(personSlot);
 personShadows.dispose();
 
