@@ -1855,14 +1855,14 @@ function aoGrid(parts, cell, ground) {
   x0 -= pad; z0 -= pad; x1 += pad; z1 += pad; y1 += pad; y0 = ground ? Math.min(y0, 0) - pad : y0 - pad;
   const nx = Math.ceil((x1 - x0) / cell) + 1, ny = Math.ceil((y1 - y0) / cell) + 1, nz = Math.ceil((z1 - z0) / cell) + 1;
   const sxy = nx * ny, N = sxy * nz, occ = new Uint8Array(N);
-  // rasterise every triangle by sampling it at under two thirds of a cell
+  // rasterise every triangle by sampling it at under 0.7 of a cell
   for (const { B, t } of parts) {
     const P = B.P, tx = (t ? t[0] : 0) - x0, ty = (t ? t[1] : 0) - y0, tz = (t ? t[2] : 0) - z0;
     for (let i = 0; i < P.length; i += 9) {
       const ax = (P[i] + tx) / cell, ay = (P[i + 1] + ty) / cell, az = (P[i + 2] + tz) / cell;
       const ux = P[i + 3] - P[i], uy = P[i + 4] - P[i + 1], uz = P[i + 5] - P[i + 2], vx = P[i + 6] - P[i], vy = P[i + 7] - P[i + 1], vz = P[i + 8] - P[i + 2];
-      const e = Math.max(Math.abs(ux) + Math.abs(uy) + Math.abs(uz), Math.abs(vx) + Math.abs(vy) + Math.abs(vz), Math.abs(ux - vx) + Math.abs(uy - vy) + Math.abs(uz - vz));
-      const n = Math.max(1, Math.ceil(e / (cell * 0.6))), r = 1 / (n * cell);
+      const e = Math.sqrt(Math.max(ux * ux + uy * uy + uz * uz, vx * vx + vy * vy + vz * vz, (ux - vx) ** 2 + (uy - vy) ** 2 + (uz - vz) ** 2));
+      const n = Math.max(1, Math.ceil(e / (cell * 0.7))), r = 1 / (n * cell);
       for (let a = 0; a <= n; a++) for (let b = 0; a + b <= n; b++) {
         const ci = Math.floor(ax + (ux * a + vx * b) * r), cj = Math.floor(ay + (uy * a + vy * b) * r), ck = Math.floor(az + (uz * a + vz * b) * r);
         if (ci >= 0 && cj >= 0 && ck >= 0 && ci < nx && cj < ny && ck < nz) occ[ck * sxy + cj * nx + ci] = 1;
@@ -2270,13 +2270,13 @@ vDirt = ( aLamp < 0.5 && aSurf.y < 0.95 && aTex.x > -0.5 ? 1.0 : 0.0 ) * ( 1.0 -
       // a bumper)
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>
 {
-	float vehAo = vVehAo;
+	float vehAo = pow( vVehAo, 1.25 ); // a little more contrast than the baked visibility (the sky is brighter overhead)
 	reflectedLight.indirectDiffuse *= vehAo;
 	reflectedLight.indirectSpecular *= computeSpecularOcclusion( saturate( dot( geometryNormal, geometryViewDir ) ), vehAo, material.roughness );
 #ifdef USE_CLEARCOAT
 	clearcoatSpecularIndirect *= vehAo;
 #endif
-	float vehAoD = mix( 1.0, vehAo, 0.45 + 0.4 * ( 1.0 - smoothstep( 0.3, 0.8, vehAo ) ) ); // deep cavities lose most of it
+	float vehAoD = mix( 1.0, vehAo, 0.55 + 0.35 * ( 1.0 - smoothstep( 0.3, 0.8, vehAo ) ) ); // deep cavities lose most of it
 	reflectedLight.directDiffuse *= vehAoD; reflectedLight.directSpecular *= vehAoD;
 }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vSurf.x;')
