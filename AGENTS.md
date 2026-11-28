@@ -206,7 +206,7 @@ there:
 
 - The street level (`storefronts`: shop fronts, doors, lobbies, signs, the shop interiors behind the glass, the shop
   light at night) was judged from software-rendered stills of Atlanta (and Miami's `?bld=engine`); no frame time was
-  measured on a GPU, and the map-point path (POIs, entrances) ran only on synthetic points until a map is baked with them.
+  measured on a GPU; the real names on Atlanta's signs (its 574 map POIs) were not checked against the places.
 - Touch controls (`touch: 'auto'`) are wired in both starters but have not been tested on a touch device.
 - Audio is measured, not listened to: every preset's peak, DC, loop seam and spectral band, and a ten-second mix
   (`samples/sound-check/`: no clipping, peak <= 0.85, no silent or over-loud half-second) are checked by machine, the

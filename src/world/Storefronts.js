@@ -618,7 +618,7 @@ function shopRun(K, F, a, b, z, R, ctx, { slots = [], lobbyAt = null, lobbyW = 0
       else if (!doorUsed && n >= 2 && k === (n > 2 ? 1 : 0) && R() < 0.6) { type = 'door'; doorUsed = true; }
       else {
         const r = R();
-        type = r < O.closed ? 'closed' : r < O.closed + O.lease + (sparse ? 0.25 : 0) ? 'lease' : r < O.closed + O.lease + (sparse ? 0.25 : 0) + 0.06 ? 'service' : 'open';
+        type = r < O.closed ? 'closed' : r < O.closed + O.lease + (sparse ? 0.15 : 0) ? 'lease' : r < O.closed + O.lease + (sparse ? 0.15 : 0) + 0.06 ? 'service' : 'open';
         if (type === 'service' && h > 24 && s1 - s0 > 5 && R() < 0.4) type = 'dock';
       }
       cat = f && f.cat ? f.cat : pick(['food', 'food', 'cafe', 'bar', 'grocery', 'pharmacy', 'clothes', 'clothes', 'bank', 'salon', 'electronics', 'books', 'general'], R());
@@ -901,7 +901,8 @@ export class Storefronts {
   /** Map points (opt-in city.json data): POIs and entrances, moved into the world frame, in a 16 m hash. */
   _points(world) {
     const d = world.data || {};
-    const pois = world.pois || d.pois || [], ents = world.entrances || d.entrances || [];
+    const nz = (a) => (Array.isArray(a) && a.length ? a : null);
+    const pois = nz(world.pois) || nz(d.pois) || [], ents = nz(world.entrances) || nz(d.entrances) || [];
     const raw = [];
     for (const p of pois) if (p && Number.isFinite(p.x) && Number.isFinite(p.z)) raw.push({ x: p.x, z: p.z, k: p.k, v: p.v, n: p.n || null, area: !!p.a, ent: false });
     for (const e of ents) if (Array.isArray(e) && Number.isFinite(e[0]) && Number.isFinite(e[1])) raw.push({ x: e[0], z: e[1], main: e[2] === 1, ent: true });
