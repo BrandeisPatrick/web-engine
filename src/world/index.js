@@ -15,6 +15,9 @@ export {
 } from './BuildingDescriptors.js';
 export { buildDescribed, planRing, packGrid, packGridSeed, packSurf, rgb555, tintFor } from './BuildingForms.js';
 export { FACADE, WIN_RECTS, makeFacadeTextures, PBR, PBR_SETS, GROUND_SETS, loadPbrTextures } from './FacadeTextures.js';
+// the street level as geometry (shop fronts, lobbies, doors, signs), streamed round the camera: a MapWorld plugin
+export { storefronts, Storefronts, StorefrontKit, createStorefrontMaterial, STOREFRONT_DEFAULTS, INTERIOR, PAT } from './Storefronts.js';
+export { buildShopSignAtlas, signCategory, SIGN_CATEGORIES, SHOP_SIGNS, BLADE_WORDS, CATEGORY_INTERIOR, CATEGORY_BLADE, NAMED_SLOTS } from './Signage.js';
 export { Props } from './Props.js';
 export {
   FM, FURNITURE_META, FURNITURE_TYPES, makeFurnitureGeometry, makeShelterGlassGeometry, makePanelGeometry, makeDecalGeometry,

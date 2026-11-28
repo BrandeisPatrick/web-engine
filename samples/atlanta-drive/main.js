@@ -10,7 +10,9 @@
 //   - every other building is INFERRED from what the map says about it (`buildings.infer`: parking decks, churches,
 //     hotels, towers with a top, warehouses) instead of the seeded style pick;
 //   - street trees and parks (the "city in a forest"), traffic, people on the sidewalks, and pollen in the low sun
-//     (the engine's AirParticles).
+//     (the engine's AirParticles);
+//   - the street level as geometry round the camera (the engine's storefronts plugin: shop fronts with their signs,
+//     shutters, service doors, lobbies, entry doors; the engine's flat shop-front boards are off with it).
 // The light is the engine's default daylight look (the measured sun-to-sky ratio): a warm low sun from the west-south-
 // west down the cross streets, cool sky fill in the shade. No screen-space reflections (a dry city has nothing for
 // them to do); light shafts at 0.4. Driving: a sedan on VehicleController with the steering assist, chase camera with
@@ -19,7 +21,8 @@
 // and the quality tiers.
 // Query: ?autostart=1, ?quality=desktop|mobile, ?t=<hours>|noon|golden|dusk|night, ?bench=1&size=WxH (window.__sample:
 // poses peachtree / park / skyline / capitol / drive), ?notraffic, ?nopeople, ?noinfer (the seeded style pick for
-// undescribed buildings), ?nolandmarks (no descriptors: the generic builder everywhere, for an A/B).
+// undescribed buildings), ?nolandmarks (no descriptors: the generic builder everywhere, for an A/B), ?nostorefronts
+// (the engine's flat shop-front boards instead of the street-level kit, for an A/B).
 import * as THREE from 'three';
 import { Engine, Assets, PoseInterpolator, createBenchHarness, readBenchParams, resolveQuality } from '@vibe/engine/core';
 import { VehicleController, Gearbox } from '@vibe/engine/physics';
@@ -28,7 +31,7 @@ import { VehicleInput } from '@vibe/engine/input';
 import { ChaseRig } from '@vibe/engine/camera';
 import { GameShell, UILayer, Panel, Readout } from '@vibe/engine/ui';
 import { AudioBus, SoundBank, EngineAudio } from '@vibe/engine/audio';
-import { MapWorld, createCarVisual, roadStyle } from '@vibe/engine/world';
+import { MapWorld, createCarVisual, roadStyle, storefronts } from '@vibe/engine/world';
 import { Pedestrians, PEOPLE } from '../nyc-night/pedestrians.js'; // sidewalk people on the engine's People module (world)
 
 const params = new URLSearchParams(location.search);
@@ -45,14 +48,14 @@ const Q = resolveQuality({
       postfx: { ssr: false, volumetric: { scale: 0.25, steps: 12, maxDistance: 320, intensity: 0.4, density: 1 } },
       lights: { clustered: true, clusteredRange: 160, cutoff: 0.0025 },
       world: { streamRadius: 1000, traffic: 90, trafficHd: { count: 3, radius: 18, midCount: 8, midRadius: 45, parked: true } },
-      atl: { textures: 'textures', pbrSize: 1024, pedestrians: 14 },
+      atl: { textures: 'textures', pbrSize: 1024, pedestrians: 14, shops: { radius: 220, atlasSize: 2048 } },
     },
     mobile: {
       engine: { maxPixelRatio: 1.25, adaptiveResolution: true },
       shadows: { cascades: 1, kernel: 'fast', singleMapSize: 1024 },
       lights: { clustered: false },
       world: { streamRadius: 500, traffic: 30, trafficHd: { count: 0, midCount: 4, midRadius: 30, parked: true } },
-      atl: { textures: 'textures-512', pbrSize: 512, pedestrians: 5 },
+      atl: { textures: 'textures-512', pbrSize: 512, pedestrians: 5, shops: { radius: 150, atlasSize: 1024, clutter: 0.5 } },
     },
   },
 });
@@ -82,7 +85,7 @@ async function boot() {
   // ---------------------------------------------------------------- the city
   let clustered = null;
   if (S.lights.clustered) { installClusteredChunks(); clustered = new ClusteredLights({ maxLights: 512, zFar: 360, cutoff: S.lights.cutoff || 0 }); }
-  const t = params.get('t');
+  const t = params.get('t'), shops = !params.has('nostorefronts');
   const world = new MapWorld({
     scene, renderer,
     data: { mapUrl: `${ATL}map/city.json`, farlandUrl: false },
@@ -94,8 +97,9 @@ async function boot() {
     buildings: {
       landmarks: params.has('nolandmarks') ? null : `${ATL}map/landmarks.json`, // what each known building is
       infer: !params.has('noinfer'),                                           // and a deduction for the rest
-      style: { oldProb: () => 0.3, victorianProb: () => 0, storeProb: { prewar: 0.8, other: 0.5, curtain: 0.4, anyType: false } },
+      style: { oldProb: () => 0.3, victorianProb: () => 0, storeProb: { prewar: 0.8, other: 0.5, curtain: 0.4, anyType: false }, ...(shops ? { storeDressing: false } : {}) },
     },
+    plugins: shops ? [storefronts(S.atl.shops)] : [],                            // shop fronts, doors, signs round the camera
     // the city in a forest: broad-crowned street trees on every street, denser in the parks
     vegetation: { rules: [{ road: () => true, species: 'round', share: 0.9, other: 'round', radius: 34 }] },
     traffic: params.has('notraffic') ? false : { count: S.world.traffic, seed: 23, hd: S.world.trafficHd, mix: { pickup: 0.12, bus: 0.03, police: 0.02 }, area: { recycleRadius: DESK ? 360 : 280, spawnRadius: DESK ? 280 : 220 } },
@@ -295,7 +299,7 @@ async function boot() {
         world.update(0.016, cam.position);
         if (T) T.update = tu;
         await new Promise((r) => setTimeout(r, 25));
-        idle = St.stats.pending || St.stats.building ? 0 : idle + 1;
+        idle = St.stats.pending || St.stats.building || (world.storefronts && world.storefronts.busy) ? 0 : idle + 1;
       }
     },
     quiet() {
