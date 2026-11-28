@@ -117,6 +117,7 @@ expose state that changes through a function (`{ game: () => ({ mode, score }) }
 | A small place to start in: a road or a park corner | `countryRoad`, `parkCorner`, `groundCover` (world) | `const place = countryRoad({ physics }); scene.add(place.group)`; per frame `place.update(dt, camera.position, darkness)`; `applyPatches(ground.material, [groundCover({ paths: place.paths })])` | starters |
 | See a demo's earlier low-key grade | the demos' own flag | open `nyc-night/` or `miami-drive/` with `?look=low` (the default is the brighter two-temperature open look, the one the smoke look gate checks) | `samples/nyc-night/main.js` (`LOOK`) |
 | A whole city | `MapWorld` (world) | only for map-scale cities from baked OpenStreetMap data | `samples/nyc-night/main.js` |
+| City streets: cracked, sealed asphalt, gutters, kerbs, paved sidewalks, crosswalks as OSM maps them | `MapWorld` `street` (world, StreetStyle.js) | `new MapWorld({ ..., street: { preset: 'atlanta', lite: !desktop } })` ('atlanta' \| 'miami' \| 'nyc' \| 'default'; overrides per group); crossings, kerbs, entrances and shops come from a city.json baked since 2026-11 (`world.entrances`, `world.pois`) | `samples/atlanta-drive/main.js` |
 | Say what a building is (landmarks, crowns, cladding) | `MapWorld` (world) | `new MapWorld({ buildings: { landmarks: url, infer: true } })`: a `landmarks.json` of descriptors beside `city.json` (schema: the header of `src/world/BuildingDescriptors.js`); `infer` deduces the rest from the map's tags | `samples/atlanta-drive/main.js`, `samples/dev/buildings.js` |
 
 Everything else, layer by layer: [ENGINE.md](ENGINE.md). Every source file starts with a header documenting its API.
@@ -186,6 +187,10 @@ there:
 3. Remove or replace the page contract line if you do not use the repo's browser tests.
 
 ## What nobody has verified
+
+- The street styles (`MapWorld` `street`: Atlanta and Miami) were tuned from software-rendered stills at 1280x720;
+  no GPU frame time was measured for the road and sidewalk shaders, and nobody has driven or walked them on a phone.
+  The Miami gutter width and both cities' kerb joint spacing are estimates.
 
 - The balance pass (Night NYC, Miami and the starters' new light, bloom, haze, wet gloss and air particles) and
   `samples/atlanta-drive/` were tuned and checked from software-rendered stills (headless Chrome on SwiftShader,

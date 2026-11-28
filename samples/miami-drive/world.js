@@ -91,7 +91,7 @@ export function prepareMiamiData(data) {
 }
 
 /** MapWorld options for the tier (q = resolveQuality() settings). */
-export function miamiWorldOptions({ scene, renderer, map, q, timeOfDay, plugins, camera }) {
+export function miamiWorldOptions({ scene, renderer, map, q, timeOfDay, plugins, camera, street = false }) {
   const W = q.world;
   return {
     scene, renderer,
@@ -133,6 +133,7 @@ export function miamiWorldOptions({ scene, renderer, map, q, timeOfDay, plugins,
       cluster: { maxLights: 1024, zFar: 420, cutoff: q.lights.cutoff || 0 },
     } : undefined,
     water: q.postfx.gbuffer ? { refraction: true } : undefined,
+    street, // the engine's street style ('miami': concrete curb and gutter, pavers, continental crosswalks)
     physics: true,
     plugins,
   };

@@ -167,6 +167,7 @@ async function boot() {
   const mbld = params.get('bld') === 'engine' ? null : miamiBuildingsPlugin({ tier: Q.tier }); // the Miami buildings (buildings.js); ?bld=engine: the generic builder
   const world = new MapWorld(miamiWorldOptions({
     scene, renderer, map, q: { ...QS, world: { ...QS.world, traffic: flag('notraffic') ? 0 : QS.world.traffic } }, timeOfDay, plugins: [plugin, mbld], camera,
+    street: params.get('street') === '0' ? false : { preset: 'miami', lite: MOBILE }, // ?street=0: the engine's plain street
   }));
   engine.addSystem(world.system({ camera, loadWeight: 6 }), 'world');
   const W = {};

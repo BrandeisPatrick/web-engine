@@ -16,6 +16,11 @@
 //
 // Output coordinate frame: metres around CENTER, x = east, z = SOUTH (so Three.js -Z is north).
 // All coordinates rounded to 0.1 m. Consumer: engine/src/world/MapData.js + MapWorld.js.
+// Street details (two node-only Overpass jobs, `street` and `pois`, so a re-bake from an older cache keeps every other
+// array byte-identical): crossings [[x, z, style, tactile]] (crossingStyle: the node's or its crossing way's
+// crossing:markings / crossing / crossing_ref), kerbs [[x, z, kerb, tactile]], entrances [[x, z, main]], pois
+// [{ x, z, k, v, n?, a? }] (shop, amenity in POI_AMENITY, office, tourism; a: 1 = a building outline's centroid), and
+// buildings' `sd` (the year in start_date).
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -348,6 +353,56 @@ const MAJOR = new Set([...DRIVABLE].filter((c) => c !== 'service' && c !== 'busw
 const MINOR_KEEP = new Set(['pedestrian', 'footway', 'path', 'cycleway', 'track', 'steps']);
 const isYes = (v) => v != null && v !== 'no' && v !== '0' && v !== 'false';
 
+// ---------------------------------------------------------------- street details (crossings, kerbs, entrances, POIs)
+/** Amenity values baked as POIs (storefronts: what the ground floor is). */
+const POI_AMENITY = ['restaurant', 'cafe', 'bar', 'fast_food', 'pub', 'bank', 'pharmacy', 'clinic'];
+/**
+ * Crosswalk marking style code (city.json `crossings` [x, z, m, t]) from a crossing node's or crossing way's tags:
+ * 0 marked, style not given (the engine's default continental bars), 1 none (unmarked / no markings), 2 zebra
+ * (continental bars along the road), 3 ladder (bars between two transverse lines), 4 lines (two transverse lines),
+ * 5 dashes / dots, 6 surface (paving of another colour), 7 ladder:skewed. -1: nothing in the tags.
+ */
+export function crossingStyle(t) {
+  const m = t['crossing:markings'];
+  if (m) {
+    if (m === 'no') return 1;
+    if (m === 'ladder:skewed') return 7;
+    if (/^ladder/.test(m)) return 3;
+    if (/^zebra/.test(m)) return 2;
+    if (/^(dashes|dots|lines:dashed)/.test(m)) return 5;
+    if (/^lines/.test(m)) return 4;
+    if (m === 'surface' || m === 'pictograms') return 6;
+    return 0;
+  }
+  const c = t.crossing, ref = t.crossing_ref;
+  if (c === 'unmarked' || c === 'no' || c === 'informal') return 1;
+  if (ref === 'zebra' || c === 'zebra') return 2;
+  if (ref === 'ladder') return 3;
+  if (c === 'marked' || c === 'uncontrolled' || c === 'traffic_signals' || c === 'zebra') return 0;
+  return -1;
+}
+/** Kerb code (city.json `kerbs` [x, z, k, t]): 0 not given, 1 lowered, 2 flush, 3 raised, 4 rolled. */
+const KERB_CODE = { lowered: 1, flush: 2, no: 2, raised: 3, regular: 3, yes: 3, rolled: 4 };
+/** Tactile paving: 1 yes (any kind), 0 no, -1 not mapped. */
+const tactileCode = (v) => (v == null ? -1 : v === 'no' ? 0 : 1);
+/** POI of a node / outline: { k: 'shop' | 'amenity' | 'office' | 'tourism', v, n? } or null (keys in that order). */
+function poiOf(t) {
+  let k = null;
+  if (t.shop && t.shop !== 'no') k = 'shop';
+  else if (POI_AMENITY.includes(t.amenity)) k = 'amenity';
+  else if (t.office && t.office !== 'no') k = 'office';
+  else if (t.tourism && t.tourism !== 'no') k = 'tourism';
+  if (!k) return null;
+  const o = { x: 0, z: 0, k, v: t[k] };
+  if (t.name) o.n = t.name;
+  return o;
+}
+/** First four-digit year of an OSM start_date ("1926", "1926-05", "~1890", "C19" -> null). */
+function startYear(v) {
+  const m = v != null && String(v).match(/(^|[^0-9])(1[5-9]\d\d|20\d\d)([^0-9]|$)/);
+  return m ? +m[2] : null;
+}
+
 // ---------------------------------------------------------------- multipolygon assembly
 function joinRings(segs) { // segs: arrays of [x,z]; returns closed rings (without repeated last point)
   const rings = [];
@@ -498,6 +553,10 @@ export async function bakeMap(opts = {}) {
     ['green', `(way["leisure"~"^(park|garden|playground|pitch|dog_park|common)$"](${bbStr(CITY_BB)});relation["leisure"~"^(park|garden)$"](${bbStr(CITY_BB)});way["landuse"~"^(grass|recreation_ground|village_green|forest|flowerbed|meadow)$"](${bbStr(CITY_BB)});way["natural"~"^(wood|scrub|grassland)$"](${bbStr(CITY_BB)}););out body geom;`],
     ['rail', `(way["railway"~"^(rail|light_rail|tram|narrow_gauge|funicular|subway)$"](${bbStr(CITY_BB)}););out body geom;`],
     ['parking', `(way["amenity"="parking"](${bbStr(CITY_BB)});relation["amenity"="parking"](${bbStr(CITY_BB)});way["place"="square"](${bbStr(CITY_BB)}););out body geom;`],
+    // street details (nodes only, so no earlier output can change): crossings with their markings, kerbs and tactile
+    // paving, building entrances; then shops / amenities / offices / tourism for storefronts
+    ['street', `(node["highway"="crossing"](${bbStr(CITY_BB)});node["kerb"](${bbStr(CITY_BB)});node["barrier"="kerb"](${bbStr(CITY_BB)});node["tactile_paving"](${bbStr(CITY_BB)});node["entrance"](${bbStr(CITY_BB)}););out body;`],
+    ['pois', `(node["shop"](${bbStr(CITY_BB)});node["amenity"~"^(${POI_AMENITY.join('|')})$"](${bbStr(CITY_BB)});node["office"](${bbStr(CITY_BB)});node["tourism"](${bbStr(CITY_BB)}););out body;`],
   ];
   if (opts.dryRun) {
     console.log(`  centre ${CENTER.lat}, ${CENTER.lon}  city ${SIZE} m  outer ${OUTER} m  bridge ext east ${BRIDGE_EXT.east} north ${BRIDGE_EXT.north} m${KEEP_OUTLINES > 0 ? `  keep outlines under ${KEEP_OUTLINES} part cover` : ''}`);
@@ -528,6 +587,7 @@ export async function bakeMap(opts = {}) {
     bounds: { minX: -H, maxX: H, minZ: -H, maxZ: H },
     buildings: [], roads: [], water: [], land: [], piers: [], parks: [], parking: [], plazas: [], rail: [],
     trees: [], signals: [], lamps: [],
+    crossings: [], kerbs: [], entrances: [], pois: [],
   };
 
   // ---------- buildings & parts
@@ -603,6 +663,7 @@ export async function bakeMap(opts = {}) {
     const rc = t['roof:colour']; if (rc) o.rc = rc;
     if (parent) o.part = 1;
     if (KEEP_IDS && b.e && b.e.id != null) o.id = String(b.e.type || 'way')[0] + b.e.id; // opt-in (--ids): landmarks.json match.osm
+    const sd = startYear(t.start_date || (parent && parent.t.start_date)); if (sd) o.sd = sd; // year built
     out.buildings.push(o);
   };
   // --keep-outlines: where the mapper drew parts only for a detail (a dome, a tower, an awning), dropping the outline
@@ -704,6 +765,51 @@ export async function bakeMap(opts = {}) {
     else if (e.tags.natural === 'tree') out.trees.push([r1(x), r1(z)]);
   }
   console.log(`  points: ${out.signals.length} signals, ${out.lamps.length} lamps, ${out.trees.length} trees`);
+
+  // ---------- street details: crossings (the node where a footway crosses a carriageway, with its marking style),
+  // kerbs and tactile paving, entrances, shops / amenities / offices / tourism (nodes, and building outlines tagged so)
+  {
+    const nodeTags = new Map(), nodeAt = new Map();
+    for (const e of elements) if (e.type === 'node' && e.tags) { nodeTags.set(e.id, e.tags); nodeAt.set(e.id, [e.lat, e.lon]); }
+    // carriageway nodes, and crossing ways (footway / cycleway / path = crossing) whose nodes they share
+    const carriage = new Set();
+    for (const w of roadWays) if (DRIVABLE.has(w.tags.highway) && w.nodes) for (const id of w.nodes) carriage.add(id);
+    const cross = new Map(); // node id -> { lat, lon, m, t }
+    const addCross = (id, lat, lon, tags, wayTags) => {
+      let m = crossingStyle(tags || {});
+      if (m < 0 && wayTags) m = crossingStyle(wayTags);
+      const t = tactileCode((tags && tags.tactile_paving) ?? (wayTags && wayTags.tactile_paving));
+      const prev = cross.get(id);
+      if (prev && prev.m >= 0) return;
+      cross.set(id, { lat, lon, m, t });
+    };
+    for (const w of roadWays) {
+      const t = w.tags;
+      if (!(t.footway === 'crossing' || t.cycleway === 'crossing' || t.path === 'crossing' || (t.highway === 'footway' && t.crossing))) continue;
+      if (!w.nodes || !w.geometry || w.nodes.length !== w.geometry.length) continue;
+      w.nodes.forEach((id, i) => { if (carriage.has(id) && w.geometry[i]) addCross(id, w.geometry[i].lat, w.geometry[i].lon, nodeTags.get(id), t); });
+    }
+    for (const [id, tags] of nodeTags) if (tags.highway === 'crossing') { const [lat, lon] = nodeAt.get(id); addCross(id, lat, lon, tags, null); }
+    for (const c of cross.values()) {
+      const [x, z] = proj(c.lat, c.lon);
+      if (inRect(x, z, CITY)) out.crossings.push([r1(x), r1(z), Math.max(0, c.m), c.t]);
+    }
+    for (const [id, t] of nodeTags) {
+      const [lat, lon] = nodeAt.get(id), [x, z] = proj(lat, lon);
+      if (!inRect(x, z, CITY)) continue;
+      if ((t.kerb || t.barrier === 'kerb' || t.tactile_paving) && t.highway !== 'crossing') out.kerbs.push([r1(x), r1(z), KERB_CODE[t.kerb] || 0, tactileCode(t.tactile_paving)]);
+      if (t.entrance && t.entrance !== 'no') out.entrances.push([r1(x), r1(z), t.entrance === 'main' ? 1 : 0]);
+      const poi = poiOf(t);
+      if (poi) { poi.x = r1(x); poi.z = r1(z); out.pois.push(poi); }
+    }
+    // the building outlines tagged as a shop / amenity / office / hotel: a POI at the centroid (a: 1, an area)
+    for (const b of bOutlines) {
+      const poi = poiOf(b.t);
+      if (poi) { poi.x = r1(b.c[0]); poi.z = r1(b.c[1]); poi.a = 1; out.pois.push(poi); }
+    }
+    const styles = [0, 0, 0, 0, 0, 0, 0, 0]; for (const c of out.crossings) styles[c[2]]++;
+    console.log(`  street: ${out.crossings.length} crossings (style 0..7: ${styles.join(' ')}), ${out.kerbs.length} kerbs, ${out.entrances.length} entrances, ${out.pois.length} pois`);
+  }
 
   // ---------- areas
   const polyOut = (e, tol, minA, rect = CITY) => {

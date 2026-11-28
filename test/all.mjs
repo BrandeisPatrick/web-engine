@@ -22,6 +22,9 @@ const SUITES = [
   { file: 'car-sim.mjs' },
   { file: 'world-build.mjs', shim: true },
   { file: 'world-lights.mjs', shim: true },
+  // world: street styles (StreetStyle.js): presets, the road material unchanged when off, kerb / throats / aSt, junction
+  // box drop, crosswalk codes, OSM crossings on arms and mid-block, the bake's crossing tags
+  { file: 'street-style.mjs', shim: true },
   // world: per-building descriptors (landmarks.json): schema, matching, every archetype / crown / plan builds, inference
   // from OSM tags, MapWorld; buildings without a descriptor pinned to what the generic builder made before
   { file: 'building-descriptors.mjs', shim: true },
