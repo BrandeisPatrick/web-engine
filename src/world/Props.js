@@ -155,8 +155,8 @@ export class Props {
     for (const p of this._sigPolePts || []) { this.grid.add(p[0], p[1]); this.poleGrid.add(p[0], p[1]); }
     this.buildParkedCars();
     this.buildFeatureLamps();
-    this.buildPedLights();
     this.buildStreetFurniture();
+    this.buildPedLights(); // after the kerb furniture: the lanterns take the gaps, the benches and hydrants keep their spots
     this.buildFrontage();
     this.buildUtilityPoles();
     this.buildPlazaFurniture();
@@ -290,7 +290,7 @@ export class Props {
           if (di < ri + 2) continue;
           const [x, z, dx, dz] = samplePolyline(R.pts, R.pp, s);
           const off = st.hw + Math.min(PL.offset, st.sidewalk * 0.4), px = x - dz * off * side, pz = z + dx * off * side;
-          if (!this.spot(px, pz, 0.4, 2.2, false) || (this.treeGrid && this.treeGrid.near(px, pz, 2.0))) continue;
+          if (!this.spot(px, pz, 0.4, 1.2, false) || (this.treeGrid && this.treeGrid.near(px, pz, 2.0))) continue;
           if (this.raster && this.raster.any(px, pz, 0.3, RBIT.ROAD | RBIT.SERVICE)) continue;
           const y = this.baseY(px, pz);
           this.F.add(PL.style, px, y, pz, yawX(dz * side, -dx * side));

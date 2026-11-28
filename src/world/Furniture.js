@@ -55,7 +55,7 @@ export const FM = {
   chalkText: { c: [0.55, 0.56, 0.52], rough: 0.8, metal: 0 },
   potGrey: { c: [0.13, 0.13, 0.135], rough: 0.55, metal: 0.05, tex: 'stone' },
   teak: { c: [0.32, 0.2, 0.1], rough: 0.7, metal: 0, tex: 'slat' },
-  castBlack: { c: [0.02, 0.021, 0.02], rough: 0.5, metal: 0.55, tex: 'iron' },
+  castBlack: { c: [0.02, 0.021, 0.02], rough: 0.5, metal: 0.55, tex: 'powder' },
   lanternGlass: { c: [0.95, 0.86, 0.68], rough: 0.2, metal: 0, emit: 0.6 },
 };
 
@@ -154,16 +154,18 @@ export function getFurnitureAtlas(size = 1024) {
   };
   const n4 = noise(4), n8 = noise(8), n16 = noise(16), n32 = noise(32), n64 = noise(64), n128 = noise(Math.min(128, T / 2));
   const fbm = (u, v) => 0.5 * n8(u, v) + 0.3 * n16(u, v) + 0.2 * n32(u, v);
+  const rain = noise(40, 2), rain2 = noise(16, 3); // dirt streaks run down (v is height on poles and side faces)
+  const streak = (u, v) => ss(0.5, 0.85, rain(u, v)) * (0.5 + 0.5 * rain2(u, v));
   // 0 painted steel: orange peel, scuffs, chips to dark primer / steel (recessed), grime in the low noise
   put(0, (u, v) => {
-    const f = fbm(u, v), chip = ss(0.69, 0.72, f * 0.85 + n64(u, v) * 0.15), peel = n128(u, v) - 0.5;
-    return [1 + 0.05 * peel - 0.1 * ss(0.45, 0.2, n4(u, v)), 0.06 * (n16(u, v) - 0.5) + 0.12 * chip, chip, 0.62 - 0.32 * chip + 0.04 * peel];
+    const f = fbm(u, v), chip = ss(0.66, 0.69, f * 0.85 + n64(u, v) * 0.15), peel = n128(u, v) - 0.5;
+    return [1 + 0.05 * peel - 0.14 * ss(0.45, 0.2, n4(u, v)) - 0.22 * streak(u, v), 0.06 * (n16(u, v) - 0.5) + 0.12 * chip + 0.1 * streak(u, v), chip, 0.62 - 0.32 * chip + 0.04 * peel];
   });
   // 1 galvanised: spangle crystals of different brightness, patches of white rust
-  { const sp = cells(14); put(1, (u, v) => { const [, val, e] = sp(u, v), wr = ss(0.68, 0.76, fbm(u, v)); return [0.86 + 0.28 * val - 0.12 * ss(0.06, 0, e), 0.18 * (val - 0.5), wr * 0.75, 0.5 + 0.06 * val + 0.1 * wr]; }); }
+  { const sp = cells(14); put(1, (u, v) => { const [, val, e] = sp(u, v), wr = ss(0.68, 0.76, fbm(u, v)); return [0.86 + 0.28 * val - 0.12 * ss(0.06, 0, e) - 0.2 * streak(u, v), 0.18 * (val - 0.5), wr * 0.75, 0.5 + 0.06 * val + 0.1 * wr]; }); }
   // 2 cast iron: pitted, rust in the hollows
   put(2, (u, v) => {
-    const pit = ss(0.62, 0.8, n128(u, v)) * ss(0.4, 0.7, n32(u, v)), rust = ss(0.5, 0.68, fbm(u, v) * 0.8 + pit * 0.3);
+    const pit = ss(0.62, 0.8, n128(u, v)) * ss(0.4, 0.7, n32(u, v)), rust = ss(0.6, 0.74, fbm(u, v) * 0.8 + pit * 0.3) * 0.85;
     return [0.82 + 0.3 * n16(u, v) - 0.25 * pit, 0.12 * pit + 0.08 * (n64(u, v) - 0.5), rust, 0.55 + 0.25 * (n64(u, v) - 0.5) - 0.35 * pit];
   });
   // 3 wood slats: grain lines along u, knots, weathered grey patches
@@ -188,8 +190,8 @@ export function getFurnitureAtlas(size = 1024) {
   put(7, (u, v) => { const s = n128(u, v); return [0.97 + 0.06 * s, 0.06 * (s - 0.5), 0, 0.5 + 0.06 * s]; });
   // 8 powder-coated steel: fine grain, a few chips and scratches to bare steel
   put(8, (u, v) => {
-    const s = n128(u, v), chip = ss(0.76, 0.79, fbm(u, v) * 0.8 + n64(u, v) * 0.2), scr = ss(0.035, 0.0, Math.abs(n16(u * 0.5, v * 4) - 0.5)) * ss(0.55, 0.7, n8(u, v));
-    return [0.97 + 0.07 * s - 0.08 * ss(0.4, 0.15, n4(u, v)), 0.08 * (s - 0.5) + 0.1 * chip, Math.max(chip, scr * 0.8), 0.58 + 0.05 * s - 0.28 * chip];
+    const s = n128(u, v), chip = ss(0.72, 0.75, fbm(u, v) * 0.8 + n64(u, v) * 0.2), scr = ss(0.035, 0.0, Math.abs(n16(u * 0.5, v * 4) - 0.5)) * ss(0.55, 0.7, n8(u, v));
+    return [0.97 + 0.07 * s - 0.14 * ss(0.4, 0.15, n4(u, v)) - 0.25 * streak(u, v), 0.08 * (s - 0.5) + 0.1 * chip + 0.1 * streak(u, v), Math.max(chip, scr * 0.8), 0.58 + 0.05 * s - 0.28 * chip];
   });
   // 9 stone / cast concrete pot: speckle
   put(9, (u, v) => { const s = n128(u, v), m = n32(u, v); return [0.86 + 0.28 * s * s + 0.1 * (m - 0.5), 0.12 * (s - 0.5), 0, 0.5 + 0.2 * (s - 0.5)]; });
@@ -655,7 +657,7 @@ float furnNoise( vec3 p ) { vec3 i = floor( p ), f = fract( p ); f = f * f * ( 3
     mix( mix( furnHash( i + vec3( 0, 0, 1 ) ), furnHash( i + vec3( 1, 0, 1 ) ), f.x ), mix( furnHash( i + vec3( 0, 1, 1 ) ), furnHash( i + vec3( 1, 1, 1 ) ), f.x ), f.y ), f.z ); }
 vec3 furnBump( vec3 n, float h, vec3 sx, vec3 sy, float fd ) { vec2 dh = vec2( dFdx( h ), dFdy( h ) );
   vec3 r1 = cross( sy, n ), r2 = cross( n, sx ); float det = dot( sx, r1 ) * fd;
-  return normalize( abs( det ) * n - sign( det ) * ( dh.x * r1 + dh.y * r2 ) ); }`)
+  vec3 b = abs( det ) * n - sign( det ) * ( dh.x * r1 + dh.y * r2 ); return dot( b, b ) > 1e-20 ? normalize( b ) : n; }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 int furnId = int( vFUv.z + 0.5 ) - 1;
 vec4 furnT = vec4( 0.5, 0.5, 0.0, 0.5 ); float furnGrime = 0.0;
@@ -664,7 +666,7 @@ if ( furnId >= 0 ) {
   furnT = textureGrad( tFurnAtlas, ( cell + 0.0078125 + fract( vFUv.xy ) * 0.984375 ) * 0.25, gx * 0.246, gy * 0.246 );
   diffuseColor.rgb *= furnT.r * 2.0;
   diffuseColor.rgb = mix( diffuseColor.rgb, FURN_UNDER[ furnId ].rgb, furnT.b );
-  furnGrime = ( 1.0 - smoothstep( 0.0, 0.42, vFObj.y ) ) * ( 0.45 + 0.55 * furnNoise( vFObj * vec3( 9.0, 22.0, 9.0 ) ) ) * 0.55;
+  furnGrime = ( 1.0 - smoothstep( 0.0, 0.5, vFObj.y ) ) * ( 0.45 + 0.55 * furnNoise( vFObj * vec3( 9.0, 22.0, 9.0 ) ) ) * 0.7;
   diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.045, 0.04, 0.032 ), furnGrime );
 }`)
       .replace('float roughnessFactor = vSurf.x;', `float roughnessFactor = vSurf.x;

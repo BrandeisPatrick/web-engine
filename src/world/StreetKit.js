@@ -4,7 +4,8 @@
 //   set into the road     manhole covers (a scanned cover + two cast-iron designs, some in a darker saw-cut patch ring),
 //                         steel road plates on ramped cold patch, valve boxes, catch-basin grates in the gutter before
 //                         each corner (the engine's flat manhole / drain decals are hidden: Props.hideDecals)
-//   set into the sidewalk vault doors and hatch plates along commercial frontage, valve boxes by the kerb, and a pit
+//   set into the sidewalk vault doors and hatch plates along commercial frontage, valve boxes by the kerb, area drains
+//                         and pull-box lids out on plazas, and a pit
 //                         or bed under every sidewalk tree, by city: cast-iron grates, open soil, cobbles (NYC), mulch
 //                         beds of at least 40 sq ft in a granite curb (Atlanta SPI-1: grates prohibited), crushed-shell
 //                         and soil pits (Miami)
@@ -15,7 +16,8 @@
 // Kerb stones are not drawn here (RoadNetwork owns the kerb).
 //
 // Draw calls: ONE BatchedMesh (props at two LODs + unit flat pieces: discs, rects, rings, plates, pit frames, all
-// instances) and ONE InstancedMesh of contact shadows. Nothing casts into the shadow maps: the blobs ground the props.
+// instances) and ONE InstancedMesh of contact shadows that ground the props; on desktop the batch also casts into the
+// sun's shadow maps (`castShadow`).
 // Streaming: placement runs once for the whole map (records in 64 m cells, colliders are global); only the cells within
 // `radius` of the camera are instances in the batch, added and removed as the camera moves (a budget per frame, all at
 // once on the first update or `update(pos, true)`). Inside the window, per-instance distance culling and the prop LOD
@@ -36,17 +38,18 @@ import { mulberry32 } from './geom.js';
 
 /**
  * City presets. Probabilities are per chance (corner, stretch, tree); steps in metres.
- * pits: weighted tree-pit kinds ('grate' | 'soil' | 'cobble' | 'mulch' | 'shell'); mulchTint / shellTint: instance
+ * pits: weighted tree-pit kinds ('grate' | 'soil' | 'cobble' | 'mulch' | 'shell'); mulchTint / shellTint / curbTint: instance
  * colours of the soil texture; cans: kinds ('can' | 'can_rust') and the chance per corner; piles: garbage-bag piles
  * per stretch (0 = none); vaults / hatches / walkValves: sidewalk insets per stretch on commercial streets;
- * hideMeters: thin the engine's parking meters to this share (0 = keep all).
+ * hideMeters: thin the engine's parking meters to this share (0 = keep all); plaza: chance per stretch of an area drain /
+ * pull-box lid / valve box out on paving that runs on past the sidewalk.
  */
 export const STREETKIT_STYLES = {
   generic: {
     manholeStep: [30, 40], manholeScan: 0.45, mhGrid: 0.55, patchRing: 0.55, valveStep: [25, 35], plates: 0.3,
     grates: 0.65, vaults: 0.12, hatches: 0.18, walkValves: 0.25, pits: [['soil', 0.6], ['grate', 0.4]],
-    mulchTint: [1.7, 1.1, 0.72], shellTint: [2.6, 2.45, 2.1], bedCurb: false, bed: [1.7, 1.15],
-    cans: [['can', 0.8], ['can_rust', 0.2]], canChance: 0.45, piles: 0, barriers: 0.85, boxes: 0.6, hideMeters: 0,
+    mulchTint: [3.4, 2.1, 1.25], shellTint: [4.2, 4.8, 6.0], curbTint: [2.2, 2.15, 2.05], bedCurb: false, bed: [1.7, 1.15],
+    cans: [['can', 0.8], ['can_rust', 0.2]], canChance: 0.45, piles: 0, barriers: 0.85, boxes: 0.6, hideMeters: 0, plaza: 0.5,
     hydrants: [['hydrant', 0.6], ['hydrant_aged', 0.4]],
   },
   nyc: {
@@ -343,6 +346,7 @@ function proceduralAtlas() {
  * @param {number} [o.seed=20261111]
  * @param {number} [o.radius]  streaming window (m; default 420 desktop / 260 mobile: past the props' 170 / 95 m cull)
  * @param {number} [o.budget=600]  instances added or removed per update while the window moves
+ * @param {boolean} [o.castShadow]  the batch casts into the shadow maps (default: desktop)
  * @param {boolean} [o.hideEngine=true]  hide the engine's hydrants / bins (when scanned props replace them) and its
  *        manhole / drain decals
  * @returns {Promise<StreetKitHandle|null>}
@@ -484,6 +488,18 @@ export async function buildStreetKit(o) {
           if (sw(p.x, p.z) && !busy(p.x, p.z, 0.4)) { flat('valve', p.x, p.z, WALK_LIFT, R() * 6.28, 0.12, 0.12); counts.valves++; }
         }
       }
+      // plazas (paving that runs on past the sidewalk, away from the buildings): area drains, pull-box lids, valve boxes
+      if (ST.plaza > 0 && commercial) for (let s = 6 + R() * 10; s < L - 6; s += 9 + R() * 9) {
+        if (R() > ST.plaza || nearInt(Rd, s, 2)) continue;
+        const p = along(Rd, s, side * (hw + swW + 1.5 + R() * 9));
+        if (!sw(p.x, p.z) || isRoad(p.x, p.z) || busy(p.x, p.z, 1.2)) continue;
+        if ([[1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2]].some(([a, b]) => !sw(p.x + a, p.z + b) || isBld(p.x + a, p.z + b))) continue;
+        const r = R(), yaw = yawAlong(p.dx, p.dz);
+        if (r < 0.45) { flat('grate', p.x, p.z, WALK_LIFT, yaw, 0.6, 0.6); counts.grates++; }
+        else if (r < 0.8) { flat('hatch', p.x, p.z, WALK_LIFT, yaw, 0.55, 0.85); counts.hatches++; }
+        else { flat('valve', p.x, p.z, WALK_LIFT, R() * 6.28, 0.13, 0.13); counts.valves++; }
+        mine.add(p.x, p.z);
+      }
       // garbage at the kerb: black and clear bags in a heap, now and then a crate or flattened cardboard
       if (ST.piles > 0 && hasProp('bag') && (commercial || st.base === 'residential')) for (let s = desk ? 10 + R() * 24 : 12 + R() * 30; s < L - 10; s += (desk ? 18 : 26) + R() * (desk ? 30 : 40)) {
         if (R() > ST.piles * (desk ? 1 : 0.4) || nearInt(Rd, s, 4)) continue;
@@ -554,7 +570,8 @@ export async function buildStreetKit(o) {
     else {
       const tint = k === 'mulch' ? ST.mulchTint : k === 'shell' ? ST.shellTint : null;
       flat('soil', x, z, WALK_LIFT + (ST.bedCurb ? 0.012 : 0), yaw, len, wid, tint ? { tint } : {});
-      flat(frameKey(ST.bedCurb && k !== 'soil' ? 'curb' : 'pit', len, wid), x, z, WALK_LIFT, yaw, 1, 1);
+      const curb = ST.bedCurb && k !== 'soil';
+      flat(frameKey(curb ? 'curb' : 'pit', len, wid), x, z, WALK_LIFT, yaw, 1, 1, curb ? { tint: ST.curbTint } : {});
     }
     counts.pits++; spots.pits.push([x, z]);
   }
@@ -657,7 +674,7 @@ export async function buildStreetKit(o) {
   for (const g of Object.values(srcGeo)) g.dispose(); // the batch holds its own copy
   for (const g of Object.values(geo)) g.dispose();
   bm.perObjectFrustumCulled = true; bm.sortObjects = false; bm.frustumCulled = false;
-  bm.castShadow = false; bm.receiveShadow = true;
+  bm.castShadow = o.castShadow ?? desk; bm.receiveShadow = true; // daylight: the props throw sun shadows too (desktop)
   scene.add(bm);
   kit.mesh = bm; kit.material = mat;
 
