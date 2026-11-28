@@ -211,7 +211,8 @@ there:
 - The people's normal / roughness maps, bigger faces, 22 avatars, clip library, face (blinks, look-at, jaw) and crowd
   behaviours (walk styles, stops, kerb waiting, phones, pairs, passing side by side) were checked in Node tests and
   software-rendered stills; no GPU frame time was measured (the crowd's CPU per frame was, in Node: about equal to
-  before for 16 people), and nobody has watched a blink or a glance in motion. The phone's grip was placed by eye.
+  before for 16 people), and nobody has watched a blink or a glance in motion. The phone's grip was fitted to where the
+  clips hold the right hand, not checked in motion; the 14 later avatars load after the start (an upload hitch unmeasured).
 - The people (the walker of starter-walk, the pedestrians) were checked in stills from software rendering: poses of the
   idle, the walk, the run and their blend, light, contact shadows. Nobody has watched them move or seen them on a GPU.
 - Neither starter has been run on a real phone; the mobile tier was checked only through `?quality=mobile`.
