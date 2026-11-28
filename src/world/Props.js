@@ -21,19 +21,28 @@
 //   streets.boulevard(name, road)   car-free kerbs (no parked cars / meters / cleaning signs), dense furniture + cafés
 //   streets.promenade(name, road)   dense bins / bollards / benches
 //   streets.utilityPoles(name, road) false = wiring underground on that residential street (default true)
+//   streets.treeSpacing             { road, step = 9.1, offset = 1.0 } street trees on BOTH sides of the matching roads at
+//                                   most `step` m apart (e.g. Atlanta SPI-1: 30 ft), `offset` m behind the kerb
+//   streets.pedLights               { road, style = 'acorn', step = 18.3, offset = 0.7 } pedestrian lamps on the matching
+//                                   roads, halfway between that side's street trees when it has them (SPI-1 "Type C": at
+//                                   most 60 ft apart), else every `step` m
+//   (data) hydrants / busStops      OSM points ([x, z] in world metres) when the map has them: hydrants and bus shelters go
+//                                   there first, the rules fill in the rest
 //   signStyle                       Furniture.js buildSignAtlas style (posters, manhole text, blade colours)
 //   treeRules / treeMix             Vegetation.js species rules / mixes
 //   lights                          { clustered: ClusteredLights, clusteredRange = 220, clusteredFade = 30 } lamp lights
 //                                   in a cluster list (NearestLights mode 'clustered'); default: the 8-PointLight pool
+// After build(): hideFurniture(types, filter?) / hideDecals(kinds) hide placed furniture instances (colliders kept) and
+// road decals for a layer that draws its own (world/StreetKit.js); each returns what it hid.
 import * as THREE from 'three';
 import { RBIT, samplePolyline } from './RoadNetwork.js';
 import { pointInPoly, ringBounds, signedArea, mulberry32, hashStr, clamp } from './geom.js';
 import { buildTreeMeshes } from './Vegetation.js';
 import { NearestLights } from '../render/NearestLights.js';
-import { makeVehicleGeometry, VEHICLE_SPECS, pickVehicleColor, createVehicleMaterial, PartBuilder } from './Vehicles.js';
+import { makeVehicleGeometry, VEHICLE_SPECS, pickVehicleColor, createVehicleMaterial } from './Vehicles.js';
 import {
   FURNITURE_META, makeFurnitureGeometry, makeShelterGlassGeometry, makePanelGeometry, makeDecalGeometry,
-  createFurnitureMaterial, createPanelMaterial, createShelterGlassMaterial, buildSignAtlas,
+  createFurnitureMaterial, createPanelMaterial, createShelterGlassMaterial, buildSignAtlas, FurnBuilder,
 } from './Furniture.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _e = new THREE.Euler();
@@ -80,7 +89,7 @@ const CULL = {
   cobra: 800, cobraRes: 650, pathOfGold: 700, doubleGlobe: 600, acorn: 400, mastPole: 700, mastArm: 700, pedPole: 550,
   sigHead: 480, pedHead: 260, signPost: 380, hydrant: 220, bollard: 200, trashCan: 230, bench: 230, bikeRack: 170,
   newsBox: 190, mailbox: 220, meter: 160, shelter: 480, utilityPole: 1000, utilityPoleTx: 1000, planter: 260,
-  aframe: 150, cafeSet: 180, pot: 200,
+  aframe: 150, cafeSet: 180, pot: 200, lantern: 320,
 };
 const CHAIR_COLS = [0x1d4d3a, 0x161616, 0x8a1c1c, 0x2a3f6b, 0x7a7d80, 0x4b3621];
 const BOARD_COLS = [0x1b1b1b, 0x5a3a22, 0x24452f, 0x7a1f1f, 0x1f3354];
@@ -112,6 +121,8 @@ export class Props {
       lampStyle: typeof S.lampStyle === 'function' ? S.lampStyle : () => null,
       featureLamps: (S.featureLamps || []).filter((f) => f && f.road && f.style),
       boulevard: roadRule(S.boulevard, false), promenade: roadRule(S.promenade, false), utilityPoles: roadRule(S.utilityPoles, true),
+      treeSpacing: S.treeSpacing && S.treeSpacing.road ? { step: 9.1, offset: 1.0, ...S.treeSpacing, match: roadRule(S.treeSpacing.road, false) } : null,
+      pedLights: S.pedLights && S.pedLights.road ? { style: 'acorn', step: 18.3, offset: 0.7, ...S.pedLights, match: roadRule(S.pedLights.road, false) } : null,
     };
     this.signStyle = signStyle; this.treeRules = treeRules; this.treeMix = treeMix;
     this.lightOpts = lights && lights.clustered ? lights : null;
@@ -144,6 +155,7 @@ export class Props {
     for (const p of this._sigPolePts || []) { this.grid.add(p[0], p[1]); this.poleGrid.add(p[0], p[1]); }
     this.buildParkedCars();
     this.buildFeatureLamps();
+    this.buildPedLights();
     this.buildStreetFurniture();
     this.buildFrontage();
     this.buildUtilityPoles();
@@ -252,6 +264,45 @@ export class Props {
       }
     }
     this.counts.lamps += n; this.counts.lampStyles[style] = (this.counts.lampStyles[style] || 0) + n;
+  }
+
+  /** Pedestrian lamps (streets.pedLights): halfway between the spacing rule's street trees, else every `step` m. */
+  buildPedLights() {
+    const PL = this.streets.pedLights;
+    if (!PL) return;
+    const meta = FURNITURE_META[PL.style] || FURNITURE_META.acorn;
+    let n = 0;
+    for (const R of this.net.list) {
+      const st = R.st;
+      if (R.filler || R.bridge || st.minor || !st.sidewalk || !PL.match(R.name || '', R)) continue;
+      const trees = this._treeS && this._treeS.get(R);
+      for (const side of [-1, 1]) {
+        const ts = trees ? trees[side] : null, at = [];
+        if (ts && ts.length > 1) { // between every other pair of trees (or every pair when they stand far apart): <= step
+          for (let i = 0; i + 1 < ts.length; i++) {
+            const gap = ts[i + 1] - ts[i];
+            if (gap > PL.step * 1.6) for (let s = ts[i] + PL.step / 2; s < ts[i + 1] - 2; s += PL.step) at.push(s);
+            else if (gap > PL.step * 0.9 || i % 2 === (side > 0 ? 0 : 1)) at.push((ts[i] + ts[i + 1]) / 2);
+          }
+        } else for (let s = side > 0 ? 6 : 6 + PL.step / 2; s < R.pp.L - 3; s += PL.step) at.push(s);
+        for (const s of at) {
+          const [di, ri] = distToInt(R.ints, s);
+          if (di < ri + 2) continue;
+          const [x, z, dx, dz] = samplePolyline(R.pts, R.pp, s);
+          const off = st.hw + Math.min(PL.offset, st.sidewalk * 0.4), px = x - dz * off * side, pz = z + dx * off * side;
+          if (!this.spot(px, pz, 0.4, 2.2, false) || (this.treeGrid && this.treeGrid.near(px, pz, 2.0))) continue;
+          if (this.raster && this.raster.any(px, pz, 0.3, RBIT.ROAD | RBIT.SERVICE)) continue;
+          const y = this.baseY(px, pz);
+          this.F.add(PL.style, px, y, pz, yawX(dz * side, -dx * side));
+          this.lampHeads.push([px, y + meta.light[1], pz]);
+          this.grid.add(px, pz);
+          this.colliders.add(px - 0.2, y - 0.2, px + 0.2, y + meta.light[1], pz - 0.2, pz + 0.2, 3);
+          n++;
+        }
+      }
+    }
+    this.counts.pedLights = n; this.counts.lamps += n;
+    if (n) this.counts.lampStyles[PL.style] = (this.counts.lampStyles[PL.style] || 0) + n;
   }
 
   // -------------------------------------------------------------- traffic signals
@@ -413,10 +464,27 @@ export class Props {
       return true;
     };
     for (const p of this.data.trees || []) if (p) tryAdd(p[0], p[1], 0.8 + rnd() * 0.5, 2.5, 'osm', { road: null });
-    // street trees
+    // street trees: the spacing rule's roads first (every `step` m on both sides), then the probabilistic rows
+    const TS = this.streets.treeSpacing;
+    this._treeS = new Map(); // road -> { [-1]: [s...], [1]: [s...] } of the spacing rule's trees (pedestrian lights go between)
+    if (TS) for (const R of this.net.list) {
+      const st = R.st;
+      if (R.filler || R.bridge || st.minor || st.sidewalk < 2.0 || !TS.match(R.name || '', R)) continue;
+      const rec = { '-1': [], 1: [] };
+      for (const side of [-1, 1]) {
+        for (let s = 4 + rnd() * 3; s < R.pp.L - 3; s += TS.step * (0.92 + rnd() * 0.08)) {
+          const [di, ri] = distToInt(R.ints, s);
+          if (di < ri + 4) continue;
+          const [x, z, dx, dz] = samplePolyline(R.pts, R.pp, s);
+          const off = st.hw + Math.min(TS.offset, st.sidewalk * 0.45);
+          if (tryAdd(x - dz * off * side, z + dx * off * side, 0.7 + rnd() * 0.4, 3.5, 'street', { road: R.name || R.n || null, cls: st.base, side, dx, dz })) rec[side].push(s);
+        }
+      }
+      this._treeS.set(R, rec);
+    }
     for (const R of this.net.list) {
       const st = R.st;
-      if (R.filler || R.bridge || st.minor || st.sidewalk < 2.5) continue;
+      if (R.filler || R.bridge || st.minor || st.sidewalk < 2.5 || this._treeS.has(R)) continue;
       const prob = { residential: 0.85, living_street: 0.8, tertiary: 0.7, unclassified: 0.7, secondary: 0.55, primary: 0.4, trunk: 0.3 }[st.base] ?? 0;
       if (!prob) continue;
       for (const side of [-1, 1]) {
@@ -580,6 +648,31 @@ export class Props {
     const shelters = [], speeds = [];
     const toRoadYaw = (p, side) => yawNegZ(side * p.dz, -side * p.dx);   // local -Z toward the carriageway
     const awayYaw = (p, side) => yawNegZ(-side * p.dz, side * p.dx);     // local -Z toward the buildings
+    // the map's own points first (OSM nodes, when the bake kept them): hydrants where they stand, bus shelters at stops
+    const nearRoad = (x, z, rad) => { // nearest road that is not minor: { R, s (arc length on R.pts), side }
+      const roads = new Set();
+      net.segHash.forEachNear(x, z, rad, (sg) => { const R = sg.road; if (R && !R.filler && !R.bridge && !R.st.minor && R.pp) roads.add(R); });
+      let best = null, bd = rad * rad;
+      for (const R of roads) for (let k = 0; k < R.pts.length - 1; k++) {
+        const a = R.pts[k], b = R.pts[k + 1], dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz || 1;
+        const t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / L2, 0, 1), d = (a[0] + dx * t - x) ** 2 + (a[1] + dz * t - z) ** 2;
+        if (d < bd) { bd = d; best = { R, s: R.pp.s[k] + t * Math.sqrt(L2), side: dx * (z - a[1]) - dz * (x - a[0]) > 0 ? 1 : -1 }; }
+      }
+      return best;
+    };
+    for (const h of this.data.hydrants || []) {
+      const x = Array.isArray(h) ? h[0] : h && h.x, z = Array.isArray(h) ? h[1] : h && h.z;
+      if (!this.spot(x, z, 0.25, 0.8, false)) continue;
+      const nr = nearRoad(x, z, 14), y = this.baseY(x, z), p = nr ? at(nr.R, nr.s, 0) : null;
+      F.add('hydrant', x, y, z, p ? toRoadYaw(p, nr.side) : 0, { color: col(pick(HYDRANT_TOPS)) });
+      this.grid.add(x, z); this.collide(x, y, z, 0.18, 0.18, 0.85); cnt.hydrants++; cnt.osmHydrants = (cnt.osmHydrants || 0) + 1;
+    }
+    for (const b of this.data.busStops || []) {
+      const x = Array.isArray(b) ? b[0] : b && b.x, z = Array.isArray(b) ? b[1] : b && b.z;
+      if (!Number.isFinite(x) || !Number.isFinite(z)) continue;
+      const nr = nearRoad(x, z, 18);
+      if (nr && nr.R.st.sidewalk >= 2.2) this.tryShelter(nr.R, nr.s, nr.side, at, shelters, cnt, rnd);
+    }
 
     for (const R of net.list) {
       const st = R.st;
@@ -934,7 +1027,7 @@ export class Props {
   }
   addSpan(a, b) {
     const mx = (a[0][0] + b[0][0]) / 2, mz = (a[0][2] + b[0][2]) / 2, key = `${Math.floor(mx / 300)},${Math.floor(mz / 300)}`;
-    let B = this.wireChunks.get(key); if (!B) { B = new PartBuilder(); this.wireChunks.set(key, B); }
+    let B = this.wireChunks.get(key); if (!B) { B = new FurnBuilder(); this.wireChunks.set(key, B); }
     const wire = { c: [0.015, 0.015, 0.016], rough: 0.6, metal: 0.3 };
     for (let w = 0; w < a.length; w++) {
       const p = a[w], q = b[w], span = Math.hypot(q[0] - p[0], q[2] - p[2]), sag = 0.2 + span * 0.014 + (w === 3 ? 0.25 : 0);
@@ -1065,6 +1158,38 @@ export class Props {
       glass.instanceMatrix.needsUpdate = true; glass.computeBoundingSphere();
       this.group.add(glass);
     }
+  }
+
+  /**
+   * Hide placed furniture instances (their colliders stay): every instance of `types`, or those `filter(item, type)`
+   * accepts. Returns the hidden items ({ x, y, z, yaw, o }), marked `_hidden`.
+   * @param {string[]} types @param {(item: object, type: string) => boolean} [filter]
+   * @returns {Array<{ x: number, y: number, z: number, yaw: number }>}
+   */
+  hideFurniture(types, filter = null) {
+    const F = this.furniture, out = [], want = new Set(types);
+    if (!F) return out;
+    let k = 0;
+    for (const [type, list] of this.F.types) for (let i = 0; i < list.length; i++, k++) {
+      const it = list[i];
+      if (!want.has(type) || it._hidden || (filter && !filter(it, type))) continue;
+      it._hidden = true; F.r2[k] = -1; F.vis[k] = 0; F.mesh.setVisibleAt(F.ids[k], false);
+      out.push(it);
+    }
+    return out;
+  }
+  /**
+   * Hide the road decals of these kinds ('manhole', 'drain'); returns the hidden decals ({ x, y, z, yaw, w, h, a }).
+   * @param {string[]} kinds
+   * @returns {Array<{ x: number, y: number, z: number, yaw: number, w: number, h: number, a: string }>}
+   */
+  hideDecals(kinds) {
+    const out = [], want = new Set(kinds), M = this.decalMesh;
+    if (!M) return out;
+    const m0 = new THREE.Matrix4().makeScale(0, 0, 0);
+    this.decals.forEach((d, i) => { if (want.has(d.a) && !d._hidden) { M.setMatrixAt(i, m0); d._hidden = true; out.push(d); } });
+    M.instanceMatrix.needsUpdate = true;
+    return out;
   }
 
   // -------------------------------------------------------------- lights

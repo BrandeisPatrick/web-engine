@@ -10,50 +10,207 @@
 //   lamps: arm reaches along +X  ·  signal heads & ped heads face -Z (origin: hanger / pole centre)
 //   mast arm: unit length along +X (scale X)  ·  signPost: unit height (scale Y)
 //   bench / shelter / meter / newsBox / mailbox: front faces -Z  ·  utility pole: crossarm along X
+// Surface detail: every geometry carries aFurnUv (u, v in metres: cylindrical round lathes, box-mapped elsewhere; tile
+// code + 1, 0 = none) into a shared trim atlas (getFurnitureAtlas: a 4 x 4 DataTexture built in plain JS on first use,
+// 1024 px desktop / 512 px phone: painted steel with chips, galvanised spangle, cast iron with rust, wood slats, pole
+// timber, concrete, brushed aluminium, plastic, powder coat, stone). The material reads it for albedo, roughness, a
+// worn "under" layer (bare steel, rust, white rust, grey wood) and a bump, plus a grime band at the foot. Geometry built
+// with a plain PartBuilder (no aFurnUv) draws untextured, as before. FurnBuilder (exported) is the PartBuilder that
+// records the mapping; vertex materials name their tile in `tex` (FM entries; ts = tiles per metre).
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { PartBuilder } from './Vehicles.js';
 
 // ------------------------------------------------------------------ vertex materials
 export const FM = {
-  galv: { c: [0.46, 0.48, 0.49], rough: 0.42, metal: 0.85 },
-  greyPole: { c: [0.3, 0.31, 0.32], rough: 0.5, metal: 0.6 },
-  iron: { c: [0.022, 0.024, 0.022], rough: 0.42, metal: 0.65 },
-  bronze: { c: [0.055, 0.06, 0.045], rough: 0.36, metal: 0.75 },
-  bronzeHi: { c: [0.16, 0.13, 0.06], rough: 0.3, metal: 0.85 },
+  galv: { c: [0.46, 0.48, 0.49], rough: 0.42, metal: 0.85, tex: 'galv' },
+  greyPole: { c: [0.3, 0.31, 0.32], rough: 0.5, metal: 0.6, tex: 'powder' },
+  iron: { c: [0.022, 0.024, 0.022], rough: 0.42, metal: 0.65, tex: 'iron' },
+  bronze: { c: [0.055, 0.06, 0.045], rough: 0.36, metal: 0.75, tex: 'iron' },
+  bronzeHi: { c: [0.16, 0.13, 0.06], rough: 0.3, metal: 0.85, tex: 'powder' },
   goldGlass: { c: [1.0, 0.56, 0.2], rough: 0.15, metal: 0, emit: 0.42 },
   ledLens: { c: [1.0, 0.84, 0.62], rough: 0.2, metal: 0, emit: 0.8 },
   globe: { c: [0.95, 0.88, 0.74], rough: 0.25, metal: 0, emit: 0.55 },
-  housing: { c: [0.026, 0.026, 0.028], rough: 0.55, metal: 0.25 },
-  yellow: { c: [0.78, 0.56, 0.02], rough: 0.45, metal: 0.1 },
-  concrete: { c: [0.46, 0.45, 0.42], rough: 0.92, metal: 0 },
-  wood: { c: [0.17, 0.12, 0.08], rough: 0.92, metal: 0 },
-  slat: { c: [0.3, 0.19, 0.1], rough: 0.8, metal: 0 },
-  white: { c: [0.8, 0.8, 0.78], rough: 0.5, metal: 0.1 },
-  paint: { c: [1, 1, 1], rough: 0.45, metal: 0.25, paint: 1 },
-  paintGloss: { c: [1, 1, 1], rough: 0.3, metal: 0.3, paint: 1 },
-  uspsBlue: { c: [0.025, 0.09, 0.3], rough: 0.4, metal: 0.35 },
-  meterGrey: { c: [0.26, 0.27, 0.29], rough: 0.45, metal: 0.6 },
+  housing: { c: [0.026, 0.026, 0.028], rough: 0.55, metal: 0.25, tex: 'powder' },
+  yellow: { c: [0.78, 0.56, 0.02], rough: 0.45, metal: 0.1, tex: 'paint' },
+  concrete: { c: [0.46, 0.45, 0.42], rough: 0.92, metal: 0, tex: 'concrete' },
+  wood: { c: [0.17, 0.12, 0.08], rough: 0.92, metal: 0, tex: 'timber' },
+  slat: { c: [0.3, 0.19, 0.1], rough: 0.8, metal: 0, tex: 'slat' },
+  white: { c: [0.8, 0.8, 0.78], rough: 0.5, metal: 0.1, tex: 'paint' },
+  paint: { c: [1, 1, 1], rough: 0.45, metal: 0.25, paint: 1, tex: 'paint' },
+  paintGloss: { c: [1, 1, 1], rough: 0.3, metal: 0.3, paint: 1, tex: 'paint' },
+  uspsBlue: { c: [0.025, 0.09, 0.3], rough: 0.4, metal: 0.35, tex: 'paint' },
+  meterGrey: { c: [0.26, 0.27, 0.29], rough: 0.45, metal: 0.6, tex: 'powder' },
   screen: { c: [0.3, 0.6, 0.42], rough: 0.1, metal: 0, emit: 0.25 },
   glassDark: { c: [0.04, 0.05, 0.06], rough: 0.08, metal: 0.3 },
-  alu: { c: [0.5, 0.51, 0.53], rough: 0.32, metal: 0.85 },
+  alu: { c: [0.5, 0.51, 0.53], rough: 0.32, metal: 0.85, tex: 'alu' },
   shrub: { c: [0.42, 0.6, 0.32], rough: 0.9, metal: 0, paint: 1 },
   soil: { c: [0.06, 0.045, 0.03], rough: 1, metal: 0 },
   ceramic: { c: [0.5, 0.5, 0.46], rough: 0.4, metal: 0 },
-  black: { c: [0.018, 0.018, 0.018], rough: 0.6, metal: 0.1 },
+  black: { c: [0.018, 0.018, 0.018], rough: 0.6, metal: 0.1, tex: 'plastic' },
   reflect: { c: [0.85, 0.85, 0.8], rough: 0.3, metal: 0.2 },
   lightStrip: { c: [0.95, 0.97, 1.0], rough: 0.3, metal: 0, emit: 0.9 },
   pushBtn: { c: [0.55, 0.5, 0.08], rough: 0.4, metal: 0.4 },
   chalk: { c: [0.03, 0.045, 0.04], rough: 0.85, metal: 0 },
   chalkText: { c: [0.55, 0.56, 0.52], rough: 0.8, metal: 0 },
-  potGrey: { c: [0.13, 0.13, 0.135], rough: 0.55, metal: 0.05 },
-  teak: { c: [0.32, 0.2, 0.1], rough: 0.7, metal: 0 },
+  potGrey: { c: [0.13, 0.13, 0.135], rough: 0.55, metal: 0.05, tex: 'stone' },
+  teak: { c: [0.32, 0.2, 0.1], rough: 0.7, metal: 0, tex: 'slat' },
+  castBlack: { c: [0.02, 0.021, 0.02], rough: 0.5, metal: 0.55, tex: 'iron' },
+  lanternGlass: { c: [0.95, 0.86, 0.68], rough: 0.2, metal: 0, emit: 0.6 },
 };
+
+// ------------------------------------------------------------------ trim atlas (tiles) + the builder that maps it
+/** Atlas tiles: id, tiles per metre (ts). */
+export const FURN_TILES = {
+  paint: [0, 1.2], galv: [1, 1.5], iron: [2, 2.2], slat: [3, 0.9], timber: [4, 0.8], concrete: [5, 1.0], alu: [6, 1.6],
+  plastic: [7, 2.5], powder: [8, 1.8], stone: [9, 1.4],
+};
+const _inv = new THREE.Matrix4(), _lv = new THREE.Vector3();
+/**
+ * PartBuilder that also records aFurnUv per vertex: (u, v) in metres x the material's tiles per metre, and the tile
+ * code + 1 (0: the material has no `tex`). Lathes map cylindrically (u around, v along the axis), everything else by
+ * the triangle's dominant axis. build('furniture') adds the attribute.
+ */
+export class FurnBuilder extends PartBuilder {
+  constructor() { super(); this.U = []; this._cyl = null; this._uv = null; }
+  lathe(profile, seg, mat, matrix, phase = 0) {
+    const M = matrix || new THREE.Matrix4();
+    let r = 0; for (const p of profile) r = Math.max(r, p[0]);
+    const sx = new THREE.Vector3().setFromMatrixColumn(M, 0).length();
+    this._cyl = { inv: _inv.copy(M).invert().clone(), R: Math.max(0.01, r * sx) };
+    super.lathe(profile, seg, mat, matrix, phase);
+    this._cyl = null;
+    return this;
+  }
+  tri(a, b, c, m, na, nb, nc) {
+    const t = m && m.tex ? FURN_TILES[m.tex] : null;
+    if (t) {
+      const ts = m.ts || t[1];
+      if (this._cyl) {
+        const C = this._cyl, q = [a, b, c].map((p) => { _lv.set(p[0], p[1], p[2]).applyMatrix4(C.inv); return [Math.atan2(_lv.z, _lv.x) * C.R, _lv.y]; });
+        const per = Math.PI * 2 * C.R, mx = Math.max(q[0][0], q[1][0], q[2][0]);
+        for (const e of q) if (mx - e[0] > per / 2) e[0] += per;
+        this._uv = new Map([[a, q[0]], [b, q[1]], [c, q[2]]]);
+      } else {
+        const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+        const fx = Math.abs(uy * vz - uz * vy), fy = Math.abs(uz * vx - ux * vz), fz = Math.abs(ux * vy - uy * vx);
+        const ax = fx >= fy && fx >= fz ? 0 : fy >= fz ? 1 : 2;
+        const f = (p) => (ax === 0 ? [p[2], p[1]] : ax === 1 ? [p[0], p[2]] : [p[0], p[1]]);
+        this._uv = new Map([[a, f(a)], [b, f(b)], [c, f(c)]]);
+      }
+      this._ts = ts; this._tile = t[0] + 1;
+    } else { this._uv = null; this._tile = 0; }
+    super.tri(a, b, c, m, na, nb, nc);
+    this._uv = null;
+  }
+  _v(p, n, m) {
+    super._v(p, n, m);
+    const q = this._uv && this._uv.get(p);
+    if (q) this.U.push(q[0] * this._ts, q[1] * this._ts, this._tile); else this.U.push(0, 0, 0);
+  }
+  build(layout = 'furniture') {
+    const g = super.build(layout);
+    g.setAttribute('aFurnUv', new THREE.Float32BufferAttribute(this.U, 3));
+    return g;
+  }
+}
+
+let _fAtlas = null;
+/**
+ * The shared furniture trim atlas (THREE.DataTexture, RGBA8, built on first use in plain JS): 4 x 4 tiles, per texel
+ * R = albedo factor (128 = 1), G = roughness offset (128 = 0), B = worn-layer mask, A = height (bump).
+ * @param {number} [size=1024] 1024 (desktop) or 512 (phones); the first call decides
+ * @returns {THREE.DataTexture}
+ */
+export function getFurnitureAtlas(size = 1024) {
+  if (_fAtlas) return _fAtlas;
+  const N = size, T = N / 4, D = new Uint8Array(N * N * 4);
+  let seed = 0x2f6b1d3;
+  const rnd = () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const noise = (Px, Py = Px) => { const g = new Float32Array(Px * Py); for (let i = 0; i < g.length; i++) g[i] = rnd(); return (u, v) => { // tileable value noise, period 1
+    const x = u * Px, y = v * Py, i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j, sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+    const i0 = ((i % Px) + Px) % Px, i1 = (i0 + 1) % Px, j0 = ((j % Py) + Py) % Py, j1 = (j0 + 1) % Py;
+    const a = g[j0 * Px + i0], b = g[j0 * Px + i1], c = g[j1 * Px + i0], d = g[j1 * Px + i1];
+    return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+  }; };
+  const cells = (P) => { const fp = Array.from({ length: P * P }, () => [rnd(), rnd(), rnd(), rnd()]); return (u, v) => { // tileable Voronoi: [d1, cell value, d2 - d1]
+    const x = u * P, y = v * P, i = Math.floor(x), j = Math.floor(y);
+    let d1 = 9, d2 = 9, val = 0;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+      const ci = (((i + a) % P) + P) % P, cj = (((j + b) % P) + P) % P, f = fp[cj * P + ci];
+      const dx = i + a + f[0] - x, dy = j + b + f[1] - y, d = dx * dx + dy * dy;
+      if (d < d1) { d2 = d1; d1 = d; val = f[2]; } else if (d < d2) d2 = d;
+    }
+    return [Math.sqrt(d1), val, Math.sqrt(d2) - Math.sqrt(d1)];
+  }; };
+  const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const B = (x) => Math.max(0, Math.min(255, Math.round(x * 255)));
+  const put = (id, fn) => { // fn(u, v) -> [albedo factor 0..2, rough offset -0.5..0.5, mask 0..1, height 0..1]
+    const cx = (id % 4) * T, cy = Math.floor(id / 4) * T;
+    for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) {
+      const c = fn((x + 0.5) / T, (y + 0.5) / T), o = ((cy + y) * N + cx + x) * 4;
+      D[o] = B(c[0] * 0.5); D[o + 1] = B(c[1] + 0.5); D[o + 2] = B(c[2]); D[o + 3] = B(c[3]);
+    }
+  };
+  const n4 = noise(4), n8 = noise(8), n16 = noise(16), n32 = noise(32), n64 = noise(64), n128 = noise(Math.min(128, T / 2));
+  const fbm = (u, v) => 0.5 * n8(u, v) + 0.3 * n16(u, v) + 0.2 * n32(u, v);
+  // 0 painted steel: orange peel, scuffs, chips to dark primer / steel (recessed), grime in the low noise
+  put(0, (u, v) => {
+    const f = fbm(u, v), chip = ss(0.69, 0.72, f * 0.85 + n64(u, v) * 0.15), peel = n128(u, v) - 0.5;
+    return [1 + 0.05 * peel - 0.1 * ss(0.45, 0.2, n4(u, v)), 0.06 * (n16(u, v) - 0.5) + 0.12 * chip, chip, 0.62 - 0.32 * chip + 0.04 * peel];
+  });
+  // 1 galvanised: spangle crystals of different brightness, patches of white rust
+  { const sp = cells(14); put(1, (u, v) => { const [, val, e] = sp(u, v), wr = ss(0.68, 0.76, fbm(u, v)); return [0.86 + 0.28 * val - 0.12 * ss(0.06, 0, e), 0.18 * (val - 0.5), wr * 0.75, 0.5 + 0.06 * val + 0.1 * wr]; }); }
+  // 2 cast iron: pitted, rust in the hollows
+  put(2, (u, v) => {
+    const pit = ss(0.62, 0.8, n128(u, v)) * ss(0.4, 0.7, n32(u, v)), rust = ss(0.5, 0.68, fbm(u, v) * 0.8 + pit * 0.3);
+    return [0.82 + 0.3 * n16(u, v) - 0.25 * pit, 0.12 * pit + 0.08 * (n64(u, v) - 0.5), rust, 0.55 + 0.25 * (n64(u, v) - 0.5) - 0.35 * pit];
+  });
+  // 3 wood slats: grain lines along u, knots, weathered grey patches
+  put(3, (u, v) => {
+    const d = v * 14 + 1.4 * n4(u, v) + 0.25 * n16(u, v), s = 0.5 + 0.5 * Math.sin(d * Math.PI * 2), fine = n128(u, v);
+    const kn = ss(0.82, 0.9, n8(u + 0.37, v * 0.5)), grey = ss(0.68, 0.76, fbm(u, v));
+    return [0.78 + 0.3 * s * s + 0.1 * (fine - 0.5) - 0.35 * kn, 0.1 * (0.5 - s), grey * 0.7, 0.45 + 0.25 * s + 0.06 * fine - 0.2 * kn];
+  });
+  // 4 pole timber: long vertical checks (cracks along v), weathered streaks
+  { const st = noise(48, 3), cr = noise(12, 2); put(4, (u, v) => {
+    const streak = st(u, v), crack = ss(0.14, 0.04, Math.abs(cr(u, v) - 0.5));
+    return [0.72 + 0.4 * streak + 0.08 * (n64(u, v) - 0.5) - 0.45 * crack, 0.1 * (streak - 0.5), 0, 0.55 + 0.2 * streak - 0.5 * crack];
+  }); }
+  // 5 concrete: aggregate speckle, pores, stains
+  put(5, (u, v) => {
+    const sp = n128(u, v), pore = ss(0.78, 0.86, n64(u + 0.5, v)) * ss(0.5, 0.7, n128(v, u)), stain = ss(0.62, 0.74, fbm(u, v));
+    return [0.9 + 0.22 * (sp - 0.5) + 0.12 * (n16(u, v) - 0.5) - 0.35 * pore, 0.1 * (sp - 0.5) + 0.1 * pore, stain * 0.7, 0.55 + 0.15 * (sp - 0.5) - 0.4 * pore];
+  });
+  // 6 brushed aluminium: streaks along u
+  { const br = noise(3, 96); put(6, (u, v) => { const s = br(u, v); return [0.94 + 0.12 * s, 0.25 * (s - 0.5), 0, 0.5 + 0.05 * s]; }); }
+  // 7 plastic: a fine texture
+  put(7, (u, v) => { const s = n128(u, v); return [0.97 + 0.06 * s, 0.06 * (s - 0.5), 0, 0.5 + 0.06 * s]; });
+  // 8 powder-coated steel: fine grain, a few chips and scratches to bare steel
+  put(8, (u, v) => {
+    const s = n128(u, v), chip = ss(0.76, 0.79, fbm(u, v) * 0.8 + n64(u, v) * 0.2), scr = ss(0.035, 0.0, Math.abs(n16(u * 0.5, v * 4) - 0.5)) * ss(0.55, 0.7, n8(u, v));
+    return [0.97 + 0.07 * s - 0.08 * ss(0.4, 0.15, n4(u, v)), 0.08 * (s - 0.5) + 0.1 * chip, Math.max(chip, scr * 0.8), 0.58 + 0.05 * s - 0.28 * chip];
+  });
+  // 9 stone / cast concrete pot: speckle
+  put(9, (u, v) => { const s = n128(u, v), m = n32(u, v); return [0.86 + 0.28 * s * s + 0.1 * (m - 0.5), 0.12 * (s - 0.5), 0, 0.5 + 0.2 * (s - 0.5)]; });
+  for (let id = 10; id < 16; id++) put(id, () => [1, 0, 0, 0.5]);
+  const t = new THREE.DataTexture(D, N, N, THREE.RGBAFormat, THREE.UnsignedByteType);
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 8;
+  t.colorSpace = THREE.NoColorSpace; t.needsUpdate = true; t.name = 'furniture-atlas';
+  return (_fAtlas = t);
+}
 
 const M4 = (x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) =>
   new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), new THREE.Vector3(sx, sy, sz));
 const cyl = (B, x, y0, z, r0, r1, h, seg, m) => B.lathe([[r0, 0], [r1, h]], seg, m, M4(x, y0, z));
 const disc = (B, x, y, z, r, seg, m, down = false) => B.lathe(down ? [[0, 0], [r, 0]] : [[r, 0], [0, 0]], seg, m, M4(x, y, z));
 const sphere = (B, x, y, z, r, w, h, m, sx = 1, sy = 1, sz = 1) => B.geo(new THREE.SphereGeometry(r, w, h), m, M4(x, y, z, 0, 0, 0, sx, sy, sz));
+/** Box with rounded edges (radius r, one segment per round: 108 triangles), centre + size, optional yaw / pitch / roll. */
+const rbox = (B, x, y, z, sx, sy, sz, r, m, { yaw = 0, pitch = 0, roll = 0 } = {}) =>
+  B.geo(new RoundedBoxGeometry(sx, sy, sz, 1, Math.min(r, sx / 2 - 1e-4, sy / 2 - 1e-4, sz / 2 - 1e-4)), m, M4(x, y, z, pitch, yaw, roll));
+/** Nuts / bolt heads: n hexagonal studs of radius r round a circle of radius R at height y (axis +Y). */
+const bolts = (B, n, R, y, r, h, m, phase = 0) => { for (let k = 0; k < n; k++) { const a = phase + (k / n) * Math.PI * 2; B.lathe([[r, 0], [r, h], [0, h]], 6, m, M4(Math.cos(a) * R, y, Math.sin(a) * R)); } };
 /** Visor shell: half tube over the top of a lens, axis along -Z, both faces. */
 function visor(B, y, zFront, r, len, m) {
   const g = new THREE.CylinderGeometry(r, r, len, 6, 1, true, Math.PI / 2, Math.PI).rotateX(Math.PI / 2).translate(0, y, zFront - len / 2);
@@ -101,6 +258,23 @@ const BUILDERS = {
     B.lathe([[0.1, 3.94], [0.19, 4.12], [0.17, 4.42], [0.07, 4.6], [0, 4.62]], 8, FM.globe);
     B.lathe([[0.05, 4.6], [0.03, 4.72], [0, 4.78]], 6, FM.iron);
   },
+  /**
+   * Pedestrian post-top lantern (an "Atlanta Type C"-like standard, about 4.4 m): fluted cast base, tapered black
+   * pole, a four-sided lantern of glowing glass under a hipped cap and finial.
+   */
+  lantern: (B) => {
+    B.lathe([[0.2, -0.3], [0.2, 0.06], [0.17, 0.1], [0.17, 0.16], [0.14, 0.22], [0.13, 0.62], [0.15, 0.66], [0.15, 0.7], [0.1, 0.78], [0.075, 0.84]], 12, FM.castBlack);
+    for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2; B.box(Math.cos(a) * 0.132, 0.42, Math.sin(a) * 0.132, 0.03, 0.36, 0.03, FM.castBlack, { yaw: -a }); } // flutes
+    cyl(B, 0, 0.84, 0, 0.062, 0.05, 2.86, 10, FM.castBlack);
+    B.lathe([[0.05, 3.7], [0.09, 3.74], [0.09, 3.78], [0.06, 3.82], [0.11, 3.86], [0.11, 3.9]], 10, FM.castBlack);
+    // lantern body: four corner posts, glass panes tapering out, a hipped roof with a finial
+    const yb = 3.9, yt = 4.42, rb = 0.12, rt = 0.17;
+    B.geo(new THREE.CylinderGeometry(rt * Math.SQRT2, rb * Math.SQRT2, yt - yb, 4, 1, true).rotateY(Math.PI / 4).translate(0, (yb + yt) / 2, 0), FM.lanternGlass);
+    for (let k = 0; k < 4; k++) { const a = Math.PI / 4 + k * Math.PI / 2, c = Math.cos(a) * Math.SQRT2, s = Math.sin(a) * Math.SQRT2; B.tube([[c * rb, yb, s * rb], [c * rt, yt, s * rt]], 0.012, 4, FM.castBlack); }
+    B.box(0, yb - 0.01, 0, rb * 2.2, 0.03, rb * 2.2, FM.castBlack);
+    B.geo(new THREE.CylinderGeometry(0.04, rt * Math.SQRT2 + 0.06, 0.2, 4, 1).rotateY(Math.PI / 4).translate(0, yt + 0.1, 0), FM.castBlack);
+    B.lathe([[0.03, yt + 0.2], [0.035, yt + 0.24], [0.012, yt + 0.3], [0, yt + 0.33]], 8, FM.castBlack);
+  },
   /** Signal mast pole (7 m) with base cover and arm plate; the arm itself is `mastArm`. */
   mastPole: (B) => {
     B.lathe([[0.34, -0.3], [0.34, 0.02], [0.3, 0.08], [0.22, 0.12], [0.2, 0.42]], 10, FM.greyPole);
@@ -141,29 +315,42 @@ const BUILDERS = {
     B.box(0, 1.05, -0.276, 0.05, 0.05, 0.012, FM.black);
     B.box(0, 1.3, -0.215, 0.15, 0.22, 0.012, FM.white);
   },
-  signPost: (B) => cyl(B, 0, 0, 0, 0.032, 0.03, 1, 6, FM.galv),
-  /** Fire hydrant: white barrel, painted bonnet (instance colour), two hose + one pumper nozzle. */
+  signPost: (B) => cyl(B, 0, 0, 0, 0.032, 0.03, 1, 8, FM.galv),
+  /** Fire hydrant: white barrel, painted bonnet (instance colour), two hose + one pumper nozzle, flange bolts, chains. */
   hydrant: (B) => {
-    const prof = [[0.16, -0.08], [0.16, 0.06], [0.12, 0.09], [0.11, 0.13], [0.12, 0.52], [0.15, 0.55], [0.15, 0.61], [0.12, 0.64], [0.11, 0.7], [0.075, 0.79], [0.03, 0.83], [0, 0.84]];
-    B.lathe(prof, 8, (j) => (j >= 7 ? FM.paintGloss : FM.white));
-    B.box(0, 0.86, 0, 0.05, 0.05, 0.05, FM.paintGloss);
-    for (const s of [-1, 1]) B.lathe([[0.045, 0], [0.045, 0.12], [0.032, 0.14]], 6, FM.white, M4(0.1 * s, 0.42, 0, 0, 0, -s * Math.PI / 2));
-    B.lathe([[0.07, 0], [0.07, 0.12], [0.05, 0.15]], 7, FM.white, M4(0, 0.38, -0.1, -Math.PI / 2, 0, 0));
-  },
-  /** Steel bollard with a reflective band. */
-  bollard: (B) => B.lathe([[0.1, -0.1], [0.1, 0.6], [0.1, 0.68], [0.1, 0.84], [0.075, 0.92], [0, 0.95]], 8, (j) => (j === 1 ? FM.reflect : FM.greyPole)),
-  /** "Renaissance" style litter receptacle (instance colour: green / black). */
-  trashCan: (B) => B.lathe([[0.3, -0.02], [0.31, 0.06], [0.3, 0.12], [0.3, 0.78], [0.32, 0.82], [0.3, 0.87], [0.22, 0.97], [0.12, 1.02], [0, 1.04]], 10,
-    (j) => (j === 4 ? FM.black : FM.paint)),
-  /** Slatted bench with cast-iron ends (seat faces -Z). */
-  bench: (B) => {
-    for (let k = 0; k < 3; k++) B.box(0, 0.45, -0.18 + k * 0.13, 1.8, 0.035, 0.1, FM.slat);
-    for (let k = 0; k < 2; k++) B.box(0, 0.62 + k * 0.15, 0.13 + k * 0.035, 1.8, 0.1, 0.03, FM.slat, { pitch: 0.25 }); // +pitch: tops lean back (+Z), away from the seat
-    for (const x of [-0.78, 0.78]) {
-      B.box(x, 0.22, -0.2, 0.06, 0.46, 0.05, FM.iron);
-      B.box(x, 0.42, 0.14, 0.06, 0.84, 0.05, FM.iron, { pitch: 0.2 }); // rear upright: foot under the seat, top behind the slats
-      B.box(x, 0.62, -0.05, 0.06, 0.04, 0.42, FM.iron);
+    const prof = [[0.16, -0.08], [0.16, 0.04], [0.165, 0.05], [0.165, 0.075], [0.12, 0.09], [0.11, 0.13], [0.115, 0.5], [0.15, 0.53], [0.155, 0.555], [0.15, 0.6], [0.12, 0.64], [0.11, 0.7], [0.075, 0.79], [0.03, 0.83], [0, 0.84]];
+    B.lathe(prof, 16, (j) => (j >= 9 ? FM.paintGloss : FM.white));
+    bolts(B, 6, 0.145, 0.075, 0.014, 0.022, FM.white, 0.3);   // base flange
+    bolts(B, 6, 0.138, 0.555, 0.012, 0.02, FM.paintGloss, 0); // bonnet flange
+    B.lathe([[0.03, 0], [0.03, 0.04], [0.018, 0.055], [0, 0.055]], 5, FM.paintGloss, M4(0, 0.83, 0)); // operating nut (pentagon)
+    for (const s of [-1, 1]) {
+      B.lathe([[0.05, 0], [0.05, 0.1], [0.043, 0.105], [0.043, 0.135], [0.036, 0.15], [0, 0.15]], 10, FM.white, M4(0.1 * s, 0.42, 0, 0, 0, -s * Math.PI / 2));
+      B.lathe([[0.022, 0], [0.022, 0.025], [0, 0.025]], 5, FM.white, M4(0.25 * s, 0.42, 0, 0, 0, -s * Math.PI / 2)); // cap nut
+      B.tube([[0.23 * s, 0.4, 0.02], [0.2 * s, 0.33, 0.06], [0.14 * s, 0.36, 0.09]], 0.006, 3, FM.galv); // chain
     }
+    B.lathe([[0.075, 0], [0.075, 0.11], [0.068, 0.115], [0.068, 0.15], [0.055, 0.17], [0, 0.17]], 12, FM.white, M4(0, 0.36, -0.1, -Math.PI / 2, 0, 0));
+    B.lathe([[0.028, 0], [0.028, 0.03], [0, 0.03]], 5, FM.white, M4(0, 0.36, -0.27, -Math.PI / 2, 0, 0));
+  },
+  /** Steel bollard with a reflective band and a domed cap. */
+  bollard: (B) => B.lathe([[0.1, -0.1], [0.1, 0.6], [0.1, 0.68], [0.1, 0.84], [0.095, 0.88], [0.075, 0.92], [0.04, 0.945], [0, 0.95]], 14, (j) => (j === 1 ? FM.reflect : FM.greyPole)),
+  /** "Renaissance" style litter receptacle (instance colour: green / black): a slatted drum, a domed lid, a liner rim. */
+  trashCan: (B) => {
+    B.lathe([[0.28, 0.04], [0.28, 0.8]], 16, FM.black); // the liner seen between the slats
+    B.lathe([[0.3, -0.02], [0.315, 0.0], [0.315, 0.08], [0.3, 0.1]], 16, FM.paint); // foot ring
+    B.lathe([[0.3, 0.74], [0.32, 0.76], [0.32, 0.82], [0.3, 0.86], [0.27, 0.9], [0.22, 0.97], [0.12, 1.02], [0.04, 1.035], [0, 1.04]], 16, (j) => (j === 1 ? FM.black : FM.paint));
+    for (let k = 0; k < 18; k++) { const a = (k / 18) * Math.PI * 2; B.box(Math.cos(a) * 0.3, 0.42, Math.sin(a) * 0.3, 0.075, 0.68, 0.022, FM.paint, { yaw: -a + Math.PI / 2 }); }
+  },
+  /** Slatted bench with cast-iron ends (seat faces -Z): rounded slats, scrolled end frames with an armrest. */
+  bench: (B) => {
+    for (let k = 0; k < 3; k++) rbox(B, 0, 0.49, -0.18 + k * 0.13, 1.8, 0.035, 0.1, 0.012, FM.slat);
+    for (let k = 0; k < 2; k++) rbox(B, 0, 0.62 + k * 0.15, 0.13 + k * 0.035, 1.8, 0.1, 0.03, 0.01, FM.slat, { pitch: 0.25 }); // +pitch: tops lean back (+Z), away from the seat
+    const end = new THREE.Shape(); // side profile in (z, y): front leg, seat rail, back upright, armrest scroll
+    end.moveTo(-0.24, 0); end.lineTo(-0.17, 0); end.lineTo(-0.13, 0.4); end.lineTo(0.08, 0.4); end.lineTo(0.12, 0.02); end.lineTo(0.2, 0.02);
+    end.lineTo(0.17, 0.42); end.quadraticCurveTo(0.21, 0.66, 0.25, 0.9); end.lineTo(0.2, 0.9); end.quadraticCurveTo(0.15, 0.66, 0.1, 0.47);
+    end.lineTo(-0.2, 0.47); end.quadraticCurveTo(-0.29, 0.6, -0.26, 0.7); end.quadraticCurveTo(-0.22, 0.74, -0.06, 0.72); end.lineTo(-0.06, 0.67);
+    end.quadraticCurveTo(-0.2, 0.68, -0.21, 0.62); end.lineTo(-0.22, 0.43); end.lineTo(-0.24, 0);
+    const eg = new THREE.ExtrudeGeometry(end, { depth: 0.04, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.008, bevelSegments: 1, curveSegments: 5 });
+    for (const x of [-0.78, 0.78]) B.geo(eg, FM.iron, new THREE.Matrix4().makeRotationY(-Math.PI / 2).setPosition(x + 0.02, 0, 0)); // shape x -> +Z
   },
   /** Circle bike rack. */
   bikeRack: (B) => {
@@ -172,26 +359,29 @@ const BUILDERS = {
   },
   /** Newspaper box (instance colour). */
   newsBox: (B) => {
-    B.box(0, 0.18, 0, 0.36, 0.36, 0.3, FM.black);
-    B.box(0, 0.72, 0, 0.5, 0.74, 0.42, FM.paint);
-    B.box(0, 1.1, 0, 0.52, 0.04, 0.44, FM.paint);
+    rbox(B, 0, 0.18, 0, 0.36, 0.36, 0.3, 0.015, FM.black);
+    rbox(B, 0, 0.72, 0, 0.5, 0.74, 0.42, 0.02, FM.paint);
+    rbox(B, 0, 1.1, 0, 0.52, 0.04, 0.44, 0.012, FM.paint);
     B.box(0, 0.8, -0.212, 0.38, 0.4, 0.01, FM.glassDark);
+    rbox(B, 0, 1.01, -0.215, 0.4, 0.035, 0.03, 0.01, FM.meterGrey); // door handle bar
     B.box(0.16, 1.03, -0.22, 0.12, 0.08, 0.03, FM.meterGrey);
   },
-  /** USPS blue collection box. */
+  /** USPS blue collection box: bevelled shell, legs, the pull-down chute and its hood. */
   mailbox: (B) => {
     const sh = new THREE.Shape();
-    sh.moveTo(-0.27, 0); sh.lineTo(0.27, 0); sh.lineTo(0.27, 0.72); sh.absarc(0, 0.72, 0.27, 0, Math.PI, false); sh.lineTo(-0.27, 0);
-    const g = new THREE.ExtrudeGeometry(sh, { depth: 0.48, bevelEnabled: false, curveSegments: 6 }).translate(0, 0.28, -0.24);
+    sh.moveTo(-0.26, 0); sh.lineTo(0.26, 0); sh.lineTo(0.26, 0.71); sh.absarc(0, 0.71, 0.26, 0, Math.PI, false); sh.lineTo(-0.26, 0);
+    const g = new THREE.ExtrudeGeometry(sh, { depth: 0.46, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.01, bevelSegments: 1, curveSegments: 10 }).translate(0, 0.28, -0.23);
     B.geo(g, FM.uspsBlue);
-    for (const x of [-0.25, 0.25]) B.box(x, 0.14, 0, 0.04, 0.32, 0.46, FM.uspsBlue);
-    B.box(0, 0.95, -0.245, 0.3, 0.05, 0.02, FM.black);
+    for (const x of [-0.25, 0.25]) rbox(B, x, 0.14, 0, 0.04, 0.32, 0.46, 0.01, FM.uspsBlue);
+    rbox(B, 0, 0.95, -0.25, 0.34, 0.12, 0.04, 0.015, FM.uspsBlue, { pitch: -0.25 }); // chute hood
+    B.box(0, 0.93, -0.262, 0.3, 0.04, 0.02, FM.black);
   },
-  /** Single-space smart parking meter (screen faces -Z). */
+  /** Single-space smart parking meter (screen faces -Z): rounded head, dome, solar panel. */
   meter: (B) => {
-    cyl(B, 0, -0.1, 0, 0.04, 0.04, 1.2, 6, FM.meterGrey);
-    B.box(0, 1.24, 0, 0.17, 0.3, 0.14, FM.meterGrey);
-    B.geo(new THREE.CylinderGeometry(0.085, 0.085, 0.14, 6, 1, false, 0, Math.PI).rotateX(Math.PI / 2).rotateZ(Math.PI / 2).translate(0, 1.39, 0), FM.meterGrey);
+    cyl(B, 0, -0.1, 0, 0.04, 0.04, 1.2, 10, FM.meterGrey);
+    B.lathe([[0.07, -0.1], [0.07, 0.02], [0.045, 0.05], [0.04, 0.06]], 10, FM.meterGrey);
+    rbox(B, 0, 1.24, 0, 0.17, 0.3, 0.14, 0.02, FM.meterGrey);
+    B.geo(new THREE.CylinderGeometry(0.085, 0.085, 0.14, 10, 1, false, 0, Math.PI).rotateX(Math.PI / 2).rotateZ(Math.PI / 2).translate(0, 1.39, 0), FM.meterGrey);
     B.box(0, 1.28, -0.072, 0.11, 0.07, 0.01, FM.screen);
     B.box(0, 1.17, -0.072, 0.07, 0.05, 0.01, FM.black);
     B.box(0, 1.5, 0.01, 0.16, 0.012, 0.12, FM.glassDark, { pitch: 0.35 });
@@ -256,7 +446,7 @@ const BUILDERS = {
   },
   /** Concrete planter with a shrub (shrub tinted per instance). */
   planter: (B) => {
-    B.box(0, 0.3, 0, 1.4, 0.6, 0.6, FM.concrete, { skipBottom: true });
+    rbox(B, 0, 0.3, 0, 1.4, 0.6, 0.6, 0.03, FM.concrete);
     B.box(0, 0.61, 0, 1.3, 0.02, 0.5, FM.soil);
     const g = new THREE.IcosahedronGeometry(1, 1);
     const p = g.attributes.position;
@@ -267,9 +457,12 @@ const BUILDERS = {
 };
 
 function cobraLight(B, H, A) {
-  B.lathe([[0.2, -0.3], [0.2, 0.42], [0.15, 0.52], [0.13, 0.58]], 8, FM.galv);
-  cyl(B, 0, 0.58, 0, 0.12, 0.068, H - 0.58, 8, FM.galv);
-  disc(B, 0, H, 0, 0.068, 8, FM.galv);
+  rbox(B, 0, 0.02, 0, 0.42, 0.04, 0.42, 0.01, FM.galv); // base plate, four anchor nuts
+  for (const [x, z] of [[-0.16, -0.16], [0.16, -0.16], [0.16, 0.16], [-0.16, 0.16]]) B.lathe([[0.025, 0.04], [0.025, 0.075], [0, 0.075]], 6, FM.galv, M4(x, 0, z));
+  B.lathe([[0.2, -0.3], [0.2, 0.42], [0.15, 0.52], [0.13, 0.58]], 12, FM.galv);
+  cyl(B, 0, 0.58, 0, 0.12, 0.068, H - 0.58, 12, FM.galv);
+  rbox(B, 0, 1.0, -0.12, 0.1, 0.24, 0.02, 0.005, FM.galv); // hand-hole cover
+  disc(B, 0, H, 0, 0.068, 12, FM.galv);
   B.tube([[0.02, H - 0.62, 0], [0.4, H - 0.3, 0], [0.95, H - 0.06, 0], [A * 0.7, H + 0.04, 0], [A, H + 0.06, 0]], [0.055, 0.05, 0.045, 0.042, 0.04], 6, FM.galv);
   // cobra head: rounded upper shell, flat lens underneath
   B.geo(new THREE.SphereGeometry(1, 10, 4, 0, Math.PI * 2, 0, Math.PI / 2), FM.greyPole, M4(A + 0.28, H, 0, 0, 0, 0, 0.42, 0.15, 0.2));
@@ -281,8 +474,9 @@ function lantern(B, x, y, z, s) {
   B.lathe([[0.08 * s, 0.75 * s], [0.13 * s, 0.8 * s], [0.04 * s, 0.9 * s], [0, 1.0 * s]], 8, FM.bronze, M4(x, y, z));
 }
 function utilityPole(B, tx) {
-  B.lathe([[0.16, -0.5], [0.115, 11.0]], 7, FM.wood);
-  disc(B, 0, 11.0, 0, 0.115, 7, FM.wood);
+  B.lathe([[0.16, -0.5], [0.115, 11.0]], 10, FM.wood);
+  disc(B, 0, 11.0, 0, 0.115, 10, FM.wood);
+  for (let k = 0; k < 6; k++) B.box(0, 1.6 + k * 0.38, 0.152 - k * 0.0012, 0.03, 0.02, 0.012, FM.galv); // step bolts / tags
   B.box(0, 10.2, 0, 2.4, 0.1, 0.12, FM.wood);
   for (const s of [-1, 1]) B.box(0.38 * s, 9.85, 0, 0.05, 0.75, 0.04, FM.galv, { roll: -s * 0.75 }); // braces: foot on the pole, top out under the crossarm
   for (const x of [-0.95, 0, 0.95]) B.lathe([[0.05, 0], [0.06, 0.06], [0.04, 0.1], [0.05, 0.14], [0, 0.17]], 5, FM.ceramic, M4(x, 10.25, 0));
@@ -300,6 +494,7 @@ export const FURNITURE_META = {
   pathOfGold: { light: [0, 7.3, 0] },
   doubleGlobe: { light: [0, 4.9, 0], alongKerb: true },
   acorn: { light: [0, 4.25, 0] },
+  lantern: { light: [0, 4.15, 0] },
   utilityPole: { wires: [[-0.95, 10.4, 0], [0, 10.4, 0], [0.95, 10.4, 0], [0.32, 7.6, 0]] },
 };
 
@@ -308,7 +503,7 @@ const _geo = new Map();
 export function makeFurnitureGeometry(name) {
   let g = _geo.get(name);
   if (!g) {
-    const B = new PartBuilder();
+    const B = new FurnBuilder();
     (BUILDERS[name] || BUILDERS.bollard)(B);
     g = B.build('furniture');
     g.userData.name = name;
@@ -317,6 +512,47 @@ export function makeFurnitureGeometry(name) {
   return g;
 }
 export const FURNITURE_TYPES = Object.keys(BUILDERS);
+
+// ------------------------------------------------------------------ loose props (centred on their box, for physics bodies)
+const LOOSE = {
+  /** Slatted wooden crate, 0.72 m cube: corner posts, three slats a side with gaps onto a dark inside, a slatted lid. */
+  crate: (B, rnd) => {
+    const s = 0.36, wood = (k) => ({ c: [0.5 + k * 0.12, 0.34 + k * 0.08, 0.18 + k * 0.04], rough: 0.85, metal: 0, tex: 'slat' });
+    B.box(0, 0, 0, 0.6, 0.6, 0.6, { c: [0.05, 0.035, 0.022], rough: 1, metal: 0 });
+    for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) rbox(B, x * (s - 0.03), 0, z * (s - 0.03), 0.06, 0.72, 0.06, 0.008, wood(rnd()));
+    for (const y of [-0.235, 0, 0.235]) for (const sg of [-1, 1]) {
+      B.box(sg * (s - 0.012), y, 0, 0.024, 0.15, 0.62, wood(rnd()));
+      B.box(0, y, sg * (s - 0.012), 0.62, 0.15, 0.024, wood(rnd()));
+    }
+    for (const x of [-0.24, -0.08, 0.08, 0.24]) B.box(x, s - 0.012, 0, 0.13, 0.024, 0.66, wood(rnd()));
+    B.box(0, -s + 0.012, 0, 0.66, 0.024, 0.66, wood(rnd()));
+  },
+  /** Cardboard box, 0.56 x 0.48 x 0.56 m: rounded edges, the flap seam, tape over it and down the sides. */
+  box: (B) => {
+    const card = { c: [0.6, 0.44, 0.27], rough: 0.9, metal: 0, tex: 'concrete', ts: 3 }, tape = { c: [0.72, 0.6, 0.42], rough: 0.35, metal: 0 };
+    rbox(B, 0, 0, 0, 0.56, 0.48, 0.56, 0.012, card);
+    B.box(0, 0.2405, 0, 0.56, 0.002, 0.006, { c: [0.12, 0.08, 0.05], rough: 1, metal: 0 });
+    B.box(0, 0.242, 0, 0.6, 0.003, 0.07, tape);
+    for (const sg of [-1, 1]) B.box(sg * 0.2815, 0.17, 0, 0.003, 0.14, 0.07, tape);
+  },
+};
+/** Types of makeLoosePropGeometry. */
+export const LOOSE_PROP_TYPES = Object.keys(LOOSE);
+/**
+ * Loose prop geometry (non-indexed, centred on its box: physics bodies hold it at their centre): position, normal, colour
+ * (draws with any vertex-coloured material), aSurf and aFurnUv (createFurnitureMaterial adds the wood / card texture).
+ * @param {'crate'|'box'} type @param {number} [seed=1]
+ * @returns {THREE.BufferGeometry}
+ */
+export function makeLoosePropGeometry(type, seed = 1) {
+  const B = new FurnBuilder();
+  let s = seed >>> 0 || 1;
+  const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+  (LOOSE[type] || LOOSE.box)(B, rnd);
+  const g = B.build('furniture');
+  g.userData.name = type;
+  return g;
+}
 
 /** Bus-shelter glazing (roof, back wall, one end), for the transparent glass mesh. */
 export function makeShelterGlassGeometry() {
@@ -361,18 +597,29 @@ export function makeDecalGeometry() {
  *   A furniture material: `material.userData.u.uNight.value` (0 day .. 1 night) lights lamp heads and screens.
  */
 /**
- * Furniture: vertex colour x instance colour (paint mask), per-vertex roughness/metalness, night emission.
+ * Furniture: vertex colour x instance colour (paint mask), per-vertex roughness/metalness, night emission, and (for
+ * geometry with aFurnUv) the trim atlas: albedo, roughness, a worn layer and a bump per tile, grime at the foot.
  * `m.userData.u.uNight.value = 1` turns the lamp heads and screens on.
+ * @param {{ atlasSize?: number, detail?: boolean }} [o] atlasSize 1024 (default) or 512 (phones); detail false = the
+ *        flat look (no atlas)
  * @returns {FurnitureMaterial}
  */
-export function createFurnitureMaterial() {
+export function createFurnitureMaterial({ atlasSize = 1024, detail = true } = {}) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.3 });
   const u = { uNight: { value: 0 } };
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uNight = u.uNight;
+    if (detail) sh.uniforms.tFurnAtlas = { value: getFurnitureAtlas(atlasSize) };
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 aSurf; uniform float uNight; varying vec4 vSurf; varying vec3 vEmit;')
-      .replace('#include <color_vertex>', `
+      .replace('#include <common>', `#include <common>\nattribute vec4 aSurf; uniform float uNight; varying vec4 vSurf; varying vec3 vEmit;${detail ? '\nattribute vec3 aFurnUv; varying vec3 vFUv; varying vec3 vFObj;' : ''}`)
+      .replace('#include <color_vertex>', `${detail ? `vFUv = aFurnUv; vFObj = position; // object space in metres: a part stretched by its instance (sign posts) keeps a 0.4 m grime band
+#ifdef USE_BATCHING
+vFObj.y *= length( getBatchingMatrix( getIndirectIndex( gl_DrawID ) )[ 1 ].xyz );
+#endif
+#ifdef USE_INSTANCING
+vFObj.y *= length( instanceMatrix[ 1 ].xyz );
+#endif
+` : ''}
 vColor = vec3( 1.0 );
 #ifdef USE_COLOR
 vColor *= color;
@@ -392,8 +639,42 @@ vEmit = color * aSurf.z * uNight;`);
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vSurf.x;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSurf.y;')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vEmit;');
+    if (detail) sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+uniform sampler2D tFurnAtlas; varying vec3 vFUv; varying vec3 vFObj;
+// per tile: worn-layer colour (rgb) + its roughness (a), worn-layer metalness, roughness range, bump (m per unit)
+const vec4 FURN_UNDER[10] = vec4[10]( vec4( 0.06, 0.05, 0.042, 0.72 ), vec4( 0.36, 0.36, 0.34, 0.9 ), vec4( 0.11, 0.05, 0.022, 0.92 ),
+  vec4( 0.16, 0.15, 0.14, 0.95 ), vec4( 0.2, 0.19, 0.17, 0.95 ), vec4( 0.11, 0.1, 0.09, 0.97 ), vec4( 0.5, 0.5, 0.5, 0.4 ),
+  vec4( 0.5, 0.5, 0.5, 0.5 ), vec4( 0.28, 0.28, 0.29, 0.42 ), vec4( 0.5, 0.5, 0.5, 0.6 ) );
+const float FURN_UMETAL[10] = float[10]( 0.4, 0.15, 0.0, 0.0, 0.0, 0.0, 0.8, 0.0, 0.85, 0.0 );
+const float FURN_RK[10] = float[10]( 0.3, 0.35, 0.35, 0.25, 0.25, 0.25, 0.35, 0.15, 0.25, 0.25 );
+const float FURN_BS[10] = float[10]( 0.0007, 0.0002, 0.0016, 0.0012, 0.002, 0.0015, 0.00015, 0.0002, 0.0005, 0.0008 );
+float furnHash( vec3 p ) { return fract( sin( dot( floor( p ), vec3( 12.99, 78.23, 37.71 ) ) ) * 43758.5 ); }
+float furnNoise( vec3 p ) { vec3 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f );
+  return mix( mix( mix( furnHash( i ), furnHash( i + vec3( 1, 0, 0 ) ), f.x ), mix( furnHash( i + vec3( 0, 1, 0 ) ), furnHash( i + vec3( 1, 1, 0 ) ), f.x ), f.y ),
+    mix( mix( furnHash( i + vec3( 0, 0, 1 ) ), furnHash( i + vec3( 1, 0, 1 ) ), f.x ), mix( furnHash( i + vec3( 0, 1, 1 ) ), furnHash( i + vec3( 1, 1, 1 ) ), f.x ), f.y ), f.z ); }
+vec3 furnBump( vec3 n, float h, vec3 sx, vec3 sy, float fd ) { vec2 dh = vec2( dFdx( h ), dFdy( h ) );
+  vec3 r1 = cross( sy, n ), r2 = cross( n, sx ); float det = dot( sx, r1 ) * fd;
+  return normalize( abs( det ) * n - sign( det ) * ( dh.x * r1 + dh.y * r2 ) ); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+int furnId = int( vFUv.z + 0.5 ) - 1;
+vec4 furnT = vec4( 0.5, 0.5, 0.0, 0.5 ); float furnGrime = 0.0;
+if ( furnId >= 0 ) {
+  vec2 cell = vec2( float( furnId % 4 ), float( furnId / 4 ) ), gx = dFdx( vFUv.xy ), gy = dFdy( vFUv.xy );
+  furnT = textureGrad( tFurnAtlas, ( cell + 0.0078125 + fract( vFUv.xy ) * 0.984375 ) * 0.25, gx * 0.246, gy * 0.246 );
+  diffuseColor.rgb *= furnT.r * 2.0;
+  diffuseColor.rgb = mix( diffuseColor.rgb, FURN_UNDER[ furnId ].rgb, furnT.b );
+  furnGrime = ( 1.0 - smoothstep( 0.0, 0.42, vFObj.y ) ) * ( 0.45 + 0.55 * furnNoise( vFObj * vec3( 9.0, 22.0, 9.0 ) ) ) * 0.55;
+  diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.045, 0.04, 0.032 ), furnGrime );
+}`)
+      .replace('float roughnessFactor = vSurf.x;', `float roughnessFactor = vSurf.x;
+if ( furnId >= 0 ) roughnessFactor = clamp( mix( vSurf.x + ( furnT.g - 0.5 ) * FURN_RK[ furnId ], FURN_UNDER[ furnId ].a, furnT.b ) + furnGrime * 0.35, 0.04, 1.0 );`)
+      .replace('float metalnessFactor = vSurf.y;', `float metalnessFactor = vSurf.y;
+if ( furnId >= 0 ) metalnessFactor = mix( mix( vSurf.y, FURN_UMETAL[ furnId ], furnT.b ), 0.0, furnGrime );`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+if ( furnId >= 0 ) normal = furnBump( normal, furnT.a * FURN_BS[ furnId ], dFdx( - vViewPosition ), dFdy( - vViewPosition ), faceDirection );`);
   };
-  m.customProgramCacheKey = () => 'roadster-furniture-1';
+  m.customProgramCacheKey = () => `roadster-furniture-2-${detail ? atlasSize : 0}`;
   m.userData.u = u;
   return m;
 }

@@ -117,6 +117,7 @@ expose state that changes through a function (`{ game: () => ({ mode, score }) }
 | A small place to start in: a road or a park corner | `countryRoad`, `parkCorner`, `groundCover` (world) | `const place = countryRoad({ physics }); scene.add(place.group)`; per frame `place.update(dt, camera.position, darkness)`; `applyPatches(ground.material, [groundCover({ paths: place.paths })])` | starters |
 | See a demo's earlier low-key grade | the demos' own flag | open `nyc-night/` or `miami-drive/` with `?look=low` (the default is the brighter two-temperature open look, the one the smoke look gate checks) | `samples/nyc-night/main.js` (`LOOK`) |
 | A whole city | `MapWorld` (world) | only for map-scale cities from baked OpenStreetMap data | `samples/nyc-night/main.js` |
+| Manholes, grates, valves, tree beds, hydrants, cans and contact shadows on a MapWorld city's streets | `buildStreetKit` (world) | after `world.load`: `const kit = await buildStreetKit({ world, scene, url: \`${BASE}nyc/street/\`, desk, style: 'atlanta' })` (one batch + one shadow mesh, streamed round the camera; `url` null = procedural insets); harness `after(cam)`: `kit.update(cam.position, true)`. Street-tree and lamp spacing: `MapWorld({ props: { streets: { treeSpacing: { road }, pedLights: { road, style: 'lantern' } } } })` | `samples/atlanta-drive/main.js`, `samples/miami-drive/main.js` |
 | Say what a building is (landmarks, crowns, cladding) | `MapWorld` (world) | `new MapWorld({ buildings: { landmarks: url, infer: true } })`: a `landmarks.json` of descriptors beside `city.json` (schema: the header of `src/world/BuildingDescriptors.js`); `infer` deduces the rest from the map's tags | `samples/atlanta-drive/main.js`, `samples/dev/buildings.js` |
 
 Everything else, layer by layer: [ENGINE.md](ENGINE.md). Every source file starts with a header documenting its API.
@@ -186,6 +187,11 @@ there:
 3. Remove or replace the page contract line if you do not use the repo's browser tests.
 
 ## What nobody has verified
+
+- The engine street kit (`buildStreetKit` in atlanta-drive and miami-drive) and the textured furniture (trim atlas,
+  bevelled benches, slatted cans, the Atlanta lanterns) were checked in SwiftShader stills only: no GPU frame time
+  was measured for the extra batch, the shadow quads, the furniture atlas lookups or the ~2,000 more street trees and
+  lanterns Atlanta's spacing rules add, and nobody has driven through the streamed window to watch it fill in.
 
 - The balance pass (Night NYC, Miami and the starters' new light, bloom, haze, wet gloss and air particles) and
   `samples/atlanta-drive/` were tuned and checked from software-rendered stills (headless Chrome on SwiftShader,

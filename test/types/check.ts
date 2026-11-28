@@ -320,3 +320,12 @@ personShadows.update(0);
 personShadows.opacity = 0.5;
 personShadows.remove(personSlot);
 personShadows.dispose();
+
+// the street kit and the textured furniture (world/StreetKit.js, world/Furniture.js)
+import { buildStreetKit, STREETKIT_STYLES, getFurnitureAtlas, makeLoosePropGeometry, FurnBuilder, type StreetKitHandle } from '@vibe/engine/world';
+const kitWorld = new MapWorld({ scene: engine.scene, renderer: engine.renderer, props: { streets: { treeSpacing: { road: () => true }, pedLights: { road: /Peachtree/, style: 'lantern' } } } });
+const kitP: Promise<StreetKitHandle | null> = buildStreetKit({ world: kitWorld, scene: engine.scene, url: '/nyc/street/', desk: false, style: 'atlanta' });
+void kitP.then((kit) => { if (kit) { kit.update(engine.camera.position, true); const n: number = kit.counts.manholes; void n; if (kit.mesh) kit.mesh.visible = true; kit.dispose(); } });
+const furnAtlas: THREE.DataTexture = getFurnitureAtlas(512); void furnAtlas;
+const crateGeo: THREE.BufferGeometry = makeLoosePropGeometry('crate', 3); void crateGeo;
+const furnB = new FurnBuilder(); furnB.box(0, 0, 0, 1, 1, 1, { c: [1, 1, 1], tex: 'paint' }); void furnB.build('furniture'); void STREETKIT_STYLES.atlanta;

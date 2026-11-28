@@ -1,6 +1,20 @@
 # Changelog
 
 ## Unreleased
+- Street kit in the engine (`world/StreetKit.js`, `buildStreetKit`): Night NYC's set-in and street-side kit for every
+  MapWorld city, by city style (`nyc`, `atlanta`, `miami`): manhole covers in patch rings, valve boxes, catch-basin
+  grates before the corners, road plates, vault doors and hatches, tree pits or beds (Atlanta: mulch beds in a granite
+  curb, no grates; Miami: shell and soil pits), scanned hydrants, cans, bag piles, barriers and controller boxes, and
+  contact shadows under them, the kept furniture and the parked cars. One BatchedMesh and one instanced shadow mesh,
+  streamed in 64 m cells round the camera; the baked atlas comes by URL (the NYC kit), procedural insets without it.
+  Atlanta and Miami switch it on (nyc-night keeps its own). The engine furniture is textured: every type maps into a
+  shared trim atlas built in code (painted steel with chips, galvanised spangle, cast iron and rust, wood, timber,
+  concrete, aluminium, powder coat), with a grime band at the foot, and the most visible pieces got real edges
+  (rounded slats and scrolled cast ends on the bench, a slatted can, flange bolts and chains on the hydrant, bevelled
+  mailbox and news box, lamp base plates); a new `lantern` pedestrian lamp. Props: `streets.treeSpacing` /
+  `streets.pedLights` (Atlanta SPI-1: trees at most 30 ft apart, lanterns at most 60 ft apart between them), OSM
+  hydrants and bus stops first when the map has them, `hideFurniture` / `hideDecals`; `makeLoosePropGeometry` gives
+  Miami's crates and boxes real geometry. No GPU frame time measured.
 - Graphics balance: the light sources carry the picture. Measured first (software GL, 1280x720, one effect off at a
   time on nyc-night): screen-space reflections changed the frame by 0.2 to 0.5 of 255, the volumetric pass by 0.16
   to 1.6, bloom by under 0.1, the wet street by 4.5: the costly passes ran with almost nothing bright to work on,
