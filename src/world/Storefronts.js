@@ -300,7 +300,15 @@ function shopBay(K, F, s0, s1, z, shop, R, ctx) {
     const fh = yF - yG - 0.14, sw = Math.min(w - 0.5, fh * 4), sh = sw / 4, sm = (s0 + s1) / 2, ym = (yG + yF) / 2 + 0.02;
     if (sw > 1.0) { signQuad(K, F, sm - sw / 2, sm + sw / 2, ym - sh / 2, ym + sh / 2, oF + 0.006, shop.slot, 1); counts.signs++; }
   }
-  if (shop.type === 'open' || shop.type === 'lease') {
+  if (shop.type === 'display') {
+    const yR = g + 0.5;
+    box(K, F, s0, s1, gLow - 0.12, yR, 0, oG + 0.06, rise, MAT.stone, 'f');
+    box(K, F, s0, s1, yR, yR + 0.05, 0, oG + 0.1, mul(rise, 1.35), MAT.stone, 'ftb');
+    glass(K, F, s0, s1, yR + 0.05, yG, oG, room);
+    box(K, F, s0, s1, yG - 0.05, yG, oG - 0.03, oG + 0.05, frameC, MAT.metal, 'fb');
+    box(K, F, s0, s1, yG - 0.5, yG - 0.44, oG - 0.03, oG + 0.05, frameC, MAT.metal, 'ftb');
+    counts.shops++;
+  } else if (shop.type === 'open' || shop.type === 'lease') {
     const lease = shop.type === 'lease';
     if (lease) room.cat = INTERIOR.EMPTY;
     // doorway: one end or the middle (a POI / entrance point puts it there), recessed to the wall line
@@ -567,7 +575,15 @@ function officeFront(K, F, a, b, z, R, ctx, { lobbyAt = null, lobbyW = 0, h = 20
 
 function shopRun(K, F, a, b, z, R, ctx, { slots = [], lobbyAt = null, lobbyW = 0, prewar = false, h = 10, sparse = false, door = false } = {}) {
   const O = ctx.o, counts = ctx.counts, Lr = b - a;
-  if (Lr < 2.4) { plainWall(K, F, a, b, z, R, ctx, { h }); return; }
+  if (Lr < 2.4) {
+    // a short wall (a corner cut, a narrow front): a display window between two piers under the fascia cap
+    if (Lr < 1) { plainWall(K, F, a, b, z, R, ctx, { h }); return; }
+    const pil = pick(PILASTER, R()), pw = Math.min(0.36, Lr * 0.15);
+    box(K, F, a, b, z.yF - 0.02, z.yF + 0.12, 0, 0.56, mul(pil, 0.95), MAT.stone, 'ftblr');
+    box(K, F, a, a + pw, z.gLow - 0.15, z.yF - 0.02, 0, 0.48, pil, MAT.stone, 'flr'); box(K, F, b - pw, b, z.gLow - 0.15, z.yF - 0.02, 0, 0.48, pil, MAT.stone, 'flr');
+    shopBay(K, F, a + pw, b - pw, z, { type: 'display', interior: CATEGORY_INTERIOR[pick(['clothes', 'books', 'general', 'food'], R())], slot: null, board: pick([C('#1b1b1b'), C('#22262a'), C('#2a2420')], R()), frame: pick(FRAME, R()), riser: pick(RISER, R()), pil }, R, ctx);
+    return;
+  }
   const pil = pick(PILASTER, R()), pw = 0.42;
   // bay boundaries: about 5.5 to 7.5 m, a lobby takes its own stretch
   const target = 5.2 + R() * 2.4;
@@ -971,7 +987,7 @@ export class Storefronts {
       }
       // shops where the style has them, a POI says so, or (the `shops` share) on a mixed-use street wall anyway
       const mixed = /^(office|masonry|res|modern)$/.test(st.cat) && F.h < 60 && Fw.L >= 8;
-      const shopsHere = (st.store || slots.some((q) => q.cat) || (mixed && !this.points.pois && R() < this.o.shops)) && Fw.L >= 4;
+      const shopsHere = (st.store || slots.some((q) => q.cat) || (mixed && !this.points.pois && R() < this.o.shops)) && Fw.L >= 3;
       const officeHere = !shopsHere && w.b - w.a >= 6 && ((/^(office|glass)$/.test(st.cat) && F.h > 14) || (k === lobbyWall && F.h > 20));
       const lob = k === lobbyWall && w.b - w.a >= 7;
       const lobbyW = lob ? clamp(Fw.L * 0.22, 3.6, F.h > 30 ? 6.5 : 4.6) : 0;
@@ -1121,7 +1137,7 @@ export class Storefronts {
         const m = new THREE.Mesh(geo, this.material);
         m.name = 'storefronts'; m.position.set(cx, 0, cz); m.castShadow = false; m.receiveShadow = true;
         m.matrixAutoUpdate = false; m.updateMatrix(); m.userData.streamed = true;
-        t.mesh = m; t.tris = K.tris; t.fronts = fronts;
+        t.mesh = m; t.tris = K.tris; t.fronts = fronts; t.geoBytes = bytes;
         this.group.add(m);
       },
       discard: () => { if (geo) geo.dispose(); },
@@ -1208,7 +1224,7 @@ export class Storefronts {
   /** Resident tiles, their triangles and geometry MB, the atlas MB (with mips); counts: what every build so far placed. */
   stats() {
     let tiles = 0, tris = 0, bytes = 0, meshes = 0;
-    for (const t of this.tiles) if (t.mesh) { tiles++; meshes++; tris += t.mesh.geometry.index.count / 3; for (const k in t.mesh.geometry.attributes) bytes += t.mesh.geometry.attributes[k].array.byteLength; bytes += t.mesh.geometry.index.array.byteLength; }
+    for (const t of this.tiles) if (t.mesh) { tiles++; meshes++; tris += t.mesh.geometry.index.count / 3; bytes += t.geoBytes || 0; } // (arrays may be dropped after upload: render/Memory.js)
     return { tiles: this.tiles.length, built: tiles, meshes, tris, MB: +(bytes / 1e6).toFixed(2), atlasMB: this.atlas && this.atlas.texture ? +((this.atlas.size ** 2 * 4 * 4) / 3 / 1e6).toFixed(1) : 0, counts: { ...this.counts }, points: { ...this.points } };
   }
 
