@@ -191,6 +191,9 @@ there:
 
 - The facade grammar (`style.grammar`, on in Atlanta) was checked in software-rendered stills only: no GPU frame time
   was measured for its extra base triangles or for the furnished window unit (54 triangles an instance, 20 before).
+- The wall detail (`enableWallDetail`: weathering, anti-tiling, the street mirrored in glass, roof membranes, lit
+  floors) was tuned from SwiftShader stills (1280x720) in atlanta-drive and miami-drive: its shader cost is reasoned,
+  not timed on a GPU, and nobody has watched it in motion or run `flicker.mjs` on it.
 - The balance pass (Night NYC, Miami and the starters' new light, bloom, haze, wet gloss and air particles) and
   `samples/atlanta-drive/` were tuned and checked from software-rendered stills (headless Chrome on SwiftShader,
   1280x720, both tiers' look numbers measured). No frame time was measured for any of it, `npm run perf`'s golden
