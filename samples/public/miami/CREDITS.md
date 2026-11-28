@@ -27,6 +27,15 @@ The phone tier reads `textures-lite/manifest.json` (no sets: procedural layers) 
 | Concrete Pavement (`concrete_pavement/`) | Charlotte Baglioni | CC0 1.0 | https://polyhaven.com/a/concrete_pavement | 3,453,308 |
 | Leafy Grass (`leafy_grass/`) | Charlotte Baglioni | CC0 1.0 | https://polyhaven.com/a/leafy_grass | 4,229,130 |
 | Coast Sand 01 (`coast_sand_01/`) | Rob Tuytel | CC0 1.0 | https://polyhaven.com/a/coast_sand_01 | 3,192,911 |
+| Rock Boulder Dry (`rock_boulder_dry/`: shore rock; diff, nor_gl) | Dimitrios Savva, Rico Cilliers | CC0 1.0 | https://polyhaven.com/a/rock_boulder_dry | 285,361 |
+| Withered Grass (`withered_grass/`: natural ground; diff, nor_gl) | Charlotte Baglioni | CC0 1.0 | https://polyhaven.com/a/withered_grass | 650,966 |
+| Aerial Grass Rock (`aerial_grass_rock/`: natural ground; diff) | Rob Tuytel | CC0 1.0 | https://polyhaven.com/a/aerial_grass_rock | 151,817 |
+| Rocky Terrain 02 (`rocky_terrain_02/`: natural ground; diff) | Amal Kumar | CC0 1.0 | https://polyhaven.com/a/rocky_terrain_02 | 125,250 |
+| Concrete Wall 008 (`concrete_wall_008/`: seawalls; diff, nor_gl) | Dario Barresi, Charlotte Baglioni | CC0 1.0 | https://polyhaven.com/a/concrete_wall_008 | 107,419 |
+
+The last five (2026-11-28) are the ground / shore sets `world/Shore.js` reads; before they were shipped the islets, rock
+banks and seawalls drew a one-colour noise stand-in. JPG only, re-encoded with Pillow at 1024 px (see
+`textures/CREDITS.md`); the phone tier (`textures-lite/`) still uses the stand-in.
 
 ## Hero car (desktop tier): Car Concept (Khronos glTF Sample Assets, CC-BY 4.0)
 
@@ -85,8 +94,8 @@ The round-3 sky photograph (`sky/dusk-sky.jpg` 420,695 bytes + JSON, from Poly H
 CC0, Sergej Majboroda / Jarod Guest, https://polyhaven.com/a/industrial_sunset_puresky; its 16,409,672-byte HDR was
 never committed) is no longer used: the dusk sky and its cumulus are procedural (`sky.js`).
 
-Total committed for this demo: 49.5 MB (textures 20.7 MB JPG + 12.7 MB KTX2, road / bank 10.9 MB, car 3.2 MB, roadside
-1.7 MB, transcoder 0.6 MB, map 0.47 MB). Downloaded by the desktop page: about 24 MB (KTX2 instead of the JPGs);
+Total committed for this demo: 50.8 MB (textures 22.0 MB JPG + 12.7 MB KTX2, road / bank 10.9 MB, car 3.2 MB, roadside
+1.7 MB, transcoder 0.6 MB, map 0.47 MB). Downloaded by the desktop page: about 25.3 MB (KTX2 instead of the JPGs);
 phones: the map, the sand and the gravel / rock scans (about 4 MB, no car file, no 2k sets).
 KTX2 compression (`tools/compress-textures.mjs`) was not run: its encoder packages are not installed here; the JPGs
 are the loader's fallback path.
