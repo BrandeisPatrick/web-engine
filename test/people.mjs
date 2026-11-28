@@ -417,6 +417,9 @@ async function loadGlb(file) {
   const hwA = roadStyle({ c: 'primary' }).hw, hwB = roadStyle({ c: 'secondary' }).hw;
   const onRoad = cross.segs.filter((g) => { for (const s of [0, g.len]) { const x = g.ax + g.tx * s, z = g.az + g.tz * s; if (Math.abs(x) < hwB && Math.abs(z) < hwA + 4) return true; if (Math.abs(z) < hwA && Math.abs(x) < hwB + 4) return true; } return false; });
   check('crowd: sidewalk lines end at the kerb of the crossing street', cross.segs.length === 8 && onRoad.length === 0, `${cross.segs.length} lines, ${onRoad.length} reach into a carriageway`);
+  // a map that says where the asphalt is (MapWorld.surfaceAt): line ends on it step back onto the paving
+  const asphalt = new Pedestrians({ scene: new THREE.Scene(), world: { data: { roads: [{ c: 'primary', p: [[0, 0], [0, -100]] }] }, getGroundHeight: () => 0, surfaceAt: (x, z, out) => { out.tag = z > -10 ? 'asphalt' : 'paving'; return out; } }, sources: [], count: 0, center: { x: 0, z: -50 }, radius: 400 });
+  check('crowd: sidewalk line ends on asphalt (by the map) step onto the paving', asphalt.segs.length === 2 && asphalt.segs.every((g) => Math.max(g.az, g.az + g.tz * g.len) <= -10 + 1e-6), asphalt.segs.map((g) => `${g.az.toFixed(1)}..${(g.az + g.tz * g.len).toFixed(1)}`).join(' '));
 }
 
 console.log(failures ? `\n${failures} check(s) failed` : '\nall people checks passed');

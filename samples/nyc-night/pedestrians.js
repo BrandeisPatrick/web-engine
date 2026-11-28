@@ -3,20 +3,23 @@
 // finished by the engine's world/People.js (cloth colours, height and build per person, the wrap / rim light a figure
 // needs at night, culling bounds) with soft contact shadows under their feet (one draw call for everyone).
 //
-// Behaviour. Each person has a role, kept across respawns: most walk, in a walk style and pace of their own (the
-// clip library people/clips-<sex>.glb: casual, brisk, slow, strolling, cool; the cycle plays at the speed it was made
-// for, so feet do not slide), now and then stop to look around, and at a block's end turn round smoothly (or first
-// wait at the kerb, facing the road, as if for the lights: a crossing is not modelled). Others stand: waiting at the
-// kerb, texting or on a call (a phone in the hand, its screen lit), or in pairs talking (one talks while the other
-// listens, then they swap). Walkers keep about 0.6 m from everyone (they step aside to pass, side by side, or fall in
-// behind someone slower). The people near the player blink, glance at the player's car as it passes and look at whom
-// they talk to (world/People.js PersonFace). Transitions are cross-faded.
+// Behaviour. Each person has a role (in fixed shares, shuffled), kept across respawns: most walk, in a walk style and
+// pace of their own (the clip library people/clips-<sex>.glb: casual, brisk, slow, strolling, cool; the cycle plays at
+// the speed it was made for, so feet do not slide), now and then stop to look around, and at a block's end turn round
+// smoothly (or first wait at the kerb, facing the road, as if for the lights: a crossing is not modelled). Others
+// stand: waiting at the kerb, texting or on a call (a phone in the hand, its screen lit), or in pairs talking (one
+// talks while the other listens, then they swap; a crowd of eight or more has a pair). Walkers keep about 0.6 m from
+// everyone (they step aside to pass, side by side, or fall in behind someone slower). The people near the player
+// blink, glance at the player's car as it passes and look at whom they talk to (world/People.js PersonFace).
+// Transitions are cross-faded.
 //
 // Cost. The mixer runs every frame within 16 m of the player, every 2nd frame to 32 m, every 3rd to 55 m, every 4th
-// beyond, every 8th when the person was not drawn last frame (off screen); bodies cast sun shadows within 30 m only (the contact shadows
-// ground everyone); the face runs for the six nearest within 9 m.
+// beyond, every 8th when the person was not drawn last frame (off screen; on a frame without a mixer update the bones'
+// matrices are not recomposed); bodies cast sun shadows within 30 m only (the contact shadows ground everyone, their
+// feet tracked within 30 m); the face runs for the six nearest within 9 m.
 //
-// Where. They walk the sidewalk lines of the named streets around the player and respawn ahead of / around the player
+// Where. They walk the sidewalk lines of the named streets around the player (a line ends at the kerb of a crossing
+// street, and steps back off asphalt where the world's surfaceAt says so) and respawn ahead of / around the player
 // when they fall more than `keep` metres behind; they step clear of the player's car when it comes onto the sidewalk at
 // them: aside, away from its path, within the sidewalk; one it would still reach steps out of the scene (respawned out
 // of the way). Nobody is ever shown being hit, and nothing reacts to an impact. More avatars can arrive after the start
@@ -129,6 +132,19 @@ export class Pedestrians {
         }
       }
     });
+    // and off the asphalt where the map says so (a crossing at a node the roads do not share, a corner's kerb return):
+    // each end steps in until the line is on paving, up to 8 m; a line on asphalt all along is dropped
+    if (typeof o.world.surfaceAt === 'function') {
+      const out = {}, paved = (g, s) => o.world.surfaceAt(g.ax + g.tx * s, g.az + g.tz * s, out).tag !== 'asphalt';
+      for (let i = segs.length - 1; i >= 0; i--) {
+        const g = segs[i];
+        let a = 0, b = g.len;
+        while (a < Math.min(8, g.len) && !paved(g, a)) a += 0.5;
+        while (b > Math.max(a, g.len - 8) && !paved(g, b)) b -= 0.5;
+        if (b - a < 3) { segs.splice(i, 1); continue; }
+        g.ax += g.tx * a; g.az += g.tz * a; g.len = b - a;
+      }
+    }
     const n = segs.length ? o.count : 0;
     // sources: [{ gltf, height, textured }]: baked people (height optional: the file's), low-poly characters, and the
     // clip libraries; the legacy man / woman pair still works
@@ -139,15 +155,17 @@ export class Pedestrians {
     this.sources.forEach((s) => this._prepare(s));
     this.shadows = n && this.sources.length ? new ContactShadows({ parent: this.group, max: n, opacity: o.shadowOpacity ?? 0.8 }) : null;
     this._ground = (x, z) => this.world.getGroundHeight(x, z);
-    // roles: pairs take two places
+    // roles in fixed shares (ROLES; a crowd of eight or more has a pair talking), shuffled; pairs take two places
     const roles = [];
-    while (roles.length < n && this.sources.length) {
-      let u = this.R(), role = 'walk';
-      for (const [r, w] of ROLES) { if (u < w) { role = r; break; } u -= w; }
-      if (role === 'pair' && roles.length + 2 > n) role = 'walk';
-      if (role !== 'walk' && !this._hasLibrary()) role = this.R() < 0.18 ? 'wait' : 'walk'; // low-poly: walk / idle
-      if (role === 'pair') roles.push('pair', 'pair2'); else roles.push(role);
-    }
+    if (this.sources.length && this._hasLibrary()) {
+      const share = Object.fromEntries(ROLES), groups = [];
+      const pairs = n >= 8 ? Math.max(1, Math.round(n * share.pair / 2)) : 0;
+      for (let k = 0; k < pairs; k++) groups.push(['pair', 'pair2']);
+      for (const r of ['wait', 'text', 'phone']) for (let k = Math.round(n * share[r]) || (r === 'text' && n >= 6 ? 1 : 0); k > 0; k--) groups.push([r]);
+      while (groups.reduce((s, x) => s + x.length, 0) < n) groups.push(['walk']);
+      for (let i = groups.length - 1; i > 0; i--) { const j = (this.R() * (i + 1)) | 0; [groups[i], groups[j]] = [groups[j], groups[i]]; }
+      for (const g of groups) if (roles.length + g.length <= n) roles.push(...g);
+    } else if (this.sources.length) for (let i = 0; i < n; i++) roles.push(this.R() < 0.18 ? 'wait' : 'walk'); // low-poly: walk / idle
     this._frame = 0;
     for (let i = 0; i < roles.length; i++) {
       const p = this._makePerson(this.sources[i % this.sources.length], roles[i]);
