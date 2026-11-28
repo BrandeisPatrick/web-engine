@@ -31,8 +31,9 @@
 //   described     (BuildingDescriptors.js) ground use retail: shop fronts on the street walls at the descriptor's
 //                 ground-floor height; lobby: wall lamps and a plaque by the builder's entrance canopy; parking decks:
 //                 a PARKING blade sign and a height bar at the entrance.
-// Floor heights come from the builder's own style pick (buildingStyle): the ground floor is `st.groundH` where the
-// style gives one, else today's floor height (h / round(h / floorH)). Map points (opt-in data, read when present):
+// Floor heights come from the builder's own style pick (buildingStyle): under the facade grammar (style.grammar) the
+// ground floor is facadePlan(st, h).gH and the fronts keep between its piers (grammarCols: solid corner piers, a wider
+// pier every few bays on long walls); without it, a floor of h / round(h / floorH). Map points (opt-in data, read when present):
 // world.pois / data.pois ({ x, z, k: 'shop'|'amenity'|'office'|'tourism', v, n?, a? }) and world.entrances /
 // data.entrances ([x, z, t], t = 1 main), in the world or the bake frame (detected from the building raster).
 //
