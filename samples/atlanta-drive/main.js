@@ -77,8 +77,10 @@ async function boot() {
   shell.setProgress(0, 'Reading the map…');
   const engine = new Engine({ container: document.getElementById('app'), fixedHz: 120, maxSubsteps: 4, far: 4200, fov: 60, renderer: { antialias: false }, ...S.engine });
   const { scene, camera, renderer } = engine;
-  // the wall, road and ground photo sets are the ones the NYC demo ships (Poly Haven, CC0)
-  TextureSets.configure({ base: `${BASE}nyc/${S.atl.textures}/` });
+  // the wall, road and ground photo sets are the ones the NYC demo ships (Poly Haven, CC0); manifestIds: each role's
+  // folder is the manifest's id (brick_red -> brick_wall_006), as in nyc-night; without it the roles ask for the
+  // engine's default ids, which this folder does not have, and every wall falls back to a procedural layer
+  TextureSets.configure({ base: `${BASE}nyc/${S.atl.textures}/`, manifestIds: true });
   if (DESK) TextureSets.configure({ maxAnisotropy: S.textures.anisotropy });
 
   // ---------------------------------------------------------------- the city
