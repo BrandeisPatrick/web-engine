@@ -8,6 +8,16 @@
   the glass, blinds, roller shades, curtains, glazing bars, a lamp colour per building); in the near level sash frames,
   rails, air conditioners, raised sashes and boarded windows in the one instanced window draw; more roof plant. Off,
   every byte is as before; `test/building-grammar.mjs` checks it on.
+- Streets as rich as Night NYC's in every MapWorld city (opt-in `street` option, `world/StreetStyle.js`; on in
+  atlanta-drive and miami-drive, `?street=0` for the old street): asphalt in several ages and scales, a crack network
+  partly tar-sealed, alligator cracking, joints, oil, polished tracks, a concrete gutter pan or a grime band with
+  litter, chipped paint; sidewalks in street-aligned flags (Atlanta, with a brick band behind the kerb) or pavers
+  (Miami); a battered kerb with a rounded arris, joints and curb-opening inlet throats; crosswalks where OSM puts them
+  and in its style (Atlanta: 1064 of 1766 junction arms mapped, mostly ladder), mid-block crossings, ramps and tactile
+  pads only where OSM maps a crossing; junction boxes sit 12 mm below their arms, so crossing ribbons no longer
+  z-fight over each other's crosswalks (the broken, stair-stepped bars). `tools/bake-map.mjs` bakes crossings,
+  kerbs, tactile paving, entrances, shops / amenities / offices / tourism and the year built (`sd`); Atlanta re-baked
+  from the same Overpass cache (buildings and roads unchanged, +122 KB). `world.entrances`, `world.pois`.
 - Graphics balance: the light sources carry the picture. Measured first (software GL, 1280x720, one effect off at a
   time on nyc-night): screen-space reflections changed the frame by 0.2 to 0.5 of 255, the volumetric pass by 0.16
   to 1.6, bloom by under 0.1, the wet street by 4.5: the costly passes ran with almost nothing bright to work on,

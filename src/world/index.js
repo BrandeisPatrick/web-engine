@@ -5,6 +5,7 @@ export { TileStreamer } from './TileStreamer.js';
 export { MAP_KEYS, assetBase, validateMapData, loadMapData, prepareMapData, findSpawn, generateProceduralCity } from './MapData.js';
 export { Terrain, GroundSurface, sampleLevel, drapePolygon, clipConvex, latticeSplit } from './Terrain.js';
 export { RoadNetwork, RBIT, roadStyle, createRoadMaterial, createTactileMaterial, SolidBuf, samplePolyline, quadUp, DEFAULT_DECK_HOLD } from './RoadNetwork.js';
+export { STREET_PRESETS, resolveStreetStyle, streetRoadUniforms, streetWalkUniforms, createTactileNormalMap, CROSSWALK, crosswalkCode, KIND as STREET_KIND } from './StreetStyle.js';
 export {
   BuildingBuilder, TileBuildingBuilder, NullBuf, GeoBuf, createFacadeMaterials, enableFacadeDetail, MODE, enc, tintBytes, tintOf, insetRing, offsetRing, longAxis, UNIT_WINDOW_TRIS, DEFAULT_BUILDING_STYLE, buildingStyle,
   facadePlan, UNIT_WINDOW_FURNISHED_TRIS,
