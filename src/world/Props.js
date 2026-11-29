@@ -512,7 +512,7 @@ export class Props {
       if (!isFinite(x) || !isFinite(z)) return false;
       if (!this.rasterFree(x, z, 0.8, blocked)) return false;
       if (this.raster && this.raster.any(x, z, 1.6, RBIT.BUILDING)) return false;
-      if (this.onRamp(x, z, 1.4)) return false; // street styles: a tree and its bed stay off the kerb ramps
+      if (kind !== 'osm' && this.onRamp(x, z, 1.4)) return false; // street styles: a planted row keeps off the kerb ramps (mapped trees stay)
       if (this.grid.near(x, z, minGap)) return false;
       if (this.isLand && !this.isLand(x, z)) return false;
       this.grid.add(x, z);
