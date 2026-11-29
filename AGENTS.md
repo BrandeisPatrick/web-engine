@@ -121,6 +121,7 @@ expose state that changes through a function (`{ game: () => ({ mode, score }) }
 | See a demo's earlier low-key grade | the demos' own flag | open `nyc-night/` or `miami-drive/` with `?look=low` (the default is the brighter two-temperature open look, the one the smoke look gate checks) | `samples/nyc-night/main.js` (`LOOK`) |
 | A whole city | `MapWorld` (world) | only for map-scale cities from baked OpenStreetMap data | `samples/nyc-night/main.js` |
 | City streets: cracked, sealed asphalt, gutters, kerbs, paved sidewalks, crosswalks as OSM maps them | `MapWorld` `street` (world, StreetStyle.js) | `new MapWorld({ ..., street: { preset: 'atlanta', lite: !desktop } })` ('atlanta' \| 'miami' \| 'nyc' \| 'default'; overrides per group); crossings, kerbs, entrances and shops come from a city.json baked since 2026-11 (`world.entrances`, `world.pois`) | `samples/atlanta-drive/main.js` |
+| Shop fronts, doors, lobbies and signs at street level | `storefronts` (world) | `new MapWorld({ buildings: { style: { storeDressing: false } }, plugins: [storefronts({ radius: 220 })] })` (phones `radius: 150, atlasSize: 1024`); `world.storefronts.stats()` | `samples/atlanta-drive/main.js` |
 | Say what a building is (landmarks, crowns, cladding) | `MapWorld` (world) | `new MapWorld({ buildings: { landmarks: url, infer: true } })`: a `landmarks.json` of descriptors beside `city.json` (schema: the header of `src/world/BuildingDescriptors.js`); `infer` deduces the rest from the map's tags | `samples/atlanta-drive/main.js`, `samples/dev/buildings.js` |
 
 Everything else, layer by layer: [ENGINE.md](ENGINE.md). Every source file starts with a header documenting its API.
@@ -206,6 +207,9 @@ there:
   with a confidence). Colours are estimates. Described buildings have no real window openings (a parallax shader), and
   nobody has compared them with photographs.
 
+- The street level (`storefronts`: shop fronts, doors, lobbies, signs, the shop interiors behind the glass, the shop
+  light at night) was judged from software-rendered stills of Atlanta (and Miami's `?bld=engine`); no frame time was
+  measured on a GPU; the real names on Atlanta's signs (its 574 map POIs) were not checked against the places.
 - Touch controls (`touch: 'auto'`) are wired in both starters but have not been tested on a touch device.
 - The asset detail pass's ground photo sets, `antiTile`, the vehicles' baked AO and the dense near trees were checked in
   software-rendered stills only (SwiftShader, 1280x720); no GPU frame time was measured for them, nor for the wider mid

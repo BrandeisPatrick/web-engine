@@ -34,6 +34,12 @@
   vehicle level carries baked per-vertex AO (arches, underside, cabin, gaps; `ao: false` keeps the old LOD 0 / 1
   bytes); near broadleaf trees draw a dense level (~520 twig cards of 0.9-1.2 m with leaf normals, three variants per
   species) within 56 m; the desktop mid traffic ring reaches 80 m in atlanta-drive and nyc-night.
+- World: the street level as geometry (`storefronts` plugin, `world/Storefronts.js` + `world/Signage.js`): shop fronts
+  with their signs (invented names by category, or the map's real names), shutters, empty shops, service and dock
+  doors, lobbies with canopies, entry doors, wall lamps and clutter on every street wall of the engine-built buildings,
+  streamed round the camera (220 m, phones 150 m) as one mesh per tile; shops at map POIs and lobbies at main entrances
+  where the map has them; at night the nearest lit fronts light the sidewalk. On in atlanta-drive (`?nostorefronts` for
+  the old boards) and in miami-drive's `?bld=engine`; `test/storefronts.mjs`.
 - Graphics balance: the light sources carry the picture. Measured first (software GL, 1280x720, one effect off at a
   time on nyc-night): screen-space reflections changed the frame by 0.2 to 0.5 of 255, the volumetric pass by 0.16
   to 1.6, bloom by under 0.1, the wet street by 4.5: the costly passes ran with almost nothing bright to work on,

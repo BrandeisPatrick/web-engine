@@ -7,7 +7,7 @@
 // its groups are spread into Engine / MapWorld (Atmosphere, lights, streaming, traffic) / PostFX, and this demo's own
 // budgets go through `overrides`. World (world.js): MapWorld + the `miami` plugin (neon, beach, wet asphalt, extra
 // clustered lights) + the `miamiBuildings` plugin (buildings.js: the district's buildings, ?bld=engine for the generic
-// builder). Car (car.js on car-model.js / car-sdf.js / spec.js). Props + ramps (props.js). Sound (audio.js).
+// builder, whose street level is then the engine's storefronts plugin: ?bld=engine&nostorefronts for its flat boards). Car (car.js on car-model.js / car-sdf.js / spec.js). Props + ramps (props.js). Sound (audio.js).
 // HUD (hud.js). Harness: window.__sample (poses chase / strip / beach / car, knobs), window.__miami for the console.
 // Query: ?quality=desktop|mobile, ?t=dusk|night|noon|golden|<hours>, ?bench=1&size=WxH, ?notraffic, ?nofx=1, ?profile=N,
 // ?look=low (the earlier low-key grade).
@@ -17,7 +17,7 @@ import {
   createBenchHarness, readBenchParams, resolveQuality, isTouchDevice, lutFromFunction, DEFAULT_GRADE, TextureSets, loadTextureSet, loadTextureManifest,
 } from '@vibe/engine';
 import { createMemoryTrim } from '@vibe/engine/render';
-import { applyFoliageLightingTo, vegUV } from '@vibe/engine/world';
+import { applyFoliageLightingTo, vegUV, storefronts } from '@vibe/engine/world';
 import { QualityMenu } from '@vibe/engine/ui';
 import { MapWorld, ExtraLights, miamiPlugin, miamiWorldOptions, prepareMiamiData, MIAMI_MAP_URL, MIAMI_PRESETS } from './world.js';
 import { buildCarModel } from './car-model.js';
@@ -165,10 +165,18 @@ async function boot() {
   const extra = QS.lights.clustered ? new ExtraLights(128) : null;
   const plugin = miamiPlugin({ lights: extra, lod: QS.car.lod, sand: await sandP, maxLights: 20, boardwalkLamps: false, wet: flag('wet'), decoTrim: params.get('bld') === 'engine' });
   const mbld = params.get('bld') === 'engine' ? null : miamiBuildingsPlugin({ tier: Q.tier }); // the Miami buildings (buildings.js); ?bld=engine: the generic builder
-  const world = new MapWorld(miamiWorldOptions({
-    scene, renderer, map, q: { ...QS, world: { ...QS.world, traffic: flag('notraffic') ? 0 : QS.world.traffic } }, timeOfDay, plugins: [plugin, mbld], camera,
+  // ?bld=engine: the engine's street level (shop fronts, doors, signs) on the generic buildings, except the Ocean Drive
+  // hotels, whose porches and lobbies world.js dresses (buildings.js builds its own ground floors otherwise)
+  const ocean = map.roads.filter((r) => r && r.n === 'Ocean Drive' && r.p).map((r) => r.p);
+  const segD = (x, z, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], k = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(a[0] + dx * k - x, a[1] + dz * k - z); };
+  const offOcean = (b) => { const c = b.p.reduce((a, q) => [a[0] + q[0] / b.p.length, a[1] + q[1] / b.p.length], [0, 0]); return ocean.some((pl) => pl.some((q, i) => i > 0 && segD(c[0], c[1], pl[i - 1], q) < 70)); };
+  const shops = !mbld && !flag('nostorefronts') ? storefronts({ radius: MOBILE ? 150 : 220, atlasSize: MOBILE ? 1024 : 2048, clutter: MOBILE ? 0.5 : 1, skip: offOcean }) : null;
+  const wopts = miamiWorldOptions({
+    scene, renderer, map, q: { ...QS, world: { ...QS.world, traffic: flag('notraffic') ? 0 : QS.world.traffic } }, timeOfDay, plugins: [plugin, mbld, shops], camera,
     street: params.get('street') === '0' ? false : { preset: 'miami', lite: MOBILE }, // ?street=0: the engine's plain street
-  }));
+  });
+  if (shops) wopts.buildings = { ...wopts.buildings, style: { ...wopts.buildings.style, storeDressing: false } };
+  const world = new MapWorld(wopts);
   engine.addSystem(world.system({ camera, loadWeight: 6 }), 'world');
   const W = {};
   engine.addSystem({
