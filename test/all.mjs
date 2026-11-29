@@ -60,6 +60,9 @@ const SUITES = [
   // people (world/People.js): smooth normals, one-mesh merge, finishPerson, the light patch's anchors, contact shadows;
   // the people baker's image code and the baked GLBs' budget (triangles, joints, draws, bytes, clips, licence notice)
   { file: 'people.mjs' },
+  // the facade wall-detail patch (world/WallDetail.js): every anchor in the facade shader, parts in place, tiers, a
+  // missing anchor warns by name, uniforms follow the atmosphere and the camera
+  { file: 'wall-detail.mjs' },
   // quality tiers (desktop / mobile): device recommendation, ?quality= / stored precedence, preset merge
   { file: 'quality.mjs' },
   // ui: the game shell's state machine and saved settings (the DOM half is test/browser/shell.mjs)

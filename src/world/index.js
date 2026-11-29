@@ -20,6 +20,9 @@ export { FACADE, WIN_RECTS, makeFacadeTextures, PBR, PBR_SETS, GROUND_SETS, load
 // the street level as geometry (shop fronts, lobbies, doors, signs), streamed round the camera: a MapWorld plugin
 export { storefronts, Storefronts, StorefrontKit, createStorefrontMaterial, STOREFRONT_DEFAULTS, INTERIOR, PAT } from './Storefronts.js';
 export { buildShopSignAtlas, signCategory, SIGN_CATEGORIES, SHOP_SIGNS, BLADE_WORDS, CATEGORY_INTERIOR, CATEGORY_BLADE, NAMED_SLOTS } from './Signage.js';
+// opt-in surface detail on the facade materials: weathered walls without tiling, glass mirroring the street, membrane
+// roofs, lit floors at dusk (a chained shader patch; the geometry is unchanged)
+export { enableWallDetail, dominantAxis, NO_TILE_AXES } from './WallDetail.js';
 export { Props } from './Props.js';
 export { buildStreetKit, STREETKIT_STYLES } from './StreetKit.js';
 /** @typedef {import('./StreetKit.js').StreetKitHandle} StreetKitHandle  what buildStreetKit resolves to */
