@@ -259,10 +259,13 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
   const DF = dense ? { ...DENSE_TREE_FADE, ...(typeof dense === 'object' ? dense : {}) } : null;
   const denseModels = DF ? SPECIES.map((sp, si) => (counts[si] ? getDenseVegModels(sp) : null)) : [];
   const hasDense = denseModels.some(Boolean);
-  const treeMat = createVegMaterial(atlas.texture, U, { ...TREE_FADE, wind: 1, drop: 0.1, ...(hasDense ? { inStart: DF.start, inEnd: DF.end } : {}) });
+  const treeMat = createVegMaterial(atlas.texture, U, { ...TREE_FADE, wind: 1, drop: 0.1 });
+  // species with a dense level fade their near model IN over its band; the others (palm, pine) keep theirs up close
+  // (the same shader: only uFade2 differs, so no new program; each species is its own InstancedMesh, so no new draw)
+  const treeMatIn = hasDense ? createVegMaterial(atlas.texture, U, { ...TREE_FADE, wind: 1, drop: 0.1, inStart: DF.start, inEnd: DF.end }) : treeMat;
   const shrubMat = createVegMaterial(atlas.texture, U, { ...SHRUB_FADE, wind: 1, drop: 0.12 });
   const grassMat = createVegMaterial(atlas.texture, U, { ...GRASS_FADE, wind: 1, drop: 0 });
-  for (const m of [treeMat, shrubMat, grassMat]) applyFoliageLighting(m, foliageLight);
+  for (const m of new Set([treeMat, treeMatIn, shrubMat, grassMat])) applyFoliageLighting(m, foliageLight);
   const group = new THREE.Group(); group.name = 'trees';
 
   const mkNear = (name, mat, cap, shadow, src = models[name].geo) => {
@@ -282,7 +285,7 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
     group.add(mesh);
     return { mesh, tint, mat: mesh.instanceMatrix.array, tin: tint.array };
   };
-  const near = SPECIES.map((name, i) => mkNear(name, treeMat, counts[i], true));
+  const near = SPECIES.map((name, i) => mkNear(name, denseModels[i] ? treeMatIn : treeMat, counts[i], true));
   // dense level: one instanced mesh per species and variant (instance i takes variant i % DENSE_VARIANTS: trees along a
   // street alternate), its own atlas (twig cards + leaf normal map) and material
   let denseAtlas = null, denseMat = null, denseNear = [];
@@ -344,7 +347,7 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
     stats.impostors = true;
   } else {
     // no impostors: keep near models out to a longer range instead
-    treeMat.userData.uFade.value.set(380, 420, 1, 0.1);
+    for (const m of new Set([treeMat, treeMatIn])) m.userData.uFade.value.set(380, 420, 1, 0.1);
   }
   const treeFadeEnd = baked ? TREE_FADE.end : 420;
 
