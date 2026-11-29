@@ -195,6 +195,9 @@ there:
 
 ## What nobody has verified
 
+- The asset detail pass as a whole: atlanta-drive's desktop poses went from 1.2-1.9 M triangles to 1.6-2.6 M and from
+  160-325 draw calls to 199-353 (docs/DESIGN-NOTES.md "Asset detail"), above the other city demos' 1.6-1.8 M budgets,
+  and no frame of it was timed on a GPU. Run `npm run perf` and `played-frame.mjs` on the Mac before shipping it.
 - The engine street kit (`buildStreetKit` in atlanta-drive and miami-drive) and the textured furniture (trim atlas,
   bevelled benches, slatted cans, the Atlanta lanterns) were checked in SwiftShader stills only: no GPU frame time
   was measured for the extra batch, the shadow quads, the furniture atlas lookups or the ~2,000 more street trees and

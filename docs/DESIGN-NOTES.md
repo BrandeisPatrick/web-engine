@@ -881,3 +881,63 @@ fifth of the sky's colour on everything past 50 m and a third past 100 m: the ma
 **After** (the same captures): nyc-night mean 49 to 57 with 34 to 48 % of the frame under 40 and up to 0.2 % over 240
 (sign and lamp cores); miami-drive mean 59 to 76, saturation 0.27 to 0.37. Not measured here and owed on the Mac:
 frame times (`npm run perf` and its golden images, which this change moves on purpose), the played frame, flicker.
+
+## Asset detail (2026-11-28): research first, then detail where the camera looks
+
+**What the camera sees** (60 degree view, eye at 1.7 m): from a sidewalk the highest point of a wall in view is 6.3 m
+on a wall 8 m away and about 13 m across a 20 m street, so the first one to three floors carry a building's detail. A
+floor of a tower 500 m away is about 10 px high: far buildings need outlines, roofs and lit-window patterns, not window
+geometry. A pedestrian 10 to 40 m away is 40 to 170 px tall: in a crowd, motion and silhouette show; skin texture only
+up close.
+
+**What the map data can drive.** Share of buildings carrying each OSM tag in the baked cities: Atlanta levels 45 %, roof
+shape 6 %, material 3.5 %, colour 1.1 %; Miami Beach 14 / 3 / 0 / 0.1 %; midtown NYC 16.5 / 3.8 / 23 / 49 %. Outside
+NYC the look has to come from rules on type, height, footprint, levels and the new shop and entrance points, not from
+colour and material tags.
+
+**What shipping games and city renderers do** (sources in the pull request's research page): a base, middle and top with
+a tall ground floor and solid corner piers (CGA shape grammars, City Sample, X-Plane facades); windows varied in three
+layers, frame, blind and room (Forza); weathering layers and anti-tiling sampling (Quilez's technique, used by Streets
+GL); glass that reflects a box-projected street (Lagarde); hand-made ground-floor kits placed from map data (Spider-Man's
+Manhattan, City Sample); kerbs as geometry plus decals placed by rules (City Sample, The Division); street furniture
+placed by the city's own standards (Atlanta SPI-1: trees at most 30 ft apart, lights at most 60 ft); crowds that look
+alive through animation and behaviour more than texels (Hitman, City Sample); ambient occlusion baked into car
+vertices (GTA, BeamNG); smaller leaf cards with normal maps near the camera.
+
+**What we had.** Every floor the same height and one window from the street to the roof; clean, evenly toned walls;
+glass of one flat tint; Night NYC's detail (weathering, shop fronts, kerbs) only in that demo; one crosswalk style, with
+Atlanta's 2,038 mapped crossings dropped by the bake; engine furniture of 12 to 752 untextured triangles; 8 avatars, one
+walk clip, no normal maps, the face with a sixth of the texture and 42 % of the triangles; five ground and shore texture
+sets the code loads missing from the repository (Miami's islands drew noise); Atlanta's wall photo sets never loaded
+(the roles asked for folders by the engine's default ids; `manifestIds` was not set).
+
+**What was built** (each opt-in, each on in atlanta-drive; `CHANGELOG.md` lists the options): the facade grammar
+(Buildings.js `style.grammar`), the wall, glass and roof surface (WallDetail.js), shop fronts and signs (Storefronts.js,
+Signage.js), street styles with OSM crossings (StreetStyle.js, RoadNetwork.js, the bake), the street kit and detailed
+furniture (StreetKit.js, Furniture.js, Props.js spacing rules), the people (22 avatars, maps, face, crowd behaviour),
+ground anti-tiling, baked vehicle AO, the dense near tree level.
+
+**Bugs found on the way:** crosswalk bars broken into stair steps where junction ribbons overlapped (z-fighting; the
+junction box now sits 12 mm below its arms); pedestrians walking inside each other (0.6 m separation); the old shop
+boards drawing scrambled glyphs; Atlanta's walls on procedural layers; and, from the dense tree level, palms and pines
+fading out within 56 m with nothing in front of them (they now keep the material without the fade-in).
+
+**What it costs** (atlanta-drive, desktop tier, the bench poses, one PostFX frame from `renderer.info`, software GL
+at 1280 x 720; draw calls / triangles at fc1a5ae, then after the merge):
+
+| Pose | Before | After |
+|---|---|---|
+| peachtree | 236 / 1.22 M | 281 / 1.83 M |
+| park | 236 / 1.88 M | 270 / 2.60 M |
+| skyline | 297 / 1.22 M | 298 / 1.61 M |
+| capitol | 160 / 1.38 M | 199 / 2.17 M |
+| drive | 325 / 1.65 M | 353 / 2.35 M |
+
+Programs 98 to 112, textures 114 to 134. Triangles rose 32 to 57 %: the facade grammar's base and roof plant (about
++15 to 20 %), the dense near trees (about 2.85k triangles each within 56 m), and the downtown spacing rules' extra
+street trees and lanterns (about 2,300 trees and 2,050 lanterns across the map). Atlanta has no budget in
+`bench/budgets.json`; the city demos' desktop budgets are 1.6 M (nyc-night) and 1.8 M (miami-drive), which four of the
+five poses now exceed. Software rendering took about three times as long per converged still as before (alpha-tested
+twig cards overdraw), which suggests fill cost on a GPU too. Nothing here was timed on a GPU: the next step is
+`npm run perf` and `played-frame.mjs` on the Mac, and if the frame is over budget the first knobs are the dense level's
+fade band (`dense: { start, end }`), the street-tree spacing rule and the lantern spacing.

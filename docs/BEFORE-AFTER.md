@@ -11,6 +11,76 @@ which became a gate in `npm run smoke`, and then to asset detail: materials, con
 close. On 2026-11-17 the brighter open look became the demos' default (next section) and the gate now holds that
 look. `CHANGELOG.md` has the full list.
 
+## Unreleased: asset detail where the camera looks
+
+Software-rendered like the next section (headless Chrome on SwiftShader, 1280 x 720, desktop tier, scaled to 960 here);
+"before" is the code at fc1a5ae, "after" the merged detail pass. The research came first (`docs/DESIGN-NOTES.md`,
+"Asset detail"): at eye height a viewer sees the first one to three floors, the kerb and the road, and people 2 to 40 m
+away, so the work went there. Every feature is opt-in in the engine and switched on in atlanta-drive (Miami takes the
+street style and the street kit); Night NYC keeps its own sample-side detail. No frame time was measured.
+
+### Atlanta at the kerb: street style, street kit, trees, lanterns
+
+Concrete flags scored in 5 ft squares with a brick band behind the kerb, a concrete gutter pan, a kerb with a rounded
+arris and joints, cracked and tar-sealed asphalt, tree beds, lanterns 60 ft apart between trees 30 ft apart, and the
+near trees built from twig cards.
+
+<table><tr><th>Before</th><th>After</th></tr><tr><td><img src="before-after/detail-kerb-before.jpg" alt="Atlanta across the kerb, before: a flat brown sidewalk, a thin kerb, a one-tone road"></td><td><img src="before-after/detail-kerb-after.jpg" alt="Atlanta across the kerb, after: concrete flags, a brick band, a gutter pan, a lantern, tree beds and a cracked road"></td></tr></table>
+
+<table><tr><th>Before</th><th>After</th></tr><tr><td><img src="before-after/detail-street-before.jpg" alt="An Atlanta plaza edge, before: paving that fades to one brown"></td><td><img src="before-after/detail-street-after.jpg" alt="The same place, after: scored concrete flags to the distance, tree beds, a lantern, a shop base"></td></tr></table>
+
+<table><tr><th>Before</th><th>After</th></tr><tr><td><img src="before-after/detail-sidewalk-before.jpg" alt="An Atlanta corner, before: plain paving and blob trees"></td><td><img src="before-after/detail-sidewalk-after.jpg" alt="An Atlanta corner, after: mulch tree beds in a granite edge, flags, the brick band and a ladder crosswalk"></td></tr></table>
+
+### Crossings where the map puts them
+
+Crosswalks in the style OpenStreetMap gives (Atlanta: 1,064 of 1,766 junction arms mapped, mostly ladder); junction
+boxes sit 12 mm below their arms, so the bars no longer break into stair steps where ribbons overlapped.
+
+<table><tr><th>Before</th><th>After</th></tr><tr><td><img src="before-after/detail-crossing-before.jpg" alt="A junction, before: crosswalk bars broken and stair-stepped"></td><td><img src="before-after/detail-crossing-after.jpg" alt="A junction, after: whole ladder bars, lightly worn, over cracked asphalt"></td></tr></table>
+
+### Shop fronts, lobbies and signs
+
+The storefronts plugin: pilasters, a riser, glazing bars and a room behind the glass by shop category, a fascia whose
+sign reads (the 48 map shops nearest the start by their real names), awnings, blade signs, shutters, lobbies with
+canopies; lit fronts throw light on the sidewalk at night. The old boards drew scrambled glyphs.
+
+<table><tr><th>Before</th><th>After</th></tr><tr><td><img src="before-after/detail-shop-before.jpg" alt="A shop, before: a green board of scrambled glyphs over dark glass"></td><td><img src="before-after/detail-shop-after.jpg" alt="A shop, after: a purple SOUVENIRS fascia over a lit room of shelves"></td></tr></table>
+
+<table><tr><th>Before</th><th>After</th></tr><tr><td><img src="before-after/detail-night-street-before.jpg" alt="A street at night, before: white window panels and orange glyph boards"></td><td><img src="before-after/detail-night-street-after.jpg" alt="A street at night, after: a tavern, a lobby, a shutter and lit shops along the sidewalk"></td></tr></table>
+
+### Buildings: a facade grammar, then the wall surface
+
+A ground floor of its own height, a stone or dark brick base with a water table, piers, a top zone; windows that
+differ (rooms, blinds, curtains, glazing bars, air conditioners); then weathering, drips, rising damp and anti-tiling
+on the walls, glass that mirrors the block across the street, membrane roofs. Atlanta now also loads its wall photo
+sets (it had been falling back to procedural layers).
+
+<table><tr><th>Before</th><th>After</th></tr><tr><td><img src="before-after/detail-lofts-before.jpg" alt="A brick block, before: the same window from the ground to the roof"></td><td><img src="before-after/detail-lofts-after.jpg" alt="A brick block, after: a stone base with its own windows, an air conditioner, varied panes"></td></tr></table>
+
+<table><tr><th>Before</th><th>After</th></tr><tr><td><img src="before-after/detail-facade-before.jpg" alt="Looking up downtown, before: clean walls and one window grid"></td><td><img src="before-after/detail-facade-after.jpg" alt="Looking up downtown, after: bases, tops, weathered walls and reflecting glass"></td></tr></table>
+
+<table><tr><th>Before</th><th>After</th></tr><tr><td><img src="before-after/detail-wall-before.jpg" alt="A stone wall at 1.7 m, before: clean and even"></td><td><img src="before-after/detail-wall-after.jpg" alt="The same wall, after: grime, runs under the sills, rising damp at the foot"></td></tr></table>
+
+### Trees and people
+
+Near broadleaf trees draw about 520 twig cards with a leaf normal map. The people: 22 avatars (14 new) with normal and
+roughness maps and four times the face texels, a face that blinks and glances, walk styles, phones, pairs talking,
+waiting at the kerb, and walkers that keep 0.6 m apart.
+
+<table><tr><th>Before</th><th>After</th></tr><tr><td><img src="before-after/detail-tree-before.jpg" alt="A street tree, before: a few large leaf blobs"></td><td><img src="before-after/detail-tree-after.jpg" alt="A street tree, after: branches and small leaf clusters against the sky"></td></tr></table>
+
+<table><tr><th>Before</th><th>After</th></tr><tr><td><img src="before-after/detail-face-before.jpg" alt="The starter-walk walker, before"></td><td><img src="before-after/detail-face-after.jpg" alt="The starter-walk walker, after: sharper face, cloth folds and seams"></td></tr></table>
+
+<img src="before-after/detail-people.jpg" alt="The avatars: the old eight in the top row, all twenty-two below">
+
+<table><tr><th>Before</th><th>After</th></tr><tr><td><img src="before-after/detail-person-before.jpg" alt="Two pedestrians walking inside each other on a crossing"></td><td><img src="before-after/detail-person-after.jpg" alt="A pedestrian on the merged street"></td></tr></table>
+
+### Miami: the street style and the kit
+
+Pavers with a dark soldier band, a gutter pan, the kit's covers and palm pits; near palms keep their model up close.
+
+<table><tr><th>Before</th><th>After</th></tr><tr><td><img src="before-after/detail-miami-strip-before.jpg" alt="Ocean Drive, before"></td><td><img src="before-after/detail-miami-strip-after.jpg" alt="Ocean Drive, after: pavers, a gutter pan, a palm in its pit, cafe tables"></td></tr></table>
+
 ## Unreleased: the balance pass, new people, and Atlanta from data
 
 These pictures were not taken on the Apple M4: they are software-rendered (headless Chrome on SwiftShader, 1280 x
