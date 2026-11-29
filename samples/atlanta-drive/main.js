@@ -24,7 +24,7 @@
 // undescribed buildings), ?nolandmarks (no descriptors: the generic builder everywhere, for an A/B), ?nogrammar (the generic
 // builder without its facade grammar), ?street=0 (the engine's plain street instead of the Atlanta street style:
 // concrete gutters, brick band, ladder crosswalks), ?nostorefronts (the engine's flat shop-front boards instead of the
-// street-level kit, for an A/B).
+// street-level kit, for an A/B), ?nokit (no street kit: covers, grates, beds, scanned props, for an A/B).
 import * as THREE from 'three';
 import { Engine, Assets, PoseInterpolator, createBenchHarness, readBenchParams, resolveQuality } from '@vibe/engine/core';
 import { VehicleController, Gearbox } from '@vibe/engine/physics';
@@ -33,7 +33,7 @@ import { VehicleInput } from '@vibe/engine/input';
 import { ChaseRig } from '@vibe/engine/camera';
 import { GameShell, UILayer, Panel, Readout } from '@vibe/engine/ui';
 import { AudioBus, SoundBank, EngineAudio } from '@vibe/engine/audio';
-import { MapWorld, createCarVisual, roadStyle, storefronts } from '@vibe/engine/world';
+import { MapWorld, createCarVisual, roadStyle, storefronts, buildStreetKit, getFurnitureAtlas } from '@vibe/engine/world';
 import { Pedestrians, PEOPLE, PEOPLE_CLIPS } from '../nyc-night/pedestrians.js'; // sidewalk people on the engine's People module (world)
 
 const params = new URLSearchParams(location.search);
@@ -62,6 +62,9 @@ const Q = resolveQuality({
   },
 });
 const S = Q.settings, DESK = Q.tier === 'desktop';
+if (!DESK) getFurnitureAtlas(512); // the furniture trim atlas at phone size (the first call decides)
+// downtown streets with SPI-1 sidewalks: the arterials and collectors
+const SPI1 = (name, R) => /^(primary|secondary|tertiary)$/.test(R.st.base) && R.st.sidewalk >= 2.4;
 
 // The sun over Atlanta in early autumn: up at 7:25, down at 19:30 (EDT), 13 degrees up at golden hour (18:35). Its
 // azimuth is art-directed (as the Miami demo's is): the real sun sets in the west, across Peachtree Street, which at
@@ -110,6 +113,8 @@ async function boot() {
     plugins: shops ? [storefronts(S.atl.shops)] : [],                            // shop fronts, doors, signs round the camera
     // the city in a forest: broad-crowned street trees on every street, denser in the parks
     vegetation: { rules: [{ road: () => true, species: 'round', share: 0.9, other: 'round', radius: 34 }] },
+    // downtown (SPI-1): street trees at most 30 ft apart, pedestrian lanterns at most 60 ft apart between them
+    props: { streets: { treeSpacing: { road: SPI1 }, pedLights: { road: SPI1, style: 'lantern' } } },
     traffic: params.has('notraffic') ? false : { count: S.world.traffic, seed: 23, hd: S.world.trafficHd, mix: { pickup: 0.12, bus: 0.03, police: 0.02 }, area: { recycleRadius: DESK ? 360 : 280, spawnRadius: DESK ? 280 : 220 } },
     streaming: { radius: S.world.streamRadius, spawnRadius: DESK ? 600 : 400 },
     lights: clustered ? { clustered, clusteredRange: S.lights.clusteredRange, clusteredFade: 30 } : undefined,
@@ -128,6 +133,10 @@ async function boot() {
   try { await engine.load((p, label) => shell.setProgress(0.95 * p, label)); } catch (e) { if (!e.key) throw e; console.warn('[atlanta] a person model failed to load: fewer people', e); }
   const data = world.data, physics = world.physics, atmo = world.atmo;
   world.trimMemory(renderer);
+  // the street kit: covers, grates, valves, mulch beds, scanned hydrants and cans, contact shadows (the NYC demo's
+  // baked atlas, loaded by URL: samples/public/nyc/street/)
+  shell.setProgress(0.96, 'Street kit…');
+  const kit = params.has('nokit') ? null : await buildStreetKit({ world, scene, url: `${BASE}nyc/street/`, desk: DESK, style: 'atlanta' }); // ?nokit: without it, for an A/B
   // bake frame (metres around the map's centre, x east, z south) -> world
   const C = data.center, COS0 = Math.cos(C.lat * DEG);
   const geo = (lat, lon) => ({ x: (lon - C.lon) * DEG * R_EARTH * COS0 - world.offset.x, z: -(lat - C.lat) * DEG * R_EARTH - world.offset.z });
@@ -297,6 +306,7 @@ async function boot() {
       for (let i = 0; i < 3; i++) world.update(1, cam.position);
       if (T) T.update = tu;
       if (T && T.refreshHD) T.refreshHD(cam.position);
+      if (kit) kit.update(cam.position, true);
       air.time = 5; air.update(0, cam);
       bounce.intensity = 0.55 * (1 - atmo.darkness);
       if (peds) { peds.scatter(cam.position.x, cam.position.z, 77); peds.update(0, cam.position.x, cam.position.z); }
@@ -332,7 +342,7 @@ async function boot() {
   await shell.ready();
   if (bp.enabled) { delete engine.start; harness.freeze(); }
   shell.onStart(() => { placeCar(START.x, START.z, START.h); rig.snap(); tyres.clear(); });
-  window.__atlanta = { THREE, engine, world, postfx, atmo, car, visual, input, rig, air, peds, bounce, geo, shell, harness, quality: Q };
+  window.__atlanta = { THREE, engine, world, postfx, atmo, car, visual, input, rig, air, peds, bounce, geo, shell, harness, quality: Q, kit };
   window.__sample = Object.assign(harness, { shell }).setReady();
 }
 

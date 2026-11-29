@@ -13,6 +13,7 @@
 //   fixedUpdate: props.step(dt) after the car; props.couple(car) · update: props.render()
 import * as THREE from 'three';
 import { DynamicsWorld, Shapes } from '@vibe/engine/physics';
+import { makeLoosePropGeometry } from '@vibe/engine/world';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const TYPES = {
@@ -98,9 +99,9 @@ export class Props {
     this.bodies = []; // { id, type, T }
     this.byType = {};
     const geos = { cone: coneGeometry(), bin: binGeometry(), crate: null, box: null, chair: chairGeometry(), table: tableGeometry(), lounger: loungerGeometry(), parasol: parasolGeometry() };
-    // crates (wood) and cardboard boxes: plain boxes with a canvas-free procedural look (vertex colours + roughness)
-    geos.crate = tint(new THREE.BoxGeometry(0.72, 0.72, 0.72), [0.55, 0.38, 0.2]);
-    geos.box = tint(new THREE.BoxGeometry(0.56, 0.48, 0.56), [0.66, 0.5, 0.32]);
+    // crates (slatted wood over a dark inside) and cardboard boxes (rounded, taped): the engine's loose-prop geometry
+    geos.crate = makeLoosePropGeometry('crate');
+    geos.box = makeLoosePropGeometry('box');
     const counts = {};
     for (const s of o.spots) counts[s.type] = (counts[s.type] || 0) + 1;
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.05, side: THREE.DoubleSide, name: 'props' });

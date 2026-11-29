@@ -17,7 +17,7 @@ import {
   createBenchHarness, readBenchParams, resolveQuality, isTouchDevice, lutFromFunction, DEFAULT_GRADE, TextureSets, loadTextureSet, loadTextureManifest,
 } from '@vibe/engine';
 import { createMemoryTrim } from '@vibe/engine/render';
-import { applyFoliageLightingTo, vegUV, storefronts } from '@vibe/engine/world';
+import { applyFoliageLightingTo, vegUV, storefronts, buildStreetKit, getFurnitureAtlas } from '@vibe/engine/world';
 import { QualityMenu } from '@vibe/engine/ui';
 import { MapWorld, ExtraLights, miamiPlugin, miamiWorldOptions, prepareMiamiData, MIAMI_MAP_URL, MIAMI_PRESETS } from './world.js';
 import { buildCarModel } from './car-model.js';
@@ -66,6 +66,7 @@ const Q = resolveQuality({
 });
 const QS = Q.settings;
 const MOBILE = Q.tier === 'mobile';
+if (MOBILE) getFurnitureAtlas(512); // the furniture trim atlas at phone size (the first call decides)
 
 // ------------------------------------------------------------------ input
 const PEDAL = inputRamp(0.14, 0.07), STEER = inputRamp(0.2, 0.09);
@@ -197,6 +198,9 @@ async function boot() {
   // memory: the road network keeps its build buffers (plain JS arrays of every road / sidewalk vertex, ~60 MB of heap)
   // after the meshes exist; nothing reads them after load
   world.trimMemory(renderer); // (frees the network's build buffers; the scene-wide trim below keeps sweeping)
+  // the street kit (the NYC demo's baked atlas, by URL): covers, grates, valves, shell-and-soil palm pits, scanned
+  // hydrants and cans, contact shadows under the furniture and parked cars
+  world.streetKit = flag('nokit') ? null : await buildStreetKit({ world, scene, url: `${BASE}nyc/street/`, desk: !MOBILE, style: 'miami' }); // ?nokit: A/B
   // (the static world meshes drop their CPU vertex arrays through the heap trim below: createMemoryTrim)
   console.info('[miami] world', world.stats, 'plugin', plugin.stats, 'car', W.model.stats);
 
@@ -651,6 +655,7 @@ function makeHarness({ engine, world, atmo, postfx, car, props, rig, placeCar, p
       for (let i = 0; i < 3; i++) world.update(1, cam.position);
       if (T) T.update = tu;
       if (T && T.refreshHD) T.refreshHD(cam.position); // the detailed-car rings around the posed camera
+      if (world.streetKit) world.streetKit.update(cam.position, true);
       if (roadside) roadside.update(cam, atmo.darkness, 0);
       if (nearPalms) nearPalms.update(cam, 0);
       const cp = car.object3d.position;

@@ -71,10 +71,10 @@ const STREET_FILES = ['street.gltf', 'street.bin', 'atlas_diff.jpg', 'atlas_nor.
   .map((f) => `samples/public/nyc/street/${f}`);
 
 const streetKit = ([key, name, meshes, pid, author]) => ({
-  id: `nyc-street-${key}`, name, category: 'prop', usedBy: ['nyc-night'], files: STREET_FILES, gltfMeshes: meshes,
+  id: `nyc-street-${key}`, name, category: 'prop', usedBy: ['nyc-night', 'atlanta-drive', 'miami-drive'], files: STREET_FILES, gltfMeshes: meshes,
   credit: { file: 'samples/public/nyc/CREDITS.md', row: `| ${pid} |`, author, licence: 'CC0 1.0', url: `https://polyhaven.com/a/${pid}` },
   tags: ['street kit', 'poly haven', 'scan', 'new york', ...meshes],
-  description: `${name} from the Night NYC drive's street kit: a Poly Haven scan merged, simplified and UV-packed into one shared atlas by samples/nyc-night/tools/bake-street.mjs (meshes ${meshes.map((m) => `'${m}'`).join(', ')}${meshes[0] === 'manhole' ? '' : ', each with a _lod1'} in street.gltf). The demo places them along its streets (streetkit.js).`,
+  description: `${name} from the Night NYC drive's street kit: a Poly Haven scan merged, simplified and UV-packed into one shared atlas by samples/nyc-night/tools/bake-street.mjs (meshes ${meshes.map((m) => `'${m}'`).join(', ')}${meshes[0] === 'manhole' ? '' : ', each with a _lod1'} in street.gltf). The demo places them along its streets (streetkit.js); the engine's buildStreetKit (src/world/StreetKit.js) loads the same kit by URL for atlanta-drive and miami-drive.`,
   snippet: `import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 const dir = ${B} + 'nyc/street/';                    // atlas512/ holds the phone atlas
@@ -333,6 +333,7 @@ const FURN = {
   pathOfGold: ['Path of Gold lamp', 'street light', 'ornate trident lamp post with gold lanterns'],
   doubleGlobe: ['Double-globe promenade lamp', 'street light', 'twin-globe lamp; the crossarm runs along the kerb'],
   acorn: ['Acorn lamp', 'street light', 'plaza lamp post'],
+  lantern: ['Pedestrian lantern', 'street light', '4.4 m post-top lantern (Atlanta Type C-like), placed by the Props streets.pedLights rule'],
   mastPole: ['Signal mast pole', 'traffic signal', '7 m pole for a mast arm'],
   mastArm: ['Signal mast arm', 'traffic signal', 'unit length along +X: scale X to the span'],
   pedPole: ['Signal pedestal pole', 'traffic signal', '4.6 m pole'],
@@ -363,7 +364,7 @@ const FURN_FRAME = {
   bench: 'the seat faces -Z', shelter: 'open side towards -Z', meter: 'the front faces -Z', newsBox: 'the front faces -Z',
   mailbox: 'the front faces -Z', utilityPole: 'the crossarm runs along X', utilityPoleTx: 'the crossarm runs along X',
 };
-const GLOWS = new Set(['cobra', 'cobraRes', 'pathOfGold', 'doubleGlobe', 'acorn', 'meter', 'shelter']); // parts with night emission
+const GLOWS = new Set(['cobra', 'cobraRes', 'pathOfGold', 'doubleGlobe', 'acorn', 'lantern', 'meter', 'shelter']); // parts with night emission
 const furnitureSize = (type) => {
   const g = makeFurnitureGeometry(type);
   if (!g.boundingBox) g.computeBoundingBox();

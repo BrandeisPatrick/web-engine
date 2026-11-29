@@ -54,6 +54,9 @@ const SUITES = [
   { file: 'car-visual.mjs', alone: true },
   // the starters' scenery (world/Scenery.js): country road, park corner, ground cover, road paint; colliders, determinism
   { file: 'scenery.mjs' },
+  // the street kit (world/StreetKit.js) and the textured furniture: trim-atlas mapping and budgets, spacing rules,
+  // hideFurniture / hideDecals, the kit's placement by city style, its decal swap and its streaming window
+  { file: 'streetkit.mjs', shim: true },
   // people (world/People.js): smooth normals, one-mesh merge, finishPerson, the light patch's anchors, contact shadows;
   // the people baker's image code and the baked GLBs' budget (triangles, joints, draws, bytes, clips, licence notice)
   { file: 'people.mjs' },

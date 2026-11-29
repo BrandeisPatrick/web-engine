@@ -21,9 +21,12 @@ export { FACADE, WIN_RECTS, makeFacadeTextures, PBR, PBR_SETS, GROUND_SETS, load
 export { storefronts, Storefronts, StorefrontKit, createStorefrontMaterial, STOREFRONT_DEFAULTS, INTERIOR, PAT } from './Storefronts.js';
 export { buildShopSignAtlas, signCategory, SIGN_CATEGORIES, SHOP_SIGNS, BLADE_WORDS, CATEGORY_INTERIOR, CATEGORY_BLADE, NAMED_SLOTS } from './Signage.js';
 export { Props } from './Props.js';
+export { buildStreetKit, STREETKIT_STYLES } from './StreetKit.js';
+/** @typedef {import('./StreetKit.js').StreetKitHandle} StreetKitHandle  what buildStreetKit resolves to */
 export {
   FM, FURNITURE_META, FURNITURE_TYPES, makeFurnitureGeometry, makeShelterGlassGeometry, makePanelGeometry, makeDecalGeometry,
   createFurnitureMaterial, createPanelMaterial, createShelterGlassMaterial, formatStreetName, buildSignAtlas, DEFAULT_SIGN_STYLE,
+  FurnBuilder, FURN_TILES, getFurnitureAtlas, makeLoosePropGeometry, LOOSE_PROP_TYPES,
 } from './Furniture.js';
 export { PartBuilder, VM, VEHICLE_SPECS, VEHICLE_TYPES, VEHICLE_HD_TYPES, DEFAULT_BUS_LIVERY, makeVehicleGeometry, makeVehicleParts, getVehicleAtlas, geometryBytes, pickVehicleColor, createVehicleMaterial } from './Vehicles.js';
 // a drivable HD car matched to its VehicleController spec (wheels, lamps, contact shadow)
