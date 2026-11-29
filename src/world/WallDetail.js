@@ -180,12 +180,20 @@ if (vWall.z > 0.5 && fGlass < 0.5 && fMetal < 0.3 && abs(wdNw.y) < 0.5 && (fMode
   }
 #endif
   st *= uWdA.z * (1.0 + 0.6 * uWdA.w);
-  fCol *= 1.0 - st; fRough = mix(fRough, fRough * 0.6, st);
-  // rising damp at the foot of the wall: darker, smoother, a ragged tide line; soot from the street (traffic,
-  // exhausts) above it, a ragged band (one noise along the wall for both)
+  // runs and sill stains go toward a grime colour: darker on a pale wall, a dusty grey on a dark one (a dark brick
+  // shows its runs as pale lime and dust, a white one as grey)
+  float lum = dot(fCol, vec3(0.3, 0.59, 0.11));
+  fCol = mix(fCol * (1.0 - st), vec3(0.17, 0.16, 0.14), smoothstep(0.18, 0.04, lum) * 0.5 * st);
+  fRough = mix(fRough, fRough * 0.6, st);
+  // rising damp at the foot of the wall: darker, smoother, a ragged tide line with a pale salt bloom along its top;
+  // soot from the street (traffic, exhausts) above it, a ragged band (one noise along the wall for both)
   float foot = wdN(vec2(wq.x * 0.9, 9.0 + wdS));
-  float damp = (1.0 - smoothstep(0.15, 0.55 + 0.6 * foot, hsW)) * uWdB.x;
+  float tide = 0.55 + 0.6 * foot;
+  float damp = (1.0 - smoothstep(0.15, tide, hsW)) * uWdB.x;
+  float salt = smoothstep(tide - 0.3, tide - 0.05, hsW) * (1.0 - smoothstep(tide - 0.05, tide + 0.12, hsW)) * uWdB.x;
+  salt *= (0.5 + 0.5 * wdN(vec2(wq.x * 3.1, 4.0 + wdS))) * (1.0 - smoothstep(0.02, 0.08, wdPxM));
   fCol *= 1.0 - 0.35 * damp; fRough = mix(fRough, 0.45, damp);
+  fCol = mix(fCol, vec3(0.62, 0.6, 0.56), salt * 0.3);
   float soot = 1.0 - smoothstep(0.0, 2.6 + 2.4 * foot, hsW);
   fCol *= 1.0 - 0.22 * soot * uWdA.z;
 }
