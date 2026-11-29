@@ -92,7 +92,7 @@
   "points": 0
  },
  "engine-furniture-bench": {
-  "triangles": 132,
+  "triangles": 1080,
   "meshes": 1,
   "instanced": 1,
   "instances": 1,
@@ -108,7 +108,7 @@
   "points": 0
  },
  "engine-furniture-bollard": {
-  "triangles": 72,
+  "triangles": 182,
   "meshes": 1,
   "instanced": 1,
   "instances": 1,
@@ -124,7 +124,7 @@
   "points": 0
  },
  "engine-furniture-cobra": {
-  "triangles": 200,
+  "triangles": 524,
   "meshes": 1,
   "instanced": 1,
   "instances": 1,
@@ -132,7 +132,7 @@
   "points": 0
  },
  "engine-furniture-cobraRes": {
-  "triangles": 200,
+  "triangles": 524,
   "meshes": 1,
   "instanced": 1,
   "instances": 1,
@@ -148,7 +148,15 @@
   "points": 0
  },
  "engine-furniture-hydrant": {
-  "triangles": 256,
+  "triangles": 1030,
+  "meshes": 1,
+  "instanced": 1,
+  "instances": 1,
+  "skinned": 0,
+  "points": 0
+ },
+ "engine-furniture-lantern": {
+  "triangles": 516,
   "meshes": 1,
   "instanced": 1,
   "instances": 1,
@@ -156,7 +164,7 @@
   "points": 0
  },
  "engine-furniture-mailbox": {
-  "triangles": 92,
+  "triangles": 516,
   "meshes": 1,
   "instanced": 1,
   "instances": 1,
@@ -180,7 +188,7 @@
   "points": 0
  },
  "engine-furniture-meter": {
-  "triangles": 84,
+  "triangles": 264,
   "meshes": 1,
   "instanced": 1,
   "instances": 1,
@@ -188,7 +196,7 @@
   "points": 0
  },
  "engine-furniture-newsBox": {
-  "triangles": 60,
+  "triangles": 456,
   "meshes": 1,
   "instanced": 1,
   "instances": 1,
@@ -220,7 +228,7 @@
   "points": 0
  },
  "engine-furniture-planter": {
-  "triangles": 102,
+  "triangles": 200,
   "meshes": 1,
   "instanced": 1,
   "instances": 1,
@@ -260,7 +268,7 @@
   "points": 0
  },
  "engine-furniture-trashCan": {
-  "triangles": 150,
+  "triangles": 584,
   "meshes": 1,
   "instanced": 1,
   "instances": 1,
@@ -268,7 +276,7 @@
   "points": 0
  },
  "engine-furniture-utilityPole": {
-  "triangles": 174,
+  "triangles": 255,
   "meshes": 1,
   "instanced": 1,
   "instances": 1,
@@ -276,7 +284,7 @@
   "points": 0
  },
  "engine-furniture-utilityPoleTx": {
-  "triangles": 218,
+  "triangles": 299,
   "meshes": 1,
   "instanced": 1,
   "instances": 1,
@@ -404,18 +412,18 @@
   "points": 0
  },
  "engine-tree-cypress": {
-  "triangles": 600,
-  "meshes": 2,
-  "instanced": 1,
-  "instances": 1,
+  "triangles": 3484,
+  "meshes": 3,
+  "instanced": 2,
+  "instances": 2,
   "skinned": 0,
   "points": 0
  },
  "engine-tree-oak": {
-  "triangles": 576,
-  "meshes": 2,
-  "instanced": 1,
-  "instances": 1,
+  "triangles": 3472,
+  "meshes": 3,
+  "instanced": 2,
+  "instances": 2,
   "skinned": 0,
   "points": 0
  },
@@ -436,26 +444,26 @@
   "points": 0
  },
  "engine-tree-planeA": {
-  "triangles": 568,
-  "meshes": 2,
-  "instanced": 1,
-  "instances": 1,
+  "triangles": 3410,
+  "meshes": 3,
+  "instanced": 2,
+  "instances": 2,
   "skinned": 0,
   "points": 0
  },
  "engine-tree-planeB": {
-  "triangles": 540,
-  "meshes": 2,
-  "instanced": 1,
-  "instances": 1,
+  "triangles": 3364,
+  "meshes": 3,
+  "instanced": 2,
+  "instances": 2,
   "skinned": 0,
   "points": 0
  },
  "engine-tree-round": {
-  "triangles": 520,
-  "meshes": 2,
-  "instanced": 1,
-  "instances": 1,
+  "triangles": 3362,
+  "meshes": 3,
+  "instanced": 2,
+  "instances": 2,
   "skinned": 0,
   "points": 0
  },
@@ -582,6 +590,14 @@
   "skinned": 0,
   "points": 0
  },
+ "miami-aerial_grass_rock": {
+  "triangles": 3968,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
  "miami-asphalt_02": {
   "triangles": 3968,
   "meshes": 1,
@@ -665,6 +681,14 @@
   "skinned": 0,
   "points": 0
  },
+ "miami-concrete_wall_008": {
+  "triangles": 3968,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
  "miami-coral_gravel": {
   "triangles": 3968,
   "meshes": 1,
@@ -725,7 +749,7 @@
   "points": 0
  },
  "miami-prop-box": {
-  "triangles": 12,
+  "triangles": 156,
   "meshes": 1,
   "instanced": 1,
   "instances": 1,
@@ -749,7 +773,7 @@
   "points": 0
  },
  "miami-prop-crate": {
-  "triangles": 12,
+  "triangles": 648,
   "meshes": 1,
   "instanced": 1,
   "instances": 1,
@@ -788,6 +812,22 @@
   "skinned": 0,
   "points": 0
  },
+ "miami-rock_boulder_dry": {
+  "triangles": 3968,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "miami-rocky_terrain_02": {
+  "triangles": 3968,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
  "miami-sedan": {
   "triangles": 201519,
   "meshes": 25,
@@ -805,6 +845,14 @@
   "points": 0
  },
  "miami-white_stucco": {
+  "triangles": 3968,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "miami-withered_grass": {
   "triangles": 3968,
   "meshes": 1,
   "instanced": 0,
@@ -887,6 +935,14 @@
    "Armature|Walking"
   ]
  },
+ "nyc-aerial_grass_rock": {
+  "triangles": 3968,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
  "nyc-asphalt_02": {
   "triangles": 3968,
   "meshes": 1,
@@ -927,6 +983,14 @@
   "skinned": 0,
   "points": 0
  },
+ "nyc-brown_planks_05": {
+  "triangles": 3968,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
  "nyc-city-env": {
   "triangles": 0,
   "meshes": 0,
@@ -952,6 +1016,14 @@
   "points": 0
  },
  "nyc-concrete_pavement": {
+  "triangles": 3968,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "nyc-concrete_wall_008": {
   "triangles": 3968,
   "meshes": 1,
   "instanced": 0,
@@ -1051,6 +1123,30 @@
   "points": 0
  },
  "nyc-painted_worn_brick": {
+  "triangles": 3968,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "nyc-rock_boulder_dry": {
+  "triangles": 3968,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "nyc-rocky_terrain_02": {
+  "triangles": 3968,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "nyc-roof_slates_02": {
   "triangles": 3968,
   "meshes": 1,
   "instanced": 0,
@@ -1202,6 +1298,20 @@
   "skinned": 0,
   "points": 0
  },
+ "nyc-withered_grass": {
+  "triangles": 3968,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "people-clips-f": {
+  "ran": true
+ },
+ "people-clips-m": {
+  "ran": true
+ },
  "people-man-blazer": {
   "triangles": 7200,
   "meshes": 2,
@@ -1228,12 +1338,51 @@
    "Run"
   ]
  },
+ "people-man-grey-hoodie": {
+  "triangles": 6434,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 1,
+  "points": 0,
+  "animations": [
+   "Idle",
+   "Walk",
+   "Run"
+  ]
+ },
  "people-man-grey-jacket": {
   "triangles": 7588,
   "meshes": 2,
   "instanced": 0,
   "instances": 0,
   "skinned": 2,
+  "points": 0,
+  "animations": [
+   "Idle",
+   "Walk",
+   "Run"
+  ]
+ },
+ "people-man-grey-suit": {
+  "triangles": 7326,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 1,
+  "points": 0,
+  "animations": [
+   "Idle",
+   "Walk",
+   "Run"
+  ]
+ },
+ "people-man-hi-vis": {
+  "triangles": 8058,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 1,
   "points": 0,
   "animations": [
    "Idle",
@@ -1254,6 +1403,71 @@
    "Run"
   ]
  },
+ "people-man-navy-suit": {
+  "triangles": 7448,
+  "meshes": 2,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 2,
+  "points": 0,
+  "animations": [
+   "Idle",
+   "Walk",
+   "Run"
+  ]
+ },
+ "people-man-older-shirt": {
+  "triangles": 6842,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 1,
+  "points": 0,
+  "animations": [
+   "Idle",
+   "Walk",
+   "Run"
+  ]
+ },
+ "people-man-older-vest": {
+  "triangles": 7836,
+  "meshes": 2,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 2,
+  "points": 0,
+  "animations": [
+   "Idle",
+   "Walk",
+   "Run"
+  ]
+ },
+ "people-man-plaid-shirt": {
+  "triangles": 6800,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 1,
+  "points": 0,
+  "animations": [
+   "Idle",
+   "Walk",
+   "Run"
+  ]
+ },
+ "people-man-police": {
+  "triangles": 8687,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 1,
+  "points": 0,
+  "animations": [
+   "Idle",
+   "Walk",
+   "Run"
+  ]
+ },
  "people-woman-beige-jacket": {
   "triangles": 8724,
   "meshes": 2,
@@ -1267,8 +1481,34 @@
    "Run"
   ]
  },
+ "people-woman-black-suit": {
+  "triangles": 8966,
+  "meshes": 2,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 2,
+  "points": 0,
+  "animations": [
+   "Idle",
+   "Walk",
+   "Run"
+  ]
+ },
  "people-woman-blazer": {
   "triangles": 9032,
+  "meshes": 2,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 2,
+  "points": 0,
+  "animations": [
+   "Idle",
+   "Walk",
+   "Run"
+  ]
+ },
+ "people-woman-blue-blouse": {
+  "triangles": 9832,
   "meshes": 2,
   "instanced": 0,
   "instances": 0,
@@ -1295,6 +1535,58 @@
  },
  "people-woman-leather-jacket": {
   "triangles": 9284,
+  "meshes": 2,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 2,
+  "points": 0,
+  "animations": [
+   "Idle",
+   "Walk",
+   "Run"
+  ]
+ },
+ "people-woman-pink-blouse": {
+  "triangles": 8732,
+  "meshes": 2,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 2,
+  "points": 0,
+  "animations": [
+   "Idle",
+   "Walk",
+   "Run"
+  ]
+ },
+ "people-woman-skirt-suit": {
+  "triangles": 8438,
+  "meshes": 2,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 2,
+  "points": 0,
+  "animations": [
+   "Idle",
+   "Walk",
+   "Run"
+  ]
+ },
+ "people-woman-sports": {
+  "triangles": 8580,
+  "meshes": 2,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 2,
+  "points": 0,
+  "animations": [
+   "Idle",
+   "Walk",
+   "Run"
+  ]
+ },
+ "people-woman-white-sweater": {
+  "triangles": 8940,
   "meshes": 2,
   "instanced": 0,
   "instances": 0,

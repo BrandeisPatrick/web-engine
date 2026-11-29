@@ -24,18 +24,18 @@
   "sound": "Sound"
  },
  "counts": {
-  "total": 166,
+  "total": 195,
   "byCategory": {
    "vehicle": 13,
-   "character": 11,
+   "character": 27,
    "building": 7,
-   "prop": 44,
+   "prop": 45,
    "vegetation": 9,
    "boat": 5,
    "sign": 5,
    "road": 3,
    "water": 1,
-   "texture-set": 25,
+   "texture-set": 37,
    "texture": 9,
    "sky": 10,
    "environment": 10,
@@ -45,12 +45,12 @@
    "sound": 3
   },
   "byKind": {
-   "file": 61,
-   "code": 105
+   "file": 89,
+   "code": 106
   },
   "byScope": {
-   "engine": 71,
-   "demo": 95
+   "engine": 72,
+   "demo": 123
   },
   "notReusable": 9
  },
@@ -61,7 +61,7 @@
    "licences": [
     "CC0 1.0"
    ],
-   "entries": 42
+   "entries": 54
   },
   {
    "name": "Microsoft Rocketbox Avatar Library",
@@ -69,7 +69,7 @@
    "licences": [
     "MIT"
    ],
-   "entries": 8
+   "entries": 24
   },
   {
    "name": "Quaternius via poly.pizza",
@@ -869,6 +869,73 @@
    }
   },
   {
+   "id": "people-man-hi-vis",
+   "name": "Construction worker",
+   "category": "character",
+   "categoryLabel": "Character",
+   "kind": "file",
+   "scope": "demo",
+   "demo": "nyc-night",
+   "where": {
+    "files": [
+     "samples/public/people/man-hi-vis.glb"
+    ]
+   },
+   "usedBy": [
+    "nyc-night"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": {
+    "source": "Microsoft Rocketbox Avatar Library",
+    "author": "Microsoft (Rocketbox Avatar Library)",
+    "licence": "MIT (Copyright (c) 2020 Microsoft; keep LICENSE-Rocketbox.md with the file)",
+    "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+    "creditsFile": "samples/public/people/CREDITS.md"
+   },
+   "bytes": 785720,
+   "facts": {
+    "avatar": "Construction_Male_07",
+    "clips": "Idle, Walk (1.3 m/s), Run (5.4 to 5.8 m/s); 15 more in clips-m.glb / clips-f.glb (personClips)",
+    "maps": "colour atlas 2048 x 1024 (body and head at 1024 px), normal + roughness 1024 x 512",
+    "face": "eye, eyelid and jaw bones (PersonFace)",
+    "bakedWith": "tools/bake-people.mjs",
+    "triangles": 8058,
+    "meshes": 1,
+    "materials": 1,
+    "textures": 2,
+    "bones": 60,
+    "animations": [
+     "Idle",
+     "Walk",
+     "Run"
+    ],
+    "skinned": true
+   },
+   "tags": [
+    "character",
+    "person",
+    "pedestrian",
+    "rigged",
+    "animated",
+    "textured",
+    "glb",
+    "rocketbox",
+    "man"
+   ],
+   "thumb": "catalog/thumbs/people-man-hi-vis.jpg",
+   "preview3d": true,
+   "description": "Rigged, textured adult in orange hi-vis vest, white hard hat and blue work trousers, baked from the Microsoft Rocketbox avatar Construction_Male_07 (MIT) by tools/bake-people.mjs: metres, a colour atlas and a normal / roughness map, one or two draw calls, eye, eyelid and jaw bones, Idle / Walk / Run. One of the sidewalk people of the Night NYC and Atlanta drives (loaded after the first eight). Finish a clone with finishPerson (world/People.js) for the height, the light and per-person cloth colours; PersonFace blinks and turns the head and eyes.",
+   "snippet": "import * as THREE from 'three';\nimport { Assets } from '@vibe/engine/core';\nimport { registerRenderLoaders } from '@vibe/engine/render';\nconst assets = new Assets({ base: import.meta.env.BASE_URL + 'people/' });\nregisterRenderLoaders(assets, renderer, { ktx2: false, meshopt: false });\nassets.add('person', { type: 'gltf', url: 'man-hi-vis.glb' });\nawait assets.load();\nconst gltf = assets.get('person');\nconst person = gltf.instantiate();                  // a skinning-safe clone (geometry and materials shared)\nscene.add(person);\nconst mixer = new THREE.AnimationMixer(person);\nmixer.clipAction(gltf.animations.find((c) => c.name === 'Walk')).play();\n// every frame: mixer.update(dt);",
+   "preview": {
+    "az": 30,
+    "el": 10,
+    "frames": 20,
+    "result": "gltf"
+   }
+  },
+  {
    "id": "people-man-denim-jacket",
    "name": "Man in a denim jacket",
    "category": "character",
@@ -894,16 +961,18 @@
     "url": "https://github.com/microsoft/Microsoft-Rocketbox",
     "creditsFile": "samples/public/people/CREDITS.md"
    },
-   "bytes": 571968,
+   "bytes": 790244,
    "facts": {
     "avatar": "Male_Adult_12",
-    "clips": "Idle, Walk (1.3 m/s), Run (5.4 to 5.8 m/s)",
+    "clips": "Idle, Walk (1.3 m/s), Run (5.4 to 5.8 m/s); 15 more in clips-m.glb / clips-f.glb (personClips)",
+    "maps": "colour atlas 2048 x 1024 (body and head at 1024 px), normal + roughness 1024 x 512",
+    "face": "eye, eyelid and jaw bones (PersonFace)",
     "bakedWith": "tools/bake-people.mjs",
     "triangles": 6722,
     "meshes": 1,
     "materials": 1,
-    "textures": 1,
-    "bones": 53,
+    "textures": 2,
+    "bones": 60,
     "animations": [
      "Idle",
      "Walk",
@@ -924,8 +993,75 @@
    ],
    "thumb": "catalog/thumbs/people-man-denim-jacket.jpg",
    "preview3d": true,
-   "description": "Rigged, textured adult in denim jacket and light jeans, baked from the Microsoft Rocketbox avatar Male_Adult_12 (MIT) by tools/bake-people.mjs: metres, one atlas, one or two draw calls, Idle / Walk / Run. One of the Night NYC drive's pedestrians. Finish a clone with finishPerson (world/People.js) for the height, the light and per-person cloth colours.",
+   "description": "Rigged, textured adult in denim jacket and light jeans, baked from the Microsoft Rocketbox avatar Male_Adult_12 (MIT) by tools/bake-people.mjs: metres, a colour atlas and a normal / roughness map, one or two draw calls, eye, eyelid and jaw bones, Idle / Walk / Run. One of the Night NYC drive's pedestrians. Finish a clone with finishPerson (world/People.js) for the height, the light and per-person cloth colours; PersonFace blinks and turns the head and eyes.",
    "snippet": "import * as THREE from 'three';\nimport { Assets } from '@vibe/engine/core';\nimport { registerRenderLoaders } from '@vibe/engine/render';\nconst assets = new Assets({ base: import.meta.env.BASE_URL + 'people/' });\nregisterRenderLoaders(assets, renderer, { ktx2: false, meshopt: false });\nassets.add('person', { type: 'gltf', url: 'man-denim-jacket.glb' });\nawait assets.load();\nconst gltf = assets.get('person');\nconst person = gltf.instantiate();                  // a skinning-safe clone (geometry and materials shared)\nscene.add(person);\nconst mixer = new THREE.AnimationMixer(person);\nmixer.clipAction(gltf.animations.find((c) => c.name === 'Walk')).play();\n// every frame: mixer.update(dt);",
+   "preview": {
+    "az": 30,
+    "el": 10,
+    "frames": 20,
+    "result": "gltf"
+   }
+  },
+  {
+   "id": "people-man-grey-hoodie",
+   "name": "Man in a grey hoodie",
+   "category": "character",
+   "categoryLabel": "Character",
+   "kind": "file",
+   "scope": "demo",
+   "demo": "nyc-night",
+   "where": {
+    "files": [
+     "samples/public/people/man-grey-hoodie.glb"
+    ]
+   },
+   "usedBy": [
+    "nyc-night"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": {
+    "source": "Microsoft Rocketbox Avatar Library",
+    "author": "Microsoft (Rocketbox Avatar Library)",
+    "licence": "MIT (Copyright (c) 2020 Microsoft; keep LICENSE-Rocketbox.md with the file)",
+    "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+    "creditsFile": "samples/public/people/CREDITS.md"
+   },
+   "bytes": 628684,
+   "facts": {
+    "avatar": "Male_Adult_18",
+    "clips": "Idle, Walk (1.3 m/s), Run (5.4 to 5.8 m/s); 15 more in clips-m.glb / clips-f.glb (personClips)",
+    "maps": "colour atlas 2048 x 1024 (body and head at 1024 px), normal + roughness 1024 x 512",
+    "face": "eye, eyelid and jaw bones (PersonFace)",
+    "bakedWith": "tools/bake-people.mjs",
+    "triangles": 6434,
+    "meshes": 1,
+    "materials": 1,
+    "textures": 2,
+    "bones": 60,
+    "animations": [
+     "Idle",
+     "Walk",
+     "Run"
+    ],
+    "skinned": true
+   },
+   "tags": [
+    "character",
+    "person",
+    "pedestrian",
+    "rigged",
+    "animated",
+    "textured",
+    "glb",
+    "rocketbox",
+    "man"
+   ],
+   "thumb": "catalog/thumbs/people-man-grey-hoodie.jpg",
+   "preview3d": true,
+   "description": "Rigged, textured adult in grey hoodie and black jeans, baked from the Microsoft Rocketbox avatar Male_Adult_18 (MIT) by tools/bake-people.mjs: metres, a colour atlas and a normal / roughness map, one or two draw calls, eye, eyelid and jaw bones, Idle / Walk / Run. One of the sidewalk people of the Night NYC and Atlanta drives (loaded after the first eight). Finish a clone with finishPerson (world/People.js) for the height, the light and per-person cloth colours; PersonFace blinks and turns the head and eyes.",
+   "snippet": "import * as THREE from 'three';\nimport { Assets } from '@vibe/engine/core';\nimport { registerRenderLoaders } from '@vibe/engine/render';\nconst assets = new Assets({ base: import.meta.env.BASE_URL + 'people/' });\nregisterRenderLoaders(assets, renderer, { ktx2: false, meshopt: false });\nassets.add('person', { type: 'gltf', url: 'man-grey-hoodie.glb' });\nawait assets.load();\nconst gltf = assets.get('person');\nconst person = gltf.instantiate();                  // a skinning-safe clone (geometry and materials shared)\nscene.add(person);\nconst mixer = new THREE.AnimationMixer(person);\nmixer.clipAction(gltf.animations.find((c) => c.name === 'Walk')).play();\n// every frame: mixer.update(dt);",
    "preview": {
     "az": 30,
     "el": 10,
@@ -959,16 +1095,18 @@
     "url": "https://github.com/microsoft/Microsoft-Rocketbox",
     "creditsFile": "samples/public/people/CREDITS.md"
    },
-   "bytes": 615956,
+   "bytes": 842284,
    "facts": {
     "avatar": "Male_Adult_07",
-    "clips": "Idle, Walk (1.3 m/s), Run (5.4 to 5.8 m/s)",
+    "clips": "Idle, Walk (1.3 m/s), Run (5.4 to 5.8 m/s); 15 more in clips-m.glb / clips-f.glb (personClips)",
+    "maps": "colour atlas 2048 x 1024 (body and head at 1024 px), normal + roughness 1024 x 512",
+    "face": "eye, eyelid and jaw bones (PersonFace)",
     "bakedWith": "tools/bake-people.mjs",
     "triangles": 7588,
     "meshes": 1,
     "materials": 2,
-    "textures": 2,
-    "bones": 53,
+    "textures": 3,
+    "bones": 60,
     "animations": [
      "Idle",
      "Walk",
@@ -989,7 +1127,7 @@
    ],
    "thumb": "catalog/thumbs/people-man-grey-jacket.jpg",
    "preview3d": true,
-   "description": "Rigged, textured adult in grey jacket and jeans, baked from the Microsoft Rocketbox avatar Male_Adult_07 (MIT) by tools/bake-people.mjs: metres, one atlas, one or two draw calls, Idle / Walk / Run. The walker of the walking starter and one of the Night NYC drive's pedestrians. Finish a clone with finishPerson (world/People.js) for the height, the light and per-person cloth colours.",
+   "description": "Rigged, textured adult in grey jacket and jeans, baked from the Microsoft Rocketbox avatar Male_Adult_07 (MIT) by tools/bake-people.mjs: metres, a colour atlas and a normal / roughness map, one or two draw calls, eye, eyelid and jaw bones, Idle / Walk / Run. The walker of the walking starter and one of the Night NYC drive's pedestrians. Finish a clone with finishPerson (world/People.js) for the height, the light and per-person cloth colours; PersonFace blinks and turns the head and eyes.",
    "snippet": "import * as THREE from 'three';\nimport { Assets } from '@vibe/engine/core';\nimport { registerRenderLoaders } from '@vibe/engine/render';\nconst assets = new Assets({ base: import.meta.env.BASE_URL + 'people/' });\nregisterRenderLoaders(assets, renderer, { ktx2: false, meshopt: false });\nassets.add('person', { type: 'gltf', url: 'man-grey-jacket.glb' });\nawait assets.load();\nconst gltf = assets.get('person');\nconst person = gltf.instantiate();                  // a skinning-safe clone (geometry and materials shared)\nscene.add(person);\nconst mixer = new THREE.AnimationMixer(person);\nmixer.clipAction(gltf.animations.find((c) => c.name === 'Walk')).play();\n// every frame: mixer.update(dt);",
    "preview": {
     "az": 30,
@@ -1024,16 +1162,18 @@
     "url": "https://github.com/microsoft/Microsoft-Rocketbox",
     "creditsFile": "samples/public/people/CREDITS.md"
    },
-   "bytes": 707956,
+   "bytes": 945708,
    "facts": {
     "avatar": "Male_Adult_04",
-    "clips": "Idle, Walk (1.3 m/s), Run (5.4 to 5.8 m/s)",
+    "clips": "Idle, Walk (1.3 m/s), Run (5.4 to 5.8 m/s); 15 more in clips-m.glb / clips-f.glb (personClips)",
+    "maps": "colour atlas 2048 x 1024 (body and head at 1024 px), normal + roughness 1024 x 512",
+    "face": "eye, eyelid and jaw bones (PersonFace)",
     "bakedWith": "tools/bake-people.mjs",
     "triangles": 8684,
     "meshes": 1,
     "materials": 2,
-    "textures": 2,
-    "bones": 53,
+    "textures": 3,
+    "bones": 60,
     "animations": [
      "Idle",
      "Walk",
@@ -1054,8 +1194,142 @@
    ],
    "thumb": "catalog/thumbs/people-man-hooded-jacket.jpg",
    "preview3d": true,
-   "description": "Rigged, textured adult in dark hooded jacket and khaki trousers, baked from the Microsoft Rocketbox avatar Male_Adult_04 (MIT) by tools/bake-people.mjs: metres, one atlas, one or two draw calls, Idle / Walk / Run. One of the Night NYC drive's pedestrians. Finish a clone with finishPerson (world/People.js) for the height, the light and per-person cloth colours.",
+   "description": "Rigged, textured adult in dark hooded jacket and khaki trousers, baked from the Microsoft Rocketbox avatar Male_Adult_04 (MIT) by tools/bake-people.mjs: metres, a colour atlas and a normal / roughness map, one or two draw calls, eye, eyelid and jaw bones, Idle / Walk / Run. One of the Night NYC drive's pedestrians. Finish a clone with finishPerson (world/People.js) for the height, the light and per-person cloth colours; PersonFace blinks and turns the head and eyes.",
    "snippet": "import * as THREE from 'three';\nimport { Assets } from '@vibe/engine/core';\nimport { registerRenderLoaders } from '@vibe/engine/render';\nconst assets = new Assets({ base: import.meta.env.BASE_URL + 'people/' });\nregisterRenderLoaders(assets, renderer, { ktx2: false, meshopt: false });\nassets.add('person', { type: 'gltf', url: 'man-hooded-jacket.glb' });\nawait assets.load();\nconst gltf = assets.get('person');\nconst person = gltf.instantiate();                  // a skinning-safe clone (geometry and materials shared)\nscene.add(person);\nconst mixer = new THREE.AnimationMixer(person);\nmixer.clipAction(gltf.animations.find((c) => c.name === 'Walk')).play();\n// every frame: mixer.update(dt);",
+   "preview": {
+    "az": 30,
+    "el": 10,
+    "frames": 20,
+    "result": "gltf"
+   }
+  },
+  {
+   "id": "people-man-navy-suit",
+   "name": "Man in a navy suit",
+   "category": "character",
+   "categoryLabel": "Character",
+   "kind": "file",
+   "scope": "demo",
+   "demo": "nyc-night",
+   "where": {
+    "files": [
+     "samples/public/people/man-navy-suit.glb"
+    ]
+   },
+   "usedBy": [
+    "nyc-night"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": {
+    "source": "Microsoft Rocketbox Avatar Library",
+    "author": "Microsoft (Rocketbox Avatar Library)",
+    "licence": "MIT (Copyright (c) 2020 Microsoft; keep LICENSE-Rocketbox.md with the file)",
+    "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+    "creditsFile": "samples/public/people/CREDITS.md"
+   },
+   "bytes": 755344,
+   "facts": {
+    "avatar": "Business_Male_02",
+    "clips": "Idle, Walk (1.3 m/s), Run (5.4 to 5.8 m/s); 15 more in clips-m.glb / clips-f.glb (personClips)",
+    "maps": "colour atlas 2048 x 1024 (body and head at 1024 px), normal + roughness 1024 x 512",
+    "face": "eye, eyelid and jaw bones (PersonFace)",
+    "bakedWith": "tools/bake-people.mjs",
+    "triangles": 7448,
+    "meshes": 1,
+    "materials": 2,
+    "textures": 3,
+    "bones": 60,
+    "animations": [
+     "Idle",
+     "Walk",
+     "Run"
+    ],
+    "skinned": true
+   },
+   "tags": [
+    "character",
+    "person",
+    "pedestrian",
+    "rigged",
+    "animated",
+    "textured",
+    "glb",
+    "rocketbox",
+    "man"
+   ],
+   "thumb": "catalog/thumbs/people-man-navy-suit.jpg",
+   "preview3d": true,
+   "description": "Rigged, textured adult in navy business suit and tie, baked from the Microsoft Rocketbox avatar Business_Male_02 (MIT) by tools/bake-people.mjs: metres, a colour atlas and a normal / roughness map, one or two draw calls, eye, eyelid and jaw bones, Idle / Walk / Run. One of the sidewalk people of the Night NYC and Atlanta drives (loaded after the first eight). Finish a clone with finishPerson (world/People.js) for the height, the light and per-person cloth colours; PersonFace blinks and turns the head and eyes.",
+   "snippet": "import * as THREE from 'three';\nimport { Assets } from '@vibe/engine/core';\nimport { registerRenderLoaders } from '@vibe/engine/render';\nconst assets = new Assets({ base: import.meta.env.BASE_URL + 'people/' });\nregisterRenderLoaders(assets, renderer, { ktx2: false, meshopt: false });\nassets.add('person', { type: 'gltf', url: 'man-navy-suit.glb' });\nawait assets.load();\nconst gltf = assets.get('person');\nconst person = gltf.instantiate();                  // a skinning-safe clone (geometry and materials shared)\nscene.add(person);\nconst mixer = new THREE.AnimationMixer(person);\nmixer.clipAction(gltf.animations.find((c) => c.name === 'Walk')).play();\n// every frame: mixer.update(dt);",
+   "preview": {
+    "az": 30,
+    "el": 10,
+    "frames": 20,
+    "result": "gltf"
+   }
+  },
+  {
+   "id": "people-man-plaid-shirt",
+   "name": "Man in a plaid shirt",
+   "category": "character",
+   "categoryLabel": "Character",
+   "kind": "file",
+   "scope": "demo",
+   "demo": "nyc-night",
+   "where": {
+    "files": [
+     "samples/public/people/man-plaid-shirt.glb"
+    ]
+   },
+   "usedBy": [
+    "nyc-night"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": {
+    "source": "Microsoft Rocketbox Avatar Library",
+    "author": "Microsoft (Rocketbox Avatar Library)",
+    "licence": "MIT (Copyright (c) 2020 Microsoft; keep LICENSE-Rocketbox.md with the file)",
+    "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+    "creditsFile": "samples/public/people/CREDITS.md"
+   },
+   "bytes": 876944,
+   "facts": {
+    "avatar": "Delivery_Male_01",
+    "clips": "Idle, Walk (1.3 m/s), Run (5.4 to 5.8 m/s); 15 more in clips-m.glb / clips-f.glb (personClips)",
+    "maps": "colour atlas 2048 x 1024 (body and head at 1024 px), normal + roughness 1024 x 512",
+    "face": "eye, eyelid and jaw bones (PersonFace)",
+    "bakedWith": "tools/bake-people.mjs",
+    "triangles": 6800,
+    "meshes": 1,
+    "materials": 1,
+    "textures": 2,
+    "bones": 60,
+    "animations": [
+     "Idle",
+     "Walk",
+     "Run"
+    ],
+    "skinned": true
+   },
+   "tags": [
+    "character",
+    "person",
+    "pedestrian",
+    "rigged",
+    "animated",
+    "textured",
+    "glb",
+    "rocketbox",
+    "man"
+   ],
+   "thumb": "catalog/thumbs/people-man-plaid-shirt.jpg",
+   "preview3d": true,
+   "description": "Rigged, textured adult in red plaid shirt and jeans, baked from the Microsoft Rocketbox avatar Delivery_Male_01 (MIT) by tools/bake-people.mjs: metres, a colour atlas and a normal / roughness map, one or two draw calls, eye, eyelid and jaw bones, Idle / Walk / Run. One of the sidewalk people of the Night NYC and Atlanta drives (loaded after the first eight). Finish a clone with finishPerson (world/People.js) for the height, the light and per-person cloth colours; PersonFace blinks and turns the head and eyes.",
+   "snippet": "import * as THREE from 'three';\nimport { Assets } from '@vibe/engine/core';\nimport { registerRenderLoaders } from '@vibe/engine/render';\nconst assets = new Assets({ base: import.meta.env.BASE_URL + 'people/' });\nregisterRenderLoaders(assets, renderer, { ktx2: false, meshopt: false });\nassets.add('person', { type: 'gltf', url: 'man-plaid-shirt.glb' });\nawait assets.load();\nconst gltf = assets.get('person');\nconst person = gltf.instantiate();                  // a skinning-safe clone (geometry and materials shared)\nscene.add(person);\nconst mixer = new THREE.AnimationMixer(person);\nmixer.clipAction(gltf.animations.find((c) => c.name === 'Walk')).play();\n// every frame: mixer.update(dt);",
    "preview": {
     "az": 30,
     "el": 10,
@@ -1157,16 +1431,18 @@
     "url": "https://github.com/microsoft/Microsoft-Rocketbox",
     "creditsFile": "samples/public/people/CREDITS.md"
    },
-   "bytes": 816824,
+   "bytes": 1057264,
    "facts": {
     "avatar": "Male_Adult_03",
-    "clips": "Idle, Walk (1.3 m/s), Run (5.4 to 5.8 m/s)",
+    "clips": "Idle, Walk (1.3 m/s), Run (5.4 to 5.8 m/s); 15 more in clips-m.glb / clips-f.glb (personClips)",
+    "maps": "colour atlas 2048 x 1024 (body and head at 1024 px), normal + roughness 1024 x 512",
+    "face": "eye, eyelid and jaw bones (PersonFace)",
     "bakedWith": "tools/bake-people.mjs",
     "triangles": 7200,
     "meshes": 1,
     "materials": 2,
-    "textures": 2,
-    "bones": 53,
+    "textures": 3,
+    "bones": 60,
     "animations": [
      "Idle",
      "Walk",
@@ -1187,8 +1463,420 @@
    ],
    "thumb": "catalog/thumbs/people-man-blazer.jpg",
    "preview3d": true,
-   "description": "Rigged, textured adult in grey checked blazer and dark trousers, baked from the Microsoft Rocketbox avatar Male_Adult_03 (MIT) by tools/bake-people.mjs: metres, one atlas, one or two draw calls, Idle / Walk / Run. One of the Night NYC drive's pedestrians. Finish a clone with finishPerson (world/People.js) for the height, the light and per-person cloth colours.",
+   "description": "Rigged, textured adult in grey checked blazer and dark trousers, baked from the Microsoft Rocketbox avatar Male_Adult_03 (MIT) by tools/bake-people.mjs: metres, a colour atlas and a normal / roughness map, one or two draw calls, eye, eyelid and jaw bones, Idle / Walk / Run. One of the Night NYC drive's pedestrians. Finish a clone with finishPerson (world/People.js) for the height, the light and per-person cloth colours; PersonFace blinks and turns the head and eyes.",
    "snippet": "import * as THREE from 'three';\nimport { Assets } from '@vibe/engine/core';\nimport { registerRenderLoaders } from '@vibe/engine/render';\nconst assets = new Assets({ base: import.meta.env.BASE_URL + 'people/' });\nregisterRenderLoaders(assets, renderer, { ktx2: false, meshopt: false });\nassets.add('person', { type: 'gltf', url: 'man-blazer.glb' });\nawait assets.load();\nconst gltf = assets.get('person');\nconst person = gltf.instantiate();                  // a skinning-safe clone (geometry and materials shared)\nscene.add(person);\nconst mixer = new THREE.AnimationMixer(person);\nmixer.clipAction(gltf.animations.find((c) => c.name === 'Walk')).play();\n// every frame: mixer.update(dt);",
+   "preview": {
+    "az": 30,
+    "el": 10,
+    "frames": 20,
+    "result": "gltf"
+   }
+  },
+  {
+   "id": "people-man-older-shirt",
+   "name": "Older man in a grey shirt",
+   "category": "character",
+   "categoryLabel": "Character",
+   "kind": "file",
+   "scope": "demo",
+   "demo": "nyc-night",
+   "where": {
+    "files": [
+     "samples/public/people/man-older-shirt.glb"
+    ]
+   },
+   "usedBy": [
+    "nyc-night"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": {
+    "source": "Microsoft Rocketbox Avatar Library",
+    "author": "Microsoft (Rocketbox Avatar Library)",
+    "licence": "MIT (Copyright (c) 2020 Microsoft; keep LICENSE-Rocketbox.md with the file)",
+    "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+    "creditsFile": "samples/public/people/CREDITS.md"
+   },
+   "bytes": 706456,
+   "facts": {
+    "avatar": "Male_Adult_14",
+    "clips": "Idle, Walk (1.3 m/s), Run (5.4 to 5.8 m/s); 15 more in clips-m.glb / clips-f.glb (personClips)",
+    "maps": "colour atlas 2048 x 1024 (body and head at 1024 px), normal + roughness 1024 x 512",
+    "face": "eye, eyelid and jaw bones (PersonFace)",
+    "bakedWith": "tools/bake-people.mjs",
+    "triangles": 6842,
+    "meshes": 1,
+    "materials": 1,
+    "textures": 2,
+    "bones": 60,
+    "animations": [
+     "Idle",
+     "Walk",
+     "Run"
+    ],
+    "skinned": true
+   },
+   "tags": [
+    "character",
+    "person",
+    "pedestrian",
+    "rigged",
+    "animated",
+    "textured",
+    "glb",
+    "rocketbox",
+    "man"
+   ],
+   "thumb": "catalog/thumbs/people-man-older-shirt.jpg",
+   "preview3d": true,
+   "description": "Rigged, textured adult in grey shirt and khaki trousers (older), baked from the Microsoft Rocketbox avatar Male_Adult_14 (MIT) by tools/bake-people.mjs: metres, a colour atlas and a normal / roughness map, one or two draw calls, eye, eyelid and jaw bones, Idle / Walk / Run. One of the sidewalk people of the Night NYC and Atlanta drives (loaded after the first eight). Finish a clone with finishPerson (world/People.js) for the height, the light and per-person cloth colours; PersonFace blinks and turns the head and eyes.",
+   "snippet": "import * as THREE from 'three';\nimport { Assets } from '@vibe/engine/core';\nimport { registerRenderLoaders } from '@vibe/engine/render';\nconst assets = new Assets({ base: import.meta.env.BASE_URL + 'people/' });\nregisterRenderLoaders(assets, renderer, { ktx2: false, meshopt: false });\nassets.add('person', { type: 'gltf', url: 'man-older-shirt.glb' });\nawait assets.load();\nconst gltf = assets.get('person');\nconst person = gltf.instantiate();                  // a skinning-safe clone (geometry and materials shared)\nscene.add(person);\nconst mixer = new THREE.AnimationMixer(person);\nmixer.clipAction(gltf.animations.find((c) => c.name === 'Walk')).play();\n// every frame: mixer.update(dt);",
+   "preview": {
+    "az": 30,
+    "el": 10,
+    "frames": 20,
+    "result": "gltf"
+   }
+  },
+  {
+   "id": "people-man-grey-suit",
+   "name": "Older man in a grey suit",
+   "category": "character",
+   "categoryLabel": "Character",
+   "kind": "file",
+   "scope": "demo",
+   "demo": "nyc-night",
+   "where": {
+    "files": [
+     "samples/public/people/man-grey-suit.glb"
+    ]
+   },
+   "usedBy": [
+    "nyc-night"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": {
+    "source": "Microsoft Rocketbox Avatar Library",
+    "author": "Microsoft (Rocketbox Avatar Library)",
+    "licence": "MIT (Copyright (c) 2020 Microsoft; keep LICENSE-Rocketbox.md with the file)",
+    "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+    "creditsFile": "samples/public/people/CREDITS.md"
+   },
+   "bytes": 650868,
+   "facts": {
+    "avatar": "Business_Male_04",
+    "clips": "Idle, Walk (1.3 m/s), Run (5.4 to 5.8 m/s); 15 more in clips-m.glb / clips-f.glb (personClips)",
+    "maps": "colour atlas 2048 x 1024 (body and head at 1024 px), normal + roughness 1024 x 512",
+    "face": "eye, eyelid and jaw bones (PersonFace)",
+    "bakedWith": "tools/bake-people.mjs",
+    "triangles": 7326,
+    "meshes": 1,
+    "materials": 1,
+    "textures": 2,
+    "bones": 60,
+    "animations": [
+     "Idle",
+     "Walk",
+     "Run"
+    ],
+    "skinned": true
+   },
+   "tags": [
+    "character",
+    "person",
+    "pedestrian",
+    "rigged",
+    "animated",
+    "textured",
+    "glb",
+    "rocketbox",
+    "man"
+   ],
+   "thumb": "catalog/thumbs/people-man-grey-suit.jpg",
+   "preview3d": true,
+   "description": "Rigged, textured adult in grey business suit (older), baked from the Microsoft Rocketbox avatar Business_Male_04 (MIT) by tools/bake-people.mjs: metres, a colour atlas and a normal / roughness map, one or two draw calls, eye, eyelid and jaw bones, Idle / Walk / Run. One of the sidewalk people of the Night NYC and Atlanta drives (loaded after the first eight). Finish a clone with finishPerson (world/People.js) for the height, the light and per-person cloth colours; PersonFace blinks and turns the head and eyes.",
+   "snippet": "import * as THREE from 'three';\nimport { Assets } from '@vibe/engine/core';\nimport { registerRenderLoaders } from '@vibe/engine/render';\nconst assets = new Assets({ base: import.meta.env.BASE_URL + 'people/' });\nregisterRenderLoaders(assets, renderer, { ktx2: false, meshopt: false });\nassets.add('person', { type: 'gltf', url: 'man-grey-suit.glb' });\nawait assets.load();\nconst gltf = assets.get('person');\nconst person = gltf.instantiate();                  // a skinning-safe clone (geometry and materials shared)\nscene.add(person);\nconst mixer = new THREE.AnimationMixer(person);\nmixer.clipAction(gltf.animations.find((c) => c.name === 'Walk')).play();\n// every frame: mixer.update(dt);",
+   "preview": {
+    "az": 30,
+    "el": 10,
+    "frames": 20,
+    "result": "gltf"
+   }
+  },
+  {
+   "id": "people-man-older-vest",
+   "name": "Older man in a vest",
+   "category": "character",
+   "categoryLabel": "Character",
+   "kind": "file",
+   "scope": "demo",
+   "demo": "nyc-night",
+   "where": {
+    "files": [
+     "samples/public/people/man-older-vest.glb"
+    ]
+   },
+   "usedBy": [
+    "nyc-night"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": {
+    "source": "Microsoft Rocketbox Avatar Library",
+    "author": "Microsoft (Rocketbox Avatar Library)",
+    "licence": "MIT (Copyright (c) 2020 Microsoft; keep LICENSE-Rocketbox.md with the file)",
+    "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+    "creditsFile": "samples/public/people/CREDITS.md"
+   },
+   "bytes": 988804,
+   "facts": {
+    "avatar": "Male_Adult_05",
+    "clips": "Idle, Walk (1.3 m/s), Run (5.4 to 5.8 m/s); 15 more in clips-m.glb / clips-f.glb (personClips)",
+    "maps": "colour atlas 2048 x 1024 (body and head at 1024 px), normal + roughness 1024 x 512",
+    "face": "eye, eyelid and jaw bones (PersonFace)",
+    "bakedWith": "tools/bake-people.mjs",
+    "triangles": 7836,
+    "meshes": 1,
+    "materials": 2,
+    "textures": 3,
+    "bones": 60,
+    "animations": [
+     "Idle",
+     "Walk",
+     "Run"
+    ],
+    "skinned": true
+   },
+   "tags": [
+    "character",
+    "person",
+    "pedestrian",
+    "rigged",
+    "animated",
+    "textured",
+    "glb",
+    "rocketbox",
+    "man"
+   ],
+   "thumb": "catalog/thumbs/people-man-older-vest.jpg",
+   "preview3d": true,
+   "description": "Rigged, textured adult in khaki vest and brown trousers (older, bearded), baked from the Microsoft Rocketbox avatar Male_Adult_05 (MIT) by tools/bake-people.mjs: metres, a colour atlas and a normal / roughness map, one or two draw calls, eye, eyelid and jaw bones, Idle / Walk / Run. One of the sidewalk people of the Night NYC and Atlanta drives (loaded after the first eight). Finish a clone with finishPerson (world/People.js) for the height, the light and per-person cloth colours; PersonFace blinks and turns the head and eyes.",
+   "snippet": "import * as THREE from 'three';\nimport { Assets } from '@vibe/engine/core';\nimport { registerRenderLoaders } from '@vibe/engine/render';\nconst assets = new Assets({ base: import.meta.env.BASE_URL + 'people/' });\nregisterRenderLoaders(assets, renderer, { ktx2: false, meshopt: false });\nassets.add('person', { type: 'gltf', url: 'man-older-vest.glb' });\nawait assets.load();\nconst gltf = assets.get('person');\nconst person = gltf.instantiate();                  // a skinning-safe clone (geometry and materials shared)\nscene.add(person);\nconst mixer = new THREE.AnimationMixer(person);\nmixer.clipAction(gltf.animations.find((c) => c.name === 'Walk')).play();\n// every frame: mixer.update(dt);",
+   "preview": {
+    "az": 30,
+    "el": 10,
+    "frames": 20,
+    "result": "gltf"
+   }
+  },
+  {
+   "id": "people-clips-m",
+   "name": "People clip library (men)",
+   "category": "character",
+   "categoryLabel": "Character",
+   "kind": "file",
+   "scope": "demo",
+   "demo": "nyc-night",
+   "where": {
+    "files": [
+     "samples/public/people/clips-m.glb"
+    ]
+   },
+   "usedBy": [
+    "nyc-night"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": {
+    "source": "Microsoft Rocketbox Avatar Library (animations)",
+    "author": "Microsoft (Rocketbox Avatar Library)",
+    "licence": "MIT (Copyright (c) 2020 Microsoft; keep LICENSE-Rocketbox.md with the file)",
+    "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+    "creditsFile": "samples/public/people/CREDITS.md"
+   },
+   "bytes": 612360,
+   "facts": {
+    "clips": "WalkCasual, WalkSlow, WalkFast, WalkStroll, WalkCool, Idle2, LookAround, LookAround2, Wait, Texting, Phone, Talk, Talk2, Listen, Listen2",
+    "bakedWith": "tools/bake-people.mjs",
+    "triangles": 0,
+    "meshes": 0,
+    "materials": 0,
+    "textures": 0,
+    "animations": [
+     "WalkCasual",
+     "WalkSlow",
+     "WalkFast",
+     "WalkStroll",
+     "WalkCool",
+     "Idle2",
+     "LookAround",
+     "LookAround2",
+     "Wait",
+     "Texting",
+     "Phone",
+     "Talk",
+     "Talk2",
+     "Listen",
+     "Listen2"
+    ]
+   },
+   "tags": [
+    "animation",
+    "clips",
+    "walk",
+    "idle",
+    "talk",
+    "phone",
+    "rocketbox",
+    "man"
+   ],
+   "thumb": "catalog/thumbs/people-clips-m.jpg",
+   "preview3d": false,
+   "description": "The shared animation clips of the men among the people GLBs (the same skeleton, no mesh): five walk styles and paces, idles, waiting, looking around, texting, a phone call, talking and listening. personClips (world/People.js) fits them to a person (legs, feet on the ground); the sidewalk crowd of the demos plays them.",
+   "snippet": "import { Assets } from '@vibe/engine/core';\nimport { registerRenderLoaders } from '@vibe/engine/render';\nimport { personClips } from '@vibe/engine/world';\nconst assets = new Assets({ base: import.meta.env.BASE_URL + 'people/' });\nregisterRenderLoaders(assets, renderer, { ktx2: false, meshopt: false });\nassets.add('person', { type: 'gltf', url: 'man-grey-jacket.glb' }).add('clips', { type: 'gltf', url: 'clips-m.glb' });\nawait assets.load();\nconst clips = personClips(assets.get('person'), assets.get('clips')); // AnimationClips: WalkCasual, Talk, Texting, ...",
+   "preview": {
+    "mode": "card",
+    "label": "Animation clips",
+    "note": "15 clips, MIT"
+   }
+  },
+  {
+   "id": "people-clips-f",
+   "name": "People clip library (women)",
+   "category": "character",
+   "categoryLabel": "Character",
+   "kind": "file",
+   "scope": "demo",
+   "demo": "nyc-night",
+   "where": {
+    "files": [
+     "samples/public/people/clips-f.glb"
+    ]
+   },
+   "usedBy": [
+    "nyc-night"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": {
+    "source": "Microsoft Rocketbox Avatar Library (animations)",
+    "author": "Microsoft (Rocketbox Avatar Library)",
+    "licence": "MIT (Copyright (c) 2020 Microsoft; keep LICENSE-Rocketbox.md with the file)",
+    "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+    "creditsFile": "samples/public/people/CREDITS.md"
+   },
+   "bytes": 610304,
+   "facts": {
+    "clips": "WalkCasual, WalkSlow, WalkFast, WalkStroll, WalkCool, Idle2, LookAround, LookAround2, Wait, Texting, Phone, Talk, Talk2, Listen, Listen2",
+    "bakedWith": "tools/bake-people.mjs",
+    "triangles": 0,
+    "meshes": 0,
+    "materials": 0,
+    "textures": 0,
+    "animations": [
+     "WalkCasual",
+     "WalkSlow",
+     "WalkFast",
+     "WalkStroll",
+     "WalkCool",
+     "Idle2",
+     "LookAround",
+     "LookAround2",
+     "Wait",
+     "Texting",
+     "Phone",
+     "Talk",
+     "Talk2",
+     "Listen",
+     "Listen2"
+    ]
+   },
+   "tags": [
+    "animation",
+    "clips",
+    "walk",
+    "idle",
+    "talk",
+    "phone",
+    "rocketbox",
+    "woman"
+   ],
+   "thumb": "catalog/thumbs/people-clips-f.jpg",
+   "preview3d": false,
+   "description": "The shared animation clips of the women among the people GLBs (the same skeleton, no mesh): five walk styles and paces, idles, waiting, looking around, texting, a phone call, talking and listening. personClips (world/People.js) fits them to a person (legs, feet on the ground); the sidewalk crowd of the demos plays them.",
+   "snippet": "import { Assets } from '@vibe/engine/core';\nimport { registerRenderLoaders } from '@vibe/engine/render';\nimport { personClips } from '@vibe/engine/world';\nconst assets = new Assets({ base: import.meta.env.BASE_URL + 'people/' });\nregisterRenderLoaders(assets, renderer, { ktx2: false, meshopt: false });\nassets.add('person', { type: 'gltf', url: 'woman-blazer.glb' }).add('clips', { type: 'gltf', url: 'clips-f.glb' });\nawait assets.load();\nconst clips = personClips(assets.get('person'), assets.get('clips')); // AnimationClips: WalkCasual, Talk, Texting, ...",
+   "preview": {
+    "mode": "card",
+    "label": "Animation clips",
+    "note": "15 clips, MIT"
+   }
+  },
+  {
+   "id": "people-man-police",
+   "name": "Police officer",
+   "category": "character",
+   "categoryLabel": "Character",
+   "kind": "file",
+   "scope": "demo",
+   "demo": "nyc-night",
+   "where": {
+    "files": [
+     "samples/public/people/man-police.glb"
+    ]
+   },
+   "usedBy": [
+    "nyc-night"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": {
+    "source": "Microsoft Rocketbox Avatar Library",
+    "author": "Microsoft (Rocketbox Avatar Library)",
+    "licence": "MIT (Copyright (c) 2020 Microsoft; keep LICENSE-Rocketbox.md with the file)",
+    "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+    "creditsFile": "samples/public/people/CREDITS.md"
+   },
+   "bytes": 863132,
+   "facts": {
+    "avatar": "Police_Male_01",
+    "clips": "Idle, Walk (1.3 m/s), Run (5.4 to 5.8 m/s); 15 more in clips-m.glb / clips-f.glb (personClips)",
+    "maps": "colour atlas 2048 x 1024 (body and head at 1024 px), normal + roughness 1024 x 512",
+    "face": "eye, eyelid and jaw bones (PersonFace)",
+    "bakedWith": "tools/bake-people.mjs",
+    "triangles": 8687,
+    "meshes": 1,
+    "materials": 1,
+    "textures": 2,
+    "bones": 60,
+    "animations": [
+     "Idle",
+     "Walk",
+     "Run"
+    ],
+    "skinned": true
+   },
+   "tags": [
+    "character",
+    "person",
+    "pedestrian",
+    "rigged",
+    "animated",
+    "textured",
+    "glb",
+    "rocketbox",
+    "man"
+   ],
+   "thumb": "catalog/thumbs/people-man-police.jpg",
+   "preview3d": true,
+   "description": "Rigged, textured adult in police uniform (blue shirt, cap, duty belt), baked from the Microsoft Rocketbox avatar Police_Male_01 (MIT) by tools/bake-people.mjs: metres, a colour atlas and a normal / roughness map, one or two draw calls, eye, eyelid and jaw bones, Idle / Walk / Run. One of the sidewalk people of the Night NYC and Atlanta drives (loaded after the first eight). Finish a clone with finishPerson (world/People.js) for the height, the light and per-person cloth colours; PersonFace blinks and turns the head and eyes.",
+   "snippet": "import * as THREE from 'three';\nimport { Assets } from '@vibe/engine/core';\nimport { registerRenderLoaders } from '@vibe/engine/render';\nconst assets = new Assets({ base: import.meta.env.BASE_URL + 'people/' });\nregisterRenderLoaders(assets, renderer, { ktx2: false, meshopt: false });\nassets.add('person', { type: 'gltf', url: 'man-police.glb' });\nawait assets.load();\nconst gltf = assets.get('person');\nconst person = gltf.instantiate();                  // a skinning-safe clone (geometry and materials shared)\nscene.add(person);\nconst mixer = new THREE.AnimationMixer(person);\nmixer.clipAction(gltf.animations.find((c) => c.name === 'Walk')).play();\n// every frame: mixer.update(dt);",
    "preview": {
     "az": 30,
     "el": 10,
@@ -1222,16 +1910,18 @@
     "url": "https://github.com/microsoft/Microsoft-Rocketbox",
     "creditsFile": "samples/public/people/CREDITS.md"
    },
-   "bytes": 823696,
+   "bytes": 1099300,
    "facts": {
     "avatar": "Female_Adult_14",
-    "clips": "Idle, Walk (1.3 m/s), Run (5.4 to 5.8 m/s)",
+    "clips": "Idle, Walk (1.3 m/s), Run (5.4 to 5.8 m/s); 15 more in clips-m.glb / clips-f.glb (personClips)",
+    "maps": "colour atlas 2048 x 1024 (body and head at 1024 px), normal + roughness 1024 x 512",
+    "face": "eye, eyelid and jaw bones (PersonFace)",
     "bakedWith": "tools/bake-people.mjs",
     "triangles": 8724,
     "meshes": 1,
     "materials": 2,
-    "textures": 2,
-    "bones": 53,
+    "textures": 3,
+    "bones": 60,
     "animations": [
      "Idle",
      "Walk",
@@ -1252,8 +1942,75 @@
    ],
    "thumb": "catalog/thumbs/people-woman-beige-jacket.jpg",
    "preview3d": true,
-   "description": "Rigged, textured adult in beige jacket, dark jeans and boots, baked from the Microsoft Rocketbox avatar Female_Adult_14 (MIT) by tools/bake-people.mjs: metres, one atlas, one or two draw calls, Idle / Walk / Run. One of the Night NYC drive's pedestrians. Finish a clone with finishPerson (world/People.js) for the height, the light and per-person cloth colours.",
+   "description": "Rigged, textured adult in beige jacket, dark jeans and boots, baked from the Microsoft Rocketbox avatar Female_Adult_14 (MIT) by tools/bake-people.mjs: metres, a colour atlas and a normal / roughness map, one or two draw calls, eye, eyelid and jaw bones, Idle / Walk / Run. One of the Night NYC drive's pedestrians. Finish a clone with finishPerson (world/People.js) for the height, the light and per-person cloth colours; PersonFace blinks and turns the head and eyes.",
    "snippet": "import * as THREE from 'three';\nimport { Assets } from '@vibe/engine/core';\nimport { registerRenderLoaders } from '@vibe/engine/render';\nconst assets = new Assets({ base: import.meta.env.BASE_URL + 'people/' });\nregisterRenderLoaders(assets, renderer, { ktx2: false, meshopt: false });\nassets.add('person', { type: 'gltf', url: 'woman-beige-jacket.glb' });\nawait assets.load();\nconst gltf = assets.get('person');\nconst person = gltf.instantiate();                  // a skinning-safe clone (geometry and materials shared)\nscene.add(person);\nconst mixer = new THREE.AnimationMixer(person);\nmixer.clipAction(gltf.animations.find((c) => c.name === 'Walk')).play();\n// every frame: mixer.update(dt);",
+   "preview": {
+    "az": 30,
+    "el": 10,
+    "frames": 20,
+    "result": "gltf"
+   }
+  },
+  {
+   "id": "people-woman-black-suit",
+   "name": "Woman in a black suit",
+   "category": "character",
+   "categoryLabel": "Character",
+   "kind": "file",
+   "scope": "demo",
+   "demo": "nyc-night",
+   "where": {
+    "files": [
+     "samples/public/people/woman-black-suit.glb"
+    ]
+   },
+   "usedBy": [
+    "nyc-night"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": {
+    "source": "Microsoft Rocketbox Avatar Library",
+    "author": "Microsoft (Rocketbox Avatar Library)",
+    "licence": "MIT (Copyright (c) 2020 Microsoft; keep LICENSE-Rocketbox.md with the file)",
+    "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+    "creditsFile": "samples/public/people/CREDITS.md"
+   },
+   "bytes": 853308,
+   "facts": {
+    "avatar": "Business_Female_01",
+    "clips": "Idle, Walk (1.3 m/s), Run (5.4 to 5.8 m/s); 15 more in clips-m.glb / clips-f.glb (personClips)",
+    "maps": "colour atlas 2048 x 1024 (body and head at 1024 px), normal + roughness 1024 x 512",
+    "face": "eye, eyelid and jaw bones (PersonFace)",
+    "bakedWith": "tools/bake-people.mjs",
+    "triangles": 8966,
+    "meshes": 1,
+    "materials": 2,
+    "textures": 3,
+    "bones": 60,
+    "animations": [
+     "Idle",
+     "Walk",
+     "Run"
+    ],
+    "skinned": true
+   },
+   "tags": [
+    "character",
+    "person",
+    "pedestrian",
+    "rigged",
+    "animated",
+    "textured",
+    "glb",
+    "rocketbox",
+    "woman"
+   ],
+   "thumb": "catalog/thumbs/people-woman-black-suit.jpg",
+   "preview3d": true,
+   "description": "Rigged, textured adult in black trouser suit, baked from the Microsoft Rocketbox avatar Business_Female_01 (MIT) by tools/bake-people.mjs: metres, a colour atlas and a normal / roughness map, one or two draw calls, eye, eyelid and jaw bones, Idle / Walk / Run. One of the sidewalk people of the Night NYC and Atlanta drives (loaded after the first eight). Finish a clone with finishPerson (world/People.js) for the height, the light and per-person cloth colours; PersonFace blinks and turns the head and eyes.",
+   "snippet": "import * as THREE from 'three';\nimport { Assets } from '@vibe/engine/core';\nimport { registerRenderLoaders } from '@vibe/engine/render';\nconst assets = new Assets({ base: import.meta.env.BASE_URL + 'people/' });\nregisterRenderLoaders(assets, renderer, { ktx2: false, meshopt: false });\nassets.add('person', { type: 'gltf', url: 'woman-black-suit.glb' });\nawait assets.load();\nconst gltf = assets.get('person');\nconst person = gltf.instantiate();                  // a skinning-safe clone (geometry and materials shared)\nscene.add(person);\nconst mixer = new THREE.AnimationMixer(person);\nmixer.clipAction(gltf.animations.find((c) => c.name === 'Walk')).play();\n// every frame: mixer.update(dt);",
    "preview": {
     "az": 30,
     "el": 10,
@@ -1287,16 +2044,18 @@
     "url": "https://github.com/microsoft/Microsoft-Rocketbox",
     "creditsFile": "samples/public/people/CREDITS.md"
    },
-   "bytes": 727052,
+   "bytes": 949040,
    "facts": {
     "avatar": "Female_Adult_09",
-    "clips": "Idle, Walk (1.3 m/s), Run (5.4 to 5.8 m/s)",
+    "clips": "Idle, Walk (1.3 m/s), Run (5.4 to 5.8 m/s); 15 more in clips-m.glb / clips-f.glb (personClips)",
+    "maps": "colour atlas 2048 x 1024 (body and head at 1024 px), normal + roughness 1024 x 512",
+    "face": "eye, eyelid and jaw bones (PersonFace)",
     "bakedWith": "tools/bake-people.mjs",
     "triangles": 9032,
     "meshes": 1,
     "materials": 2,
-    "textures": 2,
-    "bones": 53,
+    "textures": 3,
+    "bones": 60,
     "animations": [
      "Idle",
      "Walk",
@@ -1317,8 +2076,75 @@
    ],
    "thumb": "catalog/thumbs/people-woman-blazer.jpg",
    "preview3d": true,
-   "description": "Rigged, textured adult in beige blazer and black trousers, baked from the Microsoft Rocketbox avatar Female_Adult_09 (MIT) by tools/bake-people.mjs: metres, one atlas, one or two draw calls, Idle / Walk / Run. One of the Night NYC drive's pedestrians. Finish a clone with finishPerson (world/People.js) for the height, the light and per-person cloth colours.",
+   "description": "Rigged, textured adult in beige blazer and black trousers, baked from the Microsoft Rocketbox avatar Female_Adult_09 (MIT) by tools/bake-people.mjs: metres, a colour atlas and a normal / roughness map, one or two draw calls, eye, eyelid and jaw bones, Idle / Walk / Run. One of the Night NYC drive's pedestrians. Finish a clone with finishPerson (world/People.js) for the height, the light and per-person cloth colours; PersonFace blinks and turns the head and eyes.",
    "snippet": "import * as THREE from 'three';\nimport { Assets } from '@vibe/engine/core';\nimport { registerRenderLoaders } from '@vibe/engine/render';\nconst assets = new Assets({ base: import.meta.env.BASE_URL + 'people/' });\nregisterRenderLoaders(assets, renderer, { ktx2: false, meshopt: false });\nassets.add('person', { type: 'gltf', url: 'woman-blazer.glb' });\nawait assets.load();\nconst gltf = assets.get('person');\nconst person = gltf.instantiate();                  // a skinning-safe clone (geometry and materials shared)\nscene.add(person);\nconst mixer = new THREE.AnimationMixer(person);\nmixer.clipAction(gltf.animations.find((c) => c.name === 'Walk')).play();\n// every frame: mixer.update(dt);",
+   "preview": {
+    "az": 30,
+    "el": 10,
+    "frames": 20,
+    "result": "gltf"
+   }
+  },
+  {
+   "id": "people-woman-blue-blouse",
+   "name": "Woman in a blue blouse",
+   "category": "character",
+   "categoryLabel": "Character",
+   "kind": "file",
+   "scope": "demo",
+   "demo": "nyc-night",
+   "where": {
+    "files": [
+     "samples/public/people/woman-blue-blouse.glb"
+    ]
+   },
+   "usedBy": [
+    "nyc-night"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": {
+    "source": "Microsoft Rocketbox Avatar Library",
+    "author": "Microsoft (Rocketbox Avatar Library)",
+    "licence": "MIT (Copyright (c) 2020 Microsoft; keep LICENSE-Rocketbox.md with the file)",
+    "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+    "creditsFile": "samples/public/people/CREDITS.md"
+   },
+   "bytes": 976748,
+   "facts": {
+    "avatar": "Female_Adult_15",
+    "clips": "Idle, Walk (1.3 m/s), Run (5.4 to 5.8 m/s); 15 more in clips-m.glb / clips-f.glb (personClips)",
+    "maps": "colour atlas 2048 x 1024 (body and head at 1024 px), normal + roughness 1024 x 512",
+    "face": "eye, eyelid and jaw bones (PersonFace)",
+    "bakedWith": "tools/bake-people.mjs",
+    "triangles": 9832,
+    "meshes": 1,
+    "materials": 2,
+    "textures": 3,
+    "bones": 60,
+    "animations": [
+     "Idle",
+     "Walk",
+     "Run"
+    ],
+    "skinned": true
+   },
+   "tags": [
+    "character",
+    "person",
+    "pedestrian",
+    "rigged",
+    "animated",
+    "textured",
+    "glb",
+    "rocketbox",
+    "woman"
+   ],
+   "thumb": "catalog/thumbs/people-woman-blue-blouse.jpg",
+   "preview3d": true,
+   "description": "Rigged, textured adult in blue blouse, black skirt and boots, baked from the Microsoft Rocketbox avatar Female_Adult_15 (MIT) by tools/bake-people.mjs: metres, a colour atlas and a normal / roughness map, one or two draw calls, eye, eyelid and jaw bones, Idle / Walk / Run. One of the sidewalk people of the Night NYC and Atlanta drives (loaded after the first eight). Finish a clone with finishPerson (world/People.js) for the height, the light and per-person cloth colours; PersonFace blinks and turns the head and eyes.",
+   "snippet": "import * as THREE from 'three';\nimport { Assets } from '@vibe/engine/core';\nimport { registerRenderLoaders } from '@vibe/engine/render';\nconst assets = new Assets({ base: import.meta.env.BASE_URL + 'people/' });\nregisterRenderLoaders(assets, renderer, { ktx2: false, meshopt: false });\nassets.add('person', { type: 'gltf', url: 'woman-blue-blouse.glb' });\nawait assets.load();\nconst gltf = assets.get('person');\nconst person = gltf.instantiate();                  // a skinning-safe clone (geometry and materials shared)\nscene.add(person);\nconst mixer = new THREE.AnimationMixer(person);\nmixer.clipAction(gltf.animations.find((c) => c.name === 'Walk')).play();\n// every frame: mixer.update(dt);",
    "preview": {
     "az": 30,
     "el": 10,
@@ -1352,16 +2178,18 @@
     "url": "https://github.com/microsoft/Microsoft-Rocketbox",
     "creditsFile": "samples/public/people/CREDITS.md"
    },
-   "bytes": 670064,
+   "bytes": 905364,
    "facts": {
     "avatar": "Female_Adult_07",
-    "clips": "Idle, Walk (1.3 m/s), Run (5.4 to 5.8 m/s)",
+    "clips": "Idle, Walk (1.3 m/s), Run (5.4 to 5.8 m/s); 15 more in clips-m.glb / clips-f.glb (personClips)",
+    "maps": "colour atlas 2048 x 1024 (body and head at 1024 px), normal + roughness 1024 x 512",
+    "face": "eye, eyelid and jaw bones (PersonFace)",
     "bakedWith": "tools/bake-people.mjs",
     "triangles": 8308,
     "meshes": 1,
     "materials": 2,
-    "textures": 2,
-    "bones": 53,
+    "textures": 3,
+    "bones": 60,
     "animations": [
      "Idle",
      "Walk",
@@ -1382,7 +2210,7 @@
    ],
    "thumb": "catalog/thumbs/people-woman-dark-jacket.jpg",
    "preview3d": true,
-   "description": "Rigged, textured adult in dark jacket, jeans and boots, baked from the Microsoft Rocketbox avatar Female_Adult_07 (MIT) by tools/bake-people.mjs: metres, one atlas, one or two draw calls, Idle / Walk / Run. One of the Night NYC drive's pedestrians. Finish a clone with finishPerson (world/People.js) for the height, the light and per-person cloth colours.",
+   "description": "Rigged, textured adult in dark jacket, jeans and boots, baked from the Microsoft Rocketbox avatar Female_Adult_07 (MIT) by tools/bake-people.mjs: metres, a colour atlas and a normal / roughness map, one or two draw calls, eye, eyelid and jaw bones, Idle / Walk / Run. One of the Night NYC drive's pedestrians. Finish a clone with finishPerson (world/People.js) for the height, the light and per-person cloth colours; PersonFace blinks and turns the head and eyes.",
    "snippet": "import * as THREE from 'three';\nimport { Assets } from '@vibe/engine/core';\nimport { registerRenderLoaders } from '@vibe/engine/render';\nconst assets = new Assets({ base: import.meta.env.BASE_URL + 'people/' });\nregisterRenderLoaders(assets, renderer, { ktx2: false, meshopt: false });\nassets.add('person', { type: 'gltf', url: 'woman-dark-jacket.glb' });\nawait assets.load();\nconst gltf = assets.get('person');\nconst person = gltf.instantiate();                  // a skinning-safe clone (geometry and materials shared)\nscene.add(person);\nconst mixer = new THREE.AnimationMixer(person);\nmixer.clipAction(gltf.animations.find((c) => c.name === 'Walk')).play();\n// every frame: mixer.update(dt);",
    "preview": {
     "az": 30,
@@ -1417,16 +2245,18 @@
     "url": "https://github.com/microsoft/Microsoft-Rocketbox",
     "creditsFile": "samples/public/people/CREDITS.md"
    },
-   "bytes": 724476,
+   "bytes": 984844,
    "facts": {
     "avatar": "Female_Adult_04",
-    "clips": "Idle, Walk (1.3 m/s), Run (5.4 to 5.8 m/s)",
+    "clips": "Idle, Walk (1.3 m/s), Run (5.4 to 5.8 m/s); 15 more in clips-m.glb / clips-f.glb (personClips)",
+    "maps": "colour atlas 2048 x 1024 (body and head at 1024 px), normal + roughness 1024 x 512",
+    "face": "eye, eyelid and jaw bones (PersonFace)",
     "bakedWith": "tools/bake-people.mjs",
     "triangles": 9284,
     "meshes": 1,
     "materials": 2,
-    "textures": 2,
-    "bones": 53,
+    "textures": 3,
+    "bones": 60,
     "animations": [
      "Idle",
      "Walk",
@@ -1447,8 +2277,276 @@
    ],
    "thumb": "catalog/thumbs/people-woman-leather-jacket.jpg",
    "preview3d": true,
-   "description": "Rigged, textured adult in brown leather jacket, khaki trousers and boots, baked from the Microsoft Rocketbox avatar Female_Adult_04 (MIT) by tools/bake-people.mjs: metres, one atlas, one or two draw calls, Idle / Walk / Run. One of the Night NYC drive's pedestrians. Finish a clone with finishPerson (world/People.js) for the height, the light and per-person cloth colours.",
+   "description": "Rigged, textured adult in brown leather jacket, khaki trousers and boots, baked from the Microsoft Rocketbox avatar Female_Adult_04 (MIT) by tools/bake-people.mjs: metres, a colour atlas and a normal / roughness map, one or two draw calls, eye, eyelid and jaw bones, Idle / Walk / Run. One of the Night NYC drive's pedestrians. Finish a clone with finishPerson (world/People.js) for the height, the light and per-person cloth colours; PersonFace blinks and turns the head and eyes.",
    "snippet": "import * as THREE from 'three';\nimport { Assets } from '@vibe/engine/core';\nimport { registerRenderLoaders } from '@vibe/engine/render';\nconst assets = new Assets({ base: import.meta.env.BASE_URL + 'people/' });\nregisterRenderLoaders(assets, renderer, { ktx2: false, meshopt: false });\nassets.add('person', { type: 'gltf', url: 'woman-leather-jacket.glb' });\nawait assets.load();\nconst gltf = assets.get('person');\nconst person = gltf.instantiate();                  // a skinning-safe clone (geometry and materials shared)\nscene.add(person);\nconst mixer = new THREE.AnimationMixer(person);\nmixer.clipAction(gltf.animations.find((c) => c.name === 'Walk')).play();\n// every frame: mixer.update(dt);",
+   "preview": {
+    "az": 30,
+    "el": 10,
+    "frames": 20,
+    "result": "gltf"
+   }
+  },
+  {
+   "id": "people-woman-pink-blouse",
+   "name": "Woman in a pink blouse",
+   "category": "character",
+   "categoryLabel": "Character",
+   "kind": "file",
+   "scope": "demo",
+   "demo": "nyc-night",
+   "where": {
+    "files": [
+     "samples/public/people/woman-pink-blouse.glb"
+    ]
+   },
+   "usedBy": [
+    "nyc-night"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": {
+    "source": "Microsoft Rocketbox Avatar Library",
+    "author": "Microsoft (Rocketbox Avatar Library)",
+    "licence": "MIT (Copyright (c) 2020 Microsoft; keep LICENSE-Rocketbox.md with the file)",
+    "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+    "creditsFile": "samples/public/people/CREDITS.md"
+   },
+   "bytes": 956616,
+   "facts": {
+    "avatar": "Female_Adult_01",
+    "clips": "Idle, Walk (1.3 m/s), Run (5.4 to 5.8 m/s); 15 more in clips-m.glb / clips-f.glb (personClips)",
+    "maps": "colour atlas 2048 x 1024 (body and head at 1024 px), normal + roughness 1024 x 512",
+    "face": "eye, eyelid and jaw bones (PersonFace)",
+    "bakedWith": "tools/bake-people.mjs",
+    "triangles": 8732,
+    "meshes": 1,
+    "materials": 2,
+    "textures": 3,
+    "bones": 60,
+    "animations": [
+     "Idle",
+     "Walk",
+     "Run"
+    ],
+    "skinned": true
+   },
+   "tags": [
+    "character",
+    "person",
+    "pedestrian",
+    "rigged",
+    "animated",
+    "textured",
+    "glb",
+    "rocketbox",
+    "woman"
+   ],
+   "thumb": "catalog/thumbs/people-woman-pink-blouse.jpg",
+   "preview3d": true,
+   "description": "Rigged, textured adult in pink blouse and jeans, baked from the Microsoft Rocketbox avatar Female_Adult_01 (MIT) by tools/bake-people.mjs: metres, a colour atlas and a normal / roughness map, one or two draw calls, eye, eyelid and jaw bones, Idle / Walk / Run. One of the sidewalk people of the Night NYC and Atlanta drives (loaded after the first eight). Finish a clone with finishPerson (world/People.js) for the height, the light and per-person cloth colours; PersonFace blinks and turns the head and eyes.",
+   "snippet": "import * as THREE from 'three';\nimport { Assets } from '@vibe/engine/core';\nimport { registerRenderLoaders } from '@vibe/engine/render';\nconst assets = new Assets({ base: import.meta.env.BASE_URL + 'people/' });\nregisterRenderLoaders(assets, renderer, { ktx2: false, meshopt: false });\nassets.add('person', { type: 'gltf', url: 'woman-pink-blouse.glb' });\nawait assets.load();\nconst gltf = assets.get('person');\nconst person = gltf.instantiate();                  // a skinning-safe clone (geometry and materials shared)\nscene.add(person);\nconst mixer = new THREE.AnimationMixer(person);\nmixer.clipAction(gltf.animations.find((c) => c.name === 'Walk')).play();\n// every frame: mixer.update(dt);",
+   "preview": {
+    "az": 30,
+    "el": 10,
+    "frames": 20,
+    "result": "gltf"
+   }
+  },
+  {
+   "id": "people-woman-skirt-suit",
+   "name": "Woman in a skirt suit",
+   "category": "character",
+   "categoryLabel": "Character",
+   "kind": "file",
+   "scope": "demo",
+   "demo": "nyc-night",
+   "where": {
+    "files": [
+     "samples/public/people/woman-skirt-suit.glb"
+    ]
+   },
+   "usedBy": [
+    "nyc-night"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": {
+    "source": "Microsoft Rocketbox Avatar Library",
+    "author": "Microsoft (Rocketbox Avatar Library)",
+    "licence": "MIT (Copyright (c) 2020 Microsoft; keep LICENSE-Rocketbox.md with the file)",
+    "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+    "creditsFile": "samples/public/people/CREDITS.md"
+   },
+   "bytes": 831320,
+   "facts": {
+    "avatar": "Business_Female_03",
+    "clips": "Idle, Walk (1.3 m/s), Run (5.4 to 5.8 m/s); 15 more in clips-m.glb / clips-f.glb (personClips)",
+    "maps": "colour atlas 2048 x 1024 (body and head at 1024 px), normal + roughness 1024 x 512",
+    "face": "eye, eyelid and jaw bones (PersonFace)",
+    "bakedWith": "tools/bake-people.mjs",
+    "triangles": 8438,
+    "meshes": 1,
+    "materials": 2,
+    "textures": 3,
+    "bones": 60,
+    "animations": [
+     "Idle",
+     "Walk",
+     "Run"
+    ],
+    "skinned": true
+   },
+   "tags": [
+    "character",
+    "person",
+    "pedestrian",
+    "rigged",
+    "animated",
+    "textured",
+    "glb",
+    "rocketbox",
+    "woman"
+   ],
+   "thumb": "catalog/thumbs/people-woman-skirt-suit.jpg",
+   "preview3d": true,
+   "description": "Rigged, textured adult in beige skirt suit, baked from the Microsoft Rocketbox avatar Business_Female_03 (MIT) by tools/bake-people.mjs: metres, a colour atlas and a normal / roughness map, one or two draw calls, eye, eyelid and jaw bones, Idle / Walk / Run. One of the sidewalk people of the Night NYC and Atlanta drives (loaded after the first eight). Finish a clone with finishPerson (world/People.js) for the height, the light and per-person cloth colours; PersonFace blinks and turns the head and eyes.",
+   "snippet": "import * as THREE from 'three';\nimport { Assets } from '@vibe/engine/core';\nimport { registerRenderLoaders } from '@vibe/engine/render';\nconst assets = new Assets({ base: import.meta.env.BASE_URL + 'people/' });\nregisterRenderLoaders(assets, renderer, { ktx2: false, meshopt: false });\nassets.add('person', { type: 'gltf', url: 'woman-skirt-suit.glb' });\nawait assets.load();\nconst gltf = assets.get('person');\nconst person = gltf.instantiate();                  // a skinning-safe clone (geometry and materials shared)\nscene.add(person);\nconst mixer = new THREE.AnimationMixer(person);\nmixer.clipAction(gltf.animations.find((c) => c.name === 'Walk')).play();\n// every frame: mixer.update(dt);",
+   "preview": {
+    "az": 30,
+    "el": 10,
+    "frames": 20,
+    "result": "gltf"
+   }
+  },
+  {
+   "id": "people-woman-white-sweater",
+   "name": "Woman in a white sweater",
+   "category": "character",
+   "categoryLabel": "Character",
+   "kind": "file",
+   "scope": "demo",
+   "demo": "nyc-night",
+   "where": {
+    "files": [
+     "samples/public/people/woman-white-sweater.glb"
+    ]
+   },
+   "usedBy": [
+    "nyc-night"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": {
+    "source": "Microsoft Rocketbox Avatar Library",
+    "author": "Microsoft (Rocketbox Avatar Library)",
+    "licence": "MIT (Copyright (c) 2020 Microsoft; keep LICENSE-Rocketbox.md with the file)",
+    "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+    "creditsFile": "samples/public/people/CREDITS.md"
+   },
+   "bytes": 931668,
+   "facts": {
+    "avatar": "Female_Adult_02",
+    "clips": "Idle, Walk (1.3 m/s), Run (5.4 to 5.8 m/s); 15 more in clips-m.glb / clips-f.glb (personClips)",
+    "maps": "colour atlas 2048 x 1024 (body and head at 1024 px), normal + roughness 1024 x 512",
+    "face": "eye, eyelid and jaw bones (PersonFace)",
+    "bakedWith": "tools/bake-people.mjs",
+    "triangles": 8940,
+    "meshes": 1,
+    "materials": 2,
+    "textures": 3,
+    "bones": 60,
+    "animations": [
+     "Idle",
+     "Walk",
+     "Run"
+    ],
+    "skinned": true
+   },
+   "tags": [
+    "character",
+    "person",
+    "pedestrian",
+    "rigged",
+    "animated",
+    "textured",
+    "glb",
+    "rocketbox",
+    "woman"
+   ],
+   "thumb": "catalog/thumbs/people-woman-white-sweater.jpg",
+   "preview3d": true,
+   "description": "Rigged, textured adult in white sweater and denim skirt, baked from the Microsoft Rocketbox avatar Female_Adult_02 (MIT) by tools/bake-people.mjs: metres, a colour atlas and a normal / roughness map, one or two draw calls, eye, eyelid and jaw bones, Idle / Walk / Run. One of the sidewalk people of the Night NYC and Atlanta drives (loaded after the first eight). Finish a clone with finishPerson (world/People.js) for the height, the light and per-person cloth colours; PersonFace blinks and turns the head and eyes.",
+   "snippet": "import * as THREE from 'three';\nimport { Assets } from '@vibe/engine/core';\nimport { registerRenderLoaders } from '@vibe/engine/render';\nconst assets = new Assets({ base: import.meta.env.BASE_URL + 'people/' });\nregisterRenderLoaders(assets, renderer, { ktx2: false, meshopt: false });\nassets.add('person', { type: 'gltf', url: 'woman-white-sweater.glb' });\nawait assets.load();\nconst gltf = assets.get('person');\nconst person = gltf.instantiate();                  // a skinning-safe clone (geometry and materials shared)\nscene.add(person);\nconst mixer = new THREE.AnimationMixer(person);\nmixer.clipAction(gltf.animations.find((c) => c.name === 'Walk')).play();\n// every frame: mixer.update(dt);",
+   "preview": {
+    "az": 30,
+    "el": 10,
+    "frames": 20,
+    "result": "gltf"
+   }
+  },
+  {
+   "id": "people-woman-sports",
+   "name": "Woman in sportswear",
+   "category": "character",
+   "categoryLabel": "Character",
+   "kind": "file",
+   "scope": "demo",
+   "demo": "nyc-night",
+   "where": {
+    "files": [
+     "samples/public/people/woman-sports.glb"
+    ]
+   },
+   "usedBy": [
+    "nyc-night"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": {
+    "source": "Microsoft Rocketbox Avatar Library",
+    "author": "Microsoft (Rocketbox Avatar Library)",
+    "licence": "MIT (Copyright (c) 2020 Microsoft; keep LICENSE-Rocketbox.md with the file)",
+    "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+    "creditsFile": "samples/public/people/CREDITS.md"
+   },
+   "bytes": 809952,
+   "facts": {
+    "avatar": "Sports_Female_02",
+    "clips": "Idle, Walk (1.3 m/s), Run (5.4 to 5.8 m/s); 15 more in clips-m.glb / clips-f.glb (personClips)",
+    "maps": "colour atlas 2048 x 1024 (body and head at 1024 px), normal + roughness 1024 x 512",
+    "face": "eye, eyelid and jaw bones (PersonFace)",
+    "bakedWith": "tools/bake-people.mjs",
+    "triangles": 8580,
+    "meshes": 1,
+    "materials": 2,
+    "textures": 3,
+    "bones": 60,
+    "animations": [
+     "Idle",
+     "Walk",
+     "Run"
+    ],
+    "skinned": true
+   },
+   "tags": [
+    "character",
+    "person",
+    "pedestrian",
+    "rigged",
+    "animated",
+    "textured",
+    "glb",
+    "rocketbox",
+    "woman"
+   ],
+   "thumb": "catalog/thumbs/people-woman-sports.jpg",
+   "preview3d": true,
+   "description": "Rigged, textured adult in grey sports top and black trousers, baked from the Microsoft Rocketbox avatar Sports_Female_02 (MIT) by tools/bake-people.mjs: metres, a colour atlas and a normal / roughness map, one or two draw calls, eye, eyelid and jaw bones, Idle / Walk / Run. One of the sidewalk people of the Night NYC and Atlanta drives (loaded after the first eight). Finish a clone with finishPerson (world/People.js) for the height, the light and per-person cloth colours; PersonFace blinks and turns the head and eyes.",
+   "snippet": "import * as THREE from 'three';\nimport { Assets } from '@vibe/engine/core';\nimport { registerRenderLoaders } from '@vibe/engine/render';\nconst assets = new Assets({ base: import.meta.env.BASE_URL + 'people/' });\nregisterRenderLoaders(assets, renderer, { ktx2: false, meshopt: false });\nassets.add('person', { type: 'gltf', url: 'woman-sports.glb' });\nawait assets.load();\nconst gltf = assets.get('person');\nconst person = gltf.instantiate();                  // a skinning-safe clone (geometry and materials shared)\nscene.add(person);\nconst mixer = new THREE.AnimationMixer(person);\nmixer.clipAction(gltf.animations.find((c) => c.name === 'Walk')).play();\n// every frame: mixer.update(dt);",
    "preview": {
     "az": 30,
     "el": 10,
@@ -1743,7 +2841,7 @@
    "categoryLabel": "Prop",
    "kind": "file",
    "scope": "demo",
-   "demo": "nyc-night",
+   "demo": null,
    "where": {
     "files": [
      "samples/public/nyc/street/street.gltf",
@@ -1757,7 +2855,9 @@
     ]
    },
    "usedBy": [
-    "nyc-night"
+    "nyc-night",
+    "atlanta-drive",
+    "miami-drive"
    ],
    "via": null,
    "reusable": true,
@@ -1785,7 +2885,7 @@
    ],
    "thumb": "catalog/thumbs/nyc-street-box.jpg",
    "preview3d": true,
-   "description": "Cardboard box from the Night NYC drive's street kit: a Poly Haven scan merged, simplified and UV-packed into one shared atlas by samples/nyc-night/tools/bake-street.mjs (meshes 'box', each with a _lod1 in street.gltf). The demo places them along its streets (streetkit.js).",
+   "description": "Cardboard box from the Night NYC drive's street kit: a Poly Haven scan merged, simplified and UV-packed into one shared atlas by samples/nyc-night/tools/bake-street.mjs (meshes 'box', each with a _lod1 in street.gltf). The demo places them along its streets (streetkit.js); the engine's buildStreetKit (src/world/StreetKit.js) loads the same kit by URL for atlanta-drive and miami-drive.",
    "snippet": "import * as THREE from 'three';\nimport { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';\nconst dir = import.meta.env.BASE_URL + 'nyc/street/';                    // atlas512/ holds the phone atlas\nconst gltf = await new GLTFLoader().loadAsync(dir + 'street.gltf');\nconst tex = (f, srgb) => new THREE.TextureLoader().loadAsync(dir + f).then((t) => { t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; return t; });\nconst [map, normalMap, arm] = await Promise.all([tex('atlas_diff.jpg', true), tex('atlas_nor.jpg'), tex('atlas_arm.jpg')]);\nconst material = new THREE.MeshStandardMaterial({ map, normalMap, roughnessMap: arm, metalnessMap: arm, aoMap: arm, roughness: 0.85, metalness: 1 });\nmaterial.normalScale.set(1, -1);\nconst mesh = new THREE.Mesh(gltf.scene.getObjectByName('box').geometry, material);\nscene.add(mesh);",
    "preview": {}
   },
@@ -1796,7 +2896,7 @@
    "categoryLabel": "Prop",
    "kind": "file",
    "scope": "demo",
-   "demo": "nyc-night",
+   "demo": null,
    "where": {
     "files": [
      "samples/public/nyc/street/street.gltf",
@@ -1810,7 +2910,9 @@
     ]
    },
    "usedBy": [
-    "nyc-night"
+    "nyc-night",
+    "atlanta-drive",
+    "miami-drive"
    ],
    "via": null,
    "reusable": true,
@@ -1839,7 +2941,7 @@
    ],
    "thumb": "catalog/thumbs/nyc-street-hydrant.jpg",
    "preview3d": true,
-   "description": "Fire hydrant from the Night NYC drive's street kit: a Poly Haven scan merged, simplified and UV-packed into one shared atlas by samples/nyc-night/tools/bake-street.mjs (meshes 'hydrant', 'hydrant_aged', each with a _lod1 in street.gltf). The demo places them along its streets (streetkit.js).",
+   "description": "Fire hydrant from the Night NYC drive's street kit: a Poly Haven scan merged, simplified and UV-packed into one shared atlas by samples/nyc-night/tools/bake-street.mjs (meshes 'hydrant', 'hydrant_aged', each with a _lod1 in street.gltf). The demo places them along its streets (streetkit.js); the engine's buildStreetKit (src/world/StreetKit.js) loads the same kit by URL for atlanta-drive and miami-drive.",
    "snippet": "import * as THREE from 'three';\nimport { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';\nconst dir = import.meta.env.BASE_URL + 'nyc/street/';                    // atlas512/ holds the phone atlas\nconst gltf = await new GLTFLoader().loadAsync(dir + 'street.gltf');\nconst tex = (f, srgb) => new THREE.TextureLoader().loadAsync(dir + f).then((t) => { t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; return t; });\nconst [map, normalMap, arm] = await Promise.all([tex('atlas_diff.jpg', true), tex('atlas_nor.jpg'), tex('atlas_arm.jpg')]);\nconst material = new THREE.MeshStandardMaterial({ map, normalMap, roughnessMap: arm, metalnessMap: arm, aoMap: arm, roughness: 0.85, metalness: 1 });\nmaterial.normalScale.set(1, -1);\nconst mesh = new THREE.Mesh(gltf.scene.getObjectByName('hydrant').geometry, material);\nscene.add(mesh);",
    "preview": {}
   },
@@ -1850,7 +2952,7 @@
    "categoryLabel": "Prop",
    "kind": "file",
    "scope": "demo",
-   "demo": "nyc-night",
+   "demo": null,
    "where": {
     "files": [
      "samples/public/nyc/street/street.gltf",
@@ -1864,7 +2966,9 @@
     ]
    },
    "usedBy": [
-    "nyc-night"
+    "nyc-night",
+    "atlanta-drive",
+    "miami-drive"
    ],
    "via": null,
    "reusable": true,
@@ -1893,7 +2997,7 @@
    ],
    "thumb": "catalog/thumbs/nyc-street-bag.jpg",
    "preview3d": true,
-   "description": "Garbage bag from the Night NYC drive's street kit: a Poly Haven scan merged, simplified and UV-packed into one shared atlas by samples/nyc-night/tools/bake-street.mjs (meshes 'bag', 'bagclear', each with a _lod1 in street.gltf). The demo places them along its streets (streetkit.js).",
+   "description": "Garbage bag from the Night NYC drive's street kit: a Poly Haven scan merged, simplified and UV-packed into one shared atlas by samples/nyc-night/tools/bake-street.mjs (meshes 'bag', 'bagclear', each with a _lod1 in street.gltf). The demo places them along its streets (streetkit.js); the engine's buildStreetKit (src/world/StreetKit.js) loads the same kit by URL for atlanta-drive and miami-drive.",
    "snippet": "import * as THREE from 'three';\nimport { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';\nconst dir = import.meta.env.BASE_URL + 'nyc/street/';                    // atlas512/ holds the phone atlas\nconst gltf = await new GLTFLoader().loadAsync(dir + 'street.gltf');\nconst tex = (f, srgb) => new THREE.TextureLoader().loadAsync(dir + f).then((t) => { t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; return t; });\nconst [map, normalMap, arm] = await Promise.all([tex('atlas_diff.jpg', true), tex('atlas_nor.jpg'), tex('atlas_arm.jpg')]);\nconst material = new THREE.MeshStandardMaterial({ map, normalMap, roughnessMap: arm, metalnessMap: arm, aoMap: arm, roughness: 0.85, metalness: 1 });\nmaterial.normalScale.set(1, -1);\nconst mesh = new THREE.Mesh(gltf.scene.getObjectByName('bag').geometry, material);\nscene.add(mesh);",
    "preview": {}
   },
@@ -1904,7 +3008,7 @@
    "categoryLabel": "Prop",
    "kind": "file",
    "scope": "demo",
-   "demo": "nyc-night",
+   "demo": null,
    "where": {
     "files": [
      "samples/public/nyc/street/street.gltf",
@@ -1918,7 +3022,9 @@
     ]
    },
    "usedBy": [
-    "nyc-night"
+    "nyc-night",
+    "atlanta-drive",
+    "miami-drive"
    ],
    "via": null,
    "reusable": true,
@@ -1946,7 +3052,7 @@
    ],
    "thumb": "catalog/thumbs/nyc-street-barrier.jpg",
    "preview3d": true,
-   "description": "Jersey barrier from the Night NYC drive's street kit: a Poly Haven scan merged, simplified and UV-packed into one shared atlas by samples/nyc-night/tools/bake-street.mjs (meshes 'barrier', each with a _lod1 in street.gltf). The demo places them along its streets (streetkit.js).",
+   "description": "Jersey barrier from the Night NYC drive's street kit: a Poly Haven scan merged, simplified and UV-packed into one shared atlas by samples/nyc-night/tools/bake-street.mjs (meshes 'barrier', each with a _lod1 in street.gltf). The demo places them along its streets (streetkit.js); the engine's buildStreetKit (src/world/StreetKit.js) loads the same kit by URL for atlanta-drive and miami-drive.",
    "snippet": "import * as THREE from 'three';\nimport { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';\nconst dir = import.meta.env.BASE_URL + 'nyc/street/';                    // atlas512/ holds the phone atlas\nconst gltf = await new GLTFLoader().loadAsync(dir + 'street.gltf');\nconst tex = (f, srgb) => new THREE.TextureLoader().loadAsync(dir + f).then((t) => { t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; return t; });\nconst [map, normalMap, arm] = await Promise.all([tex('atlas_diff.jpg', true), tex('atlas_nor.jpg'), tex('atlas_arm.jpg')]);\nconst material = new THREE.MeshStandardMaterial({ map, normalMap, roughnessMap: arm, metalnessMap: arm, aoMap: arm, roughness: 0.85, metalness: 1 });\nmaterial.normalScale.set(1, -1);\nconst mesh = new THREE.Mesh(gltf.scene.getObjectByName('barrier').geometry, material);\nscene.add(mesh);",
    "preview": {}
   },
@@ -1957,7 +3063,7 @@
    "categoryLabel": "Prop",
    "kind": "file",
    "scope": "demo",
-   "demo": "nyc-night",
+   "demo": null,
    "where": {
     "files": [
      "samples/public/nyc/street/street.gltf",
@@ -1971,7 +3077,9 @@
     ]
    },
    "usedBy": [
-    "nyc-night"
+    "nyc-night",
+    "atlanta-drive",
+    "miami-drive"
    ],
    "via": null,
    "reusable": true,
@@ -1998,7 +3106,7 @@
    ],
    "thumb": "catalog/thumbs/nyc-street-manhole.jpg",
    "preview3d": true,
-   "description": "Manhole cover (scan) from the Night NYC drive's street kit: a Poly Haven scan merged, simplified and UV-packed into one shared atlas by samples/nyc-night/tools/bake-street.mjs (meshes 'manhole' in street.gltf). The demo places them along its streets (streetkit.js).",
+   "description": "Manhole cover (scan) from the Night NYC drive's street kit: a Poly Haven scan merged, simplified and UV-packed into one shared atlas by samples/nyc-night/tools/bake-street.mjs (meshes 'manhole' in street.gltf). The demo places them along its streets (streetkit.js); the engine's buildStreetKit (src/world/StreetKit.js) loads the same kit by URL for atlanta-drive and miami-drive.",
    "snippet": "import * as THREE from 'three';\nimport { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';\nconst dir = import.meta.env.BASE_URL + 'nyc/street/';                    // atlas512/ holds the phone atlas\nconst gltf = await new GLTFLoader().loadAsync(dir + 'street.gltf');\nconst tex = (f, srgb) => new THREE.TextureLoader().loadAsync(dir + f).then((t) => { t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; return t; });\nconst [map, normalMap, arm] = await Promise.all([tex('atlas_diff.jpg', true), tex('atlas_nor.jpg'), tex('atlas_arm.jpg')]);\nconst material = new THREE.MeshStandardMaterial({ map, normalMap, roughnessMap: arm, metalnessMap: arm, aoMap: arm, roughness: 0.85, metalness: 1 });\nmaterial.normalScale.set(1, -1);\nconst mesh = new THREE.Mesh(gltf.scene.getObjectByName('manhole').geometry, material);\nscene.add(mesh);",
    "preview": {}
   },
@@ -2009,7 +3117,7 @@
    "categoryLabel": "Prop",
    "kind": "file",
    "scope": "demo",
-   "demo": "nyc-night",
+   "demo": null,
    "where": {
     "files": [
      "samples/public/nyc/street/street.gltf",
@@ -2023,7 +3131,9 @@
     ]
    },
    "usedBy": [
-    "nyc-night"
+    "nyc-night",
+    "atlanta-drive",
+    "miami-drive"
    ],
    "via": null,
    "reusable": true,
@@ -2051,7 +3161,7 @@
    ],
    "thumb": "catalog/thumbs/nyc-street-crate.jpg",
    "preview3d": true,
-   "description": "Milk crate from the Night NYC drive's street kit: a Poly Haven scan merged, simplified and UV-packed into one shared atlas by samples/nyc-night/tools/bake-street.mjs (meshes 'crate', each with a _lod1 in street.gltf). The demo places them along its streets (streetkit.js).",
+   "description": "Milk crate from the Night NYC drive's street kit: a Poly Haven scan merged, simplified and UV-packed into one shared atlas by samples/nyc-night/tools/bake-street.mjs (meshes 'crate', each with a _lod1 in street.gltf). The demo places them along its streets (streetkit.js); the engine's buildStreetKit (src/world/StreetKit.js) loads the same kit by URL for atlanta-drive and miami-drive.",
    "snippet": "import * as THREE from 'three';\nimport { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';\nconst dir = import.meta.env.BASE_URL + 'nyc/street/';                    // atlas512/ holds the phone atlas\nconst gltf = await new GLTFLoader().loadAsync(dir + 'street.gltf');\nconst tex = (f, srgb) => new THREE.TextureLoader().loadAsync(dir + f).then((t) => { t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; return t; });\nconst [map, normalMap, arm] = await Promise.all([tex('atlas_diff.jpg', true), tex('atlas_nor.jpg'), tex('atlas_arm.jpg')]);\nconst material = new THREE.MeshStandardMaterial({ map, normalMap, roughnessMap: arm, metalnessMap: arm, aoMap: arm, roughness: 0.85, metalness: 1 });\nmaterial.normalScale.set(1, -1);\nconst mesh = new THREE.Mesh(gltf.scene.getObjectByName('crate').geometry, material);\nscene.add(mesh);",
    "preview": {}
   },
@@ -2108,7 +3218,7 @@
    "categoryLabel": "Prop",
    "kind": "file",
    "scope": "demo",
-   "demo": "nyc-night",
+   "demo": null,
    "where": {
     "files": [
      "samples/public/nyc/street/street.gltf",
@@ -2122,7 +3232,9 @@
     ]
    },
    "usedBy": [
-    "nyc-night"
+    "nyc-night",
+    "atlanta-drive",
+    "miami-drive"
    ],
    "via": null,
    "reusable": true,
@@ -2150,7 +3262,7 @@
    ],
    "thumb": "catalog/thumbs/nyc-street-ubox.jpg",
    "preview3d": true,
-   "description": "Signal controller box from the Night NYC drive's street kit: a Poly Haven scan merged, simplified and UV-packed into one shared atlas by samples/nyc-night/tools/bake-street.mjs (meshes 'ubox', each with a _lod1 in street.gltf). The demo places them along its streets (streetkit.js).",
+   "description": "Signal controller box from the Night NYC drive's street kit: a Poly Haven scan merged, simplified and UV-packed into one shared atlas by samples/nyc-night/tools/bake-street.mjs (meshes 'ubox', each with a _lod1 in street.gltf). The demo places them along its streets (streetkit.js); the engine's buildStreetKit (src/world/StreetKit.js) loads the same kit by URL for atlanta-drive and miami-drive.",
    "snippet": "import * as THREE from 'three';\nimport { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';\nconst dir = import.meta.env.BASE_URL + 'nyc/street/';                    // atlas512/ holds the phone atlas\nconst gltf = await new GLTFLoader().loadAsync(dir + 'street.gltf');\nconst tex = (f, srgb) => new THREE.TextureLoader().loadAsync(dir + f).then((t) => { t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; return t; });\nconst [map, normalMap, arm] = await Promise.all([tex('atlas_diff.jpg', true), tex('atlas_nor.jpg'), tex('atlas_arm.jpg')]);\nconst material = new THREE.MeshStandardMaterial({ map, normalMap, roughnessMap: arm, metalnessMap: arm, aoMap: arm, roughness: 0.85, metalness: 1 });\nmaterial.normalScale.set(1, -1);\nconst mesh = new THREE.Mesh(gltf.scene.getObjectByName('ubox').geometry, material);\nscene.add(mesh);",
    "preview": {}
   },
@@ -2161,7 +3273,7 @@
    "categoryLabel": "Prop",
    "kind": "file",
    "scope": "demo",
-   "demo": "nyc-night",
+   "demo": null,
    "where": {
     "files": [
      "samples/public/nyc/street/street.gltf",
@@ -2175,7 +3287,9 @@
     ]
    },
    "usedBy": [
-    "nyc-night"
+    "nyc-night",
+    "atlanta-drive",
+    "miami-drive"
    ],
    "via": null,
    "reusable": true,
@@ -2204,7 +3318,7 @@
    ],
    "thumb": "catalog/thumbs/nyc-street-can.jpg",
    "preview3d": true,
-   "description": "Trash can from the Night NYC drive's street kit: a Poly Haven scan merged, simplified and UV-packed into one shared atlas by samples/nyc-night/tools/bake-street.mjs (meshes 'can', 'can_rust', each with a _lod1 in street.gltf). The demo places them along its streets (streetkit.js).",
+   "description": "Trash can from the Night NYC drive's street kit: a Poly Haven scan merged, simplified and UV-packed into one shared atlas by samples/nyc-night/tools/bake-street.mjs (meshes 'can', 'can_rust', each with a _lod1 in street.gltf). The demo places them along its streets (streetkit.js); the engine's buildStreetKit (src/world/StreetKit.js) loads the same kit by URL for atlanta-drive and miami-drive.",
    "snippet": "import * as THREE from 'three';\nimport { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';\nconst dir = import.meta.env.BASE_URL + 'nyc/street/';                    // atlas512/ holds the phone atlas\nconst gltf = await new GLTFLoader().loadAsync(dir + 'street.gltf');\nconst tex = (f, srgb) => new THREE.TextureLoader().loadAsync(dir + f).then((t) => { t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; return t; });\nconst [map, normalMap, arm] = await Promise.all([tex('atlas_diff.jpg', true), tex('atlas_nor.jpg'), tex('atlas_arm.jpg')]);\nconst material = new THREE.MeshStandardMaterial({ map, normalMap, roughnessMap: arm, metalnessMap: arm, aoMap: arm, roughness: 0.85, metalness: 1 });\nmaterial.normalScale.set(1, -1);\nconst mesh = new THREE.Mesh(gltf.scene.getObjectByName('can').geometry, material);\nscene.add(mesh);",
    "preview": {}
   },
@@ -2442,7 +3556,7 @@
    "facts": {
     "type": "bench",
     "origin": "on the ground",
-    "triangles": 132
+    "triangles": 1080
    },
    "tags": [
     "street furniture",
@@ -2452,7 +3566,7 @@
    ],
    "thumb": "catalog/thumbs/engine-furniture-bench.jpg",
    "preview3d": true,
-   "description": "Bench built in code by the engine (src/world/Furniture.js). Origin on the ground (pavement top), +Y up, the seat faces -Z; 1.8 x 0.85 x 0.51 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour.",
+   "description": "Bench built in code by the engine (src/world/Furniture.js). Origin on the ground (pavement top), +Y up, the seat faces -Z; 1.8 x 0.92 x 0.53 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour.",
    "snippet": "import * as THREE from 'three';\nimport { makeFurnitureGeometry, createFurnitureMaterial } from '@vibe/engine/world';\nconst geometry = makeFurnitureGeometry('bench');                       // cached: shared by every caller\nconst item = new THREE.InstancedMesh(geometry, createFurnitureMaterial(), 1);\nitem.setMatrixAt(0, new THREE.Matrix4());\nitem.setColorAt(0, new THREE.Color(0x2e4a35));       // paint of the painted parts\nscene.add(item);",
    "preview": {
     "az": 35,
@@ -2528,7 +3642,7 @@
    "facts": {
     "type": "bollard",
     "origin": "on the ground",
-    "triangles": 72
+    "triangles": 182
    },
    "tags": [
     "street furniture",
@@ -2538,7 +3652,7 @@
    ],
    "thumb": "catalog/thumbs/engine-furniture-bollard.jpg",
    "preview3d": true,
-   "description": "Bollard built in code by the engine (src/world/Furniture.js). Origin on the ground (pavement top), +Y up; 0.20 x 1.0 x 0.20 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour.",
+   "description": "Bollard built in code by the engine (src/world/Furniture.js). Origin on the ground (pavement top), +Y up; 0.20 x 1.0 x 0.19 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour.",
    "snippet": "import * as THREE from 'three';\nimport { makeFurnitureGeometry, createFurnitureMaterial } from '@vibe/engine/world';\nconst geometry = makeFurnitureGeometry('bollard');                       // cached: shared by every caller\nconst item = new THREE.InstancedMesh(geometry, createFurnitureMaterial(), 1);\nitem.setMatrixAt(0, new THREE.Matrix4());\nitem.setColorAt(0, new THREE.Color(0xffffff));       // paint of the painted parts\nscene.add(item);",
    "preview": {
     "az": 35,
@@ -2736,7 +3850,7 @@
    "credit": null,
    "bytes": null,
    "facts": {
-    "triangles": 12
+    "triangles": 156
    },
    "tags": [
     "physics",
@@ -2780,7 +3894,7 @@
    "facts": {
     "type": "cobra",
     "origin": "on the ground",
-    "triangles": 200
+    "triangles": 524
    },
    "tags": [
     "street furniture",
@@ -2790,7 +3904,7 @@
    ],
    "thumb": "catalog/thumbs/engine-furniture-cobra.jpg",
    "preview3d": true,
-   "description": "Cobra-head street light built in code by the engine (src/world/Furniture.js): 9 m arterial cobra head; the arm points along +X. Origin on the ground (pavement top), +Y up, the arm reaches along +X from the pole; 3.4 x 9.4 x 0.40 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour; lamp heads and screens glow with the material's userData.u.uNight uniform (0 day .. 1 night, set in the snippet).",
+   "description": "Cobra-head street light built in code by the engine (src/world/Furniture.js): 9 m arterial cobra head; the arm points along +X. Origin on the ground (pavement top), +Y up, the arm reaches along +X from the pole; 3.4 x 9.4 x 0.42 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour; lamp heads and screens glow with the material's userData.u.uNight uniform (0 day .. 1 night, set in the snippet).",
    "snippet": "import * as THREE from 'three';\nimport { makeFurnitureGeometry, createFurnitureMaterial } from '@vibe/engine/world';\nconst geometry = makeFurnitureGeometry('cobra');                       // cached: shared by every caller\nconst item = new THREE.InstancedMesh(geometry, createFurnitureMaterial(), 1);\nitem.setMatrixAt(0, new THREE.Matrix4());\nitem.setColorAt(0, new THREE.Color(0xffffff));       // paint of the painted parts\nitem.material.userData.u.uNight.value = 1;                               // lamp head on: 0 day .. 1 night\nscene.add(item);",
    "preview": {
     "az": 20,
@@ -2866,7 +3980,7 @@
    "facts": {
     "type": "hydrant",
     "origin": "on the ground",
-    "triangles": 256
+    "triangles": 1030
    },
    "tags": [
     "street furniture",
@@ -2876,7 +3990,7 @@
    ],
    "thumb": "catalog/thumbs/engine-furniture-hydrant.jpg",
    "preview3d": true,
-   "description": "Fire hydrant built in code by the engine (src/world/Furniture.js). Origin on the ground (pavement top), +Y up; 0.48 x 0.96 x 0.41 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour.",
+   "description": "Fire hydrant built in code by the engine (src/world/Furniture.js). Origin on the ground (pavement top), +Y up; 0.55 x 0.96 x 0.47 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour.",
    "snippet": "import * as THREE from 'three';\nimport { makeFurnitureGeometry, createFurnitureMaterial } from '@vibe/engine/world';\nconst geometry = makeFurnitureGeometry('hydrant');                       // cached: shared by every caller\nconst item = new THREE.InstancedMesh(geometry, createFurnitureMaterial(), 1);\nitem.setMatrixAt(0, new THREE.Matrix4());\nitem.setColorAt(0, new THREE.Color(0xffffff));       // paint of the painted parts\nscene.add(item);",
    "preview": {
     "az": 35,
@@ -2950,7 +4064,7 @@
    "facts": {
     "type": "mailbox",
     "origin": "on the ground",
-    "triangles": 92
+    "triangles": 516
    },
    "tags": [
     "street furniture",
@@ -2960,7 +4074,7 @@
    ],
    "thumb": "catalog/thumbs/engine-furniture-mailbox.jpg",
    "preview3d": true,
-   "description": "Mailbox built in code by the engine (src/world/Furniture.js): USPS-style blue. Origin on the ground (pavement top), +Y up, the front faces -Z; 0.54 x 1.3 x 0.49 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour.",
+   "description": "Mailbox built in code by the engine (src/world/Furniture.js): USPS-style blue. Origin on the ground (pavement top), +Y up, the front faces -Z; 0.54 x 1.3 x 0.52 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour.",
    "snippet": "import * as THREE from 'three';\nimport { makeFurnitureGeometry, createFurnitureMaterial } from '@vibe/engine/world';\nconst geometry = makeFurnitureGeometry('mailbox');                       // cached: shared by every caller\nconst item = new THREE.InstancedMesh(geometry, createFurnitureMaterial(), 1);\nitem.setMatrixAt(0, new THREE.Matrix4());\nitem.setColorAt(0, new THREE.Color(0xffffff));       // paint of the painted parts\nscene.add(item);",
    "preview": {
     "az": 35,
@@ -2993,7 +4107,7 @@
    "facts": {
     "type": "newsBox",
     "origin": "on the ground",
-    "triangles": 60
+    "triangles": 456
    },
    "tags": [
     "street furniture",
@@ -3036,7 +4150,7 @@
    "facts": {
     "type": "meter",
     "origin": "on the ground",
-    "triangles": 84
+    "triangles": 264
    },
    "tags": [
     "street furniture",
@@ -3091,6 +4205,49 @@
    "preview3d": true,
    "description": "Path of Gold lamp built in code by the engine (src/world/Furniture.js): ornate trident lamp post with gold lanterns. Origin on the ground (pavement top), +Y up; 1.9 x 8.2 x 0.68 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour; lamp heads and screens glow with the material's userData.u.uNight uniform (0 day .. 1 night, set in the snippet).",
    "snippet": "import * as THREE from 'three';\nimport { makeFurnitureGeometry, createFurnitureMaterial } from '@vibe/engine/world';\nconst geometry = makeFurnitureGeometry('pathOfGold');                       // cached: shared by every caller\nconst item = new THREE.InstancedMesh(geometry, createFurnitureMaterial(), 1);\nitem.setMatrixAt(0, new THREE.Matrix4());\nitem.setColorAt(0, new THREE.Color(0xffffff));       // paint of the painted parts\nitem.material.userData.u.uNight.value = 1;                               // lamp head on: 0 day .. 1 night\nscene.add(item);",
+   "preview": {
+    "az": 35,
+    "el": 14
+   }
+  },
+  {
+   "id": "engine-furniture-lantern",
+   "name": "Pedestrian lantern",
+   "category": "prop",
+   "categoryLabel": "Prop",
+   "kind": "code",
+   "scope": "engine",
+   "demo": null,
+   "where": {
+    "module": "src/world/Furniture.js",
+    "export": "makeFurnitureGeometry",
+    "symbol": null,
+    "import": "@vibe/engine/world"
+   },
+   "usedBy": [
+    "nyc-night",
+    "miami-drive"
+   ],
+   "via": "MapWorld",
+   "reusable": true,
+   "reason": null,
+   "credit": null,
+   "bytes": null,
+   "facts": {
+    "type": "lantern",
+    "origin": "on the ground",
+    "triangles": 516
+   },
+   "tags": [
+    "street furniture",
+    "street light",
+    "procedural",
+    "lantern"
+   ],
+   "thumb": "catalog/thumbs/engine-furniture-lantern.jpg",
+   "preview3d": true,
+   "description": "Pedestrian lantern built in code by the engine (src/world/Furniture.js): 4.4 m post-top lantern (Atlanta Type C-like), placed by the Props streets.pedLights rule. Origin on the ground (pavement top), +Y up; 0.42 x 5.1 x 0.42 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour; lamp heads and screens glow with the material's userData.u.uNight uniform (0 day .. 1 night, set in the snippet).",
+   "snippet": "import * as THREE from 'three';\nimport { makeFurnitureGeometry, createFurnitureMaterial } from '@vibe/engine/world';\nconst geometry = makeFurnitureGeometry('lantern');                       // cached: shared by every caller\nconst item = new THREE.InstancedMesh(geometry, createFurnitureMaterial(), 1);\nitem.setMatrixAt(0, new THREE.Matrix4());\nitem.setColorAt(0, new THREE.Color(0xffffff));       // paint of the painted parts\nitem.material.userData.u.uNight.value = 1;                               // lamp head on: 0 day .. 1 night\nscene.add(item);",
    "preview": {
     "az": 35,
     "el": 14
@@ -3165,7 +4322,7 @@
    "facts": {
     "type": "planter",
     "origin": "on the ground",
-    "triangles": 102
+    "triangles": 200
    },
    "tags": [
     "street furniture",
@@ -3208,7 +4365,7 @@
    "facts": {
     "type": "cobraRes",
     "origin": "on the ground",
-    "triangles": 200
+    "triangles": 524
    },
    "tags": [
     "street furniture",
@@ -3218,7 +4375,7 @@
    ],
    "thumb": "catalog/thumbs/engine-furniture-cobraRes.jpg",
    "preview3d": true,
-   "description": "Residential street light built in code by the engine (src/world/Furniture.js): 7.6 m residential cobra head. Origin on the ground (pavement top), +Y up, the arm reaches along +X from the pole; 2.7 x 8.1 x 0.40 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour; lamp heads and screens glow with the material's userData.u.uNight uniform (0 day .. 1 night, set in the snippet).",
+   "description": "Residential street light built in code by the engine (src/world/Furniture.js): 7.6 m residential cobra head. Origin on the ground (pavement top), +Y up, the arm reaches along +X from the pole; 2.7 x 8.1 x 0.42 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour; lamp heads and screens glow with the material's userData.u.uNight uniform (0 day .. 1 night, set in the snippet).",
    "snippet": "import * as THREE from 'three';\nimport { makeFurnitureGeometry, createFurnitureMaterial } from '@vibe/engine/world';\nconst geometry = makeFurnitureGeometry('cobraRes');                       // cached: shared by every caller\nconst item = new THREE.InstancedMesh(geometry, createFurnitureMaterial(), 1);\nitem.setMatrixAt(0, new THREE.Matrix4());\nitem.setColorAt(0, new THREE.Color(0xffffff));       // paint of the painted parts\nitem.material.userData.u.uNight.value = 1;                               // lamp head on: 0 day .. 1 night\nscene.add(item);",
    "preview": {
     "az": 20,
@@ -3546,7 +4703,7 @@
    "facts": {
     "type": "trashCan",
     "origin": "on the ground",
-    "triangles": 150
+    "triangles": 584
    },
    "tags": [
     "street furniture",
@@ -3556,7 +4713,7 @@
    ],
    "thumb": "catalog/thumbs/engine-furniture-trashCan.jpg",
    "preview3d": true,
-   "description": "Trash can built in code by the engine (src/world/Furniture.js): green or black by instance colour. Origin on the ground (pavement top), +Y up; 0.64 x 1.1 x 0.61 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour.",
+   "description": "Trash can built in code by the engine (src/world/Furniture.js): green or black by instance colour. Origin on the ground (pavement top), +Y up; 0.64 x 1.1 x 0.64 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour.",
    "snippet": "import * as THREE from 'three';\nimport { makeFurnitureGeometry, createFurnitureMaterial } from '@vibe/engine/world';\nconst geometry = makeFurnitureGeometry('trashCan');                       // cached: shared by every caller\nconst item = new THREE.InstancedMesh(geometry, createFurnitureMaterial(), 1);\nitem.setMatrixAt(0, new THREE.Matrix4());\nitem.setColorAt(0, new THREE.Color(0x2f5d3a));       // paint of the painted parts\nscene.add(item);",
    "preview": {
     "az": 35,
@@ -3589,7 +4746,7 @@
    "facts": {
     "type": "utilityPole",
     "origin": "on the ground",
-    "triangles": 174
+    "triangles": 255
    },
    "tags": [
     "street furniture",
@@ -3632,7 +4789,7 @@
    "facts": {
     "type": "utilityPoleTx",
     "origin": "on the ground",
-    "triangles": 218
+    "triangles": 299
    },
    "tags": [
     "street furniture",
@@ -3642,7 +4799,7 @@
    ],
    "thumb": "catalog/thumbs/engine-furniture-utilityPoleTx.jpg",
    "preview3d": true,
-   "description": "Utility pole with transformer built in code by the engine (src/world/Furniture.js). Origin on the ground (pavement top), +Y up, the crossarm runs along X; 2.4 x 11.5 x 0.86 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour.",
+   "description": "Utility pole with transformer built in code by the engine (src/world/Furniture.js). Origin on the ground (pavement top), +Y up, the crossarm runs along X; 2.4 x 11.5 x 0.85 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour.",
    "snippet": "import * as THREE from 'three';\nimport { makeFurnitureGeometry, createFurnitureMaterial } from '@vibe/engine/world';\nconst geometry = makeFurnitureGeometry('utilityPoleTx');                       // cached: shared by every caller\nconst item = new THREE.InstancedMesh(geometry, createFurnitureMaterial(), 1);\nitem.setMatrixAt(0, new THREE.Matrix4());\nitem.setColorAt(0, new THREE.Color(0xffffff));       // paint of the painted parts\nscene.add(item);",
    "preview": {
     "az": 35,
@@ -3672,7 +4829,7 @@
    "credit": null,
    "bytes": null,
    "facts": {
-    "triangles": 12
+    "triangles": 648
    },
    "tags": [
     "physics",
@@ -3810,7 +4967,7 @@
    "facts": {
     "species": "oak",
     "lod": "instanced mesh near, baked billboard impostors far (150-185 m cross-fade)",
-    "triangles": 576
+    "triangles": 3472
    },
    "tags": [
     "tree",
@@ -3898,7 +5055,7 @@
    "facts": {
     "species": "planeA",
     "lod": "instanced mesh near, baked billboard impostors far (150-185 m cross-fade)",
-    "triangles": 568
+    "triangles": 3410
    },
    "tags": [
     "tree",
@@ -3944,7 +5101,7 @@
    "facts": {
     "species": "planeB",
     "lod": "instanced mesh near, baked billboard impostors far (150-185 m cross-fade)",
-    "triangles": 540
+    "triangles": 3364
    },
    "tags": [
     "tree",
@@ -3990,7 +5147,7 @@
    "facts": {
     "species": "cypress",
     "lod": "instanced mesh near, baked billboard impostors far (150-185 m cross-fade)",
-    "triangles": 600
+    "triangles": 3484
    },
    "tags": [
     "tree",
@@ -4082,7 +5239,7 @@
    "facts": {
     "species": "round",
     "lod": "instanced mesh near, baked billboard impostors far (150-185 m cross-fade)",
-    "triangles": 520
+    "triangles": 3362
    },
    "tags": [
     "tree",
@@ -4694,6 +5851,106 @@
    }
   },
   {
+   "id": "miami-aerial_grass_rock",
+   "name": "Aerial Grass Rock",
+   "category": "texture-set",
+   "categoryLabel": "Texture set",
+   "kind": "file",
+   "scope": "demo",
+   "demo": "miami-drive",
+   "where": {
+    "files": [
+     "samples/public/miami/textures/aerial_grass_rock/diff.jpg"
+    ],
+    "manifests": [
+     "samples/public/miami/textures/manifest.json"
+    ]
+   },
+   "usedBy": [
+    "miami-drive"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": {
+    "source": "Poly Haven",
+    "author": "Rob Tuytel",
+    "licence": "CC0 1.0",
+    "url": "https://polyhaven.com/a/aerial_grass_rock",
+    "creditsFile": "samples/public/miami/textures/CREDITS.md"
+   },
+   "bytes": 151817,
+   "facts": {
+    "role": "grass_aerial",
+    "realSize": "15 x 15 m",
+    "maps": "albedo",
+    "resolution": "1024 x 1024 in miami/textures/",
+    "triangles": 3968
+   },
+   "tags": [
+    "poly haven",
+    "pbr",
+    "photo scan",
+    "grass_aerial"
+   ],
+   "thumb": "catalog/thumbs/miami-aerial_grass_rock.jpg",
+   "preview3d": true,
+   "description": "Poly Haven PBR scan used by the Miami drive as its 'grass_aerial' surface. The engine's TextureSets loads it by manifest id.",
+   "snippet": "import * as THREE from 'three';\nimport { loadTextureManifest, loadTextureSet } from '@vibe/engine/render';\nconst base = import.meta.env.BASE_URL + 'miami/textures/';\nconst manifest = await loadTextureManifest(base);\nconst set = await loadTextureSet('aerial_grass_rock', { renderer, base, manifest });\nconst ball = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 32), new THREE.MeshStandardMaterial({ map: set.map, normalMap: set.normalMap, roughnessMap: set.roughnessMap }));\nscene.add(ball);",
+   "preview": {}
+  },
+  {
+   "id": "nyc-aerial_grass_rock",
+   "name": "Aerial Grass Rock",
+   "category": "texture-set",
+   "categoryLabel": "Texture set",
+   "kind": "file",
+   "scope": "demo",
+   "demo": "nyc-night",
+   "where": {
+    "files": [
+     "samples/public/nyc/textures/aerial_grass_rock/diff.jpg",
+     "samples/public/nyc/textures-512/aerial_grass_rock/diff.jpg"
+    ],
+    "manifests": [
+     "samples/public/nyc/textures/manifest.json",
+     "samples/public/nyc/textures-512/manifest.json"
+    ]
+   },
+   "usedBy": [
+    "nyc-night"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": {
+    "source": "Poly Haven",
+    "author": "Rob Tuytel",
+    "licence": "CC0 1.0",
+    "url": "https://polyhaven.com/a/aerial_grass_rock",
+    "creditsFile": "samples/public/nyc/CREDITS.md"
+   },
+   "bytes": 190457,
+   "facts": {
+    "role": "grass_aerial",
+    "realSize": "15 x 15 m",
+    "maps": "albedo",
+    "resolution": "1024 x 1024 in nyc/textures/; 512 x 512 in nyc/textures-512/",
+    "triangles": 3968
+   },
+   "tags": [
+    "poly haven",
+    "pbr",
+    "photo scan",
+    "grass_aerial"
+   ],
+   "thumb": "catalog/thumbs/nyc-aerial_grass_rock.jpg",
+   "preview3d": true,
+   "description": "Poly Haven PBR scan used by the Night NYC drive as its 'grass_aerial' surface. The engine's TextureSets loads it by manifest id. Full size (1024 x 1024) in nyc/textures/aerial_grass_rock/; nyc/textures-512/ holds a 512 x 512 copy that the Night NYC drive loads on the mobile tier. loadTextureSet('aerial_grass_rock', { base }) reads <base>aerial_grass_rock/, so base 'nyc/textures/' gives the full size and 'nyc/textures-512/' the small copy.",
+   "snippet": "import * as THREE from 'three';\nimport { loadTextureManifest, loadTextureSet } from '@vibe/engine/render';\nconst base = import.meta.env.BASE_URL + 'nyc/textures/';\nconst manifest = await loadTextureManifest(base);\nconst set = await loadTextureSet('aerial_grass_rock', { renderer, base, manifest });\nconst ball = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 32), new THREE.MeshStandardMaterial({ map: set.map, normalMap: set.normalMap, roughnessMap: set.roughnessMap }));\nscene.add(ball);",
+   "preview": {}
+  },
+  {
    "id": "miami-asphalt_02",
    "name": "Asphalt 02",
    "category": "texture-set",
@@ -5205,6 +6462,63 @@
    "preview": {}
   },
   {
+   "id": "nyc-brown_planks_05",
+   "name": "Brown Planks 05",
+   "category": "texture-set",
+   "categoryLabel": "Texture set",
+   "kind": "file",
+   "scope": "demo",
+   "demo": "nyc-night",
+   "where": {
+    "files": [
+     "samples/public/nyc/textures/brown_planks_05/ao.jpg",
+     "samples/public/nyc/textures/brown_planks_05/diff.jpg",
+     "samples/public/nyc/textures/brown_planks_05/nor_gl.jpg",
+     "samples/public/nyc/textures/brown_planks_05/rough.jpg",
+     "samples/public/nyc/textures-512/brown_planks_05/ao.jpg",
+     "samples/public/nyc/textures-512/brown_planks_05/diff.jpg",
+     "samples/public/nyc/textures-512/brown_planks_05/nor_gl.jpg",
+     "samples/public/nyc/textures-512/brown_planks_05/rough.jpg"
+    ],
+    "manifests": [
+     "samples/public/nyc/textures/manifest.json",
+     "samples/public/nyc/textures-512/manifest.json"
+    ]
+   },
+   "usedBy": [
+    "nyc-night"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": {
+    "source": "Poly Haven",
+    "author": "Rob Tuytel",
+    "licence": "CC0 1.0",
+    "url": "https://polyhaven.com/a/brown_planks_05",
+    "creditsFile": "samples/public/nyc/CREDITS.md"
+   },
+   "bytes": 427464,
+   "facts": {
+    "role": "wood_siding",
+    "realSize": "1 x 1 m",
+    "maps": "albedo, normal (OpenGL), roughness, ambient occlusion",
+    "resolution": "1024 x 1024 in nyc/textures/; 512 x 512 in nyc/textures-512/",
+    "triangles": 3968
+   },
+   "tags": [
+    "poly haven",
+    "pbr",
+    "photo scan",
+    "wood_siding"
+   ],
+   "thumb": "catalog/thumbs/nyc-brown_planks_05.jpg",
+   "preview3d": true,
+   "description": "Poly Haven PBR scan used by the Night NYC drive as its 'wood_siding' surface. The engine's TextureSets loads it by manifest id. Full size (1024 x 1024) in nyc/textures/brown_planks_05/; nyc/textures-512/ holds a 512 x 512 copy that the Night NYC drive loads on the mobile tier. loadTextureSet('brown_planks_05', { base }) reads <base>brown_planks_05/, so base 'nyc/textures/' gives the full size and 'nyc/textures-512/' the small copy.",
+   "snippet": "import * as THREE from 'three';\nimport { loadTextureManifest, loadTextureSet } from '@vibe/engine/render';\nconst base = import.meta.env.BASE_URL + 'nyc/textures/';\nconst manifest = await loadTextureManifest(base);\nconst set = await loadTextureSet('brown_planks_05', { renderer, base, manifest });\nconst ball = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 32), new THREE.MeshStandardMaterial({ map: set.map, normalMap: set.normalMap, roughnessMap: set.roughnessMap }));\nscene.add(ball);",
+   "preview": {}
+  },
+  {
    "id": "nyc-clean_asphalt",
    "name": "Clean Asphalt",
    "category": "texture-set",
@@ -5603,6 +6917,109 @@
    "preview": {}
   },
   {
+   "id": "miami-concrete_wall_008",
+   "name": "Concrete Wall 008",
+   "category": "texture-set",
+   "categoryLabel": "Texture set",
+   "kind": "file",
+   "scope": "demo",
+   "demo": "miami-drive",
+   "where": {
+    "files": [
+     "samples/public/miami/textures/concrete_wall_008/diff.jpg",
+     "samples/public/miami/textures/concrete_wall_008/nor_gl.jpg"
+    ],
+    "manifests": [
+     "samples/public/miami/textures/manifest.json"
+    ]
+   },
+   "usedBy": [
+    "miami-drive"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": {
+    "source": "Poly Haven",
+    "author": "Dario Barresi, Charlotte Baglioni",
+    "licence": "CC0 1.0",
+    "url": "https://polyhaven.com/a/concrete_wall_008",
+    "creditsFile": "samples/public/miami/textures/CREDITS.md"
+   },
+   "bytes": 107419,
+   "facts": {
+    "role": "seawall",
+    "realSize": "2.71 x 2.71 m",
+    "maps": "albedo, normal (OpenGL)",
+    "resolution": "1024 x 1024 in miami/textures/",
+    "triangles": 3968
+   },
+   "tags": [
+    "poly haven",
+    "pbr",
+    "photo scan",
+    "seawall"
+   ],
+   "thumb": "catalog/thumbs/miami-concrete_wall_008.jpg",
+   "preview3d": true,
+   "description": "Poly Haven PBR scan used by the Miami drive as its 'seawall' surface. The engine's TextureSets loads it by manifest id.",
+   "snippet": "import * as THREE from 'three';\nimport { loadTextureManifest, loadTextureSet } from '@vibe/engine/render';\nconst base = import.meta.env.BASE_URL + 'miami/textures/';\nconst manifest = await loadTextureManifest(base);\nconst set = await loadTextureSet('concrete_wall_008', { renderer, base, manifest });\nconst ball = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 32), new THREE.MeshStandardMaterial({ map: set.map, normalMap: set.normalMap, roughnessMap: set.roughnessMap }));\nscene.add(ball);",
+   "preview": {}
+  },
+  {
+   "id": "nyc-concrete_wall_008",
+   "name": "Concrete Wall 008",
+   "category": "texture-set",
+   "categoryLabel": "Texture set",
+   "kind": "file",
+   "scope": "demo",
+   "demo": "nyc-night",
+   "where": {
+    "files": [
+     "samples/public/nyc/textures/concrete_wall_008/diff.jpg",
+     "samples/public/nyc/textures/concrete_wall_008/nor_gl.jpg",
+     "samples/public/nyc/textures-512/concrete_wall_008/diff.jpg",
+     "samples/public/nyc/textures-512/concrete_wall_008/nor_gl.jpg"
+    ],
+    "manifests": [
+     "samples/public/nyc/textures/manifest.json",
+     "samples/public/nyc/textures-512/manifest.json"
+    ]
+   },
+   "usedBy": [
+    "nyc-night"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": {
+    "source": "Poly Haven",
+    "author": "Dario Barresi, Charlotte Baglioni",
+    "licence": "CC0 1.0",
+    "url": "https://polyhaven.com/a/concrete_wall_008",
+    "creditsFile": "samples/public/nyc/CREDITS.md"
+   },
+   "bytes": 128189,
+   "facts": {
+    "role": "seawall",
+    "realSize": "2.71 x 2.71 m",
+    "maps": "albedo, normal (OpenGL)",
+    "resolution": "1024 x 1024 in nyc/textures/; 512 x 512 in nyc/textures-512/",
+    "triangles": 3968
+   },
+   "tags": [
+    "poly haven",
+    "pbr",
+    "photo scan",
+    "seawall"
+   ],
+   "thumb": "catalog/thumbs/nyc-concrete_wall_008.jpg",
+   "preview3d": true,
+   "description": "Poly Haven PBR scan used by the Night NYC drive as its 'seawall' surface. The engine's TextureSets loads it by manifest id. Full size (1024 x 1024) in nyc/textures/concrete_wall_008/; nyc/textures-512/ holds a 512 x 512 copy that the Night NYC drive loads on the mobile tier. loadTextureSet('concrete_wall_008', { base }) reads <base>concrete_wall_008/, so base 'nyc/textures/' gives the full size and 'nyc/textures-512/' the small copy.",
+   "snippet": "import * as THREE from 'three';\nimport { loadTextureManifest, loadTextureSet } from '@vibe/engine/render';\nconst base = import.meta.env.BASE_URL + 'nyc/textures/';\nconst manifest = await loadTextureManifest(base);\nconst set = await loadTextureSet('concrete_wall_008', { renderer, base, manifest });\nconst ball = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 32), new THREE.MeshStandardMaterial({ map: set.map, normalMap: set.normalMap, roughnessMap: set.roughnessMap }));\nscene.add(ball);",
+   "preview": {}
+  },
+  {
    "id": "miami-coral_gravel",
    "name": "Coral Gravel",
    "category": "texture-set",
@@ -5877,6 +7294,266 @@
    "preview": {}
   },
   {
+   "id": "miami-rock_boulder_dry",
+   "name": "Rock Boulder Dry",
+   "category": "texture-set",
+   "categoryLabel": "Texture set",
+   "kind": "file",
+   "scope": "demo",
+   "demo": "miami-drive",
+   "where": {
+    "files": [
+     "samples/public/miami/textures/rock_boulder_dry/diff.jpg",
+     "samples/public/miami/textures/rock_boulder_dry/nor_gl.jpg"
+    ],
+    "manifests": [
+     "samples/public/miami/textures/manifest.json"
+    ]
+   },
+   "usedBy": [
+    "miami-drive"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": {
+    "source": "Poly Haven",
+    "author": "Dimitrios Savva, Rico Cilliers",
+    "licence": "CC0 1.0",
+    "url": "https://polyhaven.com/a/rock_boulder_dry",
+    "creditsFile": "samples/public/miami/textures/CREDITS.md"
+   },
+   "bytes": 285361,
+   "facts": {
+    "role": "rock",
+    "realSize": "1.8 x 1.8 m",
+    "maps": "albedo, normal (OpenGL)",
+    "resolution": "1024 x 1024 in miami/textures/",
+    "triangles": 3968
+   },
+   "tags": [
+    "poly haven",
+    "pbr",
+    "photo scan",
+    "rock"
+   ],
+   "thumb": "catalog/thumbs/miami-rock_boulder_dry.jpg",
+   "preview3d": true,
+   "description": "Poly Haven PBR scan used by the Miami drive as its 'rock' surface. The engine's TextureSets loads it by manifest id.",
+   "snippet": "import * as THREE from 'three';\nimport { loadTextureManifest, loadTextureSet } from '@vibe/engine/render';\nconst base = import.meta.env.BASE_URL + 'miami/textures/';\nconst manifest = await loadTextureManifest(base);\nconst set = await loadTextureSet('rock_boulder_dry', { renderer, base, manifest });\nconst ball = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 32), new THREE.MeshStandardMaterial({ map: set.map, normalMap: set.normalMap, roughnessMap: set.roughnessMap }));\nscene.add(ball);",
+   "preview": {}
+  },
+  {
+   "id": "nyc-rock_boulder_dry",
+   "name": "Rock Boulder Dry",
+   "category": "texture-set",
+   "categoryLabel": "Texture set",
+   "kind": "file",
+   "scope": "demo",
+   "demo": "nyc-night",
+   "where": {
+    "files": [
+     "samples/public/nyc/textures/rock_boulder_dry/diff.jpg",
+     "samples/public/nyc/textures/rock_boulder_dry/nor_gl.jpg",
+     "samples/public/nyc/textures-512/rock_boulder_dry/diff.jpg",
+     "samples/public/nyc/textures-512/rock_boulder_dry/nor_gl.jpg"
+    ],
+    "manifests": [
+     "samples/public/nyc/textures/manifest.json",
+     "samples/public/nyc/textures-512/manifest.json"
+    ]
+   },
+   "usedBy": [
+    "nyc-night"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": {
+    "source": "Poly Haven",
+    "author": "Dimitrios Savva, Rico Cilliers",
+    "licence": "CC0 1.0",
+    "url": "https://polyhaven.com/a/rock_boulder_dry",
+    "creditsFile": "samples/public/nyc/CREDITS.md"
+   },
+   "bytes": 366082,
+   "facts": {
+    "role": "rock",
+    "realSize": "1.8 x 1.8 m",
+    "maps": "albedo, normal (OpenGL)",
+    "resolution": "1024 x 1024 in nyc/textures/; 512 x 512 in nyc/textures-512/",
+    "triangles": 3968
+   },
+   "tags": [
+    "poly haven",
+    "pbr",
+    "photo scan",
+    "rock"
+   ],
+   "thumb": "catalog/thumbs/nyc-rock_boulder_dry.jpg",
+   "preview3d": true,
+   "description": "Poly Haven PBR scan used by the Night NYC drive as its 'rock' surface. The engine's TextureSets loads it by manifest id. Full size (1024 x 1024) in nyc/textures/rock_boulder_dry/; nyc/textures-512/ holds a 512 x 512 copy that the Night NYC drive loads on the mobile tier. loadTextureSet('rock_boulder_dry', { base }) reads <base>rock_boulder_dry/, so base 'nyc/textures/' gives the full size and 'nyc/textures-512/' the small copy.",
+   "snippet": "import * as THREE from 'three';\nimport { loadTextureManifest, loadTextureSet } from '@vibe/engine/render';\nconst base = import.meta.env.BASE_URL + 'nyc/textures/';\nconst manifest = await loadTextureManifest(base);\nconst set = await loadTextureSet('rock_boulder_dry', { renderer, base, manifest });\nconst ball = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 32), new THREE.MeshStandardMaterial({ map: set.map, normalMap: set.normalMap, roughnessMap: set.roughnessMap }));\nscene.add(ball);",
+   "preview": {}
+  },
+  {
+   "id": "miami-rocky_terrain_02",
+   "name": "Rocky Terrain 02",
+   "category": "texture-set",
+   "categoryLabel": "Texture set",
+   "kind": "file",
+   "scope": "demo",
+   "demo": "miami-drive",
+   "where": {
+    "files": [
+     "samples/public/miami/textures/rocky_terrain_02/diff.jpg"
+    ],
+    "manifests": [
+     "samples/public/miami/textures/manifest.json"
+    ]
+   },
+   "usedBy": [
+    "miami-drive"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": {
+    "source": "Poly Haven",
+    "author": "Amal Kumar",
+    "licence": "CC0 1.0",
+    "url": "https://polyhaven.com/a/rocky_terrain_02",
+    "creditsFile": "samples/public/miami/textures/CREDITS.md"
+   },
+   "bytes": 125250,
+   "facts": {
+    "role": "terrain_aerial",
+    "realSize": "90 x 90 m",
+    "maps": "albedo",
+    "resolution": "1024 x 1024 in miami/textures/",
+    "triangles": 3968
+   },
+   "tags": [
+    "poly haven",
+    "pbr",
+    "photo scan",
+    "terrain_aerial"
+   ],
+   "thumb": "catalog/thumbs/miami-rocky_terrain_02.jpg",
+   "preview3d": true,
+   "description": "Poly Haven PBR scan used by the Miami drive as its 'terrain_aerial' surface. The engine's TextureSets loads it by manifest id.",
+   "snippet": "import * as THREE from 'three';\nimport { loadTextureManifest, loadTextureSet } from '@vibe/engine/render';\nconst base = import.meta.env.BASE_URL + 'miami/textures/';\nconst manifest = await loadTextureManifest(base);\nconst set = await loadTextureSet('rocky_terrain_02', { renderer, base, manifest });\nconst ball = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 32), new THREE.MeshStandardMaterial({ map: set.map, normalMap: set.normalMap, roughnessMap: set.roughnessMap }));\nscene.add(ball);",
+   "preview": {}
+  },
+  {
+   "id": "nyc-rocky_terrain_02",
+   "name": "Rocky Terrain 02",
+   "category": "texture-set",
+   "categoryLabel": "Texture set",
+   "kind": "file",
+   "scope": "demo",
+   "demo": "nyc-night",
+   "where": {
+    "files": [
+     "samples/public/nyc/textures/rocky_terrain_02/diff.jpg",
+     "samples/public/nyc/textures-512/rocky_terrain_02/diff.jpg"
+    ],
+    "manifests": [
+     "samples/public/nyc/textures/manifest.json",
+     "samples/public/nyc/textures-512/manifest.json"
+    ]
+   },
+   "usedBy": [
+    "nyc-night"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": {
+    "source": "Poly Haven",
+    "author": "Amal Kumar",
+    "licence": "CC0 1.0",
+    "url": "https://polyhaven.com/a/rocky_terrain_02",
+    "creditsFile": "samples/public/nyc/CREDITS.md"
+   },
+   "bytes": 157180,
+   "facts": {
+    "role": "terrain_aerial",
+    "realSize": "90 x 90 m",
+    "maps": "albedo",
+    "resolution": "1024 x 1024 in nyc/textures/; 512 x 512 in nyc/textures-512/",
+    "triangles": 3968
+   },
+   "tags": [
+    "poly haven",
+    "pbr",
+    "photo scan",
+    "terrain_aerial"
+   ],
+   "thumb": "catalog/thumbs/nyc-rocky_terrain_02.jpg",
+   "preview3d": true,
+   "description": "Poly Haven PBR scan used by the Night NYC drive as its 'terrain_aerial' surface. The engine's TextureSets loads it by manifest id. Full size (1024 x 1024) in nyc/textures/rocky_terrain_02/; nyc/textures-512/ holds a 512 x 512 copy that the Night NYC drive loads on the mobile tier. loadTextureSet('rocky_terrain_02', { base }) reads <base>rocky_terrain_02/, so base 'nyc/textures/' gives the full size and 'nyc/textures-512/' the small copy.",
+   "snippet": "import * as THREE from 'three';\nimport { loadTextureManifest, loadTextureSet } from '@vibe/engine/render';\nconst base = import.meta.env.BASE_URL + 'nyc/textures/';\nconst manifest = await loadTextureManifest(base);\nconst set = await loadTextureSet('rocky_terrain_02', { renderer, base, manifest });\nconst ball = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 32), new THREE.MeshStandardMaterial({ map: set.map, normalMap: set.normalMap, roughnessMap: set.roughnessMap }));\nscene.add(ball);",
+   "preview": {}
+  },
+  {
+   "id": "nyc-roof_slates_02",
+   "name": "Roof Slates 02",
+   "category": "texture-set",
+   "categoryLabel": "Texture set",
+   "kind": "file",
+   "scope": "demo",
+   "demo": "nyc-night",
+   "where": {
+    "files": [
+     "samples/public/nyc/textures/roof_slates_02/ao.jpg",
+     "samples/public/nyc/textures/roof_slates_02/diff.jpg",
+     "samples/public/nyc/textures/roof_slates_02/nor_gl.jpg",
+     "samples/public/nyc/textures/roof_slates_02/rough.jpg",
+     "samples/public/nyc/textures-512/roof_slates_02/ao.jpg",
+     "samples/public/nyc/textures-512/roof_slates_02/diff.jpg",
+     "samples/public/nyc/textures-512/roof_slates_02/nor_gl.jpg",
+     "samples/public/nyc/textures-512/roof_slates_02/rough.jpg"
+    ],
+    "manifests": [
+     "samples/public/nyc/textures/manifest.json",
+     "samples/public/nyc/textures-512/manifest.json"
+    ]
+   },
+   "usedBy": [
+    "nyc-night"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": {
+    "source": "Poly Haven",
+    "author": "Rob Tuytel",
+    "licence": "CC0 1.0",
+    "url": "https://polyhaven.com/a/roof_slates_02",
+    "creditsFile": "samples/public/nyc/CREDITS.md"
+   },
+   "bytes": 878971,
+   "facts": {
+    "role": "roof_slate",
+    "realSize": "3 x 3 m",
+    "maps": "albedo, normal (OpenGL), roughness, ambient occlusion",
+    "resolution": "1024 x 1024 in nyc/textures/; 512 x 512 in nyc/textures-512/",
+    "triangles": 3968
+   },
+   "tags": [
+    "poly haven",
+    "pbr",
+    "photo scan",
+    "roof_slate"
+   ],
+   "thumb": "catalog/thumbs/nyc-roof_slates_02.jpg",
+   "preview3d": true,
+   "description": "Poly Haven PBR scan used by the Night NYC drive as its 'roof_slate' surface. The engine's TextureSets loads it by manifest id. Full size (1024 x 1024) in nyc/textures/roof_slates_02/; nyc/textures-512/ holds a 512 x 512 copy that the Night NYC drive loads on the mobile tier. loadTextureSet('roof_slates_02', { base }) reads <base>roof_slates_02/, so base 'nyc/textures/' gives the full size and 'nyc/textures-512/' the small copy.",
+   "snippet": "import * as THREE from 'three';\nimport { loadTextureManifest, loadTextureSet } from '@vibe/engine/render';\nconst base = import.meta.env.BASE_URL + 'nyc/textures/';\nconst manifest = await loadTextureManifest(base);\nconst set = await loadTextureSet('roof_slates_02', { renderer, base, manifest });\nconst ball = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 32), new THREE.MeshStandardMaterial({ map: set.map, normalMap: set.normalMap, roughnessMap: set.roughnessMap }));\nscene.add(ball);",
+   "preview": {}
+  },
+  {
    "id": "nyc-sandstone_blocks_08",
    "name": "Sandstone Blocks 08",
    "category": "texture-set",
@@ -6097,6 +7774,109 @@
    "preview3d": true,
    "description": "Poly Haven PBR scan used by the Night NYC drive as its 'stucco_b' surface. The engine's TextureSets loads it by manifest id.",
    "snippet": "import * as THREE from 'three';\nimport { loadTextureManifest, loadTextureSet } from '@vibe/engine/render';\nconst base = import.meta.env.BASE_URL + 'nyc/textures/';\nconst manifest = await loadTextureManifest(base);\nconst set = await loadTextureSet('whitewashed_brick', { renderer, base, manifest });\nconst ball = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 32), new THREE.MeshStandardMaterial({ map: set.map, normalMap: set.normalMap, roughnessMap: set.roughnessMap }));\nscene.add(ball);",
+   "preview": {}
+  },
+  {
+   "id": "miami-withered_grass",
+   "name": "Withered Grass",
+   "category": "texture-set",
+   "categoryLabel": "Texture set",
+   "kind": "file",
+   "scope": "demo",
+   "demo": "miami-drive",
+   "where": {
+    "files": [
+     "samples/public/miami/textures/withered_grass/diff.jpg",
+     "samples/public/miami/textures/withered_grass/nor_gl.jpg"
+    ],
+    "manifests": [
+     "samples/public/miami/textures/manifest.json"
+    ]
+   },
+   "usedBy": [
+    "miami-drive"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": {
+    "source": "Poly Haven",
+    "author": "Charlotte Baglioni",
+    "licence": "CC0 1.0",
+    "url": "https://polyhaven.com/a/withered_grass",
+    "creditsFile": "samples/public/miami/textures/CREDITS.md"
+   },
+   "bytes": 650966,
+   "facts": {
+    "role": "dry_grass",
+    "realSize": "2 x 2 m",
+    "maps": "albedo, normal (OpenGL)",
+    "resolution": "1024 x 1024 in miami/textures/",
+    "triangles": 3968
+   },
+   "tags": [
+    "poly haven",
+    "pbr",
+    "photo scan",
+    "dry_grass"
+   ],
+   "thumb": "catalog/thumbs/miami-withered_grass.jpg",
+   "preview3d": true,
+   "description": "Poly Haven PBR scan used by the Miami drive as its 'dry_grass' surface. The engine's TextureSets loads it by manifest id.",
+   "snippet": "import * as THREE from 'three';\nimport { loadTextureManifest, loadTextureSet } from '@vibe/engine/render';\nconst base = import.meta.env.BASE_URL + 'miami/textures/';\nconst manifest = await loadTextureManifest(base);\nconst set = await loadTextureSet('withered_grass', { renderer, base, manifest });\nconst ball = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 32), new THREE.MeshStandardMaterial({ map: set.map, normalMap: set.normalMap, roughnessMap: set.roughnessMap }));\nscene.add(ball);",
+   "preview": {}
+  },
+  {
+   "id": "nyc-withered_grass",
+   "name": "Withered Grass",
+   "category": "texture-set",
+   "categoryLabel": "Texture set",
+   "kind": "file",
+   "scope": "demo",
+   "demo": "nyc-night",
+   "where": {
+    "files": [
+     "samples/public/nyc/textures/withered_grass/diff.jpg",
+     "samples/public/nyc/textures/withered_grass/nor_gl.jpg",
+     "samples/public/nyc/textures-512/withered_grass/diff.jpg",
+     "samples/public/nyc/textures-512/withered_grass/nor_gl.jpg"
+    ],
+    "manifests": [
+     "samples/public/nyc/textures/manifest.json",
+     "samples/public/nyc/textures-512/manifest.json"
+    ]
+   },
+   "usedBy": [
+    "nyc-night"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": {
+    "source": "Poly Haven",
+    "author": "Charlotte Baglioni",
+    "licence": "CC0 1.0",
+    "url": "https://polyhaven.com/a/withered_grass",
+    "creditsFile": "samples/public/nyc/CREDITS.md"
+   },
+   "bytes": 787506,
+   "facts": {
+    "role": "dry_grass",
+    "realSize": "2 x 2 m",
+    "maps": "albedo, normal (OpenGL)",
+    "resolution": "1024 x 1024 in nyc/textures/; 512 x 512 in nyc/textures-512/",
+    "triangles": 3968
+   },
+   "tags": [
+    "poly haven",
+    "pbr",
+    "photo scan",
+    "dry_grass"
+   ],
+   "thumb": "catalog/thumbs/nyc-withered_grass.jpg",
+   "preview3d": true,
+   "description": "Poly Haven PBR scan used by the Night NYC drive as its 'dry_grass' surface. The engine's TextureSets loads it by manifest id. Full size (1024 x 1024) in nyc/textures/withered_grass/; nyc/textures-512/ holds a 512 x 512 copy that the Night NYC drive loads on the mobile tier. loadTextureSet('withered_grass', { base }) reads <base>withered_grass/, so base 'nyc/textures/' gives the full size and 'nyc/textures-512/' the small copy.",
+   "snippet": "import * as THREE from 'three';\nimport { loadTextureManifest, loadTextureSet } from '@vibe/engine/render';\nconst base = import.meta.env.BASE_URL + 'nyc/textures/';\nconst manifest = await loadTextureManifest(base);\nconst set = await loadTextureSet('withered_grass', { renderer, base, manifest });\nconst ball = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 32), new THREE.MeshStandardMaterial({ map: set.map, normalMap: set.normalMap, roughnessMap: set.roughnessMap }));\nscene.add(ball);",
    "preview": {}
   },
   {
@@ -7730,7 +9510,7 @@
     "url": "https://www.openstreetmap.org/copyright",
     "creditsFile": "samples/public/atlanta/CREDITS.md"
    },
-   "bytes": 961677,
+   "bytes": 1083861,
    "facts": {
     "area": "2.8 km square around 33.7606, -84.3905 (Downtown Atlanta and SoNo: the Fox Theatre to the State Capitol, the stadium to the Connector)",
     "bakedWith": "tools/bake-map.mjs --lat 33.7606 --lon -84.3905 --size 2800 --outer 9000 --bridge-ext 0,0 --keep-outlines 0.6"
