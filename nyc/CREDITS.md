@@ -56,11 +56,23 @@ stays procedural there). Each set: `diff.jpg`, `nor_gl.jpg`, `rough.jpg`, `ao.jp
 | asphalt_a | asphalt_02 | Rob Tuytel | | 2,420,918 | 457,970 |
 | asphalt_b | clean_asphalt | Dimitrios Savva | | 1,027,682 | 202,273 |
 | sidewalk | concrete_pavement | Charlotte Baglioni | | 1,343,954 | 304,118 |
+| wood_siding (facade layer) | brown_planks_05 | Rob Tuytel | 1 m | 343,670 | 83,794 |
+| roof_slate (facade layer) | roof_slates_02 | Rob Tuytel | 3 m | 676,254 | 202,717 |
+| rock (shore rip-rap, rock banks, slopes; `diff`, `nor_gl` only) | rock_boulder_dry | Dimitrios Savva, Rico Cilliers | 1.8 m | 285,361 | 80,721 |
+| dry_grass (natural ground, 2 m detail; `diff`, `nor_gl` only) | withered_grass | Charlotte Baglioni | 2 m | 650,966 | 136,540 |
+| grass_aerial (natural ground, 15 m; `diff` only) | aerial_grass_rock | Rob Tuytel | 15 m | 151,817 | 38,640 |
+| terrain_aerial (natural ground, 90 m and 733 m; `diff` only) | rocky_terrain_02 | Amal Kumar | 90 m | 125,250 | 31,930 |
+| seawall (seawall and pier faces; `diff`, `nor_gl` only) | concrete_wall_008 | Dario Barresi, Charlotte Baglioni | 2.71 m | 107,419 | 20,770 |
 
-Replaced in the buildings pass (no longer shipped): red_bricks_04, brick_wall_08, concrete_wall_004, concrete_wall_008,
-granite_tile_03 (whitewashed_brick moved from brick_painted to stucco_b).
-Totals: 1K sets 14.3 MB, 512 sets 3.2 MB, map 0.65 MB, people 3.5 MB, HDRI panoramas 0.4 MB.
-The desktop tier downloads about 21.9 MB, the mobile tier about 8.9 MB (bench/budgets.json: perf.mjs assets).
+The last seven rows were added in the asset detail pass (2026-11-28): the two facade roles the buildings had no set for,
+and the five ground / shore sets `world/Shore.js` (`shoreTextures`) reads, which were never shipped (the ground, rock
+banks and seawalls drew a one-colour noise stand-in). Downloaded at 1K from `https://api.polyhaven.com/files/<id>`
+(generic User-Agent, MD5 checked), re-encoded with Pillow (LANCZOS): 1K quality 68, normals 78, rough / AO 68; 512
+quality 70, normals 80, rough / AO 62. The ground sets ship only the maps the shore shader reads.
+Replaced in the buildings pass (no longer shipped then): red_bricks_04, brick_wall_08, concrete_wall_004,
+granite_tile_03 (whitewashed_brick moved from brick_painted to stucco_b); concrete_wall_008 is back as the seawall set.
+Totals: 1K sets 16.7 MB, 512 sets 3.8 MB, map 0.65 MB, people 3.5 MB, HDRI panoramas 0.4 MB.
+The desktop tier downloads about 24.3 MB, the mobile tier about 9.5 MB (bench/budgets.json: perf.mjs assets).
 
 ## Street kit (Poly Haven CC0 1.0 models), `street/`
 Baked by `samples/nyc-night/tools/bake-street.mjs` from the 1k glTF downloads (`https://api.polyhaven.com/files/<id>`,
