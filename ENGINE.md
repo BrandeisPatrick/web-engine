@@ -935,8 +935,9 @@ harness and the page contract. The full list of settings is in the file's header
 | `poses.js` | `bench(game)` -> `{ poses, after, quiet, live: { begin, frame, end }, settings }`: the bench views, what the captures hold still and the live frames move |
 | `hud.js` | `hud(game)` -> `{ update(dt, game), flash }` and `theme()` (the palette) |
 | `samples/public/<city>/map/city.json` | the baked map (`tools/bake-map.mjs`) |
+| `samples/public/<city>/map/terrain.json` | optional real ground (`tools/bake-terrain.mjs`; an inland city: `--base`, no land rings means all land) |
 
-The settings that shape a city: `map` (`url`, `prepare(json)`), `time`, `world(game)` (MapWorld's look options:
+The settings that shape a city: `map` (`url`, `prepare(json)`, `terrain`: a baked `terrain.json` for real ground heights, else flat ground; Atlanta's only), `time`, `world(game)` (MapWorld's look options:
 `atmosphere`, `spawn`, `buildings`, `props`, `vegetation`, `water`, `plugins`), `traffic(game)` (`mix`, `area`; the
 count comes from the tier), `quality.overrides` (per-tier budgets), `postfx(game)` (the grade), `shadows`
 (`nearEvery`, `betweenFar`), `cars` (`{ id, name, type, color, spec, gearbox, engine }` for an engine car, or

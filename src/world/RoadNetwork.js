@@ -1462,8 +1462,10 @@ export class RoadNetwork {
         a = b;
       }
     }
-    // dry run (prepare): the pieces that lie on the ground along their whole length, built as ordinary roads
-    if (dry) return new Set(B.filter((R) => !R.wet && R.dn.every((i) => h[i] - nodes[i].g < 0.25)).map((R) => R.r));
+    // dry run (prepare): the pieces that lie on the ground along their whole length, built as ordinary roads; on
+    // ground falling faster than the grade, also a piece with nothing under it whose ends are on the ground
+    const low = (i) => h[i] - nodes[i].g < 0.25;
+    if (dry) return new Set(B.filter((R) => !R.wet && (R.dn.every(low) || (low(R.dn[0]) && low(R.dn[R.dn.length - 1]) && R.dn.every((i) => clear[i] === -Infinity)))).map((R) => R.r));
     for (const R of B) {
       R.hs = R.dn.map((i) => h[i]);
       R.hg = R.dn.map((i) => nodes[i].g);

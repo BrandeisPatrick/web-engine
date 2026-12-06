@@ -1,6 +1,13 @@
 # Changelog
 
 ## Unreleased
+- Atlanta drives on its real ground: `samples/public/atlanta/map/terrain.json` (USGS 3DEP through the public terrain
+  tiles, 10 m cells, heights less 260 m, 0.94 MB, 0.27 MB gzipped), switched on per city by the city kit's
+  `map.terrain` (the other cities stay flat). The Downtown Connector runs in its cutting under the cross streets. The
+  elevation model has the Gulch at the level of the viaducts and decks over it, so its viaducts still stand over flat
+  ground. `tools/bake-terrain.mjs` gains `--base` (metres taken off every height) and reads a map with no land rings
+  as all land. A bridge way with nothing under it whose ends lie on the ground is built as a road, also where the
+  ground falls faster than the grade (Atlanta 70 decks, was 74 on flat ground).
 - Bridges follow the world standard (docs/WORLD_STANDARD.md section 2): a deck is raised only where a street, ramp,
   lower deck, service road, track, low roof or water passes under it, at its clear height plus its depth, level over
   what it crosses; a bridge way that ends up on the ground is built as an ordinary road (Atlanta 37 of 93, Chicago 87

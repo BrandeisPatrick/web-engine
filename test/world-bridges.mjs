@@ -27,13 +27,16 @@ const cross = (a, b, c, d) => { // t along a-b where it crosses c-d, or -1
 const inside = ([x, z], r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const a = r[i], b = r[j]; if ((a[1] > z) !== (b[1] > z) && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
 const segDist = (x, z, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z); };
 const CITIES = { atlanta: prepareAtlanta, nyc: null, chicago: null, miami: null };
+const TERRAIN = { atlanta: true }; // the cities whose kit loads a terrain.json (city-game.js map.terrain)
+const fetchWeb = globalThis.fetch; // Terrain.load fetches; serve file: URLs from the disk
+globalThis.fetch = (u, ...a) => (String(u).startsWith('file:') ? Promise.resolve(new Response(fs.readFileSync(new URL(u)))) : fetchWeb(u, ...a));
 for (const k of ['info', 'log']) console[k] = () => {};
 const out = console.error;
 
 for (const [city, prep] of Object.entries(CITIES)) {
   let map = JSON.parse(fs.readFileSync(new URL(`../samples/public/${city}/map/city.json`, import.meta.url), 'utf8'));
   if (prep) map = prep(map) || map;
-  const world = new MapWorld({ scene: new THREE.Scene(), renderer: null, terrain: false, data: { map, farlandUrl: false }, traffic: false, streaming: false, physics: false });
+  const world = new MapWorld({ scene: new THREE.Scene(), renderer: null, terrain: !!TERRAIN[city], data: { map, terrainUrl: new URL(`../samples/public/${city}/map/terrain.json`, import.meta.url).href, farlandUrl: false }, traffic: false, streaming: false, physics: false });
   await world.load(() => {});
   const net = world.net, o = world.offset, B = net.roads.filter((R) => R.bridge), G = net.roads.filter((R) => !R.bridge && !R.st.minor && !R.filler);
   const at = (p) => `${Math.round(p[0] + o.x)},${Math.round(p[1] + o.z)}`;
@@ -54,6 +57,7 @@ for (const [city, prep] of Object.entries(CITIES)) {
         const s = R.ds[i] + SL * t, top = R.hs[i] + (R.hs[i + 1] - R.hs[i]) * t;
         if (top + 0.05 < need + depth(R) - 0.15) bad.low.push(`${nm || R.st.cls} over ${what} at ${at([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t])}: surface ${(top + 0.05).toFixed(1)} m, needs ${(need + depth(R)).toFixed(1)} (s ${s.toFixed(0)})`);
       };
+      const gAt = (t) => net.gh(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t) + 0.05; // the ground where they cross
       const exempt = (t) => { const s = R.ds[i] + SL * t; return s < exA || s > exB; };
       for (const Q of G) {
         if ((Q.r.n || '') === nm && nm) continue;
@@ -61,7 +65,7 @@ for (const [city, prep] of Object.entries(CITIES)) {
         if (QP.some((q) => own.has(key(q)))) continue;
         for (let j = 0; j + 1 < QP.length; j++) {
           const t = cross(a, b, QP[j], QP[j + 1]);
-          if (t >= 0 && !exempt(t)) hit(t, net.gh(a[0], a[1]) + 0.05 + (Q.st.base === 'service' ? BRIDGE.clear.service : BRIDGE.clear.road), Q.r.n || Q.st.cls);
+          if (t >= 0 && !exempt(t)) hit(t, gAt(t) + (Q.st.base === 'service' ? BRIDGE.clear.service : BRIDGE.clear.road), Q.r.n || Q.st.cls);
         }
       }
       for (const Q of B) {
@@ -75,7 +79,7 @@ for (const [city, prep] of Object.entries(CITIES)) {
       }
       for (const r of rails) for (let j = 0; j + 1 < r.p.length; j++) {
         const t = cross(a, b, r.p[j], r.p[j + 1]);
-        if (t >= 0 && !exempt(t)) hit(t, net.gh(a[0], a[1]) + 0.05 + BRIDGE.clear.rail, 'a track');
+        if (t >= 0 && !exempt(t)) hit(t, gAt(t) + BRIDGE.clear.rail, 'a track');
       }
       // under it without crossing centre lines: alongside a street's or a track's width, over a roof
       for (let k = 0, n = Math.ceil(SL / 2); k <= n && !under; k++) {
