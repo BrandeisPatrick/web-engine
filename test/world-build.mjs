@@ -31,7 +31,7 @@ check('bridges', s.bridges, 1);
 check('colliders (buildings, piers, furniture, trees)', s.colliders, 7927);
 check('traffic vehicles', s.vehicles, 250);
 check('traffic runs in-thread headless', s.trafficSim, 'main');
-check('static mesh tiles', s.chunkTiles, 55);
+check('static mesh tiles', s.chunkTiles, 80); // 55 before the rails, seawalls and pier dressing were cut into tiles
 check('lamps', s.lamps, 698);
 check('trees', s.trees, 1202);
 check('physics world attached', world.physics ? 1 : 0, 1);
