@@ -9,7 +9,7 @@
 import { DEFAULT_GRADE, DEFAULT_LOOKS } from '@vibe/engine/render';
 import { roadStyle, applyFoliageLightingTo, enableFacadeDetail } from '@vibe/engine/world';
 
-export const ATL = `${import.meta.env.BASE_URL}atlanta/`;
+export const ATL = `${(import.meta.env && import.meta.env.BASE_URL) || "/"}atlanta/`; // Node (test/world-bridges.mjs): no env
 export const ATL_TIME = 18.3; // the engine's default sun model: under 4 deg up, azimuth 253 (west-south-west)
 
 // ------------------------------------------------------------------ the map (bake frame: x east, z south)

@@ -1,0 +1,112 @@
+// Bridges against the world standard (docs/WORLD_STANDARD.md section 2) over the four baked cities, built headless
+// by MapWorld as the demos build them (Atlanta with its own map preparation: the Connector's gaps joined, the street
+// trees). Run: node --import ./test/helpers/dom-shim.mjs test/world-bridges.mjs. Fails when
+//   - a raised deck has nothing under it: a piece in the air with no street, ramp, lower deck, service road, track or
+//     water under it and no node shared with another deck in the air (a deck joined to one over water keeps the
+//     water rule),
+//   - a deck is lower than its clear height (BRIDGE.clear) plus its depth over what it crosses (centre lines crossing;
+//     not a same-name way, not a way it shares a node with, not within 30 m of a grounded end's ramp foot: the street
+//     a ramp lands on, or a track that flat ground cannot clear there),
+//   - a tree stands in a deck (a trunk within 1 m of a deck less than 15 m over the ground), or a deck in the air
+//     passes over a building taller than its underside (outside the ramp feet).
+import fs from 'node:fs';
+import * as THREE from 'three';
+import { MapWorld, RBIT } from '@vibe/engine/world';
+import { BRIDGE } from '../src/world/standard.js';
+import { prepareAtlanta } from '../samples/atlanta-drive/dress.js';
+
+let failures = 0;
+const check = (name, n, detail = '') => { if (n) failures++; console.error(`${n ? 'FAIL' : 'PASS'}  ${name.padEnd(58)} ${String(n).padStart(4)}${detail ? `  ${detail}` : ''}`); };
+const key = (p) => `${Math.round(p[0] * 10)},${Math.round(p[1] * 10)}`;
+const cross = (a, b, c, d) => { // t along a-b where it crosses c-d, or -1
+  const rx = b[0] - a[0], rz = b[1] - a[1], sx = d[0] - c[0], sz = d[1] - c[1], den = rx * sz - rz * sx;
+  if (Math.abs(den) < 1e-9) return -1;
+  const t = ((c[0] - a[0]) * sz - (c[1] - a[1]) * sx) / den, u = ((c[0] - a[0]) * rz - (c[1] - a[1]) * rx) / den;
+  return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? t : -1;
+};
+const inside = ([x, z], r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const a = r[i], b = r[j]; if ((a[1] > z) !== (b[1] > z) && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
+const segDist = (x, z, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z); };
+const CITIES = { atlanta: prepareAtlanta, nyc: null, chicago: null, miami: null };
+for (const k of ['info', 'log']) console[k] = () => {};
+const out = console.error;
+
+for (const [city, prep] of Object.entries(CITIES)) {
+  let map = JSON.parse(fs.readFileSync(new URL(`../samples/public/${city}/map/city.json`, import.meta.url), 'utf8'));
+  if (prep) map = prep(map) || map;
+  const world = new MapWorld({ scene: new THREE.Scene(), renderer: null, terrain: false, data: { map, farlandUrl: false }, traffic: false, streaming: false, physics: false });
+  await world.load(() => {});
+  const net = world.net, o = world.offset, B = net.roads.filter((R) => R.bridge), G = net.roads.filter((R) => !R.bridge && !R.st.minor && !R.filler);
+  const at = (p) => `${Math.round(p[0] + o.x)},${Math.round(p[1] + o.z)}`;
+  const depth = (R) => (/^(motorway|trunk)/.test(R.st.cls) ? BRIDGE.depth.freeway : BRIDGE.depth.other);
+  const up = (R, i) => R.hs[i] - R.hg[i] > 0.5;
+  const rails = (net.railIn || []).filter((r) => r && !r.e && !r.b && r.p && r.p.length > 1);
+  const nodesOf = new Map(B.map((R) => [R, new Set(R.dpts.map(key))]));
+  const bad = { nothing: [], low: [], tree: [], building: [] };
+  const houses = (world.data || map).buildings.filter((q) => q && q.p && q.p.length > 2).map((q) => ({ p: q.p, h: q.h || 0, x0: Math.min(...q.p.map((v) => v[0])), x1: Math.max(...q.p.map((v) => v[0])), z0: Math.min(...q.p.map((v) => v[1])), z1: Math.max(...q.p.map((v) => v[1])) }));
+  for (const R of B) {
+    const P = R.dpts, own = nodesOf.get(R), nm = R.r.n || '', L = R.pp0.L, ly = R.r.ly || 1;
+    const exA = R.gend[0] ? R.zone[0] + 30 : -1, exB = R.gend[1] ? L - R.zone[1] - 30 : L + 1;
+    let under = P.some((p) => net.isWater(p[0], p[1]));
+    for (let i = 0; i + 1 < P.length; i++) {
+      const a = P[i], b = P[i + 1], SL = R.ds[i + 1] - R.ds[i];
+      const hit = (t, need, what) => {
+        under = true;
+        const s = R.ds[i] + SL * t, top = R.hs[i] + (R.hs[i + 1] - R.hs[i]) * t;
+        if (top + 0.05 < need + depth(R) - 0.15) bad.low.push(`${nm || R.st.cls} over ${what} at ${at([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t])}: surface ${(top + 0.05).toFixed(1)} m, needs ${(need + depth(R)).toFixed(1)} (s ${s.toFixed(0)})`);
+      };
+      const exempt = (t) => { const s = R.ds[i] + SL * t; return s < exA || s > exB; };
+      for (const Q of G) {
+        if ((Q.r.n || '') === nm && nm) continue;
+        const QP = Q.gpts || Q.pts;
+        if (QP.some((q) => own.has(key(q)))) continue;
+        for (let j = 0; j + 1 < QP.length; j++) {
+          const t = cross(a, b, QP[j], QP[j + 1]);
+          if (t >= 0 && !exempt(t)) hit(t, net.gh(a[0], a[1]) + 0.05 + (Q.st.base === 'service' ? BRIDGE.clear.service : BRIDGE.clear.road), Q.r.n || Q.st.cls);
+        }
+      }
+      for (const Q of B) {
+        if (Q === R || (Q.r.ly || 1) >= ly || [...nodesOf.get(Q)].some((k) => own.has(k))) continue;
+        for (let j = 0; j + 1 < Q.dpts.length; j++) {
+          const t = cross(a, b, Q.dpts[j], Q.dpts[j + 1]);
+          if (t < 0 || exempt(t)) continue;
+          const u = cross(Q.dpts[j], Q.dpts[j + 1], a, b), hq = Q.hs[j] + (Q.hs[j + 1] - Q.hs[j]) * u + 0.05;
+          hit(t, hq + BRIDGE.clear.road, `deck ${Q.r.n || Q.st.cls}`);
+        }
+      }
+      for (const r of rails) for (let j = 0; j + 1 < r.p.length; j++) {
+        const t = cross(a, b, r.p[j], r.p[j + 1]);
+        if (t >= 0 && !exempt(t)) hit(t, net.gh(a[0], a[1]) + 0.05 + BRIDGE.clear.rail, 'a track');
+      }
+      // under it without crossing centre lines: alongside a street's or a track's width, over a roof
+      for (let k = 0, n = Math.ceil(SL / 2); k <= n && !under; k++) {
+        const x = a[0] + ((b[0] - a[0]) * k) / n, z = a[1] + ((b[1] - a[1]) * k) / n;
+        if (exempt(k / n)) continue;
+        net.footStreets.forEachNear(x, z, 0, (sg, t, lat) => { if (Math.abs(lat) <= sg.hw && !(nm && sg.road.r.n === nm)) under = true; });
+        for (const r of rails) for (let j = 0; j + 1 < r.p.length && !under; j++) if (segDist(x, z, r.p[j], r.p[j + 1]) <= 2.5) under = true;
+        if (net.roofAt(x, z) > 0) under = true;
+      }
+      if (up(R, i) && !exempt(0) && world.raster && (world.raster.get(a[0], a[1]) & RBIT.BUILDING)) {
+        const bh = Math.max(0, ...houses.filter((q) => a[0] >= q.x0 && a[0] <= q.x1 && a[1] >= q.z0 && a[1] <= q.z1 && inside(a, q.p)).map((q) => q.h));
+        if (bh > R.hs[i] - depth(R)) bad.building.push(`${nm || R.st.cls} at ${at(a)} (${bh.toFixed(1)} m building under a ${(R.hs[i] - depth(R)).toFixed(1)} m underside)`);
+      }
+    }
+    const nk = (p) => net.alias.get(key(p)) || key(p); // a ramp's gore vertices are the main road's nodes
+    const joined = (i) => up(R, i) && B.some((Q) => Q !== R && Q.dpts.some((q, j) => nk(q) === nk(P[i]) && up(Q, j)));
+    if (!under && !R.wet && R.hs.some((h, i) => up(R, i)) && !P.some((p, i) => joined(i))) bad.nothing.push(`${nm || R.st.cls} at ${at(P[0])} (${L.toFixed(0)} m, top ${Math.max(...R.hs.map((h, i) => h - R.hg[i])).toFixed(1)} m)`);
+  }
+  for (const b of world.colliders.boxes || []) {
+    if (b.kind !== 2) continue;
+    const x = (b.minX + b.maxX) / 2, z = (b.minZ + b.maxZ) / 2;
+    let hit = false;
+    net.deckHash.forEachNear(x, z, 1, (s, t) => { if (s.ha + (s.hb - s.ha) * t < b.minY + 15) hit = true; });
+    if (hit) bad.tree.push(at([x, z]));
+  }
+  const show = (l) => (l.length ? l.slice(0, 4).join('; ') + (l.length > 4 ? ` (+${l.length - 4})` : '') : '');
+  out(`${city}: ${B.length} decks`);
+  check(`${city}: raised decks with nothing under them`, bad.nothing.length, show(bad.nothing));
+  check(`${city}: decks under their clear height over what they cross`, bad.low.length, show(bad.low));
+  check(`${city}: trees standing in a deck`, bad.tree.length, show(bad.tree));
+  check(`${city}: decks in the air through a building`, bad.building.length, show(bad.building));
+}
+console.error(failures ? `\n${failures} bridge check(s) FAILED` : '\nAll bridge checks passed.');
+process.exit(failures ? 1 : 0);

@@ -20,7 +20,7 @@
 // ramp's run along its extra lane; TrafficSim.roadsFrom).
 import * as THREE from 'three';
 import { SegmentHash, MinHeap } from '../physics/spatial.js';
-import { clamp, signedArea } from './geom.js';
+import { clamp, signedArea, pointInPoly } from './geom.js';
 import { shapeMerges, profileAt } from './RoadMerges.js';
 import { BRIDGE } from './standard.js';
 
@@ -445,17 +445,18 @@ export const DEFAULT_DECK_HOLD = { top: 58, lowerGap: 9, anchorage: 146, minWet:
 
 export class RoadNetwork {
   /**
-   * @param {{ roads: object[], rail?: object[], raster: object, isWater: Function, surface: object, deckHolds?: object[] }} o
-   *   roads, rail (city.json arrays), raster (Raster with RBIT bits), isWater(x, z), surface (GroundSurface),
+   * @param {{ roads: object[], rail?: object[], buildings?: object[], raster: object, isWater: Function, surface: object, deckHolds?: object[] }} o
+   *   roads, rail, buildings (city.json arrays; a deck clears a building's roof), raster (Raster with RBIT bits), isWater(x, z), surface (GroundSurface),
    *   deckHolds: [{ name: RegExp, ...DEFAULT_DECK_HOLD }] suspended decks held level over the water (none by default)
    */
-  constructor({ roads, rail, raster, isWater, surface, deckHolds = [] }) {
+  constructor({ roads, rail, buildings, raster, isWater, surface, deckHolds = [] }) {
     this.deckHolds = (deckHolds || []).filter((h) => h && h.name).map((h) => ({ ...DEFAULT_DECK_HOLD, ...h }));
     this.heldDecks = [];
     this.input = roads || [];
     this.surface = surface || null; // GroundSurface (heightAt/normalAt/baseAt) or null = flat
     this.corridors = [];            // ground-road profiles for GroundSurface.applyCorridors
     this.railIn = rail || [];
+    this.buildingsIn = buildings || [];
     this.raster = raster;           // Raster with RBIT bits (city area)
     this.isWater = isWater || (() => false);
     this.roadBuf = new RoadBuf();
@@ -1213,6 +1214,25 @@ export class RoadNetwork {
   }
 
   // ---------------------------------------------------------------- bridges
+  /** Height of the building under (x, z) (0: none; the raster's building bit first, then the footprints near it). */
+  roofAt(x, z) {
+    if (this.raster && !(this.raster.get(x, z) & RBIT.BUILDING)) return 0;
+    if (!this.roofGrid) {
+      this.roofGrid = new Map();
+      for (const b of this.buildingsIn) {
+        if (!b || !Array.isArray(b.p) || b.p.length < 3) continue;
+        let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+        for (const q of b.p) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); z0 = Math.min(z0, q[1]); z1 = Math.max(z1, q[1]); }
+        for (let i = Math.floor(x0 / 64); i <= Math.floor(x1 / 64); i++) for (let k = Math.floor(z0 / 64); k <= Math.floor(z1 / 64); k++) {
+          const c = `${i},${k}`, l = this.roofGrid.get(c); if (l) l.push(b); else this.roofGrid.set(c, [b]);
+        }
+      }
+    }
+    let h = 0;
+    for (const b of this.roofGrid.get(`${Math.floor(x / 64)},${Math.floor(z / 64)}`) || []) if ((b.h || 0) > h && pointInPoly(x, z, b.p, b.hl)) h = b.h;
+    return h;
+  }
+
   /** Rail tracks a deck must clear (not street-running, not on a bridge themselves): SegmentHash, hw 2.5 m. */
   railHash() {
     const H = new SegmentHash(32);
@@ -1330,7 +1350,8 @@ export class RoadNetwork {
     // (BRIDGE.clear.road), a service road (.service) or a railway track (.rail) by that clear height plus its own
     // depth. Deck nodes get that lower bound, propagated at the grade; samples within 30 m of the piece's own
     // grounded end (the ramp merging into that street; measured from the end of its ramp-foot zone, which is part
-    // of the street) and over the deck's own ground continuation are exempt. Footpaths do not lift a deck. A deck
+    // of the street; on flat ground a track there cannot be cleared either) and over the deck's own ground
+    // continuation are exempt. A building the map puts under a deck is cleared by BRIDGE.clear.roof. Footpaths do not lift a deck. A deck
     // on a lower layer is passed over like a street, at its solved height (a second pass, below).
     const clear = new Float64Array(N).fill(-Infinity);
     const rails = this.railHash(), decks = new SegmentHash(32);
@@ -1338,10 +1359,12 @@ export class RoadNetwork {
       const nm = R.r.n || '', ly = R.r.ly || 1;
       let need = -Infinity;
       if (s >= exA && s <= exB) {
-        streets.forEachNear(x, z, 0, (sg, tt, lat) => { if (Math.abs(lat) <= sg.hw && (sg.road.r.n || '') !== nm) need = Math.max(need, this.gh(x, z) + (sg.road.st.base === 'service' ? CL.service : CL.road)); });
+        streets.forEachNear(x, z, 0, (sg, tt, lat) => { if (Math.abs(lat) <= sg.hw && !(nm && sg.road.r.n === nm)) need = Math.max(need, this.gh(x, z) + (sg.road.st.base === 'service' ? CL.service : CL.road)); });
         decks.forEachNear(x, z, 0, (sg, t, lat) => { if (Math.abs(lat) <= sg.hw && sg.ly < ly && !sg.road.dn.some((d) => R.dnSet.has(d))) need = Math.max(need, sg.ha + (sg.hb - sg.ha) * t + CL.road); });
+        rails.forEachNear(x, z, 0, (sg, t, lat) => { if (Math.abs(lat) <= sg.hw) need = Math.max(need, this.gh(x, z) + CL.rail); });
+        const roof = this.roofAt(x, z);
+        if (roof > 0) need = Math.max(need, this.gh(x, z) + roof + CL.roof);
       }
-      rails.forEachNear(x, z, 0, (sg, t, lat) => { if (Math.abs(lat) <= sg.hw) need = Math.max(need, this.gh(x, z) + CL.rail); });
       return need + (/^(motorway|trunk)/.test(R.st.cls) ? DEPTH.freeway : DEPTH.other);
     };
     const lift = () => {
@@ -1356,10 +1379,10 @@ export class RoadNetwork {
           const n = Math.max(1, Math.ceil(L / 3));
           for (let k = 0; k <= n; k++) {
             const t = k / n, x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t;
-            const need = under(R, x, z, R.ds[i] + L * t, exA, exB), da = L * t, db = L - da;
-            if (need === -Infinity) continue;
-            if (need - grade * gm * da > clear[R.dn[i]]) clear[R.dn[i]] = need - grade * gm * da;
-            if (need - grade * gm * db > clear[R.dn[i + 1]]) clear[R.dn[i + 1]] = need - grade * gm * db;
+            // both ends of the segment over the crossing get the full bound: the deck is level over what it crosses
+            const need = under(R, x, z, R.ds[i] + L * t, exA, exB);
+            if (need > clear[R.dn[i]]) clear[R.dn[i]] = need;
+            if (need > clear[R.dn[i + 1]]) clear[R.dn[i + 1]] = need;
           }
         }
       }
