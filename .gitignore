@@ -9,3 +9,7 @@ dist/
 # performance ratchet: local images of the baseline and the last run (bench/README.md)
 bench/.golden/
 bench/last.json
+
+# Blender build output (tools/blender/README.md)
+tools/blender/out/
+tools/blender/**/__pycache__/
