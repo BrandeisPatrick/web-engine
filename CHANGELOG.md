@@ -8,7 +8,7 @@
   Atmosphere's looks), a warm environment toward the sun (`lowSunEnv`), a warm grade, and street trees on every street
   with a sidewalk plus woods on the Connector's verges (tree points added to the map as it loads, drawn by the engine's
   instanced trees). Road works in Fort Street's parking lane, the corner map, the shared Blender saloon and vans, both
-  quality tiers, bench poses `downtown`, `merge`, `skyline`. The map loader (`prepareAtlanta`) joins the Connector's
+  quality tiers (on phones the trees cast no shadow, for the triangle budget), bench poses `downtown`, `merge`, `skyline`. The map loader (`prepareAtlanta`) joins the Connector's
   carriageways where the bake dropped them under the Baker Street / Piedmont Avenue overpasses (covered ways); the
   copied bake leaves out four keys nothing reads (`samples/public/atlanta/CREDITS.md`). In `smoke`, `check-page` (the
   quick check), `played-frame` (driven, W held) and `bench/budgets.json` (New York's budgets).

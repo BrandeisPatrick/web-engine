@@ -1,5 +1,5 @@
 // Atlanta's look on the city kit (samples/shared/city-game.js): late afternoon, golden hour. A low warm sun in the
-// west-south-west (the engine's solar model at ATL_TIME: about 9 deg up), long shadows across the streets, warmer and
+// west-south-west (the engine's solar model at ATL_TIME: under 4 deg up), long shadows across the streets, warmer and
 // hazier air near the horizon (the Atmosphere's looks with more haze and Mie scatter at low sun), a warm environment
 // toward the sun (lowSunEnv) so the glass towers catch it, a warm grade with eye adaptation for the shaded canyons,
 // and "the city in a forest": street trees on every street with a sidewalk and woods on the Connector's verges, added
@@ -10,7 +10,7 @@ import { DEFAULT_GRADE, DEFAULT_LOOKS } from '@vibe/engine/render';
 import { roadStyle, applyFoliageLightingTo, enableFacadeDetail } from '@vibe/engine/world';
 
 export const ATL = `${import.meta.env.BASE_URL}atlanta/`;
-export const ATL_TIME = 18.05; // the engine's default sun model: 7 deg up, azimuth 250 (west-south-west)
+export const ATL_TIME = 18.3; // the engine's default sun model: under 4 deg up, azimuth 253 (west-south-west)
 
 // ------------------------------------------------------------------ the map (bake frame: x east, z south)
 const key = (p) => `${Math.round(p[0])},${Math.round(p[1])}`;
@@ -69,7 +69,7 @@ const LOOKS = DEFAULT_LOOKS.map((L) => (L.el >= 3 && L.el <= 18 ? { ...L, haze: 
 
 export function atlantaWorld({ camera, S }) {
   return {
-    atmosphere: { camera, shadows: S.shadows, looks: LOOKS, cloudStyle: 'lit', lowSunEnv: true, maxCasterHeight: 320 },
+    atmosphere: { camera, shadows: S.shadows, looks: LOOKS, cloudStyle: 'lit', lowSunEnv: true, maxCasterHeight: S.atl.casterHeight },
     spawn: { at: { x: 1155.5, z: 650, heading: -0.046 } }, // Fort Street at Edgewood Avenue, northbound (bake frame)
     // downtown: towers of glass and concrete with some pre-war blocks; the Old Fourth Ward east of the Connector has houses
     buildings: { style: { oldProb: () => 0.3, victorianProb: (xb) => (xb > 950 ? 0.4 : 0.02), storeProb: { prewar: 0.8, other: 0.5, curtain: 0.4 } } },
@@ -88,10 +88,12 @@ const GRADE = DEFAULT_GRADE.map((g) => (g.el >= 0 && g.el <= 25 ? {
 export const atlantaPostFX = () => ({ grade: GRADE, ao: { radius: 1.3, thickness: 1.2, samples: 6, maxPixels: 0.3e6 }, look: { aoLit: 0.8 } });
 
 // ------------------------------------------------------------------ after the world loads
-export function dressAtlanta({ world }) {
-  // the trees lit as leaves (wrap, the low sun through the crowns, a rim against the bright sky)
+export function dressAtlanta({ world, S }) {
+  // the trees lit as leaves (wrap, the low sun through the crowns, a rim against the bright sky); on phones they cast
+  // no shadow (their shadow pass is a third of the triangles)
   const isTree = (m, o) => /^veg-/.test(o.name);
   applyFoliageLightingTo(world.group, { wrap: 0.45, translucency: 0.6, rim: 0.8, ambient: 0.3, tint: [1.0, 0.82, 0.55] }, isTree);
+  if (!S.atl.treeShadows) world.group.traverse((o) => { if (/^veg-/.test(o.name)) o.castShadow = false; });
   // the open ground (lawns, the freeway verges): the engine's natural ground mix (earth, dry grass, scrub) greener,
   // a multiplier patched into its shader (no land classes here: all of it is natural ground)
   const G = world.mat.ground, ob = G.onBeforeCompile;

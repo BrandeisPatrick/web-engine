@@ -36,14 +36,15 @@ startCity({
         postfx: { ssr: false, volumetric: { scale: 0.25, steps: 10, maxDistance: 260, intensity: 0.45, density: 1 } },
         lights: { clustered: false }, // the lamps are off at this hour: the headlights' one spot light
         world: { streamRadius: 900, streamSpawn: 600, traffic: 110, trafficHd: { count: 3, radius: 18, midCount: 10, midRadius: 50, parked: true } },
-        atl: { textures: 'textures', pbrSize: 1024 },
+        atl: { textures: 'textures', pbrSize: 1024, treeShadows: true, casterHeight: 320 },
       },
       mobile: {
         engine: { maxPixelRatio: 1.25, adaptiveResolution: true },
-        shadows: { cascades: 1, kernel: 'fast', singleMapSize: 1024 },
+        shadows: { cascades: 1, kernel: 'fast', singleMapSize: 1024, single: 100 },
         lights: { clustered: false },
         world: { streamRadius: 450, streamSpawn: 400, traffic: 36, trafficHd: { count: 0, midCount: 4, midRadius: 30, parked: true } },
-        atl: { textures: 'textures-512', pbrSize: 512 },
+        // phones: trees without shadows, a shorter shadow reach (the triangle budget)
+        atl: { textures: 'textures-512', pbrSize: 512, treeShadows: false, casterHeight: 160 },
       },
     },
   },

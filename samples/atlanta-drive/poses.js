@@ -18,7 +18,7 @@ export function atlantaBench(game) {
     poses: {
       downtown: view(273, -110, 1.7, 266, 300, 48),
       merge: view(1117, 199, 2.6, 990, -20, 4),
-      skyline: view(908, -90, 2.4, 404, -1143, 60),
+      skyline: view(965, -58, 2.4, 760, -185, 30),
     },
     after() {
       game.hud.update(0, game); // the corner map at the pose
