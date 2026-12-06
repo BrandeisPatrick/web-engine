@@ -1,0 +1,116 @@
+# World standard: roads, highways, bridges, buildings
+
+One definition of how wide, how high and how steep things are, for every city the engine builds from map data.
+The figures live in code in one table, [`src/world/standard.js`](../src/world/standard.js); this page explains them.
+`test/world-standard.mjs` (roads and buildings) and `test/world-bridges.mjs` (bridges) check every baked city
+against it.
+
+Figures are metres. They are United States practice (AASHTO "Green Book", the Interstate standards, NACTO's
+urban street guide) rounded to a decimetre. Where the game departs from the real figure it says so.
+
+## Why
+
+The map gives a road's class and sometimes its lane count. It rarely gives a width, never a shoulder, and it tags
+a way "bridge" without saying what the bridge crosses. Before this standard each of those gaps was filled by a
+guess, and three guesses were wrong:
+
+- A one-lane freeway ramp was one 3.7 m lane wide, with the bridge barriers standing inside that: 3.0 m to drive in.
+- A service road was one 3.0 m lane, two-way or not.
+- Every way tagged "bridge" was lifted 6 m per layer, whether or not anything passed under it. On flat ground that
+  drew viaducts across lawns.
+
+## 1. Roads
+
+The **travelled way** is the lanes. The **paved width** is the travelled way plus shoulders or parking lanes; it
+is what the car can drive on. Kerbs, barriers and sidewalks stand outside the paved width, never inside it.
+
+| Kind | Map class | Lane | Lanes when the map gives none (two-way / one-way) | Shoulder, left / right | Parking lane, each side | Sidewalk, each side |
+|---|---|---|---|---|---|---|
+| Freeway | `motorway` | 3.7 | 4 / 3 | 1.2 / 3.0 | none | none |
+| Freeway ramp | `motorway_link` | 4.6 alone, 3.7 each when two or more | 1 | 1.2 / 2.4 | none | none |
+| Expressway or main road | `trunk` | 3.6 | 4 / 2 | none | none | 3.4 |
+| Main-road ramp, slip lane | `trunk_link`, `primary_link`, `secondary_link`, `tertiary_link` | 4.3 alone, 3.4 each when two or more | 1 | 0.6 / 0.6 | none | none |
+| Major street | `primary` | 3.5 | 4 / 2 | none | none | 3.4 |
+| Street | `secondary` | 3.4 | 2 / 2 | none | 2.4 | 3.4 |
+| Side street | `tertiary` | 3.3 | 2 / 2 | none | 2.4 | 2.7 |
+| Local street | `residential`, `unclassified`, `road` | 3.2 | 2 / 1 | none | 2.4 | 2.7 |
+| Shared street | `living_street` | 3.0 | 2 / 1 | none | none | 2.7 |
+| Busway | `busway` | 3.5 | 2 / 1 | 0.5 / 0.5 | none | none |
+| Service road | `service` | 3.0 | 2 / 1 | none | none | none |
+| Alley | `service`, kind `alley` | 2.5 | 2 / 1 | none | none | none |
+| Driveway | `service`, kind `driveway` | 2.5 | 2 / 1 | none | none | none |
+
+Rules that go with the table:
+
+1. **Nothing the car can drive on is narrower than 4.5 m paved.** A one-way service road, alley or driveway is
+   widened to 4.5 m; a two-way one is at least 5.0 m. This is the one place the game is wider than the real thing
+   (a real driveway is 3 to 3.7 m): the car is 1.9 m wide and is driven at speed.
+2. **A ramp is a road for a car that has broken down as well as one that is moving.** One lane of 4.6 m plus
+   1.2 m and 2.4 m shoulders is 8.2 m paved; two lanes are 11.0 m. Edge lines mark the lane; the shoulders are
+   outside them.
+3. **A lane count from the map wins over the default; a width from the map wins over both** when it is at least
+   2.7 m a lane and under 60 m.
+4. **Car-park lanes are not roads.** `parking_aisle` and `drive-through` ways are dropped when the map is baked.
+5. **A road never runs through a building.** Where the standard width does not fit between two buildings the
+   road is narrowed to what fits, down to 4.5 m. Where 4.5 m does not fit, or the way passes through a
+   building's footprint (a ramp inside a car park or an arena), the way is not built as a road.
+6. **Markings.** Lines are 0.15 m wide. Lane lines are white, 3 m long with 9 m gaps. A one-way carriageway of
+   a freeway or ramp has a solid white line on its right lane edge and a solid yellow line on its left. A two-way
+   street of two lanes or more has a double yellow centre line. Service roads, alleys and driveways have none.
+
+## 2. Bridges
+
+A bridge is a road that passes over something. That is the whole definition, and it decides the height.
+
+1. **A way tagged "bridge" is raised only where something passes under it**: a road, a railway track, water, or
+   ground that is really lower (when the city has real ground heights). Where nothing passes under it, it is built
+   on the ground as an ordinary road of its class, sidewalks included.
+2. **Clear height**, from the surface below to the underside of the deck:
+
+   | Under the bridge | Clear height |
+   |---|---|
+   | Freeway, ramp, street | 5.0 |
+   | Service road, alley, driveway, footpath | 4.3 |
+   | Railway track | 7.0 |
+   | Water | as the map's layer and the engine's existing water rule give it |
+
+3. **Deck depth** (road surface to underside): 1.6 m for a freeway or expressway, 1.2 m for anything else. So a
+   street over a freeway has its surface 6.2 m above the freeway's.
+4. **Grade.** No road climbs or drops at more than 6 %. A deck comes back to the ground as soon as this allows
+   after the last thing it crosses. It does not stay in the air to reach the next bridge unless the two are
+   closer together than the two slopes need.
+5. **Width.** The deck carries the road's full paved width between its barriers. A barrier is 0.45 m wide and
+   0.9 m tall and stands outside the paved width. A street's bridge keeps a 1.8 m sidewalk on each side, inside
+   the barrier, and has no parking lanes.
+6. **Piers** stand every 25 to 35 m. Never on a carriageway, a track or a sidewalk below, never inside a
+   building.
+7. **Nothing stands in a deck.** No tree, lamp, sign or building rises through a deck or stands on the
+   carriageway under it. A tree under a deck is removed; a lamp moves to the deck's edge.
+8. **A bridge that only serves the inside of a building is not built**: a `service` way tagged bridge whose
+   length lies mostly inside building footprints or that connects only to other such ways.
+
+## 3. Buildings
+
+1. **Height.** The map's height when it gives one. Otherwise floors times floor height plus 1 m of roof edge:
+   3.2 m a floor for homes and hotels, and for the first eight floors of anything; 4.05 m a floor from the ninth
+   up for offices and other non-residential buildings. Otherwise a figure by building type and footprint
+   (`buildingHeight` in `tools/bake-map.mjs`). No building is taller than 450 m.
+2. **Window rows match floors.** The facade's floor height is height divided by floors when the map gives
+   both, so a 40-floor tower shows 40 rows.
+3. **A building never stands on a road.** A footprint that overlaps a paved width loses to the road when the
+   overlap is a sliver (under 1.5 m: the building's wall is pulled back); the road loses to the building
+   otherwise (rule 1.5).
+4. **A building stands on the ground it is on.** With real ground heights, its base is the lowest ground
+   under its footprint, and the wall runs down to it.
+5. **The edge of the map.** A building is in the playable city when its centre is inside the map's box or
+   within 30 m of it; it is never cut in half at the edge.
+
+## 4. How it is enforced
+
+- `src/world/standard.js` is the only place these figures are written in code. `RoadNetwork.js` and the map
+  bake read them from there.
+- `test/world-standard.mjs` runs over every baked city and fails when a drivable road is narrower than 4.5 m
+  paved, a ramp is narrower than its standard, or a building stands on a paved width. `test/world-bridges.mjs`
+  fails when a raised deck has nothing under it, a deck is lower than its clear height over what it crosses, or
+  a tree or a building stands in a deck.
+- A city that needs an exception states it in its own settings folder, with the reason.
