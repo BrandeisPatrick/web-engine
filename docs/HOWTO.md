@@ -229,6 +229,9 @@ A car modelled in Blender (`tools/blender/`, written to `samples/public/vehicles
 `tools/blender/export_game.py`) is a vehicle type once `await loadVehicleModel('saloon', { base:
 import.meta.env.BASE_URL + 'vehicles/' })` (world) has run: `createCarVisual('saloon')` then works as above, and a
 traffic `mix: { saloon: 0.2 }` puts it in the fleet (load it before `MapWorld` builds the traffic).
+The vans (`van-cargo-high`, `van-cargo-low`, `van-shuttle`) carry liveries: in the traffic each van gets one of the
+`LIVERIES` that fits its body by a stable hash, and a player's van takes one by id,
+`createCarVisual('van-cargo-high', { livery: 'swiftline' })`.
 
 A van: heavier, less power, a lower top speed. `length`, `width` and `height` can be spread in too; the wheel
 positions and the pitch / roll inertia are derived from them:

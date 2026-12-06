@@ -18,6 +18,7 @@ import { buildDuneRoad, DUSK_FILL } from './dune-road.js';
 import { PALM_FADE_FS, PALM_DITHER_FS } from './palm.js';
 
 const BASE = import.meta.env.BASE_URL;
+const VANS = +new URLSearchParams(location.search).get('vans') || 1; // ?vans=n: n times the vans' share of the traffic (the livery pictures)
 export const MIAMI_MAP_URL = `${BASE}miami/map/city.json`;
 
 // ------------------------------------------------------------------ sun model: a Miami summer day (rise 6:30, set 20:15)
@@ -126,7 +127,7 @@ export function miamiWorldOptions({ scene, renderer, map, q, timeOfDay, plugins,
         open: [['palm', 0.7], ['round', 0.3]], forest: [['palm', 0.5], ['round', 0.5]],
       },
     },
-    traffic: W.traffic > 0 ? { count: W.traffic, seed: 11, hd: W.trafficHd || false, mix: { saloon: 0.2 } } : false,
+    traffic: W.traffic > 0 ? { count: W.traffic, seed: 11, hd: W.trafficHd || false, mix: { saloon: 0.2, 'van-cargo-high': 0.03 * VANS, 'van-cargo-low': 0.04 * VANS, 'van-shuttle': 0.04 * VANS } } : false,
     streaming: { radius: W.streamRadius, spawnRadius: Math.min(500, W.streamRadius) },
     lights: q.lights.clustered ? {
       clustered: true, clusteredRange: q.lights.clusteredRange,

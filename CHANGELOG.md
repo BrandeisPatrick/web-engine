@@ -1,9 +1,23 @@
 # Changelog
 
 ## Unreleased
+- Vans with liveries: three van bodies modelled in Blender (`van-cargo-high`, `van-cargo-low`, `van-shuttle`) and 27
+  invented liveries (`Liveries.js`, world): couriers, parcel and grocery delivery, a plumber, an electrician, a florist,
+  a bakery, a laundry, a locksmith, movers, airport, hotel, parking, campus and community shuttles, a rental van, a
+  utility crew, a food supplier, a few plain fleet vans. 43 distinct van looks (body x livery). Each livery is data
+  (paint, accents, one of six layouts, one of eleven geometric marks, text) drawn at load into one canvas atlas, a cell
+  per body and livery at the panels' real sizes; the hero and mid levels sample it, the far level shows its average
+  colour; the cell rides in the instance colour (no new attribute or draw). Traffic picks a van's livery by a stable
+  hash of the vehicle (plain vans the most common); `createCarVisual(type, { livery })` for a player's van. The vans
+  are in New York's and Miami's desktop traffic (`?vans=n`: n times their share). Atlas: 42.7 MiB on the GPU (2048 x 4096 with mips;
+  `setLiveryAtlasWidth(1024)`: 10.7 MiB), made only when a van loads. `samples/dev/vehicles.html?lineup=1` lines them
+  up; `test/liveries.mjs`; pictures: `node test/browser/liveries.mjs`.
+- No shader compile when the first traffic car comes near in play: `MapWorld.load` makes two empty one-car meshes
+  with the detail ring's materials (`Traffic.warmHD`), so the warm-up compiles those programs (nyc-night compiled 6
+  in play); the ring meshes stay lazy.
 - The Blender cars' files are meshopt-compressed: `export_game.py` runs gltfpack (new dev dependency `gltfpack`,
   0.35 MB) after its checks, keeping float positions and UVs, every name, material, extras and attribute; the saloon
-  goes from 1.42 MB to 0.37 MB. `loadVehicleModel` decodes it (three's
+  goes from 1.42 MB to 0.37 MB, the vans from 1.6 to 2.6 MB to 0.42 to 0.70 MB. `loadVehicleModel` decodes it (three's
   `MeshoptDecoder`, imported on first use).
 - Cars modelled in Blender drive in the engine. `tools/blender/export_game.py` turns a built car into three game files
   (`samples/public/vehicles/<type>/`: the model as built, a 10k-triangle mid level without the interior, a

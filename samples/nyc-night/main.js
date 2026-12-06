@@ -86,6 +86,7 @@ const NIGHT = params.get('t') === 'night';
 // The look (look.js): 'open' by default, the brighter two-temperature grade (the owner chose it on 2026-11-17; the smoke
 // look gate holds it); ?look=low gives the earlier low-key dusk grade (?look=open is accepted too)
 const LOOK = params.get('look') === 'low' ? 'low' : 'open';
+const VANS = +params.get('vans') || 1; // ?vans=n: n times the vans' share of the traffic (the livery pictures)
 // A/B knobs: ?cascades=1..4, ?shadowkernel=fast|pcf|pcss, ?shadownear=<m> (near cascade half size)
 if (params.has('cascades')) S.shadows.cascades = +params.get('cascades') || 1;
 if (params.has('shadowkernel')) S.shadows.kernel = params.get('shadowkernel');
@@ -157,7 +158,7 @@ async function boot() {
     installClusteredChunks();
     clustered = new ClusteredLights({ maxLights: 1024, zFar: 420, cutoff: S.lights.cutoff || 0 });
   }
-  await loadModelCars(`${BASE}vehicles/`); // the Blender cars, before the player's car and the traffic are built
+  await loadModelCars(`${BASE}vehicles/`, DESK); // the Blender cars (desktop: and the vans), before the player's car and the traffic are built
   const world = new MapWorld({
     scene, renderer,
     data: { mapUrl: `${NYC}map/city.json`, farlandUrl: false },
@@ -172,7 +173,7 @@ async function boot() {
     spawn: { road: /^7th Avenue$/ },
     // Midtown: shop fronts on nearly every street-facing ground floor (Buildings.js storeProb, opt-in)
     buildings: { style: { oldProb: () => 0.42, victorianProb: () => 0.01, storeProb: { prewar: 1, other: 0.95, curtain: 0.92, anyType: true }, storeDressing: false } }, // shop fronts: groundfloors.js
-    traffic: params.has('notraffic') ? false : { count: S.world.traffic, seed: 11, hd: params.has('nohd') ? false : S.world.trafficHd, mix: { taxi: 0.3, police: 0.02, bus: 0.04, pickup: 0.02, saloon: 0.16 },
+    traffic: params.has('notraffic') ? false : { count: S.world.traffic, seed: 11, hd: params.has('nohd') ? false : S.world.trafficHd, mix: { taxi: 0.3, police: 0.02, bus: 0.04, pickup: 0.02, saloon: 0.16, 'van-cargo-high': 0.04 * VANS, 'van-cargo-low': 0.04 * VANS, 'van-shuttle': 0.025 * VANS },
       // a walking game: keep the fleet within ~300 m of the camera (denser streets, same fleet)
       area: { recycleRadius: DESK ? 320 : 260, spawnRadius: DESK ? 250 : 200 } },
     streaming: params.has('nostream') ? false : { radius: S.world.streamRadius, spawnRadius: DESK ? 600 : 400 },

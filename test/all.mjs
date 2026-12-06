@@ -42,6 +42,8 @@ const SUITES = [
   // (alone: each type builds in under 400 ms, 78 idle, 172 under load)
   { file: 'car-visual.mjs', alone: true },
   { file: 'vehicle-model.mjs' },
+  // van liveries: the data, the weighted picker, a cell per (body, livery) on the real van files, the instance colour
+  { file: 'liveries.mjs' },
   // the starters' scenery (world/Scenery.js): country road, park corner, ground cover, road paint; colliders, determinism
   { file: 'scenery.mjs' },
   // quality tiers (desktop / mobile): device recommendation, ?quality= / stored precedence, preset merge
