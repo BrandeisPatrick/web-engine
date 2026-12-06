@@ -125,6 +125,7 @@ model that did the work. The full table is [`metric/README.md`](../metric/README
 | 16 | Chicago's road is a dry mid grey instead of near black; the occlusion culler costs a … | Opus | 152.3 | 47.6 | 4.9 | 22 | 4 | 22.6 | 66 |
 | 17 | Traffic car geometry is built at load, not in play (the long frames at fixed moments in … | Opus | 151.6 (failed) | 41.4 | 5.2 | 22 | 4 | 22.6 | 66 |
 | 18 | Traffic car geometry is built in the load's waits instead of one block; the bench clock … | Opus | 151.7 | 90.4 (failed) | 5.8 | 22 | 4 | 22.6 | 66 |
+| 19 | The load's-waits builds of attempt 18 are reverted: an A/B of three alternating rounds … | Fable | 152.3 | 31.9 | 4.5 | 22 | 4 | 22.6 | 66 |
 
 Stutter is the 95th-percentile frame up to attempt 8 and the longest single frame from attempt 9 (see below). "(failed)" means the check behind the number exited with a failure in that run.
 
@@ -168,8 +169,9 @@ What the numbers taught us:
   measured in the two cities it was working on. The orchestrator's single full run then read a second more in New
   York and Miami. A second agent built a cleverer version and reported most of that second recovered. Three
   alternating rounds of all three versions on the same machine settled it: the fix costs about half a second,
-  not a second, and the clever version gained nothing over the plain one. It was dropped, and the metric log
-  says so.
+  not a second, and the clever version gained nothing over the plain one. It was dropped. The row that had
+  recorded it (attempt 18) was itself taken while another job was still running; attempt 19 is the final tree,
+  measured with nothing else on the machine.
 - **An average hides its mix.** The speed score jumped from 134 to 152 when Chicago and Atlanta merged. Nothing got
   faster: the two new cities' views are lighter (7 to 9 ms against a 12 ms budget) and the score averages views.
 
@@ -258,7 +260,7 @@ downloads would have bought nothing. What was built from them:
   buildings not drawn in New York.
 - The flashing-window fix, with a moving-camera flicker measurement.
 - Test pictures that are the same on every load (the harness no longer lets the clock run while tiles stream in).
-- The `metric/` folder and its 18 recorded attempts.
+- The `metric/` folder and its 19 recorded attempts.
 
 **Partly done**
 
@@ -269,7 +271,10 @@ downloads would have bought nothing. What was built from them:
   is left is an occasional single frame of 67 to 90 ms, in about one run in four of the night's last runs, in
   different cities and at different moments (the first frame after the loading screen closes, or a few seconds
   in). Two agents found nothing in the page's own scripts. The test machine is a suspect (its disk was 97% full,
-  with heavy swap), which is not verified. The 50 ms limit was left where it is, so the check can still fail.
+  with heavy swap), which is not verified. The five runs on the final
+  tree had none (longest 35 ms). They were taken after a browser tab that had been running script since 29 November
+  was closed and some disk space was freed, which fits the machine being the cause and does not prove it. The
+  50 ms limit was left where it is, so the check can still fail.
 - **The hitch fix costs some loading time and memory**: about half a second in New York and Miami, less in the two
   new cities, and about 22 MB, because the traffic car geometry is now built before play instead of during it.
 - **Load time.**
@@ -277,6 +282,9 @@ downloads would have bought nothing. What was built from them:
   atlas is parked on a work-in-progress branch: its picture differs from the main-thread one in about 1% of
   texels, and making them match would change the picture slightly, which is the owner's call. Compressed textures
   for New York were not started.
+- **Chicago and Atlanta are not accurate enough**, the owner found when he drove them. Both maps come from
+  OpenStreetMap through the same bake as New York's; an audit of what the bake drops and how it is drawn was
+  started the same morning.
 - **Chicago** has weak spots: the bridges are humps, the car can drive off the bank into the river, the strip by
   the lake is flat, the elevated line has no stations and is not on the corner map, and every texture is generated
   in code.
@@ -296,6 +304,7 @@ downloads would have bought nothing. What was built from them:
 
 **Not verified**
 
-- Nothing was driven by hand or tried on a real phone. Every picture was reviewed from headless Chrome on one Mac
-  mini (M4); the phone tier was measured there with the CPU slowed, not on a phone.
+- Nothing was tried on a real phone. Every picture was reviewed from headless Chrome on one Mac mini (M4); the
+  phone tier was measured there with the CPU slowed, not on a phone. The owner drove the four cities on that
+  desktop the next morning.
 - The livery company names are invented and were not checked against trademarks.
