@@ -1,6 +1,6 @@
 // Chicago drive HUD on the engine UI kit, kept small: the street and cross street with a compass and fps (top left),
 // the corner map (bottom left, samples/shared/city-minimap.js, in a daylight palette: steel-blue river and lake,
-// light-grey streets), the speed (bottom right), Flash messages (centre), the map credit
+// light-grey streets, the L as a railway), the speed (bottom right), Flash messages (centre), the map credit
 // (bottom centre). On touch screens the map goes top left, the street top right and the speed bottom centre.
 import { UILayer, Panel, Flash, Readout, setTheme, injectStyle, UIDom } from '@vibe/engine/ui';
 import { cityMinimap } from '../shared/city-minimap.js';
@@ -41,7 +41,10 @@ export class HUD {
     this.needle = el('i', '', el('span', 'ch-compass', row));
     this.dir = el('span', '', row, 'N');
     this.fps = el('span', 'ui-num', row, '');
-    this.minimap = cityMinimap({ layer: L, world, palette: MAP, corner: touch ? 'tl' : 'bl', size: touch ? 150 : 200 });
+    // the L on the map too (city.json `el`, bake frame), as a railway
+    const data = world.getMinimapData(), off = world.offset, track = (world.data.el || []).map((t) => t.p.map(([x, z]) => [x - off.x, z - off.z]));
+    data.roads = data.roads.concat(track); data.roadClasses = data.roadClasses.concat(track.map(() => 'rail')); data.roadLanes = data.roadLanes.concat(track.map(() => 0));
+    this.minimap = cityMinimap({ layer: L, world, data, palette: MAP, corner: touch ? 'tl' : 'bl', size: touch ? 150 : 200 });
     this.speed = new Panel({ parent: L, corner: 'br', className: 'ch-speed' }).add(new Readout({ label: 'SPEED', value: '0', unit: 'km/h' }));
     el('div', 'ch-credit', L.el, 'Map © OpenStreetMap contributors');
     this.flash = new Flash({ parent: L });

@@ -18,6 +18,8 @@
 //     classStrokes: { residential: [[12, casing], [6, c]], ..., motorway: [[24, casing], [18, c]], default: [...] } })
 //   classStrokes picks by data.roadClasses (the class, then without '_link', then `default`; no entry: not drawn) and
 //   draws layer by layer (every class's first stroke, then every second), classes in key order (the last on top).
+//   A stroke's third entry, [on, off] (m), dashes it. data.roadWidths (m, one per road) widens every stroke of a
+//   road by its own width (a stroke's metres are then what it adds: [[5, casing], [0, colour]]).
 // World axes: +X east (right), -Z north (up). headingDeg is a compass bearing (clockwise from north: -yaw in degrees).
 // Colours: without an explicit `accent` / `accentRgb` the map reads theme.accent / theme.accentRgb every frame,
 // so setTheme() restyles an existing minimap too.
@@ -84,6 +86,7 @@ export class Minimap extends Widget {
 
   /**
    * data: { roads: [[ [x,z], ... ], ...], bounds?: {minX,maxX,minZ,maxZ}, roadClasses?: string[] (one per road),
+   * roadWidths?: number[] (m, one per road, added to the strokes' widths),
    * land?, parks?, buildings?: [[ [x,z], ... ], ...] rings } (null clears -> grid fallback). MapWorld.getMinimapData()
    * returns this shape. The polygons are drawn only with the `fills` option, the classes only with `classStrokes`.
    */
@@ -127,27 +130,32 @@ export class Minimap extends Widget {
       }
     }
     const roadW = (m) => Math.max(1.2, m * ppm);
-    const cs = this.classStrokes, cls = data.roadClasses;
-    let groups = [[data.roads, this.strokes]];
+    const cs = this.classStrokes, cls = data.roadClasses, wd = data.roadWidths;
+    // per group (a class, or every road): its roads by width (data.roadWidths, else 0), one path per width
+    const byWidth = (map, r, i) => { const w = (wd && wd[i]) || 0, l = map.get(w); if (l) l.push(r); else map.set(w, [r]); };
+    let groups = [[new Map(), this.strokes]];
     if (cs && cls) {
       const keys = Object.keys(cs);
-      groups = keys.map((k) => [[], cs[k]]);
+      groups = keys.map((k) => [new Map(), cs[k]]);
       data.roads.forEach((r, i) => {
         const c0 = cls[i] || '';
         let k = keys.indexOf(c0);
         if (k < 0) k = keys.indexOf(c0.replace(/_link$/, ''));
         if (k < 0) k = keys.indexOf('default');
-        if (k >= 0) groups[k][0].push(r);
+        if (k >= 0) byWidth(groups[k][0], r, i);
       });
-    }
+    } else data.roads.forEach((r, i) => byWidth(groups[0][0], r, i));
     const layers = Math.max(...groups.map(([, st]) => (st ? st.length : 0)));
     for (let j = 0; j < layers; j++) {
       for (const [roads, st] of groups) {
-        if (!st || !st[j] || !roads.length) continue;
+        if (!st || !st[j]) continue;
         g.strokeStyle = st[j][1];
-        g.lineWidth = roadW(st[j][0]);
-        path(roads, false);
-        g.stroke();
+        g.setLineDash(st[j][2] ? st[j][2].map((d) => d * ppm) : []);
+        for (const [w, rs] of roads) {
+          g.lineWidth = roadW(st[j][0] + w);
+          path(rs, false);
+          g.stroke();
+        }
       }
     }
     this.map = { canvas: c, ppm, minX, minZ, maxX: minX + wM, maxZ: minZ + hM };
