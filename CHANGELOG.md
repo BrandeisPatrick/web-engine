@@ -26,7 +26,8 @@
   4x for 0.1-0.2 ms of GPU. Miami's own buildings (samples/miami-drive/buildings.js) record no walls yet: there it
   hides nothing. Off in Chicago for now: driving its poses, one view under the L lost a few pixels of a building's
   near-level walls with it on (cause not found). Atlanta and New York: no picture change in 20 moved and turned
-  views per pose.
+  views per pose. Off in Atlanta too: it saved nothing there (downtown -0.25, merge +0.06, skyline -0.06 ms of GPU),
+  so New York is the one city that runs it.
 - `engine.warmUp()` compiles every program the first frames use at once, under the loading screen. 12 dry frames
   record each draw (material, object, bound target, shadow and post passes) without issuing it, then one
   `renderer.compileAsync` per target, plus the whole scene under each target a scene pass draws into (objects off

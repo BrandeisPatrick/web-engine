@@ -37,7 +37,8 @@ startCity({
         // a dry city: no screen-space reflections; light shafts in the low sun
         postfx: { ssr: false, volumetric: { scale: 0.25, steps: 10, maxDistance: 260, intensity: 0.45, density: 1 } },
         lights: { clustered: false }, // the lamps are off at this hour: the headlights' one spot light
-        world: { streamRadius: 900, streamSpawn: 600, traffic: 110, trafficHd: { count: 3, radius: 18, midCount: 10, midRadius: 50, parked: true } },
+        // occlusion off: measured, it saves nothing here (open streets and a freeway hide little) and costs main-thread time
+        world: { streamRadius: 900, streamSpawn: 600, traffic: 110, trafficHd: { count: 3, radius: 18, midCount: 10, midRadius: 50, parked: true }, occlusion: false },
         atl: { textures: 'textures', pbrSize: 1024, treeShadows: true, casterHeight: 320 },
       },
       mobile: {
