@@ -84,7 +84,7 @@ def _truck_wheel(r, w, k=1.12):
                 grooves_inboard=[(r, -0.012), (r, -0.050), (g, -0.058), (r, -0.066)],
                 lip=grow(a['lip']), barrel=grow(a['barrel']), disc=grow(a['disc']), spoke_r=[x * k for x in a['spoke_r']],
                 caliper=dict(a['caliper'], r0=a['caliper']['r0'] * k, r1=a['caliper']['r1'] * k),
-                segments=36, rim_segments=26, spokes=6, bolts=6, bolt_r=0.056)
+                segments=44, rim_segments=36, spokes=6, bolts=6, bolt_r=0.056)
 
 
 TRUCK_WHEEL = _truck_wheel(TYRE_R, TYRE_W)
@@ -624,6 +624,15 @@ def close_views():
     }
 
 
+# the showroom picture: the studio's camera and softboxes moved out and up for a body this long and tall
+BEAUTY_CAMERA = ((-5.2, 7.9, 1.35), (0.0, 0.1, 0.90), 50)
+BEAUTY_LIGHTS = (
+    ('top', (0.4, 0.0, 6.0), (0.0, 0.0, 0.0), 750, (5.0, 9.0), (1.0, 1.0, 1.0)),
+    ('key', (-5.5, 6.2, 4.2), (0.0, 1.2, 0.9), 1200, (3.5, 3.5), (1.0, 0.98, 0.95)),
+    ('rim', (5.0, -6.5, 3.8), (0.0, -0.8, 1.2), 1000, (6.0, 1.4), (0.9, 0.95, 1.0)),
+)
+
+
 def main():
     argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
     out, render, do_export, views, beauty = 'tools/blender/out/' + NAME, True, True, None, None
@@ -658,6 +667,7 @@ def main():
         export.check_contract(glb)
         print('contract OK')
     if beauty:
+        studio.BEAUTY_CAMERA, studio.BEAUTY_LIGHTS = BEAUTY_CAMERA, BEAUTY_LIGHTS
         studio.render_beauty(out, NAME, draft=beauty == '--beauty-draft')
 
 

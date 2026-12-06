@@ -95,7 +95,7 @@ DENSE = ((0.98, 1.25), (0.44, 0.80))   # the cowl valley and the roof's front cu
 DENSE_STEP = 0.09
 
 ROWS, BED_ROWS = 16, 16
-R_SILL, R_CREASE, R_SHOULDER, R_BELT, R_RO, R_RI, R_DOME, R_TOP = 1, 6, 7, 8, 10, 12, 14, 15
+R_SILL, R_CREASE, R_BELT, R_RI, R_DOME, R_TOP = 1, 6, 8, 12, 14, 15
 R_INNER = 11                        # bed: the rail's inner edge (faces from here on are the bed liner)
 R_FLOOR = 14                        # bed: the floor corner
 
