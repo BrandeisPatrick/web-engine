@@ -47,6 +47,9 @@ const SUITES = [
   { file: 'quality.mjs' },
   // ui: the game shell's state machine and saved settings (the DOM half is test/browser/shell.mjs)
   { file: 'shell.mjs' },
+  // ui: the Minimap on a recording canvas: the old look without the new options, fills, road classes, frames, blips,
+  // the route, no allocation per update
+  { file: 'minimap.mjs' },
   { file: 'assets.mjs' },
   { file: 'rigs.mjs' },
   // camera feel: options off = main's poses (camera-feel-ref.json), road feel, trauma, landing dip, sprint FOV

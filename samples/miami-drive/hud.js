@@ -1,23 +1,22 @@
-// HUD for the drive, on the engine's UI kit (UILayer, Panel, Gauge, Readout, Minimap, Flash, HelpOverlay): an
-// original "dusk dashboard" look: a round minimap bottom-left with a heading bezel and the street name under it, a
+// HUD for the drive, on the engine's UI kit (UILayer, Panel, Gauge, Readout, Flash, HelpOverlay): an original "dusk
+// dashboard" look: the city corner map bottom-left (samples/shared/city-minimap.js, in neon) with the street name under it, a
 // tachometer arc bottom-right (cyan -> magenta -> red at the limiter) around a large speed readout and the gear,
 // a small clock / odometer readout top-right beside the quality gear, flash messages, the help card, a rotate-
 // your-phone hint in portrait on touch devices.
-import { UILayer, Panel, Gauge, Readout, Minimap, Flash, HelpOverlay, setTheme, injectStyle, UIDom } from '@vibe/engine/ui';
+import { UILayer, Panel, Gauge, Readout, Flash, HelpOverlay, setTheme, injectStyle, UIDom } from '@vibe/engine/ui';
+import { cityMinimap } from '../shared/city-minimap.js';
 import { GEARBOX } from './spec.js';
 
 export const ACCENT = '#ff3d8b';
+// the corner map in the dashboard's neon: night-blue water, violet-black land, pink casings, cyan trunk roads
+const NEON = {
+  water: '#0a1530', land: '#12111d', parks: '#152a25', buildings: '#272339', casing: 'rgba(255,61,139,.3)', frame: 'rgba(255,61,139,.7)',
+  roads: { default: 'rgba(120,140,190,.75)', tertiary: '#93a3cc', secondary: '#b4c0e0', primary: '#e1ebff', trunk: '#38e1ff', motorway: '#38e1ff' },
+  car: 'rgba(255,255,255,.6)',
+};
 export function applyTheme() { setTheme({ accent: ACCENT, regen: '#38e1ff', font: '"Avenir Next","Futura","Inter",-apple-system,system-ui,sans-serif' }); }
 
 const CSS = `
-.mi-map.ui-glass{width:236px;height:236px;border-radius:50%;padding:8px;position:relative}
-.mi-map .ui-minimap canvas{border-radius:50% !important;box-shadow:inset 0 0 30px rgba(0,0,0,.8)}
-.mi-map .ui-minimap-foot{display:none}
-.mi-bezel{position:absolute;inset:0;border-radius:50%;pointer-events:none;
-  background:conic-gradient(from 0deg,rgba(255,61,139,.0),rgba(255,61,139,.55) 6%,rgba(56,225,255,.0) 12%,rgba(56,225,255,0) 88%,rgba(56,225,255,.55) 94%,rgba(255,61,139,0));
-  -webkit-mask:radial-gradient(circle,transparent 66%,#000 67%,#000 69%,transparent 70%);mask:radial-gradient(circle,transparent 66%,#000 67%,#000 69%,transparent 70%)}
-.mi-north{position:absolute;left:50%;top:2px;transform:translateX(-50%);font:600 11px var(--ui-font);color:#fff;letter-spacing:.1em;
-  text-shadow:0 0 8px #ff3d8b}
 .mi-street{margin-top:10px;text-align:center;font:500 13px var(--ui-font);letter-spacing:.24em;text-transform:uppercase;color:#fff;
   text-shadow:0 0 8px rgba(255,61,139,.4),0 1px 2px rgba(0,0,0,.8);white-space:nowrap;max-width:260px;overflow:hidden;text-overflow:ellipsis}
 .mi-street small{display:block;margin-top:3px;font-size:9px;letter-spacing:.3em;color:rgba(255,255,255,.55);text-shadow:none}
@@ -40,33 +39,32 @@ const CSS = `
 @keyframes miRot{0%,20%{transform:rotate(0)}50%,70%{transform:rotate(-90deg)}100%{transform:rotate(0)}}
 @media (orientation:portrait){.mi-touch .mi-rotate{display:grid}}
 /* quiet, small instruments (the reference's HUD is a small corner map and a few numbers): ~9-10 % of the frame width */
-.ui-corner.mi-map-wrap{transform:scale(calc(var(--ui-scale) * 0.62))}
 .ui-corner.mi-speedo-wrap{transform:scale(calc(var(--ui-scale) * 0.56))}
 .mi-touch .mi-title,.mi-touch .mi-clock{display:none}
 .mi-touch .ui-corner.mi-speedo-wrap{top:max(10px,env(safe-area-inset-top));bottom:auto;right:calc(max(10px,env(safe-area-inset-right)) + 54px);transform-origin:100% 0;transform:scale(calc(var(--ui-scale) * 0.5))}
-.mi-touch .ui-corner.mi-map-wrap{top:max(10px,env(safe-area-inset-top));left:max(10px,env(safe-area-inset-left));transform-origin:0 0;transform:scale(calc(var(--ui-scale) * 0.52))}
 @media (max-height:500px){.mi-title{display:none}}
 .mi-osm{position:fixed;left:50%;bottom:max(4px,env(safe-area-inset-bottom));transform:translateX(-50%);font:400 9px var(--ui-font);color:rgba(255,255,255,.45);letter-spacing:.04em;pointer-events:none}
 `;
 
 export class HUD {
-  constructor({ world, touch }) {
+  /** world: the MapWorld; touch: on-screen controls are shown; duneRoad: the plugin's road (not in the map data) */
+  constructor({ world, touch, duneRoad }) {
     injectStyle('miami-hud', CSS);
     const layer = this.layer = new UILayer({ parent: document.body, autoScale: touch ? { refW: 1200, refH: 760, minW: 640, min: 0.5, max: 1.1 } : undefined });
     if (touch) document.body.classList.add('mi-touch');
     const { el } = UIDom;
     this.title = el('div', 'mi-title', layer.el);
     this.title.innerHTML = 'NEON COAST<small>MIAMI BEACH · DUSK RUN</small>';
-    // minimap (bottom-left; on phones top-left so the thumbs keep the bottom corners)
-    const mapPanel = this.mapPanel = new Panel({ parent: layer, corner: touch ? 'tl' : 'bl', className: 'mi-map-wrap', glass: false });
-    const mapBox = el('div', 'mi-map ui-glass', mapPanel.el);
-    this.map = new Minimap({ parent: mapBox, size: 220, background: '#0b0d18', strokes: [[18, 'rgba(255,61,139,.18)'], [9, 'rgba(120,140,190,.55)'], [4, 'rgba(225,235,255,.9)']], foot: false });
-    el('div', 'mi-bezel', mapBox);
-    this.street = el('div', 'mi-street', mapPanel.el);
+    // corner map (bottom-left; on phones top-left so the thumbs keep the bottom corners), the street name under it
+    const data = world.getMinimapData();
+    if (duneRoad) { // the Dune Road on the map too, as a secondary road
+      const line = [];
+      for (let z = duneRoad.z0; z <= duneRoad.z1; z += 8) line.push([duneRoad.xAt(z), z]);
+      data.roads = data.roads.concat([line]); data.roadClasses = data.roadClasses.concat(['secondary']);
+    }
+    this.minimap = cityMinimap({ layer, world, data, corner: touch ? 'tl' : 'bl', size: touch ? 150 : 200, palette: NEON });
+    this.street = el('div', 'mi-street', this.minimap.panel.el);
     this.street.innerHTML = '&nbsp;';
-    layer.onScale((s) => this.map.setScale(s));
-    const md = world.getMinimapData && world.getMinimapData();
-    if (md) this.map.setData(md);
     // speedometer (bottom-right)
     const sp = new Panel({ parent: layer, corner: 'br', className: 'mi-speedo-wrap', glass: false });
     const box = el('div', 'mi-speedo ui-glass', sp.el);
@@ -113,9 +111,8 @@ export class HUD {
     const r = (car.rpm - GEARBOX.idle) / (GEARBOX.redline - GEARBOX.idle);
     this.gauge.setValue(r);
     this.gauge.setColor(r > 0.9 ? '#ff2a3d' : r > 0.66 ? '#ff3d8b' : '#38e1ff', r > 0.66 ? 'drop-shadow(0 0 5px rgba(255,61,139,.45))' : 'drop-shadow(0 0 4px rgba(56,225,255,.35))');
-    // minimap: heading-up, zoom out with speed
     const p = car.object3d.position;
-    this.map.update(dt, p.x, p.z, car.headingDeg, 240 + Math.min(1, kmh / 160) * 260, ACCENT);
+    this.minimap.update(dt, p.x, p.z, car.headingDeg, kmh);
     this._streetT -= dt;
     if (this._streetT <= 0) {
       this._streetT = 0.4;

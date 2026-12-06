@@ -1307,6 +1307,7 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
     return { position: this._spawn.position.clone(), headingRad: this._spawn.headingRad };
   }
 
+  /** Minimap.setData's input: road polylines and their OSM classes, bounds, land (piers too), park and building rings. */
   getMinimapData() {
     const net = this.net;
     const parks = (this.data?.parks || []).map((p) => p.p);
@@ -1315,7 +1316,7 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
       roadClasses: net ? net.minimapClass : [],
       bounds: { ...this.bounds },
       buildings: (this.data?.buildings || []).filter((b) => !b.lod && b.p).map((b) => b.p),
-      land: this.landPolys.map((l) => l.ring),
+      land: this.landPolys.concat(this.pierPolys || []).map((l) => l.ring), // piers are land (isLand)
       parks,
       spawn: [0, 0],
     };

@@ -1,6 +1,18 @@
 # Changelog
 
 ## Unreleased
+- A corner map in both city demos: framed, bottom-left (top-left on touch screens), turning with the car, with water,
+  land, parks, building blocks and the roads by class (motorways and trunk roads widest and brightest, side streets
+  thin), the traffic as small car blips, a north marker, and a view that widens with speed. One helper,
+  `samples/shared/city-minimap.js`, mounts it from `world.getMinimapData()` in a palette; Miami's hand wiring (the
+  round map and its bezel) is replaced by it in its neon colours, with the Dune Road added (the map data lacks it), and Night NYC, which had no map, gets it in the
+  default palette (its speed moves bottom-right, the map credit bottom-centre; on touch screens the street goes top
+  right and the speed bottom-centre). `Minimap` (ui) gains, all opt-in: `frame` ('rounded' or 'circle': the map is
+  clipped to it and blips held at its edge), `fills` (water, land, parks and building rings from the data),
+  `classStrokes` (road widths and colours per class), typed blips (`addMarker({ kind: 'car' | 'goal' | 'dot', yaw,
+  visible })`) and `setRoute(points)`. Without the new options it draws what it drew before (only blips wholly off
+  the canvas are now skipped), and `update` no longer builds two strings per frame: `test/minimap.mjs` holds the old
+  look, the new options and 0 bytes allocated per update. `MapWorld.getMinimapData()` counts piers as land.
 - The Miami car no longer spins when a steer key is held through a fast bend. At the limit the tyre model was neutral
   (the force is linear in the load), so holding A or D at 60 km/h or faster, throttle held or lifted, swung the tail
   round within 2 s (84 degrees of sideslip at 100 km/h). A new spec field `rearGrip` (VehicleController, default 1, so

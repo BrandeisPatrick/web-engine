@@ -444,11 +444,10 @@ async function boot() {
   if (world.traffic) world.traffic.setPlayer(() => (drive.visual.root.visible ? drive.visual.root : null));
 
   // ---------------------------------------------------------------- input, chase camera, tyres, sound, HUD
-  const hud = new HUD();
   const canvas = renderer.domElement;
   const touchForced = params.has('touch') ? params.get('touch') !== '0' : 'auto';
   const input = new VehicleInput(canvas, { actions: ACTIONS, touch: touchForced, touchLayout: TOUCH, assist: true });
-  hud.setTouch(!!(input.touch && input.touch.visible));
+  const hud = new HUD({ world, touch: !!(input.touch && input.touch.visible) });
   // the road feel: the camera eases back under acceleration, closes in under braking and leans out in corners; poles,
   // trunks and the traffic only block the view close to the camera
   const rig = new ChaseRig(camera, canvas, { physics, canopyFromCollider: null, thinKinds: [2, 3, 'vehicle'], flightFraming: false, feel: 'road' });
@@ -591,7 +590,7 @@ async function boot() {
       const p = drive.car.position;
       streetT += dt;
       if (streetT > 0.4) { streetT = 0; street = streetAt(p.x, p.z); }
-      hud.update(dt, drive.car.heading, Math.abs(drive.car.forwardSpeed) * 3.6, street[0], street[1], engine.profiler.frame.fps);
+      hud.update(dt, p.x, p.z, drive.car.heading, Math.abs(drive.car.forwardSpeed) * 3.6, street[0], street[1], engine.profiler.frame.fps);
     },
   }, 'hud');
 
