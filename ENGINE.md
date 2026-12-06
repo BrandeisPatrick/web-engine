@@ -97,7 +97,8 @@ engine.start();
   while a loading screen still covers the page. The first draw of a material compiles its program (and on ANGLE's Metal
   backend, which every iOS browser uses, builds its pipeline), and textures and geometry upload on first use: without
   it the first live frame stalls (seconds on a phone) after the loading screen is gone, and the player sees a black
-  canvas under the HUD. warmUp waits one paint (a label set just before shows), precompiles, draws `frames` warm frames with a task
+  canvas under the HUD. warmUp waits one paint (a label set just before shows), waits for the registered load jobs,
+  precompiles, draws `frames` warm frames with a task
   between them, then waits for a GPU fence by polling `clientWaitSync(sync, 0, 0)` on a timer (the page stays
   responsive). A warm frame is a frame on a paused clock: every enabled system's `earlyUpdate(0)`, `update(0, alpha)`,
   `lateUpdate(0, alpha)`, no fixed step, then `renderFn(scene, camera, 0)`; so the camera rig has placed the camera and
@@ -115,6 +116,10 @@ engine.start();
   context resolves (`lost: true`), an error thrown by a frame rejects. The usual end of `boot()`:
   `loading.setLabel('Compiling shaders…'); await engine.warmUp(); engine.start(); loading.hide();`; with a `GameShell`
   (ui; the starters) `await shell.ready()` does all of it under the shell's loading bar (see "Core services").
+- Load work in Web Workers (`core/LoadJobs.js`): a module that starts work the first frame needs off the main thread
+  (Miami's building tiles) registers its promise with `loadJob(promise)` and lets the load go on; `warmUp` waits for
+  `loadJobsSettled()` before it compiles, so the work overlaps the rest of the load and still lands under the loading
+  screen. A job that rejects is logged and dropped.
 - Lost WebGL context (phones drop it when GPU memory runs short): on `webglcontextlost` the loop stops,
   `engine.contextLost` is true, the loss is recorded for the browser session (`recordContextLoss`, see "Quality
   tiers") and `engine.onContextLost(event)` runs. The default, `engine.showContextLost()`, shows "The graphics were
@@ -887,6 +892,12 @@ edit merged geometry here - with streaming only the tiles built at load exist: p
 `streaming.pin`, or they come back unedited when they are rebuilt), `afterProps` (street furniture exists, e.g. add deck lamps to `world.props.lampHeads`;
 traffic is built next). `clearZones()` -> bake-frame circles kept free of filler lots; `chunk(world)` ->
 `[{ mesh, cell }]` tiled in the final MeshChunker pass; `update` runs after the props and before traffic.
+A plugin may build its geometry in Web Workers while the load goes on (Miami's buildings, `samples/miami-drive/
+buildings.js`): `world.groundData()` is what `_groundAt` reads as plain data (land / pier rings, the raster, the ground
+lattice) and `groundQuery(data)` (Terrain.js) in the worker answers the same heights from it; `GeoBuf.pack()` /
+`GeoBuf.from(packed)` carry a filled buffer across (`pack()`'s arrays are transferable); register the promise with
+`loadJob` (core) so `warmUp` waits for it. Keep the worker's module free of MapWorld and materials (Miami's worker
+imports `building-geometry.js` only: a 0.22 MB bundle, not 1.3 MB).
 
 **Data contracts** (bake frame = metres around `center`, x east, z SOUTH; MapWorld shifts everything by
 `world.offset` so the spawn is the origin):
