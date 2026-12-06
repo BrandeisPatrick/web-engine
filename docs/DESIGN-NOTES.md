@@ -830,3 +830,114 @@ once):
 | destructible | 5.31 / 4.68 | 13.47 / 8.40 | 5.56 / 5.29 | 13.66 / 8.99 | 1.006 | 183 | 0.00 M |
 
 Files: `2026-10-30-0016-canyon-run-2560x1440-p6-canyon.json`, `2026-10-30-0016-canyon-run-3024x1964-p6-canyon.json`, `2026-10-30-0017-canyon-run-2560x1440-p6-canyon-night.json`, `2026-10-30-0017-canyon-run-3024x1964-p6-canyon-night.json`, `2026-10-30-0017-city-3024x1964-p6-city.json`, `2026-10-30-0018-character-2560x1440-p6-character.json`, `2026-10-30-0018-character-3024x1964-p6-character.json`, `2026-10-30-0018-city-2560x1440-p6-city.json`, `2026-10-30-0019-sandbox-3024x1964-p6-sandbox-bench1000.json`, `2026-10-30-0019-sandbox-3024x1964-p6-sandbox-buoyancy.json`, `2026-10-30-0019-sandbox-3024x1964-p6-sandbox-cloth.json`, `2026-10-30-0019-sandbox-3024x1964-p6-sandbox-rope.json`, `2026-10-30-0019-sandbox-3024x1964-p6-sandbox-soft.json`, `2026-10-30-0019-sandbox-3024x1964-p6-sandbox-stack.json`, `2026-10-30-0020-sandbox-2560x1440-p6-sandbox-bench1000.json`, `2026-10-30-0020-sandbox-2560x1440-p6-sandbox-buoyancy.json`, `2026-10-30-0020-sandbox-2560x1440-p6-sandbox-cloth.json`, `2026-10-30-0020-sandbox-2560x1440-p6-sandbox-rope.json`, `2026-10-30-0020-sandbox-2560x1440-p6-sandbox-soft.json`, `2026-10-30-0020-sandbox-2560x1440-p6-sandbox-stack.json`, `2026-10-30-0020-sandbox-3024x1964-p6-sandbox-destructible.json`, `2026-10-30-0021-sandbox-2560x1440-p6-sandbox-destructible.json`.
+
+## Graphics balance (2026-11-28): what each effect gives against what it costs
+
+The question was the owner's: the picture was "far from optimal", perhaps too much reflection, light that was not
+natural, too little in the air. The method: measure what each effect changes in the frame (one knob off at a time,
+`h.diff` of two captures, mean absolute difference of 255), set it against its documented cost (the tables above:
+Apple M4), then move the budget. The measurements here are from software GL (SwiftShader, 1280x720): the pictures are
+the same pixels as on a GPU, the times are not, so no frame time in this section is new.
+
+**What the frame was made of** (nyc-night, desktop tier, before):
+
+| effect off | avenue | square | cost (documented, M4) |
+|---|---|---|---|
+| wet street (material) | 4.49 | 4.21 | none of its own |
+| LUT | 0.75 | 0.75 | 0.04 ms |
+| screen-space reflections | 0.47 | 0.17 | 0.35 to 0.55 ms (traced every other frame) |
+| ambient occlusion | 0.20 | 0.38 | part of the base frame |
+| volumetric light | 0.16 | 1.61 | 0.35 to 0.9 ms |
+| bloom | 0.09 | 0.08 | part of the base frame |
+
+Bloom ran and added under a tenth of a level: its threshold (1.8) sat above everything on the street. Reflections had
+a dark street to reflect. The volumetric pass marched a weak moon. The haze (0.0026 + 0.0014 per metre at dusk) put a
+fifth of the sky's colour on everything past 50 m and a third past 100 m: the mauve veil over both city demos.
+
+**The rules that came out of it** (with the research in the pull request's page):
+
+1. Tone and light before effects. A frame that sits in one band (nyc-night: mean 55, nothing bright; starter-drive:
+   0.7 % of pixels under 40 and nothing over 222) is not fixed by another pass.
+2. Light sources carry a night picture: bright emissives over a dark, clear street. Bloom, reflections and the wet
+   road then have something to do; before that they are paid for and invisible.
+3. Sun against sky at a clear-sky ratio (measured on level ground, a grey card, the tone curve inverted: a shadow at
+   23 % of the sunlit ground at noon, not 35 %; 26 % mid-afternoon, not 39 %; 41 % at golden hour, not 62 %; the lit
+   side unchanged). `DEFAULT_LOOKS` holds it. The clear-sky figures it aims at (roughly 15 to 25 % at noon, 40 % at
+   13 degrees of sun) are an estimate from standard direct and diffuse irradiance, not a measurement.
+4. Wetness varies. An evenly glossy street reads as plastic; gloss in the tyre lanes and in patches is where lamps
+   and tail lights streak.
+5. Reflections only where the street is wet enough to show them; a dry daytime city runs without the pass
+   (atlanta-drive).
+6. Haze for depth, not as a veil: half the earlier densities.
+7. A pass that changes the frame by under one level in the views that matter is cut or given work: the NYC
+   volumetric pass is cut; bloom was given work.
+8. Life in the air for one draw call: `AirParticles` (pollen, drizzle in lamp light, fireflies) instead of another
+   screen-space pass.
+9. Aim the scene at the light. starter-drive looked away from its low sun; turned toward it (one option) the same
+   scene has glare on the asphalt, shadows toward the camera and backlit trees.
+10. Shade in a street canyon needs the bounce a rasteriser does not compute: a neutral-warm fill and stronger eye
+    adaptation (atlanta-drive), or the street is navy blue.
+
+**After** (the same captures): nyc-night mean 49 to 57 with 34 to 48 % of the frame under 40 and up to 0.2 % over 240
+(sign and lamp cores); miami-drive mean 59 to 76, saturation 0.27 to 0.37. Not measured here and owed on the Mac:
+frame times (`npm run perf` and its golden images, which this change moves on purpose), the played frame, flicker.
+
+## Asset detail (2026-11-28): research first, then detail where the camera looks
+
+**What the camera sees** (60 degree view, eye at 1.7 m): from a sidewalk the highest point of a wall in view is 6.3 m
+on a wall 8 m away and about 13 m across a 20 m street, so the first one to three floors carry a building's detail. A
+floor of a tower 500 m away is about 10 px high: far buildings need outlines, roofs and lit-window patterns, not window
+geometry. A pedestrian 10 to 40 m away is 40 to 170 px tall: in a crowd, motion and silhouette show; skin texture only
+up close.
+
+**What the map data can drive.** Share of buildings carrying each OSM tag in the baked cities: Atlanta levels 45 %, roof
+shape 6 %, material 3.5 %, colour 1.1 %; Miami Beach 14 / 3 / 0 / 0.1 %; midtown NYC 16.5 / 3.8 / 23 / 49 %. Outside
+NYC the look has to come from rules on type, height, footprint, levels and the new shop and entrance points, not from
+colour and material tags.
+
+**What shipping games and city renderers do** (sources in the pull request's research page): a base, middle and top with
+a tall ground floor and solid corner piers (CGA shape grammars, City Sample, X-Plane facades); windows varied in three
+layers, frame, blind and room (Forza); weathering layers and anti-tiling sampling (Quilez's technique, used by Streets
+GL); glass that reflects a box-projected street (Lagarde); hand-made ground-floor kits placed from map data (Spider-Man's
+Manhattan, City Sample); kerbs as geometry plus decals placed by rules (City Sample, The Division); street furniture
+placed by the city's own standards (Atlanta SPI-1: trees at most 30 ft apart, lights at most 60 ft); crowds that look
+alive through animation and behaviour more than texels (Hitman, City Sample); ambient occlusion baked into car
+vertices (GTA, BeamNG); smaller leaf cards with normal maps near the camera.
+
+**What we had.** Every floor the same height and one window from the street to the roof; clean, evenly toned walls;
+glass of one flat tint; Night NYC's detail (weathering, shop fronts, kerbs) only in that demo; one crosswalk style, with
+Atlanta's 2,038 mapped crossings dropped by the bake; engine furniture of 12 to 752 untextured triangles; 8 avatars, one
+walk clip, no normal maps, the face with a sixth of the texture and 42 % of the triangles; five ground and shore texture
+sets the code loads missing from the repository (Miami's islands drew noise); Atlanta's wall photo sets never loaded
+(the roles asked for folders by the engine's default ids; `manifestIds` was not set).
+
+**What was built** (each opt-in, each on in atlanta-drive; `CHANGELOG.md` lists the options): the facade grammar
+(Buildings.js `style.grammar`), the wall, glass and roof surface (WallDetail.js), shop fronts and signs (Storefronts.js,
+Signage.js), street styles with OSM crossings (StreetStyle.js, RoadNetwork.js, the bake), the street kit and detailed
+furniture (StreetKit.js, Furniture.js, Props.js spacing rules), the people (22 avatars, maps, face, crowd behaviour),
+ground anti-tiling, baked vehicle AO, the dense near tree level.
+
+**Bugs found on the way:** crosswalk bars broken into stair steps where junction ribbons overlapped (z-fighting; the
+junction box now sits 12 mm below its arms); pedestrians walking inside each other (0.6 m separation); the old shop
+boards drawing scrambled glyphs; Atlanta's walls on procedural layers; and, from the dense tree level, palms and pines
+fading out within 56 m with nothing in front of them (they now keep the material without the fade-in).
+
+**What it costs** (atlanta-drive, desktop tier, the bench poses, one PostFX frame from `renderer.info`, software GL
+at 1280 x 720; draw calls / triangles at fc1a5ae, then after the merge):
+
+| Pose | Before | After |
+|---|---|---|
+| peachtree | 236 / 1.22 M | 281 / 1.83 M |
+| park | 236 / 1.88 M | 270 / 2.60 M |
+| skyline | 297 / 1.22 M | 298 / 1.61 M |
+| capitol | 160 / 1.38 M | 199 / 2.17 M |
+| drive | 325 / 1.65 M | 353 / 2.35 M |
+
+Programs 98 to 112, textures 114 to 134. Triangles rose 32 to 57 %: the facade grammar's base and roof plant (about
++15 to 20 %), the dense near trees (about 2.85k triangles each within 56 m), and the downtown spacing rules' extra
+street trees and lanterns (about 2,300 trees and 2,050 lanterns across the map). Atlanta has no budget in
+`bench/budgets.json`; the city demos' desktop budgets are 1.6 M (nyc-night) and 1.8 M (miami-drive), which four of the
+five poses now exceed. Software rendering took about three times as long per converged still as before (alpha-tested
+twig cards overdraw), which suggests fill cost on a GPU too. Nothing here was timed on a GPU: the next step is
+`npm run perf` and `played-frame.mjs` on the Mac, and if the frame is over budget the first knobs are the dense level's
+fade band (`dense: { start, end }`), the street-tree spacing rule and the lantern spacing.

@@ -22,6 +22,17 @@ const SUITES = [
   { file: 'car-sim.mjs' },
   { file: 'world-build.mjs', shim: true },
   { file: 'world-lights.mjs', shim: true },
+  // world: street styles (StreetStyle.js): presets, the road material unchanged when off, kerb / throats / aSt, junction
+  // box drop, crosswalk codes, OSM crossings on arms and mid-block, the bake's crossing tags
+  { file: 'street-style.mjs', shim: true },
+  // world: per-building descriptors (landmarks.json): schema, matching, every archetype / crown / plan builds, inference
+  // from OSM tags, MapWorld; buildings without a descriptor pinned to what the generic builder made before
+  { file: 'building-descriptors.mjs', shim: true },
+  // world: the generic builder's opt-in facade grammar (style.grammar): no new random draws, floors, bands, furniture
+  { file: 'building-grammar.mjs', shim: true },
+  // world: the street level (Storefronts.js, Signage.js): shop fronts, lobbies, doors and signs per tile round the
+  // camera, packed and deterministic, map POIs / entrances, the sign atlas, the buildings untouched
+  { file: 'storefronts.mjs', shim: true, slow: true },
   // alone: 1e6 event emits in 21 ms idle, limit 150 (44 under load)
   { file: 'core.mjs', alone: true },
   // the Engine's start-up and failure paths: warmUp (dt 0, no fixed step, GPU fence polled), lost context, frame errors
@@ -43,6 +54,15 @@ const SUITES = [
   { file: 'car-visual.mjs', alone: true },
   // the starters' scenery (world/Scenery.js): country road, park corner, ground cover, road paint; colliders, determinism
   { file: 'scenery.mjs' },
+  // the street kit (world/StreetKit.js) and the textured furniture: trim-atlas mapping and budgets, spacing rules,
+  // hideFurniture / hideDecals, the kit's placement by city style, its decal swap and its streaming window
+  { file: 'streetkit.mjs', shim: true },
+  // people (world/People.js): smooth normals, one-mesh merge, finishPerson, the light patch's anchors, contact shadows;
+  // the people baker's image code and the baked GLBs' budget (triangles, joints, draws, bytes, clips, licence notice)
+  { file: 'people.mjs' },
+  // the facade wall-detail patch (world/WallDetail.js): every anchor in the facade shader, parts in place, tiers, a
+  // missing anchor warns by name, uniforms follow the atmosphere and the camera
+  { file: 'wall-detail.mjs' },
   // quality tiers (desktop / mobile): device recommendation, ?quality= / stored precedence, preset merge
   { file: 'quality.mjs' },
   // ui: the game shell's state machine and saved settings (the DOM half is test/browser/shell.mjs)
@@ -71,6 +91,7 @@ const SUITES = [
   { file: 'gpu-particles.mjs', shim: true },
   // skid marks and tyre smoke from wheels[i].slideHeat (TyreFx): clean corner leaves nothing, a slide marks and smokes
   { file: 'tyre-fx.mjs', shim: true },
+  { file: 'air-particles.mjs', shim: true },
   { file: 'clustered.mjs' },
   { file: 'shadows.mjs' },
   // directional lights black at the pixel skip their BRDF (shadows.skipUnlit)

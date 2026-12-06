@@ -9,12 +9,13 @@ exports an async function with the same options in camelCase, for a game's own s
 
 | Tool | Output | Main flags (defaults) | Function |
 |---|---|---|---|
-| `bake-map.mjs` | city.json from OpenStreetMap (Overpass, OSM API fallback) | `--lat 37.792 --lon -122.3965 --size 2200 --outer 9000 --bridge-ext 3200,2200 --ua ...` | `bakeMap(opts)` |
+| `bake-map.mjs` | city.json from OpenStreetMap (Overpass, OSM API fallback) | `--lat 37.792 --lon -122.3965 --size 2200 --outer 9000 --bridge-ext 3200,2200 --ua ... [--ids]` (`--ids`: buildings keep their OSM id, for `landmarks.json` `match.osm`) | `bakeMap(opts)` |
 | `bake-terrain.mjs` | terrain.json from AWS Terrarium tiles (OpenTopoData fallback) | `--city public/map/city.json [--lat --lon --outer] --fine -2600,-2900,3500,2500 --fine-cell 10 --fine-zoom 15 --outer-cell 40 --outer-zoom 13 --bay-min -2 --checks file.json` | `bakeTerrain(opts)` |
 | `bake-farland.mjs` | farland.json (distant relief ring) | `--city ... [--lat --lon] --half 24000 --cell 250 --zoom 11 --sea -5` | `bakeFarland(opts)` |
 | `fetch-textures.mjs` | PBR texture sets + manifest.json + CREDITS.md | `--sets textures.default.json --out public/textures --res 1k [--ktx2]` | `fetchTextures(opts)` |
 | `compress-textures.mjs` | `<id>/*.ktx2` (Basis Universal: ETC1S albedo / rough / AO, UASTC + Zstd normals, mips, Y-flipped) + manifest `ktx2Maps`; copies three's Basis transcoder | `--dir public/textures --sets a,b --quality 160 --effort 2 --uastc-level 2 --rdo 0 --uastc id/map --etc1s map --jobs 8 --basis public/basis --basis-only --force` (Node >= 20.6; npm: `ktx2-encoder`, `jpeg-js`, `ktx-parse`) | `compressTextures(opts)`, `copyTranscoder(dest)` |
 | `fetch-models.mjs` | the CC0 RobotExpressive.glb (three.js r180 examples) + CREDITS.md. Its default `--out` is the removed character sample's folder (historical): pass `--out` | `--out <dir> [--refresh] [--dry-run]` | `fetchModels(opts)` |
+| `bake-people.mjs` | one compact GLB per person (`samples/public/people/`) from avatars of the Microsoft Rocketbox Avatar Library (MIT): metres, a colour atlas (body and head at 1024 px) and a packed normal / roughness map, the body skeleton with the eye, eyelid and jaw bones, a cloth / occlusion vertex attribute, `Idle` / `Walk` / `Run` with each cycle's ground speed; plus the shared clip libraries `clips-m.glb` / `clips-f.glb` (`LIBRARY`). Reads the FBX and TGA sources with three's FBXLoader in Node | `--src <library folder> --out samples/public/people --only id,id --fetch --quality 84 --normal-quality 88` (npm: `three`, `jpeg-js`; `PEOPLE` in the file lists the avatars) | `bakePeople(opts)`, `bakePerson(person, files)` |
 
 ```bash
 node tools/bake-map.mjs --lat 40.7128 --lon -74.006 --size 1500 --bridge-ext 0,0 --out maps/nyc/city.json --dry-run

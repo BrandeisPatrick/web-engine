@@ -86,6 +86,8 @@ expose state that changes through a function (`{ game: () => ({ mode, score }) }
 | Post-processing | `PostFX` (render) | `new PostFX(renderer, scene, camera, { atmosphere, width, height, pixelRatio, ...S.postfx })`; `engine.renderFn = (sc, cam, dt) => postfx.render(dt)` | HOWTO "Engine and quality tiers" |
 | Walk a character | `CharacterController` (physics), `CharacterInput` (input), `ThirdPersonRig` (camera) | `cc.step(dt, moveX, moveZ, jump, sprint, physics)` | `samples/starter-walk/main.js` |
 | Load a GLB, play clips | `Assets` (core), `registerRenderLoaders` (render), `AnimationController` (anim) | `assets.get(key).instantiate()`; states name clips by exact string | `samples/starter-walk/main.js` |
+| A person: the walker, a sidewalk crowd | `finishPerson`, `personVariety`, `ContactShadows` (world) | `finishPerson(model, { height: 1.8 })` (fit, cloth-and-skin light, culling bounds); a crowd: `finishPerson(model, { height, build, clothes })` from `personVariety(rand)`, `shadows.add(holder, model)`, per frame `shadows.update((x, z) => groundY)` | `samples/starter-walk/main.js`, `samples/nyc-night/pedestrians.js` |
+| A face that blinks and looks; walk styles, phones, people talking | `PersonFace`, `personClips` (world) | `face = new PersonFace(model)`; per frame after the mixer `face.update(dt, lookAt, { talk })`; `personClips(personGltf, clipsGltf)` (`people/clips-m.glb`, `clips-f.glb`) -> `WalkCasual`, `Wait`, `Texting`, `Talk`, ... | `samples/starter-walk/main.js`, `samples/nyc-night/pedestrians.js` |
 | Drive a car | `VehicleController` (physics), `createCarVisual` (world), `VehicleInput` (input), `ChaseRig` (camera) | `const visual = createCarVisual('hatchback'); car = new VehicleController(visual.spec); car.step(dt, { throttle, brake, steer, handbrake }, physics); visual.update(dt, car, { darkness })` | `samples/starter-drive/main.js` |
 | Keyboard steering that holds the grip limit and catches slides | `VehicleInput`, `SteeringAssist` (input) | `new VehicleInput(el, { assist: true })`; per frame `input.update(dt, car)`; `input.assist.enabled` toggles it | `samples/starter-drive/main.js` |
 | Skid marks and tyre smoke | `TyreFx` (render) | `new TyreFx({ scene, atmosphere })`; per frame `tyres.update(dt, car, body)`; `tyres.clear()` on reset | `samples/starter-drive/main.js` |
@@ -103,18 +105,26 @@ expose state that changes through a function (`{ game: () => ({ mode, score }) }
 | Footsteps, ambience | `Footsteps`, `SoundBank` (audio) | `steps.update(dt, { speed, grounded, landed, landingSpeed })`; `sfx.loop('amb.dusk', { gain: 0.14 })` | `samples/starter-walk/main.js` |
 | Car sounds | `EngineAudio`, `SoundBank` (audio), `Gearbox` (physics) | `motor = new EngineAudio({ bus, cylinders: 4 })`; per frame `motor.update(dt, gearbox.update(dt, car, throttle))` and `controls.throttle = throttle * (1 - gearbox.cut)`; loops `road.roar`, `wind.rush`, `tyre.squeal` with `setGain`. `VehicleAudio` is the electric car with thrusters | `samples/starter-drive/main.js` |
 | Particles | `GpuParticleSystem` (render) | `dust.emit(params)`; per frame `dust.update(dt, camera)` | `test/howto/recipes.js` |
+| Dust, pollen, leaves, rain, fireflies in the air | `AirParticles` (render) | `new AirParticles({ preset: 'pollen', atmosphere, budget: S.effects.particles })`, `scene.add(air.mesh)`; per frame `air.update(dt, camera)`; rain near lamps: `{ preset: 'drizzle', lights: 6 }` + `air.setLights([...])` | starters, `samples/nyc-night/main.js` |
 | Walls and crates | `PhysicsWorld`, `DynamicsWorld`, `attachToPhysicsWorld`, `boxShape` (physics) | `physics.addStaticBox({ center, size })`; `dyn.addBody({ shape, position, mass })` | `test/howto/recipes.js` |
 | Hills, a small track | `PhysicsWorld` (physics) | `new PhysicsWorld({ heightfield: (x, z) => y })`, `setSurfaceProvider(fn)` | `test/howto/recipes.js` |
 | Desktop / phone tiers | `resolveQuality` (core), `GameShell` / `QualityMenu` (ui) | `const S = resolveQuality().settings`; `new GameShell({ quality })` puts the tiers in the pause card (or `new QualityMenu({ quality })` without a shell) | starters |
 | Weathered walls and props | `applyPatches`, `weathering` (render) | `applyPatches(mat, [weathering({ grime: 0.4, streaks: 0.35 })])`; props: `weathering({ ground: 'origin' })` | HOWTO "Weathered walls and props", `samples/starter-drive/main.js` |
+| A tiling grass / asphalt texture without its grid | `applyPatches`, `antiTile` (render) | `applyPatches(ground.material, [antiTile({ mode: Q.tier === 'mobile' ? 'offset' : 'hex' })])` (all maps on the `map`'s repeat) | starters |
 | Lit clouds and a key light after sunset | `Atmosphere` (render) | `new Atmosphere({ ..., cloudStyle: 'lit', lowSunEnv: true, twilightKey: true })` | `samples/miami-drive/world.js` |
 | Leaves lit like leaves (wrap, light through, rim) | `applyFoliageLightingTo`, `buildTreeMeshes` (world) | `applyFoliageLightingTo(group, true)` or `buildTreeMeshes(p, { foliageLight: true })` | `samples/nyc-night/main.js` |
 | Facade windows with dim rooms, shades and panes that differ | `createFacadeMaterials`, `enableFacadeDetail` (world) | `enableFacadeDetail(createFacadeMaterials(...), { dimRooms: 0.22 })` | `samples/nyc-night/facades.js` |
+| Generic buildings with a ground floor, base and top zones, corner piers, windows that differ, roof plant | `MapWorld` / `BuildingBuilder` (world) | `buildings: { style: { grammar: true } }` (`{ furniture: false }` on phones); `facadePlan(buildingStyle(...), h)` gives the floor lines | `samples/atlanta-drive/main.js` |
+| City walls that are not clean CG, glass that mirrors the street, real flat roofs, lit floors at dusk | `enableWallDetail` (world) | `enableWallDetail(world.mat.facadeSet, { atmosphere: world.atmo, camera, world, tier: Q.tier })` (not with nyc-night's own walls.js / facades.js) | `samples/atlanta-drive/main.js` |
 | AO only on the ambient, a lifted black, TAA sharpen | `PostFX` (render) | `new PostFX(..., { look: { aoLit: 0.8, aoTint: [0, 0.03, 0.07], lift: [0.002, 0.003, 0.004] }, taa: { sharpen: 0.25 } })` | `samples/nyc-night/main.js` |
 | Lamp light in round pools on the ground, the pole left dark | `NearestLights` (render) | `new NearestLights({ mode: 'clustered', clustered, spot: { cosInner: 0.82, cosOuter: 0.12, near: 5 } })`; `near` (m) shields the first metres below the head; a spot's decay must stay below 8 for it (`ClusteredLights.setSpot(..., near)`) | `samples/nyc-night/main.js` |
 | A small place to start in: a road or a park corner | `countryRoad`, `parkCorner`, `groundCover` (world) | `const place = countryRoad({ physics }); scene.add(place.group)`; per frame `place.update(dt, camera.position, darkness)`; `applyPatches(ground.material, [groundCover({ paths: place.paths })])` | starters |
 | See a demo's earlier low-key grade | the demos' own flag | open `nyc-night/` or `miami-drive/` with `?look=low` (the default is the brighter two-temperature open look, the one the smoke look gate checks) | `samples/nyc-night/main.js` (`LOOK`) |
 | A whole city | `MapWorld` (world) | only for map-scale cities from baked OpenStreetMap data | `samples/nyc-night/main.js` |
+| Manholes, grates, valves, tree beds, hydrants, cans and contact shadows on a MapWorld city's streets | `buildStreetKit` (world) | after `world.load`: `const kit = await buildStreetKit({ world, scene, url: \`${BASE}nyc/street/\`, desk, style: 'atlanta' })` (one batch + one shadow mesh, streamed round the camera; `url` null = procedural insets); harness `after(cam)`: `kit.update(cam.position, true)`. Street-tree and lamp spacing: `MapWorld({ props: { streets: { treeSpacing: { road }, pedLights: { road, style: 'lantern' } } } })` | `samples/atlanta-drive/main.js`, `samples/miami-drive/main.js` |
+| City streets: cracked, sealed asphalt, gutters, kerbs, paved sidewalks, crosswalks as OSM maps them | `MapWorld` `street` (world, StreetStyle.js) | `new MapWorld({ ..., street: { preset: 'atlanta', lite: !desktop } })` ('atlanta' \| 'miami' \| 'nyc' \| 'default'; overrides per group); crossings, kerbs, entrances and shops come from a city.json baked since 2026-11 (`world.entrances`, `world.pois`) | `samples/atlanta-drive/main.js` |
+| Shop fronts, doors, lobbies and signs at street level | `storefronts` (world) | `new MapWorld({ buildings: { style: { storeDressing: false } }, plugins: [storefronts({ radius: 220 })] })` (phones `radius: 150, atlasSize: 1024`); `world.storefronts.stats()` | `samples/atlanta-drive/main.js` |
+| Say what a building is (landmarks, crowns, cladding) | `MapWorld` (world) | `new MapWorld({ buildings: { landmarks: url, infer: true } })`: a `landmarks.json` of descriptors beside `city.json` (schema: the header of `src/world/BuildingDescriptors.js`); `infer` deduces the rest from the map's tags | `samples/atlanta-drive/main.js`, `samples/dev/buildings.js` |
 
 Everything else, layer by layer: [ENGINE.md](ENGINE.md). Every source file starts with a header documenting its API.
 
@@ -124,8 +134,9 @@ Everything else, layer by layer: [ENGINE.md](ENGINE.md). Every source file start
   inherits every field you leave out from it. Start from `ROAD_CAR_SPEC` and spread it to tune.
 - Fitting a skinned GLB to a height with `new THREE.Box3().setFromObject(model)` gives wrong bounds unless
   `model.updateMatrixWorld(true)` runs first.
-- Animation clip names are the GLB's exact names (`HumanArmature|Man_Walk`, not `Walk`). A wrong name throws and lists
-  the real ones.
+- Animation clip names are the GLB's exact names: `Idle`, `Walk`, `Run` in the people of `samples/public/people/` (the
+  other clips are in `clips-m.glb` / `clips-f.glb`, fitted by `personClips`),
+  `HumanArmature|Man_Walk` (not `Walk`) in the Quaternius characters. A wrong name throws and lists the real ones.
 - Lamp intensity is three.js `PointLight` intensity: 8 to 12 for a garden lamp (reach 12 m, decay 1.5; 12 over dark
   gravel and earth, as starter-walk), up to 260 for a city street lamp (reach 48 m, decay 2). At 1 the lamp is invisible
   and nothing warns you. The lamp's glass needs `emissiveIntensity` about 8 to glow through the dusk bloom.
@@ -163,7 +174,8 @@ downloading something. After adding an asset, add it to `tools/asset-registry.mj
 then run `npm run catalog`; `test/asset-catalog.mjs` fails until the catalogue covers every file in `samples/public/`.
 
 Use only what is in `samples/public/`. Each demo folder lists every file, author and licence in its `CREDITS.md`
-(`samples/public/nyc/CREDITS.md`, `samples/public/miami/CREDITS.md`).
+(`samples/public/nyc/CREDITS.md`, `samples/public/miami/CREDITS.md`, `samples/public/people/CREDITS.md`: the people are
+MIT, and `samples/public/people/LICENSE-Rocketbox.md` must stay with them).
 
 ## Using the engine from another project
 
@@ -176,13 +188,44 @@ there:
    (`@vibe/engine/core`, `three`, ...) resolve from `node_modules`. Serve it with Vite or any bundler that handles
    `import.meta.env.BASE_URL`.
 2. Copy the asset files it loads from the engine repository's `samples/public/` into your public folder at the same
-   paths (`nyc/models/ManInSuit.glb`, `nyc/textures/manifest.json` and the set folders it uses), or change the
+   paths (`people/man-grey-jacket.glb` with `people/LICENSE-Rocketbox.md`, `nyc/textures/manifest.json` and the set
+   folders it uses), or change the
    paths. Keep each file's licence and credit from the `CREDITS.md` next to it.
 3. Remove or replace the page contract line if you do not use the repo's browser tests.
 
 ## What nobody has verified
 
+- The asset detail pass as a whole: atlanta-drive's desktop poses went from 1.2-1.9 M triangles to 1.6-2.6 M and from
+  160-325 draw calls to 199-353 (docs/DESIGN-NOTES.md "Asset detail"), above the other city demos' 1.6-1.8 M budgets,
+  and no frame of it was timed on a GPU. Run `npm run perf` and `played-frame.mjs` on the Mac before shipping it.
+- The engine street kit (`buildStreetKit` in atlanta-drive and miami-drive) and the textured furniture (trim atlas,
+  bevelled benches, slatted cans, the Atlanta lanterns) were checked in SwiftShader stills only: no GPU frame time
+  was measured for the extra batch, the shadow quads, the furniture atlas lookups or the ~2,000 more street trees and
+  lanterns Atlanta's spacing rules add, and nobody has driven through the streamed window to watch it fill in.
+- The facade grammar (`style.grammar`, on in Atlanta) was checked in software-rendered stills only: no GPU frame time
+  was measured for its extra base triangles or for the furnished window unit (54 triangles an instance, 20 before).
+- The street styles (`MapWorld` `street`: Atlanta and Miami) were tuned from software-rendered stills at 1280x720;
+  no GPU frame time was measured for the road and sidewalk shaders, and nobody has driven or walked them on a phone.
+  The Miami gutter width and both cities' kerb joint spacing are estimates.
+- The wall detail (`enableWallDetail`: weathering, anti-tiling, the street mirrored in glass, roof membranes, lit
+  floors) was tuned from SwiftShader stills (1280x720) in atlanta-drive and miami-drive: its shader cost is reasoned,
+  not timed on a GPU, and nobody has watched it in motion or run `flicker.mjs` on it.
+- The balance pass (Night NYC, Miami and the starters' new light, bloom, haze, wet gloss and air particles) and
+  `samples/atlanta-drive/` were tuned and checked from software-rendered stills (headless Chrome on SwiftShader,
+  1280x720, both tiers' look numbers measured). No frame time was measured for any of it, `npm run perf`'s golden
+  images are stale on purpose until they are re-recorded on the Mac, `npm run smoke` has not run on a GPU since, and
+  nobody has driven Atlanta or watched the drizzle, the pollen or the new people in motion.
+- Atlanta's landmark descriptors: 30 carry facts read from public pages, 99 are mostly deduced (each entry says which,
+  with a confidence). Colours are estimates. Described buildings have no real window openings (a parallax shader), and
+  nobody has compared them with photographs.
+
+- The street level (`storefronts`: shop fronts, doors, lobbies, signs, the shop interiors behind the glass, the shop
+  light at night) was judged from software-rendered stills of Atlanta (and Miami's `?bld=engine`); no frame time was
+  measured on a GPU; the real names on Atlanta's signs (its 574 map POIs) were not checked against the places.
 - Touch controls (`touch: 'auto'`) are wired in both starters but have not been tested on a touch device.
+- The asset detail pass's ground photo sets, `antiTile`, the vehicles' baked AO and the dense near trees were checked in
+  software-rendered stills only (SwiftShader, 1280x720); no GPU frame time was measured for them, nor for the wider mid
+  traffic ring (80 m) in atlanta-drive and nyc-night.
 - Audio is measured, not listened to: every preset's peak, DC, loop seam and spectral band, and a ten-second mix
   (`samples/sound-check/`: no clipping, peak <= 0.85, no silent or over-loud half-second) are checked by machine, the
   car engine (`EngineAudio` on a `Gearbox`) is checked for its firing harmonics and a pitch drop at each upshift, and
@@ -192,6 +235,13 @@ there:
   hand.
 - Night NYC's three cars, its pedestrians stepping clear and its map-edge wall were checked by scripted drives in the
   page and Node runs of the car specs; nobody has driven them by hand, and the page has not run on a real phone.
+- The people's normal / roughness maps, bigger faces, 22 avatars, clip library, face (blinks, look-at, jaw) and crowd
+  behaviours (walk styles, stops, kerb waiting, phones, pairs, passing side by side) were checked in Node tests and
+  software-rendered stills; no GPU frame time was measured (the crowd's CPU per frame was, in Node: about equal to
+  before for 16 people), and nobody has watched a blink or a glance in motion. The phone's grip was fitted to where the
+  clips hold the right hand, not checked in motion; the 14 later avatars load after the start (an upload hitch unmeasured).
+- The people (the walker of starter-walk, the pedestrians) were checked in stills from software rendering: poses of the
+  idle, the walk, the run and their blend, light, contact shadows. Nobody has watched them move or seen them on a GPU.
 - Neither starter has been run on a real phone; the mobile tier was checked only through `?quality=mobile`.
 - No page has been run on a real phone since the start-up warm-up and the lost-context notice were added: both were
   checked in headless Chrome and in Playwright's WebKit with an iPhone profile on a Mac, whose GPU is far faster.

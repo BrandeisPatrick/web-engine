@@ -16,10 +16,14 @@
 // moves > 20 m); every tree also has a baked billboard impostor (one instanced draw for all species). The two
 // cross-fade with complementary screen-space dither between 150 and 185 m, so nothing pops. Near trees cast
 // alpha-tested shadows (custom depth material with the same wind); impostors don't.
+// Dense level (opt-out: `dense: false`, VegetationDefaults): within DENSE_TREE_FADE (40-56 m) the broadleaf species
+// are drawn from getDenseVegModels (twig cards of 0.9-1.2 m with a leaf normal map, ~2.9k triangles, three seeded
+// variants per species, one instanced draw per species and variant), handing over to the near model with the same
+// complementary dither; re-partitioned every 8 m of camera travel.
 import * as THREE from 'three';
 import { mulberry32, hashStr } from './geom.js';
-import { makeVegAtlas } from './VegTextures.js';
-import { getVegModels, SPECIES } from './VegModels.js';
+import { makeVegAtlas, makeVegDenseAtlas } from './VegTextures.js';
+import { getVegModels, getDenseVegModels, SPECIES, DENSE_VARIANTS } from './VegModels.js';
 import { createVegMaterial, createImpostorMaterial, applyFoliageLighting } from './VegMaterials.js';
 import { bakeImpostors as bakeAtlas, impostorViews, DEFAULT_RINGS } from '../render/Impostors.js';
 
@@ -39,6 +43,16 @@ export function bakeVegImpostors(models, atlasLevels, { cols = 12, cellPx = 170,
 
 const MAX_TREES = 12000, MAX_SHRUBS = 6000, MAX_GRASS = 24000;
 const TREE_FADE = { start: 150, end: 185 };
+/** The dense near level (getDenseVegModels): drawn within `end` m, handing over to the near model between start and end. */
+export const DENSE_TREE_FADE = Object.freeze({ start: 40, end: 56 });
+const DENSE_REPART = 8;      // metres of camera travel that re-partition the dense level (its set reaches end + 12 m)
+/**
+ * Defaults of buildTreeMeshes' `dense` option, for callers that do not pass it (MapWorld sets it per tier: off on
+ * phones). configureVegetation({ dense: false }) turns the dense level off for every later build.
+ */
+export const VegetationDefaults = { dense: true };
+/** Merge into VegetationDefaults. */
+export function configureVegetation(o = {}) { Object.assign(VegetationDefaults, o); return VegetationDefaults; }
 const SHRUB_FADE = { start: 95, end: 125 };
 const GRASS_FADE = { start: 48, end: 68 };
 const MARGIN = 35;          // near-set radius = fade end + margin (camera may move this far before a re-partition lands)
@@ -98,12 +112,15 @@ const ruleTest = (r, name) => (typeof r.road === 'function' ? !!r.road(name) : r
 /**
  * Plant procedural trees (see the header for the placement fields, rules and mix).
  * @param {Array<{ x: number, z: number, s?: number, hue?: number, kind?: string, ctx?: object }>} placements
- * @param {{ groundAt?: (x: number, z: number) => number, colliders?: any, seed?: number, rules?: any[], mix?: object, foliageLight?: boolean|object }} [opts]
+ * @param {{ groundAt?: (x: number, z: number) => number, colliders?: any, seed?: number, rules?: any[], mix?: object, foliageLight?: boolean|object, dense?: boolean|{ start: number, end: number } }} [opts]
  *   groundAt(x, z): the ground height under a tree (default 0). foliageLight (default false): applyFoliageLighting
- *   (VegMaterials.js) on the leaves and impostors: true or its options
+ *   (VegMaterials.js) on the leaves and impostors: true or its options. dense (default VegetationDefaults.dense, true):
+ *   the dense near level of the broadleaf species within DENSE_TREE_FADE.end (or { start, end }) m of the camera:
+ *   twig cards with leaf normals, DENSE_VARIANTS seeded variants per species (neighbouring trees differ); false = the
+ *   near model all the way in, as before
  * @returns {TreeMeshes}
  */
-export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = null, seed = 1, rules = [], mix = null, foliageLight = false } = {}) {
+export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = null, seed = 1, rules = [], mix = null, foliageLight = false, dense = VegetationDefaults.dense } = {}) {
   const n = Math.min(placements.length, MAX_TREES);
   if (!n) return { group: null, count: 0, update() {} };
   const t0 = (globalThis.performance || Date).now();
@@ -238,14 +255,21 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
   // ---------------------------------------------------------- GPU resources
   const atlas = makeVegAtlas(seed + 3);
   const U = { uTime: { value: 0 }, uViewPos: { value: new THREE.Vector3(0, -1e6, 0) } };
+  // dense near level: which species have one, and the band where it hands over to the near model
+  const DF = dense ? { ...DENSE_TREE_FADE, ...(typeof dense === 'object' ? dense : {}) } : null;
+  const denseModels = DF ? SPECIES.map((sp, si) => (counts[si] ? getDenseVegModels(sp) : null)) : [];
+  const hasDense = denseModels.some(Boolean);
   const treeMat = createVegMaterial(atlas.texture, U, { ...TREE_FADE, wind: 1, drop: 0.1 });
+  // species with a dense level fade their near model IN over its band; the others (palm, pine) keep theirs up close
+  // (the same shader: only uFade2 differs, so no new program; each species is its own InstancedMesh, so no new draw)
+  const treeMatIn = hasDense ? createVegMaterial(atlas.texture, U, { ...TREE_FADE, wind: 1, drop: 0.1, inStart: DF.start, inEnd: DF.end }) : treeMat;
   const shrubMat = createVegMaterial(atlas.texture, U, { ...SHRUB_FADE, wind: 1, drop: 0.12 });
   const grassMat = createVegMaterial(atlas.texture, U, { ...GRASS_FADE, wind: 1, drop: 0 });
-  for (const m of [treeMat, shrubMat, grassMat]) applyFoliageLighting(m, foliageLight);
+  for (const m of new Set([treeMat, treeMatIn, shrubMat, grassMat])) applyFoliageLighting(m, foliageLight);
   const group = new THREE.Group(); group.name = 'trees';
 
-  const mkNear = (name, mat, cap, shadow) => {
-    const src = models[name].geo, g = new THREE.BufferGeometry();
+  const mkNear = (name, mat, cap, shadow, src = models[name].geo) => {
+    const g = new THREE.BufferGeometry();
     for (const a of ['position', 'normal', 'uv', 'color', 'veg']) g.setAttribute(a, src.getAttribute(a));
     g.setIndex(src.getIndex());
     const tint = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, cap) * 4), 4);
@@ -261,7 +285,23 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
     group.add(mesh);
     return { mesh, tint, mat: mesh.instanceMatrix.array, tin: tint.array };
   };
-  const near = SPECIES.map((name, i) => mkNear(name, treeMat, counts[i], true));
+  const near = SPECIES.map((name, i) => mkNear(name, denseModels[i] ? treeMatIn : treeMat, counts[i], true));
+  // dense level: one instanced mesh per species and variant (instance i takes variant i % DENSE_VARIANTS: trees along a
+  // street alternate), its own atlas (twig cards + leaf normal map) and material
+  let denseAtlas = null, denseMat = null, denseNear = [];
+  if (hasDense) {
+    denseAtlas = makeVegDenseAtlas(seed + 5);
+    denseMat = createVegMaterial(atlas.texture, U, { start: DF.start, end: DF.end, wind: 1, drop: 0 }, { map: denseAtlas.texture, normal: denseAtlas.normal });
+    applyFoliageLighting(denseMat, foliageLight);
+    const vc = new Int32Array(SPECIES.length * DENSE_VARIANTS);
+    for (let i = 0; i < n; i++) vc[SP[i] * DENSE_VARIANTS + (i % DENSE_VARIANTS)]++;
+    denseNear = SPECIES.map((name, si) => (denseModels[si] ? denseModels[si].map((m, v) => {
+      const o = mkNear(name, denseMat, vc[si * DENSE_VARIANTS + v], true, m.geo);
+      o.mesh.name = `veg-${name}-dense${v}`;
+      return o;
+    }) : null));
+    stats.dense = { fade: [DF.start, DF.end], variants: DENSE_VARIANTS, trisPerModel: Object.fromEntries(SPECIES.map((sp, si) => [sp, denseModels[si] ? denseModels[si].map((m) => m.tris) : null]).filter((e) => e[1])) };
+  }
   const shrubMesh = nSh ? mkNear('shrub', shrubMat, nSh, true) : null;
   const grassMesh = nGr ? mkNear('grass', grassMat, nGr, false) : null;
 
@@ -307,14 +347,14 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
     stats.impostors = true;
   } else {
     // no impostors: keep near models out to a longer range instead
-    treeMat.userData.uFade.value.set(380, 420, 1, 0.1);
+    for (const m of new Set([treeMat, treeMatIn])) m.userData.uFade.value.set(380, 420, 1, 0.1);
   }
   const treeFadeEnd = baked ? TREE_FADE.end : 420;
 
   // ---------------------------------------------------------- near-set partitioning
-  const last = new THREE.Vector3(Infinity, 0, 0);
+  const last = new THREE.Vector3(Infinity, 0, 0), lastD = new THREE.Vector3(Infinity, 0, 0);
   let sinceRepart = 1e9;
-  const cnt = new Int32Array(SPECIES.length);
+  const cnt = new Int32Array(SPECIES.length), cntD = new Int32Array(SPECIES.length * DENSE_VARIANTS);
   const flush = (o, c, cx, cy, cz, rad) => {
     o.mesh.count = c; o.mesh.visible = c > 0;
     o.mesh.instanceMatrix.clearUpdateRanges(); o.mesh.instanceMatrix.addUpdateRange(0, Math.max(1, c) * 16); o.mesh.instanceMatrix.needsUpdate = true;
@@ -352,6 +392,27 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
     last.set(cx, cy, cz);
     sinceRepart = 0;
   }
+  // the dense level's instances: within its fade end plus the camera travel before the next re-partition
+  function repartitionDense(cx, cy, cz) {
+    const R2 = (DF.end + DENSE_REPART + 4) ** 2;
+    cntD.fill(0);
+    for (let i = 0; i < n; i++) {
+      const row = denseNear[SP[i]];
+      if (!row) continue;
+      const dx = X[i] - cx, dy = Y[i] - cy, dz = Z[i] - cz;
+      if (dx * dx + dy * dy + dz * dz > R2) continue;
+      const v = i % DENSE_VARIANTS, o = row[v], k = cntD[SP[i] * DENSE_VARIANTS + v]++;
+      const s = i * 16, t = k * 16, dst = o.mat;
+      for (let j = 0; j < 16; j++) dst[t + j] = M[s + j];
+      const s4 = i * 4, t4 = k * 4, tn = o.tin;
+      tn[t4] = TN[s4]; tn[t4 + 1] = TN[s4 + 1]; tn[t4 + 2] = TN[s4 + 2]; tn[t4 + 3] = TN[s4 + 3];
+    }
+    for (let si = 0; si < SPECIES.length; si++) {
+      const row = denseNear[si];
+      if (row) for (let v = 0; v < row.length; v++) flush(row[v], cntD[si * DENSE_VARIANTS + v], cx, cy, cz, DF.end + DENSE_REPART + 30);
+    }
+    lastD.set(cx, cy, cz);
+  }
 
   function update(dt, camPos, darkness, time) {
     U.uTime.value = Number.isFinite(time) ? time : U.uTime.value + (dt || 0);
@@ -360,13 +421,15 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
     sinceRepart += dt || 0;
     const d2 = last.distanceToSquared(camPos);
     if (d2 > REPART_DIST * REPART_DIST && (sinceRepart > 0.1 || d2 > 60 * 60)) repartition(camPos.x, camPos.y, camPos.z);
+    if (hasDense && lastD.distanceToSquared(camPos) > DENSE_REPART * DENSE_REPART) repartitionDense(camPos.x, camPos.y, camPos.z);
   }
 
   stats.buildMs = Math.round(performance.now() - t0);
   console.info('[trees]', n, 'trees', stats);
   return {
     group, count: n, stats, update,
-    /** debug: current near-instance counts per species */
+    /** debug: current near-instance counts per species (and per species of the dense level, all variants) */
     get nearCounts() { return Object.fromEntries(SPECIES.map((s, i) => [s, near[i].mesh.count])); },
+    get denseCounts() { return Object.fromEntries(SPECIES.map((s, i) => [s, denseNear[i] ? denseNear[i].reduce((a, o) => a + o.mesh.count, 0) : 0])); },
   };
 }

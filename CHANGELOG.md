@@ -1,6 +1,127 @@
 # Changelog
 
 ## Unreleased
+- Street kit in the engine (`world/StreetKit.js`, `buildStreetKit`): Night NYC's set-in and street-side kit for every
+  MapWorld city, by city style (`nyc`, `atlanta`, `miami`): manhole covers in patch rings, valve boxes, catch-basin
+  grates before the corners, road plates, vault doors and hatches, tree pits or beds (Atlanta: mulch beds in a granite
+  curb, no grates; Miami: shell and soil pits), scanned hydrants, cans, bag piles, barriers and controller boxes, and
+  contact shadows under them, the kept furniture and the parked cars. One BatchedMesh and one instanced shadow mesh,
+  streamed in 64 m cells round the camera; the baked atlas comes by URL (the NYC kit), procedural insets without it.
+  Atlanta and Miami switch it on (nyc-night keeps its own). The engine furniture is textured: every type maps into a
+  shared trim atlas built in code (painted steel with chips, galvanised spangle, cast iron and rust, wood, timber,
+  concrete, aluminium, powder coat), with a grime band at the foot, and the most visible pieces got real edges
+  (rounded slats and scrolled cast ends on the bench, a slatted can, flange bolts and chains on the hydrant, bevelled
+  mailbox and news box, lamp base plates); a new `lantern` pedestrian lamp. Props: `streets.treeSpacing` /
+  `streets.pedLights` (Atlanta SPI-1: trees at most 30 ft apart, lanterns at most 60 ft apart between them), OSM
+  hydrants and bus stops first when the map has them, `hideFurniture` / `hideDecals`, and with street styles
+  `onRamp`: furniture, trees and the kit keep off the kerb ramps and tactile pads; `makeLoosePropGeometry` gives
+  Miami's crates and boxes real geometry. No GPU frame time measured.
+- Buildings: an opt-in facade grammar for the generic builder (`buildings.style.grammar`, on in atlanta-drive): a ground
+  floor of its own height (4.2 to 5.5 m behind shops and offices) with the window layer restarting above it, a base
+  zone in stone / precast with a water table, a top zone on 6+ floors (new ATTIC and LOUVRE window layers) under a
+  frieze, solid corner piers and wider piers on long walls; windows that differ (flats, offices and store rooms behind
+  the glass, blinds, roller shades, curtains, glazing bars, a lamp colour per building); in the near level sash frames,
+  rails, air conditioners, raised sashes and boarded windows in the one instanced window draw; more roof plant. Off,
+  every byte is as before; `test/building-grammar.mjs` checks it on.
+- Streets as rich as Night NYC's in every MapWorld city (opt-in `street` option, `world/StreetStyle.js`; on in
+  atlanta-drive and miami-drive, `?street=0` for the old street): asphalt in several ages and scales, a crack network
+  partly tar-sealed, alligator cracking, joints, oil, polished tracks, a concrete gutter pan or a grime band with
+  litter, chipped paint; sidewalks in street-aligned flags (Atlanta, with a brick band behind the kerb) or pavers
+  (Miami); a battered kerb with a rounded arris, joints and curb-opening inlet throats; crosswalks where OSM puts them
+  and in its style (Atlanta: 1064 of 1766 junction arms mapped, mostly ladder), mid-block crossings, ramps and tactile
+  pads only where OSM maps a crossing; junction boxes sit 12 mm below their arms, so crossing ribbons no longer
+  z-fight over each other's crosswalks (the broken, stair-stepped bars). `tools/bake-map.mjs` bakes crossings,
+  kerbs, tactile paving, entrances, shops / amenities / offices / tourism and the year built (`sd`); Atlanta re-baked
+  from the same Overpass cache (buildings and roads unchanged, +122 KB). `world.entrances`, `world.pois`.
+- People: re-baked from the Rocketbox sources with their normal maps and a roughness from the specular maps (one packed
+  JPEG; OpenGL green, checked), the face at 4x the texels (body and head at 1024 px each), the eye, eyelid and jaw
+  bones kept; 14 more avatars (business, police, a construction worker, older people; 22, 20.6 MB with two shared
+  clip libraries of 15 clips each). `PersonFace` (blinks, saccades, head and eye look-at, a talking jaw), `personClips`,
+  `finishPerson({ hair: 'hash' })`, eye catchlights. The sidewalk crowd (nyc-night, atlanta-drive): walk styles and
+  paces, stops, waiting at the kerb, texting and calls with a lit phone, pairs talking, smooth turns at block ends,
+  walkers keep 0.6 m apart and pass side by side, glances at the car; mixer rates by distance and visibility, sun
+  shadows within 30 m, more avatars loaded after the start.
+- Ground, cars and trees in more detail: the five Poly Haven sets the shore and natural-ground shader always read
+  (rock_boulder_dry, withered_grass, aerial_grass_rock, rocky_terrain_02, concrete_wall_008) now ship in
+  `nyc/textures(-512)/` and `miami/textures/` (islands, rock banks, rip-rap and seawalls drew a one-colour noise
+  stand-in), with the facade roles `wood_siding` and `roof_slate` in nyc's sets; `antiTile` (render) hex-tiles the
+  starters' grass and asphalt and the natural ground (no 2 m / 15 m grid) with a close-range detail normal; every
+  vehicle level carries baked per-vertex AO (arches, underside, cabin, gaps; `ao: false` keeps the old LOD 0 / 1
+  bytes); near broadleaf trees draw a dense level (~520 twig cards of 0.9-1.2 m with leaf normals, three variants per
+  species) within 56 m; the desktop mid traffic ring reaches 80 m in atlanta-drive and nyc-night.
+- World: the street level as geometry (`storefronts` plugin, `world/Storefronts.js` + `world/Signage.js`): shop fronts
+  with their signs (invented names by category, or the map's real names), shutters, empty shops, service and dock
+  doors, lobbies with canopies, entry doors, wall lamps and clutter on every street wall of the engine-built buildings,
+  streamed round the camera (220 m, phones 150 m) as one mesh per tile; shops at map POIs and lobbies at main entrances
+  where the map has them; at night the nearest lit fronts light the sidewalk. On in atlanta-drive (`?nostorefronts` for
+  the old boards) and in miami-drive's `?bld=engine`; `test/storefronts.mjs`.
+- New `enableWallDetail` (world, `src/world/WallDetail.js`): an opt-in chained patch on the facade materials. Walls:
+  the ambient follows the normal maps, scan contrast, tone at two scales, drip runs from the floor lines, streaks
+  under sills, rain runs, repointing, rising damp, soot, anti-tiling of the wall scans (Quilez's two-fetch method).
+  Glass: the block across the street (wall, windows, lit rooms, the street) below its roofline, the low sun's glow
+  above. Flat roofs: white / black / grey membranes or gravel, seams, laps, walkway pads, drains with ponding stains.
+  Dusk: lit floors in runs, a cast per building, a brighter top far away. Mobile: no anti-tiling, contrast or sill
+  streaks. On in atlanta-drive (with `enableFacadeDetail`) and miami-drive's engine-built facades; `?nowalldetail`.
+  `test/wall-detail.mjs`. No GPU frame time measured.
+- Graphics balance: the light sources carry the picture. Measured first (software GL, 1280x720, one effect off at a
+  time on nyc-night): screen-space reflections changed the frame by 0.2 to 0.5 of 255, the volumetric pass by 0.16
+  to 1.6, bloom by under 0.1, the wet street by 4.5: the costly passes ran with almost nothing bright to work on,
+  under a haze that put a fifth of the sky's colour on everything past 50 m. Now, in the open look:
+  - nyc-night: signs 2.2x, lit windows 1.8x, sign light 2x, lamp pools 1.5x, bloom at threshold 1.0 / strength 0.6
+    (was 1.8 / 0.34), half the haze and mist, contrast 0.3 (was 0.24), a black floor of 40 % of the old one (the phone
+    tier's exposure 2.05, was 1.65: it has no reflections or clustered sign light to lift its street), a wet
+    film whose gloss varies (tyre lanes and patches that drain last are glossy, the rest is duller), a drizzle that
+    shows in the light of the five nearest lamps and the headlights, and no volumetric pass (`?volumetric=1` puts it
+    back). A review pose `drive` (`?lookposes=1`) frames the played view.
+  - miami-drive: saturation 1.04 (was 0.93), contrast +0.12 (was +0.02), bloom at threshold 1.4 / strength 0.45 (was
+    4.5 / 0.2), the haze floor 0.0013 (was 0.0022), a softer shoulder and less grey in the darks of the LUT, a lower
+    black floor. Its speed-gated motion blur stays.
+  - The smoke test's look gate holds the new frames (`test/browser/playwright.config.mjs` has the measured ranges).
+- Natural daylight by default. On open level ground a shadow was 35 % as bright as the sunlit ground at noon, 39 %
+  mid-afternoon and 62 % at golden hour (68 % in starter-drive, which also had `lowSunEnv` on): the sky fill was about
+  twice what a clear sky gives against the sun. `DEFAULT_LOOKS` (Atmosphere) now measures 23 %, 26 % and 41 % with the
+  lit side as bright as before (`sun`
+  1.17 to 1.5, `env` 0.55 to 0.6 from 9 degrees of sun up; 3 degrees: 1.2 / 0.8). The keys at and below the horizon
+  are unchanged, so the dusk and night demos are not affected.
+- New `AirParticles` (render): what floats around the camera, in one draw call with no CPU work per particle (a box
+  of particles wraps around the camera in the vertex shader). Presets `motes`, `pollen`, `leaves`, `drizzle`, `rain`,
+  `snow`, `embers`, `fireflies`; lit by the sun's colour with a lobe toward the sun, the sky's ambient and up to six
+  point lights (`setLights`), so rain shows in a lamp's light; a particle smaller than `minPixels` is drawn that size
+  and dimmed. `test/air-particles.mjs`. In the starters (pollen, fireflies), nyc-night (drizzle) and atlanta-drive.
+- Buildings can be described. New `world/BuildingDescriptors.js` and `world/BuildingForms.js`: a city ships a
+  `landmarks.json` beside its `city.json` saying what a building is (archetype, floors and height, plan, podium,
+  setbacks, taper, facade system / material / colours, crown, ground floor, night lighting and sign), matched to the
+  baked footprints by point or name, and the builder makes that building: `new MapWorld({ buildings: { landmarks: url,
+  infer: true } })` (result in `world.described`). `infer` deduces a descriptor for the rest from the map's tags
+  (parking decks, churches, hotels, hospitals, civic buildings, stadiums, arenas, warehouses, towers with a top).
+  Sixteen archetypes including a Ferris wheel; a building without a descriptor is built byte-identical to before
+  (`test/building-descriptors.mjs` pins it). `samples/dev/buildings.html` is the test bed. `tools/bake-map.mjs` gained
+  `--ids` (OSM ids for `match.osm`) and `--keep-outlines` (a building mapped with only a detail part keeps its body).
+- New demo `samples/atlanta-drive/`: downtown Atlanta at golden hour, built from data. The map is baked OpenStreetMap
+  (2.8 km around 33.7606, -84.3905: 2028 buildings); `samples/public/atlanta/map/landmarks.json` describes 129 of
+  them (30 with facts read from public pages, 99 with a lighter, mostly deduced descriptor; every entry says which);
+  the rest are inferred. Street trees, traffic, the new people on the sidewalks, pollen in the low sun, a bounce fill
+  in the shade; no screen-space reflections (a dry city has nothing for them). Poses `peachtree`, `park`, `skyline`,
+  `capitol`, `drive`. In `npm run smoke`.
+- MapWorld: a baked map without coastline rings (an inland city) is all land (`world.inland`). Its open ground is
+  built-up paving with the context ring's block pattern beyond the baked square (it was bare earth: the land classes
+  the ground material reads were only baked for a coast), and it gets the low context ring of buildings around the
+  square as a coastal map does. Maps with land rings are unchanged.
+- Pedestrians (`samples/nyc-night/pedestrians.js`, also used by atlanta-drive): a person is placed among the sidewalk
+  lines near the player. Forty random picks over a district-wide set of lines almost never landed near, so on a large
+  map everyone was put somewhere else in the city every frame.
+- Starters: the ground planes are segmented (a 6 km quad of two triangles lost depth precision under a software
+  rasteriser and drew over the road); starter-drive heads toward the low sun (`sun: { azimuthStart: 180 }`), with a
+  lighter road, matt grass, less haze and light shafts at 0.4; starter-walk has less haze.
+- People read as people. The walker of `samples/starter-walk/` and the pedestrians' sources are eight textured, clothed
+  adults (`samples/public/people/`, 0.57 to 0.82 MB, 6.7k to 9.3k triangles, 53 joints, 1 or 2 draw calls, `Idle` /
+  `Walk` / `Run`), baked by the new `tools/bake-people.mjs` from the Microsoft Rocketbox Avatar Library (MIT: the
+  licence text ships next to the files). New `world/People.js`: `finishPerson` (fit to a height, smooth normals and a
+  one-mesh merge for low-poly characters, a wrap / rim light so a figure catches lamp light and separates from a dark
+  street, cloth colours per person through a baked vertex mask, culling bounds), `personVariety`, `clothMatrix` and
+  `ContactShadows` (soft shadows under a crowd's feet in one draw call). The starter's blend tree is synced and its
+  points are the speeds the cycles were made for. `test/people.mjs` holds the module, the baker's image code and the
+  baked files' budget.
 - The Miami car no longer spins when a steer key is held through a fast bend. At the limit the tyre model was neutral
   (the force is linear in the load), so holding A or D at 60 km/h or faster, throttle held or lifted, swung the tail
   round within 2 s (84 degrees of sideslip at 100 km/h). A new spec field `rearGrip` (VehicleController, default 1, so

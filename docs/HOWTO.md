@@ -24,6 +24,7 @@ Contents: [Engine and quality tiers](#engine-and-quality-tiers) · [Start withou
 [A textured mesh from a texture set](#a-textured-mesh-from-a-texture-set) · [HUD text](#hud-text) ·
 [Loading, a start screen and pause](#loading-a-start-screen-and-pause) ·
 [Play a sound](#play-a-sound) · [Vehicle sound](#vehicle-sound) · [Car sounds](#car-sounds) · [GPU particles](#gpu-particles) ·
+[Things in the air](#things-in-the-air) ·
 [Static and loose physics bodies](#static-and-loose-physics-bodies) ·
 [A small track without the world layer](#a-small-track-without-the-world-layer) ·
 [Add a sample page](#add-a-sample-page) · [Test a page headlessly](#test-a-page-headlessly)
@@ -165,24 +166,25 @@ update(dt, alpha) {
 
 ## Load a GLB and play its clips
 
-Imports: `Assets` (core), `registerRenderLoaders` (render), `AnimationController` (anim). `assets.get()` returns
-`{ scene, animations, instantiate() }`; `instantiate()` returns an Object3D (a skinning-safe clone).
+Imports: `Assets` (core), `registerRenderLoaders` (render), `AnimationController` (anim), `finishPerson` (world).
+`assets.get()` returns `{ scene, animations, instantiate() }`; `instantiate()` returns an Object3D (a skinning-safe
+clone). `finishPerson(model, { height })` (world/People.js) fits the model to a height with its feet at y = 0 and
+lights it as a clothed figure; without it, fit a skinned model yourself with `model.updateMatrixWorld(true)` before
+`new THREE.Box3().setFromObject(model)` (the bones first, or the bounds are wrong).
 
 <!-- from: samples/starter-walk/main.js#glb-load -->
 ```js
-const assets = new Assets({ base: `${BASE}nyc/models/` });
+const assets = new Assets({ base: `${BASE}people/` });
 registerRenderLoaders(assets, renderer);
-assets.add('hero', { type: 'gltf', url: 'ManInSuit.glb' });
+assets.add('hero', { type: 'gltf', url: 'man-grey-jacket.glb' });
 engine.addSystem(assets.system(), 'assets');
 await engine.load((p, label) => shell.setProgress(0.3 + 0.6 * p, label));
 /** @type {import('@vibe/engine/render').GltfAsset} */
 const gltf = assets.get('hero');
 const model = gltf.instantiate(); // an Object3D (a skinning-safe clone)
-// this GLB (converted from FBX) has metalness 0.4 on cloth, skin and hair: the hair mirrored the sky as a grey patch
-model.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; Object.assign(o.material, { metalness: 0, roughness: 0.75 }); } });
-model.updateMatrixWorld(true); // bones too: the skinned bounds below read them
-const box = new THREE.Box3().setFromObject(model), k = 1.8 / (box.max.y - box.min.y); // fit to 1.8 m, feet at y = 0
-model.scale.multiplyScalar(k); model.position.y = -box.min.y * k;
+// world/People.js: fit to 1.8 m with the feet at y = 0, cast shadows, and light the figure as cloth and skin (light
+// wraps past the terminator, a soft rim against the dusk); a low-poly model also gets smooth normals here
+finishPerson(model, { height: 1.8, hair: S.postfx.aa === 'taa' ? 'hash' : 'test' }); // soft hair edges under TAA
 model.rotation.y = Math.PI; // this GLB faces +Z; the engine's forward is -Z
 const player = new THREE.Group().add(model); // the game moves and turns this group
 scene.add(player);
@@ -192,20 +194,29 @@ scene.add(blob);
 ```
 
 `BASE` is `import.meta.env.BASE_URL`. Clip names are the GLB's own and must match exactly; a wrong name throws and lists
-the names the file has. The Quaternius characters in `samples/public/nyc/models/` use `HumanArmature|Man_Idle`,
-`HumanArmature|Man_Walk`, `HumanArmature|Man_Run`.
+the names the file has. The people in `samples/public/people/` (eight clothed adults, MIT: see its CREDITS.md) all
+have `Idle`, `Walk` and `Run`; the low-poly Quaternius characters in `samples/public/nyc/models/` prefix the armature:
+`HumanArmature|Man_Idle`, `HumanArmature|Man_Walk`, `HumanArmature|Man_Run`.
 
 <!-- from: samples/starter-walk/main.js#glb-anim -->
 ```js
-// states name clips by string (the GLB's names; a wrong name throws and lists the right ones); the tree blends by speed
+// states name clips by string (the GLB's names; a wrong name throws and lists the right ones); the tree blends by speed.
+// The points are the ground speeds the cycles were made for (this walk covers 1.35 m/s), so the feet do not slide
 const anim = new AnimationController(model, gltf.animations, {
-  states: { idle: { clip: 'HumanArmature|Man_Idle' }, walk: { clip: 'HumanArmature|Man_Walk' }, run: { clip: 'HumanArmature|Man_Run' } },
-  trees: { move: { type: '1d', param: 'speed', points: [{ at: 0, state: 'idle' }, { at: 2, state: 'walk' }, { at: 5.5, state: 'run' }] } },
+  states: { idle: { clip: 'Idle' }, walk: { clip: 'Walk' }, run: { clip: 'Run' } },
+  trees: { move: { type: '1d', param: 'speed', sync: true, points: [{ at: 0, state: 'idle' }, { at: 1.35, state: 'walk' }, { at: 5.5, state: 'run' }] } },
 });
 anim.play('move');
 ```
 
-Per frame: `anim.setParam('speed', cc.speed).update(dt)`.
+Per frame: `anim.setParam('speed', cc.speed).update(dt)`. `sync: true` keeps the walk and the run in step while they
+blend. Put each point at the ground speed its cycle was made for and the feet do not slide: a baked person carries
+those speeds (`gltf.scene.userData.person.speed`, m/s per clip at the file's height).
+
+For a crowd, give every clone its own look and one shared set of contact shadows (world/People.js; the working
+example is `samples/nyc-night/pedestrians.js`): `finishPerson(model, { height, build, clothes })` with
+`personVariety(rand)` for the three values, then `new ContactShadows({ parent: scene, max })`, `shadows.add(holder,
+model)` per person and `shadows.update((x, z) => groundHeight)` every frame after the mixers.
 
 ## Drive a car
 
@@ -707,6 +718,22 @@ engine.addSystem({
 }, 'dust');
 ```
 
+## Things in the air
+
+`AirParticles` (render): dust motes, pollen, leaves, drizzle, rain, snow, embers or fireflies around the camera, in one
+draw call with no work per particle on the CPU (a box of particles wraps around the camera). They are lit, not
+textured: the sun's colour with a lobe toward the sun, the sky's ambient, and up to six point lights you pass, so rain
+shows in a lamp's light. `budget` takes the tier's `effects.particles`.
+
+<!-- from: samples/starter-drive/main.js#air -->
+```js
+const air = new AirParticles({ preset: 'pollen', atmosphere, budget: S.effects.particles }); scene.add(air.mesh); // seeds and dust in the low sun
+```
+
+Per frame, after the camera moved: `air.update(dt, camera)`. Lamps: `new AirParticles({ preset: 'drizzle', lights: 6 })`
+and `air.setLights([{ position: [x, y, z], color: 0xffb070, intensity: 26, range: 14 }])` with the lamps nearest the
+camera (`samples/nyc-night/main.js`). The presets are `AIR_PRESETS`; every value in one can be overridden.
+
 ## Static and loose physics bodies
 
 `PhysicsWorld`, `DynamicsWorld`, `attachToPhysicsWorld`, `boxShape`, `sphereShape` (physics). Static boxes take a
@@ -784,7 +811,7 @@ browser tests can tell when it is ready:
 
 <!-- from: samples/starter-walk/main.js#page-contract -->
 ```js
-window.__sample = Object.assign(createBenchHarness(engine, { name: 'starter-walk', quality: Q }), { cc, anim, shell, audio }).setReady();
+window.__sample = Object.assign(createBenchHarness(engine, { name: 'starter-walk', quality: Q }), { cc, anim, shell, audio, atmosphere, postfx, air }).setReady();
 ```
 
 `quality: Q` (optional) puts the resolved tier on the harness (`window.__sample.quality`) for the tests.

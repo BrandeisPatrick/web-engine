@@ -286,3 +286,53 @@ const parkPaths: CoverPath[] = park.paths;
 applyPatches(wallMat, [groundCover({ paths: parkPaths, scale: 1, amount: 1 })]);
 const paint: THREE.Mesh = paintedLines([{ x: 0, from: 0, to: -40, dash: [3, 9] }]); void paint;
 const coverMax: number = COVER_MAX_SEGMENTS + park.counts.trees + road.counts.posts; void coverMax;
+
+// per-building descriptors (a city's landmarks.json): matching, inference, the builder's opt-in, the vertex info packers
+import { applyBuildingDescriptors, validateLandmarks, resolveDescriptor, inferDescriptor, signRuns, planRing, packGrid, packSurf, rgb555, tintFor, BuildingBuilder, ARCHETYPES, CROWN_TYPES } from '@vibe/engine/world';
+const landmarks = { v: 1, city: 'atlanta', buildings: [{ match: { name: 'Westin Peachtree Plaza', at: [-84.3877, 33.7595] }, archetype: 'cylinder-tower', height: 220, night: { sign: { text: 'WESTIN', color: '#ffffff' } } }] };
+const cityData = { center: { lat: 33.75, lon: -84.39 }, buildings: [{ p: [[0, 0], [30, 0], [30, 30], [0, 30]], h: 200, n: 'Westin Peachtree Plaza' }] };
+validateLandmarks(landmarks);
+const matchRes = applyBuildingDescriptors(cityData, landmarks, { offset: { x: 0, z: 0 } });
+const matchedN: number = matchRes.matched + matchRes.suppressed + matchRes.unmatched.length; void matchedN;
+const describing = new BuildingBuilder({ minX: -100, maxX: 100, minZ: -100, maxZ: 100 }, { infer: true });
+const fpDesc = describing.footprint(cityData.buildings[0]);
+void inferDescriptor(cityData.buildings[0], fpDesc!); void resolveDescriptor({ archetype: 'stone-tower' });
+const runW: number = signRuns('WESTIN').w + planRing(cityData.buildings[0].p, { plan: 'octagon' }, 900).length; void runW;
+const packed: number = packGrid({ pier: 0.3, span: 0.4, emph: 2, kind: 0, lit: 0.3 }) + packSurf({ metal: 1, rough: 0.3, glow: 2, pat: 1 }) + rgb555([1, 0.7, 0.2]) + tintFor([0.6, 0.4, 0.3])[0]; void packed;
+const archetypeNames: string[] = [...ARCHETYPES, ...CROWN_TYPES]; void archetypeNames;
+const worldWithLandmarks = new MapWorld({ scene: engine.scene, renderer: engine.renderer, buildings: { landmarks, infer: true } }); void worldWithLandmarks;
+// people: finish a rigged character, per-person variety, contact shadows under a crowd
+import { finishPerson, personLight, personVariety, clothMatrix, smoothNormals, mergePersonParts, ContactShadows, DEFAULT_PERSON_LIGHT, personClips, PersonFace, BLINK_OFFSET, type FinishPersonOptions } from '@vibe/engine/world';
+const personModel = new THREE.Group();
+const personLook = personVariety(Math.random);
+const personOpts: FinishPersonOptions = { height: 1.76 * personLook.height, build: personLook.build, clothes: personLook.clothes, light: { rim: 1.2 }, smooth: 'auto', cull: true, hair: 'hash' };
+const person = finishPerson(personModel, personOpts);
+const personHeight: number = person.height + person.materials.length + person.meshes.length; void personHeight;
+const personU = personLight(new THREE.MeshStandardMaterial(), { wrap: DEFAULT_PERSON_LIGHT.wrap }, { mask: false });
+if (personU) personU.uPeople.value.x = 0.5;
+const clothM: THREE.Matrix3 = clothMatrix({ hue: 0.4, sat: 0.8, tint: 0xb9bcc4 }); void clothM;
+const smoothed: number = smoothNormals(new THREE.BoxGeometry(1, 1, 1), 1.15, false); void smoothed;
+const mergedParts: THREE.SkinnedMesh[] = mergePersonParts(personModel, { Shirt: 0x334455 }); void mergedParts;
+const personShadows = new ContactShadows({ parent: engine.scene, max: 16, opacity: 0.8 });
+const personSlot: number = personShadows.add(personModel, person.model, { radius: 0.6 });
+personShadows.update((x, z) => x * 0 + z * 0);
+personShadows.update(0, { x: 0, z: 0 });
+personShadows.opacity = 0.5;
+// people: the shared clip library fitted to a person, a face that lives
+const fittedClips: THREE.AnimationClip[] = personClips({ scene: personModel }, { scene: new THREE.Group(), animations: [] }); void fittedClips;
+const personFace = new PersonFace(person.model, { rand: Math.random, blink: true });
+personFace.update(1 / 60, new THREE.Vector3(0, 1.6, -3), { talk: 0.5 }).update(1 / 60, null);
+personFace.rest();
+const blinkDrop: number = BLINK_OFFSET.top[0] + personFace.yaw + personFace.blink; void blinkDrop;
+const personU2 = personLight(new THREE.MeshStandardMaterial(), true, { mask: true, normalRoughness: true }); void personU2;
+personShadows.remove(personSlot);
+personShadows.dispose();
+
+// the street kit and the textured furniture (world/StreetKit.js, world/Furniture.js)
+import { buildStreetKit, STREETKIT_STYLES, getFurnitureAtlas, makeLoosePropGeometry, FurnBuilder, type StreetKitHandle } from '@vibe/engine/world';
+const kitWorld = new MapWorld({ scene: engine.scene, renderer: engine.renderer, props: { streets: { treeSpacing: { road: () => true }, pedLights: { road: /Peachtree/, style: 'lantern' } } } });
+const kitP: Promise<StreetKitHandle | null> = buildStreetKit({ world: kitWorld, scene: engine.scene, url: '/nyc/street/', desk: false, style: 'atlanta' });
+void kitP.then((kit) => { if (kit) { kit.update(engine.camera.position, true); const n: number = kit.counts.manholes; void n; if (kit.mesh) kit.mesh.visible = true; kit.dispose(); } });
+const furnAtlas: THREE.DataTexture = getFurnitureAtlas(512); void furnAtlas;
+const crateGeo: THREE.BufferGeometry = makeLoosePropGeometry('crate', 3); void crateGeo;
+const furnB = new FurnBuilder(); furnB.box(0, 0, 0, 1, 1, 1, { c: [1, 1, 1], tex: 'paint' }); void furnB.build('furniture'); void STREETKIT_STYLES.atlanta;

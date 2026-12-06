@@ -3,18 +3,25 @@
 //
 // city.json (all coordinates metres in the BAKE frame: x = east, z = SOUTH, around `center`; rings are [[x, z], ...]):
 //   { v, source, center: {lat, lon}, size, outer (land square edge, m), bounds: {minX, maxX, minZ, maxZ},
-//     buildings: [{ p: ring, hl?: holes, h, mh?, lv?, t?, r?, rh?, c?, m?, rc?, n? }],
+//     buildings: [{ p: ring, hl?: holes, h, mh?, lv?, t?, r?, rh?, c?, m?, rc?, n?, part?, id? (OSM id, bake-map --ids),
+//                   sd? (year built, OSM start_date), d? (a building descriptor: BuildingDescriptors.js, set from a
+//                   landmarks.json) }],
 //     roads: [{ p: polyline, c: class, l?: lanes, o?: oneway, w?: width, n?: name, b?: bridge, ly?: layer,
 //               x?: junction vertex indices, g?: [grounded start, grounded end], sv?: service kind }],
 //     water / land / piers / parks (k: kind) / parking / plazas: [{ p: ring, hl?: holes }],
-//     rail: [{ p, k, b?, e? }], trees / signals / lamps: [[x, z]] }
+//     rail: [{ p, k, b?, e? }], trees / signals / lamps: [[x, z]],
+//     street details (bake-map since 2026-11; older maps have none): crossings [[x, z, style, tactile]] (the node where a
+//     footway crosses a carriageway; style 0 marked / 1 none / 2 zebra / 3 ladder / 4 lines / 5 dashes / 6 surface /
+//     7 ladder:skewed, tactile 1 / 0 / -1 unknown), kerbs [[x, z, kerb, tactile]] (kerb 0 unknown / 1 lowered / 2 flush /
+//     3 raised / 4 rolled), entrances [[x, z, main]] (1 = entrance=main), pois [{ x, z, k: 'shop' | 'amenity' |
+//     'office' | 'tourism', v, n?, a? (1: an outline's centroid) }] }
 // prepareMapData() shifts everything by the spawn point (world origin = spawn) and returns the world-frame
 // bounds / outer box; the offset (bake = world + offset) is what Terrain.setOffset and plugins use.
 import { mulberry32, pointInRing } from './geom.js';
 import { roadStyle } from './RoadNetwork.js';
 
 /** Array keys of the city.json contract (missing ones are filled with []). */
-export const MAP_KEYS = ['buildings', 'roads', 'water', 'land', 'piers', 'parks', 'parking', 'plazas', 'rail', 'trees', 'signals', 'lamps'];
+export const MAP_KEYS = ['buildings', 'roads', 'water', 'land', 'piers', 'parks', 'parking', 'plazas', 'rail', 'trees', 'signals', 'lamps', 'crossings', 'kerbs', 'entrances', 'pois'];
 
 /** Base URL for default asset paths (Vite BASE_URL in the browser, '/' elsewhere). */
 export const assetBase = () => (import.meta.env && import.meta.env.BASE_URL) || '/';
@@ -55,6 +62,8 @@ export function prepareMapData(data, spawnOpts = {}) {
   data.parks.forEach(shPoly); data.parking.forEach(shPoly); data.plazas.forEach(shPoly);
   data.roads.forEach((r) => shRing(r && r.p)); data.rail.forEach((r) => shRing(r && r.p));
   data.trees.forEach(sh); data.signals.forEach(sh); data.lamps.forEach(sh);
+  data.crossings.forEach(sh); data.kerbs.forEach(sh); data.entrances.forEach(sh);
+  for (const o of data.pois) if (o) { o.x -= ox; o.z -= oz; }
   const outer = (data.outer || 9000) / 2;
   return {
     offset: { x: ox, z: oz },

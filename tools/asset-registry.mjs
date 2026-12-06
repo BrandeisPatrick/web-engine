@@ -34,6 +34,7 @@ export const IGNORE = [
   { path: 'samples/public/catalog/', reason: 'the catalogue itself (catalog.json and the thumbnails)' },
   { path: 'samples/public/miami/basis/', reason: 'Basis Universal transcoder (from three/examples/jsm/libs/basis, Apache-2.0): a runtime library for the KTX2 textures, not an asset' },
   { path: 'samples/public/miami/textures-lite/manifest.json', reason: 'phone-tier texture manifest of the Miami drive: it lists no sets (procedural layers)' },
+  { path: 'samples/public/people/LICENSE-Rocketbox.md', reason: 'the MIT licence text of the Microsoft Rocketbox Avatar Library, which must ship with the people files baked from it: not an asset' },
 ];
 
 // ------------------------------------------------------------------------------------------------ file assets
@@ -70,10 +71,10 @@ const STREET_FILES = ['street.gltf', 'street.bin', 'atlas_diff.jpg', 'atlas_nor.
   .map((f) => `samples/public/nyc/street/${f}`);
 
 const streetKit = ([key, name, meshes, pid, author]) => ({
-  id: `nyc-street-${key}`, name, category: 'prop', usedBy: ['nyc-night'], files: STREET_FILES, gltfMeshes: meshes,
+  id: `nyc-street-${key}`, name, category: 'prop', usedBy: ['nyc-night', 'atlanta-drive', 'miami-drive'], files: STREET_FILES, gltfMeshes: meshes,
   credit: { file: 'samples/public/nyc/CREDITS.md', row: `| ${pid} |`, author, licence: 'CC0 1.0', url: `https://polyhaven.com/a/${pid}` },
   tags: ['street kit', 'poly haven', 'scan', 'new york', ...meshes],
-  description: `${name} from the Night NYC drive's street kit: a Poly Haven scan merged, simplified and UV-packed into one shared atlas by samples/nyc-night/tools/bake-street.mjs (meshes ${meshes.map((m) => `'${m}'`).join(', ')}${meshes[0] === 'manhole' ? '' : ', each with a _lod1'} in street.gltf). The demo places them along its streets (streetkit.js).`,
+  description: `${name} from the Night NYC drive's street kit: a Poly Haven scan merged, simplified and UV-packed into one shared atlas by samples/nyc-night/tools/bake-street.mjs (meshes ${meshes.map((m) => `'${m}'`).join(', ')}${meshes[0] === 'manhole' ? '' : ', each with a _lod1'} in street.gltf). The demo places them along its streets (streetkit.js); the engine's buildStreetKit (src/world/StreetKit.js) loads the same kit by URL for atlanta-drive and miami-drive.`,
   snippet: `import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 const dir = ${B} + 'nyc/street/';                    // atlas512/ holds the phone atlas
@@ -193,6 +194,57 @@ scene.add(gltf.scene);`,
       preview: { az: 30, el: 10, frames: 20, result: 'gltf' },
     },
   })),
+  // the people (tools/bake-people.mjs: Microsoft Rocketbox avatars, MIT), shared by the walking starter and the demos
+  ...((LATER) => [
+    ['man-grey-jacket', 'Man in a grey jacket', 'Male_Adult_07', 'grey jacket and jeans', 'The walker of the walking starter and one of the Night NYC drive\'s pedestrians.'],
+    ['man-blazer', 'Older man in a blazer', 'Male_Adult_03', 'grey checked blazer and dark trousers', 'One of the Night NYC drive\'s pedestrians.'],
+    ['man-hooded-jacket', 'Man in a hooded jacket', 'Male_Adult_04', 'dark hooded jacket and khaki trousers', 'One of the Night NYC drive\'s pedestrians.'],
+    ['man-denim-jacket', 'Man in a denim jacket', 'Male_Adult_12', 'denim jacket and light jeans', 'One of the Night NYC drive\'s pedestrians.'],
+    ['woman-leather-jacket', 'Woman in a leather jacket', 'Female_Adult_04', 'brown leather jacket, khaki trousers and boots', 'One of the Night NYC drive\'s pedestrians.'],
+    ['woman-dark-jacket', 'Woman in a dark jacket', 'Female_Adult_07', 'dark jacket, jeans and boots', 'One of the Night NYC drive\'s pedestrians.'],
+    ['woman-blazer', 'Woman in a blazer', 'Female_Adult_09', 'beige blazer and black trousers', 'One of the Night NYC drive\'s pedestrians.'],
+    ['woman-beige-jacket', 'Woman in a beige jacket', 'Female_Adult_14', 'beige jacket, dark jeans and boots', 'One of the Night NYC drive\'s pedestrians.'],
+    ['man-navy-suit', 'Man in a navy suit', 'Business_Male_02', 'navy business suit and tie', LATER],
+    ['woman-black-suit', 'Woman in a black suit', 'Business_Female_01', 'black trouser suit', LATER],
+    ['man-grey-hoodie', 'Man in a grey hoodie', 'Male_Adult_18', 'grey hoodie and black jeans', LATER],
+    ['woman-blue-blouse', 'Woman in a blue blouse', 'Female_Adult_15', 'blue blouse, black skirt and boots', LATER],
+    ['man-hi-vis', 'Construction worker', 'Construction_Male_07', 'orange hi-vis vest, white hard hat and blue work trousers', LATER],
+    ['woman-white-sweater', 'Woman in a white sweater', 'Female_Adult_02', 'white sweater and denim skirt', LATER],
+    ['man-older-vest', 'Older man in a vest', 'Male_Adult_05', 'khaki vest and brown trousers (older, bearded)', LATER],
+    ['woman-skirt-suit', 'Woman in a skirt suit', 'Business_Female_03', 'beige skirt suit', LATER],
+    ['man-police', 'Police officer', 'Police_Male_01', 'police uniform (blue shirt, cap, duty belt)', LATER],
+    ['woman-pink-blouse', 'Woman in a pink blouse', 'Female_Adult_01', 'pink blouse and jeans', LATER],
+    ['man-grey-suit', 'Older man in a grey suit', 'Business_Male_04', 'grey business suit (older)', LATER],
+    ['woman-sports', 'Woman in sportswear', 'Sports_Female_02', 'grey sports top and black trousers', LATER],
+    ['man-older-shirt', 'Older man in a grey shirt', 'Male_Adult_14', 'grey shirt and khaki trousers (older)', LATER],
+    ['man-plaid-shirt', 'Man in a plaid shirt', 'Delivery_Male_01', 'red plaid shirt and jeans', LATER],
+  ].map(([id, name, avatar, wears, use]) => gltfModel({
+    base: 'people/', key: 'person', url: `${id}.glb`, walk: "c.name === 'Walk'",
+    rest: {
+      id: `people-${id}`, name, category: 'character', usedBy: ['nyc-night'], files: [`samples/public/people/${id}.glb`],
+      credit: { file: 'samples/public/people/CREDITS.md', row: `\`${id}.glb\``, author: 'Microsoft (Rocketbox Avatar Library)', licence: 'MIT (Copyright (c) 2020 Microsoft; keep LICENSE-Rocketbox.md with the file)', source: 'Microsoft Rocketbox Avatar Library', url: 'https://github.com/microsoft/Microsoft-Rocketbox' },
+      tags: ['character', 'person', 'pedestrian', 'rigged', 'animated', 'textured', 'glb', 'rocketbox', id.startsWith('man') ? 'man' : 'woman'],
+      facts: { avatar, clips: 'Idle, Walk (1.3 m/s), Run (5.4 to 5.8 m/s); 15 more in clips-m.glb / clips-f.glb (personClips)', maps: 'colour atlas 2048 x 1024 (body and head at 1024 px), normal + roughness 1024 x 512', face: 'eye, eyelid and jaw bones (PersonFace)', bakedWith: 'tools/bake-people.mjs' },
+      description: `Rigged, textured adult in ${wears}, baked from the Microsoft Rocketbox avatar ${avatar} (MIT) by tools/bake-people.mjs: metres, a colour atlas and a normal / roughness map, one or two draw calls, eye, eyelid and jaw bones, Idle / Walk / Run. ${use} Finish a clone with finishPerson (world/People.js) for the height, the light and per-person cloth colours; PersonFace blinks and turns the head and eyes.`,
+      preview: { az: 30, el: 10, frames: 20, result: 'gltf' },
+    },
+  })))('One of the sidewalk people of the Night NYC and Atlanta drives (loaded after the first eight).'),
+  ...['m', 'f'].map((sex) => ({
+    id: `people-clips-${sex}`, name: `People clip library (${sex === 'm' ? 'men' : 'women'})`, category: 'character', usedBy: ['nyc-night'], files: [`samples/public/people/clips-${sex}.glb`],
+    credit: { file: 'samples/public/people/CREDITS.md', row: `\`clips-${sex}.glb\``, author: 'Microsoft (Rocketbox Avatar Library)', licence: 'MIT (Copyright (c) 2020 Microsoft; keep LICENSE-Rocketbox.md with the file)', source: 'Microsoft Rocketbox Avatar Library (animations)', url: 'https://github.com/microsoft/Microsoft-Rocketbox' },
+    tags: ['animation', 'clips', 'walk', 'idle', 'talk', 'phone', 'rocketbox', sex === 'm' ? 'man' : 'woman'],
+    facts: { clips: 'WalkCasual, WalkSlow, WalkFast, WalkStroll, WalkCool, Idle2, LookAround, LookAround2, Wait, Texting, Phone, Talk, Talk2, Listen, Listen2', bakedWith: 'tools/bake-people.mjs' },
+    description: `The shared animation clips of the ${sex === 'm' ? 'men' : 'women'} among the people GLBs (the same skeleton, no mesh): five walk styles and paces, idles, waiting, looking around, texting, a phone call, talking and listening. personClips (world/People.js) fits them to a person (legs, feet on the ground); the sidewalk crowd of the demos plays them.`,
+    snippet: `import { Assets } from '@vibe/engine/core';
+import { registerRenderLoaders } from '@vibe/engine/render';
+import { personClips } from '@vibe/engine/world';
+const assets = new Assets({ base: ${B} + 'people/' });
+registerRenderLoaders(assets, renderer, { ktx2: false, meshopt: false });
+assets.add('person', { type: 'gltf', url: '${sex === 'm' ? 'man-grey-jacket' : 'woman-blazer'}.glb' }).add('clips', { type: 'gltf', url: 'clips-${sex}.glb' });
+await assets.load();
+const clips = personClips(assets.get('person'), assets.get('clips')); // AnimationClips: WalkCasual, Talk, Texting, ...`,
+    preview: { mode: 'card', label: 'Animation clips', note: '15 clips, MIT' },
+  })),
   ...STREET_KIT.map(streetKit),
   ...NYC_ENV.map(envEntry),
   ...LUTS.map(lutEntry),
@@ -216,6 +268,29 @@ const map = await loadMapData(${B} + 'nyc/map/city.json');
     snippet: `import { loadMapData } from '@vibe/engine/world';
 const map = await loadMapData(${B} + 'miami/map/city.json');`,
     preview: { mode: 'card', result: 'map', label: 'Map data', note: 'OpenStreetMap, ODbL' },
+  },
+  {
+    id: 'atlanta-map', name: 'Downtown Atlanta map', category: 'map', usedBy: ['atlanta-drive'], files: ['samples/public/atlanta/map/city.json'],
+    credit: { file: 'samples/public/atlanta/CREDITS.md', row: '`map/city.json`', author: 'OpenStreetMap contributors', licence: 'ODbL 1.0 (attribution required: "© OpenStreetMap contributors")', source: 'OpenStreetMap (Overpass API), baked by tools/bake-map.mjs', url: 'https://www.openstreetmap.org/copyright' },
+    tags: ['openstreetmap', 'osm', 'city', 'roads', 'buildings', 'atlanta', 'peachtree', 'downtown'],
+    facts: { area: '2.8 km square around 33.7606, -84.3905 (Downtown Atlanta and SoNo: the Fox Theatre to the State Capitol, the stadium to the Connector)', bakedWith: 'tools/bake-map.mjs --lat 33.7606 --lon -84.3905 --size 2800 --outer 9000 --bridge-ext 0,0 --keep-outlines 0.6' },
+    description: 'Baked OpenStreetMap data for the engine\'s MapWorld: the Atlanta drive builds downtown from it, with landmarks.json describing its known buildings.',
+    snippet: `import { loadMapData } from '@vibe/engine/world';
+const map = await loadMapData(${B} + 'atlanta/map/city.json');
+// with its landmarks: new MapWorld({ scene, renderer, data: { mapUrl: ${B} + 'atlanta/map/city.json', farlandUrl: false }, terrain: false,
+//   buildings: { landmarks: ${B} + 'atlanta/map/landmarks.json', infer: true } })`,
+    preview: { mode: 'card', result: 'map', label: 'Map data', note: 'OpenStreetMap, ODbL' },
+  },
+  {
+    id: 'atlanta-landmarks', name: 'Atlanta building descriptors', category: 'map', usedBy: ['atlanta-drive'], files: ['samples/public/atlanta/map/landmarks.json'],
+    credit: { file: 'samples/public/atlanta/CREDITS.md', row: '`map/landmarks.json`', author: 'Written for this repository', licence: 'MIT (as the repository); the facts are from the public pages CREDITS.md lists', source: 'Wikipedia articles and OpenStreetMap tags (listed in CREDITS.md), the rest deduced and marked so', url: 'https://en.wikipedia.org/wiki/<title>' },
+    tags: ['landmarks', 'descriptors', 'buildings', 'atlanta', 'skyline'],
+    facts: { buildings: '129: 30 iconic ones with facts read from public pages, 99 further named buildings with a lighter, mostly deduced descriptor (each says which)', schema: 'src/world/BuildingDescriptors.js' },
+    description: 'What 129 of downtown Atlanta\'s buildings are (height, floors, cladding and colour, plan, podium, setbacks, crown, night lighting), matched to the baked footprints by the engine\'s builder: Bank of America Plaza, the Westin\'s cylinder, 191 Peachtree, the Capitol and the rest.',
+    snippet: `import { validateLandmarks } from '@vibe/engine/world';
+const landmarks = validateLandmarks(await (await fetch(${B} + 'atlanta/map/landmarks.json')).json());
+// MapWorld applies it: buildings: { landmarks, infer: true }`,
+    preview: { mode: 'card', result: 'landmarks', label: 'Building descriptors', note: '129 buildings' },
   },
 ];
 
@@ -258,6 +333,7 @@ const FURN = {
   pathOfGold: ['Path of Gold lamp', 'street light', 'ornate trident lamp post with gold lanterns'],
   doubleGlobe: ['Double-globe promenade lamp', 'street light', 'twin-globe lamp; the crossarm runs along the kerb'],
   acorn: ['Acorn lamp', 'street light', 'plaza lamp post'],
+  lantern: ['Pedestrian lantern', 'street light', '4.4 m post-top lantern (Atlanta Type C-like), placed by the Props streets.pedLights rule'],
   mastPole: ['Signal mast pole', 'traffic signal', '7 m pole for a mast arm'],
   mastArm: ['Signal mast arm', 'traffic signal', 'unit length along +X: scale X to the span'],
   pedPole: ['Signal pedestal pole', 'traffic signal', '4.6 m pole'],
@@ -288,7 +364,7 @@ const FURN_FRAME = {
   bench: 'the seat faces -Z', shelter: 'open side towards -Z', meter: 'the front faces -Z', newsBox: 'the front faces -Z',
   mailbox: 'the front faces -Z', utilityPole: 'the crossarm runs along X', utilityPoleTx: 'the crossarm runs along X',
 };
-const GLOWS = new Set(['cobra', 'cobraRes', 'pathOfGold', 'doubleGlobe', 'acorn', 'meter', 'shelter']); // parts with night emission
+const GLOWS = new Set(['cobra', 'cobraRes', 'pathOfGold', 'doubleGlobe', 'acorn', 'lantern', 'meter', 'shelter']); // parts with night emission
 const furnitureSize = (type) => {
   const g = makeFurnitureGeometry(type);
   if (!g.boundingBox) g.computeBoundingBox();

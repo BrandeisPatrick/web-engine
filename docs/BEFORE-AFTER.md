@@ -1,6 +1,7 @@
 # Before and after
 
-What changed on screen in 1.1.0-beta.1, in 1.1.0 (the third and fourth sections), in 1.2.0 (the second) and in 1.3.0 (the first). Every image is a capture of the samples in this repository, taken in Chrome on
+What changed on screen in 1.1.0-beta.1, in 1.1.0, in 1.2.0, in 1.3.0 and since (the first section, which says how its
+pictures were taken). Every other image is a capture of the samples in this repository, taken in Chrome on
 an Apple M4 (the desktop quality tier unless noted). "Before" is the first working pass of each demo or the engine's
 earlier output; "after" is this release. The city demos' camera poses moved between the two, so the pairs show the
 same place and subject rather than the same pixel.
@@ -9,6 +10,127 @@ The work was held to a reference standard for tone (a low-key dusk frame: dark, 
 which became a gate in `npm run smoke`, and then to asset detail: materials, construction and objects that hold up
 close. On 2026-11-17 the brighter open look became the demos' default (next section) and the gate now holds that
 look. `CHANGELOG.md` has the full list.
+
+## Unreleased: asset detail where the camera looks
+
+Software-rendered like the next section (headless Chrome on SwiftShader, 1280 x 720, desktop tier, scaled to 960 here);
+"before" is the code at fc1a5ae, "after" the merged detail pass. The research came first (`docs/DESIGN-NOTES.md`,
+"Asset detail"): at eye height a viewer sees the first one to three floors, the kerb and the road, and people 2 to 40 m
+away, so the work went there. Every feature is opt-in in the engine and switched on in atlanta-drive (Miami takes the
+street style and the street kit); Night NYC keeps its own sample-side detail. No frame time was measured.
+
+### Atlanta at the kerb: street style, street kit, trees, lanterns
+
+Concrete flags scored in 5 ft squares with a brick band behind the kerb, a concrete gutter pan, a kerb with a rounded
+arris and joints, cracked and tar-sealed asphalt, tree beds, lanterns 60 ft apart between trees 30 ft apart, and the
+near trees built from twig cards.
+
+<table><tr><th>Before</th><th>After</th></tr><tr><td><img src="before-after/detail-kerb-before.jpg" alt="Atlanta across the kerb, before: a flat brown sidewalk, a thin kerb, a one-tone road"></td><td><img src="before-after/detail-kerb-after.jpg" alt="Atlanta across the kerb, after: concrete flags, a brick band, a gutter pan, a lantern, tree beds and a cracked road"></td></tr></table>
+
+<table><tr><th>Before</th><th>After</th></tr><tr><td><img src="before-after/detail-street-before.jpg" alt="An Atlanta plaza edge, before: paving that fades to one brown"></td><td><img src="before-after/detail-street-after.jpg" alt="The same place, after: scored concrete flags to the distance, tree beds, a lantern, a shop base"></td></tr></table>
+
+<table><tr><th>Before</th><th>After</th></tr><tr><td><img src="before-after/detail-sidewalk-before.jpg" alt="An Atlanta corner, before: plain paving and blob trees"></td><td><img src="before-after/detail-sidewalk-after.jpg" alt="An Atlanta corner, after: mulch tree beds in a granite edge, flags, the brick band and a ladder crosswalk"></td></tr></table>
+
+### Crossings where the map puts them
+
+Crosswalks in the style OpenStreetMap gives (Atlanta: 1,064 of 1,766 junction arms mapped, mostly ladder); junction
+boxes sit 12 mm below their arms, so the bars no longer break into stair steps where ribbons overlapped.
+
+<table><tr><th>Before</th><th>After</th></tr><tr><td><img src="before-after/detail-crossing-before.jpg" alt="A junction, before: crosswalk bars broken and stair-stepped"></td><td><img src="before-after/detail-crossing-after.jpg" alt="A junction, after: whole ladder bars, lightly worn, over cracked asphalt"></td></tr></table>
+
+### Shop fronts, lobbies and signs
+
+The storefronts plugin: pilasters, a riser, glazing bars and a room behind the glass by shop category, a fascia whose
+sign reads (the 48 map shops nearest the start by their real names), awnings, blade signs, shutters, lobbies with
+canopies; lit fronts throw light on the sidewalk at night. The old boards drew scrambled glyphs.
+
+<table><tr><th>Before</th><th>After</th></tr><tr><td><img src="before-after/detail-shop-before.jpg" alt="A shop, before: a green board of scrambled glyphs over dark glass"></td><td><img src="before-after/detail-shop-after.jpg" alt="A shop, after: a purple SOUVENIRS fascia over a lit room of shelves"></td></tr></table>
+
+<table><tr><th>Before</th><th>After</th></tr><tr><td><img src="before-after/detail-night-street-before.jpg" alt="A street at night, before: white window panels and orange glyph boards"></td><td><img src="before-after/detail-night-street-after.jpg" alt="A street at night, after: a tavern, a lobby, a shutter and lit shops along the sidewalk"></td></tr></table>
+
+### Buildings: a facade grammar, then the wall surface
+
+A ground floor of its own height, a stone or dark brick base with a water table, piers, a top zone; windows that
+differ (rooms, blinds, curtains, glazing bars, air conditioners); then weathering, drips, rising damp and anti-tiling
+on the walls, glass that mirrors the block across the street, membrane roofs. Atlanta now also loads its wall photo
+sets (it had been falling back to procedural layers).
+
+<table><tr><th>Before</th><th>After</th></tr><tr><td><img src="before-after/detail-lofts-before.jpg" alt="A brick block, before: the same window from the ground to the roof"></td><td><img src="before-after/detail-lofts-after.jpg" alt="A brick block, after: a stone base with its own windows, an air conditioner, varied panes"></td></tr></table>
+
+<table><tr><th>Before</th><th>After</th></tr><tr><td><img src="before-after/detail-facade-before.jpg" alt="Looking up downtown, before: clean walls and one window grid"></td><td><img src="before-after/detail-facade-after.jpg" alt="Looking up downtown, after: bases, tops, weathered walls and reflecting glass"></td></tr></table>
+
+<table><tr><th>Before</th><th>After</th></tr><tr><td><img src="before-after/detail-wall-before.jpg" alt="A stone wall at 1.7 m, before: clean and even"></td><td><img src="before-after/detail-wall-after.jpg" alt="The same wall, after: grime, runs under the sills, rising damp at the foot"></td></tr></table>
+
+### Trees and people
+
+Near broadleaf trees draw about 520 twig cards with a leaf normal map. The people: 22 avatars (14 new) with normal and
+roughness maps and four times the face texels, a face that blinks and glances, walk styles, phones, pairs talking,
+waiting at the kerb, and walkers that keep 0.6 m apart.
+
+<table><tr><th>Before</th><th>After</th></tr><tr><td><img src="before-after/detail-tree-before.jpg" alt="A street tree, before: a few large leaf blobs"></td><td><img src="before-after/detail-tree-after.jpg" alt="A street tree, after: branches and small leaf clusters against the sky"></td></tr></table>
+
+<table><tr><th>Before</th><th>After</th></tr><tr><td><img src="before-after/detail-face-before.jpg" alt="The starter-walk walker, before"></td><td><img src="before-after/detail-face-after.jpg" alt="The starter-walk walker, after: sharper face, cloth folds and seams"></td></tr></table>
+
+<img src="before-after/detail-people.jpg" alt="The avatars: the old eight in the top row, all twenty-two below">
+
+<table><tr><th>Before</th><th>After</th></tr><tr><td><img src="before-after/detail-person-before.jpg" alt="Two pedestrians walking inside each other on a crossing"></td><td><img src="before-after/detail-person-after.jpg" alt="A pedestrian on the merged street"></td></tr></table>
+
+### Miami: the street style and the kit
+
+Pavers with a dark soldier band, a gutter pan, the kit's covers and palm pits; near palms keep their model up close.
+
+<table><tr><th>Before</th><th>After</th></tr><tr><td><img src="before-after/detail-miami-strip-before.jpg" alt="Ocean Drive, before"></td><td><img src="before-after/detail-miami-strip-after.jpg" alt="Ocean Drive, after: pavers, a gutter pan, a palm in its pit, cafe tables"></td></tr></table>
+
+## Unreleased: the balance pass, new people, and Atlanta from data
+
+These pictures were not taken on the Apple M4: they are software-rendered (headless Chrome on SwiftShader, 1280 x
+720, desktop tier), each pair the same bench pose from the code before and after. The pixels are what a GPU draws; no
+frame time was measured for them.
+
+The method was to measure what each effect adds to the frame before moving anything (`docs/DESIGN-NOTES.md`,
+"Graphics balance"): in the night city, reflections changed the frame by under half a level of 255 and bloom by a
+tenth, because nothing on the street was bright enough to reflect or to glow, and a haze lay over everything past 50 m.
+
+### Night NYC: the lights carry the picture
+
+Signs, lit windows and lamp pools brighter, bloom that reaches them, half the haze, a firmer curve, a wet film whose
+gloss varies, a drizzle that shows in lamp light, and no volumetric pass.
+
+<table><tr><th>Before</th><th>After</th></tr><tr><td><img src="before-after/balance-nyc-drive-before.jpg" alt="Night NYC behind the car, before: a grey, evenly damp road and dim signs"></td><td><img src="before-after/balance-nyc-drive-after.jpg" alt="Night NYC behind the car, after: glowing signs, lamp light and brake lights in a patchy wet road"></td></tr></table>
+
+<table><tr><th>Before</th><th>After</th></tr><tr><td><img src="before-after/balance-nyc-square-before.jpg" alt="The square, before"></td><td><img src="before-after/balance-nyc-square-after.jpg" alt="The square, after: screens light the trees and show in the road"></td></tr></table>
+
+### Miami drive: colour and depth
+
+<table><tr><th>Before</th><th>After</th></tr><tr><td><img src="before-after/balance-miami-chase-before.jpg" alt="Miami dune road, before: one mauve band"></td><td><img src="before-after/balance-miami-chase-after.jpg" alt="Miami dune road, after: green palms against an orange sky, deeper darks"></td></tr></table>
+
+### The driving starter: natural daylight, aimed at the sun
+
+The engine's default daylight now has a clear sky's ratio of sun to sky (a shadow on level ground measures 23 % of the
+sunlit ground at noon, was 35 %; 41 % at golden hour, was 62 %), and the starter's road heads toward its low sun.
+
+<table><tr><th>Before</th><th>After</th></tr><tr><td><img src="before-after/balance-starter-drive-before.jpg" alt="Driving starter, before: flat light, a black road, a hazy horizon"></td><td><img src="before-after/balance-starter-drive-after.jpg" alt="Driving starter, after: the low sun ahead, glare on the asphalt, long shadows, backlit trees"></td></tr></table>
+
+### People
+
+Eight clothed, textured adults (Microsoft Rocketbox, MIT) replace the low-poly figures; each picture is before (left)
+and after (right).
+
+<img src="before-after/people-group-before-after.jpg" alt="A group under a park lamp: low-poly figures on the left, clothed adults on the right" width="960">
+
+<img src="before-after/people-nyc-before-after.jpg" alt="Pedestrians at a Night NYC crossing, before and after" width="960">
+
+### Atlanta, built from data
+
+The same baked footprints as extruded boxes, and with the 129 descriptors of `landmarks.json` (test page, flat ground):
+
+<table><tr><th>Footprints only</th><th>Described</th></tr><tr><td><img src="before-after/atlanta-footprints.jpg" alt="Atlanta skyline from footprints only: plain boxes"></td><td><img src="before-after/atlanta-described.jpg" alt="Atlanta skyline described: granite towers with pyramid crowns, a glass tower with a sign, the stadium"></td></tr></table>
+
+The demo (`samples/atlanta-drive/`):
+
+<img src="before-after/atlanta-skyline.jpg" alt="Atlanta from the air: Bank of America Plaza on the left, downtown on the right, tree-lined streets" width="960">
+
+<table><tr><td><img src="before-after/atlanta-drive.jpg" alt="Driving south on Peachtree Street toward the low sun"></td><td><img src="before-after/atlanta-westin.jpg" alt="The Westin's cylinder from Centennial Olympic Park Drive"></td></tr><tr><td colspan="2"><img src="before-after/atlanta-capitol.jpg" alt="The Georgia State Capitol's gold dome above the trees" width="640"></td></tr></table>
 
 ## 1.3.0: a smaller internal picture stops shimmering
 

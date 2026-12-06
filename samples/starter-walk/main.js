@@ -7,8 +7,8 @@
 import * as THREE from 'three';
 import { Engine, Assets, PoseInterpolator, resolveQuality, createBenchHarness } from '@vibe/engine/core';
 import { PhysicsWorld, CharacterController } from '@vibe/engine/physics';
-import { Atmosphere, PostFX, NearestLights, registerRenderLoaders, loadTextureManifest, loadTextureSet, softDotTexture, applyPatches, weathering } from '@vibe/engine/render';
-import { parkCorner, groundCover } from '@vibe/engine/world';
+import { Atmosphere, PostFX, NearestLights, AirParticles, registerRenderLoaders, loadTextureManifest, loadTextureSet, softDotTexture, applyPatches, weathering, antiTile } from '@vibe/engine/render';
+import { parkCorner, groundCover, finishPerson, PersonFace } from '@vibe/engine/world';
 import { AnimationController } from '@vibe/engine/anim';
 import { CharacterInput } from '@vibe/engine/input';
 import { ThirdPersonRig } from '@vibe/engine/camera';
@@ -37,10 +37,10 @@ async function boot() {
   // ---- sky, sun, fog, shadows (timeOfDay: hours or 'dawn'..'night'); opt-in: soft clouds lit from the afterglow
   const atmosphere = new Atmosphere({ scene, renderer, camera, timeOfDay: 'dusk', shadows: S.shadows, cloudStyle: 'lit' });
   // #endregion howto:walk-engine
-  atmosphere.fogParams.haze = 0.004; // distance haze (PostFX's fog): the ground's far edge fades into the sky
+  atmosphere.fogParams.haze = 0.0022; // distance haze (PostFX's fog): the ground's far edge fades into the sky
 
   // ---- ground with a PBR texture set. `base` is the folder holding manifest.json and one folder per set id
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x6f7a5a }));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000, 96, 96).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x6f7a5a })); // segments: depth precision
   ground.receiveShadow = true; scene.add(ground);
   shell.setProgress(0.1, 'Textures');
   // #region howto:ground-texture
@@ -69,23 +69,22 @@ async function boot() {
   // #endregion howto:lamp
   // ---- the place around the lamp (world/Scenery.js): a gravel path, a bench, a fence, boulders, trees (colliders too)
   const place = parkCorner({ physics, lamp: [lampAt.x, lampAt.z] }); scene.add(place.group);
-  applyPatches(ground.material, [groundCover({ paths: place.paths })]); // broad lush / dry / bare patches, the path
+  applyPatches(ground.material, [antiTile({ mode: Q.tier === 'mobile' ? 'offset' : 'hex' }), groundCover({ paths: place.paths })]); // no 2 m grid; lush / dry / bare patches, the path
+  const air = new AirParticles({ preset: 'fireflies', budget: S.effects.particles }); scene.add(air.mesh); // fireflies over the grass (render)
 
   // ---- the character: a GLB with clips. Change the file, the height and the clip names for your own model
   // #region howto:glb-load
-  const assets = new Assets({ base: `${BASE}nyc/models/` });
+  const assets = new Assets({ base: `${BASE}people/` });
   registerRenderLoaders(assets, renderer);
-  assets.add('hero', { type: 'gltf', url: 'ManInSuit.glb' });
+  assets.add('hero', { type: 'gltf', url: 'man-grey-jacket.glb' });
   engine.addSystem(assets.system(), 'assets');
   await engine.load((p, label) => shell.setProgress(0.3 + 0.6 * p, label));
   /** @type {import('@vibe/engine/render').GltfAsset} */
   const gltf = assets.get('hero');
   const model = gltf.instantiate(); // an Object3D (a skinning-safe clone)
-  // this GLB (converted from FBX) has metalness 0.4 on cloth, skin and hair: the hair mirrored the sky as a grey patch
-  model.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; Object.assign(o.material, { metalness: 0, roughness: 0.75 }); } });
-  model.updateMatrixWorld(true); // bones too: the skinned bounds below read them
-  const box = new THREE.Box3().setFromObject(model), k = 1.8 / (box.max.y - box.min.y); // fit to 1.8 m, feet at y = 0
-  model.scale.multiplyScalar(k); model.position.y = -box.min.y * k;
+  // world/People.js: fit to 1.8 m with the feet at y = 0, cast shadows, and light the figure as cloth and skin (light
+  // wraps past the terminator, a soft rim against the dusk); a low-poly model also gets smooth normals here
+  finishPerson(model, { height: 1.8, hair: S.postfx.aa === 'taa' ? 'hash' : 'test' }); // soft hair edges under TAA
   model.rotation.y = Math.PI; // this GLB faces +Z; the engine's forward is -Z
   const player = new THREE.Group().add(model); // the game moves and turns this group
   scene.add(player);
@@ -94,13 +93,15 @@ async function boot() {
   scene.add(blob);
   // #endregion howto:glb-load
   // #region howto:glb-anim
-  // states name clips by string (the GLB's names; a wrong name throws and lists the right ones); the tree blends by speed
+  // states name clips by string (the GLB's names; a wrong name throws and lists the right ones); the tree blends by speed.
+  // The points are the ground speeds the cycles were made for (this walk covers 1.35 m/s), so the feet do not slide
   const anim = new AnimationController(model, gltf.animations, {
-    states: { idle: { clip: 'HumanArmature|Man_Idle' }, walk: { clip: 'HumanArmature|Man_Walk' }, run: { clip: 'HumanArmature|Man_Run' } },
-    trees: { move: { type: '1d', param: 'speed', points: [{ at: 0, state: 'idle' }, { at: 2, state: 'walk' }, { at: 5.5, state: 'run' }] } },
+    states: { idle: { clip: 'Idle' }, walk: { clip: 'Walk' }, run: { clip: 'Run' } },
+    trees: { move: { type: '1d', param: 'speed', sync: true, points: [{ at: 0, state: 'idle' }, { at: 1.35, state: 'walk' }, { at: 5.5, state: 'run' }] } },
   });
   anim.play('move');
   // #endregion howto:glb-anim
+  const face = new PersonFace(model, { glance: true }); // world/People.js: blinks, saccades, glances at the camera in front
 
   // ---- movement: a capsule controller stepped at the fixed rate, drawn between steps by PoseInterpolator
   // #region howto:character-controller
@@ -141,7 +142,6 @@ async function boot() {
   sfx.loop('lamp.hum', { at: lampAt, gain: 0.2 });               // the lamp hums when you are near it
   shell.use({ engine, audio, inputs: [input] }); // the start click calls audio.start(); pause mutes, Esc / P pause
   // #endregion howto:sound
-
   // ---- the game loop: input per frame, simulation per fixed step, drawing per frame
   const move = { x: 0, z: 0 }, fwd = new THREE.Vector3(), right = new THREE.Vector3(); let walked = 0;
   engine.addSystem({
@@ -178,7 +178,7 @@ async function boot() {
     },
     // #endregion howto:walk-draw
     lateUpdate(dt) {
-      atmosphere.update(camera.position, dt);
+      atmosphere.update(camera.position, dt); air.update(dt, camera); face.update(dt, camera.position); // after the clips
       // #region howto:lamp-update
       lamps.update(dt, { position: camera.position }, 12); // PointLight intensity: 8-12 for a garden lamp at 12 m reach
       // #endregion howto:lamp-update
@@ -193,7 +193,7 @@ async function boot() {
   // #endregion howto:start
   // ---- page contract for the browser tests (npm run smoke): window.__sample with `ready`
   // #region howto:page-contract
-  window.__sample = Object.assign(createBenchHarness(engine, { name: 'starter-walk', quality: Q }), { cc, anim, shell, audio }).setReady();
+  window.__sample = Object.assign(createBenchHarness(engine, { name: 'starter-walk', quality: Q }), { cc, anim, shell, audio, atmosphere, postfx, air }).setReady();
   // #endregion howto:page-contract
 }
 boot().catch((e) => { console.error('[starter-walk] boot failed', e); shell.error(`Failed to start: ${e.message}`); });

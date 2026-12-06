@@ -1,6 +1,8 @@
 // Vegetation materials: MeshStandardMaterial patched via onBeforeCompile.
 //  - world-space wind sway (crown-weighted via the `veg` attribute, zero on trunks) + leaf flutter
-//  - dithered distance fade (near model fades out exactly where the impostor fades in: complementary dither)
+//  - dithered distance fade (near model fades out exactly where the impostor fades in: complementary dither; and,
+//    with a dense level in front, fades in exactly where that one fades out)
+//  - dense near level (createVegMaterial(..., { map, normal })): twig cards from the dense atlas with a leaf normal map
 //  - per-instance season tint (aTint.rgb, mix in aTint.a) + per-tree colour jitter from a position hash
 //  - leaf cards keep their crown normals on back faces; wrap diffuse + back-lit translucency for leaves
 //  - impostors: camera-facing billboards picking/blending baked views (8 azimuths x 3 elevations)
@@ -57,7 +59,9 @@ const VEG_VERT_PARS = /* glsl */`
 uniform float uTime;
 uniform vec3 uViewPos;
 uniform vec4 uFade; // x fade start, y fade end, z wind strength, w per-instance card drop fraction
+uniform vec4 uFade2; // x fade-in start, y fade-in end (the band where a denser level in front hands over to this one)
 attribute vec4 veg;
+varying float vFadeIn;
 #ifdef VEG_TINT
 attribute vec4 aTint;
 varying vec4 vTint;
@@ -85,10 +89,11 @@ vegWind = vec3( 0.0 );
 #endif
 	float dist = distance( uViewPos, iP );
 	vFade = 1.0 - smoothstep( uFade.x, uFade.y, dist );
+	vFadeIn = smoothstep( uFade2.x, uFade2.y, dist );
 #ifdef VEG_DEPTH
 	vFade *= 1.0 - smoothstep( 95.0, 125.0, dist ); // shadow casters only near the camera (shadow box is +-130 m)
 #endif
-	if ( vFade <= 0.0 || ( veg.y > 0.5 && fract( veg.z * 13.17 + ih * 7.31 ) < uFade.w ) ) transformed = vec3( 0.0, -20.0, 0.0 );
+	if ( vFade <= 0.0 || vFadeIn <= 0.0 || ( veg.y > 0.5 && fract( veg.z * 13.17 + ih * 7.31 ) < uFade.w ) ) transformed = vec3( 0.0, -20.0, 0.0 );
 	float w = veg.x * uFade.z;
 	if ( w > 0.0 ) {
 		float t = uTime, ph = ih * 6.2831853;
@@ -128,6 +133,11 @@ const VEG_WORLDPOS = /* glsl */`
 const VEG_FRAG_PARS = /* glsl */`
 varying float vLeaf;
 varying float vFade;
+varying float vFadeIn;
+#ifdef VEG_DENSE
+uniform sampler2D uDenseMap;
+uniform sampler2D uDenseNormal;
+#endif
 varying float vJit;
 #ifdef VEG_TINT
 varying vec4 vTint;
@@ -136,11 +146,16 @@ varying vec4 vTint;
 
 const VEG_FADE_DISCARD = /* glsl */`
 if ( vFade < 0.999 && vegIGN( gl_FragCoord.xy ) > vFade ) discard;
+if ( vFadeIn < 0.999 && vegIGN( gl_FragCoord.xy ) <= 1.0 - vFadeIn ) discard; // complementary to the level in front
 `;
 
 const VEG_MAP = /* glsl */`
 #ifdef USE_MAP
+	#ifdef VEG_DENSE
+	diffuseColor *= vLeaf > 0.5 ? texture2D( uDenseMap, vMapUv ) : texture2D( map, vMapUv ); // twig cards: the dense atlas
+	#else
 	diffuseColor *= texture2D( map, vMapUv );
+	#endif
 #endif
 #ifdef VEG_TINT
 	if ( vLeaf > 0.5 ) diffuseColor.rgb = vegTint( diffuseColor.rgb, vJit, vTint );
@@ -154,6 +169,18 @@ vec3 normal = normalize( vNormal );
 	normal *= mix( faceDirection, 1.0, step( 0.5, vLeaf ) );
 #endif
 vec3 nonPerturbedNormal = normal;
+#ifdef VEG_DENSE
+if ( vLeaf > 0.5 ) { // the twig cards' leaf normal map on the crown normal (cotangent frame from the uv derivatives)
+	vec3 vq = - vViewPosition, dp1 = dFdx( vq ), dp2 = dFdy( vq );
+	vec2 du1 = dFdx( vMapUv ), du2 = dFdy( vMapUv );
+	vec3 dp2p = cross( dp2, normal ), dp1p = cross( normal, dp1 );
+	vec3 vT = dp2p * du1.x + dp1p * du2.x, vB = dp2p * du1.y + dp1p * du2.y;
+	float vIm = inversesqrt( max( 1e-12, max( dot( vT, vT ), dot( vB, vB ) ) ) );
+	vec3 vN = texture2D( uDenseNormal, vMapUv ).xyz * 2.0 - 1.0;
+	vN.xy *= 0.85;
+	normal = normalize( vT * vIm * vN.x + vB * vIm * vN.y + normal * vN.z );
+}
+#endif
 `;
 
 function patchVertex(vs, withWorldPos) {
@@ -165,18 +192,25 @@ function patchVertex(vs, withWorldPos) {
 }
 
 /**
- * Near-model material. U: shared { uTime, uViewPos } uniform objects. fade: { start, end, wind, drop }.
+ * Near-model material. U: shared { uTime, uViewPos } uniform objects. fade: { start, end, wind, drop, inStart?, inEnd? }
+ * (inStart / inEnd: fade in between them, complementary to a denser level in front that fades out over the same band;
+ * left out: visible from the camera on, as before). dense (optional): { map, normal } of makeVegDenseAtlas, for the
+ * dense near level (leaf cards read the dense atlas and its normal map, bark the main atlas).
  * Returns the material; material.userData.depth is the matching customDepthMaterial (alpha-tested, same wind).
+ * userData.uFade / uFade2 (Vector4 start, end, ... / fade-in start, end) can be changed live.
  */
-export function createVegMaterial(atlas, U, fade) {
+export function createVegMaterial(atlas, U, fade, dense = null) {
   const uFade = { value: new THREE.Vector4(fade.start, fade.end, fade.wind ?? 1, fade.drop ?? 0) };
+  const uFade2 = { value: new THREE.Vector4(fade.inStart ?? -2, fade.inEnd ?? -1, 0, 0) };
+  const uD = dense ? { uDenseMap: { value: dense.map }, uDenseNormal: { value: dense.normal } } : {};
   const m = new THREE.MeshStandardMaterial({
     map: atlas, vertexColors: true, roughness: 0.8, metalness: 0, side: THREE.DoubleSide,
     alphaTest: 0.5, alphaToCoverage: true, envMapIntensity: 0.9,
   });
-  m.defines = { VEG_LIGHTING: '', VEG_TINT: '' };
+  m.defines = { VEG_LIGHTING: '', VEG_TINT: '', ...(dense ? { VEG_DENSE: '' } : {}) };
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = U.uTime; sh.uniforms.uViewPos = U.uViewPos; sh.uniforms.uFade = uFade;
+    sh.uniforms.uTime = U.uTime; sh.uniforms.uViewPos = U.uViewPos; sh.uniforms.uFade = uFade; sh.uniforms.uFade2 = uFade2;
+    Object.assign(sh.uniforms, uD);
     sh.vertexShader = patchVertex(sh.vertexShader, true);
     let fs = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + VEG_FRAG_PARS)
       .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n' + VEG_FADE_DISCARD)
@@ -184,18 +218,21 @@ export function createVegMaterial(atlas, U, fade) {
       .replace('#include <normal_fragment_begin>', VEG_NORMAL);
     sh.fragmentShader = patchLights(fs);
   };
-  m.customProgramCacheKey = () => 'veg-near-v1';
-  m.userData.uFade = uFade;
+  m.customProgramCacheKey = () => (dense ? 'veg-near-dense-v1' : 'veg-near-v2');
+  m.userData.uFade = uFade; m.userData.uFade2 = uFade2;
 
   const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: atlas, alphaTest: 0.5, side: THREE.DoubleSide });
-  d.defines = { VEG_DEPTH: '' };
+  d.defines = { VEG_DEPTH: '', ...(dense ? { VEG_DENSE: '' } : {}) };
   d.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = U.uTime; sh.uniforms.uViewPos = U.uViewPos; sh.uniforms.uFade = uFade;
+    sh.uniforms.uTime = U.uTime; sh.uniforms.uViewPos = U.uViewPos; sh.uniforms.uFade = uFade; sh.uniforms.uFade2 = uFade2;
+    Object.assign(sh.uniforms, uD);
     sh.vertexShader = patchVertex(sh.vertexShader, false);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFade;\n' + COMMON_PARS)
-      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n' + VEG_FADE_DISCARD);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFade;\nvarying float vFadeIn;\nvarying float vLeaf;\n'
+      + (dense ? 'uniform sampler2D uDenseMap;\n' : '') + COMMON_PARS)
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n' + VEG_FADE_DISCARD)
+      .replace('#include <map_fragment>', dense ? '#ifdef USE_MAP\n\tdiffuseColor *= vLeaf > 0.5 ? texture2D( uDenseMap, vMapUv ) : texture2D( map, vMapUv );\n#endif' : '#include <map_fragment>');
   };
-  d.customProgramCacheKey = () => 'veg-depth-v1';
+  d.customProgramCacheKey = () => (dense ? 'veg-depth-dense-v1' : 'veg-depth-v2');
   m.userData.depth = d;
   return m;
 }

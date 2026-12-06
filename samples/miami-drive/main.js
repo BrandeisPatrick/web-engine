@@ -7,17 +7,17 @@
 // its groups are spread into Engine / MapWorld (Atmosphere, lights, streaming, traffic) / PostFX, and this demo's own
 // budgets go through `overrides`. World (world.js): MapWorld + the `miami` plugin (neon, beach, wet asphalt, extra
 // clustered lights) + the `miamiBuildings` plugin (buildings.js: the district's buildings, ?bld=engine for the generic
-// builder). Car (car.js on car-model.js / car-sdf.js / spec.js). Props + ramps (props.js). Sound (audio.js).
+// builder, whose street level is then the engine's storefronts plugin: ?bld=engine&nostorefronts for its flat boards). Car (car.js on car-model.js / car-sdf.js / spec.js). Props + ramps (props.js). Sound (audio.js).
 // HUD (hud.js). Harness: window.__sample (poses chase / strip / beach / car, knobs), window.__miami for the console.
 // Query: ?quality=desktop|mobile, ?t=dusk|night|noon|golden|<hours>, ?bench=1&size=WxH, ?notraffic, ?nofx=1, ?profile=N,
-// ?look=low (the earlier low-key grade).
+// ?look=low (the earlier low-key grade), ?nowalldetail (the engine-built facades without enableWallDetail).
 import * as THREE from 'three';
 import {
   Engine, PostFX, ChaseRig, VehicleInput, PAD_BUTTONS as B, PAD_AXES as AX, inputRamp, LoadingScreen,
   createBenchHarness, readBenchParams, resolveQuality, isTouchDevice, lutFromFunction, DEFAULT_GRADE, TextureSets, loadTextureSet, loadTextureManifest,
 } from '@vibe/engine';
 import { createMemoryTrim } from '@vibe/engine/render';
-import { applyFoliageLightingTo, vegUV } from '@vibe/engine/world';
+import { applyFoliageLightingTo, vegUV, storefronts, buildStreetKit, getFurnitureAtlas, enableWallDetail } from '@vibe/engine/world';
 import { QualityMenu } from '@vibe/engine/ui';
 import { MapWorld, ExtraLights, miamiPlugin, miamiWorldOptions, prepareMiamiData, MIAMI_MAP_URL, MIAMI_PRESETS } from './world.js';
 import { buildCarModel } from './car-model.js';
@@ -66,6 +66,7 @@ const Q = resolveQuality({
 });
 const QS = Q.settings;
 const MOBILE = Q.tier === 'mobile';
+if (MOBILE) getFurnitureAtlas(512); // the furniture trim atlas at phone size (the first call decides)
 
 // ------------------------------------------------------------------ input
 const PEDAL = inputRamp(0.14, 0.07), STEER = inputRamp(0.2, 0.09);
@@ -111,22 +112,24 @@ const DUSK_GRADE = DEFAULT_GRADE.map((g) => {
     ...g,
     aeS: OPEN ? 0.7 : 0,
     exp: dusk ? g.exp * DUSK_EXPOSURE : g.exp,
-    sat: dusk ? (OPEN ? 0.93 : 0.85) : g.sat, con: dusk ? g.con + (OPEN ? 0.02 : 0.04) : g.con,
+    // open: full colour and a firmer curve (the frame sat in one mauve band: mean 74 / 255 with nothing under 20)
+    sat: dusk ? (OPEN ? 1.04 : 0.85) : g.sat, con: dusk ? g.con + (OPEN ? 0.12 : 0.04) : g.con,
     wb: dusk ? (OPEN ? [1.015, 1.0, 0.975] : [1.04, 1.0, 0.94]) : g.wb, // (open: less pink-orange over the whole frame)
-    sh: dusk ? (OPEN ? [-0.004, 0.0, 0.008] : [0.004, 0.001, -0.004]) : g.sh, hi: dusk ? [0.01, 0.004, -0.01] : g.hi, split: dusk ? 0.6 : g.split,
-    bT: dusk ? 4.5 : g.bT, bS: dusk ? 0.2 : g.bS, bR: dusk ? 0.28 : g.bR,
-    vig: dusk ? (OPEN ? 0.42 : 0.5) : g.vig, grain: dusk ? 0.03 : g.grain,
+    sh: dusk ? (OPEN ? [-0.006, 0.0, 0.012] : [0.004, 0.001, -0.004]) : g.sh, hi: dusk ? [0.01, 0.004, -0.01] : g.hi, split: dusk ? 0.6 : g.split,
+    // open: bloom that the lamps, tail lights and lit windows reach (at threshold 4.5 the pass ran and added under 0.1 / 255)
+    bT: dusk ? (OPEN ? 1.4 : 4.5) : g.bT, bS: dusk ? (OPEN ? 0.45 : 0.2) : g.bS, bR: dusk ? (OPEN ? 0.45 : 0.28) : g.bR,
+    vig: dusk ? (OPEN ? 0.34 : 0.5) : g.vig, grain: dusk ? (OPEN ? 0.02 : 0.03) : g.grain,
   };
 });
 /** A filmic display LUT: a toe (the darks sink without crushing; shorter in the open look), warm-neutral shadows, a soft shoulder. */
 function duskLut() {
-  const k = OPEN ? 0.012 : 0.025, grey = OPEN ? 0.25 : 0.5;
+  const k = OPEN ? 0.012 : 0.025, grey = OPEN ? 0.1 : 0.5, knee = OPEN ? 0.86 : 0.8, slope = OPEN ? 0.8 : 0.6;
   return lutFromFunction(17, (r, g, b, out) => {
     const c = [r, g, b];
     for (let i = 0; i < 3; i++) {
       const v = Math.min(1, Math.max(0, c[i]));
       const toe = v * v / (v + k) * (1 + k);              // a short toe: the darks keep their value and colour
-      out[i] = Math.min(1, toe < 0.8 ? toe : 0.8 + (toe - 0.8) * 0.6);
+      out[i] = Math.min(1, toe < knee ? toe : knee + (toe - knee) * slope);
     }
     const l = 0.2126 * out[0] + 0.7152 * out[1] + 0.0722 * out[2], sh = Math.max(0, 1 - l * 2.4);
     // the darks go towards a neutral grey (photographic shadows carry little chroma)
@@ -163,9 +166,18 @@ async function boot() {
   const extra = QS.lights.clustered ? new ExtraLights(128) : null;
   const plugin = miamiPlugin({ lights: extra, lod: QS.car.lod, sand: await sandP, maxLights: 20, boardwalkLamps: false, wet: flag('wet'), decoTrim: params.get('bld') === 'engine' });
   const mbld = params.get('bld') === 'engine' ? null : miamiBuildingsPlugin({ tier: Q.tier }); // the Miami buildings (buildings.js); ?bld=engine: the generic builder
-  const world = new MapWorld(miamiWorldOptions({
-    scene, renderer, map, q: { ...QS, world: { ...QS.world, traffic: flag('notraffic') ? 0 : QS.world.traffic } }, timeOfDay, plugins: [plugin, mbld], camera,
-  }));
+  // ?bld=engine: the engine's street level (shop fronts, doors, signs) on the generic buildings, except the Ocean Drive
+  // hotels, whose porches and lobbies world.js dresses (buildings.js builds its own ground floors otherwise)
+  const ocean = map.roads.filter((r) => r && r.n === 'Ocean Drive' && r.p).map((r) => r.p);
+  const segD = (x, z, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], k = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(a[0] + dx * k - x, a[1] + dz * k - z); };
+  const offOcean = (b) => { const c = b.p.reduce((a, q) => [a[0] + q[0] / b.p.length, a[1] + q[1] / b.p.length], [0, 0]); return ocean.some((pl) => pl.some((q, i) => i > 0 && segD(c[0], c[1], pl[i - 1], q) < 70)); };
+  const shops = !mbld && !flag('nostorefronts') ? storefronts({ radius: MOBILE ? 150 : 220, atlasSize: MOBILE ? 1024 : 2048, clutter: MOBILE ? 0.5 : 1, skip: offOcean }) : null;
+  const wopts = miamiWorldOptions({
+    scene, renderer, map, q: { ...QS, world: { ...QS.world, traffic: flag('notraffic') ? 0 : QS.world.traffic } }, timeOfDay, plugins: [plugin, mbld, shops], camera,
+    street: params.get('street') === '0' ? false : { preset: 'miami', lite: MOBILE }, // ?street=0: the engine's plain street
+  });
+  if (shops) wopts.buildings = { ...wopts.buildings, style: { ...wopts.buildings.style, storeDressing: false } };
+  const world = new MapWorld(wopts);
   engine.addSystem(world.system({ camera, loadWeight: 6 }), 'world');
   const W = {};
   engine.addSystem({
@@ -186,8 +198,14 @@ async function boot() {
   // memory: the road network keeps its build buffers (plain JS arrays of every road / sidewalk vertex, ~60 MB of heap)
   // after the meshes exist; nothing reads them after load
   world.trimMemory(renderer); // (frees the network's build buffers; the scene-wide trim below keeps sweeping)
+  // the street kit (the NYC demo's baked atlas, by URL): covers, grates, valves, shell-and-soil palm pits, scanned
+  // hydrants and cans, contact shadows under the furniture and parked cars
+  world.streetKit = flag('nokit') ? null : await buildStreetKit({ world, scene, url: `${BASE}nyc/street/`, desk: !MOBILE, style: 'miami' }); // ?nokit: A/B
   // (the static world meshes drop their CPU vertex arrays through the heap trim below: createMemoryTrim)
   console.info('[miami] world', world.stats, 'plugin', plugin.stats, 'car', W.model.stats);
+  // the engine-built facades (what buildings.js leaves to the generic builder: the far shells, ?bld=engine): weathered
+  // walls, the street mirrored in the glass, membrane roofs, lit floors (buildings.js weathers its own material set)
+  const wallDetail = flag('nowalldetail') ? null : enableWallDetail(world.mat.facadeSet, { atmosphere: world.atmo, camera, world, tier: Q.tier });
 
   // ---------------------------------------------------------------- physics: the ground gets the sand and the ramps
   const physics = world.physics;
@@ -230,7 +248,7 @@ async function boot() {
         ...QS.postfx, lut: { texture: lut.texture, size: lut.size, strength: 1 }, autoExposure: OPEN,
         // AO on the ambient only (lit pixels keep their light), a cool tint in what AO leaves, a floor black lifted a
         // little (in ?look=low a third of the open look's), TAA sharpened back after its blend
-        look: { aoLit: 0.8, aoTint: [0, 0.03, 0.07], lift: OPEN ? [0.006, 0.0085, 0.011] : [0.002, 0.0028, 0.0037] },
+        look: { aoLit: 0.8, aoTint: [0, 0.03, 0.07], lift: OPEN ? [0.003, 0.004, 0.006] : [0.002, 0.0028, 0.0037] },
         ...(QS.postfx.aa === 'taa' || QS.postfx.taa ? { taa: { ...(QS.postfx.taa || {}), sharpen: 0.25 } } : {}),
       });
       postfx.aoPass.enabled = !!QS.passes.ao; postfx.bloomPass.enabled = QS.passes.bloom !== false;
@@ -287,7 +305,7 @@ async function boot() {
   placeCar(START.x, START.z, START.heading);
   // the photographic dusk sky (sky.js), its glow at the Dune Road's vanishing point
   const sky = await new DuskSky({ scene, renderer, atmo, 
-    glowAzimuth: START.dir ? Math.atan2(START.dir[0], -START.dir[1]) : 0, exposure: 0.84 }).load().catch((e) => { console.warn('[miami] dusk sky unavailable', e); return null; });
+    glowAzimuth: START.dir ? Math.atan2(START.dir[0], -START.dir[1]) : 0, exposure: 0.84, haze: OPEN ? 0.0013 : 0.0022 }).load().catch((e) => { console.warn('[miami] dusk sky unavailable', e); return null; });
   if (sky) car.sceneEnvWhen = () => sky.active; // phones: the paint reflects the graded dome (desktop: the live probe)
   if (sky) { sky.update(camera); engine.addSystem({ lateUpdate: () => sky.update(camera) }, 'sky'); }
   // the roadside from free scans (roadside.js): gravel ground, scanned pebbles / rocks, scrub and grass impostors
@@ -479,7 +497,7 @@ async function boot() {
   const harness = makeHarness({ engine, world, atmo, postfx, car, props, rig, placeCar, plugin, spawn, ramps, physics, extra, input, hud, hold, streets, QS, START, sky, roadside, nearPalms, cadence });
   // a resumed loop after bench poses: TAA / volumetric jitter back on
   engine.addSystem({ lateUpdate() { if (hold.still && !harness.frozen) { hold.still = false; if (postfx && postfx.history) postfx.set('jitter', true); if (postfx && postfx.volumetric) { postfx.set('volumetric.jitter', true); postfx.set('volumetric.temporal', true); } } } }, 'unhold');
-  window.__miami = { THREE, engine, world, atmo, postfx, car, props, rig, input, audio, hud, plugin, quality: Q, loadMs, physics, ramps, extra, resetToRoad, placeCar, streets };
+  window.__miami = { THREE, engine, world, atmo, postfx, car, props, rig, input, audio, hud, plugin, quality: Q, loadMs, physics, ramps, extra, resetToRoad, placeCar, streets, wallDetail };
   const bp = readBenchParams(location.search); if (bp.size) harness.resize(bp.size.w, bp.size.h);
   // the programs, pipelines and uploads of the first frames, drawn under the loading screen at the final size (Engine
   // warmUp: dt 0, nothing moves) and finished on the GPU, so the first live frame does not stall
@@ -640,6 +658,7 @@ function makeHarness({ engine, world, atmo, postfx, car, props, rig, placeCar, p
       for (let i = 0; i < 3; i++) world.update(1, cam.position);
       if (T) T.update = tu;
       if (T && T.refreshHD) T.refreshHD(cam.position); // the detailed-car rings around the posed camera
+      if (world.streetKit) world.streetKit.update(cam.position, true);
       if (roadside) roadside.update(cam, atmo.darkness, 0);
       if (nearPalms) nearPalms.update(cam, 0);
       const cp = car.object3d.position;

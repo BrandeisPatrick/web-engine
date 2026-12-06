@@ -39,8 +39,10 @@ import { ColliderGrid, polygonToBoxes, Raster } from '../physics/spatial.js';
 import { PhysicsWorld } from '../physics/PhysicsWorld.js';
 import { makeFacadeTextures, loadPbrTextures, PBR } from './FacadeTextures.js';
 import { BuildingBuilder, TileBuildingBuilder, createFacadeMaterials, releaseTileBuffers } from './Buildings.js';
+import { applyBuildingDescriptors } from './BuildingDescriptors.js';
 import { TileStreamer } from './TileStreamer.js';
 import { RoadNetwork, createRoadMaterial, RBIT, SolidBuf } from './RoadNetwork.js';
+import { resolveStreetStyle, streetWalkUniforms, STREET_GLSL, STREET_NORMAL_TAIL, KIND as STREET_KIND } from './StreetStyle.js';
 import { Props } from './Props.js';
 import { Terrain, GroundSurface, drapePolygon } from './Terrain.js';
 import { loadMapData, prepareMapData, generateProceduralCity, assetBase } from './MapData.js';
@@ -50,6 +52,7 @@ import { createWaterMaterial, makeWaterNormalMap, setWaterRefraction as setMater
 import { SceneCopy } from '../render/SceneCopy.js';
 import { createMemoryTrim } from '../render/Memory.js';
 import { Waterfront, createGroundMaterial } from './Shore.js';
+import { configureVegetation } from './Vegetation.js';
 import { replaceWithChunks, localizeMeshOrigin } from './MeshChunker.js';
 
 export const DEFAULT_WATER_LEVEL = -0.6;
@@ -135,9 +138,18 @@ export class MapWorld {
    * @param {boolean} [o.filler=true]  low-detail context ring (filler buildings + outer lots) around the district
    * @param {Array<{x,z,r}>} [o.clearZones]  extra bake-frame circles kept free of filler lots
    * @param {object} [o.roads]  RoadNetwork options ({ deckHolds })
+   * @param {string|object|false} [o.street]  street style (opt-in, StreetStyle.js): a preset name ('atlanta' | 'miami' |
+   *        'nyc' | 'default') or { preset, lite, road, walk, kerb, crossing, tactile } overrides. On: the road and
+   *        sidewalk materials get the city's surface (multi-scale asphalt, cracks and tar seal, joints, oil, gutter,
+   *        worn paint; flags or pavers, a kerb band), the network a kerb profile with joints and inlet throats,
+   *        crosswalks by OSM style (city.json `crossings`), ramps and tactile pads where OSM has them. `lite` (phones):
+   *        the cheaper shader path. world.street = the resolved style; off (default) = everything as before
    * @param {object} [o.buildings]  BuildingBuilder options ({ style, baseGrid, detailGrid, lodDist, detailFloors, maxWindows })
+   *        plus (opt-in) landmarks: a landmarks.json object or its URL (per-building descriptors, BuildingDescriptors.js;
+   *        world.described = { matched, suppressed, unmatched } after load) and infer: true (buildings without a
+   *        descriptor get one deduced from their OSM tags: parking decks, churches, hotels, towers with a top, ...)
    * @param {object} [o.props]  Props options ({ seed, streets, signStyle })
-   * @param {object} [o.vegetation]  Vegetation options ({ rules, mix })
+   * @param {object} [o.vegetation]  Vegetation options ({ rules, mix, dense: the dense near trees, default: on unless pbrSize <= 512 })
    * @param {object|number|false} [o.traffic]  Traffic options ({ count, seed, busLivery, worker, mix }) or a vehicle count; false = none.
    *        mix (opt-in): { typeName: share } fleet shares (TrafficSim typeCounts, e.g. { taxi: 0.3 }); default unchanged
    *        area (opt-in): { recycleRadius, spawnRadius } m around the camera the fleet is kept in (default 700 / 620)
@@ -231,6 +243,10 @@ export class MapWorld {
     if (!data) { data = generateProceduralCity(1337, o.procedural || {}); this.source = 'procedural'; }
     this.data = data;
     this._prepare(data);
+    /** Baked OSM street details (city.json; world frame; [] when the map has none): building entrances [x, z, main],
+     *  POIs { x, z, k: 'shop' | 'amenity' | 'office' | 'tourism', v, n?, a? }, crossings [x, z, style, tactile]. */
+    this.entrances = data.entrances; this.pois = data.pois; this.crossings = data.crossings;
+    await this._applyLandmarks();
     P(0.04, 'Terrain');
     this.terrain = await terrainP;
     if (this.source === 'procedural') this.terrain = new Terrain(); // the DEM belongs to the real map: keep the fallback flat
@@ -255,12 +271,16 @@ export class MapWorld {
 
     P(0.2, 'Land and water');
     this._buildRaster();
-    if (o.filler !== false && this.source !== 'procedural' && this.landPolys.length) this._makeFiller();
+    // (an inland map has no land rings: all of it is land, and it gets its context ring like a coastal one)
+    if (o.filler !== false && this.source !== 'procedural' && (this.landPolys.length || this.inland)) this._makeFiller();
     await tick();
 
     P(0.24, 'Terrain surface');
     this._buildSurface();
-    this.net = new RoadNetwork({ roads: data.roads, rail: data.rail, raster: this.raster, isWater: (x, z) => !this.isLand(x, z), surface: this.surface, deckHolds: (o.roads && o.roads.deckHolds) || [] });
+    this.net = new RoadNetwork({
+      roads: data.roads, rail: data.rail, raster: this.raster, isWater: (x, z) => !this.isLand(x, z), surface: this.surface, deckHolds: (o.roads && o.roads.deckHolds) || [],
+      ...(this.street ? { street: this.street, crossings: data.crossings, kerbs: data.kerbs, signals: data.signals } : {}),
+    });
     this.net.prepare();                              // road profiles from the terrain
     this.surface.applyCorridors(this.net.corridors); // flatten ground under ground-level roads
     this.surface.finalize();
@@ -284,6 +304,7 @@ export class MapWorld {
     P(0.86, 'Street furniture');
     const PO = o.props || {}, VO = o.vegetation || {};
     const LO = await this._initClustered(); // null unless o.lights.clustered
+    configureVegetation({ dense: VO.dense ?? (o.pbrSize || 1024) > 512 }); // dense near trees: off on phones (pbrSize 512)
     this.props = new Props({
       net: this.net, raster: this.raster, colliders: this.colliders, data, isLand: (x, z) => this.isLand(x, z), groundAt: (x, z) => this._groundAt(x, z),
       seed: PO.seed ?? 4242, streets: PO.streets || null, signStyle: PO.signStyle || null, treeRules: VO.rules || null, treeMix: VO.mix || null,
@@ -484,9 +505,10 @@ export class MapWorld {
   // ================================================================== materials
   _makeMaterials() {
     const T = this.tex;
+    this.street = resolveStreetStyle(this.opts.street);
     // land: urban ground in the district, built-up / street-grid context outside, natural blend (grass, scrub,
     // rock by slope + land class) on the islands and hills - see Shore.js createGroundMaterial
-    const ground = createGroundMaterial(T.ground, this.renderer);
+    const ground = createGroundMaterial(T.ground, this.renderer, { antiTile: (this.opts.pbrSize || 1024) <= 512 ? 'offset' : 'hex' }); // phones (pbrSize 512): two taps
     // open water + ponds: Water.js (shore field / noise uniforms are filled in by the Waterfront)
     const refraction = (this.opts.water && this.opts.water.refraction) || false; // see setWaterRefraction
     const water = createWaterMaterial({ normalMap: T.water, noiseMap: null, refraction });
@@ -495,17 +517,26 @@ export class MapWorld {
     const fac = createFacadeMaterials(T.facade, T.pbr);
     this.mat = {
       ground, water, pond,
-      road: createRoadMaterial(T.asphalt, G.asphalt || null),
-      concrete: this._makeConcreteMaterial(T, G.sidewalk),
+      road: createRoadMaterial(T.asphalt, G.asphalt || null, this.street),
+      concrete: this._makeConcreteMaterial(T, G.sidewalk, this.street),
       grass: this._makeGrassMaterial(T, G.grass),
       rail: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.9 }),
       facade: fac.facade, facadeWin: fac.windows, facadeSet: fac,
     };
   }
 
-  /** Sidewalks / kerbs / bridge concrete: PBR paving on up-facing faces, rough cast concrete on vertical faces. */
-  _makeConcreteMaterial(T, sw) {
-    if (!sw || !T.pbr) return new THREE.MeshStandardMaterial({ map: T.paving, vertexColors: true, roughness: 0.88, metalness: 0 });
+  /**
+   * Sidewalks / kerbs / bridge concrete: PBR paving on up-facing faces, rough cast concrete on vertical faces. With a
+   * street style the street geometry (aSt, RoadNetwork) gets the city's paving (StreetStyle.js WALK): the photo set
+   * read in the street's frame (pavers as they are; for flags twice, at offsets that never share a paver joint, so
+   * only the grain remains), the flags / band / kerb / ramp / throat shading, and its relief.
+   */
+  _makeConcreteMaterial(T, sw, street = null) {
+    if (!sw || !T.pbr) {
+      const m0 = new THREE.MeshStandardMaterial({ map: T.paving, vertexColors: true, roughness: 0.88, metalness: 0 });
+      if (street) this._streetWalk(m0, street, null);
+      return m0;
+    }
     const rep = 6 / (sw.size || 1.8); // SolidBuf(6) uv = metres / 6
     for (const t of [sw.map, sw.normalMap, sw.roughnessMap]) if (t) t.repeat.set(rep, rep);
     const m = new THREE.MeshStandardMaterial({ map: sw.map, normalMap: sw.normalMap, roughnessMap: sw.roughnessMap, vertexColors: true, roughness: 1, metalness: 0 });
@@ -534,7 +565,71 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
         .replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * cFlat;');
     };
     m.customProgramCacheKey = () => 'roadster-concrete-pbr-1';
+    if (street) this._streetWalk(m, street, sw);
     return m;
+  }
+
+  /**
+   * Chain the street paving onto a sidewalk material (after its own onBeforeCompile). sw: the photo paving set (null:
+   * the procedural paving, read as it is).
+   */
+  _streetWalk(m, street, sw) {
+    const prev = m.onBeforeCompile, own = m.customProgramCacheKey !== THREE.Material.prototype.customProgramCacheKey;
+    const prevKey = own ? m.customProgramCacheKey.bind(m) : () => 'roadster-concrete';
+    const U = { ...streetWalkUniforms(street), uSwSize: { value: (sw && sw.size) || 1.8 } };
+    m.userData.street = { style: street, uniforms: U };
+    if (street.lite) m.defines = { ...(m.defines || {}), STREET_LITE: '' };
+    m.onBeforeCompile = (sh, r) => {
+      if (prev) prev.call(m, sh, r);
+      Object.assign(sh.uniforms, U);
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute vec4 aSt; varying vec4 vSt; varying vec3 vStP;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSt = aSt;')
+        .replace('#include <project_vertex>', '#include <project_vertex>\nvStP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      let fs = sh.fragmentShader.replace('#include <common>', `#include <common>
+varying vec4 vSt;
+uniform vec4 uSW0; uniform vec4 uSW1; uniform vec4 uSW2; uniform vec4 uSK; uniform vec3 uSWT; uniform vec3 uSBT; uniform vec3 uSKC; uniform float uSwSize;
+${STREET_GLSL.common}`);
+      // the street frame for the paving photo (street-aligned) and its normal map
+      const pre = `float sK0 = floor(vSt.x + 0.5);
+float sPave = (sK0 > 0.5 && sK0 < 5.5 && abs(sK0 - 4.0) > 0.5) ? 1.0 : 0.0;   // walk, corner, kerb top, ramp
+float sPavers = uSW1.w > 0.5 && sK0 < 2.5 && vSt.y >= 0.0 ? 1.0 : 0.0;
+vec2 sUvW = vSt.zw / uSwSize, sGx = dFdx(sUvW), sGy = dFdy(sUvW);
+float sNK = sPave > 0.5 ? mix(0.2, 1.0, sPavers) : 1.0;
+`;
+      if (sw) {
+        fs = fs.replace('#include <map_fragment>\ndiffuseColor.rgb = mix(cWall.rgb', `#ifdef USE_MAP
+{
+  vec2 sMx = dFdx(vMapUv), sMy = dFdy(vMapUv);
+  vec4 sCol = textureGrad(map, vMapUv, sMx, sMy);
+  if (sPave > 0.5) {
+    vec4 ga = textureGrad(map, sUvW, sGx, sGy), gb = textureGrad(map, sUvW + vec2(0.0833), sGx, sGy);
+    sCol = sPavers > 0.5 ? ga : mix(ga, gb, smoothstep(-0.04, 0.04, dot(gb.rgb - ga.rgb, vec3(1.0))));
+  }
+  diffuseColor *= sCol;
+}
+#endif
+diffuseColor.rgb = mix(cWall.rgb`);
+        fs = fs.replace('float cUp = abs(', `${pre}float cUp = abs(`);
+        fs = fs.replace('mix(1.0, 1.55, cFlat); // light concrete sidewalks', `mix(1.0, 1.55, cFlat); // light concrete sidewalks\n${STREET_GLSL.walk}`);
+        const N = THREE.ShaderChunk;
+        fs = fs.replace('#include <normal_fragment_begin>', `#ifdef USE_NORMALMAP
+vec2 sNUv = sPave > 0.5 ? sUvW : vNormalMapUv;
+#endif
+${N.normal_fragment_begin.replace(/vNormalMapUv/g, 'sNUv')}`)
+          .replace('#include <normal_fragment_maps>', `${N.normal_fragment_maps.replace(/vNormalMapUv/g, 'sNUv').replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * sNK;')}\n${STREET_NORMAL_TAIL}`);
+      } else {
+        fs = fs.replace('#include <map_fragment>', `#include <map_fragment>\n${pre}float cFlat = smoothstep(0.55, 0.8, abs(dot(normalize(vNormal), normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz))));\n${STREET_GLSL.walk}`)
+          .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${STREET_NORMAL_TAIL}`);
+      }
+      fs = fs.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+roughnessFactor = clamp(roughnessFactor * sRough, 0.04, 1.0);
+#ifdef ENGINE_GBUFFER
+engineGbRoughness = roughnessFactor;
+#endif`);
+      sh.fragmentShader = fs;
+    };
+    m.customProgramCacheKey = () => `${prevKey()}|street-walk${street.lite ? '-lite' : ''}-1`;
   }
 
   /** Parks: photo grass with a large-scale tone variation that hides the tiling. */
@@ -567,6 +662,8 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
     for (const L of d.land) { const r = sanitizeRing(L && L.p); if (r) this.landPolys.push(poly(r)); }
     this.pierPolys = [];
     for (const L of d.piers) { const r = sanitizeRing(L && L.p); if (r) this.pierPolys.push(poly(r)); }
+    /** True for a baked map without coastline rings (an inland city: Atlanta): the whole map is land. */
+    this.inland = this.source !== 'procedural' && !this.landPolys.length;
     if (this.landPolys.length) {
       this.raster.data.fill(RBIT.WATER);
       for (const L of this.landPolys) this.raster.fillPolygon([L.ring], RBIT.WATER, 'clear');
@@ -577,7 +674,7 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
       const r = sanitizeRing(bd && bd.p); if (!r) continue;
       if ((bd.mh || 0) > 2.2) continue; // raised parts (skybridges, canopies) do not block the street
       this.raster.fillPolygon([r, ...((bd.hl || []).map((h) => sanitizeRing(h)).filter(Boolean))], RBIT.BUILDING);
-      maxH = Math.max(maxH, Math.min(400, bd.h || 0));
+      maxH = Math.max(maxH, Math.min(400, bd.d ? Math.max(bd.h || 0, bd.d.height || bd.d.roofHeight || 0) : bd.h || 0));
     }
     this.maxBuildingHeight = maxH;
     for (const pk of d.parks) { const r = sanitizeRing(pk && pk.p); if (r) this.raster.fillPolygon([r], RBIT.PARK); }
@@ -625,6 +722,19 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
     } else {
       const l = S.levels[S.levels.length - 1];
       tris += drapePolygon(S, [[l.x0, l.z0], [l.x1, l.z0], [l.x1, l.z1], [l.x0, l.z1]], [], 0, sink(G, white));
+      // No coastline, so no Waterfront to bake the land classes the ground material reads (Shore.js bakeLandClass):
+      // without them every pixel was "natural" ground, bare earth between the buildings of an inland city. One texel
+      // says what an inland city is: built-up everywhere, with the context ring's block pattern beyond the baked square
+      const gu = this.mat.ground.userData.u;
+      if (this.inland && gu && typeof THREE.DataTexture === 'function') {
+        const cls = new THREE.DataTexture(new Uint8Array([255, 40, 0, 255]), 1, 1, THREE.RGBAFormat);
+        cls.needsUpdate = true;
+        gu.uClass.value = cls; gu.uClassRect.value.set(0, 0, 1, 1);
+        const b = this.bounds;
+        gu.uCity.value.set(b.minX - 8, b.minZ - 8, b.maxX + 8, b.maxZ + 8);
+        const fg = this._fillerGrid;
+        if (fg) { gu.uGrid.value.set(fg.cx, fg.cz, fg.Rout, 0); gu.uAng.value.set(...fg.angles); gu.uBlock.value.set(fg.BW, fg.BH, fg.street); }
+      }
     }
     this._groundTris = tris;
     this._seawall = null; // seawalls / pier edges are built by the Waterfront (own material)
@@ -663,11 +773,15 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
       drapePolygon(GS, r, (pk.hl || []).map((h) => sanitizeRing(h)).filter(Boolean), 0.03, pkSink);
     }
     const pm = Pk.build(this.mat.grass); if (pm) { pm.name = 'parks'; this.group.add(pm); }
-    // plazas -> concrete
+    // plazas -> concrete (street styles: paved in world-aligned flags, aSt kind CORNER far from any kerb)
+    const PS = this.net.solid, pzSink = sink(PS, [0.8, 0.77, 0.72]);
+    const pzVert = pzSink.vert;
+    if (PS.st) pzSink.vert = (x, y, z, n) => { PS.cur = [STREET_KIND.CORNER, 9, x, z]; return pzVert(x, y, z, n); };
     for (const pz of d.plazas) {
       const r = sanitizeRing(pz && pz.p); if (!r) continue;
-      drapePolygon(GS, r, (pz.hl || []).map((h) => sanitizeRing(h)).filter(Boolean), 0.08, sink(this.net.solid, [0.8, 0.77, 0.72]));
+      drapePolygon(GS, r, (pz.hl || []).map((h) => sanitizeRing(h)).filter(Boolean), 0.08, pzSink);
     }
+    PS.cur = [0, 0, 0, 0];
     // parking lots -> asphalt without markings (into the road buffer)
     const RB = this.net.roadBuf;
     const rbSink = { vert: (x, y, z, n) => RB.v(x, y, z, 0, 0, 1, 0, 0, 0, 0, -1e5, 0, 1e5, 0, [n[0], n[1], n[2]]), tri: (a, b, e) => RB.idx.push(a, b, e) };
@@ -682,6 +796,7 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
       for (let i = 0; i < W.n; i++) {
         S.pos.push(W.pos[i * 3], W.pos[i * 3 + 1], W.pos[i * 3 + 2]); S.nor.push(W.nor[i * 3], W.nor[i * 3 + 1], W.nor[i * 3 + 2]);
         S.uv.push(W.uv[i * 2], W.uv[i * 2 + 1]); S.col.push(W.col[i * 3], W.col[i * 3 + 1], W.col[i * 3 + 2]);
+        if (S.st) S.st.push(0, 0, 0, 0); // street styles: other concrete
       }
       S.n += W.n;
       for (const k of W.idx) S.idx.push(base + k);
@@ -689,6 +804,22 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
   }
 
   // ================================================================== buildings
+  /**
+   * Per-building descriptors (o.buildings.landmarks: a landmarks.json object or its URL; BuildingDescriptors.js):
+   * matched to the map's buildings before anything reads them. A missing file is a warning; a schema error throws.
+   */
+  async _applyLandmarks() {
+    let lm = (this.opts.buildings || {}).landmarks;
+    this.described = null;
+    if (!lm) return;
+    if (typeof lm === 'string') {
+      try { const res = await fetch(lm); if (!res.ok) throw new Error(`HTTP ${res.status}`); lm = await res.json(); } catch (e) { console.warn('[MapWorld] landmarks unavailable:', e.message || e); return; }
+    }
+    this.described = applyBuildingDescriptors(this.data, lm, { offset: this.offset });
+    if (this.described.unmatched.length) console.warn(`[MapWorld] landmarks: no footprint for ${this.described.unmatched.join(', ')}`);
+    console.info(`[MapWorld] landmarks: ${this.described.matched} described, ${this.described.suppressed} OSM parts replaced`);
+  }
+
   async _buildBuildings(P) {
     if (this.streamOpts) return this._buildBuildingsStreamed(P);
     const b = this.bounds;
@@ -738,6 +869,7 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
       offset: this.offset,
       baseGrid: BO.baseGrid || o.baseGrid || [7, 7], detailGrid: BO.detailGrid || o.detailGrid || [8, 8], lodDist: BO.lodDist || o.buildingLod || 300,
       detailFloors: BO.detailFloors ?? 4, maxWindows: BO.maxWindows ?? 120000, style: BO.style || null,
+      infer: !!BO.infer,
     };
   }
 

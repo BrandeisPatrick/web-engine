@@ -59,6 +59,7 @@ export { DEFAULT_RINGS, impostorViews, bakeImpostors, createImpostorMaterial, Im
 export {
   createTimeUniforms, updateTimeUniforms, windSway, ditherFade, applyPatches, makeDepthMaterial, GLSL_IGN, GLSL_HASH,
   weathering, weatheringUniforms, weatheringAt, bakeWeathering, GLSL_WEATHERING, WEATHERING_DEFAULTS,
+  antiTile, GLSL_ANTITILE, ANTI_TILE_DEFAULTS,
 } from './MaterialPatches.js';
 export { InstancedPool } from './InstancedPool.js';
 // CPU copies of GPU data (opt-in, one-way): static geometry arrays and data / compressed texture pixels after upload
@@ -71,6 +72,9 @@ export { TyreFx } from './TyreFx.js';
 /** @typedef {import('./TyreFx.js').TyreFxOptions} TyreFxOptions */
 /** @typedef {import('./TyreFx.js').TyreFxBudget} TyreFxBudget */
 export { ParticleSystem, ParticleEmitter, softDotTexture, atmosphereSunFactor } from './Particles.js';
+// what floats in the air around the camera (motes, pollen, leaves, drizzle, snow, fireflies): one draw call, no CPU per particle
+export { AirParticles, AIR_PRESETS, AIR_MAX_LIGHTS } from './AirParticles.js';
+/** @typedef {import('./AirParticles.js').AirParticlesOptions} AirParticlesOptions */
 // procedural noise: seeded simplex 2D / 3D, RNG, hash, tileable value noise; the whole module (incl. the
 // clamp / lerp / smoothstep easing helpers) is also available namespaced as Noise
 export { Simplex, simplex2, simplex3, mulberry32, hash2, pnoise, pfbm } from './noise.js';

@@ -32,7 +32,9 @@ for (const type of VEHICLE_HD_TYPES) {
   const vis = createCarVisual(type, { color: 0x2c5ca8 });
   const ms = performance.now() - t0;
   const V = VEHICLE_SPECS[type];
-  check(`${type}: builds (ms)`, ms, 0, 400, 'ms');
+  // the first type also pays the module's warm-up on top of its baked AO (Vehicles.js aoBake, about +100-150 ms in
+  // Node, once per type, at load): measured 250-300 ms before the bake, 345-490 ms after; the others stay under 400
+  check(`${type}: builds (ms)`, ms, 0, type === VEHICLE_HD_TYPES[0] ? 600 : 400, 'ms');
   let tris = 0, bad = 0;
   vis.root.traverse((o) => {
     if (!o.isMesh) return;
