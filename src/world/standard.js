@@ -78,5 +78,5 @@ export const ROADSIDE = {
   merge: { before: 60 },
   delineator: { spacing: 12, radius: 300 },
   deck: 0.25,
-  lod: { near: 30, mid: 120, far: { small: 300, run: 450, sign: 500, big: 1100 } },
+  lod: { near: 30, mid: 120, far: { small: 200, run: 250, sign: 350, big: 700 } },
 };
