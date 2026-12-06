@@ -295,7 +295,9 @@ downloads would have bought nothing. What was built from them:
   standard definition of roads, highways and buildings. The causes: every map way tagged "bridge" was lifted
   6 m whether or not anything passed under it, on ground the game draws flat; a one-lane ramp was 3.7 m wide
   with its barriers inside that; a service road was 3 m. The standard is written
-  ([docs/WORLD_STANDARD.md](WORLD_STANDARD.md)); the work that makes the engine follow it is in progress and
+  ([docs/WORLD_STANDARD.md](WORLD_STANDARD.md)) and the roads follow it in all four cities: a ramp is 8.2 m
+  paved, nothing the car can drive on is under 4.5 m, freeways have shoulders, and roads are fitted between
+  the buildings once on the map data. The bridge rule and real ground heights for Atlanta are in progress and
   not in this branch yet.
 - **Chicago** has weak spots: the bridges are humps, the car can drive off the bank into the river, the strip by
   the lake is flat, the elevated line has no stations, and every texture is generated

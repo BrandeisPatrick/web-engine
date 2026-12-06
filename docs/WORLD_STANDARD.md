@@ -5,9 +5,11 @@ The figures live in code in one table, [`src/world/standard.js`](../src/world/st
 `test/world-standard.mjs` (roads and buildings) and `test/world-bridges.mjs` (bridges) check every baked city
 against it.
 
-**Status, 6 December 2026:** the standard is written and the table is in code. The engine does not read it yet:
-the road widths and the bridge rule are being built on two branches, and the two check files named here do not
-exist until they land. The building rules 1 and 5 are already what the map bake does.
+**Status, 6 December 2026:** the roads of all four cities follow section 1 (`roadStyle()` reads the table,
+`tools/fit-roads.mjs` fits them between buildings, `test/world-standard.mjs` checks them). Section 2 is being
+built on a branch, and `test/world-bridges.mjs` does not exist until it lands. Of section 3, rules 1 and 5 are
+what the map bake does. Not built: a merge lane is as wide as its whole ramp, not one lane; a wall that overlaps
+a road by under 1.5 m is not pulled back (rule 3.3).
 
 Figures are metres. They are United States practice (AASHTO "Green Book", the Interstate standards, NACTO's
 urban street guide) rounded to a decimetre. Where the game departs from the real figure it says so.
