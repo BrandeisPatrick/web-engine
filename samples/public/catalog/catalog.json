@@ -25,7 +25,7 @@
   "sound": "Sound"
  },
  "counts": {
-  "total": 169,
+  "total": 170,
   "byCategory": {
    "vehicle": 21,
    "character": 3,
@@ -37,7 +37,7 @@
    "road": 3,
    "water": 1,
    "texture-set": 25,
-   "texture": 9,
+   "texture": 10,
    "sky": 10,
    "environment": 10,
    "effect": 2,
@@ -46,12 +46,12 @@
    "sound": 3
   },
   "byKind": {
-   "file": 61,
+   "file": 62,
    "code": 108
   },
   "byScope": {
    "engine": 74,
-   "demo": 95
+   "demo": 96
   },
   "notReusable": 10
  },
@@ -6105,6 +6105,58 @@
    "description": "Poly Haven PBR scan used by the Night NYC drive as its 'stucco_b' surface. The engine's TextureSets loads it by manifest id.",
    "snippet": "import * as THREE from 'three';\nimport { loadTextureManifest, loadTextureSet } from '@vibe/engine/render';\nconst base = import.meta.env.BASE_URL + 'nyc/textures/';\nconst manifest = await loadTextureManifest(base);\nconst set = await loadTextureSet('whitewashed_brick', { renderer, base, manifest });\nconst ball = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 32), new THREE.MeshStandardMaterial({ map: set.map, normalMap: set.normalMap, roughnessMap: set.roughnessMap }));\nscene.add(ball);",
    "preview": {}
+  },
+  {
+   "id": "atlanta-leaf-cards",
+   "name": "South-Eastern leaf cards (Blender)",
+   "category": "texture",
+   "categoryLabel": "Texture",
+   "kind": "file",
+   "scope": "demo",
+   "demo": "atlanta-drive",
+   "where": {
+    "files": [
+     "samples/public/atlanta/trees/leaf-cards.webp"
+    ]
+   },
+   "usedBy": [
+    "atlanta-drive"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": {
+    "source": "made for this repository",
+    "author": "the repository",
+    "licence": "MIT (the repository licence)",
+    "url": "https://github.com/BrandeisPatrick/web-engine",
+    "creditsFile": "samples/public/atlanta/CREDITS.md"
+   },
+   "bytes": 279540,
+   "facts": {
+    "size": "1280 x 1120: 2 x 2 tiles of 560 px and a 160 px bark strip",
+    "tiles": "willow oak, water oak, southern magnolia, loblolly pine, furrowed bark",
+    "bakedWith": "blender -b --factory-startup -P tools/blender/vegetation/leaf_cards.py"
+   },
+   "tags": [
+    "leaves",
+    "twigs",
+    "atlas",
+    "blender",
+    "trees",
+    "oak",
+    "magnolia",
+    "pine",
+    "atlanta"
+   ],
+   "thumb": "catalog/thumbs/atlanta-leaf-cards.jpg",
+   "preview3d": false,
+   "description": "Twig clusters modelled leaf by leaf in Blender and rendered from above (EEVEE, transparent): makeVegAtlas draws them over the vegetation atlas's leaf regions, so the trees of buildTreeMeshes({ species: 'southeast', leaves }) and their impostors wear them. The Atlanta drive loads it in dress.js.",
+   "snippet": "import * as THREE from 'three';\nimport { makeVegAtlas } from '@vibe/engine/world';\nconst leaves = new Image(); leaves.src = import.meta.env.BASE_URL + 'atlanta/trees/leaf-cards.webp'; await leaves.decode();\nconst atlas = makeVegAtlas(1, leaves);\nconst sheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map: atlas.texture, transparent: true }));\nscene.add(sheet);",
+   "preview": {
+    "mode": "flat",
+    "studio": false
+   }
   },
   {
    "id": "engine-tex-asphalt",
