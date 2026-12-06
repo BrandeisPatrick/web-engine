@@ -1,6 +1,18 @@
 # Changelog
 
 ## Unreleased
+- The road surface reads as a road from the driver's seat (`src/world/RoadMaterial.js`, moved out of RoadNetwork.js).
+  The photo asphalt's cracks, tiled every 3 m, lined up into one endless crack down each lane: texels much darker than
+  their neighbourhood are lifted out, and sealed transverse cracks (wandering, broken, glossy) and longitudinal paving
+  joints beside the lane lines take their place. Patches, tyre tracks and resurfaced sections now differ in roughness
+  and relief as well as tone (a derivative bump, near the camera only), so a low sun or a lamp picks them out. Kerbed
+  streets get a 0.45 m concrete gutter pan with joints, kerb faces darken toward the road and vary stone to stone;
+  freeways get lighter shoulders with rumble strips, raised reflective markers on the lane lines and an oil band down
+  each lane and a ragged verge; decks a steel finger joint every 32 m. Atlanta's motorways are
+  concrete slabs with sawn joints (`roads: { freeway: 'concrete' }`). The phone tier keeps the tone, patches, gutter
+  and shoulders and skips the rest (`roads.detail`); a city without photo asphalt (Miami's phone tier) is twice as
+  light. New York's street layer drops its own joints and transverse cracks (the engine draws them now).
+  `test/browser/flicker-move.mjs` also runs on atlanta-drive (`--page=atlanta-drive`: downtown, merge, skyline).
 - Atlanta's trees are the South-East's and have a hero level. `buildTreeMeshes` (MapWorld `vegetation`) takes
   `species: 'southeast'` (willow oak, water oak, southern magnolia, crape myrtle in flower, dogwood, loblolly pine,
   with their own street, park, wood and OSM mixes; `SPECIES_SE`), `leaves` (an image of baked twig cards and a bark

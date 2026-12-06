@@ -14,7 +14,7 @@ import { startVite, resolvePage, launchChrome, watchErrors, loadSample, parseArg
 
 const args = parseArgs();
 const PAGE = args.page || 'nyc-night', SIZE = { w: 1280, h: 720 };
-const POSE = { 'nyc-night': { drive: 'avenue', turn: 'square', far: 'avenue', still: 'avenue' }, 'miami-drive': { drive: 'strip', turn: 'strip', far: 'chase', still: 'strip' }, 'atlanta-drive': { drive: 'merge', turn: 'merge', far: 'skyline', still: 'merge' } }[PAGE];
+const POSE = { 'nyc-night': { drive: 'avenue', turn: 'square', far: 'avenue', still: 'avenue' }, 'miami-drive': { drive: 'strip', turn: 'strip', far: 'chase', still: 'strip' }, 'atlanta-drive': { drive: 'downtown', turn: 'merge', far: 'skyline', still: 'downtown' } }[PAGE];
 const opt = {
   paths: (args.paths || 'drive,turn').split(','), frames: +(args.frames || 48), k: +(args.k || 32), raw: !!args.raw,
   holdGrade: !!args.holdgrade, near: args.near ? +args.near : 0, crop: args.crop ? args.crop.split(',').map(Number) : null, win: args.win !== undefined ? +args.win : null, set: args.set ? args.set.split(',').map((kv) => kv.split(':')) : [],
