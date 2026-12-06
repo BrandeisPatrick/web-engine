@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+- The city kit's bench `settle()` puts the world clock back after its streaming updates. Each update moved
+  `world.time` 16 ms, and the count depends on how long the pose's tiles took to build, so the tree wind (and water)
+  showed a different moment on every load: Atlanta `downtown` (desktop) read mean 0.37 to 0.89 between fresh loads
+  (0.9 to 3.6 % of pixels over 8, all in the street trees' crowns), over the image limit in some perf runs. Now four
+  fresh loads give the same hash (mean 0.000). Atlanta's golden images show the trees at the fixed moment.
 - Traffic builds every ring type's shared HD / mid geometry at load (`Traffic.warmHD`, under the loading screen),
   not in the frame a car of that type first comes near: one HD build is 21-54 ms of script. That build was both
   played-frame hitches: Atlanta 0.3 s after ready and Chicago at 6.4 s (not its motion blur: the profile of that

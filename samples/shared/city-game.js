@@ -389,15 +389,18 @@ async function boot(game, tag) {
       stillSky();
       shownT = world.time; world.time = 0;
     },
-    // building tiles stream in asynchronously after a camera jump: update (traffic held) until the streamer is idle
+    // building tiles stream in asynchronously after a camera jump: update (traffic held) until the streamer is idle;
+    // the world clock (tree wind, water) is put back, so the shown time does not depend on how long the tiles took
     async settle() {
       const St = world.streamer; if (!St) return;
+      const t = world.time;
       let idle = 0;
       for (let k = 0; k < 200 && idle < 3; k++) {
         holdTraffic(() => world.update(0.016, camera.position));
         await new Promise((r) => setTimeout(r, 25));
         idle = St.stats.pending || St.stats.building ? 0 : idle + 1;
       }
+      world.time = t;
     },
     // captures must hash equal frame to frame: no exposure drift, TAA / volumetric held still (no jitter) and converged
     // from a clean history; a held history still drifts a little, so while held each frame resolves TAA from a fresh
