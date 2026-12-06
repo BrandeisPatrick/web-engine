@@ -429,6 +429,8 @@ function carriageway(pts, pp, E, i, hw) {
 // ramp-foot zones (RoadNetwork.footZone): sampling step, give-up gap to the next street / service road, reach from a
 // grounded end (m), and the lift of a deck pinned to a street it runs over (its ribbon draws on top of the street's
 // instead of z-fighting)
+// what a pier may not stand on
+const PIER_BLOCK = RBIT.ROAD | RBIT.SERVICE | RBIT.SIDEWALK | RBIT.BUILDING;
 const FOOT_STEP = 0.5, FOOT_GAP = 15, FOOT_GAP_SERVICE = 30, FOOT_MAX = 60, ZONE_LIFT = 0.02;
 
 // ------------------------------------------------------------------ network
@@ -478,6 +480,7 @@ export class RoadNetwork {
   /** Parse roads, intersections, raster and ground-road height profiles (-> this.corridors). */
   prepare() {
     this._prepared = true;
+    this.indoor = this.indoorRamps();
     this.parse(new Set());
     // a way tagged bridge with nothing under it is an ordinary road of its class (sidewalks included): solve the
     // decks once, then parse again with those ways' bridge tags cleared
@@ -503,11 +506,40 @@ export class RoadNetwork {
     this.groundProfiles(roads);
   }
 
+  /**
+   * Service ways tagged bridge that serve the inside of a building (a car park's or an arena's ramps): more than
+   * half their length inside building footprints (the raster), or joined only to such ways. Not built.
+   */
+  indoorRamps() {
+    const out = new Set(), R = this.raster;
+    if (!R) return out;
+    const svc = this.input.filter((r) => r && r.b && r.c === 'service' && Array.isArray(r.p) && r.p.length > 1);
+    for (const r of svc) {
+      let n = 0, inside = 0;
+      for (let i = 0; i + 1 < r.p.length; i++) {
+        const a = r.p[i], b = r.p[i + 1], k = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2));
+        for (let j = 0; j < k; j++) { n++; if (R.get(a[0] + (b[0] - a[0]) * j / k, a[1] + (b[1] - a[1]) * j / k) & RBIT.BUILDING) inside++; }
+      }
+      if (inside > n / 2) out.add(r);
+    }
+    const at = new Map(); // point -> ways through it
+    for (const r of this.input) if (r && Array.isArray(r.p)) for (const p of r.p) { const k = key(p), l = at.get(k); if (l) l.push(r); else at.set(k, [r]); }
+    for (let grew = true; grew; ) {
+      grew = false;
+      for (const r of svc) {
+        if (out.has(r)) continue;
+        const touch = [r.p[0], r.p[r.p.length - 1]].flatMap((p) => at.get(key(p)).filter((q) => q !== r));
+        if (touch.length && touch.every((q) => out.has(q))) { out.add(r); grew = true; }
+      }
+    }
+    return out;
+  }
+
   /** Roads, merges, intersections, junctions and ramp-foot zones from the input; `ground`: input ways built as ground roads. */
   parse(ground) {
     const roads = [];
     for (let r of this.input) {
-      if (!r || !Array.isArray(r.p) || r.p.length < 2) continue;
+      if (!r || !Array.isArray(r.p) || r.p.length < 2 || this.indoor.has(r)) continue;
       if (ground.has(r)) r = { ...r, b: 0, ly: 0 };
       const pts = r.p.filter((p) => p && isFinite(p[0]) && isFinite(p[1]));
       if (pts.length < 2) continue;
@@ -691,7 +723,8 @@ export class RoadNetwork {
     // ---- sidewalk corners, kerb ramps, tactile pads (sets the per-side sidewalk cuts)
     this.buildCorners();
 
-    // ---- geometry
+    // ---- geometry (decks last: their piers keep off every sidewalk)
+    const decks = [];
     for (const R of roads) {
       const st = R.st;
       if (st.minor) { this.minorPath(R); continue; }
@@ -706,7 +739,7 @@ export class RoadNetwork {
       }
       const pp = prep(pts), E = segEdges(R, pp);
       this.ribbon(pts, pp, R.bridge ? R.hs : null, st, mints, R.bridge ? R.dzone : null, R.prof ? E : null, R.whiteEdge);
-      if (R.bridge) this.deckStructure(R, pts, pp, E);
+      if (R.bridge) decks.push([R, pts, pp, E]);
       else if (!R.filler) this.sidewalks(R, pts, pp);
       // hs: per-point height such that the drivable surface is hs + 0.05 (decks AND ground roads)
       const hs = R.bridge ? R.hs : pts.map((p) => this.gh(p[0], p[1]));
@@ -724,6 +757,7 @@ export class RoadNetwork {
       this.list.push(entry);
       if (!R.filler) { this.minimap.push(pts.map((p) => [p[0], p[1]])); this.minimapClass.push(st.cls); this.minimapLanes.push(st.lanes); }
     }
+    for (const d of decks) this.deckStructure(...d);
     this.gores();
     this.rails();
   }
@@ -1551,7 +1585,7 @@ export class RoadNetwork {
   deckStructure(R, pts, pp, E = null) {
     const S = this.solid, hs = R.hs, hw = R.st.hw, hg = R.hg || hs.map(() => 0);
     const concrete = [0.62, 0.61, 0.58], under = [0.42, 0.41, 0.4], barrier = [0.75, 0.74, 0.7];
-    const depth = /^(motorway|trunk)/.test(R.st.cls) ? 1.6 : 1.2, bh = 0.95, bw = 0.35;
+    const depth = /^(motorway|trunk)/.test(R.st.cls) ? BRIDGE.depth.freeway : BRIDGE.depth.other, [bw, bh] = BRIDGE.barrier;
     const n = pts.length;
     const edge = (i, d) => [pts[i][0] + pp.m[i][0] * d, pts[i][1] + pp.m[i][1] * d];
     for (let i = 0; i < n - 1; i++) {
@@ -1562,10 +1596,11 @@ export class RoadNetwork {
       const e = E ? E[i] : plainEdges(hw), sm = (pp.s[i] + pp.s[i + 1]) / 2;
       for (const sg of [-1, 1]) {
         const d0 = e[sg > 0 ? 1 : 0], d1 = e[sg > 0 ? 4 : 3];
-        const o0 = edge(i, d0), o1 = edge(i + 1, d1);
-        const in0 = edge(i, d0 - bw * sg), in1 = edge(i + 1, d1 - bw * sg);
+        // the barrier stands outside the paved width: its inner face on the carriageway's edge
+        const open = R.open && R.open.some((g) => g.side === sg && sm > g.s0 && sm < g.s1), ob = open ? 0 : bw;
+        const in0 = edge(i, d0), in1 = edge(i + 1, d1);
+        const o0 = edge(i, d0 + ob * sg), o1 = edge(i + 1, d1 + ob * sg);
         const nOut = sg > 0 ? right : left, nIn = sg > 0 ? left : right;
-        const open = R.open && R.open.some((g) => g.side === sg && sm > g.s0 && sm < g.s1);
         const top = open ? 0.05 : bh;
         // outer face (deck edge + barrier; just the slab edge beside a gore)
         S.quadP([o0[0], h0 - depth, o0[1]], [o1[0], h1 - depth, o1[1]], [o1[0], h1 + top, o1[1]], [o0[0], h0 + top, o0[1]], nOut, concrete);
@@ -1576,19 +1611,19 @@ export class RoadNetwork {
         S.quadP([in0[0], h0 + bh, in0[1]], [in1[0], h1 + bh, in1[1]], [o1[0], h1 + bh, o1[1]], [o0[0], h0 + bh, o0[1]], [0, 1, 0], barrier);
       }
       // underside
-      const l0 = edge(i, e[0]), l1 = edge(i + 1, e[3]), r0 = edge(i, e[1]), r1 = edge(i + 1, e[4]);
+      const l0 = edge(i, e[0] - bw), l1 = edge(i + 1, e[3] - bw), r0 = edge(i, e[1] + bw), r1 = edge(i + 1, e[4] + bw);
       S.quadP([l0[0], h0 - depth, l0[1]], [l1[0], h1 - depth, l1[1]], [r1[0], h1 - depth, r1[1]], [r0[0], h0 - depth, r0[1]], [0, -1, 0], under);
     }
     // end caps where the deck stops in the air (clipped at the map edge or unconnected; not where it joins a main road)
     for (const i of [0, n - 1]) {
       if (hs[i] - hg[i] < 1 || (R.joined && R.joined[i ? 1 : 0])) continue;
-      const l = edge(i, -hw), r = edge(i, hw), d = i === 0 ? pp.d[0] : pp.d[n - 2], sg = i === 0 ? -1 : 1;
+      const l = edge(i, -hw - bw), r = edge(i, hw + bw), d = i === 0 ? pp.d[0] : pp.d[n - 2], sg = i === 0 ? -1 : 1;
       S.quadP([l[0], hs[i] - depth, l[1]], [r[0], hs[i] - depth, r[1]], [r[0], hs[i] + 0.05, r[1]], [l[0], hs[i] + 0.05, l[1]], [d[0] * sg, 0, d[1] * sg], concrete);
     }
     // piers + slab colliders
     const L = pp.L;
     const over = (s) => this.isWater(...samplePolyline(pts, pp, s).slice(0, 2));
-    const spacing = (s) => (over(s) ? 70 : 32);
+    const spacing = (s) => (over(s) ? 70 : 32), rails = this._railHash || (this._railHash = this.railHash());
     for (let s = 14; s < L - 4; ) {
       const [x, z, dx, dz, si, t] = samplePolyline(pts, pp, s);
       const hh = hs[si] + (hs[si + 1] - hs[si]) * t;
@@ -1603,7 +1638,10 @@ export class RoadNetwork {
           let cx = x - dz * off, cz = z + dx * off, okp = false;
           for (const sh of [0, 4, -4, 8, -8]) {
             const px = cx + dx * sh, pz = cz + dz * sh;
-            if (!this.raster || !this.raster.any(px, pz, cs * 0.7 + 0.3, RBIT.ROAD)) { cx = px; cz = pz; okp = true; break; }
+            // never on a paved width, a sidewalk, a track or in a building
+            let track = false;
+            rails.forEachNear(px, pz, cs, () => { track = true; });
+            if (!track && (!this.raster || !this.raster.any(px, pz, cs * 0.7 + 0.3, PIER_BLOCK))) { cx = px; cz = pz; okp = true; break; }
           }
           if (!okp) continue;
           const yb = water ? -3 : this.gh(cx, cz) - 0.5;

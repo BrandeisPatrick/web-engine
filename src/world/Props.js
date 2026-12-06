@@ -29,6 +29,7 @@ import * as THREE from 'three';
 import { RBIT, samplePolyline } from './RoadNetwork.js';
 import { pointInPoly, ringBounds, signedArea, mulberry32, hashStr, clamp } from './geom.js';
 import { buildTreeMeshes } from './Vegetation.js';
+import { BRIDGE } from './standard.js';
 import { NearestLights } from '../render/NearestLights.js';
 import { makeVehicleGeometry, VEHICLE_SPECS, pickVehicleColor, createVehicleMaterial, PartBuilder } from './Vehicles.js';
 import {
@@ -155,6 +156,13 @@ export class Props {
 
   rasterFree(x, z, r, bits) { return !this.raster || !this.raster.any(x, z, r, bits); }
 
+  /** A bridge deck within `pad` m of (x, z) lower than `reach` m over the ground: something that tall would stand in it (standard section 2 rule 7). */
+  underDeck(x, z, pad, reach) {
+    let hit = false;
+    if (this.net && this.net.deckHash) this.net.deckHash.forEachNear(x, z, pad, (s, t) => { if (s.ha + (s.hb - s.ha) * t < this.gy(x, z) + reach) hit = true; });
+    return hit;
+  }
+
   // -------------------------------------------------------------- street lights
   buildStreetLights() {
     const P = [];
@@ -171,12 +179,12 @@ export class Props {
           const h = R.hs[si] + (R.hs[si + 1] - R.hs[si]) * t;
           const g = R.hg ? R.hg[si] + (R.hg[si + 1] - R.hg[si]) * t : 0;
           if (h - g < 3) continue;
-          const side = k % 2 ? 1 : -1, off = (R.edge ? R.edge(s, side) : st.hw) - 0.18; // on the barrier, past an extra lane
+          const side = k % 2 ? 1 : -1, off = (R.edge ? R.edge(s, side) : st.hw) + BRIDGE.barrier[0] / 2; // on the barrier, past an extra lane
           // a deck overhead (the Bay Bridge lower deck): no 9 m pole through it (bridge.js hangs ceiling lamps)
           let roof = false;
           this.net.deckHash.forEachNear(x - dz * off * side, z + dx * off * side, 0.5, (sg, tt) => { if (sg.ha + (sg.hb - sg.ha) * tt > h + 2.5) roof = true; });
           if (roof) continue;
-          P.push([x - dz * off * side, h + 0.95, z + dx * off * side, dz * side, -dx * side, true, style]);
+          P.push([x - dz * off * side, h + BRIDGE.barrier[1], z + dx * off * side, dz * side, -dx * side, true, style]);
         }
         continue;
       }
@@ -192,7 +200,7 @@ export class Props {
           const off = st.hw + (st.sidewalk ? 0.55 : 1.2);
           const px = x - dz * off * side, pz = z + dx * off * side;
           if (!this.rasterFree(px, pz, 0.6, RBIT.BUILDING | RBIT.ROAD | RBIT.WATER)) continue;
-          if (this.grid.near(px, pz, 12)) continue;
+          if (this.grid.near(px, pz, 12) || this.underDeck(px, pz, 1, 11)) continue; // a 9 m pole and its head under a deck
           this.grid.add(px, pz);
           // arm points toward the carriageway
           P.push([px, this.gy(px, pz) + 0.17, pz, dz * side, -dx * side, false, style]);
@@ -402,16 +410,13 @@ export class Props {
     const T = []; // [x, z, scale, hue]
     const rnd = this.rnd;
     const blocked = RBIT.BUILDING | RBIT.ROAD | RBIT.WATER | RBIT.SERVICE;
-    // a low bridge deck (under 6 m): the raster marks only its ramp feet, so a park running under a deck end would plant a trunk in the carriageway
-    const deckHash = this.net && this.net.deckHash;
-    const underDeck = (x, z) => { let low = false; if (deckHash) deckHash.forEachNear(x, z, 1, (s, t) => { if (s.ha + (s.hb - s.ha) * t < 6) low = true; }); return low; };
     const tryAdd = (x, z, s, minGap = 4, kind = 'osm', ctx = null) => {
       if (!isFinite(x) || !isFinite(z)) return false;
       if (!this.rasterFree(x, z, 0.8, blocked)) return false;
       if (this.raster && this.raster.any(x, z, 1.6, RBIT.BUILDING)) return false;
       if (this.grid.near(x, z, minGap)) return false;
       if (this.isLand && !this.isLand(x, z)) return false;
-      if (underDeck(x, z)) return false;
+      if (this.underDeck(x, z, 3, 22)) return false; // no crown through a deck (trees up to ~20 m), no trunk on a deck's carriageway
       this.grid.add(x, z);
       T.push([x, z, s, rnd(), kind, ctx]);
       return true;

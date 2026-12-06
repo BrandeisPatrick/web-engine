@@ -28,12 +28,12 @@ check('source is the procedural city', s.source, 'procedural');
 check('buildings', s.buildings, 1775);
 check('roads', s.roads, 41);
 check('bridges', s.bridges, 1);
-check('colliders (buildings, piers, furniture, trees)', s.colliders, 7927);
+check('colliders (buildings, piers, furniture, trees)', s.colliders, 8313); // 7927 before trees kept out of decks (the tree draw shifts) and piers off sidewalks
 check('traffic vehicles', s.vehicles, 250);
 check('traffic runs in-thread headless', s.trafficSim, 'main');
 check('static mesh tiles', s.chunkTiles, 80); // 55 before the rails, seawalls and pier dressing were cut into tiles
 check('lamps', s.lamps, 698);
-check('trees', s.trees, 1202);
+check('trees', s.trees, 1606); // 1202 before: a tree dropped under a deck shifts the random draw of every later one
 check('physics world attached', world.physics ? 1 : 0, 1);
 
 // --- queries -------------------------------------------------------------------------------------------------
