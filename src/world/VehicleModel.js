@@ -7,7 +7,7 @@
 //   new MapWorld({ ..., traffic: { count, mix: { saloon: 0.2 } } });                      // in the traffic mix
 //
 // Files: <base><type>/hero.glb (as modelled), mid.glb (no interior, <= 10k triangles), far.glb (one mesh, <= 1.5k), each
-// with the root extras L, W, H, WB, track, wheelR, ohF (the car contract: tools/blender/README.md; metres, +Y up, facing
+// with the root extras L, W, H, WB, track, wheelR, ohF and an optional trackRear (the car contract: tools/blender/README.md; metres, +Y up, facing
 // -Z, tyres on y = 0, origin mid-wheelbase, wheel nodes Wheel{Front,Rear}{L,R} at the wheel centres).
 // Origin: the engine's, the middle of the body's length (as every code-built type and carSpecFor): the file's
 // mid-wheelbase origin moves by -(front + L / 2) in z, so the spec { L, W, H, Hc = H, WB, wheelR, track, ohF } puts the
@@ -68,7 +68,7 @@ export async function registerVehicleModel(type, files, { traffic } = {}) {
   scenes.hero.traverse((n) => { if (!root && Number.isFinite(n.userData.WB)) root = n; });
   if (!root) throw new Error(`registerVehicleModel(${type}): no root node with the measured extras (L, W, H, WB, ...)`);
   const X = root.userData, r3 = (v) => Math.round(v * 1000) / 1000;
-  const spec = { L: X.L, W: X.W, H: X.H, Hc: X.H, WB: X.WB, wheelR: X.wheelR, track: X.track, ohF: X.ohF };
+  const spec = { L: X.L, W: X.W, H: X.H, Hc: X.H, WB: X.WB, wheelR: X.wheelR, track: X.track, ohF: X.ohF, ...(X.trackRear && { trackRear: X.trackRear }) };
   const M = new THREE.Matrix4().makeTranslation(0, 0, -r3(-X.WB / 2 - X.ohF + X.L / 2)); // file -> engine frame
   for (const s of Object.values(scenes)) s.updateMatrixWorld(true);
   const tris = {};

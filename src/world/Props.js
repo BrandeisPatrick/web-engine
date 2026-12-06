@@ -402,12 +402,16 @@ export class Props {
     const T = []; // [x, z, scale, hue]
     const rnd = this.rnd;
     const blocked = RBIT.BUILDING | RBIT.ROAD | RBIT.WATER | RBIT.SERVICE;
+    // a low bridge deck (under 6 m): the raster marks only its ramp feet, so a park running under a deck end would plant a trunk in the carriageway
+    const deckHash = this.net && this.net.deckHash;
+    const underDeck = (x, z) => { let low = false; if (deckHash) deckHash.forEachNear(x, z, 1, (s, t) => { if (s.ha + (s.hb - s.ha) * t < 6) low = true; }); return low; };
     const tryAdd = (x, z, s, minGap = 4, kind = 'osm', ctx = null) => {
       if (!isFinite(x) || !isFinite(z)) return false;
       if (!this.rasterFree(x, z, 0.8, blocked)) return false;
       if (this.raster && this.raster.any(x, z, 1.6, RBIT.BUILDING)) return false;
       if (this.grid.near(x, z, minGap)) return false;
       if (this.isLand && !this.isLand(x, z)) return false;
+      if (underDeck(x, z)) return false;
       this.grid.add(x, z);
       T.push([x, z, s, rnd(), kind, ctx]);
       return true;

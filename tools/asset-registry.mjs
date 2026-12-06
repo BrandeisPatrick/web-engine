@@ -21,6 +21,7 @@ import { makeFurnitureGeometry } from '../src/world/Furniture.js';
 export const DEMOS = {
   'nyc-night': 'Night NYC drive',
   'miami-drive': 'Miami drive',
+  'chicago-drive': 'Chicago drive',
 };
 
 export const CATEGORIES = {
@@ -32,6 +33,7 @@ export const CATEGORIES = {
 /** Files under samples/public that are not catalogue entries, with the reason. A path ending in / covers a folder. */
 export const IGNORE = [
   { path: 'samples/public/catalog/', reason: 'the catalogue itself (catalog.json and the thumbnails)' },
+  { path: 'samples/public/cities/', reason: 'the landing page\'s city card pictures, screenshots of the city pages written by tools/city-cards.mjs: not assets' },
   { path: 'samples/public/miami/basis/', reason: 'Basis Universal transcoder (from three/examples/jsm/libs/basis, Apache-2.0): a runtime library for the KTX2 textures, not an asset' },
   { path: 'samples/public/miami/textures-lite/manifest.json', reason: 'phone-tier texture manifest of the Miami drive: it lists no sets (procedural layers)' },
 ];
@@ -139,6 +141,10 @@ const MODEL_CARS = [
   ['van-cargo-high', 'Panel van, high roof (Blender; liveries)', ['nyc-night', 'miami-drive']],
   ['van-cargo-low', 'Panel van, low roof (Blender; liveries)', ['nyc-night', 'miami-drive']],
   ['van-shuttle', 'Shuttle van with side windows (Blender; liveries)', ['nyc-night', 'miami-drive']],
+  ['coupe', 'Coupe (two-door fastback, Blender)', []],
+  ['crossover', 'Crossover (compact, tall, Blender)', []],
+  ['pickup-crew', 'Pickup (full-size crew cab, open bed, Blender)', []],
+  ['step-van', 'Step van, walk-in delivery (Blender; liveries)', ['nyc-night']],
 ];
 const modelCar = ([type, name, usedBy]) => ({
   id: `vehicle-model-${type}`, name, category: 'vehicle', usedBy,
@@ -146,7 +152,7 @@ const modelCar = ([type, name, usedBy]) => ({
   credit: { file: 'samples/public/vehicles/CREDITS.md', row: 'Every car in this folder', author: 'the repository', licence: 'MIT (the repository licence)', source: 'made for this repository', url: 'https://github.com/BrandeisPatrick/web-engine' },
   tags: ['car', 'glb', 'blender', 'drivable', 'traffic', 'lod', 'player'],
   facts: { type, levels: 'hero (as modelled), mid (<= 10,000 triangles, no interior), far (<= 1,500, one mesh)' },
-  description: `A car modelled in Blender from code (tools/blender/cars/), registered as vehicle type '${type}' by loadVehicleModel (src/world/VehicleModel.js): from then on createCarVisual('${type}') drives it as the player's car (wheels that steer and roll, head / tail / brake / reverse lamps, setColor, visual.spec for VehicleController) and a traffic mix ({ ${type}: share }) draws its far level instanced and its mid and hero levels in the near rings. Faces -Z, origin on the ground at the middle of the body's length, like every engine vehicle. samples/dev/vehicles.html shows it on a turntable.${/^van-/.test(type) ? ` A van: its side panels and rear doors (material \`Livery\`) wear one of the invented liveries in src/world/Liveries.js that fit it (traffic picks one per van; createCarVisual('${type}', { livery: id })); vehicles.html?lineup=1 lines them up.` : ''}`,
+  description: `A car modelled in Blender from code (tools/blender/cars/), registered as vehicle type '${type}' by loadVehicleModel (src/world/VehicleModel.js): from then on createCarVisual('${type}') drives it as the player's car (wheels that steer and roll, head / tail / brake / reverse lamps, setColor, visual.spec for VehicleController) and a traffic mix ({ ${type}: share }) draws its far level instanced and its mid and hero levels in the near rings. Faces -Z, origin on the ground at the middle of the body's length, like every engine vehicle. samples/dev/vehicles.html shows it on a turntable.${/van-/.test(type) ? ` A van: its side panels and rear doors (material \`Livery\`) wear one of the invented liveries in src/world/Liveries.js that fit it (traffic picks one per van; createCarVisual('${type}', { livery: id })); vehicles.html?lineup=1 lines them up.` : ''}`,
   snippet: `import { loadVehicleModel, createCarVisual } from '@vibe/engine/world';
 await loadVehicleModel('${type}', { base: ${B} + 'vehicles/' });   // hero.glb, mid.glb, far.glb
 const visual = createCarVisual('${type}', { color: 0x1f3f7c });
@@ -240,6 +246,26 @@ const map = await loadMapData(${B} + 'nyc/map/city.json');
     description: 'Baked OpenStreetMap data for the engine\'s MapWorld: the Miami drive builds South Beach from it (plus its own beach and buildings plugins).',
     snippet: `import { loadMapData } from '@vibe/engine/world';
 const map = await loadMapData(${B} + 'miami/map/city.json');`,
+    preview: { mode: 'card', result: 'map', label: 'Map data', note: 'OpenStreetMap, ODbL' },
+  },
+  {
+    id: 'chicago-map', name: 'Chicago Loop map', category: 'map', usedBy: ['chicago-drive'], files: ['samples/public/chicago/map/city.json'],
+    credit: { file: 'samples/public/chicago/CREDITS.md', row: '`map/city.json`', author: 'OpenStreetMap contributors', licence: 'ODbL 1.0 (attribution required: "© OpenStreetMap contributors")', source: 'OpenStreetMap (Overpass API), baked by tools/bake-map.mjs and samples/chicago-drive/tools/bake-lake-el.mjs', url: 'https://www.openstreetmap.org/copyright' },
+    tags: ['openstreetmap', 'osm', 'city', 'roads', 'buildings', 'chicago', 'loop', 'river', 'lake', 'elevated railway'],
+    facts: { area: '1.6 km square around 41.8825, -87.6297 (the Loop), outer ring 5 km', bakedWith: 'tools/bake-map.mjs --lat 41.8825 --lon -87.6297 --size 1600 --outer 5000 --bridge-ext 0,0, then samples/chicago-drive/tools/bake-lake-el.mjs' },
+    description: 'Baked OpenStreetMap data for the engine\'s MapWorld, with the river and Lake Michigan as land polygons and the elevated railway tracks (`el`): the Chicago drive builds the Loop from it.',
+    snippet: `import { loadMapData } from '@vibe/engine/world';
+const map = await loadMapData(${B} + 'chicago/map/city.json');`,
+    preview: { mode: 'card', result: 'map', label: 'Map data', note: 'OpenStreetMap, ODbL' },
+  },
+  {
+    id: 'atlanta-map', name: 'Downtown Atlanta map', category: 'map', usedBy: ['atlanta-drive'], files: ['samples/public/atlanta/map/city.json'],
+    credit: { file: 'samples/public/atlanta/CREDITS.md', row: '`map/city.json`', author: 'OpenStreetMap contributors', licence: 'ODbL 1.0 (attribution required: "© OpenStreetMap contributors")', source: 'OpenStreetMap (Overpass API), baked by tools/bake-map.mjs', url: 'https://www.openstreetmap.org/copyright' },
+    tags: ['openstreetmap', 'osm', 'city', 'roads', 'buildings', 'atlanta', 'freeway', 'downtown connector'],
+    facts: { area: '2.8 km square around 33.7606, -84.3905 (downtown Atlanta), outer ring 9 km', bakedWith: 'tools/bake-map.mjs --lat 33.7606 --lon -84.3905 --size 2800 --outer 9000 --bridge-ext 0,0 --keep-outlines 0.6' },
+    description: 'Baked OpenStreetMap data for the engine\'s MapWorld: the Atlanta drive builds downtown and the Downtown Connector, with its on-ramps and exits, from it.',
+    snippet: `import { loadMapData } from '@vibe/engine/world';
+const map = await loadMapData(${B} + 'atlanta/map/city.json');`,
     preview: { mode: 'card', result: 'map', label: 'Map data', note: 'OpenStreetMap, ODbL' },
   },
 ];
@@ -763,6 +789,7 @@ CODE_ENTRIES.push(
   notReusable({ id: 'nyc-facade-grade', name: 'Facade grade and wall dressing', category: 'building', module: 'samples/nyc-night/facades.js', export: 'gradeFacades', usedBy: ['nyc-night'], tags: ['facade', 'weathering', 'shader patch'], reason: 'string-patches the engine\'s facade shader of a loaded MapWorld (gradeFacades, dressWalls in walls.js, quietBuildingSigns in signage.js)', description: 'Canyon ambient grade, lamp wash, sparse lit windows, rain streaks, soot and sill stains on the engine\'s building facades.' }),
   notReusable({ id: 'nyc-street-surface', name: 'Street surface wear and wet streets', category: 'road', module: 'samples/nyc-night/streetsurface.js', export: 'makeStreetSurface', usedBy: ['nyc-night'], tags: ['asphalt', 'cracks', 'puddles', 'sidewalk flags'], reason: 'patches the engine road and sidewalk materials of a loaded MapWorld and reads its road network (makeStreetSurface, wearTactile; makeStreetsWet in wet.js)', description: 'Cracks, tar seal, oil drips, gutter grime, worn paint, sidewalk flags, and damp asphalt with puddles.' }),
   notReusable({ id: 'nyc-street-kit-placement', name: 'Street kit placement', category: 'prop', module: 'samples/nyc-night/streetkit.js', export: 'buildStreetKit', usedBy: ['nyc-night'], tags: ['manholes', 'kerbs', 'grates', 'garbage piles'], reason: 'places the street-kit models and flat insets (manholes, grates, vault doors, kerb stones, garbage piles) along a loaded MapWorld\'s road network; the models themselves are catalogued as files (nyc-street-*)', description: 'Dresses the streets with the scanned street kit and atlas insets.' }),
+  notReusable({ id: 'chicago-el', name: 'Elevated railway (the L)', category: 'building', module: 'samples/chicago-drive/el.js', export: 'buildEl', usedBy: ['chicago-drive'], tags: ['elevated railway', 'steel', 'rivets', 'columns', 'girders'], reason: 'built along the `el` tracks of a loaded MapWorld\'s city.json and its road network (the bents stand at the kerbs of the street under the tracks)', description: 'Riveted steel columns at the kerb lines, cross and plate girders, ties and rails over the street, in two draws, with column colliders.' }),
   notReusable({ id: 'miami-buildings', name: 'Miami Beach buildings', category: 'building', module: 'samples/miami-drive/buildings.js', export: 'miamiBuildingsPlugin', usedBy: ['miami-drive'], tags: ['art deco', 'mid-century', 'condo tower', 'hotel'], reason: 'a MapWorld plugin: needs the world context, city.json and the world\'s facade texture arrays', description: 'Art Deco hotels, MiMo slabs, condo towers, shops and Mediterranean houses with windows, balconies, railings, lobbies and lettered signs.' }),
   notReusable({ id: 'miami-beach-dressing', name: 'Beach, huts and neon (Miami plugin)', category: 'prop', module: 'samples/miami-drive/world.js', export: 'miamiPlugin', usedBy: ['miami-drive'], tags: ['lifeguard hut', 'neon', 'sand', 'surf', 'palms'], reason: 'built inside the miamiPlugin MapWorld plugin from internal functions (hut, neonCanvas, coconutPalms, decoFrontage, sandMaterial); world.js also reads import.meta.env at load', description: 'Lifeguard huts, neon blade signs and marquees, deco frontage trim, beach sand with a wet band, surf foam, dune grass and the cheaper far coconut palms.' }),
   notReusable({ id: 'miami-dusk-grade', name: 'Miami dusk grade', category: 'grade', module: 'samples/miami-drive/dress.js', symbol: 'duskLut', usedBy: ['miami-drive'], tags: ['lut', 'dusk', 'grade'], reason: 'a private function of the demo\'s dress.js (miamiPostFX), which reads import.meta.env at load; about 25 lines to copy (lutFromFunction + DEFAULT_GRADE)', description: 'The Miami drive\'s dusk LUT and PostFX grade keyframes.' }),

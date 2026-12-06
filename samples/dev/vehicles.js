@@ -6,6 +6,7 @@
 // Line-up of the van liveries (Liveries.js): ?lineup=1 every van body in a row of different liveries, the vans turned
 // left side / right side / rear to the camera in turn; &body=<type> one body with all its liveries, &face=left|right|rear
 // all turned the same way, &lod=mid|far the lower levels (far: each livery's average colour), &cols=n per row.
+// ?lineup=cars: one row of every Blender car, painted, turned front three-quarter (&face, &lod, &paint as above).
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Atmosphere, PostFX } from '@vibe/engine/render';
@@ -13,7 +14,8 @@ import { makeVehicleGeometry, makeVehicleParts, createVehicleMaterial, pickVehic
 
 const BASE = import.meta.env.BASE_URL;
 const catalog = await fetch(`${BASE}catalog/catalog.json`).then((r) => r.json()).catch(() => ({ entries: [] }));
-await Promise.all(catalog.entries.filter((e) => e.category === 'vehicle' && e.facts && e.facts.type).map((e) => loadVehicleModel(e.facts.type, { base: `${BASE}vehicles/` })));
+const MODELS = catalog.entries.filter((e) => e.category === 'vehicle' && e.facts && e.facts.type).map((e) => e.facts.type);
+await Promise.all(MODELS.map((t) => loadVehicleModel(t, { base: `${BASE}vehicles/` })));
 
 const q = new URLSearchParams(location.search);
 if (q.get('shot')) document.body.classList.add('shot');
@@ -142,25 +144,26 @@ $('brake').onchange = (e) => window.__veh.set({ brake: e.target.checked });
 $('paint').onchange = (e) => window.__veh.set({ paint: e.target.value });
 $('spin').onchange = (e) => { state.spin = e.target.checked; };
 
-function lineup() { // rows of vans, one livery each (see the header)
+function lineup() { // rows of vans, one livery each, or one row of every Blender car (see the header)
   const bodies = q.get('body') ? [q.get('body')] : LIVERY_BODIES.filter((t) => VEHICLE_SPECS[t]);
   const face = q.get('face'), lod = q.get('lod') || 'hd', cols = +q.get('cols') || (q.get('body') ? 4 : 6);
-  const YAW = { left: Math.PI / 2, right: -Math.PI / 2, rear: 0 }, items = [];
-  for (const t of bodies) {
+  const YAW = { left: Math.PI / 2, right: -Math.PI / 2, rear: 0, front34: Math.PI * 0.8 }, items = [];
+  if (q.get('lineup') === 'cars') MODELS.forEach((t, i) => items.push({ t, l: null, f: face || 'front34', row: 0, col: i }));
+  else for (const t of bodies) {
     const fits = LIVERIES.filter((l) => l.fits.includes(t) && (q.get('body') || !l.plain)).slice(0, q.get('body') ? 99 : cols); // (the overview: companies)
     fits.forEach((l, i) => items.push({ t, l, f: face || ['left', 'right', 'rear'][i % 3], row: q.get('body') ? Math.floor(i / cols) : bodies.indexOf(t), col: q.get('body') ? i % cols : i }));
   }
-  const DX = 6.9, DZ = 11;
+  const DX = q.get('lineup') === 'cars' ? 5.6 : 6.9, DZ = 11;
   let maxCol = 0, maxRow = 0;
   for (const it of items) {
     const g = lod === 'far' ? makeVehicleGeometry(it.t) : makeVehicleGeometry(it.t, { lod });
-    const m = instanced(g, lod === 'hd' ? [mat, glassMat] : lod === 'mid' ? mat : matLow, liveryColor(it.t, it.l));
+    const m = instanced(g, lod === 'hd' ? [mat, glassMat] : lod === 'mid' ? mat : matLow, it.l ? liveryColor(it.t, it.l) : paintColor(it.t));
     m.position.set(it.col * DX, 0, -it.row * DZ); m.rotation.y = YAW[it.f];
     group.add(m); maxCol = Math.max(maxCol, it.col); maxRow = Math.max(maxRow, it.row);
   }
   const w = maxCol * DX + 7, cx = maxCol * DX / 2, d = Math.max(w / 2 / Math.tan(camera.fov * Math.PI / 360) / camera.aspect, 12) * 1.08;
   camera.position.set(cx, 2.2 + d * 0.32 + maxRow * 3.4, d + 3); controls.target.set(cx, 1.1 + maxRow * 1.6, -maxRow * DZ * 0.5);
-  window.__veh.info = { lineup: items.map((it) => `${it.t}:${it.l.id}:${it.f}`) };
+  window.__veh.info = { lineup: items.map((it) => `${it.t}:${it.l ? it.l.id : 'paint'}:${it.f}`) };
 }
 if (q.get('lineup')) lineup(); else build();
 setTime(); applyView(); syncUI();

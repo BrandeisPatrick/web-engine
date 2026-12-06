@@ -197,7 +197,7 @@ export const ROAD_CAR_SPEC = deepFreeze({
 });
 
 const GEOMETRY_DIMS = ['length', 'width', 'height'];
-const WHEEL_DIMS = ['axleFront', 'axleRear', 'halfTrack'];
+const WHEEL_DIMS = ['axleFront', 'axleRear', 'halfTrack', 'halfTrackRear'];
 
 /**
  * Merge a partial spec over ROADSTER_SPEC. Contact geometry the caller did not give is derived from the
@@ -214,7 +214,8 @@ export function resolveVehicleSpec(spec = ROADSTER_SPEC) {
   const s = { ...base, ...spec };
   const changed = (keys) => keys.some((k) => k in spec && spec[k] !== base[k]);
   if (!('wheels' in spec) && changed(WHEEL_DIMS)) {
-    s.wheels = [[-s.halfTrack, 0, s.axleFront], [s.halfTrack, 0, s.axleFront], [-s.halfTrack, 0, s.axleRear], [s.halfTrack, 0, s.axleRear]];
+    const hr = s.halfTrackRear ?? s.halfTrack; // the rear track defaults to the front one
+    s.wheels = [[-s.halfTrack, 0, s.axleFront], [s.halfTrack, 0, s.axleFront], [-hr, 0, s.axleRear], [hr, 0, s.axleRear]];
   }
   if (changed(GEOMETRY_DIMS)) {
     const hw = s.width / 2, hl = s.length / 2, top = s.height - 0.03;
@@ -258,12 +259,12 @@ const num = (x) => (typeof x === 'number' && Number.isFinite(x) ? x : 0);
 const mult = (x) => (typeof x === 'number' && x >= 0 && x < Infinity ? x : 1); // surface multiplier (bad -> 1)
 
 /**
- * @typedef {Partial<typeof ROADSTER_SPEC>} VehicleSpec
+ * @typedef {Partial<typeof ROADSTER_SPEC> & { halfTrackRear?: number }} VehicleSpec
  *   A vehicle spec: any subset of ROADSTER_SPEC's fields (see ROADSTER_SPEC for all of them and their units). The main
  *   ones: mass (kg); length / width / height (m); axleFront / axleRear (local z of the axles, front negative),
- *   halfTrack, wheelRadius (m); motorPower (W), motorPeakForce (N), vMax (m/s limiter), frontDrive (0 rear .. 1 front);
- *   brakeDecel (m/s^2); mu (tyre grip); maxSteer (rad); suspensionTravel (m); flight (false = no thrusters);
- *   airControl ('flight' | 'arcade' | 'none').
+ *   halfTrack, halfTrackRear (m, optional: the rear one when it differs), wheelRadius (m); motorPower (W),
+ *   motorPeakForce (N), vMax (m/s limiter), frontDrive (0 rear .. 1 front); brakeDecel (m/s^2); mu (tyre grip);
+ *   maxSteer (rad); suspensionTravel (m); flight (false = no thrusters); airControl ('flight' | 'arcade' | 'none').
  */
 /**
  * @typedef {object} VehicleControls  the controls object step() reads (VehicleInput's fields of the same names)

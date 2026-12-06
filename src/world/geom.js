@@ -119,3 +119,18 @@ export function polylineLength(p) {
   for (let i = 1; i < p.length; i++) L += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]);
   return L;
 }
+
+/** A land / pier ring for landAt; big rings (coastlines) get an exact row index (landAt outside the raster is hot at load). */
+export const landPoly = (r) => ({ ring: r, bb: ringBounds(r), idx: r.length > 48 ? new RingIndex(r) : null });
+
+/**
+ * MapWorld.isLand on its data: true without land rings; else the raster where it covers (x, z) (a cell with `waterBit`
+ * is water), else inside a land or a pier ring (landPoly entries).
+ */
+export function landAt(x, z, raster, waterBit, land, piers) {
+  if (!land.length) return true;
+  if (raster) { const i = raster.idx(x, z); if (i >= 0) return !(raster.data[i] & waterBit); }
+  for (const L of land) { const b = L.bb; if (x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ && (L.idx ? L.idx.contains(x, z) : pointInRing(x, z, L.ring))) return true; }
+  for (const L of piers) { const b = L.bb; if (x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ && (L.idx ? L.idx.contains(x, z) : pointInRing(x, z, L.ring))) return true; }
+  return false;
+}

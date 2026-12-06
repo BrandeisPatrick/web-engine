@@ -112,6 +112,7 @@ import { Profiler, ProfilerOverlay } from './Profiler.js';
 import { Clock } from './Clock.js';
 import { recordContextLoss, bootHealthy, BOOT_HEALTHY_SECONDS } from './Quality.js';
 import { shadowPixelStore } from './PixelStoreShadow.js';
+import { loadJobsSettled } from './LoadJobs.js';
 
 const noop = () => {};
 const now = () => performance.now();
@@ -318,6 +319,7 @@ export class Engine {
       return true;
     };
     await nextPaint();
+    await loadJobsSettled(); // work still running in workers (core/LoadJobs.js) lands first
     if (lost()) return out;
     // the last warm frame at the first scale below the current one adaptive resolution can step to (header "Start-up"):
     // the upscaling variants compile here, not at that step in play

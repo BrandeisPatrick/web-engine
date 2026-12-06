@@ -13,7 +13,9 @@ In hero.glb a rear wheel part identical to the front one on its side shares its 
 keeps the root node and its extras (the measured L, W, H, WB, track, wheelR, ohF), so every level carries
 the car's measurements. The interior is every object whose name contains "interior". Decimation is Blender's
 collapse decimator per object at one shared ratio (so small parts keep their share and the wheels stay round
-enough), applied twice if the first pass lands over the budget; it keeps UV layers (the plates' and a `Livery`
+enough), applied twice if the first pass lands over the budget; the plates (any object with the `License` material) are
+kept whole, and each right wheel part is then its left twin mirrored (two separate collapses leave one side out of
+round); it keeps UV layers (the plates' and a `Livery`
 material's UVs reach every level; joining the far mesh gives parts without UVs a zero layer).
 Each file is checked as Blender wrote it, then meshopt-compressed in place by gltfpack (the `gltfpack` dev dependency,
 GLTFPACK below): positions and UVs stay float, normals 8 bit (the engine packs them to 8 bit anyway), every node name,
@@ -21,10 +23,12 @@ material, extras and vertex attribute kept (-kv: gltfpack would drop the UVs of 
 the livery's), no simplification. About a third of the plain size; three's MeshoptDecoder (VehicleModel.js) reads it.
 """
 import os
+import re
 import subprocess
 import sys
 
 import bpy
+from mathutils import Matrix
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import export  # noqa: E402
@@ -75,6 +79,20 @@ def share_wheels():
             ob.data = twin.data
 
 
+def mirror_wheels():
+    """Each right wheel part becomes its left twin mirrored, as lib/wheel.py built it: collapsing the two sides on their
+    own leaves one side out of round."""
+    obs = {o.name: o for o in meshes()}
+    for name, ob in obs.items():
+        twin = obs.get(re.sub(r'^(Wheel(?:Front|Rear))R', r'\1L', name))
+        if twin is None or twin is ob:
+            continue
+        me = twin.data.copy()
+        me.transform(Matrix.Scale(-1, 4, (1, 0, 0)))
+        me.flip_normals()
+        ob.data = me
+
+
 def decimate(budget):
     for ob in [o for o in meshes() if 'interior' in o.name.lower()]:
         bpy.data.objects.remove(ob)
@@ -83,7 +101,8 @@ def decimate(budget):
     for _ in range(3):
         if total <= budget:
             break
-        apply_ratio(obs, budget * 0.97 / total)
+        apply_ratio([o for o in obs if 'License' not in o.data.materials], budget * 0.97 / total)
+        mirror_wheels()
         total = sum(tris(o) for o in obs)
     return total
 

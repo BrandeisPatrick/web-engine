@@ -58,8 +58,8 @@ for (const type of types) {
   const parts = makeVehicleParts(type, { lod: 'hd' }), zF = -S.L / 2 + S.ohF;
   check(`${type}: four wheels`, Object.keys(parts.wheels || {}).length, 4, 4);
   for (const [k, p] of Object.entries(parts.pivots || {})) {
-    const zx = k[0] === 'F' ? zF : zF + S.WB, sx = k[1] === 'L' ? -1 : 1;
-    check(`${type}: wheel ${k} at its axle and track (worst offset)`, Math.max(Math.abs(p.z - zx), Math.abs(p.x - sx * S.track / 2), Math.abs(p.y - S.wheelR)), 0, 0.01, 'm');
+    const zx = k[0] === 'F' ? zF : zF + S.WB, sx = k[1] === 'L' ? -1 : 1, tr = k[0] === 'F' ? S.track : S.trackRear ?? S.track;
+    check(`${type}: wheel ${k} at its axle and track (worst offset)`, Math.max(Math.abs(p.z - zx), Math.abs(p.x - sx * tr / 2), Math.abs(p.y - S.wheelR)), 0, 0.01, 'm');
     const g = parts.wheels[k]; g.computeBoundingBox();
     check(`${type}: wheel ${k} radius (half height) = wheelR`, (g.boundingBox.max.y - g.boundingBox.min.y) / 2, S.wheelR - 0.01, S.wheelR + 0.01, 'm');
   }

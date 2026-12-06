@@ -1,6 +1,16 @@
 # Changelog
 
 ## Unreleased
+- Miami's buildings are built in Web Workers. The plugin (`samples/miami-drive/buildings.js`) claims its footprints
+  on the main thread as before, then hands the tiles to up to four module workers (`buildings.worker.js`, the same
+  `buildTiles` code from `building-geometry.js` on the same data, the world's ground from the new `world.groundData()` /
+  `groundQuery()`)
+  and the load goes on; the meshes join the group in the old order when the workers answer. The geometry is
+  byte-identical (the picture guard holds). Without `Worker`, with `?bldworkers=0`, or when a worker fails, a job runs
+  on the main thread. Main-thread time of the buildings falls from 1.60-1.67 s to 0.42-0.52 s and Miami is ready
+  about 0.9 s sooner (5.47-5.54 to 4.55-4.61 s on the dev server, three loads each). New in core: `loadJob(promise)`
+  registers load work running off the main thread, and `engine.warmUp()` waits for every registered job
+  (`loadJobsSettled()`) before it compiles. `GeoBuf.pack()` / `GeoBuf.from()` carry a filled buffer from a worker.
 - `GpuParticleSystem` runs its compute pass on the first update even with nothing alive (0 rows), so its two programs
   compile in `engine.warmUp()`'s dry frames. Before, they compiled at the first spawn: in play when Night NYC's steam
   had not puffed before the loading screen closed (`played-frame`: 4 compiles in play in 2 of 6 runs).
@@ -28,7 +38,42 @@
   on a state play reaches (a pass that comes on at speed) and return its undo, compiled in the dry frames too
   (`GameShell.ready({ states })` passes them on). The city kit's motion blur uses it and is now kept and toggled with
   `enabled` instead of removed and re-created at 22 m/s, which compiled its four programs in play. `played-frame` now drives both cities (Miami past 22 m/s) and reports the longest frame, the frames over
-  50 ms and the top speed.
+  50 ms and the top speed. It now fails on any frame over 50 ms (`bench/budgets.json` "played", `longest`) in place of
+  the p95 budget, which with vsync off measured frame pacing (long and short frames alternating while the GPU queue
+  drains), not heavy frames; the p95 is still printed.
+- City picker: the landing page (`samples/index.html`) shows the cities as cards (picture, name, one line, "about N MB")
+  and downloads nothing of any city until one is picked; the page is plain HTML with no engine import. The list is data,
+  `samples/shared/cities.js`; `node tools/city-cards.mjs` writes each existing city's picture
+  (`samples/public/cities/<id>.jpg`, 640x360) and its first-play download (desktop tier, the measure of perf's `assetMB`)
+  into it; a city without a page shows "Coming soon". The cities' pause card has "Change city" back to the picker.
+  `test/browser/city-picker.mjs` (in `npm run check`) proves a city's page fetches nothing of another.
+- Chicago, the fourth city demo (`samples/chicago-drive/`, on the city kit): the Loop on a clear cold late morning,
+  baked from OpenStreetMap around 41.8825, -87.6297 (1.6 km, outer ring 5 km). The river and Lake Michigan are water:
+  `samples/chicago-drive/tools/bake-lake-el.mjs` turns the baked map's river rings and a shoreline (east of the
+  lakefront parks, the bake found no coastline) into MapWorld land polygons, so the engine draws the water, seawalls
+  and rock banks; every street over the river is a drivable deck (the Lake Street bridge, dropped by the bake as a
+  construction site, is put back; Lower Wacker Drive's one street-level piece is dropped). The elevated "L" over Lake,
+  Wabash, Van Buren and Wells (`el.js`): riveted columns at the kerb lines with cross girders, plate girders, ties and
+  rails per track, two draws, a collider per column, from the subway-on-bridge ways of the raw rail data. The car
+  starts on Lake Street under the L. Bench views `el`, `bridge`, `lake`; in `bench/budgets.json`, smoke and the quick
+  check's `check-page`.
+- Bridge decks over water (MapWorld `surfaceAt`): the tyres read asphalt on a deck, not the water under it (a car on a
+  river bridge used to bog down to a stop as if driving in the river).
+- Park trees (Props): none under a bridge deck lower than 6 m (the raster marks only a deck's ramp feet, so a park
+  running under a deck end planted a trunk, and its collider, in the carriageway).
+- Seawalls (Shore.js `Waterfront`): the coping, bollards and promenade railing stop where a street leaves the bank for
+  a bridge deck, instead of running across the street (Chicago's river bridges).
+- Atlanta, the third city demo (`samples/atlanta-drive/`, on the city kit): downtown Atlanta from OpenStreetMap at
+  golden hour. Fort Street runs from the start straight into the Downtown Connector's northbound on-ramp (about 25 s);
+  its acceleration lane merges into the freeway with the towers on the left and the city's tallest tower ahead, and an
+  exit leaves for Pine Street. The look: a low warm sun from the west-south-west, hazier air at low sun (the
+  Atmosphere's looks), a warm environment toward the sun (`lowSunEnv`), a warm grade, and street trees on every street
+  with a sidewalk plus woods on the Connector's verges (tree points added to the map as it loads, drawn by the engine's
+  instanced trees). Road works in Fort Street's parking lane, the corner map, the shared Blender saloon and vans, both
+  quality tiers (on phones the trees cast no shadow, for the triangle budget), bench poses `downtown`, `merge`, `skyline`. The map loader (`prepareAtlanta`) joins the Connector's
+  carriageways where the bake dropped them under the Baker Street / Piedmont Avenue overpasses (covered ways); the
+  copied bake leaves out four keys nothing reads (`samples/public/atlanta/CREDITS.md`). In `smoke`, `check-page` (the
+  quick check), `played-frame` (driven, W held) and `bench/budgets.json` (New York's budgets).
 - The city demos share one kit, `samples/shared/city-game.js`: `startCity(settings)` makes the shell, quality tiers,
   engine, MapWorld, PostFX, car, input, chase camera, sound, loose props, edge wall, street names, the bench harness and
   the page contract; a city is its settings (`main.js`, about 100 lines each, was 955 and 760) plus its look
@@ -42,6 +87,27 @@
   before the world (`models`), the cities take their traffic shares and car defs from it (Miami: desktop only).
   `GameShell.ready()` no longer waits up to 1.5 s for loop frames on a bench run, where the page holds the loop (both
   cities' bench loads were 1.5 s longer for it).
+- Three more Blender cars as vehicle types, not yet in any city: `coupe` (two-door fastback, 52k triangles),
+  `crossover` (compact and tall, 50k; the `suv.py` model) and `pickup-crew` (full-size crew cab with an open bed and
+  22 inch wheels, 56k; `pickup.py`), named so beside the code-built `suv` and `pickup`. Each is 0.37 to 0.41 MB
+  (hero, mid, far), drives on `carSpecFor` (1,520, 1,750 and 2,600 kg, the cap) and is in the catalogue.
+  `export_game.py` keeps the plates whole in the mid level (the collapse took them out of the coupe and the pickup)
+  and mirrors each right wheel part from its left twin (two separate collapses left the pickup's right wheels out of
+  round). Measured in New York's desktop traffic with the saloon's share split, the car count unchanged: one extra
+  type added 1 draw call at each bench view, three extra types 1 to 3 (it adds a mesh only for each ring its cars
+  are in: at most about 11 draws with cars in every ring and three shadow cascades), triangles within 1 %. `samples/dev/vehicles.html?lineup=cars` lines up every Blender car
+  (`&lod=mid|far`).
+- Each city carries its own set of Blender cars: `CITY_FLEETS` and `cityFleet(name)` in `samples/shared/fleet.js`
+  (New York: saloon, crossover, the two cargo vans and the step van; Miami: coupe, crossover, saloon, pickup, shuttle
+  van). The coupe (V8, about 4.7 s to 100 km/h), the crossover (turbo four) and the pickup (heavy, tall V8) are player
+  cars on the car cards of the cities that carry them; the vans stay traffic only. The car cards are the kit's
+  (`city-game.js`), and Miami's desktop tier offers its fleet beside the hero coupe. The player's and the traffic's
+  tail lamps are spot lights that point back, so they no longer light the inside of an open pickup bed.
+- A fourth liveried body: `step-van` (walk-in delivery van, Blender; 37k / 9.7k / 1.5k triangles, 0.49 MB), with
+  seven company liveries and the plain ones (55 body x livery looks). The atlas is 4 x 14 cells at the same 2048 x
+  4096 (42.7 MiB on the GPU); the step van's rear band takes only the name. The car contract gains an optional
+  `trackRear` (root extra) for rear wheels at another track (the step van's duals); `carSpecFor` passes it on as
+  `halfTrackRear`, and without it nothing changes.
 - Vans with liveries: three van bodies modelled in Blender (`van-cargo-high`, `van-cargo-low`, `van-shuttle`) and 27
   invented liveries (`Liveries.js`, world): couriers, parcel and grocery delivery, a plumber, an electrician, a florist,
   a bakery, a laundry, a locksmith, movers, airport, hotel, parking, campus and community shuttles, a rental van, a

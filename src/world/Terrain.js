@@ -14,7 +14,8 @@
 // the ground mesh uses, so heightAt() is exactly the rendered ground. Once attached
 // (`terrain.attachSurface`) Terrain.heightAt returns the surface; Terrain.rawHeightAt the plain DEM.
 import * as THREE from 'three';
-import { clamp } from './geom.js';
+import { clamp, landPoly, landAt } from './geom.js';
+import { Raster } from '../physics/spatial.js';
 
 const smooth01 = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
@@ -225,6 +226,18 @@ export class GroundSurface {
     out[0] = -dx / l; out[1] = 1 / l; out[2] = -dz / l;
     return out;
   }
+}
+
+/**
+ * MapWorld's ground height (_groundAt: the ground surface over land, the water level over the water) from
+ * world.groundData(), e.g. in a Worker: the same code on a copy of the same data, so the same heights.
+ * @returns {(x: number, z: number) => number}
+ */
+export function groundQuery(d) {
+  const surface = Object.assign(Object.create(GroundSurface.prototype), { levels: d.levels, minHeight: d.minHeight });
+  const raster = d.raster && Object.assign(Object.create(Raster.prototype), d.raster), land = d.land.map(landPoly), piers = d.piers.map(landPoly);
+  const terrain = new Terrain(); terrain.attachSurface(surface);
+  return (x, z) => (landAt(x, z, raster, d.waterBit, land, piers) ? terrain.heightAt(x, z) : d.water);
 }
 
 export function sampleLevel(l, x, z) {

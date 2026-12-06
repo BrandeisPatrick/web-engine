@@ -1,0 +1,73 @@
+// Atlanta drive: downtown Atlanta at golden hour, the third city on the kit (samples/shared/city-game.js: the game shell,
+// quality tiers, engine, world, post-processing, the car, input, camera, sound, loose props, the bench harness). The
+// map is OpenStreetMap baked around 33.7606, -84.3905 (2.8 km: Peachtree Street, Centennial Olympic Park, the State
+// Capitol, the Downtown Connector; samples/public/atlanta/CREDITS.md). The drive: Fort Street north from Edgewood
+// Avenue in the Old Fourth Ward runs straight into the northbound on-ramp of the Downtown Connector (about 25 s), whose
+// acceleration lane merges into the freeway (world/RoadMerges.js) with the downtown towers on the left and the tallest,
+// the city's tallest tower, ahead; a deceleration lane leaves for Pine Street. Road works in Fort Street's parking lane
+// ahead of the start (cones, drums, barriers to knock over); the edge of the baked map is a wall; R puts the car back
+// on the nearest street. This file is the settings; the look is dress.js (late-afternoon sun, haze, trees, the grade),
+// the bench views poses.js, the HUD hud.js.
+// Query: ?quality=desktop|mobile, ?t=golden|<hours>, ?autostart=1, ?bench=1&size=WxH (window.__sample: poses downtown /
+// merge / skyline), ?notraffic, ?nostream=1, ?nofx=1, ?profile=N. window.__atlanta for the console.
+import { startCity } from '../shared/city-game.js';
+import { cityFleet, drivable } from '../shared/fleet.js';
+import { ATL, ATL_TIME, atlantaWorld, prepareAtlanta, atlantaPostFX, dressAtlanta } from './dress.js';
+import { atlantaBench } from './poses.js';
+import { HUD, applyTheme } from './hud.js';
+
+const F = cityFleet('atlanta-drive'); // Atlanta's Blender cars (samples/shared/fleet.js)
+
+startCity({
+  name: 'atlanta-drive', tag: 'atlanta',
+  shell: {
+    title: 'Atlanta', subtitle: 'Golden hour downtown. Take the Connector.', loading: 'Planting the city in a forest…',
+    controls: [['W S', 'Drive, brake'], ['A D', 'Steer'], ['Space', 'Handbrake'], ['C', 'Camera'], ['R', 'Back on the street']],
+    touchHelp: 'Left thumb steers; GAS, BRK and HB on the right',
+  },
+  theme: applyTheme,
+  // ---------------------------------------------------------------- quality tiers (this demo's budgets as overrides)
+  quality: {
+    storageKey: 'vibe.quality.atlanta',
+    overrides: {
+      desktop: {
+        engine: { maxPixelRatio: 1.5, adaptiveResolution: true }, // 2268x1473 on a 14" Retina, as the other cities
+        // the low sun: long shadows down the streets (the far map every 4th frame: the traffic's shadows keep up)
+        shadows: { cascades: 2, kernel: 'fast', nearMapSize: 2048, farInterval: 4 },
+        // a dry city: no screen-space reflections; light shafts in the low sun
+        postfx: { ssr: false, volumetric: { scale: 0.25, steps: 10, maxDistance: 260, intensity: 0.45, density: 1 } },
+        lights: { clustered: false }, // the lamps are off at this hour: the headlights' one spot light
+        world: { streamRadius: 900, streamSpawn: 600, traffic: 110, trafficHd: { count: 3, radius: 18, midCount: 10, midRadius: 50, parked: true } },
+        atl: { textures: 'textures', pbrSize: 1024, treeShadows: true, casterHeight: 320 },
+      },
+      mobile: {
+        engine: { maxPixelRatio: 1.25, adaptiveResolution: true },
+        shadows: { cascades: 1, kernel: 'fast', singleMapSize: 1024, single: 100 },
+        lights: { clustered: false },
+        world: { streamRadius: 450, streamSpawn: 400, traffic: 36, trafficHd: { count: 0, midCount: 4, midRadius: 30, parked: true } },
+        // phones: trees without shadows, a shorter shadow reach (the triangle budget)
+        atl: { textures: 'textures-512', pbrSize: 512, treeShadows: false, casterHeight: 160 },
+      },
+    },
+  },
+  engine: { far: 3200, fov: 62 },
+  // the wall, road and ground photo sets New York ships (Poly Haven, CC0): each role's folder is the manifest's id
+  textures: ({ S }) => ({ base: `${import.meta.env.BASE_URL}nyc/${S.atl.textures}/`, manifestIds: true }),
+  // ---------------------------------------------------------------- the city
+  map: { url: `${ATL}map/city.json`, prepare: prepareAtlanta },
+  time: ATL_TIME,
+  world: atlantaWorld,
+  models: ({ desk }) => (desk ? F.types : F.cars.map((c) => c.type)), // phones: only the car the player drives
+  traffic: ({ desk }) => ({ mix: { pickup: 0.08, bus: 0.03, police: 0.02, ...F.mix() }, area: { recycleRadius: desk ? 340 : 260, spawnRadius: desk ? 270 : 200 } }),
+  postfx: atlantaPostFX,
+  dress: dressAtlanta,
+  // ---------------------------------------------------------------- the drive
+  cars: F.cars.map(drivable),
+  rig: { options: { thinKinds: [2, 3, 'vehicle'], feel: 'road' } },
+  hud: (game) => new HUD(game),
+  roadWorks: 'Fort Street Northeast',
+  streets: { keep: (r, st) => !r.b && !st.minor },
+  messages: { edge: 'EDGE OF DOWNTOWN · R TO TURN BACK' },
+  bench: atlantaBench,
+  ready: (game) => { window.__atlanta = { ...game, ...game.dress, atmo: game.world.atmo, quality: game.Q }; },
+});
