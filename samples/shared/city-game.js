@@ -163,7 +163,7 @@ async function boot(game, tag) {
   shell.setProgress(0, city.shell.loading || 'Loading…');
   const engine = game.engine = new Engine({
     container: document.getElementById('app'), fixedHz: 120, maxSubsteps: 4, renderer: { antialias: flag('nofx') },
-    profile: params.get('profile') ? +params.get('profile') : false, targetFps: +params.get('fps') || 0, ...city.engine, ...S.engine,
+    profile: params.get('profile') ? +params.get('profile') : false, ...city.engine, ...S.engine, // ?fps=: GameShell (frame-rate mode)
   });
   const { scene, camera, renderer } = Object.assign(game, { scene: engine.scene, camera: engine.camera, renderer: engine.renderer });
   if (city.textures) TextureSets.configure(city.textures(game));

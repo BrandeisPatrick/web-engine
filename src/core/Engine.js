@@ -27,6 +27,15 @@
 // still bounded by maxSubsteps). `refreshRate` (Hz, 0 until known) is the display rate from the raw callback
 // interval, ticked or not (estimator in _frame); until it is known (~5 callbacks after start(), 10 at most) the
 // callbacks only measure, because a heavy first frame would show the frame rate instead of the screen's.
+// Frame rate (`frameRate` option, setFrameRate(mode)), as a console game offers it: 60 caps at 60 (a 120 Hz screen
+// also runs 60), 30 caps at 30 with maxSubsteps raised to two fixed steps' slack over a tick (8 at 120 Hz: the
+// simulation keeps real time), 0 is uncapped (the default; every measuring script runs so). 'auto' starts at 60 and
+// drops to 30 when 60 cannot hold: after the first 5 s, in 5 s windows, more than 5 % of ticks arriving 1.2 x the
+// cap's period or later (a refresh late on a real display; slower ticks in a headless one) while adaptive resolution
+// is on its lowest step, two windows in a row (AUTO_FPS). Then 30 for the rest of the browser session (sessionStorage
+// `vibe.fps.auto`: a reload starts at 30, a new session tries 60 again), adaptive resolution reset so it climbs back
+// against the 33 ms budget; no climb back to 60 (a probe would stutter). Under the pacing rule above, 60 / 30 tick at
+// 60 / 30 on a 60 or 120 Hz screen, 50 / 25 at 100 Hz, 48 / 28.8 at 144 Hz (tickPeriod).
 // Adaptive resolution (every 2 s, steps of 0.25): budget = 1000 / 60 ms while uncapped (the original 18.5 / 11.5 ms
 // thresholds: the pixel ratio drops when the tick-interval EMA exceeds 1.11 x budget and rises under 0.69 x budget),
 // so a 120 Hz screen keeps full resolution at 60 fps as before; with targetFps the budget is 1000 / min(targetFps,
@@ -117,6 +126,21 @@ import { loadJobsSettled } from './LoadJobs.js';
 
 const noop = () => {};
 const now = () => performance.now();
+/** 'auto' frame rate's rule (header "Frame rate"): seconds ignored after start, window seconds, a late tick (x the
+ * refresh period), the share of late ticks that makes a window bad, bad windows in a row that drop to 30. */
+export const AUTO_FPS = { warm: 5, window: 5, late: 1.2, share: 0.05, windows: 2 };
+const FPS_KEY = 'vibe.fps.auto';
+/** Seconds between ticks under a cap of `fps` on a `hz` display (the pacing rule, header): whole refresh periods. */
+export const tickPeriod = (hz, fps) => (hz > 0 ? Math.max(1, Math.ceil((1 / fps - 0.001) * hz - 1e-6)) / hz : 1 / fps);
+// sessionStorage get (one argument) / set; null without it (Node, a blocked storage)
+function sessionValue(k, v) {
+  try {
+    if (typeof sessionStorage === 'undefined') return null;
+    if (v === undefined) return sessionStorage.getItem(k);
+    sessionStorage.setItem(k, v);
+  } catch { /* blocked */ }
+  return null;
+}
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** One rendering opportunity (rAF, then a task after it), or 100 ms where rAF does not run (a hidden tab). */
 const nextPaint = () => new Promise((r) => {
@@ -148,6 +172,8 @@ export class Engine {
    * @param {number} [o.targetFps=0]  cap on ticks per second, 0 = every rAF callback (live: engine.targetFps = 60;
    *   see header). At or below fixedHz / maxSubsteps (30 by default) a tick needs every substep and jitter makes the
    *   simulation drop time (slow motion): raise maxSubsteps for caps that low.
+   * @param {'auto'|60|30|0} [o.frameRate]  frame-rate mode (header "Frame rate"; sets targetFps and maxSubsteps):
+   *   60, 30, 'auto' (60, dropping to 30 for the browser session when 60 cannot hold) or 0 (uncapped, the default)
    * @param {boolean} [o.adaptiveResolution=true]  scale the internal scale / pixel ratio to hold the frame budget (see header)
    * @param {number} [o.maxPixelRatio=2]
    * @param {number[]} [o.renderScales=[]]  internal scales adaptive resolution steps through first, from 1 down, when
@@ -199,6 +225,13 @@ export class Engine {
     this.pixelRatio = this.maxPR; this._resetAdaptive();
     /** Cap on ticks per second, 0 = every rAF callback (default). Live: read on every callback. */
     this.targetFps = o.targetFps > 0 ? +o.targetFps : 0;
+    this._subBase = this.maxSubsteps; // maxSubsteps outside a 30 cap (setFrameRate)
+    /** Frame-rate mode (header "Frame rate"): 'auto', 60, 30 or 0 (uncapped). Set with setFrameRate(). */
+    this.frameRate = 0;
+    /** Unscaled clock seconds when 'auto' dropped to 30 this page load, else 0 (a drop remembered from earlier: -1). */
+    this.frameRateDroppedAt = 0;
+    this._fpsJudge = null;
+    if (o.frameRate !== undefined) this.setFrameRate(o.frameRate);
     /** Display refresh rate (Hz) estimated from rAF timestamps; 0 until known. */
     this.refreshRate = 0;
     this._rafT = 0; this._rafMs = 0; this._rafN = 0; this._rafLong = 0; this._calib = 0; // refresh estimator (_frame)
@@ -284,6 +317,44 @@ export class Engine {
     this.renderer.setSize(width, height);
     this.onResize(width, height, pr);
   }
+  /**
+   * Frame-rate mode (header "Frame rate"): 60 or 30 (a cap: targetFps, and at 30 the substeps a 33 ms tick needs),
+   * 'auto' (60 until the game cannot hold it, then 30 for the rest of the browser session) or 0 (uncapped).
+   * @param {'auto'|60|30|0|string} mode
+   */
+  setFrameRate(mode) {
+    const m = mode === 'auto' ? 'auto' : +mode === 60 ? 60 : +mode === 30 ? 30 : 0;
+    this.frameRate = m;
+    const dropped = m === 'auto' && sessionValue(FPS_KEY) === '30';
+    this.frameRateDroppedAt = dropped ? -1 : 0;
+    this._fpsJudge = m === 'auto' && !dropped ? { age: 0, t: 0, n: 0, late: 0, bad: 0 } : null;
+    this._capFps(m === 'auto' ? (dropped ? 30 : 60) : m);
+  }
+
+  // targetFps, and substeps for two fixed steps' slack over a tick at that rate (30: 8 at 120 Hz, so jitter never
+  // drops simulation time)
+  _capFps(fps) {
+    this.targetFps = fps;
+    this.maxSubsteps = Math.max(this._subBase, fps > 0 ? Math.ceil(2 / (this.fixedDt * fps)) : 0);
+  }
+
+  // 'auto' (header "Frame rate"), once per tick with the wall dt (s): windows of AUTO_FPS.window s after the first
+  // AUTO_FPS.warm s; a window is bad when over AUTO_FPS.share of its ticks came AUTO_FPS.late x the period or later
+  // with adaptive resolution on its lowest step; AUTO_FPS.windows bad windows in a row drop to 30
+  _judgeFps(raw) {
+    const j = this._fpsJudge, A = AUTO_FPS;
+    if ((j.age += raw) < A.warm) return;
+    const per = tickPeriod(this.refreshRate, 60);
+    j.t += raw; j.n++; if (raw > A.late * per) j.late++;
+    if (j.t < A.window) return;
+    const S = this.onRenderScale ? this.renderScales : [], lowest = (!S.length || this.renderScale <= S[S.length - 1]) && this.pixelRatio <= 1;
+    j.bad = lowest && j.late > A.share * j.n ? j.bad + 1 : 0; j.t = 0; j.n = 0; j.late = 0;
+    if (j.bad < A.windows) return;
+    this._fpsJudge = null; this.frameRateDroppedAt = this.clock.unscaledTime;
+    sessionValue(FPS_KEY, '30');
+    this._capFps(30); this._resetAdaptive(); // the ladder climbs back against the 33 ms budget
+  }
+
   /** The internal scale (adaptive resolution's, header): renderScale and onRenderScale(s). */
   setRenderScale(s) {
     this.renderScale = s;
@@ -555,6 +626,7 @@ export class Engine {
     P.frameEnd(raw);
     if (this._profileAt && clock.unscaledTime >= this._profileAt) { this._profileAt = 0; console.table(P.snapshot()); }
     if (this.adaptive && raw < 0.2) this._adapt(raw);
+    if (this._fpsJudge && raw < 0.2) this._judgeFps(raw);
   }
 
   // adaptive resolution (header): the state, at start-up

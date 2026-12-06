@@ -40,8 +40,11 @@
 // drives at another window size (3440x1440 is the owner's display); the adaptive render scale is reported (held
 // scale, its steps and the frame each cost). --scale=s pins the render scale (adaptive off), --novsync turns vsync and
 // the frame cap off (GPU cost shows as frame time), --shots=<dir> saves a picture standing and 20 s into the drive.
+// --fps=auto|60|30|0 drives that frame-rate mode (Engine "Frame rate"; the default, as every measuring script, is
+// uncapped): the mode it ended in and when 'auto' dropped, late ticks (over 1.2 x the cap's period), even ticks
+// (within 2 ms of it) and simulated seconds per second (1: the simulation keeps real time).
 //   node test/browser/played-frame.mjs --route [page ...] [--trace] [--quality=mobile] [--size=WxH] [--scale=s]
-//     [--novsync] [--shots=dir] [--out=file.json]
+//     [--novsync] [--shots=dir] [--fps=mode] [--out=file.json]
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -276,7 +279,7 @@ function routeSetup({ sec, scale }) {
   wrap(W.traffic, 'update', 'world.traffic'); wrap(W.clustered, 'update', 'world.clusteredLights');
   wrap(G.dress, 'update', 'fx.dress'); wrap(G.postfx, 'render', 'render.postfx');
   const sys = E.systems.map((s) => s.__name), info = E.renderer.info, gq = () => P.gpu.get('frame');
-  const cols = ['t', 'tick', 'sim', ...sys.map((s) => `sys.${s}`), 'render', 'render.occlusion', ...parts, 'calls', 'tris', 'heapMB', 'gpu', 'speed', 'steps', 'streamMB', 'tileCommits', 'programs', 'renderScale', 'pixelRatio'];
+  const cols = ['t', 'tick', 'sim', ...sys.map((s) => `sys.${s}`), 'render', 'render.occlusion', ...parts, 'calls', 'tris', 'heapMB', 'gpu', 'speed', 'steps', 'streamMB', 'tileCommits', 'programs', 'renderScale', 'pixelRatio', 'fps'];
   if (scale) { E.adaptive = false; E.setRenderScale(scale); } // --scale: held, adaptive resolution off
   // one preallocated buffer (the record makes no garbage of its own)
   const NC = cols.length, cap = sec * 400, buf = new Float64Array(cap * NC), occ = W.occlusion, Ss = W.streamer && W.streamer.stats;
@@ -296,7 +299,7 @@ function routeSetup({ sec, scale }) {
     for (const k of parts) buf[o++] = acc[k];
     buf[o++] = info.render.calls; buf[o++] = info.render.triangles; buf[o++] = performance.memory ? performance.memory.usedJSHeapSize / 1048576 : 0;
     buf[o++] = g && g.n !== gn ? g.last : -1; if (g) gn = g.n;
-    buf[o++] = Math.abs(G.player.vc.speed); buf[o++] = E.substeps; buf[o++] = Ss ? Ss.bytesThisFrame / 1048576 : 0; buf[o++] = c - commits; buf[o++] = info.programs.length; buf[o++] = E.renderScale; buf[o++] = E.pixelRatio;
+    buf[o++] = Math.abs(G.player.vc.speed); buf[o++] = E.substeps; buf[o++] = Ss ? Ss.bytesThisFrame / 1048576 : 0; buf[o++] = c - commits; buf[o++] = info.programs.length; buf[o++] = E.renderScale; buf[o++] = E.pixelRatio; buf[o++] = E.targetFps;
     commits = c;
   };
   window.__played.late = { compileShader: 0, linkProgram: 0, at: [] }; // compiles and links from here on (countSyncCalls), each link's time and caller
@@ -305,7 +308,7 @@ function routeSetup({ sec, scale }) {
     stop() {
       st.go = false;
       const rows = []; for (let i = 0; i < n; i++) rows.push(Array.from(buf.subarray(i * NC, i * NC + NC)));
-      return { cols, rows, resets: st.resets, resetAt: st.resetAt, track: st.track, routeM: Math.round(S.at(-1)), driven: Math.round(S[st.si]), turns, top: st.top, gpuApprox: P.gpuApprox, tier: G.Q.tier,
+      return { cols, rows, resets: st.resets, resetAt: st.resetAt, track: st.track, routeM: Math.round(S.at(-1)), driven: Math.round(S[st.si]), turns, top: st.top, gpuApprox: P.gpuApprox, tier: G.Q.tier, frameRate: E.frameRate, fixedDt: E.fixedDt,
         late: { ...window.__played.late, programs: info.programs.filter((p) => !progs.has(p)).map((p) => p.name || p.cacheKey.slice(0, 100)), at: window.__played.late.at.map(([t, w]) => [+((t - t0m) / 1000).toFixed(2), w]) } };
     },
   };
@@ -347,6 +350,12 @@ function routeSummary(id, r) {
       for (let i = 1; i < n; i++) if (k[i] !== k[i - 1]) steps.push({ at: +(rows[i][0] / 1000).toFixed(1), from: k[i - 1], to: k[i], frameMs: +iv[i].toFixed(1), nextMs: +(iv[i + 1] || 0).toFixed(1) });
       const last = k.at(-1), since = steps.length ? steps.at(-1).at : 0;
       return { start: k[0], end: last, heldFromS: since, steps, meanScale: +(k.reduce((a, b) => a + b, 0) / k.length).toFixed(3) };
+    })(),
+    frameRate: (() => { // --fps: the mode's cap per frame (0 uncapped: 60 Hz), late = over 1.2 x its period, even = within 2 ms of it
+      const cap = col('fps'), per = cap.map((f) => 1000 / (f || 60)), drop = cap.findIndex((f, i) => i > 0 && f !== cap[i - 1]);
+      return { mode: r.frameRate, endFps: cap[n - 1], droppedAtS: drop > 0 ? +(rows[drop][0] / 1000).toFixed(1) : null, latePct: +(100 * iv.filter((x, i) => x > 1.2 * per[i]).length / n).toFixed(1),
+        evenPct: +(100 * iv.filter((x, i) => Math.abs(x - per[i]) <= 2).length / n).toFixed(1),
+        simPerS: +(col('steps').reduce((a, b) => a + b, 0) * r.fixedDt / (dur || 1)).toFixed(3) }; // simulated s per wall s
     })(),
     intervals: iv.map((x) => Math.round(x * 10) / 10), tileCommits: col('tileCommits').reduce((a, b) => a + b, 0), programsAdded: rows[n][C.programs] - rows[0][C.programs], worst,
   };
@@ -436,7 +445,7 @@ try {
     await page.addInitScript(countSyncCalls);
     const cdp = ROUTE && args.trace ? await ctx.newCDPSession(page) : null;
     if (cdp) await cdp.send('HeapProfiler.startSampling', { samplingInterval: 16384, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true });
-    const session = await loadSample(page, `${base}/${id}/?autostart=1&quality=${TIER}`, errors);
+    const session = await loadSample(page, `${base}/${id}/?autostart=1&quality=${TIER}${ROUTE && args.fps !== undefined ? `&fps=${args.fps}` : ''}`, errors);
     if (session.status !== 'ready') { problems.push(`${id}: not ready (${session.note})`); rows.push({ page: id, result: 'FAIL', note: session.note }); await ctx.close(); continue; }
     if (ROUTE) {
       const info = await page.evaluate(routeSetup, { sec: ROUTE, scale: args.scale ? +args.scale : 0 });
@@ -452,7 +461,8 @@ try {
       await ctx.close();
       out.push(sum);
       const m = sum.meanMs;
-      rows.push({ page: id, frames: sum.frames, 'missed %': sum.missedPct, scale: `${sum.adaptive.start}>${sum.adaptive.end} (${sum.adaptive.steps.length})`, median: sum.medianMs, p95: sum.p95Ms, p99: sum.p99Ms, longest: sum.longestMs, '>25': sum.over25, '>33': sum.over33, '>25/min': sum.over25PerMin,
+      const F = sum.frameRate;
+      rows.push({ page: id, frames: sum.frames, fps: `${F.mode}:${F.endFps}${F.droppedAtS !== null ? `@${F.droppedAtS}s` : ''}`, 'late %': F.latePct, 'even %': F.evenPct, 'sim/s': F.simPerS, 'missed %': sum.missedPct, scale: `${sum.adaptive.start}>${sum.adaptive.end} (${sum.adaptive.steps.length})`, median: sum.medianMs, p95: sum.p95Ms, p99: sum.p99Ms, longest: sum.longestMs, '>25': sum.over25, '>33': sum.over33, '>25/min': sum.over25PerMin,
         tick: m.tick.toFixed(1), 'tick p99': sum.tickMs.p99, sim: m.sim.toFixed(1), render: m.render.toFixed(1), outside: sum.outsideMeanMs, gpu: sum.gpuMs ? sum.gpuMs.mean : '-', calls: sum.calls.mean,
         'heap MB': `${sum.heapMB.start.toFixed(0)}>${sum.heapMB.end.toFixed(0)}`, gc: sum.gc.count, m: sum.drivenM, turns: sum.turns, resets: sum.resets, compiles: r.late.compileShader });
       if (errors.length) problems.push(`${id}: ${errors.length} page error(s): ${errors[0]}`);

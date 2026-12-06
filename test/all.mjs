@@ -35,6 +35,7 @@ const SUITES = [
   // adaptive resolution on modelled frames: a stalled frame keeps its ratio, steps that do not help are undone and
   // back off, the ratio climbs back (also under vsync, by probes)
   { file: 'adaptive-resolution.mjs' },
+  { file: 'frame-rate.mjs' },
   { file: 'look-stats.mjs' },
   { file: 'memory.mjs' },
   // the allocation gates' helper (test/helpers/alloc.mjs): a window below its floor is retried, and fails when it stays
