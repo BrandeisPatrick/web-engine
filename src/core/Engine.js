@@ -39,8 +39,9 @@
 // failing. A step up that put the EMA over 1.11 x budget is undone, and no step up follows for 30 s, doubling the same
 // way. Climbing: under 0.69 x budget; where the loop's shortest interval (the display's period, or 1000 / targetFps)
 // is not below 0.69 x budget, the interval cannot show room (vsync: 16.7 ms on a 60 Hz screen however light the
-// frame), so frames that fit (EMA within 3 % of that period and of the budget) climb as a probe, kept or undone at the
-// next check.
+// frame), so frames that fit (EMA within 3 % of that period and of the budget) climb as a probe, kept at the next
+// check only if they still fit, else undone and held for 60 s first (New York at 3440 x 1440 kept probes that sat
+// between the period and 1.11 x budget, and its ladder stepped 5-7 times a minute).
 // Internal scale first (`renderScales`, e.g. the desktop tier's [1, 0.87, 0.75], with `onRenderScale` set, e.g.
 // `engine.onRenderScale = (s) => postfx.set('renderScale', s)`, TAA's temporal upscaling): the ladder is then every
 // scale at the full ratio, then the ratio's steps at the lowest scale; a step down takes the next scale before any
@@ -559,7 +560,7 @@ export class Engine {
   // adaptive resolution (header): the state, at start-up
   _resetAdaptive() {
     this._frameEMA = 1 / 60; this._prTimer = 0;
-    this._prDir = 0; this._prFrom = 0; this._sFrom = 1; this._prEma = 0; // the last step (-1 / +1), ratio, scale and EMA before it
+    this._prDir = 0; this._prFrom = 0; this._sFrom = 1; this._prEma = 0; this._prProbe = false; // the last step (-1 / +1), ratio, scale and EMA before it
     this._prDownHold = 0; this._prDownBack = 0; this._prFloor = 0; // no step down from ratio x scale <= floor while held (s)
     this._prUpHold = 0; this._prUpBack = 0; // no step up while held (s)
   }
@@ -577,8 +578,13 @@ export class Engine {
     const ema = this._frameEMA, pr = this.pixelRatio, dir = this._prDir;
     const S = this.onRenderScale ? this.renderScales : [], s = this.renderScale, i = S.indexOf(s), low = S.length - 1;
     this._prDir = 0;
-    // the last step first: a step down that did not make the frame faster, or a step up that put it over the budget,
-    // is undone and not tried again for 30 s, doubling while it keeps failing (up to 240 s)
+    // room to climb: under 0.69 x budget; where the loop's shortest interval (the display's period, or targetFps's) is
+    // not below that, the interval cannot show room, so frames that fit (within 3 % of it) climb as a probe
+    const period = Math.max(this.refreshRate > 0 ? 1 / this.refreshRate : 0, fps > 0 ? 1 / fps : 0);
+    const room = Math.min(budget * 1.03, Math.max(budget * 0.69, period * 1.03));
+    // the last step first: a step down that did not make the frame faster, or a step up that put it over the budget
+    // (a probe: that no longer fits), is undone and not tried again for 30 s (a probe: 60 s), doubling while it keeps
+    // failing (up to 240 s)
     if (dir < 0) {
       if (ema > this._prEma * 0.95) {
         this._prDownBack = Math.min(240, this._prDownBack * 2 || 30); this._prDownHold = this._prDownBack; this._prFloor = this._prFrom * this._sFrom;
@@ -586,16 +592,12 @@ export class Engine {
       }
       this._prDownBack = 0;
     } else if (dir > 0) {
-      if (ema > budget * 1.11) {
-        this._prUpBack = Math.min(240, this._prUpBack * 2 || 30); this._prUpHold = this._prUpBack;
+      if (ema > (this._prProbe ? room : budget * 1.11)) {
+        this._prUpBack = Math.min(240, this._prUpBack * 2 || (this._prProbe ? 60 : 30)); this._prUpHold = this._prUpBack;
         this._undo(); return;
       }
       this._prUpBack = 0;
     }
-    // room to climb: under 0.69 x budget; where the loop's shortest interval (the display's period, or targetFps's) is
-    // not below that, the interval cannot show room, so frames that fit (within 3 % of it) climb as a probe
-    const period = Math.max(this.refreshRate > 0 ? 1 / this.refreshRate : 0, fps > 0 ? 1 / fps : 0);
-    const room = Math.min(budget * 1.03, Math.max(budget * 0.69, period * 1.03));
     // the ladder (header): the scales at the full ratio (i < low: a scale step down), then the ratio at the lowest
     // scale; without scales (S empty, i -1) the ratio only
     const scaleDown = i >= 0 && i < low, scaleUp = i > 0 && pr >= this.maxPR;
@@ -603,7 +605,7 @@ export class Engine {
       this._prDir = -1; this._prFrom = pr; this._sFrom = s; this._prEma = ema;
       if (scaleDown) this.setRenderScale(S[i + 1]); else this.setPixelRatio(Math.max(1, pr - 0.25));
     } else if (ema < room && (scaleUp || pr < this.maxPR) && !(this._prUpHold > 0)) {
-      this._prDir = 1; this._prFrom = pr; this._sFrom = s; this._prEma = ema;
+      this._prDir = 1; this._prFrom = pr; this._sFrom = s; this._prEma = ema; this._prProbe = room > budget * 0.69;
       if (scaleUp) this.setRenderScale(S[i - 1]); else this.setPixelRatio(Math.min(this.maxPR, pr + 0.25));
     }
   }
