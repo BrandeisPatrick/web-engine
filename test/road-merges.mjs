@@ -14,7 +14,9 @@ const fixture = JSON.parse(fs.readFileSync(new URL('./fixtures/road-merges.json'
 function build(deck) {
   const map = structuredClone(fixture);
   if (deck) for (const r of map.roads) if (/^motorway/.test(r.c)) { r.b = 1; r.ly = 1; }
-  const net = new RoadNetwork({ roads: map.roads, raster: null, isWater: () => false, surface: null });
+  // a deck is raised only over something: the freeway's viaduct runs over a railway track along its length
+  const rail = deck ? [{ p: [[0, 1150], [0, -1150]], k: 'rail' }] : [];
+  const net = new RoadNetwork({ roads: map.roads, rail, raster: null, isWater: () => false, surface: null });
   net.prepare(); net.build();
   const main = (z) => net.roads.find((R) => R.st.base === 'motorway' && !R.st.link && R.r.p[0][1] === z);
   const ramp = (z) => net.roads.find((R) => R.st.link && R.r.p.some((p) => p[0] === 0 && p[1] === z));
@@ -67,10 +69,13 @@ check('white left edge line on the ramps along the gore', on.whiteEdge && off.wh
 
 // ---- decks: ramps meet the main road's deck at its height, barriers open at the gore
 const D = build(true), dm2 = D.M2, don = D.on;
-const hAt = (R, s) => { const S = R.ds; let i = 0; while (i < S.length - 2 && S[i + 1] < s) i++; return R.hs[i] + (R.hs[i + 1] - R.hs[i]) * (s - S[i]) / (S[i + 1] - S[i]); };
 let dh = 0;
-for (const g of don.gores[0].pts) dh = Math.max(dh, Math.abs(hAt(don, arcOf(don.pts).at(-1) - g.x) - hAt(dm2, g.main.s)));
-check('deck: the on-ramp is at the main deck height all along the gore', dh < 0.01 && near(don.hs.at(-1), dm2.hs[0], 0.01), `largest difference ${dh.toFixed(3)} m`);
+// every ramp vertex along the gore (aliased to a main road vertex) at that vertex's height
+const kOf = (p) => `${Math.round(p[0] * 10)},${Math.round(p[1] * 10)}`, mainH = new Map();
+for (const R of [D.M1, dm2]) R.dpts.forEach((p, i) => mainH.set(kOf(p), R.hs[i]));
+let ng = 0;
+don.dpts.forEach((p, i) => { const m = mainH.get(D.net.alias.get(kOf(p))); if (m !== undefined) { ng++; dh = Math.max(dh, Math.abs(don.hs[i] - m)); } });
+check('deck: the on-ramp is at the main deck height all along the gore', ng >= 10 && dh < 0.01 && near(don.hs.at(-1), dm2.hs[0], 0.01), `${ng} gore vertices, largest difference ${dh.toFixed(3)} m`);
 const S2 = D.net.solid, topY = dm2.hs[0] + 0.95, gEnd = 400 + don.gores[0].pts.at(-1).x;
 let inGore = 0;
 for (let v = 0; v < S2.n; v++) {
