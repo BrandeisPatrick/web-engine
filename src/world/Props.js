@@ -171,7 +171,7 @@ export class Props {
           const h = R.hs[si] + (R.hs[si + 1] - R.hs[si]) * t;
           const g = R.hg ? R.hg[si] + (R.hg[si + 1] - R.hg[si]) * t : 0;
           if (h - g < 3) continue;
-          const side = k % 2 ? 1 : -1, off = st.hw - 0.18;
+          const side = k % 2 ? 1 : -1, off = (R.edge ? R.edge(s, side) : st.hw) - 0.18; // on the barrier, past an extra lane
           // a deck overhead (the Bay Bridge lower deck): no 9 m pole through it (bridge.js hangs ceiling lamps)
           let roof = false;
           this.net.deckHash.forEachNear(x - dz * off * side, z + dx * off * side, 0.5, (sg, tt) => { if (sg.ha + (sg.hb - sg.ha) * tt > h + 2.5) roof = true; });

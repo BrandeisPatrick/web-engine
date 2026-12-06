@@ -15,17 +15,20 @@
 // Each glTF material becomes vertex data of the vehicle material (createVehicleMaterial; no textures): its colour,
 // roughness, metalness and clear coat; `Paint 1` is the paint (instance colour, the atlas flake); `Headlight*` lamp 1,
 // `Brakelight*` lamp 2 (tail + brake), `Signallight*` lamp 3; `License` gets the atlas plate on its UVs; `Livery` (the
-// side panels of a van: own UVs) is painted like `Paint 1` for now but keeps its UVs and a mark of its own at every
-// level (LIVERY below), the seam for a livery texture picked per car; a transparent material is
+// side panels and rear doors of a van: own UVs) keeps its UVs and a mark of its own at every level (LIVERY below): with
+// the root extras `livery: { left: [w, h], right, rear }` the body registers its cells in the livery atlas
+// (Liveries.js; the strips its Livery faces cover too) and a van's instance colour picks one; without a livery it is
+// painted like `Paint 1`; a transparent material is
 // glass (HD: the blended glass group, its opacity as alpha; mid / far: a window is dark opaque glass, a clear lamp cover
 // is left out so the lamp shows, a red cover is the tail lamp). Interior: nodes named *interior*. HD wheels: the parts
 // under each wheel node in the wheel's frame, `*BrakePad*` as the caliper (steers, does not spin). Reverse lamps (no
 // contract material): the inner third of each side's Brakelight parts.
-// The files may be meshopt-compressed (EXT_meshopt_compression): the decoder is set on the loader.
+// The files are meshopt-compressed (EXT_meshopt_compression, export_game.py): three's MeshoptDecoder, imported on first use.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { TexBuilder, registerVehicleType } from './Vehicles.js';
 import { addTrafficType } from './TrafficSim.js';
+import { registerLiveryBody } from './Liveries.js';
 
 const LEVELS = ['hero', 'mid', 'far'];
 const WHEEL = /^Wheel(Front|Rear)(L|R)$/;
@@ -71,6 +74,7 @@ export async function registerVehicleModel(type, files, { traffic } = {}) {
   const tris = {};
   for (const l of LEVELS) { let t = 0; scenes[l].traverse((n) => { if (n.isMesh) t += (n.geometry.index ? n.geometry.index.count : n.geometry.attributes.position.count) / 3; }); tris[l] = t; }
   registerVehicleType(type, spec, (level) => build(level === 'hd' ? scenes.hero : scenes[level], M, level));
+  if (X.livery) registerLiveryBody(type, X.livery, liveryStrips(scenes.hero));
   addTrafficType(type, traffic);
   return { type, spec, tris };
 }
@@ -88,6 +92,41 @@ function vertexMaterial(m, level) {
   if (level === 'hd') return { ...s, metal: m.opacity, cc: 1, lamp: lamp || (red ? 2.4 : 0), glassy: true };
   if (/Glass/.test(name)) return GLASS_MID;
   return red ? { ...s, rough: 0.15, metal: 0.1, cc: 1, lamp: 2 } : null;
+}
+
+const BANDS = ['rear', 'right', 'left']; // the Livery UV contract's bands, v (up) 0..1/3, 1/3..2/3, 2/3..1
+/**
+ * Per band, the v ranges (band-local, tallest first) the Livery faces cover across at least 85 % of the width: the
+ * whole band on a cargo van, the parts below and above the windows on the shuttle (where Liveries.js puts the text).
+ */
+function liveryStrips(scene) {
+  const NU = 48, NV = 30, cov = BANDS.map(() => new Uint8Array(NU * NV));
+  scene.traverse((n) => {
+    if (!n.isMesh || !/^Livery/.test(n.material.name || '') || !n.geometry.attributes.uv) return;
+    const U = n.geometry.attributes.uv, idx = n.geometry.index, cnt = idx ? idx.count : U.count;
+    for (let i = 0; i + 2 < cnt; i += 3) {
+      const q = [0, 1, 2].map((k) => { const j = idx ? idx.getX(i + k) : i + k; return [U.getX(j), 1 - U.getY(j)]; });
+      const b = Math.min(2, Math.floor((q[0][1] + q[1][1] + q[2][1])));
+      const P = q.map(([u, v]) => [u * NU, (v * 3 - b) * NV]);
+      const e = (a, c, x, y) => (c[0] - a[0]) * (y - a[1]) - (c[1] - a[1]) * (x - a[0]);
+      for (let y = Math.max(0, Math.floor(Math.min(P[0][1], P[1][1], P[2][1]))); y < Math.min(NV, Math.max(P[0][1], P[1][1], P[2][1])); y++) {
+        for (let x = Math.max(0, Math.floor(Math.min(P[0][0], P[1][0], P[2][0]))); x < Math.min(NU, Math.max(P[0][0], P[1][0], P[2][0])); x++) {
+          const d0 = e(P[0], P[1], x + 0.5, y + 0.5), d1 = e(P[1], P[2], x + 0.5, y + 0.5), d2 = e(P[2], P[0], x + 0.5, y + 0.5);
+          if ((d0 >= 0 && d1 >= 0 && d2 >= 0) || (d0 <= 0 && d1 <= 0 && d2 <= 0)) cov[b][y * NU + x] = 1;
+        }
+      }
+    }
+  });
+  const out = {};
+  BANDS.forEach((side, b) => {
+    const runs = []; let start = -1;
+    for (let y = 0; y <= NV; y++) {
+      let c = 0; if (y < NV) for (let x = 0; x < NU; x++) c += cov[b][y * NU + x];
+      if (y < NV && c >= 0.85 * NU) { if (start < 0) start = y; } else if (start >= 0) { runs.push([start / NV, y / NV]); start = -1; }
+    }
+    out[side] = runs.sort((p, q) => q[1] - q[0] - (p[1] - p[0]));
+  });
+  return out;
 }
 
 const _m = new THREE.Matrix4(), _w = new THREE.Matrix4(), _v = new THREE.Vector3(), _n = new THREE.Vector3(), _nm = new THREE.Matrix3();

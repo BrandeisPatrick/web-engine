@@ -22,6 +22,8 @@ const SUITES = [
   { file: 'car-sim.mjs' },
   { file: 'world-build.mjs', shim: true },
   { file: 'world-lights.mjs', shim: true },
+  // freeway merges, exits and lane tapers (world/RoadMerges.js): lane lengths, flush tapers, gores, edges, decks, traffic
+  { file: 'road-merges.mjs' },
   // alone: 1e6 event emits in 21 ms idle, limit 150 (44 under load)
   { file: 'core.mjs', alone: true },
   // the Engine's start-up and failure paths: warmUp (dt 0, no fixed step, GPU fence polled), lost context, frame errors
@@ -42,6 +44,8 @@ const SUITES = [
   // (alone: each type builds in under 400 ms, 78 idle, 172 under load)
   { file: 'car-visual.mjs', alone: true },
   { file: 'vehicle-model.mjs' },
+  // van liveries: the data, the weighted picker, a cell per (body, livery) on the real van files, the instance colour
+  { file: 'liveries.mjs' },
   // the starters' scenery (world/Scenery.js): country road, park corner, ground cover, road paint; colliders, determinism
   { file: 'scenery.mjs' },
   // quality tiers (desktop / mobile): device recommendation, ?quality= / stored precedence, preset merge

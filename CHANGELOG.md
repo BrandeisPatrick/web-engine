@@ -1,6 +1,24 @@
 # Changelog
 
 ## Unreleased
+- Vans with liveries: three van bodies modelled in Blender (`van-cargo-high`, `van-cargo-low`, `van-shuttle`) and 27
+  invented liveries (`Liveries.js`, world): couriers, parcel and grocery delivery, a plumber, an electrician, a florist,
+  a bakery, a laundry, a locksmith, movers, airport, hotel, parking, campus and community shuttles, a rental van, a
+  utility crew, a food supplier, a few plain fleet vans. 43 distinct van looks (body x livery). Each livery is data
+  (paint, accents, one of six layouts, one of eleven geometric marks, text) drawn at load into one canvas atlas, a cell
+  per body and livery at the panels' real sizes; the hero and mid levels sample it, the far level shows its average
+  colour; the cell rides in the instance colour (no new attribute or draw). Traffic picks a van's livery by a stable
+  hash of the vehicle (plain vans the most common); `createCarVisual(type, { livery })` for a player's van. The vans
+  are in New York's and Miami's desktop traffic (`?vans=n`: n times their share). Atlas: 42.7 MiB on the GPU (2048 x 4096 with mips;
+  `setLiveryAtlasWidth(1024)`: 10.7 MiB), made only when a van loads. `samples/dev/vehicles.html?lineup=1` lines them
+  up; `test/liveries.mjs`; pictures: `node test/browser/liveries.mjs`.
+- No shader compile when the first traffic car comes near in play: `MapWorld.load` makes two empty one-car meshes
+  with the detail ring's materials (`Traffic.warmHD`), so the warm-up compiles those programs (nyc-night compiled 6
+  in play); the ring meshes stay lazy.
+- The Blender cars' files are meshopt-compressed: `export_game.py` runs gltfpack (new dev dependency `gltfpack`,
+  0.35 MB) after its checks, keeping float positions and UVs, every name, material, extras and attribute; the saloon
+  goes from 1.42 MB to 0.37 MB, the vans from 1.6 to 2.6 MB to 0.42 to 0.70 MB. `loadVehicleModel` decodes it (three's
+  `MeshoptDecoder`, imported on first use).
 - Cars modelled in Blender drive in the engine. `tools/blender/export_game.py` turns a built car into three game files
   (`samples/public/vehicles/<type>/`: the model as built, a 10k-triangle mid level without the interior, a
   1.5k-triangle far level as one mesh; decimated in Blender, plain glTF) and `loadVehicleModel(type)` (world,
@@ -12,6 +30,17 @@
   car (a turbo six, 0-100 km/h in 6.2 s, 211 km/h) and in New York's and Miami's desktop traffic.
   `test/vehicle-model.mjs`; `test/car-visual.mjs` and `test/nyc-cars.mjs` cover it too. The vehicle viewer
   (`samples/dev/vehicles.html`) lists every catalogued Blender car.
+- Freeway merges and exits (world/RoadMerges.js, used by `RoadNetwork`). Where a ramp meets a oneway motorway or
+  trunk road there is no junction box any more: the ramp's end is bent to land beside the road, a 180 m acceleration
+  lane plus a 90 m taper follows a merge, a 75 m taper plus a 120 m deceleration lane comes before an exit (a merge
+  followed by an exit within 450 m shares one weaving lane), and a painted gore with chevrons fills the wedge. US paint:
+  the white right edge line runs on through the taper, a wide dotted line marks the extra lane, the ramp's left edge
+  is white along the gore. Lane-count changes between consecutive pieces taper over 90 m instead of stepping. On
+  decks the ramp meets the main deck at its height and the barriers open at the gore (one barrier across its wide
+  end). Traffic: ramp cars run along the extra lane, then move across on a connector that waits for a gap in the
+  right lane; exits are taken only from the right lane. Fixed on the way: a car's pose jumped up to 1.6 m when it
+  passed a zero-length connector (TrafficSim `_back`). `test/road-merges.mjs` on the synthetic freeway
+  `test/fixtures/road-merges.json`; pictures with `node test/browser/road-merges.mjs` (`samples/dev/road-merges.html`).
 - Objects the car knocks over are now an engine module, `LooseProps` (world), and Night NYC has road works. Traffic
   cones, a channelizer `drum` (an orange barrel with reflective bands) and an empty plastic road `barrier` (2 m, 32 kg)
   are made in code; a game adds its own types. They are box bodies on a main-thread `DynamicsWorld` that fall asleep

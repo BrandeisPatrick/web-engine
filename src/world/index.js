@@ -18,6 +18,8 @@ export { PartBuilder, VM, VEHICLE_SPECS, VEHICLE_TYPES, VEHICLE_HD_TYPES, DEFAUL
 // a drivable HD car matched to its VehicleController spec (wheels, lamps, contact shadow)
 export { createCarVisual, carSpecFor } from './CarVisual.js';
 export { loadVehicleModel, registerVehicleModel } from './VehicleModel.js';
+// van liveries: made-up companies' colours, names and marks, drawn into one atlas (traffic picks one per van)
+export { LIVERIES, LIVERY_BODIES, pickLivery, liveryHash, liveryColor, liveryById, setLiveryAtlasWidth, getLiveryAtlas } from './Liveries.js';
 /** @typedef {import('./CarVisual.js').CarVisual} CarVisual  what createCarVisual returns */
 /** @typedef {import('./CarVisual.js').CarVisualOptions} CarVisualOptions */
 /** @typedef {import('./CarVisual.js').CarVisualUpdateOptions} CarVisualUpdateOptions */

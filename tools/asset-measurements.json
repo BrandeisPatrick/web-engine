@@ -1219,5 +1219,29 @@
   "instances": 2,
   "skinned": 0,
   "points": 0
+ },
+ "vehicle-model-van-cargo-high": {
+  "triangles": 47680,
+  "meshes": 12,
+  "instanced": 2,
+  "instances": 2,
+  "skinned": 0,
+  "points": 0
+ },
+ "vehicle-model-van-cargo-low": {
+  "triangles": 44811,
+  "meshes": 12,
+  "instanced": 2,
+  "instances": 2,
+  "skinned": 0,
+  "points": 0
+ },
+ "vehicle-model-van-shuttle": {
+  "triangles": 50968,
+  "meshes": 12,
+  "instanced": 2,
+  "instances": 2,
+  "skinned": 0,
+  "points": 0
  }
 }
