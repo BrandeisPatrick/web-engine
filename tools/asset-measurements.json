@@ -2,6 +2,9 @@
  "atlanta-map": {
   "ran": true
  },
+ "atlanta-terrain": {
+  "ran": true
+ },
  "chicago-map": {
   "ran": true
  },
