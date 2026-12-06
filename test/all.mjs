@@ -41,6 +41,7 @@ const SUITES = [
   // createCarVisual: every HD type, wheels on the physics within 1 cm, a 10 s drive, lamps, contact shadow
   // (alone: each type builds in under 400 ms, 78 idle, 172 under load)
   { file: 'car-visual.mjs', alone: true },
+  { file: 'vehicle-model.mjs' },
   // the starters' scenery (world/Scenery.js): country road, park corner, ground cover, road paint; colliders, determinism
   { file: 'scenery.mjs' },
   // quality tiers (desktop / mobile): device recommendation, ?quality= / stored precedence, preset merge

@@ -3,8 +3,10 @@
 // arches), its engine voice (EngineAudio options) and its automatic gearbox (Gearbox options: revs, shifts, the torque
 // cut at an upshift). Data only: the page (main.js) and the Node test (test/nyc-cars.mjs) drive exactly these cars.
 // Targets (held by test/nyc-cars.mjs): the cab 0-100 km/h in about 13 s and 160 km/h flat out; the sedan about 8.5 s
-// and 200 km/h; the interceptor about 5 s and 250 km/h.
-import { carSpecFor } from '@vibe/engine/world';
+// and 200 km/h; the saloon about 6 s and 210 km/h; the interceptor about 5 s and 250 km/h.
+// The saloon is modelled in Blender (tools/blender/cars/saloon.py, samples/public/vehicles/saloon/): loadModelCars()
+// registers it as a vehicle type (VehicleModel.js) before the page builds its car and the traffic.
+import { carSpecFor, loadVehicleModel } from '@vibe/engine/world';
 
 const DEG = Math.PI / 180;
 // every car: the Miami car's fix for a steer key held through a fast bend (the tail swung round at 60 km/h and up): the
@@ -30,6 +32,13 @@ export const CARS = [
     tune: { motorPower: 125e3, motorPeakForce: 6000, vMax: 57, mu: 1.0, brakeDecel: 10, ...HOLDS },
   },
   {
+    id: 'saloon', type: 'saloon', color: 0x1f3f7c, name: 'Saloon', blurb: 'Quick and composed. A six on a six-speed.',
+    // a turbocharged straight-six on a six-speed automatic (100 km/h in sixth at ~2400 rpm)
+    engine: { cylinders: 6, gain: 1.05, seed: 6 },
+    gearbox: { ratios: [380, 228, 162, 126, 104, 86], idle: 700, redline: 6800, upshift: 6000, cruise: 2000, launch: 2700 },
+    tune: { motorPower: 165e3, motorPeakForce: 7200, vMax: 61, mu: 1.04, brakeDecel: 10.5, antiRoll: 0.6, ...HOLDS },
+  },
+  {
     id: 'interceptor', type: 'police_sedan', color: 0x101114, name: 'Interceptor', blurb: 'Fast. Big power, stiff and sharp.',
     // a big V8 on a six-speed (100 km/h in sixth at ~2200 rpm, ~5600 rpm flat out)
     engine: { cylinders: 8, gain: 1.15, seed: 7 },
@@ -40,7 +49,11 @@ export const CARS = [
   },
 ];
 
-export const DEFAULT_CAR = 'sedan';
+export const DEFAULT_CAR = 'saloon';
+
+/** The Blender cars among CARS: register them (VehicleModel.js) before a car or the traffic is built. */
+export const MODEL_CARS = ['saloon'];
+export const loadModelCars = (base) => Promise.all(MODEL_CARS.map((type) => loadVehicleModel(type, { base })));
 
 /** The car with this id (the default for an unknown one). */
 export const carById = (id) => CARS.find((c) => c.id === id) || CARS.find((c) => c.id === DEFAULT_CAR);

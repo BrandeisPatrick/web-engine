@@ -242,7 +242,7 @@ export class Traffic {
       const bk = sim.baked;
       // the worker gets its own copy of the baked heights (the main-thread sim keeps its graph as the fallback)
       const heights = bk.heights.slice(), index = bk.index.slice();
-      worker.postMessage({ type: 'init', roads: sim.roads, signals: sim.sigInfos, heights, index, spawn: { x: sim.spawn.x, z: sim.spawn.z }, seed: sim.seed, count: sim.target, mix: sim.mix, area: this.area, n: N },
+      worker.postMessage({ type: 'init', roads: sim.roads, signals: sim.sigInfos, heights, index, spawn: { x: sim.spawn.x, z: sim.spawn.z }, seed: sim.seed, count: sim.target, mix: sim.mix, types: TYPES, area: this.area, n: N },
         [heights.buffer, index.buffer]);
     });
   }

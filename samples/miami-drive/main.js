@@ -17,7 +17,7 @@ import {
   createBenchHarness, readBenchParams, resolveQuality, isTouchDevice, lutFromFunction, DEFAULT_GRADE, TextureSets, loadTextureSet, loadTextureManifest,
 } from '@vibe/engine';
 import { createMemoryTrim } from '@vibe/engine/render';
-import { applyFoliageLightingTo, vegUV, LooseProps } from '@vibe/engine/world';
+import { applyFoliageLightingTo, vegUV, LooseProps, loadVehicleModel } from '@vibe/engine/world';
 import { QualityMenu } from '@vibe/engine/ui';
 import { MapWorld, ExtraLights, miamiPlugin, miamiWorldOptions, prepareMiamiData, MIAMI_MAP_URL, MIAMI_PRESETS } from './world.js';
 import { buildCarModel } from './car-model.js';
@@ -156,6 +156,7 @@ async function boot() {
   const timeOfDay = tParam == null ? 'dusk' : Number.isFinite(+tParam) ? +tParam : tParam;
 
   // ---------------------------------------------------------------- world
+  const carsP = loadVehicleModel('saloon', { base: `${BASE}vehicles/` }); // a Blender car in the traffic (world.js mix)
   const mapP = fetch(MIAMI_MAP_URL).then((r) => { if (!r.ok) throw new Error(`city.json ${r.status}`); return r.json(); });
   const sandP = loadTextureManifest(`${BASE}miami/textures/`).then((m) => loadTextureSet('coast_sand_01', { renderer, base: `${BASE}miami/textures/`, manifest: m })).catch(() => null);
   loading.setProgress(0.02, 'Reading the map…');
@@ -163,6 +164,7 @@ async function boot() {
   const extra = QS.lights.clustered ? new ExtraLights(128) : null;
   const plugin = miamiPlugin({ lights: extra, lod: QS.car.lod, sand: await sandP, maxLights: 20, boardwalkLamps: false, wet: flag('wet'), decoTrim: params.get('bld') === 'engine' });
   const mbld = params.get('bld') === 'engine' ? null : miamiBuildingsPlugin({ tier: Q.tier }); // the Miami buildings (buildings.js); ?bld=engine: the generic builder
+  await carsP;
   const world = new MapWorld(miamiWorldOptions({
     scene, renderer, map, q: { ...QS, world: { ...QS.world, traffic: flag('notraffic') ? 0 : QS.world.traffic } }, timeOfDay, plugins: [plugin, mbld], camera,
   }));

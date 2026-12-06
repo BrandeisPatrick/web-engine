@@ -126,7 +126,7 @@ export function miamiWorldOptions({ scene, renderer, map, q, timeOfDay, plugins,
         open: [['palm', 0.7], ['round', 0.3]], forest: [['palm', 0.5], ['round', 0.5]],
       },
     },
-    traffic: W.traffic > 0 ? { count: W.traffic, seed: 11, hd: W.trafficHd || false } : false,
+    traffic: W.traffic > 0 ? { count: W.traffic, seed: 11, hd: W.trafficHd || false, mix: { saloon: 0.2 } } : false,
     streaming: { radius: W.streamRadius, spawnRadius: Math.min(500, W.streamRadius) },
     lights: q.lights.clustered ? {
       clustered: true, clusteredRange: q.lights.clusteredRange,
