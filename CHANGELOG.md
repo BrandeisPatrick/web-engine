@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- The city picker's Chicago card says 3.5 MB (was 2.8): the first-play download with the enlarged map, as
+  `tools/city-cards.mjs` measures it (the card picture is unchanged).
 - `MapWorld` cuts the rails and the waterfront's seawalls and pier dressing into 320 m tiles, as it does the buildings
   and sidewalks: each was one mesh across the whole map, drawn whenever any of it was in view (in Chicago's `el` view,
   looking north up Wells Street, the harbours 1.5 km behind the camera cost 250 k triangles). Shore's rule that hides
