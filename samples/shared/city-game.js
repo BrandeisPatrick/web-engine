@@ -1,0 +1,493 @@
+// The city drive kit: everything the city demos do the same way, so a city is a settings object plus its own look
+// modules. startCity(city) makes the GameShell (loading bar, start card, pause card with volume, assist, the car
+// choice and the quality tiers), resolves the quality tiers (the city's overrides), builds the Engine, the MapWorld
+// from the baked map (traffic, streaming and clustered lamps from the tier), PostFX (the city's grade), the player's
+// car (city-car.js: one seam for every kind of car), input (keyboard, gamepad, touch), the chase camera, the car
+// sounds, the loose props (cones, drums, barriers, the city's own), the edge wall, the street names and R back on the
+// nearest street, the extra clustered lights (city-lights.js), the bench harness (window.__sample: the city's poses,
+// the world held still for captures, live frames as played) and the page contract. See ENGINE.md "A city" for how to
+// add a city.
+//
+//   import { startCity } from '../shared/city-game.js';
+//   startCity({ name: 'my-city', map: { url }, world: (game) => ({ atmosphere, spawn, buildings, ... }), ... });
+//
+// The settings (every one optional unless marked):
+//   name*            page name: bench name, saved settings key, log tag (`tag`, default name)
+//   shell*           { title, subtitle, controls, touchHelp, loading }: the GameShell's cards and the first loading label
+//   theme()          the HUD palette as the engine theme (before the shell, so its cards use it)
+//   quality          { storageKey, overrides: { desktop, mobile } }: resolveQuality's; `world.streamSpawn` is the
+//                    streaming spawn radius; a city adds its own groups (S.nyc, S.car, ...)
+//   engine           Engine options over the kit's ({ far, fov })
+//   textures(game)   TextureSets.configure options (the city's texture folder)
+//   map*             { url, prepare?(json) }: the baked city.json; prepare: fetched first and changed before MapWorld
+//   time             the time of day without ?t= (hours or a preset name)
+//   world*(game)     MapWorld look options (atmosphere, spawn, buildings, props, vegetation, water, plugins, pbrSize,
+//                    filler); may be async. The kit sets data, terrain, physics, traffic, streaming and lights.
+//   traffic(game)    traffic options over the kit's count / seed / hd (mix, area)
+//   lightSlots       CityLights slots the city sets itself (city-lights.js); lights: CityLights.attach options
+//   load(game)       before the loading bar: add assets / load systems to game.engine
+//   postfx(game)     PostFX look options (grade, look, lut, ao, bloom, autoExposure, taa)
+//   shadows          { nearEvery: n, betweenFar }: the near shadow map every n-th frame while the sun is down;
+//                    betweenFar: on the frames the far map skips (Atmosphere farInterval 2)
+//   start(game)      the car's start { x, z, h }; default the map's spawn
+//   dress(game)      the city's look after the world loaded (async). Returns { update(dt), beforeRender(), info() }
+//                    or nothing; the kit keeps it as game.dress
+//   cars*            car defs (city-car.js), the first the default; with more than one the cards choose (hud.carChoice)
+//   car              the default car id
+//   input            { actions, touch, assist (default true) }: VehicleInput's (DRIVE_ACTIONS / DRIVE_TOUCH by default)
+//   onInput(game)    per frame after input: the city's own keys
+//   rig              { options, tune(rig) }: ChaseRig options and changes after it is made
+//   hud*(game)       the HUD: { update(dt, game), flash, carChoice?(shell, cars) }
+//   sound(game)      the car sound: { bus, update(dt, car) }; default driveSound (EngineAudio per engine car, road,
+//                    wind and squeal loops, impacts)
+//   props(game)      LooseProps spots; propTypes: their types; roadWorks: a road name: road works in its parking
+//                    lane ahead of the start
+//   streets          { keep(road, style), name(x, z), reset(game) }: which roads name the HUD and take R; a name or a
+//                    reset of the city's own (null: the kit's)
+//   messages         { reset, edge }: the flash after R; with `edge` the map's edge is a wall and this the warning
+//   bench*(game)     { poses, after(cam), quiet(), live: { begin(atmoF), frame(dt), end(reshow) }, settings }
+//   ready(game)      after the page is ready (window.__<city> for the console)
+// game: everything above made (engine, scene, camera, renderer, world, physics, atmo, postfx, lights, player, start,
+// placeCar, hideCar, setCar, input, rig, hud, sound, audio, sfx, loose, shell, harness, dress, Q, S, desk, lookName,
+// params, flag, held, street).
+import { Vector3 } from 'three';
+import { Engine, createBenchHarness, readBenchParams, resolveQuality } from '@vibe/engine/core';
+import { PostFX, TextureSets } from '@vibe/engine/render';
+import { VehicleInput, VEHICLE_ACTIONS, PAD_BUTTONS as B } from '@vibe/engine/input';
+import { ChaseRig } from '@vibe/engine/camera';
+import { GameShell } from '@vibe/engine/ui';
+import { AudioBus, SoundBank } from '@vibe/engine/audio';
+import { MapWorld, roadStyle, LooseProps, roadworks } from '@vibe/engine/world';
+import { CityLights } from './city-lights.js';
+import { createPlayerCar } from './city-car.js';
+
+// keyboard (W S / arrows, A D, Space or X handbrake, C camera, R back on the street, B look back), gamepad (RT / LT,
+// left stick, B / right-stick click handbrake, Y camera, X reset) and touch: the engine's driving actions without the
+// flight ones (a ground car)
+const { throttle, brake, steer, lookBack, toggleCamera, reset } = VEHICLE_ACTIONS;
+export const DRIVE_ACTIONS = { throttle, brake, steer, lookBack, toggleCamera, reset, handbrake: { type: 'button', bindings: ['Space', 'KeyX', { padButton: B.B }, { padButton: B.RS }, { virtual: 'hb' }] } };
+export const DRIVE_TOUCH = [
+  { type: 'stick', id: 'stick', side: 'left', x: 112, y: 112, radius: 62, floating: true },
+  { type: 'button', id: 'gas', label: 'GAS', side: 'right', x: 78, y: 112, size: 84 },
+  { type: 'button', id: 'brake', label: 'BRK', side: 'right', x: 178, y: 86, size: 62 },
+  { type: 'button', id: 'hb', label: 'HB', side: 'right', x: 178, y: 168, size: 52 },
+  { type: 'button', id: 'cam', label: 'CAM', side: 'right', x: 36, y: 172, size: 42, top: true, fontSize: 10 },
+  { type: 'button', id: 'reset', label: 'RST', side: 'right', x: 88, y: 172, size: 42, top: true, fontSize: 10 },
+];
+
+/** The default car sound: the engine's sound kit on a 'safe' master; each engine car brings its own EngineAudio. */
+export function driveSound(game) {
+  const bus = new AudioBus({ master: 'safe', volume: 0.7 });
+  bus.setBusVolume('engine', 0.5);
+  const sfx = game.sfx = new SoundBank(bus, { listener: game.camera });
+  const roar = sfx.loop('road.roar', { gain: 0 }), wind = sfx.loop('wind.rush', { gain: 0 }), squeal = sfx.loop('tyre.squeal', { gain: 0 });
+  return {
+    bus,
+    update(dt, car) { // roar and wind by speed, squeal by wheel slip
+      const c = car.vc, v = c.speed, w = Math.min(v / 55, 1), slide = Math.min(Math.max((c.wheelSlip - 0.15) * 1.4, 0), 1) * Math.min(v / 6, 1);
+      roar.setGain(c.grounded ? 0.22 * Math.min(v / 30, 1) : 0).setRate(0.8 + 0.6 * Math.min(v / 50, 1));
+      wind.setGain(0.3 * w * w).setRate(0.9 + 0.3 * w);
+      squeal.setGain(c.grounded ? 0.22 * slide : 0).setRate(0.96 + 0.08 * slide);
+      sfx.update(dt);
+    },
+  };
+}
+
+/** Start a city demo (module top level). Returns the game object, filled in as the page boots. */
+export function startCity(city) {
+  const params = new URLSearchParams(location.search);
+  const flag = (k) => params.has(k) && params.get(k) !== '0';
+  const Q = resolveQuality({ storageKey: city.quality && city.quality.storageKey, overrides: city.quality && city.quality.overrides });
+  const S = Q.settings;
+  // A/B knobs: ?cascades=1..4, ?shadowkernel=fast|pcf|pcss, ?shadownear=<m> (near cascade half size)
+  if (params.has('cascades')) S.shadows.cascades = +params.get('cascades') || 1;
+  if (params.has('shadowkernel')) S.shadows.kernel = params.get('shadowkernel');
+  if (params.has('shadownear')) S.shadows.near = +params.get('shadownear');
+  if (city.theme) city.theme();
+  const cars = city.cars, assist = !city.input || city.input.assist !== false;
+  const shell = new GameShell({
+    ...city.shell, quality: Q, storageKey: city.name,
+    defaults: { ...(assist ? { assist: true } : {}), ...(cars.length > 1 ? { car: city.car || cars[0].id } : {}) },
+  });
+  const game = {
+    city, params, flag, Q, S, shell, assist, desk: Q.tier === 'desktop', held: false, street: ['', ''],
+    lookName: params.get('look') === 'low' ? 'low' : 'open', // the demos' looks: 'open' (default) or ?look=low
+  };
+  const tag = `[${city.tag || city.name}]`;
+  boot(game, tag).catch((err) => { console.error(`${tag} boot failed`, err); shell.error(`Failed to start: ${err.message}`); });
+  return game;
+}
+
+const nextFrame = () => new Promise((r) => setTimeout(r, 0));
+const _cam = new Vector3();
+
+async function boot(game, tag) {
+  const { city, params, flag, S, shell, assist } = game;
+  const t0 = performance.now();
+  shell.setProgress(0, city.shell.loading || 'Loading…');
+  const engine = game.engine = new Engine({
+    container: document.getElementById('app'), fixedHz: 120, maxSubsteps: 4, renderer: { antialias: flag('nofx') },
+    profile: params.get('profile') ? +params.get('profile') : false, targetFps: +params.get('fps') || 0, ...city.engine, ...S.engine,
+  });
+  const { scene, camera, renderer } = Object.assign(game, { scene: engine.scene, camera: engine.camera, renderer: engine.renderer });
+  if (city.textures) TextureSets.configure(city.textures(game));
+  // desktop: the tier's anisotropy (8, not the GPU's 16x: grazing street canyons at 3024x1964); mobile keeps the GPU's
+  if (game.desk) TextureSets.configure({ maxAnisotropy: S.textures.anisotropy });
+  game.sound = city.sound ? city.sound(game) : driveSound(game);
+  game.audio = game.sound.bus;
+  game.lights = S.lights.clustered ? new CityLights({ slots: city.lightSlots || 0 }) : null;
+
+  // ---------------------------------------------------------------- the world
+  const t = params.get('t');
+  // the map (prepare: fetched here and changed first) and the city's world options (they may load) side by side
+  const [map, look] = await Promise.all([
+    city.map.prepare ? fetch(city.map.url).then((r) => { if (!r.ok) throw new Error(`city.json ${r.status}`); return r.json(); }).then((m) => ({ map: city.map.prepare(m) })) : { mapUrl: city.map.url },
+    city.world(game),
+  ]);
+  const world = game.world = new MapWorld({
+    scene, renderer, terrain: false, physics: true,
+    data: { ...map, farlandUrl: false },
+    timeOfDay: t == null ? city.time : Number.isFinite(+t) ? +t : t,
+    traffic: flag('notraffic') || !S.world.traffic ? false : { count: S.world.traffic, seed: 11, hd: params.has('nohd') ? false : S.world.trafficHd || false, ...(city.traffic && city.traffic(game)) },
+    streaming: params.has('nostream') ? false : { radius: S.world.streamRadius, spawnRadius: S.world.streamSpawn },
+    lights: S.lights.clustered ? { clustered: true, clusteredRange: S.lights.clusteredRange, cluster: { maxLights: 1024, zFar: 420, cutoff: S.lights.cutoff || 0 } } : undefined,
+    ...look,
+  });
+  engine.addSystem(world.system({ camera, loadWeight: 6 }), 'world');
+  if (city.load) city.load(game);
+  try {
+    await engine.load((p, label) => shell.setProgress(p, label));
+  } catch (e) {
+    if (!e.key) throw e;
+    console.warn(`${tag} an asset failed to load`, e);
+  }
+  game.loadWorldMs = Math.round(performance.now() - t0);
+  shell.setProgress(0.97, 'Dressing the streets…');
+  await nextFrame();
+  const physics = game.physics = world.physics, atmo = game.atmo = world.atmo;
+  // the road network's build buffers go, and the static world meshes drop their CPU arrays (?keepcpu: an A/B)
+  const trim = params.has('keepcpu') ? null : world.trimMemory(renderer);
+  if (game.lights && world.clustered) game.lights.attach(world, city.lights && city.lights(game)); else game.lights = null;
+
+  // ---------------------------------------------------------------- post-processing (?nofx=1: none)
+  let postfx = null;
+  if (!flag('nofx')) {
+    try {
+      const { width, height } = engine.size;
+      postfx = new PostFX(renderer, scene, camera, { atmosphere: atmo, width, height, pixelRatio: engine.pixelRatio, ...S.postfx, ...(city.postfx && city.postfx(game)) });
+      postfx.aoPass.enabled = !!S.passes.ao; postfx.bloomPass.enabled = S.passes.bloom !== false;
+      postfx.setTimeOfDay(atmo.darkness);
+    } catch (e) { console.warn(`${tag} post-processing unavailable`, e); atmo.setFogMode('scene'); postfx = null; }
+  }
+  game.postfx = postfx;
+  const autoExposure = postfx ? postfx.autoExposure : false;
+  // the near shadow map: under a sun below the horizon its caster is the moon, faint, so it renders every n-th frame
+  // (three refreshes a shadow matrix only when it renders the map, so the pair stays consistent)
+  const nearShadow = atmo.sun.shadow, every = (city.shadows && city.shadows.nearEvery) || 1;
+  let shadowFrame = 0;
+  engine.renderFn = (sc, cam, dt) => {
+    const low = atmo.sunDir.y < 0;
+    nearShadow.autoUpdate = !low;
+    if (low && (shadowFrame++ % every) === 0) nearShadow.needsUpdate = true;
+    if (D.beforeRender) D.beforeRender();
+    if (game.held && postfx && postfx.taaPass) postfx.taaPass._reset = true; // bench captures: a fresh TAA history each frame
+    if (postfx) postfx.render(dt); else { renderer.render(sc, cam); atmo.renderFlare(renderer, cam); }
+    if (game.player.afterRender) game.player.afterRender();
+  };
+  // the clustered light grid and the scene copy map gl_FragCoord of the scene target: its size is PostFX's internal
+  // size (the drawing buffer x renderScale under TAA), which PostFX reports on every change
+  engine.onResize = (w, h, pr) => { if (postfx) postfx.setSize(w, h, pr); else world.setSize(w, h, pr); };
+  if (postfx) {
+    engine.onRenderScale = (s) => postfx.set('renderScale', s); // adaptive resolution: TAA's internal scale first
+    postfx.onInternalResize = (w, h) => world.setSize(w, h, 1);
+    postfx.onInternalResize(postfx.internalWidth, postfx.internalHeight);
+  } else world.setSize(engine.size.width, engine.size.height, engine.pixelRatio);
+  // motion blur only when it shows (speed): the pass costs ~1.3 ms even on a static frame
+  const blur = postfx && S.postfx.motionBlur ? (typeof S.postfx.motionBlur === 'object' ? S.postfx.motionBlur.strength : S.postfx.motionBlur) : 0;
+  if (blur) postfx.set('motionBlur', 0);
+
+  // ---------------------------------------------------------------- the city's look, the start, the car
+  const sp = world.getSpawn();
+  game.start = city.start ? city.start(game) : { x: sp.position.x, z: sp.position.z, h: sp.headingRad };
+  const D = game.dress = (city.dress && await city.dress(game)) || {};
+  game.placeCar = (x, z, h) => game.player.reset(x, physics.getGroundHeight(x, z, 50), z, h);
+  game.hideCar = () => { if (game.player.hide) game.player.hide(); else game.player.root.visible = false; };
+  const canvas = renderer.domElement;
+  const ia = city.input || {};
+  const input = game.input = new VehicleInput(canvas, { actions: ia.actions || DRIVE_ACTIONS, touch: params.has('touch') ? params.get('touch') !== '0' : 'auto', touchLayout: ia.touch || DRIVE_TOUCH, assist });
+  const hud = game.hud = city.hud(game);
+  const rig = game.rig = new ChaseRig(camera, canvas, { physics, canopyFromCollider: null, flightFraming: false, ...(city.rig && city.rig.options) });
+  if (city.rig && city.rig.tune) city.rig.tune(rig);
+  shell.use({ engine, audio: game.audio, inputs: [input] });
+  if (assist) { shell.addToggle('assist', 'Steering assist'); shell.settings.on('assist', (on) => { input.assist.enabled = !!on; }); }
+  // the car (city-car.js), swapped from the cards: the new one at the old one's place, standing
+  const cars = city.cars;
+  game.setCar = (id) => {
+    const def = cars.find((c) => c.id === id) || cars.find((c) => c.id === city.car) || cars[0], old = game.player;
+    if (old && def.id === old.def.id) return;
+    const at = old ? { x: old.vc.position.x, z: old.vc.position.z, h: old.vc.heading } : game.start;
+    if (old) old.dispose();
+    const p = game.player = createPlayerCar(def, game);
+    p.def = def;
+    game.placeCar(at.x, at.z, at.h);
+    if (game.lights) game.lights.player = p;
+    rig.setTarget(p.root, () => p.state); rig.snap();
+  };
+  game.setCar(cars.length > 1 ? shell.settings.get('car') : cars[0].id);
+  rig.activate(); rig.snap();
+  if (cars.length > 1) {
+    if (hud.carChoice) hud.carChoice(shell, cars);
+    shell.settings.on('car', (id) => { if (id !== game.player.def.id) { game.setCar(id); hud.flash.show(game.player.def.name.toUpperCase()); } });
+  }
+  // the traffic brakes for the player's car and never drives into it (TrafficSim)
+  if (world.traffic) world.traffic.setPlayer(() => (game.player.root.visible ? game.player.root : null));
+
+  // ---------------------------------------------------------------- loose props, the map's edge, the streets
+  const spots = [...(city.props ? city.props(game) : []), ...(city.roadWorks ? roadWorksAhead(game, city.roadWorks) : [])];
+  const loose = game.loose = spots.length ? new LooseProps({ scene, physics, spots, types: city.propTypes }) : null;
+  const msg = { reset: 'BACK ON THE STREET', ...city.messages };
+  const EDGE = 6; // a wall just inside the baked map's edge (beyond it there are no streets to drive)
+  if (msg.edge) {
+    const Bd = world.bounds, x0 = Bd.minX + EDGE, x1 = Bd.maxX - EDGE, z0 = Bd.minZ + EDGE, z1 = Bd.maxZ - EDGE;
+    for (const [mn, mx] of [[[x0 - 2, z0], [x0, z1]], [[x1, z0], [x1 + 2, z1]], [[x0, z0 - 2], [x1, z0]], [[x0, z1], [x1, z1 + 2]]]) physics.addStaticBox({ min: [mn[0], -20, mn[1]], max: [mx[0], 40, mx[1]], kind: 'edge' });
+  }
+  const sc = city.streets || {}, streets = streetIndex(world.data.roads, sc.keep || ((r, st) => !r.b && !st.minor));
+  const resetCar = game.resetCar = () => {
+    const c = game.player.vc;
+    const at = (sc.reset && sc.reset(game)) || streets.reset(c.position.x, c.position.z, c.heading) || game.start;
+    game.placeCar(at.x, at.z, at.h); rig.snap();
+  };
+
+  // ---------------------------------------------------------------- systems (phase order = registration order)
+  let edgeT = 0, streetT = 1, blurOn = false;
+  engine.addSystem({
+    earlyUpdate(dt) {
+      input.update(dt, game.player.vc); // with the car: steer comes out assisted (the pause card's toggle)
+      if (input.reset) { resetCar(); hud.flash.show(msg.reset); }
+      if (input.toggleCamera) hud.flash.show(`CAMERA · ${rig.cycleMode().toUpperCase()}`);
+      rig.setLookBack(input.lookBack);
+      if (city.onInput) city.onInput(game);
+      game.player.drive(input);
+    },
+    fixedUpdate(dt) {
+      const p = game.player;
+      p.fixedUpdate(dt);
+      if (loose) { const hit = loose.couple(p.vc); loose.step(dt); if (p.knock) p.knock(hit, loose); }
+    },
+    update(dt, alpha) {
+      const p = game.player;
+      if (!harness.frozen) p.root.visible = true; // (the bench poses hide it)
+      p.update(dt, alpha, atmo.darkness);
+      if (loose) loose.render(alpha);
+      rig.update(dt);
+      if (p.afterRig) p.afterRig(dt);
+    },
+    lateUpdate(dt) {
+      const p = game.player, c = p.vc;
+      game.sound.update(dt, p);
+      if (blur && (c.speed > 22) !== blurOn) { blurOn = !blurOn; postfx.set('motionBlur', blurOn ? blur : 0); }
+      if (!msg.edge) return; // near the wall at the map's edge: say so (R)
+      const Bd = world.bounds, m = Math.min(c.position.x - Bd.minX, Bd.maxX - c.position.x, c.position.z - Bd.minZ, Bd.maxZ - c.position.z);
+      edgeT -= dt;
+      if (m < EDGE + 12 && edgeT <= 0) { hud.flash.show(msg.edge); edgeT = 4; }
+    },
+  }, 'car');
+  engine.addSystem({
+    lateUpdate(dt) {
+      // the near map on the frames between the far map's (Atmosphere: far on its even frames), never both in one frame
+      if (city.shadows && city.shadows.betweenFar) shadowFrame = (atmo._frame & 1) ^ 1;
+      camera.updateMatrixWorld();
+      if (D.update) D.update(dt);
+      if (trim) trim.update(dt);
+      if (game.held && !harness.frozen) { // a resumed loop after bench poses: TAA / volumetric jitter back on
+        game.held = false;
+        if (postfx && postfx.history) postfx.set('jitter', true);
+        if (postfx && postfx.volumetric) { postfx.set('volumetric.jitter', true); postfx.set('volumetric.temporal', true); }
+      }
+    },
+  }, 'fx');
+  engine.addSystem({
+    lateUpdate(dt) {
+      const p = game.player.vc.position;
+      streetT += dt;
+      if (streetT > 0.4) { streetT = 0; const n = sc.name && sc.name(p.x, p.z); game.street = n ? [n, null] : streets.at(p.x, p.z); }
+      hud.update(dt, game);
+    },
+  }, 'hud');
+
+  // ---------------------------------------------------------------- bench harness (window.__sample)
+  // bench frames as played (Bench.js `live`): of the play loop's systems, kept: world.update with the traffic, the
+  // boats and the streamer held (the atmosphere's cascade schedule, lamps, signals, the clustered light list and its
+  // upload) and what the city's live.frame adds. Left out: the player's car, input, the camera rig (the camera stays at
+  // the pose), traffic, boats and streaming (held: they move vehicles and tiles), the heap trim and the HUD.
+  // end() puts back what the frames moved, as after() left it.
+  const Bn = city.bench(game), live = Bn.live || {};
+  let shownT = 0, atmoF = 0, shadowF = 0; // shownT: the world time after()'s last update showed; atmoF: the atmosphere's frame count then
+  const holdTraffic = (fn) => { const T = world.traffic, tu = T && T.update; if (T) T.update = () => {}; fn(); if (T) T.update = tu; };
+  const worldStep = (dt) => { // world.update with the traffic, the boats and the streamer held
+    const St = world.streamer, Bo = world.waterfront && world.waterfront.boats, bu = Bo && Bo.update;
+    if (Bo) Bo.update = () => {};
+    world.streamer = null;
+    holdTraffic(() => world.update(dt, _cam.copy(camera.position)));
+    world.streamer = St;
+    if (Bo) Bo.update = bu;
+  };
+  const stillSky = () => { const su = atmo.sky.material.uniforms; su.uTime.value = 0; su.uCloudOffset.value.set(0.13, 0.41); };
+  const fx = (fn) => (postfx ? fn(postfx) : undefined);
+  const harness = game.harness = createBenchHarness(engine, {
+    name: city.name, quality: game.Q, poses: Bn.poses,
+    after(cam) {
+      // the world past its throttles (culling, LODs, light lists) with the traffic held: its worker answers
+      // asynchronously, and an answer landing between two captures would move the cars
+      holdTraffic(() => { for (let i = 0; i < 3; i++) world.update(1, cam.position); });
+      if (world.traffic && world.traffic.refreshHD) world.traffic.refreshHD(cam.position); // the detailed-car rings round the posed camera
+      if (Bn.after) Bn.after(cam);
+      stillSky();
+      shownT = world.time; world.time = 0;
+    },
+    // building tiles stream in asynchronously after a camera jump: update (traffic held) until the streamer is idle
+    async settle() {
+      const St = world.streamer; if (!St) return;
+      let idle = 0;
+      for (let k = 0; k < 200 && idle < 3; k++) {
+        holdTraffic(() => world.update(0.016, camera.position));
+        await new Promise((r) => setTimeout(r, 25));
+        idle = St.stats.pending || St.stats.building ? 0 : idle + 1;
+      }
+    },
+    // captures must hash equal frame to frame: no exposure drift, TAA / volumetric held still (no jitter) and converged
+    // from a clean history; a held history still drifts a little, so while held each frame resolves TAA from a fresh
+    // history (renderFn: taaPass._reset): the same shader and cost, bit-stable
+    quiet() {
+      if (Bn.quiet) Bn.quiet();
+      if (postfx) { postfx.autoExposure = false; postfx.setTimeOfDay(atmo.darkness); }
+      if (postfx && postfx.history) {
+        game.held = true;
+        postfx.set('jitter', false);
+        if (postfx.volumetric) { postfx.set('volumetric.jitter', false); postfx.set('volumetric.temporal', false); }
+        if (postfx.ssr) postfx.set('ssr.jitter', false);
+        postfx.history.reset();
+        for (let i = 0; i < 48; i++) postfx.render(0);
+        postfx.render(0);
+      }
+    },
+    live: {
+      begin() { // what quiet() holds, as in play: TAA and the volumetric march jittered and accumulating, eye adaptation
+        game.held = false; world.time = shownT; atmoF = atmo._frame;
+        shadowF = shadowFrame; shadowFrame = atmoF & 1; // a fixed phase: the same schedule every run and load
+        if (postfx) postfx.autoExposure = autoExposure;
+        if (postfx && postfx.history) postfx.set('jitter', true);
+        if (postfx && postfx.volumetric) { postfx.set('volumetric.jitter', true); postfx.set('volumetric.temporal', true); }
+        if (postfx && postfx.ssr) postfx.set('ssr.jitter', S.postfx.ssr.jitter !== false);
+        if (live.begin) live.begin(atmoF);
+      },
+      frame(dt) { worldStep(dt); if (live.frame) live.frame(dt); },
+      end() {
+        // as after()'s three updates (dt 0, at the shown time): signals, lamps, the light list, the cascades' schedule
+        const reshow = () => { world.time = shownT; atmo._frame = atmoF - 3; for (let i = 0; i < 3; i++) worldStep(0); world.time = 0; };
+        if (live.end) live.end(reshow); else reshow();
+        stillSky();
+        shadowFrame = shadowF;
+      },
+    },
+    // converged captures (Bench.converged): TAA jittered and accumulating from a reset history, everything else as
+    // quiet() holds it; quiet() afterwards holds the frame again
+    converge: {
+      begin() {
+        if (!postfx || !postfx.history) return;
+        game.held = false;
+        postfx.set('jitter', true);
+        postfx.history.reset(); postfx.taaPass.reset();
+      },
+    },
+    settings: {
+      'postfx.ssr': { get: () => !!(postfx && postfx.ssr), set: (v) => fx((f) => { if (f.gbuffer) f.set('ssr', v ? S.postfx.ssr || true : false); }) },
+      'postfx.ssr.denoise': { get: () => (postfx && postfx.ssr ? postfx.get('ssr.denoise') : 0), set: (v) => fx((f) => { if (f.ssr) f.set('ssr.denoise', +v); }) },
+      'postfx.volumetric': { get: () => !!(postfx && postfx.volumetric), set: (v) => fx((f) => f.set('volumetric', v ? S.postfx.volumetric || true : false)) },
+      'postfx.motionBlur': { get: () => (postfx ? postfx.motionBlur : 0), set: (v) => fx((f) => { if (f.gbuffer) f.set('motionBlur', v); }) },
+      'postfx.ao': { get: () => !!(postfx && postfx.aoPass.enabled), set: (v) => fx((f) => { f.aoPass.enabled = !!v; }) },
+      'postfx.bloom': { get: () => !!(postfx && postfx.bloomPass.enabled), set: (v) => fx((f) => { f.bloomPass.enabled = !!v; }) },
+      'postfx.aa': { get: () => (postfx ? postfx.aa : null), set: (v) => fx((f) => f.set('aa', v)) },
+      'postfx.lut': { get: () => (postfx && postfx.lut ? postfx.lut.strength : 0), set: (v) => fx((f) => { if (f.lut) f.set('lut.strength', +v); }) },
+      'shadows.kernel': { get: () => atmo.shadowKernel, set: (v) => atmo.setShadowKernel(v) },
+      'lights.mode': { get: () => (world.props && world.props.lightPool ? world.props.lightPool.mode : null), set: (v) => world.setLightMode(v) },
+      'time': { get: () => atmo.timeOfDay, set: (v) => { atmo.setTimeOfDay(v); if (postfx) postfx.setTimeOfDay(atmo.darkness); } },
+      ...Bn.settings,
+    },
+  });
+  const bp = readBenchParams(location.search);
+  if (bp.enabled && bp.size) harness.resize(bp.size.w, bp.size.h);
+
+  // the programs, pipelines and uploads of the first frames, drawn under the loading bar (shell.ready: Engine warmUp,
+  // dt 0, nothing moves) and finished on the GPU, so the first live frame does not stall; then the loop starts and the
+  // start card shows. Bench: renderFn only, 12 frames, and the loop held until the poses (the city as loaded)
+  if (bp.enabled) engine.start = () => engine;
+  await shell.ready();
+  if (bp.enabled) { delete engine.start; harness.freeze(); }
+  const warm = shell.warm || {};
+  game.loadMs = Math.round(performance.now() - t0);
+  console.info(`${tag} ready in ${game.loadMs} ms (world ${game.loadWorldMs} ms, warm-up ${warm.ms} ms: compile ${warm.compileMs}, fence ${warm.fence}) · tier ${game.Q.tier} (${game.Q.source}${game.Q.lighter ? ', lighter after a graphics reset' : ''}) · ${world.stats.lamps} lamps · ${world.stats.vehicles} vehicles · car ${game.player.def.id}${D.info ? ` · ${D.info()}` : ''}`);
+  if (city.ready) city.ready(game);
+  // page contract (the browser tests): window.__sample with `ready`; the shell for the start-up checks
+  window.__sample = Object.assign(harness, { shell }).setReady();
+}
+
+/** Named roads as segments: the street and cross street at a point (HUD) and the nearest street to stand on (R). */
+function streetIndex(roads, keep) {
+  const SEGS = []; // [ax, az, bx, bz, name, one way]
+  for (const r of roads) {
+    if (!r || !r.n || !r.p || r.p.length < 2 || !keep(r, roadStyle(r))) continue;
+    for (let i = 0; i < r.p.length - 1; i++) SEGS.push([r.p[i][0], r.p[i][1], r.p[i + 1][0], r.p[i + 1][1], r.n, !!r.o]);
+  }
+  const segT = (s, x, z) => { const dx = s[2] - s[0], dz = s[3] - s[1], L2 = dx * dx + dz * dz || 1; return Math.max(0, Math.min(1, ((x - s[0]) * dx + (z - s[1]) * dz) / L2)); };
+  const segD = (s, x, z) => { const t = segT(s, x, z); return Math.hypot(s[0] + (s[2] - s[0]) * t - x, s[1] + (s[3] - s[1]) * t - z); };
+  return {
+    /** [street within 40 m, the nearest other street within 80 m] */
+    at(x, z) {
+      let a = null, ad = 40, b = null, bd = 80;
+      for (const s of SEGS) { const d = segD(s, x, z); if (d < ad) { ad = d; a = s[4]; } }
+      if (a) for (const s of SEGS) { if (s[4] === a) continue; const d = segD(s, x, z); if (d < bd) { bd = d; b = s[4]; } }
+      return [a, b];
+    },
+    /** On the nearest street (of 20 m or more), along it (with the traffic on a one-way street, else the way the car
+     *  pointed), 8 m along from the nearest point so it is clear of the junction it may have hit; null: none */
+    reset(x, z, heading) {
+      let best = null, bd = Infinity;
+      for (const s of SEGS) { const d = segD(s, x, z); if (d < bd && Math.hypot(s[2] - s[0], s[3] - s[1]) > 20) { bd = d; best = s; } }
+      if (!best) return null;
+      const L = Math.hypot(best[2] - best[0], best[3] - best[1]);
+      let dx = (best[2] - best[0]) / L, dz = (best[3] - best[1]) / L;
+      if (!best[5] && dx * -Math.sin(heading) + dz * -Math.cos(heading) < 0) { dx = -dx; dz = -dz; }
+      const t = Math.max(8, Math.min(L - 8, segT(best, x, z) * L + 8 * Math.sign(dx * (best[2] - best[0]) + dz * (best[3] - best[1]))));
+      return { x: best[0] + (best[2] - best[0]) * t / L, z: best[1] + (best[3] - best[1]) * t / L, h: Math.atan2(-dx, -dz) };
+    },
+  };
+}
+
+/**
+ * Road works ahead of the start (LooseProps: cones, barriers and drums the car knocks over) on the road named `name`:
+ * its parking lane on the right is closed, which the traffic never drives in, so the road stays open; the first
+ * stretch from 90 m ahead (about 10 s from a standing start) that is clear of cross streets and of anything standing
+ * in the lane. [] if none fits.
+ */
+function roadWorksAhead({ world, physics, start }, name) {
+  const roads = world.data.roads;
+  const st = roadStyle(roads.find((r) => r && r.n === name && r.p) || {});
+  const lane = st.parkW || st.laneW, off = st.hw - lane / 2, h = start.h, fx = -Math.sin(h), fz = -Math.cos(h);
+  const cross = []; // the centrelines of the other drivable roads, with their half widths
+  for (const r of roads) {
+    if (!r || !r.p || r.n === name) continue;
+    const rs = roadStyle(r); if (rs.minor) continue;
+    for (let i = 0; i < r.p.length - 1; i++) cross.push([r.p[i][0], r.p[i][1], r.p[i + 1][0], r.p[i + 1][1], rs.hw + 4]);
+  }
+  const near = (x, z) => cross.some(([ax, az, bx, bz, w]) => {
+    const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+    return Math.hypot(ax + dx * t - x, az + dz * t - z) < w;
+  });
+  const standing = (x, z) => physics.queryStatic(x, z, 1.4, []).some((b) => b.maxY > physics.getGroundHeight(x, z, 50) + 0.3);
+  for (let ahead = 90; ahead < 200; ahead += 5) {
+    const spots = roadworks({ x: start.x + fx * ahead + fz * -off, z: start.z + fz * ahead + fx * off, heading: h, width: lane });
+    if (!spots.some((p) => near(p.x, p.z) || standing(p.x, p.z))) return spots;
+  }
+  return [];
+}

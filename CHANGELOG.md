@@ -1,6 +1,15 @@
 # Changelog
 
 ## Unreleased
+- The city demos share one kit, `samples/shared/city-game.js`: `startCity(settings)` makes the shell, quality tiers,
+  engine, MapWorld, PostFX, car, input, chase camera, sound, loose props, edge wall, street names, the bench harness and
+  the page contract; a city is its settings (`main.js`, about 100 lines each, was 955 and 760) plus its look
+  (`dress.js`), bench views (`poses.js`) and HUD. `city-car.js` is the one place the player's car is made (an engine
+  car from `createCarVisual`, or a city's own through `create(game)`, as Miami's coupe); `city-lights.js` replaces
+  Night NYC's `lights.js` and Miami's `ExtraLights`. ENGINE.md "A city" says how to add one. Changes on the way:
+  Miami gets the game shell's start and pause cards (quality tiers there, no gear menu or timed help card), traffic
+  that brakes for the car, and R back on the nearest street off the Dune Road; Night NYC's bench setting
+  `lights.lamps` is `lights.mode`; `?memlog` is gone.
 - Objects the car knocks over are now an engine module, `LooseProps` (world), and Night NYC has road works. Traffic
   cones, a channelizer `drum` (an orange barrel with reflective bands) and an empty plastic road `barrier` (2 m, 32 kg)
   are made in code; a game adds its own types. They are box bodies on a main-thread `DynamicsWorld` that fall asleep

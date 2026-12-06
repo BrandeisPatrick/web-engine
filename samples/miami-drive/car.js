@@ -1,14 +1,16 @@
 // The hero car: VehicleController (spec.js) + the code-built model (car-model.js), render interpolation between
 // fixed steps, wheels on their own contact points (suspension travel, steer, spin; the body's pitch / roll comes from
 // the controller's sprung body), lamps (head / tail / brake / reverse / indicators on handbrake), real light on the
-// road (desktop: clustered spot + point lights through the world's ExtraLights; phones: one SpotLight and additive
+// road (desktop: clustered spot + point lights in CityLights slots 100..106; phones: one SpotLight and additive
 // light pools on the asphalt), a contact shadow, skid marks and tyre smoke from slip, sparks and a camera kick on hard
 // impacts, exhaust puffs and backfire pops on upshifts, and the engine's Gearbox (spec.js GEARBOX) for the HUD, the
-// engine sound and a short torque cut at each upshift.
+// engine sound and a short torque cut at each upshift; a live reflection probe on desktop. The city kit drives it as
+// the player's car (samples/shared/city-car.js: a def's create(game)); its hits shake the camera (a kick on top of
+// the chase rig), throw sparks, thump and knock in the car's sound (audio.js) and rumble the pad.
 // Allocation-free per frame and per step.
 //
-//   const car = new HeroCar({ scene, physics, model, lights, lod, effects });
-//   fixedUpdate: car.fixedUpdate(dt) · update: car.update(dt, alpha, darkness) · car.reset(x, z, heading)
+//   const car = new HeroCar({ game, model, lod, effects });   // game: the city kit's (scene, physics, lights, ...)
+//   car.drive(input) · fixedUpdate: car.fixedUpdate(dt) · update: car.update(dt, alpha, darkness) · car.reset(x, y, z, heading)
 import * as THREE from 'three';
 import { VehicleController, Gearbox, DecalTrail, ParticleSystem, clusteredUniforms } from '@vibe/engine';
 import { CAR_SPEC, GEARBOX } from './spec.js';
@@ -30,10 +32,12 @@ function radialTexture(stops) {
 
 export class HeroCar {
   /**
-   * @param {object} o  scene, physics (the controller's world: PhysicsWorld or a filtered view), model (buildCarModel),
-   *   lights (ExtraLights | null), lod 'high' | 'low', effects (0..1 particle / decal budget), postfx (velocity tracking)
+   * @param {object} o  game (the city kit's: scene, renderer, physics, lights (CityLights | null), postfx, atmo, sound,
+   *   input, camera), model (buildCarModel / loadCarGlb), lod 'high' | 'low', effects (0..1 particle / decal budget)
    */
   constructor(o) {
+    const G = this.game = o.game;
+    o = { ...o, scene: G.scene, renderer: G.renderer, physics: G.physics, lights: G.lights, postfx: G.postfx, atmosphere: G.atmo };
     this.physics = o.physics;
     this.vc = new VehicleController(CAR_SPEC);
     this.spec = this.vc.spec;
@@ -42,7 +46,7 @@ export class HeroCar {
     this.controls = { throttle: 0, brake: 0, steer: 0, handbrake: false, thrust: 0, pitch: 0, yaw: 0, boost: false };
     this._stepCtl = { ...this.controls }; // what the step gets: the controls less the gearbox's torque cut
     this.prevPos = new THREE.Vector3(); this.prevQuat = new THREE.Quaternion();
-    const root = this.object3d = new THREE.Group(); root.name = 'heroCar';
+    const root = this.root = this.object3d = new THREE.Group(); root.name = 'heroCar';
     root.add(this.model.root);
     // where the lamps / exhaust / tail are on this model (the generated sedan's values unless the model says)
     const A = this.model.anchors || {};
@@ -114,7 +118,51 @@ export class HeroCar {
     this.headingDeg = 0; this.lightsOn = 1; this.brakeLight = 0; this.reverse = 0; this.hazard = 0; this._t = 0;
     this.speedLoss = 0; // m/s taken from the car this step by prop hits (props.js)
     this.renderer = o.renderer || null; this._envDark = -1; this._env = null; this._makeEnv = makeCarEnvironment;
+    this.kick = { amp: 0, t: 0 }; this.probeFrame = 0; this.haptT = 0;
   }
+
+  /** The driver's input (VehicleInput), once a frame. */
+  drive(input) { this.setInput(input, true); }
+
+  /** A loose prop knocked at `hit` m/s (the city kit's LooseProps): a knock, a small kick and a rumble this frame. */
+  knock(hit) { if (hit > 1) this.events.prop = Math.max(this.events.prop || 0, hit); }
+
+  /** This frame's events: an impact kicks the camera, thumps, throws sparks and rumbles; a landing, a scrape, a prop, a shift; a slide rumbles. */
+  _react(dt) {
+    const ev = this.events, G = this.game, audio = G.sound, pad = G.input.map.gamepad, kick = this.kick;
+    if (ev.impact > 2.5) {
+      const s = Math.min(1, ev.impact / 14);
+      kick.amp = Math.max(kick.amp, 0.01 + 0.03 * s);
+      audio.thump(0.2 + 0.7 * s);
+      const p = this.root.position, v = this.vc.velocity, l = Math.hypot(v.x, v.z) || 1;
+      if (ev.impact > 5) this.sparkBurst(p.x + v.x / l * 2.2, p.y + 0.5, p.z + v.z / l * 2.2, Math.round(20 + 40 * s * G.S.effects.particles), s);
+      pad.rumble(0.3 + 0.7 * s, 140 + 200 * s);
+    }
+    if (ev.landing > 2) { const s = Math.min(1, ev.landing / 8); kick.amp = Math.max(kick.amp, 0.008 + 0.02 * s); audio.thump(0.15 + 0.5 * s); pad.rumble(0.25 + 0.6 * s, 160); }
+    if (ev.scrape > 4) { const p = this.root.position; this.sparkBurst(p.x, p.y + 0.1, p.z, 6, 0.4); }
+    if (ev.prop > 1) { audio.knock(Math.min(0.5, ev.prop / 20)); kick.amp = Math.max(kick.amp, 0.004); pad.rumble(0.15, 60); }
+    if (this.shifted) audio.backfire();
+    ev.impact = 0; ev.landing = 0; ev.scrape = 0; ev.prop = 0;
+    // slip rumble on the pad (light, continuous while sliding)
+    const vc = this.vc;
+    this.haptT -= dt;
+    if (this.haptT <= 0 && vc.wheelSlip > 0.35 && vc.grounded && vc.speed > 5) { pad.rumble(0.12 + 0.25 * vc.wheelSlip, 90); this.haptT = 0.08; }
+  }
+
+  /** After the chase rig: the impact kick on top of the rig's own shake (decays in ~0.4 s). */
+  afterRig(dt) {
+    const kick = this.kick, camera = this.game.camera;
+    if (kick.amp <= 1e-4) return;
+    kick.t += dt;
+    camera.rotateX(Math.sin(kick.t * 61) * kick.amp); camera.rotateZ(Math.sin(kick.t * 47 + 1) * kick.amp * 0.6);
+    kick.amp *= Math.exp(-dt * 9);
+  }
+
+  /** After the main pass (its shadow maps are this frame's): a probe face every 4th frame (a full cube in 24). */
+  afterRender() { if (!this.game.held && (++this.probeFrame & 3) === 0) this.updateProbe(1); }
+
+  /** Bench captures: no particles in flight. */
+  quiet() { this.smoke.clear(); this.sparks.clear(); this.exhaust.clear(); this.flame.clear(); }
 
   reset(x, y, z, heading) {
     const vc = this.vc;
@@ -124,6 +172,7 @@ export class HeroCar {
     for (let i = 0; i < 4; i++) { this.skids.end(i); this.droop[i] = 0; }
     this.gearbox.reset();
     this.object3d.updateMatrixWorld(true);
+    this.updateProbe(6);
   }
 
   /** Copy the driver's input (VehicleInput) into the controls (once per frame). */
@@ -193,6 +242,7 @@ export class HeroCar {
     _fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
     this.headingDeg = Math.atan2(_fwd.x, -_fwd.z) * 57.29578;
     this._gearbox(dt);
+    this._react(dt);
   }
 
   /**
