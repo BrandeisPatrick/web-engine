@@ -1,0 +1,73 @@
+// Chicago's look on the city kit (samples/shared/city-game.js): a clear cold late morning. A low autumn sun from the
+// south-south-east (crisp shadows down the north-south streets), a hard blue sky with few clouds and little haze, a
+// cool neutral grade; steel and glass towers beside older masonry (the engine's building styles, more pre-war than
+// Midtown's glass); the river 3 m below the street between walls, grey-green, and Lake Michigan east of the shore
+// (both from tools/bake-lake-el.mjs: MapWorld land polygons, so the engine's water, seawalls and rock banks); the L
+// (el.js) over Lake, Wabash, Van Buren and Wells. Also the car's start: Lake Street under the L, heading east for
+// Wabash, which runs north to its bridge over the river (about 25 s).
+import { DEFAULT_LOOKS } from '@vibe/engine/render';
+import { DEFAULT_GRADE } from '@vibe/engine';
+import { buildEl } from './el.js';
+
+export const MAP_URL = `${import.meta.env.BASE_URL}chicago/map/city.json`;
+// the sun in late October over the Loop (41.9 N): up at 7.2, down at 17.9, 36 deg at noon; 10.75 h is late morning
+export const CHICAGO_SUN = { rise: 7.2, set: 17.9, maxElevation: 36, nightDepth: 35, nightRate: 13, azimuthStart: 108, azimuthSpan: 144 };
+export const MORNING = 10.75;
+
+/** The engine's day looks, clearer: a deeper blue (less turbidity), few clouds, thin cirrus, little haze. */
+function clearLooks() {
+  return DEFAULT_LOOKS.map((k) => (k.el < 9 ? k : { ...k, turb: k.turb * 0.82, haze: k.haze * 0.55, mist: k.mist * 0.45, cover: 0.12, cirrus: 0.16 }));
+}
+
+/** MapWorld's look options: the sun, the river level, the buildings. */
+export function chicagoWorld({ camera, S, params }) {
+  return {
+    filler: !params.has('nofiller'),
+    // Grant Park: open from Michigan Avenue to the lake, so the context ring builds no lots there (bake frame)
+    clearZones: Array.from({ length: 7 }, (_, i) => ({ x: 800, z: -150 + i * 250, r: 350 })),
+    atmosphere: { camera, shadows: S.shadows, sun: CHICAGO_SUN, looks: clearLooks(), maxCasterHeight: 450 },
+    waterLevel: -3, // the river runs between walls about 3 m below the street
+    spawn: { road: /^West Lake Street$/ },
+    // the Loop: older masonry (the commercial-style blocks, terracotta) beside steel and glass, no Victorian rows;
+    // shop fronts on most street-facing ground floors
+    buildings: { style: { oldProb: () => 0.5, victorianProb: () => 0.01, storeProb: { prewar: 0.85, other: 0.7, curtain: 0.6 } } },
+  };
+}
+
+/** The grade: cool and crisp. The day keyframes with a cooler white balance, a little more contrast, less vignette. */
+export function chicagoPostFX({ S }) {
+  const grade = DEFAULT_GRADE.map((g) => (g.el < 10 ? g : { ...g, wb: [0.975, 0.995, 1.035], con: g.con + 0.03, sat: g.sat * 0.97, vig: 0.2, sh: [-0.006, 0.0, 0.01] }));
+  return {
+    grade, ao: { radius: 1.2, thickness: 1.2, samples: 6, maxPixels: 0.3e6 },
+    look: { aoLit: 0.75, aoTint: [0, 0.02, 0.05] },
+    ...(S.postfx.aa === 'taa' || S.postfx.taa ? { taa: { ...(S.postfx.taa || {}), sharpen: 0.25 } } : {}),
+  };
+}
+
+/** The car's start: Lake Street (one way, eastbound) under the L at Dearborn, 240 m before Wabash, where the L turns
+ *  south and Wabash runs north to its bridge over the river. */
+export function chicagoStart({ world }) {
+  let best = null, bd = Infinity;
+  const want = { x: 40 - world.offset.x, z: -362 - world.offset.z }; // bake frame: Lake Street at Dearborn
+  for (const r of world.data.roads) {
+    if (!r || !/^(West|East) Lake Street$/.test(r.n || '') || !r.o || !r.p) continue;
+    for (let i = 0; i < r.p.length - 1; i++) {
+      const a = r.p[i], b = r.p[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L;
+      for (let t = 0; t < L; t += 4) {
+        const x = a[0] + dx * t, z = a[1] + dz * t, d = Math.hypot(x - want.x, z - want.z);
+        if (d < bd) { bd = d; best = { x: x - dz * 1.8, z: z + dx * 1.8, h: Math.atan2(-dx, -dz) }; } // a lane right of the centreline
+      }
+    }
+  }
+  if (!best) { const sp = world.getSpawn(); best = { x: sp.position.x, z: sp.position.z, h: sp.headingRad }; }
+  return best;
+}
+
+export async function dressChicago(game) {
+  const { world, scene, renderer, physics, flag } = game;
+  const el = flag('noel') ? null : buildEl({ world, physics, scene, renderer });
+  if (el) console.info('[chicago] L', el.stats);
+  // the traffic's paint picks up the clear sky
+  if (world.traffic && world.traffic.material) world.traffic.material.envMapIntensity = 1.4;
+  return { el, info: () => (el ? `L ${el.stats.bents} bents` : 'no L') };
+}
