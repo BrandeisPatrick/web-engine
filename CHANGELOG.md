@@ -1,6 +1,13 @@
 # Changelog
 
 ## Unreleased
+- Atlanta's map: a phantom freeway is gone. `prepareAtlanta` joined the Downtown Connector's gaps with pieces that
+  shared their end points with the carriageways beside them, and `prepareMapData` shifts every road's points in place,
+  so those 8 points moved twice (by the spawn offset, 1.3 km to the north-west): a fan of motorway ran diagonally
+  across downtown, drawn as asphalt in the city and as orange bands on the corner map. The joins now copy their
+  points. Also dropped at load: Atlanta's 953 parking aisles and drive-throughs (49 km, beside 121 km of streets),
+  which drew every surface car park as a block of streets in the city and on the corner map. Bench views (desktop):
+  draw calls 204-211 to 210-219, triangles 2-3 % fewer; minimap polylines 3585 to 2624.
 - The city kit's bench `settle()` puts the world clock back after its streaming updates. Each update moved
   `world.time` 16 ms, and the count depends on how long the pose's tiles took to build, so the tree wind (and water)
   showed a different moment on every load: Atlanta `downtown` (desktop) read mean 0.37 to 0.89 between fresh loads

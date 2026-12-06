@@ -14,7 +14,7 @@ The bake was made on an earlier branch (`claude/bold-carson-l82pl1`) together wi
 `kerbs`, `entrances`, `pois`) that nothing on this branch reads. They were taken out once, when the file was copied
 here (a one-off: `JSON.parse`, delete those four keys, `JSON.stringify`); every other byte of data is the bake's.
 The page changes the map once more as it loads (`prepareAtlanta` in `samples/atlanta-drive/dress.js`), in memory
-only: the bake skips covered ways, so the Downtown Connector stopped short on both sides of the Baker Street /
+only: the parking aisles and drive-throughs (`service=parking_aisle|drive-through`) are dropped; the bake skips covered ways, so the Downtown Connector stopped short on both sides of the Baker Street /
 Piedmont Avenue overpasses; each gap is joined with a straight piece of the same carriageway. It also adds tree
 points along the streets and the Connector's verges (invented placement, no data).
 
