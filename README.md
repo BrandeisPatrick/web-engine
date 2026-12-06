@@ -157,11 +157,11 @@ the speed work) was built in one night by one person directing a team of AI agen
 | Role | Model | What it did |
 |---|---|---|
 | Orchestrator, 1 session | Claude Fable 5.2 | Planned the tracks, wrote the briefs, reviewed pictures and diffs, merged, kept the metrics |
-| Engineers and base modellers, 22 agents | Claude Opus 5.5 | Engine features, the new cities, tests, measurement, the first model of every car |
+| Engineers and base modellers, 24 agents | Claude Opus 5.5 | Engine features, the new cities, tests, measurement, the first model of every car |
 | Detail modellers, 6 agents | Claude Fable 5.2 | Took each Blender car from a base shape to a finished model |
 | Page plumbing, 1 agent | Claude Sonnet 5.5 | The city picker |
 
-29 agents made about 5,700 tool calls over nine and a half hours on one Mac mini, each track in its own git worktree
+31 agents made about 5,800 tool calls over ten and a half hours on one Mac mini, each track in its own git worktree
 and branch. After every merged track the same seven numbers were measured and appended to
 [`metric/attempts.jsonl`](metric/attempts.jsonl) with the model that did the work, so a change that made the picture
 prettier and the game slower shows as exactly that. The numbers caught a freeze the released build already had,

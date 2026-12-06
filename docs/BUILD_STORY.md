@@ -19,12 +19,12 @@ nothing that shimmers, a small download.
 | Role | Model | How many | What it did |
 |---|---|---|---|
 | Orchestrator | Claude Fable 5.2 | 1 session | Planned the tracks, wrote every brief, reviewed pictures and diffs, merged, recorded the metrics, talked to the owner |
-| Engineers and base modellers | Claude Opus 5.5 | 22 agents | Engine features, city pages, tests, measurement, and the first model of every car |
+| Engineers and base modellers | Claude Opus 5.5 | 24 agents | Engine features, city pages, tests, measurement, and the first model of every car |
 | Detail modellers | Claude Fable 5.2 | 6 agents | Took each base car to a finished model: panel lines, lamps, glass, wheels, materials |
 | Page and test plumbing | Claude Sonnet 5.5 | 1 agent | The city picker: a landing page, a small tool and a test |
 
-In total 29 agents made about 5,700 tool calls and wrote about 4.4 million tokens of output over
-nine and a half hours of wall-clock time. Up to ten ran at once on one Mac mini.
+In total 31 agents made about 5,800 tool calls and wrote about 4.4 million tokens of output over
+ten and a half hours of wall-clock time. Up to ten ran at once on one Mac mini.
 
 The split has a reason. Code and blockouts are mostly tool-call churn with a clear "done", so they go to the cheaper
 model. Detailing a car is judgment about what looks right in a picture, so it goes to the stronger one. Mechanical
@@ -55,6 +55,8 @@ other's files. The orchestrator merged each branch into the round branch when it
 | Atlanta | `feat/atlanta` | Opus | Merged, attempt 14 |
 | GPU frame cost | `perf/hard-way` | Opus | Merged, attempts 15 and 16 |
 | Long frames at fixed moments | `fix/play-hitches` | Opus | Merged, attempt 17 |
+| Traffic geometry built in the load's idle moments | `perf/traffic-geometry` | Opus | Merged, measured in an A/B, dropped |
+| A test picture that differed between loads | `fix/atlanta-bench-view` | Opus | Merged, attempt 18 |
 
 Each agent started from the same short house-rules file. The rules that mattered most:
 
@@ -122,6 +124,7 @@ model that did the work. The full table is [`metric/README.md`](../metric/README
 | 15 | Occlusion culling on the desktop tier: building tiles fully hidden behind nearer walls … | Opus | 149.6 | 90.5 (failed) | 4.6 | 22 | 4 | 22.6 | 65 (failed) |
 | 16 | Chicago's road is a dry mid grey instead of near black; the occlusion culler costs a … | Opus | 152.3 | 47.6 | 4.9 | 22 | 4 | 22.6 | 66 |
 | 17 | Traffic car geometry is built at load, not in play (the long frames at fixed moments in … | Opus | 151.6 (failed) | 41.4 | 5.2 | 22 | 4 | 22.6 | 66 |
+| 18 | Traffic car geometry is built in the load's waits instead of one block; the bench clock … | Opus | 151.7 | 90.4 (failed) | 5.8 | 22 | 4 | 22.6 | 66 |
 
 Stutter is the 95th-percentile frame up to attempt 8 and the longest single frame from attempt 9 (see below). "(failed)" means the check behind the number exited with a failure in that run.
 
@@ -156,6 +159,17 @@ What the numbers taught us:
   blur, which switches on at 80 km/h, the speed Chicago's car reaches at 6.4 s. The guess was wrong. An agent
   profiled the frame and found a traffic car's detailed mesh being built the first time that car type came near.
   One eight-line change later both cities read about 20 ms.
+- **The guard had a bug of its own.** One Atlanta test view was a slightly different picture on every load, so the
+  picture guard failed on it in some runs. An agent captured four fresh loads and made one difference image: every
+  changed pixel was in two tree crowns. The test harness let the world clock run while building tiles streamed in,
+  for a different time on each load, so the wind caught the trees at a different moment. Three lines fixed it, and
+  every city's test picture now shows one fixed moment.
+- **One run is not a measurement.** The agent that fixed the long frames reported 0.2 to 0.4 s more loading,
+  measured in the two cities it was working on. The orchestrator's single full run then read a second more in New
+  York and Miami. A second agent built a cleverer version and reported most of that second recovered. Three
+  alternating rounds of all three versions on the same machine settled it: the fix costs about half a second,
+  not a second, and the clever version gained nothing over the plain one. It was dropped, and the metric log
+  says so.
 - **An average hides its mix.** The speed score jumped from 134 to 152 when Chicago and Atlanta merged. Nothing got
   faster: the two new cities' views are lighter (7 to 9 ms against a 12 ms budget) and the score averages views.
 
@@ -194,10 +208,12 @@ downloads would have bought nothing. What was built from them:
 - **Traffic car geometry is built under the loading screen.** The detailed mesh of each traffic car type was
   built the first time a car of that type came near: 21 to 54 ms of script in the middle of play. It was the
   cause of a long frame at a fixed moment in Chicago (6.4 s into the drive) and in Atlanta (0.3 s). Built at
-  load, both cities' longest frame fell from 40 to 80 ms to about 20 ms. The price is paid at load: 0.2 to 0.4 s
-  more in the two new cities, about a second more in New York and Miami (more car types to build), and about
-  22 MB of memory up front. Building it off the main thread is the next step.
-- **Dropped after measuring:** merging draws into multi-draw batches. Draw calls were not what the frame waits on.
+  load, both cities' longest frame fell from 40 to 80 ms to about 20 ms. It costs about half a second of loading
+  in New York and Miami (3.9 to 4.0 s became 4.4 to 4.8 s; 4.5 s became 5.0 to 5.3 s), 0.2 to 0.4 s in the two new
+  cities, and about 22 MB of memory up front.
+- **Dropped after measuring:** merging draws into multi-draw batches (draw calls were not what the frame waits
+  on), and a version of the fix above that ran the builds in the load's idle moments (no gain over the plain
+  version in three alternating rounds, for a new engine option).
 
 ## What went wrong
 
@@ -241,21 +257,21 @@ downloads would have bought nothing. What was built from them:
 - No shader compiled in play, traffic car geometry built at load, Miami's buildings generated in workers, hidden
   buildings not drawn in New York.
 - The flashing-window fix, with a moving-camera flicker measurement.
-- The `metric/` folder and its 17 recorded attempts.
+- Test pictures that are the same on every load (the harness no longer lets the clock run while tiles stream in).
+- The `metric/` folder and its 18 recorded attempts.
 
 **Partly done**
 
 - **Occlusion culling** runs in New York only. In Chicago it hid a few pixels of a visible wall in one driven view
   and the cause was not found; an unfinished change to the culler is kept on a work-in-progress branch.
 - **The hitch check is not steady.**
-  Its two fixed-moment hitches are fixed (Chicago and Atlanta now read about 20 ms where
-  they read 40 to 80). What is left is a long first frame right after the loading screen closes: 72 to 84 ms, seen
-  in New York and in Chicago, in two of about thirty runs. Its cause was not found; it is not in the page's own
-  scripts. The 50 ms limit was left where it is, so the check can still fail on that frame.
-- **The hitch fix moved its cost to loading**: about a second more in New York and Miami and about 22 MB more
-  memory, until the traffic car geometry is built off the main thread.
-- **Atlanta's `downtown` test view** is not the same picture on every load, so the picture guard fails on it in
-  some runs.
+  Its two fixed-moment hitches are fixed: Chicago and Atlanta read 20 to 25 ms where they read 40 to 80. What
+  is left is an occasional single frame of 67 to 90 ms, in about one run in four of the night's last runs, in
+  different cities and at different moments (the first frame after the loading screen closes, or a few seconds
+  in). Two agents found nothing in the page's own scripts. The test machine is a suspect (its disk was 97% full,
+  with heavy swap), which is not verified. The 50 ms limit was left where it is, so the check can still fail.
+- **The hitch fix costs some loading time and memory**: about half a second in New York and Miami, less in the two
+  new cities, and about 22 MB, because the traffic car geometry is now built before play instead of during it.
 - **Load time.**
   Miami's buildings moved to workers (ready about 0.9 s sooner). A worker for the vegetation
   atlas is parked on a work-in-progress branch: its picture differs from the main-thread one in about 1% of
