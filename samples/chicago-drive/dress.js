@@ -67,6 +67,9 @@ export async function dressChicago(game) {
   const { world, scene, renderer, physics, flag, desk } = game;
   const el = flag('noel') ? null : buildEl({ world, physics, scene, renderer, rails: desk }); // phones: no rails (a third of its triangles)
   if (el) console.info('[chicago] L', el.stats);
+  // the road's albedo: with no photo sets the asphalt is the kit's procedural canvas alone (about 0.03, a tyre's), made
+  // as a patch layer under a photo set; x3 gives a dry street's mid grey (about 0.09). Lane paint is mixed in after, unchanged
+  if (world.mat && world.mat.road) world.mat.road.color.setRGB(3.15, 3, 2.8); // a touch warm: dry asphalt, not the sky's blue
   // the traffic's paint picks up the clear sky
   if (world.traffic && world.traffic.material) world.traffic.material.envMapIntensity = 1.4;
   return { el, info: () => (el ? `L ${el.stats.bents} bents` : 'no L') };
