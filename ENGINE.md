@@ -894,9 +894,10 @@ traffic is built next). `clearZones()` -> bake-frame circles kept free of filler
 `[{ mesh, cell }]` tiled in the final MeshChunker pass; `update` runs after the props and before traffic.
 A plugin may build its geometry in Web Workers while the load goes on (Miami's buildings, `samples/miami-drive/
 buildings.js`): `world.groundData()` is what `_groundAt` reads as plain data (land / pier rings, the raster, the ground
-lattice) and `MapWorld.groundQuery(data)` in the worker answers the same heights from it; `GeoBuf.pack()` /
+lattice) and `groundQuery(data)` (Terrain.js) in the worker answers the same heights from it; `GeoBuf.pack()` /
 `GeoBuf.from(packed)` carry a filled buffer across (`pack()`'s arrays are transferable); register the promise with
-`loadJob` (core) so `warmUp` waits for it.
+`loadJob` (core) so `warmUp` waits for it. Keep the worker's module free of MapWorld and materials (Miami's worker
+imports `building-geometry.js` only: a 0.22 MB bundle, not 1.3 MB).
 
 **Data contracts** (bake frame = metres around `center`, x east, z SOUTH; MapWorld shifts everything by
 `world.offset` so the spawn is the origin):

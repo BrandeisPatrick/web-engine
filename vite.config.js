@@ -35,6 +35,8 @@ export default defineConfig(({ mode }) => ({
   build: mode === 'extras'
     ? { target: 'es2022', outDir: here('./dist'), emptyOutDir: false, rollupOptions: { input: extraInput } }
     : { target: 'es2022', outDir: here('./dist'), emptyOutDir: true, rollupOptions: { input } },
+  // module workers (the building worker's graph has dynamic imports, which IIFE workers cannot split)
+  worker: { format: 'es' },
   resolve: {
     alias: [
       { find: /^@vibe\/engine\/(core|physics|render|anim|input|camera|audio|ui|world)$/, replacement: `${here('./src')}/$1/index.js` },

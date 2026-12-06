@@ -19,8 +19,8 @@
 // registered right after: edit merged geometry here), afterProps (street furniture exists, traffic comes next).
 // clearZones() -> [{ x, z, r }] (bake frame) keeps the low-detail filler lots off those sites; chunk(world) ->
 // [{ mesh, cell }] extra meshes tiled by the final MeshChunker pass. update runs after the props, before traffic.
-// A plugin may build in Web Workers while the load goes on (core loadJob: warmUp waits for it); world.groundData() /
-// MapWorld.groundQuery(data) give such a worker the world's _groundAt.
+// A plugin may build in Web Workers while the load goes on (core loadJob: warmUp waits for it); world.groundData() and
+// groundQuery(data) (Terrain.js) give such a worker the world's _groundAt.
 // Streaming (default with a renderer; `streaming: false` / ?nostream=1 = everything at load): building geometry is
 // built per tile around the camera by a TileStreamer (world.streamer, world.buildingTiles); colliders stay global.
 // Phase hooks then see only the tiles built at load (within streaming.spawnRadius of the spawn, plus pinned ones):
@@ -46,7 +46,7 @@ import { RoadNetwork, createRoadMaterial, RBIT, SolidBuf } from './RoadNetwork.j
 import { Props } from './Props.js';
 import { Terrain, GroundSurface, drapePolygon } from './Terrain.js';
 import { loadMapData, prepareMapData, generateProceduralCity, assetBase } from './MapData.js';
-import { mulberry32, signedArea, sanitizeRing, pointInRing, ringBounds, hashStr, clamp, lerp, RingIndex } from './geom.js';
+import { mulberry32, signedArea, sanitizeRing, pointInRing, hashStr, clamp, lerp, landPoly, landAt } from './geom.js';
 import { Traffic } from './Traffic.js';
 import { createWaterMaterial, makeWaterNormalMap, setWaterRefraction as setMaterialRefraction, setWaterSceneTextures, updateWaterRefraction } from './Water.js';
 import { SceneCopy } from '../render/SceneCopy.js';
@@ -55,9 +55,6 @@ import { Waterfront, createGroundMaterial } from './Shore.js';
 import { replaceWithChunks, localizeMeshOrigin } from './MeshChunker.js';
 
 export const DEFAULT_WATER_LEVEL = -0.6;
-// a land / pier ring for isLand(); big rings (coastlines) get an exact row index: isLand() outside the raster (filler
-// ring, outer land) is hot at load
-const landPoly = (r) => ({ ring: r, bb: ringBounds(r), idx: r.length > 48 ? new RingIndex(r) : null });
 /** Asphalt ribbons are drawn this far above the ground mesh (RoadNetwork yBase); the physics ground follows. */
 export const ROAD_LIFT = 0.05;
 /** Sidewalk slabs / kerb tops above the ground mesh (RoadNetwork sidewalkStrip yTop). */
@@ -590,14 +587,7 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
   }
 
   /** True when (x,z) is land (incl. piers); false over the water. */
-  isLand(x, z) {
-    if (!this.landPolys.length) return true;
-    const r = this.raster;
-    if (r) { const i = r.idx(x, z); if (i >= 0) return !(r.data[i] & RBIT.WATER); }
-    for (const L of this.landPolys) { const b = L.bb; if (x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ && (L.idx ? L.idx.contains(x, z) : pointInRing(x, z, L.ring))) return true; }
-    for (const L of this.pierPolys) { const b = L.bb; if (x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ && (L.idx ? L.idx.contains(x, z) : pointInRing(x, z, L.ring))) return true; }
-    return false;
-  }
+  isLand(x, z) { return landAt(x, z, this.raster, RBIT.WATER, this.landPolys, this.pierPolys); }
 
   /** Nested ground lattice: 5 m over the detailed district, 10 m over the filler ring, 20 m to the horizon. */
   _buildSurface() {
@@ -619,21 +609,11 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
   /** Ground surface height (no road offset / decks); the water level over the water. */
   _groundAt(x, z) { return this.isLand(x, z) ? this.terrain.heightAt(x, z) : this.waterLevel; }
 
-  /** What _groundAt reads (land / pier rings, the raster, the ground lattice), as plain data a Worker can receive. */
+  /** What _groundAt reads (land / pier rings, the raster, the ground lattice) as plain data a Worker can receive: groundQuery (Terrain.js) answers from it. */
   groundData() {
     const r = this.raster;
-    return { land: this.landPolys.map((L) => L.ring), piers: this.pierPolys.map((L) => L.ring), water: this.waterLevel,
+    return { land: this.landPolys.map((L) => L.ring), piers: this.pierPolys.map((L) => L.ring), water: this.waterLevel, waterBit: RBIT.WATER,
       raster: r && { minX: r.minX, minZ: r.minZ, res: r.res, w: r.w, h: r.h, data: r.data }, levels: this.surface.levels, minHeight: this.surface.minHeight };
-  }
-
-  /** groundData() -> (x, z) => the same height as that world's _groundAt (the same code on the same data; in a Worker). */
-  static groundQuery(d) {
-    const w = Object.create(MapWorld.prototype);
-    w.landPolys = d.land.map(landPoly); w.pierPolys = d.piers.map(landPoly); w.waterLevel = d.water;
-    w.raster = d.raster && Object.assign(Object.create(Raster.prototype), d.raster);
-    w.terrain = new Terrain();
-    w.terrain.attachSurface(Object.assign(Object.create(GroundSurface.prototype), { levels: d.levels, minHeight: d.minHeight }));
-    return (x, z) => w._groundAt(x, z);
   }
 
   _buildGroundAndWater() {

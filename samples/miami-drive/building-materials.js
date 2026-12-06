@@ -23,8 +23,6 @@ import { createFacadeMaterials } from '@vibe/engine/world';
 import { GLSL_WEATHERING } from '@vibe/engine/render';
 import { NEON_NAMES } from './world.js';
 
-export const CL = { WALL: 1, CONCRETE: 2, TRIM: 3, GLASSBLOCK: 4, FAR: 5, ROOF: 6 };
-
 const WEATHER = /* glsl */`
 {
   float mbC = vInfo.x;

@@ -2,7 +2,7 @@
 // falls back to, on the same data (the world's ground from world.groundData()), so the geometry is byte-identical.
 //   in : { lite, bounds, t0: [[building, ...], ...], t1: [...], ground }
 //   out: buildTiles' result with every GeoBuf packed (buffers transferred) | { error }
-import { buildTiles, packTiles } from './buildings.js';
+import { buildTiles, packTiles } from './building-geometry.js';
 
 self.onmessage = (e) => {
   try {
