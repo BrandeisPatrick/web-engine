@@ -470,7 +470,12 @@ async function boot(game, tag) {
   // start card shows. Bench: renderFn only, 12 frames, and the loop held until the poses (the city as loaded)
   if (D && D.memTrim) D.memTrim.sweep();
   if (bp.enabled) engine.start = () => engine;
-  await shell.ready(blur ? { states: [() => { blurOn(true); return () => blurOn(false); }] } : undefined);
+  // warm-up states: motion blur on; the sun's lens flare on screen (its programs draw only when the sun is in view:
+  // Atlanta linked three of them 32 s into a drive)
+  const states = [];
+  if (blur) states.push(() => { blurOn(true); return () => blurOn(false); });
+  if (atmo.flare) states.push(() => { const f = atmo.flare, p = f.position.clone(), v = f.visible; f.position.copy(camera.position).addScaledVector(camera.getWorldDirection(new Vector3()), 1000); f.visible = true; f.updateMatrixWorld(); return () => { f.position.copy(p); f.visible = v; f.updateMatrixWorld(); }; });
+  await shell.ready(states.length ? { states } : undefined);
   if (bp.enabled) { delete engine.start; harness.freeze(); }
   const warm = shell.warm || {};
   game.loadMs = Math.round(performance.now() - t0);
