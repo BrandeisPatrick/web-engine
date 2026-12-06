@@ -1,4 +1,5 @@
-// Road network: carriageway ribbons with procedural lane markings / crosswalks / stop lines (shader),
+// Road network: carriageway ribbons with procedural lane markings / crosswalks / stop lines (shader), sized by the world
+// standard (standard.js via roadStyle: lanes, shoulders paved outside the edge lines, parking lanes, 4.5 m minimum),
 // sidewalks with kerbs, minor paths, elevated decks (profile solved over the bridge graph) with
 // barriers and piers, and rail tracks. With a GroundSurface (Terrain.js) everything follows the real
 // terrain: ground roads get a smoothed centre-line profile (junction nodes pinned so crossing roads
