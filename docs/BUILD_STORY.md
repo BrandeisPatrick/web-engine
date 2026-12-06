@@ -286,10 +286,17 @@ downloads would have bought nothing. What was built from them:
   for New York were not started.
 - **Chicago and Atlanta are not accurate enough**, the owner found when he drove them. An audit against
   OpenStreetMap the same morning found the street plans right, one outright bug (a freeway that does not exist,
-  drawn 2 km across downtown Atlanta; fixed, attempt 20) and several losses: car-park lanes drawn as streets
-  (fixed), a corner map that drew every one-way carriageway at full width and left out the elevated line (fixed,
-  attempt 21), towers about 20% short where the map gives only a floor count, and Chicago's guessed lake shore
-  and small real area (these last two in progress).
+  drawn 2 km across downtown Atlanta; fixed, attempt 20) and several losses, now fixed: car-park lanes drawn as
+  streets, a corner map that drew every one-way carriageway at full width and left out the elevated line
+  (attempt 21), towers about 20% short where the map gives only a floor count, and Chicago's guessed lake shore
+  and small real area (Chicago is rebaked to the lakefront, Grand Avenue and Roosevelt Road, with the shore from
+  the lake's own outline; it costs 0.7 MB more download and about 80 MB more memory).
+- **Atlanta's bridges make no sense and some roads are too narrow to drive**, he found next, and asked for a
+  standard definition of roads, highways and buildings. The causes: every map way tagged "bridge" was lifted
+  6 m whether or not anything passed under it, on ground the game draws flat; a one-lane ramp was 3.7 m wide
+  with its barriers inside that; a service road was 3 m. The standard is written
+  ([docs/WORLD_STANDARD.md](WORLD_STANDARD.md)); the work that makes the engine follow it is in progress and
+  not in this branch yet.
 - **Chicago** has weak spots: the bridges are humps, the car can drive off the bank into the river, the strip by
   the lake is flat, the elevated line has no stations, and every texture is generated
   in code.

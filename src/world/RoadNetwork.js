@@ -1,4 +1,5 @@
-// Road network: carriageway ribbons with procedural lane markings / crosswalks / stop lines (shader),
+// Road network: carriageway ribbons with procedural lane markings / crosswalks / stop lines (shader), sized by the world
+// standard (standard.js via roadStyle: lanes, shoulders paved outside the edge lines, parking lanes, 4.5 m minimum),
 // sidewalks with kerbs, minor paths, elevated decks (profile solved over the bridge graph) with
 // barriers and piers, and rail tracks. With a GroundSurface (Terrain.js) everything follows the real
 // terrain: ground roads get a smoothed centre-line profile (junction nodes pinned so crossing roads
@@ -13,7 +14,7 @@
 // Freeway merges, exits and lane-count changes (RoadMerges.js, run in prepare()): no junction box where a ramp joins;
 // the carriageway widens / narrows along the road (segEdges, carriageway) and a chevron gore fills the wedge (gores()).
 // Road vertex buffer (RoadBuf.v), read by the road shader: aRoad = (ac across, s along, hw, pw), aRoad2 = (lanes,
-// oneway, mode, eR), aRoad3 = (eL, white left edge), aInt = junction data. mode = markings (0 none, 1 street, 2 freeway) or
+// oneway, mode, eR), aRoad3 = (eL, white left edge, left / right shoulder), aInt = junction data. mode = markings (0 none, 1 street, 2 freeway) or
 // 3 gore (chevrons; ac across the strip, s from the nose). eR / eL: extra carriageway width (m) beyond the lane frame
 // on the right / left (> 0 an extra lane with a dotted line, < 0 a lane closing); the lane lines and edge lines follow
 // them, so the edge lines stay continuous through a taper. Traffic follows list[].tpts (the lane frame's shift and a
@@ -22,37 +23,46 @@ import * as THREE from 'three';
 import { SegmentHash, MinHeap } from '../physics/spatial.js';
 import { clamp, signedArea, pointInPoly } from './geom.js';
 import { shapeMerges, profileAt } from './RoadMerges.js';
-import { BRIDGE } from './standard.js';
+import { ROAD, LINK, MIN_PAVED, MIN_PAVED_TWO_WAY, MIN_MAP_LANE, MAX_MAP_WIDTH, BRIDGE } from './standard.js';
 
 export const RBIT = { ROAD: 1, BUILDING: 2, WATER: 4, PARK: 8, SERVICE: 16, SIDEWALK: 32, PROP: 64 };
 
-const LANE_W = { motorway: 3.7, trunk: 3.6, primary: 3.5, secondary: 3.4, tertiary: 3.3, unclassified: 3.2, residential: 3.2, living_street: 3.0, service: 3.0, busway: 3.5, road: 3.2 };
 const MINOR = new Set(['pedestrian', 'footway', 'path', 'cycleway', 'track', 'steps', 'bridleway']);
 const MAJOR = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'living_street', 'road']);
 
+/**
+ * A map road's section by the world standard (standard.js ROAD / LINK): lanes, laneW (each lane's width), sh [left,
+ * right] shoulders (paved, outside the lane frame; a two-way road gets the right figure both sides), parkW (parking
+ * lane each side), hw (half the paved width = lanes + shoulders + parking lanes), sidewalk (each side, outside hw).
+ * The ribbon is centred on the map's line; the lane frame sits (sh[0] - sh[1]) / 2 to its right. A map width `w`
+ * (or the bake's fitted one, tools/fit-roads.mjs) wins when it gives MIN_MAP_LANE a lane; parking lanes, then
+ * shoulders give way to it.
+ */
 export function roadStyle(r) {
   const cls = r.c || 'residential';
   if (MINOR.has(cls)) {
-    const w = cls === 'pedestrian' ? clamp(r.w || 7, 3, 20) : cls === 'steps' ? 2.5 : cls === 'track' ? 3 : clamp(r.w || 2.4, 1.2, 6);
-    return { cls, base: cls, minor: true, hw: w / 2, lanes: 0, oneway: false, parkW: 0, markings: 0, sidewalk: 0, major: false, drivable: cls === 'pedestrian' || cls === 'track' };
+    const w = cls === 'pedestrian' ? clamp(r.w || 7, MIN_PAVED, 20) : cls === 'steps' ? 2.5 : cls === 'track' ? MIN_PAVED : clamp(r.w || 2.4, 1.2, 6);
+    return { cls, base: cls, minor: true, hw: w / 2, lanes: 0, laneW: 0, sh: [0, 0], oneway: false, parkW: 0, markings: 0, sidewalk: 0, major: false, drivable: cls === 'pedestrian' || cls === 'track' };
   }
   const link = cls.endsWith('_link');
   const base = link ? cls.slice(0, -5) : cls;
   const oneway = !!r.o;
-  let lanes = r.l || 0;
-  if (!lanes) {
-    const def = { motorway: oneway ? 3 : 4, trunk: oneway ? 2 : 4, primary: oneway ? 2 : 4, secondary: 2, tertiary: 2, busway: 1, service: 1, living_street: 1 };
-    lanes = link ? 1 : def[base] ?? (oneway ? 1 : 2);
-  }
-  let laneW = LANE_W[base] ?? 3.2;
-  if (base === 'service') { lanes = Math.min(lanes, 2); laneW = r.sv === 'driveway' || r.sv === 'alley' ? 2.9 : 3.0; }
-  const parkW = !r.b && !link && /^(secondary|tertiary|residential|unclassified|living_street)$/.test(base) ? 2.4 : 0;
-  let w = lanes * laneW + 2 * parkW;
-  if (r.w > lanes * 2.6 && r.w < 60) w = r.w;
+  const S0 = ROAD[base === 'service' && /^(alley|driveway)$/.test(r.sv) ? r.sv : cls] || (link ? LINK : ROAD.residential);
+  const S = oneway && S0.oneway ? { ...S0, ...S0.oneway } : S0;
+  const lanes = r.l || S.lanes[oneway ? 1 : 0];
+  const lane = lanes === 1 && S.solo ? S.solo : S.lane;
+  let sL = oneway ? S.shoulder[0] : S.shoulder[1], sR = S.shoulder[1], park = r.b ? 0 : S.park;
+  let w = lanes * lane + sL + sR + 2 * park;
+  if (r.w >= lanes * MIN_MAP_LANE && r.w < MAX_MAP_WIDTH) w = r.w;
+  w = Math.max(w, oneway ? MIN_PAVED : MIN_PAVED_TWO_WAY);
+  if (w - lanes * lane < 2 * park - 1e-6) park = 0; // a narrower width loses its parking lanes, then its shoulders, then lane width
+  const k = sL + sR > 0 ? clamp((w - 2 * park - lanes * lane) / (sL + sR), 0, 1) : 0;
+  sL *= k; sR *= k;
   const markings = base === 'motorway' || base === 'trunk' ? 2 : base === 'service' || base === 'living_street' ? 0 : 1;
-  const sidewalk = !r.b && !link && /^(primary|secondary|tertiary|residential|unclassified|living_street|trunk)$/.test(base)
-    ? (/^(primary|secondary|trunk)$/.test(base) ? 3.4 : 2.7) : 0;
-  return { cls, base, link, minor: false, oneway, lanes, laneW, parkW: Math.min(parkW, w / 4), hw: w / 2, markings, sidewalk, major: MAJOR.has(base), drivable: true };
+  return {
+    cls, base, link, minor: false, oneway, lanes, laneW: (w - 2 * park - sL - sR) / lanes, sh: [sL, sR], parkW: park, hw: w / 2,
+    markings, sidewalk: r.b ? 0 : S.walk, major: MAJOR.has(base), drivable: true,
+  };
 }
 
 // ------------------------------------------------------------------ materials
@@ -72,13 +82,13 @@ export function createRoadMaterial(asphalt, pbr = null) {
     Object.assign(sh.uniforms, macro);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
-attribute vec4 aRoad; attribute vec4 aRoad2; attribute vec4 aInt; attribute vec2 aRoad3;
-varying vec4 vRoad; varying vec4 vRoad2; varying vec4 vInt; varying vec2 vRoad3;`)
+attribute vec4 aRoad; attribute vec4 aRoad2; attribute vec4 aInt; attribute vec4 aRoad3;
+varying vec4 vRoad; varying vec4 vRoad2; varying vec4 vInt; varying vec4 vRoad3;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 vRoad = aRoad; vRoad2 = aRoad2; vInt = aInt; vRoad3 = aRoad3;`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-varying vec4 vRoad; varying vec4 vRoad2; varying vec4 vInt; varying vec2 vRoad3;
+varying vec4 vRoad; varying vec4 vRoad2; varying vec4 vInt; varying vec4 vRoad3;
 float rLine(float d, float w, float aa) { return 1.0 - smoothstep(w - aa, w + aa, abs(d)); }
 float rBand(float x, float a, float b, float aa) { return smoothstep(a - aa, a + aa, x) * (1.0 - smoothstep(b - aa, b + aa, x)); }
 float rHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -91,10 +101,12 @@ ${pbr ? `{ // procedural patches / cracks / tone over the photo asphalt (8 m til
 }` : ''}
 float rPaint = 0.0; vec3 rPaintCol = vec3(0.86); float rTrack = 0.0; float rPatchK = 0.0;
 {
-  float ac = vRoad.x, s = vRoad.y, hw = vRoad.z, pw = vRoad.w;
+  float sL = vRoad3.z, sR = vRoad3.w;  // shoulders: paved, outside the lane frame and its edge lines
+  float ac = vRoad.x - 0.5 * (sL - sR), s = vRoad.y, hw = vRoad.z, pw = vRoad.w;
   float lanes = vRoad2.x, ow = vRoad2.y, mode = vRoad2.z;
   float eR = vRoad2.w, eL = vRoad3.x;  // carriageway beyond the lane frame (RoadMerges.js): extra / closing lanes
-  float ch = hw - pw;
+  float ch = hw - pw - 0.5 * (sL + sR);
+  float iL = sL > 0.05 ? 0.075 : 0.3, iR = sR > 0.05 ? 0.075 : 0.3; // edge line inset: on the lane's edge beside a shoulder
   float aaA = fwidth(ac) * 0.6 + 0.002;
   float aaS = fwidth(s) * 0.6 + 0.002;
   float dP = s - vInt.x, dN = vInt.z - s;
@@ -166,15 +178,15 @@ float rPaint = 0.0; vec3 rPaintCol = vec3(0.86); float rTrack = 0.0; float rPatc
       if (mode > 1.5) {
         // freeway edges follow the carriageway's edge (yellow left, white right; a gore side is white); beside an
         // extra lane the frame's edge becomes a wide dotted lane line (0.9 m dots, 2.7 m gaps)
-        yellow = rLine(lx - 0.3 + eL, 0.075, aaA);
+        yellow = rLine(lx - iL + eL, 0.075, aaA);
         float dots = rBand(fract(s / 3.6), 0.0, 0.25, aaS / 3.6);
-        if (eR > 0.9 * lw) white = max(white, rLine(lx - 2.0 * ch + 0.3, 0.1, aaA) * dots);
-        if (eL > 0.9 * lw) white = max(white, rLine(lx - 0.3, 0.1, aaA) * dots);
+        if (eR > 0.9 * lw) white = max(white, rLine(lx - 2.0 * ch + iR, 0.1, aaA) * dots);
+        if (eL > 0.9 * lw) white = max(white, rLine(lx - iL, 0.1, aaA) * dots);
         if (vRoad3.y > 0.5) { white = max(white, yellow); yellow = 0.0; }
       }
     }
     if (pw > 0.1) white = max(white, rLine(ad - ch, 0.05, aaA));     // parking-lane lines
-    else if (mode > 1.5) white = max(white, rLine(ow < 0.5 ? ad - (ch - 0.3) : lx - 2.0 * ch - eR + 0.3, 0.075, aaA));
+    else if (mode > 1.5) white = max(white, rLine(ow < 0.5 ? ad - (ch - iR) : lx - 2.0 * ch - eR + iR, 0.075, aaA));
     white *= keep; yellow *= keep;
     if (mode < 1.5 && hasI > 0.5) {
       // continental crosswalk: 0.6 m bars on 1.2 m centres, symmetric about the road axis, crisp ends
@@ -198,7 +210,7 @@ float rPaint = 0.0; vec3 rPaintCol = vec3(0.86); float rTrack = 0.0; float rPatc
 roughnessFactor *= (1.0 - 0.14 * rTrack) * (rPatchK < 0.0 ? 0.94 : 1.0);
 roughnessFactor = mix(roughnessFactor, 0.6, rPaint);` : `float roughnessFactor = mix(roughness * (1.0 - 0.14 * rTrack), 0.6, rPaint);`);
   };
-  m.customProgramCacheKey = () => (pbr ? 'roadster-road-pbr-3' : 'roadster-road-3');
+  m.customProgramCacheKey = () => (pbr ? 'roadster-road-pbr-4' : 'roadster-road-4');
   return m;
 }
 
@@ -229,10 +241,10 @@ export function createTactileMaterial() {
 // ------------------------------------------------------------------ buffers
 class RoadBuf {
   constructor() { this.pos = []; this.uv = []; this.r = []; this.r2 = []; this.r3 = []; this.int = []; this.nor = []; this.idx = []; this.n = 0; }
-  /** x3: [eR, eL, white left edge] (RoadMerges.js profile; default none). */
-  v(x, y, z, ac, s, hw, pw, lanes, ow, mode, ip, rp, inx, rn, n, x3) {
+  /** x3: [eR, eL, white left edge] (RoadMerges.js profile; default none); sh: [left, right] shoulders. */
+  v(x, y, z, ac, s, hw, pw, lanes, ow, mode, ip, rp, inx, rn, n, x3, sh) {
     this.pos.push(x, y, z); if (n) this.nor.push(n[0], n[1], n[2]); else this.nor.push(0, 1, 0); this.uv.push(x / 8, z / 8);
-    this.r.push(ac, s, hw, pw); this.r2.push(lanes, ow, mode, x3 ? x3[0] : 0); this.r3.push(x3 ? x3[1] : 0, x3 ? x3[2] : 0); this.int.push(ip, rp, inx, rn);
+    this.r.push(ac, s, hw, pw); this.r2.push(lanes, ow, mode, x3 ? x3[0] : 0); this.r3.push(x3 ? x3[1] : 0, x3 ? x3[2] : 0, sh ? sh[0] : 0, sh ? sh[1] : 0); this.int.push(ip, rp, inx, rn);
     return this.n++;
   }
   build(mat) {
@@ -243,7 +255,7 @@ class RoadBuf {
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
     g.setAttribute('aRoad', new THREE.Float32BufferAttribute(this.r, 4));
     g.setAttribute('aRoad2', new THREE.Float32BufferAttribute(this.r2, 4));
-    g.setAttribute('aRoad3', new THREE.Float32BufferAttribute(this.r3, 2));
+    g.setAttribute('aRoad3', new THREE.Float32BufferAttribute(this.r3, 4));
     g.setAttribute('aInt', new THREE.Float32BufferAttribute(this.int, 4));
     g.setIndex(this.n > 65535 ? new THREE.Uint32BufferAttribute(this.idx, 1) : new THREE.Uint16BufferAttribute(this.idx, 1));
     g.computeBoundingSphere();
@@ -835,7 +847,7 @@ export class RoadNetwork {
   /** E: segEdges (null: +-hw); white: [[s0, s1]] where the left edge line is white (a gore beside it). */
   ribbon(pts, pp, hs, st, ints, zone = null, E = null, white = null) {
     const B = this.roadBuf, n = pts.length;
-    const lanes = st.lanes, ow = st.oneway ? 1 : 0, mode = st.markings, hw = st.hw, pw = st.parkW;
+    const lanes = st.lanes, ow = st.oneway ? 1 : 0, mode = st.markings, hw = st.hw, pw = st.parkW, sh = st.sh;
     const yBase = 0.05;
     let ip = 0;
     for (let i = 0; i < n - 1; i++) {
@@ -860,10 +872,10 @@ export class RoadNetwork {
       const flat = (k) => hs && !(zone && zone[k]);
       const yv = (P, k) => (flat(k) ? hs[k] : this.gh(P[0], P[1]) + (hs ? ZONE_LIFT : 0)) + yBase;
       const nv = (P, k) => (flat(k) ? null : this.gn(P[0], P[1]));
-      const v0 = B.v(P0[0], yv(P0, i), P0[1], lA - fA, s0, hw, pw, lanes, ow, mode, sp, rp, sn, rn, nv(P0, i), xA);
-      const v1 = B.v(P1[0], yv(P1, i), P1[1], rA - fA, s0, hw, pw, lanes, ow, mode, sp, rp, sn, rn, nv(P1, i), xA);
-      const v2 = B.v(P2[0], yv(P2, i + 1), P2[1], lB - fB, s1, hw, pw, lanes, ow, mode, sp, rp, sn, rn, nv(P2, i + 1), xB);
-      const v3 = B.v(P3[0], yv(P3, i + 1), P3[1], rB - fB, s1, hw, pw, lanes, ow, mode, sp, rp, sn, rn, nv(P3, i + 1), xB);
+      const v0 = B.v(P0[0], yv(P0, i), P0[1], lA - fA, s0, hw, pw, lanes, ow, mode, sp, rp, sn, rn, nv(P0, i), xA, sh);
+      const v1 = B.v(P1[0], yv(P1, i), P1[1], rA - fA, s0, hw, pw, lanes, ow, mode, sp, rp, sn, rn, nv(P1, i), xA, sh);
+      const v2 = B.v(P2[0], yv(P2, i + 1), P2[1], lB - fB, s1, hw, pw, lanes, ow, mode, sp, rp, sn, rn, nv(P2, i + 1), xB, sh);
+      const v3 = B.v(P3[0], yv(P3, i + 1), P3[1], rB - fB, s1, hw, pw, lanes, ow, mode, sp, rp, sn, rn, nv(P3, i + 1), xB, sh);
       upTri(B, v0, v2, v1); upTri(B, v1, v2, v3);
     }
   }

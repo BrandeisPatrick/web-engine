@@ -25,6 +25,8 @@ const SUITES = [
   { file: 'world-bridges.mjs', shim: true },
   // freeway merges, exits and lane tapers (world/RoadMerges.js): lane lengths, flush tapers, gores, edges, decks, traffic
   { file: 'road-merges.mjs' },
+  // the world standard on the four baked cities: road widths, ramps, car-park lanes, buildings off the paved width
+  { file: 'world-standard.mjs' },
   // alone: 1e6 event emits in 21 ms idle, limit 150 (44 under load)
   { file: 'core.mjs', alone: true },
   // the Engine's start-up and failure paths: warmUp (dt 0, no fixed step, GPU fence polled), lost context, frame errors

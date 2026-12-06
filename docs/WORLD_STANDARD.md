@@ -5,6 +5,10 @@ The figures live in code in one table, [`src/world/standard.js`](../src/world/st
 `test/world-standard.mjs` (roads and buildings) and `test/world-bridges.mjs` (bridges) check every baked city
 against it.
 
+**Status, 6 December 2026:** the standard is written and the table is in code. The engine does not read it yet:
+the road widths and the bridge rule are being built on two branches, and the two check files named here do not
+exist until they land. The building rules 1 and 5 are already what the map bake does.
+
 Figures are metres. They are United States practice (AASHTO "Green Book", the Interstate standards, NACTO's
 urban street guide) rounded to a decimetre. Where the game departs from the real figure it says so.
 
@@ -28,7 +32,8 @@ is what the car can drive on. Kerbs, barriers and sidewalks stand outside the pa
 |---|---|---|---|---|---|---|
 | Freeway | `motorway` | 3.7 | 4 / 3 | 1.2 / 3.0 | none | none |
 | Freeway ramp | `motorway_link` | 4.6 alone, 3.7 each when two or more | 1 | 1.2 / 2.4 | none | none |
-| Expressway or main road | `trunk` | 3.6 | 4 / 2 | none | none | 3.4 |
+| Main road | `trunk`, two-way | 3.6 | 4 | none | none | 3.4 |
+| Expressway carriageway | `trunk`, one-way | 3.6 | 2 | 0.6 / 2.4 | none | none |
 | Main-road ramp, slip lane | `trunk_link`, `primary_link`, `secondary_link`, `tertiary_link` | 4.3 alone, 3.4 each when two or more | 1 | 0.6 / 0.6 | none | none |
 | Major street | `primary` | 3.5 | 4 / 2 | none | none | 3.4 |
 | Street | `secondary` | 3.4 | 2 / 2 | none | 2.4 | 3.4 |
@@ -51,9 +56,12 @@ Rules that go with the table:
 3. **A lane count from the map wins over the default; a width from the map wins over both** when it is at least
    2.7 m a lane and under 60 m.
 4. **Car-park lanes are not roads.** `parking_aisle` and `drive-through` ways are dropped when the map is baked.
-5. **A road never runs through a building.** Where the standard width does not fit between two buildings the
-   road is narrowed to what fits, down to 4.5 m. Where 4.5 m does not fit, or the way passes through a
-   building's footprint (a ramp inside a car park or an arena), the way is not built as a road.
+5. **A road never runs through a building.** `tools/fit-roads.mjs` fits every road between the buildings once,
+   on the map data (the bake runs it; a fitted road carries its width in the map). Where the standard width does
+   not fit, parking lanes give way first, then shoulders, then the lanes narrow, down to 4.5 m paved. A service
+   road with no room for 4.5 m is not built. A way that lies mostly inside a building's footprint (a ramp inside
+   a car park or an arena) is not built, and a driveway is cut back where it meets the wall. A street that the
+   map runs under a building is kept, and the building is raised 5 m over it.
 6. **Markings.** Lines are 0.15 m wide. Lane lines are white, 3 m long with 9 m gaps. A one-way carriageway of
    a freeway or ramp has a solid white line on its right lane edge and a solid yellow line on its left. A two-way
    street of two lanes or more has a double yellow centre line. Service roads, alleys and driveways have none.

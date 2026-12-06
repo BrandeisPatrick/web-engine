@@ -106,7 +106,7 @@ export function findSpawn(data, b, o = {}) {
   };
   for (const c of cands.slice(0, 40)) {
     const st = c.st;
-    const off = st.oneway ? 0 : Math.max(0, st.hw - st.parkW - st.laneW * 0.5);
+    const off = st.oneway ? 0 : Math.max(0, st.hw - st.parkW - st.sh[1] - st.laneW * 0.5);
     const x = c.mx - c.dz * off, z = c.mz + c.dx * off; // right-hand lane
     if (blocked(x, z)) continue;
     return { x, z, heading: Math.atan2(-c.dx, -c.dz), name: c.name };

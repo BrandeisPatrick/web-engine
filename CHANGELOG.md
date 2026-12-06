@@ -15,8 +15,24 @@
   tracks and buildings; no tree or lamp stands in a deck; service ramps inside buildings are not built.
   `RoadNetwork` takes `buildings`; `BRIDGE` gains `clear.roof` (0.5 m) and `lowRoof` (12 m: a taller footprint under a
   deck is the map's overlap, not something to climb). New `test/world-bridges.mjs` checks every baked city. Pinned
-  counts in `test/world-build.mjs`: colliders 7927 to 8313, trees 1202 to 1606 (the tree stream shifts once a tree
+  counts in `test/world-build.mjs`: colliders 7986 to 8275, trees 1202 to 1546 (after the road widths) (the tree stream shifts once a tree
   under a deck is dropped).
+- Every road in the four cities follows the world standard (`src/world/standard.js`, docs/WORLD_STANDARD.md):
+  `roadStyle` reads lane widths, default lane counts, shoulders, parking lanes and sidewalks from it (its own table
+  and guesses are gone). A one-lane freeway ramp is 8.2 m paved (a 4.6 m lane, 1.2 m and 2.4 m shoulders; was 3.7 m),
+  a main-road ramp 5.5 m, a service road 6.0 m two-way and 4.5 m one-way (was 3.0), an alley or driveway 5.0 / 4.5 m
+  (was 2.9); nothing drivable is under 4.5 m. Freeways get shoulders (1.2 m left, 3.0 m right), and so does a
+  one-way trunk carriageway, an expressway (0.6 m and 2.4 m, no sidewalk; Atlanta 32, Miami 46, Chicago 34, NYC
+  none; a two-way trunk stays a main road with 3.4 m sidewalks): paved, outside the lane frame and its edge lines
+  (road shader `aRoad3`, traffic lanes, merges: ramp traffic drifts off the main road's shoulder into the acceleration lane, which keeps the ramp's paved width). `tools/fit-roads.mjs` (run by the bake,
+  and once on the four baked maps) fits the roads between the buildings on the map data, so nothing is added at load:
+  car-park lanes are dropped (NYC 12, Miami 124 were still in), ways mostly inside a building dropped (Atlanta 25,
+  NYC 2, Miami 2, Chicago 8), driveway ends trimmed at the wall (43 / 11 / 17 / 127), roads narrowed to what fits
+  (parking lanes first, then shoulders, then lanes; 222 / 9 / 65 / 194), service roads with no room for 4.5 m dropped
+  (15 / 0 / 10 / 39), a building a street runs under raised to 5 m over it (4 / 1 / 0 / 8), freeway shoulders
+  narrowed beside another carriageway. `test/world-standard.mjs` checks the four cities. Chicago's phone tier
+  draws its parked cars in Props' light batch (`trafficHd.parked: false`) and narrows its shadow map to 60 m (was
+  80): its `el` view is 1.25 M triangles (1.3 M ceiling), with more parked cars on kerbs the dropped driveways freed.
 - The city picker's Chicago card says 3.5 MB (was 2.8): the first-play download with the enlarged map, as
   `tools/city-cards.mjs` measures it (the card picture is unchanged).
 - `MapWorld` cuts the rails and the waterfront's seawalls and pier dressing into 320 m tiles, as it does the buildings
