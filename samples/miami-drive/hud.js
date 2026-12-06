@@ -47,8 +47,9 @@ const CSS = `
 `;
 
 export class HUD {
-  /** world: the MapWorld; touch: on-screen controls are shown; duneRoad: the plugin's road (not in the map data) */
-  constructor({ world, touch, duneRoad }) {
+  /** game: the city kit's (city-game.js): its world, input (touch controls shown) and dress.plugin.duneRoad (not in the map data) */
+  constructor({ world, input, dress }) {
+    const touch = !!(input.touch && input.touch.visible), duneRoad = dress.plugin.duneRoad;
     injectStyle('miami-hud', CSS);
     const layer = this.layer = new UILayer({ parent: document.body, autoScale: touch ? { refW: 1200, refH: 760, minW: 640, min: 0.5, max: 1.1 } : undefined });
     if (touch) document.body.classList.add('mi-touch');
@@ -96,9 +97,9 @@ export class HUD {
 
   toggleHelp() { return this.help.toggle(); }
 
-  /** car: HeroCar, streetName: string | null, hours: time of day */
-  update(dt, car, streetName, hours) {
-    const vc = car.vc, kmh = vc.speed * 3.6;
+  /** Per frame: the player's car (HeroCar), the street (game.street) and the time of day. */
+  update(dt, { player: car, street: [streetName], world }) {
+    const vc = car.vc, kmh = vc.speed * 3.6, hours = world.atmo.hours;
     this._odo += vc.speed * dt;
     if (this.speed.tickText(dt)) {
       this.speed.set(String(Math.round(Math.abs(vc.forwardSpeed) * 3.6)));

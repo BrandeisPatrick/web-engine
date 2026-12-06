@@ -896,6 +896,32 @@ Bakers (`tools/`, see [tools/README.md](tools/README.md)): parameterised Node CL
 bake of the retired Roadster game (pass `--lat` / `--lon` for a new bake); each also exports an async function with
 the same options.
 
+### A city (the demos' kit, `samples/shared/city-game.js`)
+The city demos are one kit plus each city's settings and look. `startCity(settings)` makes the game shell, quality
+tiers, Engine, MapWorld (traffic, streaming, clustered lamps from the tier), PostFX, the player's car, input, chase
+camera, sound, loose props and road works, the map-edge wall, street names and R, extra clustered lights, the bench
+harness and the page contract. The full list of settings is in the file's header; a new city folder
+`samples/<city>/` needs:
+
+| File | What it holds |
+|---|---|
+| `index.html` | the page (copy one; it loads `main.js`) |
+| `main.js` | `startCity({ ... })`: the settings, nothing else (nyc-night 104 lines, miami-drive 111) |
+| `dress.js` | `dress(game)` -> `{ update(dt), beforeRender(), info() }`: the look added after the world loads (sky, signs, trees, people); `load(game)` for assets behind the loading bar |
+| `poses.js` | `bench(game)` -> `{ poses, after, quiet, live: { begin, frame, end }, settings }`: the bench views, what the captures hold still and the live frames move |
+| `hud.js` | `hud(game)` -> `{ update(dt, game), flash, carChoice? }` and `theme()` (the palette) |
+| `samples/public/<city>/map/city.json` | the baked map (`tools/bake-map.mjs`) |
+
+The settings that shape a city: `map` (`url`, `prepare(json)`), `time`, `world(game)` (MapWorld's look options:
+`atmosphere`, `spawn`, `buildings`, `props`, `vegetation`, `water`, `plugins`), `traffic(game)` (`mix`, `area`; the
+count comes from the tier), `quality.overrides` (per-tier budgets), `postfx(game)` (the grade), `shadows`
+(`nearEvery`, `betweenFar`), `cars` (`{ id, name, type, color, spec, gearbox, engine }` for an engine car, or
+`{ create(game) }` for a car of the city's own: `samples/shared/city-car.js` is the one place a car is made),
+`models(game)` (Blender cars to load first; the shared ones are `samples/shared/fleet.js`: `FLEET_TYPES`, `fleetMix()`
+for the traffic `mix`, `FLEET_CARS` for `cars`),
+`rig`, `sound`, `props` / `roadWorks` (a road name), `streets` (`keep`, `name`, `reset`), `messages` (`edge`: the
+map's edge is a wall). Add the page to `bench/budgets.json` and `test/browser/smoke.mjs` like the others.
+
 ### Streaming (building tiles, `src/world/TileStreamer.js`)
 `MapWorld` builds the city's building geometry per tile around the camera instead of all at load (default with a
 renderer; `streaming: false` or `?nostream=1` = the full build, kept for A/B and used headless).

@@ -1,6 +1,19 @@
 # Changelog
 
 ## Unreleased
+- The city demos share one kit, `samples/shared/city-game.js`: `startCity(settings)` makes the shell, quality tiers,
+  engine, MapWorld, PostFX, car, input, chase camera, sound, loose props, edge wall, street names, the bench harness and
+  the page contract; a city is its settings (`main.js`, about 100 lines each, was 955 and 760) plus its look
+  (`dress.js`), bench views (`poses.js`) and HUD. `city-car.js` is the one place the player's car is made (an engine
+  car from `createCarVisual`, or a city's own through `create(game)`, as Miami's coupe); `city-lights.js` replaces
+  Night NYC's `lights.js` and Miami's `ExtraLights`. ENGINE.md "A city" says how to add one. Changes on the way:
+  Miami gets the game shell's start and pause cards (quality tiers there, no gear menu or timed help card), traffic
+  that brakes for the car, and R back on the nearest street off the Dune Road; Night NYC's bench setting
+  `lights.lamps` is `lights.mode`; `?memlog` is gone.
+  The Blender cars are one list, `samples/shared/fleet.js` (type, traffic share, player-car def): the kit loads them
+  before the world (`models`), the cities take their traffic shares and car defs from it (Miami: desktop only).
+  `GameShell.ready()` no longer waits up to 1.5 s for loop frames on a bench run, where the page holds the loop (both
+  cities' bench loads were 1.5 s longer for it).
 - Vans with liveries: three van bodies modelled in Blender (`van-cargo-high`, `van-cargo-low`, `van-shuttle`) and 27
   invented liveries (`Liveries.js`, world): couriers, parcel and grocery delivery, a plumber, an electrician, a florist,
   a bakery, a laundry, a locksmith, movers, airport, hotel, parking, campus and community shuttles, a rental van, a

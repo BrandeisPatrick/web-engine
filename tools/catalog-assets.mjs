@@ -269,7 +269,10 @@ function demoOf(modulePath) {
 }
 
 function demoSources(demo) {
-  return walk(`samples/${demo}`).filter((p) => p.endsWith('.js')).map(read).join('\n');
+  const own = walk(`samples/${demo}`).filter((p) => p.endsWith('.js')).map(read).join('\n');
+  // with the shared modules it imports (the city kit: samples/shared/city-game.js builds the MapWorld, the LooseProps)
+  const shared = walk('samples/shared').filter((p) => p.endsWith('.js') && own.includes(`../shared/${path.posix.basename(p)}`));
+  return [own, ...shared.map(read)].join('\n');
 }
 
 /**
