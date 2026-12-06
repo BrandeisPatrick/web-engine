@@ -28,10 +28,10 @@ check('source is the procedural city', s.source, 'procedural');
 check('buildings', s.buildings, 1775);
 check('roads', s.roads, 41);
 check('bridges', s.bridges, 1);
-check('colliders (buildings, piers, furniture, trees)', s.colliders, 7927);
+check('colliders (buildings, piers, furniture, trees)', s.colliders, 7986);
 check('traffic vehicles', s.vehicles, 250);
 check('traffic runs in-thread headless', s.trafficSim, 'main');
-check('static mesh tiles', s.chunkTiles, 80); // 55 before the rails, seawalls and pier dressing were cut into tiles
+check('static mesh tiles', s.chunkTiles, 81); // 55 before the rails, seawalls and pier dressing were cut into tiles
 check('lamps', s.lamps, 698);
 check('trees', s.trees, 1202);
 check('physics world attached', world.physics ? 1 : 0, 1);

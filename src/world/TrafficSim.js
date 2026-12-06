@@ -293,6 +293,8 @@ function nearest(ls, x, z, atEnd) {
   return best;
 }
 const lineAngle = (ax, az, bx, bz) => { const d = Math.abs(ax * bx + az * bz); return Math.acos(Math.min(1, d)); };
+/** Half width of a road style's lanes (the paved width less parking lanes and shoulders). */
+const laneFrame = (st) => Math.max(1.3, st.hw - st.parkW - (st.sh ? (st.sh[0] + st.sh[1]) / 2 : 0));
 /** [lanes forward, lanes backward] for a road style (same rule as the lane builder). */
 function laneSplit(st) {
   if (st.oneway) return [Math.max(1, Math.min(6, st.lanes)), 0];
@@ -369,7 +371,7 @@ export class TrafficSim {
       if (!st || st.minor || !DRIVABLE.has(st.base) || !R.pts || R.pts.length < 2) continue;
       out.push({
         pts: R.tpts || R.pts, bridge: !!R.bridge, hs: R.bridge ? R.ths || R.hs || null : null, filler: !!R.filler, name: R.name,
-        st: { minor: st.minor, base: st.base, hw: st.hw, parkW: st.parkW, lanes: st.lanes, oneway: st.oneway, link: st.link, markings: st.markings },
+        st: { minor: st.minor, base: st.base, hw: st.hw, parkW: st.parkW, sh: st.sh, lanes: st.lanes, oneway: st.oneway, link: st.link, markings: st.markings },
       });
     }
     return out;
@@ -508,7 +510,7 @@ export class TrafficSim {
       const avail = Math.max(0, e.len - 1.2);
       if (tA + tB > avail) { const k = avail / (tA + tB); tA *= k; tB *= k; }
       const centre = cutPolyline(e.pts, e.cum, tA, e.len - tB);
-      const st = e.st, ch = Math.max(1.3, st.hw - st.parkW);
+      const st = e.st, ch = laneFrame(st), f = st.sh ? (st.sh[0] - st.sh[1]) / 2 : 0; // f: the lane frame's shift (shoulders)
       let nf, nb, w;
       [nf, nb] = laneSplit(st);
       w = st.oneway ? (2 * ch) / nf : ch / nf;
@@ -523,7 +525,7 @@ export class TrafficSim {
         lanes.push(L); from.out.push(L); to.inc.push(L);
         return L;
       };
-      for (let k = 0; k < nf; k++) mk(centre, e.a, e.b, k, nf, st.oneway ? -ch + (k + 0.5) * w : (k + 0.5) * w, true);
+      for (let k = 0; k < nf; k++) mk(centre, e.a, e.b, k, nf, st.oneway ? f - ch + (k + 0.5) * w : (k + 0.5) * w, true);
       if (nb) {
         const rev = centre.slice().reverse();
         for (let k = 0; k < nb; k++) mk(rev, e.b, e.a, k, nb, (k + 0.5) * w, false);

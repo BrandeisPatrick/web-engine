@@ -5,12 +5,12 @@
  * Roads by map class (a `_link` class not listed here uses LINK).
  * lane: lane width; solo: lane width when the road has one lane (ramps); lanes: [two-way, one-way] when the map
  * gives no count; shoulder: [left, right] of a one-way carriageway (both sides get the right figure when two-way);
- * park: parking lane each side; walk: sidewalk each side.
+ * park: parking lane each side; walk: sidewalk each side; oneway: figures that replace these on a one-way carriageway.
  */
 export const ROAD = {
   motorway:      { lane: 3.7, lanes: [4, 3], shoulder: [1.2, 3.0], park: 0, walk: 0 },
   motorway_link: { lane: 3.7, solo: 4.6, lanes: [1, 1], shoulder: [1.2, 2.4], park: 0, walk: 0 },
-  trunk:         { lane: 3.6, lanes: [4, 2], shoulder: [0, 0], park: 0, walk: 3.4 },
+  trunk:         { lane: 3.6, lanes: [4, 2], shoulder: [0, 0], park: 0, walk: 3.4, oneway: { shoulder: [0.6, 2.4], walk: 0 } }, // one-way: an expressway
   primary:       { lane: 3.5, lanes: [4, 2], shoulder: [0, 0], park: 0, walk: 3.4 },
   secondary:     { lane: 3.4, lanes: [2, 2], shoulder: [0, 0], park: 2.4, walk: 3.4 },
   tertiary:      { lane: 3.3, lanes: [2, 2], shoulder: [0, 0], park: 2.4, walk: 2.7 },

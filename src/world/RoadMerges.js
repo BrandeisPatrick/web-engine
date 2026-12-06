@@ -24,7 +24,7 @@ import { clamp } from './geom.js';
 export const MERGE_AUX = 180, MERGE_TAPER = 90, EXIT_AUX = 120, EXIT_TAPER = 75; // m: acceleration / deceleration lanes
 export const LANE_TAPER = 90, DRIFT = 250;  // m: lane added / dropped, lane frame back on the centre line
 export const GORE_W = 4.5;                  // m: the painted gore ends where the two ribbons are this far apart
-const MERGE_GAP = 20, WEAVE = 450, RESHAPE_MIN = 30, RESHAPE_MAX = 250, STEP = 5, MAX_ANGLE = 0.7, CHAIN = 700;
+const MERGE_GAP = 20, SHIFT = 40, WEAVE = 450, RESHAPE_MIN = 30, RESHAPE_MAX = 250, STEP = 5, MAX_ANGLE = 0.7, CHAIN = 700;
 const key = (p) => `${Math.round(p[0] * 10)},${Math.round(p[1] * 10)}`;
 const smooth = (t) => t * t * (3 - 2 * t);
 const FREEWAY = /^(motorway|trunk)$/;
@@ -227,9 +227,10 @@ export function shapeMerges(roads) {
     // (d) traffic: along the extra lane, ending on a main road vertex MERGE_GAP further on. TrafficSim trims the
     // ramp's lane back at that acute node to where it still runs in the extra lane, so the move across into the outer
     // lane is its connector: ramp cars wait there for a gap (connector conflicts) instead of squeezing alongside.
-    const path = [];
-    for (let c = 0; c < run; c += 10) path.push([c, cS]);
-    path.push([run, cS]);
+    // past the nose the extra lane's middle is the main road's shoulder nearer (uA): drift there over SHIFT m
+    const path = [], uA = cS - near.st.sh[1], u = (c) => cS + (uA - cS) * smooth(clamp(c / SHIFT, 0, 1));
+    for (let c = 0; c < run; c += 10) path.push([c, u(c)]);
+    path.push([run, u(run)]);
     const cEnd = run + (added ? 8 : MERGE_GAP);
     const node = chain.piece(dir * cEnd, dir);
     if (!node) { out.skipped++; continue; }
