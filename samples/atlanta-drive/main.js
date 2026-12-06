@@ -11,10 +11,12 @@
 // Query: ?quality=desktop|mobile, ?t=golden|<hours>, ?autostart=1, ?bench=1&size=WxH (window.__sample: poses downtown /
 // merge / skyline), ?notraffic, ?nostream=1, ?nofx=1, ?profile=N. window.__atlanta for the console.
 import { startCity } from '../shared/city-game.js';
-import { FLEET_TYPES, FLEET_CARS, fleetMix } from '../shared/fleet.js';
+import { cityFleet, drivable } from '../shared/fleet.js';
 import { ATL, ATL_TIME, atlantaWorld, prepareAtlanta, atlantaPostFX, dressAtlanta } from './dress.js';
 import { atlantaBench } from './poses.js';
 import { HUD, applyTheme } from './hud.js';
+
+const F = cityFleet('atlanta-drive'); // Atlanta's Blender cars (samples/shared/fleet.js)
 
 startCity({
   name: 'atlanta-drive', tag: 'atlanta',
@@ -55,12 +57,12 @@ startCity({
   map: { url: `${ATL}map/city.json`, prepare: prepareAtlanta },
   time: ATL_TIME,
   world: atlantaWorld,
-  models: ({ desk }) => (desk ? FLEET_TYPES : FLEET_CARS.map((c) => c.type)), // phones: only the car the player drives
-  traffic: ({ desk }) => ({ mix: { pickup: 0.08, bus: 0.03, police: 0.02, ...fleetMix() }, area: { recycleRadius: desk ? 340 : 260, spawnRadius: desk ? 270 : 200 } }),
+  models: ({ desk }) => (desk ? F.types : F.cars.map((c) => c.type)), // phones: only the car the player drives
+  traffic: ({ desk }) => ({ mix: { pickup: 0.08, bus: 0.03, police: 0.02, ...F.mix() }, area: { recycleRadius: desk ? 340 : 260, spawnRadius: desk ? 270 : 200 } }),
   postfx: atlantaPostFX,
   dress: dressAtlanta,
   // ---------------------------------------------------------------- the drive
-  cars: FLEET_CARS,
+  cars: F.cars.map(drivable),
   rig: { options: { thinKinds: [2, 3, 'vehicle'], feel: 'road' } },
   hud: (game) => new HUD(game),
   roadWorks: 'Fort Street Northeast',
