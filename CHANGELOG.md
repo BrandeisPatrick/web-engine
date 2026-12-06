@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- The Blender cars' files are meshopt-compressed: `export_game.py` runs gltfpack (new dev dependency `gltfpack`,
+  0.35 MB) after its checks, keeping float positions and UVs, every name, material, extras and attribute; the saloon
+  goes from 1.42 MB to 0.37 MB. `loadVehicleModel` decodes it (three's
+  `MeshoptDecoder`, imported on first use).
 - Cars modelled in Blender drive in the engine. `tools/blender/export_game.py` turns a built car into three game files
   (`samples/public/vehicles/<type>/`: the model as built, a 10k-triangle mid level without the interior, a
   1.5k-triangle far level as one mesh; decimated in Blender, plain glTF) and `loadVehicleModel(type)` (world,

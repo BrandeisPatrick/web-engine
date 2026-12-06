@@ -21,7 +21,7 @@
 // is left out so the lamp shows, a red cover is the tail lamp). Interior: nodes named *interior*. HD wheels: the parts
 // under each wheel node in the wheel's frame, `*BrakePad*` as the caliper (steers, does not spin). Reverse lamps (no
 // contract material): the inner third of each side's Brakelight parts.
-// The files may be meshopt-compressed (EXT_meshopt_compression): the decoder is set on the loader.
+// The files are meshopt-compressed (EXT_meshopt_compression, export_game.py): three's MeshoptDecoder, imported on first use.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { TexBuilder, registerVehicleType } from './Vehicles.js';

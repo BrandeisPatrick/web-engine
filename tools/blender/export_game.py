@@ -14,10 +14,14 @@ keeps the root node and its extras (the measured L, W, H, WB, track, wheelR, ohF
 the car's measurements. The interior is every object whose name contains "interior". Decimation is Blender's
 collapse decimator per object at one shared ratio (so small parts keep their share and the wheels stay round
 enough), applied twice if the first pass lands over the budget; it keeps UV layers (the plates' and a `Livery`
-material's UVs reach every level; joining the far mesh gives parts without UVs a zero layer). The files are plain glTF (no meshopt: gltfpack is
-not part of this repository's tooling); the loader would decode meshopt if a file had it.
+material's UVs reach every level; joining the far mesh gives parts without UVs a zero layer).
+Each file is checked as Blender wrote it, then meshopt-compressed in place by gltfpack (the `gltfpack` dev dependency,
+GLTFPACK below): positions and UVs stay float, normals 8 bit (the engine packs them to 8 bit anyway), every node name,
+material, extras and vertex attribute kept (-kv: gltfpack would drop the UVs of untextured materials, the plates' and
+the livery's), no simplification. About a third of the plain size; three's MeshoptDecoder (VehicleModel.js) reads it.
 """
 import os
+import subprocess
 import sys
 
 import bpy
@@ -26,6 +30,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import export  # noqa: E402
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
+GLTFPACK = ['node', os.path.join(REPO, 'node_modules', 'gltfpack', 'cli.js'), '-cc', '-kn', '-km', '-ke', '-kv', '-vpf', '-vtf']
 LEVELS = (('mid', 10000), ('far', 1500))
 
 
@@ -109,6 +114,13 @@ def isolate(car):
     return root
 
 
+def compress(path):
+    """Meshopt-compress a .glb in place (GLTFPACK); returns its size before."""
+    before = os.path.getsize(path)
+    subprocess.run(GLTFPACK + ['-i', path, '-o', path], check=True)
+    return before
+
+
 def main():
     argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
     blend = bpy.data.filepath
@@ -119,7 +131,7 @@ def main():
     share_wheels()
     hero = export.export_glb(os.path.join(out, 'hero.glb'))
     export.check_contract(hero)
-    report = {'hero': (export.read_glb(hero)['triangles'], os.path.getsize(hero))}
+    report = {'hero': (export.read_glb(hero)['triangles'], compress(hero))}
     for level, budget in LEVELS:
         bpy.ops.wm.open_mainfile(filepath=blend)
         root = isolate(car)
@@ -134,11 +146,12 @@ def main():
             export.check_contract(path, tri_min=0, tri_max=budget)
         else:
             assert len(g['mesh_nodes']) == 1, f'far: {len(g["mesh_nodes"])} meshes, expected one'
-        report[level] = (g['triangles'], os.path.getsize(path))
+        report[level] = (g['triangles'], compress(path))
     total = sum(b for _, b in report.values())
+    packed = sum(os.path.getsize(os.path.join(out, k + '.glb')) for k in report)
     for k, (t, b) in report.items():
-        print(f'{car} {k}: {t} triangles, {b} bytes')
-    print(f'{car}: {total} bytes in total -> {out}')
+        print(f'{car} {k}: {t} triangles, {b} bytes plain, {os.path.getsize(os.path.join(out, k + ".glb"))} compressed')
+    print(f'{car}: {total} bytes plain, {packed} compressed -> {out}')
 
 
 if __name__ == '__main__':
