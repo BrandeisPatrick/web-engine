@@ -1,6 +1,17 @@
 # Changelog
 
 ## Unreleased
+- Cars modelled in Blender drive in the engine. `tools/blender/export_game.py` turns a built car into three game files
+  (`samples/public/vehicles/<type>/`: the model as built, a 10k-triangle mid level without the interior, a
+  1.5k-triangle far level as one mesh; decimated in Blender, plain glTF) and `loadVehicleModel(type)` (world,
+  `VehicleModel.js`) registers them as a vehicle type: `createCarVisual(type)` drives it as the player's car (steering,
+  rolling wheels, head / tail / brake / reverse lamps, `setColor`, a spec from its measurements) and the traffic draws
+  it like a code-built car (far level instanced with its colour and brake lamps, mid and hero levels in the near
+  rings). The origin is the engine's (middle of the body's length). A `Livery` material keeps its UVs and its own mark
+  through every level (the seam for liveries). The first car is the saloon (54k triangles, 1.4 MB): New York's default
+  car (a turbo six, 0-100 km/h in 6.2 s, 211 km/h) and in New York's and Miami's desktop traffic.
+  `test/vehicle-model.mjs`; `test/car-visual.mjs` and `test/nyc-cars.mjs` cover it too. The vehicle viewer
+  (`samples/dev/vehicles.html`) lists every catalogued Blender car.
 - Objects the car knocks over are now an engine module, `LooseProps` (world), and Night NYC has road works. Traffic
   cones, a channelizer `drum` (an orange barrel with reflective bands) and an empty plastic road `barrier` (2 m, 32 kg)
   are made in code; a game adds its own types. They are box bodies on a main-thread `DynamicsWorld` that fall asleep

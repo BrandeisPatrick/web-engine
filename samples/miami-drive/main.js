@@ -156,7 +156,8 @@ async function boot() {
   const timeOfDay = tParam == null ? 'dusk' : Number.isFinite(+tParam) ? +tParam : tParam;
 
   // ---------------------------------------------------------------- world
-  const carsP = loadVehicleModel('saloon', { base: `${BASE}vehicles/` }); // a Blender car in the traffic (world.js mix)
+  // a Blender car in the desktop traffic (world.js mix; phones keep the code-built fleet and skip its 1.4 MB)
+  const carsP = MOBILE ? null : loadVehicleModel('saloon', { base: `${BASE}vehicles/` });
   const mapP = fetch(MIAMI_MAP_URL).then((r) => { if (!r.ok) throw new Error(`city.json ${r.status}`); return r.json(); });
   const sandP = loadTextureManifest(`${BASE}miami/textures/`).then((m) => loadTextureSet('coast_sand_01', { renderer, base: `${BASE}miami/textures/`, manifest: m })).catch(() => null);
   loading.setProgress(0.02, 'Reading the map…');
