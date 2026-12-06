@@ -1,6 +1,12 @@
 # Changelog
 
 ## Unreleased
+- Chicago's lake shore is the lake's own OpenStreetMap water area (`bake-lake-el.mjs`), not a shore guessed from the
+  parks: Navy Pier, the water works' landfill, the river mouth, the breakwaters, Monroe and Burnham harbours and
+  Northerly Island now stand where they are. The lake is flooded on the 2 m mask from the east corners up to the shore
+  ways and the banks of the river and harbours (every water area over 2 ha), and never enters those, so a gap in a bank
+  cannot let it into the town. No street is left in the water without a deck. The 1.6 km box ends west of the shore,
+  so the corner map shows the lake only once the area grows.
 - `tools/bake-map.mjs` keeps a building whose centre is within 30 m outside the box (was: inside it), so towers on the
   edge stay: Chicago gets back River Point (222 m), the Blue Cross-Blue Shield Tower and Library Tower (1,080 to 1,134
   buildings; the farthest wall is 62 m past the edge). Chicago rebaked from fresh OSM data with this rule, then
