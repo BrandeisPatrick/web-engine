@@ -50,6 +50,7 @@ import { mulberry32, signedArea, sanitizeRing, pointInRing, hashStr, clamp, lerp
 import { Traffic } from './Traffic.js';
 import { createWaterMaterial, makeWaterNormalMap, setWaterRefraction as setMaterialRefraction, setWaterSceneTextures, updateWaterRefraction } from './Water.js';
 import { SceneCopy } from '../render/SceneCopy.js';
+import { OcclusionCuller } from '../render/Culling.js';
 import { createMemoryTrim } from '../render/Memory.js';
 import { Waterfront, createGroundMaterial } from './Shore.js';
 import { replaceWithChunks, localizeMeshOrigin } from './MeshChunker.js';
@@ -168,6 +169,9 @@ export class MapWorld {
    *        gives both water materials its textures; it needs a single-sampled scene target (PostFX gbuffer: true or
    *        aa: 'fxaa'; on the MSAA path the copy is skipped, warned once, and the water stays opaque).
    *        setWaterRefraction(on) switches it at runtime (creating the copy on first use).
+   * @param {object|boolean} [o.occlusion]  true or OcclusionCuller options (render/Culling.js): the camera's draws of
+   *        objects hidden behind the streamed buildings' walls are skipped (world.occlusion; needs streaming and
+   *        world.system({ camera }), which attaches it after load). Same picture, fewer draws.
    */
   constructor(o = {}) {
     this.scene = o.scene;
@@ -199,6 +203,7 @@ export class MapWorld {
     this.loaded = false;
     this.streamOpts = streamingOptions(o);
     this.streamer = null;
+    this.occlusion = o.occlusion && this.streamOpts ? new OcclusionCuller(typeof o.occlusion === 'object' ? o.occlusion : {}) : null;
     this.clustered = null;   // render/ClusteredLights.js instance (o.lights.clustered), null = PointLight pool
     this._CL = null; this._clusterOn = false; this._clusterNoCam = false;
     /** @type {SceneCopy|null} render/SceneCopy.js instance once water refraction was on (o.water.refraction) */
@@ -881,7 +886,7 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
     t.objs = []; t.lods = new Map(); t.detailedByCell = byCell;
     // tiles attached after load get their local origins here (load-time tiles: _chunkStatic, after the plugin hooks)
     if (this.loaded) { if (out.base) this._localizeBuildings(out.base); for (const e of out.cells) if (e.far) this._localizeBuildings(e.far); }
-    if (out.base) { out.base.userData.streamed = true; this.group.add(out.base); t.objs.push(out.base); }
+    if (out.base) { out.base.userData.streamed = true; this.group.add(out.base); t.objs.push(out.base); if (this.occlusion) this.occlusion.add(out.base); }
     for (const e of out.cells) {
       // as BuildingBuilder.build: a THREE.LOD at the detail cell centre; far level now, near level from the detail tile
       const lod = new THREE.LOD();
@@ -896,7 +901,7 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
   }
 
   _tileDispose(t) {
-    if (t.objs) for (const o of t.objs) { this.group.remove(o); disposeStreamed(o); }
+    if (t.objs) for (const o of t.objs) { this.group.remove(o); disposeStreamed(o); if (this.occlusion) this.occlusion.remove(o); }
     t.objs = null; t.lods = null; t.detailedByCell = null;
   }
 
@@ -1178,7 +1183,12 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
     const pos = new THREE.Vector3();
     return {
       loadWeight,
-      load: async (progress) => { await this.load(progress); if (camera && this.atmo) this.atmo.camera = camera; if (onLoad) await onLoad(this); },
+      load: async (progress) => {
+        await this.load(progress);
+        if (camera && this.atmo) this.atmo.camera = camera;
+        if (camera && this.occlusion) this.occlusion.attach(this.renderer, camera);
+        if (onLoad) await onLoad(this);
+      },
       lateUpdate: (dt) => this.update(dt, camera ? pos.copy(camera.position) : null),
     };
   }
