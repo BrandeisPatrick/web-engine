@@ -14,6 +14,24 @@
   before the world (`models`), the cities take their traffic shares and car defs from it (Miami: desktop only).
   `GameShell.ready()` no longer waits up to 1.5 s for loop frames on a bench run, where the page holds the loop (both
   cities' bench loads were 1.5 s longer for it).
+- Vans with liveries: three van bodies modelled in Blender (`van-cargo-high`, `van-cargo-low`, `van-shuttle`) and 27
+  invented liveries (`Liveries.js`, world): couriers, parcel and grocery delivery, a plumber, an electrician, a florist,
+  a bakery, a laundry, a locksmith, movers, airport, hotel, parking, campus and community shuttles, a rental van, a
+  utility crew, a food supplier, a few plain fleet vans. 43 distinct van looks (body x livery). Each livery is data
+  (paint, accents, one of six layouts, one of eleven geometric marks, text) drawn at load into one canvas atlas, a cell
+  per body and livery at the panels' real sizes; the hero and mid levels sample it, the far level shows its average
+  colour; the cell rides in the instance colour (no new attribute or draw). Traffic picks a van's livery by a stable
+  hash of the vehicle (plain vans the most common); `createCarVisual(type, { livery })` for a player's van. The vans
+  are in New York's and Miami's desktop traffic (`?vans=n`: n times their share). Atlas: 42.7 MiB on the GPU (2048 x 4096 with mips;
+  `setLiveryAtlasWidth(1024)`: 10.7 MiB), made only when a van loads. `samples/dev/vehicles.html?lineup=1` lines them
+  up; `test/liveries.mjs`; pictures: `node test/browser/liveries.mjs`.
+- No shader compile when the first traffic car comes near in play: `MapWorld.load` makes two empty one-car meshes
+  with the detail ring's materials (`Traffic.warmHD`), so the warm-up compiles those programs (nyc-night compiled 6
+  in play); the ring meshes stay lazy.
+- The Blender cars' files are meshopt-compressed: `export_game.py` runs gltfpack (new dev dependency `gltfpack`,
+  0.35 MB) after its checks, keeping float positions and UVs, every name, material, extras and attribute; the saloon
+  goes from 1.42 MB to 0.37 MB, the vans from 1.6 to 2.6 MB to 0.42 to 0.70 MB. `loadVehicleModel` decodes it (three's
+  `MeshoptDecoder`, imported on first use).
 - Cars modelled in Blender drive in the engine. `tools/blender/export_game.py` turns a built car into three game files
   (`samples/public/vehicles/<type>/`: the model as built, a 10k-triangle mid level without the interior, a
   1.5k-triangle far level as one mesh; decimated in Blender, plain glTF) and `loadVehicleModel(type)` (world,
@@ -36,6 +54,15 @@
   right lane; exits are taken only from the right lane. Fixed on the way: a car's pose jumped up to 1.6 m when it
   passed a zero-length connector (TrafficSim `_back`). `test/road-merges.mjs` on the synthetic freeway
   `test/fixtures/road-merges.json`; pictures with `node test/browser/road-merges.mjs` (`samples/dev/road-merges.html`).
+- Lit building windows flash less. A window a few pixels wide is all edge, so its hard glass, wall and reveal
+  edges flashed under TAA's jitter, standing still or moving. Window and blind edges, curtain-wall mullions, spandrels
+  and floor lines are now box-filtered over the pixel. The room's light is weighted by the glass's share of the pixel
+  (the facade data texture's alpha is now a glass mask, mip-mapped). Windows under a few pixels glow with their
+  building's mean instead of one room picked per pixel. Night NYC's own lit patterns, casts, curtains, shop fronts
+  and mirrored lamp highlights follow suit, and so do Miami's far facades and glass block. On nyc-night, window pixels
+  flash about 30 % less standing still (1.39 -> 1.08 mean second difference, 157 -> 106 flashes per 10 000) and
+  about 20 % less driving or at a distance, at +0.1 to +0.5 ms a frame on the desktop tier. `test/browser/flicker-move.mjs`
+  measures flicker along a moving camera path against a converged reference.
 - Objects the car knocks over are now an engine module, `LooseProps` (world), and Night NYC has road works. Traffic
   cones, a channelizer `drum` (an orange barrel with reflective bands) and an empty plastic road `barrier` (2 m, 32 kg)
   are made in code; a game adds its own types. They are box bodies on a main-thread `DynamicsWorld` that fall asleep

@@ -16,7 +16,7 @@
 // ?profile=N, ?fps=60. window.__nyc for the console.
 import { startCity } from '../shared/city-game.js';
 import { CARS, DEFAULT_CAR, carSpec } from './cars.js';
-import { FLEET_TYPES, fleetMix } from '../shared/fleet.js';
+import { FLEET_TYPES, FLEET_CARS, fleetMix } from '../shared/fleet.js';
 import { NYC, loadNyc, dressNyc, nycStart } from './dress.js';
 import { nycBench } from './poses.js';
 import { nightLooks, duskLooks, nightGrade, nightLook, nightLut, NYC_SUN, DUSK_HOURS } from './look.js';
@@ -71,7 +71,7 @@ startCity({
     pbrSize: S.nyc.pbrSize,
   }),
   // cabs; a walking game's fleet: kept within ~300 m of the camera (denser streets, same fleet)
-  models: () => FLEET_TYPES, // the Blender cars: the saloon is the default car, all of them in the traffic
+  models: ({ desk }) => (desk ? FLEET_TYPES : FLEET_CARS.map((c) => c.type)), // the Blender cars (the saloon is the default car); phones: only the drivable ones
   traffic: ({ desk }) => ({ mix: { taxi: 0.3, police: 0.02, bus: 0.04, pickup: 0.02, ...fleetMix() }, area: { recycleRadius: desk ? 320 : 260, spawnRadius: desk ? 250 : 200 } }),
   lights: ({ S }) => ({ signals: true, cars: S.nyc.cars, signRange: S.nyc.signRange }),
   load: loadNyc,

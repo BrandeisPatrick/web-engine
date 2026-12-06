@@ -24,9 +24,9 @@
   "sound": "Sound"
  },
  "counts": {
-  "total": 159,
+  "total": 162,
   "byCategory": {
-   "vehicle": 14,
+   "vehicle": 17,
    "character": 3,
    "building": 7,
    "prop": 46,
@@ -45,12 +45,12 @@
    "sound": 3
   },
   "byKind": {
-   "file": 52,
+   "file": 55,
    "code": 107
   },
   "byScope": {
    "engine": 74,
-   "demo": 85
+   "demo": 88
   },
   "notReusable": 9
  },
@@ -154,6 +154,112 @@
    }
   },
   {
+   "id": "vehicle-model-van-cargo-high",
+   "name": "Panel van, high roof (Blender; liveries)",
+   "category": "vehicle",
+   "categoryLabel": "Vehicle",
+   "kind": "file",
+   "scope": "demo",
+   "demo": null,
+   "where": {
+    "files": [
+     "samples/public/vehicles/van-cargo-high/hero.glb",
+     "samples/public/vehicles/van-cargo-high/mid.glb",
+     "samples/public/vehicles/van-cargo-high/far.glb"
+    ]
+   },
+   "usedBy": [
+    "nyc-night",
+    "miami-drive"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": {
+    "source": "made for this repository",
+    "author": "the repository",
+    "licence": "MIT (the repository licence)",
+    "url": "https://github.com/BrandeisPatrick/web-engine",
+    "creditsFile": "samples/public/vehicles/CREDITS.md"
+   },
+   "bytes": 705796,
+   "facts": {
+    "type": "van-cargo-high",
+    "levels": "hero.glb: 41263 triangles; mid.glb: 8297 triangles; far.glb: 1445 triangles",
+    "triangles": 47680
+   },
+   "tags": [
+    "car",
+    "glb",
+    "blender",
+    "drivable",
+    "traffic",
+    "lod",
+    "player"
+   ],
+   "thumb": "catalog/thumbs/vehicle-model-van-cargo-high.jpg",
+   "preview3d": true,
+   "description": "A car modelled in Blender from code (tools/blender/cars/), registered as vehicle type 'van-cargo-high' by loadVehicleModel (src/world/VehicleModel.js): from then on createCarVisual('van-cargo-high') drives it as the player's car (wheels that steer and roll, head / tail / brake / reverse lamps, setColor, visual.spec for VehicleController) and a traffic mix ({ van-cargo-high: share }) draws its far level instanced and its mid and hero levels in the near rings. Faces -Z, origin on the ground at the middle of the body's length, like every engine vehicle. samples/dev/vehicles.html shows it on a turntable. A van: its side panels and rear doors (material `Livery`) wear one of the invented liveries in src/world/Liveries.js that fit it (traffic picks one per van; createCarVisual('van-cargo-high', { livery: id })); vehicles.html?lineup=1 lines them up.",
+   "snippet": "import { loadVehicleModel, createCarVisual } from '@vibe/engine/world';\nawait loadVehicleModel('van-cargo-high', { base: import.meta.env.BASE_URL + 'vehicles/' });   // hero.glb, mid.glb, far.glb\nconst visual = createCarVisual('van-cargo-high', { color: 0x1f3f7c });\nscene.add(visual.root);\nvisual.update(0, null, { darkness: 0 });",
+   "preview": {
+    "az": 140,
+    "el": 16
+   }
+  },
+  {
+   "id": "vehicle-model-van-cargo-low",
+   "name": "Panel van, low roof (Blender; liveries)",
+   "category": "vehicle",
+   "categoryLabel": "Vehicle",
+   "kind": "file",
+   "scope": "demo",
+   "demo": null,
+   "where": {
+    "files": [
+     "samples/public/vehicles/van-cargo-low/hero.glb",
+     "samples/public/vehicles/van-cargo-low/mid.glb",
+     "samples/public/vehicles/van-cargo-low/far.glb"
+    ]
+   },
+   "usedBy": [
+    "nyc-night",
+    "miami-drive"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": {
+    "source": "made for this repository",
+    "author": "the repository",
+    "licence": "MIT (the repository licence)",
+    "url": "https://github.com/BrandeisPatrick/web-engine",
+    "creditsFile": "samples/public/vehicles/CREDITS.md"
+   },
+   "bytes": 671164,
+   "facts": {
+    "type": "van-cargo-low",
+    "levels": "hero.glb: 38363 triangles; mid.glb: 8201 triangles; far.glb: 1428 triangles",
+    "triangles": 44811
+   },
+   "tags": [
+    "car",
+    "glb",
+    "blender",
+    "drivable",
+    "traffic",
+    "lod",
+    "player"
+   ],
+   "thumb": "catalog/thumbs/vehicle-model-van-cargo-low.jpg",
+   "preview3d": true,
+   "description": "A car modelled in Blender from code (tools/blender/cars/), registered as vehicle type 'van-cargo-low' by loadVehicleModel (src/world/VehicleModel.js): from then on createCarVisual('van-cargo-low') drives it as the player's car (wheels that steer and roll, head / tail / brake / reverse lamps, setColor, visual.spec for VehicleController) and a traffic mix ({ van-cargo-low: share }) draws its far level instanced and its mid and hero levels in the near rings. Faces -Z, origin on the ground at the middle of the body's length, like every engine vehicle. samples/dev/vehicles.html shows it on a turntable. A van: its side panels and rear doors (material `Livery`) wear one of the invented liveries in src/world/Liveries.js that fit it (traffic picks one per van; createCarVisual('van-cargo-low', { livery: id })); vehicles.html?lineup=1 lines them up.",
+   "snippet": "import { loadVehicleModel, createCarVisual } from '@vibe/engine/world';\nawait loadVehicleModel('van-cargo-low', { base: import.meta.env.BASE_URL + 'vehicles/' });   // hero.glb, mid.glb, far.glb\nconst visual = createCarVisual('van-cargo-low', { color: 0x1f3f7c });\nscene.add(visual.root);\nvisual.update(0, null, { darkness: 0 });",
+   "preview": {
+    "az": 140,
+    "el": 16
+   }
+  },
+  {
    "id": "vehicle-model-saloon",
    "name": "Saloon (four-door, Blender)",
    "category": "vehicle",
@@ -182,10 +288,10 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/vehicles/CREDITS.md"
    },
-   "bytes": 1416000,
+   "bytes": 371324,
    "facts": {
     "type": "saloon",
-    "levels": "hero.glb: 46089 triangles; mid.glb: 9662 triangles; far.glb: 1417 triangles",
+    "levels": "hero.glb: 46077 triangles; mid.glb: 8058 triangles; far.glb: 1417 triangles",
     "triangles": 54342
    },
    "tags": [
@@ -201,6 +307,59 @@
    "preview3d": true,
    "description": "A car modelled in Blender from code (tools/blender/cars/), registered as vehicle type 'saloon' by loadVehicleModel (src/world/VehicleModel.js): from then on createCarVisual('saloon') drives it as the player's car (wheels that steer and roll, head / tail / brake / reverse lamps, setColor, visual.spec for VehicleController) and a traffic mix ({ saloon: share }) draws its far level instanced and its mid and hero levels in the near rings. Faces -Z, origin on the ground at the middle of the body's length, like every engine vehicle. samples/dev/vehicles.html shows it on a turntable.",
    "snippet": "import { loadVehicleModel, createCarVisual } from '@vibe/engine/world';\nawait loadVehicleModel('saloon', { base: import.meta.env.BASE_URL + 'vehicles/' });   // hero.glb, mid.glb, far.glb\nconst visual = createCarVisual('saloon', { color: 0x1f3f7c });\nscene.add(visual.root);\nvisual.update(0, null, { darkness: 0 });",
+   "preview": {
+    "az": 140,
+    "el": 16
+   }
+  },
+  {
+   "id": "vehicle-model-van-shuttle",
+   "name": "Shuttle van with side windows (Blender; liveries)",
+   "category": "vehicle",
+   "categoryLabel": "Vehicle",
+   "kind": "file",
+   "scope": "demo",
+   "demo": null,
+   "where": {
+    "files": [
+     "samples/public/vehicles/van-shuttle/hero.glb",
+     "samples/public/vehicles/van-shuttle/mid.glb",
+     "samples/public/vehicles/van-shuttle/far.glb"
+    ]
+   },
+   "usedBy": [
+    "nyc-night",
+    "miami-drive"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": {
+    "source": "made for this repository",
+    "author": "the repository",
+    "licence": "MIT (the repository licence)",
+    "url": "https://github.com/BrandeisPatrick/web-engine",
+    "creditsFile": "samples/public/vehicles/CREDITS.md"
+   },
+   "bytes": 711172,
+   "facts": {
+    "type": "van-shuttle",
+    "levels": "hero.glb: 44556 triangles; mid.glb: 8339 triangles; far.glb: 1446 triangles",
+    "triangles": 50968
+   },
+   "tags": [
+    "car",
+    "glb",
+    "blender",
+    "drivable",
+    "traffic",
+    "lod",
+    "player"
+   ],
+   "thumb": "catalog/thumbs/vehicle-model-van-shuttle.jpg",
+   "preview3d": true,
+   "description": "A car modelled in Blender from code (tools/blender/cars/), registered as vehicle type 'van-shuttle' by loadVehicleModel (src/world/VehicleModel.js): from then on createCarVisual('van-shuttle') drives it as the player's car (wheels that steer and roll, head / tail / brake / reverse lamps, setColor, visual.spec for VehicleController) and a traffic mix ({ van-shuttle: share }) draws its far level instanced and its mid and hero levels in the near rings. Faces -Z, origin on the ground at the middle of the body's length, like every engine vehicle. samples/dev/vehicles.html shows it on a turntable. A van: its side panels and rear doors (material `Livery`) wear one of the invented liveries in src/world/Liveries.js that fit it (traffic picks one per van; createCarVisual('van-shuttle', { livery: id })); vehicles.html?lineup=1 lines them up.",
+   "snippet": "import { loadVehicleModel, createCarVisual } from '@vibe/engine/world';\nawait loadVehicleModel('van-shuttle', { base: import.meta.env.BASE_URL + 'vehicles/' });   // hero.glb, mid.glb, far.glb\nconst visual = createCarVisual('van-shuttle', { color: 0x1f3f7c });\nscene.add(visual.root);\nvisual.update(0, null, { darkness: 0 });",
    "preview": {
     "az": 140,
     "el": 16

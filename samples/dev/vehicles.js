@@ -3,10 +3,13 @@
 // mid level). Every Blender car in the catalogue (VehicleModel.js, entries with facts.type) is loaded first and listed.
 // URL: ?type=sedan&time=dusk|noon|night|golden&view=rear34|front34|side|tail|wheel|rearwin|front&cmp=1&paint=hex
 //      &brake=1&spin=1&gb=1 (G-buffer + TAA path) &shot=1 (hide the UI). window.__veh.set({...}) -> Promise (after frames).
+// Line-up of the van liveries (Liveries.js): ?lineup=1 every van body in a row of different liveries, the vans turned
+// left side / right side / rear to the camera in turn; &body=<type> one body with all its liveries, &face=left|right|rear
+// all turned the same way, &lod=mid|far the lower levels (far: each livery's average colour), &cols=n per row.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Atmosphere, PostFX } from '@vibe/engine/render';
-import { makeVehicleGeometry, makeVehicleParts, createVehicleMaterial, pickVehicleColor, loadVehicleModel, VEHICLE_SPECS, VEHICLE_TYPES } from '@vibe/engine/world';
+import { makeVehicleGeometry, makeVehicleParts, createVehicleMaterial, pickVehicleColor, loadVehicleModel, VEHICLE_SPECS, VEHICLE_TYPES, LIVERIES, LIVERY_BODIES, liveryColor } from '@vibe/engine/world';
 
 const BASE = import.meta.env.BASE_URL;
 const catalog = await fetch(`${BASE}catalog/catalog.json`).then((r) => r.json()).catch(() => ({ entries: [] }));
@@ -139,7 +142,28 @@ $('brake').onchange = (e) => window.__veh.set({ brake: e.target.checked });
 $('paint').onchange = (e) => window.__veh.set({ paint: e.target.value });
 $('spin').onchange = (e) => { state.spin = e.target.checked; };
 
-build(); setTime(); applyView(); syncUI();
+function lineup() { // rows of vans, one livery each (see the header)
+  const bodies = q.get('body') ? [q.get('body')] : LIVERY_BODIES.filter((t) => VEHICLE_SPECS[t]);
+  const face = q.get('face'), lod = q.get('lod') || 'hd', cols = +q.get('cols') || (q.get('body') ? 4 : 6);
+  const YAW = { left: Math.PI / 2, right: -Math.PI / 2, rear: 0 }, items = [];
+  for (const t of bodies) {
+    const fits = LIVERIES.filter((l) => l.fits.includes(t) && (q.get('body') || !l.plain)).slice(0, q.get('body') ? 99 : cols); // (the overview: companies)
+    fits.forEach((l, i) => items.push({ t, l, f: face || ['left', 'right', 'rear'][i % 3], row: q.get('body') ? Math.floor(i / cols) : bodies.indexOf(t), col: q.get('body') ? i % cols : i }));
+  }
+  const DX = 6.9, DZ = 11;
+  let maxCol = 0, maxRow = 0;
+  for (const it of items) {
+    const g = lod === 'far' ? makeVehicleGeometry(it.t) : makeVehicleGeometry(it.t, { lod });
+    const m = instanced(g, lod === 'hd' ? [mat, glassMat] : lod === 'mid' ? mat : matLow, liveryColor(it.t, it.l));
+    m.position.set(it.col * DX, 0, -it.row * DZ); m.rotation.y = YAW[it.f];
+    group.add(m); maxCol = Math.max(maxCol, it.col); maxRow = Math.max(maxRow, it.row);
+  }
+  const w = maxCol * DX + 7, cx = maxCol * DX / 2, d = Math.max(w / 2 / Math.tan(camera.fov * Math.PI / 360) / camera.aspect, 12) * 1.08;
+  camera.position.set(cx, 2.2 + d * 0.32 + maxRow * 3.4, d + 3); controls.target.set(cx, 1.1 + maxRow * 1.6, -maxRow * DZ * 0.5);
+  window.__veh.info = { lineup: items.map((it) => `${it.t}:${it.l.id}:${it.f}`) };
+}
+if (q.get('lineup')) lineup(); else build();
+setTime(); applyView(); syncUI();
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight); postfx.setSize(innerWidth, innerHeight, renderer.getPixelRatio());
@@ -156,7 +180,7 @@ renderer.setAnimationLoop(() => {
   postfx.render(dt);
   frames++;
   if (frames === 20) window.__veh.ready = true;
-  if (frames % 20 === 0 && window.__veh.info) {
+  if (frames % 20 === 0 && window.__veh.info && window.__veh.info.type) { // (not in the line-up)
     const i = window.__veh.info;
     $('stats').textContent = `${i.type}: HD ${i.tris} tris (glass ${i.glassTris}), built in ${i.buildMs.toFixed(1)} ms; LOD 0 ${i.lod0} tris\ndarkness ${atmo.darkness.toFixed(2)}  draw calls ${renderer.info.render.calls}`;
   }

@@ -15,7 +15,7 @@ export { makeAsphaltTexture, makePavingTexture, makeGroundTexture, makeGrassText
 // Each layer = 4 bays x 4 floors, 512 px (128 px per bay / floor). Texture row 0 is the BOTTOM.
 // Walls themselves come from the PBR array below; these layers only describe the openings:
 // albedo: sRGB colour of trims / frames. data: R = 0 wall (PBR) | 128 trim (layer albedo) | 255 window glass,
-//                                           G = roughness, B = metalness.
+//                                           G = roughness, B = metalness, A = 255 glass (its mips: the glass's share).
 // WIN_RECTS gives the window openings of each layer in cell fractions [x0, x1, y0, y1] (y from the bottom of
 // the floor) so buildings.js can cut real recessed openings that line up with the drawn frames.
 export const FACADE = {
@@ -151,6 +151,7 @@ export function makeFacadeTextures(renderer) {
       alb.set(ia.subarray(src, src + rowB), dst);
       dat.set(id.subarray(src, src + rowB), dst);
     }
+    for (let i = base + 3; i < base + CS * CS * 4; i += 4) dat[i] = dat[i - 3] > 191 ? 255 : 0; // a = glass: its mips are the glass's share
   }
   return { albedo: arrayTex(alb, CS, LAYERS, true, renderer), data: arrayTex(dat, CS, LAYERS, false, renderer), layers: LAYERS };
 }
