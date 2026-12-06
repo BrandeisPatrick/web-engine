@@ -32,10 +32,15 @@
 // Shrubs in pots are a few lumpy clumps (blob), not clipped stacks. afterProps quietens the `miami` plugin's neon (no
 // cornice tubes, warm sign letters, dimmer warm light; ?neon=1 keeps the old look).
 // Colliders for the claimed footprints are registered here (MapWorld skips claimed ones).
+// Load: beforeBuildings claims the footprints and hands the L0 / far / L1 tiles to up to four Web Workers
+// (buildings.worker.js runs buildTiles, the code the main thread falls back to, on the same data: the geometry is
+// byte-identical); the load goes on meanwhile and the meshes join the group in the in-thread order when they come back
+// (a core loadJob, which engine.warmUp waits for). ?bldworkers=0 builds them on the main thread.
 import * as THREE from 'three';
-import { GeoBuf, NullBuf, BuildingBuilder, MODE, enc, PBR, FACADE, WIN_RECTS, tintBytes, insetRing, RBIT, signedArea, pointInRing, localizeMeshOrigin } from '@vibe/engine/world';
+import { MapWorld, GeoBuf, NullBuf, BuildingBuilder, MODE, enc, PBR, FACADE, WIN_RECTS, tintBytes, insetRing, RBIT, signedArea, pointInRing, localizeMeshOrigin } from '@vibe/engine/world';
 import { polygonToBoxes } from '@vibe/engine/physics';
 import { releaseStaticGeometry } from '@vibe/engine/render';
+import { loadJob } from '@vibe/engine/core';
 import { miamiFacadeMaterials, signAtlas, CL } from './building-materials.js';
 import { NEON_NAMES } from './world.js';
 
@@ -272,7 +277,7 @@ export function miamiBuildingsPlugin(o = {}) {
         else if (h < 8.5 && fp.area < 1800 && (/commercial|retail/.test(t) || r() < 0.55)) kind = 'shop';
         else if (h < 30 && (dDeco < 90 || (h < 16 && r() < 0.55))) kind = 'deco';
         else kind = 'mimo';
-        const B = { i, b, fp, kind, seed, h, dDeco, dOcean, pitched, onOcean: kind !== 'raised' && kind !== 'house' && dOcean < 70 && h <= 40 && h >= 6 };
+        const B = { fp, kind, seed, h, dDeco, dOcean, pitched, onOcean: kind !== 'raised' && kind !== 'house' && dOcean < 70 && h <= 40 && h >= 6 };
         // colours: most white / cream / sand, a share in pastels; never the same as a neighbour
         const pastelShare = kind === 'deco' ? (dDeco < 60 ? 0.48 : 0.3) : kind === 'shop' ? 0.35 : kind === 'mimo' ? 0.16 : 0.04;
         const gx = Math.floor(fp.c[0] / 30), gz = Math.floor(fp.c[1] / 30);
@@ -319,6 +324,19 @@ export function miamiBuildingsPlugin(o = {}) {
       }
       P.stats.claimed = P.list.length;
       P.stats.kinds = P.list.reduce((a, B) => { a[B.kind] = (a[B.kind] || 0) + 1; return a; }, {});
+      // tiles: L0 / far per 240 m, L1 per 120 m (each L1 tile inside one L0 tile, T0 = 2 x T1)
+      const tiles0 = new Map(), tiles1 = new Map();
+      for (const B of P.list) {
+        const [cx, cz] = B.fp.c;
+        const k0 = `${Math.floor(cx / T0)},${Math.floor(cz / T0)}`, k1 = `${Math.floor(cx / T1)},${Math.floor(cz / T1)}`;
+        if (!tiles0.has(k0)) tiles0.set(k0, { list: [], bb: bbox() });
+        if (!tiles1.has(k1)) tiles1.set(k1, { list: [], bb: bbox(), up: tiles0.get(k0), near: null });
+        tiles0.get(k0).list.push(B); tiles1.get(k1).list.push(B);
+        for (const p of B.fp.outer) { grow(tiles0.get(k0).bb, p); grow(tiles1.get(k1).bb, p); }
+      }
+      P.tiles0 = [...tiles0.values()]; P.tiles1 = [...tiles1.values()];
+      P.groundAt = (x, z) => world._groundAt(x, z);
+      P.jobs = startJobs(P, world);
       return null;
     },
     afterBuildings(ctx) {
@@ -327,57 +345,38 @@ export function miamiBuildingsPlugin(o = {}) {
       P.world = world;
       P.mats = miamiFacadeMaterials(world, { weather: !MOB });
       P.atlas = signAtlas();
-      P.signList = [];
-      P.helper = new BuildingBuilder(world.bounds, { grid: false });
+      P.helper = new BuildingBuilder(world.bounds, { grid: false }); // the L2 builds in update()
       // colliders (MapWorld skips claimed footprints)
       for (const B of P.list) {
         const fp = B.fp, y0 = fp.base + (fp.mh > 0 ? fp.mh : -1);
         for (const bx of polygonToBoxes(fp.outer, fp.holes)) ctx.colliders.add(bx[0], y0, bx[2], fp.base + fp.h, bx[1], bx[3], 1);
       }
-      // tiles
-      const tiles0 = new Map(), tiles1 = new Map();
-      for (const B of P.list) {
-        const [cx, cz] = B.fp.c;
-        const k0 = `${Math.floor(cx / T0)},${Math.floor(cz / T0)}`, k1 = `${Math.floor(cx / T1)},${Math.floor(cz / T1)}`;
-        if (!tiles0.has(k0)) tiles0.set(k0, { list: [], bb: bbox() });
-        if (!tiles1.has(k1)) tiles1.set(k1, { list: [], bb: bbox() });
-        tiles0.get(k0).list.push(B); tiles1.get(k1).list.push(B);
-        for (const p of B.fp.outer) { grow(tiles0.get(k0).bb, p); grow(tiles1.get(k1).bb, p); }
-      }
-      let tris0 = 0, tris1 = 0, trisF = 0;
-      for (const t of tiles0.values()) {
-        const b0 = new GeoBuf(8192), nul = new NullBuf();
-        for (const B of t.list) { const k0 = b0.ni; P.collect = true; buildOne(P, B, [b0, nul, nul]); P.collect = false; const bk = (P.stats.byKind = P.stats.byKind || {}); bk[B.kind] = (bk[B.kind] || 0) + (b0.ni - k0) / 3; }
-        t.mesh = finish(b0, P.mats, 'buildings-miami', true);
-        tris0 += b0.tris;
-        if (t.mesh) { P.group.add(t.mesh); t.mesh.visible = false; }
-        // the far version (deco / mimo as parallax shells; towers and shops as near)
-        const bf = new GeoBuf(4096);
-        for (const B of t.list) buildOne(P, B, [bf, nul, nul], true);
-        t.far = finish(bf, P.mats, 'buildings-miami-far', true);
-        trisF += bf.tris;
-        if (t.far) { P.group.add(t.far); t.far.visible = false; }
-        P.tiles0.push(t);
-      }
-      for (const t of tiles1.values()) {
-        const b1 = new GeoBuf(4096), nul = new NullBuf();
-        for (const B of t.list) { const k0 = b1.ni; buildOne(P, B, [nul, b1, nul]); const bk = (P.stats.byKind1 = P.stats.byKind1 || {}); bk[B.kind] = (bk[B.kind] || 0) + (b1.ni - k0) / 3; }
-        t.mesh = finish(b1, P.mats, 'buildings-miami-l1', true);
-        tris1 += b1.tris;
-        if (t.mesh) { P.group.add(t.mesh); t.mesh.visible = false; }
-        t.near = null;
-        P.tiles1.push(t);
-      }
-      // upload every tile now (into a 1 x 1 target, nothing on screen): the GPU buffers are then made and the CPU
-      // arrays dropped (releaseStaticGeometry in finish()); a tile left unseen would keep its arrays on the heap
-      if (P.atlas && P.signList.length) { const sm = signMesh(P.signList, P.atlas); if (sm) P.group.add(sm); P.stats.signs = P.signList.length; }
-      P.signList = null;
-      uploadAll(ctx.renderer, P.group);
-      P.stats.tiles = [P.tiles0.length, P.tiles1.length];
-      P.stats.tris = { l0: tris0, l1: tris1, far: trisF };
-      P.stats.ms = Math.round(performance.now() - t0);
+      let mainMs = performance.now() - t0;
+      // the tile geometry comes from the workers (startJobs) while the load goes on (a core loadJob: warmUp waits for it).
+      // The meshes join the group in the order the in-thread build made them (tile by tile: L0, far; then L1; signs)
+      const meshes = (r) => {
+        const t = performance.now();
+        r.t0.forEach((x, j) => { const t = P.tiles0[r.i0[j]]; t.res = x; t.mesh = finish(x.b0, P.mats, 'buildings-miami', true); t.far = finish(x.bf, P.mats, 'buildings-miami-far', true); });
+        r.t1.forEach((x, j) => { const t = P.tiles1[r.i1[j]]; t.res = x; t.mesh = finish(x.b1, P.mats, 'buildings-miami-l1', true); });
+        mainMs += performance.now() - t;
+      };
+      loadJob(Promise.all(P.jobs.map((j) => j.then(meshes))).then(() => {
+        const t = performance.now(), S = P.stats, sum = (a, k) => a.reduce((s, x) => s + x.res[k], 0), signs = [];
+        S.byKind = {}; S.byKind1 = {};
+        for (const T of P.tiles0) { for (const m of [T.mesh, T.far]) if (m) { P.group.add(m); m.visible = false; } for (const k in T.res.byKind) S.byKind[k] = (S.byKind[k] || 0) + T.res.byKind[k]; signs.push(...T.res.signs); }
+        for (const T of P.tiles1) { if (T.mesh) { P.group.add(T.mesh); T.mesh.visible = false; } for (const k in T.res.byKind) S.byKind1[k] = (S.byKind1[k] || 0) + T.res.byKind[k]; }
+        if (P.atlas && signs.length) { const sm = signMesh(signs, P.atlas); if (sm) P.group.add(sm); S.signs = signs.length; }
+        // upload every tile now (into a 1 x 1 target, nothing on screen): the GPU buffers are then made and the CPU
+        // arrays dropped (releaseStaticGeometry in finish()); a tile left unseen would keep its arrays on the heap
+        uploadAll(ctx.renderer, P.group);
+        S.tiles = [P.tiles0.length, P.tiles1.length];
+        S.tris = { l0: sum(P.tiles0, 't0'), l1: sum(P.tiles1, 't1'), far: sum(P.tiles0, 'tf') };
+        for (const T of [...P.tiles0, ...P.tiles1]) T.res = null;
+        S.ms = Math.round(mainMs + performance.now() - t); S.wallMs = Math.round(performance.now() - t0); S.in = P.jobs.where;
+        P.jobs = null; // the resolved jobs hold the geometry arrays (the GPU has them now)
+        console.info('[miami] buildings', JSON.stringify(S));
+      }));
       P.group.name = 'miami-buildings';
-      console.info('[miami] buildings', JSON.stringify(P.stats));
       return P.group;
     },
     // after the `miami` plugin's afterProps (it comes first in the plugin list): take its neon down to what a quiet
@@ -476,6 +475,76 @@ function uploadAll(renderer, group) {
   rt.dispose();
 }
 
+// ------------------------------------------------------------------ the tiles' geometry, in workers
+/**
+ * Build tiles off the main thread: a few module workers (buildings.worker.js), the L0 tiles shared out by building
+ * count, each L1 tile with the L0 tile it lies in. Returns one promise per job of { i0, i1, t0, t1 } (buildTiles);
+ * P.jobs.where says 'workers' or 'main'. Without Worker, or when a worker fails or does not answer in 20 s, that job
+ * runs on the main thread: buildTiles is the same code on the same data either way (world.groundData() gives the
+ * worker the ground), so the geometry is byte-identical.
+ */
+function startJobs(P, world) {
+  const n = typeof Worker === 'undefined' || /[?&]bldworkers=0/.test((globalThis.location && globalThis.location.search) || '') ? 0
+    : Math.max(1, Math.min(4, ((globalThis.navigator && navigator.hardwareConcurrency) || 4) - 2));
+  const K = Math.max(1, n), jobs = Array.from({ length: K }, () => ({ i0: [], i1: [], load: 0 }));
+  const order = P.tiles0.map((t, i) => i).sort((a, b) => P.tiles0[b].list.length - P.tiles0[a].list.length || a - b);
+  for (const i of order) { const j = jobs.reduce((m, x) => (x.load < m.load ? x : m)); j.i0.push(i); j.load += P.tiles0[i].list.length; }
+  const of = new Map(); jobs.forEach((j) => j.i0.forEach((i) => of.set(P.tiles0[i], j)));
+  P.tiles1.forEach((t, i) => of.get(t.up).i1.push(i));
+  const spec = (j) => ({ lite: P.lite, bounds: world.bounds, t0: j.i0.map((i) => P.tiles0[i].list), t1: j.i1.map((i) => P.tiles1[i].list) });
+  const inThread = (j) => ({ i0: j.i0, i1: j.i1, ...buildTiles(spec(j), P.groundAt) });
+  let where = n ? 'workers' : 'main';
+  const out = jobs.map((j) => {
+    if (!n) return Promise.resolve().then(() => inThread(j));
+    return new Promise((resolve) => {
+      let w = null, timer = 0, done = false;
+      const end = (r) => { if (done) return; done = true; clearTimeout(timer); if (w) w.terminate(); resolve(r); };
+      const fallback = (why) => { if (done) return; console.warn(`[miami] building worker ${why}: built on the main thread`); where = 'main'; end(inThread(j)); };
+      try {
+        w = new Worker(new URL('./buildings.worker.js', import.meta.url), { type: 'module' });
+        w.onmessage = (e) => (e.data.error ? fallback(`failed (${e.data.error})`) : end({ i0: j.i0, i1: j.i1, ...unpack(e.data) }));
+        w.onerror = (e) => { e.preventDefault(); fallback(`failed (${e.message})`); };
+        timer = setTimeout(() => fallback('timed out'), 20000);
+        w.postMessage({ ...spec(j), ground: world.groundData() });
+      } catch (e) { fallback(`unavailable (${e.message})`); }
+    });
+  });
+  Object.defineProperty(out, 'where', { get: () => where });
+  return out;
+}
+
+/**
+ * The geometry of tiles: per L0 tile (lists of buildings) its L0 and far GeoBufs, sign boards and triangles by kind;
+ * per L1 tile its L1 GeoBuf. The worker's entry (`groundAt` from spec.ground there) and the main thread's fallback.
+ */
+export function buildTiles(spec, groundAt = MapWorld.groundQuery(spec.ground)) {
+  const P = { lite: spec.lite, helper: new BuildingBuilder(spec.bounds, { grid: false }), groundAt, collect: false, signList: null }, nul = new NullBuf();
+  const t0 = spec.t0.map((list) => {
+    const b0 = new GeoBuf(8192), byKind = {};
+    P.signList = [];
+    for (const B of list) { const k0 = b0.ni; P.collect = true; buildOne(P, B, [b0, nul, nul]); P.collect = false; byKind[B.kind] = (byKind[B.kind] || 0) + (b0.ni - k0) / 3; }
+    // the far version (deco / mimo as parallax shells; towers and shops as near)
+    const bf = new GeoBuf(4096);
+    for (const B of list) buildOne(P, B, [bf, nul, nul], true);
+    return { b0, bf, signs: P.signList, byKind, t0: b0.tris, tf: bf.tris };
+  });
+  const t1 = spec.t1.map((list) => {
+    const b1 = new GeoBuf(4096), byKind = {};
+    for (const B of list) { const k0 = b1.ni; buildOne(P, B, [nul, b1, nul]); byKind[B.kind] = (byKind[B.kind] || 0) + (b1.ni - k0) / 3; }
+    return { b1, byKind, t1: b1.tris };
+  });
+  return { t0, t1 };
+}
+const packBuf = (b) => (b.n ? b.pack() : null);
+/** buildTiles' result as transferable data (the worker's side), and back (unpack). */
+export function packTiles(r) {
+  const out = { t0: r.t0.map((x) => ({ ...x, b0: packBuf(x.b0), bf: packBuf(x.bf) })), t1: r.t1.map((x) => ({ ...x, b1: packBuf(x.b1) })) }, transfer = [];
+  for (const x of [...out.t0, ...out.t1]) for (const b of [x.b0, x.bf, x.b1]) if (b) for (const k of ['pos', 'nor', 'fuv', 'info', 'tint', 'wu', 'gy', 'idx']) transfer.push(b[k].buffer);
+  return { out, transfer };
+}
+const unBuf = (b) => (b ? GeoBuf.from(b) : new GeoBuf(1));
+function unpack(d) { return { t0: d.t0.map((x) => ({ ...x, b0: unBuf(x.b0), bf: unBuf(x.bf) })), t1: d.t1.map((x) => ({ ...x, b1: unBuf(x.b1) })) }; }
+
 function finish(buf, mats, name, cast) {
   if (!buf.n) return null;
   const m = buf.build(mats, name);
@@ -514,7 +583,7 @@ function buildOne(P, B, bufs, far = false) {
   const seed = (B.seed % 997) / 997;
   const fp = B.fp, base = fp.base, H = fp.h, kind = B.kind;
   const S = {
-    B, r, seed, base, bufs, P, groundAt: P.world ? (x, z) => P.world._groundAt(x, z) : () => base,
+    B, r, seed, base, bufs, P, groundAt: P.groundAt || (() => base),
     body: tb(B.body), bodyDark: tb(B.body, 0.84), bodyShade: tb(B.body, 0.72), bodyStreak: tb(B.body, 0.86),
     trim: tb(B.pastel ? WHITES[3] : WHITES[Math.floor(r() * 3)]),
     accent: tb(B.pastel ? B.body.map((c) => c * 0.82) : pick(ACCENTS, r())),

@@ -680,17 +680,25 @@ export class GeoBuf {
   }
   lift(start, dy) { if (!dy) return; const P = this.pos; for (let i = start; i < this.n; i++) P[i * 3 + 1] += dy; }
   get tris() { return this.ni / 3; }
+  /** The filled part as plain trimmed arrays (to post from a Worker, the buffers transferred); GeoBuf.from(p) takes it back. */
+  pack() {
+    const n = this.n;
+    return { n, ni: this.ni, pos: this.pos.slice(0, n * 3), nor: this.nor.slice(0, n * 3), fuv: this.fuv.slice(0, n * 2), info: this.info.slice(0, n * 4),
+      tint: this.tint.slice(0, n * 3), wu: this.wu.slice(0, n), gy: this.gy.slice(0, n * 2), idx: this.idx.slice(0, this.ni) };
+  }
+  static from(p) { return Object.assign(Object.create(GeoBuf.prototype), p, { wall: null, vcap: p.n, icap: p.ni }); }
   geometry() {
     if (!this.n) return null;
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(this.pos.slice(0, this.n * 3), 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(this.nor.slice(0, this.n * 3), 3, true));
-    g.setAttribute('aFuv', new THREE.BufferAttribute(this.fuv.slice(0, this.n * 2), 2));
-    g.setAttribute('aInfo', new THREE.BufferAttribute(this.info.slice(0, this.n * 4), 4, false));
-    g.setAttribute('aTint', new THREE.BufferAttribute(this.tint.slice(0, this.n * 3), 3, true));
-    g.setAttribute('aWu', new THREE.BufferAttribute(this.wu.slice(0, this.n), 1));
-    g.setAttribute('aGy', new THREE.BufferAttribute(this.gy.slice(0, this.n * 2), 2, false));
-    g.setIndex(new THREE.BufferAttribute(this.idx.slice(0, this.ni), 1));
+    const g = new THREE.BufferGeometry(), n = this.n;
+    const cut = (a, k) => (a.length === k ? a : a.slice(0, k)); // trimmed arrays (pack()ed in a worker) are taken as they are
+    g.setAttribute('position', new THREE.BufferAttribute(cut(this.pos, n * 3), 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(cut(this.nor, n * 3), 3, true));
+    g.setAttribute('aFuv', new THREE.BufferAttribute(cut(this.fuv, n * 2), 2));
+    g.setAttribute('aInfo', new THREE.BufferAttribute(cut(this.info, n * 4), 4, false));
+    g.setAttribute('aTint', new THREE.BufferAttribute(cut(this.tint, n * 3), 3, true));
+    g.setAttribute('aWu', new THREE.BufferAttribute(cut(this.wu, n), 1));
+    g.setAttribute('aGy', new THREE.BufferAttribute(cut(this.gy, n * 2), 2, false));
+    g.setIndex(new THREE.BufferAttribute(cut(this.idx, this.ni), 1));
     g.computeBoundingSphere(); g.computeBoundingBox();
     return g;
   }

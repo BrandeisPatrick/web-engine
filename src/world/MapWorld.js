@@ -19,6 +19,8 @@
 // registered right after: edit merged geometry here), afterProps (street furniture exists, traffic comes next).
 // clearZones() -> [{ x, z, r }] (bake frame) keeps the low-detail filler lots off those sites; chunk(world) ->
 // [{ mesh, cell }] extra meshes tiled by the final MeshChunker pass. update runs after the props, before traffic.
+// A plugin may build in Web Workers while the load goes on (core loadJob: warmUp waits for it); world.groundData() /
+// MapWorld.groundQuery(data) give such a worker the world's _groundAt.
 // Streaming (default with a renderer; `streaming: false` / ?nostream=1 = everything at load): building geometry is
 // built per tile around the camera by a TileStreamer (world.streamer, world.buildingTiles); colliders stay global.
 // Phase hooks then see only the tiles built at load (within streaming.spawnRadius of the spawn, plus pinned ones):
@@ -53,6 +55,9 @@ import { Waterfront, createGroundMaterial } from './Shore.js';
 import { replaceWithChunks, localizeMeshOrigin } from './MeshChunker.js';
 
 export const DEFAULT_WATER_LEVEL = -0.6;
+// a land / pier ring for isLand(); big rings (coastlines) get an exact row index: isLand() outside the raster (filler
+// ring, outer land) is hot at load
+const landPoly = (r) => ({ ring: r, bb: ringBounds(r), idx: r.length > 48 ? new RingIndex(r) : null });
 /** Asphalt ribbons are drawn this far above the ground mesh (RoadNetwork yBase); the physics ground follows. */
 export const ROAD_LIFT = 0.05;
 /** Sidewalk slabs / kerb tops above the ground mesh (RoadNetwork sidewalkStrip yTop). */
@@ -565,11 +570,9 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
     this.raster = new Raster(b.minX - m, b.minZ - m, b.maxX + m, b.maxZ + m, 1);
     const d = this.data;
     this.landPolys = [];
-    // big rings (coastlines) get an exact row index: isLand() outside the raster (filler ring, outer land) is hot at load
-    const poly = (r) => ({ ring: r, bb: ringBounds(r), idx: r.length > 48 ? new RingIndex(r) : null });
-    for (const L of d.land) { const r = sanitizeRing(L && L.p); if (r) this.landPolys.push(poly(r)); }
+    for (const L of d.land) { const r = sanitizeRing(L && L.p); if (r) this.landPolys.push(landPoly(r)); }
     this.pierPolys = [];
-    for (const L of d.piers) { const r = sanitizeRing(L && L.p); if (r) this.pierPolys.push(poly(r)); }
+    for (const L of d.piers) { const r = sanitizeRing(L && L.p); if (r) this.pierPolys.push(landPoly(r)); }
     if (this.landPolys.length) {
       this.raster.data.fill(RBIT.WATER);
       for (const L of this.landPolys) this.raster.fillPolygon([L.ring], RBIT.WATER, 'clear');
@@ -615,6 +618,23 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
 
   /** Ground surface height (no road offset / decks); the water level over the water. */
   _groundAt(x, z) { return this.isLand(x, z) ? this.terrain.heightAt(x, z) : this.waterLevel; }
+
+  /** What _groundAt reads (land / pier rings, the raster, the ground lattice), as plain data a Worker can receive. */
+  groundData() {
+    const r = this.raster;
+    return { land: this.landPolys.map((L) => L.ring), piers: this.pierPolys.map((L) => L.ring), water: this.waterLevel,
+      raster: r && { minX: r.minX, minZ: r.minZ, res: r.res, w: r.w, h: r.h, data: r.data }, levels: this.surface.levels, minHeight: this.surface.minHeight };
+  }
+
+  /** groundData() -> (x, z) => the same height as that world's _groundAt (the same code on the same data; in a Worker). */
+  static groundQuery(d) {
+    const w = Object.create(MapWorld.prototype);
+    w.landPolys = d.land.map(landPoly); w.pierPolys = d.piers.map(landPoly); w.waterLevel = d.water;
+    w.raster = d.raster && Object.assign(Object.create(Raster.prototype), d.raster);
+    w.terrain = new Terrain();
+    w.terrain.attachSurface(Object.assign(Object.create(GroundSurface.prototype), { levels: d.levels, minHeight: d.minHeight }));
+    return (x, z) => w._groundAt(x, z);
+  }
 
   _buildGroundAndWater() {
     const G = new SolidBuf(6);

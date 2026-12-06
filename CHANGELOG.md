@@ -1,6 +1,15 @@
 # Changelog
 
 ## Unreleased
+- Miami's buildings are built in Web Workers. The plugin (`samples/miami-drive/buildings.js`) claims its footprints
+  on the main thread as before, then hands the tiles to up to four module workers (`buildings.worker.js`, the same
+  `buildTiles` code on the same data, the world's ground from the new `world.groundData()` / `MapWorld.groundQuery()`)
+  and the load goes on; the meshes join the group in the old order when the workers answer. The geometry is
+  byte-identical (the picture guard holds). Without `Worker`, with `?bldworkers=0`, or when a worker fails, a job runs
+  on the main thread. Main-thread time of the buildings falls from 1.60-1.67 s to 0.42-0.52 s and Miami is ready
+  about 0.9 s sooner (5.47-5.54 to 4.55-4.61 s on the dev server, three loads each). New in core: `loadJob(promise)`
+  registers load work running off the main thread, and `engine.warmUp()` waits for every registered job
+  (`loadJobsSettled()`) before it compiles. `GeoBuf.pack()` / `GeoBuf.from()` carry a filled buffer from a worker.
 - `engine.warmUp()` compiles every program the first frames use at once, under the loading screen. 12 dry frames
   record each draw (material, object, bound target, shadow and post passes) without issuing it, then one
   `renderer.compileAsync` per target, plus the whole scene under each target a scene pass draws into (objects off
