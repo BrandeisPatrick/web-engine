@@ -4,7 +4,7 @@
 //   - the bents: riveted built-up columns at the kerb lines of the street the L runs over (its centreline and half
 //     width from the road under the tracks; where none runs under, at the tracks' sides), a plate cross girder from
 //     column to column. A bent stands every 15 m, never in a cross street's carriageway, a junction or the river.
-//   - per track two plate girders, the tie deck and two rails, along the polyline.
+//   - per track two plate girders, the tie deck and two rails (not on phones), along the polyline.
 // Two draws: the columns (one InstancedMesh of one column) and everything above them (one merged mesh), one material:
 // dark painted steel with a canvas rivet / stiffener map (normal and roughness, metre UVs). The deck sits at a fixed
 // height over the street (rails 6.6 m up, 4 m clear under the cross girders), raised where a road deck below climbs
@@ -67,7 +67,7 @@ const STEEL = [1, 1, 1], RAIL = [1.7, 1.55, 1.4], TIES = [0.55, 0.5, 0.45], CAP 
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const norm = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
 
-export function buildEl({ world, physics, scene, renderer, colliders = true }) {
+export function buildEl({ world, physics, scene, renderer, colliders = true, rails = true }) {
   const off = world.offset, data = world.data;
   const tracks = (data.el || []).map((t) => ({ p: t.p.map(([x, z]) => [x - off.x, z - off.z]), m: !!t.m }));
   // the streets under it: drivable roads as segments [ax, az, bx, bz, hw]
@@ -103,7 +103,7 @@ export function buildEl({ world, physics, scene, renderer, colliders = true }) {
         const x = ax + dx * sm, z = az + dz * sm, y = railY(x, z, dx, dz);
         for (const o of [-0.78, 0.78]) B.box([x + side[0] * o, y - 0.38 - GIRDER / 2, z + side[2] * o], along, UP, side, l, GIRDER / 2, 0.16, STEEL); // plate girders
         B.box([x, y - 0.26, z], along, UP, side, l, 0.1, 1.35, TIES); // tie deck
-        for (const o of [-0.72, 0.72]) B.box([x + side[0] * o, y - 0.08, z + side[2] * o], along, UP, side, l, 0.08, 0.04, RAIL); // rails
+        if (rails) for (const o of [-0.72, 0.72]) B.box([x + side[0] * o, y - 0.08, z + side[2] * o], along, UP, side, l, 0.08, 0.04, RAIL); // rails
       }
     }
   }

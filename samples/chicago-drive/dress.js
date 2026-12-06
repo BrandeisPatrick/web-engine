@@ -64,8 +64,8 @@ export function chicagoStart({ world }) {
 }
 
 export async function dressChicago(game) {
-  const { world, scene, renderer, physics, flag } = game;
-  const el = flag('noel') ? null : buildEl({ world, physics, scene, renderer });
+  const { world, scene, renderer, physics, flag, desk } = game;
+  const el = flag('noel') ? null : buildEl({ world, physics, scene, renderer, rails: desk }); // phones: no rails (a third of its triangles)
   if (el) console.info('[chicago] L', el.stats);
   // the traffic's paint picks up the clear sky
   if (world.traffic && world.traffic.material) world.traffic.material.envMapIntensity = 1.4;

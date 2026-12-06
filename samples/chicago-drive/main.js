@@ -45,6 +45,7 @@ startCity({
   engine: { far: 3600, fov: 62 },
   // ---------------------------------------------------------------- the city
   map: { url: MAP_URL },
+  textures: () => ({ base: `${import.meta.env.BASE_URL}miami/textures-lite/` }), // no photo sets: every facade and ground layer procedural, nothing to download
   time: MORNING,
   world: chicagoWorld,
   models: ({ desk }) => (desk ? FLEET_TYPES : FLEET_CARS.map((c) => c.type)), // phones: only the drivable cars
