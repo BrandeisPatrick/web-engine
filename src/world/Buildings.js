@@ -627,6 +627,7 @@ export function enableFacadeDetail(mats, o = {}) {
 export class GeoBuf {
   constructor(cap = 1024) {
     this.n = 0; this.ni = 0; this.wall = null;
+    this.occ = null; // occluder walls (x0, z0, x1, z1, y0, y1) when a builder collects them (OcclusionCuller)
     this._alloc(cap, cap * 2);
   }
   _alloc(vc, ic) {
@@ -699,6 +700,7 @@ export class GeoBuf {
     if (!g) return null;
     const mesh = new THREE.Mesh(g, mats.facade);
     mesh.customDepthMaterial = mats.depth;
+    if (this.occ && this.occ.length) mesh.userData.occluders = new Float32Array(this.occ);
     mesh.castShadow = true; mesh.receiveShadow = true;
     mesh.matrixAutoUpdate = false; mesh.updateMatrix();
     mesh.name = name;
@@ -1128,6 +1130,7 @@ export class BuildingBuilder {
         const street = isOuter && !b.lod && f.L > 3 && this.isStreet(f.mx + f.ox * 4.5, f.mz + f.oz * 4.5);
         const seg = { f, street, ya, yb, isOuter };
         if (isOuter) segInfo.push(seg);
+        if (isOuter && B.occ) B.occ.push(a[0], a[1], e[0], e[1], base + yBot, base + Math.min(ya, yb)); // occluder: the whole wall
         const storeLayer = st.store && street && mh < 0.5 ? FACADE.STOREFRONT : -1;
         f.wallLo = storeLayer >= 0 ? { ...f.wall, ao: aoStore } : f.wall;
         const nb = f.L >= 0.6 * st.bayW ? Math.max(1, Math.round(f.L / st.bayW)) : f.L / st.bayW;
@@ -1826,7 +1829,7 @@ const POOL_MAX = 4, POOL_MAX_VERTS = 1 << 17;
 function takeGeoBuf(cap) {
   const b = _bufPool.pop();
   if (!b) return new GeoBuf(cap);
-  b.n = 0; b.ni = 0; b.wall = null;
+  b.n = 0; b.ni = 0; b.wall = null; b.occ = null;
   return b;
 }
 function releaseGeoBuf(b) { if (b instanceof GeoBuf && _bufPool.length < POOL_MAX && b.vcap <= POOL_MAX_VERTS) _bufPool.push(b); }
@@ -1860,6 +1863,7 @@ export class TileBuildingBuilder extends BuildingBuilder {
     super(region, { ...opts, grid: false, nearDetail: mode !== 'low' });
     this.mode = mode;
     this.tileBase = mode === 'near' ? new NullBuf() : takeGeoBuf(4096);
+    if (mode !== 'near') this.tileBase.occ = []; // the base mesh carries its buildings' walls (OcclusionCuller)
     this.tileCells = new Map();
     this.detailedIds = [];
   }

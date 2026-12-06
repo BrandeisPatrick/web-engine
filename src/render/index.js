@@ -64,7 +64,7 @@ export { InstancedPool } from './InstancedPool.js';
 // CPU copies of GPU data (opt-in, one-way): static geometry arrays and data / compressed texture pixels after upload
 export { releaseStaticGeometry, releaseTextureData, createMemoryTrim } from './Memory.js';
 export { LODGroup } from './LODGroup.js';
-export { ChunkCuller } from './Culling.js';
+export { ChunkCuller, OcclusionCuller } from './Culling.js';
 export { DecalTrail } from './Decals.js';
 // skid marks and tyre smoke from VehicleController's wheels[i].slideHeat (one DecalTrail + one ParticleSystem)
 export { TyreFx } from './TyreFx.js';
