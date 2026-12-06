@@ -441,12 +441,16 @@ async function boot() {
       hud.update(dt, car, streetName(car.object3d.position), atmo.hours);
     },
   }, 'hud');
-  // motion blur only when it shows (speed): the pass costs ~1.3 ms even when the frame is static
-  if (postfx && QS.postfx.motionBlur) {
-    const mb = typeof QS.postfx.motionBlur === 'object' ? QS.postfx.motionBlur.strength : QS.postfx.motionBlur;
-    let on = false;
-    postfx.set('motionBlur', 0); // off at rest (the pass costs ~1.4 ms at 2560x1440 even on a static frame)
-    engine.addSystem({ lateUpdate() { const want = car.vc.speed > 22; if (want !== on) { on = want; postfx.set('motionBlur', want ? mb : 0); } } }, 'motionblur');
+  // motion blur only when it shows (speed): the pass costs ~1.4 ms at 2560x1440 even on a static frame. The pass is
+  // kept and toggled (enabled), not removed: removing it frees its programs and targets, so each time the car passed
+  // 22 m/s they were made again in the middle of a frame (a 150-950 ms freeze). warmUp compiles it (warmStates).
+  const warmStates = [];
+  let mbKnob = false; // the bench knob 'postfx.motionBlur' > 0 keeps it on at rest
+  if (postfx && postfx.motionBlurPass) {
+    const mb = (on) => { const p = postfx.motionBlurPass; if (p && p.enabled !== on) p.enabled = on; }; // the pass a knob made, too
+    mb(false);
+    engine.addSystem({ lateUpdate() { mb(mbKnob || car.vc.speed > 22); } }, 'motionblur');
+    warmStates.push(() => { mb(true); return () => mb(false); });
   }
   // water refraction (the scene copy costs ~0.6-1 ms whenever the sea draws) only near the beach, with hysteresis
   if (postfx && QS.postfx.gbuffer && plugin.beachRows) {
@@ -480,7 +484,7 @@ async function boot() {
   memTrim.sweep();
   // the harness's live frames start renderFn's frame counters at a fixed phase and put them back afterwards
   const cadence = { get: () => [shadowFrame, probeFrame, casterT], set: (c) => { [shadowFrame, probeFrame, casterT] = c; } };
-  const harness = makeHarness({ engine, world, atmo, postfx, car, props, rig, placeCar, plugin, spawn, ramps, physics, extra, input, hud, hold, streets, QS, START, sky, roadside, nearPalms, cadence });
+  const harness = makeHarness({ engine, world, atmo, postfx, car, props, rig, placeCar, plugin, spawn, ramps, physics, extra, input, hud, hold, streets, QS, START, sky, roadside, nearPalms, cadence, holdBlur: (on) => { mbKnob = on; } });
   // a resumed loop after bench poses: TAA / volumetric jitter back on
   engine.addSystem({ lateUpdate() { if (hold.still && !harness.frozen) { hold.still = false; if (postfx && postfx.history) postfx.set('jitter', true); if (postfx && postfx.volumetric) { postfx.set('volumetric.jitter', true); postfx.set('volumetric.temporal', true); } } } }, 'unhold');
   window.__miami = { THREE, engine, world, atmo, postfx, car, props, rig, input, audio, hud, plugin, quality: Q, loadMs, physics, ramps, extra, resetToRoad, placeCar, streets };
@@ -490,7 +494,7 @@ async function boot() {
   loading.setProgress(1, 'Compiling shaders…');
   // bench: renderFn only (the poses' state stays as loaded), 12 frames (renderFn's every-2nd / 3rd / 4th-frame counters
   // end in the phase they started in, so the poses draw the same passes as without the warm-up)
-  const warm = await engine.warmUp(bp.enabled ? { systems: false, frames: 12 } : {});
+  const warm = await engine.warmUp(bp.enabled ? { systems: false, frames: 12, states: warmStates } : { states: warmStates });
   console.info(`[miami] ready in ${loadMs} ms (warm-up ${warm.ms} ms: compile ${warm.compileMs}, fence ${warm.fence}) · tier ${Q.tier} (${Q.source}, recommended ${Q.recommended}: ${Q.reason}) · car ${W.model.stats.triangles} tris · props ${props.bodies.length} · neon ${plugin.stats.signs} signs`);
   harness.setReady();
   engine.start();
@@ -543,7 +547,7 @@ function buildStreetIndex(roads) {
   return { nearest, at: (x, z) => { const r = nearest(x, z, 30); return r ? r.name : null; } };
 }
 
-function makeHarness({ engine, world, atmo, postfx, car, props, rig, placeCar, plugin, spawn, ramps, physics, extra, input, hud, hold, streets, QS, START, sky, roadside, nearPalms, cadence }) {
+function makeHarness({ engine, world, atmo, postfx, car, props, rig, placeCar, plugin, spawn, ramps, physics, extra, input, hud, hold, streets, QS, START, sky, roadside, nearPalms, cadence, holdBlur }) {
   const { camera } = engine;
   // the reference shot: on Ocean Drive, behind the car, looking along the street towards the glow
   const S = spawn.position, h0 = spawn.headingRad;
@@ -730,7 +734,7 @@ function makeHarness({ engine, world, atmo, postfx, car, props, rig, placeCar, p
       'postfx.ssr': { get: () => !!(postfx && postfx.ssr), set: (v) => { if (postfx && postfx.gbuffer) postfx.set('ssr', v ? QS.postfx.ssr || true : false); } },
       'postfx.ssr.denoise': { get: () => (postfx && postfx.ssr ? postfx.get('ssr.denoise') : 0), set: (v) => { if (postfx && postfx.ssr) postfx.set('ssr.denoise', +v); } },
       'postfx.volumetric': { get: () => !!(postfx && postfx.volumetric), set: (v) => { if (postfx) postfx.set('volumetric', v ? QS.postfx.volumetric || true : false); } },
-      'postfx.motionBlur': { get: () => (postfx ? postfx.motionBlur : 0), set: (v) => { if (postfx && postfx.gbuffer) postfx.set('motionBlur', v); } },
+      'postfx.motionBlur': { get: () => (postfx && postfx.motionBlurPass?.enabled ? postfx.motionBlur : 0), set: (v) => { if (postfx && postfx.gbuffer) { postfx.set('motionBlur', v); holdBlur(v > 0); } } },
       'postfx.ao': { get: () => !!(postfx && postfx.aoPass.enabled), set: (v) => { if (postfx) postfx.aoPass.enabled = !!v; } },
       'postfx.bloom': { get: () => !!(postfx && postfx.bloomPass.enabled), set: (v) => { if (postfx) postfx.bloomPass.enabled = !!v; } },
       'postfx.lut': { get: () => (postfx ? postfx.get('lut.strength') : 0), set: (v) => { if (postfx) postfx.set('lut.strength', +v); } },

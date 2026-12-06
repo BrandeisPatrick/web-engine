@@ -93,18 +93,24 @@ engine.start();
 
 ### Start-up, lost context, frame errors
 
-- `await engine.warmUp({ frames = 4, systems = true, timeout = 15000, compile = true })` before `engine.start()`,
+- `await engine.warmUp({ frames = 4, systems = true, timeout = 15000, compile = true, states = [] })` before `engine.start()`,
   while a loading screen still covers the page. The first draw of a material compiles its program (and on ANGLE's Metal
   backend, which every iOS browser uses, builds its pipeline), and textures and geometry upload on first use: without
   it the first live frame stalls (seconds on a phone) after the loading screen is gone, and the player sees a black
-  canvas under the HUD. warmUp waits one paint (a label set just before shows), runs `renderer.compileAsync(scene,
-  camera)` (non-blocking linking where `KHR_parallel_shader_compile` exists), draws `frames` warm frames with a task
+  canvas under the HUD. warmUp waits one paint (a label set just before shows), precompiles, draws `frames` warm frames with a task
   between them, then waits for a GPU fence by polling `clientWaitSync(sync, 0, 0)` on a timer (the page stays
   responsive). A warm frame is a frame on a paused clock: every enabled system's `earlyUpdate(0)`, `update(0, alpha)`,
   `lateUpdate(0, alpha)`, no fixed step, then `renderFn(scene, camera, 0)`; so the camera rig has placed the camera and
   a light pool has switched its lights on before the draw (a different light count is a different program for every
   lit material). `systems: false` draws `renderFn` only: the demos use it under `?bench=1`, where the poses' state must
-  stay as loaded. Resolves `{ frames, ms, compileMs, fence: 'signaled' | 'timeout' | 'none' | 'lost', lost }`; a lost
+  stay as loaded. The precompile compiles every program the frames will use at once, so the driver links them in
+  parallel off the main thread (`KHR_parallel_shader_compile`): 12 dry frames record each draw (material, object, the
+  bound target, the shadow and post passes) without issuing it, then one `renderer.compileAsync` per target, plus the
+  whole scene under each target a scene pass draws into, so objects off screen or hidden (every level of a model)
+  compile too. `states`: functions that switch on a state play reaches whose programs the default frame does not draw
+  (a pass that comes on at speed), each returning its undo, e.g. `() => { pass.enabled = true; return () => {
+  pass.enabled = false; }; }`; the dry frames cycle through them. Toggle such a state, do not dispose what it made: a
+  disposed material frees its program and the next use compiles it again. Resolves `{ frames, ms, compileMs, fence: 'signaled' | 'timeout' | 'none' | 'lost', lost }`; a lost
   context resolves (`lost: true`), an error thrown by a frame rejects. The usual end of `boot()`:
   `loading.setLabel('Compiling shaders…'); await engine.warmUp(); engine.start(); loading.hide();`; with a `GameShell`
   (ui; the starters) `await shell.ready()` does all of it under the shell's loading bar (see "Core services").
