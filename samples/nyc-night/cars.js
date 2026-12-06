@@ -4,9 +4,12 @@
 // cut at an upshift). Data only: the page (main.js) and the Node test (test/nyc-cars.mjs) drive exactly these cars.
 // Targets (held by test/nyc-cars.mjs): the cab 0-100 km/h in about 13 s and 160 km/h flat out; the sedan about 8.5 s
 // and 200 km/h; the saloon about 6 s and 210 km/h; the interceptor about 5 s and 250 km/h.
-// The saloon (and every car modelled in Blender) comes from the shared fleet, samples/shared/fleet.js.
-import { carSpecFor } from '@vibe/engine/world';
-import { FLEET_CARS, HOLDS } from '../shared/fleet.js';
+// The saloon and the crossover (New York's drivable Blender cars) come from its set in samples/shared/fleet.js.
+import { cityFleet, carSpec, HOLDS } from '../shared/fleet.js';
+
+export { carSpec };
+/** New York's Blender cars (fleet.js CITY_FLEETS): their models, traffic shares and drivable cars. */
+export const NYC_FLEET = cityFleet('nyc-night');
 
 const DEG = Math.PI / 180;
 
@@ -27,7 +30,7 @@ export const CARS = [
     gearbox: { ratios: [400, 240, 168, 128, 102], idle: 700, redline: 6800, upshift: 6300, cruise: 2100, launch: 2600 },
     tune: { motorPower: 125e3, motorPeakForce: 6000, vMax: 57, mu: 1.0, brakeDecel: 10, ...HOLDS },
   },
-  ...FLEET_CARS,
+  ...NYC_FLEET.cars,
   {
     id: 'interceptor', type: 'police_sedan', color: 0x101114, name: 'Interceptor', blurb: 'Fast. Big power, stiff and sharp.',
     // a big V8 on a six-speed (100 km/h in sixth at ~2200 rpm, ~5600 rpm flat out)
@@ -43,10 +46,3 @@ export const DEFAULT_CAR = 'saloon';
 
 /** The car with this id (the default for an unknown one). */
 export const carById = (id) => CARS.find((c) => c.id === id) || CARS.find((c) => c.id === DEFAULT_CAR);
-
-/** The VehicleController spec of a car: its body's spec with the car's tune over it (massAdd: kg on the body's mass). */
-export function carSpec(car) {
-  const base = carSpecFor(car.type), { massAdd = 0, ...tune } = car.tune;
-  const mass = base.mass + massAdd;
-  return { ...base, ...tune, mass, yawInertia: Math.round(base.yawInertia * mass / base.mass) };
-}

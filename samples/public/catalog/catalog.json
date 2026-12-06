@@ -24,9 +24,9 @@
   "sound": "Sound"
  },
  "counts": {
-  "total": 162,
+  "total": 166,
   "byCategory": {
-   "vehicle": 17,
+   "vehicle": 21,
    "character": 3,
    "building": 7,
    "prop": 46,
@@ -45,12 +45,12 @@
    "sound": 3
   },
   "byKind": {
-   "file": 55,
+   "file": 59,
    "code": 107
   },
   "byScope": {
    "engine": 74,
-   "demo": 88
+   "demo": 92
   },
   "notReusable": 9
  },
@@ -155,6 +155,106 @@
     "result": "car",
     "az": 140,
     "el": 14
+   }
+  },
+  {
+   "id": "vehicle-model-coupe",
+   "name": "Coupe (two-door fastback, Blender)",
+   "category": "vehicle",
+   "categoryLabel": "Vehicle",
+   "kind": "file",
+   "scope": "demo",
+   "demo": null,
+   "where": {
+    "files": [
+     "samples/public/vehicles/coupe/hero.glb",
+     "samples/public/vehicles/coupe/mid.glb",
+     "samples/public/vehicles/coupe/far.glb"
+    ]
+   },
+   "usedBy": [],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": {
+    "source": "made for this repository",
+    "author": "the repository",
+    "licence": "MIT (the repository licence)",
+    "url": "https://github.com/BrandeisPatrick/web-engine",
+    "creditsFile": "samples/public/vehicles/CREDITS.md"
+   },
+   "bytes": 372484,
+   "facts": {
+    "type": "coupe",
+    "levels": "hero.glb: 45270 triangles; mid.glb: 8304 triangles; far.glb: 1448 triangles",
+    "triangles": 51974
+   },
+   "tags": [
+    "car",
+    "glb",
+    "blender",
+    "drivable",
+    "traffic",
+    "lod",
+    "player"
+   ],
+   "thumb": "catalog/thumbs/vehicle-model-coupe.jpg",
+   "preview3d": true,
+   "description": "A car modelled in Blender from code (tools/blender/cars/), registered as vehicle type 'coupe' by loadVehicleModel (src/world/VehicleModel.js): from then on createCarVisual('coupe') drives it as the player's car (wheels that steer and roll, head / tail / brake / reverse lamps, setColor, visual.spec for VehicleController) and a traffic mix ({ coupe: share }) draws its far level instanced and its mid and hero levels in the near rings. Faces -Z, origin on the ground at the middle of the body's length, like every engine vehicle. samples/dev/vehicles.html shows it on a turntable.",
+   "snippet": "import { loadVehicleModel, createCarVisual } from '@vibe/engine/world';\nawait loadVehicleModel('coupe', { base: import.meta.env.BASE_URL + 'vehicles/' });   // hero.glb, mid.glb, far.glb\nconst visual = createCarVisual('coupe', { color: 0x1f3f7c });\nscene.add(visual.root);\nvisual.update(0, null, { darkness: 0 });",
+   "preview": {
+    "az": 140,
+    "el": 16
+   }
+  },
+  {
+   "id": "vehicle-model-crossover",
+   "name": "Crossover (compact, tall, Blender)",
+   "category": "vehicle",
+   "categoryLabel": "Vehicle",
+   "kind": "file",
+   "scope": "demo",
+   "demo": null,
+   "where": {
+    "files": [
+     "samples/public/vehicles/crossover/hero.glb",
+     "samples/public/vehicles/crossover/mid.glb",
+     "samples/public/vehicles/crossover/far.glb"
+    ]
+   },
+   "usedBy": [],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": {
+    "source": "made for this repository",
+    "author": "the repository",
+    "licence": "MIT (the repository licence)",
+    "url": "https://github.com/BrandeisPatrick/web-engine",
+    "creditsFile": "samples/public/vehicles/CREDITS.md"
+   },
+   "bytes": 378676,
+   "facts": {
+    "type": "crossover",
+    "levels": "hero.glb: 43819 triangles; mid.glb: 8337 triangles; far.glb: 1397 triangles",
+    "triangles": 49981
+   },
+   "tags": [
+    "car",
+    "glb",
+    "blender",
+    "drivable",
+    "traffic",
+    "lod",
+    "player"
+   ],
+   "thumb": "catalog/thumbs/vehicle-model-crossover.jpg",
+   "preview3d": true,
+   "description": "A car modelled in Blender from code (tools/blender/cars/), registered as vehicle type 'crossover' by loadVehicleModel (src/world/VehicleModel.js): from then on createCarVisual('crossover') drives it as the player's car (wheels that steer and roll, head / tail / brake / reverse lamps, setColor, visual.spec for VehicleController) and a traffic mix ({ crossover: share }) draws its far level instanced and its mid and hero levels in the near rings. Faces -Z, origin on the ground at the middle of the body's length, like every engine vehicle. samples/dev/vehicles.html shows it on a turntable.",
+   "snippet": "import { loadVehicleModel, createCarVisual } from '@vibe/engine/world';\nawait loadVehicleModel('crossover', { base: import.meta.env.BASE_URL + 'vehicles/' });   // hero.glb, mid.glb, far.glb\nconst visual = createCarVisual('crossover', { color: 0x1f3f7c });\nscene.add(visual.root);\nvisual.update(0, null, { darkness: 0 });",
+   "preview": {
+    "az": 140,
+    "el": 16
    }
   },
   {
@@ -264,6 +364,56 @@
    }
   },
   {
+   "id": "vehicle-model-pickup-crew",
+   "name": "Pickup (full-size crew cab, open bed, Blender)",
+   "category": "vehicle",
+   "categoryLabel": "Vehicle",
+   "kind": "file",
+   "scope": "demo",
+   "demo": null,
+   "where": {
+    "files": [
+     "samples/public/vehicles/pickup-crew/hero.glb",
+     "samples/public/vehicles/pickup-crew/mid.glb",
+     "samples/public/vehicles/pickup-crew/far.glb"
+    ]
+   },
+   "usedBy": [],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": {
+    "source": "made for this repository",
+    "author": "the repository",
+    "licence": "MIT (the repository licence)",
+    "url": "https://github.com/BrandeisPatrick/web-engine",
+    "creditsFile": "samples/public/vehicles/CREDITS.md"
+   },
+   "bytes": 405120,
+   "facts": {
+    "type": "pickup-crew",
+    "levels": "hero.glb: 48154 triangles; mid.glb: 8155 triangles; far.glb: 1444 triangles",
+    "triangles": 56151
+   },
+   "tags": [
+    "car",
+    "glb",
+    "blender",
+    "drivable",
+    "traffic",
+    "lod",
+    "player"
+   ],
+   "thumb": "catalog/thumbs/vehicle-model-pickup-crew.jpg",
+   "preview3d": true,
+   "description": "A car modelled in Blender from code (tools/blender/cars/), registered as vehicle type 'pickup-crew' by loadVehicleModel (src/world/VehicleModel.js): from then on createCarVisual('pickup-crew') drives it as the player's car (wheels that steer and roll, head / tail / brake / reverse lamps, setColor, visual.spec for VehicleController) and a traffic mix ({ pickup-crew: share }) draws its far level instanced and its mid and hero levels in the near rings. Faces -Z, origin on the ground at the middle of the body's length, like every engine vehicle. samples/dev/vehicles.html shows it on a turntable.",
+   "snippet": "import { loadVehicleModel, createCarVisual } from '@vibe/engine/world';\nawait loadVehicleModel('pickup-crew', { base: import.meta.env.BASE_URL + 'vehicles/' });   // hero.glb, mid.glb, far.glb\nconst visual = createCarVisual('pickup-crew', { color: 0x1f3f7c });\nscene.add(visual.root);\nvisual.update(0, null, { darkness: 0 });",
+   "preview": {
+    "az": 140,
+    "el": 16
+   }
+  },
+  {
    "id": "vehicle-model-saloon",
    "name": "Saloon (four-door, Blender)",
    "category": "vehicle",
@@ -364,6 +514,58 @@
    "preview3d": true,
    "description": "A car modelled in Blender from code (tools/blender/cars/), registered as vehicle type 'van-shuttle' by loadVehicleModel (src/world/VehicleModel.js): from then on createCarVisual('van-shuttle') drives it as the player's car (wheels that steer and roll, head / tail / brake / reverse lamps, setColor, visual.spec for VehicleController) and a traffic mix ({ van-shuttle: share }) draws its far level instanced and its mid and hero levels in the near rings. Faces -Z, origin on the ground at the middle of the body's length, like every engine vehicle. samples/dev/vehicles.html shows it on a turntable. A van: its side panels and rear doors (material `Livery`) wear one of the invented liveries in src/world/Liveries.js that fit it (traffic picks one per van; createCarVisual('van-shuttle', { livery: id })); vehicles.html?lineup=1 lines them up.",
    "snippet": "import { loadVehicleModel, createCarVisual } from '@vibe/engine/world';\nawait loadVehicleModel('van-shuttle', { base: import.meta.env.BASE_URL + 'vehicles/' });   // hero.glb, mid.glb, far.glb\nconst visual = createCarVisual('van-shuttle', { color: 0x1f3f7c });\nscene.add(visual.root);\nvisual.update(0, null, { darkness: 0 });",
+   "preview": {
+    "az": 140,
+    "el": 16
+   }
+  },
+  {
+   "id": "vehicle-model-step-van",
+   "name": "Step van, walk-in delivery (Blender; liveries)",
+   "category": "vehicle",
+   "categoryLabel": "Vehicle",
+   "kind": "file",
+   "scope": "demo",
+   "demo": "nyc-night",
+   "where": {
+    "files": [
+     "samples/public/vehicles/step-van/hero.glb",
+     "samples/public/vehicles/step-van/mid.glb",
+     "samples/public/vehicles/step-van/far.glb"
+    ]
+   },
+   "usedBy": [
+    "nyc-night"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": {
+    "source": "made for this repository",
+    "author": "the repository",
+    "licence": "MIT (the repository licence)",
+    "url": "https://github.com/BrandeisPatrick/web-engine",
+    "creditsFile": "samples/public/vehicles/CREDITS.md"
+   },
+   "bytes": 487784,
+   "facts": {
+    "type": "step-van",
+    "levels": "hero.glb: 28304 triangles; mid.glb: 8796 triangles; far.glb: 1469 triangles",
+    "triangles": 37381
+   },
+   "tags": [
+    "car",
+    "glb",
+    "blender",
+    "drivable",
+    "traffic",
+    "lod",
+    "player"
+   ],
+   "thumb": "catalog/thumbs/vehicle-model-step-van.jpg",
+   "preview3d": true,
+   "description": "A car modelled in Blender from code (tools/blender/cars/), registered as vehicle type 'step-van' by loadVehicleModel (src/world/VehicleModel.js): from then on createCarVisual('step-van') drives it as the player's car (wheels that steer and roll, head / tail / brake / reverse lamps, setColor, visual.spec for VehicleController) and a traffic mix ({ step-van: share }) draws its far level instanced and its mid and hero levels in the near rings. Faces -Z, origin on the ground at the middle of the body's length, like every engine vehicle. samples/dev/vehicles.html shows it on a turntable.",
+   "snippet": "import { loadVehicleModel, createCarVisual } from '@vibe/engine/world';\nawait loadVehicleModel('step-van', { base: import.meta.env.BASE_URL + 'vehicles/' });   // hero.glb, mid.glb, far.glb\nconst visual = createCarVisual('step-van', { color: 0x1f3f7c });\nscene.add(visual.root);\nvisual.update(0, null, { darkness: 0 });",
    "preview": {
     "az": 140,
     "el": 16

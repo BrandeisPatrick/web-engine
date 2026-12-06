@@ -240,12 +240,13 @@ export function miamiProps({ world, physics, desk, dress: D }) {
 /** The car's sound (audio.js CarAudio): engine, tyres, road, wind, and the surf louder near the beach. */
 export function miamiSound() {
   const audio = new CarAudio({ volume: 0.7 });
-  const s = { rpm: 750, load: 0, speed: 0, slip: 0, grounded: true, surface: 'asphalt', beach: 0 };
+  const s = { rpm: 750, load: 0, speed: 0, slip: 0, grounded: true, surface: 'asphalt', beach: 0 }, heroGain = audio.engine.gain;
   return {
     bus: audio.bus, thump: (k) => audio.thump(k), knock: (k) => audio.knock(k), backfire: () => audio.backfire(), toggleMute: () => audio.toggleMute(),
     update(dt, car) {
       const vc = car.vc;
-      s.rpm = car.rpm; s.load = car.gearbox.load; s.speed = vc.speed; s.slip = vc.wheelSlip;
+      audio.engine.gain = car.motor ? 0 : heroGain; // a fleet car (city-car.js) has its own engine voice on this bus
+      s.rpm = car.gearbox.rpm; s.load = car.gearbox.load; s.speed = vc.speed; s.slip = vc.wheelSlip;
       s.grounded = vc.grounded; s.surface = vc.wheels[2].tag || 'asphalt';
       s.beach = plugin.beachRows ? beachProximity(car.root.position) : 0;
       audio.update(dt, s);

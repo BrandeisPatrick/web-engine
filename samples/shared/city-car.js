@@ -104,7 +104,8 @@ class EngineCar {
   /**
    * Desktop (CityLights): the two head lamps as ONE spot from the middle of the nose at twice the intensity (a spot is
    * shaded on every pixel its bounding sphere covers; the pair cost twice as much and their beams overlap from a few
-   * metres on), aimed 6 % down, reach 60 m; the tail lamps a small red glow each, brighter on the brake. Returns n.
+   * metres on), aimed 6 % down, reach 60 m; the tail lamps a small red glow each, brighter on the brake, a wide spot facing back
+   * (a point light would light the inside of a pickup's open bed). Returns n.
    */
   clusterLamps(cl, n) {
     const R = this.root;
@@ -114,9 +115,10 @@ class EngineCar {
     _lp.set(0, 0.65, -L - 0.05).applyMatrix4(R.matrixWorld);
     _aim.set(0, -0.06, -1).transformDirection(R.matrixWorld);
     cl.setSpot(n++, _lp.x, _lp.y, _lp.z, 60, 180, 170, 154, 2, _aim.x, _aim.y, _aim.z, Math.cos(0.36), Math.cos(0.55));
+    _aim.set(0, -0.3, 1).transformDirection(R.matrixWorld); // backwards and a little down: not into an open bed
     for (const side of [-1, 1]) {
       _lp.set(side * hw, 0.85, L + 0.25).applyMatrix4(R.matrixWorld);
-      cl.setLight(n++, _lp.x, _lp.y, _lp.z, 5, tk, 0.02 * tk, 0.01 * tk, 2);
+      cl.setSpot(n++, _lp.x, _lp.y, _lp.z, 5, tk, 0.02 * tk, 0.01 * tk, 2, _aim.x, _aim.y, _aim.z, Math.cos(1.0), Math.cos(1.45));
     }
     return n;
   }

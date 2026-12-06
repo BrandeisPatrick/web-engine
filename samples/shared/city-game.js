@@ -35,12 +35,13 @@
 //   dress(game)      the city's look after the world loaded (async). Returns { update(dt), beforeRender(), info(),
 //                    memTrim } or nothing; the kit keeps it as game.dress and sweeps memTrim (createMemoryTrim) once
 //                    the car and props exist, before the warm-up (their CPU arrays go after their upload)
-//   cars*            car defs (city-car.js), the first the default; with more than one the cards choose (hud.carChoice)
+//   cars*            car defs (city-car.js), or ({ desk, Q, S, params }) => defs (a tier's own list); the first the
+//                    default; with more than one the kit's car cards choose (start and pause card, a saved setting)
 //   car              the default car id
 //   input            { actions, touch, assist (default true) }: VehicleInput's (DRIVE_ACTIONS / DRIVE_TOUCH by default)
 //   onInput(game)    per frame after input: the city's own keys
 //   rig              { options, tune(rig) }: ChaseRig options and changes after it is made
-//   hud*(game)       the HUD: { update(dt, game), flash, carChoice?(shell, cars) }
+//   hud*(game)       the HUD: { update(dt, game), flash }
 //   sound(game)      the car sound: { bus, update(dt, car) }; default driveSound (EngineAudio per engine car, road,
 //                    wind and squeal loops, impacts)
 //   props(game)      LooseProps spots; propTypes: their types; roadWorks: a road name: road works in its parking
@@ -58,7 +59,7 @@ import { Engine, createBenchHarness, readBenchParams, resolveQuality } from '@vi
 import { PostFX, TextureSets } from '@vibe/engine/render';
 import { VehicleInput, VEHICLE_ACTIONS, PAD_BUTTONS as B } from '@vibe/engine/input';
 import { ChaseRig } from '@vibe/engine/camera';
-import { GameShell } from '@vibe/engine/ui';
+import { GameShell, injectStyle, UIDom } from '@vibe/engine/ui';
 import { AudioBus, SoundBank } from '@vibe/engine/audio';
 import { MapWorld, roadStyle, LooseProps, roadworks } from '@vibe/engine/world';
 import { CityLights } from './city-lights.js';
@@ -107,7 +108,8 @@ export function startCity(city) {
   if (params.has('shadowkernel')) S.shadows.kernel = params.get('shadowkernel');
   if (params.has('shadownear')) S.shadows.near = +params.get('shadownear');
   if (city.theme) city.theme();
-  const cars = city.cars, assist = !city.input || city.input.assist !== false;
+  const desk = Q.tier === 'desktop';
+  const cars = typeof city.cars === 'function' ? city.cars({ desk, Q, S, params }) : city.cars, assist = !city.input || city.input.assist !== false;
   const shell = new GameShell({
     ...city.shell, quality: Q, storageKey: city.name,
     defaults: { ...(assist ? { assist: true } : {}), ...(cars.length > 1 ? { car: city.car || cars[0].id } : {}) },
@@ -116,12 +118,40 @@ export function startCity(city) {
   back.style.cssText = 'display:block;margin-top:14px;font-size:13px;text-align:center;color:inherit';
   shell.pauseCard.append(back);
   const game = {
-    city, params, flag, Q, S, shell, assist, desk: Q.tier === 'desktop', held: false, street: ['', ''],
+    city, params, flag, Q, S, shell, assist, desk, cars, held: false, street: ['', ''],
     lookName: params.get('look') === 'low' ? 'low' : 'open', // the demos' looks: 'open' (default) or ?look=low
   };
   const tag = `[${city.tag || city.name}]`;
   boot(game, tag).catch((err) => { console.error(`${tag} boot failed`, err); shell.error(`Failed to start: ${err.message}`); });
   return game;
+}
+
+// the car cards: a row in the shell's start card (above Play) and at the top of its pause card, bound to the saved
+// setting `car`: a click sets it, and both rows follow it
+const CARDS_CSS = `
+.city-cars{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:18px 0 0;text-align:left}
+.city-car{padding:10px 10px 9px;border-radius:12px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);
+  color:var(--ui-text);font:inherit;cursor:pointer;text-align:left;display:flex;flex-direction:column;justify-content:flex-start}
+.city-car b{display:block;font-size:13px;font-weight:600;letter-spacing:.03em;color:#fff}
+.city-car span{display:block;margin-top:4px;font-size:11px;line-height:1.35;font-weight:300;color:var(--ui-mute)}
+.city-car[aria-checked="true"]{border-color:rgba(var(--ui-accent-rgb),.95);background:rgba(var(--ui-accent-rgb),.2)}
+.ui-shell-rows .city-cars{margin:4px 0 12px}
+`;
+function carCards(shell, cars) {
+  injectStyle('city-cars', CARDS_CSS);
+  const { el } = UIDom;
+  for (const [parent, before] of [[shell.startCard, shell.startButton], [shell.rows, shell.rows.firstChild]]) {
+    const box = el('div', 'city-cars');
+    box.setAttribute('role', 'radiogroup'); box.setAttribute('aria-label', 'Car');
+    for (const c of cars) {
+      const b = el('button', 'city-car', box);
+      b.type = 'button'; b.setAttribute('role', 'radio'); b.dataset.car = c.id;
+      el('b', '', b, c.name); el('span', '', b, c.blurb || '');
+      b.addEventListener('click', () => shell.settings.set('car', c.id));
+    }
+    parent.insertBefore(box, before);
+    shell.settings.on('car', (id) => { for (const b of box.children) b.setAttribute('aria-checked', String(b.dataset.car === id)); });
+  }
 }
 
 const nextFrame = () => new Promise((r) => setTimeout(r, 0));
@@ -234,7 +264,7 @@ async function boot(game, tag) {
   shell.use({ engine, audio: game.audio, inputs: [input] });
   if (assist) { shell.addToggle('assist', 'Steering assist'); shell.settings.on('assist', (on) => { input.assist.enabled = !!on; }); }
   // the car (city-car.js), swapped from the cards: the new one at the old one's place, standing
-  const cars = city.cars;
+  const cars = game.cars;
   game.setCar = (id) => {
     const def = cars.find((c) => c.id === id) || cars.find((c) => c.id === city.car) || cars[0], old = game.player;
     if (old && def.id === old.def.id) return;
@@ -249,7 +279,7 @@ async function boot(game, tag) {
   game.setCar(cars.length > 1 ? shell.settings.get('car') : cars[0].id);
   rig.activate(); rig.snap();
   if (cars.length > 1) {
-    if (hud.carChoice) hud.carChoice(shell, cars);
+    carCards(shell, cars);
     shell.settings.on('car', (id) => { if (id !== game.player.def.id) { game.setCar(id); hud.flash.show(game.player.def.name.toUpperCase()); } });
   }
   // the traffic brakes for the player's car and never drives into it (TrafficSim)

@@ -916,16 +916,18 @@ harness and the page contract. The full list of settings is in the file's header
 | `main.js` | `startCity({ ... })`: the settings, nothing else (nyc-night 104 lines, miami-drive 111) |
 | `dress.js` | `dress(game)` -> `{ update(dt), beforeRender(), info() }`: the look added after the world loads (sky, signs, trees, people); `load(game)` for assets behind the loading bar |
 | `poses.js` | `bench(game)` -> `{ poses, after, quiet, live: { begin, frame, end }, settings }`: the bench views, what the captures hold still and the live frames move |
-| `hud.js` | `hud(game)` -> `{ update(dt, game), flash, carChoice? }` and `theme()` (the palette) |
+| `hud.js` | `hud(game)` -> `{ update(dt, game), flash }` and `theme()` (the palette) |
 | `samples/public/<city>/map/city.json` | the baked map (`tools/bake-map.mjs`) |
 
 The settings that shape a city: `map` (`url`, `prepare(json)`), `time`, `world(game)` (MapWorld's look options:
 `atmosphere`, `spawn`, `buildings`, `props`, `vegetation`, `water`, `plugins`), `traffic(game)` (`mix`, `area`; the
 count comes from the tier), `quality.overrides` (per-tier budgets), `postfx(game)` (the grade), `shadows`
 (`nearEvery`, `betweenFar`), `cars` (`{ id, name, type, color, spec, gearbox, engine }` for an engine car, or
-`{ create(game) }` for a car of the city's own: `samples/shared/city-car.js` is the one place a car is made),
-`models(game)` (Blender cars to load first; the shared ones are `samples/shared/fleet.js`: `FLEET_TYPES`, `fleetMix()`
-for the traffic `mix`, `FLEET_CARS` for `cars`),
+`{ create(game) }` for a car of the city's own: `samples/shared/city-car.js` is the one place a car is made; or
+`({ desk }) => [...]` for a tier's own list; more than one gets the kit's car cards), `models(game)` (Blender cars to
+load first). Each city carries its own Blender cars, a set in `samples/shared/fleet.js` (`CITY_FLEETS`):
+`const F = cityFleet('<city>')`, then `models: () => F.types`, `F.mix()` in the traffic `mix`, `F.cars.map(drivable)`
+among `cars` (a city downloads only its set; `FLEET_TYPES`, `fleetMix()`, `FLEET_CARS` are the whole fleet),
 `rig`, `sound`, `props` / `roadWorks` (a road name), `streets` (`keep`, `name`, `reset`), `messages` (`edge`: the
 map's edge is a wall). Add the page to `bench/budgets.json` and `test/browser/smoke.mjs` like the others.
 

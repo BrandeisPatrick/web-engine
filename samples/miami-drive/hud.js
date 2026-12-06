@@ -5,7 +5,6 @@
 // your-phone hint in portrait on touch devices.
 import { UILayer, Panel, Gauge, Readout, Flash, HelpOverlay, setTheme, injectStyle, UIDom } from '@vibe/engine/ui';
 import { cityMinimap } from '../shared/city-minimap.js';
-import { GEARBOX } from './spec.js';
 
 export const ACCENT = '#ff3d8b';
 // the corner map in the dashboard's neon: night-blue water, violet-black land, pink casings, cyan trunk roads
@@ -97,23 +96,23 @@ export class HUD {
 
   toggleHelp() { return this.help.toggle(); }
 
-  /** Per frame: the player's car (HeroCar), the street (game.street) and the time of day. */
+  /** Per frame: the player's car (the hero or a fleet car: vc, gearbox, controls, root), the street (game.street) and the time of day. */
   update(dt, { player: car, street: [streetName], world }) {
     const vc = car.vc, kmh = vc.speed * 3.6, hours = world.atmo.hours;
     this._odo += vc.speed * dt;
     if (this.speed.tickText(dt)) {
       this.speed.set(String(Math.round(Math.abs(vc.forwardSpeed) * 3.6)));
-      const g = car.gear < 0 ? 'R' : kmh < 1 && car.controls.throttle < 0.05 ? 'N' : String(car.gear);
+      const gb = car.gearbox, g = gb.gear < 0 ? 'R' : kmh < 1 && car.controls.throttle < 0.05 ? 'N' : String(gb.gear);
       if (g !== this.gear.textContent) this.gear.textContent = g;
       const h = Math.floor(hours), m = Math.floor((hours - h) * 60);
       this.clockT.textContent = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
       this.odo.textContent = (this._odo / 1000).toFixed(1);
     }
-    const r = (car.rpm - GEARBOX.idle) / (GEARBOX.redline - GEARBOX.idle);
+    const o = car.gearbox.o, r = (car.gearbox.rpm - o.idle) / (o.redline - o.idle);
     this.gauge.setValue(r);
     this.gauge.setColor(r > 0.9 ? '#ff2a3d' : r > 0.66 ? '#ff3d8b' : '#38e1ff', r > 0.66 ? 'drop-shadow(0 0 5px rgba(255,61,139,.45))' : 'drop-shadow(0 0 4px rgba(56,225,255,.35))');
-    const p = car.object3d.position;
-    this.minimap.update(dt, p.x, p.z, car.headingDeg, kmh);
+    const p = car.root.position;
+    this.minimap.update(dt, p.x, p.z, -car.vc.heading * 57.29578, kmh);
     this._streetT -= dt;
     if (this._streetT <= 0) {
       this._streetT = 0.4;

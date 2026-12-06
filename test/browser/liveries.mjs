@@ -14,7 +14,7 @@ const args = parseArgs();
 const only = args.only || '';
 const OUT = path.join(repoRoot, 'test/browser/out/liveries');
 fs.mkdirSync(OUT, { recursive: true });
-const BODIES = ['van-cargo-high', 'van-cargo-low', 'van-shuttle'];
+const BODIES = ['van-cargo-high', 'van-cargo-low', 'van-shuttle', 'step-van'];
 const vite = await startVite();
 const browser = await launchChrome();
 let failed = 0;
@@ -39,7 +39,7 @@ try {
       const r = await page.evaluate(async () => {
         const S = window.__sample, g = window.__nyc || window.__miami, T = g.world.traffic, V = T.sim.vehicles;
         const names = T.meshes.map((m) => (m ? m.name.replace('traffic-', '') : ''));
-        const vans = () => V.filter((v) => T.act[v.id] && /^van-/.test(names[v.type])).map((v) => { const q = v.id * 6; return { x: T.pp[q], y: T.pp[q + 1], z: T.pp[q + 2], yaw: T.pp[q + 3] }; });
+        const vans = () => V.filter((v) => T.act[v.id] && /van-/.test(names[v.type])).map((v) => { const q = v.id * 6; return { x: T.pp[q], y: T.pp[q + 1], z: T.pp[q + 2], yaw: T.pp[q + 3] }; });
         let best = null;
         // on a's road (either way): within 10 m of its axis, 50 m along it
         const onRoad = (a, o) => { const fx = -Math.sin(a.yaw), fz = -Math.cos(a.yaw), dx = o.x - a.x, dz = o.z - a.z; return Math.abs(dx * fz - dz * fx) < 10 && Math.abs(dx * fx + dz * fz) < 50; };
@@ -47,7 +47,7 @@ try {
           for (const a of vans()) { const near = vans().filter((o) => onRoad(a, o)); if (near.length >= 3 && (!best || near.length > best.near.length)) best = { a, near }; }
           if (!best) await new Promise((res) => setTimeout(res, 1000));
         }
-        const total = V.filter((v) => /^van-/.test(names[v.type])).length;
+        const total = V.filter((v) => /van-/.test(names[v.type])).length;
         if (!best) return { total, found: 0 };
         S.freeze();
         if (g.drive) g.drive.visual.root.visible = false;

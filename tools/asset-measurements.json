@@ -1212,8 +1212,40 @@
   "skinned": 0,
   "points": 0
  },
+ "vehicle-model-coupe": {
+  "triangles": 51974,
+  "meshes": 12,
+  "instanced": 2,
+  "instances": 2,
+  "skinned": 0,
+  "points": 0
+ },
+ "vehicle-model-crossover": {
+  "triangles": 49981,
+  "meshes": 12,
+  "instanced": 2,
+  "instances": 2,
+  "skinned": 0,
+  "points": 0
+ },
+ "vehicle-model-pickup-crew": {
+  "triangles": 56151,
+  "meshes": 12,
+  "instanced": 2,
+  "instances": 2,
+  "skinned": 0,
+  "points": 0
+ },
  "vehicle-model-saloon": {
   "triangles": 54342,
+  "meshes": 12,
+  "instanced": 2,
+  "instances": 2,
+  "skinned": 0,
+  "points": 0
+ },
+ "vehicle-model-step-van": {
+  "triangles": 37381,
   "meshes": 12,
   "instanced": 2,
   "instances": 2,

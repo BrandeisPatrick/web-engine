@@ -162,6 +162,14 @@ export class HeroCar {
   afterRender() { if (!this.game.held && (++this.probeFrame & 3) === 0) this.updateProbe(1); }
 
   /** Bench captures: no particles in flight. */
+  /** Off the street (the kit swaps the player's car): out of the scene, its light slots off; the model stays loaded. */
+  dispose() {
+    const G = this.game;
+    if (G.postfx) this.object3d.traverse((m) => { if (m.isMesh) G.postfx.untrack(m); });
+    G.scene.remove(this.object3d, this.shadow, this.tailPool, this.headPool, this.skids.mesh, this.smoke.mesh, this.sparks.mesh, this.exhaust.mesh, this.flame.mesh);
+    if (this.lights) for (let i = 100; i <= 106; i++) this.lights.off(i);
+  }
+
   quiet() { this.smoke.clear(); this.sparks.clear(); this.exhaust.clear(); this.flame.clear(); }
 
   reset(x, y, z, heading) {

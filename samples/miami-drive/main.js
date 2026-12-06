@@ -15,12 +15,15 @@
 import { inputRamp } from '@vibe/engine';
 import { PAD_BUTTONS as B } from '@vibe/engine/input';
 import { startCity, DRIVE_ACTIONS, DRIVE_TOUCH } from '../shared/city-game.js';
-import { FLEET_TYPES, fleetMix } from '../shared/fleet.js';
+import { cityFleet, drivable } from '../shared/fleet.js';
 import { miamiWorldOptions, prepareMiamiData, MIAMI_MAP_URL } from './world.js';
 import { BASE, miamiPostFX, miamiPlugins, loadMiami, miamiStart, dressMiami, createHero, miamiProps, miamiSound, duneReset, duneName } from './dress.js';
 import { miamiBench } from './poses.js';
 import { MIAMI_TYPES } from './props.js';
 import { HUD, applyTheme } from './hud.js';
+
+const MIAMI_FLEET = cityFleet('miami-drive');
+const HERO = { id: 'coupe', name: 'Corsa Vela', blurb: 'The hero car. A V8 grand tourer, its own sound and lights.', create: createHero };
 
 // input: the kit's driving actions with this car's pedal and steering ramps, its own handbrake and help buttons, mute
 // and the time of day on 1-4
@@ -77,10 +80,10 @@ startCity({
   // ---------------------------------------------------------------- the city
   map: { url: MIAMI_MAP_URL, prepare: prepareMiamiData },
   time: 'dusk',
-  // the Blender cars in the desktop traffic (phones keep the code-built fleet and skip their downloads; the mix ignores a
-  // type that is not loaded)
-  models: ({ desk }) => (desk ? FLEET_TYPES : []),
-  traffic: () => ({ mix: fleetMix() }),
+  // Miami's Blender cars (fleet.js) in the desktop traffic and on the car cards (phones keep the code-built fleet and
+  // the hero car and skip their downloads; the mix ignores a type that is not loaded)
+  models: ({ desk }) => (desk ? MIAMI_FLEET.types : []),
+  traffic: () => ({ mix: MIAMI_FLEET.mix() }),
   world: async (game) => miamiWorldOptions({ q: game.S, camera: game.camera, plugins: await miamiPlugins(game) }),
   lightSlots: 128, // neon 0..95, the car 100..106
   load: loadMiami,
@@ -90,7 +93,7 @@ startCity({
   start: miamiStart,
   dress: dressMiami,
   // ---------------------------------------------------------------- the drive
-  cars: [{ id: 'coupe', name: 'Corsa Vela', create: createHero }],
+  cars: ({ desk }) => [HERO, ...(desk ? MIAMI_FLEET.cars.map(drivable) : [])],
   input: { actions: ACTIONS, touch: [...DRIVE_TOUCH, { type: 'button', id: 'help', label: '?', side: 'left', x: 36, y: 300, size: 40, top: true }], assist: false },
   onInput: ({ input, hud, world, sound }) => {
     const m = input.map;
