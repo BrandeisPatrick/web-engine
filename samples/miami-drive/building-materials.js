@@ -107,15 +107,16 @@ const WEATHER = /* glsl */`
         vec4(0.1, 0.5, 0.55, wxC0.w + 5.0), vec3(0.62, 0.58, 0.5), vec3(0.52, 0.51, 0.49));
     } else if (mbC > 3.5 && mbC < 4.5) {
       // ---- glass block
-      vec2 g = fract(p / 0.2), gi = floor(p / 0.2);
-      float mortar = 1.0 - step(0.06, g.x) * step(g.x, 0.94) * step(0.06, g.y) * step(g.y, 0.94);
-      float far = smoothstep(0.01, 0.03, pw);
-      mortar = mix(mortar, 0.25, far);
-      vec3 blockC = vec3(0.62, 0.74, 0.76) * (0.9 + 0.2 * mbH(gi));
+      vec2 g = fract(p / 0.2), gi = floor(p / 0.2), gw = fwidth(p / 0.2) + 1e-4;
+      // the mortar as its share of the pixel, and from 3 px a block down to 1 each block's own tint and glow at their
+      // means: lit blocks picked per pixel sparkled along a far glass-block strip
+      float mortar = 1.0 - fPulse(p.x / 0.2 - 0.5, 0.44, gw.x) * fPulse(p.y / 0.2 - 0.5, 0.44, gw.y);
+      float far = smoothstep(0.01, 0.03, pw), farB = smoothstep(0.07, 0.2, pw);
+      vec3 blockC = vec3(0.62, 0.74, 0.76) * (0.9 + 0.2 * mix(mbH(gi), 0.5, farB));
       fCol = mix(blockC * 0.55, vec3(0.86, 0.86, 0.84) * 0.6, mortar);
       fNxy = (g - 0.5) * 0.9 * (1.0 - mortar) * (1.0 - far); fNStr = 1.0;
       fRough = mix(0.1, 0.8, mortar);
-      fEmis += vec3(1.0, 0.84, 0.6) * uNight * (1.0 - mortar) * 0.18 * step(0.4, mbH(gi * 0.1 + vInfo.z));
+      fEmis += vec3(1.0, 0.84, 0.6) * uNight * (1.0 - mortar) * 0.18 * mix(step(0.4, mbH(gi * 0.1 + vInfo.z)), 0.6, farB);
       fEnv = 1.4;
     } else if (mbC > 5.5 && mbC < 6.5 && uMbWeather > 0.5) {
       // ---- roof: gravel / membrane, seams, stains
@@ -152,24 +153,28 @@ const WEATHER = /* glsl */`
       vec2 c = vFuv, cf = fract(c), ci = floor(c);
       float wf = floor(vInfo.y / 100.0) / 100.0, hf = mod(vInfo.y, 100.0) / 100.0, sf = hf > 0.85 ? 0.04 : 0.3;
       vec2 fw2 = fwidth(c) + 1e-4;
-      float inX = smoothstep(-fw2.x, fw2.x, wf * 0.5 - abs(cf.x - 0.5));
-      float inY = smoothstep(-fw2.y, fw2.y, cf.y - sf) * smoothstep(-fw2.y, fw2.y, sf + hf - cf.y);
+      // the window's share of the pixel (engine fPulse) and, from 3 px a bay down to 1, each bay's choices at their
+      // means: a far wall glows with its average instead of a lit or dark bay picked per pixel under TAA's jitter
+      float inX = fPulse(c.x - 0.5, wf * 0.5, fw2.x);
+      float inY = fPulse(c.y - sf - 0.5 * hf, 0.5 * hf, fw2.y);
+      float farM = smoothstep(0.35, 1.0, max(fw2.x, fw2.y));
       vec2 id = ci + vec2(vInfo.z * 113.0, vInfo.z * 71.0);
-      float blank = step(0.93, mbH(id + 1.3)) * step(hf, 0.85);
+      float blank = mix(step(0.93, mbH(id + 1.3)), 0.07, farM) * step(hf, 0.85);
       float win = inX * inY * (1.0 - blank);
       if (win > 0.01) {
         vec2 wl = vec2((cf.x - 0.5) / max(wf, 0.05) + 0.5, (cf.y - sf) / max(hf, 0.05));
         float hp = mbH(id + 3.7);
-        float lit = step(1.0 - uLitFrac * (0.75 + 1.2 * fract(vInfo.z * 7.13)), hp);
-        vec3 lc = mix(vec3(1.0, 0.66, 0.36), vec3(0.78, 0.87, 1.0), step(0.72, mbH(id + 9.1))) * uWinGain * (0.55 + 0.8 * mbH(id + 5.3)) * uNight;
+        float litT = 1.0 - uLitFrac * (0.75 + 1.2 * fract(vInfo.z * 7.13));
+        float lit = mix(step(litT, hp), 1.0 - clamp(litT, 0.0, 1.0), farM);
+        vec3 lc = mix(mix(vec3(1.0, 0.66, 0.36), vec3(0.78, 0.87, 1.0), step(0.72, mbH(id + 9.1))) * (0.55 + 0.8 * mbH(id + 5.3)), vec3(0.891, 0.683, 0.512), farM) * uWinGain * uNight;
         float glow = 0.0;
         vec3 room = fRoom(id, clamp(wl, 0.0, 1.0), fRt, vInfo.z, lit, lc, fDay, 0.0, glow) + lc * glow * 1.4;
-        float blind = mbH(id + 21.7) < 0.4 ? 0.2 + 0.6 * mbH(id + 2.2) : 0.0;
+        float blind = (mbH(id + 21.7) < 0.4 ? 0.2 + 0.6 * mbH(id + 2.2) : 0.0) * (1.0 - farM);
         if (wl.y > 1.0 - blind) room = vec3(0.85, 0.82, 0.74) * (0.12 * fDay) + vec3(0.85, 0.82, 0.74) * lc * lit * 0.6;
         float farR = smoothstep(0.12, 0.45, max(fw2.x, fw2.y) * 3.0);
         vec3 avg = vec3(0.62, 0.57, 0.5) * (0.04 * fDay + lc * lit * 1.05);
         // the reveal: a shadow along the head and one jamb of the opening
-        float rev = smoothstep(0.86, 0.98, wl.y) + smoothstep(0.12, 0.0, wl.x) * 0.6;
+        float rev = mix(smoothstep(0.86, 0.98, wl.y) + smoothstep(0.12, 0.0, wl.x) * 0.6, 0.116, farM);
         fEmis = mix(fEmis, mix(room, avg, farR) * (1.0 - 0.6 * rev), win);
         fCol = mix(fCol, vec3(0.025), win);
         fRough = mix(fRough, 0.05, win);
@@ -177,10 +182,10 @@ const WEATHER = /* glsl */`
         if (win > 0.5) { fGlass = 1.0; fSpec = vec3(0.05 + 0.02 * mbH(id)); fEnv = mix(1.5, 0.8, farR) * (1.0 - 0.5 * rev); }
       }
       // shade under each window head (the eyebrow / reveal above)
-      float under = smoothstep(sf + hf + 0.12, sf + hf, cf.y) * step(sf + hf, cf.y) * inX;
+      float under = mix(smoothstep(sf + hf + 0.12, sf + hf, cf.y) * step(sf + hf, cf.y), 0.06, farM) * inX;
       fCol *= 1.0 - 0.25 * under;
       // a dirty run under each sill
-      float runS = smoothstep(sf - 0.3, sf, cf.y) * step(cf.y, sf) * inX * smoothstep(0.4, 0.7, mbH(id + 13.1));
+      float runS = mix(smoothstep(sf - 0.3, sf, cf.y) * step(cf.y, sf) * smoothstep(0.4, 0.7, mbH(id + 13.1)), 0.075, farM) * inX;
       fCol *= 1.0 - 0.18 * runS;
     }
   }
@@ -192,11 +197,14 @@ const WEATHER = /* glsl */`
       vec2 cell = vec2(floor(vFuv.x * 0.5), floor(vFuv.y)), id = cell + vec2(vInfo.z * 113.0, vInfo.z * 71.0);
       float hp = mix(fHash(id + 3.7), fHash(vec2(vInfo.z * 17.0, cell.y)), 0.75);
       float lit = max(step(1.0 - uLitFrac * (0.9 + 1.2 * fract(vInfo.z * 5.7)), hp), step(1.0 - uLitFrac * 0.7, fHash(id + 9.9)));
+      // rooms under a few pixels: their mean (the lit share of both draws), not one room picked per pixel
+      float farM = smoothstep(0.35, 1.0, max(fwidth(vFuv.x * 0.5), fwidth(vFuv.y)));
+      lit = mix(lit, 1.0 - (1.0 - fAbove(1.0 - uLitFrac * (0.9 + 1.2 * fract(vInfo.z * 5.7)), 0.25)) * (1.0 - clamp(uLitFrac * 0.7, 0.0, 1.0)), farM);
       // the rows must read at a distance: the glass darker than the stucco (less sky in it), every room a faint warm
       // grey (curtains, a lamp further in), more of them lit
       fEnv *= 1.0 - 0.7 * farG;
       fCol *= 1.0 - 0.5 * farG;
-      fEmis += vec3(1.0, 0.8, 0.6) * uNight * uWinGain * 0.025 * (0.5 + fHash(id + 4.4)) * farG;
+      fEmis += vec3(1.0, 0.8, 0.6) * uNight * uWinGain * 0.025 * (0.5 + mix(fHash(id + 4.4), 0.5, farM)) * farG;
       fEmis += vec3(1.0, 0.74, 0.46) * lit * uNight * uWinGain * 0.38 * farG;
     }
   }
