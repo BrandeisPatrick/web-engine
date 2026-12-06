@@ -6,8 +6,10 @@
   played-frame hitches: Atlanta 0.3 s after ready and Chicago at 6.4 s (not its motion blur: the profile of that
   frame is the build). The ring meshes still appear in the frame they did (the picture guard holds). Longest played
   frame, five runs: chicago-drive 39-68 ms (2 of 5 over 50) to 18-23 ms, but one run had a 72 ms frame at 0.0 s after
-  ready, another moment; atlanta-drive 49-54 ms (3 of 5 over 50) to 20-22 ms. Load (perf, desktop) 0.2-0.4 s longer:
-  chicago 3.1 to 3.3 s, atlanta 3.2 to 3.6 s.
+  ready, another moment; atlanta-drive 49-54 ms (3 of 5 over 50) to 20-22 ms. The cost is at load (perf, desktop):
+  chicago 3.1-3.2 to 3.4 s, atlanta 3.3-3.5 to 3.8 s, and about a second in the cities with more code-built types in
+  the mix, new york 3.9-4.0 to 5.0 s and miami 4.5-4.6 to 5.6 s; the JS heap is 21-24 MB larger on desktop (the
+  geometry play would have built type by type, up front). Next: build it off the main thread.
 - Miami's buildings are built in Web Workers. The plugin (`samples/miami-drive/buildings.js`) claims its footprints
   on the main thread as before, then hands the tiles to up to four module workers (`buildings.worker.js`, the same
   `buildTiles` code from `building-geometry.js` on the same data, the world's ground from the new `world.groundData()` /

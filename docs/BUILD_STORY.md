@@ -121,6 +121,7 @@ model that did the work. The full table is [`metric/README.md`](../metric/README
 | 14 | Atlanta, the fourth city: downtown at golden hour with the Downtown Connector, an … | Opus | 151.6 | 54.5 (failed) | 4.3 | 22 | 4 | 22.6 | 66 |
 | 15 | Occlusion culling on the desktop tier: building tiles fully hidden behind nearer walls … | Opus | 149.6 | 90.5 (failed) | 4.6 | 22 | 4 | 22.6 | 65 (failed) |
 | 16 | Chicago's road is a dry mid grey instead of near black; the occlusion culler costs a … | Opus | 152.3 | 47.6 | 4.9 | 22 | 4 | 22.6 | 66 |
+| 17 | Traffic car geometry is built at load, not in play (the long frames at fixed moments in … | Opus | 151.6 (failed) | 41.4 | 5.2 | 22 | 4 | 22.6 | 66 |
 
 Stutter is the 95th-percentile frame up to attempt 8 and the longest single frame from attempt 9 (see below). "(failed)" means the check behind the number exited with a failure in that run.
 
@@ -193,7 +194,9 @@ downloads would have bought nothing. What was built from them:
 - **Traffic car geometry is built under the loading screen.** The detailed mesh of each traffic car type was
   built the first time a car of that type came near: 21 to 54 ms of script in the middle of play. It was the
   cause of a long frame at a fixed moment in Chicago (6.4 s into the drive) and in Atlanta (0.3 s). Built at
-  load, both cities' longest frame fell from 40 to 80 ms to about 20 ms, for 0.2 to 0.4 s more loading.
+  load, both cities' longest frame fell from 40 to 80 ms to about 20 ms. The price is paid at load: 0.2 to 0.4 s
+  more in the two new cities, about a second more in New York and Miami (more car types to build), and about
+  22 MB of memory up front. Building it off the main thread is the next step.
 - **Dropped after measuring:** merging draws into multi-draw batches. Draw calls were not what the frame waits on.
 
 ## What went wrong
@@ -238,7 +241,7 @@ downloads would have bought nothing. What was built from them:
 - No shader compiled in play, traffic car geometry built at load, Miami's buildings generated in workers, hidden
   buildings not drawn in New York.
 - The flashing-window fix, with a moving-camera flicker measurement.
-- The `metric/` folder and its 16 recorded attempts.
+- The `metric/` folder and its 17 recorded attempts.
 
 **Partly done**
 
@@ -249,6 +252,10 @@ downloads would have bought nothing. What was built from them:
   they read 40 to 80). What is left is a long first frame right after the loading screen closes: 72 to 84 ms, seen
   in New York and in Chicago, in two of about thirty runs. Its cause was not found; it is not in the page's own
   scripts. The 50 ms limit was left where it is, so the check can still fail on that frame.
+- **The hitch fix moved its cost to loading**: about a second more in New York and Miami and about 22 MB more
+  memory, until the traffic car geometry is built off the main thread.
+- **Atlanta's `downtown` test view** is not the same picture on every load, so the picture guard fails on it in
+  some runs.
 - **Load time.**
   Miami's buildings moved to workers (ready about 0.9 s sooner). A worker for the vegetation
   atlas is parked on a work-in-progress branch: its picture differs from the main-thread one in about 1% of
