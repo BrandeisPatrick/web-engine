@@ -411,7 +411,7 @@ export class Traffic {
   _hdMesh(name, lod, cap, mats, label, brake, velocity) {
     const H = this.hd, gk = `${name}:${lod}`;
     let shared = this._geos.get(gk);
-    if (!shared) { shared = makeVehicleGeometry(name, { lod }); this._geos.set(gk, shared); }
+    if (!shared) { shared = (this._pre && this._pre.get(gk)) || makeVehicleGeometry(name, { lod }); this._geos.set(gk, shared); }
     // a view: the shared vertex / index buffers (one GPU copy) + this mesh's own per-instance attributes
     const geo = new THREE.BufferGeometry();
     geo.index = shared.index; for (const k in shared.attributes) geo.attributes[k] = shared.attributes[k];
@@ -460,10 +460,16 @@ export class Traffic {
    * The ring programs without the ring meshes (MapWorld.load, before the warm-up): two empty one-car meshes of the
    * first ring type, moving (HD + glass, with its shadow proxy) and parked. Every type shares those materials and the
    * attribute layout (the Blender cars too), so the warm-up compiles every ring program and the first car to come
-   * near in play compiles none; the ring meshes themselves stay lazy.
+   * near in play compiles none; the ring meshes themselves stay lazy. Each ring type's shared geometry is built here
+   * too (_pre), a 21-54 ms build each: built in play it was a missed frame (Atlanta, Chicago). A ring mesh still
+   * appears in the frame it did before (one per frame, _ensure), it just takes no build.
    */
   warmHD() {
     if (!this.hd || !this.sim || this._warm) return;
+    const H = this.hd, pre = this._pre = new Map(), want = [];
+    TYPES.forEach((T, ti) => { if (this._ringOk[ti]) want.push([T.name, 'hd', this._cap[ti][0]], [T.name, 'mid', this._cap[ti][1]]); });
+    if (this._pk) for (const nm of new Set(this._pk.P.typeNames)) if (VEHICLE_HD_TYPES.includes(nm)) want.push([nm, 'hd', H.count], [nm, 'mid', H.midCount]);
+    for (const [nm, lod, cap] of want) if (cap && !pre.has(`${nm}:${lod}`)) pre.set(`${nm}:${lod}`, makeVehicleGeometry(nm, { lod }));
     const ti = this._ringOk.findIndex(Boolean), name = ti < 0 ? null : TYPES[ti].name;
     if (!name) return;
     const had = this._geos.has(`${name}:hd`);
