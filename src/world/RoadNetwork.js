@@ -457,11 +457,11 @@ export const DEFAULT_DECK_HOLD = { top: 58, lowerGap: 9, anchorage: 146, minWet:
 
 export class RoadNetwork {
   /**
-   * @param {{ roads: object[], rail?: object[], buildings?: object[], raster: object, isWater: Function, surface: object, deckHolds?: object[] }} o
-   *   roads, rail, buildings (city.json arrays; a deck clears a building's roof), raster (Raster with RBIT bits), isWater(x, z), surface (GroundSurface),
+   * @param {{ roads: object[], rail?: object[], buildings?: object[], raster: object, isWater: Function, surface: object, bounds?: object, deckHolds?: object[] }} o
+   *   roads, rail, buildings (city.json arrays; a deck clears a building's roof), raster (Raster with RBIT bits), isWater(x, z), surface (GroundSurface), bounds (the map's box),
    *   deckHolds: [{ name: RegExp, ...DEFAULT_DECK_HOLD }] suspended decks held level over the water (none by default)
    */
-  constructor({ roads, rail, buildings, raster, isWater, surface, deckHolds = [] }) {
+  constructor({ roads, rail, buildings, raster, isWater, surface, bounds, deckHolds = [] }) {
     this.deckHolds = (deckHolds || []).filter((h) => h && h.name).map((h) => ({ ...DEFAULT_DECK_HOLD, ...h }));
     this.heldDecks = [];
     this.input = roads || [];
@@ -470,6 +470,7 @@ export class RoadNetwork {
     this.railIn = rail || [];
     this.buildingsIn = buildings || [];
     this.raster = raster;           // Raster with RBIT bits (city area)
+    this.bounds = bounds || null;   // the map's box {minX, maxX, minZ, maxZ}: a deck cut off there keeps its height
     this.isWater = isWater || (() => false);
     this.roadBuf = new RoadBuf();
     this.solid = new SolidBuf(6);   // sidewalks, kerbs, paths, bridge structure, piers (concrete)
@@ -1321,6 +1322,7 @@ export class RoadNetwork {
       R.dpts.forEach((p, i) => {
         const nd = nodes[R.dn[i]];
         nd.target = Math.max(nd.target, nd.g + (this.isWater(p[0], p[1]) ? (motor ? 44 + 8 * ly : 14) : base));
+        if (R.wet) nd.land = Math.max(nd.land ?? -Infinity, nd.g + base);
       });
     }
     // ramp-foot zones: the deck is part of the street it runs over (grounded; ZONE_LIFT above the ground so the
@@ -1359,6 +1361,11 @@ export class RoadNetwork {
         }
       }
     };
+    // a deck over the water joined to a higher layer's comes down from its height over land at the grade (no cliff
+    // where the two layers' targets meet)
+    const tg = Float64Array.from(nodes, (n) => n.land ?? -Infinity);
+    relaxUp(tg);
+    nodes.forEach((n, i) => { if (n.land !== undefined && !n.grounded && tg[i] > n.target) n.target = tg[i]; });
     // suspended bridges (deckHolds): hold the decks level between the anchorage and the far shore
     const hold = new Map();
     for (const rule of this.deckHolds) for (const [i, v] of this.holdDecks(B, nodes, rule)) hold.set(i, v);
@@ -1433,53 +1440,6 @@ export class RoadNetwork {
       for (const R of B) for (let i = 0; i + 1 < R.dpts.length; i++) decks.add({ ax: R.dpts[i][0], az: R.dpts[i][1], bx: R.dpts[i + 1][0], bz: R.dpts[i + 1][1], ha: h[R.dn[i]], hb: h[R.dn[i + 1]], hw: R.st.hw, ly: R.r.ly || 1, road: R });
       if (!lift()) break;
     }
-    // ---- grounded ends must meet the ground. The grade limit alone leaves a ramp foot in the air (or buried)
-    // when a piece's other end is too far up / down for 6 % over its length (Harrison Street over the freeway cut
-    // climbs 10 %: the deck started 2 m above the street, a cliff cars fell off). Such a piece gets the grade it
-    // needs over its climb (the part between its grounded runs: foot + ramp-foot zone), its grounded runs are
-    // pinned to the ground, and the envelopes are solved again.
-    let repin = false;
-    const setMul = (a, b, mul) => {
-      for (const e of nodes[a].adj) if (e[0] === b) e[2] = Math.max(e[2] || 1, mul);
-      for (const e of nodes[b].adj) if (e[0] === a) e[2] = Math.max(e[2] || 1, mul);
-    };
-    for (const R of B) {
-      const n = R.dn.length, s = R.ds;
-      let a = 0; while (a < n && nodes[R.dn[a]].grounded) a++;           // nodes 0 .. a-1: grounded run at the start
-      let b = n - 1; while (b >= 0 && nodes[R.dn[b]].grounded) b--;     // nodes b+1 .. n-1: grounded run at the end
-      const whole = a > b;                                               // no climb: the piece lies on the ground
-      const sa = Math.max(0, a - 1), sb = Math.min(n - 1, b + 1);       // shoulders: the climb runs between them
-      const Lc = whole ? 0 : Math.max(1, s[sb] - s[sa]);
-      for (let e = 0; e < 2; e++) {
-        const run = e === 0 ? [0, a - 1] : [b + 1, n - 1];
-        if (run[0] > run[1]) continue;
-        let off = 0;
-        for (let i = run[0]; i <= run[1]; i++) if (!fixed[R.dn[i]]) off = Math.max(off, Math.abs(h[R.dn[i]] - nodes[R.dn[i]].g));
-        if (off < 0.25) continue;
-        if (!whole) {
-          // the grade the climb needs from this shoulder: to the far shoulder's height, and to every clearance
-          // bound along the climb (a bound the grade cannot reach from the pinned shoulder would be a cliff)
-          const sh = e === 0 ? sa : sb, ni = R.dn[sh], far = R.dn[e === 0 ? sb : sa], gsh = nodes[ni].g;
-          let need = Math.abs(h[far] - gsh) / Lc;
-          for (let j = sa + 1; j < sb; j++) {
-            const c = clear[R.dn[j]];
-            if (c > gsh) need = Math.max(need, (c - gsh) / Math.max(1, Math.abs(s[j] - s[sh])));
-          }
-          const mul = Math.max(1, (need / grade) * 1.02);
-          for (let i = sa + 1; i <= sb; i++) setMul(R.dn[i - 1], R.dn[i], mul);
-        }
-        for (let i = run[0]; i <= run[1]; i++) { const ni = R.dn[i]; if (!fixed[ni]) { fixed[ni] = 1; pin[ni] = nodes[ni].g; } }
-        repin = true;
-      }
-    }
-    if (repin) {
-      nodes.forEach((n, i) => { h[i] = fixed[i] ? pin[i] : n.grounded ? n.g : n.target; });
-      relaxDown(h, fixed);
-      lo.fill(-Infinity);
-      nodes.forEach((n, i) => { if (n.grounded) lo[i] = n.g; else if (fixed[i]) lo[i] = pin[i]; if (clear[i] > lo[i] && !fixed[i] && !n.grounded) lo[i] = clear[i]; });
-      relaxUp(lo);
-      for (let i = 0; i < N; i++) { if (lo[i] > h[i]) h[i] = lo[i]; if (fixed[i]) h[i] = pin[i]; }
-    }
     // a deck between two things it passes over does not sag between them (standard 2.4): along each chain of pieces
     // joined end to end (at a node no third piece touches) it comes down from each high point at no more than the
     // grade, so it touches down between them only where the gap is long enough, and stays level where it cannot;
@@ -1504,28 +1464,101 @@ export class RoadNetwork {
       }
       chains.push(d);
     }
-    // a chain raised where it shares nodes with another (a ramp's gore on the main road) moves the other: again
-    for (let pass = 0, moved = true; pass < 4 && moved; pass++) {
-      moved = false;
-      for (const d of chains) {
-        const n = d.length, hard = (k) => nodes[d[k]].grounded || fixed[d[k]];
-        const len = (k) => { const a = nodes[d[k]].p, b = nodes[d[k + 1]].p; return Math.hypot(b[0] - a[0], b[1] - a[1]); };
-        const L = new Float64Array(n), Rr = new Float64Array(n);
-        for (let k = 0; k < n; k++) L[k] = k && !hard(k) ? Math.max(h[d[k]], L[k - 1] - grade * len(k - 1)) : h[d[k]];
-        for (let k = n - 1; k >= 0; k--) Rr[k] = k < n - 1 && !hard(k) ? Math.max(h[d[k]], Rr[k + 1] - grade * len(k)) : h[d[k]];
-        for (let k = 0; k < n; k++) if (!hard(k) && Math.min(L[k], Rr[k]) > h[d[k]] + 1e-6) { h[d[k]] = Math.min(L[k], Rr[k]); moved = true; }
-        // where it cannot touch down it stays level: each run in the air rises to the lower of its highest points
-        const up = (k) => !hard(k) && h[d[k]] - nodes[d[k]].g > 0.25;
-        for (let a = 0; a < n; a++) {
-          if (!up(a)) continue;
-          let b = a; while (b + 1 < n && up(b + 1)) b++;
-          for (let k = a, m = -Infinity; k <= b; k++) L[k] = m = Math.max(m, h[d[k]]);
-          for (let k = b, m = -Infinity; k >= a; k--) Rr[k] = m = Math.max(m, h[d[k]]);
-          for (let k = a; k <= b; k++) { const v = Math.min(L[k], Rr[k]); if (Math.abs(v - h[d[k]]) > 1e-6) { h[d[k]] = v; moved = true; } }
-          a = b;
+    // a chain end that touches nothing else and is not on the ground (where the map's box cuts the way) keeps the
+    // chain's height to the edge instead of diving to the ground
+    const bx = this.bounds, cut = (p) => bx && Math.min(p[0] - bx.minX, bx.maxX - p[0], p[1] - bx.minZ, bx.maxZ - p[1]) < 3;
+    const free = chains.map((d) => [d[0], d[d.length - 1]].filter((i) => touch.get(i) === 1 && !nodes[i].grounded && !fixed[i] && cut(nodes[i].p)));
+    const fill = () => { // a chain raised where it shares nodes with another (a ramp's gore on the main road) moves the other: again
+      chains.forEach((d, c) => { if (free[c].length) { const top = Math.max(...d.map((i) => h[i])); for (const i of free[c]) h[i] = top; } });
+      for (let pass = 0, moved = true; pass < 4 && moved; pass++) {
+        moved = false;
+        for (const d of chains) {
+          const n = d.length, hard = (k) => nodes[d[k]].grounded || fixed[d[k]];
+          const len = (k) => { const a = nodes[d[k]].p, b = nodes[d[k + 1]].p; return Math.hypot(b[0] - a[0], b[1] - a[1]); };
+          const L = new Float64Array(n), Rr = new Float64Array(n);
+          for (let k = 0; k < n; k++) L[k] = k && !hard(k) ? Math.max(h[d[k]], L[k - 1] - grade * len(k - 1)) : h[d[k]];
+          for (let k = n - 1; k >= 0; k--) Rr[k] = k < n - 1 && !hard(k) ? Math.max(h[d[k]], Rr[k + 1] - grade * len(k)) : h[d[k]];
+          for (let k = 0; k < n; k++) if (!hard(k) && Math.min(L[k], Rr[k]) > h[d[k]] + 1e-6) { h[d[k]] = Math.min(L[k], Rr[k]); moved = true; }
+          // where it cannot touch down it stays level: each run in the air rises to the lower of its highest points
+          const up = (k) => !hard(k) && h[d[k]] - nodes[d[k]].g > 0.25;
+          for (let a = 0; a < n; a++) {
+            if (!up(a)) continue;
+            let b = a; while (b + 1 < n && up(b + 1)) b++;
+            for (let k = a, m = -Infinity; k <= b; k++) L[k] = m = Math.max(m, h[d[k]]);
+            for (let k = b, m = -Infinity; k >= a; k--) Rr[k] = m = Math.max(m, h[d[k]]);
+            for (let k = a; k <= b; k++) { const v = Math.min(L[k], Rr[k]); if (Math.abs(v - h[d[k]]) > 1e-6) { h[d[k]] = v; moved = true; } }
+            a = b;
+          }
         }
       }
+    };
+    // filled before the grounded ends are pinned, what the fill raised is a clearance bound: a ramp leaving a deck held level climbs to it
+    // (not up to its old height and then a cliff), and the climb's grade (below) counts it
+    const h0 = h.slice();
+    fill();
+    for (let i = 0; i < N; i++) if (h[i] > h0[i] + 0.05 && h[i] > clear[i]) clear[i] = h[i];
+    // ---- grounded ends must meet the ground. The grade limit alone leaves a ramp foot in the air (or buried)
+    // when a piece's other end is too far up / down for 6 % over its length (Harrison Street over the freeway cut
+    // climbs 10 %: the deck started 2 m above the street, a cliff cars fell off). Such a piece gets the grade it
+    // needs over its climb (the part between its grounded runs: foot + ramp-foot zone), its grounded runs are
+    // pinned to the ground, and the envelopes are solved again.
+    let repin = false;
+    const climbs = []; // [piece, shoulder, first, last node of the climb]
+    const setMul = (a, b, mul) => {
+      for (const e of nodes[a].adj) if (e[0] === b) e[2] = Math.max(e[2] || 1, mul);
+      for (const e of nodes[b].adj) if (e[0] === a) e[2] = Math.max(e[2] || 1, mul);
+    };
+    for (const R of B) {
+      const n = R.dn.length, s = R.ds;
+      let a = 0; while (a < n && nodes[R.dn[a]].grounded) a++;           // nodes 0 .. a-1: grounded run at the start
+      let b = n - 1; while (b >= 0 && nodes[R.dn[b]].grounded) b--;     // nodes b+1 .. n-1: grounded run at the end
+      const whole = a > b;                                               // no climb: the piece lies on the ground
+      const sa = Math.max(0, a - 1), sb = Math.min(n - 1, b + 1);       // shoulders: the climb runs between them
+      for (let e = 0; e < 2; e++) {
+        const run = e === 0 ? [0, a - 1] : [b + 1, n - 1];
+        if (run[0] > run[1]) continue;
+        let off = 0, need = 0, sh = 0, top = 0;
+        for (let i = run[0]; i <= run[1]; i++) if (!fixed[R.dn[i]]) off = Math.max(off, Math.abs(h[R.dn[i]] - nodes[R.dn[i]].g));
+        if (!whole) {
+          // the grade the climb needs from this shoulder: to the far shoulder's height, and to every clearance
+          // bound along the climb (a bound the grade cannot reach from the pinned shoulder would be a cliff, also
+          // where the end itself sits on the ground: a ramp leaving a deck held up by what passes under it). Only
+          // the climb up to the bound that needs it gets that grade (not the deck another piece shares beyond it)
+          sh = e === 0 ? sa : sb; top = e === 0 ? sb : sa;
+          const gsh = nodes[R.dn[sh]].g;
+          need = Math.abs(h[R.dn[top]] - gsh) / Math.max(1, s[sb] - s[sa]);
+          for (let j = sa + 1; j < sb; j++) {
+            const c = clear[R.dn[j]], v = (c - gsh) / Math.max(1, Math.abs(s[j] - s[sh]));
+            if (v > need) { need = v; top = j; }
+          }
+        }
+        if (off < 0.25 && need <= grade * 1.01) continue;
+        if (need > grade) for (let i = Math.min(sh, top) + 1; i <= Math.max(sh, top); i++) setMul(R.dn[i - 1], R.dn[i], (need / grade) * 1.02);
+        if (!whole) climbs.push([R, sh, sa, sb]);
+        for (let i = run[0]; i <= run[1]; i++) { const ni = R.dn[i]; if (!fixed[ni]) { fixed[ni] = 1; pin[ni] = nodes[ni].g; } }
+        repin = true;
+      }
     }
+    // a climb that meets a deck another piece holds higher than its grade reaches gets the grade that deck needs: again
+    for (let pass = 0, more = repin; pass < 3 && more; pass++) {
+      nodes.forEach((n, i) => { h[i] = fixed[i] ? pin[i] : n.grounded ? n.g : n.target; });
+      relaxDown(h, fixed);
+      lo.fill(-Infinity);
+      nodes.forEach((n, i) => { if (n.grounded) lo[i] = n.g; else if (fixed[i]) lo[i] = pin[i]; if (clear[i] > lo[i] && !fixed[i] && !n.grounded) lo[i] = clear[i]; });
+      relaxUp(lo);
+      for (let i = 0; i < N; i++) { if (lo[i] > h[i]) h[i] = lo[i]; if (fixed[i]) h[i] = pin[i]; }
+      fill();
+      more = false;
+      for (const [R, sh, a, b] of climbs) {
+        const s = R.ds, gsh = h[R.dn[sh]];
+        let need = 0, top = sh;
+        for (let j = a; j <= b; j++) { const v = (h[R.dn[j]] - gsh) / Math.max(1, Math.abs(s[j] - s[sh])); if (v > need) { need = v; top = j; } }
+        let mul = Infinity;
+        for (let i = Math.min(sh, top) + 1; i <= Math.max(sh, top); i++) for (const e of nodes[R.dn[i]].adj) if (e[0] === R.dn[i - 1]) mul = Math.min(mul, e[2] || 1);
+        if (need > grade * mul * 1.01) { for (let i = Math.min(sh, top) + 1; i <= Math.max(sh, top); i++) setMul(R.dn[i - 1], R.dn[i], (need / grade) * 1.02); more = true; }
+      }
+    }
+    if (!repin) fill();
     // dry run (prepare): the pieces that lie on the ground along their whole length, built as ordinary roads
     if (dry) return new Set(B.filter((R) => !R.wet && R.dn.every((i) => h[i] - nodes[i].g < 0.25)).map((R) => R.r));
     for (const R of B) {

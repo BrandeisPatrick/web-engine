@@ -13,6 +13,11 @@
   comes down at no more than the grade and stays level where it cannot touch down (the Gulch viaducts dipped to the
   ground between the tracks); a street or track under a deck gets a deck vertex at each edge, so the climb starts there.
   `test/world-bridges.mjs` also fails on a sag and prints, without failing, the decks steeper than the grade.
+  No cliff where a climb meets a deck held up by something else: the sag fill counts as a clearance bound when a
+  piece's grounded ends are pinned, a climb that meets a higher deck gets the grade that deck needs (Chicago's ramp off
+  the lakefront deck was a 238 % cliff, now an even 23 %; Courtland Street SE and East South Water Street are back
+  under 6 %), two layers' decks over the water meet at the grade, and a deck the map's box cuts off keeps its height
+  to the edge (`RoadNetwork` takes `bounds`).
 - Every road in the four cities follows the world standard (`src/world/standard.js`, docs/WORLD_STANDARD.md):
   `roadStyle` reads lane widths, default lane counts, shoulders, parking lanes and sidewalks from it (its own table
   and guesses are gone). A one-lane freeway ramp is 8.2 m paved (a 4.6 m lane, 1.2 m and 2.4 m shoulders; was 3.7 m),
