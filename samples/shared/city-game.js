@@ -112,6 +112,9 @@ export function startCity(city) {
     ...city.shell, quality: Q, storageKey: city.name,
     defaults: { ...(assist ? { assist: true } : {}), ...(cars.length > 1 ? { car: city.car || cars[0].id } : {}) },
   });
+  const back = Object.assign(document.createElement('a'), { href: import.meta.env.BASE_URL, textContent: 'Change city' }); // the picker
+  back.style.cssText = 'display:block;margin-top:14px;font-size:13px;text-align:center;color:inherit';
+  shell.pauseCard.append(back);
   const game = {
     city, params, flag, Q, S, shell, assist, desk: Q.tier === 'desktop', held: false, street: ['', ''],
     lookName: params.get('look') === 'low' ? 'low' : 'open', // the demos' looks: 'open' (default) or ?look=low

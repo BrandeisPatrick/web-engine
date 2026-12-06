@@ -13,8 +13,9 @@ audio and DOM HUD widgets. You write the game; the engine has no scene editor an
 | `samples/starter-drive/` | HD hatchback (`createCarVisual`) on `VehicleController(visual.spec)`, steering assist, skid marks and smoke, chase camera with road feel, a country road (`countryRoad`: lay-by, lane lines, verges, fences, poles, trees) with textured asphalt, static posts, car sounds, game shell, speed readout |
 
 In this repository: copy the folder to `samples/<name>/`, run `npm run dev` and open `http://localhost:5190/<name>/`.
-No registration is needed (`vite.config.js` finds every `samples/<name>/index.html`); add a link on
-`samples/index.html`. Each starter is one `main.js` of under 200 lines; every block says what a game would change.
+No registration is needed (`vite.config.js` finds every `samples/<name>/index.html`); a starter or tool gets a link on
+`samples/index.html`, a city a line in `samples/shared/cities.js` (the landing page's picker; `node tools/city-cards.mjs` writes its
+picture and download size). Each starter is one `main.js` of under 200 lines; every block says what a game would change.
 [docs/HOWTO.md](docs/HOWTO.md) has the same code one task at a time.
 
 ## Commands
@@ -27,7 +28,7 @@ before `npm run deploy` or a release** (about 9 minutes). Both need Chrome and t
 |---|---|
 | `npm ci` | Install (Node 20.19 or newer) |
 | `npm run dev` | Dev server at http://localhost:5190 (port is strict: stop it when done) |
-| `npm run check` | The quick level: `npm test`, `npm run types:check`, `npm run build`, then in headless Chrome `check-page` on both starters, `nyc-drive`, `sound-check`, `shell` and `howto` |
+| `npm run check` | The quick level: `npm test`, `npm run types:check`, `npm run build`, then in headless Chrome `check-page` on both starters, `nyc-drive`, `city-picker`, `sound-check`, `shell` and `howto` |
 | `npm run check:full` | The quick level, then `npm run smoke`, `feature-matrix`, `played-frame`, `phone-start`, `drive-feel`, `car-camera`, `flicker` and `npm run perf` (exit code 2: perf's noise, run it again) |
 | `npm test` | Every Node suite in `test/all.mjs`, no browser (includes the docs and recipe checks); in parallel, one process per CPU but one (`npm test -- --jobs=1` runs them one at a time) |
 | `npm run types && npm run types:check` | Emit `types/` from the JSDoc, then compile a strict TypeScript consumer |

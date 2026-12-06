@@ -2670,6 +2670,7 @@ audio.bus.unlockOnGesture();                 // starts on the first click / key
 Files under `samples/public` that are not assets:
 
 - `samples/public/catalog/`: the catalogue itself (catalog.json and the thumbnails)
+- `samples/public/cities/`: the landing page's city card pictures, screenshots of the city pages written by tools/city-cards.mjs: not assets
 - `samples/public/miami/basis/`: Basis Universal transcoder (from three/examples/jsm/libs/basis, Apache-2.0): a runtime library for the KTX2 textures, not an asset
 - `samples/public/miami/textures-lite/manifest.json`: phone-tier texture manifest of the Miami drive: it lists no sets (procedural layers)
 - every `CREDITS.md`: the credits this catalogue reads

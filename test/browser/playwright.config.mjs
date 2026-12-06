@@ -4,7 +4,7 @@
 //
 // Constants: channel, vitePort, defaultSize, benchSize, readyTimeoutMs, headlessArgs, headedArgs, legacyGlobals,
 // ignoreConsole.
-// Helpers: repoRoot, parseArgs(argv), parseSize('WxH'), startVite({ port, configFile }), resolvePage(vite, id),
+// Helpers: repoRoot, pageTotals, parseArgs(argv), parseSize('WxH'), startVite({ port, configFile }), resolvePage(vite, id),
 // launchChrome({ headless, args }), watchErrors(page), loadSample(page, url, errors) -> session, waitReady,
 // ensureReady, evalStep(page, errors, session, fn, arg, { ms, what }), withTimeout(promise, ms, what),
 // onSignals(cleanup), threeAddonImports(), formatTable(rows, cols), today(), stamp().
@@ -189,6 +189,18 @@ export async function resolvePage({ server, base }, id) {
 export async function launchChrome({ headless = true, args } = {}) {
   const { chromium } = await import('playwright');
   return chromium.launch({ channel, headless, args: args || (headless ? headlessArgs : headedArgs) });
+}
+
+/**
+ * Runs IN the page (pass it to page.evaluate): the JS heap and the downloaded asset bytes so far (images, models, data, audio;
+ * no scripts). The measure of `assetMB` in npm run perf and of the city picker's sizes (tools/city-cards.mjs).
+ */
+export function pageTotals() {
+  if (typeof window.gc === 'function') { window.gc(); window.gc(); }
+  const pm = performance.memory, re = /\.(jpe?g|png|webp|avif|ktx2|hdr|exr|glb|gltf|bin|json|cube|mp3|ogg|wav|wasm)(\?|$)/i;
+  let bytes = 0;
+  for (const e of performance.getEntriesByType('resource')) if (re.test(e.name) && !/node_modules|@vite|@fs/.test(e.name)) bytes += e.encodedBodySize || e.decodedBodySize || 0;
+  return { heapMB: pm ? pm.usedJSHeapSize / 1048576 : null, assetMB: bytes / 1048576 };
 }
 
 /**
