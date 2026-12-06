@@ -43,13 +43,20 @@ A faster frame that breaks a guard is not an improvement, and the tool refuses t
 | look | tone and palette limits per pose (the demos' default open look: neither dark nor blown out, warm lamps against cool shade, no colour cast) | `npm run smoke` |
 | stability | two captures of a pose are bit-identical | `npm run smoke` |
 | correctness | the engine suites, including the pinned shader hashes and the determinism of the physics | `npm test` |
-| played frame | the city demos' frame intervals as played (production build, vsync off, 1920x1080): median and p95 against `budgets.json` "played", no `getParameter` round trip for the unpack pixel-store state in the frame, and no shader compiled or program linked after the page is ready (a stutter `engine.warmUp()` should have prevented) | `node test/browser/played-frame.mjs` (in `npm run check:full`) |
+| played frame | the city demos' frame intervals as played (production build, vsync off, 1920x1080): both driven (Miami past 22 m/s), median and p95 against `budgets.json` "played", the longest frame and the frames over 50 ms reported, no `getParameter` round trip for the unpack pixel-store state in the frame, and no shader compiled or program linked after the page is ready (a stutter `engine.warmUp()` should have prevented) | `node test/browser/played-frame.mjs` (in `npm run check:full`) |
 
 The score times GPU-synchronised renders: it measures the GPU's work and the CPU's submission, but not a main thread
 that stops in the middle of a frame to wait for the GPU (a synchronous `gl.getParameter`, `readPixels`, `getError`).
 Such a wait makes CPU and GPU take turns instead of overlapping: three's partial texture uploads did it 11 times a
 frame until the pixel-store shadow (`src/core/PixelStoreShadow.js`), and nyc-night played at 16 ms a frame while its
 GPU work took 9. The played-frame check is the guard for that, and for a shader first compiled in play.
+
+Deeper than the cost table: `node test/browser/anatomy.mjs [page ...]` (through the GPU lock, about 3 minutes per
+city) measures, without gating anything, the draws of a frame by pass and category (materials, programs, instancing),
+what the main view draws that is hidden, off-screen or under a pixel (an ID-buffer render and a per-triangle pass on
+the CPU), overdraw, each pass's cost by knocking its draws out, the frame against resolution and TAA render scale, the
+load (requests, main-thread profile by file, uploads, compiles, GPU memory by allocation) and a played drive (frame
+intervals, per-system CPU, hitches attributed to functions). Results go to `test/browser/out/anatomy-<page>.json`.
 
 ## The ratchet
 

@@ -1,6 +1,20 @@
 # Changelog
 
 ## Unreleased
+- `engine.warmUp()` compiles every program the first frames use at once, under the loading screen. 12 dry frames
+  record each draw (material, object, bound target, shadow and post passes) without issuing it, then one
+  `renderer.compileAsync` per target, plus the whole scene under each target a scene pass draws into (objects off
+  screen or hidden compile too), so the driver links them in parallel off the main thread. Before, `compileAsync(scene,
+  camera)` compiled for the screen, not for the G-buffer target the scene pass draws into: most programs still
+  compiled one by one in the warm frames. Once all are linked each program's first use (three's info-log check) runs
+  there too: a program no warm frame drew blocked its first frame in play. Main-thread time blocked on programs at load
+  falls from 0.59 to 0.17-0.28 s (New York) and 0.86-0.90 to 0.44 s (Miami); Miami is ready about 0.45 s sooner (6.05
+  to 5.6 s, three loads each), New York about as before (its warm-up waits on the GPU, not on shaders). The longest
+  frame of a played drive falls from 125-150 ms to 23-33 ms in both cities. New `states` option: functions that switch
+  on a state play reaches (a pass that comes on at speed) and return its undo, compiled in the dry frames too
+  (`GameShell.ready({ states })` passes them on). The city kit's motion blur uses it and is now kept and toggled with
+  `enabled` instead of removed and re-created at 22 m/s, which compiled its four programs in play. `played-frame` now drives both cities (Miami past 22 m/s) and reports the longest frame, the frames over
+  50 ms and the top speed.
 - The city demos share one kit, `samples/shared/city-game.js`: `startCity(settings)` makes the shell, quality tiers,
   engine, MapWorld, PostFX, car, input, chase camera, sound, loose props, edge wall, street names, the bench harness and
   the page contract; a city is its settings (`main.js`, about 100 lines each, was 955 and 760) plus its look

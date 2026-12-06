@@ -207,9 +207,14 @@ async function boot(game, tag) {
     postfx.onInternalResize = (w, h) => world.setSize(w, h, 1);
     postfx.onInternalResize(postfx.internalWidth, postfx.internalHeight);
   } else world.setSize(engine.size.width, engine.size.height, engine.pixelRatio);
-  // motion blur only when it shows (speed): the pass costs ~1.3 ms even on a static frame
-  const blur = postfx && S.postfx.motionBlur ? (typeof S.postfx.motionBlur === 'object' ? S.postfx.motionBlur.strength : S.postfx.motionBlur) : 0;
-  if (blur) postfx.set('motionBlur', 0);
+  // motion blur only when it shows (speed): the pass costs ~1.3 ms even on a static frame. Kept and toggled (enabled),
+  // not removed: removing it freed its programs and targets, and each time the car passed 22 m/s they were made again
+  // in the middle of a frame (a 125-150 ms freeze). The warm-up compiles it (a warmUp state); the bench knob
+  // 'postfx.motionBlur' > 0 keeps it on at rest
+  const blurOn = (on) => { const p = postfx && postfx.motionBlurPass; if (p && p.enabled !== on) p.enabled = on; }; // the pass a knob made, too
+  let blurKnob = false;
+  const blur = !!(postfx && postfx.motionBlurPass);
+  blurOn(false);
 
   // ---------------------------------------------------------------- the city's look, the start, the car
   const sp = world.getSpawn();
@@ -264,7 +269,7 @@ async function boot(game, tag) {
   };
 
   // ---------------------------------------------------------------- systems (phase order = registration order)
-  let edgeT = 0, streetT = 1, blurOn = false;
+  let edgeT = 0, streetT = 1;
   engine.addSystem({
     earlyUpdate(dt) {
       input.update(dt, game.player.vc); // with the car: steer comes out assisted (the pause card's toggle)
@@ -290,7 +295,7 @@ async function boot(game, tag) {
     lateUpdate(dt) {
       const p = game.player, c = p.vc;
       game.sound.update(dt, p);
-      if (blur && (c.speed > 22) !== blurOn) { blurOn = !blurOn; postfx.set('motionBlur', blurOn ? blur : 0); }
+      if (blur) blurOn(blurKnob || c.speed > 22);
       if (!msg.edge) return; // near the wall at the map's edge: say so (R)
       const Bd = world.bounds, m = Math.min(c.position.x - Bd.minX, Bd.maxX - c.position.x, c.position.z - Bd.minZ, Bd.maxZ - c.position.z);
       edgeT -= dt;
@@ -409,7 +414,7 @@ async function boot(game, tag) {
       'postfx.ssr': { get: () => !!(postfx && postfx.ssr), set: (v) => fx((f) => { if (f.gbuffer) f.set('ssr', v ? S.postfx.ssr || true : false); }) },
       'postfx.ssr.denoise': { get: () => (postfx && postfx.ssr ? postfx.get('ssr.denoise') : 0), set: (v) => fx((f) => { if (f.ssr) f.set('ssr.denoise', +v); }) },
       'postfx.volumetric': { get: () => !!(postfx && postfx.volumetric), set: (v) => fx((f) => f.set('volumetric', v ? S.postfx.volumetric || true : false)) },
-      'postfx.motionBlur': { get: () => (postfx ? postfx.motionBlur : 0), set: (v) => fx((f) => { if (f.gbuffer) f.set('motionBlur', v); }) },
+      'postfx.motionBlur': { get: () => (postfx && postfx.motionBlurPass?.enabled ? postfx.motionBlur : 0), set: (v) => fx((f) => { if (f.gbuffer) { f.set('motionBlur', v); blurKnob = v > 0; } }) },
       'postfx.ao': { get: () => !!(postfx && postfx.aoPass.enabled), set: (v) => fx((f) => { f.aoPass.enabled = !!v; }) },
       'postfx.bloom': { get: () => !!(postfx && postfx.bloomPass.enabled), set: (v) => fx((f) => { f.bloomPass.enabled = !!v; }) },
       'postfx.aa': { get: () => (postfx ? postfx.aa : null), set: (v) => fx((f) => f.set('aa', v)) },
@@ -428,7 +433,7 @@ async function boot(game, tag) {
   // start card shows. Bench: renderFn only, 12 frames, and the loop held until the poses (the city as loaded)
   if (D && D.memTrim) D.memTrim.sweep();
   if (bp.enabled) engine.start = () => engine;
-  await shell.ready();
+  await shell.ready(blur ? { states: [() => { blurOn(true); return () => blurOn(false); }] } : undefined);
   if (bp.enabled) { delete engine.start; harness.freeze(); }
   const warm = shell.warm || {};
   game.loadMs = Math.round(performance.now() - t0);

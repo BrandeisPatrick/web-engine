@@ -60,10 +60,21 @@
 // renderer compiles the scene's programs at their first draw (ANGLE's Metal backend, which every iOS browser and Chrome
 // on a Mac use, builds the pipeline state there too), and textures and geometry upload then, so without it the first
 // live frame stalls for seconds on a phone with the loading screen already gone (a black canvas under the HUD).
-// warmUp({ frames = 4, systems = true, timeout = 15000, compile = true }): one paint first (a label set just before
-// shows), then renderer.compileAsync(scene, camera) (non-blocking linking where KHR_parallel_shader_compile exists;
-// programs the game compiled itself are cached), then `frames` warm frames with a task between them, then a GPU fence
+// warmUp({ frames = 4, systems = true, timeout = 15000, compile = true, states = [] }): one paint first (a label set
+// just before shows), then the precompile, then `frames` warm frames with a task between them, then a GPU fence
 // (fenceSync, polled with clientWaitSync(sync, 0, 0) on a timer, so the main thread stays free while the GPU finishes).
+// The precompile compiles every program the frame will use, all at once (renderer.compileAsync: with
+// KHR_parallel_shader_compile the driver links them in parallel off the main thread; a program first used before it is
+// linked blocks the main thread, 0.7-1.2 s of the city demos' load before): 12 dry frames (warm frames whose draws are
+// recorded, not issued; whole 12s, so the schedules below stay in phase) give each draw's program inputs (material,
+// object, the render() scene and camera, the bound target: a program differs by target, lights, shadow pass), then one
+// compileAsync per group of them, and of the whole scene under each target a scene pass draws into (objects off screen
+// or hidden, e.g. every level of a model, compile too), then, once all are linked, each program's first use (three's
+// info-log check, which blocks until the link is done: 114 ms in play for a program no warm frame drew). The dry frames cycle through the adaptive scale below (see
+// below) and `states`: functions that switch on a state play can reach whose programs the default frame does not draw
+// (a pass that comes on at speed), each returning the function that switches it off again, e.g.
+// `() => { pass.enabled = true; return () => { pass.enabled = false; }; }`. A state must keep what it creates (toggle
+// `enabled`, do not dispose): a disposed material frees its program, and the next use compiles it again.
 // A warm frame is what a frame on a paused clock does: every enabled system's earlyUpdate(0), update(0, alpha) and
 // lateUpdate(0, alpha), no fixed step (the simulation does not move, time does not advance), then
 // renderFn(scene, camera, 0). The update phases let the first frame's per-frame state settle before it is drawn: a
@@ -290,13 +301,14 @@ export class Engine {
    * Draw frames and let the GPU finish them before the loop starts (see "Start-up" in the header). Call it after the
    * scene, the camera and renderFn are set up and the canvas has its final size, while a loading screen covers the
    * page; then start() and hide the loading screen.
-   * @param {{ frames?: number, systems?: boolean, timeout?: number, compile?: boolean }} [o]
+   * @param {{ frames?: number, systems?: boolean, timeout?: number, compile?: boolean, states?: Array<() => (void | (() => void))> }} [o]
    *   frames: warm frames (default 4); systems: run the systems' per-frame phases at dt 0 before each render (default
    *   true; false: renderFn only); timeout: ms for each wait (compile, GPU fence; default 15000); compile:
-   *   renderer.compileAsync first (default true)
+   *   the precompile first (default true); states: functions that switch on a state play reaches and return its undo,
+   *   compiled under the loading screen too (header "Start-up")
    * @returns {Promise<{ frames: number, ms: number, compileMs: number, fence: 'signaled' | 'timeout' | 'none' | 'lost', lost: boolean }>}
    */
-  async warmUp({ frames = 4, systems = true, timeout = 15000, compile = true } = {}) {
+  async warmUp({ frames = 4, systems = true, timeout = 15000, compile = true, states = [] } = {}) {
     const R = this.renderer, gl = R.getContext(), t0 = now();
     const out = { frames: 0, ms: 0, compileMs: 0, fence: 'none', lost: false };
     const lost = () => {
@@ -307,18 +319,18 @@ export class Engine {
     };
     await nextPaint();
     if (lost()) return out;
+    // the last warm frame at the first scale below the current one adaptive resolution can step to (header "Start-up"):
+    // the upscaling variants compile here, not at that step in play
+    const s0 = this.renderScale, up = this.onRenderScale ? this.renderScales.find((s) => s < s0) : undefined;
     if (compile && typeof R.compileAsync === 'function') {
       const tc = now();
       let timer = 0;
       try {
-        await Promise.race([R.compileAsync(this.scene, this.camera), new Promise((r) => { timer = setTimeout(r, timeout); })]);
+        await Promise.race([this._precompile(systems, states, up), new Promise((r) => { timer = setTimeout(r, timeout); })]);
       } catch (e) { if (!lost()) throw e; } finally { clearTimeout(timer); }
       out.compileMs = Math.round(now() - tc);
       if (lost()) return out;
     }
-    // the last warm frame at the first scale below the current one adaptive resolution can step to (header "Start-up"):
-    // the upscaling variants compile here, not at that step in play
-    const s0 = this.renderScale, up = this.onRenderScale ? this.renderScales.find((s) => s < s0) : undefined;
     for (let i = 0; i < frames; i++) {
       const u = i === frames - 1 && up !== undefined;
       if (u) this.setRenderScale(up);
@@ -345,8 +357,57 @@ export class Engine {
     return out;
   }
 
-  // a warm frame (header): the per-frame phases at dt 0, no fixed step, then the render
-  _warmFrame(systems) {
+  // the precompile (header "Start-up"): dry frames record every draw (renderBufferDirect swallowed) with the render()
+  // call around it and the bound target; then per (render scene, camera, target) one compileAsync of the drawn
+  // material / object pairs (a shadow pass's depth materials included), and of the whole scene for a scene pass (the
+  // objects not drawn: off screen, hidden), every program at once
+  async _precompile(systems, states, up) {
+    const R = this.renderer, s0 = this.renderScale, render = R.render, rbd = R.renderBufferDirect, outer = [];
+    const groups = new Map(), hook = THREE.Material.prototype.onBeforeRender;
+    R.render = function (scene, camera) { outer.push(scene, camera); try { render.call(this, scene, camera); } finally { outer.length -= 2; } };
+    R.renderBufferDirect = (camera, scene, geometry, material, object) => {
+      const sc = outer.at(-2), cam = outer.at(-1), rt = R.getRenderTarget();
+      if (sc === undefined) return;
+      const key = `${sc.id}:${cam.id}:${rt ? rt.texture.uuid : ''}`;
+      let g = groups.get(key);
+      if (!g) groups.set(key, g = { sc, cam, rt, pairs: new Map(), scene: false });
+      g.pairs.set(`${material.id}:${object.id}`, Object.create(object, { material: { value: material } }));
+      if (scene !== null && scene === sc && sc.isScene) g.scene = true;
+    };
+    const variants = [() => {}, ...states], scales = up === undefined ? [s0] : [s0, up];
+    const n = variants.length * scales.length, dry = 12 * Math.ceil(n / 12); // whole 12s: the schedules stay in phase
+    try {
+      for (let i = 0; i < dry; i++) {
+        const s = scales[i % scales.length];
+        if (s !== s0) this.setRenderScale(s);
+        try { this._warmFrame(systems, variants[Math.floor(i / scales.length) % variants.length]); } finally { if (s !== s0) this.setRenderScale(s0); }
+      }
+    } finally { R.render = render; R.renderBufferDirect = rbd; }
+    const cur = R.getRenderTarget(), jobs = [];
+    for (const g of groups.values()) {
+      R.setRenderTarget(g.rt);
+      const proxies = [...g.pairs.values()], root = { traverse: (f) => { for (const p of proxies) f(p); }, traverseVisible() {} };
+      jobs.push(R.compileAsync(root, g.cam, g.sc));
+      if (!g.scene) continue;
+      g.sc.traverse((o) => { // classify as a draw would (GBuffer's autoSync hook), then compile
+        const m = o.material;
+        if (m) for (const x of Array.isArray(m) ? m : [m]) if (x.onBeforeRender === hook) hook.call(x, R, g.sc, g.cam, o.geometry, o, null);
+      });
+      jobs.push(R.compileAsync(g.sc, g.cam));
+    }
+    R.setRenderTarget(cur);
+    await Promise.all(jobs);
+    // first use of every program now (three's getUniforms: the info-log check and the uniform list): one not drawn in
+    // the warm frames (a state, a hidden or off-screen object) blocked its first frame in play on it (114 ms, Miami's
+    // motion blur at 22 m/s); first all linked (polled, the main thread free), then each use is cheap
+    const progs = R.info.programs || [];
+    while (!progs.every((p) => p.isReady())) await sleep(10);
+    for (const p of progs) p.getUniforms();
+  }
+
+  // a warm frame (header): the per-frame phases at dt 0, no fixed step, then the render (with `state` on: after the
+  // phases, which may switch it back)
+  _warmFrame(systems, state) {
     const S = this.systems, a = this.alpha;
     if (systems) {
       for (let i = 0; i < S.length; i++) { const s = S[i]; if (s.earlyUpdate && s.__on !== false) s.earlyUpdate(0); }
@@ -354,7 +415,8 @@ export class Engine {
       for (let i = 0; i < S.length; i++) { const s = S[i]; if (s.lateUpdate && s.__on !== false) s.lateUpdate(0, a); }
     }
     this.renderer.info.reset();
-    this.renderFn(this.scene, this.camera, 0);
+    const undo = state ? state() : null;
+    try { this.renderFn(this.scene, this.camera, 0); } finally { if (typeof undo === 'function') undo(); }
   }
 
   // the canvas lost its WebGL context (event), or a frame found it lost before the event came (null): once

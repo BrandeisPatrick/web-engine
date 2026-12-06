@@ -7,9 +7,11 @@
 // Per page (bench/budgets.json "played"): the production build (dist/, built first when it is missing or older than a
 // source file) served as static files, headless Chrome on the real GPU with vsync and the frame-rate limit off (a
 // frame then takes as long as its work), 1920x1080 at DPR 1, `?autostart=1&quality=desktop`, played from the start:
-// the camera stays put on miami-drive, and on nyc-night (a driving game) the throttle is held from the start, so the
-// car drives down 7th Avenue toward Times Square through the whole run (DRIVE). After `warm` ms of play the rAF intervals over `window` ms give the median and the p95, each held to the
-// page's budget. Also counted in that window, by a wrapper on the WebGL2 prototype installed before the page's
+// the throttle is held from the start, so the car drives (nyc-night: down 7th Avenue toward Times Square; miami-drive:
+// past 22 m/s, where its motion blur comes on) through the whole run. After `warm` ms of play the rAF intervals over
+// `window` ms give the median and the p95, each held to the page's budget. Reported, from ready to the end (the
+// hitches a player sees, which a p95 of vsync-off intervals hides): the longest frame, the frames over 50 ms and the
+// camera's top speed (m/s over half a second). Also counted in that window, by a wrapper on the WebGL2 prototype installed before the page's
 // scripts (so a call the shadow answers is not counted): gl.getParameter round trips for the unpack pixel-store state,
 // which must be 0, and the other calls that read state back from the context (getParameter of anything else,
 // getError, readPixels, checkFramebufferStatus, get*Parameter, clientWaitSync, getBufferSubData, finish), reported per
@@ -34,7 +36,7 @@ const cfg = JSON.parse(fs.readFileSync(path.join(repoRoot, 'bench', 'budgets.jso
 const pages = args._.length ? args._ : Object.keys(cfg.pages);
 for (const p of pages) if (!cfg.pages[p]) { console.error(`[played-frame] unknown page '${p}' (bench/budgets.json played: ${Object.keys(cfg.pages).join(', ')})`); process.exit(1); }
 const [W, H] = cfg.size.split('x').map(Number);
-const DRIVE = new Set(['nyc-night']); // pages played with W held down
+const HITCH = 50; // ms: a frame this long is a visible hitch
 const dist = path.join(repoRoot, 'dist');
 
 // ------------------------------------------------------------------------------------------- production build
@@ -94,7 +96,15 @@ function countSyncCalls() {
     }
   }
 }
-// the window: rAF intervals for `ms`, with the calls counted
+// from ready: every rAF time and the camera's position (its top speed: the drive reached the speeds play reaches)
+function playStart() {
+  const S = window.__played, cam = window.__sample.engine.camera, v = new cam.position.constructor();
+  S.late = { compileShader: 0, linkProgram: 0, programs: new Set(window.__sample.engine.renderer.info.programs) };
+  S.all = []; S.pos = [];
+  const f = () => { if (!S.all) return; S.all.push(performance.now()); cam.getWorldPosition(v); S.pos.push(v.x, v.y, v.z); requestAnimationFrame(f); };
+  requestAnimationFrame(f);
+}
+// the window: rAF intervals for `ms`, with the calls counted; then the whole run's frame times and top speed
 function playWindow(ms) {
   return new Promise((resolve) => {
     const S = window.__played, t = [], end = performance.now() + ms;
@@ -103,8 +113,16 @@ function playWindow(ms) {
     const done = () => {
       const e = window.__sample.engine, gl = e.renderer.getContext();
       const late = { ...S.late, programs: e.renderer.info.programs.filter((p) => !S.late.programs.has(p)).map((p) => p.name || p.cacheKey.slice(0, 100)) };
-      S.late = null;
-      resolve({ t, unpack: S.unpack, other: S.other, late, buffer: `${gl.drawingBufferWidth}x${gl.drawingBufferHeight}`, shadow: !!e.pixelStore, pixelRatio: e.pixelRatio });
+      const all = S.all, P = S.pos;
+      let top = 0; // m/s over half-second spans
+      for (let i = 0, j = 0; i < all.length; i++) {
+        while (all[i] - all[j] > 500) j++;
+        const dt = (all[i] - all[j]) / 1000;
+        if (dt > 0.3) top = Math.max(top, Math.hypot(P[3 * i] - P[3 * j], P[3 * i + 1] - P[3 * j + 1], P[3 * i + 2] - P[3 * j + 2]) / dt);
+      }
+      const play = all.slice(1).map((x, i) => x - all[i]);
+      S.late = null; S.all = null;
+      resolve({ t, play, top, unpack: S.unpack, other: S.other, late, buffer: `${gl.drawingBufferWidth}x${gl.drawingBufferHeight}`, shadow: !!e.pixelStore, pixelRatio: e.pixelRatio });
     };
     requestAnimationFrame(f);
   });
@@ -124,15 +142,17 @@ try {
     await page.addInitScript(countSyncCalls);
     const session = await loadSample(page, `${base}/${id}/?autostart=1&quality=desktop`, errors);
     if (session.status !== 'ready') { problems.push(`${id}: not ready (${session.note})`); rows.push({ page: id, result: 'FAIL', note: session.note }); await ctx.close(); continue; }
-    await page.evaluate(() => { window.__played.late = { compileShader: 0, linkProgram: 0, programs: new Set(window.__sample.engine.renderer.info.programs) }; });
-    if (DRIVE.has(id)) await page.keyboard.down('KeyW');
+    await page.evaluate(playStart);
+    await page.keyboard.down('KeyW');
     await page.waitForTimeout(cfg.warm);
     const r = await withTimeout(page.evaluate(playWindow, cfg.window), cfg.window + 30000, `${id} window`);
-    if (DRIVE.has(id)) await page.keyboard.up('KeyW');
+    await page.keyboard.up('KeyW');
     await ctx.close();
     const d = r.t.slice(1).map((x, i) => x - r.t[i]), s = [...d].sort((x, y) => x - y);
     const med = q(s, 0.5), p95 = q(s, 0.95), mean = d.reduce((x, y) => x + y, 0) / d.length, n = d.length;
     const other = Object.values(r.other).reduce((x, y) => x + y, 0) / n;
+    const longest = Math.max(...r.play), hitches = r.play.filter((x) => x > HITCH).length;
+    const at = r.play.slice(0, r.play.indexOf(longest)).reduce((x, y) => x + y, 0) / 1000; // s after ready
     const bad = [];
     if (errors.length) bad.push(`${errors.length} page error(s): ${errors[0]}`);
     if (r.buffer !== cfg.size) bad.push(`drawing buffer ${r.buffer}, not ${cfg.size}`);
@@ -145,8 +165,10 @@ try {
     if (p95 > b.p95) bad.push(`p95 ${p95.toFixed(1)} ms over its budget of ${b.p95}`);
     for (const x of bad) problems.push(`${id}: ${x}`);
     rows.push({ page: id, frames: n, median: med.toFixed(1), p95: p95.toFixed(1), budget: `${b.median} / ${b.p95}`, fps: (1000 / mean).toFixed(0),
+      longest: `${longest.toFixed(0)} at ${at.toFixed(1)} s`, [`> ${HITCH} ms`]: hitches, 'top m/s': r.top.toFixed(0),
       'unpack reads': r.unpack, compiles: r.late.compileShader, 'other reads / frame': other.toFixed(1), s: ((Date.now() - t0) / 1000).toFixed(0), result: bad.length ? 'FAIL' : 'pass' });
     out.push({ page: id, frames: n, medianMs: +med.toFixed(2), p95Ms: +p95.toFixed(2), meanMs: +mean.toFixed(2), budget: b, unpackReads: r.unpack, lateCompiles: r.late,
+      longestMs: +longest.toFixed(1), longestAt: +at.toFixed(2), hitches, topSpeed: +r.top.toFixed(1),
       otherReadsPerFrame: Object.fromEntries(Object.entries(r.other).map(([k, v]) => [k, +(v / n).toFixed(2)])), buffer: r.buffer });
   }
 } catch (e) {
