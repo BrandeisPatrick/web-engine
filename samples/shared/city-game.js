@@ -24,6 +24,8 @@
 //   world*(game)     MapWorld look options (atmosphere, spawn, buildings, props, vegetation, water, plugins, pbrSize,
 //                    filler); may be async. The kit sets data, terrain, physics, traffic, streaming and lights.
 //   traffic(game)    traffic options over the kit's count / seed / hd (mix, area)
+//   roadside         false (or ?noroadside): no freeway kit (world/Roadside.js: barriers, rails, gantries, lights, gore barrels along the
+//                    map's freeways; loaded beside the map, phones without its near level and with fewer small pieces)
 //   models(game)     the Blender cars to load (vehicle types, samples/public/vehicles/<type>/): before the world and the
 //                    cars, so the traffic `mix` and `cars` can name them
 //   lightSlots       CityLights slots the city sets itself (city-lights.js); lights: CityLights.attach options
@@ -61,7 +63,7 @@ import { VehicleInput, VEHICLE_ACTIONS, PAD_BUTTONS as B } from '@vibe/engine/in
 import { ChaseRig } from '@vibe/engine/camera';
 import { GameShell, injectStyle, UIDom } from '@vibe/engine/ui';
 import { AudioBus, SoundBank } from '@vibe/engine/audio';
-import { MapWorld, roadStyle, LooseProps, roadworks } from '@vibe/engine/world';
+import { MapWorld, roadStyle, LooseProps, LOOSE_TYPES, roadworks, loadRoadsideKit } from '@vibe/engine/world';
 import { CityLights } from './city-lights.js';
 import { createPlayerCar, loadCarModels } from './city-car.js';
 
@@ -177,10 +179,11 @@ async function boot(game, tag) {
   const t = params.get('t');
   // the map (prepare: fetched here and changed first), the city's world options (they may load) and its Blender cars
   // (vehicle types for the traffic and the player) side by side
-  const [map, look] = await Promise.all([
+  const [map, look, , kit] = await Promise.all([
     city.map.prepare ? fetch(city.map.url).then((r) => { if (!r.ok) throw new Error(`city.json ${r.status}`); return r.json(); }).then((m) => ({ map: city.map.prepare(m) })) : { mapUrl: city.map.url },
     city.world(game),
     loadCarModels(city.models && city.models(game)),
+    city.roadside === false || flag('noroadside') ? null : loadRoadsideKit(`${import.meta.env.BASE_URL}roadside/`),
   ]);
   const world = game.world = new MapWorld({
     scene, renderer, terrain: false, physics: true,
@@ -190,6 +193,7 @@ async function boot(game, tag) {
     streaming: params.has('nostream') ? false : { radius: S.world.streamRadius, spawnRadius: S.world.streamSpawn },
     occlusion: S.world.occlusion && !params.has('noocclusion'),
     lights: S.lights.clustered ? { clustered: true, clusteredRange: S.lights.clusteredRange, cluster: { maxLights: 1024, zFar: 420, cutoff: S.lights.cutoff || 0 } } : undefined,
+    roadside: kit ? { kit, near: game.desk, thin: !game.desk } : undefined,
     ...look,
   });
   engine.addSystem(world.system({ camera, loadWeight: 6 }), 'world');
@@ -287,8 +291,9 @@ async function boot(game, tag) {
   if (world.traffic) world.traffic.setPlayer(() => (game.player.root.visible ? game.player.root : null));
 
   // ---------------------------------------------------------------- loose props, the map's edge, the streets
-  const spots = [...(city.props ? city.props(game) : []), ...(city.roadWorks ? roadWorksAhead(game, city.roadWorks) : [])];
-  const loose = game.loose = spots.length ? new LooseProps({ scene, physics, spots, types: city.propTypes }) : null;
+  const RS = world.roadside; // the gore barrels of the freeway kit
+  const spots = [...(city.props ? city.props(game) : []), ...(city.roadWorks ? roadWorksAhead(game, city.roadWorks) : []), ...(RS ? RS.spots : [])];
+  const loose = game.loose = spots.length ? new LooseProps({ scene, physics, spots, types: { ...(city.propTypes || LOOSE_TYPES), ...(RS && RS.looseTypes) } }) : null;
   const msg = { reset: 'BACK ON THE STREET', ...city.messages };
   const EDGE = 6; // a wall just inside the baked map's edge (beyond it there are no streets to drive)
   if (msg.edge) {

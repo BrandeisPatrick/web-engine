@@ -164,6 +164,23 @@ visual.update(0, null, { darkness: 0 });`,
 export const FILE_ENTRIES = [
   ...MODEL_CARS.map(modelCar),
   {
+    id: 'roadside-kit', name: 'Freeway roadside kit (Blender)', category: 'prop', usedBy: ['miami-drive', 'chicago-drive'], via: 'MapWorld',
+    files: ['kit-hero.glb', 'kit.glb', 'sheet_diff.jpg', 'sheet_nor.jpg', 'sheet_arm.jpg'].map((f) => `samples/public/roadside/${f}`),
+    credit: { file: 'samples/public/roadside/CREDITS.md', row: 'Every file in this folder', author: 'the repository', licence: 'MIT (the repository licence)', source: 'made for this repository', url: 'https://github.com/BrandeisPatrick/web-engine' },
+    tags: ['freeway', 'barrier', 'guardrail', 'gantry', 'sign', 'light', 'glb', 'blender', 'lod', 'roadside'],
+    facts: { pieces: 22, levels: 'near (kit-hero.glb), mid and far (kit.glb), one texture sheet' },
+    description: 'Concrete median barrier, guardrail with terminals, sign gantry (towers, truss, panels, cantilever), light poles, signs, impact barrel, delineator and street pieces, modelled in Blender from code (tools/blender/roadside/). Roadside.js (world) loads it once and places it by rule along every freeway of a baked city (docs/WORLD_STANDARD.md section 5): the city demos pass it to MapWorld (atlanta-drive, chicago-drive, miami-drive; ?noroadside leaves it out). Guide panels and signs are painted in code, plain text only.',
+    snippet: `import * as THREE from 'three';
+import { loadRoadsideKit } from '@vibe/engine/world';
+const kit = await loadRoadsideKit(${B} + 'roadside/');   // { pieces: { name: { meta, geo: [near, mid, far], face } }, material }
+['median-barrier', 'guardrail-terminal', 'guardrail', 'light-single', 'sign-rect', 'impact-barrel', 'delineator', 'sign-diamond'].forEach((p, i) => {
+  const m = new THREE.Mesh(kit.pieces[p].geo[0], kit.material);
+  m.position.x = i * 2.6 - 9;
+  scene.add(m);
+});`,
+    preview: { az: 20, el: 12 },
+  },
+  {
     id: 'miami-coral_gravel', name: 'Coral Gravel', category: 'texture-set', usedBy: ['miami-drive'],
     files: ['diff', 'nor_gl', 'rough'].map((m) => `samples/public/miami/roadside/coral_gravel_${m}.jpg`),
     credit: { file: 'samples/public/miami/CREDITS.md', row: '| Coral Gravel |', licence: 'CC0 1.0' },

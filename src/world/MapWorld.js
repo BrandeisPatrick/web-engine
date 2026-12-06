@@ -44,6 +44,7 @@ import { BuildingBuilder, TileBuildingBuilder, createFacadeMaterials, releaseTil
 import { TileStreamer } from './TileStreamer.js';
 import { RoadNetwork, createRoadMaterial, RBIT, SolidBuf } from './RoadNetwork.js';
 import { Props } from './Props.js';
+import { Roadside } from './Roadside.js';
 import { Terrain, GroundSurface, drapePolygon } from './Terrain.js';
 import { loadMapData, prepareMapData, generateProceduralCity, assetBase } from './MapData.js';
 import { mulberry32, signedArea, sanitizeRing, pointInRing, hashStr, clamp, lerp, landPoly, landAt } from './geom.js';
@@ -141,6 +142,8 @@ export class MapWorld {
    * @param {object} [o.buildings]  BuildingBuilder options ({ style, baseGrid, detailGrid, lodDist, detailFloors, maxWindows })
    * @param {object} [o.props]  Props options ({ seed, streets, signStyle })
    * @param {object} [o.vegetation]  Vegetation options ({ rules, mix })
+   * @param {object} [o.roadside]  the freeway kit (Roadside.js): { kit: loadRoadsideKit's, near = true, thin = false };
+   *        world.roadside after load (spots / looseTypes: the gore barrels for LooseProps)
    * @param {object|number|false} [o.traffic]  Traffic options ({ count, seed, busLivery, worker, mix }) or a vehicle count; false = none.
    *        mix (opt-in): { typeName: share } fleet shares (TrafficSim typeCounts, e.g. { taxi: 0.3 }); default unchanged
    *        area (opt-in): { recycleRadius, spawnRadius } m around the camera the fleet is kept in (default 700 / 620)
@@ -197,6 +200,7 @@ export class MapWorld {
     this.landPolys = [];
     this.terrain = null;   // heightfield: { heightAt(x,z) } (Terrain.js)
     this.traffic = null;
+    this.roadside = null;  // Roadside.js (o.roadside)
     this.physics = null;
     for (const p of this.plugins) if (p.name && !(p.name in this)) this[p.name] = null;
     this._failed = new Set();
@@ -291,12 +295,15 @@ export class MapWorld {
     P(0.86, 'Street furniture');
     const PO = o.props || {}, VO = o.vegetation || {};
     const LO = await this._initClustered(); // null unless o.lights.clustered
+    // the freeway kit (Roadside.js): its roads get no engine lamp poles, its own lights join the lamp pool
+    const RS = o.roadside && o.roadside.kit ? new Roadside({ ...o.roadside, net: this.net, raster: this.raster }) : null;
     this.props = new Props({
       net: this.net, raster: this.raster, colliders: this.colliders, data, isLand: (x, z) => this.isLand(x, z), groundAt: (x, z) => this._groundAt(x, z),
       seed: PO.seed ?? 4242, streets: PO.streets || null, signStyle: PO.signStyle || null, treeRules: VO.rules || null, treeMix: VO.mix || null,
-      lights: LO,
+      lights: LO, skipLamps: RS ? (st) => RS.lampless.has(st) : null,
     });
     this.group.add(this.props.build());
+    if (RS) { this.roadside = RS; this.group.add(RS.build({ colliders: this.colliders, lampHeads: this.props.lampHeads })); }
     await tick();
 
     // ---- plugins: after the street furniture (e.g. a bridge superstructure that hangs deck lamps)
@@ -340,6 +347,7 @@ export class MapWorld {
       roads: this.net.list.length, bridges: this.net.bridgeCount,
       colliders: this.colliders.boxes.length,
       ...this.props.counts,
+      roadside: this.roadside ? this.roadside.counts : null,
       vehicles: this.traffic ? this.traffic.count : 0, trafficSim: this.traffic ? this.traffic.mode : 'none',
       meshes: this.group.children.length,
       terrain: this.terrain.ready ? (this.terrain.info && this.terrain.info.source) || 'terrain.json' : 'flat',
@@ -1166,6 +1174,7 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
     if (this.waterfront) this.waterfront.update(dt, cameraPos, this.time, this.atmo);
     else this.mat.water.userData.u.uTime.value = this.time;
     this.props.update(dt, cameraPos, this.atmo.darkness, this.time, this._viewInfo(cameraPos));
+    if (this.roadside) this.roadside.update(dt, cameraPos, this.atmo.darkness);
     for (const pl of this.plugins) {
       if (typeof pl.update !== 'function' || this._failed.has(pl) || (pl.name && !this[pl.name])) continue;
       pl.update(dt, cameraPos, this.atmo.darkness, this);

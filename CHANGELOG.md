@@ -1,6 +1,16 @@
 # Changelog
 
 ## Unreleased
+- Freeways have their roadside: `src/world/Roadside.js` places the Blender roadside kit (`samples/public/roadside/`)
+  along every freeway of Atlanta, Chicago and Miami by the rules in docs/WORLD_STANDARD.md section 5 (`ROADSIDE`
+  in `standard.js`): median barriers, guardrail with terminals, sign gantries and cantilevers 200 m before each exit
+  with plain-text guide panels painted in code, an exit sign and five impact barrels (LooseProps, knocked over) at
+  each gore, light poles every 60 m (their heads in the lamp pool; the engine's own lamp poles leave these roads),
+  speed limit and merge signs, delineators on ramp curves (desktop). Nothing of the barrier kind on a deck (read at
+  run time with the new read-only `RoadNetwork.deckClearance(R, s)`). Two draw calls (BatchedMesh), three levels by
+  distance; barriers, rails, towers and poles collide. `MapWorld({ roadside: { kit, near, thin } })`; the city demos
+  load it (`?noroadside` leaves it out; Night NYC opts out). `test/roadside.mjs` checks the placement on the three
+  cities.
 - Every road in the four cities follows the world standard (`src/world/standard.js`, docs/WORLD_STANDARD.md):
   `roadStyle` reads lane widths, default lane counts, shoulders, parking lanes and sidewalks from it (its own table
   and guesses are gone). A one-lane freeway ramp is 8.2 m paved (a 4.6 m lane, 1.2 m and 2.4 m shoulders; was 3.7 m),

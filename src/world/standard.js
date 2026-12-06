@@ -57,3 +57,26 @@ export const BRIDGE = {
  * narrows or drops the road; edge: a building whose centre is within this of the map's box is kept whole.
  */
 export const BUILDING = { floor: 3.2, upper: 4.05, upperFrom: 8, roof: 1, max: 450, sliver: 1.5, edge: 30 };
+
+/**
+ * Roadside (Roadside.js, docs/WORLD_STANDARD.md section 5): what stands beside a freeway and where. trunkJunction: a
+ * named one-way trunk is a freeway (expressway) when its carriageways run at least this far per junction on average;
+ * median: opposite carriageways whose edges are at most `gap` apart share one barrier on the line between them;
+ * rail: guardrail face beyond the paved edge, shortest run, clearance around a junction; gantry: metres before an
+ * exit's gore, tower clearance beyond the paved edge; light: spacing, set back; speed: first sign and spacing, mph by
+ * class; merge: warning sign before an on-ramp's gore; delineator: spacing, sharpest radius that gets none;
+ * deck: a road this far above the ground is on a deck (its own barriers); lod: near / mid ranges and the farthest
+ * distance per size class (m).
+ */
+export const ROADSIDE = {
+  trunkJunction: 150,
+  median: { gap: 12, minRun: 24 },
+  rail: { face: 0.5, minRun: 30, junction: 8 },
+  gantry: { before: 200, clear: 1.6 },
+  light: { spacing: 60, setback: 2.0 },
+  speed: { first: 150, spacing: 1000, mph: { motorway: 55, trunk: 45 } },
+  merge: { before: 60 },
+  delineator: { spacing: 12, radius: 300 },
+  deck: 0.25,
+  lod: { near: 30, mid: 120, far: { small: 300, run: 450, sign: 500, big: 1100 } },
+};

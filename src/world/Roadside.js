@@ -1,0 +1,663 @@
+// Roadside: the freeway kit (samples/public/roadside/, built by tools/blender/roadside/) placed by rule along a city's
+// freeways (docs/WORLD_STANDARD.md section 5, figures in standard.js ROADSIDE): median barrier, guardrail with
+// terminals, sign gantries with guide panels painted in code, exit gore signs with impact barrels, light poles,
+// speed limit and merge signs, delineators on ramp curves. Read from the road network at load: which carriageways
+// are freeways, where they run on a deck (RoadNetwork.deckClearance: then nothing of the barrier kind, the deck has
+// its own), merges, exits and gores (RoadMerges.js), junctions.
+//
+//   const kit = await loadRoadsideKit(import.meta.env.BASE_URL + 'roadside/');      // two .glb, three sheet pictures
+//   new MapWorld({ ..., roadside: { kit, near: true, thin: false } });              // world.roadside after load
+//   world.roadside.spots / looseTypes: the gore barrels for LooseProps (the car knocks them over)
+//
+// Drawing: two BatchedMeshes (draw calls), one for every piece at every level of detail (the sheet material; a
+// per-vertex glow marks the reflectors and lamp glass, lit at night), one for the sign faces (a canvas atlas).
+// Each placed piece is one instance whose geometry follows the camera (near level within lod.near, mid within
+// lod.mid, far beyond, hidden past its size class's distance), switched at most every 0.25 s. near: false (phones)
+// never uses the near level; thin: true drops the delineators and draws everything to 70 % of the distance.
+// Colliders (MapWorld's static ColliderGrid): runs of barrier and rail as thin axis-aligned boxes along the run
+// (kind 6), gantry towers and light poles one box each (kind 3). The lamp heads join the engine's lamp light pool
+// (Props.lampHeads); MapWorld keeps the engine's own lamp poles off these roads (Props skipLamps).
+//
+// Kit contract (the modelling agents' notes): metres, +Y up, pieces stand on y = 0; a module runs from z = 0 toward
+// -Z along the travel direction; a sign's face points +Z; guardrail's traffic face at x = -0.464; a node with several
+// materials loads as a Group; three.js strips the dot from node names, so pieces are found by userData.name.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RBIT, samplePolyline } from './RoadNetwork.js';
+import { profileAt } from './RoadMerges.js';
+import { ROADSIDE as RS } from './standard.js';
+import { clamp } from './geom.js';
+
+const GLOW = { Roadside: 0, Reflector: 1, Lamp: 2 };
+const CLASS = (p) => (/^(gantry|light)/.test(p) ? 'big' : /^sign/.test(p) ? 'sign' : /^(guardrail|median)/.test(p) ? 'run' : 'small');
+
+// ------------------------------------------------------------------ loading
+/**
+ * Fetch and parse the kit (kit-hero.glb, kit.glb and the sheet pictures beside them).
+ * @param {string} base  folder URL with a trailing slash
+ */
+export async function loadRoadsideKit(base) {
+  const get = async (f) => { const r = await fetch(base + f); if (!r.ok) throw new Error(`loadRoadsideKit: ${base}${f}: ${r.status}`); return r.arrayBuffer(); };
+  const [hero, mid] = await Promise.all([get('kit-hero.glb'), get('kit.glb')]);
+  return parseRoadsideKit({ hero, mid }, { base });
+}
+
+/**
+ * Parse the kit's two files: per piece its extras (meta) and a geometry per level (position, normal, uv, aGlow:
+ * 0 sheet, 1 reflector, 2 lamp glass), the sign face (SignFace plate, uv 0..1, top at v = 0) and one material.
+ * base: load the sheet pictures from there (none: an untextured material, e.g. in Node).
+ * @param {{ hero: ArrayBuffer, mid: ArrayBuffer }} files @param {{ base?: string }} [o]
+ */
+export async function parseRoadsideKit(files, { base = '' } = {}) {
+  const { MeshoptDecoder } = await import('three/addons/libs/meshopt_decoder.module.js');
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  loader.register(() => ({ name: 'roadside-sheet', loadTexture: () => Promise.resolve(null) })); // one sheet, loaded below
+  const [hero, mid] = await Promise.all([loader.parseAsync(files.hero, ''), loader.parseAsync(files.mid, '')]);
+  const pieces = {};
+  const level = (node) => {
+    node.updateMatrixWorld(true);
+    const parts = [], face = [];
+    node.traverse((m) => {
+      if (!m.isMesh) return;
+      const g = new THREE.BufferGeometry();
+      for (const k of ['position', 'normal', 'uv']) { const a = m.geometry.attributes[k], n = a.itemSize, f = new Float32Array(a.count * n); for (let i = 0; i < a.count; i++) for (let j = 0; j < n; j++) f[i * n + j] = a.getComponent(i, j); g.setAttribute(k, new THREE.BufferAttribute(f, n)); }
+      g.setIndex(m.geometry.index ? Array.from(m.geometry.index.array) : [...Array(g.attributes.position.count).keys()]);
+      g.applyMatrix4(m.matrixWorld);
+      if (m.material.name === 'SignFace') { face.push(g); return; }
+      g.setAttribute('aGlow', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(GLOW[m.material.name] || 0), 1));
+      parts.push(g);
+    });
+    const geo = parts.length ? mergeGeometries(parts) : null;
+    return { geo, face: face.length ? mergeGeometries(face) : null };
+  };
+  for (const n of hero.scene.children) {
+    const name = n.userData.name || n.name, h = level(n);
+    pieces[name] = { meta: n.userData, geo: [h.geo, null, null], face: h.face };
+  }
+  for (const n of mid.scene.children) {
+    const [name, lv] = (n.userData.name || n.name).split('.');
+    if (pieces[name] && (lv === 'mid' || lv === 'far')) pieces[name].geo[lv === 'mid' ? 1 : 2] = level(n).geo;
+  }
+  const material = new THREE.MeshStandardMaterial({ name: 'roadside', roughness: 1, metalness: 1 });
+  if (base) {
+    const L = new THREE.TextureLoader();
+    const [map, normalMap, arm] = await Promise.all(['sheet_diff', 'sheet_nor', 'sheet_arm'].map((f) => L.loadAsync(`${base}${f}.jpg`)));
+    for (const t of [map, normalMap, arm]) { t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; }
+    map.colorSpace = THREE.SRGBColorSpace;
+    Object.assign(material, { map, normalMap, aoMap: arm, roughnessMap: arm, metalnessMap: arm });
+  } else { material.roughness = 0.7; material.metalness = 0.2; }
+  return { pieces, material, hero: hero.scene };
+}
+
+/** The sheet material with lamp glass (glow 2) and reflectors (glow 1, brightest facing the view: retroreflection). */
+function patchMaterial(m) {
+  const u = { uLamp: { value: 0 }, uRefl: { value: 0 } };
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, u);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aGlow;\nvarying float vGlow;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = aGlow;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uLamp, uRefl;\nvarying float vGlow;')
+      .replace('#include <map_fragment>', '#include <map_fragment>\nif ( vGlow > 1.5 ) diffuseColor.rgb = vec3( 0.95, 0.92, 0.85 );')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+if ( vGlow > 1.5 ) totalEmissiveRadiance += vec3( 1.0, 0.85, 0.6 ) * uLamp;
+else if ( vGlow > 0.5 ) totalEmissiveRadiance += diffuseColor.rgb * uRefl * pow( max( dot( normal, normalize( vViewPosition ) ), 0.0 ), 4.0 );`);
+  };
+  m.customProgramCacheKey = () => 'roadside';
+  m.userData.u = u;
+  return m;
+}
+
+// ------------------------------------------------------------------ which roads are freeways
+const key = (p) => `${Math.round(p[0] * 10)},${Math.round(p[1] * 10)}`;
+const carriageway = (R) => !R.st.minor && !R.filler && R.st.oneway && !R.st.sidewalk && /^(motorway|trunk)$/.test(R.st.base);
+
+/** The road network's freeway carriageways and ramps (standard.js ROADSIDE, WORLD_STANDARD 5.1): a Set of its roads. */
+export function freewayRoads(net) {
+  const cw = net.roads.filter(carriageway), out = new Set();
+  const trunk = new Map(); // name -> [length, junctions]
+  for (const R of cw) if (!R.st.link && R.st.base === 'trunk') {
+    const t = trunk.get(R.r.n) || [0, 0];
+    t[0] += R.pp0.L; t[1] += R.ints.length + (R.xints ? R.xints.length : 0); trunk.set(R.r.n, t);
+  }
+  const keys = new Set();
+  for (const R of cw) {
+    if (R.st.link) { if (R.st.base === 'motorway') out.add(R); continue; }
+    const t = trunk.get(R.r.n);
+    if (R.st.base === 'motorway' || (R.r.n && t && t[0] / Math.max(1, t[1]) >= RS.trunkJunction)) { out.add(R); for (const p of R.pts) keys.add(key(p)); }
+  }
+  for (const R of out) if (R.st.link) for (const p of [R.pts[0], R.pts[R.pts.length - 1]]) keys.add(key(p));
+  // a trunk ramp that touches a freeway (or its gore meets one), then ramps that touch those
+  for (let grown = true; grown;) {
+    grown = false;
+    for (const R of cw) {
+      if (out.has(R) || !R.st.link) continue;
+      const ends = [R.pts[0], R.pts[R.pts.length - 1]];
+      if (!ends.some((p) => keys.has(key(p))) && !(R.gores || []).some((G) => G.pts.some((g) => g.main && out.has(g.main.R)))) continue;
+      out.add(R); grown = true; for (const p of ends) keys.add(key(p));
+    }
+  }
+  return out;
+}
+
+// ------------------------------------------------------------------ chains: carriageways joined end to start
+function buildChains(net, F) {
+  const starts = new Map();
+  for (const R of F) { const k = key(R.pts[0]); (starts.get(k) || starts.set(k, []).get(k)).push(R); }
+  const dir = (R, end) => { const P = R.pts, n = P.length, a = end ? P[n - 2] : P[0], b = end ? P[n - 1] : P[1], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
+  const next = new Map(), prev = new Map();
+  for (const R of F) {
+    const d = dir(R, 1); let best = null, bd = 0.3;
+    for (const Q of starts.get(key(R.pts[R.pts.length - 1])) || []) {
+      if (Q === R || Q.st.link !== R.st.link || prev.has(Q)) continue;
+      const q = dir(Q, 0), dot = d[0] * q[0] + d[1] * q[1];
+      if (dot > bd) { bd = dot; best = Q; }
+    }
+    if (best) { next.set(R, best); prev.set(best, R); }
+  }
+  const chains = [], of = new Map(), done = new Set();
+  const walk = (R0) => {
+    const ch = { id: chains.length, link: R0.st.link, segs: [], L: 0 };
+    for (let R = R0; R && !done.has(R); R = next.get(R)) { done.add(R); ch.segs.push({ R, c0: ch.L }); of.set(R, { ch, c0: ch.L }); ch.L += R.pp0.L; }
+    chains.push(ch);
+  };
+  for (const R of F) if (!prev.has(R)) walk(R);
+  for (const R of F) if (!done.has(R)) walk(R); // loops
+  // 1 m samples: road, arc, centre, direction, edges (left / right of the centre line), deck clearance, junction, gaps
+  for (const ch of chains) {
+    const n = Math.max(2, Math.floor(ch.L) + 1), A = (T) => new T(n);
+    Object.assign(ch, { n, R: new Array(n), s: A(Float32Array), x: A(Float64Array), z: A(Float64Array), dx: A(Float32Array), dz: A(Float32Array), eL: A(Float32Array), eR: A(Float32Array), dk: A(Float32Array), junc: A(Uint8Array), openL: A(Uint8Array), openR: A(Uint8Array) });
+    let k = 0;
+    for (let i = 0; i < n; i++) {
+      const c = Math.min(i, ch.L - 0.01);
+      while (k < ch.segs.length - 1 && ch.segs[k + 1].c0 <= c) k++;
+      const R = ch.segs[k].R, s = clamp(c - ch.segs[k].c0, 0, R.pp0.L);
+      const [x, z, dx, dz] = samplePolyline(R.pts, R.pp0, s), hw = R.st.hw;
+      const [f, eL, eR] = R.prof ? profileAt(R, s) : [0, 0, 0];
+      ch.R[i] = R; ch.s[i] = s; ch.x[i] = x; ch.z[i] = z; ch.dx[i] = dx; ch.dz[i] = dz;
+      ch.eL[i] = hw + eL - f; ch.eR[i] = f + hw + eR;
+      ch.dk[i] = net.deckClearance(R, s);
+      for (const q of R.ints.concat(R.xints || [])) if (Math.abs(q.s - s) < Math.abs(q.r) + RS.rail.junction) ch.junc[i] = 1;
+      for (const g of R.open || []) if (s > g.s0 - 2 && s < g.s1 + 2) (g.side > 0 ? ch.openR : ch.openL)[i] = 1;
+    }
+  }
+  return { chains, of };
+}
+
+/** [[i0, i1]] runs of samples where ok(i), at least minLen samples long. */
+function runs(n, ok, minLen) {
+  const out = [];
+  for (let i = 0; i < n;) {
+    if (!ok(i)) { i++; continue; }
+    let j = i; while (j + 1 < n && ok(j + 1)) j++;
+    if (j - i >= minLen) out.push([i, j]);
+    i = j + 1;
+  }
+  return out;
+}
+/** How far (x, z) lies inside road R's paved width (centre line, lane frame shift, extra lanes); <= 0 outside or past its ends. */
+function paved(R, x, z) {
+  let best = Infinity, s = 0, lat = 0, end = false;
+  for (let i = 0; i + 1 < R.pts.length; i++) {
+    const [ax, az] = R.pts[i], [bx, bz] = R.pts[i + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1e-9;
+    const t = clamp(((x - ax) * dx + (z - az) * dz) / L2, 0, 1), d = Math.hypot(x - ax - dx * t, z - az - dz * t);
+    if (d < best) { best = d; s = R.pp0.s[i] + t * Math.sqrt(L2); lat = ((x - ax) * -dz + (z - az) * dx) / Math.sqrt(L2); end = (i === 0 && t === 0) || (i === R.pts.length - 2 && t === 1); }
+  }
+  if (end) return 0;
+  const [f, eL, eR] = R.prof ? profileAt(R, s) : [0, 0, 0];
+  return lat >= 0 ? f + R.st.hw + eR - lat : R.st.hw + eL - f + lat;
+}
+const yawOf = (dx, dz) => Math.atan2(-dx, -dz);
+/** local (lx, lz) of a piece turned by yaw -> world offset [x, z] */
+const rot = (yaw, lx, lz) => [lx * Math.cos(yaw) + lz * Math.sin(yaw), -lx * Math.sin(yaw) + lz * Math.cos(yaw)];
+
+// ------------------------------------------------------------------ the plan
+/**
+ * Where every piece goes (pure data; MapWorld runs it through Roadside). meta: the kit's per-piece extras.
+ * -> { items: [{ p, x, y, z, yaw, pitch, sz, face? }], faces: Map(key -> face spec), boxes: [[minX, minY, maxX, maxY,
+ * minZ, maxZ, kind]], lamps: [[x, y, z]], spots: LooseSpot[], counts }
+ * @param {import('./RoadNetwork.js').RoadNetwork} net @param {{ meta: Record<string, any>, raster?: any, freeway?: Set<any>, thin?: boolean }} o
+ */
+export function planRoadside(net, { meta, raster = null, freeway = freewayRoads(net), thin = false }) {
+  const { chains, of } = buildChains(net, freeway);
+  const items = [], boxes = [], lamps = [], spots = [], faces = new Map();
+  const counts = { gantries: 0, cantilevers: 0, barrierM: 0, railM: 0, lights: 0, speedSigns: 0, mergeSigns: 0, goreSigns: 0, barrels: 0, delineators: 0, colliders: 0 };
+  const isDeck = (ch, i) => ch.dk[i] > RS.deck;
+  /** A line u m off the centre folds on itself here (turn radius under 2 |u| over +-2 m: a kink at a road's end). */
+  const tight = (ch, i, u) => { const a = Math.max(0, i - 2), b = Math.min(ch.n - 1, i + 2); return Math.acos(clamp(ch.dx[a] * ch.dx[b] + ch.dz[a] * ch.dz[b], -1, 1)) * Math.abs(u) * 2 > (b - a); };
+  const yAt = (ch, i, x, z) => net.surfaceAt(ch.R[i], ch.s[i], x, z) + (isDeck(ch, i) ? 0.05 : 0);
+  const at = (ch, i, u) => [ch.x[i] - ch.dz[i] * u, ch.z[i] + ch.dx[i] * u]; // u: metres to the right of the centre line
+  /** Something in the way at (x, z) within r: a building, water, another road, or a deck lower than top + 2 m overhead. */
+  const blocked = (ch, x, z, r = 0.4, top = 1.5) => {
+    if (raster && raster.any(x, z, r, RBIT.BUILDING | RBIT.WATER)) return true;
+    if (lowDeck(x, z, r, top)) return true;
+    let hit = false;
+    // another road, or the chain's own pavement where its line kinks or a ramp joins at an angle
+    net.segHash.forEachNear(x, z, r, (sg) => { const o = of.get(sg.road); if (!hit && (!o || o.ch !== ch || paved(sg.road, x, z) > -r)) hit = true; });
+    return hit;
+  };
+  /** A deck overhead at (x, z) lower than top + 2 m above the ground. */
+  const lowDeck = (x, z, r, top) => { const g = net.gh(x, z); let hit = false; net.deckHash.forEachNear(x, z, r, (sg, t) => { if (sg.ha + (sg.hb - sg.ha) * t - g < top + 2) hit = true; }); return hit; };
+  const add = (p, x, y, z, yaw, o = {}) => { items.push({ p, x, y, z, yaw, pitch: 0, sz: 1, ...o }); return items[items.length - 1]; };
+  const box = (cx, cz, hx, hz, y0, y1, kind) => { boxes.push([cx - hx, y0, cx + hx, y1, cz - hz, cz + hz, kind]); };
+  const poleBox = (x, z, y, h, r) => box(x, z, r, r, y - 0.2, y + h, 3);
+  const taken = []; // [x, z, r]: gantries and gores keep lights and signs away
+  const near = (x, z) => taken.some((t) => (t[0] - x) ** 2 + (t[1] - z) ** 2 < t[2] * t[2]);
+
+  /** Lay a run of modules on samples i0..i1 at lateral u(i): seq = [{ p, L, flip }] ends, mid piece repeated between. */
+  const lay = (ch, i0, i1, u, mid, head = [], tail = [], kind = 6, half = 0.3, bodyU = 0) => {
+    const P = [];
+    for (let i = i0; i <= i1; i++) { const [x, z] = at(ch, i, u(i)); P.push([x, yAt(ch, i, x, z), z]); }
+    const A = [0]; for (let k = 1; k < P.length; k++) A.push(A[k - 1] + Math.hypot(P[k][0] - P[k - 1][0], P[k][2] - P[k - 1][2]));
+    const len = A[A.length - 1];
+    const pt = (a) => { let k = 0; while (k < A.length - 2 && A[k + 1] < a) k++; const t = clamp((a - A[k]) / (A[k + 1] - A[k] || 1), 0, 1); return P[k].map((v, j) => v + (P[k + 1][j] - v) * t); };
+    const piece = (p, a0, a1, flip) => {
+      const [b0, b1] = flip ? [a1, a0] : [a0, a1], q0 = pt(b0), q1 = pt(b1);
+      const dx = q1[0] - q0[0], dz = q1[2] - q0[2], l = Math.hypot(dx, dz) || 1;
+      add(p, q0[0], q0[1], q0[2], yawOf(dx / l, dz / l), { pitch: Math.asin(clamp((q1[1] - q0[1]) / l, -0.3, 0.3)), sz: l / meta[p].L });
+    };
+    let a = 0;
+    for (const e of head) { piece(e.p, a, a + meta[e.p].L, e.flip); a += meta[e.p].L; }
+    const end = len - tail.reduce((t, e) => t + meta[e.p].L, 0), Lm = meta[mid].L, nm = Math.max(1, Math.round((end - a) / Lm)), step = (end - a) / nm;
+    for (let k = 0; k < nm; k++) piece(mid, a + k * step, a + (k + 1) * step, false);
+    a = end;
+    for (const e of tail) { piece(e.p, a, a + meta[e.p].L, e.flip); a += meta[e.p].L; }
+    // collider: the body's line in long thin boxes, each a staircase step within 0.5 m of the line
+    const B = []; for (let i = i0; i <= i1; i++) { const [x, z] = at(ch, i, u(i) + bodyU); B.push([x, z, yAt(ch, i, x, z)]); }
+    for (let k = 0; k < B.length - 1;) {
+      let j = k + 1;
+      while (j + 1 < B.length) { const dx = B[j + 1][0] - B[k][0], dz = B[j + 1][1] - B[k][1], l = Math.hypot(dx, dz); if (l > 14 || Math.abs(dx * dz) / l > 0.5) break; j++; }
+      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      for (let q = k; q <= j; q++) { x0 = Math.min(x0, B[q][0]); x1 = Math.max(x1, B[q][0]); z0 = Math.min(z0, B[q][1]); z1 = Math.max(z1, B[q][1]); y0 = Math.min(y0, B[q][2]); y1 = Math.max(y1, B[q][2]); }
+      boxes.push([x0 - half, y0 - 0.2, x1 + half, y1 + meta[mid].H, z0 - half, z1 + half, kind]);
+      k = j;
+    }
+    return len;
+  };
+
+  // ---- median barrier: halfway between opposite main carriageways close together on the ground
+  const med = new Map(); // chain -> { gap: Float32Array (-1 none), own: Uint8Array }
+  for (const ch of chains) {
+    if (ch.link) continue;
+    const gap = new Float32Array(ch.n).fill(-1), own = new Uint8Array(ch.n);
+    for (let i = 0; i < ch.n; i++) {
+      if (isDeck(ch, i) || ch.junc[i] || ch.openL[i] || tight(ch, i, ch.eL[i] + 6)) continue;
+      const [lx, lz] = at(ch, i, -ch.eL[i]);
+      for (let k = 0.5; k <= RS.median.gap + 0.5 && gap[i] < 0; k += 0.75) {
+        const px = lx + ch.dz[i] * k, pz = lz - ch.dx[i] * k;
+        let partner = null, other = false;
+        net.segHash.forEachNear(px, pz, 0, (sg) => {
+          const o = of.get(sg.road); if (o && o.ch === ch) return;
+          const l = Math.hypot(sg.bx - sg.ax, sg.bz - sg.az) || 1, dot = ((sg.bx - sg.ax) * ch.dx[i] + (sg.bz - sg.az) * ch.dz[i]) / l;
+          if (o && !o.ch.link && dot < -0.7) { if (paved(sg.road, px, pz) > 0) partner = sg.road; } else other = true;
+        });
+        if (other) break;
+        if (partner) { // back to its true paved edge, 0.1 m at a time
+          let e = k; while (e > 0 && paved(partner, lx + ch.dz[i] * (e - 0.1), lz - ch.dx[i] * (e - 0.1)) > 0) e -= 0.1;
+          if (e <= 0 && paved(partner, lx, lz) > 0.1) break; // the two overlap here (a lane opening): no room
+          gap[i] = Math.max(0, e); own[i] = of.get(partner).ch.id > ch.id ? 1 : 0;
+        }
+      }
+    }
+    med.set(ch, { gap, own });
+  }
+  // halfway between the widest own edge and the nearest partner edge within 6 m (a road joint can step either):
+  // never into either carriageway; NaN where they leave no room
+  const medU = (ch, i) => {
+    const g = med.get(ch).gap; let lo = 0, hi = Infinity;
+    for (let k = Math.max(0, i - 6); k <= Math.min(ch.n - 1, i + 6); k++) { lo = Math.max(lo, ch.eL[k]); if (g[k] >= 0) hi = Math.min(hi, ch.eL[k] + g[k]); }
+    return hi >= lo ? -(lo + hi) / 2 : NaN;
+  };
+  for (const ch of chains) {
+    const M = med.get(ch); if (!M) continue;
+    for (const [i0, i1] of runs(ch.n, (i) => M.gap[i] >= 0 && M.own[i] && !Number.isNaN(medU(ch, i)), RS.median.minRun)) {
+      counts.barrierM += lay(ch, i0, i1, (i) => medU(ch, i), 'median-barrier', [{ p: 'median-barrier-taper', flip: true }], [{ p: 'median-barrier-taper' }]);
+    }
+  }
+
+  // ---- gantries and gores at exits, merge warnings before on-ramps
+  const exits = [];
+  for (const Rr of net.roads) for (const G of Rr.gores || []) {
+    const m0 = G.pts[0].main, last = G.pts[G.pts.length - 1];
+    if (!m0 || !freeway.has(Rr) || !of.has(m0.R)) continue;
+    if (G.merge) {
+      const o = of.get(Rr), xg = Math.abs(last.x - G.pts[0].x), Lr = Rr.pp0.L;
+      if (!o) continue;
+      const g0 = o.c0 + Lr - xg, i = Math.round(Math.max(g0 - RS.merge.before, 8)); // a short ramp: as early as it can
+      if (i > g0 - 10 || i >= o.ch.n) continue;
+      const ch = o.ch, dk = isDeck(ch, i), [x, z] = at(ch, i, dk ? ch.eR[i] - 0.2 : ch.eR[i] + 1.6);
+      if (!dk && blocked(ch, x, z, 0.5, 3.5)) continue;
+      add('sign-diamond', x, yAt(ch, i, x, z) + (dk ? 0.9 : 0), z, yawOf(ch.dx[i], ch.dz[i]), { face: 'merge' });
+      counts.mergeSigns++;
+      continue;
+    }
+    exits.push({ Rr, G, m0, last });
+  }
+  for (const { Rr, G, m0, last } of exits) {
+    // gore: an exit sign at its wide end, five impact barrels in front of it
+    const C = G.chain, L = (c) => { const P = G.pts; let k = 0; while (k < P.length - 2 && P[k + 1].c < c) k++; const t = clamp((c - P[k].c) / (P[k + 1].c - P[k].c || 1), 0, 1); return P[k].L + (P[k + 1].L - P[k].L) * t; };
+    const cG = last.c, side = G.side, mR = last.main || m0;
+    const gap = (c) => { const l = L(c); return [l - G.hwR - G.hw, (G.hw + l - G.hwR) / 2]; };
+    const [sx, sz] = C.off(cG - 0.3, side * gap(cG - 0.3)[1]), [, , gdx, gdz] = C.at(cG);
+    const sy = net.surfaceAt(mR.R, mR.s, sx, sz);
+    let street = false; net.segHash.forEachNear(sx, sz, 0.5, (sg) => { if (sg.road && !freeway.has(sg.road)) street = true; }); // a crossing street
+    if (!street && (sy - net.gh(sx, sz) > RS.deck || !lowDeck(sx, sz, 0.5, 3.1))) { add('sign-gore', sx, sy + 0.05, sz, yawOf(gdx, gdz), { face: `gore:${side}` }); counts.goreSigns++; }
+    taken.push([sx, sz, 30]);
+    for (const [c, n] of [[cG - 1.4, 2], [cG - 2.5, 2], [cG - 3.6, 1]]) {
+      const [w, u] = gap(c), k = w > 2.2 ? n : 1;
+      for (let j = 0; j < k; j++) { const [bx, bz] = C.off(c, side * (u + (k > 1 ? (j - 0.5) * 1.05 : 0))); spots.push({ type: 'impactBarrel', x: bx, z: bz, yaw: 0 }); counts.barrels++; }
+    }
+    // gantry: `before` m upstream of the gore's start on the main carriageway
+    const o = of.get(m0.R), ch = o.ch, c0 = o.c0 + m0.s - G.pts[0].c;
+    const dest = destination(net, Rr, freeway, of), i0 = Math.round(c0 - RS.gantry.before);
+    for (const i of i0 >= 10 ? [i0, i0 - 40, i0 + 40, i0 + 80] : [Math.round(c0 - 60)]) { // nearby if the place is taken
+      if (i >= 10 && i < Math.min(ch.n, c0 - 30) && placeGantry(ch, i, side, dest, m0.R.r.n || '')) break;
+    }
+  }
+
+  function placeGantry(ch, i, side, dest, road) {
+    const dx = ch.dx[i], dz = ch.dz[i], yaw = yawOf(dx, dz), dk = isDeck(ch, i), eL = ch.eL[i], eR = ch.eR[i], R = ch.R[i];
+    const cl = RS.gantry.clear, W = meta['gantry-panel-large'].W, lane = R.st.laneW, sh = R.st.sh;
+    let uL = dk ? -eL : -(eL + cl), uR = dk ? eR : eR + cl;
+    const P = (u) => at(ch, i, u);
+    const leftOk = dk || (!blocked(ch, ...P(uL), 1.2, 8) && !(med.get(ch) && med.get(ch).gap[i] >= 0));
+    const rightOk = dk || !blocked(ch, ...P(uR), 1.2, 8);
+    const ex = side > 0 ? eR - sh[1] - lane / 2 : -(eL - sh[0] - lane / 2);
+    const exitFace = `exit:${dest}:${side}`, thruFace = `thru:${road}:${compass(dx, dz)}`;
+    const under = (u0, u1) => { for (let u = u0; u <= u1; u += 2) if (raster && raster.any(...P(u), 0.5, RBIT.BUILDING)) return true; return false; }; // a building over the road
+    if (leftOk && rightOk && !under(uL, uR)) {
+      const span = uR - uL, n = Math.max(1, Math.round(span / meta['gantry-truss'].L)), sz = span / (n * meta['gantry-truss'].L);
+      const [xl, zl] = P(uL), [xr, zr] = P(uR), yl = yAt(ch, i, xl, zl), yr = yAt(ch, i, xr, zr), y = (yl + yr) / 2;
+      for (const [x, z, yy] of [[xl, zl, yl], [xr, zr, yr]]) {
+        add('gantry-tower', x, yy, z, yaw);
+        const c = Math.abs(Math.cos(yaw)), s = Math.abs(Math.sin(yaw)); box(x, z, c * 0.38 + s * 0.99, s * 0.38 + c * 0.99, yy - 0.2, yy + 7.8, 3);
+      }
+      for (let k = 0; k < n; k++) { const [x, z] = P(uL + k * meta['gantry-truss'].L * sz); add('gantry-truss', x, y, z, yaw - Math.PI / 2, { sz }); }
+      const lo = uL + 0.6 + W / 2, hi = uR - 0.6 - W / 2, ue = clamp(ex, lo, hi);
+      const [ax, az] = P(ue); add('gantry-panel-large', ax, y, az, yaw, { face: exitFace });
+      const ut = side > 0 ? ue - W - 0.6 : ue + W + 0.6;
+      if (road && ut >= lo - 1e-6 && ut <= hi + 1e-6) { const [tx, tz] = P(ut); add('gantry-panel-large', tx, y, tz, yaw, { face: thruFace }); }
+      counts.gantries++;
+    } else if (rightOk && side > 0 && !dk && !under(eR - 8, uR)) {
+      const [x, z] = P(uR), y = yAt(ch, i, x, z), px = meta['gantry-cantilever'].panel_x;
+      add('gantry-cantilever', x, y, z, yaw);
+      poleBox(x, z, y, 7.9, 0.35);
+      const lx = clamp(-(cl + sh[1] + lane / 2), px[1] + W / 2, px[0] - W / 2), [ox, oz] = rot(yaw, lx, 0);
+      add('gantry-panel-large', x + ox, y, z + oz, yaw, { face: exitFace });
+      counts.cantilevers++;
+    } else return false;
+    const [cx, cz] = P(0); taken.push([cx, cz, 25]);
+    return true;
+  }
+
+  // ---- guardrail along the right edge of every ground-level carriageway and ramp
+  const rail = new Map();
+  for (const ch of chains) {
+    const ok = new Uint8Array(ch.n);
+    for (let i = 0; i < ch.n; i++) {
+      if (isDeck(ch, Math.max(0, i - 3)) || isDeck(ch, i) || isDeck(ch, Math.min(ch.n - 1, i + 3)) || ch.openR[i] || ch.junc[i] || tight(ch, i, ch.eR[i] + 1)) continue;
+      const [x, z] = at(ch, i, ch.eR[i] + RS.rail.face + 0.5);
+      ok[i] = blocked(ch, x, z, 0.5) || lowDeck(x, z, 1, 1.5) ? 0 : 1; // (a metre clear of another road's deck)
+    }
+    for (const [i0, i1] of runs(ch.n, (i) => ok[i], RS.rail.minRun)) {
+      counts.railM += lay(ch, i0, i1, (i) => ch.eR[i] + RS.rail.face + 0.464, 'guardrail', [{ p: 'guardrail-terminal' }], [], 6, 0.28, -0.19);
+    }
+    rail.set(ch, ok);
+  }
+
+  // ---- lights: twin arms on the median barrier, single arms at the right edge (on a deck: on its barrier)
+  const lit = [];
+  const light = (p, x, y, z, yaw, pole) => {
+    if (lit.some((q) => (q[0] - x) ** 2 + (q[1] - z) ** 2 < 25 * 25) || near(x, z)) return;
+    lit.push([x, z]);
+    add(p, x, y, z, yaw);
+    for (const h of meta[p].lamp_heads) { const [ox, oz] = rot(yaw, h[0], h[2]); lamps.push([x + ox, y + h[1], z + oz]); }
+    if (pole) poleBox(x, z, y, 10, 0.25);
+    counts.lights++;
+  };
+  for (const ch of chains) {
+    const M = med.get(ch);
+    for (let i = Math.round(RS.light.spacing / 2); i < ch.n; i += RS.light.spacing) {
+      const yaw = yawOf(ch.dx[i], ch.dz[i]);
+      if (M && M.gap[i] >= 0) {
+        if (!M.own[i] || Number.isNaN(medU(ch, i))) continue;
+        const [x, z] = at(ch, i, medU(ch, i)); light('light-twin', x, yAt(ch, i, x, z), z, yaw, true);
+      } else if (ch.dk[i] > 3) {
+        const [x, z] = at(ch, i, ch.eR[i] - 0.18); light('light-single', x, yAt(ch, i, x, z) + 0.9, z, yaw, false);
+      } else {
+        const [x, z] = at(ch, i, ch.eR[i] + RS.light.setback);
+        if (!isDeck(ch, i) && !blocked(ch, x, z, 0.6, 14)) light('light-single', x, yAt(ch, i, x, z), z, yaw, true);
+      }
+    }
+  }
+
+  // ---- speed limit signs on the main carriageways
+  for (const ch of chains) {
+    if (ch.link) continue;
+    for (let i = RS.speed.first; i < ch.n - 20; i += RS.speed.spacing) {
+      if (isDeck(ch, i)) continue;
+      const [x, z] = at(ch, i, ch.eR[i] + 2.6);
+      if (near(x, z) || blocked(ch, x, z, 0.5, 3.1)) continue;
+      add('sign-rect', x, yAt(ch, i, x, z), z, yawOf(ch.dx[i], ch.dz[i]), { face: `speed:${RS.speed.mph[ch.R[i].st.base] || 55}` });
+      counts.speedSigns++;
+    }
+  }
+
+  // ---- delineators along ramp curves, outside the curve where no rail stands
+  if (!thin) for (const ch of chains) {
+    if (!ch.link) continue;
+    for (let i = 8; i < ch.n - 8; i += RS.delineator.spacing) {
+      const a = i - 6, b = i + 6, cr = ch.dx[a] * ch.dz[b] - ch.dz[a] * ch.dx[b], ang = Math.acos(clamp(ch.dx[a] * ch.dx[b] + ch.dz[a] * ch.dz[b], -1, 1));
+      if (ang < 12 / RS.delineator.radius || isDeck(ch, i) || ch.junc[i]) continue;
+      const side = cr > 0 ? -1 : 1;
+      if (side > 0 && (rail.get(ch)[i] || ch.openR[i])) continue;
+      if (side < 0 && ch.openL[i]) continue;
+      const [x, z] = at(ch, i, side > 0 ? ch.eR[i] + 0.6 : -(ch.eL[i] + 0.6));
+      if (blocked(ch, x, z, 0.3)) continue;
+      add('delineator', x, yAt(ch, i, x, z), z, yawOf(ch.dx[i], ch.dz[i]));
+      counts.delineators++;
+    }
+  }
+  counts.barrierM = Math.round(counts.barrierM); counts.railM = Math.round(counts.railM); counts.colliders = boxes.length;
+  for (const it of items) if (it.face && !faces.has(it.face)) faces.set(it.face, it.p);
+  return { items, faces, boxes, lamps, spots, counts, chains: chains.length };
+}
+
+const compass = (dx, dz) => (Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? 'EAST' : 'WEST') : dz > 0 ? 'SOUTH' : 'NORTH'); // bake frame: x east, z south
+
+/** The name of the street an exit ramp leads to: the named non-freeway road at (or nearest) its far end. */
+function destination(net, Rr, freeway, of) {
+  const o = of.get(Rr), seg = o.ch.segs[o.ch.segs.length - 1].R, p = seg.pts[seg.pts.length - 1], k = key(p);
+  let best = '', bd = 40;
+  for (const R of net.roads) {
+    if (freeway.has(R) || R.st.minor || !R.r.n) continue;
+    if (R.pts.some((q) => key(q) === k)) return R.r.n;
+  }
+  net.segHash.forEachNear(p[0], p[1], 40, (sg, t, lat, d) => { const R = sg.road; if (R && R.r && R.r.n && !freeway.has(R) && d < bd) { bd = d; best = R.r.n; } });
+  return best;
+}
+
+// ------------------------------------------------------------------ sign faces (a canvas atlas)
+const FONT = '"Helvetica Neue", Helvetica, Arial, sans-serif';
+const GREEN = '#0b6b3c', ABBR = { Street: 'St', Avenue: 'Ave', Boulevard: 'Blvd', Drive: 'Dr', Road: 'Rd', Parkway: 'Pkwy', Place: 'Pl', Expressway: 'Expy', Northeast: 'NE', Northwest: 'NW', Southeast: 'SE', Southwest: 'SW' };
+const shortName = (n) => String(n || '').split(/\s+/).map((w, i, a) => (ABBR[w] || (i > 0 && i === a.length - 1 && /^(North|South|East|West)$/.test(w) ? w[0] : w))).join(' ');
+function fit(ctx, text, x, y, maxW, size, weight = 'bold') {
+  let s = size; do { ctx.font = `${weight} ${s}px ${FONT}`; s -= 2; } while (ctx.measureText(text).width > maxW && s > 8);
+  ctx.fillText(text, x, y);
+}
+function arrow(ctx, x, y, s, ang) { // a thick arrow pointing at angle ang (0 up, + clockwise)
+  ctx.save(); ctx.translate(x, y); ctx.rotate(ang); ctx.beginPath();
+  ctx.moveTo(0, -s); ctx.lineTo(s * 0.6, -s * 0.25); ctx.lineTo(s * 0.2, -s * 0.25); ctx.lineTo(s * 0.2, s); ctx.lineTo(-s * 0.2, s); ctx.lineTo(-s * 0.2, -s * 0.25); ctx.lineTo(-s * 0.6, -s * 0.25);
+  ctx.closePath(); ctx.fill(); ctx.restore();
+}
+function drawFace(ctx, k, w, h) {
+  const [kind, a, b] = k.split(':');
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  if (kind === 'speed') {
+    ctx.fillStyle = '#f2f2ee'; ctx.fillRect(0, 0, w, h); ctx.strokeStyle = '#111'; ctx.lineWidth = w * 0.04; ctx.strokeRect(w * 0.06, w * 0.06, w * 0.88, h - w * 0.12);
+    ctx.fillStyle = '#111'; fit(ctx, 'SPEED', w / 2, h * 0.2, w * 0.8, h * 0.15); fit(ctx, 'LIMIT', w / 2, h * 0.38, w * 0.8, h * 0.15); fit(ctx, a, w / 2, h * 0.68, w * 0.8, h * 0.36);
+    return;
+  }
+  if (kind === 'merge') { // yellow diamond with a merging lane symbol
+    ctx.fillStyle = '#f2c200'; ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#111'; ctx.lineWidth = w * 0.03; ctx.beginPath(); ctx.moveTo(w / 2, w * 0.05); ctx.lineTo(w * 0.95, h / 2); ctx.lineTo(w / 2, h * 0.95); ctx.lineTo(w * 0.05, h / 2); ctx.closePath(); ctx.stroke();
+    ctx.fillStyle = '#111'; arrow(ctx, w * 0.46, h * 0.5, h * 0.24, 0);
+    ctx.lineWidth = w * 0.07; ctx.strokeStyle = '#111'; ctx.beginPath(); ctx.moveTo(w * 0.66, h * 0.74); ctx.quadraticCurveTo(w * 0.62, h * 0.55, w * 0.49, h * 0.47); ctx.stroke();
+    return;
+  }
+  ctx.fillStyle = GREEN; ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = '#f4f4f0'; ctx.lineWidth = Math.max(3, h * 0.025); const m = h * 0.045; ctx.strokeRect(m, m, w - 2 * m, h - 2 * m);
+  ctx.fillStyle = '#f4f4f0';
+  if (kind === 'gore') { fit(ctx, 'EXIT', w / 2, h * 0.36, w * 0.8, h * 0.36); arrow(ctx, w / 2, h * 0.72, h * 0.17, (+a > 0 ? 1 : -1) * Math.PI / 4); return; }
+  if (kind === 'exit') {
+    const name = shortName(a) || 'Exit', words = name.split(' ');
+    const lines = words.length > 2 && name.length > 14 ? [words.slice(0, Math.ceil(words.length / 2)).join(' '), words.slice(Math.ceil(words.length / 2)).join(' ')] : [name];
+    lines.forEach((l, i) => fit(ctx, l, w / 2, h * (lines.length > 1 ? 0.25 + i * 0.22 : 0.33), w * 0.86, h * 0.2, '600'));
+    fit(ctx, 'EXIT', w * 0.36, h * 0.77, w * 0.5, h * 0.2);
+    arrow(ctx, w * 0.74, h * 0.76, h * 0.13, (+b > 0 ? 1 : -1) * Math.PI / 4);
+    return;
+  }
+  fit(ctx, shortName(a), w / 2, h * 0.36, w * 0.86, h * 0.22, '600'); // thru: the freeway's name and direction
+  fit(ctx, b, w / 2, h * 0.68, w * 0.7, h * 0.17);
+  arrow(ctx, w * 0.12, h * 0.68, h * 0.1, 0); arrow(ctx, w * 0.88, h * 0.68, h * 0.1, 0);
+}
+
+/** One canvas for every face: shelves of cells sized to each face's aspect. -> { texture, uv: Map(key -> [u0, v0, u1, v1]) } */
+function buildAtlas(faces, pieces) {
+  const W = 1024, cells = [];
+  let x = 0, y = 0, row = 0;
+  for (const [k, p] of faces) {
+    const f = pieces[p].face; f.computeBoundingBox();
+    const bb = f.boundingBox, asp = (bb.max.x - bb.min.x) / (bb.max.y - bb.min.y), h = p.startsWith('gantry') ? 200 : 150, w = Math.round(h * asp);
+    if (x + w > W) { x = 0; y += row + 4; row = 0; }
+    cells.push([k, x, y, w, h]); x += w + 4; row = Math.max(row, h);
+  }
+  const H = THREE.MathUtils.ceilPowerOfTwo(Math.max(64, y + row));
+  const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext('2d'), uv = new Map();
+  for (const [k, cx, cy, w, h] of cells) { ctx.save(); ctx.translate(cx, cy); drawFace(ctx, k, w, h); ctx.restore(); uv.set(k, [cx / W, cy / H, (cx + w) / W, (cy + h) / H]); }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.flipY = false; texture.colorSpace = THREE.SRGBColorSpace; texture.anisotropy = 4;
+  return { texture, uv };
+}
+/** A sign face plate with its uv (0..1 over the face) moved into the atlas cell r, top of the face at the cell's top. */
+function faceGeometry(f, r) {
+  const g = f.clone(), uv = g.attributes.uv, p = g.attributes.position;
+  let top = 0; for (let i = 1; i < p.count; i++) if (p.getY(i) > p.getY(top)) top = i;
+  const flipV = uv.getY(top) > 0.5;
+  let right = 0; for (let i = 1; i < p.count; i++) if (p.getX(i) > p.getX(right)) right = i;
+  const flipU = uv.getX(right) < 0.5;
+  for (let i = 0; i < uv.count; i++) {
+    const u = flipU ? 1 - uv.getX(i) : uv.getX(i), v = flipV ? 1 - uv.getY(i) : uv.getY(i);
+    uv.setXY(i, r[0] + (r[2] - r[0]) * clamp(u, 0, 1), r[1] + (r[3] - r[1]) * clamp(v, 0, 1));
+  }
+  return g;
+}
+
+// ------------------------------------------------------------------ the engine side
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
+
+export class Roadside {
+  /**
+   * @param {{ kit: any, net: import('./RoadNetwork.js').RoadNetwork, raster?: any, near?: boolean, thin?: boolean }} o
+   *   kit: loadRoadsideKit's; near: false never draws the near level (phones); thin: no delineators, 70 % distances
+   */
+  constructor({ kit, net, raster = null, near = true, thin = false }) {
+    this.kit = kit; this.net = net; this.raster = raster; this.near = near; this.thin = thin;
+    /** The freeway roads (MapWorld gives Props `skipLamps` from it: the kit lights them). */
+    this.freeway = freewayRoads(net);
+    this.lampless = new Set([...this.freeway].map((R) => R.st));
+    this.spots = []; this.counts = {}; this.group = new THREE.Group(); this.group.name = 'roadside';
+    this._cam = new THREE.Vector3(1e9, 0, 0); this._t = 0;
+  }
+
+  /**
+   * Place the kit: meshes into this.group (returned), boxes into colliders, lamp heads into lampHeads.
+   * @param {{ colliders: { add: Function }, lampHeads: number[][] }} o
+   */
+  build({ colliders, lampHeads }) {
+    const K = this.kit.pieces, meta = Object.fromEntries(Object.entries(K).map(([k, v]) => [k, v.meta]));
+    const plan = this.plan = planRoadside(this.net, { meta, raster: this.raster, freeway: this.freeway, thin: this.thin });
+    for (const b of plan.boxes) colliders.add(...b);
+    for (const h of plan.lamps) lampHeads.push(h);
+    this.spots = plan.spots;
+    const barrel = K['impact-barrel'].geo[1];
+    this.looseTypes = { impactBarrel: { mass: 160, half: [0.47, 0.47, 0.47], e: 0.2, geometry: () => barrelGeometry(barrel) } };
+    const items = plan.items, n = items.length;
+    this.counts = { ...plan.counts, instances: n };
+    if (!n) return this.group;
+    // ---- the pieces: one BatchedMesh, every level of every piece used
+    const used = [...new Set(items.map((it) => it.p))];
+    const lv = new Map(); let V = 0, I = 0;
+    for (const p of used) for (const g of K[p].geo) if (g) { V += g.attributes.position.count; I += g.index.count; }
+    const mat = patchMaterial(this.kit.material);
+    const bm = new THREE.BatchedMesh(n, V, I, mat);
+    for (const p of used) lv.set(p, K[p].geo.map((g, k) => (g && (k > 0 || this.near) ? bm.addGeometry(g) : -1)));
+    const far = (p) => RS.lod.far[CLASS(p)] * (this.thin ? 0.7 : 1);
+    this.ids = new Int32Array(n); this.state = new Int8Array(n).fill(-2);
+    this.pos = new Float32Array(n * 3); this.r2 = new Float32Array(n); this.gid = [];
+    items.forEach((it, i) => {
+      _q.setFromEuler(_e.set(it.pitch, it.yaw, 0, 'YXZ'));
+      _m.compose(_p.set(it.x, it.y, it.z), _q, _s.set(1, 1, it.sz));
+      const g = lv.get(it.p), id = bm.addInstance(g[1] >= 0 ? g[1] : g[0]);
+      bm.setMatrixAt(id, _m); bm.setVisibleAt(id, false);
+      this.ids[i] = id; this.pos.set([it.x, it.y, it.z], i * 3); this.r2[i] = far(it.p) ** 2; this.gid.push(g);
+      it.m = _m.clone();
+    });
+    bm.perObjectFrustumCulled = true; bm.sortObjects = false; bm.frustumCulled = false;
+    bm.castShadow = true; bm.receiveShadow = true; bm.name = 'roadside-kit';
+    this.mesh = bm; this.material = mat;
+    this.group.add(bm);
+    // ---- sign faces: a second BatchedMesh on the atlas
+    const signed = [], signOf = [];
+    items.forEach((it, i) => { if (it.face) { signed.push(it); signOf.push(i); } });
+    if (signed.length) {
+      const atlas = buildAtlas(plan.faces, K), geo = new Map();
+      let V2 = 0, I2 = 0;
+      for (const [k, p] of plan.faces) { const g = faceGeometry(K[p].face, atlas.uv.get(k)); geo.set(k, g); V2 += g.attributes.position.count; I2 += g.index.count; }
+      const smat = new THREE.MeshStandardMaterial({ name: 'roadside-signs', map: atlas.texture, emissiveMap: atlas.texture, emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.45, metalness: 0 });
+      const sm = new THREE.BatchedMesh(signed.length, V2, I2, smat), gid = new Map();
+      for (const [k, g] of geo) gid.set(k, sm.addGeometry(g));
+      this.signIds = new Int32Array(signed.length); this.signOf = new Int32Array(signed.length);
+      signed.forEach((it, j) => { const id = sm.addInstance(gid.get(it.face)); sm.setMatrixAt(id, it.m); sm.setVisibleAt(id, false); this.signIds[j] = id; this.signOf[j] = signOf[j]; });
+      sm.perObjectFrustumCulled = true; sm.sortObjects = false; sm.frustumCulled = false; sm.castShadow = false; sm.receiveShadow = true; sm.name = 'roadside-signs';
+      this.signs = sm; this.signMat = smat; this.atlas = atlas;
+      this.group.add(sm);
+    }
+    for (const it of items) delete it.m;
+    return this.group;
+  }
+
+  /** Per frame: the level of each piece (every 0.25 s or 4 m of camera travel) and the night glow. */
+  update(dt, cam, darkness = 0) {
+    if (!this.mesh) return;
+    const u = this.material.userData.u;
+    u.uLamp.value = darkness > 0.05 ? darkness * 8 : 0;
+    u.uRefl.value = 0.04 + darkness * 0.9;
+    if (this.signMat) this.signMat.emissiveIntensity = darkness * 0.35;
+    this._t -= dt;
+    if (this._t > 0 && this._cam.distanceToSquared(cam) < 16) return;
+    this._t = 0.25; this._cam.copy(cam);
+    const { ids, state, pos, r2, gid, mesh } = this, n1 = RS.lod.near ** 2, n2 = RS.lod.mid ** 2;
+    for (let i = 0; i < ids.length; i++) {
+      const d2 = (pos[i * 3] - cam.x) ** 2 + (pos[i * 3 + 1] - cam.y) ** 2 + (pos[i * 3 + 2] - cam.z) ** 2, g = gid[i];
+      let s = d2 >= r2[i] ? -1 : d2 < n1 && g[0] >= 0 ? 0 : d2 < n2 || g[2] < 0 ? 1 : 2;
+      if (s === 1 && g[1] < 0) s = 0;
+      if (s === state[i]) continue;
+      if (s < 0) mesh.setVisibleAt(ids[i], false);
+      else { if (state[i] < 0) mesh.setVisibleAt(ids[i], true); mesh.setGeometryIdAt(ids[i], g[s]); }
+      state[i] = s;
+    }
+    if (this.signs) { const S = this.signIds, O = this.signOf; for (let j = 0; j < S.length; j++) this.signs.setVisibleAt(S[j], state[O[j]] >= 0); }
+  }
+}
+
+/** The impact barrel for LooseProps: the kit's mid level, vertex-coloured (yellow body, black lid), centred on its box. */
+function barrelGeometry(src) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', src.attributes.position.clone()); g.setAttribute('normal', src.attributes.normal.clone()); g.setIndex(src.index.clone());
+  const p = g.attributes.position, c = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) { const y = p.getY(i); c.set(y > 0.86 ? [0.06, 0.06, 0.06] : y > 0.55 && y < 0.66 ? [0.85, 0.85, 0.82] : [0.95, 0.66, 0.04], i * 3); }
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  return g.translate(0, -0.47, 0);
+}

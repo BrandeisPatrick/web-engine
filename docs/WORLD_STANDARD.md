@@ -9,7 +9,8 @@ against it.
 `tools/fit-roads.mjs` fits them between buildings, `test/world-standard.mjs` checks them). Section 2 is being
 built on a branch, and `test/world-bridges.mjs` does not exist until it lands. Of section 3, rules 1 and 5 are
 what the map bake does. Not built: a merge lane is as wide as its whole ramp, not one lane; a wall that overlaps
-a road by under 1.5 m is not pulled back (rule 3.3).
+a road by under 1.5 m is not pulled back (rule 3.3). Section 5 is built (`src/world/Roadside.js`, checked by `test/roadside.mjs` on Atlanta,
+Chicago and Miami).
 
 Figures are metres. They are United States practice (AASHTO "Green Book", the Interstate standards, NACTO's
 urban street guide) rounded to a decimetre. Where the game departs from the real figure it says so.
@@ -124,3 +125,41 @@ A bridge is a road that passes over something. That is the whole definition, and
   fails when a raised deck has nothing under it, a deck is lower than its clear height over what it crosses, or
   a tree or a building stands in a deck.
 - A city that needs an exception states it in its own settings folder, with the reason.
+
+## 5. Roadside
+
+What stands on and beside a freeway, placed by `src/world/Roadside.js` from the road network at load (the kit:
+`samples/public/roadside/`, built by `tools/blender/roadside/`). The figures are `ROADSIDE` in `standard.js`.
+
+1. **What is a freeway.** Every one-way `motorway` carriageway; a one-way `trunk` without sidewalks (an expressway
+   carriageway) when its named carriageways run at least 150 m per junction on average (Lake Shore Drive, the
+   MacArthur Causeway, not a downtown one-way avenue tagged trunk); every `motorway_link`, and a `trunk_link` that
+   touches one of those. New York's short expressway stub is left bare by its city settings.
+2. **On a deck nothing of the barrier kind is added:** the deck has its own barriers (section 2). A stretch is on a
+   deck where the road network's solved height stands more than 0.25 m above the ground under it, read at run time,
+   so a freeway that becomes a viaduct loses its ground barriers by itself.
+3. **Median barrier.** Where two opposite main carriageways on the ground are at most 12 m apart edge to edge, one
+   concrete barrier stands on the line halfway between them, in 3 m modules with a sloped end piece at each end of
+   a run (halfway across the narrowest gap within 6 m, so it never reaches into either carriageway); no run shorter
+   than 24 m, none across a junction or a ramp's gap.
+4. **Guardrail.** Along the right (outer) edge of every ground-level carriageway and ramp, its traffic face 0.5 m
+   beyond the paved edge, a terminal at the start of each run facing the oncoming traffic. Gaps: at merges and exits
+   (the gore and the ramp's opening), 8 m beyond a junction's radius, where another road or a building is in the
+   way, and where a road's line kinks so sharply that a line beside it would fold. No run shorter than 30 m.
+5. **Sign gantry.** 200 m before each exit's gore, spanning the carriageway: a tower each side 1.6 m beyond the
+   paved edge (on a deck: at the deck's edges, at deck height) and a truss of whole 3 m modules. Where the median
+   has no room for a tower, a cantilever from the right edge instead. Guide panels, white on green, plain text: over
+   the exit lane the name of the street the ramp leads to with "EXIT" and an arrow; over the through lanes, when
+   there is room, the freeway's name and its compass direction.
+6. **Gore.** At the wide end of each exit's gore an exit sign, and in front of it five impact barrels (rows of
+   two, two, one) that the car knocks over.
+7. **Lighting.** Every 60 m: a twin-arm pole on the median barrier where there is one, otherwise a single-arm pole
+   2 m beyond the right edge where nothing is in the way (on a deck more than 3 m up: on its barrier). The engine's own lamp poles are not placed on these roads;
+   the kit's lamp heads join the engine's lamp light pool, so the night lighting is unchanged in kind.
+8. **Signs.** A speed limit sign (55 mph on a motorway, 45 on a trunk) 150 m into each main carriageway and every
+   1,000 m after; a merge warning 60 m before each on-ramp's gore. Delineators every 12 m along ramp curves sharper
+   than 300 m radius, on the outside where no rail stands (desktop tier only).
+9. **Not placed:** noise walls (no rule found that the map supports), manhole covers and drain grates (the road
+   shader's job).
+10. **Collision.** Barrier and guardrail runs are long thin static boxes along the run (axis-aligned, so a diagonal
+    run is a staircase within 0.5 m of the line); gantry towers and light poles are a box each.

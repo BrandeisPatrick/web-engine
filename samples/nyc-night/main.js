@@ -24,6 +24,7 @@ import { HUD, applyTheme } from './hud.js';
 
 startCity({
   name: 'nyc-night', tag: 'nyc',
+  roadside: false, // a few hundred metres of expressway at the map's edge: not worth the kit's load and frame
   shell: {
     title: 'Night NYC', subtitle: 'Midtown after the rain. Pick a car.', loading: 'Baking the city…',
     controls: [['W S', 'Drive, brake'], ['A D', 'Steer'], ['Space', 'Handbrake'], ['C', 'Camera'], ['R', 'Back on the street']],
