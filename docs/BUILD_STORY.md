@@ -127,6 +127,7 @@ model that did the work. The full table is [`metric/README.md`](../metric/README
 | 18 | Traffic car geometry is built in the load's waits instead of one block; the bench clock … | Opus | 151.7 | 90.4 (failed) | 5.8 | 22 | 4 | 22.6 | 66 |
 | 19 | The load's-waits builds of attempt 18 are reverted: an A/B of three alternating rounds … | Fable | 152.3 | 31.9 | 4.5 | 22 | 4 | 22.6 | 66 |
 | 20 | Atlanta's map: a phantom freeway across downtown is gone (the Connector's joins were … | Opus | 152.9 | 32.1 | 4.5 | 22 | 4 | 22.6 | 66 |
+| 21 | Corner map: each road is drawn at a width from its lanes instead of its class, so a … | Opus | 153.2 | 31.8 | 4.5 | 22 | 4 | 22.6 | 66 |
 
 Stutter is the 95th-percentile frame up to attempt 8 and the longest single frame from attempt 9 (see below). "(failed)" means the check behind the number exited with a failure in that run.
 
@@ -261,7 +262,7 @@ downloads would have bought nothing. What was built from them:
   buildings not drawn in New York.
 - The flashing-window fix, with a moving-camera flicker measurement.
 - Test pictures that are the same on every load (the harness no longer lets the clock run while tiles stream in).
-- The `metric/` folder and its 20 recorded attempts.
+- The `metric/` folder and its 21 recorded attempts.
 
 **Partly done**
 
@@ -286,8 +287,9 @@ downloads would have bought nothing. What was built from them:
 - **Chicago and Atlanta are not accurate enough**, the owner found when he drove them. An audit against
   OpenStreetMap the same morning found the street plans right, one outright bug (a freeway that does not exist,
   drawn 2 km across downtown Atlanta; fixed, attempt 20) and several losses: car-park lanes drawn as streets
-  (fixed), towers about 20% short where the map gives only a floor count, Chicago's guessed lake shore and small
-  real area, and a corner map that draws every one-way carriageway at full width (these last three in progress).
+  (fixed), a corner map that drew every one-way carriageway at full width and left out the elevated line (fixed,
+  attempt 21), towers about 20% short where the map gives only a floor count, and Chicago's guessed lake shore
+  and small real area (these last two in progress).
 - **Chicago** has weak spots: the bridges are humps, the car can drive off the bank into the river, the strip by
   the lake is flat, the elevated line has no stations and is not on the corner map, and every texture is generated
   in code.
