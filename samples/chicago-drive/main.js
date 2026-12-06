@@ -10,10 +10,12 @@
 // Query: ?quality=desktop|mobile, ?autostart=1, ?bench=1&size=WxH (window.__sample: poses el / bridge / lake),
 // ?t=<hours>|<preset>, ?notraffic, ?nostream=1, ?noel, ?nofx=1, ?profile=N. window.__chicago for the console.
 import { startCity } from '../shared/city-game.js';
-import { FLEET_TYPES, FLEET_CARS, fleetMix } from '../shared/fleet.js';
+import { cityFleet, drivable } from '../shared/fleet.js';
 import { MAP_URL, MORNING, chicagoWorld, chicagoPostFX, chicagoStart, dressChicago } from './dress.js';
 import { chicagoBench } from './poses.js';
 import { HUD, applyTheme } from './hud.js';
+
+const F = cityFleet('chicago-drive'); // Chicago's Blender cars (samples/shared/fleet.js)
 
 startCity({
   name: 'chicago-drive', tag: 'chicago',
@@ -48,13 +50,13 @@ startCity({
   textures: () => ({ base: `${import.meta.env.BASE_URL}miami/textures-lite/` }), // no photo sets: every facade and ground layer procedural, nothing to download
   time: MORNING,
   world: chicagoWorld,
-  models: ({ desk }) => (desk ? FLEET_TYPES : FLEET_CARS.map((c) => c.type)), // phones: only the drivable cars
-  traffic: ({ desk }) => ({ mix: { taxi: 0.08, bus: 0.05, pickup: 0.03, ...fleetMix() }, area: { recycleRadius: desk ? 320 : 260, spawnRadius: desk ? 250 : 200 } }),
+  models: ({ desk }) => (desk ? F.types : F.cars.map((c) => c.type)), // phones: only the drivable cars
+  traffic: ({ desk }) => ({ mix: { taxi: 0.08, bus: 0.05, pickup: 0.03, ...F.mix() }, area: { recycleRadius: desk ? 320 : 260, spawnRadius: desk ? 250 : 200 } }),
   postfx: chicagoPostFX,
   start: chicagoStart,
   dress: dressChicago,
   // ---------------------------------------------------------------- the drive
-  cars: FLEET_CARS,
+  cars: F.cars.map(drivable),
   rig: { options: { thinKinds: [2, 3, 'vehicle', 'el'], feel: 'road' } },
   hud: (game) => new HUD(game),
   roadWorks: 'West Lake Street',

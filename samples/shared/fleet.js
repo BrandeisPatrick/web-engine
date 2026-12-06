@@ -76,7 +76,7 @@ export const CITY_FLEETS = {
   'nyc-night': ['saloon', 'crossover', 'van-cargo-high', 'van-cargo-low', 'step-van'],
   'miami-drive': ['coupe', 'crossover', 'saloon', 'pickup-crew', 'van-shuttle'],
   'atlanta-drive': ['pickup-crew', 'crossover', 'saloon', 'coupe', 'van-cargo-high'],
-  'chicago-drive': ['saloon', 'crossover', 'van-cargo-low', 'pickup-crew'],
+  'chicago-drive': ['saloon', 'crossover', 'van-cargo-low', 'pickup-crew', 'step-van'],
 };
 
 /**
