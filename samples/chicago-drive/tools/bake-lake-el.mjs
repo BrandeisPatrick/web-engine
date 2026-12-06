@@ -148,13 +148,13 @@ else console.warn('Lake Street bridge: ends not found');
 
 // ---------------------------------------------------------------- the L
 const raw = JSON.parse(fs.readFileSync(fs.readdirSync(args.cache).filter((f) => /^rail_/.test(f)).map((f) => `${args.cache}/${f}`)[0], 'utf8'));
-const H = city.size / 2 + 100;
+const B = city.bounds;
 city.el = [];
 for (const e of raw.elements) {
   const t = e.tags || {};
   if (e.type !== 'way' || t.railway !== 'subway' || !/^(yes|movable)$/.test(t.bridge || '') || !((+t.layer || 0) >= 1) || !e.geometry) continue;
   const p = e.geometry.map((g) => proj(g.lat, g.lon));
-  if (!p.some(([x, z]) => Math.abs(x) < H && Math.abs(z) < H)) continue;
+  if (!p.some(([x, z]) => x > B.minX - 100 && x < B.maxX + 100 && z > B.minZ - 100 && z < B.maxZ + 100)) continue;
   city.el.push(t.bridge === 'movable' ? { p, m: 1 } : { p });
 }
 const nearEl = (x, z, d) => city.el.some(({ p }) => p.some((a, i) => {

@@ -1,6 +1,14 @@
 # Changelog
 
 ## Unreleased
+- Chicago's map grows from the 1.6 km square to the part of town a driver expects: east to the lake with Lake Shore
+  Drive, the harbours and the base of Navy Pier, north to Grand Avenue, south to Roosevelt Road at the south end of
+  Grant Park (x -800..1500, z -1100..1750 m around the same centre; 2,035 buildings, was 1,134). `tools/bake-map.mjs`
+  takes `--box minX,minZ,maxX,maxZ` for a rectangle (buildings fetched in pieces of 900 m or less); the square bakes
+  are unchanged. The spawn is pinned to Lake Street at Dearborn, so the start and the bench poses stay where they were;
+  the filler ring keeps off Navy Pier and the water works' park (Grant Park is in the map now). Map download 0.74 to
+  1.39 MB; the desktop bench views stay within every budget (el 1.51 M triangles of 1.6 M); on the phone tier the
+  frame time stays within (el 2.9 ms of 5) but the triangles go over the 1.3 M ceiling (el 1.56 M, was 1.26 M).
 - Chicago's lake shore is the lake's own OpenStreetMap water area (`bake-lake-el.mjs`), not a shore guessed from the
   parks: Navy Pier, the water works' landfill, the river mouth, the breakwaters, Monroe and Burnham harbours and
   Northerly Island now stand where they are. The lake is flooded on the 2 m mask from the east corners up to the shore
