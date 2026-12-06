@@ -1,0 +1,64 @@
+// Chicago, the Loop on a clear cold morning: a drive on the city kit (samples/shared/city-game.js: the game shell,
+// quality tiers, engine, world, post-processing, the car, input, camera, sound, loose props, the bench harness). The
+// Loop baked from OpenStreetMap (samples/public/chicago/map/city.json, tools/bake-map.mjs around 41.8825, -87.6297,
+// 1.6 km, with the river, Lake Michigan and the elevated "L" added by tools/bake-lake-el.mjs from the same data). The
+// three things that say Chicago from a car: the river under its bridges (every street deck over it drivable), the lake
+// at the end of the streets east, and the L over Lake, Wabash, Van Buren and Wells (el.js: steel bents at the kerbs,
+// girders, the tracks; the car drives under it). This file is the city's settings; its look is dress.js, its bench
+// views poses.js, its HUD hud.js. The car starts on Lake Street under the L, heading east for Wabash and its river
+// bridge. Road works in Lake Street's parking lane ahead; the edge of the baked map is a wall; R puts the car back on the nearest street.
+// Query: ?quality=desktop|mobile, ?autostart=1, ?bench=1&size=WxH (window.__sample: poses el / bridge / lake),
+// ?t=<hours>|<preset>, ?notraffic, ?nostream=1, ?noel, ?nofx=1, ?profile=N. window.__chicago for the console.
+import { startCity } from '../shared/city-game.js';
+import { FLEET_TYPES, FLEET_CARS, fleetMix } from '../shared/fleet.js';
+import { MAP_URL, MORNING, chicagoWorld, chicagoPostFX, chicagoStart, dressChicago } from './dress.js';
+import { chicagoBench } from './poses.js';
+import { HUD, applyTheme } from './hud.js';
+
+startCity({
+  name: 'chicago-drive', tag: 'chicago',
+  shell: {
+    title: 'Chicago', subtitle: 'The Loop on a clear cold morning.', loading: 'Raising the L…',
+    controls: [['W S', 'Drive, brake'], ['A D', 'Steer'], ['Space', 'Handbrake'], ['C', 'Camera'], ['R', 'Back on the street']],
+    touchHelp: 'Left thumb steers; GAS, BRK and HB on the right',
+  },
+  theme: applyTheme,
+  // ---------------------------------------------------------------- quality tiers (this demo's budgets as overrides)
+  quality: {
+    storageKey: 'vibe.quality.chicago',
+    overrides: {
+      desktop: {
+        engine: { maxPixelRatio: 1.5, adaptiveResolution: true }, // 2268x1473 on a 14" Retina, as the other cities
+        shadows: { cascades: 2, kernel: 'fast', nearMapSize: 2048, farInterval: 4 }, // a high sun: crisp shadows, the far map every 4th frame
+        postfx: { ssr: { scale: 0.4, steps: 20, maxRoughness: 0.45, maxDistance: 100, thickness: 0.6, jitter: false, denoise: 4, interval: 2 }, volumetric: false },
+        lights: { clustered: false }, // daylight: no lamps to light
+        world: { streamRadius: 900, streamSpawn: 600, traffic: 90, trafficHd: { count: 3, radius: 18, midCount: 10, midRadius: 50, parked: true } },
+      },
+      mobile: {
+        engine: { maxPixelRatio: 1.25, adaptiveResolution: true },
+        shadows: { cascades: 1, kernel: 'fast', singleMapSize: 1024 },
+        lights: { clustered: false },
+        world: { streamRadius: 450, streamSpawn: 400, traffic: 30, trafficHd: { count: 0, midCount: 4, midRadius: 30, parked: true } },
+      },
+    },
+  },
+  engine: { far: 3600, fov: 62 },
+  // ---------------------------------------------------------------- the city
+  map: { url: MAP_URL },
+  textures: () => ({ base: `${import.meta.env.BASE_URL}miami/textures-lite/` }), // no photo sets: every facade and ground layer procedural, nothing to download
+  time: MORNING,
+  world: chicagoWorld,
+  models: ({ desk }) => (desk ? FLEET_TYPES : FLEET_CARS.map((c) => c.type)), // phones: only the drivable cars
+  traffic: ({ desk }) => ({ mix: { taxi: 0.08, bus: 0.05, pickup: 0.03, ...fleetMix() }, area: { recycleRadius: desk ? 320 : 260, spawnRadius: desk ? 250 : 200 } }),
+  postfx: chicagoPostFX,
+  start: chicagoStart,
+  dress: dressChicago,
+  // ---------------------------------------------------------------- the drive
+  cars: FLEET_CARS,
+  rig: { options: { thinKinds: [2, 3, 'vehicle', 'el'], feel: 'road' } },
+  hud: (game) => new HUD(game),
+  roadWorks: 'West Lake Street',
+  messages: { edge: 'EDGE OF THE LOOP · R TO TURN BACK' },
+  bench: chicagoBench,
+  ready: (game) => { const { player, ...rest } = game; window.__chicago = { ...rest, ...game.dress, car: player, atmo: game.world.atmo, quality: game.Q }; },
+});

@@ -1289,7 +1289,12 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
   surfaceAt(x, z, out) {
     out.mu = 1; out.crr = 1; out.tag = 'asphalt';
     if (!Number.isFinite(x) || !Number.isFinite(z)) return out;
-    if (!this.isLand(x, z)) { out.mu = SURFACES.water.mu; out.crr = SURFACES.water.crr; out.tag = 'water'; return out; }
+    if (!this.isLand(x, z)) {
+      let deck = false; // a bridge deck over the water is a road
+      if (this.deckHash) this.deckHash.forEachNear(x, z, 0, () => { deck = true; });
+      if (deck) return out;
+      out.mu = SURFACES.water.mu; out.crr = SURFACES.water.crr; out.tag = 'water'; return out;
+    }
     if (this.carriagewayAt(x, z) >= 1) return out;
     const bits = this.raster ? this.raster.get(x, z) : 0;
     if (bits & (RBIT.ROAD | RBIT.SERVICE)) return out;       // junction fills the ribbon test misses

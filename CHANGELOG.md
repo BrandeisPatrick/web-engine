@@ -33,6 +33,22 @@
   (`samples/public/cities/<id>.jpg`, 640x360) and its first-play download (desktop tier, the measure of perf's `assetMB`)
   into it; a city without a page shows "Coming soon". The cities' pause card has "Change city" back to the picker.
   `test/browser/city-picker.mjs` (in `npm run check`) proves a city's page fetches nothing of another.
+- Chicago, the fourth city demo (`samples/chicago-drive/`, on the city kit): the Loop on a clear cold late morning,
+  baked from OpenStreetMap around 41.8825, -87.6297 (1.6 km, outer ring 5 km). The river and Lake Michigan are water:
+  `samples/chicago-drive/tools/bake-lake-el.mjs` turns the baked map's river rings and a shoreline (east of the
+  lakefront parks, the bake found no coastline) into MapWorld land polygons, so the engine draws the water, seawalls
+  and rock banks; every street over the river is a drivable deck (the Lake Street bridge, dropped by the bake as a
+  construction site, is put back; Lower Wacker Drive's one street-level piece is dropped). The elevated "L" over Lake,
+  Wabash, Van Buren and Wells (`el.js`): riveted columns at the kerb lines with cross girders, plate girders, ties and
+  rails per track, two draws, a collider per column, from the subway-on-bridge ways of the raw rail data. The car
+  starts on Lake Street under the L. Bench views `el`, `bridge`, `lake`; in `bench/budgets.json`, smoke and the quick
+  check's `check-page`.
+- Bridge decks over water (MapWorld `surfaceAt`): the tyres read asphalt on a deck, not the water under it (a car on a
+  river bridge used to bog down to a stop as if driving in the river).
+- Park trees (Props): none under a bridge deck lower than 6 m (the raster marks only a deck's ramp feet, so a park
+  running under a deck end planted a trunk, and its collider, in the carriageway).
+- Seawalls (Shore.js `Waterfront`): the coping, bollards and promenade railing stop where a street leaves the bank for
+  a bridge deck, instead of running across the street (Chicago's river bridges).
 - The city demos share one kit, `samples/shared/city-game.js`: `startCity(settings)` makes the shell, quality tiers,
   engine, MapWorld, PostFX, car, input, chase camera, sound, loose props, edge wall, street names, the bench harness and
   the page contract; a city is its settings (`main.js`, about 100 lines each, was 955 and 760) plus its look

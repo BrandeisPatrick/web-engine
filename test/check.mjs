@@ -16,6 +16,7 @@ const QUICK = [
   'npm run build',
   'node test/browser/check-page.mjs starter-walk',
   'node test/browser/check-page.mjs starter-drive',
+  'node test/browser/check-page.mjs chicago-drive',
   'node test/browser/nyc-drive.mjs',
   'node test/browser/city-picker.mjs',
   'node test/browser/sound-check.mjs',

@@ -33,6 +33,20 @@ import { mulberry32, hash2, clamp, smoothstep, signedArea } from './geom.js';
 import { buildShoreField, createWaterMaterial, makeNoiseTexture, Water } from './Water.js';
 import { textureBase, sharedTextureManifest, manifestListsSet } from '../render/TextureSets.js';
 import { Boats, createBoatMaterial, fishingBoatGeometry, sailboatGeometry, launchGeometry } from './Boats.js';
+import { roadStyle } from './RoadNetwork.js';
+
+/** (x, z) => true where a street leaves the bank for a bridge deck (an end of a drivable bridge, its carriageway and
+ *  sidewalks): the seawall's coping, bollards and railing stop there instead of running across the street. */
+function deckEnds(world) {
+  const ends = [];
+  for (const r of (world.data && world.data.roads) || []) {
+    if (!r || !r.b || !r.p || r.p.length < 2) continue;
+    const st = roadStyle(r); if (st.minor) continue;
+    const rr = st.hw + (st.sidewalk || 0) + 3;
+    for (const p of [r.p[0], r.p[r.p.length - 1]]) ends.push([p[0], p[1], rr * rr]);
+  }
+  return (x, z) => ends.some(([ex, ez, r2]) => (x - ex) * (x - ex) + (z - ez) * (z - ez) < r2);
+}
 
 // ====================================================================== textures (Poly Haven CC0, fetch-textures.mjs)
 // Read from the texture root everything else uses (render/TextureSets.js textureBase(): TextureSets.options.base when
@@ -580,6 +594,7 @@ export class Waterfront {
     const edges = [];
     const rnd = mulberry32(4401);
     const DEPTH = { city: 1.2, pier: 1.8 };
+    const atDeck = this.atDeck = deckEnds(world);
     const polys = [...world.landPolys.map((L) => ({ ring: L.ring, pier: false })), ...(world.pierPolys || []).map((L) => ({ ring: L.ring, pier: true }))];
     let tris0 = 0;
     for (const P of polys) {
@@ -618,7 +633,7 @@ export class Waterfront {
             const yU = minTop - fas;
             buf.quad([p[0], yU, p[1]], [q[0], yU, q[1]], [q[0], hq, q[1]], [p[0], hp, p[1]], N, [kc, 0, tint], [[up, yU], [uq, yU], [uq, hq], [up, hp]]);
           }
-          if (kind !== 'natural') { // coping: lip + top strip
+          if (kind !== 'natural' && !atDeck((p[0] + q[0]) / 2, (p[1] + q[1]) / 2)) { // coping: lip + top strip
             const lo = 0.07, li = 0.38, yc = 0.09;
             buf.quad([p[0] + ox * lo, hp - 0.2, p[1] + oz * lo], [q[0] + ox * lo, hq - 0.2, q[1] + oz * lo], [q[0] + ox * lo, hq + yc, q[1] + oz * lo], [p[0] + ox * lo, hp + yc, p[1] + oz * lo], N, [kc, 1, tint], [[up, hp - 0.2], [uq, hq - 0.2], [uq, hq + yc], [up, hp + yc]]);
             buf.quad([p[0] + ox * lo, hp + yc, p[1] + oz * lo], [q[0] + ox * lo, hq + yc, q[1] + oz * lo], [q[0] - ox * li, hq + yc, q[1] - oz * li], [p[0] - ox * li, hp + yc, p[1] - oz * li], [0, 1, 0], [kc, 1, tint], [[up, 0], [uq, 0], [uq, 0.45], [up, 0.45]]);
@@ -689,6 +704,7 @@ export class Waterfront {
         const [x, z] = along(s);
         if (!outsideWater(x, z, E.ox, E.oz)) continue;
         const bx = x - E.ox * 0.6, bz = z - E.oz * 0.6, y = S.heightAt(bx, bz) + 0.08;
+        if (this.atDeck(bx, bz)) continue;
         if (rnd() < 0.65) {
           buf.cyl(bx, bz, y, y + 0.42, 0.16, 5, iron, iron, -99);
           buf.cyl(bx, bz, y + 0.42, y + 0.5, 0.23, 5, iron, iron, -99, true);
@@ -705,7 +721,7 @@ export class Waterfront {
         let prev = null;
         for (let s = 0.6; s < E.L - 0.3; s += 4.0) {
           const [x, z] = along(s);
-          if (!outsideWater(x, z, E.ox, E.oz)) { prev = null; continue; }
+          if (!outsideWater(x, z, E.ox, E.oz) || this.atDeck(x, z)) { prev = null; continue; }
           const px = x - E.ox * 0.2, pz = z - E.oz * 0.2, y = S.heightAt(px, pz) + 0.1;
           buf.cyl(px, pz, y, y + 1.05, 0.035, 3, rail, rail, -99);
           posts++;
