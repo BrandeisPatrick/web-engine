@@ -25,7 +25,7 @@
   "sound": "Sound"
  },
  "counts": {
-  "total": 169,
+  "total": 170,
   "byCategory": {
    "vehicle": 21,
    "character": 3,
@@ -42,16 +42,16 @@
    "environment": 10,
    "effect": 2,
    "grade": 5,
-   "map": 4,
+   "map": 5,
    "sound": 3
   },
   "byKind": {
-   "file": 61,
+   "file": 62,
    "code": 108
   },
   "byScope": {
    "engine": 74,
-   "demo": 95
+   "demo": 96
   },
   "notReusable": 10
  },
@@ -85,6 +85,14 @@
    "url": "https://github.com/KhronosGroup/glTF-Sample-Assets",
    "licences": [
     "CC-BY 4.0"
+   ],
+   "entries": 1
+  },
+  {
+   "name": "AWS Terrain Tiles",
+   "url": "https://registry.opendata.aws/terrain-tiles/",
+   "licences": [
+    "Public domain"
    ],
    "entries": 1
   }
@@ -7714,6 +7722,56 @@
     "result": "map",
     "label": "Map data",
     "note": "OpenStreetMap, ODbL"
+   }
+  },
+  {
+   "id": "atlanta-terrain",
+   "name": "Downtown Atlanta ground heights",
+   "category": "map",
+   "categoryLabel": "Map data",
+   "kind": "file",
+   "scope": "demo",
+   "demo": "atlanta-drive",
+   "where": {
+    "files": [
+     "samples/public/atlanta/map/terrain.json"
+    ]
+   },
+   "usedBy": [
+    "atlanta-drive"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": {
+    "source": "AWS Terrain Tiles, baked by tools/bake-terrain.mjs",
+    "author": "USGS 3DEP",
+    "licence": "Public domain (USGS 3DEP)",
+    "url": "https://registry.opendata.aws/terrain-tiles/",
+    "creditsFile": "samples/public/atlanta/CREDITS.md"
+   },
+   "bytes": 984760,
+   "facts": {
+    "area": "10 m grid over 4.4 km and 40 m grid over 9 km around 33.7606, -84.3905; heights are metres above sea level less 260",
+    "bakedWith": "tools/bake-terrain.mjs --city samples/public/atlanta/map/city.json --fine -2200,-2200,2200,2200 --outer 9000 --base 260"
+   },
+   "tags": [
+    "terrain",
+    "elevation",
+    "dem",
+    "heightfield",
+    "atlanta",
+    "usgs"
+   ],
+   "thumb": "catalog/thumbs/atlanta-terrain.jpg",
+   "preview3d": false,
+   "description": "Real ground heights for the Atlanta drive (the city kit's `map.terrain`): Peachtree Street on its ridge, the Downtown Connector in its cutting.",
+   "snippet": "import { Terrain } from '@vibe/engine/world';\nconst terrain = await new Terrain().load(import.meta.env.BASE_URL + 'atlanta/map/terrain.json');",
+   "preview": {
+    "mode": "card",
+    "result": "terrain",
+    "label": "Ground heights",
+    "note": "USGS 3DEP, public domain"
    }
   },
   {

@@ -36,6 +36,7 @@ export const SPEC = {
   'outer-cell': { type: 'number', def: 40, help: 'outer grid cell (m)' },
   'outer-zoom': { type: 'number', def: 13, help: 'Terrarium zoom of the outer grid' },
   'bay-min': { type: 'number', def: -2, help: 'water / negative heights are clamped to this (m)' },
+  base: { type: 'number', def: 0, help: 'metres subtracted from every height (an inland city: its low ground near 0); a city.json with no land rings is all land' },
   checks: { type: 'string', help: 'JSON file [[name, lat, lon], ...] printed as a height check at the end' },
   out: { type: 'string', def: 'public/map/terrain.json', help: 'output terrain.json' },
   cache: { type: 'string', def: '.terrain-cache', help: 'tile cache dir' },
@@ -44,7 +45,7 @@ export const SPEC = {
 };
 
 // configuration (set by configure(); read by the functions below at call time)
-let ROOT, OUT, CITY, CACHE, REFRESH, city, CENTER, OUTER, FINE, COARSE, BAY_MIN, COS0, landRings;
+let ROOT, OUT, CITY, CACHE, REFRESH, city, CENTER, OUTER, FINE, COARSE, BAY_MIN, BASE, COS0, landRings;
 function configure(o = {}) {
   const d = (k) => (o[k] !== undefined ? o[k] : SPEC[k.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase())].def);
   ROOT = process.cwd();
@@ -58,7 +59,7 @@ function configure(o = {}) {
   const f = d('fine');
   FINE = { x0: f[0], z0: f[1], x1: f[2], z1: f[3], cell: d('fineCell'), zoom: d('fineZoom') };
   COARSE = { x0: -OUTER / 2 - 80, z0: -OUTER / 2 - 80, x1: OUTER / 2 + 80, z1: OUTER / 2 + 80, cell: d('outerCell'), zoom: d('outerZoom') };
-  BAY_MIN = d('bayMin');
+  BAY_MIN = d('bayMin'); BASE = d('base');
   COS0 = Math.cos(CENTER.lat * DEG);
   landRings = [...(city.land || []), ...(city.piers || [])].map((q) => q && q.p).filter((p) => Array.isArray(p) && p.length > 2);
 }
@@ -209,6 +210,7 @@ async function opentopoGrid(g, nx, nz, step) {
 // ---------------------------------------------------------------- land mask (city.json land + piers, bake frame)
 function landMask(g, nx, nz) {
   const m = new Uint8Array(nx * nz);
+  if (!landRings.length) return m.fill(1); // inland: no coast
   for (let k = 0; k < nz; k++) {
     const z = g.z0 + k * g.cell;
     // union of rings (piers overlap land): even-odd per ring, OR-ed together
@@ -296,7 +298,7 @@ async function bakeGrid(g, label) {
   }
   const q16 = new Array(N);
   let mn = Infinity, mx = -Infinity;
-  for (let i = 0; i < N; i++) { const v = Math.max(-3276, Math.min(3276, sm[i])); q16[i] = Math.round(v * 10); mn = Math.min(mn, v); mx = Math.max(mx, v); }
+  for (let i = 0; i < N; i++) { const v = Math.max(-3276, Math.min(3276, sm[i] - BASE)); q16[i] = Math.round(v * 10); mn = Math.min(mn, v); mx = Math.max(mx, v); }
   console.log(`  ${label}: min ${mn.toFixed(1)} m  max ${mx.toFixed(1)} m  (${source})`);
   return { origin: [g.x0, g.z0], cell: g.cell, nx, nz, h: q16, source, _f: sm };
 }
@@ -341,7 +343,7 @@ export async function bakeTerrain(opts = {}) {
     generated: new Date().toISOString(),
     frame: 'bake (city.json coordinates; World applies world.offset)',
     center: CENTER,
-    datum: 'MSL metres',
+    datum: BASE ? `MSL metres - ${BASE}` : 'MSL metres',
     units: 'h = Int16 decimetres, row-major (z rows, then x); node (i,k) at origin + [i,k]*cell',
     origin: fine.origin, cell: fine.cell, nx: fine.nx, nz: fine.nz, h: fine.h,
     outer: { origin: outer.origin, cell: outer.cell, nx: outer.nx, nz: outer.nz, h: outer.h },

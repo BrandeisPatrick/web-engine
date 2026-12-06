@@ -268,6 +268,16 @@ const map = await loadMapData(${B} + 'chicago/map/city.json');`,
 const map = await loadMapData(${B} + 'atlanta/map/city.json');`,
     preview: { mode: 'card', result: 'map', label: 'Map data', note: 'OpenStreetMap, ODbL' },
   },
+  {
+    id: 'atlanta-terrain', name: 'Downtown Atlanta ground heights', category: 'map', usedBy: ['atlanta-drive'], files: ['samples/public/atlanta/map/terrain.json'],
+    credit: { file: 'samples/public/atlanta/CREDITS.md', row: '`map/terrain.json`', author: 'USGS 3DEP', licence: 'Public domain (USGS 3DEP)', source: 'AWS Terrain Tiles, baked by tools/bake-terrain.mjs', url: 'https://registry.opendata.aws/terrain-tiles/' },
+    tags: ['terrain', 'elevation', 'dem', 'heightfield', 'atlanta', 'usgs'],
+    facts: { area: '10 m grid over 4.4 km and 40 m grid over 9 km around 33.7606, -84.3905; heights are metres above sea level less 260', bakedWith: 'tools/bake-terrain.mjs --city samples/public/atlanta/map/city.json --fine -2200,-2200,2200,2200 --outer 9000 --base 260' },
+    description: 'Real ground heights for the Atlanta drive (the city kit\'s `map.terrain`): Peachtree Street on its ridge, the Downtown Connector in its cutting.',
+    snippet: `import { Terrain } from '@vibe/engine/world';
+const terrain = await new Terrain().load(${B} + 'atlanta/map/terrain.json');`,
+    preview: { mode: 'card', result: 'terrain', label: 'Ground heights', note: 'USGS 3DEP, public domain' },
+  },
 ];
 
 // ------------------------------------------------------------------------------------------------ engine: vehicles
