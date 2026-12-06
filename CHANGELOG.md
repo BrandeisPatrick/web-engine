@@ -1,6 +1,12 @@
 # Changelog
 
 ## Unreleased
+- City picker: the landing page (`samples/index.html`) shows the cities as cards (picture, name, one line, "about N MB")
+  and downloads nothing of any city until one is picked; the page is plain HTML with no engine import. The list is data,
+  `samples/shared/cities.js`; `node tools/city-cards.mjs` writes each existing city's picture
+  (`samples/public/cities/<id>.jpg`, 640x360) and its first-play download (desktop tier, the measure of perf's `assetMB`)
+  into it; a city without a page shows "Coming soon". The cities' pause card has "Change city" back to the picker.
+  `test/browser/city-picker.mjs` (in `npm run check`) proves a city's page fetches nothing of another.
 - The city demos share one kit, `samples/shared/city-game.js`: `startCity(settings)` makes the shell, quality tiers,
   engine, MapWorld, PostFX, car, input, chase camera, sound, loose props, edge wall, street names, the bench harness and
   the page contract; a city is its settings (`main.js`, about 100 lines each, was 955 and 760) plus its look

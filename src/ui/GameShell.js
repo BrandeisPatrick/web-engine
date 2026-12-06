@@ -71,7 +71,7 @@ const CSS = `
   border:1px solid rgba(var(--ui-accent-rgb),.9);background:rgba(var(--ui-accent-rgb),.82);color:#fff;
   font:inherit;font-size:15px;font-weight:500;letter-spacing:.12em;text-transform:uppercase}
 .ui-shell-btn:hover{background:rgba(var(--ui-accent-rgb),.95)}
-.ui-shell button:focus-visible,.ui-shell input:focus-visible{outline:2px solid #fff;outline-offset:3px}
+.ui-shell button:focus-visible,.ui-shell input:focus-visible,.ui-shell a:focus-visible{outline:2px solid #fff;outline-offset:3px}
 .ui-shell-rows{margin:18px 0 0;text-align:left}
 .ui-shell-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:10px 0;
   border-top:1px solid rgba(255,255,255,.08);font-size:14px;font-weight:400}
@@ -568,7 +568,7 @@ export class GameShell {
 
   _trapTab(e) {
     const card = this.state === 'title' ? this.startCard : this.pauseCard;
-    const f = /** @type {HTMLElement[]} */ ([...card.querySelectorAll('button,input')]).filter((x) => !x.hidden && x.offsetParent !== null);
+    const f = /** @type {HTMLElement[]} */ ([...card.querySelectorAll('button,input,a[href]')]).filter((x) => !x.hidden && x.offsetParent !== null);
     if (!f.length) return;
     const first = f[0], last = f[f.length - 1], at = document.activeElement;
     if (e.shiftKey && (at === first || !card.contains(at))) { e.preventDefault(); last.focus(); }

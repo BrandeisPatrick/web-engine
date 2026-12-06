@@ -7,25 +7,51 @@
   <title>@vibe/engine samples</title>
   <style>
     html, body { margin: 0; background: #0f1115; color: #d6dbe3; font-family: "Avenir Next", system-ui, sans-serif; }
-    main { max-width: 720px; margin: 10vh auto; padding: 0 24px; }
-    h1 { font-weight: 600; font-size: 22px; margin: 0 0 6px; } p { color: #8e97a6; margin: 0 0 28px; }
-    a { display: block; padding: 14px 18px; margin: 10px 0; border: 1px solid #262b35; border-radius: 10px; color: inherit; text-decoration: none; }
-    h2 { font-weight: 600; font-size: 15px; margin: 34px 0 4px; color: #aab3c2; }
-    a:hover { border-color: #4b7bec; } a b { display: block; font-size: 16px; } a span { color: #8e97a6; font-size: 13px; }
+    main { max-width: 960px; margin: 8vh auto; padding: 0 24px; }
+    h1 { font-weight: 600; font-size: 26px; margin: 0 0 6px; } p { color: #8e97a6; margin: 0 0 28px; }
+    h2 { font-weight: 600; font-size: 15px; margin: 44px 0 4px; color: #aab3c2; }
+    a { color: inherit; text-decoration: none; }
+    a:focus-visible { outline: 2px solid #4b7bec; outline-offset: 3px; }
+    #cities { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    .city { display: block; border: 1px solid #262b35; border-radius: 12px; overflow: hidden; }
+    .city .pic { aspect-ratio: 16 / 9; background: #171a21; }
+    .city img { display: block; width: 100%; height: 100%; object-fit: cover; }
+    .city .txt { padding: 14px 18px 16px; }
+    .city b { display: block; font-size: 18px; } .city span { display: block; color: #8e97a6; font-size: 14px; margin-top: 4px; }
+    .city small { display: block; color: #6c7585; font-size: 13px; margin-top: 10px; }
+    a.city:hover, a.city:focus-visible { border-color: #4b7bec; }
+    .city.soon { opacity: .55; }
+    .more a { display: block; padding: 10px 14px; margin: 8px 0; border: 1px solid #262b35; border-radius: 10px; }
+    .more a:hover { border-color: #4b7bec; } .more b { display: block; font-size: 14px; } .more span { color: #8e97a6; font-size: 12px; }
+    @media (max-width: 640px) { #cities { grid-template-columns: 1fr; } main { margin: 5vh auto; } }
   </style>
 </head>
 <body>
   <main>
-    <h1>@vibe/engine samples</h1>
-    <p>Each page is also a measurement scene: add <code>?bench=1&amp;size=1280x720</code> and use <code>window.__sample</code> from the console. Add <code>?quality=desktop</code> or <code>?quality=mobile</code> to force a graphics tier (the gear button picks one and remembers it).</p>
-    <a href="./nyc-night/"><b>Night NYC</b><span>A drive through Manhattan after dark in a cab, a sedan or an interceptor: buildings, street lamps, signs, headlights and night lighting.</span></a>
-    <a href="./miami-drive/"><b>Miami drive</b><span>A drive along the Miami waterfront: assets, driving feel and vehicle physics.</span></a>
-    <a href="./assets/"><b>Asset library</b><span>Every asset in the repository, downloaded or made in code: credits, 3D previews and the code to use each one.</span></a>
-    <a href="./sound-check/"><b>Sound check</b><span>The sound kit's 18 named sounds made in code, each with its waveform and numbers, and a measured ten-second mix you can download.</span></a>
-    <h2>Starters</h2>
-    <p>Small, complete games to copy: one <code>main.js</code> each (about 150 lines), public engine imports only.</p>
-    <a href="./starter-walk/"><b>Starter: walk</b><span>A third-person walker: animated GLB character, controller, camera rig, textured ground, a lamp, a HUD readout and a sound.</span></a>
-    <a href="./starter-drive/"><b>Starter: drive</b><span>A box car on the vehicle controller (an ordinary road car), chase camera, a textured road and a speed readout.</span></a>
+    <h1>Pick a city to drive</h1>
+    <p>Only the city you pick is downloaded; the browser keeps it for next time.</p>
+    <div id="cities"></div>
+    <div class="more">
+      <h2>More</h2>
+      <a href="./assets/"><b>Asset library</b><span>Every asset in the repository: credits, 3D previews and the code to use each one.</span></a>
+      <a href="./sound-check/"><b>Sound check</b><span>The sound kit's 18 named sounds, each with its waveform and numbers.</span></a>
+      <a href="./starter-walk/"><b>Starter: walk</b><span>A third-person walker to copy: animated character, camera rig, a lamp, a HUD readout.</span></a>
+      <a href="./starter-drive/"><b>Starter: drive</b><span>A road car on the vehicle controller, chase camera, a textured road and a speed readout.</span></a>
+    </div>
   </main>
+  <script type="module">
+    import { CITIES } from './shared/cities.js'; // plain data: no engine on this page
+    const list = document.getElementById('cities');
+    for (const c of CITIES) {
+      const live = c.mb !== null, el = document.createElement(live ? 'a' : 'div');
+      el.className = live ? 'city' : 'city soon';
+      if (live) el.href = `./${c.id}/`;
+      const size = live ? `about ${c.mb < 10 ? c.mb.toFixed(1) : Math.round(c.mb)} MB to download` : 'Coming soon';
+      el.innerHTML = `<div class="pic">${live ? `<img src="./cities/${c.id}.jpg" width="640" height="360" alt="" loading="lazy">` : ''}</div>` +
+        '<div class="txt"><b></b><span></span><small></small></div>';
+      el.querySelector('b').textContent = c.name; el.querySelector('span').textContent = c.line; el.querySelector('small').textContent = size;
+      list.append(el);
+    }
+  </script>
 </body>
 </html>

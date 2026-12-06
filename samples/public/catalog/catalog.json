@@ -94,6 +94,10 @@
    "reason": "the catalogue itself (catalog.json and the thumbnails)"
   },
   {
+   "path": "samples/public/cities/",
+   "reason": "the landing page's city card pictures, screenshots of the city pages written by tools/city-cards.mjs: not assets"
+  },
+  {
    "path": "samples/public/miami/basis/",
    "reason": "Basis Universal transcoder (from three/examples/jsm/libs/basis, Apache-2.0): a runtime library for the KTX2 textures, not an asset"
   },
