@@ -1,6 +1,16 @@
 # Changelog
 
 ## Unreleased
+- Three more Blender cars as vehicle types, not yet in any city: `coupe` (two-door fastback, 52k triangles),
+  `crossover` (compact and tall, 50k; the `suv.py` model) and `pickup-crew` (full-size crew cab with an open bed and
+  22 inch wheels, 56k; `pickup.py`), named so beside the code-built `suv` and `pickup`. Each is 0.37 to 0.41 MB
+  (hero, mid, far), drives on `carSpecFor` (1,520, 1,750 and 2,600 kg, the cap) and is in the catalogue.
+  `export_game.py` keeps the plates whole in the mid level (the collapse took them out of the coupe and the pickup)
+  and mirrors each right wheel part from its left twin (two separate collapses left the pickup's right wheels out of
+  round). Measured in New York's desktop traffic with the saloon's share split, the car count unchanged: one extra
+  type added 1 draw call at each bench view, three extra types 1 to 3 (it adds a mesh only for each ring its cars
+  are in: at most about 11 draws with cars in every ring and three shadow cascades), triangles within 1 %. `samples/dev/vehicles.html?lineup=cars` lines up every Blender car
+  (`&lod=mid|far`).
 - Vans with liveries: three van bodies modelled in Blender (`van-cargo-high`, `van-cargo-low`, `van-shuttle`) and 27
   invented liveries (`Liveries.js`, world): couriers, parcel and grocery delivery, a plumber, an electrician, a florist,
   a bakery, a laundry, a locksmith, movers, airport, hotel, parking, campus and community shuttles, a rental van, a

@@ -28,10 +28,12 @@ Then the game files (the engine loads them with `loadVehicleModel(type)`, `src/w
 
 ```bash
 blender -b tools/blender/out/saloon/saloon.blend -P tools/blender/export_game.py      # [-- --car <type>]
+blender -b tools/blender/out/suv/suv.blend -P tools/blender/export_game.py -- --car crossover   # another type name
 ```
 
 writes `samples/public/vehicles/<type>/hero.glb`, `mid.glb` (<= 10,000 triangles, no interior: objects named
-`*interior*`) and `far.glb` (<= 1,500, one mesh), each checked and then meshopt-compressed by gltfpack (`npm ci` installs it; about a third of
+`*interior*`; the plates are kept whole and each right wheel part is its left twin mirrored, so the plates survive and
+the wheels stay round) and `far.glb` (<= 1,500, one mesh), each checked and then meshopt-compressed by gltfpack (`npm ci` installs it; about a third of
 the size; positions, UVs, names, materials and extras kept); add the type to `MODEL_CARS` in `tools/asset-registry.mjs` and run
 `npm run catalog`. Variants of one script: a .blend per type, or one .blend with a root node per type.
 

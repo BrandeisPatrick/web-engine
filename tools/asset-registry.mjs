@@ -139,6 +139,9 @@ const MODEL_CARS = [
   ['van-cargo-high', 'Panel van, high roof (Blender; liveries)', ['nyc-night', 'miami-drive']],
   ['van-cargo-low', 'Panel van, low roof (Blender; liveries)', ['nyc-night', 'miami-drive']],
   ['van-shuttle', 'Shuttle van with side windows (Blender; liveries)', ['nyc-night', 'miami-drive']],
+  ['coupe', 'Coupe (two-door fastback, Blender)', []],
+  ['crossover', 'Crossover (compact, tall, Blender)', []],
+  ['pickup-crew', 'Pickup (full-size crew cab, open bed, Blender)', []],
 ];
 const modelCar = ([type, name, usedBy]) => ({
   id: `vehicle-model-${type}`, name, category: 'vehicle', usedBy,
