@@ -24,7 +24,7 @@
   "sound": "Sound"
  },
  "counts": {
-  "total": 162,
+  "total": 163,
   "byCategory": {
    "vehicle": 17,
    "character": 3,
@@ -41,16 +41,16 @@
    "environment": 10,
    "effect": 2,
    "grade": 5,
-   "map": 2,
+   "map": 3,
    "sound": 3
   },
   "byKind": {
-   "file": 55,
+   "file": 56,
    "code": 107
   },
   "byScope": {
    "engine": 74,
-   "demo": 88
+   "demo": 89
   },
   "notReusable": 9
  },
@@ -77,7 +77,7 @@
    "licences": [
     "ODbL 1.0"
    ],
-   "entries": 2
+   "entries": 3
   },
   {
    "name": "Khronos glTF Sample Assets",
@@ -7413,6 +7413,58 @@
    "preview": {
     "mode": "lut",
     "result": "lut"
+   }
+  },
+  {
+   "id": "atlanta-map",
+   "name": "Downtown Atlanta map",
+   "category": "map",
+   "categoryLabel": "Map data",
+   "kind": "file",
+   "scope": "demo",
+   "demo": "atlanta-drive",
+   "where": {
+    "files": [
+     "samples/public/atlanta/map/city.json"
+    ]
+   },
+   "usedBy": [
+    "atlanta-drive"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": {
+    "source": "OpenStreetMap (Overpass API), baked by tools/bake-map.mjs",
+    "author": "OpenStreetMap contributors",
+    "licence": "ODbL 1.0 (attribution required: \"© OpenStreetMap contributors\")",
+    "url": "https://www.openstreetmap.org/copyright",
+    "creditsFile": "samples/public/atlanta/CREDITS.md"
+   },
+   "bytes": 961777,
+   "facts": {
+    "area": "2.8 km square around 33.7606, -84.3905 (downtown Atlanta), outer ring 9 km",
+    "bakedWith": "tools/bake-map.mjs --lat 33.7606 --lon -84.3905 --size 2800 --outer 9000 --bridge-ext 0,0 --keep-outlines 0.6"
+   },
+   "tags": [
+    "openstreetmap",
+    "osm",
+    "city",
+    "roads",
+    "buildings",
+    "atlanta",
+    "freeway",
+    "downtown connector"
+   ],
+   "thumb": "catalog/thumbs/atlanta-map.jpg",
+   "preview3d": false,
+   "description": "Baked OpenStreetMap data for the engine's MapWorld: the Atlanta drive builds downtown and the Downtown Connector, with its on-ramps and exits, from it.",
+   "snippet": "import { loadMapData } from '@vibe/engine/world';\nconst map = await loadMapData(import.meta.env.BASE_URL + 'atlanta/map/city.json');",
+   "preview": {
+    "mode": "card",
+    "result": "map",
+    "label": "Map data",
+    "note": "OpenStreetMap, ODbL"
    }
   },
   {

@@ -906,7 +906,7 @@ harness and the page contract. The full list of settings is in the file's header
 | File | What it holds |
 |---|---|
 | `index.html` | the page (copy one; it loads `main.js`) |
-| `main.js` | `startCity({ ... })`: the settings, nothing else (nyc-night 104 lines, miami-drive 111) |
+| `main.js` | `startCity({ ... })`: the settings, nothing else (nyc-night 104 lines, miami-drive 111, atlanta-drive 68) |
 | `dress.js` | `dress(game)` -> `{ update(dt), beforeRender(), info() }`: the look added after the world loads (sky, signs, trees, people); `load(game)` for assets behind the loading bar |
 | `poses.js` | `bench(game)` -> `{ poses, after, quiet, live: { begin, frame, end }, settings }`: the bench views, what the captures hold still and the live frames move |
 | `hud.js` | `hud(game)` -> `{ update(dt, game), flash, carChoice? }` and `theme()` (the palette) |

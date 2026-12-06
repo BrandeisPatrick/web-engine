@@ -34,7 +34,7 @@ const cfg = JSON.parse(fs.readFileSync(path.join(repoRoot, 'bench', 'budgets.jso
 const pages = args._.length ? args._ : Object.keys(cfg.pages);
 for (const p of pages) if (!cfg.pages[p]) { console.error(`[played-frame] unknown page '${p}' (bench/budgets.json played: ${Object.keys(cfg.pages).join(', ')})`); process.exit(1); }
 const [W, H] = cfg.size.split('x').map(Number);
-const DRIVE = new Set(['nyc-night']); // pages played with W held down
+const DRIVE = new Set(['nyc-night', 'atlanta-drive']); // pages played with W held down
 const dist = path.join(repoRoot, 'dist');
 
 // ------------------------------------------------------------------------------------------- production build

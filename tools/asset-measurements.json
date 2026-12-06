@@ -1,4 +1,7 @@
 {
+ "atlanta-map": {
+  "ran": true
+ },
  "engine-boat-ferry": {
   "triangles": 212,
   "meshes": 1,
