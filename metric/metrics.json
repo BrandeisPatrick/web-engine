@@ -1,0 +1,100 @@
+{
+  "project": "web-engine",
+  "goal": "City driving demos (Atlanta, New York, Miami, Chicago) that run faster and look more detailed: realistic cars, detailed roads, richer graphics, without the frame rate or the load time paying for it.",
+  "not_measured": "How good a scene or a model looks. That is judged from side-by-side pictures (docs/BEFORE-AFTER.md) and by driving it; the image guard in `npm run perf` and the look limits in `npm run smoke` only stop a picture from changing unnoticed.",
+  "metrics": [
+    {
+      "id": "perf_score",
+      "name": "Speed score",
+      "why": "GPU frame cost over every benchmark view of every city, against its frame budget. 100 is on budget, higher is faster. The number the perf loop already ratchets (bench/README.md).",
+      "role": "move",
+      "better": "higher",
+      "unit": "points",
+      "noise": 1.0,
+      "run": "npm run perf",
+      "read": {
+        "file": "bench/last.json",
+        "path": "score"
+      }
+    },
+    {
+      "id": "played_p95_ms",
+      "name": "Worst stutter (p95 frame)",
+      "why": "The slow frames a player feels while driving: the 95th-percentile frame time of the slowest city, production build, 1080p. The speed score cannot see CPU stalls or late shader compiles; this can.",
+      "role": "move",
+      "better": "lower",
+      "unit": "ms",
+      "noise": 1.0,
+      "run": "npm run build && node test/browser/played-frame.mjs --json",
+      "read": {
+        "regex": "\"p95Ms\": ([0-9.]+)",
+        "agg": "max"
+      }
+    },
+    {
+      "id": "load_ms",
+      "name": "Slowest city load",
+      "why": "How long the slowest view takes from opening the page to ready. More detailed assets push this up first. Cold caches inflate it: after a fresh checkout or `npm ci`, run `npm run perf` once before trusting this number.",
+      "role": "move",
+      "better": "lower",
+      "unit": "ms",
+      "noise": 300,
+      "run": "npm run perf",
+      "read": {
+        "file": "bench/last.json",
+        "path": "views.*.loadMs",
+        "agg": "max"
+      }
+    },
+    {
+      "id": "modelled_assets",
+      "name": "Modelled 3D assets",
+      "why": "Detail: vehicles, props, characters, buildings and plants that are real models (files), not shapes built in code. The asset catalogue counts them.",
+      "role": "move",
+      "better": "higher",
+      "unit": "models",
+      "noise": 0,
+      "run": "node -e \"const c=require('./samples/public/catalog/catalog.json');console.log(c.entries.filter(e=>e.kind==='file'&&['vehicle','prop','character','building','vegetation','boat','road'].includes(e.category)).length)\"",
+      "read": {}
+    },
+    {
+      "id": "cities",
+      "name": "Cities playable",
+      "why": "The end goal is four: Atlanta, New York, Miami, Chicago.",
+      "role": "move",
+      "better": "higher",
+      "unit": "of 4",
+      "noise": 0,
+      "run": "ls samples | grep -cE '^(atlanta|nyc|miami|chicago)'",
+      "read": {}
+    },
+    {
+      "id": "download_mb",
+      "name": "Largest city download",
+      "why": "Guard: megabytes a player downloads for the heaviest view. Detail must not turn into a slow first visit (budget 40 MB desktop).",
+      "role": "guard",
+      "better": "lower",
+      "unit": "MB",
+      "noise": 0.1,
+      "run": "npm run perf",
+      "read": {
+        "file": "bench/last.json",
+        "path": "views.*.assetMB",
+        "agg": "max"
+      }
+    },
+    {
+      "id": "tests_passed",
+      "name": "Test suites passing",
+      "why": "Guard: the engine's own suites (physics determinism, pinned shaders, allocation gates).",
+      "role": "guard",
+      "better": "higher",
+      "unit": "suites",
+      "noise": 0,
+      "run": "npm test",
+      "read": {
+        "regex": "([0-9]+)/[0-9]+ suites passed"
+      }
+    }
+  ]
+}
