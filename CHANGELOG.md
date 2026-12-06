@@ -6,8 +6,11 @@
   `renderer.compileAsync` per target, plus the whole scene under each target a scene pass draws into (objects off
   screen or hidden compile too), so the driver links them in parallel off the main thread. Before, `compileAsync(scene,
   camera)` compiled for the screen, not for the G-buffer target the scene pass draws into: most programs still
-  compiled one by one in the warm frames. New York's load is about 1.2 s shorter (ready 5.9 to 4.7 s, warm-up 2.2 to
-  1.0 s), Miami's about 0.5 s (6.1 to 5.5 s). New `states` option: functions that switch on a state play reaches (a
+  compiled one by one in the warm frames. Once all are linked each program's first use (three's info-log check) runs
+  there too: a program no warm frame drew blocked its first frame in play. Main-thread time blocked on programs at load
+  falls from 0.59 to 0.17-0.28 s (New York) and 0.86-0.90 to 0.44 s (Miami); Miami is ready about 0.45 s sooner (6.05
+  to 5.6 s, three loads each), New York about as before (its warm-up waits on the GPU, not on shaders). The longest
+  frame of a played drive falls from 125-150 ms to 23-33 ms in both cities. New `states` option: functions that switch on a state play reaches (a
   pass that comes on at speed) and return its undo, compiled in the dry frames too. Miami's motion blur uses it and is
   now kept and toggled with `enabled` instead of removed and re-created at 22 m/s, which compiled its four programs
   in play. `played-frame` now drives both cities (Miami past 22 m/s) and reports the longest frame, the frames over
