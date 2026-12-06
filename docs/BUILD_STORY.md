@@ -291,7 +291,7 @@ downloads would have bought nothing. What was built from them:
   attempt 21), towers about 20% short where the map gives only a floor count, and Chicago's guessed lake shore
   and small real area (these last two in progress).
 - **Chicago** has weak spots: the bridges are humps, the car can drive off the bank into the river, the strip by
-  the lake is flat, the elevated line has no stations and is not on the corner map, and every texture is generated
+  the lake is flat, the elevated line has no stations, and every texture is generated
   in code.
 - **Atlanta** has weak spots: the afternoon is warm but not deep gold, the Connector sits at street level where it
   should pass under two streets, ramp traffic is sparse, and the car can clip a pier at the end of the
