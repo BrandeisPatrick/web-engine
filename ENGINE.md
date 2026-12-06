@@ -206,7 +206,7 @@ What each tier sets (`QUALITY_TIERS` in `src/core/Quality.js`; `test/docs.mjs` f
 | `lights.clustered` | `true` | `false` | every lamp lit (ClusteredLights) or a NearestLights pool |
 | `lights.clusteredRange` | `220` | `90` | MapWorld: metres of lamps listed around the camera |
 | `world.streamRadius` | `900` | `450` | MapWorld: building tiles loaded within (m) |
-| `world.occlusion` | `true` | `true` | MapWorld: skip draws hidden behind building walls (OcclusionCuller; `?noocclusion=1` off) |
+| `world.occlusion` | `true` | `false` | MapWorld: skip draws hidden behind building walls (OcclusionCuller; `?noocclusion=1` off). Off on phones: its 1 ms of main thread is about 4 ms at a 4x slower CPU, for 0.1-0.2 ms of GPU |
 | `world.traffic` | `150` | `40` | MapWorld: cars |
 | `world.pedestrians` | `60` | `16` | MapWorld: pedestrians |
 | `world.detail` | `1` | `0.5` | MapWorld: detail scale |
