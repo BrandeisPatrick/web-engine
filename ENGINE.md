@@ -119,9 +119,7 @@ engine.start();
 - Load work in Web Workers (`core/LoadJobs.js`): a module that starts work the first frame needs off the main thread
   (Miami's building tiles) registers its promise with `loadJob(promise)` and lets the load go on; `warmUp` waits for
   `loadJobsSettled()` before it compiles, so the work overlaps the rest of the load and still lands under the loading
-  screen. A job that rejects is logged and dropped. `loadJob(promise, { late: true })` is main-thread work cut into
-  tasks that the first frame does not draw but play needs (Traffic's detailed car geometry, one build per task): it
-  runs in the load's waits (workers, shader compile) and `warmUp` waits for it only before its warm frames.
+  screen. A job that rejects is logged and dropped.
 - Lost WebGL context (phones drop it when GPU memory runs short): on `webglcontextlost` the loop stops,
   `engine.contextLost` is true, the loss is recorded for the browser session (`recordContextLoss`, see "Quality
   tiers") and `engine.onContextLost(event)` runs. The default, `engine.showContextLost()`, shows "The graphics were

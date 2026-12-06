@@ -6,24 +6,17 @@
   showed a different moment on every load: Atlanta `downtown` (desktop) read mean 0.37 to 0.89 between fresh loads
   (0.9 to 3.6 % of pixels over 8, all in the street trees' crowns), over the image limit in some perf runs. Now four
   fresh loads give the same hash (mean 0.000). Atlanta's golden images show the trees at the fixed moment.
-- Traffic's at-load HD / mid geometry builds (`Traffic.warmHD`) no longer run in one block: they are a late core
-  load job (`loadJob(promise, { late: true })`, new), one build per task, so they run while the load waits for
-  Miami's building workers and the shader compile, and `engine.warmUp()` waits for what is left after the compile,
-  before its warm frames (builds between warm frames moved a car in a captured view). Same geometry, same builds,
-  still none in play. Load (perf, desktop, two runs on a shared machine): new york 5.0 to 4.2-4.4 s (3.9-4.0 before
-  the hitch fix), miami 5.6 to 4.8-4.9 s (4.5-4.6), chicago 3.4 to 3.2-3.5 s, atlanta 3.8 to 3.6-3.8 s. The heap is
-  unchanged (the same geometry is built). Profile of one build (Node): about a quarter is `PartBuilder._v`'s array
-  pushes, a sixth `packGeometry`'s vertex merge, a tenth garbage collection; no stage is built twice.
 - Traffic builds every ring type's shared HD / mid geometry at load (`Traffic.warmHD`, under the loading screen),
   not in the frame a car of that type first comes near: one HD build is 21-54 ms of script. That build was both
   played-frame hitches: Atlanta 0.3 s after ready and Chicago at 6.4 s (not its motion blur: the profile of that
   frame is the build). The ring meshes still appear in the frame they did (the picture guard holds). Longest played
   frame, five runs: chicago-drive 39-68 ms (2 of 5 over 50) to 18-23 ms, but one run had a 72 ms frame at 0.0 s after
-  ready, another moment; atlanta-drive 49-54 ms (3 of 5 over 50) to 20-22 ms. The cost is at load (perf, desktop):
-  chicago 3.1-3.2 to 3.4 s, atlanta 3.3-3.5 to 3.8 s, and about a second in the cities with more code-built types in
-  the mix, new york 3.9-4.0 to 5.0 s and miami 4.5-4.6 to 5.6 s; the JS heap is 21-24 MB larger on desktop (the
-  geometry play would have built type by type, up front). Next was: build it off the main thread; done instead
-  in the load's waits (entry above).
+  ready, another moment; atlanta-drive 49-54 ms (3 of 5 over 50) to 20-22 ms. The cost is at load: about half a
+  second in the cities with more code-built types in the mix (perf, desktop, three alternating rounds with and
+  without the builds: new york 3.9-4.0 to 4.4-4.8 s, miami 4.5 to 5.0-5.3 s), 0.2-0.4 s in chicago and atlanta, and
+  21-24 MB more JS heap on desktop (the geometry play would have built type by type, up front). Tried and dropped:
+  the builds as a `late` load job, one per task in the load's waits; in the same three rounds it read new york
+  4.4-4.9 s and miami 4.9-5.1 s, no gain over the plain block for a new core option.
 - Miami's buildings are built in Web Workers. The plugin (`samples/miami-drive/buildings.js`) claims its footprints
   on the main thread as before, then hands the tiles to up to four module workers (`buildings.worker.js`, the same
   `buildTiles` code from `building-geometry.js` on the same data, the world's ground from the new `world.groundData()` /

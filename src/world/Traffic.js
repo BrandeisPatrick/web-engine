@@ -27,7 +27,6 @@ import * as THREE from 'three';
 import { makeVehicleGeometry, VEHICLE_SPECS, VEHICLE_HD_TYPES, createVehicleMaterial } from './Vehicles.js';
 import { shadowCount, shadowFrustum } from './ShadowPasses.js';
 import { releaseStaticGeometry } from '../render/Memory.js';
-import { loadJob } from '../core/LoadJobs.js';
 import { TrafficSim, TRAFFIC_TYPES, POSE_STRIDE, buildSignalInfos, playerInfoFrom, vehicleSlices } from './TrafficSim.js';
 
 const TYPES = TRAFFIC_TYPES;
@@ -462,23 +461,15 @@ export class Traffic {
    * first ring type, moving (HD + glass, with its shadow proxy) and parked. Every type shares those materials and the
    * attribute layout (the Blender cars too), so the warm-up compiles every ring program and the first car to come
    * near in play compiles none; the ring meshes themselves stay lazy. Each ring type's shared geometry is built here
-   * too (_pre), a 21-54 ms build each: built in play it was a missed frame (Atlanta, Chicago). The builds run one per
-   * task as a late core loadJob, in the load's waits (workers, shader compile; engine.warmUp waits for them
-   * before its warm frames), not in one block. A ring mesh still appears in the frame it did before (one per frame,
-   * _ensure), it just takes no build.
+   * too (_pre), a 21-54 ms build each: built in play it was a missed frame (Atlanta, Chicago). A ring mesh still
+   * appears in the frame it did before (one per frame, _ensure), it just takes no build.
    */
   warmHD() {
     if (!this.hd || !this.sim || this._warm) return;
     const H = this.hd, pre = this._pre = new Map(), want = [];
     TYPES.forEach((T, ti) => { if (this._ringOk[ti]) want.push([T.name, 'hd', this._cap[ti][0]], [T.name, 'mid', this._cap[ti][1]]); });
     if (this._pk) for (const nm of new Set(this._pk.P.typeNames)) if (VEHICLE_HD_TYPES.includes(nm)) want.push([nm, 'hd', H.count], [nm, 'mid', H.midCount]);
-    loadJob((async () => { // one build per task, in the load's waits (a late core loadJob: warmUp waits for it)
-      for (const [nm, lod, cap] of want) {
-        if (!cap || pre.has(`${nm}:${lod}`)) continue;
-        await new Promise((r) => setTimeout(r, 0));
-        pre.set(`${nm}:${lod}`, makeVehicleGeometry(nm, { lod }));
-      }
-    })(), { late: true });
+    for (const [nm, lod, cap] of want) if (cap && !pre.has(`${nm}:${lod}`)) pre.set(`${nm}:${lod}`, makeVehicleGeometry(nm, { lod }));
     const ti = this._ringOk.findIndex(Boolean), name = ti < 0 ? null : TYPES[ti].name;
     if (!name) return;
     const had = this._geos.has(`${name}:hd`);
