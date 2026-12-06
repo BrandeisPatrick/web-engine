@@ -14,7 +14,9 @@
   on a state play reaches (a pass that comes on at speed) and return its undo, compiled in the dry frames too
   (`GameShell.ready({ states })` passes them on). The city kit's motion blur uses it and is now kept and toggled with
   `enabled` instead of removed and re-created at 22 m/s, which compiled its four programs in play. `played-frame` now drives both cities (Miami past 22 m/s) and reports the longest frame, the frames over
-  50 ms and the top speed.
+  50 ms and the top speed. It now fails on any frame over 50 ms (`bench/budgets.json` "played", `longest`) in place of
+  the p95 budget, which with vsync off measured frame pacing (long and short frames alternating while the GPU queue
+  drains), not heavy frames; the p95 is still printed.
 - The city demos share one kit, `samples/shared/city-game.js`: `startCity(settings)` makes the shell, quality tiers,
   engine, MapWorld, PostFX, car, input, chase camera, sound, loose props, edge wall, street names, the bench harness and
   the page contract; a city is its settings (`main.js`, about 100 lines each, was 955 and 760) plus its look

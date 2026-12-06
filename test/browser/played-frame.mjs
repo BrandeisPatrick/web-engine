@@ -9,8 +9,9 @@
 // frame then takes as long as its work), 1920x1080 at DPR 1, `?autostart=1&quality=desktop`, played from the start:
 // the throttle is held from the start, so the car drives (nyc-night: down 7th Avenue toward Times Square; miami-drive:
 // past 22 m/s, where its motion blur comes on) through the whole run. After `warm` ms of play the rAF intervals over
-// `window` ms give the median and the p95, each held to the page's budget. Reported, from ready to the end (the
-// hitches a player sees, which a p95 of vsync-off intervals hides): the longest frame, the frames over 50 ms and the
+// `window` ms give the median, held to the page's budget, and the p95, reported only (with vsync off it measures
+// frame pacing under GPU back-pressure, not heavy frames). From ready to the end, the hitches a player sees: no frame
+// may be longer than the page's `longest` budget (ms); the longest frame and when it fell are reported, with the
 // camera's top speed (m/s over half a second). Also counted in that window, by a wrapper on the WebGL2 prototype installed before the page's
 // scripts (so a call the shadow answers is not counted): gl.getParameter round trips for the unpack pixel-store state,
 // which must be 0, and the other calls that read state back from the context (getParameter of anything else,
@@ -36,7 +37,6 @@ const cfg = JSON.parse(fs.readFileSync(path.join(repoRoot, 'bench', 'budgets.jso
 const pages = args._.length ? args._ : Object.keys(cfg.pages);
 for (const p of pages) if (!cfg.pages[p]) { console.error(`[played-frame] unknown page '${p}' (bench/budgets.json played: ${Object.keys(cfg.pages).join(', ')})`); process.exit(1); }
 const [W, H] = cfg.size.split('x').map(Number);
-const HITCH = 50; // ms: a frame this long is a visible hitch
 const dist = path.join(repoRoot, 'dist');
 
 // ------------------------------------------------------------------------------------------- production build
@@ -151,7 +151,7 @@ try {
     const d = r.t.slice(1).map((x, i) => x - r.t[i]), s = [...d].sort((x, y) => x - y);
     const med = q(s, 0.5), p95 = q(s, 0.95), mean = d.reduce((x, y) => x + y, 0) / d.length, n = d.length;
     const other = Object.values(r.other).reduce((x, y) => x + y, 0) / n;
-    const longest = Math.max(...r.play), hitches = r.play.filter((x) => x > HITCH).length;
+    const longest = Math.max(...r.play), hitches = r.play.filter((x) => x > b.longest).length;
     const at = r.play.slice(0, r.play.indexOf(longest)).reduce((x, y) => x + y, 0) / 1000; // s after ready
     const bad = [];
     if (errors.length) bad.push(`${errors.length} page error(s): ${errors[0]}`);
@@ -162,10 +162,10 @@ try {
       bad.push(`${r.late.compileShader} shader compile(s) and ${r.late.linkProgram} program link(s) in play, a stutter (draw it in engine.warmUp()); new programs: ${r.late.programs.map((p) => `'${p}'`).join(', ') || 'none from three.js'}`);
     }
     if (med > b.median) bad.push(`median ${med.toFixed(1)} ms over its budget of ${b.median}`);
-    if (p95 > b.p95) bad.push(`p95 ${p95.toFixed(1)} ms over its budget of ${b.p95}`);
+    if (hitches) bad.push(`${hitches} frame(s) over ${b.longest} ms in play, the longest ${longest.toFixed(0)} ms at ${at.toFixed(1)} s after ready`);
     for (const x of bad) problems.push(`${id}: ${x}`);
-    rows.push({ page: id, frames: n, median: med.toFixed(1), p95: p95.toFixed(1), budget: `${b.median} / ${b.p95}`, fps: (1000 / mean).toFixed(0),
-      longest: `${longest.toFixed(0)} at ${at.toFixed(1)} s`, [`> ${HITCH} ms`]: hitches, 'top m/s': r.top.toFixed(0),
+    rows.push({ page: id, frames: n, median: med.toFixed(1), p95: p95.toFixed(1), budget: `${b.median} / ${b.longest}`, fps: (1000 / mean).toFixed(0),
+      longest: `${longest.toFixed(0)} at ${at.toFixed(1)} s`, hitches, 'top m/s': r.top.toFixed(0),
       'unpack reads': r.unpack, compiles: r.late.compileShader, 'other reads / frame': other.toFixed(1), s: ((Date.now() - t0) / 1000).toFixed(0), result: bad.length ? 'FAIL' : 'pass' });
     out.push({ page: id, frames: n, medianMs: +med.toFixed(2), p95Ms: +p95.toFixed(2), meanMs: +mean.toFixed(2), budget: b, unpackReads: r.unpack, lateCompiles: r.late,
       longestMs: +longest.toFixed(1), longestAt: +at.toFixed(2), hitches, topSpeed: +r.top.toFixed(1),
@@ -178,7 +178,7 @@ try {
   server.close();
 }
 if (args.json) console.log(JSON.stringify(out, null, 2));
-console.log(`\nplayed frame, ${cfg.size} at DPR 1, vsync off, ${cfg.window / 1000} s after ${cfg.warm / 1000} s of play (budget: median / p95 ms)\n`);
+console.log(`\nplayed frame, ${cfg.size} at DPR 1, vsync off, ${cfg.window / 1000} s after ${cfg.warm / 1000} s of play (budget: median / longest frame, ms)\n`);
 console.log(formatTable(rows));
 for (const o of out) if (Object.keys(o.otherReadsPerFrame).length) console.log(`${o.page}: other reads per frame ${JSON.stringify(o.otherReadsPerFrame)}`);
 if (problems.length) { console.log(`\nFAIL\n${problems.map((p) => `  ${p}`).join('\n')}`); process.exitCode = 1; } else console.log('\nplayed frame: pass');

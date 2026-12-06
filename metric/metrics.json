@@ -18,16 +18,16 @@
       }
     },
     {
-      "id": "played_p95_ms",
-      "name": "Worst stutter (p95 frame)",
-      "why": "The slow frames a player feels while driving: the 95th-percentile frame time of the slowest city, production build, 1080p. The speed score cannot see CPU stalls or late shader compiles; this can.",
+      "id": "played_longest_ms",
+      "name": "Longest frame in play",
+      "why": "The hitch a player feels: the longest single frame from ready to the end of a scripted drive past 80 km/h, in the slowest city, production build, 1080p. It replaced the p95 frame (attempts 0 to 8), which with vsync off measured frame pacing, not heavy frames. The same check fails on any frame over 50 ms and on any shader compiled in play.",
       "role": "move",
       "better": "lower",
       "unit": "ms",
-      "noise": 1.0,
+      "noise": 8,
       "run": "npm run build && node test/browser/played-frame.mjs --json",
       "read": {
-        "regex": "\"p95Ms\": ([0-9.]+)",
+        "regex": "\"longestMs\": ([0-9.]+)",
         "agg": "max"
       }
     },
