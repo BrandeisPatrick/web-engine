@@ -24,14 +24,17 @@
 //   world*(game)     MapWorld look options (atmosphere, spawn, buildings, props, vegetation, water, plugins, pbrSize,
 //                    filler); may be async. The kit sets data, terrain, physics, traffic, streaming and lights.
 //   traffic(game)    traffic options over the kit's count / seed / hd (mix, area)
+//   models(game)     the Blender cars to load (vehicle types, samples/public/vehicles/<type>/): before the world and the
+//                    cars, so the traffic `mix` and `cars` can name them
 //   lightSlots       CityLights slots the city sets itself (city-lights.js); lights: CityLights.attach options
 //   load(game)       before the loading bar: add assets / load systems to game.engine
 //   postfx(game)     PostFX look options (grade, look, lut, ao, bloom, autoExposure, taa)
 //   shadows          { nearEvery: n, betweenFar }: the near shadow map every n-th frame while the sun is down;
 //                    betweenFar: on the frames the far map skips (Atmosphere farInterval 2)
 //   start(game)      the car's start { x, z, h }; default the map's spawn
-//   dress(game)      the city's look after the world loaded (async). Returns { update(dt), beforeRender(), info() }
-//                    or nothing; the kit keeps it as game.dress
+//   dress(game)      the city's look after the world loaded (async). Returns { update(dt), beforeRender(), info(),
+//                    memTrim } or nothing; the kit keeps it as game.dress and sweeps memTrim (createMemoryTrim) once
+//                    the car and props exist, before the warm-up (their CPU arrays go after their upload)
 //   cars*            car defs (city-car.js), the first the default; with more than one the cards choose (hud.carChoice)
 //   car              the default car id
 //   input            { actions, touch, assist (default true) }: VehicleInput's (DRIVE_ACTIONS / DRIVE_TOUCH by default)
@@ -59,7 +62,7 @@ import { GameShell } from '@vibe/engine/ui';
 import { AudioBus, SoundBank } from '@vibe/engine/audio';
 import { MapWorld, roadStyle, LooseProps, roadworks } from '@vibe/engine/world';
 import { CityLights } from './city-lights.js';
-import { createPlayerCar } from './city-car.js';
+import { createPlayerCar, loadCarModels } from './city-car.js';
 
 // keyboard (W S / arrows, A D, Space or X handbrake, C camera, R back on the street, B look back), gamepad (RT / LT,
 // left stick, B / right-stick click handbrake, Y camera, X reset) and touch: the engine's driving actions without the
@@ -139,10 +142,12 @@ async function boot(game, tag) {
 
   // ---------------------------------------------------------------- the world
   const t = params.get('t');
-  // the map (prepare: fetched here and changed first) and the city's world options (they may load) side by side
+  // the map (prepare: fetched here and changed first), the city's world options (they may load) and its Blender cars
+  // (vehicle types for the traffic and the player) side by side
   const [map, look] = await Promise.all([
     city.map.prepare ? fetch(city.map.url).then((r) => { if (!r.ok) throw new Error(`city.json ${r.status}`); return r.json(); }).then((m) => ({ map: city.map.prepare(m) })) : { mapUrl: city.map.url },
     city.world(game),
+    loadCarModels(city.models && city.models(game)),
   ]);
   const world = game.world = new MapWorld({
     scene, renderer, terrain: false, physics: true,
@@ -421,6 +426,7 @@ async function boot(game, tag) {
   // the programs, pipelines and uploads of the first frames, drawn under the loading bar (shell.ready: Engine warmUp,
   // dt 0, nothing moves) and finished on the GPU, so the first live frame does not stall; then the loop starts and the
   // start card shows. Bench: renderFn only, 12 frames, and the loop held until the poses (the city as loaded)
+  if (D && D.memTrim) D.memTrim.sweep();
   if (bp.enabled) engine.start = () => engine;
   await shell.ready();
   if (bp.enabled) { delete engine.start; harness.freeze(); }

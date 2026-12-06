@@ -17,6 +17,7 @@ export {
 export { PartBuilder, VM, VEHICLE_SPECS, VEHICLE_TYPES, VEHICLE_HD_TYPES, DEFAULT_BUS_LIVERY, makeVehicleGeometry, makeVehicleParts, getVehicleAtlas, geometryBytes, pickVehicleColor, createVehicleMaterial } from './Vehicles.js';
 // a drivable HD car matched to its VehicleController spec (wheels, lamps, contact shadow)
 export { createCarVisual, carSpecFor } from './CarVisual.js';
+export { loadVehicleModel, registerVehicleModel } from './VehicleModel.js';
 /** @typedef {import('./CarVisual.js').CarVisual} CarVisual  what createCarVisual returns */
 /** @typedef {import('./CarVisual.js').CarVisualOptions} CarVisualOptions */
 /** @typedef {import('./CarVisual.js').CarVisualUpdateOptions} CarVisualUpdateOptions */

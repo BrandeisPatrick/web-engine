@@ -19,7 +19,9 @@
 //   1 head, 2 tail/brake, 3 amber, 4 lit sign, 5/6 police red/blue; HD / mid use n +- d for a part that glows
 //   at 1 - 2d of its lamp, e.g. 2.35 = a tail-lamp rib at 30 %), aSurf (roughness, metalness, clearcoat).
 //   HD / mid pack these as aSurf4 (roughness, metalness, clear coat, paint) and aUvT (atlas u, v, tile code, aLamp).
-// Local frame: forward = -Z, up = +Y, right = +X, origin on the ground between the axles.
+// Local frame: forward = -Z, up = +Y, right = +X, origin on the ground at the middle of the body's length.
+// Types modelled in Blender join at run time (VehicleModel.js: loadVehicleModel -> registerVehicleType): the same API
+// and levels, built from their model files instead of BASE.
 //
 //   makeVehicleGeometry(type, { lod, livery }) -> THREE.BufferGeometry; LOD 0 / 1: a fresh clone (userData: tris, spec)
 //                                          livery (bus only): { lower, stripe } vertex materials ({ c, rough, metal, cc })
@@ -848,7 +850,7 @@ export function getVehicleAtlas() {
  * PartBuilder that also records aUv (box-mapped metres by the triangle's dominant axis, or `uv(p, n, id)` when set)
  * and aTex (atlas tile, tiles per unit) per vertex, from the material's tex / ts or the TEXOF table.
  */
-class TexBuilder extends PartBuilder {
+export class TexBuilder extends PartBuilder {
   constructor() { super(); this.U = []; this.X = []; this.uv = null; this._ax = 2; this._uvq = null; }
   tri(a, b, c, m, na, nb, nc) {
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
@@ -1885,6 +1887,7 @@ const HD_TYPES = new Set(['sedan', 'hatchback', 'suv', 'pickup', 'minivan', 'pol
 const _hdCache = new Map();
 /** HD ('hd') or mid ('mid') builders of a type (not cached: the packed geometry is, see hdGeometry). */
 function hdBuild(type, level) {
+  if (MODELS.has(type)) return MODELS.get(type)(level);
   const s = BASE[type] || BASE.sedan;
   if (!HD_TYPES.has(type)) { // vans / box truck / bus: the LOD-0 build, no separate glass
     const Bq = new PartBuilder();
@@ -1935,8 +1938,8 @@ export function makeVehicleGeometry(type, opts = {}) {
   let g = _cache.get(key);
   if (!g) {
     const s = BASE[type] || BASE.sedan;
-    const B = new PartBuilder();
-    if (type === 'bus') buildBus(B, s, lod, livery || DEFAULT_BUS_LIVERY);
+    const B = MODELS.has(type) ? MODELS.get(type)('far').B : new PartBuilder();
+    if (MODELS.has(type)) { /* the model's far level (VehicleModel.js) */ } else if (type === 'bus') buildBus(B, s, lod, livery || DEFAULT_BUS_LIVERY);
     else if (type === 'boxtruck') buildBoxTruck(B, s, lod);
     else buildCar(B, s, lod);
     g = B.build('vehicle');
@@ -1951,6 +1954,22 @@ export function makeVehicleGeometry(type, opts = {}) {
 
 /** Types with a real HD build (the others' HD level is their LOD 0 with an empty glass group). */
 export const VEHICLE_HD_TYPES = [...HD_TYPES];
+
+const MODELS = new Map();
+/**
+ * Add a type built outside this file (VehicleModel.js does it for a Blender car): from then on VEHICLE_SPECS,
+ * VEHICLE_TYPES, VEHICLE_HD_TYPES, makeVehicleGeometry (LOD 0 / 1 = its 'far' level) and makeVehicleParts know it.
+ * @param {string} type
+ * @param {{L: number, W: number, H: number, Hc: number, WB: number, wheelR: number, track: number, ohF: number}} spec
+ * @param {(level: 'hd'|'mid'|'far') => any} build  fresh builders { B, G, I, wheels, calipers, pivots, reverse } per call
+ */
+export function registerVehicleType(type, spec, build) {
+  VEHICLE_SPECS[type] = spec;
+  MODELS.set(type, build);
+  HD_TYPES.add(type);
+  for (const list of [VEHICLE_TYPES, VEHICLE_HD_TYPES]) if (!list.includes(type)) list.push(type);
+  for (const c of [_cache, _hdCache]) for (const k of [...c.keys()]) if (k.startsWith(`${type}:`)) c.delete(k);
+}
 
 /**
  * HD car as separate geometries for a drivable / hero car (built fresh on every call, not cached: the caller owns
@@ -1972,7 +1991,7 @@ export function makeVehicleParts(type, opts = {}) {
   const out = {
     body: one(r.B), glass: one(r.G), interior: one(r.I), wheels, calipers: bw(r.calipers),
     pivots: r.pivots ? Object.fromEntries(Object.entries(r.pivots).map(([k, p]) => [k, new THREE.Vector3(p[0], p[1], p[2])])) : null,
-    spec: VEHICLE_SPECS[type] || VEHICLE_SPECS.sedan,
+    spec: VEHICLE_SPECS[type] || VEHICLE_SPECS.sedan, reverse: r.reverse || null,
   };
   out.tris = [out.body, out.glass, out.interior, ...Object.values(wheels || {}), ...Object.values(out.calipers || {})].reduce((a, g) => a + g.userData.tris, 0);
   out.buildMs = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;

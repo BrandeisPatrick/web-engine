@@ -68,6 +68,20 @@ export const TRAFFIC_TYPES = TYPE_DEFS.map(([name, share, amax, pal]) => {
   return { name, L: s.L, W: s.W, H: s.H, Hc: s.Hc, WB: s.WB, amax, share, pal };
 });
 /**
+ * Add a type registered at run time (VehicleModel.js does it for every model car) to TRAFFIC_TYPES, with share 0: a
+ * fleet `mix` that names it brings it in. `o` may carry the dimensions (the worker gets the records whole).
+ * @param {string} name @param {{share?: number, amax?: number, pal?: string}} [o]
+ */
+export function addTrafficType(name, o = {}) {
+  let T = TRAFFIC_TYPES.find((t) => t.name === name);
+  if (!T) {
+    const s = { ...VEHICLE_SPECS[name], ...o };
+    T = { name, L: s.L, W: s.W, H: s.H, Hc: s.Hc, WB: s.WB, amax: o.amax ?? 2.0, share: o.share ?? 0, pal: o.pal ?? 'car' };
+    TRAFFIC_TYPES.push(T);
+  }
+  return T;
+}
+/**
  * Vehicles per type for a fleet of n (the same split the meshes use). `mix` (opt-in): { typeName: share } replacing
  * those types' shares (e.g. { taxi: 0.3 } for a cab-heavy fleet); the shares are renormalised. Without it: unchanged.
  */
@@ -271,6 +285,12 @@ function lineIntersect(s1, s2) {
   const t = ((x1 - x3) * (z3 - z4) - (z1 - z3) * (x3 - x4)) / d;
   return [x1 + t * (x2 - x1), z1 + t * (z2 - z1)];
 }
+/** The lane of `ls` whose end (atEnd) or start lies nearest to (x, z). */
+function nearest(ls, x, z, atEnd) {
+  let best = null, bd = Infinity;
+  for (const L of ls) { const i = atEnd ? L.x.length - 1 : 0, d = (L.x[i] - x) ** 2 + (L.z[i] - z) ** 2; if (d < bd) { bd = d; best = L; } }
+  return best;
+}
 const lineAngle = (ax, az, bx, bz) => { const d = Math.abs(ax * bx + az * bz); return Math.acos(Math.min(1, d)); };
 /** [lanes forward, lanes backward] for a road style (same rule as the lane builder). */
 function laneSplit(st) {
@@ -336,14 +356,18 @@ export class TrafficSim {
     this.stats = {};
   }
 
-  /** Drivable roads of a RoadNetwork as plain data (the graph input; also what the worker receives). */
+  /**
+   * Drivable roads of a RoadNetwork as plain data (the graph input; also what the worker receives). A road's traffic
+   * polyline (tpts / ths: RoadNetwork.trafficPath) replaces its centre line: the lane frame where a lane opens or
+   * closes, and a ramp's path along its acceleration / deceleration lane into the main road.
+   */
   static roadsFrom(net) {
     const out = [];
     for (const R of (net && net.list) || []) {
       const st = R.st;
       if (!st || st.minor || !DRIVABLE.has(st.base) || !R.pts || R.pts.length < 2) continue;
       out.push({
-        pts: R.pts, bridge: !!R.bridge, hs: R.bridge && R.hs ? R.hs : null, filler: !!R.filler, name: R.name,
+        pts: R.tpts || R.pts, bridge: !!R.bridge, hs: R.bridge ? R.ths || R.hs || null : null, filler: !!R.filler, name: R.name,
         st: { minor: st.minor, base: st.base, hw: st.hw, parkW: st.parkW, lanes: st.lanes, oneway: st.oneway, link: st.link, markings: st.markings },
       });
     }
@@ -530,14 +554,16 @@ export class TrafficSim {
           opts.push({ g, turn, a });
         }
         const lanePermits = (t) => Li.n === 1 || t === 'S' || (t === 'R' && Li.k === Li.n - 1) || (t === 'L' && Li.k === 0);
-        let use = opts.filter((o) => o.turn !== 'U' && lanePermits(o.turn)), forced = false;
+        // a ramp leaving a freeway (link from a non-link) is taken only from the lane nearest to it
+        const exitOk = (g) => !g[0].edge.st.link || Li.edge.st.link || Li.n === 1 || nearest(n.inc.filter((L) => !L.off && L.edge === Li.edge && L.fwd === Li.fwd), g[0].x[0], g[0].z[0], true) === Li;
+        let use = opts.filter((o) => o.turn !== 'U' && lanePermits(o.turn) && exitOk(o.g)), forced = false;
         if (!use.length) { use = opts.filter((o) => o.turn !== 'U'); forced = true; }
         if (!use.length) { use = opts; forced = false; }
         const nonU = opts.filter((o) => o.turn !== 'U').length;
         for (const o of use) {
           const g = o.g, no = g.length;
           let kk;
-          if ((forced || nonU === 1) && o.turn !== 'U') kk = Math.max(0, Math.min(no - 1, Math.round(((Li.k + 0.5) * no) / Li.n - 0.5))); // only way on: keep lanes parallel
+          if ((forced || nonU === 1) && o.turn !== 'U') kk = g.indexOf(nearest(g, Li.x[ni - 1], Li.z[ni - 1], false)); // only way on: the lane ahead (lanes that open / close, merges)
           else if (o.turn === 'R') kk = no - 1;
           else if (o.turn === 'L' || o.turn === 'U') kk = 0;
           else kk = Math.max(0, Math.min(no - 1, Math.round(((Li.k + 0.5) * no) / Li.n - 0.5)));
@@ -1305,8 +1331,16 @@ export class TrafficSim {
   _behind(v, d, out) {
     const s = v.s - d;
     if (s >= 0 || v.prev < 0) return sampleLane(this.lanes[v.lane], s, out);
-    const Pl = this.lanes[v.prev];
-    return sampleLane(Pl, Pl.len + s, out);
+    const [Pl, sp] = this._back(v.prev, s);
+    return sampleLane(Pl, sp, out);
+  }
+
+  /** Lane and arc position s (< 0) metres back from the start of the lane after `prev`: past a short connector too. */
+  _back(prev, s) {
+    let Pl = this.lanes[prev];
+    s += Pl.len;
+    if (s < 0 && Pl.conn) { Pl = this.lanes[Pl.src]; s += Pl.len; } // a node where lanes simply continue
+    return [Pl, s];
   }
 
   /** Footprint pose (axle model, as _pose) of v if it were at arc position s on its current lane / path. */
@@ -1316,7 +1350,7 @@ export class TrafficSim {
     while (sf > L.len && k < PATH_N && v.path[k] >= 0) { sf -= L.len; L = lanes[v.path[k++]]; }
     sampleLane(L, sf, P3);
     const sr = s - hb2;
-    if (sr >= 0 || v.prev < 0) sampleLane(lanes[v.lane], sr, P2); else { const Pl = lanes[v.prev]; sampleLane(Pl, Pl.len + sr, P2); }
+    if (sr >= 0 || v.prev < 0) sampleLane(lanes[v.lane], sr, P2); else { const [Pl, sp] = this._back(v.prev, sr); sampleLane(Pl, sp, P2); }
     let dx = P3.x - P2.x, dz = P3.z - P2.z; const d = Math.hypot(dx, dz);
     if (d < 0.2) { dx = v.fx; dz = v.fz; } else { dx /= d; dz /= d; }
     out.x = (P2.x + P3.x) * 0.5; out.z = (P2.z + P3.z) * 0.5; out.fx = dx; out.fz = dz;

@@ -15,6 +15,7 @@
 import { inputRamp } from '@vibe/engine';
 import { PAD_BUTTONS as B } from '@vibe/engine/input';
 import { startCity, DRIVE_ACTIONS, DRIVE_TOUCH } from '../shared/city-game.js';
+import { FLEET_TYPES, fleetMix } from '../shared/fleet.js';
 import { miamiWorldOptions, prepareMiamiData, MIAMI_MAP_URL } from './world.js';
 import { BASE, miamiPostFX, miamiPlugins, loadMiami, miamiStart, dressMiami, createHero, miamiProps, miamiSound, duneReset, duneName } from './dress.js';
 import { miamiBench } from './poses.js';
@@ -76,6 +77,10 @@ startCity({
   // ---------------------------------------------------------------- the city
   map: { url: MIAMI_MAP_URL, prepare: prepareMiamiData },
   time: 'dusk',
+  // the Blender cars in the desktop traffic (phones keep the code-built fleet and skip their downloads; the mix ignores a
+  // type that is not loaded)
+  models: ({ desk }) => (desk ? FLEET_TYPES : []),
+  traffic: () => ({ mix: fleetMix() }),
   world: async (game) => miamiWorldOptions({ q: game.S, camera: game.camera, plugins: await miamiPlugins(game) }),
   lightSlots: 128, // neon 0..95, the car 100..106
   load: loadMiami,

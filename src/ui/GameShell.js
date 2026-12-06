@@ -251,10 +251,10 @@ export class GameShell {
       }
       if (e && typeof e.start === 'function') e.start(); // does nothing once running, or after a lost context
       // the card over a frame the loop drew: two paints at least, then until the loop has drawn twice (1.5 s at most:
-      // a hidden tab runs no rAF)
+      // a hidden tab runs no rAF). Not on a bench run: the page holds the loop until its poses (no card either)
       const f0 = e && typeof e.frameCount === 'number' ? e.frameCount : NaN, tw = performance.now();
       await nextFrame(); await nextFrame();
-      while (e && !this.lost && !e.contextLost && e.frameCount < f0 + 2 && performance.now() - tw < 1500) await nextFrame();
+      while (e && !this.bench && !this.lost && !e.contextLost && e.frameCount < f0 + 2 && performance.now() - tw < 1500) await nextFrame();
       if (this.lost || (e && e.contextLost)) { this._onLost(); return; }
       if (audioP) await audioP;
       if (this.lost || (e && e.contextLost)) { this._onLost(); return; }

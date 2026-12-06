@@ -8,12 +8,17 @@
 // the chase rig reads), gearbox; drive(input) once a frame, fixedUpdate(dt), update(dt, alpha, darkness),
 // reset(x, y, z, heading), dispose(); optional knock(hit, loose) (a loose prop hit at `hit` m/s), afterRig(dt),
 // afterRender(), quiet() (bench captures), motor (its EngineAudio).
+// The cars modelled in Blender (samples/public/vehicles/<type>/) are vehicle types once loaded: loadCarModels(types)
+// registers them (VehicleModel.js); the kit runs it before the world (the traffic draws them) and the player's car.
 import * as THREE from 'three';
 import { PoseInterpolator } from '@vibe/engine/core';
 import { VehicleController, Gearbox } from '@vibe/engine/physics';
 import { TyreFx } from '@vibe/engine/render';
 import { EngineAudio } from '@vibe/engine/audio';
-import { createCarVisual } from '@vibe/engine/world';
+import { createCarVisual, loadVehicleModel } from '@vibe/engine/world';
+
+/** Register the Blender cars among these vehicle types (their files in samples/public/vehicles/<type>/). */
+export const loadCarModels = (types = []) => Promise.all(types.map((type) => loadVehicleModel(type, { base: `${import.meta.env.BASE_URL}vehicles/` })));
 
 /** The car a def describes, made for this game (synchronous: a car can be swapped from a settings change). */
 export function createPlayerCar(def, game) {

@@ -10,6 +10,32 @@
   Miami gets the game shell's start and pause cards (quality tiers there, no gear menu or timed help card), traffic
   that brakes for the car, and R back on the nearest street off the Dune Road; Night NYC's bench setting
   `lights.lamps` is `lights.mode`; `?memlog` is gone.
+  The Blender cars are one list, `samples/shared/fleet.js` (type, traffic share, player-car def): the kit loads them
+  before the world (`models`), the cities take their traffic shares and car defs from it (Miami: desktop only).
+  `GameShell.ready()` no longer waits up to 1.5 s for loop frames on a bench run, where the page holds the loop (both
+  cities' bench loads were 1.5 s longer for it).
+- Cars modelled in Blender drive in the engine. `tools/blender/export_game.py` turns a built car into three game files
+  (`samples/public/vehicles/<type>/`: the model as built, a 10k-triangle mid level without the interior, a
+  1.5k-triangle far level as one mesh; decimated in Blender, plain glTF) and `loadVehicleModel(type)` (world,
+  `VehicleModel.js`) registers them as a vehicle type: `createCarVisual(type)` drives it as the player's car (steering,
+  rolling wheels, head / tail / brake / reverse lamps, `setColor`, a spec from its measurements) and the traffic draws
+  it like a code-built car (far level instanced with its colour and brake lamps, mid and hero levels in the near
+  rings). The origin is the engine's (middle of the body's length). A `Livery` material keeps its UVs and its own mark
+  through every level (the seam for liveries). The first car is the saloon (54k triangles, 1.4 MB): New York's default
+  car (a turbo six, 0-100 km/h in 6.2 s, 211 km/h) and in New York's and Miami's desktop traffic.
+  `test/vehicle-model.mjs`; `test/car-visual.mjs` and `test/nyc-cars.mjs` cover it too. The vehicle viewer
+  (`samples/dev/vehicles.html`) lists every catalogued Blender car.
+- Freeway merges and exits (world/RoadMerges.js, used by `RoadNetwork`). Where a ramp meets a oneway motorway or
+  trunk road there is no junction box any more: the ramp's end is bent to land beside the road, a 180 m acceleration
+  lane plus a 90 m taper follows a merge, a 75 m taper plus a 120 m deceleration lane comes before an exit (a merge
+  followed by an exit within 450 m shares one weaving lane), and a painted gore with chevrons fills the wedge. US paint:
+  the white right edge line runs on through the taper, a wide dotted line marks the extra lane, the ramp's left edge
+  is white along the gore. Lane-count changes between consecutive pieces taper over 90 m instead of stepping. On
+  decks the ramp meets the main deck at its height and the barriers open at the gore (one barrier across its wide
+  end). Traffic: ramp cars run along the extra lane, then move across on a connector that waits for a gap in the
+  right lane; exits are taken only from the right lane. Fixed on the way: a car's pose jumped up to 1.6 m when it
+  passed a zero-length connector (TrafficSim `_back`). `test/road-merges.mjs` on the synthetic freeway
+  `test/fixtures/road-merges.json`; pictures with `node test/browser/road-merges.mjs` (`samples/dev/road-merges.html`).
 - Objects the car knocks over are now an engine module, `LooseProps` (world), and Night NYC has road works. Traffic
   cones, a channelizer `drum` (an orange barrel with reflective bands) and an empty plastic road `barrier` (2 m, 32 kg)
   are made in code; a game adds its own types. They are box bodies on a main-thread `DynamicsWorld` that fall asleep

@@ -1,11 +1,16 @@
 // Dev-only vehicle viewer (not in the build; served by the dev server as /dev/vehicles.html): the HD level of
-// src/world/Vehicles.js on a turntable under the engine's Atmosphere + PostFX, LOD 0 beside it for comparison.
+// src/world/Vehicles.js on a turntable under the engine's Atmosphere + PostFX, LOD 0 beside it for comparison (and the
+// mid level). Every Blender car in the catalogue (VehicleModel.js, entries with facts.type) is loaded first and listed.
 // URL: ?type=sedan&time=dusk|noon|night|golden&view=rear34|front34|side|tail|wheel|rearwin|front&cmp=1&paint=hex
-//      &brake=1&gb=1 (G-buffer + TAA path) &shot=1 (hide the UI). window.__veh.set({...}) -> Promise (after frames).
+//      &brake=1&spin=1&gb=1 (G-buffer + TAA path) &shot=1 (hide the UI). window.__veh.set({...}) -> Promise (after frames).
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Atmosphere, PostFX } from '@vibe/engine/render';
-import { makeVehicleGeometry, makeVehicleParts, createVehicleMaterial, pickVehicleColor, VEHICLE_SPECS, VEHICLE_TYPES } from '@vibe/engine/world';
+import { makeVehicleGeometry, makeVehicleParts, createVehicleMaterial, pickVehicleColor, loadVehicleModel, VEHICLE_SPECS, VEHICLE_TYPES } from '@vibe/engine/world';
+
+const BASE = import.meta.env.BASE_URL;
+const catalog = await fetch(`${BASE}catalog/catalog.json`).then((r) => r.json()).catch(() => ({ entries: [] }));
+await Promise.all(catalog.entries.filter((e) => e.category === 'vehicle' && e.facts && e.facts.type).map((e) => loadVehicleModel(e.facts.type, { base: `${BASE}vehicles/` })));
 
 const q = new URLSearchParams(location.search);
 if (q.get('shot')) document.body.classList.add('shot');
@@ -52,7 +57,7 @@ const mat = createVehicleMaterial({ brake: true, hd: true });
 mat.shadowSide = THREE.DoubleSide; // the HD body is an open shell: cast from both sides (solid shadows)
 const matLow = createVehicleMaterial({ brake: true });
 const glassMat = createVehicleMaterial({ brake: true, glass: true, hd: true });
-const state = { type: q.get('type') || 'sedan', time: q.get('time') || 'dusk', view: q.get('view') || '', cmp: q.get('cmp') === '1', paint: q.get('paint') || '', brake: q.get('brake') === '1', spin: false };
+const state = { type: q.get('type') || 'sedan', time: q.get('time') || 'dusk', view: q.get('view') || '', cmp: q.get('cmp') === '1', paint: q.get('paint') || '', brake: q.get('brake') === '1', spin: q.get('spin') === '1' };
 let car = null, low = null, mid = null, cs = [], parts = null;
 const rnd = (() => { let s = 7; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
 function paintColor(type) {
@@ -108,7 +113,7 @@ function setTime() {
 }
 let frames = 0;
 window.__veh = {
-  info: null, renderer, scene, camera, postfx, atmo, get parts() { return parts; },
+  info: null, renderer, scene, camera, controls, postfx, atmo, get parts() { return parts; },
   /** Apply { type, time, view, cmp, paint, brake } and resolve after `n` rendered frames. */
   set(o = {}, n = 30) {
     const rebuild = ['type', 'cmp', 'paint', 'brake'].some((k) => k in o && o[k] !== state[k]);
@@ -125,7 +130,7 @@ window.__veh = {
 // UI
 const $ = (id) => document.getElementById(id);
 for (const t of VEHICLE_TYPES) { const o = document.createElement('option'); o.textContent = t; $('type').appendChild(o); }
-function syncUI() { $('type').value = state.type; $('time').value = state.time; $('view').value = state.view; $('cmp').checked = state.cmp; $('brake').checked = state.brake; $('paint').value = state.paint; }
+function syncUI() { $('spin').checked = state.spin; $('type').value = state.type; $('time').value = state.time; $('view').value = state.view; $('cmp').checked = state.cmp; $('brake').checked = state.brake; $('paint').value = state.paint; }
 $('type').onchange = (e) => window.__veh.set({ type: e.target.value });
 $('time').onchange = (e) => window.__veh.set({ time: e.target.value });
 $('view').onchange = (e) => window.__veh.set({ view: e.target.value });

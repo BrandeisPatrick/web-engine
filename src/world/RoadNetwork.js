@@ -5,9 +5,18 @@
 // agree) whose corridors flatten the ground surface; ribbons, sidewalks, paths and rails are sampled
 // from that surface; elevated decks start at the real ground at their grounded ends. Long suspended bridges can hold
 // their decks level over the water (`deckHolds` option, e.g. a bay crossing's upper / lower decks).
+// Freeway merges, exits and lane-count changes (RoadMerges.js, run in prepare()): no junction box where a ramp joins;
+// the carriageway widens / narrows along the road (segEdges, carriageway) and a chevron gore fills the wedge (gores()).
+// Road vertex buffer (RoadBuf.v), read by the road shader: aRoad = (ac across, s along, hw, pw), aRoad2 = (lanes,
+// oneway, mode, eR), aRoad3 = (eL, white left edge), aInt = junction data. mode = markings (0 none, 1 street, 2 freeway) or
+// 3 gore (chevrons; ac across the strip, s from the nose). eR / eL: extra carriageway width (m) beyond the lane frame
+// on the right / left (> 0 an extra lane with a dotted line, < 0 a lane closing); the lane lines and edge lines follow
+// them, so the edge lines stay continuous through a taper. Traffic follows list[].tpts (the lane frame's shift and a
+// ramp's run along its extra lane; TrafficSim.roadsFrom).
 import * as THREE from 'three';
 import { SegmentHash, MinHeap } from '../physics/spatial.js';
 import { clamp, signedArea } from './geom.js';
+import { shapeMerges, profileAt } from './RoadMerges.js';
 
 export const RBIT = { ROAD: 1, BUILDING: 2, WATER: 4, PARK: 8, SERVICE: 16, SIDEWALK: 32, PROP: 64 };
 
@@ -57,13 +66,13 @@ export function createRoadMaterial(asphalt, pbr = null) {
     Object.assign(sh.uniforms, macro);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
-attribute vec4 aRoad; attribute vec4 aRoad2; attribute vec4 aInt;
-varying vec4 vRoad; varying vec4 vRoad2; varying vec4 vInt;`)
+attribute vec4 aRoad; attribute vec4 aRoad2; attribute vec4 aInt; attribute vec2 aRoad3;
+varying vec4 vRoad; varying vec4 vRoad2; varying vec4 vInt; varying vec2 vRoad3;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-vRoad = aRoad; vRoad2 = aRoad2; vInt = aInt;`);
+vRoad = aRoad; vRoad2 = aRoad2; vInt = aInt; vRoad3 = aRoad3;`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-varying vec4 vRoad; varying vec4 vRoad2; varying vec4 vInt;
+varying vec4 vRoad; varying vec4 vRoad2; varying vec4 vInt; varying vec2 vRoad3;
 float rLine(float d, float w, float aa) { return 1.0 - smoothstep(w - aa, w + aa, abs(d)); }
 float rBand(float x, float a, float b, float aa) { return smoothstep(a - aa, a + aa, x) * (1.0 - smoothstep(b - aa, b + aa, x)); }
 float rHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -78,6 +87,7 @@ float rPaint = 0.0; vec3 rPaintCol = vec3(0.86); float rTrack = 0.0; float rPatc
 {
   float ac = vRoad.x, s = vRoad.y, hw = vRoad.z, pw = vRoad.w;
   float lanes = vRoad2.x, ow = vRoad2.y, mode = vRoad2.z;
+  float eR = vRoad2.w, eL = vRoad3.x;  // carriageway beyond the lane frame (RoadMerges.js): extra / closing lanes
   float ch = hw - pw;
   float aaA = fwidth(ac) * 0.6 + 0.002;
   float aaS = fwidth(s) * 0.6 + 0.002;
@@ -94,10 +104,10 @@ float rPaint = 0.0; vec3 rPaintCol = vec3(0.86); float rTrack = 0.0; float rPatc
   float lw = ow < 0.5 ? ch / nL : 2.0 * ch / nL;
   float lx = ow < 0.5 ? ad : ac + ch;
   float paintWear = 0.0;
-  if (hw > 0.5) {
+  if (hw > 0.5 && mode < 2.5) {
     // ---- wear: darker polished tyre tracks in every lane, oil drip strip near stop lines
     float f = (fract(lx / lw) - 0.5) * lw;                // metres from the lane centre
-    float inLanes = step(ad, ch - 0.05);
+    float inLanes = ow < 0.5 ? step(ad, ch - 0.05) : step(0.05 - eL, lx) * step(lx, 2.0 * ch + eR - 0.05);
     float wp = 1.0 - smoothstep(0.16, 0.46, abs(abs(f) - 0.8));
     float mk = texture2D(uMacro, vec2(s * 0.011, ac * 0.04 + hw * 0.1) + 0.37).g / 0.048;
     float stopZone = hasI * (1.0 - smoothstep(6.0, 30.0, dI)) * smoothstep(rA + 4.0, rA + 7.0, dI);
@@ -129,23 +139,36 @@ float rPaint = 0.0; vec3 rPaintCol = vec3(0.86); float rTrack = 0.0; float rPatc
     else if (rPatchK > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.33)) * 1.25), rPatchK * 0.8); // old grey patch
   }
   float white = 0.0, yellow = 0.0;
-  if (mode > 0.5) {
+  if (mode > 2.5) {
+    // gore (RoadNetwork.gores): chevrons, 0.42 m wide at 45 degrees, every 10 m, apex toward oncoming traffic
+    white = rBand(fract((s + abs(ac)) / 10.0), 0.0, 0.06, (aaS + aaA) / 10.0);
+  } else if (mode > 0.5) {
     float cw0 = rA + 1.0, cw1 = rA + 4.0, st0 = cw1 + 1.2, st1 = st0 + 0.45;
     // lane lines end at the stop line (crosswalk zone on motorways: just short of the junction)
     float keep = hasI > 0.5 ? (mode < 1.5 ? smoothstep(st1 + 0.15, st1 + 0.5, dI) : smoothstep(rA + 0.6, rA + 1.2, dI)) : 1.0;
     float dash = rBand(fract(s / 12.0), 0.0, 0.25, aaS / 12.0);     // 3 m dashes, 9 m gaps (US urban)
     float kk = floor(lx / lw + 0.5);                                // nearest lane divider
     float divider = (kk >= 1.0 && kk < nL - 0.5) ? rLine(lx - kk * lw, 0.05, aaA) * dash : 0.0;
+    // a lane line needs a (nearly) whole lane on both sides: lanes that open or close over a taper lose theirs
+    if (ow > 0.5) divider *= step(0.9 * lw, min(2.0 * ch + eR - kk * lw, kk * lw + eL));
     if (ow < 0.5) {
       // two-way: double yellow centre line (two 10 cm lines, 10 cm apart)
       if (lanes >= 2.0) yellow = rLine(ad - 0.1, 0.05, aaA);
       white = divider;
     } else {
       white = divider;
-      if (mode > 1.5) yellow = rLine(ac + ch - 0.3, 0.075, aaA);    // freeway left edge
+      if (mode > 1.5) {
+        // freeway edges follow the carriageway's edge (yellow left, white right; a gore side is white); beside an
+        // extra lane the frame's edge becomes a wide dotted lane line (0.9 m dots, 2.7 m gaps)
+        yellow = rLine(lx - 0.3 + eL, 0.075, aaA);
+        float dots = rBand(fract(s / 3.6), 0.0, 0.25, aaS / 3.6);
+        if (eR > 0.9 * lw) white = max(white, rLine(lx - 2.0 * ch + 0.3, 0.1, aaA) * dots);
+        if (eL > 0.9 * lw) white = max(white, rLine(lx - 0.3, 0.1, aaA) * dots);
+        if (vRoad3.y > 0.5) { white = max(white, yellow); yellow = 0.0; }
+      }
     }
     if (pw > 0.1) white = max(white, rLine(ad - ch, 0.05, aaA));     // parking-lane lines
-    else if (mode > 1.5) white = max(white, rLine(ow < 0.5 ? ad - (ch - 0.3) : ac - (ch - 0.3), 0.075, aaA));
+    else if (mode > 1.5) white = max(white, rLine(ow < 0.5 ? ad - (ch - 0.3) : lx - 2.0 * ch - eR + 0.3, 0.075, aaA));
     white *= keep; yellow *= keep;
     if (mode < 1.5 && hasI > 0.5) {
       // continental crosswalk: 0.6 m bars on 1.2 m centres, symmetric about the road axis, crisp ends
@@ -169,7 +192,7 @@ float rPaint = 0.0; vec3 rPaintCol = vec3(0.86); float rTrack = 0.0; float rPatc
 roughnessFactor *= (1.0 - 0.14 * rTrack) * (rPatchK < 0.0 ? 0.94 : 1.0);
 roughnessFactor = mix(roughnessFactor, 0.6, rPaint);` : `float roughnessFactor = mix(roughness * (1.0 - 0.14 * rTrack), 0.6, rPaint);`);
   };
-  m.customProgramCacheKey = () => (pbr ? 'roadster-road-pbr-2' : 'roadster-road-2');
+  m.customProgramCacheKey = () => (pbr ? 'roadster-road-pbr-3' : 'roadster-road-3');
   return m;
 }
 
@@ -199,10 +222,11 @@ export function createTactileMaterial() {
 
 // ------------------------------------------------------------------ buffers
 class RoadBuf {
-  constructor() { this.pos = []; this.uv = []; this.r = []; this.r2 = []; this.int = []; this.nor = []; this.idx = []; this.n = 0; }
-  v(x, y, z, ac, s, hw, pw, lanes, ow, mode, ip, rp, inx, rn, n) {
+  constructor() { this.pos = []; this.uv = []; this.r = []; this.r2 = []; this.r3 = []; this.int = []; this.nor = []; this.idx = []; this.n = 0; }
+  /** x3: [eR, eL, white left edge] (RoadMerges.js profile; default none). */
+  v(x, y, z, ac, s, hw, pw, lanes, ow, mode, ip, rp, inx, rn, n, x3) {
     this.pos.push(x, y, z); if (n) this.nor.push(n[0], n[1], n[2]); else this.nor.push(0, 1, 0); this.uv.push(x / 8, z / 8);
-    this.r.push(ac, s, hw, pw); this.r2.push(lanes, ow, mode, 0); this.int.push(ip, rp, inx, rn);
+    this.r.push(ac, s, hw, pw); this.r2.push(lanes, ow, mode, x3 ? x3[0] : 0); this.r3.push(x3 ? x3[1] : 0, x3 ? x3[2] : 0); this.int.push(ip, rp, inx, rn);
     return this.n++;
   }
   build(mat) {
@@ -213,6 +237,7 @@ class RoadBuf {
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
     g.setAttribute('aRoad', new THREE.Float32BufferAttribute(this.r, 4));
     g.setAttribute('aRoad2', new THREE.Float32BufferAttribute(this.r2, 4));
+    g.setAttribute('aRoad3', new THREE.Float32BufferAttribute(this.r3, 2));
     g.setAttribute('aInt', new THREE.Float32BufferAttribute(this.int, 4));
     g.setIndex(this.n > 65535 ? new THREE.Uint32BufferAttribute(this.idx, 1) : new THREE.Uint16BufferAttribute(this.idx, 1));
     g.computeBoundingSphere();
@@ -376,6 +401,25 @@ function insertVertices(pts, pp, ss) {
   return out;
 }
 const key = (p) => `${Math.round(p[0] * 10)},${Math.round(p[1] * 10)}`;
+/**
+ * Carriageway edges per segment i of a polyline from the road's profile (RoadMerges.js): [left, right, frame shift]
+ * at vertex i, then the same at vertex i + 1 (offsets along the miter, + right). null: no profile (+-hw).
+ */
+function segEdges(R, pp) {
+  if (!R.prof) return null;
+  const hw = R.st.hw, out = [];
+  const at = (s, b) => { const [f, eL, eR] = profileAt(R, s, b); return [f - hw - eL, f + hw + eR, f]; };
+  for (let i = 0; i + 1 < pp.s.length; i++) out.push([...at(pp.s[i], 1), ...at(pp.s[i + 1], -1)]);
+  return out;
+}
+const plainEdges = (hw) => [-hw, hw, 0, -hw, hw, 0];
+/** SegmentHash entry geometry of segment i: the carriageway's middle line and half width (the wider end's). */
+function carriageway(pts, pp, E, i, hw) {
+  const a = pts[i], b = pts[i + 1];
+  if (!E) return { ax: a[0], az: a[1], bx: b[0], bz: b[1], hw };
+  const e = E[i], ma = pp.m[i], mb = pp.m[i + 1], ca = (e[0] + e[1]) / 2, cb = (e[3] + e[4]) / 2;
+  return { ax: a[0] + ma[0] * ca, az: a[1] + ma[1] * ca, bx: b[0] + mb[0] * cb, bz: b[1] + mb[1] * cb, hw: Math.max(e[1] - e[0], e[4] - e[3]) / 2 };
+}
 // ramp-foot zones (RoadNetwork.footZone): sampling step, give-up gap to the next street / service road, reach from a
 // grounded end (m), and the lift of a deck pinned to a street it runs over (its ribbon draws on top of the street's
 // instead of z-fighting)
@@ -445,6 +489,10 @@ export class RoadNetwork {
       roads.push({ r, pts: P, flags: F, st, bridge: !!(r.b || (r.ly > 0 && /^(motorway|trunk)/.test(st.cls))) && !st.minor, filler: !!r.filler });
     }
     this.roads = roads;
+    // ---- freeway merges / exits / lane-count tapers (RoadMerges.js): bends ramp ends, adds vertices and profiles
+    const mg = shapeMerges(roads);
+    this.alias = mg.alias; this.tnodes = mg.tnodes;
+    this.merges = { merges: mg.merges, exits: mg.exits, laneChanges: mg.laneChanges, skipped: mg.skipped };
 
     // ---- intersections: crossing half-widths per flagged node
     const nodes = new Map();
@@ -504,11 +552,11 @@ export class RoadNetwork {
       for (const R of roads) {
         if (R.st.minor || R.filler) continue;
         if (R.bridge) { for (const poly of R.zonePolys) this.raster.fillPolygon([poly], RBIT.ROAD); continue; }
-        const pp = prep(R.pts);
+        const pp = prep(R.pts), E = segEdges(R, pp);
         const bit = R.st.base === 'service' ? RBIT.SERVICE : RBIT.ROAD;
         for (let i = 0; i < R.pts.length - 1; i++) {
-          const a = R.pts[i], b = R.pts[i + 1], ma = pp.m[i], mb = pp.m[i + 1], hw = R.st.hw;
-          this.raster.fillPolygon([[[a[0] - ma[0] * hw, a[1] - ma[1] * hw], [b[0] - mb[0] * hw, b[1] - mb[1] * hw], [b[0] + mb[0] * hw, b[1] + mb[1] * hw], [a[0] + ma[0] * hw, a[1] + ma[1] * hw]]], bit);
+          const a = R.pts[i], b = R.pts[i + 1], ma = pp.m[i], mb = pp.m[i + 1], e = E ? E[i] : plainEdges(R.st.hw);
+          this.raster.fillPolygon([[[a[0] + ma[0] * e[0], a[1] + ma[1] * e[0]], [b[0] + mb[0] * e[3], b[1] + mb[1] * e[3]], [b[0] + mb[0] * e[4], b[1] + mb[1] * e[4]], [a[0] + ma[0] * e[1], a[1] + ma[1] * e[1]]]], bit);
         }
       }
     }
@@ -611,7 +659,8 @@ export class RoadNetwork {
         for (let i = 0; i < n; i++) h[i] = tmp[i];
       }
       R.ghs = h;
-      this.corridors.push({ pts: R.gpts, hs: h, core: R.st.hw + (R.st.sidewalk || 0) + 3, blend: 8 });
+      const extra = R.prof ? Math.max(0, ...segEdges(R, prep(R.gpts)).map((e) => Math.max(-e[0], e[1], -e[3], e[4]) - R.st.hw)) : 0;
+      this.corridors.push({ pts: R.gpts, hs: h, core: R.st.hw + extra + (R.st.sidewalk || 0) + 3, blend: 8 });
     }
   }
 
@@ -636,27 +685,101 @@ export class RoadNetwork {
         mints = ints.concat(R.xints.map((q) => ({ s: q.s, r: -q.r }))).sort((a, b) => a.s - b.s);
         pts = insertVertices(pts, prep(pts), R.xints.map((q) => q.s));
       }
-      const pp = prep(pts);
-      this.ribbon(pts, pp, R.bridge ? R.hs : null, st, mints, R.bridge ? R.dzone : null);
-      if (R.bridge) this.deckStructure(R, pts, pp);
+      const pp = prep(pts), E = segEdges(R, pp);
+      this.ribbon(pts, pp, R.bridge ? R.hs : null, st, mints, R.bridge ? R.dzone : null, R.prof ? E : null, R.whiteEdge);
+      if (R.bridge) this.deckStructure(R, pts, pp, E);
       else if (!R.filler) this.sidewalks(R, pts, pp);
       // hs: per-point height such that the drivable surface is hs + 0.05 (decks AND ground roads)
       const hs = R.bridge ? R.hs : pts.map((p) => this.gh(p[0], p[1]));
       if (!R.bridge) {
         // ext: hw -> round end caps, so the outside wedge of a bend and the junction interior count as carriageway
-        for (let i = 0; i < pts.length - 1; i++) this.segHash.add({ ax: pts[i][0], az: pts[i][1], bx: pts[i + 1][0], bz: pts[i + 1][1], ha: hs[i] + 0.05, hb: hs[i + 1] + 0.05, hw: st.hw, ext: st.hw, road: R });
+        for (let i = 0; i < pts.length - 1; i++) this.segHash.add({ ...carriageway(pts, pp, E, i, st.hw), ha: hs[i] + 0.05, hb: hs[i + 1] + 0.05, ext: st.hw, road: R });
       } else {
         // a ramp-foot zone is ground carriageway (asphalt lift, sidewalk cut), not deck: see footZones
-        for (let i = 0; i < pts.length - 1; i++) if (R.dzone[i] && R.dzone[i + 1]) this.segHash.add({ ax: pts[i][0], az: pts[i][1], bx: pts[i + 1][0], bz: pts[i + 1][1], ha: hs[i] + 0.05, hb: hs[i + 1] + 0.05, hw: st.hw, ext: 0.6, road: R, zone: true });
+        for (let i = 0; i < pts.length - 1; i++) if (R.dzone[i] && R.dzone[i + 1]) this.segHash.add({ ...carriageway(pts, pp, E, i, st.hw), ha: hs[i] + 0.05, hb: hs[i + 1] + 0.05, ext: 0.6, road: R, zone: true });
       }
-      this.list.push({ pts, pp, st, ints, bridge: R.bridge, hs, hg: R.bridge ? R.hg : null, filler: R.filler, name: R.r.n });
+      const entry = { pts, pp, st, ints, bridge: R.bridge, hs, hg: R.bridge ? R.hg : null, filler: R.filler, name: R.r.n };
+      // with a profile: the distance (m) from the centre line to the carriageway's edge on `side` (+1 right / -1 left)
+      if (R.prof) entry.edge = (s, side) => { const [f, eL, eR] = profileAt(R, s); return side > 0 ? f + st.hw + eR : st.hw + eL - f; };
+      if (R.prof || R.head || R.tail) Object.assign(entry, this.trafficPath(R, pts, pp, hs));
+      this.list.push(entry);
       if (!R.filler) { this.minimap.push(pts.map((p) => [p[0], p[1]])); this.minimapClass.push(st.cls); }
     }
+    this.gores();
     this.rails();
   }
 
+  /** Drivable surface height - 0.05 of road R at arc s (its deck's solved profile, or the ground at (x, z)). */
+  surfaceAt(R, s, x, z) {
+    if (!R.bridge || !R.hs) return this.gh(x, z);
+    const S = R.ds; let i = 0; while (i < S.length - 2 && S[i + 1] < s) i++;
+    return R.hs[i] + (R.hs[i + 1] - R.hs[i]) * clamp((s - S[i]) / (S[i + 1] - S[i] || 1), 0, 1);
+  }
+
+  /**
+   * Traffic's polyline of a road with a profile or a merge (RoadMerges.js): the lane frame's shift applied (not at
+   * the nodes where it starts), and a ramp's path along the extra lane into / out of the main road (R.tail / R.head,
+   * ending / starting on a main road vertex). -> { tpts, ths } (ths: heights for TrafficSim, decks only).
+   */
+  trafficPath(R, pts, pp, hs) {
+    const tp = pts.map((p, i) => {
+      const f = R.prof && !this.tnodes.has(key(p)) ? profileAt(R, pp.s[i])[0] : 0;
+      return f ? [p[0] + pp.m[i][0] * f, p[1] + pp.m[i][1] * f] : p;
+    });
+    const th = R.bridge ? hs.slice() : null;
+    const ext = (list, node) => list.map((q) => ({ p: q.p, h: q === node && !q.R.bridge ? 0 : this.surfaceAt(q.R, q.s, q.p[0], q.p[1]) }));
+    const head = R.head ? ext(R.head, R.head[0]) : [], tail = R.tail ? ext(R.tail, R.tail[R.tail.length - 1]) : [];
+    return {
+      tpts: head.map((q) => q.p).concat(tp, tail.map((q) => q.p)),
+      ths: th && head.map((q) => q.h).concat(th, tail.map((q) => q.h)),
+    };
+  }
+
+  /**
+   * Gores (RoadMerges.js): the paved, chevron-painted strip between a ramp and the main road from the nose to where
+   * they are GORE_W apart (road material, mode 3: ac across the strip, s from the nose, signed so the chevrons
+   * point at oncoming traffic). On a deck: a slab under it and a barrier across its wide end.
+   */
+  gores() {
+    const B = this.roadBuf, S = this.solid;
+    this.goreCount = 0;
+    for (const R of this.roads) for (const G of R.gores || []) {
+      const M = G.pts.map((g) => g.main), deck = M.some((m) => m && m.R.bridge);
+      // the ramp side follows the ramp ribbon's own edge (its miter at the bent vertex)
+      const rp = R.bridge ? R.dpts : (R.gpts || R.pts), rpp = prep(rp), at = new Map(rp.map((p, i) => [key(p), i]));
+      const row = G.pts.map((g, k) => {
+        const c = G.chain.off(g.c, G.side * g.L), i = at.get(key(c)), m = M[k] || M[k - 1];
+        const a = G.chain.off(g.c, G.side * G.hw), b = i === undefined ? G.chain.off(g.c, G.side * (g.L - G.hwR)) : [rp[i][0] - rpp.m[i][0] * G.side * G.hwR, rp[i][1] - rpp.m[i][1] * G.side * G.hwR];
+        const y = (p) => (deck && m ? this.surfaceAt(m.R, m.s, p[0], p[1]) : this.gh(p[0], p[1])) + 0.05;
+        return { a, b, ya: y(a), yb: y(b), w: Math.hypot(b[0] - a[0], b[1] - a[1]), s: G.merge ? g.x : -g.x };
+      });
+      for (let k = 0; k + 1 < row.length; k++) {
+        const q = row[k], r = row[k + 1];
+        const v = (p, y, ac, o) => B.v(p[0], y, p[1], ac, o.s, o.w / 2, 0, 0, 0, 3, 0, 0, 0, 0, deck ? null : this.gn(p[0], p[1]));
+        const a0 = v(q.a, q.ya, -q.w / 2, q), b0 = v(q.b, q.yb, q.w / 2, q), a1 = v(r.a, r.ya, -r.w / 2, r), b1 = v(r.b, r.yb, r.w / 2, r);
+        upTri(B, a0, a1, b0); upTri(B, b0, a1, b1);
+        const mid = (o) => [(o.a[0] + o.b[0]) / 2, (o.a[1] + o.b[1]) / 2];
+        const seg = { ax: mid(q)[0], az: mid(q)[1], bx: mid(r)[0], bz: mid(r)[1], ha: (q.ya + q.yb) / 2, hb: (r.ya + r.yb) / 2, hw: Math.max(q.w, r.w) / 2, ext: 0.3, road: R };
+        if (deck) {
+          this.deckHash.add({ ...seg, hw: seg.hw + 0.1 });
+          S.quadP([q.a[0], q.ya - 1.65, q.a[1]], [r.a[0], r.ya - 1.65, r.a[1]], [r.b[0], r.yb - 1.65, r.b[1]], [q.b[0], q.yb - 1.65, q.b[1]], [0, -1, 0], [0.42, 0.41, 0.4]);
+        } else {
+          this.segHash.add(seg);
+          if (this.raster) this.raster.fillPolygon([[q.a, r.a, r.b, q.b]], RBIT.ROAD);
+        }
+      }
+      const o = row[row.length - 1];
+      if (deck && o.w > 0.5) { // barrier across the gore's wide end (where both decks' own barriers start)
+        const ang = Math.atan2(o.b[1] - o.a[1], o.b[0] - o.a[0]), y0 = Math.min(o.ya, o.yb) - 1.65;
+        S.box((o.a[0] + o.b[0]) / 2, y0, (o.a[1] + o.b[1]) / 2, o.w, Math.max(o.ya, o.yb) + 0.9 - y0, 0.35, ang, [0.75, 0.74, 0.7]);
+      }
+      this.goreCount++;
+    }
+  }
+
   // ---------------------------------------------------------------- carriageway ribbon
-  ribbon(pts, pp, hs, st, ints, zone = null) {
+  /** E: segEdges (null: +-hw); white: [[s0, s1]] where the left edge line is white (a gore beside it). */
+  ribbon(pts, pp, hs, st, ints, zone = null, E = null, white = null) {
     const B = this.roadBuf, n = pts.length;
     const lanes = st.lanes, ow = st.oneway ? 1 : 0, mode = st.markings, hw = st.hw, pw = st.parkW;
     const yBase = 0.05;
@@ -669,19 +792,24 @@ export class RoadNetwork {
       for (let q = ints.length - 1; q >= 0; q--) if (ints[q].s <= s0 + 1e-6) { prev = ints[q]; break; }
       for (let q = 0; q < ints.length; q++) if (ints[q].s >= s1 - 1e-6) { next = ints[q]; break; }
       const sp = prev ? prev.s : -1e5, rp = prev ? prev.r : 0, sn = next ? next.s : 1e5, rn = next ? next.r : 0;
-      const a = pts[i], b = pts[i + 1], ma = pp.m[i], mb = pp.m[i + 1];
-      const P0 = [a[0] - ma[0] * hw, a[1] - ma[1] * hw], P1 = [a[0] + ma[0] * hw, a[1] + ma[1] * hw];
-      const P2 = [b[0] - mb[0] * hw, b[1] - mb[1] * hw], P3 = [b[0] + mb[0] * hw, b[1] + mb[1] * hw];
+      const a = pts[i], b = pts[i + 1], ma = pp.m[i], mb = pp.m[i + 1], e = E ? E[i] : null;
+      const lA = e ? e[0] : -hw, rA = e ? e[1] : hw, lB = e ? e[3] : -hw, rB = e ? e[4] : hw;
+      const P0 = [a[0] + ma[0] * lA, a[1] + ma[1] * lA], P1 = [a[0] + ma[0] * rA, a[1] + ma[1] * rA];
+      const P2 = [b[0] + mb[0] * lB, b[1] + mb[1] * lB], P3 = [b[0] + mb[0] * rB, b[1] + mb[1] * rB];
+      // profile: ac runs over the lane frame (its shift removed); [eR, eL, white]: the carriageway beyond the frame
+      const wh = white && white.some(([w0, w1]) => (s0 + s1) / 2 > w0 && (s0 + s1) / 2 < w1) ? 1 : 0;
+      const fA = e ? e[2] : 0, fB = e ? e[5] : 0;
+      const xA = e || wh ? [rA - fA - hw, fA - lA - hw, wh] : null, xB = e || wh ? [rB - fB - hw, fB - lB - hw, wh] : null;
       // decks: flat cross-section at the solved deck height; ground roads: sampled from the ground
       // surface (whose road corridors are flattened to the centre-line profile) so it never pokes through;
       // a deck's ramp-foot zone (zone[k]) is ground too, ZONE_LIFT above the street it runs over
       const flat = (k) => hs && !(zone && zone[k]);
       const yv = (P, k) => (flat(k) ? hs[k] : this.gh(P[0], P[1]) + (hs ? ZONE_LIFT : 0)) + yBase;
       const nv = (P, k) => (flat(k) ? null : this.gn(P[0], P[1]));
-      const v0 = B.v(P0[0], yv(P0, i), P0[1], -hw, s0, hw, pw, lanes, ow, mode, sp, rp, sn, rn, nv(P0, i));
-      const v1 = B.v(P1[0], yv(P1, i), P1[1], hw, s0, hw, pw, lanes, ow, mode, sp, rp, sn, rn, nv(P1, i));
-      const v2 = B.v(P2[0], yv(P2, i + 1), P2[1], -hw, s1, hw, pw, lanes, ow, mode, sp, rp, sn, rn, nv(P2, i + 1));
-      const v3 = B.v(P3[0], yv(P3, i + 1), P3[1], hw, s1, hw, pw, lanes, ow, mode, sp, rp, sn, rn, nv(P3, i + 1));
+      const v0 = B.v(P0[0], yv(P0, i), P0[1], lA - fA, s0, hw, pw, lanes, ow, mode, sp, rp, sn, rn, nv(P0, i), xA);
+      const v1 = B.v(P1[0], yv(P1, i), P1[1], rA - fA, s0, hw, pw, lanes, ow, mode, sp, rp, sn, rn, nv(P1, i), xA);
+      const v2 = B.v(P2[0], yv(P2, i + 1), P2[1], lB - fB, s1, hw, pw, lanes, ow, mode, sp, rp, sn, rn, nv(P2, i + 1), xB);
+      const v3 = B.v(P3[0], yv(P3, i + 1), P3[1], rB - fB, s1, hw, pw, lanes, ow, mode, sp, rp, sn, rn, nv(P3, i + 1), xB);
       upTri(B, v0, v2, v1); upTri(B, v1, v2, v3);
     }
   }
@@ -1036,7 +1164,7 @@ export class RoadNetwork {
     const streets = this.footStreets; // ground carriageways (segHash is filled later, in the ribbon pass)
     const nodeIdx = new Map(), nodes = [];
     const nodeOf = (p) => {
-      const k = key(p);
+      const k = this.alias.get(key(p)) || key(p); // a ramp's gore vertices share the main road's deck height
       let i = nodeIdx.get(k);
       if (i === undefined) { i = nodes.length; nodeIdx.set(k, i); nodes.push({ p, adj: [], target: -Infinity, grounded: false, g: 0 }); }
       return i;
@@ -1212,9 +1340,11 @@ export class RoadNetwork {
       const pp = prep(R.dpts);
       R.dints = [];
       R.dflags.forEach((f, i) => { if (f) { const it = R.ints.find((q) => q.i !== undefined && R.pts[q.i] === R.dpts[i]); if (it) R.dints.push({ s: pp.s[i], r: it.r }); } });
+      const E = segEdges(R, pp);
       for (let i = 0; i < R.dpts.length - 1; i++) {
         if (R.dzone[i] && R.dzone[i + 1]) continue; // a ramp-foot zone is street, not deck (segHash, in build())
-        this.deckHash.add({ ax: R.dpts[i][0], az: R.dpts[i][1], bx: R.dpts[i + 1][0], bz: R.dpts[i + 1][1], ha: R.hs[i] + 0.05, hb: R.hs[i + 1] + 0.05, hw: R.st.hw - 0.1, ext: 0.6, road: R });
+        const g = carriageway(R.dpts, pp, E, i, R.st.hw);
+        this.deckHash.add({ ...g, ha: R.hs[i] + 0.05, hb: R.hs[i + 1] + 0.05, hw: g.hw - 0.1, ext: 0.6, road: R });
       }
     }
     this.bridgeCount = B.length;
@@ -1235,6 +1365,7 @@ export class RoadNetwork {
   footZones(roads) {
     const groundKeys = new Set();
     for (const R of roads) if (!R.bridge && !R.st.minor) for (const p of R.pts) groundKeys.add(key(p));
+    for (const [k, m] of this.alias) if (groundKeys.has(m)) groundKeys.add(k); // a ramp landing beside a ground road
     const streets = new SegmentHash(32);
     for (const G of roads) {
       if (G.bridge || G.st.minor) continue;
@@ -1343,7 +1474,8 @@ export class RoadNetwork {
     return hold;
   }
 
-  deckStructure(R, pts, pp) {
+  /** E: segEdges (profile) or null. R.open: barrier gaps beside a gore; R.joined: ends that meet a main road. */
+  deckStructure(R, pts, pp, E = null) {
     const S = this.solid, hs = R.hs, hw = R.st.hw, hg = R.hg || hs.map(() => 0);
     const concrete = [0.62, 0.61, 0.58], under = [0.42, 0.41, 0.4], barrier = [0.75, 0.74, 0.7];
     const depth = /^(motorway|trunk)/.test(R.st.cls) ? 1.6 : 1.2, bh = 0.95, bw = 0.35;
@@ -1354,24 +1486,29 @@ export class RoadNetwork {
       if (h0 - hg[i] < 0.25 && h1 - hg[i + 1] < 0.25) continue;
       const dx = pp.d[i][0], dz = pp.d[i][1];
       const right = [-dz, 0, dx], left = [dz, 0, -dx];
+      const e = E ? E[i] : plainEdges(hw), sm = (pp.s[i] + pp.s[i + 1]) / 2;
       for (const sg of [-1, 1]) {
-        const o0 = edge(i, hw * sg), o1 = edge(i + 1, hw * sg);
-        const in0 = edge(i, (hw - bw) * sg), in1 = edge(i + 1, (hw - bw) * sg);
+        const d0 = e[sg > 0 ? 1 : 0], d1 = e[sg > 0 ? 4 : 3];
+        const o0 = edge(i, d0), o1 = edge(i + 1, d1);
+        const in0 = edge(i, d0 - bw * sg), in1 = edge(i + 1, d1 - bw * sg);
         const nOut = sg > 0 ? right : left, nIn = sg > 0 ? left : right;
-        // outer face (deck edge + barrier)
-        S.quadP([o0[0], h0 - depth, o0[1]], [o1[0], h1 - depth, o1[1]], [o1[0], h1 + bh, o1[1]], [o0[0], h0 + bh, o0[1]], nOut, concrete);
+        const open = R.open && R.open.some((g) => g.side === sg && sm > g.s0 && sm < g.s1);
+        const top = open ? 0.05 : bh;
+        // outer face (deck edge + barrier; just the slab edge beside a gore)
+        S.quadP([o0[0], h0 - depth, o0[1]], [o1[0], h1 - depth, o1[1]], [o1[0], h1 + top, o1[1]], [o0[0], h0 + top, o0[1]], nOut, concrete);
+        if (open) continue;
         // barrier inner face
         S.quadP([in0[0], h0 + 0.04, in0[1]], [in1[0], h1 + 0.04, in1[1]], [in1[0], h1 + bh, in1[1]], [in0[0], h0 + bh, in0[1]], nIn, barrier);
         // barrier top
         S.quadP([in0[0], h0 + bh, in0[1]], [in1[0], h1 + bh, in1[1]], [o1[0], h1 + bh, o1[1]], [o0[0], h0 + bh, o0[1]], [0, 1, 0], barrier);
       }
       // underside
-      const l0 = edge(i, -hw), l1 = edge(i + 1, -hw), r0 = edge(i, hw), r1 = edge(i + 1, hw);
+      const l0 = edge(i, e[0]), l1 = edge(i + 1, e[3]), r0 = edge(i, e[1]), r1 = edge(i + 1, e[4]);
       S.quadP([l0[0], h0 - depth, l0[1]], [l1[0], h1 - depth, l1[1]], [r1[0], h1 - depth, r1[1]], [r0[0], h0 - depth, r0[1]], [0, -1, 0], under);
     }
-    // end caps where the deck stops in the air (clipped at the map edge or unconnected)
+    // end caps where the deck stops in the air (clipped at the map edge or unconnected; not where it joins a main road)
     for (const i of [0, n - 1]) {
-      if (hs[i] - hg[i] < 1) continue;
+      if (hs[i] - hg[i] < 1 || (R.joined && R.joined[i ? 1 : 0])) continue;
       const l = edge(i, -hw), r = edge(i, hw), d = i === 0 ? pp.d[0] : pp.d[n - 2], sg = i === 0 ? -1 : 1;
       S.quadP([l[0], hs[i] - depth, l[1]], [r[0], hs[i] - depth, r[1]], [r[0], hs[i] + 0.05, r[1]], [l[0], hs[i] + 0.05, l[1]], [d[0] * sg, 0, d[1] * sg], concrete);
     }

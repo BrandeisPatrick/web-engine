@@ -3,14 +3,12 @@
 // arches), its engine voice (EngineAudio options) and its automatic gearbox (Gearbox options: revs, shifts, the torque
 // cut at an upshift). Data only: the page (main.js) and the Node test (test/nyc-cars.mjs) drive exactly these cars.
 // Targets (held by test/nyc-cars.mjs): the cab 0-100 km/h in about 13 s and 160 km/h flat out; the sedan about 8.5 s
-// and 200 km/h; the interceptor about 5 s and 250 km/h.
+// and 200 km/h; the saloon about 6 s and 210 km/h; the interceptor about 5 s and 250 km/h.
+// The saloon (and every car modelled in Blender) comes from the shared fleet, samples/shared/fleet.js.
 import { carSpecFor } from '@vibe/engine/world';
+import { FLEET_CARS, HOLDS } from '../shared/fleet.js';
 
 const DEG = Math.PI / 180;
-// every car: the Miami car's fix for a steer key held through a fast bend (the tail swung round at 60 km/h and up): the
-// rear holds a little more than the front, so at the limit the nose runs wide first, and full key at speed asks for
-// about what the grip can give (a lower lock floor, less lock added for a slide)
-const HOLDS = { rearGrip: 1.1, steerBase: 0.02, steerGain: 1.05, steerSlipGain: 0.3 };
 
 export const CARS = [
   {
@@ -29,6 +27,7 @@ export const CARS = [
     gearbox: { ratios: [400, 240, 168, 128, 102], idle: 700, redline: 6800, upshift: 6300, cruise: 2100, launch: 2600 },
     tune: { motorPower: 125e3, motorPeakForce: 6000, vMax: 57, mu: 1.0, brakeDecel: 10, ...HOLDS },
   },
+  ...FLEET_CARS,
   {
     id: 'interceptor', type: 'police_sedan', color: 0x101114, name: 'Interceptor', blurb: 'Fast. Big power, stiff and sharp.',
     // a big V8 on a six-speed (100 km/h in sixth at ~2200 rpm, ~5600 rpm flat out)
@@ -40,7 +39,7 @@ export const CARS = [
   },
 ];
 
-export const DEFAULT_CAR = 'sedan';
+export const DEFAULT_CAR = 'saloon';
 
 /** The car with this id (the default for an unknown one). */
 export const carById = (id) => CARS.find((c) => c.id === id) || CARS.find((c) => c.id === DEFAULT_CAR);

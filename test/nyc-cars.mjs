@@ -1,10 +1,17 @@
 // Headless checks for the Night NYC drive's cars (samples/nyc-night/cars.js) on the engine's VehicleController: per car
 // 0-100 km/h and top speed in its class, braking from 100 km/h, a city corner (a 25 m radius at 45 km/h, a junction
 // turn) held on the line, a steer key held at 60, 100 and 140 km/h without a spin, the gearbox (every gear used, a cruise in top gear), and the order slow to fast (the interceptor clearly quicker than the cab). Fixed 120 Hz
-// steps on a flat synthetic world, no randomness. Run: node test/nyc-cars.mjs
+// steps on a flat synthetic world, no randomness. The Blender cars (shared/fleet.js) are registered from their files first.
+// Run: node test/nyc-cars.mjs
+import { readFileSync } from 'node:fs';
 import { Vector3 } from 'three';
 import { VehicleController, Gearbox } from '@vibe/engine/physics';
+import { registerVehicleModel } from '@vibe/engine/world';
 import { CARS, carSpec } from '../samples/nyc-night/cars.js';
+import { FLEET_TYPES } from '../samples/shared/fleet.js';
+
+const glb = (type, l) => { const b = readFileSync(new URL(`../samples/public/vehicles/${type}/${l}.glb`, import.meta.url)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
+for (const t of FLEET_TYPES) await registerVehicleModel(t, { hero: glb(t, 'hero'), mid: glb(t, 'mid'), far: glb(t, 'far') });
 
 const DT = 1 / 120;
 let failures = 0;
@@ -26,6 +33,7 @@ const newCar = (spec, x = 0) => { const c = new VehicleController(spec); c.reset
 const CLASS = {
   taxi: { t100: [11, 16], top: [150, 170], brake: [42, 56] },
   sedan: { t100: [7, 10], top: [190, 212], brake: [36, 46] },
+  saloon: { t100: [6, 8], top: [205, 230], brake: [34, 44] },
   interceptor: { t100: [4, 6], top: [235, 265], brake: [30, 40] },
 };
 const got = {};
@@ -94,6 +102,7 @@ if (got.taxi && got.interceptor && got.sedan) {
   check('interceptor 0-100 at most 0.5x the cab\'s', got.interceptor.t100 / got.taxi.t100, 0, 0.5);
   check('top speed: interceptor - cab', got.interceptor.top - got.taxi.top, 60, 120, 'km/h');
   check('sedan between them (0-100)', got.sedan.t100 > got.interceptor.t100 && got.sedan.t100 < got.taxi.t100 ? 1 : 0, 1, 1);
+  if (got.saloon) check('saloon between the sedan and the interceptor (0-100)', got.saloon.t100 > got.interceptor.t100 && got.saloon.t100 < got.sedan.t100 ? 1 : 0, 1, 1);
 }
 
 console.log('Night NYC drive cars (samples/nyc-night/cars.js)');
