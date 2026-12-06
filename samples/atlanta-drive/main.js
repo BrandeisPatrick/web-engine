@@ -55,7 +55,7 @@ startCity({
   // the wall, road and ground photo sets New York ships (Poly Haven, CC0): each role's folder is the manifest's id
   textures: ({ S }) => ({ base: `${import.meta.env.BASE_URL}nyc/${S.atl.textures}/`, manifestIds: true }),
   // ---------------------------------------------------------------- the city
-  map: { url: `${ATL}map/city.json`, prepare: prepareAtlanta, terrain: `${ATL}map/terrain.json` },
+  map: { url: `${ATL}map/city.json`, prepare: prepareAtlanta },
   time: ATL_TIME,
   world: atlantaWorld,
   models: ({ desk }) => (desk ? F.types : F.cars.map((c) => c.type)), // phones: only the car the player drives

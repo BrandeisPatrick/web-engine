@@ -19,11 +19,10 @@
 //                    streaming spawn radius; a city adds its own groups (S.nyc, S.car, ...)
 //   engine           Engine options over the kit's ({ far, fov })
 //   textures(game)   TextureSets.configure options (the city's texture folder)
-//   map*             { url, prepare?(json), terrain? }: the baked city.json; prepare: fetched first and changed before
-//                    MapWorld; terrain: a baked terrain.json (real ground heights), else the ground is flat
+//   map*             { url, prepare?(json) }: the baked city.json; prepare: fetched first and changed before MapWorld
 //   time             the time of day without ?t= (hours or a preset name)
 //   world*(game)     MapWorld look options (atmosphere, spawn, buildings, props, vegetation, water, plugins, pbrSize,
-//                    filler); may be async. The kit sets data, terrain (map.terrain), physics, traffic, streaming and lights.
+//                    filler); may be async. The kit sets data, terrain, physics, traffic, streaming and lights.
 //   traffic(game)    traffic options over the kit's count / seed / hd (mix, area)
 //   models(game)     the Blender cars to load (vehicle types, samples/public/vehicles/<type>/): before the world and the
 //                    cars, so the traffic `mix` and `cars` can name them
@@ -184,8 +183,8 @@ async function boot(game, tag) {
     loadCarModels(city.models && city.models(game)),
   ]);
   const world = game.world = new MapWorld({
-    scene, renderer, terrain: !!city.map.terrain, physics: true,
-    data: { ...map, terrainUrl: city.map.terrain, farlandUrl: false },
+    scene, renderer, terrain: false, physics: true,
+    data: { ...map, farlandUrl: false },
     timeOfDay: t == null ? city.time : Number.isFinite(+t) ? +t : t,
     traffic: flag('notraffic') || !S.world.traffic ? false : { count: S.world.traffic, seed: 11, hd: params.has('nohd') ? false : S.world.trafficHd || false, ...(city.traffic && city.traffic(game)) },
     streaming: params.has('nostream') ? false : { radius: S.world.streamRadius, spawnRadius: S.world.streamSpawn },
