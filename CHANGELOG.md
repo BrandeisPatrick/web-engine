@@ -6,8 +6,7 @@
   `map.terrain` (the other cities stay flat). The Downtown Connector runs in its cutting under the cross streets. The
   elevation model has the Gulch at the level of the viaducts and decks over it, so its viaducts still stand over flat
   ground. `tools/bake-terrain.mjs` gains `--base` (metres taken off every height) and reads a map with no land rings
-  as all land. `MapWorld` takes `groundCell` (the ground lattice on a real terrain, default 5 m); Atlanta uses 12 m on
-  the desktop tier and 16 m on phones, within the triangle budgets (desktop merge view 1.57 M of 1.6 M). A bridge way with nothing under it whose ends lie on the ground is built as a road, also where the
+  as all land. A bridge way with nothing under it whose ends lie on the ground is built as a road, also where the
   ground falls faster than the grade (Atlanta 70 decks, was 74 on flat ground).
 - Bridges follow the world standard (docs/WORLD_STANDARD.md section 2): a deck is raised only where a street, ramp,
   lower deck, service road, track, low roof or water passes under it, at its clear height plus its depth, level over

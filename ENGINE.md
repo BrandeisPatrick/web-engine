@@ -860,7 +860,6 @@ const world = new MapWorld({
   scene, renderer,
   data: { mapUrl, terrainUrl, farlandUrl },            // or data.map = a preloaded city.json; farlandUrl: false = none
   timeOfDay: 'golden', atmosphere: { /* render/Atmosphere.js options */ }, waterLevel: -0.6,
-  groundCell: 5,                                         // the ground lattice on a real terrain (m; 2x and 4x further out)
   spawn: { road: /^Main Street$/ },                      // or { at: { x, z, heading } } (bake frame)
   roads: { deckHolds: [{ name: /bay bridge/i, top: 58, lowerGap: 9 }] },
   buildings: { style: { oldProb(xb, zb) {}, victorianProb(xb, zb) {}, namedRe } },

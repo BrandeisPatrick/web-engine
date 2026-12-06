@@ -129,8 +129,6 @@ export class MapWorld {
    *        defaults `${BASE_URL}map/city.json`, `.../terrain.json`, `.../farland.json`; farlandUrl false = none
    * @param {boolean} [o.forceProcedural=false]  skip the map + terrain, build the procedural fallback city
    * @param {boolean} [o.terrain=true]  false = flat ground
-   * @param {number} [o.groundCell=5]  the ground lattice's cell over the district on a real terrain (m); the filler ring
-   *        and the horizon use 2x and 4x (a 10 m terrain needs no finer than 10)
    * @param {object} [o.procedural]  generateProceduralCity names ({ waterfrontName, center })
    * @param {object} [o.atmosphere]  render/Atmosphere.js options (sun model, looks, shadows, ...)
    * @param {number|string} [o.timeOfDay='golden']  hours 0..24 or a TIME_PRESETS name
@@ -185,7 +183,6 @@ export class MapWorld {
       farland: o.data && o.data.farlandUrl !== undefined ? o.data.farlandUrl : undefined,
     };
     this.waterLevel = o.waterLevel ?? DEFAULT_WATER_LEVEL;
-    this.groundCell = o.groundCell || 5;
     this.plugins = (o.plugins || []).filter(Boolean);
     this.group = new THREE.Group();
     this.group.name = 'world';
@@ -597,16 +594,16 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
   /** True when (x,z) is land (incl. piers); false over the water. */
   isLand(x, z) { return landAt(x, z, this.raster, RBIT.WATER, this.landPolys, this.pierPolys); }
 
-  /** Nested ground lattice: groundCell (5 m) over the detailed district, 2x over the filler ring, 4x to the horizon. */
+  /** Nested ground lattice: 5 m over the detailed district, 10 m over the filler ring, 20 m to the horizon. */
   _buildSurface() {
     const b = this.bounds, OB = this.outerBox;
     const cx = (b.minX + b.maxX) / 2, cz = (b.minZ + b.maxZ) / 2;
     const R1 = Math.max(b.maxX - b.minX, b.maxZ - b.minZ) / 2 + 1000 + 250;
     const levels = this.terrain.ready
       ? [
-        { minX: b.minX - 60, minZ: b.minZ - 60, maxX: b.maxX + 60, maxZ: b.maxZ + 60, cell: this.groundCell },
-        { minX: cx - R1, minZ: cz - R1, maxX: cx + R1, maxZ: cz + R1, cell: 2 * this.groundCell },
-        { minX: OB.minX - 20, minZ: OB.minZ - 20, maxX: OB.maxX + 20, maxZ: OB.maxZ + 20, cell: 4 * this.groundCell },
+        { minX: b.minX - 60, minZ: b.minZ - 60, maxX: b.maxX + 60, maxZ: b.maxZ + 60, cell: 5 },
+        { minX: cx - R1, minZ: cz - R1, maxX: cx + R1, maxZ: cz + R1, cell: 10 },
+        { minX: OB.minX - 20, minZ: OB.minZ - 20, maxX: OB.maxX + 20, maxZ: OB.maxZ + 20, cell: 20 },
       ]
       : [{ minX: Math.min(OB.minX, -7000), minZ: Math.min(OB.minZ, -7000), maxX: Math.max(OB.maxX, 7000), maxZ: Math.max(OB.maxZ, 7000), cell: 500 }];
     // land never dips to the water plane: >= 0 m above sea level (0.6 m above the default water level)
