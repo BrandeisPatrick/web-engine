@@ -8,7 +8,7 @@
 //     not a same-name way, not a way it shares a node with, not within 30 m of a grounded end's ramp foot: the street
 //     a ramp lands on, or a track that flat ground cannot clear there),
 //   - a tree stands in a deck (a trunk within 1 m of a deck less than 15 m over the ground), or a deck in the air
-//     passes over a building taller than its underside (outside the ramp feet).
+//     passes over a building (up to BRIDGE.lowRoof tall) taller than its underside (outside the ramp feet).
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { MapWorld, RBIT } from '@vibe/engine/world';
@@ -83,11 +83,12 @@ for (const [city, prep] of Object.entries(CITIES)) {
         if (exempt(k / n)) continue;
         net.footStreets.forEachNear(x, z, 0, (sg, t, lat) => { if (Math.abs(lat) <= sg.hw && !(nm && sg.road.r.n === nm)) under = true; });
         for (const r of rails) for (let j = 0; j + 1 < r.p.length && !under; j++) if (segDist(x, z, r.p[j], r.p[j + 1]) <= 2.5) under = true;
-        if (net.roofAt(x, z) > 0) under = true;
+        const roof = net.roofAt(x, z);
+        if (roof > 0 && roof <= BRIDGE.lowRoof) under = true;
       }
       if (up(R, i) && !exempt(0) && world.raster && (world.raster.get(a[0], a[1]) & RBIT.BUILDING)) {
         const bh = Math.max(0, ...houses.filter((q) => a[0] >= q.x0 && a[0] <= q.x1 && a[1] >= q.z0 && a[1] <= q.z1 && inside(a, q.p)).map((q) => q.h));
-        if (bh > R.hs[i] - depth(R)) bad.building.push(`${nm || R.st.cls} at ${at(a)} (${bh.toFixed(1)} m building under a ${(R.hs[i] - depth(R)).toFixed(1)} m underside)`);
+        if (bh <= BRIDGE.lowRoof && bh > R.hs[i] - depth(R)) bad.building.push(`${nm || R.st.cls} at ${at(a)} (${bh.toFixed(1)} m building under a ${(R.hs[i] - depth(R)).toFixed(1)} m underside)`);
       }
     }
     const nk = (p) => net.alias.get(key(p)) || key(p); // a ramp's gore vertices are the main road's nodes

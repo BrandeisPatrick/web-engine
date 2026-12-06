@@ -1351,7 +1351,7 @@ export class RoadNetwork {
     // depth. Deck nodes get that lower bound, propagated at the grade; samples within 30 m of the piece's own
     // grounded end (the ramp merging into that street; measured from the end of its ramp-foot zone, which is part
     // of the street; on flat ground a track there cannot be cleared either) and over the deck's own ground
-    // continuation are exempt. A building the map puts under a deck is cleared by BRIDGE.clear.roof. Footpaths do not lift a deck. A deck
+    // continuation are exempt. A low building the map puts under a deck is cleared by BRIDGE.clear.roof. Footpaths do not lift a deck. A deck
     // on a lower layer is passed over like a street, at its solved height (a second pass, below).
     const clear = new Float64Array(N).fill(-Infinity);
     const rails = this.railHash(), decks = new SegmentHash(32);
@@ -1363,7 +1363,7 @@ export class RoadNetwork {
         decks.forEachNear(x, z, 0, (sg, t, lat) => { if (Math.abs(lat) <= sg.hw && sg.ly < ly && !sg.road.dn.some((d) => R.dnSet.has(d))) need = Math.max(need, sg.ha + (sg.hb - sg.ha) * t + CL.road); });
         rails.forEachNear(x, z, 0, (sg, t, lat) => { if (Math.abs(lat) <= sg.hw) need = Math.max(need, this.gh(x, z) + CL.rail); });
         const roof = this.roofAt(x, z);
-        if (roof > 0) need = Math.max(need, this.gh(x, z) + roof + CL.roof);
+        if (roof > 0 && roof <= BRIDGE.lowRoof) need = Math.max(need, this.gh(x, z) + roof + CL.roof);
       }
       return need + (/^(motorway|trunk)/.test(R.st.cls) ? DEPTH.freeway : DEPTH.other);
     };
