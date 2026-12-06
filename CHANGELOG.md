@@ -8,8 +8,11 @@
   tracks and buildings; no tree or lamp stands in a deck; service ramps inside buildings are not built.
   `RoadNetwork` takes `buildings`; `BRIDGE` gains `clear.roof` (0.5 m) and `lowRoof` (12 m: a taller footprint under a
   deck is the map's overlap, not something to climb). New `test/world-bridges.mjs` checks every baked city. Pinned
-  counts in `test/world-build.mjs`: colliders 7986 to 8275, trees 1202 to 1546 (after the road widths) (the tree stream shifts once a tree
-  under a deck is dropped).
+  counts in `test/world-build.mjs`: colliders 7986 to 8275, trees 1202 to 1546 (the tree stream shifts once a tree
+  under a deck is dropped). A deck between two things it passes over does not sag: along pieces joined end to end it
+  comes down at no more than the grade and stays level where it cannot touch down (the Gulch viaducts dipped to the
+  ground between the tracks); a street or track under a deck gets a deck vertex at each edge, so the climb starts there.
+  `test/world-bridges.mjs` also fails on a sag and prints, without failing, the decks steeper than the grade.
 - Every road in the four cities follows the world standard (`src/world/standard.js`, docs/WORLD_STANDARD.md):
   `roadStyle` reads lane widths, default lane counts, shoulders, parking lanes and sidewalks from it (its own table
   and guesses are gone). A one-lane freeway ramp is 8.2 m paved (a 4.6 m lane, 1.2 m and 2.4 m shoulders; was 3.7 m),

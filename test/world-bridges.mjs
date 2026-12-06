@@ -7,6 +7,7 @@
 //   - a deck is lower than its clear height (BRIDGE.clear) plus its depth over what it crosses (centre lines crossing;
 //     not a same-name way, not a way it shares a node with, not within 30 m of a grounded end's ramp foot: the street
 //     a ramp lands on, or a track that flat ground cannot clear there),
+//   - a deck sags: a node lower than the deck coming down at the grade from its high points on both sides,
 //   - a tree stands in a deck (a trunk within 1 m of a deck less than 15 m over the ground), or a deck in the air
 //     passes over a building (up to BRIDGE.lowRoof tall) taller than its underside (outside the ramp feet).
 import fs from 'node:fs';
@@ -41,7 +42,7 @@ for (const [city, prep] of Object.entries(CITIES)) {
   const up = (R, i) => R.hs[i] - R.hg[i] > 0.5;
   const rails = (net.railIn || []).filter((r) => r && !r.e && !r.b && r.p && r.p.length > 1);
   const nodesOf = new Map(B.map((R) => [R, new Set(R.dpts.map(key))]));
-  const bad = { nothing: [], low: [], tree: [], building: [] };
+  const bad = { nothing: [], low: [], tree: [], building: [], sag: [] }, steep = [];
   const houses = (world.data || map).buildings.filter((q) => q && q.p && q.p.length > 2).map((q) => ({ p: q.p, h: q.h || 0, x0: Math.min(...q.p.map((v) => v[0])), x1: Math.max(...q.p.map((v) => v[0])), z0: Math.min(...q.p.map((v) => v[1])), z1: Math.max(...q.p.map((v) => v[1])) }));
   for (const R of B) {
     const P = R.dpts, own = nodesOf.get(R), nm = R.r.n || '', L = R.pp0.L, ly = R.r.ly || 1;
@@ -91,6 +92,17 @@ for (const [city, prep] of Object.entries(CITIES)) {
         if (bh <= BRIDGE.lowRoof && bh > R.hs[i] - depth(R)) bad.building.push(`${nm || R.st.cls} at ${at(a)} (${bh.toFixed(1)} m building under a ${(R.hs[i] - depth(R)).toFixed(1)} m underside)`);
       }
     }
+    // sag: a node lower than a deck coming down at the grade from the high points on both sides of it (standard 2.4)
+    for (let k = 1; k + 1 < P.length; k++) {
+      let l = -Infinity, r = -Infinity;
+      for (let j = 0; j < k; j++) l = Math.max(l, R.hs[j] - BRIDGE.grade * (R.ds[k] - R.ds[j]));
+      for (let j = k + 1; j < P.length; j++) r = Math.max(r, R.hs[j] - BRIDGE.grade * (R.ds[j] - R.ds[k]));
+      if (Math.min(l, r) > R.hs[k] + 0.3) { bad.sag.push(`${nm || R.st.cls} at ${at(P[k])} (${R.hs[k].toFixed(1)} m between ${l.toFixed(1)} and ${r.toFixed(1)})`); break; }
+    }
+    // steeper than the grade: printed, not judged (where the map puts a crossing closer to a ramp foot than the climb needs)
+    let worst = 0, wi = 0;
+    for (let i = 0; i + 1 < P.length; i++) { const ds = R.ds[i + 1] - R.ds[i], g = ds > 0.5 && !(R.dzone[i] && R.dzone[i + 1]) ? Math.abs(R.hs[i + 1] - R.hs[i]) / ds : 0; if (g > worst) { worst = g; wi = i; } }
+    if (worst > BRIDGE.grade + 0.002) steep.push(`${nm || R.st.cls} at ${at(P[wi])} ${(worst * 100).toFixed(0)} %`);
     const nk = (p) => net.alias.get(key(p)) || key(p); // a ramp's gore vertices are the main road's nodes
     const joined = (i) => up(R, i) && B.some((Q) => Q !== R && Q.dpts.some((q, j) => nk(q) === nk(P[i]) && up(Q, j)));
     if (!under && !R.wet && R.hs.some((h, i) => up(R, i)) && !P.some((p, i) => joined(i))) bad.nothing.push(`${nm || R.st.cls} at ${at(P[0])} (${L.toFixed(0)} m, top ${Math.max(...R.hs.map((h, i) => h - R.hg[i])).toFixed(1)} m)`);
@@ -108,6 +120,8 @@ for (const [city, prep] of Object.entries(CITIES)) {
   check(`${city}: decks under their clear height over what they cross`, bad.low.length, show(bad.low));
   check(`${city}: trees standing in a deck`, bad.tree.length, show(bad.tree));
   check(`${city}: decks in the air through a building`, bad.building.length, show(bad.building));
+  check(`${city}: decks that sag between what they pass over`, bad.sag.length, show(bad.sag));
+  out(`      ${city}: ${steep.length} decks steeper than ${BRIDGE.grade * 100} % (the map's crossings near a ramp foot; not judged): ${steep.join('; ')}`);
 }
 console.error(failures ? `\n${failures} bridge check(s) FAILED` : '\nAll bridge checks passed.');
 process.exit(failures ? 1 : 0);

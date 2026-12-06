@@ -374,9 +374,9 @@ function subdivide(pts, maxLen, flags) {
  * from the end; see RoadNetwork.footZone), with a vertex exactly where each zone ends. Keeps the input point
  * objects for the original vertices (R.dints matches them by identity). Returns { pts, flags, s } (s: arc length).
  */
-function subdivideDeck(pts, flags, pp, zone, fine = 4, coarse = 18) {
+function subdivideDeck(pts, flags, pp, zone, extra = [], fine = 4, coarse = 18) {
   const L = pp.L, za = Math.min(zone[0] || 0, L), zb = Math.min(zone[1] || 0, L);
-  const cuts = [];
+  const cuts = [...extra];
   if (za > 0 && za < L) cuts.push(za);
   if (zb > 0 && L - zb > 0 && Math.abs(L - zb - za) > 0.5) cuts.push(L - zb);
   const inZone = (s) => (za > 0 && s < za + 1e-6) || (zb > 0 && s > L - zb - 1e-6);
@@ -1245,6 +1245,25 @@ export class RoadNetwork {
     return h;
   }
 
+  /**
+   * Arc lengths along a bridge piece where a street, track or low roof under it begins and ends (0.5 to 1.5 m
+   * outside), so the deck has a vertex there: it is level over what it crosses and climbs from the edge, not from the
+   * vertex before (which could be 18 m back, a climb several times the grade near a ramp foot).
+   */
+  crossingCuts(R, rails) { // not on ramps (R.st.link): a vertex there broke the merge lanes (test/road-merges.mjs)
+    const nm = R.r.n || '', L = R.pp0.L, cuts = [];
+    for (let s = 0, was = false; s <= L; s += 1) {
+      const [x, z] = samplePolyline(R.pts, R.pp0, s);
+      let hit = false;
+      this.footStreets.forEachNear(x, z, 0, (sg, t, lat) => { if (Math.abs(lat) <= sg.hw && !(nm && sg.road.r.n === nm)) hit = true; });
+      if (!hit) rails.forEachNear(x, z, 0, (sg, t, lat) => { if (Math.abs(lat) <= sg.hw) hit = true; });
+      if (!hit) { const roof = this.roofAt(x, z); hit = roof > 0 && roof <= BRIDGE.lowRoof; }
+      if (s > 0 && hit !== was) cuts.push(hit ? s - 1.5 : s + 0.5);
+      was = hit;
+    }
+    return cuts.filter((c) => c > 0.5 && c < L - 0.5);
+  }
+
   /** Rail tracks a deck must clear (not street-running, not on a bridge themselves): SegmentHash, hw 2.5 m. */
   railHash() {
     const H = new SegmentHash(32);
@@ -1260,6 +1279,7 @@ export class RoadNetwork {
     this.heldDecks = [];
     const streets = this.footStreets; // ground carriageways (segHash is filled later, in the ribbon pass)
     const nodeIdx = new Map(), nodes = [];
+    const rails = this.railHash();
     const nodeOf = (p) => {
       const k = this.alias.get(key(p)) || key(p); // a ramp's gore vertices share the main road's deck height
       let i = nodeIdx.get(k);
@@ -1270,7 +1290,7 @@ export class RoadNetwork {
     for (const R of B) {
       // the deck is subdivided finely inside a ramp-foot zone (footZones), with a vertex exactly where the zone
       // ends, so the climb starts at the carriageway edge
-      const sd = subdivideDeck(R.pts, R.flags, R.pp0, R.zone);
+      const sd = subdivideDeck(R.pts, R.flags, R.pp0, R.zone, R.st.link ? [] : this.crossingCuts(R, rails));
       R.dpts = sd.pts; R.dflags = sd.flags; R.ds = sd.s;
       const L = R.pp0.L;
       R.dzone = R.ds.map((s) => (R.zone[0] > 0 && s <= R.zone[0] + 1e-6) || (R.zone[1] > 0 && s >= L - R.zone[1] - 1e-6));
@@ -1366,7 +1386,7 @@ export class RoadNetwork {
     // continuation are exempt. A low building the map puts under a deck is cleared by BRIDGE.clear.roof. Footpaths do not lift a deck. A deck
     // on a lower layer is passed over like a street, at its solved height (a second pass, below).
     const clear = new Float64Array(N).fill(-Infinity);
-    const rails = this.railHash(), decks = new SegmentHash(32);
+    const decks = new SegmentHash(32);
     const under = (R, x, z, s, exA, exB) => {
       const nm = R.r.n || '', ly = R.r.ly || 1;
       let need = -Infinity;
@@ -1460,18 +1480,50 @@ export class RoadNetwork {
       relaxUp(lo);
       for (let i = 0; i < N; i++) { if (lo[i] > h[i]) h[i] = lo[i]; if (fixed[i]) h[i] = pin[i]; }
     }
-    // a deck in the air between two things it passes over does not sag between them: fill each piece's dips that
-    // stay in the air up to the lower of the highest points on either side (never steeper than what it fills)
-    for (const R of B) {
-      const d = R.dn, n = d.length, up = (i) => h[d[i]] - nodes[d[i]].g > 0.25 && !fixed[d[i]];
-      for (let a = 0; a < n; a++) {
-        if (!up(a)) continue;
-        let b = a; while (b + 1 < n && up(b + 1)) b++;
-        const L = [], Rr = [];
-        for (let i = a, m = -Infinity; i <= b; i++) L[i] = m = Math.max(m, h[d[i]]);
-        for (let i = b, m = -Infinity; i >= a; i--) Rr[i] = m = Math.max(m, h[d[i]]);
-        for (let i = a; i <= b; i++) h[d[i]] = Math.max(h[d[i]], Math.min(L[i], Rr[i]));
-        a = b;
+    // a deck between two things it passes over does not sag between them (standard 2.4): along each chain of pieces
+    // joined end to end (at a node no third piece touches) it comes down from each high point at no more than the
+    // grade, so it touches down between them only where the gap is long enough, and stays level where it cannot;
+    // grounded and held nodes break a chain
+    const touch = new Map();
+    for (const R of B) for (const i of R.dnSet) touch.set(i, (touch.get(i) || 0) + 1);
+    const endAt = new Map();
+    for (const R of B) for (const i of [R.dn[0], R.dn[R.dn.length - 1]]) { const l = endAt.get(i); if (l) l.push(R); else endAt.set(i, [R]); }
+    const next = (R, i) => { const l = endAt.get(i); return touch.get(i) === 2 && l && l.length === 2 && l[0] !== l[1] ? (l[0] === R ? l[1] : l[0]) : null; };
+    const done = new Set(), chains = [];
+    for (const R0 of B) {
+      if (done.has(R0)) continue;
+      // walk back to the chain's first piece, then forward collecting its nodes in order
+      let R = R0, i = R.dn[0];
+      for (let Q; (Q = next(R, i)) && Q !== R0;) { i = Q.dn[0] === i ? Q.dn[Q.dn.length - 1] : Q.dn[0]; R = Q; }
+      const d = [];
+      for (let at = i; R && !done.has(R);) {
+        done.add(R);
+        const ns = R.dn[0] === at ? R.dn : [...R.dn].reverse();
+        d.push(...(d.length ? ns.slice(1) : ns));
+        at = ns[ns.length - 1]; R = next(R, at);
+      }
+      chains.push(d);
+    }
+    // a chain raised where it shares nodes with another (a ramp's gore on the main road) moves the other: again
+    for (let pass = 0, moved = true; pass < 4 && moved; pass++) {
+      moved = false;
+      for (const d of chains) {
+        const n = d.length, hard = (k) => nodes[d[k]].grounded || fixed[d[k]];
+        const len = (k) => { const a = nodes[d[k]].p, b = nodes[d[k + 1]].p; return Math.hypot(b[0] - a[0], b[1] - a[1]); };
+        const L = new Float64Array(n), Rr = new Float64Array(n);
+        for (let k = 0; k < n; k++) L[k] = k && !hard(k) ? Math.max(h[d[k]], L[k - 1] - grade * len(k - 1)) : h[d[k]];
+        for (let k = n - 1; k >= 0; k--) Rr[k] = k < n - 1 && !hard(k) ? Math.max(h[d[k]], Rr[k + 1] - grade * len(k)) : h[d[k]];
+        for (let k = 0; k < n; k++) if (!hard(k) && Math.min(L[k], Rr[k]) > h[d[k]] + 1e-6) { h[d[k]] = Math.min(L[k], Rr[k]); moved = true; }
+        // where it cannot touch down it stays level: each run in the air rises to the lower of its highest points
+        const up = (k) => !hard(k) && h[d[k]] - nodes[d[k]].g > 0.25;
+        for (let a = 0; a < n; a++) {
+          if (!up(a)) continue;
+          let b = a; while (b + 1 < n && up(b + 1)) b++;
+          for (let k = a, m = -Infinity; k <= b; k++) L[k] = m = Math.max(m, h[d[k]]);
+          for (let k = b, m = -Infinity; k >= a; k--) Rr[k] = m = Math.max(m, h[d[k]]);
+          for (let k = a; k <= b; k++) { const v = Math.min(L[k], Rr[k]); if (Math.abs(v - h[d[k]]) > 1e-6) { h[d[k]] = v; moved = true; } }
+          a = b;
+        }
       }
     }
     // dry run (prepare): the pieces that lie on the ground along their whole length, built as ordinary roads
