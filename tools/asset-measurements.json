@@ -277,6 +277,30 @@
   "skinned": 0,
   "points": 0
  },
+ "engine-loose-barrier": {
+  "triangles": 44,
+  "meshes": 1,
+  "instanced": 1,
+  "instances": 1,
+  "skinned": 0,
+  "points": 0
+ },
+ "engine-loose-cone": {
+  "triangles": 172,
+  "meshes": 1,
+  "instanced": 1,
+  "instances": 1,
+  "skinned": 0,
+  "points": 0
+ },
+ "engine-loose-drum": {
+  "triangles": 272,
+  "meshes": 1,
+  "instanced": 1,
+  "instances": 1,
+  "skinned": 0,
+  "points": 0
+ },
  "engine-park-corner": {
   "triangles": 11890,
   "meshes": 10,
@@ -728,14 +752,6 @@
  },
  "miami-prop-chair": {
   "triangles": 120,
-  "meshes": 1,
-  "instanced": 1,
-  "instances": 1,
-  "skinned": 0,
-  "points": 0
- },
- "miami-prop-cone": {
-  "triangles": 44,
   "meshes": 1,
   "instanced": 1,
   "instances": 1,

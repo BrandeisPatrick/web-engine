@@ -1,6 +1,16 @@
 # Changelog
 
 ## Unreleased
+- Objects the car knocks over are now an engine module, `LooseProps` (world), and Night NYC has road works. Traffic
+  cones, a channelizer `drum` (an orange barrel with reflective bands) and an empty plastic road `barrier` (2 m, 32 kg)
+  are made in code; a game adds its own types. They are box bodies on a main-thread `DynamicsWorld` that fall asleep
+  once settled, drawn through `PoseInterpolator` (Miami's props were drawn at whole steps and juddered), and `couple(car)`
+  resolves the car's hits (a cone costs the car about 0.05 m/s at 50 km/h, a barrier about eight times more).
+  `roadworks()` lays out a lane closure: a taper of cones, barriers along the lane, drums across the end. Miami's props
+  move onto it (its own types as extra types; its cones now show their white collars, which the old geometry never
+  had, and their spin is damped, so a hit cone no longer hops for over ten seconds). Night NYC closes 7th Avenue's
+  right-hand parking lane about 100 m ahead of the start, with a knock and a light rumble on a hit.
+  `test/loose-props.mjs`: hits, rest and sleep, determinism, reset, the closure's layout, no allocation per step.
 - A corner map in both city demos: framed, bottom-left (top-left on touch screens), turning with the car, with water,
   land, parks, building blocks and the roads by class (motorways and trunk roads widest and brightest, side streets
   thin), the traffic as small car blips, a north marker, and a view that widens with speed. One helper,

@@ -24,6 +24,10 @@ export { createCarVisual, carSpecFor } from './CarVisual.js';
 export { countryRoad, parkCorner, groundCover, paintedLines, COVER_MAX_SEGMENTS } from './Scenery.js';
 /** @typedef {import('./Scenery.js').SceneryResult} SceneryResult */
 /** @typedef {import('./Scenery.js').CoverPath} CoverPath */
+// light objects a car knocks over (cones, drums, barriers) and a road-works lane closure of them
+export { LooseProps, LOOSE_TYPES, roadworks } from './LooseProps.js';
+/** @typedef {import('./LooseProps.js').LooseType} LooseType */
+/** @typedef {import('./LooseProps.js').LooseSpot} LooseSpot */
 export { Traffic } from './Traffic.js';
 export { TrafficSim, TRAFFIC_TYPES, POSE_STRIDE, buildSignalInfos, playerInfoFrom, typeCounts } from './TrafficSim.js';
 export { buildTreeMeshes, bakeVegImpostors, IMP_VIEWS, impostorView } from './Vegetation.js';
