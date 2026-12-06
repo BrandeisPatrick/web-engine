@@ -3,9 +3,10 @@ cross-sections (no Blender calls: suv.py lofts them and places parts from them).
 
 The same scheme as saloon_shape.py and coupe_shape.py (read the saloon's header): a deck (bonnet, beltline, the top
 of the tailgate) under a tent (windscreen, roof, rear screen). What makes it a crossover is in the tables: a two-box
-body with a short high bonnet and an upright nose, a windscreen raked less than a car's, a long roof that drops a
-little to a small spoiler lip over an upright tailgate, a beltline that rises towards the back, a tall body side
-on a high sill (0.21 m clearance) and squared wheel arches (a superellipse, not a circle) with room above the tyres.
+body with a short, high, almost level bonnet behind a tall upright nose, a windscreen raked less than a car's, a
+long roof that stays high as far as the lip over the tailgate (suv_detail.py's spoiler carries it on past the lip),
+a beltline that rises towards the back, a tall body side on a high sill (0.21 m clearance) and squared wheel arches
+(a superellipse, not a circle) with room above the tyres.
 
 Blender frame: x to the car's right, y forward, z up; the origin on the ground at mid-wheelbase.
 Each section is ROWS points (x, z) from the bottom edge up to the roof centre:
@@ -29,7 +30,7 @@ Y_FA, Y_RA = WHEELBASE / 2, -WHEELBASE / 2             # axles
 Y_NOSE, Y_TAIL = Y_FA + OH_F, Y_RA - OH_R
 # the arch opening: a superellipse about the wheel centre, half length ARCH_W, height ARCH_H above the centre
 ARCH_W, ARCH_H, ARCH_N, ARCH_LEG = 0.465, 0.425, 2.6, 0.07
-FLARE, FLARE_W = 0.014, 0.10                           # arch lip: how far it stands out, how far it runs out
+FLARE, FLARE_W = 0.008, 0.10                           # arch lip: how far it stands out, how far it runs out
 
 # ---------------------------------------------------------------- profile tables: (y, value)
 Y_F_END, Y_R_END = 1.95, -2.20                         # where the loft ends and the nose / tail rings begin
@@ -37,46 +38,48 @@ Y_F_END, Y_R_END = 1.95, -2.20                         # where the loft ends and
 W_HALF = Curve([(1.95, 0.866), (1.70, 0.900), (1.345, 0.9155), (0.8, 0.9165), (0.0, 0.9155), (-0.8, 0.9165),
                 (-1.345, 0.9165), (-1.80, 0.908), (-2.20, 0.887)])
 # side view: shoulder crease, beltline (deck edge), deck centre, bottom edge
-Z_CREASE = Curve([(1.95, 0.865), (1.30, 0.910), (0.5, 0.940), (-0.5, 0.960), (-1.30, 0.985), (-2.20, 0.990)])
-DECK_E = Curve([(1.95, 0.965), (1.60, 0.997), (1.20, 1.030), (0.9, 1.050), (0.5, 1.065), (-0.5, 1.085),
-                (-1.2, 1.100), (-1.8, 1.110), (-2.20, 1.105)])
+Z_CREASE = Curve([(1.95, 0.935), (1.30, 0.958), (0.5, 0.975), (-0.5, 0.992), (-1.30, 1.012), (-2.20, 1.020)])
+DECK_E = Curve([(1.95, 1.043), (1.60, 1.060), (1.20, 1.080), (0.9, 1.096), (0.5, 1.108), (-0.5, 1.124),
+                (-1.2, 1.138), (-1.8, 1.148), (-2.20, 1.144)])
 # (beyond the loft's ends this is the centreline of the bonnet's leading edge and of the tailgate's top)
-DECK_C = Curve([(2.25, 0.925), (2.235, 0.945), (2.20, 0.963), (2.15, 0.975), (2.05, 0.988), (1.95, 0.998),
-                (1.60, 1.024), (1.20, 1.055), (0.9, 1.070), (0.5, 1.080), (0.0, 1.090), (-1.5, 1.110),
-                (-2.1, 1.120), (-2.20, 1.115), (-2.26, 1.100), (-2.30, 1.080), (-2.325, 1.055), (-2.345, 1.020)])
+DECK_C = Curve([(2.262, 0.990), (2.246, 1.022), (2.226, 1.046), (2.202, 1.062), (2.174, 1.071), (2.12, 1.078),
+                (2.05, 1.082), (1.95, 1.086), (1.60, 1.100), (1.20, 1.116), (0.9, 1.128), (0.5, 1.136), (0.0, 1.140),
+                (-1.5, 1.152), (-2.1, 1.158), (-2.20, 1.154), (-2.24, 1.148), (-2.268, 1.132), (-2.285, 1.108),
+                (-2.296, 1.076)])
 Z_SILL = Curve([(1.95, 0.340), (1.75, 0.300), (1.50, 0.262), (1.0, 0.235), (-1.0, 0.235), (-1.60, 0.270),
                 (-2.20, 0.360)])
 BUMPER_TOP_R = 0.640                # the rear bumper's top edge on the body side
 TUCK = 0.040                                                                        # sill bottom edge tucked under
-BELT_IN = Curve([(1.95, 0.100), (0.6, 0.100), (-0.7, 0.105), (-1.6, 0.110), (-2.20, 0.110)])
-DOME = 0.016                        # bonnet crown between the ridges
+BELT_IN = Curve([(1.95, 0.062), (1.2, 0.068), (0.6, 0.084), (-0.7, 0.086), (-1.6, 0.090), (-2.20, 0.092)])
+DOME = 0.010                        # bonnet crown between the ridges
 # greenhouse ("tent"): centreline (windscreen, roof, rear screen) and the roof rail (top of the side glass).
-# The kink at -1.96 is the spoiler lip; behind it the rear screen drops almost upright to the tailgate.
-TENT_C = Curve([(2.6, 0.30), (1.20, 0.880), (1.00, 1.040), (0.80, 1.185), (0.55, 1.360), (0.35, 1.490),
+# The kink at Y_LIP is the spoiler lip; behind it the rear screen drops steeply to the tailgate.
+TENT_C = Curve([(2.6, 0.30), (1.20, 0.925), (1.00, 1.080), (0.80, 1.212), (0.55, 1.372), (0.35, 1.495),
                 (0.18, 1.585), (0.05, 1.635), (-0.20, 1.671), (-0.60, 1.688), (-1.10, 1.683), (-1.60, 1.668),
-                (-1.85, 1.658), (-1.95, 1.654), (-1.985, 1.650), (-2.01, 1.600), (-2.06, 1.480), (-2.14, 1.280), (-2.20, 1.100),
+                (-1.85, 1.658), (-1.95, 1.654), (-1.985, 1.650), (-2.01, 1.600), (-2.06, 1.485), (-2.14, 1.295), (-2.20, 1.145),
                 (-2.5, 0.50)])
-TENT_RO = Curve([(2.6, 0.25), (1.10, 0.930), (0.85, 1.110), (0.55, 1.300), (0.30, 1.455), (0.10, 1.545),
-                 (-0.10, 1.573), (-0.60, 1.583), (-1.20, 1.578), (-1.60, 1.568), (-1.85, 1.552), (-1.98, 1.510),
-                 (-2.06, 1.380), (-2.14, 1.200), (-2.20, 1.050), (-2.5, 0.60)])
+TENT_RO = Curve([(2.6, 0.25), (1.10, 0.965), (0.85, 1.135), (0.55, 1.315), (0.30, 1.460), (0.10, 1.545),
+                 (-0.10, 1.573), (-0.60, 1.583), (-1.20, 1.578), (-1.60, 1.570), (-1.85, 1.562), (-1.985, 1.554),
+                 (-2.01, 1.510), (-2.06, 1.400), (-2.14, 1.225), (-2.20, 1.090), (-2.5, 0.60)])
 # plan x of that rail; ahead of the cowl the same row is the bonnet ridge, behind the tailgate the deck shoulder
-X_RO = Curve([(1.95, 0.560), (1.40, 0.600), (1.00, 0.640), (0.70, 0.685), (0.30, 0.695), (-0.6, 0.690),
-              (-1.5, 0.685), (-1.95, 0.672), (-2.20, 0.650)])
+X_RO = Curve([(1.95, 0.600), (1.40, 0.655), (1.00, 0.690), (0.70, 0.705), (0.30, 0.712), (-0.6, 0.712),
+              (-1.5, 0.708), (-1.95, 0.700), (-2.20, 0.690)])
 # the pillar band between the top of the side glass and the edge of the roof / screens: rise and inboard run
-RAIL_RISE = Curve([(0.6, 0.040), (0.0, 0.045), (-1.6, 0.045), (-2.0, 0.050)])
-RAIL_IN = Curve([(0.6, 0.050), (0.0, 0.055), (-1.6, 0.060), (-2.0, 0.080)])
+RAIL_RISE = Curve([(0.6, 0.040), (0.0, 0.045), (-1.6, 0.045), (-2.0, 0.045)])
+RAIL_IN = Curve([(0.6, 0.050), (0.0, 0.055), (-1.6, 0.056), (-2.0, 0.056)])
 VALLEY = 0.012                      # fillet where the screens meet the bonnet and the tailgate
 GLASS_BOW = 0.012                   # side glass curvature
 
 # nose and tail: per row, the height at which it lands on the centreline and how far it reaches beyond the
 # loft's end. Rows from the belt up land on the bonnet / tailgate centreline (DECK_C gives their height).
 # The nose is upright: the face reaches almost as far at the chin as at the bonnet's leading edge.
-NOSE_FACE = [(0.330, 0.244), (0.360, 0.272), (0.420, 0.296), (0.500, 0.308), (0.580, 0.314), (0.660, 0.316),
-             (0.735, 0.316), (0.800, 0.314), (0.855, 0.309), (0.900, 0.296)]
-NOSE_TOP = [0.284, 0.267, 0.245, 0.220, 0.190, 0.160, 0.130, 0.100]
+NOSE_FACE = [(0.330, 0.244), (0.362, 0.274), (0.425, 0.300), (0.510, 0.311), (0.600, 0.315), (0.700, 0.316),
+             (0.815, 0.315), (0.905, 0.313), (0.965, 0.310), (1.018, 0.298)]
+NOSE_TOP = [0.276, 0.252, 0.224, 0.196, 0.168, 0.140, 0.112, 0.084]
+# the tail leans forward above the bumper: the tailgate's top is a short shelf under the rear screen
 TAIL_FACE = [(0.370, 0.100), (0.400, 0.118), (0.460, 0.128), (0.550, 0.133), (0.640, 0.135), (0.730, 0.135),
-             (0.820, 0.135), (0.900, 0.134), (0.960, 0.131), (1.010, 0.128)]
-TAIL_TOP = [0.125, 0.120, 0.110, 0.095, 0.080, 0.060, 0.040, 0.020]
+             (0.820, 0.134), (0.910, 0.128), (0.990, 0.118), (1.045, 0.107)]
+TAIL_TOP = [0.096, 0.084, 0.070, 0.058, 0.046, 0.034, 0.022, 0.010]
 SUPER_F, SUPER_R = 3.5, 3.4        # superellipse exponents of the nose / tail corners in plan (2 = round)
 END_STEPS = 5
 END_EASE = 1.5                      # > 1 puts the end rings closer together towards the centre plane

@@ -2,26 +2,30 @@
 
   blender -b --factory-startup -P tools/blender/cars/suv.py -- --out tools/blender/out/suv
       [--no-render] [--views front34,side,nose] [--no-export] [--beauty | --beauty-draft]
+      (views: the five defaults, the kit's close-ups, and close_views(): nose, tail, lamp, taillamp, mirror, spoiler, under)
 
 Writes suv.blend, suv_<view>.png previews (EEVEE), suv.glb and stats.json, then checks the glb against the car
-contract (tools/blender/README.md). The base model, built the way the coupe is (read saloon.py's header):
+contract (tools/blender/README.md). Built the way the saloon is (read saloon.py's header):
 
   1. build_body_shell(): one half shell lofted from suv_shape.section(y), closed at nose and tail by end_ring(),
-     creased (shoulder, sill step, bonnet ridges, spoiler lip, tailgate top), mirrored, subdivided once, applied.
-  2. cut_panels(): outlines cut into that skin with lib/cut.py: windscreen and rear screen with a frit border; side
-     glass (front door, rear door, the kicked-up quarter window) with black B and C pillar bars; placeholder lamps
-     (headlamps and tail lamps wrapping the corners, signals in the bumpers); the upper grille; the unpainted
-     cladding (Trim Black) round the arches, along the sills and across both lower bumpers. Glass and lamps are
-     split off as their own objects. No shut lines yet.
-  3. build_parts(): plates, floor, a dark cabin block; the wheels come from lib/wheel.py (SUV_WHEEL: ALLOY_19 grown
-     to the 0.36 m tyre).
+     creased (shoulder, sill step, bonnet ridges and leading edge, spoiler lip, D-pillar edge, tailgate top),
+     mirrored, subdivided once, applied. The lip round the open bottom edge is cladding from the start.
+  2. cut_panels(): outlines cut into that skin with lib/cut.py. Glass with a frit border, the side glass with gloss
+     black pillar bars and a bright belt strip, lamp covers, the grille's frame and the openings suv_detail.py fills.
+     Shut lines (bonnet, four doors, tailgate, bumpers, fuel flap, glass edges) become V grooves. The unpainted
+     cladding (round the arches, along the sills, across both lower bumpers) is then lifted off the skin
+     (raise_cladding): a part with an edge, thicker at the arch lips.
+  3. suv_detail.py: lamp units, grille, intakes, fog lamps, skid plates, plates, spoiler, roof rails, mirrors,
+     handles, wipers, underside, cabin. The wheels come from lib/wheel.py (SUV_WHEEL: ALLOY_19 on a taller tyre).
 
 Outlines that wrap a corner are guide points dropped onto the skin: ('f', x, z) front view, ('r', x, z) rear
-view, ('s', y, z) side view, ('t', x, y) top view; guides() turns them into the coordinates of the cutting view.
+view, ('s', y, z) side view, ('t', x, y) top view; suv_detail.guides() turns them into the cutting view's
+coordinates.
 
 Blender frame: x to the car's right, y forward, z up; the origin on the ground at mid-wheelbase. The glTF
 export turns this into +Y up with the car facing -Z.
 """
+import math
 import os
 import sys
 
@@ -35,6 +39,8 @@ from lib.loft import grid_mesh, lerp, smoothstep  # noqa: E402
 from lib import studio, export, cut, kit, wheel  # noqa: E402
 from lib.cut import View  # noqa: E402
 from lib.kit import M  # noqa: E402
+import suv_detail as detail  # noqa: E402
+from suv_detail import fillet_open, guides  # noqa: E402
 
 from suv_shape import *  # noqa: E402,F401,F403
 
@@ -44,23 +50,28 @@ MAT_SPEC = {
     'Paint 1': dict(color=(0.30, 0.31, 0.33), metal=0.6, rough=0.28, coat=1.0),
     'Glass': dict(color=(0.02, 0.025, 0.03), rough=0.03, alpha=0.55),
     'Headlight': dict(color=(0.80, 0.83, 0.87), rough=0.08, emit=0.6),
+    'Headlight Lens': dict(color=(0.10, 0.13, 0.18), rough=0.03, coat=1.0, emit=0.12, emit_color=(0.8, 0.9, 1.0)),
     'Brakelight': dict(color=(0.60, 0.02, 0.02), rough=0.15, emit=0.5, emit_color=(1.0, 0.04, 0.02)),
     'Signallight': dict(color=(0.90, 0.45, 0.05), rough=0.15),
     'License': dict(color=(0.85, 0.85, 0.82), rough=0.4),
     'Trim Black': dict(color=(0.022, 0.022, 0.024), rough=0.62),
     'Gloss Black': dict(color=(0.008, 0.008, 0.010), rough=0.06, coat=1.0),
     'Chrome': dict(color=(0.82, 0.83, 0.85), metal=1.0, rough=0.12),
+    'Lens': dict(color=(0.03, 0.035, 0.04), rough=0.02, alpha=0.12),          # clear cover: no diffuse of its own
+    'Lens Red': dict(color=(0.38, 0.006, 0.006), rough=0.03, alpha=0.62),
+    'Reflector': dict(color=(0.42, 0.02, 0.02), rough=0.10),                  # red, never lit: reflectors, high brake strip
     'Tyre': dict(color=(0.025, 0.025, 0.025), rough=0.85),
-    'Rim': dict(color=(0.62, 0.63, 0.65), metal=1.0, rough=0.28),
+    'Rim': dict(color=(0.62, 0.63, 0.65), metal=1.0, rough=0.28),             # also roof rails and skid plates
     'Rim Dark': dict(color=(0.07, 0.07, 0.08), metal=0.8, rough=0.4),
     'Brake': dict(color=(0.28, 0.28, 0.29), metal=1.0, rough=0.45),
     'Caliper': dict(color=(0.12, 0.12, 0.13), rough=0.45),
     'Interior': dict(color=(0.035, 0.035, 0.04), rough=0.8),
+    'Leather': dict(color=(0.27, 0.25, 0.22), rough=0.6),                     # the seats: a light stone grey
     'Underbody': dict(color=(0.03, 0.03, 0.03), rough=0.9),
 }
-BODY_SLOTS = ('Paint 1', 'Trim Black', 'Gloss Black', 'Glass', 'Headlight', 'Brakelight', 'Signallight')
+BODY_SLOTS = ('Paint 1', 'Trim Black', 'Gloss Black', 'Chrome', 'Glass', 'Lens', 'Lens Red')
 SLOT = {n: i for i, n in enumerate(BODY_SLOTS)}
-SPLIT = (('Glass', 'glass'), ('Headlight', 'headlamps'), ('Brakelight', 'taillamps'), ('Signallight', 'signals'))
+CLAD = 'clad'                          # face attribute: 1 on the cladding
 
 
 # ---------------------------------------------------------------- wheels: the kit's alloy on a taller tyre
@@ -113,8 +124,12 @@ def build_body_shell():
             w = 0.8 * min(1.0, nose_k * 1.5) * min(1.0, tail_k * 1.5)       # the shoulder line
         elif r in (R_SILL, R_CATCH) and main:
             w = 0.6 * smoothstep(1.85, 1.10, abs(y))
-        elif r == R_RO and y > 1.05:
-            w = 0.7 * nose_k                                                # the bonnet's ridges
+        elif r == R_RO and y > 1.0:
+            w = 0.5 * nose_k * smoothstep(1.0, 1.35, y)                     # the bonnet's ridges, fading out before the cowl
+        elif r == R_BELT and y > 1.30:
+            w = 0.45                                                        # the wing tops and the bonnet's leading edge
+        elif r in (R_RO, R_RI) and s < lip:
+            w = 0.6                                                         # the D-pillar's edges beside the rear screen
         elif r == R_BELT and s < first_main:
             w = 0.6                                                         # the tailgate's top edge
         elif r in (6, 7) and s < first_main:
@@ -131,7 +146,7 @@ def build_body_shell():
     if top.normal.z < 0:
         bmesh.ops.reverse_faces(bm, faces=bm.faces[:])
         bm.normal_update()
-    # the open bottom edge (sills, arches, bumpers) turns inward: a lip with some thickness
+    # the open bottom edge (sills, arches, bumpers) turns inward: a lip with some thickness, part of the cladding
     edges = [e for e in bm.edges if e.is_boundary and not all(abs(v.co.x) < 1e-5 for v in e.verts)]
     off = {}
     for e in edges:
@@ -144,14 +159,17 @@ def build_body_shell():
                 n.normalize()
                 off[v] = -n * 0.035
     res = bmesh.ops.extrude_edge_only(bm, edges=edges)
-    for v in (g for g in res['geom'] if isinstance(g, bmesh.types.BMVert)):
-        for e in v.link_edges:
-            o = e.other_vert(v)
-            if o in off:
-                v.co = v.co + off[o]
-                if abs(o.co.x) < 1e-5:
-                    v.co.x = 0.0
-                break
+    for g in res['geom']:
+        if isinstance(g, bmesh.types.BMFace):
+            g.material_index = SLOT['Trim Black']
+        elif isinstance(g, bmesh.types.BMVert):
+            for e in g.link_edges:
+                o = e.other_vert(g)
+                if o in off:
+                    g.co = g.co + off[o]
+                    if abs(o.co.x) < 1e-5:
+                        g.co.x = 0.0
+                    break
     for f in bm.faces:
         f.smooth = True
     bm.normal_update()
@@ -179,19 +197,25 @@ def apply_modifiers(ob):
 
 # ---------------------------------------------------------------- outlines
 SIDE, TOP, REAR, FRONT = View.side(), View.top(), View.rear(), View.front()
-LAMP_F, LAMP_R = View.yaw(40, True), View.yaw(40, False)
-GUIDE_VIEW = {'f': FRONT, 'r': REAR, 's': SIDE, 't': TOP}
-Y_B, B_HALF = -0.085, 0.040            # the B pillar's black bar: y, half width
-Y_C, C_HALF, C_LEAN = -1.035, 0.014, 0.05   # the bar between rear door glass and quarter window (leans back at the top)
+LAMP_F, LAMP_R = detail.LAMP_F, detail.LAMP_R
+_C45 = math.sqrt(0.5)
+GATE = View((1, 0, 0), (0, _C45, _C45), (0, -_C45, _C45), depth=1.9)     # from behind and above: roof, screen and tail at once
+Y_DOOR_F = 0.775                       # the front door's leading edge at the sill
+Y_B, B_HALF = -0.085, 0.045            # the B pillar's black bar: y, half width
+Y_C, C_HALF, C_LEAN = -1.035, 0.016, 0.05   # the bar between rear door glass and quarter window (leans back at the top)
 Y_QW_TOP, Y_QW_BOT = -1.52, -1.66      # the quarter window's trailing edge: at the rail, at the belt
-KICK = 0.065                           # how far the belt line kicks up under the quarter window
-Z_CLAD_F, Z_CLAD_S, Z_CLAD_R = 0.36, 0.40, 0.42    # the cladding's top: front bumper, sill, rear bumper
+KICK = 0.050                           # how far the belt line kicks up under the quarter window
+DLO_BAND = 0.014                       # the black band round the side glass
+Z_CLAD_F, Z_CLAD_FC = 0.445, 0.552     # the cladding's top on the front bumper: at the corners, round the lower intake
+Z_CLAD_S = 0.400                       # ... along the sills: the doors' bottom edge
+Z_CLAD_R, Z_CLAD_RC = 0.500, 0.552     # ... on the rear bumper: at the corners, across the middle
 CLAD_BAND = 0.055                      # the cladding round each arch
-
-
-def guides(skin, view, pts):
-    """Guide points (kind, a, b) dropped onto the skin and seen from `view`: (u, v) pairs."""
-    return [view.uv(skin.drop(GUIDE_VIEW[k], a, b)[0]) for k, a, b in pts]
+CLAD_LIP = 0.009                       # how much further than detail.CLAD_T the cladding stands off at the arch's edge
+Y_GATE = -1.900                        # the tailgate's hinge line across the roof
+X_GATE, Z_GATE = 0.705, 0.672          # the tailgate's side edge below the lamps; its bottom edge, the rear bumper's top
+X_BUMP = X_GATE - 0.09                 # where the bumper's top line leaves the tailgate's bottom edge (a vertex of both)
+HANDLES = (Y_B + 0.165, Y_C + 0.185)   # handle centres (y), front and rear door
+FUEL_FLAP = (-1.62, 0.915, 0.060)      # centre (y, z) and half size, right side only
 
 
 def _scan(ok, y, step):
@@ -206,6 +230,11 @@ def belt_z(y):
 
 def rail_z(y):
     return TENT_RO(y) - 0.008
+
+
+def c_bar_y(z):
+    """The centre of the bar between the rear door's glass and the quarter window at height z."""
+    return Y_C - C_LEAN * (z - 0.9) / 0.8
 
 
 def dlo_outline():
@@ -224,6 +253,12 @@ def dlo_outline():
         pts.append((y, rail_z(y)))
         rad.append(0.045 if k == 0 else 0.006 if k == n else 0)
     return cut.fillet(pts, rad, 3)
+
+
+def pillar_bars():
+    """The B pillar's bar and the leaning bar ahead of the quarter window, as side-view quads taller than the glass."""
+    c = [(c_bar_y(0.9) - C_HALF, 0.9), (c_bar_y(0.9) + C_HALF, 0.9), (c_bar_y(1.7) + C_HALF, 1.7), (c_bar_y(1.7) - C_HALF, 1.7)]
+    return [[(Y_B - B_HALF, 0.9), (Y_B + B_HALF, 0.9), (Y_B + B_HALF, 1.7), (Y_B - B_HALF, 1.7)], c]
 
 
 def screen_outline(edge=0.0):
@@ -256,10 +291,10 @@ def screen_outline(edge=0.0):
 
 
 def rear_screen_outline(edge=0.0):
-    """Half outline (rear view (x, z)) of the rear screen in the upright tailgate, under the spoiler lip."""
-    top = lambda x: tent_z(x, Y_LIP - 0.035) - 0.040 - edge
-    z0 = 1.150 + edge
-    x0, x1 = 0.540 - edge, 0.585 - edge                 # half width at the top / at the bottom
+    """Half outline (rear view (x, z)) of the rear screen in the upright tailgate, under the spoiler."""
+    top = lambda x: tent_z(x, Y_LIP - 0.035) - 0.045 - edge
+    z0 = 1.195 + edge
+    x0, x1 = 0.595 - edge, 0.612 - edge                 # half width at the top / at the bottom
     pts, rad = [(-0.02, top(0.0))], [0]
     for k in range(1, 7):
         x = x0 * k / 6
@@ -270,42 +305,91 @@ def rear_screen_outline(edge=0.0):
     return cut.fillet(pts, rad, 3)
 
 
-def headlamp_outline(skin):
-    """A slim lamp at the top of the nose's corner, under the bonnet edge, wrapping onto the wing (corner view)."""
-    g = [('f', 0.45, 0.890), ('f', 0.70, 0.908), ('s', 2.06, 0.905), ('s', 1.99, 0.892), ('s', 2.02, 0.850),
-         ('f', 0.74, 0.828), ('f', 0.47, 0.842)]
-    return cut.fillet(guides(skin, LAMP_F, g), [0.010, 0.02, 0.02, 0.01, 0.012, 0.02, 0.010], 3)
+def sunroof_half():
+    """The glass roof panel (top view, half, closed across the centre)."""
+    return cut.fillet([(-0.02, -0.06), (0.43, -0.06), (0.43, -0.80), (-0.02, -0.80)], [0, 0.07, 0.07, 0], 3)
 
 
-def grille_half():
-    """The upper grille between the lamps (front view), a plain rounded trapezoid closed across the centre."""
-    return cut.fillet([(-0.02, 0.835), (0.420, 0.835), (0.365, 0.580), (-0.02, 0.580)], [0, 0.03, 0.05, 0], 3)
+def bonnet_outline():
+    """The bonnet's shut line in the top view (half, open): rear edge ahead of the scuttle, side along the wing top,
+    leading edge just behind the nose's top edge. The first 8 points are the rear edge over the scuttle."""
+    back = lambda x: valley_y(x, True) + 0.050
+    pts = [(-0.02, back(0.0))] + [(0.58 * k / 6, back(0.58 * k / 6)) for k in range(7)]
+    side = lambda y: W_HALF(y) - BELT_IN(y) - 0.030
+    yc = back(0.58) - 0.015
+    pts += [(side(yc), yc)] + [(side(y), y) for y in (1.22, 1.46, 1.70, Y_F_END)]
+    x0, reach = side(Y_F_END), 0.262
+    for k in range(1, 9):
+        th = k / 8 * math.pi / 2
+        pts.append((x0 * math.cos(th) ** (2 / SUPER_F) if k < 8 else 0.0, Y_F_END + reach * math.sin(th) ** (2 / SUPER_F)))
+    pts.append((-0.02, pts[-1][1]))
+    return fillet_open(pts, {8: 0.05})
+
+
+def gate_line(skin):
+    """The tailgate's shut line (GATE view, half, open): across the roof ahead of the spoiler, down beside the rear
+    screen, through the tail lamp, round the lower corner and across above the bumper."""
+    g = [('t', 0.615 * k / 4, Y_GATE) for k in range(5)]
+    g += [('t', 0.652, Y_GATE - 0.045), ('r', 0.652, 1.50), ('r', 0.656, 1.30), ('r', 0.664, 1.205), ('r', X_GATE, 1.115),
+          ('r', X_GATE, Z_GATE + 0.055)]
+    g += [('r', x, Z_GATE) for x in (X_GATE - 0.05, X_BUMP, 0.47, 0.31, 0.155, 0.0)]
+    pts = guides(skin, GATE, g)
+    pts = [(-0.02, pts[0][1])] + pts + [(-0.02, pts[-1][1])]
+    return fillet_open(pts, {5: 0.03, 10: 0.03, 11: 0.025, 12: 0.03})
+
+
+def bumper_lines(skin):
+    """The bumpers' shut lines as (view, polyline): front bumper to wing (from the headlamp down to the arch's
+    cladding), rear bumper to quarter (round the corner at the tailgate's lower edge, then down to the arch)."""
+    band_f = arch_points(Y_FA, CLAD_BAND, 24)[5]
+    band_r = arch_points(Y_RA, CLAD_BAND, 24)[20]
+    wing = guides(skin, LAMP_F, [detail.HL[7], ('s', 2.035, 0.880), ('s', 1.92, 0.765), ('s', *band_f)])
+    return [(LAMP_F, wing),
+            (REAR, [(X_BUMP, Z_GATE), (0.98, Z_GATE)]),
+            (SIDE, [(Y_R_END - 0.20, Z_GATE), (-2.08, Z_GATE), (-1.94, 0.655), band_r])]
+
+
+def door_outlines():
+    """Shut lines in the side view: the front door's leading edge up to the front of the side glass, the cut between
+    the doors, and the rear door's trailing edge down the leaning bar and round the arch. The doors end at the
+    sill cladding's top."""
+    zb = Z_CLAD_S
+    yf = max(dlo_outline())[0]
+    tip = (yf - 0.004, belt_z(yf) - 0.010)               # just short of the side glass's front corner: no three-way joint
+    lead = [(Y_DOOR_F, zb)]
+    for k in range(7):
+        t = k / 6
+        lead.append((lerp(Y_DOOR_F, tip[0], t * t), (1 - t) ** 2 * 0.70 + 2 * t * (1 - t) * 0.96 + t * t * tip[1]))
+    mid = [(Y_B, zb), (Y_B, rail_z(Y_B) + 0.012)]
+    z_top = rail_z(Y_C - 0.04) + 0.012
+    trail = [(c_bar_y(z_top), z_top), (c_bar_y(0.90), 0.90), (Y_C + 0.004, 0.845)]
+    arch = [p for p in arch_points(Y_RA, CLAD_BAND + 0.024, 32) if p[0] > Y_C + 0.03]     # sill upwards
+    above = [p for p in arch if p[1] > zb]
+    below = arch[len(arch) - len(above) - 1]
+    foot = lerp(below[0], above[0][0], (zb - below[1]) / (above[0][1] - below[1]))
+    trail += above[::-1] + [(foot, zb)]
+    return lead, mid, fillet_open(trail, {2: 0.03})
+
+
+def handle_scoops():
+    """The recess behind each door handle, side view: rounded slots under the shoulder crease."""
+    out = []
+    for yc in HANDLES:
+        z = Z_CREASE(yc) - 0.058
+        out.append(cut.fillet([(yc - 0.105, z - 0.024), (yc + 0.105, z - 0.024), (yc + 0.105, z + 0.024),
+                               (yc - 0.105, z + 0.024)], 0.02, 2))
+    return out
 
 
 def front_clad_half():
-    """The lower bumper: cladding across the front with the lower intake rising from it."""
-    z = Z_CLAD_F
-    return cut.fillet([(-0.02, 0.535), (0.440, 0.535), (0.500, z), (1.00, z), (1.00, -0.1), (-0.02, -0.1)],
-                      [0, 0.04, 0.03, 0, 0, 0], 3)
-
-
-def front_signal_outline():
-    return cut.fillet([(0.62, 0.405), (0.79, 0.405), (0.79, 0.435), (0.62, 0.435)], 0.012, 2)
-
-
-def taillamp_outline(skin):
-    """A tail lamp along the tailgate's top corner, wrapping onto the rear quarter (corner view)."""
-    g = [('r', 0.40, 0.965), ('r', 0.79, 0.955), ('s', -2.17, 0.965), ('s', -2.13, 1.005), ('s', -2.15, 1.050),
-         ('r', 0.78, 1.048), ('r', 0.40, 1.028)]
-    return cut.fillet(guides(skin, LAMP_R, g), [0.010, 0.02, 0.02, 0.012, 0.015, 0.02, 0.010], 3)
+    """The lower front bumper (front view, half): cladding across the bottom, higher round the lower intake."""
+    return cut.fillet([(-0.02, Z_CLAD_FC), (0.47, Z_CLAD_FC), (0.56, Z_CLAD_F), (1.00, Z_CLAD_F), (1.00, -0.1), (-0.02, -0.1)],
+                      [0, 0.03, 0.03, 0, 0, 0], 3)
 
 
 def rear_clad_half():
-    return [(-0.02, Z_CLAD_R), (1.00, Z_CLAD_R), (1.00, -0.1), (-0.02, -0.1)]
-
-
-def rear_signal_outline():
-    return cut.fillet([(0.60, 0.455), (0.80, 0.455), (0.80, 0.480), (0.60, 0.480)], 0.010, 2)
+    return cut.fillet([(-0.02, Z_CLAD_RC), (0.50, Z_CLAD_RC), (0.58, Z_CLAD_R), (1.00, Z_CLAD_R), (1.00, -0.1), (-0.02, -0.1)],
+                      [0, 0.03, 0.03, 0, 0, 0], 3)
 
 
 def side_clad_outline():
@@ -319,83 +403,150 @@ def side_clad_outline():
     return pts
 
 
+# ---------------------------------------------------------------- panel gaps, glass, trim and cladding
+def raise_cladding(bm, c, clad):
+    """The cladding becomes a part of its own: its faces move off the skin along their normals (further at the arch
+    lips), with a wall all round where it meets the paint."""
+    faces = [f for f in bm.faces if f[clad]]
+    geom = faces + list({e for f in faces for e in f.edges}) + list({v for f in faces for v in f.verts})
+    res = bmesh.ops.extrude_face_region(bm, geom=geom)   # (edges in geom: the faces underneath are removed)
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
+    new = {g for g in res['geom'] if isinstance(g, bmesh.types.BMVert) and g.is_valid}
+    walls = {f for v in new for f in v.link_faces if not all(w in new for w in f.verts)}
+    bm.normal_update()
+    move = {}
+    for v in new:
+        lip = 0.0
+        for ya in (Y_FA, Y_RA):
+            dy, dz = abs(v.co.y - ya) / ARCH_W, max(0.0, v.co.z - TYRE_R) / ARCH_H
+            rho = (dy ** ARCH_N + dz ** ARCH_N) ** (1 / ARCH_N)
+            lip = max(lip, smoothstep(CLAD_BAND, 0.0, (rho - 1) * ARCH_H))
+        nrm = sum((f.normal * f.calc_area() for f in v.link_faces if f not in walls), Vector()).normalized()
+        move[v] = nrm * (detail.CLAD_T + CLAD_LIP * lip * smoothstep(0.5, 0.8, abs(v.co.x)))
+    for v, d in move.items():
+        if abs(v.co.x) < 1e-5:
+            d.x = 0.0
+        v.co += d
+    for f in walls:
+        f.material_index = SLOT['Trim Black']
+        f[c.layer] = 1                                   # keeps its own normal (as a groove's faces do)
+        for e in f.edges:
+            if any(g not in walls for g in e.link_faces):
+                e.smooth = False
+
+
 def cut_panels(shell, skin):
-    """Cut every outline into the right half of the skin, mirror it, and split glass and lamps off."""
+    """Cut every outline into the skin (on the right half, then mirrored), paint the areas, groove the gaps, lift
+    the cladding and split the glass and the lamp covers off. Returns those objects."""
     me = shell.data
     bm = bmesh.new()
     bm.from_mesh(me)
     bm.normal_update()
+    clad = bm.faces.layers.int.new(CLAD)
     c = cut.Cutter(bm)
     bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.calc_center_median().x < 0], context='FACES')
+    for f in bm.faces:                                   # the lip round the bottom edge: cladding, flat under its fold
+        f[clad] = f[c.layer] = int(f.material_index == SLOT['Trim Black'])
+    for e in bm.edges:
+        if len({f[clad] for f in e.link_faces}) == 2:
+            e.smooth = False
 
-    def paint(view, outline, slot, only=None):
-        c.cut(view, outline, closed=True)
-        for f in c.inside(view, outline):
+    def paint(faces, slot, only=None):
+        for f in faces:
             if only is None or f.material_index == SLOT[only]:
                 f.material_index = SLOT[slot]
 
-    paint(TOP, screen_outline(), 'Gloss Black')          # screens: frit border, glass
-    paint(TOP, screen_outline(0.03), 'Glass')
-    paint(REAR, rear_screen_outline(), 'Gloss Black')
-    paint(REAR, rear_screen_outline(0.03), 'Glass')
-    dlo = dlo_outline()                                  # side glass: trim band, glass, the pillar bars
-    paint(SIDE, dlo, 'Trim Black')
-    paint(SIDE, cut.offset(dlo, 0.012), 'Glass')
-    b_bar = [(Y_B - B_HALF, 0.9), (Y_B + B_HALF, 0.9), (Y_B + B_HALF, 1.7), (Y_B - B_HALF, 1.7)]
-    paint(SIDE, b_bar, 'Trim Black', only='Glass')
-    c_bar = [(Y_C - C_HALF, 0.9), (Y_C + C_HALF, 0.9), (Y_C + C_HALF - C_LEAN, 1.7), (Y_C - C_HALF - C_LEAN, 1.7)]
-    paint(SIDE, c_bar, 'Trim Black', only='Glass')
-    paint(FRONT, grille_half(), 'Gloss Black')
-    paint(LAMP_F, headlamp_outline(skin), 'Headlight')
-    paint(FRONT, front_clad_half(), 'Trim Black')
-    paint(FRONT, front_signal_outline(), 'Signallight')
-    paint(LAMP_R, taillamp_outline(skin), 'Brakelight')
-    paint(REAR, rear_clad_half(), 'Trim Black')
-    paint(REAR, rear_signal_outline(), 'Signallight')
-    paint(SIDE, side_clad_outline(), 'Trim Black', only='Paint 1')
+    # ---- screens: frit border, glass; the glass roof panel
+    for view, outline in ((TOP, screen_outline), (REAR, rear_screen_outline)):
+        outer, inner = outline(), outline(0.03)
+        c.cut(view, outer, closed=True, gap=True)
+        c.cut(view, inner, closed=True)
+        paint(c.inside(view, outer), 'Gloss Black')
+        paint(c.inside(view, inner), 'Glass')
+    roof = sunroof_half()
+    c.cut(TOP, roof, closed=True, gap=True)
+    paint(c.inside(TOP, roof), 'Gloss Black')
+    # ---- bonnet and the scuttle panel between it and the glass
+    bonnet = bonnet_outline()
+    c.cut(TOP, bonnet, gap=True)
+    y_min = max(p[1] for p in screen_outline()) - 0.06
+    base = [p for p in screen_outline() if p[1] > y_min and p[0] >= 0]      # the glass base, corner to centre
+    rear_edge = bonnet[:8]
+    c.cut(TOP, [base[0], rear_edge[-1]])
+    paint(c.inside(TOP, [(-0.02, base[-1][1])] + base[::-1] + rear_edge[::-1]), 'Trim Black', only='Paint 1')
+    # ---- tailgate and bumpers
+    c.cut(GATE, gate_line(skin), gap=True)
+    for view, line in bumper_lines(skin):
+        c.cut(view, line, gap=True)
+    # ---- side glass: black band, glass, pillar bars, a bright strip along the belt
+    dlo = dlo_outline()
+    glass = cut.offset(dlo, DLO_BAND)
+    c.cut(SIDE, dlo, closed=True, gap=True)
+    c.cut(SIDE, glass, closed=True)
+    bars = pillar_bars()
+    for bar in bars:
+        for (y0, z0), (y1, z1) in ((bar[0], bar[3]), (bar[1], bar[2])):
+            at = lambda z: lerp(y0, y1, (z - z0) / (z1 - z0))
+            za = belt_z(at(1.1)) + 0.007
+            zr = rail_z(at(1.55)) - 0.007
+            c.cut(SIDE, [(at(za), za), (at(zr), zr)])                         # ends inside the band
+    band = set(c.inside(SIDE, dlo))
+    inner = set(c.inside(SIDE, glass))
+    paint(band, 'Gloss Black')
+    paint(inner, 'Glass')
+    for bar in bars:
+        paint([f for f in c.inside(SIDE, bar) if f in inner], 'Gloss Black')
+    for f in band - inner:
+        ctr = f.calc_center_median()
+        if ctr.z < belt_z(ctr.y) + DLO_BAND * 0.9 and ctr.y > Y_QW_BOT + 0.03:
+            f.material_index = SLOT['Chrome']
+    # ---- doors, handle recesses
+    for line in door_outlines():
+        c.cut(SIDE, line, gap=True)
+    for scoop in handle_scoops():
+        c.cut(SIDE, scoop, closed=True)
+        paint(c.inside(SIDE, scoop), 'Trim Black')
+    # ---- lamp covers, grille and intake openings, recesses (suv_detail.py builds what is behind them)
+    kill = []
+    for view, outline, frame, becomes in detail.openings(skin):
+        inner = outline
+        if frame:
+            c.cut(view, outline, closed=True, gap=True)
+            inner = cut.offset(outline, frame)
+            paint(c.inside(view, outline), 'Gloss Black')
+        c.cut(view, inner, closed=True, gap=becomes != 'hole')
+        faces = c.inside(view, inner)
+        if becomes == 'hole':
+            kill += faces
+        else:
+            paint(faces, becomes)
+    bmesh.ops.delete(bm, geom=list(set(kill)), context='FACES')
+    # ---- the unpainted cladding: lower bumpers, sills, arches
+    for view, outline in ((FRONT, front_clad_half()), (REAR, rear_clad_half()), (SIDE, side_clad_outline())):
+        c.cut(view, outline, closed=True)
+        for f in c.inside(view, outline):
+            if f.material_index == SLOT['Paint 1']:
+                f.material_index = SLOT['Trim Black']
+                f[clad] = 1
+    # ---- the other half, the fuel flap (right side only), the grooves, the cladding's thickness
     c.mirror()
-    split = []
-    for slot, name in SPLIT:
+    y, z, h = FUEL_FLAP
+    c.cut(SIDE, cut.fillet([(y - h, z - h), (y + h, z - h), (y + h, z + h), (y - h, z + h)], 0.022, 3), closed=True, gap=True)
+    c.groove(0.0028, 0.005, SLOT['Trim Black'])
+    raise_cladding(bm, c, clad)
+    clear = []
+    for slot, name in (('Glass', 'glass'), ('Lens', 'lens'), ('Lens Red', 'lens_red')):
         ob = cut.split_off(bm, [f for f in bm.faces if f.material_index == SLOT[slot]], f'{NAME}_{name}', M[slot])
-        if slot == 'Glass':
-            ob.visible_shadow = False
+        ob.visible_shadow = False
         c.keep_normals(ob.data)
-        split.append(ob)
+        clear.append(ob)
     bm.normal_update()
     bm.to_mesh(me)
     bm.free()
     for p in me.polygons:
         p.use_smooth = True
     c.keep_normals(me)
-    return split
-
-
-# ---------------------------------------------------------------- parts on and under the skin
-def plate(skin, view, zc, name, w=0.305, h=0.152, lift=0.006):
-    """A plate quad (US size) on the skin at height zc, UV 0..1 left to right as read from outside."""
-    p, _ = skin.drop(view, 0.0, zc, lift)
-    d = view.w
-    right = Vector((-1, 0, 0)) if d.y > 0 else Vector((1, 0, 0))    # the reader's right, seen from outside
-    up = Vector((0, 0, 1))
-    vs = [p - right * w / 2 - up * h / 2, p + right * w / 2 - up * h / 2, p + right * w / 2 + up * h / 2,
-          p - right * w / 2 + up * h / 2]
-    ob = kit.mesh(name, vs, [(0, 1, 2, 3)], M['License'], smooth=False)
-    uv = ob.data.uv_layers.new(name='UVMap')
-    for loop, t in zip(ob.data.loops, ((0, 0), (1, 0), (1, 1), (0, 1))):
-        uv.data[loop.index].uv = t
-    if ob.data.polygons[0].normal.dot(d) < 0:
-        ob.data.flip_normals()
-    return ob
-
-
-def build_parts(skin):
-    parts = [plate(skin, REAR, 0.700, NAME + '_plate_rear'), plate(skin, FRONT, 0.445, NAME + '_plate_front')]
-    parts.append(kit.box(NAME + '_floor', (-0.66, -1.70, CLEARANCE), (0.66, 1.62, CLEARANCE + 0.02),
-                         M['Underbody']))
-    # a dark block where the cabin will be, so the glass does not show the lamps through an empty shell
-    parts.append(kit.box(NAME + '_cabin', (-0.76, -2.05, 0.45), (0.76, 0.85, 1.02), M['Interior']))
-    parts.append(kit.box(NAME + '_boot', (-0.74, -2.15, 0.70), (0.74, -1.60, 1.10), M['Interior']))
-    return parts
+    return clear
 
 
 # ---------------------------------------------------------------- assemble, measure, export
@@ -433,7 +584,11 @@ def build():
     bpy.context.scene.collection.objects.link(root)
     shell = apply_modifiers(build_body_shell())
     skin = kit.Skin(shell)
-    parts = [shell] + cut_panels(shell, skin) + build_parts(skin)
+    parts = [shell] + cut_panels(shell, skin)
+    parts += detail.build_front(skin) + detail.build_rear(skin) + detail.build_roof(skin, Y_GATE)
+    parts += detail.build_exterior(skin, max(dlo_outline()), HANDLES, belt_z) + detail.build_underside()
+    parts += detail.build_cabin([(TOP, screen_outline(0.03), ()), (REAR, rear_screen_outline(0.03), ()),
+                                 (SIDE, cut.offset(dlo_outline(), DLO_BAND), pillar_bars())])
     wheels = [wheel.build_wheel(k, c, spec=SUV_WHEEL, caliper_at=a) for k, c, a in (
         ('WheelFrontL', (-TRACK / 2, Y_FA, TYRE_R), 165), ('WheelFrontR', (TRACK / 2, Y_FA, TYRE_R), 165),
         ('WheelRearL', (-TRACK / 2, Y_RA, TYRE_R), 15), ('WheelRearR', (TRACK / 2, Y_RA, TYRE_R), 15))]
@@ -441,6 +596,21 @@ def build():
         p.parent = root
     bpy.context.view_layer.update()
     return root, measure(root, wheels)
+
+
+def close_views():
+    """Close-ups framed on this car (camera, target, lens), merged into studio.CLOSE: the kit's nose, tail and lamp
+    cameras look at a saloon's lamps, 0.3 m lower."""
+    return {
+        'nose': ((-1.8, 4.3, 1.25), (0.15, 2.2, 0.72), 50),
+        'nose_low': ((-1.0, 4.5, 0.42), (0.15, 2.2, 0.62), 50),
+        'tail': ((-1.8, -4.5, 1.40), (0.15, -2.3, 0.88), 50),
+        'lamp': ((-1.5, 3.4, 1.25), (-0.62, 2.2, 0.98), 75),
+        'taillamp': ((-1.65, -3.6, 1.35), (-0.62, -2.25, 1.03), 75),
+        'mirror': ((-2.2, 1.9, 1.45), (-1.0, 0.72, 1.15), 85),
+        'spoiler': ((-1.9, -3.7, 2.0), (-0.3, -2.1, 1.45), 70),
+        'under': ((-0.8, -5.2, 0.35), (0.0, -2.0, 0.5), 55),
+    }
 
 
 def main():
@@ -467,6 +637,7 @@ def main():
     root, dims = build()
     print('dims', {k: round(v, 3) for k, v in dims.items()})
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out, NAME + '.blend'))
+    studio.CLOSE.update(close_views())
     if render:
         studio.render_previews(out, NAME, views=views)
     if do_export:
