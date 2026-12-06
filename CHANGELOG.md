@@ -10,11 +10,24 @@
   there too: a program no warm frame drew blocked its first frame in play. Main-thread time blocked on programs at load
   falls from 0.59 to 0.17-0.28 s (New York) and 0.86-0.90 to 0.44 s (Miami); Miami is ready about 0.45 s sooner (6.05
   to 5.6 s, three loads each), New York about as before (its warm-up waits on the GPU, not on shaders). The longest
-  frame of a played drive falls from 125-150 ms to 23-33 ms in both cities. New `states` option: functions that switch on a state play reaches (a
-  pass that comes on at speed) and return its undo, compiled in the dry frames too. Miami's motion blur uses it and is
-  now kept and toggled with `enabled` instead of removed and re-created at 22 m/s, which compiled its four programs
-  in play. `played-frame` now drives both cities (Miami past 22 m/s) and reports the longest frame, the frames over
+  frame of a played drive falls from 125-150 ms to 23-33 ms in both cities. New `states` option: functions that switch
+  on a state play reaches (a pass that comes on at speed) and return its undo, compiled in the dry frames too
+  (`GameShell.ready({ states })` passes them on). The city kit's motion blur uses it and is now kept and toggled with
+  `enabled` instead of removed and re-created at 22 m/s, which compiled its four programs in play. `played-frame` now drives both cities (Miami past 22 m/s) and reports the longest frame, the frames over
   50 ms and the top speed.
+- The city demos share one kit, `samples/shared/city-game.js`: `startCity(settings)` makes the shell, quality tiers,
+  engine, MapWorld, PostFX, car, input, chase camera, sound, loose props, edge wall, street names, the bench harness and
+  the page contract; a city is its settings (`main.js`, about 100 lines each, was 955 and 760) plus its look
+  (`dress.js`), bench views (`poses.js`) and HUD. `city-car.js` is the one place the player's car is made (an engine
+  car from `createCarVisual`, or a city's own through `create(game)`, as Miami's coupe); `city-lights.js` replaces
+  Night NYC's `lights.js` and Miami's `ExtraLights`. ENGINE.md "A city" says how to add one. Changes on the way:
+  Miami gets the game shell's start and pause cards (quality tiers there, no gear menu or timed help card), traffic
+  that brakes for the car, and R back on the nearest street off the Dune Road; Night NYC's bench setting
+  `lights.lamps` is `lights.mode`; `?memlog` is gone.
+  The Blender cars are one list, `samples/shared/fleet.js` (type, traffic share, player-car def): the kit loads them
+  before the world (`models`), the cities take their traffic shares and car defs from it (Miami: desktop only).
+  `GameShell.ready()` no longer waits up to 1.5 s for loop frames on a bench run, where the page holds the loop (both
+  cities' bench loads were 1.5 s longer for it).
 - Vans with liveries: three van bodies modelled in Blender (`van-cargo-high`, `van-cargo-low`, `van-shuttle`) and 27
   invented liveries (`Liveries.js`, world): couriers, parcel and grocery delivery, a plumber, an electrician, a florist,
   a bakery, a laundry, a locksmith, movers, airport, hotel, parking, campus and community shuttles, a rental van, a
@@ -55,6 +68,15 @@
   right lane; exits are taken only from the right lane. Fixed on the way: a car's pose jumped up to 1.6 m when it
   passed a zero-length connector (TrafficSim `_back`). `test/road-merges.mjs` on the synthetic freeway
   `test/fixtures/road-merges.json`; pictures with `node test/browser/road-merges.mjs` (`samples/dev/road-merges.html`).
+- Lit building windows flash less. A window a few pixels wide is all edge, so its hard glass, wall and reveal
+  edges flashed under TAA's jitter, standing still or moving. Window and blind edges, curtain-wall mullions, spandrels
+  and floor lines are now box-filtered over the pixel. The room's light is weighted by the glass's share of the pixel
+  (the facade data texture's alpha is now a glass mask, mip-mapped). Windows under a few pixels glow with their
+  building's mean instead of one room picked per pixel. Night NYC's own lit patterns, casts, curtains, shop fronts
+  and mirrored lamp highlights follow suit, and so do Miami's far facades and glass block. On nyc-night, window pixels
+  flash about 30 % less standing still (1.39 -> 1.08 mean second difference, 157 -> 106 flashes per 10 000) and
+  about 20 % less driving or at a distance, at +0.1 to +0.5 ms a frame on the desktop tier. `test/browser/flicker-move.mjs`
+  measures flicker along a moving camera path against a converged reference.
 - Objects the car knocks over are now an engine module, `LooseProps` (world), and Night NYC has road works. Traffic
   cones, a channelizer `drum` (an orange barrel with reflective bands) and an empty plastic road `barrier` (2 m, 32 kg)
   are made in code; a game adds its own types. They are box bodies on a main-thread `DynamicsWorld` that fall asleep

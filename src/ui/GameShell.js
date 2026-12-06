@@ -22,7 +22,8 @@
 //     InputMap all have it). A key that started the game re-enables them only once it is released (no jump on start).
 //   - engine: ready() runs engine.warmUp() under the loading bar, labelled 'Compiling shaders…' (core Engine,
 //     "Start-up": the first frames drawn at dt 0 and finished on the GPU, so the first live frame does not stall on a
-//     phone; ?bench=1 warms up as the demos' bench pages do, { systems: false, frames: 12 }), then engine.start(), and
+//     phone; ?bench=1 warms up as the demos' bench pages do, { systems: false, frames: 12 }; use({ states }) passes
+//     warmUp's `states` on), then engine.start(), and
 //     shows the card once the loop has drawn a frame. So a game ends boot() with `await shell.ready()` and does not call
 //     engine.start() itself (an engine already started is fine: start() returns early). An engine without warmUp gets
 //     renderer.compileAsync(scene, camera) instead. engine.clock.pause() / resume() while paused (the loop keeps
@@ -138,6 +139,7 @@ const PAUSE_ICON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="tr
  * @property {any} [engine]
  * @property {any} [audio]
  * @property {Array<{ enabled: boolean }>} [inputs]  added to the inputs already known
+ * @property {Array<() => (void | (() => void))>} [states]  engine.warmUp's `states`: game states compiled under the bar too
  */
 
 const isTyping = (t) => !!t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || '') && t.type !== 'range');
@@ -200,6 +202,7 @@ export class GameShell {
     if (parts.engine) { this.engine = parts.engine; this._watchLoss(); }
     if (parts.audio) { this.audio = parts.audio; this._applyVolume(); }
     if (parts.inputs) for (const i of parts.inputs) if (i && !this.inputs.includes(i)) this.inputs.push(i);
+    if (parts.states) this.states = parts.states;
     if (this.state !== 'playing') this._setInputs(false);
     return this;
   }
@@ -245,16 +248,17 @@ export class GameShell {
         ? nextFrame().then(nextTask).then(nextTask).then(() => a.prepare()).catch(() => {}) : null;
       if (e && typeof e.warmUp === 'function') {
         // bench: renderFn only, 12 frames (the page's state as loaded; every-2nd / 3rd / 4th-frame counters in phase)
-        this.warm = await e.warmUp(this.bench ? { systems: false, frames: 12 } : {});
+        const states = this.states || [];
+        this.warm = await e.warmUp(this.bench ? { systems: false, frames: 12, states } : { states });
       } else if (r && typeof r.compileAsync === 'function' && e.scene && e.camera) {
         try { await r.compileAsync(e.scene, e.camera); } catch { /* compile on first draw instead */ }
       }
       if (e && typeof e.start === 'function') e.start(); // does nothing once running, or after a lost context
       // the card over a frame the loop drew: two paints at least, then until the loop has drawn twice (1.5 s at most:
-      // a hidden tab runs no rAF)
+      // a hidden tab runs no rAF). Not on a bench run: the page holds the loop until its poses (no card either)
       const f0 = e && typeof e.frameCount === 'number' ? e.frameCount : NaN, tw = performance.now();
       await nextFrame(); await nextFrame();
-      while (e && !this.lost && !e.contextLost && e.frameCount < f0 + 2 && performance.now() - tw < 1500) await nextFrame();
+      while (e && !this.bench && !this.lost && !e.contextLost && e.frameCount < f0 + 2 && performance.now() - tw < 1500) await nextFrame();
       if (this.lost || (e && e.contextLost)) { this._onLost(); return; }
       if (audioP) await audioP;
       if (this.lost || (e && e.contextLost)) { this._onLost(); return; }

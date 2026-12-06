@@ -1,16 +1,17 @@
 // Headless checks for the Night NYC drive's cars (samples/nyc-night/cars.js) on the engine's VehicleController: per car
 // 0-100 km/h and top speed in its class, braking from 100 km/h, a city corner (a 25 m radius at 45 km/h, a junction
 // turn) held on the line, a steer key held at 60, 100 and 140 km/h without a spin, the gearbox (every gear used, a cruise in top gear), and the order slow to fast (the interceptor clearly quicker than the cab). Fixed 120 Hz
-// steps on a flat synthetic world, no randomness. The Blender cars (MODEL_CARS) are registered from their files first.
+// steps on a flat synthetic world, no randomness. The Blender cars (shared/fleet.js) are registered from their files first.
 // Run: node test/nyc-cars.mjs
 import { readFileSync } from 'node:fs';
 import { Vector3 } from 'three';
 import { VehicleController, Gearbox } from '@vibe/engine/physics';
 import { registerVehicleModel } from '@vibe/engine/world';
-import { CARS, MODEL_CARS, carSpec } from '../samples/nyc-night/cars.js';
+import { CARS, carSpec } from '../samples/nyc-night/cars.js';
+import { FLEET_TYPES } from '../samples/shared/fleet.js';
 
 const glb = (type, l) => { const b = readFileSync(new URL(`../samples/public/vehicles/${type}/${l}.glb`, import.meta.url)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
-for (const t of MODEL_CARS) await registerVehicleModel(t, { hero: glb(t, 'hero'), mid: glb(t, 'mid'), far: glb(t, 'far') });
+for (const t of FLEET_TYPES) await registerVehicleModel(t, { hero: glb(t, 'hero'), mid: glb(t, 'mid'), far: glb(t, 'far') });
 
 const DT = 1 / 120;
 let failures = 0;

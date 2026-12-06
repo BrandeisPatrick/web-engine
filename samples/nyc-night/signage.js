@@ -746,9 +746,11 @@ export function quietBuildingSigns(world) {
         .replace('float hp = mix(fHash(id + 3.7), fl, 0.75);', 'float hp = mix(fHash(id + 3.7), fl, 0.35);')
         .replace('step(0.5, fHash(vec2(vInfo.z, cell.y)))) * uWinGain', 'step(0.55, fHash(id + 8.1))) * uWinGain')
         // shop fronts: warm or cool, dimmer and varied (they were a flat white band at night)
-        .replace('if (store > 0.5) lc = vec3(1.0, 0.84, 0.64);', 'if (store > 0.5) lc = mix(vec3(1.0, 0.8, 0.58), vec3(0.82, 0.9, 1.0), step(0.72, fHash(id + 2.9))) * (0.07 + 0.09 * fHash(id + 1.3));');
+        .replace('if (store > 0.5) lc = vec3(1.0, 0.84, 0.64);', 'if (store > 0.5) lc = mix(vec3(1.0, 0.8, 0.58), vec3(0.82, 0.9, 1.0), step(0.72, fHash(id + 2.9))) * (0.07 + 0.09 * fHash(id + 1.3));')
+        // and their mean for shop fronts under a few pixels (Buildings.js band limits)
+        .replace('vec3(1.0, 0.84, 0.64) * 1.6 :', 'vec3(0.95, 0.83, 0.7) * 0.115 * 1.6 :');
     };
-    m.customProgramCacheKey = () => `${key()}|nyc-quiet-signs-4`;
+    m.customProgramCacheKey = () => `${key()}|nyc-quiet-signs-5`;
     m.needsUpdate = true;
   }
 }
