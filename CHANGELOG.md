@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- `tools/bake-map.mjs` keeps a building whose centre is within 30 m outside the box (was: inside it), so towers on the
+  edge stay: Chicago gets back River Point (222 m), the Blue Cross-Blue Shield Tower and Library Tower (1,080 to 1,134
+  buildings; the farthest wall is 62 m past the edge). Chicago rebaked from fresh OSM data with this rule, then
+  `bake-lake-el.mjs` as before; the Willis Tower is 442 m (was capped at 400).
 - `tools/bake-map.mjs` drops parking aisles and drive-throughs (`service=parking_aisle|drive-through`): lanes inside car
   parks, drawn as streets in the city and on the corner map. Taken out of Chicago's (40) and Atlanta's (961) maps in
   place; Atlanta's load-time filter in `prepareAtlanta` is gone.

@@ -545,7 +545,7 @@ export async function bakeMap(opts = {}) {
       if (!outer) continue;
       const area = Math.abs(signedArea(outer));
       const c = centroid(outer);
-      if (!inRect(c[0], c[1], CITY)) continue;
+      if (!inRect(c[0], c[1], CITY, 30)) continue; // centre in the box or within 30 m of it: a tower on the edge stays
       const holes = poly.holes.map((h) => cleanRing(h, 0.25, 4)).filter(Boolean);
       (isPart ? bParts : bOutlines).push({ e, t, outer, holes, area, c });
     }
