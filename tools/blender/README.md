@@ -55,7 +55,8 @@ the size; positions, UVs, names, materials and extras kept); add the type to `MO
 
 - Metres, +Y up, the car faces -Z, the lowest tyre point at y = 0, origin mid-wheelbase, centred left-right.
 - One root node; its extras hold the measured `L, W, H, WB, track, wheelR, ohF` (mirrors, aerial and plates are
-  left out of the measured size).
+  left out of the measured size), and `trackRear` when the rear wheels sit at another track (duals, a wide rear):
+  without it the rear track is `track`.
 - Wheel nodes `WheelFrontL`, `WheelFrontR`, `WheelRearL`, `WheelRearR` (L at x < 0), no rotation, origin at the
   wheel centre, axle along local X; the tyre, rim and disc are children (they spin). A child whose name contains
   `BrakePad` steers but does not spin (the caliper). The wheel's radius is read from its parts' height.

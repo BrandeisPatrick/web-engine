@@ -1,7 +1,6 @@
 // Night NYC drive HUD from the engine UI kit, kept minimal: the street you are on and a compass with fps (top left),
 // the corner map (bottom left, samples/shared/city-minimap.js), the speed (bottom right), Flash messages (centre), the
-// map credit (bottom centre), and the car choice, a row of cards in the GameShell's start card and its pause card (the
-// choice is a shell setting, so it is saved). On touch screens the map goes top left (the thumbs keep the bottom
+// map credit (bottom centre); the car cards are the kit's (city-game.js). On touch screens the map goes top left (the thumbs keep the bottom
 // corners), the street top right beside the pause button and the speed bottom centre.
 import { UILayer, Panel, Flash, Readout, setTheme, injectStyle, UIDom } from '@vibe/engine/ui';
 import { cityMinimap } from '../shared/city-minimap.js';
@@ -18,13 +17,6 @@ const CSS = `
 .ny-credit{position:fixed;left:50%;bottom:max(4px,env(safe-area-inset-bottom));transform:translateX(-50%);font-size:9px;letter-spacing:.08em;color:var(--ui-dim);opacity:.7;pointer-events:none;white-space:nowrap}
 body.ny-touch .ny-street{left:auto;right:calc(var(--ui-gutter) + 54px);transform-origin:100% 0}
 body.ny-touch .ny-speed{right:auto;left:50%;transform-origin:50% 100%;transform:translateX(-50%) scale(var(--ui-scale))}
-.ny-cars{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:18px 0 0;text-align:left}
-.ny-car{padding:10px 10px 9px;border-radius:12px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);
-  color:var(--ui-text);font:inherit;cursor:pointer;text-align:left;display:flex;flex-direction:column;justify-content:flex-start}
-.ny-car b{display:block;font-size:13px;font-weight:600;letter-spacing:.03em;color:#fff}
-.ny-car span{display:block;margin-top:4px;font-size:11px;line-height:1.35;font-weight:300;color:var(--ui-mute)}
-.ny-car[aria-checked="true"]{border-color:rgba(var(--ui-accent-rgb),.95);background:rgba(var(--ui-accent-rgb),.2)}
-.ui-shell-rows .ny-cars{margin:4px 0 12px}
 body.ny-touch .ny-credit{display:none}
 @media (max-width:760px){.ny-street{padding:9px 12px 8px}.ny-street .name{font-size:14px}}
 `;
@@ -54,28 +46,6 @@ export class HUD {
     el('div', 'ny-credit', L.el, 'Map © OpenStreetMap contributors · signs invented');
     this.flash = new Flash({ parent: L });
     this._t = 1; this._street = ''; this._cross = '';
-  }
-
-  /**
-   * The car cards in the shell's start card (above Play) and at the top of its pause card, bound to the saved
-   * setting `car`: a click sets it, and both rows follow it.
-   * @param {import('@vibe/engine/ui').GameShell} shell
-   * @param {Array<{ id: string, name: string, blurb: string }>} cars
-   */
-  carChoice(shell, cars) {
-    const { el } = UIDom;
-    for (const [parent, before] of [[shell.startCard, shell.startButton], [shell.rows, shell.rows.firstChild]]) {
-      const box = el('div', 'ny-cars');
-      box.setAttribute('role', 'radiogroup'); box.setAttribute('aria-label', 'Car');
-      for (const c of cars) {
-        const b = el('button', 'ny-car', box);
-        b.type = 'button'; b.setAttribute('role', 'radio'); b.dataset.car = c.id;
-        el('b', '', b, c.name); el('span', '', b, c.blurb);
-        b.addEventListener('click', () => shell.settings.set('car', c.id));
-      }
-      parent.insertBefore(box, before);
-      shell.settings.on('car', (id) => { for (const b of box.children) b.setAttribute('aria-checked', String(b.dataset.car === id)); });
-    }
   }
 
   /** Per frame: the player's car, the street and cross street (game.street) and the frame rate. */

@@ -1244,6 +1244,14 @@
   "skinned": 0,
   "points": 0
  },
+ "vehicle-model-step-van": {
+  "triangles": 37381,
+  "meshes": 12,
+  "instanced": 2,
+  "instances": 2,
+  "skinned": 0,
+  "points": 0
+ },
  "vehicle-model-van-cargo-high": {
   "triangles": 47680,
   "meshes": 12,

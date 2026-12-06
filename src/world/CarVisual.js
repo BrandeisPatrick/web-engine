@@ -98,7 +98,7 @@ export function carSpecFor(type) {
     ...REF,
     mass,
     length: V.L, width: V.W, height: V.H,
-    axleFront: r3(zF), axleRear: r3(zR), halfTrack: r3(V.track / 2),
+    axleFront: r3(zF), axleRear: r3(zR), halfTrack: r3(V.track / 2), ...(V.trackRear && { halfTrackRear: r3(V.trackRear / 2) }),
     wheelRadius: V.wheelR,
     cgHeight: r3(REF.cgHeight * V.H / REF.height),
     yawInertia: Math.round(REF.yawInertia * (mass / REF.mass) * plan),

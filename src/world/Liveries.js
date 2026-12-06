@@ -1,5 +1,6 @@
 // Liveries: made-up companies' colours, names and marks on the side panels and rear doors of the vans modelled in
-// Blender (tools/blender/cars/van.py: van-cargo-high, van-cargo-low, van-shuttle). A few van bodies times many liveries
+// Blender (tools/blender/cars/van.py: van-cargo-high, van-cargo-low, van-shuttle; stepvan.py: step-van, whose rear
+// panel is a thin band over the roll-up door: there only the name, on the paint). A few van bodies times many liveries
 // make the variety: every livery that fits a body is one look of that body.
 //
 //   LIVERIES                      the data: { id, name, kind, paint, accent, accent2, panel, ink, layout, mark, lines,
@@ -10,7 +11,7 @@
 //                                 an atlas cell for it (createVehicleMaterial decodes it; a plain paint stays < 2)
 //   setLiveryAtlasWidth(px)       the atlas size for a tier (default 2048 x 4096; phones 1024 x 2048)
 //
-// The atlas: ONE canvas texture drawn at load time from this data (no image downloads): 4 x 11 cells, one per (body,
+// The atlas: ONE canvas texture drawn at load time from this data (no image downloads): 4 x 14 cells, one per (body,
 // livery that fits it), each laid out like the body's UV contract: three bands, top to bottom LEFT side, RIGHT side,
 // REAR doors (the mesh's first UV set: v 2/3..1, 1/3..2/3, 0..1/3; u left to right as seen from outside), each band
 // drawn at its panel's real size in metres (the model's root extras `livery: { left: [w, h], ... }`), so marks are
@@ -20,15 +21,15 @@
 // material and the extras) adds the body's cells and redraws. The vehicle material (Vehicles.js) samples the cell on
 // `Livery` faces at the hero and mid levels; the far level paints them the cell's average colour (uLivAvg).
 // Cost: no draw call, attribute or instance value more (the cell rides in the instance colour); the atlas is
-// 2048 x 4096 RGBA with mips, 42.7 MiB on the GPU (1024 x 2048: 10.7 MiB).
+// 2048 x 4096 RGBA with mips, 42.7 MiB on the GPU (1024 x 2048: 10.7 MiB), 55 of its 56 cells used.
 import * as THREE from 'three';
 
-export const LIVERY_COLS = 4, LIVERY_ROWS = 11, LIVERY_CELLS = LIVERY_COLS * LIVERY_ROWS;
+export const LIVERY_COLS = 4, LIVERY_ROWS = 14, LIVERY_CELLS = LIVERY_COLS * LIVERY_ROWS;
 /** Gutters, as a share of a cell's width (u) and of a band's height (v); the shader insets by the same. */
 export const LIVERY_GUTTER = [0.02, 0.06];
 
-const HIGH = 'van-cargo-high', LOW = 'van-cargo-low', SHUTTLE = 'van-shuttle';
-const CARGO = [HIGH, LOW], ALL = [HIGH, LOW, SHUTTLE];
+const HIGH = 'van-cargo-high', LOW = 'van-cargo-low', SHUTTLE = 'van-shuttle', STEP = 'step-van';
+const CARGO = [HIGH, LOW], VANS = [HIGH, LOW, SHUTTLE], ALL = [...VANS, STEP];
 /** The van bodies the liveries are drawn for. */
 export const LIVERY_BODIES = ALL;
 /** Pick weight of a plain livery against 1 for a company: plain vans are the common ones. */
@@ -47,7 +48,7 @@ export const LIVERIES = [
   L('fleet-white', 'Fleet white, door number', 'plain', { paint: '#ecece7', accent: '#ecece7', ink: '#2b2d31', layout: 'plain', mark: null, lines: ['FLEET 24'], fits: ALL, plain: true }),
   L('hire-silver', 'Silver, hire number', 'plain', { paint: '#c4c6c9', accent: '#c4c6c9', ink: '#24262a', layout: 'plain', mark: null, lines: ['ON HIRE  555-0114'], fits: ALL, plain: true }),
   // any body
-  L('roadly', 'Roadly Van Rental', 'rental', { paint: '#f2f2ee', accent: '#2f9e5b', accent2: '#1d3557', ink: '#1d3557', layout: 'stripes', mark: 'ring', lines: ['ROADLY', 'Van rental  -  by the day'], fits: ALL }),
+  L('roadly', 'Roadly Van Rental', 'rental', { paint: '#f2f2ee', accent: '#2f9e5b', accent2: '#1d3557', ink: '#1d3557', layout: 'stripes', mark: 'ring', lines: ['ROADLY', 'Van rental  -  by the day'], fits: VANS }),
   // shuttles
   L('skyport', 'Skyport Shuttle', 'airport shuttle', { paint: '#f4f4f0', accent: '#1b5fa8', accent2: '#6cc3e8', ink: '#1b5fa8', layout: 'swoosh', mark: 'arrow', lines: ['SKYPORT', 'Airport shuttle  -  all terminals'], fits: [SHUTTLE] }),
   L('grand-palms', 'Grand Palms Hotel', 'hotel shuttle', { paint: '#1f4d3b', accent: '#c9a85a', ink: '#f3e7c4', layout: 'stripes', mark: 'leaf', lines: ['GRAND PALMS', 'Hotel guest shuttle'], fits: [SHUTTLE], serif: true }),
@@ -56,21 +57,21 @@ export const LIVERIES = [
   L('campus-loop', 'Campus Loop', 'campus shuttle', { paint: '#7a1f2b', accent: '#f0ece4', ink: '#f0ece4', layout: 'split', mark: 'sun', lines: ['CAMPUS LOOP', 'Free student shuttle'], fits: [SHUTTLE] }),
   L('sunrise', 'Sunrise Community Rides', 'community shuttle', { paint: '#f6efe2', accent: '#e39b3a', accent2: '#b5462f', ink: '#7a3b22', layout: 'swoosh', mark: 'sun', lines: ['SUNRISE', 'Community ride service'], fits: [SHUTTLE] }),
   // cargo vans, both heights
-  L('swiftline', 'Swiftline Couriers', 'courier', { paint: '#13807a', accent: '#f4d35e', accent2: '#0b4f4b', layout: 'swoosh', mark: 'arrow', lines: ['SWIFTLINE', 'Same-day courier'], fits: CARGO }),
-  L('parcelhop', 'ParcelHop', 'parcel delivery', { paint: '#ecece8', accent: '#7bbf3a', accent2: '#2b2d31', ink: '#2b2d31', layout: 'skirt', mark: 'chevron', lines: ['PARCELHOP', 'Parcels  -  next day'], fits: CARGO }),
+  L('swiftline', 'Swiftline Couriers', 'courier', { paint: '#13807a', accent: '#f4d35e', accent2: '#0b4f4b', layout: 'swoosh', mark: 'arrow', lines: ['SWIFTLINE', 'Same-day courier'], fits: [...CARGO, STEP] }),
+  L('parcelhop', 'ParcelHop', 'parcel delivery', { paint: '#ecece8', accent: '#7bbf3a', accent2: '#2b2d31', ink: '#2b2d31', layout: 'skirt', mark: 'chevron', lines: ['PARCELHOP', 'Parcels  -  next day'], fits: [...CARGO, STEP] }),
   L('northside', 'Northside Plumbing', 'plumber', { paint: '#ffffff', accent: '#1d4e89', accent2: '#3fa7d6', ink: '#1d4e89', layout: 'split', mark: 'drop', lines: ['NORTHSIDE', 'Plumbing & heating  555-0147'], fits: CARGO }),
   L('bright-volt', 'Bright Volt Electric', 'electrician', { paint: '#24262a', accent: '#f2c230', ink: '#f2c230', layout: 'stripes', mark: 'bolt', lines: ['BRIGHT VOLT', 'Electricians  555-0163'], fits: CARGO }),
   // tall cargo vans
-  L('fresh-basket', 'Fresh Basket', 'grocery delivery', { paint: '#2e7d32', accent: '#f6c945', panel: '#f7f5ec', ink: '#2e7d32', layout: 'band', mark: 'leaf', lines: ['FRESH BASKET', 'Groceries to your door'], fits: [HIGH] }),
+  L('fresh-basket', 'Fresh Basket', 'grocery delivery', { paint: '#2e7d32', accent: '#f6c945', panel: '#f7f5ec', ink: '#2e7d32', layout: 'band', mark: 'leaf', lines: ['FRESH BASKET', 'Groceries to your door'], fits: [HIGH, STEP] }),
   L('easy-lift', 'Easy Lift Movers', 'movers', { paint: '#f08a24', accent: '#263a5c', ink: '#263a5c', layout: 'split', mark: 'house', lines: ['EASY LIFT', 'Movers  -  local & long distance'], fits: [HIGH] }),
   L('metro-utility', 'Metro Utility', 'utility crew', { paint: '#f4f4f0', accent: '#ff6a13', accent2: '#3a3d42', ink: '#3a3d42', layout: 'stripes', mark: 'bolt', lines: ['METRO UTILITY', 'Field crew 12'], fits: [HIGH] }),
-  L('harbor-foods', 'Harbor Foods', 'food supplier', { paint: '#ffffff', accent: '#0f5c8c', panel: '#0f5c8c', ink: '#ffffff', layout: 'band', mark: 'wave', lines: ['HARBOR FOODS', 'Restaurant supply'], fits: [HIGH] }),
-  L('citrus-grove', 'Citrus Grove', 'juice wholesaler', { paint: '#f6a21a', accent: '#3a7d2c', panel: '#fff6e0', ink: '#3a7d2c', layout: 'band', mark: 'sun', lines: ['CITRUS GROVE', 'Fresh juice wholesale'], fits: [HIGH] }),
+  L('harbor-foods', 'Harbor Foods', 'food supplier', { paint: '#ffffff', accent: '#0f5c8c', panel: '#0f5c8c', ink: '#ffffff', layout: 'band', mark: 'wave', lines: ['HARBOR FOODS', 'Restaurant supply'], fits: [HIGH, STEP] }),
+  L('citrus-grove', 'Citrus Grove', 'juice wholesaler', { paint: '#f6a21a', accent: '#3a7d2c', panel: '#fff6e0', ink: '#3a7d2c', layout: 'band', mark: 'sun', lines: ['CITRUS GROVE', 'Fresh juice wholesale'], fits: [HIGH, STEP] }),
   L('clearview', 'Clearview Glass', 'glaziers', { paint: '#2f6f9f', accent: '#dbe9f3', accent2: '#173a55', ink: '#ffffff', layout: 'skirt', mark: 'house', lines: ['CLEARVIEW', 'Windows & glass'], fits: [HIGH] }),
   // short cargo vans
   L('petal-stem', 'Petal & Stem', 'florist', { paint: '#f3d6dc', accent: '#5a8f4e', accent2: '#b0456b', ink: '#5a8f4e', layout: 'swoosh', mark: 'leaf', lines: ['Petal & Stem', 'Florist'], fits: [LOW], serif: true }),
-  L('crumb-street', 'Crumb Street Bakery', 'bakery', { paint: '#f2e6cf', accent: '#8a2d3b', panel: '#8a2d3b', ink: '#f2e6cf', layout: 'band', mark: 'ring', lines: ['CRUMB STREET', 'Bakery  -  baked at dawn'], fits: [LOW], serif: true }),
-  L('bubble-wash', 'Bubble Wash', 'laundry', { paint: '#dff1fb', accent: '#2a7fc1', accent2: '#8fd0f2', ink: '#2a7fc1', layout: 'skirt', mark: 'bubble', lines: ['BUBBLE WASH', 'Laundry pickup & delivery'], fits: [LOW] }),
+  L('crumb-street', 'Crumb Street Bakery', 'bakery', { paint: '#f2e6cf', accent: '#8a2d3b', panel: '#8a2d3b', ink: '#f2e6cf', layout: 'band', mark: 'ring', lines: ['CRUMB STREET', 'Bakery  -  baked at dawn'], fits: [LOW, STEP], serif: true }),
+  L('bubble-wash', 'Bubble Wash', 'laundry', { paint: '#dff1fb', accent: '#2a7fc1', accent2: '#8fd0f2', ink: '#2a7fc1', layout: 'skirt', mark: 'bubble', lines: ['BUBBLE WASH', 'Laundry pickup & delivery'], fits: [LOW, STEP] }),
   L('keystone', 'Keystone Locksmiths', 'locksmith', { paint: '#7d1d1d', accent: '#f0f0f0', ink: '#f0f0f0', layout: 'stripes', mark: 'key', lines: ['KEYSTONE', 'Locksmiths  -  24 h'], fits: [LOW] }),
   L('pixel-fix', 'Pixel Fix', 'repairs', { paint: '#20406a', accent: '#39c0c8', accent2: '#e8eef4', ink: '#e8eef4', layout: 'swoosh', mark: 'ring', lines: ['PIXEL FIX', 'Phone & laptop repair'], fits: [LOW] }),
 ];
@@ -215,6 +216,11 @@ function drawPanel(g, lv, side, W, H, strips) {
   const rear = side === 'rear', dir = side === 'left' ? -1 : 1, xf = dir < 0 ? 0 : W, xr = W - xf;
   const [s0, s1] = strips[0], hs = s1 - s0, P = 2 * W; // P: past the panel's ends (the gutter takes the edge colour)
   const fill = (c, x, y, w, h) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+  if (rear && H < 40) { // a thin band (the step van's, over its roll-up door): the name on the paint (a band's panel colour)
+    if (lv.layout === 'band') fill(lv.panel, -P, -P, 3 * P, H + 2 * P);
+    if (lv.lines.length) text(g, lv, lv.lines[0], W / 2, H * 0.3, H * (lv.plain ? 0.4 : 0.55), 'center', 0.85 * W, !lv.plain);
+    return;
+  }
   let a0 = s0, a1 = s1, cx = W / 2, aw = W; // the content area: y range, centre x, width
   const lay = rear && (lv.layout === 'swoosh' || lv.layout === 'split') ? 'skirt' : lv.layout;
   if (lay === 'stripes') {

@@ -24,6 +24,17 @@
   type added 1 draw call at each bench view, three extra types 1 to 3 (it adds a mesh only for each ring its cars
   are in: at most about 11 draws with cars in every ring and three shadow cascades), triangles within 1 %. `samples/dev/vehicles.html?lineup=cars` lines up every Blender car
   (`&lod=mid|far`).
+- Each city carries its own set of Blender cars: `CITY_FLEETS` and `cityFleet(name)` in `samples/shared/fleet.js`
+  (New York: saloon, crossover, the two cargo vans and the step van; Miami: coupe, crossover, saloon, pickup, shuttle
+  van). The coupe (V8, about 4.7 s to 100 km/h), the crossover (turbo four) and the pickup (heavy, tall V8) are player
+  cars on the car cards of the cities that carry them; the vans stay traffic only. The car cards are the kit's
+  (`city-game.js`), and Miami's desktop tier offers its fleet beside the hero coupe. The player's and the traffic's
+  tail lamps are spot lights that point back, so they no longer light the inside of an open pickup bed.
+- A fourth liveried body: `step-van` (walk-in delivery van, Blender; 37k / 9.7k / 1.5k triangles, 0.49 MB), with
+  seven company liveries and the plain ones (55 body x livery looks). The atlas is 4 x 14 cells at the same 2048 x
+  4096 (42.7 MiB on the GPU); the step van's rear band takes only the name. The car contract gains an optional
+  `trackRear` (root extra) for rear wheels at another track (the step van's duals); `carSpecFor` passes it on as
+  `halfTrackRear`, and without it nothing changes.
 - Vans with liveries: three van bodies modelled in Blender (`van-cargo-high`, `van-cargo-low`, `van-shuttle`) and 27
   invented liveries (`Liveries.js`, world): couriers, parcel and grocery delivery, a plumber, an electrician, a florist,
   a bakery, a laundry, a locksmith, movers, airport, hotel, parking, campus and community shuttles, a rental van, a

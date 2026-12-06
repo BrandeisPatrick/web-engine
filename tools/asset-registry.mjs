@@ -142,6 +142,7 @@ const MODEL_CARS = [
   ['coupe', 'Coupe (two-door fastback, Blender)', []],
   ['crossover', 'Crossover (compact, tall, Blender)', []],
   ['pickup-crew', 'Pickup (full-size crew cab, open bed, Blender)', []],
+  ['step-van', 'Step van, walk-in delivery (Blender; liveries)', ['nyc-night']],
 ];
 const modelCar = ([type, name, usedBy]) => ({
   id: `vehicle-model-${type}`, name, category: 'vehicle', usedBy,
@@ -149,7 +150,7 @@ const modelCar = ([type, name, usedBy]) => ({
   credit: { file: 'samples/public/vehicles/CREDITS.md', row: 'Every car in this folder', author: 'the repository', licence: 'MIT (the repository licence)', source: 'made for this repository', url: 'https://github.com/BrandeisPatrick/web-engine' },
   tags: ['car', 'glb', 'blender', 'drivable', 'traffic', 'lod', 'player'],
   facts: { type, levels: 'hero (as modelled), mid (<= 10,000 triangles, no interior), far (<= 1,500, one mesh)' },
-  description: `A car modelled in Blender from code (tools/blender/cars/), registered as vehicle type '${type}' by loadVehicleModel (src/world/VehicleModel.js): from then on createCarVisual('${type}') drives it as the player's car (wheels that steer and roll, head / tail / brake / reverse lamps, setColor, visual.spec for VehicleController) and a traffic mix ({ ${type}: share }) draws its far level instanced and its mid and hero levels in the near rings. Faces -Z, origin on the ground at the middle of the body's length, like every engine vehicle. samples/dev/vehicles.html shows it on a turntable.${/^van-/.test(type) ? ` A van: its side panels and rear doors (material \`Livery\`) wear one of the invented liveries in src/world/Liveries.js that fit it (traffic picks one per van; createCarVisual('${type}', { livery: id })); vehicles.html?lineup=1 lines them up.` : ''}`,
+  description: `A car modelled in Blender from code (tools/blender/cars/), registered as vehicle type '${type}' by loadVehicleModel (src/world/VehicleModel.js): from then on createCarVisual('${type}') drives it as the player's car (wheels that steer and roll, head / tail / brake / reverse lamps, setColor, visual.spec for VehicleController) and a traffic mix ({ ${type}: share }) draws its far level instanced and its mid and hero levels in the near rings. Faces -Z, origin on the ground at the middle of the body's length, like every engine vehicle. samples/dev/vehicles.html shows it on a turntable.${/van-/.test(type) ? ` A van: its side panels and rear doors (material \`Livery\`) wear one of the invented liveries in src/world/Liveries.js that fit it (traffic picks one per van; createCarVisual('${type}', { livery: id })); vehicles.html?lineup=1 lines them up.` : ''}`,
   snippet: `import { loadVehicleModel, createCarVisual } from '@vibe/engine/world';
 await loadVehicleModel('${type}', { base: ${B} + 'vehicles/' });   // hero.glb, mid.glb, far.glb
 const visual = createCarVisual('${type}', { color: 0x1f3f7c });

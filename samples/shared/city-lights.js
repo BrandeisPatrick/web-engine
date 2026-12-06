@@ -112,7 +112,8 @@ export class CityLights {
         const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), hk = 9;
         cl.setSpot(n++, P.x + fx * L * 0.5, P.y + 0.75, P.z + fz * L * 0.5, 28, hk, hk * 0.92, hk * 0.8, 2, fx, -0.12, fz, Math.cos(0.32), Math.cos(0.52));
         const tk = 0.35 + 1.4 * (P.brake || 0);
-        cl.setLight(n++, P.x - fx * L * 0.55, P.y + 0.8, P.z - fz * L * 0.55, 6, tk, 0.02 * tk, 0.01 * tk, 2);
+        // the tail glow faces back (a wide spot): a point light would light the inside of a pickup's open bed
+        cl.setSpot(n++, P.x - fx * L * 0.55, P.y + 0.8, P.z - fz * L * 0.55, 6, tk, 0.02 * tk, 0.01 * tk, 2, -fx, -0.3, -fz, Math.cos(1.0), Math.cos(1.45));
         this.carCount++;
         if (n + 2 >= max) break;
       }
