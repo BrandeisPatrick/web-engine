@@ -1,6 +1,15 @@
 # Changelog
 
 ## Unreleased
+- Bridges follow the world standard (docs/WORLD_STANDARD.md section 2): a deck is raised only where a street, ramp,
+  lower deck, service road, track, low roof or water passes under it, at its clear height plus its depth, level over
+  what it crosses; a bridge way that ends up on the ground is built as an ordinary road (Atlanta 37 of 93, Chicago 87
+  of 214, New York 4 of 12, Miami none). Barriers stand outside the paved width; piers keep off roads, sidewalks,
+  tracks and buildings; no tree or lamp stands in a deck; service ramps inside buildings are not built.
+  `RoadNetwork` takes `buildings`; `BRIDGE` gains `clear.roof` (0.5 m) and `lowRoof` (12 m: a taller footprint under a
+  deck is the map's overlap, not something to climb). New `test/world-bridges.mjs` checks every baked city. Pinned
+  counts in `test/world-build.mjs`: colliders 7927 to 8313, trees 1202 to 1606 (the tree stream shifts once a tree
+  under a deck is dropped).
 - The city picker's Chicago card says 3.5 MB (was 2.8): the first-play download with the enlarged map, as
   `tools/city-cards.mjs` measures it (the card picture is unchanged).
 - `MapWorld` cuts the rails and the waterfront's seawalls and pier dressing into 320 m tiles, as it does the buildings
