@@ -4,15 +4,17 @@
 - `GpuParticleSystem` runs its compute pass on the first update even with nothing alive (0 rows), so its two programs
   compile in `engine.warmUp()`'s dry frames. Before, they compiled at the first spawn: in play when Night NYC's steam
   had not puffed before the loading screen closed (`played-frame`: 4 compiles in play in 2 of 6 runs).
-- Occlusion culling (`OcclusionCuller`, render layer; MapWorld `occlusion`, tier key `world.occlusion`, on in both
-  tiers, `?noocclusion=1` off in the city kit). Each streamed building tile records its outer walls; every frame the
-  walls facing the camera are rasterised on the CPU into a 192-wide tile grid of farthest wall depths, and the main
-  camera skips an object whose whole box lies behind it. Conservative: the picture is the same hash with it on and
-  off (all seven city poses), shadows are untouched. New York hides 59-81 of 136-163 tested objects (mostly far
-  building tiles); GPU 12.07 / 12.0 / 12.8 -> 11.8 / 11.58 / 12.19 ms (`npm run perf`, against the baseline), the
-  mobile view 0.1-0.2 ms less; the played frame's median 10.6 -> 9.9 ms (`played-frame`, three runs each). It costs
-  about 1.2-1.5 ms of main-thread time per frame. Miami's own buildings (samples/miami-drive/buildings.js) record no walls yet:
-  there it hides nothing.
+- Occlusion culling (`OcclusionCuller`, render layer; MapWorld `occlusion`, tier key `world.occlusion`: on for
+  desktop, off for phones; `?noocclusion=1` off in the city kit). Each streamed building tile records its outer walls;
+  every frame the walls facing the camera, in tiles inside the view and big enough to cover a screen tile, are
+  rasterised on the CPU into a 192-wide grid of farthest wall depths, and the main camera skips an object whose whole
+  box lies behind it. Conservative: the picture is the same hash with it on and off in every city pose (Night NYC's
+  square pose differs from itself between two captures, culler or not), shadows are untouched. New York hides 59-81 of
+  136-163 tested objects (mostly far building tiles); GPU 12.07 / 12.0 / 12.8 -> 11.8 / 11.58 / 12.19 ms (`npm run
+  perf`, against the baseline); the played frame's median 10.6 -> 9.9 ms (`played-frame`, three runs each). Main
+  thread: 1.0-1.2 ms per frame (3.8-4.5 ms with Chrome's 4x CPU throttle). Off on phones: there it was 3.8-4.7 ms at
+  4x for 0.1-0.2 ms of GPU. Miami's own buildings (samples/miami-drive/buildings.js) record no walls yet: there it
+  hides nothing.
 - `engine.warmUp()` compiles every program the first frames use at once, under the loading screen. 12 dry frames
   record each draw (material, object, bound target, shadow and post passes) without issuing it, then one
   `renderer.compileAsync` per target, plus the whole scene under each target a scene pass draws into (objects off

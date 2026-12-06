@@ -124,7 +124,8 @@ const _cp = new THREE.Vector3(), _box = new THREE.Box3();
 // translated. Objects with frustumCulled = false or a material without depthTest are never skipped.
 //
 //   const occ = new OcclusionCuller();  occ.attach(renderer, camera);  occ.add(mesh) / occ.remove(mesh)
-//   occ.stats -> { occluders, walls, tested, hidden, ms }      occ.enabled = false (A/B)
+//   occ.stats -> { occluders, walls, tested, hidden, ms }   (this frame; ms: main-thread time, build and tests)
+//   occ.enabled = false (A/B)
 export class OcclusionCuller {
   /**
    * @param {object} [o]
@@ -167,7 +168,7 @@ export class OcclusionCuller {
     const f = this._renderer.info.render.frame;
     if (f !== this._frame) { this._frame = f; this._build(cam); }
     let h = this._memo.get(obj);
-    if (h === undefined) { h = this._test(cam, obj); this._memo.set(obj, h); }
+    if (h === undefined) { const t0 = performance.now(); h = this._test(cam, obj); this._memo.set(obj, h); this.stats.ms += performance.now() - t0; }
     return h;
   }
 
@@ -176,10 +177,14 @@ export class OcclusionCuller {
     const cols = this.cols, rows = Math.max(1, Math.round(cols * P[0] / P[5])), n = cols * rows;
     if (this._occ.length !== n) this._occ = new Float32Array(n);
     const occ = this._occ.fill(Infinity), near = cam.near, cx = M[12], cz = M[14], r2 = this.range * this.range;
+    const k2 = (P[0] * cols * 0.5) ** 2; // tiles per metre at 1 m depth, squared
     this._rows = rows; this._memo.clear();
     let walls = 0, meshes = 0;
+    _fr.setFromProjectionMatrix(_pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
     for (const mesh of this.meshes) {
       if (!visibleChain(mesh)) continue;
+      const bb = boundsOf(mesh); // a tile wholly outside the view: none of its walls covers a tile
+      if (bb && !_fr.intersectsBox(_box.copy(bb).applyMatrix4(mesh.matrixWorld))) continue;
       const w = this._worldWalls(mesh);
       meshes++;
       for (let i = 0; i < w.length; i += 6) {
@@ -187,7 +192,8 @@ export class OcclusionCuller {
         const nx = z1 - z0, nz = x0 - x1;
         if ((cx - x0) * nx + (cz - z0) * nz <= 0) continue; // seen from behind (inside the building): no cover
         const ex = Math.max(Math.min(cx, Math.max(x0, x1)), Math.min(x0, x1)) - cx, ez = Math.max(Math.min(cz, Math.max(z0, z1)), Math.min(z0, z1)) - cz;
-        if (ex * ex + ez * ez > r2) continue;
+        const d2 = ex * ex + ez * ez, m = Math.min(nx * nx + nz * nz, (y1 - y0) * (y1 - y0)) * k2;
+        if (d2 > r2 || m < d2) continue; // too far, or its shorter side spans under about a tile: skipped (culls less, safe)
         walls++;
         this._wall(V, P, near, cols, rows, occ, x0, z0, x1, z1, y0, y1, nx, nz);
       }
@@ -312,4 +318,4 @@ function clipNear(src, n, out, zc) {
   }
   return m;
 }
-const _sb = new THREE.Box3();
+const _sb = new THREE.Box3(), _fr = new THREE.Frustum(), _pm = new THREE.Matrix4();

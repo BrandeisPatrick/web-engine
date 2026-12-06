@@ -74,7 +74,7 @@ export const QUALITY_TIERS = {
     postfx: { gbuffer: false, aa: 'fxaa', ssr: false, volumetric: false, motionBlur: 0 },
     passes: { ao: false, bloom: true },
     lights: { clustered: false, clusteredRange: 90 },
-    world: { streamRadius: 450, traffic: 40, pedestrians: 16, detail: 0.5, occlusion: true },
+    world: { streamRadius: 450, traffic: 40, pedestrians: 16, detail: 0.5, occlusion: false },
     textures: { maxSize: 1024, anisotropy: 2 },
     effects: { particles: 0.4, decals: 0.5 },
   },
