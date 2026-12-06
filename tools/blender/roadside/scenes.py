@@ -1,31 +1,30 @@
 """Pictures of the roadside kit (EEVEE, 1280x720), in Blender's frame (x right, y = the direction of travel, z up).
 
-render_all(pieces, out) writes
-  sheet_a.png, sheet_b.png   every piece beside a 1.8 m person box, with a 4.8 x 1.85 x 1.45 m car box per row
-  scene_driver.png           a 3-lane one-way freeway (WORLD_STANDARD 1: 3.7 m lanes, 1.2 / 3.0 m shoulders)
-                             assembled from the pieces, seen from 1.2 m high in the middle lane
-  scene_above.png            the same from above at three-quarter
-Instances share the pieces' meshes; module chaining uses the same rule the placing code will: a module's origin
-is its start, it runs along the direction of travel (Blender +y here, the game's -Z).
+freeway_scene(pieces, out)   scene_driver.png, scene_above.png: a 3-lane one-way freeway (WORLD_STANDARD 1: 3.7 m
+                             lanes, 1.2 / 3.0 m shoulders) assembled from the pieces, from 1.2 m high in the middle
+                             lane and from above at three-quarter
+closeups(pieces, out)        close_<view>.png: the pieces a driver passes nearest, from the driver's eye (CLOSE)
+lod_sheets(levels, tris, out)   lods.png: every piece's three levels side by side with their triangle counts
+stitch(paths, out, cols)     pictures side by side (before / after pairs)
+`pieces` is name -> object (the level to show); instances share the pieces' meshes; module chaining uses the same
+rule the placing code will: a module's origin is its start, it runs along the direction of travel (Blender +y
+here, the game's -Z).
 """
 import math
 import os
 
 import bpy
+import numpy as np
 from mathutils import Vector
 
-PERSON = (0.5, 0.3, 1.8)
 CAR = (1.85, 4.8, 1.45)
 
 
-def _mat(name, rgb, rough=0.8, emit=0.0):
+def _mat(name, rgb, rough=0.8):
     m = bpy.data.materials.get(name) or bpy.data.materials.new(name)
     b = m.node_tree.nodes['Principled BSDF']
     b.inputs['Base Color'].default_value = (*rgb, 1)
     b.inputs['Roughness'].default_value = rough
-    if emit:
-        b.inputs['Emission Color'].default_value = (*rgb, 1)
-        b.inputs['Emission Strength'].default_value = emit
     return m
 
 
@@ -66,34 +65,27 @@ def _place(piece, x, y, yaw=0.0):
     return ob
 
 
-def _label(text, loc, size=0.42):
+def _label(text, loc, size, quat):
     cu = bpy.data.curves.new('lbl', 'FONT')
     cu.body, cu.size, cu.align_x = text, size, 'CENTER'
     ob = bpy.data.objects.new('lbl', cu)
     ob.location = loc
-    ob.rotation_euler = (math.radians(90), 0, 0)
+    ob.rotation_euler = quat.to_euler()
     ob.data.materials.append(_mat('Label', (0.02, 0.02, 0.02), 0.9))
+    ob.visible_shadow = False
     bpy.context.scene.collection.objects.link(ob)
     return ob
 
 
-def _bounds(ob):
-    vs = [v.co for v in ob.data.vertices]
-    return Vector([min(v[i] for v in vs) for i in range(3)]), Vector([max(v[i] for v in vs) for i in range(3)])
-
-
 def _clear():
+    """Removes the last picture: the pieces themselves are hidden from the render, everything a picture adds is not."""
     for ob in list(bpy.context.scene.objects):
-        if ob.name.endswith('.i') or ob.name.startswith(('lbl', 'ref', 'road', 'cam', 'sun', 'ground')):
+        if not ob.hide_render:
             bpy.data.objects.remove(ob)
 
 
-def _hide_pieces(pieces, hide):
-    for ob in pieces.values():
-        ob.hide_render = hide
-
-
-def _setup(sky=(0.55, 0.64, 0.78)):
+def _setup(sun=(40, -35), sky=(0.55, 0.64, 0.78)):
+    """EEVEE, a plain sky and a sun at (elevation, bearing) degrees."""
     sc = bpy.context.scene
     sc.render.engine = 'BLENDER_EEVEE'
     sc.render.resolution_x, sc.render.resolution_y, sc.render.resolution_percentage = 1280, 720, 100
@@ -112,15 +104,17 @@ def _setup(sky=(0.55, 0.64, 0.78)):
     sc.world = w
     d = bpy.data.lights.new('sun', 'SUN')
     d.energy, d.angle = 4.0, math.radians(2)
-    sun = bpy.data.objects.new('sun', d)
-    sun.rotation_euler = (math.radians(50), math.radians(15), math.radians(-35))
-    sc.collection.objects.link(sun)
+    ob = bpy.data.objects.new('sun', d)
+    ob.rotation_euler = (math.radians(90 - sun[0]), math.radians(15), math.radians(sun[1]))
+    sc.collection.objects.link(ob)
 
 
-def _shoot(path, loc, target, lens):
+def _shoot(path, loc, target, lens, ortho=None):
     sc = bpy.context.scene
     cd = bpy.data.cameras.new('cam')
     cd.lens, cd.clip_end = lens, 1000
+    if ortho:
+        cd.type, cd.ortho_scale = 'ORTHO', ortho
     cam = bpy.data.objects.new('cam', cd)
     cam.location = loc
     cam.rotation_euler = (Vector(target) - Vector(loc)).to_track_quat('-Z', 'Y').to_euler()
@@ -131,44 +125,35 @@ def _shoot(path, loc, target, lens):
     bpy.data.objects.remove(cam)
 
 
-# ---------------------------------------------------------------- contact sheets
-SHEET_A = [
-    ['sign-rect', 'sign-diamond', 'sign-octagon', 'impact-barrel', 'delineator', 'median-barrier',
-     'median-barrier-taper', 'guardrail', 'guardrail-terminal'],
-    ['sign-wide', 'sign-gore', 'gantry-tower', 'gantry-truss', 'gantry-panel-large', 'gantry-panel-small',
-     'noise-wall'],
-    ['gantry-cantilever', 'light-single', 'light-twin'],
-]
-SHEET_B = [['signal-cabinet', 'manhole-cover', 'storm-drain-grate']]
-GAP = 0.9
+def _ground():
+    return (_mat('Asphalt', (0.055, 0.055, 0.058), 0.9), _mat('Grass', (0.16, 0.22, 0.09), 0.95),
+            _mat('LineWhite', (0.80, 0.80, 0.78), 0.6), _mat('LineYellow', (0.80, 0.55, 0.05), 0.6))
 
 
-def contact_sheet(pieces, rows, path, cam, row_step=11.0, label=0.3):
-    """Rows centred on x = 0, the first row nearest the camera; a car box starts each row, a person box follows
-    every piece, the piece's name stands in front of it (staggered in two heights so neighbours do not overlap)."""
-    _clear()
-    _setup()
-    person, car, ground = (_mat('RefPerson', (0.10, 0.25, 0.55)), _mat('RefCar', (0.55, 0.12, 0.08)),
-                           _mat('Ground', (0.30, 0.30, 0.29)))
-    _box('ground', (-200, -200, -0.02), (200, 200, 0), ground)
-    for r, names in enumerate(rows):
-        y = r * row_step
-        bounds = [_bounds(pieces[n]) for n in names]
-        width = CAR[0] + GAP + sum(hi.x - lo.x + 0.2 + PERSON[0] + GAP for lo, hi in bounds)
-        x = -width / 2
-        _box('ref_car', (x, y - CAR[1] / 2, 0), (x + CAR[0], y + CAR[1] / 2, CAR[2]), car)
-        x += CAR[0] + GAP
-        for k, (name, (lo, hi)) in enumerate(zip(names, bounds)):
-            ox, oy = x - lo.x, y - (lo.y + hi.y) / 2
-            _place(pieces[name], ox, oy)
-            x = ox + hi.x + 0.2
-            _box('ref_person', (x, y - PERSON[1] / 2, 0), (x + PERSON[0], y + PERSON[1] / 2, PERSON[2]), person)
-            size = label * (1 + 0.4 * r)
-            _label(name, (ox + (lo.x + hi.x) / 2, oy + lo.y - 0.4, 0.03 + (k % 2) * size * 1.3), size)
-            x += PERSON[0] + GAP
-    _hide_pieces(pieces, True)
-    _shoot(path, *cam)
-    _hide_pieces(pieces, False)
+def _chain(run, poly):
+    """Modules end to end along a polyline (list of (x, y)), each turned to the local direction: the pieces of
+    `run` in order, the last one repeated to the end."""
+    pts = [Vector((*p, 0)) for p in poly]
+    seg = [(a, b) for a, b in zip(pts, pts[1:])]
+    total = sum((b - a).length for a, b in seg)
+
+    def at(s):
+        for a, b in seg:
+            L = (b - a).length
+            if s <= L:
+                return a + (b - a) * (s / L)
+            s -= L
+        return pts[-1]
+    s, items = 0.0, list(run)
+    while True:
+        p = items.pop(0) if len(items) > 1 else items[0]
+        L = p['L']
+        if s + L > total + 1e-6:
+            break
+        a, b = at(s), at(s + L)
+        d = b - a
+        _place(p, a.x, a.y, -math.atan2(d.x, d.y))
+        s += L
 
 
 # ---------------------------------------------------------------- the assembled freeway
@@ -189,38 +174,10 @@ def _ramp_right(t):
     return 3.0 + 4.0 * min(1.0, t / 25)          # the ramp's right paved edge, from its lane's left line
 
 
-def _chain(piece, poly, first=None):
-    """Modules end to end along a polyline (list of (x, y)), each turned to the local direction."""
-    pts = [Vector((*p, 0)) for p in poly]
-    seg = [(a, b) for a, b in zip(pts, pts[1:])]
-    total = sum((b - a).length for a, b in seg)
-
-    def at(s):
-        for a, b in seg:
-            L = (b - a).length
-            if s <= L:
-                return a + (b - a) * (s / L)
-            s -= L
-        return pts[-1]
-    s = 0.0
-    items = ([first] if first else [])
-    while True:
-        p = items.pop(0) if items else piece
-        L = p['L']
-        if s + L > total:
-            break
-        a, b = at(s), at(s + L)
-        d = b - a
-        _place(p, a.x, a.y, -math.atan2(d.x, d.y))
-        s += L
-
-
-def freeway_scene(pieces, out):
+def freeway_scene(P, out):
     _clear()
-    _setup()
-    P = pieces
-    asphalt, grass = _mat('Asphalt', (0.055, 0.055, 0.058), 0.9), _mat('Grass', (0.16, 0.22, 0.09), 0.95)
-    white, yellow = _mat('LineWhite', (0.80, 0.80, 0.78), 0.6), _mat('LineYellow', (0.80, 0.55, 0.05), 0.6)
+    _setup(sun=(40, -35))
+    asphalt, grass, white, yellow = _ground()
     car = _mat('RefCar', (0.55, 0.12, 0.08))
     y0, y1 = -30.0, 130.0
     _box('ground', (-300, -300, -0.03), (300, 300, -0.01), grass)
@@ -243,12 +200,12 @@ def freeway_scene(pieces, out):
     a, b = _ramp_line(0, 0), _ramp_line(T, 0)
     _strip('road_line', (a.x, a.y), (b.x, b.y), 0.15, 0.004, white)
     # median barrier on the left, the whole length
-    _chain(P['median-barrier'], [(-0.305, y0), (-0.305, y1)])
+    _chain([P['median-barrier']], [(-0.305, y0), (-0.305, y1)])
     # guardrail on the right: terminal first, then along the ramp's outer edge
     gx = PAVED + 0.6 - P['guardrail']['face_x']
     rail = [(gx, -8.0), (gx, RAMP_Y)] + [tuple(_ramp_line(t, _ramp_right(t) + 0.6 - P['guardrail']['face_x'])[:2])
                                          for t in range(1, T + 1, 4)]
-    _chain(P['guardrail'], rail, first=P['guardrail-terminal'])
+    _chain([P['guardrail-terminal'], P['guardrail']], rail)
     # gantry: two towers 18 m apart (six truss modules), two panels
     gy, xl = 14.0, -1.0
     _place(P['gantry-tower'], xl, gy)
@@ -279,20 +236,133 @@ def freeway_scene(pieces, out):
     for y in range(66, 126, 12):
         _place(P['delineator'], PAVED + 0.5, y)
     # noise wall far right
-    _chain(P['noise-wall'], [(38.0, y0), (38.0, y1)])
+    _chain([P['noise-wall']], [(38.0, y0), (38.0, y1)])
     # two car boxes for scale
     for x, y in ((SH_L + 2.5 * LANE, 34.0), (SH_L + 0.5 * LANE, 52.0)):
         _box('ref_car', (x - CAR[0] / 2, y, 0), (x + CAR[0] / 2, y + CAR[1], CAR[2]), car)
-    _hide_pieces(pieces, True)
     mid = SH_L + 1.5 * LANE
     _shoot(os.path.join(out, 'scene_driver.png'), (mid, -6.0, 1.2), (mid, 60.0, 1.2), 24)
     _shoot(os.path.join(out, 'scene_above.png'), (44.0, -24.0, 28.0), (8.0, 34.0, 0.0), 30)
-    _hide_pieces(pieces, False)
 
 
-def render_all(pieces, out):
-    contact_sheet(pieces, SHEET_A, os.path.join(out, 'sheet_a.png'),
-                  ((0.0, -27.0, 13.0), (0.0, 9.0, 3.2), 30))
-    contact_sheet(pieces, SHEET_B, os.path.join(out, 'sheet_b.png'),
-                  ((0.0, -9.0, 4.0), (0.0, 0.0, 0.4), 35), label=0.16)
-    freeway_scene(pieces, out)
+# ---------------------------------------------------------------- close-ups from the driver's eye
+HALF = math.pi / 2
+ALL = (-60.0, 60.0, None)
+# view: what stands where [(piece, x, y, yaw) or (run of pieces, x, y, the run's end)], camera, target, lens, sun,
+# and the paved ground (from x, to x, where its edge line runs)
+_GANTRY = [('gantry-tower', -4.5, 0.0, 0.0), ('gantry-tower', 4.5, 0.0, 0.0), ('gantry-panel-small', 0.0, 0.0, 0.0)]
+_GANTRY += [('gantry-truss', -4.5 + 3.0 * k, 0.0, -HALF) for k in range(3)]       # a 9 m span
+CLOSE = {
+    'guardrail': ([(('guardrail-terminal', 'guardrail'), 0.0, 0.0, 16.0)], (-3.9, -3.2, 1.2), (-0.3, 3.2, 0.55), 30,
+                  (40, -35), (-60.0, -1.06, -1.66)),
+    'terminal': ([(('guardrail-terminal', 'guardrail'), 0.0, 0.0, 16.0)], (-2.7, -2.3, 1.2), (-0.35, 0.9, 0.55), 45,
+                 (40, -35), (-60.0, -1.06, -1.66)),
+    'rail': ([(('guardrail',), 0.0, -4.0, 12.0)], (-3.0, -0.6, 1.2), (-0.4, 2.6, 0.62), 50, (40, -35),
+             (-60.0, -1.06, -1.66)),
+    'barrier': ([('median-barrier-taper', 0.0, 3.0, math.pi), (('median-barrier',), 0.0, 3.0, 21.0)],
+                (2.9, -3.4, 1.2), (0.0, 3.6, 0.45), 30, (40, 35), (0.305, 60.0, 1.505)),
+    'barrier-end': ([(('median-barrier',), 0.0, 0.0, 12.0)], (1.0, -2.6, 0.9), (0.0, 0.6, 0.38), 35, (40, 35),
+                    (0.305, 60.0, 1.505)),
+    'gantry-foot': ([('gantry-tower', 0.0, 0.0, 0.0)], (-4.6, -4.4, 1.2), (0.0, 0.0, 0.95), 35, (40, -35),
+                    (-60.0, -1.2, -1.8)),
+    'sign-base': ([('sign-wide', 0.0, 0.0, 0.0), ('sign-rect', 2.4, -0.4, 0.0)], (-1.9, -4.0, 1.2), (0.9, 0.0, 0.55),
+                  35, (40, -35), (-60.0, -1.8, -2.4)),
+    'light-base': ([('light-single', 0.0, 0.0, 0.0)], (-2.6, -3.2, 1.2), (0.0, 0.0, 0.6), 35, (40, -35),
+                   (-60.0, -1.2, -1.8)),
+    'barrel': ([('impact-barrel', 0.0, 0.0, 0.0), ('impact-barrel', -0.55, 1.1, 0.7), ('impact-barrel', 0.55, 1.1, 2.0),
+                ('delineator', 1.5, -0.6, 0.0)], (-2.9, -3.4, 1.2), (0.1, 0.3, 0.45), 35, (40, -35), ALL),
+    'noise-wall': ([(('noise-wall',), 10.0, -6.1, 30.0)], (0.0, -3.0, 1.2), (10.0, 7.0, 2.3), 24, (40, -50),
+                   (-60.0, 6.0, 5.4)),
+    'cabinet': ([('signal-cabinet', 0.0, 0.0, 0.0)], (-2.4, -3.3, 1.2), (0.0, 0.0, 0.8), 35, (40, -35), ALL),
+    'flat': ([('manhole-cover', 0.0, 0.0, 0.0), ('storm-drain-grate', 1.25, 0.1, 0.0)], (0.2, -3.0, 1.2),
+             (0.6, 0.1, 0.0), 50, (12, -70), ALL),
+    'gantry-up': (_GANTRY, (1.2, -9.0, 1.2), (0.3, 0.0, 6.3), 24, (40, -35), (-3.6, 3.6, None)),
+    'backs': (_GANTRY + [('sign-wide', 8.2, 1.0, 0.0), ('sign-rect', 5.6, 3.0, 0.0)], (3.0, 9.0, 1.2), (3.4, 0.0, 4.0),
+              20, (40, 145), (-3.6, 3.6, None)),                                  # from behind
+}
+
+
+def closeups(P, out, views=None):
+    """One picture per view in CLOSE (or only the named ones)."""
+    for name, (items, cam, target, lens, sun, (x0, x1, line)) in CLOSE.items():
+        if views and name not in views:
+            continue
+        _clear()
+        _setup(sun)
+        asphalt, grass, white, _ = _ground()
+        _box('ground', (-200, -200, -0.03), (200, 200, -0.004), grass)
+        _poly('road', [(x0, -60), (x1, -60), (x1, 90), (x0, 90)], 0.0, asphalt)
+        if line is not None:
+            _strip('road_line', (line, -60), (line, 90), 0.15, 0.004, white)
+        for what, x, y, a in items:
+            if isinstance(what, tuple):
+                _chain([P[n] for n in what], [(x, y), (x, a)])
+            else:
+                _place(P[what], x, y, a)
+        _shoot(os.path.join(out, f'close_{name}.png'), cam, target, lens)
+
+
+# ---------------------------------------------------------------- the three levels side by side
+TURN = ('median-barrier', 'median-barrier-taper', 'guardrail', 'guardrail-terminal', 'gantry-tower', 'gantry-truss',
+        'noise-wall')                        # shown from the side a driver sees: turned a quarter
+CELL = (640, 300)
+VIEW = Vector((0.42, 1.0, -0.42)).normalized()   # the cells' camera looks this way
+
+
+def _corners(ob, x, y, yaw):
+    c, s = math.cos(yaw), math.sin(yaw)
+    return [Vector((x + v.co.x * c - v.co.y * s, y + v.co.x * s + v.co.y * c, v.co.z)) for v in ob.data.vertices]
+
+
+def lod_sheets(levels, tris, out):
+    """lods.png: one cell per piece, its levels left to right (hero, mid, far) under a camera fitted to them, with
+    the triangle counts. levels: name -> {'hero' | 'mid' | 'far': object}; tris: name -> {level: triangles}."""
+    sc = bpy.context.scene
+    quat = VIEW.to_track_quat('-Z', 'Y')
+    right, up = quat @ Vector((1, 0, 0)), quat @ Vector((0, 1, 0))
+    cells = []
+    for name, lv in levels.items():
+        _clear()
+        _setup()
+        sc.render.resolution_x, sc.render.resolution_y = CELL
+        _box('ground', (-300, -300, -0.02), (300, 300, 0), _mat('Ground', (0.30, 0.30, 0.29)))
+        yaw, x, pts = (HALF if name in TURN else 0.0), 0.0, []
+        for ob in lv.values():                       # hero, mid, far, in a row across the picture
+            here = _corners(ob, 0.0, 0.0, yaw)
+            x0, x1 = min(p.dot(right) for p in here), max(p.dot(right) for p in here)
+            at = right * (x - x0)
+            _place(ob, at.x, at.y, yaw)
+            pts += [p + at for p in here]
+            x += (x1 - x0) * 1.2 + 0.2
+        a, b = [p.dot(right) for p in pts], [p.dot(up) for p in pts]
+        w, h = max(a) - min(a), max(b) - min(b)
+        scale = max(w, h * 1.22 * CELL[0] / CELL[1]) * 1.06          # the picture's width in metres
+        mid = right * (min(a) + max(a)) / 2 + up * ((min(b) + max(b)) / 2 - scale * CELL[1] / CELL[0] * 0.06)
+        t = tris[name]
+        _label(f"{name}   {' / '.join(str(t.get(k, 'none')) for k in ('hero', 'mid', 'far'))}",
+               mid - up * scale * CELL[1] / CELL[0] * 0.43 - VIEW * 40, scale * 0.034, quat)
+        cells.append(os.path.join(out, f'lod_{name}.png'))
+        _shoot(cells[-1], mid - VIEW * 60, mid, 50, ortho=scale)
+    stitch(cells, os.path.join(out, 'lods.png'), 3)
+    for path in cells:
+        os.remove(path)
+
+
+def stitch(paths, out, cols):
+    """The pictures in a grid, left to right and top to bottom (a short last row is filled with white)."""
+    tiles = []
+    for p in paths:
+        img = bpy.data.images.load(p)
+        w, h = img.size
+        a = np.empty(w * h * 4, np.float32)
+        img.pixels.foreach_get(a)
+        tiles.append(a.reshape(h, w, 4))
+        bpy.data.images.remove(img)
+    tiles += [np.ones_like(tiles[0])] * (-len(tiles) % cols)
+    rows = [np.hstack(tiles[i:i + cols]) for i in range(0, len(tiles), cols)]
+    a = np.vstack(rows[::-1])                        # Blender's rows run bottom-up
+    img = bpy.data.images.new('stitch', a.shape[1], a.shape[0], alpha=False)
+    img.pixels.foreach_set(a.ravel())
+    img.filepath_raw, img.file_format = out, 'PNG'
+    img.save()
+    bpy.data.images.remove(img)
