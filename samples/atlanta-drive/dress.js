@@ -18,7 +18,9 @@ const dir = (a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; ret
 
 /** city.json before MapWorld: the Connector's covered gaps joined, then the street trees and the verge woods. */
 export function prepareAtlanta(map) {
-  const roads = map.roads, free = roads.filter((r) => r.c === 'motorway' && r.o && !r.b);
+  // the lanes inside surface car parks (953 parking aisles, 49 km against 121 km of streets) and
+  // drive-throughs out: the lots stay as lots, the streets read as streets in the city and on the corner map
+  const roads = map.roads = map.roads.filter((r) => !(r.c === 'service' && /^(parking_aisle|drive-through)$/.test(r.sv))), free = roads.filter((r) => r.c === 'motorway' && r.o && !r.b);
   // a oneway carriageway that ends where nothing goes on, met within 200 m straight ahead by one that starts from
   // nothing: joined to the nearest such start
   const starts = new Set(roads.map((r) => key(r.p[0]))), ends = new Set(roads.map((r) => key(r.p[r.p.length - 1])));
@@ -33,7 +35,8 @@ export function prepareAtlanta(map) {
       best = b; bd = gap[2];
     }
     if (!best) continue;
-    roads.push({ p: [a, best], c: 'motorway', n: A.n, o: 1, l: A.l }); ends.add(key(best)); starts.add(key(a)); joined++;
+    // copies: prepareMapData shifts every road's points in place, so a point shared with A or B would move twice
+    roads.push({ p: [[...a], [...best]], c: 'motorway', n: A.n, o: 1, l: A.l }); ends.add(key(best)); starts.add(key(a)); joined++;
   }
   // street trees every ~9 m on both sides of every street with a sidewalk (clear of its junctions: the engine drops
   // any that land on a road, a building or within 2.5 m of another tree), woods 7-16 m off the Connector's edges
