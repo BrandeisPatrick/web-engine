@@ -14,6 +14,10 @@ const check = (name, ok, detail = '') => { if (!ok) failures++; console.log(`${o
 const rampW = (r) => { const S = ROAD[r.c] || LINK, n = r.l || S.lanes[r.o ? 1 : 0]; return n * (n === 1 ? S.solo : S.lane) + (r.o ? S.shoulder[0] : S.shoulder[1]) + S.shoulder[1]; };
 const where = (r) => `${r.c}${r.n ? ' ' + r.n : ''} at ${r.p[0].map(Math.round)}`;
 
+const p = [[0, 0], [100, 0]], one = roadStyle({ c: 'trunk', o: 1, p }), two = roadStyle({ c: 'trunk', p });
+check('a one-way trunk is an expressway (shoulders, no sidewalk); a two-way trunk a main road (sidewalks, no shoulders)',
+  one.sh.every((v, i) => Math.abs(v - ROAD.trunk.oneway.shoulder[i]) < 1e-9) && !one.sidewalk && !two.sh[0] && !two.sh[1] && two.sidewalk === ROAD.trunk.walk);
+
 for (const city of ['atlanta', 'nyc', 'miami', 'chicago']) {
   const data = JSON.parse(fs.readFileSync(new URL(`../samples/public/${city}/map/city.json`, import.meta.url), 'utf8'));
   const roads = data.roads.filter((r) => r && Array.isArray(r.p) && r.p.length >= 2);
