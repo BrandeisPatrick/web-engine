@@ -587,18 +587,33 @@ audio.bus.unlockOnGesture();                 // starts on the first click / key
   },
 );
 
-const MIAMI_PROPS = { cone: 'Traffic cone', bin: 'Litter bin', crate: 'Wooden crate', box: 'Cardboard box', chair: 'Cafe chair', table: 'Cafe table with parasol', lounger: 'Beach lounger', parasol: 'Beach umbrella' };
+const LOOSE = { cone: ['Traffic cone', '0.34 x 0.72 x 0.34 m, 3.5 kg: flies when hit'], drum: ['Channelizer drum', '0.6 x 1.0 x 0.6 m, 9 kg: tumbles when hit'], barrier: ['Plastic road barrier', '0.5 x 0.9 x 2.0 m (long along Z), 32 kg empty: slides and tips when hit'] };
+for (const [type, [name, note]] of Object.entries(LOOSE)) {
+  CODE_ENTRIES.push({
+    id: `engine-loose-${type}`, name, category: 'prop', module: 'src/world/LooseProps.js', export: 'LooseProps', usedBy: ['nyc-night', 'miami-drive'],
+    tags: ['physics', 'dynamic', 'knock over', 'road works', 'procedural', type],
+    description: `${name} built in code by the engine (src/world/LooseProps.js, LOOSE_TYPES.${type}): ${note}. Vertex coloured, orange with white reflective bands, origin at the centre of its box. LooseProps puts such props on their own DynamicsWorld (one instanced mesh per type, drawn through PoseInterpolator) and couple(car) lets a VehicleController knock them over; roadworks() lays out a lane closure of cones, barriers and drums.`,
+    snippet: `import { PhysicsWorld } from '@vibe/engine/physics';
+import { LooseProps } from '@vibe/engine/world';
+const physics = new PhysicsWorld({ groundLevel: 0 });
+const loose = new LooseProps({ scene, physics, spots: [{ type: '${type}', x: 0, z: 0, yaw: 0.5 }] });
+// fixed step: const hit = loose.couple(car); loose.step(dt);  every frame: loose.render(alpha);`,
+    preview: { az: type === 'barrier' ? 95 : 35, el: 20 },
+  });
+}
+
+const MIAMI_PROPS = { bin: 'Litter bin', crate: 'Wooden crate', box: 'Cardboard box', chair: 'Cafe chair', table: 'Cafe table with parasol', lounger: 'Beach lounger', parasol: 'Beach umbrella' };
 for (const [type, name] of Object.entries(MIAMI_PROPS)) {
   CODE_ENTRIES.push({
-    id: `miami-prop-${type}`, name, category: 'prop', module: 'samples/miami-drive/props.js', export: 'Props', usedBy: ['miami-drive'],
+    id: `miami-prop-${type}`, name, category: 'prop', module: 'samples/miami-drive/props.js', export: 'MIAMI_TYPES', usedBy: ['miami-drive'],
     tags: ['physics', 'dynamic', 'knock over', 'beach', type],
-    description: `${name}: a physics prop of the Miami drive (built in code, vertex coloured, one instanced mesh per type) that the car can knock over. Props needs the engine's PhysicsWorld for ground height and runs its own DynamicsWorld.`,
+    description: `${name}: a physics prop of the Miami drive (built in code, vertex coloured), one of Miami's extra types for the engine's LooseProps, which the car can knock over. LooseProps needs the engine's PhysicsWorld for ground height and runs its own DynamicsWorld.`,
     snippet: `import { PhysicsWorld } from '@vibe/engine/physics';
-import { Props } from '../miami-drive/props.js';
+import { LooseProps } from '@vibe/engine/world';
+import { MIAMI_TYPES } from '../miami-drive/props.js';
 const physics = new PhysicsWorld({ groundLevel: 0 });
-const props = new Props({ scene, physics, spots: [{ type: '${type}', x: 0, z: 0, yaw: 0.5 }], lod: 'high' });
-props.render();
-// every frame: props.step(dt); props.render();`,
+const props = new LooseProps({ scene, physics, spots: [{ type: '${type}', x: 0, z: 0, yaw: 0.5 }], types: MIAMI_TYPES });
+// fixed step: props.couple(car); props.step(dt);  every frame: props.render(alpha);`,
     preview: { az: 35, el: 20 },
   });
 }

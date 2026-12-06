@@ -31,7 +31,7 @@ import { VehicleInput, VEHICLE_ACTIONS, PAD_BUTTONS as B } from '@vibe/engine/in
 import { ChaseRig } from '@vibe/engine/camera';
 import { GameShell } from '@vibe/engine/ui';
 import { AudioBus, SoundBank, EngineAudio, CityAmbience } from '@vibe/engine/audio';
-import { MapWorld, roadStyle, applyFoliageLightingTo, createCarVisual } from '@vibe/engine/world';
+import { MapWorld, roadStyle, applyFoliageLightingTo, createCarVisual, LooseProps, roadworks } from '@vibe/engine/world';
 import { makeStreetsWet, makeCityEnv } from './wet.js';
 import { buildSignage, updateSignage, quietBuildingSigns } from './signage.js';
 import { ExtraLights } from './lights.js';
@@ -355,6 +355,29 @@ async function boot() {
     if (!best) { const sp = world.getSpawn(); best = { x: sp.position.x, z: sp.position.z, h: sp.headingRad }; }
     return best;
   })();
+  // road works ahead of the start (LooseProps: cones, barriers and drums the car knocks over): 7th Avenue's parking lane
+  // on the right is closed, which the traffic never drives in, so the avenue stays open; the first stretch from 90 m
+  // ahead (about 10 s from a standing start) that is clear of cross streets and of anything standing in the lane
+  const loose = (() => {
+    const st = roadStyle(data.roads.find((r) => r && r.n === '7th Avenue' && r.p) || {});
+    const lane = st.parkW || st.laneW, off = st.hw - lane / 2, h = CAR_START.h, fx = -Math.sin(h), fz = -Math.cos(h);
+    const cross = []; // the centrelines of the other drivable roads near the avenue ahead, with their half widths
+    for (const r of data.roads) {
+      if (!r || !r.p || r.n === '7th Avenue') continue;
+      const rs = roadStyle(r); if (rs.minor) continue;
+      for (let i = 0; i < r.p.length - 1; i++) cross.push([r.p[i][0], r.p[i][1], r.p[i + 1][0], r.p[i + 1][1], rs.hw + 4]);
+    }
+    const near = (x, z) => cross.some(([ax, az, bx, bz, w]) => {
+      const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+      return Math.hypot(ax + dx * t - x, az + dz * t - z) < w;
+    });
+    const standing = (x, z) => physics.queryStatic(x, z, 1.4, []).some((b) => b.maxY > physics.getGroundHeight(x, z, 50) + 0.3);
+    for (let ahead = 90; ahead < 200; ahead += 5) {
+      const spots = roadworks({ x: CAR_START.x + fx * ahead + fz * -off, z: CAR_START.z + fz * ahead + fx * off, heading: h, width: lane });
+      if (!spots.some((p) => near(p.x, p.z) || standing(p.x, p.z))) return new LooseProps({ scene, physics, spots });
+    }
+    return null;
+  })();
 
   // ---------------------------------------------------------------- post
   let postfx = null;
@@ -507,7 +530,7 @@ async function boot() {
   };
 
   // ---------------------------------------------------------------- systems (phase order = registration order)
-  let hitCool = 0, edgeT = 0;
+  let hitCool = 0, knockCool = 0, edgeT = 0;
   const controls = { throttle: 0, brake: 0, steer: 0, handbrake: false }; // what car.step() reads
   const carInfo = { x: 0, z: 0, fx: 0, fz: -1, hl: 2.4, hw: 0.95, speed: 0 }; // for the people (pedestrians.js)
   const _hp = new THREE.Vector3(), _ha = new THREE.Vector3();
@@ -529,11 +552,21 @@ async function boot() {
         sfx.play(c.impact > 8 ? 'impact.metal' : 'impact.thud', { at: drive.visual.root, gain: 0.3 + 0.7 * k }); rig.addTrauma(Math.min(0.6, c.impact / 15));
         input.map.gamepad.rumble(0.3 + 0.7 * k, 140 + 200 * k); hitCool = 0.25;
       }
+      if (loose) { // a cone, drum or barrier knocked: a hollow knock (a thud for a barrier) and a light rumble
+        const hit = loose.couple(c);
+        loose.step(dt);
+        knockCool -= dt;
+        if (hit > 1 && knockCool <= 0) {
+          sfx.play(loose.hitType === 'barrier' ? 'impact.thud' : 'impact.wood', { at: loose.hitPosition, gain: Math.min(1, 0.25 + hit / 15), rate: 1.25 });
+          rig.addTrauma(0.05); input.map.gamepad.rumble(0.15, 60); knockCool = 0.08;
+        }
+      }
     },
     update(dt, alpha) {
       const c = drive.car, v = drive.visual, body = v.root;
       if (!harness.frozen) body.visible = true; // (the bench poses hide it)
       drive.smooth.apply(body, alpha);
+      if (loose) loose.render(alpha);
       v.update(dt, c, { darkness: world.atmo.darkness }); // wheels roll, steer and ride; brake / reverse / head lamps
       tyres.update(dt, c, body);
       state.speedKmh = c.speed * 3.6; state.grounded = c.grounded; state.wheelSlip = c.wheelSlip;
@@ -912,7 +945,7 @@ async function boot() {
   const loadMs = Math.round(performance.now() - t0), warm = shell.warm || {};
   window.__nyc = {
     THREE, engine, world, postfx, atmo: world.atmo, clustered, extra, signs, steam, wet, drive, input, rig, hud, shell, harness, peds,
-    quality: Q, facadeGrade, walls, ground, kit, crowns, air, roofs, audio, motor: () => motor, setCar, placeCar, resetCar, CAR_START, SQUARE, loadMs, loadWorldMs, geo, streetAt,
+    quality: Q, facadeGrade, walls, ground, kit, crowns, air, roofs, audio, motor: () => motor, setCar, placeCar, resetCar, CAR_START, loose, SQUARE, loadMs, loadWorldMs, geo, streetAt,
   };
   console.info(`[nyc] ready in ${loadMs} ms (world ${loadWorldMs} ms, warm-up ${warm.ms} ms: compile ${warm.compileMs}, fence ${warm.fence}) · tier ${Q.tier} (${Q.source}${Q.lighter ? ', lighter after a graphics reset' : ''}) · ${signs.lights.length} sign lights · ${world.stats.lamps} lamps · ${world.stats.vehicles} vehicles · car ${drive.id}`);
   // page contract (the browser tests): window.__sample with `ready`; the shell for the start-up checks

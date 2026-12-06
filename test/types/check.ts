@@ -298,3 +298,9 @@ const parkPaths: CoverPath[] = park.paths;
 applyPatches(wallMat, [groundCover({ paths: parkPaths, scale: 1, amount: 1 })]);
 const paint: THREE.Mesh = paintedLines([{ x: 0, from: 0, to: -40, dash: [3, 9] }]); void paint;
 const coverMax: number = COVER_MAX_SEGMENTS + park.counts.trees + road.counts.posts; void coverMax;
+// props a car knocks over, and a road-works lane closure of them
+import { LooseProps, LOOSE_TYPES, roadworks, type LooseSpot } from '@vibe/engine/world';
+const works: LooseSpot[] = roadworks({ x: 0, z: -40, heading: 0, width: 2.4, length: 30 });
+const loose = new LooseProps({ scene: engine.scene, physics, spots: works, types: { ...LOOSE_TYPES, crate: { ...LOOSE_TYPES.drum, mass: 22 } } });
+const knock: number = loose.couple(car); loose.step(1 / 120); loose.render(0.5);
+const knockAt: THREE.Vector3 = loose.hitPosition; void knock; void knockAt; void loose.awake;

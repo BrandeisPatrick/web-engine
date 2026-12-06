@@ -70,6 +70,8 @@ const SUITES = [
   { file: 'dyn-world.mjs', slow: true },
   { file: 'dyn-bridge.mjs', shim: true },
   { file: 'dyn-serialize.mjs' },
+  // world: LooseProps (cones, drums, barriers a car knocks over) and roadworks(): hits, rest, determinism, allocation
+  { file: 'loose-props.mjs' },
   // render (0.7.0)
   { file: 'gpu-particles.mjs', shim: true },
   // skid marks and tyre smoke from wheels[i].slideHeat (TyreFx): clean corner leaves nothing, a slide marks and smokes

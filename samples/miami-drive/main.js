@@ -17,12 +17,12 @@ import {
   createBenchHarness, readBenchParams, resolveQuality, isTouchDevice, lutFromFunction, DEFAULT_GRADE, TextureSets, loadTextureSet, loadTextureManifest,
 } from '@vibe/engine';
 import { createMemoryTrim } from '@vibe/engine/render';
-import { applyFoliageLightingTo, vegUV } from '@vibe/engine/world';
+import { applyFoliageLightingTo, vegUV, LooseProps } from '@vibe/engine/world';
 import { QualityMenu } from '@vibe/engine/ui';
 import { MapWorld, ExtraLights, miamiPlugin, miamiWorldOptions, prepareMiamiData, MIAMI_MAP_URL, MIAMI_PRESETS } from './world.js';
 import { buildCarModel } from './car-model.js';
 import { HeroCar } from './car.js';
-import { Props, rampHeight } from './props.js';
+import { MIAMI_TYPES, addRamps, rampHeight } from './props.js';
 import { CarAudio } from './audio.js';
 import { HUD, ACCENT, applyTheme } from './hud.js';
 import { DuskSky } from './sky.js';
@@ -347,7 +347,8 @@ async function boot() {
     for (let k = 0; k < 6; k++) spots.push({ type: 'cone', x: r.x - 2.6 + (k % 2) * 5.2, z: r.z + 2 + Math.floor(k / 2) * 4 });
   }
   for (const b of plugin.beachProps || []) spots.push(b);
-  const props = new Props({ scene, physics, spots, ramps, lod: QS.car.lod });
+  const props = new LooseProps({ scene, physics, spots, types: MIAMI_TYPES });
+  addRamps(scene, ramps);
 
   // ---------------------------------------------------------------- street names (nearest named road, coarse grid)
   const streets = buildStreetIndex(world.data.roads);
@@ -388,13 +389,13 @@ async function boot() {
   engine.addSystem({
     fixedUpdate(dt) {
       car.fixedUpdate(dt);
-      const hit = props.couple(car);
+      const hit = props.couple(car.vc);
       if (hit > 1) { car.events.prop = Math.max(car.events.prop || 0, hit); }
       props.step(dt);
     },
     update(dt, alpha) {
       car.update(dt, alpha, atmo.darkness);
-      props.render();
+      props.render(alpha);
       // events -> camera kick, sparks, sound, rumble
       const ev = car.events;
       if (ev.impact > 2.5) {
