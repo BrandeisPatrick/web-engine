@@ -333,10 +333,14 @@ export class Engine {
       out.compileMs = Math.round(now() - tc);
       if (lost()) return out;
     }
+    // the last frame at the scale below with every state on: compileAsync compiles a material as it is when it runs
+    // (after the dry frames, at s0), so a state's pass never had its upscaling variant (Miami's motion blur linked it
+    // in play, 52 ms, the first time the car passed 22 m/s after a step down)
+    const all = states.length ? () => { const u = states.map((f) => f()); return () => { for (let k = u.length - 1; k >= 0; k--) if (typeof u[k] === 'function') u[k](); }; } : undefined;
     for (let i = 0; i < frames; i++) {
       const u = i === frames - 1 && up !== undefined;
       if (u) this.setRenderScale(up);
-      try { this._warmFrame(systems); } catch (e) { if (lost()) return out; throw e; } finally { if (u) this.setRenderScale(s0); }
+      try { this._warmFrame(systems, u ? all : undefined); } catch (e) { if (lost()) return out; throw e; } finally { if (u) this.setRenderScale(s0); }
       out.frames++;
       await sleep(0);
       if (lost()) return out;
