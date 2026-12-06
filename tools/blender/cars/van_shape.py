@@ -39,10 +39,12 @@ WS_SLOPE = 1.42                     # windscreen and A-pillar: rise per metre ru
 # nose: rows 0..7 keep their height and reach this far beyond the loft's end; rows 9.. land on the bonnet centreline
 NOSE_REACH = [0.270, 0.285, 0.285, 0.265, 0.245, 0.235, 0.225, 0.210]
 NOSE_TOP = [0.190, 0.170, 0.150, 0.130, 0.115, 0.100, 0.085, 0.070, 0.055]
-# tail: rows 0..10 keep their height (the bumper stands out); rows 12.. round over onto the rear face:
-# (depth below the roof at the centre plane, reach)
-TAIL_REACH = [0.148, 0.152, 0.152, 0.127, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125]
-TAIL_TOP = [(0.17, 0.125), (0.13, 0.122), (0.11, 0.118), (0.09, 0.114), (0.08, 0.110), (0.07, 0.106)]
+# tail: rows 0..10 keep their height, the doors' face well ahead of the bumper (a step bumper: towards the tail
+# row 3 comes down to STEP_Z above the bumper's top edge and is the back of the step's tread); rows 12.. round
+# over onto the rear face: (depth below the roof at the centre plane, reach)
+TAIL_REACH = [0.148, 0.152, 0.152, 0.072, 0.070, 0.070, 0.070, 0.070, 0.070, 0.070, 0.070]
+TAIL_TOP = [(0.17, 0.070), (0.13, 0.067), (0.11, 0.063), (0.09, 0.059), (0.08, 0.055), (0.07, 0.051)]
+STEP_Z = 0.022
 SUPER_F, SUPER_R = 2.6, 9.0         # superellipse exponents of the nose / tail corners (2 = round, high = square)
 END_STEPS = 6
 END_EASE = 1.4
@@ -104,6 +106,54 @@ ROWS = 17
 R_BUMPER, R_CREASE, R_STEP, R_BELT, R_RAIL, R_CROWN, R_RI, R_TOP = 2, 6, 7, 8, 11, 12, 13, 16
 
 
+# ---------------------------------------------------------------- doors and bays (what van.py cuts, van_detail.py dresses)
+Z_BUMPER, Z_BUMPER_R = 0.62, 0.665      # top of the black bumpers: front; rear (just above the step's tread)
+X_REAR_DOOR = 0.850                     # outer edge of the twin rear doors
+TRACK_H = 0.036                         # the sliding door's track: height of the slot under the waist crease
+
+
+def z_header():
+    """Top of the windscreen glass and of the door glass."""
+    return HEIGHT - VARIANTS[VARIANT]['header'] - 0.06
+
+
+def door_y():
+    """The cab door's trailing edge: the Livery zone starts behind it."""
+    return Y_B - 0.02
+
+
+def door_z():
+    """Bottom edge of the side doors, top edge of the sliding door and of the rear doors."""
+    return Z_SILL(Y_FA - 0.5) + 0.075, z_header() + 0.05, HEIGHT - 0.20
+
+
+def slide_door():
+    """The sliding door (kerb side only), front and rear edge; it stops clear of the rear arch."""
+    return SLIDE_DOOR[0], max(SLIDE_DOOR[1], Y_RA + ARCH_R + ARCH_LEG + 0.10)
+
+
+def bays():
+    """The side bays behind the cab, front to rear, as (front, rear): the first inside the sliding door. The
+    shuttle has a window in each, the cargo vans a shallow pressing; (bottom, top) is bay_z()."""
+    yf, yr = slide_door()
+    out = [(yf - 0.09, yr + 0.09)]
+    y0, y1, gap = yr - 0.09, Y_R_END + 0.20, 0.10
+    n = max(1, round((y0 - y1) / 0.85))
+    span = (y0 - y1 - gap * (n - 1)) / n
+    return out + [(y0 - k * (span + gap), y0 - k * (span + gap) - span) for k in range(n)]
+
+
+def bay_z():
+    """Bottom and top of the bays: the shuttle's windows reach the header, a cargo van's pressings stop short."""
+    zb = DECK_E(0.0) + 0.08
+    return zb, (z_header() - 0.03 if WINDOWS else min(z_header() - 0.05, zb + 0.60))
+
+
+def handle_z(y):
+    """Height of the side door handles: on the flat of the lower panel under the waist crease."""
+    return Z_CREASE(y) - 0.125
+
+
 # ---------------------------------------------------------------- the section at a station
 def bottom(y):
     """Bottom edge z and how much of an arch this station is (0..1)."""
@@ -126,7 +176,9 @@ def side_rows(y):
     step in to the belt."""
     zs, zc = Z_SILL(y), Z_CREASE(y)
     h = zc - zs
-    return [(zs, TUCK), (zs + 0.035, 0.012), (zs + 0.28 * h, 0.004), (zs + 0.60 * h, 0.002), (zc - 0.060, 0.003), (zc - 0.025, 0.001), (zc, 0.0), (zc + 0.016, 0.032)]
+    z3 = lerp(zs + 0.60 * h, zs + 0.28 * h + STEP_Z, smoothstep(Y_R_END + 0.30, Y_R_END, y))
+    return [(zs, TUCK), (zs + 0.035, 0.012), (zs + 0.28 * h, 0.004), (z3, 0.002), (zc - 0.060, 0.003), (zc - 0.025, 0.001),
+            (zc, 0.0), (zc + 0.016, 0.032)]
 
 
 def flare(y, z):
