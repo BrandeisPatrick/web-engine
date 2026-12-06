@@ -11,7 +11,8 @@ Blender frame: x to the car's right, y forward, z up; the origin on the ground a
 Each section is ROWS points (x, z) from the bottom edge up to the roof centre:
   0 bottom edge, 1-2 sill, 3 light-catcher, 4-6 door, 7 undercut, 8 shoulder crease, 9 shoulder, 10 beltline
   (bonnet / deck edge), 11 side glass, 12 top of the side glass (bonnet ridge), 13 pillar crown,
-  14 roof edge (edge of the screens), 15-16 roof, 17 centre.
+  14 roof edge (edge of the screens; on the bonnet the power dome's foot), 15-16 roof (on the bonnet 15 is the
+  dome's top edge), 17 centre.
 """
 import math
 
@@ -45,7 +46,8 @@ DECK_E = Curve([(1.90, 0.790), (1.36, 0.850), (0.9, 0.915), (0.5, 0.955), (-0.4,
 DECK_C = Curve([(2.215, 0.760), (2.18, 0.790), (2.11, 0.812), (2.00, 0.828), (1.90, 0.838), (1.36, 0.895),
                 (0.9, 0.948), (0.6, 0.968), (0.0, 0.985), (-1.5, 1.040), (-2.1, 1.060), (-2.28, 1.068),
                 (-2.36, 1.074), (-2.44, 1.084), (-2.50, 1.094), (-2.528, 1.078)])
-Z_SILL = Curve([(1.90, 0.200), (1.6, 0.190), (1.0, 0.165), (-1.0, 0.165), (-1.6, 0.205), (-2.28, 0.275)])
+# (the tail's lower edge is tucked up behind the rear wheel: the black diffuser hangs below it)
+Z_SILL = Curve([(1.90, 0.195), (1.6, 0.190), (1.0, 0.165), (-1.05, 0.165), (-1.75, 0.300), (-2.36, 0.385)])
 # the lower door's sculpted hollow: depth over y; its centre rises towards the rear haunch
 SCALLOP = Curve([(1.00, 0.0), (0.70, 0.010), (-0.30, 0.016), (-0.80, 0.010), (-1.00, 0.0)])
 BUMPER_TOP_R = 0.700                # the rear bumper's top edge on the body side
@@ -53,8 +55,13 @@ TUCK = 0.045                                                                    
 BELT_IN = Curve([(1.90, 0.095), (0.6, 0.082), (0.0, 0.078), (-0.7, 0.095), (-1.3, 0.130), (-1.9, 0.128),
                  (-2.28, 0.115)])
 DOME = 0.018                        # bonnet / deck crown between the ridges
-# the bonnet's raised centre panel: its height over y, and the half width where it has run out
-BULGE, BULGE_X = Curve([(2.20, 0.0), (1.95, 0.016), (1.0, 0.024), (0.70, 0.016), (0.50, 0.0)]), (0.22, 0.40)
+# the bonnet's power dome: a raised centre panel with crisp flanks that rises out of the cowl and runs out before
+# the nose. Height over y, half width of its top, width of its flank. Ahead of the cowl (COWL: from, to) rows
+# 13..16 leave the screen's layout for the dome's: row 15 is the dome's top edge, row 14 its foot.
+DOME_H = Curve([(0.62, 0.0), (0.95, 0.024), (1.45, 0.021), (1.75, 0.009), (1.90, 0.0)])
+DOME_X = Curve([(0.92, 0.400), (1.90, 0.290)])
+DOME_FLANK = 0.05
+COWL = (0.62, 0.92)
 # greenhouse ("tent"): centreline (windscreen, roof, fastback) and the roof rail (top of the side glass)
 TENT_C = Curve([(2.5, 0.15), (1.20, 0.700), (0.62, 0.972), (0.35, 1.110), (0.10, 1.238), (-0.10, 1.325),
                 (-0.25, 1.365), (-0.42, 1.380), (-0.70, 1.368), (-1.00, 1.325), (-1.30, 1.255), (-1.60, 1.172),
@@ -74,19 +81,19 @@ GLASS_BOW = 0.010                   # side glass curvature
 # nose and tail: per row, the height at which it lands on the centreline and how far it reaches beyond the
 # loft's end. Rows from the belt up land on the bonnet / deck centreline (DECK_C gives their height).
 # The nose leans forward: the face reaches furthest at grille-top height and tucks back towards the chin.
-NOSE_FACE = [(0.170, 0.160), (0.200, 0.195), (0.280, 0.235), (0.360, 0.270), (0.440, 0.300), (0.530, 0.330),
-             (0.615, 0.358), (0.665, 0.370), (0.710, 0.355), (0.740, 0.330)]
-NOSE_TOP = [0.300, 0.282, 0.262, 0.240, 0.216, 0.190, 0.164, 0.138]
-TAIL_FACE = [(0.275, 0.118), (0.315, 0.140), (0.385, 0.152), (0.460, 0.150), (0.545, 0.158), (0.635, 0.162),
+NOSE_FACE = [(0.190, 0.215), (0.218, 0.246), (0.285, 0.274), (0.360, 0.297), (0.440, 0.319), (0.530, 0.341),
+             (0.615, 0.360), (0.665, 0.370), (0.710, 0.358), (0.740, 0.335)]
+NOSE_TOP = (0.300, 0.138)           # reach of the deck rows: the outermost (the belt), the centre
+TAIL_FACE = [(0.385, 0.070), (0.420, 0.112), (0.465, 0.140), (0.520, 0.152), (0.580, 0.158), (0.643, 0.162),
              (0.705, 0.162), (0.745, 0.150), (0.895, 0.150), (0.985, 0.158), (1.055, 0.172)]
-TAIL_TOP = [0.166, 0.152, 0.134, 0.112, 0.088, 0.062, 0.036]
+TAIL_TOP = (0.166, 0.036)
 SUPER_F, SUPER_R = 3.4, 3.6        # superellipse exponents of the nose / tail corners in plan (2 = round)
-END_STEPS = 5
+END_STEPS = 7
 END_EASE = 1.5                      # > 1 puts the end rings closer together towards the centre plane
 
-STATION_STEP = 0.32
+STATION_STEP = 0.21
 DENSE = ((0.45, 0.85), (-2.15, -1.80))   # the cowl and the fastback's base: valleys that need closer stations
-DENSE_STEP = 0.15
+DENSE_STEP = 0.10
 
 ROWS = 18
 R_SILL, R_CATCH, R_CREASE, R_BELT, R_RO, R_PIL, R_RI, R_TOP = 2, 3, 8, 10, 12, 13, 14, 17
@@ -116,7 +123,8 @@ def side_rows(y):
     zs, zc = Z_SILL(y), Z_CREASE(y)
     h = zc - zs
     k = smoothstep(1.80, 1.05, abs(y))
-    sill = ((0.0, TUCK), (0.022, 0.013), (0.105, 0.006), (0.140, 0.026), (0.24, 0.016), (0.55 * h, 0.003),
+    r = 0.100 + 0.070 * smoothstep(0.9, -0.9, y)         # the rocker: a proud sill whose top edge rises to the rear
+    sill = ((0.0, TUCK), (0.022, 0.010), (r, 0.004), (r + 0.030, 0.030), (r + 0.11, 0.020), (0.55 * h, 0.003),
             (h - 0.090, 0.012), (h - 0.022, 0.036), (h, 0.003))
     if y > 0:
         bump = ((0.0, 0.030), (0.05 * h, 0.008), (0.16 * h, 0.003), (0.27 * h, 0.002), (0.40 * h, 0.002),
@@ -146,13 +154,25 @@ def deck_z(x, y):
     xb = W_HALF(y) - BELT_IN(y)
     xc = min(X_RO(y), xb - 0.05)
     if x <= xc:
-        return dc - DOME * (x / xc) ** 2 + BULGE(y) * smoothstep(BULGE_X[1], BULGE_X[0], x)
+        z = dc - DOME * (x / xc) ** 2
+        if DOME_H(y) > 0:
+            top, foot = dome_edge(y)
+            z += DOME_H(y) * min(1.0, max(0.0, (foot - x) / (foot - top)))
+        return z
     u = min(1.0, (x - xc) / (xb - xc))
     return (dc - DOME) - (dc - DOME - de) * (1.15 * u - 0.15 * u * u)
 
 
 def roof_edge_x(y):
     return X_RO(y) - RAIL_IN(y)
+
+
+def dome_edge(y):
+    """Plan x of rows 15 and 14: on the roof two thirds of the way to the roof edge and the roof edge itself, on
+    the bonnet the power dome's top edge and its foot."""
+    t = smoothstep(COWL[0], COWL[1], y)
+    xri, b = roof_edge_x(y), DOME_X(y)
+    return lerp(xri * 2 / 3, b, t), lerp(xri, b + DOME_FLANK, t)
 
 
 def tent_z(x, y):
@@ -208,11 +228,11 @@ def section(y):
     t = max(0.0, (rise - slope * rin) / (0.94 + 0.34 * slope))
     cx, cz = xro - 0.34 * t, tro + 0.94 * t
     xm, zm = 0.25 * xro + 0.5 * cx + 0.25 * xri, 0.25 * tro + 0.5 * cz + 0.25 * tri
-    p.append((xm, over(zm, deck_z(xm, y))))
-    p.append((xri, over(tri, deck_z(xri, y))))                        # roof edge
-    for k in (1, 2):
-        x = xri * (1 - k / 3)
-        p.append((x, over(tent_z(x, y), deck_z(x, y))))
+    top, foot = dome_edge(y)
+    for x, x0, zt in ((lerp(xm, (foot + xro) / 2, smoothstep(COWL[0], COWL[1], y)), xm, zm),      # pillar crown
+                      (foot, xri, tri),                                                           # roof edge
+                      (top, xri * 2 / 3, None), (top / 2, xri / 3, None)):
+        p.append((x, over(tent_z(x0, y) if zt is None else zt, deck_z(x, y))))
     p.append((0.0, over(tc, deck_z(0.0, y))))
     assert len(p) == ROWS
     return p
@@ -227,7 +247,7 @@ def end_ring(front, a):
     th = a * math.pi / 2
     X = math.cos(th) ** (2 / n) if a < 1 else 0.0
     Y = math.sin(th) ** (2 / n)
-    z_top = sec[R_TOP][1]
+    z_top, x_out = sec[R_TOP][1], sec[len(face)][0]
     out = []
     for i, (x0, z0) in enumerate(sec):
         if i < len(face):
@@ -235,8 +255,12 @@ def end_ring(front, a):
             z = zc + (z0 - zc) * X
             yy = y0 + sgn * reach * Y
         else:
-            yy = y0 + sgn * top[i - len(face)] * Y
-            z = DECK_C(yy) + (z0 - z_top) * X
+            # a deck row's reach goes with its plan x, so each ring is a fair curve across the deck; towards the
+            # centre the rings step evenly along the centreline instead of bunching in a pole; the crown keeps
+            # its parabola as the section narrows (X squared), so the centreline is not a ridge
+            u = x0 / x_out
+            yy = y0 + sgn * lerp(top[1], top[0], u) * lerp(a, Y, u)
+            z = DECK_C(yy) + (z0 - z_top) * X * X
         out.append((x0 * X, yy, z))
     return out
 
@@ -244,8 +268,8 @@ def end_ring(front, a):
 def stations():
     must = {Y_F_END, Y_R_END}
     for ya in (Y_FA, Y_RA):
-        for k in range(-3, 4):
-            must.add(ya + ARCH_R * math.sin(k * math.pi / 6))
+        for deg in (0, 15, 30, 45, 58, 70, 90):          # round arches: close stations
+            must.update(ya + s * ARCH_R * math.sin(math.radians(deg)) for s in (-1, 1))
         must.add(ya + ARCH_R + ARCH_LEG)
         must.add(ya - ARCH_R - ARCH_LEG)
     for lo, hi in DENSE:
