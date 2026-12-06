@@ -476,8 +476,9 @@ async function boot(game, tag) {
   game.loadMs = Math.round(performance.now() - t0);
   console.info(`${tag} ready in ${game.loadMs} ms (world ${game.loadWorldMs} ms, warm-up ${warm.ms} ms: compile ${warm.compileMs}, fence ${warm.fence}) · tier ${game.Q.tier} (${game.Q.source}${game.Q.lighter ? ', lighter after a graphics reset' : ''}) · ${world.stats.lamps} lamps · ${world.stats.vehicles} vehicles · car ${game.player.def.id}${D.info ? ` · ${D.info()}` : ''}`);
   if (city.ready) city.ready(game);
-  // page contract (the browser tests): window.__sample with `ready`; the shell for the start-up checks
-  window.__sample = Object.assign(harness, { shell }).setReady();
+  // page contract (the browser tests): window.__sample with `ready`; the shell for the start-up checks; the game for
+  // played-frame.mjs --route (it drives the car along the streets and times the world's parts)
+  window.__sample = Object.assign(harness, { shell, game }).setReady();
 }
 
 /** Named roads as segments: the street and cross street at a point (HUD) and the nearest street to stand on (R). */
