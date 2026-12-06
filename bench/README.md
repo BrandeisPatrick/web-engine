@@ -51,6 +51,13 @@ Such a wait makes CPU and GPU take turns instead of overlapping: three's partial
 frame until the pixel-store shadow (`src/core/PixelStoreShadow.js`), and nyc-night played at 16 ms a frame while its
 GPU work took 9. The played-frame check is the guard for that, and for a shader first compiled in play.
 
+Deeper than the cost table: `node test/browser/anatomy.mjs [page ...]` (through the GPU lock, about 3 minutes per
+city) measures, without gating anything, the draws of a frame by pass and category (materials, programs, instancing),
+what the main view draws that is hidden, off-screen or under a pixel (an ID-buffer render and a per-triangle pass on
+the CPU), overdraw, each pass's cost by knocking its draws out, the frame against resolution and TAA render scale, the
+load (requests, main-thread profile by file, uploads, compiles, GPU memory by allocation) and a played drive (frame
+intervals, per-system CPU, hitches attributed to functions). Results go to `test/browser/out/anatomy-<page>.json`.
+
 ## The ratchet
 
 - `bench/baseline/<machine>.json` (committed) holds the last accepted numbers for a machine class. Its git history
