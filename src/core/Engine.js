@@ -333,6 +333,8 @@ export class Engine {
       out.compileMs = Math.round(now() - tc);
       if (lost()) return out;
     }
+    await loadJobsSettled(true); // late main-thread jobs (core/LoadJobs.js) ran in the waits above; the rest now, not between warm frames
+    if (lost()) return out;
     for (let i = 0; i < frames; i++) {
       const u = i === frames - 1 && up !== undefined;
       if (u) this.setRenderScale(up);
