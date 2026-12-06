@@ -22,7 +22,7 @@
 //   streets.promenade(name, road)   dense bins / bollards / benches
 //   streets.utilityPoles(name, road) false = wiring underground on that residential street (default true)
 //   signStyle                       Furniture.js buildSignAtlas style (posters, manhole text, blade colours)
-//   treeRules / treeMix             Vegetation.js species rules / mixes
+//   trees                           buildTreeMeshes options (Vegetation.js: rules, mix, species, leaves, hero)
 //   lights                          { clustered: ClusteredLights, clusteredRange = 220, clusteredFade = 30 } lamp lights
 //                                   in a cluster list (NearestLights mode 'clustered'); default: the 8-PointLight pool
 import * as THREE from 'three';
@@ -103,7 +103,7 @@ class FurnitureSet {
 const roadRule = (v, dflt) => (typeof v === 'function' ? v : v instanceof RegExp ? (name) => v.test(name) : () => dflt);
 
 export class Props {
-  constructor({ net, raster, colliders, data, isLand, groundAt, seed = 7, streets = null, signStyle = null, treeRules = null, treeMix = null, lights = null }) {
+  constructor({ net, raster, colliders, data, isLand, groundAt, seed = 7, streets = null, signStyle = null, trees = null, lights = null }) {
     this.net = net; this.raster = raster; this.colliders = colliders; this.data = data; this.isLand = isLand;
     this.gy = groundAt || (() => 0);
     this.seed = seed;
@@ -113,7 +113,7 @@ export class Props {
       featureLamps: (S.featureLamps || []).filter((f) => f && f.road && f.style),
       boulevard: roadRule(S.boulevard, false), promenade: roadRule(S.promenade, false), utilityPoles: roadRule(S.utilityPoles, true),
     };
-    this.signStyle = signStyle; this.treeRules = treeRules; this.treeMix = treeMix;
+    this.signStyle = signStyle; this.treeOpts = trees || {};
     this.lightOpts = lights && lights.clustered ? lights : null;
     this.rnd = mulberry32(seed);
     this.group = new THREE.Group();
@@ -416,7 +416,8 @@ export class Props {
       T.push([x, z, s, rnd(), kind, ctx]);
       return true;
     };
-    for (const p of this.data.trees || []) if (p) tryAdd(p[0], p[1], 0.8 + rnd() * 0.5, 2.5, 'osm', { road: null });
+    // a tree point is [x, z] or [x, z, park kind] (e.g. 'wood': it takes that park's species mix)
+    for (const p of this.data.trees || []) if (p) tryAdd(p[0], p[1], 0.8 + rnd() * 0.5, 2.5, 'osm', { road: null, park: p[2] });
     // street trees
     for (const R of this.net.list) {
       const st = R.st;
@@ -453,7 +454,7 @@ export class Props {
     }
     // ---- rendering is delegated to trees.js (species, LOD, wind); placement stays here
     const placements = T.map(([x, z, s, hue, kind, ctx]) => ({ x, z, s, hue, kind, ctx }));
-    this.trees = buildTreeMeshes(placements, { groundAt: this.gy, colliders: this.colliders, seed: 1234, rules: this.treeRules || [], mix: this.treeMix });
+    this.trees = buildTreeMeshes(placements, { ...this.treeOpts, groundAt: this.gy, colliders: this.colliders, seed: 1234 });
     this.counts.trees = this.trees.count;
     if (this.trees.group) this.group.add(this.trees.group);
   }

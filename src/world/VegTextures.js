@@ -379,8 +379,18 @@ function paintBarkPalm(ctx, R, rnd) {
 
 // CPU post-processing + mip chain: engine render/MipChain.js (fillTransparent, buildMipChain, dataTextureFromMips)
 
-/** Paint + post-process the atlas. Returns { texture, levels } or null without a DOM (headless builds). */
-export function makeVegAtlas(seed = 7) {
+// Baked twig cards (tools/blender/vegetation/leaf_cards.py): 2 x 2 square tiles that replace these leaf regions, and a
+// bark strip to their right (if the image is wider) that replaces 'barkDark'
+const LEAF_TILES = [['plane', 0, 0], ['small', 1, 0], ['cypress', 0, 1], ['pine', 1, 1]];
+
+/**
+ * Paint + post-process the atlas. Returns { texture, levels } or null without a DOM (headless builds).
+ * leaves (optional): an image of 2 x 2 baked twig cards drawn over the 'plane', 'small', 'cypress' and 'pine' regions
+ * (top-left, top-right, bottom-left, bottom-right), and a bark strip to their right drawn over 'barkDark'.
+ * @param {number} [seed]
+ * @param {CanvasImageSource|null} [leaves]
+ */
+export function makeVegAtlas(seed = 7, leaves = null) {
   if (typeof document === 'undefined') return null;
   const S = VEG_ATLAS_SIZE, R = VEG_REGIONS;
   const cv = document.createElement('canvas');
@@ -399,6 +409,11 @@ export function makeVegAtlas(seed = 7) {
   paintBarkPlane(ctx, R.barkPlane, rnd);
   paintBarkDark(ctx, R.barkDark, rnd);
   paintBarkPalm(ctx, R.barkPalm, rnd);
+  if (leaves) {
+    const t = leaves.height / 2, b = R.barkDark;
+    for (const [k, i, j] of LEAF_TILES) { const r = R[k]; ctx.clearRect(r.x, r.y, r.w, r.h); ctx.drawImage(leaves, i * t, j * t, t, t, r.x, r.y, r.w, r.h); }
+    if (leaves.width > 2 * t) ctx.drawImage(leaves, 2 * t, 0, leaves.width - 2 * t, leaves.height, b.x, b.y, b.w, b.h);
+  }
 
   const img = ctx.getImageData(0, 0, S, S);
   const d = new Uint8Array(img.data.buffer);
