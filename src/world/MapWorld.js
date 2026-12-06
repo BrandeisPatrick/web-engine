@@ -1332,6 +1332,7 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
     return {
       roads: net ? net.minimap : [],
       roadClasses: net ? net.minimapClass : [],
+      roadLanes: net ? net.minimapLanes : [], // lanes of each carriageway (a one-way road's own; defaults by class)
       bounds: { ...this.bounds },
       buildings: (this.data?.buildings || []).filter((b) => !b.lod && b.p).map((b) => b.p),
       land: this.landPolys.concat(this.pierPolys || []).map((l) => l.ring), // piers are land (isLand)

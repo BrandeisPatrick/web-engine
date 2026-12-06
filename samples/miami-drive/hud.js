@@ -60,7 +60,7 @@ export class HUD {
     if (duneRoad) { // the Dune Road on the map too, as a secondary road
       const line = [];
       for (let z = duneRoad.z0; z <= duneRoad.z1; z += 8) line.push([duneRoad.xAt(z), z]);
-      data.roads = data.roads.concat([line]); data.roadClasses = data.roadClasses.concat(['secondary']);
+      data.roads = data.roads.concat([line]); data.roadClasses = data.roadClasses.concat(['secondary']); data.roadLanes = data.roadLanes.concat([2]);
     }
     this.minimap = cityMinimap({ layer, world, data, corner: touch ? 'tl' : 'bl', size: touch ? 150 : 200, palette: NEON });
     this.street = el('div', 'mi-street', this.minimap.panel.el);

@@ -1,6 +1,6 @@
 // ui/Minimap.js without a browser, on a canvas stub that records its calls: the old look unchanged without the new
 // options (uniform strokes, no fills, no clip), the polygon fills (water / land / parks / buildings), roads by class
-// (casings first, key order, '_link' and `default`), the rounded and circle frames (map clipped, blips clamped to the
+// (casings first, key order, '_link' and `default`; per-road widths, dashes), the rounded and circle frames (map clipped, blips clamped to the
 // edge), car / goal / dot blips (a car blip turned to its yaw, heading-up), hidden blips, the route under the blips,
 // and no allocation per update() (test/helpers/alloc.mjs).
 // Run: node test/minimap.mjs
@@ -8,7 +8,7 @@ import { ALLOC, BOXED, bytesPerCall, gate, functionsOf } from './helpers/alloc.m
 
 const noop = () => {};
 const METHODS = ['fillRect', 'clearRect', 'beginPath', 'closePath', 'moveTo', 'lineTo', 'arc', 'arcTo', 'fill', 'stroke',
-  'fillText', 'save', 'restore', 'translate', 'rotate', 'scale', 'setTransform', 'drawImage', 'clip'];
+  'fillText', 'save', 'restore', 'translate', 'rotate', 'scale', 'setTransform', 'drawImage', 'clip', 'setLineDash'];
 /** A 2D context whose calls go to ctx.log as [name, ...args] (fill / stroke log the colour in use). */
 function ctx2d(c) {
   const g = { canvas: c, log: [], fillStyle: '#000', strokeStyle: '#000', lineWidth: 1, font: '', textAlign: '', textBaseline: '', lineCap: '', lineJoin: '', shadowBlur: 0, shadowColor: '', imageSmoothingEnabled: true };
@@ -124,6 +124,12 @@ const CLASSES = { default: [[11, 'cD'], [6, 'rD']], primary: [[17, 'cP'], [12, '
   const noCls = new Minimap({ size: 200, classStrokes: CLASSES });
   noCls.setData({ roads: DATA.roads, bounds: DATA.bounds });
   check('classes: data without roadClasses keeps the uniform strokes', offscreen().filter((e) => e[0] === 'stroke').length === 2);
+  const wide = new Minimap({ size: 200, classStrokes: { default: [[5, 'c', [4, 4]], [0, 'r']] } });
+  wide.setData({ ...DATA, roadWidths: [3, 9, 9, 3, 0] });
+  const ws = offscreen().filter((e) => e[0] === 'stroke').map((e) => +(e[2] / wide.map.ppm).toFixed(6)).join();
+  check('roadWidths: one path per width, each stroke widened by it (min 1.2 px)', ws === '8,14,5,3,9,0.8', ws);
+  const dash = offscreen().filter((e) => e[0] === 'setLineDash').map((e) => e[1].map((d) => d / wide.map.ppm).join('/')).join();
+  check('dashes: a stroke\'s [on, off] in metres, solid otherwise', dash === '4/4,', dash);
 }
 
 // ---------------------------------------------------------------- frames, blips, route

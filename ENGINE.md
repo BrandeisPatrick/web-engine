@@ -796,10 +796,12 @@ cost are in [the design notes](docs/DESIGN-NOTES.md#textures-pbr-sets-ktx2).
   flat background). The look is opt-in: `frame: 'rounded' | 'circle'` clips the map and holds blips at the frame's
   edge, `fills: { water, land, parks, buildings }` fills the data's rings, `classStrokes: { [roadClass]: [[metres,
   colour], ...] }` draws the roads by OSM class (the class, then without `_link`, then `default`; every casing, then
-  every core, classes in key order). Blips: `addMarker({ kind: 'dot' | 'car' | 'goal', x, z, yaw, color, clamp })`
-  returns an object to move by writing its fields (`visible = false` hides it); `setRoute([[x, z], ...])` draws a
-  route above the roads and under the blips. The two city demos mount it through `samples/shared/city-minimap.js`
-  (a palette, a view that widens with speed, the traffic as car blips).
+  every core, classes in key order; a stroke's third entry `[on, off]` in metres dashes it); `data.roadWidths` (m,
+  one per road) widens each road's strokes by its own width (`getMinimapData()` gives each road's `roadLanes`).
+  Blips: `addMarker({ kind: 'dot' | 'car' | 'goal', x, z, yaw, color, clamp })` returns an object to move by
+  writing its fields (`visible = false` hides it); `setRoute([[x, z], ...])` draws a route above the roads and
+  under the blips. The city demos mount it through `samples/shared/city-minimap.js`
+  (a palette, road widths from the lanes, a view that widens with speed, the traffic as car blips).
 - `GameShell` (`src/ui/GameShell.js`): a game's front door in one object. `new GameShell({ title, controls, quality,
   storageKey })` shows a loading bar that keeps moving (`setProgress(p, label)`); `shell.use({ engine, audio, inputs })`
   once they exist; `await shell.ready()` runs `engine.warmUp()` under the loading bar ("Compiling shaders…"; with

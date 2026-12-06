@@ -1,6 +1,15 @@
 # Changelog
 
 ## Unreleased
+- The cities' corner map draws each road at a width from its lanes, not its class: every carriageway was its
+  class's full width (a motorway 18 m plus a 5 m casing), so a freeway's several one-way carriageways and ramps
+  merged into one band (at Atlanta's spawn the Downtown Connector filled about half the map), and service roads were
+  street-wide. Now 2.5 m + 2 m a lane, at most five lanes (a one-way carriageway counts its own lanes), service roads
+  2.5 m; colours and draw order stay. `getMinimapData()` gives each road's `roadLanes`; `Minimap` takes
+  `data.roadWidths` (added to the strokes' widths) and a dash per stroke. Chicago's L (city.json `el`, 68 tracks) is
+  on its corner map as a dashed railway. The pale blue strokes on Chicago's map are real roads in its trunk colour:
+  the ramps in Wacker Drive's median down to Lower Wacker (trunk_link; the lower level is not baked) and the
+  Eisenhower Expressway; drawn 16-18 m wide they read as water, now they are narrow ramps between the carriageways.
 - Atlanta's map: a phantom freeway is gone. `prepareAtlanta` joined the Downtown Connector's gaps with pieces that
   shared their end points with the carriageways beside them, and `prepareMapData` shifts every road's points in place,
   so those 8 points moved twice (by the spawn offset, 1.3 km to the north-west): a fan of motorway ran diagonally

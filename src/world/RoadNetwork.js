@@ -459,6 +459,7 @@ export class RoadNetwork {
     this.piers = [];                // collider boxes [minX,minY,maxX,maxY,minZ,maxZ]
     this.minimap = [];
     this.minimapClass = [];
+    this.minimapLanes = [];
   }
 
   /** Ground surface height / normal (0 / up without a surface). */
@@ -703,7 +704,7 @@ export class RoadNetwork {
       if (R.prof) entry.edge = (s, side) => { const [f, eL, eR] = profileAt(R, s); return side > 0 ? f + st.hw + eR : st.hw + eL - f; };
       if (R.prof || R.head || R.tail) Object.assign(entry, this.trafficPath(R, pts, pp, hs));
       this.list.push(entry);
-      if (!R.filler) { this.minimap.push(pts.map((p) => [p[0], p[1]])); this.minimapClass.push(st.cls); }
+      if (!R.filler) { this.minimap.push(pts.map((p) => [p[0], p[1]])); this.minimapClass.push(st.cls); this.minimapLanes.push(st.lanes); }
     }
     this.gores();
     this.rails();
