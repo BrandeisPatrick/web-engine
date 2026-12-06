@@ -220,6 +220,18 @@ const offAssist: () => void = shell.settings.on('assist', (v) => { void v; }); o
 const store = createSettings('k.settings', { a: 1 }, { version: 2 }); store.set('a', 2);
 new LoadingScreen({ title: 'T', compositor: true }).setProgress(0.5);
 
+// ui: the corner map's look, blips and route (MapWorld.getMinimapData() feeds setData)
+{
+  const map = new Minimap({ size: 200, frame: 'rounded', fills: { water: '#012', land: '#111' }, classStrokes: { default: [[6, '#888']], motorway: [[18, '#fb4']] } });
+  map.setData({ roads: [[[0, 0], [10, 0]]], roadClasses: ['motorway'], land: [[[0, 0], [1, 0], [1, 1]]] });
+  const blip = map.addMarker({ kind: 'car', x: 1, z: 2, yaw: 0.5 });
+  blip.visible = false; blip.x = 3;
+  map.addMarker({ kind: 'goal', x: 10, z: 10, color: '#fff' });
+  map.setRoute([[0, 0], [10, 0]]); map.setRoute(null);
+  map.update(1 / 60, 0, 0, 90, 300);
+  const feed = (w: MapWorld) => map.setData(w.getMinimapData()); void feed;
+}
+
 // drive feel: steering assist, tyre marks and smoke, rumble
 import { SteeringAssist, VehicleHaptics, VehicleInput as DriveInput, type SteeringAssistOptions } from '@vibe/engine/input';
 import { TyreFx, type TyreFxOptions } from '@vibe/engine/render';

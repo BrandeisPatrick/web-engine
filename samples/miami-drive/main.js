@@ -355,7 +355,7 @@ async function boot() {
 
   // ---------------------------------------------------------------- input, camera, audio, HUD
   const input = new VehicleInput(renderer.domElement, { actions: ACTIONS, touchLayout: TOUCH, touch: touch ? true : false });
-  const hud = new HUD({ world, touch: !!(input.touch && input.touch.visible) });
+  const hud = new HUD({ world, touch: !!(input.touch && input.touch.visible), duneRoad: plugin.duneRoad });
   const audio = new CarAudio({ volume: 0.7 });
   audio.bus.unlockOnGesture();
   audio.bus.prepare(); // the AudioContext now, under the loading screen: the first key does not stall on it (AudioBus)
