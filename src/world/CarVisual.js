@@ -198,7 +198,7 @@ export function createCarVisual(type = 'hatchback', opts = {}) {
   // constant colour, switched by visibility: PostFX.track() gives a shared material a per-mesh copy, so a colour set on
   // revMat later would not reach the quads
   const revMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 0.96, 0.88).multiplyScalar(2.6) });
-  const reverseLamps = findReverseLamps(parts.body).map((b) => {
+  const reverseLamps = (parts.reverse || findReverseLamps(parts.body)).map((b) => {
     const q = new THREE.Mesh(new THREE.PlaneGeometry(b[2] - b[0], b[3] - b[1]), revMat);
     q.position.set((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, b[4] + 0.002); // the plane faces +Z (backward): no turn
     q.name = 'reverseLamp'; q.visible = false;

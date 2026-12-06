@@ -24,6 +24,16 @@ bounding box, materials, extras, bytes). Views: `front34`, `rear34`, `side`, `fr
 front, rear and top are orthographic) and the close-ups in `studio.CLOSE`: `nose`, `nose_low`, `tail`, `wheel`,
 `cabin`, `lamp`, `taillamp`, `door`, `mirror`, `high34`, `rear_high`.
 
+Then the game files (the engine loads them with `loadVehicleModel(type)`, `src/world/VehicleModel.js`):
+
+```bash
+blender -b tools/blender/out/saloon/saloon.blend -P tools/blender/export_game.py      # [-- --car <type>]
+```
+
+writes `samples/public/vehicles/<type>/hero.glb`, `mid.glb` (<= 10,000 triangles, no interior: objects named
+`*interior*`) and `far.glb` (<= 1,500, one mesh); add the type to `MODEL_CARS` in `tools/asset-registry.mjs` and run
+`npm run catalog`. Variants of one script: a .blend per type, or one .blend with a root node per type.
+
 ## Files
 
 | File | What |

@@ -36,7 +36,7 @@ import { makeStreetsWet, makeCityEnv } from './wet.js';
 import { buildSignage, updateSignage, quietBuildingSigns } from './signage.js';
 import { ExtraLights } from './lights.js';
 import { Steam } from './steam.js';
-import { CARS, DEFAULT_CAR, carById, carSpec } from './cars.js';
+import { CARS, DEFAULT_CAR, carById, carSpec, loadModelCars } from './cars.js';
 import { Pedestrians } from './pedestrians.js';
 import { buildStructures } from './structures.js';
 import { CarShadows } from './carshadows.js';
@@ -157,6 +157,7 @@ async function boot() {
     installClusteredChunks();
     clustered = new ClusteredLights({ maxLights: 1024, zFar: 420, cutoff: S.lights.cutoff || 0 });
   }
+  await loadModelCars(`${BASE}vehicles/`); // the Blender cars, before the player's car and the traffic are built
   const world = new MapWorld({
     scene, renderer,
     data: { mapUrl: `${NYC}map/city.json`, farlandUrl: false },
@@ -171,7 +172,7 @@ async function boot() {
     spawn: { road: /^7th Avenue$/ },
     // Midtown: shop fronts on nearly every street-facing ground floor (Buildings.js storeProb, opt-in)
     buildings: { style: { oldProb: () => 0.42, victorianProb: () => 0.01, storeProb: { prewar: 1, other: 0.95, curtain: 0.92, anyType: true }, storeDressing: false } }, // shop fronts: groundfloors.js
-    traffic: params.has('notraffic') ? false : { count: S.world.traffic, seed: 11, hd: params.has('nohd') ? false : S.world.trafficHd, mix: { taxi: 0.3, police: 0.02, bus: 0.04, pickup: 0.02 },
+    traffic: params.has('notraffic') ? false : { count: S.world.traffic, seed: 11, hd: params.has('nohd') ? false : S.world.trafficHd, mix: { taxi: 0.3, police: 0.02, bus: 0.04, pickup: 0.02, saloon: 0.16 },
       // a walking game: keep the fleet within ~300 m of the camera (denser streets, same fleet)
       area: { recycleRadius: DESK ? 320 : 260, spawnRadius: DESK ? 250 : 200 } },
     streaming: params.has('nostream') ? false : { radius: S.world.streamRadius, spawnRadius: DESK ? 600 : 400 },

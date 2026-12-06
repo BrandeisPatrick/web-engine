@@ -1,12 +1,20 @@
 // Headless checks for createCarVisual (src/world/CarVisual.js): every HD type builds, faces -Z like the controller, its
 // spec puts the controller's wheels under the visual's hubs (within 1 cm), the reverse lamps are found, and a 10 s
-// drive on VehicleController(visual.spec) stays stable with the wheels, lamps and contact shadow following it.
+// drive on VehicleController(visual.spec) stays stable with the wheels, lamps and contact shadow following it. The
+// Blender cars (VehicleModel.js) are registered from their files first and checked like the code-built types.
 // Run: node test/car-visual.mjs
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import * as THREE from 'three';
 import { createCarVisual, carSpecFor } from '../src/world/CarVisual.js';
 import { VEHICLE_HD_TYPES, VEHICLE_SPECS } from '../src/world/Vehicles.js';
 import { VehicleController, ROAD_CAR_SPEC } from '../src/physics/VehicleController.js';
 import { PhysicsWorld } from '../src/physics/PhysicsWorld.js';
+import { registerVehicleModel } from '../src/world/VehicleModel.js';
+
+// the Blender cars (samples/public/vehicles/<type>/) join VEHICLE_HD_TYPES, so every check below runs on them too
+const VDIR = new URL('../samples/public/vehicles/', import.meta.url);
+const glb = (t, l) => { const b = readFileSync(new URL(`${t}/${l}.glb`, VDIR)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
+for (const t of readdirSync(VDIR).filter((f) => statSync(new URL(f, VDIR)).isDirectory())) await registerVehicleModel(t, { hero: glb(t, 'hero'), mid: glb(t, 'mid'), far: glb(t, 'far') });
 
 let failures = 0;
 const results = [];

@@ -68,6 +68,20 @@ export const TRAFFIC_TYPES = TYPE_DEFS.map(([name, share, amax, pal]) => {
   return { name, L: s.L, W: s.W, H: s.H, Hc: s.Hc, WB: s.WB, amax, share, pal };
 });
 /**
+ * Add a type registered at run time (VehicleModel.js does it for every model car) to TRAFFIC_TYPES, with share 0: a
+ * fleet `mix` that names it brings it in. `o` may carry the dimensions (the worker gets the records whole).
+ * @param {string} name @param {{share?: number, amax?: number, pal?: string}} [o]
+ */
+export function addTrafficType(name, o = {}) {
+  let T = TRAFFIC_TYPES.find((t) => t.name === name);
+  if (!T) {
+    const s = { ...VEHICLE_SPECS[name], ...o };
+    T = { name, L: s.L, W: s.W, H: s.H, Hc: s.Hc, WB: s.WB, amax: o.amax ?? 2.0, share: o.share ?? 0, pal: o.pal ?? 'car' };
+    TRAFFIC_TYPES.push(T);
+  }
+  return T;
+}
+/**
  * Vehicles per type for a fleet of n (the same split the meshes use). `mix` (opt-in): { typeName: share } replacing
  * those types' shares (e.g. { taxi: 0.3 } for a cab-heavy fleet); the shares are renormalised. Without it: unchanged.
  */

@@ -225,6 +225,11 @@ const visual = createCarVisual('hatchback', { color: 0x8a1418, shadowOpacity: 0.
 const SPEC = visual.spec; // ROAD_CAR_SPEC with this body's size, axles, track and wheel radius
 ```
 
+A car modelled in Blender (`tools/blender/`, written to `samples/public/vehicles/<type>/` by
+`tools/blender/export_game.py`) is a vehicle type once `await loadVehicleModel('saloon', { base:
+import.meta.env.BASE_URL + 'vehicles/' })` (world) has run: `createCarVisual('saloon')` then works as above, and a
+traffic `mix: { saloon: 0.2 }` puts it in the fleet (load it before `MapWorld` builds the traffic).
+
 A van: heavier, less power, a lower top speed. `length`, `width` and `height` can be spread in too; the wheel
 positions and the pitch / roll inertia are derived from them:
 
