@@ -11,6 +11,9 @@
   about 0.9 s sooner (5.47-5.54 to 4.55-4.61 s on the dev server, three loads each). New in core: `loadJob(promise)`
   registers load work running off the main thread, and `engine.warmUp()` waits for every registered job
   (`loadJobsSettled()`) before it compiles. `GeoBuf.pack()` / `GeoBuf.from()` carry a filled buffer from a worker.
+- `GpuParticleSystem` runs its compute pass on the first update even with nothing alive (0 rows), so its two programs
+  compile in `engine.warmUp()`'s dry frames. Before, they compiled at the first spawn: in play when Night NYC's steam
+  had not puffed before the loading screen closed (`played-frame`: 4 compiles in play in 2 of 6 runs).
 - `engine.warmUp()` compiles every program the first frames use at once, under the loading screen. 12 dry frames
   record each draw (material, object, bound target, shadow and post passes) without issuing it, then one
   `renderer.compileAsync` per target, plus the whole scene under each target a scene pass draws into (objects off

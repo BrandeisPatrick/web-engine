@@ -117,9 +117,11 @@ function install() {
 }
 
 // ---------------------------------------------------------------------------------- in-page analysis (after ready)
-function analysis() {
+async function analysis() {
   const A = window.__anat, h = window.__sample, e = h.engine, r = e.renderer, gl = r.getContext(), sc = e.scene;
-  const G = window.__nyc || window.__miami, THREE = G.THREE, fx = G.postfx;
+  // the page's own three (the dev server's pre-bundled module, imported again by its URL: the same instance)
+  const G = window.__nyc || window.__miami, fx = G.postfx;
+  const THREE = await import(performance.getEntriesByType('resource').map((x) => x.name).find((u) => /\/deps\/three\.js/.test(u)));
   const pathOf = (o) => { const a = []; for (let p = o; p && p !== sc; p = p.parent) a.push(p.name || (p.isInstancedMesh ? 'InstancedMesh' : p.type)); return a.reverse().join('/'); };
   const lights = new Map(); let li = 0;
   sc.traverse((o) => { if (o.isLight && o.castShadow && o.shadow) lights.set(o.shadow.camera, `${o.name || o.type}#${li++}@${o.shadow.mapSize.x}`); });
