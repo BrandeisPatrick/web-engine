@@ -36,8 +36,12 @@
 // the mean split, the split of the worst 1 %, and the ten worst frames with what ran in them. --trace adds a Chrome
 // trace of the drive (V8's CPU samples, GC, long tasks) and heap allocation sampling: the functions in each worst
 // frame and what the drive allocated (tracing costs time: use its numbers for causes, not for the table).
-// --quality=mobile drives the phone tier; --out=<file> writes the JSON (per frame intervals included).
-//   node test/browser/played-frame.mjs --route [page ...] [--trace] [--quality=mobile] [--out=file.json]
+// --quality=mobile drives the phone tier; --out=<file> writes the JSON (per frame intervals included). --size=WxH
+// drives at another window size (3440x1440 is the owner's display); the adaptive render scale is reported (held
+// scale, its steps and the frame each cost). --scale=s pins the render scale (adaptive off), --novsync turns vsync and
+// the frame cap off (GPU cost shows as frame time), --shots=<dir> saves a picture standing and 20 s into the drive.
+//   node test/browser/played-frame.mjs --route [page ...] [--trace] [--quality=mobile] [--size=WxH] [--scale=s]
+//     [--novsync] [--shots=dir] [--out=file.json]
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -48,7 +52,7 @@ const args = parseArgs();
 const cfg = JSON.parse(fs.readFileSync(path.join(repoRoot, 'bench', 'budgets.json'), 'utf8')).played;
 const pages = args._.length ? args._ : Object.keys(cfg.pages);
 for (const p of pages) if (!cfg.pages[p]) { console.error(`[played-frame] unknown page '${p}' (bench/budgets.json played: ${Object.keys(cfg.pages).join(', ')})`); process.exit(1); }
-const [W, H] = cfg.size.split('x').map(Number);
+const [W, H] = ((args.route && args.size) || cfg.size).split('x').map(Number); // --route --size=WxH: another screen
 const dist = path.join(repoRoot, 'dist');
 
 // ------------------------------------------------------------------------------------------- production build
@@ -153,7 +157,7 @@ function playWindow(ms) {
 // systems (their ms, as the profiler folds them), the fixed steps ('sim') and the render, and within them parts of
 // the world and the car wrapped here (nothing is added to the engine). The record starts at go() and the
 // performance mark 'route' (the trace's clock).
-function routeSetup(sec) {
+function routeSetup({ sec, scale }) {
   const SM = window.__sample, E = SM.engine, G = SM.game, W = G.world, P = E.profiler, B = W.bounds;
   const OK = /^(primary|secondary|tertiary|residential|trunk|unclassified|living_street)$/;
   const R = W.data.roads.filter((r) => r && r.p && r.p.length > 1 && OK.test(r.c));
@@ -272,10 +276,12 @@ function routeSetup(sec) {
   wrap(W.traffic, 'update', 'world.traffic'); wrap(W.clustered, 'update', 'world.clusteredLights');
   wrap(G.dress, 'update', 'fx.dress'); wrap(G.postfx, 'render', 'render.postfx');
   const sys = E.systems.map((s) => s.__name), info = E.renderer.info, gq = () => P.gpu.get('frame');
-  const cols = ['t', 'tick', 'sim', ...sys.map((s) => `sys.${s}`), 'render', 'render.occlusion', ...parts, 'calls', 'tris', 'heapMB', 'gpu', 'speed', 'steps', 'streamMB', 'tileCommits', 'programs'];
+  const cols = ['t', 'tick', 'sim', ...sys.map((s) => `sys.${s}`), 'render', 'render.occlusion', ...parts, 'calls', 'tris', 'heapMB', 'gpu', 'speed', 'steps', 'streamMB', 'tileCommits', 'programs', 'renderScale', 'pixelRatio'];
+  if (scale) { E.adaptive = false; E.setRenderScale(scale); } // --scale: held, adaptive resolution off
   // one preallocated buffer (the record makes no garbage of its own)
   const NC = cols.length, cap = sec * 400, buf = new Float64Array(cap * NC), occ = W.occlusion, Ss = W.streamer && W.streamer.stats;
-  let n = 0, t0m = 0, gn = 0, commits = 0, progs = null;
+  let n = 0, t0m = 0, gn = 0, commits = 0;
+  const progs = new Set(info.programs); // programs made from here on (the settle at the route's start included)
   const tick = E.tick;
   E.tick = function (dt) {
     if (!st.go || n >= cap) return tick.call(this, dt);
@@ -290,12 +296,12 @@ function routeSetup(sec) {
     for (const k of parts) buf[o++] = acc[k];
     buf[o++] = info.render.calls; buf[o++] = info.render.triangles; buf[o++] = performance.memory ? performance.memory.usedJSHeapSize / 1048576 : 0;
     buf[o++] = g && g.n !== gn ? g.last : -1; if (g) gn = g.n;
-    buf[o++] = Math.abs(G.player.vc.speed); buf[o++] = E.substeps; buf[o++] = Ss ? Ss.bytesThisFrame / 1048576 : 0; buf[o++] = c - commits; buf[o++] = info.programs.length;
+    buf[o++] = Math.abs(G.player.vc.speed); buf[o++] = E.substeps; buf[o++] = Ss ? Ss.bytesThisFrame / 1048576 : 0; buf[o++] = c - commits; buf[o++] = info.programs.length; buf[o++] = E.renderScale; buf[o++] = E.pixelRatio;
     commits = c;
   };
   window.__played.late = { compileShader: 0, linkProgram: 0, at: [] }; // compiles and links from here on (countSyncCalls), each link's time and caller
   window.__route = {
-    go() { progs = new Set(info.programs); place(0); t0m = performance.now(); performance.mark('route'); commits = Ss ? Ss.builds + Ss.upgrades : 0; st.go = true; },
+    go() { place(0); t0m = performance.now(); performance.mark('route'); commits = Ss ? Ss.builds + Ss.upgrades : 0; st.go = true; },
     stop() {
       st.go = false;
       const rows = []; for (let i = 0; i < n; i++) rows.push(Array.from(buf.subarray(i * NC, i * NC + NC)));
@@ -328,6 +334,7 @@ function routeSummary(id, r) {
     page: id, tier: r.tier, frames: n, track: r.track, resetAt: r.resetAt, seconds: +dur.toFixed(1), routeM: r.routeM, drivenM: r.driven, turns: r.turns, resets: r.resets, topSpeed: +r.top.toFixed(1),
     medianMs: +q(0.5).toFixed(2), p95Ms: +q(0.95).toFixed(2), p99Ms: +q(0.99).toFixed(2), longestMs: +s[n - 1].toFixed(1),
     tickMs: (() => { const t = col('tick').sort((a, b) => a - b); return { p50: +t[n >> 1].toFixed(2), p99: +t[Math.floor(n * 0.99)].toFixed(2), max: +t[n - 1].toFixed(1) }; })(),
+    missedPct: +(100 * iv.filter((x) => x > 20.8).length / n).toFixed(1), // over 1.25 x 16.7 ms: a refresh missed (vsync on)
     over25: iv.filter((x) => x > 25).length, over33: iv.filter((x) => x > 33).length, over25PerMin: +(iv.filter((x) => x > 25).length / dur * 60).toFixed(1),
     meanMs: Object.fromEntries(timing.map((c) => [c, +mean(col(c)).toFixed(3)])),
     worst1pctMeanMs: Object.fromEntries([['interval', +mean(p99set.map((k) => iv[k])).toFixed(2)], ...timing.map((c) => [c, +mean(p99set.map((k) => rows[k][C[c]])).toFixed(2)])]),
@@ -335,6 +342,12 @@ function routeSummary(id, r) {
     gpuMs: gpu.length ? { mean: +mean(gpu).toFixed(2), p99: +[...gpu].sort((a, b) => a - b)[Math.floor(gpu.length * 0.99)].toFixed(2), approx: r.gpuApprox } : null,
     calls: { mean: Math.round(mean(col('calls'))), max: Math.max(...col('calls')) }, trianglesM: +(mean(col('tris')) / 1e6).toFixed(2),
     heapMB: { start: +heap[0].toFixed(1), end: +heap[n - 1].toFixed(1), max: +Math.max(...heap).toFixed(1) }, gc: { count: gc.length, freedMB: +gc.reduce((a, g) => a + g.freedMB, 0).toFixed(0), list: gc },
+    adaptive: (() => { // render scale x pixel ratio per frame: where it starts and settles, each step and its frame
+      const k = rows.map((x) => +(x[C.renderScale] * x[C.pixelRatio]).toFixed(3)), steps = [];
+      for (let i = 1; i < n; i++) if (k[i] !== k[i - 1]) steps.push({ at: +(rows[i][0] / 1000).toFixed(1), from: k[i - 1], to: k[i], frameMs: +iv[i].toFixed(1), nextMs: +(iv[i + 1] || 0).toFixed(1) });
+      const last = k.at(-1), since = steps.length ? steps.at(-1).at : 0;
+      return { start: k[0], end: last, heldFromS: since, steps, meanScale: +(k.reduce((a, b) => a + b, 0) / k.length).toFixed(3) };
+    })(),
     intervals: iv.map((x) => Math.round(x * 10) / 10), tileCommits: col('tileCommits').reduce((a, b) => a + b, 0), programsAdded: rows[n][C.programs] - rows[0][C.programs], worst,
   };
 }
@@ -407,9 +420,10 @@ async function traceEnd(cdp, ev, worst, rows, loadHeap) {
 // ---------------------------------------------------------------------------------------------------------- run
 const ROUTE = args.route ? (args.route === true ? 60 : +args.route) : 0;
 const TIER = (ROUTE && args.quality) || 'desktop'; // --route --quality=mobile: the phone tier's route
+const VSYNC = ROUTE && !args.novsync; // --route --novsync: frames as long as their work (GPU cost against pixels)
 // the route runs with vsync on (the frames a 60 Hz screen shows: a frame over 25 ms is a missed refresh); the check with
 // it off (a frame takes as long as its work)
-const browser = await launchChrome({ headless: true, args: ROUTE ? headlessArgs : [...headlessArgs, '--disable-gpu-vsync', '--disable-frame-rate-limit'] });
+const browser = await launchChrome({ headless: true, args: VSYNC ? headlessArgs : [...headlessArgs, '--disable-gpu-vsync', '--disable-frame-rate-limit'] });
 onSignals(async () => { await browser.close().catch(() => {}); server.close(); });
 const rows = [], problems = [], out = [];
 const q = (s, p) => s[Math.min(s.length - 1, Math.floor(p * s.length))];
@@ -425,18 +439,20 @@ try {
     const session = await loadSample(page, `${base}/${id}/?autostart=1&quality=${TIER}`, errors);
     if (session.status !== 'ready') { problems.push(`${id}: not ready (${session.note})`); rows.push({ page: id, result: 'FAIL', note: session.note }); await ctx.close(); continue; }
     if (ROUTE) {
-      const info = await page.evaluate(routeSetup, ROUTE);
+      const info = await page.evaluate(routeSetup, { sec: ROUTE, scale: args.scale ? +args.scale : 0 });
       await page.waitForTimeout(3000); // the tiles round the route's start
+      const shot = async (what) => { if (args.shots) { fs.mkdirSync(args.shots, { recursive: true }); await page.screenshot({ path: path.join(args.shots, `${id}-${W}x${H}-${args.scale ? `s${args.scale}` : 'auto'}-${what}.png`) }); } };
+      await shot('stand'); // --shots=<dir>: the view standing at the start and 20 s into the drive
       const loadHeap = cdp ? (await cdp.send('HeapProfiler.getSamplingProfile')).profile : null, ev = cdp ? await traceStart(cdp) : null;
       await page.evaluate(() => window.__route.go());
-      await page.waitForTimeout(ROUTE * 1000);
+      if (args.shots) { await page.waitForTimeout(20000); await shot('drive'); await page.waitForTimeout(ROUTE * 1000 - 20000); } else await page.waitForTimeout(ROUTE * 1000);
       const r = await page.evaluate(() => window.__route.stop());
       const sum = { ...routeSummary(id, r), start: info.start, lateCompiles: r.late, errors: errors.slice(0, 3) };
       if (cdp) sum.trace = await traceEnd(cdp, ev, sum.worst, r.rows, loadHeap);
       await ctx.close();
       out.push(sum);
       const m = sum.meanMs;
-      rows.push({ page: id, frames: sum.frames, median: sum.medianMs, p95: sum.p95Ms, p99: sum.p99Ms, longest: sum.longestMs, '>25': sum.over25, '>33': sum.over33, '>25/min': sum.over25PerMin,
+      rows.push({ page: id, frames: sum.frames, 'missed %': sum.missedPct, scale: `${sum.adaptive.start}>${sum.adaptive.end} (${sum.adaptive.steps.length})`, median: sum.medianMs, p95: sum.p95Ms, p99: sum.p99Ms, longest: sum.longestMs, '>25': sum.over25, '>33': sum.over33, '>25/min': sum.over25PerMin,
         tick: m.tick.toFixed(1), 'tick p99': sum.tickMs.p99, sim: m.sim.toFixed(1), render: m.render.toFixed(1), outside: sum.outsideMeanMs, gpu: sum.gpuMs ? sum.gpuMs.mean : '-', calls: sum.calls.mean,
         'heap MB': `${sum.heapMB.start.toFixed(0)}>${sum.heapMB.end.toFixed(0)}`, gc: sum.gc.count, m: sum.drivenM, turns: sum.turns, resets: sum.resets, compiles: r.late.compileShader });
       if (errors.length) problems.push(`${id}: ${errors.length} page error(s): ${errors[0]}`);
@@ -480,7 +496,7 @@ try {
 if (args.json) console.log(JSON.stringify(out, null, 2));
 if (args.out) fs.writeFileSync(args.out, JSON.stringify(out, null, 1));
 if (ROUTE) {
-  console.log(`\nroute, ${cfg.size} at DPR 1, ${TIER} tier, vsync on, ${ROUTE} s driven by the autopilot (ms per frame; mean ms of the tick, fixed steps, render, outside the tick and GPU)\n`);
+  console.log(`\nroute, ${W}x${H} at DPR 1, ${TIER} tier, vsync ${VSYNC ? 'on' : 'off'}${args.scale ? `, render scale held at ${args.scale}` : ''}, ${ROUTE} s driven by the autopilot (ms per frame; mean ms of the tick, fixed steps, render, outside the tick and GPU)\n`);
   console.log(formatTable(rows));
   if (problems.length) { console.log(`\n${problems.join('\n')}`); process.exitCode = 1; }
   process.exit();

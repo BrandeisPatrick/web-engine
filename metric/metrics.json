@@ -32,6 +32,51 @@
       }
     },
     {
+      "id": "route_hitches",
+      "name": "Hitches on the route drive",
+      "why": "Frames over 25 ms (a missed frame and a half) summed over the four cities, each a 60 s autopilot drive through its streets at 1080p with vsync on. Counts what the player feels as stutter: garbage collection, tile builds, shaders linked in play.",
+      "role": "move",
+      "better": "lower",
+      "unit": "frames",
+      "noise": 3,
+      "run": "node test/browser/played-frame.mjs --route --out=test/browser/out/route.json",
+      "read": {
+        "file": "test/browser/out/route.json",
+        "path": "*.over25",
+        "agg": "sum"
+      }
+    },
+    {
+      "id": "route_tick_p99_ms",
+      "name": "Main-thread tick p99 on the route drive",
+      "why": "The 99th percentile of the engine tick (simulation and render submission on the main thread) in the slowest city, same drive. The CPU headroom left under 16.7 ms.",
+      "role": "move",
+      "better": "lower",
+      "unit": "ms",
+      "noise": 0.4,
+      "run": "node test/browser/played-frame.mjs --route --out=test/browser/out/route.json",
+      "read": {
+        "file": "test/browser/out/route.json",
+        "path": "*.tickMs.p99",
+        "agg": "max"
+      }
+    },
+    {
+      "id": "route_wide_missed_pct",
+      "name": "Missed frames at 3440x1440",
+      "why": "Share of frames that miss the 60 Hz deadline (interval over 20.8 ms) on the same drive at the owner's display size, 3440x1440 at pixel ratio 1, in the slowest city. Where the GPU, not the main thread, sets the pace.",
+      "role": "move",
+      "better": "lower",
+      "unit": "%",
+      "noise": 2,
+      "run": "node test/browser/played-frame.mjs --route --size=3440x1440 --out=test/browser/out/route-wide.json",
+      "read": {
+        "file": "test/browser/out/route-wide.json",
+        "path": "*.missedPct",
+        "agg": "max"
+      }
+    },
+    {
       "id": "load_ms",
       "name": "Slowest city load",
       "why": "How long the slowest view takes from opening the page to ready. More detailed assets push this up first. Cold caches inflate it: after a fresh checkout or `npm ci`, run `npm run perf` once before trusting this number.",
