@@ -1,22 +1,26 @@
 """pickup_shape: the full-size crew-cab pickup's numbers. Dimensions, profile tables and the functions that turn
-them into cross-sections (no Blender calls: pickup.py lofts them and places parts from them).
+them into cross-sections (no Blender calls: pickup.py lofts them, pickup_detail.py places parts from them).
 
 Two lofts share one body side:
-  the cab skin   nose, bonnet and the four-door cab: the greenhouse over the deck, as on the saloon and coupe
-                 (read saloon_shape.py's header). The nose closes by sliding the end section around a squarish
-                 superellipse onto the centre plane (`nose_ring`); the cab's back wall closes the same way but
-                 every row keeps its height (`back_ring`), so the back is an upright wall with rounded corners.
+  the cab skin   nose, bonnet and the four-door cab: the greenhouse over the deck, as on the saloon (read
+                 saloon_shape.py's header). The nose closes by sliding the end section around a squarish
+                 superellipse onto the centre plane (`nose_ring`): an upright face under a high bonnet. The cab's
+                 back wall closes the same way but every row keeps its height (`back_ring`).
   the bed        an open box behind a small gap: the same body side (rows 0..R_BELT of `side_part`) up to the
-                 bed rail, then the rail cap, the inner wall and the floor (`bed_section`).
-The body side is one function of y for both, so it reads as one surface from the front wing to the tail lamp.
+                 bed rail, then the rail cap and the inner wall down to the floor (`bed_section`). pickup.py closes
+                 its ends with quad strips (the pillars the tail lamps sit in).
+The body side is one function of y for both, and the bed rail is at the cab's beltline, so the side reads as one
+surface from the front wing to the tail lamp. The wheel-arch flares are separate bands swept round the arches
+(`arch_path`); the skin only swells a little under them.
 
 Blender frame: x to the truck's right, y forward, z up; the origin on the ground at mid-wheelbase.
 Cab section, ROWS points (x, z) from the bottom edge up to the roof centre:
-  0 bottom edge, 1 sill, 2 lower side, 3 mid side, 4 below the crease, 5 shoulder crease, 6 shoulder,
-  7 beltline (bonnet edge), 8 side glass, 9 top of the side glass (bonnet ridge ahead of the cab), 10 pillar crown,
-  11 roof edge (edge of the windscreen), 12-13 roof, 14 centre.
-Bed section, BED_ROWS points: rows 0..7 as above (7 is the rail's outer edge), 8 rail cap, 9 the rail's inner edge,
-  10-12 inner wall, 13 floor corner, 14 floor, 15 centre.
+  0 bottom edge, 1 sill, 2 rocker top, 3 light-catcher above the rocker, 4 door, 5 below the crease,
+  6 shoulder crease, 7 shoulder, 8 beltline (bonnet edge), 9 side glass, 10 top of the side glass (bonnet ridge
+  ahead of the cab), 11 pillar crown, 12 roof edge (edge of the windscreen), 13 the power dome's foot, 14 its
+  edge, 15 centre.
+Bed section, BED_ROWS points: rows 0..8 as above (8 is the rail's outer edge), 9-10 rail cap, 11 the rail's inner
+  edge, 12-13 inner wall, 14 floor corner, 15 under the floor panel.
 """
 import math
 
@@ -33,63 +37,67 @@ TYRE_R, TYRE_W = 0.42, 0.275
 Y_FA, Y_RA = WHEELBASE / 2, -WHEELBASE / 2             # axles
 Y_NOSE, Y_TAIL = Y_FA + OH_F, Y_FA + OH_F - LENGTH     # the bumpers' extremes
 # squared wheel arches: a superellipse about the wheel centre, ARCH_A wide at the foot (half), ARCH_H tall
-ARCH_A, ARCH_H, ARCH_P = 0.530, 0.49, 4.5
-FLARE, FLARE_W = 0.020, 0.075                          # the arch lip: how far it stands out, over what distance
+ARCH_A, ARCH_H, ARCH_P = 0.535, 0.555, 3.6
+FLARE, FLARE_W = 0.010, 0.10                           # how far the skin swells under a flare, over what distance
+FLARE_BAND, FLARE_OUT = 0.085, 0.031                   # the flare band: its width, how far it stands off the skin
 
 # ---------------------------------------------------------------- cab and bed lengths
 Y_BACK = -1.165                                        # the cab's back wall
 Y_F_END, Y_R_END = 2.45, Y_BACK + 0.05                 # where the cab loft ends and the nose / back rings begin
-BED_F = Y_BACK - 0.04                                  # the bed's front face (a 4 cm gap behind the cab)
+BED_F = Y_BACK - 0.035                                 # the bed's front face (a gap behind the cab)
 BED_R = Y_TAIL + 0.13                                  # the bed's rear face and the tailgate (the bumper stands 13 cm)
-BED_RAIL, BED_FLOOR = 1.275, 0.80                      # rail top, floor (the wheel wells rise through it)
-RAIL_W = 0.095                                         # the rail cap, outer to inner edge
-CORNER = ((0.045, 0.0), (0.018, 0.010), (0.0, 0.030))  # the bed's rear corner in plan: (distance, inset)
+BED_RAIL, BED_FLOOR = 1.380, 0.86                      # rail top (the cab's beltline), floor
+RAIL_W = 0.10                                          # the rail cap, outer to inner edge
+GATE_T = 0.065                                         # the tailgate's thickness
 
 # ---------------------------------------------------------------- profile tables: (y, value)
-# plan view: half width of the body side (the arch lips add FLARE: the widest point)
-W_HALF = Curve([(2.45, 0.982), (2.2, 0.990), (1.8, 0.995), (-3.0, 0.995)])
+# plan view: half width of the body side (the flare bands add FLARE + FLARE_OUT: the widest point)
+W_HALF = Curve([(2.45, 0.953), (2.25, 0.970), (1.9, 0.980), (-3.2, 0.980)])
 # side view: shoulder crease, beltline (bonnet edge), bonnet centre, bottom edge of the side
-Z_CREASE = Curve([(2.45, 1.165), (1.6, 1.172), (0.8, 1.180), (-1.2, 1.190), (-3.0, 1.190)])
-DECK_E = Curve([(2.45, 1.240), (1.6, 1.252), (0.95, 1.265), (0.6, 1.285), (-1.2, 1.295)])
+Z_CREASE = Curve([(2.45, 1.232), (1.6, 1.246), (0.8, 1.255), (-1.2, 1.262), (-3.2, 1.265)])
+DECK_E = Curve([(2.45, 1.345), (1.9, 1.364), (1.25, 1.372), (0.0, 1.378), (-1.2, 1.380)])
 # (beyond the loft's front end this is the centreline of the bonnet's leading edge)
-DECK_C = Curve([(2.80, 1.238), (2.76, 1.262), (2.68, 1.274), (2.45, 1.280), (1.6, 1.292), (0.95, 1.302),
-                (0.6, 1.310), (-1.2, 1.310)])
-Z_SILL = Curve([(2.45, 0.470), (2.0, 0.490), (1.2, 0.500), (-1.2, 0.500), (-1.5, 0.560), (-2.4, 0.600),
-                (-3.0, 0.620)])
-TUCK = 0.040                        # bottom edge tucked under
-BELT_IN = 0.055                     # the beltline inboard of the crease
-DOME = 0.016                        # bonnet crown between the ridges
-# greenhouse ("tent"): centreline (windscreen, roof) and the top of the side glass; the windscreen rises 1.03 m
-# per metre (about 46 degrees), the roof is nearly flat
-TENT_C = Curve([(2.2, 0.03), (1.6, 0.65), (0.98, 1.29), (0.60, 1.68), (0.42, 1.862), (0.30, 1.920), (0.15, 1.948),
-                (-0.1, 1.960), (-0.6, 1.962), (-1.2, 1.956)])
-TENT_RO = Curve([(2.2, -0.05), (1.6, 0.57), (0.98, 1.21), (0.60, 1.600), (0.40, 1.770), (0.25, 1.830),
-                 (0.05, 1.852), (-0.5, 1.858), (-1.2, 1.852)])
+DECK_C = Curve([(2.80, 1.26), (2.738, 1.345), (2.71, 1.366), (2.66, 1.380), (2.55, 1.388), (2.45, 1.392),
+                (1.9, 1.412), (1.3, 1.425), (-1.2, 1.425)])
+Z_SILL = Curve([(2.45, 0.500), (2.0, 0.485), (1.2, 0.470), (-1.2, 0.470), (-1.5, 0.540), (-2.4, 0.600),
+                (-3.2, 0.610)])
+TUCK = 0.045                        # bottom edge tucked under
+BELT_IN = 0.035                     # the beltline inboard of the crease
+DOME = 0.010                        # bonnet crown between the ridges
+POWER_DOME = 0.020                  # the raised centre of the bonnet (rows 14-15), fading in behind the nose
+# greenhouse ("tent"): centreline (windscreen, roof) and the top of the side glass. The windscreen rises 0.84 m
+# per metre (40 degrees) from the cowl at y = 1.27; in the side view the pillar's foot is at y = 1.09
+# (the roof's control points are 6 mm above HEIGHT: the subdivision takes that off the crown)
+TENT_C = Curve([(2.6, 0.31), (1.90, 0.896), (1.27, 1.425), (0.95, 1.694), (0.78, 1.835), (0.66, 1.907),
+                (0.50, 1.947), (0.25, 1.963), (-0.3, 1.966), (-0.8, 1.961), (-1.2, 1.952)])
+TENT_RO = Curve([(2.6, 0.16), (1.90, 0.72), (1.09, 1.372), (0.80, 1.605), (0.62, 1.745), (0.50, 1.815),
+                 (0.36, 1.846), (0.15, 1.856), (-0.5, 1.858), (-1.2, 1.850)])
 # plan x of that rail; ahead of the cowl the same row is the bonnet ridge
-X_RO = Curve([(2.45, 0.70), (1.6, 0.72), (1.1, 0.80), (0.85, 0.842), (0.0, 0.845), (-1.2, 0.840)])
-RAIL_RISE, RAIL_IN = 0.050, 0.050   # the band between the top of the side glass and the roof edge: rise, inboard
+X_RO = Curve([(2.45, 0.775), (1.9, 0.800), (1.3, 0.815), (1.0, 0.840), (0.6, 0.858), (0.0, 0.860), (-1.2, 0.856)])
+RAIL_RISE, RAIL_IN = 0.050, 0.055   # the band between the top of the side glass and the roof edge: rise, inboard
+TOP_ROWS = (0.70, 0.56)             # rows 13 and 14: fractions of the roof edge's x
 VALLEY = 0.014                      # fillet where the windscreen meets the bonnet
 GLASS_BOW = 0.008                   # side glass curvature
 
-# nose: rows 0..R_BELT (the face): the height they land at on the centre plane and how far they reach beyond the
-# loft's end (the bumper rows reach furthest); the rows above land on the bonnet centreline (DECK_C)
-NOSE_FACE = [(0.385, 0.290), (0.430, 0.300), (None, 0.305), (None, 0.305), (None, 0.305), (None, 0.302),
-             (None, 0.296), (None, 0.288)]
-NOSE_TOP = [0.280, 0.272, 0.262, 0.250, 0.236, 0.222, 0.208]
+# nose: rows 0..R_BELT (the face): the height they land at on the centre plane (None: they keep theirs) and how
+# far they reach beyond the loft's end; the rows above land on the bonnet centreline (DECK_C)
+NOSE_FACE = [(0.430, 0.285), (0.460, 0.295), (None, 0.300), (None, 0.300), (None, 0.301), (None, 0.302),
+             (None, 0.302), (None, 0.298), (None, 0.288)]
+NOSE_TOP = [0.280, 0.262, 0.240, 0.215, 0.185, 0.150, 0.110]
 R_BUMPER = 2                        # the front bumper is swept along this row's line round the nose
 BACK_REACH = 0.05                   # the cab's back wall: every row keeps its height and reaches this far back
-SUPER_F, SUPER_R = 5.5, 3.2         # superellipse exponents of the nose / back corners in plan (2 = round)
+SUPER_F, SUPER_R = 5.5, 5.0         # superellipse exponents of the nose / back corners in plan (2 = round)
 NOSE_STEPS, BACK_STEPS = 6, 4
 END_EASE = 1.5                      # > 1 puts the end rings closer together towards the centre plane
 
 STATION_STEP = 0.22
-DENSE = ((0.80, 1.10), (0.18, 0.48))   # the cowl valley and the roof's front curve
+DENSE = ((0.98, 1.25), (0.44, 0.80))   # the cowl valley and the roof's front curve
 DENSE_STEP = 0.09
 
-ROWS, BED_ROWS = 15, 16
-R_SILL, R_CREASE, R_SHOULDER, R_BELT, R_RO, R_RI, R_TOP = 1, 5, 6, 7, 9, 11, 14
-R_INNER = 10                        # bed: the first row of the inner wall (faces from here on are the bed liner)
-R_FLOOR = 13                        # bed: the floor corner
+ROWS, BED_ROWS = 16, 16
+R_SILL, R_CREASE, R_SHOULDER, R_BELT, R_RO, R_RI, R_DOME, R_TOP = 1, 6, 7, 8, 10, 12, 14, 15
+R_INNER = 11                        # bed: the rail's inner edge (faces from here on are the bed liner)
+R_FLOOR = 14                        # bed: the floor corner
 
 
 # ---------------------------------------------------------------- the arches
@@ -131,8 +139,35 @@ def foot(ya, sign):
     return ya + sign * hi
 
 
+def arch_path(ya, n=26, z_front=None):
+    """The arch edge from its rear foot over the top to its front foot: n + 1 of (y, z, ny, nz), the last two
+    the outward normal in the side view. z_front: the front leg starts at this height instead of at the foot."""
+    def at(th):
+        c, s = math.cos(th), math.sin(th)
+        dy = math.copysign(ARCH_A * abs(c) ** (2 / ARCH_P), -c)          # th = 0: the rear foot's side
+        dz = ARCH_H * max(s, 0.0) ** (2 / ARCH_P)
+        gy = math.copysign(abs(dy) ** (ARCH_P - 1) / ARCH_A ** ARCH_P, dy)
+        gz = dz ** (ARCH_P - 1) / ARCH_H ** ARCH_P
+        g = math.hypot(gy, gz)
+        return ya + dy, TYRE_R + dz, gy / g, gz / g
+
+    def angle(sign, z_at):
+        lo, hi = 0.0, math.pi / 2
+        for _ in range(40):
+            mid = (lo + hi) / 2
+            y, z, _, _ = at(mid if sign < 0 else math.pi - mid)
+            if z < (Z_SILL(y) if z_at is None else z_at):
+                lo = mid
+            else:
+                hi = mid
+        return hi
+
+    t0, t1 = angle(-1, None), math.pi - angle(1, z_front)
+    return [at(lerp(t0, t1, k / n)) for k in range(n + 1)]     # even in angle: closest where the edge turns
+
+
 def flare(y, z):
-    """How far the arch lip pushes the skin out at (y, z)."""
+    """How far the skin swells out under a flare band at (y, z)."""
     f = 0.0
     for ya in (Y_FA, Y_RA):
         d = max(0.0, arch_radius(y - ya, z) - 1.0) * 0.5
@@ -142,11 +177,13 @@ def flare(y, z):
 
 # ---------------------------------------------------------------- the body side (shared by cab and bed)
 def side_part(y, de):
-    """Rows 0..R_BELT: bottom edge, sill, the flat side, shoulder crease, shoulder and the belt at height de."""
+    """Rows 0..R_BELT: bottom edge, sill, rocker, the light-catcher above it, the door's fullness, the undercut
+    below the shoulder crease, the crease, the shoulder and the belt at height de."""
     w, zc, zs = W_HALF(y), Z_CREASE(y), Z_SILL(y)
     zb, arch = bottom(y)
     h = zc - zs
-    rows = [(0.0, TUCK), (0.028, 0.010), (0.10, 0.002), (0.5 * h, 0.0), (h - 0.075, 0.002), (h, 0.0)]
+    rows = [(0.0, TUCK), (0.030, 0.012), (0.120, 0.004), (0.205, 0.017), (0.50 * h, 0.003), (h - 0.070, 0.010),
+            (h, 0.0)]
     rows = [(zs + dz, ins) for dz, ins in rows]
     prof = Curve(rows)
     p = []
@@ -155,20 +192,26 @@ def side_part(y, de):
             z = zb + (z - zs) * (zc - zb) / (zc - zs)
             ins = lerp(ins, prof(z), arch) if i == 0 else prof(z)
         p.append((w - ins + flare(y, z), z))
-    p.append((w - 0.020, lerp(zc, de, 0.55)))                          # shoulder
+    p.append((w - 0.012, lerp(zc, de, 0.52)))                          # shoulder
     p.append((w - BELT_IN, de))                                        # beltline / bonnet edge / bed rail edge
     return p
 
 
 # ---------------------------------------------------------------- the cab skin
+def power_dome(x, y):
+    """The raised centre of the bonnet at plan point (x, y)."""
+    xri = X_RO(y) - RAIL_IN
+    return POWER_DOME * smoothstep(xri * TOP_ROWS[0], xri * TOP_ROWS[1], x) * smoothstep(2.40, 2.05, y)
+
+
 def deck_z(x, y):
-    """The deck (bonnet, shoulder under the glass) at plan point (x, y): a low dome between the ridges along
-    X_RO, falling away to the edge outboard of them."""
+    """The deck (bonnet, shoulder under the glass) at plan point (x, y): nearly flat between the ridges along
+    X_RO, falling away to the edge outboard of them; the power dome on top."""
     de, dc = DECK_E(y), DECK_C(y)
     xb = W_HALF(y) - BELT_IN
     xc = min(X_RO(y), xb - 0.05)
     if x <= xc:
-        return dc - DOME * (x / xc) ** 2
+        return dc - DOME * (x / xc) ** 2 + power_dome(x, y)
     u = min(1.0, (x - xc) / (xb - xc))
     return (dc - DOME) - (dc - DOME - de) * (1.15 * u - 0.15 * u * u)
 
@@ -185,7 +228,7 @@ def tent_z(x, y):
 
 def valley_y(x):
     """Where the windscreen meets the bonnet, at plan x."""
-    lo, hi = 0.3, 1.5                                    # the tent is above the deck at lo, below it at hi
+    lo, hi = 0.3, 1.6                                    # the tent is above the deck at lo, below it at hi
     for _ in range(40):
         mid = (lo + hi) / 2
         if tent_z(x, mid) > deck_z(x, mid):
@@ -219,8 +262,8 @@ def section(y):
     xm, zm = 0.25 * xro + 0.5 * cx + 0.25 * xri, 0.25 * tro + 0.5 * cz + 0.25 * tri
     p.append((xm, over(zm, deck_z(xm, y))))
     p.append((xri, over(tri, deck_z(xri, y))))                        # roof edge
-    for k in (1, 2):
-        x = xri * (1 - k / 3)
+    for k in TOP_ROWS:
+        x = xri * k
         p.append((x, over(tent_z(x, y), deck_z(x, y))))
     p.append((0.0, over(tc, deck_z(0.0, y))))
     assert len(p) == ROWS
@@ -246,9 +289,16 @@ def nose_ring(a):
             yy = y0 + reach * Y
         else:
             yy = y0 + NOSE_TOP[i - len(NOSE_FACE)] * Y
-            z = DECK_C(yy) + (z0 - z_top) * X
+            # (never below the bonnet's edge: round the corner the edge would stand up as a lip)
+            z = max(DECK_C(yy) + (z0 - z_top) * X, sec[R_BELT][1] + 0.004 * (i - R_BELT))
         out.append((x0 * X, yy, z))
     return out
+
+
+def nose_y(x, row=R_BUMPER):
+    """Plan y of the nose face at half width x, on a face row."""
+    x0 = section(Y_F_END)[row][0]
+    return Y_F_END + NOSE_FACE[row][1] * (1 - min(1.0, abs(x) / x0) ** SUPER_F) ** (1 / SUPER_F)
 
 
 def back_ring(a):
@@ -258,19 +308,19 @@ def back_ring(a):
 
 
 # ---------------------------------------------------------------- the bed
+def bed_inner_x(y):
+    return W_HALF(y) - BELT_IN - RAIL_W
+
+
 def bed_section(y):
     p = side_part(y, BED_RAIL)
     xb = p[R_BELT][0]
     xi = xb - RAIL_W
-    p += [(xb - 0.035, BED_RAIL + 0.004), (xi + 0.012, BED_RAIL), (xi, BED_RAIL - 0.025),
-          (xi - 0.008, lerp(BED_FLOOR, BED_RAIL, 0.55)), (xi - 0.016, BED_FLOOR + 0.03), (xi - 0.03, BED_FLOOR),
-          (0.45 * xi, BED_FLOOR), (0.0, BED_FLOOR)]
+    p += [(xb - 0.030, BED_RAIL + 0.006), (xi + 0.030, BED_RAIL + 0.006), (xi, BED_RAIL - 0.002),
+          (xi - 0.006, lerp(BED_FLOOR, BED_RAIL, 0.55)), (xi - 0.012, BED_FLOOR + 0.04), (xi - 0.030, BED_FLOOR),
+          (xi - 0.12, BED_FLOOR - 0.004)]
     assert len(p) == BED_ROWS
     return p
-
-
-def bed_inner_x(y):
-    return W_HALF(y) - BELT_IN - RAIL_W
 
 
 # ---------------------------------------------------------------- stations
@@ -278,8 +328,8 @@ def _arch_stations(ya):
     out = set()
     for sign in (-1, 1):
         out.add(foot(ya, sign))
-        for d in (0.12, 0.25, 0.36, 0.44, 0.49, 0.515):
-            out.add(ya + sign * d)
+        for d in (0.22, 0.45, 0.65, 0.80, 0.90, 0.96):
+            out.add(ya + sign * d * ARCH_A)
     out.add(ya)
     return out
 
