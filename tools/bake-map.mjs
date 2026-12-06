@@ -309,12 +309,19 @@ function parseLen(v) {
 }
 function hash32(n) { n = (n ^ 61) ^ (n >>> 16); n = (n + (n << 3)) | 0; n ^= n >>> 4; n = Math.imul(n, 0x27d4eb2d); n ^= n >>> 15; return (n >>> 0) / 4294967296; }
 
-function buildingHeight(tags, id, area) {
+// Height (m) of the top of level `l` (also a part's base at building:min_level). Measured on OSM buildings of 8+ levels
+// with both tags (2026-12): offices and other non-residential run about 3.9-4.05 m a level in Chicago and Atlanta,
+// homes and hotels about 3.2-3.5. So 3.2 m a level up to the 8th, then 4.05 m for non-residential: the same function
+// for a part's top and the next part's base, so stacked parts stay joined.
+const RESIDENTIAL = /^(house|detached|semidetached_house|terrace|residential|apartments|dormitory|hotel)$/;
+export const levelHeight = (l, type) => l * 3.2 + 1 + (RESIDENTIAL.test(type || '') ? 0 : Math.max(0, l - 8) * 0.85);
+
+function buildingHeight(tags, id, area, type) {
   let h = parseLen(tags.height);
   let lv = parseFloat(tags['building:levels']);
   if (!isFinite(lv) || lv <= 0) lv = 0;
   if (!(h > 0)) {
-    if (lv > 0) h = lv * 3.2 + 1;
+    if (lv > 0) h = levelHeight(lv, type || tags.building);
     else {
       const t = tags.building || tags['building:part'] || 'yes';
       const rnd = hash32(id | 0);
@@ -569,21 +576,21 @@ export async function bakeMap(opts = {}) {
   const pushB = (b, parent) => {
     const t = b.t;
     const area = b.area;
+    const type = (t['building:part'] && t['building:part'] !== 'yes' ? t['building:part'] : null) || (parent ? parent.t.building : t.building) || 'yes';
     // a part without height/levels inherits the outline's height only when it is (nearly) the whole building
     const inherit = parent && !t.height && !t['building:levels'] && (partCount.get(parent) === 1 || area > 0.6 * parent.area);
-    let { h, lv } = buildingHeight(inherit ? { ...parent.t, ...t } : t, b.e.id, area);
+    let { h, lv } = buildingHeight(inherit ? { ...parent.t, ...t } : t, b.e.id, area, type);
     if (parent && !inherit && !t.height && !t['building:levels']) {
       const ph = buildingHeight(parent.t, parent.e.id, parent.area).h;
       h = Math.min(h, ph);
     }
     let mh = parseLen(t.min_height);
-    if (!(mh > 0)) { const ml = parseFloat(t['building:min_level']); mh = ml > 0 ? ml * 3.2 + (ml > 0 ? 1 : 0) : 0; }
+    if (!(mh > 0)) { const ml = parseFloat(t['building:min_level']); mh = ml > 0 ? levelHeight(ml, type) : 0; }
     if (mh >= h - 0.5) { if (mh > 0 && !t.height) h = mh + 3.2; else mh = 0; }
     const btype = t.building || (parent && parent.t.building);
     if (btype === 'roof' || btype === 'carport') { if (!(mh > 0)) mh = Math.max(0, h - 1); }       // open canopies
     if (btype === 'bridge' && !(mh > 0)) { h = Math.max(h, 9); mh = h - 4; }                       // skybridges
-    const type = (t['building:part'] && t['building:part'] !== 'yes' ? t['building:part'] : null) || (parent ? parent.t.building : t.building) || 'yes';
-    const o = { p: b.outer, h: r1(Math.min(h, 400)) };
+    const o = { p: b.outer, h: r1(Math.min(h, 450)) }; // the tallest the Loop needs (442 m); the shadow casters stop at 330 m (MapWorld)
     if (b.holes.length) o.hl = b.holes;
     if (mh > 0) o.mh = r1(mh);
     if (lv) o.lv = lv;

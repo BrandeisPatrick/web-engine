@@ -1,6 +1,12 @@
 # Changelog
 
 ## Unreleased
+- `tools/bake-map.mjs`: a height from `building:levels` is 3.2 m a level to the 8th, then 4.05 m a level for
+  non-residential buildings (`levelHeight`, also used for `building:min_level`, so stacked parts stay joined). Measured
+  on OSM buildings of 8+ levels with both tags: offices run 3.9-4.05 m a level in Chicago and Atlanta (3.5 in New
+  York), so towers known only by their levels came out about 20 % short. The height cap is 450 m (was 400: the Willis
+  Tower is 442 m). Chicago's and Atlanta's maps were rescaled in place where the old rule made the height (193 and 159
+  buildings; Truist Plaza 193 to 237 m, the Civic Opera House 145 to 177 m); New York and Miami are unchanged.
 - Atlanta's map: a phantom freeway is gone. `prepareAtlanta` joined the Downtown Connector's gaps with pieces that
   shared their end points with the carriageways beside them, and `prepareMapData` shifts every road's points in place,
   so those 8 points moved twice (by the spawn offset, 1.3 km to the north-west): a fan of motorway ran diagonally
