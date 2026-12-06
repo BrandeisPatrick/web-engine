@@ -500,6 +500,12 @@ surface above.
     `buildTreeMeshes(..., { foliageLight })` light leaves as foliage (wrap, light through the leaves, rim, more sky);
     `enableFacadeDetail(createFacadeMaterials(...), opts)` gives facade windows dim rooms, street spill, panes that
     differ, roller shades and weathered curtain walls.
+  - Facade windows are band-limited for TAA: a window's edges, a blind's hem and a curtain wall's mullions,
+    spandrels and floor lines are box-filtered over the pixel (`fPulse`, `fAbove` in `Buildings.js`'s GLSL), the
+    room's light is weighted by the glass's share of the pixel (the data texture's mip-mapped alpha), and windows under
+    a few pixels glow with their building's mean (lit share, colour) instead of one room picked per pixel. A
+    patcher that changes how rooms are lit (nyc-night's `facades.js`) replaces the means too.
+    `test/browser/flicker-move.mjs` measures the flashing with the camera moving (investigation, not in a check).
 - The demos turn these on in their default look, the open look (nyc-night, miami-drive; the owner's choice on
   2026-11-17): a brighter, two-temperature grade (more exposure, cooler shade against warm lamps, a small lifted
   black) that stays inside the look gate in `test/browser/smoke.mjs` (neither dark nor blown out, warm lamps against

@@ -53,6 +53,16 @@ varying vec3 vTint;
 varying vec3 vWPos;
 varying vec3 vWall; // street height, overhang (AO) height, 1 = wall vertex
 float fHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+// Band limits (what a mip-mapped texture gives for free): a term that changes within a pixel's footprint is filtered
+// to it, keeping its mean, so a far facade shows the near one's average instead of sparkling under TAA's jitter.
+// fPulse: the share of [x - fw, x + fw] covered by bars of half-width w round every integer (a hard edge near, 2w far)
+float fPulseI(float x, float w) { float u = x + w; return floor(u) * 2.0 * w + min(fract(u), 2.0 * w); }
+float fPulse(float x, float w, float fw) { return (fPulseI(x + fw, w) - fPulseI(x - fw, w)) / (2.0 * fw); }
+// P(a u + (1 - a) v > c) for u, v uniform in [0, 1], a <= 0.5: the share of rooms a mixed hash lights
+float fAbove(float c, float a) {
+  float b = 1.0 - a; c = clamp(c, 0.0, 1.0);
+  return 1.0 - (c < a ? c * c / (2.0 * a * b) : c < b ? (c - 0.5 * a) / b : 1.0 - (1.0 - c) * (1.0 - c) / (2.0 * a * b));
+}
 // interior mapping: room box behind the glass. id = room cell, f = entry point (0..1), rt = tangent-space ray
 // (x along the wall, y up, z out of the wall; rt.z < 0 looking in). Returns lit colour (pre-exposure).
 #ifdef FACADE_DETAIL
@@ -78,9 +88,10 @@ vec3 fRoom(vec2 id, vec2 f, vec3 rt, float seed, float lit, vec3 lcol, float day
   } else if (t == tB.y) {
     if (rr.y > 0.0) { // ceiling with light panels
       c = vec3(0.86, 0.86, 0.84); lightTerm = 0.55;
-      vec2 pn = fract(vec2(h.x * 2.0, -h.z * 2.5));
-      float panel = step(0.25, pn.x) * step(pn.x, 0.75) * step(0.3, pn.y) * step(pn.y, 0.7);
-      glow = panel;
+      // the light panels as their share of the pixel: the room slides behind the glass as the camera moves (TAA's
+      // history cannot follow it), so a hard-edged panel a few pixels wide flashed in every lit window while driving
+      vec2 q = vec2(h.x * 2.0, -h.z * 2.5), qw = fwidth(q) + 1e-4;
+      glow = fPulse(q.x - 0.5, 0.25, qw.x) * fPulse(q.y - 0.5, 0.2, qw.y);
     } else { c = floorC; lightTerm = 0.6; }
   } else { c = wallC * 0.85; lightTerm = 0.6; }
 #ifdef FACADE_DETAIL
@@ -152,24 +163,19 @@ if (fMode == 0 || fMode == 2) {
   if (layer > 7.5 && layer < 8.5) store = 1.0;
   if (layer >= 0.0) {
     vec2 uv = vFuv;
+    vec3 fCol0 = fCol; float fRough0 = fRough; vec2 fNxy0 = fNxy; // the wall, for the band-limited window below
+    // the room behind the window of this cell: lit or not, its light, its average as seen from afar
+    vec2 id = floor(uv) + vec2(vInfo.z * 113.0, vInfo.z * 71.0);
+    vec2 f = fract(uv);
+    float px = max(fwidth(uv.x), fwidth(uv.y)); // cells (bays x floors) per pixel
+    float litP = store > 0.5 ? 0.92 : uLitFrac * (0.5 + 1.0 * fract(vInfo.z * 7.13));
+    float lit = 0.0; vec3 lc = vec3(0.0);
     vec4 d0 = texture(uDat, vec3(uv * 0.25, layer));
-    bool reveal = false;
-    if (fMode == 0 && d0.r > 0.75) {
-      vec2 sh = fRt.xy / max(0.25, -fRt.z) * vec2(0.06, 0.05) * (1.0 + store);
-      vec4 d1 = texture(uDat, vec3((uv + sh) * 0.25, layer));
-      if (d1.r < 0.75) reveal = true; else { uv += sh; d0 = d1; }
-    }
-    if (reveal) {
-      fCol *= 0.42; fNStr = 0.4;
-    } else if (d0.r > 0.75) {
-      // ---- glass + interior
-      vec2 id = floor(uv) + vec2(vInfo.z * 113.0, vInfo.z * 71.0);
-      vec2 f = fract(uv);
+    if (d0.a > 0.0 || px > 0.1) { // glass in this pixel, or the band-limited glow below: the room counts
       float fl = fHash(vec2(vInfo.z * 17.0, floor(uv.y)));
       float hp = mix(fHash(id + 3.7), fl, 0.55);
-      float litP = store > 0.5 ? 0.92 : uLitFrac * (0.5 + 1.0 * fract(vInfo.z * 7.13));
-      float lit = step(1.0 - litP, hp);
-      vec3 lc = mix(vec3(1.0, 0.66, 0.36), vec3(0.78, 0.87, 1.0), step(0.72, fHash(id + 9.1)));
+      lit = step(1.0 - litP, hp);
+      lc = mix(vec3(1.0, 0.66, 0.36), vec3(0.78, 0.87, 1.0), step(0.72, fHash(id + 9.1)));
       if (store > 0.5) lc = vec3(1.0, 0.84, 0.64);
       lc *= uWinGain * (0.55 + 0.8 * fHash(id + 5.3)) * (1.0 + 0.6 * store) * uNight;
 #ifdef FACADE_DETAIL
@@ -180,22 +186,42 @@ if (fMode == 0 || fMode == 2) {
       lc = mix(lc, fdC * uWinGain * uNight, fdD);
       fRoomDim = fdD;
 #endif
+    }
+    vec3 avg = vec3(0.6, 0.57, 0.52) * (0.04 * fDayR * (1.0 + store) + lc * lit * 0.62);
+    bool reveal = false;
+    // the glass that shows: its share of the pixel here (a0, the mip-mapped glass alpha) and where the reveal's parallax
+    // looks (a1). The hard glass / reveal / wall choice below picks the material; the room's light is weighted by this
+    // share, so a lit window's edge, or the slit a deep reveal leaves at a grazing angle, ramps over the pixel instead
+    // of flashing on and off under TAA's jitter
+    float a0 = d0.a, a1 = 1.0; // a0 is also the glass's share of the cell's footprint, for the band limit below
+    if (fMode == 0 && a0 > 0.0) {
+      vec2 sh = fRt.xy / max(0.25, -fRt.z) * vec2(0.06, 0.05) * (1.0 + store);
+      vec4 d1 = texture(uDat, vec3((uv + sh) * 0.25, layer));
+      a1 = d1.a;
+      if (d0.r > 0.75) { if (d1.r < 0.75) reveal = true; else { uv += sh; d0 = d1; } }
+    }
+    bool glassB = false;
+    if (reveal) {
+      fCol *= 0.42; fNStr = 0.4;
+    } else if (d0.r > 0.75) {
+      // ---- glass + interior
+      glassB = true;
+      f = fract(uv);
       float glow = 0.0;
       vec3 room = fRoom(id, f, fRt, vInfo.z, lit, lc, fDayR, store, glow);
       room += lc * glow * 1.4;
       // blinds (at the glass plane)
       float hb = fHash(id + 21.7);
       float blind = hb < 0.42 && store < 0.5 ? (0.25 + 0.6 * fHash(id + 2.2)) : 0.0;
-      if (f.y > 1.0 - blind) {
-        float slat = 0.8 + 0.2 * step(0.5, fract(f.y * 26.0));
+      // its lower edge ramps over the pixel: a lit blind's hem against the room flashed as a bright line
+      float bw = clamp((f.y - 1.0 + blind) / (fwidth(f.y) + 1e-4) + 0.5, 0.0, 1.0) * step(0.001, blind);
+      if (bw > 0.0) {
+        float slat = 0.8 + 0.2 * fPulse(f.y * 26.0 - 0.75, 0.25, fwidth(f.y * 26.0) + 1e-4);
         vec3 bc = mix(vec3(0.85, 0.82, 0.74), vec3(0.6, 0.62, 0.62), step(0.5, fHash(id + 4.4))) * slat;
-        room = bc * (0.11 * fDay) + bc * lc * lit * 0.65;
+        room = mix(room, bc * (0.11 * fDay) + bc * lc * lit * 0.65, bw);
       }
       // distant windows: fade the parallax room to its average (no moire)
-      float px = max(fwidth(uv.x), fwidth(uv.y));
-      float far = smoothstep(0.12, 0.45, px);
-      vec3 avg = vec3(0.6, 0.57, 0.52) * (0.04 * fDayR * (1.0 + store) + lc * lit * 0.62);
-      fEmis = mix(room, avg, far);
+      fEmis = mix(room, avg, smoothstep(0.12, 0.45, px));
       fGlass = 1.0;
       fCol = vec3(0.025);
       fRough = 0.05;
@@ -217,6 +243,31 @@ if (fMode == 0 || fMode == 2) {
       fCol = ta.rgb * mix(1.0, fPA.a, 0.5) * (0.85 + 0.3 * dot(fPA.rgb, vec3(0.33)));
       fRough = d0.g; fMetal = d0.b; fNStr = 0.25;
     }
+    fEmis = (glassB ? fEmis : avg) * (a0 * a1);
+    // band limits. A lit window is a bright rectangle on a dark wall: picked glass or wall per sample, every pixel of
+    // a window a few pixels wide is an edge pixel and flashes under TAA's jitter (still or moving). From 10 px a cell
+    // down to 3 the window becomes its share of the pixel (the data texture's mip-mapped alpha) glowing with its room's
+    // average, on the wall; from 3 px down to 1 the room's own choices (lit, colour) go to this building's mean too
+    float farW = smoothstep(0.1, 0.3, px);
+    if (farW > 0.0) {
+      float cov = a0;
+      float litM = fAbove(1.0 - litP, 0.45);
+      float coolM = 0.28;
+      vec3 glowM = (store > 0.5 ? vec3(1.0, 0.84, 0.64) * 1.6 : mix(vec3(1.0, 0.66, 0.36), vec3(0.78, 0.87, 1.0), coolM)) * litM * 0.95;
+#ifdef FACADE_DETAIL
+      glowM += vec3(0.82, 0.69, 0.64) * 0.19 * uFd.x * (1.0 - litM) * (1.0 - store);
+#endif
+      glowM *= uWinGain * uNight;
+      vec3 avgM = vec3(0.6, 0.57, 0.52) * (0.04 * fDayR * (1.0 + store) + glowM * 0.62);
+      fEmis = mix(fEmis, mix(avg, avgM, smoothstep(0.35, 1.0, px)) * cov, farW);
+      fCol = mix(fCol, mix(fCol0, vec3(0.025), cov), farW);
+      fRough = mix(fRough, mix(fRough0, 0.05, cov), farW);
+      fMetal *= 1.0 - farW;
+      fSpec = mix(fSpec, vec3(0.045), farW);
+      fEnv = mix(fEnv, 1.0 + 0.5 * cov, farW);
+      fNxy = mix(fNxy, fNxy0 * (1.0 - cov), farW); fNStr = mix(fNStr, 1.0, farW);
+      if (farW > 0.5) fGlass = step(0.5, cov);
+    }
   }
 } else if (fMode == 7) {
   // ---- glass curtain wall: analytic mullion grid, spandrels, interior, coated reflective glass
@@ -226,18 +277,23 @@ if (fMode == 0 || fMode == 2) {
   float fu = fract(g.x), fv = fract(g.y);
   float mw = variant > 2.5 ? 0.075 : 0.03;
   float hw = variant > 2.5 ? 0.012 : 0.022;
-  float md = min(fu, 1.0 - fu);
-  float mull = 1.0 - smoothstep(mw - fw.x, mw + fw.x, md);
+  // mullions, transoms and spandrels as their share of the pixel (fPulse): a sharp edge near, their mean far
+  float mull = fPulse(g.x, mw, fw.x);
   float sp0 = (variant > 0.5 && variant < 1.5) ? 0.0 : ((variant > 1.5 && variant < 2.5) ? 0.33 : 0.23);
-  float spand = sp0 > 0.0 ? 1.0 - smoothstep(sp0 - fw.y, sp0 + fw.y, fv) : 0.0;
-  float tr = 1.0 - smoothstep(hw - fw.y, hw + fw.y, min(fv, 1.0 - fv));
+  float spand = sp0 > 0.0 ? fPulse(g.y - 0.5 * sp0, 0.5 * sp0, fw.y) : 0.0;
+  float tr = fPulse(g.y, hw, fw.y);
   float frame = max(mull, tr);
+  // rooms (2 panels x 1 floor) per pixel: from 3 px a room down to 1, every per-room or per-panel value (lit, pane
+  // normal, reflection strength, the slab shadow) goes to its mean over the wall
+  float farM = smoothstep(0.35, 1.0, max(fw.x * 0.5, fw.y));
   vec2 cell = vec2(floor(g.x * 0.5), floor(g.y));
   vec2 id = cell + vec2(vInfo.z * 113.0, vInfo.z * 71.0);
   float fl = fHash(vec2(vInfo.z * 17.0, cell.y));
   float hp = mix(fHash(id + 3.7), fl, 0.75);
   float lit = step(1.0 - uLitFrac * (0.6 + 0.9 * fract(vInfo.z * 5.7)), hp);
+  float litM = fAbove(1.0 - uLitFrac * (0.6 + 0.9 * fract(vInfo.z * 5.7)), 0.25);
   vec3 lc = mix(vec3(1.0, 0.86, 0.66), vec3(0.85, 0.92, 1.0), step(0.5, fHash(vec2(vInfo.z, cell.y)))) * uWinGain * (0.6 + 0.6 * fHash(id + 5.3)) * uNight;
+  vec3 lcM = vec3(0.925, 0.89, 0.83) * uWinGain * 0.9 * uNight;
   float glow = 0.0;
   vec2 f = vec2(fract(g.x * 0.5), fv);
   vec3 room = fRoom(id, f, fRt, vInfo.z, lit, lc, fDayR * 1.2, 0.0, glow) + lc * glow * 1.2;
@@ -253,6 +309,7 @@ if (fMode == 0 || fMode == 2) {
 #endif
   float far = smoothstep(0.12, 0.45, max(fwidth(g.x * 0.5), fw.y));
   room = mix(room, vec3(0.55) * (0.04 * fDayR + lc * lit * 0.55), far);
+  room = mix(room, vec3(0.55) * (0.04 * fDayR + lcM * litM * 0.55), farM);
   vec3 tint = vTint;
   fGlass = 1.0;
   fCol = tint * 0.05;
@@ -260,31 +317,34 @@ if (fMode == 0 || fMode == 2) {
   fSpec = mix(vec3(0.07), tint * 0.22, 0.75);
   fEmis = room * tint * 0.9;
   fNxy = (vec2(fHash(id + 0.31 + floor(g.x)), fHash(id + 0.77 + floor(g.x))) - 0.5) * 0.02;
-  fNStr = 1.0;
+  fNStr = 1.0 - farM;
   float envK = 1.0;
 #ifdef FACADE_DETAIL
   { // panel by panel: reflection strength, a slight bow in the glass (reflections bend at the mullions)
     float fdP = fHash(id + 23.1 + floor(g.x));
-    envK *= mix(1.0, 0.65 + 0.7 * fdP, uFd.z);
+    envK *= mix(1.0, 0.65 + 0.7 * mix(fdP, 0.5, farM), uFd.z);
     fNxy += vec2(sin(fu * 3.14159) - 0.64, sin(fv * 3.14159) - 0.64) * (fdP - 0.3) * 0.016 * uFd.z;
   }
 #endif
   // shadow band under each slab edge: top of the vision glass reads darker (deeper, no interior light)
-  float slabSh = smoothstep(0.8, 0.985, fv) * (1.0 - spand);
+  float slabSh = mix(smoothstep(0.8, 0.985, fv), 0.11, farM) * (1.0 - spand);
   fEmis *= 1.0 - 0.55 * slabSh; envK *= 1.0 - 0.3 * slabSh;
-  if (variant > 0.5 && variant < 1.5) { float sl = 1.0 - smoothstep(0.02, 0.07, fv); fEmis *= 1.0 - 0.8 * sl; envK *= 1.0 - 0.45 * sl; } // floor slab through full-height glass
-  if (spand > 0.5) {
-    // opaque spandrel panels: dark back-painted glass / painted metal, much less sky than the vision glass
-    if (variant > 1.5 && variant < 2.5) { fGlass = 0.0; fCol = vec3(0.24, 0.25, 0.26) * (0.8 + 0.4 * dot(tint, vec3(0.33))); fMetal = 0.55; fRough = 0.42; fEmis = vec3(0.0); }
-    else { fCol = tint * 0.018; fEmis = vec3(0.0); fSpec = mix(vec3(0.04), tint * 0.11, 0.6); envK *= 0.55; }
-    float band = smoothstep(sp0 - 0.07, sp0 - 0.005, fv); // shade under the vision-glass sill
+  if (variant > 0.5 && variant < 1.5) { float sl = mix(1.0 - smoothstep(0.02, 0.07, fv), 0.045, farM); fEmis *= 1.0 - 0.8 * sl; envK *= 1.0 - 0.45 * sl; } // floor slab through full-height glass
+  if (spand > 0.001) {
+    // opaque spandrel panels: dark back-painted glass / painted metal, much less sky than the vision glass (blended by
+    // their share of the pixel: a far wall is its mean, not glass or panel picked per pixel)
+    float sp = spand;
+    if (variant > 1.5 && variant < 2.5) { if (sp > 0.5) fGlass = 0.0; fCol = mix(fCol, vec3(0.24, 0.25, 0.26) * (0.8 + 0.4 * dot(tint, vec3(0.33))), sp); fMetal = mix(fMetal, 0.55, sp); fRough = mix(fRough, 0.42, sp); }
+    else { fCol = mix(fCol, tint * 0.018, sp); fSpec = mix(fSpec, mix(vec3(0.04), tint * 0.11, 0.6), sp); envK *= 1.0 - 0.45 * sp; }
+    fEmis *= 1.0 - sp;
+    float band = mix(smoothstep(sp0 - 0.07, sp0 - 0.005, fv), 0.0375 / sp0, farM) * sp; // shade under the vision-glass sill
     fCol *= 1.0 - 0.35 * band; envK *= 1.0 - 0.25 * band;
 #ifdef FACADE_DETAIL
     { // panels differ (replaced, faded), and the rain runs down from the sill: duller, darker streaks
-      float pv = fHash(vec2(floor(g.x), cell.y) + vInfo.z * 13.0);
-      fCol *= 1.0 + (pv - 0.5) * 0.5 * uFd2.x;
+      float pv = mix(fHash(vec2(floor(g.x), cell.y) + vInfo.z * 13.0), 0.5, farM);
+      fCol *= 1.0 + (pv - 0.5) * 0.5 * uFd2.x * sp;
       float run = fHash(vec2(floor(fu * 7.0) + floor(g.x) * 7.0, cell.y + vInfo.z * 5.0));
-      float st = step(0.55, run) * smoothstep(0.0, sp0, fv) * uFd2.x;
+      float st = mix(step(0.55, run) * smoothstep(0.0, sp0, fv), 0.22, farM) * uFd2.x * sp;
       envK *= 1.0 - 0.45 * st; fRough = mix(fRough, 0.6, 0.5 * st);
     }
 #endif
@@ -298,8 +358,8 @@ if (fMode == 0 || fMode == 2) {
     fGlass *= 1.0 - step(0.5, frame);
 #ifdef FACADE_DETAIL
     // mullions: dirt collects on the transoms' tops and runs down the verticals; anodising worn in patches
-    fCol *= 1.0 - frame * uFd2.x * (0.25 * fHash(vec2(floor(g.x), cell.y + 3.0)) + 0.2 * tr * step(fv, 0.5));
-    fRough = mix(fRough, 0.55, frame * uFd2.x * 0.5 * fHash(vec2(floor(g.x) + 7.0, cell.y)));
+    fCol *= 1.0 - frame * uFd2.x * (0.25 * mix(fHash(vec2(floor(g.x), cell.y + 3.0)), 0.5, farM) + 0.2 * tr * mix(step(fv, 0.5), 0.5, farM));
+    fRough = mix(fRough, 0.55, frame * uFd2.x * 0.5 * mix(fHash(vec2(floor(g.x) + 7.0, cell.y)), 0.5, farM));
 #endif
     // the mullions' and transoms' two rounded faces (normals tilted +-0.7 / 0.5 either side of the centre line) flatten
     // as the bar gets under a pixel and a half wide (flat under two thirds of a pixel): with both faces in one pixel

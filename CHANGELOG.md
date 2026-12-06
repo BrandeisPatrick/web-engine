@@ -1,6 +1,15 @@
 # Changelog
 
 ## Unreleased
+- Lit building windows flash less. A window a few pixels wide is all edge, so its hard glass, wall and reveal
+  edges flashed under TAA's jitter, standing still or moving. Window and blind edges, curtain-wall mullions, spandrels
+  and floor lines are now box-filtered over the pixel. The room's light is weighted by the glass's share of the pixel
+  (the facade data texture's alpha is now a glass mask, mip-mapped). Windows under a few pixels glow with their
+  building's mean instead of one room picked per pixel. Night NYC's own lit patterns, casts, curtains, shop fronts
+  and mirrored lamp highlights follow suit, and so do Miami's far facades and glass block. On nyc-night, window pixels
+  flash about 30 % less standing still (1.39 -> 1.08 mean second difference, 157 -> 106 flashes per 10 000) and
+  about 20 % less driving or at a distance, at +0.1 to +0.5 ms a frame on the desktop tier. `test/browser/flicker-move.mjs`
+  measures flicker along a moving camera path against a converged reference.
 - Objects the car knocks over are now an engine module, `LooseProps` (world), and Night NYC has road works. Traffic
   cones, a channelizer `drum` (an orange barrel with reflective bands) and an empty plastic road `barrier` (2 m, 32 kg)
   are made in code; a game adds its own types. They are box bodies on a main-thread `DynamicsWorld` that fall asleep
