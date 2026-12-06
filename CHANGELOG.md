@@ -49,6 +49,17 @@
   running under a deck end planted a trunk, and its collider, in the carriageway).
 - Seawalls (Shore.js `Waterfront`): the coping, bollards and promenade railing stop where a street leaves the bank for
   a bridge deck, instead of running across the street (Chicago's river bridges).
+- Atlanta, the third city demo (`samples/atlanta-drive/`, on the city kit): downtown Atlanta from OpenStreetMap at
+  golden hour. Fort Street runs from the start straight into the Downtown Connector's northbound on-ramp (about 25 s);
+  its acceleration lane merges into the freeway with the towers on the left and the city's tallest tower ahead, and an
+  exit leaves for Pine Street. The look: a low warm sun from the west-south-west, hazier air at low sun (the
+  Atmosphere's looks), a warm environment toward the sun (`lowSunEnv`), a warm grade, and street trees on every street
+  with a sidewalk plus woods on the Connector's verges (tree points added to the map as it loads, drawn by the engine's
+  instanced trees). Road works in Fort Street's parking lane, the corner map, the shared Blender saloon and vans, both
+  quality tiers (on phones the trees cast no shadow, for the triangle budget), bench poses `downtown`, `merge`, `skyline`. The map loader (`prepareAtlanta`) joins the Connector's
+  carriageways where the bake dropped them under the Baker Street / Piedmont Avenue overpasses (covered ways); the
+  copied bake leaves out four keys nothing reads (`samples/public/atlanta/CREDITS.md`). In `smoke`, `check-page` (the
+  quick check), `played-frame` (driven, W held) and `bench/budgets.json` (New York's budgets).
 - The city demos share one kit, `samples/shared/city-game.js`: `startCity(settings)` makes the shell, quality tiers,
   engine, MapWorld, PostFX, car, input, chase camera, sound, loose props, edge wall, street names, the bench harness and
   the page contract; a city is its settings (`main.js`, about 100 lines each, was 955 and 760) plus its look
