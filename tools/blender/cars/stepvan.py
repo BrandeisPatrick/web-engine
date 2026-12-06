@@ -1,25 +1,29 @@
 """stepvan: a walk-in delivery step van (the tall parcel and bakery truck), built from code.
 
   blender -b --factory-startup -P tools/blender/cars/stepvan.py -- [--out dir] [--no-render] [--views a,b]
-      [--no-export]
+      [--no-export] [--beauty | --beauty-draft]
 
 Writes stepvan.blend, stepvan_<view>.png previews (EEVEE), stepvan.glb and stats.json into tools/blender/out/stepvan/
 (or --out), then checks the glb against the car contract (tools/blender/README.md) and the Livery contract.
+--beauty adds stepvan_beauty.png, the one Cycles render; --beauty-draft the same set-up with EEVEE.
 
   1. build_shell(): the body as one rounded extrusion of stepvan_shape's side profile (rows from shell_row; the
-     flat side built in columns under the rounding's vertices, down to the bottom edge with the square arches),
-     mirrored, an inward lip on the open bottom edge. Smooth shaded, no subdivision: support loops either side of the rounding keep
-     the edges crisp and the faces flat.
-  2. cut_panels(): outlines cut into that skin with lib/cut.py: Livery zone, windscreen with its frit, the cab
-     glass in black seals, lamps, grille area and the roll-up door (stepvan_detail.openings). Glass and lamps
-     are split off as their own objects.
-  3. stepvan_detail.py: bumpers, plates, door slats, underside, the cab block and the wheels (STEEL_19; the rear
-     nodes carry dual pairs).
+     flat side built in columns under the rounding's vertices, down to the bottom edge with the square arches and
+     the step wells), mirrored, an inward lip on the open bottom edge. Smooth shaded, no subdivision: support
+     loops either side of the rounding keep the edges crisp and the faces flat.
+  2. cut_panels(): outlines cut into that skin with lib/cut.py (stepvan_detail's outlines): the Livery zone, the
+     split windscreen with its frit, the cab glass in black seals, the shut lines of the sliding cab doors and the
+     engine cover (grooved), the door track, handle and fuel filler recesses (pressings), the openings of the
+     grille, the headlamps, the tail lamp housings and the roll-up door. Then the box's panel seams (shallower
+     grooves down the sides and across the roof) and the rivets beside them.
+  3. stepvan_detail.py: everything else.
 
-Livery: the faces of material `Livery` carry the first UV set in three bands (LIVERY_UV): left side v 2/3..1,
+Livery: the faces of material `Livery` carry the first UV set in three bands (van.LIVERY_UV): left side v 2/3..1,
 right side v 1/3..2/3, rear band over the roll-up door v 0..1/3, each filled edge to edge, u left to right and v
 upward as seen from outside facing the panel. The root's extras give each panel's size (`livery: {left: [w, h],
-right: [w, h], rear: [w, h]}`); check_livery() checks it after the export.
+right: [w, h], rear: [w, h]}`); van.check_livery() checks it after the export. The seams, the rivets and the part
+of the door track inside the zone stay `Livery` with the same planar UVs; the relief there is 3 mm seams, 3 mm
+rivets and the 8 mm track.
 """
 import math
 import os
@@ -35,6 +39,7 @@ from lib.loft import lerp  # noqa: E402
 from lib import studio, export, cut, kit  # noqa: E402
 from lib.cut import View  # noqa: E402
 from lib.kit import M  # noqa: E402
+import van  # noqa: E402  (press, and the Livery mapping and its check: the same contract)
 import stepvan_shape as S  # noqa: E402
 import stepvan_detail as detail  # noqa: E402
 
@@ -43,29 +48,34 @@ WHITE = (0.82, 0.82, 0.80)
 MAT_SPEC = {
     'Paint 1': dict(color=WHITE, rough=0.35, coat=0.4),
     'Livery': dict(color=WHITE, rough=0.35, coat=0.4),
-    'Door Slat': dict(color=(0.62, 0.63, 0.64), metal=0.6, rough=0.4),
+    'Door Slat': dict(color=(0.62, 0.63, 0.64), metal=0.6, rough=0.4),         # bare aluminium: roll-up door, rails, treads
     'Glass': dict(color=(0.02, 0.025, 0.03), rough=0.03, alpha=0.55),
-    'Headlight': dict(color=(0.30, 0.33, 0.37), rough=0.08, emit=0.3, emit_color=(0.8, 0.85, 0.9)),
+    'Headlight': dict(color=(0.80, 0.83, 0.87), rough=0.08, emit=0.6),
     'Brakelight': dict(color=(0.60, 0.02, 0.02), rough=0.15, emit=0.5, emit_color=(1.0, 0.04, 0.02)),
     'Signallight': dict(color=(0.90, 0.45, 0.05), rough=0.15),
     'License': dict(color=(0.85, 0.85, 0.82), rough=0.4),
     'Trim Black': dict(color=(0.025, 0.025, 0.027), rough=0.65),
     'Gloss Black': dict(color=(0.008, 0.008, 0.010), rough=0.06, coat=1.0),
     'Chrome': dict(color=(0.82, 0.83, 0.85), metal=1.0, rough=0.12),
+    'Lens': dict(color=(0.03, 0.035, 0.04), rough=0.02, alpha=0.12),          # clear lamp cover
+    'Reflector': dict(color=(0.42, 0.02, 0.02), rough=0.10),                  # red, never lit
+    'Marker': dict(color=(0.85, 0.40, 0.04), rough=0.12),                     # amber clearance lamps, never lit
     'Tyre': dict(color=(0.025, 0.025, 0.025), rough=0.85),
-    'Rim': dict(color=(0.72, 0.72, 0.70), metal=0.3, rough=0.4),           # painted steel
+    'Rim': dict(color=(0.72, 0.72, 0.70), metal=0.3, rough=0.4),              # painted steel
     'Rim Dark': dict(color=(0.10, 0.10, 0.11), metal=0.6, rough=0.45),
     'Brake': dict(color=(0.28, 0.28, 0.29), metal=1.0, rough=0.45),
     'Caliper': dict(color=(0.10, 0.10, 0.11), rough=0.5),
     'Interior': dict(color=(0.035, 0.035, 0.04), rough=0.8),
+    'Seat': dict(color=(0.10, 0.105, 0.115), rough=0.9),
     'Underbody': dict(color=(0.03, 0.03, 0.03), rough=0.9),
 }
-BODY_SLOTS = ('Paint 1', 'Livery', 'Trim Black', 'Gloss Black', 'Door Slat', 'Glass', 'Headlight', 'Brakelight',
-              'Signallight')
+BODY_SLOTS = ('Paint 1', 'Livery', 'Trim Black', 'Gloss Black', 'Glass')
 SLOT = {n: i for i, n in enumerate(BODY_SLOTS)}
-LIVERY_UV = {'left': (0.0, 2 / 3, 1.0, 1.0), 'right': (0.0, 1 / 3, 1.0, 2 / 3), 'rear': (0.0, 0.0, 1.0, 1 / 3)}   # u0 v0 u1 v1
+assert SLOT['Livery'] == van.SLOT['Livery']         # van.map_livery and van.check_livery find the zone by its slot
 LIP = 0.035                         # the open bottom edge turns inward this far
 GRID = 0.30                         # the flat side's rows: the cutter only looks at faces near an outline
+END = 0.045                         # the flat side's first and last column take the ring this close to its ends
+SEAM, RIVET = 3, 4                  # cut.GROOVE values: a panel seam's groove, a rivet (1 shut line, 2 pressing)
 
 
 # ---------------------------------------------------------------- the body shell
@@ -77,8 +87,8 @@ def build_shell():
             bm.faces.new((a[k], b[k], b[k + 1], a[k + 1]))
     # the flat side in columns, one under each vertex where the rounding meets it, zipped together with triangles
     ring = [r[-1] for r in rows]
-    f = max(i for i, v in enumerate(ring) if v.co.y > S.SIDE_F - 0.02)       # the nose and tail edges (and the
-    l = min(i for i, v in enumerate(ring) if v.co.y < S.SIDE_R + 0.02)       # start of their roundings) end it
+    f = max(i for i, v in enumerate(ring) if v.co.y > S.SIDE_F - END)        # the nose and tail edges (and the
+    l = min(i for i, v in enumerate(ring) if v.co.y < S.SIDE_R + END)        # roundings above them) end it
     cols = [ring[:f + 1]]
     for v in ring[f + 1:l]:
         zb, zt = S.bottom_z(v.co.y), v.co.z
@@ -132,124 +142,120 @@ def build_shell():
 
 
 # ---------------------------------------------------------------- outlines
-SIDE, REAR = View.side(), View.rear()
+SIDE, REAR, TOP = View.side(), View.rear(), View.top()
+
+
+class Cutter(cut.Cutter):
+    """lib.cut's cutter for this coarse skin: its faces are up to GRID across, so the faces an outline crosses can
+    have their centres that much further from it."""
+
+    def candidates(self, view, pts, margin=0.25):
+        return super().candidates(view, pts, margin)
 
 
 def cut_panels(shell):
-    """Cut every outline into the right half of the skin, mirror it, split the glass and the lamps off.
-    Returns the split-off objects."""
+    """Cut every outline into the right half of the skin, mirror it, cut what only one side has, groove the shut
+    lines, then the seams, add the rivets and split the glass off. Returns the glass."""
     me = shell.data
     bm = bmesh.new()
     bm.from_mesh(me)
     bm.normal_update()
-    c = cut.Cutter(bm)
+    c = Cutter(bm)
     bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.calc_center_median().x < 0], context='FACES')
 
-    def area(view, outline, slot, frame=None, frame_slot='Trim Black'):
+    def paint(faces, slot, only=None):
+        for f in faces:
+            if only is None or f.material_index == SLOT[only]:
+                f.material_index = SLOT[slot]
+
+    def area(view, outline, slot, frame=0.0, frame_slot='Trim Black'):
         if frame:
             outer = cut.offset(outline, -frame)
             c.cut(view, outer, closed=True)
-            for f in c.inside(view, outer):
-                f.material_index = SLOT[frame_slot]
+            paint(c.inside(view, outer), frame_slot)
         c.cut(view, outline, closed=True)
-        for f in c.inside(view, outline):
-            f.material_index = SLOT[slot]
+        paint(c.inside(view, outline), slot)
 
+    # ---- livery first: nothing cut later may take its faces
     side, rear = detail.livery_outlines()
-    for o in side:
-        area(SIDE, o, 'Livery')
-    for o in rear:
-        area(REAR, o, 'Livery')
-    area(detail.FRONT, detail.windscreen_outline(), 'Glass', frame=0.035, frame_slot='Gloss Black')
+    area(SIDE, side, 'Livery')
+    area(REAR, rear, 'Livery')
+    # ---- glass: the windscreen in its frit, a post down its middle; the cab glass in black seals
+    ws = detail.windscreen_outline()
+    area(detail.FRONT, ws, 'Glass', frame=0.035, frame_slot='Gloss Black')
+    post = [(detail.WS_POST, min(z for _, z in ws) - 0.05), (detail.WS_POST, max(z for _, z in ws) + 0.05)]
+    c.cut(detail.FRONT, post)
+    paint([f for f in c.inside(detail.FRONT, ws) if f.calc_center_median().x < detail.WS_POST], 'Gloss Black')
     for o in detail.cab_glass():
         area(SIDE, o, 'Glass', frame=0.02)
-    for view, outline, slot in detail.openings():
-        area(view, outline, slot)
+    # ---- shut lines; pressings: the handle recess black, the door track (it runs on into the Livery zone) in
+    # the panel's own material and shaded like a seam; openings
+    for view, line in detail.shut_lines():
+        c.cut(view, line, closed=True, gap=True)
+    paint(van.press(c, SIDE, detail.handle_recess(), 0.012, 0.010, hard=True), 'Trim Black')
+    for f in van.press(c, SIDE, detail.track_outline(), 0.008, 0.010, hard=True):
+        f[c.layer] = SEAM
+    holes = detail.openings()
+    for view, outline, frame in holes:
+        if frame:
+            area(view, cut.offset(outline, -frame), 'Trim Black')
+        c.cut(view, outline, closed=True)
+    # their insides are found only now: a later outline's cut can split a face an earlier one holds
+    bmesh.ops.delete(bm, geom=list({f for view, outline, _ in holes for f in c.inside(view, outline)}), context='FACES')
     c.mirror()
-    clear = []
-    for slot, name in (('Glass', 'glass'), ('Headlight', 'headlamps'), ('Brakelight', 'taillamps'),
-                       ('Signallight', 'signals')):
-        ob = cut.split_off(bm, [f for f in bm.faces if f.material_index == SLOT[slot]], f'{S.NAME}_{name}', M[slot])
-        c.keep_normals(ob.data)
-        clear.append(ob)
-    clear[0].visible_shadow = False
+    van.press(c, View.side(-1), detail.filler_outline(), 0.014, 0.010, hard=True)      # the driver's side only
+    c.groove(0.0045, 0.007, SLOT['Trim Black'])
+    # ---- the box's panel seams: shallower grooves in the panel's own material, then the rivets beside them
+    c.lines.clear()
+    (y0, z0), (y1, z1) = side[0], side[2]
+    for y in detail.SEAMS:
+        for view in (SIDE, View.side(-1)):
+            c.cut(view, [(y, z0 + 0.02), (y, S.Z_EAVE - S.EDGE_R - 0.012)], gap=True)
+        c.cut(TOP, [(-S.XH + 0.03, y), (S.XH - 0.03, y)], gap=True)
+    for f in c.groove(0.003, 0.003):
+        f[c.layer] = SEAM
+    for y, zs in detail.rivet_rows():
+        for z in zs:
+            slot = SLOT['Livery' if y0 + 0.02 < y < y1 - 0.02 and z0 + 0.02 < z < z1 - 0.02 else 'Paint 1']
+            for sx in (1, -1):
+                tip = bm.verts.new((sx * (S.HALF + 0.003), y, z))
+                base = [bm.verts.new((sx * S.HALF, y + 0.007 * math.cos(a), z + 0.007 * math.sin(a)))
+                        for a in (sx * math.pi * k / 3 for k in range(6))]
+                for a, b in zip(base, base[1:] + base[:1]):
+                    f = bm.faces.new((tip, a, b))
+                    f.material_index, f.smooth, f[c.layer] = slot, True, RIVET
+    glass = cut.split_off(bm, [f for f in bm.faces if f.material_index == SLOT['Glass']], S.NAME + '_glass', M['Glass'])
+    glass.visible_shadow = False
+    c.keep_normals(glass.data)
     bm.normal_update()
     bm.to_mesh(me)
     bm.free()
     for p in me.polygons:
         p.use_smooth = True
     c.keep_normals(me)
-    return clear
+    shade_seams(me)
+    return [glass]
 
 
-# ---------------------------------------------------------------- the Livery UV contract (as cars/van.py)
-def _islands(me):
-    """The Livery faces by panel: rear (facing back), right side (x > 0), left side."""
-    out = {}
+def shade_seams(me):
+    """The seams down the sides and across the roof and the door track: their normals face the ground (as
+    van.shade_grooves does for the shut lines in its Livery zone), so they read as darker lines whatever the game
+    paints over them."""
+    flags = [d.value for d in me.attributes[cut.GROOVE].data]
+    normals = [Vector(n.vector) for n in me.corner_normals]
     for p in me.polygons:
-        if p.material_index == SLOT['Livery']:
-            key = 'rear' if p.normal.y < -0.5 else 'right' if p.center.x > 0 else 'left'
-            out.setdefault(key, []).append(p)
-    return out
-
-
-def _across(key):
-    """The body axis that runs left to right for a person outside the van facing that panel."""
-    return (lambda v: v.y) if key == 'right' else (lambda v: -v.y) if key == 'left' else (lambda v: v.x)
-
-
-def map_livery(me):
-    """UVs for the Livery faces (first UV set): each panel fills its LIVERY_UV band edge to edge, u left to right
-    and v bottom to top as seen from outside facing it. Other faces get (0, 0). Returns each panel's real size
-    [width, height] in metres, for the root's extras."""
-    uv = me.uv_layers.new(name='UVMap')
-    sizes = {}
-    for key, polys in _islands(me).items():
-        u0, v0, u1, v1 = LIVERY_UV[key]
-        co = [me.vertices[i].co for i in {i for p in polys for i in p.vertices}]
-        a = _across(key)
-        amin, amax = min(map(a, co)), max(map(a, co))
-        zmin, zmax = min(v.z for v in co), max(v.z for v in co)
-        sizes[key] = [round(amax - amin, 3), round(zmax - zmin, 3)]
-        for p in polys:
+        if flags[p.index] == SEAM:
+            x = p.center.x if abs(p.center.x) > S.XH else 0.0
+            n = Vector((math.copysign(0.57, x), 0.0, -0.82)) if x else Vector((0.0, 0.57, -0.82))
             for li in p.loop_indices:
-                v = me.vertices[me.loops[li].vertex_index].co
-                uv.data[li].uv = (lerp(u0, u1, (a(v) - amin) / (amax - amin)), lerp(v0, v1, (v.z - zmin) / (zmax - zmin)))
-    return sizes
-
-
-def check_livery(me, extras, eps=0.002):
-    """The livery contract: three panels, each inside and filling its band, none mirrored; sizes in the extras."""
-    bad = []
-    isl = _islands(me)
-    uv = me.uv_layers[0].data
-    for key, (u0, v0, u1, v1) in LIVERY_UV.items():
-        if key not in isl:
-            bad.append(f'no {key} panel')
-            continue
-        loops = [(uv[li].uv, me.vertices[me.loops[li].vertex_index].co) for p in isl[key] for li in p.loop_indices]
-        us, vs = [t[0].x for t in loops], [t[0].y for t in loops]
-        if min(us) < u0 - eps or max(us) > u1 + eps or min(vs) < v0 - eps or max(vs) > v1 + eps:
-            bad.append(f'{key} panel leaves its band')
-        if min(us) > u0 + eps or max(us) < u1 - eps or min(vs) > v0 + eps or max(vs) < v1 - eps:
-            bad.append(f'{key} panel does not fill its band')
-        a = _across(key)
-        lo, hi = min(loops, key=lambda t: a(t[1])), max(loops, key=lambda t: a(t[1]))
-        bot, top = min(loops, key=lambda t: t[1].z), max(loops, key=lambda t: t[1].z)
-        if not (lo[0].x < hi[0].x and bot[0].y < top[0].y):
-            bad.append(f'{key} panel is mirrored')
-        size = extras.get('livery', {}).get(key)
-        if not (size and len(size) == 2 and min(size) > 0):
-            bad.append(f'extras livery.{key} missing')
-    if bad:
-        raise export.ContractError('livery contract broken:\n  - ' + '\n  - '.join(bad))
-    return True
+                normals[li] = n
+    me.normals_split_custom_set([n[:] for n in normals])
 
 
 # ---------------------------------------------------------------- assemble, measure, export
 def measure(root, wheels):
     dg = bpy.context.evaluated_depsgraph_get()
-    skip = S.NAME + '_plate'
+    skip = tuple(S.NAME + s for s in ('_plate', '_mirrors', '_handles', '_rails', '_markers'))
     wheel_parts = {o for w in wheels for o in w.children_recursive}
     lo, hi = Vector((1e9,) * 3), Vector((-1e9,) * 3)
     for ob in bpy.context.scene.objects:
@@ -280,30 +286,54 @@ def build():
     kit.materials(MAT_SPEC)
     root = kit.add_object(S.NAME, None)
     shell = build_shell()
+    skin = kit.Skin(shell)
     parts = [shell] + cut_panels(shell)
-    root['livery'] = map_livery(shell.data)
-    parts += detail.build_exterior() + [detail.build_underside(), detail.build_cab()]
+    root['livery'] = van.map_livery(shell.data, skin)
+    parts += detail.build_front(skin) + detail.build_rear(skin) + detail.build_exterior(skin)
+    parts += [detail.build_underside(), detail.build_cab()]
     wheels = detail.build_wheels()
     for p in parts + wheels:
         p.parent = root
     bpy.context.view_layer.update()
-    return root, measure(root, wheels)
+    return root, measure(root, wheels), skin
 
 
 def close_views():
     """Close-ups for this van (camera, target, lens), merged into studio.CLOSE: name them in --views."""
-    fa, ra = S.Y_FA, S.Y_RA
+    fa, ra, nose, tail, h = S.Y_FA, S.Y_RA, S.Y_NOSE, S.Y_TAIL, S.HEIGHT
     return {
-        'sv_nose': ((-2.4, fa + 3.6, 1.6), (0.0, fa + 0.6, 1.1), 40),
+        'sv_nose': ((-2.4, nose + 2.7, 1.6), (0.0, nose - 0.3, 1.1), 40),
+        'sv_lamp': ((-1.55, nose + 1.0, 1.05), (-0.74, nose - 0.14, 0.86), 70),
+        'sv_grille': ((0.5, nose + 1.9, 0.75), (0.0, nose - 0.1, 0.85), 50),
         'sv_cab': ((-3.6, fa + 1.2, 1.9), (-1.0, fa - 0.5, 1.6), 40),
+        'sv_inside': ((-0.7, nose + 2.2, 1.95), (-0.3, 1.5, 1.5), 50),
+        'sv_door': ((-4.4, 1.5, 1.5), (-1.1, 0.95, 1.35), 45),
+        'sv_step': ((-2.6, 2.0, 0.75), (-1.1, 0.95, 0.75), 60),
+        'sv_mirror': ((-3.0, nose + 0.5, 1.95), (-1.3, 2.3, 1.8), 70),
+        'sv_wheel': ((-2.8, fa + 1.2, 0.6), (-0.95, fa, 0.40), 60),
         'sv_arch': ((-3.0, ra + 1.2, 0.8), (-1.0, ra, 0.6), 45),
-        'sv_tail': ((-2.6, S.Y_TAIL - 3.6, 2.0), (0.0, S.Y_TAIL, 1.4), 40),
+        'sv_seam': ((-2.6, -0.2, 1.7), (-1.1, -0.6, 1.9), 60),
+        'sv_tail': ((-2.6, tail - 3.6, 2.0), (0.0, tail, 1.4), 40),
+        'sv_taillamp': ((1.6, tail - 1.5, 1.3), (0.86, tail + 0.1, 1.05), 60),
+        'sv_bumper': ((-1.5, tail - 2.0, 1.25), (0.0, tail + 0.1, 0.62), 50),
+        'sv_under': ((-2.2, tail - 3.2, 0.35), (0.0, ra, 0.45), 40),
+        'sv_roof': ((-3.6, tail - 2.2, h + 2.6), (0.0, 0.0, h - 0.4), 40),
+        'sv_chase': ((0.0, tail - 6.5, 3.4), (0.0, 0.0, 1.4), 40),
+        'sv_kerb': ((6.2, nose + 3.6, 1.7), (0.0, 0.0, h * 0.45), 40),
     }
+
+
+BEAUTY_CAMERA = ((-6.3, 9.3, 1.6), (0.0, 0.0, 1.32), 50)
+BEAUTY_LIGHTS = (
+    ('top', (0.4, 0.0, 7.0), (0.0, 0.0, 0.0), 900, (5.0, 10.0), (1.0, 1.0, 1.0)),
+    ('key', (-6.0, 6.5, 4.8), (0.0, 1.0, 1.3), 1500, (3.5, 3.5), (1.0, 0.98, 0.95)),
+    ('rim', (5.5, -7.0, 4.2), (0.0, -0.5, 1.7), 1200, (6.0, 1.5), (0.9, 0.95, 1.0)),
+)
 
 
 def main():
     argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
-    out, render, do_export, views = None, True, True, None
+    out, render, do_export, views, beauty = None, True, True, None, None
     i = 0
     while i < len(argv):
         if argv[i] == '--out':
@@ -316,10 +346,12 @@ def main():
             render = False
         elif argv[i] == '--no-export':
             do_export = False
+        elif argv[i] in ('--beauty', '--beauty-draft'):
+            beauty = argv[i]
         i += 1
     out = os.path.abspath(out or os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'out', S.NAME))
     os.makedirs(out, exist_ok=True)
-    root, dims = build()
+    root, dims, skin = build()
     studio.CLOSE.update(close_views())
     print('dims', {k: round(v, 3) for k, v in dims.items()})
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out, S.NAME + '.blend'))
@@ -330,8 +362,12 @@ def main():
         st = export.stats(glb, os.path.join(out, 'stats.json'))
         print('triangles', st['triangles']['total'], 'glb bytes', st['glb_bytes'])
         export.check_contract(glb)
-        check_livery(bpy.data.objects[S.NAME + '_body'].data, st['extras'])
+        van.check_livery(bpy.data.objects[S.NAME + '_body'].data, st['extras'], skin)
         print('contract OK, livery OK', st['extras']['livery'])
+    if beauty:                      # a white van: the studio's own camera, lights and paint are the saloon's
+        studio.BEAUTY_CAMERA, studio.BEAUTY_LIGHTS = BEAUTY_CAMERA, BEAUTY_LIGHTS
+        studio.BEAUTY_PAINT = dict(color=WHITE, metal=0.0, rough=MAT_SPEC['Livery']['rough'])
+        studio.render_beauty(out, S.NAME, draft=beauty == '--beauty-draft')
 
 
 if __name__ == '__main__':

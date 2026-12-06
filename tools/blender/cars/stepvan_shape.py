@@ -7,7 +7,7 @@ The body is one rounded extrusion: a side profile (PROFILE: nose, snub bonnet, w
 bottom) swept across the width, every edge of it rounded with one radius (EDGE_R), the roof crowned. Each profile
 point gives one row of the half shell (`shell_row`): face points from the centre plane out to the rounding, the
 rounding's arc down onto the flat side. The flat side fills the profile inside the rounding, its bottom edge
-(`side_bottom`) notched by the square wheel arches.
+(`side_bottom`) notched by the square wheel arches and the step well under the cab door.
 """
 import math
 
@@ -45,6 +45,7 @@ STEP = 0.32                                             # longest profile segmen
 
 # square wheel arches: half length, top, corner radius
 ARCH_HALF, ARCH_TOP, ARCH_FILLET = 0.53, 0.98, 0.10
+STEP_WELL = (0.60, 1.27, 0.76)                          # the notch under the cab door: rear, front, top
 
 # cab and body (y): windscreen line, the cab's back (B-pillar), livery zone
 Y_CAB_BACK = 0.48
@@ -63,12 +64,13 @@ LEAN = 0.01                                             # arch sides lean this m
 
 
 def side_bottom():
-    """The flat side's bottom edge [(y, z)] from its rear edge to its front edge, the wheel arches notched in."""
+    """The flat side's bottom edge [(y, z)] from its rear edge to its front edge: the rear arch, the step well
+    and the front arch notched in."""
+    w0, w1, wt = STEP_WELL
     pts = [(SIDE_R, Z_BODY)]
-    for ya in (Y_RA, Y_FA):
-        a0, a1 = ya - ARCH_HALF, ya + ARCH_HALF
-        pts += fillet([(a0 - LEAN, Z_BODY), (a0, ARCH_TOP), (a1, ARCH_TOP), (a1 + LEAN, Z_BODY)],
-                      [0, ARCH_FILLET, ARCH_FILLET, 0], 4)
+    for a0, a1, top, r, n in ((Y_RA - ARCH_HALF, Y_RA + ARCH_HALF, ARCH_TOP, ARCH_FILLET, 4), (w0, w1, wt, 0.03, 2),
+                              (Y_FA - ARCH_HALF, Y_FA + ARCH_HALF, ARCH_TOP, ARCH_FILLET, 4)):
+        pts += fillet([(a0 - LEAN, Z_BODY), (a0, top), (a1, top), (a1 + LEAN, Z_BODY)], [0, r, r, 0], n)
     return pts + [(SIDE_F, Z_BODY)]
 
 
@@ -80,33 +82,56 @@ def bottom_z(y):
     return Z_BODY
 
 
+def _dense(step=0.002):
+    """PROFILE as close points with their outward normals [(y, z, ny, nz)]: straight runs joined by true arcs.
+    (The rounding's inner edge is this line moved in by EDGE_R: on a polygon it would fold at every corner.)"""
+    out = []
+    pos = PROFILE[0][0]
+    for i in range(1, len(PROFILE)):
+        (py, pz), r = PROFILE[i]
+        ay, az = PROFILE[i - 1][0]
+        ln = math.dist((ay, az), (py, pz))
+        dy, dz = (py - ay) / ln, (pz - az) / ln                 # the direction arriving at this corner
+        turn = t = 0.0
+        if r and i < len(PROFILE) - 1:
+            by, bz = PROFILE[i + 1][0]
+            lb = math.dist((py, pz), (by, bz))
+            ey, ez = (by - py) / lb, (bz - pz) / lb
+            turn = math.atan2(dy * ez - dz * ey, dy * ey + dz * ez)     # left (convex) is positive
+            t = r * math.tan(abs(turn) / 2)
+        end = (py - dy * t, pz - dz * t)
+        n = max(1, math.ceil(math.dist(pos, end) / step))
+        out += [(pos[0] + (end[0] - pos[0]) * k / n, pos[1] + (end[1] - pos[1]) * k / n, dz, -dy) for k in range(n + 1)]
+        pos = end
+        if t:
+            s = 1 if turn > 0 else -1
+            cy, cz = end[0] - dz * r * s, end[1] + dy * r * s    # the arc's centre: left of the line if convex
+            n = max(2, math.ceil(max(r, r - s * EDGE_R) * abs(turn) / step))
+            for k in range(1, n + 1):
+                a = turn * k / n
+                ny, nz = dz * math.cos(a) + dy * math.sin(a), -dy * math.cos(a) + dz * math.sin(a)
+                out.append((cy + s * r * ny, cz + s * r * nz, ny, nz))
+            pos = out[-1][:2]
+    return out
+
+
 def profile():
     """[(y, z, ny, nz)]: the profile sampled with its outward normal (in the side plane). A point is kept every
     STEP along it, every 12 degrees of turn, and wherever its rounding meets the flat side (y - ny * EDGE_R) at a
     corner of the side's bottom edge, so the side can be built in columns that end on the shell's vertices."""
-    pts = fillet([p for p, _ in PROFILE], [r for _, r in PROFILE], 6)
-    dense = [pts[0]]
-    for p in pts[1:]:
-        q = dense[-1]
-        n = max(1, math.ceil(math.dist(p, q) / 0.002))
-        dense += [(q[0] + (p[0] - q[0]) * k / n, q[1] + (p[1] - q[1]) * k / n) for k in range(1, n + 1)]
-    nrm = []
-    for i in range(len(dense)):
-        a, b = dense[max(0, i - 1)], dense[min(len(dense) - 1, i + 1)]
-        ln = math.dist(a, b)
-        nrm.append(((b[1] - a[1]) / ln, -(b[0] - a[0]) / ln))
-    ring = [y - ny * EDGE_R for (y, _), (ny, _) in zip(dense, nrm)]
+    dense = _dense()
+    ring = [y - ny * EDGE_R for y, _, ny, _ in dense]
     targets = [y for y, _ in side_bottom()[1:-1]]
     keep, run = [0], 0.0
     for i in range(1, len(dense)):
-        run += math.dist(dense[i], dense[i - 1])
-        j = keep[-1]
-        turn = math.degrees(math.acos(max(-1.0, min(1.0, nrm[i][0] * nrm[j][0] + nrm[i][1] * nrm[j][1]))))
+        run += math.dist(dense[i][:2], dense[i - 1][:2])
+        (_, _, ay, az), (_, _, by, bz) = dense[i], dense[keep[-1]]
+        turn = math.degrees(math.acos(max(-1.0, min(1.0, ay * by + az * bz))))
         cross = ring[i] != ring[i - 1] and any((ring[i - 1] - t) * (ring[i] - t) <= 0 for t in targets)
         if run >= STEP or turn > 12 or cross or i == len(dense) - 1:
             keep.append(i)
             run = 0.0
-    return [(*dense[i], *nrm[i]) for i in keep]
+    return [dense[i] for i in keep]
 
 
 ARC = 8
