@@ -1,12 +1,17 @@
 // Vegetation renderer. Props.js decides WHERE trees go; this module decides what they look like.
-// Contract (keep it): buildTreeMeshes(placements, { groundAt, colliders, seed, rules, mix, foliageLight })
+// Contract (keep it): buildTreeMeshes(placements, { groundAt, colliders, seed, rules, mix, foliageLight, species, leaves, hero })
 //   placements: [{ x, z, s (scale 0.7..1.5), hue (0..1 random), kind: 'osm'|'street'|'park',
-//                  ctx: { road?: name, cls?: road class, side?, dx?, dz?, park?: park kind } }]
+//                  ctx: { road?: name, cls?: road class, side?, dx?, dz?, park?: park kind (an 'osm' tree with a park
+//                  kind takes that park's mix) } }]
 //   rules (optional, the game's species rules per road): [{ road: RegExp | (name) => bool, species: 'palm',
 //          share: 0..1 (street trees of that road get `species` with this probability, else `other`), other?,
 //          radius: m (OSM tree nodes within this distance of such a street tree get `species` with p = share) }]
 //          - first matching rule wins; none by default (every street uses the per-class mixes).
 //   mix (optional): overrides of the species mixes (MIX keys: residential, minor, major, osm, forest, park, garden, open)
+//   species (optional, default 'default'): the species set, 'default' or 'southeast' (VegModels.js; its own mixes)
+//   leaves (optional): an image of baked twig cards for the atlas's leaf regions (VegTextures.js makeVegAtlas)
+//   hero (optional, 'southeast' only): a hero level within HERO_FADE of the camera (VegModels.js heroOf), cross-faded
+//          with the regular level by complementary dither
 //   returns { group: THREE.Object3D|null, count, update(dt, camPos, darkness, time) }
 //
 // Species (all procedural, see VegModels.js): London plane (2 variants), ficus/Brisbane-box-like round tree,
@@ -19,7 +24,7 @@
 import * as THREE from 'three';
 import { mulberry32, hashStr } from './geom.js';
 import { makeVegAtlas } from './VegTextures.js';
-import { getVegModels, SPECIES } from './VegModels.js';
+import { getVegModels, SPECIES as SPECIES_DEFAULT, SPECIES_SE } from './VegModels.js';
 import { createVegMaterial, createImpostorMaterial, applyFoliageLighting } from './VegMaterials.js';
 import { bakeImpostors as bakeAtlas, impostorViews, DEFAULT_RINGS } from '../render/Impostors.js';
 
@@ -41,9 +46,10 @@ const MAX_TREES = 12000, MAX_SHRUBS = 6000, MAX_GRASS = 24000;
 const TREE_FADE = { start: 150, end: 185 };
 const SHRUB_FADE = { start: 95, end: 125 };
 const GRASS_FADE = { start: 48, end: 68 };
+const HERO_FADE = { start: 30, end: 42 };
 const MARGIN = 35;          // near-set radius = fade end + margin (camera may move this far before a re-partition lands)
 const REPART_DIST = 20;     // metres of camera travel that trigger a re-partition
-const SPI = Object.fromEntries(SPECIES.map((s, i) => [s, i]));
+const HERO_MARGIN = 10;     // with a hero level: its set reaches HERO_FADE.end + this, re-partitioned every this many metres
 
 const TINTS = {
   autumn: [[1.0, 0.74, 0.2], [1.0, 0.5, 0.12], [0.88, 0.27, 0.12]],
@@ -59,6 +65,19 @@ const MIX = {
   garden: [['round', 0.35], ['oak', 0.2], ['planeB', 0.15], ['cypress', 0.15], ['palm', 0.15]],
   open: [['oak', 0.3], ['round', 0.3], ['planeA', 0.2], ['cypress', 0.1], ['pine', 0.1]],
 };
+// the South-East: willow and water oaks along the streets, crape myrtles and magnolias between, loblolly pine woods
+const MIX_SE = {
+  residential: [['willowOak', 0.4], ['waterOak', 0.25], ['crapeMyrtle', 0.2], ['magnolia', 0.1], ['dogwood', 0.05]],
+  minor: [['willowOak', 0.45], ['waterOak', 0.25], ['crapeMyrtle', 0.18], ['magnolia', 0.12]],
+  major: [['willowOak', 0.55], ['waterOak', 0.2], ['crapeMyrtle', 0.15], ['magnolia', 0.1]],
+  osm: [['willowOak', 0.34], ['waterOak', 0.22], ['crapeMyrtle', 0.16], ['magnolia', 0.12], ['dogwood', 0.06], ['loblolly', 0.1]],
+  forest: [['loblolly', 0.5], ['waterOak', 0.2], ['willowOak', 0.15], ['dogwood', 0.1], ['magnolia', 0.05]],
+  park: [['willowOak', 0.3], ['waterOak', 0.2], ['magnolia', 0.15], ['dogwood', 0.15], ['loblolly', 0.1], ['crapeMyrtle', 0.1]],
+  garden: [['crapeMyrtle', 0.3], ['dogwood', 0.25], ['magnolia', 0.25], ['waterOak', 0.2]],
+  open: [['willowOak', 0.3], ['waterOak', 0.3], ['loblolly', 0.25], ['magnolia', 0.15]],
+};
+// [season tint, share, first of its colours]: crape myrtles in flower (pink, white), a few oaks turning
+const SEASON_SE = { crapeMyrtle: ['flower', 0.5, 1], willowOak: ['autumn', 0.03, 0], waterOak: ['autumn', 0.03, 0] };
 const STREET_CLASS = { residential: 'residential', living_street: 'residential', tertiary: 'minor', unclassified: 'minor', secondary: 'major', primary: 'major', trunk: 'major' };
 const PARK_CLASS = { forest: 'forest', wood: 'forest', scrub: 'forest', park: 'park', common: 'park', recreation_ground: 'park', village_green: 'park', dog_park: 'park', garden: 'garden' };
 
@@ -98,18 +117,21 @@ const ruleTest = (r, name) => (typeof r.road === 'function' ? !!r.road(name) : r
 /**
  * Plant procedural trees (see the header for the placement fields, rules and mix).
  * @param {Array<{ x: number, z: number, s?: number, hue?: number, kind?: string, ctx?: object }>} placements
- * @param {{ groundAt?: (x: number, z: number) => number, colliders?: any, seed?: number, rules?: any[], mix?: object, foliageLight?: boolean|object }} [opts]
+ * @param {{ groundAt?: (x: number, z: number) => number, colliders?: any, seed?: number, rules?: any[], mix?: object, foliageLight?: boolean|object, species?: 'default'|'southeast', leaves?: CanvasImageSource|null, hero?: boolean }} [opts]
  *   groundAt(x, z): the ground height under a tree (default 0). foliageLight (default false): applyFoliageLighting
  *   (VegMaterials.js) on the leaves and impostors: true or its options
  * @returns {TreeMeshes}
  */
-export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = null, seed = 1, rules = [], mix = null, foliageLight = false } = {}) {
+export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = null, seed = 1, rules = [], mix = null, foliageLight = false, species = 'default', leaves = null, hero = false } = {}) {
   const n = Math.min(placements.length, MAX_TREES);
   if (!n) return { group: null, count: 0, update() {} };
   const t0 = (globalThis.performance || Date).now();
   const rnd = mulberry32(seed);
-  const models = getVegModels();
-  const MIXES = mix ? { ...MIX, ...mix } : MIX;
+  const se = species === 'southeast', SPECIES = se ? SPECIES_SE : SPECIES_DEFAULT;
+  const SPI = Object.fromEntries(SPECIES.map((s, i) => [s, i]));
+    const models = getVegModels(se ? 'southeast' : 'default');
+  const heroOn = !!hero && se;
+  const MIXES = { ...(se ? MIX_SE : MIX), ...mix };
   const RULES = (rules || []).filter((r) => r && r.road && SPI[r.species] !== undefined);
 
   // ---------------------------------------------------------- species zones (rules: e.g. palm-lined boulevards)
@@ -149,13 +171,14 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
     } else {
       let k = 0;
       for (; k < RULES.length; k++) if (zones[k].count(x, z, RULES[k].radius ?? 30, 1) && r1 < (RULES[k].share ?? 1)) break;
-      sp = k < RULES.length ? RULES[k].species : pick(MIXES.osm, r1);
+      sp = k < RULES.length ? RULES[k].species : pick(MIXES[ctx.park ? PARK_CLASS[ctx.park] || 'open' : 'osm'], r1);
     }
     const si = SPI[sp], mdl = models[sp];
     SP[i] = si; counts[si]++;
     // seasonal tint (planted blocks share it)
     let tint = null, tr = p.kind === 'street' ? hashStr(`t${blockR}`) : r3;
-    if ((sp === 'planeA' || sp === 'planeB') && tr < 0.06) tint = ['autumn', TINTS.autumn[(r2 * 3) | 0], 0.55 + r3 * 0.3];
+    if (se) { const sn = SEASON_SE[sp]; if (sn && tr < sn[1]) tint = [sn[0], TINTS[sn[0]][sn[2] + ((r2 * (3 - sn[2])) | 0)], 0.4 + r3 * 0.2]; }
+    else if ((sp === 'planeA' || sp === 'planeB') && tr < 0.06) tint = ['autumn', TINTS.autumn[(r2 * 3) | 0], 0.55 + r3 * 0.3];
     else if (sp === 'round' && tr < 0.05) tint = ['autumn', TINTS.autumn[(r2 * 2) | 0], 0.6 + r3 * 0.25];
     else if (sp === 'round' && tr < 0.13) tint = ['flower', TINTS.flower[(hashStr(`f${blockR}`) * 3) | 0], 0.62 + r3 * 0.2];
     else if (sp === 'oak' && tr < 0.03) tint = ['autumn', TINTS.autumn[0], 0.45];
@@ -227,7 +250,7 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
   const stats = {
     species: Object.fromEntries(SPECIES.map((s, i) => [s, counts[i]])),
     season, shrubs: nSh, grass: nGr,
-    trisPerModel: Object.fromEntries(Object.entries(models).map(([k, v]) => [k, v.tris])),
+    trisPerModel: Object.fromEntries(Object.entries(models).map(([k, v]) => [k, v.hero ? [v.tris, v.hero.tris] : v.tris])),
     impostors: false, buildMs: 0,
   };
   if (typeof document === 'undefined') { // headless (node sims): colliders only
@@ -236,16 +259,17 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
   }
 
   // ---------------------------------------------------------- GPU resources
-  const atlas = makeVegAtlas(seed + 3);
+  const atlas = makeVegAtlas(seed + 3, leaves);
   const U = { uTime: { value: 0 }, uViewPos: { value: new THREE.Vector3(0, -1e6, 0) } };
-  const treeMat = createVegMaterial(atlas.texture, U, { ...TREE_FADE, wind: 1, drop: 0.1 });
+  const treeMat = createVegMaterial(atlas.texture, U, { ...TREE_FADE, wind: 1, drop: 0.1, near: heroOn ? HERO_FADE : null });
+  const heroMat = heroOn ? createVegMaterial(atlas.texture, U, { ...HERO_FADE, wind: 1, drop: 0 }) : null;
   const shrubMat = createVegMaterial(atlas.texture, U, { ...SHRUB_FADE, wind: 1, drop: 0.12 });
   const grassMat = createVegMaterial(atlas.texture, U, { ...GRASS_FADE, wind: 1, drop: 0 });
-  for (const m of [treeMat, shrubMat, grassMat]) applyFoliageLighting(m, foliageLight);
+  for (const m of [treeMat, heroMat, shrubMat, grassMat]) if (m) applyFoliageLighting(m, foliageLight);
   const group = new THREE.Group(); group.name = 'trees';
 
-  const mkNear = (name, mat, cap, shadow) => {
-    const src = models[name].geo, g = new THREE.BufferGeometry();
+  const mkNear = (name, mat, cap, shadow, src = models[name].geo) => {
+    const g = new THREE.BufferGeometry();
     for (const a of ['position', 'normal', 'uv', 'color', 'veg']) g.setAttribute(a, src.getAttribute(a));
     g.setIndex(src.getIndex());
     const tint = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, cap) * 4), 4);
@@ -257,11 +281,12 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
     mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1);
     mesh.castShadow = shadow; mesh.receiveShadow = true;
     if (shadow) mesh.customDepthMaterial = mat.userData.depth;
-    mesh.name = `veg-${name}`;
+    mesh.name = `veg-${name}${src === models[name].geo ? '' : '-hero'}`;
     group.add(mesh);
     return { mesh, tint, mat: mesh.instanceMatrix.array, tin: tint.array };
   };
   const near = SPECIES.map((name, i) => mkNear(name, treeMat, counts[i], true));
+  const heroes = heroOn ? SPECIES.map((name, i) => mkNear(name, heroMat, counts[i], true, models[name].hero.geo)) : [];
   const shrubMesh = nSh ? mkNear('shrub', shrubMat, nSh, true) : null;
   const grassMesh = nGr ? mkNear('grass', grassMat, nGr, false) : null;
 
@@ -314,7 +339,15 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
   // ---------------------------------------------------------- near-set partitioning
   const last = new THREE.Vector3(Infinity, 0, 0);
   let sinceRepart = 1e9;
-  const cnt = new Int32Array(SPECIES.length);
+  const cnt = new Int32Array(SPECIES.length), hcnt = new Int32Array(SPECIES.length);
+  const heroR2 = heroOn ? (HERO_FADE.end + HERO_MARGIN) ** 2 : -1, midMin2 = heroOn ? (HERO_FADE.start - HERO_MARGIN) ** 2 : -1;
+  const repartDist = heroOn ? HERO_MARGIN : REPART_DIST;
+  const put = (o, k, i) => {
+    const s = i * 16, t = k * 16, dst = o.mat;
+    for (let j = 0; j < 16; j++) dst[t + j] = M[s + j];
+    const s4 = i * 4, t4 = k * 4, tn = o.tin;
+    tn[t4] = TN[s4]; tn[t4 + 1] = TN[s4 + 1]; tn[t4 + 2] = TN[s4 + 2]; tn[t4 + 3] = TN[s4 + 3];
+  };
   const flush = (o, c, cx, cy, cz, rad) => {
     o.mesh.count = c; o.mesh.visible = c > 0;
     o.mesh.instanceMatrix.clearUpdateRanges(); o.mesh.instanceMatrix.addUpdateRange(0, Math.max(1, c) * 16); o.mesh.instanceMatrix.needsUpdate = true;
@@ -336,17 +369,16 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
   };
   function repartition(cx, cy, cz) {
     const R2 = (treeFadeEnd + MARGIN) ** 2;
-    cnt.fill(0);
+    cnt.fill(0); hcnt.fill(0);
     for (let i = 0; i < n; i++) {
-      const dx = X[i] - cx, dy = Y[i] - cy, dz = Z[i] - cz;
-      if (dx * dx + dy * dy + dz * dz > R2) continue;
-      const si = SP[i], k = cnt[si]++, o = near[si];
-      const s = i * 16, t = k * 16, dst = o.mat;
-      for (let j = 0; j < 16; j++) dst[t + j] = M[s + j];
-      const s4 = i * 4, t4 = k * 4, tn = o.tin;
-      tn[t4] = TN[s4]; tn[t4 + 1] = TN[s4 + 1]; tn[t4 + 2] = TN[s4 + 2]; tn[t4 + 3] = TN[s4 + 3];
+      const dx = X[i] - cx, dy = Y[i] - cy, dz = Z[i] - cz, d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 > R2) continue;
+      const si = SP[i];
+      if (d2 < heroR2) put(heroes[si], hcnt[si]++, i);
+      if (d2 >= midMin2) put(near[si], cnt[si]++, i);
     }
     for (let si = 0; si < near.length; si++) flush(near[si], cnt[si], cx, cy, cz, treeFadeEnd + MARGIN + 30);
+    for (let si = 0; si < heroes.length; si++) flush(heroes[si], hcnt[si], cx, cy, cz, HERO_FADE.end + HERO_MARGIN + 30);
     partSmall(shrubMesh, shrubData, SHRUB_FADE.end, cx, cy, cz);
     partSmall(grassMesh, grassData, GRASS_FADE.end, cx, cy, cz);
     last.set(cx, cy, cz);
@@ -359,7 +391,7 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
     U.uViewPos.value.copy(camPos);
     sinceRepart += dt || 0;
     const d2 = last.distanceToSquared(camPos);
-    if (d2 > REPART_DIST * REPART_DIST && (sinceRepart > 0.1 || d2 > 60 * 60)) repartition(camPos.x, camPos.y, camPos.z);
+    if (d2 > repartDist * repartDist && (sinceRepart > 0.1 || d2 > 60 * 60)) repartition(camPos.x, camPos.y, camPos.z);
   }
 
   stats.buildMs = Math.round(performance.now() - t0);

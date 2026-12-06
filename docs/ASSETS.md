@@ -28,7 +28,7 @@ Everything else is made in code in this repository (MIT).
 - [Vegetation](#vegetation) (9)
 - [Boat](#boat) (5)
 - [Texture set](#texture-set) (25)
-- [Texture](#texture) (9)
+- [Texture](#texture) (10)
 - [Road and ground](#road-and-ground) (3)
 - [Water](#water) (1)
 - [Sign](#sign) (5)
@@ -1981,6 +1981,7 @@ scene.add(ball);
 
 | | Asset | Where | Credit | Use |
 |---|---|---|---|---|
+| <img src="../samples/public/catalog/thumbs/atlanta-leaf-cards.jpg" width="120" alt=""> | **South-Eastern leaf cards (Blender)**<br>file, demo: atlanta-drive<br><sub>`atlanta-leaf-cards`</sub> | `atlanta/trees/leaf-cards.webp` | the repository, MIT (the repository licence) ([source](https://github.com/BrandeisPatrick/web-engine)) | `const leaves = new Image(); leaves.src = import.meta.env.BASE_URL + 'atlanta/trees/leaf-cards.webp'; await leaves.decode();`<br>[full snippet](#snippet-atlanta-leaf-cards) |
 | <img src="../samples/public/catalog/thumbs/engine-tex-asphalt.jpg" width="120" alt=""> | **Asphalt (procedural)**<br>code, engine<br><sub>`engine-tex-asphalt`</sub> | `src/render/TextureSets.js`<br>`makeAsphaltTexture` | made in code | `const map = makeAsphaltTexture(renderer);`<br>[full snippet](#snippet-engine-tex-asphalt) |
 | <img src="../samples/public/catalog/thumbs/engine-cloud-texture.jpg" width="120" alt=""> | **Cloud noise atlas**<br>code, engine<br><sub>`engine-cloud-texture`</sub> | `src/render/skyTextures.js`<br>`makeCloudTexture` | made in code | `const clouds = makeCloudTexture(512);`<br>[full snippet](#snippet-engine-cloud-texture) |
 | <img src="../samples/public/catalog/thumbs/engine-facade-windows.jpg" width="120" alt=""> | **Facade window styles**<br>code, engine<br><sub>`engine-facade-windows`</sub> | `src/world/FacadeTextures.js`<br>`makeFacadeTextures` | made in code | `const facade = makeFacadeTextures(renderer);`<br>[full snippet](#snippet-engine-facade-windows) |
@@ -1992,6 +1993,21 @@ scene.add(ball);
 | <img src="../samples/public/catalog/thumbs/engine-tex-waternormal.jpg" width="120" alt=""> | **Water normal map (procedural)**<br>code, engine<br><sub>`engine-tex-waternormal`</sub> | `src/render/TextureSets.js`<br>`makeWaterNormalTexture` | made in code | `const map = makeWaterNormalTexture(renderer);`<br>[full snippet](#snippet-engine-tex-waternormal) |
 
 Snippets (texture):
+
+<details id="snippet-atlanta-leaf-cards"><summary><b>South-Eastern leaf cards (Blender)</b> <code>atlanta-leaf-cards</code></summary>
+
+Twig clusters modelled leaf by leaf in Blender and rendered from above (EEVEE, transparent): makeVegAtlas draws them over the vegetation atlas's leaf regions, so the trees of buildTreeMeshes({ species: 'southeast', leaves }) and their impostors wear them. The Atlanta drive loads it in dress.js.
+
+```js
+import * as THREE from 'three';
+import { makeVegAtlas } from '@vibe/engine/world';
+const leaves = new Image(); leaves.src = import.meta.env.BASE_URL + 'atlanta/trees/leaf-cards.webp'; await leaves.decode();
+const atlas = makeVegAtlas(1, leaves);
+const sheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map: atlas.texture, transparent: true }));
+scene.add(sheet);
+```
+
+</details>
 
 <details id="snippet-engine-tex-asphalt"><summary><b>Asphalt (procedural)</b> <code>engine-tex-asphalt</code></summary>
 

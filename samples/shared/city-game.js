@@ -195,6 +195,7 @@ async function boot(game, tag) {
     lights: S.lights.clustered ? { clustered: true, clusteredRange: S.lights.clusteredRange, cluster: { maxLights: 1024, zFar: 420, cutoff: S.lights.cutoff || 0 } } : undefined,
     roadside: kit ? { kit, near: game.desk, thin: !game.desk } : undefined,
     ...look,
+    roads: { detail: S.world.detail >= 1, ...look.roads }, // the phone tier draws the cheaper road surface
   });
   engine.addSystem(world.system({ camera, loadWeight: 6 }), 'world');
   if (city.load) city.load(game);
