@@ -48,7 +48,7 @@ export function roadStyle(r) {
   let w = lanes * lane + sL + sR + 2 * park;
   if (r.w >= lanes * MIN_MAP_LANE && r.w < MAX_MAP_WIDTH) w = r.w;
   w = Math.max(w, oneway ? MIN_PAVED : MIN_PAVED_TWO_WAY);
-  if (w - lanes * lane < 2 * park) park = 0; // a narrower width loses its parking lanes, then its shoulders, then lane width
+  if (w - lanes * lane < 2 * park - 1e-6) park = 0; // a narrower width loses its parking lanes, then its shoulders, then lane width
   const k = sL + sR > 0 ? clamp((w - 2 * park - lanes * lane) / (sL + sR), 0, 1) : 0;
   sL *= k; sR *= k;
   const markings = base === 'motorway' || base === 'trunk' ? 2 : base === 'service' || base === 'living_street' ? 0 : 1;
