@@ -14,7 +14,7 @@ export function nightLooks({ haze = 0.0011, mist = 0.0009 } = {}) {
   return DEFAULT_LOOKS.map((k) => (k.el <= -12 ? { ...k, ...night, el: k.el } : k));
 }
 
-// Two looks (main.js LOOK passes one: 'open' unless ?look=low; the functions below default to 'low' when called
+// Two looks (the city kit's game.lookName passes one: 'open' unless ?look=low; the functions below default to 'low' when called
 // without one, as the asset catalogue's snippets do):
 //   'open' the demo's default since 2026-11-17 (the owner chose it from side-by-side pictures; the
 //          test/browser/smoke.mjs look gate holds it): the brighter two-temperature grade the critique and the

@@ -34,8 +34,9 @@ const DIRS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 export const applyTheme = () => setTheme({ accent: ACCENT, ok: '#7be08c', warn: '#ffb057' });
 
 export class HUD {
-  /** world: the MapWorld (its map data and traffic for the corner map); touch: on-screen controls are shown */
-  constructor({ world, touch }) {
+  /** game: the city kit's (city-game.js): its world (the map data and traffic for the corner map) and input (touch controls shown) */
+  constructor({ world, input }) {
+    const touch = !!(input.touch && input.touch.visible);
     injectStyle('nyc-hud', CSS);
     document.body.classList.toggle('ny-touch', !!touch);
     const { el } = UIDom;
@@ -77,10 +78,11 @@ export class HUD {
     }
   }
 
-  /** x, z: the car (m); heading: its yaw (rad, 0 = north / -Z, + = left / west); kmh; street / cross: names; fps */
-  update(dt, x, z, heading, kmh, street, cross, fps) {
+  /** Per frame: the player's car, the street and cross street (game.street) and the frame rate. */
+  update(dt, { player, street: [street, cross], engine }) {
+    const c = player.vc, x = c.position.x, z = c.position.z, kmh = Math.abs(c.forwardSpeed) * 3.6, fps = engine.profiler.frame.fps;
     this._t += dt;
-    const deg = ((-heading * 180) / Math.PI + 360) % 360; // compass bearing, clockwise from north
+    const deg = ((-c.heading * 180) / Math.PI + 360) % 360; // compass bearing, clockwise from north
     this.needle.style.transform = `rotate(${-deg}deg)`;
     this.minimap.update(dt, x, z, deg, kmh);
     this.speed.set(String(Math.round(kmh)));

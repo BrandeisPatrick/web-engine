@@ -7498,17 +7498,17 @@
    "scope": "demo",
    "demo": "miami-drive",
    "where": {
-    "module": "samples/miami-drive/main.js",
+    "module": "samples/miami-drive/dress.js",
     "export": null,
     "symbol": "duskLut",
-    "import": "../miami-drive/main.js"
+    "import": "../miami-drive/dress.js"
    },
    "usedBy": [
     "miami-drive"
    ],
    "via": null,
    "reusable": false,
-   "reason": "defined inside main.js, which starts the demo when imported; about 25 lines to copy (lutFromFunction + DEFAULT_GRADE)",
+   "reason": "a private function of the demo's dress.js (miamiPostFX), which reads import.meta.env at load; about 25 lines to copy (lutFromFunction + DEFAULT_GRADE)",
    "credit": null,
    "bytes": null,
    "facts": {},

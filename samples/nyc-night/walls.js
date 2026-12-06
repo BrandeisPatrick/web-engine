@@ -108,7 +108,7 @@ if (fGlass < 0.5 && uWbGrime.w > 0.0) {
 `;
 
 // curtains: some windows have them instead of blinds (drawn from the sides, folds, a warm or neutral fabric)
-const CURTAIN_ANCHOR = 'room = bc * (0.11 * fDay) + bc * lc * lit * 0.65;\n      }';
+const CURTAIN_ANCHOR = 'room = mix(room, bc * (0.11 * fDay) + bc * lc * lit * 0.65, bw);\n      }';
 const CURTAIN = /* glsl */`
       else if (hb >= 0.42 && hb < 0.66 && store < 0.5 && layer >= 0.0) {
         vec4 R = uWbWin[int(layer + 0.5) * 2];
@@ -116,11 +116,14 @@ const CURTAIN = /* glsl */`
         if (R2.y > R2.x && f.x > 0.5 * (R.y + R2.x)) R = R2;
         float w = max(0.05, R.y - R.x), x = (f.x - R.x) / w;
         float c1 = 0.12 + 0.3 * fHash(id + 6.1), c2 = 0.12 + 0.3 * fHash(id + 6.7);
-        float c = max(step(x, c1), step(1.0 - c2, x));
-        if (c > 0.5) {
-          float fold = 0.72 + 0.28 * sin(x * w * 70.0 + fHash(id) * 6.0);
+        // the curtains' edges ramp over the pixel and their folds fade to their mean once finer than a pixel (Buildings.js
+        // band limits): a lit curtain's edge or fold picked per sample flashed under TAA's jitter
+        float xw = fwidth(x) + 1e-4, fq = x * w * 70.0;
+        float c = clamp(max((c1 - x) / xw, (x - 1.0 + c2) / xw) + 0.5, 0.0, 1.0);
+        if (c > 0.0) {
+          float fold = 0.72 + 0.28 * sin(fq + fHash(id) * 6.0) * (1.0 - smoothstep(0.5, 2.0, fwidth(fq)));
           vec3 cc = mix(vec3(0.62, 0.42, 0.3), vec3(0.72, 0.68, 0.6), step(0.5, fHash(id + 4.9))) * fold;
-          room = cc * (0.09 * fDay) + cc * lc * lit * 0.55;
+          room = mix(room, cc * (0.09 * fDay) + cc * lc * lit * 0.55, c);
         }
       }`;
 
