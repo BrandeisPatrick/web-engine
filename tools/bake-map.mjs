@@ -17,6 +17,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { runCli } from './cli.mjs';
+import { fitRoads } from './fit-roads.mjs';
 
 /** CLI flags / bakeMap options (defaults: the Roadster San Francisco bake). */
 export const SPEC = {
@@ -639,7 +640,6 @@ export async function bakeMap(opts = {}) {
       continue;
     }
     if (!DRIVABLE.has(cls) && !MINOR_KEEP.has(cls)) continue;
-    if (t.service === 'parking_aisle' || t.service === 'drive-through') continue; // lanes inside car parks are not streets
     if (t.footway === 'sidewalk' || t.footway === 'crossing' || t.cycleway === 'crossing' || t.path === 'sidewalk') continue;
     if (isYes(t.tunnel) || isYes(t.covered) || parseFloat(t.layer) < 0 || t.indoor === 'yes' || t.level && parseFloat(t.level) < 0) continue;
     const bridge = isYes(t.bridge) ? 1 : 0;
@@ -769,6 +769,9 @@ export async function bakeMap(opts = {}) {
     }
   }
   console.log(`  rail: ${out.rail.length} polylines`);
+
+  const fit = fitRoads(out); // the world standard: car-park lanes out, roads narrowed to fit between buildings
+  console.log(`  standard: ${fit.carPark} car-park lanes and ${fit.inside + fit.blocked} ways inside or between buildings dropped, ${fit.trimmed} trimmed at a wall, ${fit.narrowed + fit.shoulders} narrowed, ${fit.raised} buildings over streets raised`);
 
   if (out.buildings.length < 500) console.warn(`WARNING: only ${out.buildings.length} buildings - data looks incomplete`);
   fs.mkdirSync(path.dirname(OUT), { recursive: true });

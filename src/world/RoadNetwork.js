@@ -29,7 +29,8 @@ const MAJOR = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 
  * right] shoulders (paved, outside the lane frame; a two-way road gets the right figure both sides), parkW (parking
  * lane each side), hw (half the paved width = lanes + shoulders + parking lanes), sidewalk (each side, outside hw).
  * The ribbon is centred on the map's line; the lane frame sits (sh[0] - sh[1]) / 2 to its right. A map width `w`
- * (or the bake's fitted one, tools/fit-roads.mjs) wins when it gives MIN_MAP_LANE a lane; shoulders give way first.
+ * (or the bake's fitted one, tools/fit-roads.mjs) wins when it gives MIN_MAP_LANE a lane; parking lanes, then
+ * shoulders give way to it.
  */
 export function roadStyle(r) {
   const cls = r.c || 'residential';
@@ -47,8 +48,8 @@ export function roadStyle(r) {
   let w = lanes * lane + sL + sR + 2 * park;
   if (r.w >= lanes * MIN_MAP_LANE && r.w < MAX_MAP_WIDTH) w = r.w;
   w = Math.max(w, oneway ? MIN_PAVED : MIN_PAVED_TWO_WAY);
-  park = Math.min(park, w / 4);
-  const k = sL + sR > 0 ? clamp((w - 2 * park - lanes * lane) / (sL + sR), 0, 1) : 0; // shoulders give way first
+  if (w - lanes * lane < 2 * park) park = 0; // a narrower width loses its parking lanes, then its shoulders, then lane width
+  const k = sL + sR > 0 ? clamp((w - 2 * park - lanes * lane) / (sL + sR), 0, 1) : 0;
   sL *= k; sR *= k;
   const markings = base === 'motorway' || base === 'trunk' ? 2 : base === 'service' || base === 'living_street' ? 0 : 1;
   return {
