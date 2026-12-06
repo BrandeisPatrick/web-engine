@@ -107,7 +107,8 @@ engine.start();
   parallel off the main thread (`KHR_parallel_shader_compile`): 12 dry frames record each draw (material, object, the
   bound target, the shadow and post passes) without issuing it, then one `renderer.compileAsync` per target, plus the
   whole scene under each target a scene pass draws into, so objects off screen or hidden (every level of a model)
-  compile too. `states`: functions that switch on a state play reaches whose programs the default frame does not draw
+  compile too; once all are linked, each program's first use (three's info-log check, which would otherwise block a
+  frame in play for a program no warm frame drew) happens there too. `states`: functions that switch on a state play reaches whose programs the default frame does not draw
   (a pass that comes on at speed), each returning its undo, e.g. `() => { pass.enabled = true; return () => {
   pass.enabled = false; }; }`; the dry frames cycle through them. Toggle such a state, do not dispose what it made: a
   disposed material frees its program and the next use compiles it again. Resolves `{ frames, ms, compileMs, fence: 'signaled' | 'timeout' | 'none' | 'lost', lost }`; a lost

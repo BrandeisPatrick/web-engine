@@ -1,6 +1,17 @@
 # Changelog
 
 ## Unreleased
+- `engine.warmUp()` compiles every program the first frames use at once, under the loading screen. 12 dry frames
+  record each draw (material, object, bound target, shadow and post passes) without issuing it, then one
+  `renderer.compileAsync` per target, plus the whole scene under each target a scene pass draws into (objects off
+  screen or hidden compile too), so the driver links them in parallel off the main thread. Before, `compileAsync(scene,
+  camera)` compiled for the screen, not for the G-buffer target the scene pass draws into: most programs still
+  compiled one by one in the warm frames. New York's load is about 1.2 s shorter (ready 5.9 to 4.7 s, warm-up 2.2 to
+  1.0 s), Miami's about 0.5 s (6.1 to 5.5 s). New `states` option: functions that switch on a state play reaches (a
+  pass that comes on at speed) and return its undo, compiled in the dry frames too. Miami's motion blur uses it and is
+  now kept and toggled with `enabled` instead of removed and re-created at 22 m/s, which compiled its four programs
+  in play. `played-frame` now drives both cities (Miami past 22 m/s) and reports the longest frame, the frames over
+  50 ms and the top speed.
 - Vans with liveries: three van bodies modelled in Blender (`van-cargo-high`, `van-cargo-low`, `van-shuttle`) and 27
   invented liveries (`Liveries.js`, world): couriers, parcel and grocery delivery, a plumber, an electrician, a florist,
   a bakery, a laundry, a locksmith, movers, airport, hotel, parking, campus and community shuttles, a rental van, a

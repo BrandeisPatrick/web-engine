@@ -69,7 +69,8 @@
 // recorded, not issued; whole 12s, so the schedules below stay in phase) give each draw's program inputs (material,
 // object, the render() scene and camera, the bound target: a program differs by target, lights, shadow pass), then one
 // compileAsync per group of them, and of the whole scene under each target a scene pass draws into (objects off screen
-// or hidden, e.g. every level of a model, compile too). The dry frames cycle through the adaptive scale below (see
+// or hidden, e.g. every level of a model, compile too), then, once all are linked, each program's first use (three's
+// info-log check, which blocks until the link is done: 114 ms in play for a program no warm frame drew). The dry frames cycle through the adaptive scale below (see
 // below) and `states`: functions that switch on a state play can reach whose programs the default frame does not draw
 // (a pass that comes on at speed), each returning the function that switches it off again, e.g.
 // `() => { pass.enabled = true; return () => { pass.enabled = false; }; }`. A state must keep what it creates (toggle
@@ -396,6 +397,12 @@ export class Engine {
     }
     R.setRenderTarget(cur);
     await Promise.all(jobs);
+    // first use of every program now (three's getUniforms: the info-log check and the uniform list): one not drawn in
+    // the warm frames (a state, a hidden or off-screen object) blocked its first frame in play on it (114 ms, Miami's
+    // motion blur at 22 m/s); first all linked (polled, the main thread free), then each use is cheap
+    const progs = R.info.programs || [];
+    while (!progs.every((p) => p.isReady())) await sleep(10);
+    for (const p of progs) p.getUniforms();
   }
 
   // a warm frame (header): the per-frame phases at dt 0, no fixed step, then the render (with `state` on: after the
