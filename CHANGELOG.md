@@ -1,6 +1,14 @@
 # Changelog
 
 ## Unreleased
+- `MapWorld` cuts the rails and the waterfront's seawalls and pier dressing into 320 m tiles, as it does the buildings
+  and sidewalks: each was one mesh across the whole map, drawn whenever any of it was in view (in Chicago's `el` view,
+  looking north up Wells Street, the harbours 1.5 km behind the camera cost 250 k triangles). Shore's rule that hides
+  the pier dressing beyond 1.6 km now applies per tile. Pictures unchanged in every city's desktop bench views; the
+  roads stay one mesh (their coplanar patches and markings depend on its draw order). Chicago's phone tier also
+  narrows its single shadow map to 80 m around the camera (was 130 m): long shadows past about 120 m ahead are gone on
+  a phone, the nearer ones are sharper. Chicago's phone `el` view is 1.27 M triangles (1.3 M ceiling; it was 1.56 M
+  with the enlarged map).
 - Chicago's map grows from the 1.6 km square to the part of town a driver expects: east to the lake with Lake Shore
   Drive, the harbours and the base of Navy Pier, north to Grand Avenue, south to Roosevelt Road at the south end of
   Grant Park (x -800..1500, z -1100..1750 m around the same centre; 2,035 buildings, was 1,134). `tools/bake-map.mjs`

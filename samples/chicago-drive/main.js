@@ -40,7 +40,7 @@ startCity({
       },
       mobile: {
         engine: { maxPixelRatio: 1.25, adaptiveResolution: true },
-        shadows: { cascades: 1, kernel: 'fast', singleMapSize: 1024 },
+        shadows: { cascades: 1, kernel: 'fast', singleMapSize: 1024, single: 80 },
         lights: { clustered: false },
         world: { streamRadius: 450, streamSpawn: 400, traffic: 30, trafficHd: { count: 0, midCount: 4, midRadius: 30, parked: true } },
       },
