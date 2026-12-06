@@ -5,8 +5,8 @@
 //         null: the city has no page yet, its card says "Coming soon" and is not a link
 // A new city: add a line here, run the command, and the card, its picture and its size appear.
 export const CITIES = [
-  { id: 'atlanta-drive', name: 'Atlanta', line: 'Golden hour on a freeway with merging ramps.', mb: null },
-  { id: 'nyc-night', name: 'New York', line: 'Manhattan after dark: avenues, lit signs and street lamps.', mb: 22.4 },
-  { id: 'miami-drive', name: 'Miami', line: 'Palms and a pink sky along the Miami waterfront.', mb: 22.9 },
-  { id: 'chicago-drive', name: 'Chicago', line: 'A clear cold day by the river, under the elevated trains.', mb: null },
+  { id: 'atlanta-drive', name: 'Atlanta', line: 'Golden hour on a freeway with merging ramps.', mb: 15.9 },
+  { id: 'nyc-night', name: 'New York', line: 'Manhattan after dark: avenues, lit signs and street lamps.', mb: 22.6 },
+  { id: 'miami-drive', name: 'Miami', line: 'Palms and a pink sky along the Miami waterfront.', mb: 22.6 },
+  { id: 'chicago-drive', name: 'Chicago', line: 'A clear cold day by the river, under the elevated trains.', mb: 2.8 },
 ];
