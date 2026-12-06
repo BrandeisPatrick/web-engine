@@ -22,6 +22,8 @@ const SUITES = [
   { file: 'car-sim.mjs' },
   { file: 'world-build.mjs', shim: true },
   { file: 'world-lights.mjs', shim: true },
+  // freeway merges, exits and lane tapers (world/RoadMerges.js): lane lengths, flush tapers, gores, edges, decks, traffic
+  { file: 'road-merges.mjs' },
   // alone: 1e6 event emits in 21 ms idle, limit 150 (44 under load)
   { file: 'core.mjs', alone: true },
   // the Engine's start-up and failure paths: warmUp (dt 0, no fixed step, GPU fence polled), lost context, frame errors

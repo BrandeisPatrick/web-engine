@@ -1,6 +1,17 @@
 # Changelog
 
 ## Unreleased
+- Freeway merges and exits (world/RoadMerges.js, used by `RoadNetwork`). Where a ramp meets a oneway motorway or
+  trunk road there is no junction box any more: the ramp's end is bent to land beside the road, a 180 m acceleration
+  lane plus a 90 m taper follows a merge, a 75 m taper plus a 120 m deceleration lane comes before an exit (a merge
+  followed by an exit within 450 m shares one weaving lane), and a painted gore with chevrons fills the wedge. US paint:
+  the white right edge line runs on through the taper, a wide dotted line marks the extra lane, the ramp's left edge
+  is white along the gore. Lane-count changes between consecutive pieces taper over 90 m instead of stepping. On
+  decks the ramp meets the main deck at its height and the barriers open at the gore (one barrier across its wide
+  end). Traffic: ramp cars run along the extra lane, then move across on a connector that waits for a gap in the
+  right lane; exits are taken only from the right lane. Fixed on the way: a car's pose jumped up to 1.6 m when it
+  passed a zero-length connector (TrafficSim `_back`). `test/road-merges.mjs` on the synthetic freeway
+  `test/fixtures/road-merges.json`; pictures with `node test/browser/road-merges.mjs` (`samples/dev/road-merges.html`).
 - Objects the car knocks over are now an engine module, `LooseProps` (world), and Night NYC has road works. Traffic
   cones, a channelizer `drum` (an orange barrel with reflective bands) and an empty plastic road `barrier` (2 m, 32 kg)
   are made in code; a game adds its own types. They are box bodies on a main-thread `DynamicsWorld` that fall asleep
