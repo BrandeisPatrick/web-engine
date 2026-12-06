@@ -1,6 +1,20 @@
 # Changelog
 
 ## Unreleased
+- Atlanta's trees are the South-East's and have a hero level. `buildTreeMeshes` (MapWorld `vegetation`) takes
+  `species: 'southeast'` (willow oak, water oak, southern magnolia, crape myrtle in flower, dogwood, loblolly pine,
+  with their own street, park, wood and OSM mixes; `SPECIES_SE`), `leaves` (an image of baked twig cards and a bark
+  strip that `makeVegAtlas(seed, leaves)` draws over its leaf regions and its dark bark) and `hero: true` (within 42 m of the camera a model with
+  three times the cards at 0.62 of the size and three times the twigs, cross-faded with the regular level between 30
+  and 42 m by complementary dither; `createVegMaterial`'s `near` fade). The cards are modelled leaf by leaf in Blender
+  (`tools/blender/vegetation/leaf_cards.py`, `samples/public/atlanta/trees/leaf-cards.webp`, 0.36 MB): each species' own
+  leaf outline with a petiole, a folded midrib and painted veins, a few worn and yellowed leaves, twigs that taper to
+  buds, pale shoot tips on the water oak's card (the flower tint turns them into blossom on a crape myrtle, which
+  wears that card), loblolly needles in sheathed threes with cones; the bark is a relief of plates and furrows with
+  lichen and a mossy foot that wraps left to right. A tree point
+  in `city.json` may carry a park kind (`[x, z, 'wood']`) and then takes that park's mix. Atlanta's Connector woods
+  stand only on the outside of each carriageway and 4 m clear of every freeway and ramp (none in the median any more).
+  New York, Miami and Chicago draw exactly as before.
 - Every road in the four cities follows the world standard (`src/world/standard.js`, docs/WORLD_STANDARD.md):
   `roadStyle` reads lane widths, default lane counts, shoulders, parking lanes and sidewalks from it (its own table
   and guesses are gone). A one-lane freeway ramp is 8.2 m paved (a 4.6 m lane, 1.2 m and 2.4 m shoulders; was 3.7 m),

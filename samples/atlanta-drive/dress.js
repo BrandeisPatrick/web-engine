@@ -37,7 +37,15 @@ export function prepareAtlanta(map) {
     roads.push({ p: [[...a], [...best]], c: 'motorway', n: A.n, o: 1, l: A.l }); ends.add(key(best)); starts.add(key(a)); joined++;
   }
   // street trees every ~9 m on both sides of every street with a sidewalk (clear of its junctions: the engine drops
-  // any that land on a road, a building or within 2.5 m of another tree), woods 7-16 m off the Connector's edges
+  // any that land on a road, a building or within 2.5 m of another tree), woods 7-16 m off the Connector's edges:
+  // only on the outside of a oneway carriageway (its right: the median stays clear for its barrier) and 4 m clear of
+  // every freeway or ramp's paved width (an interchange's ramps run close), marked 'wood' (pine woods, VegModels.js)
+  const fast = [];
+  for (const r of roads) if (/^(motorway|trunk)/.test(r.c) && !r.b) { const hw = roadStyle(r).hw + 4; for (let i = 0; i < r.p.length - 1; i++) fast.push([r.p[i], r.p[i + 1], hw]); }
+  const clear = (x, z) => fast.every(([a, b, hw]) => {
+    const ex = b[0] - a[0], ez = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * ex + (z - a[1]) * ez) / (ex * ex + ez * ez || 1)));
+    return Math.hypot(x - a[0] - ex * t, z - a[1] - ez * t) > hw;
+  });
   let s = 977;
   const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
   const deg = new Map();
@@ -54,7 +62,9 @@ export function prepareAtlanta(map) {
       for (let t = j0 + rnd() * step; t < L - j1; t += step * (0.8 + 0.4 * rnd())) {
         for (const side of [-1, 1]) {
           const off = verge ? st.hw + 7 + rnd() * 9 : st.hw + 1;
-          trees.push([+(a[0] + dx * t - dz * off * side).toFixed(1), +(a[1] + dz * t + dx * off * side).toFixed(1)]);
+          const x = +(a[0] + dx * t - dz * off * side).toFixed(1), z = +(a[1] + dz * t + dx * off * side).toFixed(1);
+          if (!verge) trees.push([x, z]);
+          else if ((!r.o || side > 0) && clear(x, z)) trees.push([x, z, 'wood']);
         }
       }
     }
@@ -68,8 +78,14 @@ export function prepareAtlanta(map) {
 // afternoon); the rest of the engine's day as it is
 const LOOKS = DEFAULT_LOOKS.map((L) => (L.el >= 3 && L.el <= 18 ? { ...L, haze: L.haze * 2.6, mist: L.mist * 1.5, mie: L.mie * 1.4, turb: L.turb * 1.35 } : L));
 
-export function atlantaWorld({ camera, S }) {
+// the trees of the South-East (willow and water oaks, magnolias, crape myrtles, dogwoods, loblolly pines) with twig
+// cards baked in Blender (tools/blender/vegetation/leaf_cards.py) and, where the tier allows, the hero level near the car
+export async function atlantaWorld({ camera, S }) {
+  const leaves = new Image();
+  leaves.src = `${ATL}trees/leaf-cards.webp`;
+  await leaves.decode();
   return {
+    vegetation: { species: 'southeast', leaves, hero: S.atl.treeHero },
     atmosphere: { camera, shadows: S.shadows, looks: LOOKS, cloudStyle: 'lit', lowSunEnv: true, maxCasterHeight: S.atl.casterHeight },
     spawn: { at: { x: 1155.5, z: 650, heading: -0.046 } }, // Fort Street at Edgewood Avenue, northbound (bake frame)
     // downtown: towers of glass and concrete with some pre-war blocks; the Old Fourth Ward east of the Connector has houses
