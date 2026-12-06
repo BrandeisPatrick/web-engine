@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- `tools/bake-map.mjs` drops parking aisles and drive-throughs (`service=parking_aisle|drive-through`): lanes inside car
+  parks, drawn as streets in the city and on the corner map. Taken out of Chicago's (40) and Atlanta's (961) maps in
+  place; Atlanta's load-time filter in `prepareAtlanta` is gone.
 - `tools/bake-map.mjs`: a height from `building:levels` is 3.2 m a level to the 8th, then 4.05 m a level for
   non-residential buildings (`levelHeight`, also used for `building:min_level`, so stacked parts stay joined). Measured
   on OSM buildings of 8+ levels with both tags: offices run 3.9-4.05 m a level in Chicago and Atlanta (3.5 in New

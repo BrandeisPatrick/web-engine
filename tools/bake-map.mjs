@@ -636,6 +636,7 @@ export async function bakeMap(opts = {}) {
       continue;
     }
     if (!DRIVABLE.has(cls) && !MINOR_KEEP.has(cls)) continue;
+    if (t.service === 'parking_aisle' || t.service === 'drive-through') continue; // lanes inside car parks are not streets
     if (t.footway === 'sidewalk' || t.footway === 'crossing' || t.cycleway === 'crossing' || t.path === 'sidewalk') continue;
     if (isYes(t.tunnel) || isYes(t.covered) || parseFloat(t.layer) < 0 || t.indoor === 'yes' || t.level && parseFloat(t.level) < 0) continue;
     const bridge = isYes(t.bridge) ? 1 : 0;
