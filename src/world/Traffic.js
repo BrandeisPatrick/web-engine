@@ -456,6 +456,22 @@ export class Traffic {
     this._builds = b;
   }
 
+  /**
+   * The ring programs without the ring meshes (MapWorld.load, before the warm-up): two empty one-car meshes of the
+   * first ring type, moving (HD + glass, with its shadow proxy) and parked. Every type shares those materials and the
+   * attribute layout (the Blender cars too), so the warm-up compiles every ring program and the first car to come
+   * near in play compiles none; the ring meshes themselves stay lazy.
+   */
+  warmHD() {
+    if (!this.hd || !this.sim || this._warm) return;
+    const ti = this._ringOk.findIndex(Boolean), name = ti < 0 ? null : TYPES[ti].name;
+    if (!name) return;
+    const had = this._geos.has(`${name}:hd`);
+    this._warm = [this._hdMesh(name, 'hd', 1, [this.materialHD, this.glassHD], 'traffic-warm-hd', true, true)];
+    if (this._pk) this._warm.push(this._hdMesh(name, 'hd', 1, [this.parkedMatHD, this.parkedGlassHD], 'parked-warm-hd', false, false));
+    if (!had) this._geos.delete(`${name}:hd`); // (still a lazy build when a car of this type first comes near)
+  }
+
   /** Nearest `K` of the candidates (dist < Infinity, not taken by a nearer ring) within R into sel (= id); hysteresis. */
   _ring(dist, prev, sel, id, K, R, rk, kk) {
     const D = this._rkD, I = this._rkI;
@@ -825,7 +841,7 @@ export class Traffic {
     if (this.worker) { this.worker.terminate(); this.worker = null; }
     this.mode = 'main';
     for (const m of this.meshes) if (m) { m.geometry.dispose(); m.dispose && m.dispose(); }
-    const extra = [...(this.hdMeshes || []), ...(this.midMeshes || []), ...(this._proxies ? this._proxies.values() : []), ...(this._pk ? [...this._pk.hd.values(), ...this._pk.mid.values()] : [])];
+    const extra = [...(this.hdMeshes || []), ...(this.midMeshes || []), ...(this._warm || []), ...(this._proxies ? this._proxies.values() : []), ...(this._pk ? [...this._pk.hd.values(), ...this._pk.mid.values()] : [])];
     for (const m of extra) if (m) { m.geometry.dispose(); m.dispose && m.dispose(); }
     if (this._pk) { const P = this._pk.P; for (let i = 0; i < this._pk.sel.length; i++) if (this._pk.sel[i] && P.st[i] >= 0) P.mesh.setVisibleAt(P.ids[i], true); }
     for (const m of [this.materialHD, this.glassHD, this.parkedMatHD, this.parkedGlassHD, this.proxyMat]) if (m) m.dispose();

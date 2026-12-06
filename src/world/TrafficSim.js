@@ -28,6 +28,7 @@
 //   sim.writePoses(f32) -> POSE_STRIDE floats per vehicle; sim.queryColliders(x, z, r, out); sim.summary()
 import * as THREE from 'three';
 import { VEHICLE_SPECS, pickVehicleColor } from './Vehicles.js';
+import { pickLivery, liveryHash, liveryColor } from './Liveries.js';
 import { mulberry32 } from './geom.js';
 
 const DRIVABLE = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'living_street', 'road']);
@@ -966,8 +967,9 @@ export class TrafficSim {
     TRAFFIC_TYPES.forEach((T, ti) => {
       for (let i = 0; i < counts[ti]; i++) {
         pickVehicleColor(this.rnd, T.pal, col);
+        const id = this.vehicles.length, lv = pickLivery(T.name, liveryHash(this.seed, id)); // a van's livery (Liveries.js)
+        if (lv) liveryColor(T.name, lv, col);
         const rgb = [col.r, col.g, col.b];
-        const id = this.vehicles.length;
         this.vehicles.push({
           id, type: ti, ii: i, L: T.L, W: T.W, Hc: T.Hc, WB: T.WB,
           amax: T.amax * (0.9 + this.rnd() * 0.2), drv: 0.88 + this.rnd() * 0.22, T: HEADWAY * (0.85 + this.rnd() * 0.35),

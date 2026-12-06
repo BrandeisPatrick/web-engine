@@ -315,6 +315,9 @@ export class MapWorld {
     P(0.96, 'Finalising');
     this._chunkStatic();
     if (this.traffic) await this.traffic.ready; // the traffic worker builds its sim while the static meshes are tiled
+    // the detail ring's programs, compiled by the warm-up under the loading screen, not when the first car comes near in
+    // play (6 compiles in nyc-night)
+    if (this.traffic) this.traffic.warmHD();
     { // spawn on the road surface (ignoring any deck overhead)
       const sp = this._spawn.position;
       sp.y = this.getGroundHeight(sp.x, sp.z, this._groundAt(sp.x, sp.z));

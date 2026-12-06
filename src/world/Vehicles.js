@@ -43,6 +43,7 @@
 //                                          glass (opt-in): the HD glass / lens material (blended, opacity in aSurf.y);
 //                                          hd (opt-in): reads the HD / mid packed layout + the atlas (see its JSDoc)
 import * as THREE from 'three';
+import { getLiveryAtlas, liveryUniforms, LIVERY_COLS, LIVERY_ROWS, LIVERY_CELLS, LIVERY_GUTTER } from './Liveries.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -2026,7 +2027,9 @@ export function pickVehicleColor(rnd, kind = 'car', out = new THREE.Color()) {
 
 // ------------------------------------------------------------------ material
 /**
- * Clearcoated paint, glass and lamps from the vertex attributes. userData.u.uDark (0..1) scales lamps.
+ * Clearcoated paint, glass and lamps from the vertex attributes. userData.u.uDark (0..1) scales lamps. An instance
+ * colour whose red is over 2 carries a van livery (Liveries.js liveryColor: red = paint + 2 x (cell + 1)): `Livery`
+ * faces sample that atlas cell (hd) or take its average colour (LOD 0 / far, attribute aLivery).
  * @param {{brake?: boolean, lamps?: boolean, glass?: boolean, hd?: boolean, envIntensity?: number|null}} [o] brake: per-instance `aBrake` drives brake-light intensity;
  *        lamps: false = parked cars (no lit lamps)
  * @param {boolean} [o.glass] opt-in: the HD glass / lens material (geometry group 1 of the HD level, makeVehicleParts
@@ -2046,9 +2049,10 @@ export function createVehicleMaterial({ brake = true, lamps = true, glass = fals
   if (envIntensity != null) m.envMapIntensity = envIntensity;
   const u = { uDark: { value: 0 } };
   if (hd) u.tVehAtlas = { value: getVehicleAtlas() };
+  getLiveryAtlas(); // drawn here once a van body registered (Liveries.js); shared uniforms
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uDark = u.uDark;
-    if (hd) sh.uniforms.tVehAtlas = u.tVehAtlas;
+    if (hd) { sh.uniforms.tVehAtlas = u.tVehAtlas; sh.uniforms.tLivery = liveryUniforms.tLivery; } else sh.uniforms.uLivAvg = liveryUniforms.uLivAvg;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
 attribute float aPaint; attribute float aLamp; attribute vec3 aSurf;${brake ? '\nattribute float aBrake;' : ''}
@@ -2065,7 +2069,9 @@ tintC = instanceColor.xyz;
 #ifdef USE_BATCHING_COLOR
 tintC = getBatchingColor( getIndirectIndex( gl_DrawID ) );
 #endif
-vColor = mix( vColor, vColor * tintC, aPaint );
+float livK = floor( tintC.r * 0.5 ); tintC.r -= 2.0 * livK; // a livery's atlas cell + 1 rides in the red (liveryColor)
+vColor = mix( vColor, vColor * tintC, aPaint );${hd ? '' : `
+if ( livK > 0.5 && aLivery.z > 0.5 ) vColor = uLivAvg[ int( livK ) - 1 ]; // far level: the livery's average colour`}
 vSurf = aSurf;
 vLampE = vec3( 0.0 );
 ${lamps ? `float brk = ${brake ? 'aBrake' : '0.0'};
@@ -2078,10 +2084,12 @@ else if ( aLamp > 5.5 ) vLampE = vec3( 0.08, 0.2, 1.0 ) * ( uDark * 0.5 );
 vLampE *= 1.0 - 2.0 * abs( aLamp - floor( aLamp + 0.5 ) ); // HD: code n +- d glows at 1 - 2d (integer codes: x1)${hd ? `
 if ( aLamp > 1.5 && aLamp < 2.5 ) vLampE = vec3( 1.0, 0.25, 0.11 ) * vLampE.r * ( 1.1 + uDark * 1.3 ); // warm tail / brake light, into the bloom at night` : ''}` : ''}${hd ? `
 vTexP = vec3( aUv * aTex.y, aTex.x ); vObjPos = position; vPaint = aPaint;
+if ( livK > 0.5 && abs( aUvT.z - 992.0 ) < 0.5 ) { vTexP = vec3( aUv, -1.0 - livK ); vColor = vec3( 1.0 ); } // Livery faces: the cell
 vDirt = ( aLamp < 0.5 && aSurf.y < 0.95 && aTex.x > -0.5 ? 1.0 : 0.0 ) * ( 1.0 - smoothstep( 0.16, 0.52, position.y ) );` : ''}`);
     if (hd) sh.vertexShader = sh.vertexShader
       .replace('attribute float aPaint; attribute float aLamp; attribute vec3 aSurf;', 'attribute vec4 aSurf4; attribute vec4 aUvT;\n#define aPaint aSurf4.w\n#define aSurf aSurf4.xyz\n#define aUv aUvT.xy\n#define aLamp aUvT.w\n#define aTex vec2( mod( aUvT.z, 32.0 ) - 1.0, floor( aUvT.z / 32.0 ) )')
       .replace('#include <common>', '#include <common>\nvarying vec3 vTexP; varying vec3 vObjPos; varying float vPaint; varying float vDirt;');
+    else sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nattribute vec3 aLivery; uniform vec3 uLivAvg[ ${LIVERY_CELLS} ];`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vLampE; varying vec3 vSurf;')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vSurf.x;')
@@ -2090,7 +2098,12 @@ vDirt = ( aLamp < 0.5 && aSurf.y < 0.95 && aTex.x > -0.5 ? 1.0 : 0.0 ) * ( 1.0 -
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vLampE;');
     if (hd) sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-uniform sampler2D tVehAtlas; varying vec3 vTexP; varying vec3 vObjPos; varying float vPaint; varying float vDirt;
+uniform sampler2D tVehAtlas; uniform sampler2D tLivery; varying vec3 vTexP; varying vec3 vObjPos; varying float vPaint; varying float vDirt;
+vec4 vehLivery( float cell, vec2 uv, vec2 gx, vec2 gy ) { // the cell's band (v: 0 rear, 1 right, 2 left; Liveries.js)
+  float k = clamp( floor( uv.y * 3.0 ), 0.0, 2.0 ); vec2 f = clamp( vec2( uv.x, uv.y * 3.0 - k ), 0.0, 1.0 );
+  vec2 c = vec2( mod( cell, ${LIVERY_COLS}.0 ), floor( cell / ${LIVERY_COLS}.0 ) ), s = vec2( ${(1 - 2 * LIVERY_GUTTER[0]).toFixed(4)} / ${LIVERY_COLS}.0, -${(1 - 2 * LIVERY_GUTTER[1]).toFixed(4)} / ${LIVERY_ROWS}.0 );
+  vec2 p = vec2( ( c.x + ${LIVERY_GUTTER[0]} + f.x * ${(1 - 2 * LIVERY_GUTTER[0]).toFixed(4)} ) / ${LIVERY_COLS}.0, ( c.y + ( 2.0 - k + ${LIVERY_GUTTER[1]} + ( 1.0 - f.y ) * ${(1 - 2 * LIVERY_GUTTER[1]).toFixed(4)} ) / 3.0 ) / ${LIVERY_ROWS}.0 );
+  return vec4( textureGrad( tLivery, p, gx * s, gy * s ).rgb * 0.25, 0.5 ); }
 float vehNoise( vec3 p ) { vec3 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f );
   float a = fract( sin( dot( i, vec3( 12.99, 78.23, 37.71 ) ) ) * 43758.5 ), b = fract( sin( dot( i + vec3( 1, 0, 0 ), vec3( 12.99, 78.23, 37.71 ) ) ) * 43758.5 );
   float c = fract( sin( dot( i + vec3( 0, 0, 1 ), vec3( 12.99, 78.23, 37.71 ) ) ) * 43758.5 ), d = fract( sin( dot( i + vec3( 1, 0, 1 ), vec3( 12.99, 78.23, 37.71 ) ) ) * 43758.5 );
@@ -2103,7 +2116,7 @@ vec3 vehBump( vec3 n, float h, vec3 sx, vec3 sy, float fd ) { vec2 dh = vec2( dF
       .replace('#include <color_fragment>', `#include <color_fragment>
 float vehId = floor( vTexP.z + 0.5 );
 vec2 vehGx = dFdx( vTexP.xy ), vehGy = dFdy( vTexP.xy );
-vec4 vehT = vehId > -0.5 ? vehTile( vehId, vTexP.xy, vehGx, vehGy ) : vec4( 0.25, 0.25, 0.25, 0.5 );
+vec4 vehT = vehId > -0.5 ? vehTile( vehId, vTexP.xy, vehGx, vehGy ) : vehId < -1.5 ? vehLivery( -2.0 - vehId, vTexP.xy, vehGx, vehGy ) : vec4( 0.25, 0.25, 0.25, 0.5 );
 diffuseColor.rgb *= vehT.rgb * 4.0;
 float vehBs = vehId < -0.5 ? 0.0 : vehId < 0.5 ? 0.00003 : vehId < 1.5 ? 0.002 : vehId < 2.5 ? 0.0006 : vehId < 3.5 ? 0.0002 : vehId < 5.5 ? 0.0005 : vehId < 7.5 ? 0.00025 : vehId < 8.5 ? 0.0005 : 0.0;
 float vehH = vehT.a * vehBs;

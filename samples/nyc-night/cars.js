@@ -53,7 +53,9 @@ export const DEFAULT_CAR = 'saloon';
 
 /** The Blender cars among CARS: register them (VehicleModel.js) before a car or the traffic is built. */
 export const MODEL_CARS = ['saloon'];
-export const loadModelCars = (base) => Promise.all(MODEL_CARS.map((type) => loadVehicleModel(type, { base })));
+/** The vans of the desktop traffic, each in one of the liveries that fit it (Liveries.js); phones skip them. */
+export const VANS = ['van-cargo-high', 'van-cargo-low', 'van-shuttle'];
+export const loadModelCars = (base, vans = false) => Promise.all([...MODEL_CARS, ...(vans ? VANS : [])].map((type) => loadVehicleModel(type, { base })));
 
 /** The car with this id (the default for an unknown one). */
 export const carById = (id) => CARS.find((c) => c.id === id) || CARS.find((c) => c.id === DEFAULT_CAR);
