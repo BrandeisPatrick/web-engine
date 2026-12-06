@@ -1,6 +1,43 @@
 # Changelog
 
 ## Unreleased
+- The city picker's Chicago card says 3.5 MB (was 2.8): the first-play download with the enlarged map, as
+  `tools/city-cards.mjs` measures it (the card picture is unchanged).
+- `MapWorld` cuts the rails and the waterfront's seawalls and pier dressing into 320 m tiles, as it does the buildings
+  and sidewalks: each was one mesh across the whole map, drawn whenever any of it was in view (in Chicago's `el` view,
+  looking north up Wells Street, the harbours 1.5 km behind the camera cost 250 k triangles). Shore's rule that hides
+  the pier dressing beyond 1.6 km now applies per tile. Pictures unchanged in every city's desktop bench views; the
+  roads stay one mesh (their coplanar patches and markings depend on its draw order). Chicago's phone tier also
+  narrows its single shadow map to 80 m around the camera (was 130 m): long shadows past about 120 m ahead are gone on
+  a phone, the nearer ones are sharper. Chicago's phone `el` view is 1.27 M triangles (1.3 M ceiling; it was 1.56 M
+  with the enlarged map).
+- Chicago's map grows from the 1.6 km square to the part of town a driver expects: east to the lake with Lake Shore
+  Drive, the harbours and the base of Navy Pier, north to Grand Avenue, south to Roosevelt Road at the south end of
+  Grant Park (x -800..1500, z -1100..1750 m around the same centre; 2,035 buildings, was 1,134). `tools/bake-map.mjs`
+  takes `--box minX,minZ,maxX,maxZ` for a rectangle (buildings fetched in pieces of 900 m or less); the square bakes
+  are unchanged. The spawn is pinned to Lake Street at Dearborn, so the start and the bench poses stay where they were;
+  the filler ring keeps off Navy Pier and the water works' park (Grant Park is in the map now). Map download 0.74 to
+  1.39 MB; the desktop bench views stay within every budget (el 1.51 M triangles of 1.6 M); on the phone tier the
+  frame time stays within (el 2.9 ms of 5) but the triangles go over the 1.3 M ceiling (el 1.56 M, was 1.26 M).
+- Chicago's lake shore is the lake's own OpenStreetMap water area (`bake-lake-el.mjs`), not a shore guessed from the
+  parks: Navy Pier, the water works' landfill, the river mouth, the breakwaters, Monroe and Burnham harbours and
+  Northerly Island now stand where they are. The lake is flooded on the 2 m mask from the east corners up to the shore
+  ways and the banks of the river and harbours (every water area over 2 ha), and never enters those, so a gap in a bank
+  cannot let it into the town. No street is left in the water without a deck. The 1.6 km box ends west of the shore,
+  so the corner map shows the lake only once the area grows.
+- `tools/bake-map.mjs` keeps a building whose centre is within 30 m outside the box (was: inside it), so towers on the
+  edge stay: Chicago gets back River Point (222 m), the Blue Cross-Blue Shield Tower and Library Tower (1,080 to 1,134
+  buildings; the farthest wall is 62 m past the edge). Chicago rebaked from fresh OSM data with this rule, then
+  `bake-lake-el.mjs` as before; the Willis Tower is 442 m (was capped at 400).
+- `tools/bake-map.mjs` drops parking aisles and drive-throughs (`service=parking_aisle|drive-through`): lanes inside car
+  parks, drawn as streets in the city and on the corner map. Taken out of Chicago's (40) and Atlanta's (961) maps in
+  place; Atlanta's load-time filter in `prepareAtlanta` is gone.
+- `tools/bake-map.mjs`: a height from `building:levels` is 3.2 m a level to the 8th, then 4.05 m a level for
+  non-residential buildings (`levelHeight`, also used for `building:min_level`, so stacked parts stay joined). Measured
+  on OSM buildings of 8+ levels with both tags: offices run 3.9-4.05 m a level in Chicago and Atlanta (3.5 in New
+  York), so towers known only by their levels came out about 20 % short. The height cap is 450 m (was 400: the Willis
+  Tower is 442 m). Chicago's and Atlanta's maps were rescaled in place where the old rule made the height (193 and 159
+  buildings; Truist Plaza 193 to 237 m, the Civic Opera House 145 to 177 m); New York and Miami are unchanged.
 - The cities' corner map draws each road at a width from its lanes, not its class: every carriageway was its
   class's full width (a motorway 18 m plus a 5 m casing), so a freeway's several one-way carriageways and ramps
   merged into one band (at Atlanta's spawn the Downtown Connector filled about half the map), and service roads were

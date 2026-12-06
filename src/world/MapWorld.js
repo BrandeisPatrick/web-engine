@@ -1095,9 +1095,14 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
       buildings: C.buildings ?? o.chunkBuildings ?? 320,
       'sidewalks+structures': C.structures ?? o.chunkStructures ?? 320,
       ground: C.ground ?? o.chunkGround ?? 640,
+      // the rails and the waterfront (Shore's group): one mesh each across the whole map, so all of it was drawn
+      // whenever any of it was in view (the harbour behind the camera with the streets ahead). Not the roads: their
+      // coplanar layers (patches, markings) rely on the merged mesh's draw order
+      rails: C.waterfront ?? 320, seawalls: C.waterfront ?? 320, 'pier-dressing': C.waterfront ?? 320,
     };
     let tiles = 0;
-    for (const m of this.group.children.slice()) {
+    const shore = this.group.children.find((g) => g.name === 'waterfront');
+    for (const m of [...this.group.children, ...(shore ? shore.children : [])]) {
       const c = m.isMesh && !m.userData.streamed ? plan[m.name] : 0; // streamed building tiles are tile-sized already
       if (!c || (m.geometry.boundingSphere && m.geometry.boundingSphere.radius < c)) continue; // already tile-sized
       const r = replaceWithChunks(m, { cellAt: ring(c, c * 2), minTris: 64 });

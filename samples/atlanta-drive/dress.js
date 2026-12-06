@@ -18,9 +18,7 @@ const dir = (a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; ret
 
 /** city.json before MapWorld: the Connector's covered gaps joined, then the street trees and the verge woods. */
 export function prepareAtlanta(map) {
-  // the lanes inside surface car parks (953 parking aisles, 49 km against 121 km of streets) and
-  // drive-throughs out: the lots stay as lots, the streets read as streets in the city and on the corner map
-  const roads = map.roads = map.roads.filter((r) => !(r.c === 'service' && /^(parking_aisle|drive-through)$/.test(r.sv))), free = roads.filter((r) => r.c === 'motorway' && r.o && !r.b);
+  const roads = map.roads, free = roads.filter((r) => r.c === 'motorway' && r.o && !r.b);
   // a oneway carriageway that ends where nothing goes on, met within 200 m straight ahead by one that starts from
   // nothing: joined to the nearest such start
   const starts = new Set(roads.map((r) => key(r.p[0]))), ends = new Set(roads.map((r) => key(r.p[r.p.length - 1])));

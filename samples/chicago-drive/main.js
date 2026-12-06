@@ -1,7 +1,8 @@
 // Chicago, the Loop on a clear cold morning: a drive on the city kit (samples/shared/city-game.js: the game shell,
 // quality tiers, engine, world, post-processing, the car, input, camera, sound, loose props, the bench harness). The
-// Loop baked from OpenStreetMap (samples/public/chicago/map/city.json, tools/bake-map.mjs around 41.8825, -87.6297,
-// 1.6 km, with the river, Lake Michigan and the elevated "L" added by tools/bake-lake-el.mjs from the same data). The
+// Loop baked from OpenStreetMap (samples/public/chicago/map/city.json, tools/bake-map.mjs around 41.8825, -87.6297:
+// 2.3 km east-west by 2.85 km, from the South Branch to the lake and from Grand Avenue to Roosevelt Road, with the
+// river, Lake Michigan and the elevated "L" added by tools/bake-lake-el.mjs from the same data). The
 // three things that say Chicago from a car: the river under its bridges (every street deck over it drivable), the lake
 // at the end of the streets east, and the L over Lake, Wabash, Van Buren and Wells (el.js: steel bents at the kerbs,
 // girders, the tracks; the car drives under it). This file is the city's settings; its look is dress.js, its bench
@@ -39,7 +40,7 @@ startCity({
       },
       mobile: {
         engine: { maxPixelRatio: 1.25, adaptiveResolution: true },
-        shadows: { cascades: 1, kernel: 'fast', singleMapSize: 1024 },
+        shadows: { cascades: 1, kernel: 'fast', singleMapSize: 1024, single: 80 },
         lights: { clustered: false },
         world: { streamRadius: 450, streamSpawn: 400, traffic: 30, trafficHd: { count: 0, midCount: 4, midRadius: 30, parked: true } },
       },

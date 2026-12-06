@@ -23,6 +23,7 @@ export const SPEC = {
   lat: { type: 'number', def: 37.792, help: 'centre latitude' },
   lon: { type: 'number', def: -122.3965, help: 'centre longitude' },
   size: { type: 'number', def: 2200, help: 'detailed city square edge (m)' },
+  box: { type: 'numbers', def: [], help: 'detailed city box minX,minZ,maxX,maxZ (m around the centre, x east, z south) instead of the square' },
   outer: { type: 'number', def: 9000, help: 'coastline / land square edge (m)' },
   'bridge-ext': { type: 'numbers', def: [3200, 2200], help: 'extra bbox east,north of the city for motorway bridges (0,0 = none)' },
   out: { type: 'string', def: 'public/map/city.json', help: 'output city.json' },
@@ -33,7 +34,7 @@ export const SPEC = {
 };
 
 // configuration (set by configure() from the options; read by the functions below at call time)
-let ROOT, OUT, CACHE, REFRESH, CENTER, SIZE, OUTER, BRIDGE_EXT, UA, COS0, H, CITY, CITY_BB, OH, OUTER_BB, BRIDGE_BB;
+let ROOT, OUT, CACHE, REFRESH, CENTER, SIZE, OUTER, BRIDGE_EXT, UA, COS0, CITY, CITY_BB, OH, OUTER_BB, BRIDGE_BB;
 function configure(o = {}) {
   const d = (k) => (o[k] !== undefined ? o[k] : SPEC[k.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase())].def);
   ROOT = process.cwd();
@@ -43,12 +44,13 @@ function configure(o = {}) {
   const be = d('bridgeExt'); BRIDGE_EXT = { east: be[0] || 0, north: be[1] || 0 };
   UA = d('ua');
   COS0 = Math.cos(CENTER.lat * DEG);
-  H = SIZE / 2;
-  CITY = { minX: -H, maxX: H, minZ: -H, maxZ: H };
-  CITY_BB = bboxFor(-H, -H, H, H);
+  const bx = d('box'), H = SIZE / 2;
+  CITY = bx.length === 4 ? { minX: bx[0], maxX: bx[2], minZ: bx[1], maxZ: bx[3] } : { minX: -H, maxX: H, minZ: -H, maxZ: H };
+  SIZE = Math.max(CITY.maxX - CITY.minX, CITY.maxZ - CITY.minZ);
+  CITY_BB = bboxFor(CITY.minX, CITY.minZ, CITY.maxX, CITY.maxZ);
   OH = OUTER / 2;
   OUTER_BB = bboxFor(-OH, -OH, OH, OH);
-  BRIDGE_BB = bboxFor(H - 200, -BRIDGE_EXT.north, H + BRIDGE_EXT.east, H);
+  BRIDGE_BB = bboxFor(CITY.maxX - 200, -BRIDGE_EXT.north, CITY.maxX + BRIDGE_EXT.east, CITY.maxZ);
 }
 
 const MIRRORS = [
@@ -148,8 +150,9 @@ async function osmApiFallback() {
     }
   };
   for (let i = 0; i < N; i++) for (let k = 0; k < N; k++) {
-    const x0 = -H + (SIZE * i) / N, x1 = -H + (SIZE * (i + 1)) / N;
-    const z0 = -H + (SIZE * k) / N, z1 = -H + (SIZE * (k + 1)) / N;
+    const W = CITY.maxX - CITY.minX, D = CITY.maxZ - CITY.minZ;
+    const x0 = CITY.minX + (W * i) / N, x1 = CITY.minX + (W * (i + 1)) / N;
+    const z0 = CITY.minZ + (D * k) / N, z1 = CITY.minZ + (D * (k + 1)) / N;
     const [s, w, n, e] = bboxFor(x0, z0, x1, z1);
     const j = await osmApiGet(`https://api.openstreetmap.org/api/0.6/map.json?bbox=${w},${s},${e},${n}`, `osmapi_${i}_${k}`);
     if (!j) throw new Error('OSM API tile failed');
@@ -309,12 +312,19 @@ function parseLen(v) {
 }
 function hash32(n) { n = (n ^ 61) ^ (n >>> 16); n = (n + (n << 3)) | 0; n ^= n >>> 4; n = Math.imul(n, 0x27d4eb2d); n ^= n >>> 15; return (n >>> 0) / 4294967296; }
 
-function buildingHeight(tags, id, area) {
+// Height (m) of the top of level `l` (also a part's base at building:min_level). Measured on OSM buildings of 8+ levels
+// with both tags (2026-12): offices and other non-residential run about 3.9-4.05 m a level in Chicago and Atlanta,
+// homes and hotels about 3.2-3.5. So 3.2 m a level up to the 8th, then 4.05 m for non-residential: the same function
+// for a part's top and the next part's base, so stacked parts stay joined.
+const RESIDENTIAL = /^(house|detached|semidetached_house|terrace|residential|apartments|dormitory|hotel)$/;
+export const levelHeight = (l, type) => l * 3.2 + 1 + (RESIDENTIAL.test(type || '') ? 0 : Math.max(0, l - 8) * 0.85);
+
+function buildingHeight(tags, id, area, type) {
   let h = parseLen(tags.height);
   let lv = parseFloat(tags['building:levels']);
   if (!isFinite(lv) || lv <= 0) lv = 0;
   if (!(h > 0)) {
-    if (lv > 0) h = lv * 3.2 + 1;
+    if (lv > 0) h = levelHeight(lv, type || tags.building);
     else {
       const t = tags.building || tags['building:part'] || 'yes';
       const rnd = hash32(id | 0);
@@ -475,14 +485,14 @@ function joinOpenChains(segs) {
 }
 
 // ---------------------------------------------------------------- main
-/** Bake city.json. opts: SPEC keys in camelCase (lat, lon, size, outer, bridgeExt, out, cache, ua, refresh, dryRun). */
+/** Bake city.json. opts: SPEC keys in camelCase (lat, lon, size, box, outer, bridgeExt, out, cache, ua, refresh, dryRun). */
 export async function bakeMap(opts = {}) {
   configure(opts);
-  console.log(`Baking ${SIZE} m square around ${CENTER.lat},${CENTER.lon}  bbox(s,w,n,e)=${bbStr(CITY_BB)}`);
-  const halves = [];
-  for (let i = 0; i < 2; i++) for (let k = 0; k < 2; k++) halves.push(bboxFor(-H + i * H, -H + k * H, i * H, -H + (k + 1) * H));
+  console.log(`Baking ${CITY.maxX - CITY.minX} x ${CITY.maxZ - CITY.minZ} m around ${CENTER.lat},${CENTER.lon}  bbox(s,w,n,e)=${bbStr(CITY_BB)}`);
+  const pieces = [], W = CITY.maxX - CITY.minX, D = CITY.maxZ - CITY.minZ, NI = Math.max(2, Math.ceil(W / 900)), NK = Math.max(2, Math.ceil(D / 900));
+  for (let i = 0; i < NI; i++) for (let k = 0; k < NK; k++) pieces.push(bboxFor(CITY.minX + W * i / NI, CITY.minZ + D * k / NK, CITY.minX + W * (i + 1) / NI, CITY.minZ + D * (k + 1) / NK)); // buildings in pieces of 900 m or less
   const jobs = [
-    ...halves.map((bb, i) => [`buildings_${i}`, `(way["building"](${bbStr(bb)});relation["building"](${bbStr(bb)}););out body geom;`]),
+    ...pieces.map((bb, i) => [`buildings_${i}`, `(way["building"](${bbStr(bb)});relation["building"](${bbStr(bb)}););out body geom;`]),
     ['parts', `(way["building:part"](${bbStr(CITY_BB)});relation["building:part"](${bbStr(CITY_BB)}););out body geom;`],
     ['roads', `(way["highway"](${bbStr(CITY_BB)}););out body geom;`],
     ...(BRIDGE_EXT.east > 0 || BRIDGE_EXT.north > 0 ? [['bridge_ext', `(way["highway"~"^motorway"]["bridge"](${bbStr(BRIDGE_BB)}););out body geom;`]] : []),
@@ -519,7 +529,7 @@ export async function bakeMap(opts = {}) {
   const out = {
     v: 1, source, generated: new Date().toISOString(),
     center: CENTER, size: SIZE, outer: OUTER,
-    bounds: { minX: -H, maxX: H, minZ: -H, maxZ: H },
+    bounds: { ...CITY },
     buildings: [], roads: [], water: [], land: [], piers: [], parks: [], parking: [], plazas: [], rail: [],
     trees: [], signals: [], lamps: [],
   };
@@ -538,7 +548,7 @@ export async function bakeMap(opts = {}) {
       if (!outer) continue;
       const area = Math.abs(signedArea(outer));
       const c = centroid(outer);
-      if (!inRect(c[0], c[1], CITY)) continue;
+      if (!inRect(c[0], c[1], CITY, 30)) continue; // centre in the box or within 30 m of it: a tower on the edge stays
       const holes = poly.holes.map((h) => cleanRing(h, 0.25, 4)).filter(Boolean);
       (isPart ? bParts : bOutlines).push({ e, t, outer, holes, area, c });
     }
@@ -569,21 +579,21 @@ export async function bakeMap(opts = {}) {
   const pushB = (b, parent) => {
     const t = b.t;
     const area = b.area;
+    const type = (t['building:part'] && t['building:part'] !== 'yes' ? t['building:part'] : null) || (parent ? parent.t.building : t.building) || 'yes';
     // a part without height/levels inherits the outline's height only when it is (nearly) the whole building
     const inherit = parent && !t.height && !t['building:levels'] && (partCount.get(parent) === 1 || area > 0.6 * parent.area);
-    let { h, lv } = buildingHeight(inherit ? { ...parent.t, ...t } : t, b.e.id, area);
+    let { h, lv } = buildingHeight(inherit ? { ...parent.t, ...t } : t, b.e.id, area, type);
     if (parent && !inherit && !t.height && !t['building:levels']) {
       const ph = buildingHeight(parent.t, parent.e.id, parent.area).h;
       h = Math.min(h, ph);
     }
     let mh = parseLen(t.min_height);
-    if (!(mh > 0)) { const ml = parseFloat(t['building:min_level']); mh = ml > 0 ? ml * 3.2 + (ml > 0 ? 1 : 0) : 0; }
+    if (!(mh > 0)) { const ml = parseFloat(t['building:min_level']); mh = ml > 0 ? levelHeight(ml, type) : 0; }
     if (mh >= h - 0.5) { if (mh > 0 && !t.height) h = mh + 3.2; else mh = 0; }
     const btype = t.building || (parent && parent.t.building);
     if (btype === 'roof' || btype === 'carport') { if (!(mh > 0)) mh = Math.max(0, h - 1); }       // open canopies
     if (btype === 'bridge' && !(mh > 0)) { h = Math.max(h, 9); mh = h - 4; }                       // skybridges
-    const type = (t['building:part'] && t['building:part'] !== 'yes' ? t['building:part'] : null) || (parent ? parent.t.building : t.building) || 'yes';
-    const o = { p: b.outer, h: r1(Math.min(h, 400)) };
+    const o = { p: b.outer, h: r1(Math.min(h, 450)) }; // the tallest the Loop needs (442 m); the shadow casters stop at 330 m (MapWorld)
     if (b.holes.length) o.hl = b.holes;
     if (mh > 0) o.mh = r1(mh);
     if (lv) o.lv = lv;
@@ -629,6 +639,7 @@ export async function bakeMap(opts = {}) {
       continue;
     }
     if (!DRIVABLE.has(cls) && !MINOR_KEEP.has(cls)) continue;
+    if (t.service === 'parking_aisle' || t.service === 'drive-through') continue; // lanes inside car parks are not streets
     if (t.footway === 'sidewalk' || t.footway === 'crossing' || t.cycleway === 'crossing' || t.path === 'sidewalk') continue;
     if (isYes(t.tunnel) || isYes(t.covered) || parseFloat(t.layer) < 0 || t.indoor === 'yes' || t.level && parseFloat(t.level) < 0) continue;
     const bridge = isYes(t.bridge) ? 1 : 0;

@@ -772,7 +772,6 @@ export class Waterfront {
     mesh.name = 'pier-dressing'; mesh.receiveShadow = true; mesh.castShadow = false;
     mesh.matrixAutoUpdate = false; mesh.updateMatrix();
     mesh.geometry.computeBoundingBox();
-    this.dressMesh = mesh;
     this.group.add(mesh);
     Object.assign(this.stats, { piles, fenders, bollards, railPosts: posts, moored, dressTris: buf.idx.length / 3 });
   }
@@ -1071,10 +1070,11 @@ export class Waterfront {
     if (this.water) this.water.update(time, night);
     if (this.o.world.loaded) this._updatePiers(cam);
     if (cam) { // detail LOD: sub-pixel from high up / far away, and they are always-drawn merged meshes
-      if (this.dressMesh) {
-        const bb = this.dressMesh.geometry.boundingBox;
-        const dx = Math.max(bb.min.x - cam.x, 0, cam.x - bb.max.x), dz = Math.max(bb.min.z - cam.z, 0, cam.z - bb.max.z);
-        this.dressMesh.visible = cam.y < 320 && Math.hypot(dx, dz) < 1600;
+      const dress = this.group.getObjectByName('pier-dressing'); // the mesh, or MapWorld's tiles of it
+      if (dress) for (const m of dress.isMesh ? [dress] : dress.children) {
+        const g = m.geometry, bb = g.boundingBox || (g.computeBoundingBox(), g.boundingBox), x = cam.x - m.position.x, z = cam.z - m.position.z; // tiles sit at their centre
+        const dx = Math.max(bb.min.x - x, 0, x - bb.max.x), dz = Math.max(bb.min.z - z, 0, z - bb.max.z);
+        m.visible = cam.y < 320 && Math.hypot(dx, dz) < 1600;
       }
       if (this.rockMesh) this.rockMesh.visible = cam.y < 250;
     }

@@ -23,11 +23,12 @@ function clearLooks() {
 export function chicagoWorld({ camera, S, params }) {
   return {
     filler: !params.has('nofiller'),
-    // Grant Park: open from Michigan Avenue to the lake, so the context ring builds no lots there (bake frame)
-    clearZones: Array.from({ length: 7 }, (_, i) => ({ x: 800, z: -150 + i * 250, r: 350 })),
+    // Navy Pier and the water works' park east of the box: open, so the context ring builds no lots there (bake frame)
+    clearZones: [[1700, -1280, 260], [1750, -1070, 200], [2050, -1070, 200], [2350, -1070, 200], [2580, -1070, 150]].map(([x, z, r]) => ({ x, z, r })),
     atmosphere: { camera, shadows: S.shadows, sun: CHICAGO_SUN, looks: clearLooks(), maxCasterHeight: 450 },
     waterLevel: -3, // the river runs between walls about 3 m below the street
-    spawn: { road: /^West Lake Street$/ },
+    // the world origin: Lake Street at Dearborn (bake frame), pinned so the bench poses and the start stay put when the box changes
+    spawn: { at: { x: 81.25, z: -362.2, heading: -1.5677, name: 'West Lake Street' } },
     // the Loop: older masonry (the commercial-style blocks, terracotta) beside steel and glass, no Victorian rows;
     // shop fronts on most street-facing ground floors
     buildings: { style: { oldProb: () => 0.5, victorianProb: () => 0.01, storeProb: { prewar: 0.85, other: 0.7, curtain: 0.6 } } },

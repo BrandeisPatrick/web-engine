@@ -1,12 +1,11 @@
-// The Loop's edits to its baked map (samples/public/chicago/map/city.json, from tools/bake-map.mjs), all from the same
-// OpenStreetMap data, no network:
-//   land   the river and Lake Michigan as water. The bake found no coastline (the lake is a water relation, not a coast
-//          way), so the whole map was land and the river a pond drawn on it. Land is now the map minus the river
-//          (the two river rings, which leave city.json's `water`) minus the lake east of a shoreline taken from the
-//          lakefront parks' east edges (Grant Park, Maggie Daley Park, the Riverwalk: the parks run to the harbour
-//          walls and Lake Shore Drive; the drive itself lies outside the baked road square) plus 60 m for the drive
-//          and the lakefront trail. Traced from a 2 m mask into rings (MapWorld land polygons have no holes; the
-//          river cuts the land into pieces that need none).
+// The Loop's edits to its baked map (samples/public/chicago/map/city.json, from tools/bake-map.mjs), from the same
+// OpenStreetMap data plus one Overpass request for the lake (cached in --cache as lake.json):
+//   land   the river and Lake Michigan as water. The bake finds no coastline (the lake is a water relation, not coast
+//          ways), so the whole map was land and the river a pond drawn on it. Land is now the outer box minus the river
+//          and the harbours (every natural=water area over 2 ha; the river's rings leave city.json's `water`), minus
+//          the lake (flooded on a 2 m mask from its east corners up to the lake relation's shore ways and those
+//          waters' banks). Traced from the mask into rings (MapWorld land polygons have no holes; the river cuts the
+//          land into pieces that need none).
 //   roads  the Lake Street bridge over the South Branch (mapped as highway=construction, so the bake dropped it and
 //          Lake Street ended at the river) is put back as a bridge; Lower Wacker Drive's one piece the bake kept at
 //          street level is dropped (stacked streets are out of scope: the upper level stays).
@@ -26,37 +25,69 @@ const R = 6378137, DEG = Math.PI / 180, C = city.center, COS0 = Math.cos(C.lat *
 const proj = (lat, lon) => [r1((lon - C.lon) * DEG * R * COS0), r1(-(lat - C.lat) * DEG * R)];
 const r1 = (v) => Math.round(v * 10) / 10;
 const area = (p) => { let a = 0; for (let i = 0, j = p.length - 1; i < p.length; j = i++) a += (p[j][0] - p[i][0]) * (p[j][1] + p[i][1]); return a / 2; };
-const inRing = (x, z, p) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > z) !== (p[j][1] > z) && x < (p[j][0] - p[i][0]) * (z - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) c = !c; return c; };
 
-// ---------------------------------------------------------------- the shoreline: x(z) east of the lakefront parks
-const BAND = 100, edge = new Map();
-for (const pk of city.parks) for (const [x, z] of pk.p) if (x > 850) { const b = Math.round(z / BAND); edge.set(b, Math.max(edge.get(b) ?? -Infinity, x)); }
-const bands = [...edge.keys()].sort((a, b) => a - b);
-{ const e0 = new Map(edge); for (const b of bands) edge.set(b, Math.max(...[b - 2, b - 1, b, b + 1, b + 2].map((k) => e0.get(k) ?? -Infinity))); } // the upper envelope (a small park short of the shore does not pull it in)
-const shoreAt = (z) => { // linear between the bands with a park edge, flat beyond the first and last
-  const b = z / BAND;
-  if (b <= bands[0]) return edge.get(bands[0]) + 60;
-  if (b >= bands[bands.length - 1]) return edge.get(bands[bands.length - 1]) + 60;
-  let i = 0; while (bands[i + 1] < b) i++;
-  const t = (b - bands[i]) / (bands[i + 1] - bands[i]);
-  return edge.get(bands[i]) * (1 - t) + edge.get(bands[i + 1]) * t + 60;
-};
-console.log('shore x by z:', bands.map((b) => `${b * BAND}:${Math.round(shoreAt(b * BAND))}`).join(' '));
-
-// ---------------------------------------------------------------- land = the mask (river and lake out), traced
-const RIVER = city.water.filter((w) => Math.abs(area(w.p)) > 20000);
-city.water = city.water.filter((w) => !RIVER.includes(w));
-const CELL = 2, X0 = -1400, X1 = 2500, Z0 = -1400, Z1 = 1400, NX = (X1 - X0) / CELL, NZ = (Z1 - Z0) / CELL;
-const land = new Uint8Array(NX * NZ);
-for (let j = 0; j < NZ; j++) {
-  const z = Z0 + (j + 0.5) * CELL, sx = shoreAt(z);
-  for (let i = 0; i < NX; i++) land[j * NX + i] = X0 + (i + 0.5) * CELL < sx ? 1 : 0;
-  for (const w of RIVER) { // scanline: the crossings of this row with the ring
-    const xs = [], p = w.p;
-    for (let a = 0, b = p.length - 1; a < p.length; b = a++) if ((p[a][1] > z) !== (p[b][1] > z)) xs.push(p[a][0] + (z - p[a][1]) / (p[b][1] - p[a][1]) * (p[b][0] - p[a][0]));
-    xs.sort((a, b) => a - b);
-    for (let k = 0; k + 1 < xs.length; k += 2) for (let i = Math.max(0, Math.ceil((xs[k] - X0) / CELL - 0.5)); i < NX && X0 + (i + 0.5) * CELL <= xs[k + 1]; i++) land[j * NX + i] = 0;
+// ---------------------------------------------------------------- the lake and the harbours (Overpass, cached)
+const F = city.outer / 2;
+const bb = [C.lat - F / (DEG * R), C.lon - F / (DEG * R * COS0), C.lat + F / (DEG * R), C.lon + F / (DEG * R * COS0)].map((v) => v.toFixed(6)).join(',');
+const lakeFile = `${args.cache}/lake.json`;
+if (!fs.existsSync(lakeFile)) {
+  const q = `[out:json][timeout:120];rel["natural"="water"]["name"="Lake Michigan"](${bb})->.l;(way(r.l)(${bb});((rel["natural"="water"](${bb});way["natural"="water"](${bb}););- .l;););out geom;`;
+  for (let i = 0, res; !fs.existsSync(lakeFile); i++) { // the main Overpass server, backing off on errors
+    if (i) { if (i > 5) { console.error(`lake request: HTTP ${res.status}`); process.exit(1); } await new Promise((r) => setTimeout(r, 5000 * 2 ** i)); }
+    res = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', headers: { 'User-Agent': 'map-bake-script/1.0', 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(q) });
+    if (res.ok) fs.writeFileSync(lakeFile, await res.text());
   }
+}
+const lakeEls = JSON.parse(fs.readFileSync(lakeFile, 'utf8')).elements;
+const lines = (e) => (e.type === 'way' ? [e.geometry] : (e.members || []).filter((m) => m.type === 'way' && m.geometry).map((m) => m.geometry)).map((g) => g.map((n) => proj(n.lat, n.lon)));
+const same = (a, b) => a[0] === b[0] && a[1] === b[1];
+const rings = (ls) => { // member lines joined end to end; only the rings that close
+  const open = ls.slice(), out = [];
+  while (open.length) {
+    let r = open.shift();
+    for (let k; !same(r[0], r[r.length - 1]) && (k = open.findIndex((l) => same(l[0], r[r.length - 1]) || same(l[l.length - 1], r[r.length - 1]))) >= 0;) {
+      const l = open.splice(k, 1)[0]; r = r.concat(same(l[0], r[r.length - 1]) ? l.slice(1) : l.slice(0, -1).reverse());
+    }
+    if (same(r[0], r[r.length - 1])) out.push(r);
+  }
+  return out;
+};
+const isWater = (e) => e.tags && e.tags.natural === 'water';
+const SHORE = lakeEls.filter((e) => !isWater(e)).flatMap(lines), WATERS = lakeEls.filter(isWater).map((e) => rings(lines(e)))
+  .filter((r) => r.some((p) => Math.abs(area(p)) > 20000)); // the river and the harbours; ponds and fountains stay in `water`
+if (!SHORE.length) { console.error('no Lake Michigan shore ways in the box'); process.exit(1); }
+
+// ---------------------------------------------------------------- land = the mask (river, harbours, lake out), traced
+city.water = city.water.filter((w) => Math.abs(area(w.p)) <= 20000); // the river's rings: land holes now
+const CELL = 2, X0 = -F, X1 = F + 300, Z0 = -F, Z1 = F, // east past the end of Navy Pier, so open water rounds it
+  NX = (X1 - X0) / CELL, NZ = (Z1 - Z0) / CELL;
+const land = new Uint8Array(NX * NZ).fill(1), wall = new Uint8Array(NX * NZ);
+const cellOf = (x, z) => { const i = Math.floor((x - X0) / CELL), j = Math.floor((z - Z0) / CELL); return i >= 0 && j >= 0 && i < NX && j < NZ ? j * NX + i : -1; };
+for (const L of [...SHORE, ...WATERS.flat()]) for (let k = 1; k < L.length; k++) { // the shore and the banks as walls
+  const [ax, az] = L[k - 1], [bx, bz] = L[k], n = Math.ceil(Math.hypot(bx - ax, bz - az) / (CELL / 4));
+  for (let t = 0; t <= n; t++) { const c = cellOf(ax + (bx - ax) * t / n, az + (bz - az) * t / n); if (c >= 0) wall[c] = 1; }
+}
+const inWater = new Uint8Array(NX * NZ);
+for (const P of WATERS) { // the river and the harbours: scanline fill (even-odd over their rings)
+  for (let j = 0; j < NZ; j++) {
+    const z = Z0 + (j + 0.5) * CELL, xs = [];
+    for (const p of P) for (let a = 0, b = p.length - 1; a < p.length; b = a++) if ((p[a][1] > z) !== (p[b][1] > z)) xs.push(p[a][0] + (z - p[a][1]) / (p[b][1] - p[a][1]) * (p[b][0] - p[a][0]));
+    xs.sort((a, b) => a - b);
+    for (let k = 0; k + 1 < xs.length; k += 2) for (let i = Math.max(0, Math.ceil((xs[k] - X0) / CELL - 0.5)); i < NX && X0 + (i + 0.5) * CELL <= xs[k + 1]; i++) inWater[j * NX + i] = 1;
+  }
+}
+{ // the lake: flooded from the mask's east corners (open water) up to the walls;
+  // it never enters the river or a harbour, so a gap in their banks cannot let the lake into the town
+  const q = new Int32Array(NX * NZ); let qh = 0, qt = 0;
+  const go = (c) => { if (land[c] && !wall[c] && !inWater[c]) { land[c] = 0; q[qt++] = c; } };
+  go(NX - 1); go(NX * NZ - 1);
+  while (qh < qt) { const c = q[qh++], i = c % NX; if (i > 0) go(c - 1); if (i < NX - 1) go(c + 1); if (c >= NX) go(c - NX); if (c < NX * (NZ - 1)) go(c + NX); }
+}
+for (let c = 0; c < NX * NZ; c++) if (inWater[c]) land[c] = 0;
+for (let c = 0; c < NX * NZ; c++) { // a wall with water on both sides (across a harbour's or the river's mouth) is water
+  if (!wall[c] || !land[c]) continue;
+  const i = c % NX, w = (d) => land[c + d] === 0;
+  if ((i > 0 && i < NX - 1 && w(-1) && w(1)) || (c >= NX && c < NX * (NZ - 1) && w(-NX) && w(NX))) land[c] = 0;
 }
 const isLandCell = (i, j) => i >= 0 && j >= 0 && i < NX && j < NZ && land[j * NX + i] === 1;
 // cell-edge tracing: directed edges with land on the left (x east, z south), linked into loops
@@ -105,14 +136,7 @@ for (const L of loops) {
   const half = Math.floor(L.length / 2), p = [...simplify(L.slice(0, half + 1), 0.9), ...simplify(L.slice(half), 0.9).slice(1, -1)];
   city.land.push({ p: p.map(([x, z]) => [r1(x), r1(z)]) });
 }
-// beyond the traced square: land to the outer box west, north and south, the lake east of the shoreline (4 m into the square,
-// so the traced pieces and these meet without a seam of water)
-const shoreLine = (za, zb) => { const s = []; for (let z = za; (zb > za ? z <= zb : z >= zb); z += (zb > za ? BAND : -BAND)) s.push([r1(shoreAt(z)), z]); return s; };
-const E = 4, F = city.outer / 2; // the outer box: MapWorld builds no shore wall on its edges
-city.land.push({ p: [[-F, -F], [X0 + E, -F], [X0 + E, F], [-F, F]] });
-city.land.push({ p: [[X0, -F], ...shoreLine(-F, Z0 + E), [X0, Z0 + E]] });
-city.land.push({ p: [[X0, Z1 - E], ...shoreLine(Z1 - E, F), [X0, F]] });
-console.log(`land: ${city.land.length} rings, ${city.land.reduce((s, l) => s + l.p.length, 0)} points; river rings out of water: ${RIVER.length}`);
+console.log(`land: ${city.land.length} rings, ${city.land.reduce((s, l) => s + l.p.length, 0)} points; shore lines ${SHORE.length}, river and harbour areas ${WATERS.length}`);
 
 // ---------------------------------------------------------------- roads: Lake Street's bridge back, Lower Wacker out
 city.roads = city.roads.filter((r) => !/Lower Wacker/.test(r.n || ''));
@@ -124,13 +148,13 @@ else console.warn('Lake Street bridge: ends not found');
 
 // ---------------------------------------------------------------- the L
 const raw = JSON.parse(fs.readFileSync(fs.readdirSync(args.cache).filter((f) => /^rail_/.test(f)).map((f) => `${args.cache}/${f}`)[0], 'utf8'));
-const H = city.size / 2 + 100;
+const B = city.bounds;
 city.el = [];
 for (const e of raw.elements) {
   const t = e.tags || {};
   if (e.type !== 'way' || t.railway !== 'subway' || !/^(yes|movable)$/.test(t.bridge || '') || !((+t.layer || 0) >= 1) || !e.geometry) continue;
   const p = e.geometry.map((g) => proj(g.lat, g.lon));
-  if (!p.some(([x, z]) => Math.abs(x) < H && Math.abs(z) < H)) continue;
+  if (!p.some(([x, z]) => x > B.minX - 100 && x < B.maxX + 100 && z > B.minZ - 100 && z < B.maxZ + 100)) continue;
   city.el.push(t.bridge === 'movable' ? { p, m: 1 } : { p });
 }
 const nearEl = (x, z, d) => city.el.some(({ p }) => p.some((a, i) => {
