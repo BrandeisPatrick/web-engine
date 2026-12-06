@@ -14,7 +14,7 @@ import { startVite, resolvePage, launchChrome, watchErrors, loadSample, parseArg
 
 const args = parseArgs();
 const PAGE = args.page || 'nyc-night', SIZE = { w: 1280, h: 720 };
-const POSE = { 'nyc-night': { drive: 'avenue', turn: 'square', far: 'avenue', still: 'avenue' }, 'miami-drive': { drive: 'strip', turn: 'strip', far: 'chase', still: 'strip' } }[PAGE];
+const POSE = { 'nyc-night': { drive: 'avenue', turn: 'square', far: 'avenue', still: 'avenue' }, 'miami-drive': { drive: 'strip', turn: 'strip', far: 'chase', still: 'strip' }, 'atlanta-drive': { drive: 'downtown', turn: 'merge', far: 'skyline', still: 'downtown' } }[PAGE];
 const opt = {
   paths: (args.paths || 'drive,turn').split(','), frames: +(args.frames || 48), k: +(args.k || 32), raw: !!args.raw,
   holdGrade: !!args.holdgrade, near: args.near ? +args.near : 0, crop: args.crop ? args.crop.split(',').map(Number) : null, win: args.win !== undefined ? +args.win : null, set: args.set ? args.set.split(',').map((kv) => kv.split(':')) : [],
@@ -34,8 +34,8 @@ try {
   const rows = [];
   for (const name of opt.paths) {
     const r = await page.evaluate(async ({ name, pose, o }) => {
-      const h = window.__sample, E = h.engine, G = window.__nyc || window.__miami, P = G.postfx, W0 = G.world, gl = E.renderer.getContext();
-      const cam = E.camera, THREE = G.THREE || (await import('three'));
+      const h = window.__sample, E = h.engine, G = window.__nyc || window.__miami || window.__atlanta, P = G.postfx, W0 = G.world, gl = E.renderer.getContext();
+      const cam = E.camera, THREE = G.THREE || { Vector3: cam.position.constructor, Quaternion: cam.quaternion.constructor };
       const W = gl.drawingBufferWidth, H = gl.drawingBufferHeight, n = W * H, buf = new Uint8Array(n * 4);
       if (o.win !== null) W0.mat.facade.userData.uniforms.uWinGain.value = o.win; // attribution: lit windows off
       for (const [k, v] of o.set) h.set(k, v === 'false' ? false : v === 'true' ? true : v);

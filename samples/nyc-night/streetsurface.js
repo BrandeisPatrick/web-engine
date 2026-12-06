@@ -2,10 +2,10 @@
 // materials, after wet.js; no engine change). Everything is world space and layered at several scales, so no tile
 // repeat shows from eye height or from 30 m:
 //   road      tone at 0.7 / 4 / 18 / 70 m (resurfacing ages), a crack network (Voronoi edges, 1.6 m cells) masked to
-//             cracked zones and partly tar-sealed (wide, black, glossy, a hair raised), longitudinal construction joints
-//             under the lane lines, transverse cracks, oil drips in the lane centres before stop lines and under parked
-//             cars, polished darker wheel tracks, a grimy gutter band with grit along the kerbs, and lane / crosswalk /
-//             stop-bar paint that is never clean: chipped, cracked through, eroded where the tyres run, grey-yellow.
+//             cracked zones and partly tar-sealed (wide, black, glossy, a hair raised), oil drips in the lane centres
+//             before stop lines and under parked cars, polished darker wheel tracks, a grimy gutter band with grit
+//             along the kerbs, and lane / crosswalk / stop-bar paint that is never clean: chipped, cracked through,
+//             eroded where the tyres run, grey-yellow.
 //   sidewalk  5 ft concrete flags on the city grid (uGridAngle, the dominant street direction): scored joints with a
 //             grime halo, per-flag tone, replaced (lighter) flags, cracked flags, a few settled flags tilted a degree
 //             or two so lamp light catches them differently.
@@ -79,17 +79,7 @@ const ROAD = /* glsl */`
     float run = smoothstep(0.3, 0.45, sNoise(P * 2.3 + 4.0));
     crack = max(crack, (1.0 - smoothstep(0.02, 0.06, vo.x + (sNoise(P * 9.0) - 0.5) * 0.04)) * gator * run * step(0.2, sHash(vo.yz)) * 0.8);
   }
-  // longitudinal joint just beside the lane lines, transverse cracks every few metres
-  float joint = 0.0, trans = 0.0;
-  if (hw > 0.5) {
-    float kk = floor(lx / lw + 0.5);
-    float dj = lx - kk * lw - 0.22 + (sNoise(vec2(s * 0.3, kk)) - 0.5) * 0.08;
-    joint = (kk >= 1.0 && kk < nL - 0.5 ? 1.0 : 0.0) * (1.0 - smoothstep(0.015, 0.05, abs(dj))) * step(0.35, sNoise(vec2(s * 0.05, kk * 3.1)));
-    float cs = floor(s / 7.0), ts = cs * 7.0 + 1.0 + sHash(vec2(cs, hw)) * 5.0 + (sNoise(vec2(ac * 0.7, cs)) - 0.5) * 0.6;
-    trans = (1.0 - smoothstep(0.01, 0.03, abs(s - ts))) * step(0.55, sHash(vec2(cs, 3.7 + hw))) * step(abs(ac), hw - 0.3) * box;
-  }
-  seal = max(seal, joint);
-  crack = max(crack, trans);
+  // (the longitudinal paving joints and the transverse cracks are the engine's road surface: RoadMaterial.js)
   c = mix(c, vec3(0.012, 0.012, 0.013), clamp(seal * 0.85, 0.0, 1.0));   // tar
   c *= 1.0 - 0.75 * crack;
   // oil: drips down the lane centres before a stop line, spots under parked cars

@@ -75,6 +75,7 @@ export function atlantaWorld({ camera, S }) {
     // downtown: towers of glass and concrete with some pre-war blocks; the Old Fourth Ward east of the Connector has houses
     buildings: { style: { oldProb: () => 0.3, victorianProb: (xb) => (xb > 950 ? 0.4 : 0.02), storeProb: { prewar: 0.8, other: 0.5, curtain: 0.4 } } },
     pbrSize: S.atl.pbrSize,
+    roads: { freeway: 'concrete' }, // the Connector and its kin are concrete slabs
   };
 }
 
