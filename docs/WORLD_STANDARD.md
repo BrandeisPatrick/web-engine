@@ -118,6 +118,15 @@ Rules that go with the table:
 6. **Markings.** Lines are 0.15 m wide. Lane lines are white, 3 m long with 9 m gaps. A one-way carriageway of
    a freeway or ramp has a solid white line on its right lane edge and a solid yellow line on its left. A two-way
    street of two lanes or more has a double yellow centre line. Service roads, alleys and driveways have none.
+7. **One surface on each spot of road.** Two road surfaces drawn at the same height on the same ground fight for
+   the pixels: the spot flashes as the camera moves. So every spot of paving has one owner. A road that parts into two
+   one-way carriageways around a small island and joins again (both ends at the same two junctions, nothing joining
+   in between) is one two-way road on the line midway between them, its lanes added up, when each carriageway is at
+   most 150 m long and the island between their paved edges is nowhere 4 m wide (`SPLIT` in standard.js; the map's
+   step `mergeShortSplits`, run as the world loads): too small to matter to a driver, and their pavings would lie on
+   top of each other. A wider or longer split keeps its island. Where ribbons share a junction box they draw the same
+   plain asphalt there, so their overlap cannot be seen. `tools/road-overlaps.mjs` finds every spot where two road
+   surfaces lie on each other (any `city.json`); `test/road-overlaps.mjs` holds the cities to it.
 
 ## 2. Bridges
 

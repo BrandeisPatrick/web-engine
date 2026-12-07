@@ -41,6 +41,14 @@ export const COVERED_RUN = 300;
 /** Service kinds that are not roads (dropped by the bake). */
 export const NOT_A_ROAD = /^(parking_aisle|drive-through)$/;
 
+/**
+ * A short split (standard 1.7): a road that parts into two one-way carriageways around a small island and joins again
+ * (both ends shared, nothing joining in between). When each is at most `maxLen` m long and the island between their
+ * paved edges is nowhere `minIsland` m wide, the two are one two-way road on the line between them, their lanes added
+ * up (MapData.mergeShortSplits): their pavings would otherwise lie on top of each other and fight for the pixels.
+ */
+export const SPLIT = { maxLen: 150, minIsland: 4 };
+
 /** Markings: line width, lane line dash and gap. */
 export const MARKING = { line: 0.15, dash: 3, gap: 9 };
 
