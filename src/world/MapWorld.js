@@ -640,19 +640,21 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
     const white = [1, 1, 1];
     const S = this.surface;
     const sink = (buf, c) => ({ vert: (x, y, z, n) => buf.v(x, y, z, n[0], n[1], n[2], c), tri: (a, b, d) => buf.idx.push(a, b, d) });
-    let tris = 0;
+    let tris = 0, cutG = null;
     if (this.landPolys.length) {
       for (const L of this.landPolys) tris += drapePolygon(S, L.ring, [], 0, sink(G, white));
       for (const L of this.pierPolys) tris += drapePolygon(S, L.ring, [], 0, sink(G, white));
     } else if (S.cut) {
-      // flat ground with a cutting (Cutting.js): the open ground around it, tile by tile, the rest in lattice cells
-      const l = S.levels[S.levels.length - 1], C = S.cut.level;
-      const poly = (P) => { const ids = P.map(([x, z]) => G.v(x, S.topAt(x, z), z, 0, 1, 0, white)); for (let i = 1; i + 1 < ids.length; i++) { G.tri(ids[0], ids[i], ids[i + 1]); tris++; } };
-      for (let k = 0; k + 1 < l.nz; k++) for (let i = 0; i + 1 < l.nx; i++) {
-        const x0 = l.x0 + i * l.cell, z0 = l.z0 + k * l.cell, x1 = x0 + l.cell, z1 = z0 + l.cell;
-        if (x1 <= C.x0 || x0 >= C.x1 || z1 <= C.z0 || z0 >= C.z1) { poly([[x0, z0], [x1, z0], [x1, z1], [x0, z1]]); continue; }
-        tiles(S.cut, { x0, z0, x1, z1 }, (P, inside) => { if (!inside) poly(P); });
-      }
+      // flat ground with a cutting (Cutting.js): the lattice's cells, split along the outline where it crosses one. The
+      // split cells are one mesh of their own, left whole (tiling it would add draw calls for a few thousand triangles)
+      const l = S.levels[S.levels.length - 1];
+      cutG = new SolidBuf(6);
+      const poly = (P) => {
+        const B = P.length === 4 && Math.abs(P[1][0] - P[0][0] - l.cell) < 1e-6 && Math.abs(P[2][1] - P[1][1] - l.cell) < 1e-6 ? G : cutG;
+        const ids = P.map(([x, z]) => B.v(x, S.topAt(x, z), z, 0, 1, 0, white));
+        for (let i = 1; i + 1 < ids.length; i++) { B.tri(ids[0], ids[i], ids[i + 1]); tris++; }
+      };
+      tiles(S.cut, { x0: l.x0, z0: l.z0, x1: l.x0 + (l.nx - 1) * l.cell, z1: l.z0 + (l.nz - 1) * l.cell }, (P, inside) => { if (!inside) poly(P); }, l.cell);
     } else {
       const l = S.levels[S.levels.length - 1];
       tris += drapePolygon(S, [[l.x0, l.z0], [l.x1, l.z0], [l.x1, l.z1], [l.x0, l.z1]], [], 0, sink(G, white));
@@ -660,6 +662,7 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
     this._groundTris = tris;
     this._seawall = null; // seawalls / pier edges are built by the Waterfront (own material)
     const gm = G.build(this.mat.ground); if (gm) { gm.name = 'ground'; this.group.add(gm); }
+    const cm = cutG && cutG.build(this.mat.ground); if (cm) { cm.name = 'ground-cut'; this.group.add(cm); }
     // open water, seawalls, piers, rip-rap, boats, distant land (Shore.js / Water.js / Boats.js)
     if (this.landPolys.length) {
       try {

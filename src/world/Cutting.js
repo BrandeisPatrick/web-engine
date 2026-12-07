@@ -21,8 +21,8 @@ export const isFreeway = (r) => /^motorway/.test(r.c) || r.c === 'trunk_link' ||
 
 const STEP = 5;      // profile samples (m)
 const LOW = 0.02;    // a way is lowered where it runs this far below the ground
-const TILE = 100;    // ground and floor tiles (m; divides the flat ground's 500 m lattice)
-const PIECE = 4;     // floor quads (m)
+const TILE = 100;    // the floor lattice's box is a whole number of these (m)
+const PIECE = 8;     // floor cells and wall pieces (m): the floor follows its lattice closely enough at this spacing
 
 function subdiv(pts) {
   const out = [pts[0]], s = [0];
@@ -215,12 +215,12 @@ export function cutSurface(net, plan) {
       if (L2 < 1e-6) continue;
       const len = Math.sqrt(L2), [fa, la, ra] = R.prof ? profileAt(R, l.s[j]) : [0, 0, 0], [fb, lb, rb] = R.prof ? profileAt(R, l.s[j + 1]) : [0, 0, 0];
       const proj = (x, z) => { const t = ((x - a[0]) * dx + (z - a[1]) * dz) / L2; return [t, ((x - a[0]) * -dz + (z - a[1]) * dx) / len]; };
+      const m = CUT.margin, w = hw + Math.max(la, ra, lb, rb, 0) + Math.max(Math.abs(fa), Math.abs(fb)) + m;
       each(Math.min(a[0], b[0]) - reach, Math.min(a[1], b[1]) - reach, Math.max(a[0], b[0]) + reach, Math.max(a[1], b[1]) + reach, C, x0, z0, nx, nz, (i, k) => {
         const x = x0 + i * C, z = z0 + k * C, t = Math.max(0, Math.min(1, proj(x, z)[0]));
         const d = Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z), q = k * nx + i;
         if (d < best[q]) { best[q] = d; h[q] = ha + (hb - ha) * t; }
       });
-      const m = CUT.margin, w = hw + Math.max(la, ra, lb, rb, 0) + Math.max(Math.abs(fa), Math.abs(fb)) + m;
       each(Math.min(a[0], b[0]) - w, Math.min(a[1], b[1]) - w, Math.max(a[0], b[0]) + w, Math.max(a[1], b[1]) + w, 1, x0 + 0.5, z0 + 0.5, mx, mz, (i, k) => {
         const [t, u] = proj(x0 + i + 0.5, z0 + k + 0.5);
         if (t < -0.02 - (j === 0 && open(a)) * w / len || t > 1.02 + (j === l.pts.length - 2 && open(b)) * w / len) return;
@@ -395,7 +395,7 @@ export function cutMeshes(net, cut, top) {
       const [ax, az] = poly[0], [bx, bz] = poly[i], [cx, cz] = poly[i + 1];
       if ((bz - az) * (cx - ax) - (bx - ax) * (cz - az) > 0) RB.idx.push(ids[0], ids[i], ids[i + 1]); else RB.idx.push(ids[0], ids[i + 1], ids[i]);
     }
-  });
+  }, PIECE);
   const [pw, ph] = CUT.parapet;
   // a street's deck at street level over the wall's line (a ramp-foot zone of a deck is kept in segHash)
   const decked = (x, z) => {
@@ -442,18 +442,23 @@ export function cutMeshes(net, cut, top) {
 }
 
 /**
- * The plane split along the outline, tile by tile over level's box (TILE m tiles; the bands of each tile's own
- * vertices, cut at PIECE m across): fn(convex polygon [[x, z]...], inside).
+ * The plane split along the outline, cell by cell over box (size m cells; inside the outline, the bands of each
+ * cell's own vertices cut at `piece` m across): fn(convex polygon [[x, z]...], inside).
  */
-export function tiles(cut, box, fn, only = null) {
-  const R = cut.data.rings;
-  for (let tz = box.z0; tz < box.z1 - 1e-6; tz += TILE) for (let tx = box.x0; tx < box.x1 - 1e-6; tx += TILE) {
-    if (only && !only(tx, tz)) continue;
-    const X0 = tx, X1 = tx + TILE, Z0 = tz, Z1 = tz + TILE;
-    // ring edges clipped to the tile
+export function tiles(cut, box, fn, size, piece = size) {
+  // the outline's edges bucketed by the cells their boxes touch
+  const nx = Math.max(1, Math.ceil((box.x1 - box.x0 - 1e-6) / size)), B = new Map();
+  for (const ring of cut.data.rings) for (let i = 0; i < ring.length; i++) {
+    const a = ring[i], b = ring[(i + 1) % ring.length];
+    const i0 = Math.floor((Math.min(a[0], b[0]) - box.x0) / size), i1 = Math.floor((Math.max(a[0], b[0]) - box.x0) / size);
+    const k0 = Math.floor((Math.min(a[1], b[1]) - box.z0) / size), k1 = Math.floor((Math.max(a[1], b[1]) - box.z0) / size);
+    for (let k = Math.max(0, k0); k <= k1; k++) for (let j = Math.max(0, i0); j <= Math.min(nx - 1, i1); j++) { const q = k * nx + j; (B.get(q) || B.set(q, []).get(q)).push([a, b]); }
+  }
+  for (let tz = box.z0, k = 0; tz < box.z1 - 1e-6; tz += size, k++) for (let tx = box.x0, j = 0; tx < box.x1 - 1e-6; tx += size, j++) {
+    const X0 = tx, X1 = tx + size, Z0 = tz, Z1 = tz + size;
+    // ring edges clipped to the cell
     const E = [], zs = new Set([Z0, Z1]);
-    for (const ring of R) for (let i = 0; i < ring.length; i++) {
-      const a = ring[i], b = ring[(i + 1) % ring.length];
+    for (const [a, b] of B.get(k * nx + j) || []) {
       if (Math.max(a[0], b[0]) < X0 || Math.min(a[0], b[0]) > X1 || Math.max(a[1], b[1]) < Z0 || Math.min(a[1], b[1]) > Z1) continue;
       let t0 = 0, t1 = 1; const dx = b[0] - a[0], dz = b[1] - a[1];
       for (const [p, q] of [[-dx, a[0] - X0], [dx, X1 - a[0]], [-dz, a[1] - Z0], [dz, Z1 - a[1]]]) {
@@ -461,12 +466,12 @@ export function tiles(cut, box, fn, only = null) {
         const t = q / p; if (p < 0) t0 = Math.max(t0, t); else t1 = Math.min(t1, t);
       }
       if (t0 >= t1) continue;
-      const A = [a[0] + dx * t0, a[1] + dz * t0], B = [a[0] + dx * t1, a[1] + dz * t1];
-      zs.add(A[1]); zs.add(B[1]);
-      if (A[1] !== B[1]) E.push(A[1] < B[1] ? [A[0], A[1], B[0], B[1]] : [B[0], B[1], A[0], A[1]]);
+      const A = [a[0] + dx * t0, a[1] + dz * t0], C = [a[0] + dx * t1, a[1] + dz * t1];
+      zs.add(A[1]); zs.add(C[1]);
+      if (A[1] !== C[1]) E.push(A[1] < C[1] ? [A[0], A[1], C[0], C[1]] : [C[0], C[1], A[0], A[1]]);
     }
     if (!E.length) { // wholly one or the other
-      fn([[X0, Z0], [X1, Z0], [X1, Z1], [X0, Z1]], cut.inside(X0 + TILE / 2, Z0 + TILE / 2));
+      fn([[X0, Z0], [X1, Z0], [X1, Z1], [X0, Z1]], cut.inside(X0 + size / 2, Z0 + size / 2));
       continue;
     }
     const Z = [...zs].filter((z) => z >= Z0 && z <= Z1).sort((p, q) => p - q);
@@ -482,14 +487,14 @@ export function tiles(cut, box, fn, only = null) {
         if (ra - la < 1e-6 && rb - lb < 1e-6) continue;
         const trap = [[la, za], [ra, za], [rb, zb], [lb, zb]];
         if (!inside) { fn(trap, false); continue; }
-        // the floor in PIECE m pieces (it follows the lattice)
-        const n = Math.max(1, Math.ceil((zb - za) / PIECE));
+        // the floor in `piece` m pieces (it follows the lattice)
+        const n = Math.max(1, Math.ceil((zb - za) / piece));
         for (let s = 0; s < n; s++) {
           const z0 = za + (zb - za) * s / n, z1 = za + (zb - za) * (s + 1) / n, f = (u) => (u - za) / (zb - za);
           const q = [[la + (lb - la) * f(z0), z0], [ra + (rb - ra) * f(z0), z0], [ra + (rb - ra) * f(z1), z1], [la + (lb - la) * f(z1), z1]];
           const qx0 = Math.min(q[0][0], q[3][0]), qx1 = Math.max(q[1][0], q[2][0]);
-          for (let gx = Math.floor(qx0 / PIECE) * PIECE; gx < qx1; gx += PIECE) {
-            const c = clipConvex(q, [[gx, z0 - 1], [gx + PIECE, z0 - 1], [gx + PIECE, z1 + 1], [gx, z1 + 1]]);
+          for (let gx = Math.floor(qx0 / piece) * piece; gx < qx1; gx += piece) {
+            const c = clipConvex(q, [[gx, z0 - 1], [gx + piece, z0 - 1], [gx + piece, z1 + 1], [gx, z1 + 1]]);
             if (c.length >= 3) fn(c, true);
           }
         }
