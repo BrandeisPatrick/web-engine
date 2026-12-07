@@ -25,12 +25,12 @@
   "sound": "Sound"
  },
  "counts": {
-  "total": 170,
+  "total": 171,
   "byCategory": {
    "vehicle": 21,
    "character": 3,
    "building": 8,
-   "prop": 46,
+   "prop": 47,
    "vegetation": 9,
    "boat": 5,
    "sign": 5,
@@ -46,12 +46,12 @@
    "sound": 3
   },
   "byKind": {
-   "file": 62,
+   "file": 63,
    "code": 108
   },
   "byScope": {
    "engine": 74,
-   "demo": 96
+   "demo": 97
   },
   "notReusable": 10
  },
@@ -1761,6 +1761,64 @@
    "description": "Fire hydrant from the Night NYC drive's street kit: a Poly Haven scan merged, simplified and UV-packed into one shared atlas by samples/nyc-night/tools/bake-street.mjs (meshes 'hydrant', 'hydrant_aged', each with a _lod1 in street.gltf). The demo places them along its streets (streetkit.js).",
    "snippet": "import * as THREE from 'three';\nimport { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';\nconst dir = import.meta.env.BASE_URL + 'nyc/street/';                    // atlas512/ holds the phone atlas\nconst gltf = await new GLTFLoader().loadAsync(dir + 'street.gltf');\nconst tex = (f, srgb) => new THREE.TextureLoader().loadAsync(dir + f).then((t) => { t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; return t; });\nconst [map, normalMap, arm] = await Promise.all([tex('atlas_diff.jpg', true), tex('atlas_nor.jpg'), tex('atlas_arm.jpg')]);\nconst material = new THREE.MeshStandardMaterial({ map, normalMap, roughnessMap: arm, metalnessMap: arm, aoMap: arm, roughness: 0.85, metalness: 1 });\nmaterial.normalScale.set(1, -1);\nconst mesh = new THREE.Mesh(gltf.scene.getObjectByName('hydrant').geometry, material);\nscene.add(mesh);",
    "preview": {}
+  },
+  {
+   "id": "roadside-kit",
+   "name": "Freeway roadside kit (Blender)",
+   "category": "prop",
+   "categoryLabel": "Prop",
+   "kind": "file",
+   "scope": "demo",
+   "demo": null,
+   "where": {
+    "files": [
+     "samples/public/roadside/kit-hero.glb",
+     "samples/public/roadside/kit.glb",
+     "samples/public/roadside/sheet_diff.jpg",
+     "samples/public/roadside/sheet_nor.jpg",
+     "samples/public/roadside/sheet_arm.jpg"
+    ]
+   },
+   "usedBy": [
+    "miami-drive",
+    "chicago-drive"
+   ],
+   "via": "MapWorld",
+   "reusable": true,
+   "reason": null,
+   "credit": {
+    "source": "made for this repository",
+    "author": "the repository",
+    "licence": "MIT (the repository licence)",
+    "url": "https://github.com/BrandeisPatrick/web-engine",
+    "creditsFile": "samples/public/roadside/CREDITS.md"
+   },
+   "bytes": 896119,
+   "facts": {
+    "pieces": 22,
+    "levels": "kit-hero.glb: 9966 triangles; kit.glb: 3094 triangles",
+    "triangles": 2950
+   },
+   "tags": [
+    "freeway",
+    "barrier",
+    "guardrail",
+    "gantry",
+    "sign",
+    "light",
+    "glb",
+    "blender",
+    "lod",
+    "roadside"
+   ],
+   "thumb": "catalog/thumbs/roadside-kit.jpg",
+   "preview3d": true,
+   "description": "Concrete median barrier, guardrail with terminals, sign gantry (towers, truss, panels, cantilever), light poles, signs, impact barrel, delineator and street pieces, modelled in Blender from code (tools/blender/roadside/). Roadside.js (world) loads it once and places it by rule along every freeway of a baked city (docs/WORLD_STANDARD.md section 5): the city demos pass it to MapWorld (atlanta-drive, chicago-drive, miami-drive; ?noroadside leaves it out). Guide panels and signs are painted in code, plain text only.",
+   "snippet": "import * as THREE from 'three';\nimport { loadRoadsideKit } from '@vibe/engine/world';\nconst kit = await loadRoadsideKit(import.meta.env.BASE_URL + 'roadside/');   // { pieces: { name: { meta, geo: [near, mid, far], face } }, material }\n['median-barrier', 'guardrail-terminal', 'guardrail', 'light-single', 'sign-rect', 'impact-barrel', 'delineator', 'sign-diamond'].forEach((p, i) => {\n  const m = new THREE.Mesh(kit.pieces[p].geo[0], kit.material);\n  m.position.x = i * 2.6 - 9;\n  scene.add(m);\n});",
+   "preview": {
+    "az": 20,
+    "el": 12
+   }
   },
   {
    "id": "nyc-street-bag",

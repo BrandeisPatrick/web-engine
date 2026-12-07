@@ -27,6 +27,8 @@ const SUITES = [
   { file: 'road-merges.mjs' },
   // the world standard on the four baked cities: road widths, ramps, car-park lanes, buildings off the paved width
   { file: 'world-standard.mjs' },
+  // the freeway kit (world/Roadside.js) on the baked cities: placed where freeways are, out of every carriageway
+  { file: 'roadside.mjs', shim: true },
   // alone: 1e6 event emits in 21 ms idle, limit 150 (44 under load)
   { file: 'core.mjs', alone: true },
   // the Engine's start-up and failure paths: warmUp (dt 0, no fixed step, GPU fence polled), lost context, frame errors
