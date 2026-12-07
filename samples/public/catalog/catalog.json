@@ -1627,10 +1627,10 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/nyc/landmarks/CREDITS.md"
    },
-   "bytes": 714803,
+   "bytes": 717279,
    "facts": {
     "models": 6,
-    "levels": "tower-tapered-spire.glb: 3845 triangles; tower-crystal-spire.glb: 2842 triangles; tower-lattice-mast.glb: 5595 triangles; tower-wedge-screens.glb: 1588 triangles; tower-rod-mast.glb: 4408 triangles; tower-deco-slab.glb: 6772 triangles",
+    "levels": "tower-tapered-spire.glb: 3845 triangles; tower-crystal-spire.glb: 2842 triangles; tower-lattice-mast.glb: 5609 triangles; tower-wedge-screens.glb: 1720 triangles; tower-rod-mast.glb: 4408 triangles; tower-deco-slab.glb: 6772 triangles",
     "nightLayer": "tile_<t>_lit.png per tile with windows",
     "bakedWith": "blender -b --factory-startup -P tools/blender/landmarks/landmarks.py -- --city nyc",
     "triangles": 2956

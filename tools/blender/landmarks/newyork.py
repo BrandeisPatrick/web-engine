@@ -235,25 +235,23 @@ HUES = ('ScreenA', 'ScreenB', 'ScreenC', 'ScreenE', 'ScreenF', 'ScreenD')      #
 def screen(m, e, s0, s1, y0, y1, d, lod, k):
     """An LED screen on edge e in a dark cabinet, its face d proud of the edge: no picture and no letters, a field
     of one colour that brightens up or down the screen and over it, by k, bars of a second colour, two blocks or
-    upright stripes (near and mid; far: the field)."""
+    upright stripes (the far level: one bar, every second stripe)."""
     A, B = HUES[k % 6], HUES[(k + 2) % 6]
-    w, h = s1 - s0, y1 - y0
+    w, h, far = s1 - s0, y1 - y0, lod == 'far'
     up = (0.1, 0.36) if k % 2 else (0.36, 0.1)
     if lod == 'near':
         post(m, e, s0 - 0.25, s1 + 0.25, y0 - 0.25, y1 + 0.25, 0.0, d - 0.04, 'SteelBlack', top=True, under=True)
     glow(m, e, s0, s1, y0, y1, d, A, *up)
-    if lod == 'far':
-        return
     if k % 3 == 0:                                    # bars across the dim end
         y = y0 + h * (0.12 if k % 2 == 0 else 0.6)
-        for i, t in enumerate((0.16, 0.08, 0.04)):
+        for i, t in enumerate((0.16,) if far else (0.16, 0.08, 0.04)):
             glow(m, e, s0, s1, y, y + h * t, d + 0.03, B, 0.44 - 0.1 * i)
             y += h * (t + 0.035)
     elif k % 3 == 1:                                  # two blocks
         glow(m, e, s0 + w * 0.08, s0 + w * 0.46, y0 + h * 0.14, y1 - h * 0.14, d + 0.03, B, *up[::-1])
         glow(m, e, s0 + w * 0.54, s1 - w * 0.08, y0 + h * 0.4, y1 - h * 0.14, d + 0.03, 'ScreenD', 0.3)
     else:                                             # upright stripes
-        for i in range(4):
+        for i in range(0, 4, 2 if far else 1):
             glow(m, e, s0 + w * (0.1 + 0.22 * i), s0 + w * (0.2 + 0.22 * i), y0 + h * 0.1, y1 - h * (0.1 + 0.12 * i), d + 0.03, B, 0.42, 0.16)
 
 

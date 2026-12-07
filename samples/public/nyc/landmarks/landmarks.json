@@ -98,9 +98,9 @@
    "triangles": {
     "near": 4304,
     "mid": 1026,
-    "far": 265
+    "far": 279
    },
-   "bytes": 90260
+   "bytes": 90520
   },
   "tower-wedge-screens": {
    "file": "tower-wedge-screens.glb",
@@ -123,9 +123,9 @@
    "triangles": {
     "near": 1002,
     "mid": 466,
-    "far": 120
+    "far": 252
    },
-   "bytes": 30276
+   "bytes": 32492
   },
   "tower-rod-mast": {
    "file": "tower-rod-mast.glb",
