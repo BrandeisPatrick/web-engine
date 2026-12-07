@@ -16,7 +16,7 @@
 // Colliders: the walls' are Cutting.js's (behind the face, which stands on the outline); the foot barrier's here (boxes).
 //
 // Drawing: two BatchedMeshes (draw calls). The opaque one (the face tile and the trim sheet in one material, chosen per
-// vertex: aKit 0 trim, 1 face, 2 plain band, 3 lamp lens) casts shadows, from the face and the near level only; the cards one (stains, grime, patches, vines
+// vertex: aKit 0 trim, 1 face, 2 plain band, 3 lamp lens, 4 an underside: plain grey, flat) casts shadows, from the face and the near level only; the cards one (stains, grime, patches, vines
 // and the fence's chain link: aKit 0 blended mark, 1 alpha-tested vine, 2 chain link) is blended after the wall with a
 // polygon offset and casts none. The walls are cut into SECTION m sections, each drawn as one instance with the face
 // strip: within NEAR every piece at its near level; from NEAR the far levels: the barrier, one quad per pilaster
@@ -213,15 +213,17 @@ function opaqueMaterial(mats) {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aKit;\nvarying float vKit;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvKit = mod(aKit, 8.0);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uFaceMap, uFaceNor, uFaceArm;\nuniform float uLamp;\nvarying float vKit;')
       .replace('#include <map_fragment>', `bool onFace = vKit > 0.5 && vKit < 2.5;
-float kPlain = step(1.5, vKit) * step(vKit, 2.5), kLamp = step(2.5, vKit);
+float kPlain = step(1.5, vKit) * step(vKit, 2.5), kLamp = step(2.5, vKit) * step(vKit, 3.5), kUnder = step(3.5, vKit);
 vec2 tGx = dFdx(vMapUv), tGy = dFdy(vMapUv), fUv = vec2(vMapUv.x, mix(vMapUv.y, 0.775 + 0.19 * fract(vMapUv.y), kPlain));
 vec2 fGx = tGx * vec2(1.0, mix(1.0, 0.19, kPlain)), fGy = tGy * vec2(1.0, mix(1.0, 0.19, kPlain));
 float fSoft = 1.0 + 0.8 * clamp(max(length(fGx), length(fGy)) * float(textureSize(uFaceMap, 0).x) - 1.0, 0.0, 1.0); // the ribs a mip softer once a pixel spans a texel: no crawl along a far wall
 fGx *= fSoft; fGy *= fSoft;
-vec4 fArm = ${pick('Arm', 'roughnessMap')};
+vec4 fArm = mix(${pick('Arm', 'roughnessMap')}, vec4(1.0, 0.9, 0.0, 1.0), kUnder);
 ${C.map_fragment.replace('texture2D( map, vMapUv )', pick('Map', 'map'))}
-diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95, 0.92, 0.85), kLamp);`)
-      .replace('#include <normal_fragment_maps>', C.normal_fragment_maps.replace('texture2D( normalMap, vNormalMapUv )', pick('Nor', 'normalMap')))
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95, 0.92, 0.85), kLamp);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.5, 0.52, 0.55), kUnder); // an underside: plain shaded concrete`)
+      .replace('#include <normal_fragment_maps>', `${C.normal_fragment_maps.replace('texture2D( normalMap, vNormalMapUv )', pick('Nor', 'normalMap'))}
+normal = normalize(mix(normal, nonPerturbedNormal, kUnder));`)
       .replace('#include <roughnessmap_fragment>', C.roughnessmap_fragment.replace('texture2D( roughnessMap, vRoughnessMapUv )', 'fArm'))
       .replace('#include <metalnessmap_fragment>', C.metalnessmap_fragment.replace('texture2D( metalnessMap, vMetalnessMapUv )', 'fArm'))
       .replace('#include <aomap_fragment>', C.aomap_fragment.replace('texture2D( aoMap, vAoMapUv )', 'fArm'))
@@ -324,7 +326,7 @@ export class Walls {
           let w = s.map.get(v);
           if (w === undefined) {
             const x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2], nx = N[v * 3], ny = N[v * 3 + 1], nz = N[v * 3 + 2], t = Math.min(1, 0.55 + 0.6 * C[v * 3 + 1]);
-            w = B.v(x, y, z, nx, ny, nz, Math.abs(ny) < 0.5 ? (x * Math.abs(nz) + z * Math.abs(nx)) / PANEL : x / PANEL, Math.abs(ny) < 0.5 ? -y / LIFT : z / LIFT, [t, t, t], 2);
+            w = B.v(x, y, z, nx, ny, nz, Math.abs(ny) < 0.5 ? (x * Math.abs(nz) + z * Math.abs(nx)) / PANEL : x / PANEL, Math.abs(ny) < 0.5 ? -y / LIFT : z / LIFT, [t, t, t], ny < -0.5 ? 4 : 2);
             s.map.set(v, w); s.box.expandByPoint(new THREE.Vector3(x, y, z));
           }
           B.idx.push(w);
@@ -358,7 +360,7 @@ export class Walls {
     for (const s of sections) { s.box.expandByScalar(1); if (!s.plan.length) delete s.base; delete s.bufs; delete s.map; s.state = -1; s.slot = null; }
     counts.wallM = Math.round(counts.wallM); counts.sections = sections.length;
     this.sections = sections; this.near = near; this.counts = counts;
-    this._cam = new THREE.Vector3(1e9, 0, 0); this._t = 0;
+    this._cam = new THREE.Vector3(1e9, 0, 0); this._t = 0; this._fill = []; // sections waiting for their near level
   }
 
   /** A foot barrier's line within r of (x, z) (Roadside leaves its guardrail out there). */
@@ -388,24 +390,34 @@ export class Walls {
     return true;
   }
 
-  /** Per frame: each section's levels (every 0.25 s or 4 m of camera travel) and the lights' glow. */
+  /**
+   * Per frame: each section's levels (every 0.25 s or 4 m of camera travel), one section's near level filled (a section
+   * coming near waits at its far level for its turn: no frame fills more than one; a camera that jumps fills them all
+   * at once) and the lights' glow.
+   */
   update(dt, cam, darkness = 0) {
     this.material.userData.u.uLamp.value = darkness > 0.05 ? darkness * 8 : 0;
+    for (let s; (s = this._fill.shift());) if (s.want === 0 && s.state === 1) { if (this._toSlot(s, true)) this._show(s, 0); break; }
     this._t -= dt;
-    if (this._t > 0 && this._cam.distanceToSquared(cam) < 16) return;
+    const jump = this._cam.distanceToSquared(cam);
+    if (this._t > 0 && jump < 16) return;
     this._t = 0.25; this._cam.copy(cam);
-    const want = this.sections.map((s) => { const d = s.box.distanceToPoint(cam); return this.near && d < NEAR && s.plan.length ? 0 : d < MID ? 1 : 2; });
     // leaving the near level first, so its slots are free for the sections coming near
-    for (const pass of [0, 1]) this.sections.forEach((s, i) => {
-      let st = want[i];
-      if (st === s.state || (pass === 0) !== (s.state === 0)) return;
+    for (const s of this.sections) { const d = s.box.distanceToPoint(cam); s.want = this.near && d < NEAR && s.plan.length ? 0 : d < MID ? 1 : 2; }
+    for (const pass of [0, 1]) for (const s of this.sections) {
+      if (s.want === s.state || (pass === 0) !== (s.state === 0)) continue;
       if (s.state === 0) this._toSlot(s, false);
-      if (st === 0 && !this._toSlot(s, true)) st = 1;
-      if (st === s.state) return;
-      s.state = st;
-      // the section's one instance: to MID its far levels all, beyond it those drawn at every distance (when it has others)
-      this.meshes.forEach((bm, k) => { if (!bm) return; const [F, D] = s.ids[k], far = D >= 0 ? D : F; if (F >= 0) bm.setVisibleAt(F, st === 1 || (st === 2 && far === F)); if (D >= 0) bm.setVisibleAt(D, st === 2); });
-    });
+      const now = s.want === 0 && jump > 2500 && this._toSlot(s, true);
+      if (s.want === 0 && !now && !this._fill.includes(s)) this._fill.push(s);
+      this._show(s, now ? 0 : s.want || 1);
+    }
+  }
+
+  /** A section's one instance at level st: within MID its far levels all, beyond it those drawn at every distance (when it has others), near it its slot. */
+  _show(s, st) {
+    if (st === s.state) return;
+    s.state = st;
+    this.meshes.forEach((bm, k) => { if (!bm) return; const [F, D] = s.ids[k], far = D >= 0 ? D : F; if (F >= 0) bm.setVisibleAt(F, st === 1 || (st === 2 && far === F)); if (D >= 0) bm.setVisibleAt(D, st === 2); });
   }
 }
 

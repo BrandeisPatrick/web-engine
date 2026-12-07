@@ -13,6 +13,9 @@
   stands 1.2 m past its paving (0.5 m before), and a guardrail's colliders stand back so their road side is the
   rail's (on a run at an angle to the axes a box's corner stood up to 1 m out into the road). Atlanta keeps 7.8 km of rail (8.8 km before), Chicago 5.1 (5.4),
   Miami 0.19 (0.30).
+- Wall kit: a section coming near fills its near level one per frame (it waits at its far level for its turn; a camera
+  that jumps fills them all at once), so driving no longer hitches when several fill together. Undersides over the
+  cutting (decks, raised buildings) are plain shaded concrete, without the face tile's warm streaks.
 - Atlanta's retaining walls wear the Blender wall kit (`WallKit.js`, `MapWorld({ walls: { kit, near } })`, loaded only
   by a city that turns cuttings on): the ribbed face cut to each wall's height in panels that differ, pilasters at the
   joints, coping, the foot barrier beside a carriageway, a parapet with rail near a street or the chain-link fence
