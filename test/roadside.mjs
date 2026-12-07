@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import * as THREE from 'three';
 import { MapWorld, parseRoadsideKit } from '@vibe/engine/world';
 import { profileAt } from '../src/world/RoadMerges.js';
+import { pointInRing } from '../src/world/geom.js';
 
 /** How far (x, z) is inside road R's paved width (its centre line, lane frame shift and extra lanes; <= 0 outside). */
 function inside(R, x, z) {
@@ -56,6 +57,8 @@ for (const city of ['atlanta', 'chicago', 'miami']) {
     if (/^(guardrail|median)/.test(it.p)) net.deckHash.forEachNear(it.x, it.z, 1, (sg, t) => { const h = sg.ha + (sg.hb - sg.ha) * t; if (Math.abs(h - it.y) < 1 && h - net.gh(it.x, it.z) > 0.5) { onDeck++; deckAt = `${it.p} at ${it.x.toFixed(1)},${it.z.toFixed(1)}, ${(h - net.gh(it.x, it.z)).toFixed(2)} m up`; } });
   }
   check(`${city}: no piece stands in a carriageway`, inRoad === 0, `${inRoad} ${bad.join('; ')}`);
+  const under = R.plan.items.filter((it) => /^gantry/.test(it.p) && world.raised.some((b) => pointInRing(it.x, it.z, b.ring)));
+  check(`${city}: no gantry under a building that spans the road`, under.length === 0, under.map((it) => `${it.p} at ${it.x.toFixed(0)},${it.z.toFixed(0)}`).join('; '));
   check(`${city}: no barrier or rail on a deck`, onDeck === 0, `${onDeck} ${deckAt}`);
   check(`${city}: barrels are LooseProps spots of a type it gives`, R.spots.every((s) => R.looseTypes[s.type] && Number.isFinite(s.x)), R.spots.length);
   check(`${city}: colliders, fewer than one per metre of run`, c.colliders > 0 && c.colliders < c.railM + c.barrierM, c.colliders);

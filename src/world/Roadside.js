@@ -9,8 +9,9 @@
 //   new MapWorld({ ..., roadside: { kit, near: true, thin: false } });              // world.roadside after load
 //   world.roadside.spots / looseTypes: the gore barrels for LooseProps (the car knocks them over)
 //
-// Drawing: two BatchedMeshes (draw calls), one for every piece at every level of detail (the sheet material; a
-// per-vertex glow marks the reflectors and lamp glass, lit at night), one for the sign faces (a canvas atlas).
+// Drawing: three BatchedMeshes (draw calls), two for every piece at every level of detail (the sheet material; a
+// per-vertex glow marks the reflectors and lamp glass, lit at night): the pieces within lod.shadow cast shadows from
+// the one, the rest are drawn by the other; one for the sign faces (a canvas atlas).
 // Each placed piece is one instance whose geometry follows the camera (near level within lod.near, mid within
 // lod.mid, far beyond, hidden past its size class's distance), switched at most every 0.25 s. near: false (phones)
 // never uses the near level; thin: true drops the delineators and draws everything to 70 % of the distance.
@@ -27,7 +28,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RBIT, samplePolyline } from './RoadNetwork.js';
 import { profileAt } from './RoadMerges.js';
 import { ROADSIDE as RS } from './standard.js';
-import { clamp } from './geom.js';
+import { clamp, pointInRing } from './geom.js';
 
 const GLOW = { Roadside: 0, Reflector: 1, Lamp: 2 };
 const CLASS = (p) => (/^(gantry|light)/.test(p) ? 'big' : /^sign/.test(p) ? 'sign' : /^(guardrail|median)/.test(p) ? 'run' : 'small');
@@ -216,9 +217,9 @@ const rot = (yaw, lx, lz) => [lx * Math.cos(yaw) + lz * Math.sin(yaw), -lx * Mat
  * Where every piece goes (pure data; MapWorld runs it through Roadside). meta: the kit's per-piece extras.
  * -> { items: [{ p, x, y, z, yaw, pitch, sz, face? }], faces: Map(key -> face spec), boxes: [[minX, minY, maxX, maxY,
  * minZ, maxZ, kind]], lamps: [[x, y, z]], spots: LooseSpot[], counts }
- * @param {import('./RoadNetwork.js').RoadNetwork} net @param {{ meta: Record<string, any>, raster?: any, freeway?: Set<any>, thin?: boolean }} o
+ * @param {import('./RoadNetwork.js').RoadNetwork} net @param {{ meta: Record<string, any>, raster?: any, raised?: { ring: number[][], minX: number, maxX: number, minZ: number, maxZ: number }[] | null, freeway?: Set<any>, thin?: boolean }} o
  */
-export function planRoadside(net, { meta, raster = null, freeway = freewayRoads(net), thin = false }) {
+export function planRoadside(net, { meta, raster = null, raised = null, freeway = freewayRoads(net), thin = false }) {
   const { chains, of } = buildChains(net, freeway);
   const items = [], boxes = [], lamps = [], spots = [], faces = new Map();
   const counts = { gantries: 0, cantilevers: 0, barrierM: 0, railM: 0, lights: 0, speedSigns: 0, mergeSigns: 0, goreSigns: 0, barrels: 0, delineators: 0, colliders: 0 };
@@ -364,7 +365,19 @@ export function planRoadside(net, { meta, raster = null, freeway = freewayRoads(
     const rightOk = dk || !blocked(ch, ...P(uR), 1.2, 8);
     const ex = side > 0 ? eR - sh[1] - lane / 2 : -(eL - sh[0] - lane / 2);
     const exitFace = `exit:${dest}:${side}`, thruFace = `thru:${road}:${compass(dx, dz)}`;
-    const under = (u0, u1) => { for (let u = u0; u <= u1; u += 2) if (raster && raster.any(...P(u), 0.5, RBIT.BUILDING)) return true; return false; }; // a building over the road
+    // open sky over the span and RS.gantry.sky metres of road each side: no building standing on the road or
+    // spanning it overhead (a raised part, MapWorld.raised)
+    const over = (x, z) => (raised || []).some((b) => x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ && pointInRing(x, z, b.ring));
+    const under = (u0, u1) => {
+      const K = Math.round(RS.gantry.sky / 3);
+      for (let u = u0; u <= u1; u += 2) for (let k = -K; k <= K; k++) {
+        const a = k * 3;
+        if (a && (u < -eL + 0.5 || u > eR - 0.5)) continue; // off the paved width: only the span itself
+        const [x0, z0] = P(u), x = x0 + a * dx, z = z0 + a * dz;
+        if ((raster && raster.any(x, z, 0.5, RBIT.BUILDING)) || over(x, z)) return true;
+      }
+      return false;
+    };
     if (leftOk && rightOk && !under(uL, uR)) {
       const span = uR - uL, n = Math.max(1, Math.round(span / meta['gantry-truss'].L)), sz = span / (n * meta['gantry-truss'].L);
       const [xl, zl] = P(uL), [xr, zr] = P(uR), yl = yAt(ch, i, xl, zl), yr = yAt(ch, i, xr, zr), y = (yl + yr) / 2;
@@ -559,11 +572,11 @@ const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Eule
 
 export class Roadside {
   /**
-   * @param {{ kit: any, net: import('./RoadNetwork.js').RoadNetwork, raster?: any, near?: boolean, thin?: boolean }} o
-   *   kit: loadRoadsideKit's; near: false never draws the near level (phones); thin: no delineators, 70 % distances
+   * @param {{ kit: any, net: import('./RoadNetwork.js').RoadNetwork, raster?: any, raised?: any[] | null, near?: boolean, thin?: boolean }} o
+   *   kit: loadRoadsideKit's; raised: MapWorld's raised building parts (no gantry under one); near: false never draws the near level (phones); thin: no delineators, 70 % distances
    */
-  constructor({ kit, net, raster = null, near = true, thin = false }) {
-    this.kit = kit; this.net = net; this.raster = raster; this.near = near; this.thin = thin;
+  constructor({ kit, net, raster = null, raised = null, near = true, thin = false }) {
+    this.kit = kit; this.net = net; this.raster = raster; this.raised = raised; this.near = near; this.thin = thin;
     /** The freeway roads (MapWorld gives Props `skipLamps` from it: the kit lights them). */
     this.freeway = freewayRoads(net);
     this.lampless = new Set([...this.freeway].map((R) => R.st));
@@ -577,7 +590,7 @@ export class Roadside {
    */
   build({ colliders, lampHeads }) {
     const K = this.kit.pieces, meta = Object.fromEntries(Object.entries(K).map(([k, v]) => [k, v.meta]));
-    const plan = this.plan = planRoadside(this.net, { meta, raster: this.raster, freeway: this.freeway, thin: this.thin });
+    const plan = this.plan = planRoadside(this.net, { meta, raster: this.raster, raised: this.raised, freeway: this.freeway, thin: this.thin });
     for (const b of plan.boxes) colliders.add(...b);
     for (const h of plan.lamps) lampHeads.push(h);
     this.spots = plan.spots;
@@ -586,28 +599,36 @@ export class Roadside {
     const items = plan.items, n = items.length;
     this.counts = { ...plan.counts, instances: n };
     if (!n) return this.group;
-    // ---- the pieces: one BatchedMesh, every level of every piece used
+    // ---- the pieces: two BatchedMeshes with every level of every piece used, the same ids in both; a piece is
+    // drawn by the shadow-casting one within its class's shadow range, by the other beyond it (shadow passes
+    // draw only the near pieces)
     const used = [...new Set(items.map((it) => it.p))];
     const lv = new Map(); let V = 0, I = 0;
     for (const p of used) for (const g of K[p].geo) if (g) { V += g.attributes.position.count; I += g.index.count; }
     const mat = patchMaterial(this.kit.material);
-    const bm = new THREE.BatchedMesh(n, V, I, mat);
-    for (const p of used) lv.set(p, K[p].geo.map((g, k) => (g && (k > 0 || this.near) ? bm.addGeometry(g) : -1)));
+    const [bm, shade] = [false, true].map((cast) => {
+      const m = new THREE.BatchedMesh(n, V, I, mat);
+      // the near mesh is not culled per piece: three's BatchedMesh then rebuilds and re-uploads its draw list only
+      // when a piece changes, not in every pass (each shadow pass re-uploading it cost ~0.4 ms a frame)
+      m.perObjectFrustumCulled = !cast; m.sortObjects = false; m.frustumCulled = false;
+      m.castShadow = cast; m.receiveShadow = true; m.name = cast ? 'roadside-kit-near' : 'roadside-kit';
+      this.group.add(m);
+      return m;
+    });
+    for (const p of used) lv.set(p, K[p].geo.map((g, k) => (g && (k > 0 || this.near) ? (shade.addGeometry(g), bm.addGeometry(g)) : -1)));
     const far = (p) => RS.lod.far[CLASS(p)] * (this.thin ? 0.7 : 1);
     this.ids = new Int32Array(n); this.state = new Int8Array(n).fill(-2);
-    this.pos = new Float32Array(n * 3); this.r2 = new Float32Array(n); this.gid = [];
+    this.pos = new Float32Array(n * 3); this.r2 = new Float32Array(n); this.s2 = new Float32Array(n); this.gid = [];
     items.forEach((it, i) => {
       _q.setFromEuler(_e.set(it.pitch, it.yaw, 0, 'YXZ'));
       _m.compose(_p.set(it.x, it.y, it.z), _q, _s.set(1, 1, it.sz));
       const g = lv.get(it.p), id = bm.addInstance(g[1] >= 0 ? g[1] : g[0]);
-      bm.setMatrixAt(id, _m); bm.setVisibleAt(id, false);
-      this.ids[i] = id; this.pos.set([it.x, it.y, it.z], i * 3); this.r2[i] = far(it.p) ** 2; this.gid.push(g);
+      shade.addInstance(g[1] >= 0 ? g[1] : g[0]);
+      for (const m of [bm, shade]) { m.setMatrixAt(id, _m); m.setVisibleAt(id, false); }
+      this.ids[i] = id; this.pos.set([it.x, it.y, it.z], i * 3); this.r2[i] = far(it.p) ** 2; this.s2[i] = RS.lod.shadow[CLASS(it.p)] ** 2; this.gid.push(g);
       it.m = _m.clone();
     });
-    bm.perObjectFrustumCulled = true; bm.sortObjects = false; bm.frustumCulled = false;
-    bm.castShadow = true; bm.receiveShadow = true; bm.name = 'roadside-kit';
-    this.mesh = bm; this.material = mat;
-    this.group.add(bm);
+    this.mesh = bm; this.shade = shade; this.material = mat;
     // ---- sign faces: a second BatchedMesh on the atlas
     const signed = [], signOf = [];
     items.forEach((it, i) => { if (it.face) { signed.push(it); signOf.push(i); } });
@@ -638,15 +659,17 @@ export class Roadside {
     this._t -= dt;
     if (this._t > 0 && this._cam.distanceToSquared(cam) < 16) return;
     this._t = 0.25; this._cam.copy(cam);
-    const { ids, state, pos, r2, gid, mesh } = this, n1 = RS.lod.near ** 2, n2 = RS.lod.mid ** 2;
+    // state: -1 hidden, else level * 2 + 1 in the shadow-casting mesh, level * 2 in the other
+    const { ids, state, pos, r2, s2, gid, mesh, shade } = this, n1 = RS.lod.near ** 2, n2 = RS.lod.mid ** 2;
     for (let i = 0; i < ids.length; i++) {
       const d2 = (pos[i * 3] - cam.x) ** 2 + (pos[i * 3 + 1] - cam.y) ** 2 + (pos[i * 3 + 2] - cam.z) ** 2, g = gid[i];
       let s = d2 >= r2[i] ? -1 : d2 < n1 && g[0] >= 0 ? 0 : d2 < n2 || g[2] < 0 ? 1 : 2;
       if (s === 1 && g[1] < 0) s = 0;
-      if (s === state[i]) continue;
-      if (s < 0) mesh.setVisibleAt(ids[i], false);
-      else { if (state[i] < 0) mesh.setVisibleAt(ids[i], true); mesh.setGeometryIdAt(ids[i], g[s]); }
-      state[i] = s;
+      const c = s < 0 ? -1 : s * 2 + (d2 < s2[i] ? 1 : 0), o = state[i];
+      if (c === o) continue;
+      if (o >= 0) (o & 1 ? shade : mesh).setVisibleAt(ids[i], false);
+      if (c >= 0) { const m = c & 1 ? shade : mesh; m.setGeometryIdAt(ids[i], g[s]); m.setVisibleAt(ids[i], true); }
+      state[i] = c;
     }
     if (this.signs) { const S = this.signIds, O = this.signOf; for (let j = 0; j < S.length; j++) this.signs.setVisibleAt(S[j], state[O[j]] >= 0); }
   }

@@ -47,7 +47,7 @@ import { Props } from './Props.js';
 import { Roadside } from './Roadside.js';
 import { Terrain, GroundSurface, drapePolygon } from './Terrain.js';
 import { loadMapData, prepareMapData, generateProceduralCity, assetBase } from './MapData.js';
-import { mulberry32, signedArea, sanitizeRing, pointInRing, hashStr, clamp, lerp, landPoly, landAt } from './geom.js';
+import { mulberry32, signedArea, sanitizeRing, pointInRing, ringBounds, hashStr, clamp, lerp, landPoly, landAt } from './geom.js';
 import { Traffic } from './Traffic.js';
 import { createWaterMaterial, makeWaterNormalMap, setWaterRefraction as setMaterialRefraction, setWaterSceneTextures, updateWaterRefraction } from './Water.js';
 import { SceneCopy } from '../render/SceneCopy.js';
@@ -297,7 +297,7 @@ export class MapWorld {
     const PO = o.props || {}, VO = o.vegetation || {};
     const LO = await this._initClustered(); // null unless o.lights.clustered
     // the freeway kit (Roadside.js): its roads get no engine lamp poles, its own lights join the lamp pool
-    const RS = o.roadside && o.roadside.kit ? new Roadside({ ...o.roadside, net: this.net, raster: this.raster }) : null;
+    const RS = o.roadside && o.roadside.kit ? new Roadside({ ...o.roadside, net: this.net, raster: this.raster, raised: this.raised }) : null;
     this.props = new Props({
       net: this.net, raster: this.raster, colliders: this.colliders, data, isLand: (x, z) => this.isLand(x, z), groundAt: (x, z) => this._groundAt(x, z),
       seed: PO.seed ?? 4242, streets: PO.streets || null, signStyle: PO.signStyle || null, trees: VO,
@@ -591,9 +591,10 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
       for (const L of this.pierPolys) this.raster.fillPolygon([L.ring], RBIT.WATER, 'clear');
     }
     let maxH = 30;
+    this.raised = []; // raised parts: { ring, mh, minX, maxX, minZ, maxZ } (Roadside keeps gantries from under them)
     for (const bd of d.buildings) {
       const r = sanitizeRing(bd && bd.p); if (!r) continue;
-      if ((bd.mh || 0) > 2.2) continue; // raised parts (skybridges, canopies) do not block the street
+      if ((bd.mh || 0) > 2.2) { this.raised.push({ ring: r, mh: bd.mh, ...ringBounds(r) }); continue; } // raised parts (skybridges, canopies) do not block the street
       this.raster.fillPolygon([r, ...((bd.hl || []).map((h) => sanitizeRing(h)).filter(Boolean))], RBIT.BUILDING);
       maxH = Math.max(maxH, Math.min(400, bd.h || 0));
     }

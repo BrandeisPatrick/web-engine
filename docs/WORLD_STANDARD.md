@@ -148,7 +148,9 @@ What stands on and beside a freeway, placed by `src/world/Roadside.js` from the 
    way, and where a road's line kinks so sharply that a line beside it would fold. No run shorter than 30 m.
 5. **Sign gantry.** 200 m before each exit's gore, spanning the carriageway: a tower each side 1.6 m beyond the
    paved edge (on a deck: at the deck's edges, at deck height) and a truss of whole 3 m modules. Where the median
-   has no room for a tower, a cantilever from the right edge instead. Guide panels, white on green, plain text: over
+   has no room for a tower, a cantilever from the right edge instead. No gantry or cantilever where a building
+   stands on the road or spans it overhead (a raised building part, `MapWorld.raised`) within 40 m along the paved
+   width each side of the span: tried 40 m earlier and 40 and 80 m later, else none. Guide panels, white on green, plain text: over
    the exit lane the name of the street the ramp leads to with "EXIT" and an arrow; over the through lanes, when
    there is room, the freeway's name and its compass direction.
 6. **Gore.** At the wide end of each exit's gore an exit sign, and in front of it five impact barrels (rows of

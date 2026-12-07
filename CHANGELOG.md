@@ -7,8 +7,9 @@
   with plain-text guide panels painted in code, an exit sign and five impact barrels (LooseProps, knocked over) at
   each gore, light poles every 60 m (their heads in the lamp pool; the engine's own lamp poles leave these roads),
   speed limit and merge signs, delineators on ramp curves (desktop). Nothing of the barrier kind on a deck (read at
-  run time with the new read-only `RoadNetwork.deckClearance(R, s)`). Two draw calls (BatchedMesh), three levels by
-  distance; barriers, rails, towers and poles collide. `MapWorld({ roadside: { kit, near, thin } })`; the city demos
+  run time with the new read-only `RoadNetwork.deckClearance(R, s)`). Three draw calls (BatchedMesh), three levels by
+  distance, shadows only from the pieces near the car (`ROADSIDE.lod.shadow`); no gantry under a building that
+  spans the road; barriers, rails, towers and poles collide. `MapWorld({ roadside: { kit, near, thin } })`; the city demos
   load it (`?noroadside` leaves it out; Night NYC opts out). `test/roadside.mjs` checks the placement on the three
   cities.
 - The road surface reads as a road from the driver's seat (`src/world/RoadMaterial.js`, moved out of RoadNetwork.js).

@@ -63,20 +63,21 @@ export const BUILDING = { floor: 3.2, upper: 4.05, upperFrom: 8, roof: 1, max: 4
  * named one-way trunk is a freeway (expressway) when its carriageways run at least this far per junction on average;
  * median: opposite carriageways whose edges are at most `gap` apart share one barrier on the line between them;
  * rail: guardrail face beyond the paved edge, shortest run, clearance around a junction; gantry: metres before an
- * exit's gore, tower clearance beyond the paved edge; light: spacing, set back; speed: first sign and spacing, mph by
+ * exit's gore, tower clearance beyond the paved edge, road with no building on or over it each side of the span; light: spacing, set back; speed: first sign and spacing, mph by
  * class; merge: warning sign before an on-ramp's gore; delineator: spacing, sharpest radius that gets none;
  * deck: a road this far above the ground is on a deck (its own barriers); lod: near / mid ranges and the farthest
- * distance per size class (m).
+ * distance per size class (m), and the distance per size class within which a piece casts a shadow (m; the near
+ * shadow cascade reaches about 65 m ahead).
  */
 export const ROADSIDE = {
   trunkJunction: 150,
   median: { gap: 12, minRun: 24 },
   rail: { face: 0.5, minRun: 30, junction: 8 },
-  gantry: { before: 200, clear: 1.6 },
+  gantry: { before: 200, clear: 1.6, sky: 40 },
   light: { spacing: 60, setback: 2.0 },
   speed: { first: 150, spacing: 1000, mph: { motorway: 55, trunk: 45 } },
   merge: { before: 60 },
   delineator: { spacing: 12, radius: 300 },
   deck: 0.25,
-  lod: { near: 30, mid: 120, far: { small: 200, run: 250, sign: 350, big: 700 } },
+  lod: { near: 30, mid: 120, far: { small: 200, run: 250, sign: 350, big: 700 }, shadow: { small: 45, run: 45, sign: 150, big: 250 } },
 };
