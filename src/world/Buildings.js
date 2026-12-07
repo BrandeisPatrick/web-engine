@@ -44,7 +44,7 @@ uniform float uTime;
 uniform float uClock;
 #ifdef FACADE_DETAIL
 uniform vec4 uFd;  // facade detail (enableFacadeDetail): x dim rooms, y room spill, z pane variation, w curtain-wall shades
-uniform vec4 uFd2; // x spandrel / mullion weathering
+uniform vec4 uFd2; // x spandrel / mullion weathering, y mechanical floors, z street-canyon light
 #endif
 varying vec2 vFuv;
 varying vec2 vWuv;
@@ -151,6 +151,8 @@ vec3 fEmis = vec3(0.0);
 float fGlass = 0.0;
 vec3 fSpec = vec3(0.04);
 float fEnv = 1.0;
+float fSky = 1.0;    // share of the sky's light that reaches this pixel (the street canyon, FACADE_DETAIL)
+float fBounce = 0.0; // warm light bounced up from the street
 float fDay = 1.0 - uNight;
 float fDayR = fDay; // how much of the room shows when it is not lit (FACADE_DETAIL: some spill at night)
 #ifdef FACADE_DETAIL
@@ -349,6 +351,24 @@ if (fMode == 0 || fMode == 2) {
     }
 #endif
   }
+  { // louvred plant: the crown band and the plant room (vInfo.y = 1) and, with FACADE_DETAIL, a mechanical floor every
+    // 12 to 24 floors (per tower) break the glass; the slats are their share of the pixel and a far tower shows the
+    // band's mean (no stripes that crawl under TAA's jitter)
+    float mf = step(0.5, vInfo.y);
+#ifdef FACADE_DETAIL
+    float per = 12.0 + floor(fract(vInfo.z * 3.71) * 13.0);
+    float fy = cell.y - 3.0 - floor(fract(vInfo.z * 9.13) * 5.0);
+    mf = max(mf, mix(step(0.0, fy) * step(mod(fy, per), 0.5), 1.0 / per, farM) * uFd2.y);
+#endif
+    float lv = fPulse(fv * 9.0, 0.22, fwidth(fv * 9.0) + 1e-4); // (derivatives outside the branch)
+    if (mf > 0.001) {
+      fCol = mix(fCol, vec3(0.3, 0.31, 0.32) * (1.0 - 0.45 * lv * (1.0 - farM)), mf);
+      fEmis *= 1.0 - mf; envK *= 1.0 - 0.75 * mf;
+      fMetal = mix(fMetal, 0.5, mf); fRough = mix(fRough, 0.5, mf);
+      fNxy = mix(fNxy, vec2(0.0, 0.3 * (1.0 - 2.0 * lv)) * (1.0 - farM), mf);
+      if (mf > 0.5) fGlass = 0.0;
+    }
+  }
   if (frame > 0.01) {
     vec3 mc = variant > 2.5 ? vec3(0.75, 0.76, 0.77) : (fract(vInfo.z * 3.3) > 0.5 ? vec3(0.62, 0.64, 0.66) : vec3(0.16, 0.16, 0.17));
     fCol = mix(fCol, mc, frame);
@@ -458,6 +478,13 @@ if (vWall.z > 0.5) {
     fRough = mix(fRough, 0.95, 0.6 * gr);
   } else { fEmis *= 1.0 - 0.45 * ao; fEnv *= 1.0 - 0.3 * ao - 0.25 * gr; }
   fAO *= 1.0 - 0.45 * ao;
+#ifdef FACADE_DETAIL
+  // the street canyon: the foot of a wall sees less of the sky (its neighbours across the street) and gets the warm
+  // light bounced off the street, fading over its lowest 16 m (a shaded face is no longer one flat grey)
+  float cn = smoothstep(0.0, 16.0, hs);
+  fSky = mix(1.0 - 0.45 * uFd2.z, 1.0, cn);
+  fBounce = (1.0 - cn) * uFd2.z;
+#endif
 }
 diffuseColor.rgb *= fCol;
 `;
@@ -564,8 +591,8 @@ export function createFacadeMaterials(tex, pbr) {
 if (fGlass > 0.5) { material.specularColor = fSpec; material.specularF90 = 1.0; }`)
         .replace('#include <aomap_fragment>', `{
   float aoI = mix(1.0, fAO, 0.85);
-  reflectedLight.indirectDiffuse *= aoI;
-  reflectedLight.indirectSpecular *= aoI * fEnv;
+  reflectedLight.indirectDiffuse *= aoI * fSky * mix(vec3(1.0), vec3(1.12, 1.0, 0.84), fBounce);
+  reflectedLight.indirectSpecular *= aoI * fEnv * mix(1.0, fSky, 0.6);
   reflectedLight.directDiffuse *= mix(1.0, fAO, 0.35);
 }`);
     };
@@ -597,7 +624,8 @@ if (fGlass > 0.5) { material.specularColor = fSpec; material.specularF90 = 1.0; 
  *   television (warm or cool), and every unlit room keeps a faint view of its interior (street-light spill);
  * - glass panes differ: reflection strength and tint per pane, a slight bow so reflections bend pane to pane;
  * - curtain walls: roller shades at different heights panel by panel, spandrel panels that differ in tone with rain
- *   runs under the sills, dirt and worn anodising on the mullions.
+ *   runs under the sills, dirt and worn anodising on the mullions, louvred mechanical floors up a tower;
+ * - the street canyon: less sky light and a warm bounce from the street at the foot of every wall.
  * Costs a few ALU ops on window and curtain-wall pixels only; no textures.
  * @param {{ facade?: import('three').Material, windows?: import('three').Material, uniforms?: object }} mats  createFacadeMaterials() result (or { facade, windows })
  * @param {object} [o]
@@ -606,13 +634,16 @@ if (fGlass > 0.5) { material.specularColor = fSpec; material.specularF90 = 1.0; 
  * @param {number} [o.paneVariation=1]  per-pane reflection strength / tint / bow (0 = every pane alike)
  * @param {number} [o.shades=0.4]  share of curtain-wall panels with a roller shade drawn (0..1)
  * @param {number} [o.weathering=1]  curtain-wall spandrel and mullion weathering (0 = clean)
+ * @param {number} [o.mechanical=1]  louvred mechanical floors every 12 to 24 floors up a glass tower (0 = none)
+ * @param {number} [o.canyon=1]  street-canyon light: the lowest 16 m of a wall get less sky light and a warm bounce
+ *   from the street (0 = off)
  * @returns {object} the uniforms ({ uFd, uFd2 }), shared by both materials
  */
 export function enableFacadeDetail(mats, o = {}) {
   const ms = [mats.facade, mats.windows].filter(Boolean);
   const U = (mats.uniforms) || (ms[0] && ms[0].userData.uniforms);
   U.uFd.value.set(o.dimRooms ?? 0.22, o.spill ?? 0.05, o.paneVariation ?? 1, o.shades ?? 0.4);
-  U.uFd2.value.set(o.weathering ?? 1, 0, 0, 0);
+  U.uFd2.value.set(o.weathering ?? 1, o.mechanical ?? 1, o.canyon ?? 1, 0);
   for (const m of ms) { m.defines = { ...(m.defines || {}), FACADE_DETAIL: '' }; m.needsUpdate = true; }
   return U;
 }
@@ -1095,7 +1126,11 @@ export class BuildingBuilder {
     }
     if (!rs) roofH = 0;
     const flatTop = rs ? wallTop : h;
-    const parapet = !rs && h - mh > 7 && area > 60 && b.t !== 'roof' && st.cat !== 'shed' ? clamp(0.6 + h * 0.004, 0.7, 1.6) * (b.lod ? 0.8 : 1) : 0;
+    // a parapet that reads from the street (a solid attic band under a coping), on glass towers a crown screen that rises
+    // past the roof and hides the plant (the tower's top is a band against the sky, not a razor-thin edge)
+    const parapet = !rs && h - mh > 7 && area > 60 && b.t !== 'roof' && st.cat !== 'shed'
+      ? (st.curtain && h >= 60 ? clamp(h * 0.035, 3, 9) : clamp(0.9 + h * 0.006, 1, 2.2)) * (b.lod ? 0.8 : 1) : 0;
+    const M = this.style.massing !== false && !b.lod && !rs && mh < 0.5; // the massing details below (style.massing)
 
     // ---- detail decision (real openings, instanced windows)
     const cell = !b.lod && this.inRegion(c[0], c[1]) ? this.cellFor(c[0], c[1]) : null;
@@ -1122,6 +1157,11 @@ export class BuildingBuilder {
     const corniceP = clamp(0.35 + h * 0.008, 0.4, 1.1);
     const aoTop = !b.lod && !st.curtain && st.cornice && !rs ? base + flatTop - 0.25 - corniceP * 0.9 : -1e4;
     const aoStore = base + WIN_RECTS[FACADE.STOREFRONT][0][3] * fh + 0.14;
+    // a glass tower stands on a recessed lobby: the glass line 1.8 m in, columns at the face, a soffit over the sidewalk
+    let lobby = M && st.curtain && h > 20 && area > 250 && convex && outer.length <= 12 ? clamp(fh * 1.3, 4.5, 6.5) : 0;
+    const lobbyRing = lobby ? insetRing(outer, 1.8) : null;
+    if (!lobbyRing) lobby = 0;
+    const crown = M && st.curtain && h >= 30 && parapet > 0 ? fh * 1.1 : 0;
     const doRing = (r, isOuter) => {
       // continuous PBR u round the ring, scaled so the texture also closes at the last corner
       let per = 0; for (let i = 0; i < r.length; i++) per += Math.hypot(r[(i + 1) % r.length][0] - r[i][0], r[(i + 1) % r.length][1] - r[i][1]);
@@ -1148,17 +1188,21 @@ export class BuildingBuilder {
         const o = { gl, split: storeLayer >= 0 ? fh : null, pInfo: [-1, -1, seed, enc(st.pbr, MODE.WALLONLY)], pTint: st.tint };
         if (st.curtain) {
           o.pInfo = [-1, -1, seed, enc(PBR.GRANITE, MODE.PLAIN)]; o.pTint = tb([0.5, 0.49, 0.48]);
-          this.wallPieces(B, f, yBot, ya + (isOuter ? parapet : 0), yb + (isOuter ? parapet : 0), u0, bw, fh, [st.glassVariant, -1, seed, enc(PBR.PLAIN, MODE.CURTAIN)], st.glassTint, o);
+          // a tower's crown: its top floor and the parapet screen as one louvred plant band (the top reads against the sky)
+          const yc = isOuter && crown ? flatTop - crown : Infinity;
+          this.wallPieces(B, f, isOuter && lobby ? lobby : yBot, Math.min(yc, ya + (isOuter ? parapet : 0)), Math.min(yc, yb + (isOuter ? parapet : 0)), u0, bw, fh, [st.glassVariant, -1, seed, enc(PBR.PLAIN, MODE.CURTAIN)], st.glassTint, o);
+          if (yc < Infinity) this.shellWall(B, f, yc, flatTop + parapet, flatTop + parapet, u0, bw, fh, [st.glassVariant, 1, seed, enc(PBR.PLAIN, MODE.CURTAIN)], st.glassTint);
           continue;
         }
         const info = [st.win, storeLayer, seed, enc(st.pbr, st.win >= 0 ? MODE.WALL : MODE.PLAIN)];
         if (detailed && f.L >= 2.5 && street) {
           this.shellWall(cell.far, f, yBot, ya, yb, u0, bw, fh, info, st.tint); // far LOD (> lodDist): one quad
           if (this.nearDetail) this.detailWall(ctx, f, yBot, flatTop, nb, bw, storeLayer);
-          if (isOuter && parapet > 0) this.shellWall(B, f, flatTop, flatTop + parapet, flatTop + parapet, u0, bw, fh, [-1, -1, seed, enc(st.pbr, MODE.WALLONLY)], st.tint);
         } else {
-          this.wallPieces(B, f, yBot, ya + (isOuter ? parapet : 0), yb + (isOuter ? parapet : 0), u0, bw, fh, info, st.tint, o);
+          this.wallPieces(B, f, yBot, ya, yb, u0, bw, fh, info, st.tint, o);
         }
+        // the parapet: a plain attic band (no texture windows cut in half by the roof line)
+        if (isOuter && parapet > 0) this.shellWall(B, f, flatTop, flatTop + parapet, flatTop + parapet, u0, bw, fh, [-1, -1, seed, enc(st.pbr, MODE.WALLONLY)], st.tint);
       }
     };
     doRing(ring, true);
@@ -1183,8 +1227,8 @@ export class BuildingBuilder {
           this.ledge(B, outer, y, 0.26, 0.09, trimInfo, st.trimTint);
         }
       }
-      if (st.curtain && !rs && h > 40) this.ledge(B, outer, flatTop - 1.2, 1.2, 0.04, [-1, -1, seed, enc(PBR.PLAIN, MODE.PLAIN)], tb([0.6, 0.62, 0.64]));
     }
+    if (M) this.massing(ctx, B, segInfo, yBot, lobby, lobbyRing, trimInfo);
 
     // ---- roof
     if (!rs) {
@@ -1211,7 +1255,7 @@ export class BuildingBuilder {
         // street height above the base along this wall (signs / awnings / bays never end up under the sidewalk)
         const gl = this.groundAt ? (s) => this.groundAt(sg.f.ax + sg.f.dx * s, sg.f.az + sg.f.dz * s) - base : () => 0;
         // style.storeDressing === false (opt-in): same random draws, nothing emitted (a game dresses its own shop fronts)
-        if (sg.street && st.store && mh < 0.5 && floors >= 1 && sg.f.L >= 4) this.storefront(this.style.storeDressing === false ? (this._nullSink || (this._nullSink = new NullBuf())) : B, sg.f, st, fh, rnd, seed, u0, gl);
+        if (sg.street && st.store && !lobby && mh < 0.5 && floors >= 1 && sg.f.L >= 4) this.storefront(this.style.storeDressing === false ? (this._nullSink || (this._nullSink = new NullBuf())) : B, sg.f, st, fh, rnd, seed, u0, gl);
         if (st.bays && sg.street && sg.f.L >= 4.5 && sg.f.L <= 16 && floors >= 2 && rnd() < 0.85) this.bayWindow(B, sg.f, st, fh, floors, flatTop, seed, gl);
       }
       if (this.nearDetail && detailed && st.fireEscape && floors >= 3) {
@@ -1358,11 +1402,82 @@ export class BuildingBuilder {
     });
   }
 
+  // ---------------------------------------------------------------- massing (style.massing, default on)
+  /**
+   * What makes a box read as a building from the street and the freeway, in the base chunk (merged, no extra draw call;
+   * its own seeded draws, so everything else is built exactly as before): a glass tower's recessed lobby (the glass line
+   * 1.8 m in, columns at the face, a soffit), corner piers the height of a tower, a base course along the foot of the
+   * walls, and an entrance (glass doors under a canopy) on the longest street wall of a building without shop fronts.
+   */
+  massing(ctx, B, segs, yBot, lobby, lobbyRing, trimInfo) {
+    const { st, h, fh, floors, seed, outer, parapet, flatTop, u0, base } = ctx;
+    const r = mulberry32((seed * 4294967296) >>> 0);
+    const plain = [-1, -1, seed, enc(PBR.PLAIN, MODE.PLAIN)], stone = [-1, -1, seed, enc(PBR.GRANITE, MODE.PLAIN)];
+    const glass = [1, -1, seed, enc(PBR.PLAIN, MODE.CURTAIN)];
+    const n = outer.length;
+    if (lobby) {
+      const ct = tb(pick(PAL.stone, r()), 0.8), gt = tb([0.42, 0.46, 0.5]), sft = tb([0.78, 0.77, 0.75]);
+      for (let i = 0; i < n; i++) {
+        const a = outer[i], e = outer[(i + 1) % n], ia = lobbyRing[i], ie = lobbyRing[(i + 1) % n];
+        const fi = frame(ia, ie, true);
+        if (fi) this.shellWall(B, fi, yBot, lobby, lobby, u0, 1.5, fh, glass, gt, null);
+        B.q([[a[0], lobby, a[1]], [e[0], lobby, e[1]], [ie[0], lobby, ie[1]], [ia[0], lobby, ia[1]]], [0, -1, 0], plain, sft);
+        const f = frame(a, e, true);
+        if (!f) continue;
+        const nc = Math.max(1, Math.round(f.L / 8.5));
+        for (let k = 0; k < nc; k++) {
+          const s = k === 0 ? 0.45 : (k * f.L) / nc;
+          this.box(B, f.ax + f.dx * s - f.ox * 0.45, f.az + f.dz * s - f.oz * 0.45, yBot, 0.9, 0.9, lobby - yBot, Math.atan2(f.dz, f.dx), stone, ct);
+        }
+      }
+    }
+    // corner piers: a tower's corners as a vertical line of stone or dark metal proud of the wall, up past the parapet
+    if (h >= 30 && (st.curtain || st.cat === 'office' || st.cat === 'res')) {
+      const w = clamp(0.5 + h * 0.004, 0.7, 1.4), top = flatTop + parapet + 0.25, isStone = r() < 0.5;
+      const info = !st.curtain ? trimInfo : isStone ? stone : plain;
+      const tint = !st.curtain ? st.trimTint : isStone ? tb(pick(PAL.stone, r()), 0.85) : tb([0.22, 0.23, 0.25]);
+      for (let i = 0; i < n; i++) {
+        const p0 = outer[(i + n - 1) % n], p1 = outer[i], p2 = outer[(i + 1) % n];
+        const ax = p1[0] - p0[0], az = p1[1] - p0[1], bx = p2[0] - p1[0], bz = p2[1] - p1[1];
+        const la = Math.hypot(ax, az), lb = Math.hypot(bx, bz);
+        if (la < 6 || lb < 6 || ax * bz - az * bx <= 0 || Math.abs((ax * bx + az * bz) / (la * lb)) > 0.6) continue;
+        // set into the corner: 0.15 m proud of both walls (outward normals (az, -ax) / la and (bz, -bx) / lb)
+        const k = w / 2 - 0.15;
+        this.box(B, p1[0] - (az / la + bz / lb) * k, p1[1] + (ax / la + bx / lb) * k, yBot, w, w, top - yBot, Math.atan2(bz, bx), info, tint);
+      }
+    }
+    if (st.curtain) return;
+    // base course: a darker stone band along the foot of the walls (below the shop glass where there is some)
+    if (st.cat !== 'victorian' && h > 5) {
+      const o = offsetRing(outer, 0.07), yt = st.store ? 0.22 : 0.5, info = st.basePbr >= 0 ? [-1, -1, seed, enc(st.basePbr, MODE.PLAIN)] : stone, tint = st.baseTint || tb([0.52, 0.5, 0.48]);
+      for (let i = 0; i < n; i++) {
+        const a = o[i], e = o[(i + 1) % n], L = Math.hypot(e[0] - a[0], e[1] - a[1]);
+        if (L > 0.3) B.q([[a[0], yBot, a[1]], [e[0], yBot, e[1]], [e[0], yt, e[1]], [a[0], yt, a[1]]], [(e[1] - a[1]) / L, 0, -(e[0] - a[0]) / L], info, tint);
+      }
+    }
+    // the entrance: glass doors with a frame and a canopy on the longest street wall
+    if (st.store || floors < 2 || !/^(office|masonry|res|modern)$/.test(st.cat)) return;
+    let best = null;
+    for (const sg of segs) if (sg.street && sg.f.L >= 7 && (!best || sg.f.L > best.f.L)) best = sg;
+    if (!best) return;
+    const f = best.f, w = st.cat === 'res' ? 1.8 : 2.6, dh = Math.min(fh * 0.8, 3), s = w / 2 + 0.6 + (f.L - w - 1.2) * r();
+    const gl = (q) => (this.groundAt ? this.groundAt(f.ax + f.dx * q, f.az + f.dz * q) - base : 0);
+    const g = Math.max(gl(s - w / 2), gl(s + w / 2), 0);
+    if (g > 0.3) return;
+    const P = (q, y, e) => [f.ax + f.dx * q + f.ox * e, y, f.az + f.dz * q + f.oz * e];
+    B.q([P(s - w / 2, g, 0.06), P(s + w / 2, g, 0.06), P(s + w / 2, g + dh, 0.06), P(s - w / 2, g + dh, 0.06)], [f.ox, 0, f.oz], glass, tb([0.34, 0.37, 0.4]),
+      (p, k) => [k === 1 || k === 2 ? 2 : 0, k >= 2 ? 0.97 : 0.03]);
+    const c = P(s, 0, 0.75);
+    this.box(B, c[0], c[2], g + dh + 0.12, w + 1.2, 1.5, 0.28, Math.atan2(f.dz, f.dx), plain, tb([0.2, 0.2, 0.21]));
+  }
+
   // ---------------------------------------------------------------- trims
   parapet(buf, outer, y0, ph, wallInfo, tint, capInfo, capTint, coping) {
     const inset = insetRing(outer, 0.35);
     if (!inset) return;
-    const out = coping ? offsetRing(outer, 0.06) : outer;
+    // the coping grows with the parapet (a tower's cap is a line that still reads from a kilometre away)
+    const ov = clamp(0.03 + ph * 0.06, 0.06, 0.4), ct = clamp(0.06 + ph * 0.07, 0.14, 0.6);
+    const out = coping ? offsetRing(outer, ov) : outer;
     const n = outer.length, y1 = y0 + ph;
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n;
@@ -1376,7 +1491,8 @@ export class BuildingBuilder {
       if (coping) {
         const ex = ob[0] - oa[0], ez = ob[1] - oa[1], El = Math.hypot(ex, ez) || 1;
         const nx = ez / El, nz = -ex / El;
-        buf.q([[oa[0], y1 - 0.06, oa[1]], [ob[0], y1 - 0.06, ob[1]], [ob[0], yc, ob[1]], [oa[0], yc, oa[1]]], [nx, 0, nz], capInfo, capTint);
+        buf.q([[oa[0], yc - ct, oa[1]], [ob[0], yc - ct, ob[1]], [ob[0], yc, ob[1]], [oa[0], yc, oa[1]]], [nx, 0, nz], capInfo, capTint);
+        if (ov > 0.12) buf.q([[oa[0], yc - ct, oa[1]], [ob[0], yc - ct, ob[1]], [outer[j][0], yc - ct, outer[j][1]], [outer[i][0], yc - ct, outer[i][1]]], [0, -1, 0], capInfo, capTint);
       }
     }
   }
@@ -1720,7 +1836,7 @@ export class BuildingBuilder {
         if (w < 4) break;
         if (fits(c[0], c[1], w / 2 + 1, w * 0.35 + 1)) {
           const ph = 3.5 + rnd() * 4.5;
-          if (st.curtain) this.box(buf, c[0], c[1], y, w, w * 0.7, ph, ang, [st.glassVariant, -1, seed, enc(PBR.PLAIN, MODE.CURTAIN)], st.glassTint, plainInfo, tb([0.5, 0.5, 0.5]));
+          if (st.curtain) this.box(buf, c[0], c[1], y, w, w * 0.7, ph, ang, [st.glassVariant, 1, seed, enc(PBR.PLAIN, MODE.CURTAIN)], st.glassTint, plainInfo, tb([0.5, 0.5, 0.5]));
           else this.box(buf, c[0], c[1], y, w, w * 0.7, ph, ang, wallInfo, wallTint, [-1, -1, seed, enc(PBR.ROOF_TAR, MODE.PLAIN)], st.roofTint);
           bigPent = true;
           // louvred plant screen on top

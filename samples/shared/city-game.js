@@ -196,6 +196,8 @@ async function boot(game, tag) {
     roadside: kit ? { kit, near: game.desk, thin: !game.desk } : undefined,
     ...look,
     roads: { detail: S.world.detail >= 1, ...look.roads }, // the phone tier draws the cheaper road surface
+    // the phone tier leaves out the buildings' massing details (lobbies, piers, base courses, entrances)
+    buildings: { ...look.buildings, style: { massing: game.desk, ...(look.buildings && look.buildings.style) } },
   });
   engine.addSystem(world.system({ camera, loadWeight: 6 }), 'world');
   if (city.load) city.load(game);
