@@ -528,11 +528,12 @@ surface above.
     by complementary dither (both cast shadows). Opt-in: without these options every city's trees are as before;
     `enableFacadeDetail(createFacadeMaterials(...), opts)` gives facade windows dim rooms, street spill, panes that
     differ, roller shades and weathered curtain walls.
-    `buildings: { style: { massing: true } }` (MapWorld; the city kit sets it on the desktop tier) gives the generic
+    `buildings: { style: { massing: true } }` (MapWorld; the city kit sets it on the desktop tier, New York and Miami
+    opt out) gives the generic
     buildings their massing in the merged base chunks: a glass tower's louvred crown band (and from 60 m a crown screen
     over the roof), its louvred plant room and recessed lobby (glass line 1.8 m in, columns, soffit), corner piers on
     towers, attic parapets under a coping that grows with them, a stone base course and, without shop fronts, glass
-    doors under a canopy; MapWorld then creates the facade material with `massing`, which adds a louvred mechanical
+    doors under a canopy; MapWorld then creates the facade material with `massing` (the `FACADE_MASSING` define), which adds a louvred mechanical
     floor every 12-24 floors up a glass tower and the street-canyon light (the lowest 16 m of a wall get less sky and
     a warm bounce from the street). About +5 % triangles in an Atlanta view; no draw calls.
   - Facade windows are band-limited for TAA: a window's edges, a blind's hem and a curtain wall's mullions,
