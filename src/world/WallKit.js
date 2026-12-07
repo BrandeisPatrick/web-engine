@@ -227,7 +227,8 @@ function planWall(legs, at, put, face) {
  * the deck girders about 2.4 m apart between the fascias and the slab's underside over them, at their bottoms for the far
  * level: under(S, quad, tier). Each
  * piece is placed on its rail's line, so nothing is drawn where Cutting.js put no barrier (a junction, a ramp's mouth).
- * near: false (phones) leaves out the fence (blended, a phone's overdraw) and the slab's underside over the girders.
+ * near: false (phones) leaves out the fence, streaks and spray (blended: a phone's overdraw) and the slab's underside
+ * over the girders.
  */
 function planDeck(deck, put, under, near) {
   const m = new THREE.Matrix4(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3();
@@ -259,7 +260,7 @@ function planDeck(deck, put, under, near) {
       along(A, ya, u, L, rise, 6, (x, y, z, len, dy, j) => {
         put('deck-fascia', S, kf(x, y, z, u[0], u[1], len, dy, 6), 0, true);
         const s = len * (0.3 + 0.4 * q(90 + j)); // water off the deck: a streak down the fascia now and then
-        if (q(95 + j) < 0.4) put('wall-streak', S, kf(x + u[0] * s + nx * 0.06, y + (dy * s) / len - 0.03, z + u[1] * s + nz * 0.06, u[0], u[1], 1, 0, 1, 0.75));
+        if (near && q(95 + j) < 0.4) put('wall-streak', S, kf(x + u[0] * s + nx * 0.06, y + (dy * s) / len - 0.03, z + u[1] * s + nz * 0.06, u[0], u[1], 1, 0, 1, 0.75));
       });
       along(A, ya - 0.25, u, L, rise, 3, (x, y, z, len, dy, j) => { // (they stand on the coping's top: 0.25)
         put('wall-parapet', S, kf(x, y, z, u[0], u[1], len, dy, 3), (j % 2) * 0.5, true);
@@ -267,7 +268,7 @@ function planDeck(deck, put, under, near) {
       });
       put('wall-fence-post', S, kf(B[0], yb + 0.55, B[1], u[0], u[1]));
       // road spray on the parapet's inner face (run back from B, facing the carriageway)
-      along([B[0] - nx * 0.3, B[1] - nz * 0.3], yb, [-u[0], -u[1]], L, -rise, 6, (x, y, z, len, dy) => put('wall-grime', S, kf(x, y, z, -u[0], -u[1], len, dy, 6, 0.8), 0, true));
+      if (near) along([B[0] - nx * 0.3, B[1] - nz * 0.3], yb, [-u[0], -u[1]], L, -rise, 6, (x, y, z, len, dy) => put('wall-grime', S, kf(x, y, z, -u[0], -u[1], len, dy, 6, 0.8), 0, true));
       // an end post (two pilasters back to back under their caps, 1.4 m) inside each end no other rail goes on from
       for (const [E, sg, y] of [[A, 1, ya], [B, -1, yb]]) if (alone(E) && L > 0.6) {
         const x = E[0] + u[0] * 0.15 * sg, z = E[1] + u[1] * 0.15 * sg;
