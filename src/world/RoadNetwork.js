@@ -54,7 +54,7 @@ export function roadStyle(r) {
   const base = link ? cls.slice(0, -5) : cls;
   const oneway = !!r.o;
   const S0 = ROAD[base === 'service' && /^(alley|driveway)$/.test(r.sv) ? r.sv : cls] || (link ? LINK : ROAD.residential);
-  const S = oneway && S0.oneway ? { ...S0, ...S0.oneway } : S0;
+  const S = oneway && r.ex && S0.oneway ? { ...S0, ...S0.oneway } : S0;
   const lanes = r.l || S.lanes[oneway ? 1 : 0];
   const lane = lanes === 1 && S.solo ? S.solo : S.lane;
   let sL = oneway ? S.shoulder[0] : S.shoulder[1], sR = S.shoulder[1], park = r.b ? 0 : S.park;

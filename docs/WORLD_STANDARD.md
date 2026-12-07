@@ -39,8 +39,8 @@ is what the car can drive on. Kerbs, barriers and sidewalks stand outside the pa
 |---|---|---|---|---|---|---|
 | Freeway | `motorway` | 3.7 | 4 / 3 | 1.2 / 3.0 | none | none |
 | Freeway ramp | `motorway_link` | 4.6 alone, 3.7 each when two or more | 1 | 1.2 / 2.4 | none | none |
-| Main road | `trunk`, two-way | 3.6 | 4 | none | none | 3.4 |
-| Expressway carriageway | `trunk`, one-way | 3.6 | 2 | 0.6 / 2.4 | none | none |
+| Main road | `trunk` | 3.6 | 4 / 2 | none | none | 3.4 |
+| Expressway carriageway | `trunk`, one-way, the map says `expressway` or `motorroad` (`ex: 1`) | 3.6 | 2 | 0.6 / 2.4 | none | none |
 | Main-road ramp, slip lane | `trunk_link`, `primary_link`, `secondary_link`, `tertiary_link` | 4.3 alone, 3.4 each when two or more | 1 | 0.6 / 0.6 | none | none |
 | Major street | `primary` | 3.5 | 4 / 2 | none | none | 3.4 |
 | Street | `secondary` | 3.4 | 2 / 2 | none | 2.4 | 3.4 |
@@ -63,12 +63,31 @@ Rules that go with the table:
 3. **A lane count from the map wins over the default; a width from the map wins over both** when it is at least
    2.7 m a lane and under 60 m.
 4. **Car-park lanes are not roads.** `parking_aisle` and `drive-through` ways are dropped when the map is baked.
+   **A road under something is not built, except a short run of a through road.** The bake drops ways tagged
+   `tunnel`, `covered` or below ground (layer or level under 0). A run of such ways of a through class (`UNDER_KEPT`:
+   tertiary and up, their ramps, unclassified and residential) is kept as ground road (`u: 1` in the map: something
+   stands over it) when, grown through its ends into the other such ways there, every end meets a road that is under
+   nothing, it is at most 300 m long in all (`COVERED_RUN`), and it is no lower deck: no road lies along its middle,
+   and its layer is not above 0. A run that meets a lower level on its way is judged again along its own street only:
+   through the ways of its name, each end where the name is on the ground again, meets a street already kept, or
+   stops at a junction under a ground road of another name within 20 m (the end is moved up onto that road, where the
+   street crosses it at street level); at least two such ends. So a freeway under street decks or a station, a street under a railway or a
+   building, stays on the map; a real tunnel, a run leaving the map's box and a lower street level (Chicago's Lower
+   Wacker, Lower Michigan and the lower deck of Lake Shore Drive) do not: the game has one street level. Illinois
+   Street, Hubbard Street and Grand Avenue, which pass over Lower Michigan, cross Michigan Avenue at street level.
 5. **A road never runs through a building.** `tools/fit-roads.mjs` fits every road between the buildings once,
    on the map data (the bake runs it; a fitted road carries its width in the map). Where the standard width does
    not fit, parking lanes give way first, then shoulders, then the lanes narrow, down to 4.5 m paved. A service
    road with no room for 4.5 m is not built. A way that lies mostly inside a building's footprint (a ramp inside
    a car park or an arena) is not built, and a driveway is cut back where it meets the wall. A street that the
    map runs under a building is kept, and the building is raised 5 m over it.
+   **A through road keeps its lanes.** A road of tertiary class and up or a ramp (`THROUGH`) keeps its lane count
+   and lane width: a building on its shoulders or parking lanes trims them; one standing more than 1.5 m into its
+   lanes is raised 5 m over it when it crosses the centre line, stands on a freeway class (`FREEWAY`: motorway,
+   trunk and their ramps) or reaches in from a side and is at most 30 m tall (`BUILDING.span`: an elevated
+   railway station, a canopy); a taller building reaching in from a side narrows a street as above (Chicago's Upper
+   Wacker Drive at 191 North Wacker). A freeway-class way, or a road kept under something, is never dropped or cut
+   back at a wall.
 6. **Markings.** Lines are 0.15 m wide. Lane lines are white, 3 m long with 9 m gaps. A one-way carriageway of
    a freeway or ramp has a solid white line on its right lane edge and a solid yellow line on its left. A two-way
    street of two lanes or more has a double yellow centre line. Service roads, alleys and driveways have none.
@@ -159,7 +178,9 @@ A bridge is a road that passes over something. That is the whole definition, and
 - `src/world/standard.js` is the only place these figures are written in code. `RoadNetwork.js` and the map
   bake read them from there.
 - `test/world-standard.mjs` runs over every baked city and fails when a drivable road is narrower than 4.5 m
-  paved, a ramp is narrower than its standard, or a building stands on a paved width. `test/world-bridges.mjs`
+  paved, a ramp is narrower than its standard, a building stands on a paved width, a freeway-class way is paved
+  narrower than its lanes at the standard lane width, or a motorway's end meets no other road (a hole in the main
+  line) away from the map's edge (30 m), or a trunk the map does not call an expressway is built as one. `test/world-bridges.mjs`
   fails when a raised deck has nothing under it, a deck is lower than its clear height over what it crosses, a
   deck sags, a tree stands in a deck, a deck passes through a low building, a deck is steeper than 10 % with no
   reason (water, a lower deck or a roof under it, a freeway that cannot climb, a street it cannot climb over), or a
@@ -174,7 +195,7 @@ What stands on and beside a freeway, placed by `src/world/Roadside.js` from the 
 `samples/public/roadside/`, built by `tools/blender/roadside/`). The figures are `ROADSIDE` in `standard.js`.
 
 1. **What is a freeway.** Every one-way `motorway` carriageway; a one-way `trunk` without sidewalks (an expressway
-   carriageway) when its named carriageways run at least 150 m per junction on average (Lake Shore Drive, the
+   carriageway: the map says `expressway` or `motorroad`) when its named carriageways run at least 150 m per junction on average (Lake Shore Drive, the
    MacArthur Causeway, not a downtown one-way avenue tagged trunk); every `motorway_link`, and a `trunk_link` that
    touches one of those. New York's short expressway stub is left bare by its city settings.
 2. **On a deck nothing of the barrier kind is added:** the deck has its own barriers (section 2). A stretch is on a

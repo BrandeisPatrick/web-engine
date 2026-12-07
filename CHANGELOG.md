@@ -32,6 +32,27 @@
   listed. Rails are flush in the street at a level crossing; a pier never stands on a lower deck. `RoadNetwork.swap`
   names the ways moved; `test/world-bridges.mjs` fails on a deck steeper than 10 % with no reason and on a street
   put on the ground under a deck that does not clear it.
+- Roads under something are on the map, and through roads keep their lanes. The bake dropped every way tagged
+  `covered`, `tunnel` or below ground, so Atlanta's Downtown Connector stopped under each street deck and under the
+  Civic Center station (bridge piers stood in the holes), and streets stopped under railways and buildings in every
+  city; `tools/fit-roads.mjs` cut the Connector to one 4.5 m lane under the station and Chicago's streets to one lane
+  under the elevated stations. Now a short run of a through road under something is kept (`u: 1`; `UNDER_KEPT`,
+  `COVERED_RUN` 300 m, met by a road under nothing at every end, no lower deck), and a road of tertiary class and up
+  keeps its lanes: a building on them is raised 5 m over the road (crossing its centre line, on a freeway, or a
+  low one from a side, `BUILDING.span`). A one-way `trunk` is an expressway (shoulders, no sidewalk) only when the
+  map says `expressway` or `motorroad` (`ex: 1`, `roadStyle`): Alton Road, North Avenue, Northside Drive, Piedmont
+  Avenue and Juniper Street are main streets with sidewalks again, and the roadside kit leaves them alone. The four
+  `city.json` were patched, not re-baked (the bake's new `bakeRoads` on the same boxes' roads fetched on 6 December;
+  see each CREDITS): Atlanta 32 pieces (1,076 m), Chicago 12 (880 m: the Eisenhower under the old post office and its
+  loop ramps, Ida B. Wells Drive, Harrison Street), New York 1 (West 41st Street, 111 m); 19 ways back to their
+  lanes, 11 buildings raised. A run that meets a lower level is judged along its own street (its name, ended on the
+  ground, at a street kept, or at a junction under a road above, where it is moved up onto that road): Chicago's
+  Illinois Street, Hubbard Street, Grand Avenue and Rush Street reach Michigan Avenue at street level instead of
+  stopping one block short, and Post Place reaches Wacker Drive (17 pieces, 449 m; Lower Michigan, Lower Wacker and
+  the other lower levels stay out; nothing changes in the other three cities). A piece kept under something is
+  no longer dropped when shorter than 2 m, and the fit no longer cuts back a road's end where such a piece goes on. `test/world-standard.mjs` checks that no freeway-class way is narrower than its lanes and
+  that no motorway end meets nothing. The corner map draws ramps as thin as service roads, so a freeway reads as one
+  road.
 - Freeways have their roadside: `src/world/Roadside.js` places the Blender roadside kit (`samples/public/roadside/`)
   along every freeway of Atlanta, Chicago and Miami by the rules in docs/WORLD_STANDARD.md section 5 (`ROADSIDE`
   in `standard.js`): median barriers, guardrail with terminals, sign gantries and cantilevers 200 m before each exit
@@ -69,6 +90,13 @@
   in `city.json` may carry a park kind (`[x, z, 'wood']`) and then takes that park's mix. Atlanta's Connector woods
   stand only on the outside of each carriageway and 4 m clear of every freeway and ramp (none in the median any more).
   New York, Miami and Chicago draw exactly as before.
+- Frame rate as a console game offers it (`Engine` `frameRate` / `setFrameRate`, header "Frame rate"): 60, 30
+  (substeps raised so the simulation keeps real time) or 'auto', 60 that drops to 30 for the browser session when 60
+  cannot hold with no lower resolution step left to try: on the lowest, or holding after a step down that bought no
+  time (`AUTO_FPS`: two 5 s windows of such ticks over 5 % late after the first 5 s; no climb back; Miami at
+  3440 x 1440 settles at 30 in 12 s, where a held step made it 42 s in some loads). Desktop tier 'auto', mobile 30; the pause card has a "Frame rate" row (Auto / 60 / 30); `?fps=` overrides
+  it (the demos' old `?fps=<n>` cap is gone); an automated browser runs uncapped. `test/frame-rate.mjs`;
+  `played-frame --route --fps=` reports the mode, the drop, late and even ticks and simulated seconds per second.
 - Every road in the four cities follows the world standard (`src/world/standard.js`, docs/WORLD_STANDARD.md):
   `roadStyle` reads lane widths, default lane counts, shoulders, parking lanes and sidewalks from it (its own table
   and guesses are gone). A one-lane freeway ramp is 8.2 m paved (a 4.6 m lane, 1.2 m and 2.4 m shoulders; was 3.7 m),

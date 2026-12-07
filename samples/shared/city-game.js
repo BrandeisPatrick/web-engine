@@ -165,7 +165,7 @@ async function boot(game, tag) {
   shell.setProgress(0, city.shell.loading || 'Loading…');
   const engine = game.engine = new Engine({
     container: document.getElementById('app'), fixedHz: 120, maxSubsteps: 4, renderer: { antialias: flag('nofx') },
-    profile: params.get('profile') ? +params.get('profile') : false, targetFps: +params.get('fps') || 0, ...city.engine, ...S.engine,
+    profile: params.get('profile') ? +params.get('profile') : false, ...city.engine, ...S.engine, // ?fps=: GameShell (frame-rate mode)
   });
   const { scene, camera, renderer } = Object.assign(game, { scene: engine.scene, camera: engine.camera, renderer: engine.renderer });
   if (city.textures) TextureSets.configure(city.textures(game));
@@ -476,14 +476,20 @@ async function boot(game, tag) {
   // start card shows. Bench: renderFn only, 12 frames, and the loop held until the poses (the city as loaded)
   if (D && D.memTrim) D.memTrim.sweep();
   if (bp.enabled) engine.start = () => engine;
-  await shell.ready(blur ? { states: [() => { blurOn(true); return () => blurOn(false); }] } : undefined);
+  // warm-up states: motion blur on; the sun's lens flare on screen (its programs draw only when the sun is in view:
+  // Atlanta linked three of them 32 s into a drive)
+  const states = [];
+  if (blur) states.push(() => { blurOn(true); return () => blurOn(false); });
+  if (atmo.flare) states.push(() => { const f = atmo.flare, p = f.position.clone(), v = f.visible; f.position.copy(camera.position).addScaledVector(camera.getWorldDirection(new Vector3()), 1000); f.visible = true; f.updateMatrixWorld(); return () => { f.position.copy(p); f.visible = v; f.updateMatrixWorld(); }; });
+  await shell.ready(states.length ? { states } : undefined);
   if (bp.enabled) { delete engine.start; harness.freeze(); }
   const warm = shell.warm || {};
   game.loadMs = Math.round(performance.now() - t0);
   console.info(`${tag} ready in ${game.loadMs} ms (world ${game.loadWorldMs} ms, warm-up ${warm.ms} ms: compile ${warm.compileMs}, fence ${warm.fence}) · tier ${game.Q.tier} (${game.Q.source}${game.Q.lighter ? ', lighter after a graphics reset' : ''}) · ${world.stats.lamps} lamps · ${world.stats.vehicles} vehicles · car ${game.player.def.id}${D.info ? ` · ${D.info()}` : ''}`);
   if (city.ready) city.ready(game);
-  // page contract (the browser tests): window.__sample with `ready`; the shell for the start-up checks
-  window.__sample = Object.assign(harness, { shell }).setReady();
+  // page contract (the browser tests): window.__sample with `ready`; the shell for the start-up checks; the game for
+  // played-frame.mjs --route (it drives the car along the streets and times the world's parts)
+  window.__sample = Object.assign(harness, { shell, game }).setReady();
 }
 
 /** Named roads as segments: the street and cross street at a point (HUD) and the nearest street to stand on (R). */

@@ -27,6 +27,16 @@
 // still bounded by maxSubsteps). `refreshRate` (Hz, 0 until known) is the display rate from the raw callback
 // interval, ticked or not (estimator in _frame); until it is known (~5 callbacks after start(), 10 at most) the
 // callbacks only measure, because a heavy first frame would show the frame rate instead of the screen's.
+// Frame rate (`frameRate` option, setFrameRate(mode)), as a console game offers it: 60 caps at 60 (a 120 Hz screen
+// also runs 60), 30 caps at 30 with maxSubsteps raised to two fixed steps' slack over a tick (8 at 120 Hz: the
+// simulation keeps real time), 0 is uncapped (the default; every measuring script runs so). 'auto' starts at 60 and
+// drops to 30 when 60 cannot hold: after the first 5 s, in 5 s windows, more than 5 % of ticks arriving 1.2 x the
+// cap's period or later (a refresh late on a real display; slower ticks in a headless one), two windows in a row
+// (AUTO_FPS). Only ticks where adaptive resolution has no lower step to try are counted (on its lowest, or holding
+// after a step down that bought no time), so a climb that failed does not count against 60. Then 30 for the rest of the browser session (sessionStorage
+// `vibe.fps.auto`: a reload starts at 30, a new session tries 60 again), adaptive resolution reset so it climbs back
+// against the 33 ms budget; no climb back to 60 (a probe would stutter). Under the pacing rule above, 60 / 30 tick at
+// 60 / 30 on a 60 or 120 Hz screen, 50 / 25 at 100 Hz, 48 / 28.8 at 144 Hz (tickPeriod).
 // Adaptive resolution (every 2 s, steps of 0.25): budget = 1000 / 60 ms while uncapped (the original 18.5 / 11.5 ms
 // thresholds: the pixel ratio drops when the tick-interval EMA exceeds 1.11 x budget and rises under 0.69 x budget),
 // so a 120 Hz screen keeps full resolution at 60 fps as before; with targetFps the budget is 1000 / min(targetFps,
@@ -39,8 +49,9 @@
 // failing. A step up that put the EMA over 1.11 x budget is undone, and no step up follows for 30 s, doubling the same
 // way. Climbing: under 0.69 x budget; where the loop's shortest interval (the display's period, or 1000 / targetFps)
 // is not below 0.69 x budget, the interval cannot show room (vsync: 16.7 ms on a 60 Hz screen however light the
-// frame), so frames that fit (EMA within 3 % of that period and of the budget) climb as a probe, kept or undone at the
-// next check.
+// frame), so frames that fit (EMA within 3 % of that period and of the budget) climb as a probe, kept at the next
+// check only if they still fit, else undone and held for 60 s first (New York at 3440 x 1440 kept probes that sat
+// between the period and 1.11 x budget, and its ladder stepped 5-7 times a minute).
 // Internal scale first (`renderScales`, e.g. the desktop tier's [1, 0.87, 0.75], with `onRenderScale` set, e.g.
 // `engine.onRenderScale = (s) => postfx.set('renderScale', s)`, TAA's temporal upscaling): the ladder is then every
 // scale at the full ratio, then the ratio's steps at the lowest scale; a step down takes the next scale before any
@@ -116,6 +127,21 @@ import { loadJobsSettled } from './LoadJobs.js';
 
 const noop = () => {};
 const now = () => performance.now();
+/** 'auto' frame rate's rule (header "Frame rate"): seconds ignored after start, window seconds, a late tick (x the
+ * refresh period), the share of late ticks that makes a window bad, bad windows in a row that drop to 30. */
+export const AUTO_FPS = { warm: 5, window: 5, late: 1.2, share: 0.05, windows: 2 };
+const FPS_KEY = 'vibe.fps.auto';
+/** Seconds between ticks under a cap of `fps` on a `hz` display (the pacing rule, header): whole refresh periods. */
+export const tickPeriod = (hz, fps) => (hz > 0 ? Math.max(1, Math.ceil((1 / fps - 0.001) * hz - 1e-6)) / hz : 1 / fps);
+// sessionStorage get (one argument) / set; null without it (Node, a blocked storage)
+function sessionValue(k, v) {
+  try {
+    if (typeof sessionStorage === 'undefined') return null;
+    if (v === undefined) return sessionStorage.getItem(k);
+    sessionStorage.setItem(k, v);
+  } catch { /* blocked */ }
+  return null;
+}
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** One rendering opportunity (rAF, then a task after it), or 100 ms where rAF does not run (a hidden tab). */
 const nextPaint = () => new Promise((r) => {
@@ -147,6 +173,8 @@ export class Engine {
    * @param {number} [o.targetFps=0]  cap on ticks per second, 0 = every rAF callback (live: engine.targetFps = 60;
    *   see header). At or below fixedHz / maxSubsteps (30 by default) a tick needs every substep and jitter makes the
    *   simulation drop time (slow motion): raise maxSubsteps for caps that low.
+   * @param {'auto'|60|30|0} [o.frameRate]  frame-rate mode (header "Frame rate"; sets targetFps and maxSubsteps):
+   *   60, 30, 'auto' (60, dropping to 30 for the browser session when 60 cannot hold) or 0 (uncapped, the default)
    * @param {boolean} [o.adaptiveResolution=true]  scale the internal scale / pixel ratio to hold the frame budget (see header)
    * @param {number} [o.maxPixelRatio=2]
    * @param {number[]} [o.renderScales=[]]  internal scales adaptive resolution steps through first, from 1 down, when
@@ -198,6 +226,13 @@ export class Engine {
     this.pixelRatio = this.maxPR; this._resetAdaptive();
     /** Cap on ticks per second, 0 = every rAF callback (default). Live: read on every callback. */
     this.targetFps = o.targetFps > 0 ? +o.targetFps : 0;
+    this._subBase = this.maxSubsteps; // maxSubsteps outside a 30 cap (setFrameRate)
+    /** Frame-rate mode (header "Frame rate"): 'auto', 60, 30 or 0 (uncapped). Set with setFrameRate(). */
+    this.frameRate = 0;
+    /** Unscaled clock seconds when 'auto' dropped to 30 this page load, else 0 (a drop remembered from earlier: -1). */
+    this.frameRateDroppedAt = 0;
+    this._fpsJudge = null;
+    if (o.frameRate !== undefined) this.setFrameRate(o.frameRate);
     /** Display refresh rate (Hz) estimated from rAF timestamps; 0 until known. */
     this.refreshRate = 0;
     this._rafT = 0; this._rafMs = 0; this._rafN = 0; this._rafLong = 0; this._calib = 0; // refresh estimator (_frame)
@@ -283,6 +318,48 @@ export class Engine {
     this.renderer.setSize(width, height);
     this.onResize(width, height, pr);
   }
+  /**
+   * Frame-rate mode (header "Frame rate"): 60 or 30 (a cap: targetFps, and at 30 the substeps a 33 ms tick needs),
+   * 'auto' (60 until the game cannot hold it, then 30 for the rest of the browser session) or 0 (uncapped).
+   * @param {'auto'|60|30|0|string} mode
+   */
+  setFrameRate(mode) {
+    const m = mode === 'auto' ? 'auto' : +mode === 60 ? 60 : +mode === 30 ? 30 : 0;
+    this.frameRate = m;
+    const dropped = m === 'auto' && sessionValue(FPS_KEY) === '30';
+    this.frameRateDroppedAt = dropped ? -1 : 0;
+    this._fpsJudge = m === 'auto' && !dropped ? { age: 0, t: 0, n: 0, late: 0, bad: 0 } : null;
+    this._capFps(m === 'auto' ? (dropped ? 30 : 60) : m);
+  }
+
+  // targetFps, and substeps for two fixed steps' slack over a tick at that rate (30: 8 at 120 Hz, so jitter never
+  // drops simulation time)
+  _capFps(fps) {
+    this.targetFps = fps;
+    this.maxSubsteps = Math.max(this._subBase, fps > 0 ? Math.ceil(2 / (this.fixedDt * fps)) : 0);
+  }
+
+  // 'auto' (header "Frame rate"), once per tick with the wall dt (s): windows of AUTO_FPS.window s after the first
+  // AUTO_FPS.warm s, counted over the ticks with no lower resolution step to try; a window is bad when over
+  // AUTO_FPS.share of its ticks came AUTO_FPS.late x the period or later; AUTO_FPS.windows bad windows in a row drop to 30
+  _judgeFps(raw) {
+    const j = this._fpsJudge, A = AUTO_FPS;
+    if ((j.age += raw) < A.warm) return;
+    // only ticks with no lower step to try count (a window is AUTO_FPS.window s of them): on the ladder's lowest, or
+    // where it undid a step down and holds (fewer pixels bought no time; Miami at 3440 x 1440 sat at ~45 fps through
+    // the 30 s hold before this), or with adaptive resolution off. The late ticks of a climb that failed are the
+    // ladder's own doing (New York at 3440 x 1440 dropped to 30 on a 2 s probe inside a window that otherwise held 60)
+    const S = this.onRenderScale ? this.renderScales : [], pr = this.pixelRatio;
+    if (this.adaptive && !((!S.length || this.renderScale <= S[S.length - 1]) && pr <= 1) && !(this._prDownHold > 0 && pr * this.renderScale <= this._prFloor)) return;
+    j.t += raw; j.n++; if (raw > A.late * tickPeriod(this.refreshRate, 60)) j.late++;
+    if (j.t < A.window) return;
+    j.bad = j.late > A.share * j.n ? j.bad + 1 : 0; j.t = 0; j.n = 0; j.late = 0;
+    if (j.bad < A.windows) return;
+    this._fpsJudge = null; this.frameRateDroppedAt = this.clock.unscaledTime;
+    sessionValue(FPS_KEY, '30');
+    this._capFps(30); this._resetAdaptive(); // the ladder climbs back against the 33 ms budget
+  }
+
   /** The internal scale (adaptive resolution's, header): renderScale and onRenderScale(s). */
   setRenderScale(s) {
     this.renderScale = s;
@@ -333,10 +410,14 @@ export class Engine {
       out.compileMs = Math.round(now() - tc);
       if (lost()) return out;
     }
+    // the last frame at the scale below with every state on: compileAsync compiles a material as it is when it runs
+    // (after the dry frames, at s0), so a state's pass never had its upscaling variant (Miami's motion blur linked it
+    // in play, 52 ms, the first time the car passed 22 m/s after a step down)
+    const all = states.length ? () => { const u = states.map((f) => f()); return () => { for (let k = u.length - 1; k >= 0; k--) if (typeof u[k] === 'function') u[k](); }; } : undefined;
     for (let i = 0; i < frames; i++) {
       const u = i === frames - 1 && up !== undefined;
       if (u) this.setRenderScale(up);
-      try { this._warmFrame(systems); } catch (e) { if (lost()) return out; throw e; } finally { if (u) this.setRenderScale(s0); }
+      try { this._warmFrame(systems, u ? all : undefined); } catch (e) { if (lost()) return out; throw e; } finally { if (u) this.setRenderScale(s0); }
       out.frames++;
       await sleep(0);
       if (lost()) return out;
@@ -550,12 +631,13 @@ export class Engine {
     P.frameEnd(raw);
     if (this._profileAt && clock.unscaledTime >= this._profileAt) { this._profileAt = 0; console.table(P.snapshot()); }
     if (this.adaptive && raw < 0.2) this._adapt(raw);
+    if (this._fpsJudge && raw < 0.2) this._judgeFps(raw);
   }
 
   // adaptive resolution (header): the state, at start-up
   _resetAdaptive() {
     this._frameEMA = 1 / 60; this._prTimer = 0;
-    this._prDir = 0; this._prFrom = 0; this._sFrom = 1; this._prEma = 0; // the last step (-1 / +1), ratio, scale and EMA before it
+    this._prDir = 0; this._prFrom = 0; this._sFrom = 1; this._prEma = 0; this._prProbe = false; // the last step (-1 / +1), ratio, scale and EMA before it
     this._prDownHold = 0; this._prDownBack = 0; this._prFloor = 0; // no step down from ratio x scale <= floor while held (s)
     this._prUpHold = 0; this._prUpBack = 0; // no step up while held (s)
   }
@@ -573,8 +655,13 @@ export class Engine {
     const ema = this._frameEMA, pr = this.pixelRatio, dir = this._prDir;
     const S = this.onRenderScale ? this.renderScales : [], s = this.renderScale, i = S.indexOf(s), low = S.length - 1;
     this._prDir = 0;
-    // the last step first: a step down that did not make the frame faster, or a step up that put it over the budget,
-    // is undone and not tried again for 30 s, doubling while it keeps failing (up to 240 s)
+    // room to climb: under 0.69 x budget; where the loop's shortest interval (the display's period, or targetFps's) is
+    // not below that, the interval cannot show room, so frames that fit (within 3 % of it) climb as a probe
+    const period = Math.max(this.refreshRate > 0 ? 1 / this.refreshRate : 0, fps > 0 ? 1 / fps : 0);
+    const room = Math.min(budget * 1.03, Math.max(budget * 0.69, period * 1.03));
+    // the last step first: a step down that did not make the frame faster, or a step up that put it over the budget
+    // (a probe: that no longer fits), is undone and not tried again for 30 s (a probe: 60 s), doubling while it keeps
+    // failing (up to 240 s)
     if (dir < 0) {
       if (ema > this._prEma * 0.95) {
         this._prDownBack = Math.min(240, this._prDownBack * 2 || 30); this._prDownHold = this._prDownBack; this._prFloor = this._prFrom * this._sFrom;
@@ -582,16 +669,12 @@ export class Engine {
       }
       this._prDownBack = 0;
     } else if (dir > 0) {
-      if (ema > budget * 1.11) {
-        this._prUpBack = Math.min(240, this._prUpBack * 2 || 30); this._prUpHold = this._prUpBack;
+      if (ema > (this._prProbe ? room : budget * 1.11)) {
+        this._prUpBack = Math.min(240, this._prUpBack * 2 || (this._prProbe ? 60 : 30)); this._prUpHold = this._prUpBack;
         this._undo(); return;
       }
       this._prUpBack = 0;
     }
-    // room to climb: under 0.69 x budget; where the loop's shortest interval (the display's period, or targetFps's) is
-    // not below that, the interval cannot show room, so frames that fit (within 3 % of it) climb as a probe
-    const period = Math.max(this.refreshRate > 0 ? 1 / this.refreshRate : 0, fps > 0 ? 1 / fps : 0);
-    const room = Math.min(budget * 1.03, Math.max(budget * 0.69, period * 1.03));
     // the ladder (header): the scales at the full ratio (i < low: a scale step down), then the ratio at the lowest
     // scale; without scales (S empty, i -1) the ratio only
     const scaleDown = i >= 0 && i < low, scaleUp = i > 0 && pr >= this.maxPR;
@@ -599,7 +682,7 @@ export class Engine {
       this._prDir = -1; this._prFrom = pr; this._sFrom = s; this._prEma = ema;
       if (scaleDown) this.setRenderScale(S[i + 1]); else this.setPixelRatio(Math.max(1, pr - 0.25));
     } else if (ema < room && (scaleUp || pr < this.maxPR) && !(this._prUpHold > 0)) {
-      this._prDir = 1; this._prFrom = pr; this._sFrom = s; this._prEma = ema;
+      this._prDir = 1; this._prFrom = pr; this._sFrom = s; this._prEma = ema; this._prProbe = room > budget * 0.69;
       if (scaleUp) this.setRenderScale(S[i - 1]); else this.setPixelRatio(Math.min(this.maxPR, pr + 0.25));
     }
   }

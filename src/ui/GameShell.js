@@ -47,7 +47,7 @@ import { injectTheme, injectStyle } from './theme.js';
 import { LoadingScreen } from './LoadingScreen.js';
 import { buildTierRows, chooseTier, injectQualityStyle } from './QualityMenu.js';
 import { createSettings } from './Settings.js';
-import { ShellState, skipStartCard, isBenchRun } from './shellState.js';
+import { ShellState, skipStartCard, isBenchRun, forcedFrameRate } from './shellState.js';
 
 const CSS = `
 .ui-shell{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:16px;box-sizing:border-box;
@@ -78,6 +78,8 @@ const CSS = `
   border-top:1px solid rgba(255,255,255,.08);font-size:14px;font-weight:400}
 .ui-shell-row label{flex:0 0 auto}
 .ui-shell-row .val{min-width:3ch;text-align:right;color:var(--ui-mute);font-variant-numeric:tabular-nums;font-size:13px}
+.ui-shell-row select{font:inherit;font-size:13px;color:inherit;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);border-radius:8px;padding:4px 8px}
+.ui-shell button:focus-visible,.ui-shell select:focus-visible{outline:2px solid #fff;outline-offset:3px}
 .ui-shell-row input[type=range]{flex:1 1 auto;min-width:0;max-width:170px;accent-color:var(--ui-accent);height:28px;margin:0}
 .ui-shell-sw{position:relative;width:42px;height:24px;flex:0 0 auto;border-radius:999px;cursor:pointer;padding:0;
   border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.08);transition:background .2s}
@@ -199,7 +201,7 @@ export class GameShell {
    * @returns {this}
    */
   use(parts = {}) {
-    if (parts.engine) { this.engine = parts.engine; this._watchLoss(); }
+    if (parts.engine) { this.engine = parts.engine; this._watchLoss(); this._frameRate(); }
     if (parts.audio) { this.audio = parts.audio; this._applyVolume(); }
     if (parts.inputs) for (const i of parts.inputs) if (i && !this.inputs.includes(i)) this.inputs.push(i);
     if (parts.states) this.states = parts.states;
@@ -349,6 +351,24 @@ export class GameShell {
     this.settings.on(key, (v) => { input.value = String(v); val.textContent = fmt(+v); });
     row.append(input, val);
     return this;
+  }
+
+  // the pause card's "Frame rate" row (Auto / 60 / 30, saved as `fps`), for an engine whose tier set a mode
+  // (engine.frameRate): its default is the tier's, a player's choice applies live; ?fps= or an automated browser wins
+  // (shellState.forcedFrameRate)
+  _frameRate() {
+    const e = this.engine;
+    if (!e.frameRate || !this.rows || this._fpsSel) return;
+    this.settings.define('fps', String(e.frameRate));
+    const row = this._row('Frame rate'), sel = this._fpsSel = document.createElement('select');
+    sel.id = 'ui-shell-fps'; row.querySelector('label').htmlFor = sel.id;
+    for (const [v, t] of [['auto', 'Auto'], ['60', '60'], ['30', '30']]) sel.append(new Option(t, v));
+    sel.addEventListener('change', () => this.settings.set('fps', sel.value));
+    row.append(sel);
+    const forced = forcedFrameRate();
+    this.settings.on('fps', (v) => { sel.value = String(v); if (forced === null || this._fpsLive) e.setFrameRate(v); });
+    if (forced !== null) e.setFrameRate(forced);
+    this._fpsLive = true; // from now on a player's change applies, also over ?fps=
   }
 
   /** Remove every element and listener and give the inputs back (enabled). */

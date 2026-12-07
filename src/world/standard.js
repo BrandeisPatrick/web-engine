@@ -5,12 +5,13 @@
  * Roads by map class (a `_link` class not listed here uses LINK).
  * lane: lane width; solo: lane width when the road has one lane (ramps); lanes: [two-way, one-way] when the map
  * gives no count; shoulder: [left, right] of a one-way carriageway (both sides get the right figure when two-way);
- * park: parking lane each side; walk: sidewalk each side; oneway: figures that replace these on a one-way carriageway.
+ * park: parking lane each side; walk: sidewalk each side; oneway: figures that replace these on a one-way carriageway
+ * the map marks an expressway (`ex`).
  */
 export const ROAD = {
   motorway:      { lane: 3.7, lanes: [4, 3], shoulder: [1.2, 3.0], park: 0, walk: 0 },
   motorway_link: { lane: 3.7, solo: 4.6, lanes: [1, 1], shoulder: [1.2, 2.4], park: 0, walk: 0 },
-  trunk:         { lane: 3.6, lanes: [4, 2], shoulder: [0, 0], park: 0, walk: 3.4, oneway: { shoulder: [0.6, 2.4], walk: 0 } }, // one-way: an expressway
+  trunk:         { lane: 3.6, lanes: [4, 2], shoulder: [0, 0], park: 0, walk: 3.4, oneway: { shoulder: [0.6, 2.4], walk: 0 } }, // one-way and `ex` (map: expressway / motorroad): an expressway
   primary:       { lane: 3.5, lanes: [4, 2], shoulder: [0, 0], park: 0, walk: 3.4 },
   secondary:     { lane: 3.4, lanes: [2, 2], shoulder: [0, 0], park: 2.4, walk: 3.4 },
   tertiary:      { lane: 3.3, lanes: [2, 2], shoulder: [0, 0], park: 2.4, walk: 2.7 },
@@ -30,6 +31,13 @@ export const LINK = { lane: 3.4, solo: 4.3, lanes: [1, 1], shoulder: [0.6, 0.6],
 export const MIN_PAVED = 4.5, MIN_PAVED_TWO_WAY = 5.0;
 /** A map width wins over lanes x lane width when it gives at least this per lane and is under MAX_MAP_WIDTH. */
 export const MIN_MAP_LANE = 2.7, MAX_MAP_WIDTH = 60;
+/** Freeway-class map classes: they never lose lanes to a building (tools/fit-roads.mjs) and keep short covered runs. */
+export const FREEWAY = /^(motorway|trunk)(_link)?$/;
+/** Through roads: a building whose footprint crosses one's centre line stands over it (tools/fit-roads.mjs). */
+export const THROUGH = /^(motorway|trunk|primary|secondary|tertiary)(_link)?$/;
+/** Classes whose runs tagged covered, tunnel or below ground the bake keeps (`u: 1`) when short (COVERED_RUN m in all), met by a road under nothing at every end and not a lower deck: a road under a deck, a railway or a building, not a real tunnel. */
+export const UNDER_KEPT = /^((motorway|trunk|primary|secondary|tertiary)(_link)?|unclassified|residential)$/;
+export const COVERED_RUN = 300;
 /** Service kinds that are not roads (dropped by the bake). */
 export const NOT_A_ROAD = /^(parking_aisle|drive-through)$/;
 
@@ -70,9 +78,11 @@ export const CUT = { depth: BRIDGE.clear.road + BRIDGE.depth.other, margin: 1.5,
  * Buildings. floor: metres a floor (first eight floors of anything, and every floor of a home or hotel);
  * upper: metres a floor from the ninth up in a non-residential building; roof: roof edge added on top;
  * max: tallest building; sliver: an overlap with a road narrower than this pulls the wall back, a wider one
- * narrows or drops the road; edge: a building whose centre is within this of the map's box is kept whole.
+ * narrows or drops the road; edge: a building whose centre is within this of the map's box is kept whole; span: a
+ * building no taller than this reaching into a through road's lanes from a side is a structure over the street (an
+ * elevated station) and is raised over it, a taller one narrows the street.
  */
-export const BUILDING = { floor: 3.2, upper: 4.05, upperFrom: 8, roof: 1, max: 450, sliver: 1.5, edge: 30 };
+export const BUILDING = { floor: 3.2, upper: 4.05, upperFrom: 8, roof: 1, max: 450, sliver: 1.5, edge: 30, span: 30 };
 
 /**
  * Roadside (Roadside.js, docs/WORLD_STANDARD.md section 5): what stands beside a freeway and where. trunkJunction: a

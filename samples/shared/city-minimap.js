@@ -16,8 +16,9 @@ export const PALETTE = {
   rail: '#b48cff', car: 'rgba(235,240,248,.6)', frame: 'rgba(255,255,255,.28)', route: null,
 };
 // a road's width (m): from its lanes (a one-way carriageway's own), at most five, so a freeway's carriageways do not
-// swallow the map; service roads narrow; no lanes (a railway): the strokes alone. The casing is 5 m wider.
-const roadWidth = (lanes, cls) => (!lanes ? 0 : cls === 'service' ? 2.5 : 2.5 + 2 * Math.min(lanes, 5));
+// swallow the map; service roads and ramps (`_link`) narrow, so a freeway reads as one road with its ramps; no lanes
+// (a railway): the strokes alone. The casing is 5 m wider.
+const roadWidth = (lanes, cls) => (!lanes ? 0 : cls === 'service' || cls.endsWith('_link') ? 2.5 : 2.5 + 2 * Math.min(lanes, 5));
 
 const CSS = '.cm-wrap canvas{filter:drop-shadow(0 4px 12px rgba(0,0,0,.55))}';
 
