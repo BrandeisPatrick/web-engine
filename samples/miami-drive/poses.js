@@ -58,6 +58,8 @@ export function miamiBench(game) {
   return {
     poses,
     after(cam) {
+      const MB = world.plugins.find((p) => p.name === 'miamiBuildings'); // a pose shows every near tile at once (play: one per frame)
+      if (MB) { MB.l2PerUpdate = Infinity; MB.update(0, cam.position, atmo.darkness, world); MB.l2PerUpdate = 1; }
       if (roadside) roadside.update(cam, atmo.darkness, 0);
       if (nearPalms) nearPalms.update(cam, 0);
       game.hud.update(0, game); // the corner map and the speedo show the posed car

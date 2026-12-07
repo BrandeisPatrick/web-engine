@@ -58,7 +58,7 @@ export const BOOT_MARKER_MAX_AGE = 600;
 export const QUALITY_TIERS = {
   desktop: {
     label: 'Mac / desktop', blurb: 'Full lighting: reflections, light shafts, soft shadows, every street lamp lit.',
-    engine: { maxPixelRatio: 2, adaptiveResolution: true, renderScales: [1, 0.87, 0.75] }, // scales: TAA upscaling (Engine)
+    engine: { maxPixelRatio: 2, adaptiveResolution: true, renderScales: [1, 0.87, 0.75], frameRate: 'auto' }, // scales: TAA upscaling; frameRate: 60, or 30 when it cannot hold (Engine)
     shadows: { cascades: 3, kernel: 'pcss', nearMapSize: 2048, skipUnlit: true },
     postfx: { gbuffer: true, aa: 'taa', ssr: true, volumetric: true, motionBlur: 0 },
     passes: { ao: true, bloom: true },
@@ -69,7 +69,7 @@ export const QUALITY_TIERS = {
   },
   mobile: {
     label: 'Phone / tablet', blurb: 'Lighter: fewer lit lamps, simpler shadows, no screen-space reflections. Saves battery.',
-    engine: { maxPixelRatio: 1.5, adaptiveResolution: true },
+    engine: { maxPixelRatio: 1.5, adaptiveResolution: true, frameRate: 30 }, // a phone game's 30 (Engine "Frame rate")
     shadows: { cascades: 1, kernel: 'fast', singleMapSize: 1024, skipUnlit: true },
     postfx: { gbuffer: false, aa: 'fxaa', ssr: false, volumetric: false, motionBlur: 0 },
     passes: { ao: false, bloom: true },

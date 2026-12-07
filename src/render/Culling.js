@@ -176,7 +176,7 @@ export class OcclusionCuller {
     const t0 = performance.now(), V = cam.matrixWorldInverse.elements, P = cam.projectionMatrix.elements, M = cam.matrixWorld.elements;
     const cols = this.cols, rows = Math.max(1, Math.round(cols * P[0] / P[5])), n = cols * rows;
     if (this._occ.length !== n) this._occ = new Float32Array(n);
-    const occ = this._occ.fill(Infinity), near = cam.near, cx = M[12], cz = M[14], r2 = this.range * this.range;
+    const occ = this._occ.fill(Infinity), cx = M[12], cz = M[14], r2 = this.range * this.range;
     const k2 = (P[0] * cols * 0.5) ** 2; // tiles per metre at 1 m depth, squared
     this._rows = rows; this._memo.clear();
     let walls = 0, meshes = 0;
@@ -195,7 +195,7 @@ export class OcclusionCuller {
         const d2 = ex * ex + ez * ez, m = Math.min(nx * nx + nz * nz, (y1 - y0) * (y1 - y0)) * k2;
         if (d2 > r2 || m < d2) continue; // too far, or its shorter side spans under about a tile: skipped (culls less, safe)
         walls++;
-        this._wall(V, P, near, cols, rows, occ, x0, z0, x1, z1, y0, y1, nx, nz);
+        this._wall(V, P, cam, cols, rows, occ, w, i); // the wall by index: doubles passed as arguments are boxed (garbage)
       }
     }
     const s = this.stats;
@@ -205,14 +205,15 @@ export class OcclusionCuller {
   // one wall: clip to the near plane, then per tile row the x range the polygon covers over the whole row, and per
   // tile the farthest depth of the wall's plane over the tile (1 / depth is affine on the screen: its minimum is at a
   // corner)
-  _wall(V, P, near, cols, rows, occ, x0, z0, x1, z1, y0, y1, nx, nz) {
+  _wall(V, P, cam, cols, rows, occ, w, i0) {
+    const x0 = w[i0], z0 = w[i0 + 1], x1 = w[i0 + 2], z1 = w[i0 + 3], y0 = w[i0 + 4], y1 = w[i0 + 5], nx = z1 - z0, nz = x0 - x1;
     const p = this._poly;
     let k = 0;
     for (let c = 0; c < 4; c++) {
       const x = c === 0 || c === 3 ? x0 : x1, z = c === 0 || c === 3 ? z0 : z1, y = c < 2 ? y0 : y1;
       p[k++] = V[0] * x + V[4] * y + V[8] * z + V[12]; p[k++] = V[1] * x + V[5] * y + V[9] * z + V[13]; p[k++] = V[2] * x + V[6] * y + V[10] * z + V[14];
     }
-    const m = clipNear(p, 4, this._tmp, -near);
+    const m = clipNear(p, 4, this._tmp, cam);
     if (m < 3) return;
     const q = this._tmp; // clipped polygon (view space) -> tile coordinates in place
     let minY = Infinity, maxY = -Infinity, minX = Infinity, maxX = -Infinity;
@@ -305,8 +306,9 @@ function boundsOf(obj) {
   if (!g.boundingBox) g.computeBoundingBox();
   return g.boundingBox.isEmpty() ? null : g.boundingBox;
 }
-// Sutherland-Hodgman against the plane z = zc, keeping z <= zc (in front of the near plane): n xyz triples in -> out
-function clipNear(src, n, out, zc) {
+// Sutherland-Hodgman against the plane z = -cam.near, keeping z <= that (in front of the near plane): n xyz triples in -> out
+function clipNear(src, n, out, cam) {
+  const zc = -cam.near;
   let m = 0;
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n, az = src[i * 3 + 2], bz = src[j * 3 + 2], ain = az <= zc, bin = bz <= zc;

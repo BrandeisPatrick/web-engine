@@ -145,6 +145,13 @@ unchanged).
 - `Clock` (`core/Clock.js`, `engine.clock`): `timeScale`, `paused`, `step(n)` (n fixed steps while paused),
   `time` / `unscaledTime` / `frame`. `Engine.tick` scales the frame dt for every system and the fixed accumulator;
   the profiler, overlay and adaptive resolution keep the wall dt. `engine.clock.pause()` keeps rendering.
+- Frame rate (`Engine`, `frameRate` option or `engine.setFrameRate('auto' | 60 | 30 | 0)`), as a console game offers
+  it: 60 or 30 caps the tick rate (`targetFps`; at 30 `maxSubsteps` is raised so the simulation keeps real time);
+  'auto' runs 60 and drops to 30 for the browser session when, after the first 5 s, two 5 s windows in a row have
+  over 5 % of ticks 1.2 x the period late with adaptive resolution on its lowest step (`AUTO_FPS`); 0 is uncapped.
+  The tiers set desktop 'auto', mobile 30. A `GameShell` adds a "Frame rate" row (Auto / 60 / 30, saved, live) for
+  an engine with a mode; `?fps=auto|60|30|0` overrides it, and an automated browser (`navigator.webdriver`) runs
+  uncapped unless `?fps=` says otherwise, so every measuring script measures as before.
 - `Entity` / `EntitySystem` (`core/Entity.js`): a thin component layer over `Object3D` — `entity.addComponent(c)`,
   components with `onAttach / onDetach / fixedUpdate(dt) / update(dt, alpha) / lateUpdate(dt, alpha)`, one
   `EntitySystem` registered with `engine.addSystem`, dense per-phase arrays (no per-frame `if (c.update)` probing),
@@ -191,6 +198,7 @@ What each tier sets (`QUALITY_TIERS` in `src/core/Quality.js`; `test/docs.mjs` f
 | `engine.maxPixelRatio` | `2` | `1.5` | device pixel ratio cap |
 | `engine.adaptiveResolution` | `true` | `true` | lowers the resolution when frames run long |
 | `engine.renderScales` | `[1, 0.87, 0.75]` | - | adaptive resolution lowers TAA's internal scale through these before the pixel ratio (with `engine.onRenderScale` set) |
+| `engine.frameRate` | `'auto'` | `30` | frame-rate mode: 60, or 30 for the session when 60 cannot hold; a phone's steady 30 (the pause card's "Frame rate" row overrides it) |
 | `shadows.cascades` | `3` | `1` | sun shadow cascades |
 | `shadows.kernel` | `'pcss'` | `'fast'` | shadow filter: 'pcss' soft, contact-hardening; 'fast' hardware PCF taps, cheaper |
 | `shadows.nearMapSize` | `2048` | - | near cascade map (px) |

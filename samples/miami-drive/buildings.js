@@ -69,7 +69,7 @@ export function miamiBuildingsPlugin(o = {}) {
   const RANGE = { view: MOB ? 560 : 1150, near: MOB ? 150 : 185, l1: MOB ? 100 : 160, l2: MOB ? 0 : 70, hyst: 12 };
   const T0 = 240, T1 = 120; // tile sizes: L0, L1 / L2
   const P = {
-    name: 'miamiBuildings', lite: MOB || /[?&]bldlite=1/.test((globalThis.location && globalThis.location.search) || ''), list: [], group: new THREE.Group(), stats: {}, tiles0: [], tiles1: [], frame: 0, mats: null,
+    name: 'miamiBuildings', lite: MOB || /[?&]bldlite=1/.test((globalThis.location && globalThis.location.search) || ''), list: [], group: new THREE.Group(), stats: {}, tiles0: [], tiles1: [], frame: 0, mats: null, l2PerUpdate: 1,
     beforeBuildings(ctx) {
       const { data, world } = ctx;
       const BO = world._buildingOpts();
@@ -233,7 +233,7 @@ export function miamiBuildingsPlugin(o = {}) {
           t.mesh.visible = on;
         }
         if (RANGE.l2 > 0) {
-          if (!t.near && d < RANGE.l2 && built < 3) {
+          if (!t.near && d < RANGE.l2 && built < P.l2PerUpdate) { // one 13-20 ms build per frame (two in one frame: a hitch)
             const b2 = new GeoBuf(4096), nul = new NullBuf();
             for (const B of t.list) buildOne(P, B, [nul, nul, b2]);
             t.near = finish(b2, P.mats, 'buildings-miami-l2', false);
