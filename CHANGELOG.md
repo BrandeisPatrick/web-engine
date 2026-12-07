@@ -4,15 +4,19 @@
 - The road reads as worn from the driver's seat, and a downtown freeway has traffic on it. Seen at 1.2 m in a lane,
   the earlier detail pass (sealed cracks, paving joints, rumble strips, markers) is mostly too fine to read at speed;
   what read were the patches, the tyre tracks on asphalt and the concrete's sawn joints, and the concrete freeway was
-  otherwise clean from edge to edge. Added on the detail tier (`roads.detail`; the phone tier draws what it drew):
-  on freeway lanes, wear that comes and goes along the lane, a paler crown between the tracks and a blotchy oil-drip
-  stripe down the middle; on every lane, tyre rubber in the last 25 m before a stop line (street lanes between
-  junctions skip the branch, so New York's streets pay nothing for it); on concrete a wider
-  spread of slab tone, the odd replaced slab (paler, clean), transverse joints overbanded with tar in stretches and
-  tining grooves as relief within a few metres; on freeways, lane paint worn per dash and in blotches
-  where tyres cross it, a band of road dust along the edges, darkest in a soft contact band at the barrier or wall,
-  and roughness in patches about 10 m long, so the low sun's streak breaks up (on streets those three cost New York
-  0.07-0.1 ms a view, so streets get only the rubber). Every term is band-limited by its
+  otherwise clean from edge to edge. Added as an option, `wear` (`createRoadMaterial(..., { wear })`, the define
+  `ROAD_WEAR`, detail tier only; off, it compiles to nothing): a city sets `roads: { wear: true }` in its world
+  options and the city kit puts the define on MapWorld's road material on the desktop tier. Atlanta and Chicago have
+  it; New York, Miami and every phone tier compile none of it (it cost them 0.07-0.14 ms a view). It draws wheel
+  paths that come and go along the lane, a paler crown between them and a blotchy oil-drip stripe down the middle
+  (milder on streets), tyre rubber in the last 25 m before a stop line, a tar-sealed paving seam beside a street's
+  lane line in stretches; on concrete a wider spread of slab tone, the odd replaced slab (paler, clean), transverse
+  joints overbanded with tar in stretches and tining grooves as relief within a few metres; lane paint worn per dash
+  and in blotches where tyres cross it; a band of road dust along freeway edges and past a street's gutter pan,
+  darkest in a soft contact band at the barrier, wall or kerb; and roughness in patches about 10 m long, so the low
+  sun's streak breaks up. With it, a city without asphalt photos (Chicago) has the procedural
+  canvas's repair rectangles flattened: tiled every 8 m and tripled in brightness by Chicago's road colour, they stood
+  in every lane as hard pale boxes. Every term is band-limited by its
   pixel footprint (`node test/browser/flicker.mjs` passes). Traffic: the respawns never ran in Atlanta, Chicago and
   New York. Nothing gave `Traffic` a camera, so the simulation had no view frustum and counted every point within
   340 m as in view, which with those cities' 250-270 m spawn radius was every candidate; the fleet stayed where it

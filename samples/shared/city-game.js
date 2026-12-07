@@ -211,6 +211,9 @@ async function boot(game, tag) {
     if (!e.key) throw e;
     console.warn(`${tag} an asset failed to load`, e);
   }
+  // the driver's-seat road wear (RoadMaterial `wear`; MapWorld does not pass it, so the define goes on its road material
+  // before the first frame): a city's `roads.wear`, desktop detail tier only, so the others compile none of it
+  if (look.roads && look.roads.wear && S.world.detail >= 1) { world.mat.road.defines.ROAD_WEAR = ''; world.mat.road.needsUpdate = true; }
   game.loadWorldMs = Math.round(performance.now() - t0);
   shell.setProgress(0.97, 'Dressing the streets…');
   await nextFrame();

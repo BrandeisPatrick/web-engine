@@ -32,6 +32,7 @@ export function chicagoWorld({ camera, S, params }) {
     // the Loop: older masonry (the commercial-style blocks, terracotta) beside steel and glass, no Victorian rows;
     // shop fronts on most street-facing ground floors
     buildings: { style: { oldProb: () => 0.5, victorianProb: () => 0.01, storeProb: { prewar: 0.85, other: 0.7, curtain: 0.6 } } },
+    roads: { wear: true }, // worn roads (the city kit applies it on the desktop tier)
   };
 }
 
