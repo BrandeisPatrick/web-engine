@@ -18,6 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { runCli } from './cli.mjs';
 import { fitRoads } from './fit-roads.mjs';
+import { COVERED_RUN, UNDER_KEPT } from '../src/world/standard.js';
 
 /** CLI flags / bakeMap options (defaults: the Roadster San Francisco bake). */
 export const SPEC = {
@@ -36,7 +37,7 @@ export const SPEC = {
 
 // configuration (set by configure() from the options; read by the functions below at call time)
 let ROOT, OUT, CACHE, REFRESH, CENTER, SIZE, OUTER, BRIDGE_EXT, UA, COS0, CITY, CITY_BB, OH, OUTER_BB, BRIDGE_BB;
-function configure(o = {}) {
+export function configure(o = {}) {
   const d = (k) => (o[k] !== undefined ? o[k] : SPEC[k.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase())].def);
   ROOT = process.cwd();
   OUT = path.resolve(d('out')); CACHE = path.resolve(d('cache')); REFRESH = !!d('refresh');
@@ -71,11 +72,13 @@ function bboxFor(minX, minZ, maxX, maxZ) { // returns overpass (s,w,n,e)
   return [unprojLat(maxZ), unprojLon(minX), unprojLat(minZ), unprojLon(maxX)].map((v) => +v.toFixed(6));
 }
 const bbStr = (b) => b.join(',');
+/** The Overpass job for every road in the city's box: [name, query]. */
+export const roadsJob = () => ['roads', `(way["highway"](${bbStr(CITY_BB)}););out body geom;`];
 
 // ---------------------------------------------------------------- fetching
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function overpass(name, body, { maxRounds = 7 } = {}) {
+export async function overpass(name, body, { maxRounds = 7 } = {}) {
   let qh = 0; for (let i = 0; i < body.length; i++) qh = (Math.imul(qh, 31) + body.charCodeAt(i)) | 0;
   const cacheFile = path.join(CACHE, `${name}_${(qh >>> 0).toString(36)}.json`);
   if (!REFRESH && fs.existsSync(cacheFile)) {
@@ -487,6 +490,145 @@ function joinOpenChains(segs) {
 
 // ---------------------------------------------------------------- main
 /** Bake city.json. opts: SPEC keys in camelCase (lat, lon, size, box, outer, bridgeExt, out, cache, ua, refresh, dryRun). */
+// ---------------------------------------------------------------- roads
+const isUnder = (t) => isYes(t.tunnel) || isYes(t.covered) || parseFloat(t.layer) < 0 || t.indoor === 'yes' || (t.level && parseFloat(t.level) < 0);
+const wayLength = (w) => {
+  const p = w.geometry.map((g) => proj(g.lat, g.lon));
+  return p.reduce((L, q, i) => (i ? L + Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]) : 0), 0);
+};
+
+/**
+ * Ids of the through-road ways (UNDER_KEPT classes) under something (covered, tunnel, below ground) that are kept as
+ * ground road. From each such way a run grows through its ends into the other such ways that meet there, until every
+ * end of the run meets a road that is under nothing; the run is kept
+ * when it is at most COVERED_RUN long in all and is not the lower deck of a street (no road outside the run lies along
+ * its middle) nor of a bridge (layer above 0). A road under a deck, a railway or a building, not a real tunnel nor a
+ * lower street level; a run that leaves the city's box is not judged and stays out.
+ */
+function coveredRuns(ways) {
+  const surface = new Set(), cand = [], at = new Map(), kept = new Set(), lines = [];
+  for (const w of ways) {
+    if (!w.nodes || !DRIVABLE.has(w.tags.highway)) continue;
+    if (!isUnder(w.tags)) { for (const id of w.nodes) surface.add(id); lines.push(w.geometry.map((g) => proj(g.lat, g.lon))); continue; }
+    if (!UNDER_KEPT.test(w.tags.highway) || parseFloat(w.tags.layer) > 0) continue;
+    cand.push(w);
+    for (const id of w.nodes) { if (!at.has(id)) at.set(id, []); at.get(id).push(w); }
+  }
+  for (const w0 of cand) {
+    const run = [w0];
+    let L = 0, ok = true;
+    for (let i = 0; i < run.length && ok; i++) {
+      const w = run[i];
+      if ((L += wayLength(w)) > COVERED_RUN) ok = false;
+      for (const id of [w.nodes[0], w.nodes[w.nodes.length - 1]]) {
+        if (!ok || surface.has(id)) continue;
+        const next = at.get(id).filter((v) => v !== w);
+        if (!next.length) ok = false; // a dead end under the deck, or the box's edge
+        for (const v of next) if (!run.includes(v)) run.push(v);
+      }
+    }
+    if (ok && !run.some((w) => stacked(w, lines))) for (const w of run) kept.add(w.id);
+  }
+  return kept;
+}
+
+/** Is way w the lower deck of a street: does a road (polylines `lines`) lie along most of it, 15 m clear of its ends? */
+function stacked(w, lines) {
+  const p = w.geometry.map((g) => proj(g.lat, g.lon)), L = p.reduce((s, q, i) => (i ? s + Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]) : 0), 0);
+  let n = 0, on = 0;
+  for (let i = 1, s0 = 0; i < p.length; i++) {
+    const a = p[i - 1], b = p[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    for (let s = Math.max(0, 15 - s0); s < l && s0 + s < L - 15; s += 5) {
+      const x = a[0] + ((b[0] - a[0]) * s) / l, z = a[1] + ((b[1] - a[1]) * s) / l, ux = (b[0] - a[0]) / l, uz = (b[1] - a[1]) / l;
+      n++;
+      if (lines.some((m) => m.some((c, j) => {
+        if (!j) return false;
+        const d = m[j - 1], ex = c[0] - d[0], ez = c[1] - d[1], el = Math.hypot(ex, ez);
+        if (!el || Math.abs(ex * ux + ez * uz) < 0.94 * el) return false;
+        const t = Math.max(0, Math.min(1, ((x - d[0]) * ex + (z - d[1]) * ez) / (el * el)));
+        return Math.hypot(d[0] + ex * t - x, d[1] + ez * t - z) < 5;
+      }))) on++;
+    }
+    s0 += l;
+  }
+  return n > 0 && on > n / 2;
+}
+
+/** The road ways of Overpass `elements` into out.roads (pedestrian areas into out.plazas); configure() first. */
+export function bakeRoads(elements, out) {
+  const roadWays = elements.filter((e) => e.type === 'way' && e.tags && e.tags.highway && e.geometry && e.geometry.length >= 2);
+  const kept = coveredRuns(roadWays), under = (w) => isUnder(w.tags) && !kept.has(w.id);
+  const deg = new Map(), anyNonBridge = new Set();
+  for (const w of roadWays) {
+    const t = w.tags, tunnel = under(w);
+    if (!tunnel && !isYes(t.bridge) && w.nodes) for (const id of w.nodes) anyNonBridge.add(id);
+    if (!MAJOR.has(t.highway) || tunnel || !w.nodes) continue;
+    const n = w.nodes, closed = n[0] === n[n.length - 1];
+    n.forEach((id, i) => {
+      const end = !closed && (i === 0 || i === n.length - 1);
+      if (closed && i === n.length - 1) return;
+      deg.set(id, (deg.get(id) || 0) + (end ? 1 : 2));
+    });
+  }
+  let roadCount = 0;
+  const seenWay = new Set();
+  for (const w of roadWays) {
+    if (seenWay.has(w.id)) continue; seenWay.add(w.id);
+    const t = w.tags; const cls = t.highway;
+    if (t.area === 'yes' || (cls === 'pedestrian' && w.nodes && w.nodes[0] === w.nodes[w.nodes.length - 1] && t.area !== 'no')) {
+      if (cls === 'pedestrian' || cls === 'footway') {
+        for (const poly of elementPolygons(w)) { const r = cleanRing(poly.outer, 0.3, 20); if (r) out.plazas.push({ p: r }); }
+      }
+      continue;
+    }
+    if (!DRIVABLE.has(cls) && !MINOR_KEEP.has(cls)) continue;
+    if (t.footway === 'sidewalk' || t.footway === 'crossing' || t.cycleway === 'crossing' || t.path === 'sidewalk') continue;
+    if (under(w)) continue;
+    const bridge = isYes(t.bridge) ? 1 : 0;
+    if (bridge && !DRIVABLE.has(cls)) continue; // skybridges / footbridges are skipped
+    let pts = w.geometry.map((g) => proj(g.lat, g.lon));
+    let flags = (w.nodes || []).map((id) => ((deg.get(id) || 0) >= 3 ? 1 : 0));
+    if (flags.length !== pts.length) flags = pts.map(() => 0);
+    let grounded = [0, 0];
+    if (bridge && w.nodes) grounded = [anyNonBridge.has(w.nodes[0]) ? 1 : 0, anyNonBridge.has(w.nodes[w.nodes.length - 1]) ? 1 : 0];
+    let oneway = isYes(t.oneway) && t.oneway !== '-1' ? 1 : 0;
+    if (t.oneway === '-1' || t.oneway === 'reverse') { pts.reverse(); flags.reverse(); grounded.reverse(); oneway = 1; }
+    if ((cls === 'motorway' || cls === 'motorway_link' || t.junction === 'roundabout') && t.oneway !== 'no') oneway = 1;
+    let lanes = parseInt(t.lanes, 10); if (!(lanes > 0)) lanes = 0; lanes = Math.min(lanes, 10);
+    let width = parseLen(t.width); if (!(width > 1)) width = 0;
+    const layer = parseInt(t.layer, 10) || 0;
+    const isExt = !w.geometry.some((g) => { const [x, z] = proj(g.lat, g.lon); return inRect(x, z, CITY); });
+    const rect = isExt || (bridge && /^motorway/.test(cls)) ? { minX: -OH, maxX: OH, minZ: -OH, maxZ: OH } : CITY;
+    const pieces = clipPolyline(pts, flags, rect);
+    for (const pc of pieces) {
+      const keep = new Set(); pc.flags.forEach((f, i) => { if (f) keep.add(i); });
+      const idx = dpSimplify(pc.pts, 0.35, keep);
+      const p = idx.map((i) => [r1(pc.pts[i][0]), r1(pc.pts[i][1])]);
+      const fl = idx.map((i) => pc.flags[i]);
+      // drop duplicate consecutive points
+      const P = [], F = [];
+      p.forEach((q, i) => { if (!P.length || Math.hypot(q[0] - P[P.length - 1][0], q[1] - P[P.length - 1][1]) > 0.05) { P.push(q); F.push(fl[i]); } else if (fl[i]) F[F.length - 1] = 1; });
+      if (P.length < 2) continue;
+      let len = 0; for (let i = 1; i < P.length; i++) len += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]);
+      if (len < 2) continue;
+      const o = { p: P, c: cls };
+      if (lanes) o.l = lanes;
+      if (oneway) o.o = 1;
+      if (width) o.w = r1(width);
+      if (bridge) { o.b = 1; o.g = [pc.startClipped || pc.i0 > 0 ? 0 : grounded[0], pc.endClipped || pc.i1 < pts.length - 1 ? 0 : grounded[1]]; }
+      if (layer > 0) o.ly = layer;
+      if (kept.has(w.id)) o.u = 1; // something stands over it
+      if (cls === 'trunk' && (isYes(t.expressway) || isYes(t.motorroad))) o.ex = 1; // an expressway, not a main street
+      if (t.name) o.n = t.name;
+      if (t.service) o.sv = t.service;
+      const x = []; F.forEach((f, i) => { if (f) x.push(i); });
+      if (x.length) o.x = x;
+      out.roads.push(o); roadCount++;
+    }
+  }
+  console.log(`  roads: ${roadCount} polylines (${out.roads.filter((r) => r.b).length} bridge pieces, ${out.roads.filter((r) => r.u).length} pieces under a deck, railway or building), ${out.plazas.length} pedestrian plazas`);
+}
+
 export async function bakeMap(opts = {}) {
   configure(opts);
   console.log(`Baking ${CITY.maxX - CITY.minX} x ${CITY.maxZ - CITY.minZ} m around ${CENTER.lat},${CENTER.lon}  bbox(s,w,n,e)=${bbStr(CITY_BB)}`);
@@ -495,7 +637,7 @@ export async function bakeMap(opts = {}) {
   const jobs = [
     ...pieces.map((bb, i) => [`buildings_${i}`, `(way["building"](${bbStr(bb)});relation["building"](${bbStr(bb)}););out body geom;`]),
     ['parts', `(way["building:part"](${bbStr(CITY_BB)});relation["building:part"](${bbStr(CITY_BB)}););out body geom;`],
-    ['roads', `(way["highway"](${bbStr(CITY_BB)}););out body geom;`],
+    roadsJob(),
     ...(BRIDGE_EXT.east > 0 || BRIDGE_EXT.north > 0 ? [['bridge_ext', `(way["highway"~"^motorway"]["bridge"](${bbStr(BRIDGE_BB)}););out body geom;`]] : []),
     ['points', `(node["highway"~"^(traffic_signals|street_lamp)$"](${bbStr(CITY_BB)});node["natural"="tree"](${bbStr(CITY_BB)}););out body;`],
     ['water', `(way["natural"="water"](${bbStr(CITY_BB)});relation["natural"="water"](${bbStr(CITY_BB)});way["man_made"~"^(pier|breakwater|groyne)$"](${bbStr(CITY_BB)});relation["man_made"="pier"](${bbStr(CITY_BB)}););out body geom;`],
@@ -613,76 +755,7 @@ export async function bakeMap(opts = {}) {
   for (const p of bParts) pushB(p, partParent.get(p) || null);
   console.log(`  buildings: ${bOutlines.length} outlines (${hasParts.size} replaced by parts), ${bParts.length} parts -> ${out.buildings.length}`);
 
-  // ---------- roads
-  const roadWays = elements.filter((e) => e.type === 'way' && e.tags && e.tags.highway && e.geometry && e.geometry.length >= 2);
-  const deg = new Map(), anyNonBridge = new Set();
-  for (const w of roadWays) {
-    const t = w.tags;
-    const tunnel = isYes(t.tunnel) || isYes(t.covered) || parseFloat(t.layer) < 0 || t.indoor === 'yes';
-    if (!tunnel && !isYes(t.bridge) && w.nodes) for (const id of w.nodes) anyNonBridge.add(id);
-    if (!MAJOR.has(t.highway) || tunnel || !w.nodes) continue;
-    const n = w.nodes, closed = n[0] === n[n.length - 1];
-    n.forEach((id, i) => {
-      const end = !closed && (i === 0 || i === n.length - 1);
-      if (closed && i === n.length - 1) return;
-      deg.set(id, (deg.get(id) || 0) + (end ? 1 : 2));
-    });
-  }
-  let roadCount = 0;
-  const seenWay = new Set();
-  for (const w of roadWays) {
-    if (seenWay.has(w.id)) continue; seenWay.add(w.id);
-    const t = w.tags; const cls = t.highway;
-    if (t.area === 'yes' || (cls === 'pedestrian' && w.nodes && w.nodes[0] === w.nodes[w.nodes.length - 1] && t.area !== 'no')) {
-      if (cls === 'pedestrian' || cls === 'footway') {
-        for (const poly of elementPolygons(w)) { const r = cleanRing(poly.outer, 0.3, 20); if (r) out.plazas.push({ p: r }); }
-      }
-      continue;
-    }
-    if (!DRIVABLE.has(cls) && !MINOR_KEEP.has(cls)) continue;
-    if (t.footway === 'sidewalk' || t.footway === 'crossing' || t.cycleway === 'crossing' || t.path === 'sidewalk') continue;
-    if (isYes(t.tunnel) || isYes(t.covered) || parseFloat(t.layer) < 0 || t.indoor === 'yes' || t.level && parseFloat(t.level) < 0) continue;
-    const bridge = isYes(t.bridge) ? 1 : 0;
-    if (bridge && !DRIVABLE.has(cls)) continue; // skybridges / footbridges are skipped
-    let pts = w.geometry.map((g) => proj(g.lat, g.lon));
-    let flags = (w.nodes || []).map((id) => ((deg.get(id) || 0) >= 3 ? 1 : 0));
-    if (flags.length !== pts.length) flags = pts.map(() => 0);
-    let grounded = [0, 0];
-    if (bridge && w.nodes) grounded = [anyNonBridge.has(w.nodes[0]) ? 1 : 0, anyNonBridge.has(w.nodes[w.nodes.length - 1]) ? 1 : 0];
-    let oneway = isYes(t.oneway) && t.oneway !== '-1' ? 1 : 0;
-    if (t.oneway === '-1' || t.oneway === 'reverse') { pts.reverse(); flags.reverse(); grounded.reverse(); oneway = 1; }
-    if ((cls === 'motorway' || cls === 'motorway_link' || t.junction === 'roundabout') && t.oneway !== 'no') oneway = 1;
-    let lanes = parseInt(t.lanes, 10); if (!(lanes > 0)) lanes = 0; lanes = Math.min(lanes, 10);
-    let width = parseLen(t.width); if (!(width > 1)) width = 0;
-    const layer = parseInt(t.layer, 10) || 0;
-    const isExt = !w.geometry.some((g) => { const [x, z] = proj(g.lat, g.lon); return inRect(x, z, CITY); });
-    const rect = isExt || (bridge && /^motorway/.test(cls)) ? { minX: -OH, maxX: OH, minZ: -OH, maxZ: OH } : CITY;
-    const pieces = clipPolyline(pts, flags, rect);
-    for (const pc of pieces) {
-      const keep = new Set(); pc.flags.forEach((f, i) => { if (f) keep.add(i); });
-      const idx = dpSimplify(pc.pts, 0.35, keep);
-      const p = idx.map((i) => [r1(pc.pts[i][0]), r1(pc.pts[i][1])]);
-      const fl = idx.map((i) => pc.flags[i]);
-      // drop duplicate consecutive points
-      const P = [], F = [];
-      p.forEach((q, i) => { if (!P.length || Math.hypot(q[0] - P[P.length - 1][0], q[1] - P[P.length - 1][1]) > 0.05) { P.push(q); F.push(fl[i]); } else if (fl[i]) F[F.length - 1] = 1; });
-      if (P.length < 2) continue;
-      let len = 0; for (let i = 1; i < P.length; i++) len += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]);
-      if (len < 2) continue;
-      const o = { p: P, c: cls };
-      if (lanes) o.l = lanes;
-      if (oneway) o.o = 1;
-      if (width) o.w = r1(width);
-      if (bridge) { o.b = 1; o.g = [pc.startClipped || pc.i0 > 0 ? 0 : grounded[0], pc.endClipped || pc.i1 < pts.length - 1 ? 0 : grounded[1]]; }
-      if (layer) o.ly = layer;
-      if (t.name) o.n = t.name;
-      if (t.service) o.sv = t.service;
-      const x = []; F.forEach((f, i) => { if (f) x.push(i); });
-      if (x.length) o.x = x;
-      out.roads.push(o); roadCount++;
-    }
-  }
-  console.log(`  roads: ${roadCount} polylines (${out.roads.filter((r) => r.b).length} bridge pieces), ${out.plazas.length} pedestrian plazas`);
+  bakeRoads(elements, out);
 
   // ---------- points
   for (const e of elements) {
