@@ -117,6 +117,14 @@ export function planCut(net) {
   const spans = net.buildingsIn.filter((b) => b && b.mh > 0 && Array.isArray(b.p) && b.p.length > 2);
   for (const R of F) R.cn.forEach((i) => { const n = N[i]; if (spans.some((b) => pointInPoly(n.x, n.z, b.p))) n.floor = n.top - D; });
   const n = N.length;
+  // two ramps that meet, where their pavings overlap (one joining the other at a shallow angle), are one floor: an edge
+  // between their samples, so neither runs deeper beside the other than the grade across allows
+  const meet = new Map(); // a node -> the ramps through it
+  for (const R of F) if (R.st.link) for (const i of R.cn) (meet.get(i) || meet.set(i, []).get(i)).push(R);
+  for (const W of meet.values()) for (const A of W) for (const B of W) if (A !== B) for (const i of A.cn) for (const j of B.cn) {
+    const d = Math.hypot(N[i].x - N[j].x, N[i].z - N[j].z);
+    if (i !== j && !N[i].main && !N[j].main && d < N[i].hw + N[j].hw && !N[i].adj.some(([k]) => k === j)) { N[i].adj.push([j, d]); N[j].adj.push([i, d]); }
+  }
   // edges at their way's grade: the main line BRIDGE.grade, a ramp CUT.rampGrade
   const gr = (i, j) => (N[i].main && N[j].main ? g : CUT.rampGrade);
   const relax = (h, fixed, sign = 1) => { // sign 1, min-plus: h[j] <= h[i] + gr L; sign -1: h[j] >= h[i] - gr L
@@ -187,7 +195,8 @@ function distance(src, nx, nz) {
  * between two lines running on nearly parallel (the outline widening by a metre or two) joined into one line; each
  * line moved out to the outermost raster point it covers (the cutting never narrows: a wall stands no nearer a paving
  * than the raster put it), near-parallel neighbours as far as each other, then in from any point that is not
- * free(x, z) (a street beside it stays off it); the lines meeting where they cross.
+ * free(x, z) (a street beside it stays off it; a lowered way's own paving is free, where a ramp climbs out to the
+ * ground); the lines meeting where they cross.
  */
 function straighten(P, tol, free) {
   const n = P.length, Q = P.concat([P[0]]);
@@ -251,7 +260,7 @@ export function cutSurface(net, plan) {
   const nx = Math.round((x1 - x0) / C) + 1, nz = Math.round((z1 - z0) / C) + 1, h = new Float32Array(nx * nz), best = new Float32Array(nx * nz).fill(Infinity);
   const paved = new Float32Array(nx * nz).fill(Infinity), hp = new Float32Array(nx * nz), pe = new Float32Array(nx * nz).fill(Infinity), he = new Float32Array(nx * nz);
   // the outline, 1 m cells: the paved width and CUT.margin of every lowered way where it runs below the ground
-  const mx = Math.round(x1 - x0), mz = Math.round(z1 - z0), A = new Uint8Array(mx * mz);
+  const mx = Math.round(x1 - x0), mz = Math.round(z1 - z0), A = new Uint8Array(mx * mz), V = new Uint8Array(mx * mz); // V: a lowered way's paving, down or not
   const each = (cx0, cz0, cx1, cz1, step, ox, oz, n1, n2, fn) => {
     for (let k = Math.max(0, Math.floor((cz0 - oz) / step)); k <= Math.min(n2 - 1, Math.ceil((cz1 - oz) / step)); k++)
       for (let i = Math.max(0, Math.floor((cx0 - ox) / step)); i <= Math.min(n1 - 1, Math.ceil((cx1 - ox) / step)); i++) fn(i, k);
@@ -283,6 +292,7 @@ export function cutSurface(net, plan) {
         const tt = Math.max(0, Math.min(1, t)), f = fa + (fb - fa) * tt;
         const lo = f - hw - (la + (lb - la) * tt) - m, hi = f + hw + (ra + (rb - ra) * tt) + m;
         if (u >= lo && u <= hi && ha + (hb - ha) * tt < top(x0 + i + 0.5, z0 + k + 0.5) - LOW) A[k * mx + i] = 1;
+        if (u >= lo + m && u <= hi - m) V[k * mx + i] = 1;
       });
     }
   }
@@ -345,7 +355,7 @@ export function cutSurface(net, plan) {
         loop.push(cur);
       }
       if (loop.length < 4) continue;
-      const ring = straighten(loop.map((v) => { const [i, k] = xy(v); return [x0 + i, z0 + k]; }), STRAIGHT, (x, z) => at(Math.floor(x - x0), Math.floor(z - z0)) || !(R && R.get(x, z) & block));
+      const ring = straighten(loop.map((v) => { const [i, k] = xy(v); return [x0 + i, z0 + k]; }), STRAIGHT, (x, z) => at(Math.floor(x - x0), Math.floor(z - z0)) || (x - x0 >= 0 && x - x0 < mx && V[Math.floor(z - z0) * mx + Math.floor(x - x0)]) || !(R && R.get(x, z) & block));
       if (ring.length >= 3) rings.push(ring);
     }
   }
