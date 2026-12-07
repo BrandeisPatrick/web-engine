@@ -7,7 +7,7 @@
   elsewhere, nothing under a deck, drains, streaks, grime, patches, vines and lights on the tall walls, all seeded from
   position. The cutting's saw-tooth outline is straightened into legs first. Deck and raised-building undersides over
   the cutting take its plain concrete, and a street's deck over the cutting at its ground height, which had no
-  structure and showed the sky from below, gets a slab; Roadside's guardrail stays off where a wall's barrier stands. Two draw calls,
+  structure and showed the sky from below, gets a slab and parapets (drawn, no collider); Roadside's guardrail stays off where a wall's barrier stands. Two draw calls,
   near and far levels (the near level built for the sections near the camera only), the far level casts no shadow;
   phones get the far level everywhere. `?nowalls` leaves it out.
 - World standard rule 0: the real map is the reference and the standard's logic decides what is built; where they

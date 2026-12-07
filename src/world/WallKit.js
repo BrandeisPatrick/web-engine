@@ -465,21 +465,25 @@ export function wallSite(net, cut, top, runs) {
     }
   }
   // a street's deck over the cutting at its ground height has no structure of its own (RoadNetwork builds a deck's slab
-  // only where it stands 0.25 m over the ground it was solved on, before the cut): its slab, edges and underside here
+  // only where it stands 0.25 m over the ground it was solved on, before the cut): its slab, underside and parapets here
+  // (drawn only: no collider)
   const quad = (Q, n) => { const o = concrete.pos.length / 3; for (const [x, y, z] of Q) { concrete.pos.push(x, y, z); concrete.nor.push(...n); concrete.col.push(0.42, 0.42, 0.42); } const [p, q, r] = Q, c = [(q[1] - p[1]) * (r[2] - p[2]) - (q[2] - p[2]) * (r[1] - p[1]), (q[2] - p[2]) * (r[0] - p[0]) - (q[0] - p[0]) * (r[2] - p[2]), (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])]; concrete.idx.push(...(c[0] * n[0] + c[1] * n[1] + c[2] * n[2] > 0 ? [o, o + 1, o + 2, o, o + 2, o + 3] : [o, o + 2, o + 1, o, o + 3, o + 2])); }; // wound to face n
   for (const R of net.roads) {
     if (!R.bridge || isFreeway(R.src) || !R.hs || !R.hg) continue;
-    const P = R.dpts || R.pts, hw = R.st.hw, d = BRIDGE.depth.other;
-    const side = (i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / l * hw, (b[0] - a[0]) / l * hw]; };
+    const P = R.dpts || R.pts, d = BRIDGE.depth.other, [bw, bh] = BRIDGE.barrier;
+    const off = (i, w) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / l * w, (b[0] - a[0]) / l * w]; };
     for (let i = 0; i + 1 < P.length; i++) {
       const mx = (P[i][0] + P[i + 1][0]) / 2, mz = (P[i][1] + P[i + 1][1]) / 2;
       if (R.hs[i] - R.hg[i] >= 0.25 || R.hs[i + 1] - R.hg[i + 1] >= 0.25 || !cut.inside(mx, mz) || R.hs[i] - cut.floorAt(mx, mz) < 2) continue;
-      const [ax, az] = side(i), [bx, bz] = side(i + 1), y0 = R.hs[i], y1 = R.hs[i + 1];
-      const L = [P[i][0] + ax, P[i][1] + az], L1 = [P[i + 1][0] + bx, P[i + 1][1] + bz], Q = [P[i][0] - ax, P[i][1] - az], Q1 = [P[i + 1][0] - bx, P[i + 1][1] - bz];
-      const n = Math.hypot(ax, az) || 1;
-      quad([[L[0], y0 - d, L[1]], [L1[0], y1 - d, L1[1]], [Q1[0], y1 - d, Q1[1]], [Q[0], y0 - d, Q[1]]], [0, -1, 0]);
-      quad([[L[0], y0 - d, L[1]], [L[0], y0 + 0.02, L[1]], [L1[0], y1 + 0.02, L1[1]], [L1[0], y1 - d, L1[1]]], [ax / n, 0, az / n]);
-      quad([[Q[0], y0 - d, Q[1]], [Q1[0], y1 - d, Q1[1]], [Q1[0], y1 + 0.02, Q1[1]], [Q[0], y0 + 0.02, Q[1]]], [-ax / n, 0, -az / n]);
+      const y0 = R.hs[i], y1 = R.hs[i + 1], at = (k, w, sg) => { const [x, z] = off(k, w); return [P[k][0] + sg * x, P[k][1] + sg * z]; };
+      const hw = R.st.hw, ow = hw + bw;
+      quad([[...at(i, ow, 1), y0 - d], [...at(i + 1, ow, 1), y1 - d], [...at(i + 1, ow, -1), y1 - d], [...at(i, ow, -1), y0 - d]].map(([x, z, y]) => [x, y, z]), [0, -1, 0]);
+      for (const sg of [1, -1]) { // the edge and the parapet on it (BRIDGE.barrier: outside the paved width)
+        const [nx, nz] = off(i, sg), o0 = at(i, ow, sg), o1 = at(i + 1, ow, sg), n0 = at(i, hw, sg), n1 = at(i + 1, hw, sg);
+        quad([[o0[0], y0 - d, o0[1]], [o0[0], y0 + bh, o0[1]], [o1[0], y1 + bh, o1[1]], [o1[0], y1 - d, o1[1]]], [nx, 0, nz]);
+        quad([[n0[0], y0 + 0.02, n0[1]], [n1[0], y1 + 0.02, n1[1]], [n1[0], y1 + bh, n1[1]], [n0[0], y0 + bh, n0[1]]], [-nx, 0, -nz]);
+        quad([[n0[0], y0 + bh, n0[1]], [n1[0], y1 + bh, n1[1]], [o1[0], y1 + bh, o1[1]], [o0[0], y0 + bh, o0[1]]], [0, 1, 0]);
+      }
     }
   }
   return {
