@@ -45,8 +45,8 @@ npm package.
 driving: `map-check.mjs` (`npm run map:check -- <city | city.json>`, every map gate that needs no browser),
 `map-vs-osm.mjs` (our map against the real roads), `draw-map.mjs`, `shots.mjs` (pictures at fixed camera poses),
 `pictures.mjs` (before/after), `drive.mjs` (scripted drives) and `perf-ab.mjs` (the bench at a base commit and the
-tip, alternated); their route and shot lists are in `checks/data/`. `road-overlaps.mjs` here is the road-overlap
-check. `team/` holds the scripts that let several agents share one machine (`gpu-run.sh`, `quiet.sh`, `cpu-run.sh`,
+tip, alternated); their route and shot lists are in `checks/data/`. `road-overlaps.mjs` (in `tools/`) is the road-overlap
+check. `team/` holds the scripts that let several agents share one machine (`gpu-run.sh`, `gpu-share.sh`, `quiet.sh`, `cpu-run.sh`,
 `wait-idle.sh`, `accept.sh`, `agent-usage.mjs`). Neither folder ships in the npm package. Every check, with its
 command, a clean result and where it came from: [docs/CHECKS.md](../docs/CHECKS.md); the order to extend a map in:
 [docs/MAP_GUIDE.md](../docs/MAP_GUIDE.md).

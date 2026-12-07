@@ -2,7 +2,7 @@
 // once (desktop tier, 1280 x 800, no traffic, every tile loaded) and for each shot puts the camera at `cam` looking at
 // `look`, both [x, height above the ground, z] in the bake frame (x east, z south; the map's coordinates, as
 // map-check and the drives print them), with `fov` (default 62) and `far` (4000); `top: true` turns the picture north
-// up for a view straight down. Shots are JSON: [{ "name", "cam": [x, y, z], "look": [x, y, z], "fov" }, ...]
+// up for a view straight down (from 1500 m or lower: above that the fog hides the city). Shots are JSON: [{ "name", "cam": [x, y, z], "look": [x, y, z], "fov" }, ...]
 // (tools/checks/data/<city>-shots.json). Writes <prefix>-<name>.png; --minimap also saves the whole corner-map canvas.
 // Compare two runs with pictures.mjs (diff, sheet).
 //   node tools/checks/shots.mjs <page | city> <shots.json> <out-prefix> [--query="&t=13"] [--minimap]

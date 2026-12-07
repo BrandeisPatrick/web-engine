@@ -22,10 +22,10 @@ system temp folder. Coordinates are the bake frame: metres from the map's centre
 | Does our map leave out a real road, narrow it, or build one that is not there? | `node tools/checks/map-vs-osm.mjs <city> [--png=out.png]` | only what is on purpose: Atlanta 486 m cut (its covered side streets and a few ramps), Chicago 323 m, New York and Miami 0 | 30 s first, 1 s cached; no | "Look at your map. You can use Google Maps." |
 | Do two road surfaces fight over the same ground (standard 1.7)? | `node --import ./test/helpers/dom-shim.mjs tools/road-overlaps.mjs <city.json> [--prepare=module:export] [--cut]` | 0 places in every city (Atlanta, Chicago, New York, Miami); `test/road-overlaps.mjs` in `npm test` fails on any | 6 to 11 s; no | "The asset is flashing irregularly." "Is there a way to quickly diagnose where?" |
 | What does our map look like here? | `node tools/checks/draw-map.mjs <city> <out.png> [--box=x0,z0,x1,z1]` | a picture to set beside the real map | 3 s; Chrome to save a PNG (`.svg` needs none) | "Look at your map" |
-| What does this place look like from here? | `node tools/checks/shots.mjs <city> tools/checks/data/<city>-shots.json <prefix>` | the pictures | about 1 min; GPU | Every before/after of the round |
+| What does this place look like from here? | `node tools/checks/shots.mjs <city> tools/checks/data/<city>-shots.json <prefix>` | the pictures | about 1 min; GPU, second lane | Every before/after of the round |
 | How much did a picture change? | `node tools/checks/pictures.mjs diff a.png b.png [change.png]`, `... sheet spec.json` | `changed` near 0 % for "nothing should change" | seconds; Chrome | The test picture that differed between loads |
-| Can a car drive every ramp, bridge and main street? | `node tools/checks/drive.mjs atlanta tools/checks/data/atlanta-routes.json [--only=a,b]` | `all N route(s) clean` (no hits, no falls, every route done) | 1 min load, then about 30 s a route; GPU | The bridge work in Atlanta |
-| Did this change make a view slower? | `node tools/checks/perf-ab.mjs <base-ref> [view ...]` | tip within the base's own spread, picture `same` | about 1.5 min per view per run, four runs; GPU | "One run is not a measurement" (attempts 18 and 19) |
+| Can a car drive every ramp, bridge and main street? | `node tools/checks/drive.mjs atlanta tools/checks/data/atlanta-routes.json [--only=a,b]` | `all N route(s) clean` (no hits, no falls, every route done) | 1 min load, then about 30 s a route; GPU, second lane | The bridge work in Atlanta |
+| Did this change make a view slower? | `node tools/checks/perf-ab.mjs <base-ref> [view ...]` | tip within the base's own spread, picture `same` | about 1.5 min per view per run, four runs; GPU, main queue, quiet | "One run is not a measurement" (attempts 18 and 19) |
 | Is it faster than the baseline, with the same picture? | `npm run perf [view ...]` | exit 0 (2 is noise: run again) | 1 to 2 min per view; GPU | The performance ratchet ([bench/README.md](../bench/README.md)) |
 | Does play hitch or compile a shader? | `node test/browser/played-frame.mjs [page]`; `--route` for the 60 s drive at any size | no frame over 50 ms, no compile in play | minutes; GPU | Miami's freeze at 80 km/h |
 | Does it flicker? | `node test/browser/flicker.mjs`; `flicker-move.mjs` with the camera moving | within budget | minutes; GPU | The owner saw windows flash while the still test passed |
@@ -139,7 +139,14 @@ shot is `{ "name", "cam": [x, height, z], "look": [x, height, z], "fov", "far", 
 each city's list is `tools/checks/data/<city>-shots.json` (a view straight down, an oblique, a few street views).
 `--minimap` also saves the whole corner map; `--query` adds page flags (`&t=13` for midday). Sample:
 
-SAMPLE_SHOTS
+```text
+shot top
+shot connector
+```
+
+(about 7 s for two shots, with the page load). The pictures are `<prefix>-top.png`, `<prefix>-connector.png` and,
+with `--minimap`, `<prefix>-minimap.png`. A view straight down from 1500 m shows a whole city; from higher, the fog
+hides it.
 
 ### `tools/checks/pictures.mjs`: before and after
 
@@ -147,7 +154,14 @@ SAMPLE_SHOTS
 draws the changed pixels red. `sheet spec.json` puts labelled, optionally cropped panels side by side under a title.
 Sample:
 
-SAMPLE_PICTURES
+```text
+atl-connector.png {"changed":"97.035 %","mean":108.833}
+wrote .../pics/sheet.png
+```
+
+(the top view against a street view: everything differs, as it should; two runs of one pose read near 0 %). A
+sheet's spec: `{"out": "sheet.png", "title": "...", "size": 480, "panels": [{"label": "top", "src": "atl-top.png"},
+{"label": "Connector", "src": "atl-connector.png", "crop": [0.25, 0.25, 0.5, 0.5]}]}`, paths beside the spec.
 
 ### `tools/checks/drive.mjs`: can a car drive it?
 
@@ -158,17 +172,26 @@ Atlanta's 40 routes (`tools/checks/data/atlanta-routes.json`) are the Connector 
 ramp the designed map keeps (`ramp-nb-on-spring`, ...), on-and-off pairs, and the streets over the cutting.
 `--shots` saves a picture halfway and at the end; `--time=world.walls.update` times every call of a game function
 during the drive (the check that showed the wall kit's near level cost under 0.3 ms). A long list holds the GPU: run
-it in chunks of five routes, one queue ticket each. Sample:
+it in chunks of five routes, one second-lane ticket each (`gpu-share.sh`; its timings are rough there, as the GPU is shared). Sample:
 
-SAMPLE_DRIVE
+```text
+ramp-nb-on-spring            hits 0  off 4  falls 0  done true  end 47,-1309  grade 8 %  top 22.1 m/s  timed {"calls":1224,"p50":0,"p99":0.4,"max":2.6}
+street-baker                 hits 0  off 0.9  falls 0  done true  end 629,-179  grade 0 %  top 22.1 m/s  timed {"calls":976,"p50":0,"p99":0.5,"max":1.8}
+all 2 route(s) clean
+```
+
+(48 s for the two routes with `--time=world.walls.update`; the timings are in ms).
 
 ### `tools/checks/perf-ab.mjs`: did this change make a view slower?
 
 Runs `npm run perf` on the chosen views at a base commit and at the branch tip, alternated (base, tip, base, tip) in
 one job, and prints per pose the runs, the change of the medians and whether the picture is the same. Nothing is
-accepted. The worktree must be clean (it checks out the base and comes back). Sample:
+accepted. The worktree must be clean (it checks out the base and comes back).
 
-SAMPLE_PERF
+The output is a table per pose: the base and tip runs in ms, the change of the medians, and `same` or `differs` for
+the picture. It is a measurement: run it only in the main queue under `quiet.sh`. Not run for this guide (the main
+queue stood two hours deep); its building blocks, `test/browser/perf.mjs` and the checkouts, are the ones `npm run
+perf` uses.
 
 ## Working as a team on one machine
 

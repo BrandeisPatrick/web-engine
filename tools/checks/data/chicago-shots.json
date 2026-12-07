@@ -1,4 +1,4 @@
-[{"name":"top","cam":[0,2300,1],"look":[0,0,0],"fov":40,"far":6000,"top":true},
+[{"name":"top","cam": [0, 1500, 1],"look":[0,0,0],"fov": 70,"far": 4000,"top":true},
  {"name":"lake-oblique","cam":[1700,250,150],"look":[-300,120,0],"fov":55,"far":6000},
  {"name":"michigan-bridge","cam":[440,1.7,-668],"look":[440,20,0],"fov":62,"far":4000},
  {"name":"jackson-willis","cam":[157,1.7,490],"look":[-514,150,401],"fov":62,"far":4000},
