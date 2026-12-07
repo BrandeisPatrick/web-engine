@@ -56,6 +56,11 @@
    "diff": "tile_ribbed_diff.jpg",
    "nor": "tile_ribbed_nor.jpg",
    "arm": "tile_ribbed_arm.jpg"
+  },
+  "plain": {
+   "diff": "tile_plain_diff.jpg",
+   "nor": "tile_plain_nor.jpg",
+   "arm": "tile_plain_arm.jpg"
   }
  },
  "landmarks": {
@@ -82,7 +87,7 @@
     "mid": 620,
     "far": 146
    },
-   "bytes": 88552
+   "bytes": 86684
   },
   "tower-stepped": {
    "file": "tower-stepped.glb",
@@ -107,7 +112,7 @@
     "mid": 954,
     "far": 208
    },
-   "bytes": 158684
+   "bytes": 150536
   },
   "tower-twin": {
    "file": "tower-twin.glb",
@@ -132,7 +137,7 @@
     "mid": 658,
     "far": 180
    },
-   "bytes": 106332
+   "bytes": 104232
   },
   "tower-cylinder": {
    "file": "tower-cylinder.glb",
@@ -157,7 +162,7 @@
     "mid": 792,
     "far": 234
    },
-   "bytes": 100672
+   "bytes": 84644
   },
   "capitol": {
    "file": "capitol.glb",
@@ -182,7 +187,7 @@
     "mid": 1472,
     "far": 272
    },
-   "bytes": 188260
+   "bytes": 180392
   },
   "stadium": {
    "file": "stadium.glb",
@@ -207,7 +212,7 @@
     "mid": 784,
     "far": 290
    },
-   "bytes": 96512
+   "bytes": 77792
   }
  }
 }

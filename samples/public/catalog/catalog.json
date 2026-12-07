@@ -1381,6 +1381,9 @@
      "samples/public/atlanta/landmarks/tile_ribbed_diff.jpg",
      "samples/public/atlanta/landmarks/tile_ribbed_nor.jpg",
      "samples/public/atlanta/landmarks/tile_ribbed_arm.jpg",
+     "samples/public/atlanta/landmarks/tile_plain_diff.jpg",
+     "samples/public/atlanta/landmarks/tile_plain_nor.jpg",
+     "samples/public/atlanta/landmarks/tile_plain_arm.jpg",
      "samples/public/atlanta/landmarks/landmarks.json"
     ]
    },
@@ -1395,7 +1398,7 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/atlanta/landmarks/CREDITS.md"
    },
-   "bytes": 1250988,
+   "bytes": 1199853,
    "facts": {
     "models": 6,
     "levels": "tower-spire.glb: 3972 triangles; tower-stepped.glb: 6956 triangles; tower-twin.glb: 5474 triangles; tower-cylinder.glb: 4702 triangles; capitol.glb: 10552 triangles; stadium.glb: 3810 triangles",
@@ -1416,7 +1419,7 @@
    ],
    "thumb": "catalog/thumbs/atlanta-landmarks.jpg",
    "preview3d": true,
-   "description": "Six of downtown Atlanta's landmark buildings modelled in Blender from code (tools/blender/landmarks/), each on its footprint in atlanta/map/city.json at its real height: a granite tower with an open gilded pyramid and obelisk, a stepped granite tower, a twin-shafted tower with columned crowns, a round glass hotel with a lift tube, the domed state capitol and a faceted stadium with a pinwheel roof. No logos or lettering. Each file holds three levels (nodes <name>, <name>.mid, <name>.far) in the bake frame with no rotation; landmarks.json gives each origin and the map records it stands in for. The near level has real depth (piers proud of the glass, colonnades, cornices, columns with capitals, the pyramid's open girders), the lower levels keep the same masses and leave the rest to ten small repeating tiles (wrap in u and v) and a baked shade in the vertex colours; landmarks.json also gives the distances the levels were built for. Not yet placed by the Atlanta drive; samples/dev/landmarks.html shows them under its sky.",
+   "description": "Six of downtown Atlanta's landmark buildings modelled in Blender from code (tools/blender/landmarks/), each on its footprint in atlanta/map/city.json at its real height: a granite tower with an open gilded pyramid and obelisk, a stepped granite tower, a twin-shafted tower with columned crowns, a round glass hotel with a lift tube, the domed state capitol and a faceted stadium with a pinwheel roof. No logos or lettering. Each file holds three levels (nodes <name>, <name>.mid, <name>.far) in the bake frame with no rotation; landmarks.json gives each origin and the map records it stands in for. The near level has real depth (piers proud of the glass, colonnades, cornices, columns with capitals, the pyramid's open girders), the lower levels keep the same masses and leave the rest to small repeating tiles (wrap in u and v). A level is one material and one draw call for each tile it uses (two to five): each material's tint and a baked shade are in the vertex colours; landmarks.json also gives the distances the levels were built for. Not yet placed by the Atlanta drive; samples/dev/landmarks.html shows them under its sky.",
    "snippet": "import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';\nimport { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';\nconst loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);\nconst names = ['capitol', 'tower-twin', 'tower-spire', 'tower-stepped', 'tower-cylinder'];   // and 'stadium'\nfor (const [i, n] of names.entries()) {\n  const gltf = await loader.loadAsync(import.meta.env.BASE_URL + 'atlanta/landmarks/' + n + '.glb');\n  const near = gltf.scene.getObjectByName(n);           // n + '.mid', n + '.far': the other levels\n  near.position.x = i * 90 - 180;\n  scene.add(near);\n}",
    "preview": {
     "az": 20,

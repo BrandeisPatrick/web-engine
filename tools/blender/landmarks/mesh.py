@@ -30,7 +30,7 @@ faces added while it is set (`with mesh.shaded(0.7): ...`); `mesh.grade = (y0, k
 import math
 from contextlib import contextmanager
 
-from materials import MATS, PIER, TILES
+from materials import MATS, PIER, TILES, tile_of, tint
 
 SKIRT = -2.0        # walls that start at the ground run on this far below it, over uneven ground
 RECESS = 0.72       # shade of a wall set back between piers
@@ -563,24 +563,30 @@ class Mesh:
     def bounds(self):
         return [min(v[i] for v in self.verts) for i in range(3)], [max(v[i] for v in self.verts) for i in range(3)]
 
+    def roofs_down(self):
+        """How many faces of the Roof material do not look up (culled in the game: a hole in the roof)."""
+        ring = lambda f: [self.verts[i] for i in f[0]]
+        return sum(1 for f in self.faces if f[1] == 'Roof'
+                   and sum(a[2] * b[0] - a[0] * b[2] for a, b in zip(ring(f), ring(f)[1:] + ring(f)[:1])) <= 0)
+
     def to_object(self, name, materials, extras=None):
-        """A Blender object (frame (x, -z, y)) with the faces' materials, one UV layer and the shade as the active
-        colour attribute; extras as custom props."""
+        """A Blender object (frame (x, -z, y)): a material for every tile its faces use (materials: tile -> bpy
+        material), one UV layer (a plain material's faces at the middle of its cell of the plain tile) and the
+        material's colour times the shade as the active colour attribute; extras as custom props."""
         import bpy
         me = bpy.data.meshes.new(name)
         me.from_pydata([(x, -z, y) for x, y, z in self.verts], [], [f[0] for f in self.faces])
-        used = []
-        for f in self.faces:
-            if f[1] not in used:
-                used.append(f[1])
-        for m in used:
-            me.materials.append(materials[m])
-        me.polygons.foreach_set('material_index', [used.index(f[1]) for f in self.faces])
+        tiles = [tile_of(f[1]) for f in self.faces]
+        used = list(dict.fromkeys(tiles))
+        for t in used:
+            me.materials.append(materials[t])
+        me.polygons.foreach_set('material_index', [used.index(t) for t in tiles])
         me.polygons.foreach_set('use_smooth', [f[3] for f in self.faces])
         uv = me.uv_layers.new(name='UVMap')
-        uv.data.foreach_set('uv', [x for f in self.faces for c in f[2] for x in c])
+        flat = lambda f: [((MATS[f[1]]['cell'][0] + 0.5) / 2, (MATS[f[1]]['cell'][1] + 0.5) / 2)] * len(f[0])
+        uv.data.foreach_set('uv', [x for f in self.faces for c in (flat(f) if 'cell' in MATS[f[1]] else f[2]) for x in c])
         col = me.color_attributes.new('Color', 'FLOAT_COLOR', 'CORNER')
-        col.data.foreach_set('color', [x for f in self.faces for k in f[4] for x in (k, k, k, 1.0)])
+        col.data.foreach_set('color', [x for f in self.faces for k in f[4] for x in (*tint(f[1], k), 1.0)])
         me.color_attributes.active_color = col
         me.color_attributes.render_color_index = 0
         me.validate()

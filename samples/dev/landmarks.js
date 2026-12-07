@@ -2,7 +2,8 @@
 // samples/public/atlanta/landmarks/ at their origins on flat ground, the map's buildings near them as grey blocks,
 // under the engine's Atmosphere at Atlanta's hour (samples/atlanta-drive/dress.js) with the desktop tier's
 // post-processing as the city runs it (G-buffer, TAA, AO, bloom, light shafts, the city's grade and lens).
-// URL: ?view=<name> (VIEWS: all, all-shade, and per landmark <id>-foot, <id>-500, each also -shade, and <id>-crown)
+// URL: ?view=<name> (VIEWS: all, all-shade, and per landmark <id>-foot, <id>-500, each also -shade, and <id>-crown:
+//      its top through a long lens, the stadium's east window)
 //      &lod=auto|near|mid|far (auto: the manifest's switch distances) &t=hours &boxes=near|all|none &shot=1 (no UI)
 //      &w=&h= (canvas size at pixel ratio 1). Drag to orbit.
 // window.__lm = { ready, views, set({ view, lod, t }, frames) -> Promise (after the picture settles), info() }
@@ -59,19 +60,24 @@ const marks = await Promise.all(Object.entries(manifest.landmarks).map(async ([i
 
 // ------------------------------------------------------------------ the views, on the sunlit side and the shaded one
 // foot: from the street at its foot, the ground at the bottom of the picture, as a car's camera sees it; 500: the
-// whole building from 500 m; crown: looking up at its top from 0.6 of its height away (not a view a car has); all:
-// the six from 2 km. Sunlit: the camera 28 degrees off the sun's side; -shade: 28 degrees off the far side.
+// whole building from 500 m; crown: its top from the street through a long lens, still at the near level (not a
+// view a car has; the stadium's is its east window); all: the six from 2 km. Sunlit: the camera 28 degrees off the
+// sun's side; -shade: 28 degrees off the far side (the other way for a landmark with another in that line).
 const EYE = 1.6, sun = Math.atan2(atmo.sunDir.z, atmo.sunDir.x), off = 28 * Math.PI / 180;
+const SIDE = { 'tower-twin': -1 };
 const VIEWS = {};
 const centre = marks.reduce((c, m) => ({ x: c.x + m.x / marks.length, z: c.z + m.z / marks.length }), { x: 0, z: 0 });
-for (const [tag, a] of [['', sun + off], ['-shade', sun + Math.PI - off]]) {
-  const from = (c, d) => [c.x + Math.cos(a) * d, EYE, c.z + Math.sin(a) * d];
+for (const [tag, base, turn] of [['', sun, off], ['-shade', sun + Math.PI, -off]]) {
+  const from = (c, d, a = base + turn) => [c.x + Math.cos(a) * d, EYE, c.z + Math.sin(a) * d];
   VIEWS[`all${tag}`] = { eye: from(centre, 2000), target: [centre.x, 120, centre.z] };
   for (const m of marks) {
-    const d = m.r + 30;
-    VIEWS[`${m.id}-foot${tag}`] = { eye: from(m, d), target: [m.x, EYE + d * Math.tan(27 * Math.PI / 180), m.z], of: m };
-    VIEWS[`${m.id}-500${tag}`] = { eye: from(m, 500), target: [m.x, m.h * 0.42, m.z], of: m };
-    if (!tag) VIEWS[`${m.id}-crown`] = { eye: from(m, Math.max(d, m.h * 0.6)), target: [m.x, m.h * 0.86, m.z], of: m };
+    const d = m.r + 30, a = base + turn * (SIDE[m.id] || 1);
+    VIEWS[`${m.id}-foot${tag}`] = { eye: from(m, d, a), target: [m.x, EYE + d * Math.tan(27 * Math.PI / 180), m.z], of: m };
+    VIEWS[`${m.id}-500${tag}`] = { eye: from(m, 500, a), target: [m.x, m.h * 0.42, m.z], of: m };
+    if (tag) continue;
+    VIEWS[`${m.id}-crown`] = m.id === 'stadium' ? { eye: [m.x + 300, EYE, m.z + 70], target: [m.x + 120, 40, m.z], of: m }
+      : m.h > 150 ? { eye: from(m, 300, a), target: [m.x, m.h * 0.9, m.z], fov: 16, of: m }
+        : { eye: from(m, 170, a), target: [m.x, m.h * 0.66, m.z], fov: 24, of: m };
   }
 }
 
@@ -82,12 +88,13 @@ const boxes = q.get('boxes') || 'near';
 if (boxes !== 'none') {
   const city = await fetch(`${ATL}map/city.json`).then((r) => r.json());
   const mine = new Set(marks.map((m) => m.replaces));
-  // near: within 240 m of a landmark and not between it and one of its cameras
-  const clear = (x, z) => marks.some((m) => {
-    const dx = x - m.x, dz = z - m.z, d = Math.hypot(dx, dz);
-    if (d > 240) return false;
-    return [sun + off, sun + Math.PI - off].every((a) => Math.abs(Math.atan2(Math.sin(Math.atan2(dz, dx) - a), Math.cos(Math.atan2(dz, dx) - a))) > 0.42);
+  // near: within 240 m of a landmark and not within 70 m of a line from one of its cameras to it
+  const lines = Object.values(VIEWS).filter((v) => v.of).map((v) => [v.eye[0], v.eye[2], v.of.x - v.eye[0], v.of.z - v.eye[2]]);
+  const inWay = (x, z) => lines.some(([ax, az, dx, dz]) => {
+    const t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+    return Math.hypot(x - ax - t * dx, z - az - t * dz) < 70;
   });
+  const clear = (x, z) => marks.some((m) => Math.hypot(x - m.x, z - m.z) < 240) && !inWay(x, z);
   const geos = [];
   for (const b of city.buildings) {
     if (mine.has(b.n) || !b.p || b.p.length < 3) continue;
@@ -104,6 +111,7 @@ if (boxes !== 'none') {
 const state = { view: q.get('view') || 'all', lod: q.get('lod') || 'auto' };
 function look(name) {
   const v = VIEWS[name] || VIEWS.all;
+  camera.fov = v.fov || 62; camera.updateProjectionMatrix();
   camera.position.set(...v.eye); controls.target.set(...v.target); controls.update();
   if (postfx.history) postfx.history.reset();
 }

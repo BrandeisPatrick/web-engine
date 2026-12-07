@@ -19,11 +19,13 @@ The contract (check() reads the files back and raises on a broken rule):
   the model can stand on the lowest ground under its footprint, as the generated buildings do.
 - One node per level, at the origin, no transform, no children; its extras: landmark, lod, origin, height, replaces.
 - The highest point of every level is the landmark's real height (HEIGHT_TOL); the levels keep to their budgets.
-- Materials are the names in materials.MATS; every face has uvs and a vertex colour (COLOR_0: the baked shade,
-  which the engine multiplies into the base colour). Textured materials point at the tiles with a repeating
-  sampler; plain ones are factors only.
+- One glTF material for every tile a level uses (materials.TILES; its name is the tile's), so a level is one draw
+  call a tile: the models' materials (materials.MATS) differ only in tint, and the tint times the baked shade is
+  the vertex colour (COLOR_0, linear), which the engine multiplies into the base colour. Every face has uvs and
+  that colour; every material points at its tile with a repeating sampler. The materials without a pattern
+  (roof, steel, plaster) are the four flat cells of the 32 pixel `plain` tile.
 - Back faces are culled in the game, so a face must look the way it is seen from: every face of the Roof material
-  looks up.
+  looks up (checked on the mesh before it is exported).
 - The files are meshopt-compressed by gltfpack as the cars are (export_game.compress); the set stays within DOWNLOAD.
 """
 import json
@@ -61,6 +63,8 @@ def build_all(mats):
         out[name] = {}
         for lod in LEVELS:
             m = L['build'](lod)
+            if m.roofs_down():
+                raise ContractError(f'{name} {lod}: {m.roofs_down()} roof faces look down (wrong winding)')
             extras = dict(landmark=name, lod=lod, origin=list(models.ORIGINS[name]), height=L['height'],
                           replaces=L['replaces'])
             out[name][lod] = m.to_object(node_name(name, lod), mats, extras)
@@ -101,12 +105,6 @@ def check(name, path):
                 bad.append(f'{lod}: faces without uvs')
             if 'COLOR_0' not in p['attributes']:
                 bad.append(f'{lod}: faces without the baked shade (COLOR_0)')
-            if js['materials'][p['material']]['name'] == 'Roof':
-                v, ix = acc(p['attributes']['POSITION']), [i[0] for i in acc(p['indices'])]
-                down = sum(1 for a, b, c in zip(ix[::3], ix[1::3], ix[2::3])
-                           if (v[b][2] - v[a][2]) * (v[c][0] - v[a][0]) - (v[b][0] - v[a][0]) * (v[c][2] - v[a][2]) < -1e-6)
-                if down:
-                    bad.append(f'{lod}: {down} roof triangles look down (wrong winding)')
         lo = [min(c[i] for c in pos) for i in range(3)]
         hi = [max(c[i] for c in pos) for i in range(3)]
         if tris > budgets[lod]:
@@ -115,8 +113,8 @@ def check(name, path):
             bad.append(f'{lod}: top at {hi[1]:.2f} m, the landmark is {L["height"]} m')
         if abs(lo[1] - models.SKIRT) > 1e-3:
             bad.append(f'{lod}: lowest point {lo[1]:.3f}, expected {models.SKIRT}')
-        if not mats <= set(materials.MATS):
-            bad.append(f'{lod}: materials outside the set: {sorted(mats - set(materials.MATS))}')
+        if not mats <= set(materials.TILES):
+            bad.append(f'{lod}: materials outside the tiles: {sorted(mats - set(materials.TILES))}')
         if nd.get('extras', {}).get('origin') != list(models.ORIGINS[name]):
             bad.append(f'{lod}: extras origin missing or wrong')
         figs[lod] = dict(triangles=tris, bbox={'min': [round(v, 2) for v in lo], 'max': [round(v, 2) for v in hi]},
@@ -142,11 +140,7 @@ def write_game(out, tiles):
         if {nd.get('name') for nd in js['nodes'] if 'name' in nd} != {node_name(name, lod) for lod in LEVELS} or any(
                 k in nd for nd in js['nodes'] for k in ('translation', 'rotation', 'scale', 'matrix')):
             raise ContractError(f'{name}: gltfpack changed the nodes')
-        used = []
-        for m in js['materials']:
-            t = materials.MATS[m['name']].get('tile')
-            if t and t not in used:
-                used.append(t)
+        used = [m['name'] for m in js['materials']]
         js['samplers'] = [dict(magFilter=9729, minFilter=9987, wrapS=10497, wrapT=10497)]
         js['images'], js['textures'] = [], []
         index = {}

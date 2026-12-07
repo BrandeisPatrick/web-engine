@@ -4,7 +4,8 @@ A 300 m tower cannot give every floor its own texture space, so every textured m
 (sampler repeat in u and v; uvs run far past 0..1). A tile stands for a whole number of bays and floors (TILES:
 cells across and up); each material says how many metres one tile covers (tu across, tv up), so the same tile gives
 each building its own bay width and floor height and the windows land on the floors. The tile is near white where
-the material's colour shows: glTF multiplies it by the material's baseColorFactor, so one tile serves several stones.
+the material's colour shows. That colour is not a glTF factor: it is written, times the baked shade, into the vertex
+colour, so every material on one tile is ONE glTF material and one draw call a level (tile_of, tint).
 
   piers      stone piers with a strip of glass and dark spandrels between (the spire and the stepped towers). The
              pier is PIER of a bay wide, centred on the bay line: the near level builds real piers over the painted
@@ -19,13 +20,15 @@ the material's colour shows: glTF multiplies it by the material's baseColorFacto
   panel      metal cladding with open joints (the stadium's wings)
   cushion    inflated foil cushions in a steel grid (the stadium's roof)
   ribbed     concrete cast in upright ribs (the hotel's podium)
+  plain      32 pixels, four flat finishes (matte, smooth, steel, gloss) for the materials without a pattern: a
+             face of one sits at the middle of its cell
 
 Glass is painted as a metal (metalness 1, low roughness) in a cool grey that the material colour tints: it mirrors
 the engine's sky at every angle, which a dielectric at 4 % would not. Occlusion is painted twice, into the arm
 map's red channel and, weaker, into the colour, because the shaded side of a building is lit by the sky alone.
 
 paint(out_dir) writes tile_<name>_{diff,nor,arm}.jpg (arm = R occlusion, G roughness, B metalness, the glTF packing;
-nor = tangent-space normals, OpenGL / glTF +Y). Materials without a tile are plain factors.
+nor = tangent-space normals, OpenGL / glTF +Y).
 """
 import os
 
@@ -48,13 +51,13 @@ MATS = {
     # its crowns from far away: a bay of the piers tile for each column, one "floor" the height of the colonnade
     'GraniteRoseCrown': dict(tile='piers', tu=9.36, tv=40.6, color=(0.66, 0.47, 0.40)),
     # the round hotel: 1.3 m panes, 3.02 m floors, mirror glass with a slight bronze tint
-    'GlassBronze':     dict(tile='mirror', tu=5.2, tv=12.08, color=(0.80, 0.70, 0.58)),
-    'GlassBronzeDeep': dict(tile='mirror', tu=5.2, tv=12.08, color=(0.46, 0.38, 0.30)),
+    'GlassBronze':     dict(tile='mirror', tu=5.2, tv=12.08, color=(0.62, 0.50, 0.38)),
+    'GlassBronzeDeep': dict(tile='mirror', tu=5.2, tv=12.08, color=(0.36, 0.28, 0.21)),
     'Concrete':        dict(tile='ribbed', tu=3.0, tv=7.0, color=(0.58, 0.56, 0.52)),
     # the capitol: 4.5 m bays, 5 m floors
-    'Limestone':      dict(tile='limestone', tu=9.0, tv=10.0, color=(0.74, 0.70, 0.62)),
-    'LimestoneStone': dict(tile='stone', tu=3.2, tv=1.6, color=(0.74, 0.70, 0.62)),
-    'LimestoneDrum':  dict(tile='limestone', tu=7.85, tv=20.0, color=(0.74, 0.70, 0.62)),   # the drum's 16 windows, 10 m
+    'Limestone':      dict(tile='limestone', tu=9.0, tv=10.0, color=(0.68, 0.64, 0.56)),
+    'LimestoneStone': dict(tile='stone', tu=3.2, tv=1.6, color=(0.68, 0.64, 0.56)),
+    'LimestoneDrum':  dict(tile='limestone', tu=7.85, tv=20.0, color=(0.68, 0.64, 0.56)),   # the drum's 16 windows, 10 m
     'Gold':           dict(tile='gold', tu=3.0, tv=3.0, color=(1.00, 0.72, 0.30)),
     # the stadium
     'PanelMetal':     dict(tile='panel', tu=9.0, tv=9.0, color=(0.74, 0.75, 0.77)),
@@ -63,14 +66,14 @@ MATS = {
     'GlassDark':      dict(tile='curtain', tu=4.0, tv=12.0, color=(0.42, 0.47, 0.52)),    # lobbies: tall panes
     'GlassGrey':      dict(tile='curtain', tu=3.0, tv=7.9, color=(0.50, 0.55, 0.60)),     # grey tinted office glass
     'GlassClear':     dict(tile='curtain', tu=7.5, tv=9.0, color=(0.56, 0.66, 0.74)),     # the stadium's window
-    # plain
-    'StoneTrim':      dict(color=(0.66, 0.62, 0.55), rough=0.7, metal=0.0, tu=4.0, tv=4.0),
-    'Plaster':        dict(color=(0.82, 0.80, 0.74), rough=0.6, metal=0.0, tu=4.0, tv=4.0),
-    'Steel':          dict(color=(0.30, 0.31, 0.32), rough=0.45, metal=1.0, tu=4.0, tv=4.0),
-    'Roof':           dict(color=(0.30, 0.30, 0.29), rough=0.9, metal=0.0, tu=8.0, tv=8.0),
-    'Field':          dict(color=(0.08, 0.22, 0.06), rough=0.9, metal=0.0, tu=8.0, tv=8.0),
-    'Seats':          dict(color=(0.20, 0.05, 0.05), rough=0.8, metal=0.0, tu=8.0, tv=8.0),
-    'Screen':         dict(color=(0.015, 0.016, 0.02), rough=0.12, metal=0.0, tu=8.0, tv=8.0),
+    # plain: one of the four finishes of the `plain` tile (cell), no pattern
+    'StoneTrim':      dict(color=(0.66, 0.62, 0.55), cell=(1, 0), tu=4.0, tv=4.0),
+    'Plaster':        dict(color=(0.82, 0.80, 0.74), cell=(1, 0), tu=4.0, tv=4.0),
+    'Steel':          dict(color=(0.30, 0.31, 0.32), cell=(0, 1), tu=4.0, tv=4.0),
+    'Roof':           dict(color=(0.30, 0.30, 0.29), cell=(0, 0), tu=8.0, tv=8.0),
+    'Field':          dict(color=(0.08, 0.22, 0.06), cell=(0, 0), tu=8.0, tv=8.0),
+    'Seats':          dict(color=(0.20, 0.05, 0.05), cell=(0, 0), tu=8.0, tv=8.0),
+    'Screen':         dict(color=(0.015, 0.016, 0.02), cell=(1, 1), tu=8.0, tv=8.0),
 }
 
 
@@ -273,6 +276,24 @@ def ribbed(c):
     return 4.0
 
 
+def plain(c):
+    """Four flat finishes, one a cell, for the materials without a pattern (MATS cell=(ix, iy)): matte (roofs),
+    smooth (plaster, trim), steel, gloss (a dark screen). White: the colour comes from the vertex."""
+    c.rough[:] = np.where(c.iy == 0, np.where(c.ix == 0, 0.9, 0.6), np.where(c.ix == 0, 0.45, 0.12))
+    c.metal[:] = ((c.iy == 1) & (c.ix == 0)).astype(np.float32)
+    return 1.0
+
+
+def tile_of(mat):
+    """The tile a material draws with, which is also its glTF material: one draw call a tile and level."""
+    return MATS[mat].get('tile', 'plain')
+
+
+def tint(mat, shade):
+    """The vertex colour of a face corner: the material's colour times the baked shade (linear)."""
+    return [c * shade for c in MATS[mat]['color']]
+
+
 # cells: bays across and floors up in one tile; size in pixels; nscale: the glTF normal scale (a mirror's panes lean
 # by a degree, three levels of an 8 bit map, so they are painted steeper and scaled back: JPEG noise shrinks with it)
 TILES = {
@@ -286,6 +307,7 @@ TILES = {
     'panel':     dict(paint=panel, cells=(2, 2), size=512),
     'cushion':   dict(paint=cushion, cells=(2, 2), size=256),
     'ribbed':    dict(paint=ribbed, cells=(2, 2), size=256),
+    'plain':     dict(paint=plain, cells=(2, 2), size=32),
 }
 
 
@@ -321,65 +343,48 @@ def paint(out_dir):
 
 
 def blender_materials(tiles):
-    """name -> bpy material: Principled with the tile (repeating) times the colour times the vertex colour, for the
-    renders; back faces culled as the engine culls them, so a face that looks the wrong way shows as a hole."""
+    """tile -> bpy material: Principled with the tile (repeating) times the vertex colour (tint and shade), for the
+    renders and the export; back faces culled as the engine culls them, so a face that looks the wrong way shows
+    as a hole."""
     import bpy
     mats = {}
-    images = {}
-    for name, spec in MATS.items():
-        m = bpy.data.materials.new(name)
+    for t in TILES:
+        m = bpy.data.materials.new(t)
         m.use_backface_culling = True
         nt = m.node_tree
         b = nt.nodes['Principled BSDF']
-        shade = nt.nodes.new('ShaderNodeVertexColor')
-        shade.layer_name = 'Color'
+        tex = {k: nt.nodes.new('ShaderNodeTexImage') for k in ('diff', 'nor', 'arm')}
+        for k, n in tex.items():
+            n.image = bpy.data.images.load(tiles[t][k])
+            n.extension = 'REPEAT'
+            if k != 'diff':
+                n.image.colorspace_settings.name = 'Non-Color'
+        if t == 'plain':
+            tex['diff'].interpolation = tex['arm'].interpolation = 'Closest'
+        col = nt.nodes.new('ShaderNodeVertexColor')
+        col.layer_name = 'Color'
         mul = nt.nodes.new('ShaderNodeMix')
         mul.data_type, mul.blend_type = 'RGBA', 'MULTIPLY'
         mul.inputs['Factor'].default_value = 1.0
-        mul.inputs['B'].default_value = (*spec['color'], 1)
-        nt.links.new(shade.outputs['Color'], mul.inputs['A'])
+        nt.links.new(tex['diff'].outputs['Color'], mul.inputs['A'])
+        nt.links.new(col.outputs['Color'], mul.inputs['B'])
         nt.links.new(mul.outputs['Result'], b.inputs['Base Color'])
-        if 'tile' in spec:
-            t = spec['tile']
-            for k in ('diff', 'nor', 'arm'):
-                if (t, k) not in images:
-                    images[t, k] = bpy.data.images.load(tiles[t][k])
-                    if k != 'diff':
-                        images[t, k].colorspace_settings.name = 'Non-Color'
-            tex = {k: nt.nodes.new('ShaderNodeTexImage') for k in ('diff', 'nor', 'arm')}
-            for k, n in tex.items():
-                n.image = images[t, k]
-                n.extension = 'REPEAT'
-            tint = nt.nodes.new('ShaderNodeMix')
-            tint.data_type, tint.blend_type = 'RGBA', 'MULTIPLY'
-            tint.inputs['Factor'].default_value = 1.0
-            nt.links.new(tex['diff'].outputs['Color'], tint.inputs['A'])
-            nt.links.new(mul.outputs['Result'], tint.inputs['B'])
-            nt.links.new(tint.outputs['Result'], b.inputs['Base Color'])
-            sep = nt.nodes.new('ShaderNodeSeparateColor')
-            nt.links.new(tex['arm'].outputs['Color'], sep.inputs['Color'])
-            nt.links.new(sep.outputs['Green'], b.inputs['Roughness'])
-            nt.links.new(sep.outputs['Blue'], b.inputs['Metallic'])
-            nm = nt.nodes.new('ShaderNodeNormalMap')
-            nm.inputs['Strength'].default_value = TILES[t].get('nscale', 1.0)
-            nt.links.new(tex['nor'].outputs['Color'], nm.inputs['Color'])
-            nt.links.new(nm.outputs['Normal'], b.inputs['Normal'])
-        else:
-            b.inputs['Roughness'].default_value = spec['rough']
-            b.inputs['Metallic'].default_value = spec['metal']
-        mats[name] = m
+        sep = nt.nodes.new('ShaderNodeSeparateColor')
+        nt.links.new(tex['arm'].outputs['Color'], sep.inputs['Color'])
+        nt.links.new(sep.outputs['Green'], b.inputs['Roughness'])
+        nt.links.new(sep.outputs['Blue'], b.inputs['Metallic'])
+        nm = nt.nodes.new('ShaderNodeNormalMap')
+        nm.inputs['Strength'].default_value = TILES[t].get('nscale', 1.0)
+        nt.links.new(tex['nor'].outputs['Color'], nm.inputs['Color'])
+        nt.links.new(nm.outputs['Normal'], b.inputs['Normal'])
+        mats[t] = m
     return mats
 
 
-def gltf_material(name, tex_index):
-    """The glTF material for a name; tex_index(tile, map) -> texture index in the file."""
-    s = MATS[name]
-    if 'tile' not in s:
-        return dict(name=name, pbrMetallicRoughness=dict(baseColorFactor=[*s['color'], 1.0], metallicFactor=s['metal'],
-                                                         roughnessFactor=s['rough']))
-    t = s['tile']
-    return dict(name=name,
-                pbrMetallicRoughness=dict(baseColorFactor=[*s['color'], 1.0], baseColorTexture={'index': tex_index(t, 'diff')},
+def gltf_material(t, tex_index):
+    """The glTF material of a tile; tex_index(tile, map) -> texture index in the file."""
+    return dict(name=t,
+                pbrMetallicRoughness=dict(baseColorTexture={'index': tex_index(t, 'diff')},
                                           metallicRoughnessTexture={'index': tex_index(t, 'arm')}),
                 normalTexture={'index': tex_index(t, 'nor'), 'scale': TILES[t].get('nscale', 1.0)},
                 occlusionTexture={'index': tex_index(t, 'arm')})
