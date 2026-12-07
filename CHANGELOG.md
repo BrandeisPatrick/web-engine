@@ -8,7 +8,8 @@
   reads as one straight coping, and no ground ledge hangs over the cutting. The foot barrier has its own collider.
   Every street deck over the cutting has a collider behind each barrier, from just under its surface (a car drove
   through the parapet of a deck at street level and fell into the cutting); that deck's slab and parapets are built with the cutting's walls, kit or
-  not. Guardrail (Roadside, every city): none along the strip where a ramp runs beside another carriageway's paving
+  not, and stop at a junction on the deck (they ran across the crossing street's or the ramp's paving, and the new
+  collider shut five street junctions; `test/world-bridges.mjs` now fails on a wall's collider in any driving line). Guardrail (Roadside, every city): none along the strip where a ramp runs beside another carriageway's paving
   (within 6 m; that strip is painted), so a rail starts only after the two have drawn apart; a one-lane ramp's rail
   stands 1.2 m past its paving (0.5 m before), and a guardrail's colliders stand back so their road side is the
   rail's (on a run at an angle to the axes a box's corner stood up to 1 m out into the road). Atlanta keeps 7.8 km of rail (8.8 km before), Chicago 5.1 (5.4),
