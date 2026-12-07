@@ -41,7 +41,7 @@ import { BRIDGE } from './standard.js';
 
 const PANEL = 6, LIFT = 3, POUR = 0.813;  // the face tile (m); POUR: the foot barrier's top, the tile's v = 0
 const SECTION = 30, NEAR = 60, MID = 200, DECK_NEAR = 35; // section length, near level within (a deck's: DECK_NEAR, its girders flicker farther off), far levels of the small pieces within (m)
-const SLOTS = 24, NOSHADOW = 8; // aKit + NOSHADOW: a far level's vertex, left out of the shadow map // sections at their near level at once (each built when the camera comes near, into a reserved slot)
+const SLOTS = 28, NOSHADOW = 8; // aKit + NOSHADOW: a far level's vertex, left out of the shadow map // sections at their near level at once (each built when the camera comes near, into a reserved slot)
 const DECK = BRIDGE.depth.other, SLAB = 0.45, EDGE = 0.4; // a street deck's depth, its slab on the girders, the fascia's line outside the paved edge (the parapet's back on the barrier collider's)
 const FLIP = new THREE.Matrix4().makeRotationZ(Math.PI); // a piece upside down and turned to face the wall (the coping as the abutment's seat)
 const hash = (x, z, k = 0) => { const h = Math.sin(x * 12.9898 + z * 78.233 + k * 37.719) * 43758.5453; return h - Math.floor(h); };
@@ -357,9 +357,9 @@ export class Walls {
     this.group = new THREE.Group(); this.group.name = 'wall-kit';
     this.barriers = new Map(); // 16 m cells -> [[ax, az, bx, bz]] foot barrier lines (barrierAt)
     this.boxes = [];           // the foot barriers' colliders [minX, minY, maxX, maxY, minZ, maxZ] (the walls' are Cutting.js's)
-    let sec = null;
+    let sec = null, cap = Infinity; // cap: a deck's section ends at this many near-level vertices (no bigger slot than a wall's)
     const section = (S) => {
-      if (!sec || S - sec.s0 >= SECTION) { sec = { s0: S, box: new THREE.Box3(), bufs: [TIERS.map(() => new Buf()), TIERS.map(() => new Buf())], plan: [], nv: [0, 0], ni: [0, 0] }; sections.push(sec); }
+      if (!sec || S - sec.s0 >= SECTION || sec.nv[0] > cap) { sec = { s0: S, box: new THREE.Box3(), bufs: [TIERS.map(() => new Buf()), TIERS.map(() => new Buf())], plan: [], nv: [0, 0], ni: [0, 0] }; sections.push(sec); }
       return sec;
     };
     const nm = new THREE.Matrix3(), o = new THREE.Vector3();
@@ -401,6 +401,7 @@ export class Walls {
       const [a, b, c] = Q;
       if ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) > 0) B.quad(id[0], id[1], id[2], id[3]); else B.quad(id[0], id[3], id[2], id[1]);
     };
+    cap = 0.8 * Math.max(...sections.map((s) => s.nv[0])) || Infinity;
     for (const deck of decks) { sec = null; const n = sections.length; planDeck(deck, put, under); for (const s of sections.slice(n)) s.near = DECK_NEAR; }
     counts.decks = decks.length;
     // the other concrete over the cutting, in 64 m cells: the face tile's plain band
