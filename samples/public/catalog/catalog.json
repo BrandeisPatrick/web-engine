@@ -7852,7 +7852,7 @@
     "url": "https://www.openstreetmap.org/copyright",
     "creditsFile": "samples/public/atlanta/CREDITS.md"
    },
-   "bytes": 880543,
+   "bytes": 871489,
    "facts": {
     "area": "2.8 km square around 33.7606, -84.3905 (downtown Atlanta), outer ring 9 km",
     "bakedWith": "tools/bake-map.mjs --lat 33.7606 --lon -84.3905 --size 2800 --outer 9000 --bridge-ext 0,0 --keep-outlines 0.6"

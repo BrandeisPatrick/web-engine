@@ -1,0 +1,107 @@
+{
+  "about": "Atlanta's designed map (docs/WORLD_STANDARD.md rule 0): the Downtown Connector's interchanges as the game builds them. The map gives 29 ramps (145 pieces, 15 km in the 2.8 km box); the game keeps the ones a driver uses to get on and off at clear places, each meeting its street at street level at no more than 8 %, with nothing crossing it at another height inside the cutting. Applied to samples/public/atlanta/map/city.json by node tools/map-edits.mjs <city.json> <this file>; run it again after a re-bake.",
+  "edits": [
+    {
+      "says": "North Avenue: a collector leaves the southbound Connector at the map's north edge, rejoins it, and crosses it on a deck to reach Williams Street",
+      "builds": "not built; southbound traffic leaves for Williams Street by the exit beside the carriageway",
+      "why": "duplicates the Williams Street exit; a ramp deck across the carriageway inside the cutting",
+      "steps": [["drop", "motorway_link 10,-1284>9,-1083", "motorway_link 9,-1083>-8,-993", "motorway_link 9,-1083>39,-895", "motorway_link 39,-895>40,-759", "motorway_link 40,-759>9,-581"]]
+    },
+    {
+      "says": "Williams Street: two northbound on-ramps, one to I-75 beyond the map's north edge, one over both carriageways into the Spring Street on-ramp",
+      "builds": "not built; northbound traffic gets on at Spring Street",
+      "why": "one leads only off the map, the other duplicates the Spring Street on-ramp; both cross the cutting on ramp decks",
+      "steps": [["drop", "motorway_link 19,-514>18,-522", "motorway_link 18,-522>19,-556", "motorway_link 19,-556>22,-580", "motorway_link 22,-580>49,-758", "motorway_link 49,-758>54,-870", "motorway_link 54,-870>34,-1400", "motorway_link 22,-580>69,-754", "motorway_link 69,-754>83,-940", "motorway_link 83,-940>59,-1061"]]
+    },
+    {
+      "says": "Spring Techwood Connector: a loop ramp from its bridge round to the southbound on-ramp",
+      "builds": "not built",
+      "why": "duplicates the Williams Street on-ramp, and crosses it and its own branch at other heights near (80, -684) and (150, -705)",
+      "steps": [["drop", "motorway_link 145,-823>150,-699", "motorway_link 150,-699>51,-560", "motorway_link 51,-560>43,-582", "motorway_link 43,-582>47,-616"]]
+    },
+    {
+      "says": "Williams Street exit (southbound off) bridges the Spring Techwood Connector 75 m before Williams Street",
+      "builds": "the exit crosses the Spring Techwood Connector at a junction, at street level",
+      "why": "a deck there has no room to come down to Williams Street at 8 %",
+      "steps": [["ground", "motorway_link 8,-544>8,-511"], ["join", "motorway_link 8,-544>8,-511", "primary 58,-580>2,-519"]]
+    },
+    {
+      "says": "Williams Street on-ramp (southbound on) bridges the Spring Techwood Connector, then passes under it 180 m on",
+      "builds": "the on-ramp crosses the Spring Techwood Connector at a junction, at street level, then goes down under it",
+      "why": "a deck over it would leave 12 m to come down in 180 m; at street level the ramp only goes down",
+      "steps": [["ground", "motorway_link 24,-529>30,-569"], ["join", "motorway_link 24,-529>30,-569", "primary 58,-580>2,-519"]]
+    },
+    {
+      "says": "a ramp from the northbound I-75 beyond the map's north edge down to Williams Street",
+      "builds": "not built",
+      "why": "leads only from off the map",
+      "steps": [["drop", "motorway_link -7,-1400>-12,-1283"]]
+    },
+    {
+      "says": "Freedom Parkway: the southbound exit to the parkway eastbound, beyond the map's east edge",
+      "builds": "not built; the parkway eastbound starts from Ellis Street",
+      "why": "leads only off the map; a ramp deck across both carriageways and five ramps at (966, 147)",
+      "steps": [["drop", "motorway_link 643,-313>733,-194", "motorway_link 733,-194>791,-128", "motorway_link 791,-128>955,141", "motorway_link 955,141>1129,92", "motorway_link 1129,92>1400,51"]]
+    },
+    {
+      "says": "Freedom Parkway westbound, from beyond the map's east edge, onto the southbound Connector at Edgewood Avenue",
+      "builds": "not built",
+      "why": "comes only from off the map; a two-level ramp deck over the main line and six ramps, 29 to 46 % at its ends (1075, 730)",
+      "steps": [["drop", "motorway_link 1400,39>1138,44", "motorway_link 1138,44>1041,370", "motorway_link 1041,370>1051,420", "motorway_link 1051,420>1075,549", "motorway_link 1075,549>1074,712", "motorway_link 1074,712>1077,747"]]
+    },
+    {
+      "says": "a northbound collector beside the carriageway from Edgewood Avenue to Freedom Parkway, with an exit to Piedmont Avenue across the southbound carriageway",
+      "builds": "not built; northbound traffic stays on the carriageway and leaves at Irwin Street or Pine Street",
+      "why": "duplicates the carriageway; ramp decks over John Wesley Dobbs at 30 % (1097, 359) and across the southbound carriageway in the cutting",
+      "steps": [["drop", "motorway_link 1114,726>1112,713", "motorway_link 1112,713>1110,692", "motorway_link 1110,692>1120,550", "motorway_link 1120,550>1115,405", "motorway_link 1115,405>1114,343", "motorway_link 1114,343>1109,307", "motorway_link 1109,307>1094,189", "motorway_link 1115,405>1107,344", "motorway_link 1107,344>1101,308", "motorway_link 1101,308>953,-29", "motorway_link 953,-29>946,-35", "motorway_link 946,-35>826,-50", "motorway_link 826,-50>775,-137"]]
+    },
+    {
+      "says": "a southbound collector beside the carriageway from Freedom Parkway to Edgewood Avenue, with an entry from Piedmont Avenue across the southbound carriageway",
+      "builds": "not built; southbound traffic gets on at Edgewood Avenue or Williams Street",
+      "why": "duplicates the carriageway; ramp decks over John Wesley Dobbs and Auburn Avenue and across the carriageway in the cutting",
+      "steps": [["drop", "motorway_link 772,-33>828,-41", "motorway_link 828,-41>940,-28", "motorway_link 940,-28>947,-22", "motorway_link 947,-22>1092,310", "motorway_link 1092,310>1096,346", "motorway_link 1096,346>1096,353", "motorway_link 1060,256>1084,312", "motorway_link 1084,312>1094,347", "motorway_link 1094,347>1096,353", "motorway_link 1096,353>1101,388", "motorway_link 1101,388>1111,550", "motorway_link 1111,550>1094,666"]]
+    },
+    {
+      "says": "Ellis Street on-ramp (southbound on): over the John Wesley Dobbs exit, then over John Wesley Dobbs Avenue onto the carriageway",
+      "builds": "not built; southbound traffic gets on at Edgewood Avenue",
+      "why": "no room for a deck over the exit beside it (29 to 46 % at (842, 248) and (937, 249)); a second deck 100 m before its merge",
+      "steps": [["drop", "motorway_link 842,248>937,249", "motorway_link 937,249>945,248", "motorway_link 945,248>979,246", "motorway_link 979,246>988,247", "motorway_link 988,247>1037,278", "motorway_link 1037,278>1054,309", "motorway_link 1054,309>1069,351", "motorway_link 1069,351>1096,455"]]
+    },
+    {
+      "says": "the northbound exit to Freedom Parkway and Ellis Street bridges Irwin Street and the Irwin Street on-ramp",
+      "builds": "the exit ends at Irwin Street, at a junction 15 m from the on-ramp's start: a diamond at Irwin Street",
+      "why": "two ramps crossing at different heights with no room for the deck; Freedom Parkway eastbound is reached from Ellis Street",
+      "steps": [["ground", "motorway_link 1150,346>1146,252"], ["end", "motorway_link 1150,346>1146,252", "tertiary 1136,321>1400,324"], ["drop", "motorway_link 1146,252>1152,215", "motorway_link 1146,252>1142,215", "motorway_link 1142,215>1124,137", "motorway_link 1152,215>1251,80"]]
+    },
+    {
+      "says": "Martin Luther King Jr. Drive: a southbound exit to I-20 beyond the map's south edge, passing under the street where its deck starts",
+      "builds": "not built; southbound traffic leaves at the Martin Luther King Jr. Drive exit",
+      "why": "leads only off the map, under MLK at (447, 1352) where MLK's deck would have to start",
+      "steps": [["drop", "motorway_link 592,1309>368,1400"]]
+    },
+    {
+      "says": "Martin Luther King Jr. Drive: a northbound on-ramp from I-20 beyond the map's south edge",
+      "builds": "not built; northbound traffic gets on at the Martin Luther King Jr. Drive on-ramp",
+      "why": "comes only from off the map",
+      "steps": [["drop", "motorway_link 503,1400>640,1317"]]
+    },
+    {
+      "says": "the MLK on-ramp's second branch, from the map's south edge",
+      "builds": "not built; the on-ramp starts at MLK",
+      "why": "comes only from off the map",
+      "steps": [["drop", "motorway_link 616,1400>630,1355"]]
+    },
+    {
+      "says": "the MLK exit's last 4 m and MLK's first 5 m are tagged bridge",
+      "builds": "on the ground; MLK's deck over the Connector starts at the junction",
+      "why": "nothing passes under them once the I-20 exit is not built",
+      "steps": [["ground", "motorway_link 450,1348>449,1352", "secondary 444,1351>449,1352"]]
+    },
+    {
+      "says": "Courtland Street SE passes over Decatur Street on a 250 m viaduct, with Collins Street (a service road) under it",
+      "builds": "Courtland Street on the ground, crossing Decatur Street at a junction; Collins Street not built",
+      "why": "on flat ground the viaduct climbs at 36 % to clear Decatur Street; Collins Street would lie inside Courtland's paving",
+      "steps": [["ground", "secondary 439,841>276,1033"], ["join", "secondary 439,841>276,1033", "secondary 265,833>474,1017"], ["drop", "service 431,847>270,989"]]
+    }
+  ]
+}
