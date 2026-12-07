@@ -8,7 +8,9 @@
 // ground opened over it, as a CutSurface (Terrain.js) the ground surface answers heights from: one floor from wall to
 // wall under the carriageways and between them where they run closer than CUT.gap, as a lattice, and the outline.
 // cutMeshes(net, cut): the paved floor (road buffer), retaining walls and the parapet on their tops (concrete), the wall colliders,
-// and groundTiles() the open ground around it (MapWorld's flat ground mesh with the hole).
+// and groundTiles() the open ground around it (MapWorld's flat ground mesh with the hole). With `net.cut === 'kit'` the
+// walls and parapet are left to WallKit.js (placed from wallRuns()) and the concrete's downward faces over the cutting
+// (deck undersides) go to `net.cutConcrete` for it to draw in the kit's plain concrete. deckAt(): a deck over a point.
 import { MinHeap } from '../physics/spatial.js';
 import { RBIT } from './RoadNetwork.js';
 import { profileAt } from './RoadMerges.js';
@@ -422,6 +424,15 @@ export function wallRuns(cut, top) {
   return runs;
 }
 
+/** A street's deck at street level over (x, z) (a ramp-foot zone of a deck is kept in segHash); top: the ground's height. */
+export function deckAt(net, top, x, z) {
+  let on = false;
+  const f = (all) => (sg, t, lat) => { if ((all || sg.zone) && Math.abs(lat) <= sg.hw + 1.5 && Math.abs(sg.ha + (sg.hb - sg.ha) * t - top(x, z)) < 2) on = true; };
+  net.deckHash.forEachNear(x, z, 1.5, f(true));
+  net.segHash.forEachNear(x, z, 1.5, f(false));
+  return on;
+}
+
 /**
  * Floor, walls and parapets into net.solid; wall colliders [minX, minY, maxX, maxY, minZ, maxZ] -> returned.
  * cut: the CutSurface; top(x, z): the ground's height outside it.
@@ -441,17 +452,23 @@ export function cutMeshes(net, cut, top) {
     }
   }, PIECE);
   const [pw, ph] = CUT.parapet;
-  // a street's deck at street level over the wall's line (a ramp-foot zone of a deck is kept in segHash)
-  const decked = (x, z) => {
-    let on = false;
-    const f = (all) => (sg, t, lat) => { if ((all || sg.zone) && Math.abs(lat) <= sg.hw + 1.5 && Math.abs(sg.ha + (sg.hb - sg.ha) * t - top(x, z)) < 2) on = true; };
-    net.deckHash.forEachNear(x, z, 1.5, f(true));
-    net.segHash.forEachNear(x, z, 1.5, f(false));
-    return on;
-  };
+  const decked = (x, z) => deckAt(net, top, x, z);
   // the walls, run by run: face (into the cutting) up through the parapet; under a street's deck the wall stops at the
-  // street, with no parapet across the street
-  for (const run of wallRuns(cut, top)) for (let k = 0; k + 1 < run.length; k++) {
+  // street, with no parapet across the street. A wall kit (net.cut 'kit', WallKit.js) draws them instead, and the other
+  // concrete over the cutting (decks' faces and undersides, piers) moves to net.cutConcrete for it to draw in its own
+  if (net.cut === 'kit') {
+    const P = S.pos, N = S.nor, I = S.idx, keep = [], tri = [];
+    for (let i = 0; i < I.length; i += 3) {
+      const v = I.slice(i, i + 3), over = N[v[0] * 3 + 1] < 0.5 && v.some((j) => cut.inside(P[j * 3], P[j * 3 + 2]));
+      (over ? tri : keep).push(...v);
+    }
+    S.idx = keep;
+    const C = net.cutConcrete = { pos: [], nor: [], col: [], idx: [] }, at = new Map(); // its own copy: the solid buffer is freed after load
+    for (const j of tri) {
+      if (!at.has(j)) { at.set(j, at.size); for (const [k, A] of [['pos', P], ['nor', N], ['col', S.col]]) C[k].push(A[j * 3], A[j * 3 + 1], A[j * 3 + 2]); }
+      C.idx.push(at.get(j));
+    }
+  } else for (const run of wallRuns(cut, top)) for (let k = 0; k + 1 < run.length; k++) {
     const [px, pz, fp, tp, nx, nz] = run[k], [qx, qz, fq, tq] = run[k + 1];
     const rail = (tp - fp > 1 || tq - fq > 1) && !decked((px + qx) / 2, (pz + qz) / 2), hp = rail ? ph : 0;
     S.quadP([px, fp - 0.05, pz], [qx, fq - 0.05, qz], [qx, tq + hp, qz], [px, tp + hp, pz], [nx, 0, nz], wallC, footC);

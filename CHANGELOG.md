@@ -1,6 +1,15 @@
 # Changelog
 
 ## Unreleased
+- Atlanta's retaining walls wear the Blender wall kit (`WallKit.js`, `MapWorld({ walls: { kit, near } })`, loaded only
+  by a city that turns cuttings on): the ribbed face cut to each wall's height in panels that differ, pilasters at the
+  joints, coping, the foot barrier beside a carriageway, a parapet with rail near a street or the chain-link fence
+  elsewhere, nothing under a deck, drains, streaks, grime, patches, vines and lights on the tall walls, all seeded from
+  position. The cutting's saw-tooth outline is straightened into legs first. Deck and raised-building undersides over
+  the cutting take its plain concrete, and a street's deck over the cutting at its ground height, which had no
+  structure and showed the sky from below, gets a slab and parapets (drawn, no collider); Roadside's guardrail stays off where a wall's barrier stands. Two draw calls,
+  near and far levels (the near level built for the sections near the camera only), the far level casts no shadow;
+  phones get the far level everywhere. `?nowalls` leaves it out.
 - Atlanta's designed map (world standard rule 0): the Downtown Connector's interchanges as a level designer would
   build them, written as an edit list in `samples/atlanta-drive/map-edits.json` (each edit: what the map says, what
   the game builds, why, and its steps on the map's ways) and applied to the baked `city.json` by
