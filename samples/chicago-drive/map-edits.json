@@ -208,14 +208,13 @@
       ]
     },
     {
-      "says": "the short links between Randolph Drive's carriageways beside Lake Shore Drive are tagged layer 1",
+      "says": "the short link between Randolph Drive's carriageways beside Lake Shore Drive is tagged layer 1",
       "builds": "on the ground, part of the junction",
       "why": "as decks they stood 2 m over the junction they belong to",
       "steps": [
         [
           "ground",
-          "trunk_link 1298,-212>1302,-225",
-          "trunk_link 1264,-210>1282,-183"
+          "trunk_link 1298,-212>1302,-225"
         ]
       ]
     },
@@ -236,14 +235,16 @@
       ]
     },
     {
-      "says": "a northbound on-ramp from Randolph Drive runs beside Lake Shore Drive and joins it 25 m after it leaves the street",
-      "builds": "not built; northbound traffic joins Lake Shore Drive south of the park",
-      "why": "Lake Shore Drive is on its viaduct there (over Randolph Drive), and the ramp lies along it as its merge lane from the start: it would climb 8 m in 25 m",
+      "says": "the on-ramps from Randolph Drive run beside Lake Shore Drive and become its merge lanes while it is on its viaduct: northbound 25 m after the ramp leaves the street, southbound where the drive is still coming down its ramp (3 m up)",
+      "builds": "not built (with the southbound ramp's link from Randolph Drive's north carriageway); traffic joins Lake Shore Drive south of the park",
+      "why": "a merge lane runs at its road's height: the northbound ramp would climb 8 m in 25 m, the southbound one would climb 6 m and come down again beside the drive, or stay on the ground under the edge of its deck",
       "steps": [
         [
           "drop",
           "trunk_link 1302,-225>1315,-264",
-          "trunk_link 1315,-264>1320,-433"
+          "trunk_link 1315,-264>1320,-433",
+          "trunk_link 1298,-212>1121,-77",
+          "trunk_link 1264,-210>1282,-183"
         ]
       ]
     },

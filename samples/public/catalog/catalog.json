@@ -7981,7 +7981,7 @@
     "url": "https://www.openstreetmap.org/copyright",
     "creditsFile": "samples/public/chicago/CREDITS.md"
    },
-   "bytes": 1384055,
+   "bytes": 1383677,
    "facts": {
     "area": "1.6 km square around 41.8825, -87.6297 (the Loop), outer ring 5 km",
     "bakedWith": "tools/bake-map.mjs --lat 41.8825 --lon -87.6297 --size 1600 --outer 5000 --bridge-ext 0,0, then samples/chicago-drive/tools/bake-lake-el.mjs"
