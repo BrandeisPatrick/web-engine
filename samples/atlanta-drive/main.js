@@ -56,6 +56,7 @@ startCity({
   textures: ({ S }) => ({ base: `${import.meta.env.BASE_URL}nyc/${S.atl.textures}/`, manifestIds: true }),
   // ---------------------------------------------------------------- the city
   map: { url: `${ATL}map/city.json`, prepare: prepareAtlanta },
+  landmarks: `${ATL}landmarks/`, // the six hand-built buildings (samples/shared/city-landmarks.js)
   time: ATL_TIME,
   world: atlantaWorld,
   models: ({ desk }) => (desk ? F.types : F.cars.map((c) => c.type)), // phones: only the car the player drives

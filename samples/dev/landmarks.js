@@ -8,13 +8,12 @@
 //      &w=&h= (canvas size at pixel ratio 1). Drag to orbit.
 // window.__lm = { ready, views, set({ view, lod, t }, frames) -> Promise (after the picture settles), info() }
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { tierSettings } from '@vibe/engine/core';
 import { Atmosphere, PostFX } from '@vibe/engine/render';
 import { ATL, ATL_TIME, atlantaWorld, atlantaPostFX } from '../atlanta-drive/dress.js';
+import { loadLandmarks } from '../shared/city-landmarks.js';
 
 const q = new URLSearchParams(location.search);
 if (q.get('shot')) document.body.classList.add('shot');
@@ -41,22 +40,16 @@ postfx.aoPass.enabled = !!S.passes.ao; postfx.bloomPass.enabled = S.passes.bloom
 postfx.setTimeOfDay(atmo.darkness);
 
 // ------------------------------------------------------------------ the models: three levels each, switched by distance
-const manifest = await fetch(`${ATL}landmarks/landmarks.json`).then((r) => r.json());
+const { manifest, marks: loaded } = await loadLandmarks(`${ATL}landmarks/`, { anisotropy: S.textures.anisotropy });
 const SWITCH = manifest.switch || { mid: 400, far: 1200 };
-const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-const marks = await Promise.all(Object.entries(manifest.landmarks).map(async ([id, L]) => {
-  const gltf = await loader.loadAsync(`${ATL}landmarks/${L.file}`);
-  const levels = {};
-  for (const [lod, node] of Object.entries(L.nodes)) levels[lod] = gltf.scene.getObjectByName(THREE.PropertyBinding.sanitizeNodeName(node));
-  gltf.scene.traverse((o) => {
-    if (!o.isMesh) return;
-    o.castShadow = o.receiveShadow = true;
-    for (const k of ['map', 'normalMap', 'roughnessMap']) if (o.material[k]) o.material[k].anisotropy = S.textures.anisotropy;
-  });
-  gltf.scene.position.set(L.origin[0], 0, L.origin[1]); // the bake frame, no turn
-  scene.add(gltf.scene);
-  return { id, x: L.origin[0], z: L.origin[1], h: L.height, r: L.footprint_radius, replaces: L.replaces.name, levels, triangles: L.triangles };
-}));
+const marks = await loaded;
+for (const m of marks) {
+  const root = m.scene; // in the bake frame, no turn
+  root.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
+  root.position.set(m.x, 0, m.z);
+  scene.add(root);
+  m.replaces = manifest.landmarks[m.id].replaces.name;
+}
 
 // ------------------------------------------------------------------ the views, on the sunlit side and the shaded one
 // foot: from the street at its foot, the ground at the bottom of the picture, as a car's camera sees it; 500: the

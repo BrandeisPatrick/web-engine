@@ -1,6 +1,14 @@
 # Changelog
 
 ## Unreleased
+- Atlanta's six hand-built landmarks stand in the drive (`samples/shared/city-landmarks.js`, the kit setting
+  `landmarks`): the four towers, the capitol and the stadium replace the generated blocks of the map records they
+  stand for (121 records claimed before the world is built: every record with the landmark's name within its
+  footprint radius and any other whose centre lies inside those outlines; they stay on the corner map). One
+  BatchedMesh per tile (one material each, textures loaded once across the six files) holds every level; the level
+  follows the camera's distance (near to 400 m, mid to 1,200 m, 2.5 % hysteresis), phones never load the near level
+  and cast no shadow from them. The claimed outlines are the colliders. `/dev/landmarks.html` loads through the same
+  module. Other cities load none of it.
 - Roads under something are on the map, and through roads keep their lanes. The bake dropped every way tagged
   `covered`, `tunnel` or below ground, so Atlanta's Downtown Connector stopped under each street deck and under the
   Civic Center station (bridge piers stood in the holes), and streets stopped under railways and buildings in every
