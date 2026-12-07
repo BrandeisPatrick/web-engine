@@ -9,7 +9,9 @@
   Wacker, Upper Columbus, Stetson, South Water, Randolph, Cityfront Plaza, North Water, Illinois) are the street level
   and lie on the ground (they stood 6 m up on the water rule of the Columbus Drive bridge they join, with 28 % and 59 %
   climbs where they met the ground), and the ramps, garage levels and driveways that led only to the lower levels are
-  not built; Lake Shore Drive is one deck on layer 1 (its lower deck is not built: it stood 13 m up), level at 8 m from
+  not built, nor is the lower Randolph Drive that ran between Randolph Street's carriageways (on one level the two
+  overlapped, its parked cars in the Street's lanes), nor the two Bridge Powerhouses under Lake Shore Drive (a car on
+  the Illinois Street exit's deceleration lane ran into the north one at deck height); Lake Shore Drive is one deck on layer 1 (its lower deck is not built: it stood 13 m up), level at 8 m from
   the map's north edge over Grand Avenue, the river and Wacker Drive to Randolph Drive and down in the park south of it,
   with its Illinois Street and Randolph Street exits; the ramps to its lower deck and the two Randolph Drive on-ramps
   are not built (their merge lanes lay along the viaduct: northbound one would have climbed 8 m in 25 m, the southbound
@@ -21,8 +23,8 @@
   Wacker Drive, meets it. No deck end is left in the air. `roads.bascule` (RoadNetwork, MapWorld): a
   city's bridges over water are movable bridges at street level, so a deck over water targets no more height than over
   land (without it Lake Shore Drive climbed toward the 52 m a freeway gets over a bay). `tools/map-edits.mjs` gains the
-  steps `bridge` (a way is a bridge on a layer), `snap` (a way's end closes a gap onto a node) and `split` (a building
-  loses a band along a street built through it).
+  steps `bridge` (a way is a bridge on a layer), `snap` (a way's end closes a gap onto a node) and `split` (every building of a
+  name loses a band along a street built through it; none is left if the band covers it).
 - Miami's dune road skips shader work whose result is exactly 0: its ragged edge only near the edge, its crack fbm only
   on a crack and its centre line's wear only on the line. Desktop bench views, alternated A/B in one page load: chase
   -0.2 to -0.3 ms, car -0.5 ms. The pictures are the same within load-to-load noise; the other cities do not use it.
