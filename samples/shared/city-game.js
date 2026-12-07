@@ -20,6 +20,8 @@
 //   engine           Engine options over the kit's ({ far, fov })
 //   textures(game)   TextureSets.configure options (the city's texture folder)
 //   map*             { url, prepare?(json) }: the baked city.json; prepare: fetched first and changed before MapWorld
+//   landmarks        folder URL of hand-built landmarks (city-landmarks.js, imported only then; ?nolandmarks: none):
+//                    the map records they replace are claimed in prepare, the models placed after the world loaded
 //   time             the time of day without ?t= (hours or a preset name)
 //   world*(game)     MapWorld look options (atmosphere, spawn, buildings, props, vegetation, water, plugins, pbrSize,
 //                    filler); may be async. The kit sets data, terrain, physics, traffic, streaming and lights.
@@ -183,6 +185,8 @@ async function boot(game, tag) {
 
   // ---------------------------------------------------------------- the world
   const t = params.get('t');
+  const marks = city.landmarks && !flag('nolandmarks') ? await (await import('./city-landmarks.js')).cityLandmarks(city.landmarks, game) : null;
+  if (marks) city.map = { ...city.map, prepare: marks.prepare(city.map.prepare) };
   // the map (prepare: fetched here and changed first), the city's world options (they may load) and its Blender cars
   // (vehicle types for the traffic and the player) side by side
   const [map, look, , kit] = await Promise.all([
@@ -215,6 +219,7 @@ async function boot(game, tag) {
   shell.setProgress(0.97, 'Dressing the streets…');
   await nextFrame();
   const physics = game.physics = world.physics, atmo = game.atmo = world.atmo;
+  if (marks) game.landmarks = await marks.place(game);
   // the road network's build buffers go, and the static world meshes drop their CPU arrays (?keepcpu: an A/B)
   const trim = params.has('keepcpu') ? null : world.trimMemory(renderer);
   if (game.lights && world.clustered) game.lights.attach(world, city.lights && city.lights(game)); else game.lights = null;

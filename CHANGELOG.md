@@ -1,6 +1,15 @@
 # Changelog
 
 ## Unreleased
+- Atlanta's six hand-built landmarks stand in the drive (`samples/shared/city-landmarks.js`, the kit setting
+  `landmarks`): the four towers, the capitol and the stadium replace the generated blocks of the map records they
+  stand for (121 records claimed before the world is built: every record with the landmark's name within its
+  footprint radius and any other whose centre lies inside those outlines; they stay on the corner map). One
+  mesh per tile (one material each, textures loaded once across the six files) holds every level, its index buffer
+  rewritten when a level changes; the level
+  follows the camera's distance (near to 400 m, mid to 1,200 m, 2.5 % hysteresis), phones never load the near level
+  and cast no shadow from them. The claimed outlines are the colliders. `/dev/landmarks.html` loads through the same
+  module. Other cities load none of it.
 - The road reads as worn from the driver's seat, and a downtown freeway has traffic on it. Seen at 1.2 m in a lane,
   the earlier detail pass (sealed cracks, paving joints, rumble strips, markers) is mostly too fine to read at speed;
   what read were the patches, the tyre tracks on asphalt and the concrete's sawn joints, and the concrete freeway was

@@ -286,6 +286,29 @@ const map = await loadMapData(${B} + 'atlanta/map/city.json');`,
     preview: { mode: 'card', result: 'map', label: 'Map data', note: 'OpenStreetMap, ODbL' },
   },
   {
+    id: 'atlanta-landmarks', name: 'Atlanta landmark buildings (Blender)', category: 'building', usedBy: ['atlanta-drive'],
+    files: [
+      ...['tower-spire', 'tower-stepped', 'tower-twin', 'tower-cylinder', 'capitol', 'stadium'].map((n) => `samples/public/atlanta/landmarks/${n}.glb`),
+      ...['piers', 'punched', 'mirror', 'curtain', 'stone', 'limestone', 'gold', 'panel', 'cushion', 'ribbed', 'plain'].flatMap((t) => ['diff', 'nor', 'arm'].map((m) => `samples/public/atlanta/landmarks/tile_${t}_${m}.jpg`)),
+      'samples/public/atlanta/landmarks/landmarks.json',
+    ],
+    credit: { file: 'samples/public/atlanta/landmarks/CREDITS.md', row: 'Every file in this folder', author: 'the repository', licence: 'MIT (the repository licence)', source: 'made for this repository', url: 'https://github.com/BrandeisPatrick/web-engine' },
+    tags: ['skyscraper', 'tower', 'landmark', 'capitol', 'dome', 'stadium', 'glb', 'blender', 'lod', 'atlanta'],
+    facts: { models: 6, levels: 'near (towers <= 6,000 triangles, capitol and stadium <= 12,000), mid (~1,500), far (~300), three nodes per file', bakedWith: 'blender -b --factory-startup -P tools/blender/landmarks/landmarks.py' },
+    description: 'Six of downtown Atlanta\'s landmark buildings modelled in Blender from code (tools/blender/landmarks/), each on its footprint in atlanta/map/city.json at its real height: a granite tower with an open gilded pyramid and obelisk, a stepped granite tower, a twin-shafted tower with columned crowns, a round glass hotel with a lift tube, the domed state capitol and a faceted stadium with a pinwheel roof. No logos or lettering. Each file holds three levels (nodes <name>, <name>.mid, <name>.far) in the bake frame with no rotation; landmarks.json gives each origin and the map records it stands in for. The near level has real depth (piers proud of the glass, colonnades, cornices, columns with capitals, the pyramid\'s open girders), the lower levels keep the same masses and leave the rest to small repeating tiles (wrap in u and v). A level is one material and one draw call for each tile it uses (two to five): each material\'s tint and a baked shade are in the vertex colours; landmarks.json also gives the distances the levels were built for. The Atlanta drive places them in place of the generated blocks (samples/shared/city-landmarks.js: one batch per tile, the level by distance, colliders from the outlines); samples/dev/landmarks.html shows them under its sky.',
+    snippet: `import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const names = ['capitol', 'tower-twin', 'tower-spire', 'tower-stepped', 'tower-cylinder'];   // and 'stadium'
+for (const [i, n] of names.entries()) {
+  const gltf = await loader.loadAsync(${B} + 'atlanta/landmarks/' + n + '.glb');
+  const near = gltf.scene.getObjectByName(n);           // n + '.mid', n + '.far': the other levels
+  near.position.x = i * 90 - 180;
+  scene.add(near);
+}`,
+    preview: { az: 20, el: 10 },
+  },
+  {
     id: 'atlanta-leaf-cards', name: 'South-Eastern leaf cards (Blender)', category: 'texture', usedBy: ['atlanta-drive'], files: ['samples/public/atlanta/trees/leaf-cards.webp'],
     credit: { file: 'samples/public/atlanta/CREDITS.md', row: '`trees/leaf-cards.webp`', author: 'the repository', licence: 'MIT (the repository licence)', source: 'made for this repository', url: 'https://github.com/BrandeisPatrick/web-engine' },
     tags: ['leaves', 'twigs', 'atlas', 'blender', 'trees', 'oak', 'magnolia', 'pine', 'atlanta'],
