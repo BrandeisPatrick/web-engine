@@ -61,7 +61,7 @@ samples it every 0.25 m. It did not find dozens of places. It found thousands:
 
 | City | Overlapping places before | After |
 |---|---|---|
-| Atlanta | 2,433 | 2 (two car-park slivers under 1 m² each) |
+| Atlanta | 2,433 | 0 (first read as 2: the checker's own rounding at a shared edge, since corrected) |
 | Chicago | 2,498 | 0 |
 | New York | 957 | 0 |
 | Miami | 1,225 | 0 |
@@ -101,11 +101,20 @@ All 40 scripted Atlanta routes drove clean on the result and the test suites pas
 `test/road-overlaps.mjs`, which fails on the old code with thousands of places. All four cities were fixed in the
 owner's copy 91 minutes after his screenshot.
 
-**What it cost, and what was not proven.** The cut is not free: the roads have a quarter to two thirds more triangles
-(Atlanta 86,279 to 145,144), each city takes 0.2 to 0.46 s longer to load, and two views that were already about 1 %
-over their frame budget read about 0.1 ms slower. The same agent went straight on to cut that cost without changing
-what is drawn. And the proof is a count of geometry, not a recording of the screen: nobody had watched the places in
-motion when the fix was merged.
+**What it cost, and what was not proven.** The cut was not free. As first merged, the roads had a quarter to two
+thirds more triangles (Atlanta 86,279 to 145,144), each city took 0.2 to 0.46 s longer to load, and two views that
+were already about 1 % over their frame budget read about 0.1 ms slower.
+
+The same agent went straight on to cut that cost without changing what is drawn. The first version left every cut
+surface as many small pieces; the second joins the pieces back into one outline before making triangles of it. The
+step now takes about a quarter of the time (Atlanta 0.45 s to about 0.12 s), throws away a fortieth of the memory
+while it runs, and leaves a third fewer road triangles (Atlanta 96,587), with the drawn road area the same to 0.1 m²
+in every city. It was in the owner's copy the same afternoon. The same pass found that the two places the checker
+still counted in Atlanta were its own rounding at a shared edge: corrected, it reads 0 in all four cities. What the
+cheaper cut does to the frame time had not been recorded when this was written.
+
+And the proof is a count of geometry, not a recording of the screen: nobody had watched the places in motion when the
+fix was merged.
 
 ## What is left behind
 

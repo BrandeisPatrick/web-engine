@@ -361,7 +361,7 @@ The agent's checker, which reads the road mesh as the game builds it, found far 
 
 | City | Overlapping places before | After |
 |---|---|---|
-| Atlanta | 2,433 | 2 (two car-park slivers under 1 m² each) |
+| Atlanta | 2,433 | 0 (first read as 2: the checker's own rounding at a shared edge, since corrected) |
 | Chicago | 2,498 | 0 |
 | New York | 957 | 0 |
 | Miami | 1,225 | 0 |
@@ -372,9 +372,10 @@ standard (1.7, "one surface on each spot of road": a short split round a small i
 the owner's copy 41 minutes after his screenshot. One step then removed every other cause: once all road surfaces are
 built, wherever two share the same ground the lower-ranked one is cut away exactly along the other's edge. All four
 cities were fixed in his copy 91 minutes after the screenshot (metric attempt 40), with a test that fails on any
-overlap. The cut costs load time (0.2 to 0.46 s a city) and triangles, which the same agent went on to reduce, and the
-proof is geometric: nobody had watched the places in motion when it merged. [The flashing
-road](stories/01-flashing-road.md) tells it in full, with the pictures.
+overlap. As first merged the cut cost 0.2 to 0.46 s of load time a city and up to two thirds more road triangles; the
+same agent then made it about four times cheaper with the same drawn road, merged the same afternoon. The proof is
+geometric: nobody had watched the places in motion when it merged. [The flashing road](stories/01-flashing-road.md)
+tells it in full, with the pictures.
 
 ## What went wrong
 

@@ -49,16 +49,26 @@ the change did not touch (Atlanta's own drive missed 0.4 %): at the owner's disp
 It was not the first discarded record: attempt 18 was taken while another job ran and was replaced by a clean attempt
 19, and a first try at attempt 22 was thrown away for the same reason.
 
+**A two-hour wait.** By late afternoon on 7 December thirteen agents were at work, the queue was 24 jobs deep and a
+picture waited two hours for its turn. Most of those jobs were pictures, scripted drives and page checks: they need
+the GPU, but not a quiet one, because nothing in them is timed. The orchestrator added a second lane beside the queue
+(`gpu-share.sh`) where two such jobs run at a time, first come first served, each stopped after ten minutes. Anything
+that measures time stays in the first queue. The two lanes give way to each other: no job starts in the second lane
+while a measurement holds the machine, and a measurement waits for the jobs already running there to end. This time
+the orchestrator tested the new script live with dummy jobs before telling the agents, the lesson of the deadlock
+above. Twenty minutes after the notice the second lane was carrying two jobs with eight waiting, and thirteen still
+waited in the first queue; whether two lanes are enough for thirteen agents was not known when this was written.
+
 ## What came out
 
 - A record taken beside another GPU or Blender job is thrown away. Lighter agent work goes on during a record, and
   such a row says so in its note ("Recorded while other agents were working on the same machine").
 - Around midnight the orchestrator told the owner that about five agents was the ceiling for this machine. Later seven
-  to nine ran at once, and the queue, not the agents, set the pace.
+  to nine ran at once, and thirteen on the afternoon of 7 December, and the queue, not the agents, set the pace.
 
 ## What is left behind
 
-- The queue (`gpu-run.sh`), `quiet.sh` and `cpu-run.sh` lived in the session's scratch folder and are being moved into
-  the repository: see [docs/CHECKS.md](../CHECKS.md).
+- The queue (`gpu-run.sh`), the second lane (`gpu-share.sh`), `quiet.sh` and `cpu-run.sh` lived in the session's
+  scratch folder and are being moved into the repository: see [docs/CHECKS.md](../CHECKS.md).
 - The house rules in [docs/BUILD_STORY.md](../BUILD_STORY.md): take a ticket for the GPU; do not edit what you are
   measured by.
