@@ -11,8 +11,9 @@
 //   ["lanes", n, way...] the way has n lanes (a ramp whose second lane came from a dropped one)
 //   ["snap", way, [x, z]] the way's nearer end moves onto the node at [x, z] (rounded to the metre) within 15 m: a gap the
 //                        map left where a lower level it ran through is not baked
-//   ["split", name, a, b, w] the building of that name (unique) loses the band w m each side of the line a-b (a street
-//                        built through it): the pieces left on either side stay buildings of their own
+//   ["split", name, a, b, w] every building of that name loses the band w m each side of the line a-b (a street
+//                        built through it): the pieces left on either side stay buildings of their own, none if the
+//                        band covers it
 // A step whose way is not in the map is reported and skipped (an edit already applied, or a re-bake that moved it):
 // run it again after a re-bake, after tools/fit-roads.mjs.
 //   node tools/map-edits.mjs samples/public/atlanta/map/city.json samples/atlanta-drive/map-edits.json
@@ -64,11 +65,14 @@ export function applyMapEdits(city, edits) {
   for (const e of edits) for (const [op, ...args] of e.steps) {
     if (op === 'split') {
       const [name, a, b, w] = args, hits = city.buildings.filter((q) => q && q.n === name);
-      if (hits.length !== 1) { log.push(`skipped split ${name}: ${hits.length} buildings of that name`); continue; }
-      const q = hits[0], ring = q.p[0][0] === q.p.at(-1)[0] && q.p[0][1] === q.p.at(-1)[1] ? q.p.slice(0, -1) : q.p;
-      const parts = [clipSide(ring, a, b, w), clipSide(ring, b, a, w)].filter(Boolean);
-      city.buildings.splice(city.buildings.indexOf(q), 1, ...parts.map((p) => ({ ...q, p })));
-      log.push(`split ${name}: ${parts.length} pieces`);
+      if (!hits.length) { log.push(`skipped split ${name}: no building of that name`); continue; }
+      const n = hits.map((q) => {
+        const ring = q.p[0][0] === q.p.at(-1)[0] && q.p[0][1] === q.p.at(-1)[1] ? q.p.slice(0, -1) : q.p;
+        const parts = [clipSide(ring, a, b, w), clipSide(ring, b, a, w)].filter(Boolean);
+        city.buildings.splice(city.buildings.indexOf(q), 1, ...parts.map((p) => ({ ...q, p })));
+        return parts.length;
+      });
+      log.push(`split ${name}: ${n.join(' + ')} pieces`);
       continue;
     }
     if (op === 'snap') {
