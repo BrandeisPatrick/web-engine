@@ -3,6 +3,10 @@
 ## Unreleased
 - Wall kit: nothing but the face where a cutting's wall crosses a lowered way's own paving (a ramp's mouth, the last
   few cm of the ramp coming up to the ground): a coping lay across the road there like a kerb (`at.mouth`).
+  A ramp's mouth is open over its own paving for 5 m past where it goes below the ground (its floor there at the
+  ground's height), so the road's straight pieces over the cutting's edge no longer dip under the open ground (a strip
+  of grass showed across the ramp at Spring Street and wedges at three other mouths); a street over such a stretch is
+  not carried on a deck (three 6-8 m decks at ground height over a mouth are gone, one service deck of 7 m is new).
 - Cuttings, the follow-up to the wall kit: the outline's walls run straight (the 1 m raster straightened to within
   1 m, steps of up to 1.5 m taken out, each wall moved out to the farthest point it covers but never over a street,
   sidewalk or building beside it), so the wall kit's face, the ground's edge and the colliders are one line: the
