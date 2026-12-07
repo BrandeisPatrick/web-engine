@@ -33,9 +33,9 @@ export const GATES = [
   { id: 'overlaps-exact', what: 'road strips over the same ground, on the surfaces the game draws', pending: 'the exact checker and its test are being built on branch fix/road-flicker' },
   { id: 'merges', what: 'freeway merges, exits and lane tapers on the synthetic freeway (test/road-merges.mjs; the same for every city)', run: suite('road-merges.mjs') },
   { id: 'roadside', what: 'the freeway kit: placed where freeways are, nothing in a carriageway, no barrier on a deck (test/roadside.mjs)', run: suite('roadside.mjs', { shim: true }), strict: (c) => ['atlanta', 'chicago', 'miami'].includes(c) },
-  { id: 'real-map', what: 'our map against OpenStreetMap: real roads left out, narrowed, streets built as expressways (tools/checks/map-vs-osm.mjs; network, cached): counted, not judged', osm: true,
-    run: async (m) => { const { left, squeezed, street } = await compareWithOsm(m); const cut = left.filter((l) => l.kind === 'missing');
-      return [...count('real roads cut or left out', cut, (l) => `${l.L} m ${l.name || l.cls} (${l.why}) at ${l.at}`), ...count('real roads built narrower than their lanes', squeezed, (q) => `${q.L} m ${q.name} at ${q.at}`), ...count('main streets built as an expressway', street, (q) => `${q.L} m ${q.name} at ${q.at}`)]; } },
+  { id: 'real-map', what: 'our map against OpenStreetMap: real roads left out, narrowed, streets built as expressways, freeways where no road is (tools/checks/map-vs-osm.mjs; network, cached): counted, not judged', osm: true,
+    run: async (m) => { const { left, squeezed, street, extra } = await compareWithOsm(m); const cut = left.filter((l) => l.kind === 'missing');
+      return [...count('real roads cut or left out', cut, (l) => `${l.L} m ${l.name || l.cls} (${l.why}) at ${l.at}`), ...count('real roads built narrower than their lanes', squeezed, (q) => `${q.L} m ${q.name} at ${q.at}`), ...count('main streets built as an expressway', street, (q) => `${q.L} m ${q.name} at ${q.at}`), ...count('freeway pieces where the real map has no road', extra, (q) => `${q.L} m ${q.name || q.cls} at ${q.at}`)]; } },
 ];
 
 /** Run the gates on one map; resolves { rows: [{ id, what, lines, failed }], failed }. */

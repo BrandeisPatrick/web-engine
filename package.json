@@ -62,6 +62,8 @@
     "src",
     "types",
     "tools",
+    "!tools/checks",
+    "!tools/team",
     "README.md",
     "LICENSE",
     "CHANGELOG.md",

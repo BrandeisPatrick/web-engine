@@ -1,0 +1,176 @@
+# Extending a map, or adding a city
+
+A city's map is real OpenStreetMap data baked into one `city.json`, fitted to the
+[world standard](WORLD_STANDARD.md), then designed where the data and sense disagree. Every fault the four-cities
+round paid for came back from one of those three stages, and most of them came from the round's own tools, not from
+the data. This page is the order to work in when a map grows or a city is added, with the gate that must pass
+before the next step. The checks themselves are listed in [CHECKS.md](CHECKS.md).
+
+The one command for the gates that need no browser:
+
+```bash
+npm run map:check -- atlanta                       # a city by name
+npm run map:check -- path/to/new-area/map/city.json   # any baked map, before it has a game page
+```
+
+It prints each gate as pass, fail, seen (printed, not judged yet for this city) or todo (not in this branch), with
+the first places in bake-frame coordinates (x east, z south, metres from the map's centre), and exits 1 when a
+judged gate fails.
+
+## The pipeline
+
+### 1. Choose the box, and what it costs
+
+- A city is a centre (`lat`, `lon`) and a box around it in metres (`--size` for a square, `--box minX,minZ,maxX,maxZ`
+  for a rectangle). **To extend a map, keep the centre and grow the box.** Every bench pose, drive route, shot list
+  and map edit is written in bake-frame coordinates; a new centre moves all of them. Chicago grew from a 1.6 km
+  square to x -800..1500, z -1100..1750 around the same centre, and its spawn and bench poses stayed put.
+- Take what a driver expects of the place (Chicago: to the lake, Grant Park, Roosevelt Road), not a round number.
+- A larger area costs against the city's budgets in `bench/budgets.json` (per view: frame ms, draw calls, triangles,
+  JS heap, downloaded MB; desktop 12 ms / 320 draws / 1.6 M triangles / 450 MB / 40 MB, phone 5 ms / 300 / 1.3 M /
+  350 MB / 10 MB). Chicago's enlargement doubled its map download (0.74 to 1.39 MB) and put its phone elevated-line
+  view at 1.27 M triangles of the 1.3 M ceiling. Estimate it before baking: buildings and roads scale with the area,
+  the near detail (trees, roadside, the car) does not.
+
+### 2. Bake from OpenStreetMap
+
+```bash
+node tools/bake-map.mjs --lat 33.7606 --lon -84.3905 --box -1400,-1400,1400,1400 --bridge-ext 0,0 \
+  --out samples/public/<city>/map/city.json --dry-run      # the plan; drop --dry-run to bake
+```
+
+What the bake keeps and drops (`tools/bake-map.mjs`): roads of every class, clipped to the box; through roads under
+something (tagged covered, tunnel or below ground) are kept as ground road when the run is short (`COVERED_RUN`,
+300 m), met by a road under nothing at every end and not a lower deck (a road under a station or a street deck),
+while real tunnels and lower street levels are left out (the game has one street level); car-park aisles and
+drive-throughs are dropped; buildings whose centre is within 30 m outside the box are kept, with a height from
+`height` or from `building:levels` (3.2 m a level to the 8th, 4.05 m above); rail outside tunnels; the bake then runs
+step 3 itself. The data is OpenStreetMap's: keep its credit in the city's `CREDITS.md`.
+
+**Gate:** `npm run map:check -- <city.json> --only=real-map` reads the real roads of the same box and walks each one
+every 4 m. Nothing should be cut or narrowed that is not on purpose, and no freeway piece of ours should lie where
+the real map has no road.
+
+### 3. Fit the roads to the standard
+
+`tools/fit-roads.mjs` (run by the bake; run it alone on a patched map) fits each road between the buildings: car-park
+lanes and ways inside buildings out, ends trimmed at a wall, narrowed to what fits down to 4.5 m, a building a street
+runs under raised, freeway shoulders narrowed beside another carriageway. A road of tertiary class and up keeps its
+lanes: the building over it is raised instead. Widths come from `roadStyle()` and the table in
+`src/world/standard.js`, never from a number in a tool.
+
+**Gate:** the `standard` gate (`test/world-standard.mjs`): nothing drivable under 4.5 m paved (5 m two-way), no ramp
+narrower than its section, no freeway narrower than its lanes, every motorway end meets a road or the map's edge,
+no car-park lane, no building more than 1.5 m into a paved width.
+
+### 4. Design by logic: a rule first, an edit only where no rule fits
+
+The real map is the reference, not a list of ways that must each be built ([standard, rule 0](WORLD_STANDARD.md)).
+Where a piece cannot be built so that it makes sense, decide in this order:
+
+1. **A general rule in the pipeline** (the bake, `fit-roads.mjs`, the road network): a larger area gets it for free.
+   The covered-road rule, the lane-keeping rule and the "expressway only when the map says so" rule are examples.
+2. **A city rule in the city's preparation** (`prepareAtlanta` in `samples/atlanta-drive/dress.js` joins the gaps a
+   covered freeway leaves): only for what is true of that city's data alone.
+3. **A per-place edit** in the city's `samples/<city>-drive/map-edits.json`, applied by
+   `node tools/map-edits.mjs <city.json> <edits.json>`: drop a way, build a bridge way on the ground, join two crossing
+   ways, end a way at a junction, set a ramp's lanes. Each edit says what the map says, what the game builds and why.
+   Atlanta keeps 14 of its map's 29 ramps this way.
+
+An edit names a way by its class and its two ends rounded to the metre (`motorway_link 1150,346>1146,252`). It
+survives a re-bake while those ends do not move. They move when the data is edited upstream, and when a larger box
+no longer clips a way where the old box did: an edit near the old edge is the first to break. After a re-bake run
+`tools/map-edits.mjs` again and read what it skipped: a step whose way is not in the map is reported, not applied.
+
+**Gate:** the edits apply with nothing skipped that should have applied, and `npm run map:check` is no worse than
+before the change.
+
+### 5. The gates that need no browser
+
+`npm run map:check -- <city>` runs them in this order (the list is `GATES` in `tools/checks/map-check.mjs`; a new
+gate is one entry):
+
+| Gate | What it judges | Strict for |
+|---|---|---|
+| `standard` | Step 3's widths, lanes, motorway ends, car-park lanes, buildings | every map |
+| `bridges` | Bridges and cuttings ([standard, section 2](WORLD_STANDARD.md#2-bridges)): a deck with nothing under it, too low, sagging, through a building, too steep; in a city with cuttings the freeway under the streets' decks, open ground over it, piers and walls out of the lanes; ramp grades | the cities in `RULE_CITIES` of `test/world-bridges.mjs` (Atlanta); the others print what they find |
+| `repeated-points` | No road centre line with two points closer than 0.5 m (a deck flares to twice its width there) | todo: on branch `fix/atlanta-deck-ends`, in `world-bridges` once merged |
+| `overlaps` | A quick count of road strips over the same ground: short one-way splits round an island, roads side by side closer than they are wide | not judged (suspects) |
+| `overlaps-exact` | The same, on the surfaces the game draws | todo: being built on branch `fix/road-flicker` |
+| `merges` | Freeway merges, exits and lane tapers (synthetic freeway, the same for every city) | every map |
+| `roadside` | The freeway kit: placed where freeways are, nothing in a carriageway, no barrier on a deck | Atlanta, Chicago, Miami |
+| `real-map` | Our map against OpenStreetMap (network, cached) | not judged (counted) |
+
+**Putting a city on the full bridge rules.** New York, Chicago and Miami keep their mapped decks: every way the map
+tags bridge is a deck at its layer height, and `bridges` prints what it finds (Chicago today: 44 decks with nothing
+under them, 66 under their clear height). To move a city on: set `roads.cut` (a freeway that runs below the streets)
+or `roads.bridgeRules` in its world settings, resolve what `bridges` prints with rules first and edits second, then
+add the city to `RULE_CITIES`. From then on its bridges are judged.
+
+### 6. The gates that need a browser
+
+These need Chrome and the GPU; on a shared machine each goes through the queue (CHECKS.md, "Working as a team on one
+machine").
+
+- **The page loads clean:** `node test/browser/check-page.mjs <city>-drive`.
+- **Pictures at fixed poses, and one marked-up comparison with the real place.** Draw our map of the new area with
+  the real roads over it (`node tools/checks/map-vs-osm.mjs <city> --png=out.png`), look at it beside OpenStreetMap
+  for the same box, and send that one picture when someone says a place looks wrong. Then the 3D views:
+  `node tools/checks/shots.mjs <city> tools/checks/data/<city>-shots.json <prefix>`, with a view straight down and an
+  oblique of the new part added to the city's shot list.
+- **Scripted drives.** Every ramp, every bridge and the main streets of the new area as routes in
+  `tools/checks/data/<city>-routes.json`: a route is the waypoints of one drive in bake-frame metres, taken from the
+  map (a ramp's centre line from the street it leaves to the carriageway it joins and on 100 m; a bridge from 100 m
+  before to 100 m after; a main street end to end). `node tools/checks/drive.mjs <city> <routes.json>`: no hits, no
+  falls, every route done.
+- **Bench poses and budgets.** A view of the new area in the city's `samples/<city>-drive/poses.js` (it becomes part
+  of `npm run perf`), measured against the budgets of step 1. The person who merges accepts its pictures; an agent
+  does not edit `bench/budgets.json` or the baseline.
+
+### 7. Landmarks and roadside for the new area
+
+- The freeway kit places itself from the road data (standard, section 5); the `roadside` gate checks it.
+- Landmark models replace the generated blocks they stand on (`samples/public/<city>/landmarks/`, built by
+  `tools/blender/landmarks/`); `test/landmarks.mjs` checks the claimed records and files. A larger area may hold
+  landmarks a driver expects; add them after the map is settled, not before (a re-bake changes the records they
+  claim).
+- Trees, lamps and props are placed by code from the map; they keep out from under decks and the elevated line
+  (`Props.underDeck`). No check judges that yet: look at the shots.
+
+### 8. Record it
+
+- `metric/`: one attempt per merged change (the person who merges records it; `tools/team/accept.sh`).
+- `CHANGELOG.md`: what changed in the map, with the numbers the gates printed before and after.
+- A short story in `docs/BUILD_STORY.md` when the change taught something: the fault, how it showed, the gate that
+  catches it now.
+
+## Faults already paid for
+
+| Fault | How it showed | Root cause | The gate that catches it now |
+|---|---|---|---|
+| A freeway that does not exist, 2 km across downtown Atlanta | The owner: "the map is not very accurate" | The code joining the Connector's pieces shifted them twice | `real-map`: freeway pieces where the real map has no road (counted, not judged) |
+| Holes in Atlanta's freeway: 13 pieces, 700 m | Drawing our map over the real roads | The bake dropped every road tagged covered or tunnel, also a freeway under a street deck | `standard`: every motorway end meets a road or the map's edge; `real-map`: roads cut or left out |
+| Seven freeway lanes squeezed to one 4.5 m lane | The same drawing | The fit tool narrowed a road before it raised the station standing over it | `standard`: no freeway narrower than its lanes; `real-map`: narrowed |
+| One-way main streets built as expressways (shoulders, no sidewalk) | The same drawing | Every one-way trunk was taken for an expressway | `standard` (an expressway only where the map says so); `real-map`: streets built as an expressway |
+| Every bridge lifted 6 m, viaducts across lawns | The owner: "some of the bridges make no sense" | Every way tagged bridge was raised whether or not anything passed under | `bridges`: decks with nothing under them (judged in `RULE_CITIES` only) |
+| Ramps and service roads too narrow to drive (3.0 m between barriers) | The owner: "some roads are too narrow" | One lane's width, with the barriers inside it | `standard`: 4.5 m paved, ramps to their section |
+| A wall across the freeway | Pictures of the second bridge rule | Lifting the freeway over streets it really runs under | `bridges`: walls in a driving line, freeways under the streets' decks; `drive.mjs`: hits |
+| A bridge deck flared to twice its width | Pictures of a deck end | A repeated centre-line point (a zero-length step doubles the mitre) | `repeated-points`: on branch `fix/atlanta-deck-ends`, not in this branch |
+| Two road strips on the same ground flash as the camera moves | The owner, driving North Avenue at Piedmont | The road builder assumed strips touch only at junctions | `overlaps` (suspects); the exact gate on branch `fix/road-flicker` |
+| Gaps in a deck's barrier at its ends, a car can drive off | Pictures of the street decks over the cutting | Barrier runs stopped at the deck's end instead of running on to the wall | On branch `fix/atlanta-deck-ends` (`world-bridges`); in this branch no gate |
+| Street trees and lamp poles under Chicago's elevated line | Pictures | Props kept clear of road decks, not of the elevated line | No gate yet |
+| Car-park lanes drawn as streets | The map audit | The bake kept every service way | `standard`: no car-park lane |
+| Towers about 20 % short | The map audit | A floor count read as 3 m a floor | No gate yet (the bake's rule) |
+
+## Working in parallel on one map
+
+The baked `city.json`, the city's edits file and the road code (`RoadNetwork.js`, `fit-roads.mjs`, the bake) are
+shared by every track that touches the map. Two such tracks built from the same commit will each pass their gates
+and can still break each other when both are merged. So:
+
+- One owner per map-changing problem; other tracks read the map, they do not patch it.
+- Map-changing tracks merge one at a time. After each merge, run `npm run map:check` on every city it touched, the
+  drives of that city, and its shots, before the next one merges.
+- A track that re-bakes says so in its report, with `map:check`'s report before and after, and re-applies the edits.
+- A rule changed in the pipeline is a change to every city: run `map:check` on all of them, not only the one the
+  track was about.
