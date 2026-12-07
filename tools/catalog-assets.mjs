@@ -123,7 +123,7 @@ export function specifierPath(spec) {
   if (spec.startsWith('../')) return `samples/${spec.slice(3)}`;
   return null;
 }
-const ADDONS = ['three/addons/loaders/GLTFLoader.js', 'three/addons/utils/SkeletonUtils.js', 'three/addons/environments/RoomEnvironment.js'];
+const ADDONS = ['three/addons/loaders/GLTFLoader.js', 'three/addons/libs/meshopt_decoder.module.js', 'three/addons/utils/SkeletonUtils.js', 'three/addons/environments/RoomEnvironment.js'];
 
 const IMPORT_RE = /^\s*import\s+(.+?)\s+from\s+['"]([^'"]+)['"];?\s*$/;
 /** Problems of a snippet's imports: unknown modules, names a module does not export, multi-line imports. */

@@ -25,11 +25,11 @@
   "sound": "Sound"
  },
  "counts": {
-  "total": 171,
+  "total": 172,
   "byCategory": {
    "vehicle": 21,
    "character": 3,
-   "building": 8,
+   "building": 9,
    "prop": 47,
    "vegetation": 9,
    "boat": 5,
@@ -46,12 +46,12 @@
    "sound": 3
   },
   "byKind": {
-   "file": 63,
+   "file": 64,
    "code": 108
   },
   "byScope": {
    "engine": 74,
-   "demo": 97
+   "demo": 98
   },
   "notReusable": 10
  },
@@ -1333,6 +1333,73 @@
     "el": 10,
     "frames": 20,
     "result": "gltf"
+   }
+  },
+  {
+   "id": "atlanta-landmarks",
+   "name": "Atlanta landmark buildings (Blender)",
+   "category": "building",
+   "categoryLabel": "Building",
+   "kind": "file",
+   "scope": "demo",
+   "demo": null,
+   "where": {
+    "files": [
+     "samples/public/atlanta/landmarks/tower-spire.glb",
+     "samples/public/atlanta/landmarks/tower-stepped.glb",
+     "samples/public/atlanta/landmarks/tower-twin.glb",
+     "samples/public/atlanta/landmarks/tower-cylinder.glb",
+     "samples/public/atlanta/landmarks/capitol.glb",
+     "samples/public/atlanta/landmarks/stadium.glb",
+     "samples/public/atlanta/landmarks/tile_punched_diff.jpg",
+     "samples/public/atlanta/landmarks/tile_punched_nor.jpg",
+     "samples/public/atlanta/landmarks/tile_punched_arm.jpg",
+     "samples/public/atlanta/landmarks/tile_curtain_diff.jpg",
+     "samples/public/atlanta/landmarks/tile_curtain_nor.jpg",
+     "samples/public/atlanta/landmarks/tile_curtain_arm.jpg",
+     "samples/public/atlanta/landmarks/tile_panel_diff.jpg",
+     "samples/public/atlanta/landmarks/tile_panel_nor.jpg",
+     "samples/public/atlanta/landmarks/tile_panel_arm.jpg",
+     "samples/public/atlanta/landmarks/landmarks.json"
+    ]
+   },
+   "usedBy": [],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": {
+    "source": "made for this repository",
+    "author": "the repository",
+    "licence": "MIT (the repository licence)",
+    "url": "https://github.com/BrandeisPatrick/web-engine",
+    "creditsFile": "samples/public/atlanta/landmarks/CREDITS.md"
+   },
+   "bytes": 408371,
+   "facts": {
+    "models": 6,
+    "levels": "tower-spire.glb: 1386 triangles; tower-stepped.glb: 896 triangles; tower-twin.glb: 1782 triangles; tower-cylinder.glb: 1826 triangles; capitol.glb: 4199 triangles; stadium.glb: 1332 triangles",
+    "bakedWith": "blender -b --factory-startup -P tools/blender/landmarks/landmarks.py",
+    "triangles": 6945
+   },
+   "tags": [
+    "skyscraper",
+    "tower",
+    "landmark",
+    "capitol",
+    "dome",
+    "stadium",
+    "glb",
+    "blender",
+    "lod",
+    "atlanta"
+   ],
+   "thumb": "catalog/thumbs/atlanta-landmarks.jpg",
+   "preview3d": true,
+   "description": "Six of downtown Atlanta's landmark buildings modelled in Blender from code (tools/blender/landmarks/), each on its footprint in atlanta/map/city.json at its real height: a granite tower with an open gilded pyramid and obelisk, a stepped granite tower, a twin-shafted tower with columned crowns, a round glass hotel with a lift tube, the domed state capitol and a faceted stadium with a pinwheel roof. No logos or lettering. Each file holds three levels (nodes <name>, <name>.mid, <name>.far) in the bake frame with no rotation; landmarks.json gives each origin and the map records it stands in for. Facades use three small repeating tiles (wrap in u and v). A first modelling pass, not yet placed by the Atlanta drive.",
+   "snippet": "import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';\nimport { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';\nconst loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);\nconst names = ['capitol', 'tower-twin', 'tower-spire', 'tower-stepped', 'tower-cylinder'];   // and 'stadium'\nfor (const [i, n] of names.entries()) {\n  const gltf = await loader.loadAsync(import.meta.env.BASE_URL + 'atlanta/landmarks/' + n + '.glb');\n  const near = gltf.scene.getObjectByName(n);           // n + '.mid', n + '.far': the other levels\n  near.position.x = i * 90 - 180;\n  scene.add(near);\n}",
+   "preview": {
+    "az": 20,
+    "el": 10
    }
   },
   {

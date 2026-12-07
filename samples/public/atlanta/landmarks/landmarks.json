@@ -1,0 +1,173 @@
+{
+ "about": "Hand-built landmarks of the Atlanta map (tools/blender/landmarks/landmarks.py). Frame: the bake frame of map/city.json (x east, z south), metres, y up; a model is placed at its origin on the ground with no rotation and stands in for every map record with the name in replaces.",
+ "ground": "y = 0 is the ground at the origin; walls run on to y = -2",
+ "tiles": {
+  "punched": {
+   "diff": "tile_punched_diff.jpg",
+   "nor": "tile_punched_nor.jpg",
+   "arm": "tile_punched_arm.jpg"
+  },
+  "curtain": {
+   "diff": "tile_curtain_diff.jpg",
+   "nor": "tile_curtain_nor.jpg",
+   "arm": "tile_curtain_arm.jpg"
+  },
+  "panel": {
+   "diff": "tile_panel_diff.jpg",
+   "nor": "tile_panel_nor.jpg",
+   "arm": "tile_panel_arm.jpg"
+  }
+ },
+ "landmarks": {
+  "tower-spire": {
+   "file": "tower-spire.glb",
+   "nodes": {
+    "near": "tower-spire",
+    "mid": "tower-spire.mid",
+    "far": "tower-spire.far"
+   },
+   "origin": [
+    403.2,
+    -1142.2
+   ],
+   "origin_is": "centre of the footprint's bounding box",
+   "height": 312.0,
+   "replaces": {
+    "name": "Bank of America Plaza",
+    "records": 1
+   },
+   "footprint_radius": 27.0,
+   "triangles": {
+    "near": 982,
+    "mid": 340,
+    "far": 224
+   },
+   "bytes": 34432
+  },
+  "tower-stepped": {
+   "file": "tower-stepped.glb",
+   "nodes": {
+    "near": "tower-stepped",
+    "mid": "tower-stepped.mid",
+    "far": "tower-stepped.far"
+   },
+   "origin": [
+    364.9,
+    -233.6
+   ],
+   "origin_is": "centre of the bounding box of the parts over 100 m (the shaft)",
+   "height": 275.0,
+   "replaces": {
+    "name": "Truist Plaza Building",
+    "records": 104
+   },
+   "footprint_radius": 27.6,
+   "triangles": {
+    "near": 530,
+    "mid": 500,
+    "far": 210
+   },
+   "bytes": 24328
+  },
+  "tower-twin": {
+   "file": "tower-twin.glb",
+   "nodes": {
+    "near": "tower-twin",
+    "mid": "tower-twin.mid",
+    "far": "tower-twin.far"
+   },
+   "origin": [
+    348.0,
+    177.8
+   ],
+   "origin_is": "centre of the bounding box of the parts over 200 m",
+   "height": 234.7,
+   "replaces": {
+    "name": "191 Peachtree Tower",
+    "records": 7
+   },
+   "footprint_radius": 67.0,
+   "triangles": {
+    "near": 1254,
+    "mid": 478,
+    "far": 114
+   },
+   "bytes": 33704
+  },
+  "tower-cylinder": {
+   "file": "tower-cylinder.glb",
+   "nodes": {
+    "near": "tower-cylinder",
+    "mid": "tower-cylinder.mid",
+    "far": "tower-cylinder.far"
+   },
+   "origin": [
+    176.8,
+    131.0
+   ],
+   "origin_is": "centre of the round tower (fitted to its outline, the lift tube left out)",
+   "height": 269.0,
+   "replaces": {
+    "name": "The Westin Peachtree Plaza, Atlanta",
+    "records": 2
+   },
+   "footprint_radius": 80.0,
+   "triangles": {
+    "near": 1290,
+    "mid": 490,
+    "far": 64
+   },
+   "bytes": 39320
+  },
+  "capitol": {
+   "file": "capitol.glb",
+   "nodes": {
+    "near": "capitol",
+    "mid": "capitol.mid",
+    "far": "capitol.far"
+   },
+   "origin": [
+    218.6,
+    1285.9
+   ],
+   "origin_is": "centre of the dome (the map's dome part)",
+   "height": 83.0,
+   "replaces": {
+    "name": "The Georgia State Capitol",
+    "records": 2
+   },
+   "footprint_radius": 57.2,
+   "triangles": {
+    "near": 2889,
+    "mid": 1117,
+    "far": 265
+   },
+   "bytes": 79044
+  },
+  "stadium": {
+   "file": "stadium.glb",
+   "nodes": {
+    "near": "stadium",
+    "mid": "stadium.mid",
+    "far": "stadium.far"
+   },
+   "origin": [
+    -958.0,
+    577.1
+   ],
+   "origin_is": "centre of the footprint's bounding box",
+   "height": 93.0,
+   "replaces": {
+    "name": "Mercedes-Benz Stadium",
+    "records": 1
+   },
+   "footprint_radius": 155.5,
+   "triangles": {
+    "near": 758,
+    "mid": 374,
+    "far": 214
+   },
+   "bytes": 41332
+  }
+ }
+}
