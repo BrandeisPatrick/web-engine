@@ -1,21 +1,61 @@
 {
  "about": "Hand-built landmarks of the Atlanta map (tools/blender/landmarks/landmarks.py). Frame: the bake frame of map/city.json (x east, z south), metres, y up; a model is placed at its origin on the ground with no rotation and stands in for every map record with the name in replaces.",
  "ground": "y = 0 is the ground at the origin; walls run on to y = -2",
+ "switch": {
+  "mid": 400,
+  "far": 1200,
+  "about": "metres from the origin where the mid and the far level take over: what their thin members were sized for"
+ },
  "tiles": {
+  "piers": {
+   "diff": "tile_piers_diff.jpg",
+   "nor": "tile_piers_nor.jpg",
+   "arm": "tile_piers_arm.jpg"
+  },
   "punched": {
    "diff": "tile_punched_diff.jpg",
    "nor": "tile_punched_nor.jpg",
    "arm": "tile_punched_arm.jpg"
+  },
+  "mirror": {
+   "diff": "tile_mirror_diff.jpg",
+   "nor": "tile_mirror_nor.jpg",
+   "arm": "tile_mirror_arm.jpg"
   },
   "curtain": {
    "diff": "tile_curtain_diff.jpg",
    "nor": "tile_curtain_nor.jpg",
    "arm": "tile_curtain_arm.jpg"
   },
+  "stone": {
+   "diff": "tile_stone_diff.jpg",
+   "nor": "tile_stone_nor.jpg",
+   "arm": "tile_stone_arm.jpg"
+  },
+  "limestone": {
+   "diff": "tile_limestone_diff.jpg",
+   "nor": "tile_limestone_nor.jpg",
+   "arm": "tile_limestone_arm.jpg"
+  },
+  "gold": {
+   "diff": "tile_gold_diff.jpg",
+   "nor": "tile_gold_nor.jpg",
+   "arm": "tile_gold_arm.jpg"
+  },
   "panel": {
    "diff": "tile_panel_diff.jpg",
    "nor": "tile_panel_nor.jpg",
    "arm": "tile_panel_arm.jpg"
+  },
+  "cushion": {
+   "diff": "tile_cushion_diff.jpg",
+   "nor": "tile_cushion_nor.jpg",
+   "arm": "tile_cushion_arm.jpg"
+  },
+  "ribbed": {
+   "diff": "tile_ribbed_diff.jpg",
+   "nor": "tile_ribbed_nor.jpg",
+   "arm": "tile_ribbed_arm.jpg"
   }
  },
  "landmarks": {
@@ -38,11 +78,11 @@
    },
    "footprint_radius": 27.0,
    "triangles": {
-    "near": 982,
-    "mid": 340,
-    "far": 224
+    "near": 3286,
+    "mid": 620,
+    "far": 146
    },
-   "bytes": 34432
+   "bytes": 88552
   },
   "tower-stepped": {
    "file": "tower-stepped.glb",
@@ -61,13 +101,13 @@
     "name": "Truist Plaza Building",
     "records": 104
    },
-   "footprint_radius": 27.6,
+   "footprint_radius": 41.3,
    "triangles": {
-    "near": 530,
-    "mid": 500,
-    "far": 210
+    "near": 5794,
+    "mid": 954,
+    "far": 208
    },
-   "bytes": 24328
+   "bytes": 158684
   },
   "tower-twin": {
    "file": "tower-twin.glb",
@@ -86,13 +126,13 @@
     "name": "191 Peachtree Tower",
     "records": 7
    },
-   "footprint_radius": 67.0,
+   "footprint_radius": 67.4,
    "triangles": {
-    "near": 1254,
-    "mid": 478,
-    "far": 114
+    "near": 4636,
+    "mid": 658,
+    "far": 180
    },
-   "bytes": 33704
+   "bytes": 106332
   },
   "tower-cylinder": {
    "file": "tower-cylinder.glb",
@@ -111,13 +151,13 @@
     "name": "The Westin Peachtree Plaza, Atlanta",
     "records": 2
    },
-   "footprint_radius": 80.0,
+   "footprint_radius": 88.0,
    "triangles": {
-    "near": 1290,
-    "mid": 490,
-    "far": 64
+    "near": 3676,
+    "mid": 792,
+    "far": 234
    },
-   "bytes": 39320
+   "bytes": 100672
   },
   "capitol": {
    "file": "capitol.glb",
@@ -136,13 +176,13 @@
     "name": "The Georgia State Capitol",
     "records": 2
    },
-   "footprint_radius": 57.2,
+   "footprint_radius": 57.6,
    "triangles": {
-    "near": 2889,
-    "mid": 1117,
-    "far": 265
+    "near": 8808,
+    "mid": 1472,
+    "far": 272
    },
-   "bytes": 79044
+   "bytes": 188260
   },
   "stadium": {
    "file": "stadium.glb",
@@ -161,13 +201,13 @@
     "name": "Mercedes-Benz Stadium",
     "records": 1
    },
-   "footprint_radius": 155.5,
+   "footprint_radius": 160.8,
    "triangles": {
-    "near": 758,
-    "mid": 374,
-    "far": 214
+    "near": 2736,
+    "mid": 784,
+    "far": 290
    },
-   "bytes": 41332
+   "bytes": 96512
   }
  }
 }

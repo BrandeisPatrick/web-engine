@@ -4,6 +4,8 @@ contact_sheet(levels, stats, out)  contact_sheet.png: each landmark alone at its
                                    scale bar (10 m black and white steps) in front, labels with the triangles
 skyline(levels, out)               skyline.png: from the south of the map at eye height (1.7 m), the six at their
                                    origins (near level) and every other baked building as a plain grey block
+near_views(levels, stats, out)     near_<name>.png: the near level alone, three pictures side by side: the whole
+                                   building from the ground, its top from the air, its foot from the street
 """
 import math
 import os
@@ -151,6 +153,50 @@ def contact_sheet(levels, stats, out):
     for p in panels:
         os.remove(p)
     print('wrote', os.path.join(out, 'contact_sheet.png'))
+
+
+FROM = {'capitol': (-0.92, -0.39), 'stadium': (0.64, -0.77)}     # where the camera stands (x east, y north); else SSW
+NEAR = 800
+
+
+def near_views(levels, stats, out):
+    sc = _scene()
+    for o in sc.objects:
+        if o.type in ('MESH', 'FONT'):
+            o.hide_render = True
+    gm = Mesh()
+    gm.cap(outward([(-6000, 6000), (6000, 6000), (6000, -6000), (-6000, -6000)]), 0.0, 'Roof')
+    g = gm.to_object('near_ground', {m.name: m for m in bpy.data.materials})
+    g.data.materials[0] = _plain('ground', (0.32, 0.32, 0.30))
+    t27 = math.tan(math.radians(27))
+    for name, lv in levels.items():
+        ob = lv['near']
+        ob.hide_render = False
+        lo, hi = stats[name]['near']['bbox']['min'], stats[name]['near']['bbox']['max']
+        h, r = hi[1], max(abs(v) for v in (lo[0], lo[2], hi[0], hi[2]))
+        fx, fy = FROM.get(name, (-0.45, -0.89))
+        shots = [
+            ((fx * max(0.98 * h, 2.96 * r), fy * max(0.98 * h, 2.96 * r), 1.7), (0, 0, h * 0.47)),                # whole
+            ((fx * (r + 0.42 * h), fy * (r + 0.42 * h), h * 0.84), (0, 0, h * (0.86 if h > 150 else 0.6))),       # the top
+            ((fx * (r + 26), fy * (r + 26), 1.7), (0, 0, 1.7 + (r + 26) * t27)),                                  # the foot
+        ]
+        files = []
+        for k, (loc, aim) in enumerate(shots):
+            cam = _camera(loc, aim, lens=30)
+            files.append(os.path.join(out, f'_near_{name}_{k}.png'))
+            _render(files[-1], NEAR, NEAR)
+            bpy.data.objects.remove(cam, do_unlink=True)
+        strip = np.concatenate([_read(f) for f in files], axis=1)
+        img = bpy.data.images.new('near', strip.shape[1], strip.shape[0])
+        img.pixels.foreach_set(strip.ravel())
+        img.filepath_raw, img.file_format = os.path.join(out, f'near_{name}.png'), 'PNG'
+        img.save()
+        bpy.data.images.remove(img)
+        for f in files:
+            os.remove(f)
+        ob.hide_render = True
+        print('wrote', os.path.join(out, f'near_{name}.png'))
+    bpy.data.objects.remove(g, do_unlink=True)
 
 
 def skyline(levels, out):

@@ -1,4 +1,4 @@
-"""landmarks: Atlanta's six landmark buildings, built from code at three levels of detail on three repeating tiles.
+"""landmarks: Atlanta's six landmark buildings, built from code at three levels of detail on ten repeating tiles.
 
   blender -b --factory-startup -P tools/blender/landmarks/landmarks.py -- [--out dir] [--no-render]
 
@@ -6,11 +6,12 @@ Rebuilds everything from nothing (the map footprints in samples/public/atlanta/m
   samples/public/atlanta/landmarks/   the game files
     <name>.glb                one file per landmark, three nodes: <name> (near), <name>.mid, <name>.far
     tile_<t>_{diff,nor,arm}.jpg   the repeating tiles the files point at (materials.py), beside them
-    landmarks.json            per landmark: file, origin, the map records it stands for, height, triangles, bytes
+    landmarks.json            per landmark: file, origin, the map records it stands for, height, triangles, bytes;
+                              and the distances at which the levels take over
   <out> (default tools/blender/out/landmarks/)
     <name>.glb                as Blender wrote them, before compression (what check() reads)
     stats.json, landmarks.blend, tile_*.jpg
-    contact_sheet.png, skyline.png    (pictures.py; not with --no-render)
+    contact_sheet.png, near_<name>.png, skyline.png    (pictures.py; not with --no-render)
 
 The contract (check() reads the files back and raises on a broken rule):
 - Metres, +Y up, the bake frame's axes: x east, z south. No rotation: the model's origin is the bake point
@@ -18,8 +19,11 @@ The contract (check() reads the files back and raises on a broken rule):
   the model can stand on the lowest ground under its footprint, as the generated buildings do.
 - One node per level, at the origin, no transform, no children; its extras: landmark, lod, origin, height, replaces.
 - The highest point of every level is the landmark's real height (HEIGHT_TOL); the levels keep to their budgets.
-- Materials are the names in materials.MATS; every face has uvs. Textured materials point at the tiles with a
-  repeating sampler; plain ones are factors only.
+- Materials are the names in materials.MATS; every face has uvs and a vertex colour (COLOR_0: the baked shade,
+  which the engine multiplies into the base colour). Textured materials point at the tiles with a repeating
+  sampler; plain ones are factors only.
+- Back faces are culled in the game, so a face must look the way it is seen from: every face of the Roof material
+  looks up.
 - The files are meshopt-compressed by gltfpack as the cars are (export_game.compress); the set stays within DOWNLOAD.
 """
 import json
@@ -39,7 +43,8 @@ from roadside import read_glb, write_glb  # noqa: E402
 PUBLIC = os.path.join(export_game.REPO, 'samples', 'public', 'atlanta', 'landmarks')
 LEVELS = ('near', 'mid', 'far')
 HEIGHT_TOL = 0.05
-DOWNLOAD = 1_500_000
+SWITCH = (400, 1200)      # the distances the levels were built for: near to 400 m, mid to 1200 m, far beyond
+DOWNLOAD = 3_000_000
 
 
 class ContractError(Exception):
@@ -68,7 +73,8 @@ def export(objects, path):
     bpy.ops.export_scene.gltf(
         filepath=path, export_format='GLB', use_selection=True, export_apply=True, export_yup=True,
         export_extras=True, export_cameras=False, export_lights=False, export_tangents=False,
-        export_normals=True, export_materials='EXPORT', export_image_format='NONE')
+        export_normals=True, export_materials='EXPORT', export_image_format='NONE',
+        export_vertex_color='ACTIVE', export_all_vertex_colors=False)
 
 
 def check(name, path):
@@ -93,6 +99,14 @@ def check(name, path):
             mats.add(js['materials'][p['material']]['name'])
             if 'TEXCOORD_0' not in p['attributes']:
                 bad.append(f'{lod}: faces without uvs')
+            if 'COLOR_0' not in p['attributes']:
+                bad.append(f'{lod}: faces without the baked shade (COLOR_0)')
+            if js['materials'][p['material']]['name'] == 'Roof':
+                v, ix = acc(p['attributes']['POSITION']), [i[0] for i in acc(p['indices'])]
+                down = sum(1 for a, b, c in zip(ix[::3], ix[1::3], ix[2::3])
+                           if (v[b][2] - v[a][2]) * (v[c][0] - v[a][0]) - (v[b][0] - v[a][0]) * (v[c][2] - v[a][2]) < -1e-6)
+                if down:
+                    bad.append(f'{lod}: {down} roof triangles look down (wrong winding)')
         lo = [min(c[i] for c in pos) for i in range(3)]
         hi = [max(c[i] for c in pos) for i in range(3)]
         if tris > budgets[lod]:
@@ -168,6 +182,8 @@ def manifest(stats, sizes):
                      'frame of map/city.json (x east, z south), metres, y up; a model is placed at its origin on the '
                      'ground with no rotation and stands in for every map record with the name in replaces.',
                ground='y = 0 is the ground at the origin; walls run on to y = -2',
+               switch=dict(mid=SWITCH[0], far=SWITCH[1], about='metres from the origin where the mid and the far level '
+                           'take over: what their thin members were sized for'),
                tiles={t: materials.tile_files(t) for t in materials.TILES}, landmarks=recs)
     with open(os.path.join(PUBLIC, 'landmarks.json'), 'w') as f:
         json.dump(doc, f, indent=1)
@@ -200,6 +216,7 @@ def main():
         return
     import pictures
     pictures.contact_sheet(levels, stats, out)
+    pictures.near_views(levels, stats, out)
     pictures.skyline(levels, out)
 
 
