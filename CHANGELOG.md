@@ -1,6 +1,20 @@
 # Changelog
 
 ## Unreleased
+- New York and Miami build their bridges by the world standard (`roads: { bridgeRules: true }`), each with an edit
+  list for the places the rules cannot settle (`samples/nyc-night/map-edits.json`, `samples/miami-drive/map-edits.json`,
+  applied to their `city.json`), and `test/world-bridges.mjs` now fails on their findings (it printed 14 in New York
+  and 3 in Miami). New York: the bus terminal's ramps clear Dyer Avenue, West 40th Street and 9th Avenue (6.2 m, were
+  6.0; where three of them meet over no street they come down to 4.8 m); the Park Avenue Viaduct climbs from East 40th Street over East 41st Street, the one-storey shop under it and
+  East 42nd Street (11 % up to East 41st Street, listed with its reason; it rose out of the ground through the shop's roof); its west
+  leg, which both starts and ends at the map's edge and no road reaches, is not built; West 38th and 39th Street stay
+  on the ground over the Lincoln Tunnel Expressway, which stays on the ground (rule 2.1b would have lifted it).
+  Miami: the flyover from the eastbound MacArthur Causeway to Alton Road starts its climb where the causeway's exit
+  reaches the shore (55 m earlier than mapped; at most 8 %), clears 5th Street and Alton Road at 6.6 m (it was 2.8 and
+  4.0 m, a 15 % climb) and comes down in Alton Road's median at 6 %; the left turn across the median at 6th Street,
+  which passed 2.5 m under its landing, is not built. `tools/map-edits.mjs` gains an `extend` step (a bridge way takes in
+  the ground way that continues it, so one deck climbs over both). Street trees and
+  props near the changed decks reshuffle. Bench views alternated before and after: no change beyond noise.
 - Miami's dune road skips shader work whose result is exactly 0: its ragged edge only near the edge, its crack fbm only
   on a crack and its centre line's wear only on the line. Desktop bench views, alternated A/B in one page load: chase
   -0.2 to -0.3 ms, car -0.5 ms. The pictures are the same within load-to-load noise; the other cities do not use it.

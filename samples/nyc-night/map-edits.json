@@ -11,7 +11,7 @@
       "says": "the Park Avenue Viaduct's ramp climbs from East 40th Street on a fill and bridges East 41st Street, the one-storey shop at 90 East 42nd Street and East 42nd Street",
       "builds": "one deck from East 40th Street: it climbs over East 41st Street, clears the shop's roof and East 42nd Street",
       "why": "the map's bridge starts on the ground 16 m before East 41st Street, where no deck can clear the street or the shop behind it",
-      "steps": [["bridge", "primary 671,619>696,575"]]
+      "steps": [["extend", "primary 696,575>749,479", "primary 671,619>696,575"]]
     },
     {
       "says": "the viaduct's west leg comes in at the map's north-east edge, runs round the west side of the terminal and leaves again at the east edge",

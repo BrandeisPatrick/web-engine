@@ -8087,7 +8087,7 @@
     "url": "https://www.openstreetmap.org/copyright",
     "creditsFile": "samples/public/nyc/CREDITS.md"
    },
-   "bytes": 647614,
+   "bytes": 647535,
    "facts": {
     "area": "1.5 km square around 40.7565, -73.9865 (Times Square), outer ring 4 km",
     "bakedWith": "tools/bake-map.mjs --lat 40.7565 --lon -73.9865 --size 1500 --outer 4000"
@@ -8138,7 +8138,7 @@
     "url": "https://www.openstreetmap.org/copyright",
     "creditsFile": "samples/public/miami/CREDITS.md"
    },
-   "bytes": 458537,
+   "bytes": 458464,
    "facts": {
     "area": "2.6 km square around 25.7785, -80.1365 (South Beach, Miami Beach)",
     "bakedWith": "tools/bake-map.mjs --lat 25.7785 --lon -80.1365 --size 2600"
