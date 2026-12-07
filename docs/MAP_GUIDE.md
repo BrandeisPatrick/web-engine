@@ -69,7 +69,8 @@ The real map is the reference, not a list of ways that must each be built ([stan
 Where a piece cannot be built so that it makes sense, decide in this order:
 
 1. **A general rule in the pipeline** (the bake, `fit-roads.mjs`, the road network): a larger area gets it for free.
-   The covered-road rule, the lane-keeping rule and the "expressway only when the map says so" rule are examples.
+   The covered-road rule, the lane-keeping rule, the "expressway only when the map says so" rule and the short
+   split round a small island built as one two-way road (`mergeShortSplits`, standard 1.7) are examples.
 2. **A city rule in the city's preparation** (`prepareAtlanta` in `samples/atlanta-drive/dress.js` joins the gaps a
    covered freeway leaves): only for what is true of that city's data alone.
 3. **A per-place edit** in the city's `samples/<city>-drive/map-edits.json`, applied by
@@ -95,8 +96,7 @@ gate is one entry):
 | `standard` | Step 3's widths, lanes, motorway ends, car-park lanes, buildings | every map |
 | `bridges` | Bridges and cuttings ([standard, section 2](WORLD_STANDARD.md#2-bridges)): a deck with nothing under it, too low, sagging, through a building, too steep; in a city with cuttings the freeway under the streets' decks, open ground over it, piers and walls out of the lanes; ramp grades | the cities in `RULE_CITIES` of `test/world-bridges.mjs` (Atlanta); the others print what they find |
 | `repeated-points` | No road centre line with two points closer than 0.5 m (a deck flares to twice its width there) | todo: on branch `fix/atlanta-deck-ends`, in `world-bridges` once merged |
-| `overlaps` | A quick count of road strips over the same ground: short one-way splits round an island, roads side by side closer than they are wide | not judged (suspects) |
-| `overlaps-exact` | The same, on the surfaces the game draws | todo: being built on branch `fix/road-flicker` |
+| `overlaps` | One surface on each spot of road ([standard 1.7](WORLD_STANDARD.md#1-roads)): `tools/road-overlaps.mjs` builds the roads and lists every place where two surfaces fight | the four cities, against the count recorded per city in the gate (no new overlap) until the flicker work on `fix/road-flicker` lands, then zero; a new map prints its count |
 | `merges` | Freeway merges, exits and lane tapers (synthetic freeway, the same for every city) | every map |
 | `roadside` | The freeway kit: placed where freeways are, nothing in a carriageway, no barrier on a deck | Atlanta, Chicago, Miami |
 | `real-map` | Our map against OpenStreetMap (network, cached) | not judged (counted) |
@@ -156,7 +156,7 @@ machine").
 | Ramps and service roads too narrow to drive (3.0 m between barriers) | The owner: "some roads are too narrow" | One lane's width, with the barriers inside it | `standard`: 4.5 m paved, ramps to their section |
 | A wall across the freeway | Pictures of the second bridge rule | Lifting the freeway over streets it really runs under | `bridges`: walls in a driving line, freeways under the streets' decks; `drive.mjs`: hits |
 | A bridge deck flared to twice its width | Pictures of a deck end | A repeated centre-line point (a zero-length step doubles the mitre) | `repeated-points`: on branch `fix/atlanta-deck-ends`, not in this branch |
-| Two road strips on the same ground flash as the camera moves | The owner, driving North Avenue at Piedmont | The road builder assumed strips touch only at junctions | `overlaps` (suspects); the exact gate on branch `fix/road-flicker` |
+| Two road strips on the same ground flash as the camera moves | The owner, driving North Avenue at Piedmont | The road builder assumed strips touch only at junctions | `overlaps` (`tools/road-overlaps.mjs`, standard 1.7): no new place today, none at all once the flicker work lands |
 | Gaps in a deck's barrier at its ends, a car can drive off | Pictures of the street decks over the cutting | Barrier runs stopped at the deck's end instead of running on to the wall | On branch `fix/atlanta-deck-ends` (`world-bridges`); in this branch no gate |
 | Street trees and lamp poles under Chicago's elevated line | Pictures | Props kept clear of road decks, not of the elevated line | No gate yet |
 | Car-park lanes drawn as streets | The map audit | The bake kept every service way | `standard`: no car-park lane |

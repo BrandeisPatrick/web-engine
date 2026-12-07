@@ -20,8 +20,7 @@ system temp folder. Coordinates are the bake frame: metres from the map's centre
 | Do the landmarks sit on their map records? | `node test/landmarks.mjs` | all PASS | 1 s; no | The landmark track |
 | Is one city's map sound, all gates at once? | `npm run map:check -- <city \| city.json>` | `every judged gate passed`, exit 0 | 10 to 30 s; no (network once) | "When we extend the map, these problems will come over again" |
 | Does our map leave out a real road, narrow it, or build one that is not there? | `node tools/checks/map-vs-osm.mjs <city> [--png=out.png]` | only what is on purpose: Atlanta 486 m cut (its covered side streets and a few ramps), Chicago 323 m, New York and Miami 0 | 30 s first, 1 s cached; no | "Look at your map. You can use Google Maps." |
-| Do two road strips share the same ground? | `node tools/checks/road-overlaps.mjs [city ...] [--draw=out.png]` | suspects to look at, not a pass | 1 s; no | "Is there a way to quickly diagnose where?" (the flashing road) |
-| Same, on the surfaces the game draws | (the exact checker: being built on branch `fix/road-flicker`; its slot is `overlaps-exact` in `map:check`) | none in any city | | The flashing road |
+| Do two road surfaces fight over the same ground (standard 1.7)? | `node --import ./test/helpers/dom-shim.mjs tools/road-overlaps.mjs <city.json> [--prepare=module:export] [--cut]` | no "visible" place (today: no more than the count recorded per city in `map:check`) | 6 to 11 s; no | "The asset is flashing irregularly." "Is there a way to quickly diagnose where?" |
 | What does our map look like here? | `node tools/checks/draw-map.mjs <city> <out.png> [--box=x0,z0,x1,z1]` | a picture to set beside the real map | 3 s; Chrome to save a PNG (`.svg` needs none) | "Look at your map" |
 | What does this place look like from here? | `node tools/checks/shots.mjs <city> tools/checks/data/<city>-shots.json <prefix>` | the pictures | about 1 min; GPU | Every before/after of the round |
 | How much did a picture change? | `node tools/checks/pictures.mjs diff a.png b.png [change.png]`, `... sheet spec.json` | `changed` near 0 % for "nothing should change" | seconds; Chrome | The test picture that differed between loads |
@@ -31,6 +30,8 @@ system temp folder. Coordinates are the bake frame: metres from the map's centre
 | Does play hitch or compile a shader? | `node test/browser/played-frame.mjs [page]`; `--route` for the 60 s drive at any size | no frame over 50 ms, no compile in play | minutes; GPU | Miami's freeze at 80 km/h |
 | Does it flicker? | `node test/browser/flicker.mjs`; `flicker-move.mjs` with the camera moving | within budget | minutes; GPU | The owner saw windows flash while the still test passed |
 | Where does a frame's time go? | `node test/browser/anatomy.mjs [page ...]` | measurements, no verdict | minutes; GPU | "Make it fast the hard way" |
+| Does a Blender model keep the car contract? | `check_contract()` in `tools/blender/lib/export.py`, run by every export (`tools/blender/export_game.py`); `test/vehicle-model.mjs` in `npm test` | the export finishes; the suite passes | with the export; Blender, no browser | The first Blender car in traffic |
+| How much did the team do? | `node tools/team/agent-usage.mjs <folder of agent-*.jsonl>` | per agent: model, tool calls, output tokens, active minutes | 1 s; no | The build story's team table |
 | Did a merged change move the numbers that matter? | `python3 metric/metric.py measure` (the merger alone runs `record`) | the table in [metric/README.md](../metric/README.md) | about 20 min; GPU | The metric loop |
 | Everything before a change is merged | `npm run check` (quick), `npm run check:full` | `check quick: passed` | 1.5 and 9 min; GPU | [AGENTS.md](../AGENTS.md), "Commands" |
 
@@ -41,8 +42,9 @@ system temp folder. Coordinates are the bake frame: metres from the map's centre
 Runs every gate that needs no browser for one map, in order, and prints one report. A city name reads
 `samples/public/<city>/map/city.json`; a path reads any baked map, so a larger or new area is checked before it has a
 game page. The gates are the list `GATES` in `tools/checks/map-check.mjs` (adding a gate is one entry): `standard`,
-`bridges`, `repeated-points` (todo: on branch `fix/atlanta-deck-ends`), `overlaps`, `overlaps-exact` (todo: branch
-`fix/road-flicker`), `merges`, `roadside`, `real-map` (`--no-osm` skips it). A gate that is not strict for the city yet
+`bridges`, `repeated-points` (todo: on branch `fix/atlanta-deck-ends`), `overlaps` (the road-overlap check below,
+held to a recorded count per city until the flicker work lands), `merges`, `roadside`, `real-map` (`--no-osm` skips
+it). A gate that is not strict for the city yet
 prints SEEN lines and does not fail; exit 1 means a judged gate failed. The node suites take `--city=<name>` and
 `--map=<city.json>` for this (`test/helpers/cities.mjs`). Sample, Chicago (`--no-osm`):
 
@@ -55,10 +57,11 @@ prints SEEN lines and does not fail; exit 1 means a judged gate failed. The node
   SEEN  chicago: raised decks with nothing under them                44  East Jackson Drive at 545,467 (62 m, top 1.2 m); ...
   SEEN  chicago: decks under their clear height over what they cross   66  North Wabash Avenue over East Hubbard Street at 251,-845: ...
 
-[todo] overlaps-exact: road strips over the same ground, on the surfaces the game draws
-  TODO  not in this branch: the exact checker and its test are being built on branch fix/road-flicker
+[pass] overlaps: one surface on each spot of road, standard 1.7 (tools/road-overlaps.mjs on the mesh as built): "visible" places, where two surfaces within 3 cm fight and one draws markings or wear
+  1 check(s) passed
+  NOTE  visible 2482 places, 141761 m2; plain shared asphalt 377; largest: 3341.2 m2 park at 715,-755; 1674.1 m2 ribbon at 62,1681; ...
 ...
-chicago: every judged gate passed (standard pass, bridges seen, repeated-points todo, overlaps seen, overlaps-exact todo, merges pass, roadside pass)
+chicago: every judged gate passed (standard pass, bridges seen, repeated-points todo, overlaps pass, merges pass, roadside pass)
 ```
 
 ### `tools/checks/map-vs-osm.mjs`: our map against the real roads
@@ -84,22 +87,28 @@ Atlanta reads 486 m cut today: its covered side streets (192 m, as at attempt 27
 designed map changed with steps other than "drop", which this check cannot tell from a loss. A freeway moved 300 m
 off its line, as a test, read `151 m motorway Downtown Connector at 795,636` under "no real road".
 
-### `tools/checks/road-overlaps.mjs`: road strips over the same ground, the quick count
+### `tools/road-overlaps.mjs`: one surface on each spot of road
 
-From centre lines and standard lane widths: short one-way splits round an island (two one-way roads with the same two
-ends, under 150 m, less than 25 m apart) and roads side by side closer than half their carriageways added, 18 m or
-more from a junction. A list of suspects, not of faults: many side-by-side cases are ramps joining a freeway, which
-the merge code already draws as one surface. `--draw` makes the four-city map that went to the owner. Sample:
+The road-overlap check ([standard 1.7](WORLD_STANDARD.md#1-roads)). It builds a city's roads as the game does (in
+Node, with the canvas shim) and samples the road mesh every 0.25 m for two surfaces within 3 cm of height, which the
+GPU cannot order: the spot flashes as the camera moves. A place is "visible" when one of the two draws markings or
+wear there, "shared" when both are plain asphalt (the junction box several roads share by design). Each place comes
+with its area and centre in the bake frame. Atlanta needs its own preparation and cutting: `--prepare=` its
+`prepareAtlanta` (module `samples/atlanta-drive/dress.js`, export after a colon) and `--cut`. In `map:check` it is the `overlaps` gate: until the
+flicker work on branch `fix/road-flicker` is finished, each city fails only on more visible places than the count
+recorded in the gate (a new overlap); then every count goes to zero. Its test in `npm test` comes with
+that work. Sample, Chicago:
 
 ```text
-atlanta: 2537 drivable roads; short splits 14; side by side away from junctions 38
-   split  service at 493,1154: 12 m long, 3.9 m apart
-   split  Edgewood Avenue Northeast at 393,677: 32 m long, 6.3 m apart
+samples/public/chicago/map/city.json: visible 2482 places, 141760.8 m2 (park 173, ribbon 2306, gore 3); shared (plain, same colour) 377 places, 54031.3 m2
+     3341.2 m2  dy 0.005  park    bake (715, -755.3)
+     1674.1 m2  dy 0.000  ribbon  bake (61.5, 1681)
 ```
 
-**The exact checker** (the strips the game really draws, every overlap listed, and a test that fails on one) is being
-built on branch `fix/road-flicker`. When it is merged it takes the `overlaps-exact` slot in `map:check` and a row in
-the table above.
+The quick scan from centre lines that counted the shapes behind the flashing road the same evening (the table and
+the four-city map in the build story: short one-way splits round an island, roads side by side closer than they are
+wide) was moved here too and then dropped once this checker existed: it answered the same question less exactly.
+It is in the history of `tools/checks/` on this branch.
 
 ### `tools/checks/draw-map.mjs`: our map, drawn
 
