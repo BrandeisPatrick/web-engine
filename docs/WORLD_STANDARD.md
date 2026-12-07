@@ -299,7 +299,8 @@ false`), so its ramps get the verge but not the rails, posts and boards.
 **Why.** Before this rule the ground under everything was one mesh with no surface of its own where nothing covered
 it: in a city without water (Atlanta) its shader never received a land class and drew its natural blend darkened as wet
 ground at a waterline, so the land between a ramp and the main line, along the cutting's rim and between buildings read
-as almost black. A road engineer leaves no such ground: every verge a road crosses is seeded or paved, and every exit is
+as almost black; and the floor of a freeway's cutting was paved with the road's dark asphalt from wall to wall, so the
+ground between and beside the concrete carriageways read as a black pit. A road engineer leaves no such ground: every verge a road crosses is seeded or paved, and every exit is
 marked, protected and fenced where a car could leave the road.
 
 1. **The verge.** No base ground within sight of a road a car can drive. Ground that no road, sidewalk, park, plaza,
@@ -310,6 +311,7 @@ marked, protected and fenced where a car could leave the road.
    - **mown grass** everywhere else: embankments, open land, yards, and the islands behind the exits' gores.
    The ground shader draws it from a texel every 4 m over the map's box and 80 m past it (no geometry, no draw call);
    in a city with a land class only its urban land is redrawn, natural land keeps its grass, scrub and rock.
+   The floor of a cutting (section 4) is the same concrete, a light apron under the carriageways, not asphalt.
 2. **The gore** is paved and painted with chevrons from where the ramp leaves the main road to where their pavings are
    4.5 m apart (`RoadMerges.js`, as before).
 3. **The island** behind the gore's nose: a kerb 0.15 m tall and 0.3 m wide, 0.3 m off both pavings and across the
