@@ -73,10 +73,11 @@ export const BRIDGE = {
  * BRIDGE.grade (a ramp at rampGrade: it meets its street at street level). Every other road over the cutting is
  * carried across on a deck at its own ground height (raised by what a crossing left short of `depth`, at the street's
  * grade). margin: open ground beyond the paved width to the wall; gap: carriageways of the cutting closer than this
- * share one floor; parapet: [width, height] on the wall top; cell: the floor lattice (m); over: a deck over the
- * cutting reaches this far past its edge.
+ * share one floor; shoulder: a ramp's margin instead (its walls stand back from a lane a car may drift in);
+ * parapet: [width, height] on the wall top; cell: the floor lattice (m); over: a deck over the cutting reaches this
+ * far past its edge.
  */
-export const CUT = { depth: BRIDGE.clear.road + BRIDGE.depth.other, rampGrade: 0.08, margin: 1.5, gap: 40, parapet: [0.4, 1.07], cell: 2, over: 3 };
+export const CUT = { depth: BRIDGE.clear.road + BRIDGE.depth.other, rampGrade: 0.08, margin: 1.5, shoulder: 3, gap: 40, parapet: [0.4, 1.07], cell: 2, over: 3 };
 
 /**
  * Buildings. floor: metres a floor (first eight floors of anything, and every floor of a home or hotel);

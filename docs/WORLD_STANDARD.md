@@ -160,7 +160,8 @@ A bridge is a road that passes over something. That is the whole definition, and
      cutting clears that street's paving.
    - The floor is one paved slab from wall to wall: both carriageways, their shoulders and the median barrier
      between them, and the ramps (carriageways closer than 40 m share one cutting). No ground, lawn or plaza is
-     draped inside the walls. Retaining walls have colliders, and a barrier stands on top where the drop is over
+     draped inside the walls, which stand 1.5 m past a carriageway's paving and 3 m past a ramp's (a
+     shoulder a car may drift onto). Retaining walls have colliders, and a barrier stands on top where the drop is over
      1 m and no deck crosses.
    - Where a lowered road meets one that is not lowered, the floor slopes between their heights; a road never ends
      in a wall face. Under a main carriageway at full depth the floor is its own height out to one floor cell past its

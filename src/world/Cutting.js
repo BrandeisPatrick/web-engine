@@ -223,7 +223,7 @@ export function cutSurface(net, plan) {
       if (L2 < 1e-6) continue;
       const len = Math.sqrt(L2), [fa, la, ra] = R.prof ? profileAt(R, l.s[j]) : [0, 0, 0], [fb, lb, rb] = R.prof ? profileAt(R, l.s[j + 1]) : [0, 0, 0];
       const proj = (x, z) => { const t = ((x - a[0]) * dx + (z - a[1]) * dz) / L2; return [t, ((x - a[0]) * -dz + (z - a[1]) * dx) / len]; };
-      const m = CUT.margin, w = hw + Math.max(la, ra, lb, rb, 0) + Math.max(Math.abs(fa), Math.abs(fb)) + m;
+      const m = R.st.link ? CUT.shoulder : CUT.margin, w = hw + Math.max(la, ra, lb, rb, 0) + Math.max(Math.abs(fa), Math.abs(fb)) + m;
       // (only where the way is below the ground: a ramp's piece at street level beside the main line is not its floor)
       const below = Math.min(ha - top(a[0], a[1]), hb - top(b[0], b[1])), deep = !R.st.link && below < 0.05 - CUT.depth;
       if (below < -LOW) each(Math.min(a[0], b[0]) - reach, Math.min(a[1], b[1]) - reach, Math.max(a[0], b[0]) + reach, Math.max(a[1], b[1]) + reach, C, x0, z0, nx, nz, (i, k) => {
