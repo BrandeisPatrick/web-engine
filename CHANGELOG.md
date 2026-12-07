@@ -1,6 +1,12 @@
 # Changelog
 
 ## Unreleased
+- No street tree or lamp pole under Chicago's L: `city.json` `el` (an elevated railway a game builds, one polyline per
+  track) is part of the map contract, shifted with the rest by `prepareMapData`, and `Props.underDeck` keeps tree
+  crowns, lamp poles, feature lamps and utility poles out of a band 6 m each side of its tracks (its girders and the
+  cross girders of its bents out to the kerbs, lowest steel about 4 m up), as it does under road decks. Feature lamps
+  and utility poles now keep out from under road decks too. Parked cars still stand under it. Reshuffles the seeded
+  prop layout.
 - Bridge rules are a stage a city opts into (`roads.bridgeRules`, implied by `roads.cut`): Atlanta builds its bridges
   by the full standard; New York, Chicago and Miami keep their mapped decks at their layer heights (as at the four-city
   round) until their own pass, so the Lincoln Tunnel Expressway stays under West 38th and 39th Street.
