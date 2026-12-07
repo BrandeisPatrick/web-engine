@@ -18,6 +18,14 @@
  "atlanta-map": {
   "ran": true
  },
+ "chicago-landmarks": {
+  "triangles": 18440,
+  "meshes": 15,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
  "chicago-map": {
   "ran": true
  },

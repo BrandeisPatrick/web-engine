@@ -164,8 +164,12 @@ A bridge is a road that passes over something. That is the whole definition, and
    - The floor is one paved slab from wall to wall: both carriageways, their shoulders and the median barrier
      between them, and the ramps (carriageways closer than 40 m share one cutting). No ground, lawn or plaza is
      draped inside the walls, which stand 1.5 m past a carriageway's paving and 3 m past a ramp's (a
-     shoulder a car may drift onto). Retaining walls have colliders, and a barrier stands on top where the drop is over
-     1 m and no deck crosses.
+     shoulder a car may drift onto). A wall runs straight: the outline's 1 m raster is straightened to within 1 m,
+     a step of up to 1.5 m in it taken out, the wall moved out to the farthest point it covers but never over a street,
+     sidewalk or building beside the cutting (there it moves in, at most 1.5 m). Retaining walls have colliders, their
+     front within 0.15 m of the face (a foot barrier's at its lower half), and a barrier stands on top where the drop
+     is over 1 m and no deck crosses. Every street deck over the cutting has a collider behind each barrier, from just under its surface
+     (a ramp may pass close under it).
    - Where a lowered road meets one that is not lowered, the floor slopes between their heights; a road never ends
      in a wall face. Under a main carriageway at full depth the floor is its own height out to one floor cell past its
      paved edge (the step to a ramp beside it falls outside its lanes); a ramp's piece already back at
@@ -233,8 +237,8 @@ A bridge is a road that passes over something. That is the whole definition, and
   reason (water, a lower deck or a roof under it, a freeway that cannot climb, a street it cannot climb over), or a
   street built on the ground by rule 1b crosses a deck that does not clear it; in a city with cuttings (rule 1c), when
   a freeway is not 6.2 m under a street's bridge that crosses it, a lowered freeway has no open cutting over it, or a
-  pier stands in a carriageway; in Atlanta, when a ramp a car drives on (deck, ground or a cutting's floor, over
-  5 m) is steeper than 8 % or any road than 12 % (`BRIDGE.hardGrade`; printed, not judged, for the other cities). It
+  pier stands in a carriageway; in Atlanta, when a ramp a car drives on (a deck's heights, or the ground the car
+  drives on under the centre line, in a cutting its floor; metre by metre, over 5 m) is steeper than 8 % or any road than 12 % (`BRIDGE.hardGrade`; printed, not judged, for the other cities). It
   prints the decks steeper than 6 %.
 - A city that needs an exception states it in its own settings folder, with the reason.
 
@@ -255,9 +259,12 @@ What stands on and beside a freeway, placed by `src/world/Roadside.js` from the 
    a run (halfway across the narrowest gap within 6 m, so it never reaches into either carriageway); no run shorter
    than 24 m, none across a junction or a ramp's gap.
 4. **Guardrail.** Along the right (outer) edge of every ground-level carriageway and ramp, its traffic face 0.5 m
-   beyond the paved edge, a terminal at the start of each run facing the oncoming traffic. Gaps: at merges and exits
-   (the gore and the ramp's opening), 8 m beyond a junction's radius, where another road or a building is in the
-   way, and where a road's line kinks so sharply that a line beside it would fold. No run shorter than 30 m.
+   beyond the paved edge (a one-lane ramp's 1.2 m: a car drifts wide on it), a terminal at the start of each run
+   facing the oncoming traffic. Gaps: at merges and exits (the gore and the ramp's opening), wherever another
+   freeway carriageway's paving lies within 6 m of the rail (the strip where a ramp runs beside the main line before
+   it joins or after it leaves is painted, not railed, so a rail starts only once the two have drawn apart), 8 m
+   beyond a junction's radius, where another road or a building is in the way, and where a road's line kinks so
+   sharply that a line beside it would fold. No run shorter than 30 m.
 5. **Sign gantry.** 200 m before each exit's gore, spanning the carriageway: a tower each side 1.6 m beyond the
    paved edge (on a deck: at the deck's edges, at deck height) and a truss of whole 3 m modules. Where the median
    has no room for a tower, a cantilever from the right edge instead. No gantry or cantilever where a building
@@ -276,4 +283,5 @@ What stands on and beside a freeway, placed by `src/world/Roadside.js` from the 
 9. **Not placed:** noise walls (no rule found that the map supports), manhole covers and drain grates (the road
    shader's job).
 10. **Collision.** Barrier and guardrail runs are long thin static boxes along the run (axis-aligned, so a diagonal
-    run is a staircase within 0.5 m of the line); gantry towers and light poles are a box each.
+    run is a staircase within 0.5 m of the line; a guardrail's steps stand back from the road by what their corners stick
+    out, so its road side is the rail's); gantry towers and light poles are a box each.

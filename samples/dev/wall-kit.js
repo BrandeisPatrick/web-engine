@@ -30,7 +30,7 @@ if (flip < 0) { wall.rotation.y = Math.PI; wall.position.z = -LEN; }
 const along = (z) => (flip > 0 ? -z : z + LEN); // world z -> metres along the wall
 const run = Array.from({ length: LEN / 8 + 1 }, (_, i) => [0, flip > 0 ? -i * 8 : -LEN + i * 8, 0, TALL, flip, 0]);
 const walls = new Walls({ kit: await loadWallKit(`${import.meta.env.BASE_URL}roadside/`), runs: [run], heights: () => [0, TALL],
-  at: { barrier: () => true, street: (x, z) => along(z) > LEN / 2, deck: () => false } });
+  at: { barrier: () => true, street: (x, z) => along(z) > LEN / 2, deck: () => false, mouth: () => false } });
 scene.add(walls.group);
 const solid = (x0, x1, y0, y1, color, len = LEN + 200) => { // plain boxes along the wall: what it holds back, the road, the ground
   const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, len), new THREE.MeshStandardMaterial({ color, roughness: 0.92 }));

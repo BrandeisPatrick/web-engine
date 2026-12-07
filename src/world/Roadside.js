@@ -264,14 +264,22 @@ export function planRoadside(net, { meta, raster = null, raised = null, freeway 
     for (let k = 0; k < nm; k++) piece(mid, a + k * step, a + (k + 1) * step, false);
     a = end;
     for (const e of tail) { piece(e.p, a, a + meta[e.p].L, e.flip); a += meta[e.p].L; }
-    // collider: the body's line in long thin boxes, each a staircase step within 0.5 m of the line
-    const B = []; for (let i = i0; i <= i1; i++) { const [x, z] = at(ch, i, u(i) + bodyU); B.push([x, z, yAt(ch, i, x, z)]); }
+    // collider: the body's line in long thin boxes, each a staircase step within 0.5 m of the line. A rail faces
+    // traffic on its left only: its boxes stand back by what a step's corner sticks out, so their road side is the
+    // rail's (a step at an angle to the axes stood up to 1 m out into the road)
+    const B = [];
+    for (let i = i0; i <= i1; i++) {
+      const [x, z] = at(ch, i, u(i) + bodyU), q = [x, z, yAt(ch, i, x, z)], p = B[B.length - 1];
+      if (p) { const dx = x - p[0], dz = z - p[1], n = Math.ceil(Math.abs(dx * dz) / (Math.hypot(dx, dz) || 1) / 0.5); for (let k = 1; k < n; k++) B.push(p.map((v, j) => v + (q[j] - v) * k / n)); }
+      B.push(q);
+    }
     for (let k = 0; k < B.length - 1;) {
       let j = k + 1;
       while (j + 1 < B.length) { const dx = B[j + 1][0] - B[k][0], dz = B[j + 1][1] - B[k][1], l = Math.hypot(dx, dz); if (l > 14 || Math.abs(dx * dz) / l > 0.5) break; j++; }
       let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, y0 = Infinity, y1 = -Infinity;
       for (let q = k; q <= j; q++) { x0 = Math.min(x0, B[q][0]); x1 = Math.max(x1, B[q][0]); z0 = Math.min(z0, B[q][1]); z1 = Math.max(z1, B[q][1]); y0 = Math.min(y0, B[q][2]); y1 = Math.max(y1, B[q][2]); }
-      boxes.push([x0 - half, y0 - 0.2, x1 + half, y1 + meta[mid].H, z0 - half, z1 + half, kind]);
+      const dx = B[j][0] - B[k][0], dz = B[j][1] - B[k][1], l = Math.hypot(dx, dz) || 1, e = kind === 6 ? Math.abs(dx * dz) / l + half * (Math.abs(dx) + Math.abs(dz) - l) / l : 0, sx = -dz / l * e, sz = dx / l * e;
+      boxes.push([x0 - half + sx, y0 - 0.2, x1 + half + sx, y1 + meta[mid].H, z0 - half + sz, z1 + half + sz, kind]);
       k = j;
     }
     return len;
@@ -404,17 +412,20 @@ export function planRoadside(net, { meta, raster = null, raised = null, freeway 
     return true;
   }
 
-  // ---- guardrail along the right edge of every ground-level carriageway and ramp
+  // ---- guardrail along the right edge of every ground-level carriageway and ramp (a one-lane ramp's further out: a car
+  // drifts wide on it), not along the strip where a ramp splits from or joins another freeway's paving
   const rail = new Map();
+  /** Another freeway carriageway's paving within RS.rail.gore of (x, z). */
+  const gore = (ch, x, z) => { let hit = false; net.segHash.forEachNear(x, z, RS.rail.gore, (sg) => { const o = of.get(sg.road); if (!hit && o && o.ch !== ch && paved(sg.road, x, z) > -RS.rail.gore) hit = true; }); return hit; };
   for (const ch of chains) {
-    const ok = new Uint8Array(ch.n);
+    const ok = new Uint8Array(ch.n), face = ch.link ? RS.rail.ramp : RS.rail.face;
     for (let i = 0; i < ch.n; i++) {
       if (isDeck(ch, Math.max(0, i - 3)) || isDeck(ch, i) || isDeck(ch, Math.min(ch.n - 1, i + 3)) || ch.openR[i] || ch.junc[i] || tight(ch, i, ch.eR[i] + 1)) continue;
-      const [x, z] = at(ch, i, ch.eR[i] + RS.rail.face + 0.5);
-      ok[i] = blocked(ch, x, z, 0.5) || lowDeck(x, z, 1, 1.5) || (walls && walls.barrierAt(x, z, 2.5)) ? 0 : 1; // (a metre clear of another road's deck; a wall's barrier is the rail)
+      const [x, z] = at(ch, i, ch.eR[i] + face + 0.5);
+      ok[i] = blocked(ch, x, z, 0.5) || lowDeck(x, z, 1, 1.5) || (walls && walls.barrierAt(x, z, 2.5)) || gore(ch, x, z) ? 0 : 1; // (a metre clear of another road's deck; a wall's barrier is the rail)
     }
     for (const [i0, i1] of runs(ch.n, (i) => ok[i], RS.rail.minRun)) {
-      counts.railM += lay(ch, i0, i1, (i) => ch.eR[i] + RS.rail.face + 0.464, 'guardrail', [{ p: 'guardrail-terminal' }], [], 6, 0.28, -0.19);
+      counts.railM += lay(ch, i0, i1, (i) => ch.eR[i] + face + 0.464, 'guardrail', [{ p: 'guardrail-terminal' }], [], 6, 0.28, -0.19);
     }
     rail.set(ch, ok);
   }

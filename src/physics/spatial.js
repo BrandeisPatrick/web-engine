@@ -223,7 +223,8 @@ export class Raster {
     return k * this.w + i;
   }
   get(x, z) { const i = this.idx(x, z); return i < 0 ? 0 : this.data[i]; }
-  /** OR `bits` into every cell whose centre is inside the polygon (rings: outer + holes, even-odd). */
+  /** OR `bits` into every cell whose centre is inside the polygon (rings: outer + holes, even-odd); mode 'clear' clears
+   * them, 'max' raises a cell to `bits` (a raster with other data, e.g. heights), anything else sets it. */
   fillPolygon(rings, bits, mode = 'or') {
     let minZ = Infinity, maxZ = -Infinity;
     for (const r of rings) for (const p of r) { if (p[1] < minZ) minZ = p[1]; if (p[1] > maxZ) maxZ = p[1]; }
@@ -244,6 +245,7 @@ export class Raster {
         const i1 = Math.min(this.w - 1, Math.floor((xs[q + 1] - this.minX) / this.res - 0.5));
         if (mode === 'or') for (let i = i0; i <= i1; i++) this.data[row + i] |= bits;
         else if (mode === 'clear') for (let i = i0; i <= i1; i++) this.data[row + i] &= ~bits;
+        else if (mode === 'max') for (let i = i0; i <= i1; i++) { if (this.data[row + i] < bits) this.data[row + i] = bits; }
         else for (let i = i0; i <= i1; i++) this.data[row + i] = bits;
       }
     }
