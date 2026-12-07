@@ -1,6 +1,37 @@
 # Changelog
 
 ## Unreleased
+- Atlanta's street bridges over the lowered freeway now shade what is under them, and stand on piers. Before, a
+  driver went under a deck in full light, with the yellow walls lit right through. Now there is a band of shade: the
+  floor, the median barrier and the walls under a deck are darker, with a soft edge about 1.5 m wide. The sun is under
+  4 degrees up, so a real shadow from the deck falls 70 to 100 m away. The band is therefore built as contact shade:
+  - `deckShade` in WallKit.js turns the decks' footprints into a blurred cover mask.
+  - Wall faces, coping, the barrier and the other kit pieces under a deck get it through their vertex colours.
+  - Roadside pieces (the median barrier, rails) get it through an instance colour.
+  - The floor gets multiply decals in the kit's card batch (a new card kind 3), placed on the cutting's floor cells.
+  - The real sun shadow comes from hidden concrete inside each deck: a box inside the slab and a wall inside each
+    parapet, in RoadNetwork's solid buffer, which already casts. The wall kit's two batches now receive shadows.
+  - Nothing new casts but that concrete. Small pieces (lamps, rails, girders) are left out.
+
+  Piers (DeckPiers.js `cutPiers`, standard 2.6b, `PIER` in standard.js):
+  - A pier stands on the freeway's median, on the barrier's line, first. Then, where a span is still over 36 m, it
+    goes on an island between the main lanes and a ramp.
+  - Never in a lane, on a shoulder or on a ramp. The cap must keep 3 m of clear height over the floor, and the base
+    must stay 0.3 m off any paving.
+  - Each pier is a cap beam under the girders on 2 to 4 round columns, with a 1.07 m crash wall near a paved edge or
+    a plinth farther off.
+  - It is built from three new kit pieces made in Blender (`deck-pier-cap`, `deck-pier-column`, `deck-pier-wall`),
+    stretched and sized by code to the deck's width and skew, in the deck's shade, near and far levels, through the
+    kit's existing batches: no new draw call.
+  - There are 12 pier lines with 33 columns. Each column and the base have colliders.
+  - `test/world-bridges.mjs` adds "cutting piers on a driven surface" (0) and lists the spans that stay long, with
+    no ground for a pier: medians under 1 m wide (Courtland, Peachtree, Ralph McGill), a median that narrows to
+    paving under the cap's end (West Peachtree), and decks that run almost along the freeway.
+  - The wall kit grows from 52,880 to 60,092 bytes. The pier pieces add about 1,200 triangles where all 12 are in
+    view.
+  - Without the kit, the piers are plain boxes in the solid buffer.
+
+  The cities without a cutting are unchanged.
 - No two road surfaces lie on each other any more, in any of the four cities: as the roads are built, every spot
   covered by two surfaces at the same height keeps only the one that owns it and the other is cut away there
   (standard 1.7, `RoadNetwork.trimUnder`: a marked road over a gore, over an unmarked road, over a car park or a
