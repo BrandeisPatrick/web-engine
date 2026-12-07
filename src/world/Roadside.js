@@ -264,14 +264,22 @@ export function planRoadside(net, { meta, raster = null, raised = null, freeway 
     for (let k = 0; k < nm; k++) piece(mid, a + k * step, a + (k + 1) * step, false);
     a = end;
     for (const e of tail) { piece(e.p, a, a + meta[e.p].L, e.flip); a += meta[e.p].L; }
-    // collider: the body's line in long thin boxes, each a staircase step within 0.5 m of the line
-    const B = []; for (let i = i0; i <= i1; i++) { const [x, z] = at(ch, i, u(i) + bodyU); B.push([x, z, yAt(ch, i, x, z)]); }
+    // collider: the body's line in long thin boxes, each a staircase step within 0.5 m of the line. A rail faces
+    // traffic on its left only: its boxes stand back by what a step's corner sticks out, so their road side is the
+    // rail's (a step at an angle to the axes stood up to 1 m out into the road)
+    const B = [];
+    for (let i = i0; i <= i1; i++) {
+      const [x, z] = at(ch, i, u(i) + bodyU), q = [x, z, yAt(ch, i, x, z)], p = B[B.length - 1];
+      if (p) { const dx = x - p[0], dz = z - p[1], n = Math.ceil(Math.abs(dx * dz) / (Math.hypot(dx, dz) || 1) / 0.5); for (let k = 1; k < n; k++) B.push(p.map((v, j) => v + (q[j] - v) * k / n)); }
+      B.push(q);
+    }
     for (let k = 0; k < B.length - 1;) {
       let j = k + 1;
       while (j + 1 < B.length) { const dx = B[j + 1][0] - B[k][0], dz = B[j + 1][1] - B[k][1], l = Math.hypot(dx, dz); if (l > 14 || Math.abs(dx * dz) / l > 0.5) break; j++; }
       let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, y0 = Infinity, y1 = -Infinity;
       for (let q = k; q <= j; q++) { x0 = Math.min(x0, B[q][0]); x1 = Math.max(x1, B[q][0]); z0 = Math.min(z0, B[q][1]); z1 = Math.max(z1, B[q][1]); y0 = Math.min(y0, B[q][2]); y1 = Math.max(y1, B[q][2]); }
-      boxes.push([x0 - half, y0 - 0.2, x1 + half, y1 + meta[mid].H, z0 - half, z1 + half, kind]);
+      const dx = B[j][0] - B[k][0], dz = B[j][1] - B[k][1], l = Math.hypot(dx, dz) || 1, e = kind === 6 ? Math.abs(dx * dz) / l + half * (Math.abs(dx) + Math.abs(dz) - l) / l : 0, sx = -dz / l * e, sz = dx / l * e;
+      boxes.push([x0 - half + sx, y0 - 0.2, x1 + half + sx, y1 + meta[mid].H, z0 - half + sz, z1 + half + sz, kind]);
       k = j;
     }
     return len;

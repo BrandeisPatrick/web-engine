@@ -165,7 +165,8 @@ A bridge is a road that passes over something. That is the whole definition, and
      a step of up to 1.5 m in it taken out, the wall moved out to the farthest point it covers but never over a street,
      sidewalk or building beside the cutting (there it moves in, at most 1.5 m). Retaining walls have colliders, their
      front within 0.15 m of the face (a foot barrier's at its lower half), and a barrier stands on top where the drop
-     is over 1 m and no deck crosses. Every street deck over the cutting has a collider behind each barrier.
+     is over 1 m and no deck crosses. Every street deck over the cutting has a collider behind each barrier, from just under its surface
+     (a ramp may pass close under it).
    - Where a lowered road meets one that is not lowered, the floor slopes between their heights; a road never ends
      in a wall face. Under a main carriageway at full depth the floor is its own height out to one floor cell past its
      paved edge (the step to a ramp beside it falls outside its lanes); a ramp's piece already back at
@@ -279,4 +280,5 @@ What stands on and beside a freeway, placed by `src/world/Roadside.js` from the 
 9. **Not placed:** noise walls (no rule found that the map supports), manhole covers and drain grates (the road
    shader's job).
 10. **Collision.** Barrier and guardrail runs are long thin static boxes along the run (axis-aligned, so a diagonal
-    run is a staircase within 0.5 m of the line); gantry towers and light poles are a box each.
+    run is a staircase within 0.5 m of the line; a guardrail's steps stand back from the road by what their corners stick
+    out, so its road side is the rail's); gantry towers and light poles are a box each.

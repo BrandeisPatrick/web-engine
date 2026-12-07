@@ -507,7 +507,7 @@ export function cutMeshes(net, cut, top) {
       if (flat) S.quadP(...[[at(i, ow, 1), y0], [at(i + 1, ow, 1), y1], [at(i + 1, ow, -1), y1], [at(i, ow, -1), y0]].map(([[x, z], y]) => [x, y - d, z]), [0, -1, 0], underC);
       for (const sg of [1, -1]) {
         const [nx, nz] = side(i, sg), o0 = at(i, ow, sg), o1 = at(i + 1, ow, sg), n0 = at(i, hw, sg), n1 = at(i + 1, hw, sg);
-        lineBoxes(n0, n1, [-nx, -nz], (x, z, t) => [y0 + (y1 - y0) * t - d, y0 + (y1 - y0) * t + bh], boxes);
+        lineBoxes(n0, n1, [-nx, -nz], (x, z, t) => [y0 + (y1 - y0) * t - 0.3, y0 + (y1 - y0) * t + bh], boxes); // from just under the deck's surface (a ramp may pass close under it)
         if (!flat) continue;
         S.quadP([o0[0], y0 - d, o0[1]], [o1[0], y1 - d, o1[1]], [o1[0], y1 + bh, o1[1]], [o0[0], y0 + bh, o0[1]], [nx, 0, nz], deckC);
         S.quadP([n0[0], y0 + 0.02, n0[1]], [n1[0], y1 + 0.02, n1[1]], [n1[0], y1 + bh, n1[1]], [n0[0], y0 + bh, n0[1]], [-nx, 0, -nz], railC);
