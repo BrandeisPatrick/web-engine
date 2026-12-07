@@ -57,7 +57,7 @@ startCity({
         // no lights.cutoff here (ClusteredLights): at 0.01 and above it takes a street lamp's highlight off the car's
         // roof (chase), and at 0.0025, where the picture holds, it saves nothing measurable
         lights: { clustered: true, clusteredRange: 85 },
-        world: { streamRadius: 800, streamSpawn: 500, traffic: 70, trafficHd: { count: 3, radius: 22, midCount: 10, midRadius: 60, parked: true } },
+        world: { streamRadius: 800, streamSpawn: 500, traffic: 56, trafficHd: { count: 6, radius: 36, tris: 200000, midCount: 16, midRadius: 75, midTris: 150000, parked: true } },
         car: { lod: 'high' },
         effects: { particles: 1, decals: 1 },
       },
@@ -66,7 +66,7 @@ startCity({
         shadows: { cascades: 1, kernel: 'fast', singleMapSize: 1024 },
         postfx: { gbuffer: false, aa: 'fxaa', ssr: false, volumetric: false, motionBlur: 0 },
         lights: { clustered: false },
-        world: { streamRadius: 420, streamSpawn: 420, traffic: 24, trafficHd: { count: 0, midCount: 4, midRadius: 35, parked: true } },
+        world: { streamRadius: 420, streamSpawn: 420, traffic: 24, trafficHd: { count: 0, midCount: 8, midRadius: 35, parked: true } },
         textures: { maxSize: 1024 },
         car: { lod: 'low' },
         effects: { particles: 0.35, decals: 0.5 },

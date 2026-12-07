@@ -182,6 +182,52 @@ for (const t of HD) {
   }
 }
 
+// ---- the HD level's wheels carry their hub (aWheel), the mid level none
+{
+  const g = V.makeVehicleGeometry('sedan', { lod: 'hd' }), W = g.attributes.aWheel, parts = V.makeVehicleParts('sedan', { lod: 'hd' });
+  const codes = new Set(), hubs = {};
+  for (let i = 0; i < W.count; i++) { const c = W.getW(i); codes.add(c); if (c === 2 || c === 3) hubs[`${W.getX(i)},${W.getY(i)},${W.getZ(i)}`] = c; }
+  const pv = Object.values(parts.pivots).map((p) => `${Math.round(p.x * 100)},${Math.round(p.y * 100)},${Math.round(p.z * 100)}`).sort();
+  check('hd: aWheel codes none / front wheel / rear wheel / front caliper, hubs at the wheel pivots (cm)',
+    W && W.array instanceof Int16Array && [0, 2, 3, 4].every((c) => codes.has(c)) && codes.size === 4 && JSON.stringify(Object.keys(hubs).sort()) === JSON.stringify(pv), `${[...codes]} ${Object.keys(hubs)} vs ${pv}`);
+  check('mid: no aWheel (nothing turns at that range)', !V.makeVehicleGeometry('sedan', { lod: 'mid' }).attributes.aWheel);
+}
+
+// ---- Traffic: the triangle allowance, the cars in view first, rolling wheels, contact shadows
+{
+  const { MapWorld } = await import('../src/world/MapWorld.js');
+  const hdT = V.makeVehicleGeometry('sedan', { lod: 'hd' }).userData.tris;
+  const world = new MapWorld({ scene: new THREE.Scene(), renderer: null, forceProcedural: true, streaming: false,
+    traffic: { count: 80, worker: false, hd: { count: 8, radius: 400, tris: 2.5 * hdT, midCount: 12, midRadius: 900, midTris: 6 * 9500 } } });
+  await world.load();
+  const T = world.traffic, sp = world.getSpawn().position;
+  T.prepareHD();
+  const cam = new THREE.PerspectiveCamera(60, 1.6, 0.1, 2000);
+  cam.position.set(sp.x, 2, sp.z); cam.lookAt(sp.x + 1, 2, sp.z); cam.updateMatrixWorld(); T.setCamera(cam);
+  for (let f = 0; f < 4; f++) T.update(1 / 30, cam.position, 0.9);
+  const st = T.hdStats();
+  check('allowance: the HD ring stops at its triangles (moving + parked), not its count of 8', st.hd + st.parkedHd >= 1 && st.hd + st.parkedHd <= 3 && T._ringTris[0] <= 2.5 * hdT, JSON.stringify(st));
+  const midTris = [...T.midMeshes, ...(T._pk ? T._pk.mid.values() : [])].reduce((a, m) => a + (m ? m.count * m.userData.tris : 0), 0);
+  check('allowance: the mid ring within its triangles', midTris <= 6 * 9500 && st.mid + st.parkedMid >= 1, `${midTris}`);
+  const fr = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+  let inView = 0, hdOut = 0; const P = T.pp;
+  for (let i = 0; i < T.act.length; i++) {
+    if (!T.act[i] || !T._ringOk[T.sim.vehicles[i].type]) continue;
+    const v = T.sim.vehicles[i], s = new THREE.Sphere(new THREE.Vector3(P[i * 6], P[i * 6 + 1] + v.Hc / 2, P[i * 6 + 2]), v.L / 2 + 0.6), d = s.center.distanceTo(cam.position);
+    if (fr.intersectsSphere(s) && d < 130) inView++;
+    if (T._hdSel[i] === 1 && !fr.intersectsSphere(s)) hdOut++;
+  }
+  check('in view first: no HD car outside the view while cars in view within 130 m wait', inView < 3 || hdOut === 0, `${inView} in view, ${hdOut} HD out of view`);
+  let spun = 0, steerOk = true;
+  for (let i = 0; i < T.act.length; i++) if (T.act[i] && T.vel[i * 2] > 1 && T.spin[i] !== 0) spun++;
+  for (const m of T.hdMeshes) if (m) for (let k = 0; k < m.count; k++) { const s = m.geometry.attributes.aBrakeW.array[k * 4 + 2]; if (!(Math.abs(s) <= 0.5)) steerOk = false; }
+  check('wheels: moving cars roll (spin advances with speed), steer within +-0.5 rad', spun > 0 && steerOk, `${spun} rolling`);
+  check('wheels: HD materials turn the wheel parts (aWheel, aBrakeW)', T.materialHD.customProgramCacheKey().endsWith('-wheels') && T.glassHD.customProgramCacheKey().endsWith('-wheels'));
+  const C = T.contact;
+  check('contact shadows: one instanced draw, under the cars in view', C && C.count > 0 && C.count <= C.instanceMatrix.count && !C.castShadow, `${C && C.count}`);
+  T.dispose();
+}
+
 console.log('HD vehicle level (src/world/Vehicles.js) and the opt-in Traffic HD swap\n');
 for (const r of results) console.log(r);
 console.log(`\n${failures ? `${failures} FAILED` : 'all passed'} (${results.length} checks)`);

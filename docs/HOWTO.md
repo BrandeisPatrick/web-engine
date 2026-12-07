@@ -236,6 +236,13 @@ The vans (`van-cargo-high`, `van-cargo-low`, `van-shuttle`, `step-van`) carry li
 `LIVERIES` that fits its body by a stable hash, and a player's van takes one by id,
 `createCarVisual('van-cargo-high', { livery: 'swiftline' })`.
 
+Traffic cars near the player at their best level: `traffic: { count, hd: { count: 6, radius: 36, tris: 200000,
+midCount: 16, midRadius: 75, midTris: 150000 } }` (MapWorld; a city's `trafficHd`) draws the cars nearest the camera,
+the ones in front first, at the model's hero level until 6 cars or 200,000 triangles, the next at its mid level, the
+rest at the far level; parked cars share the same rings. Set the allowance from your frame budget, not the count:
+richer models then simply fill it with fewer cars. The HD cars' wheels roll and steer, and every car in view has a
+contact shadow. Pay for it with the `count`: fewer cars in the city.
+
 A van: heavier, less power, a lower top speed. `length`, `width` and `height` can be spread in too; the wheel
 positions and the pitch / roll inertia are derived from them:
 
