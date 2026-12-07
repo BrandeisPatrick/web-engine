@@ -202,9 +202,10 @@ export function cutSurface(net, plan) {
   const x0 = Math.floor((minX - reach - 40) / TILE) * TILE, z0 = Math.floor((minZ - reach - 40) / TILE) * TILE;
   const x1 = Math.ceil((maxX + reach + 40) / TILE) * TILE, z1 = Math.ceil((maxZ + reach + 40) / TILE) * TILE;
   // floor lattice: the height of the nearest lowered way's centre line; under the paving of a main carriageway at full
-  // depth (the nearest paving there) its own height out to its edge, not a blend with a ramp climbing beside it
+  // depth (the nearest paving there) its own height out to one cell past its edge where no other paving is, not a blend
+  // with a ramp climbing beside it
   const nx = Math.round((x1 - x0) / C) + 1, nz = Math.round((z1 - z0) / C) + 1, h = new Float32Array(nx * nz), best = new Float32Array(nx * nz).fill(Infinity);
-  const paved = new Float32Array(nx * nz).fill(Infinity), hp = new Float32Array(nx * nz);
+  const paved = new Float32Array(nx * nz).fill(Infinity), hp = new Float32Array(nx * nz), pe = new Float32Array(nx * nz).fill(Infinity), he = new Float32Array(nx * nz);
   // the outline, 1 m cells: the paved width and CUT.margin of every lowered way where it runs below the ground
   const mx = Math.round(x1 - x0), mz = Math.round(z1 - z0), A = new Uint8Array(mx * mz);
   const each = (cx0, cz0, cx1, cz1, step, ox, oz, n1, n2, fn) => {
@@ -230,6 +231,7 @@ export function cutSurface(net, plan) {
         const d = Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z), q = k * nx + i;
         if (d < best[q]) { best[q] = d; h[q] = ha + (hb - ha) * t; }
         if (d <= w - m && d < paved[q]) { paved[q] = d; hp[q] = deep ? ha + (hb - ha) * t : NaN; }
+        else if (deep && d <= w - m + C && d < pe[q]) { pe[q] = d; he[q] = ha + (hb - ha) * t; } // a cell past its edge: the step falls outside its lanes
       });
       each(Math.min(a[0], b[0]) - w, Math.min(a[1], b[1]) - w, Math.max(a[0], b[0]) + w, Math.max(a[1], b[1]) + w, 1, x0 + 0.5, z0 + 0.5, mx, mz, (i, k) => {
         const [t, u] = proj(x0 + i + 0.5, z0 + k + 0.5);
@@ -240,7 +242,7 @@ export function cutSurface(net, plan) {
       });
     }
   }
-  for (let q = 0; q < h.length; q++) if (hp[q] === hp[q] && paved[q] < Infinity) h[q] = hp[q]; else if (best[q] === Infinity) h[q] = top(x0 + (q % nx) * C, z0 + Math.floor(q / nx) * C);
+  for (let q = 0; q < h.length; q++) if (hp[q] === hp[q] && paved[q] < Infinity) h[q] = hp[q]; else if (paved[q] === Infinity && pe[q] < Infinity) h[q] = he[q]; else if (best[q] === Infinity) h[q] = top(x0 + (q % nx) * C, z0 + Math.floor(q / nx) * C);
   const level = { x0, z0, cell: C, nx, nz, h, x1, z1 };
   const floorAt = (x, z) => { // the lattice's two triangles per cell, as sampleLevel
     const fx = (x - x0) / C, fz = (z - z0) / C, i = Math.max(0, Math.min(nx - 2, Math.floor(fx))), k = Math.max(0, Math.min(nz - 2, Math.floor(fz)));
