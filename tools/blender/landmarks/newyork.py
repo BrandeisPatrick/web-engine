@@ -238,7 +238,7 @@ def screen(m, e, s0, s1, y0, y1, d, lod, k):
     upright stripes (near and mid; far: the field)."""
     A, B = HUES[k % 6], HUES[(k + 2) % 6]
     w, h = s1 - s0, y1 - y0
-    up = (0.14, 0.5) if k % 2 else (0.5, 0.14)
+    up = (0.1, 0.36) if k % 2 else (0.36, 0.1)
     if lod == 'near':
         post(m, e, s0 - 0.25, s1 + 0.25, y0 - 0.25, y1 + 0.25, 0.0, d - 0.04, 'SteelBlack', top=True, under=True)
     glow(m, e, s0, s1, y0, y1, d, A, *up)
@@ -247,14 +247,14 @@ def screen(m, e, s0, s1, y0, y1, d, lod, k):
     if k % 3 == 0:                                    # bars across the dim end
         y = y0 + h * (0.12 if k % 2 == 0 else 0.6)
         for i, t in enumerate((0.16, 0.08, 0.04)):
-            glow(m, e, s0, s1, y, y + h * t, d + 0.03, B, 0.55 - 0.12 * i)
+            glow(m, e, s0, s1, y, y + h * t, d + 0.03, B, 0.44 - 0.1 * i)
             y += h * (t + 0.035)
     elif k % 3 == 1:                                  # two blocks
         glow(m, e, s0 + w * 0.08, s0 + w * 0.46, y0 + h * 0.14, y1 - h * 0.14, d + 0.03, B, *up[::-1])
-        glow(m, e, s0 + w * 0.54, s1 - w * 0.08, y0 + h * 0.4, y1 - h * 0.14, d + 0.03, 'ScreenD', 0.4)
+        glow(m, e, s0 + w * 0.54, s1 - w * 0.08, y0 + h * 0.4, y1 - h * 0.14, d + 0.03, 'ScreenD', 0.3)
     else:                                             # upright stripes
         for i in range(4):
-            glow(m, e, s0 + w * (0.1 + 0.22 * i), s0 + w * (0.2 + 0.22 * i), y0 + h * 0.1, y1 - h * (0.1 + 0.12 * i), d + 0.03, B, 0.5, 0.2)
+            glow(m, e, s0 + w * (0.1 + 0.22 * i), s0 + w * (0.2 + 0.22 * i), y0 + h * 0.1, y1 - h * (0.1 + 0.12 * i), d + 0.03, B, 0.42, 0.16)
 
 
 def canopy(m, e, s0, s1, y, out, lod):
@@ -278,7 +278,7 @@ def run(e, ta, tb, y):
     return (s, e[2]) if tb > ta else (0.0, s)
 
 
-def foot(m, e, sa, sb, y1, lod, frame, pitch=9.0, depth=1.5, light=0.22, door=False):
+def foot(m, e, sa, sb, y1, lod, frame, door, pitch=9.0, depth=1.5, light=0.22):
     """The lit front of the wall over edge e from sa to sb, from the pavement to y1, where walls left its band open:
     the lobby's glass lit from inside, dimmer towards the floor; posts on the line every `pitch` under a lintel; the
     edge of a floor across them under SHOP, so the game's shop fronts stand in a storey of their own. Near, the
@@ -325,15 +325,15 @@ def front(lod, e, y0, top, y1, frame):
 
 def lobbies(m, pieces, y1, lod, frame, body, **how):
     """The lit front (foot) on every ground piece whose band front left open, along the run of it that stands y1
-    high; the rest of the band, under a top that dips below it, in the body's material. Near, a mullion on the
-    corner where a short piece's flat glass starts."""
+    high, with a doorway where that is over 26 m; the rest of the band, under a top that dips below it, in the
+    body's material. Near, a mullion on the corner where a short piece's flat glass starts."""
     for q, e, yb, ta, tb in pieces:
         s0, s1 = run(e, ta, tb, y1)
         if lod == 'near' and yb <= 0 and e[2] < 5 and s1 - s0 == e[2]:
             m.beam(at(e, 0.0, 0.0, 0.8), at(e, 0.0, 0.0, y1 - 1.2), 0.3, frame)
         if lod == 'far' or yb > 0 or s1 - s0 < 5:
             continue
-        foot(m, e, s0, s1, y1, lod, frame, **dict(how, door=how.get('door', False) and s1 - s0 > 26))
+        foot(m, e, s0, s1, y1, lod, frame, door=s1 - s0 > 26, **how)
         rest = clip(clip([(0.0, yb), (e[2], yb), (e[2], tb), (0.0, ta)], SKIRT, y1), *((0.0, s0) if s0 > 0 else (s1, e[2])), i=0)
         if rest:
             wall_face(m, e, rest, body)
@@ -405,7 +405,7 @@ def tower_tapered_spire(lod):
 
     P = parts(NAMES[name], ORIGINS[name], lambda b: b.get('r') != 'pyramidal', centre=pin, tol=TOL[lod])
     pieces = walls(m, P, mats, lod)
-    lobbies(m, pieces, LOBBY, lod, 'SteelGrey', G, door=True)
+    lobbies(m, pieces, LOBBY, lod, 'SteelGrey', G)
     for q, e, y0, ta, tb in pieces if lod == 'near' else ():       # where a volume stops: a coping; fins up the glass
         if q['r'] != 'skillion' and e[2] >= 6:
             coping(m, e, q['h'] - 1.0, q['h'], 'SteelGrey')
@@ -532,7 +532,7 @@ def tower_lattice_mast(lod):
     r = sum(math.dist(p, c) for p in drum['ring']) / len(drum['ring'])
     segs = {'near': 18, 'mid': 10, 'far': 6}[lod]
     m.cylinder(c, r - 0.3, drum['lo'], drum['h'], segs, 'SteelBlack', top='Roof')
-    rows = (('ScreenB', 0.16), ('ScreenB', 0.26), ('ScreenE', 0.4), ('ScreenB', 0.38), ('ScreenD', 0.3), ('ScreenB', 0.42))
+    rows = (('ScreenB', 0.1), ('ScreenB', 0.16), ('ScreenE', 0.3), ('ScreenB', 0.2), ('ScreenD', 0.24), ('ScreenB', 0.28))
     h = (drum['h'] - drum['lo'] - 0.6) / len(rows) * (2 if lod == 'far' else 1)
     for i, (hue, k) in enumerate(rows[::2 if lod == 'far' else 1]):
         with m.shaded(k):
@@ -675,7 +675,7 @@ def tower_deco_slab(lod):
 
     P = parts(NAMES[name], ORIGINS[name], tol=TOL[lod])
     pieces = walls(m, P, mats, lod)
-    lobbies(m, pieces, BASE, lod, 'StoneTrim', S, pitch=6.0, door=True)
+    lobbies(m, pieces, BASE, lod, 'StoneTrim', S, pitch=6.0)
     for q, e, y0, ta, tb in pieces:
         H, lo = q['h'], max(y0, BASE if y0 <= 0 else y0)
         if lod == 'near' and e[2] > 3:                # real piers; a coping over every setback's line of light

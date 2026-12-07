@@ -455,7 +455,7 @@ def fluted(c):
     c.lay(strip, (0.30, 0.31, 0.33), rough=0.3, metal=0.6, hgt=-1.0)       # spandrel: dark metal, three raised bars
     bars = strip * c.span((c.fy / 0.09) % 1, 0.3, 0.8, c.py / 0.09) * c.span(c.fy, 0.02, 0.27, c.py)
     c.lay(bars * 0.6, (0.50, 0.50, 0.49), hgt=-0.7)
-    c.glass(strip * c.span(c.fy, 0.30, 0.975, c.py), 123)
+    c.glass(strip * c.span(c.fy, 0.30, 0.975, c.py), 123, rough=0.22)        # dull: the ribs' JPEG noise is in its normals
     mull = strip * np.clip(c.rect(-1, 2, 0.285, 0.31) + c.rect(-1, 2, 0.975, 1.01) + c.rect(-1, 2, 0.63, 0.645), 0, 1)
     c.lay(mull, (0.1, 0.1, 0.11), rough=0.45, metal=0.7, hgt=-0.75)
     c.shadow(strip * np.clip(1 - (d - FLUTE / 2) / 0.07, 0, 1), 0.5)       # the pier's shade on the strip
