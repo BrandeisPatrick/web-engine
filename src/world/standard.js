@@ -55,6 +55,8 @@ export const SPLIT = { maxLen: 150, minIsland: 4 };
  * (MapData.fitSideBySide).
  */
 export const SIDE = { cos: 0.95, run: 8, ends: 25 };
+/** Class rank (a map class's base, without `_link`): where two roads claim the same ground the higher keeps it. */
+export const RANK = { motorway: 9, trunk: 8, primary: 7, secondary: 6, tertiary: 5, unclassified: 4, residential: 4, road: 4, living_street: 3, busway: 3, service: 1 };
 
 /** Markings: line width, lane line dash and gap. */
 export const MARKING = { line: 0.15, dash: 3, gap: 9 };

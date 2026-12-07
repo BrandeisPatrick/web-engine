@@ -23,7 +23,7 @@ import * as THREE from 'three';
 import { SegmentHash, MinHeap } from '../physics/spatial.js';
 import { clamp, signedArea, pointInPoly } from './geom.js';
 import { shapeMerges, profileAt } from './RoadMerges.js';
-import { ROAD, LINK, MIN_PAVED, MIN_PAVED_TWO_WAY, MIN_MAP_LANE, MAX_MAP_WIDTH, BRIDGE } from './standard.js';
+import { ROAD, LINK, MIN_PAVED, MIN_PAVED_TWO_WAY, MIN_MAP_LANE, MAX_MAP_WIDTH, BRIDGE, RANK } from './standard.js';
 import { planCut, cutSurface, cutMeshes, bridgeOver, isFreeway } from './Cutting.js';
 import { CutSurface } from './Terrain.js';
 
@@ -303,6 +303,7 @@ function carriageway(pts, pp, E, i, hw) {
 // instead of z-fighting)
 // what a pier may not stand on
 const PIER_BLOCK = RBIT.ROAD | RBIT.SERVICE | RBIT.SIDEWALK | RBIT.BUILDING;
+const TRIM_DY = 0.04; // trimUnder: two road surfaces closer than this (m) are at one height
 const FOOT_STEP = 0.5, FOOT_GAP = 15, FOOT_GAP_SERVICE = 30, FOOT_MAX = 60, ZONE_LIFT = 0.02;
 
 // ------------------------------------------------------------------ network
@@ -347,6 +348,7 @@ export class RoadNetwork {
     this.minimap = [];
     this.minimapClass = [];
     this.minimapLanes = [];
+    this.tiers = [];                // ground road surfaces by tier, as triangle ranges of the road buffer (trimUnder)
   }
 
   /** Ground surface height / normal (0 / up without a surface). */
@@ -645,7 +647,9 @@ export class RoadNetwork {
         pts = insertVertices(pts, prep(pts), R.xints.map((q) => q.s));
       }
       const pp = prep(pts), E = segEdges(R, pp);
+      const t0 = this.roadBuf.idx.length / 3;
       this.ribbon(pts, pp, R.bridge ? R.hs : null, st, mints, R.bridge ? R.dzone : null, R.prof ? E : null, R.whiteEdge, !R.bridge && !R.filler && st.sidewalk > 0);
+      this.tiers.push({ tier: st.markings ? 2 : 1, rank: (RANK[st.base] || 0) + (st.link ? -0.5 : 0), hw: st.hw, t0, t1: this.roadBuf.idx.length / 3 });
       if (R.bridge) decks.push([R, pts, pp, E]);
       else if (!R.filler) this.sidewalks(R, pts, pp);
       // hs: per-point height such that the drivable surface is hs + 0.05 (decks AND ground roads)
@@ -665,10 +669,93 @@ export class RoadNetwork {
       if (!R.filler) { this.minimap.push(pts.map((p) => [p[0], p[1]])); this.minimapClass.push(st.cls); this.minimapLanes.push(st.lanes); }
     }
     for (const d of decks) this.deckStructure(...d);
+    const tc = this.roadBuf.idx.length / 3;
     if (this.surface && this.surface.cut) this.walls = cutMeshes(this, this.surface.cut, (x, z) => this.top(x, z));
+    this.tiers.push({ tier: 0, t0: tc, t1: this.roadBuf.idx.length / 3 }); // a cutting's floor: under its roads
+    const tg = this.roadBuf.idx.length / 3;
     this.gores();
+    this.tiers.push({ tier: 1.5, t0: tg, t1: this.roadBuf.idx.length / 3 }); // gores: in the wedge the two roads leave
     this.rails();
   }
+
+  /**
+   * One surface on each spot of road (docs/WORLD_STANDARD.md 1.7): where two ground road surfaces lie on each other
+   * at the same height, the one that keeps the ground draws there and the other is cut away under it (exactly, along
+   * the keeper's triangles), so the two never fight for the pixels: a side street stops at the main road's edge, a
+   * ramp at the freeway's, a driveway at the street's, a car park under all of them. The keeper: the higher tier
+   * (this.tiers: 2 a road with markings, 1.5 a gore, 1 a road without markings: service road, alley, driveway, shared
+   * street; 0 a car park, added by MapWorld, or a cutting's floor), then the higher class (RANK; a ramp below its class), then the wider, then the first drawn.
+   * Same height: within TRIM_DY at a corner of either (a deck's foot on a street, decks meeting at a junction on a
+   * bridge; a cutting's floor 6 cm under its freeway is left as it is). Run once everything is in the road buffer. Returns the
+   * triangles cut.
+   */
+  trimUnder() {
+    const B = this.roadBuf, T = this.tiers, I = B.idx, P = B.pos;
+    const xz = (t, j) => { const v = I[3 * t + j]; return [P[3 * v], P[3 * v + 2]]; };
+    // height of triangle t's plane at (x, z)
+    const yAt = (t, x, z) => {
+      const a = I[3 * t], b = I[3 * t + 1], c = I[3 * t + 2], ax = P[3 * a], az = P[3 * a + 2], bx = P[3 * b] - ax, bz = P[3 * b + 2] - az, cx = P[3 * c] - ax, cz = P[3 * c + 2] - az;
+      const d = bx * cz - bz * cx; if (Math.abs(d) < 1e-9) return P[3 * a + 1];
+      const u = ((x - ax) * cz - (z - az) * cx) / d, v = (bx * (z - az) - bz * (x - ax)) / d;
+      return P[3 * a + 1] + u * (P[3 * b + 1] - P[3 * a + 1]) + v * (P[3 * c + 1] - P[3 * a + 1]);
+    };
+    // two triangles at one height: within TRIM_DY at a corner of either, or crossing between them (a cutting's floor
+    // 6 cm under its road is not)
+    const near = (t, u) => {
+      let lo = Infinity, hi = -Infinity;
+      for (const [p, q, sg] of [[t, u, 1], [u, t, -1]]) for (let j = 0; j < 3; j++) { const v = I[3 * p + j], d = sg * (P[3 * v + 1] - yAt(q, P[3 * v], P[3 * v + 2])); lo = Math.min(lo, d); hi = Math.max(hi, d); }
+      return (lo < TRIM_DY && hi > -TRIM_DY);
+    };
+    // who keeps the ground: the higher tier, then the higher class (a ramp below its class), the wider, the first drawn
+    T.forEach((S, i) => { S.pri = S.tier * 1e12 + (S.rank || 0) * 1e10 + Math.round((S.hw || 0) * 100) * 1e5 + (1e5 - i); });
+    // cutters: a ribbon's two triangles of one segment as one convex quad where they make one (fewer pieces), else each
+    const cutters = [], C = 8, grid = new Map(), ck = (i, k) => (i + 50000) * 100000 + (k + 50000);
+    const convex = (q) => { let sg = 0; for (let i = 0; i < q.length; i++) { const a = q[i], b = q[(i + 1) % q.length], c = q[(i + 2) % q.length], x = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]); if (Math.abs(x) < 1e-9) continue; if (sg && Math.sign(x) !== sg) return false; sg = Math.sign(x); } return true; };
+    const same = (p, q) => Math.abs(p[0] - q[0]) < 1e-6 && Math.abs(p[1] - q[1]) < 1e-6;
+    const quadOf = (t) => { // t and t + 1 sharing an edge, as one polygon
+      const A = [0, 1, 2].map((j) => xz(t, j)), Bq = [0, 1, 2].map((j) => xz(t + 1, j));
+      const o = Bq.filter((p) => !A.some((q) => same(p, q)));
+      if (o.length !== 1) return null;
+      for (let e = 0; e < 3; e++) { const a = A[e], b = A[(e + 1) % 3]; if (Bq.some((q) => same(q, a)) && Bq.some((q) => same(q, b))) { const q = [a, o[0], b, A[(e + 2) % 3]]; return convex(q) ? q : null; } }
+      return null;
+    };
+    for (const S of T) for (let t = S.t0; t < S.t1; t++) {
+      const q = S.tier && t + 1 < S.t1 ? quadOf(t) : null;
+      const c = { poly: q || [0, 1, 2].map((j) => xz(t, j)), tris: q ? [t, t + 1] : [t], pri: S.pri, x0: Infinity, z0: Infinity, x1: -Infinity, z1: -Infinity };
+      for (const p of c.poly) { c.x0 = Math.min(c.x0, p[0]); c.x1 = Math.max(c.x1, p[0]); c.z0 = Math.min(c.z0, p[1]); c.z1 = Math.max(c.z1, p[1]); }
+      const id = cutters.push(c) - 1;
+      for (let i = Math.floor(c.x0 / C); i <= Math.floor(c.x1 / C); i++) for (let k = Math.floor(c.z0 / C); k <= Math.floor(c.z1 / C); k++) { const g = ck(i, k); (grid.get(g) || grid.set(g, []).get(g)).push(id); }
+      if (q) t++;
+    }
+    const drop = new Set();
+    for (const S of T) for (let t = S.t0; t < S.t1; t++) {
+      const A = [0, 1, 2].map((j) => xz(t, j)), x0 = Math.min(A[0][0], A[1][0], A[2][0]), x1 = Math.max(A[0][0], A[1][0], A[2][0]), z0 = Math.min(A[0][1], A[1][1], A[2][1]), z1 = Math.max(A[0][1], A[1][1], A[2][1]);
+      const seen = new Set(), cut = [];
+      for (let i = Math.floor(x0 / C); i <= Math.floor(x1 / C); i++) for (let k = Math.floor(z0 / C); k <= Math.floor(z1 / C); k++) for (const id of grid.get(ck(i, k)) || []) {
+        if (seen.has(id)) continue; seen.add(id);
+        const c = cutters[id];
+        // a higher surface; on one ribbon over itself (a tight bend) the earlier piece keeps the ground
+        if (c.pri < S.pri || (c.pri === S.pri && (c.tris[0] >= t || c.tris.includes(t)))) continue;
+        if (c.x0 < x1 && c.x1 > x0 && c.z0 < z1 && c.z1 > z0 && c.tris.some((u) => near(t, u))) cut.push(c.poly);
+      }
+      if (!cut.length) continue;
+      let pieces = [A.map((p, j) => ({ p, w: [+(j === 0), +(j === 1), +(j === 2)] }))], hit = false;
+      for (const poly of cut) {
+        const out = [];
+        for (const g of pieces) { const r = subtractConvex(g, poly); if (r === g) out.push(g); else { hit = true; out.push(...r); } }
+        if (!(pieces = out).length) break;
+      }
+      if (!hit) continue;
+      drop.add(t);
+      const src = [I[3 * t], I[3 * t + 1], I[3 * t + 2]], made = new Map();
+      const vert = (q) => { const k = q.w.map((v) => v.toFixed(5)).join(); let v = made.get(k); if (v === undefined) made.set(k, (v = mixVertex(B, src, q.w))); return v; };
+      for (const g of pieces) { const v = g.map(vert); for (let j = 1; j + 1 < v.length; j++) upTri(B, v[0], v[j], v[j + 1]); }
+    }
+    if (drop.size) { const keep = []; for (let t = 0; t < I.length / 3; t++) if (!drop.has(t)) keep.push(I[3 * t], I[3 * t + 1], I[3 * t + 2]); B.idx = keep; }
+    this.trimmed = drop.size;
+    return drop.size;
+  }
+
 
   /** Drivable surface height - 0.05 of road R at arc s (its deck's solved profile, or the ground at (x, z)). */
   surfaceAt(R, s, x, z) {
@@ -1886,6 +1973,37 @@ function triNormal(a, b, c) {
 /** Up-facing planar quad / triangle from 3D points (normal from the geometry). */
 function quad3(S, a, b, c, d, col) { const n = triNormal(a, b, c); S.quad(S.v(...a, ...n, col), S.v(...b, ...n, col), S.v(...c, ...n, col), S.v(...d, ...n, col)); }
 function tri3(S, a, b, c, col) { const n = triNormal(a, b, c); S.tri(S.v(...a, ...n, col), S.v(...b, ...n, col), S.v(...c, ...n, col)); }
+
+/** A road buffer vertex mixed from the vertices src by weights w (every attribute is linear across a triangle). */
+function mixVertex(B, src, w) {
+  for (const [A, n] of [[B.pos, 3], [B.nor, 3], [B.uv, 2], [B.r, 4], [B.r2, 4], [B.r3, 4], [B.int, 4]]) for (let k = 0; k < n; k++) A.push(w[0] * A[src[0] * n + k] + w[1] * A[src[1] * n + k] + w[2] * A[src[2] * n + k]);
+  return B.n++;
+}
+/** Convex polygon g ([{ p: [x, z], w }]) clipped to the side of line a-b where s * cross >= 0 (w mixed along). */
+function clipHalf(g, a, b, s) {
+  const f = (q) => s * ((b[0] - a[0]) * (q.p[1] - a[1]) - (b[1] - a[1]) * (q.p[0] - a[0])), out = [];
+  for (let i = 0; i < g.length; i++) {
+    const A = g[i], Bq = g[(i + 1) % g.length], fa = f(A), fb = f(Bq);
+    if (fa >= 0) out.push(A);
+    if ((fa >= 0) !== (fb >= 0)) { const t = fa / (fa - fb); out.push({ p: [A.p[0] + (Bq.p[0] - A.p[0]) * t, A.p[1] + (Bq.p[1] - A.p[1]) * t], w: A.w.map((v, k) => v + (Bq.w[k] - v) * t) }); }
+  }
+  return out;
+}
+const polyArea = (g) => { let a = 0; for (let i = 0; i < g.length; i++) { const p = g[i].p, q = g[(i + 1) % g.length].p; a += p[0] * q[1] - q[0] * p[1]; } return Math.abs(a) / 2; };
+/** Convex polygon g minus convex polygon c ([[x, z]]): g itself when they do not overlap, else the convex pieces left. */
+function subtractConvex(g, c) {
+  let o = 0; for (let i = 0; i < c.length; i++) { const p = c[i], q = c[(i + 1) % c.length]; o += p[0] * q[1] - q[0] * p[1]; }
+  o = Math.sign(o) || 1; // clipHalf's side of an edge a-b that holds c
+  let rest = g; const out = [];
+  for (let e = 0; e < c.length && rest; e++) {
+    const a = c[e], b = c[(e + 1) % c.length], outside = clipHalf(rest, a, b, -o);
+    rest = clipHalf(rest, a, b, o);
+    if (outside.length > 2 && polyArea(outside) > 1e-4) out.push(outside);
+    if (rest.length < 3 || polyArea(rest) < 1e-4) rest = null;
+  }
+  if (!rest && out.length === 1 && polyArea(out[0]) > polyArea(g) - 1e-4) return g; // no overlap
+  return out; // what lay inside c is cut away
+}
 
 function upTri(B, a, b, c) {
   const P = B.pos;

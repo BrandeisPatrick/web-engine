@@ -14,7 +14,7 @@
 // bounds / outer box; the offset (bake = world + offset) is what Terrain.setOffset and plugins use.
 import { mulberry32, pointInRing } from './geom.js';
 import { roadStyle } from './RoadNetwork.js';
-import { SPLIT, SIDE, FREEWAY, MIN_PAVED, MIN_MAP_LANE } from './standard.js';
+import { SPLIT, SIDE, RANK, FREEWAY, MIN_PAVED, MIN_MAP_LANE } from './standard.js';
 
 /** Array keys of the city.json contract (missing ones are filled with []). */
 export const MAP_KEYS = ['buildings', 'roads', 'water', 'land', 'piers', 'parks', 'parking', 'plazas', 'rail', 'trees', 'signals', 'lamps', 'el'];
@@ -119,8 +119,6 @@ export function mergeShortSplits(roads) {
   return add.length;
 }
 
-/** Class rank: the lower class gives a higher one room (fitSideBySide). */
-const RANK = { motorway: 9, trunk: 8, primary: 7, secondary: 6, tertiary: 5, unclassified: 4, residential: 4, road: 4, living_street: 3, busway: 3, service: 1 };
 /**
  * Side by side (standard 1.7, standard.js SIDE): a way whose paved width overlaps a way running beside it at the same
  * level (not where the two meet: SIDE.ends m from the narrowed way's ends) is narrowed: its width (`w`) is cut so the
