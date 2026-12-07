@@ -1403,7 +1403,7 @@
     "models": 6,
     "levels": "tower-spire.glb: 3972 triangles; tower-stepped.glb: 7116 triangles; tower-twin.glb: 5570 triangles; tower-cylinder.glb: 4702 triangles; capitol.glb: 10552 triangles; stadium.glb: 3810 triangles",
     "bakedWith": "blender -b --factory-startup -P tools/blender/landmarks/landmarks.py",
-    "triangles": 6945
+    "triangles": 26408
    },
    "tags": [
     "skyscraper",
