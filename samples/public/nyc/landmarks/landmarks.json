@@ -1,0 +1,186 @@
+{
+ "about": "Hand-built landmarks of the Nyc map (tools/blender/landmarks/landmarks.py). Frame: the bake frame of map/city.json (x east, z south), metres, y up; a model is placed at its origin on the ground with no rotation and stands in for every map record with the name in replaces.",
+ "ground": "y = 0 is the ground at the origin; walls run on to y = -2",
+ "switch": {
+  "mid": 400,
+  "far": 1200,
+  "about": "metres from the origin where the mid and the far level take over: what their thin members were sized for"
+ },
+ "tiles": {
+  "piers": {
+   "diff": "tile_piers_diff.jpg",
+   "nor": "tile_piers_nor.jpg",
+   "arm": "tile_piers_arm.jpg",
+   "lit": "tile_piers_lit.png"
+  },
+  "curtain": {
+   "diff": "tile_curtain_diff.jpg",
+   "nor": "tile_curtain_nor.jpg",
+   "arm": "tile_curtain_arm.jpg",
+   "lit": "tile_curtain_lit.png"
+  },
+  "plain": {
+   "diff": "tile_plain_diff.jpg",
+   "nor": "tile_plain_nor.jpg",
+   "arm": "tile_plain_arm.jpg",
+   "lit": "tile_plain_lit.png"
+  }
+ },
+ "landmarks": {
+  "tower-tapered-spire": {
+   "file": "tower-tapered-spire.glb",
+   "nodes": {
+    "near": "tower-tapered-spire",
+    "mid": "tower-tapered-spire.mid",
+    "far": "tower-tapered-spire.far"
+   },
+   "origin": [
+    670.8,
+    397.5
+   ],
+   "origin_is": "centre of the bounding box of the tower's tall parts",
+   "height": 427.0,
+   "replaces": {
+    "name": "One Vanderbilt",
+    "records": 24
+   },
+   "footprint_radius": 46.7,
+   "triangles": {
+    "near": 385,
+    "mid": 250,
+    "far": 65
+   },
+   "bytes": 21584
+  },
+  "tower-crystal-spire": {
+   "file": "tower-crystal-spire.glb",
+   "nodes": {
+    "near": "tower-crystal-spire",
+    "mid": "tower-crystal-spire.mid",
+    "far": "tower-crystal-spire.far"
+   },
+   "origin": [
+    174.2,
+    115.7
+   ],
+   "origin_is": "centre of the bounding box of the tower's tall parts",
+   "height": 366.0,
+   "replaces": {
+    "name": "Bank of America Tower",
+    "records": 14
+   },
+   "footprint_radius": 95.7,
+   "triangles": {
+    "near": 326,
+    "mid": 152,
+    "far": 55
+   },
+   "bytes": 16416
+  },
+  "tower-lattice-mast": {
+   "file": "tower-lattice-mast.glb",
+   "nodes": {
+    "near": "tower-lattice-mast",
+    "mid": "tower-lattice-mast.mid",
+    "far": "tower-lattice-mast.far"
+   },
+   "origin": [
+    66.0,
+    61.1
+   ],
+   "origin_is": "centre of the bounding box of the tower's tall parts",
+   "height": 351.0,
+   "replaces": {
+    "name": "4 Times Square",
+    "records": 16
+   },
+   "footprint_radius": 53.2,
+   "triangles": {
+    "near": 1848,
+    "mid": 264,
+    "far": 78
+   },
+   "bytes": 35152
+  },
+  "tower-wedge-screens": {
+   "file": "tower-wedge-screens.glb",
+   "nodes": {
+    "near": "tower-wedge-screens",
+    "mid": "tower-wedge-screens.mid",
+    "far": "tower-wedge-screens.far"
+   },
+   "origin": [
+    -4.6,
+    32.0
+   ],
+   "origin_is": "centre of the bounding box of its two parts",
+   "height": 119.0,
+   "replaces": {
+    "name": "One Times Square",
+    "records": 2
+   },
+   "footprint_radius": 23.7,
+   "triangles": {
+    "near": 456,
+    "mid": 184,
+    "far": 60
+   },
+   "bytes": 15600
+  },
+  "tower-rod-mast": {
+   "file": "tower-rod-mast.glb",
+   "nodes": {
+    "near": "tower-rod-mast",
+    "mid": "tower-rod-mast.mid",
+    "far": "tower-rod-mast.far"
+   },
+   "origin": [
+    -304.4,
+    47.5
+   ],
+   "origin_is": "centre of the bounding box of the tower's tall parts",
+   "height": 319.0,
+   "replaces": {
+    "name": "The New York Times Building",
+    "records": 8
+   },
+   "footprint_radius": 100.0,
+   "triangles": {
+    "near": 383,
+    "mid": 207,
+    "far": 78
+   },
+   "bytes": 18204
+  },
+  "tower-deco-slab": {
+   "file": "tower-deco-slab.glb",
+   "nodes": {
+    "near": "tower-deco-slab",
+    "mid": "tower-deco-slab.mid",
+    "far": "tower-deco-slab.far"
+   },
+   "origin": [
+    602.5,
+    -281.8
+   ],
+   "origin_is": "centre of the bounding box of the tower's tall parts",
+   "height": 260.0,
+   "replaces": {
+    "name": "30 Rockefeller Plaza",
+    "records": 13
+   },
+   "footprint_radius": 107.6,
+   "triangles": {
+    "near": 269,
+    "mid": 253,
+    "far": 86
+   },
+   "bytes": 14056
+  }
+ },
+ "night": {
+  "frac": 0.85,
+  "gain": 0.6,
+  "about": "tiles.<t>.lit: R window glass, G a number per window, B the light (< 0.5 warm, to 0.9 cool, 1 always on in the vertex colour); the game lights them by the city's night factor"
+ }
+}

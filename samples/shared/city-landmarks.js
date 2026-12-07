@@ -20,6 +20,8 @@
 //   - the claimed records' outlines as static colliders (kind 1, as the generated buildings had)
 //   - phones (game.desk false): never the near level (not even loaded into the meshes), no shadow casting
 //   - shadows: the tile meshes cast none; one positions-only mesh of every tile casts for all (desktop)
+//   - a set with a night layer (landmarks.json `night`, tiles.<t>.lit: New York, Miami): lit windows, crowns and
+//     screens that follow the generated buildings' night uniforms (lightLandmarks); a set without one is unchanged
 //
 //   const set = await loadLandmarks(url, { anisotropy });   // manifest now, set.marks: Promise of the parsed models
 //   claimLandmarks(map, set.manifest)                        // pure, on city.json in the bake frame (Node: the test)
@@ -79,6 +81,56 @@ export async function loadLandmarks(base, { anisotropy = 1 } = {}) {
   return { manifest, marks, materials };
 }
 
+// the night layer's shader: an emissive term from the tile's mask (tiles.<t>.lit, tools/blender/landmarks/materials.py
+// LIT): R window glass, G a number per window added to a hash of the tile repeat and the wall's facing (so the on /
+// off pattern neither repeats with the tile nor matches face to face), B the light (warm, cool, or 1: always on in the
+// vertex colour: crowns, beacons, screens). The share lit and the strength follow the generated buildings' uniforms
+// (MapWorld: uNight = the atmosphere's windowGlow, uLitFrac, uWinGain); a window smaller than a pixel takes the
+// average. One texture read.
+const LIT_VERT = ['#include <common>', '#include <common>\nvarying float vLmS;', '#include <beginnormal_vertex>',
+  '#include <beginnormal_vertex>\nvLmS = dot(floor(objectNormal.xz * 2.0 + 0.5), vec2(3.7, 11.3));'];
+const LIT_FRAG = `{
+  vec4 lmM = texture2D(uLmLit, vMapUv);
+  vec2 lmId = floor(vMapUv) + vec2(vLmS, vLmS * 0.61);
+  float lmH = fract(lmM.g + fract(sin(dot(lmId, vec2(12.9898, 78.233))) * 43758.5453));
+  vec2 lmW = fwidth(vMapUv);
+  float lmFar = clamp(max(lmW.x, lmW.y) * 3.0 - 0.5, 0.0, 1.0), lmP = uLitFrac * uLmFrac;
+  float lmOn = mix(step(lmH, lmP), lmP, lmFar);
+  vec3 lmC = mix(mix(vec3(1.0, 0.7, 0.4), vec3(0.78, 0.86, 1.0), step(0.5, lmM.b)) * (0.5 + 0.9 * fract(lmH * 7.31)), vec3(0.85, 0.68, 0.45), lmFar);
+  vec3 lmE = mix(lmC * lmOn * uNight * uWinGain * uLmGain, vColor.rgb * (0.3 + 1.2 * uNight), step(0.9, lmM.b));
+  totalEmissiveRadiance += lmE * lmM.r;
+}`;
+
+/**
+ * The night layer of a set whose landmarks.json has one (`night`, tiles.<t>.lit: New York's and Miami's): every tile
+ * material with a mask gets the emissive term above. U: the generated buildings' uniforms to follow ({ uNight,
+ * uLitFrac, uWinGain }: world.mat.facade.userData.uniforms), shared, so the landmarks' windows come on with the
+ * city's; missing ones are made (set uNight yourself). Call after set.marks resolved. Returns the uniforms, or null
+ * for a set without the layer (its materials and shaders stay as loaded).
+ */
+export async function lightLandmarks(set, base, U = {}) {
+  const night = set.manifest.night;
+  if (!night) return null;
+  const u = { uNight: U.uNight || { value: 0 }, uLitFrac: U.uLitFrac || { value: 0.3 }, uWinGain: U.uWinGain || { value: 1.3 },
+    uLmFrac: { value: night.frac ?? 1.3 }, uLmGain: { value: night.gain ?? 0.9 } };
+  const loader = new THREE.TextureLoader();
+  await Promise.all(Object.entries(set.manifest.tiles).filter(([name, t]) => t.lit && set.materials[name]).map(async ([name, t]) => {
+    const mat = set.materials[name], tex = await loader.loadAsync(base + t.lit);
+    tex.flipY = false; tex.colorSpace = THREE.NoColorSpace; tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    const lit = { value: tex };
+    mat.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, u, { uLmLit: lit });
+      sh.vertexShader = sh.vertexShader.replace(LIT_VERT[0], LIT_VERT[1]).replace(LIT_VERT[2], LIT_VERT[3]);
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying float vLmS;\nuniform sampler2D uLmLit;\nuniform float uNight, uLitFrac, uWinGain, uLmFrac, uLmGain;')
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${LIT_FRAG}`);
+    };
+    mat.customProgramCacheKey = () => 'landmark-lit-1';
+    mat.needsUpdate = true;
+  }));
+  return u;
+}
+
 /** A level's meshes (of one material; null: all, positions only) as one float geometry (the files are quantized). */
 function levelGeometry(node, material) {
   const parts = [], keys = material ? ['position', 'normal', 'uv', 'color'] : ['position'];
@@ -113,6 +165,8 @@ export async function cityLandmarks(base, game) {
     },
     async place({ world, scene, desk }) {
       const marks = await set.marks, o = world.offset, lods = desk ? LODS : LODS.slice(1);
+      const facade = world.mat && world.mat.facade && world.mat.facade.userData.uniforms;
+      const lit = await lightLandmarks(set, base, facade || {}); // New York, Miami: windows lit with the city's
       const group = new THREE.Group();
       group.name = 'landmarks';
       // one mesh per tile holding every level of every landmark that uses it, in world coordinates; the index buffer
@@ -132,6 +186,8 @@ export async function cityLandmarks(base, game) {
           start += r.count; g.dispose();
           return r;
         });
+        // the index is rewritten at run time: dynamic, so a heap trim of the scene (render/Memory.js) keeps its array
+        geo.index.setUsage(THREE.DynamicDrawUsage);
         const src = geo.index.array.slice(), mesh = new THREE.Mesh(geo, mat);
         mesh.name = name; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false;
         mesh.userData.show = (level) => { // write the shown levels' triangles to the front of the index, bound them
@@ -181,6 +237,7 @@ export async function cityLandmarks(base, game) {
       const plugin = world.landmarks = {
         name: 'landmarks', group, marks: at,
         update(dt, cam) {
+          if (lit && !facade) lit.uNight.value = world.atmo.windowGlow;
           let changed = false;
           for (let i = 0; i < at.length; i++) changed = show(i, pick(level[i], Math.hypot(cam.x - (at[i].x - o.x), cam.z - (at[i].z - o.z)))) || changed;
           if (changed) for (const m of meshes) m.userData.show(level);
