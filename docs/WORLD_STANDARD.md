@@ -19,6 +19,16 @@ Chicago and Miami).
 Figures are metres. They are United States practice (AASHTO "Green Book", the Interstate standards, NACTO's
 urban street guide) rounded to a decimetre. Where the game departs from the real figure it says so.
 
+## 0. The map is the reference; the standard's logic decides
+
+The real map gives the layout and what makes a city recognisable: where the freeway runs, which streets cross it,
+where the main ramps join. It is a reference, not a list of ways that must each be built. Where a mapped piece
+cannot be built so that it makes sense under this standard (a grade, a clearance, a crossing with no room), the
+standard's logic wins, the way a level designer would resolve it: simplify, merge, move or drop the piece. Every
+road that remains leads somewhere a car can drive on from, at a legal grade and width, and every bridge, deck and
+cutting crosses something. Such changes are data steps on the baked map before the world is built (as
+`prepareAtlanta` and `tools/fit-roads.mjs` do), each with a one-line reason; not special cases in the solver.
+
 ## Why
 
 The map gives a road's class and sometimes its lane count. It rarely gives a width, never a shoulder, and it tags

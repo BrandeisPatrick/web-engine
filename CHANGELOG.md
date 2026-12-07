@@ -1,6 +1,14 @@
 # Changelog
 
 ## Unreleased
+- World standard rule 0: the real map is the reference and the standard's logic decides what is built; where they
+  conflict, the map is simplified, merged, moved or dropped by data steps with a reason each.
+- Cuttings cost less: the floor is drawn in 8 m cells and the ground in its lattice cells, each cell cut by only the
+  outline edges that cross it; the ground cells the outline splits are one mesh of their own (`ground-cut`) so the
+  ground's tiling gains no draw calls. `wallRuns()` in `Cutting.js` gives each retaining wall run as a polyline with
+  its foot and top heights (what a wall kit places along); the walls are drawn from it.
+- Traffic joins its lanes by a ground road's real surface height where a cutting lowers it (a street's deck over a
+  lowered ramp no longer joins the ramp below it).
 - Cuttings (world standard rule 2.1c), opted in by Atlanta (`roads: { cut: true }`): where a street's bridge crosses
   the freeway, the freeway is lowered 6.2 m into an open cutting with a paved floor, retaining walls, a barrier and
   colliders, and the street stays flat; where the freeway's own way is a bridge it keeps its viaduct. The ground

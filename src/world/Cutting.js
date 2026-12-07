@@ -378,6 +378,38 @@ function split(r, at) {
   return out;
 }
 
+/** The unit normal of outline edge a -> b, pointing into the cutting. */
+function inward(cut, a, b) {
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / L, nz = (b[0] - a[0]) / L;
+  return cut.inside((a[0] + b[0]) / 2 + nx * 0.3, (a[1] + b[1]) / 2 + nz * 0.3) ? [nx, nz] : [-nx, -nz];
+}
+
+/**
+ * The retaining walls as runs (what a wall kit places along): each run a polyline of [x, z, foot, top, nx, nz] in
+ * PIECE m steps along the outline, foot the floor's height, top the ground's, (nx, nz) the face's normal into the
+ * cutting for the step that starts there; a run ends where the wall is lower than 3 cm.
+ */
+export function wallRuns(cut, top) {
+  const runs = [];
+  for (const ring of cut.data.rings) {
+    let run = null;
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i], b = ring[(i + 1) % ring.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (L < 1e-6) continue;
+      const [nx, nz] = inward(cut, a, b), n = Math.max(1, Math.ceil(L / PIECE));
+      const pt = (k) => { const x = a[0] + (b[0] - a[0]) * k / n, z = a[1] + (b[1] - a[1]) * k / n; return [x, z, cut.floorAt(x, z), top(x, z), nx, nz]; };
+      for (let k = 0; k < n; k++) {
+        const p = pt(k), q = pt(k + 1);
+        if (p[3] - p[2] < 0.03 && q[3] - q[2] < 0.03) { if (run) runs.push(run); run = null; continue; }
+        if (!run) run = [p]; else run[run.length - 1] = p; // the step's own normal
+        run.push(q);
+      }
+    }
+    if (run) runs.push(run);
+  }
+  return runs;
+}
+
 /**
  * Floor, walls and parapets into net.solid; wall colliders [minX, minY, maxX, maxY, minZ, maxZ] -> returned.
  * cut: the CutSurface; top(x, z): the ground's height outside it.
@@ -405,29 +437,22 @@ export function cutMeshes(net, cut, top) {
     net.segHash.forEachNear(x, z, 1.5, f(false));
     return on;
   };
+  // the walls, run by run: face (into the cutting) up through the parapet; under a street's deck the wall stops at the
+  // street, with no parapet across the street
+  for (const run of wallRuns(cut, top)) for (let k = 0; k + 1 < run.length; k++) {
+    const [px, pz, fp, tp, nx, nz] = run[k], [qx, qz, fq, tq] = run[k + 1];
+    const rail = (tp - fp > 1 || tq - fq > 1) && !decked((px + qx) / 2, (pz + qz) / 2), hp = rail ? ph : 0;
+    S.quadP([px, fp - 0.05, pz], [qx, fq - 0.05, qz], [qx, tq + hp, qz], [px, tp + hp, pz], [nx, 0, nz], wallC, footC);
+    if (rail) {
+      const ox = -nx * pw, oz = -nz * pw;
+      S.quadP([px, tp + ph, pz], [qx, tq + ph, qz], [qx + ox, tq + ph, qz + oz], [px + ox, tp + ph, pz + oz], [0, 1, 0], capC);
+      S.quadP([px + ox, tp, pz + oz], [qx + ox, tq, qz + oz], [qx + ox, tq + ph, qz + oz], [px + ox, tp + ph, pz + oz], [-nx, 0, -nz], wallC);
+    }
+  }
   for (const ring of cut.data.rings) for (let i = 0; i < ring.length; i++) {
     const a = ring[i], b = ring[(i + 1) % ring.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
     if (L < 1e-6) continue;
-    const tx = (b[0] - a[0]) / L, tz = (b[1] - a[1]) / L;
-    // the normal into the cutting
-    let nx = -tz, nz = tx;
-    const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
-    if (!cut.inside(mx + nx * 0.3, mz + nz * 0.3)) { nx = -nx; nz = -nz; }
-    const n = Math.max(1, Math.ceil(L / PIECE));
-    for (let k = 0; k < n; k++) {
-      const p = [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n], q = [a[0] + (b[0] - a[0]) * (k + 1) / n, a[1] + (b[1] - a[1]) * (k + 1) / n];
-      const fp = cut.floorAt(p[0], p[1]), fq = cut.floorAt(q[0], q[1]), tp = top(p[0], p[1]), tq = top(q[0], q[1]);
-      if (tp - fp < 0.03 && tq - fq < 0.03) continue;
-      // under a street's deck the wall stops at the street, with no parapet across the street
-      const rail = (tp - fp > 1 || tq - fq > 1) && !decked((p[0] + q[0]) / 2, (p[1] + q[1]) / 2), hp = rail ? ph : 0;
-      // wall face (into the cutting), up through the parapet
-      S.quadP([p[0], fp - 0.05, p[1]], [q[0], fq - 0.05, q[1]], [q[0], tq + hp, q[1]], [p[0], tp + hp, p[1]], [nx, 0, nz], wallC, footC);
-      if (rail) {
-        const o = [-nx * pw, -nz * pw];
-        S.quadP([p[0], tp + ph, p[1]], [q[0], tq + ph, q[1]], [q[0] + o[0], tq + ph, q[1] + o[1]], [p[0] + o[0], tp + ph, p[1] + o[1]], [0, 1, 0], capC);
-        S.quadP([p[0] + o[0], tp, p[1] + o[1]], [q[0] + o[0], tq, q[1] + o[1]], [q[0] + o[0], tq + ph, q[1] + o[1]], [p[0] + o[0], tp + ph, p[1] + o[1]], [-nx, 0, -nz], wallC);
-      }
-    }
+    const tx = (b[0] - a[0]) / L, tz = (b[1] - a[1]) / L, [nx, nz] = inward(cut, a, b);
     // colliders every metre where the wall stands higher than a kerb: in the wall's line, up through the parapet
     const m = Math.max(1, Math.round(L));
     for (let k = 0; k < m; k++) {
