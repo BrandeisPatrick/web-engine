@@ -9,15 +9,15 @@
     },
     {
       "says": "Williams Street: two northbound on-ramps, one to I-75 beyond the map's north edge, one over both carriageways into the Spring Street on-ramp",
-      "builds": "not built; northbound traffic gets on at Spring Street",
+      "builds": "not built; northbound traffic gets on at Spring Street; the Spring Street on-ramp stays one lane where the dropped ramp joined it",
       "why": "one leads only off the map, the other duplicates the Spring Street on-ramp; both cross the cutting on ramp decks",
-      "steps": [["drop", "motorway_link 19,-514>18,-522", "motorway_link 18,-522>19,-556", "motorway_link 19,-556>22,-580", "motorway_link 22,-580>49,-758", "motorway_link 49,-758>54,-870", "motorway_link 54,-870>34,-1400", "motorway_link 22,-580>69,-754", "motorway_link 69,-754>83,-940", "motorway_link 83,-940>59,-1061"]]
+      "steps": [["drop", "motorway_link 19,-514>18,-522", "motorway_link 18,-522>19,-556", "motorway_link 19,-556>22,-580", "motorway_link 22,-580>49,-758", "motorway_link 49,-758>54,-870", "motorway_link 54,-870>34,-1400", "motorway_link 22,-580>69,-754", "motorway_link 69,-754>83,-940", "motorway_link 83,-940>59,-1061"], ["lanes", 1, "motorway_link 59,-1061>54,-1247"]]
     },
     {
       "says": "Spring Techwood Connector: a loop ramp from its bridge round to the southbound on-ramp",
-      "builds": "not built",
+      "builds": "not built; the Williams Street on-ramp stays one lane where the loop joined it",
       "why": "duplicates the Williams Street on-ramp, and crosses it and its own branch at other heights near (80, -684) and (150, -705)",
-      "steps": [["drop", "motorway_link 145,-823>150,-699", "motorway_link 150,-699>51,-560", "motorway_link 51,-560>43,-582", "motorway_link 43,-582>47,-616"]]
+      "steps": [["drop", "motorway_link 145,-823>150,-699", "motorway_link 150,-699>51,-560", "motorway_link 51,-560>43,-582", "motorway_link 43,-582>47,-616"], ["lanes", 1, "motorway_link 47,-616>81,-683"]]
     },
     {
       "says": "Williams Street exit (southbound off) bridges the Spring Techwood Connector 75 m before Williams Street",
@@ -87,9 +87,9 @@
     },
     {
       "says": "the MLK on-ramp's second branch, from the map's south edge",
-      "builds": "not built; the on-ramp starts at MLK",
+      "builds": "not built; the on-ramp starts at MLK; the on-ramp stays one lane where the branch joined it",
       "why": "comes only from off the map",
-      "steps": [["drop", "motorway_link 616,1400>630,1355"]]
+      "steps": [["drop", "motorway_link 616,1400>630,1355"], ["lanes", 1, "motorway_link 630,1355>679,1321"]]
     },
     {
       "says": "the MLK exit's last 4 m and MLK's first 5 m are tagged bridge",

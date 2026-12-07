@@ -7,6 +7,7 @@
 //   ["ground", way...]   a way tagged bridge is built on the ground
 //   ["join", a, b]       where way a crosses way b the two meet at a junction (a node in both)
 //   ["end", a, b]        way a ends where it crosses way b, at a junction
+//   ["lanes", n, way...] the way has n lanes (a ramp whose second lane came from a dropped one)
 // A step whose way is not in the map is reported and skipped (an edit already applied, or a re-bake that moved it):
 // run it again after a re-bake, after tools/fit-roads.mjs.
 //   node tools/map-edits.mjs samples/public/atlanta/map/city.json samples/atlanta-drive/map-edits.json
@@ -44,11 +45,13 @@ export function applyMapEdits(city, edits) {
   const log = [];
   const find = (name) => { const hits = city.roads.filter((r) => wayName(r) === name); if (hits.length > 1) throw new Error(`map-edits: ${name} names ${hits.length} ways`); return hits[0]; };
   const freed = [];
-  for (const e of edits) for (const [op, ...names] of e.steps) {
+  for (const e of edits) for (const [op, ...args] of e.steps) {
+    const n = op === 'lanes' ? args[0] : 0, names = op === 'lanes' ? args.slice(1) : args;
     const ways = names.map(find), missing = names.filter((n, i) => !ways[i]);
     if (missing.length) { log.push(`skipped ${op} ${missing.join(', ')}: not in the map`); continue; }
     if (op === 'drop') { for (const r of ways) { freed.push(...r.p); city.roads.splice(city.roads.indexOf(r), 1); } }
     else if (op === 'ground') for (const r of ways) { delete r.b; delete r.g; delete r.ly; }
+    else if (op === 'lanes') for (const r of ways) r.l = n;
     else if (op === 'join' || op === 'end') {
       const [a, b] = ways, c = crossing(a, b);
       if (!c) { log.push(`skipped ${op} ${names.join(' x ')}: they do not cross`); continue; }
@@ -56,7 +59,7 @@ export function applyMapEdits(city, edits) {
       const k = insert(a, c.i, c.p);
       if (op === 'end') { freed.push(...a.p.slice(k + 1)); a.p = a.p.slice(0, k + 1); a.x = a.x.filter((j) => j <= k); }
     } else throw new Error(`map-edits: unknown step ${op}`);
-    log.push(`${op} ${names.join(op === 'drop' || op === 'ground' ? ', ' : ' x ')}`);
+    log.push(`${op}${n ? ' ' + n : ''} ${names.join(op === 'join' || op === 'end' ? ' x ' : ', ')}`);
   }
   // a node a dropped piece left: a junction only while three way ends still meet there (as the bake flags them)
   const deg = new Map();
