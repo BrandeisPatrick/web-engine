@@ -162,14 +162,16 @@ directing a team of AI agents:
 | Detail modellers, 8 agents | Claude Fable 5.2 | Took each Blender car from a base shape to a finished model; the freeway kit; Atlanta's leaves and bark |
 | Page plumbing, 1 agent | Claude Sonnet 5.5 | The city picker |
 
-43 agents made about 9,800 tool calls over about twenty-three hours on one Mac mini, each track in its own git worktree
-and branch. After every merged track the same seven numbers were measured and appended to
+By the evening of 6 December 43 agents had made about 9,800 tool calls over about twenty-three hours on one Mac mini
+(71 agents by the afternoon of the 7th), each track in its own git worktree and branch. After every merged track the same seven numbers were measured and appended to
 [`metric/attempts.jsonl`](metric/attempts.jsonl) with the model that did the work, so a change that made the picture
 prettier and the game slower shows as exactly that. The numbers caught a freeze the released build already had,
 shaders compiling in the middle of play, and a metric that measured the wrong thing (and was replaced).
 
 **[The build story](docs/BUILD_STORY.md)** has the whole account: the team, the house rules, the two-model car
 pipeline, what the metric taught, and what went wrong. **[metric/README.md](metric/README.md)** is the scoreboard.
+**[docs/stories](docs/stories/README.md)** tells ten single episodes on their own, each from the owner's own words:
+how the flashing road was found, how the real map was used, how the subagents were run, and more.
 
 ## Requirements
 
@@ -197,6 +199,7 @@ changed in each.
 - [bench/README.md](bench/README.md): how performance is scored and guarded.
 - [metric/README.md](metric/README.md): the few numbers every change is measured by, and each attempt's row.
 - [docs/BUILD_STORY.md](docs/BUILD_STORY.md): how the four-cities round was built by a team of AI agents.
+- [docs/stories/](docs/stories/README.md): short stories of single episodes from that round.
 - [tools/README.md](tools/README.md): the map, terrain and texture bakers.
 - [docs/CHECKS.md](docs/CHECKS.md): every check that answers "is this wrong, and where?" without a person driving the
   game, with its command; and how agents share one machine.

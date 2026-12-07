@@ -1,6 +1,15 @@
 # Changelog
 
 ## Unreleased
+- The flashing patch on Atlanta's North Avenue at Piedmont Avenue is gone. The map splits North Avenue east of the
+  junction into two one-way carriageways around a 41 m eye whose pavings lay on top of each other and on the junction
+  box at the same height, so the two surfaces fought for the pixels. A short split like that (both ends at the same
+  two junctions, nothing joining in between, at most 150 m long, an island under 4 m between the paved edges) is now
+  one two-way road on the line between them with the lanes added up, as the world loads (standard 1.7,
+  `mergeShortSplits`, `SPLIT`): 11 in Atlanta, 7 in Chicago, 2 in Miami. The ribbons that share a junction box now
+  draw exactly the same asphalt there (the resurfaced-section tone and the roughness patches stay out of the box), so
+  their overlap cannot be seen. `tools/road-overlaps.mjs` lists every spot where two road surfaces lie on each other
+  in any `city.json`.
 - The street bridges over Atlanta's lowered freeway read as structure (the detailing pass on the entry below).
   Everything under a deck is in its shade: the girders, the slab between them, the fascia's back and the abutment's
   wall over the seat carry normals straight down and their own vertex colours (darker up in the bays, a little

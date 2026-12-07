@@ -162,8 +162,9 @@ float rH = 0.0, rRough = 1.0, rMetal = 0.0; // relief (mm), roughness factor, me
     // ---- resurfaced sections (a transverse joint where one ends) and per-lane paving strips: tone and texture
     float sec = floor((s + hw * 31.0) / 85.0), hs = rHash(vec2(sec, lanes + 0.37));
     float strip = rHash(vec2(sec, lane + 2.0));
-    diffuseColor.rgb *= (1.0 - conc) * ((0.86 + 0.26 * hs) * (0.95 + 0.1 * strip) - 1.0) + 1.0;
-    rRough *= mix(0.92 + 0.14 * hs, 1.0, conc);
+    // (not in a junction box: the ribbons that share it draw the same asphalt there, so their overlap cannot be seen)
+    diffuseColor.rgb *= box * (1.0 - conc) * ((0.86 + 0.26 * hs) * (0.95 + 0.1 * strip) - 1.0) + 1.0;
+    rRough *= mix(1.0, mix(0.92 + 0.14 * hs, 1.0, conc), box);
     // ---- wear: darker polished tyre tracks in every lane, oil drip strip near stop lines
     float f = (fract(lx / lw) - 0.5) * lw;                // metres from the lane centre
     float inLanes = ow < 0.5 ? step(ad, ch - 0.05) : step(0.05 - eL, lx) * step(lx, 2.0 * ch + eR - 0.05);
@@ -309,7 +310,7 @@ float rH = 0.0, rRough = 1.0, rMetal = 0.0; // relief (mm), roughness factor, me
     }
     // ---- roughness in patches about 10 m long, 2.5 m strips across: the low sun's streak on the road breaks up instead
     // of lying as one even band (no fine term)
-    rRough *= 0.8 + 0.4 * rN1(s * 0.09 + floor(lx / 2.5) * 7.0, hw + 2.0);
+    rRough *= mix(1.0, 0.8 + 0.4 * rN1(s * 0.09 + floor(lx / 2.5) * 7.0, hw + 2.0), box);
 #endif
   }
   float white = 0.0, yellow = 0.0;

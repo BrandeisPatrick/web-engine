@@ -5,6 +5,10 @@ person and a team of AI agents. This page says how the team was organised, what 
 what stayed, what the owner found when he drove the result, and what went wrong. Every figure comes from the session's own records: the agents' transcripts, `metric/attempts.jsonl` and
 `bench/LOG.md`.
 
+Shorter accounts of single episodes, each starting from what the owner said and readable on its own (the flashing
+road, the real map as a reference, the team of subagents, the one GPU and more), are in
+[docs/stories](stories/README.md).
+
 ## The ask
 
 Four cities to drive in (Atlanta, New York, Miami, Chicago), realistic cars modelled in Blender, more than twenty
@@ -26,6 +30,10 @@ nothing that shimmers, a small download.
 In total 43 agents made about 9,800 tool calls and wrote about 7.1 million tokens of output over
 about twenty-three hours of wall-clock time: 31 agents and about 5,800 tool calls in the first ten and a half hours, up
 to the pull request, the rest on the day after. Up to ten ran at once on one Mac mini.
+
+Those are the counts on the evening of 6 December. The work went on: counted from the agents' transcripts on the
+afternoon of 7 December it was 71 agents (56 Opus, 14 Fable, 1 Sonnet), about 17,600 tool calls and about 12.6 million
+tokens of output. The table above and the track list below are refreshed when the round closes.
 
 The split has a reason. Code and blockouts are mostly tool-call churn with a clear "done", so they go to the cheaper
 model. Detailing a car is judgment about what looks right in a picture, so it goes to the stronger one. Mechanical
