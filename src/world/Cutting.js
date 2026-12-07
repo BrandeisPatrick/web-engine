@@ -451,7 +451,11 @@ export function cutMeshes(net, cut, top) {
       (over ? tri : keep).push(...v);
     }
     S.idx = keep;
-    net.cutConcrete = { pos: P, nor: N, col: S.col, idx: tri };
+    const C = net.cutConcrete = { pos: [], nor: [], col: [], idx: [] }, at = new Map(); // its own copy: the solid buffer is freed after load
+    for (const j of tri) {
+      if (!at.has(j)) { at.set(j, at.size); for (const [k, A] of [['pos', P], ['nor', N], ['col', S.col]]) C[k].push(A[j * 3], A[j * 3 + 1], A[j * 3 + 2]); }
+      C.idx.push(at.get(j));
+    }
   } else for (const run of wallRuns(cut, top)) for (let k = 0; k + 1 < run.length; k++) {
     const [px, pz, fp, tp, nx, nz] = run[k], [qx, qz, fq, tq] = run[k + 1];
     const rail = (tp - fp > 1 || tq - fq > 1) && !decked((px + qx) / 2, (pz + qz) / 2), hp = rail ? ph : 0;

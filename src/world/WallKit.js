@@ -69,16 +69,23 @@ class Buf {
     const I = g.index; for (let i = 0; i < I.count; i++) this.idx.push(o + I.getX(i));
   }
   quad(a, b, c, d) { this.idx.push(a, b, c, a, c, d); }
-  /** Another buffer's vertices and triangles after these. */
-  add(b) { const o = this.pos.length / 3; for (const k of ['pos', 'nor', 'uv', 'col', 'kit']) for (const x of b[k]) this[k].push(x); for (const i of b.idx) this.idx.push(o + i); return this; }
-  build() {
-    if (!this.idx.length) return null;
-    const g = new THREE.BufferGeometry().setIndex(this.idx);
-    for (const [k, a, n] of [['position', this.pos, 3], ['normal', this.nor, 3], ['uv', this.uv, 2], ['color', this.col, 3], ['aKit', this.kit, 1]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, n));
-    return g;
-  }
+  build() { return join([this]); }
 }
 const WHITE = [1, 1, 1];
+/** Buffers (Buf or the same fields typed) one after another as one geometry, or null when they hold no triangle. */
+function join(B) {
+  const nv = B.reduce((n, b) => n + b.pos.length / 3, 0), ni = B.reduce((n, b) => n + b.idx.length, 0);
+  if (!ni) return null;
+  const g = new THREE.BufferGeometry(), idx = new Uint32Array(ni);
+  for (const [name, k, n] of [['position', 'pos', 3], ['normal', 'nor', 3], ['uv', 'uv', 2], ['color', 'col', 3], ['aKit', 'kit', 1]]) {
+    const a = new Float32Array(nv * n); let o = 0;
+    for (const b of B) { a.set(b[k], o); o += b[k].length; }
+    g.setAttribute(name, new THREE.BufferAttribute(a, n));
+  }
+  let o = 0, v = 0;
+  for (const b of B) { for (let i = 0; i < b.idx.length; i++) idx[o++] = b.idx[i] + v; v += b.pos.length / 3; }
+  return g.setIndex(new THREE.BufferAttribute(idx, 1));
+}
 const EMPTY = () => { const b = new Buf(); b.v(0, 0, 0, 0, 1, 0, 0, 0, WHITE, 0); b.idx.push(0, 0, 0); return b.build(); }; // a slot's placeholder
 
 // ------------------------------------------------------------------ the rules
@@ -240,10 +247,14 @@ function opaqueMaterial(mats) {
 float kPlain = step(1.5, vKit) * step(vKit, 2.5), kLamp = step(2.5, vKit);
 vec2 tGx = dFdx(vMapUv), tGy = dFdy(vMapUv), fUv = vec2(vMapUv.x, mix(vMapUv.y, 0.775 + 0.19 * fract(vMapUv.y), kPlain));
 vec2 fGx = tGx * vec2(1.0, mix(1.0, 0.19, kPlain)), fGy = tGy * vec2(1.0, mix(1.0, 0.19, kPlain));
+float fSoft = 1.0 + 0.8 * clamp(max(length(fGx), length(fGy)) * float(textureSize(uFaceMap, 0).x) - 1.0, 0.0, 1.0); // the ribs a mip softer once a pixel spans a texel: no crawl along a far wall
+fGx *= fSoft; fGy *= fSoft;
 vec4 fArm = ${pick('Arm', 'roughnessMap')};
 ${C.map_fragment.replace('texture2D( map, vMapUv )', pick('Map', 'map'))}
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95, 0.92, 0.85), kLamp);`)
-      .replace('#include <normal_fragment_maps>', C.normal_fragment_maps.replace('texture2D( normalMap, vNormalMapUv )', pick('Nor', 'normalMap')))
+      .replace('#include <normal_fragment_maps>', `vec2 nG = onFace ? max(abs(fGx), abs(fGy)) * vec2(textureSize(uFaceNor, 0)) : max(abs(tGx), abs(tGy)) * vec2(textureSize(normalMap, 0));
+float nFade = clamp((6.0 - max(nG.x, nG.y)) / 4.0, 0.0, 1.0); // the ribs' and joints' relief fades out where a pixel covers 2 to 6 texels (no shimmer far off)
+${C.normal_fragment_maps.replace('texture2D( normalMap, vNormalMapUv )', pick('Nor', 'normalMap')).replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * nFade;')}`)
       .replace('#include <roughnessmap_fragment>', C.roughnessmap_fragment.replace('texture2D( roughnessMap, vRoughnessMapUv )', 'fArm'))
       .replace('#include <metalnessmap_fragment>', C.metalnessmap_fragment.replace('texture2D( metalnessMap, vMetalnessMapUv )', 'fArm'))
       .replace('#include <aomap_fragment>', C.aomap_fragment.replace('texture2D( aoMap, vAoMapUv )', 'fArm'))
@@ -362,7 +373,7 @@ export class Walls {
     this.slots = Array.from({ length: near ? SLOTS : 0 }, () => ({ ids: [-1, -1], geo: [-1, -1] }));
     for (const s of sections) s.base = s.bufs.map(([b]) => ({ pos: Float32Array.from(b.pos), nor: Float32Array.from(b.nor), uv: Float32Array.from(b.uv), col: Float32Array.from(b.col), kit: Float32Array.from(b.kit), idx: Uint32Array.from(b.idx) }));
     this.meshes = mats.map((mat, k) => {
-      const geos = sections.map((s) => { const [b, f, m] = s.bufs[k]; return [new Buf().add(b).add(f).add(m).build(), m.idx.length ? new Buf().add(b).add(f).build() : null]; });
+      const geos = sections.map((s) => { const [b, f, m] = s.bufs[k]; return [join([b, f, m]), m.idx.length ? join([b, f]) : null]; });
       let V = 0, I = 0, n = 0, rv = 0, ri = 0;
       for (const g of geos.flat()) if (g) { V += g.attributes.position.count; I += g.index.count; n++; }
       for (const s of sections) if (s.plan.length) { rv = Math.max(rv, s.nv[k] + s.base[k].pos.length / 3); ri = Math.max(ri, s.ni[k] + s.base[k].idx.length); }
@@ -400,9 +411,9 @@ export class Walls {
     const sl = on ? this.slots.pop() : s.slot;
     if (!sl) return false;
     if (on) {
-      const B = s.base.map((b) => new Buf().add(b)), m = new THREE.Matrix4(), nm = new THREE.Matrix3();
+      const B = [new Buf(), new Buf()], m = new THREE.Matrix4(), nm = new THREE.Matrix3();
       for (const [level, e, du] of s.plan) { m.fromArray(e); nm.getNormalMatrix(m); for (const { geo, mat } of level) B[SLOT[mat][0]].geo(geo, m, nm, SLOT[mat][1], du); }
-      this.meshes.forEach((bm, k) => { if (bm && sl.ids[k] >= 0) { bm.setGeometryAt(sl.geo[k], B[k].build() || EMPTY()); bm.setVisibleAt(sl.ids[k], true); } });
+      this.meshes.forEach((bm, k) => { if (bm && sl.ids[k] >= 0) { bm.setGeometryAt(sl.geo[k], join([s.base[k], B[k]]) || EMPTY()); bm.setVisibleAt(sl.ids[k], true); } });
       s.slot = sl;
     } else {
       this.meshes.forEach((bm, k) => { if (bm && sl.ids[k] >= 0) bm.setVisibleAt(sl.ids[k], false); });
@@ -439,7 +450,8 @@ export class Walls {
 export function wallSite(net, cut, top, runs) {
   // the concrete over the cutting: Cutting.js's (decks, piers), and under each building raised over it (Buildings.js
   // sets those at street level) a plain underside 2 cm below its own, across its footprint
-  const C = net.cutConcrete || { pos: [], nor: [], col: [], idx: [] }, concrete = { pos: C.pos.slice(), nor: C.nor.slice(), col: C.col.slice(), idx: C.idx.slice() };
+  const concrete = net.cutConcrete || { pos: [], nor: [], col: [], idx: [] };
+  net.cutConcrete = null; // read once
   for (const b of net.buildingsIn) {
     if (!b || !(b.mh > 0) || !Array.isArray(b.p) || b.p.length < 3) continue;
     const R = b.p.filter((p, i, A) => i < A.length - 1 || p[0] !== A[0][0] || p[1] !== A[0][1]), c = R.reduce((s, p) => [s[0] + p[0] / R.length, s[1] + p[1] / R.length], [0, 0]);
