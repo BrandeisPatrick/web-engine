@@ -17,7 +17,8 @@ out of round and tears the small parts):
   wheels    lib/wheel.py build_level: the hero's outline from its own numbers, round at every level
   shells    (the objects whose shut lines are grooves, lib/cut.py) the grooves are closed and welded, each material's
             sheet is collapsed on its own with left and right kept alike (at mid its open edges are pinned: outlines
-            and lamp shapes stay where they are), and every corner then takes the normal the hero's skin has a little
+            and lamp shapes stay where they are; at far the paint and a livery panel in it are one sheet, so no gap
+            opens in the middle of a side), and every corner then takes the normal the hero's skin has a little
             way into its own triangle (take_normals): the panels shade as one surface. Rivets go
   mid       the shut lines between painted panels come back as dark ribbons just over the skin, `<car>_shut_lines`
             (the hero's own lines); a red lamp cover becomes the tail lamp itself (`Brakelight`; `Signallight` or
@@ -386,14 +387,15 @@ def weld(ob):
     bm.free()
 
 
-def by_material(ob):
-    """One object per material of a shell; the shell itself is the first."""
-    used = sorted({p.material_index for p in ob.data.polygons})
+def by_material(ob, alike=()):
+    """One object per material of a shell, the shell itself the first; the materials named `alike...` stay one sheet."""
+    sheet = [-1 if alike and m and m.name.startswith(alike) else i for i, m in enumerate(ob.data.materials)]
+    used = sorted({sheet[p.material_index] for p in ob.data.polygons})
     parts = [ob] + [duplicate(ob, f'{ob.name}.{i}') for i in used[1:]]
     for part, index in zip(parts, used):
         bm = bmesh.new()
         bm.from_mesh(part.data)
-        bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index != index], context='FACES')
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if sheet[f.material_index] != index], context='FACES')
         bm.to_mesh(part.data)
         bm.free()
     return parts
@@ -416,14 +418,15 @@ def pin_edges(ob):
 def level_shells(skins, budget, pin):
     """The body of a lower level: the shells collapsed to `budget` triangles in all, each material on its own (a
     collapse lets one material run into the next). pin: every piece keeps its outline exactly (the mid level: no
-    gap opens beside it); without, the outline is simplified with the rest. Returns the shut lines (close_grooves)."""
-    chains, parts = [], []
+    gap opens beside it); without, the outline is simplified with the rest, and the paint and a livery panel in it
+    are one sheet (a gap would open between them in the middle of a side). Returns the shut lines (close_grooves)."""
+    chains, parts, alike = [], [], () if pin else PAINTED
     for ob in skins:
         name = ob.name
         chains += close_grooves(ob)
-        refs = by_material(duplicate(ob, name + '.ref'))  # (a corner takes its normal from its own material's faces:
-        weld(ob)                                         # the nearest face of another may be a step's wall)
-        parts.append((name, refs, by_material(ob)))
+        refs = by_material(duplicate(ob, name + '.ref'), alike)      # (a corner takes its normal from its own
+        weld(ob)                                         # material's faces: the nearest face of another may be a step's wall)
+        parts.append((name, refs, by_material(ob, alike)))
     for _ in range(5):                                   # a collapse can stop short of its share (edges it must keep)
         total = sum(tris(p) for _, _, pieces in parts for p in pieces)
         if total <= budget:
@@ -785,10 +788,10 @@ def far_bumpers(root, skins):
             faces = [f for f in bm.faces if f.material_index == black and not (groove and f[groove] in LINES)
                      and all(end(at[v].y) and at[v].z < 2 * r for v in f.verts)]
             top = {}
-            for f in faces:
-                for v in f.verts:
-                    k = int((at[v].x / half + 1) * 7.999)
-                    top[k] = max(top.get(k, 0.0), at[v].z)
+            for f in faces:                              # (a wide flat face has no corner in the sixteenths it spans)
+                ks = [int((at[v].x / half + 1) * 7.999) for v in f.verts]
+                for k in range(min(ks), max(ks) + 1):
+                    top[k] = max(top.get(k, 0.0), max(at[v].z for v in f.verts))
             if not all(k in top for k in range(1, 15)):
                 continue
             cut = min(top[k] for k in range(1, 15)) + 0.01

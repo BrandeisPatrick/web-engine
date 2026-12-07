@@ -42,7 +42,8 @@ tears the lamps and leaves the wheels out of round):
 - **Wheels** are made again from the wheel's own table (`wheel.build_level`): 24 segments with spokes, disc and
   caliper at mid, 10 segments with the rim as bright and dark wedges at far. Each right wheel part is its left twin.
 - **The skin**: its grooves are closed and welded, each material's sheet is collapsed on its own (mirrored, its open
-  edges pinned at mid, so outlines and lamp shapes stay), and every corner takes its normal from the hero skin
+  edges pinned at mid, so outlines and lamp shapes stay; at far the paint and a livery panel are one sheet, so no
+  gap opens between them), and every corner takes its normal from the hero skin
   (`take_normals`), so a collapsed panel shades as the hero's does. Rivets go.
 - **Mid** (the engine draws it out to about 50 m, in one opaque draw): the shut lines come back as dark ribbons just
   over the skin (`<car>_shut_lines`); a red lamp cover becomes the lamp itself, amber or white where an indicator or a
