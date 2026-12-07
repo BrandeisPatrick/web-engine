@@ -1,0 +1,4 @@
+[
+ {"name": "top", "cam": [0, 3600, 1], "look": [0, 0, 0], "fov": 40, "far": 9000, "top": true},
+ {"name": "s-oblique", "cam": [0, 400, 2300], "look": [0, 60, 0], "fov": 55, "far": 8000}
+]
