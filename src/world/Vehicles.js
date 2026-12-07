@@ -55,11 +55,24 @@ const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t 
  * { c: [r,g,b] linear, paint 0|1, lamp, rough, metal, cc (clearcoat), emit }.
  */
 export class PartBuilder {
-  constructor() { this.P = []; this.N = []; this.C = []; this.A = []; }
-  get triCount() { return this.P.length / 9; }
+  // growable Float64 buffers (doubles, so the values are those plain arrays held), read as exact-length views
+  constructor() { this.n = 0; this._cap = 0; this._fn = [0, 0, 1]; this._grow(256); }
+  _grow(cap) {
+    this._cap = cap;
+    for (const [k, w] of this._widths()) { const a = new Float64Array(cap * w); if (this['_' + k]) a.set(this['_' + k]); this['_' + k] = a; }
+  }
+  _widths() { return [['P', 3], ['N', 3], ['C', 3], ['A', 6]]; }
+  get P() { return this._P.subarray(0, this.n * 3); }
+  get N() { return this._N.subarray(0, this.n * 3); }
+  get C() { return this._C.subarray(0, this.n * 3); }
+  get A() { return this._A.subarray(0, this.n * 6); }
+  get triCount() { return this.n / 3; }
   _v(p, n, m) {
-    this.P.push(p[0], p[1], p[2]); this.N.push(n[0], n[1], n[2]); this.C.push(m.c[0], m.c[1], m.c[2]);
-    this.A.push(m.paint || 0, m.lamp || 0, m.rough ?? 0.5, m.metal ?? 0, m.cc ?? 0, m.emit ?? 0);
+    if (this.n === this._cap) this._grow(this._cap * 2);
+    const i = this.n * 3, j = this.n * 6, P = this._P, N = this._N, C = this._C, A = this._A;
+    P[i] = p[0]; P[i + 1] = p[1]; P[i + 2] = p[2]; N[i] = n[0]; N[i + 1] = n[1]; N[i + 2] = n[2]; C[i] = m.c[0]; C[i + 1] = m.c[1]; C[i + 2] = m.c[2];
+    A[j] = m.paint || 0; A[j + 1] = m.lamp || 0; A[j + 2] = m.rough ?? 0.5; A[j + 3] = m.metal ?? 0; A[j + 4] = m.cc ?? 0; A[j + 5] = m.emit ?? 0;
+    this.n++;
   }
   /** Triangle; with vertex normals the winding is fixed to agree with them, else flat & as given. */
   tri(a, b, c, m, na, nb, nc) {
@@ -69,9 +82,9 @@ export class PartBuilder {
     if (fl < 1e-10) return;
     fx /= fl; fy /= fl; fz /= fl;
     if (na) {
-      if (fx * (na[0] + nb[0] + nc[0]) + fy * (na[1] + nb[1] + nc[1]) + fz * (na[2] + nb[2] + nc[2]) < 0) { [b, c] = [c, b]; [nb, nc] = [nc, nb]; }
+      if (fx * (na[0] + nb[0] + nc[0]) + fy * (na[1] + nb[1] + nc[1]) + fz * (na[2] + nb[2] + nc[2]) < 0) { const t = b, tn = nb; b = c; c = t; nb = nc; nc = tn; }
       this._v(a, na, m); this._v(b, nb, m); this._v(c, nc, m);
-    } else { const n = [fx, fy, fz]; this._v(a, n, m); this._v(b, n, m); this._v(c, n, m); }
+    } else { const n = this._fn; n[0] = fx; n[1] = fy; n[2] = fz; this._v(a, n, m); this._v(b, n, m); this._v(c, n, m); }
   }
   /** Quad a-b-c-d with an outward normal hint n (flat). */
   quad(a, b, c, d, m, n) {
@@ -83,17 +96,18 @@ export class PartBuilder {
     const M = matrix || new THREE.Matrix4(), NM = new THREE.Matrix3().getNormalMatrix(M);
     const v = new THREE.Vector3(), n = new THREE.Vector3();
     const cnt = idx ? idx.count : pos.count;
-    const P = [], Nn = [];
-    for (let i = 0; i < cnt; i++) {
-      const k = idx ? idx.getX(i) : i;
-      v.fromBufferAttribute(pos, k).applyMatrix4(M); P.push([v.x, v.y, v.z]);
-      if (nor) { n.fromBufferAttribute(nor, k).applyMatrix3(NM).normalize(); Nn.push([n.x, n.y, n.z]); }
-    }
+    // one triangle at a time into six scratch vertices (no array per vertex)
+    const P = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], Nn = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
     for (let i = 0; i + 2 < cnt; i += 3) {
-      const m = typeof mat === 'function' ? mat(i / 3, P[i], P[i + 1], P[i + 2]) : mat;
+      for (let j = 0; j < 3; j++) {
+        const k = idx ? idx.getX(i + j) : i + j;
+        v.fromBufferAttribute(pos, k).applyMatrix4(M); v.toArray(P[j]);
+        if (nor) n.fromBufferAttribute(nor, k).applyMatrix3(NM).normalize().toArray(Nn[j]);
+      }
+      const m = typeof mat === 'function' ? mat(i / 3, P[0], P[1], P[2]) : mat;
       if (!m) continue;
-      if (nor) this.tri(P[i], P[i + 1], P[i + 2], m, Nn[i], Nn[i + 1], Nn[i + 2]);
-      else this.tri(P[i], P[i + 1], P[i + 2], m);
+      if (nor) this.tri(P[0], P[1], P[2], m, Nn[0], Nn[1], Nn[2]);
+      else this.tri(P[0], P[1], P[2], m);
     }
     return this;
   }
@@ -176,7 +190,7 @@ export class PartBuilder {
    * 'furniture': aSurf(rough, metal, emit, paint).
    */
   build(layout = 'vehicle') {
-    const n = this.P.length / 3;
+    const n = this.n;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.P, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.N, 3));
@@ -852,7 +866,10 @@ export function getVehicleAtlas() {
  * and aTex (atlas tile, tiles per unit) per vertex, from the material's tex / ts or the TEXOF table.
  */
 export class TexBuilder extends PartBuilder {
-  constructor() { super(); this.U = []; this.X = []; this.uv = null; this._ax = 2; this._uvq = null; }
+  constructor() { super(); this.uv = null; this._ax = 2; this._uvq = null; }
+  _widths() { return [...super._widths(), ['U', 2], ['X', 2]]; }
+  get U() { return this._U.subarray(0, this.n * 2); }
+  get X() { return this._X.subarray(0, this.n * 2); }
   tri(a, b, c, m, na, nb, nc) {
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
     const fx = Math.abs(uy * vz - uz * vy), fy = Math.abs(uz * vx - ux * vz), fz = Math.abs(ux * vy - uy * vx);
@@ -871,12 +888,13 @@ export class TexBuilder extends PartBuilder {
     this._uvq = null;
   }
   _v(p, n, m) {
+    const i = this.n * 2;
     super._v(p, n, m);
     const t = texOf(m);
     let u = 0, v = 0;
-    const q = this._uvq && this._uvq.find((e) => e.src === p);
+    const Q = this._uvq, q = Q && (Q[0].src === p ? Q[0] : Q[1].src === p ? Q[1] : Q[2].src === p ? Q[2] : null);
     if (q) { u = q[0]; v = q[1]; } else if (t) { const ax = this._ax; u = ax === 0 ? p[2] : p[0]; v = ax === 1 ? p[2] : p[1]; }
-    this.U.push(u, v); this.X.push(t ? t[0] : -1, t ? t[1] : 0);
+    const U = this._U, X = this._X; U[i] = u; U[i + 1] = v; X[i] = t ? t[0] : -1; X[i + 1] = t ? t[1] : 0;
   }
 }
 
@@ -933,7 +951,13 @@ const TEXOF = new Map([
   [HM.tread, [1, 1]], [HM.groove, [1, 1]], [HM.sidewall, [2, 1]], [HM.disc, [3, 1]], [HM.lensHead, [4, 40]], [HM.lensAmber, [4, 40]],
   [HM.headRefl, [5, 45]], [HM.bowl, [5, 60]], [HM.lensTail, [5, 40]], [HM.plate, [8, 1]],
 ]);
-const texOf = (m) => (m.tex != null ? [m.tex, m.ts ?? 1] : TEXOF.get(m) || null);
+const TEXM = new WeakMap(); // one [tex, ts] per material with its own tex (texOf runs per vertex)
+const texOf = (m) => {
+  if (m.tex == null) return TEXOF.get(m) || null;
+  let t = TEXM.get(m);
+  if (!t || t[0] !== m.tex || t[1] !== (m.ts ?? 1)) TEXM.set(m, (t = [m.tex, m.ts ?? 1]));
+  return t;
+};
 const v2n = (x, y) => { const l = Math.hypot(x, y) || 1; return [x / l, y / l]; };
 const bz2 = (a, b, c, t) => { const u = 1 - t; return [u * u * a[0] + 2 * u * t * b[0] + t * t * c[0], u * u * a[1] + 2 * u * t * b[1] + t * t * c[1]]; };
 const bz3 = (a, b, c, d, t) => {
