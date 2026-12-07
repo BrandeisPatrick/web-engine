@@ -3,7 +3,7 @@
 ## Unreleased
 - Buildings read as buildings from the driver's seat (Buildings.js `style.massing`, opt-in; the city kit turns it on
   for the desktop tier, phones keep the old geometry; New York and Miami, which dress their own buildings, say
-  `massing: false`: in New York it cost 0.2 ms a pose and dropped the night walk at 3440x1440 from 60 to 30). Measured first: the near detail already
+  `massing: false`: it cost them 0.2 ms a bench pose, on pages already at the edge of their frame budget). Measured first: the near detail already
   follows the car (every Atlanta building within 150 m of the Connector, Peachtree Street or the Old Fourth Ward is in
   a detail cell showing its near level), so what read as boxes was the massing, the tops and the light: one prism per
   footprint with a 0.7-1.6 m parapet whose window texture ran through it and an 8 cm coping, no ground floor on a
