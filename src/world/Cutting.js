@@ -81,10 +81,14 @@ export function planCut(net) {
     }
     return l && r;
   };
+  // (a street the main line's own bridge crosses beside the node is under that viaduct, not over a cutting)
+  const segDist = (x, z, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z); };
+  const viaduct = net.roads.filter((R) => R.src.b && !R.st.link && isFreeway(R.src));
+  const under = (q, sg) => viaduct.some((V) => V.pts.some((p, k) => k && segDist(q.x, q.z, V.pts[k - 1], p) < V.st.hw + sg.hw && segDist(p[0], p[1], [sg.ax, sg.az], [sg.bx, sg.bz]) < V.st.hw + sg.hw + 20));
   if (net.footStreets) for (const R of F) { const own = new Set(R.cn); R.cn.forEach((i, j) => {
     const q = N[i], a = R.cpts[Math.max(0, j - 1)], b = R.cpts[Math.min(R.cpts.length - 1, j + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
     net.footStreets.forEachNear(q.x, q.z, 0, (sg, t, lat) => {
-      if (Math.abs(lat) > sg.hw || isFreeway(sg.road.src)) return;
+      if (Math.abs(lat) > sg.hw || isFreeway(sg.road.src) || under(q, sg)) return;
       const dx = sg.bx - sg.ax, dz = sg.bz - sg.az, sin = Math.abs((b[0] - a[0]) * dz - (b[1] - a[1]) * dx) / (L * (Math.hypot(dx, dz) || 1));
       const near = joins.some(([x, z, w, k]) => w === sg.road.src && own.has(k) && Math.hypot(x - q.x, z - q.z) < sg.hw + 20);
       if (sin < 0.5 || near || !through(i, sg)) q.pin = true; else q.floor = Math.min(q.floor, q.top - D);
