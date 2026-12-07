@@ -1,6 +1,20 @@
 # Changelog
 
 ## Unreleased
+- New York's and Miami's six landmarks stand in their drives, first models from the landmark pipeline
+  (`landmarks.py -- --city nyc` with `newyork.py`, `-- --city miami` with `miami.py`, on new shared plan helpers in
+  `shapes.py`: the map's parts as masses, a skillion part as a face that leans in). New York: the tapering tower with
+  the spire, the faceted glass tower on the park, the square tower with the frame crown and lattice mast, the wedge in
+  screens with its ball, the tower in the pale screen with a mast, the deco slab. Miami: the tiered sand tower with a
+  lantern, the white oval tower, the curved glass slab, the three bayfront slabs, the old hall's stepped tower, the
+  deco hotel with its fin. Both cities are driven at dusk, so the landmarks have a night layer: beside each tile with
+  windows a small mask (`tile_<t>_lit.png`: window glass, a number per window, the light), and in
+  `city-landmarks.js` (`lightLandmarks`) an emissive term on the same uniforms as the generated buildings' windows
+  (the atmosphere's window glow, the lit share, the gain), so the towers' windows come on with the city's; crown
+  lights, beacons, screens and neon glow in their own colour. A set without a night layer (Atlanta, Chicago) loads
+  and compiles exactly as before (its files rebuild unchanged). New York's rooftop gear and water towers and
+  Miami's Ocean Drive neon keep off the landmarks' records; the street screens and shop fronts round the square are
+  dealt as before, on the landmarks' walls (skipping those records re-dealt them and moved the square's bench view). The dev page takes `?city=nyc|miami`.
 - Miami's dune road skips shader work whose result is exactly 0: its ragged edge only near the edge, its crack fbm only
   on a crack and its centre line's wear only on the line. Desktop bench views, alternated A/B in one page load: chase
   -0.2 to -0.3 ms, car -0.5 ms. The pictures are the same within load-to-load noise; the other cities do not use it.
