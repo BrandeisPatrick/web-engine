@@ -99,16 +99,22 @@ export function driveSound(game) {
   };
 }
 
+const FREEWAY_CARS = { 'atlanta-drive': 50 };
+
 /** Start a city demo (module top level). Returns the game object, filled in as the page boots. */
 export function startCity(city) {
   const params = new URLSearchParams(location.search);
   const flag = (k) => params.has(k) && params.get(k) !== '0';
   const Q = resolveQuality({ storageKey: city.quality && city.quality.storageKey, overrides: city.quality && city.quality.overrides });
   const S = Q.settings;
-  // A/B knobs: ?cascades=1..4, ?shadowkernel=fast|pcf|pcss, ?shadownear=<m> (near cascade half size)
+  // A/B knobs: ?cascades=1..4, ?shadowkernel=fast|pcf|pcss, ?shadownear=<m> (near cascade half size), ?traffic=<cars>
   if (params.has('cascades')) S.shadows.cascades = +params.get('cascades') || 1;
   if (params.has('shadowkernel')) S.shadows.kernel = params.get('shadowkernel');
   if (params.has('shadownear')) S.shadows.near = +params.get('shadownear');
+  // a downtown freeway busy at rush hour (the respawns favour a freeway the camera is on, TrafficSim): extra cars on the
+  // desktop tier where the frame has room for them (Atlanta: the Downtown Connector); ?traffic=<cars> sets the count
+  if (Q.tier === 'desktop' && S.world.traffic) S.world.traffic += FREEWAY_CARS[city.name] || 0;
+  if (params.has('traffic')) S.world.traffic = Math.max(0, +params.get('traffic') || 0);
   if (city.theme) city.theme();
   const desk = Q.tier === 'desktop';
   const cars = typeof city.cars === 'function' ? city.cars({ desk, Q, S, params }) : city.cars, assist = !city.input || city.input.assist !== false;
