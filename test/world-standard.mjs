@@ -4,10 +4,10 @@
 // by more than BUILDING.sliver (tools/fit-roads.mjs measures it), no freeway-class way paved narrower than its lanes at
 // the standard lane width, and a freeway's main line continuous (every motorway end meets another road's end unless it
 // is at the map's edge). Freeway carriageways that still overlap a way beside them are printed, not judged.
-import fs from 'node:fs';
 import { roadStyle } from '../src/world/RoadNetwork.js';
 import { BRIDGE, BUILDING, FREEWAY, LINK, MIN_PAVED, MIN_PAVED_TWO_WAY, NOT_A_ROAD, ROAD } from '../src/world/standard.js';
 import { roadOverlaps, besideOverlaps, fitRoads, lanesWidth } from '../tools/fit-roads.mjs';
+import { mapCities } from './helpers/cities.mjs';
 
 let failures = 0;
 const check = (name, ok, detail = '') => { if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); };
@@ -24,8 +24,7 @@ const station = { p: [[40, 3], [60, 3], [60, 30], [40, 30]], h: 17 }, fw = { p: 
 fitRoads({ roads: [fw], buildings: [station] });
 check('a freeway keeps its lanes under a building: the building is raised over it', fw.l === 6 && 2 * roadStyle(fw).hw >= lanesWidth(fw) && station.mh === BRIDGE.clear.road);
 
-for (const city of ['atlanta', 'nyc', 'miami', 'chicago']) {
-  const data = JSON.parse(fs.readFileSync(new URL(`../samples/public/${city}/map/city.json`, import.meta.url), 'utf8'));
+for (const { city, map: data } of mapCities(['atlanta', 'nyc', 'miami', 'chicago'])) { // one with --city= [--map=]
   const roads = data.roads.filter((r) => r && Array.isArray(r.p) && r.p.length >= 2);
   const narrow = [], ramps = [];
   for (const r of roads) {

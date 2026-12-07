@@ -1,0 +1,243 @@
+# Checks: is this wrong, and where?
+
+Every program in this repository that answers a question about the engine or the cities without a person driving
+the game, in one place. Most were written during the four-cities round, each after a fault someone saw
+([BUILD_STORY.md](BUILD_STORY.md)); the ones that lived in a temporary folder are now tools in `tools/checks/`, and
+the scripts that let several agents share one machine are in `tools/team/`. To extend a map or add a city, the order
+to run them in is [MAP_GUIDE.md](MAP_GUIDE.md).
+
+Output (pictures, JSON, the OpenStreetMap cache) goes to `$CHECKS_OUT`, by default `web-engine-checks` in the
+system temp folder. Coordinates are the bake frame: metres from the map's centre, x east, z south, as in `city.json`.
+"GPU" means the check opens Chrome and draws: on a shared machine run it through the queue (last section).
+
+| Question | Command | Clean result | Time, GPU | Where it came from |
+|---|---|---|---|---|
+| Is the engine still right? | `npm test` (`-- --jobs=3` beside other work) | `N/N suites passed` | about 70 s at 3 jobs; no | The engine's own suites |
+| Does every road meet the world standard? | `node test/world-standard.mjs [--city=<name>] [--map=<city.json>]` | `All world-standard checks passed.` | 2 s; no | "Some roads are too narrow to drive. There should be some standard definition." |
+| Do the bridges make sense? | `node --import ./test/helpers/dom-shim.mjs test/world-bridges.mjs [--city=...]` | `All bridge checks passed.` (SEEN lines are printed, not judged, outside Atlanta) | 17 s; no | "Some of the bridges make no sense" |
+| Do merges, exits and lane drops build right? | `node test/road-merges.mjs` | all PASS | 2 s; no | The freeway merges track |
+| Is the freeway kit out of the lanes and off the decks? | `node --import ./test/helpers/dom-shim.mjs test/roadside.mjs [--city=...]` | all PASS | 7 s; no | The freeway kit track |
+| Do the landmarks sit on their map records? | `node test/landmarks.mjs` | all PASS | 1 s; no | The landmark track |
+| Is one city's map sound, all gates at once? | `npm run map:check -- <city \| city.json>` | `every judged gate passed`, exit 0 | about 1 min; no (network once) | "When we extend the map, these problems will come over again" |
+| Does our map leave out a real road, narrow it, or build one that is not there? | `node tools/checks/map-vs-osm.mjs <city> [--png=out.png]` | only what is on purpose: Atlanta 486 m cut (its covered side streets and a few ramps), Chicago 323 m, New York and Miami 0 | 30 s first, 1 s cached; no | "Look at your map. You can use Google Maps." |
+| Do two road surfaces fight over the same ground (standard 1.7)? | `node --import ./test/helpers/dom-shim.mjs tools/road-overlaps.mjs <city.json> [--prepare=module:export] [--cut]` | 0 places in every city (Atlanta, Chicago, New York, Miami); `test/road-overlaps.mjs` in `npm test` fails on any | 6 to 11 s; no | "The asset is flashing irregularly." "Is there a way to quickly diagnose where?" |
+| What does our map look like here? | `node tools/checks/draw-map.mjs <city> <out.png> [--box=x0,z0,x1,z1]` | a picture to set beside the real map | 3 s; Chrome to save a PNG (`.svg` needs none) | "Look at your map" |
+| What does this place look like from here? | `node tools/checks/shots.mjs <city> tools/checks/data/<city>-shots.json <prefix>` | the pictures | about 1 min; GPU, second lane | Every before/after of the round |
+| How much did a picture change? | `node tools/checks/pictures.mjs diff a.png b.png [change.png]`, `... sheet spec.json` | `changed` near 0 % for "nothing should change" | seconds; Chrome | The test picture that differed between loads |
+| Can a car drive every ramp, bridge and main street? | `node tools/checks/drive.mjs atlanta tools/checks/data/atlanta-routes.json [--only=a,b]` | `all N route(s) clean` (no hits, no falls, every route done) | 1 min load, then about 30 s a route; GPU, second lane | The bridge work in Atlanta |
+| Did this change make a view slower? | `node tools/checks/perf-ab.mjs <base-ref> [view ...]` | tip within the base's own spread, picture `same` | about 1.5 min per view per run, four runs; GPU, main queue, quiet | "One run is not a measurement" (attempts 18 and 19) |
+| Is it faster than the baseline, with the same picture? | `npm run perf [view ...]` | exit 0 (2 is noise: run again) | 1 to 2 min per view; GPU | The performance ratchet ([bench/README.md](../bench/README.md)) |
+| Does play hitch or compile a shader? | `node test/browser/played-frame.mjs [page]`; `--route` for the 60 s drive at any size | no frame over 50 ms, no compile in play | minutes; GPU | Miami's freeze at 80 km/h |
+| Does it flicker? | `node test/browser/flicker.mjs`; `flicker-move.mjs` with the camera moving | within budget | minutes; GPU | The owner saw windows flash while the still test passed |
+| Where does a frame's time go? | `node test/browser/anatomy.mjs [page ...]` | measurements, no verdict | minutes; GPU | "Make it fast the hard way" |
+| Does a Blender model keep the car contract? | `check_contract()` in `tools/blender/lib/export.py`, run by every export (`tools/blender/export_game.py`); `test/vehicle-model.mjs` in `npm test` | the export finishes; the suite passes | with the export; Blender, no browser | The first Blender car in traffic |
+| How much did the team do? | `node tools/team/agent-usage.mjs <folder of agent-*.jsonl>` | per agent: model, tool calls, output tokens, active minutes | 1 s; no | The build story's team table |
+| Did a merged change move the numbers that matter? | `python3 metric/metric.py measure` (the merger alone runs `record`) | the table in [metric/README.md](../metric/README.md) | about 20 min; GPU | The metric loop |
+| Everything before a change is merged | `npm run check` (quick), `npm run check:full` | `check quick: passed` | 1.5 and 9 min; GPU | [AGENTS.md](../AGENTS.md), "Commands" |
+
+## The map checks
+
+### `npm run map:check -- <city | city.json>`
+
+Runs every gate that needs no browser for one map, in order, and prints one report. A city name reads
+`samples/public/<city>/map/city.json`; a path reads any baked map, so a larger or new area is checked before it has a
+game page. The gates are the list `GATES` in `tools/checks/map-check.mjs` (adding a gate is one entry): `standard`,
+`bridges`, `repeated-points` (todo: on branch `fix/atlanta-deck-ends`), `overlaps` (`test/road-overlaps.mjs` on this map: any place where
+two road surfaces lie on each other fails, the same limit as `npm test`), `merges`, `roadside`, `real-map` (`--no-osm` skips
+it). A gate that is not strict for the city yet
+prints SEEN lines and does not fail; exit 1 means a judged gate failed. The node suites take `--city=<name>` and
+`--map=<city.json>` for this (`test/helpers/cities.mjs`). Sample, Chicago (`--no-osm`):
+
+```text
+[pass] standard: the world standard: road widths, ramps, freeway lanes, motorway ends, car-park lanes, buildings off the paved width (test/world-standard.mjs)
+  8 check(s) passed
+
+[seen] bridges: bridges and cuttings, standard section 2 (test/world-bridges.mjs): judged in its RULE_CITIES, printed for the others
+  8 check(s) passed
+  SEEN  chicago: raised decks with nothing under them                44  East Jackson Drive at 545,467 (62 m, top 1.2 m); ...
+  SEEN  chicago: decks under their clear height over what they cross   66  North Wabash Avenue over East Hubbard Street at 251,-845: ...
+
+[pass] overlaps: one surface on each spot of road, standard 1.7 (test/road-overlaps.mjs on this map, by its limit: tools/road-overlaps.mjs on the mesh as built)
+  3 check(s) passed
+...
+chicago: every judged gate passed (standard pass, bridges seen, repeated-points todo, overlaps pass, merges pass, roadside pass)
+```
+
+### `tools/checks/map-vs-osm.mjs`: our map against the real roads
+
+Fetches every road in the map's box from OpenStreetMap (through `tools/bake-map.mjs`'s Overpass client, cached in
+`$CHECKS_OUT/osm-cache`), walks each real road every 4 m and reports what our map leaves out (with the real road's
+reason: tunnel, covered, below ground, private), what it builds narrower than the real lane count, which one-way main
+streets it builds as an expressway, and, walking our freeways the other way, any freeway piece of ours where the real
+map has no road. Chicago's lower level and New York's tunnels are left out on purpose and counted apart, and so are
+the ways a city's `map-edits.json` drops. `--png` draws the findings over our map. This is the script that found the
+holes in Atlanta's freeway, the seven lanes squeezed to one and the streets built as expressways. Sample, Chicago:
+
+```text
+-- narrowed below the real lane count
+      27 m  secondary      real lanes 3, built 2 lane(s), 6.3 m  North Upper Wacker Drive at -587,-344
+      16 m  trunk          real lanes 2, built 1 lane(s), 4.3 m  South Lower Wacker Drive at -588,209
+-- one-way main streets built as an expressway
+-- our freeway pieces with no real road under them (25 m or more)
+-- totals (m): cut or left out 323 | left out on purpose 3736 | dropped by the map edits 0 | narrowed 43 | street as expressway 0 | freeway with no real road 0
+```
+
+Atlanta reads 486 m cut today: its covered side streets (192 m, as at attempt 27) and about 300 m of ramp pieces the
+designed map changed with steps other than "drop", which this check cannot tell from a loss. A freeway moved 300 m
+off its line, as a test, read `151 m motorway Downtown Connector at 795,636` under "no real road".
+
+### `tools/road-overlaps.mjs`: one surface on each spot of road
+
+The road-overlap check of [standard 1.7](WORLD_STANDARD.md#1-roads). The rule: every spot of paving has one owner. A
+short split round a small island becomes one two-way road (`mergeShortSplits`), ways side by side are narrowed to
+meet edge to edge (`fitSideBySide`), and whatever still lies on another surface is cut out of the lower one as the
+roads are built (`RoadNetwork.trimUnder`). Who keeps the ground: a marked road over a gore, a gore over an unmarked
+road, an unmarked road over a car park or a cutting's floor; between two of one kind the higher class (`RANK`), then
+the wider, then the one built first.
+
+The checker builds a city's roads as the game does (in Node, with the canvas shim) and samples the road mesh every
+0.25 m for two surfaces within 3 cm of height, which the GPU cannot order: the spot flashes as the camera moves. A
+place is "visible" when one of the two draws markings or wear there, "shared" when both are plain asphalt (the
+junction box several roads share by design). Each place comes with its area and centre in the bake frame. Atlanta
+needs its own preparation and cutting: `--prepare=` its `prepareAtlanta` (module `samples/atlanta-drive/dress.js`,
+export after a colon) and `--cut`. All four cities read 0 places; `test/road-overlaps.mjs` holds them to it in
+`npm test`, and `map:check`'s `overlaps` gate runs that test on one map (any `city.json`), so both judge by the same
+limit. Sample, Chicago:
+
+```text
+samples/public/chicago/map/city.json: visible 0 places, 0 m2 (none); shared (plain, same colour) 0 places, 0 m2
+```
+
+Before the fix the same command read 2482 visible places, 141,761 m2, the largest a 3341 m2 car park under a
+street; [the first story](stories/01-flashing-road.md) tells how that went to zero.
+
+**When `map:check` reports an overlap.** Each line gives the area, the kind (`ribbon`, `gore`, `park`) and the place
+in the bake frame. Draw the place (`tools/checks/draw-map.mjs <city> out.png --box=...` round it) and find the two
+ways. Most are a case the rule does not cover yet: two ways the bake kept that are one road on the ground (drop or
+merge one in the city's `map-edits.json` or its prepare step, [MAP_GUIDE step 4](MAP_GUIDE.md)), or a new kind of
+surface that `trimUnder` does not rank. Fix it by the rule's order, never with a depth offset, and run the gate again;
+take the picture with `shots.mjs` from a driver's height to see that the spot no longer flashes.
+
+There was a quicker scan from centre lines (short splits, roads side by side closer than they are wide). It was
+moved here first and then dropped once this checker existed: it answered the same question less exactly. It stays in
+this branch's history.
+
+### `tools/checks/draw-map.mjs`: our map, drawn
+
+A plain top-down drawing of a baked map as the game builds its roads: each road at its real paved width
+(`roadStyle`), decks outlined, freeways orange, main roads named, a 200 m scale; `--box` for one area, `--overlay` for
+a findings file from `map-vs-osm.mjs`. Set the same box on an OpenStreetMap view beside it; publish only our own
+drawings and OpenStreetMap data. Sample: `wrote .../atl-north.png (1200 x 750)` for
+`--box=-200,-1400,1400,-400 --px=1200`.
+
+## Pictures and drives
+
+### `tools/checks/shots.mjs`: pictures at fixed camera poses
+
+Loads a city page once (desktop tier, 1280 x 800, no traffic, every tile loaded) and takes one picture per shot. A
+shot is `{ "name", "cam": [x, height, z], "look": [x, height, z], "fov", "far", "top" }`, heights above the ground;
+each city's list is `tools/checks/data/<city>-shots.json` (a view straight down, an oblique, a few street views).
+`--minimap` also saves the whole corner map; `--query` adds page flags (`&t=13` for midday). Sample:
+
+```text
+shot top
+shot connector
+```
+
+(about 7 s for two shots, with the page load). The pictures are `<prefix>-top.png`, `<prefix>-connector.png` and,
+with `--minimap`, `<prefix>-minimap.png`. A view straight down from 1500 m shows a whole city; from higher, the fog
+hides it.
+
+### `tools/checks/pictures.mjs`: before and after
+
+`diff a.png b.png [change.png]` prints the share of pixels that changed by more than 8 of 255 and the mean change, and
+draws the changed pixels red. `sheet spec.json` puts labelled, optionally cropped panels side by side under a title.
+Sample:
+
+```text
+atl-connector.png {"changed":"97.035 %","mean":108.833}
+wrote .../pics/sheet.png
+```
+
+(the top view against a street view: everything differs, as it should; two runs of one pose read near 0 %). A
+sheet's spec: `{"out": "sheet.png", "title": "...", "size": 480, "panels": [{"label": "top", "src": "atl-top.png"},
+{"label": "Connector", "src": "atl-connector.png", "crop": [0.25, 0.25, 0.5, 0.5]}]}`, paths beside the spec.
+
+### `tools/checks/drive.mjs`: can a car drive it?
+
+The player's car follows each route by pure pursuit (up to 22 m/s, slower into turns) and per route reports hits
+(a frame losing more than 4 m/s), falls (more than 1 m below the road surface), the largest distance from the route,
+whether it finished, the steepest grade and the top speed; exit 1 when any route hits, falls or does not finish.
+Atlanta's 40 routes (`tools/checks/data/atlanta-routes.json`) are the Connector both ways in two pieces each, every
+ramp the designed map keeps (`ramp-nb-on-spring`, ...), on-and-off pairs, and the streets over the cutting.
+`--shots` saves a picture halfway and at the end; `--time=world.walls.update` times every call of a game function
+during the drive (the check that showed the wall kit's near level cost under 0.3 ms). A long list holds the GPU: run
+it in chunks of five routes, one second-lane ticket each (`gpu-share.sh`; its timings are rough there, as the GPU is shared). Sample:
+
+```text
+ramp-nb-on-spring            hits 0  off 4  falls 0  done true  end 47,-1309  grade 8 %  top 22.1 m/s  timed {"calls":1224,"p50":0,"p99":0.4,"max":2.6}
+street-baker                 hits 0  off 0.9  falls 0  done true  end 629,-179  grade 0 %  top 22.1 m/s  timed {"calls":976,"p50":0,"p99":0.5,"max":1.8}
+all 2 route(s) clean
+```
+
+(48 s for the two routes with `--time=world.walls.update`; the timings are in ms).
+
+### `tools/checks/perf-ab.mjs`: did this change make a view slower?
+
+Runs `npm run perf` on the chosen views at a base commit and at the branch tip, alternated (base, tip, base, tip) in
+one job, and prints per pose the runs, the change of the medians and whether the picture is the same. Nothing is
+accepted. The worktree must be clean (it checks out the base and comes back).
+
+The output is a table per pose: the base and tip runs in ms, the change of the medians, and `same` or `differs` for
+the picture. It is a measurement: run it only in the main queue under `quiet.sh`. Not run for this guide (the main
+queue stood two hours deep); its building blocks, `test/browser/perf.mjs` and the checkouts, are the ones `npm run
+perf` uses.
+
+## Working as a team on one machine
+
+Several agents shared one Mac mini (M4, 16 GB shared with the GPU) for this round. Two jobs drawing at once slow each
+other down and make every measurement wrong, and a hung browser can hold the machine for an hour. The rules, and the
+scripts in `tools/team/` that carry them (each says in its header which lost hours taught it):
+
+- **Two GPU lanes: take a ticket.** `tools/team/gpu-share.sh <command>` is the lane for everything that needs the
+  GPU but not a quiet machine: pictures, scripted drives, page checks, browser runs of a checker. It runs two jobs at
+  a time, first come first served, and stops a job after `GPU_LIMIT` seconds (default 600, exit 124).
+  `tools/team/gpu-run.sh <command>` is the main queue, one job at a time (limit 1500 s), kept for jobs that measure
+  time: `npm run perf`, a `perf-ab.mjs` run, played-frame timings. A measurement never goes in the second lane. A
+  shared lane came when the main queue stood 24 jobs deep with two-hour waits, most of them pictures that could share
+  the GPU. A job that mixes the two is split. A drive that fails in the second lane only because it ran out of time is
+  run once more before it is believed. Start a job as a background command and wait for it to end; do not poll other
+  processes or kill what is not yours. The checks' levels take a wrapper: `node test/check.mjs full
+  --gpu=tools/team/gpu-run.sh --keep-going` gives each browser step its own ticket in the main queue (the full level
+  measures time: played frame, perf) and runs every step even after a failure.
+- **Nothing else while someone measures.** A measurement runs inside its `gpu-run.sh` ticket under
+  `tools/team/quiet.sh <command>`. It takes the quiet lock: no new second-lane job starts, and it waits for the
+  running second-lane jobs, Blender runs and test suites to end. `QUIET_IDLE=1` also waits until the owner is not
+  using the GPU (`wait-idle.sh`, exit 97 if he is). Start every `npm test` and Blender run with
+  `tools/team/cpu-run.sh <command>`, which waits while a quiet lock is held.
+- **Keep timing jobs rare.** Every measurement holds the machine quiet for its whole wait and run, and the second
+  lane stands still meanwhile. When a dozen agents each queued a before-and-after timing for their branch, 18
+  pictures waited up to an hour on a machine that was mostly idle. Time a branch only when speed is what it changes;
+  otherwise the merger measures everything together when it records the attempt, and goes back to a branch whose
+  part proves costly.
+- **Not while the owner plays.** `tools/team/wait-idle.sh [samples] [max seconds]` waits until the GPU's own load
+  reads under 15 % (macOS), so a recorded number is not taken while the owner drives the local copy.
+- **The merger alone accepts.** `tools/team/accept.sh <attempt> <model> <subject> <notes-dir>` is the run after a
+  merge: accept the bench pictures with a written reason, record the metric attempt, build, load the city pages,
+  each GPU step queued and quiet. Agents do not edit budgets, baselines or golden images.
+- **One state folder.** The scripts keep their queue and locks in `$TEAM_DIR` (default `web-engine-team` in the
+  system temp folder). Every agent on the machine must see the same one: set `TEAM_DIR` alike for all of them.
+- **Test a change to these scripts on its own folder first.** A queue rule once made every waiter think it was ahead
+  and nothing ran for ten minutes; another put one kind of job first and starved the rest for fifty.
+
+Sample, two jobs started together and a job over its limit (`TEAM_DIR` set to a private folder):
+
+```text
+A start
+A end
+B start
+B end
+gpu-run: the job passed its 2 s limit and was stopped: sleep 20
+exit 124
+quiet.sh: waited 5 s, measuring at 14:34:01
+```

@@ -20,11 +20,11 @@
 //     deck's barrier ran across the junctions on it),
 //   - a ramp a car drives on is steeper than CUT.rampGrade, or any road than BRIDGE.hardGrade, over 5 m (the deck, the
 //     ground or a cutting's floor; judged in RULE_CITIES, printed for the others).
-import fs from 'node:fs';
 import * as THREE from 'three';
 import { MapWorld, RBIT } from '@vibe/engine/world';
 import { BRIDGE, CUT } from '../src/world/standard.js';
 import { prepareAtlanta, ATL_ROADS } from '../samples/atlanta-drive/dress.js';
+import { mapCities } from './helpers/cities.mjs';
 
 let failures = 0;
 let judged = true; // a city on the full bridge rules (RULE_CITIES); the others' findings are printed (SEEN), not failed
@@ -43,9 +43,9 @@ const RULE_CITIES = new Set(['atlanta']); // on the full bridge rules (roads.cut
 for (const k of ['info', 'log']) console[k] = () => {};
 const out = console.error;
 
-for (const [city, prep] of Object.entries(CITIES)) {
+for (let { city, map } of mapCities(Object.keys(CITIES))) { // one with --city= [--map=]
+  const prep = CITIES[city];
   judged = RULE_CITIES.has(city);
-  let map = JSON.parse(fs.readFileSync(new URL(`../samples/public/${city}/map/city.json`, import.meta.url), 'utf8'));
   if (prep) map = prep(map) || map;
   const world = new MapWorld({ scene: new THREE.Scene(), renderer: null, terrain: false, data: { map, farlandUrl: false }, traffic: false, streaming: false, physics: false, roads: city === 'atlanta' ? { cut: ATL_ROADS.cut } : undefined });
   await world.load(() => {});
