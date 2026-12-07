@@ -1,17 +1,19 @@
-"""landmarks: Atlanta's six landmark buildings, built from code at three levels of detail on ten repeating tiles.
+"""landmarks: a city's landmark buildings, built from code at three levels of detail on small repeating tiles.
 
-  blender -b --factory-startup -P tools/blender/landmarks/landmarks.py -- [--out dir] [--no-render]
+  blender -b --factory-startup -P tools/blender/landmarks/landmarks.py -- [--city atlanta|chicago] [--out dir] [--no-render]
 
-Rebuilds everything from nothing (the map footprints in samples/public/atlanta/map/city.json are the input).
-  samples/public/atlanta/landmarks/   the game files
+Rebuilds one city's set from nothing (the map footprints in samples/public/<city>/map/city.json are the input; the
+models are the module named after the city, atlanta.py (the default) or chicago.py, on the helpers of models.py).
+  samples/public/<city>/landmarks/   the game files
     <name>.glb                one file per landmark, three nodes: <name> (near), <name>.mid, <name>.far
-    tile_<t>_{diff,nor,arm}.jpg   the repeating tiles the files point at (materials.py), beside them
+    tile_<t>_{diff,nor,arm}.jpg   the repeating tiles the files point at (materials.py), beside them: the ones the
+                              city's models use
     landmarks.json            per landmark: file, origin, the map records it stands for, height, triangles, bytes;
                               and the distances at which the levels take over
-  <out> (default tools/blender/out/landmarks/)
+  <out> (default tools/blender/out/landmarks/ for Atlanta, tools/blender/out/landmarks-<city>/ for another city)
     <name>.glb                as Blender wrote them, before compression (what check() reads)
     stats.json, landmarks.blend, tile_*.jpg
-    contact_sheet.png, near_<name>.png, skyline.png    (pictures.py; not with --no-render)
+    contact_sheet.png, near_<name>.png, skyline.png, lineup.png    (pictures.py; not with --no-render)
 
 The contract (check() reads the files back and raises on a broken rule):
 - Metres, +Y up, the bake frame's axes: x east, z south. No rotation: the model's origin is the bake point
@@ -40,9 +42,10 @@ sys.path[:0] = [HERE, os.path.dirname(HERE), os.path.join(os.path.dirname(HERE),
 import export_game  # noqa: E402
 import materials  # noqa: E402
 import models  # noqa: E402
+from mesh import SKIRT  # noqa: E402
 from roadside import read_glb, write_glb  # noqa: E402
 
-PUBLIC = os.path.join(export_game.REPO, 'samples', 'public', 'atlanta', 'landmarks')
+PUBLIC = None            # samples/public/<city>/landmarks (main)
 LEVELS = ('near', 'mid', 'far')
 HEIGHT_TOL = 0.05
 SWITCH = (400, 1200)      # the distances the levels were built for: near to 400 m, mid to 1200 m, far beyond
@@ -111,8 +114,8 @@ def check(name, path):
             bad.append(f'{lod}: {tris} triangles, budget {budgets[lod]}')
         if abs(hi[1] - L['height']) > HEIGHT_TOL:
             bad.append(f'{lod}: top at {hi[1]:.2f} m, the landmark is {L["height"]} m')
-        if abs(lo[1] - models.SKIRT) > 1e-3:
-            bad.append(f'{lod}: lowest point {lo[1]:.3f}, expected {models.SKIRT}')
+        if abs(lo[1] - SKIRT) > 1e-3:
+            bad.append(f'{lod}: lowest point {lo[1]:.3f}, expected {SKIRT}')
         if not mats <= set(materials.TILES):
             bad.append(f'{lod}: materials outside the tiles: {sorted(mats - set(materials.TILES))}')
         if nd.get('extras', {}).get('origin') != list(models.ORIGINS[name]):
@@ -124,12 +127,18 @@ def check(name, path):
     return figs
 
 
-def write_game(out, tiles):
-    """Compress the checked files into PUBLIC, point their materials at the tiles beside them."""
+def used_tiles(stats):
+    """The tiles the set's levels use, in the order of materials.TILES."""
+    used = {t for lv in stats.values() for f in lv.values() for t in f['materials']}
+    return [t for t in materials.TILES if t in used]
+
+
+def write_game(out, tiles, used):
+    """Compress the checked files into PUBLIC, point their materials at the tiles beside them (only those used)."""
     os.makedirs(PUBLIC, exist_ok=True)
     sizes = {}
-    for maps in tiles.values():
-        for path in maps.values():
+    for t in used:
+        for path in tiles[t].values():
             shutil.copy(path, PUBLIC)
             sizes[os.path.basename(path)] = os.path.getsize(path)
     for name in models.LANDMARKS:
@@ -161,8 +170,8 @@ def write_game(out, tiles):
     return dict(sizes, total=total)
 
 
-def manifest(stats, sizes):
-    """samples/public/atlanta/landmarks/landmarks.json: what code needs to place each model."""
+def manifest(stats, sizes, used):
+    """samples/public/<city>/landmarks/landmarks.json: what code needs to place each model."""
     recs = {}
     for name, L in models.LANDMARKS.items():
         rs = models.records(L['replaces'])
@@ -172,21 +181,26 @@ def manifest(stats, sizes):
             footprint_radius=round(max(max(abs(v) for v in stats[name][lod]['bbox'][k][::2]) for lod in LEVELS
                                        for k in ('min', 'max')), 1),
             triangles={lod: stats[name][lod]['triangles'] for lod in LEVELS}, bytes=sizes[name + '.glb'])
-    doc = dict(about='Hand-built landmarks of the Atlanta map (tools/blender/landmarks/landmarks.py). Frame: the bake '
+    doc = dict(about=f'Hand-built landmarks of the {models.CITY.title()} map (tools/blender/landmarks/landmarks.py). Frame: the bake '
                      'frame of map/city.json (x east, z south), metres, y up; a model is placed at its origin on the '
                      'ground with no rotation and stands in for every map record with the name in replaces.',
                ground='y = 0 is the ground at the origin; walls run on to y = -2',
                switch=dict(mid=SWITCH[0], far=SWITCH[1], about='metres from the origin where the mid and the far level '
                            'take over: what their thin members were sized for'),
-               tiles={t: materials.tile_files(t) for t in materials.TILES}, landmarks=recs)
+               tiles={t: materials.tile_files(t) for t in used}, landmarks=recs)
     with open(os.path.join(PUBLIC, 'landmarks.json'), 'w') as f:
         json.dump(doc, f, indent=1)
     return doc
 
 
 def main():
+    global PUBLIC
     argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
-    out = os.path.abspath(argv[argv.index('--out') + 1] if '--out' in argv else os.path.join(HERE, '..', 'out', 'landmarks'))
+    city = argv[argv.index('--city') + 1] if '--city' in argv else 'atlanta'
+    models.use(city)
+    PUBLIC = os.path.join(export_game.REPO, 'samples', 'public', city, 'landmarks')
+    default = os.path.join(HERE, '..', 'out', 'landmarks' if city == 'atlanta' else f'landmarks-{city}')
+    out = os.path.abspath(argv[argv.index('--out') + 1] if '--out' in argv else default)
     os.makedirs(out, exist_ok=True)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     tiles = materials.paint(out)
@@ -199,9 +213,10 @@ def main():
         stats[name] = check(name, path)
         print(f'{name:16s}' + ''.join(f'{stats[name][lod]["triangles"]:>7}' for lod in LEVELS))
     print('check: all', len(stats), 'landmarks pass at every level')
-    sizes = write_game(out, tiles)
+    used = used_tiles(stats)
+    sizes = write_game(out, tiles, used)
     print('game files:', sizes)
-    doc = manifest(stats, sizes)
+    doc = manifest(stats, sizes, used)
     with open(os.path.join(out, 'stats.json'), 'w') as f:
         json.dump(dict(levels=stats, files=sizes, manifest=doc), f, indent=1)
     bpy.context.preferences.filepaths.save_version = 0
@@ -212,6 +227,7 @@ def main():
     pictures.contact_sheet(levels, stats, out)
     pictures.near_views(levels, stats, out)
     pictures.skyline(levels, out)
+    pictures.lineup(levels, stats, out)
 
 
 if __name__ == '__main__':

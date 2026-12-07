@@ -25,11 +25,11 @@
   "sound": "Sound"
  },
  "counts": {
-  "total": 172,
+  "total": 173,
   "byCategory": {
    "vehicle": 21,
    "character": 3,
-   "building": 9,
+   "building": 10,
    "prop": 47,
    "vegetation": 9,
    "boat": 5,
@@ -46,12 +46,12 @@
    "sound": 3
   },
   "byKind": {
-   "file": 64,
+   "file": 65,
    "code": 108
   },
   "byScope": {
    "engine": 74,
-   "demo": 98
+   "demo": 99
   },
   "notReusable": 10
  },
@@ -1400,10 +1400,10 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/atlanta/landmarks/CREDITS.md"
    },
-   "bytes": 1205973,
+   "bytes": 1212533,
    "facts": {
     "models": 6,
-    "levels": "tower-spire.glb: 3972 triangles; tower-stepped.glb: 7116 triangles; tower-twin.glb: 5570 triangles; tower-cylinder.glb: 4702 triangles; capitol.glb: 10552 triangles; stadium.glb: 3810 triangles",
+    "levels": "tower-spire.glb: 4276 triangles; tower-stepped.glb: 7116 triangles; tower-twin.glb: 5570 triangles; tower-cylinder.glb: 4702 triangles; capitol.glb: 10552 triangles; stadium.glb: 3810 triangles",
     "bakedWith": "blender -b --factory-startup -P tools/blender/landmarks/landmarks.py",
     "triangles": 26408
    },
@@ -1423,6 +1423,83 @@
    "preview3d": true,
    "description": "Six of downtown Atlanta's landmark buildings modelled in Blender from code (tools/blender/landmarks/), each on its footprint in atlanta/map/city.json at its real height: a granite tower with an open gilded pyramid and obelisk, a stepped granite tower, a twin-shafted tower with columned crowns, a round glass hotel with a lift tube, the domed state capitol and a faceted stadium with a pinwheel roof. No logos or lettering. Each file holds three levels (nodes <name>, <name>.mid, <name>.far) in the bake frame with no rotation; landmarks.json gives each origin and the map records it stands in for. The near level has real depth (piers proud of the glass, colonnades, cornices, columns with capitals, the pyramid's open girders), the lower levels keep the same masses and leave the rest to small repeating tiles (wrap in u and v). A level is one material and one draw call for each tile it uses (two to five): each material's tint and a baked shade are in the vertex colours; landmarks.json also gives the distances the levels were built for. The Atlanta drive places them in place of the generated blocks (samples/shared/city-landmarks.js: one batch per tile, the level by distance, colliders from the outlines); samples/dev/landmarks.html shows them under its sky.",
    "snippet": "import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';\nimport { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';\nconst loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);\nconst names = ['capitol', 'tower-twin', 'tower-spire', 'tower-stepped', 'tower-cylinder'];   // and 'stadium'\nfor (const [i, n] of names.entries()) {\n  const gltf = await loader.loadAsync(import.meta.env.BASE_URL + 'atlanta/landmarks/' + n + '.glb');\n  const near = gltf.scene.getObjectByName(n);           // n + '.mid', n + '.far': the other levels\n  near.position.x = i * 90 - 180;\n  scene.add(near);\n}",
+   "preview": {
+    "az": 20,
+    "el": 10
+   }
+  },
+  {
+   "id": "chicago-landmarks",
+   "name": "Chicago landmark buildings (Blender)",
+   "category": "building",
+   "categoryLabel": "Building",
+   "kind": "file",
+   "scope": "demo",
+   "demo": "chicago-drive",
+   "where": {
+    "files": [
+     "samples/public/chicago/landmarks/tower-antennas.glb",
+     "samples/public/chicago/landmarks/tower-setback-spire.glb",
+     "samples/public/chicago/landmarks/tower-round-twins.glb",
+     "samples/public/chicago/landmarks/tower-deco-pyramid.glb",
+     "samples/public/chicago/landmarks/tower-clock.glb",
+     "samples/public/chicago/landmarks/tower-diamond.glb",
+     "samples/public/chicago/landmarks/tile_piers_diff.jpg",
+     "samples/public/chicago/landmarks/tile_piers_nor.jpg",
+     "samples/public/chicago/landmarks/tile_piers_arm.jpg",
+     "samples/public/chicago/landmarks/tile_punched_diff.jpg",
+     "samples/public/chicago/landmarks/tile_punched_nor.jpg",
+     "samples/public/chicago/landmarks/tile_punched_arm.jpg",
+     "samples/public/chicago/landmarks/tile_curtain_diff.jpg",
+     "samples/public/chicago/landmarks/tile_curtain_nor.jpg",
+     "samples/public/chicago/landmarks/tile_curtain_arm.jpg",
+     "samples/public/chicago/landmarks/tile_ribbed_diff.jpg",
+     "samples/public/chicago/landmarks/tile_ribbed_nor.jpg",
+     "samples/public/chicago/landmarks/tile_ribbed_arm.jpg",
+     "samples/public/chicago/landmarks/tile_decks_diff.jpg",
+     "samples/public/chicago/landmarks/tile_decks_nor.jpg",
+     "samples/public/chicago/landmarks/tile_decks_arm.jpg",
+     "samples/public/chicago/landmarks/tile_plain_diff.jpg",
+     "samples/public/chicago/landmarks/tile_plain_nor.jpg",
+     "samples/public/chicago/landmarks/tile_plain_arm.jpg",
+     "samples/public/chicago/landmarks/landmarks.json"
+    ]
+   },
+   "usedBy": [
+    "chicago-drive"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": {
+    "source": "made for this repository",
+    "author": "the repository",
+    "licence": "MIT (the repository licence)",
+    "url": "https://github.com/BrandeisPatrick/web-engine",
+    "creditsFile": "samples/public/chicago/landmarks/CREDITS.md"
+   },
+   "bytes": 832758,
+   "facts": {
+    "models": 6,
+    "levels": "tower-antennas.glb: 4817 triangles; tower-setback-spire.glb: 3259 triangles; tower-round-twins.glb: 10256 triangles; tower-deco-pyramid.glb: 5164 triangles; tower-clock.glb: 5458 triangles; tower-diamond.glb: 1222 triangles",
+    "bakedWith": "blender -b --factory-startup -P tools/blender/landmarks/landmarks.py -- --city chicago",
+    "triangles": 18440
+   },
+   "tags": [
+    "skyscraper",
+    "tower",
+    "landmark",
+    "clock tower",
+    "pyramid",
+    "glb",
+    "blender",
+    "lod",
+    "chicago"
+   ],
+   "thumb": "catalog/thumbs/chicago-landmarks.jpg",
+   "preview3d": true,
+   "description": "Six of the Loop's landmark buildings modelled in Blender from code (tools/blender/landmarks/chicago.py on the shared helpers), each on its footprints in chicago/map/city.json at its real height: nine black tubes bundled three by three that stop at four heights under two white masts, a glass tower that steps back three times to a spire, a pair of round towers with scalloped balconies over a spiral garage, a stone tower with a steep metal pyramid and a figure on top, a white terracotta clock tower with a domed top (and the block north of it, joined by two bridges) and a tower whose top is one steep plane cut into a diamond with a cleft. Detailed for the street and the skyline: fins and piers with real depth, louvred plant bands, railings on the balconies and cars on the open garage decks, clock dials with tick marks and hands, balustrades, a ribbed dome, standing-seam roofs, canopies and plaza walls at the feet; every level keeps the outline of the level above it and stays on the map outlines the game uses as colliders. No logos, lettering or numerals. Each file holds three levels (nodes <name>, <name>.mid, <name>.far) in the bake frame with no rotation; landmarks.json gives each origin and the map records it stands in for (the round twins replace two names). A level is one material and one draw call for each tile it uses (six tiles for the set): each material's tint and a baked shade are in the vertex colours. The Chicago drive places them in place of the generated blocks (samples/shared/city-landmarks.js); samples/dev/landmarks.html?city=chicago shows them under its sky.",
+   "snippet": "import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';\nimport { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';\nconst loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);\nconst names = ['tower-clock', 'tower-round-twins', 'tower-diamond', 'tower-deco-pyramid'];   // and 'tower-setback-spire', 'tower-antennas'\nfor (const [i, n] of names.entries()) {\n  const gltf = await loader.loadAsync(import.meta.env.BASE_URL + 'chicago/landmarks/' + n + '.glb');\n  const near = gltf.scene.getObjectByName(n);           // n + '.mid', n + '.far': the other levels\n  near.position.x = i * 110 - 165;\n  scene.add(near);\n}",
    "preview": {
     "az": 20,
     "el": 10

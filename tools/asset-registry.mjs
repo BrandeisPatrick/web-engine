@@ -310,6 +310,29 @@ for (const [i, n] of names.entries()) {
     preview: { az: 20, el: 10 },
   },
   {
+    id: 'chicago-landmarks', name: 'Chicago landmark buildings (Blender)', category: 'building', usedBy: ['chicago-drive'],
+    files: [
+      ...['tower-antennas', 'tower-setback-spire', 'tower-round-twins', 'tower-deco-pyramid', 'tower-clock', 'tower-diamond'].map((n) => `samples/public/chicago/landmarks/${n}.glb`),
+      ...['piers', 'punched', 'curtain', 'ribbed', 'decks', 'plain'].flatMap((t) => ['diff', 'nor', 'arm'].map((m) => `samples/public/chicago/landmarks/tile_${t}_${m}.jpg`)),
+      'samples/public/chicago/landmarks/landmarks.json',
+    ],
+    credit: { file: 'samples/public/chicago/landmarks/CREDITS.md', row: 'Every file in this folder', author: 'the repository', licence: 'MIT (the repository licence)', source: 'made for this repository', url: 'https://github.com/BrandeisPatrick/web-engine' },
+    tags: ['skyscraper', 'tower', 'landmark', 'clock tower', 'pyramid', 'glb', 'blender', 'lod', 'chicago'],
+    facts: { models: 6, levels: 'near (<= 6,000 triangles; the round twins 9,000), mid (<= 1,200), far (<= 300), three nodes per file', bakedWith: 'blender -b --factory-startup -P tools/blender/landmarks/landmarks.py -- --city chicago' },
+    description: 'Six of the Loop\'s landmark buildings modelled in Blender from code (tools/blender/landmarks/chicago.py on the shared helpers), each on its footprints in chicago/map/city.json at its real height: nine black tubes bundled three by three that stop at four heights under two white masts, a glass tower that steps back three times to a spire, a pair of round towers with scalloped balconies over a spiral garage, a stone tower with a steep metal pyramid and a figure on top, a white terracotta clock tower with a domed top (and the block north of it, joined by two bridges) and a tower whose top is one steep plane cut into a diamond with a cleft. Detailed for the street and the skyline: fins and piers with real depth, louvred plant bands, railings on the balconies and cars on the open garage decks, clock dials with tick marks and hands, balustrades, a ribbed dome, standing-seam roofs, canopies and plaza walls at the feet; every level keeps the outline of the level above it and stays on the map outlines the game uses as colliders. No logos, lettering or numerals. Each file holds three levels (nodes <name>, <name>.mid, <name>.far) in the bake frame with no rotation; landmarks.json gives each origin and the map records it stands in for (the round twins replace two names). A level is one material and one draw call for each tile it uses (six tiles for the set): each material\'s tint and a baked shade are in the vertex colours. The Chicago drive places them in place of the generated blocks (samples/shared/city-landmarks.js); samples/dev/landmarks.html?city=chicago shows them under its sky.',
+    snippet: `import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const names = ['tower-clock', 'tower-round-twins', 'tower-diamond', 'tower-deco-pyramid'];   // and 'tower-setback-spire', 'tower-antennas'
+for (const [i, n] of names.entries()) {
+  const gltf = await loader.loadAsync(${B} + 'chicago/landmarks/' + n + '.glb');
+  const near = gltf.scene.getObjectByName(n);           // n + '.mid', n + '.far': the other levels
+  near.position.x = i * 110 - 165;
+  scene.add(near);
+}`,
+    preview: { az: 20, el: 10 },
+  },
+  {
     id: 'atlanta-leaf-cards', name: 'South-Eastern leaf cards (Blender)', category: 'texture', usedBy: ['atlanta-drive'], files: ['samples/public/atlanta/trees/leaf-cards.webp'],
     credit: { file: 'samples/public/atlanta/CREDITS.md', row: '`trees/leaf-cards.webp`', author: 'the repository', licence: 'MIT (the repository licence)', source: 'made for this repository', url: 'https://github.com/BrandeisPatrick/web-engine' },
     tags: ['leaves', 'twigs', 'atlas', 'blender', 'trees', 'oak', 'magnolia', 'pine', 'atlanta'],
