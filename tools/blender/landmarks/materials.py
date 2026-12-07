@@ -20,6 +20,8 @@ colour, so every material on one tile is ONE glTF material and one draw call a l
   panel      metal cladding with open joints (the stadium's wings)
   cushion    inflated foil cushions in a steel grid (the stadium's roof)
   ribbed     concrete cast in upright ribs (the hotel's podium)
+  slabs      floor slabs that wrap round a building as bands: a pale concrete edge with a lip, the dark band of
+             glass and shadow under it with a few window frames (the round twin towers of Chicago)
   plain      32 pixels, four flat finishes (matte, smooth, steel, gloss) for the materials without a pattern: a
              face of one sits at the middle of its cell
 
@@ -62,6 +64,31 @@ MATS = {
     # the stadium
     'PanelMetal':     dict(tile='panel', tu=9.0, tv=9.0, color=(0.64, 0.65, 0.67)),
     'Etfe':           dict(tile='cushion', tu=14.0, tv=14.0, color=(0.84, 0.86, 0.88)),
+    # Chicago (chicago.py). The bundled tower: black aluminium and bronze glass, 1.5 m panes, 4.1 m floors
+    'GlassBlack':     dict(tile='curtain', tu=3.05, tv=8.2, color=(0.20, 0.18, 0.16)),
+    'Louver':         dict(color=(0.05, 0.05, 0.05), cell=(1, 0), tu=4.0, tv=4.0),     # its plant floors' louvres
+    'SteelBlack':     dict(color=(0.07, 0.07, 0.075), cell=(0, 1), tu=4.0, tv=4.0),    # its mullion fins
+    'SteelWhite':     dict(color=(0.70, 0.70, 0.70), cell=(0, 1), tu=4.0, tv=4.0),     # masts
+    # the setback tower by the river: pale blue-grey glass, 1.5 m panes, 3.2 m floors, stainless steel fins
+    'GlassSilver':    dict(tile='curtain', tu=3.0, tv=6.4, color=(0.58, 0.66, 0.72)),
+    'SteelBright':    dict(color=(0.66, 0.67, 0.68), cell=(0, 1), tu=4.0, tv=4.0),
+    # the round twins: concrete balcony slabs, 2.74 m floors (the garage under them 2.9 m)
+    'SlabFlats':      dict(tile='slabs', tu=7.0, tv=5.48, color=(0.80, 0.78, 0.73)),
+    'SlabGarage':     dict(tile='slabs', tu=7.0, tv=5.80, color=(0.68, 0.66, 0.62)),
+    'Concrete2':      dict(color=(0.72, 0.70, 0.65), cell=(1, 0), tu=4.0, tv=4.0),
+    # the deco exchange: grey limestone in piers, 3 m bays and 3.9 m floors; a weathered metal pyramid
+    'LimestoneDeco':  dict(tile='piers', tu=6.0, tv=7.8, color=(0.60, 0.57, 0.50)),
+    'LimestoneTrim':  dict(color=(0.60, 0.57, 0.50), cell=(1, 0), tu=4.0, tv=4.0),
+    'MetalRoof':      dict(color=(0.26, 0.31, 0.29), cell=(0, 1), tu=4.0, tv=4.0),
+    # the clock tower: white glazed terracotta with punched windows, 3.6 m bays and 4 m floors
+    'Terracotta':     dict(tile='punched', tu=7.2, tv=8.0, color=(0.84, 0.82, 0.76)),
+    'TerracottaTrim': dict(color=(0.84, 0.82, 0.76), cell=(1, 0), tu=4.0, tv=4.0),
+    'ClockFace':      dict(color=(0.92, 0.90, 0.84), cell=(1, 1), tu=4.0, tv=4.0),
+    'Ink':            dict(color=(0.03, 0.03, 0.03), cell=(1, 0), tu=4.0, tv=4.0),     # clock hands, numerals' ring
+    # the diamond-topped tower: pale granite piers, 3 m bays and 3.9 m floors; its sloped top in glass
+    'GranitePale':    dict(tile='piers', tu=6.0, tv=7.8, color=(0.62, 0.62, 0.64)),
+    'GranitePaleTrim': dict(color=(0.62, 0.62, 0.64), cell=(1, 0), tu=4.0, tv=4.0),
+    'GlassDiamond':   dict(tile='curtain', tu=3.0, tv=6.0, color=(0.52, 0.58, 0.64)),
     # glass
     'GlassDark':      dict(tile='curtain', tu=4.0, tv=12.0, color=(0.42, 0.47, 0.52)),    # lobbies: tall panes
     'GlassGrey':      dict(tile='curtain', tu=3.0, tv=7.9, color=(0.50, 0.55, 0.60)),     # grey tinted office glass
@@ -276,6 +303,22 @@ def ribbed(c):
     return 4.0
 
 
+def slabs(c):
+    """One floor a cell: the slab edge on top (a lip catching the light, its underside in shade), under it the dark
+    band of glass behind the balcony, a frame in it at the middle of the cell."""
+    c.col *= (0.94 + c.noise(5, 81, 0.03))[..., None]
+    c.rough[:] = 0.8 + c.noise(4, 82, 0.04)
+    band = c.rect(-1, 2, 0.02, 0.64)                                       # the dark band between two slabs
+    c.glass(band, 83, 0.20, 0.34, rough=0.12, hgt=-1.0)
+    c.shadow(c.rect(-1, 2, 0.44, 0.64), 0.45)                              # under the slab above: deep shade
+    frames = band * np.clip(c.rect(0.49, 0.51, -1, 2) + c.rect(-0.01, 0.01, -1, 2), 0, 1)
+    c.lay(frames, (0.16, 0.16, 0.16), rough=0.5, metal=0.3, hgt=-0.8)
+    c.lay(c.rect(-1, 2, 0.64, 0.70), (0.62, 0.62, 0.62), hgt=0.6)          # the slab's underside, seen from below
+    c.lay(c.rect(-1, 2, 0.92, 1.01), (1.0, 1.0, 1.0), hgt=1.0)             # the lip on top
+    c.shadow(c.rect(-1, 2, 0.02, 0.07), 0.2)                               # the slab's foot at the floor line
+    return 4.0
+
+
 def plain(c):
     """Four flat finishes, one a cell, for the materials without a pattern (MATS cell=(ix, iy)): matte (roofs),
     smooth (plaster, trim), steel, gloss (a dark screen). White: the colour comes from the vertex."""
@@ -307,6 +350,7 @@ TILES = {
     'panel':     dict(paint=panel, cells=(2, 2), size=512),
     'cushion':   dict(paint=cushion, cells=(2, 2), size=256),
     'ribbed':    dict(paint=ribbed, cells=(2, 2), size=256),
+    'slabs':     dict(paint=slabs, cells=(2, 2), size=256),
     'plain':     dict(paint=plain, cells=(2, 2), size=32),
 }
 

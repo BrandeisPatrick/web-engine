@@ -1,6 +1,13 @@
 # Changelog
 
 ## Unreleased
+- Chicago's six landmarks stand in the drive, first models from the same pipeline (`tools/blender/landmarks/`, now
+  one set per city: `landmarks.py -- --city chicago`, the city's models in `chicago.py` on the shared helpers of
+  `models.py`; Atlanta's files rebuild unchanged): the bundled tower with two masts, the setback tower with the spire,
+  the round twins, the deco exchange with its pyramid, the clock tower and the diamond-topped tower, on five tiles
+  (one new: `slabs`, the twins' balconies). A landmark may replace several map names (`replaces.name` a list: the
+  twins). The dev page takes `?city=`, the picture script and the Node test go over every city with a landmarks
+  folder.
 - Atlanta's six hand-built landmarks stand in the drive (`samples/shared/city-landmarks.js`, the kit setting
   `landmarks`): the four towers, the capitol and the stadium replace the generated blocks of the map records they
   stand for (121 records claimed before the world is built: every record with the landmark's name within its

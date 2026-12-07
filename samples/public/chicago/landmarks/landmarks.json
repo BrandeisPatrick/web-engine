@@ -1,0 +1,191 @@
+{
+ "about": "Hand-built landmarks of the Chicago map (tools/blender/landmarks/landmarks.py). Frame: the bake frame of map/city.json (x east, z south), metres, y up; a model is placed at its origin on the ground with no rotation and stands in for every map record with the name in replaces.",
+ "ground": "y = 0 is the ground at the origin; walls run on to y = -2",
+ "switch": {
+  "mid": 400,
+  "far": 1200,
+  "about": "metres from the origin where the mid and the far level take over: what their thin members were sized for"
+ },
+ "tiles": {
+  "piers": {
+   "diff": "tile_piers_diff.jpg",
+   "nor": "tile_piers_nor.jpg",
+   "arm": "tile_piers_arm.jpg"
+  },
+  "punched": {
+   "diff": "tile_punched_diff.jpg",
+   "nor": "tile_punched_nor.jpg",
+   "arm": "tile_punched_arm.jpg"
+  },
+  "curtain": {
+   "diff": "tile_curtain_diff.jpg",
+   "nor": "tile_curtain_nor.jpg",
+   "arm": "tile_curtain_arm.jpg"
+  },
+  "slabs": {
+   "diff": "tile_slabs_diff.jpg",
+   "nor": "tile_slabs_nor.jpg",
+   "arm": "tile_slabs_arm.jpg"
+  },
+  "plain": {
+   "diff": "tile_plain_diff.jpg",
+   "nor": "tile_plain_nor.jpg",
+   "arm": "tile_plain_arm.jpg"
+  }
+ },
+ "landmarks": {
+  "tower-antennas": {
+   "file": "tower-antennas.glb",
+   "nodes": {
+    "near": "tower-antennas",
+    "mid": "tower-antennas.mid",
+    "far": "tower-antennas.far"
+   },
+   "origin": [
+    -514.1,
+    402.6
+   ],
+   "origin_is": "centre of the bounding box of the nine tubes",
+   "height": 527.3,
+   "replaces": {
+    "name": "Willis Tower",
+    "records": 27
+   },
+   "footprint_radius": 76.5,
+   "triangles": {
+    "near": 2443,
+    "mid": 636,
+    "far": 204
+   },
+   "bytes": 47292
+  },
+  "tower-setback-spire": {
+   "file": "tower-setback-spire.glb",
+   "nodes": {
+    "near": "tower-setback-spire",
+    "mid": "tower-setback-spire.mid",
+    "far": "tower-setback-spire.far"
+   },
+   "origin": [
+    262.3,
+    -702.7
+   ],
+   "origin_is": "centre of the bounding box of the parts over 100 m",
+   "height": 423.2,
+   "replaces": {
+    "name": "Trump International Hotel & Tower Chicago",
+    "records": 6
+   },
+   "footprint_radius": 55.0,
+   "triangles": {
+    "near": 2346,
+    "mid": 290,
+    "far": 128
+   },
+   "bytes": 42608
+  },
+  "tower-round-twins": {
+   "file": "tower-round-twins.glb",
+   "nodes": {
+    "near": "tower-round-twins",
+    "mid": "tower-round-twins.mid",
+    "far": "tower-round-twins.far"
+   },
+   "origin": [
+    73.4,
+    -621.5
+   ],
+   "origin_is": "centre of the bounding box of the two towers' scalloped parts",
+   "height": 179.2,
+   "replaces": {
+    "name": [
+     "Marina City 1",
+     "Marina City 2"
+    ],
+    "records": 6
+   },
+   "footprint_radius": 47.1,
+   "triangles": {
+    "near": 3532,
+    "mid": 860,
+    "far": 264
+   },
+   "bytes": 68680
+  },
+  "tower-deco-pyramid": {
+   "file": "tower-deco-pyramid.glb",
+   "nodes": {
+    "near": "tower-deco-pyramid",
+    "mid": "tower-deco-pyramid.mid",
+    "far": "tower-deco-pyramid.far"
+   },
+   "origin": [
+    -213.6,
+    541.2
+   ],
+   "origin_is": "centre of the shaft (the map's part over 100 m)",
+   "height": 184.0,
+   "replaces": {
+    "name": "Chicago Board of Trade Building",
+    "records": 6
+   },
+   "footprint_radius": 75.8,
+   "triangles": {
+    "near": 1837,
+    "mid": 209,
+    "far": 153
+   },
+   "bytes": 49120
+  },
+  "tower-clock": {
+   "file": "tower-clock.glb",
+   "nodes": {
+    "near": "tower-clock",
+    "mid": "tower-clock.mid",
+    "far": "tower-clock.far"
+   },
+   "origin": [
+    404.2,
+    -779.5
+   ],
+   "origin_is": "centre of the clock tower (the map's part over 100 m)",
+   "height": 133.5,
+   "replaces": {
+    "name": "Wrigley Building",
+    "records": 2
+   },
+   "footprint_radius": 31.3,
+   "triangles": {
+    "near": 848,
+    "mid": 284,
+    "far": 144
+   },
+   "bytes": 22252
+  },
+  "tower-diamond": {
+   "file": "tower-diamond.glb",
+   "nodes": {
+    "near": "tower-diamond",
+    "mid": "tower-diamond.mid",
+    "far": "tower-diamond.far"
+   },
+   "origin": [
+    391.9,
+    -259.0
+   ],
+   "origin_is": "centre of the footprint's bounding box",
+   "height": 177.4,
+   "replaces": {
+    "name": "Crain Communications Building",
+    "records": 3
+   },
+   "footprint_radius": 23.2,
+   "triangles": {
+    "near": 564,
+    "mid": 28,
+    "far": 14
+   },
+   "bytes": 20960
+  }
+ }
+}
