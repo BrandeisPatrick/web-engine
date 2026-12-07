@@ -1,6 +1,19 @@
 # Changelog
 
 ## Unreleased
+- New York's and Miami's six landmarks stand in their drives, first models from the landmark pipeline
+  (`landmarks.py -- --city nyc` with `newyork.py`, `-- --city miami` with `miami.py`, on new shared plan helpers in
+  `shapes.py`: the map's parts as masses, a skillion part as a face that leans in). New York: the tapering tower with
+  the spire, the faceted glass tower on the park, the square tower with the frame crown and lattice mast, the wedge in
+  screens with its ball, the tower in the pale screen with a mast, the deco slab. Miami: the tiered sand tower with a
+  lantern, the white oval tower, the curved glass slab, the three bayfront slabs, the old hall's stepped tower, the
+  deco hotel with its fin. Both cities are driven at dusk, so the landmarks have a night layer: beside each tile with
+  windows a small mask (`tile_<t>_lit.png`: window glass, a number per window, the light), and in
+  `city-landmarks.js` (`lightLandmarks`) an emissive term on the same uniforms as the generated buildings' windows
+  (the atmosphere's window glow, the lit share, the gain), so the towers' windows come on with the city's; crown
+  lights, beacons, screens and neon glow in their own colour. A set without a night layer (Atlanta, Chicago) loads
+  and compiles exactly as before (its files rebuild unchanged). New York's rooftop gear, water towers and screens and
+  Miami's Ocean Drive neon keep off the landmarks' records. The dev page takes `?city=nyc|miami`.
 - Chicago's six landmarks stand in the drive, first models from the same pipeline (`tools/blender/landmarks/`, now
   one set per city: `landmarks.py -- --city chicago`, the city's models in `chicago.py` on the shared helpers of
   `models.py`; Atlanta's files rebuild unchanged): the bundled tower with two masts, the setback tower with the spire,

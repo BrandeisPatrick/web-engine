@@ -332,6 +332,54 @@ for (const [i, n] of names.entries()) {
     preview: { az: 20, el: 10 },
   },
   {
+    id: 'nyc-landmarks', name: 'New York landmark buildings (Blender)', category: 'building', usedBy: ['nyc-night'],
+    files: [
+      ...['tower-tapered-spire', 'tower-crystal-spire', 'tower-lattice-mast', 'tower-wedge-screens', 'tower-rod-mast', 'tower-deco-slab'].map((n) => `samples/public/nyc/landmarks/${n}.glb`),
+      ...['piers', 'curtain', 'plain'].flatMap((t) => ['diff', 'nor', 'arm'].map((m) => `samples/public/nyc/landmarks/tile_${t}_${m}.jpg`)),
+      ...['piers', 'curtain', 'plain'].map((t) => `samples/public/nyc/landmarks/tile_${t}_lit.png`),
+      'samples/public/nyc/landmarks/landmarks.json',
+    ],
+    credit: { file: 'samples/public/nyc/landmarks/CREDITS.md', row: 'Every file in this folder', author: 'the repository', licence: 'MIT (the repository licence)', source: 'made for this repository', url: 'https://github.com/BrandeisPatrick/web-engine' },
+    tags: ['skyscraper', 'tower', 'landmark', 'spire', 'night', 'lit windows', 'glb', 'blender', 'lod', 'new york'],
+    facts: { models: 6, levels: 'near (<= 6,000 triangles), mid (<= 1,500), far (<= 300), three nodes per file', nightLayer: 'tile_<t>_lit.png per tile with windows', bakedWith: 'blender -b --factory-startup -P tools/blender/landmarks/landmarks.py -- --city nyc' },
+    description: 'Six of Midtown\'s landmark towers round Times Square modelled in Blender from code (tools/blender/landmarks/newyork.py on the shared helpers), each on its footprints in nyc/map/city.json at its real height: a glass tower whose faces lean in to a faceted crown and a spire, a faceted glass tower on the park with a spire, a square tower with a crown of steel frames and a lattice mast, the narrow wedge wrapped in screens with a ball on its mast, a tower in a pale screen with a thin mast and a limestone slab with setbacks. First models (massing, setbacks and tapers from the map\'s parts, crowns, masts, the facade rhythm from the tiles); no logos, lettering or screen content. Each file holds three levels (nodes <name>, <name>.mid, <name>.far) in the bake frame with no rotation; landmarks.json gives each origin and the map records it stands in for. A level is one material and one draw call for each tile it uses: each material\'s tint and a baked shade are in the vertex colours. Beside each tile with windows a night mask (tile_<t>_lit.png: window glass, a number per window, the light) that samples/shared/city-landmarks.js (lightLandmarks) turns into lit windows that come on with the city\'s generated buildings; crown lights, beacons, screens and neon glow in their own colour. The drive places them in place of the generated blocks; samples/dev/landmarks.html?city=nyc shows them under its sky.',
+    snippet: `import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const names = ['tower-wedge-screens', 'tower-deco-slab', 'tower-rod-mast', 'tower-lattice-mast'];
+for (const [i, n] of names.entries()) {
+  const gltf = await loader.loadAsync(${B} + 'nyc/landmarks/' + n + '.glb');
+  const near = gltf.scene.getObjectByName(n);           // n + '.mid', n + '.far': the other levels
+  near.position.x = i * 110 - 165;
+  scene.add(near);
+}`,
+    preview: { az: 20, el: 10 },
+  },
+  {
+    id: 'miami-landmarks', name: 'Miami landmark buildings (Blender)', category: 'building', usedBy: ['miami-drive'],
+    files: [
+      ...['tower-tiered-crown', 'tower-oval-glass', 'tower-curved-glass', 'slab-trio', 'tower-deco-hall', 'low-deco-fin'].map((n) => `samples/public/miami/landmarks/${n}.glb`),
+      ...['punched', 'curtain', 'slabs', 'plain'].flatMap((t) => ['diff', 'nor', 'arm'].map((m) => `samples/public/miami/landmarks/tile_${t}_${m}.jpg`)),
+      ...['punched', 'curtain', 'slabs', 'plain'].map((t) => `samples/public/miami/landmarks/tile_${t}_lit.png`),
+      'samples/public/miami/landmarks/landmarks.json',
+    ],
+    credit: { file: 'samples/public/miami/landmarks/CREDITS.md', row: 'Every file in this folder', author: 'the repository', licence: 'MIT (the repository licence)', source: 'made for this repository', url: 'https://github.com/BrandeisPatrick/web-engine' },
+    tags: ['tower', 'condo', 'landmark', 'art deco', 'neon', 'night', 'lit windows', 'glb', 'blender', 'lod', 'miami'],
+    facts: { models: 6, levels: 'near (<= 6,000 triangles), mid (<= 1,500), far (<= 300), three nodes per file', nightLayer: 'tile_<t>_lit.png per tile with windows', bakedWith: 'blender -b --factory-startup -P tools/blender/landmarks/landmarks.py -- --city miami' },
+    description: 'Six of South Beach\'s landmark buildings modelled in Blender from code (tools/blender/landmarks/miami.py on the shared helpers), each on its footprint in miami/map/city.json at its real height: a sand tower of balconies whose top steps in to a lit lantern, a slim white oval tower with a glass crown, a curved glass slab with white end fins, three bayfront slabs round a curved tower, the old hall with a stepped tower and a red tile roof and a deco hotel with a blue fin and neon stripes. First models (massing, setbacks and tapers from the map\'s parts, crowns, masts, the facade rhythm from the tiles); no logos, lettering or screen content. Each file holds three levels (nodes <name>, <name>.mid, <name>.far) in the bake frame with no rotation; landmarks.json gives each origin and the map records it stands in for. A level is one material and one draw call for each tile it uses: each material\'s tint and a baked shade are in the vertex colours. Beside each tile with windows a night mask (tile_<t>_lit.png: window glass, a number per window, the light) that samples/shared/city-landmarks.js (lightLandmarks) turns into lit windows that come on with the city\'s generated buildings; crown lights, beacons, screens and neon glow in their own colour. The drive places them in place of the generated blocks; samples/dev/landmarks.html?city=miami shows them under its sky.',
+    snippet: `import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const names = ['low-deco-fin', 'tower-deco-hall', 'slab-trio', 'tower-tiered-crown'];
+for (const [i, n] of names.entries()) {
+  const gltf = await loader.loadAsync(${B} + 'miami/landmarks/' + n + '.glb');
+  const near = gltf.scene.getObjectByName(n);           // n + '.mid', n + '.far': the other levels
+  near.position.x = i * 110 - 165;
+  scene.add(near);
+}`,
+    preview: { az: 20, el: 10 },
+  },
+  {
     id: 'atlanta-leaf-cards', name: 'South-Eastern leaf cards (Blender)', category: 'texture', usedBy: ['atlanta-drive'], files: ['samples/public/atlanta/trees/leaf-cards.webp'],
     credit: { file: 'samples/public/atlanta/CREDITS.md', row: '`trees/leaf-cards.webp`', author: 'the repository', licence: 'MIT (the repository licence)', source: 'made for this repository', url: 'https://github.com/BrandeisPatrick/web-engine' },
     tags: ['leaves', 'twigs', 'atlas', 'blender', 'trees', 'oak', 'magnolia', 'pine', 'atlanta'],

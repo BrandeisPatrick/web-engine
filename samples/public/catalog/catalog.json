@@ -25,11 +25,11 @@
   "sound": "Sound"
  },
  "counts": {
-  "total": 173,
+  "total": 175,
   "byCategory": {
    "vehicle": 21,
    "character": 3,
-   "building": 10,
+   "building": 12,
    "prop": 47,
    "vegetation": 9,
    "boat": 5,
@@ -46,12 +46,12 @@
    "sound": 3
   },
   "byKind": {
-   "file": 65,
+   "file": 67,
    "code": 108
   },
   "byScope": {
    "engine": 74,
-   "demo": 99
+   "demo": 101
   },
   "notReusable": 10
  },
@@ -1497,6 +1497,155 @@
    "preview3d": true,
    "description": "Six of the Loop's landmark buildings modelled in Blender from code (tools/blender/landmarks/chicago.py on the shared helpers), each on its footprints in chicago/map/city.json at its real height: nine black tubes bundled three by three that stop at four heights under two white masts, a glass tower that steps back three times to a spire, a pair of round towers with scalloped balconies over a spiral garage, a stone tower with a steep metal pyramid and a figure on top, a white terracotta clock tower with a domed top and a tower whose top is one steep plane cut into a diamond with a cleft. First models (massing, setbacks, crowns, base, facade rhythm from the tiles); no logos or lettering. Each file holds three levels (nodes <name>, <name>.mid, <name>.far) in the bake frame with no rotation; landmarks.json gives each origin and the map records it stands in for (the round twins replace two names). A level is one material and one draw call for each tile it uses (five tiles for the set): each material's tint and a baked shade are in the vertex colours. The Chicago drive places them in place of the generated blocks (samples/shared/city-landmarks.js); samples/dev/landmarks.html?city=chicago shows them under its sky.",
    "snippet": "import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';\nimport { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';\nconst loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);\nconst names = ['tower-clock', 'tower-round-twins', 'tower-diamond', 'tower-deco-pyramid'];   // and 'tower-setback-spire', 'tower-antennas'\nfor (const [i, n] of names.entries()) {\n  const gltf = await loader.loadAsync(import.meta.env.BASE_URL + 'chicago/landmarks/' + n + '.glb');\n  const near = gltf.scene.getObjectByName(n);           // n + '.mid', n + '.far': the other levels\n  near.position.x = i * 110 - 165;\n  scene.add(near);\n}",
+   "preview": {
+    "az": 20,
+    "el": 10
+   }
+  },
+  {
+   "id": "miami-landmarks",
+   "name": "Miami landmark buildings (Blender)",
+   "category": "building",
+   "categoryLabel": "Building",
+   "kind": "file",
+   "scope": "demo",
+   "demo": "miami-drive",
+   "where": {
+    "files": [
+     "samples/public/miami/landmarks/tower-tiered-crown.glb",
+     "samples/public/miami/landmarks/tower-oval-glass.glb",
+     "samples/public/miami/landmarks/tower-curved-glass.glb",
+     "samples/public/miami/landmarks/slab-trio.glb",
+     "samples/public/miami/landmarks/tower-deco-hall.glb",
+     "samples/public/miami/landmarks/low-deco-fin.glb",
+     "samples/public/miami/landmarks/tile_punched_diff.jpg",
+     "samples/public/miami/landmarks/tile_punched_nor.jpg",
+     "samples/public/miami/landmarks/tile_punched_arm.jpg",
+     "samples/public/miami/landmarks/tile_curtain_diff.jpg",
+     "samples/public/miami/landmarks/tile_curtain_nor.jpg",
+     "samples/public/miami/landmarks/tile_curtain_arm.jpg",
+     "samples/public/miami/landmarks/tile_slabs_diff.jpg",
+     "samples/public/miami/landmarks/tile_slabs_nor.jpg",
+     "samples/public/miami/landmarks/tile_slabs_arm.jpg",
+     "samples/public/miami/landmarks/tile_plain_diff.jpg",
+     "samples/public/miami/landmarks/tile_plain_nor.jpg",
+     "samples/public/miami/landmarks/tile_plain_arm.jpg",
+     "samples/public/miami/landmarks/tile_punched_lit.png",
+     "samples/public/miami/landmarks/tile_curtain_lit.png",
+     "samples/public/miami/landmarks/tile_slabs_lit.png",
+     "samples/public/miami/landmarks/tile_plain_lit.png",
+     "samples/public/miami/landmarks/landmarks.json"
+    ]
+   },
+   "usedBy": [
+    "miami-drive"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": {
+    "source": "made for this repository",
+    "author": "the repository",
+    "licence": "MIT (the repository licence)",
+    "url": "https://github.com/BrandeisPatrick/web-engine",
+    "creditsFile": "samples/public/miami/landmarks/CREDITS.md"
+   },
+   "bytes": 262519,
+   "facts": {
+    "models": 6,
+    "levels": "tower-tiered-crown.glb: 1510 triangles; tower-oval-glass.glb: 648 triangles; tower-curved-glass.glb: 244 triangles; slab-trio.glb: 1113 triangles; tower-deco-hall.glb: 142 triangles; low-deco-fin.glb: 259 triangles",
+    "nightLayer": "tile_<t>_lit.png per tile with windows",
+    "bakedWith": "blender -b --factory-startup -P tools/blender/landmarks/landmarks.py -- --city miami"
+   },
+   "tags": [
+    "tower",
+    "condo",
+    "landmark",
+    "art deco",
+    "neon",
+    "night",
+    "lit windows",
+    "glb",
+    "blender",
+    "lod",
+    "miami"
+   ],
+   "thumb": "catalog/thumbs/miami-landmarks.jpg",
+   "preview3d": true,
+   "description": "Six of South Beach's landmark buildings modelled in Blender from code (tools/blender/landmarks/miami.py on the shared helpers), each on its footprint in miami/map/city.json at its real height: a sand tower of balconies whose top steps in to a lit lantern, a slim white oval tower with a glass crown, a curved glass slab with white end fins, three bayfront slabs round a curved tower, the old hall with a stepped tower and a red tile roof and a deco hotel with a blue fin and neon stripes. First models (massing, setbacks and tapers from the map's parts, crowns, masts, the facade rhythm from the tiles); no logos, lettering or screen content. Each file holds three levels (nodes <name>, <name>.mid, <name>.far) in the bake frame with no rotation; landmarks.json gives each origin and the map records it stands in for. A level is one material and one draw call for each tile it uses: each material's tint and a baked shade are in the vertex colours. Beside each tile with windows a night mask (tile_<t>_lit.png: window glass, a number per window, the light) that samples/shared/city-landmarks.js (lightLandmarks) turns into lit windows that come on with the city's generated buildings; crown lights, beacons, screens and neon glow in their own colour. The drive places them in place of the generated blocks; samples/dev/landmarks.html?city=miami shows them under its sky.",
+   "snippet": "import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';\nimport { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';\nconst loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);\nconst names = ['low-deco-fin', 'tower-deco-hall', 'slab-trio', 'tower-tiered-crown'];\nfor (const [i, n] of names.entries()) {\n  const gltf = await loader.loadAsync(import.meta.env.BASE_URL + 'miami/landmarks/' + n + '.glb');\n  const near = gltf.scene.getObjectByName(n);           // n + '.mid', n + '.far': the other levels\n  near.position.x = i * 110 - 165;\n  scene.add(near);\n}",
+   "preview": {
+    "az": 20,
+    "el": 10
+   }
+  },
+  {
+   "id": "nyc-landmarks",
+   "name": "New York landmark buildings (Blender)",
+   "category": "building",
+   "categoryLabel": "Building",
+   "kind": "file",
+   "scope": "demo",
+   "demo": "nyc-night",
+   "where": {
+    "files": [
+     "samples/public/nyc/landmarks/tower-tapered-spire.glb",
+     "samples/public/nyc/landmarks/tower-crystal-spire.glb",
+     "samples/public/nyc/landmarks/tower-lattice-mast.glb",
+     "samples/public/nyc/landmarks/tower-wedge-screens.glb",
+     "samples/public/nyc/landmarks/tower-rod-mast.glb",
+     "samples/public/nyc/landmarks/tower-deco-slab.glb",
+     "samples/public/nyc/landmarks/tile_piers_diff.jpg",
+     "samples/public/nyc/landmarks/tile_piers_nor.jpg",
+     "samples/public/nyc/landmarks/tile_piers_arm.jpg",
+     "samples/public/nyc/landmarks/tile_curtain_diff.jpg",
+     "samples/public/nyc/landmarks/tile_curtain_nor.jpg",
+     "samples/public/nyc/landmarks/tile_curtain_arm.jpg",
+     "samples/public/nyc/landmarks/tile_plain_diff.jpg",
+     "samples/public/nyc/landmarks/tile_plain_nor.jpg",
+     "samples/public/nyc/landmarks/tile_plain_arm.jpg",
+     "samples/public/nyc/landmarks/tile_piers_lit.png",
+     "samples/public/nyc/landmarks/tile_curtain_lit.png",
+     "samples/public/nyc/landmarks/tile_plain_lit.png",
+     "samples/public/nyc/landmarks/landmarks.json"
+    ]
+   },
+   "usedBy": [
+    "nyc-night"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": {
+    "source": "made for this repository",
+    "author": "the repository",
+    "licence": "MIT (the repository licence)",
+    "url": "https://github.com/BrandeisPatrick/web-engine",
+    "creditsFile": "samples/public/nyc/landmarks/CREDITS.md"
+   },
+   "bytes": 240431,
+   "facts": {
+    "models": 6,
+    "levels": "tower-tapered-spire.glb: 700 triangles; tower-crystal-spire.glb: 533 triangles; tower-lattice-mast.glb: 2182 triangles; tower-wedge-screens.glb: 700 triangles; tower-rod-mast.glb: 668 triangles; tower-deco-slab.glb: 480 triangles",
+    "nightLayer": "tile_<t>_lit.png per tile with windows",
+    "bakedWith": "blender -b --factory-startup -P tools/blender/landmarks/landmarks.py -- --city nyc"
+   },
+   "tags": [
+    "skyscraper",
+    "tower",
+    "landmark",
+    "spire",
+    "night",
+    "lit windows",
+    "glb",
+    "blender",
+    "lod",
+    "new york"
+   ],
+   "thumb": "catalog/thumbs/nyc-landmarks.jpg",
+   "preview3d": true,
+   "description": "Six of Midtown's landmark towers round Times Square modelled in Blender from code (tools/blender/landmarks/newyork.py on the shared helpers), each on its footprints in nyc/map/city.json at its real height: a glass tower whose faces lean in to a faceted crown and a spire, a faceted glass tower on the park with a spire, a square tower with a crown of steel frames and a lattice mast, the narrow wedge wrapped in screens with a ball on its mast, a tower in a pale screen with a thin mast and a limestone slab with setbacks. First models (massing, setbacks and tapers from the map's parts, crowns, masts, the facade rhythm from the tiles); no logos, lettering or screen content. Each file holds three levels (nodes <name>, <name>.mid, <name>.far) in the bake frame with no rotation; landmarks.json gives each origin and the map records it stands in for. A level is one material and one draw call for each tile it uses: each material's tint and a baked shade are in the vertex colours. Beside each tile with windows a night mask (tile_<t>_lit.png: window glass, a number per window, the light) that samples/shared/city-landmarks.js (lightLandmarks) turns into lit windows that come on with the city's generated buildings; crown lights, beacons, screens and neon glow in their own colour. The drive places them in place of the generated blocks; samples/dev/landmarks.html?city=nyc shows them under its sky.",
+   "snippet": "import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';\nimport { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';\nconst loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);\nconst names = ['tower-wedge-screens', 'tower-deco-slab', 'tower-rod-mast', 'tower-lattice-mast'];\nfor (const [i, n] of names.entries()) {\n  const gltf = await loader.loadAsync(import.meta.env.BASE_URL + 'nyc/landmarks/' + n + '.glb');\n  const near = gltf.scene.getObjectByName(n);           // n + '.mid', n + '.far': the other levels\n  near.position.x = i * 110 - 165;\n  scene.add(near);\n}",
    "preview": {
     "az": 20,
     "el": 10
