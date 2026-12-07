@@ -643,6 +643,12 @@ export class Roadside {
       this.ids[i] = id; this.pos.set([it.x, it.y, it.z], i * 3); this.r2[i] = far(it.p) ** 2; this.s2[i] = RS.lod.shadow[CLASS(it.p)] ** 2; this.gid.push(g);
       it.m = _m.clone();
     });
+    // under a street's deck over a cutting the pieces keep the light the deck leaves them (WallKit.js shadeAt), as the
+    // walls and the floor there do: the median barrier passing under it darkens with them
+    if (this.walls && this.walls.shadeAt) {
+      const c = new THREE.Color();
+      items.forEach((it, i) => { const t = this.walls.shadeAt(it.x, it.z); if (t < 0.995) for (const m of [bm, shade]) m.setColorAt(this.ids[i], c.setScalar(t)); });
+    }
     this.mesh = bm; this.shade = shade; this.material = mat;
     // ---- sign faces: a second BatchedMesh on the atlas
     const signed = [], signOf = [];

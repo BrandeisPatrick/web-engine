@@ -45,7 +45,8 @@ import { TileStreamer } from './TileStreamer.js';
 import { RoadNetwork, createRoadMaterial, RBIT, SolidBuf } from './RoadNetwork.js';
 import { Props } from './Props.js';
 import { Roadside } from './Roadside.js';
-import { Walls, wallSite } from './WallKit.js';
+import { Walls, wallSite, deckCasters } from './WallKit.js';
+import { cutPiers, solidPiers } from './DeckPiers.js';
 import { Terrain, GroundSurface, drapePolygon } from './Terrain.js';
 import { tiles, wallRuns } from './Cutting.js';
 import { loadMapData, prepareMapData, generateProceduralCity, assetBase } from './MapData.js';
@@ -288,6 +289,12 @@ export class MapWorld {
 
     P(0.34, 'Road network');
     this.net.build();
+    if (this.surface.cut) { // piers under the street decks over the cutting (DeckPiers.js): drawn by the wall kit, else as plain concrete
+      this.net.cutPierPlan = cutPiers(this.net, this.surface.cut);
+      this.net.piers.push(...this.net.cutPierPlan.boxes);
+      if (this.net.cut !== 'kit') solidPiers(this.net.solid, this.net.cutPierPlan);
+      else if (this.net.cutDecks) deckCasters(this.net.solid, this.net.cutDecks); // the kit's decks cast their shadow from hidden concrete
+    }
     this._buildFlatAreas();
     for (const m of this.net.meshes(this.mat.road, this.mat.concrete, this.mat.rail)) this.group.add(m);
     for (const b of this.net.piers) this.colliders.add(b[0], b[1], b[2], b[3], b[4], b[5], 5);
