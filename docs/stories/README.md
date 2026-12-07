@@ -9,7 +9,7 @@ the scoreboard is [metric/README.md](../../metric/README.md); the reusable check
 
 | Story | The owner said | What came of it |
 |---|---|---|
-| [The flashing road](01-flashing-road.md) | "the asset is flashing irregularly" | The cause read from the map data under his screenshot (two road surfaces at the same height); a scan counted the same shape in all four cities; a checker, a rule and a test are being built. Being fixed |
+| [The flashing road](01-flashing-road.md) | "the asset is flashing irregularly" | The cause read from the map data under his screenshot (two road surfaces at the same height); a scan counted the same shape in all four cities; an exact checker then found thousands more, and one rule with a test removed them in 91 minutes (attempt 40) |
 | [The real map as a reference](02-the-real-map.md) | "Look at ur map / U can use google map for additional details" | Comparing the game's map with the real roads found three faults in the round's own pipeline; a script did the same for four cities (attempt 27); then "design with logic" became rule 0 of the standard |
 | [A team of subagents](03-a-team-of-subagents.md) | "always use opus for initial modeling and Fable subagents for detailing" | One orchestrator, one worktree per track, briefs written like notes to a peer, review from pictures; 71 agents by the third afternoon |
 | [One GPU, many agents](04-one-gpu-many-agents.md) | "Can we speed things up? Do more parallelization?" | A lock, a deadlock, a hung job, a starved queue and a record 1 ms slow because of Blender runs beside it; the queue and quiet-machine rules that fixed them |

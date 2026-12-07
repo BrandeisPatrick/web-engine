@@ -22,8 +22,10 @@ const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a
  * @param {object} world  MapWorld after load()
  * @param {{ cell?: number, tol?: number, minArea?: number, cells?: boolean }} [o]  cells: also return the lattice's hits (res.cells)
  * @returns {{ visible: object[], shared: object[], area: { visible: number, shared: number } }} places: { x, z (bake
- *   frame), area (m2), dy (largest height difference, m), kind ('ribbon' two ribbons, 'gore', 'park': a car park or
- *   floor under a ribbon) }
+ *   frame), area (m2), dy (largest height difference, m), kind: 'park' a car park (or a cutting's floor) and a road,
+ *   'gore' a gore's chevrons, 'unmarked' a road without markings (service road, driveway, alley) on a marked one, 'side'
+ *   two ribbons away from any junction box, 'edge' two ribbons where one is in a junction box and the other is not
+ *   (its soft edge, a skewed junction), 'freeway' two freeway or ramp ribbons (a merge or an exit)
  */
 export function roadOverlaps(world, o = {}) {
   const { cell, tol, minArea } = { ...OVERLAP, ...o };
@@ -65,7 +67,7 @@ export function roadOverlaps(world, o = {}) {
       for (let k = k0; k <= k1; k++) for (let i = i0; i <= i1; i++) {
         const x = ox + (i + 0.5) * cell, z = oz + (k + 0.5) * cell;
         const w0 = ((Z[1] - Z[2]) * (x - X[2]) + (X[2] - X[1]) * (z - Z[2])) / den, w1 = ((Z[2] - Z[0]) * (x - X[2]) + (X[0] - X[2]) * (z - Z[2])) / den, w2 = 1 - w0 - w1;
-        if (w0 < 1e-6 || w1 < 1e-6 || w2 < 1e-6) continue;
+        if (w0 < 1e-4 || w1 < 1e-4 || w2 < 1e-4) continue; // on an edge (within a mm or so), not inside: two triangles sharing an edge through a cell centre are not on each other
         const c = k * N + i, n = cnt[c];
         if (n >= K) continue;
         const s = w0 * S[0] + w1 * S[1] + w2 * S[2];
@@ -81,13 +83,17 @@ export function roadOverlaps(world, o = {}) {
     }
     for (let c = 0; c < N * N; c++) {
       const n = cnt[c]; if (n < 2) continue;
-      let vis = -1, sh = -1, kind = 'ribbon';
+      let vis = -1, sh = -1, kind = 'side';
       for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) {
         const dy = Math.abs(ys[c * K + a] - ys[c * K + b]);
         if (dy > tol) continue;
         const ta = tri[c * K + a], tb = tri[c * K + b];
         const ma = R2[4 * idx[3 * ta] + 2], mb = R2[4 * idx[3 * tb] + 2], la = R2[4 * idx[3 * ta]], lb = R2[4 * idx[3 * tb]];
-        if (boxv[c * K + a] > 0.02 || boxv[c * K + b] > 0.02) { vis = Math.max(vis, dy); kind = ma > 2.5 || mb > 2.5 ? 'gore' : la < 0.5 || lb < 0.5 ? 'park' : kind; }
+        const ba = boxv[c * K + a], bb = boxv[c * K + b];
+        if (ba > 0.02 || bb > 0.02) {
+          vis = Math.max(vis, dy);
+          kind = ma > 2.5 || mb > 2.5 ? 'gore' : la < 0.5 || lb < 0.5 ? 'park' : (ma < 0.5) !== (mb < 0.5) ? 'unmarked' : ma > 1.5 && mb > 1.5 ? 'freeway' : ba > 0.98 && bb > 0.98 ? 'side' : 'edge';
+        }
         else sh = Math.max(sh, dy);
       }
       const key = (tile.i * N + (c % N) + 5e5) * 1e6 + (tile.k * N + Math.floor(c / N) + 5e5);
@@ -142,7 +148,7 @@ export async function checkMapOverlaps(path, o = {}) {
 
 /** One line of counts, then the largest visible places. */
 export function formatOverlaps(name, r, list = 15) {
-  const by = (l) => Object.entries(l.reduce((a, p) => ((a[p.kind] = (a[p.kind] || 0) + 1), a), {})).map(([k, n]) => `${k} ${n}`).join(', ');
+  const by = (l) => Object.entries(l.reduce((a, p) => ((a[p.kind] = (a[p.kind] || [0, 0])), (a[p.kind][0]++), (a[p.kind][1] += p.area), a), {})).map(([k, [n, m]]) => `${k} ${n}/${Math.round(m)} m2`).join(', ');
   const out = [`${name}: visible ${r.visible.length} places, ${r.area.visible} m2 (${by(r.visible) || 'none'}); shared (plain, same colour) ${r.shared.length} places, ${r.area.shared} m2`];
   for (const p of r.visible.slice(0, list)) out.push(`  ${String(p.area).padStart(7)} m2  dy ${p.dy.toFixed(3)}  ${p.kind.padEnd(6)}  bake (${p.x}, ${p.z})`);
   return out.join('\n');

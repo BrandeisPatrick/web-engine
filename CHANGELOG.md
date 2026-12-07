@@ -1,6 +1,17 @@
 # Changelog
 
 ## Unreleased
+- No two road surfaces lie on each other any more, in any of the four cities: as the roads are built, every spot
+  covered by two surfaces at the same height keeps only the one that owns it and the other is cut away there
+  (standard 1.7, `RoadNetwork.trimUnder`: a marked road over a gore, over an unmarked road, over a car park or a
+  cutting's floor; then the higher class, the wider, the first built). Before, car parks draped under streets,
+  service roads on the street they leave, New York's filler streets across mapped ones and ramp edges on freeways
+  fought for the pixels and flashed as the camera moved. `tools/road-overlaps.mjs` counted 2,433 such places in
+  Atlanta, 2,498 in Chicago, 957 in New York and 1,225 in Miami; now none (`test/road-overlaps.mjs`). What is left
+  of a cut triangle is welded into its outline and triangulated again, so the road mesh grows little (Atlanta 86,300
+  to 96,600 triangles, Chicago 104,400 to 116,400, New York 65,400 to 70,900, Miami 55,000 to 60,400), and the
+  corners no triangle uses any more are dropped. The cut takes about 0.06 to 0.12 s of a city's load and allocates
+  20 to 45 MB (a first version took 0.2 to 0.5 s, 0.7 to 1.7 GB, and left Atlanta at 145,000 triangles).
 - The flashing patch on Atlanta's North Avenue at Piedmont Avenue is gone. The map splits North Avenue east of the
   junction into two one-way carriageways around a 41 m eye whose pavings lay on top of each other and on the junction
   box at the same height, so the two surfaces fought for the pixels. A short split like that (both ends at the same
