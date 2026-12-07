@@ -16,7 +16,7 @@ cd "$(git -C "$T" rev-parse --show-toplevel)" || exit 1
 for f in why what note; do test -s "$NOTES/accept-$N.$f" || { echo "write $NOTES/accept-$N.$f first"; exit 1; }; done
 test -z "$(git status --porcelain)" || { echo "tree not clean"; git status --short | head; exit 1; }
 export WHY="$(cat "$NOTES/accept-$N.why")" WHAT="$(cat "$NOTES/accept-$N.what")" NOTE="$(cat "$NOTES/accept-$N.note")" MODEL
-quiet='"$T/wait-idle.sh" 2 45 || exit 97; "$T/quiet.sh" '
+quiet='QUIET_IDLE=1 "$T/quiet.sh" '
 held() { # held <command string> <log>: the command's exit code, 97 when the GPU never got quiet
   local t c
   for t in $(seq 1 40); do

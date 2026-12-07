@@ -20,7 +20,7 @@ system temp folder. Coordinates are the bake frame: metres from the map's centre
 | Do the landmarks sit on their map records? | `node test/landmarks.mjs` | all PASS | 1 s; no | The landmark track |
 | Is one city's map sound, all gates at once? | `npm run map:check -- <city \| city.json>` | `every judged gate passed`, exit 0 | about 1 min; no (network once) | "When we extend the map, these problems will come over again" |
 | Does our map leave out a real road, narrow it, or build one that is not there? | `node tools/checks/map-vs-osm.mjs <city> [--png=out.png]` | only what is on purpose: Atlanta 486 m cut (its covered side streets and a few ramps), Chicago 323 m, New York and Miami 0 | 30 s first, 1 s cached; no | "Look at your map. You can use Google Maps." |
-| Do two road surfaces fight over the same ground (standard 1.7)? | `node --import ./test/helpers/dom-shim.mjs tools/road-overlaps.mjs <city.json> [--prepare=module:export] [--cut]` | no "visible" place (today: no more than the count recorded per city in `map:check`) | 6 to 11 s; no | "The asset is flashing irregularly." "Is there a way to quickly diagnose where?" |
+| Do two road surfaces fight over the same ground (standard 1.7)? | `node --import ./test/helpers/dom-shim.mjs tools/road-overlaps.mjs <city.json> [--prepare=module:export] [--cut]` | 0 places in every city (Atlanta, Chicago, New York, Miami); `test/road-overlaps.mjs` in `npm test` fails on any | 6 to 11 s; no | "The asset is flashing irregularly." "Is there a way to quickly diagnose where?" |
 | What does our map look like here? | `node tools/checks/draw-map.mjs <city> <out.png> [--box=x0,z0,x1,z1]` | a picture to set beside the real map | 3 s; Chrome to save a PNG (`.svg` needs none) | "Look at your map" |
 | What does this place look like from here? | `node tools/checks/shots.mjs <city> tools/checks/data/<city>-shots.json <prefix>` | the pictures | about 1 min; GPU | Every before/after of the round |
 | How much did a picture change? | `node tools/checks/pictures.mjs diff a.png b.png [change.png]`, `... sheet spec.json` | `changed` near 0 % for "nothing should change" | seconds; Chrome | The test picture that differed between loads |
@@ -42,8 +42,8 @@ system temp folder. Coordinates are the bake frame: metres from the map's centre
 Runs every gate that needs no browser for one map, in order, and prints one report. A city name reads
 `samples/public/<city>/map/city.json`; a path reads any baked map, so a larger or new area is checked before it has a
 game page. The gates are the list `GATES` in `tools/checks/map-check.mjs` (adding a gate is one entry): `standard`,
-`bridges`, `repeated-points` (todo: on branch `fix/atlanta-deck-ends`), `overlaps` (the road-overlap check below,
-held to a recorded count per city until the flicker work lands), `merges`, `roadside`, `real-map` (`--no-osm` skips
+`bridges`, `repeated-points` (todo: on branch `fix/atlanta-deck-ends`), `overlaps` (`test/road-overlaps.mjs` on this map: any place where
+two road surfaces lie on each other fails, the same limit as `npm test`), `merges`, `roadside`, `real-map` (`--no-osm` skips
 it). A gate that is not strict for the city yet
 prints SEEN lines and does not fail; exit 1 means a judged gate failed. The node suites take `--city=<name>` and
 `--map=<city.json>` for this (`test/helpers/cities.mjs`). Sample, Chicago (`--no-osm`):
@@ -57,9 +57,7 @@ prints SEEN lines and does not fail; exit 1 means a judged gate failed. The node
   SEEN  chicago: raised decks with nothing under them                44  East Jackson Drive at 545,467 (62 m, top 1.2 m); ...
   SEEN  chicago: decks under their clear height over what they cross   66  North Wabash Avenue over East Hubbard Street at 251,-845: ...
 
-[pass] overlaps: one surface on each spot of road, standard 1.7 (tools/road-overlaps.mjs on the mesh as built): "visible" places, where two surfaces within 3 cm fight and one draws markings or wear
-  1 check(s) passed
-  NOTE  visible 2482 places, 141761 m2; plain shared asphalt 377; largest: 3341.2 m2 park at 715,-755; 1674.1 m2 ribbon at 62,1681; ...
+OVERLAPS_SAMPLE
 ...
 chicago: every judged gate passed (standard pass, bridges seen, repeated-points todo, overlaps pass, merges pass, roadside pass)
 ```
@@ -89,26 +87,34 @@ off its line, as a test, read `151 m motorway Downtown Connector at 795,636` und
 
 ### `tools/road-overlaps.mjs`: one surface on each spot of road
 
-The road-overlap check ([standard 1.7](WORLD_STANDARD.md#1-roads)). It builds a city's roads as the game does (in
-Node, with the canvas shim) and samples the road mesh every 0.25 m for two surfaces within 3 cm of height, which the
-GPU cannot order: the spot flashes as the camera moves. A place is "visible" when one of the two draws markings or
-wear there, "shared" when both are plain asphalt (the junction box several roads share by design). Each place comes
-with its area and centre in the bake frame. Atlanta needs its own preparation and cutting: `--prepare=` its
-`prepareAtlanta` (module `samples/atlanta-drive/dress.js`, export after a colon) and `--cut`. In `map:check` it is the `overlaps` gate: until the
-flicker work on branch `fix/road-flicker` is finished, each city fails only on more visible places than the count
-recorded in the gate (a new overlap); then every count goes to zero. Its test in `npm test` comes with
-that work. Sample, Chicago:
+The road-overlap check of [standard 1.7](WORLD_STANDARD.md#1-roads). The rule: every spot of paving has one owner. A
+short split round a small island becomes one two-way road (`mergeShortSplits`), ways side by side are narrowed to
+meet edge to edge (`fitSideBySide`), and whatever still lies on another surface is cut out of the lower one as the
+roads are built (`RoadNetwork.trimUnder`). Who keeps the ground: a marked road over a gore, a gore over an unmarked
+road, an unmarked road over a car park or a cutting's floor; between two of one kind the higher class (`RANK`), then
+the wider, then the one built first.
 
-```text
-samples/public/chicago/map/city.json: visible 2482 places, 141760.8 m2 (park 173, ribbon 2306, gore 3); shared (plain, same colour) 377 places, 54031.3 m2
-     3341.2 m2  dy 0.005  park    bake (715, -755.3)
-     1674.1 m2  dy 0.000  ribbon  bake (61.5, 1681)
-```
+The checker builds a city's roads as the game does (in Node, with the canvas shim) and samples the road mesh every
+0.25 m for two surfaces within 3 cm of height, which the GPU cannot order: the spot flashes as the camera moves. A
+place is "visible" when one of the two draws markings or wear there, "shared" when both are plain asphalt (the
+junction box several roads share by design). Each place comes with its area and centre in the bake frame. Atlanta
+needs its own preparation and cutting: `--prepare=` its `prepareAtlanta` (module `samples/atlanta-drive/dress.js`,
+export after a colon) and `--cut`. All four cities read 0 places; `test/road-overlaps.mjs` holds them to it in
+`npm test`, and `map:check`'s `overlaps` gate runs that test on one map (any `city.json`), so both judge by the same
+limit. Sample, Chicago:
 
-The quick scan from centre lines that counted the shapes behind the flashing road the same evening (the table and
-the four-city map in the build story: short one-way splits round an island, roads side by side closer than they are
-wide) was moved here too and then dropped once this checker existed: it answered the same question less exactly.
-It is in the history of `tools/checks/` on this branch.
+OVERLAPS_TOOL_SAMPLE
+
+**When `map:check` reports an overlap.** Each line gives the area, the kind (`ribbon`, `gore`, `park`) and the place
+in the bake frame. Draw the place (`tools/checks/draw-map.mjs <city> out.png --box=...` round it) and find the two
+ways. Most are a case the rule does not cover yet: two ways the bake kept that are one road on the ground (drop or
+merge one in the city's `map-edits.json` or its prepare step, [MAP_GUIDE step 4](MAP_GUIDE.md)), or a new kind of
+surface that `trimUnder` does not rank. Fix it by the rule's order, never with a depth offset, and run the gate again;
+take the picture with `shots.mjs` from a driver's height to see that the spot no longer flashes.
+
+There was a quicker scan from centre lines (short splits, roads side by side closer than they are wide). It was
+moved here first and then dropped once this checker existed: it answered the same question less exactly. It stays in
+this branch's history.
 
 ### `tools/checks/draw-map.mjs`: our map, drawn
 
@@ -164,16 +170,22 @@ Several agents shared one Mac mini (M4, 16 GB shared with the GPU) for this roun
 other down and make every measurement wrong, and a hung browser can hold the machine for an hour. The rules, and the
 scripts in `tools/team/` that carry them (each says in its header which lost hours taught it):
 
-- **One GPU job at a time: take a ticket.** `tools/team/gpu-run.sh <command>` waits its turn (first come, first
-  served), runs the command and frees the GPU. A job over `GPU_LIMIT` seconds (default 1500) is stopped with its
-  whole process tree (exit 124). Every browser check, bench and Blender render goes through it. Start it as a
-  background command and wait for it to end; do not poll other processes or kill what is not yours. The checks'
-  levels take the wrapper: `node test/check.mjs full --gpu=tools/team/gpu-run.sh --keep-going` gives each browser step
-  its own ticket (others get a turn between steps) and runs every step even after a failure.
-- **Nothing heavy while someone measures.** A recorded measurement runs inside its ticket under
-  `tools/team/quiet.sh <command>`, which waits for running Blender and test-suite processes to end and holds new ones
-  back. Start every `npm test` and Blender run with `tools/team/cpu-run.sh <command>`, which waits while a quiet lock
-  is held.
+- **Two GPU lanes: take a ticket.** `tools/team/gpu-share.sh <command>` is the lane for everything that needs the
+  GPU but not a quiet machine: pictures, scripted drives, page checks, browser runs of a checker. It runs two jobs at
+  a time, first come first served, and stops a job after `GPU_LIMIT` seconds (default 600, exit 124).
+  `tools/team/gpu-run.sh <command>` is the main queue, one job at a time (limit 1500 s), kept for jobs that measure
+  time: `npm run perf`, a `perf-ab.mjs` run, played-frame timings. A measurement never goes in the second lane. A
+  shared lane came when the main queue stood 24 jobs deep with two-hour waits, most of them pictures that could share
+  the GPU. A job that mixes the two is split. A drive that fails in the second lane only because it ran out of time is
+  run once more before it is believed. Start a job as a background command and wait for it to end; do not poll other
+  processes or kill what is not yours. The checks' levels take a wrapper: `node test/check.mjs full
+  --gpu=tools/team/gpu-run.sh --keep-going` gives each browser step its own ticket in the main queue (the full level
+  measures time: played frame, perf) and runs every step even after a failure.
+- **Nothing else while someone measures.** A measurement runs inside its `gpu-run.sh` ticket under
+  `tools/team/quiet.sh <command>`. It takes the quiet lock: no new second-lane job starts, and it waits for the
+  running second-lane jobs, Blender runs and test suites to end. `QUIET_IDLE=1` also waits until the owner is not
+  using the GPU (`wait-idle.sh`, exit 97 if he is). Start every `npm test` and Blender run with
+  `tools/team/cpu-run.sh <command>`, which waits while a quiet lock is held.
 - **Not while the owner plays.** `tools/team/wait-idle.sh [samples] [max seconds]` waits until the GPU's own load
   reads under 15 % (macOS), so a recorded number is not taken while the owner drives the local copy.
 - **The merger alone accepts.** `tools/team/accept.sh <attempt> <model> <subject> <notes-dir>` is the run after a

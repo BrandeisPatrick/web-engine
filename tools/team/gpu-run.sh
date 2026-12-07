@@ -1,6 +1,6 @@
 #!/bin/bash
-# gpu-run.sh <command...>: one GPU job at a time on the whole machine, first come first served. Every browser run,
-# bench, Blender render and drive goes through it when several agents share one machine (docs/CHECKS.md, "Working as
+# gpu-run.sh <command...>: one GPU job at a time on the whole machine, first come first served: the main queue, for
+# jobs that measure time (npm run perf, an A/B, played-frame), each wrapped in quiet.sh; pictures and drives go to gpu-share.sh (docs/CHECKS.md, "Working as
 # a team on one machine").
 # A job that runs longer than GPU_LIMIT seconds (default 1500, 25 min) is stopped with its whole process tree, so a
 # hung browser run cannot hold the queue (one did for an hour). Exit code 124 means the limit was hit. If this script
