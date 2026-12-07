@@ -40,7 +40,7 @@ import { makeAsphaltTexture, makePavingTexture, makeGroundTexture, makeGrassText
 import { ColliderGrid, polygonToBoxes, Raster } from '../physics/spatial.js';
 import { PhysicsWorld } from '../physics/PhysicsWorld.js';
 import { makeFacadeTextures, loadPbrTextures, PBR } from './FacadeTextures.js';
-import { BuildingBuilder, TileBuildingBuilder, createFacadeMaterials, releaseTileBuffers } from './Buildings.js';
+import { BuildingBuilder, TileBuildingBuilder, BuildingHeights, createFacadeMaterials, releaseTileBuffers } from './Buildings.js';
 import { TileStreamer } from './TileStreamer.js';
 import { RoadNetwork, createRoadMaterial, RBIT, SolidBuf } from './RoadNetwork.js';
 import { Props } from './Props.js';
@@ -523,7 +523,7 @@ export class MapWorld {
     const water = createWaterMaterial({ normalMap: T.water, noiseMap: null, refraction });
     const pond = createWaterMaterial({ normalMap: T.water, noiseMap: null, pond: true, refraction });
     const G = (T.pbr && T.pbr.ground) || {};
-    const fac = createFacadeMaterials(T.facade, T.pbr);
+    const fac = createFacadeMaterials(T.facade, T.pbr, { massing: !!((this.opts.buildings || {}).style || {}).massing });
     const R = this.opts.roads || {};
     this.mat = {
       ground, water, pond,
@@ -833,6 +833,8 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
     }
     this.buildingCount = n - (this.fillerCount || 0);
     this.buildingSkipped = skipped;
+    // style.massing: the buildings' tops for the party walls and the sky occlusion (every footprint is known now)
+    if (bopts.style && bopts.style.massing === true) bopts.heights = new BuildingHeights(fps);
     this.buildingSamples = [];
     // ---- the streamer: building tiles (level 1: shells + far-LOD shells) and, per detail cell of a district tile, a
     // child tile with the near-LOD detail (real openings + window units) that attaches to its parent's THREE.LOD

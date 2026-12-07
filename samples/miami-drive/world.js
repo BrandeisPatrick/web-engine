@@ -105,7 +105,9 @@ export function miamiWorldOptions({ q, plugins, camera }) {
     pbrSize: q.textures.maxSize >= 2048 ? 1024 : 512,
     // Ocean Drive between 8th and 9th Street, northbound (bake frame: x east, z south), the deco district
     spawn: { at: { x: 550.4, z: -9.6, heading: -0.1948, name: 'Ocean Drive' } },
-    buildings: { style: { oldProb: () => 0, victorianProb: () => 0, namedRe: /^$/ } },
+    // massing off: the district's buildings are buildings.js's (their own crowns, lobbies and roof plant); the engine's
+    // massing cost +0.2 ms on the chase pose, which is over its budget already
+    buildings: { style: { oldProb: () => 0, victorianProb: () => 0, namedRe: /^$/, massing: false } },
     props: {
       seed: 305,
       streets: {

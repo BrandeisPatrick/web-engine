@@ -1,6 +1,41 @@
 # Changelog
 
 ## Unreleased
+- Buildings read as buildings from the driver's seat (Buildings.js `style.massing`, opt-in; the city kit turns it on
+  for the desktop tier, phones keep the old geometry; New York and Miami, which dress their own buildings, say
+  `massing: false`: it cost them 0.2 ms a bench pose, on pages already at the edge of their frame budget). Measured first: the near detail already
+  follows the car (every Atlanta building within 150 m of the Connector, Peachtree Street or the Old Fourth Ward is in
+  a detail cell showing its near level), so what read as boxes was the massing, the tops and the light: one prism per
+  footprint with a 0.7-1.6 m parapet whose window texture ran through it and an 8 cm coping, no ground floor on a
+  building without shops, every floor of a glass tower alike, every shaded face lit the same, and the opaque band at
+  the top of a glass tower never built (its line sat inside the `!curtain` branch). Now, in the merged base chunks (no
+  new draw call): a glass tower 30 m and up ends in a louvred crown band (its top floor and the parapet), from 60 m a
+  crown screen 3-9 m high that hides the plant, its plant room is louvred too, and it stands on a recessed lobby
+  (glass 1.8 m in, stone columns at the face, a soffit); towers get corner piers; parapets are a plain attic band
+  under a coping that grows with them (to 0.4 m out and 0.6 m deep); every other building gets a stone base course
+  and, without shop fronts, glass doors under a canopy on its longest street wall. In the shader
+  (`createFacadeMaterials(tex, pbr, { massing })`, the `FACADE_MASSING` define): a louvred mechanical floor every 12-24 floors up
+  a glass tower (band-limited, its mean at a distance), and the street-canyon light: the lowest 16 m of every wall
+  get less sky light and a warm bounce from the street.
+- Buildings, second pass (same `style.massing`): depth on every floor near the car, as geometry. A building's facade
+  type (`facadeType`) picks its relief: glass with full-height fins, glass with sunshades at each floor line, ribbon
+  windows between spandrel bands, a concrete egg-crate grid, precast piers and ledges, brick piers, a residential
+  tower's balconies on every floor, floor bands, steel columns; one box per bay or floor line, 0.3-1.5 m deep, on street
+  fronts and towers, appended to each detail cell's near walls mesh (`RelBuf`, the `FACADE_RELIEF` define; no new
+  draw call, and the shadow passes draw only the walls part, so relief casts no shadow), folding each box into its
+  wall in the vertex shader before it is thinner than a pixel and a half. Buildings named parking, deck or garage are open decks near the
+  car (slab bands at each floor, a dark inside, parked cars; in the relief buffer, so only their roof casts a shadow). Houses get a gable or hip roof, a chimney, a
+  foundation course and a porch (deck, steps, posts, roof, door). Roofs over 15 m carry a metal plant screen (opaque), a stair
+  bulkhead and cooling towers, each placed by name (`rooftopPiece`, `opts.roofKit`) so a Blender kit can replace it.
+  Light and age: the 16 m canyon darkening is replaced by sky occlusion baked per wall end from the neighbours'
+  heights and distances (`BuildingHeights`, a 2 m raster of every top; no per-frame cost), and rain streaks run under
+  sills and ledges; the sky term dims only diffuse light, by at most 30 % and in the lowest 10 m, never glass or upper floors. Entrances
+  now also go on shop buildings of three floors and up, and with the base course and a tower's base band they are near
+  level relief; towers 40 m and up get corner piers; the attic band is on street walls only. Room found first: a wall
+  hidden by a neighbour as tall (a party wall) is not built. A cell draws relief only where it draws near walls,
+  windows or a deck anyway. Cost against 647ec15 at the Atlanta and Chicago bench poses (1920x1080): at most +32k
+  triangles (Chicago el), +0.1 to +0.3 ms, at most +4 draw calls (Chicago lake); New York and Miami keep `massing:
+  false` and are unchanged.
 - Bridge rules are a stage a city opts into (`roads.bridgeRules`, implied by `roads.cut`): Atlanta builds its bridges
   by the full standard; New York, Chicago and Miami keep their mapped decks at their layer heights (as at the four-city
   round) until their own pass, so the Lincoln Tunnel Expressway stays under West 38th and 39th Street.
