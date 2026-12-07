@@ -445,7 +445,7 @@ export class RoadNetwork {
       if (!r || !Array.isArray(r.p) || r.p.length < 2 || this.indoor.has(r)) continue;
       const src = r;
       if (ground.has(r)) r = { ...r, b: 0, ly: 0 };
-      else if (raise.has(r)) r = { ...r, b: 1, ly: 0.5, g: null }; // its map ends (g) were the old bridge's
+      else if (raise.has(r)) r = { ...r, b: 1, ly: this.cut ? r.ly || 1 : 0.5, g: null }; // its map ends (g) were the old bridge's; with cuttings the map's own viaduct, carried on
       const pts = r.p.filter((p) => p && isFinite(p[0]) && isFinite(p[1]));
       if (pts.length < 2) continue;
       // drop zero-length steps
@@ -1387,8 +1387,8 @@ export class RoadNetwork {
         for (let i = 0; i + 1 < R.pts.length; i++) H.add({ ax: R.pts[i][0], az: R.pts[i][1], bx: R.pts[i + 1][0], bz: R.pts[i + 1][1], hw: R.st.hw + 2, r: R.src });
       }
       for (const R of F) if (R.st.link) for (const p of [R.pts[0], R.pts[R.pts.length - 1]]) H.forEachNear(p[0], p[1], 0, (sg, t, lat) => { if (Math.abs(lat) <= sg.hw) link(R.src, sg.r); });
-      const grow = (seeds) => { // the raised network: freeway ways within BRIDGE.raiseReach along it of a seed, and their ramps
-        const d = new Map(), heap = [...seeds].filter((r) => !wet(r)).map((r) => [0, r]);
+      const grow = (seeds, keep = new Set()) => { // the raised network: freeway ways within BRIDGE.raiseReach along it of a seed, and their ramps (not those in keep)
+        const d = new Map(), heap = [...seeds].filter((r) => !wet(r) && !keep.has(r)).map((r) => [0, r]);
         while (heap.length) {
           heap.sort((a, b) => b[0] - a[0]);
           const [dr, r] = heap.pop();
@@ -1396,9 +1396,12 @@ export class RoadNetwork {
           d.set(r, dr); raise.add(r);
           const len = r.p.reduce((L, p, i) => L + (i ? Math.hypot(p[0] - r.p[i - 1][0], p[1] - r.p[i - 1][1]) : 0), 0);
           // a ramp of a raised way is raised with it (a ramp on the ground would pin the deck at its gore)
-          for (const q of adj.get(r) || []) if (!d.has(q) && (dr + len <= BRIDGE.raiseReach || /_link$/.test(q.c))) heap.push([dr + len, q]);
+          for (const q of adj.get(r) || []) if (!d.has(q) && !keep.has(q) && (dr + len <= BRIDGE.raiseReach || /_link$/.test(q.c))) heap.push([dr + len, q]);
         }
       };
+      // a city with cuttings: the main line's own bridges ride their viaduct, raised with the freeway around them so
+      // they come down at the grade, short of every way a street's deck crosses (that one goes down into the cutting)
+      if (this.cut) grow(F.filter((R) => R.src.b && !R.st.link).map((R) => R.src), new Set(this.cutReq.map((q) => q.w)));
       for (let round = 0; round < 3; round++) {
         const seeds = [];
         for (const c of S) {
