@@ -18,7 +18,7 @@
 //     deck that crosses it, or rides a deck the swap raised; the ground is not open over a lowered freeway (its floor
 //     at the freeway's height), or a pier stands in a carriageway,
 //   - a ramp a car drives on is steeper than CUT.rampGrade, or any road than BRIDGE.hardGrade, over 5 m (the deck, the
-//     ground or a cutting's floor; judged in GRADE_CITIES, printed for the others).
+//     ground or a cutting's floor; judged in RULE_CITIES, printed for the others).
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { MapWorld, RBIT } from '@vibe/engine/world';
@@ -26,7 +26,8 @@ import { BRIDGE, CUT } from '../src/world/standard.js';
 import { prepareAtlanta, ATL_ROADS } from '../samples/atlanta-drive/dress.js';
 
 let failures = 0;
-const check = (name, n, detail = '') => { if (n) failures++; console.error(`${n ? 'FAIL' : 'PASS'}  ${name.padEnd(58)} ${String(n).padStart(4)}${detail ? `  ${detail}` : ''}`); };
+let judged = true; // a city on the full bridge rules (RULE_CITIES); the others' findings are printed (SEEN), not failed
+const check = (name, n, detail = '') => { if (n && judged) failures++; console.error(`${n ? (judged ? 'FAIL' : 'SEEN') : 'PASS'}  ${name.padEnd(58)} ${String(n).padStart(4)}${detail ? `  ${detail}` : ''}`); };
 const key = (p) => `${Math.round(p[0] * 10)},${Math.round(p[1] * 10)}`;
 const cross = (a, b, c, d) => { // t along a-b where it crosses c-d, or -1
   const rx = b[0] - a[0], rz = b[1] - a[1], sx = d[0] - c[0], sz = d[1] - c[1], den = rx * sz - rz * sx;
@@ -37,11 +38,12 @@ const cross = (a, b, c, d) => { // t along a-b where it crosses c-d, or -1
 const inside = ([x, z], r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const a = r[i], b = r[j]; if ((a[1] > z) !== (b[1] > z) && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
 const segDist = (x, z, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z); };
 const CITIES = { atlanta: prepareAtlanta, nyc: null, chicago: null, miami: null };
-const GRADE_CITIES = new Set(['atlanta']); // the others' steep decks are a later stage: printed, not judged
+const RULE_CITIES = new Set(['atlanta']); // on the full bridge rules (roads.cut / bridgeRules); the others keep their mapped decks until their own pass: printed, not judged
 for (const k of ['info', 'log']) console[k] = () => {};
 const out = console.error;
 
 for (const [city, prep] of Object.entries(CITIES)) {
+  judged = RULE_CITIES.has(city);
   let map = JSON.parse(fs.readFileSync(new URL(`../samples/public/${city}/map/city.json`, import.meta.url), 'utf8'));
   if (prep) map = prep(map) || map;
   const world = new MapWorld({ scene: new THREE.Scene(), renderer: null, terrain: false, data: { map, farlandUrl: false }, traffic: false, streaming: false, physics: false, roads: city === 'atlanta' ? { cut: ATL_ROADS.cut } : undefined });
@@ -156,7 +158,7 @@ for (const [city, prep] of Object.entries(CITIES)) {
     net.segHash.forEachNear(x, z, r, (sg, t, lat) => { if (Math.abs(lat) < sg.hw + r - 0.05 && !sg.zone) bad.pier.push(`${sg.road.r.n || sg.road.st.cls} at ${at([x, z])}`); });
   }
   // the grade a car drives: every road's surface (a deck's heights, a ground road's, in a cutting its floor), over 5 m
-  // steps; a ramp no steeper than CUT.rampGrade, nothing steeper than BRIDGE.hardGrade (judged where GRADE_CITIES says)
+  // steps; a ramp no steeper than CUT.rampGrade, nothing steeper than BRIDGE.hardGrade (judged where RULE_CITIES says)
   const grades = [];
   for (const R of net.roads) {
     if (R.st.minor || R.filler) continue;
@@ -169,7 +171,7 @@ for (const [city, prep] of Object.entries(CITIES)) {
     }
     if (worst > (R.st.link ? CUT.rampGrade : BRIDGE.hardGrade) + 0.005) grades.push(`${R.r.n || R.st.cls}${R.bridge ? ' (deck)' : ''} at ${at(P[wi])} ${(worst * 100).toFixed(0)} %`);
   }
-  if (GRADE_CITIES.has(city)) bad.grade = grades;
+  if (RULE_CITIES.has(city)) bad.grade = grades;
   else out(`      ${city}: ${grades.length} roads steeper than a ramp's ${CUT.rampGrade * 100} % or ${BRIDGE.hardGrade * 100} % (not judged yet): ${grades.slice(0, 8).join('; ')}`);
   const show = (l) => (l.length ? l.slice(0, 4).join('; ') + (l.length > 4 ? ` (+${l.length - 4})` : '') : '');
   out(`${city}: ${B.length} decks`);
@@ -183,7 +185,7 @@ for (const [city, prep] of Object.entries(CITIES)) {
   check(`${city}: freeways not under a street's deck that crosses them`, bad.over.length, show(bad.over));
   check(`${city}: lowered freeway with no open cutting over it`, bad.shut.length, show(bad.shut));
   check(`${city}: piers standing in a carriageway`, bad.pier.length, show(bad.pier));
-  if (GRADE_CITIES.has(city)) check(`${city}: ramps steeper than ${CUT.rampGrade * 100} %, roads than ${BRIDGE.hardGrade * 100} %`, bad.grade.length, show(bad.grade));
+  if (RULE_CITIES.has(city)) check(`${city}: ramps steeper than ${CUT.rampGrade * 100} %, roads than ${BRIDGE.hardGrade * 100} %`, bad.grade.length, show(bad.grade));
   out(`      ${city}: ${steep.length} decks steeper than ${BRIDGE.grade * 100} % (over ${BRIDGE.maxGrade * 100} %: with the reason): ${steep.join('; ')}`);
 }
 console.error(failures ? `\n${failures} bridge check(s) FAILED` : '\nAll bridge checks passed.');

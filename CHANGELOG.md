@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- Bridge rules are a stage a city opts into (`roads.bridgeRules`, implied by `roads.cut`): Atlanta builds its bridges
+  by the full standard; New York, Chicago and Miami keep their mapped decks at their layer heights (as at the four-city
+  round) until their own pass, so the Lincoln Tunnel Expressway stays under West 38th and 39th Street.
+  `test/world-bridges.mjs` judges the cities on the rules and prints the others.
 - Atlanta's designed map (world standard rule 0): the Downtown Connector's interchanges as a level designer would
   build them, written as an edit list in `samples/atlanta-drive/map-edits.json` (each edit: what the map says, what
   the game builds, why, and its steps on the map's ways) and applied to the baked `city.json` by
