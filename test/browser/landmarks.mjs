@@ -1,9 +1,9 @@
 // Pictures of Atlanta's landmark models in the engine (samples/dev/landmarks.html), 1920 x 1080, to judge them by:
 // each landmark from the street at its foot and from 500 m, on its sunlit and its shaded side, its top through a long
 // lens (the stadium: its east window), and the six together from 2 km, at the levels of detail those distances get.
-// Run through the machine's GPU lock: node test/browser/landmarks.mjs [--out=dir] [--only=text] [--lod=near|mid|far]
-//   --only: views whose name contains the text (tower-spire, -foot, all, ...); --flicker: also print, per view, how
-//   much two pictures 8 frames apart differ (TAA jittering as in play): a rough count of shimmering pixels
+// Run through the machine's GPU lock: node test/browser/landmarks.mjs [--out=dir] [--only=a,b] [--lod=near|mid|far]
+//   --only: views whose name contains one of the texts (tower-spire, -foot, all, ...); --flicker: also print, per
+//   view, how much two pictures 8 frames apart differ (TAA jittering as in play): a rough count of shimmering pixels
 import fs from 'node:fs';
 import path from 'node:path';
 import { startVite, launchChrome, watchErrors, repoRoot, parseArgs } from './playwright.config.mjs';
@@ -19,7 +19,7 @@ try {
   const errors = watchErrors(page);
   await page.goto(`${vite.base}/dev/landmarks.html?shot=1&w=1920&h=1080${args.boxes ? `&boxes=${args.boxes}` : ''}`, { timeout: 90000 });
   await page.waitForFunction(() => window.__lm && window.__lm.ready, null, { timeout: 90000 }).catch(() => { throw new Error(`not ready (${errors.join('; ')})`); });
-  const views = (await page.evaluate(() => window.__lm.views)).filter((v) => !args.only || v.includes(args.only));
+  const views = (await page.evaluate(() => window.__lm.views)).filter((v) => !args.only || args.only.split(',').some((t) => v.includes(t)));
   for (const view of views) {
     const info = await page.evaluate(([v, lod]) => window.__lm.set({ view: v, lod }, 48), [view, args.lod || 'auto']);
     const file = `${view}${args.lod ? `.${args.lod}` : ''}.png`;

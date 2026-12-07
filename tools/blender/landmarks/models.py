@@ -226,6 +226,9 @@ def tower_stepped(lod):
                 continue
             ya = max(y0, cover(ring, e, -0.05, False, h0) * k or SKIRT)      # a lower part stands in front of it up to here
             line = [e[0], e[1]]
+            if near and ya < BASE - 3 and cover(ring, e, 0.5, False, h0) * k < BASE - 3:      # seen in a slot at the ground: stone
+                m.wall(line, ya, BASE, S, closed=False)
+                ya = BASE
             if ya < y1 - 0.5:
                 m.pier_wall(line, ya, y1, G, PITCH, 0.5 if near and e[2] >= 6.5 else 0.0, closed=False)
             if crown:
@@ -382,6 +385,10 @@ def tower_twin(lod):
                     p, q = ((a[0] + o[0] * 0.1, a[1] + o[1] * 0.1), (c[0] + o[0] * 0.1, c[1] + o[1] * 0.1))
                     f = lambda t: (p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t)
                     m.wall([f(0.5 - 8 / L), f(0.5 + 8 / L)], SKIRT, 19.0, 'GlassDark', closed=False)
+            elif L > 5:                            # its other walls: four floors of windows over a stone foot
+                m.wall([a, c], SKIRT, 11.85, S, closed=False)
+                bay_face(m, a, c, 11.85, 27.65, G, GL, S, PITCH, 0.0)
+                m.wall([a, c], 27.65, ATR, S, closed=False)
             else:
                 m.wall([a, c], SKIRT, ATR, S, closed=False)
         m.cap(r, ATR, 'Roof')

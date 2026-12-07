@@ -51,8 +51,8 @@ MATS = {
     # its crowns from far away: a bay of the piers tile for each column, one "floor" the height of the colonnade
     'GraniteRoseCrown': dict(tile='piers', tu=9.36, tv=40.6, color=(0.66, 0.47, 0.40)),
     # the round hotel: 1.3 m panes, 3.02 m floors, mirror glass with a slight bronze tint
-    'GlassBronze':     dict(tile='mirror', tu=5.2, tv=12.08, color=(0.62, 0.50, 0.38)),
-    'GlassBronzeDeep': dict(tile='mirror', tu=5.2, tv=12.08, color=(0.36, 0.28, 0.21)),
+    'GlassBronze':     dict(tile='mirror', tu=5.2, tv=12.08, color=(0.58, 0.34, 0.17)),
+    'GlassBronzeDeep': dict(tile='mirror', tu=5.2, tv=12.08, color=(0.34, 0.20, 0.10)),
     'Concrete':        dict(tile='ribbed', tu=3.0, tv=7.0, color=(0.58, 0.56, 0.52)),
     # the capitol: 4.5 m bays, 5 m floors
     'Limestone':      dict(tile='limestone', tu=9.0, tv=10.0, color=(0.68, 0.64, 0.56)),
@@ -60,7 +60,7 @@ MATS = {
     'LimestoneDrum':  dict(tile='limestone', tu=7.85, tv=20.0, color=(0.68, 0.64, 0.56)),   # the drum's 16 windows, 10 m
     'Gold':           dict(tile='gold', tu=3.0, tv=3.0, color=(1.00, 0.72, 0.30)),
     # the stadium
-    'PanelMetal':     dict(tile='panel', tu=9.0, tv=9.0, color=(0.74, 0.75, 0.77)),
+    'PanelMetal':     dict(tile='panel', tu=9.0, tv=9.0, color=(0.64, 0.65, 0.67)),
     'Etfe':           dict(tile='cushion', tu=14.0, tv=14.0, color=(0.84, 0.86, 0.88)),
     # glass
     'GlassDark':      dict(tile='curtain', tu=4.0, tv=12.0, color=(0.42, 0.47, 0.52)),    # lobbies: tall panes

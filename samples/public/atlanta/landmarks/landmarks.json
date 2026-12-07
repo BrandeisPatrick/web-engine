@@ -108,11 +108,11 @@
    },
    "footprint_radius": 41.3,
    "triangles": {
-    "near": 5794,
+    "near": 5954,
     "mid": 954,
     "far": 208
    },
-   "bytes": 150536
+   "bytes": 154732
   },
   "tower-twin": {
    "file": "tower-twin.glb",
@@ -133,11 +133,11 @@
    },
    "footprint_radius": 67.4,
    "triangles": {
-    "near": 4636,
-    "mid": 658,
+    "near": 4684,
+    "mid": 706,
     "far": 180
    },
-   "bytes": 104232
+   "bytes": 106232
   },
   "tower-cylinder": {
    "file": "tower-cylinder.glb",
@@ -162,7 +162,7 @@
     "mid": 792,
     "far": 234
    },
-   "bytes": 84644
+   "bytes": 84568
   },
   "capitol": {
    "file": "capitol.glb",

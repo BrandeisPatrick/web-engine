@@ -88,18 +88,18 @@ const boxes = q.get('boxes') || 'near';
 if (boxes !== 'none') {
   const city = await fetch(`${ATL}map/city.json`).then((r) => r.json());
   const mine = new Set(marks.map((m) => m.replaces));
-  // near: within 240 m of a landmark and not within 70 m of a line from one of its cameras to it
+  // near: within 240 m of a landmark and no part of it within 45 m of a line from one of its cameras to it
   const lines = Object.values(VIEWS).filter((v) => v.of).map((v) => [v.eye[0], v.eye[2], v.of.x - v.eye[0], v.of.z - v.eye[2]]);
-  const inWay = (x, z) => lines.some(([ax, az, dx, dz]) => {
+  const inWay = (x, z, r) => lines.some(([ax, az, dx, dz]) => {
     const t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
-    return Math.hypot(x - ax - t * dx, z - az - t * dz) < 70;
+    return Math.hypot(x - ax - t * dx, z - az - t * dz) < 45 + r;
   });
-  const clear = (x, z) => marks.some((m) => Math.hypot(x - m.x, z - m.z) < 240) && !inWay(x, z);
+  const clear = (x, z, r) => marks.some((m) => Math.hypot(x - m.x, z - m.z) < 240) && !inWay(x, z, r);
   const geos = [];
   for (const b of city.buildings) {
     if (mine.has(b.n) || !b.p || b.p.length < 3) continue;
     const cx = b.p.reduce((s, p) => s + p[0], 0) / b.p.length, cz = b.p.reduce((s, p) => s + p[1], 0) / b.p.length;
-    if (boxes === 'near' && !clear(cx, cz)) continue;
+    if (boxes === 'near' && !clear(cx, cz, Math.max(...b.p.map((p) => Math.hypot(p[0] - cx, p[1] - cz))))) continue;
     const y0 = b.mh || 0, g = new THREE.ExtrudeGeometry(new THREE.Shape(b.p.map((p) => new THREE.Vector2(p[0], -p[1]))), { depth: b.h - y0, bevelEnabled: false });
     geos.push(g.rotateX(-Math.PI / 2).translate(0, y0, 0));
   }
