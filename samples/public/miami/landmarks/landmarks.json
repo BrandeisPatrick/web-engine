@@ -52,11 +52,11 @@
    },
    "footprint_radius": 34.7,
    "triangles": {
-    "near": 5037,
+    "near": 5241,
     "mid": 603,
     "far": 293
    },
-   "bytes": 80396
+   "bytes": 83052
   },
   "tower-oval-glass": {
    "file": "tower-oval-glass.glb",
@@ -77,11 +77,11 @@
    },
    "footprint_radius": 31.1,
    "triangles": {
-    "near": 5067,
+    "near": 5217,
     "mid": 484,
     "far": 284
    },
-   "bytes": 75800
+   "bytes": 77792
   },
   "tower-curved-glass": {
    "file": "tower-curved-glass.glb",
@@ -102,11 +102,11 @@
    },
    "footprint_radius": 40.7,
    "triangles": {
-    "near": 2077,
+    "near": 2217,
     "mid": 201,
     "far": 133
    },
-   "bytes": 38896
+   "bytes": 40604
   },
   "slab-trio": {
    "file": "slab-trio.glb",
@@ -127,11 +127,11 @@
    },
    "footprint_radius": 147.0,
    "triangles": {
-    "near": 5463,
+    "near": 5597,
     "mid": 989,
     "far": 275
    },
-   "bytes": 94004
+   "bytes": 95564
   },
   "tower-deco-hall": {
    "file": "tower-deco-hall.glb",
@@ -181,7 +181,7 @@
     "mid": 322,
     "far": 178
    },
-   "bytes": 33636
+   "bytes": 33632
   }
  },
  "night": {

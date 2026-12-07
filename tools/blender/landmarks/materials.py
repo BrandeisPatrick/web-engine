@@ -129,7 +129,7 @@ MATS = {
     'TrimWhite':      dict(color=(0.90, 0.89, 0.86), cell=(1, 0), tu=4.0, tv=4.0),
     'TrimSand':       dict(color=(0.87, 0.73, 0.60), cell=(1, 0), tu=4.0, tv=4.0),
     'GlowDeck':       dict(color=(0.30, 0.36, 0.42), cell=(1, 1), tu=4.0, tv=4.0),      # a parking deck's strip lights
-    'LobbyWarm':      dict(color=(0.55, 0.47, 0.33), cell=(1, 1), tu=4.0, tv=4.0),      # the glass of a lit lobby
+    'LobbyWarm':      dict(color=(0.38, 0.24, 0.11), cell=(1, 1), tu=4.0, tv=4.0),      # the glass of a lit lobby
     # Chicago's detail pass. On the ribbed tile (twelve ribs a tile across, a joint every half tile up): louvres
     # (slats 0.35 m apart; the bundled tower lays the tile on its side with its own uvs, chicago.py louvres), the
     # setback tower's plant screens (blades 0.5 m apart), standing seams 1.2 m apart, balusters 0.3 m apart under a

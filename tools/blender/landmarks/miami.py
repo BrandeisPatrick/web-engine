@@ -176,12 +176,22 @@ def floors(m, ring, kinds, y0, n, floor, lod, mat, trim, glaze='GlazeAqua', dept
 
 
 def lobby(m, ring, y, lod, trim, skip=()):
-    """A tower's foot up to y: lit glass under a lintel; the near level sets the glass back between piers (the mid
-    level's is as much darker as they hide), the far level has none (floors)."""
+    """A tower's foot up to y: lit glass under a lintel; the near level sets the glass back between piers, in a
+    steel frame (the mid level's is as much darker as they hide), the far level has none (floors)."""
     if lod == 'near':
         m.arcade(ring, SKIRT, y - 1.0, y, trim, 'LobbyWarm', 5.0, 0.8, 1.2, skip=skip)
+        for i, e in enumerate(edges(ring)):                                 # the frame: a transom, a mullion every 1.5 m
+            if i in skip or e[2] < 2.5:
+                continue
+            bays = max(1, round(e[2] / 5.0))
+            quad(m, e, 0.8, e[2] - 0.8, 2.7, 2.85, 'Steel', d=1.1)
+            for k in range(bays):
+                a, b = max(k * e[2] / bays + 0.4, 0.8), min((k + 1) * e[2] / bays - 0.4, e[2] - 0.8)
+                panes = round((b - a) / 1.5)
+                for j in range(1, panes):
+                    quad(m, e, a + (b - a) * j / panes - 0.05, a + (b - a) * j / panes + 0.05, SKIRT, y - 1.0, 'Steel', d=1.1)
     elif lod == 'mid':
-        with m.shaded(RECESS * 0.85):
+        with m.shaded(RECESS * 0.7):
             m.wall(ring, SKIRT, y - 1.0, 'LobbyWarm', mats=[None if i in skip else 'LobbyWarm' for i in range(len(ring))])
         m.wall(ring, y - 1.0, y, trim, mats=[None if i in skip else trim for i in range(len(ring))])
 
@@ -307,7 +317,7 @@ def tower_tiered_crown(lod):
         m.ledge(ring, TOP - 0.7, TOP + 0.5, 0.5, sand, over=False)
         m.arcade(t1, TOP, Y1, Y2, sand, 'LobbyWarm', 3.4, 0.55, 0.9)
     else:
-        with m.shaded(RECESS * 0.7):                                        # as much as the columns and the lintel hide
+        with m.shaded(RECESS * 0.6):                                        # as much as the columns and the lintel hide
             m.wall(t1, TOP, Y1 if lod == 'mid' else Y2, 'LobbyWarm')
         if lod == 'mid':
             m.wall(t1, Y1, Y2, sand)
