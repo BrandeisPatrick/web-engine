@@ -15,6 +15,28 @@
   and compiles exactly as before (its files rebuild unchanged). New York's rooftop gear and water towers and
   Miami's Ocean Drive neon keep off the landmarks' records; the street screens and shop fronts round the square are
   dealt as before, on the landmarks' walls (skipping those records re-dealt them and moved the square's bench view). The dev page takes `?city=nyc|miami`.
+- `loadVehicleModel` registers the cars in the order it was called, not in the order their files finished
+  downloading: the traffic's type list (and with it which car each vehicle is) and the livery cells were different from
+  load to load, so New York's `avenue` bench view drew one of several fleets (160 or 161 draw calls) and
+  `npm run perf` failed at random on "the image changed". Fetches still run in parallel.
+- No street tree or lamp pole under Chicago's L: `city.json` `el` (an elevated railway a game builds, one polyline per
+  track) is part of the map contract, shifted with the rest by `prepareMapData`, and `Props.underDeck` keeps tree
+  crowns, lamp poles, feature lamps and utility poles out of a band 6 m each side of its tracks (its girders and the
+  cross girders of its bents out to the kerbs, lowest steel about 4 m up), as it does under road decks. Feature lamps
+  and utility poles now keep out from under road decks too. Parked cars still stand under it. Reshuffles the seeded
+  prop layout.
+- The street bridges over Atlanta's lowered freeway are dressed from the wall kit (they had flat tan boxes for
+  barriers, a flat face and one flat grey underside). On the deck: the kit's parapet with its rail, road spray on its
+  inner face, the chain-link fence on it, an end post (two pilasters under their caps) where a barrier stops. From the
+  freeway: a fascia beam along each edge with a drip nose and water streaks, girders about 2.4 m apart under the slab
+  (near level only; farther away a row of them flickered, so the underside is drawn at their bottoms), and the
+  abutment's seat on the wall under the deck (the coping upside down) with streaks below it; the wall's pilasters stop
+  under it. Everything stands on the line of the barrier's collider (`Cutting.js` hands the decks to `WallKit.js` as
+  `net.cutDecks`), so nothing crosses a junction or a ramp's mouth. Two new first-model kit pieces, `deck-fascia` and
+  `deck-girder` (`tools/blender/roadside/wall_pieces.py`). A deck's sections come to their near level within 35 m and
+  are no bigger than a wall's (28 near slots); phones get the far levels without the deck's fence and blended marks.
+  Atlanta desktop bench views +0.02 to +0.14 ms, draw calls unchanged, heap +4 MB, download +0.01 MB. Cities without a
+  cutting are unchanged.
 - Chicago's six landmarks are detailed (the second Blender pass, on the first models of the entry below), for the
   street and for the skyline. The bundled tower: a deep fin on every column line, louvred plant bands, a row of glass
   boxes standing out of a recessed floor under the top band, collars, ring platforms and dishes on the masts, and at
@@ -43,6 +65,10 @@
   the Node test go over every city with a landmarks folder.
 - Wall kit: nothing but the face where a cutting's wall crosses a lowered way's own paving (a ramp's mouth, the last
   few cm of the ramp coming up to the ground): a coping lay across the road there like a kerb (`at.mouth`).
+  A ramp's mouth is open over its own paving for 5 m past where it goes below the ground (its floor there at the
+  ground's height), so the road's straight pieces over the cutting's edge no longer dip under the open ground (a strip
+  of grass showed across the ramp at Spring Street and wedges at three other mouths); a street over such a stretch is
+  not carried on a deck (three 6-8 m decks at ground height over a mouth are gone, one service deck of 7 m is new).
 - Cuttings, the follow-up to the wall kit: the outline's walls run straight (the 1 m raster straightened to within
   1 m, steps of up to 1.5 m taken out, each wall moved out to the farthest point it covers but never over a street,
   sidewalk or building beside it), so the wall kit's face, the ground's edge and the colliders are one line: the

@@ -68,8 +68,8 @@ const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a
 const norm = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
 
 export function buildEl({ world, physics, scene, renderer, colliders = true, rails = true }) {
-  const off = world.offset, data = world.data;
-  const tracks = (data.el || []).map((t) => ({ p: t.p.map(([x, z]) => [x - off.x, z - off.z]), m: !!t.m }));
+  const data = world.data;
+  const tracks = data.el.map((t) => ({ p: t.p, m: !!t.m })); // world frame (MapData shifts `el` with the rest)
   // the streets under it: drivable roads as segments [ax, az, bx, bz, hw]
   const segs = [];
   for (const r of data.roads) {

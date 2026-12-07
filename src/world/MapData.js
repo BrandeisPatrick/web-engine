@@ -7,14 +7,16 @@
 //     roads: [{ p: polyline, c: class, l?: lanes, o?: oneway, w?: width, n?: name, b?: bridge, ly?: layer,
 //               x?: junction vertex indices, g?: [grounded start, grounded end], sv?: service kind }],
 //     water / land / piers / parks (k: kind) / parking / plazas: [{ p: ring, hl?: holes }],
-//     rail: [{ p, k, b?, e? }], trees / signals / lamps: [[x, z]] }
+//     rail: [{ p, k, b?, e? }], trees / signals / lamps: [[x, z]],
+//     el?: [{ p: polyline, m? }] an elevated railway the game builds (one polyline per track; Props keeps trees and
+//          lamp poles out from under it) }
 // prepareMapData() shifts everything by the spawn point (world origin = spawn) and returns the world-frame
 // bounds / outer box; the offset (bake = world + offset) is what Terrain.setOffset and plugins use.
 import { mulberry32, pointInRing } from './geom.js';
 import { roadStyle } from './RoadNetwork.js';
 
 /** Array keys of the city.json contract (missing ones are filled with []). */
-export const MAP_KEYS = ['buildings', 'roads', 'water', 'land', 'piers', 'parks', 'parking', 'plazas', 'rail', 'trees', 'signals', 'lamps'];
+export const MAP_KEYS = ['buildings', 'roads', 'water', 'land', 'piers', 'parks', 'parking', 'plazas', 'rail', 'trees', 'signals', 'lamps', 'el'];
 
 /** Base URL for default asset paths (Vite BASE_URL in the browser, '/' elsewhere). */
 export const assetBase = () => (import.meta.env && import.meta.env.BASE_URL) || '/';
@@ -53,7 +55,7 @@ export function prepareMapData(data, spawnOpts = {}) {
   const shPoly = (o) => { if (!o) return; shRing(o.p); if (Array.isArray(o.hl)) o.hl.forEach(shRing); };
   data.buildings.forEach(shPoly); data.water.forEach(shPoly); data.land.forEach(shPoly); data.piers.forEach(shPoly);
   data.parks.forEach(shPoly); data.parking.forEach(shPoly); data.plazas.forEach(shPoly);
-  data.roads.forEach((r) => shRing(r && r.p)); data.rail.forEach((r) => shRing(r && r.p));
+  data.roads.forEach((r) => shRing(r && r.p)); data.rail.forEach((r) => shRing(r && r.p)); data.el.forEach((r) => shRing(r && r.p));
   data.trees.forEach(sh); data.signals.forEach(sh); data.lamps.forEach(sh);
   const outer = (data.outer || 9000) / 2;
   return {
