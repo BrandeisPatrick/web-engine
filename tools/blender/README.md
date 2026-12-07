@@ -31,11 +31,31 @@ blender -b tools/blender/out/saloon/saloon.blend -P tools/blender/export_game.py
 blender -b tools/blender/out/suv/suv.blend -P tools/blender/export_game.py -- --car crossover   # another type name
 ```
 
-writes `samples/public/vehicles/<type>/hero.glb`, `mid.glb` (<= 10,000 triangles, no interior: objects named
-`*interior*`; the plates are kept whole and each right wheel part is its left twin mirrored, so the plates survive and
-the wheels stay round) and `far.glb` (<= 1,500, one mesh), each checked and then meshopt-compressed by gltfpack (`npm ci` installs it; about a third of
-the size; positions, UVs, names, materials and extras kept); add the type to `MODEL_CARS` in `tools/asset-registry.mjs` and run
+writes `samples/public/vehicles/<type>/hero.glb`, `mid.glb` (<= 16,000 triangles) and `far.glb` (<= 1,500, one mesh),
+each checked and then meshopt-compressed by gltfpack (`npm ci` installs it; about a third of the size; positions, UVs,
+names, materials and extras kept); add the type to `MODEL_CARS` in `tools/asset-registry.mjs` and run
 `npm run catalog`. Variants of one script: a .blend per type, or one .blend with a root node per type.
+
+The two lower levels are built for their distance, not only collapsed (a collapse of the whole car dents the panels,
+tears the lamps and leaves the wheels out of round):
+
+- **Wheels** are made again from the wheel's own table (`wheel.build_level`): 24 segments with spokes, disc and
+  caliper at mid, 10 segments with the rim as bright and dark wedges at far. Each right wheel part is its left twin.
+- **The skin**: its grooves are closed and welded, each material's sheet is collapsed on its own (mirrored, its open
+  edges pinned at mid, so outlines and lamp shapes stay), and every corner takes its normal from the hero skin
+  (`take_normals`), so a collapsed panel shades as the hero's does. Rivets go.
+- **Mid** (the engine draws it out to about 50 m, in one opaque draw): the shut lines come back as dark ribbons just
+  over the skin (`<car>_shut_lines`); a red lamp cover becomes the lamp itself, amber or white where an indicator or a
+  reverse lamp lies behind it; the clear covers go (the lamps behind show); the cabin is seat backs and headrests as
+  boxes (`<car>_interior_mid`: behind the engine's opaque mid glass today, there for a see-through one).
+- **Far**: the covers become lamps (`Brakelight`, `Headlight Far`, `Reverselight Far`), glass and lenses get a backing
+  so nothing shows through a gap, the mirrors and the grille become hulls, a dark block fills the underside, the
+  plates are one quad each, and what is too small to see (handles, wipers, aerial, interior) goes.
+
+All eight cars at once, each Blender after the other: `tools/blender/build_cars.sh [build|export|views|all] [type ...]`
+(`RUN=<wrapper>` for a shared machine's queue). `views` runs `level_views.py`: each level as the engine draws it, from
+the views a driver has of another car, and both levels of a switch at the switch distance (`sw18`, `sw50`); look at
+these before committing new model files.
 
 ## Files
 
@@ -47,7 +67,9 @@ the size; positions, UVs, names, materials and extras kept); add the type to `MO
 | `lib/loft.py` | `Curve` (monotone cubic through `(y, value)` points), `grid_mesh`, `lerp`, `smoothstep` |
 | `lib/cut.py` | `View` and `Cutter`: cut outlines into a finished skin, groove the shut lines, keep the smooth normals |
 | `lib/kit.py` | materials from a table, small mesh builders, `Skin` (drop a view point onto the body) |
-| `lib/wheel.py` | `build_wheel`: tyre, twin-spoke alloy, hub, bolts, cap, brake disc, caliper |
+| `lib/wheel.py` | `build_wheel`: tyre, twin-spoke alloy, hub, bolts, cap, brake disc, caliper; `build_level`: the same wheel for the mid and far levels |
+| `export_game.py` | the three game levels of a built car (above) |
+| `level_views.py`, `build_cars.sh` | pictures of each level as the engine draws it; every car in one command |
 | `lib/studio.py` | `render_previews` (grey studio, EEVEE) and `render_beauty` (the one Cycles picture) |
 | `lib/export.py` | `export_glb(path)`, `stats(glb, json)`, `check_contract(glb)` (reads the file back, raises on a broken rule) |
 
@@ -64,8 +86,12 @@ the size; positions, UVs, names, materials and extras kept); add the type to `MO
   material with "Glass" in its name is), `Headlight` and `Headlight Lens` (lit at night: every name that starts
   with `Headlight`), `Brakelight` (tail lamps; their box places the tail-light anchors), `Signallight`,
   `License` (the plates: UV 0..1 left to right as read from outside, the loader draws the registration).
+  Named lamp areas: `Brakelight High` (the high stop lamp: lit with the brakes like every `Brakelight*`, left out
+  of the tail-lamp box), `Reverselight` (the reverse lamp: where a car has one, the loader lights these when
+  reversing; without, the inner third of each tail lamp). The wheel's `Tyre Tread`, `Tyre Wall` and `Brake Disc` carry UVs laid out as the
+  engine's own wheel (`lib/wheel.py`), and the loader gives them the atlas tread, sidewall and disc.
   Free: `Trim Black`, `Gloss Black`, `Chrome`, `Lens`, `Lens Red` (the clear lamp covers, named without "Glass"
-  on purpose), `Reflector`, `Tyre`, `Rim`, `Rim Dark`, `Brake`, `Caliper`, `Interior`, `Leather`, `Underbody`.
+  on purpose), `Reflector`, `Tyre`, `Rim`, `Rim Dark`, `Caliper`, `Interior`, `Leather`, `Underbody`.
   No node may be named `*Emblem*` (the loader hides it).
 - Materials are plain Principled settings (colour, metallic, roughness, coat, emission, alpha): no image
   textures and no procedural nodes, so everything survives the glTF export.
