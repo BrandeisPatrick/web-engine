@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- Miami's dune road skips shader work whose result is exactly 0: its ragged edge only near the edge, its crack fbm only
+  on a crack and its centre line's wear only on the line. Desktop bench views, alternated A/B in one page load: chase
+  -0.2 to -0.3 ms, car -0.5 ms. The pictures are the same within load-to-load noise; the other cities do not use it.
 - `loadVehicleModel` registers the cars in the order it was called, not in the order their files finished
   downloading: the traffic's type list (and with it which car each vehicle is) and the livery cells were different from
   load to load, so New York's `avenue` bench view drew one of several fleets (160 or 161 draw calls) and
