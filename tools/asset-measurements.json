@@ -19,8 +19,8 @@
   "ran": true
  },
  "chicago-landmarks": {
-  "triangles": 6781,
-  "meshes": 12,
+  "triangles": 18440,
+  "meshes": 15,
   "instanced": 0,
   "instances": 0,
   "skinned": 0,

@@ -22,15 +22,20 @@
    "nor": "tile_curtain_nor.jpg",
    "arm": "tile_curtain_arm.jpg"
   },
-  "slabs": {
-   "diff": "tile_slabs_diff.jpg",
-   "nor": "tile_slabs_nor.jpg",
-   "arm": "tile_slabs_arm.jpg"
+  "ribbed": {
+   "diff": "tile_ribbed_diff.jpg",
+   "nor": "tile_ribbed_nor.jpg",
+   "arm": "tile_ribbed_arm.jpg"
   },
   "plain": {
    "diff": "tile_plain_diff.jpg",
    "nor": "tile_plain_nor.jpg",
    "arm": "tile_plain_arm.jpg"
+  },
+  "decks": {
+   "diff": "tile_decks_diff.jpg",
+   "nor": "tile_decks_nor.jpg",
+   "arm": "tile_decks_arm.jpg"
   }
  },
  "landmarks": {
@@ -53,11 +58,11 @@
    },
    "footprint_radius": 76.5,
    "triangles": {
-    "near": 2443,
-    "mid": 636,
-    "far": 204
+    "near": 3847,
+    "mid": 828,
+    "far": 290
    },
-   "bytes": 47292
+   "bytes": 71544
   },
   "tower-setback-spire": {
    "file": "tower-setback-spire.glb",
@@ -78,11 +83,11 @@
    },
    "footprint_radius": 55.0,
    "triangles": {
-    "near": 2346,
-    "mid": 290,
-    "far": 128
+    "near": 2268,
+    "mid": 752,
+    "far": 245
    },
-   "bytes": 42608
+   "bytes": 52484
   },
   "tower-round-twins": {
    "file": "tower-round-twins.glb",
@@ -104,13 +109,13 @@
     ],
     "records": 6
    },
-   "footprint_radius": 47.1,
+   "footprint_radius": 46.6,
    "triangles": {
-    "near": 3532,
-    "mid": 860,
-    "far": 264
+    "near": 9028,
+    "mid": 1144,
+    "far": 276
    },
-   "bytes": 68680
+   "bytes": 130740
   },
   "tower-deco-pyramid": {
    "file": "tower-deco-pyramid.glb",
@@ -129,13 +134,13 @@
     "name": "Chicago Board of Trade Building",
     "records": 6
    },
-   "footprint_radius": 75.8,
+   "footprint_radius": 75.4,
    "triangles": {
-    "near": 1837,
-    "mid": 209,
-    "far": 153
+    "near": 4359,
+    "mid": 609,
+    "far": 216
    },
-   "bytes": 49120
+   "bytes": 93076
   },
   "tower-clock": {
    "file": "tower-clock.glb",
@@ -151,16 +156,19 @@
    "origin_is": "centre of the clock tower (the map's part over 100 m)",
    "height": 133.5,
    "replaces": {
-    "name": "Wrigley Building",
-    "records": 2
+    "name": [
+     "Wrigley Building",
+     "Wrigley Building North Addition"
+    ],
+    "records": 3
    },
-   "footprint_radius": 31.3,
+   "footprint_radius": 60.1,
    "triangles": {
-    "near": 848,
-    "mid": 284,
-    "far": 144
+    "near": 4214,
+    "mid": 1040,
+    "far": 252
    },
-   "bytes": 22252
+   "bytes": 80576
   },
   "tower-diamond": {
    "file": "tower-diamond.glb",
@@ -179,13 +187,13 @@
     "name": "Crain Communications Building",
     "records": 3
    },
-   "footprint_radius": 23.2,
+   "footprint_radius": 23.4,
    "triangles": {
-    "near": 564,
-    "mid": 28,
-    "far": 14
+    "near": 843,
+    "mid": 353,
+    "far": 65
    },
-   "bytes": 20960
+   "bytes": 32028
   }
  }
 }

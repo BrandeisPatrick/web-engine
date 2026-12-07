@@ -22,6 +22,10 @@ colour, so every material on one tile is ONE glTF material and one draw call a l
   ribbed     concrete cast in upright ribs (the hotel's podium)
   slabs      floor slabs that wrap round a building as bands: a pale concrete edge with a lip, the dark band of
              glass and shadow under it with a few window frames (the round twin towers of Chicago)
+  decks      a round tower's floors, one balcony bay a column and one floor a row: two columns of flats (the slab
+             edge, a railing of pickets before dark glass, a pier on the bay line) and two of an open garage (the
+             slab edge, the dark deck behind it, the backs of parked cars). A face keeps to one column
+             (chicago.py deck_wall), so the tile does not wrap across (the detailed round twins of Chicago)
   plain      32 pixels, four flat finishes (matte, smooth, steel, gloss) for the materials without a pattern: a
              face of one sits at the middle of its cell
 
@@ -89,6 +93,21 @@ MATS = {
     'GranitePale':    dict(tile='piers', tu=6.0, tv=7.8, color=(0.62, 0.62, 0.64)),
     'GranitePaleTrim': dict(color=(0.62, 0.62, 0.64), cell=(1, 0), tu=4.0, tv=4.0),
     'GlassDiamond':   dict(tile='curtain', tu=3.0, tv=6.0, color=(0.52, 0.58, 0.64)),
+    # Chicago's detail pass. On the ribbed tile (twelve ribs a tile across, a joint every half tile up): louvres
+    # (slats 0.35 m apart; the bundled tower lays the tile on its side with its own uvs, chicago.py louvres), the
+    # setback tower's plant screens (blades 0.5 m apart), standing seams 1.2 m apart, balusters 0.3 m apart under a
+    # rail (and the dome's ribs)
+    'LouverRib':      dict(tile='ribbed', tu=4.2, tv=9.2, color=(0.055, 0.055, 0.06)),
+    'ScreenSteel':    dict(tile='ribbed', tu=6.0, tv=9.0, color=(0.56, 0.60, 0.64)),
+    'RoofSeam':       dict(tile='ribbed', tu=14.4, tv=12.0, color=(0.30, 0.37, 0.33)),
+    'TerracottaRib':  dict(tile='ribbed', tu=3.6, tv=2.6, color=(0.84, 0.82, 0.76)),
+    # the round twins on the decks tile: a column is a balcony bay (set by the model), four floors a tile
+    'DeckFlats':      dict(tile='decks', tu=30.0, tv=10.96, color=(0.80, 0.78, 0.73)),
+    'DeckGarage':     dict(tile='decks', tu=30.0, tv=11.6, color=(0.72, 0.70, 0.66)),
+    'ConcreteDark':   dict(color=(0.20, 0.195, 0.185), cell=(0, 0), tu=4.0, tv=4.0),    # a deck seen under the slab above
+    # the diamond's sloped top: 3 m panes set on the diamond's own edges (uvs by the model)
+    'GlassFacet':     dict(tile='curtain', tu=6.0, tv=6.0, color=(0.52, 0.58, 0.64)),
+    'Granite':        dict(color=(0.33, 0.31, 0.30), cell=(1, 0), tu=4.0, tv=4.0),      # a plaza's edge
     # glass
     'GlassDark':      dict(tile='curtain', tu=4.0, tv=12.0, color=(0.42, 0.47, 0.52)),    # lobbies: tall panes
     'GlassGrey':      dict(tile='curtain', tu=3.0, tv=7.9, color=(0.50, 0.55, 0.60)),     # grey tinted office glass
@@ -319,6 +338,56 @@ def slabs(c):
     return 4.0
 
 
+def decks(c):
+    """A round tower's floors: a column is one balcony bay, a row one floor. Columns 0 and 1 are flats: the slab's
+    edge on the floor line, a railing of pickets under a rail, dark glass behind with a blind here and there, the
+    shade of the slab above. Columns 2 and 3 are an open garage: the slab's edge with a kerb, the dark deck behind
+    it, the backs of parked cars. Every column has the same pale pier on its two sides (the notch between two
+    bays), so a face that keeps to one column (chicago.py deck_wall) meets its neighbour on a pier."""
+    flats = (c.ix < 2).astype(np.float32)
+    garage = 1 - flats
+    c.col *= (0.94 + c.noise(5, 91, 0.03))[..., None]
+    c.rough[:] = 0.8 + c.noise(4, 92, 0.04)
+    inner = c.span(c.fx, 0.055, 0.945, c.px)                               # between the two piers
+    # the flats: glass from the slab to the slab above, darker towards the top (the balcony above shades it)
+    glass = inner * c.span(c.fy, 0.07, 0.93, c.py)
+    c.glass(glass * flats, 93, 0.20, 0.36, rough=0.12, hgt=-1.0)
+    blind = c.per_cell(94, sx=3) > 0.62                                    # a third of a bay: a blind or a curtain
+    c.lay(glass * flats * blind * c.span(c.fy, 0.36, 0.80, c.py), (0.50, 0.48, 0.44), rough=0.7, metal=0.0)
+    frame = c.span((c.fx * 3) % 1, 0.47, 0.53, c.px * 3) * c.span(c.fy, 0.07, 0.86, c.py)
+    c.lay(glass * flats * frame, (0.13, 0.13, 0.13), rough=0.5, metal=0.3, hgt=-0.8)
+    c.shadow(glass * flats * np.clip((c.fy - 0.42) / 0.44, 0, 1), 0.6)
+    # (a dim panel behind the pickets: bright pickets on dark glass, a pixel wide from the street, shimmered)
+    c.lay(inner * flats * c.span(c.fy, 0.07, 0.40, c.py) * 0.6, (0.24, 0.24, 0.25), rough=0.6, metal=0.2)
+    picket = c.span((c.fx * 14) % 1, 0.36, 0.64, c.px * 14) * c.span(c.fy, 0.07, 0.40, c.py)
+    c.lay(inner * flats * picket, (0.42, 0.42, 0.42), rough=0.5, metal=0.4, hgt=0.2)
+    c.lay(inner * flats * c.span(c.fy, 0.385, 0.425, c.py), (0.66, 0.66, 0.66), rough=0.45, metal=0.4, hgt=0.5)   # the rail
+    # the garage: the dark deck, the cars' backs on it (two a bay in column 2, one in column 3)
+    void = inner * c.span(c.fy, 0.09, 0.90, c.py) * garage
+    c.lay(void, (0.075, 0.075, 0.08), rough=0.9, metal=0.0, hgt=-1.0)
+    c.shadow(void * np.clip((c.fy - 0.30) / 0.5, 0, 1), 0.55)
+    paints = np.array(((0.52, 0.53, 0.55), (0.30, 0.07, 0.06), (0.16, 0.20, 0.30), (0.62, 0.60, 0.55), (0.11, 0.11, 0.12),
+                       (0.36, 0.38, 0.40), (0.42, 0.30, 0.16), (0.70, 0.70, 0.70)), np.float32)
+    for k, (x0, x1, col) in enumerate(((0.12, 0.40, 2), (0.60, 0.88, 2), (0.34, 0.62, 3))):
+        car = c.rect(x0, x1, 0.09, 0.47) * (c.ix == col)
+        tone = paints[(c.iy * 3 + k * 5 + c.ix) % len(paints)]
+        c.lay(car, tone, rough=0.32, metal=0.6, hgt=-0.3)
+        c.lay(c.rect(x0 + 0.03, x1 - 0.03, 0.31, 0.44) * (c.ix == col), (0.05, 0.06, 0.07), rough=0.1, metal=1.0, hgt=-0.5)
+        lamps = np.clip(c.rect(x0 + 0.015, x0 + 0.06, 0.22, 0.27) + c.rect(x1 - 0.06, x1 - 0.015, 0.22, 0.27), 0, 1)
+        c.lay(lamps * (c.ix == col), (0.45, 0.04, 0.03), rough=0.3, metal=0.0)
+        c.shadow(c.rect(x0 - 0.02, x1 + 0.02, 0.06, 0.10) * (c.ix == col), 0.5)
+    # both: the slab's edge across the floor line (a lip on top catching the light), its underside, the piers
+    c.lay(c.span(c.fy, 0.86, 0.935, c.py), (0.50, 0.50, 0.50), hgt=0.3, rough=0.85, metal=0.0)        # underside
+    edge = 1 - c.span(c.fy, 0.07, 0.935, c.py)
+    c.lay(edge, (0.93, 0.93, 0.93), hgt=0.8, rough=0.8, metal=0.0)
+    c.lay(c.span(c.fy, 0.035, 0.075, c.py), (1.0, 1.0, 1.0), hgt=1.0)      # the lip (the garage's kerb)
+    pier = 1 - inner
+    c.lay(pier, (0.90, 0.90, 0.90), hgt=0.6, rough=0.8, metal=0.0)
+    d = np.minimum(c.fx, 1 - c.fx) - 0.055
+    c.shadow(inner * (1 - edge) * np.clip(1 - d / 0.07, 0, 1), 0.4)
+    return 4.0
+
+
 def plain(c):
     """Four flat finishes, one a cell, for the materials without a pattern (MATS cell=(ix, iy)): matte (roofs),
     smooth (plaster, trim), steel, gloss (a dark screen). White: the colour comes from the vertex."""
@@ -352,6 +421,7 @@ TILES = {
     'ribbed':    dict(paint=ribbed, cells=(2, 2), size=256),
     'slabs':     dict(paint=slabs, cells=(2, 2), size=256),
     'plain':     dict(paint=plain, cells=(2, 2), size=32),
+    'decks':     dict(paint=decks, cells=(4, 4), size=512),
 }
 
 

@@ -88,7 +88,8 @@ def tower_spire(lod):
                 m.quad((a0[0], Y0, a0[1]), (a1[0], Y0, a1[1]), (b1[0], Y1, b1[1]), (b0[0], Y1, b0[1]), 'Gold')
             m.cap(lo, Y0, 'Gold', up=False)        # its corners oversail the simplified tier below
     else:
-        lattice_pyramid(m, T, hb, Y0, ob, Y1, 10 if near else 5, 0.62 if near else 1.5, 'Gold', 2 if near else 0)
+        # the same girders at both levels (the mid ones a little heavier): fewer and fatter changed the crown at the switch
+        lattice_pyramid(m, T, hb, Y0, ob, Y1, 10, 0.62 if near else 0.8, 'Gold', 2)
         with m.shaded(0.6):
             m.wall(sq(1.3), Y0, Y1, 'Steel')        # the mast inside that carries the obelisk
     lo, hi = sq(ob), sq(ob * 0.55)

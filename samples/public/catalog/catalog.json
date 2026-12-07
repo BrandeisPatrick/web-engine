@@ -1400,10 +1400,10 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/atlanta/landmarks/CREDITS.md"
    },
-   "bytes": 1205973,
+   "bytes": 1212533,
    "facts": {
     "models": 6,
-    "levels": "tower-spire.glb: 3972 triangles; tower-stepped.glb: 7116 triangles; tower-twin.glb: 5570 triangles; tower-cylinder.glb: 4702 triangles; capitol.glb: 10552 triangles; stadium.glb: 3810 triangles",
+    "levels": "tower-spire.glb: 4276 triangles; tower-stepped.glb: 7116 triangles; tower-twin.glb: 5570 triangles; tower-cylinder.glb: 4702 triangles; capitol.glb: 10552 triangles; stadium.glb: 3810 triangles",
     "bakedWith": "blender -b --factory-startup -P tools/blender/landmarks/landmarks.py",
     "triangles": 26408
    },
@@ -1453,9 +1453,12 @@
      "samples/public/chicago/landmarks/tile_curtain_diff.jpg",
      "samples/public/chicago/landmarks/tile_curtain_nor.jpg",
      "samples/public/chicago/landmarks/tile_curtain_arm.jpg",
-     "samples/public/chicago/landmarks/tile_slabs_diff.jpg",
-     "samples/public/chicago/landmarks/tile_slabs_nor.jpg",
-     "samples/public/chicago/landmarks/tile_slabs_arm.jpg",
+     "samples/public/chicago/landmarks/tile_ribbed_diff.jpg",
+     "samples/public/chicago/landmarks/tile_ribbed_nor.jpg",
+     "samples/public/chicago/landmarks/tile_ribbed_arm.jpg",
+     "samples/public/chicago/landmarks/tile_decks_diff.jpg",
+     "samples/public/chicago/landmarks/tile_decks_nor.jpg",
+     "samples/public/chicago/landmarks/tile_decks_arm.jpg",
      "samples/public/chicago/landmarks/tile_plain_diff.jpg",
      "samples/public/chicago/landmarks/tile_plain_nor.jpg",
      "samples/public/chicago/landmarks/tile_plain_arm.jpg",
@@ -1475,12 +1478,12 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/chicago/landmarks/CREDITS.md"
    },
-   "bytes": 475996,
+   "bytes": 832758,
    "facts": {
     "models": 6,
-    "levels": "tower-antennas.glb: 3283 triangles; tower-setback-spire.glb: 2764 triangles; tower-round-twins.glb: 4656 triangles; tower-deco-pyramid.glb: 2199 triangles; tower-clock.glb: 1254 triangles; tower-diamond.glb: 606 triangles",
+    "levels": "tower-antennas.glb: 4817 triangles; tower-setback-spire.glb: 3259 triangles; tower-round-twins.glb: 10256 triangles; tower-deco-pyramid.glb: 5164 triangles; tower-clock.glb: 5458 triangles; tower-diamond.glb: 1222 triangles",
     "bakedWith": "blender -b --factory-startup -P tools/blender/landmarks/landmarks.py -- --city chicago",
-    "triangles": 6781
+    "triangles": 18440
    },
    "tags": [
     "skyscraper",
@@ -1495,7 +1498,7 @@
    ],
    "thumb": "catalog/thumbs/chicago-landmarks.jpg",
    "preview3d": true,
-   "description": "Six of the Loop's landmark buildings modelled in Blender from code (tools/blender/landmarks/chicago.py on the shared helpers), each on its footprints in chicago/map/city.json at its real height: nine black tubes bundled three by three that stop at four heights under two white masts, a glass tower that steps back three times to a spire, a pair of round towers with scalloped balconies over a spiral garage, a stone tower with a steep metal pyramid and a figure on top, a white terracotta clock tower with a domed top and a tower whose top is one steep plane cut into a diamond with a cleft. First models (massing, setbacks, crowns, base, facade rhythm from the tiles); no logos or lettering. Each file holds three levels (nodes <name>, <name>.mid, <name>.far) in the bake frame with no rotation; landmarks.json gives each origin and the map records it stands in for (the round twins replace two names). A level is one material and one draw call for each tile it uses (five tiles for the set): each material's tint and a baked shade are in the vertex colours. The Chicago drive places them in place of the generated blocks (samples/shared/city-landmarks.js); samples/dev/landmarks.html?city=chicago shows them under its sky.",
+   "description": "Six of the Loop's landmark buildings modelled in Blender from code (tools/blender/landmarks/chicago.py on the shared helpers), each on its footprints in chicago/map/city.json at its real height: nine black tubes bundled three by three that stop at four heights under two white masts, a glass tower that steps back three times to a spire, a pair of round towers with scalloped balconies over a spiral garage, a stone tower with a steep metal pyramid and a figure on top, a white terracotta clock tower with a domed top (and the block north of it, joined by two bridges) and a tower whose top is one steep plane cut into a diamond with a cleft. Detailed for the street and the skyline: fins and piers with real depth, louvred plant bands, railings on the balconies and cars on the open garage decks, clock dials with tick marks and hands, balustrades, a ribbed dome, standing-seam roofs, canopies and plaza walls at the feet; every level keeps the outline of the level above it and stays on the map outlines the game uses as colliders. No logos, lettering or numerals. Each file holds three levels (nodes <name>, <name>.mid, <name>.far) in the bake frame with no rotation; landmarks.json gives each origin and the map records it stands in for (the round twins replace two names). A level is one material and one draw call for each tile it uses (six tiles for the set): each material's tint and a baked shade are in the vertex colours. The Chicago drive places them in place of the generated blocks (samples/shared/city-landmarks.js); samples/dev/landmarks.html?city=chicago shows them under its sky.",
    "snippet": "import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';\nimport { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';\nconst loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);\nconst names = ['tower-clock', 'tower-round-twins', 'tower-diamond', 'tower-deco-pyramid'];   // and 'tower-setback-spire', 'tower-antennas'\nfor (const [i, n] of names.entries()) {\n  const gltf = await loader.loadAsync(import.meta.env.BASE_URL + 'chicago/landmarks/' + n + '.glb');\n  const near = gltf.scene.getObjectByName(n);           // n + '.mid', n + '.far': the other levels\n  near.position.x = i * 110 - 165;\n  scene.add(near);\n}",
    "preview": {
     "az": 20,

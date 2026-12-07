@@ -1,13 +1,32 @@
 # Changelog
 
 ## Unreleased
+- Chicago's six landmarks are detailed (the second Blender pass, on the first models of the entry below), for the
+  street and for the skyline. The bundled tower: a deep fin on every column line, louvred plant bands, a row of glass
+  boxes standing out of a recessed floor under the top band, collars, ring platforms and dishes on the masts, and at
+  its foot the lower buildings in black steel frames, a granite plaza wall and an entrance hall under a glass vault
+  with a canopy. The setback tower: stainless fins with depth, a ribbed plant screen under every setback, a spire in
+  five lengths, two floors of glass over a terrace under a canopy on the river side. The round twins: balcony bays
+  with railings, an open garage of 17 ramp turns with parked cars behind the slab edges, a dark recessed floor,
+  rooftop plant (a new `decks` tile). The deco exchange: wings that step at 35, 51 and 62 m inside the map's outlines
+  (they stood as tall as the flanks), real piers, a crest on every setback, tall windows and a clock on the street
+  front, standing-seam roofs, a plain robed figure on top. The clock tower: pilasters and cornices, balustrades and
+  corner obelisks, dials with tick marks and hands (no numerals), a colonnade and a ribbed dome; it now also stands
+  for the block north of it (`replaces.name` lists both), joined by two bridges over the court. The diamond tower: the
+  top plane faces the right way (it falls from the cut north-west corner to the south-east tip; the first model's
+  fell the other way and crossed a notch of the outline), one outline at all three levels (mid 353 and far 65
+  triangles, from 28 and 14), a cleft with bright edge lines, diamond panes, a glass base. Every level keeps the
+  outline of the level above it (pictures at 380 / 420 m and 1,150 / 1,250 m) and walls stay on the claimed map
+  outlines. The set is six tiles (`ribbed` and `decks` in, `slabs` out).
+- Atlanta's spire tower: the mid level's crown has the near level's girders (ten rings and two rafters a face, a
+  little heavier) in place of five fat rings, so the crown no longer changes at the 400 m switch. Only that model's
+  file changed.
 - Chicago's six landmarks stand in the drive, first models from the same pipeline (`tools/blender/landmarks/`, now
   one set per city: `landmarks.py -- --city chicago`, the city's models in `chicago.py` on the shared helpers of
   `models.py`; Atlanta's files rebuild unchanged): the bundled tower with two masts, the setback tower with the spire,
-  the round twins, the deco exchange with its pyramid, the clock tower and the diamond-topped tower, on five tiles
-  (one new: `slabs`, the twins' balconies). A landmark may replace several map names (`replaces.name` a list: the
-  twins). The dev page takes `?city=`, the picture script and the Node test go over every city with a landmarks
-  folder.
+  the round twins, the deco exchange with its pyramid, the clock tower and the diamond-topped tower. A landmark may
+  replace several map names (`replaces.name` a list: the twins). The dev page takes `?city=`, the picture script and
+  the Node test go over every city with a landmarks folder.
 - Atlanta's six hand-built landmarks stand in the drive (`samples/shared/city-landmarks.js`, the kit setting
   `landmarks`): the four towers, the capitol and the stadium replace the generated blocks of the map records they
   stand for (121 records claimed before the world is built: every record with the landmark's name within its
