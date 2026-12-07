@@ -1,0 +1,23 @@
+{
+  "about": "New York's designed map (docs/WORLD_STANDARD.md rule 0): where a mapped bridge cannot be built so that it makes sense under the standard's bridge rules (roads.bridgeRules in main.js), what the game builds instead. Applied to samples/public/nyc/map/city.json by node tools/map-edits.mjs <city.json> <this file>; run it again after a re-bake.",
+  "edits": [
+    {
+      "says": "West 38th and West 39th Street cross the Lincoln Tunnel Expressway on short bridges over its open cut",
+      "builds": "both streets on the ground, as the game has always drawn them; the expressway stays on the ground",
+      "why": "the city is built on flat ground with no cutting here (rule 2.1c is Atlanta's), and rule 2.1b would lift the expressway onto a viaduct at the map's edge",
+      "steps": [["ground", "residential -735,33>-714,45", "residential -728,-57>-750,-69"]]
+    },
+    {
+      "says": "the Park Avenue Viaduct's ramp climbs from East 40th Street on a fill and bridges East 41st Street, the one-storey shop at 90 East 42nd Street and East 42nd Street",
+      "builds": "one deck from East 40th Street: it climbs over East 41st Street, clears the shop's roof and East 42nd Street",
+      "why": "the map's bridge starts on the ground 16 m before East 41st Street, where no deck can clear the street or the shop behind it",
+      "steps": [["bridge", "primary 671,619>696,575"]]
+    },
+    {
+      "says": "the viaduct's west leg comes in at the map's north-east edge, runs round the west side of the terminal and leaves again at the east edge",
+      "builds": "not built",
+      "why": "both its ends are at the map's edge and no road reaches it; with no terminal on the map there is nothing under it to bridge, and on the ground it would be a street through an empty lot",
+      "steps": [["drop", "primary 750,364>726,451", "primary 726,451>750,465"]]
+    }
+  ]
+}

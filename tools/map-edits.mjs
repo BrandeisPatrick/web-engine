@@ -5,6 +5,8 @@
 // two ends rounded to the metre ("motorway_link 1150,346>1146,252"). Steps:
 //   ["drop", way...]     the way is not built; a node it leaves with fewer than three way ends is no junction any more
 //   ["ground", way...]   a way tagged bridge is built on the ground
+//   ["bridge", way...]   a way on the ground is a bridge (layer 1), and a bridge way ending where it ends no longer
+//                        ends on the ground there: one deck runs on through it (the standard's rules solve its heights)
 //   ["join", a, b]       where way a crosses way b the two meet at a junction (a node in both)
 //   ["end", a, b]        way a ends where it crosses way b, at a junction
 //   ["lanes", n, way...] the way has n lanes (a ramp whose second lane came from a dropped one)
@@ -51,6 +53,11 @@ export function applyMapEdits(city, edits) {
     if (missing.length) { log.push(`skipped ${op} ${missing.join(', ')}: not in the map`); continue; }
     if (op === 'drop') { for (const r of ways) { freed.push(...r.p); city.roads.splice(city.roads.indexOf(r), 1); } }
     else if (op === 'ground') for (const r of ways) { delete r.b; delete r.g; delete r.ly; }
+    else if (op === 'bridge') for (const r of ways) {
+      r.b = 1; r.ly = r.ly || 1; delete r.g;
+      const ends = new Set([pk(r.p[0]), pk(r.p.at(-1))]);
+      for (const q of city.roads) if (q !== r && q.b && q.g) [0, q.p.length - 1].forEach((i, e) => { if (ends.has(pk(q.p[i]))) q.g[e] = 0; });
+    }
     else if (op === 'lanes') for (const r of ways) r.l = n;
     else if (op === 'join' || op === 'end') {
       const [a, b] = ways, c = crossing(a, b);

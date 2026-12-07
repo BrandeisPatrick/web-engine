@@ -36,7 +36,7 @@ const MIN = { atlanta: { gantries: 4, railM: 7500, barrierM: 1000, lights: 120, 
 for (const city of ['atlanta', 'chicago', 'miami']) {
   const map = JSON.parse(fs.readFileSync(new URL(`../samples/public/${city}/map/city.json`, import.meta.url), 'utf8'));
   console.log = () => {};
-  const world = new MapWorld({ scene: new THREE.Scene(), renderer: null, data: { map }, terrain: false, traffic: false, streaming: false, physics: false, filler: false, roadside: { kit }, roads: city === 'atlanta' ? { cut: ATL_ROADS.cut } : undefined }); // Atlanta as the game builds it (cuttings, rule 2.1c)
+  const world = new MapWorld({ scene: new THREE.Scene(), renderer: null, data: { map }, terrain: false, traffic: false, streaming: false, physics: false, filler: false, roadside: { kit }, roads: city === 'atlanta' ? { cut: ATL_ROADS.cut } : city === 'miami' ? { bridgeRules: true } : undefined }); // as the games build them (Atlanta: cuttings, rule 2.1c; Miami: the bridge rules)
   await world.load(() => {});
   console.log = log;
   const R = world.roadside, c = R.counts, net = world.net;

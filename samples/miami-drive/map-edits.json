@@ -1,0 +1,11 @@
+{
+  "about": "Miami's designed map (docs/WORLD_STANDARD.md rule 0): where a mapped bridge cannot be built so that it makes sense under the standard's bridge rules (roads.bridgeRules in world.js), what the game builds instead. Applied to samples/public/miami/map/city.json by node tools/map-edits.mjs <city.json> <this file>; run it again after a re-bake.",
+  "edits": [
+    {
+      "says": "the flyover from the eastbound MacArthur Causeway to northbound Alton Road leaves the causeway on a deck over the water, runs 55 m on the ground, then climbs onto its own deck over 5th Street and Alton Road and lands in Alton Road's median 40 m past the left-turn crossover at 6th Street",
+      "builds": "one deck from the causeway to Alton Road's median: it stays up between the water and 5th Street, clears 5th Street and Alton Road, and comes down in the median at the standard grade; the left turn from southbound Alton Road across the median onto 6th Street is not built",
+      "why": "from the ground 46 m before 5th Street a deck cannot reach its clear height (6.7 m) under 15 %, and the crossover would pass under the landing ramp at 2.5 m; 6th Street is still reached from northbound Alton Road",
+      "steps": [["bridge", "trunk_link -536,455>-481,453"], ["drop", "trunk_link -437,303>-418,312"]]
+    }
+  ]
+}
