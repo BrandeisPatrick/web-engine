@@ -27,7 +27,8 @@
 //                    filler); may be async. The kit sets data, terrain, physics, traffic, streaming and lights.
 //   traffic(game)    traffic options over the kit's count / seed / hd (mix, area)
 //   roadside         false (or ?noroadside): no freeway kit (world/Roadside.js: barriers, rails, gantries, lights, gore barrels along the
-//                    map's freeways; loaded beside the map, phones without its near level and with fewer small pieces)
+//                    map's freeways; loaded beside the map, phones without its near level and with fewer small pieces);
+//                    a city whose world sets roads.cut also loads the retaining-wall kit (world/WallKit.js, ?nowalls: not)
 //   models(game)     the Blender cars to load (vehicle types, samples/public/vehicles/<type>/): before the world and the
 //                    cars, so the traffic `mix` and `cars` can name them
 //   lightSlots       CityLights slots the city sets itself (city-lights.js); lights: CityLights.attach options
@@ -65,7 +66,7 @@ import { VehicleInput, VEHICLE_ACTIONS, PAD_BUTTONS as B } from '@vibe/engine/in
 import { ChaseRig } from '@vibe/engine/camera';
 import { GameShell, injectStyle, UIDom } from '@vibe/engine/ui';
 import { AudioBus, SoundBank } from '@vibe/engine/audio';
-import { MapWorld, roadStyle, LooseProps, LOOSE_TYPES, roadworks, loadRoadsideKit } from '@vibe/engine/world';
+import { MapWorld, roadStyle, LooseProps, LOOSE_TYPES, roadworks, loadRoadsideKit, loadWallKit } from '@vibe/engine/world';
 import { CityLights } from './city-lights.js';
 import { createPlayerCar, loadCarModels } from './city-car.js';
 
@@ -189,9 +190,10 @@ async function boot(game, tag) {
   if (marks) city.map = { ...city.map, prepare: marks.prepare(city.map.prepare) };
   // the map (prepare: fetched here and changed first), the city's world options (they may load) and its Blender cars
   // (vehicle types for the traffic and the player) side by side
-  const [map, look, , kit] = await Promise.all([
+  // (a city with cuttings, roads.cut, also loads the retaining-wall kit, world/WallKit.js; ?nowalls leaves it out)
+  const [map, [look, walls], , kit] = await Promise.all([
     city.map.prepare ? fetch(city.map.url).then((r) => { if (!r.ok) throw new Error(`city.json ${r.status}`); return r.json(); }).then((m) => ({ map: city.map.prepare(m) })) : { mapUrl: city.map.url },
-    city.world(game),
+    Promise.resolve(city.world(game)).then(async (l) => [l, l.roads && l.roads.cut && !flag('nowalls') ? await loadWallKit(`${import.meta.env.BASE_URL}roadside/`) : null]),
     loadCarModels(city.models && city.models(game)),
     city.roadside === false || flag('noroadside') ? null : loadRoadsideKit(`${import.meta.env.BASE_URL}roadside/`),
   ]);
@@ -204,8 +206,12 @@ async function boot(game, tag) {
     occlusion: S.world.occlusion && !params.has('noocclusion'),
     lights: S.lights.clustered ? { clustered: true, clusteredRange: S.lights.clusteredRange, cluster: { maxLights: 1024, zFar: 420, cutoff: S.lights.cutoff || 0 } } : undefined,
     roadside: kit ? { kit, near: game.desk, thin: !game.desk } : undefined,
+    walls: walls ? { kit: walls, near: game.desk } : undefined,
     ...look,
     roads: { detail: S.world.detail >= 1, ...look.roads }, // the phone tier draws the cheaper road surface
+    // the desktop tier turns on the buildings' massing (Buildings.js style.massing: crowns, lobbies, piers, attic
+    // parapets, base courses, entrances, mechanical floors, the street-canyon light); a city's own style can say false
+    buildings: { ...look.buildings, style: { massing: game.desk, ...(look.buildings && look.buildings.style) } },
   });
   engine.addSystem(world.system({ camera, loadWeight: 6 }), 'world');
   if (city.load) city.load(game);

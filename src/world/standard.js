@@ -45,18 +45,39 @@ export const NOT_A_ROAD = /^(parking_aisle|drive-through)$/;
 export const MARKING = { line: 0.15, dash: 3, gap: 9 };
 
 /**
- * Bridges. clear: surface below to the deck's underside, by what passes under; depth: road surface to underside;
- * grade: steepest climb; barrier: [width, height], outside the paved width; walk: sidewalk each side of a street's
- * bridge; pier: [nearest, farthest] spacing.
+ * Bridges. clear: surface below to the deck's underside, by what passes under (roof: over a building's roof, where
+ * the map puts one under a deck; only a building up to `lowRoof` m tall: a taller footprint under a deck is an
+ * overlap in the map, not something to climb over); depth: road surface to underside;
+ * grade: steepest climb; hardGrade: nothing a car drives on is steeper (a ramp: CUT.rampGrade); maxGrade: steepest climb a deck takes over a street or track (steeper: the bridge is built on
+ * the ground, and a freeway it crossed is raised over it instead, standard 2.1b); raiseReach: how far along the freeway
+ * beyond the crossing it is raised with it (m); barrier: [width, height], outside the
+ * paved width; walk: sidewalk each side of a street's bridge; pier: [nearest, farthest] spacing.
  */
 export const BRIDGE = {
-  clear: { road: 5.0, service: 4.3, rail: 7.0 },
+  clear: { road: 5.0, service: 4.3, rail: 7.0, roof: 0.5 },
+  lowRoof: 12,
   depth: { freeway: 1.6, other: 1.2 },
   grade: 0.06,
+  maxGrade: 0.10,
+  hardGrade: 0.12,
+  raiseReach: 400,
   barrier: [0.45, 0.9],
   walk: 1.8,
   pier: [25, 35],
 };
+
+/**
+ * Cuttings (standard 2.1c, a city that opts in: MapWorld `roads.cut`). Where a street's bridge crosses a freeway, the
+ * street stays level and the freeway goes down under it: its surface `depth` m below the street's (the road clear
+ * height plus a street deck's depth), level between crossings closer than the grade allows, back to the ground at
+ * BRIDGE.grade (a ramp at rampGrade: it meets its street at street level). Every other road over the cutting is
+ * carried across on a deck at its own ground height (raised by what a crossing left short of `depth`, at the street's
+ * grade). margin: open ground beyond the paved width to the wall; gap: carriageways of the cutting closer than this
+ * share one floor; shoulder: a ramp's margin instead (its walls stand back from a lane a car may drift in);
+ * parapet: [width, height] on the wall top; cell: the floor lattice (m); over: a deck over the cutting reaches this
+ * far past its edge.
+ */
+export const CUT = { depth: BRIDGE.clear.road + BRIDGE.depth.other, rampGrade: 0.08, margin: 1.5, shoulder: 3, gap: 40, parapet: [0.4, 1.07], cell: 2, over: 3 };
 
 /**
  * Buildings. floor: metres a floor (first eight floors of anything, and every floor of a home or hotel);
@@ -72,7 +93,8 @@ export const BUILDING = { floor: 3.2, upper: 4.05, upperFrom: 8, roof: 1, max: 4
  * Roadside (Roadside.js, docs/WORLD_STANDARD.md section 5): what stands beside a freeway and where. trunkJunction: a
  * named one-way trunk is a freeway (expressway) when its carriageways run at least this far per junction on average;
  * median: opposite carriageways whose edges are at most `gap` apart share one barrier on the line between them;
- * rail: guardrail face beyond the paved edge, shortest run, clearance around a junction; gantry: metres before an
+ * rail: guardrail face beyond the paved edge (a ramp's: ramp), shortest run, clearance around a junction, and from another
+ * freeway's paving beside it (gore: the strip where a ramp splits from or joins a carriageway is painted, not railed); gantry: metres before an
  * exit's gore, tower clearance beyond the paved edge, road with no building on or over it each side of the span; light: spacing, set back; speed: first sign and spacing, mph by
  * class; merge: warning sign before an on-ramp's gore; delineator: spacing, sharpest radius that gets none;
  * deck: a road this far above the ground is on a deck (its own barriers); lod: near / mid ranges and the farthest
@@ -82,7 +104,7 @@ export const BUILDING = { floor: 3.2, upper: 4.05, upperFrom: 8, roof: 1, max: 4
 export const ROADSIDE = {
   trunkJunction: 150,
   median: { gap: 12, minRun: 24 },
-  rail: { face: 0.5, minRun: 30, junction: 8 },
+  rail: { face: 0.5, ramp: 1.2, minRun: 30, junction: 8, gore: 6 },
   gantry: { before: 200, clear: 1.6, sky: 40 },
   light: { spacing: 60, setback: 2.0 },
   speed: { first: 150, spacing: 1000, mph: { motorway: 55, trunk: 45 } },

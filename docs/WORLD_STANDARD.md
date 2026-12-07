@@ -5,15 +5,46 @@ The figures live in code in one table, [`src/world/standard.js`](../src/world/st
 `test/world-standard.mjs` (roads and buildings) and `test/world-bridges.mjs` (bridges) check every baked city
 against it.
 
-**Status, 6 December 2026:** the roads of all four cities follow section 1 (`roadStyle()` reads the table,
-`tools/fit-roads.mjs` fits them between buildings, `test/world-standard.mjs` checks them). Section 2 is being
-built on a branch, and `test/world-bridges.mjs` does not exist until it lands. Of section 3, rules 1 and 5 are
-what the map bake does. Not built: a merge lane is as wide as its whole ramp, not one lane; a wall that overlaps
-a road by under 1.5 m is not pulled back (rule 3.3). Section 5 is built (`src/world/Roadside.js`, checked by `test/roadside.mjs` on Atlanta,
+**Status, 7 December 2026:** the roads of all four cities follow section 1 (`roadStyle()` reads the table,
+`tools/fit-roads.mjs` fits them between buildings, `test/world-standard.mjs` checks them), and their bridges
+follow section 2 (the deck solver in `RoadNetwork.js`, checked by `test/world-bridges.mjs`). Every city is built
+on flat ground. No city has real ground heights yet, so "ground that is really lower" (rule 2.1) and rule 3.4
+apply to none of them; a trial for Atlanta is parked on the branch `wip/atlanta-terrain`. Because the ground is
+flat, rule 2.1b raises a freeway over the streets where the real one runs in a cutting below them; Atlanta opts in
+to rule 2.1c instead and lowers its Downtown Connector into a cutting under its street bridges; its interchanges are
+designed by rule 0 (an edit list, 14 ramps of the map's 29), so no deck or ramp in Atlanta is steeper than this
+standard, and `test/world-bridges.mjs` holds it to that. **Stages:** Atlanta is on the full bridge rules (section 2:
+which bridges are built, rule 2.1b, what lifts a deck, no sag; `roads.cut` or `roads.bridgeRules`). New York, Chicago
+and Miami keep their mapped decks until their own pass: every way the map tags bridge is a deck at its layer height,
+as before this standard; world-bridges prints what it finds there (decks up to 59 %, decks with nothing under them),
+it does not fail on them. Of section 3, rules 1
+and 5 are what the map bake does. Not built: a merge lane is as wide as its whole ramp, not one lane; a street's
+bridge has no sidewalks (rule 2.5); a wall that overlaps a road by under 1.5 m is not pulled back (rule 3.3). Section 5 is built (`src/world/Roadside.js`, checked by `test/roadside.mjs` on Atlanta,
 Chicago and Miami).
 
 Figures are metres. They are United States practice (AASHTO "Green Book", the Interstate standards, NACTO's
 urban street guide) rounded to a decimetre. Where the game departs from the real figure it says so.
+
+## 0. The map is the reference; the standard's logic decides
+
+The real map gives the layout and what makes a city recognisable: where the freeway runs, which streets cross it,
+where the main ramps join. It is a reference, not a list of ways that must each be built. Where a mapped piece
+cannot be built so that it makes sense under this standard (a grade, a clearance, a crossing with no room), the
+standard's logic wins, the way a level designer would resolve it: simplify, merge, move or drop the piece. Every
+road that remains leads somewhere a car can drive on from, at a legal grade and width, and every bridge, deck and
+cutting crosses something. Such changes are data steps on the baked map before the world is built (as
+`prepareAtlanta` and `tools/fit-roads.mjs` do), each with a one-line reason; not special cases in the solver.
+
+A city's designed map is an edit list in its settings folder (`samples/atlanta-drive/map-edits.json`): each edit says
+what the map says, what the game builds and why, and its steps on the map's ways (drop a way, build a bridge way on
+the ground, join two crossing ways at a junction, end a way at a junction), applied to the baked `city.json` by
+`node tools/map-edits.mjs <city.json> <edits.json>` and run again after a re-bake. The game, the corner map, traffic
+and every check read that one map. For a freeway the logic is: a driver gets on and off at clear places, about three
+interchanges along the map in each direction, each with an off-ramp and an on-ramp; a ramp is kept when it meets its
+street at street level at a junction, climbs at no more than 8 % with room for its easing, and crosses no other ramp
+or the main line at another height inside a cutting or on a viaduct. A ramp that only leads off the map, duplicates
+another route or crosses with no room for a deck is dropped (simplest first), or its crossing becomes a junction, or
+its end moves along its street. Atlanta keeps 14 of the map's 29 ramps.
 
 ## Why
 
@@ -95,20 +126,78 @@ A bridge is a road that passes over something. That is the whole definition, and
 1. **A way tagged "bridge" is raised only where something passes under it**: a road, a railway track, water, or
    ground that is really lower (when the city has real ground heights). Where nothing passes under it, it is built
    on the ground as an ordinary road of its class, sidewalks included.
+
+   **1b. A bridge that cannot climb** to its clear height within the maximum grade (10 %) from where it meets
+   the ground is settled once for each deck structure (all the pieces joined in the air). Between 6 % and 10 % it
+   climbs steeper and is listed. Over 10 %, by what it could not climb over:
+   - **A freeway, ramp or expressway** (one-way trunk): the street is built on the ground as an ordinary road, and
+     the freeway becomes the bridge. It is raised over the street to the street's clear height plus its own deck
+     depth, with the freeway up to 400 m along it and every ramp that joins it, so it climbs at no more than 6 %,
+     stays up between crossings that are close together and comes down where the grade allows; its ramps come down
+     to their street ends, and a ramp meeting a street at grade meets it on the ground. A street bridge that crosses a raised freeway goes on the ground too, so streets never stack over it.
+   - **A railway track:** the street is built on the ground and meets the track at a level crossing, the rails
+     flush in the street.
+   - **A service road:** the street is built on the ground and meets it at grade.
+   - **Another street** (two real streets, one over the other), **water, a lower deck, a building**, or a freeway
+     structure that cannot climb itself: the bridge climbs as steeply as it must and is listed with the reason.
+
+   **1c. Cuttings, where a city opts in** (`roads: { cut: true }` in its settings; Atlanta). Which road goes over
+   comes from the map: where a street's bridge crosses a freeway or ramp, the freeway is lowered and the street
+   stays flat at street level; where the freeway's own way is tagged bridge, it rides its deck over the street.
+   The reason: on flat ground rule 1b puts a city's sunken freeway on a viaduct, the opposite of the real city.
+   - The freeway's surface is the street's clear height plus the street deck's depth below the ground (6.2 m).
+     It stays level between crossings and climbs out at no more than 6 % only where the map says it returns to
+     the ground: where it meets a street at grade, or its own bridge. Where its lowered way ends with nothing
+     going on from it (the map's edge), the cutting runs open through the end. A roof over it never makes a step.
+   - A cutting is a hole with a footprint. Every drivable road crossing it that is not itself lowered is carried
+     across on a flat deck at its own ground height, whether the map tags it bridge or not; the deck reaches 3 m
+     past the cutting's edge. A ground street never dips into the cutting. Barriers run along a deck's two sides,
+     never across a carriageway.
+   - A ramp meets its street at street level: its lowered part ends early enough to climb at no more than 8 %. If
+     it cannot reach full depth it is lowered as far as that grade allows, and a street deck over it is lifted by
+     what the crossing is short of its clear height, with approaches at the street's grade. Only where neither
+     fits does the ramp stay at the ground at that crossing, listed by name. In that order: nothing drivable steeper
+     than this standard; no wall or gap across a road; streets flat; the freeway at full depth. A ramp under street
+     decks stays down between them, as the main line does, and climbs only to its street end; it stays level with the
+     main line while their pavings overlap (the gore), and up beside a street it runs along or joins until its
+     cutting clears that street's paving.
+   - The floor is one paved slab from wall to wall: both carriageways, their shoulders and the median barrier
+     between them, and the ramps (carriageways closer than 40 m share one cutting). No ground, lawn or plaza is
+     draped inside the walls, which stand 1.5 m past a carriageway's paving and 3 m past a ramp's (a
+     shoulder a car may drift onto). A wall runs straight: the outline's 1 m raster is straightened to within 1 m,
+     a step of up to 1.5 m in it taken out, the wall moved out to the farthest point it covers but never over a street,
+     sidewalk or building beside the cutting (there it moves in, at most 1.5 m). Retaining walls have colliders, their
+     front within 0.15 m of the face (a foot barrier's at its lower half), and a barrier stands on top where the drop
+     is over 1 m and no deck crosses. Every street deck over the cutting has a collider behind each barrier, from just under its surface
+     (a ramp may pass close under it).
+   - Where a lowered road meets one that is not lowered, the floor slopes between their heights; a road never ends
+     in a wall face. Under a main carriageway at full depth the floor is its own height out to one floor cell past its
+     paved edge (the step to a ramp beside it falls outside its lanes); a ramp's piece already back at
+     street level is no part of the floor.
+   - A building raised over a road (rule 3, `mh`) sits at street level where the cutting lowers that road. Every
+     raised building, in every city, has a plain concrete underside.
+   - Everything that reads the ground reads the floor inside the cutting: cars, traffic, props, roadside kit, the
+     map. Nothing stands in it but the freeway's own kit; no pier stands in a lane.
+
 2. **Clear height**, from the surface below to the underside of the deck:
 
    | Under the bridge | Clear height |
    |---|---|
-   | Freeway, ramp, street | 5.0 |
-   | Service road, alley, driveway, footpath | 4.3 |
+   | Freeway, ramp, street, a lower bridge | 5.0 |
+   | Service road, alley, driveway | 4.3 |
    | Railway track | 7.0 |
+   | The roof of a low building (up to 12 m tall) | 0.5 |
    | Water | as the map's layer and the engine's existing water rule give it |
+
+   A footpath does not raise a bridge. A building taller than 12 m under a bridge is an overlap in the map, not
+   something to climb over.
 
 3. **Deck depth** (road surface to underside): 1.6 m for a freeway or expressway, 1.2 m for anything else. So a
    street over a freeway has its surface 6.2 m above the freeway's.
-4. **Grade.** No road climbs or drops at more than 6 %. A deck comes back to the ground as soon as this allows
+4. **Grade.** No road climbs or drops at more than 6 %, except as rule 1b allows (never over 10 % unless listed
+   with a reason). A deck comes back to the ground as soon as this allows
    after the last thing it crosses. It does not stay in the air to reach the next bridge unless the two are
-   closer together than the two slopes need.
+   closer together than the two slopes need; then it stays level between them and does not sag.
 5. **Width.** The deck carries the road's full paved width between its barriers. A barrier is 0.45 m wide and
    0.9 m tall and stands outside the paved width. A street's bridge keeps a 1.8 m sidewalk on each side, inside
    the barrier, and has no parking lanes.
@@ -143,8 +232,14 @@ A bridge is a road that passes over something. That is the whole definition, and
   paved, a ramp is narrower than its standard, a building stands on a paved width, a freeway-class way is paved
   narrower than its lanes at the standard lane width, or a motorway's end meets no other road (a hole in the main
   line) away from the map's edge (30 m), or a trunk the map does not call an expressway is built as one. `test/world-bridges.mjs`
-  fails when a raised deck has nothing under it, a deck is lower than its clear height over what it crosses, or
-  a tree or a building stands in a deck.
+  fails when a raised deck has nothing under it, a deck is lower than its clear height over what it crosses, a
+  deck sags, a tree stands in a deck, a deck passes through a low building, a deck is steeper than 10 % with no
+  reason (water, a lower deck or a roof under it, a freeway that cannot climb, a street it cannot climb over), or a
+  street built on the ground by rule 1b crosses a deck that does not clear it; in a city with cuttings (rule 1c), when
+  a freeway is not 6.2 m under a street's bridge that crosses it, a lowered freeway has no open cutting over it, or a
+  pier stands in a carriageway; in Atlanta, when a ramp a car drives on (a deck's heights, or the ground the car
+  drives on under the centre line, in a cutting its floor; metre by metre, over 5 m) is steeper than 8 % or any road than 12 % (`BRIDGE.hardGrade`; printed, not judged, for the other cities). It
+  prints the decks steeper than 6 %.
 - A city that needs an exception states it in its own settings folder, with the reason.
 
 ## 5. Roadside
@@ -164,9 +259,12 @@ What stands on and beside a freeway, placed by `src/world/Roadside.js` from the 
    a run (halfway across the narrowest gap within 6 m, so it never reaches into either carriageway); no run shorter
    than 24 m, none across a junction or a ramp's gap.
 4. **Guardrail.** Along the right (outer) edge of every ground-level carriageway and ramp, its traffic face 0.5 m
-   beyond the paved edge, a terminal at the start of each run facing the oncoming traffic. Gaps: at merges and exits
-   (the gore and the ramp's opening), 8 m beyond a junction's radius, where another road or a building is in the
-   way, and where a road's line kinks so sharply that a line beside it would fold. No run shorter than 30 m.
+   beyond the paved edge (a one-lane ramp's 1.2 m: a car drifts wide on it), a terminal at the start of each run
+   facing the oncoming traffic. Gaps: at merges and exits (the gore and the ramp's opening), wherever another
+   freeway carriageway's paving lies within 6 m of the rail (the strip where a ramp runs beside the main line before
+   it joins or after it leaves is painted, not railed, so a rail starts only once the two have drawn apart), 8 m
+   beyond a junction's radius, where another road or a building is in the way, and where a road's line kinks so
+   sharply that a line beside it would fold. No run shorter than 30 m.
 5. **Sign gantry.** 200 m before each exit's gore, spanning the carriageway: a tower each side 1.6 m beyond the
    paved edge (on a deck: at the deck's edges, at deck height) and a truss of whole 3 m modules. Where the median
    has no room for a tower, a cantilever from the right edge instead. No gantry or cantilever where a building
@@ -185,4 +283,5 @@ What stands on and beside a freeway, placed by `src/world/Roadside.js` from the 
 9. **Not placed:** noise walls (no rule found that the map supports), manhole covers and drain grates (the road
    shader's job).
 10. **Collision.** Barrier and guardrail runs are long thin static boxes along the run (axis-aligned, so a diagonal
-    run is a staircase within 0.5 m of the line); gantry towers and light poles are a box each.
+    run is a staircase within 0.5 m of the line; a guardrail's steps stand back from the road by what their corners stick
+    out, so its road side is the rail's); gantry towers and light poles are a box each.

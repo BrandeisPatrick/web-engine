@@ -19,8 +19,8 @@
   "ran": true
  },
  "chicago-landmarks": {
-  "triangles": 6781,
-  "meshes": 12,
+  "triangles": 18440,
+  "meshes": 15,
   "instanced": 0,
   "instances": 0,
   "skinned": 0,
@@ -745,6 +745,14 @@
   "skinned": 0,
   "points": 0
  },
+ "miami-landmarks": {
+  "triangles": 1997,
+  "meshes": 10,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
  "miami-leafy_grass": {
   "triangles": 3968,
   "meshes": 1,
@@ -1058,6 +1066,14 @@
  "nyc-env-warm_restaurant_night": {
   "triangles": 0,
   "meshes": 0,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "nyc-landmarks": {
+  "triangles": 2956,
+  "meshes": 9,
   "instanced": 0,
   "instances": 0,
   "skinned": 0,

@@ -14,13 +14,166 @@
   lights, beacons, screens and neon glow in their own colour. A set without a night layer (Atlanta, Chicago) loads
   and compiles exactly as before (its files rebuild unchanged). New York's rooftop gear, water towers and screens and
   Miami's Ocean Drive neon keep off the landmarks' records. The dev page takes `?city=nyc|miami`.
+- Chicago's six landmarks are detailed (the second Blender pass, on the first models of the entry below), for the
+  street and for the skyline. The bundled tower: a deep fin on every column line, louvred plant bands, a row of glass
+  boxes standing out of a recessed floor under the top band, collars, ring platforms and dishes on the masts, and at
+  its foot the lower buildings in black steel frames, a granite plaza wall and an entrance hall under a glass vault
+  with a canopy. The setback tower: stainless fins with depth, a ribbed plant screen under every setback, a spire in
+  five lengths, two floors of glass over a terrace under a canopy on the river side. The round twins: balcony bays
+  with railings, an open garage of 17 ramp turns with parked cars behind the slab edges, a dark recessed floor,
+  rooftop plant (a new `decks` tile). The deco exchange: wings that step at 35, 51 and 62 m inside the map's outlines
+  (they stood as tall as the flanks), real piers, a crest on every setback, tall windows and a clock on the street
+  front, standing-seam roofs, a plain robed figure on top. The clock tower: pilasters and cornices, balustrades and
+  corner obelisks, dials with tick marks and hands (no numerals), a colonnade and a ribbed dome; it now also stands
+  for the block north of it (`replaces.name` lists both), joined by two bridges over the court. The diamond tower: the
+  top plane faces the right way (it falls from the cut north-west corner to the south-east tip; the first model's
+  fell the other way and crossed a notch of the outline), one outline at all three levels (mid 353 and far 65
+  triangles, from 28 and 14), a cleft with bright edge lines, diamond panes, a glass base. Every level keeps the
+  outline of the level above it (pictures at 380 / 420 m and 1,150 / 1,250 m) and walls stay on the claimed map
+  outlines. The set is six tiles (`ribbed` and `decks` in, `slabs` out).
+- Atlanta's spire tower: the mid level's crown has the near level's girders (ten rings and two rafters a face, a
+  little heavier) in place of five fat rings, so the crown no longer changes at the 400 m switch. Only that model's
+  file changed.
 - Chicago's six landmarks stand in the drive, first models from the same pipeline (`tools/blender/landmarks/`, now
   one set per city: `landmarks.py -- --city chicago`, the city's models in `chicago.py` on the shared helpers of
   `models.py`; Atlanta's files rebuild unchanged): the bundled tower with two masts, the setback tower with the spire,
-  the round twins, the deco exchange with its pyramid, the clock tower and the diamond-topped tower, on five tiles
-  (one new: `slabs`, the twins' balconies). A landmark may replace several map names (`replaces.name` a list: the
-  twins). The dev page takes `?city=`, the picture script and the Node test go over every city with a landmarks
-  folder.
+  the round twins, the deco exchange with its pyramid, the clock tower and the diamond-topped tower. A landmark may
+  replace several map names (`replaces.name` a list: the twins). The dev page takes `?city=`, the picture script and
+  the Node test go over every city with a landmarks folder.
+- Wall kit: nothing but the face where a cutting's wall crosses a lowered way's own paving (a ramp's mouth, the last
+  few cm of the ramp coming up to the ground): a coping lay across the road there like a kerb (`at.mouth`).
+- Cuttings, the follow-up to the wall kit: the outline's walls run straight (the 1 m raster straightened to within
+  1 m, steps of up to 1.5 m taken out, each wall moved out to the farthest point it covers but never over a street,
+  sidewalk or building beside it), so the wall kit's face, the ground's edge and the colliders are one line: the
+  colliders stand within 0.15 m of the face (they stood up to 1.5 m in front of it, an invisible wall), the top edge
+  reads as one straight coping, and no ground ledge hangs over the cutting. The foot barrier has its own collider.
+  Every street deck over the cutting has a collider behind each barrier, from just under its surface (a car drove
+  through the parapet of a deck at street level and fell into the cutting); that deck's slab and parapets are built with the cutting's walls, kit or
+  not, and stop at a junction on the deck (they ran across the crossing street's or the ramp's paving, and the new
+  collider shut five street junctions; `test/world-bridges.mjs` now fails on a wall's collider in any driving line).
+  The grade check reads the ground a car drives on (it read the ground from before the cut, flat over every lowered
+  way) and found three Atlanta ramps at 9-11 %: two ramps that join run level with each other where their pavings
+  overlap (the one coming in dipped below the join, and the floor beside the other followed it), and a ramp's mouth
+  is no longer cut short where the outline's wall was kept off the ramp's own paving (a 7-12 cm step at the ground). Guardrail (Roadside, every city): none along the strip where a ramp runs beside another carriageway's paving
+  (within 6 m; that strip is painted), so a rail starts only after the two have drawn apart; a one-lane ramp's rail
+  stands 1.2 m past its paving (0.5 m before), and a guardrail's colliders stand back so their road side is the
+  rail's (on a run at an angle to the axes a box's corner stood up to 1 m out into the road). Atlanta keeps 7.8 km of rail (8.8 km before), Chicago 5.1 (5.4),
+  Miami 0.19 (0.30).
+- Wall kit: a section coming near fills its near level one per frame (it waits at its far level for its turn; a camera
+  that jumps fills them all at once), so driving no longer hitches when several fill together. Undersides over the
+  cutting (decks, raised buildings) are plain shaded concrete, without the face tile's warm streaks.
+- Buildings read as buildings from the driver's seat (Buildings.js `style.massing`, opt-in; the city kit turns it on
+  for the desktop tier, phones keep the old geometry; New York and Miami, which dress their own buildings, say
+  `massing: false`: it cost them 0.2 ms a bench pose, on pages already at the edge of their frame budget). Measured first: the near detail already
+  follows the car (every Atlanta building within 150 m of the Connector, Peachtree Street or the Old Fourth Ward is in
+  a detail cell showing its near level), so what read as boxes was the massing, the tops and the light: one prism per
+  footprint with a 0.7-1.6 m parapet whose window texture ran through it and an 8 cm coping, no ground floor on a
+  building without shops, every floor of a glass tower alike, every shaded face lit the same, and the opaque band at
+  the top of a glass tower never built (its line sat inside the `!curtain` branch). Now, in the merged base chunks (no
+  new draw call): a glass tower 30 m and up ends in a louvred crown band (its top floor and the parapet), from 60 m a
+  crown screen 3-9 m high that hides the plant, its plant room is louvred too, and it stands on a recessed lobby
+  (glass 1.8 m in, stone columns at the face, a soffit); towers get corner piers; parapets are a plain attic band
+  under a coping that grows with them (to 0.4 m out and 0.6 m deep); every other building gets a stone base course
+  and, without shop fronts, glass doors under a canopy on its longest street wall. In the shader
+  (`createFacadeMaterials(tex, pbr, { massing })`, the `FACADE_MASSING` define): a louvred mechanical floor every 12-24 floors up
+  a glass tower (band-limited, its mean at a distance), and the street-canyon light: the lowest 16 m of every wall
+  get less sky light and a warm bounce from the street.
+- Buildings, second pass (same `style.massing`): depth on every floor near the car, as geometry. A building's facade
+  type (`facadeType`) picks its relief: glass with full-height fins, glass with sunshades at each floor line, ribbon
+  windows between spandrel bands, a concrete egg-crate grid, precast piers and ledges, brick piers, a residential
+  tower's balconies on every floor, floor bands, steel columns; one box per bay or floor line, 0.3-1.5 m deep, on street
+  fronts and towers, appended to each detail cell's near walls mesh (`RelBuf`, the `FACADE_RELIEF` define; no new
+  draw call, and the shadow passes draw only the walls part, so relief casts no shadow), folding each box into its
+  wall in the vertex shader before it is thinner than a pixel and a half. Buildings named parking, deck or garage are open decks near the
+  car (slab bands at each floor, a dark inside, parked cars; in the relief buffer, so only their roof casts a shadow). Houses get a gable or hip roof, a chimney, a
+  foundation course and a porch (deck, steps, posts, roof, door). Roofs over 15 m carry a metal plant screen (opaque), a stair
+  bulkhead and cooling towers, each placed by name (`rooftopPiece`, `opts.roofKit`) so a Blender kit can replace it.
+  Light and age: the 16 m canyon darkening is replaced by sky occlusion baked per wall end from the neighbours'
+  heights and distances (`BuildingHeights`, a 2 m raster of every top; no per-frame cost), and rain streaks run under
+  sills and ledges; the sky term dims only diffuse light, by at most 30 % and in the lowest 10 m, never glass or upper floors. Entrances
+  now also go on shop buildings of three floors and up, and with the base course and a tower's base band they are near
+  level relief; towers 40 m and up get corner piers; the attic band is on street walls only. Room found first: a wall
+  hidden by a neighbour as tall (a party wall) is not built. A cell draws relief only where it draws near walls,
+  windows or a deck anyway. Cost against 647ec15 at the Atlanta and Chicago bench poses (1920x1080): at most +32k
+  triangles (Chicago el), +0.1 to +0.3 ms, at most +4 draw calls (Chicago lake); New York and Miami keep `massing:
+  false` and are unchanged.
+- Bridge rules are a stage a city opts into (`roads.bridgeRules`, implied by `roads.cut`): Atlanta builds its bridges
+  by the full standard; New York, Chicago and Miami keep their mapped decks at their layer heights (as at the four-city
+  round) until their own pass, so the Lincoln Tunnel Expressway stays under West 38th and 39th Street.
+  `test/world-bridges.mjs` judges the cities on the rules and prints the others.
+- Atlanta's retaining walls wear the Blender wall kit (`WallKit.js`, `MapWorld({ walls: { kit, near } })`, loaded only
+  by a city that turns cuttings on): the ribbed face cut to each wall's height in panels that differ, pilasters at the
+  joints, coping, the foot barrier beside a carriageway, a parapet with rail near a street or the chain-link fence
+  elsewhere, nothing under a deck, drains, streaks, grime, patches, vines and lights on the tall walls, all seeded from
+  position. Deck and raised-building undersides over
+  the cutting take its plain concrete, and a street's deck over the cutting at its ground height, which had no
+  structure and showed the sky from below, gets a slab and parapets; Roadside's guardrail stays off where a wall's barrier stands. Two draw calls,
+  near and far levels (the near level built for the sections near the camera only), the far level casts no shadow;
+  phones get the far level everywhere. `?nowalls` leaves it out.
+- Atlanta's designed map (world standard rule 0): the Downtown Connector's interchanges as a level designer would
+  build them, written as an edit list in `samples/atlanta-drive/map-edits.json` (each edit: what the map says, what
+  the game builds, why, and its steps on the map's ways) and applied to the baked `city.json` by
+  `node tools/map-edits.mjs <city.json> <edits.json>` (run it again after a re-bake; an applied step is skipped). The
+  map's 29 ramps (145 pieces, 15 km) become 14 the game builds (75 pieces, 6.6 km): on and off at Spring Street,
+  Williams Street, Pine Street, Courtland Street, Freedom Parkway, John Wesley Dobbs Avenue, Irwin Street, Edgewood
+  Avenue and Martin Luther King Jr. Drive. Not built: ramps that lead only off the map, the collectors beside both
+  carriageways, a loop ramp, ramp decks across the cutting; two ramps cross the Spring Techwood Connector at a
+  junction, the Irwin Street exit ends at Irwin Street beside its on-ramp, and Courtland Street SE crosses Decatur
+  Street at a junction instead of a 36 % viaduct. Atlanta now has no deck steeper than 6 %.
+- Cuttings: a ramp under street decks stays down between them like the main line (no hump), and stays up beside a
+  street it runs along or joins until its cutting clears that street's paving; a ramp stays level with the main line
+  while their pavings overlap (a merge's lane and taper included); the floor under a main carriageway at full depth is
+  its own height out to one floor cell (2 m) past its edge, so the step to a ramp beside it falls outside its
+  lanes, and a ramp's piece at street level is no floor (no blend toward a ramp beside it). A ramp's walls stand 3 m
+  past its paving (`CUT.shoulder`), a carriageway's 1.5 m.
+- `test/world-bridges.mjs` checks the grade a car drives on every road over 5 m steps (a deck, the ground or a
+  cutting's floor): a ramp no steeper than 8 % (`CUT.rampGrade`), nothing steeper than 12 % (`BRIDGE.hardGrade`).
+  Judged for Atlanta; printed for Chicago (13 roads, decks up to 59 %), New York (1) and Miami (1), a later stage.
+- World standard rule 0: the real map is the reference and the standard's logic decides what is built; where they
+  conflict, the map is simplified, merged, moved or dropped by data steps with a reason each.
+- Cuttings cost less: the floor is drawn in 8 m cells and the ground in its lattice cells, each cell cut by only the
+  outline edges that cross it; the ground cells the outline splits are one mesh of their own (`ground-cut`) so the
+  ground's tiling gains no draw calls. `wallRuns()` in `Cutting.js` gives each retaining wall run as a polyline with
+  its foot and top heights (what a wall kit places along); the walls are drawn from it.
+- Traffic joins its lanes by a ground road's real surface height where a cutting lowers it (a street's deck over a
+  lowered ramp no longer joins the ramp below it).
+- Cuttings (world standard rule 2.1c), opted in by Atlanta (`roads: { cut: true }`): where a street's bridge crosses
+  the freeway, the freeway is lowered 6.2 m into an open cutting with a paved floor, retaining walls, a barrier and
+  colliders, and the street stays flat; where the freeway's own way is a bridge it keeps its viaduct. The ground
+  surface carries the cutting (`CutSurface` in `Terrain.js`, built by `src/world/Cutting.js`), so cars, traffic,
+  props, the roadside kit and the map read the floor. `test/world-bridges.mjs` checks it. Other cities keep rule 2.1b.
+- Cuttings are holes with a footprint (rule 2.1c): every road over one that is not lowered is carried across on a
+  flat deck at its ground height (`bridgeOver` in `Cutting.js` cuts its way into pieces 3 m past the edge), a
+  ramp climbs to its street at no more than 8 % (`CUT.rampGrade`) and a street deck over a crossing it leaves short
+  is lifted by the rest; the main line's viaducts are raised as a whole; a lowered way that ends at the map's edge
+  stays open through it; no park, plaza or car park is draped on the floor. A building raised over a road the
+  cutting lowers sits at street level, and every raised building in every city gets a plain concrete underside.
+- Bridges follow the world standard (docs/WORLD_STANDARD.md section 2): a deck is raised only where a street, ramp,
+  lower deck, service road, track, low roof or water passes under it, at its clear height plus its depth, level over
+  what it crosses; a bridge way that ends up on the ground is built as an ordinary road (Atlanta 39 of 93, Chicago 91
+  of 214, New York 4 of 12, Miami none). Barriers stand outside the paved width; piers keep off roads, sidewalks,
+  tracks and buildings; no tree or lamp stands in a deck; service ramps inside buildings are not built.
+  `RoadNetwork` takes `buildings`; `BRIDGE` gains `clear.roof` (0.5 m) and `lowRoof` (12 m: a taller footprint under a
+  deck is the map's overlap, not something to climb). New `test/world-bridges.mjs` checks every baked city. Pinned
+  counts in `test/world-build.mjs`: colliders 7986 to 8275, trees 1202 to 1546 (the tree stream shifts once a tree
+  under a deck is dropped). A deck between two things it passes over does not sag: along pieces joined end to end it
+  comes down at no more than the grade and stays level where it cannot touch down (the Gulch viaducts dipped to the
+  ground between the tracks); a street or track under a deck gets a deck vertex at each edge, so the climb starts there.
+  `test/world-bridges.mjs` also fails on a sag and prints, without failing, the decks steeper than the grade.
+  No cliff where a climb meets a deck held up by something else: the sag fill counts as a clearance bound when a
+  piece's grounded ends are pinned, a climb that meets a higher deck gets the grade that deck needs (Chicago's ramp off
+  the lakefront deck was a 238 % cliff, now an even 23 %; Courtland Street SE and East South Water Street are back
+  under 6 %), two layers' decks over the water meet at the grade, and a deck the map's box cuts off keeps its height
+  to the edge (`RoadNetwork` takes `bounds`).
+  Rule 2.1b, where a bridge cannot climb (`BRIDGE.maxGrade` 10 %, `BRIDGE.raiseReach` 400 m): a street bridge that
+  cannot reach its clear height over a freeway, a track or a service road within 10 % is built on the ground, and
+  the freeway it crossed becomes the bridge, raised up to 400 m along it with every ramp that joins it (Atlanta's
+  Downtown Connector is one viaduct through downtown, Baker, Piedmont, Ralph McGill, Courtland, Andrew Young, Ellis
+  and the Gulch viaducts are streets on the ground); a street bridge crossing a raised freeway goes on the ground
+  too. Over water, another street, a lower deck or a roof, or in a freeway structure, a bridge keeps climbing and is
+  listed. Rails are flush in the street at a level crossing; a pier never stands on a lower deck. `RoadNetwork.swap`
+  names the ways moved; `test/world-bridges.mjs` fails on a deck steeper than 10 % with no reason and on a street
+  put on the ground under a deck that does not clear it.
 - Atlanta's six hand-built landmarks stand in the drive (`samples/shared/city-landmarks.js`, the kit setting
   `landmarks`): the four towers, the capitol and the stadium replace the generated blocks of the map records they
   stand for (121 records claimed before the world is built: every record with the landmark's name within its

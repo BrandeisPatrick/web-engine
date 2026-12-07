@@ -11,4 +11,4 @@ Rebuild everything: `blender -b --factory-startup -P tools/blender/landmarks/lan
 
 | File | What | Licence |
 |---|---|---|
-| Every file in this folder | `tower-antennas.glb`, `tower-setback-spire.glb`, `tower-round-twins.glb`, `tower-deco-pyramid.glb`, `tower-clock.glb`, `tower-diamond.glb` (each three levels of detail), `tile_{piers,punched,curtain,slabs,plain}_{diff,nor,arm}.jpg` (the repeating tiles they share), `landmarks.json` (where each model stands and which map records it replaces); made in this repository | MIT (the repository licence) |
+| Every file in this folder | `tower-antennas.glb`, `tower-setback-spire.glb`, `tower-round-twins.glb`, `tower-deco-pyramid.glb`, `tower-clock.glb`, `tower-diamond.glb` (each three levels of detail), `tile_{piers,punched,curtain,ribbed,decks,plain}_{diff,nor,arm}.jpg` (the repeating tiles they share), `landmarks.json` (where each model stands and which map records it replaces); made in this repository | MIT (the repository licence) |

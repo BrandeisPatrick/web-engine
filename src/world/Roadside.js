@@ -16,7 +16,8 @@
 // lod.mid, far beyond, hidden past its size class's distance), switched at most every 0.25 s. near: false (phones)
 // never uses the near level; thin: true drops the delineators and draws everything to 70 % of the distance.
 // Colliders (MapWorld's static ColliderGrid): runs of barrier and rail as thin axis-aligned boxes along the run
-// (kind 6), gantry towers and light poles one box each (kind 3). The lamp heads join the engine's lamp light pool
+// (kind 6), gantry towers and light poles one box each (kind 3). No guardrail where a retaining wall's foot barrier
+// (WallKit.js, `walls`) already stands beside the carriageway. The lamp heads join the engine's lamp light pool
 // (Props.lampHeads); MapWorld keeps the engine's own lamp poles off these roads (Props skipLamps).
 //
 // Kit contract (the modelling agents' notes): metres, +Y up, pieces stand on y = 0; a module runs from z = 0 toward
@@ -217,9 +218,9 @@ const rot = (yaw, lx, lz) => [lx * Math.cos(yaw) + lz * Math.sin(yaw), -lx * Mat
  * Where every piece goes (pure data; MapWorld runs it through Roadside). meta: the kit's per-piece extras.
  * -> { items: [{ p, x, y, z, yaw, pitch, sz, face? }], faces: Map(key -> face spec), boxes: [[minX, minY, maxX, maxY,
  * minZ, maxZ, kind]], lamps: [[x, y, z]], spots: LooseSpot[], counts }
- * @param {import('./RoadNetwork.js').RoadNetwork} net @param {{ meta: Record<string, any>, raster?: any, raised?: { ring: number[][], minX: number, maxX: number, minZ: number, maxZ: number }[] | null, freeway?: Set<any>, thin?: boolean }} o
+ * @param {import('./RoadNetwork.js').RoadNetwork} net @param {{ meta: Record<string, any>, raster?: any, raised?: { ring: number[][], minX: number, maxX: number, minZ: number, maxZ: number }[] | null, freeway?: Set<any>, thin?: boolean, walls?: { barrierAt: Function } | null }} o
  */
-export function planRoadside(net, { meta, raster = null, raised = null, freeway = freewayRoads(net), thin = false }) {
+export function planRoadside(net, { meta, raster = null, raised = null, freeway = freewayRoads(net), thin = false, walls = null }) {
   const { chains, of } = buildChains(net, freeway);
   const items = [], boxes = [], lamps = [], spots = [], faces = new Map();
   const counts = { gantries: 0, cantilevers: 0, barrierM: 0, railM: 0, lights: 0, speedSigns: 0, mergeSigns: 0, goreSigns: 0, barrels: 0, delineators: 0, colliders: 0 };
@@ -263,14 +264,22 @@ export function planRoadside(net, { meta, raster = null, raised = null, freeway 
     for (let k = 0; k < nm; k++) piece(mid, a + k * step, a + (k + 1) * step, false);
     a = end;
     for (const e of tail) { piece(e.p, a, a + meta[e.p].L, e.flip); a += meta[e.p].L; }
-    // collider: the body's line in long thin boxes, each a staircase step within 0.5 m of the line
-    const B = []; for (let i = i0; i <= i1; i++) { const [x, z] = at(ch, i, u(i) + bodyU); B.push([x, z, yAt(ch, i, x, z)]); }
+    // collider: the body's line in long thin boxes, each a staircase step within 0.5 m of the line. A rail faces
+    // traffic on its left only: its boxes stand back by what a step's corner sticks out, so their road side is the
+    // rail's (a step at an angle to the axes stood up to 1 m out into the road)
+    const B = [];
+    for (let i = i0; i <= i1; i++) {
+      const [x, z] = at(ch, i, u(i) + bodyU), q = [x, z, yAt(ch, i, x, z)], p = B[B.length - 1];
+      if (p) { const dx = x - p[0], dz = z - p[1], n = Math.ceil(Math.abs(dx * dz) / (Math.hypot(dx, dz) || 1) / 0.5); for (let k = 1; k < n; k++) B.push(p.map((v, j) => v + (q[j] - v) * k / n)); }
+      B.push(q);
+    }
     for (let k = 0; k < B.length - 1;) {
       let j = k + 1;
       while (j + 1 < B.length) { const dx = B[j + 1][0] - B[k][0], dz = B[j + 1][1] - B[k][1], l = Math.hypot(dx, dz); if (l > 14 || Math.abs(dx * dz) / l > 0.5) break; j++; }
       let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, y0 = Infinity, y1 = -Infinity;
       for (let q = k; q <= j; q++) { x0 = Math.min(x0, B[q][0]); x1 = Math.max(x1, B[q][0]); z0 = Math.min(z0, B[q][1]); z1 = Math.max(z1, B[q][1]); y0 = Math.min(y0, B[q][2]); y1 = Math.max(y1, B[q][2]); }
-      boxes.push([x0 - half, y0 - 0.2, x1 + half, y1 + meta[mid].H, z0 - half, z1 + half, kind]);
+      const dx = B[j][0] - B[k][0], dz = B[j][1] - B[k][1], l = Math.hypot(dx, dz) || 1, e = kind === 6 ? Math.abs(dx * dz) / l + half * (Math.abs(dx) + Math.abs(dz) - l) / l : 0, sx = -dz / l * e, sz = dx / l * e;
+      boxes.push([x0 - half + sx, y0 - 0.2, x1 + half + sx, y1 + meta[mid].H, z0 - half + sz, z1 + half + sz, kind]);
       k = j;
     }
     return len;
@@ -403,17 +412,20 @@ export function planRoadside(net, { meta, raster = null, raised = null, freeway 
     return true;
   }
 
-  // ---- guardrail along the right edge of every ground-level carriageway and ramp
+  // ---- guardrail along the right edge of every ground-level carriageway and ramp (a one-lane ramp's further out: a car
+  // drifts wide on it), not along the strip where a ramp splits from or joins another freeway's paving
   const rail = new Map();
+  /** Another freeway carriageway's paving within RS.rail.gore of (x, z). */
+  const gore = (ch, x, z) => { let hit = false; net.segHash.forEachNear(x, z, RS.rail.gore, (sg) => { const o = of.get(sg.road); if (!hit && o && o.ch !== ch && paved(sg.road, x, z) > -RS.rail.gore) hit = true; }); return hit; };
   for (const ch of chains) {
-    const ok = new Uint8Array(ch.n);
+    const ok = new Uint8Array(ch.n), face = ch.link ? RS.rail.ramp : RS.rail.face;
     for (let i = 0; i < ch.n; i++) {
       if (isDeck(ch, Math.max(0, i - 3)) || isDeck(ch, i) || isDeck(ch, Math.min(ch.n - 1, i + 3)) || ch.openR[i] || ch.junc[i] || tight(ch, i, ch.eR[i] + 1)) continue;
-      const [x, z] = at(ch, i, ch.eR[i] + RS.rail.face + 0.5);
-      ok[i] = blocked(ch, x, z, 0.5) || lowDeck(x, z, 1, 1.5) ? 0 : 1; // (a metre clear of another road's deck)
+      const [x, z] = at(ch, i, ch.eR[i] + face + 0.5);
+      ok[i] = blocked(ch, x, z, 0.5) || lowDeck(x, z, 1, 1.5) || (walls && walls.barrierAt(x, z, 2.5)) || gore(ch, x, z) ? 0 : 1; // (a metre clear of another road's deck; a wall's barrier is the rail)
     }
     for (const [i0, i1] of runs(ch.n, (i) => ok[i], RS.rail.minRun)) {
-      counts.railM += lay(ch, i0, i1, (i) => ch.eR[i] + RS.rail.face + 0.464, 'guardrail', [{ p: 'guardrail-terminal' }], [], 6, 0.28, -0.19);
+      counts.railM += lay(ch, i0, i1, (i) => ch.eR[i] + face + 0.464, 'guardrail', [{ p: 'guardrail-terminal' }], [], 6, 0.28, -0.19);
     }
     rail.set(ch, ok);
   }
@@ -436,7 +448,10 @@ export function planRoadside(net, { meta, raster = null, raised = null, freeway 
         if (!M.own[i] || Number.isNaN(medU(ch, i))) continue;
         const [x, z] = at(ch, i, medU(ch, i)); light('light-twin', x, yAt(ch, i, x, z), z, yaw, true);
       } else if (ch.dk[i] > 3) {
-        const [x, z] = at(ch, i, ch.eR[i] - 0.18); light('light-single', x, yAt(ch, i, x, z) + 0.9, z, yaw, false);
+        const [x, z] = at(ch, i, ch.eR[i] - 0.18);
+        let other = false; // another deck beside this one (two ramps' decks side by side): no barrier there to stand on
+        net.deckHash.forEachNear(x, z, 0, (sg) => { const o = of.get(sg.road); if ((!o || o.ch !== ch) && paved(sg.road, x, z) > -0.35) other = true; });
+        if (!other) light('light-single', x, yAt(ch, i, x, z) + 0.9, z, yaw, false);
       } else {
         const [x, z] = at(ch, i, ch.eR[i] + RS.light.setback);
         if (!isDeck(ch, i) && !blocked(ch, x, z, 0.6, 14)) light('light-single', x, yAt(ch, i, x, z), z, yaw, true);
@@ -572,11 +587,11 @@ const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Eule
 
 export class Roadside {
   /**
-   * @param {{ kit: any, net: import('./RoadNetwork.js').RoadNetwork, raster?: any, raised?: any[] | null, near?: boolean, thin?: boolean }} o
-   *   kit: loadRoadsideKit's; raised: MapWorld's raised building parts (no gantry under one); near: false never draws the near level (phones); thin: no delineators, 70 % distances
+   * @param {{ kit: any, net: import('./RoadNetwork.js').RoadNetwork, raster?: any, raised?: any[] | null, near?: boolean, thin?: boolean, walls?: any }} o
+   *   kit: loadRoadsideKit's; raised: MapWorld's raised building parts (no gantry under one); near: false never draws the near level (phones); thin: no delineators, 70 % distances; walls: WallKit.js Walls (no rail at their barriers)
    */
-  constructor({ kit, net, raster = null, raised = null, near = true, thin = false }) {
-    this.kit = kit; this.net = net; this.raster = raster; this.raised = raised; this.near = near; this.thin = thin;
+  constructor({ kit, net, raster = null, raised = null, near = true, thin = false, walls = null }) {
+    this.kit = kit; this.net = net; this.raster = raster; this.raised = raised; this.near = near; this.thin = thin; this.walls = walls;
     /** The freeway roads (MapWorld gives Props `skipLamps` from it: the kit lights them). */
     this.freeway = freewayRoads(net);
     this.lampless = new Set([...this.freeway].map((R) => R.st));
@@ -590,7 +605,7 @@ export class Roadside {
    */
   build({ colliders, lampHeads }) {
     const K = this.kit.pieces, meta = Object.fromEntries(Object.entries(K).map(([k, v]) => [k, v.meta]));
-    const plan = this.plan = planRoadside(this.net, { meta, raster: this.raster, raised: this.raised, freeway: this.freeway, thin: this.thin });
+    const plan = this.plan = planRoadside(this.net, { meta, raster: this.raster, raised: this.raised, freeway: this.freeway, thin: this.thin, walls: this.walls });
     for (const b of plan.boxes) colliders.add(...b);
     for (const h of plan.lamps) lampHeads.push(h);
     this.spots = plan.spots;
