@@ -55,7 +55,8 @@ export function planCut(net) {
     Object.assign(R, { cpts: pts, cs: s, cn: pts.map(node) });
     (byWay.get(R.src) || byWay.set(R.src, []).get(R.src)).push(R);
     R.cn.forEach((i, j) => {
-      N[i].hw = Math.max(N[i].hw || 0, R.st.hw);
+      const [f, la, ra] = R.prof ? profileAt(R, s[j]) : [0, 0, 0]; // the paved half-width with a merge's lane and taper
+      N[i].hw = Math.max(N[i].hw || 0, R.st.hw + Math.max(la, ra, 0) + Math.abs(f));
       if (!R.st.link) N[i].main = true;
       if (j) { const L = s[j] - s[j - 1]; N[i].adj.push([R.cn[j - 1], L]); N[R.cn[j - 1]].adj.push([i, L]); }
     });
@@ -140,10 +141,10 @@ export function planCut(net) {
   // nothing climbs steeper than its grade: up from every pin (a street junction, a bridge's foot) at that grade
   const lo = Float64Array.from(N, (q) => (q.pin ? q.top : -Infinity));
   relax(lo, () => false, -1);
-  // the ramps: level with the main line at full depth while their centre lines lie within each other's paved width
-  // (the gore) and their grade allows it, then down from it at their grade to their street ends
+  // the ramps: level with the main line at full depth while their pavings overlap (the gore: no step and no floor
+  // between two heights) and their grade allows it, then down from it at their grade to their street ends
   const deep = N.flatMap((q, i) => (q.main && H[i] <= q.top - D + 0.05 ? [i] : []));
-  N.forEach((q, i) => { if (!q.main && !q.pin) for (const m of deep) if (H[m] >= lo[i] - 0.05 && Math.hypot(N[m].x - q.x, N[m].z - q.z) < Math.max(q.hw, N[m].hw)) H[i] = Math.min(H[i], H[m]); });
+  N.forEach((q, i) => { if (!q.main && !q.pin) for (const m of deep) if (H[m] >= lo[i] - 0.05 && Math.hypot(N[m].x - q.x, N[m].z - q.z) < q.hw + N[m].hw) H[i] = Math.min(H[i], H[m]); });
   relax(H, (j) => N[j].pin || N[j].main);
   // the envelope from the pins wins; a crossing it leaves short of its depth lifts the street's deck over it by the rest (the deck solve)
   const short = [];
