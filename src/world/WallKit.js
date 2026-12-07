@@ -341,15 +341,16 @@ function planDeck(decks, i, at, put, under, near) {
         if (last && (out(LW, 1) > LW.arc[ch.length] || out(RW, 1) > RW.arc[ch.length])) slab(LW.f(LW.arc[ch.length]), RW.f(RW.arc[ch.length]), RW.f(out(RW, 1)), LW.f(out(LW, 1)));
       }
       for (const e of [0, 1]) if (e ? last : first) {
-        // on an abutment: the wall behind the girders' ends, from the seat to the slab, between the fascias
-        const P = [RW, ...girders, LW].map((ln) => ln.wall[e] !== null && ln.f(ln.wall[e] + (e ? -0.05 : 0.05)));
+        // on an abutment: the wall behind the girders' ends, from the seat to the slab, out to the fascias' lines (the
+        // bearing's height shows under a fascia)
+        const P = [edges[1], ...girders, edges[0]].map((ln) => ln.wall[e] !== null && ln.f(ln.wall[e] + (e ? -0.05 : 0.05)));
         if (near) for (let k = 0; k + 1 < P.length; k++) if (P[k] && P[k + 1]) panel(P[k + 1 - e], P[k + e], DECK + BEAR, SLAB); // (the far level's underside hides it)
         // a barrier that stops at the deck's end short of the abutment (Cutting.js makes a piece only where its middle
         // is over the cutting): the fascia goes on to the wall, with no parapet (no collider stands there)
         edges.forEach((F, k) => {
-          const s0 = F.arc[e * ch.length], s1 = F.wall[e], E = F.f(s0);
-          if (s1 === null || (e ? s1 - s0 : s0 - s1) < 0.3 || !ends.some(close(E))) return;
-          const [A, B] = (e ? 1 : 0) === k ? [F.f(s1 + (e ? 0.1 : -0.1)), E] : [E, F.f(s1 + (e ? 0.1 : -0.1))], L = Math.hypot(B[0] - A[0], B[1] - A[1]), u = [(B[0] - A[0]) / L, (B[1] - A[1]) / L]; // run so the kit's X looks out
+          const s0 = F.arc[e * ch.length], s1 = F.wall[e], c = F.f(s0), E = ends.find(close(c)); // from the barrier's own end
+          if (s1 === null || (e ? s1 - s0 : s0 - s1) < 0.3 || !E) return;
+          const W = F.f(s1 + (e ? 0.1 : -0.1)), [A, B] = (e ? 1 : 0) === k ? [W, [...E, c[2]]] : [[...E, c[2]], W], L = Math.hypot(B[0] - A[0], B[1] - A[1]), u = [(B[0] - A[0]) / L, (B[1] - A[1]) / L]; // run so the kit's X looks out
           along(A, A[2], u, L, B[2] - A[2], 3, (x, y, z, len, dy) => put('deck-fascia', S, kf(x, y, z, u[0], u[1], len, dy, 3), 0, true));
           grown.push(E);
         });
