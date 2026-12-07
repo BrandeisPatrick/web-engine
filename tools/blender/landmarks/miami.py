@@ -635,8 +635,10 @@ def low_deco_fin(lod):
                 m.poly([at(F, s, 0.55, SKIRT), at(F, s, 0, SKIRT), at(F, s, 0, PY), at(F, s, 0.55, PY)], trim)
                 m.poly([at(F, s + 0.55, 0, SKIRT), at(F, s + 0.55, 0.55, SKIRT), at(F, s + 0.55, 0.55, PY), at(F, s + 0.55, 0, PY)], trim)
             if k < 5 and k != 2:
-                quad(m, F, s + 0.55, min((k + 1) * w - 0.275, L - 0.55), SKIRT, 0.85, trim)
-                lid(m, F, s + 0.55, min((k + 1) * w - 0.275, L - 0.55), 0.85, 0, 0.25, trim, up=True)
+                end = min((k + 1) * w - 0.275, L - 0.55)
+                for y0, y1, mat in ((SKIRT, 0.58, trim), (0.58, 0.72, 'DecoBlue'), (0.72, 0.85, trim)):
+                    quad(m, F, s + 0.55, end, y0, y1, mat)
+                lid(m, F, s + 0.55, end, 0.85, 0, 0.25, trim, up=True)
         lid(m, F, 0, L, 0.15, 0, D, 'Concrete2', up=True)
         quad(m, F, 2 * w + 0.275, 3 * w - 0.275, SKIRT, 0.15, 'Concrete2')          # the step at the entrance
         with m.shaded(0.85):
@@ -645,6 +647,10 @@ def low_deco_fin(lod):
             m.poly([at(F, L, D, 0.15), at(F, L, 0, 0.15), at(F, L, 0, PY), at(F, L, D, PY)], trim)
         lid(m, F, 0, L, PY, 0, D, trim, shade=0.7)
         lid(m, F, 0.6, L - 0.6, PY - 0.03, 1.0, 1.4, 'GlowWarm', shade=1.0)   # the porch's light
+        da, db = L / 2 - 1.2, L / 2 + 1.2                                   # the door: a blue frame, a lit transom
+        for a, b, y0, y1 in ((da - 0.18, da, 0.15, 3.0), (db, db + 0.18, 0.15, 3.0), (da - 0.18, db + 0.18, 3.0, 3.18)):
+            m.prism([at(F, a, D - 0.2), at(F, b, D - 0.2), at(F, b, D), at(F, a, D)], y0, y1, 'DecoBlue', bottom=True)
+        quad(m, F, da, db, 2.55, 3.0, 'GlowWarm', d=D - 0.03)
     else:
         quad(m, F, 0, L, SKIRT, PY, 'GlazeAqua', uv=wrap_uv(0, L, round(L / PANE), 0.15, 3.1))
     for a, b in ((0, 2), (3, 5)):

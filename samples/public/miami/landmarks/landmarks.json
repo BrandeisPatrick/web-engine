@@ -177,11 +177,11 @@
    },
    "footprint_radius": 22.0,
    "triangles": {
-    "near": 1204,
+    "near": 1258,
     "mid": 290,
     "far": 146
    },
-   "bytes": 33344
+   "bytes": 34148
   }
  },
  "night": {
