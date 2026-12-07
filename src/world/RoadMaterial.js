@@ -4,16 +4,22 @@
 //               blurred mips, resurfaced sections (tone and roughness differ) and per-lane paving strips
 //   wear        polished tyre tracks (darker, smoother), an oil strip before stop lines, utility-cut and trench patches
 //               (fresh ones smoother and darker, old ones grey and rougher) with sealed seams (no relief: a step
-//               edge seen at a grazing angle drew a black bar)
+//               edge seen at a grazing angle drew a black bar); (detail tier) on freeway lanes and before stop lines,
+//               wheel paths that vary along the road, a paler crown between them, a dark oil-drip stripe down the lane
+//               centre and tyre rubber in the last 30 m before a junction. Streets get only the rubber: kerb grit,
+//               paint wear and roughness patches on streets cost New York's night streets 0.07-0.1 ms a view
 //   detail      (detail tier) sealed transverse cracks and longitudinal paving joints (tar: black, glossy, a hair
 //               raised), rumble strips on freeway shoulders, raised reflective markers on freeway lane lines, finger
 //               joints across bridge decks; relief as a derivative bump that fades out by the metre-per-pixel, so
 //               it never shimmers far away
 //   edges       a concrete gutter pan along kerbed streets, lighter older shoulders on freeways, a ragged verge where a
-//               freeway meets the ground
-//   paint       lane / edge / centre lines, stop lines, crosswalks, gore chevrons, worn where tyres run, a hair raised
+//               freeway meets the ground; (detail tier, freeways) grit and a dark contact band along shoulders,
+//               barriers and walls, and roughness in 10 m patches so the low sun's streak breaks up
+//   paint       lane / edge / centre lines, stop lines, crosswalks, gore chevrons, worn where tyres run, a hair raised;
+//               (detail tier, freeways) each 12 m of line worn by its own amount
 // Everything thin is box-filtered by its pixel footprint (rThin) or fades to its mean tone with distance.
-// Freeway concrete (`freeway: 'concrete'`): pale slabs with sawn joints every 4.5 m instead of asphalt on motorways.
+// Freeway concrete (`freeway: 'concrete'`): pale slabs with sawn joints every 4.5 m instead of asphalt on motorways;
+// (detail tier) slab-to-slab tone, a replaced slab now and then (paler, unworn), tar over some joints, fine tining.
 // Names other patches read (samples/nyc-night/streetsurface.js, wet.js, samples/miami-drive/world.js): rPaint,
 // rPaintCol, rTrack, white, yellow, hw, pw, ch, ac, ad, s, lx, lw, nL, lanes, box, hasI, dI, rA and the line
 // `diffuseColor.rgb = mix(diffuseColor.rgb, rPaintCol, rPaint);`.
@@ -156,20 +162,23 @@ float rH = 0.0, rRough = 1.0, rMetal = 0.0; // relief (mm), roughness factor, me
     rTrack = clamp(wp * clamp(0.45 + 0.4 * mk, 0.3, 1.0) + drip * 0.8, 0.0, 1.0) * inLanes * box;
     paintWear = wp * inLanes;
 #ifdef ROAD_DETAIL
-    // ---- lane wear read from the driver's seat: tracks that come and go along the lane (heavier on a freeway, black
-    // with rubber in the last 25 m before a stop line), a paler crown between them, a blotchy oil-drip stripe down the
-    // middle; across the lane each fades to its mean as a pixel grows (fwx), so it never shimmers
-    float fast = step(1.5, mode), farX = smoothstep(0.12, 0.4, fwx);
-    float lw0 = mix(1.0 - smoothstep(0.16, 0.46, abs(abs(f) - 0.8)), 0.33, farX);
+    // ---- lane wear read from the driver's seat: on a freeway, tracks that come and go along the lane, a paler crown
+    // between them and a blotchy oil-drip stripe down the middle; on every lane, tyre rubber in the last 25 m before a
+    // stop line; across the lane each fades to its mean as a pixel grows (fwx), so it never shimmers
+    float fast = step(1.5, mode), inW = inLanes * box;
     float rub = hasI * (1.0 - smoothstep(rA + 12.0, rA + 30.0, dI)) * smoothstep(rA + 4.5, rA + 6.0, dI);
-    float wv = (0.6 + 0.8 * rN1(s * 0.023 + lane * 3.1, hw)) * mix(0.8, 1.25, fast);
-    float crown = mix(1.0 - smoothstep(0.25, 0.55, abs(abs(f) - 0.42)), 0.25, farX) * (1.0 - lw0);
-    float oil = mix(1.0 - smoothstep(0.06, 0.3, abs(f + 0.08 * sin(s * 0.11 + lane))), 0.14, farX)
-      * max(stopZone, fast) * (0.45 + 0.75 * rN1(s * 0.6, lane + 9.0)) * inLanes * box;
-    rTrack = clamp(rTrack + (lw0 * (wv - 0.6) * mix(0.25, 0.6, fast) + rub * lw0 * 0.9) * inLanes * box, 0.0, 1.0) * (1.0 - 0.7 * rRep);
-    oil *= 1.0 - 0.7 * rRep;
-    diffuseColor.rgb *= (1.0 + mix(0.05, 0.1, fast) * crown * inLanes * box * (1.0 - conc * 0.5)) * (1.0 - 0.38 * oil);
-    rRough *= 1.0 - 0.25 * oil;
+    if (inW * max(fast, max(rub, stopZone)) > 0.0) { // freeway lanes and the approach to a stop line only (a street
+      // between junctions keeps the tracks above: the branch skips most street pixels, shoulders and junction boxes)
+      float farX = smoothstep(0.12, 0.4, fwx);
+      float lw0 = mix(1.0 - smoothstep(0.16, 0.46, abs(abs(f) - 0.8)), 0.33, farX);
+      float wv = fast > 0.0 ? (0.6 + 0.8 * rN1(s * 0.023 + lane * 3.1, hw)) * 1.25 : 0.6;
+      float crown = mix(1.0 - smoothstep(0.25, 0.55, abs(abs(f) - 0.42)), 0.25, farX) * (1.0 - lw0);
+      float oil = 0.0, oz = max(stopZone, fast) * (1.0 - 0.7 * rRep);
+      if (oz > 0.0) oil = mix(1.0 - smoothstep(0.06, 0.3, abs(f + 0.08 * sin(s * 0.11 + lane))), 0.14, farX) * oz * (0.45 + 0.75 * rN1(s * 0.6, lane + 9.0)) * inW;
+      rTrack = clamp(rTrack + (lw0 * (wv - 0.6) * 0.6 + rub * lw0 * 0.9) * inW, 0.0, 1.0) * (1.0 - 0.7 * rRep);
+      diffuseColor.rgb *= (1.0 + 0.1 * fast * crown * inW * (1.0 - conc * 0.5)) * (1.0 - 0.38 * oil);
+      rRough *= 1.0 - 0.25 * oil;
+    }
 #endif
     // ---- utility-cut patches: lane-sized rectangles of newer (dark) or older (grey) asphalt + sealed seams
     vec2 cell = vec2(floor(s / 11.0), floor((ac + hw) / 3.3));
@@ -274,16 +283,17 @@ float rH = 0.0, rRough = 1.0, rMetal = 0.0; // relief (mm), roughness factor, me
       rRough *= 1.0 + 0.1 * soil;
     }
 #ifdef ROAD_DETAIL
-    // ---- grit and dirt where no tyre sweeps it: a band along the freeway's edges (shoulder, barrier, wall) and past a
-    // street's gutter pan, darkest in a soft contact band at the edge itself
-    float gb = fast > 0.5 ? 1.6 : (fKerb > 0.5 ? 1.0 : 0.7), g0 = fKerb > 0.5 && fast < 0.5 ? 0.45 : 0.0;
-    float grit = (1.0 - smoothstep(g0, g0 + gb, eg)) * box * (0.6 + 0.6 * rN1(s * 0.21, hw + 4.0));
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.12, 0.108, 0.088) * clamp(0.8 + 0.3 * mk, 0.7, 1.2), 0.5 * grit * (1.0 - gut)); // road dust: paler than asphalt, darker than concrete
-    diffuseColor.rgb *= 1.0 - 0.4 * box * (1.0 - smoothstep(0.0, 0.35, eg));
-    rRough *= 1.0 + 0.1 * grit;
-    // ---- roughness in patches a few metres across: the low sun's streak on the road breaks up instead of lying as
-    // one even band (blurred macro mip: no fine term)
-    rRough *= clamp(0.62 + 0.4 * texture2D(uMacro, vec2(s * 0.061, lx * 0.17) + 0.53, 2.0).g / 0.048, 0.72, 1.22);
+    // ---- grit and dirt where no tyre sweeps it: a band along the freeway's edges (shoulder, barrier, wall), darkest in
+    // a soft contact band at the edge itself (freeways only, as the two terms below: on streets they cost New York)
+    if (fast > 0.5 && eg < 1.6 && box > 0.0) { // (near an edge only)
+      float grit = (1.0 - smoothstep(0.0, 1.6, eg)) * box * (0.6 + 0.6 * rN1(s * 0.21, hw + 4.0));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.12, 0.108, 0.088) * clamp(0.8 + 0.3 * mk, 0.7, 1.2), 0.5 * grit); // road dust: paler than asphalt, darker than concrete
+      diffuseColor.rgb *= 1.0 - 0.4 * box * (1.0 - smoothstep(0.0, 0.35, eg));
+      rRough *= 1.0 + 0.1 * grit;
+    }
+    // ---- roughness in patches about 10 m long, 2.5 m strips across: the low sun's streak on the road breaks up instead
+    // of lying as one even band (no fine term)
+    if (fast > 0.5) rRough *= 0.8 + 0.4 * rN1(s * 0.09 + floor(lx / 2.5) * 7.0, hw + 2.0);
 #endif
   }
   float white = 0.0, yellow = 0.0;
@@ -333,9 +343,9 @@ float rH = 0.0, rRough = 1.0, rMetal = 0.0; // relief (mm), roughness factor, me
   }
   float wear = (0.72 + 0.4 * clamp(diffuseColor.g * 3.0, 0.0, 1.0)) * (1.0 - 0.45 * paintWear);
 #ifdef ROAD_DETAIL
-  // paint ages unevenly: each 12 m dash (and stretch of a solid line) its own wear, thinner in blotches where tyres
+  // freeway paint ages unevenly: each 12 m dash (and stretch of a solid line) its own wear, thinner in blotches where tyres
   // cross it (metre scale: no fine term), so a lane line is no longer one clean white stripe
-  wear *= (1.0 - 0.35 * rHash(vec2(floor(s / 12.0), floor(vRoad.x * 0.25) + hw))) * (0.72 + 0.28 * rN1(s * 0.9, floor(vRoad.x * 2.0)));
+  if (mode > 1.5 && max(white, yellow) > 0.0) wear *= (1.0 - 0.35 * rHash(vec2(floor(s / 12.0), floor(vRoad.x * 0.25) + vRoad.z))) * (0.72 + 0.28 * rN1(s * 0.9, floor(vRoad.x * 2.0)));
 #endif
   rPaint = clamp(max(white, yellow) * wear, 0.0, 1.0);
   rH += 0.5 * rPaint;

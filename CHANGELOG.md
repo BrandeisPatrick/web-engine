@@ -1,6 +1,25 @@
 # Changelog
 
 ## Unreleased
+- The road reads as worn from the driver's seat, and a downtown freeway has traffic on it. Seen at 1.2 m in a lane,
+  the earlier detail pass (sealed cracks, paving joints, rumble strips, markers) is mostly too fine to read at speed;
+  what read were the patches, the tyre tracks on asphalt and the concrete's sawn joints, and the concrete freeway was
+  otherwise clean from edge to edge. Added on the detail tier (`roads.detail`; the phone tier draws what it drew):
+  on freeway lanes, wear that comes and goes along the lane, a paler crown between the tracks and a blotchy oil-drip
+  stripe down the middle; on every lane, tyre rubber in the last 25 m before a stop line (street lanes between
+  junctions skip the branch, so New York's streets pay nothing for it); on concrete a wider
+  spread of slab tone, the odd replaced slab (paler, clean), transverse joints overbanded with tar in stretches and
+  tining grooves as relief within a few metres; on freeways, lane paint worn per dash and in blotches
+  where tyres cross it, a band of road dust along the edges, darkest in a soft contact band at the barrier or wall,
+  and roughness in patches about 10 m long, so the low sun's streak breaks up (on streets those three cost New York
+  0.07-0.1 ms a view, so streets get only the rubber). Every term is band-limited by its
+  pixel footprint (`node test/browser/flicker.mjs` passes). Traffic: the respawns never ran in Atlanta, Chicago and
+  New York. Nothing gave `Traffic` a camera, so the simulation had no view frustum and counted every point within
+  340 m as in view, which with those cities' 250-270 m spawn radius was every candidate; the fleet stayed where it
+  spawned at load. `Traffic` now takes the camera MapWorld's system gives the atmosphere. Respawns favour freeways:
+  a share appears far ahead in view on a freeway (170-360 m, grown in over 0.6 s so nothing pops) and is kept there
+  to 640 m, and with the camera on a freeway most respawns go to it, ahead and just behind. Atlanta's desktop tier
+  has 160 cars instead of 110 (`FREEWAY_CARS` in the city kit; `?traffic=<cars>` sets the count of any city).
 - Roads under something are on the map, and through roads keep their lanes. The bake dropped every way tagged
   `covered`, `tunnel` or below ground, so Atlanta's Downtown Connector stopped under each street deck and under the
   Civic Center station (bridge piers stood in the holes), and streets stopped under railways and buildings in every
