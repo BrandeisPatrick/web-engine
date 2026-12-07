@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+- Cuttings (world standard rule 2.1c), opted in by Atlanta (`roads: { cut: true }`): where a street's bridge crosses
+  the freeway, the freeway is lowered 6.2 m into an open cutting with a paved floor, retaining walls, a barrier and
+  colliders, and the street stays flat; where the freeway's own way is a bridge it keeps its viaduct. The ground
+  surface carries the cutting (`CutSurface` in `Terrain.js`, built by `src/world/Cutting.js`), so cars, traffic,
+  props, the roadside kit and the map read the floor. `test/world-bridges.mjs` checks it. Other cities keep rule 2.1b.
 - Bridges follow the world standard (docs/WORLD_STANDARD.md section 2): a deck is raised only where a street, ramp,
   lower deck, service road, track, low roof or water passes under it, at its clear height plus its depth, level over
   what it crosses; a bridge way that ends up on the ground is built as an ordinary road (Atlanta 39 of 93, Chicago 91

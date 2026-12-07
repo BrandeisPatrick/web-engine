@@ -46,6 +46,7 @@ import { RoadNetwork, createRoadMaterial, RBIT, SolidBuf } from './RoadNetwork.j
 import { Props } from './Props.js';
 import { Roadside } from './Roadside.js';
 import { Terrain, GroundSurface, drapePolygon } from './Terrain.js';
+import { tiles } from './Cutting.js';
 import { loadMapData, prepareMapData, generateProceduralCity, assetBase } from './MapData.js';
 import { mulberry32, signedArea, sanitizeRing, pointInRing, ringBounds, hashStr, clamp, lerp, landPoly, landAt } from './geom.js';
 import { Traffic } from './Traffic.js';
@@ -272,7 +273,7 @@ export class MapWorld {
 
     P(0.24, 'Terrain surface');
     this._buildSurface();
-    this.net = new RoadNetwork({ roads: data.roads, rail: data.rail, buildings: data.buildings, raster: this.raster, isWater: (x, z) => !this.isLand(x, z), surface: this.surface, bounds: this.bounds, deckHolds: (o.roads && o.roads.deckHolds) || [] });
+    this.net = new RoadNetwork({ roads: data.roads, rail: data.rail, buildings: data.buildings, raster: this.raster, isWater: (x, z) => !this.isLand(x, z), surface: this.surface, bounds: this.bounds, deckHolds: (o.roads && o.roads.deckHolds) || [], cut: !!(o.roads && o.roads.cut) });
     this.net.prepare();                              // road profiles from the terrain
     this.surface.applyCorridors(this.net.corridors); // flatten ground under ground-level roads
     this.surface.finalize();
@@ -286,6 +287,7 @@ export class MapWorld {
     this._buildFlatAreas();
     for (const m of this.net.meshes(this.mat.road, this.mat.concrete, this.mat.rail)) this.group.add(m);
     for (const b of this.net.piers) this.colliders.add(b[0], b[1], b[2], b[3], b[4], b[5], 5);
+    for (const b of this.net.walls) this.colliders.add(b[0], b[1], b[2], b[3], b[4], b[5], 5);
     this.deckHash = this.net.deckHash;
     await tick();
 
@@ -629,7 +631,8 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
   groundData() {
     const r = this.raster;
     return { land: this.landPolys.map((L) => L.ring), piers: this.pierPolys.map((L) => L.ring), water: this.waterLevel, waterBit: RBIT.WATER,
-      raster: r && { minX: r.minX, minZ: r.minZ, res: r.res, w: r.w, h: r.h, data: r.data }, levels: this.surface.levels, minHeight: this.surface.minHeight };
+      raster: r && { minX: r.minX, minZ: r.minZ, res: r.res, w: r.w, h: r.h, data: r.data }, levels: this.surface.levels, minHeight: this.surface.minHeight,
+      cut: this.surface.cut ? this.surface.cut.data : null };
   }
 
   _buildGroundAndWater() {
@@ -641,6 +644,15 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
     if (this.landPolys.length) {
       for (const L of this.landPolys) tris += drapePolygon(S, L.ring, [], 0, sink(G, white));
       for (const L of this.pierPolys) tris += drapePolygon(S, L.ring, [], 0, sink(G, white));
+    } else if (S.cut) {
+      // flat ground with a cutting (Cutting.js): the open ground around it, tile by tile, the rest in lattice cells
+      const l = S.levels[S.levels.length - 1], C = S.cut.level;
+      const poly = (P) => { const ids = P.map(([x, z]) => G.v(x, S.topAt(x, z), z, 0, 1, 0, white)); for (let i = 1; i + 1 < ids.length; i++) { G.tri(ids[0], ids[i], ids[i + 1]); tris++; } };
+      for (let k = 0; k + 1 < l.nz; k++) for (let i = 0; i + 1 < l.nx; i++) {
+        const x0 = l.x0 + i * l.cell, z0 = l.z0 + k * l.cell, x1 = x0 + l.cell, z1 = z0 + l.cell;
+        if (x1 <= C.x0 || x0 >= C.x1 || z1 <= C.z0 || z0 >= C.z1) { poly([[x0, z0], [x1, z0], [x1, z1], [x0, z1]]); continue; }
+        tiles(S.cut, { x0, z0, x1, z1 }, (P, inside) => { if (!inside) poly(P); });
+      }
     } else {
       const l = S.levels[S.levels.length - 1];
       tris += drapePolygon(S, [[l.x0, l.z0], [l.x1, l.z0], [l.x1, l.z1], [l.x0, l.z1]], [], 0, sink(G, white));
@@ -751,7 +763,8 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
   _buildingOpts() {
     const o = this.opts, BO = o.buildings || {}, raster = this.raster;
     return {
-      groundAt: (x, z) => this._groundAt(x, z),
+      // a building stands at street level, also over a cutting (Cutting.js)
+      groundAt: (x, z) => (this.isLand(x, z) ? this.surface.topAt(x, z) : this.waterLevel),
       // street-facing wall test: road / sidewalk just outside the wall
       streetAt: raster ? (x, z) => raster.any(x, z, 1.6, RBIT.ROAD | RBIT.SIDEWALK) : null,
       offset: this.offset,

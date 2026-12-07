@@ -10,8 +10,8 @@ against it.
 follow section 2 (the deck solver in `RoadNetwork.js`, checked by `test/world-bridges.mjs`). Every city is built
 on flat ground. No city has real ground heights yet, so "ground that is really lower" (rule 2.1) and rule 3.4
 apply to none of them; a trial for Atlanta is parked on the branch `wip/atlanta-terrain`. Because the ground is
-flat, rule 2.1b raises a freeway over the streets where the real one runs in a cutting below them (Atlanta's
-Downtown Connector is a viaduct in the game, a trench in the city). Of section 3, rules 1
+flat, rule 2.1b raises a freeway over the streets where the real one runs in a cutting below them; Atlanta opts in
+to rule 2.1c instead and lowers its Downtown Connector into a cutting under its street bridges. Of section 3, rules 1
 and 5 are what the map bake does. Not built: a merge lane is as wide as its whole ramp, not one lane; a street's
 bridge has no sidewalks (rule 2.5); a wall that overlaps a road by under 1.5 m is not pulled back (rule 3.3). Section 5 is built (`src/world/Roadside.js`, checked by `test/roadside.mjs` on Atlanta,
 Chicago and Miami).
@@ -95,6 +95,20 @@ A bridge is a road that passes over something. That is the whole definition, and
    - **Another street** (two real streets, one over the other), **water, a lower deck, a building**, or a freeway
      structure that cannot climb itself: the bridge climbs as steeply as it must and is listed with the reason.
 
+   **1c. Cuttings, where a city opts in** (`roads: { cut: true }` in its settings; Atlanta). Which road goes over
+   comes from the map: where a street's bridge crosses a freeway or ramp, the freeway is lowered and the street
+   stays flat at street level; where the freeway's own way is tagged bridge, it rides its deck over the street.
+   The reason: on flat ground rule 1b puts a city's sunken freeway on a viaduct, the opposite of the real city.
+   - The freeway's surface is the street's clear height plus the street deck's depth below the ground (6.2 m).
+     It stays level between crossings and climbs out at no more than 6 % only where the map says it returns to
+     the ground: where it meets a street at grade, its own bridge, or the edge of the cutting. A roof over it
+     never makes a step; a building that spans it stands at street level over the cutting.
+   - The cutting is open ground: a paved floor from wall to wall under both directions and the ramps (carriageways
+     closer than 40 m share one cutting), retaining walls with colliders, and a barrier on top where the drop is
+     over 1 m and no deck crosses.
+   - Everything that reads the ground reads the floor inside the cutting: cars, traffic, props, roadside kit, the
+     map. Nothing stands in it but the freeway's own kit; no pier stands in a lane.
+
 2. **Clear height**, from the surface below to the underside of the deck:
 
    | Under the bridge | Clear height |
@@ -149,7 +163,9 @@ A bridge is a road that passes over something. That is the whole definition, and
   fails when a raised deck has nothing under it, a deck is lower than its clear height over what it crosses, a
   deck sags, a tree stands in a deck, a deck passes through a low building, a deck is steeper than 10 % with no
   reason (water, a lower deck or a roof under it, a freeway that cannot climb, a street it cannot climb over), or a
-  street built on the ground by rule 1b crosses a deck that does not clear it. It prints the decks steeper than 6 %.
+  street built on the ground by rule 1b crosses a deck that does not clear it; in a city with cuttings (rule 1c), when
+  a freeway is not 6.2 m under a street's bridge that crosses it, a lowered freeway has no open cutting over it, or a
+  pier stands in a carriageway. It prints the decks steeper than 6 %.
 - A city that needs an exception states it in its own settings folder, with the reason.
 
 ## 5. Roadside

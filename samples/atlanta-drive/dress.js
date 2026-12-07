@@ -11,6 +11,8 @@ import { roadStyle, applyFoliageLightingTo, enableFacadeDetail } from '@vibe/eng
 
 export const ATL = `${(import.meta.env && import.meta.env.BASE_URL) || "/"}atlanta/`; // Node (test/world-bridges.mjs): no env
 export const ATL_TIME = 18.3; // the engine's default sun model: under 4 deg up, azimuth 253 (west-south-west)
+/** MapWorld roads: the Connector and its kin are concrete slabs, in a cutting under the streets' bridges (standard 2.1c). */
+export const ATL_ROADS = { freeway: 'concrete', cut: true };
 
 // ------------------------------------------------------------------ the map (bake frame: x east, z south)
 const key = (p) => `${Math.round(p[0])},${Math.round(p[1])}`;
@@ -91,7 +93,7 @@ export async function atlantaWorld({ camera, S }) {
     // downtown: towers of glass and concrete with some pre-war blocks; the Old Fourth Ward east of the Connector has houses
     buildings: { style: { oldProb: () => 0.3, victorianProb: (xb) => (xb > 950 ? 0.4 : 0.02), storeProb: { prewar: 0.8, other: 0.5, curtain: 0.4 } } },
     pbrSize: S.atl.pbrSize,
-    roads: { freeway: 'concrete' }, // the Connector and its kin are concrete slabs
+    roads: ATL_ROADS,
   };
 }
 

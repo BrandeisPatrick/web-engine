@@ -58,6 +58,15 @@ export const BRIDGE = {
 };
 
 /**
+ * Cuttings (standard 2.1c, a city that opts in: MapWorld `roads.cut`). Where a street's bridge crosses a freeway, the
+ * street stays level and the freeway goes down under it: its surface `depth` m below the street's (the road clear
+ * height plus a street deck's depth), level between crossings closer than the grade allows, back to the ground at
+ * BRIDGE.grade. margin: open ground beyond the paved width to the wall; gap: carriageways of the cutting closer than
+ * this share one floor; parapet: [width, height] on the wall top; cell: the floor lattice (m).
+ */
+export const CUT = { depth: BRIDGE.clear.road + BRIDGE.depth.other, margin: 1.5, gap: 40, parapet: [0.4, 1.07], cell: 2 };
+
+/**
  * Buildings. floor: metres a floor (first eight floors of anything, and every floor of a home or hotel);
  * upper: metres a floor from the ninth up in a non-residential building; roof: roof edge added on top;
  * max: tallest building; sliver: an overlap with a road narrower than this pulls the wall back, a wider one

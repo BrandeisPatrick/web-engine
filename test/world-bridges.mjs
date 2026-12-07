@@ -13,12 +13,15 @@
 //   - a deck is steeper than BRIDGE.maxGrade with no reason: water, a lower deck or a low roof under its structure, a
 //     freeway that cannot climb either, a street it cannot climb over (standard 2.1b), or it climbs to a deck held up
 //     by something else,
-//   - a street built on the ground by rule 2.1b crosses a deck that does not clear it (no ramp-foot exemption).
+//   - a street built on the ground by rule 2.1b crosses a deck that does not clear it (no ramp-foot exemption),
+//   - in a city with cuttings (rule 2.1c, Atlanta): a freeway is not its clear height and a deck's depth under a street's
+//     deck that crosses it, or rides a deck the swap raised; the ground is not open over a lowered freeway (its floor
+//     at the freeway's height), or a pier stands in a carriageway.
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { MapWorld, RBIT } from '@vibe/engine/world';
 import { BRIDGE } from '../src/world/standard.js';
-import { prepareAtlanta } from '../samples/atlanta-drive/dress.js';
+import { prepareAtlanta, ATL_ROADS } from '../samples/atlanta-drive/dress.js';
 
 let failures = 0;
 const check = (name, n, detail = '') => { if (n) failures++; console.error(`${n ? 'FAIL' : 'PASS'}  ${name.padEnd(58)} ${String(n).padStart(4)}${detail ? `  ${detail}` : ''}`); };
@@ -38,7 +41,7 @@ const out = console.error;
 for (const [city, prep] of Object.entries(CITIES)) {
   let map = JSON.parse(fs.readFileSync(new URL(`../samples/public/${city}/map/city.json`, import.meta.url), 'utf8'));
   if (prep) map = prep(map) || map;
-  const world = new MapWorld({ scene: new THREE.Scene(), renderer: null, terrain: false, data: { map, farlandUrl: false }, traffic: false, streaming: false, physics: false });
+  const world = new MapWorld({ scene: new THREE.Scene(), renderer: null, terrain: false, data: { map, farlandUrl: false }, traffic: false, streaming: false, physics: false, roads: city === 'atlanta' ? { cut: ATL_ROADS.cut } : undefined });
   await world.load(() => {});
   const net = world.net, o = world.offset, B = net.roads.filter((R) => R.bridge), G = net.roads.filter((R) => !R.bridge && !R.st.minor && !R.filler);
   const at = (p) => `${Math.round(p[0] + o.x)},${Math.round(p[1] + o.z)}`;
@@ -46,7 +49,7 @@ for (const [city, prep] of Object.entries(CITIES)) {
   const up = (R, i) => R.hs[i] - R.hg[i] > 0.5;
   const rails = (net.railIn || []).filter((r) => r && !r.e && !r.b && r.p && r.p.length > 1);
   const nodesOf = new Map(B.map((R) => [R, new Set(R.dpts.map(key))]));
-  const bad = { nothing: [], low: [], tree: [], building: [], sag: [], steep: [], flat: [] }, steep = [];
+  const bad = { nothing: [], low: [], tree: [], building: [], sag: [], steep: [], flat: [], over: [], shut: [], pier: [] }, steep = [];
   const flat = net.swap.flat;
   const houses = (world.data || map).buildings.filter((q) => q && q.p && q.p.length > 2).map((q) => ({ p: q.p, h: q.h || 0, x0: Math.min(...q.p.map((v) => v[0])), x1: Math.max(...q.p.map((v) => v[0])), z0: Math.min(...q.p.map((v) => v[1])), z1: Math.max(...q.p.map((v) => v[1])) }));
   for (const R of B) {
@@ -131,6 +134,24 @@ for (const [city, prep] of Object.entries(CITIES)) {
     net.deckHash.forEachNear(x, z, 1, (s, t) => { if (s.ha + (s.hb - s.ha) * t < b.minY + 15) hit = true; });
     if (hit) bad.tree.push(at([x, z]));
   }
+  // cuttings (rule 2.1c): the freeway under a street's deck, the ground open over it, no pier in a lane
+  for (const q of net.cutReq) {
+    let deck = -Infinity;
+    net.deckHash.forEachNear(q.x, q.z, 0, (sg, t, lat) => { if (Math.abs(lat) <= sg.hw && !/^(motorway|trunk)/.test(sg.road.st.cls) && !sg.road.st.link) deck = Math.max(deck, sg.ha + (sg.hb - sg.ha) * t); });
+    const low = net.roads.some((R) => R.src === q.w && !R.bridge), fwy = net.gh(q.x, q.z) + 0.05;
+    if (deck > -Infinity && (!low || fwy > deck - BRIDGE.clear.road - BRIDGE.depth.other + 0.15)) bad.over.push(`${q.w.n || q.w.c} at ${at([q.x, q.z])}: ${low ? fwy.toFixed(1) : 'on a deck'} under a street at ${deck.toFixed(1)}`);
+  }
+  if (net.cut) for (const R of net.roads) if (R.r.ly === 0.5) bad.over.push(`${R.r.n || R.st.cls} raised at ${at(R.pts[0])}`);
+  const cut = world.surface.cut;
+  for (const l of net.cutPlan ? net.cutPlan.lowered.values() : []) l.pts.forEach((p, i) => {
+    if (l.h[i] > net.top(p[0], p[1]) - 0.3) return;
+    if (!cut || !cut.inside(p[0], p[1]) || Math.abs(net.gh(p[0], p[1]) - l.h[i]) > 0.3) bad.shut.push(`${l.R.r.n || l.R.st.cls} at ${at(p)} (${l.h[i].toFixed(1)} m)`);
+  });
+  for (const b of net.piers) {
+    const x = (b[0] + b[2]) / 2, z = (b[4] + b[5]) / 2, r = (b[2] - b[0]) / 2;
+    if (b[1] > net.gh(x, z)) continue; // a deck's underside, not a pier
+    net.segHash.forEachNear(x, z, r, (sg, t, lat) => { if (Math.abs(lat) < sg.hw + r - 0.05 && !sg.zone) bad.pier.push(`${sg.road.r.n || sg.road.st.cls} at ${at([x, z])}`); });
+  }
   const show = (l) => (l.length ? l.slice(0, 4).join('; ') + (l.length > 4 ? ` (+${l.length - 4})` : '') : '');
   out(`${city}: ${B.length} decks`);
   check(`${city}: raised decks with nothing under them`, bad.nothing.length, show(bad.nothing));
@@ -140,6 +161,9 @@ for (const [city, prep] of Object.entries(CITIES)) {
   check(`${city}: decks that sag between what they pass over`, bad.sag.length, show(bad.sag));
   check(`${city}: decks steeper than ${BRIDGE.maxGrade * 100} % with no reason`, bad.steep.length, show(bad.steep));
   check(`${city}: streets put on the ground under a deck too low`, bad.flat.length, show(bad.flat));
+  check(`${city}: freeways not under a street's deck that crosses them`, bad.over.length, show(bad.over));
+  check(`${city}: lowered freeway with no open cutting over it`, bad.shut.length, show(bad.shut));
+  check(`${city}: piers standing in a carriageway`, bad.pier.length, show(bad.pier));
   out(`      ${city}: ${steep.length} decks steeper than ${BRIDGE.grade * 100} % (over ${BRIDGE.maxGrade * 100} %: with the reason): ${steep.join('; ')}`);
 }
 console.error(failures ? `\n${failures} bridge check(s) FAILED` : '\nAll bridge checks passed.');

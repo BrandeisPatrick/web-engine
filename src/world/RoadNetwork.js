@@ -24,6 +24,8 @@ import { SegmentHash, MinHeap } from '../physics/spatial.js';
 import { clamp, signedArea, pointInPoly } from './geom.js';
 import { shapeMerges, profileAt } from './RoadMerges.js';
 import { ROAD, LINK, MIN_PAVED, MIN_PAVED_TWO_WAY, MIN_MAP_LANE, MAX_MAP_WIDTH, BRIDGE } from './standard.js';
+import { planCut, cutSurface, cutMeshes, isFreeway } from './Cutting.js';
+import { CutSurface } from './Terrain.js';
 
 /** Kerb faces darken toward the road: grime and splash at the foot (vertex colour of the bottom edge). */
 const KERB_FOOT = [0.42, 0.41, 0.39];
@@ -319,7 +321,10 @@ export class RoadNetwork {
    *   roads, rail, buildings (city.json arrays; a deck clears a building's roof), raster (Raster with RBIT bits), isWater(x, z), surface (GroundSurface), bounds (the map's box),
    *   deckHolds: [{ name: RegExp, ...DEFAULT_DECK_HOLD }] suspended decks held level over the water (none by default)
    */
-  constructor({ roads, rail, buildings, raster, isWater, surface, bounds, deckHolds = [] }) {
+  constructor({ roads, rail, buildings, raster, isWater, surface, bounds, deckHolds = [], cut = false }) {
+    this.cut = cut;                 // standard 2.1c: a street's bridge over a freeway stays level, the freeway is lowered (Cutting.js)
+    this.cutReq = [];               // [{ w, x, z, ext }] where a street's deck crosses freeway way w (the decide probe)
+    this.walls = [];                // a cutting's wall colliders [minX, minY, maxX, maxY, minZ, maxZ]
     this.deckHolds = (deckHolds || []).filter((h) => h && h.name).map((h) => ({ ...DEFAULT_DECK_HOLD, ...h }));
     this.heldDecks = [];
     this.input = roads || [];
@@ -344,6 +349,10 @@ export class RoadNetwork {
 
   /** Ground surface height / normal (0 / up without a surface). */
   gh(x, z) { return this.surface ? this.surface.heightAt(x, z) : 0; }
+  /** Ground height before a cutting (Cutting.js): where a deck, a building or the open ground stands. */
+  top(x, z) { return this.surface ? this.surface.topAt(x, z) : 0; }
+  /** A point's node in the network (a ramp's gore vertices alias the main road's). */
+  nodeKey(p) { return this.alias.get(key(p)) || key(p); }
   gn(x, z) { return this.surface ? this.surface.normalAt(x, z, [0, 1, 0]) : [0, 1, 0]; }
   /** SolidBuf vertex on the ground surface + yOff, with the surface normal. */
   vg(S, x, z, yOff, c) { const n = this.gn(x, z); return S.v(x, this.gh(x, z) + yOff, z, n[0], n[1], n[2], c); }
@@ -380,6 +389,17 @@ export class RoadNetwork {
       }
     }
 
+    // a city with cuttings: the freeway goes down under the streets' decks (standard 2.1c); its open ground is
+    // road to the props and trees
+    if (this.cut && this.surface) {
+      this.cutPlan = planCut(this);
+      const d = cutSurface(this, this.cutPlan);
+      if (d) {
+        this.surface.cut = new CutSurface(d);
+        this.lowKeys = new Set([...this.cutPlan.lowered.values()].flatMap((l) => l.pts.map((p) => this.nodeKey(p))));
+        if (this.raster) this.raster.fillPolygon(d.rings, RBIT.ROAD);
+      }
+    }
     this.groundProfiles(roads);
   }
 
@@ -640,6 +660,7 @@ export class RoadNetwork {
       if (!R.filler) { this.minimap.push(pts.map((p) => [p[0], p[1]])); this.minimapClass.push(st.cls); this.minimapLanes.push(st.lanes); }
     }
     for (const d of decks) this.deckStructure(...d);
+    if (this.surface && this.surface.cut) this.walls = cutMeshes(this, this.surface.cut, (x, z) => this.top(x, z));
     this.gores();
     this.rails();
   }
@@ -741,7 +762,7 @@ export class RoadNetwork {
       // surface (whose road corridors are flattened to the centre-line profile) so it never pokes through;
       // a deck's ramp-foot zone (zone[k]) is ground too, ZONE_LIFT above the street it runs over
       const flat = (k) => hs && !(zone && zone[k]);
-      const yv = (P, k) => (flat(k) ? hs[k] : this.gh(P[0], P[1]) + (hs ? ZONE_LIFT : 0)) + yBase;
+      const yv = (P, k) => (flat(k) ? hs[k] : hs ? this.top(P[0], P[1]) + ZONE_LIFT : this.gh(P[0], P[1])) + yBase;
       const nv = (P, k) => (flat(k) ? null : this.gn(P[0], P[1]));
       const v0 = B.v(P0[0], yv(P0, i), P0[1], lA - fA, s0, hw, pw, lanes, ow, mode, sp, rp, sn, rn, nv(P0, i), xA, sh);
       const v1 = B.v(P1[0], yv(P1, i), P1[1], rA - fA, s0, hw, pw, lanes, ow, mode, sp, rp, sn, rn, nv(P1, i), xA, sh);
@@ -1177,7 +1198,8 @@ export class RoadNetwork {
       R.dpts.forEach((p, i) => {
         // absolute heights: ground under the node (0 over the bay, as before). build() runs after the corridors
         // flattened the surface, so this is the ground the mesh ends up at.
-        nodes[R.dn[i]].g = this.isWater(p[0], p[1]) ? 0 : this.gh(p[0], p[1]);
+        // over a cutting a deck stands at street level, unless it lands on the lowered freeway (a ramp's bridge)
+        nodes[R.dn[i]].g = this.isWater(p[0], p[1]) ? 0 : this.lowKeys && !this.lowKeys.has(this.nodeKey(p)) ? this.top(p[0], p[1]) : this.gh(p[0], p[1]);
         if (i > 0) {
           const L = Math.hypot(p[0] - R.dpts[i - 1][0], p[1] - R.dpts[i - 1][1]);
           nodes[R.dn[i]].adj.push([R.dn[i - 1], L, 1]); nodes[R.dn[i - 1]].adj.push([R.dn[i], L, 1]); // [node, length, grade multiplier]
@@ -1318,7 +1340,15 @@ export class RoadNetwork {
             // both ends of the segment over the crossing get the full bound: the deck is level over what it crosses
             const on = [];
             let need = under(R, x, z, R.ds[i] + L * t, exA, exB, on);
-            if (probe) { const c = comp.get(R); for (const [w, v] of on) { c.all.add(w); if (v > need && v > Math.max(reach[R.dn[i]], reach[R.dn[i + 1]]) + 0.05) c.cant.add(w); } continue; }
+            if (probe) {
+              const c = comp.get(R), street = !isFreeway(R.src);
+              for (const [w, v] of on) {
+                // a city with cuttings lowers the freeway under a street's deck instead (standard 2.1c)
+                if (this.cut && street && isFreeway(w)) { this.cutReq.push({ w, x, z, ext: R.st.hw + 3 }); continue; }
+                c.all.add(w); if (v > need && v > Math.max(reach[R.dn[i]], reach[R.dn[i + 1]]) + 0.05) c.cant.add(w);
+              }
+              continue;
+            }
             for (const [, v] of on) need = Math.max(need, v);
             if (need > clear[R.dn[i]]) clear[R.dn[i]] = need;
             if (need > clear[R.dn[i + 1]]) clear[R.dn[i + 1]] = need;

@@ -1,0 +1,421 @@
+// Cuttings (docs/WORLD_STANDARD.md rule 2.1c). In a city that opts in (RoadNetwork `cut`, MapWorld `roads.cut`), a
+// street whose bridge crosses a freeway stays level at street level and the freeway goes down under it: its surface
+// CUT.depth below the street's and level from there along the whole main line, back to the ground at BRIDGE.grade
+// only where the map's freeway meets a street or rises onto its own bridge, and down to the map's edge where it never
+// does. The ramps follow it down from their street ends.
+//
+// planCut(net): the freeway's profile (a height per 5 m sample of every lowered way). cutSurface(net, plan): the
+// ground opened over it, as a CutSurface (Terrain.js) the ground surface answers heights from: one floor from wall to
+// wall under the carriageways and between them where they run closer than CUT.gap, as a lattice, and the outline.
+// cutMeshes(net, cut): the paved floor (road buffer), retaining walls and the parapet on their tops (concrete), the wall colliders,
+// and groundTiles() the open ground around it (MapWorld's flat ground mesh with the hole).
+import { MinHeap } from '../physics/spatial.js';
+import { RBIT } from './RoadNetwork.js';
+import { profileAt } from './RoadMerges.js';
+import { clipConvex } from './Terrain.js';
+import { pointInPoly } from './geom.js';
+import { BRIDGE, CUT } from './standard.js';
+
+/** A freeway way of the map: motorway, its ramps, a trunk ramp, a one-way trunk (expressway). */
+export const isFreeway = (r) => /^motorway/.test(r.c) || r.c === 'trunk_link' || (r.c === 'trunk' && !!r.o);
+
+const STEP = 5;      // profile samples (m)
+const LOW = 0.02;    // a way is lowered where it runs this far below the ground
+const TILE = 100;    // ground and floor tiles (m; divides the flat ground's 500 m lattice)
+const PIECE = 4;     // floor quads (m)
+
+function subdiv(pts) {
+  const out = [pts[0]], s = [0];
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(L / STEP));
+    for (let k = 1; k <= n; k++) { out.push(k === n ? b : [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); s.push(s[s.length - 1] + L / n); }
+  }
+  return { pts: out, s };
+}
+
+/**
+ * The lowered freeway: which ways go down and how far. net.cutReq: [{ w, x, z, ext }] where a street's deck crosses
+ * freeway way w (from the deck solve's probe). A building that spans a freeway (the map's min_height) is a crossing too.
+ * -> { lowered: Map(way -> { R, pts, s, h }), steep: [[name, x, z, grade]] }
+ */
+export function planCut(net) {
+  const top = (x, z) => (net.surface ? net.surface.topAt(x, z) : 0), g = BRIDGE.grade, D = CUT.depth;
+  // the main line's own bridges stay up (also one the deck solve put on the ground, with nothing it saw under it)
+  const F = net.roads.filter((R) => !R.bridge && !R.st.minor && isFreeway(R.src) && !(R.src.b && !R.st.link));
+  const idx = new Map(), N = [];
+  const node = (p) => {
+    const k = net.nodeKey(p);
+    let i = idx.get(k);
+    if (i === undefined) { i = N.length; idx.set(k, i); N.push({ x: p[0], z: p[1], top: top(p[0], p[1]), adj: [], pin: net.isWater(p[0], p[1]), main: false, floor: Infinity }); }
+    return i;
+  };
+  const byWay = new Map();
+  for (const R of F) {
+    const { pts, s } = subdiv(R.pts);
+    Object.assign(R, { cpts: pts, cs: s, cn: pts.map(node) });
+    (byWay.get(R.src) || byWay.set(R.src, []).get(R.src)).push(R);
+    R.cn.forEach((i, j) => {
+      if (!R.st.link) N[i].main = true;
+      if (j) { const L = s[j] - s[j - 1]; N[i].adj.push([R.cn[j - 1], L]); N[R.cn[j - 1]].adj.push([i, L]); }
+    });
+  }
+  // the freeway stays on the ground where it meets a street (a footpath aside) or its own bridge (a ramp's bridge may
+  // come down into the cutting)
+  for (const Q of net.roads) {
+    if (F.includes(Q) || Q.st.minor || (Q.bridge && Q.st.link)) continue;
+    for (const p of Q.bridge && Q.dpts ? Q.dpts : Q.pts) { const i = idx.get(net.nodeKey(p)); if (i !== undefined) N[i].pin = true; }
+  }
+  // and where a street crosses it on the ground without a junction
+  if (net.footStreets) N.forEach((q) => net.footStreets.forEachNear(q.x, q.z, 0, (sg, t, lat) => { if (Math.abs(lat) <= sg.hw && !isFreeway(sg.road.src)) q.pin = true; }));
+  // floors: a street's deck over the way (its width and a little more), a building standing over it
+  for (const q of net.cutReq || []) for (const R of byWay.get(q.w) || []) {
+    let best = Infinity, sq = 0;
+    for (let j = 0; j + 1 < R.cpts.length; j++) {
+      const a = R.cpts[j], b = R.cpts[j + 1], dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz || 1;
+      const t = Math.max(0, Math.min(1, ((q.x - a[0]) * dx + (q.z - a[1]) * dz) / L2)), d = Math.hypot(a[0] + dx * t - q.x, a[1] + dz * t - q.z);
+      if (d < best) { best = d; sq = R.cs[j] + t * (R.cs[j + 1] - R.cs[j]); }
+    }
+    R.cn.forEach((i, j) => { if (Math.abs(R.cs[j] - sq) <= q.ext) N[i].floor = N[i].top - D; });
+  }
+  const spans = net.buildingsIn.filter((b) => b && b.mh > 0 && Array.isArray(b.p) && b.p.length > 2);
+  for (const R of F) R.cn.forEach((i) => { const n = N[i]; if (spans.some((b) => pointInPoly(n.x, n.z, b.p))) n.floor = n.top - D; });
+  const n = N.length;
+  const relax = (h, fixed) => { // min-plus: h[j] <= h[i] + g L
+    const heap = new MinHeap();
+    for (let i = 0; i < n; i++) heap.push(h[i], i);
+    while (heap.size) {
+      const i = heap.pop();
+      if (heap.lastKey > h[i] + 1e-9) continue;
+      for (const [j, L] of N[i].adj) { const c = h[i] + g * L; if (c < h[j] - 1e-6 && !fixed(j)) { h[j] = c; heap.push(c, j); } }
+    }
+  };
+  const Fh = Float64Array.from(N, (q) => Math.min(q.top, q.floor));
+  relax(Fh, (j) => N[j].pin);
+  // a main line with a floor on it stays down along its whole length, and comes up at the grade only where the map
+  // says it returns to the ground: where it meets a street or rises onto its own bridge (a pin); never between floors
+  const down = new Uint8Array(n), st = [];
+  N.forEach((q, i) => { if (q.main && q.floor < Infinity && !q.pin) { down[i] = 1; st.push(i); } });
+  while (st.length) { const i = st.pop(); for (const [j] of N[i].adj) if (N[j].main && !N[j].pin && !down[j]) { down[j] = 1; st.push(j); } }
+  const Dx = new Float64Array(n).fill(Infinity), heap = new MinHeap();
+  N.forEach((q, i) => { if (q.main && q.pin) { Dx[i] = 0; heap.push(0, i); } });
+  while (heap.size) {
+    const i = heap.pop();
+    if (heap.lastKey > Dx[i]) continue;
+    for (const [j, L] of N[i].adj) if (down[j] && Dx[i] + L < Dx[j]) { Dx[j] = Dx[i] + L; heap.push(Dx[j], j); }
+  }
+  const H = Float64Array.from(N, (q, i) => (down[i] ? Math.min(Fh[i], q.top - Math.min(D, g * Dx[i])) : Fh[i]));
+  const steep = [];
+  // a street or bridge closer to a floor than the grade allows: one steeper climb from it, over everything it reaches
+  // short of the fixed lows (floors; and the main line, for a ramp's street end)
+  const steepen = (mainPins) => {
+    N.forEach((p, ip) => {
+      if (!p.pin || p.main !== mainPins || !p.adj.some(([q, L]) => H[q] < H[ip] - g * L - 0.01)) return;
+      const low = (i) => N[i].floor < Infinity || (!mainPins && N[i].main);
+      const d = new Float64Array(n).fill(Infinity), Q = new MinHeap();
+      d[ip] = 0; Q.push(0, ip);
+      while (Q.size) {
+        const i = Q.pop();
+        if (Q.lastKey > d[i] || (i !== ip && (N[i].pin || low(i))) || d[i] > 400) continue;
+        for (const [j, L] of N[i].adj) if (d[i] + L < d[j]) { d[j] = d[i] + L; Q.push(d[j], j); }
+      }
+      let gp = 0;
+      for (let i = 0; i < n; i++) if (low(i) && d[i] > 0 && d[i] < Infinity) gp = Math.max(gp, (H[ip] - H[i]) / d[i]);
+      if (gp <= g + 1e-3) return;
+      for (let i = 0; i < n; i++) if (!low(i) && !N[i].pin && d[i] < Infinity) H[i] = Math.max(H[i], H[ip] - gp * d[i]);
+      steep.push([p.x, p.z, gp]);
+    });
+  };
+  steepen(true);
+  // the ramps: down from the main line at the grade to their street ends
+  N.forEach((q, i) => { if (!q.main) H[i] = Fh[i]; });
+  relax(H, (j) => N[j].pin || N[j].main);
+  steepen(false);
+  const lowered = new Map();
+  for (const R of F) {
+    const h = R.cn.map((i) => Math.min(H[i], N[i].top));
+    if (h.some((v, j) => v < N[R.cn[j]].top - LOW)) lowered.set(R.src, { R, pts: R.cpts, s: R.cs, h });
+  }
+  const name = (x, z) => { let b = null, bd = 30; for (const L of lowered.values()) for (const p of L.pts) { const d = Math.hypot(p[0] - x, p[1] - z); if (d < bd) { bd = d; b = L.R; } } return b ? b.r.n || b.st.cls : '?'; };
+  return { lowered, steep: steep.map(([x, z, gp]) => [name(x, z), x, z, gp]) };
+}
+
+/** Chamfer distance (3-4) in cells from every cell where `src` is set. */
+function distance(src, nx, nz) {
+  const d = new Float32Array(nx * nz);
+  for (let j = 0; j < d.length; j++) d[j] = src[j] ? 0 : 1e9;
+  for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
+    const j = k * nx + i; let v = d[j];
+    if (i) v = Math.min(v, d[j - 1] + 1);
+    if (k) { v = Math.min(v, d[j - nx] + 1); if (i) v = Math.min(v, d[j - nx - 1] + 1.414); if (i < nx - 1) v = Math.min(v, d[j - nx + 1] + 1.414); }
+    d[j] = v;
+  }
+  for (let k = nz - 1; k >= 0; k--) for (let i = nx - 1; i >= 0; i--) {
+    const j = k * nx + i; let v = d[j];
+    if (i < nx - 1) v = Math.min(v, d[j + 1] + 1);
+    if (k < nz - 1) { v = Math.min(v, d[j + nx] + 1); if (i < nx - 1) v = Math.min(v, d[j + nx + 1] + 1.414); if (i) v = Math.min(v, d[j + nx - 1] + 1.414); }
+    d[j] = v;
+  }
+  return d;
+}
+
+/** Douglas-Peucker on an open polyline (keeps both ends). */
+function simplify(P, tol) {
+  const keep = new Uint8Array(P.length); keep[0] = keep[P.length - 1] = 1;
+  const st = [[0, P.length - 1]];
+  while (st.length) {
+    const [a, b] = st.pop(); let m = -1, md = tol;
+    const ax = P[a][0], az = P[a][1], dx = P[b][0] - ax, dz = P[b][1] - az, L = Math.hypot(dx, dz) || 1;
+    for (let i = a + 1; i < b; i++) { const d = Math.abs((P[i][0] - ax) * dz - (P[i][1] - az) * dx) / L; if (d > md) { md = d; m = i; } }
+    if (m >= 0) { keep[m] = 1; st.push([a, m], [m, b]); }
+  }
+  return P.filter((_, i) => keep[i]);
+}
+
+/**
+ * The ground opened over the plan's lowered ways -> CutSurface data ({ level, z, at, xa, xb }) plus rings (the
+ * outline, world [x, z]) and boxes; null when nothing is lowered.
+ */
+export function cutSurface(net, plan) {
+  const L = [...plan.lowered.values()];
+  if (!L.length) return null;
+  const top = (x, z) => (net.surface ? net.surface.topAt(x, z) : 0), C = CUT.cell, reach = CUT.gap / 2 + 6;
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (const l of L) for (const p of l.pts) { minX = Math.min(minX, p[0]); maxX = Math.max(maxX, p[0]); minZ = Math.min(minZ, p[1]); maxZ = Math.max(maxZ, p[1]); }
+  const x0 = Math.floor((minX - reach - 40) / TILE) * TILE, z0 = Math.floor((minZ - reach - 40) / TILE) * TILE;
+  const x1 = Math.ceil((maxX + reach + 40) / TILE) * TILE, z1 = Math.ceil((maxZ + reach + 40) / TILE) * TILE;
+  // floor lattice: the height of the nearest lowered way's centre line
+  const nx = Math.round((x1 - x0) / C) + 1, nz = Math.round((z1 - z0) / C) + 1, h = new Float32Array(nx * nz), best = new Float32Array(nx * nz).fill(Infinity);
+  // the outline, 1 m cells: the paved width and CUT.margin of every lowered way where it runs below the ground
+  const mx = Math.round(x1 - x0), mz = Math.round(z1 - z0), A = new Uint8Array(mx * mz);
+  const each = (cx0, cz0, cx1, cz1, step, ox, oz, n1, n2, fn) => {
+    for (let k = Math.max(0, Math.floor((cz0 - oz) / step)); k <= Math.min(n2 - 1, Math.ceil((cz1 - oz) / step)); k++)
+      for (let i = Math.max(0, Math.floor((cx0 - ox) / step)); i <= Math.min(n1 - 1, Math.ceil((cx1 - ox) / step)); i++) fn(i, k);
+  };
+  for (const l of L) {
+    const R = l.R, hw = R.st.hw;
+    for (let j = 0; j + 1 < l.pts.length; j++) {
+      const a = l.pts[j], b = l.pts[j + 1], ha = l.h[j], hb = l.h[j + 1], dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz;
+      if (L2 < 1e-6) continue;
+      const len = Math.sqrt(L2), [fa, la, ra] = R.prof ? profileAt(R, l.s[j]) : [0, 0, 0], [fb, lb, rb] = R.prof ? profileAt(R, l.s[j + 1]) : [0, 0, 0];
+      const proj = (x, z) => { const t = ((x - a[0]) * dx + (z - a[1]) * dz) / L2; return [t, ((x - a[0]) * -dz + (z - a[1]) * dx) / len]; };
+      each(Math.min(a[0], b[0]) - reach, Math.min(a[1], b[1]) - reach, Math.max(a[0], b[0]) + reach, Math.max(a[1], b[1]) + reach, C, x0, z0, nx, nz, (i, k) => {
+        const x = x0 + i * C, z = z0 + k * C, t = Math.max(0, Math.min(1, proj(x, z)[0]));
+        const d = Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z), q = k * nx + i;
+        if (d < best[q]) { best[q] = d; h[q] = ha + (hb - ha) * t; }
+      });
+      const m = CUT.margin, w = hw + Math.max(la, ra, lb, rb, 0) + Math.max(Math.abs(fa), Math.abs(fb)) + m;
+      each(Math.min(a[0], b[0]) - w, Math.min(a[1], b[1]) - w, Math.max(a[0], b[0]) + w, Math.max(a[1], b[1]) + w, 1, x0 + 0.5, z0 + 0.5, mx, mz, (i, k) => {
+        const [t, u] = proj(x0 + i + 0.5, z0 + k + 0.5);
+        if (t < -0.02 || t > 1.02) return;
+        const tt = Math.max(0, Math.min(1, t)), f = fa + (fb - fa) * tt;
+        const lo = f - hw - (la + (lb - la) * tt) - m, hi = f + hw + (ra + (rb - ra) * tt) + m;
+        if (u >= lo && u <= hi && ha + (hb - ha) * tt < top(x0 + i + 0.5, z0 + k + 0.5) - LOW) A[k * mx + i] = 1;
+      });
+    }
+  }
+  for (let q = 0; q < h.length; q++) if (best[q] === Infinity) h[q] = top(x0 + (q % nx) * C, z0 + Math.floor(q / nx) * C);
+  const level = { x0, z0, cell: C, nx, nz, h, x1, z1 };
+  const floorAt = (x, z) => { // the lattice's two triangles per cell, as sampleLevel
+    const fx = (x - x0) / C, fz = (z - z0) / C, i = Math.max(0, Math.min(nx - 2, Math.floor(fx))), k = Math.max(0, Math.min(nz - 2, Math.floor(fz)));
+    const tx = fx - i, tz = fz - k, r = k * nx + i, h00 = h[r], h10 = h[r + 1], h01 = h[r + nx], h11 = h[r + nx + 1];
+    return tx >= tz ? h00 + (h10 - h00) * tx + (h11 - h10) * tz : h00 + (h11 - h01) * tx + (h01 - h00) * tz;
+  };
+  // one floor between carriageways closer than CUT.gap (a closing of the outline), not over a street, a sidewalk or a
+  // building beside them; nowhere the floor would not be below the ground
+  const r = CUT.gap / 2, d1 = distance(A, mx, mz), dil = d1.map((v) => (v <= r ? 1 : 0)), d2 = distance(dil.map((v) => 1 - v), mx, mz);
+  const R = net.raster, block = RBIT.ROAD | RBIT.SERVICE | RBIT.SIDEWALK | RBIT.BUILDING, M = new Uint8Array(mx * mz);
+  for (let k = 0; k < mz; k++) for (let i = 0; i < mx; i++) {
+    const q = k * mx + i, x = x0 + i + 0.5, z = z0 + k + 0.5;
+    const on = A[q] || (d2[q] > r && !(R && R.get(x, z) & block));
+    if (on && floorAt(x, z) < top(x, z) - LOW) M[q] = 1;
+  }
+  // no specks of either kind (a cell or two of floor, a pillar of ground)
+  const fill = (v, min) => {
+    const seen = new Uint8Array(mx * mz), st = [];
+    for (let q0 = 0; q0 < M.length; q0++) {
+      if (seen[q0] || M[q0] !== v) continue;
+      const comp = [q0]; seen[q0] = 1; st.push(q0); let edge = false;
+      while (st.length) {
+        const q = st.pop(), i = q % mx, k = (q - i) / mx;
+        if (i === 0 || k === 0 || i === mx - 1 || k === mz - 1) edge = true;
+        for (const p of [i > 0 ? q - 1 : -1, i < mx - 1 ? q + 1 : -1, k > 0 ? q - mx : -1, k < mz - 1 ? q + mx : -1]) if (p >= 0 && !seen[p] && M[p] === v) { seen[p] = 1; comp.push(p); st.push(p); }
+      }
+      if (comp.length < min && !(v === 0 && edge)) for (const q of comp) M[q] = 1 - v;
+    }
+  };
+  fill(1, 40); fill(0, 40);
+  // the outline: cell edges with the floor on their right, joined into rings, simplified
+  const out = new Map(), vk = (i, k) => k * (mx + 1) + i, at = (i, k) => (i >= 0 && k >= 0 && i < mx && k < mz ? M[k * mx + i] : 0);
+  const edge = (a, b) => { const l = out.get(a); if (l) l.push(b); else out.set(a, [b]); };
+  for (let k = 0; k < mz; k++) for (let i = 0; i < mx; i++) {
+    if (!M[k * mx + i]) continue;
+    if (!at(i, k - 1)) edge(vk(i + 1, k), vk(i, k));
+    if (!at(i, k + 1)) edge(vk(i, k + 1), vk(i + 1, k + 1));
+    if (!at(i - 1, k)) edge(vk(i, k), vk(i, k + 1));
+    if (!at(i + 1, k)) edge(vk(i + 1, k + 1), vk(i + 1, k));
+  }
+  const xy = (v) => [v % (mx + 1), Math.floor(v / (mx + 1))], rings = [];
+  for (const [s0] of out) {
+    while (out.get(s0) && out.get(s0).length) {
+      const loop = [s0]; let prev = null, cur = s0;
+      for (;;) {
+        const l = out.get(cur); if (!l || !l.length) break;
+        let pick = 0;
+        if (l.length > 1 && prev !== null) { // at a corner two cells touch: turn the same way every time (rings stay simple)
+          const [px, pz] = xy(prev), [cx, cz] = xy(cur), ix = cx - px, iz = cz - pz;
+          pick = l.findIndex((nb) => { const [bx, bz] = xy(nb); return ix * (bz - cz) - iz * (bx - cx) > 0; });
+          if (pick < 0) pick = 0;
+        }
+        const nb = l.splice(pick, 1)[0];
+        prev = cur; cur = nb;
+        if (cur === s0) break;
+        loop.push(cur);
+      }
+      if (loop.length < 4) continue;
+      const P = loop.map((v) => { const [i, k] = xy(v); return [x0 + i, z0 + k]; });
+      // split at the two farthest points so the closed ring simplifies like two open lines
+      let far = 0, fd = 0; for (let i = 1; i < P.length; i++) { const d = Math.hypot(P[i][0] - P[0][0], P[i][1] - P[0][1]); if (d > fd) { fd = d; far = i; } }
+      const ring = simplify(P.slice(0, far + 1), 0.8).concat(simplify(P.slice(far).concat([P[0]]), 0.8).slice(1, -1));
+      if (ring.length >= 3) rings.push(ring);
+    }
+  }
+  // bands: every ring vertex's z; per band the x of each edge crossing it at its top and bottom, sorted
+  const E = [];
+  for (const ring of rings) for (let i = 0; i < ring.length; i++) {
+    const a = ring[i], b = ring[(i + 1) % ring.length];
+    if (a[1] !== b[1]) E.push(a[1] < b[1] ? [a[0], a[1], b[0], b[1]] : [b[0], b[1], a[0], a[1]]);
+  }
+  const zs = [...new Set(rings.flat().map((p) => p[1]))].sort((p, q) => p - q);
+  E.sort((p, q) => p[1] - q[1]);
+  const xa = [], xb = [], start = [0];
+  let act = [], e = 0;
+  for (let k = 0; k + 1 < zs.length; k++) {
+    const za = zs[k], zb = zs[k + 1];
+    while (e < E.length && E[e][1] <= za) act.push(E[e++]);
+    act = act.filter((s) => s[3] > za);
+    const row = act.filter((s) => s[3] >= zb).map((s) => { const xA = s[0] + (s[2] - s[0]) * (za - s[1]) / (s[3] - s[1]), xB = s[0] + (s[2] - s[0]) * (zb - s[1]) / (s[3] - s[1]); return [xA, xB]; });
+    row.sort((p, q) => p[0] + p[1] - q[0] - q[1]);
+    for (const [p, q] of row) { xa.push(p); xb.push(q); }
+    start.push(xa.length);
+  }
+  return { level, z: Float64Array.from(zs), at: Int32Array.from(start), xa: Float64Array.from(xa), xb: Float64Array.from(xb), rings };
+}
+
+/**
+ * Floor, walls and parapets into net.solid; wall colliders [minX, minY, maxX, maxY, minZ, maxZ] -> returned.
+ * cut: the CutSurface; top(x, z): the ground's height outside it.
+ */
+export function cutMeshes(net, cut, top) {
+  const S = net.solid, wallC = [0.66, 0.64, 0.6], capC = [0.72, 0.7, 0.66], footC = [0.42, 0.41, 0.39];
+  const boxes = [];
+  // the floor is paved like a car park (the road buffer, no markings), a little under the carriageways
+  const RB = net.roadBuf;
+  tiles(cut, cut.level, (poly, inside) => {
+    if (!inside) return;
+    const ids = poly.map(([x, z]) => RB.v(x, cut.floorAt(x, z) + 0.03, z, 0, 0, 1, 0, 0, 0, 0, -1e5, 0, 1e5, 0, [0, 1, 0]));
+    for (let i = 1; i + 1 < ids.length; i++) {
+      const [ax, az] = poly[0], [bx, bz] = poly[i], [cx, cz] = poly[i + 1];
+      if ((bz - az) * (cx - ax) - (bx - ax) * (cz - az) > 0) RB.idx.push(ids[0], ids[i], ids[i + 1]); else RB.idx.push(ids[0], ids[i + 1], ids[i]);
+    }
+  });
+  const [pw, ph] = CUT.parapet;
+  // a street's deck at street level over the wall's line (a ramp-foot zone of a deck is kept in segHash)
+  const decked = (x, z) => {
+    let on = false;
+    const f = (all) => (sg, t, lat) => { if ((all || sg.zone) && Math.abs(lat) <= sg.hw + 1.5 && Math.abs(sg.ha + (sg.hb - sg.ha) * t - top(x, z)) < 2) on = true; };
+    net.deckHash.forEachNear(x, z, 1.5, f(true));
+    net.segHash.forEachNear(x, z, 1.5, f(false));
+    return on;
+  };
+  for (const ring of cut.data.rings) for (let i = 0; i < ring.length; i++) {
+    const a = ring[i], b = ring[(i + 1) % ring.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (L < 1e-6) continue;
+    const tx = (b[0] - a[0]) / L, tz = (b[1] - a[1]) / L;
+    // the normal into the cutting
+    let nx = -tz, nz = tx;
+    const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
+    if (!cut.inside(mx + nx * 0.3, mz + nz * 0.3)) { nx = -nx; nz = -nz; }
+    const n = Math.max(1, Math.ceil(L / PIECE));
+    for (let k = 0; k < n; k++) {
+      const p = [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n], q = [a[0] + (b[0] - a[0]) * (k + 1) / n, a[1] + (b[1] - a[1]) * (k + 1) / n];
+      const fp = cut.floorAt(p[0], p[1]), fq = cut.floorAt(q[0], q[1]), tp = top(p[0], p[1]), tq = top(q[0], q[1]);
+      if (tp - fp < 0.03 && tq - fq < 0.03) continue;
+      // under a street's deck the wall stops at the street, with no parapet across the street
+      const rail = (tp - fp > 1 || tq - fq > 1) && !decked((p[0] + q[0]) / 2, (p[1] + q[1]) / 2), hp = rail ? ph : 0;
+      // wall face (into the cutting), up through the parapet
+      S.quadP([p[0], fp - 0.05, p[1]], [q[0], fq - 0.05, q[1]], [q[0], tq + hp, q[1]], [p[0], tp + hp, p[1]], [nx, 0, nz], wallC, footC);
+      if (rail) {
+        const o = [-nx * pw, -nz * pw];
+        S.quadP([p[0], tp + ph, p[1]], [q[0], tq + ph, q[1]], [q[0] + o[0], tq + ph, q[1] + o[1]], [p[0] + o[0], tp + ph, p[1] + o[1]], [0, 1, 0], capC);
+        S.quadP([p[0] + o[0], tp, p[1] + o[1]], [q[0] + o[0], tq, q[1] + o[1]], [q[0] + o[0], tq + ph, q[1] + o[1]], [p[0] + o[0], tp + ph, p[1] + o[1]], [-nx, 0, -nz], wallC);
+      }
+    }
+    // colliders every metre where the wall stands higher than a kerb: in the wall's line, up through the parapet
+    const m = Math.max(1, Math.round(L));
+    for (let k = 0; k < m; k++) {
+      const x = a[0] + (b[0] - a[0]) * (k + 0.5) / m - nx * 0.1, z = a[1] + (b[1] - a[1]) * (k + 0.5) / m - nz * 0.1;
+      const f = cut.floorAt(x, z), t = top(x, z);
+      if (t - f < 0.4) continue;
+      const e = 0.5 * L / m, d = decked(x, z);
+      boxes.push([x - Math.abs(tx) * e - 0.25, f - 0.5, x + Math.abs(tx) * e + 0.25, d ? t - CUT.depth + BRIDGE.clear.road : t + (t - f > 1 ? ph : 0.3), z - Math.abs(tz) * e - 0.25, z + Math.abs(tz) * e + 0.25]);
+    }
+  }
+  return boxes;
+}
+
+/**
+ * The plane split along the outline, tile by tile over level's box (TILE m tiles; the bands of each tile's own
+ * vertices, cut at PIECE m across): fn(convex polygon [[x, z]...], inside).
+ */
+export function tiles(cut, box, fn, only = null) {
+  const R = cut.data.rings;
+  for (let tz = box.z0; tz < box.z1 - 1e-6; tz += TILE) for (let tx = box.x0; tx < box.x1 - 1e-6; tx += TILE) {
+    if (only && !only(tx, tz)) continue;
+    const X0 = tx, X1 = tx + TILE, Z0 = tz, Z1 = tz + TILE;
+    // ring edges clipped to the tile
+    const E = [], zs = new Set([Z0, Z1]);
+    for (const ring of R) for (let i = 0; i < ring.length; i++) {
+      const a = ring[i], b = ring[(i + 1) % ring.length];
+      if (Math.max(a[0], b[0]) < X0 || Math.min(a[0], b[0]) > X1 || Math.max(a[1], b[1]) < Z0 || Math.min(a[1], b[1]) > Z1) continue;
+      let t0 = 0, t1 = 1; const dx = b[0] - a[0], dz = b[1] - a[1];
+      for (const [p, q] of [[-dx, a[0] - X0], [dx, X1 - a[0]], [-dz, a[1] - Z0], [dz, Z1 - a[1]]]) {
+        if (Math.abs(p) < 1e-12) { if (q < 0) t0 = 2; continue; }
+        const t = q / p; if (p < 0) t0 = Math.max(t0, t); else t1 = Math.min(t1, t);
+      }
+      if (t0 >= t1) continue;
+      const A = [a[0] + dx * t0, a[1] + dz * t0], B = [a[0] + dx * t1, a[1] + dz * t1];
+      zs.add(A[1]); zs.add(B[1]);
+      if (A[1] !== B[1]) E.push(A[1] < B[1] ? [A[0], A[1], B[0], B[1]] : [B[0], B[1], A[0], A[1]]);
+    }
+    if (!E.length) { // wholly one or the other
+      fn([[X0, Z0], [X1, Z0], [X1, Z1], [X0, Z1]], cut.inside(X0 + TILE / 2, Z0 + TILE / 2));
+      continue;
+    }
+    const Z = [...zs].filter((z) => z >= Z0 && z <= Z1).sort((p, q) => p - q);
+    for (let k = 0; k + 1 < Z.length; k++) {
+      const za = Z[k], zb = Z[k + 1];
+      if (zb - za < 1e-6) continue;
+      const row = E.filter((s) => s[1] <= za + 1e-9 && s[3] >= zb - 1e-9).map((s) => [s[0] + (s[2] - s[0]) * (za - s[1]) / (s[3] - s[1]), s[0] + (s[2] - s[0]) * (zb - s[1]) / (s[3] - s[1])]);
+      row.sort((p, q) => p[0] + p[1] - q[0] - q[1]);
+      let inside = cut.inside(X0 + 1e-4, (za + zb) / 2);
+      const xs = [[X0, X0], ...row, [X1, X1]];
+      for (let j = 0; j + 1 < xs.length; j++, inside = !inside) {
+        const [la, lb] = xs[j], [ra, rb] = xs[j + 1];
+        if (ra - la < 1e-6 && rb - lb < 1e-6) continue;
+        const trap = [[la, za], [ra, za], [rb, zb], [lb, zb]];
+        if (!inside) { fn(trap, false); continue; }
+        // the floor in PIECE m pieces (it follows the lattice)
+        const n = Math.max(1, Math.ceil((zb - za) / PIECE));
+        for (let s = 0; s < n; s++) {
+          const z0 = za + (zb - za) * s / n, z1 = za + (zb - za) * (s + 1) / n, f = (u) => (u - za) / (zb - za);
+          const q = [[la + (lb - la) * f(z0), z0], [ra + (rb - ra) * f(z0), z0], [ra + (rb - ra) * f(z1), z1], [la + (lb - la) * f(z1), z1]];
+          const qx0 = Math.min(q[0][0], q[3][0]), qx1 = Math.max(q[1][0], q[2][0]);
+          for (let gx = Math.floor(qx0 / PIECE) * PIECE; gx < qx1; gx += PIECE) {
+            const c = clipConvex(q, [[gx, z0 - 1], [gx + PIECE, z0 - 1], [gx + PIECE, z1 + 1], [gx, z1 + 1]]);
+            if (c.length >= 3) fn(c, true);
+          }
+        }
+      }
+    }
+  }
+}
