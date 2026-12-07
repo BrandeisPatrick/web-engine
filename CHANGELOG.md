@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- `loadVehicleModel` registers the cars in the order it was called, not in the order their files finished
+  downloading: the traffic's type list (and with it which car each vehicle is) and the livery cells were different from
+  load to load, so New York's `avenue` bench view drew one of several fleets (160 or 161 draw calls) and
+  `npm run perf` failed at random on "the image changed". Fetches still run in parallel.
 - No street tree or lamp pole under Chicago's L: `city.json` `el` (an elevated railway a game builds, one polyline per
   track) is part of the map contract, shifted with the rest by `prepareMapData`, and `Props.underDeck` keeps tree
   crowns, lamp poles, feature lamps and utility poles out of a band 6 m each side of its tracks (its girders and the
