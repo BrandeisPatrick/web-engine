@@ -9,7 +9,7 @@
 //     lanes by more than BUILDING.sliver is raised over it (`mh`) when it crosses the centre line, stands on a freeway,
 //     or reaches in from a side and is no taller than BUILDING.span (an elevated station); one on its shoulders or
 //     parking lanes trims them; a tall building reaching into a street from a side narrows it as above; a freeway-class way (FREEWAY) or a road kept under something (`u`)
-//     is never dropped or cut back at a wall.
+//     is never dropped or cut back at a wall, nor is another road's end where such a piece goes on.
 // Bridges are left alone (what stands under a deck is the bridge rules' business).
 //   node tools/fit-roads.mjs samples/public/atlanta/map/city.json [more city.json ...]
 // roadOverlaps(city) is the measurement both this and test/world-standard.mjs use.
@@ -89,10 +89,13 @@ function samples(r, near) {
   return out;
 }
 
-/** Cut the stretch of r inside a footprint at its start (end = 0) or end (end = 1); false when nothing is left. */
-function trimEnd(r, S, end) {
+/**
+ * Cut the stretch of r inside a footprint at its start (end = 0) or end (end = 1); false when nothing is left. An end
+ * in `goesOn` (ends of roads the map runs under a building, as "x,z") is left: the road continues there.
+ */
+function trimEnd(r, S, end, goesOn) {
   const n = S.length, x = new Set(r.x || []), last = r.p.length - 1;
-  if (x.has(end ? last : 0)) return true; // a junction: leave it (the crossing road decides)
+  if (x.has(end ? last : 0) || goesOn.has(String(r.p[end ? last : 0]))) return true; // a junction: leave it (the crossing road decides)
   let k = end ? n - 1 : 0;
   while (k >= 0 && k < n && S[k][2]) k += end ? -1 : 1;
   if (k < 0 || k >= n) return false;
@@ -175,13 +178,14 @@ function keepLanes(r, near) {
 export function fitRoads(city) {
   const n = { carPark: 0, inside: 0, trimmed: 0, narrowed: 0, blocked: 0, raised: 0, shoulders: 0 };
   const near = footprintIndex(city.buildings.filter(blocking)), keep = [];
+  const goesOn = new Set((city.roads || []).filter((r) => r.u).flatMap((r) => [String(r.p[0]), String(r.p[r.p.length - 1])]));
   for (const r of city.roads || []) {
     if (!drivable(r)) { n.carPark++; continue; }
     if (fitted(r)) {
       const S = FREEWAY.test(r.c) || r.u ? null : samples(r, near); // a freeway, or a road the map runs under a building
       if (S && S.filter((q) => q[2]).length > S.length / 2) { n.inside++; continue; } // it serves the inside of a building
       if (S && (S[0][2] || S[S.length - 1][2])) {                         // a driveway into a garage: stop at the wall
-        if (!(trimEnd(r, S, 0) && trimEnd(r, samples(r, near), 1))) { n.inside++; continue; }
+        if (!(trimEnd(r, S, 0, goesOn) && trimEnd(r, samples(r, near), 1, goesOn))) { n.inside++; continue; }
         n.trimmed++;
       }
       if (THROUGH.test(r.c)) { const [k, m] = keepLanes(r, near); n.raised += k; n.narrowed += m; keep.push(r); continue; }

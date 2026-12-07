@@ -64,9 +64,13 @@ Rules that go with the table:
    tertiary and up, their ramps, unclassified and residential) is kept as ground road (`u: 1` in the map: something
    stands over it) when, grown through its ends into the other such ways there, every end meets a road that is under
    nothing, it is at most 300 m long in all (`COVERED_RUN`), and it is no lower deck: no road lies along its middle,
-   and its layer is not above 0. So a freeway under street decks or a station, a street under a railway or a
+   and its layer is not above 0. A run that meets a lower level on its way is judged again along its own street only:
+   through the ways of its name, each end where the name is on the ground again, meets a street already kept, or
+   stops at a junction under a ground road of another name within 20 m (the end is moved up onto that road, where the
+   street crosses it at street level); at least two such ends. So a freeway under street decks or a station, a street under a railway or a
    building, stays on the map; a real tunnel, a run leaving the map's box and a lower street level (Chicago's Lower
-   Wacker, Lower Michigan and the lower deck of Lake Shore Drive) do not: the game has one street level.
+   Wacker, Lower Michigan and the lower deck of Lake Shore Drive) do not: the game has one street level. Illinois
+   Street, Hubbard Street and Grand Avenue, which pass over Lower Michigan, cross Michigan Avenue at street level.
 5. **A road never runs through a building.** `tools/fit-roads.mjs` fits every road between the buildings once,
    on the map data (the bake runs it; a fitted road carries its width in the map). Where the standard width does
    not fit, parking lanes give way first, then shoulders, then the lanes narrow, down to 4.5 m paved. A service

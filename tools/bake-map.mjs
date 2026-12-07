@@ -497,39 +497,78 @@ const wayLength = (w) => {
   return p.reduce((L, q, i) => (i ? L + Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]) : 0), 0);
 };
 
+/** The point of the segment a-b nearest (x, z). */
+const segNear = (x, z, a, b) => {
+  const ex = b[0] - a[0], ez = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * ex + (z - a[1]) * ez) / (ex * ex + ez * ez || 1)));
+  return [a[0] + ex * t, a[1] + ez * t];
+};
+/** How near a ground road a covered street's end lies when it comes up to cross that road (m). */
+const ROAD_ABOVE = 20;
+
 /**
- * Ids of the through-road ways (UNDER_KEPT classes) under something (covered, tunnel, below ground) that are kept as
- * ground road. From each such way a run grows through its ends into the other such ways that meet there, until every
- * end of the run meets a road that is under nothing; the run is kept
+ * The through-road ways (UNDER_KEPT classes) under something (covered, tunnel, below ground) that are kept as ground
+ * road: { kept: way ids, land: node id -> [x, z] where a kept end comes up onto the road above }. From each such way a
+ * run grows through its ends into the other such ways that meet there, until every end of the run meets a road that
+ * is under nothing; failing that, along its own street only (see grow), so a street that crosses a lower level at a
+ * junction is judged without it; the run is kept
  * when it is at most COVERED_RUN long in all and is not the lower deck of a street (no road outside the run lies along
  * its middle) nor of a bridge (layer above 0). A road under a deck, a railway or a building, not a real tunnel nor a
  * lower street level; a run that leaves the city's box is not judged and stays out.
  */
 function coveredRuns(ways) {
-  const surface = new Set(), cand = [], at = new Map(), kept = new Set(), lines = [];
+  const surface = new Set(), named = new Map(), cand = [], at = new Map(), kept = new Set(), land = new Map(), lines = [], ground = [];
   for (const w of ways) {
     if (!w.nodes || !DRIVABLE.has(w.tags.highway)) continue;
-    if (!isUnder(w.tags)) { for (const id of w.nodes) surface.add(id); lines.push(w.geometry.map((g) => proj(g.lat, g.lon))); continue; }
+    if (!isUnder(w.tags)) {
+      const p = w.geometry.map((g) => proj(g.lat, g.lon));
+      for (const id of w.nodes) surface.add(id);
+      lines.push(p);
+      if (parseFloat(w.tags.layer) > 0 || w.tags.bridge) continue;
+      ground.push([p, w.tags.name]); // named: node -> the names of the ground roads there
+      for (const id of w.nodes) { if (!named.has(id)) named.set(id, new Set()); named.get(id).add(w.tags.name); }
+      continue;
+    }
     if (!UNDER_KEPT.test(w.tags.highway) || parseFloat(w.tags.layer) > 0) continue;
     cand.push(w);
     for (const id of w.nodes) { if (!at.has(id)) at.set(id, []); at.get(id).push(w); }
   }
-  for (const w0 of cand) {
-    const run = [w0];
-    let L = 0, ok = true;
-    for (let i = 0; i < run.length && ok; i++) {
+  // the nearest point within ROAD_ABOVE of a ground road of another name, or null
+  const atGround = ([x, z], name) => {
+    let best = null, d = ROAD_ABOVE;
+    for (const [m, n] of ground) if (n !== name) for (let j = 1; j < m.length; j++) {
+      const q = segNear(x, z, m[j - 1], m[j]), e = Math.hypot(q[0] - x, q[1] - z);
+      if (e < d) { d = e; best = q; }
+    }
+    return best;
+  };
+  // own: along its own street only, through the ways of its name under something. An end of the run is where the
+  // name meets itself on the ground, meets a street already kept, or stops at a ground road above it (comes up to
+  // cross it, at a junction under that road, of another name); at least two ends (a loop of a lower street with one way up is not a through street)
+  const grow = (w0, own, keptAt) => {
+    const run = [w0], ends = new Set(), lands = [];
+    for (let i = 0, L = 0; i < run.length; i++) {
       const w = run[i];
-      if ((L += wayLength(w)) > COVERED_RUN) ok = false;
-      for (const id of [w.nodes[0], w.nodes[w.nodes.length - 1]]) {
-        if (!ok || surface.has(id)) continue;
-        const next = at.get(id).filter((v) => v !== w);
-        if (!next.length) ok = false; // a dead end under the deck, or the box's edge
-        for (const v of next) if (!run.includes(v)) run.push(v);
+      if ((L += wayLength(w)) > COVERED_RUN) return null;
+      for (const k of [0, w.nodes.length - 1]) {
+        const id = w.nodes[k];
+        if (own ? named.get(id)?.has(w.tags.name) || keptAt.has(id) : surface.has(id)) { ends.add(id); continue; }
+        const next = at.get(id).filter((v) => v !== w && (!own || v.tags.name === w.tags.name));
+        if (next.length) { for (const v of next) if (!run.includes(v)) run.push(v); continue; }
+        const q = own && at.get(id).length > 1 && atGround(proj(w.geometry[k].lat, w.geometry[k].lon), w.tags.name);
+        if (q) { ends.add(id); lands.push([id, q]); continue; }
+        return null; // a dead end under the deck, or the box's edge
       }
     }
-    if (ok && !run.some((w) => stacked(w, lines))) for (const w of run) kept.add(w.id);
+    return (own && ends.size < 2) || run.some((w) => stacked(w, lines)) ? null : [run, lands];
+  };
+  const keep = (r) => { if (r) { for (const w of r[0]) kept.add(w.id); for (const [id, q] of r[1]) land.set(id, q); } };
+  for (const w0 of cand) keep(grow(w0, false));
+  for (let n = -1; n !== kept.size;) { // own runs, again while they add some (a street that ends at one kept before)
+    n = kept.size;
+    const keptAt = new Set(cand.filter((w) => kept.has(w.id)).flatMap((w) => w.nodes));
+    for (const w0 of cand) if (w0.tags.name && !kept.has(w0.id)) keep(grow(w0, true, keptAt));
   }
-  return kept;
+  return { kept, land };
 }
 
 /** Is way w the lower deck of a street: does a road (polylines `lines`) lie along most of it, 15 m clear of its ends? */
@@ -544,9 +583,8 @@ function stacked(w, lines) {
       if (lines.some((m) => m.some((c, j) => {
         if (!j) return false;
         const d = m[j - 1], ex = c[0] - d[0], ez = c[1] - d[1], el = Math.hypot(ex, ez);
-        if (!el || Math.abs(ex * ux + ez * uz) < 0.94 * el) return false;
-        const t = Math.max(0, Math.min(1, ((x - d[0]) * ex + (z - d[1]) * ez) / (el * el)));
-        return Math.hypot(d[0] + ex * t - x, d[1] + ez * t - z) < 5;
+        const q = segNear(x, z, d, c);
+        return el && Math.abs(ex * ux + ez * uz) >= 0.94 * el && Math.hypot(q[0] - x, q[1] - z) < 5;
       }))) on++;
     }
     s0 += l;
@@ -557,7 +595,7 @@ function stacked(w, lines) {
 /** The road ways of Overpass `elements` into out.roads (pedestrian areas into out.plazas); configure() first. */
 export function bakeRoads(elements, out) {
   const roadWays = elements.filter((e) => e.type === 'way' && e.tags && e.tags.highway && e.geometry && e.geometry.length >= 2);
-  const kept = coveredRuns(roadWays), under = (w) => isUnder(w.tags) && !kept.has(w.id);
+  const { kept, land } = coveredRuns(roadWays), under = (w) => isUnder(w.tags) && !kept.has(w.id);
   const deg = new Map(), anyNonBridge = new Set();
   for (const w of roadWays) {
     const t = w.tags, tunnel = under(w);
@@ -587,6 +625,7 @@ export function bakeRoads(elements, out) {
     const bridge = isYes(t.bridge) ? 1 : 0;
     if (bridge && !DRIVABLE.has(cls)) continue; // skybridges / footbridges are skipped
     let pts = w.geometry.map((g) => proj(g.lat, g.lon));
+    if (kept.has(w.id)) w.nodes.forEach((id, i) => { if (land.has(id)) pts[i] = land.get(id); }); // up onto the road above
     let flags = (w.nodes || []).map((id) => ((deg.get(id) || 0) >= 3 ? 1 : 0));
     if (flags.length !== pts.length) flags = pts.map(() => 0);
     let grounded = [0, 0];
@@ -610,7 +649,7 @@ export function bakeRoads(elements, out) {
       p.forEach((q, i) => { if (!P.length || Math.hypot(q[0] - P[P.length - 1][0], q[1] - P[P.length - 1][1]) > 0.05) { P.push(q); F.push(fl[i]); } else if (fl[i]) F[F.length - 1] = 1; });
       if (P.length < 2) continue;
       let len = 0; for (let i = 1; i < P.length; i++) len += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]);
-      if (len < 2) continue;
+      if (len < 2 && !kept.has(w.id)) continue; // a kept piece joins its run, however short
       const o = { p: P, c: cls };
       if (lanes) o.l = lanes;
       if (oneway) o.o = 1;

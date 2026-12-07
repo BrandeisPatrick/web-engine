@@ -14,7 +14,12 @@
   `city.json` were patched, not re-baked (the bake's new `bakeRoads` on the same boxes' roads fetched on 6 December;
   see each CREDITS): Atlanta 32 pieces (1,076 m), Chicago 12 (880 m: the Eisenhower under the old post office and its
   loop ramps, Ida B. Wells Drive, Harrison Street), New York 1 (West 41st Street, 111 m); 19 ways back to their
-  lanes, 11 buildings raised. `test/world-standard.mjs` checks that no freeway-class way is narrower than its lanes and
+  lanes, 11 buildings raised. A run that meets a lower level is judged along its own street (its name, ended on the
+  ground, at a street kept, or at a junction under a road above, where it is moved up onto that road): Chicago's
+  Illinois Street, Hubbard Street, Grand Avenue and Rush Street reach Michigan Avenue at street level instead of
+  stopping one block short, and Post Place reaches Wacker Drive (17 pieces, 449 m; Lower Michigan, Lower Wacker and
+  the other lower levels stay out; nothing changes in the other three cities). A piece kept under something is
+  no longer dropped when shorter than 2 m, and the fit no longer cuts back a road's end where such a piece goes on. `test/world-standard.mjs` checks that no freeway-class way is narrower than its lanes and
   that no motorway end meets nothing. The corner map draws ramps as thin as service roads, so a freeway reads as one
   road.
 - Freeways have their roadside: `src/world/Roadside.js` places the Blender roadside kit (`samples/public/roadside/`)
