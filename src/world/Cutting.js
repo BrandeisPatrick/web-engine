@@ -11,8 +11,10 @@
 // colliders (behind the face, within 0.15 m of it: lineBoxes), a street deck's slab and barriers at ground height and the
 // colliders behind every street deck's barriers over the cutting,
 // and groundTiles() the open ground around it (MapWorld's flat ground mesh with the hole). With `net.cut === 'kit'` the
-// walls and parapet are left to WallKit.js (placed from wallRuns()) and the concrete's downward faces over the cutting
-// (deck undersides) go to `net.cutConcrete` for it to draw in the kit's plain concrete. deckAt(): a deck over a point.
+// walls and parapet are left to WallKit.js (placed from wallRuns()), so are a ground-height street deck's barriers, face
+// and underside (`net.cutDecks`: where its barriers' colliders stand), and the concrete's downward faces over the
+// cutting (raised decks' undersides) go to `net.cutConcrete` for it to draw in the kit's plain concrete. deckAt(): a
+// deck over a point.
 import { MinHeap } from '../physics/spatial.js';
 import { RBIT } from './RoadNetwork.js';
 import { profileAt } from './RoadMerges.js';
@@ -526,27 +528,34 @@ export function cutMeshes(net, cut, top) {
     return runs.filter(([t0, t1]) => t1 > t0);
   };
   const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  // a wall kit dresses these decks itself (WallKit.js planDeck): per deck its pieces over the cutting, each [L0, R0,
+  // L1, R1, y0, y1, hw, rails] (the paved edges at both ends; rails: [a, b, ya, yb, [nx, nz]], a barrier's inner
+  // line as its collider's, n out)
+  const decks = net.cut === 'kit' ? (net.cutDecks = []) : null;
   for (const R of net.roads) {
     if (!R.bridge || isFreeway(R.src) || !R.hs || !R.hg) continue;
-    const P = R.dpts || R.pts, hw = R.st.hw, ow = hw + bw;
+    const P = R.dpts || R.pts, hw = R.st.hw, ow = hw + bw, dk = [];
     const side = (i, w) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / l * w, (b[0] - a[0]) / l * w]; };
     for (let i = 0; i + 1 < P.length; i++) {
       const mx = (P[i][0] + P[i + 1][0]) / 2, mz = (P[i][1] + P[i + 1][1]) / 2, y0 = R.hs[i], y1 = R.hs[i + 1];
       if (!cut.inside(mx, mz) || Math.min(y0, y1) - cut.floorAt(mx, mz) < 2) continue;
       const flat = y0 - R.hg[i] < 0.25 && y1 - R.hg[i + 1] < 0.25, at = (k, w, sg) => { const [x, z] = side(k, w); return [P[k][0] + sg * x, P[k][1] + sg * z]; };
-      if (flat) S.quadP(...[[at(i, ow, 1), y0], [at(i + 1, ow, 1), y1], [at(i + 1, ow, -1), y1], [at(i, ow, -1), y0]].map(([[x, z], y]) => [x, y - d, z]), [0, -1, 0], underC);
+      if (flat && decks) dk.push([at(i, hw, 1), at(i, hw, -1), at(i + 1, hw, 1), at(i + 1, hw, -1), y0, y1, hw, []]);
+      else if (flat) S.quadP(...[[at(i, ow, 1), y0], [at(i + 1, ow, 1), y1], [at(i + 1, ow, -1), y1], [at(i, ow, -1), y0]].map(([[x, z], y]) => [x, y - d, z]), [0, -1, 0], underC);
       for (const sg of [1, -1]) {
         const [nx, nz] = side(i, sg), e0 = at(i, ow, sg), e1 = at(i + 1, ow, sg), m0 = at(i, hw, sg), m1 = at(i + 1, hw, sg);
         for (const [t0, t1] of clear(R, m0, m1, y0, y1)) {
           const o0 = mix(e0, e1, t0), o1 = mix(e0, e1, t1), n0 = mix(m0, m1, t0), n1 = mix(m0, m1, t1), ya = y0 + (y1 - y0) * t0, yb = y0 + (y1 - y0) * t1;
           lineBoxes(n0, n1, [-nx, -nz], (x, z, t) => [ya + (yb - ya) * t - 0.3, ya + (yb - ya) * t + bh], boxes); // from just under the deck's surface (a ramp may pass close under it)
           if (!flat) continue;
+          if (decks) { dk[dk.length - 1][7].push([n0, n1, ya, yb, [nx, nz]]); continue; }
           S.quadP([o0[0], ya - d, o0[1]], [o1[0], yb - d, o1[1]], [o1[0], yb + bh, o1[1]], [o0[0], ya + bh, o0[1]], [nx, 0, nz], deckC);
           S.quadP([n0[0], ya + 0.02, n0[1]], [n1[0], yb + 0.02, n1[1]], [n1[0], yb + bh, n1[1]], [n0[0], ya + bh, n0[1]], [-nx, 0, -nz], railC);
           S.quadP([n0[0], ya + bh, n0[1]], [n1[0], yb + bh, n1[1]], [o1[0], yb + bh, o1[1]], [o0[0], ya + bh, o0[1]], [0, 1, 0], railC);
         }
       }
     }
+    if (dk.length) decks.push(dk);
   }
   // the walls, run by run: face (into the cutting) up through the parapet; under a street's deck the wall stops at the
   // street, with no parapet across the street. A wall kit (net.cut 'kit', WallKit.js) draws them instead, and the other

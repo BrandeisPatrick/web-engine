@@ -22,6 +22,10 @@ the road in the cutting); behind it (-X) is the earth and the street above. Each
 | wall-slope | 6 m, rises 5.2 over 8.0 (1.5 : 1) | the toe on the wall line, start end | end to end under a bridge deck; scale y (and x) to the deck |
 | wall-slope-side | the wing wall above the slope's start: 7.45 back, 0.30 to 5.20 up | as wall-slope | at a slope run's start; mirrored in z at its end; scaled with the slope |
 | wall-light | 0.32 x 0.36 plate, housing 0.21 proud, conduit to 0.60 above | the face, at the plate's middle | on the face, about 4.5 m up |
+| deck-fascia | 6 m, the edge beam of a street's deck: 1.20 deep, 0.36 wide, its face 0.06 proud, a drip nose | the deck edge (the parapet's outer line) at the road surface, start end | end to end along a deck edge's barrier, the wall-parapet on it |
+| deck-girder | 6 m, 0.50 wide, 0.75 deep under a 0.45 slab | its centre line at the slab's underside, start end | end to end along a deck, side by side about 2.4 m apart |
+
+A street's deck over the cutting uses the same frame with its edge for the face: X looks out over the cutting.
 
 Near levels keep to a few dozen triangles: the detail is in the textures (wall_textures.py). Far levels are quads.
 """
@@ -341,6 +345,48 @@ def slope_side(lod):
                          'mirror it in z for the far end; scale it with the slope; the wall above 5.2 is code')
 
 
+# ---------------------------------------------------------------- a street's deck over the cutting
+# The deck's own frame: x = 0 is the edge (the fascia's back line, 0.40 m outside the carriageway) looking +X out over
+# the cutting, y = 0 the road surface, the deck runs along -Z. The deck is DECK_D deep (BRIDGE.depth.other): a slab
+# SLAB thick on girders, the fascia beam its full depth along each edge. FIRST MODELS: proportions, origin and uvs only.
+DECK_D, SLAB = 1.20, 0.45
+
+
+def deck_fascia(lod):
+    P, L = Parts(lod), 6.0
+    ex = dict(kind='module', L=L, H=DECK_D, W=0.36, over=0.06, drip=0.03,
+              origin='the deck edge line at the road surface, start end (x = 0: the parapet\'s outer line)',
+              place='end to end along a deck edge where its barrier stands, under the wall-parapet (as wall-coping: '
+                    'y - 0.25); the front a smooth face 6 cm proud, a drip nose under it, the beam\'s back down to the '
+                    'girders\' depth')
+    inside = (-0.12, -0.6)
+    if P.far:   # the top, the front, the bottom and the back (seen from under the deck)
+        return extrude(P, [(-0.05, 0.0), (0.06, 0.0), (0.06, -DECK_D), (-0.30, -DECK_D), (-0.30, -SLAB)], 0.0, -L,
+                       'z', 'WBarrier', inside, [1.05, 1.0, 0.0, 0.1, 0.8]), ex
+    extrude(P, [(-0.05, 0.0), (0.04, 0.0), (0.06, -0.02), (0.06, -DECK_D), (-0.04, -DECK_D)], 0.0, -L, 'z',
+            'WBarrier', inside, [1.05, 1.04, 1.02, 0.0, 0.03])
+    extrude(P, [(-0.04, -DECK_D), (-0.04, -DECK_D + 0.03)], 0.0, -L, 'z', 'WBarrier', (0.0, -DECK_D + 0.015),
+            [0.03, 0.06])                                                        # the drip nose's back
+    return extrude(P, [(-0.04, -DECK_D + 0.03), (-0.30, -DECK_D + 0.03), (-0.30, -SLAB)], 0.0, -L, 'z', 'WBarrier',
+                   inside, [0.06, 0.12, 0.84]), ex
+
+
+GIRDER = [(-0.10, 0.0), (-0.10, -0.50), (-0.25, -0.58), (-0.25, -0.75), (0.25, -0.75), (0.25, -0.58), (0.10, -0.50),
+          (0.10, 0.0)]
+
+
+def deck_girder(lod):
+    P, L = Parts(lod), 6.0
+    ex = dict(kind='module', L=L, H=DECK_D - SLAB, W=0.50,
+              origin='the girder\'s centre line at the slab\'s underside (road surface - 0.45), start end',
+              place='end to end along the deck, side by side about 2.4 m apart between the fascia beams; the slab\'s '
+                    'underside (code) at its top, its bottom level with the fascia\'s and the abutment seat\'s top; near '
+                    'only: farther away a row of them flickers, code draws the slab\'s underside at their bottoms instead')
+    if P.far:
+        return None, ex
+    return extrude(P, GIRDER, 0.0, -L, 'z', 'WBarrier', (0.0, -0.65), [1.05, 0.55, 0.38, 0.21, 0.71, 0.88, 1.05, 0.55]), ex
+
+
 # name, builder, triangle budgets (near, far): 0 = nothing far away
 PIECES = [
     ('wall-face', face, (2, 2)),
@@ -368,4 +414,6 @@ PIECES = [
     ('wall-slope', slope, (12, 2)),
     ('wall-slope-side', slope_side, (2, 2)),
     ('wall-light', light, (48, 2)),
+    ('deck-fascia', deck_fascia, (14, 8)),
+    ('deck-girder', deck_girder, (14, 0)),
 ]

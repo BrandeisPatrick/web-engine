@@ -8,11 +8,17 @@
 // each pour takes its own tone, cropped to the wall's height as it changes along a ramp; pilasters at the panel joints
 // stacked to the height (none under 1 m); coping along the top; the foot barrier where a carriageway runs beside the
 // wall (Roadside drops its guardrail there: barrierAt); on top the parapet with its rail where a street or sidewalk runs
-// within 10 m of the edge, the chain-link fence elsewhere, nothing across a street's deck; weep drains with rust,
+// within 10 m of the edge, the chain-link fence elsewhere, nothing across a street's deck (under it the abutment's seat
+// the girders bear on, the coping upside down, streaks under it, the pilasters stopped below it); weep drains with rust,
 // streaks under the coping's joints, the grime band on the barrier, patches, vines over the top here and there, a
 // light every 35 m or so where the wall stands 5 m or more. Every choice is seeded from its position.
-// The other concrete over the cutting (Cutting.js net.cutConcrete: decks' faces and undersides, piers, the slabs of
-// street decks at ground height; wallSite adds the undersides of raised buildings) takes the face tile's plain band.
+// A street's deck over the cutting at ground height (Cutting.js net.cutDecks; planDeck): along each barrier, on the
+// line of its collider and nowhere else (no junction or ramp's mouth crossed), the fascia beam (deck-fascia) with
+// streaks, the parapet with its rail (drawn at every distance) and road spray on its inner face, the chain-link fence on
+// it, an end post (two pilasters under their caps) where the barrier stops; under it girders (deck-girder) about 2.4 m
+// apart and the slab's underside (aKit 4), the girders at the near level only (beyond, the underside at their bottoms:
+// a row of them far off flickers). The other concrete over the cutting (Cutting.js net.cutConcrete: raised
+// decks' faces and undersides, piers; wallSite adds the undersides of raised buildings) takes the face tile's plain band.
 // Colliders: the walls' are Cutting.js's (behind the face, which stands on the outline); the foot barrier's here (boxes).
 //
 // Drawing: two BatchedMeshes (draw calls). The opaque one (the face tile and the trim sheet in one material, chosen per
@@ -31,10 +37,13 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RBIT } from './RoadNetwork.js';
 import { deckAt, isFreeway, lineBoxes } from './Cutting.js';
+import { BRIDGE } from './standard.js';
 
 const PANEL = 6, LIFT = 3, POUR = 0.813;  // the face tile (m); POUR: the foot barrier's top, the tile's v = 0
-const SECTION = 30, NEAR = 60, MID = 200; // section length, near level within, far levels of the small pieces within (m)
-const SLOTS = 24, NOSHADOW = 8; // aKit + NOSHADOW: a far level's vertex, left out of the shadow map // sections at their near level at once (each built when the camera comes near, into a reserved slot)
+const SECTION = 30, NEAR = 60, MID = 200, DECK_NEAR = 35; // section length, near level within (a deck's: DECK_NEAR, its girders flicker farther off), far levels of the small pieces within (m)
+const SLOTS = 28, NOSHADOW = 8; // aKit + NOSHADOW: a far level's vertex, left out of the shadow map // sections at their near level at once (each built when the camera comes near, into a reserved slot)
+const DECK = BRIDGE.depth.other, SLAB = 0.45, EDGE = 0.4; // a street deck's depth, its slab on the girders, the fascia's line outside the paved edge (the parapet's back on the barrier collider's)
+const FLIP = new THREE.Matrix4().makeRotationZ(Math.PI); // a piece upside down and turned to face the wall (the coping as the abutment's seat)
 const hash = (x, z, k = 0) => { const h = Math.sin(x * 12.9898 + z * 78.233 + k * 37.719) * 43758.5453; return h - Math.floor(h); };
 
 /**
@@ -71,7 +80,7 @@ class Buf {
   quad(a, b, c, d) { this.idx.push(a, b, c, a, c, d); }
   build() { return join([this]); }
 }
-const WHITE = [1, 1, 1];
+const WHITE = [1, 1, 1], GREY = [0.8, 0.8, 0.8];
 /** Buffers (Buf or the same fields typed) one after another as one geometry, or null when they hold no triangle. */
 function join(B) {
   const nv = B.reduce((n, b) => n + b.pos.length / 3, 0), ni = B.reduce((n, b) => n + b.idx.length, 0);
@@ -130,14 +139,15 @@ function planWall(legs, at, put, face) {
       return m.makeBasis(X, Y, Z).setPosition(x + nx * out, y, z + nz * out).clone();
     };
     // a pilaster at a joint, stacked from the barrier (or the foot) to under the cap, at least 3 m from the last
+    // (under a street's deck it stops under the seat)
     const joint = (a) => {
-      const S = s0 + a, f = h(a, 2), t = h(a, 3);
+      const S = s0 + a, [x, z] = pt(a), dk = at.deck(x, z), f = h(a, 2), t = h(a, 3) - (dk ? DECK : 0);
       if (t - f < 1 || S - lastJoint < 3) return;
       lastJoint = S;
-      const [x, z] = pt(a), y0 = f + (at.barrier(x, z, nx, nz, f) ? POUR : 0), shift = Math.floor(hash(x, z, 70) * 6);
+      const y0 = f + (at.barrier(x, z, nx, nz, f) ? POUR : 0), shift = Math.floor(hash(x, z, 70) * 6);
       for (let k = 0, y = y0; y < t - 0.45; k++, y += 1) put('wall-pilaster', S, frame(a, y, null, Math.min(1, t - 0.25 - y)), ((k + shift) % 6) / 6);
       put('wall-pilaster-far', S, frame(a, y0, null, t - 0.25 - y0));
-      if (!at.deck(x, z)) put('wall-pilaster-cap', S, frame(a, t));
+      if (!dk) put('wall-pilaster-cap', S, frame(a, t));
     };
     const n = Math.max(1, Math.round(L / PANEL)), len = L / n;
     for (let j = 0; j < n; j++) {
@@ -162,6 +172,15 @@ function planWall(legs, at, put, face) {
       }
       // the foot: barrier and the grime band on it
       if (foot) { put('wall-barrier', S, frame(a0, f0, span(f0, f1, 6))); put('wall-grime', S, frame(a0, f0 + POUR, span(f0, f1, 6))); }
+      // under a street's deck the abutment's seat the girders bear on (the coping upside down, 0.37 m proud) in 1.5 m
+      // lengths, water run down from it here and there (never at a ramp's mouth: the wall there is under 1 m)
+      if (hm > DECK + 1) for (let i = 0, k = Math.max(1, Math.round(len / 1.5)); i < k; i++) {
+        const b0 = a0 + (len * i) / k, b1 = b0 + len / k, [x, z] = pt((b0 + b1) / 2), y0 = h(b0, 3) - DECK, y1 = h(b1, 3) - DECK;
+        if (!at.deck(x, z)) continue;
+        put('wall-coping', S, frame(b0, y0, [len / k, y1 - y0, 6]).multiply(FLIP));
+        const q = hash(x, z, 80), below = (y0 + y1) / 2 - 0.25 - h((b0 + b1) / 2, 2);
+        if (below > 4.5 && q < 0.12) put('wall-stain', S, frame((b0 + b1) / 2, y0 - 0.27)); else if (below > 1.8 && q < 0.45) put('wall-streak', S, frame((b0 + b1) / 2, y0 - 0.27));
+      }
       // a ramp's mouth: where the outline closes across a lowered way's own paving the wall is the last few cm of the
       // ramp coming up to the ground, so only its face is drawn (a coping there lay across the road like a kerb)
       if (hm < 0.03 || (hm < 1 && [0.25, 0.5, 0.75].some((u) => at.mouth(...pt(a0 + len * u), h(a0 + len * u, 2))))) { endFence(); continue; }
@@ -199,6 +218,69 @@ function planWall(legs, at, put, face) {
     s0 += L;
   }
   endFence();
+}
+
+/**
+ * A street's deck over the cutting (Cutting.js net.cutDecks: its pieces [L0, R0, L1, R1, y0, y1, hw, rails]) -> along
+ * each barrier (rail) the fascia beam with streaks down it, the parapet with its rail and road spray on its inner face,
+ * the chain-link fence on it and an end post where the barrier stops (not where another rail of the deck goes on); under
+ * the deck girders about 2.4 m apart between the fascias and the slab's underside over them, at their bottoms for the far
+ * level: under(S, quad, tier). Each
+ * piece is placed on its rail's line, so nothing is drawn where Cutting.js put no barrier (a junction, a ramp's mouth).
+ * near: false (phones) leaves out the fence, streaks and spray (blended: a phone's overdraw) and the slab's underside
+ * over the girders.
+ */
+function planDeck(deck, put, under, near) {
+  const m = new THREE.Matrix4(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3();
+  // the kit frame at (x, y, z) for a piece running along (ux, uz), its Lk m stretched to len rising rise (X to the right)
+  const kf = (x, y, z, ux, uz, len = 1, rise = 0, Lk = 1, tall = 1) => m.makeBasis(X.set(-uz, 0, ux), Y.set(0, tall, 0), Z.set(-ux * len / Lk, -rise / Lk, -uz * len / Lk)).setPosition(x, y, z).clone();
+  // modules of Lk m end to end from A along u for L m rising rise: fn(x, y, z, len, rise, j)
+  const along = (A, ya, u, L, rise, Lk, fn) => { const k = Math.max(1, Math.round(L / Lk)); for (let j = 0; j < k; j++) fn(A[0] + (u[0] * L * j) / k, ya + (rise * j) / k, A[1] + (u[1] * L * j) / k, L / k, rise / k, j); };
+  const rails = deck.flatMap((p) => p[7]).map(([a, b, ya, yb, [nx, nz]]) => { // run so the kit's X looks out (u = (nz, -nx)); on the fascia's line
+    if ((b[0] - a[0]) * nz - (b[1] - a[1]) * nx < 0) [a, b, ya, yb] = [b, a, yb, ya];
+    return [[a[0] + nx * EDGE, a[1] + nz * EDGE], [b[0] + nx * EDGE, b[1] + nz * EDGE], ya, yb, nx, nz];
+  });
+  const ends = rails.flatMap((r) => [r[0], r[1]]), alone = (E) => ends.filter((q) => Math.hypot(q[0] - E[0], q[1] - E[1]) < 0.5).length < 2;
+  let S = 0, r = 0;
+  for (const [L0, R0, L1, R1, y0, y1, hw, own] of deck) {
+    const C0 = [(L0[0] + R0[0]) / 2, (L0[1] + R0[1]) / 2], C1 = [(L1[0] + R1[0]) / 2, (L1[1] + R1[1]) / 2], w = hw + EDGE - 0.3;
+    const lat = (C, Lp, u) => [C[0] + ((Lp[0] - C[0]) * u) / hw, C[1] + ((Lp[1] - C[1]) * u) / hw];
+    // under: the girders, the slab's underside between the fascias' backs
+    for (let k = 1, n = Math.max(1, Math.round((2 * w) / 2.4) - 1); k <= n; k++) {
+      const u = -w + (2 * w * k) / (n + 1), p0 = lat(C0, L0, u), p1 = lat(C1, L1, u), l = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+      if (l > 0.01) along(p0, y0 - SLAB, [(p1[0] - p0[0]) / l, (p1[1] - p0[1]) / l], l, y1 - y0, 6, (x, y, z, len, rise) => put('deck-girder', S, kf(x, y, z, (p1[0] - p0[0]) / l, (p1[1] - p0[1]) / l, len, rise, 6)));
+    }
+    // (the girders are near only: beyond, a row of them flickers, and the underside is drawn at their bottoms)
+    for (const [dy, tier] of near ? [[SLAB, 0], [DECK, 1]] : [[DECK, 1]]) under(S, [[...lat(C0, L0, w), y0 - dy], [...lat(C1, L1, w), y1 - dy], [...lat(C1, L1, -w), y1 - dy], [...lat(C0, L0, -w), y0 - dy]], tier);
+    // along each barrier
+    for (const _ of own) {
+      const [A, B, ya, yb, nx, nz] = rails[r++], L = Math.hypot(B[0] - A[0], B[1] - A[1]), rise = yb - ya;
+      if (L < 0.05) continue;
+      const u = [(B[0] - A[0]) / L, (B[1] - A[1]) / L], q = (k) => hash(A[0], A[1], k);
+      along(A, ya, u, L, rise, 6, (x, y, z, len, dy, j) => {
+        put('deck-fascia', S, kf(x, y, z, u[0], u[1], len, dy, 6), 0, true);
+        const s = len * (0.3 + 0.4 * q(90 + j)); // water off the deck: a streak down the fascia now and then
+        if (near && q(95 + j) < 0.4) put('wall-streak', S, kf(x + u[0] * s + nx * 0.06, y + (dy * s) / len - 0.03, z + u[1] * s + nz * 0.06, u[0], u[1], 1, 0, 1, 0.75));
+      });
+      along(A, ya - 0.25, u, L, rise, 3, (x, y, z, len, dy, j) => { // (they stand on the coping's top: 0.25)
+        put('wall-parapet', S, kf(x, y, z, u[0], u[1], len, dy, 3), (j % 2) * 0.5, true);
+        if (near) put('wall-fence', S, kf(x, y + 0.8, z, u[0], u[1], len, dy, 3));
+      });
+      put('wall-fence-post', S, kf(B[0], yb + 0.55, B[1], u[0], u[1]));
+      // road spray on the parapet's inner face (run back from B, facing the carriageway)
+      if (near) along([B[0] - nx * 0.3, B[1] - nz * 0.3], yb, [-u[0], -u[1]], L, -rise, 6, (x, y, z, len, dy) => put('wall-grime', S, kf(x, y, z, -u[0], -u[1], len, dy, 6, 0.8), 0, true));
+      // an end post (two pilasters back to back under their caps, 1.4 m) inside each end no other rail goes on from
+      for (const [E, sg, y] of [[A, 1, ya], [B, -1, yb]]) if (alone(E) && L > 0.6) {
+        const x = E[0] + u[0] * 0.15 * sg, z = E[1] + u[1] * 0.15 * sg;
+        for (const t of [1, -1]) {
+          put('wall-pilaster', S, kf(x, y, z, nx * t, nz * t, 1, 0, 1, 1.4));
+          put('wall-pilaster-far', S, kf(x, y, z, nx * t, nz * t, 1, 0, 1, 1.4));
+          put('wall-pilaster-cap', S, kf(x, y + 1.5, z, nx * t, nz * t));
+        }
+      }
+    }
+    S += Math.hypot(C1[0] - C0[0], C1[1] - C0[1]);
+  }
 }
 
 // ------------------------------------------------------------------ materials
@@ -268,22 +350,22 @@ const FAR = new Set(['wall-barrier', 'wall-grime', 'wall-pilaster-far']); // far
 
 export class Walls {
   /**
-   * @param {{ kit: any, runs: number[][][], at: { barrier: Function, street: Function, deck: Function, mouth: Function }, concrete?: any, near?: boolean }} o
-   *   kit: loadWallKit's; runs: wallRuns; at: the site's answers (wallSite); concrete:
-   *   Cutting.js net.cutConcrete; near: false never builds the near level (phones)
+   * @param {{ kit: any, runs: number[][][], at: { barrier: Function, street: Function, deck: Function, mouth: Function }, decks?: any[], concrete?: any, near?: boolean }} o
+   *   kit: loadWallKit's; runs: wallRuns; at: the site's answers (wallSite); decks: Cutting.js net.cutDecks (planDeck);
+   *   concrete: Cutting.js net.cutConcrete; near: false never builds the near level (phones)
    */
-  constructor({ kit, runs, at, concrete = null, near = true }) {
+  constructor({ kit, runs, at, decks = [], concrete = null, near = true }) {
     const K = kit.pieces, sections = [], counts = { wallM: 0, sections: 0, pieces: {} };
     this.group = new THREE.Group(); this.group.name = 'wall-kit';
     this.barriers = new Map(); // 16 m cells -> [[ax, az, bx, bz]] foot barrier lines (barrierAt)
     this.boxes = [];           // the foot barriers' colliders [minX, minY, maxX, maxY, minZ, maxZ] (the walls' are Cutting.js's)
-    let sec = null;
+    let sec = null, cap = Infinity; // cap: a deck's section ends at this many near-level vertices (no bigger slot than a wall's)
     const section = (S) => {
-      if (!sec || S - sec.s0 >= SECTION) { sec = { s0: S, box: new THREE.Box3(), bufs: [TIERS.map(() => new Buf()), TIERS.map(() => new Buf())], plan: [], nv: [0, 0], ni: [0, 0] }; sections.push(sec); }
+      if (!sec || S - sec.s0 >= SECTION || sec.nv[0] > cap) { sec = { s0: S, box: new THREE.Box3(), bufs: [TIERS.map(() => new Buf()), TIERS.map(() => new Buf())], plan: [], nv: [0, 0], ni: [0, 0] }; sections.push(sec); }
       return sec;
     };
     const nm = new THREE.Matrix3(), o = new THREE.Vector3();
-    const put = (p, S, m, du = 0) => {
+    const put = (p, S, m, du = 0, all = false) => { // all: its far level drawn at every distance
       o.setFromMatrixPosition(m); const sc = section(S);
       counts.pieces[p] = (counts.pieces[p] || 0) + 1;
       nm.getNormalMatrix(m);
@@ -298,7 +380,7 @@ export class Walls {
         sc.plan.push([piece.near, Float32Array.from(m.elements), du]);
         for (const { geo, mat } of piece.near) { const k = SLOT[mat][0]; sc.nv[k] += geo.attributes.position.count; sc.ni[k] += geo.index.count; }
       }
-      if ((far || p !== 'wall-pilaster') && p !== 'wall-light') for (const { geo, mat } of piece.far || []) sc.bufs[SLOT[mat][0]][FAR.has(p) ? 1 : 2].geo(geo, m, nm, SLOT[mat][1] + NOSHADOW, du);
+      if ((far || p !== 'wall-pilaster') && p !== 'wall-light') for (const { geo, mat } of piece.far || []) sc.bufs[SLOT[mat][0]][all || FAR.has(p) ? 1 : 2].geo(geo, m, nm, SLOT[mat][1] + NOSHADOW, du);
     };
     /** a face quad: [[x, z], y0, y1, foot, top, u] at both ends */
     const face = (S, E, [nx, nz], pour, tone, warm) => {
@@ -315,6 +397,15 @@ export class Walls {
       sec = null;
       planWall(wallLegs(run), at, put, face);
     }
+    /** a deck's underside: a quad [[x, z, y] x 4] facing down, plain grey (aKit 4), in the section's base (tier 0) or its far level (1) */
+    const under = (S, Q, tier) => {
+      const sc = section(S), B = sc.bufs[0][tier], id = Q.map(([x, z, y]) => { sc.box.expandByPoint(o.set(x, y, z)); return B.v(x, y, z, 0, -1, 0, x / PANEL, z / LIFT, GREY, 4); });
+      const [a, b, c] = Q;
+      if ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) > 0) B.quad(id[0], id[1], id[2], id[3]); else B.quad(id[0], id[3], id[2], id[1]);
+    };
+    cap = 0.8 * Math.max(...sections.map((s) => s.nv[0])) || Infinity;
+    for (const deck of decks) { sec = null; const n = sections.length; planDeck(deck, put, under, near); for (const s of sections.slice(n)) s.near = DECK_NEAR; }
+    counts.decks = decks.length;
     // the other concrete over the cutting, in 64 m cells: the face tile's plain band
     if (concrete && concrete.idx.length) {
       const { pos: P, nor: N, col: C, idx: I } = concrete, cells = new Map();
@@ -405,7 +496,7 @@ export class Walls {
     if (this._t > 0 && jump < 16) return;
     this._t = 0.25; this._cam.copy(cam);
     // leaving the near level first, so its slots are free for the sections coming near
-    for (const s of this.sections) { const d = s.box.distanceToPoint(cam); s.want = this.near && d < NEAR && s.plan.length ? 0 : d < MID ? 1 : 2; }
+    for (const s of this.sections) { const d = s.box.distanceToPoint(cam); s.want = this.near && d < (s.near || NEAR) && s.plan.length ? 0 : d < MID ? 1 : 2; }
     for (const pass of [0, 1]) for (const s of this.sections) {
       if (s.want === s.state || (pass === 0) !== (s.state === 0)) continue;
       if (s.state === 0) this._toSlot(s, false);
@@ -446,8 +537,10 @@ export function wallSite(net, cut, top, runs) {
       concrete.idx.push(o + i, ...(ccw ? [o + j, o + k] : [o + k, o + j]));
     }
   }
+  const decks = net.cutDecks || [];
+  net.cutDecks = null; // read once
   return {
-    runs, concrete,
+    runs, concrete, decks,
     at: {
       // a lowered freeway's carriageway within about 3.5 m of the foot
       barrier: (x, z, nx, nz, foot) => {

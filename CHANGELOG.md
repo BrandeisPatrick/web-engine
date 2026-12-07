@@ -1,6 +1,18 @@
 # Changelog
 
 ## Unreleased
+- The street bridges over Atlanta's lowered freeway are dressed from the wall kit (they had flat tan boxes for
+  barriers, a flat face and one flat grey underside). On the deck: the kit's parapet with its rail, road spray on its
+  inner face, the chain-link fence on it, an end post (two pilasters under their caps) where a barrier stops. From the
+  freeway: a fascia beam along each edge with a drip nose and water streaks, girders about 2.4 m apart under the slab
+  (near level only; farther away a row of them flickered, so the underside is drawn at their bottoms), and the
+  abutment's seat on the wall under the deck (the coping upside down) with streaks below it; the wall's pilasters stop
+  under it. Everything stands on the line of the barrier's collider (`Cutting.js` hands the decks to `WallKit.js` as
+  `net.cutDecks`), so nothing crosses a junction or a ramp's mouth. Two new first-model kit pieces, `deck-fascia` and
+  `deck-girder` (`tools/blender/roadside/wall_pieces.py`). A deck's sections come to their near level within 35 m and
+  are no bigger than a wall's (28 near slots); phones get the far levels without the deck's fence and blended marks.
+  Atlanta desktop bench views +0.02 to +0.14 ms, draw calls unchanged, heap +4 MB, download +0.01 MB. Cities without a
+  cutting are unchanged.
 - Chicago's six landmarks are detailed (the second Blender pass, on the first models of the entry below), for the
   street and for the skyline. The bundled tower: a deep fin on every column line, louvred plant bands, a row of glass
   boxes standing out of a recessed floor under the top band, collars, ring platforms and dishes on the masts, and at

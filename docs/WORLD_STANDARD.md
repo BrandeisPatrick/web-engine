@@ -169,7 +169,8 @@ A bridge is a road that passes over something. That is the whole definition, and
      sidewalk or building beside the cutting (there it moves in, at most 1.5 m). Retaining walls have colliders, their
      front within 0.15 m of the face (a foot barrier's at its lower half), and a barrier stands on top where the drop
      is over 1 m and no deck crosses. Every street deck over the cutting has a collider behind each barrier, from just under its surface
-     (a ramp may pass close under it).
+     (a ramp may pass close under it). What is drawn of a deck's edge (fascia, parapet, fence, end posts) stands
+     exactly where that collider does: never across a junction on the deck or a ramp's mouth, never a barrier without one.
    - Where a lowered road meets one that is not lowered, the floor slopes between their heights; a road never ends
      in a wall face. Under a main carriageway at full depth the floor is its own height out to one floor cell past its
      paved edge (the step to a ramp beside it falls outside its lanes); a ramp's piece already back at
