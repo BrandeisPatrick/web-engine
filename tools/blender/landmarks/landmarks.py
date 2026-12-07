@@ -1,6 +1,6 @@
 """landmarks: a city's landmark buildings, built from code at three levels of detail on small repeating tiles.
 
-  blender -b --factory-startup -P tools/blender/landmarks/landmarks.py -- [--city atlanta|chicago] [--out dir] [--no-render]
+  blender -b --factory-startup -P tools/blender/landmarks/landmarks.py -- [--city atlanta|chicago|nyc|miami] [--out dir] [--no-render]
 
 Rebuilds one city's set from nothing (the map footprints in samples/public/<city>/map/city.json are the input; the
 models are the module named after the city, atlanta.py (the default) or chicago.py, on the helpers of models.py).
@@ -10,6 +10,8 @@ models are the module named after the city, atlanta.py (the default) or chicago.
                               city's models use
     landmarks.json            per landmark: file, origin, the map records it stands for, height, triangles, bytes;
                               and the distances at which the levels take over
+    tile_<t>_lit.png          a city whose module sets LIT (New York, Miami): the night mask of each used tile with
+                              windows (materials.paint_lit; landmarks.json names it in tiles.<t>.lit and gives `night`)
   <out> (default tools/blender/out/landmarks/ for Atlanta, tools/blender/out/landmarks-<city>/ for another city)
     <name>.glb                as Blender wrote them, before compression (what check() reads)
     stats.json, landmarks.blend, tile_*.jpg
@@ -50,6 +52,7 @@ LEVELS = ('near', 'mid', 'far')
 HEIGHT_TOL = 0.05
 SWITCH = (400, 1200)      # the distances the levels were built for: near to 400 m, mid to 1200 m, far beyond
 DOWNLOAD = 3_000_000
+LIT = None                # the city module's night layer settings (night_layer), if it has one
 
 
 class ContractError(Exception):
@@ -193,11 +196,29 @@ def manifest(stats, sizes, used):
     return doc
 
 
+def night_layer(out, used, sizes, doc):
+    """A city whose module sets LIT: the night masks of its used tiles (materials.paint_lit) beside the game files,
+    named in landmarks.json (tiles.<t>.lit) with the night layer's settings (`night`); the set's size again."""
+    for t, path in materials.paint_lit(out, used).items():
+        shutil.copy(path, PUBLIC)
+        sizes[os.path.basename(path)] = os.path.getsize(path)
+        doc['tiles'][t]['lit'] = materials.lit_file(t)
+    doc['night'] = dict(LIT, about='tiles.<t>.lit: R window glass, G a number per window, B the light (< 0.5 warm, '
+                        'to 0.9 cool, 1 always on in the vertex colour); the game lights them by the city\'s night factor')
+    sizes['total'] = sum(v for k, v in sizes.items() if k != 'total')
+    if sizes['total'] > DOWNLOAD:
+        raise ContractError(f'the landmarks are {sizes["total"]} bytes to download, budget {DOWNLOAD}')
+    with open(os.path.join(PUBLIC, 'landmarks.json'), 'w') as f:
+        json.dump(doc, f, indent=1)
+    return doc
+
+
 def main():
-    global PUBLIC
+    global PUBLIC, DOWNLOAD, LIT
     argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
     city = argv[argv.index('--city') + 1] if '--city' in argv else 'atlanta'
-    models.use(city)
+    mod = models.use(city)
+    LIT, DOWNLOAD = getattr(mod, 'LIT', None), getattr(mod, 'DOWNLOAD', DOWNLOAD)
     PUBLIC = os.path.join(export_game.REPO, 'samples', 'public', city, 'landmarks')
     default = os.path.join(HERE, '..', 'out', 'landmarks' if city == 'atlanta' else f'landmarks-{city}')
     out = os.path.abspath(argv[argv.index('--out') + 1] if '--out' in argv else default)
@@ -217,6 +238,8 @@ def main():
     sizes = write_game(out, tiles, used)
     print('game files:', sizes)
     doc = manifest(stats, sizes, used)
+    if LIT:
+        doc = night_layer(out, used, sizes, doc)
     with open(os.path.join(out, 'stats.json'), 'w') as f:
         json.dump(dict(levels=stats, files=sizes, manifest=doc), f, indent=1)
     bpy.context.preferences.filepaths.save_version = 0

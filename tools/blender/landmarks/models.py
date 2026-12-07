@@ -25,13 +25,14 @@ BUDGETS = {'tower': {'near': 6000, 'mid': 1500, 'far': 300}, 'large': {'near': 1
 CITY = MAP = None
 LANDMARKS, ORIGINS, PICTURES = {}, {}, {}
 _records = None
+MODULES = {'nyc': 'newyork'}       # a city whose module is not named after its folder in samples/public
 
 
 def use(city):
     """Load the city's map and its set (the module `city`); returns that module."""
     global CITY, MAP, _records, LANDMARKS, ORIGINS, PICTURES
     CITY, MAP, _records = city, os.path.join(REPO, 'samples', 'public', city, 'map', 'city.json'), None
-    mod = importlib.import_module(city)
+    mod = importlib.import_module(MODULES.get(city, city))
     LANDMARKS, ORIGINS, PICTURES = mod.LANDMARKS, mod.ORIGINS, mod.PICTURES
     return mod
 

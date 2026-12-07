@@ -1,0 +1,192 @@
+{
+ "about": "Hand-built landmarks of the Miami map (tools/blender/landmarks/landmarks.py). Frame: the bake frame of map/city.json (x east, z south), metres, y up; a model is placed at its origin on the ground with no rotation and stands in for every map record with the name in replaces.",
+ "ground": "y = 0 is the ground at the origin; walls run on to y = -2",
+ "switch": {
+  "mid": 400,
+  "far": 1200,
+  "about": "metres from the origin where the mid and the far level take over: what their thin members were sized for"
+ },
+ "tiles": {
+  "punched": {
+   "diff": "tile_punched_diff.jpg",
+   "nor": "tile_punched_nor.jpg",
+   "arm": "tile_punched_arm.jpg",
+   "lit": "tile_punched_lit.png"
+  },
+  "curtain": {
+   "diff": "tile_curtain_diff.jpg",
+   "nor": "tile_curtain_nor.jpg",
+   "arm": "tile_curtain_arm.jpg",
+   "lit": "tile_curtain_lit.png"
+  },
+  "slabs": {
+   "diff": "tile_slabs_diff.jpg",
+   "nor": "tile_slabs_nor.jpg",
+   "arm": "tile_slabs_arm.jpg",
+   "lit": "tile_slabs_lit.png"
+  },
+  "plain": {
+   "diff": "tile_plain_diff.jpg",
+   "nor": "tile_plain_nor.jpg",
+   "arm": "tile_plain_arm.jpg",
+   "lit": "tile_plain_lit.png"
+  }
+ },
+ "landmarks": {
+  "tower-tiered-crown": {
+   "file": "tower-tiered-crown.glb",
+   "nodes": {
+    "near": "tower-tiered-crown",
+    "mid": "tower-tiered-crown.mid",
+    "far": "tower-tiered-crown.far"
+   },
+   "origin": [
+    147.6,
+    1199.5
+   ],
+   "origin_is": "centre of the footprint's bounding box",
+   "height": 151.2,
+   "replaces": {
+    "name": "Portofino Tower",
+    "records": 1
+   },
+   "footprint_radius": 34.7,
+   "triangles": {
+    "near": 977,
+    "mid": 455,
+    "far": 78
+   },
+   "bytes": 27412
+  },
+  "tower-oval-glass": {
+   "file": "tower-oval-glass.glb",
+   "nodes": {
+    "near": "tower-oval-glass",
+    "mid": "tower-oval-glass.mid",
+    "far": "tower-oval-glass.far"
+   },
+   "origin": [
+    365.0,
+    1296.9
+   ],
+   "origin_is": "centre of the footprint's bounding box",
+   "height": 149.1,
+   "replaces": {
+    "name": "Continuum on South Beach I",
+    "records": 1
+   },
+   "footprint_radius": 31.4,
+   "triangles": {
+    "near": 436,
+    "mid": 162,
+    "far": 50
+   },
+   "bytes": 18968
+  },
+  "tower-curved-glass": {
+   "file": "tower-curved-glass.glb",
+   "nodes": {
+    "near": "tower-curved-glass",
+    "mid": "tower-curved-glass.mid",
+    "far": "tower-curved-glass.far"
+   },
+   "origin": [
+    -458.5,
+    523.0
+   ],
+   "origin_is": "centre of the footprint's bounding box",
+   "height": 129.0,
+   "replaces": {
+    "name": "ICON at South Beach",
+    "records": 1
+   },
+   "footprint_radius": 40.9,
+   "triangles": {
+    "near": 132,
+    "mid": 80,
+    "far": 32
+   },
+   "bytes": 11284
+  },
+  "slab-trio": {
+   "file": "slab-trio.glb",
+   "nodes": {
+    "near": "slab-trio",
+    "mid": "slab-trio.mid",
+    "far": "slab-trio.far"
+   },
+   "origin": [
+    -817.7,
+    -954.6
+   ],
+   "origin_is": "centre of the bounding box of the four parts",
+   "height": 103.4,
+   "replaces": {
+    "name": "Flamingo Point",
+    "records": 4
+   },
+   "footprint_radius": 147.5,
+   "triangles": {
+    "near": 708,
+    "mid": 284,
+    "far": 121
+   },
+   "bytes": 24136
+  },
+  "tower-deco-hall": {
+   "file": "tower-deco-hall.glb",
+   "nodes": {
+    "near": "tower-deco-hall",
+    "mid": "tower-deco-hall.mid",
+    "far": "tower-deco-hall.far"
+   },
+   "origin": [
+    386.6,
+    -459.1
+   ],
+   "origin_is": "centre of the footprint's bounding box",
+   "height": 42.9,
+   "replaces": {
+    "name": "Old City Hall",
+    "records": 1
+   },
+   "footprint_radius": 27.6,
+   "triangles": {
+    "near": 114,
+    "mid": 42,
+    "far": 34
+   },
+   "bytes": 7756
+  },
+  "low-deco-fin": {
+   "file": "low-deco-fin.glb",
+   "nodes": {
+    "near": "low-deco-fin",
+    "mid": "low-deco-fin.mid",
+    "far": "low-deco-fin.far"
+   },
+   "origin": [
+    546.1,
+    -163.6
+   ],
+   "origin_is": "centre of the footprint's bounding box",
+   "height": 21.0,
+   "replaces": {
+    "name": "Hotel Breakwater South Beach",
+    "records": 1
+   },
+   "footprint_radius": 22.1,
+   "triangles": {
+    "near": 198,
+    "mid": 54,
+    "far": 23
+   },
+   "bytes": 9796
+  }
+ },
+ "night": {
+  "frac": 1.0,
+  "gain": 0.6,
+  "about": "tiles.<t>.lit: R window glass, G a number per window, B the light (< 0.5 warm, to 0.9 cool, 1 always on in the vertex colour); the game lights them by the city's night factor"
+ }
+}

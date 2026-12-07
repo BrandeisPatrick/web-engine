@@ -2,7 +2,7 @@
 // samples/public/<city>/landmarks/ at their origins on flat ground, the map's buildings near them as grey blocks,
 // under the engine's Atmosphere at the city's hour (samples/<city>-drive/dress.js) with the desktop tier's
 // post-processing as the city runs it (G-buffer, TAA, AO, the city's grade and lens; Atlanta's light shafts).
-// URL: ?city=atlanta|chicago (CITIES; default atlanta)
+// URL: ?city=atlanta|chicago|nyc|miami (CITIES; default atlanta)
 //      &view=<name> (VIEWS: all, all-shade, and per landmark <id>-foot, <id>-500, each also -shade, and <id>-crown:
 //      its top through a long lens, the stadium's east window)
 //      &lod=auto|near|mid|far (auto: the manifest's switch distances) &t=hours &boxes=near|all|none &shot=1 (no UI)
@@ -13,7 +13,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { tierSettings } from '@vibe/engine/core';
 import { Atmosphere, PostFX } from '@vibe/engine/render';
-import { loadLandmarks } from '../shared/city-landmarks.js';
+import { lightLandmarks, loadLandmarks } from '../shared/city-landmarks.js';
 
 const q = new URLSearchParams(location.search);
 if (q.get('shot')) document.body.classList.add('shot');
@@ -29,6 +29,14 @@ const CITIES = {
   async chicago({ camera, S }) {
     const d = await import('../chicago-drive/dress.js');
     return { base: `${BASE}chicago/`, time: d.MORNING, atmosphere: d.chicagoWorld({ camera, S, params: q }).atmosphere, postfx: d.chicagoPostFX({ S }) };
+  },
+  // the two night cities: their hour and sun, a plain grade (their windows: the night layer, lit by the sky's windowGlow)
+  async nyc({ camera, S }) {
+    const d = await import('../nyc-night/look.js');
+    return { base: `${BASE}nyc/`, time: d.DUSK_HOURS, atmosphere: { camera, shadows: S.shadows, sun: d.NYC_SUN, looks: d.duskLooks('open'), skyGain: 0.2 }, postfx: {} };
+  },
+  async miami({ camera, S }) {
+    return { base: `${BASE}miami/`, time: 'dusk', atmosphere: { camera, shadows: S.shadows, cloudStyle: 'lit', lowSunEnv: true, twilightKey: true }, postfx: {} };
   },
 };
 const CITY = CITIES[q.get('city')] ? q.get('city') : 'atlanta';
@@ -55,9 +63,11 @@ postfx.aoPass.enabled = !!S.passes.ao; postfx.bloomPass.enabled = S.passes.bloom
 postfx.setTimeOfDay(atmo.darkness);
 
 // ------------------------------------------------------------------ the models: three levels each, switched by distance
-const { manifest, marks: loaded } = await loadLandmarks(`${city.base}landmarks/`, { anisotropy: S.textures.anisotropy });
+const set = await loadLandmarks(`${city.base}landmarks/`, { anisotropy: S.textures.anisotropy });
+const { manifest, marks: loaded } = set;
 const SWITCH = manifest.switch || { mid: 400, far: 1200 };
 const marks = await loaded;
+const lit = await lightLandmarks(set, `${city.base}landmarks/`); // New York, Miami: the windows at night
 for (const m of marks) {
   const root = m.scene; // in the bake frame, no turn
   root.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
@@ -152,6 +162,7 @@ renderer.setAnimationLoop(() => {
   controls.update(); camera.updateMatrixWorld();
   for (const m of marks) { const on = level(m); for (const k in m.levels) m.levels[k].visible = k === on; }
   atmo.update(camera.position, dt);
+  if (lit) lit.uNight.value = atmo.windowGlow;
   postfx.render(dt);
   if (++L0.frames === 60) L0.ready = true;
   if (L0.frames % 30 === 0) {

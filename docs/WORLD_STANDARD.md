@@ -121,6 +121,26 @@ Rules that go with the table:
 6. **Markings.** Lines are 0.15 m wide. Lane lines are white, 3 m long with 9 m gaps. A one-way carriageway of
    a freeway or ramp has a solid white line on its right lane edge and a solid yellow line on its left. A two-way
    street of two lanes or more has a double yellow centre line. Service roads, alleys and driveways have none.
+7. **One surface on each spot of road.** Two road surfaces drawn at the same height on the same ground fight for
+   the pixels: the spot flashes as the camera moves. So every spot of paving has one owner. A road that parts into two
+   one-way carriageways around a small island and joins again (both ends at the same two junctions, nothing joining
+   in between) is one two-way road on the line midway between them, its lanes added up, when each carriageway is at
+   most 150 m long and the island between their paved edges is nowhere 4 m wide (`SPLIT` in standard.js; the map's
+   step `mergeShortSplits`, run as the world loads): too small to matter to a driver, and their pavings would lie on
+   top of each other. A wider or longer split keeps its island. A way whose paved width overlaps a way running beside it at the same
+   level (within 18 degrees, for 8 m or more, farther than 25 m from its ends: `SIDE`) is narrowed so the two meet edge
+   to edge (`fitSideBySide`): the lower class gives the higher one room, two of one class (a street's two carriageways)
+   share it by their widths, and the narrowed way loses its parking lanes first, then shoulders, then lane width, never
+   under 2.7 m a lane or 4.5 m paved. Freeways and ramps are left to the merge code. What still lies on another surface
+   at the same height after that (a car park under a street, a service road on the street it leaves, a filler street
+   across a mapped one, a ramp's edge on the freeway, a cutting's floor under its road) is cut out of the lower-ranked
+   surface as the roads are built, so exactly one surface is left on each spot (`RoadNetwork.trimUnder`): a marked
+   road keeps its ground over a gore, that over an unmarked road, that over a car park or a cutting's floor; between
+   two of one kind the higher class keeps it (`RANK`; a ramp ranks half a class below its road), then the wider, then
+   the one built first. Surfaces more than 4 cm apart are left alone (a cutting's floor under the road above it).
+   Nothing is hidden with a depth offset. Where ribbons share a junction box they draw the same plain asphalt there,
+   so their overlap cannot be seen. `tools/road-overlaps.mjs` finds every spot where two road
+   surfaces lie on each other (any `city.json`); `test/road-overlaps.mjs` holds the cities to it.
 
 ## 2. Bridges
 
@@ -245,6 +265,8 @@ A bridge is a road that passes over something. That is the whole definition, and
   drives on under the centre line, in a cutting its floor; metre by metre, over 5 m) is steeper than 8 % or any road than 12 % (`BRIDGE.hardGrade`; printed, not judged, for Chicago). It
   prints the decks steeper than 6 %.
 - A city that needs an exception states it in its own settings folder, with the reason.
+- `npm run map:check -- <city>` runs these suites and the other map gates for one city or any `city.json`; the order
+  to extend a map in, with the gate after each step, is [MAP_GUIDE.md](MAP_GUIDE.md).
 
 ## 5. Roadside
 
