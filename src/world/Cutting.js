@@ -309,10 +309,14 @@ export function cutSurface(net, plan) {
   // building beside them; nowhere the floor would not be below the ground
   const r = CUT.gap / 2, d1 = distance(A, mx, mz), dil = d1.map((v) => (v <= r ? 1 : 0)), d2 = distance(dil.map((v) => 1 - v), mx, mz);
   const R = net.raster, block = RBIT.ROAD | RBIT.SERVICE | RBIT.SIDEWALK | RBIT.BUILDING, M = new Uint8Array(mx * mz);
+  // a mouth: a lowered way's own paving is open for a profile step (STEP) past where it goes below the ground, its floor
+  // there the ground's height, so the road's straight pieces over the edge stay over the floor, never under the open
+  // ground (bridgeOver carries no street over it: nothing is below the ground there)
   for (let k = 0; k < mz; k++) for (let i = 0; i < mx; i++) {
     const q = k * mx + i, x = x0 + i + 0.5, z = z0 + k + 0.5;
-    const on = A[q] || (d2[q] > r && !(R && R.get(x, z) & block));
-    if (on && floorAt(x, z) < top(x, z) - LOW) M[q] = 1;
+    const mouth = !A[q] && V[q] && d1[q] <= STEP;
+    const on = A[q] || mouth || (d2[q] > r && !(R && R.get(x, z) & block));
+    if (on && (mouth || floorAt(x, z) < top(x, z) - LOW)) M[q] = 1;
   }
   // no specks of either kind (a cell or two of floor, a pillar of ground)
   const fill = (v, min) => {
@@ -389,7 +393,7 @@ export function cutSurface(net, plan) {
  * ground height and lifts them where a crossing is short). -> the new input list, or null when nothing crosses.
  */
 export function bridgeOver(net, cut, plan) {
-  const pieces = new Map();
+  const pieces = new Map(), open = (x, z) => cut.inside(x, z) && cut.floorAt(x, z) < net.top(x, z) - LOW; // (not a mouth at the ground's height)
   for (const R of net.roads) {
     const r = R.src;
     if (R.bridge || R.st.minor || R.filler || isFreeway(r) || pieces.has(r)) continue;
@@ -399,7 +403,7 @@ export function bridgeOver(net, cut, plan) {
       const a = P[i], b = P[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = -(b[1] - a[1]) / (L || 1), nz = (b[0] - a[0]) / (L || 1);
       for (let k = 0, m = Math.max(1, Math.ceil(L)); k <= m; k++) {
         const x = a[0] + (b[0] - a[0]) * k / m, z = a[1] + (b[1] - a[1]) * k / m;
-        if (cut.inside(x, z) || cut.inside(x + nx * hw, z + nz * hw) || cut.inside(x - nx * hw, z - nz * hw)) over.push(s0 + L * k / m);
+        if (open(x, z) || open(x + nx * hw, z + nz * hw) || open(x - nx * hw, z - nz * hw)) over.push(s0 + L * k / m);
         for (const [qx, qz, dm] of plan.short) if (dm > lift && Math.hypot(qx - x, qz - z) < hw + 3) lift = dm;
       }
       s0 += L;

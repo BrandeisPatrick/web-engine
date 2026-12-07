@@ -13,8 +13,38 @@
   are no bigger than a wall's (28 near slots); phones get the far levels without the deck's fence and blended marks.
   Atlanta desktop bench views +0.02 to +0.14 ms, draw calls unchanged, heap +4 MB, download +0.01 MB. Cities without a
   cutting are unchanged.
+- Chicago's six landmarks are detailed (the second Blender pass, on the first models of the entry below), for the
+  street and for the skyline. The bundled tower: a deep fin on every column line, louvred plant bands, a row of glass
+  boxes standing out of a recessed floor under the top band, collars, ring platforms and dishes on the masts, and at
+  its foot the lower buildings in black steel frames, a granite plaza wall and an entrance hall under a glass vault
+  with a canopy. The setback tower: stainless fins with depth, a ribbed plant screen under every setback, a spire in
+  five lengths, two floors of glass over a terrace under a canopy on the river side. The round twins: balcony bays
+  with railings, an open garage of 17 ramp turns with parked cars behind the slab edges, a dark recessed floor,
+  rooftop plant (a new `decks` tile). The deco exchange: wings that step at 35, 51 and 62 m inside the map's outlines
+  (they stood as tall as the flanks), real piers, a crest on every setback, tall windows and a clock on the street
+  front, standing-seam roofs, a plain robed figure on top. The clock tower: pilasters and cornices, balustrades and
+  corner obelisks, dials with tick marks and hands (no numerals), a colonnade and a ribbed dome; it now also stands
+  for the block north of it (`replaces.name` lists both), joined by two bridges over the court. The diamond tower: the
+  top plane faces the right way (it falls from the cut north-west corner to the south-east tip; the first model's
+  fell the other way and crossed a notch of the outline), one outline at all three levels (mid 353 and far 65
+  triangles, from 28 and 14), a cleft with bright edge lines, diamond panes, a glass base. Every level keeps the
+  outline of the level above it (pictures at 380 / 420 m and 1,150 / 1,250 m) and walls stay on the claimed map
+  outlines. The set is six tiles (`ribbed` and `decks` in, `slabs` out).
+- Atlanta's spire tower: the mid level's crown has the near level's girders (ten rings and two rafters a face, a
+  little heavier) in place of five fat rings, so the crown no longer changes at the 400 m switch. Only that model's
+  file changed.
+- Chicago's six landmarks stand in the drive, first models from the same pipeline (`tools/blender/landmarks/`, now
+  one set per city: `landmarks.py -- --city chicago`, the city's models in `chicago.py` on the shared helpers of
+  `models.py`; Atlanta's files rebuild unchanged): the bundled tower with two masts, the setback tower with the spire,
+  the round twins, the deco exchange with its pyramid, the clock tower and the diamond-topped tower. A landmark may
+  replace several map names (`replaces.name` a list: the twins). The dev page takes `?city=`, the picture script and
+  the Node test go over every city with a landmarks folder.
 - Wall kit: nothing but the face where a cutting's wall crosses a lowered way's own paving (a ramp's mouth, the last
   few cm of the ramp coming up to the ground): a coping lay across the road there like a kerb (`at.mouth`).
+  A ramp's mouth is open over its own paving for 5 m past where it goes below the ground (its floor there at the
+  ground's height), so the road's straight pieces over the cutting's edge no longer dip under the open ground (a strip
+  of grass showed across the ramp at Spring Street and wedges at three other mouths); a street over such a stretch is
+  not carried on a deck (three 6-8 m decks at ground height over a mouth are gone, one service deck of 7 m is new).
 - Cuttings, the follow-up to the wall kit: the outline's walls run straight (the 1 m raster straightened to within
   1 m, steps of up to 1.5 m taken out, each wall moved out to the farthest point it covers but never over a street,
   sidewalk or building beside it), so the wall kit's face, the ground's edge and the colliders are one line: the
