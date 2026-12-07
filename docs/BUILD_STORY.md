@@ -5,6 +5,10 @@ person and a team of AI agents. This page says how the team was organised, what 
 what stayed, what the owner found when he drove the result, and what went wrong. Every figure comes from the session's own records: the agents' transcripts, `metric/attempts.jsonl` and
 `bench/LOG.md`.
 
+Shorter accounts of single episodes, each starting from what the owner said and readable on its own (the flashing
+road, the real map as a reference, the team of subagents, the one GPU and more), are in
+[docs/stories](stories/README.md).
+
 ## The ask
 
 Four cities to drive in (Atlanta, New York, Miami, Chicago), realistic cars modelled in Blender, more than twenty
@@ -26,6 +30,10 @@ nothing that shimmers, a small download.
 In total 43 agents made about 9,800 tool calls and wrote about 7.1 million tokens of output over
 about twenty-three hours of wall-clock time: 31 agents and about 5,800 tool calls in the first ten and a half hours, up
 to the pull request, the rest on the day after. Up to ten ran at once on one Mac mini.
+
+Those are the counts on the evening of 6 December. The work went on: counted from the agents' transcripts on the
+afternoon of 7 December it was 71 agents (56 Opus, 14 Fable, 1 Sonnet), about 17,600 tool calls and about 12.6 million
+tokens of output. The table above and the track list below are refreshed when the round closes.
 
 The split has a reason. Code and blockouts are mostly tool-call churn with a clear "done", so they go to the cheaper
 model. Detailing a car is judgment about what looks right in a picture, so it goes to the stronger one. Mechanical
@@ -302,6 +310,72 @@ same three faults showed in the other cities to different degrees, and all four 
 
 Chicago's lower street level (Lower Wacker, Lower Michigan and the streets around them, 3.7 km) is left out on
 purpose: the game has one street level.
+
+## The flashing road: found by driving, located by counting
+
+**"The asset is flashing irregularly."** On the third day the owner drove Atlanta on the local copy and sent two
+screenshots from North Avenue at Piedmont Avenue. A dark diamond lay on the road ahead of the car, and it changed
+shape from one frame to the next, with stair-stepped edges.
+
+The orchestrator did not start in the renderer. It read the map data under the screenshot. North Avenue east of
+that junction is not one road in the map: it is two one-way strips, 41 m long, that bow about 5.5 m apart round a
+small island and join again. The diamond in the screenshot is that shape. From there the cause is one paragraph:
+
+- OpenStreetMap describes a road as a centre line. The engine turns every line into a strip of paving as wide as
+  the standard says, and paves each junction.
+- The road builder assumed strips only touch at junctions. Where the map draws two lines closer together than the
+  strips are wide, two strips cover the same ground at exactly the same height.
+- A graphics card cannot order two surfaces at the same depth. Rounding picks a winner per pixel, and the winner
+  changes as the camera moves. That is the flashing.
+
+So it was a fault in the round's own code, not in the assets, the map or the owner's machine: nothing checked that
+a piece of ground has one surface. The same gap was behind two flickering junctions on Atlanta's bridges, which
+the orchestrator had already seen in agents' pictures and filed as "if time remains". It took the owner's drive to
+make it the first job.
+
+**"It happened in multiple areas of the map. Is there a way to quickly diagnose where, and then we fix them all
+together? Is it a coding issue?"** The owner's second message turned one bug into a class of bugs, and it was the
+right question. Because the fault is pure geometry, a program can count it without anyone driving. A hundred-line
+script over the four baked maps, written and run in the same reply, looked for the two map shapes that cause it:
+
+| City | Short splits round an island (the shape he hit) | Two roads side by side, closer than they are wide |
+|---|---|---|
+| Atlanta | 14 | 45 |
+| Chicago | 10 | 48 |
+| New York | 2 | 3 |
+| Miami | 2 | 50 |
+
+The count went to him as [one map of the four cities](before-after/road-overlaps-four-cities.jpg) with the place
+he had been marked on it. It is a list of suspects from centre lines and standard widths, not a list of proven
+faults: many of the side-by-side cases are ramps joining a freeway, which the merge code already draws as one
+surface.
+
+The fix was set up the same way, as a rule and not as a repair of one junction:
+
+1. a checker that runs on the surfaces the game really draws and lists every overlap in a city;
+2. the causes removed by logic, the way the owner had asked for the maps to be designed: a split too short to
+   matter becomes one two-way road, and each piece of ground gets one owner;
+3. a test built from the checker, so an overlap in any of the four cities fails the suite.
+
+The agent's checker, which reads the road mesh as the game builds it, found far more than the scan had:
+
+| City | Overlapping places before | After |
+|---|---|---|
+| Atlanta | 2,433 | 0 (first read as 2: the checker's own rounding at a shared edge, since corrected) |
+| Chicago | 2,498 | 0 |
+| New York | 957 | 0 |
+| Miami | 1,225 | 0 |
+
+Most were not the shape the owner hit but car parks laid under streets, driveways lying on the street they leave,
+filler streets crossing mapped ones and ramp edges on freeways. North Avenue was fixed first by a new rule in the
+standard (1.7, "one surface on each spot of road": a short split round a small island is one two-way road) and was in
+the owner's copy 41 minutes after his screenshot. One step then removed every other cause: once all road surfaces are
+built, wherever two share the same ground the lower-ranked one is cut away exactly along the other's edge. All four
+cities were fixed in his copy 91 minutes after the screenshot (metric attempt 40), with a test that fails on any
+overlap. As first merged the cut cost 0.2 to 0.46 s of load time a city and up to two thirds more road triangles; the
+same agent then made it about four times cheaper with the same drawn road, merged the same afternoon. The proof is
+geometric: nobody had watched the places in motion when it merged. [The flashing road](stories/01-flashing-road.md)
+tells it in full, with the pictures.
 
 ## What went wrong
 

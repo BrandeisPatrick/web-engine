@@ -317,6 +317,10 @@ def _trim_layout():
                                ('WBronze', 64, 96, 0.2, 0.3)):  # dark bronze paint: the wall light's housing
         R[name] = Region(x, y, w, h, um, vm, mat='WallTrim', periodic=name == 'WBronze')
         x += w + GUTTER
+    # beside and under the tiles: a deck's fascia (one 3 m module, its front developed foot to top, then its top) and
+    # concrete in a deck's shade (the girders and the fascia's back: flat, no relief to catch a low sun)
+    R['WFascia'] = Region(x, y, S - GUTTER // 2 - x, 124, 3.0, 1.28, mat='WallTrim')
+    R['WShade'] = Region(GUTTER // 2, y + 96 + GUTTER, x - GUTTER - GUTTER // 2, 25, 6.0, 1.0, mat='WallTrim')
     return R
 
 
@@ -461,11 +465,66 @@ def _bronze(c):
     c.lay(ramp(c.noise(0.06, 2602, sy=5), 0.6, 1.9), (0.34, 0.32, 0.28), 0.45, rough=0.85, metal=0.0)    # dust, runs
 
 
+def _fascia(c, z):
+    """A deck's fascia, one 3 m module developed foot to top (z: where the lower splay, the web, the upper splay, the
+    slab's edge and the top start): cast in place against plywood, a joint at each end, an anchor plate under each
+    rail post, what the rain left."""
+    splay0, web, splay1, slab, top = z
+    _cast(c, 2800, (0.63, 0.615, 0.59))
+    v, on = c.Y, lambda a, b: (c.Y >= a) & (c.Y < b)
+    # the section's own shade, for the level drawn far away as one flat face: the web set back under the slab's edge
+    c.shade(np.where(v < splay0, 0.97, np.where(v < web, 1.06, np.where(v < splay1, 0.88, np.where(v < slab, 0.66, 1.0)))))
+    c.shade(1 - 0.16 * (1 - ramp(splay1 - v, 0.0, 0.12)) * on(web, splay1))        # under the overhang
+    for s in (0.0, 3.0):                                                          # half a joint at each end
+        d = np.abs(c.X - s)
+        c.lay(1 - ramp(d, 0.004, 0.009), (0.16, 0.155, 0.15), 0.85, ao=0.5, height=-0.005)
+        c.lay((1 - ramp(d, 0.009, 0.06)) * (0.5 + 0.5 * ramp(c.noise(0.05, 2801, sy=4), -1, 1)), SOOT, 0.35)
+    panel = np.where(c.X < 1.5, 1.0, 0.955)                                       # two form panels, a fin between
+    c.shade(np.where(on(web, splay1), panel, 1.0))
+    fin = (1 - ramp(np.abs(c.X - 1.5), 0.003, 0.007)) * on(web, splay1)
+    c.shade(1 + 0.10 * fin)
+    c.hgt += 0.0012 * fin
+    c.shade(1 + 0.02 * c.noise(0.03, 2802, sx=40) * on(web, splay1))              # the boards' grain, along
+    for k in range(4):                                                            # tie holes in the web, plugged
+        d = np.hypot(c.X - (0.375 + 0.75 * k), v - (web + 0.30))
+        c.lay(ramp(0.018 - d, 0, 0.004), (0.67, 0.66, 0.635), 0.7)
+        c.lay(ramp(0.005 - np.abs(d - 0.018), 0, 0.004), (0.34, 0.33, 0.31), 0.5)
+    rain = ramp(c.noise(0.04, 2803, sy=14), 0.2, 1.6)                             # from the top edge down the slab's edge
+    c.lay(rain * ramp(v, slab, top) * (v < top), SOOT, 0.5, rough=0.92)
+    c.lay(rain * ramp(v, web, splay1) * on(web, splay1), SOOT, 0.28)
+    c.lay((1 - ramp(v, 0.0, 0.05)) * (0.55 + 0.45 * ramp(c.noise(0.15, 2804, sx=4), -1, 1)), SOOT, 0.6)   # where drops hang
+    c.lay(on(splay0, web) * ramp(c.noise(0.2, 2805, sx=3), -0.2, 1.5), SOOT, 0.3)   # dust on the lower splay
+    plate = (0.47, 0.49, 0.50)
+    for k, s in enumerate((0.75, 2.25)):                                          # under each rail post
+        py = slab + 0.20
+        c.lay(_run(c, s, py - 0.07, 0.03, (0.75, 0.5)[k], 2810 + k) * (v < py), SH.RUST, 0.65)
+        c.lay(_run(c, s, py - 0.07, 0.07, (0.4, 0.3)[k], 2812 + k) * (v < py), SH.RUST, 0.22)
+        m = c.box(s, py, 0.10, 0.08, 0.006)
+        c.lay(m, plate, 1.0, rough=0.45, metal=0.85, height=0.008)
+        c.lay(m * ramp(c.noise(0.03, 2814 + k), 0.2, 1.6), SH.RUST, 0.5, rough=0.8, metal=0.2)
+        c.lay(c.box(s, py - 0.085, 0.10, 0.006, 0.006), (0.2, 0.19, 0.18), 0.6)   # its shadow
+        for bx in (-0.065, 0.065):
+            for by in (-0.045, 0.045):
+                c.lay(c.disc(s + bx, py + by, 0.016, 0.006), (0.30, 0.30, 0.30), 0.9, metal=0.6, height=0.006)
+    edge = (v >= top - 0.012) & (v < top + 0.012)                                 # the top arris, then the flat top
+    c.shade(1 + 0.07 * edge)
+    c.lay((v >= top) * ramp(c.noise(0.05, 2806), -0.4, 1.6), SOOT, 0.5, rough=0.92)
+
+
+def _shade(c):
+    """Concrete in a deck's shade: steel-formed, plain. No relief at all (a low sun would pick it out on faces whose
+    normals point down); the tone comes from the pieces' vertex colours."""
+    c.fill((0.60, 0.60, 0.59), 0.9)
+    c.shade(1 + 0.045 * c.noise(0.5, 2900, sx=3) + 0.025 * c.noise(0.06, 2901, sy=6))
+    c.lay(ramp(c.noise(0.08, 2902, sy=10), 1.0, 2.2), SOOT, 0.3)                  # a run of water here and there
+
+
 def paint_trim(out):
     import wall_pieces as W                              # here: wall_pieces imports this module for the regions
     painters = dict(WBarrier=_barrier, WCoping=lambda c: _coping(c, W.COPING_ZONES),
                     WPilaster=lambda c: _pilaster(c, W.PIL_DEV), WParapet=lambda c: _parapet(c, W.PARAPET_ZONES),
-                    WGalv=lambda c: SH._zinc(c, 2700, 0.5), WIron=_iron, WCap=_cap, WApron=_apron, WBronze=_bronze)
+                    WGalv=lambda c: SH._zinc(c, 2700, 0.5), WIron=_iron, WCap=_cap, WApron=_apron, WBronze=_bronze,
+                    WFascia=lambda c: _fascia(c, W.FASCIA_ZONES), WShade=_shade)
     return SH.paint(out, painters, 'wall-trim', dict(diff=86, nor=84, arm=82))
 
 
