@@ -12,6 +12,7 @@ Parts(lod)          collects faces with a surface and UVs, then build() makes on
   .grid(rows)       a sheet of quads through rows of points, UVs given per point
   .lathe(profile)   a turned shape about a vertical axis
   .face(points)     one polygon; .plate(points) the same seen from both sides
+  .shade(start, tone)  vertex colours for the faces added since `start`, their normals straight down (a deck's shade)
   .bolt(p, d, r, h) a hex head or nut standing on p along d
 
 UVs. Every face lands in the rectangle of its surface. A loft's `uv` says how:
@@ -147,6 +148,8 @@ class Parts:
         self.lod, self.hero, self.far = lod, lod == 'hero', lod == 'far'
         self.verts = []
         self.faces = []     # (vertex indices, surface, uvs, smooth angle or None)
+        self.cols = {}      # face index -> a colour per corner (shade())
+        self.down = set()   # the faces whose normals point straight down (shade())
         self._k = 0
 
     def _key(self):
@@ -175,6 +178,16 @@ class Parts:
         base = len(self.verts)
         self.verts += pts
         self.faces.append((tuple(range(base, base + len(pts))), mat, self._flat_uv(pts, mat, uv), smooth))
+        return self
+
+    def shade(self, start, tone, down=True):
+        """Vertex colours for the faces from index `start` on: tone(point) -> (r, g, b), multiplied into the texture.
+        down: their normals straight down too, so the engine lights them as it lights a deck's underside (no sun, the
+        ground's bounce) whichever way they face: what stands under a deck is in its shade."""
+        for i in range(start, len(self.faces)):
+            self.cols[i] = [tone(self.verts[k]) for k in self.faces[i][0]]
+            if down:
+                self.down.add(i)
         return self
 
     def plate(self, points, mat, uv=None, back=None, back_uv=None):
@@ -379,6 +392,11 @@ def build(name, parts, props, smooth_deg=50):
         poly.material_index = names.index(REGIONS[s].mat)
         for li, t in zip(poly.loop_indices, uv):
             uvl.data[li].uv = t
+    if parts.cols:
+        col = me.color_attributes.new('Color', 'FLOAT_COLOR', 'CORNER')
+        for i, poly in enumerate(me.polygons):
+            for li, c in zip(poly.loop_indices, parts.cols.get(i) or [(1, 1, 1)] * poly.loop_total):
+                col.data[li].color = (*c, 1)
     me.update()
     bm = bmesh.new()
     bm.from_mesh(me)
@@ -394,6 +412,10 @@ def build(name, parts, props, smooth_deg=50):
     bm.faces.layers.float.remove(lim)
     bm.to_mesh(me)
     bm.free()
+    if parts.down:
+        assert len(me.polygons) == len(parts.faces), f'{name}: a face was dissolved'
+        me.normals_split_custom_set([(0, 0, -1) if i in parts.down else (0, 0, 0)        # (0, 0, 0): as computed
+                                     for i, poly in enumerate(me.polygons) for _ in poly.loop_indices])
     ob = bpy.data.objects.new(name, me)
     bpy.context.scene.collection.objects.link(ob)
     for k, v in props.items():
