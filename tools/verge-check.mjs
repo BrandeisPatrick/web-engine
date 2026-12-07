@@ -186,7 +186,7 @@ export async function vergeCheck(file, { city = '', kit = true, verge = true } =
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop())) {
   const [file, city = ''] = process.argv.slice(2).filter((a) => !a.startsWith('--'));
-  const r = await vergeCheck(file, { city, verge: !process.argv.includes('--before') });
+  const r = await vergeCheck(file, { city, verge: !process.argv.includes('--before'), kit: !process.argv.includes('--nokit') });
   delete r.world;
   if (process.argv.includes('--json')) console.log(JSON.stringify(r, null, 1));
   else {

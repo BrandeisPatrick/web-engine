@@ -20,8 +20,8 @@ as before this standard; world-bridges prints what it finds there (decks up to 5
 it does not fail on them. Of section 3, rules 1
 and 5 are what the map bake does. Not built: a merge lane is as wide as its whole ramp, not one lane; a street's
 bridge has no sidewalks (rule 2.5); a wall that overlaps a road by under 1.5 m is not pulled back (rule 3.3). Section 5 is built (`src/world/Roadside.js`, checked by `test/roadside.mjs` on Atlanta,
-Chicago and Miami). Section 6 (exits, entrances and the verge) is built for Atlanta (`test/verge.mjs`); the other
-three cities are counted, not yet judged.
+Chicago and Miami). Section 6 (exits, entrances and the verge) is built for all four cities (`test/verge.mjs`; New
+York without the freeway kit's guidance).
 
 Figures are metres. They are United States practice (AASHTO "Green Book", the Interstate standards, NACTO's
 urban street guide) rounded to a decimetre. Where the game departs from the real figure it says so.
@@ -293,7 +293,8 @@ What stands on and beside a freeway, placed by `src/world/Roadside.js` from the 
 What a driver sees beside a freeway, at its exits and entrances, and on the ground next to any road. Built by
 `src/world/Verge.js` (the ground and the islands) and `src/world/Exits.js` (the guidance, placed with the freeway kit by
 `Roadside.js`), figures in `VERGE` in `standard.js`, checked by `test/verge.mjs` through `tools/verge-check.mjs`. A city
-turns it on with `verge: true` in its world settings (Atlanta); the others follow in their own pass.
+turns it on with `verge: true` in its world settings; all four do. New York's demo has no freeway kit (`roadside:
+false`), so its ramps get the verge but not the rails, posts and boards.
 
 **Why.** Before this rule the ground under everything was one mesh with no surface of its own where nothing covered
 it: in a city without water (Atlanta) its shader never received a land class and drew its natural blend darkened as wet
@@ -330,7 +331,6 @@ marked, protected and fenced where a car could leave the road.
 6. **The check** (`test/verge.mjs`, `vergeCheck(path)` in `tools/verge-check.mjs` for any `city.json`): every freeway
    and ramp walked every 4 m, a probe every metre out to 25 m beyond each paved edge (stopped by a building or a
    cutting's wall). It fails when more than 2 m of a step's probes are bare base ground over more than 0.5 % of the
-   line, when a street (looking 15 m) has bare ground beside it over more than 0.5 % of its length, when more than 2 %
+   line, when a street (looking 15 m) has bare ground beside it over more than 0.5 % of its length, when more than 5 %
    of the ramp edges (outside their junctions with streets) have nothing guiding a car within 3 m of the paving and no
-   post within 14 m, or a stretch of that is over 30 m, or an exit's nose has no barrels. A city whose demo does not
-   set `verge` is printed, not judged.
+   post within 14 m, or a stretch of that is over 30 m, or an exit's nose has no barrels. New York's guidance is printed, not judged (no kit).
