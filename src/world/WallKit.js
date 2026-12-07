@@ -15,12 +15,13 @@
 // tile's plain band, so it matches.
 //
 // Drawing: two BatchedMeshes (draw calls). The opaque one (the face tile and the trim sheet in one material, chosen per
-// vertex: aKit 0 trim, 1 face, 2 plain band, 3 lamp lens) casts shadows; the cards one (stains, grime, patches, vines
+// vertex: aKit 0 trim, 1 face, 2 plain band, 3 lamp lens) casts shadows, from the face and the near level only; the cards one (stains, grime, patches, vines
 // and the fence's chain link: aKit 0 blended mark, 1 alpha-tested vine, 2 chain link) is blended after the wall with a
-// polygon offset and casts none. The walls are cut into SECTION m sections, each an instance per level: the face strip
-// always; within NEAR every piece at its near level; from NEAR the far levels: the barrier, one quad per pilaster
+// polygon offset and casts none. The walls are cut into SECTION m sections, each drawn as one instance with the face
+// strip: within NEAR every piece at its near level; from NEAR the far levels: the barrier, one quad per pilaster
 // stack and the grime band at every distance, the rest of the far levels to MID (past it they would be thinner than a
-// pixel and a half at 3440x1440). near: false (phones) never builds the near level: the far levels everywhere.
+// pixel and a half at 3440x1440). near: false (phones) never builds the near level: the far levels everywhere. The near
+// level is kept as a plan (piece, matrix) per section and built only for the SLOTS sections nearest the camera.
 //
 // Kit frame (each node's userData says what a piece is and how it is placed): metres, Y up, the wall runs along -Z
 // from z = 0, its face is the plane x = 0 looking +X toward the road. Sides of the pilaster, cap, drain and light
@@ -29,9 +30,11 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RBIT } from './RoadNetwork.js';
 import { deckAt, isFreeway } from './Cutting.js';
+import { BRIDGE } from './standard.js';
 
 const PANEL = 6, LIFT = 3, POUR = 0.813;  // the face tile (m); POUR: the foot barrier's top, the tile's v = 0
 const SECTION = 30, NEAR = 60, MID = 200; // section length, near level within, far levels of the small pieces within (m)
+const SLOTS = 24, NOSHADOW = 8; // aKit + NOSHADOW: a far level's vertex, left out of the shadow map // sections at their near level at once (each built when the camera comes near, into a reserved slot)
 const hash = (x, z, k = 0) => { const h = Math.sin(x * 12.9898 + z * 78.233 + k * 37.719) * 43758.5453; return h - Math.floor(h); };
 
 /**
@@ -66,6 +69,8 @@ class Buf {
     const I = g.index; for (let i = 0; i < I.count; i++) this.idx.push(o + I.getX(i));
   }
   quad(a, b, c, d) { this.idx.push(a, b, c, a, c, d); }
+  /** Another buffer's vertices and triangles after these. */
+  add(b) { const o = this.pos.length / 3; for (const k of ['pos', 'nor', 'uv', 'col', 'kit']) for (const x of b[k]) this[k].push(x); for (const i of b.idx) this.idx.push(o + i); return this; }
   build() {
     if (!this.idx.length) return null;
     const g = new THREE.BufferGeometry().setIndex(this.idx);
@@ -74,6 +79,7 @@ class Buf {
   }
 }
 const WHITE = [1, 1, 1];
+const EMPTY = () => { const b = new Buf(); b.v(0, 0, 0, 0, 1, 0, 0, 0, WHITE, 0); b.idx.push(0, 0, 0); return b.build(); }; // a slot's placeholder
 
 // ------------------------------------------------------------------ the rules
 /**
@@ -223,24 +229,39 @@ function opaqueMaterial(mats) {
   const T = mats.WallTrim, F = mats.WallFace, m = T.clone();
   m.vertexColors = true;
   const u = { uFaceMap: { value: F.map }, uFaceNor: { value: F.normalMap }, uFaceArm: { value: F.aoMap }, uLamp: { value: 0 } };
-  const C = THREE.ShaderChunk, grad = 'textureGrad(uFace$, fUv, fGx, fGy)';
+  // one set of maps per fragment, chosen by aKit (face or trim: a branch, not a mix of both); the trim's roughness,
+  // metalness and occlusion are one ARM texture, fetched once
+  const C = THREE.ShaderChunk, pick = (face, trim) => `(onFace ? textureGrad(uFace${face}, fUv, fGx, fGy) : textureGrad(${trim}, vMapUv, tGx, tGy))`;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aKit;\nvarying float vKit;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvKit = aKit;');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aKit;\nvarying float vKit;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvKit = mod(aKit, 8.0);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uFaceMap, uFaceNor, uFaceArm;\nuniform float uLamp;\nvarying float vKit;')
-      .replace('#include <map_fragment>', `float kFace = step(0.5, vKit) * step(vKit, 2.5), kPlain = step(1.5, vKit) * step(vKit, 2.5), kLamp = step(2.5, vKit);
-vec2 fUv = vec2(vMapUv.x, mix(vMapUv.y, 0.775 + 0.19 * fract(vMapUv.y), kPlain)), fGx = dFdx(vMapUv) * vec2(1.0, mix(1.0, 0.19, kPlain)), fGy = dFdy(vMapUv) * vec2(1.0, mix(1.0, 0.19, kPlain));
-vec4 fArm = ${grad.replace('$', 'Arm')};
-${C.map_fragment.replace('texture2D( map, vMapUv )', `mix(texture2D( map, vMapUv ), ${grad.replace('$', 'Map')}, kFace)`)}
+      .replace('#include <map_fragment>', `bool onFace = vKit > 0.5 && vKit < 2.5;
+float kPlain = step(1.5, vKit) * step(vKit, 2.5), kLamp = step(2.5, vKit);
+vec2 tGx = dFdx(vMapUv), tGy = dFdy(vMapUv), fUv = vec2(vMapUv.x, mix(vMapUv.y, 0.775 + 0.19 * fract(vMapUv.y), kPlain));
+vec2 fGx = tGx * vec2(1.0, mix(1.0, 0.19, kPlain)), fGy = tGy * vec2(1.0, mix(1.0, 0.19, kPlain));
+vec4 fArm = ${pick('Arm', 'roughnessMap')};
+${C.map_fragment.replace('texture2D( map, vMapUv )', pick('Map', 'map'))}
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95, 0.92, 0.85), kLamp);`)
-      .replace('#include <normal_fragment_maps>', C.normal_fragment_maps.replace('texture2D( normalMap, vNormalMapUv )', `mix(texture2D( normalMap, vNormalMapUv ), ${grad.replace('$', 'Nor')}, kFace)`))
-      .replace('#include <roughnessmap_fragment>', C.roughnessmap_fragment.replace('texture2D( roughnessMap, vRoughnessMapUv )', 'mix(texture2D( roughnessMap, vRoughnessMapUv ), fArm, kFace)'))
-      .replace('#include <metalnessmap_fragment>', C.metalnessmap_fragment.replace('texture2D( metalnessMap, vMetalnessMapUv )', 'mix(texture2D( metalnessMap, vMetalnessMapUv ), fArm, kFace)'))
-      .replace('#include <aomap_fragment>', C.aomap_fragment.replace('texture2D( aoMap, vAoMapUv )', 'mix(texture2D( aoMap, vAoMapUv ), fArm, kFace)'))
+      .replace('#include <normal_fragment_maps>', C.normal_fragment_maps.replace('texture2D( normalMap, vNormalMapUv )', pick('Nor', 'normalMap')))
+      .replace('#include <roughnessmap_fragment>', C.roughnessmap_fragment.replace('texture2D( roughnessMap, vRoughnessMapUv )', 'fArm'))
+      .replace('#include <metalnessmap_fragment>', C.metalnessmap_fragment.replace('texture2D( metalnessMap, vMetalnessMapUv )', 'fArm'))
+      .replace('#include <aomap_fragment>', C.aomap_fragment.replace('texture2D( aoMap, vAoMapUv )', 'fArm'))
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.0, 0.85, 0.6) * uLamp * kLamp;');
   };
   m.customProgramCacheKey = () => 'wall-kit-opaque';
   m.userData.u = u;
+  return m;
+}
+
+/** The opaque mesh's shadow: the depth material with the far levels' vertices moved out of the map (only the face and the near level cast). */
+function shadowMaterial() {
+  const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aKit;')
+      .replace('#include <project_vertex>', `#include <project_vertex>\nif (aKit > ${NOSHADOW - 0.5}) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);`);
+  };
+  m.customProgramCacheKey = () => 'wall-kit-shadow';
   return m;
 }
 
@@ -250,7 +271,7 @@ function cardsMaterial(mats) {
   Object.assign(m, { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aKit;\nvarying float vKit;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvKit = aKit;');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aKit;\nvarying float vKit;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvKit = mod(aKit, 8.0);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uChain;\nvarying float vKit;')
       .replace('#include <map_fragment>', `${THREE.ShaderChunk.map_fragment.replace('texture2D( map, vMapUv )', 'mix(texture2D( map, vMapUv ), texture2D( uChain, vMapUv ), step(1.5, vKit))')}
 if (vKit > 0.5 && vKit < 1.5) { if (diffuseColor.a < 0.5) discard; diffuseColor.a = 1.0; }`);
@@ -260,7 +281,7 @@ if (vKit > 0.5 && vKit < 1.5) { if (diffuseColor.a < 0.5) discard; diffuseColor.
 }
 
 // ------------------------------------------------------------------ the engine side
-const TIERS = ['base', 'near', 'far', 'mid'];
+const TIERS = ['base', 'far', 'mid'];
 const FAR = new Set(['wall-barrier', 'wall-grime', 'wall-pilaster-far']); // far levels drawn at every distance; light: none (its lens is too small)
 
 export class Walls {
@@ -275,7 +296,7 @@ export class Walls {
     this.barriers = new Map(); // 16 m cells -> [[ax, az, bx, bz]] foot barrier lines (barrierAt)
     let sec = null;
     const section = (S) => {
-      if (!sec || S - sec.s0 >= SECTION) { sec = { s0: S, box: new THREE.Box3(), bufs: [TIERS.map(() => new Buf()), TIERS.map(() => new Buf())] }; sections.push(sec); }
+      if (!sec || S - sec.s0 >= SECTION) { sec = { s0: S, box: new THREE.Box3(), bufs: [TIERS.map(() => new Buf()), TIERS.map(() => new Buf())], plan: [], nv: [0, 0], ni: [0, 0] }; sections.push(sec); }
       return sec;
     };
     const nm = new THREE.Matrix3(), o = new THREE.Vector3();
@@ -286,8 +307,11 @@ export class Walls {
       const far = p === 'wall-pilaster-far', piece = K[far ? 'wall-pilaster' : p];
       if (p === 'wall-barrier') { const a = new THREE.Vector3(0, 0, -6).applyMatrix4(m), c = `${Math.floor(o.x / 16)},${Math.floor(o.z / 16)}`; (this.barriers.get(c) || this.barriers.set(c, []).get(c)).push([o.x, o.z, a.x, a.z]); }
       sc.box.expandByPoint(o);
-      if (near && !far) for (const { geo, mat } of piece.near || []) sc.bufs[SLOT[mat][0]][1].geo(geo, m, nm, SLOT[mat][1], du);
-      if ((far || p !== 'wall-pilaster') && p !== 'wall-light') for (const { geo, mat } of piece.far || []) sc.bufs[SLOT[mat][0]][FAR.has(p) ? 2 : 3].geo(geo, m, nm, SLOT[mat][1], du);
+      if (near && !far && piece.near) {
+        sc.plan.push([piece.near, Float32Array.from(m.elements), du]);
+        for (const { geo, mat } of piece.near) { const k = SLOT[mat][0]; sc.nv[k] += geo.attributes.position.count; sc.ni[k] += geo.index.count; }
+      }
+      if ((far || p !== 'wall-pilaster') && p !== 'wall-light') for (const { geo, mat } of piece.far || []) sc.bufs[SLOT[mat][0]][FAR.has(p) ? 1 : 2].geo(geo, m, nm, SLOT[mat][1] + NOSHADOW, du);
     };
     /** a face quad: [[x, z], y0, y1, foot, top, u] at both ends */
     const face = (S, E, [nx, nz], pour, tone, warm) => {
@@ -301,7 +325,7 @@ export class Walls {
     };
     /** the floor from the face's foot to the outline (w m into the cutting), under the paving */
     const apron = (S, a, b, f0, f1, [nx, nz], w) => {
-      const sc = section(S), B = sc.bufs[0][0], t = [0.5, 0.5, 0.5];
+      const sc = section(S), B = sc.bufs[0][0], t = [0.3, 0.3, 0.3]; // dark as the shoulder it shows beside
       const id = [[a, f0, 0], [b, f1, 0], [b, f1, w], [a, f0, w]].map(([[x, z], y, o]) => B.v(x + nx * o, y - 0.08, z + nz * o, 0, 1, 0, x / PANEL, z / LIFT, t, 2));
       B.quad(id[0], id[3], id[2], id[1]);
     };
@@ -316,7 +340,7 @@ export class Walls {
       for (let i = 0; i < I.length; i += 3) {
         const c = `${Math.floor(P[I[i] * 3] / 64)},${Math.floor(P[I[i] * 3 + 2] / 64)}`;
         let s = cells.get(c);
-        if (!s) { s = { box: new THREE.Box3(), bufs: [TIERS.map(() => new Buf()), TIERS.map(() => new Buf())], map: new Map() }; cells.set(c, s); sections.push(s); }
+        if (!s) { s = { box: new THREE.Box3(), bufs: [TIERS.map(() => new Buf()), TIERS.map(() => new Buf())], map: new Map(), plan: [], nv: [0, 0], ni: [0, 0] }; cells.set(c, s); sections.push(s); }
         const B = s.bufs[0][0];
         for (let j = 0; j < 3; j++) {
           const v = I[i + j];
@@ -330,23 +354,31 @@ export class Walls {
         }
       }
     }
-    // the two BatchedMeshes: an instance per section and tier
+    // the two BatchedMeshes. Each section is one instance whatever its level (one draw each, in a multi-draw that ANGLE
+    // on Metal issues as separate draws): within MID the face with the far levels of every piece, beyond it with the
+    // far levels drawn at every distance only, near it a slot (SLOTS reserved instances) with the face and the near level
     const mats = [opaqueMaterial(kit.mats), cardsMaterial(kit.mats)];
     this.material = mats[0];
+    this.slots = Array.from({ length: near ? SLOTS : 0 }, () => ({ ids: [-1, -1], geo: [-1, -1] }));
+    for (const s of sections) s.base = s.bufs.map(([b]) => ({ pos: Float32Array.from(b.pos), nor: Float32Array.from(b.nor), uv: Float32Array.from(b.uv), col: Float32Array.from(b.col), kit: Float32Array.from(b.kit), idx: Uint32Array.from(b.idx) }));
     this.meshes = mats.map((mat, k) => {
-      const geos = sections.map((s) => s.bufs[k].map((b) => b.build()));
-      let V = 0, I = 0, n = 0;
+      const geos = sections.map((s) => { const [b, f, m] = s.bufs[k]; return [new Buf().add(b).add(f).add(m).build(), m.idx.length ? new Buf().add(b).add(f).build() : null]; });
+      let V = 0, I = 0, n = 0, rv = 0, ri = 0;
       for (const g of geos.flat()) if (g) { V += g.attributes.position.count; I += g.index.count; n++; }
+      for (const s of sections) if (s.plan.length) { rv = Math.max(rv, s.nv[k] + s.base[k].pos.length / 3); ri = Math.max(ri, s.ni[k] + s.base[k].idx.length); }
+      if (rv) { V += rv * this.slots.length; I += ri * this.slots.length; n += this.slots.length; }
       if (!n) return null;
       const bm = new THREE.BatchedMesh(n, V, I, mat);
       bm.sortObjects = false; bm.frustumCulled = false; bm.castShadow = k === 0; bm.receiveShadow = true;
       bm.renderOrder = k; bm.name = k ? 'wall-kit-cards' : 'wall-kit';
-      sections.forEach((s, i) => { s.ids = s.ids || [[], []]; s.ids[k] = geos[i].map((g, t) => { if (!g) return -1; const id = bm.addInstance(bm.addGeometry(g)); if (t) bm.setVisibleAt(id, false); return id; }); });
+      if (!k) bm.customDepthMaterial = shadowMaterial();
+      sections.forEach((s, i) => { s.ids = s.ids || [[], []]; s.ids[k] = geos[i].map((g) => { if (!g) return -1; const id = bm.addInstance(bm.addGeometry(g)); bm.setVisibleAt(id, false); return id; }); });
+      if (rv) for (const sl of this.slots) { sl.geo[k] = bm.addGeometry(EMPTY(), rv, ri); sl.ids[k] = bm.addInstance(sl.geo[k]); bm.setVisibleAt(sl.ids[k], false); }
       counts.triangles = (counts.triangles || 0) + I / 3;
       this.group.add(bm);
       return bm;
     });
-    for (const s of sections) { s.box.expandByScalar(1); delete s.bufs; delete s.map; s.state = -1; }
+    for (const s of sections) { s.box.expandByScalar(1); if (!s.plan.length) delete s.base; delete s.bufs; delete s.map; s.state = -1; s.slot = null; }
     counts.wallM = Math.round(counts.wallM); counts.sections = sections.length;
     this.sections = sections; this.near = near; this.counts = counts;
     this._cam = new THREE.Vector3(1e9, 0, 0); this._t = 0;
@@ -363,20 +395,40 @@ export class Walls {
     return false;
   }
 
+  /** A section's near level into a free slot (built from its plan), or false when none is free. */
+  _toSlot(s, on) {
+    const sl = on ? this.slots.pop() : s.slot;
+    if (!sl) return false;
+    if (on) {
+      const B = s.base.map((b) => new Buf().add(b)), m = new THREE.Matrix4(), nm = new THREE.Matrix3();
+      for (const [level, e, du] of s.plan) { m.fromArray(e); nm.getNormalMatrix(m); for (const { geo, mat } of level) B[SLOT[mat][0]].geo(geo, m, nm, SLOT[mat][1], du); }
+      this.meshes.forEach((bm, k) => { if (bm && sl.ids[k] >= 0) { bm.setGeometryAt(sl.geo[k], B[k].build() || EMPTY()); bm.setVisibleAt(sl.ids[k], true); } });
+      s.slot = sl;
+    } else {
+      this.meshes.forEach((bm, k) => { if (bm && sl.ids[k] >= 0) bm.setVisibleAt(sl.ids[k], false); });
+      this.slots.push(sl); s.slot = null;
+    }
+    return true;
+  }
+
   /** Per frame: each section's levels (every 0.25 s or 4 m of camera travel) and the lights' glow. */
   update(dt, cam, darkness = 0) {
     this.material.userData.u.uLamp.value = darkness > 0.05 ? darkness * 8 : 0;
     this._t -= dt;
     if (this._t > 0 && this._cam.distanceToSquared(cam) < 16) return;
     this._t = 0.25; this._cam.copy(cam);
-    for (const s of this.sections) {
-      const d = s.box.distanceToPoint(cam), st = this.near && d < NEAR ? 0 : d < MID ? 1 : 2;
-      if (st === s.state) continue;
+    const want = this.sections.map((s) => { const d = s.box.distanceToPoint(cam); return this.near && d < NEAR && s.plan.length ? 0 : d < MID ? 1 : 2; });
+    // leaving the near level first, so its slots are free for the sections coming near
+    for (const pass of [0, 1]) this.sections.forEach((s, i) => {
+      let st = want[i];
+      if (st === s.state || (pass === 0) !== (s.state === 0)) return;
+      if (s.state === 0) this._toSlot(s, false);
+      if (st === 0 && !this._toSlot(s, true)) st = 1;
+      if (st === s.state) return;
       s.state = st;
-      // tiers: base always; near within NEAR (desktop), far beyond it, mid beyond it to MID
-      const on = [true, st === 0, st > 0, st === 1];
-      this.meshes.forEach((bm, k) => { if (bm) s.ids[k].forEach((id, t) => { if (id >= 0 && t) bm.setVisibleAt(id, on[t]); }); });
-    }
+      // the section's one instance: to MID its far levels all, beyond it those drawn at every distance (when it has others)
+      this.meshes.forEach((bm, k) => { if (!bm) return; const [F, D] = s.ids[k], far = D >= 0 ? D : F; if (F >= 0) bm.setVisibleAt(F, st === 1 || (st === 2 && far === F)); if (D >= 0) bm.setVisibleAt(D, st === 2); });
+    });
   }
 }
 
@@ -400,6 +452,24 @@ export function wallSite(net, cut, top, runs) {
     for (const [i, j, k] of F) { // facing down: counter-clockwise in (x, z)
       const [a, b, e] = [R[i], R[j], R[k]], ccw = (b[0] - a[0]) * (e[1] - a[1]) - (b[1] - a[1]) * (e[0] - a[0]) > 0;
       concrete.idx.push(o + i, ...(ccw ? [o + j, o + k] : [o + k, o + j]));
+    }
+  }
+  // a street's deck over the cutting at its ground height has no structure of its own (RoadNetwork builds a deck's slab
+  // only where it stands 0.25 m over the ground it was solved on, before the cut): its slab, edges and underside here
+  const quad = (Q, n) => { const o = concrete.pos.length / 3; for (const [x, y, z] of Q) { concrete.pos.push(x, y, z); concrete.nor.push(...n); concrete.col.push(0.42, 0.42, 0.42); } const [p, q, r] = Q, c = [(q[1] - p[1]) * (r[2] - p[2]) - (q[2] - p[2]) * (r[1] - p[1]), (q[2] - p[2]) * (r[0] - p[0]) - (q[0] - p[0]) * (r[2] - p[2]), (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])]; concrete.idx.push(...(c[0] * n[0] + c[1] * n[1] + c[2] * n[2] > 0 ? [o, o + 1, o + 2, o, o + 2, o + 3] : [o, o + 2, o + 1, o, o + 3, o + 2])); }; // wound to face n
+  for (const R of net.roads) {
+    if (!R.bridge || isFreeway(R.src) || !R.hs || !R.hg) continue;
+    const P = R.dpts || R.pts, hw = R.st.hw, d = BRIDGE.depth.other;
+    const side = (i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / l * hw, (b[0] - a[0]) / l * hw]; };
+    for (let i = 0; i + 1 < P.length; i++) {
+      const mx = (P[i][0] + P[i + 1][0]) / 2, mz = (P[i][1] + P[i + 1][1]) / 2;
+      if (R.hs[i] - R.hg[i] >= 0.25 || R.hs[i + 1] - R.hg[i + 1] >= 0.25 || !cut.inside(mx, mz) || R.hs[i] - cut.floorAt(mx, mz) < 2) continue;
+      const [ax, az] = side(i), [bx, bz] = side(i + 1), y0 = R.hs[i], y1 = R.hs[i + 1];
+      const L = [P[i][0] + ax, P[i][1] + az], L1 = [P[i + 1][0] + bx, P[i + 1][1] + bz], Q = [P[i][0] - ax, P[i][1] - az], Q1 = [P[i + 1][0] - bx, P[i + 1][1] - bz];
+      const n = Math.hypot(ax, az) || 1;
+      quad([[L[0], y0 - d, L[1]], [L1[0], y1 - d, L1[1]], [Q1[0], y1 - d, Q1[1]], [Q[0], y0 - d, Q[1]]], [0, -1, 0]);
+      quad([[L[0], y0 - d, L[1]], [L[0], y0 + 0.02, L[1]], [L1[0], y1 + 0.02, L1[1]], [L1[0], y1 - d, L1[1]]], [ax / n, 0, az / n]);
+      quad([[Q[0], y0 - d, Q[1]], [Q1[0], y1 - d, Q1[1]], [Q1[0], y1 + 0.02, Q1[1]], [Q[0], y0 + 0.02, Q[1]]], [-ax / n, 0, -az / n]);
     }
   }
   return {
