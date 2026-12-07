@@ -383,11 +383,12 @@ function split(r, at) {
 export function cutMeshes(net, cut, top) {
   const S = net.solid, wallC = [0.66, 0.64, 0.6], capC = [0.72, 0.7, 0.66], footC = [0.42, 0.41, 0.39];
   const boxes = [];
-  // the floor is paved like a car park (the road buffer, no markings), a little under the carriageways
+  // the floor is paved like a car park (the road buffer, no markings), far enough under the carriageways not to show
+  // through them at a distance
   const RB = net.roadBuf;
   tiles(cut, cut.level, (poly, inside) => {
     if (!inside) return;
-    const ids = poly.map(([x, z]) => RB.v(x, cut.floorAt(x, z) + 0.03, z, 0, 0, 1, 0, 0, 0, 0, -1e5, 0, 1e5, 0, [0, 1, 0]));
+    const ids = poly.map(([x, z]) => RB.v(x, cut.floorAt(x, z) - 0.06, z, 0, 0, 1, 0, 0, 0, 0, -1e5, 0, 1e5, 0, [0, 1, 0]));
     for (let i = 1; i + 1 < ids.length; i++) {
       const [ax, az] = poly[0], [bx, bz] = poly[i], [cx, cz] = poly[i + 1];
       if ((bz - az) * (cx - ax) - (bx - ax) * (cz - az) > 0) RB.idx.push(ids[0], ids[i], ids[i + 1]); else RB.idx.push(ids[0], ids[i + 1], ids[i]);

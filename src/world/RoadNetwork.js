@@ -1563,7 +1563,8 @@ export class RoadNetwork {
       R.dflags.forEach((f, i) => { if (f) { const it = R.ints.find((q) => q.i !== undefined && R.pts[q.i] === R.dpts[i]); if (it) R.dints.push({ s: pp.s[i], r: it.r }); } });
       const E = segEdges(R, pp);
       for (let i = 0; i < R.dpts.length - 1; i++) {
-        if (R.dzone[i] && R.dzone[i + 1]) continue; // a ramp-foot zone is street, not deck (segHash, in build())
+        // a ramp-foot zone is street, not deck (segHash, in build()), unless it spans a cutting
+        if (R.dzone[i] && R.dzone[i + 1] && !(this.cut && R.hs[i] - this.gh((R.dpts[i][0] + R.dpts[i + 1][0]) / 2, (R.dpts[i][1] + R.dpts[i + 1][1]) / 2) > 1)) continue;
         const g = carriageway(R.dpts, pp, E, i, R.st.hw);
         this.deckHash.add({ ...g, ha: R.hs[i] + 0.05, hb: R.hs[i + 1] + 0.05, hw: g.hw - 0.1, ext: 0.6, road: R });
       }
