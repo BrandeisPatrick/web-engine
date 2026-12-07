@@ -227,8 +227,9 @@ function planWall(legs, at, put, face) {
  * the deck girders about 2.4 m apart between the fascias and the slab's underside over them, at their bottoms for the far
  * level: under(S, quad, tier). Each
  * piece is placed on its rail's line, so nothing is drawn where Cutting.js put no barrier (a junction, a ramp's mouth).
+ * near: false (phones) leaves out the fence (blended, a phone's overdraw) and the slab's underside over the girders.
  */
-function planDeck(deck, put, under) {
+function planDeck(deck, put, under, near) {
   const m = new THREE.Matrix4(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3();
   // the kit frame at (x, y, z) for a piece running along (ux, uz), its Lk m stretched to len rising rise (X to the right)
   const kf = (x, y, z, ux, uz, len = 1, rise = 0, Lk = 1, tall = 1) => m.makeBasis(X.set(-uz, 0, ux), Y.set(0, tall, 0), Z.set(-ux * len / Lk, -rise / Lk, -uz * len / Lk)).setPosition(x, y, z).clone();
@@ -249,7 +250,7 @@ function planDeck(deck, put, under) {
       if (l > 0.01) along(p0, y0 - SLAB, [(p1[0] - p0[0]) / l, (p1[1] - p0[1]) / l], l, y1 - y0, 6, (x, y, z, len, rise) => put('deck-girder', S, kf(x, y, z, (p1[0] - p0[0]) / l, (p1[1] - p0[1]) / l, len, rise, 6)));
     }
     // (the girders are near only: beyond, a row of them flickers, and the underside is drawn at their bottoms)
-    for (const [dy, tier] of [[SLAB, 0], [DECK, 1]]) under(S, [[...lat(C0, L0, w), y0 - dy], [...lat(C1, L1, w), y1 - dy], [...lat(C1, L1, -w), y1 - dy], [...lat(C0, L0, -w), y0 - dy]], tier);
+    for (const [dy, tier] of near ? [[SLAB, 0], [DECK, 1]] : [[DECK, 1]]) under(S, [[...lat(C0, L0, w), y0 - dy], [...lat(C1, L1, w), y1 - dy], [...lat(C1, L1, -w), y1 - dy], [...lat(C0, L0, -w), y0 - dy]], tier);
     // along each barrier
     for (const _ of own) {
       const [A, B, ya, yb, nx, nz] = rails[r++], L = Math.hypot(B[0] - A[0], B[1] - A[1]), rise = yb - ya;
@@ -262,7 +263,7 @@ function planDeck(deck, put, under) {
       });
       along(A, ya - 0.25, u, L, rise, 3, (x, y, z, len, dy, j) => { // (they stand on the coping's top: 0.25)
         put('wall-parapet', S, kf(x, y, z, u[0], u[1], len, dy, 3), (j % 2) * 0.5, true);
-        put('wall-fence', S, kf(x, y + 0.8, z, u[0], u[1], len, dy, 3));
+        if (near) put('wall-fence', S, kf(x, y + 0.8, z, u[0], u[1], len, dy, 3));
       });
       put('wall-fence-post', S, kf(B[0], yb + 0.55, B[1], u[0], u[1]));
       // road spray on the parapet's inner face (run back from B, facing the carriageway)
@@ -402,7 +403,7 @@ export class Walls {
       if ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) > 0) B.quad(id[0], id[1], id[2], id[3]); else B.quad(id[0], id[3], id[2], id[1]);
     };
     cap = 0.8 * Math.max(...sections.map((s) => s.nv[0])) || Infinity;
-    for (const deck of decks) { sec = null; const n = sections.length; planDeck(deck, put, under); for (const s of sections.slice(n)) s.near = DECK_NEAR; }
+    for (const deck of decks) { sec = null; const n = sections.length; planDeck(deck, put, under, near); for (const s of sections.slice(n)) s.near = DECK_NEAR; }
     counts.decks = decks.length;
     // the other concrete over the cutting, in 64 m cells: the face tile's plain band
     if (concrete && concrete.idx.length) {
