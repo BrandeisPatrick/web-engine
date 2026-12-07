@@ -497,11 +497,15 @@ export function cutMeshes(net, cut, top) {
   const boxes = [];
   // the floor is a concrete apron (the concrete, WORLD_STANDARD 6.1: not the dark asphalt of a car park it was), far
   // enough under the carriageways not to show through them at a distance
-  const floorC = [0.6, 0.58, 0.55];
+  // (the road buffer, so RoadNetwork.trimUnder cuts it away under the carriageways; mode -1: RoadMaterial's apron)
+  const RB = net.roadBuf;
   tiles(cut, cut.level, (poly, inside) => {
     if (!inside) return;
-    const ids = poly.map(([x, z]) => S.v(x, cut.floorAt(x, z) - 0.06, z, 0, 1, 0, floorC));
-    for (let i = 1; i + 1 < ids.length; i++) S.tri(ids[0], ids[i], ids[i + 1]);
+    const ids = poly.map(([x, z]) => RB.v(x, cut.floorAt(x, z) - 0.06, z, 0, 0, 1, 0, 0, 0, -1, -1e5, 0, 1e5, 0, [0, 1, 0]));
+    for (let i = 1; i + 1 < ids.length; i++) {
+      const [ax, az] = poly[0], [bx, bz] = poly[i], [cx, cz] = poly[i + 1];
+      if ((bz - az) * (cx - ax) - (bx - ax) * (cz - az) > 0) RB.idx.push(ids[0], ids[i], ids[i + 1]); else RB.idx.push(ids[0], ids[i + 1], ids[i]);
+    }
   }, PIECE);
   const [pw, ph] = CUT.parapet;
   const decked = (x, z) => deckAt(net, top, x, z);

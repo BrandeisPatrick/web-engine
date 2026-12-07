@@ -41,6 +41,23 @@ export const COVERED_RUN = 300;
 /** Service kinds that are not roads (dropped by the bake). */
 export const NOT_A_ROAD = /^(parking_aisle|drive-through)$/;
 
+/**
+ * A short split (standard 1.7): a road that parts into two one-way carriageways around a small island and joins again
+ * (both ends shared, nothing joining in between). When each is at most `maxLen` m long and the island between their
+ * paved edges is nowhere `minIsland` m wide, the two are one two-way road on the line between them, their lanes added
+ * up (MapData.mergeShortSplits): their pavings would otherwise lie on top of each other and fight for the pixels.
+ */
+export const SPLIT = { maxLen: 150, minIsland: 4 };
+/**
+ * Side by side (standard 1.7): two ways at one level running beside each other (directions within `cos` of each other)
+ * for `run` m or more, farther than `ends` m from either end of the narrowed way, whose paved widths overlap there. The
+ * lower class gives the higher one room; two of one class (a street's two carriageways) share it by their widths
+ * (MapData.fitSideBySide).
+ */
+export const SIDE = { cos: 0.95, run: 8, ends: 25 };
+/** Class rank (a map class's base, without `_link`): where two roads claim the same ground the higher keeps it. */
+export const RANK = { motorway: 9, trunk: 8, primary: 7, secondary: 6, tertiary: 5, unclassified: 4, residential: 4, road: 4, living_street: 3, busway: 3, service: 1 };
+
 /** Markings: line width, lane line dash and gap. */
 export const MARKING = { line: 0.15, dash: 3, gap: 9 };
 

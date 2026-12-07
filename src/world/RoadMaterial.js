@@ -162,8 +162,9 @@ float rH = 0.0, rRough = 1.0, rMetal = 0.0; // relief (mm), roughness factor, me
     // ---- resurfaced sections (a transverse joint where one ends) and per-lane paving strips: tone and texture
     float sec = floor((s + hw * 31.0) / 85.0), hs = rHash(vec2(sec, lanes + 0.37));
     float strip = rHash(vec2(sec, lane + 2.0));
-    diffuseColor.rgb *= (1.0 - conc) * ((0.86 + 0.26 * hs) * (0.95 + 0.1 * strip) - 1.0) + 1.0;
-    rRough *= mix(0.92 + 0.14 * hs, 1.0, conc);
+    // (not in a junction box: the ribbons that share it draw the same asphalt there, so their overlap cannot be seen)
+    diffuseColor.rgb *= box * (1.0 - conc) * ((0.86 + 0.26 * hs) * (0.95 + 0.1 * strip) - 1.0) + 1.0;
+    rRough *= mix(1.0, mix(0.92 + 0.14 * hs, 1.0, conc), box);
     // ---- wear: darker polished tyre tracks in every lane, oil drip strip near stop lines
     float f = (fract(lx / lw) - 0.5) * lw;                // metres from the lane centre
     float inLanes = ow < 0.5 ? step(ad, ch - 0.05) : step(0.05 - eL, lx) * step(lx, 2.0 * ch + eR - 0.05);
@@ -309,7 +310,7 @@ float rH = 0.0, rRough = 1.0, rMetal = 0.0; // relief (mm), roughness factor, me
     }
     // ---- roughness in patches about 10 m long, 2.5 m strips across: the low sun's streak on the road breaks up instead
     // of lying as one even band (no fine term)
-    rRough *= 0.8 + 0.4 * rN1(s * 0.09 + floor(lx / 2.5) * 7.0, hw + 2.0);
+    rRough *= mix(1.0, 0.8 + 0.4 * rN1(s * 0.09 + floor(lx / 2.5) * 7.0, hw + 2.0), box);
 #endif
   }
   float white = 0.0, yellow = 0.0;
@@ -357,6 +358,8 @@ float rH = 0.0, rRough = 1.0, rMetal = 0.0; // relief (mm), roughness factor, me
       paintWear *= 1.0 - rBand(dI, cw0 - 0.5, st1 + 0.5, aaS) * 0.3;   // crosswalks / stop lines: worn where the tyres run
     }
   }
+  // a cutting's floor (mode -1, Cutting.js): a concrete apron, the freeway concrete's tone, 6 m pours (WORLD_STANDARD 6.1)
+  if (mode < -0.5) diffuseColor.rgb = vec3(0.26, 0.252, 0.236) * (0.92 + 0.16 * rHash(floor(vMapUv * 8.0 / 6.0))) * clamp(0.55 + 0.45 * diffuseColor.g / 0.06, 0.7, 1.3);
   float wear = (0.72 + 0.4 * clamp(diffuseColor.g * 3.0, 0.0, 1.0)) * (1.0 - 0.45 * paintWear);
 #ifdef ROAD_WEAR
   // paint ages unevenly: each 12 m dash (and stretch of a solid line) its own wear, thinner in blotches where tyres
