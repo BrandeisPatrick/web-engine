@@ -88,7 +88,8 @@ export class Terrain {
 
   /** Unit normal of heightAt at (x,z) written to out ({x,y,z} or THREE.Vector3). */
   normalAt(x, z, out = { x: 0, y: 1, z: 0 }) {
-    const e = this.surface ? this.surface.cellAt(x, z) : 4;
+    if (this.surface) { const n = this.surface.normalAt(x, z); out.x = n[0]; out.y = n[1]; out.z = n[2]; return out; }
+    const e = 4;
     const dx = (this.heightAt(x + e, z) - this.heightAt(x - e, z)) / (2 * e);
     const dz = (this.heightAt(x, z + e) - this.heightAt(x, z - e)) / (2 * e);
     const l = Math.hypot(dx, 1, dz);
@@ -207,21 +208,24 @@ export class GroundSurface {
     }
   }
 
+  /** Height of the ground before any cutting (Cutting.js): the lattice alone. */
+  topAt(x, z) { return sampleLevel(this.levelAt(x, z), x, z); }
+
   levelAt(x, z) {
     const L = this.levels;
     for (let i = 0; i < L.length; i++) { const l = L[i]; if (x >= l.x0 && x <= l.x1 && z >= l.z0 && z <= l.z1) return l; }
     return L[L.length - 1];
   }
-  cellAt(x, z) { return this.levelAt(x, z).cell; }
+  cellAt(x, z) { return this.cut && this.cut.inside(x, z) ? this.cut.level.cell : this.levelAt(x, z).cell; }
 
-  /** Height of the ground mesh at (x,z) (triangle interpolation identical to the mesh). */
-  heightAt(x, z) { return sampleLevel(this.levelAt(x, z), x, z); }
+  /** Height of the ground mesh at (x,z) (triangle interpolation identical to the mesh): a cutting's floor inside one. */
+  heightAt(x, z) { return this.cut && this.cut.inside(x, z) ? sampleLevel(this.cut.level, x, z) : sampleLevel(this.levelAt(x, z), x, z); }
 
   /** Smooth normal (central differences over one lattice cell). */
   normalAt(x, z, out = [0, 1, 0]) {
-    const e = this.cellAt(x, z);
-    const dx = (this.heightAt(x + e, z) - this.heightAt(x - e, z)) / (2 * e);
-    const dz = (this.heightAt(x, z + e) - this.heightAt(x, z - e)) / (2 * e);
+    const e = this.cellAt(x, z), H = this.cut && this.cut.inside(x, z) ? (x, z) => this.cut.floorAt(x, z) : (x, z) => this.topAt(x, z);
+    const dx = (H(x + e, z) - H(x - e, z)) / (2 * e);
+    const dz = (H(x, z + e) - H(x, z - e)) / (2 * e);
     const l = Math.hypot(dx, 1, dz);
     out[0] = -dx / l; out[1] = 1 / l; out[2] = -dz / l;
     return out;
@@ -234,10 +238,38 @@ export class GroundSurface {
  * @returns {(x: number, z: number) => number}
  */
 export function groundQuery(d) {
-  const surface = Object.assign(Object.create(GroundSurface.prototype), { levels: d.levels, minHeight: d.minHeight });
+  const surface = Object.assign(Object.create(GroundSurface.prototype), { levels: d.levels, minHeight: d.minHeight, cut: d.cut ? new CutSurface(d.cut) : null });
   const raster = d.raster && Object.assign(Object.create(Raster.prototype), d.raster), land = d.land.map(landPoly), piers = d.piers.map(landPoly);
   const terrain = new Terrain(); terrain.attachSurface(surface);
   return (x, z) => (landAt(x, z, raster, d.waterBit, land, piers) ? terrain.heightAt(x, z) : d.water);
+}
+
+/**
+ * Where the ground is open over a cutting (Cutting.js) and the height of its floor, as plain data a Worker can
+ * receive: level ({x0, z0, cell, nx, nz, h}: the floor lattice, sampled like the ground's), strips (the outline cut
+ * into horizontal bands: z bounds, and per band the x of each crossing edge at its top and bottom, sorted).
+ */
+export class CutSurface {
+  constructor(d) { this.data = d; this.level = d.level; this.z = d.z; this.xa = d.xa; this.xb = d.xb; this.at = d.at; }
+  /** Band index of z, or -1 outside every band. */
+  band(z) {
+    const Z = this.z;
+    if (!(z >= Z[0] && z < Z[Z.length - 1])) return -1;
+    let lo = 0, hi = Z.length - 1;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (Z[m] <= z) lo = m; else hi = m; }
+    return lo;
+  }
+  /** Inside the outline (even-odd over every ring). */
+  inside(x, z) {
+    const k = this.band(z);
+    if (k < 0) return false;
+    const t = (z - this.z[k]) / (this.z[k + 1] - this.z[k]);
+    let n = 0;
+    for (let j = this.at[k]; j < this.at[k + 1]; j++) if (this.xa[j] + (this.xb[j] - this.xa[j]) * t < x) n++;
+    return (n & 1) === 1;
+  }
+  /** The floor's height at (x, z) (also just outside the outline, where the wall's foot is drawn). */
+  floorAt(x, z) { return sampleLevel(this.level, x, z); }
 }
 
 export function sampleLevel(l, x, z) {

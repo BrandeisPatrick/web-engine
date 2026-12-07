@@ -371,8 +371,9 @@ export class TrafficSim {
     for (const R of (net && net.list) || []) {
       const st = R.st;
       if (!st || st.minor || !DRIVABLE.has(st.base) || !R.pts || R.pts.length < 2) continue;
+      // hs: a deck's profile; a ground road's own surface where a cutting lowers some (the lane graph joins by it)
       out.push({
-        pts: R.tpts || R.pts, bridge: !!R.bridge, hs: R.bridge ? R.ths || R.hs || null : null, filler: !!R.filler, name: R.name,
+        pts: R.tpts || R.pts, bridge: !!R.bridge, hs: R.bridge ? R.ths || R.hs || null : net.cut ? (R.tpts || R.pts).map((p) => net.gh(p[0], p[1])) : null, filler: !!R.filler, name: R.name,
         st: { minor: st.minor, base: st.base, hw: st.hw, parkW: st.parkW, sh: st.sh, lanes: st.lanes, oneway: st.oneway, link: st.link, markings: st.markings },
       });
     }
@@ -438,7 +439,7 @@ export class TrafficSim {
     const rv = roads.map((R, ri) => {
       const ids = [];
       for (let i = 0; i < R.pts.length; i++) {
-        const h = R.bridge && R.hs ? R.hs[i] || 0 : 0;
+        const h = R.hs ? R.hs[i] || 0 : 0;
         const id = snap(R.pts[i][0], R.pts[i][1], h, ri);
         if (ids.length && ids[ids.length - 1].id === id) continue;
         ids.push({ id, i });

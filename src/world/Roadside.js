@@ -436,7 +436,10 @@ export function planRoadside(net, { meta, raster = null, raised = null, freeway 
         if (!M.own[i] || Number.isNaN(medU(ch, i))) continue;
         const [x, z] = at(ch, i, medU(ch, i)); light('light-twin', x, yAt(ch, i, x, z), z, yaw, true);
       } else if (ch.dk[i] > 3) {
-        const [x, z] = at(ch, i, ch.eR[i] - 0.18); light('light-single', x, yAt(ch, i, x, z) + 0.9, z, yaw, false);
+        const [x, z] = at(ch, i, ch.eR[i] - 0.18);
+        let other = false; // another deck beside this one (two ramps' decks side by side): no barrier there to stand on
+        net.deckHash.forEachNear(x, z, 0, (sg) => { const o = of.get(sg.road); if ((!o || o.ch !== ch) && paved(sg.road, x, z) > -0.35) other = true; });
+        if (!other) light('light-single', x, yAt(ch, i, x, z) + 0.9, z, yaw, false);
       } else {
         const [x, z] = at(ch, i, ch.eR[i] + RS.light.setback);
         if (!isDeck(ch, i) && !blocked(ch, x, z, 0.6, 14)) light('light-single', x, yAt(ch, i, x, z), z, yaw, true);

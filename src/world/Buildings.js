@@ -830,6 +830,8 @@ const PAL = {
   awning: [[0.55, 0.1, 0.1], [0.08, 0.26, 0.18], [0.12, 0.18, 0.36], [0.08, 0.08, 0.09], [0.66, 0.5, 0.2], [0.8, 0.78, 0.72], [0.42, 0.08, 0.2]],
 };
 const tb = (rgb, v = 1) => tintBytes(sRGB(rgb[0] * v, rgb[1] * v, rgb[2] * v));
+/** A raised building's underside: plain concrete, a hair above the street where the road under it is lowered. */
+const UNDER_TINT = tb([0.62, 0.61, 0.58]), UNDERSIDE = 0.05;
 
 /**
  * Style rules (BuildingBuilder opts.style; the game passes its city's district map):
@@ -948,6 +950,7 @@ export class BuildingBuilder {
     this.region = region;
     this.style = { ...DEFAULT_BUILDING_STYLE, ...(opts.style || {}) };
     this.groundAt = opts.groundAt || null;
+    this.lowered = opts.lowered || null;
     this.streetAt = opts.streetAt || null;
     this.offset = opts.offset || { x: 0, z: 0 };
     this.foundation = this.groundAt ? 1 : 0;
@@ -1032,6 +1035,7 @@ export class BuildingBuilder {
     const area = Math.abs(signedArea(outer)) - holes.reduce((a, hr) => a + Math.abs(signedArea(hr)), 0);
     if (area < 3) return null;
     const c = centroid(outer);
+    if (mh > 0 && this.lowered && this.lowered(c[0], c[1])) mh = UNDERSIDE;
     let base = 0;
     if (this.groundAt) {
       base = Infinity;
@@ -1202,7 +1206,7 @@ export class BuildingBuilder {
       const tall = rs === 'pyramidal' && h > 60;
       this.taperRoof(B, outer, c, wallTop, roofH, prof, tall ? [-1, -1, seed, enc(st.pbr, MODE.PLAIN)] : [-1, -1, seed, enc(PBR.ROOF_SLATE, MODE.PLAIN)], tall ? st.tint : tb(pick(PAL.pitched, rnd())));
     }
-    if (mh > 2) this.flatPolygon(B, outer, holes, mh, roofInfo, st.roofTint, false);
+    if (mh > 0) this.flatPolygon(B, outer, holes, mh, [-1, -1, seed, enc(PBR.CONCRETE_ROUGH, MODE.PLAIN)], UNDER_TINT, false); // the underside: plain concrete
 
     // ---- extras
     if (!b.lod) {

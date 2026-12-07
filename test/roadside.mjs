@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { MapWorld, parseRoadsideKit } from '@vibe/engine/world';
 import { profileAt } from '../src/world/RoadMerges.js';
 import { pointInRing } from '../src/world/geom.js';
+import { ATL_ROADS } from '../samples/atlanta-drive/dress.js';
 
 /** How far (x, z) is inside road R's paved width (its centre line, lane frame shift and extra lanes; <= 0 outside). */
 function inside(R, x, z) {
@@ -35,7 +36,7 @@ const MIN = { atlanta: { gantries: 4, railM: 8000, barrierM: 1000, lights: 120, 
 for (const city of ['atlanta', 'chicago', 'miami']) {
   const map = JSON.parse(fs.readFileSync(new URL(`../samples/public/${city}/map/city.json`, import.meta.url), 'utf8'));
   console.log = () => {};
-  const world = new MapWorld({ scene: new THREE.Scene(), renderer: null, data: { map }, terrain: false, traffic: false, streaming: false, physics: false, filler: false, roadside: { kit } });
+  const world = new MapWorld({ scene: new THREE.Scene(), renderer: null, data: { map }, terrain: false, traffic: false, streaming: false, physics: false, filler: false, roadside: { kit }, roads: city === 'atlanta' ? { cut: ATL_ROADS.cut } : undefined }); // Atlanta as the game builds it (cuttings, rule 2.1c)
   await world.load(() => {});
   console.log = log;
   const R = world.roadside, c = R.counts, net = world.net;

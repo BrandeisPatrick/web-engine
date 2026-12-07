@@ -1,6 +1,70 @@
 # Changelog
 
 ## Unreleased
+- Atlanta's designed map (world standard rule 0): the Downtown Connector's interchanges as a level designer would
+  build them, written as an edit list in `samples/atlanta-drive/map-edits.json` (each edit: what the map says, what
+  the game builds, why, and its steps on the map's ways) and applied to the baked `city.json` by
+  `node tools/map-edits.mjs <city.json> <edits.json>` (run it again after a re-bake; an applied step is skipped). The
+  map's 29 ramps (145 pieces, 15 km) become 14 the game builds (75 pieces, 6.6 km): on and off at Spring Street,
+  Williams Street, Pine Street, Courtland Street, Freedom Parkway, John Wesley Dobbs Avenue, Irwin Street, Edgewood
+  Avenue and Martin Luther King Jr. Drive. Not built: ramps that lead only off the map, the collectors beside both
+  carriageways, a loop ramp, ramp decks across the cutting; two ramps cross the Spring Techwood Connector at a
+  junction, the Irwin Street exit ends at Irwin Street beside its on-ramp, and Courtland Street SE crosses Decatur
+  Street at a junction instead of a 36 % viaduct. Atlanta now has no deck steeper than 6 %.
+- Cuttings: a ramp under street decks stays down between them like the main line (no hump), and stays up beside a
+  street it runs along or joins until its cutting clears that street's paving; a ramp stays level with the main line
+  while their pavings overlap (a merge's lane and taper included); the floor under a main carriageway at full depth is
+  its own height out to one floor cell (2 m) past its edge, so the step to a ramp beside it falls outside its
+  lanes, and a ramp's piece at street level is no floor (no blend toward a ramp beside it). A ramp's walls stand 3 m
+  past its paving (`CUT.shoulder`), a carriageway's 1.5 m.
+- `test/world-bridges.mjs` checks the grade a car drives on every road over 5 m steps (a deck, the ground or a
+  cutting's floor): a ramp no steeper than 8 % (`CUT.rampGrade`), nothing steeper than 12 % (`BRIDGE.hardGrade`).
+  Judged for Atlanta; printed for Chicago (13 roads, decks up to 59 %), New York (1) and Miami (1), a later stage.
+- World standard rule 0: the real map is the reference and the standard's logic decides what is built; where they
+  conflict, the map is simplified, merged, moved or dropped by data steps with a reason each.
+- Cuttings cost less: the floor is drawn in 8 m cells and the ground in its lattice cells, each cell cut by only the
+  outline edges that cross it; the ground cells the outline splits are one mesh of their own (`ground-cut`) so the
+  ground's tiling gains no draw calls. `wallRuns()` in `Cutting.js` gives each retaining wall run as a polyline with
+  its foot and top heights (what a wall kit places along); the walls are drawn from it.
+- Traffic joins its lanes by a ground road's real surface height where a cutting lowers it (a street's deck over a
+  lowered ramp no longer joins the ramp below it).
+- Cuttings (world standard rule 2.1c), opted in by Atlanta (`roads: { cut: true }`): where a street's bridge crosses
+  the freeway, the freeway is lowered 6.2 m into an open cutting with a paved floor, retaining walls, a barrier and
+  colliders, and the street stays flat; where the freeway's own way is a bridge it keeps its viaduct. The ground
+  surface carries the cutting (`CutSurface` in `Terrain.js`, built by `src/world/Cutting.js`), so cars, traffic,
+  props, the roadside kit and the map read the floor. `test/world-bridges.mjs` checks it. Other cities keep rule 2.1b.
+- Cuttings are holes with a footprint (rule 2.1c): every road over one that is not lowered is carried across on a
+  flat deck at its ground height (`bridgeOver` in `Cutting.js` cuts its way into pieces 3 m past the edge), a
+  ramp climbs to its street at no more than 8 % (`CUT.rampGrade`) and a street deck over a crossing it leaves short
+  is lifted by the rest; the main line's viaducts are raised as a whole; a lowered way that ends at the map's edge
+  stays open through it; no park, plaza or car park is draped on the floor. A building raised over a road the
+  cutting lowers sits at street level, and every raised building in every city gets a plain concrete underside.
+- Bridges follow the world standard (docs/WORLD_STANDARD.md section 2): a deck is raised only where a street, ramp,
+  lower deck, service road, track, low roof or water passes under it, at its clear height plus its depth, level over
+  what it crosses; a bridge way that ends up on the ground is built as an ordinary road (Atlanta 39 of 93, Chicago 91
+  of 214, New York 4 of 12, Miami none). Barriers stand outside the paved width; piers keep off roads, sidewalks,
+  tracks and buildings; no tree or lamp stands in a deck; service ramps inside buildings are not built.
+  `RoadNetwork` takes `buildings`; `BRIDGE` gains `clear.roof` (0.5 m) and `lowRoof` (12 m: a taller footprint under a
+  deck is the map's overlap, not something to climb). New `test/world-bridges.mjs` checks every baked city. Pinned
+  counts in `test/world-build.mjs`: colliders 7986 to 8275, trees 1202 to 1546 (the tree stream shifts once a tree
+  under a deck is dropped). A deck between two things it passes over does not sag: along pieces joined end to end it
+  comes down at no more than the grade and stays level where it cannot touch down (the Gulch viaducts dipped to the
+  ground between the tracks); a street or track under a deck gets a deck vertex at each edge, so the climb starts there.
+  `test/world-bridges.mjs` also fails on a sag and prints, without failing, the decks steeper than the grade.
+  No cliff where a climb meets a deck held up by something else: the sag fill counts as a clearance bound when a
+  piece's grounded ends are pinned, a climb that meets a higher deck gets the grade that deck needs (Chicago's ramp off
+  the lakefront deck was a 238 % cliff, now an even 23 %; Courtland Street SE and East South Water Street are back
+  under 6 %), two layers' decks over the water meet at the grade, and a deck the map's box cuts off keeps its height
+  to the edge (`RoadNetwork` takes `bounds`).
+  Rule 2.1b, where a bridge cannot climb (`BRIDGE.maxGrade` 10 %, `BRIDGE.raiseReach` 400 m): a street bridge that
+  cannot reach its clear height over a freeway, a track or a service road within 10 % is built on the ground, and
+  the freeway it crossed becomes the bridge, raised up to 400 m along it with every ramp that joins it (Atlanta's
+  Downtown Connector is one viaduct through downtown, Baker, Piedmont, Ralph McGill, Courtland, Andrew Young, Ellis
+  and the Gulch viaducts are streets on the ground); a street bridge crossing a raised freeway goes on the ground
+  too. Over water, another street, a lower deck or a roof, or in a freeway structure, a bridge keeps climbing and is
+  listed. Rails are flush in the street at a level crossing; a pier never stands on a lower deck. `RoadNetwork.swap`
+  names the ways moved; `test/world-bridges.mjs` fails on a deck steeper than 10 % with no reason and on a street
+  put on the ground under a deck that does not clear it.
 - Atlanta's six hand-built landmarks stand in the drive (`samples/shared/city-landmarks.js`, the kit setting
   `landmarks`): the four towers, the capitol and the stadium replace the generated blocks of the map records they
   stand for (121 records claimed before the world is built: every record with the landmark's name within its
