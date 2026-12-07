@@ -496,6 +496,22 @@ export function cutMeshes(net, cut, top) {
   // deckStructure (it builds a slab only 0.25 m over the ground it was solved on, before the cut): its slab, underside
   // and barriers here (BRIDGE.barrier, outside the paved width)
   const d = BRIDGE.depth.other, [bw, bh] = BRIDGE.barrier, deckC = [0.62, 0.61, 0.58], underC = [0.42, 0.41, 0.4], railC = [0.75, 0.74, 0.7];
+  // the stretches [t0, t1] of a barrier's line a -> b that stand on no other road's paving at the deck's height: a
+  // junction on the deck gets no barrier across it (a way that carries the same street on counts only well inside it)
+  const clear = (R, a, b, y0, y1) => {
+    const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1, n = Math.max(1, Math.ceil(L / 0.5)), runs = [];
+    let from = -1;
+    for (let k = 0; k <= n; k++) {
+      const t = k / n, x = a[0] + dx * t, z = a[1] + dz * t, y = y0 + (y1 - y0) * t;
+      let on = false;
+      const f = (sg, u, lat) => { if (sg.road !== R && Math.abs(sg.ha + (sg.hb - sg.ha) * u - y) < 0.5 && (Math.abs(lat) < sg.hw - 0.5 || Math.abs((sg.bx - sg.ax) * dx + (sg.bz - sg.az) * dz) < 0.9 * L * Math.hypot(sg.bx - sg.ax, sg.bz - sg.az))) on = true; };
+      net.deckHash.forEachNear(x, z, 0, f); net.segHash.forEachNear(x, z, 0, f);
+      if (!on && from < 0) from = t; else if (on && from >= 0) { runs.push([from, (k - 1) / n]); from = -1; }
+    }
+    if (from >= 0) runs.push([from, 1]);
+    return runs.filter(([t0, t1]) => t1 > t0);
+  };
+  const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
   for (const R of net.roads) {
     if (!R.bridge || isFreeway(R.src) || !R.hs || !R.hg) continue;
     const P = R.dpts || R.pts, hw = R.st.hw, ow = hw + bw;
@@ -506,12 +522,15 @@ export function cutMeshes(net, cut, top) {
       const flat = y0 - R.hg[i] < 0.25 && y1 - R.hg[i + 1] < 0.25, at = (k, w, sg) => { const [x, z] = side(k, w); return [P[k][0] + sg * x, P[k][1] + sg * z]; };
       if (flat) S.quadP(...[[at(i, ow, 1), y0], [at(i + 1, ow, 1), y1], [at(i + 1, ow, -1), y1], [at(i, ow, -1), y0]].map(([[x, z], y]) => [x, y - d, z]), [0, -1, 0], underC);
       for (const sg of [1, -1]) {
-        const [nx, nz] = side(i, sg), o0 = at(i, ow, sg), o1 = at(i + 1, ow, sg), n0 = at(i, hw, sg), n1 = at(i + 1, hw, sg);
-        lineBoxes(n0, n1, [-nx, -nz], (x, z, t) => [y0 + (y1 - y0) * t - 0.3, y0 + (y1 - y0) * t + bh], boxes); // from just under the deck's surface (a ramp may pass close under it)
-        if (!flat) continue;
-        S.quadP([o0[0], y0 - d, o0[1]], [o1[0], y1 - d, o1[1]], [o1[0], y1 + bh, o1[1]], [o0[0], y0 + bh, o0[1]], [nx, 0, nz], deckC);
-        S.quadP([n0[0], y0 + 0.02, n0[1]], [n1[0], y1 + 0.02, n1[1]], [n1[0], y1 + bh, n1[1]], [n0[0], y0 + bh, n0[1]], [-nx, 0, -nz], railC);
-        S.quadP([n0[0], y0 + bh, n0[1]], [n1[0], y1 + bh, n1[1]], [o1[0], y1 + bh, o1[1]], [o0[0], y0 + bh, o0[1]], [0, 1, 0], railC);
+        const [nx, nz] = side(i, sg), e0 = at(i, ow, sg), e1 = at(i + 1, ow, sg), m0 = at(i, hw, sg), m1 = at(i + 1, hw, sg);
+        for (const [t0, t1] of clear(R, m0, m1, y0, y1)) {
+          const o0 = mix(e0, e1, t0), o1 = mix(e0, e1, t1), n0 = mix(m0, m1, t0), n1 = mix(m0, m1, t1), ya = y0 + (y1 - y0) * t0, yb = y0 + (y1 - y0) * t1;
+          lineBoxes(n0, n1, [-nx, -nz], (x, z, t) => [ya + (yb - ya) * t - 0.3, ya + (yb - ya) * t + bh], boxes); // from just under the deck's surface (a ramp may pass close under it)
+          if (!flat) continue;
+          S.quadP([o0[0], ya - d, o0[1]], [o1[0], yb - d, o1[1]], [o1[0], yb + bh, o1[1]], [o0[0], ya + bh, o0[1]], [nx, 0, nz], deckC);
+          S.quadP([n0[0], ya + 0.02, n0[1]], [n1[0], yb + 0.02, n1[1]], [n1[0], yb + bh, n1[1]], [n0[0], ya + bh, n0[1]], [-nx, 0, -nz], railC);
+          S.quadP([n0[0], ya + bh, n0[1]], [n1[0], yb + bh, n1[1]], [o1[0], yb + bh, o1[1]], [o0[0], ya + bh, o0[1]], [0, 1, 0], railC);
+        }
       }
     }
   }
