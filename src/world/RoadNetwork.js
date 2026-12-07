@@ -236,9 +236,13 @@ function subdivide(pts, maxLen, flags) {
  */
 function subdivideDeck(pts, flags, pp, zone, extra = [], fine = 4, coarse = 18) {
   const L = pp.L, za = Math.min(zone[0] || 0, L), zb = Math.min(zone[1] || 0, L);
-  const cuts = [...extra];
-  if (za > 0 && za < L) cuts.push(za);
-  if (zb > 0 && L - zb > 0 && Math.abs(L - zb - za) > 0.5) cuts.push(L - zb);
+  // no two cuts within 0.5 m (a zone's end first): crossingCuts gives the same place twice where one street ends 2 m
+  // before the next begins, and a zero-length segment doubles prep's mitre there (the deck flared to twice its width)
+  const cuts = [];
+  const add = (c) => { if (cuts.every((q) => Math.abs(q - c) > 0.5)) cuts.push(c); };
+  if (za > 0 && za < L) add(za);
+  if (zb > 0 && L - zb > 0) add(L - zb);
+  extra.forEach(add);
   const inZone = (s) => (za > 0 && s < za + 1e-6) || (zb > 0 && s > L - zb - 1e-6);
   const out = [], fl = [], ss = [];
   for (let i = 0; i < pts.length; i++) {
@@ -1305,9 +1309,10 @@ export class RoadNetwork {
       const nm = R.r.n || '', ly = R.r.ly || 1, d = /^(motorway|trunk)/.test(R.st.cls) ? DEPTH.freeway : DEPTH.other;
       const ex = s < exA || s > exB, street = !/^(motorway|trunk)/.test(R.st.cls) && !R.st.link;
       let need = -Infinity;
+      // (a street's deck over a cutting is a street deck's depth, a trunk's too: the cutting is cut for it, CUT.depth)
       // near a grounded end only a freeway under a street's deck counts (a street never lands on a freeway; with
       // cuttings, any freeway or ramp passing under a street's deck, not ending there: it is lowered)
-      streets.forEachNear(x, z, 0, (sg, tt, lat) => { if ((!ex || (street && sg.road.st.cls === 'motorway') || (this.cut && !isFreeway(R.src) && isFreeway(sg.road.src) && !sg.road.pts.some((p, i, P) => (i === 0 || i === P.length - 1) && Math.hypot(p[0] - x, p[1] - z) < 15))) && Math.abs(lat) <= sg.hw && !(nm && sg.road.r.n === nm)) on.push([sg.road.src, this.gh(x, z) + (sg.road.st.base === 'service' ? CL.service : CL.road) + d]); });
+      streets.forEachNear(x, z, 0, (sg, tt, lat) => { if ((!ex || (street && sg.road.st.cls === 'motorway') || (this.cut && !isFreeway(R.src) && isFreeway(sg.road.src) && !sg.road.pts.some((p, i, P) => (i === 0 || i === P.length - 1) && Math.hypot(p[0] - x, p[1] - z) < 15))) && Math.abs(lat) <= sg.hw && !(nm && sg.road.r.n === nm)) on.push([sg.road.src, this.gh(x, z) + (sg.road.st.base === 'service' ? CL.service : CL.road) + (this.cut && !isFreeway(R.src) && isFreeway(sg.road.src) ? DEPTH.other : d)]); });
       if (ex) return -Infinity;
       decks.forEachNear(x, z, 0, (sg, t, lat) => { if (Math.abs(lat) <= sg.hw && sg.ly < ly && !sg.road.dn.some((d) => R.dnSet.has(d))) need = Math.max(need, sg.ha + (sg.hb - sg.ha) * t + CL.road); });
       rails.forEachNear(x, z, 0, (sg, t, lat) => { if (Math.abs(lat) <= sg.hw) on.push([sg.r, this.gh(x, z) + CL.rail + d]); });
