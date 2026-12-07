@@ -4,14 +4,16 @@
 //   - a ground road whose standard paved width (RoadNetwork.roadStyle) overlaps a building footprint is narrowed to
 //     what fits, shoulders first, down to MIN_PAVED (MIN_PAVED_TWO_WAY two-way); the width goes in its `w` (and a
 //     lane count that still fits MIN_MAP_LANE in `l`), which roadStyle takes over the standard. A way that would
-//     still overlap a footprint by more than BUILDING.sliver, or whose centre line passes through one, is dropped.
+//     still overlap a footprint by more than BUILDING.sliver, or whose centre line passes through one, is dropped;
+//   - a freeway-class way (FREEWAY) never loses lanes or lane width: a building standing on its lanes by more than
+//     BUILDING.sliver is raised over it (`mh`), one on its shoulders trims them.
 // Bridges are left alone (what stands under a deck is the bridge rules' business).
 //   node tools/fit-roads.mjs samples/public/atlanta/map/city.json [more city.json ...]
 // roadOverlaps(city) is the measurement both this and test/world-standard.mjs use.
 import fs from 'node:fs';
 import { roadStyle } from '../src/world/RoadNetwork.js';
 import { pointInRing } from '../src/world/geom.js';
-import { BRIDGE, BUILDING, MIN_PAVED, MIN_PAVED_TWO_WAY, MIN_MAP_LANE, NOT_A_ROAD } from '../src/world/standard.js';
+import { BRIDGE, BUILDING, FREEWAY, MIN_PAVED, MIN_PAVED_TWO_WAY, MIN_MAP_LANE, NOT_A_ROAD } from '../src/world/standard.js';
 import { isMain } from './cli.mjs';
 
 const CELL = 32;
@@ -99,6 +101,9 @@ function trimEnd(r, S, end) {
   return true;
 }
 
+/** A road's lanes at the standard lane width (m): what a freeway-class way is never paved narrower than. */
+export const lanesWidth = (r) => { const s = roadStyle({ c: r.c, o: r.o, l: roadStyle(r).lanes }); return Math.round(s.lanes * s.laneW * 10) / 10; };
+
 const drivable = (r) => r && Array.isArray(r.p) && r.p.length >= 2 && !(r.c === 'service' && NOT_A_ROAD.test(r.sv || ''));
 const fitted = (r) => !r.b && !roadStyle(r).minor;
 
@@ -144,13 +149,23 @@ export function besideOverlaps(city) {
   return out;
 }
 
+/** A freeway-class way: raise the buildings on its lanes, trim its shoulders to the rest. -> buildings raised. */
+function fitFreeway(r, near) {
+  const st = roadStyle(r), lanes = lanesWidth(r) / 2;
+  let { d, hit } = clearance(r, near, st.hw), raised = 0;
+  while (d < lanes - BUILDING.sliver) { hit.b.mh = BRIDGE.clear.road; raised++; hit.p = []; ({ d, hit } = clearance(r, near, st.hw)); }
+  if (d < st.hw) r.w = Math.max(2 * lanes, Math.floor(d * 20) / 10);
+  return raised;
+}
+
 /** Fit city.roads in place (see the header). -> counts { carPark, inside, trimmed, narrowed, blocked, raised, shoulders }. */
 export function fitRoads(city) {
   const n = { carPark: 0, inside: 0, trimmed: 0, narrowed: 0, blocked: 0, raised: 0, shoulders: 0 };
   const near = footprintIndex(city.buildings.filter(blocking)), keep = [];
   for (const r of city.roads || []) {
     if (!drivable(r)) { n.carPark++; continue; }
-    if (fitted(r)) {
+    if (fitted(r) && FREEWAY.test(r.c)) n.raised += fitFreeway(r, near);
+    else if (fitted(r)) {
       const S = samples(r, near), ins = S.filter((q) => q[2]).length;
       if (ins > S.length / 2) { n.inside++; continue; }                   // it serves the inside of a building
       if (S[0][2] || S[S.length - 1][2]) {                                // a driveway into a garage: stop at the wall
@@ -177,7 +192,7 @@ export function fitRoads(city) {
   // freeway carriageways side by side: each gives up to half the overlap from its shoulders (lanes stay)
   for (const { r, o, over } of besideOverlaps(city)) for (const q of [r, o]) {
     const st = roadStyle(q), sh = st.sh[0] + st.sh[1];
-    if (sh > 0.05) { q.w = Math.floor((2 * st.hw - Math.min(sh, over / 2)) * 10) / 10; n.shoulders++; }
+    if (sh > 0.05) { q.w = Math.max(lanesWidth(q), Math.floor((2 * st.hw - Math.min(sh, over / 2)) * 10) / 10); n.shoulders++; }
   }
   return n;
 }

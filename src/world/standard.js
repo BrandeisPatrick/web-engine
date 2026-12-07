@@ -30,6 +30,10 @@ export const LINK = { lane: 3.4, solo: 4.3, lanes: [1, 1], shoulder: [0.6, 0.6],
 export const MIN_PAVED = 4.5, MIN_PAVED_TWO_WAY = 5.0;
 /** A map width wins over lanes x lane width when it gives at least this per lane and is under MAX_MAP_WIDTH. */
 export const MIN_MAP_LANE = 2.7, MAX_MAP_WIDTH = 60;
+/** Freeway-class map classes: they never lose lanes to a building (tools/fit-roads.mjs) and keep short covered runs. */
+export const FREEWAY = /^(motorway|trunk)(_link)?$/;
+/** A freeway-class run tagged covered, tunnel or below ground is kept (`u: 1`) when its consecutive pieces are at most this long and join kept freeway-class ways at both ends: a road under a deck or a building, not a real tunnel. */
+export const COVERED_RUN = 300;
 /** Service kinds that are not roads (dropped by the bake). */
 export const NOT_A_ROAD = /^(parking_aisle|drive-through)$/;
 

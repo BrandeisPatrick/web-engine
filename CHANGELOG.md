@@ -1,6 +1,16 @@
 # Changelog
 
 ## Unreleased
+- Atlanta's Downtown Connector is continuous and full width. The bake dropped every way tagged `covered`, `tunnel` or
+  below ground, so the freeway stopped under each street deck and under the Civic Center station, and bridge piers
+  stood in the holes; and `tools/fit-roads.mjs` narrowed two main-line ways to one 4.5 m lane where the station stands
+  over them. Now a freeway-class run under something is kept when it is short (`COVERED_RUN`, 300 m), joins freeway
+  ways at both ends and passes under no ground-level street (`u: 1` in the map), and a freeway-class way never loses
+  lanes or lane width to a building: the building is raised over it. Atlanta's `city.json` gained 19 such pieces (761 m:
+  13 on the Connector, 6 short gaps in North Avenue), got its two squeezed ways back at 7 and 6 lanes and raised the
+  station 5 m, without a re-bake (the bake's new `bakeRoads` on today's roads of the same box; see its CREDITS).
+  `test/world-standard.mjs` checks that no freeway-class way is narrower than its lanes and that no motorway end
+  meets nothing. The corner map draws ramps as thin as service roads, so a freeway reads as one road.
 - Freeways have their roadside: `src/world/Roadside.js` places the Blender roadside kit (`samples/public/roadside/`)
   along every freeway of Atlanta, Chicago and Miami by the rules in docs/WORLD_STANDARD.md section 5 (`ROADSIDE`
   in `standard.js`): median barriers, guardrail with terminals, sign gantries and cantilevers 200 m before each exit

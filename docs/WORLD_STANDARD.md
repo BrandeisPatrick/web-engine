@@ -59,12 +59,21 @@ Rules that go with the table:
 3. **A lane count from the map wins over the default; a width from the map wins over both** when it is at least
    2.7 m a lane and under 60 m.
 4. **Car-park lanes are not roads.** `parking_aisle` and `drive-through` ways are dropped when the map is baked.
+   **A road under something is not built, except a short freeway run.** The bake drops ways tagged `tunnel`,
+   `covered` or below ground (layer or level under 0). A freeway-class run of such ways is kept as ground road
+   (marked `u: 1` in the map: something stands over it) when its joined pieces are at most 300 m long in all
+   (`COVERED_RUN`), every open end meets a freeway-class way that is not under anything, and no ground-level street
+   crosses it: a freeway under street decks or a station, not a real tunnel nor an underpass below a street.
 5. **A road never runs through a building.** `tools/fit-roads.mjs` fits every road between the buildings once,
    on the map data (the bake runs it; a fitted road carries its width in the map). Where the standard width does
    not fit, parking lanes give way first, then shoulders, then the lanes narrow, down to 4.5 m paved. A service
    road with no room for 4.5 m is not built. A way that lies mostly inside a building's footprint (a ramp inside
    a car park or an arena) is not built, and a driveway is cut back where it meets the wall. A street that the
    map runs under a building is kept, and the building is raised 5 m over it.
+   **A freeway never gives way to a building.** A `motorway`, `trunk` or their ramps (`FREEWAY`) keeps its lanes
+   and lane width: a building on its shoulders trims them, one standing more than 1.5 m into its lanes is raised
+   5 m over it (Atlanta's Civic Center station over the Downtown Connector). Such a way is never dropped or cut
+   back at a wall.
 6. **Markings.** Lines are 0.15 m wide. Lane lines are white, 3 m long with 9 m gaps. A one-way carriageway of
    a freeway or ramp has a solid white line on its right lane edge and a solid yellow line on its left. A two-way
    street of two lanes or more has a double yellow centre line. Service roads, alleys and driveways have none.
@@ -121,7 +130,9 @@ A bridge is a road that passes over something. That is the whole definition, and
 - `src/world/standard.js` is the only place these figures are written in code. `RoadNetwork.js` and the map
   bake read them from there.
 - `test/world-standard.mjs` runs over every baked city and fails when a drivable road is narrower than 4.5 m
-  paved, a ramp is narrower than its standard, or a building stands on a paved width. `test/world-bridges.mjs`
+  paved, a ramp is narrower than its standard, a building stands on a paved width, a freeway-class way is paved
+  narrower than its lanes at the standard lane width, or a motorway's end meets no other road (a hole in the main
+  line) away from the map's edge. `test/world-bridges.mjs`
   fails when a raised deck has nothing under it, a deck is lower than its clear height over what it crosses, or
   a tree or a building stands in a deck.
 - A city that needs an exception states it in its own settings folder, with the reason.
