@@ -458,6 +458,41 @@ def stucco(c):
     return 4.0
 
 
+# their night masks (the night layer, below)
+def _lit_homes(c, glass, home, seed, dark=2, offset=0.0):
+    """Windows that light a home at a time: `home` numbers the cells' homes 0..7. A home's windows share the G number
+    (plus `offset` for its second room, which so often lights with the first); the eight numbers are spread
+    evenly, so every repeat of the tile has about the same share of lit homes; `dark` of the eight never light."""
+    rng = np.random.default_rng(seed)
+    order = rng.permutation(8)
+    c.col[..., 0] = np.clip(glass, 0, 1) * (order[home] >= dark)
+    c.col[..., 1] = ((order[home] + 0.5) / 8 + offset) % 1
+    c.col[..., 2] = np.where(rng.random(8)[home] < 0.75, 0.25, 0.7)
+
+
+def _lit_balconies(c):
+    glass = c.rect(0.04, 0.96, BALCONY['rail'] + 0.02, BALCONY['head'] - 0.03)
+    drawn = np.where(c.per_cell(114, sx=2) > 0.66, 0.55, 1.0)               # the curtains the tile paints
+    _lit_homes(c, glass * drawn, c.ix // 2 + 2 * c.iy, 106, offset=0.14 * (c.ix % 2))
+
+
+def _lit_glazing(c):
+    split = np.array((2, 1, 3, 2))[c.iy]                                    # two rooms a floor, not the same width
+    blind = np.where(c.per_cell(122) > 0.72, 0.6, 1.0)
+    _lit_homes(c, c.rect(0.04, 0.96, 0.21, 0.97) * blind, (c.ix >= split) + 2 * c.iy, 107)
+
+
+def _lit_stucco(c):
+    """A room a window: most of the hotel's (row 1) can light, fewer of the hall's."""
+    glass = np.zeros_like(c.fx)
+    for name in ('sash', 'deco', 'arched'):
+        k, x0, x1, y0, y1 = STUCCO[name]
+        glass += c.rect(x0 + 0.01, x1 - 0.01, y0 + 0.01, min(y1, ARCH[0] + 0.1 if name == 'arched' else y1) - 0.01) * (c.iy == k)
+    c.col[..., 0] = glass * (c.per_cell(108) > np.where(c.iy == 1, 0.1, 0.4))
+    c.col[..., 1] = c.per_cell(109)
+    c.col[..., 2] = np.where(c.per_cell(110) < 0.85, 0.25, 0.7)
+
+
 def decks(c):
     """A round tower's floors: a column is one balcony bay, a row one floor. Columns 0 and 1 are flats: the slab's
     edge on the floor line, a railing of pickets under a rail, dark glass behind with a blind here and there, the
@@ -636,40 +671,6 @@ def _lit_windows(c, glass, seed):
     c.col[..., 0] = np.clip(glass, 0, 1)
     c.col[..., 1] = c.per_cell(seed)
     c.col[..., 2] = np.where(c.per_cell(seed + 1) < 0.72, 0.25, 0.7)
-
-
-def _lit_homes(c, glass, home, seed, dark=2, offset=0.0):
-    """Windows that light a home at a time: `home` numbers the cells' homes 0..7. A home's windows share the G number
-    (plus `offset` for its second room, which so lights with the first most of the time); the eight numbers are spread
-    evenly, so every repeat of the tile has about the same share of lit homes; `dark` of the eight never light."""
-    rng = np.random.default_rng(seed)
-    order = rng.permutation(8)
-    c.col[..., 0] = np.clip(glass, 0, 1) * (order[home] >= dark)
-    c.col[..., 1] = ((order[home] + 0.5) / 8 + offset) % 1
-    c.col[..., 2] = np.where(rng.random(8)[home] < 0.75, 0.25, 0.7)
-
-
-def _lit_balconies(c):
-    glass = c.rect(0.04, 0.96, BALCONY['rail'] + 0.02, BALCONY['head'] - 0.03)
-    drawn = np.where(c.per_cell(114, sx=2) > 0.66, 0.55, 1.0)               # the curtains the tile paints
-    _lit_homes(c, glass * drawn, c.ix // 2 + 2 * c.iy, 106, offset=0.14 * (c.ix % 2))
-
-
-def _lit_glazing(c):
-    split = np.array((2, 1, 3, 2))[c.iy]                                    # two rooms a floor, not the same width
-    blind = np.where(c.per_cell(122) > 0.72, 0.6, 1.0)
-    _lit_homes(c, c.rect(0.04, 0.96, 0.21, 0.97) * blind, (c.ix >= split) + 2 * c.iy, 107)
-
-
-def _lit_stucco(c):
-    """A room a window: most of the hotel's (row 1) can light, fewer of the hall's."""
-    glass = np.zeros_like(c.fx)
-    for name in ('sash', 'deco', 'arched'):
-        k, x0, x1, y0, y1 = STUCCO[name]
-        glass += c.rect(x0 + 0.01, x1 - 0.01, y0 + 0.01, min(y1, ARCH[0] + 0.1 if name == 'arched' else y1) - 0.01) * (c.iy == k)
-    c.col[..., 0] = glass * (c.per_cell(108) > np.where(c.iy == 1, 0.1, 0.4))
-    c.col[..., 1] = c.per_cell(109)
-    c.col[..., 2] = np.where(c.per_cell(110) < 0.85, 0.25, 0.7)
 
 
 LIT = {
