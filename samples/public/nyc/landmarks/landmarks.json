@@ -121,11 +121,11 @@
    },
    "footprint_radius": 23.4,
    "triangles": {
-    "near": 978,
-    "mid": 462,
+    "near": 1002,
+    "mid": 466,
     "far": 120
    },
-   "bytes": 29812
+   "bytes": 30300
   },
   "tower-rod-mast": {
    "file": "tower-rod-mast.glb",

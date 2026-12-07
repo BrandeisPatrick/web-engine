@@ -551,7 +551,7 @@ def tower_wedge_screens(lod):
     """Its screens are a grid: rows ROW high from 12 m to under each roof, one screen or two to a row by turns, on
     steel rails. Below 12 m the faces are left to the game's shop signs, with one ribbon of light; and the two bays
     at the south-west corner where the game deals its corner screen (9 m each way, somewhere from 12 to 34 m up)
-    are left as empty frames, so that screen stands in the grid, not before another screen."""
+    hold one tall screen that is all but dark, so that screen plays in the grid, not before another screen."""
     name, ROW, WRAP = 'tower-wedge-screens', 12.8, (-13.7, 13.7)
     m = Mesh()
     m.grade = GROUND
@@ -570,11 +570,13 @@ def tower_wedge_screens(lod):
             if ya < y0:
                 continue
             s0, s1 = 0.7, L - 0.7
-            if r < 2:                                  # the game's corner screen: its bay stays an empty frame
-                if math.dist(e[0], WRAP) < 0.5:
-                    s0 = 10.0
-                elif math.dist(e[1], WRAP) < 0.5:
-                    s1 = L - 10.0
+            if r < 2 and min(math.dist(e[0], WRAP), math.dist(e[1], WRAP)) < 0.5:     # the game's corner screen's bay
+                dark = (s0, 9.3) if math.dist(e[0], WRAP) < 0.5 else (L - 9.3, s1)
+                s0, s1 = (10.0, s1) if dark[0] == s0 else (s0, L - 10.0)
+                if r == 0 and lod != 'far':
+                    if lod == 'near':
+                        post(m, e, dark[0] - 0.25, dark[1] + 0.25, ya - 0.25, yb + ROW + 0.25, 0.0, 0.26, 'SteelBlack', top=True, under=True)
+                    glow(m, e, *dark, ya, yb + ROW, 0.3, 'ScreenB', 0.03, 0.09)
             cols = [(s0, s1)] if (r + n) % 2 or s1 - s0 < 12 else [(s0, (s0 + s1) / 2 - 0.35), ((s0 + s1) / 2 + 0.35, s1)]
             for a, b in cols:
                 screen(m, e, a, b, ya, yb, 0.5, lod, n)
