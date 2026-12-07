@@ -166,9 +166,9 @@ float rH = 0.0, rRough = 1.0, rMetal = 0.0; // relief (mm), roughness factor, me
     float crown = mix(1.0 - smoothstep(0.25, 0.55, abs(abs(f) - 0.42)), 0.25, farX) * (1.0 - lw0);
     float oil = mix(1.0 - smoothstep(0.06, 0.3, abs(f + 0.08 * sin(s * 0.11 + lane))), 0.14, farX)
       * max(stopZone, fast) * (0.45 + 0.75 * rN1(s * 0.6, lane + 9.0)) * inLanes * box;
-    rTrack = clamp(rTrack + (lw0 * (wv - 0.6) * mix(0.35, 0.6, fast) + rub * lw0 * 0.9) * inLanes * box, 0.0, 1.0) * (1.0 - 0.7 * rRep);
+    rTrack = clamp(rTrack + (lw0 * (wv - 0.6) * mix(0.25, 0.6, fast) + rub * lw0 * 0.9) * inLanes * box, 0.0, 1.0) * (1.0 - 0.7 * rRep);
     oil *= 1.0 - 0.7 * rRep;
-    diffuseColor.rgb *= (1.0 + 0.1 * crown * inLanes * box * (1.0 - conc * 0.5)) * (1.0 - 0.38 * oil);
+    diffuseColor.rgb *= (1.0 + mix(0.05, 0.1, fast) * crown * inLanes * box * (1.0 - conc * 0.5)) * (1.0 - 0.38 * oil);
     rRough *= 1.0 - 0.25 * oil;
 #endif
     // ---- utility-cut patches: lane-sized rectangles of newer (dark) or older (grey) asphalt + sealed seams
