@@ -268,6 +268,20 @@ const map = await loadMapData(${B} + 'chicago/map/city.json');`,
 const map = await loadMapData(${B} + 'atlanta/map/city.json');`,
     preview: { mode: 'card', result: 'map', label: 'Map data', note: 'OpenStreetMap, ODbL' },
   },
+  {
+    id: 'atlanta-leaf-cards', name: 'South-Eastern leaf cards (Blender)', category: 'texture', usedBy: ['atlanta-drive'], files: ['samples/public/atlanta/trees/leaf-cards.webp'],
+    credit: { file: 'samples/public/atlanta/CREDITS.md', row: '`trees/leaf-cards.webp`', author: 'the repository', licence: 'MIT (the repository licence)', source: 'made for this repository', url: 'https://github.com/BrandeisPatrick/web-engine' },
+    tags: ['leaves', 'twigs', 'atlas', 'blender', 'trees', 'oak', 'magnolia', 'pine', 'atlanta'],
+    facts: { size: '1280 x 1120: 2 x 2 tiles of 560 px and a 160 px bark strip', tiles: 'willow oak, water oak, southern magnolia, loblolly pine, furrowed bark', bakedWith: 'blender -b --factory-startup -P tools/blender/vegetation/leaf_cards.py' },
+    description: 'Twig clusters modelled leaf by leaf in Blender and rendered from above (EEVEE, transparent): makeVegAtlas draws them over the vegetation atlas\'s leaf regions, so the trees of buildTreeMeshes({ species: \'southeast\', leaves }) and their impostors wear them. The Atlanta drive loads it in dress.js.',
+    snippet: `import * as THREE from 'three';
+import { makeVegAtlas } from '@vibe/engine/world';
+const leaves = new Image(); leaves.src = ${B} + 'atlanta/trees/leaf-cards.webp'; await leaves.decode();
+const atlas = makeVegAtlas(1, leaves);
+const sheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map: atlas.texture, transparent: true }));
+scene.add(sheet);`,
+    preview: { mode: 'flat', studio: false },
+  },
 ];
 
 // ------------------------------------------------------------------------------------------------ engine: vehicles

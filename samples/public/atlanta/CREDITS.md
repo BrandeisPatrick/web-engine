@@ -1,6 +1,6 @@
 # Atlanta: data credits
 
-Everything under `samples/public/atlanta/` that came from outside this repository. This folder holds the map only; the
+Everything under `samples/public/atlanta/` that came from outside this repository. This folder holds the map and one image made here (`trees/`); the
 page borrows New York's photo texture sets (`samples/public/nyc/CREDITS.md`) and the shared Blender cars
 (`samples/public/vehicles/`).
 
@@ -23,3 +23,9 @@ points along the streets and the Connector's verges (invented placement, no data
 Atlanta has no coastline, so `land` is empty (the engine reads that as "all land"). No `terrain.json` or `farland.json`
 was baked: the city demos run on flat ground (`terrain: false`). The real ground is not flat: Peachtree Street runs
 on a ridge at about 320 to 328 m and the Downtown Connector 20 to 35 m lower.
+
+## Made in this repository
+
+| File | What | Licence | Bytes |
+|---|---|---|---|
+| `trees/leaf-cards.webp` | Leaf-cluster cards of willow oak, water oak, southern magnolia and loblolly pine (2 x 2 tiles of 560 px) and a bark strip (1280 x 1120, WebP with alpha), modelled and rendered in Blender by `tools/blender/vegetation/leaf_cards.py` (rebuild: `blender -b --factory-startup -P tools/blender/vegetation/leaf_cards.py`); no photographs or downloaded material; made in this repository (https://github.com/BrandeisPatrick/web-engine) | MIT (the repository licence) | 355,774 |

@@ -27,6 +27,32 @@
   listed. Rails are flush in the street at a level crossing; a pier never stands on a lower deck. `RoadNetwork.swap`
   names the ways moved; `test/world-bridges.mjs` fails on a deck steeper than 10 % with no reason and on a street
   put on the ground under a deck that does not clear it.
+- The road surface reads as a road from the driver's seat (`src/world/RoadMaterial.js`, moved out of RoadNetwork.js).
+  The photo asphalt's cracks, tiled every 3 m, lined up into one endless crack down each lane: texels much darker than
+  their neighbourhood are lifted out, and sealed transverse cracks (wandering, broken, glossy) and longitudinal paving
+  joints beside the lane lines take their place. Patches, tyre tracks and resurfaced sections now differ in roughness
+  and relief as well as tone (a derivative bump, near the camera only), so a low sun or a lamp picks them out. Kerbed
+  streets get a 0.45 m concrete gutter pan with joints, kerb faces darken toward the road and vary stone to stone;
+  freeways get lighter shoulders with rumble strips, raised reflective markers on the lane lines and an oil band down
+  each lane and a ragged verge; decks a steel finger joint every 32 m. Atlanta's motorways are
+  concrete slabs with sawn joints (`roads: { freeway: 'concrete' }`). The phone tier keeps the tone, patches, gutter
+  and shoulders and skips the rest (`roads.detail`); a city without photo asphalt (Miami's phone tier) is twice as
+  light. New York's street layer drops its own joints and transverse cracks (the engine draws them now).
+  `test/browser/flicker-move.mjs` also runs on atlanta-drive (`--page=atlanta-drive`: downtown, merge, skyline).
+- Atlanta's trees are the South-East's and have a hero level. `buildTreeMeshes` (MapWorld `vegetation`) takes
+  `species: 'southeast'` (willow oak, water oak, southern magnolia, crape myrtle in flower, dogwood, loblolly pine,
+  with their own street, park, wood and OSM mixes; `SPECIES_SE`), `leaves` (an image of baked twig cards and a bark
+  strip that `makeVegAtlas(seed, leaves)` draws over its leaf regions and its dark bark) and `hero: true` (within 42 m of the camera a model with
+  three times the cards at 0.62 of the size and three times the twigs, cross-faded with the regular level between 30
+  and 42 m by complementary dither; `createVegMaterial`'s `near` fade). The cards are modelled leaf by leaf in Blender
+  (`tools/blender/vegetation/leaf_cards.py`, `samples/public/atlanta/trees/leaf-cards.webp`, 0.36 MB): each species' own
+  leaf outline with a petiole, a folded midrib and painted veins, a few worn and yellowed leaves, twigs that taper to
+  buds, pale shoot tips on the water oak's card (the flower tint turns them into blossom on a crape myrtle, which
+  wears that card), loblolly needles in sheathed threes with cones; the bark is a relief of plates and furrows with
+  lichen and a mossy foot that wraps left to right. A tree point
+  in `city.json` may carry a park kind (`[x, z, 'wood']`) and then takes that park's mix. Atlanta's Connector woods
+  stand only on the outside of each carriageway and 4 m clear of every freeway and ramp (none in the median any more).
+  New York, Miami and Chicago draw exactly as before.
 - Every road in the four cities follows the world standard (`src/world/standard.js`, docs/WORLD_STANDARD.md):
   `roadStyle` reads lane widths, default lane counts, shoulders, parking lanes and sidewalks from it (its own table
   and guesses are gone). A one-lane freeway ramp is 8.2 m paved (a 4.6 m lane, 1.2 m and 2.4 m shoulders; was 3.7 m),

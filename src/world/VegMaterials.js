@@ -65,6 +65,10 @@ varying vec4 vTint;
 varying float vLeaf;
 varying float vFade;
 varying float vJit;
+#ifdef VEG_NEAR_FADE
+uniform vec2 uNearFade; // fade-in start, end (the hero level fades out over the same span)
+varying float vFadeIn;
+#endif
 vec3 vegWind;
 ` + COMMON_PARS;
 
@@ -87,6 +91,10 @@ vegWind = vec3( 0.0 );
 	vFade = 1.0 - smoothstep( uFade.x, uFade.y, dist );
 #ifdef VEG_DEPTH
 	vFade *= 1.0 - smoothstep( 95.0, 125.0, dist ); // shadow casters only near the camera (shadow box is +-130 m)
+#endif
+#ifdef VEG_NEAR_FADE
+	vFadeIn = smoothstep( uNearFade.x, uNearFade.y, dist );
+	if ( vFadeIn <= 0.0 ) vFade = 0.0;
 #endif
 	if ( vFade <= 0.0 || ( veg.y > 0.5 && fract( veg.z * 13.17 + ih * 7.31 ) < uFade.w ) ) transformed = vec3( 0.0, -20.0, 0.0 );
 	float w = veg.x * uFade.z;
@@ -125,9 +133,14 @@ const VEG_WORLDPOS = /* glsl */`
 #endif
 `;
 
-const VEG_FRAG_PARS = /* glsl */`
-varying float vLeaf;
+const FADE_PARS = /* glsl */`
 varying float vFade;
+#ifdef VEG_NEAR_FADE
+varying float vFadeIn;
+#endif
+`;
+const VEG_FRAG_PARS = FADE_PARS + /* glsl */`
+varying float vLeaf;
 varying float vJit;
 #ifdef VEG_TINT
 varying vec4 vTint;
@@ -136,6 +149,9 @@ varying vec4 vTint;
 
 const VEG_FADE_DISCARD = /* glsl */`
 if ( vFade < 0.999 && vegIGN( gl_FragCoord.xy ) > vFade ) discard;
+#ifdef VEG_NEAR_FADE
+if ( vFadeIn < 0.999 && vegIGN( gl_FragCoord.xy ) <= 1.0 - vFadeIn ) discard; // complementary to the hero level's fade-out
+#endif
 `;
 
 const VEG_MAP = /* glsl */`
@@ -165,18 +181,23 @@ function patchVertex(vs, withWorldPos) {
 }
 
 /**
- * Near-model material. U: shared { uTime, uViewPos } uniform objects. fade: { start, end, wind, drop }.
- * Returns the material; material.userData.depth is the matching customDepthMaterial (alpha-tested, same wind).
+ * Near-model material. U: shared { uTime, uViewPos } uniform objects. fade: { start, end, wind, drop, near? }:
+ * `near` { start, end } also fades the model in over that span (the level after a hero level), dithered so the two
+ * complement each other. Returns the material; material.userData.depth is the matching customDepthMaterial
+ * (alpha-tested, same wind and fades).
  */
 export function createVegMaterial(atlas, U, fade) {
   const uFade = { value: new THREE.Vector4(fade.start, fade.end, fade.wind ?? 1, fade.drop ?? 0) };
+  const near = fade.near ? { value: new THREE.Vector2(fade.near.start, fade.near.end) } : null;
+  const nd = near ? { VEG_NEAR_FADE: '' } : {}, nk = near ? '-n' : '';
   const m = new THREE.MeshStandardMaterial({
     map: atlas, vertexColors: true, roughness: 0.8, metalness: 0, side: THREE.DoubleSide,
     alphaTest: 0.5, alphaToCoverage: true, envMapIntensity: 0.9,
   });
-  m.defines = { VEG_LIGHTING: '', VEG_TINT: '' };
+  m.defines = { VEG_LIGHTING: '', VEG_TINT: '', ...nd };
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = U.uTime; sh.uniforms.uViewPos = U.uViewPos; sh.uniforms.uFade = uFade;
+    if (near) sh.uniforms.uNearFade = near;
     sh.vertexShader = patchVertex(sh.vertexShader, true);
     let fs = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + VEG_FRAG_PARS)
       .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n' + VEG_FADE_DISCARD)
@@ -184,18 +205,19 @@ export function createVegMaterial(atlas, U, fade) {
       .replace('#include <normal_fragment_begin>', VEG_NORMAL);
     sh.fragmentShader = patchLights(fs);
   };
-  m.customProgramCacheKey = () => 'veg-near-v1';
+  m.customProgramCacheKey = () => 'veg-near-v1' + nk;
   m.userData.uFade = uFade;
 
   const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: atlas, alphaTest: 0.5, side: THREE.DoubleSide });
-  d.defines = { VEG_DEPTH: '' };
+  d.defines = { VEG_DEPTH: '', ...nd };
   d.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = U.uTime; sh.uniforms.uViewPos = U.uViewPos; sh.uniforms.uFade = uFade;
+    if (near) sh.uniforms.uNearFade = near;
     sh.vertexShader = patchVertex(sh.vertexShader, false);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFade;\n' + COMMON_PARS)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + FADE_PARS + COMMON_PARS)
       .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n' + VEG_FADE_DISCARD);
   };
-  d.customProgramCacheKey = () => 'veg-depth-v1';
+  d.customProgramCacheKey = () => 'veg-depth-v1' + nk;
   m.userData.depth = d;
   return m;
 }

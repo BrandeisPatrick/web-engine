@@ -1,4 +1,12 @@
 {
+ "atlanta-leaf-cards": {
+  "triangles": 2,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
  "atlanta-map": {
   "ran": true
  },
