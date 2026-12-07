@@ -108,7 +108,7 @@ export function wallLegs(run) {
 /**
  * One wall's legs (wallLegs) -> pieces and face quads into the section buffers. at: the site's answers at a point of
  * the wall (barrier: a carriageway runs beside its foot; street: a street or sidewalk within 10 m behind its top; deck:
- * a street's deck over it). put(piece, s, matrix, du) places one piece (s: metres along the run, for the section);
+ * a street's deck over it; mouth: it stands on a lowered way's own paving). put(piece, s, matrix, du) places one piece (s: metres along the run, for the section);
  * face(s, ends, n, pour, tone, warm) a face quad.
  */
 function planWall(legs, at, put, face) {
@@ -162,7 +162,9 @@ function planWall(legs, at, put, face) {
       }
       // the foot: barrier and the grime band on it
       if (foot) { put('wall-barrier', S, frame(a0, f0, span(f0, f1, 6))); put('wall-grime', S, frame(a0, f0 + POUR, span(f0, f1, 6))); }
-      if (hm < 0.03) { endFence(); continue; }
+      // a ramp's mouth: where the outline closes across a lowered way's own paving the wall is the last few cm of the
+      // ramp coming up to the ground, so only its face is drawn (a coping there lay across the road like a kerb)
+      if (hm < 0.03 || (hm < 1 && [0.25, 0.5, 0.75].some((u) => at.mouth(...pt(a0 + len * u), h(a0 + len * u, 2))))) { endFence(); continue; }
       // the top: coping, then a parapet (a street or sidewalk behind) or the fence; nothing under a street's deck
       if (deck) { endFence(); } else {
         put('wall-coping', S, frame(a0, t0, span(t0, t1, 6)));
@@ -266,7 +268,7 @@ const FAR = new Set(['wall-barrier', 'wall-grime', 'wall-pilaster-far']); // far
 
 export class Walls {
   /**
-   * @param {{ kit: any, runs: number[][][], at: { barrier: Function, street: Function, deck: Function }, concrete?: any, near?: boolean }} o
+   * @param {{ kit: any, runs: number[][][], at: { barrier: Function, street: Function, deck: Function, mouth: Function }, concrete?: any, near?: boolean }} o
    *   kit: loadWallKit's; runs: wallRuns; at: the site's answers (wallSite); concrete:
    *   Cutting.js net.cutConcrete; near: false never builds the near level (phones)
    */
@@ -456,6 +458,12 @@ export function wallSite(net, cut, top, runs) {
       // a street or sidewalk 1.5 to 11.5 m behind the top
       street: (x, z, nx, nz) => !!net.raster && net.raster.any(x - nx * 6.5, z - nz * 6.5, 5, RBIT.ROAD | RBIT.SIDEWALK),
       deck: (x, z) => deckAt(net, top, x, z),
+      // the wall stands on a lowered freeway's own paving (a ramp's mouth)
+      mouth: (x, z, foot) => {
+        let on = false;
+        net.segHash.forEachNear(x, z, 0, (sg, t) => { if (!on && isFreeway(sg.road.src) && Math.abs(sg.ha + (sg.hb - sg.ha) * t - foot) < 0.5) on = true; });
+        return on;
+      },
     },
   };
 }

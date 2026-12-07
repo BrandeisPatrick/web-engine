@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- Wall kit: nothing but the face where a cutting's wall crosses a lowered way's own paving (a ramp's mouth, the last
+  few cm of the ramp coming up to the ground): a coping lay across the road there like a kerb (`at.mouth`).
 - Cuttings, the follow-up to the wall kit: the outline's walls run straight (the 1 m raster straightened to within
   1 m, steps of up to 1.5 m taken out, each wall moved out to the farthest point it covers but never over a street,
   sidewalk or building beside it), so the wall kit's face, the ground's edge and the colliders are one line: the
