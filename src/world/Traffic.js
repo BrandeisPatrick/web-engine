@@ -32,6 +32,7 @@ import { TrafficSim, TRAFFIC_TYPES, POSE_STRIDE, buildSignalInfos, playerInfoFro
 const TYPES = TRAFFIC_TYPES;
 const MAX_SLICES = 10;
 const READY_TIMEOUT = 5000; // ms for the worker to build its sim before the in-thread sim takes over
+const GROW = 0.6;           // s: a vehicle respawned in view (far ahead on a freeway) grows from nothing, no pop
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _e = new THREE.Euler(0, 0, 0, 'YXZ');
 const _one = new THREE.Vector3(1, 1, 1), _sph = new THREE.Sphere(), _pm = new THREE.Matrix4();
 const _bm = new THREE.Matrix4(), _bm2 = new THREE.Matrix4(), _bp = new THREE.Vector3(), _bq = new THREE.Quaternion(), _bs = new THREE.Vector3();
@@ -160,6 +161,7 @@ export class Traffic {
     this._frustum = new THREE.Frustum(); this._hasFrustum = false;
     this.stats = {};
     // measurements (dev pages / profiling): main-thread ms per update (EMA), worker step ms, message bytes
+    this._lightT = 0;            // s of traffic time (lamp flashes, grow-in)
     this.perf = { mainMs: 0, workerMs: 0, postBytes: 0, snapBytes: 0, latency: 0, snapshots: 0, late: 0 };
   }
 
@@ -193,6 +195,7 @@ export class Traffic {
     this.poses = sim.writePoses(new Float32Array(N * POSE_STRIDE));
     this.pp = new Float32Array(N * 6);     // presented pose per vehicle: x, y, z, yaw, pitch, brake
     this.act = new Uint8Array(N);
+    this.born = new Float32Array(N).fill(-1e9); // when a vehicle that appeared in view (pose flag 4) did: grown in over GROW s
     this._buildMeshes();
     this._buildBeams();
     this._present(this.poses, 0);
@@ -289,7 +292,9 @@ export class Traffic {
     const t0 = performance.now();
     dt = Number.isFinite(dt) ? Math.min(Math.max(dt, 0), 0.1) : 0;
     if (cameraPos) this._cam.copy(cameraPos);
-    const cam = this.camera || (this.world && this.world.camera) || null;
+    // the view frustum keeps respawns out of sight; without it a respawn must be 340 m out, beyond a small `area`'s
+    // spawn radius, so the fleet was never recycled and stayed where it spawned (MapWorld.system sets atmo.camera)
+    const W = this.world, cam = this.camera || (W && (W.camera || (W.atmo && W.atmo.camera))) || null;
     let pv = null;
     if (cam && cam.projectionMatrix) {
       _pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
@@ -298,7 +303,7 @@ export class Traffic {
       if (!cameraPos) this._cam.copy(cam.position);
     }
     this.material.userData.u.uDark.value = Math.min(1, Math.max(0, (darkness - 0.12) / 0.45));
-    this._lightT = (this._lightT || 0) + dt; this.material.userData.tu.uTimeT.value = this._lightT;
+    this._lightT += dt; this.material.userData.tu.uTimeT.value = this._lightT;
     if (this.materialHD) for (const m of [this.materialHD, this.glassHD]) { m.userData.u.uDark.value = this.material.userData.u.uDark.value; m.userData.tu.uTimeT.value = this._lightT; }
     if (this.parkedMatHD) { // follow Props' parked glint / idle flash uniforms
       const src = this.props && this.props.parkedMat && this.props.parkedMat.userData.pu;
@@ -742,6 +747,7 @@ export class Traffic {
         const sp = src[o + 6], yr = src[o + 7], d = sp * ext, ym = yaw + yr * ext * 0.5;
         x -= Math.sin(ym) * d; z -= Math.cos(ym) * d; y += Math.tan(pitch) * d; yaw += yr * ext;
       }
+      if (src[o + 8] & 4 && this._lightT - this.born[i] > GROW) this.born[i] = this._lightT;
       const q = i * 6;
       P[q] = x; P[q + 1] = y; P[q + 2] = z; P[q + 3] = yaw; P[q + 4] = pitch; P[q + 5] = src[o + 5];
       act[i] = 1;
@@ -770,9 +776,9 @@ export class Traffic {
         const cnt = TN[ti * 3 + g];
         for (let j = 0; j < cnt; j++) {
           const i = idx[g * stride + j], q = i * 6, v = V[i];
-          const yaw = P[q + 3], pitch = P[q + 4];
-          const ca = Math.cos(pitch), sa = Math.sin(pitch), cy = Math.cos(yaw), sy = Math.sin(yaw), e = k * 16;
-          E[e] = cy; E[e + 1] = 0; E[e + 2] = -sy; E[e + 3] = 0;
+          const yaw = P[q + 3], pitch = P[q + 4], gs = Math.min(1, (this._lightT - this.born[i]) / GROW);
+          const ca = Math.cos(pitch) * gs, sa = Math.sin(pitch) * gs, cy = Math.cos(yaw), sy = Math.sin(yaw), e = k * 16;
+          E[e] = cy * gs; E[e + 1] = 0; E[e + 2] = -sy * gs; E[e + 3] = 0;
           E[e + 4] = sy * sa; E[e + 5] = ca; E[e + 6] = cy * sa; E[e + 7] = 0;
           E[e + 8] = ca * sy; E[e + 9] = -sa; E[e + 10] = ca * cy; E[e + 11] = 0;
           E[e + 12] = P[q]; E[e + 13] = P[q + 1]; E[e + 14] = P[q + 2]; E[e + 15] = 1;
