@@ -9,7 +9,8 @@ Rebuilds everything from nothing (about three minutes; the bake and the vine ren
     wall-face_diff.jpg (2048 x 1024), _nor.jpg, _arm.jpg (1024 x 512)   the ribbed face, ONE tile 6 m along x 3 m
                                up, repeats both ways
     wall-trim_diff.jpg, _nor.jpg, _arm.jpg      1024 x 1024: a strip or a tile per trim piece (barrier, coping,
-                               pilaster, parapet, cap, drain apron, zinc, cast iron, bronze paint)
+                               pilaster, parapet, cap, drain apron, zinc, cast iron, bronze paint, a street deck's
+                               fascia, the flat concrete of what stands in a deck's shade)
     wall-paving_diff.jpg, _nor.jpg, _arm.jpg    the slope paving, one tile 3 x 3 m, repeats both ways
     wall-cards.webp            1024 x 1024 RGBA: the three vine cards, and the blended marks (streaks, a rust weep,
                                three patches, road spray, the fence's tension wire)

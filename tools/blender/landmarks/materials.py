@@ -21,7 +21,7 @@ colour, so every material on one tile is ONE glTF material and one draw call a l
   cushion    inflated foil cushions in a steel grid (the stadium's roof)
   ribbed     concrete cast in upright ribs (the hotel's podium)
   slabs      floor slabs that wrap round a building as bands: a pale concrete edge with a lip, the dark band of
-             glass and shadow under it with a few window frames (the round twin towers of Chicago)
+             glass and shadow under it with a few window frames (Miami's bayfront slabs)
   decks      a round tower's floors, one balcony bay a column and one floor a row: two columns of flats (the slab
              edge, a railing of pickets before dark glass, a pier on the bay line) and two of an open garage (the
              slab edge, the dark deck behind it, the backs of parked cars). A face keeps to one column
@@ -70,15 +70,11 @@ MATS = {
     'Etfe':           dict(tile='cushion', tu=14.0, tv=14.0, color=(0.84, 0.86, 0.88)),
     # Chicago (chicago.py). The bundled tower: black aluminium and bronze glass, 1.5 m panes, 4.1 m floors
     'GlassBlack':     dict(tile='curtain', tu=3.05, tv=8.2, color=(0.20, 0.18, 0.16)),
-    'Louver':         dict(color=(0.05, 0.05, 0.05), cell=(1, 0), tu=4.0, tv=4.0),     # its plant floors' louvres
     'SteelBlack':     dict(color=(0.07, 0.07, 0.075), cell=(0, 1), tu=4.0, tv=4.0),    # its mullion fins
     'SteelWhite':     dict(color=(0.70, 0.70, 0.70), cell=(0, 1), tu=4.0, tv=4.0),     # masts
     # the setback tower by the river: pale blue-grey glass, 1.5 m panes, 3.2 m floors, stainless steel fins
     'GlassSilver':    dict(tile='curtain', tu=3.0, tv=6.4, color=(0.58, 0.66, 0.72)),
     'SteelBright':    dict(color=(0.66, 0.67, 0.68), cell=(0, 1), tu=4.0, tv=4.0),
-    # the round twins: concrete balcony slabs, 2.74 m floors (the garage under them 2.9 m)
-    'SlabFlats':      dict(tile='slabs', tu=7.0, tv=5.48, color=(0.80, 0.78, 0.73)),
-    'SlabGarage':     dict(tile='slabs', tu=7.0, tv=5.80, color=(0.68, 0.66, 0.62)),
     'Concrete2':      dict(color=(0.72, 0.70, 0.65), cell=(1, 0), tu=4.0, tv=4.0),
     # the deco exchange: grey limestone in piers, 3 m bays and 3.9 m floors; a weathered metal pyramid
     'LimestoneDeco':  dict(tile='piers', tu=6.0, tv=7.8, color=(0.60, 0.57, 0.50)),
@@ -92,7 +88,34 @@ MATS = {
     # the diamond-topped tower: pale granite piers, 3 m bays and 3.9 m floors; its sloped top in glass
     'GranitePale':    dict(tile='piers', tu=6.0, tv=7.8, color=(0.62, 0.62, 0.64)),
     'GranitePaleTrim': dict(color=(0.62, 0.62, 0.64), cell=(1, 0), tu=4.0, tv=4.0),
-    'GlassDiamond':   dict(tile='curtain', tu=3.0, tv=6.0, color=(0.52, 0.58, 0.64)),
+    # New York (newyork.py): pale and blue-grey office glass, 3 m panes and 4.2 m floors; the deco slab's limestone
+    # piers, 1.5 m bays; steel; and the lit materials (cell (1, 1) of the plain tile glows where a city has the
+    # night layer: crown lights, beacons, screens, their colour the tint)
+    'GlassPale':      dict(tile='curtain', tu=3.0, tv=8.4, color=(0.60, 0.66, 0.70)),
+    'GlassCrystal':   dict(tile='curtain', tu=3.0, tv=8.2, color=(0.52, 0.60, 0.64)),
+    'GlassBlueGrey':  dict(tile='curtain', tu=3.0, tv=8.0, color=(0.36, 0.43, 0.52)),
+    'GlassRodScreen': dict(tile='curtain', tu=3.0, tv=8.4, color=(0.80, 0.79, 0.74)),
+    'LimestoneSlab':  dict(tile='piers', tu=3.2, tv=7.6, color=(0.70, 0.66, 0.58)),
+    'SteelGrey':      dict(color=(0.55, 0.56, 0.58), cell=(0, 1), tu=4.0, tv=4.0),
+    'GlowWarm':       dict(color=(1.00, 0.86, 0.62), cell=(1, 1), tu=4.0, tv=4.0),
+    'GlowWhite':      dict(color=(0.92, 0.95, 1.00), cell=(1, 1), tu=4.0, tv=4.0),
+    'GlowRed':        dict(color=(1.00, 0.08, 0.05), cell=(1, 1), tu=4.0, tv=4.0),
+    'ScreenA':        dict(color=(0.95, 0.30, 0.20), cell=(1, 1), tu=4.0, tv=4.0),
+    'ScreenB':        dict(color=(0.20, 0.45, 0.95), cell=(1, 1), tu=4.0, tv=4.0),
+    'ScreenC':        dict(color=(0.95, 0.80, 0.25), cell=(1, 1), tu=4.0, tv=4.0),
+    'ScreenD':        dict(color=(0.85, 0.85, 0.90), cell=(1, 1), tu=4.0, tv=4.0),
+    # Miami (miami.py): balcony slabs on white and sand condo towers, 3 m floors; aqua glass; stucco with punched
+    # windows; red tile; deco trim and neon (lit, as above)
+    'SlabWhite':      dict(tile='slabs', tu=7.0, tv=6.0, color=(0.86, 0.85, 0.82)),
+    'SlabSand':       dict(tile='slabs', tu=7.0, tv=6.0, color=(0.84, 0.76, 0.64)),
+    'GlassAqua':      dict(tile='curtain', tu=3.0, tv=6.2, color=(0.42, 0.60, 0.64)),
+    'StuccoCream':    dict(tile='punched', tu=6.0, tv=8.0, color=(0.86, 0.80, 0.66)),
+    'StuccoWhite':    dict(tile='punched', tu=7.0, tv=6.4, color=(0.90, 0.89, 0.85)),
+    'StuccoTrim':     dict(color=(0.88, 0.84, 0.72), cell=(1, 0), tu=4.0, tv=4.0),
+    'TileRed':        dict(color=(0.52, 0.22, 0.13), cell=(0, 0), tu=4.0, tv=4.0),
+    'DecoBlue':       dict(color=(0.30, 0.55, 0.78), cell=(1, 0), tu=4.0, tv=4.0),
+    'NeonBlue':       dict(color=(0.20, 0.55, 1.00), cell=(1, 1), tu=4.0, tv=4.0),
+    'NeonPink':       dict(color=(1.00, 0.25, 0.60), cell=(1, 1), tu=4.0, tv=4.0),
     # Chicago's detail pass. On the ribbed tile (twelve ribs a tile across, a joint every half tile up): louvres
     # (slats 0.35 m apart; the bundled tower lays the tile on its side with its own uvs, chicago.py louvres), the
     # setback tower's plant screens (blades 0.5 m apart), standing seams 1.2 m apart, balusters 0.3 m apart under a
@@ -502,3 +525,53 @@ def gltf_material(t, tex_index):
                                           metallicRoughnessTexture={'index': tex_index(t, 'arm')}),
                 normalTexture={'index': tex_index(t, 'nor'), 'scale': TILES[t].get('nscale', 1.0)},
                 occlusionTexture={'index': tex_index(t, 'arm')})
+
+
+# ---------------------------------------------------------------- the night layer (newyork.py, miami.py)
+# A city whose module sets LIT gets, beside each tile it uses that has windows, tile_<name>_lit.png (128 px, no colour
+# space): R where the texel is window glass, G a number per window (cell) that the game adds to a hash of the tile
+# repeat, so the on / off pattern does not repeat with the tile, B the light: < 0.5 warm, 0.5..0.9 cool, 1 always on
+# (cell (1, 1) of the plain tile: crown lights, beacons, screens, which glow in their vertex colour). The game's
+# emissive term (samples/shared/city-landmarks.js lightLandmarks) follows the generated buildings' night factor.
+def _lit_windows(c, glass, seed):
+    c.col[..., 0] = np.clip(glass, 0, 1)
+    c.col[..., 1] = c.per_cell(seed)
+    c.col[..., 2] = np.where(c.per_cell(seed + 1) < 0.72, 0.25, 0.7)
+
+
+LIT = {
+    'piers':   lambda c: _lit_windows(c, c.span(c.fx, PIER / 2 + 0.03, 1 - PIER / 2 - 0.03, c.px) * c.span(c.fy, 0.31, 0.96, c.py), 101),
+    'punched': lambda c: _lit_windows(c, c.rect(0.20, 0.80, 0.34, 0.92), 102),
+    'curtain': lambda c: _lit_windows(c, c.rect(0.04, 0.96, 0.21, 0.97), 103),
+    'slabs':   lambda c: _lit_windows(c, c.rect(-1, 2, 0.06, 0.60), 104),
+    'mirror':  lambda c: _lit_windows(c, c.rect(0.04, 0.96, 0.13, 0.97), 105),
+    'plain':   lambda c: c.col.__setitem__(Ellipsis, np.where(((c.ix == 1) & (c.iy == 1))[..., None], 1.0, 0.0) * np.array((1, 0, 1), np.float32)),
+}
+
+
+def lit_file(name):
+    return f'tile_{name}_lit.png'
+
+
+def paint_lit(out_dir, used):
+    """The night masks of the used tiles that have windows (LIT); returns {tile: path}."""
+    import bpy
+    out = {}
+    for name in used:
+        if name not in LIT:
+            continue
+        t = TILES[name]
+        c = Canvas(128 if name != 'plain' else t['size'], *t['cells'])
+        c.col[:] = 0.0
+        LIT[name](c)
+        out[name] = os.path.join(out_dir, lit_file(name))
+        n = c.n
+        img = bpy.data.images.new('lit', n, n, alpha=False)
+        img.colorspace_settings.name = 'Non-Color'
+        rgba = np.ones((n, n, 4), np.float32)
+        rgba[..., :3] = np.clip(c.col[::-1], 0, 1)
+        img.pixels.foreach_set(rgba.ravel())
+        img.filepath_raw, img.file_format = out[name], 'PNG'
+        img.save()
+        bpy.data.images.remove(img)
+    return out

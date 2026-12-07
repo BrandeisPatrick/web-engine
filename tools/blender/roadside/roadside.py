@@ -97,7 +97,7 @@ def export(objects, path):
     bpy.ops.export_scene.gltf(
         filepath=path, export_format='GLB', use_selection=True, export_apply=True, export_yup=True,
         export_extras=True, export_cameras=False, export_lights=False, export_tangents=False,
-        export_normals=True, export_materials='EXPORT', export_image_format='NONE')
+        export_normals=True, export_materials='EXPORT', export_image_format='NONE', export_vertex_color='ACTIVE')
 
 
 # ---------------------------------------------------------------- reading a glb

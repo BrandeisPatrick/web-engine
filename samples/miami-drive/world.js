@@ -247,7 +247,7 @@ export function miamiPlugin(o = {}) {
       let nameI = 0;
       const pick = (seed) => NEON_COLORS[seed % NEON_COLORS.length];
       for (const b of data.buildings) {
-        if (!b.p || b.p.length < 3 || b.h > 40 || b.h < 6) continue;
+        if (!b.p || b.p.length < 3 || b.h > 40 || b.h < 6 || (b._lm && !b._lm.startsWith('miami-'))) continue; // not on a hand-built landmark
         const [cx, cz] = centroidOf(b.p);
         const dO = ocean.length ? distToPolylines(cx, cz, ocean).d : Infinity;
         const dS = strip.length ? distToPolylines(cx, cz, strip).d : Infinity;
