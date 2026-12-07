@@ -1047,7 +1047,7 @@ Measurements: [design notes, "From Streaming"](docs/DESIGN-NOTES.md#from-streami
   wheels roll with the car's speed and its front wheels steer with its yaw rate (the HD geometry's `aWheel`: hub and
   part per vertex; the ring's per-instance `aBrakeW`: brake, roll angle, steer). Every moving car in view within
   80 m and every parked car within 50 m has a soft contact shadow under it (one instanced draw). The city demos'
-  desktop tier: HD up to 6 cars / 200,000 triangles within 36 m, mid up to 16 / 150,000 within 75 m; phones mid only.
+  desktop tier: HD up to 8 cars / 320,000 triangles within 40 m, mid up to 24 / 230,000 within 90 m; phones mid only.
 
 ## Engineering conventions
 

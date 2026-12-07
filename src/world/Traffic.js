@@ -783,7 +783,7 @@ export class Traffic {
   /** One instanced soft quad per car under its body: darker toward the middle, faded out by 80 m (no fog: it only darkens). */
   _buildContact() {
     const mat = new THREE.ShaderMaterial({
-      uniforms: { uK: { value: 0.55 }, uFar: { value: SHADOW_R } },
+      uniforms: { uK: { value: 0.7 }, uFar: { value: SHADOW_R } },
       vertexShader: `uniform float uFar; varying vec2 vU; varying float vF;
         void main() { vU = uv; vec4 mv = modelViewMatrix * instanceMatrix * vec4( position, 1.0 );
           vF = 1.0 - smoothstep( uFar * 0.7, uFar, -mv.z ); gl_Position = projectionMatrix * mv; }`,
@@ -803,7 +803,7 @@ export class Traffic {
   /** Contact shadows of the moving cars in view within SHADOW_R and the parked cars Props or a ring draws within SHADOW_PARKED_R. */
   _updateContact(view) {
     const M = this.contact, E = M.instanceMatrix.array, V = this.sim.vehicles, P = this.pp, A = this.act, cam = this._cam, FP = this._fp;
-    M.material.uniforms.uK.value = 0.55 + 0.2 * this.material.userData.u.uDark.value;
+    M.material.uniforms.uK.value = 0.7 + 0.2 * this.material.userData.u.uDark.value;
     let n = 0;
     const R2 = SHADOW_R * SHADOW_R;
     for (let i = 0; i < V.length && n < SHADOW_MAX; i++) {

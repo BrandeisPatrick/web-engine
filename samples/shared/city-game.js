@@ -102,7 +102,7 @@ export function driveSound(game) {
   };
 }
 
-const FREEWAY_CARS = { 'atlanta-drive': 40 };
+const FREEWAY_CARS = { 'atlanta-drive': 50 };
 
 /** Start a city demo (module top level). Returns the game object, filled in as the page boots. */
 export function startCity(city) {
