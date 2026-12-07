@@ -1226,6 +1226,14 @@
   "skinned": 0,
   "points": 0
  },
+ "roadside-kit": {
+  "triangles": 2950,
+  "meshes": 8,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
  "vehicle-model-coupe": {
   "triangles": 51974,
   "meshes": 12,

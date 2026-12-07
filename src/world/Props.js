@@ -25,6 +25,7 @@
 //   trees                           buildTreeMeshes options (Vegetation.js: rules, mix, species, leaves, hero)
 //   lights                          { clustered: ClusteredLights, clusteredRange = 220, clusteredFade = 30 } lamp lights
 //                                   in a cluster list (NearestLights mode 'clustered'); default: the 8-PointLight pool
+//   skipLamps(st)                   true: no lamp poles on that road (MapWorld: the freeways, lit by Roadside.js)
 import * as THREE from 'three';
 import { RBIT, samplePolyline } from './RoadNetwork.js';
 import { pointInPoly, ringBounds, signedArea, mulberry32, hashStr, clamp } from './geom.js';
@@ -103,7 +104,7 @@ class FurnitureSet {
 const roadRule = (v, dflt) => (typeof v === 'function' ? v : v instanceof RegExp ? (name) => v.test(name) : () => dflt);
 
 export class Props {
-  constructor({ net, raster, colliders, data, isLand, groundAt, seed = 7, streets = null, signStyle = null, trees = null, lights = null }) {
+  constructor({ net, raster, colliders, data, isLand, groundAt, seed = 7, streets = null, signStyle = null, trees = null, lights = null, skipLamps = null }) {
     this.net = net; this.raster = raster; this.colliders = colliders; this.data = data; this.isLand = isLand;
     this.gy = groundAt || (() => 0);
     this.seed = seed;
@@ -115,6 +116,7 @@ export class Props {
     };
     this.signStyle = signStyle; this.treeOpts = trees || {};
     this.lightOpts = lights && lights.clustered ? lights : null;
+    this.skipLamps = skipLamps || (() => false);
     this.rnd = mulberry32(seed);
     this.group = new THREE.Group();
     this.group.name = 'props';
@@ -160,7 +162,7 @@ export class Props {
     const P = [];
     for (const R of this.net.list) {
       const st = R.st;
-      if (R.filler || st.minor) continue;
+      if (R.filler || st.minor || this.skipLamps(st)) continue;
       const name = R.name || '';
       const style = R.bridge ? 'cobra' : this.streets.lampStyle(name, R)
         || (/^(primary|secondary|tertiary|trunk|motorway)$/.test(st.base) ? 'cobra' : 'cobraRes');

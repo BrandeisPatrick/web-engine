@@ -1481,6 +1481,14 @@ export class RoadNetwork {
     }
     return out;
   }
+
+  /** Read only: how far road R's deck stands above the ground under it at arc s (0 on the ground; Roadside.js). */
+  deckClearance(R, s) {
+    if (!R.bridge || !R.hs || !R.hg) return 0;
+    const S = R.ds; let i = 0; while (i < S.length - 2 && S[i + 1] < s) i++;
+    const t = clamp((s - S[i]) / (S[i + 1] - S[i] || 1), 0, 1);
+    return (R.hs[i] - R.hg[i]) * (1 - t) + (R.hs[i + 1] - R.hg[i + 1]) * t;
+  }
 }
 
 /** Sidewalk cut override key (junction arc position + side). */
