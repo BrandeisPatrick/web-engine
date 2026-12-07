@@ -144,6 +144,24 @@ def wall_face(m, e, poly, mat):
 LUMP = {'near': 1.0, 'mid': 3.0, 'far': 6.0}
 
 
+def spans(L, of, step):
+    """An edge L long cut where of(s) changes along it: [(s0, s1, of there)]. Sampled every `step`; a change between
+    two samples is found to 2 cm."""
+    n = max(2, math.ceil(L / step))
+    S = [(k + 0.5) * L / n for k in range(n)]
+    V = [of(s) for s in S]
+    out, s0 = [], 0.0
+    for k in range(n - 1):
+        if V[k] != V[k + 1]:
+            lo, hi = S[k], S[k + 1]
+            while hi - lo > 0.02:
+                c = (lo + hi) / 2
+                lo, hi = (c, hi) if of(c) == V[k] else (lo, c)
+            out.append((s0, (lo + hi) / 2, V[k]))
+            s0 = (lo + hi) / 2
+    return out + [(s0, L, V[-1])]
+
+
 def shown(P, i, e):
     """The runs of edge e of part P[i] (edges) that no other part at least as high holds: where one does, the wall
     is left to it."""
@@ -156,53 +174,60 @@ def shown(P, i, e):
         return any(j != i and r['lo'] <= q['lo'] + 0.1 and inside(pin, r['ring'])
                    and (r['top'](p) > hi + 0.05 or (abs(r['top'](p) - hi) <= 0.05 and j < i)) for j, r in enumerate(P))
 
-    n = max(2, math.ceil(L / 2.0))
-    S = [(k + 0.5) * L / n for k in range(n)]
-    H = [held(s) for s in S]
-    cuts = [0.0]
-    for k in range(n - 1):                             # where it changes between two samples: to 2 cm
-        if H[k] != H[k + 1]:
-            lo, hi = S[k], S[k + 1]
-            while hi - lo > 0.02:
-                c = (lo + hi) / 2
-                lo, hi = (c, hi) if held(c) == H[k] else (lo, c)
-            cuts.append((lo + hi) / 2)
-    cuts.append(L)
-    if len(cuts) == 2:
-        return [] if H[0] else [e]
-    runs = [(cuts[k], cuts[k + 1]) for k in range(len(cuts) - 1) if (k % 2 == 1) == H[0] and cuts[k + 1] - cuts[k] > 0.3]
-    return [(pt(s0), pt(s1), s1 - s0, pt((s0 + s1) / 2), o) for s0, s1 in runs]
+    S = spans(L, held, 2.0)
+    if len(S) == 1:
+        return [] if S[0][2] else [e]
+    return [(pt(s0), pt(s1), s1 - s0, pt((s0 + s1) / 2), o) for s0, s1, h in S if not h and s1 - s0 > 0.3]
+
+
+def footing(P, i, e, base):
+    """Where the wall over edge e of part P[i] starts: [(s0, s1, foot at s0, foot at s1)], on the top of the highest
+    part that stands just outside it there (a leaning top: a leaning foot), at `base` where none does."""
+    a, b, L, mid, o = e
+    pt = lambda s: (a[0] + (b[0] - a[0]) * s / L, a[1] + (b[1] - a[1]) * s / L)
+
+    def under(s):
+        p = pt(s)
+        out = (p[0] + o[0] * 0.3, p[1] + o[1] * 0.3)
+        return max(((r['top'](p), j) for j, r in enumerate(P) if j != i and r['lo'] <= max(0.0, base) + 0.1 and inside(out, r['ring'])),
+                   default=(base, -1))[1]
+
+    y = lambda j, s: max(base, P[j]['top'](pt(s))) if j >= 0 else base
+    return [(s0, s1, y(j, s0), y(j, s1)) for s0, s1, j in spans(L, under, 0.5)]
 
 
 def walls(m, P, mat_of, lod):
     """The walls and tops of the parts P side by side, as shapes.massing lays them (the run of an edge a part at
-    least as high holds is left to it; a wall's foot starts on what stands outside it), cut level into bands:
+    least as high holds is left to it; a wall's foot is on what stands outside it: footing), cut level into bands:
     mat_of(part, edge, y0, top at a, top at b) -> [(y_end, material)] from the bottom up (bands), the edge None for
-    the part's top. A sloped top (the map's leaning faces) is cut into the same bands; a flat one is roof; a wall
-    narrower than LUMP is all in the material of its tallest band, and a part thinner than the level's TOL is left
-    out. Returns the wall pieces that show: (part, edge, y0, top at a, top at b)."""
+    the part's top; y0 is the wall's foot, the lowest of it at three points along the edge. A sloped top (the map's
+    leaning faces) is cut into the same bands; a flat one is roof; a wall narrower than LUMP is all in the material
+    of its tallest band, and a part thinner than the level's TOL is left out. Returns the wall pieces that show:
+    (part, edge, y0, top at a, top at b)."""
     P = [q for q in P if abs(area(q['ring'])) / max(e[2] for e in edges(q['ring'])) >= TOL[lod]]
     out = []
     for i, q in enumerate(P):
         for e in (r for e in edges(q['ring']) for r in shown(P, i, e)):
             a, b, L, mid, o = e
-            y0 = q['lo'] if q['lo'] > 0 else SKIRT
-            low = 1e9
-            for f in (1 / 6, 1 / 2, 5 / 6):
-                p = (a[0] + (b[0] - a[0]) * f + o[0] * 0.3, a[1] + (b[1] - a[1]) * f + o[1] * 0.3)
-                low = min(low, max((r['top'](p) for j, r in enumerate(P)
-                                    if j != i and r['lo'] <= max(0.0, y0) + 0.1 and inside(p, r['ring'])), default=y0))
-            y0 = max(y0, low)
-            ta, tb = max(q['top'](a), y0), max(q['top'](b), y0)
-            if max(ta, tb) < y0 + 0.05:
-                continue
+            F = footing(P, i, e, q['lo'] if q['lo'] > 0 else SKIRT)
+            foot = lambda s: next(f0 + (f1 - f0) * (s - s0) / (s1 - s0) for s0, s1, f0, f1 in F if s <= s1)
+            top = lambda s, ta=q['top'](a), tb=q['top'](b): ta + (tb - ta) * s / L
+            y0 = min(foot(L * f) for f in (1 / 6, 1 / 2, 5 / 6))
+            ta, tb = max(top(0.0), y0), max(top(L), y0)
             B = mat_of(q, e, y0, ta, tb)
             if L < LUMP[lod]:
                 ys = [y0] + [min(max(y, y0), max(ta, tb)) for y, _ in B]
                 B = [(1e9, B[max((k for k in range(len(B)) if B[k][1]), key=lambda k: ys[k + 1] - ys[k])][1])]
-            else:
+            elif max(ta, tb) >= y0 + 0.05:
                 out.append((q, e, y0, ta, tb))
-            cut(m, [(0.0, y0), (L, y0), (L, tb), (0.0, ta)], B, lambda piece, mt: wall_face(m, e, piece, mt))
+            for s0, s1, f0, f1 in F:                  # the wall over each stretch of its foot, where the top is above it
+                h0, h1 = top(s0) - f0, top(s1) - f1
+                if max(h0, h1) < 0.05:
+                    continue
+                if min(h0, h1) < 0:
+                    c = s0 + (s1 - s0) * h0 / (h0 - h1)
+                    s0, f0, s1, f1 = (c, foot(c), s1, f1) if h0 < 0 else (s0, f0, c, foot(c))
+                cut(m, [(s0, f0), (s1, f1), (s1, top(s1)), (s0, top(s0))], B, lambda piece, mt: wall_face(m, e, piece, mt))
         if q['r'] == 'skillion':
             cut(m, [(p[0], q['top'](p), p[1]) for p in q['ring']], mat_of(q, None, q['lo'], q['h'], q['h']), lambda piece, mt: up_poly(m, piece, mt))
         else:
@@ -266,7 +291,7 @@ def canopy(m, e, s0, s1, y, out, lod):
     """A canopy over a door: a steel slab `out` metres proud of edge e from s0 to s1, its underside lit; near, hung
     on two rods from the wall."""
     post(m, e, s0, s1, y, y + 0.4, 0.0, out, 'SteelGrey', top=True)
-    with m.shaded(0.3):
+    with m.shaded(0.22):
         m.poly([at(e, s0, 0.0, y), at(e, s1, 0.0, y), at(e, s1, out, y), at(e, s0, out, y)], 'GlowWarm')
     if lod == 'near':
         for s in (s0 + 0.5, s1 - 0.5):
@@ -283,7 +308,7 @@ def run(e, ta, tb, y):
     return (s, e[2]) if tb > ta else (0.0, s)
 
 
-def foot(m, e, sa, sb, y1, lod, frame, door, pitch=9.0, depth=1.5, light=0.22):
+def foot(m, e, sa, sb, y1, lod, frame, door, pitch=9.0, depth=1.5, light=0.14):
     """The lit front of the wall over edge e from sa to sb, from the pavement to y1, where walls left its band open:
     the lobby's glass lit from inside, dimmer towards the floor; posts on the line every `pitch` under a lintel; the
     edge of a floor across them under SHOP, so the game's shop fronts stand in a storey of their own. Near, the
@@ -295,9 +320,9 @@ def foot(m, e, sa, sb, y1, lod, frame, door, pitch=9.0, depth=1.5, light=0.22):
     n, w = max(1, round(L / pitch)), min(1.0, L / 4)
     c = sa + (n // 2 + 0.5) * L / n                  # the middle bay
     for s0, s1, y0 in ((sa, c - 2.6, SKIRT), (c - 2.6, c + 2.6, yf), (c + 2.6, sb, SKIRT)) if door else ((sa, sb, SKIRT),):
-        glow(m, e, s0, s1, y0, yl, -d, 'GlowWarm', light * (0.45 + 0.55 * (y0 - SKIRT) / (yl - SKIRT)), light)
+        glow(m, e, s0, s1, y0, yl, -d, 'GlowWarm', light * (0.35 + 0.65 * (y0 - SKIRT) / (yl - SKIRT)), light)
     if door:
-        glow(m, e, c - 2.6, c + 2.6, SKIRT, yf, -d, 'GlowWarm', 0.4)
+        glow(m, e, c - 2.6, c + 2.6, SKIRT, yf, -d, 'GlowWarm', 0.3)
         canopy(m, e, c - 3.6, c + 3.6, yf, 2.8, lod)
     panel(m, e, sa, sb, yl, y1, 0.0, frame, sides=False)
     panel(m, e, sa, sb, yf, SHOP, 0.03, frame, sides=False)
@@ -309,7 +334,7 @@ def foot(m, e, sa, sb, y1, lod, frame, door, pitch=9.0, depth=1.5, light=0.22):
             panel(m, e, s, s + w, SKIRT, yl, 0.0, frame, sides=False)
     if near:
         for y in (yf, yl):
-            with m.shaded(0.12):
+            with m.shaded(0.08):
                 m.poly([at(e, sa, -d, y), at(e, sb, -d, y), at(e, sb, 0.0, y), at(e, sa, 0.0, y)], 'GlowWarm')
         k = max(2, round(L / 2.4))
         for s in [sa + i * L / k for i in range(1, k)] + ([c - 0.87, c + 0.87] if door else []):
@@ -330,7 +355,7 @@ def front(lod, e, y0, top, y1, frame):
         return []
     s0, s1 = run(e, *top, y1)
     if e[2] < 5 and s1 - s0 == e[2]:
-        return [(0.8, frame), (SHOP - 0.5, ('GlowWarm', 0.1)), (SHOP, frame), (y1 - 1.2, ('GlowWarm', 0.16)), (y1, frame)]
+        return [(0.8, frame), (SHOP - 0.5, ('GlowWarm', 0.06)), (SHOP, frame), (y1 - 1.2, ('GlowWarm', 0.11)), (y1, frame)]
     return [(y1, None)] if s1 - s0 >= 5 else []
 
 
@@ -408,8 +433,8 @@ def tower_tapered_spire(lod):
             body = [(H - 1.2, G), (1e9, 'SteelGrey')]
         elif H < 397:                                 # a volume: two bands of plant, a lit rim where it stops
             body = plant + [(H - 5.0, G), (H - 1.0, lit(0.45)), (1e9, 'SteelGrey')]
-        elif lod == 'far':                            # the crown: its light as one band
-            body = [(362.0, G), (1e9, lit(0.12))]
+        elif lod == 'far':                            # the crown: one line of its light and the lit rim
+            body = [(376.0, G), (379.0, lit(0.4)), (393.0, G), (1e9, lit(0.6))]
         else:                                         # the crown: a lantern, five lines of light that brighten upwards
             body = plant + [x for k in range(5) for x in ((362.0 + 7 * k, G), (364.0 + 7 * k, lit(0.25 + 0.08 * k)))] + [(396.0, G), (1e9, lit(0.7))]
         return bands(lod, H, *front(lod, e, y0, top, LOBBY, 'SteelGrey'), *body)
@@ -485,7 +510,7 @@ def lattice(m, c, lod, tip):
     """The mast: a square steel lattice in three sections that narrow, its legs lit; near, the platforms, cross
     braces and red lamps; mid, the legs alone, wider; the far level one dim shaft of its width."""
     if lod == 'far':
-        with m.shaded(0.08):
+        with m.shaded(0.14):
             m.lathe([(4.2, 252.0), (2.2, 320.0), (1.0, 342.0), (0.0, tip)], c, 4, 'GlowWhite', a0=math.pi / 4, smooth=False)
         return
     corner = lambda r, y, k: (c[0] + r * (1, 1, -1, -1)[k % 4], y, c[1] + r * (-1, 1, 1, -1)[k % 4])
@@ -547,7 +572,7 @@ def tower_lattice_mast(lod):
         m.cylinder(c, r - 0.3, drum['lo'], drum['h'], segs, 'SteelBlack', top='Roof')
     else:
         m.lathe([(r, drum['h']), (0.0, drum['h'])], c, segs, 'Roof', close_top=False)
-    rows = (('ScreenB', 0.1), ('ScreenB', 0.16), ('ScreenE', 0.3), ('ScreenB', 0.2), ('ScreenD', 0.24), ('ScreenB', 0.28))[::2 if lod == 'far' else 1]
+    rows = (('ScreenB', 0.05), ('ScreenB', 0.07), ('ScreenE', 0.15), ('ScreenB', 0.09), ('ScreenD', 0.11), ('ScreenB', 0.13))[::2 if lod == 'far' else 1]
     h = (drum['h'] - drum['lo']) / len(rows)
     for i, (hue, k) in enumerate(rows):
         with m.shaded(k):
@@ -619,6 +644,8 @@ def rod_wall(m, e, y0, y1, lod):
     uv = lambda s, y: (y / tu, s / tv)
     quad = lambda ya, yb: m.face([at(e, 0.0, out, ya), at(e, L, out, ya), at(e, L, out, yb), at(e, 0.0, out, yb)], 'GlassRodScreen',
                                  [uv(0.0, ya), uv(L, ya), uv(L, yb), uv(0.0, yb)])
+    with m.shaded(0.5):                               # its back: seen over the roof and round a corner
+        m.poly([at(e, L, out, y0), at(e, 0.0, out, y0), at(e, 0.0, out, y1), at(e, L, out, y1)], 'SteelGrey')
     if lod == 'far':
         quad(y0, y1)
         return
