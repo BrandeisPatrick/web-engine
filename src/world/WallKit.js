@@ -11,8 +11,8 @@
 // within 10 m of the edge, the chain-link fence elsewhere, nothing across a street's deck; weep drains with rust,
 // streaks under the coping's joints, the grime band on the barrier, patches, vines over the top here and there, a
 // light every 35 m or so where the wall stands 5 m or more. Every choice is seeded from its position.
-// The other concrete over the cutting (Cutting.js net.cutConcrete: decks' faces and undersides, piers) takes the face
-// tile's plain band, so it matches.
+// The other concrete over the cutting (Cutting.js net.cutConcrete: decks' faces and undersides, piers; wallSite adds
+// the undersides of raised buildings and the slabs of street decks at ground height) takes the face tile's plain band.
 //
 // Drawing: two BatchedMeshes (draw calls). The opaque one (the face tile and the trim sheet in one material, chosen per
 // vertex: aKit 0 trim, 1 face, 2 plain band, 3 lamp lens) casts shadows, from the face and the near level only; the cards one (stains, grime, patches, vines
