@@ -262,6 +262,8 @@ A bridge is a road that passes over something. That is the whole definition, and
   drives on under the centre line, in a cutting its floor; metre by metre, over 5 m) is steeper than 8 % or any road than 12 % (`BRIDGE.hardGrade`; printed, not judged, for the other cities). It
   prints the decks steeper than 6 %.
 - A city that needs an exception states it in its own settings folder, with the reason.
+- `npm run map:check -- <city>` runs these suites and the other map gates for one city or any `city.json`; the order
+  to extend a map in, with the gate after each step, is [MAP_GUIDE.md](MAP_GUIDE.md).
 
 ## 5. Roadside
 
