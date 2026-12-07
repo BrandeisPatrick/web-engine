@@ -38,19 +38,24 @@ const KEY = { FrontL: 'FL', FrontR: 'FR', RearL: 'RL', RearR: 'RR' };
 const LIVERY = 31;
 const GLASS_MID = { c: [0.016, 0.019, 0.022], rough: 0.04, metal: 0.35, cc: 1 };
 
+let registered = Promise.resolve(); // registrations in call order: the traffic types and livery cells are the same every load
 /**
- * Fetch a model car's three files and register it (see registerVehicleModel).
+ * Fetch a model car's three files and register it (see registerVehicleModel). Fetches run in parallel; the cars are
+ * registered in the order of the calls, not of the downloads (the traffic's type order and with it which car each
+ * vehicle is would otherwise change from load to load).
  * @param {string} type  the car's folder name (e.g. 'saloon')
  * @param {{ base: string, traffic?: { amax?: number, pal?: string } }} o  base: the folder of the car folders, with a
  *   trailing slash; traffic: its record in TRAFFIC_TYPES (share 0; a fleet `mix` brings it in)
  */
-export async function loadVehicleModel(type, { base, traffic } = { base: '' }) {
-  const files = await Promise.all(LEVELS.map(async (l) => {
+export function loadVehicleModel(type, { base, traffic } = { base: '' }) {
+  const files = Promise.all(LEVELS.map(async (l) => {
     const r = await fetch(`${base}${type}/${l}.glb`);
     if (!r.ok) throw new Error(`loadVehicleModel: ${base}${type}/${l}.glb: ${r.status}`);
     return r.arrayBuffer();
   }));
-  return registerVehicleModel(type, { hero: files[0], mid: files[1], far: files[2] }, { traffic });
+  const done = registered.then(() => files).then((f) => registerVehicleModel(type, { hero: f[0], mid: f[1], far: f[2] }, { traffic }));
+  registered = done.catch(() => {});
+  return done;
 }
 
 /**

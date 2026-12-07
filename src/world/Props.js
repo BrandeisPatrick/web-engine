@@ -31,6 +31,7 @@ import { RBIT, samplePolyline } from './RoadNetwork.js';
 import { pointInPoly, ringBounds, signedArea, mulberry32, hashStr, clamp } from './geom.js';
 import { buildTreeMeshes } from './Vegetation.js';
 import { BRIDGE } from './standard.js';
+import { SegmentHash } from '../physics/spatial.js';
 import { NearestLights } from '../render/NearestLights.js';
 import { makeVehicleGeometry, VEHICLE_SPECS, pickVehicleColor, createVehicleMaterial, PartBuilder } from './Vehicles.js';
 import {
@@ -41,6 +42,7 @@ import {
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _e = new THREE.Euler();
 const _q2 = new THREE.Quaternion(), _n = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
+const EL_REACH = 6; // m each side of an elevated railway's track that its steel spans (Props.underDeck)
 
 function setTRS(mesh, i, x, y, z, yaw, sx = 1, sy = 1, sz = 1) {
   _q.setFromAxisAngle(UP, yaw);
@@ -136,6 +138,13 @@ export class Props {
 
   build() {
     this.grid = new PointGrid(8);
+    // an elevated railway (city.json `el`, built by the game): its girders and the cross girders of its bents span the
+    // street under it out to the kerbs, the lowest steel about 4 m up; a band EL_REACH m each side of a track
+    this.elHash = new SegmentHash(16);
+    for (const t of this.data.el || []) for (let i = 0; t.p && i < t.p.length - 1; i++) {
+      const [ax, az] = t.p[i], [bx, bz] = t.p[i + 1];
+      this.elHash.add({ ax, az, bx, bz, ha: this.gy(ax, az) + 4, hb: this.gy(bx, bz) + 4, hw: EL_REACH });
+    }
     this.buildStreetLights();
     this.buildSignals();
     const c0 = this.colliders.boxes ? this.colliders.boxes.length : 0;
@@ -158,10 +167,12 @@ export class Props {
 
   rasterFree(x, z, r, bits) { return !this.raster || !this.raster.any(x, z, r, bits); }
 
-  /** A bridge deck within `pad` m of (x, z) lower than `reach` m over the ground: something that tall would stand in it (standard section 2 rule 7). */
+  /** A bridge deck or an elevated railway within `pad` m of (x, z) lower than `reach` m over the ground: something that tall would stand in it (standard section 2 rule 7). */
   underDeck(x, z, pad, reach) {
     let hit = false;
-    if (this.net && this.net.deckHash) this.net.deckHash.forEachNear(x, z, pad, (s, t) => { if (s.ha + (s.hb - s.ha) * t < this.gy(x, z) + reach) hit = true; });
+    const low = (s, t) => { if (s.ha + (s.hb - s.ha) * t < this.gy(x, z) + reach) hit = true; };
+    if (this.net && this.net.deckHash) this.net.deckHash.forEachNear(x, z, pad, low);
+    if (this.elHash) this.elHash.forEachNear(x, z, pad, low);
     return hit;
   }
 
@@ -249,7 +260,7 @@ export class Props {
         const [x, z, dx, dz] = samplePolyline(R.pts, R.pp, s);
         for (const off of [st.hw + 0.55, st.hw + 1.1, st.hw + 1.8]) {
           const px = x - dz * off * side, pz = z + dx * off * side;
-          if (lampGrid.near(px, pz, 14) || !this.spot(px, pz, 0.5, 1.2, false)) continue;
+          if (lampGrid.near(px, pz, 14) || !this.spot(px, pz, 0.5, 1.2, false) || this.underDeck(px, pz, 1, 8)) continue;
           if (this.raster && this.raster.any(px, pz, 0.4, RBIT.ROAD | RBIT.SERVICE)) continue;
           const y = this.baseY(px, pz);
           this.F.add(style, px, y, pz, yawX(dz * side, -dx * side));
@@ -933,7 +944,7 @@ export class Props {
         if (di < ri + 2.5) { prev = null; continue; }
         const [x, z, dx, dz] = samplePolyline(R.pts, R.pp, s);
         const px = x - dz * side * (st.hw + 0.42), pz = z + dx * side * (st.hw + 0.42);
-        if (!this.spot(px, pz, 0.35, 1.5)) { prev = null; continue; }
+        if (!this.spot(px, pz, 0.35, 1.5) || this.underDeck(px, pz, 1, 11)) { prev = null; continue; }
         const y = this.baseY(px, pz), yaw = yawX(-dz, dx);
         this.F.add(rnd() < 0.12 ? 'utilityPoleTx' : 'utilityPole', px, y, pz, yaw);
         this.grid.add(px, pz); this.collide(px, y, pz, 0.17, 0.17, 11); poles++;

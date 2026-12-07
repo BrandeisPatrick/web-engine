@@ -1,6 +1,16 @@
 # Changelog
 
 ## Unreleased
+- `loadVehicleModel` registers the cars in the order it was called, not in the order their files finished
+  downloading: the traffic's type list (and with it which car each vehicle is) and the livery cells were different from
+  load to load, so New York's `avenue` bench view drew one of several fleets (160 or 161 draw calls) and
+  `npm run perf` failed at random on "the image changed". Fetches still run in parallel.
+- No street tree or lamp pole under Chicago's L: `city.json` `el` (an elevated railway a game builds, one polyline per
+  track) is part of the map contract, shifted with the rest by `prepareMapData`, and `Props.underDeck` keeps tree
+  crowns, lamp poles, feature lamps and utility poles out of a band 6 m each side of its tracks (its girders and the
+  cross girders of its bents out to the kerbs, lowest steel about 4 m up), as it does under road decks. Feature lamps
+  and utility poles now keep out from under road decks too. Parked cars still stand under it. Reshuffles the seeded
+  prop layout.
 - The street bridges over Atlanta's lowered freeway are dressed from the wall kit (they had flat tan boxes for
   barriers, a flat face and one flat grey underside). On the deck: the kit's parapet with its rail, road spray on its
   inner face, the chain-link fence on it, an end post (two pilasters under their caps) where a barrier stops. From the

@@ -41,8 +41,8 @@ export class HUD {
     this.needle = el('i', '', el('span', 'ch-compass', row));
     this.dir = el('span', '', row, 'N');
     this.fps = el('span', 'ui-num', row, '');
-    // the L on the map too (city.json `el`, bake frame), as a railway
-    const data = world.getMinimapData(), off = world.offset, track = (world.data.el || []).map((t) => t.p.map(([x, z]) => [x - off.x, z - off.z]));
+    // the L on the map too (city.json `el`), as a railway
+    const data = world.getMinimapData(), track = world.data.el.map((t) => t.p);
     data.roads = data.roads.concat(track); data.roadClasses = data.roadClasses.concat(track.map(() => 'rail')); data.roadLanes = data.roadLanes.concat(track.map(() => 0));
     this.minimap = cityMinimap({ layer: L, world, data, palette: MAP, corner: touch ? 'tl' : 'bl', size: touch ? 150 : 200 });
     this.speed = new Panel({ parent: L, corner: 'br', className: 'ch-speed' }).add(new Readout({ label: 'SPEED', value: '0', unit: 'km/h' }));
