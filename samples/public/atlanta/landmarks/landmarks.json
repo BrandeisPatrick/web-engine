@@ -84,10 +84,10 @@
    "footprint_radius": 27.0,
    "triangles": {
     "near": 3286,
-    "mid": 620,
+    "mid": 924,
     "far": 146
    },
-   "bytes": 86684
+   "bytes": 93244
   },
   "tower-stepped": {
    "file": "tower-stepped.glb",

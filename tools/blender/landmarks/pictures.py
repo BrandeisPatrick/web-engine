@@ -2,8 +2,10 @@
 
 contact_sheet(levels, stats, out)  contact_sheet.png: each landmark alone at its three levels side by side, a 100 m
                                    scale bar (10 m black and white steps) in front, labels with the triangles
-skyline(levels, out)               skyline.png: from the south of the map at eye height (1.7 m), the six at their
+skyline(levels, out)               skyline.png: at eye height (1.7 m) where the city's PICTURES say, the six at their
                                    origins (near level) and every other baked building as a plain grey block
+lineup(levels, stats, out)         lineup.png: the near levels side by side on one ground, in an orthographic view from
+                                   the south, a 100 m scale bar in front: their heights and widths to one scale
 near_views(levels, stats, out)     near_<name>.png: the near level alone, three pictures side by side: the whole
                                    building from the ground, its top from the air, its foot from the street
 """
@@ -155,7 +157,6 @@ def contact_sheet(levels, stats, out):
     print('wrote', os.path.join(out, 'contact_sheet.png'))
 
 
-FROM = {'capitol': (-0.92, -0.39), 'stadium': (0.64, -0.77)}     # where the camera stands (x east, y north); else SSW
 NEAR = 800
 
 
@@ -174,7 +175,7 @@ def near_views(levels, stats, out):
         ob.hide_render = False
         lo, hi = stats[name]['near']['bbox']['min'], stats[name]['near']['bbox']['max']
         h, r = hi[1], max(abs(v) for v in (lo[0], lo[2], hi[0], hi[2]))
-        fx, fy = FROM.get(name, (-0.45, -0.89))
+        fx, fy = models.PICTURES.get('near_from', {}).get(name, (-0.45, -0.89))
         shots = [
             ((fx * max(0.98 * h, 2.96 * r), fy * max(0.98 * h, 2.96 * r), 1.7), (0, 0, h * 0.47)),                # whole
             ((fx * (r + 0.42 * h), fy * (r + 0.42 * h), h * 0.84), (0, 0, h * (0.86 if h > 150 else 0.6))),       # the top
@@ -204,7 +205,7 @@ def skyline(levels, out):
     for o in bpy.context.scene.objects:
         if o.type in ('MESH', 'FONT'):
             o.hide_render = True
-    hidden = {L['replaces'] for L in models.LANDMARKS.values()}
+    hidden = {n for L in models.LANDMARKS.values() for n in models.names(L['replaces'])}
     city = Mesh()
     for b in models.all_records():
         if b.get('n') in hidden or len(b['p']) < 3:
@@ -223,12 +224,49 @@ def skyline(levels, out):
         lv['near'].hide_render = False
         lv['near'].location = (ox, -oz, 0)
         placed.append(lv['near'])
-    # from the south edge of the map at eye height, looking north over the middle of the six
-    cam_x, cam_z = -250.0, 2200.0
-    cam = _camera((cam_x, -cam_z, 1.7), (cam_x + 30, -cam_z + 1000, 1.7), lens=31)
+    # at eye height where the city's PICTURES put it (Atlanta: the south edge of the map, looking north)
+    sk = models.PICTURES['skyline']
+    (cam_x, cam_z), (dx, dz) = sk['eye'], sk['look']
+    cam = _camera((cam_x, -cam_z, 1.7), (cam_x + dx, -(cam_z + dz), 1.7), lens=sk['lens'])
     cam.data.shift_y = 0.1                                 # the horizon a fifth of the way up the picture
     path = os.path.join(out, 'skyline.png')
     _render(path, 2400, 800)
     for o in placed:
         o.location = (0, 0, 0)
+    print('wrote', path)
+
+
+def lineup(levels, stats, out):
+    sc = _scene()
+    for o in sc.objects:
+        if o.type in ('MESH', 'FONT'):
+            o.hide_render = True
+    black, white = _plain('bar_black', (0.01, 0.01, 0.01)), _plain('bar_white', (0.9, 0.9, 0.9))
+    gm = Mesh()
+    gm.cap(outward([(-6000, 6000), (6000, 6000), (6000, -6000), (-6000, -6000)]), 0.0, 'Roof')
+    g = gm.to_object('lineup_ground', {m.name: m for m in bpy.data.materials})
+    g.data.materials[0] = _plain('ground', (0.32, 0.32, 0.30))
+    x, made, top = 0.0, [], 0.0
+    for name, lv in levels.items():
+        lo, hi = stats[name]['near']['bbox']['min'], stats[name]['near']['bbox']['max']
+        x -= lo[0]
+        lv['near'].location = (x, 0, 0)
+        lv['near'].hide_render = False
+        x += hi[0] + 25.0
+        top = max(top, hi[1])
+    for k in range(10):                                    # the 100 m bar, south of the row
+        bpy.ops.mesh.primitive_cube_add(size=1)
+        b = bpy.context.object
+        b.scale, b.location = (10, 2.5, 2.5), (5 + 10 * k, -120, 1.25)
+        b.data.materials.append(black if k % 2 == 0 else white)
+        made.append(b)
+    width = x - 25.0
+    cam = _camera((width / 2, -3000, top * 0.5), (width / 2, 0, top * 0.5), ortho=max(width * 1.08, top * 1.15 * 2400 / 900))
+    path = os.path.join(out, 'lineup.png')
+    _render(path, 2400, 900)
+    for name, lv in levels.items():
+        lv['near'].location = (0, 0, 0)
+        lv['near'].hide_render = True
+    for o in made + [cam, g]:
+        bpy.data.objects.remove(o, do_unlink=True)
     print('wrote', path)

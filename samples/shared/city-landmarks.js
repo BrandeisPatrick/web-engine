@@ -1,9 +1,10 @@
-// Hand-built landmarks in a city: a folder of .glb models made in Blender (tools/blender/landmarks/ makes Atlanta's)
-// standing in for the generated buildings of the map records they replace. The folder holds landmarks.json (per
-// landmark: its file, the node of each level, its origin [x, z] in the map's bake frame, height, footprint_radius and
-// the map record name it `replaces`; `switch`: where the mid and far levels take over; `tiles`: the repeating
-// pictures), the models (meshopt, three named nodes each: <name> near, <name>.mid, <name>.far, each with its children)
-// and the tile pictures (one glTF material per tile, its tints and baked shade in the vertex colour).
+// Hand-built landmarks in a city: a folder of .glb models made in Blender (tools/blender/landmarks/ makes Atlanta's
+// and Chicago's) standing in for the generated buildings of the map records they replace. The folder holds
+// landmarks.json (per landmark: its file, the node of each level, its origin [x, z] in the map's bake frame, height,
+// footprint_radius and the map record name it `replaces`, or a list of names for a model of several buildings;
+// `switch`: where the mid and far levels take over; `tiles`: the repeating pictures), the models (meshopt, three named
+// nodes each: <name> near, <name>.mid, <name>.far, each with its children) and the tile pictures (one glTF material
+// per tile, its tints and baked shade in the vertex colour).
 //
 // A city turns it on with the kit setting `landmarks: '<folder URL>/'` (samples/shared/city-game.js; ?nolandmarks:
 // not). The kit imports this file only then, so a city without landmarks loads none of it. What it does:
@@ -35,14 +36,15 @@ const centre = (p) => { let x = 0, z = 0; for (const q of p) { x += q[0]; z += q
 
 /**
  * Claim the map records each landmark stands for (bake frame, before MapWorld): `_lm = <landmark id>` on every record
- * with its `replaces` name within footprint_radius of its origin and on every other record whose centre lies inside
- * one of those. Returns { <id>: number of records claimed }.
+ * with its `replaces` name (or one of its names) within footprint_radius of its origin and on every other record
+ * whose centre lies inside one of those. Returns { <id>: number of records claimed }.
  */
 export function claimLandmarks(map, manifest) {
   const B = map.buildings.filter((b) => b && b.p && b.p.length > 2), out = {};
   for (const [id, L] of Object.entries(manifest.landmarks)) {
     const [ox, oz] = L.origin;
-    const own = B.filter((b) => { if (b.n !== L.replaces.name) return false; const [x, z] = centre(b.p); return Math.hypot(x - ox, z - oz) <= L.footprint_radius; });
+    const names = [].concat(L.replaces.name);
+    const own = B.filter((b) => { if (!names.includes(b.n)) return false; const [x, z] = centre(b.p); return Math.hypot(x - ox, z - oz) <= L.footprint_radius; });
     for (const b of B) if (!b._lm && (own.includes(b) || own.some((o) => pointInRing(...centre(b.p), o.p)))) b._lm = id;
     out[id] = B.filter((b) => b._lm === id).length;
   }

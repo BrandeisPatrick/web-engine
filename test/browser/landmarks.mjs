@@ -1,7 +1,8 @@
-// Pictures of Atlanta's landmark models in the engine (samples/dev/landmarks.html), 1920 x 1080, to judge them by:
+// Pictures of a city's landmark models in the engine (samples/dev/landmarks.html), 1920 x 1080, to judge them by:
 // each landmark from the street at its foot and from 500 m, on its sunlit and its shaded side, its top through a long
-// lens (the stadium: its east window), and the six together from 2 km, at the levels of detail those distances get.
-// Run through the machine's GPU lock: node test/browser/landmarks.mjs [--out=dir] [--only=a,b] [--lod=near|mid|far]
+// lens (the stadium: its east window), and the set together from 2 km, at the levels of detail those distances get;
+// for every city with a samples/public/<city>/landmarks/ folder (or --city=a,b), into <out>/<city>/.
+// Run through the machine's GPU lock: node test/browser/landmarks.mjs [--out=dir] [--city=a,b] [--only=a,b] [--lod=near|mid|far]
 //   --only: views whose name contains one of the texts (tower-spire, -foot, all, ...); --flicker: also print, per
 //   view, how much two pictures 8 frames apart differ (TAA jittering as in play): a rough count of shimmering pixels
 import fs from 'node:fs';
@@ -9,15 +10,15 @@ import path from 'node:path';
 import { startVite, launchChrome, watchErrors, repoRoot, parseArgs } from './playwright.config.mjs';
 
 const args = parseArgs();
-const OUT = path.resolve(args.out || path.join(repoRoot, 'test/browser/out/landmarks'));
-fs.mkdirSync(OUT, { recursive: true });
-const vite = await startVite();
-const browser = await launchChrome();
-let failed = 0;
-try {
+const ROOT = path.resolve(args.out || path.join(repoRoot, 'test/browser/out/landmarks'));
+const pub = path.join(repoRoot, 'samples/public');
+const cities = args.city ? args.city.split(',') : fs.readdirSync(pub).filter((c) => fs.existsSync(path.join(pub, c, 'landmarks/landmarks.json')));
+async function shoot(browser, base, city) {
+  const OUT = path.join(ROOT, city);
+  fs.mkdirSync(OUT, { recursive: true });
   const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
   const errors = watchErrors(page);
-  await page.goto(`${vite.base}/dev/landmarks.html?shot=1&w=1920&h=1080${args.boxes ? `&boxes=${args.boxes}` : ''}`, { timeout: 90000 });
+  await page.goto(`${base}/dev/landmarks.html?city=${city}&shot=1&w=1920&h=1080${args.boxes ? `&boxes=${args.boxes}` : ''}`, { timeout: 90000 });
   await page.waitForFunction(() => window.__lm && window.__lm.ready, null, { timeout: 90000 }).catch(() => { throw new Error(`not ready (${errors.join('; ')})`); });
   const views = (await page.evaluate(() => window.__lm.views)).filter((v) => !args.only || args.only.split(',').some((t) => v.includes(t)));
   for (const view of views) {
@@ -36,9 +37,18 @@ try {
         return n;
       }, [a.toString('base64'), b.toString('base64')])} pixels changed between two frames`;
     }
-    console.log(`${file}: ${info.calls} draw calls, ${info.triangles} triangles, ${Object.entries(info.levels).map(([k, v]) => `${k} ${v}`).join(', ')}${note}`);
+    console.log(`${city}/${file}: ${info.calls} draw calls, ${info.triangles} triangles, ${Object.entries(info.levels).map(([k, v]) => `${k} ${v}`).join(', ')}${note}`);
   }
-  if (errors.length) { failed++; for (const e of errors) console.log('  error: ' + e); }
+  for (const e of errors) console.log(`  error (${city}): ${e}`);
+  await page.close();
+  return errors.length;
+}
+
+const vite = await startVite();
+const browser = await launchChrome();
+let failed = 0;
+try {
+  for (const city of cities) failed += await shoot(browser, vite.base, city);
 } finally {
   await browser.close(); await vite.close();
 }

@@ -1,8 +1,9 @@
-// Dev-only check of Atlanta's landmark models (not in the build; /dev/landmarks.html): the six files of
-// samples/public/atlanta/landmarks/ at their origins on flat ground, the map's buildings near them as grey blocks,
-// under the engine's Atmosphere at Atlanta's hour (samples/atlanta-drive/dress.js) with the desktop tier's
-// post-processing as the city runs it (G-buffer, TAA, AO, bloom, light shafts, the city's grade and lens).
-// URL: ?view=<name> (VIEWS: all, all-shade, and per landmark <id>-foot, <id>-500, each also -shade, and <id>-crown:
+// Dev-only check of a city's landmark models (not in the build; /dev/landmarks.html): the files of
+// samples/public/<city>/landmarks/ at their origins on flat ground, the map's buildings near them as grey blocks,
+// under the engine's Atmosphere at the city's hour (samples/<city>-drive/dress.js) with the desktop tier's
+// post-processing as the city runs it (G-buffer, TAA, AO, the city's grade and lens; Atlanta's light shafts).
+// URL: ?city=atlanta|chicago (CITIES; default atlanta)
+//      &view=<name> (VIEWS: all, all-shade, and per landmark <id>-foot, <id>-500, each also -shade, and <id>-crown:
 //      its top through a long lens, the stadium's east window)
 //      &lod=auto|near|mid|far (auto: the manifest's switch distances) &t=hours &boxes=near|all|none &shot=1 (no UI)
 //      &w=&h= (canvas size at pixel ratio 1). Drag to orbit.
@@ -12,16 +13,29 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { tierSettings } from '@vibe/engine/core';
 import { Atmosphere, PostFX } from '@vibe/engine/render';
-import { ATL, ATL_TIME, atlantaWorld, atlantaPostFX } from '../atlanta-drive/dress.js';
 import { loadLandmarks } from '../shared/city-landmarks.js';
 
 const q = new URLSearchParams(location.search);
 if (q.get('shot')) document.body.classList.add('shot');
 const W = +(q.get('w') || innerWidth), H = +(q.get('h') || innerHeight);
-// the desktop tier with the Atlanta page's overrides (samples/atlanta-drive/main.js)
+// per city: its folder, its hour, its sky and grade (the city's dress.js), the desktop tier's post-processing as the
+// city's main.js overrides it (no SSR here: the ground is a plain plane)
+const BASE = import.meta.env.BASE_URL;
+const CITIES = {
+  async atlanta({ camera, S }) {
+    const d = await import('../atlanta-drive/dress.js');
+    return { base: d.ATL, time: d.ATL_TIME, atmosphere: (await d.atlantaWorld({ camera, S })).atmosphere, postfx: d.atlantaPostFX() };
+  },
+  async chicago({ camera, S }) {
+    const d = await import('../chicago-drive/dress.js');
+    return { base: `${BASE}chicago/`, time: d.MORNING, atmosphere: d.chicagoWorld({ camera, S, params: q }).atmosphere, postfx: d.chicagoPostFX({ S }) };
+  },
+};
+const CITY = CITIES[q.get('city')] ? q.get('city') : 'atlanta';
+document.title = `${CITY[0].toUpperCase()}${CITY.slice(1)} landmarks (dev)`;
 const S = tierSettings('desktop', {
   shadows: { cascades: 2, kernel: 'fast', nearMapSize: 2048, farInterval: 4 },
-  postfx: { ssr: false, volumetric: { scale: 0.25, steps: 10, maxDistance: 260, intensity: 0.45, density: 1 } },
+  postfx: { ssr: false, volumetric: CITY === 'atlanta' ? { scale: 0.25, steps: 10, maxDistance: 260, intensity: 0.45, density: 1 } : false },
   atl: { treeHero: false, casterHeight: 320 },
 });
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
@@ -34,13 +48,14 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(62, W / H, 0.5, 3200); // the city's lens and far plane
 const controls = new OrbitControls(camera, renderer.domElement);
 
-const atmo = new Atmosphere({ ...(await atlantaWorld({ camera, S })).atmosphere, scene, renderer, timeOfDay: q.has('t') ? +q.get('t') : ATL_TIME });
-const postfx = new PostFX(renderer, scene, camera, { atmosphere: atmo, width: W, height: H, pixelRatio: renderer.getPixelRatio(), ...S.postfx, ...atlantaPostFX() });
+const city = await CITIES[CITY]({ camera, S });
+const atmo = new Atmosphere({ ...city.atmosphere, scene, renderer, timeOfDay: q.has('t') ? +q.get('t') : city.time });
+const postfx = new PostFX(renderer, scene, camera, { atmosphere: atmo, width: W, height: H, pixelRatio: renderer.getPixelRatio(), ...S.postfx, ...city.postfx });
 postfx.aoPass.enabled = !!S.passes.ao; postfx.bloomPass.enabled = S.passes.bloom !== false;
 postfx.setTimeOfDay(atmo.darkness);
 
 // ------------------------------------------------------------------ the models: three levels each, switched by distance
-const { manifest, marks: loaded } = await loadLandmarks(`${ATL}landmarks/`, { anisotropy: S.textures.anisotropy });
+const { manifest, marks: loaded } = await loadLandmarks(`${city.base}landmarks/`, { anisotropy: S.textures.anisotropy });
 const SWITCH = manifest.switch || { mid: 400, far: 1200 };
 const marks = await loaded;
 for (const m of marks) {
@@ -48,13 +63,13 @@ for (const m of marks) {
   root.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
   root.position.set(m.x, 0, m.z);
   scene.add(root);
-  m.replaces = manifest.landmarks[m.id].replaces.name;
+  m.replaces = [].concat(manifest.landmarks[m.id].replaces.name);
 }
 
 // ------------------------------------------------------------------ the views, on the sunlit side and the shaded one
 // foot: from the street at its foot, the ground at the bottom of the picture, as a car's camera sees it; 500: the
 // whole building from 500 m; crown: its top from the street through a long lens, still at the near level (not a
-// view a car has; the stadium's is its east window); all: the six from 2 km. Sunlit: the camera 28 degrees off the
+// view a car has; the stadium's is its east window); all: the set from 2 km. Sunlit: the camera 28 degrees off the
 // sun's side; -shade: 28 degrees off the far side (the other way for a landmark with another in that line).
 const EYE = 1.6, sun = Math.atan2(atmo.sunDir.z, atmo.sunDir.x), off = 28 * Math.PI / 180;
 const SIDE = { 'tower-twin': -1 };
@@ -79,8 +94,8 @@ const ground = new THREE.Mesh(new THREE.PlaneGeometry(12000, 12000).rotateX(-Mat
 ground.receiveShadow = true; scene.add(ground);
 const boxes = q.get('boxes') || 'near';
 if (boxes !== 'none') {
-  const city = await fetch(`${ATL}map/city.json`).then((r) => r.json());
-  const mine = new Set(marks.map((m) => m.replaces));
+  const map = await fetch(`${city.base}map/city.json`).then((r) => r.json());
+  const mine = new Set(marks.flatMap((m) => m.replaces));
   // near: within 240 m of a landmark and no part of it within 45 m of a line from one of its cameras to it
   const lines = Object.values(VIEWS).filter((v) => v.of).map((v) => [v.eye[0], v.eye[2], v.of.x - v.eye[0], v.of.z - v.eye[2]]);
   const inWay = (x, z, r) => lines.some(([ax, az, dx, dz]) => {
@@ -89,7 +104,7 @@ if (boxes !== 'none') {
   });
   const clear = (x, z, r) => marks.some((m) => Math.hypot(x - m.x, z - m.z) < 240) && !inWay(x, z, r);
   const geos = [];
-  for (const b of city.buildings) {
+  for (const b of map.buildings) {
     if (mine.has(b.n) || !b.p || b.p.length < 3) continue;
     const cx = b.p.reduce((s, p) => s + p[0], 0) / b.p.length, cz = b.p.reduce((s, p) => s + p[1], 0) / b.p.length;
     if (boxes === 'near' && !clear(cx, cz, Math.max(...b.p.map((p) => Math.hypot(p[0] - cx, p[1] - cz))))) continue;
