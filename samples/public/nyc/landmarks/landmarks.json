@@ -44,13 +44,13 @@
     "name": "One Vanderbilt",
     "records": 24
    },
-   "footprint_radius": 46.7,
+   "footprint_radius": 47.2,
    "triangles": {
-    "near": 1666,
-    "mid": 1111,
-    "far": 242
+    "near": 2418,
+    "mid": 1115,
+    "far": 244
    },
-   "bytes": 59120
+   "bytes": 70212
   },
   "tower-crystal-spire": {
    "file": "tower-crystal-spire.glb",
@@ -69,13 +69,13 @@
     "name": "Bank of America Tower",
     "records": 14
    },
-   "footprint_radius": 95.7,
+   "footprint_radius": 96.2,
    "triangles": {
-    "near": 1244,
+    "near": 1978,
     "mid": 494,
-    "far": 160
+    "far": 162
    },
-   "bytes": 35652
+   "bytes": 46204
   },
   "tower-lattice-mast": {
    "file": "tower-lattice-mast.glb",
@@ -96,11 +96,11 @@
    },
    "footprint_radius": 53.0,
    "triangles": {
-    "near": 2758,
-    "mid": 958,
+    "near": 4024,
+    "mid": 934,
     "far": 265
    },
-   "bytes": 66128
+   "bytes": 84260
   },
   "tower-wedge-screens": {
    "file": "tower-wedge-screens.glb",
@@ -144,13 +144,13 @@
     "name": "The New York Times Building",
     "records": 8
    },
-   "footprint_radius": 100.0,
+   "footprint_radius": 100.5,
    "triangles": {
-    "near": 2943,
+    "near": 3633,
     "mid": 913,
     "far": 118
    },
-   "bytes": 58356
+   "bytes": 68360
   },
   "tower-deco-slab": {
    "file": "tower-deco-slab.glb",
@@ -169,13 +169,13 @@
     "name": "30 Rockefeller Plaza",
     "records": 13
    },
-   "footprint_radius": 107.9,
+   "footprint_radius": 108.1,
    "triangles": {
-    "near": 4413,
-    "mid": 813,
-    "far": 204
+    "near": 5553,
+    "mid": 893,
+    "far": 240
    },
-   "bytes": 105980
+   "bytes": 128288
   }
  },
  "night": {

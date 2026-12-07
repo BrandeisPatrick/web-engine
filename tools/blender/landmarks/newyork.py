@@ -124,34 +124,63 @@ def cut(m, poly, B, draw):
         y = y_end
 
 
+def bay(e, mat):
+    """The width of a bay of the tile of `mat` on the wall over edge e: whole bays, a bay line on both corners."""
+    return e[2] / max(1, round(e[2] / (tile(mat)[0] / cells(mat)[0])))
+
+
 def wall_face(m, e, poly, mat):
-    """A piece of the wall over edge e, poly in (metres along it, height): u along the edge in whole bays (a bay
-    line on both corners), v the height."""
-    tu, tv = tile(mat)
-    tu = e[2] / max(1, round(e[2] / (tu / cells(mat)[0]))) * cells(mat)[0]
+    """A piece of the wall over edge e, poly in (metres along it, height): u along the edge in whole bays, v the
+    height."""
+    tu, tv = bay(e, mat) * cells(mat)[0], tile(mat)[1]
     m.face([at(e, s, 0.0, y) for s, y in poly], mat, [(s / tu, y / tv) for s, y in poly])
 
 
 LUMP = {'near': 1.0, 'mid': 3.0, 'far': 6.0}
 
 
+def shown(P, i, e):
+    """The runs of edge e of part P[i] (edges) that no other part at least as high holds: where one does, the wall
+    is left to it."""
+    q, (a, b, L, mid, o) = P[i], e
+    pt = lambda s: (a[0] + (b[0] - a[0]) * s / L, a[1] + (b[1] - a[1]) * s / L)
+
+    def held(s):
+        p = pt(s)
+        pin, hi = (p[0] - o[0] * 0.3, p[1] - o[1] * 0.3), q['top'](p)
+        return any(j != i and r['lo'] <= q['lo'] + 0.1 and inside(pin, r['ring'])
+                   and (r['top'](p) > hi + 0.05 or (abs(r['top'](p) - hi) <= 0.05 and j < i)) for j, r in enumerate(P))
+
+    n = max(2, math.ceil(L / 2.0))
+    S = [(k + 0.5) * L / n for k in range(n)]
+    H = [held(s) for s in S]
+    cuts = [0.0]
+    for k in range(n - 1):                             # where it changes between two samples: to 2 cm
+        if H[k] != H[k + 1]:
+            lo, hi = S[k], S[k + 1]
+            while hi - lo > 0.02:
+                c = (lo + hi) / 2
+                lo, hi = (c, hi) if held(c) == H[k] else (lo, c)
+            cuts.append((lo + hi) / 2)
+    cuts.append(L)
+    if len(cuts) == 2:
+        return [] if H[0] else [e]
+    runs = [(cuts[k], cuts[k + 1]) for k in range(len(cuts) - 1) if (k % 2 == 1) == H[0] and cuts[k + 1] - cuts[k] > 0.3]
+    return [(pt(s0), pt(s1), s1 - s0, pt((s0 + s1) / 2), o) for s0, s1 in runs]
+
+
 def walls(m, P, mat_of, lod):
-    """The walls and tops of the parts P side by side, as shapes.massing lays them (an edge a part at least as high
-    holds is left to it; an edge's foot starts on what stands outside it), cut level into bands: mat_of(part, edge,
-    y0, top at a, top at b) -> [(y_end, material)] from the bottom up (bands), the edge None for the part's top. A sloped top (the
-    map's leaning faces) is cut into the same bands; a flat one is roof; a wall narrower than LUMP is all in the
-    material of its tallest band, and a part thinner than the level's TOL is left out. Returns the wall pieces that
-    show: (part, edge, y0, top at a, top at b)."""
+    """The walls and tops of the parts P side by side, as shapes.massing lays them (the run of an edge a part at
+    least as high holds is left to it; a wall's foot starts on what stands outside it), cut level into bands:
+    mat_of(part, edge, y0, top at a, top at b) -> [(y_end, material)] from the bottom up (bands), the edge None for
+    the part's top. A sloped top (the map's leaning faces) is cut into the same bands; a flat one is roof; a wall
+    narrower than LUMP is all in the material of its tallest band, and a part thinner than the level's TOL is left
+    out. Returns the wall pieces that show: (part, edge, y0, top at a, top at b)."""
     P = [q for q in P if abs(area(q['ring'])) / max(e[2] for e in edges(q['ring'])) >= TOL[lod]]
     out = []
     for i, q in enumerate(P):
-        for e in edges(q['ring']):
+        for e in (r for e in edges(q['ring']) for r in shown(P, i, e)):
             a, b, L, mid, o = e
-            pin = (mid[0] - o[0] * 0.3, mid[1] - o[1] * 0.3)
-            hi = q['top'](mid)
-            if any(j != i and r['lo'] <= q['lo'] + 0.1 and inside(pin, r['ring'])
-                   and (r['top'](mid) > hi + 0.05 or (abs(r['top'](mid) - hi) <= 0.05 and j < i)) for j, r in enumerate(P)):
-                continue
             y0 = q['lo'] if q['lo'] > 0 else SKIRT
             low = 1e9
             for f in (1 / 6, 1 / 2, 5 / 6):
@@ -286,20 +315,26 @@ def foot(m, e, sa, sb, y0, y1, lod, frame, pitch=9.0, depth=1.5, light=0.5, door
 
 def front(lod, e, y0, top, y1, frame, base=None):
     """The start of a ground piece's bands (none at the far level): its band left open to y1 for the lit front
-    (lobbies), over a base course to SHOP where the game dresses the street; where no 4 m of the piece stands y1
-    high, the frame's material. top: the piece's top at its two ends."""
+    (lobbies), over a base course to SHOP where the game dresses the street. A piece under 5 m long (a facet of a
+    curve, a return; the game dresses none) is lit glass flat on the wall from a kerb to a lintel; where no 5 m of
+    a longer one stands y1 high, the frame's material. top: the piece's top at its two ends."""
     if e is None or y0 > 0 or lod == 'far':
         return []
     s0, s1 = run(e, *top, y1)
-    return ([(SHOP, base)] if base else []) + [(y1, None if s1 - s0 >= 4 else frame)]
+    if e[2] < 5 and s1 - s0 == e[2]:
+        return [(0.8, base or frame), (y1 - 1.2, ('GlowWarm', 0.4)), (y1, frame)]
+    return ([(SHOP, base)] if base else []) + [(y1, None if s1 - s0 >= 5 else frame)]
 
 
 def lobbies(m, pieces, y0, y1, lod, frame, **how):
     """The lit front (foot) on every ground piece whose band front left open, along the run of it that stands y1
-    high; the rest of the band, under a top that dips below it, in the frame's material."""
+    high; the rest of the band, under a top that dips below it, in the frame's material. Near, a mullion on the
+    corner where a short piece's flat glass starts."""
     for q, e, yb, ta, tb in pieces:
         s0, s1 = run(e, ta, tb, y1)
-        if lod == 'far' or yb > 0 or s1 - s0 < 4:
+        if lod == 'near' and yb <= 0 and e[2] < 5 and s1 - s0 == e[2]:
+            m.beam(at(e, 0.0, 0.0, 0.8), at(e, 0.0, 0.0, y1 - 1.2), 0.3, frame)
+        if lod == 'far' or yb > 0 or s1 - s0 < 5:
             continue
         foot(m, e, s0, s1, y0, y1, lod, frame, **dict(how, door=how.get('door', False) and s1 - s0 > 26))
         rest = clip(clip([(0.0, yb), (e[2], yb), (e[2], tb), (0.0, ta)], y0, y1), *((0.0, s0) if s0 > 0 else (s1, e[2])), i=0)
@@ -307,11 +342,24 @@ def lobbies(m, pieces, y0, y1, lod, frame, **how):
             wall_face(m, e, rest, frame)
 
 
+def coping(m, e, y0, y1, mat, out=0.4):
+    """A course from y0 to y1 that stands `out` proud of the wall over edge e and runs as far past its two ends, to
+    meet the next wall's on a corner: its face, top and underside."""
+    post(m, e, -out, e[2] + out, y0, y1, 0.0, out, mat, top=True, under=True)
+
+
+def fins(m, e, y0, y1, glass, every, mat='SteelGrey', w=0.45, d=0.5):
+    """Upright steel fins on the glass wall over edge e from y0 to y1: one on every `every`-th bay line of the
+    glass's tile (not on the corners), w wide, d proud."""
+    cell = bay(e, glass)
+    for k in range(every, round(e[2] / cell), every):
+        post(m, e, k * cell - w / 2, k * cell + w / 2, y0, y1, 0.0, d, mat, top=True)
+
+
 def piers(m, e, y0, y1, mat, d=0.35, sides=True):
     """Real piers over the fluted tile's painted ones: on every bay line of the wall over edge e (wall_face's whole
     bays) a pier FLUTE of a bay wide that stands d proud from y0 to y1, face and sides in the tile's pier."""
-    L, cx, tv = e[2], cells(mat)[0], tile(mat)[1]
-    cell = L / max(1, round(L / (tile(mat)[0] / cx)))
+    L, cx, tv, cell = e[2], cells(mat)[0], tile(mat)[1], bay(e, mat)
     u = lambda s: s / cell / cx
     for k in range(round(L / cell) + 1):
         s0, s1 = max(0.0, (k - FLUTE / 2) * cell), min(L, (k + FLUTE / 2) * cell)
@@ -353,7 +401,7 @@ def tower_tapered_spire(lod):
         elif H < 397:                                 # a volume: two bands of plant, a lit rim where it stops
             body = plant + [(H - 5.0, G), (H - 1.0, lit(0.45)), (1e9, 'SteelGrey')]
         elif lod == 'far':                            # the crown: its light as one band
-            body = [(362.0, G), (1e9, lit(0.16))]
+            body = [(362.0, G), (1e9, lit(0.12))]
         else:                                         # the crown: a lantern, five lines of light that brighten upwards
             body = plant + [x for k in range(5) for x in ((362.0 + 7 * k, G), (364.0 + 7 * k, lit(0.25 + 0.08 * k)))] + [(396.0, G), (1e9, lit(0.7))]
         if e is None and lod != 'far':                # a face that leans from the pavement: the lobby behind its foot
@@ -361,7 +409,12 @@ def tower_tapered_spire(lod):
         return bands(lod, H, *front(lod, e, y0, top, LOBBY, 'SteelGrey'), *body)
 
     P = parts(NAMES[name], ORIGINS[name], lambda b: b.get('r') != 'pyramidal', centre=pin, tol=TOL[lod])
-    lobbies(m, walls(m, P, mats, lod), SKIRT, LOBBY, lod, 'SteelGrey', door=True)
+    pieces = walls(m, P, mats, lod)
+    lobbies(m, pieces, SKIRT, LOBBY, lod, 'SteelGrey', door=True)
+    for q, e, y0, ta, tb in pieces if lod == 'near' else ():       # where a volume stops: a coping; fins up the glass
+        if q['r'] != 'skillion' and e[2] >= 6:
+            coping(m, e, q['h'] - 1.0, q['h'], 'SteelGrey')
+            fins(m, e, max(y0, LOBBY), q['h'] - (5.0 if q['h'] > 100 else 1.2), G, 4)
     mast(m, pin, 397.0, HEIGHTS[name], 1.7, 1.3, lod, 0.5, rings=(408.0,))       # on the crown's roof
     return m
 
@@ -385,7 +438,12 @@ def tower_crystal_spire(lod):
         return bands(lod, H, *front(lod, e, y0, top, LOBBY, 'SteelGrey', 'Granite'), *body)
 
     P = parts(NAMES[name], ORIGINS[name], lambda b: b.get('r') != 'pyramidal', centre=pin, tol=TOL[lod])
-    lobbies(m, walls(m, P, mats, lod), SHOP, LOBBY, lod, 'SteelGrey', depth=0.6)
+    pieces = walls(m, P, mats, lod)
+    lobbies(m, pieces, SHOP, LOBBY, lod, 'SteelGrey', depth=0.6)
+    for q, e, y0, ta, tb in pieces if lod == 'near' else ():       # the low buildings: a coping, fins up the glass
+        if q['h'] < 60 and e[2] >= 6:
+            coping(m, e, q['h'] - 1.2, q['h'], 'SteelGrey')
+            fins(m, e, max(y0, LOBBY), q['h'] - 1.2, G, 3)
     mast(m, pin, 240.0, HEIGHTS[name], 3.0, 2.4, lod, 0.5, rings=(284.0, 306.0, 332.0))   # on the roof behind the facets
     return m
 
@@ -451,8 +509,6 @@ def tower_lattice_mast(lod):
 
     def mats(q, e, y0, *top):
         H = q['h']
-        if H <= 10:                                   # the drum's foot: a round lobby
-            return bands(lod, H, (0.8, 'Granite'), (H - 1.6, ('GlowWarm', 0.4)), (1e9, 'SteelGrey'))
         if q['m'] == 'concrete':
             body = [(H - 1.2, 'MasonryGrey'), (1e9, 'StoneTrim')]
         elif q['m'] == 'metal':                       # the plant floors: louvres under a steel rim
@@ -464,12 +520,14 @@ def tower_lattice_mast(lod):
     P = parts(NAMES[name], ORIGINS[name], lambda b: b.get('r') != 'pyramidal', tol=TOL[lod])
     pieces = walls(m, [q for q in P if q['lo'] == 0], mats, lod)
     lobbies(m, pieces, SHOP, LOBBY, lod, 'SteelGrey', depth=0.6)
-    if lod == 'near':                                  # the masonry faces in real piers, the round lobby's mullions
-        for q, e, y0, ta, tb in pieces:
-            if q['m'] == 'concrete' and e[2] > 8:
-                piers(m, e, max(y0, LOBBY), q['h'] - 1.2, 'MasonryGrey')
-            elif q['h'] <= 10:
-                m.beam(at(e, 0.0, 0.0, 0.8), at(e, 0.0, 0.0, q['h'] - 1.6), 0.3, 'SteelGrey')
+    for q, e, y0, ta, tb in pieces if lod == 'near' else ():
+        H = q['h']
+        if e[2] > 8:                                  # a coping on every setback; real piers on the masonry, fins on the glass
+            coping(m, e, H - 1.2, H, 'StoneTrim' if q['m'] == 'concrete' else 'SteelGrey')
+            if q['m'] == 'concrete':
+                piers(m, e, max(y0, LOBBY), H - 1.2, 'MasonryGrey')
+            elif q['m'] != 'metal':
+                fins(m, e, max(y0, LOBBY), H - 1.2, G, 3)
     box = _c(next(q for q in P if q['h'] == 245)['ring'])
     for k, q in enumerate(q for q in P if q['lo'] >= 200):
         sign_frame(m, q, box, lod, k + 1)
@@ -581,6 +639,11 @@ def tower_rod_mast(lod):
     thin = lambda q: q['lo'] > 0 and q['h'] > 240       # the map's four screens: slabs half a metre thick
     pieces = walls(m, [q for q in P if not thin(q)], mats, lod)
     lobbies(m, pieces, SHOP, LOBBY, lod, 'SteelGrey', depth=0.6)
+    for q, e, y0, ta, tb in pieces if lod == 'near' else ():       # copings; fins up the low building's glass
+        if q['m'] != 'concrete' and e[2] >= 6:
+            coping(m, e, q['h'] - 1.2, q['h'], 'SteelGrey')
+            if q['h'] < 60:
+                fins(m, e, max(y0, LOBBY), q['h'] - 1.2, G, 3)
     for q in P:
         if thin(q):
             rod_wall(m, max(sorted(edges(q['ring']), key=lambda e: -e[2])[:2], key=lambda e: math.hypot(*e[3])), q['lo'], q['h'], lod)
@@ -618,8 +681,10 @@ def tower_deco_slab(lod):
     lobbies(m, pieces, SKIRT, BASE, lod, 'StoneTrim', pitch=6.0, door=True)
     for q, e, y0, ta, tb in pieces:
         H, lo = q['h'], max(y0, BASE if y0 <= 0 else y0)
-        if lod == 'near' and e[2] > 3 and H - 2.4 - lo > 12:
-            piers(m, e, lo, loggia[1] if H >= TOP else H - 2.4, S)
+        if lod == 'near' and e[2] > 3:                # real piers; a coping over every setback's line of light
+            coping(m, e, loggia[1] if H >= TOP else H - 1.6 if H > 60 else H - 1.0, H, 'StoneTrim')
+            if H - 2.4 - lo > 12:
+                piers(m, e, lo, loggia[1] if H >= TOP else H - 2.4, S)
         elif lod == 'mid' and H >= TOP and e[2] > 3:
             piers(m, e, loggia[0], loggia[1], S, d=0.05, sides=False)
     return m
