@@ -18,6 +18,15 @@
   the lakefront deck was a 238 % cliff, now an even 23 %; Courtland Street SE and East South Water Street are back
   under 6 %), two layers' decks over the water meet at the grade, and a deck the map's box cuts off keeps its height
   to the edge (`RoadNetwork` takes `bounds`).
+  Rule 2.1b, where a bridge cannot climb (`BRIDGE.maxGrade` 10 %, `BRIDGE.raiseReach` 400 m): a street bridge that
+  cannot reach its clear height over a freeway, a track or a service road within 10 % is built on the ground, and
+  the freeway it crossed becomes the bridge, raised up to 400 m along it with every ramp that joins it (Atlanta's
+  Downtown Connector is one viaduct through downtown, Baker, Piedmont, Ralph McGill, Courtland, Andrew Young, Ellis
+  and the Gulch viaducts are streets on the ground); a street bridge crossing a raised freeway goes on the ground
+  too. Over water, another street, a lower deck or a roof, or in a freeway structure, a bridge keeps climbing and is
+  listed. Rails are flush in the street at a level crossing; a pier never stands on a lower deck. `RoadNetwork.swap`
+  names the ways moved; `test/world-bridges.mjs` fails on a deck steeper than 10 % with no reason and on a street
+  put on the ground under a deck that does not clear it.
 - Every road in the four cities follows the world standard (`src/world/standard.js`, docs/WORLD_STANDARD.md):
   `roadStyle` reads lane widths, default lane counts, shoulders, parking lanes and sidewalks from it (its own table
   and guesses are gone). A one-lane freeway ramp is 8.2 m paved (a 4.6 m lane, 1.2 m and 2.4 m shoulders; was 3.7 m),

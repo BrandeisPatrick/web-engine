@@ -497,9 +497,14 @@ export class RoadNetwork {
     this.indoor = this.indoorRamps();
     this.parse(new Set());
     // a way tagged bridge with nothing under it is an ordinary road of its class (sidewalks included): solve the
-    // decks once, then parse again with those ways' bridge tags cleared
-    const ground = this.solveBridges(this.roads, true);
-    if (ground.size) this.parse(ground);
+    // decks once, then parse again with those ways' bridge tags cleared. A bridge that cannot climb over what it
+    // crosses within BRIDGE.maxGrade is built on the ground too, and the freeway it crossed rides a deck over it
+    // (standard 2.1b): its whole freeway network becomes deck, solved again, and whatever of it lies on the ground
+    // is an ordinary road again
+    const ground = this.solveBridges(this.roads, true, true), { flat, raise } = this.swap;
+    for (const r of flat) ground.add(r);
+    if (raise.size) { this.parse(ground, raise); for (const r of this.solveBridges(this.roads, true)) ground.add(r); }
+    if (ground.size) this.parse(ground, raise);
     this.groundedBridges = ground.size;
     const roads = this.roads;
 
@@ -549,12 +554,17 @@ export class RoadNetwork {
     return out;
   }
 
-  /** Roads, merges, intersections, junctions and ramp-foot zones from the input; `ground`: input ways built as ground roads. */
-  parse(ground) {
+  /**
+   * Roads, merges, intersections, junctions and ramp-foot zones from the input; `ground`: input ways built as ground
+   * roads; `raise`: freeway ways built as decks below every street's bridge (layer 0.5).
+   */
+  parse(ground, raise = new Set()) {
     const roads = [];
     for (let r of this.input) {
       if (!r || !Array.isArray(r.p) || r.p.length < 2 || this.indoor.has(r)) continue;
+      const src = r;
       if (ground.has(r)) r = { ...r, b: 0, ly: 0 };
+      else if (raise.has(r)) r = { ...r, b: 1, ly: 0.5, g: null }; // its map ends (g) were the old bridge's
       const pts = r.p.filter((p) => p && isFinite(p[0]) && isFinite(p[1]));
       if (pts.length < 2) continue;
       // drop zero-length steps
@@ -567,7 +577,7 @@ export class RoadNetwork {
       }
       if (P.length < 2) continue;
       const st = roadStyle(r);
-      roads.push({ r, pts: P, flags: F, st, bridge: !!(r.b || (r.ly > 0 && /^(motorway|trunk)/.test(st.cls))) && !st.minor, filler: !!r.filler });
+      roads.push({ r, src, pts: P, flags: F, st, bridge: !!(r.b || (r.ly > 0 && /^(motorway|trunk)/.test(st.cls))) && !st.minor, filler: !!r.filler });
     }
     this.roads = roads;
     // ---- freeway merges / exits / lane-count tapers (RoadMerges.js): bends ramp ends, adds vertices and profiles
@@ -1270,13 +1280,17 @@ export class RoadNetwork {
     const H = new SegmentHash(32);
     for (const r of this.railIn) {
       if (!r || r.e || r.b || !Array.isArray(r.p)) continue;
-      for (let i = 0; i + 1 < r.p.length; i++) H.add({ ax: r.p[i][0], az: r.p[i][1], bx: r.p[i + 1][0], bz: r.p[i + 1][1], hw: 2.5 });
+      for (let i = 0; i + 1 < r.p.length; i++) H.add({ ax: r.p[i][0], az: r.p[i][1], bx: r.p[i + 1][0], bz: r.p[i + 1][1], hw: 2.5, r });
     }
     return H;
   }
 
-  /** Deck heights over the bridge graph. dry: return the set of input ways whose deck lies on the ground. */
-  solveBridges(roads, dry = false) {
+  /**
+   * Deck heights over the bridge graph. dry: return the set of input ways whose deck lies on the ground; decide: also
+   * set this.swap (standard 2.1b): { flat: bridge ways built on the ground, raise: freeway ways built as decks, kept:
+   * street bridges left steep over a street }.
+   */
+  solveBridges(roads, dry = false, decide = false) {
     this.heldDecks = [];
     const streets = this.footStreets; // ground carriageways (segHash is filled later, in the ribbon pass)
     const nodeIdx = new Map(), nodes = [];
@@ -1288,6 +1302,8 @@ export class RoadNetwork {
       return i;
     };
     const B = roads.filter((R) => R.bridge);
+    // a deck vertex a street shares (a ramp meeting a street at grade, as a raised freeway's ramp may) is on the ground
+    const atGrade = new Set(roads.filter((Q) => !Q.bridge && !Q.st.minor && !Q.st.link && !/^(motorway|trunk)/.test(Q.st.cls)).flatMap((Q) => Q.pts.map(key)));
     for (const R of B) {
       // the deck is subdivided finely inside a ramp-foot zone (footZones), with a vertex exactly where the zone
       // ends, so the climb starts at the carriageway edge
@@ -1308,6 +1324,7 @@ export class RoadNetwork {
       });
       if (R.gend[0]) nodes[R.dn[0]].grounded = true;
       if (R.gend[1]) nodes[R.dn[R.dn.length - 1]].grounded = true;
+      R.dpts.forEach((p, i) => { if (i && i < R.dn.length - 1 && atGrade.has(key(p))) nodes[R.dn[i]].grounded = true; });
     }
     // targets: a deck lies on the ground unless something passes under it (the clearance bounds below lift it).
     // A deck that crosses water, and every deck joined to it without touching the ground, keeps today's water
@@ -1335,16 +1352,16 @@ export class RoadNetwork {
         if (!nd.zone) { nd.zone = true; nd.grounded = true; nd.g += ZONE_LIFT; }
       }
     }
-    const { grade, clear: CL, depth: DEPTH } = BRIDGE;
+    const { grade, maxGrade, clear: CL, depth: DEPTH } = BRIDGE;
     const N = nodes.length;
-    const relaxDown = (h, fixed) => { // min-plus: h[j] <= h[i] + grade * L
+    const relaxDown = (h, fixed, gr = grade) => { // min-plus: h[j] <= h[i] + gr * L
       const heap = new MinHeap();
       for (let i = 0; i < N; i++) if (Number.isFinite(h[i])) heap.push(h[i], i);
       while (heap.size) {
         const i = heap.pop(); const ki = heap.lastKey;
         if (ki > h[i] + 1e-9) continue;
         for (const [j, L, gm] of nodes[i].adj) {
-          const cand = h[i] + grade * (gm || 1) * L;
+          const cand = h[i] + gr * (gm || 1) * L;
           if (cand < h[j] - 1e-6 && !(fixed && fixed[j])) { h[j] = cand; heap.push(cand, j); }
         }
       }
@@ -1394,19 +1411,38 @@ export class RoadNetwork {
     // on a lower layer is passed over like a street, at its solved height (a second pass, below).
     const clear = new Float64Array(N).fill(-Infinity);
     const decks = new SegmentHash(32);
-    const under = (R, x, z, s, exA, exB) => {
-      const nm = R.r.n || '', ly = R.r.ly || 1;
+    // what a street, service road or track under (x, z) needs: [[way, need]] in `on` (a bridge can swap with these);
+    // returns the need of what it cannot swap with (a lower deck, a roof: R.hard)
+    const under = (R, x, z, s, exA, exB, on) => {
+      const nm = R.r.n || '', ly = R.r.ly || 1, d = /^(motorway|trunk)/.test(R.st.cls) ? DEPTH.freeway : DEPTH.other;
+      const ex = s < exA || s > exB, street = !/^(motorway|trunk)/.test(R.st.cls) && !R.st.link;
       let need = -Infinity;
-      if (s >= exA && s <= exB) {
-        streets.forEachNear(x, z, 0, (sg, tt, lat) => { if (Math.abs(lat) <= sg.hw && !(nm && sg.road.r.n === nm)) need = Math.max(need, this.gh(x, z) + (sg.road.st.base === 'service' ? CL.service : CL.road)); });
-        decks.forEachNear(x, z, 0, (sg, t, lat) => { if (Math.abs(lat) <= sg.hw && sg.ly < ly && !sg.road.dn.some((d) => R.dnSet.has(d))) need = Math.max(need, sg.ha + (sg.hb - sg.ha) * t + CL.road); });
-        rails.forEachNear(x, z, 0, (sg, t, lat) => { if (Math.abs(lat) <= sg.hw) need = Math.max(need, this.gh(x, z) + CL.rail); });
-        const roof = this.roofAt(x, z);
-        if (roof > 0 && roof <= BRIDGE.lowRoof) need = Math.max(need, this.gh(x, z) + roof + CL.roof);
-      }
-      return need + (/^(motorway|trunk)/.test(R.st.cls) ? DEPTH.freeway : DEPTH.other);
+      // near a grounded end only a freeway under a street's deck counts (a street never lands on a freeway)
+      streets.forEachNear(x, z, 0, (sg, tt, lat) => { if ((!ex || (street && sg.road.st.cls === 'motorway')) && Math.abs(lat) <= sg.hw && !(nm && sg.road.r.n === nm)) on.push([sg.road.src, this.gh(x, z) + (sg.road.st.base === 'service' ? CL.service : CL.road) + d]); });
+      if (ex) return -Infinity;
+      decks.forEachNear(x, z, 0, (sg, t, lat) => { if (Math.abs(lat) <= sg.hw && sg.ly < ly && !sg.road.dn.some((d) => R.dnSet.has(d))) need = Math.max(need, sg.ha + (sg.hb - sg.ha) * t + CL.road); });
+      rails.forEachNear(x, z, 0, (sg, t, lat) => { if (Math.abs(lat) <= sg.hw) on.push([sg.r, this.gh(x, z) + CL.rail + d]); });
+      const roof = this.roofAt(x, z);
+      if (roof > 0 && roof <= BRIDGE.lowRoof) need = Math.max(need, this.gh(x, z) + roof + CL.roof);
+      if (need > -Infinity) R.hard = true;
+      return need + d;
     };
-    const lift = () => {
+    // decide (standard 2.1b): a structure (pieces joined in the air) that cannot climb over a crossing within maxGrade
+    // of its grounded ends anywhere: comp maps each piece to its structure's set of such ways (probe pass)
+    const comp = new Map(), seen = new Set();
+    for (const R0 of B) {
+      if (seen.has(R0)) continue;
+      const ways = { cant: new Set(), all: new Set() }, st = [R0];
+      seen.add(R0);
+      while (st.length) { const R = st.pop(); comp.set(R, ways); for (const i of R.dn) for (const Q of at.get(i) || []) if (!seen.has(Q)) { seen.add(Q); st.push(Q); } }
+    }
+    let reach = null;
+    if (decide) {
+      reach = new Float64Array(N).fill(Infinity);
+      nodes.forEach((n, i) => { if (n.grounded) reach[i] = n.g; });
+      relaxDown(reach, null, maxGrade);
+    }
+    const lift = (probe) => {
       for (const R of B) {
         const Lp = R.pp0.L;
         const exA = R.gend[0] ? R.zone[0] + 30 : -1, exB = R.gend[1] ? Lp - R.zone[1] - 30 : Lp + 1;
@@ -1419,7 +1455,10 @@ export class RoadNetwork {
           for (let k = 0; k <= n; k++) {
             const t = k / n, x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t;
             // both ends of the segment over the crossing get the full bound: the deck is level over what it crosses
-            const need = under(R, x, z, R.ds[i] + L * t, exA, exB);
+            const on = [];
+            let need = under(R, x, z, R.ds[i] + L * t, exA, exB, on);
+            if (probe) { const c = comp.get(R); for (const [w, v] of on) { c.all.add(w); if (v > need && v > Math.max(reach[R.dn[i]], reach[R.dn[i + 1]]) + 0.05) c.cant.add(w); } continue; }
+            for (const [, v] of on) need = Math.max(need, v);
             if (need > clear[R.dn[i]]) clear[R.dn[i]] = need;
             if (need > clear[R.dn[i + 1]]) clear[R.dn[i + 1]] = need;
           }
@@ -1433,13 +1472,70 @@ export class RoadNetwork {
       }
       return any;
     };
+    if (decide) {
+      lift(true);
+      // a street's structure that cannot climb over a freeway, a track or a service road goes on the ground, and the
+      // freeways it crossed are raised (with their freeway ways up to BRIDGE.raiseReach beyond, so the climb starts out
+      // there); then so does every street structure crossing a raised way. Over water, a lower deck or a low roof,
+      // with a freeway in it, or over a street it cannot climb over (two streets: listed), a structure keeps its deck
+      const fw = (r) => /^motorway/.test(r.c) || r.c === 'trunk_link' || (r.c === 'trunk' && !!r.o);
+      const wet = (r) => r.p.some((p) => this.isWater(p[0], p[1]));
+      const tracks = new Set(this.railIn), street = (w) => !tracks.has(w) && !fw(w) && w.c !== 'service';
+      const flat = new Set(), raise = new Set(), S = [...new Set(comp.values())].map((c) => ({ ...c, P: B.filter((R) => comp.get(R) === c) }));
+      const ok = (c) => !c.P.some((R) => R.wet || R.hard || fw(R.src)) && ![...c.cant].some(street);
+      // freeway ways that touch: a shared point (a gore aliases a ramp to its road), or a ramp's end beside another's
+      // carriageway (a merge the map left unjoined)
+      const adj = new Map(), link = (a, b) => { if (a === b) return; for (const [x, y] of [[a, b], [b, a]]) (adj.get(x) || adj.set(x, new Set()).get(x)).add(y); };
+      const pt = new Map(), H = new SegmentHash(32), k = (p) => this.alias.get(key(p)) || key(p);
+      const F = roads.filter((R) => fw(R.src) && !wet(R.src));
+      for (const R of F) {
+        for (const p of R.pts) { const l = pt.get(k(p)); if (l) { for (const q of l) link(q, R.src); l.push(R.src); } else pt.set(k(p), [R.src]); }
+        for (let i = 0; i + 1 < R.pts.length; i++) H.add({ ax: R.pts[i][0], az: R.pts[i][1], bx: R.pts[i + 1][0], bz: R.pts[i + 1][1], hw: R.st.hw + 2, r: R.src });
+      }
+      for (const R of F) if (R.st.link) for (const p of [R.pts[0], R.pts[R.pts.length - 1]]) H.forEachNear(p[0], p[1], 0, (sg, t, lat) => { if (Math.abs(lat) <= sg.hw) link(R.src, sg.r); });
+      const grow = (seeds) => { // the raised network: freeway ways within BRIDGE.raiseReach along it of a seed, and their ramps
+        const d = new Map(), heap = [...seeds].filter((r) => !wet(r)).map((r) => [0, r]);
+        while (heap.length) {
+          heap.sort((a, b) => b[0] - a[0]);
+          const [dr, r] = heap.pop();
+          if (d.has(r)) continue;
+          d.set(r, dr); raise.add(r);
+          const len = r.p.reduce((L, p, i) => L + (i ? Math.hypot(p[0] - r.p[i - 1][0], p[1] - r.p[i - 1][1]) : 0), 0);
+          // a ramp of a raised way is raised with it (a ramp on the ground would pin the deck at its gore)
+          for (const q of adj.get(r) || []) if (!d.has(q) && (dr + len <= BRIDGE.raiseReach || /_link$/.test(q.c))) heap.push([dr + len, q]);
+        }
+      };
+      for (let round = 0; round < 3; round++) {
+        const seeds = [];
+        for (const c of S) {
+          if (c.flat || !ok(c) || !(round ? [...c.all].some((w) => raise.has(w)) : c.cant.size)) continue;
+          c.flat = true;
+          for (const R of c.P) flat.add(R.src);
+          for (const w of c.all) if (fw(w) && !raise.has(w)) seeds.push(w);
+        }
+        if (!seeds.length) break;
+        grow(seeds);
+      }
+      // kept: street structures that cannot climb over a street (standard 2.1b lists them)
+      const kept = new Set(S.filter((c) => !c.flat && [...c.cant].some(street)).flatMap((c) => c.P.map((R) => R.src)));
+      this.swap = { flat, raise, kept };
+    }
     lift();
-    // decks over decks: the lower deck's solved height, one pass per layer above the first
-    for (let pass = 0; pass < 3 && B.some((R) => (R.r.ly || 1) > 1); pass++) {
+    // why a structure may climb steeper than BRIDGE.maxGrade (standard 2.1b): R.why on each of its pieces
+    for (const c of new Set(comp.values())) {
+      const P = B.filter((R) => comp.get(R) === c), kept = this.swap && this.swap.kept;
+      const why = P.some((R) => R.wet) ? 'water' : P.some((R) => R.hard) ? 'a lower deck or roof'
+        : P.some((R) => /^(motorway|trunk)/.test(R.st.cls) || R.st.link) ? 'a freeway that cannot climb' : kept && P.some((R) => kept.has(R.src)) ? 'a street it cannot climb over' : '';
+      for (const R of P) R.why = why;
+    }
+    // decks over decks: the lower deck's solved height, one pass per layer above the first (a raised freeway is 0.5)
+    const stack = () => { // false when no deck had to rise
+      if (!B.some((R) => (R.r.ly || 1) !== 1)) return false;
       decks.segs.length = 0; decks.cells.clear();
       for (const R of B) for (let i = 0; i + 1 < R.dpts.length; i++) decks.add({ ax: R.dpts[i][0], az: R.dpts[i][1], bx: R.dpts[i + 1][0], bz: R.dpts[i + 1][1], ha: h[R.dn[i]], hb: h[R.dn[i + 1]], hw: R.st.hw, ly: R.r.ly || 1, road: R });
-      if (!lift()) break;
-    }
+      return lift();
+    };
+    for (let pass = 0; pass < 3 && stack(); pass++);
     // a deck between two things it passes over does not sag between them (standard 2.4): along each chain of pieces
     // joined end to end (at a node no third piece touches) it comes down from each high point at no more than the
     // grade, so it touches down between them only where the gap is long enough, and stays level where it cannot;
@@ -1496,6 +1592,7 @@ export class RoadNetwork {
     // (not up to its old height and then a cliff), and the climb's grade (below) counts it
     const h0 = h.slice();
     fill();
+    for (let pass = 0; pass < 3 && stack(); pass++) fill(); // a lower deck the fill held up lifts the deck over it
     for (let i = 0; i < N; i++) if (h[i] > h0[i] + 0.05 && h[i] > clear[i]) clear[i] = h[i];
     // ---- grounded ends must meet the ground. The grade limit alone leaves a ramp foot in the air (or buried)
     // when a piece's other end is too far up / down for 6 % over its length (Harrison Street over the freeway cut
@@ -1560,7 +1657,7 @@ export class RoadNetwork {
     }
     if (!repin) fill();
     // dry run (prepare): the pieces that lie on the ground along their whole length, built as ordinary roads
-    if (dry) return new Set(B.filter((R) => !R.wet && R.dn.every((i) => h[i] - nodes[i].g < 0.25)).map((R) => R.r));
+    if (dry) return new Set(B.filter((R) => !R.wet && R.dn.every((i) => h[i] - nodes[i].g < 0.25)).map((R) => R.src));
     for (const R of B) {
       R.hs = R.dn.map((i) => h[i]);
       R.hg = R.dn.map((i) => nodes[i].g);
@@ -1622,7 +1719,7 @@ export class RoadNetwork {
   }
 
   footZone(R, streets, end) {
-    const pts = R.pts, pp = R.pp0, L = pp.L, nm = R.r.n || '';
+    const pts = R.pts, pp = R.pp0, L = pp.L, nm = R.r.n || '', street = !/^(motorway|trunk)/.test(R.st.cls) && !R.st.link;
     const fp = end ? pts[pts.length - 1] : pts[0], fk = key(fp);
     const d = end ? pp.d[pp.d.length - 1] : pp.d[0];
     let last = -1;
@@ -1634,7 +1731,7 @@ export class RoadNetwork {
       streets.forEachNear(x, z, 0, (sg, t, lat) => {
         if (over || Math.abs(lat) > sg.hw) return;
         const G = sg.road;
-        if (nm && (G.r.n || '') === nm) return;
+        if ((nm && (G.r.n || '') === nm) || (G.st.cls === 'motorway' && street)) return; // a street never lands on a freeway
         if (gap > FOOT_GAP && G.st.base !== 'service') return;
         if (key([sg.ax, sg.az]) === fk || key([sg.bx, sg.bz]) === fk) {
           const l = Math.hypot(sg.bx - sg.ax, sg.bz - sg.az) || 1;
@@ -1758,9 +1855,10 @@ export class RoadNetwork {
           let cx = x - dz * off, cz = z + dx * off, okp = false;
           for (const sh of [0, 4, -4, 8, -8]) {
             const px = cx + dx * sh, pz = cz + dz * sh;
-            // never on a paved width, a sidewalk, a track or in a building
+            // never on a paved width, a sidewalk, a track, another deck below this one or in a building
             let track = false;
             rails.forEachNear(px, pz, cs, () => { track = true; });
+            this.deckHash.forEachNear(px, pz, cs, (sg, t) => { if (sg.road !== R && sg.ha + (sg.hb - sg.ha) * t < hh - 0.5) track = true; });
             if (!track && (!this.raster || !this.raster.any(px, pz, cs * 0.7 + 0.3, PIER_BLOCK))) { cx = px; cz = pz; okp = true; break; }
           }
           if (!okp) continue;
@@ -1800,20 +1898,25 @@ export class RoadNetwork {
       if (pts.length < 2) continue;
       if (this.surface) pts = subdivide(pts, 5).pts;
       const pp = prep(pts);
-      const embedded = !!r.e;
       const G = (p) => this.gh(p[0], p[1]);
-      // street-running rails sit flush in the asphalt (worn steel heads), ballasted track stands proud
-      const y0 = embedded ? 0.045 : 0.2, y1 = embedded ? 0.066 : y0 + 0.07;
-      const steel = embedded ? [0.36, 0.36, 0.37] : [0.55, 0.55, 0.56];
-      if (!embedded) {
-        for (let i = 0; i < pts.length - 1; i++) {
-          const a = pts[i], b = pts[i + 1], ma = pp.m[i], mb = pp.m[i + 1], w = 1.7;
-          this.quadG(this.solid, [a[0] - ma[0] * w, a[1] - ma[1] * w], [b[0] - mb[0] * w, b[1] - mb[1] * w], [b[0] + mb[0] * w, b[1] + mb[1] * w], [a[0] + ma[0] * w, a[1] + ma[1] * w], 0.12, ballast);
-        }
+      // street-running rails, and a level crossing (a street on the ground over the segment's middle), sit flush in
+      // the asphalt (worn steel heads); ballasted track stands proud
+      const flush = pts.slice(1).map((b, i) => {
+        if (r.e) return true;
+        const x = (pts[i][0] + b[0]) / 2, z = (pts[i][1] + b[1]) / 2;
+        let on = false;
+        if (this.footStreets) this.footStreets.forEachNear(x, z, 0, (sg, t, lat) => { if (Math.abs(lat) <= sg.hw + 1.7) on = true; });
+        return on;
+      });
+      for (let i = 0; i < pts.length - 1; i++) {
+        if (flush[i]) continue;
+        const a = pts[i], b = pts[i + 1], ma = pp.m[i], mb = pp.m[i + 1], w = 1.7;
+        this.quadG(this.solid, [a[0] - ma[0] * w, a[1] - ma[1] * w], [b[0] - mb[0] * w, b[1] - mb[1] * w], [b[0] + mb[0] * w, b[1] + mb[1] * w], [a[0] + ma[0] * w, a[1] + ma[1] * w], 0.12, ballast);
       }
       for (const g of [-0.7175, 0.7175]) {
         for (let i = 0; i < pts.length - 1; i++) {
-          const a = pts[i], b = pts[i + 1], ma = pp.m[i], mb = pp.m[i + 1];
+          const a = pts[i], b = pts[i + 1], ma = pp.m[i], mb = pp.m[i + 1], embedded = flush[i];
+          const y0 = embedded ? 0.045 : 0.2, y1 = embedded ? 0.066 : y0 + 0.07, steel = embedded ? [0.36, 0.36, 0.37] : [0.55, 0.55, 0.56];
           const p0 = [a[0] + ma[0] * (g - 0.035), a[1] + ma[1] * (g - 0.035)], p1 = [b[0] + mb[0] * (g - 0.035), b[1] + mb[1] * (g - 0.035)];
           const q0 = [a[0] + ma[0] * (g + 0.035), a[1] + ma[1] * (g + 0.035)], q1 = [b[0] + mb[0] * (g + 0.035), b[1] + mb[1] * (g + 0.035)];
           this.quadG(S, p0, p1, q1, q0, y1, steel);

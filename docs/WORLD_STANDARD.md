@@ -6,10 +6,14 @@ The figures live in code in one table, [`src/world/standard.js`](../src/world/st
 against it.
 
 **Status, 6 December 2026:** the roads of all four cities follow section 1 (`roadStyle()` reads the table,
-`tools/fit-roads.mjs` fits them between buildings, `test/world-standard.mjs` checks them). Section 2 is being
-built on a branch, and `test/world-bridges.mjs` does not exist until it lands. Of section 3, rules 1 and 5 are
-what the map bake does. Not built: a merge lane is as wide as its whole ramp, not one lane; a wall that overlaps
-a road by under 1.5 m is not pulled back (rule 3.3).
+`tools/fit-roads.mjs` fits them between buildings, `test/world-standard.mjs` checks them), and their bridges
+follow section 2 (the deck solver in `RoadNetwork.js`, checked by `test/world-bridges.mjs`). Every city is built
+on flat ground. No city has real ground heights yet, so "ground that is really lower" (rule 2.1) and rule 3.4
+apply to none of them; a trial for Atlanta is parked on the branch `wip/atlanta-terrain`. Because the ground is
+flat, rule 2.1b raises a freeway over the streets where the real one runs in a cutting below them (Atlanta's
+Downtown Connector is a viaduct in the game, a trench in the city). Of section 3, rules 1
+and 5 are what the map bake does. Not built: a merge lane is as wide as its whole ramp, not one lane; a street's
+bridge has no sidewalks (rule 2.5); a wall that overlaps a road by under 1.5 m is not pulled back (rule 3.3).
 
 Figures are metres. They are United States practice (AASHTO "Green Book", the Interstate standards, NACTO's
 urban street guide) rounded to a decimetre. Where the game departs from the real figure it says so.
@@ -75,20 +79,40 @@ A bridge is a road that passes over something. That is the whole definition, and
 1. **A way tagged "bridge" is raised only where something passes under it**: a road, a railway track, water, or
    ground that is really lower (when the city has real ground heights). Where nothing passes under it, it is built
    on the ground as an ordinary road of its class, sidewalks included.
+
+   **1b. A bridge that cannot climb** to its clear height within the maximum grade (10 %) from where it meets
+   the ground is settled once for each deck structure (all the pieces joined in the air). Between 6 % and 10 % it
+   climbs steeper and is listed. Over 10 %, by what it could not climb over:
+   - **A freeway, ramp or expressway** (one-way trunk): the street is built on the ground as an ordinary road, and
+     the freeway becomes the bridge. It is raised over the street to the street's clear height plus its own deck
+     depth, with the freeway up to 400 m along it and every ramp that joins it, so it climbs at no more than 6 %,
+     stays up between crossings that are close together and comes down where the grade allows; its ramps come down
+     to their street ends, and a ramp meeting a street at grade meets it on the ground. A street bridge that crosses a raised freeway goes on the ground too, so streets never stack over it.
+   - **A railway track:** the street is built on the ground and meets the track at a level crossing, the rails
+     flush in the street.
+   - **A service road:** the street is built on the ground and meets it at grade.
+   - **Another street** (two real streets, one over the other), **water, a lower deck, a building**, or a freeway
+     structure that cannot climb itself: the bridge climbs as steeply as it must and is listed with the reason.
+
 2. **Clear height**, from the surface below to the underside of the deck:
 
    | Under the bridge | Clear height |
    |---|---|
-   | Freeway, ramp, street | 5.0 |
-   | Service road, alley, driveway, footpath | 4.3 |
+   | Freeway, ramp, street, a lower bridge | 5.0 |
+   | Service road, alley, driveway | 4.3 |
    | Railway track | 7.0 |
+   | The roof of a low building (up to 12 m tall) | 0.5 |
    | Water | as the map's layer and the engine's existing water rule give it |
+
+   A footpath does not raise a bridge. A building taller than 12 m under a bridge is an overlap in the map, not
+   something to climb over.
 
 3. **Deck depth** (road surface to underside): 1.6 m for a freeway or expressway, 1.2 m for anything else. So a
    street over a freeway has its surface 6.2 m above the freeway's.
-4. **Grade.** No road climbs or drops at more than 6 %. A deck comes back to the ground as soon as this allows
+4. **Grade.** No road climbs or drops at more than 6 %, except as rule 1b allows (never over 10 % unless listed
+   with a reason). A deck comes back to the ground as soon as this allows
    after the last thing it crosses. It does not stay in the air to reach the next bridge unless the two are
-   closer together than the two slopes need.
+   closer together than the two slopes need; then it stays level between them and does not sag.
 5. **Width.** The deck carries the road's full paved width between its barriers. A barrier is 0.45 m wide and
    0.9 m tall and stands outside the paved width. A street's bridge keeps a 1.8 m sidewalk on each side, inside
    the barrier, and has no parking lanes.
@@ -121,6 +145,8 @@ A bridge is a road that passes over something. That is the whole definition, and
   bake read them from there.
 - `test/world-standard.mjs` runs over every baked city and fails when a drivable road is narrower than 4.5 m
   paved, a ramp is narrower than its standard, or a building stands on a paved width. `test/world-bridges.mjs`
-  fails when a raised deck has nothing under it, a deck is lower than its clear height over what it crosses, or
-  a tree or a building stands in a deck.
+  fails when a raised deck has nothing under it, a deck is lower than its clear height over what it crosses, a
+  deck sags, a tree stands in a deck, a deck passes through a low building, a deck is steeper than 10 % with no
+  reason (water, a lower deck or a roof under it, a freeway that cannot climb, a street it cannot climb over), or a
+  street built on the ground by rule 1b crosses a deck that does not clear it. It prints the decks steeper than 6 %.
 - A city that needs an exception states it in its own settings folder, with the reason.

@@ -9,7 +9,11 @@
 //     a ramp lands on, or a track that flat ground cannot clear there),
 //   - a deck sags: a node lower than the deck coming down at the grade from its high points on both sides,
 //   - a tree stands in a deck (a trunk within 1 m of a deck less than 15 m over the ground), or a deck in the air
-//     passes over a building (up to BRIDGE.lowRoof tall) taller than its underside (outside the ramp feet).
+//     passes over a building (up to BRIDGE.lowRoof tall) taller than its underside (outside the ramp feet),
+//   - a deck is steeper than BRIDGE.maxGrade with no reason: water, a lower deck or a low roof under its structure, a
+//     freeway that cannot climb either, a street it cannot climb over (standard 2.1b), or it climbs to a deck held up
+//     by something else,
+//   - a street built on the ground by rule 2.1b crosses a deck that does not clear it (no ramp-foot exemption).
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { MapWorld, RBIT } from '@vibe/engine/world';
@@ -42,7 +46,8 @@ for (const [city, prep] of Object.entries(CITIES)) {
   const up = (R, i) => R.hs[i] - R.hg[i] > 0.5;
   const rails = (net.railIn || []).filter((r) => r && !r.e && !r.b && r.p && r.p.length > 1);
   const nodesOf = new Map(B.map((R) => [R, new Set(R.dpts.map(key))]));
-  const bad = { nothing: [], low: [], tree: [], building: [], sag: [] }, steep = [];
+  const bad = { nothing: [], low: [], tree: [], building: [], sag: [], steep: [], flat: [] }, steep = [];
+  const flat = net.swap.flat;
   const houses = (world.data || map).buildings.filter((q) => q && q.p && q.p.length > 2).map((q) => ({ p: q.p, h: q.h || 0, x0: Math.min(...q.p.map((v) => v[0])), x1: Math.max(...q.p.map((v) => v[0])), z0: Math.min(...q.p.map((v) => v[1])), z1: Math.max(...q.p.map((v) => v[1])) }));
   for (const R of B) {
     const P = R.dpts, own = nodesOf.get(R), nm = R.r.n || '', L = R.pp0.L, ly = R.r.ly || 1;
@@ -99,13 +104,25 @@ for (const [city, prep] of Object.entries(CITIES)) {
       for (let j = k + 1; j < P.length; j++) r = Math.max(r, R.hs[j] - BRIDGE.grade * (R.ds[j] - R.ds[k]));
       if (Math.min(l, r) > R.hs[k] + 0.3) { bad.sag.push(`${nm || R.st.cls} at ${at(P[k])} (${R.hs[k].toFixed(1)} m between ${l.toFixed(1)} and ${r.toFixed(1)})`); break; }
     }
-    // steeper than the grade: printed, not judged (where the map puts a crossing closer to a ramp foot than the climb needs)
+    // steeper than the grade: printed; steeper than BRIDGE.maxGrade: judged, it needs a reason (standard 2.1b)
     let worst = 0, wi = 0;
     for (let i = 0; i + 1 < P.length; i++) { const ds = R.ds[i + 1] - R.ds[i], g = ds > 0.5 && !(R.dzone[i] && R.dzone[i + 1]) ? Math.abs(R.hs[i + 1] - R.hs[i]) / ds : 0; if (g > worst) { worst = g; wi = i; } }
-    if (worst > BRIDGE.grade + 0.002) steep.push(`${nm || R.st.cls} at ${at(P[wi])} ${(worst * 100).toFixed(0)} %`);
     const nk = (p) => net.alias.get(key(p)) || key(p); // a ramp's gore vertices are the main road's nodes
     const joined = (i) => up(R, i) && B.some((Q) => Q !== R && Q.dpts.some((q, j) => nk(q) === nk(P[i]) && up(Q, j)));
+    // the structure's reason (RoadNetwork R.why), or the piece climbs to a deck held up by something else
+    const why = R.why || (joined(R.hs[wi] > R.hs[wi + 1] ? wi : wi + 1) ? 'the deck it joins' : '');
+    if (worst > BRIDGE.grade + 0.002) steep.push(`${nm || R.st.cls} at ${at(P[wi])} ${(worst * 100).toFixed(0)} %${worst > BRIDGE.maxGrade + 0.002 ? ` (${why || 'no reason'})` : ''}`);
+    if (worst > BRIDGE.maxGrade + 0.002 && !why) bad.steep.push(`${nm || R.st.cls} at ${at(P[wi])} ${(worst * 100).toFixed(0)} %`);
     if (!under && !R.wet && R.hs.some((h, i) => up(R, i)) && !P.some((p, i) => joined(i))) bad.nothing.push(`${nm || R.st.cls} at ${at(P[0])} (${L.toFixed(0)} m, top ${Math.max(...R.hs.map((h, i) => h - R.hg[i])).toFixed(1)} m)`);
+  }
+  for (const Q of G.filter((Q) => flat.has(Q.src))) {
+    const QP = Q.gpts || Q.pts;
+    for (const R of B.filter((R) => !QP.some((q) => nodesOf.get(R).has(key(q))))) for (let i = 0; i + 1 < R.dpts.length; i++) for (let j = 0; j + 1 < QP.length; j++) {
+      const t = cross(R.dpts[i], R.dpts[i + 1], QP[j], QP[j + 1]);
+      if (t < 0 || (Q.r.n && Q.r.n === R.r.n)) continue;
+      const top = R.hs[i] + (R.hs[i + 1] - R.hs[i]) * t + 0.05, need = net.gh(QP[j][0], QP[j][1]) + 0.05 + BRIDGE.clear.road + depth(R);
+      if (top < need - 0.15) bad.flat.push(`${Q.r.n || Q.st.cls} under ${R.r.n || R.st.cls} at ${at(QP[j])}: ${top.toFixed(1)} m, needs ${need.toFixed(1)}`);
+    }
   }
   for (const b of world.colliders.boxes || []) {
     if (b.kind !== 2) continue;
@@ -121,7 +138,9 @@ for (const [city, prep] of Object.entries(CITIES)) {
   check(`${city}: trees standing in a deck`, bad.tree.length, show(bad.tree));
   check(`${city}: decks in the air through a building`, bad.building.length, show(bad.building));
   check(`${city}: decks that sag between what they pass over`, bad.sag.length, show(bad.sag));
-  out(`      ${city}: ${steep.length} decks steeper than ${BRIDGE.grade * 100} % (the map's crossings near a ramp foot; not judged): ${steep.join('; ')}`);
+  check(`${city}: decks steeper than ${BRIDGE.maxGrade * 100} % with no reason`, bad.steep.length, show(bad.steep));
+  check(`${city}: streets put on the ground under a deck too low`, bad.flat.length, show(bad.flat));
+  out(`      ${city}: ${steep.length} decks steeper than ${BRIDGE.grade * 100} % (over ${BRIDGE.maxGrade * 100} %: with the reason): ${steep.join('; ')}`);
 }
 console.error(failures ? `\n${failures} bridge check(s) FAILED` : '\nAll bridge checks passed.');
 process.exit(failures ? 1 : 0);
