@@ -1,5 +1,5 @@
 [
- {"name": "top", "cam": [0, 3900, 1], "look": [0, 0, 0], "fov": 40, "far": 9000, "top": true},
+ {"name": "top", "cam": [0, 1500, 1], "look": [0, 0, 0], "fov": 70, "far": 4000, "top": true},
  {"name": "se-oblique", "cam": [1600, 350, 1900], "look": [100, 100, -100], "fov": 55, "far": 8000},
  {"name": "peachtree", "cam": [273, 1.7, -110], "look": [266, 48, 300], "fov": 62},
  {"name": "connector", "cam": [965, 2.4, -58], "look": [760, 30, -185], "fov": 62},
