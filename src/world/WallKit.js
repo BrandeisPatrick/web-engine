@@ -40,7 +40,7 @@ import { deckAt, isFreeway, lineBoxes } from './Cutting.js';
 import { BRIDGE } from './standard.js';
 
 const PANEL = 6, LIFT = 3, POUR = 0.813;  // the face tile (m); POUR: the foot barrier's top, the tile's v = 0
-const SECTION = 30, NEAR = 60, MID = 200; // section length, near level within, far levels of the small pieces within (m)
+const SECTION = 30, NEAR = 60, MID = 200, DECK_NEAR = 35; // section length, near level within (a deck's: DECK_NEAR, its girders flicker farther off), far levels of the small pieces within (m)
 const SLOTS = 24, NOSHADOW = 8; // aKit + NOSHADOW: a far level's vertex, left out of the shadow map // sections at their near level at once (each built when the camera comes near, into a reserved slot)
 const DECK = BRIDGE.depth.other, SLAB = 0.45, EDGE = 0.4; // a street deck's depth, its slab on the girders, the fascia's line outside the paved edge (the parapet's back on the barrier collider's)
 const FLIP = new THREE.Matrix4().makeRotationZ(Math.PI); // a piece upside down and turned to face the wall (the coping as the abutment's seat)
@@ -401,7 +401,7 @@ export class Walls {
       const [a, b, c] = Q;
       if ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) > 0) B.quad(id[0], id[1], id[2], id[3]); else B.quad(id[0], id[3], id[2], id[1]);
     };
-    for (const deck of decks) { sec = null; planDeck(deck, put, under); }
+    for (const deck of decks) { sec = null; const n = sections.length; planDeck(deck, put, under); for (const s of sections.slice(n)) s.near = DECK_NEAR; }
     counts.decks = decks.length;
     // the other concrete over the cutting, in 64 m cells: the face tile's plain band
     if (concrete && concrete.idx.length) {
@@ -493,7 +493,7 @@ export class Walls {
     if (this._t > 0 && jump < 16) return;
     this._t = 0.25; this._cam.copy(cam);
     // leaving the near level first, so its slots are free for the sections coming near
-    for (const s of this.sections) { const d = s.box.distanceToPoint(cam); s.want = this.near && d < NEAR && s.plan.length ? 0 : d < MID ? 1 : 2; }
+    for (const s of this.sections) { const d = s.box.distanceToPoint(cam); s.want = this.near && d < (s.near || NEAR) && s.plan.length ? 0 : d < MID ? 1 : 2; }
     for (const pass of [0, 1]) for (const s of this.sections) {
       if (s.want === s.state || (pass === 0) !== (s.state === 0)) continue;
       if (s.state === 0) this._toSlot(s, false);

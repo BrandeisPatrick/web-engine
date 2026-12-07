@@ -1,6 +1,15 @@
 # Changelog
 
 ## Unreleased
+- The street bridges over Atlanta's lowered freeway are dressed from the wall kit (they had flat tan boxes for
+  barriers, a flat face and one flat grey underside). On the deck: the kit's parapet with its rail, road spray on its
+  inner face, the chain-link fence on it, an end post (two pilasters under their caps) where a barrier stops. From the
+  freeway: a fascia beam along each edge with a drip nose and water streaks, girders about 2.4 m apart under the slab
+  (near level only; farther away a row of them flickered, so the underside is drawn at their bottoms), and the
+  abutment's seat on the wall under the deck (the coping upside down) with streaks below it; the wall's pilasters stop
+  under it. Everything stands on the line of the barrier's collider (`Cutting.js` hands the decks to `WallKit.js` as
+  `net.cutDecks`), so nothing crosses a junction or a ramp's mouth. Two new first-model kit pieces, `deck-fascia` and
+  `deck-girder` (`tools/blender/roadside/wall_pieces.py`). Cities without a cutting are unchanged.
 - Wall kit: nothing but the face where a cutting's wall crosses a lowered way's own paving (a ramp's mouth, the last
   few cm of the ramp coming up to the ground): a coping lay across the road there like a kerb (`at.mouth`).
 - Cuttings, the follow-up to the wall kit: the outline's walls run straight (the 1 m raster straightened to within
