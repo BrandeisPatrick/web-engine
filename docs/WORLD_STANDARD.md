@@ -52,7 +52,8 @@ streets east of Michigan Avenue over their lower levels), the level that meets t
 its ways are built on the ground, and what led only to a level that is not built (a ramp, a driveway, a loading
 level) is dropped, and so is a lower-level street the map tags level 0 that runs beside or under the street once both
 are on one level (Chicago's lower Randolph Drive between Randolph Street's carriageways), and a building that stood
-under a deck on the level below it (Chicago's Bridge Powerhouses under Lake Shore Drive). A deck the map puts on a higher layer only because a lower deck runs under it is built on the
+under a deck on the level below it (Chicago's Bridge Powerhouses under Lake Shore Drive); a building that reaches into
+a deck's paving is cut back to its edge (the river bridge's bridgehouses). A deck the map puts on a higher layer only because a lower deck runs under it is built on the
 layer of what is really under it in the game (Chicago's Lake Shore Drive: layer 1 once its lower deck is not built).
 Every deck end meets a road; a way tagged bridge that ends in the air is dropped.
 

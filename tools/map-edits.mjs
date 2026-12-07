@@ -11,9 +11,9 @@
 //   ["lanes", n, way...] the way has n lanes (a ramp whose second lane came from a dropped one)
 //   ["snap", way, [x, z]] the way's nearer end moves onto the node at [x, z] (rounded to the metre) within 15 m: a gap the
 //                        map left where a lower level it ran through is not baked
-//   ["split", name, a, b, w] every building of that name loses the band w m each side of the line a-b (a street
-//                        built through it): the pieces left on either side stay buildings of their own, none if the
-//                        band covers it
+//   ["split", name, a, b, w] every building of that name (or at [x, z]: the building standing there) loses the band
+//                        w m each side of the line a-b (a street built through it): the pieces left on either side
+//                        stay buildings of their own, none if the band covers it
 // A step whose way is not in the map is reported and skipped (an edit already applied, or a re-bake that moved it):
 // run it again after a re-bake, after tools/fit-roads.mjs.
 //   node tools/map-edits.mjs samples/public/atlanta/map/city.json samples/atlanta-drive/map-edits.json
@@ -57,6 +57,13 @@ function clipSide(r, a, b, d) {
   return out.length > 2 ? out : null;
 }
 
+/** Point p inside ring r (even-odd). */
+function inRing(p, r) {
+  let c = false;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > p[1]) !== (r[j][1] > p[1]) && p[0] < ((r[j][0] - r[i][0]) * (p[1] - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) c = !c;
+  return c;
+}
+
 /** Apply edits ([{ says, builds, why, steps }]) to city (in place) -> [line per step]. */
 export function applyMapEdits(city, edits) {
   const log = [];
@@ -64,8 +71,8 @@ export function applyMapEdits(city, edits) {
   const freed = [];
   for (const e of edits) for (const [op, ...args] of e.steps) {
     if (op === 'split') {
-      const [name, a, b, w] = args, hits = city.buildings.filter((q) => q && q.n === name);
-      if (!hits.length) { log.push(`skipped split ${name}: no building of that name`); continue; }
+      const [name, a, b, w] = args, hits = city.buildings.filter((q) => q && (Array.isArray(name) ? q.p && inRing(name, q.p) : q.n === name));
+      if (!hits.length) { log.push(`skipped split ${name}: no building ${Array.isArray(name) ? 'there' : 'of that name'}`); continue; }
       const n = hits.map((q) => {
         const ring = q.p[0][0] === q.p.at(-1)[0] && q.p[0][1] === q.p.at(-1)[1] ? q.p.slice(0, -1) : q.p;
         const parts = [clipSide(ring, a, b, w), clipSide(ring, b, a, w)].filter(Boolean);

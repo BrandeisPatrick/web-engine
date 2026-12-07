@@ -10,8 +10,9 @@
   and lie on the ground (they stood 6 m up on the water rule of the Columbus Drive bridge they join, with 28 % and 59 %
   climbs where they met the ground), and the ramps, garage levels and driveways that led only to the lower levels are
   not built, nor is the lower Randolph Drive that ran between Randolph Street's carriageways (on one level the two
-  overlapped, its parked cars in the Street's lanes), nor the two Bridge Powerhouses under Lake Shore Drive (a car on
-  the Illinois Street exit's deceleration lane ran into the north one at deck height); Lake Shore Drive is one deck on layer 1 (its lower deck is not built: it stood 13 m up), level at 8 m from
+  overlapped, its parked cars in the Street's lanes), nor the two Bridge Powerhouses under Lake Shore Drive, and the
+  river bridge's bridgehouses and the towers beside them are cut back to the edge of the drive's paving (a car on the
+  Illinois Street exit's deceleration lane ran into the north-east bridgehouse at deck height); Lake Shore Drive is one deck on layer 1 (its lower deck is not built: it stood 13 m up), level at 8 m from
   the map's north edge over Grand Avenue, the river and Wacker Drive to Randolph Drive and down in the park south of it,
   with its Illinois Street and Randolph Street exits; the ramps to its lower deck and the two Randolph Drive on-ramps
   are not built (their merge lanes lay along the viaduct: northbound one would have climbed 8 m in 25 m, the southbound
@@ -24,7 +25,8 @@
   city's bridges over water are movable bridges at street level, so a deck over water targets no more height than over
   land (without it Lake Shore Drive climbed toward the 52 m a freeway gets over a bay). `tools/map-edits.mjs` gains the
   steps `bridge` (a way is a bridge on a layer), `snap` (a way's end closes a gap onto a node) and `split` (every building of a
-  name loses a band along a street built through it; none is left if the band covers it).
+  name, or the one standing at a point, loses a band along a street built through it; none is left if the band covers
+  it).
 - No two road surfaces lie on each other any more, in any of the four cities: as the roads are built, every spot
   covered by two surfaces at the same height keeps only the one that owns it and the other is cut away there
   (standard 1.7, `RoadNetwork.trimUnder`: a marked road over a gore, over an unmarked road, over a car park or a

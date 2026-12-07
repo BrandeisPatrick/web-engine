@@ -250,9 +250,9 @@
       ]
     },
     {
-      "says": "the two Bridge Powerhouses (4 m) stand under Lake Shore Drive on either bank of the river, between its carriageways and the lower deck",
-      "builds": "not built",
-      "why": "the drive's deck is 8 m up there and the north one stood in the northbound exit's deceleration lane at deck height: a car on that lane ran into it",
+      "says": "the two Bridge Powerhouses (4 m) stand under Lake Shore Drive on either bank of the river, between its carriageways and the lower deck; the bridge's four bridgehouses and the towers beside them stand at its corners, reaching up to 4 m into the drive's paving (its shoulders and the Illinois Street exit's deceleration lane)",
+      "builds": "the powerhouses are not built; the bridgehouses and towers are cut back to the edge of the paving (the two at the north-east corner, which would be left 1 m thin, are not built)",
+      "why": "the drive's deck is 8 m up there: a car on the exit's deceleration lane ran into the north-east bridgehouse at deck height",
       "steps": [
         [
           "split",
@@ -266,6 +266,150 @@
             -580
           ],
           20
+        ],
+        [
+          "split",
+          [
+            1313,
+            -703
+          ],
+          [
+            1295.5,
+            -760
+          ],
+          [
+            1295.5,
+            -560
+          ],
+          22
+        ],
+        [
+          "split",
+          [
+            1312,
+            -710
+          ],
+          [
+            1295.5,
+            -760
+          ],
+          [
+            1295.5,
+            -560
+          ],
+          22
+        ],
+        [
+          "split",
+          [
+            1318,
+            -715
+          ],
+          [
+            1295.5,
+            -760
+          ],
+          [
+            1295.5,
+            -560
+          ],
+          20.5
+        ],
+        [
+          "split",
+          [
+            1315,
+            -616
+          ],
+          [
+            1295.5,
+            -760
+          ],
+          [
+            1295.5,
+            -560
+          ],
+          20.5
+        ],
+        [
+          "split",
+          [
+            1315,
+            -609
+          ],
+          [
+            1295.5,
+            -760
+          ],
+          [
+            1295.5,
+            -560
+          ],
+          20.5
+        ],
+        [
+          "split",
+          [
+            1274,
+            -615
+          ],
+          [
+            1295.5,
+            -760
+          ],
+          [
+            1295.5,
+            -560
+          ],
+          20.5
+        ],
+        [
+          "split",
+          [
+            1273,
+            -608
+          ],
+          [
+            1295.5,
+            -760
+          ],
+          [
+            1295.5,
+            -560
+          ],
+          20.5
+        ],
+        [
+          "split",
+          [
+            1272,
+            -702
+          ],
+          [
+            1295.5,
+            -760
+          ],
+          [
+            1295.5,
+            -560
+          ],
+          20.5
+        ],
+        [
+          "split",
+          [
+            1271,
+            -710
+          ],
+          [
+            1295.5,
+            -760
+          ],
+          [
+            1295.5,
+            -560
+          ],
+          20.5
         ]
       ]
     },
