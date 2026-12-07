@@ -369,7 +369,7 @@ export class Walls {
       if (rv) { V += rv * this.slots.length; I += ri * this.slots.length; n += this.slots.length; }
       if (!n) return null;
       const bm = new THREE.BatchedMesh(n, V, I, mat);
-      bm.sortObjects = false; bm.frustumCulled = false; bm.castShadow = k === 0; bm.receiveShadow = true;
+      bm.sortObjects = bm.perObjectFrustumCulled = bm.frustumCulled = false; // no per-pass culling: three re-uploads the draw list's texture every pass it culls in bm.castShadow = k === 0; bm.receiveShadow = true;
       bm.renderOrder = k; bm.name = k ? 'wall-kit-cards' : 'wall-kit';
       if (!k) bm.customDepthMaterial = shadowMaterial();
       sections.forEach((s, i) => { s.ids = s.ids || [[], []]; s.ids[k] = geos[i].map((g) => { if (!g) return -1; const id = bm.addInstance(bm.addGeometry(g)); bm.setVisibleAt(id, false); return id; }); });
