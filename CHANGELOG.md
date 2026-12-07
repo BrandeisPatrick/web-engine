@@ -1,6 +1,28 @@
 # Changelog
 
 ## Unreleased
+- New York's six landmarks are detailed (the second Blender pass, on the first models of the entry below), for the
+  street at night and for the skyline. The tapering tower: lit lobbies behind steel posts with mullions and a
+  doorway under a canopy, steel fins and a coping where each volume stops, two bands of plant, a lit rim on every
+  volume, a crown of five lines of light, a spire on a plinth. The faceted tower on the park: a line of light along
+  the top edge of every facet, plant bands, fins and copings on its low buildings, a lobby band over the square's
+  shop fronts, a spire with platforms. The square tower: real piers on its masonry faces and fins on its glass, a
+  coping on every setback, four steel sign frames with braced ends round the crown, a lattice mast in three
+  sections with lit legs, a drum of screens over a round lit lobby. The wedge on the square: a grid of screens in
+  dark cabinets on steel rails (rows of one or two, every screen a field of one colour with bars, blocks or stripes
+  of a second; no pictures, no letters), a ribbon of light over the shop signs, a ball on a mast; the two bays where
+  the game deals the square's corner screen hold one tall, nearly dark screen, so that screen plays in the grid and
+  not in front of another screen. The rod tower: a band of pale rods to every floor standing half a metre off
+  smoked glass on steel uprights and running on past the roof, cross braces in the notched corners, a low building
+  with fins. The deco slab: real fluted piers the whole height, a line of warm light under a coping on every
+  setback, a lit loggia behind the piers under the roof, a colonnade of lit lobby bays with a doorway and canopy.
+  Two new tiles replace `curtain` and `piers` in this set (still three tiles, so no draw call more): `office`
+  (office glass whose night mask lights the panes in runs: a length of office, a pair, one room) and `fluted`
+  (fluted stone piers with a narrow window; on its side it is the rod screen). A wall is now drawn along every
+  run of an edge that no taller part covers (the first models left out a whole edge when its middle was covered,
+  which opened holes in the deco slab's base and tiers), and a lobby front follows the run of a wall that is high
+  enough under a leaning face. Every level keeps the outline of the level above it; walls stay on the claimed map
+  outlines. Atlanta's, Chicago's and Miami's sets rebuild byte for byte.
 - New York's and Miami's six landmarks stand in their drives, first models from the landmark pipeline
   (`landmarks.py -- --city nyc` with `newyork.py`, `-- --city miami` with `miami.py`, on new shared plan helpers in
   `shapes.py`: the map's parts as masses, a skillion part as a face that leans in). New York: the tapering tower with
