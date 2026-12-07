@@ -1898,10 +1898,10 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/roadside/CREDITS.md"
    },
-   "bytes": 2396165,
+   "bytes": 2395305,
    "facts": {
     "pieces": 22,
-    "levels": "kit-hero.glb: 9966 triangles; kit.glb: 3094 triangles; wall-kit.glb: 556 triangles",
+    "levels": "kit-hero.glb: 9966 triangles; kit.glb: 3094 triangles; wall-kit.glb: 550 triangles",
     "wallPieces": 22,
     "triangles": 2950
    },
