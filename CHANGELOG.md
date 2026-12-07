@@ -1,6 +1,27 @@
 # Changelog
 
 ## Unreleased
+- Chicago's bridges follow the world standard (section 2), and `test/world-bridges.mjs` judges Chicago as it does
+  Atlanta (`RULE_CITIES`): its decks went from 246 to 53. Chicago opts in to the bridge rules (`CHI_ROADS` in
+  `samples/chicago-drive/dress.js`: `roads: { bridgeRules: true, bascule: true }`) and has a designed map,
+  `samples/chicago-drive/map-edits.json` (rule 0), applied to its `city.json`. By family: the river bridges stay bridges,
+  a gentle climb from each bank; the streets that stand over Chicago's lower levels east of Michigan Avenue (Upper
+  Wacker, Upper Columbus, Stetson, South Water, Randolph, Cityfront Plaza, North Water, Illinois) are the street level
+  and lie on the ground (they stood 6 m up on the water rule of the Columbus Drive bridge they join, with 28 % and 59 %
+  climbs where they met the ground), and the ramps, garage levels and driveways that led only to the lower levels are
+  not built; Lake Shore Drive is one deck on layer 1 (its lower deck is not built: it stood 13 m up), level at 8 m from
+  the map's north edge over Grand Avenue, the river and Wacker Drive to Randolph Drive and down in the park south of it,
+  with its Illinois Street and Randolph Street exits and the Randolph Drive on-ramp south; the ramps to its lower deck
+  and a northbound on-ramp that would have climbed 8 m in 25 m are not built; Roosevelt Road west of the river crosses
+  the rail yard on the ground at a level crossing (rule 2.1b: the yard reaches to within 30 m of Canal Street, so no
+  deck over it can come down; it climbed and fell at 38 to 44 % over the yard's Inspection Building, which is now cut
+  back from the street); the Eisenhower Expressway's viaduct beyond the map's west edge is not built (it ends at the edge, inside the
+  Old Post Office), nor are the Post Office's ramps over it; Columbus Drive's bridge, which ended 7 m short of Upper
+  Wacker Drive, meets it. No deck end is left in the air. `roads.bascule` (RoadNetwork, MapWorld): a
+  city's bridges over water are movable bridges at street level, so a deck over water targets no more height than over
+  land (without it Lake Shore Drive climbed toward the 52 m a freeway gets over a bay). `tools/map-edits.mjs` gains the
+  steps `bridge` (a way is a bridge on a layer), `snap` (a way's end closes a gap onto a node) and `split` (a building
+  loses a band along a street built through it).
 - Miami's dune road skips shader work whose result is exactly 0: its ragged edge only near the edge, its crack fbm only
   on a crack and its centre line's wear only on the line. Desktop bench views, alternated A/B in one page load: chase
   -0.2 to -0.3 ms, car -0.5 ms. The pictures are the same within load-to-load noise; the other cities do not use it.

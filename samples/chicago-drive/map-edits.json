@@ -3,7 +3,7 @@
   "edits": [
     {
       "says": "Illinois Center, Lakeshore East and Cityfront Center: Upper Wacker Drive, Upper Columbus Drive, Stetson Avenue, South Water Street, Randolph Street, Cityfront Plaza Drive, North Water Street, Illinois Street and Field Boulevard are bridges over the lower levels (the map gives them level 0: they are the street)",
-      "builds": "every one on the ground at street level, as the streets around them; the Columbus Drive and Michigan Avenue river bridges stay bridges; a garage's upper-level driveways that would cross Upper Wacker Drive on the ground are not built, and two driveways across Upper Columbus Drive meet it at a junction",
+      "builds": "every one on the ground at street level, as the streets around them; the Columbus Drive and Michigan Avenue river bridges stay bridges; a garage's upper-level driveways that would cross Upper Wacker Drive on the ground are not built, and two driveways across Upper Columbus Drive meet it at a junction; a piece of Lower Wacker Drive left on its own beside it is not built, and Columbus Drive, whose bridge ended 7 m short of Upper Wacker Drive where the map ran it through the lower level, meets it",
       "why": "the lower levels are not built, so nothing passes under them: as decks they stood 6 m up on the water rule of the Columbus Drive bridge they join, with 28 % and 59 % climbs where they met the ground",
       "steps": [
         [
@@ -124,6 +124,26 @@
           "join",
           "service 752,-433>731,-433",
           "tertiary 739,-476>741,-316"
+        ],
+        [
+          "drop",
+          "trunk_link 732,-623>569,-652"
+        ],
+        [
+          "snap",
+          "secondary 744,-639>741,-618",
+          [
+            739,
+            -611
+          ]
+        ],
+        [
+          "snap",
+          "secondary 757,-616>759,-637",
+          [
+            755,
+            -609
+          ]
         ]
       ]
     },
@@ -229,11 +249,11 @@
     },
     {
       "says": "the Eisenhower Expressway west of the map's edge (past Canal Street) is on a viaduct over the streets there",
-      "builds": "on the ground, as it runs through the Old Post Office inside the map",
-      "why": "outside the map nothing is built under it; as a deck it climbed 6.6 m at 13 % just past the edge wall, in sight of the driver",
+      "builds": "not built: the expressway ends at the map's west edge, inside the Old Post Office it runs through",
+      "why": "outside the map nothing is built under it: as a deck it climbed 6.6 m at 13 % just past the edge wall, in sight of the driver; on the ground there it would run into a building beyond the edge",
       "steps": [
         [
-          "ground",
+          "drop",
           "motorway -794,762>-967,763",
           "motorway -1012,782>-794,776"
         ]

@@ -9,6 +9,8 @@
 //   ["join", a, b]       where way a crosses way b the two meet at a junction (a node in both)
 //   ["end", a, b]        way a ends where it crosses way b, at a junction
 //   ["lanes", n, way...] the way has n lanes (a ramp whose second lane came from a dropped one)
+//   ["snap", way, [x, z]] the way's nearer end moves onto the node at [x, z] (rounded to the metre) within 15 m: a gap the
+//                        map left where a lower level it ran through is not baked
 //   ["split", name, a, b, w] the building of that name (unique) loses the band w m each side of the line a-b (a street
 //                        built through it): the pieces left on either side stay buildings of their own
 // A step whose way is not in the map is reported and skipped (an edit already applied, or a re-bake that moved it):
@@ -67,6 +69,15 @@ export function applyMapEdits(city, edits) {
       const parts = [clipSide(ring, a, b, w), clipSide(ring, b, a, w)].filter(Boolean);
       city.buildings.splice(city.buildings.indexOf(q), 1, ...parts.map((p) => ({ ...q, p })));
       log.push(`split ${name}: ${parts.length} pieces`);
+      continue;
+    }
+    if (op === 'snap') {
+      const [name, at] = args, r = find(name), node = city.roads.flatMap((q) => q.p).find((p) => Math.round(p[0]) === at[0] && Math.round(p[1]) === at[1]);
+      if (!r || !node) { log.push(`skipped snap ${name}: ${r ? 'no node there' : 'not in the map'}`); continue; }
+      const i = Math.hypot(r.p[0][0] - at[0], r.p[0][1] - at[1]) < Math.hypot(r.p.at(-1)[0] - at[0], r.p.at(-1)[1] - at[1]) ? 0 : r.p.length - 1;
+      if (Math.hypot(r.p[i][0] - at[0], r.p[i][1] - at[1]) > 15) { log.push(`skipped snap ${name}: its end is over 15 m away`); continue; }
+      r.p[i] = [node[0], node[1]];
+      log.push(`snap ${name} to ${at.join(',')}`);
       continue;
     }
     const n = op === 'lanes' || op === 'bridge' ? args[0] : 0, names = n ? args.slice(1) : args;
