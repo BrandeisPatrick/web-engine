@@ -46,11 +46,11 @@
    },
    "footprint_radius": 47.2,
    "triangles": {
-    "near": 2464,
-    "mid": 1137,
+    "near": 2480,
+    "mid": 1201,
     "far": 244
    },
-   "bytes": 71116
+   "bytes": 72452
   },
   "tower-crystal-spire": {
    "file": "tower-crystal-spire.glb",
@@ -71,11 +71,11 @@
    },
    "footprint_radius": 96.2,
    "triangles": {
-    "near": 2126,
-    "mid": 554,
+    "near": 2146,
+    "mid": 598,
     "far": 162
    },
-   "bytes": 50024
+   "bytes": 51236
   },
   "tower-lattice-mast": {
    "file": "tower-lattice-mast.glb",
@@ -96,11 +96,11 @@
    },
    "footprint_radius": 53.0,
    "triangles": {
-    "near": 4304,
-    "mid": 1026,
-    "far": 279
+    "near": 4324,
+    "mid": 1112,
+    "far": 255
    },
-   "bytes": 90520
+   "bytes": 91920
   },
   "tower-wedge-screens": {
    "file": "tower-wedge-screens.glb",
@@ -119,13 +119,13 @@
     "name": "One Times Square",
     "records": 2
    },
-   "footprint_radius": 23.4,
+   "footprint_radius": 25.0,
    "triangles": {
-    "near": 1002,
-    "mid": 466,
-    "far": 252
+    "near": 1014,
+    "mid": 474,
+    "far": 120
    },
-   "bytes": 32492
+   "bytes": 30476
   },
   "tower-rod-mast": {
    "file": "tower-rod-mast.glb",
@@ -146,11 +146,11 @@
    },
    "footprint_radius": 100.5,
    "triangles": {
-    "near": 3757,
-    "mid": 973,
+    "near": 3777,
+    "mid": 1073,
     "far": 118
    },
-   "bytes": 71800
+   "bytes": 81848
   },
   "tower-deco-slab": {
    "file": "tower-deco-slab.glb",
@@ -171,11 +171,11 @@
    },
    "footprint_radius": 108.1,
    "triangles": {
-    "near": 5613,
-    "mid": 919,
+    "near": 5625,
+    "mid": 1175,
     "far": 240
    },
-   "bytes": 129432
+   "bytes": 132360
   }
  },
  "night": {
