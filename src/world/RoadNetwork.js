@@ -109,14 +109,14 @@ class RoadBuf {
   }
   build(mat) {
     if (!this.n) return null;
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
-    g.setAttribute('aRoad', new THREE.Float32BufferAttribute(this.r, 4));
-    g.setAttribute('aRoad2', new THREE.Float32BufferAttribute(this.r2, 4));
-    g.setAttribute('aRoad3', new THREE.Float32BufferAttribute(this.r3, 4));
-    g.setAttribute('aInt', new THREE.Float32BufferAttribute(this.int, 4));
+    const g = new THREE.BufferGeometry(), f = (A, n) => A instanceof Float32Array ? new THREE.BufferAttribute(A, n) : new THREE.Float32BufferAttribute(A, n); // typed once trimUnder wrote them
+    g.setAttribute('position', f(this.pos, 3));
+    g.setAttribute('normal', f(this.nor, 3));
+    g.setAttribute('uv', f(this.uv, 2));
+    g.setAttribute('aRoad', f(this.r, 4));
+    g.setAttribute('aRoad2', f(this.r2, 4));
+    g.setAttribute('aRoad3', f(this.r3, 4));
+    g.setAttribute('aInt', f(this.int, 4));
     g.setIndex(this.n > 65535 ? new THREE.Uint32BufferAttribute(this.idx, 1) : new THREE.Uint16BufferAttribute(this.idx, 1));
     g.computeBoundingSphere();
     const m = new THREE.Mesh(g, mat);
@@ -686,74 +686,173 @@ export class RoadNetwork {
    * (this.tiers: 2 a road with markings, 1.5 a gore, 1 a road without markings: service road, alley, driveway, shared
    * street; 0 a car park, added by MapWorld, or a cutting's floor), then the higher class (RANK; a ramp below its class), then the wider, then the first drawn.
    * Same height: within TRIM_DY at a corner of either (a deck's foot on a street, decks meeting at a junction on a
-   * bridge; a cutting's floor 6 cm under its freeway is left as it is). Run once everything is in the road buffer. Returns the
-   * triangles cut.
+   * bridge; a cutting's floor 6 cm under its freeway is left as it is). Run once everything is in the road buffer.
+   * How, at load (Atlanta about 0.1 s): the keepers' triangles (a ribbon segment's two as one quad) in a grid, each
+   * cell highest first, so a triangle stops looking at the first lower one; a cheap test drops a keeper that is apart
+   * or not at its height; what is left of a cut triangle is welded into its outline and ear-clipped (as few
+   * triangles as the outline needs, TrimScratch); then the triangles and the corners still used are written into
+   * the typed arrays the mesh is built from, the new corners mixed from their triangle's. Returns the triangles cut.
    */
   trimUnder() {
-    const B = this.roadBuf, T = this.tiers, I = B.idx, P = B.pos;
-    const xz = (t, j) => { const v = I[3 * t + j]; return [P[3 * v], P[3 * v + 2]]; };
-    // height of triangle t's plane at (x, z)
-    const yAt = (t, x, z) => {
+    const B = this.roadBuf, T = this.tiers, I = B.idx, P = B.pos, N = I.length / 3;
+    this.trimmed = 0;
+    if (!T.length || !N) return 0;
+    // who keeps the ground: the higher tier, then the higher class (a ramp below its class), the wider, the first drawn
+    const pri = new Float64Array(N).fill(NaN);
+    T.forEach((S, i) => pri.fill(S.tier * 1e12 + (S.rank || 0) * 1e10 + Math.round((S.hw || 0) * 100) * 1e5 + (1e5 - i), S.t0, S.t1));
+    // (helpers return booleans or write into typed arrays: a double returned from a call V8 does not inline is a new
+    // heap object, millions of them here)
+    const PL = new Float64Array(6); // triangle planes y = PL[o] + PL[o + 1] x + PL[o + 2] z
+    const plane = (t, o) => {
       const a = I[3 * t], b = I[3 * t + 1], c = I[3 * t + 2], ax = P[3 * a], az = P[3 * a + 2], bx = P[3 * b] - ax, bz = P[3 * b + 2] - az, cx = P[3 * c] - ax, cz = P[3 * c + 2] - az;
-      const d = bx * cz - bz * cx; if (Math.abs(d) < 1e-9) return P[3 * a + 1];
-      const u = ((x - ax) * cz - (z - az) * cx) / d, v = (bx * (z - az) - bz * (x - ax)) / d;
-      return P[3 * a + 1] + u * (P[3 * b + 1] - P[3 * a + 1]) + v * (P[3 * c + 1] - P[3 * a + 1]);
+      const d = bx * cz - bz * cx, ya = P[3 * a + 1];
+      if (Math.abs(d) < 1e-9) { PL[o] = ya; PL[o + 1] = PL[o + 2] = 0; return; }
+      const dyb = P[3 * b + 1] - ya, dyc = P[3 * c + 1] - ya, gx = (cz * dyb - bz * dyc) / d, gz = (bx * dyc - cx * dyb) / d;
+      PL[o] = ya - gx * ax - gz * az; PL[o + 1] = gx; PL[o + 2] = gz;
     };
     // two triangles at one height: within TRIM_DY at a corner of either, or crossing between them (a cutting's floor
     // 6 cm under its road is not)
     const near = (t, u) => {
+      plane(t, 0); plane(u, 3);
       let lo = Infinity, hi = -Infinity;
-      for (const [p, q, sg] of [[t, u, 1], [u, t, -1]]) for (let j = 0; j < 3; j++) { const v = I[3 * p + j], d = sg * (P[3 * v + 1] - yAt(q, P[3 * v], P[3 * v + 2])); lo = Math.min(lo, d); hi = Math.max(hi, d); }
-      return (lo < TRIM_DY && hi > -TRIM_DY);
+      for (let j = 0; j < 3; j++) {
+        let v = I[3 * t + j], d = P[3 * v + 1] - (PL[3] + PL[4] * P[3 * v] + PL[5] * P[3 * v + 2]); if (d < lo) lo = d; if (d > hi) hi = d;
+        v = I[3 * u + j]; d = PL[0] + PL[1] * P[3 * v] + PL[2] * P[3 * v + 2] - P[3 * v + 1]; if (d < lo) lo = d; if (d > hi) hi = d;
+      }
+      return lo < TRIM_DY && hi > -TRIM_DY;
     };
-    // who keeps the ground: the higher tier, then the higher class (a ramp below its class), the wider, the first drawn
-    T.forEach((S, i) => { S.pri = S.tier * 1e12 + (S.rank || 0) * 1e10 + Math.round((S.hw || 0) * 100) * 1e5 + (1e5 - i); });
-    // cutters: a ribbon's two triangles of one segment as one convex quad where they make one (fewer pieces), else each
-    const cutters = [], C = 8, grid = new Map(), ck = (i, k) => (i + 50000) * 100000 + (k + 50000);
-    const convex = (q) => { let sg = 0; for (let i = 0; i < q.length; i++) { const a = q[i], b = q[(i + 1) % q.length], c = q[(i + 2) % q.length], x = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]); if (Math.abs(x) < 1e-9) continue; if (sg && Math.sign(x) !== sg) return false; sg = Math.sign(x); } return true; };
-    const same = (p, q) => Math.abs(p[0] - q[0]) < 1e-6 && Math.abs(p[1] - q[1]) < 1e-6;
-    const quadOf = (t) => { // t and t + 1 sharing an edge, as one polygon
-      const A = [0, 1, 2].map((j) => xz(t, j)), Bq = [0, 1, 2].map((j) => xz(t + 1, j));
-      const o = Bq.filter((p) => !A.some((q) => same(p, q)));
-      if (o.length !== 1) return null;
-      for (let e = 0; e < 3; e++) { const a = A[e], b = A[(e + 1) % 3]; if (Bq.some((q) => same(q, a)) && Bq.some((q) => same(q, b))) { const q = [a, o[0], b, A[(e + 2) % 3]]; return convex(q) ? q : null; } }
-      return null;
+    // cutters: a ribbon's two triangles of one segment as one convex quad where they make one (fewer pieces), else
+    // each triangle; quad[t] = 1 + 3 * (A's shared edge) + (t + 1's other corner)
+    const same = (v, w) => v === w || Math.abs(P[3 * v] - P[3 * w]) < 1e-6 && Math.abs(P[3 * v + 2] - P[3 * w + 2]) < 1e-6;
+    const quadCode = (t) => {
+      let oi = -1, n = 0;
+      for (let j = 0; j < 3; j++) { const v = I[3 * t + 3 + j]; if (!same(v, I[3 * t]) && !same(v, I[3 * t + 1]) && !same(v, I[3 * t + 2])) { oi = j; n++; } }
+      if (n !== 1) return 0;
+      for (let e = 0; e < 3; e++) {
+        let m = 0; for (let j = 0; j < 3; j++) if (j !== oi && (same(I[3 * t + 3 + j], I[3 * t + e]) || same(I[3 * t + 3 + j], I[3 * t + (e + 1) % 3]))) m++;
+        if (m < 2) continue;
+        const q = [I[3 * t + e], I[3 * t + 3 + oi], I[3 * t + (e + 1) % 3], I[3 * t + (e + 2) % 3]];
+        let sg = 0;
+        for (let i = 0; i < 4; i++) {
+          const a = q[i], b = q[(i + 1) % 4], c = q[(i + 2) % 4];
+          const x = (P[3 * b] - P[3 * a]) * (P[3 * c + 2] - P[3 * b + 2]) - (P[3 * b + 2] - P[3 * a + 2]) * (P[3 * c] - P[3 * b]);
+          if (Math.abs(x) < 1e-9) continue; if (sg && Math.sign(x) !== sg) return 0; sg = Math.sign(x);
+        }
+        return 1 + 3 * e + oi;
+      }
+      return 0;
     };
-    for (const S of T) for (let t = S.t0; t < S.t1; t++) {
-      const q = S.tier && t + 1 < S.t1 ? quadOf(t) : null;
-      const c = { poly: q || [0, 1, 2].map((j) => xz(t, j)), tris: q ? [t, t + 1] : [t], pri: S.pri, x0: Infinity, z0: Infinity, x1: -Infinity, z1: -Infinity };
-      for (const p of c.poly) { c.x0 = Math.min(c.x0, p[0]); c.x1 = Math.max(c.x1, p[0]); c.z0 = Math.min(c.z0, p[1]); c.z1 = Math.max(c.z1, p[1]); }
-      const id = cutters.push(c) - 1;
-      for (let i = Math.floor(c.x0 / C); i <= Math.floor(c.x1 / C); i++) for (let k = Math.floor(c.z0 / C); k <= Math.floor(c.z1 / C); k++) { const g = ck(i, k); (grid.get(g) || grid.set(g, []).get(g)).push(id); }
-      if (q) t++;
-    }
-    const drop = new Set();
-    for (const S of T) for (let t = S.t0; t < S.t1; t++) {
-      const A = [0, 1, 2].map((j) => xz(t, j)), x0 = Math.min(A[0][0], A[1][0], A[2][0]), x1 = Math.max(A[0][0], A[1][0], A[2][0]), z0 = Math.min(A[0][1], A[1][1], A[2][1]), z1 = Math.max(A[0][1], A[1][1], A[2][1]);
-      const seen = new Set(), cut = [];
-      for (let i = Math.floor(x0 / C); i <= Math.floor(x1 / C); i++) for (let k = Math.floor(z0 / C); k <= Math.floor(z1 / C); k++) for (const id of grid.get(ck(i, k)) || []) {
-        if (seen.has(id)) continue; seen.add(id);
-        const c = cutters[id];
+    const quad = new Uint8Array(N), cut0 = new Int32Array(N); let nc = 0;
+    let gx0 = Infinity, gz0 = Infinity, gx1 = -Infinity, gz1 = -Infinity;
+    // (each loop's body is a function: V8 optimises a function called often, not the inner loop of a long one)
+    const addCutter = (S, t) => {
+      if (S.tier && t + 1 < S.t1) quad[t] = quadCode(t);
+      cut0[nc++] = t;
+      for (let j = 0; j < 3 + (quad[t] ? 3 : 0); j++) { const v = I[3 * t + j]; const x = P[3 * v], z = P[3 * v + 2]; if (x < gx0) gx0 = x; if (x > gx1) gx1 = x; if (z < gz0) gz0 = z; if (z > gz1) gz1 = z; }
+      return quad[t] ? t + 1 : t;
+    };
+    for (const S of T) for (let t = S.t0; t < S.t1; t++) t = addCutter(S, t);
+    // the cutters' boxes in a grid of C m cells (counted, then filled); per cell the highest priority in it
+    const C = 8, NX = Math.floor((gx1 - gx0) / C) + 1, NZ = Math.floor((gz1 - gz0) / C) + 1;
+    const box = new Float64Array(4 * nc), start = new Int32Array(NX * NZ + 1), top = new Float64Array(NX * NZ).fill(-Infinity);
+    const count = (k) => {
+      const t = cut0[k]; let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+      for (let j = 0; j < 3 + (quad[t] ? 3 : 0); j++) { const v = I[3 * t + j]; const x = P[3 * v], z = P[3 * v + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+      box[4 * k] = x0; box[4 * k + 1] = z0; box[4 * k + 2] = x1; box[4 * k + 3] = z1;
+      for (let i = Math.floor((x0 - gx0) / C); i <= Math.floor((x1 - gx0) / C); i++) for (let j = Math.floor((z0 - gz0) / C); j <= Math.floor((z1 - gz0) / C); j++) { const g = i * NZ + j; start[g + 1]++; if (pri[t] > top[g]) top[g] = pri[t]; }
+    };
+    for (let k = 0; k < nc; k++) count(k);
+    for (let g = 0; g < NX * NZ; g++) start[g + 1] += start[g];
+    const cell = new Int32Array(start[NX * NZ]), fill = start.slice(0, NX * NZ);
+    const place = (k) => { for (let i = Math.floor((box[4 * k] - gx0) / C); i <= Math.floor((box[4 * k + 2] - gx0) / C); i++) for (let j = Math.floor((box[4 * k + 1] - gz0) / C); j <= Math.floor((box[4 * k + 3] - gz0) / C); j++) cell[fill[i * NZ + j]++] = k; };
+    for (let k = 0; k < nc; k++) place(k);
+    const sortCell = (g) => { // highest priority first (insertion: a cell holds few)
+      for (let h = start[g] + 1; h < start[g + 1]; h++) { const k = cell[h], q = pri[cut0[k]]; let m = h; while (m > start[g] && pri[cut0[cell[m - 1]]] < q) { cell[m] = cell[m - 1]; m--; } cell[m] = k; }
+    };
+    for (let g = 0; g < NX * NZ; g++) if (start[g + 1] - start[g] > 1) sortCell(g);
+    const cq = new Float64Array(8); // a cutter's corners (x, z), up to four
+    const cutterPoly = (k) => {
+      const t = cut0[k], q = quad[t];
+      if (!q) { for (let j = 0; j < 3; j++) { const v = I[3 * t + j]; cq[2 * j] = P[3 * v]; cq[2 * j + 1] = P[3 * v + 2]; } return 3; }
+      const e = ((q - 1) / 3) | 0, oi = (q - 1) % 3;
+      for (let j = 0; j < 4; j++) { const v = j === 1 ? I[3 * t + 3 + oi] : I[3 * t + (e + (j ? j - 1 : 0)) % 3]; cq[2 * j] = P[3 * v]; cq[2 * j + 1] = P[3 * v + 2]; }
+      return 4;
+    };
+    // triangle (a, b, c) and the polygon in cq do not overlap: a line along an edge of one has the other on its far
+    // side (within EPS_P: a neighbour sharing an edge is apart)
+    const apart = (a, b, c, qn) => {
+      const xa = P[3 * a], za = P[3 * a + 2], xb = P[3 * b], zb = P[3 * b + 2], xc = P[3 * c], zc = P[3 * c + 2];
+      let o = 0; for (let i = 0; i < qn; i++) { const j = (i + 1) % qn; o += cq[2 * i] * cq[2 * j + 1] - cq[2 * j] * cq[2 * i + 1]; }
+      o = Math.sign(o) || 1;
+      for (let i = 0; i < qn; i++) { // the triangle outside an edge of the polygon
+        const j = (i + 1) % qn, ax = cq[2 * i], az = cq[2 * i + 1], ex = cq[2 * j] - ax, ez = cq[2 * j + 1] - az, lim = EPS_P * Math.sqrt(ex * ex + ez * ez);
+        if (o * (ex * (za - az) - ez * (xa - ax)) <= lim && o * (ex * (zb - az) - ez * (xb - ax)) <= lim && o * (ex * (zc - az) - ez * (xc - ax)) <= lim) return true;
+      }
+      const ot = Math.sign((xb - xa) * (zc - za) - (zb - za) * (xc - xa)) || 1;
+      for (let e = 0; e < 3; e++) { // the polygon outside an edge of the triangle
+        const ax = e === 0 ? xa : e === 1 ? xb : xc, az = e === 0 ? za : e === 1 ? zb : zc, ex = (e === 0 ? xb : e === 1 ? xc : xa) - ax, ez = (e === 0 ? zb : e === 1 ? zc : za) - az, lim = EPS_P * Math.sqrt(ex * ex + ez * ez);
+        let all = true; for (let i = 0; i < qn && all; i++) all = ot * (ex * (cq[2 * i + 1] - az) - ez * (cq[2 * i] - ax)) <= lim;
+        if (all) return true;
+      }
+      return false;
+    };
+    const K = new TrimScratch(), stamp = new Int32Array(nc).fill(-1), drop = new Uint8Array(N);
+    let cand = new Int32Array(64);
+    const trimOne = (t) => {
+      const p = pri[t], a = I[3 * t], b = I[3 * t + 1], c = I[3 * t + 2];
+      const x0 = Math.min(P[3 * a], P[3 * b], P[3 * c]), x1 = Math.max(P[3 * a], P[3 * b], P[3 * c]), z0 = Math.min(P[3 * a + 2], P[3 * b + 2], P[3 * c + 2]), z1 = Math.max(P[3 * a + 2], P[3 * b + 2], P[3 * c + 2]);
+      const i0 = Math.floor((x0 - gx0) / C), i1 = Math.floor((x1 - gx0) / C), j0 = Math.floor((z0 - gz0) / C), j1 = Math.floor((z1 - gz0) / C);
+      let any = false;
+      for (let i = i0; i <= i1 && !any; i++) for (let j = j0; j <= j1; j++) if (top[i * NZ + j] >= p) { any = true; break; }
+      if (!any) return; // nothing that could keep this ground lies near
+      let n = 0;
+      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) for (let h = start[i * NZ + j], e = start[i * NZ + j + 1]; h < e; h++) {
+        const k = cell[h]; if (stamp[k] === t) continue; stamp[k] = t;
+        const u = cut0[k], q = pri[u];
+        if (q < p) break; // the rest of the cell is lower
         // a higher surface; on one ribbon over itself (a tight bend) the earlier piece keeps the ground
-        if (c.pri < S.pri || (c.pri === S.pri && (c.tris[0] >= t || c.tris.includes(t)))) continue;
-        if (c.x0 < x1 && c.x1 > x0 && c.z0 < z1 && c.z1 > z0 && c.tris.some((u) => near(t, u))) cut.push(c.poly);
+        if (q === p && (u >= t || (quad[u] && u + 1 === t))) continue;
+        if (!(box[4 * k] < x1 && box[4 * k + 2] > x0 && box[4 * k + 1] < z1 && box[4 * k + 3] > z0)) continue;
+        if (apart(a, b, c, cutterPoly(k)) || (!near(t, u) && !(quad[u] && near(t, u + 1)))) continue;
+        if (n === cand.length) { const m = new Int32Array(2 * n); m.set(cand); cand = m; }
+        cand[n++] = k;
       }
-      if (!cut.length) continue;
-      let pieces = [A.map((p, j) => ({ p, w: [+(j === 0), +(j === 1), +(j === 2)] }))], hit = false;
-      for (const poly of cut) {
-        const out = [];
-        for (const g of pieces) { const r = subtractConvex(g, poly); if (r === g) out.push(g); else { hit = true; out.push(...r); } }
-        if (!(pieces = out).length) break;
-      }
-      if (!hit) continue;
-      drop.add(t);
-      const src = [I[3 * t], I[3 * t + 1], I[3 * t + 2]], made = new Map();
-      const vert = (q) => { const k = q.w.map((v) => v.toFixed(5)).join(); let v = made.get(k); if (v === undefined) made.set(k, (v = mixVertex(B, src, q.w))); return v; };
-      for (const g of pieces) { const v = g.map(vert); for (let j = 1; j + 1 < v.length; j++) upTri(B, v[0], v[j], v[j + 1]); }
+      if (!n) return;
+      for (let h = 1; h < n; h++) { const k = cand[h]; let m = h; while (m > 0 && cand[m - 1] > k) { cand[m] = cand[m - 1]; m--; } cand[m] = k; } // in cutter order
+      K.begin(P, a, b, c);
+      for (let h = 0; h < n && K.alive(); h++) K.subtract(cq, cutterPoly(cand[h]));
+      if (!K.hit) return;
+      drop[t] = 1; this.trimmed++;
+      K.emit(I, a, b, c, B.n);
+    };
+    for (const S of T) for (let t = S.t0; t < S.t1; t++) trimOne(t);
+    if (!this.trimmed) return 0;
+    // the triangles left, then only the corners they use (a dropped triangle's own corners go with it), and the new
+    // corners mixed from their triangle's: straight into the typed arrays the mesh is built from
+    let w = 0; const n3 = I.length;
+    for (let k = 0; k < n3; k += 3) if (k >= 3 * N || !drop[k / 3]) { I[w] = I[k]; I[w + 1] = I[k + 1]; I[w + 2] = I[k + 2]; w += 3; }
+    I.length = w;
+    const n0 = B.n, NV = K.nv, map = new Int32Array(n0 + K.nn / 6).fill(-1); let nv = 0;
+    for (let k = 0; k < w; k++) map[I[k]] = 0;
+    for (let v = 0; v < map.length; v++) if (map[v] === 0) map[v] = nv++;
+    const run = (F, d, v) => { // corners v.. kept in a row, moved down as one block: the next corner to look at
+      let e = v + 1; while (e < n0 && map[e] === map[e - 1] + 1) e++;
+      F.copyWithin(map[v] * d, v * d, e * d); return e;
+    };
+    const mix = (F, A, d, v) => {
+      const m = map[v], r = 6 * (v - n0), a = NV[r], b = NV[r + 1], c = NV[r + 2], w0 = NV[r + 3], w1 = NV[r + 4], w2 = NV[r + 5];
+      for (let j = 0; j < d; j++) F[m * d + j] = w0 * A[a * d + j] + w1 * A[b * d + j] + w2 * A[c * d + j];
+    };
+    for (let q = 0; q < 7; q++) {
+      const A = B[ATTR_K[q]], d = ATTR_N[q], F = new Float32Array(Math.max(n0, nv) * d);
+      F.set(A); // the old corners, converted natively, then moved down over the dropped ones run by run
+      for (let v = 0; v < n0;) v = map[v] < 0 || map[v] === v ? v + 1 : run(F, d, v);
+      for (let v = n0; v < map.length; v++) if (map[v] >= 0) mix(F, A, d, v);
+      B[ATTR_K[q]] = F.length === nv * d ? F : F.subarray(0, nv * d);
     }
-    if (drop.size) { const keep = []; for (let t = 0; t < I.length / 3; t++) if (!drop.has(t)) keep.push(I[3 * t], I[3 * t + 1], I[3 * t + 2]); B.idx = keep; }
-    this.trimmed = drop.size;
-    return drop.size;
+    for (let k = 0; k < w; k++) I[k] = map[I[k]];
+    B.n = nv;
+    return this.trimmed;
   }
 
 
@@ -1975,34 +2074,203 @@ function quad3(S, a, b, c, d, col) { const n = triNormal(a, b, c); S.quad(S.v(..
 function tri3(S, a, b, c, col) { const n = triNormal(a, b, c); S.tri(S.v(...a, ...n, col), S.v(...b, ...n, col), S.v(...c, ...n, col)); }
 
 /** A road buffer vertex mixed from the vertices src by weights w (every attribute is linear across a triangle). */
-function mixVertex(B, src, w) {
-  for (const [A, n] of [[B.pos, 3], [B.nor, 3], [B.uv, 2], [B.r, 4], [B.r2, 4], [B.r3, 4], [B.int, 4]]) for (let k = 0; k < n; k++) A.push(w[0] * A[src[0] * n + k] + w[1] * A[src[1] * n + k] + w[2] * A[src[2] * n + k]);
-  return B.n++;
-}
-/** Convex polygon g ([{ p: [x, z], w }]) clipped to the side of line a-b where s * cross >= 0 (w mixed along). */
-function clipHalf(g, a, b, s) {
-  const f = (q) => s * ((b[0] - a[0]) * (q.p[1] - a[1]) - (b[1] - a[1]) * (q.p[0] - a[0])), out = [];
-  for (let i = 0; i < g.length; i++) {
-    const A = g[i], Bq = g[(i + 1) % g.length], fa = f(A), fb = f(Bq);
-    if (fa >= 0) out.push(A);
-    if ((fa >= 0) !== (fb >= 0)) { const t = fa / (fa - fb); out.push({ p: [A.p[0] + (Bq.p[0] - A.p[0]) * t, A.p[1] + (Bq.p[1] - A.p[1]) * t], w: A.w.map((v, k) => v + (Bq.w[k] - v) * t) }); }
+const ATTR_K = ['pos', 'nor', 'uv', 'r', 'r2', 'r3', 'int'], ATTR_N = [3, 3, 2, 4, 4, 4, 4];
+const EPS_P = 1e-6; // m: two points closer than this are one, a point closer than this to an edge lies on it
+/**
+ * Working memory of RoadNetwork.trimUnder, reused for every triangle (typed arrays, no garbage per cut): one triangle
+ * (points x, z and their weights of its three corners) cut by convex polygons into convex pieces (Sutherland-Hodgman
+ * half-planes), then the pieces welded into outlines (the edges two pieces share cancel) and triangulated again, so a
+ * cut triangle becomes as few triangles as its outline needs. Falls back to the convex pieces where an outline is
+ * not one clean loop or its triangles do not add up to the pieces' area.
+ */
+class TrimScratch {
+  constructor() {
+    this.np = 0; this.X = new Float64Array(0); this.Z = this.X; this.W = this.X; this.growP(1024);
+    const buf = () => ({ V: new Int32Array(8192), S: new Int32Array(2048), L: new Int32Array(2048), n: 0, top: 0 });
+    this.cur = buf(); this.nxt = buf();
+    this.R = new Int32Array(512); this.IN = new Int32Array(512); this.OUT = new Int32Array(512);
+    this.E = new Int32Array(8192); this.TRI = new Int32Array(8192); this.LP = new Int32Array(4096); this.LO = new Int32Array(4096);
+    this.hit = false; this.ar = 0.5; this.nv = new Float64Array(6 * 4096); this.nn = 0;
   }
-  return out;
-}
-const polyArea = (g) => { let a = 0; for (let i = 0; i < g.length; i++) { const p = g[i].p, q = g[(i + 1) % g.length].p; a += p[0] * q[1] - q[0] * p[1]; } return Math.abs(a) / 2; };
-/** Convex polygon g minus convex polygon c ([[x, z]]): g itself when they do not overlap, else the convex pieces left. */
-function subtractConvex(g, c) {
-  let o = 0; for (let i = 0; i < c.length; i++) { const p = c[i], q = c[(i + 1) % c.length]; o += p[0] * q[1] - q[0] * p[1]; }
-  o = Math.sign(o) || 1; // clipHalf's side of an edge a-b that holds c
-  let rest = g; const out = [];
-  for (let e = 0; e < c.length && rest; e++) {
-    const a = c[e], b = c[(e + 1) % c.length], outside = clipHalf(rest, a, b, -o);
-    rest = clipHalf(rest, a, b, o);
-    if (outside.length > 2 && polyArea(outside) > 1e-4) out.push(outside);
-    if (rest.length < 3 || polyArea(rest) < 1e-4) rest = null;
+  growP(n) {
+    const g = (A, k) => { const B = new Float64Array(n * k); B.set(A); return B; };
+    this.X = g(this.X, 1); this.Z = g(this.Z, 1); this.W = g(this.W, 3);
+    this.rep = new Int32Array(n); this.used = new Uint8Array(n); this.next = new Int32Array(n); this.vmap = new Int32Array(n);
   }
-  if (!rest && out.length === 1 && polyArea(out[0]) > polyArea(g) - 1e-4) return g; // no overlap
-  return out; // what lay inside c is cut away
+  add(x, z, w0, w1, w2) {
+    if (this.np === this.X.length) this.growP(2 * this.np);
+    const i = this.np++; this.X[i] = x; this.Z[i] = z; this.W[3 * i] = w0; this.W[3 * i + 1] = w1; this.W[3 * i + 2] = w2;
+    return i;
+  }
+  /** A new point at t along p-s (t passed in, not returned: a double crossing a call is a heap object). */
+  mid(p, s, t) {
+    if (this.np === this.X.length) this.growP(2 * this.np);
+    const i = this.np++, X = this.X, Z = this.Z, W = this.W;
+    X[i] = X[p] + (X[s] - X[p]) * t; Z[i] = Z[p] + (Z[s] - Z[p]) * t;
+    for (let k = 0; k < 3; k++) W[3 * i + k] = W[3 * p + k] + (W[3 * s + k] - W[3 * p + k]) * t;
+    return i;
+  }
+  push(buf, A, n, off = 0) {
+    if (buf.n === buf.S.length) { const g = (X) => { const Y = new Int32Array(2 * X.length); Y.set(X); return Y; }; buf.S = g(buf.S); buf.L = g(buf.L); }
+    while (buf.top + n > buf.V.length) { const Y = new Int32Array(2 * buf.V.length); Y.set(buf.V); buf.V = Y; }
+    buf.S[buf.n] = buf.top; buf.L[buf.n++] = n; for (let i = 0; i < n; i++) buf.V[buf.top++] = A[off + i];
+  }
+  /** Signed area of polygon A[off..off+n] into this.ar (not returned: a double crossing a call is a heap object). */
+  area(A, off, n) { const X = this.X, Z = this.Z; let s = 0; for (let i = 0; i < n; i++) { const p = A[off + i], q = A[off + (i + 1) % n]; s += X[p] * Z[q] - X[q] * Z[p]; } this.ar = s / 2; }
+  big(A, n) { const X = this.X, Z = this.Z; let s = 0; for (let i = 0; i < n; i++) { const p = A[i], q = A[(i + 1) % n]; s += X[p] * Z[q] - X[q] * Z[p]; } return Math.abs(s) > 2e-4; } // area over 1e-4 m2
+  /** Start on triangle (a, b, c) of positions P, as one counter-clockwise (x, z) piece. */
+  begin(P, a, b, c) {
+    this.np = 0; this.hit = false;
+    this.add(P[3 * a], P[3 * a + 2], 1, 0, 0); this.add(P[3 * b], P[3 * b + 2], 0, 1, 0); this.add(P[3 * c], P[3 * c + 2], 0, 0, 1);
+    const R = this.R; R[0] = 0; R[1] = 1; R[2] = 2; this.area(R, 0, 3); if (this.ar < 0) { R[1] = 2; R[2] = 1; }
+    this.cur.n = 0; this.cur.top = 0; this.push(this.cur, R, 3);
+  }
+  alive() { return this.cur.n > 0; }
+  /** Every piece minus convex polygon q (qn corners, x, z pairs). */
+  subtract(q, qn) {
+    let o = 0; for (let i = 0; i < qn; i++) { const j = (i + 1) % qn; o += q[2 * i] * q[2 * j + 1] - q[2 * j] * q[2 * i + 1]; }
+    o = Math.sign(o) || 1;
+    const cur = this.cur, nxt = this.nxt; nxt.n = 0; nxt.top = 0;
+    for (let g = 0; g < cur.n; g++) if (!this.cutPiece(cur.V, cur.S[g], cur.L[g], q, qn, o, nxt)) this.push(nxt, cur.V, cur.L[g], cur.S[g]);
+    this.cur = nxt; this.nxt = cur;
+  }
+  /** Piece (src[off..off+len]) minus q into dst: false when they do not overlap (dst unchanged). */
+  cutPiece(src, off, len, q, qn, o, dst) {
+    if (len + qn + 4 > this.R.length) { const n = 2 * (len + qn + 4); this.R = new Int32Array(n); this.IN = new Int32Array(n); this.OUT = new Int32Array(n); }
+    let X = this.X, Z = this.Z, R = this.R, rn = len;
+    for (let i = 0; i < len; i++) R[i] = src[off + i];
+    const n0 = dst.n, t0 = dst.top;
+    for (let e = 0; e < qn; e++) {
+      const ax = q[2 * e], az = q[2 * e + 1], bx = q[2 * ((e + 1) % qn)], bz = q[2 * ((e + 1) % qn) + 1];
+      const IN = this.IN, OUT = this.OUT; let ni = 0, no = 0;
+      for (let i = 0; i < rn; i++) {
+        const p = R[i], s = R[(i + 1) % rn];
+        const fa = o * ((bx - ax) * (Z[p] - az) - (bz - az) * (X[p] - ax)), fb = o * ((bx - ax) * (Z[s] - az) - (bz - az) * (X[s] - ax));
+        if (fa >= 0) IN[ni++] = p;
+        if (fa <= 0) OUT[no++] = p;
+        if ((fa > 0 && fb < 0) || (fa < 0 && fb > 0)) {
+          const x = this.mid(p, s, fa / (fa - fb)); X = this.X; Z = this.Z;
+          IN[ni++] = x; OUT[no++] = x;
+        }
+      }
+      if (no > 2 && this.big(OUT, no)) this.push(dst, OUT, no);
+      if (ni < 3 || !this.big(IN, ni)) { dst.n = n0; dst.top = t0; return false; } // nothing of the piece inside q
+      this.IN = R; this.R = R = IN; rn = ni; // what is inside this edge goes on to the next
+    }
+    this.hit = true;
+    return true; // what is left inside q is cut away
+  }
+  /**
+   * Triangles of what is left into index list I, facing up (corners a, b, c of the cut triangle; a new corner gets
+   * index n0 + its place in this.nv: its triangle's corners and weights, mixed when the mesh is written).
+   */
+  emit(I, a, b, c, n0) {
+    const cur = this.cur; if (!cur.n) return;
+    let nt = this.outline();
+    if (nt < 0) { // the convex pieces as fans
+      nt = 0;
+      for (let g = 0; g < cur.n; g++) for (let i = 1; i + 1 < cur.L[g]; i++) this.tri(nt++, cur.V[cur.S[g]], cur.V[cur.S[g] + i], cur.V[cur.S[g] + i + 1]);
+    }
+    const vm = this.vmap, X = this.X, Z = this.Z, T = this.TRI; vm.fill(-1, 0, this.np);
+    for (let i = 0; i < 3 * nt; i++) {
+      const k = T[i]; if (vm[k] >= 0) continue;
+      if (k < 3) { vm[k] = k === 0 ? a : k === 1 ? b : c; continue; }
+      if (this.nn + 6 > this.nv.length) { const Y = new Float64Array(2 * this.nv.length); Y.set(this.nv); this.nv = Y; }
+      vm[k] = n0 + this.nn / 6;
+      this.nv[this.nn++] = a; this.nv[this.nn++] = b; this.nv[this.nn++] = c; this.nv[this.nn++] = this.W[3 * k]; this.nv[this.nn++] = this.W[3 * k + 1]; this.nv[this.nn++] = this.W[3 * k + 2];
+    }
+    for (let i = 0; i < nt; i++) { // as upTri
+      const p = T[3 * i], q = T[3 * i + 1], r = T[3 * i + 2];
+      if ((Z[q] - Z[p]) * (X[r] - X[p]) - (X[q] - X[p]) * (Z[r] - Z[p]) > 0) I.push(vm[p], vm[q], vm[r]); else I.push(vm[p], vm[r], vm[q]);
+    }
+  }
+  tri(i, p, q, r) { if (3 * i + 3 > this.TRI.length) { const Y = new Int32Array(2 * this.TRI.length); Y.set(this.TRI); this.TRI = Y; } this.TRI[3 * i] = p; this.TRI[3 * i + 1] = q; this.TRI[3 * i + 2] = r; }
+  /** The pieces' outline loops, ear-clipped into TRI: the triangle count, or -1 to fall back to the pieces. */
+  outline() {
+    const cur = this.cur, X = this.X, Z = this.Z, rep = this.rep, used = this.used, np = this.np;
+    used.fill(0, 0, np);
+    let area = 0;
+    for (let g = 0; g < cur.n; g++) { this.area(cur.V, cur.S[g], cur.L[g]); area += this.ar; for (let i = 0; i < cur.L[g]; i++) used[cur.V[cur.S[g] + i]] = 1; }
+    for (let k = 0; k < np; k++) { // one point for points at one place
+      rep[k] = k; if (!used[k]) continue;
+      for (let m = 0; m < k; m++) if (used[m] && rep[m] === m && Math.abs(X[k] - X[m]) < EPS_P && Math.abs(Z[k] - Z[m]) < EPS_P) { rep[k] = m; break; }
+    }
+    // the pieces' edges, split where another piece's corner lies on them, as from, to pairs
+    let E = this.E, ne = 0;
+    for (let g = 0; g < cur.n; g++) for (let i = 0, L = cur.L[g], s = cur.S[g]; i < L; i++) {
+      const u0 = rep[cur.V[s + i]], v = rep[cur.V[s + (i + 1) % L]]; if (u0 === v) continue;
+      const dx = X[v] - X[u0], dz = Z[v] - Z[u0], l2 = dx * dx + dz * dz;
+      let u = u0, tc = 0;
+      for (;;) { // the next corner lying on u0-v past u, until none
+        let best = -1, bt = 1;
+        for (let k = 0; k < np; k++) {
+          if (!used[k] || rep[k] !== k || k === u0 || k === v) continue;
+          const t = ((X[k] - X[u0]) * dx + (Z[k] - Z[u0]) * dz) / l2; if (t <= tc + 1e-12 || t >= bt) continue;
+          const cx = (X[k] - X[u0]) * dz - (Z[k] - Z[u0]) * dx; if (cx * cx > EPS_P * EPS_P * l2) continue;
+          best = k; bt = t;
+        }
+        if (best < 0) break;
+        if (ne + 2 > E.length) { const Y = new Int32Array(2 * E.length); Y.set(E); this.E = E = Y; }
+        E[ne++] = u; E[ne++] = best; u = best; tc = bt;
+      }
+      if (ne + 2 > E.length) { const Y = new Int32Array(2 * E.length); Y.set(E); this.E = E = Y; }
+      E[ne++] = u; E[ne++] = v;
+    }
+    // an edge two pieces share (once each way) is inside: cancel it
+    for (let i = 0; i < ne; i += 2) if (E[i] >= 0) for (let j = i + 2; j < ne; j += 2) if (E[j] === E[i + 1] && E[j + 1] === E[i]) { E[i] = E[j] = -1; break; }
+    const nx = this.next; nx.fill(-1, 0, np);
+    let left = 0;
+    for (let i = 0; i < ne; i += 2) if (E[i] >= 0) { if (nx[E[i]] >= 0) return -1; nx[E[i]] = E[i + 1]; left++; } // a corner two loops touch at: fall back
+    // the loops, straight-through corners dropped
+    let LP = this.LP, nl = 0, nt = 0, sum = 0, nlo = 0;
+    if (LP.length < left + 4) { this.LP = LP = new Int32Array(2 * left + 8); this.LO = new Int32Array(2 * left + 8); }
+    const lo = this.LO;
+    for (let i = 0; i < ne; i += 2) {
+      if (E[i] < 0 || nx[E[i]] < 0) continue;
+      const s0 = nl; let k = E[i], steps = 0;
+      while (nx[k] >= 0) { LP[nl++] = k; const m = nx[k]; nx[k] = -1; k = m; if (++steps > left) return -1; }
+      if (k !== E[i]) return -1; // not closed
+      let n = nl - s0;
+      for (let changed = true; changed && n >= 3;) {
+        changed = false;
+        for (let j = 0; j < n && n >= 3; j++) {
+          const p = LP[s0 + (j + n - 1) % n], q = LP[s0 + j], r = LP[s0 + (j + 1) % n];
+          const cr = (X[q] - X[p]) * (Z[r] - Z[p]) - (Z[q] - Z[p]) * (X[r] - X[p]), l2 = (X[r] - X[p]) ** 2 + (Z[r] - Z[p]) ** 2;
+          if (cr * cr <= EPS_P * EPS_P * l2) { LP.copyWithin(s0 + j, s0 + j + 1, s0 + n); n--; j--; changed = true; }
+        }
+      }
+      nl = s0 + n;
+      if (n < 3) { nl = s0; continue; }
+      this.area(LP, s0, n); if (this.ar < 0) return -1; // a hole: fall back to the pieces
+      lo[nlo++] = s0; lo[nlo++] = n;
+    }
+    for (let h = 0; h < nlo; h += 2) { const r = this.clip(lo[h], lo[h + 1], nt); if (r < 0) return -1; nt = r; }
+    const T = this.TRI;
+    for (let i = 0; i < nt; i++) { const p = T[3 * i], q = T[3 * i + 1], r = T[3 * i + 2]; sum += ((X[q] - X[p]) * (Z[r] - Z[p]) - (Z[q] - Z[p]) * (X[r] - X[p])) / 2; }
+    return Math.abs(sum - area) < 1e-4 + 1e-6 * area ? nt : -1;
+  }
+  /** Ear clipping of counter-clockwise loop LP[s..s+n] into TRI from nt: the new count, or -1. */
+  clip(s, n, nt) {
+    const LP = this.LP, X = this.X, Z = this.Z;
+    const left = (p, q, r, e) => (X[q] - X[p]) * (Z[r] - Z[p]) - (Z[q] - Z[p]) * (X[r] - X[p]) > e; // r left of p-q by more than e
+    while (n > 3) {
+      let ok = false;
+      for (let j = 0; j < n; j++) {
+        const p = LP[s + (j + n - 1) % n], q = LP[s + j], r = LP[s + (j + 1) % n];
+        if (!left(p, q, r, 1e-12)) continue;
+        let inside = false;
+        for (let m = 0; m < n && !inside; m++) {
+          const k = LP[s + m]; if (k === p || k === q || k === r) continue;
+          inside = left(p, q, k, -1e-12) && left(q, r, k, -1e-12) && left(r, p, k, -1e-12);
+        }
+        if (inside) continue;
+        this.tri(nt++, p, q, r); LP.copyWithin(s + j, s + j + 1, s + n); n--; ok = true; break;
+      }
+      if (!ok) return -1;
+    }
+    this.tri(nt++, LP[s], LP[s + 1], LP[s + 2]);
+    return nt;
+  }
 }
 
 function upTri(B, a, b, c) {

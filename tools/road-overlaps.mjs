@@ -67,7 +67,7 @@ export function roadOverlaps(world, o = {}) {
       for (let k = k0; k <= k1; k++) for (let i = i0; i <= i1; i++) {
         const x = ox + (i + 0.5) * cell, z = oz + (k + 0.5) * cell;
         const w0 = ((Z[1] - Z[2]) * (x - X[2]) + (X[2] - X[1]) * (z - Z[2])) / den, w1 = ((Z[2] - Z[0]) * (x - X[2]) + (X[0] - X[2]) * (z - Z[2])) / den, w2 = 1 - w0 - w1;
-        if (w0 < 1e-6 || w1 < 1e-6 || w2 < 1e-6) continue;
+        if (w0 < 1e-4 || w1 < 1e-4 || w2 < 1e-4) continue; // on an edge (within a mm or so), not inside: two triangles sharing an edge through a cell centre are not on each other
         const c = k * N + i, n = cnt[c];
         if (n >= K) continue;
         const s = w0 * S[0] + w1 * S[1] + w2 * S[2];
