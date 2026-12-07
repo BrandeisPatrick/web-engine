@@ -380,10 +380,10 @@ def deck_girder(lod):
     ex = dict(kind='module', L=L, H=DECK_D - SLAB, W=0.50,
               origin='the girder\'s centre line at the slab\'s underside (road surface - 0.45), start end',
               place='end to end along the deck, side by side about 2.4 m apart between the fascia beams; the slab\'s '
-                    'underside (code) at its top, its bottom level with the fascia\'s and the abutment seat\'s top')
+                    'underside (code) at its top, its bottom level with the fascia\'s and the abutment seat\'s top; near '
+                    'only: farther away a row of them flickers, code draws the slab\'s underside at their bottoms instead')
     if P.far:
-        return extrude(P, [(-0.25, 0.0), (-0.25, -0.75), (0.25, -0.75), (0.25, 0.0)], 0.0, -L, 'z', 'WBarrier',
-                       (0.0, -0.4), [0.8, 0.05, 0.55, 1.05]), ex
+        return None, ex
     return extrude(P, GIRDER, 0.0, -L, 'z', 'WBarrier', (0.0, -0.65), [1.05, 0.55, 0.38, 0.21, 0.71, 0.88, 1.05, 0.55]), ex
 
 
@@ -415,5 +415,5 @@ PIECES = [
     ('wall-slope-side', slope_side, (2, 2)),
     ('wall-light', light, (48, 2)),
     ('deck-fascia', deck_fascia, (14, 8)),
-    ('deck-girder', deck_girder, (14, 6)),
+    ('deck-girder', deck_girder, (14, 0)),
 ]

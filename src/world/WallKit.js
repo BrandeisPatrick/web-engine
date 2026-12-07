@@ -16,7 +16,8 @@
 // line of its collider and nowhere else (no junction or ramp's mouth crossed), the fascia beam (deck-fascia) with
 // streaks, the parapet with its rail (drawn at every distance) and road spray on its inner face, the chain-link fence on
 // it, an end post (two pilasters under their caps) where the barrier stops; under it girders (deck-girder) about 2.4 m
-// apart and the slab's underside (aKit 4). The other concrete over the cutting (Cutting.js net.cutConcrete: raised
+// apart and the slab's underside (aKit 4), the girders at the near level only (beyond, the underside at their bottoms:
+// a row of them far off flickers). The other concrete over the cutting (Cutting.js net.cutConcrete: raised
 // decks' faces and undersides, piers; wallSite adds the undersides of raised buildings) takes the face tile's plain band.
 // Colliders: the walls' are Cutting.js's (behind the face, which stands on the outline); the foot barrier's here (boxes).
 //
@@ -221,7 +222,8 @@ function planWall(legs, at, put, face) {
  * A street's deck over the cutting (Cutting.js net.cutDecks: its pieces [L0, R0, L1, R1, y0, y1, hw, rails]) -> along
  * each barrier (rail) the fascia beam with streaks down it, the parapet with its rail and road spray on its inner face,
  * the chain-link fence on it and an end post where the barrier stops (not where another rail of the deck goes on); under
- * the deck girders about 2.4 m apart between the fascias and the slab's underside over them: under(S, quad). Each
+ * the deck girders about 2.4 m apart between the fascias and the slab's underside over them, at their bottoms for the far
+ * level: under(S, quad, tier). Each
  * piece is placed on its rail's line, so nothing is drawn where Cutting.js put no barrier (a junction, a ramp's mouth).
  */
 function planDeck(deck, put, under) {
@@ -244,7 +246,8 @@ function planDeck(deck, put, under) {
       const u = -w + (2 * w * k) / (n + 1), p0 = lat(C0, L0, u), p1 = lat(C1, L1, u), l = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
       if (l > 0.01) along(p0, y0 - SLAB, [(p1[0] - p0[0]) / l, (p1[1] - p0[1]) / l], l, y1 - y0, 6, (x, y, z, len, rise) => put('deck-girder', S, kf(x, y, z, (p1[0] - p0[0]) / l, (p1[1] - p0[1]) / l, len, rise, 6)));
     }
-    under(S, [[...lat(C0, L0, w), y0 - SLAB], [...lat(C1, L1, w), y1 - SLAB], [...lat(C1, L1, -w), y1 - SLAB], [...lat(C0, L0, -w), y0 - SLAB]]);
+    // (the girders are near only: beyond, a row of them flickers, and the underside is drawn at their bottoms)
+    for (const [dy, tier] of [[SLAB, 0], [DECK, 1]]) under(S, [[...lat(C0, L0, w), y0 - dy], [...lat(C1, L1, w), y1 - dy], [...lat(C1, L1, -w), y1 - dy], [...lat(C0, L0, -w), y0 - dy]], tier);
     // along each barrier
     for (const _ of own) {
       const [A, B, ya, yb, nx, nz] = rails[r++], L = Math.hypot(B[0] - A[0], B[1] - A[1]), rise = yb - ya;
@@ -390,9 +393,9 @@ export class Walls {
       sec = null;
       planWall(wallLegs(run), at, put, face);
     }
-    /** a deck's underside: a quad [[x, z, y] x 4] facing down, plain grey (aKit 4) */
-    const under = (S, Q) => {
-      const sc = section(S), B = sc.bufs[0][0], id = Q.map(([x, z, y]) => { sc.box.expandByPoint(o.set(x, y, z)); return B.v(x, y, z, 0, -1, 0, x / PANEL, z / LIFT, GREY, 4); });
+    /** a deck's underside: a quad [[x, z, y] x 4] facing down, plain grey (aKit 4), in the section's base (tier 0) or its far level (1) */
+    const under = (S, Q, tier) => {
+      const sc = section(S), B = sc.bufs[0][tier], id = Q.map(([x, z, y]) => { sc.box.expandByPoint(o.set(x, y, z)); return B.v(x, y, z, 0, -1, 0, x / PANEL, z / LIFT, GREY, 4); });
       const [a, b, c] = Q;
       if ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) > 0) B.quad(id[0], id[1], id[2], id[3]); else B.quad(id[0], id[3], id[2], id[1]);
     };
