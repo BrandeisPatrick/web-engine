@@ -40,8 +40,9 @@
   New York, Miami and Chicago draw exactly as before.
 - Frame rate as a console game offers it (`Engine` `frameRate` / `setFrameRate`, header "Frame rate"): 60, 30
   (substeps raised so the simulation keeps real time) or 'auto', 60 that drops to 30 for the browser session when 60
-  cannot hold on the lowest resolution step (`AUTO_FPS`: two 5 s windows over 5 % late after the first 5 s; no climb
-  back). Desktop tier 'auto', mobile 30; the pause card has a "Frame rate" row (Auto / 60 / 30); `?fps=` overrides
+  cannot hold with no lower resolution step left to try: on the lowest, or holding after a step down that bought no
+  time (`AUTO_FPS`: two 5 s windows of such ticks over 5 % late after the first 5 s; no climb back; Miami at
+  3440 x 1440 settles at 30 in 12 s, where a held step made it 42 s in some loads). Desktop tier 'auto', mobile 30; the pause card has a "Frame rate" row (Auto / 60 / 30); `?fps=` overrides
   it (the demos' old `?fps=<n>` cap is gone); an automated browser runs uncapped. `test/frame-rate.mjs`;
   `played-frame --route --fps=` reports the mode, the drop, late and even ticks and simulated seconds per second.
 - Every road in the four cities follows the world standard (`src/world/standard.js`, docs/WORLD_STANDARD.md):

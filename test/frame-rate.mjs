@@ -19,7 +19,7 @@ globalThis.sessionStorage = { getItem: (k) => (store.has(k) ? store.get(k) : nul
 function engine(mode, { hz = 60, scales = [1, 0.87, 0.75], scale = 0.75, pr = 1 } = {}) {
   const e = Object.create(Engine.prototype);
   Object.assign(e, { fixedDt: 1 / 120, maxSubsteps: 4, _subBase: 4, refreshRate: hz, renderScales: scales, renderScale: scale,
-    onRenderScale: () => {}, pixelRatio: pr, maxPR: 1, clock: new Clock(), targetFps: 0 });
+    onRenderScale: () => {}, pixelRatio: pr, maxPR: 1, clock: new Clock(), targetFps: 0, adaptive: true });
   e._resetAdaptive();
   e.setFrameRate(mode);
   return e;
@@ -55,6 +55,12 @@ store.clear();
 {
   check('auto: 10 % late but not on the lowest step does not drop', feed(engine('auto', { scale: 0.87 }), 60, heavy(10)) === 0);
   check('auto: 10 % late at pixel ratio 1.5 on the lowest scale does not drop', feed(engine('auto', { pr: 1.5 }), 60, heavy(10)) === 0);
+  const held = engine('auto', { scale: 1 }); Object.assign(held, { _prDownHold: 30, _prFloor: 1 }); // a step down was undone: fewer pixels bought no time
+  check('auto: 10 % late at full resolution while the ladder holds an undone step down drops', feed(held, 60, heavy(10)) > 0);
+  store.clear();
+  const off = engine('auto', { scale: 1 }); off.adaptive = false;
+  check('auto: 10 % late with adaptive resolution off drops', feed(off, 60, heavy(10)) > 0);
+  store.clear();
   check('auto: 4 % late does not drop', feed(engine('auto'), 120, heavy(25)) === 0);
   const lateOnce = (t) => (t > 10 && t < 15 && Math.floor(t * 60) % 5 === 0 ? 33.3 : 1000 / 60);
   check('auto: one bad window does not drop', feed(engine('auto'), 60, lateOnce) === 0);

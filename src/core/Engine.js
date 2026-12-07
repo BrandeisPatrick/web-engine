@@ -31,8 +31,9 @@
 // also runs 60), 30 caps at 30 with maxSubsteps raised to two fixed steps' slack over a tick (8 at 120 Hz: the
 // simulation keeps real time), 0 is uncapped (the default; every measuring script runs so). 'auto' starts at 60 and
 // drops to 30 when 60 cannot hold: after the first 5 s, in 5 s windows, more than 5 % of ticks arriving 1.2 x the
-// cap's period or later (a refresh late on a real display; slower ticks in a headless one) while adaptive resolution
-// is on its lowest step, two windows in a row (AUTO_FPS). Then 30 for the rest of the browser session (sessionStorage
+// cap's period or later (a refresh late on a real display; slower ticks in a headless one), two windows in a row
+// (AUTO_FPS). Only ticks where adaptive resolution has no lower step to try are counted (on its lowest, or holding
+// after a step down that bought no time), so a climb that failed does not count against 60. Then 30 for the rest of the browser session (sessionStorage
 // `vibe.fps.auto`: a reload starts at 30, a new session tries 60 again), adaptive resolution reset so it climbs back
 // against the 33 ms budget; no climb back to 60 (a probe would stutter). Under the pacing rule above, 60 / 30 tick at
 // 60 / 30 on a 60 or 120 Hz screen, 50 / 25 at 100 Hz, 48 / 28.8 at 144 Hz (tickPeriod).
@@ -339,16 +340,20 @@ export class Engine {
   }
 
   // 'auto' (header "Frame rate"), once per tick with the wall dt (s): windows of AUTO_FPS.window s after the first
-  // AUTO_FPS.warm s; a window is bad when over AUTO_FPS.share of its ticks came AUTO_FPS.late x the period or later
-  // with adaptive resolution on its lowest step; AUTO_FPS.windows bad windows in a row drop to 30
+  // AUTO_FPS.warm s, counted over the ticks with no lower resolution step to try; a window is bad when over
+  // AUTO_FPS.share of its ticks came AUTO_FPS.late x the period or later; AUTO_FPS.windows bad windows in a row drop to 30
   _judgeFps(raw) {
     const j = this._fpsJudge, A = AUTO_FPS;
     if ((j.age += raw) < A.warm) return;
-    const per = tickPeriod(this.refreshRate, 60);
-    j.t += raw; j.n++; if (raw > A.late * per) j.late++;
+    // only ticks with no lower step to try count (a window is AUTO_FPS.window s of them): on the ladder's lowest, or
+    // where it undid a step down and holds (fewer pixels bought no time; Miami at 3440 x 1440 sat at ~45 fps through
+    // the 30 s hold before this), or with adaptive resolution off. The late ticks of a climb that failed are the
+    // ladder's own doing (New York at 3440 x 1440 dropped to 30 on a 2 s probe inside a window that otherwise held 60)
+    const S = this.onRenderScale ? this.renderScales : [], pr = this.pixelRatio;
+    if (this.adaptive && !((!S.length || this.renderScale <= S[S.length - 1]) && pr <= 1) && !(this._prDownHold > 0 && pr * this.renderScale <= this._prFloor)) return;
+    j.t += raw; j.n++; if (raw > A.late * tickPeriod(this.refreshRate, 60)) j.late++;
     if (j.t < A.window) return;
-    const S = this.onRenderScale ? this.renderScales : [], lowest = (!S.length || this.renderScale <= S[S.length - 1]) && this.pixelRatio <= 1;
-    j.bad = lowest && j.late > A.share * j.n ? j.bad + 1 : 0; j.t = 0; j.n = 0; j.late = 0;
+    j.bad = j.late > A.share * j.n ? j.bad + 1 : 0; j.t = 0; j.n = 0; j.late = 0;
     if (j.bad < A.windows) return;
     this._fpsJudge = null; this.frameRateDroppedAt = this.clock.unscaledTime;
     sessionValue(FPS_KEY, '30');

@@ -148,7 +148,8 @@ unchanged).
 - Frame rate (`Engine`, `frameRate` option or `engine.setFrameRate('auto' | 60 | 30 | 0)`), as a console game offers
   it: 60 or 30 caps the tick rate (`targetFps`; at 30 `maxSubsteps` is raised so the simulation keeps real time);
   'auto' runs 60 and drops to 30 for the browser session when, after the first 5 s, two 5 s windows in a row have
-  over 5 % of ticks 1.2 x the period late with adaptive resolution on its lowest step (`AUTO_FPS`); 0 is uncapped.
+  over 5 % of ticks 1.2 x the period late (`AUTO_FPS`), counting only ticks where adaptive resolution has no lower
+  step to try (on its lowest, or holding after a step down that bought no time); 0 is uncapped.
   The tiers set desktop 'auto', mobile 30. A `GameShell` adds a "Frame rate" row (Auto / 60 / 30, saved, live) for
   an engine with a mode; `?fps=auto|60|30|0` overrides it, and an automated browser (`navigator.webdriver`) runs
   uncapped unless `?fps=` says otherwise, so every measuring script measures as before.
