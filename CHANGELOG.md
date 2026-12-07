@@ -1,6 +1,14 @@
 # Changelog
 
 ## Unreleased
+- Two shader shortcuts that skip work whose result is exactly 0. Facades skip the sun's cascade shadow lookups where
+  a wall faces away from the sun, where its direct light is exactly 0 anyway. This is a new define, `ENGINE_SHADOW_FRONT`,
+  in `shadowCascade.js`, set by `createFacadeMaterials`; materials without it compile as before. With `skipUnlit` the
+  sun's BRDF is skipped there too. Miami's dune road computes its ragged edge only near the edge, its crack fbm only on
+  a crack and its centre line's wear only on the line. Desktop bench views, alternated A/B in one page load: Miami
+  chase -0.2 to -0.3 ms, car -0.5 ms (both from the dune road) and strip -0.25 ms (facades). New York, Atlanta and
+  Chicago are unchanged within noise. Miami's pictures are the same within load-to-load noise; in New York (phone),
+  Atlanta and Chicago a few hundred pixels move by less than the bench's change threshold.
 - `loadVehicleModel` registers the cars in the order it was called, not in the order their files finished
   downloading: the traffic's type list (and with it which car each vehicle is) and the livery cells were different from
   load to load, so New York's `avenue` bench view drew one of several fleets (160 or 161 draw calls) and

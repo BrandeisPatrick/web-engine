@@ -597,7 +597,10 @@ Two paths, chosen per `PostFX` instance; the forward path is the default and ren
 - **Cascades and PCSS** (`shadowCascade.js`, `shadowKernel.js`, `Atmosphere`): `shadows.cascades` 1-4 (middle
   cascades `sunMid` / `sunMid2` between the near `sun` and the far `sunFar`, round-robin map updates), `kernel:
   'pcss'` (8-tap blocker search on the packed map, penumbra from receiver - blocker, 12-tap rotated compare disc),
-  `atmo.shadowCascadeInfo(out)` for later passes (volumetrics in 0.8.0).
+  `atmo.shadowCascadeInfo(out)` for later passes (volumetrics in 0.8.0). A material that defines
+  `ENGINE_SHADOW_FRONT` skips the cascade lookups (and, with `skipUnlit`, the sun's lighting math) where its shading
+  normal faces away from the sun: only for lighting that is exactly 0 there (Standard / Physical without clearcoat,
+  sheen or a wrap term). The facade materials (`createFacadeMaterials`) set it.
 - **GPU particles** (`render/GpuParticles.js`): the `ParticleSystem` API (same `spawn` / `emit` / `update`) over
   `GPUComputationRenderer` ping-pong textures, 65k particles, deterministic slot assignment, optional depth-buffer
   collision.
