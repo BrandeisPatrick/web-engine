@@ -11,8 +11,9 @@
   climbs where they met the ground), and the ramps, garage levels and driveways that led only to the lower levels are
   not built; Lake Shore Drive is one deck on layer 1 (its lower deck is not built: it stood 13 m up), level at 8 m from
   the map's north edge over Grand Avenue, the river and Wacker Drive to Randolph Drive and down in the park south of it,
-  with its Illinois Street and Randolph Street exits and the Randolph Drive on-ramp south; the ramps to its lower deck
-  and a northbound on-ramp that would have climbed 8 m in 25 m are not built; Roosevelt Road west of the river crosses
+  with its Illinois Street and Randolph Street exits; the ramps to its lower deck and the two Randolph Drive on-ramps
+  are not built (their merge lanes lay along the viaduct: northbound one would have climbed 8 m in 25 m, the southbound
+  one ran on the ground under the edge of the drive's ramp down); Roosevelt Road west of the river crosses
   the rail yard on the ground at a level crossing (rule 2.1b: the yard reaches to within 30 m of Canal Street, so no
   deck over it can come down; it climbed and fell at 38 to 44 % over the yard's Inspection Building, which is now cut
   back from the street); the Eisenhower Expressway's viaduct beyond the map's west edge is not built (it ends at the edge, inside the
