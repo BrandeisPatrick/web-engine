@@ -1564,7 +1564,7 @@ export class RoadNetwork {
       const E = segEdges(R, pp);
       for (let i = 0; i < R.dpts.length - 1; i++) {
         // a ramp-foot zone is street, not deck (segHash, in build()), unless it spans a cutting
-        if (R.dzone[i] && R.dzone[i + 1] && !(this.cut && R.hs[i] - this.gh((R.dpts[i][0] + R.dpts[i + 1][0]) / 2, (R.dpts[i][1] + R.dpts[i + 1][1]) / 2) > 1)) continue;
+        if (R.dzone[i] && R.dzone[i + 1] && !(this.cut && [0, 0.5, 1].some((f) => R.hs[i] - this.gh(R.dpts[i][0] + (R.dpts[i + 1][0] - R.dpts[i][0]) * f, R.dpts[i][1] + (R.dpts[i + 1][1] - R.dpts[i][1]) * f) > 1))) continue;
         const g = carriageway(R.dpts, pp, E, i, R.st.hw);
         this.deckHash.add({ ...g, ha: R.hs[i] + 0.05, hb: R.hs[i + 1] + 0.05, hw: g.hw - 0.1, ext: 0.6, road: R });
       }

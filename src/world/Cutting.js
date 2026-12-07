@@ -133,13 +133,15 @@ export function planCut(net) {
     for (const [j, L] of N[i].adj) if (down[j] && Dx[i] + L < Dx[j]) { Dx[j] = Dx[i] + L; heap.push(Dx[j], j); }
   }
   const H = Float64Array.from(N, (q, i) => (down[i] ? Math.min(Fh[i], q.top - Math.min(D, g * Dx[i])) : Fh[i]));
-  // the ramps: level with the main line while their paved widths still touch (the gore), then down from it at their
-  // grade to their street ends
-  relax(H, (j) => N[j].pin || N[j].main);
-  // nothing climbs steeper than its grade: up from every pin (a street junction, a bridge's foot) at that grade.
-  // A crossing this leaves short of its depth lifts the street's deck over it by the rest (the deck solve)
+  // nothing climbs steeper than its grade: up from every pin (a street junction, a bridge's foot) at that grade
   const lo = Float64Array.from(N, (q) => (q.pin ? q.top : -Infinity));
   relax(lo, () => false, -1);
+  // the ramps: level with the main line at full depth while their centre lines lie within each other's paved width
+  // (the gore) and their grade allows it, then down from it at their grade to their street ends
+  const deep = N.flatMap((q, i) => (q.main && H[i] <= q.top - D + 0.05 ? [i] : []));
+  N.forEach((q, i) => { if (!q.main && !q.pin) for (const m of deep) if (H[m] >= lo[i] - 0.05 && Math.hypot(N[m].x - q.x, N[m].z - q.z) < Math.max(q.hw, N[m].hw)) H[i] = Math.min(H[i], H[m]); });
+  relax(H, (j) => N[j].pin || N[j].main);
+  // the envelope from the pins wins; a crossing it leaves short of its depth lifts the street's deck over it by the rest (the deck solve)
   const short = [];
   N.forEach((q, i) => { if (lo[i] > H[i]) { H[i] = lo[i]; if (q.floor < Infinity && H[i] > q.floor + 0.05) short.push([q.x, q.z, H[i] - q.floor]); } });
   const lowered = new Map();
