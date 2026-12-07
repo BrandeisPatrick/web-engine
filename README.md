@@ -162,8 +162,8 @@ directing a team of AI agents:
 | Detail modellers, 8 agents | Claude Fable 5.2 | Took each Blender car from a base shape to a finished model; the freeway kit; Atlanta's leaves and bark |
 | Page plumbing, 1 agent | Claude Sonnet 5.5 | The city picker |
 
-43 agents made about 9,800 tool calls over about twenty-three hours on one Mac mini, each track in its own git worktree
-and branch. After every merged track the same seven numbers were measured and appended to
+By the evening of 6 December 43 agents had made about 9,800 tool calls over about twenty-three hours on one Mac mini
+(71 agents by the afternoon of the 7th), each track in its own git worktree and branch. After every merged track the same seven numbers were measured and appended to
 [`metric/attempts.jsonl`](metric/attempts.jsonl) with the model that did the work, so a change that made the picture
 prettier and the game slower shows as exactly that. The numbers caught a freeze the released build already had,
 shaders compiling in the middle of play, and a metric that measured the wrong thing (and was replaced).

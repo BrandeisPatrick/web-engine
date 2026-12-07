@@ -42,7 +42,9 @@ landmark agents were running Blender builds outside the queue at the same time. 
 and reset its two commits, then added two wrappers: `quiet.sh` around every measurement (it waits until no Blender run
 or test suite is loading the machine) and `cpu-run.sh` around every Blender build and test run (it holds back while a
 measurement runs). The recording run also waits while the owner is driving the local copy. The clean re-run read
-Atlanta +0.02 to +0.04 ms.
+Atlanta +0.02 to +0.04 ms. Its missed-frames figure still read 34.3 %, and that turned out to be New York's number, a city
+the change did not touch (Atlanta's own drive missed 0.4 %): at the owner's display size New York sits between 60 and
+30 frames a second, so its share swings with anything else on the machine. The row's note says so.
 
 It was not the first discarded record: attempt 18 was taken while another job ran and was replaced by a clean attempt
 19, and a first try at attempt 22 was thrown away for the same reason.

@@ -31,6 +31,10 @@ In total 43 agents made about 9,800 tool calls and wrote about 7.1 million token
 about twenty-three hours of wall-clock time: 31 agents and about 5,800 tool calls in the first ten and a half hours, up
 to the pull request, the rest on the day after. Up to ten ran at once on one Mac mini.
 
+Those are the counts on the evening of 6 December. The work went on: counted from the agents' transcripts on the
+afternoon of 7 December it was 71 agents (56 Opus, 14 Fable, 1 Sonnet), about 17,600 tool calls and about 12.6 million
+tokens of output. The table above and the track list below are refreshed when the round closes.
+
 The split has a reason. Code and blockouts are mostly tool-call churn with a clear "done", so they go to the cheaper
 model. Detailing a car is judgment about what looks right in a picture, so it goes to the stronger one. Mechanical
 page work goes to the cheapest. The orchestrator wrote almost no feature code itself (a few one-line city settings and
