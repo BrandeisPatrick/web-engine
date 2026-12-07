@@ -317,10 +317,10 @@ def run(e, ta, tb, y):
     return (s, e[2]) if tb > ta else (0.0, s)
 
 
-def foot(m, e, sa, sb, y1, lod, frame, door, pitch=9.0, depth=1.5, light=0.14):
+def foot(m, e, sa, sb, y1, lod, frame, door, pitch=9.0, depth=1.5, light=0.2):
     """The lit front of the wall over edge e from sa to sb, from the pavement to y1, where walls left its band open:
-    the lobby's glass lit from inside, dimmer towards the floor; posts on the line every `pitch` under a lintel; the
-    edge of a floor across them under SHOP, so the game's shop fronts stand in a storey of their own. Near, the
+    the lobby's glass lit from inside, each storey from its ceiling; posts on the line every `pitch` under a lintel;
+    the edge of a floor across them under SHOP, so the game's shop fronts stand in a storey of their own. Near, the
     glass is `depth` behind the line: the posts' sides, lit soffits, the glass's mullions; mid, the glass LIFT
     behind flat posts, the recess closed at its two ends. door: a brighter doorway in the middle bay's glass, the
     floor's edge run out over it as a canopy."""
@@ -329,7 +329,9 @@ def foot(m, e, sa, sb, y1, lod, frame, door, pitch=9.0, depth=1.5, light=0.14):
     n, w = max(1, round(L / pitch)), min(1.0, L / 4)
     c = sa + (n // 2 + 0.5) * L / n                  # the middle bay
     for s0, s1, y0 in ((sa, c - 2.6, SKIRT), (c - 2.6, c + 2.6, yf), (c + 2.6, sb, SKIRT)) if door else ((sa, sb, SKIRT),):
-        glow(m, e, s0, s1, y0, yl, -d, 'GlowWarm', light * (0.35 + 0.65 * (y0 - SKIRT) / (yl - SKIRT)), light)
+        if y0 < yf:                                   # each storey's glass is lit from its ceiling
+            glow(m, e, s0, s1, y0, yf, -d, 'GlowWarm', 0.0, light)
+        glow(m, e, s0, s1, yf, yl, -d, 'GlowWarm', light * 0.25, light)
     if door:
         glow(m, e, c - 2.6, c + 2.6, SKIRT, yf, -d, 'GlowWarm', 0.3)
         canopy(m, e, c - 3.6, c + 3.6, yf, 2.8, lod)

@@ -3,9 +3,9 @@
 ## Unreleased
 - New York's six landmarks are detailed (the second Blender pass, on the first models of the entry below), for the
   street at night and for the skyline. Every tower's street front is its lobby: lit glass from the pavement behind
-  posts under a lintel, dimmer towards the floor, with the edge of a floor across it at shop height, so the game's
-  own shop fronts stand in a storey of their own; a front over 26 m long has a brighter doorway under a canopy hung
-  on two rods. The tapering tower: steel fins and a coping where each volume stops, two bands of plant, a lit rim on
+  posts under a lintel, each storey lit from its ceiling, with the edge of a floor across it at shop height, so the
+  game's own shop fronts stand in a storey of their own; a front over 26 m long has a brighter doorway under a
+  canopy hung on two rods. The tapering tower: steel fins and a coping where each volume stops, two bands of plant, a lit rim on
   every volume, a crown of five lines of light, a spire on a plinth. The faceted tower on the park: a line of light
   along the top edge of every facet, plant bands, fins and copings on its low buildings, a spire with platforms.
   The square tower: real piers on its masonry faces and fins on its glass, a coping on every setback, four steel
@@ -29,8 +29,8 @@
   The levels: every level keeps the outline of the level above it, walls stay on the claimed map outlines, and no
   two faces are closer than the game's depth buffer tells apart at the level's range (24 bits with the near plane
   at 0.1 m: 0.1 m at 400 m, 0.9 m at 1200 m, 2.6 m at the map's far corner): a face in front of another stands
-  that far off it, or the two are laid side by side on one plane. Near 1,014 to 5,703 triangles a model (budget
-  6,000), mid 474 to 1,262 (1,500), far 120 to 293 (300); the set downloads 743 KB (first models 242 KB, budget
+  that far off it, or the two are laid side by side on one plane. Near 1,014 to 5,731 triangles a model (budget
+  6,000), mid 474 to 1,289 (1,500), far 120 to 293 (300); the set downloads 746 KB (first models 242 KB, budget
   1 MB). Atlanta's, Chicago's and Miami's sets rebuild byte for byte.
 - No two road surfaces lie on each other any more, in any of the four cities: as the roads are built, every spot
   covered by two surfaces at the same height keeps only the one that owns it and the other is cut away there
