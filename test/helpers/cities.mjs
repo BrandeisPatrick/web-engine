@@ -3,11 +3,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-/** @param {string[]} all  @returns {{ city: string, map: any }[]} */
+/** @param {string[]} all  @returns {{ city: string, file: string, map: any }[]} */
 export function mapCities(all) {
   const a = Object.fromEntries(process.argv.slice(2).filter((s) => s.startsWith('--')).map((s) => s.slice(2).split('=')));
-  return (a.city ? [a.city] : all).map((city) => ({
-    city,
-    map: JSON.parse(fs.readFileSync(a.city && a.map ? path.resolve(a.map) : new URL(`../../samples/public/${city}/map/city.json`, import.meta.url), 'utf8')),
-  }));
+  return (a.city ? [a.city] : all).map((city) => {
+    const file = a.city && a.map ? path.resolve(a.map) : new URL(`../../samples/public/${city}/map/city.json`, import.meta.url).pathname;
+    return { city, file, map: JSON.parse(fs.readFileSync(file, 'utf8')) };
+  });
 }

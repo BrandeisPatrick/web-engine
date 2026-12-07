@@ -57,7 +57,8 @@ prints SEEN lines and does not fail; exit 1 means a judged gate failed. The node
   SEEN  chicago: raised decks with nothing under them                44  East Jackson Drive at 545,467 (62 m, top 1.2 m); ...
   SEEN  chicago: decks under their clear height over what they cross   66  North Wabash Avenue over East Hubbard Street at 251,-845: ...
 
-OVERLAPS_SAMPLE
+[pass] overlaps: one surface on each spot of road, standard 1.7 (test/road-overlaps.mjs on this map, by its limit: tools/road-overlaps.mjs on the mesh as built)
+  3 check(s) passed
 ...
 chicago: every judged gate passed (standard pass, bridges seen, repeated-points todo, overlaps pass, merges pass, roadside pass)
 ```
@@ -103,7 +104,12 @@ export after a colon) and `--cut`. All four cities read 0 places; `test/road-ove
 `npm test`, and `map:check`'s `overlaps` gate runs that test on one map (any `city.json`), so both judge by the same
 limit. Sample, Chicago:
 
-OVERLAPS_TOOL_SAMPLE
+```text
+samples/public/chicago/map/city.json: visible 0 places, 0 m2 (none); shared (plain, same colour) 0 places, 0 m2
+```
+
+Before the fix the same command read 2482 visible places, 141,761 m2, the largest a 3341 m2 car park under a
+street; [the first story](stories/01-flashing-road.md) tells how that went to zero.
 
 **When `map:check` reports an overlap.** Each line gives the area, the kind (`ribbon`, `gore`, `park`) and the place
 in the bake frame. Draw the place (`tools/checks/draw-map.mjs <city> out.png --box=...` round it) and find the two
