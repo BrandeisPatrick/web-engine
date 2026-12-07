@@ -5,6 +5,10 @@ person and a team of AI agents. This page says how the team was organised, what 
 what stayed, what the owner found when he drove the result, and what went wrong. Every figure comes from the session's own records: the agents' transcripts, `metric/attempts.jsonl` and
 `bench/LOG.md`.
 
+Shorter accounts of single episodes, each starting from what the owner said and readable on its own (the flashing
+road, the real map as a reference, the team of subagents, the one GPU and more), are in
+[docs/stories](stories/README.md).
+
 ## The ask
 
 Four cities to drive in (Atlanta, New York, Miami, Chicago), realistic cars modelled in Blender, more than twenty
@@ -26,6 +30,10 @@ nothing that shimmers, a small download.
 In total 43 agents made about 9,800 tool calls and wrote about 7.1 million tokens of output over
 about twenty-three hours of wall-clock time: 31 agents and about 5,800 tool calls in the first ten and a half hours, up
 to the pull request, the rest on the day after. Up to ten ran at once on one Mac mini.
+
+Those are the counts on the evening of 6 December. The work went on: counted from the agents' transcripts on the
+afternoon of 7 December it was 71 agents (56 Opus, 14 Fable, 1 Sonnet), about 17,600 tool calls and about 12.6 million
+tokens of output. The table above and the track list below are refreshed when the round closes.
 
 The split has a reason. Code and blockouts are mostly tool-call churn with a clear "done", so they go to the cheaper
 model. Detailing a car is judgment about what looks right in a picture, so it goes to the stronger one. Mechanical
@@ -349,9 +357,25 @@ The fix was set up the same way, as a rule and not as a repair of one junction:
    matter becomes one two-way road, and each piece of ground gets one owner;
 3. a test built from the checker, so an overlap in any of the four cities fails the suite.
 
-At the time of writing the checker and the fix are being built by one agent on its own branch; this section gets
-its ending (the checker's own counts before and after, and the same view of North Avenue before and after) when
-that work is merged.
+The agent's checker, which reads the road mesh as the game builds it, found far more than the scan had:
+
+| City | Overlapping places before | After |
+|---|---|---|
+| Atlanta | 2,433 | 0 (first read as 2: the checker's own rounding at a shared edge, since corrected) |
+| Chicago | 2,498 | 0 |
+| New York | 957 | 0 |
+| Miami | 1,225 | 0 |
+
+Most were not the shape the owner hit but car parks laid under streets, driveways lying on the street they leave,
+filler streets crossing mapped ones and ramp edges on freeways. North Avenue was fixed first by a new rule in the
+standard (1.7, "one surface on each spot of road": a short split round a small island is one two-way road) and was in
+the owner's copy 41 minutes after his screenshot. One step then removed every other cause: once all road surfaces are
+built, wherever two share the same ground the lower-ranked one is cut away exactly along the other's edge. All four
+cities were fixed in his copy 91 minutes after the screenshot (metric attempt 40), with a test that fails on any
+overlap. As first merged the cut cost 0.2 to 0.46 s of load time a city and up to two thirds more road triangles; the
+same agent then made it about four times cheaper with the same drawn road, merged the same afternoon. The proof is
+geometric: nobody had watched the places in motion when it merged. [The flashing road](stories/01-flashing-road.md)
+tells it in full, with the pictures.
 
 ## What went wrong
 
