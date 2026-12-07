@@ -120,6 +120,9 @@ const SUITES = [
   // (samples/nyc-night/cars.js) on the VehicleController
   { file: 'nyc-traffic-mix.mjs' },
   { file: 'nyc-cars.mjs' },
+  // how every drivable car brakes, turns and pulls, and how the traffic stops (targets: test/fixtures/drive-targets.json)
+  { file: 'drive-targets.mjs' },
+  { file: 'traffic-brakes.mjs' },
   // the asset catalogue (tools/catalog-assets.mjs): every samples/public file covered, entries resolvable, credits
   // complete, catalog.json and docs/ASSETS.md current
   { file: 'asset-catalog.mjs' },

@@ -1,6 +1,27 @@
 # Changelog
 
 ## Unreleased
+- Cars stop like cars, and the traffic follows the player like a car. Measured first (no browser, every drivable car
+  and the vans' own body spec): from 100 km/h the taxi and the pickup needed 47 m and the others 38 to 44 m, because
+  their `brakeDecel` sat below their tyre grip (full pedal was brake-limited, not ABS-limited) and the tyres braked no
+  harder than they cornered; braking hard in a bend swapped ends (40 to 60 degrees of sideslip in a gentle 0.3 g bend
+  at 80 km/h: the rear braked to its limit while unloaded); the handbrake slowed a car at only 0.17 g (Space barely
+  braked). Now: `muLong` (longitudinal over lateral peak grip; `ROAD_CAR_SPEC` 1.15, the Roadster 1), every car's
+  `brakeDecel` above its grip, `rearBrakeRelief` (0.7: the rear brakes give way by the rear tyres' lateral use), and a
+  handbrake that locks the rear wheels into sliding friction against their velocity (`handbrakeForce`;
+  `handbrakeGrip` is gone). 100-0 km/h: coupe and interceptor 33 m, saloon, sedan and the Miami car 35.5 to 37 m,
+  crossover 38, taxi and pickup 40, vans 42, step van 45 (`carSpecFor` gives a body 2 m tall or more light-truck
+  tyres: `mu` 0.9, 0.84 from 2.7 m); full deceleration 0.1 s after the key; at most 7 degrees of sideslip braking in
+  a bend; the handbrake 0.3 to 0.45 g and still a handbrake turn. Cornering grip and 0-100 are unchanged. The
+  traffic (`TrafficSim`) took the player for a standing obstacle it saw only 25 m ahead: behind a player at a steady
+  50 km/h it surged between 41 and 59 km/h, braking at 9 m/s^2 for 2.7 s of 27; toward a stopped player it slammed
+  on at 9 m/s^2 from 50 or 72 km/h, and from 97 km/h it was frozen in place 0.65 m short by the safety rule. It now
+  follows the player at the player's speed (from its positions between updates) and sees it along its planned path
+  as far as a comfortable stop needs (up to 130 m): the same stops peak at 1.8 to 5.4 m/s^2, the follower holds
+  50 km/h within 1 %. Targets as data: `test/fixtures/drive-targets.json`; new suites `test/drive-targets.mjs` (every
+  car, one table) and `test/traffic-brakes.mjs` (ten scripted scenes); `nyc-cars` and `miami-car` no longer hold
+  their own braking bands; `test/camera-feel-ref.json` re-recorded (the rigs are unchanged, the car they follow brakes
+  harder). The traffic step costs the same (0.14 ms per update for 250 cars, before and after).
 - The street bridges over Atlanta's lowered freeway read as structure (the detailing pass on the entry below).
   Everything under a deck is in its shade: the girders, the slab between them, the fascia's back and the abutment's
   wall over the seat carry normals straight down and their own vertex colours (darker up in the bays, a little

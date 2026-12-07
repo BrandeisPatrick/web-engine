@@ -244,6 +244,13 @@ positions and the pitch / roll inertia are derived from them:
 const van = new VehicleController({ ...ROAD_CAR_SPEC, mass: 2200, motorPower: 90e3, vMax: 42 }); // kg, W, m/s (151 km/h)
 ```
 
+How it stops: `ROAD_CAR_SPEC` brakes from 100 km/h in about 36 m (50 km/h: about 9 m), at full deceleration 0.1 s
+after the key goes down, and stays straight; braking hard in a bend it keeps its line (`rearBrakeRelief`), and the
+handbrake alone slows it at about 0.4 g. For a heavier vehicle that stops longer, lower its tyre grip rather than its
+brakes (`mu: 0.9` is a van on light-truck tyres, about 41 m; `createCarVisual`'s vans get it from their height), and
+keep `brakeDecel` above the grip (`mu x muLong x 9.81`) so full pedal stays ABS-limited. ENGINE.md "Vehicle model" has
+the fields; `test/fixtures/drive-targets.json` the targets every city car is held to.
+
 <!-- from: samples/starter-drive/main.js#drive-car -->
 ```js
 const car = new VehicleController(SPEC);

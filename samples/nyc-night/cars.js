@@ -21,14 +21,14 @@ export const CARS = [
     gearbox: { ratios: [390, 225, 158, 120], idle: 800, redline: 5600, upshift: 5000, cruise: 1900, kickdown: 2600, launch: 2300 },
     // a worn fleet sedan with a partition and a meter: heavier, a tired engine, soft and floaty, all-season tyres
     tune: { massAdd: 220, motorPower: 82e3, motorPeakForce: 5200, vMax: 45, limiterRamp: 3, mu: 0.92, Bf: 9, Br: 10,
-      suspensionTravel: 0.18, suspensionSag: 0.45, suspensionDamping: 0.42, antiRoll: 0.25, brakeDecel: 8.5, maxSteer: 36 * DEG, ...HOLDS },
+      suspensionTravel: 0.18, suspensionSag: 0.45, suspensionDamping: 0.42, antiRoll: 0.25, brakeDecel: 11, maxSteer: 36 * DEG, ...HOLDS },
   },
   {
     id: 'sedan', type: 'sedan', color: 0x7a1015, name: 'Sedan', blurb: 'Balanced. Quick enough, grips well.',
     // a smooth straight-six on a five-speed (100 km/h in fifth at ~2800 rpm)
     engine: { cylinders: 6, gain: 1, seed: 5 },
     gearbox: { ratios: [400, 240, 168, 128, 102], idle: 700, redline: 6800, upshift: 6300, cruise: 2100, launch: 2600 },
-    tune: { motorPower: 125e3, motorPeakForce: 6000, vMax: 57, mu: 1.0, brakeDecel: 10, ...HOLDS },
+    tune: { motorPower: 125e3, motorPeakForce: 6000, vMax: 57, mu: 1.0, brakeDecel: 12.5, ...HOLDS },
   },
   ...NYC_FLEET.cars,
   {
@@ -38,7 +38,7 @@ export const CARS = [
     gearbox: { ratios: [310, 190, 137, 108, 92, 80], idle: 650, redline: 6200, upshift: 5800, cruise: 2000, launch: 2900 },
     // a pursuit-rated sedan: a big engine, all-wheel drive, stiff springs and bars, sticky tyres, big brakes
     tune: { massAdd: 120, motorPower: 280e3, motorPeakForce: 10000, frontDrive: 0.4, vMax: 72, limiterRamp: 5, CdA: 0.62, ClA: 0.3,
-      mu: 1.12, Bf: 12, Br: 13, suspensionTravel: 0.12, suspensionSag: 0.35, suspensionDamping: 0.7, antiRoll: 0.75, brakeDecel: 12, ...HOLDS },
+      mu: 1.12, Bf: 12, Br: 13, suspensionTravel: 0.12, suspensionSag: 0.35, suspensionDamping: 0.7, antiRoll: 0.75, brakeDecel: 14, ...HOLDS },
   },
 ];
 
