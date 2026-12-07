@@ -14,8 +14,8 @@ const CITIES = {
   nyc: {},
   miami: {},
 };
-/** Largest overlap a city may have (m2): a sliver along a ribbon's edge is below it. */
-const LIMIT = 2;
+/** Largest overlap a city may have (m2): none (the checker drops places under 0.5 m2, OVERLAP.minArea). */
+const LIMIT = 0;
 /** Places kept on purpose: { city: [[x, z, reason]] } in the bake frame (a place within 3 m is matched). */
 const KEPT = {};
 
