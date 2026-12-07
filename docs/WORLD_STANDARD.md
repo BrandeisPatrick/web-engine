@@ -13,8 +13,11 @@ apply to none of them; a trial for Atlanta is parked on the branch `wip/atlanta-
 flat, rule 2.1b raises a freeway over the streets where the real one runs in a cutting below them; Atlanta opts in
 to rule 2.1c instead and lowers its Downtown Connector into a cutting under its street bridges; its interchanges are
 designed by rule 0 (an edit list, 14 ramps of the map's 29), so no deck or ramp in Atlanta is steeper than this
-standard, and `test/world-bridges.mjs` holds it to that (the other three cities still have decks up to 59 %, printed,
-a later stage). Of section 3, rules 1
+standard, and `test/world-bridges.mjs` holds it to that. **Stages:** Atlanta is on the full bridge rules (section 2:
+which bridges are built, rule 2.1b, what lifts a deck, no sag; `roads.cut` or `roads.bridgeRules`). New York, Chicago
+and Miami keep their mapped decks until their own pass: every way the map tags bridge is a deck at its layer height,
+as before this standard; world-bridges prints what it finds there (decks up to 59 %, decks with nothing under them),
+it does not fail on them. Of section 3, rules 1
 and 5 are what the map bake does. Not built: a merge lane is as wide as its whole ramp, not one lane; a street's
 bridge has no sidewalks (rule 2.5); a wall that overlaps a road by under 1.5 m is not pulled back (rule 3.3). Section 5 is built (`src/world/Roadside.js`, checked by `test/roadside.mjs` on Atlanta,
 Chicago and Miami).

@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- Bridge rules are a stage a city opts into (`roads.bridgeRules`, implied by `roads.cut`): Atlanta builds its bridges
+  by the full standard; New York, Chicago and Miami keep their mapped decks at their layer heights (as at the four-city
+  round) until their own pass, so the Lincoln Tunnel Expressway stays under West 38th and 39th Street.
+  `test/world-bridges.mjs` judges the cities on the rules and prints the others.
 - Atlanta's retaining walls wear the Blender wall kit (`WallKit.js`, `MapWorld({ walls: { kit, near } })`, loaded only
   by a city that turns cuttings on): the ribbed face cut to each wall's height in panels that differ, pilasters at the
   joints, coping, the foot barrier beside a carriageway, a parapet with rail near a street or the chain-link fence

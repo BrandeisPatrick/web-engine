@@ -321,7 +321,8 @@ export class RoadNetwork {
    *   roads, rail, buildings (city.json arrays; a deck clears a building's roof), raster (Raster with RBIT bits), isWater(x, z), surface (GroundSurface), bounds (the map's box),
    *   deckHolds: [{ name: RegExp, ...DEFAULT_DECK_HOLD }] suspended decks held level over the water (none by default)
    */
-  constructor({ roads, rail, buildings, raster, isWater, surface, bounds, deckHolds = [], cut = false }) {
+  constructor({ roads, rail, buildings, raster, isWater, surface, bounds, deckHolds = [], cut = false, bridgeRules = false }) {
+    this.rules = bridgeRules || cut; // standard 2.1-2.1b decide which bridges are built (a city that opts in)
     this.cut = cut;                 // standard 2.1c: a street's bridge over a freeway stays level, the freeway is lowered (Cutting.js)
     this.cutReq = [];               // [{ w, x, z, ext }] where a street's deck crosses freeway way w (the decide probe)
     this.walls = [];                // a cutting's wall colliders [minX, minY, maxX, maxY, minZ, maxZ]
@@ -361,14 +362,14 @@ export class RoadNetwork {
   /** Parse roads, intersections, raster and ground-road height profiles (-> this.corridors). */
   prepare() {
     this._prepared = true;
-    this.indoor = this.indoorRamps();
+    this.indoor = this.rules ? this.indoorRamps() : new Set();
     this.parse(new Set());
     // a way tagged bridge with nothing under it is an ordinary road of its class (sidewalks included): solve the
     // decks once, then parse again with those ways' bridge tags cleared. A bridge that cannot climb over what it
     // crosses within BRIDGE.maxGrade is built on the ground too, and the freeway it crossed rides a deck over it
     // (standard 2.1b): its whole freeway network becomes deck, solved again, and whatever of it lies on the ground
-    // is an ordinary road again
-    const ground = this.solveBridges(this.roads, true, true), { flat, raise } = this.swap;
+    // is an ordinary road again. A city that has not opted in (bridgeRules) builds every bridge the map tags.
+    const ground = this.rules ? this.solveBridges(this.roads, true, true) : new Set(), { flat, raise } = this.rules ? this.swap : (this.swap = { flat: new Set(), raise: new Set() });
     for (const r of flat) ground.add(r);
     if (raise.size) { this.parse(ground, raise); for (const r of this.solveBridges(this.roads, true)) ground.add(r); }
     if (ground.size) this.parse(ground, raise);
@@ -1221,7 +1222,7 @@ export class RoadNetwork {
     for (const R of wet) for (const i of R.dn) for (const Q of at.get(i) || []) if (!Q.wet) { Q.wet = true; wet.push(Q); }
     for (const R of B) {
       const motor = /^(motorway|trunk)/.test(R.st.cls), ly = Math.max(1, R.r.ly || 1);
-      const base = R.wet ? (motor ? Math.max(8, 6.5 * ly) : 6 * ly) : 0;
+      const base = R.wet || !this.rules ? (motor ? Math.max(8, 6.5 * ly) : 6 * ly) : 0; // (not opted in: every deck at its layer over land)
       R.dpts.forEach((p, i) => {
         const nd = nodes[R.dn[i]];
         nd.target = Math.max(nd.target, nd.g + (this.isWater(p[0], p[1]) ? (motor ? 44 + 8 * ly : 14) : base));
@@ -1330,6 +1331,7 @@ export class RoadNetwork {
       relaxDown(reach, null, maxGrade);
     }
     const lift = (probe) => {
+      if (!this.rules) return; // not opted in: what passes under does not lift a deck over its mapped layer
       for (const R of B) {
         const Lp = R.pp0.L;
         const exA = R.gend[0] ? R.zone[0] + 30 : -1, exB = R.gend[1] ? Lp - R.zone[1] - 30 : Lp + 1;
@@ -1462,6 +1464,7 @@ export class RoadNetwork {
     const bx = this.bounds, cut = (p) => bx && Math.min(p[0] - bx.minX, bx.maxX - p[0], p[1] - bx.minZ, bx.maxZ - p[1]) < 3;
     const free = chains.map((d) => [d[0], d[d.length - 1]].filter((i) => touch.get(i) === 1 && !nodes[i].grounded && !fixed[i] && cut(nodes[i].p)));
     const fill = () => { // a chain raised where it shares nodes with another (a ramp's gore on the main road) moves the other: again
+      if (!this.rules) return false; // not opted in: no sag rule, a deck keeps its own heights
       chains.forEach((d, c) => { if (free[c].length) { const top = Math.max(...d.map((i) => h[i])); for (const i of free[c]) h[i] = top; } });
       for (let pass = 0, moved = true; pass < 4 && moved; pass++) {
         moved = false;
