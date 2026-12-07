@@ -56,7 +56,7 @@
     "mid": 603,
     "far": 293
    },
-   "bytes": 83052
+   "bytes": 87736
   },
   "tower-oval-glass": {
    "file": "tower-oval-glass.glb",
@@ -106,7 +106,7 @@
     "mid": 201,
     "far": 133
    },
-   "bytes": 40604
+   "bytes": 40600
   },
   "slab-trio": {
    "file": "slab-trio.glb",
@@ -131,7 +131,7 @@
     "mid": 989,
     "far": 275
    },
-   "bytes": 95564
+   "bytes": 96220
   },
   "tower-deco-hall": {
    "file": "tower-deco-hall.glb",
@@ -153,10 +153,10 @@
    "footprint_radius": 27.5,
    "triangles": {
     "near": 3376,
-    "mid": 148,
-    "far": 148
+    "mid": 172,
+    "far": 172
    },
-   "bytes": 54176
+   "bytes": 54444
   },
   "low-deco-fin": {
    "file": "low-deco-fin.glb",
@@ -175,13 +175,13 @@
     "name": "Hotel Breakwater South Beach",
     "records": 1
    },
-   "footprint_radius": 22.0,
+   "footprint_radius": 22.1,
    "triangles": {
-    "near": 1324,
-    "mid": 322,
-    "far": 178
+    "near": 1374,
+    "mid": 372,
+    "far": 166
    },
-   "bytes": 33632
+   "bytes": 34316
   }
  },
  "night": {

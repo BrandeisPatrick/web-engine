@@ -31,6 +31,11 @@ of a switch. The near level adds depth behind the outline (the balconies' glass 
 railings, windows in reveals, a porch) and, above head height only, eyebrows, cornices and the fin up to 1.2 m in
 front of it; a wall that is set back keeps the uvs it has on the flat levels.
 
+The game's depth buffer tells two faces apart only when they are 0.1 m apart at 400 m, 0.9 m at 1200 m and 2.6 m at
+the map's far corner (24 bits, near plane 0.1 m). So a light or a frame in front of a wall stands LIFT off it at the
+near level, and at the lower levels it is laid in the wall's plane, side by side with the wall (the cupola's
+openings, the fin's neon; the far level's fin is flush with the front).
+
 Heights (the map's, where it has the tower; the fin and the crowns are drawn to known proportions):
   tower-tiered-crown 151.2 m; tower-oval-glass 149.1 m; tower-curved-glass 129 m; slab-trio 103.4 m (wings 49 m);
   tower-deco-hall 42.9 m; low-deco-fin 21 m to the fin's top (the block 12.4 m)
@@ -53,6 +58,7 @@ NAMES = {
 LOBBY = 6.2          # a tower's foot: two floors of glass
 PANE = 1.5           # a pane of the glazing tile
 JOIN = 0.77          # two balcony edges that turn less than 40 degrees run on round their corner
+LIFT = 0.12          # a face in front of another stands this far off it at the near level (see above)
 
 
 def ring_of(name):
@@ -184,21 +190,20 @@ def lobby(m, ring, y, lod, trim, skip=()):
             if i in skip or e[2] < 2.5:
                 continue
             bays = max(1, round(e[2] / 5.0))
-            quad(m, e, 0.8, e[2] - 0.8, 2.7, 2.85, 'Steel', d=1.1)
+            quad(m, e, 0.8, e[2] - 0.8, 2.7, 2.85, 'Steel', d=1.05)
             for k in range(bays):
                 a, b = max(k * e[2] / bays + 0.4, 0.8), min((k + 1) * e[2] / bays - 0.4, e[2] - 0.8)
                 panes = round((b - a) / 1.5)
                 for j in range(1, panes):
-                    quad(m, e, a + (b - a) * j / panes - 0.05, a + (b - a) * j / panes + 0.05, SKIRT, y - 1.0, 'Steel', d=1.1)
+                    quad(m, e, a + (b - a) * j / panes - 0.05, a + (b - a) * j / panes + 0.05, SKIRT, y - 1.0, 'Steel', d=1.05)
     elif lod == 'mid':
         with m.shaded(RECESS * 0.7):
             m.wall(ring, SKIRT, y - 1.0, 'LobbyWarm', mats=[None if i in skip else 'LobbyWarm' for i in range(len(ring))])
         m.wall(ring, y - 1.0, y, trim, mats=[None if i in skip else trim for i in range(len(ring))])
 
 
-def tiles(m, pts, mat):
-    """A roof slope in barrel tiles: pts[0] -> pts[1] is the eaves, six courses from there to the highest point (on
-    the stucco tile's roof row; a plain material takes no uvs)."""
+def tiles(m, pts):
+    """A roof slope in barrel tiles: pts[0] -> pts[1] is the eaves, six courses from there to the highest point."""
     a, b = pts[0], pts[1]
     L = math.dist(a, b) or 1.0
     t = [(b[i] - a[i]) / L for i in range(3)]
@@ -208,15 +213,15 @@ def tiles(m, pts, mat):
     uvs = [(s / 6.0, (STUCCO['roof'] + 0.006 + 0.988 * h / (max(up) or 1.0)) / 4) for s, h in zip(along, up)]
     if sum((p[2] - q[2]) * (p[0] + q[0]) for p, q in zip(pts, pts[1:] + pts[:1])) < 0:       # it looks down: turn it
         pts, uvs = pts[::-1], uvs[::-1]
-    m.face(pts, mat, uvs)
+    m.face(pts, 'RoofTile', uvs)
 
 
-def hip(m, A, ya, B, yb, mat='RoofTile'):
+def hip(m, A, ya, B, yb):
     """Tiled slopes from the outward ring A at ya up to the ring B at yb (as many points, or one: the apex)."""
     for k in range(len(A)):
         a0, a1, b0, b1 = A[k], A[(k + 1) % len(A)], B[k % len(B)], B[(k + 1) % len(B)]
         pts = [(a0[0], ya, a0[1]), (a1[0], ya, a1[1]), (b1[0], yb, b1[1]), (b0[0], yb, b0[1])]
-        tiles(m, pts[:3] if math.dist(b0, b1) < 1e-6 else pts, mat)
+        tiles(m, pts[:3] if math.dist(b0, b1) < 1e-6 else pts)
 
 
 def reveal(m, e, s0, s1, y0, y1, d, mat, sill=False):
@@ -307,10 +312,9 @@ def tower_tiered_crown(lod):
     kinds = [('g' if e[2] >= 3.2 else 'p') if tip(e) else 'b' for e in edges(ring)]
     TOP, N, sand = 130.2, 40, 'TrimSand'
     lobby(m, ring, LOBBY, lod, sand)
-    floors(m, ring, kinds, LOBBY, N, (TOP - LOBBY) / N, lod, 'BalconySand', sand, 'GlazeSand' if lod != 'far' else 'BalconySand')
+    floors(m, ring, kinds, LOBBY, N, (TOP - LOBBY) / N, lod, 'BalconySand', sand, 'GlazeSand')
     m.cap(ring, TOP, 'Roof')
-    # the crown sits on the shaft: a lit loggia a step in, a tiled roof up to the lantern's floor (in plain red: the
-    # stucco tile, and with it its draw, stays the two deco buildings' own)
+    # the crown sits on the shaft: a lit loggia a step in, a tiled roof up to the lantern's floor
     t1 = scaled(outward(simplify(ring, 1.5)), 0.84, c)
     Y1, Y2, Y3 = TOP + 6.2, TOP + 7.2, 141.4
     if lod == 'near':
@@ -322,7 +326,7 @@ def tower_tiered_crown(lod):
         if lod == 'mid':
             m.wall(t1, Y1, Y2, sand)
     top = scaled(t1, 0.5, c)
-    hip(m, offset(t1, 0.6) if lod == 'near' else t1, Y2, top, Y3, 'TileRed')
+    hip(m, offset(t1, 0.6) if lod == 'near' else t1, Y2, top, Y3)
     m.cap(top, Y3, 'Roof')
     # the lantern: a lit drum behind columns, a ring beam, a tiled cone and a finial
     segs = {'near': 12, 'mid': 12, 'far': 6}[lod]
@@ -340,7 +344,7 @@ def tower_tiered_crown(lod):
     if lod != 'far':
         m.cap(outward(circle(c, 7.9, segs)), Y4, sand, up=False)
     m.cap(outward(circle(c, 8.6, segs)), Y5, sand, up=False)
-    hip(m, outward(circle(c, 8.6, segs)), Y5, [c], H - 0.8, 'TileRed')
+    hip(m, outward(circle(c, 8.6, segs)), Y5, [c], H - 0.8)
     m.lathe([(0.35, H - 1.0), (0.22, H - 0.4), (0.0, H)], c, 4, sand, smooth=False)
     return m
 
@@ -471,7 +475,7 @@ def decks(m, e, s0, s1, y1, n, lod, trim):
             continue
         with m.shaded(0.75):
             quad(m, e, s0, s1, y + 1.1, y + h - 0.35, 'ConcreteDark', d=D)
-        quad(m, e, s0, s1, y + h - 0.75, y + h - 0.6, 'GlowDeck', d=D - 0.04)
+        quad(m, e, s0, s1, y + h - 0.75, y + h - 0.6, 'GlowDeck', d=D - LIFT)
         lid(m, e, s0, s1, y + h - 0.35, 0, D, trim, shade=SOFFIT)
         if k == 0:
             lid(m, e, s0, s1, y + 1.1, 0, D, trim, up=True)
@@ -511,12 +515,12 @@ def slab_trio(lod):
                 street = [k for k, e in enumerate(E) if kinds[k] and e[4][0] > 0.75]
                 skip = [k for k in range(len(E)) if k not in street]
                 m.ledge(ring, 4.4, 4.75, 1.0, white, skip=skip)
-                m.wall(offset(ring, 1.02), 4.42, 4.5, 'GlowWarm', mats=[None if k in skip else 'GlowWarm' for k in range(len(E))])
+                m.wall(offset(ring, 1.0 + LIFT), 4.42, 4.5, 'GlowWarm', mats=[None if k in skip else 'GlowWarm' for k in range(len(E))])
             continue
         # a slab: balcony floors on its long faces over the parking decks, plain ends and cores
         kinds = [None if f is None else 'b' if e[2] > 30 else 's' if e[2] > 9.5 else 'j' for e, f in zip(E, ft)]
         n, top = 12, q['h']
-        floors(m, ring, kinds, BASE, n, (top - 1.0 - BASE) / n, lod, 'BalconyWhite', white, 'GlazeAqua' if lod != 'far' else 'BalconyWhite', pier=1.2)
+        floors(m, ring, kinds, BASE, n, (top - 1.0 - BASE) / n, lod, 'BalconyWhite', white, pier=1.2)
         m.wall(ring, top - 1.0, top, white, mats=[k and white for k in kinds])
         m.cap(ring, top, 'Roof')
         for e, k in zip(E, kinds):
@@ -553,7 +557,7 @@ def tower_deco_hall(lod):
             if e[2] > 30:
                 a, b = e[2] / 2 - 6.0, e[2] / 2 + 6.0
                 m.prism([at(e, a, -0.9), at(e, b, -0.9), at(e, b, 0), at(e, a, 0)], G - 0.25, G + 0.95, trim, bottom=True)
-                lid(m, e, a + 0.5, b - 0.5, G - 0.27, -0.6, -0.3, 'GlowWarm', shade=1.0)
+                lid(m, e, a + 0.5, b - 0.5, G - 0.25 - LIFT, -0.6, -0.3, 'GlowWarm', shade=1.0)
     deck = offset(ring, -1.0)
     hip(m, offset(ring, 0.45) if near else ring, B1 + 0.15 if near else B1, deck, B1 + 1.1)
     m.cap(deck, B1 + 1.1, 'Roof')
@@ -578,9 +582,10 @@ def tower_deco_hall(lod):
         if near:
             m.arch(a, b, Y2 + 1.4, Y3, trim, 1.2, Y2 + 1.9, 0.35, 'GlowWarm', segs=6)
         else:
-            e = (a, b, L, mid, o)
-            quad(m, e, 0, L, Y2 + 1.4, Y3, trim)
-            quad(m, e, L / 2 - 1.2, L / 2 + 1.2, Y2 + 1.5, Y3 - 0.4, 'GlowWarm', d=-0.08)
+            e, lo, hi = (a, b, L, mid, o), Y2 + 1.5, Y3 - 0.4
+            for s0, s1, y0, y1, mat in ((0, L, Y2 + 1.4, lo, trim), (0, L / 2 - 1.2, lo, hi, trim), (L / 2 - 1.2, L / 2 + 1.2, lo, hi, 'GlowWarm'),
+                                        (L / 2 + 1.2, L, lo, hi, trim), (0, L, hi, Y3, trim)):
+                quad(m, e, s0, s1, y0, y1, mat)
     m.cap(sq(3.9), Y3, trim, up=False)
     hip(m, sq(3.9), Y3, [c], H - 0.5)
     m.lathe([(0.22, H - 0.7), (0.15, H - 0.3), (0.0, H)], c, 4, trim, smooth=False)
@@ -644,8 +649,7 @@ def low_deco_fin(lod):
 
     def lobby_wall(d, yf):
         """The lobby's wall d behind the front, from the floor yf: a lit window a bay (some rooms brighter than
-        others), in the middle one the door's glass under a lit transom; the near level has the mullions. Plain
-        colours: the glazing tile, and with it its draw, stays the towers' own."""
+        others), in the middle one the door's glass under a lit transom; the near level has the mullions."""
         quad(m, F, 0, L, 3.0, PY, trim, d=d)
         edge = 0.0
         for k in range(5):
@@ -682,7 +686,7 @@ def low_deco_fin(lod):
             m.poly([at(F, 0, 0, 0.15), at(F, 0, D, 0.15), at(F, 0, D, PY), at(F, 0, 0, PY)], trim)
             m.poly([at(F, L, D, 0.15), at(F, L, 0, 0.15), at(F, L, 0, PY), at(F, L, D, PY)], trim)
         lid(m, F, 0, L, PY, 0, D, trim, shade=0.7)
-        lid(m, F, 0.6, L - 0.6, PY - 0.03, 1.0, 1.4, 'GlowWarm', shade=1.0)   # the porch's light
+        lid(m, F, 0.6, L - 0.6, PY - LIFT, 1.0, 1.4, 'GlowWarm', shade=1.0)   # the porch's light
         for a, b, y0, y1 in ((da - 0.18, da, 0.15, 3.0), (db, db + 0.18, 0.15, 3.0), (da - 0.18, db + 0.18, 3.0, 3.18)):
             m.prism([at(F, a, D - 0.2), at(F, b, D - 0.2), at(F, b, D), at(F, a, D)], y0, y1, 'DecoBlue', bottom=True)   # its blue frame
     else:
@@ -690,48 +694,53 @@ def low_deco_fin(lod):
             lobby_wall(0.0, SKIRT)
     for a, b in ((0, 2), (3, 5)):
         storeys(m, F, levels[1:], white, trim, 'deco', lod, s0=a * w, s1=b * w, bay=w)
-    quad(m, F, 2 * w, 3 * w, G, ROOF, trim)
+    sa, sb, FR = L / 2 - 0.7, L / 2 + 0.7, 0.0 if far else -1.15            # the fin on the middle bay, its front
+    for a, b in ((2 * w, sa), (sb, 3 * w)) if far else ((2 * w, 3 * w),):
+        quad(m, F, a, b, G, ROOF, trim)
     if not far:
         # a canopy over the pavement with a neon edge; eyebrows over every row of windows, round the corners
         awning = [k for k in range(N) if k not in [fi] + curve[0] + curve[1]]
         m.ledge(ring, G - 0.38, G - 0.08, 1.0, trim, skip=awning)
         if near:
-            m.wall(offset(ring, 1.02), G - 0.36, G - 0.28, 'NeonPink', mats=[None if k in awning else 'NeonPink' for k in range(N)])
+            m.wall(offset(ring, 1.0 + LIFT), G - 0.36, G - 0.28, 'NeonPink', mats=[None if k in awning else 'NeonPink' for k in range(N)])
             for k, (ya, yb) in enumerate(levels):
                 h = yb - ya
                 m.ledge(ring, ya + 0.84 * h, ya + 0.90 * h, 0.7, trim, skip=[j for j in range(N) if j not in (sides if k == 0 else street)])
     # the parapet with its blue band, stepped up to the fin
     bands = ((ROOF, PAR, trim),) if far else ((ROOF, PAR - 0.6, trim), (PAR - 0.6, PAR - 0.25, 'DecoBlue'), (PAR - 0.25, PAR, trim))
     for y0, y1, mat in bands:
-        m.wall(ring, y0, y1, mat)
+        m.wall(ring, y0, y1, mat, mats=[None if far and k == fi else mat for k in range(N)])
     m.cap(ring, PAR, 'Roof')
-    for a, b, y0, y1 in ((1.5, 3.5, PAR, 13.0), (2.0, 3.0, 13.0, 13.6)):
-        m.prism([at(F, a * w, 0), at(F, b * w, 0), at(F, b * w, 1.2), at(F, a * w, 1.2)], y0, y1, trim, top='Roof')
-    # the fin: a blade on the canopy over the entrance, through the parapet, stepping back to its top
-    sa, sb, FR = L / 2 - 0.7, L / 2 + 0.7, -1.15
+    if far:
+        quad(m, F, 0, sa, ROOF, PAR, trim)
+        quad(m, F, sb, L, ROOF, PAR, trim)
+    else:
+        for a, b, y0, y1 in ((1.5, 3.5, PAR, 13.0), (2.0, 3.0, 13.0, 13.6)):
+            m.prism([at(F, a * w, 0), at(F, b * w, 0), at(F, b * w, 1.2), at(F, a * w, 1.2)], y0, y1, trim, top='Roof')
+    # the fin: a blade on the canopy over the entrance, through the parapet, stepping back to its top; neon up the
+    # middle of its front and in two lines along each side, laid in its faces
+    nw = {'near': 0.07, 'mid': 0.16, 'far': 0.3}[lod]
+    front = ((sa, sa + 0.25, trim), (sa + 0.25, L / 2 - nw, 'DecoBlue'), (L / 2 - nw, L / 2 + nw, 'NeonPink'),
+             (L / 2 + nw, sb - 0.25, 'DecoBlue'), (sb - 0.25, sb, trim))
+    flank = [(FR, 'DecoBlue')] + ([] if far else [(FR + 0.12, 'NeonPink'), (FR + 0.12 + 2 * nw, 'DecoBlue'),
+                                                  (FR + 0.5, 'NeonBlue'), (FR + 0.5 + 2 * nw, 'DecoBlue')])
     steps = ((G - 0.08, 15.2, 3.0), (15.2, 18.4, 1.7), (18.4, H, 0.5)) if not far else ((G, 16.8, 3.0), (16.8, H, 1.0))
     for y0, y1, back in steps:
-        for a, b, mat in ((sa, sa + 0.25, trim), (sa + 0.25, sb - 0.25, 'DecoBlue'), (sb - 0.25, sb, trim)):
+        for a, b, mat in front:
             quad(m, F, a, b, y0, y1, mat, d=FR)
-        m.poly([at(F, sa, back, y0), at(F, sa, FR, y0), at(F, sa, FR, y1), at(F, sa, back, y1)], 'DecoBlue')
-        m.poly([at(F, sb, FR, y0), at(F, sb, back, y0), at(F, sb, back, y1), at(F, sb, FR, y1)], 'DecoBlue')
+        for (d0, mat), d1 in zip(flank, [d for d, _ in flank[1:]] + [back]):
+            m.poly([at(F, sa, d1, y0), at(F, sa, d0, y0), at(F, sa, d0, y1), at(F, sa, d1, y1)], mat)
+            m.poly([at(F, sb, d0, y0), at(F, sb, d1, y0), at(F, sb, d1, y1), at(F, sb, d0, y1)], mat)
         m.poly([at(F, sb, back, y0), at(F, sa, back, y0), at(F, sa, back, y1), at(F, sb, back, y1)], 'DecoBlue')
         lid(m, F, sa, sb, y1, FR, back, trim, up=True)
-    lid(m, F, sa, sb, steps[0][0], FR, 0, trim)
-    # neon up its front and along its edges, plain bands at its steps
-    nw = {'near': 0.07, 'mid': 0.16, 'far': 0.3}[lod]
-    quad(m, F, L / 2 - nw, L / 2 + nw, G + 0.4, H - 0.3, 'NeonPink', d=FR - 0.03)
     if not far:
-        for s, sgn in ((sa - 0.03, -1), (sb + 0.03, 1)):
-            for d0, mat in ((FR + 0.12, 'NeonPink'), (FR + 0.5, 'NeonBlue')):
-                pts = [at(F, s, d0 + 2 * nw, G + 0.4), at(F, s, d0, G + 0.4), at(F, s, d0, H - 0.3), at(F, s, d0 + 2 * nw, H - 0.3)]
-                m.poly(pts if sgn < 0 else pts[::-1], mat)
-    if near:
-        for y, out, back in ((15.2, 0.06, 0.4), (16.3, 0.9, -0.5), (17.2, 0.9, -0.5), (18.4, 0.06, 0.4), (H - 0.6, 0.06, 0.4)):
-            m.prism([at(F, sa - out, FR - 0.04), at(F, sb + out, FR - 0.04), at(F, sb + out, back), at(F, sa - out, back)], y - 0.22, y, trim, bottom=True)
+        lid(m, F, sa, sb, steps[0][0], FR, 0, trim)
+    if near:                                                                # plain bands at its steps
+        for y, out, back in ((15.2, LIFT, 0.4), (16.3, 0.9, -0.5), (17.2, 0.9, -0.5), (18.4, LIFT, 0.4), (H - 0.6, LIFT, 0.4)):
+            m.prism([at(F, sa - out, FR - LIFT), at(F, sb + out, FR - LIFT), at(F, sb + out, back), at(F, sa - out, back)], y - 0.22, y, trim, bottom=True)
         for k in (2, 3):                                                    # a line of light up the two pylons at the door
             s = k * w
-            quad(m, F, s - 0.05, s + 0.05, 0.6, PY - 0.3, 'NeonBlue', d=-0.02)
+            quad(m, F, s - 0.05, s + 0.05, 0.6, PY - 0.3, 'NeonBlue', d=-LIFT)
     return m
 
 

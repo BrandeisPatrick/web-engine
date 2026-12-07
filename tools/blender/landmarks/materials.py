@@ -112,7 +112,6 @@ MATS = {
     # Miami (miami.py): balcony slabs on white and sand condo towers, 3 m floors; aqua glass; stucco with punched
     # windows; red tile; deco trim and neon (lit, as above)
     'StuccoTrim':     dict(color=(0.88, 0.84, 0.72), cell=(1, 0), tu=4.0, tv=4.0),
-    'TileRed':        dict(color=(0.52, 0.22, 0.13), cell=(0, 0), tu=4.0, tv=4.0),
     'DecoBlue':       dict(color=(0.30, 0.55, 0.78), cell=(1, 0), tu=4.0, tv=4.0),
     'NeonBlue':       dict(color=(0.20, 0.55, 1.00), cell=(1, 1), tu=4.0, tv=4.0),
     'NeonPink':       dict(color=(1.00, 0.25, 0.60), cell=(1, 1), tu=4.0, tv=4.0),
