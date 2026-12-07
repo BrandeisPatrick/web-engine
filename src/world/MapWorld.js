@@ -511,7 +511,7 @@ export class MapWorld {
     const water = createWaterMaterial({ normalMap: T.water, noiseMap: null, refraction });
     const pond = createWaterMaterial({ normalMap: T.water, noiseMap: null, pond: true, refraction });
     const G = (T.pbr && T.pbr.ground) || {};
-    const fac = createFacadeMaterials(T.facade, T.pbr);
+    const fac = createFacadeMaterials(T.facade, T.pbr, { massing: !!((this.opts.buildings || {}).style || {}).massing });
     const R = this.opts.roads || {};
     this.mat = {
       ground, water, pond,
