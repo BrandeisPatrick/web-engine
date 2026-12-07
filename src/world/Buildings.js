@@ -634,9 +634,7 @@ export function createFacadeMaterials(tex, pbr, o = {}) {
   };
   const make = (inst, rel = false) => {
     const m = new THREE.MeshPhysicalMaterial({ roughness: 1, metalness: 0, ior: 1.5, specularIntensity: 1, envMapIntensity: 1 });
-    // ENGINE_SHADOW_FRONT (shadowCascade.js): a wall turned from the sun gets exactly no direct light from it, so its
-    // pixels skip the cascade lookups (the lighting here is Physical without clearcoat or sheen)
-    m.defines = { ENGINE_SHADOW_FRONT: '', ...(o.massing ? (rel ? { FACADE_MASSING: '', FACADE_RELIEF: '' } : { FACADE_MASSING: '' }) : {}) };
+    if (o.massing) m.defines = rel ? { FACADE_MASSING: '', FACADE_RELIEF: '' } : { FACADE_MASSING: '' };
     // the relief folds by the distance to the view camera (the shadow passes keep it: the eye of the last view)
     if (rel) m.onBeforeRender = (r, sc, cam) => { if (cam.isPerspectiveCamera) uniforms.uEye.value.setFromMatrixPosition(cam.matrixWorld); };
     m.onBeforeCompile = (sh) => {

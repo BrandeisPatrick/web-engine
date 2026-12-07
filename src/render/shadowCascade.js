@@ -12,10 +12,6 @@
 // of the chunk stay) for the general text, which handles 2, 3 and 4 cascades by NUM_DIR_LIGHT_SHADOWS and the
 // black-light test. Chunk text is not in three's program cache key: programs compiled before an upgrade keep the old
 // text, which is equivalent for the setups it handles (an upgrade happens before any light of the new setup exists).
-// A material that defines ENGINE_SHADOW_FRONT (its direct light is exactly 0 where the shading normal faces away from
-// the light: Standard / Physical without clearcoat or sheen, no wrap or custom RE_Direct) skips the cascade lookups
-// there and blacks the light, so the skip-unlit guard skips its BRDF too (Buildings.js facades). Without the define
-// the text compiles to the 0.6.0 code.
 import * as THREE from 'three';
 
 /** Most cascades the patch handles (lights 0 .. 3). */
@@ -23,14 +19,11 @@ export const MAX_CASCADES = 4;
 
 const ORIG = 'directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;';
 
-/** The ENGINE_SHADOW_FRONT lines put before the cascade lookups' `if ( receiveShadow )` (indented to the 2-cascade text). */
-export const FRONT_ONLY = '\t\t\t#ifdef ENGINE_SHADOW_FRONT\n\t\t\tif ( dot( geometryNormal, directLight.direction ) <= 0.0 ) rcS = 0.0; else\n\t\t\t#endif\n';
-
 let installed = null;  // null: not tried, false: three's chunk changed, true: installed
 let installedMax = 0;  // cascades the installed text handles
 let installedText = ''; // the replacement block now in lights_fragment_begin
 
-// 0.6.0 two-cascade replacement (verbatim but for FRONT_ONLY: without its define `cascades: 2` compiles the same code)
+// 0.6.0 two-cascade replacement (kept verbatim: `cascades: 2` compiles byte-identical shaders)
 function twoCascadeText() {
   const near = ORIG.replace(/\[ i \]/g, '[ 0 ]');
   const far = ORIG.replace(/\[ i \]/g, '[ 1 ]').replace(/directionalLightShadow\./g, 'rcFarS.');
@@ -42,7 +35,7 @@ function twoCascadeText() {
 			vec2 rcE = abs( rcN.xy - 0.5 );
 			float rcW = ( rcN.z > 1.0 ) ? 1.0 : smoothstep( 0.39, 0.47, max( rcE.x, rcE.y ) );
 			float rcS = 1.0;
-${FRONT_ONLY}			if ( receiveShadow ) {
+			if ( receiveShadow ) {
 				DirectionalLightShadow rcFarS = directionalLightShadows[ 1 ];
 				float rcSN = 1.0, rcSF = 1.0;
 				if ( rcW < 1.0 ) rcSN = getShadow( directionalShadowMap[ 0 ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ 0 ] );
@@ -120,7 +113,6 @@ function generalText(max) {
   }
   L('if ( rcN > 1 ) {', 1);
   L('float rcS = 1.0;', 2);
-  out.push(FRONT_ONLY.replace(/\n$/, ''));
   L('if ( receiveShadow ) {', 2);
   L('vec3 rc0 = vDirectionalShadowCoord[ 0 ].xyz / vDirectionalShadowCoord[ 0 ].w;', 3);
   L('vec2 rcE0 = abs( rc0.xy - 0.5 );', 3);

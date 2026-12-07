@@ -116,13 +116,12 @@ const lookups = (s, k) => s.split(`getShadow( directionalShadowMap[ ${k} ]`).len
 
 // ---------------------------------------------------------------- 1. two cascades: byte-identical to 0.6.0
 const SC = await import('../src/render/shadowCascade.js');
-const plain = (t) => t.split(SC.FRONT_ONLY).join(''); // the ENGINE_SHADOW_FRONT lines compile to nothing without their define
-check('2-cascade text = 0.6.0 snapshot (+ the ENGINE_SHADOW_FRONT lines, once)', plain(SC.cascadeShadowChunkText(2)) === EXPECTED_2 && SC.cascadeShadowChunkText(2).split(SC.FRONT_ONLY).length === 2);
+check('2-cascade text = 0.6.0 snapshot', SC.cascadeShadowChunkText(2) === EXPECTED_2);
 check('stock chunk holds the line the patch replaces', STOCK_LIGHTS.includes(ORIG));
 const { Atmosphere } = await import('../src/render/Atmosphere.js'); // installs the 2-cascade patch at module load
-const expectedChunk = STOCK_LIGHTS.replace(ORIG, SC.cascadeShadowChunkText(2));
+const expectedChunk = STOCK_LIGHTS.replace(ORIG, EXPECTED_2);
 check('patched lights_fragment_begin = stock with the 0.6.0 block', THREE.ShaderChunk.lights_fragment_begin === expectedChunk);
-if (THREE.REVISION === '180') check('patched chunk sha-256 (r180)', sha(plain(THREE.ShaderChunk.lights_fragment_begin)) === EXPECTED_2_SHA_R180);
+if (THREE.REVISION === '180') check('patched chunk sha-256 (r180)', sha(THREE.ShaderChunk.lights_fragment_begin) === EXPECTED_2_SHA_R180);
 check('installedCascades() after module load', SC.installedCascades() === 2);
 const headless = (shadows, extra = {}) => new Atmosphere({ scene: new THREE.Scene(), renderer: null, camera: new THREE.PerspectiveCamera(), shadows, ...extra });
 const a2 = headless({ cascades: 2 });
