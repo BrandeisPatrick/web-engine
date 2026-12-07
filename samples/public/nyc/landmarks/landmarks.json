@@ -46,11 +46,11 @@
    },
    "footprint_radius": 47.2,
    "triangles": {
-    "near": 2418,
-    "mid": 1115,
+    "near": 2464,
+    "mid": 1137,
     "far": 244
    },
-   "bytes": 70212
+   "bytes": 71116
   },
   "tower-crystal-spire": {
    "file": "tower-crystal-spire.glb",
@@ -71,11 +71,11 @@
    },
    "footprint_radius": 96.2,
    "triangles": {
-    "near": 1978,
+    "near": 1966,
     "mid": 494,
     "far": 162
    },
-   "bytes": 46204
+   "bytes": 47012
   },
   "tower-lattice-mast": {
    "file": "tower-lattice-mast.glb",
@@ -96,11 +96,11 @@
    },
    "footprint_radius": 53.0,
    "triangles": {
-    "near": 4024,
-    "mid": 934,
+    "near": 4144,
+    "mid": 954,
     "far": 265
    },
-   "bytes": 84260
+   "bytes": 86976
   },
   "tower-wedge-screens": {
    "file": "tower-wedge-screens.glb",
@@ -146,11 +146,11 @@
    },
    "footprint_radius": 100.5,
    "triangles": {
-    "near": 3633,
+    "near": 3597,
     "mid": 913,
     "far": 118
    },
-   "bytes": 68360
+   "bytes": 68656
   },
   "tower-deco-slab": {
    "file": "tower-deco-slab.glb",
@@ -171,11 +171,11 @@
    },
    "footprint_radius": 108.1,
    "triangles": {
-    "near": 5553,
-    "mid": 893,
+    "near": 5613,
+    "mid": 919,
     "far": 240
    },
-   "bytes": 128288
+   "bytes": 129432
   }
  },
  "night": {

@@ -33,9 +33,10 @@ Heights (public figures where they are known; the map's parts give the setbacks)
   tower-deco-slab       260 m to the roof (the map's), setbacks from the map's parts
 
 The street. Within 560 m of the square the game dresses every street front itself (samples/nyc-night: shop fronts
-and lobbies to 3.4 m, screens from 6.5 to 70 m up round the square, 0.6 to 1.3 m off the wall), so the four towers
-there keep a plain base course to SHOP and light their lobbies above it, and the wedge keeps its own screens above
-the square's; the tapering tower and the deco slab stand outside that and open their lobbies to the pavement.
+and lobbies to 3.4 m with a fascia to SHOP, screens from 6.5 to 70 m up round the square, 0.6 to 1.3 m off the
+wall) where a road runs along it and on no other face. So every tower's lobby is lit glass behind posts from the
+pavement, a floor's edge across it at SHOP: the game's fronts stand in the lower storey, and where it deals none
+the storey is the lobby's own; the wedge keeps a stone base and its own screens above the square's.
 
 The levels. Near has the depth (posts, mullions, piers, rods' undersides, steel members); mid keeps the faces of
 the same things on the same lines; far keeps the outline, the bands and every light.
@@ -260,7 +261,7 @@ def canopy(m, e, s0, s1, y, out, lod):
     """A canopy over a door: a steel slab `out` metres proud of edge e from s0 to s1, its underside lit; near, hung
     on two rods from the wall."""
     post(m, e, s0, s1, y, y + 0.4, 0.0, out, 'SteelGrey', top=True)
-    with m.shaded(0.75):
+    with m.shaded(0.3):
         m.poly([at(e, s0, 0.0, y), at(e, s1, 0.0, y), at(e, s1, out, y), at(e, s0, out, y)], 'GlowWarm')
     if lod == 'near':
         for s in (s0 + 0.5, s1 - 0.5):
@@ -277,58 +278,54 @@ def run(e, ta, tb, y):
     return (s, e[2]) if tb > ta else (0.0, s)
 
 
-def foot(m, e, sa, sb, y0, y1, lod, frame, pitch=9.0, depth=1.5, light=0.5, door=False):
-    """The lit front of the wall over edge e from sa to sb between y0 and y1, where walls left its band open: the
-    lobby's glass lit from inside, posts on the line every `pitch` under a lintel. Near, the glass is `depth` behind
-    the line: the posts' sides, a lit soffit, the glass's mullions and a transom, and from the ground an open front
-    (higher, the wall below is its sill); mid, the glass just behind flat posts. door: a brighter doorway under a
-    canopy in the middle bay."""
+def foot(m, e, sa, sb, y1, lod, frame, pitch=9.0, depth=1.5, light=0.22, door=False):
+    """The lit front of the wall over edge e from sa to sb, from the pavement to y1, where walls left its band open:
+    the lobby's glass lit from inside, dimmer towards the floor; posts on the line every `pitch` under a lintel; the
+    edge of a floor across them under SHOP, so the game's shop fronts stand in a storey of their own. Near, the
+    glass is `depth` behind the line: the posts' sides, lit soffits, the glass's mullions; mid, the glass just
+    behind flat posts. door: a brighter doorway in the middle bay, the floor's edge run out over it as a canopy."""
     near = lod == 'near'
-    L, yl, d = sb - sa, y1 - 1.2, depth if near else 0.3
+    L, yl, yf, d = sb - sa, y1 - 1.2, SHOP - 0.5, depth if near else 0.3
     n, w = max(1, round(L / pitch)), min(1.0, L / 4)
-    glow(m, e, sa, sb, y0, yl, -d, 'GlowWarm', light)
+    glow(m, e, sa, sb, SKIRT, yl, -d, 'GlowWarm', light * 0.45, light)
     panel(m, e, sa, sb, yl, y1, 0.0, frame, sides=False)
-    if near:
-        with m.shaded(0.3):
-            m.poly([at(e, sa, -d, yl), at(e, sb, -d, yl), at(e, sb, 0.0, yl), at(e, sa, 0.0, yl)], 'GlowWarm')
-        if y0 > 0:
-            m.poly([at(e, sa, 0.0, y0), at(e, sb, 0.0, y0), at(e, sb, -d, y0), at(e, sa, -d, y0)], frame)
+    panel(m, e, sa, sb, yf, SHOP, 0.03, frame, sides=False)
     for k in range(n + 1):
         s = sa + min(max(k * L / n - w / 2, 0.0), L - w)
         if near:
-            post(m, e, s, s + w, y0, yl, -d, 0.0, frame)
+            post(m, e, s, s + w, SKIRT, yl, -d, 0.0, frame)
         else:
-            panel(m, e, s, s + w, y0, yl, 0.0, frame, sides=False)
+            panel(m, e, s, s + w, SKIRT, yl, 0.0, frame, sides=False)
     c = sa + (n // 2 + 0.5) * L / n                  # the middle bay
     if door:
-        glow(m, e, c - 2.6, c + 2.6, y0, 4.2, 0.06 - d, 'GlowWarm', 0.9)
-        canopy(m, e, c - 3.6, c + 3.6, 4.6, 2.8, lod)
+        glow(m, e, c - 2.6, c + 2.6, SKIRT, yf, 0.06 - d, 'GlowWarm', 0.4)
+        canopy(m, e, c - 3.6, c + 3.6, yf, 2.8, lod)
     if near:
+        for y in (yf, yl):
+            with m.shaded(0.12):
+                m.poly([at(e, sa, -d, y), at(e, sb, -d, y), at(e, sb, 0.0, y), at(e, sa, 0.0, y)], 'GlowWarm')
         k = max(2, round(L / 2.4))
-        for i in range(1, k):
-            s = sa + i * L / k
-            if not door or abs(s - c) > 2.7:
-                panel(m, e, s - 0.07, s + 0.07, y0, yl, 0.04 - d, 'SteelBlack', sides=False)
-        if yl - y0 > 6:
-            panel(m, e, sa, sb, y0 + 4.2, y0 + 4.4, 0.04 - d, 'SteelBlack', sides=False)
+        for s in [sa + i * L / k for i in range(1, k)] + ([c - 0.87, c + 0.87] if door else []):
+            lo, hi = (SKIRT, yl) if not door or abs(s - c) > 2.7 else (SKIRT, yf) if abs(s - c) < 1 else (yf, yl)
+            panel(m, e, s - 0.07, s + 0.07, lo, hi, 0.1 - d, 'SteelBlack', sides=False)
 
 
-def front(lod, e, y0, top, y1, frame, base=None):
+def front(lod, e, y0, top, y1, frame):
     """The start of a ground piece's bands (none at the far level): its band left open to y1 for the lit front
-    (lobbies), over a base course to SHOP where the game dresses the street. A piece under 5 m long (a facet of a
-    curve, a return; the game dresses none) is lit glass flat on the wall from a kerb to a lintel; where no 5 m of
-    a longer one stands y1 high, the frame's material. top: the piece's top at its two ends."""
+    (lobbies) where 5 m of it stand that high. A piece under 5 m long (a facet of a curve, a return; the game
+    dresses none) is the same front flat on the wall: lit glass from a kerb to the floor's edge and from it to the
+    lintel. top: the piece's top at its two ends."""
     if e is None or y0 > 0 or lod == 'far':
         return []
     s0, s1 = run(e, *top, y1)
     if e[2] < 5 and s1 - s0 == e[2]:
-        return [(0.8, base or frame), (y1 - 1.2, ('GlowWarm', 0.4)), (y1, frame)]
-    return ([(SHOP, base)] if base else []) + [(y1, None if s1 - s0 >= 5 else frame)]
+        return [(0.8, frame), (SHOP - 0.5, ('GlowWarm', 0.1)), (SHOP, frame), (y1 - 1.2, ('GlowWarm', 0.16)), (y1, frame)]
+    return [(y1, None)] if s1 - s0 >= 5 else []
 
 
-def lobbies(m, pieces, y0, y1, lod, frame, **how):
+def lobbies(m, pieces, y1, lod, frame, body, **how):
     """The lit front (foot) on every ground piece whose band front left open, along the run of it that stands y1
-    high; the rest of the band, under a top that dips below it, in the frame's material. Near, a mullion on the
+    high; the rest of the band, under a top that dips below it, in the body's material. Near, a mullion on the
     corner where a short piece's flat glass starts."""
     for q, e, yb, ta, tb in pieces:
         s0, s1 = run(e, ta, tb, y1)
@@ -336,10 +333,10 @@ def lobbies(m, pieces, y0, y1, lod, frame, **how):
             m.beam(at(e, 0.0, 0.0, 0.8), at(e, 0.0, 0.0, y1 - 1.2), 0.3, frame)
         if lod == 'far' or yb > 0 or s1 - s0 < 5:
             continue
-        foot(m, e, s0, s1, y0, y1, lod, frame, **dict(how, door=how.get('door', False) and s1 - s0 > 26))
-        rest = clip(clip([(0.0, yb), (e[2], yb), (e[2], tb), (0.0, ta)], y0, y1), *((0.0, s0) if s0 > 0 else (s1, e[2])), i=0)
+        foot(m, e, s0, s1, y1, lod, frame, **dict(how, door=how.get('door', False) and s1 - s0 > 26))
+        rest = clip(clip([(0.0, yb), (e[2], yb), (e[2], tb), (0.0, ta)], SKIRT, y1), *((0.0, s0) if s0 > 0 else (s1, e[2])), i=0)
         if rest:
-            wall_face(m, e, rest, frame)
+            wall_face(m, e, rest, body)
 
 
 def coping(m, e, y0, y1, mat, out=0.4):
@@ -404,13 +401,11 @@ def tower_tapered_spire(lod):
             body = [(362.0, G), (1e9, lit(0.12))]
         else:                                         # the crown: a lantern, five lines of light that brighten upwards
             body = plant + [x for k in range(5) for x in ((362.0 + 7 * k, G), (364.0 + 7 * k, lit(0.25 + 0.08 * k)))] + [(396.0, G), (1e9, lit(0.7))]
-        if e is None and lod != 'far':                # a face that leans from the pavement: the lobby behind its foot
-            body = [(LOBBY - 1.2, ('GlowWarm', 0.4)), (LOBBY, 'SteelGrey')] + body
         return bands(lod, H, *front(lod, e, y0, top, LOBBY, 'SteelGrey'), *body)
 
     P = parts(NAMES[name], ORIGINS[name], lambda b: b.get('r') != 'pyramidal', centre=pin, tol=TOL[lod])
     pieces = walls(m, P, mats, lod)
-    lobbies(m, pieces, SKIRT, LOBBY, lod, 'SteelGrey', door=True)
+    lobbies(m, pieces, LOBBY, lod, 'SteelGrey', G, door=True)
     for q, e, y0, ta, tb in pieces if lod == 'near' else ():       # where a volume stops: a coping; fins up the glass
         if q['r'] != 'skillion' and e[2] >= 6:
             coping(m, e, q['h'] - 1.0, q['h'], 'SteelGrey')
@@ -435,11 +430,11 @@ def tower_crystal_spire(lod):
             body = [(H - 3.0, G), (1e9, lit(0.2))]
         else:                                         # two bands of plant; a line of light along every top edge
             body = [(86.0, G), (92.0, 'SteelBlack'), (166.0, G), (172.0, 'SteelBlack'), (H - 1.5, G), (1e9, lit(0.45))]
-        return bands(lod, H, *front(lod, e, y0, top, LOBBY, 'SteelGrey', 'Granite'), *body)
+        return bands(lod, H, *front(lod, e, y0, top, LOBBY, 'SteelGrey'), *body)
 
     P = parts(NAMES[name], ORIGINS[name], lambda b: b.get('r') != 'pyramidal', centre=pin, tol=TOL[lod])
     pieces = walls(m, P, mats, lod)
-    lobbies(m, pieces, SHOP, LOBBY, lod, 'SteelGrey', depth=0.6)
+    lobbies(m, pieces, LOBBY, lod, 'SteelGrey', G, depth=0.6)
     for q, e, y0, ta, tb in pieces if lod == 'near' else ():       # the low buildings: a coping, fins up the glass
         if q['h'] < 60 and e[2] >= 6:
             coping(m, e, q['h'] - 1.2, q['h'], 'SteelGrey')
@@ -515,11 +510,11 @@ def tower_lattice_mast(lod):
             body = [(H - 9.0, 'SteelGrey'), (H - 2.0, 'SteelBlack'), (1e9, 'SteelGrey')]
         else:
             body = [(H - 1.2, G), (1e9, 'SteelGrey')]
-        return bands(lod, H, *front(lod, e, y0, top, LOBBY, 'SteelGrey', 'Granite'), *body)
+        return bands(lod, H, *front(lod, e, y0, top, LOBBY, 'SteelGrey'), *body)
 
     P = parts(NAMES[name], ORIGINS[name], lambda b: b.get('r') != 'pyramidal', tol=TOL[lod])
     pieces = walls(m, [q for q in P if q['lo'] == 0], mats, lod)
-    lobbies(m, pieces, SHOP, LOBBY, lod, 'SteelGrey', depth=0.6)
+    lobbies(m, pieces, LOBBY, lod, 'SteelGrey', G, depth=0.6)
     for q, e, y0, ta, tb in pieces if lod == 'near' else ():
         H = q['h']
         if e[2] > 8:                                  # a coping on every setback; real piers on the masonry, fins on the glass
@@ -537,7 +532,7 @@ def tower_lattice_mast(lod):
     r = sum(math.dist(p, c) for p in drum['ring']) / len(drum['ring'])
     segs = {'near': 18, 'mid': 10, 'far': 6}[lod]
     m.cylinder(c, r - 0.3, drum['lo'], drum['h'], segs, 'SteelBlack', top='Roof')
-    rows = (('ScreenB', 0.16), ('ScreenB', 0.26), ('ScreenE', 0.4), ('ScreenB', 0.38), ('ScreenD', 0.3), ('ScreenB', 0.5))
+    rows = (('ScreenB', 0.16), ('ScreenB', 0.26), ('ScreenE', 0.4), ('ScreenB', 0.38), ('ScreenD', 0.3), ('ScreenB', 0.42))
     h = (drum['h'] - drum['lo'] - 0.6) / len(rows) * (2 if lod == 'far' else 1)
     for i, (hue, k) in enumerate(rows[::2 if lod == 'far' else 1]):
         with m.shaded(k):
@@ -635,12 +630,12 @@ def tower_rod_mast(lod):
         H = q['h']
         if q['m'] == 'concrete':                      # the core's head above the roof
             return [(1e9, 'SteelGrey')]
-        return bands(lod, H, *front(lod, e, y0, top, LOBBY, 'SteelGrey', 'Granite'), (H - 1.2, G), (1e9, 'SteelGrey'))
+        return bands(lod, H, *front(lod, e, y0, top, LOBBY, 'SteelGrey'), (H - 1.2, G), (1e9, 'SteelGrey'))
 
     P = parts(NAMES[name], ORIGINS[name], tol=TOL[lod])
     thin = lambda q: q['lo'] > 0 and q['h'] > 240       # the map's four screens: slabs half a metre thick
     pieces = walls(m, [q for q in P if not thin(q)], mats, lod)
-    lobbies(m, pieces, SHOP, LOBBY, lod, 'SteelGrey', depth=0.6)
+    lobbies(m, pieces, LOBBY, lod, 'SteelGrey', G, depth=0.6)
     for q, e, y0, ta, tb in pieces if lod == 'near' else ():       # copings; fins up the low building's glass
         if q['m'] != 'concrete' and e[2] >= 6:
             coping(m, e, q['h'] - 1.2, q['h'], 'SteelGrey')
@@ -680,7 +675,7 @@ def tower_deco_slab(lod):
 
     P = parts(NAMES[name], ORIGINS[name], tol=TOL[lod])
     pieces = walls(m, P, mats, lod)
-    lobbies(m, pieces, SKIRT, BASE, lod, 'StoneTrim', pitch=6.0, door=True)
+    lobbies(m, pieces, BASE, lod, 'StoneTrim', S, pitch=6.0, door=True)
     for q, e, y0, ta, tb in pieces:
         H, lo = q['h'], max(y0, BASE if y0 <= 0 else y0)
         if lod == 'near' and e[2] > 3:                # real piers; a coping over every setback's line of light
