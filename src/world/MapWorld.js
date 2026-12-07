@@ -296,6 +296,7 @@ export class MapWorld {
       const top = (x, z) => this.net.top(x, z);
       this.walls = new Walls({ kit: o.walls.kit, near: o.walls.near !== false, ...wallSite(this.net, this.surface.cut, top, wallRuns(this.surface.cut, top)) });
       this.group.add(this.walls.group);
+      for (const b of this.walls.boxes) this.colliders.add(b[0], b[1], b[2], b[3], b[4], b[5], 5);
     }
     this.deckHash = this.net.deckHash;
     await tick();

@@ -1,6 +1,21 @@
 # Changelog
 
 ## Unreleased
+- Cuttings, the follow-up to the wall kit: the outline's walls run straight (the 1 m raster straightened to within
+  1 m, steps of up to 1.5 m taken out, each wall moved out to the farthest point it covers but never over a street,
+  sidewalk or building beside it), so the wall kit's face, the ground's edge and the colliders are one line: the
+  colliders stand within 0.15 m of the face (they stood up to 1.5 m in front of it, an invisible wall), the top edge
+  reads as one straight coping, and no ground ledge hangs over the cutting. The foot barrier has its own collider.
+  Every street deck over the cutting has a collider behind each barrier, from just under its surface (a car drove
+  through the parapet of a deck at street level and fell into the cutting); that deck's slab and parapets are built with the cutting's walls, kit or
+  not. Guardrail (Roadside, every city): none along the strip where a ramp runs beside another carriageway's paving
+  (within 6 m; that strip is painted), so a rail starts only after the two have drawn apart; a one-lane ramp's rail
+  stands 1.2 m past its paving (0.5 m before), and a guardrail's colliders stand back so their road side is the
+  rail's (on a run at an angle to the axes a box's corner stood up to 1 m out into the road). Atlanta keeps 7.8 km of rail (8.8 km before), Chicago 5.1 (5.4),
+  Miami 0.19 (0.30).
+- Wall kit: a section coming near fills its near level one per frame (it waits at its far level for its turn; a camera
+  that jumps fills them all at once), so driving no longer hitches when several fill together. Undersides over the
+  cutting (decks, raised buildings) are plain shaded concrete, without the face tile's warm streaks.
 - Buildings read as buildings from the driver's seat (Buildings.js `style.massing`, opt-in; the city kit turns it on
   for the desktop tier, phones keep the old geometry; New York and Miami, which dress their own buildings, say
   `massing: false`: it cost them 0.2 ms a bench pose, on pages already at the edge of their frame budget). Measured first: the near detail already
@@ -44,9 +59,9 @@
   by a city that turns cuttings on): the ribbed face cut to each wall's height in panels that differ, pilasters at the
   joints, coping, the foot barrier beside a carriageway, a parapet with rail near a street or the chain-link fence
   elsewhere, nothing under a deck, drains, streaks, grime, patches, vines and lights on the tall walls, all seeded from
-  position. The cutting's saw-tooth outline is straightened into legs first. Deck and raised-building undersides over
+  position. Deck and raised-building undersides over
   the cutting take its plain concrete, and a street's deck over the cutting at its ground height, which had no
-  structure and showed the sky from below, gets a slab and parapets (drawn, no collider); Roadside's guardrail stays off where a wall's barrier stands. Two draw calls,
+  structure and showed the sky from below, gets a slab and parapets; Roadside's guardrail stays off where a wall's barrier stands. Two draw calls,
   near and far levels (the near level built for the sections near the camera only), the far level casts no shadow;
   phones get the far level everywhere. `?nowalls` leaves it out.
 - Atlanta's designed map (world standard rule 0): the Downtown Connector's interchanges as a level designer would
