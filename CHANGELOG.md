@@ -6,7 +6,7 @@
   what read were the patches, the tyre tracks on asphalt and the concrete's sawn joints, and the concrete freeway was
   otherwise clean from edge to edge. Added as an option, `wear` (`createRoadMaterial(..., { wear })`, the define
   `ROAD_WEAR`, detail tier only; off, it compiles to nothing): a city sets `roads: { wear: true }` in its world
-  options and the city kit puts the define on MapWorld's road material on the desktop tier. Atlanta and Chicago have
+  options (MapWorld passes it on; the city kit turns `detail` off on phones, which turns the wear off with it). Atlanta and Chicago have
   it; New York, Miami and every phone tier compile none of it (it cost them 0.07-0.14 ms a view). It draws wheel
   paths that come and go along the lane, a paler crown between them and a blotchy oil-drip stripe down the middle
   (milder on streets), tyre rubber in the last 25 m before a stop line, a tar-sealed paving seam beside a street's

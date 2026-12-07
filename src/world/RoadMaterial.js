@@ -36,7 +36,7 @@ import * as THREE from 'three';
  * @param {{ map: THREE.Texture, normalMap?: THREE.Texture, roughnessMap?: THREE.Texture, size?: number } | null} [pbr]
  * @param {{ detail?: boolean, freeway?: 'asphalt' | 'concrete', wear?: boolean }} [o]  detail: cracks, joints,
  *   rumble strips, markers, deck joints and relief (off for the phone tier); freeway: the motorway surface; wear
- *   (detail tier only; the define ROAD_WEAR, which a MapWorld city sets on world.mat.road before the first frame): the
+ *   (detail tier only; the define ROAD_WEAR; MapWorld passes its `roads.wear`): the
  *   driver's-seat wear on freeways and streets (off, it compiles to nothing)
  */
 export function createRoadMaterial(asphalt, pbr = null, { detail = true, freeway = 'asphalt', wear = false } = {}) {

@@ -139,7 +139,7 @@ export class MapWorld {
    * @param {boolean} [o.filler=true]  low-detail context ring (filler buildings + outer lots) around the district
    * @param {Array<{x,z,r}>} [o.clearZones]  extra bake-frame circles kept free of filler lots
    * @param {object} [o.roads]  RoadNetwork options ({ deckHolds }) and the road surface's (RoadMaterial.js: detail = false
-   *   for a phone's cheaper surface, freeway: 'concrete' for concrete motorways)
+   *   for a phone's cheaper surface, freeway: 'concrete' for concrete motorways, wear: true for worn roads)
    * @param {object} [o.buildings]  BuildingBuilder options ({ style, baseGrid, detailGrid, lodDist, detailFloors, maxWindows })
    * @param {object} [o.props]  Props options ({ seed, streets, signStyle })
    * @param {object} [o.vegetation]  Vegetation options (buildTreeMeshes: { rules, mix, species, leaves, hero })
@@ -515,7 +515,7 @@ export class MapWorld {
     const R = this.opts.roads || {};
     this.mat = {
       ground, water, pond,
-      road: createRoadMaterial(T.asphalt, G.asphalt || null, { detail: R.detail !== false, freeway: R.freeway }),
+      road: createRoadMaterial(T.asphalt, G.asphalt || null, { detail: R.detail !== false, freeway: R.freeway, wear: !!R.wear }),
       concrete: this._makeConcreteMaterial(T, G.sidewalk),
       grass: this._makeGrassMaterial(T, G.grass),
       rail: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.9 }),
