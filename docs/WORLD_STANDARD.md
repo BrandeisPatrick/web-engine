@@ -163,8 +163,9 @@ A bridge is a road that passes over something. That is the whole definition, and
      draped inside the walls. Retaining walls have colliders, and a barrier stands on top where the drop is over
      1 m and no deck crosses.
    - Where a lowered road meets one that is not lowered, the floor slopes between their heights; a road never ends
-     in a wall face. Under a main carriageway at full depth the floor is its own height out to its paved edge; a
-     ramp's piece already back at street level is no part of the floor.
+     in a wall face. Under a main carriageway at full depth the floor is its own height out to one floor cell past its
+     paved edge (the step to a ramp beside it falls outside its lanes); a ramp's piece already back at
+     street level is no part of the floor.
    - A building raised over a road (rule 3, `mh`) sits at street level where the cutting lowers that road. Every
      raised building, in every city, has a plain concrete underside.
    - Everything that reads the ground reads the floor inside the cutting: cars, traffic, props, roadside kit, the

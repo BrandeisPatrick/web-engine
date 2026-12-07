@@ -14,7 +14,8 @@
 - Cuttings: a ramp under street decks stays down between them like the main line (no hump), and stays up beside a
   street it runs along or joins until its cutting clears that street's paving; a ramp stays level with the main line
   while their pavings overlap (a merge's lane and taper included); the floor under a main carriageway at full depth is
-  its own height out to its edge, and a ramp's piece at street level is no floor (no blend toward a ramp beside it).
+  its own height out to one floor cell (2 m) past its edge, so the step to a ramp beside it falls outside its
+  lanes, and a ramp's piece at street level is no floor (no blend toward a ramp beside it).
 - `test/world-bridges.mjs` checks the grade a car drives on every road over 5 m steps (a deck, the ground or a
   cutting's floor): a ramp no steeper than 8 % (`CUT.rampGrade`), nothing steeper than 12 % (`BRIDGE.hardGrade`).
   Judged for Atlanta; printed for Chicago (13 roads, decks up to 59 %), New York (1) and Miami (1), a later stage.
