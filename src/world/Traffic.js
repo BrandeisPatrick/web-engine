@@ -127,20 +127,25 @@ else if ( aLamp > 4.5 ) {
 }
 
 /**
- * Moving ring cars: the per-instance aBrakeW (brake, wheel spin angle, front steer angle, 0) in place of aBrake, and
- * the HD level's wheel parts (aWheel: hub in cm, code 2 front wheel / 3 rear wheel / 4 front caliper; a level without
- * the attribute reads its default w = 1: nothing turns) rotated about their hub: steer about Y, spin about X.
+ * Moving ring cars: one per-instance vec4 aBrakeW in place of aBrake and the instance colour (a vertex attribute fewer:
+ * the HD draw with velocity is at WebGL's 16): x packs brake (8 bits), front steer angle (10 bits, -0.5..0.5 rad) and
+ * wheel roll angle (6 bits) as an integer below 2^24 (packBrakeW), yzw the paint colour. The HD level's wheel parts
+ * (aWheel: hub in cm, code 2 front wheel / 3 rear wheel / 4 front caliper; a level without the attribute reads its
+ * default w = 1: nothing turns) turn about their hub: steer about Y, roll about X.
  */
 function patchWheels(m) {
   const prev = m.onBeforeCompile;
   m.onBeforeCompile = (sh, r) => {
     prev(sh, r);
     sh.vertexShader = sh.vertexShader
-      .replace('attribute float aBrake;', 'attribute vec4 aBrakeW; attribute vec4 aWheel;\n#define aBrake aBrakeW.x')
+      .replace('attribute float aBrake;', `attribute vec4 aBrakeW; attribute vec4 aWheel;
+#define aBrake ( floor( aBrakeW.x / 65536.0 ) / 255.0 )`)
+      .replace('vec3 tintC = vec3( 1.0 );', 'vec3 tintC = aBrakeW.yzw;')
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
 mat3 vehWR = mat3( 1.0 ); vec3 vehWP = aWheel.xyz * 0.01;
 if ( aWheel.w > 1.5 ) {
-  float sa = aWheel.w < 3.5 ? -aBrakeW.y : 0.0, st = abs( aWheel.w - 3.0 ) > 0.5 ? aBrakeW.z : 0.0;
+  float vq = mod( aBrakeW.x, 65536.0 ), stq = floor( vq / 64.0 );
+  float sa = aWheel.w < 3.5 ? -( vq - stq * 64.0 ) * ( 6.2831853 / 64.0 ) : 0.0, st = abs( aWheel.w - 3.0 ) > 0.5 ? stq / 1023.0 - 0.5 : 0.0;
   float cs = cos( sa ), ss = sin( sa ), ct = cos( st ), stt = sin( st );
   vehWR = mat3( ct, 0.0, -stt, 0.0, 1.0, 0.0, stt, 0.0, ct ) * mat3( 1.0, 0.0, 0.0, 0.0, cs, ss, 0.0, -ss, cs );
   objectNormal = vehWR * objectNormal;
@@ -150,6 +155,13 @@ if ( aWheel.w > 1.5 ) {
   const key = m.customProgramCacheKey;
   m.customProgramCacheKey = () => key() + '-wheels';
   return m;
+}
+
+/** aBrakeW.x (patchWheels): brake 0..1, steer -0.5..0.5 rad, roll angle (rad) as one integer below 2^24. */
+export function packBrakeW(brake, steer, roll) {
+  const b = Math.round(Math.min(1, Math.max(0, brake)) * 255), s = Math.round((Math.min(0.5, Math.max(-0.5, steer)) + 0.5) * 1023);
+  const r = ((Math.round(roll / (2 * Math.PI) * 64) % 64) + 64) % 64;
+  return b * 65536 + s * 64 + r;
 }
 
 const SHADOW_R = 80, SHADOW_PARKED_R = 50, SHADOW_MAX = 192;
@@ -481,7 +493,7 @@ export class Traffic {
     const mesh = new THREE.InstancedMesh(geo, mats, cap);
     mesh.name = label; mesh.count = 0; mesh.frustumCulled = false; mesh.castShadow = !H.shadowProxy; mesh.receiveShadow = true;
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    mesh.setColorAt(0, new THREE.Color(1, 1, 1)); mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
+    if (!brake) { mesh.setColorAt(0, new THREE.Color(1, 1, 1)); mesh.instanceColor.setUsage(THREE.DynamicDrawUsage); } // moving: colour in aBrakeW
     mesh.userData.tris = shared.userData.tris;
     this.group.add(mesh);
     // the shared vertex arrays leave the JS heap after their upload (render/Memory.js; per-instance data stays)
@@ -614,14 +626,13 @@ export class Traffic {
       OK[i] = 1;
       // brake, wheel roll, front steer (Ackermann from the yaw rate at this speed, held at walking pace)
       const bw = mesh.geometry.attributes.aBrakeW.array, sp = this._spec[v.type], vs = this.vel[i * 2];
-      bw[k * 4] = P[q + 5]; bw[k * 4 + 1] = this.spin[i];
-      bw[k * 4 + 2] = Math.max(-0.5, Math.min(0.5, Math.atan(sp.WB * this.vel[i * 2 + 1] / Math.max(Math.abs(vs), 2))));
-      const c = mesh.instanceColor.array; c[k * 3] = v.rgb[0]; c[k * 3 + 1] = v.rgb[1]; c[k * 3 + 2] = v.rgb[2];
+      bw[k * 4] = packBrakeW(P[q + 5], Math.atan(sp.WB * this.vel[i * 2 + 1] / Math.max(Math.abs(vs), 2)), this.spin[i]);
+      bw[k * 4 + 1] = v.rgb[0]; bw[k * 4 + 2] = v.rgb[1]; bw[k * 4 + 3] = v.rgb[2];
       const px = this._proxies.get(TYPES[v.type].name);
       if (px) { const pe = px.count++ * 16, PE = px.instanceMatrix.array; for (let j = 0; j < 16; j++) PE[pe + j] = E[e + j]; }
     }
     for (const m of [...this.hdMeshes, ...this.midMeshes]) if (m && m.count) {
-      m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true;
+      m.instanceMatrix.needsUpdate = true;
       m.geometry.attributes.aBrakeW.needsUpdate = true; m.geometry.attributes.instancePrevMatrix.needsUpdate = true;
     }
   }

@@ -220,8 +220,13 @@ for (const t of HD) {
   check('in view first: no HD car outside the view while cars in view within 130 m wait', inView < 3 || hdOut === 0, `${inView} in view, ${hdOut} HD out of view`);
   let spun = 0, steerOk = true;
   for (let i = 0; i < T.act.length; i++) if (T.act[i] && T.vel[i * 2] > 1 && T.spin[i] !== 0) spun++;
-  for (const m of T.hdMeshes) if (m) for (let k = 0; k < m.count; k++) { const s = m.geometry.attributes.aBrakeW.array[k * 4 + 2]; if (!(Math.abs(s) <= 0.5)) steerOk = false; }
-  check('wheels: moving cars roll (spin advances with speed), steer within +-0.5 rad', spun > 0 && steerOk, `${spun} rolling`);
+  for (const m of T.hdMeshes) if (m) for (let k = 0; k < m.count; k++) { const x = m.geometry.attributes.aBrakeW.array[k * 4]; if (!(Number.isInteger(x) && x >= 0 && x < 2 ** 24)) steerOk = false; }
+  check('wheels: moving cars roll (spin advances with speed), brake / steer / roll packed as an integer below 2^24', spun > 0 && steerOk, `${spun} rolling`);
+  const { packBrakeW } = await import('../src/world/Traffic.js'), pk = packBrakeW(1, 0.5, -0.1);
+  check('packBrakeW: brake, steer, roll decode as the shader does', Math.floor(pk / 65536) === 255 && Math.floor((pk % 65536) / 64) === 1023 && pk % 64 === 63 && packBrakeW(0, -0.5, 0) === 0);
+  const hm = T.hdMeshes.find((x) => x && x.count), slots = (a) => (a.itemSize > 4 ? Math.ceil(a.itemSize / 4) : 1);
+  const used = Object.values(hm.geometry.attributes).reduce((n, a) => n + slots(a), 0) + 4 + (hm.instanceColor ? 1 : 0);
+  check('HD moving draw: at most 15 vertex attribute slots (some WebGL implementations refuse 16)', used <= 15, `${used} (${Object.keys(hm.geometry.attributes)})`);
   check('wheels: HD materials turn the wheel parts (aWheel, aBrakeW)', T.materialHD.customProgramCacheKey().endsWith('-wheels') && T.glassHD.customProgramCacheKey().endsWith('-wheels'));
   const C = T.contact;
   check('contact shadows: one instanced draw, under the cars in view', C && C.count > 0 && C.count <= C.instanceMatrix.count && !C.castShadow, `${C && C.count}`);
