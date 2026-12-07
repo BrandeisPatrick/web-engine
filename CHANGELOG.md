@@ -1,10 +1,26 @@
 # Changelog
 
 ## Unreleased
+- The street bridges over Atlanta's lowered freeway read as structure (the detailing pass on the entry below).
+  Everything under a deck is in its shade: the girders, the slab between them, the fascia's back and the abutment's
+  wall over the seat carry normals straight down and their own vertex colours (darker up in the bays, a little
+  bounce on the bottom flanges), so the low sun that lit the girders yellow no longer reaches them and the lit fascia
+  outside is the bright thing; no shader, material or draw call changed (`geo.Parts.shade`, a flat `WShade` strip on
+  the trim sheet, `Buf.geo` reads a piece's colours). `deck-girder` is a precast I-section (top flange into the slab,
+  web, bottom bulb with chamfers); each line runs from abutment to abutment, lands on the seat with an end block on a
+  bearing pad, stained toward the wall (`deck-girder-end`), and stops at the edge girder of a wider deck it meets, so
+  no two decks' girders cross and none pokes out past a fascia; a loose end is closed by a diaphragm. `deck-fascia`
+  is a 3 m module with a stepped section, joints, form marks, an anchor plate with a rust weep under each rail post
+  and here and there a cast-iron drain outlet with a streak below (`deck-scupper`); its end is closed where a
+  barrier stops (`deck-fascia-end`), it goes on to the abutment where the barrier stops short of the wall (no
+  parapet there: no collider stands there), and where another deck stands over it or within 1.3 m only its face is
+  drawn, in shade. The girders stay near level only; phones keep the far levels. Atlanta desktop bench views within
+  0.05 ms of before (inside the run-to-run spread), draw calls unchanged, about +1,700 triangles a view, heap
+  +1.4 MB, download +0.04 MB. Colliders and the cities without a cutting are unchanged.
 - The street bridges over Atlanta's lowered freeway are dressed from the wall kit (they had flat tan boxes for
   barriers, a flat face and one flat grey underside). On the deck: the kit's parapet with its rail, road spray on its
   inner face, the chain-link fence on it, an end post (two pilasters under their caps) where a barrier stops. From the
-  freeway: a fascia beam along each edge with a drip nose and water streaks, girders about 2.4 m apart under the slab
+  freeway: a fascia beam along each edge with water streaks, girders about 2.4 m apart under the slab
   (near level only; farther away a row of them flickered, so the underside is drawn at their bottoms), and the
   abutment's seat on the wall under the deck (the coping upside down) with streaks below it; the wall's pilasters stop
   under it. Everything stands on the line of the barrier's collider (`Cutting.js` hands the decks to `WallKit.js` as
