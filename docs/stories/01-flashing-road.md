@@ -1,7 +1,7 @@
 # The flashing road: found by driving, located by counting
 
-**Status: being fixed.** This story stops where the work stood on the afternoon of 7 December 2026. The ending is
-marked below and gets filled in when the fix is merged.
+**Status: fixed in all four cities on the afternoon of 7 December 2026 (metric attempt 40).** The check is geometric:
+when this was written nobody had yet watched the fixed places in motion, and the owner's next drive was the last test.
 
 ## What the owner said
 
@@ -56,17 +56,64 @@ owner), not hidden with a depth offset; and a test built from the checker, so an
 
 ## What came out
 
-Not known yet. When this was written the agent had started the checker and had not reported.
+**The first surprise was the count.** The agent's checker reads the road mesh exactly as the game builds it and
+samples it every 0.25 m. It did not find dozens of places. It found thousands:
 
-<!-- ENDING: add when fix/road-flicker is merged.
-- The checker's own counts per city, before and after (from the agent's report and the test output).
-- The same view of North Avenue at Piedmont Avenue, before and after (docs/before-after/), and one other fixed place.
-- The metric attempt number that records the merge.
--->
+| City | Overlapping places before | After |
+|---|---|---|
+| Atlanta | 2,433 | 2 (two car-park slivers under 1 m² each) |
+| Chicago | 2,498 | 0 |
+| New York | 957 | 0 |
+| Miami | 1,225 | 0 |
+
+The orchestrator's quick scan had looked for the shape the owner hit and for roads running side by side. Most of the
+real overlaps were of other kinds: car parks laid under the streets beside them, driveways and service roads lying on
+the street they leave, New York's filler streets crossing the mapped ones, ramp edges on freeways, the edges of
+junctions.
+
+**North Avenue went first.** Within half an hour the agent had a new rule in the world standard, 1.7, "one surface on
+each spot of road". Its first part: a road that parts into two one-way strips round a small island and joins again
+(the same two junctions, at most 150 m, the island under 4 m wide) is one two-way road with the lanes added up. That
+merged 11 places in Atlanta, 7 in Chicago and 2 in Miami. The agent also found why the overlap showed as a dark
+diamond and not as nothing: inside a junction every strip is meant to draw the same plain asphalt, but each one tinted
+it by its own distance along the road. The orchestrator read the diff, merged it, ran the tests and ten scripted
+drives, and the fixed junction was in the owner's local copy 41 minutes after his screenshot.
+
+![North Avenue at Piedmont Avenue from above, before and after](../before-after/road-overlap-north-avenue.jpg)
+
+*Before (left): two one-way strips round a small island, lying on each other. After: one two-way road.*
+
+**Then one step for every other cause.** The agent had drafted a fix per cause. It replaced them with one step that
+runs when all the road surfaces are built: wherever two lie within 4 cm of each other in height, the one that ranks
+lower is cut away exactly along the other's edge. A marked road keeps the ground before a gore, a gore before an
+unmarked road, an unmarked road before a car park; between two of a kind the higher road class, then the wider, then
+the one built first. The two sides of a divided street are narrowed until they meet edge to edge. Nothing is hidden
+with a depth offset: after the step there is one surface on each spot.
+
+![Chicago from above, before and after](../before-after/road-overlap-chicago.jpg)
+
+![Miami from above, before and after](../before-after/road-overlap-miami.jpg)
+
+*Chicago: a patchwork of overlapping strips becomes one street. Miami: doubled lane lines become two carriageways with
+a median.*
+
+All 40 scripted Atlanta routes drove clean on the result and the test suites passed with one more suite,
+`test/road-overlaps.mjs`, which fails on the old code with thousands of places. All four cities were fixed in the
+owner's copy 91 minutes after his screenshot.
+
+**What it cost, and what was not proven.** The cut is not free: the roads have a quarter to two thirds more triangles
+(Atlanta 86,279 to 145,144), each city takes 0.2 to 0.46 s longer to load, and two views that were already about 1 %
+over their frame budget read about 0.1 ms slower. The same agent went straight on to cut that cost without changing
+what is drawn. And the proof is a count of geometry, not a recording of the screen: nobody had watched the places in
+motion when the fix was merged.
 
 ## What is left behind
 
-- The quick scan behind the table, and the overlap checker being built: see [docs/CHECKS.md](../CHECKS.md).
-- The test that fails on any overlapping road surface: to come with the fix.
+- Rule 1.7 in [docs/WORLD_STANDARD.md](../WORLD_STANDARD.md), "one surface on each spot of road", with its numbers in
+  `src/world/standard.js` (`SPLIT`, `SIDE`, `RANK`).
+- `tools/road-overlaps.mjs`: the checker, for any `city.json`. See [docs/CHECKS.md](../CHECKS.md).
+- `test/road-overlaps.mjs`: fails on any overlapping road surface in any of the four cities.
+- The lesson the orchestrator wrote down for itself: a flicker seen in an agent's picture is a fault to count, not a
+  note for "if time remains".
 - The same episode in the round's longer account:
   [docs/BUILD_STORY.md](../BUILD_STORY.md#the-flashing-road-found-by-driving-located-by-counting).

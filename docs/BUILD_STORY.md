@@ -357,9 +357,24 @@ The fix was set up the same way, as a rule and not as a repair of one junction:
    matter becomes one two-way road, and each piece of ground gets one owner;
 3. a test built from the checker, so an overlap in any of the four cities fails the suite.
 
-At the time of writing the checker and the fix are being built by one agent on its own branch; this section gets
-its ending (the checker's own counts before and after, and the same view of North Avenue before and after) when
-that work is merged.
+The agent's checker, which reads the road mesh as the game builds it, found far more than the scan had:
+
+| City | Overlapping places before | After |
+|---|---|---|
+| Atlanta | 2,433 | 2 (two car-park slivers under 1 m² each) |
+| Chicago | 2,498 | 0 |
+| New York | 957 | 0 |
+| Miami | 1,225 | 0 |
+
+Most were not the shape the owner hit but car parks laid under streets, driveways lying on the street they leave,
+filler streets crossing mapped ones and ramp edges on freeways. North Avenue was fixed first by a new rule in the
+standard (1.7, "one surface on each spot of road": a short split round a small island is one two-way road) and was in
+the owner's copy 41 minutes after his screenshot. One step then removed every other cause: once all road surfaces are
+built, wherever two share the same ground the lower-ranked one is cut away exactly along the other's edge. All four
+cities were fixed in his copy 91 minutes after the screenshot (metric attempt 40), with a test that fails on any
+overlap. The cut costs load time (0.2 to 0.46 s a city) and triangles, which the same agent went on to reduce, and the
+proof is geometric: nobody had watched the places in motion when it merged. [The flashing
+road](stories/01-flashing-road.md) tells it in full, with the pictures.
 
 ## What went wrong
 
