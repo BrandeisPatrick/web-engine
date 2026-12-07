@@ -124,7 +124,11 @@ Rules that go with the table:
    in between) is one two-way road on the line midway between them, its lanes added up, when each carriageway is at
    most 150 m long and the island between their paved edges is nowhere 4 m wide (`SPLIT` in standard.js; the map's
    step `mergeShortSplits`, run as the world loads): too small to matter to a driver, and their pavings would lie on
-   top of each other. A wider or longer split keeps its island. Where ribbons share a junction box they draw the same
+   top of each other. A wider or longer split keeps its island. A way whose paved width overlaps a way running beside it at the same
+   level (within 18 degrees, for 8 m or more, farther than 25 m from its ends: `SIDE`) is narrowed so the two meet edge
+   to edge (`fitSideBySide`): the lower class gives the higher one room, two of one class (a street's two carriageways)
+   share it by their widths, and the narrowed way loses its parking lanes first, then shoulders, then lane width, never
+   under 2.7 m a lane or 4.5 m paved. Freeways and ramps are left to the merge code. Where ribbons share a junction box they draw the same
    plain asphalt there, so their overlap cannot be seen. `tools/road-overlaps.mjs` finds every spot where two road
    surfaces lie on each other (any `city.json`); `test/road-overlaps.mjs` holds the cities to it.
 

@@ -14,7 +14,7 @@
 // bounds / outer box; the offset (bake = world + offset) is what Terrain.setOffset and plugins use.
 import { mulberry32, pointInRing } from './geom.js';
 import { roadStyle } from './RoadNetwork.js';
-import { SPLIT } from './standard.js';
+import { SPLIT, SIDE, FREEWAY, MIN_PAVED, MIN_MAP_LANE } from './standard.js';
 
 /** Array keys of the city.json contract (missing ones are filled with []). */
 export const MAP_KEYS = ['buildings', 'roads', 'water', 'land', 'piers', 'parks', 'parking', 'plazas', 'rail', 'trees', 'signals', 'lamps', 'el'];
@@ -36,7 +36,8 @@ export async function loadMapData(url = `${assetBase()}map/city.json`, opts) {
 }
 
 /**
- * Fill missing arrays, merge the short splits (mergeShortSplits), find the spawn and shift the whole map so the spawn is the world origin (in place).
+ * Fill missing arrays, merge the short splits (mergeShortSplits), narrow ways that overlap one beside them
+ * (fitSideBySide), find the spawn and shift the whole map so the spawn is the world origin (in place).
  * @param {object} data city.json
  * @param {object} [spawnOpts] see findSpawn
  * @returns {{ offset: {x, z}, bounds, outerBox, spawn: { headingRad, road } }}
@@ -44,6 +45,7 @@ export async function loadMapData(url = `${assetBase()}map/city.json`, opts) {
 export function prepareMapData(data, spawnOpts = {}) {
   for (const k of MAP_KEYS) if (!Array.isArray(data[k])) data[k] = [];
   mergeShortSplits(data.roads);
+  fitSideBySide(data.roads);
   let b = data.bounds;
   if (!b || ![b.minX, b.maxX, b.minZ, b.maxZ].every(Number.isFinite)) {
     b = { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity };
@@ -115,6 +117,62 @@ export function mergeShortSplits(roads) {
   for (let i = roads.length - 1; i >= 0; i--) if (gone.has(roads[i])) roads.splice(i, 1);
   roads.push(...add);
   return add.length;
+}
+
+/** Class rank: the lower class gives a higher one room (fitSideBySide). */
+const RANK = { motorway: 9, trunk: 8, primary: 7, secondary: 6, tertiary: 5, unclassified: 4, residential: 4, road: 4, living_street: 3, busway: 3, service: 1 };
+/**
+ * Side by side (standard 1.7, standard.js SIDE): a way whose paved width overlaps a way running beside it at the same
+ * level (not where the two meet: SIDE.ends m from the narrowed way's ends) is narrowed: its width (`w`) is cut so the
+ * two meet edge to edge, parking lanes first, then shoulders, then lane width (roadStyle), never under its lanes at
+ * MIN_MAP_LANE or MIN_PAVED. The lower class gives the higher one room; two of one class share it by their widths.
+ * Freeway-class ways and every ramp are left to the merge code (RoadMerges.js). In place; returns the ways narrowed.
+ * @param {object[]} roads city.json roads
+ */
+export function fitSideBySide(roads) {
+  const all = roads.filter((r) => r && Array.isArray(r.p) && r.p.length > 1 && !r.filler);
+  const st = new Map(), rank = (r) => RANK[st.get(r).base] || 0;
+  for (const r of all) st.set(r, roadStyle(r));
+  const C = 32, grid = new Map(), ck = (i, k) => `${i},${k}`;
+  for (const r of all) {
+    if (st.get(r).minor) continue;
+    for (let i = 0; i + 1 < r.p.length; i++) {
+      const a = r.p[i], b = r.p[i + 1];
+      for (let x = Math.floor(Math.min(a[0], b[0]) / C) - 1; x <= Math.floor(Math.max(a[0], b[0]) / C) + 1; x++)
+        for (let z = Math.floor(Math.min(a[1], b[1]) / C) - 1; z <= Math.floor(Math.max(a[1], b[1]) / C) + 1; z++) { const k = ck(x, z); (grid.get(k) || grid.set(k, []).get(k)).push([r, i]); }
+    }
+  }
+  const narrowed = [];
+  for (const A of all) {
+    const sA = st.get(A);
+    if (sA.minor || sA.link || FREEWAY.test(A.c)) continue;
+    const ends = [A.p[0], A.p[A.p.length - 1]];
+    let hw = sA.hw, run = 0, low = Infinity;
+    for (let i = 0; i + 1 < A.p.length; i++) {
+      const a = A.p[i], b = A.p[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (L < 0.1) continue;
+      const dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L;
+      for (let t = 0; t <= L; t += 2) {
+        const x = a[0] + dx * t, z = a[1] + dz * t;
+        if (ends.some((e) => Math.hypot(e[0] - x, e[1] - z) < SIDE.ends)) { run = 0; continue; }
+        let need = Infinity;
+        for (const [B, j] of grid.get(ck(Math.floor(x / C), Math.floor(z / C))) || []) {
+          if (B === A || (B.ly || 0) !== (A.ly || 0) || !B.b !== !A.b) continue;
+          const sB = st.get(B), p = B.p[j], q = B.p[j + 1], l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+          if (l < 0.1 || rank(B) < rank(A)) continue;
+          const ex = (q[0] - p[0]) / l, ez = (q[1] - p[1]) / l, u = (x - p[0]) * ex + (z - p[1]) * ez;
+          if (Math.abs(ex * dx + ez * dz) < SIDE.cos || u < 0 || u > l) continue;
+          const d = Math.abs((x - p[0]) * ez - (z - p[1]) * ex);
+          if (d > 0.5 && d < sA.hw + sB.hw) need = Math.min(need, rank(B) > rank(A) ? d - sB.hw : (d * sA.hw) / (sA.hw + sB.hw));
+        }
+        if (need < Infinity) { run += 2; low = Math.min(low, need); if (run >= SIDE.run) hw = Math.min(hw, low); } else { run = 0; low = Infinity; }
+      }
+    }
+    if (hw > sA.hw - 0.05) continue;
+    A.w = Math.round(Math.max(2 * hw, sA.lanes * MIN_MAP_LANE, MIN_PAVED) * 10) / 10;
+    narrowed.push(A);
+  }
+  return narrowed;
 }
 
 /**

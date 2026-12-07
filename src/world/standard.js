@@ -48,6 +48,13 @@ export const NOT_A_ROAD = /^(parking_aisle|drive-through)$/;
  * up (MapData.mergeShortSplits): their pavings would otherwise lie on top of each other and fight for the pixels.
  */
 export const SPLIT = { maxLen: 150, minIsland: 4 };
+/**
+ * Side by side (standard 1.7): two ways at one level running beside each other (directions within `cos` of each other)
+ * for `run` m or more, farther than `ends` m from either end of the narrowed way, whose paved widths overlap there. The
+ * lower class gives the higher one room; two of one class (a street's two carriageways) share it by their widths
+ * (MapData.fitSideBySide).
+ */
+export const SIDE = { cos: 0.95, run: 8, ends: 25 };
 
 /** Markings: line width, lane line dash and gap. */
 export const MARKING = { line: 0.15, dash: 3, gap: 9 };
