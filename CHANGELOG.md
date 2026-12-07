@@ -6,8 +6,10 @@
   joints, coping, the foot barrier beside a carriageway, a parapet with rail near a street or the chain-link fence
   elsewhere, nothing under a deck, drains, streaks, grime, patches, vines and lights on the tall walls, all seeded from
   position. The cutting's saw-tooth outline is straightened into legs first. Deck and raised-building undersides over
-  the cutting take its plain concrete; Roadside's guardrail stays off where a wall's barrier stands. Two draw calls,
-  near and far levels, only the near level casts shadows; phones get the far level everywhere. `?nowalls` leaves it out.
+  the cutting take its plain concrete, and a street's deck over the cutting at its ground height, which had no
+  structure and showed the sky from below, gets a slab; Roadside's guardrail stays off where a wall's barrier stands. Two draw calls,
+  near and far levels (the near level built for the sections near the camera only), the far level casts no shadow;
+  phones get the far level everywhere. `?nowalls` leaves it out.
 - World standard rule 0: the real map is the reference and the standard's logic decides what is built; where they
   conflict, the map is simplified, merged, moved or dropped by data steps with a reason each.
 - Cuttings cost less: the floor is drawn in 8 m cells and the ground in its lattice cells, each cell cut by only the
