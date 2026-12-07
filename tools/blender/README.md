@@ -48,9 +48,9 @@ tears the lamps and leaves the wheels out of round):
   over the skin (`<car>_shut_lines`); a red lamp cover becomes the lamp itself, amber or white where an indicator or a
   reverse lamp lies behind it; the clear covers go (the lamps behind show); the cabin is seat backs and headrests as
   boxes (`<car>_interior_mid`: behind the engine's opaque mid glass today, there for a see-through one).
-- **Far**: the covers become lamps (`Brakelight`, `Headlight Far`, `Reverselight Far`), glass and lenses get a backing
-  so nothing shows through a gap, the mirrors and the grille become hulls, a dark block fills the underside, the
-  plates are one quad each, and what is too small to see (handles, wipers, aerial, interior) goes.
+- **Far**: a red cover becomes the tail lamp, a clear one takes its housing's colour and carries each head lamp and
+  indicator behind it as a bright spot (`<car>_far_lamps`), glass and lenses get a backing so nothing shows through a gap, the mirrors, the grille and each bumper become one solid, a dark block fills the
+  underside, the plates are one quad each, and what is too small to see (handles, wipers, aerial, interior) goes.
 
 All eight cars at once, each Blender after the other: `tools/blender/build_cars.sh [build|export|views|all] [type ...]`
 (`RUN=<wrapper>` for a shared machine's queue). `views` runs `level_views.py`: each level as the engine draws it, from

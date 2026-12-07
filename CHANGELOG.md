@@ -15,8 +15,8 @@
     (doors, bonnet, boot, fuel flap), a tail lamp is the lamp itself with its amber indicator and white reverse
     areas, and the cabin is seat backs and headrests as boxes (`<car>_interior_mid`; hidden behind the engine's
     opaque mid glass until that is drawn see-through). At far a lamp unit is its housing's colour with each head lamp
-    and indicator a bright spot where the hero has it, glass and lenses are backed, the mirrors and grille are small
-    solids, the plates one quad each.
+    and indicator a bright spot where the hero has it, glass and lenses are backed, the mirrors, the grille and the
+    bumpers are one solid each, the plates one quad each.
   - The mid level's limit rises from 10,000 to 16,000 triangles (`test/vehicle-model.mjs`); hero stays under 60,000,
     far under 1,500. Large flat triangles take their own normal, so an edge's rounding does not shade across a door.
   - **Hero**: tyres, sidewalls and brake discs carry UVs laid out as the engine's own wheel and take the vehicle
@@ -29,10 +29,10 @@
     level as the engine does, from the views a driver has of another car, and both levels of a switch at its distance.
   - `test/browser/traffic-shots.mjs` takes in-game pictures with the traffic near from saved camera poses, and can
     serve the model files of another commit, so a change to the cars is judged on the same shots.
-  - Download: the eight cars' 24 files were 4,103,520 bytes and are 4,580,576 (+477,056, 12 %); mid is about 15,400
+  - Download: the eight cars' 24 files were 4,103,520 bytes and are 4,582,624 (+479,104, 12 %); mid is about 15,400
     triangles a car (was 9,650), hero and far as before.
-  - Still weak: the far level's lower edges on the vans and the pickup (the bumpers' outlines jag when seen close; it
-    is drawn from 50 m), and the interior boxes of the mid level wait for a see-through mid glass in the engine.
+  - Still weak: at the far level a painted panel's edge can jag where it meets the next sheet (the vans' rear doors
+    over the bumper; the level is drawn from 50 m), and the interior boxes of the mid level wait for a see-through mid glass in the engine.
 - The street bridges over Atlanta's lowered freeway read as structure (the detailing pass on the entry below).
   Everything under a deck is in its shade: the girders, the slab between them, the fascia's back and the abutment's
   wall over the seat carry normals straight down and their own vertex colours (darker up in the bays, a little

@@ -24,10 +24,12 @@ out of round and tears the small parts):
             `Reverselight` where such a part lies behind it); clear covers are left out (the engine leaves them out
             below the hero level) and the lamp units behind them stay; the cabin (objects named *interior*) becomes
             boxes for what shows through the windows (seat backs, headrests): `<car>_interior_mid`
-  far       a clear front cover becomes the head lamp itself (`Headlight Far`), a clear rear one `Reverselight Far`,
-            a red cover the tail lamp, with nothing behind them, so the lamps stay where the hero has them; glass and
-            lenses get a backing (no light through a gap); the mirrors and the grille become hulls; a dark block
-            fills the body between the wheels; a plate is one quad; handles, wipers, aerials and the interior go
+  far       a red cover becomes the tail lamp with nothing behind it; a clear one takes its housing's colour and
+            carries each head lamp and indicator behind it as a flat bright spot (`<car>_far_lamps`), so the lamps
+            stay where the hero has them (a clear cover with no lamp behind: `Headlight Far`, `Reverselight Far`);
+            glass and lenses get a backing (no light through a gap); the mirrors, the grille and a bumper become
+            solids (a plate is brought out to its face); a dark block fills the body between the wheels; a plate
+            is one quad; handles, wipers, aerials and the interior go
 Other parts: at mid by their kind (MID below: the share of its triangles a part keeps), at far by the rules of
 far_parts; the shells take what is left of the budget. Plates (the `License` material) are never collapsed; UV layers
 survive (plates, a `Livery`, the wheels' atlas mapping).
@@ -63,7 +65,7 @@ MID = (('interior', 0), ('glass', 0.3), ('headlamp', 0.6), ('taillamp', 1), ('fo
 # the far level (far_parts): what is left out whatever its size, and the size from which any other part stays
 FAR_OUT = ('interior', 'underbody', 'plate_recess', 'plate_lamp', 'handle', 'wiper', 'aerial')
 FAR_AREA, FAR_DENSITY = 0.6, 28                          # m2 of surface; triangles per m2 of it
-FAR_LIFT = 0.025                                         # a far lamp spot over its cover (m)
+FAR_LIFT = 0.025                                         # a far lamp spot over its cover, a plate over its place (m)
 SHUT, SEAM, RIVET = 1, 3, 4              # lib/cut.py's groove values: the V grooves (a shut line, a panel seam); a rivet
 LINES = {SHUT: 0.009, SEAM: 0.005}       # the width of the mid level's ribbon over each (m)
 LINE_LIFT, LINE_STEP, LINE_ROOM = 0.004, 0.015, 700     # ribbons: over the skin, sampled every (m); triangles at most
@@ -766,6 +768,40 @@ def far_block(root, skins):
     return new_object(root.name + '_block', v, f, [dark], [0] * len(f), root)
 
 
+def far_bumpers(root, skins):
+    """A black band of the skin right across an end of the car, below the tyres' tops (a bumper that is skin, not a
+    part), becomes one solid, `<car>_far_bumper`: collapsed with the skin its lower edge runs up into the body. The band
+    is what is black in every sixteenth of the width, up to the height where the lowest of them ends."""
+    ws = [o.matrix_world.translation for o in bpy.context.scene.objects if re.match(r'Wheel(Front|Rear)[LR]$', o.name)]
+    r, ahead, behind = max(w.z for w in ws), max(w.y for w in ws), min(w.y for w in ws)
+    for ob in skins:
+        black = ob.data.materials.find('Trim Black')
+        bm = bmesh.new()
+        bm.from_mesh(ob.data)
+        groove = bm.faces.layers.int.get(GROOVE)
+        at = {v: ob.matrix_world @ v.co for v in bm.verts}
+        half = max(abs(p.x) for p in at.values())
+        for end in (lambda y: y > ahead + r, lambda y: y < behind - r):
+            faces = [f for f in bm.faces if f.material_index == black and not (groove and f[groove] in LINES)
+                     and all(end(at[v].y) and at[v].z < 2 * r for v in f.verts)]
+            top = {}
+            for f in faces:
+                for v in f.verts:
+                    k = int((at[v].x / half + 1) * 7.999)
+                    top[k] = max(top.get(k, 0.0), at[v].z)
+            if not all(k in top for k in range(1, 15)):
+                continue
+            cut = min(top[k] for k in range(1, 15)) + 0.01
+            band = [f for f in faces if all(at[v].z <= cut for v in f.verts)]
+            if sum(f.calc_area() for f in band) < 0.25:
+                continue
+            hull([at[v] for v in {v for f in band for v in f.verts}], root.name + '_far_bumper',
+                 ob.data.materials[black], root, 40)
+            bmesh.ops.delete(bm, geom=band, context='FACES')
+        bm.to_mesh(ob.data)
+        bm.free()
+
+
 def mid_parts(skins):
     """The mid level's parts beside the shells and the wheels: collapsed or left out by MID's shares; each keeps its
     open edges exactly (as the shells' pieces do, level_shells: a window still fills its opening, a tailgate its gap)."""
@@ -834,7 +870,8 @@ def _islands(me):
 
 
 def far_plate(ob, root):
-    """A number plate as one rectangle: the four corners of its UVs."""
+    """A number plate as one rectangle: the four corners of its UVs, FAR_LIFT off its place (clear of a bumper that is
+    a hull at this level)."""
     me = ob.data
     uv = me.uv_layers.active.data
     loops = [(uv[li].uv.copy(), me.vertices[me.loops[li].vertex_index].co.copy()) for p in me.polygons for li in p.loop_indices]
@@ -843,22 +880,24 @@ def far_plate(ob, root):
     if (corners[1][1] - corners[0][1]).cross(corners[2][1] - corners[0][1]).dot(n) < 0:
         corners.reverse()
     name, world, mat = ob.name, ob.matrix_world.copy(), me.materials[0]
+    out = (world.to_3x3() @ n).normalized() * FAR_LIFT
     remove(ob)
-    new = new_object(name, [world @ c[1] for c in corners], [(0, 1, 2, 3)], [mat], [0], root)
+    new = new_object(name, [world @ c[1] + out for c in corners], [(0, 1, 2, 3)], [mat], [0], root)
     layer = new.data.uv_layers.new(name='UVMap')
     for i, c in enumerate(corners):
         layer.data[i].uv = c[0]
+    return new
 
 
 def far_parts(root, skins, room):
-    """The far level's parts beside the shells and the wheels: a plate as one rectangle, a grille as the solid round
-    it in its mean colour, a lamp unit that has no cover as a solid in its lamp's material for each of its lamps,
+    """The far level's parts beside the shells and the wheels: a plate as one rectangle, a grille or a bumper as the
+    solid round it in its mean colour, a lamp unit that has no cover as a solid in its lamp's material for each of its lamps,
     the mirrors as they are (far_mirrors); of the rest (windows and lamp covers among it) what has FAR_AREA of surface stays,
     collapsed to FAR_DENSITY, or to less where that comes to more than `room` triangles in all."""
     lamp = ('Headlight', 'Brakelight', 'Signallight')
     wheels = {c for w in bpy.context.scene.objects if re.match(r'Wheel(Front|Rear)[LR]$', w.name)
               for c in w.children_recursive}
-    sized = []
+    sized, plates, solids = [], [], [o for o in meshes() if '_far_bumper' in o.name]
     for ob in [o for o in meshes() if o not in wheels and o not in skins and not o.name.endswith('_block')]:
         n, me = ob.name.lower(), ob.data
         world = [ob.matrix_world @ v.co for v in me.vertices]
@@ -866,14 +905,15 @@ def far_parts(root, skins, room):
         for p in me.polygons:
             area[p.material_index] = area.get(p.material_index, 0) + p.area
         if any(m and m.name == 'License' for m in me.materials):
-            far_plate(ob, root)
+            plates.append(far_plate(ob, root))
         elif any(w in n for w in FAR_OUT):
             remove(ob)
-        elif 'mirror' in n or n.endswith('_far_lamps'):
+        elif 'mirror' in n or '_far_' in n:              # (made for this level already)
             continue
-        elif 'grille' in n:                              # (bright bars over black read as their mean from afar)
-            hull(world, ob.name, far_lamp('Grille Far ' + ob.name, [(me.materials[i], a) for i, a in area.items()]), root, 28)
-            remove(ob)
+        elif 'grille' in n or 'bumper' in n:             # (bright bars over black read as their mean from afar; a
+            mean = far_lamp('Far ' + ob.name, [(me.materials[i], a) for i, a in area.items()])
+            solids.append(hull(world, ob.name, mean, root, 28 if 'grille' in n else 40))    # bumper collapsed to its
+            remove(ob)                                                                      # share is shards)
         elif 'lamp' in n or 'marker' in n:
             for k, island in enumerate(_islands(me)):
                 lit = {}
@@ -891,6 +931,13 @@ def far_parts(root, skins, room):
             remove(ob)
         else:
             sized.append((ob, max(12, sum(area.values()) * FAR_DENSITY)))
+    solid, _ = _world_bvh(solids)
+    for plate in plates if solid else ():                # a plate sunk in a hull comes out to the hull's face
+        face = plate.data.polygons[0]
+        deep = solid.ray_cast(plate.matrix_world @ face.center, face.normal, 0.4)[3]
+        if deep:
+            for v in plate.data.vertices:
+                v.co += face.normal * (deep + FAR_LIFT)
     less = min(1.0, room / max(1, sum(k for _, k in sized)))
     for ob, k in sized:
         n = ob.name.lower()
@@ -931,6 +978,7 @@ def build_far(root):
     far_covers(root)
     far_block(root, skins)
     far_mirrors(root)
+    far_bumpers(root, skins)
     budget = dict(LEVELS)['far']
     far_parts(root, skins, 0.32 * (budget - sum(tris(o) for o in meshes() if 'Wheel' in o.name)))
     rest = sum(tris(o) for o in meshes() if o not in skins)
