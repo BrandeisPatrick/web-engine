@@ -120,11 +120,25 @@ A bridge is a road that passes over something. That is the whole definition, and
    The reason: on flat ground rule 1b puts a city's sunken freeway on a viaduct, the opposite of the real city.
    - The freeway's surface is the street's clear height plus the street deck's depth below the ground (6.2 m).
      It stays level between crossings and climbs out at no more than 6 % only where the map says it returns to
-     the ground: where it meets a street at grade, its own bridge, or the edge of the cutting. A roof over it
-     never makes a step; a building that spans it stands at street level over the cutting.
-   - The cutting is open ground: a paved floor from wall to wall under both directions and the ramps (carriageways
-     closer than 40 m share one cutting), retaining walls with colliders, and a barrier on top where the drop is
-     over 1 m and no deck crosses.
+     the ground: where it meets a street at grade, or its own bridge. Where its lowered way ends with nothing
+     going on from it (the map's edge), the cutting runs open through the end. A roof over it never makes a step.
+   - A cutting is a hole with a footprint. Every drivable road crossing it that is not itself lowered is carried
+     across on a flat deck at its own ground height, whether the map tags it bridge or not; the deck reaches 3 m
+     past the cutting's edge. A ground street never dips into the cutting. Barriers run along a deck's two sides,
+     never across a carriageway.
+   - A ramp meets its street at street level: its lowered part ends early enough to climb at no more than 8 %. If
+     it cannot reach full depth it is lowered as far as that grade allows, and a street deck over it is lifted by
+     what the crossing is short of its clear height, with approaches at the street's grade. Only where neither
+     fits does the ramp stay at the ground at that crossing, listed by name. In that order: nothing drivable steeper
+     than this standard; no wall or gap across a road; streets flat; the freeway at full depth.
+   - The floor is one paved slab from wall to wall: both carriageways, their shoulders and the median barrier
+     between them, and the ramps (carriageways closer than 40 m share one cutting). No ground, lawn or plaza is
+     draped inside the walls. Retaining walls have colliders, and a barrier stands on top where the drop is over
+     1 m and no deck crosses.
+   - Where a lowered road meets one that is not lowered, the floor slopes between their heights; a road never ends
+     in a wall face.
+   - A building raised over a road (rule 3, `mh`) sits at street level where the cutting lowers that road. Every
+     raised building, in every city, has a plain concrete underside.
    - Everything that reads the ground reads the floor inside the cutting: cars, traffic, props, roadside kit, the
      map. Nothing stands in it but the freeway's own kit; no pier stands in a lane.
 

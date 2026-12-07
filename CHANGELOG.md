@@ -6,6 +6,12 @@
   colliders, and the street stays flat; where the freeway's own way is a bridge it keeps its viaduct. The ground
   surface carries the cutting (`CutSurface` in `Terrain.js`, built by `src/world/Cutting.js`), so cars, traffic,
   props, the roadside kit and the map read the floor. `test/world-bridges.mjs` checks it. Other cities keep rule 2.1b.
+- Cuttings are holes with a footprint (rule 2.1c): every road over one that is not lowered is carried across on a
+  flat deck at its ground height (`bridgeOver` in `Cutting.js` cuts its way into pieces 3 m past the edge), a
+  ramp climbs to its street at no more than 8 % (`CUT.rampGrade`) and a street deck over a crossing it leaves short
+  is lifted by the rest; the main line's viaducts are raised as a whole; a lowered way that ends at the map's edge
+  stays open through it; no park, plaza or car park is draped on the floor. A building raised over a road the
+  cutting lowers sits at street level, and every raised building in every city gets a plain concrete underside.
 - Bridges follow the world standard (docs/WORLD_STANDARD.md section 2): a deck is raised only where a street, ramp,
   lower deck, service road, track, low roof or water passes under it, at its clear height plus its depth, level over
   what it crosses; a bridge way that ends up on the ground is built as an ordinary road (Atlanta 39 of 93, Chicago 91
