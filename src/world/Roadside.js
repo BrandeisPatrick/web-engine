@@ -220,7 +220,7 @@ const rot = (yaw, lx, lz) => [lx * Math.cos(yaw) + lz * Math.sin(yaw), -lx * Mat
  * Where every piece goes (pure data; MapWorld runs it through Roadside). meta: the kit's per-piece extras.
  * -> { items: [{ p, x, y, z, yaw, pitch, sz, face? }], faces: Map(key -> face spec), boxes: [[minX, minY, maxX, maxY,
  * minZ, maxZ, kind]], lamps: [[x, y, z]], spots: LooseSpot[], counts }
- * @param {import('./RoadNetwork.js').RoadNetwork} net @param {{ meta: Record<string, any>, raster?: any, raised?: { ring: number[][], minX: number, maxX: number, minZ: number, maxZ: number }[] | null, freeway?: Set<any>, thin?: boolean, walls?: { barrierAt: Function } | null }} o
+ * @param {import('./RoadNetwork.js').RoadNetwork} net @param {{ meta: Record<string, any>, raster?: any, raised?: { ring: number[][], minX: number, maxX: number, minZ: number, maxZ: number }[] | null, freeway?: Set<any>, thin?: boolean, walls?: { barrierAt: Function } | null, exits?: boolean }} o
  */
 export function planRoadside(net, { meta, raster = null, raised = null, freeway = freewayRoads(net), thin = false, walls = null, exits: withExits = true }) {
   const { chains, of } = buildChains(net, freeway);
@@ -598,7 +598,7 @@ const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Eule
 
 export class Roadside {
   /**
-   * @param {{ kit: any, net: import('./RoadNetwork.js').RoadNetwork, raster?: any, raised?: any[] | null, near?: boolean, thin?: boolean, walls?: any }} o
+   * @param {{ kit: any, net: import('./RoadNetwork.js').RoadNetwork, raster?: any, raised?: any[] | null, near?: boolean, thin?: boolean, walls?: any, exits?: boolean }} o
    *   kit: loadRoadsideKit's; raised: MapWorld's raised building parts (no gantry under one); near: false never draws the near level (phones); thin: no delineators, 70 % distances; walls: WallKit.js Walls (no rail at their barriers); exits: false leaves out Exits.js (island rails, curve rails, chevrons, edge delineators)
    */
   constructor({ kit, net, raster = null, raised = null, near = true, thin = false, walls = null, exits = true }) {

@@ -149,7 +149,7 @@ export function buildVerge(world) {
   const u = world.mat && world.mat.ground && world.mat.ground.userData.u;
   if (u && u.uVerge) {
     const tx = new THREE.DataTexture(data, nx, nz, THREE.RedFormat, THREE.UnsignedByteType);
-    tx.magFilter = tx.minFilter = THREE.LinearFilter; tx.generateMipmaps = false; tx.needsUpdate = true;
+    tx.magFilter = tx.minFilter = THREE.LinearFilter; tx.generateMipmaps = false; tx.unpackAlignment = 1; tx.needsUpdate = true;
     out.texture = tx;
     u.uVerge.value = tx;
     u.uVergeRect.value.set(x0, z0, 1 / (nx * C), 1 / (nz * C));
