@@ -687,7 +687,9 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
     const d = this.data;
     // parks (grass)
     const GS = this.surface;
-    const sink = (buf, c) => ({ vert: (x, y, z, n) => buf.v(x, y, z, n[0], n[1], n[2], c), tri: (a, b, e) => buf.idx.push(a, b, e) });
+    // nothing is draped on a cutting's floor (Cutting.js: it is paved wall to wall)
+    const C = GS.cut, open = (s) => { if (!C) return s; const P = new Map(); return { vert: (x, y, z, n) => { const i = s.vert(x, y, z, n); P.set(i, [x, z]); return i; }, tri: (a, b, e) => { const A = P.get(a), B = P.get(b), E = P.get(e); if (!C.inside((A[0] + B[0] + E[0]) / 3, (A[1] + B[1] + E[1]) / 3)) s.tri(a, b, e); } }; };
+    const sink = (buf, c) => open({ vert: (x, y, z, n) => buf.v(x, y, z, n[0], n[1], n[2], c), tri: (a, b, e) => buf.idx.push(a, b, e) });
     const Pk = new SolidBuf(4), pkSink = sink(Pk, [1, 1, 1]);
     for (const pk of d.parks) {
       const r = sanitizeRing(pk && pk.p); if (!r) continue;
@@ -701,7 +703,7 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
     }
     // parking lots -> asphalt without markings (into the road buffer)
     const RB = this.net.roadBuf;
-    const rbSink = { vert: (x, y, z, n) => RB.v(x, y, z, 0, 0, 1, 0, 0, 0, 0, -1e5, 0, 1e5, 0, [n[0], n[1], n[2]]), tri: (a, b, e) => RB.idx.push(a, b, e) };
+    const rbSink = open({ vert: (x, y, z, n) => RB.v(x, y, z, 0, 0, 1, 0, 0, 0, 0, -1e5, 0, 1e5, 0, [n[0], n[1], n[2]]), tri: (a, b, e) => RB.idx.push(a, b, e) });
     for (const pl of d.parking) {
       const r = sanitizeRing(pl && pl.p); if (!r) continue;
       drapePolygon(GS, r, (pl.hl || []).map((h) => sanitizeRing(h)).filter(Boolean), 0.045, rbSink);
@@ -765,6 +767,8 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
     return {
       // a building stands at street level, also over a cutting (Cutting.js)
       groundAt: (x, z) => (this.isLand(x, z) ? this.surface.topAt(x, z) : this.waterLevel),
+      // and a building raised over a road the cutting lowers sits at street level
+      lowered: this.surface.cut ? (x, z) => this.surface.cut.inside(x, z) && this.surface.topAt(x, z) - this.surface.cut.floorAt(x, z) > 1 : null,
       // street-facing wall test: road / sidewalk just outside the wall
       streetAt: raster ? (x, z) => raster.any(x, z, 1.6, RBIT.ROAD | RBIT.SIDEWALK) : null,
       offset: this.offset,

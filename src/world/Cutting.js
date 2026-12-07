@@ -55,6 +55,7 @@ export function planCut(net) {
     Object.assign(R, { cpts: pts, cs: s, cn: pts.map(node) });
     (byWay.get(R.src) || byWay.set(R.src, []).get(R.src)).push(R);
     R.cn.forEach((i, j) => {
+      N[i].hw = Math.max(N[i].hw || 0, R.st.hw);
       if (!R.st.link) N[i].main = true;
       if (j) { const L = s[j] - s[j - 1]; N[i].adj.push([R.cn[j - 1], L]); N[R.cn[j - 1]].adj.push([i, L]); }
     });
@@ -128,7 +129,8 @@ export function planCut(net) {
     for (const [j, L] of N[i].adj) if (down[j] && Dx[i] + L < Dx[j]) { Dx[j] = Dx[i] + L; heap.push(Dx[j], j); }
   }
   const H = Float64Array.from(N, (q, i) => (down[i] ? Math.min(Fh[i], q.top - Math.min(D, g * Dx[i])) : Fh[i]));
-  // the ramps: down from the main line at their grade to their street ends
+  // the ramps: level with the main line while their paved widths still touch (the gore), then down from it at their
+  // grade to their street ends
   relax(H, (j) => N[j].pin || N[j].main);
   // nothing climbs steeper than its grade: up from every pin (a street junction, a bridge's foot) at that grade.
   // A crossing this leaves short of its depth lifts the street's deck over it by the rest (the deck solve)
@@ -196,6 +198,10 @@ export function cutSurface(net, plan) {
     for (let k = Math.max(0, Math.floor((cz0 - oz) / step)); k <= Math.min(n2 - 1, Math.ceil((cz1 - oz) / step)); k++)
       for (let i = Math.max(0, Math.floor((cx0 - ox) / step)); i <= Math.min(n1 - 1, Math.ceil((cx1 - ox) / step)); i++) fn(i, k);
   };
+  // a lowered way's end no other lowered way goes on from (the map's edge, a ramp cut short) stays open past it
+  const ends = new Map(), ek = (p) => net.nodeKey(p);
+  for (const l of L) for (const p of [l.pts[0], l.pts.at(-1)]) ends.set(ek(p), (ends.get(ek(p)) || 0) + 1);
+  const open = (p) => ends.get(ek(p)) === 1;
   for (const l of L) {
     const R = l.R, hw = R.st.hw;
     for (let j = 0; j + 1 < l.pts.length; j++) {
@@ -211,7 +217,7 @@ export function cutSurface(net, plan) {
       const m = CUT.margin, w = hw + Math.max(la, ra, lb, rb, 0) + Math.max(Math.abs(fa), Math.abs(fb)) + m;
       each(Math.min(a[0], b[0]) - w, Math.min(a[1], b[1]) - w, Math.max(a[0], b[0]) + w, Math.max(a[1], b[1]) + w, 1, x0 + 0.5, z0 + 0.5, mx, mz, (i, k) => {
         const [t, u] = proj(x0 + i + 0.5, z0 + k + 0.5);
-        if (t < -0.02 || t > 1.02) return;
+        if (t < -0.02 - (j === 0 && open(a)) * w / len || t > 1.02 + (j === l.pts.length - 2 && open(b)) * w / len) return;
         const tt = Math.max(0, Math.min(1, t)), f = fa + (fb - fa) * tt;
         const lo = f - hw - (la + (lb - la) * tt) - m, hi = f + hw + (ra + (rb - ra) * tt) + m;
         if (u >= lo && u <= hi && ha + (hb - ha) * tt < top(x0 + i + 0.5, z0 + k + 0.5) - LOW) A[k * mx + i] = 1;
