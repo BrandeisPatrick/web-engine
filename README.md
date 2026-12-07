@@ -170,6 +170,8 @@ shaders compiling in the middle of play, and a metric that measured the wrong th
 
 **[The build story](docs/BUILD_STORY.md)** has the whole account: the team, the house rules, the two-model car
 pipeline, what the metric taught, and what went wrong. **[metric/README.md](metric/README.md)** is the scoreboard.
+**[docs/stories](docs/stories/README.md)** tells ten single episodes on their own, each from the owner's own words:
+how the flashing road was found, how the real map was used, how the subagents were run, and more.
 
 ## Requirements
 
@@ -197,6 +199,7 @@ changed in each.
 - [bench/README.md](bench/README.md): how performance is scored and guarded.
 - [metric/README.md](metric/README.md): the few numbers every change is measured by, and each attempt's row.
 - [docs/BUILD_STORY.md](docs/BUILD_STORY.md): how the four-cities round was built by a team of AI agents.
+- [docs/stories/](docs/stories/README.md): short stories of single episodes from that round.
 - [tools/README.md](tools/README.md): the map, terrain and texture bakers.
 
 ## Development
