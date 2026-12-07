@@ -536,12 +536,12 @@ surface above.
     doors under a canopy; MapWorld then creates the facade material with `massing` (the `FACADE_MASSING` define), which adds a louvred mechanical
     floor every 12-24 floors up a glass tower, sky occlusion baked per wall end from the neighbours' heights
     (`BuildingHeights`, MapWorld builds it; walls hidden by a neighbour as tall are not built) and rain streaks under
-    sills and ledges. Near the car (the detail cells' near level, one more draw per cell: the `FACADE_RELIEF` relief
-    mesh) every floor has depth as geometry by facade type: fins, sunshades, spandrel bands, egg-crate grids, precast
+    sills and ledges. Near the car (the detail cells' near level, appended to the near walls mesh with the
+    `FACADE_RELIEF` define; the shadow passes draw only the walls) every street front has depth as geometry by facade type: fins, sunshades, spandrel bands, egg-crate grids, precast
     piers and ledges, brick piers, balconies, steel columns; buildings named parking, deck or garage are open decks
     with parked cars; houses get porches. A relief box folds into its wall before it is a pixel and a half thin.
-    Roofs over 12 m carry a plant screen, a bulkhead and cooling towers (`opts.roofKit` can replace each by name),
-    houses a gable or hip roof and a chimney. Shop fronts' signs and awnings and the base course are near level.
+    Roofs over 15 m carry a plant screen, a bulkhead and cooling towers (`opts.roofKit` can replace each by name),
+    houses a gable or hip roof and a chimney. The base course, a tower's base band and entrances are near-level relief.
   - Facade windows are band-limited for TAA: a window's edges, a blind's hem and a curtain wall's mullions,
     spandrels and floor lines are box-filtered over the pixel (`fPulse`, `fAbove` in `Buildings.js`'s GLSL), the
     room's light is weighted by the glass's share of the pixel (the data texture's mip-mapped alpha), and windows under

@@ -20,18 +20,22 @@
 - Buildings, second pass (same `style.massing`): depth on every floor near the car, as geometry. A building's facade
   type (`facadeType`) picks its relief: glass with full-height fins, glass with sunshades at each floor line, ribbon
   windows between spandrel bands, a concrete egg-crate grid, precast piers and ledges, brick piers, a residential
-  tower's balconies on every floor, floor bands, steel columns; one box per bay or floor line, 0.3-1.5 m deep, in a
-  relief mesh per detail cell (`RelBuf`, the `FACADE_RELIEF` define) that folds each box into its wall in the vertex
-  shader before it is thinner than a pixel and a half. Buildings named parking, deck or garage are open decks near the
-  car (slab bands at each floor, a dark inside, parked cars). Houses get a gable or hip roof, a chimney, a
-  foundation course and a porch (deck, steps, posts, roof, door). Roofs over 12 m carry a louvred plant screen, a stair
+  tower's balconies on every floor, floor bands, steel columns; one box per bay or floor line, 0.3-1.5 m deep, on street
+  fronts and towers, appended to each detail cell's near walls mesh (`RelBuf`, the `FACADE_RELIEF` define; no new
+  draw call, and the shadow passes draw only the walls part, so relief casts no shadow), folding each box into its
+  wall in the vertex shader before it is thinner than a pixel and a half. Buildings named parking, deck or garage are open decks near the
+  car (slab bands at each floor, a dark inside, parked cars; in the relief buffer, so only their roof casts a shadow). Houses get a gable or hip roof, a chimney, a
+  foundation course and a porch (deck, steps, posts, roof, door). Roofs over 15 m carry a metal plant screen (opaque), a stair
   bulkhead and cooling towers, each placed by name (`rooftopPiece`, `opts.roofKit`) so a Blender kit can replace it.
   Light and age: the 16 m canyon darkening is replaced by sky occlusion baked per wall end from the neighbours'
   heights and distances (`BuildingHeights`, a 2 m raster of every top; no per-frame cost), and rain streaks run under
-  sills and ledges. Entrances now also go on shop buildings of three floors and up; a tower 30 m and up gets a base
-  band. Room found first: a wall hidden by a neighbour as tall (a party wall) is not built, and the shop fronts' signs
-  and awnings and the base course moved to the near level; Atlanta's merged base is 418k triangles over the whole
-  map, against 455k without massing. Chicago now turns on `enableFacadeDetail` (with its weathering) as Atlanta does.
+  sills and ledges; the sky term dims only diffuse light, by at most 30 % and in the lowest 10 m, never glass or upper floors. Entrances
+  now also go on shop buildings of three floors and up, and with the base course and a tower's base band they are near
+  level relief; towers 40 m and up get corner piers; the attic band is on street walls only. Room found first: a wall
+  hidden by a neighbour as tall (a party wall) is not built. A cell draws relief only where it draws near walls,
+  windows or a deck anyway. Cost against 647ec15 at the Atlanta and Chicago bench poses (1920x1080): at most +32k
+  triangles (Chicago el), +0.1 to +0.3 ms, at most +4 draw calls (Chicago lake); New York and Miami keep `massing:
+  false` and are unchanged.
 - Roads under something are on the map, and through roads keep their lanes. The bake dropped every way tagged
   `covered`, `tunnel` or below ground, so Atlanta's Downtown Connector stopped under each street deck and under the
   Civic Center station (bridge piers stood in the holes), and streets stopped under railways and buildings in every
