@@ -25,10 +25,11 @@ Washington and Alton and at the ends of the streets:
 Left out because the map does not hold them (outside its square: north of 16th Street or across the bay): the big
 hotels up Collins Avenue, the downtown and Brickell towers, the causeways.
 
-Walls stand on the map's outlines at every level and a level keeps the outline of the level above it. The near level
-adds depth behind the outline (the balconies' glass wall behind real slab edges and railings, windows in reveals, a
-porch) and, above head height only, eyebrows, cornices and the fin up to 1.2 m in front of it. A wall that is set
-back keeps the uvs it has on the flat levels, so its windows light the same on both sides of a switch.
+Walls stand on the map's outlines at every level, and a model has one outline at all three (the slabs' far level
+alone is simplified, to 2 m), so its walls, their uvs and with them the windows that light are the same on both sides
+of a switch. The near level adds depth behind the outline (the balconies' glass wall behind real slab edges and
+railings, windows in reveals, a porch) and, above head height only, eyebrows, cornices and the fin up to 1.2 m in
+front of it; a wall that is set back keeps the uvs it has on the flat levels.
 
 Heights (the map's, where it has the tower; the fin and the crowns are drawn to known proportions):
   tower-tiered-crown 151.2 m; tower-oval-glass 149.1 m; tower-curved-glass 129 m; slab-trio 103.4 m (wings 49 m);
@@ -175,18 +176,19 @@ def floors(m, ring, kinds, y0, n, floor, lod, mat, trim, glaze='GlazeAqua', dept
 
 
 def lobby(m, ring, y, lod, trim, skip=()):
-    """A tower's foot up to y: glass under a lintel; the near level sets the glass back between piers, the far
-    level has none (floors)."""
+    """A tower's foot up to y: lit glass under a lintel; the near level sets the glass back between piers (the mid
+    level's is as much darker as they hide), the far level has none (floors)."""
     if lod == 'near':
-        m.arcade(ring, SKIRT, y - 1.0, y, trim, 'GlazeAqua', 5.0, 0.8, 1.2, skip=skip)
+        m.arcade(ring, SKIRT, y - 1.0, y, trim, 'LobbyWarm', 5.0, 0.8, 1.2, skip=skip)
     elif lod == 'mid':
-        with m.shaded(RECESS):
-            m.wall(ring, SKIRT, y - 1.0, 'GlazeAqua', fit=True, mats=[None if i in skip else 'GlazeAqua' for i in range(len(ring))])
+        with m.shaded(RECESS * 0.85):
+            m.wall(ring, SKIRT, y - 1.0, 'LobbyWarm', mats=[None if i in skip else 'LobbyWarm' for i in range(len(ring))])
         m.wall(ring, y - 1.0, y, trim, mats=[None if i in skip else trim for i in range(len(ring))])
 
 
-def tiles(m, pts):
-    """A roof slope in barrel tiles: pts[0] -> pts[1] is the eaves, six courses from there to the highest point."""
+def tiles(m, pts, mat):
+    """A roof slope in barrel tiles: pts[0] -> pts[1] is the eaves, six courses from there to the highest point (on
+    the stucco tile's roof row; a plain material takes no uvs)."""
     a, b = pts[0], pts[1]
     L = math.dist(a, b) or 1.0
     t = [(b[i] - a[i]) / L for i in range(3)]
@@ -196,15 +198,15 @@ def tiles(m, pts):
     uvs = [(s / 6.0, (STUCCO['roof'] + 0.006 + 0.988 * h / (max(up) or 1.0)) / 4) for s, h in zip(along, up)]
     if sum((p[2] - q[2]) * (p[0] + q[0]) for p, q in zip(pts, pts[1:] + pts[:1])) < 0:       # it looks down: turn it
         pts, uvs = pts[::-1], uvs[::-1]
-    m.face(pts, 'RoofTile', uvs)
+    m.face(pts, mat, uvs)
 
 
-def hip(m, A, ya, B, yb):
+def hip(m, A, ya, B, yb, mat='RoofTile'):
     """Tiled slopes from the outward ring A at ya up to the ring B at yb (as many points, or one: the apex)."""
     for k in range(len(A)):
         a0, a1, b0, b1 = A[k], A[(k + 1) % len(A)], B[k % len(B)], B[(k + 1) % len(B)]
         pts = [(a0[0], ya, a0[1]), (a1[0], ya, a1[1]), (b1[0], yb, b1[1]), (b0[0], yb, b0[1])]
-        tiles(m, pts[:3] if math.dist(b0, b1) < 1e-6 else pts)
+        tiles(m, pts[:3] if math.dist(b0, b1) < 1e-6 else pts, mat)
 
 
 def reveal(m, e, s0, s1, y0, y1, d, mat, sill=False):
@@ -295,21 +297,22 @@ def tower_tiered_crown(lod):
     kinds = [('g' if e[2] >= 3.2 else 'p') if tip(e) else 'b' for e in edges(ring)]
     TOP, N, sand = 130.2, 40, 'TrimSand'
     lobby(m, ring, LOBBY, lod, sand)
-    floors(m, ring, kinds, LOBBY, N, (TOP - LOBBY) / N, lod, 'BalconySand', sand, 'GlazeSand')
+    floors(m, ring, kinds, LOBBY, N, (TOP - LOBBY) / N, lod, 'BalconySand', sand, 'GlazeSand' if lod != 'far' else 'BalconySand')
     m.cap(ring, TOP, 'Roof')
-    # the crown sits on the shaft: a loggia a step in, a tiled roof up to the lantern's floor
+    # the crown sits on the shaft: a lit loggia a step in, a tiled roof up to the lantern's floor (in plain red: the
+    # stucco tile, and with it its draw, stays the two deco buildings' own)
     t1 = scaled(outward(simplify(ring, 1.5)), 0.84, c)
     Y1, Y2, Y3 = TOP + 6.2, TOP + 7.2, 141.4
     if lod == 'near':
         m.ledge(ring, TOP - 0.7, TOP + 0.5, 0.5, sand, over=False)
-        m.arcade(t1, TOP, Y1, Y2, sand, 'GlazeSand', 3.4, 0.55, 0.9)
+        m.arcade(t1, TOP, Y1, Y2, sand, 'LobbyWarm', 3.4, 0.55, 0.9)
     else:
-        with m.shaded(RECESS):
-            m.wall(t1, TOP, Y1 if lod == 'mid' else Y2, 'GlazeSand', fit=True)
+        with m.shaded(RECESS * 0.7):                                        # as much as the columns and the lintel hide
+            m.wall(t1, TOP, Y1 if lod == 'mid' else Y2, 'LobbyWarm')
         if lod == 'mid':
             m.wall(t1, Y1, Y2, sand)
     top = scaled(t1, 0.5, c)
-    hip(m, offset(t1, 0.6) if lod == 'near' else t1, Y2, top, Y3)
+    hip(m, offset(t1, 0.6) if lod == 'near' else t1, Y2, top, Y3, 'TileRed')
     m.cap(top, Y3, 'Roof')
     # the lantern: a lit drum behind columns, a ring beam, a tiled cone and a finial
     segs = {'near': 12, 'mid': 12, 'far': 6}[lod]
@@ -327,7 +330,7 @@ def tower_tiered_crown(lod):
     if lod != 'far':
         m.cap(outward(circle(c, 7.9, segs)), Y4, sand, up=False)
     m.cap(outward(circle(c, 8.6, segs)), Y5, sand, up=False)
-    hip(m, outward(circle(c, 8.6, segs)), Y5, [c], H - 0.8)
+    hip(m, outward(circle(c, 8.6, segs)), Y5, [c], H - 0.8, 'TileRed')
     m.lathe([(0.35, H - 1.0), (0.22, H - 0.4), (0.0, H)], c, 4, sand, smooth=False)
     return m
 
@@ -339,9 +342,9 @@ def tower_oval_glass(lod):
     m.grade = GROUND
     ring = ring_of(name)
     c = middle(ring)
-    # balconies wrap the curves; the block on the land side is the core: plain, glass up its broad face
+    # balconies wrap the curves; the block on the land side is the core: plain, glass up its faces
     core = lambda e: e[3][0] < 0 and e[3][1] < -14
-    kinds = [('g' if e[2] > 10 else 'p') if core(e) else 'b' if e[2] > 2.6 else 'p' for e in edges(ring)]
+    kinds = [('g' if e[2] > 10 else 's' if e[2] > 6 else 'p') if core(e) else 'b' if e[2] > 2.6 else 'p' for e in edges(ring)]
     TOP, N, white = 139.5, 43, 'TrimWhite'
     lobby(m, ring, LOBBY, lod, white)
     floors(m, ring, kinds, LOBBY, N, (TOP - LOBBY) / N, lod, 'BalconyWhite', white)
@@ -503,7 +506,7 @@ def slab_trio(lod):
         # a slab: balcony floors on its long faces over the parking decks, plain ends and cores
         kinds = [None if f is None else 'b' if e[2] > 30 else 's' if e[2] > 9.5 else 'j' for e, f in zip(E, ft)]
         n, top = 12, q['h']
-        floors(m, ring, kinds, BASE, n, (top - 1.0 - BASE) / n, lod, 'BalconyWhite', white, pier=1.2)
+        floors(m, ring, kinds, BASE, n, (top - 1.0 - BASE) / n, lod, 'BalconyWhite', white, 'GlazeAqua' if lod != 'far' else 'BalconyWhite', pier=1.2)
         m.wall(ring, top - 1.0, top, white, mats=[k and white for k in kinds])
         m.cap(ring, top, 'Roof')
         for e, k in zip(E, kinds):
@@ -626,7 +629,30 @@ def low_deco_fin(lod):
             storeys(m, e, levels, white, trim, 'deco', lod if k in sides else 'mid', bay=4.2)
     # the front: a porch behind pylons under the upper floors, a terrace wall between them but in the middle bay
     PY, D = 3.9, 2.4
+    da, db = L / 2 - 1.2, L / 2 + 1.2                                       # the door
     quad(m, F, 0, L, PY, G, trim)
+
+    def lobby_wall(d, yf):
+        """The lobby's wall d behind the front, from the floor yf: a lit window a bay (some rooms brighter than
+        others), in the middle one the door's glass under a lit transom; the near level has the mullions. Plain
+        colours: the glazing tile, and with it its draw, stays the towers' own."""
+        quad(m, F, 0, L, 3.0, PY, trim, d=d)
+        edge = 0.0
+        for k in range(5):
+            a, b, sill = (da, db, yf) if k == 2 else (k * w + 0.9, (k + 1) * w - 0.9, 0.9)
+            quad(m, F, edge, a, yf, 3.0, trim, d=d)
+            if sill > yf:
+                quad(m, F, a, b, yf, sill, trim, d=d)
+            top, n = 2.55 if k == 2 else 3.0, (2 if k == 2 else 3) if near else 1
+            for j in range(n):
+                s0, s1 = a + (b - a) * j / n, a + (b - a) * (j + 1) / n
+                if j:
+                    quad(m, F, s0 - 0.05, s0 + 0.05, sill, top, trim, d=d)
+                with m.shaded((1.0, 0.7, 1.0, 0.85, 0.6)[k]):
+                    quad(m, F, s0 + 0.05 * (j > 0), s1 - 0.05 * (j < n - 1), sill, top, 'LobbyWarm', d=d)
+            edge = b
+        quad(m, F, edge, L, yf, 3.0, trim, d=d)
+        quad(m, F, da, db, 2.55, 3.0, 'GlowWarm', d=d)
     if near:
         for k in range(6):
             s = min(max(k * w - 0.275, 0.0), L - 0.55)
@@ -641,18 +667,17 @@ def low_deco_fin(lod):
                 lid(m, F, s + 0.55, end, 0.85, 0, 0.25, trim, up=True)
         lid(m, F, 0, L, 0.15, 0, D, 'Concrete2', up=True)
         quad(m, F, 2 * w + 0.275, 3 * w - 0.275, SKIRT, 0.15, 'Concrete2')          # the step at the entrance
-        with m.shaded(0.85):
-            quad(m, F, 0, L, 0.15, PY, 'GlazeAqua', d=D, uv=wrap_uv(0, L, round(L / PANE), 0.15, 3.1))
+        with m.shaded(RECESS):
+            lobby_wall(D, 0.15)
             m.poly([at(F, 0, 0, 0.15), at(F, 0, D, 0.15), at(F, 0, D, PY), at(F, 0, 0, PY)], trim)
             m.poly([at(F, L, D, 0.15), at(F, L, 0, 0.15), at(F, L, 0, PY), at(F, L, D, PY)], trim)
         lid(m, F, 0, L, PY, 0, D, trim, shade=0.7)
         lid(m, F, 0.6, L - 0.6, PY - 0.03, 1.0, 1.4, 'GlowWarm', shade=1.0)   # the porch's light
-        da, db = L / 2 - 1.2, L / 2 + 1.2                                   # the door: a blue frame, a lit transom
         for a, b, y0, y1 in ((da - 0.18, da, 0.15, 3.0), (db, db + 0.18, 0.15, 3.0), (da - 0.18, db + 0.18, 3.0, 3.18)):
-            m.prism([at(F, a, D - 0.2), at(F, b, D - 0.2), at(F, b, D), at(F, a, D)], y0, y1, 'DecoBlue', bottom=True)
-        quad(m, F, da, db, 2.55, 3.0, 'GlowWarm', d=D - 0.03)
+            m.prism([at(F, a, D - 0.2), at(F, b, D - 0.2), at(F, b, D), at(F, a, D)], y0, y1, 'DecoBlue', bottom=True)   # its blue frame
     else:
-        quad(m, F, 0, L, SKIRT, PY, 'GlazeAqua', uv=wrap_uv(0, L, round(L / PANE), 0.15, 3.1))
+        with m.shaded(RECESS):
+            lobby_wall(0.0, SKIRT)
     for a, b in ((0, 2), (3, 5)):
         storeys(m, F, levels[1:], white, trim, 'deco', lod, s0=a * w, s1=b * w, bay=w)
     quad(m, F, 2 * w, 3 * w, G, ROOF, trim)

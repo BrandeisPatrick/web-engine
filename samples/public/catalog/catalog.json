@@ -1553,10 +1553,10 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/miami/landmarks/CREDITS.md"
    },
-   "bytes": 729773,
+   "bytes": 720929,
    "facts": {
     "models": 6,
-    "levels": "tower-tiered-crown.glb: 5933 triangles; tower-oval-glass.glb: 5799 triangles; tower-curved-glass.glb: 2411 triangles; slab-trio.glb: 6727 triangles; tower-deco-hall.glb: 3524 triangles; low-deco-fin.glb: 1640 triangles",
+    "levels": "tower-tiered-crown.glb: 5907 triangles; tower-oval-glass.glb: 5835 triangles; tower-curved-glass.glb: 2379 triangles; slab-trio.glb: 6715 triangles; tower-deco-hall.glb: 3524 triangles; low-deco-fin.glb: 1824 triangles",
     "nightLayer": "tile_<t>_lit.png per tile with windows",
     "bakedWith": "blender -b --factory-startup -P tools/blender/landmarks/landmarks.py -- --city miami",
     "triangles": 1997
