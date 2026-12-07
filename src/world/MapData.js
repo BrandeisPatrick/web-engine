@@ -14,6 +14,7 @@
 // bounds / outer box; the offset (bake = world + offset) is what Terrain.setOffset and plugins use.
 import { mulberry32, pointInRing } from './geom.js';
 import { roadStyle } from './RoadNetwork.js';
+import { SPLIT } from './standard.js';
 
 /** Array keys of the city.json contract (missing ones are filled with []). */
 export const MAP_KEYS = ['buildings', 'roads', 'water', 'land', 'piers', 'parks', 'parking', 'plazas', 'rail', 'trees', 'signals', 'lamps', 'el'];
@@ -35,13 +36,14 @@ export async function loadMapData(url = `${assetBase()}map/city.json`, opts) {
 }
 
 /**
- * Fill missing arrays, find the spawn and shift the whole map so the spawn is the world origin (in place).
+ * Fill missing arrays, merge the short splits (mergeShortSplits), find the spawn and shift the whole map so the spawn is the world origin (in place).
  * @param {object} data city.json
  * @param {object} [spawnOpts] see findSpawn
  * @returns {{ offset: {x, z}, bounds, outerBox, spawn: { headingRad, road } }}
  */
 export function prepareMapData(data, spawnOpts = {}) {
   for (const k of MAP_KEYS) if (!Array.isArray(data[k])) data[k] = [];
+  mergeShortSplits(data.roads);
   let b = data.bounds;
   if (!b || ![b.minX, b.maxX, b.minZ, b.maxZ].every(Number.isFinite)) {
     b = { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity };
@@ -64,6 +66,55 @@ export function prepareMapData(data, spawnOpts = {}) {
     outerBox: { minX: -outer - ox, maxX: outer - ox, minZ: -outer - oz, maxZ: outer - oz },
     spawn: { headingRad: sp.heading, road: sp.name },
   };
+}
+
+/**
+ * Short splits (standard 1.7, standard.js SPLIT): two one-way ways that leave the same junction, part around an island
+ * and meet again at the same junction, nothing joining either in between, each at most SPLIT.maxLen m long, their paved
+ * edges nowhere SPLIT.minIsland m apart. Their pavings would lie on top of each other (the road surfaces fight for the
+ * pixels), and the island is too small to matter to a driver: the pair becomes one two-way way on the line midway
+ * between them, its lanes the two added up (in place). Returns the number of pairs merged.
+ * @param {object[]} roads city.json roads
+ */
+export function mergeShortSplits(roads) {
+  const k = (p) => `${Math.round(p[0] * 2)},${Math.round(p[1] * 2)}`;
+  const len = (P) => { let L = 0; for (let i = 1; i < P.length; i++) L += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); return L; };
+  const at = (P, t) => { // point at fraction t of the arc length
+    const L = len(P) * t; let s = 0;
+    for (let i = 1; i < P.length; i++) {
+      const l = Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]);
+      if (s + l >= L || i === P.length - 1) { const u = l ? Math.min(1, (L - s) / l) : 0; return [P[i - 1][0] + (P[i][0] - P[i - 1][0]) * u, P[i - 1][1] + (P[i][1] - P[i - 1][1]) * u]; }
+      s += l;
+    }
+    return P[P.length - 1];
+  };
+  const dist = (p, P) => { let d = Infinity; for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / (dx * dx + dz * dz || 1))); d = Math.min(d, Math.hypot(a[0] + dx * t - p[0], a[1] + dz * t - p[1])); } return d; };
+  const ok = (r) => r && r.o && !r.b && Array.isArray(r.p) && r.p.length > 1 && !(r.x || []).some((i) => i > 0 && i < r.p.length - 1);
+  const byEnds = new Map();
+  for (const r of roads) if (ok(r)) { const key = `${k(r.p[0])}>${k(r.p[r.p.length - 1])}`; (byEnds.get(key) || byEnds.set(key, []).get(key)).push(r); }
+  const gone = new Set(), add = [];
+  for (const A of roads) {
+    if (!ok(A) || gone.has(A)) continue;
+    const B = (byEnds.get(`${k(A.p[A.p.length - 1])}>${k(A.p[0])}`) || []).find((q) => q !== A && !gone.has(q) && (q.ly || 0) === (A.ly || 0));
+    if (!B || k(A.p[0]) === k(A.p[A.p.length - 1])) continue;
+    const La = len(A.p), Lb = len(B.p);
+    if (La > SPLIT.maxLen || Lb > SPLIT.maxLen) continue;
+    const sa = roadStyle(A), sb = roadStyle(B), Br = B.p.slice().reverse(), n = Math.max(2, Math.ceil(Math.max(La, Lb) / 5));
+    let island = -Infinity;
+    for (let i = 0; i <= n; i++) island = Math.max(island, dist(at(A.p, i / n), B.p) - sa.hw - sb.hw);
+    if (island >= SPLIT.minIsland) continue;
+    const p = [];
+    for (let i = 0; i <= n; i++) { const a = at(A.p, i / n), b = at(Br, i / n); p.push([Math.round((a[0] + b[0]) * 5) / 10, Math.round((a[1] + b[1]) * 5) / 10]); }
+    p[0] = A.p[0].slice(); p[n] = A.p[A.p.length - 1].slice();
+    const major = sb.hw > sa.hw ? B : A, m = { ...major, p, o: 0, l: sa.lanes + sb.lanes, x: [0, n] };
+    delete m.ex;
+    if (A.w && B.w) m.w = A.w + B.w; else delete m.w;
+    gone.add(A); gone.add(B); add.push(m);
+  }
+  if (!gone.size) return 0;
+  for (let i = roads.length - 1; i >= 0; i--) if (gone.has(roads[i])) roads.splice(i, 1);
+  roads.push(...add);
+  return add.length;
 }
 
 /**
