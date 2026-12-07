@@ -252,9 +252,7 @@ fGx *= fSoft; fGy *= fSoft;
 vec4 fArm = ${pick('Arm', 'roughnessMap')};
 ${C.map_fragment.replace('texture2D( map, vMapUv )', pick('Map', 'map'))}
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95, 0.92, 0.85), kLamp);`)
-      .replace('#include <normal_fragment_maps>', `vec2 nG = onFace ? max(abs(fGx), abs(fGy)) * vec2(textureSize(uFaceNor, 0)) : max(abs(tGx), abs(tGy)) * vec2(textureSize(normalMap, 0));
-float nFade = clamp((6.0 - max(nG.x, nG.y)) / 4.0, 0.0, 1.0); // the ribs' and joints' relief fades out where a pixel covers 2 to 6 texels (no shimmer far off)
-${C.normal_fragment_maps.replace('texture2D( normalMap, vNormalMapUv )', pick('Nor', 'normalMap')).replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * nFade;')}`)
+      .replace('#include <normal_fragment_maps>', C.normal_fragment_maps.replace('texture2D( normalMap, vNormalMapUv )', pick('Nor', 'normalMap')))
       .replace('#include <roughnessmap_fragment>', C.roughnessmap_fragment.replace('texture2D( roughnessMap, vRoughnessMapUv )', 'fArm'))
       .replace('#include <metalnessmap_fragment>', C.metalnessmap_fragment.replace('texture2D( metalnessMap, vMetalnessMapUv )', 'fArm'))
       .replace('#include <aomap_fragment>', C.aomap_fragment.replace('texture2D( aoMap, vAoMapUv )', 'fArm'))
