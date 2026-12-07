@@ -7,7 +7,9 @@
 // planCut(net): the freeway's profile (a height per 5 m sample of every lowered way). cutSurface(net, plan): the
 // ground opened over it, as a CutSurface (Terrain.js) the ground surface answers heights from: one floor from wall to
 // wall under the carriageways and between them where they run closer than CUT.gap, as a lattice, and the outline.
-// cutMeshes(net, cut): the paved floor (road buffer), retaining walls and the parapet on their tops (concrete), the wall colliders,
+// cutMeshes(net, cut): the paved floor (road buffer), retaining walls and the parapet on their tops (concrete), the wall
+// colliders (behind the face, within 0.15 m of it: lineBoxes), a street deck's slab and barriers at ground height and the
+// colliders behind every street deck's barriers over the cutting,
 // and groundTiles() the open ground around it (MapWorld's flat ground mesh with the hole). With `net.cut === 'kit'` the
 // walls and parapet are left to WallKit.js (placed from wallRuns()) and the concrete's downward faces over the cutting
 // (deck undersides) go to `net.cutConcrete` for it to draw in the kit's plain concrete. deckAt(): a deck over a point.
@@ -25,6 +27,8 @@ const STEP = 5;      // profile samples (m)
 const LOW = 0.02;    // a way is lowered where it runs this far below the ground
 const TILE = 100;    // the floor lattice's box is a whole number of these (m)
 const PIECE = 8;     // floor cells and wall pieces (m): the floor follows its lattice closely enough at this spacing
+const STRAIGHT = 1;  // the outline's walls straightened to within this of the 1 m raster (m; its saw-tooth is 0.7)
+const JOG = 1.5;     // a step in the outline joined into one line when that moves the wall out no more than this (m)
 
 function subdiv(pts) {
   const out = [pts[0]], s = [0];
@@ -178,17 +182,55 @@ function distance(src, nx, nz) {
   return d;
 }
 
-/** Douglas-Peucker on an open polyline (keeps both ends). */
-function simplify(P, tol) {
-  const keep = new Uint8Array(P.length); keep[0] = keep[P.length - 1] = 1;
-  const st = [[0, P.length - 1]];
+/**
+ * A closed raster outline (the floor on each edge's right) as straight walls: Douglas-Peucker to tol; a short step
+ * between two lines running on nearly parallel (the outline widening by a metre or two) joined into one line; each
+ * line moved out to the outermost raster point it covers (the cutting never narrows: a wall stands no nearer a paving
+ * than the raster put it), near-parallel neighbours as far as each other, then in from any point that is not
+ * free(x, z) (a street beside it stays off it); the lines meeting where they cross.
+ */
+function straighten(P, tol, free) {
+  const n = P.length, Q = P.concat([P[0]]);
+  let far = 0, fd = 0; for (let i = 1; i < n; i++) { const d = Math.hypot(P[i][0] - P[0][0], P[i][1] - P[0][1]); if (d > fd) { fd = d; far = i; } }
+  const keep = new Uint8Array(n + 1), st = [[0, far], [far, n]];
+  keep[0] = keep[far] = 1;
   while (st.length) {
     const [a, b] = st.pop(); let m = -1, md = tol;
-    const ax = P[a][0], az = P[a][1], dx = P[b][0] - ax, dz = P[b][1] - az, L = Math.hypot(dx, dz) || 1;
-    for (let i = a + 1; i < b; i++) { const d = Math.abs((P[i][0] - ax) * dz - (P[i][1] - az) * dx) / L; if (d > md) { md = d; m = i; } }
+    const ax = Q[a][0], az = Q[a][1], dx = Q[b][0] - ax, dz = Q[b][1] - az, L = Math.hypot(dx, dz) || 1;
+    for (let i = a + 1; i < b; i++) { const d = Math.abs((Q[i][0] - ax) * dz - (Q[i][1] - az) * dx) / L; if (d > md) { md = d; m = i; } }
     if (m >= 0) { keep[m] = 1; st.push([a, m], [m, b]); }
   }
-  return P.filter((_, i) => keep[i]);
+  let K = [...keep.keys()].filter((i) => keep[i] && i < n);
+  const dir = (i, j) => { const L = Math.hypot(P[j][0] - P[i][0], P[j][1] - P[i][1]) || 1; return [(P[j][0] - P[i][0]) / L, (P[j][1] - P[i][1]) / L, L]; };
+  const out = (i, j) => { // how far the raster runs outside the chord i -> j
+    const [dx, dz] = dir(i, j); let off = 0;
+    for (let k = i; ; k = (k + 1) % n) { off = Math.max(off, (P[k][1] - P[i][1]) * dx - (P[k][0] - P[i][0]) * dz); if (k === j) break; }
+    return off;
+  };
+  for (let again = true; again;) {
+    again = false;
+    for (let j = 0, m = K.length; j < m && m > 4; j++) {
+      const a = K[(j + m - 1) % m], b = K[j], c = K[(j + 1) % m], e = K[(j + 2) % m], p = dir(a, b), q = dir(c, e);
+      if (dir(b, c)[2] < 4 && p[0] * q[0] + p[1] * q[1] > 0.9 && out(a, e) <= JOG) { K = K.filter((k) => k !== b && k !== c); again = true; break; }
+    }
+  }
+  const lines = K.map((i, j) => { const k = K[(j + 1) % K.length], [dx, dz] = dir(i, k); return { a: P[i], b: P[k], d: [dx, dz], o: [-dz, dx], off: out(i, k) }; });
+  const par = (p, q) => Math.abs(p.d[0] * q.d[1] - p.d[1] * q.d[0]) < 0.2;
+  for (let again = true; again;) {
+    again = false;
+    lines.forEach((q, j) => { const p = lines[(j + lines.length - 1) % lines.length]; if (par(p, q) && Math.abs(p.off - q.off) > 1e-6) { p.off = q.off = Math.max(p.off, q.off); again = true; } });
+  }
+  for (const q of lines) { // never over a street, sidewalk or building beside the cutting (moved in instead, up to JOG)
+    const L = Math.hypot(q.b[0] - q.a[0], q.b[1] - q.a[1]), clear = (t) => { for (let s = 0; s <= L; s += 1) if (!free(q.a[0] + q.d[0] * s + q.o[0] * t, q.a[1] + q.d[1] * s + q.o[1] * t)) return false; return true; };
+    while (q.off > -JOG && !clear(q.off)) q.off -= 0.25;
+  }
+  for (const q of lines) { q.a = [q.a[0] + q.o[0] * q.off, q.a[1] + q.o[1] * q.off]; q.b = [q.b[0] + q.o[0] * q.off, q.b[1] + q.o[1] * q.off]; }
+  return lines.map((q, j) => {
+    const p = lines[(j + lines.length - 1) % lines.length], cr = p.d[0] * q.d[1] - p.d[1] * q.d[0], mid = [(p.b[0] + q.a[0]) / 2, (p.b[1] + q.a[1]) / 2];
+    if (Math.abs(cr) < 0.1) return mid;
+    const t = ((q.a[0] - p.a[0]) * q.d[1] - (q.a[1] - p.a[1]) * q.d[0]) / cr, X = [p.a[0] + p.d[0] * t, p.a[1] + p.d[1] * t];
+    return Math.hypot(X[0] - p.b[0], X[1] - p.b[1]) < 4 ? X : mid;
+  });
 }
 
 /**
@@ -303,10 +345,7 @@ export function cutSurface(net, plan) {
         loop.push(cur);
       }
       if (loop.length < 4) continue;
-      const P = loop.map((v) => { const [i, k] = xy(v); return [x0 + i, z0 + k]; });
-      // split at the two farthest points so the closed ring simplifies like two open lines
-      let far = 0, fd = 0; for (let i = 1; i < P.length; i++) { const d = Math.hypot(P[i][0] - P[0][0], P[i][1] - P[0][1]); if (d > fd) { fd = d; far = i; } }
-      const ring = simplify(P.slice(0, far + 1), 0.8).concat(simplify(P.slice(far).concat([P[0]]), 0.8).slice(1, -1));
+      const ring = straighten(loop.map((v) => { const [i, k] = xy(v); return [x0 + i, z0 + k]; }), STRAIGHT, (x, z) => at(Math.floor(x - x0), Math.floor(z - z0)) || !(R && R.get(x, z) & block));
       if (ring.length >= 3) rings.push(ring);
     }
   }
@@ -453,6 +492,29 @@ export function cutMeshes(net, cut, top) {
   }, PIECE);
   const [pw, ph] = CUT.parapet;
   const decked = (x, z) => deckAt(net, top, x, z);
+  // a street's deck over the cutting: a collider behind each barrier; one at its ground height has no structure from
+  // deckStructure (it builds a slab only 0.25 m over the ground it was solved on, before the cut): its slab, underside
+  // and barriers here (BRIDGE.barrier, outside the paved width)
+  const d = BRIDGE.depth.other, [bw, bh] = BRIDGE.barrier, deckC = [0.62, 0.61, 0.58], underC = [0.42, 0.41, 0.4], railC = [0.75, 0.74, 0.7];
+  for (const R of net.roads) {
+    if (!R.bridge || isFreeway(R.src) || !R.hs || !R.hg) continue;
+    const P = R.dpts || R.pts, hw = R.st.hw, ow = hw + bw;
+    const side = (i, w) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / l * w, (b[0] - a[0]) / l * w]; };
+    for (let i = 0; i + 1 < P.length; i++) {
+      const mx = (P[i][0] + P[i + 1][0]) / 2, mz = (P[i][1] + P[i + 1][1]) / 2, y0 = R.hs[i], y1 = R.hs[i + 1];
+      if (!cut.inside(mx, mz) || Math.min(y0, y1) - cut.floorAt(mx, mz) < 2) continue;
+      const flat = y0 - R.hg[i] < 0.25 && y1 - R.hg[i + 1] < 0.25, at = (k, w, sg) => { const [x, z] = side(k, w); return [P[k][0] + sg * x, P[k][1] + sg * z]; };
+      if (flat) S.quadP(...[[at(i, ow, 1), y0], [at(i + 1, ow, 1), y1], [at(i + 1, ow, -1), y1], [at(i, ow, -1), y0]].map(([[x, z], y]) => [x, y - d, z]), [0, -1, 0], underC);
+      for (const sg of [1, -1]) {
+        const [nx, nz] = side(i, sg), o0 = at(i, ow, sg), o1 = at(i + 1, ow, sg), n0 = at(i, hw, sg), n1 = at(i + 1, hw, sg);
+        lineBoxes(n0, n1, [-nx, -nz], (x, z, t) => [y0 + (y1 - y0) * t - d, y0 + (y1 - y0) * t + bh], boxes);
+        if (!flat) continue;
+        S.quadP([o0[0], y0 - d, o0[1]], [o1[0], y1 - d, o1[1]], [o1[0], y1 + bh, o1[1]], [o0[0], y0 + bh, o0[1]], [nx, 0, nz], deckC);
+        S.quadP([n0[0], y0 + 0.02, n0[1]], [n1[0], y1 + 0.02, n1[1]], [n1[0], y1 + bh, n1[1]], [n0[0], y0 + bh, n0[1]], [-nx, 0, -nz], railC);
+        S.quadP([n0[0], y0 + bh, n0[1]], [n1[0], y1 + bh, n1[1]], [o1[0], y1 + bh, o1[1]], [o0[0], y0 + bh, o0[1]], [0, 1, 0], railC);
+      }
+    }
+  }
   // the walls, run by run: face (into the cutting) up through the parapet; under a street's deck the wall stops at the
   // street, with no parapet across the street. A wall kit (net.cut 'kit', WallKit.js) draws them instead, and the other
   // concrete over the cutting (decks' faces and undersides, piers) moves to net.cutConcrete for it to draw in its own
@@ -478,21 +540,32 @@ export function cutMeshes(net, cut, top) {
       S.quadP([px + ox, tp, pz + oz], [qx + ox, tq, qz + oz], [qx + ox, tq + ph, qz + oz], [px + ox, tp + ph, pz + oz], [-nx, 0, -nz], wallC);
     }
   }
+  // colliders where the wall stands higher than a kerb: behind its face, up through the parapet (under a street's deck
+  // up to the deck)
   for (const ring of cut.data.rings) for (let i = 0; i < ring.length; i++) {
-    const a = ring[i], b = ring[(i + 1) % ring.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    if (L < 1e-6) continue;
-    const tx = (b[0] - a[0]) / L, tz = (b[1] - a[1]) / L, [nx, nz] = inward(cut, a, b);
-    // colliders every metre where the wall stands higher than a kerb: in the wall's line, up through the parapet
-    const m = Math.max(1, Math.round(L));
-    for (let k = 0; k < m; k++) {
-      const x = a[0] + (b[0] - a[0]) * (k + 0.5) / m - nx * 0.1, z = a[1] + (b[1] - a[1]) * (k + 0.5) / m - nz * 0.1;
+    const a = ring[i], b = ring[(i + 1) % ring.length];
+    lineBoxes(a, b, inward(cut, a, b), (x, z) => {
       const f = cut.floorAt(x, z), t = top(x, z);
-      if (t - f < 0.4) continue;
-      const e = 0.5 * L / m, d = decked(x, z);
-      boxes.push([x - Math.abs(tx) * e - 0.25, f - 0.5, x + Math.abs(tx) * e + 0.25, d ? t - CUT.depth + BRIDGE.clear.road : t + (t - f > 1 ? ph : 0.3), z - Math.abs(tz) * e - 0.25, z + Math.abs(tz) * e + 0.25]);
-    }
+      return t - f < 0.4 ? null : [f - 0.5, decked(x, z) ? t - CUT.depth + BRIDGE.clear.road : t + (t - f > 1 ? ph : 0.3)];
+    }, boxes);
   }
   return boxes;
+}
+
+/**
+ * Collider boxes (axis-aligned, [minX, minY, maxX, maxY, minZ, maxZ]) behind a wall's face a -> b, n its unit normal
+ * toward the road: short enough on a slant that none stands more than 0.15 m in front of the face, 0.4 m deep or more.
+ * y(x, z, t) -> [y0, y1] at a point of the face (t along it), or null for none there.
+ */
+export function lineBoxes(a, b, [nx, nz], y, out) {
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  if (L < 1e-6) return;
+  const dx = Math.abs(b[0] - a[0]) / L, dz = Math.abs(b[1] - a[1]) / L, P = 0.2, C = 0.3, q = dx * dz; // P: half the depth, C: its centre behind the face
+  const m = Math.ceil(L / Math.min(2, q > 1e-3 ? (C + 0.15 - P * (dx + dz)) / q : 2)), e = L / m / 2;
+  for (let k = 0; k < m; k++) {
+    const t = (k + 0.5) / m, x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t, h = y(x, z, t);
+    if (h) out.push([x - nx * C - dx * e - P, h[0], x - nx * C + dx * e + P, h[1], z - nz * C - dz * e - P, z - nz * C + dz * e + P]);
+  }
 }
 
 /**

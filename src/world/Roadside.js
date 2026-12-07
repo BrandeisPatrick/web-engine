@@ -404,17 +404,20 @@ export function planRoadside(net, { meta, raster = null, raised = null, freeway 
     return true;
   }
 
-  // ---- guardrail along the right edge of every ground-level carriageway and ramp
+  // ---- guardrail along the right edge of every ground-level carriageway and ramp (a one-lane ramp's further out: a car
+  // drifts wide on it), not along the strip where a ramp splits from or joins another freeway's paving
   const rail = new Map();
+  /** Another freeway carriageway's paving within RS.rail.gore of (x, z). */
+  const gore = (ch, x, z) => { let hit = false; net.segHash.forEachNear(x, z, RS.rail.gore, (sg) => { const o = of.get(sg.road); if (!hit && o && o.ch !== ch && paved(sg.road, x, z) > -RS.rail.gore) hit = true; }); return hit; };
   for (const ch of chains) {
-    const ok = new Uint8Array(ch.n);
+    const ok = new Uint8Array(ch.n), face = ch.link ? RS.rail.ramp : RS.rail.face;
     for (let i = 0; i < ch.n; i++) {
       if (isDeck(ch, Math.max(0, i - 3)) || isDeck(ch, i) || isDeck(ch, Math.min(ch.n - 1, i + 3)) || ch.openR[i] || ch.junc[i] || tight(ch, i, ch.eR[i] + 1)) continue;
-      const [x, z] = at(ch, i, ch.eR[i] + RS.rail.face + 0.5);
-      ok[i] = blocked(ch, x, z, 0.5) || lowDeck(x, z, 1, 1.5) || (walls && walls.barrierAt(x, z, 2.5)) ? 0 : 1; // (a metre clear of another road's deck; a wall's barrier is the rail)
+      const [x, z] = at(ch, i, ch.eR[i] + face + 0.5);
+      ok[i] = blocked(ch, x, z, 0.5) || lowDeck(x, z, 1, 1.5) || (walls && walls.barrierAt(x, z, 2.5)) || gore(ch, x, z) ? 0 : 1; // (a metre clear of another road's deck; a wall's barrier is the rail)
     }
     for (const [i0, i1] of runs(ch.n, (i) => ok[i], RS.rail.minRun)) {
-      counts.railM += lay(ch, i0, i1, (i) => ch.eR[i] + RS.rail.face + 0.464, 'guardrail', [{ p: 'guardrail-terminal' }], [], 6, 0.28, -0.19);
+      counts.railM += lay(ch, i0, i1, (i) => ch.eR[i] + face + 0.464, 'guardrail', [{ p: 'guardrail-terminal' }], [], 6, 0.28, -0.19);
     }
     rail.set(ch, ok);
   }

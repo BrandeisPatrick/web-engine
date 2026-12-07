@@ -32,7 +32,7 @@ check('every sign has a face plate', ['sign-rect', 'sign-diamond', 'sign-gore', 
 
 const log = console.log;
 for (const k of ['info', 'warn']) console[k] = () => {};
-const MIN = { atlanta: { gantries: 4, railM: 8000, barrierM: 1000, lights: 120, barrels: 30 }, chicago: { gantries: 2, railM: 3000, barrierM: 1000, lights: 60, barrels: 10 } };
+const MIN = { atlanta: { gantries: 4, railM: 7500, barrierM: 1000, lights: 120, barrels: 30 }, chicago: { gantries: 2, railM: 3000, barrierM: 1000, lights: 60, barrels: 10 } };
 for (const city of ['atlanta', 'chicago', 'miami']) {
   const map = JSON.parse(fs.readFileSync(new URL(`../samples/public/${city}/map/city.json`, import.meta.url), 'utf8'));
   console.log = () => {};

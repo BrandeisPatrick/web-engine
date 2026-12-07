@@ -161,8 +161,11 @@ A bridge is a road that passes over something. That is the whole definition, and
    - The floor is one paved slab from wall to wall: both carriageways, their shoulders and the median barrier
      between them, and the ramps (carriageways closer than 40 m share one cutting). No ground, lawn or plaza is
      draped inside the walls, which stand 1.5 m past a carriageway's paving and 3 m past a ramp's (a
-     shoulder a car may drift onto). Retaining walls have colliders, and a barrier stands on top where the drop is over
-     1 m and no deck crosses.
+     shoulder a car may drift onto). A wall runs straight: the outline's 1 m raster is straightened to within 1 m,
+     a step of up to 1.5 m in it taken out, the wall moved out to the farthest point it covers but never over a street,
+     sidewalk or building beside the cutting (there it moves in, at most 1.5 m). Retaining walls have colliders, their
+     front within 0.15 m of the face (a foot barrier's at its lower half), and a barrier stands on top where the drop
+     is over 1 m and no deck crosses. Every street deck over the cutting has a collider behind each barrier.
    - Where a lowered road meets one that is not lowered, the floor slopes between their heights; a road never ends
      in a wall face. Under a main carriageway at full depth the floor is its own height out to one floor cell past its
      paved edge (the step to a ramp beside it falls outside its lanes); a ramp's piece already back at
@@ -252,9 +255,12 @@ What stands on and beside a freeway, placed by `src/world/Roadside.js` from the 
    a run (halfway across the narrowest gap within 6 m, so it never reaches into either carriageway); no run shorter
    than 24 m, none across a junction or a ramp's gap.
 4. **Guardrail.** Along the right (outer) edge of every ground-level carriageway and ramp, its traffic face 0.5 m
-   beyond the paved edge, a terminal at the start of each run facing the oncoming traffic. Gaps: at merges and exits
-   (the gore and the ramp's opening), 8 m beyond a junction's radius, where another road or a building is in the
-   way, and where a road's line kinks so sharply that a line beside it would fold. No run shorter than 30 m.
+   beyond the paved edge (a one-lane ramp's 1.2 m: a car drifts wide on it), a terminal at the start of each run
+   facing the oncoming traffic. Gaps: at merges and exits (the gore and the ramp's opening), wherever another
+   freeway carriageway's paving lies within 6 m of the rail (the strip where a ramp runs beside the main line before
+   it joins or after it leaves is painted, not railed, so a rail starts only once the two have drawn apart), 8 m
+   beyond a junction's radius, where another road or a building is in the way, and where a road's line kinks so
+   sharply that a line beside it would fold. No run shorter than 30 m.
 5. **Sign gantry.** 200 m before each exit's gore, spanning the carriageway: a tower each side 1.6 m beyond the
    paved edge (on a deck: at the deck's edges, at deck height) and a truss of whole 3 m modules. Where the median
    has no room for a tower, a cantilever from the right edge instead. No gantry or cantilever where a building
