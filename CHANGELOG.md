@@ -1,6 +1,21 @@
 # Changelog
 
 ## Unreleased
+- Buildings read as buildings from the driver's seat (Buildings.js `style.massing`, opt-in; the city kit turns it on
+  for the desktop tier of all four cities, phones keep the old geometry). Measured first: the near detail already
+  follows the car (every Atlanta building within 150 m of the Connector, Peachtree Street or the Old Fourth Ward is in
+  a detail cell showing its near level), so what read as boxes was the massing, the tops and the light: one prism per
+  footprint with a 0.7-1.6 m parapet whose window texture ran through it and an 8 cm coping, no ground floor on a
+  building without shops, every floor of a glass tower alike, every shaded face lit the same, and the opaque band at
+  the top of a glass tower never built (its line sat inside the `!curtain` branch). Now, in the merged base chunks (no
+  new draw call): a glass tower 30 m and up ends in a louvred crown band (its top floor and the parapet), from 60 m a
+  crown screen 3-9 m high that hides the plant, its plant room is louvred too, and it stands on a recessed lobby
+  (glass 1.8 m in, stone columns at the face, a soffit); towers get corner piers; parapets are a plain attic band
+  under a coping that grows with them (to 0.4 m out and 0.6 m deep); every other building gets a stone base course
+  and, without shop fronts, glass doors under a canopy on its longest street wall. In the shader
+  (`createFacadeMaterials(tex, pbr, { massing })`, uniform `uMass`): a louvred mechanical floor every 12-24 floors up
+  a glass tower (band-limited, its mean at a distance), and the street-canyon light: the lowest 16 m of every wall
+  get less sky light and a warm bounce from the street.
 - Roads under something are on the map, and through roads keep their lanes. The bake dropped every way tagged
   `covered`, `tunnel` or below ground, so Atlanta's Downtown Connector stopped under each street deck and under the
   Civic Center station (bridge piers stood in the holes), and streets stopped under railways and buildings in every

@@ -17,6 +17,18 @@
 //   detail cells (4x4 THREE.LOD over the detailed district): near level = walls with REAL openings (piers and
 //                spandrels as geometry) + instanced window units (0.12-0.3 m deep reveals, glass pane, sill,
 //                lintel) + fire escapes and balconies; far level = the flat shell with texture windows.
+//   massing      (style.massing: true, opt-in; the city kit's desktop tier) in the base chunks, what makes a box read as
+//                a building from a car: a glass tower 30 m and up ends in a louvred crown band (its top floor and the
+//                parapet; from 60 m a 3-9 m crown screen over the roof that hides the plant), its plant room is
+//                louvred and it stands on a recessed lobby (glass 1.8 m in, stone columns, a soffit); towers get corner
+//                piers; a parapet is a plain attic band under a coping that grows with it; other buildings get a stone
+//                base course and, without shop fronts, glass doors under a canopy. Its shader half
+//                (createFacadeMaterials massing, MapWorld passes it): a louvred mechanical floor every 12-24 floors up
+//                a glass tower, and the street-canyon light (the lowest 16 m of a wall get less sky and a warm bounce).
+// The near detail follows the camera: the detail cells cover the whole region (MapWorld: the map's bounds), and a
+// streamed cell's near level is built ahead of its LOD switch, so every building near the car shows real openings on
+// its lowest detailFloors floors (measured in Atlanta: 60-100 % of the buildings within 150 m, the rest glass towers,
+// pitched roofs or walls off the street).
 // Terrain: every footprint stands at the ground height of its LOWEST outline point; walls continue 1 m below.
 // style.storeDressing: false (opt-in) leaves the shop-front signs / awnings to the game.
 // buildingStyle(b, h, area, rnd, ctx, style) (additive, read-only): the style add() picks for a building with the same
@@ -42,7 +54,6 @@ uniform float uLitFrac;
 uniform float uWinGain;
 uniform float uTime;
 uniform float uClock;
-uniform vec2 uMass; // massing (createFacadeMaterials massing): x mechanical floors up glass towers, y street-canyon light
 #ifdef FACADE_DETAIL
 uniform vec4 uFd;  // facade detail (enableFacadeDetail): x dim rooms, y room spill, z pane variation, w curtain-wall shades
 uniform vec4 uFd2; // x spandrel / mullion weathering
@@ -152,8 +163,10 @@ vec3 fEmis = vec3(0.0);
 float fGlass = 0.0;
 vec3 fSpec = vec3(0.04);
 float fEnv = 1.0;
+#ifdef FACADE_MASSING
 float fSky = 1.0;    // share of the sky's light that reaches this pixel (the street canyon)
 float fBounce = 0.0; // warm light bounced up from the street
+#endif
 float fDay = 1.0 - uNight;
 float fDayR = fDay; // how much of the room shows when it is not lit (FACADE_DETAIL: some spill at night)
 #ifdef FACADE_DETAIL
@@ -352,12 +365,13 @@ if (fMode == 0 || fMode == 2) {
     }
 #endif
   }
+#ifdef FACADE_MASSING
   { // louvred plant: the crown band and the plant room (vInfo.y = 1) and a mechanical floor every 12 to 24 floors (per
-    // tower; uMass.x) break the glass; the slats are their share of the pixel and a far tower shows the band's mean (no
-    // stripes that crawl under TAA's jitter)
+    // tower) break the glass; the slats are their share of the pixel and a far tower shows the band's mean (no stripes
+    // that crawl under TAA's jitter)
     float per = 12.0 + floor(fract(vInfo.z * 3.71) * 13.0);
     float fy = cell.y - 3.0 - floor(fract(vInfo.z * 9.13) * 5.0);
-    float mf = max(step(0.5, vInfo.y), mix(step(0.0, fy) * step(mod(fy, per), 0.5), 1.0 / per, farM) * uMass.x);
+    float mf = max(step(0.5, vInfo.y), mix(step(0.0, fy) * step(mod(fy, per), 0.5), 1.0 / per, farM));
     float lv = fPulse(fv * 9.0, 0.22, fwidth(fv * 9.0) + 1e-4); // (derivatives outside the branch)
     if (mf > 0.001) {
       fCol = mix(fCol, vec3(0.3, 0.31, 0.32) * (1.0 - 0.45 * lv * (1.0 - farM)), mf);
@@ -367,6 +381,7 @@ if (fMode == 0 || fMode == 2) {
       if (mf > 0.5) fGlass = 0.0;
     }
   }
+#endif
   if (frame > 0.01) {
     vec3 mc = variant > 2.5 ? vec3(0.75, 0.76, 0.77) : (fract(vInfo.z * 3.3) > 0.5 ? vec3(0.62, 0.64, 0.66) : vec3(0.16, 0.16, 0.17));
     fCol = mix(fCol, mc, frame);
@@ -476,11 +491,13 @@ if (vWall.z > 0.5) {
     fRough = mix(fRough, 0.95, 0.6 * gr);
   } else { fEmis *= 1.0 - 0.45 * ao; fEnv *= 1.0 - 0.3 * ao - 0.25 * gr; }
   fAO *= 1.0 - 0.45 * ao;
-  // the street canyon (uMass.y): the foot of a wall sees less of the sky (its neighbours across the street) and gets
-  // the warm light bounced off the street, fading over its lowest 16 m (a shaded face is no longer one flat grey)
+#ifdef FACADE_MASSING
+  // the street canyon: the foot of a wall sees less of the sky (its neighbours across the street) and gets the warm
+  // light bounced off the street, fading over its lowest 16 m (a shaded face is no longer one flat grey)
   float cn = smoothstep(0.0, 16.0, hs);
-  fSky = mix(1.0 - 0.45 * uMass.y, 1.0, cn);
-  fBounce = (1.0 - cn) * uMass.y;
+  fSky = mix(0.55, 1.0, cn);
+  fBounce = 1.0 - cn;
+#endif
 }
 diffuseColor.rgb *= fCol;
 `;
@@ -549,8 +566,9 @@ const DEPTH_DISCARD = /* glsl */`
 /**
  * Materials for all building surfaces. tex = window layers {albedo, data}; pbr = loadPbrTextures() result;
  * o.massing (opt-in, as BuildingBuilder's style.massing): a mechanical floor every 12 to 24 floors up a glass tower and
- * the street-canyon light (the lowest 16 m of a wall get less sky light and a warm bounce from the street); the
- * uniform uMass (x mechanical floors, y canyon light, 0..1) sets them later.
+ * the street-canyon light (the lowest 16 m of a wall get less sky light and a warm bounce from the street), and the
+ * louvred crown bands the massing geometry marks (aInfo.y = 1 on a curtain wall): the FACADE_MASSING define (a separate
+ * program; without it the shader is as before).
  * Returns { facade, windows, depth, winDepth } sharing one uniform set (facade.userData.uniforms).
  */
 export function createFacadeMaterials(tex, pbr, o = {}) {
@@ -563,10 +581,10 @@ export function createFacadeMaterials(tex, pbr, o = {}) {
     uNight: { value: 0 }, uLitFrac: { value: 0.35 }, uWinGain: { value: 1.3 },
     uTime: { value: 0 }, uClock: { value: 17.85 },
     uFd: { value: new THREE.Vector4(0, 0, 0, 0) }, uFd2: { value: new THREE.Vector4(0, 0, 0, 0) },
-    uMass: { value: new THREE.Vector2(o.massing ? 1 : 0, o.massing ? 1 : 0) },
   };
   const make = (inst) => {
     const m = new THREE.MeshPhysicalMaterial({ roughness: 1, metalness: 0, ior: 1.5, specularIntensity: 1, envMapIntensity: 1 });
+    if (o.massing) m.defines = { FACADE_MASSING: '' };
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, uniforms);
       sh.vertexShader = patchVertex(sh.vertexShader, inst);
@@ -591,8 +609,12 @@ export function createFacadeMaterials(tex, pbr, o = {}) {
 if (fGlass > 0.5) { material.specularColor = fSpec; material.specularF90 = 1.0; }`)
         .replace('#include <aomap_fragment>', `{
   float aoI = mix(1.0, fAO, 0.85);
-  reflectedLight.indirectDiffuse *= aoI * fSky * mix(vec3(1.0), vec3(1.12, 1.0, 0.84), fBounce);
-  reflectedLight.indirectSpecular *= aoI * fEnv * mix(1.0, fSky, 0.6);
+  reflectedLight.indirectDiffuse *= aoI;
+  reflectedLight.indirectSpecular *= aoI * fEnv;
+#ifdef FACADE_MASSING
+  reflectedLight.indirectDiffuse *= fSky * mix(vec3(1.0), vec3(1.12, 1.0, 0.84), fBounce);
+  reflectedLight.indirectSpecular *= mix(1.0, fSky, 0.6);
+#endif
   reflectedLight.directDiffuse *= mix(1.0, fAO, 0.35);
 }`);
     };
@@ -870,6 +892,8 @@ const tb = (rgb, v = 1) => tintBytes(sRGB(rgb[0] * v, rgb[1] * v, rgb[2] * v));
  *                         sheds, parking, industrial)
  *   storeDressing         (opt-in, absent = true) false: no shop-front sign boards / awnings / blade signs (the random
  *                         draws stay, so everything else is built exactly as before); for games that dress them
+ *   massing               (opt-in, absent = false) true: crowns, lobbies, corner piers, attic parapets, base courses and
+ *                         entrances (see the header; BuildingBuilder.massing); pass createFacadeMaterials massing too
  */
 export const DEFAULT_BUILDING_STYLE = {
   oldProb: () => 0.4,

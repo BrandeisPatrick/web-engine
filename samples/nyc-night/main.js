@@ -68,7 +68,9 @@ startCity({
     },
     spawn: { road: /^7th Avenue$/ },
     // Midtown: shop fronts on nearly every street-facing ground floor (Buildings.js storeProb, opt-in; shop fronts: groundfloors.js)
-    buildings: { style: { oldProb: () => 0.42, victorianProb: () => 0.01, storeProb: { prewar: 1, other: 0.95, curtain: 0.92, anyType: true }, storeDressing: false } },
+    // massing off: crowns.js, rooftops.js and groundfloors.js dress the towers, and at 3440x1440 the engine's massing
+    // (+0.2 ms a pose) pushed the night walk from 60 to 30 frames a second
+    buildings: { style: { oldProb: () => 0.42, victorianProb: () => 0.01, storeProb: { prewar: 1, other: 0.95, curtain: 0.92, anyType: true }, storeDressing: false, massing: false } },
     pbrSize: S.nyc.pbrSize,
   }),
   // cabs; a walking game's fleet: kept within ~300 m of the camera (denser streets, same fleet)
