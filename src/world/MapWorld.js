@@ -296,6 +296,7 @@ export class MapWorld {
       else if (this.net.cutDecks) deckCasters(this.net.solid, this.net.cutDecks); // the kit's decks cast their shadow from hidden concrete
     }
     this._buildFlatAreas();
+    this.net.trimUnder(); // one surface on each spot of road: what lies under a higher road surface is cut away
     for (const m of this.net.meshes(this.mat.road, this.mat.concrete, this.mat.rail)) this.group.add(m);
     for (const b of this.net.piers) this.colliders.add(b[0], b[1], b[2], b[3], b[4], b[5], 5);
     for (const b of this.net.walls) this.colliders.add(b[0], b[1], b[2], b[3], b[4], b[5], 5);
@@ -727,7 +728,9 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
     const rbSink = open({ vert: (x, y, z, n) => RB.v(x, y, z, 0, 0, 1, 0, 0, 0, 0, -1e5, 0, 1e5, 0, [n[0], n[1], n[2]]), tri: (a, b, e) => RB.idx.push(a, b, e) });
     for (const pl of d.parking) {
       const r = sanitizeRing(pl && pl.p); if (!r) continue;
+      const t0 = RB.idx.length / 3;
       drapePolygon(GS, r, (pl.hl || []).map((h) => sanitizeRing(h)).filter(Boolean), 0.045, rbSink);
+      this.net.tiers.push({ tier: 0, t0, t1: RB.idx.length / 3 }); // cut away under the roads and an earlier lot (trimUnder)
     }
     // seawalls go with the concrete structures
     const S = this.net.solid, W = this._seawall;
