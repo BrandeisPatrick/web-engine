@@ -17,6 +17,21 @@
   (`createFacadeMaterials(tex, pbr, { massing })`, the `FACADE_MASSING` define): a louvred mechanical floor every 12-24 floors up
   a glass tower (band-limited, its mean at a distance), and the street-canyon light: the lowest 16 m of every wall
   get less sky light and a warm bounce from the street.
+- Buildings, second pass (same `style.massing`): depth on every floor near the car, as geometry. A building's facade
+  type (`facadeType`) picks its relief: glass with full-height fins, glass with sunshades at each floor line, ribbon
+  windows between spandrel bands, a concrete egg-crate grid, precast piers and ledges, brick piers, a residential
+  tower's balconies on every floor, floor bands, steel columns; one box per bay or floor line, 0.3-1.5 m deep, in a
+  relief mesh per detail cell (`RelBuf`, the `FACADE_RELIEF` define) that folds each box into its wall in the vertex
+  shader before it is thinner than a pixel and a half. Buildings named parking, deck or garage are open decks near the
+  car (slab bands at each floor, a dark inside, parked cars). Houses get a gable or hip roof, a chimney, a
+  foundation course and a porch (deck, steps, posts, roof, door). Roofs over 12 m carry a louvred plant screen, a stair
+  bulkhead and cooling towers, each placed by name (`rooftopPiece`, `opts.roofKit`) so a Blender kit can replace it.
+  Light and age: the 16 m canyon darkening is replaced by sky occlusion baked per wall end from the neighbours'
+  heights and distances (`BuildingHeights`, a 2 m raster of every top; no per-frame cost), and rain streaks run under
+  sills and ledges. Entrances now also go on shop buildings of three floors and up; a tower 30 m and up gets a base
+  band. Room found first: a wall hidden by a neighbour as tall (a party wall) is not built, and the shop fronts' signs
+  and awnings and the base course moved to the near level; Atlanta's merged base is 418k triangles over the whole
+  map, against 455k without massing. Chicago now turns on `enableFacadeDetail` (with its weathering) as Atlanta does.
 - Roads under something are on the map, and through roads keep their lanes. The bake dropped every way tagged
   `covered`, `tunnel` or below ground, so Atlanta's Downtown Connector stopped under each street deck and under the
   Civic Center station (bridge piers stood in the holes), and streets stopped under railways and buildings in every

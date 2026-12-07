@@ -7,6 +7,7 @@
 // Wabash, which runs north to its bridge over the river (about 25 s).
 import { DEFAULT_LOOKS } from '@vibe/engine/render';
 import { DEFAULT_GRADE } from '@vibe/engine';
+import { enableFacadeDetail } from '@vibe/engine/world';
 import { buildEl } from './el.js';
 
 export const MAP_URL = `${import.meta.env.BASE_URL}chicago/map/city.json`;
@@ -71,6 +72,8 @@ export async function dressChicago(game) {
   // the road's albedo: with no photo sets the asphalt is the kit's procedural canvas alone (about 0.03, a tyre's), made
   // as a patch layer under a photo set; x3 gives a dry street's mid grey (about 0.09). Lane paint is mixed in after, unchanged
   if (world.mat && world.mat.road) world.mat.road.color.setRGB(3.15, 3, 2.8); // a touch warm: dry asphalt, not the sky's blue
+  // facades on the desktop tier: panes that differ, roller shades, weathered spandrels and mullions (as Atlanta's)
+  if (desk && world.mat.facadeSet) enableFacadeDetail(world.mat.facadeSet, { dimRooms: 0.2, shades: 0.35 });
   // the traffic's paint picks up the clear sky
   if (world.traffic && world.traffic.material) world.traffic.material.envMapIntensity = 1.4;
   return { el, info: () => (el ? `L ${el.stats.bents} bents` : 'no L') };

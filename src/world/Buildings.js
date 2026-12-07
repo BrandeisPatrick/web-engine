@@ -24,7 +24,22 @@
 //                piers; a parapet is a plain attic band under a coping that grows with it; other buildings get a stone
 //                base course and, without shop fronts, glass doors under a canopy. Its shader half
 //                (createFacadeMaterials massing, MapWorld passes it): a louvred mechanical floor every 12-24 floors up
-//                a glass tower, and the street-canyon light (the lowest 16 m of a wall get less sky and a warm bounce).
+//                a glass tower, sky occlusion and rain streaks (below). Roofs over 12 m carry plant that breaks the
+//                skyline: a louvred screen (3-7 m), a stair bulkhead, cooling towers, each placed by name through
+//                rooftopPiece so a roof kit (opts.roofKit: { screen, bulkhead, 'cooling-tower' }) can replace it.
+//                Houses (victorian or a house tag) get a gable or hip roof, a chimney and a foundation course.
+//   relief       (style.massing, near level only: its own mesh per detail cell, RelBuf, the FACADE_RELIEF define)
+//                depth on every floor by facade type (facadeType: glass with fins, glass with sunshades, ribbon
+//                windows between spandrel bands, an egg-crate grid, precast piers and ledges, brick piers, residential
+//                balconies, floor bands, steel columns); house porches; one box per bay or floor line. Each box folds
+//                into its wall in the vertex shader from 714 x its smallest size away (about a pixel and a half), so
+//                a fin or a ledge never gets thin enough to flicker. Buildings named parking / deck / garage are open
+//                decks near the car (slab bands, a dark inside, parked cars); the far level keeps the shell.
+//   heights      (BuildingHeights, MapWorld builds it when style.massing is on) every building top on a 2 m raster:
+//                a wall hidden by a neighbour as tall (a party wall) is not built, a wall a lower neighbour covers
+//                starts at its top, and every wall end gets its sky occlusion baked (the nearest neighbour's height
+//                over the street and its distance, the aSk attribute): no per-frame cost, darker deep in a canyon
+//                and at the foot of a tall neighbour, lighter on an open corner.
 // The near detail follows the camera: the detail cells cover the whole region (MapWorld: the map's bounds), and a
 // streamed cell's near level is built ahead of its LOD switch, so every building near the car shows real openings on
 // its lowest detailFloors floors (measured in Atlanta: 60-100 % of the buildings within 150 m, the rest glass towers,
@@ -36,6 +51,7 @@
 import * as THREE from 'three';
 import { FACADE, WIN_RECTS, PBR, PBR_SETS } from './FacadeTextures.js';
 import { signedArea, sanitizeRing, pointInPoly, ringBounds, centroid, clamp, hashStr, mulberry32 } from './geom.js';
+import { Raster } from '../physics/spatial.js';
 import { GBUFFER_CHUNK_TAILS } from '../render/GBuffer.js'; // G-buffer captures for the chunks this material replaces
 
 export const MODE = { WALL: 0, WALLONLY: 1, PANE: 2, PLAIN: 3, GRATE: 4, SIGN: 5, CLOCK: 6, CURTAIN: 7, LED: 8 };
@@ -64,6 +80,9 @@ varying vec4 vInfo;
 varying vec3 vTint;
 varying vec3 vWPos;
 varying vec3 vWall; // street height, overhang (AO) height, 1 = wall vertex
+#ifdef FACADE_MASSING
+varying vec2 vSk;   // the sky occlusion (BuildingBuilder.skyAt): the neighbours' height over the street (0.5 m), their distance (m)
+#endif
 float fHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 // Band limits (what a mip-mapped texture gives for free): a term that changes within a pixel's footprint is filtered
 // to it, keeping its mean, so a far facade shows the near one's average instead of sparkling under TAA's jitter.
@@ -492,24 +511,47 @@ if (vWall.z > 0.5) {
   } else { fEmis *= 1.0 - 0.45 * ao; fEnv *= 1.0 - 0.3 * ao - 0.25 * gr; }
   fAO *= 1.0 - 0.45 * ao;
 #ifdef FACADE_MASSING
-  // the street canyon: the foot of a wall sees less of the sky (its neighbours across the street) and gets the warm
-  // light bounced off the street, fading over its lowest 16 m (a shaded face is no longer one flat grey)
-  float cn = smoothstep(0.0, 16.0, hs);
-  fSky = mix(0.55, 1.0, cn);
-  fBounce = 1.0 - cn;
+  // the sky a wall sees (worked out when it was built: its neighbours' height and distance): the sine of the angle the
+  // neighbours rise above this pixel, at any height; the warm light bounced off the street at the foot of a canyon
+  float ho = vSk.x * 0.5 - hs, occ = ho > 0.0 ? ho * inversesqrt(ho * ho + vSk.y * vSk.y) : 0.0;
+  fSky = 1.0 - 0.72 * occ;
+  fBounce = occ * (1.0 - smoothstep(0.0, 12.0, hs));
+  if (fGlass < 0.5) { // age: rain runs down the wall in streaks (their share of the pixel; a far wall shows their mean)
+    float sx = vWuv.x * 1.7, sw = fwidth(sx) + 1e-4;
+    float run = fHash(vec2(floor(sx), floor(vWPos.y / 7.0 + fHash(vec2(floor(sx), 3.0)))));
+    float stk = mix(step(0.62, run) * fPulse(sx - 0.5, 0.3, sw), 0.23, smoothstep(0.3, 0.8, sw));
+    fCol *= 1.0 - 0.14 * stk - 0.12 * gr; fRough = mix(fRough, 0.9, 0.4 * stk);
+  }
 #endif
 }
 diffuseColor.rgb *= fCol;
 `;
 
+// style.massing's relief (RelBuf): a vertex slides into its wall between 0.75 and 1 x its fold distance from the eye
+// (uEye: the view camera, also in the shadow pass, so a folded fin casts no shadow)
+const RELIEF_HEAD = `
+#ifdef FACADE_RELIEF
+attribute vec4 aRl; uniform vec3 uEye;
+#endif`;
+const RELIEF_FOLD = `
+#ifdef FACADE_RELIEF
+if (aRl.z > 0.0) transformed.xz -= aRl.xy * 0.01 * smoothstep(0.75 * aRl.z, aRl.z, distance((modelMatrix * vec4(position, 1.0)).xyz, uEye));
+#endif`;
 function patchVertex(src, inst) {
   const head = inst ? `
 attribute vec4 iP; attribute vec4 iD; attribute vec4 iF; attribute vec4 iInfo; attribute vec3 iTint;
 attribute vec2 aOff; attribute float aPart;` : `
-attribute vec2 aFuv; attribute vec4 aInfo; attribute vec3 aTint; attribute float aWu; attribute vec2 aGy;`;
+attribute vec2 aFuv; attribute vec4 aInfo; attribute vec3 aTint; attribute float aWu; attribute vec2 aGy;
+#ifdef FACADE_MASSING
+attribute vec2 aSk;
+#endif
+${RELIEF_HEAD}`;
   return src
     .replace('#include <common>', `#include <common>${head}
-varying vec2 vFuv; varying vec2 vWuv; varying vec4 vInfo; varying vec3 vTint; varying vec3 vWPos; varying vec3 vWall;`)
+varying vec2 vFuv; varying vec2 vWuv; varying vec4 vInfo; varying vec3 vTint; varying vec3 vWPos; varying vec3 vWall;
+#ifdef FACADE_MASSING
+varying vec2 vSk;
+#endif`)
     .replace('#include <beginnormal_vertex>', inst ? `
 vec3 wD = vec3(iD.x, 0.0, iD.y); vec3 wO = vec3(iD.y, 0.0, -iD.x);
 vec3 objectNormal = wD * normal.x + vec3(0.0, normal.y, 0.0) + wO * normal.z;` : 'vec3 objectNormal = vec3( normal );')
@@ -520,9 +562,15 @@ float wZ = position.z * (aPart < 1.5 ? iP.w : 1.0);
 vec3 transformed = wOn ? iP.xyz + wD * (position.x * iD.z + aOff.x) + vec3(0.0, position.y * iD.w + aOff.y, 0.0) + wO * wZ : iP.xyz;
 vFuv = iF.xy + position.xy * iF.zw;
 vInfo = aPart < 0.5 ? vec4(iInfo.x, -1.0, iInfo.z, ${enc(PBR.PLAIN, MODE.PANE)}.0) : vec4(-1.0, -1.0, iInfo.z, iInfo.w);
-vTint = iTint;` : `
-vec3 transformed = vec3( position );
-vFuv = aFuv; vInfo = vec4(aInfo.xy, aInfo.z * 0.001, aInfo.w); vTint = aTint;`)
+vTint = iTint;
+#ifdef FACADE_MASSING
+vSk = vec2(0.0);
+#endif` : `
+vec3 transformed = vec3( position );${RELIEF_FOLD}
+vFuv = aFuv; vInfo = vec4(aInfo.xy, aInfo.z * 0.001, aInfo.w); vTint = aTint;
+#ifdef FACADE_MASSING
+vSk = aSk;
+#endif`)
     .replace('#include <project_vertex>', `#include <project_vertex>
 vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
 { vec3 wn = normalize(mat3(modelMatrix) * objectNormal);
@@ -537,7 +585,7 @@ function patchDepthVertex(src, inst) {
   const head = inst ? `
 attribute vec4 iP; attribute vec4 iD; attribute vec4 iF; attribute vec4 iInfo;
 attribute vec2 aOff; attribute float aPart;` : `
-attribute vec2 aFuv; attribute vec4 aInfo;`;
+attribute vec2 aFuv; attribute vec4 aInfo;${RELIEF_HEAD}`;
   return src
     .replace('#include <common>', `#include <common>${head}
 varying vec2 vFuv; varying vec4 vInfo;`)
@@ -548,7 +596,7 @@ bool wOn = aPart < 1.5 || (aPart < 2.5 ? (wFl & 2) != 0 : (wFl & 1) != 0);
 float wZ = position.z * (aPart < 1.5 ? iP.w : 1.0);
 vec3 transformed = wOn ? iP.xyz + wD * (position.x * iD.z + aOff.x) + vec3(0.0, position.y * iD.w + aOff.y, 0.0) + wO * wZ : iP.xyz;
 vFuv = vec2(0.0); vInfo = vec4(0.0);` : `
-vec3 transformed = vec3( position );
+vec3 transformed = vec3( position );${RELIEF_FOLD}
 vFuv = aFuv; vInfo = vec4(aInfo.xy, aInfo.z * 0.001, aInfo.w);`);
 }
 const DEPTH_DISCARD = /* glsl */`
@@ -581,10 +629,13 @@ export function createFacadeMaterials(tex, pbr, o = {}) {
     uNight: { value: 0 }, uLitFrac: { value: 0.35 }, uWinGain: { value: 1.3 },
     uTime: { value: 0 }, uClock: { value: 17.85 },
     uFd: { value: new THREE.Vector4(0, 0, 0, 0) }, uFd2: { value: new THREE.Vector4(0, 0, 0, 0) },
+    uEye: { value: new THREE.Vector3() },
   };
-  const make = (inst) => {
+  const make = (inst, rel = false) => {
     const m = new THREE.MeshPhysicalMaterial({ roughness: 1, metalness: 0, ior: 1.5, specularIntensity: 1, envMapIntensity: 1 });
-    if (o.massing) m.defines = { FACADE_MASSING: '' };
+    if (o.massing) m.defines = rel ? { FACADE_MASSING: '', FACADE_RELIEF: '' } : { FACADE_MASSING: '' };
+    // the relief folds by the distance to the view camera (the shadow passes keep it: the eye of the last view)
+    if (rel) m.onBeforeRender = (r, sc, cam) => { if (cam.isPerspectiveCamera) uniforms.uEye.value.setFromMatrixPosition(cam.matrixWorld); };
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, uniforms);
       sh.vertexShader = patchVertex(sh.vertexShader, inst);
@@ -618,25 +669,29 @@ if (fGlass > 0.5) { material.specularColor = fSpec; material.specularF90 = 1.0; 
   reflectedLight.directDiffuse *= mix(1.0, fAO, 0.35);
 }`);
     };
-    m.customProgramCacheKey = () => (inst ? 'roadster-facade-win-3' : 'roadster-facade-3');
+    m.customProgramCacheKey = () => (inst ? 'roadster-facade-win-3' : rel ? 'roadster-facade-rel-3' : 'roadster-facade-3');
     // shells are open boxes of single-sided quads: with the default (back-face) shadow pass the sun leaked
     // through roof / wall gaps as long bright streaks across neighbouring facades and streets
     m.shadowSide = THREE.DoubleSide;
     m.userData.uniforms = uniforms;
     return m;
   };
-  const makeDepth = (inst) => {
+  const makeDepth = (inst, rel = false) => {
     const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+    if (rel) d.defines = { FACADE_RELIEF: '' };
     d.onBeforeCompile = (sh) => {
+      if (rel) sh.uniforms.uEye = uniforms.uEye;
       sh.vertexShader = patchDepthVertex(sh.vertexShader, inst);
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', '#include <common>\nvarying vec2 vFuv; varying vec4 vInfo;')
         .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\n${inst ? '' : DEPTH_DISCARD}`);
     };
-    d.customProgramCacheKey = () => (inst ? 'roadster-facade-depth-win-3' : 'roadster-facade-depth-3');
+    d.customProgramCacheKey = () => (inst ? 'roadster-facade-depth-win-3' : rel ? 'roadster-facade-depth-rel-3' : 'roadster-facade-depth-3');
     return d;
   };
-  return { facade: make(false), windows: make(true), depth: makeDepth(false), winDepth: makeDepth(true), uniforms };
+  const out = { facade: make(false), windows: make(true), depth: makeDepth(false), winDepth: makeDepth(true), uniforms };
+  if (o.massing) { out.relief = make(false, true); out.reliefDepth = makeDepth(false, true); }
+  return out;
 }
 
 /**
@@ -658,7 +713,7 @@ if (fGlass > 0.5) { material.specularColor = fSpec; material.specularF90 = 1.0; 
  * @returns {object} the uniforms ({ uFd, uFd2 }), shared by both materials
  */
 export function enableFacadeDetail(mats, o = {}) {
-  const ms = [mats.facade, mats.windows].filter(Boolean);
+  const ms = [mats.facade, mats.windows, mats.relief].filter(Boolean);
   const U = (mats.uniforms) || (ms[0] && ms[0].userData.uniforms);
   U.uFd.value.set(o.dimRooms ?? 0.22, o.spill ?? 0.05, o.paneVariation ?? 1, o.shades ?? 0.4);
   U.uFd2.value.set(o.weathering ?? 1, 0, 0, 0);
@@ -684,7 +739,7 @@ export class GeoBuf {
     this.pos = grow(this.pos, Float32Array, vc * 3); this.nor = grow(this.nor, Int8Array, vc * 3);
     this.fuv = grow(this.fuv, Float32Array, vc * 2); this.info = grow(this.info, Int16Array, vc * 4);
     this.tint = grow(this.tint, Uint8Array, vc * 3);
-    this.wu = grow(this.wu, Float32Array, vc); this.gy = grow(this.gy, Int16Array, vc * 2);
+    this.wu = grow(this.wu, Float32Array, vc); this.gy = grow(this.gy, Int16Array, vc * 2); this.sk = grow(this.sk, Uint8Array, vc * 2);
     this.idx = grow(this.idx, Uint32Array, ic);
     this.vcap = vc; this.icap = ic;
   }
@@ -702,7 +757,12 @@ export class GeoBuf {
       const g = W.gy ? W.gy(x, z) : 0;
       this.gy[i * 2] = clamp(Math.round(g * 20) + 16384, 1, 32767);
       this.gy[i * 2 + 1] = W.ao > -1e3 ? clamp(Math.round(W.ao * 20) + 16384, 1, 32767) : 0;
-    } else { this.wu[i] = 0; this.gy[i * 2] = 0; this.gy[i * 2 + 1] = 0; }
+      if (W.sk) { // the sky occlusion of the wall's two ends (BuildingBuilder.skyAt), along the wall
+        const t = clamp(((x - W.ax) * W.dx + (z - W.az) * W.dz) / W.L, 0, 1), s = W.sk;
+        this.sk[i * 2] = clamp(Math.round((s[0] + (s[2] - s[0]) * t) * 2), 0, 255); this.sk[i * 2 + 1] = clamp(Math.round(s[1] + (s[3] - s[1]) * t), 1, 255);
+        this.hasSk = true;
+      } else { this.sk[i * 2] = 0; this.sk[i * 2 + 1] = 0; }
+    } else { this.wu[i] = 0; this.gy[i * 2] = 0; this.gy[i * 2 + 1] = 0; this.sk[i * 2] = 0; this.sk[i * 2 + 1] = 0; }
     return this.n++;
   }
   /** Triangle, wound so that its face normal agrees with vertex a's normal. */
@@ -734,7 +794,7 @@ export class GeoBuf {
   pack() {
     const n = this.n;
     return { n, ni: this.ni, pos: this.pos.slice(0, n * 3), nor: this.nor.slice(0, n * 3), fuv: this.fuv.slice(0, n * 2), info: this.info.slice(0, n * 4),
-      tint: this.tint.slice(0, n * 3), wu: this.wu.slice(0, n), gy: this.gy.slice(0, n * 2), idx: this.idx.slice(0, this.ni) };
+      tint: this.tint.slice(0, n * 3), wu: this.wu.slice(0, n), gy: this.gy.slice(0, n * 2), sk: this.sk.slice(0, n * 2), hasSk: !!this.hasSk, idx: this.idx.slice(0, this.ni) };
   }
   static from(p) { return Object.assign(Object.create(GeoBuf.prototype), p, { wall: null, vcap: p.n, icap: p.ni }); }
   geometry() {
@@ -748,6 +808,7 @@ export class GeoBuf {
     g.setAttribute('aTint', new THREE.BufferAttribute(cut(this.tint, n * 3), 3, true));
     g.setAttribute('aWu', new THREE.BufferAttribute(cut(this.wu, n), 1));
     g.setAttribute('aGy', new THREE.BufferAttribute(cut(this.gy, n * 2), 2, false));
+    if (this.hasSk) g.setAttribute('aSk', new THREE.BufferAttribute(cut(this.sk, n * 2), 2, false)); // style.massing's sky occlusion
     g.setIndex(new THREE.BufferAttribute(cut(this.idx, this.ni), 1));
     g.computeBoundingSphere(); g.computeBoundingBox();
     return g;
@@ -762,6 +823,70 @@ export class GeoBuf {
     mesh.matrixAutoUpdate = false; mesh.updateMatrix();
     mesh.name = name;
     return mesh;
+  }
+}
+
+/**
+ * Relief buffer (style.massing, the near level): a GeoBuf whose vertices also carry how to fold into their wall (aRl:
+ * the offset back to 8 cm behind the wall face, in cm, and the distance in m at which they have folded; 0 = never).
+ * While `rf` ({ ax, az, ox, oz, fd }: a point of the wall face, its outward normal, the fold distance) is set, every
+ * vertex gets it: a fin, ledge or railing slides into its wall between 0.75 fd and fd from the camera (the
+ * FACADE_RELIEF vertex shader), before it gets thinner than about a pixel and a half, so it never flickers.
+ */
+export class RelBuf extends GeoBuf {
+  _alloc(vc, ic) { const o = this.rl; super._alloc(vc, ic); this.rl = new Int16Array(vc * 4); if (o) this.rl.set(o.subarray(0, Math.min(o.length, vc * 4))); }
+  v(x, y, z, nx, ny, nz, fu, fv, info, tint) {
+    const i = super.v(x, y, z, nx, ny, nz, fu, fv, info, tint), R = this.rf, L = this.rl;
+    if (R && R.fd > 0) {
+      const k = (x - R.ax) * R.ox + (z - R.az) * R.oz + 0.08;
+      L[i * 4] = Math.round(R.ox * k * 100); L[i * 4 + 1] = Math.round(R.oz * k * 100); L[i * 4 + 2] = Math.round(R.fd); L[i * 4 + 3] = 0;
+    } else L.fill(0, i * 4, i * 4 + 4);
+    return i;
+  }
+  geometry() {
+    const g = super.geometry();
+    if (g) g.setAttribute('aRl', new THREE.BufferAttribute(this.rl.slice(0, this.n * 4), 4, false));
+    return g;
+  }
+  build(mats) {
+    const m = super.build({ facade: mats.relief || mats.facade, depth: mats.reliefDepth || mats.depth }, 'buildings-relief');
+    return m;
+  }
+}
+
+/**
+ * The tops of the ground-standing buildings, for style.massing (MapWorld builds it from a streamed build's footprints
+ * and passes it as BuildingBuilder opts.heights): top(x, z) from a 2 m raster (the sky occlusion's samples),
+ * exactTop(x, z) from the footprints themselves (party walls). Absolute heights; -Infinity = no building.
+ * @param {Array<{outer: number[][], holes: number[][][], h: number, mh: number, base: number}|undefined>} fps
+ */
+export class BuildingHeights {
+  constructor(fps, res = 2) {
+    let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
+    const list = fps.filter((f) => f && f.mh < 0.5);
+    for (const f of list) for (const p of f.outer) { minX = Math.min(minX, p[0]); maxX = Math.max(maxX, p[0]); minZ = Math.min(minZ, p[1]); maxZ = Math.max(maxZ, p[1]); }
+    if (!list.length) { minX = minZ = 0; maxX = maxZ = 1; }
+    const R = this.R = new Raster(minX - 2, minZ - 2, maxX + 2, maxZ + 2, res);
+    R.data = new Int16Array(R.w * R.h).fill(-32768); // decimetres
+    this.B = 24; this.cells = new Map(); this.list = list;
+    list.forEach((f, k) => {
+      f.top = f.base + f.h;
+      R.fillPolygon([f.outer, ...f.holes], Math.round(f.top * 10), 'max');
+      const b = ringBounds(f.outer); f.bb = b;
+      for (let j = Math.floor(b.minZ / this.B); j <= Math.floor(b.maxZ / this.B); j++) for (let i = Math.floor(b.minX / this.B); i <= Math.floor(b.maxX / this.B); i++) {
+        const key = i * 65536 + j; let a = this.cells.get(key); if (!a) this.cells.set(key, (a = [])); a.push(k);
+      }
+    });
+  }
+  top(x, z) { const i = this.R.idx(x, z); const v = i < 0 ? -32768 : this.R.data[i]; return v === -32768 ? -Infinity : v / 10; }
+  exactTop(x, z) {
+    const a = this.cells.get(Math.floor(x / this.B) * 65536 + Math.floor(z / this.B));
+    let t = -Infinity;
+    if (a) for (const k of a) {
+      const f = this.list[k], b = f.bb;
+      if (f.top > t && x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ && pointInPoly(x, z, f.outer, f.holes)) t = f.top;
+    }
+    return t;
   }
 }
 
@@ -879,6 +1004,18 @@ const PAL = {
   awning: [[0.55, 0.1, 0.1], [0.08, 0.26, 0.18], [0.12, 0.18, 0.36], [0.08, 0.08, 0.09], [0.66, 0.5, 0.2], [0.8, 0.78, 0.72], [0.42, 0.08, 0.2]],
 };
 const tb = (rgb, v = 1) => tintBytes(sRGB(rgb[0] * v, rgb[1] * v, rgb[2] * v));
+const CAR_PAINT = [[0.8, 0.8, 0.82], [0.08, 0.08, 0.09], [0.52, 0.53, 0.55], [0.5, 0.07, 0.06], [0.1, 0.18, 0.38], [0.92, 0.92, 0.9], [0.24, 0.26, 0.29]];
+const SIDES = 1, TOP = 2, BOTTOM = 4, BACK = 8; // BuildingBuilder.bump faces
+// style.massing: the relief a facade gets near the car (BuildingBuilder.relief), by its kind of building; r = massing draws
+function facadeType(st, h, r) {
+  const x = r();
+  if (st.curtain) return x < 0.5 ? 'fins' : x < 0.82 ? 'shades' : null;
+  if (st.cat === 'office') return st.win === FACADE.RIBBON ? 'ribbon' : st.win === FACADE.VERTICAL || (st.win === FACADE.OFFICE_MODERN && x < 0.6) ? 'eggcrate' : 'precast';
+  if (st.cat === 'res') return h > 9 && (st.balconies || x < 0.55) ? 'balcony' : 'bands';
+  if (st.cat === 'masonry') return st.pbr === PBR.STUCCO_A || st.pbr === PBR.STUCCO_B ? 'bands' : 'piers';
+  if (st.cat === 'industrial') return 'columns';
+  return null;
+}
 
 /**
  * Style rules (BuildingBuilder opts.style; the game passes its city's district map):
@@ -1008,12 +1145,14 @@ export class BuildingBuilder {
     this.maxWindows = opts.maxWindows ?? 70000;
     this.detailFloors = opts.detailFloors ?? 6; // real openings on the lowest N floors (street level); texture windows above
     this.nearDetail = opts.nearDetail !== false;
+    this.heights = opts.heights || null; // BuildingHeights (style.massing: party walls, the sky occlusion)
+    this.roofKit = opts.roofKit || null; // style.massing: { [piece name]: (buf, x, z, y, sx, sz, sy, ang) => void } (rooftopPiece)
     this.base = [];
     this.cells = [];
     if (opts.grid !== false) for (let i = 0; i < this.bnx * this.bnz + 4; i++) this.base.push(new GeoBuf(4096));
     if (opts.grid !== false) for (let k = 0; k < this.dnz; k++) for (let i = 0; i < this.dnx; i++) {
       this.cells.push({
-        near: new GeoBuf(2048), far: new GeoBuf(1024), wins: new WinBuf(),
+        near: new GeoBuf(2048), far: new GeoBuf(1024), wins: new WinBuf(), rel: new RelBuf(1024),
         cx: region.minX + ((i + 0.5) * (region.maxX - region.minX)) / this.dnx, cz: region.minZ + ((k + 0.5) * (region.maxZ - region.minZ)) / this.dnz,
       });
     }
@@ -1106,12 +1245,21 @@ export class BuildingBuilder {
     const st = pickStyle(b, h, area, rnd, { xb: c[0] + this.offset.x, zb: c[1] + this.offset.z }, this.style);
     const seed = rnd();
     const B = this.baseFor(c[0], c[1]);
+    // style.massing (opt-in) draws from its own generator: everything else is built from the same draws as without it
+    const mass = this.style.massing === true, rm = mass ? mulberry32(((seed * 4294967296) >>> 0) ^ 0x9e3779b9) : null;
+    // a parking deck the map names as one ("... Parking Deck", "... Garage") is built as one
+    if (mass && !st.curtain && st.cat !== 'garage' && h > 5 && /parking|\bdeck\b|\bgarage\b/i.test(String(b.n || '')) && !/^(house|apartments|residential|dormitory)$/.test(b.t || '')) {
+      Object.assign(st, { cat: 'garage', win: FACADE.GARAGE, pbr: PBR.CONCRETE_ROUGH, tint: tb(pick(PAL.concrete, rm())), floorH: 3.1, sill: false, depth: 0.5,
+        store: false, prewar: false, cornice: false, courses: 0, fireEscape: false, balconies: false, bays: false });
+    }
+    // a house: a pitched roof where the map gives none, a porch, a chimney, a foundation course
+    const house = mass && !b.lod && mh < 0.5 && h < 14 && area < 400 && (st.cat === 'victorian' || ((st.cat === 'res' || st.cat === 'masonry') && st.win !== FACADE.MODERN_RES && /^(house|detached|terrace|semidetached_house|residential|bungalow)$/.test(b.t || '')));
     const floors = Math.max(1, Math.round(h / st.floorH));
     const fh = h / floors;
     const u0 = Math.floor(seed * 4);
 
     // ---- roof shape
-    let rs = (b.r || '').toLowerCase();
+    let rs = (b.r || (house && h >= 4.5 && outer.length <= 8 ? (outer.length === 4 && rm() < 0.35 ? 'hipped' : 'gabled') : '')).toLowerCase();
     let roofH = 0;
     const convex = isConvex(outer);
     const minW = minWidth(outer);
@@ -1126,6 +1274,7 @@ export class BuildingBuilder {
         roofH = Number(b.rh) > 0 ? Number(b.rh) : clamp(0.15 * minW, 0.8, 3);
       } else { rs = ''; }
       roofH = Math.min(roofH, (h - mh) * 0.9);
+      if (house && !b.r) roofH = Math.min(roofH, h - 3, 4);
     } else rs = '';
     const wallTop = h - roofH;
     let ring = outer, topH = null;
@@ -1149,7 +1298,7 @@ export class BuildingBuilder {
     // style.massing (opt-in): a parapet that reads from the street (a plain attic band under a coping that grows with
     // it), on glass towers a crown screen that rises past the roof and hides the plant (the top is a band against the
     // sky, not a razor-thin edge); M: the massing details of a building standing on the ground (massing())
-    const mass = this.style.massing === true, M = mass && !b.lod && !rs && mh < 0.5;
+    const M = mass && !b.lod && !rs && mh < 0.5;
     const parapet = !rs && h - mh > 7 && area > 60 && b.t !== 'roof' && st.cat !== 'shed'
       ? (!mass ? clamp(0.6 + h * 0.004, 0.7, 1.6) : st.curtain && h >= 60 ? clamp(h * 0.035, 3, 9) : clamp(0.9 + h * 0.006, 1, 2.2)) * (b.lod ? 0.8 : 1) : 0;
 
@@ -1157,7 +1306,10 @@ export class BuildingBuilder {
     const cell = !b.lod && this.inRegion(c[0], c[1]) ? this.cellFor(c[0], c[1]) : null;
     let detailed = false;
     const ctx0 = { est: 0 };
-    if (cell && !st.curtain && st.win >= 0 && !rs) {
+    // style.massing's near level (relief, open parking decks, porches; streamed with the near detail of the cell)
+    const nearM = mass && cell && mh < 0.5, deck = nearM && st.cat === 'garage' && !rs && floors >= 2;
+    const ft = nearM && !rs ? facadeType(st, h, rm) : null;
+    if (cell && !st.curtain && st.win >= 0 && !rs && !deck) {
       let est = 0;
       const rects = WIN_RECTS[st.win].length;
       for (let i = 0; i < outer.length; i++) {
@@ -1168,8 +1320,8 @@ export class BuildingBuilder {
       detailed = est <= 2600 && this.windowCount + est <= this.maxWindows;
       if (detailed) { this.windowCount += est; ctx0.est = est; } // reserved; corrected below with the real count
     }
-    const starts = { B: B.n, near: cell ? cell.near.n : 0, far: cell ? cell.far.n : 0, wins: cell ? cell.wins.n : 0 };
-    const ctx = { b, st, h, mh, fh, floors, u0, seed, base, rnd, flatTop, wallTop, parapet, B, cell, detailed, outer, holes, area, c };
+    const starts = { B: B.n, near: cell ? cell.near.n : 0, far: cell ? cell.far.n : 0, wins: cell ? cell.wins.n : 0, rel: cell ? cell.rel.n : 0 };
+    const ctx = { b, st, h, mh, fh, floors, u0, seed, base, rnd, rm, flatTop, wallTop, parapet, B, cell, detailed, outer, holes, area, c };
     const segInfo = [];
 
     // ---- walls
@@ -1183,6 +1335,8 @@ export class BuildingBuilder {
     const lobbyRing = lobby ? insetRing(outer, 1.8) : null;
     if (!lobbyRing) lobby = 0;
     const crown = M && st.curtain && h >= 30 && parapet > 0 ? fh * 1.1 : 0;
+    const H = mass && !b.lod ? this.heights : null; // party walls and the sky occlusion
+    if (deck) { ctx.deckD = clamp(minW / 2 - 1, 1.2, 8); ctx.deckRing = insetRing(outer, ctx.deckD); }
     const doRing = (r, isOuter) => {
       // continuous PBR u round the ring, scaled so the texture also closes at the last corner
       let per = 0; for (let i = 0; i < r.length; i++) per += Math.hypot(r[(i + 1) % r.length][0] - r[i][0], r[(i + 1) % r.length][1] - r[i][1]);
@@ -1193,13 +1347,24 @@ export class BuildingBuilder {
         const a = r[i], e = r[(i + 1) % r.length];
         const f = frame(a, e, isOuter);
         if (!f) continue;
-        f.wall = { u0: isOuter ? cum : -cum, sg: isOuter ? 1 : -1, k: kU, ax: f.ax, az: f.az, dx: f.dx, dz: f.dz, gy: this.groundAt, ao: aoTop };
+        f.wall = { u0: isOuter ? cum : -cum, sg: isOuter ? 1 : -1, k: kU, ax: f.ax, az: f.az, dx: f.dx, dz: f.dz, L: f.L, gy: this.groundAt, ao: aoTop };
         cum += f.L;
         const ya = topH && isOuter ? topH(a[0], a[1]) : flatTop, yb = topH && isOuter ? topH(e[0], e[1]) : flatTop;
         const street = isOuter && !b.lod && f.L > 3 && this.isStreet(f.mx + f.ox * 4.5, f.mz + f.oz * 4.5);
-        const seg = { f, street, ya, yb, isOuter };
+        const seg = { f, street, ya, yb, isOuter, y0: yBot };
         if (isOuter) segInfo.push(seg);
         if (isOuter && B.occ) B.occ.push(a[0], a[1], e[0], e[1], base + yBot, base + Math.min(ya, yb)); // occluder: the whole wall
+        if (H) {
+          // a party wall: no wall where a neighbour stands against it (all of it when the neighbour is as high)
+          if (isOuter && !street && mh < 0.5) {
+            let t = Infinity;
+            for (const q of [0.2, 0.5, 0.8]) t = Math.min(t, H.exactTop(f.ax + f.dx * f.L * q + f.ox * 0.6, f.az + f.dz * f.L * q + f.oz * 0.6) - base);
+            if (t >= Math.max(ya, yb) + parapet - 0.05) { seg.hidden = true; continue; }
+            if (t > yBot + 1) seg.y0 = t;
+          }
+          f.wall.sk = this.skyAt(f, H);
+        }
+        const y0 = seg.y0;
         const storeLayer = st.store && street && mh < 0.5 ? FACADE.STOREFRONT : -1;
         f.wallLo = storeLayer >= 0 ? { ...f.wall, ao: aoStore } : f.wall;
         const nb = f.L >= 0.6 * st.bayW ? Math.max(1, Math.round(f.L / st.bayW)) : f.L / st.bayW;
@@ -1211,17 +1376,21 @@ export class BuildingBuilder {
           o.pInfo = [-1, -1, seed, enc(PBR.GRANITE, MODE.PLAIN)]; o.pTint = tb([0.5, 0.49, 0.48]);
           // a tower's crown: its top floor and the parapet screen as one louvred plant band (the top reads against the sky)
           const yc = isOuter && crown ? flatTop - crown : Infinity;
-          this.wallPieces(B, f, isOuter && lobby ? lobby : yBot, Math.min(yc, ya + (isOuter ? parapet : 0)), Math.min(yc, yb + (isOuter ? parapet : 0)), u0, bw, fh, [st.glassVariant, -1, seed, enc(PBR.PLAIN, MODE.CURTAIN)], st.glassTint, o);
+          this.wallPieces(B, f, Math.max(y0, isOuter && lobby ? lobby : yBot), Math.min(yc, ya + (isOuter ? parapet : 0)), Math.min(yc, yb + (isOuter ? parapet : 0)), u0, bw, fh, [st.glassVariant, -1, seed, enc(PBR.PLAIN, MODE.CURTAIN)], st.glassTint, o);
           if (yc < Infinity) this.shellWall(B, f, yc, flatTop + parapet, flatTop + parapet, u0, bw, fh, [st.glassVariant, 1, seed, enc(PBR.PLAIN, MODE.CURTAIN)], st.glassTint);
           continue;
         }
         const info = [st.win, storeLayer, seed, enc(st.pbr, st.win >= 0 ? MODE.WALL : MODE.PLAIN)];
-        if (detailed && f.L >= 2.5 && street) {
+        if (deck && isOuter && f.L >= 4) { // an open parking deck near the car (BuildingBuilder.deck), the shell far
+          this.shellWall(cell.far, f, y0, ya, yb, u0, bw, fh, info, st.tint);
+          if (this.nearDetail) this.deck(ctx, f, y0, i);
+          if (parapet > 0) this.shellWall(B, f, flatTop, flatTop + parapet, flatTop + parapet, u0, bw, fh, [-1, -1, seed, enc(st.pbr, MODE.WALLONLY)], st.tint);
+        } else if (detailed && f.L >= 2.5 && street) {
           this.shellWall(cell.far, f, yBot, ya, yb, u0, bw, fh, info, st.tint); // far LOD (> lodDist): one quad
           if (this.nearDetail) this.detailWall(ctx, f, yBot, flatTop, nb, bw, storeLayer);
           if (isOuter && parapet > 0) this.shellWall(B, f, flatTop, flatTop + parapet, flatTop + parapet, u0, bw, fh, [-1, -1, seed, enc(st.pbr, MODE.WALLONLY)], st.tint);
         } else if (mass) { // the parapet a plain attic band (no texture windows cut in half by the roof line)
-          this.wallPieces(B, f, yBot, ya, yb, u0, bw, fh, info, st.tint, o);
+          this.wallPieces(B, f, y0, ya, yb, u0, bw, fh, info, st.tint, o);
           if (isOuter && parapet > 0) this.shellWall(B, f, flatTop, flatTop + parapet, flatTop + parapet, u0, bw, fh, [-1, -1, seed, enc(st.pbr, MODE.WALLONLY)], st.tint);
         } else {
           this.wallPieces(B, f, yBot, ya + (isOuter ? parapet : 0), yb + (isOuter ? parapet : 0), u0, bw, fh, info, st.tint, o);
@@ -1252,6 +1421,10 @@ export class BuildingBuilder {
       }
     }
     if (M) this.massing(ctx, B, segInfo, yBot, lobby, lobbyRing, trimInfo);
+    if (ft && this.nearDetail) this.relief(ctx, cell.rel, segInfo, ft, lobby);
+    if (house) this.house(ctx, B, nearM && this.nearDetail ? cell.rel : null, segInfo, rs, wallTop, roofH, topH);
+    const nearOut = nearM && !!(ft || deck || house || st.store || M); // what this building puts in its cell's near level
+    if (nearOut) cell.keep = true;
 
     // ---- roof
     if (!rs) {
@@ -1278,26 +1451,27 @@ export class BuildingBuilder {
         // street height above the base along this wall (signs / awnings / bays never end up under the sidewalk)
         const gl = this.groundAt ? (s) => this.groundAt(sg.f.ax + sg.f.dx * s, sg.f.az + sg.f.dz * s) - base : () => 0;
         // style.storeDressing === false (opt-in): same random draws, nothing emitted (a game dresses its own shop fronts)
-        if (sg.street && st.store && !lobby && mh < 0.5 && floors >= 1 && sg.f.L >= 4) this.storefront(this.style.storeDressing === false ? (this._nullSink || (this._nullSink = new NullBuf())) : B, sg.f, st, fh, rnd, seed, u0, gl);
+        // style.massing: the shop fronts' signs and awnings are near-level detail (they do not read from afar)
+        if (sg.street && st.store && !lobby && mh < 0.5 && floors >= 1 && sg.f.L >= 4) this.storefront(this.style.storeDressing === false ? (this._nullSink || (this._nullSink = new NullBuf())) : nearM ? cell.near : B, sg.f, st, fh, rnd, seed, u0, gl);
         if (st.bays && sg.street && sg.f.L >= 4.5 && sg.f.L <= 16 && floors >= 2 && rnd() < 0.85) this.bayWindow(B, sg.f, st, fh, floors, flatTop, seed, gl);
       }
       if (this.nearDetail && detailed && st.fireEscape && floors >= 3) {
         const cands = segInfo.filter((sg) => sg.street && sg.f.L >= 3 * st.bayW);
         if (cands.length) this.fireEscape(cell.near, pick(cands, rnd()).f, st, fh, floors, flatTop, rnd, base);
       }
-      if (this.nearDetail && detailed && st.balconies && floors >= 3) for (const sg of segInfo) if (sg.street && sg.f.L >= 6) this.balconies(cell.near, sg.f, st, fh, floors, flatTop, rnd, seed);
+      if (this.nearDetail && detailed && st.balconies && floors >= 3 && ft !== 'balcony') for (const sg of segInfo) if (sg.street && sg.f.L >= 6) this.balconies(cell.near, sg.f, st, fh, floors, flatTop, rnd, seed);
     }
 
     // ---- lift everything this building emitted onto its ground height
     if (base) {
       B.lift(starts.B, base);
-      if (cell) { cell.near.lift(starts.near, base); cell.far.lift(starts.far, base); cell.wins.lift(starts.wins, base); }
+      if (cell) { cell.near.lift(starts.near, base); cell.far.lift(starts.far, base); cell.wins.lift(starts.wins, base); cell.rel.lift(starts.rel, base); }
     }
     if (detailed) { this.detailed++; this.windowCount += cell.wins.n - starts.wins - ctx0.est; }
     this.colliders.push([outer, holes, mh, h, base]);
-    if (!b.lod && this.samples.length < 6000) this.samples.push({ x: +c[0].toFixed(1), z: +c[1].toFixed(1), y: +base.toFixed(1), h, cat: st.cat, pbr: st.pbr, win: st.win, detailed, fire: !!(detailed && st.fireEscape), store: st.store, n: b.n || '' });
+    if (!b.lod && this.samples.length < 6000) this.samples.push({ x: +c[0].toFixed(1), z: +c[1].toFixed(1), y: +base.toFixed(1), h, cat: st.cat, pbr: st.pbr, win: st.win, detailed, fire: !!(detailed && st.fireEscape), store: st.store, n: b.n || '', ft: ft || '' });
     this.count++;
-    this.lastDetailed = detailed;
+    this.lastDetailed = detailed || nearOut; // the tile streamer builds the cell's near level for it
     return true;
   }
 
@@ -1469,29 +1643,190 @@ export class BuildingBuilder {
         this.box(B, p1[0] - (az / la + bz / lb) * k, p1[1] + (ax / la + bx / lb) * k, yBot, w, w, top - yBot, Math.atan2(bz, bx), info, tint);
       }
     }
+    // a tower without a lobby stands on a visible base: a heavy band over its lowest floors
+    if (h >= 30 && !lobby) this.ledge(B, outer, st.curtain ? Math.min(fh * 1.3, 6) : Math.min(fh * 2, 9) - 0.35, 0.7, st.curtain ? 0.6 : 0.4, st.curtain ? plain : trimInfo, st.curtain ? tb([0.22, 0.23, 0.25]) : st.trimTint);
     if (st.curtain) return;
-    // base course: a darker stone band along the foot of the walls (below the shop glass where there is some)
-    if (st.cat !== 'victorian' && h > 5) {
+    // base course: a darker stone band along the foot of the walls (below the shop glass where there is some), near-level
+    if (st.cat !== 'victorian' && h > 5 && ctx.cell && this.nearDetail) {
+      const N = ctx.cell.near;
       const o = offsetRing(outer, 0.07), yt = st.store ? 0.22 : 0.5, info = st.basePbr >= 0 ? [-1, -1, seed, enc(st.basePbr, MODE.PLAIN)] : stone, tint = st.baseTint || tb([0.52, 0.5, 0.48]);
       for (let i = 0; i < n; i++) {
         const a = o[i], e = o[(i + 1) % n], L = Math.hypot(e[0] - a[0], e[1] - a[1]);
-        if (L > 0.3) B.q([[a[0], yBot, a[1]], [e[0], yBot, e[1]], [e[0], yt, e[1]], [a[0], yt, a[1]]], [(e[1] - a[1]) / L, 0, -(e[0] - a[0]) / L], info, tint);
+        if (L > 0.3) N.q([[a[0], yBot, a[1]], [e[0], yBot, e[1]], [e[0], yt, e[1]], [a[0], yt, a[1]]], [(e[1] - a[1]) / L, 0, -(e[0] - a[0]) / L], info, tint);
       }
     }
-    // the entrance: glass doors with a frame and a canopy on the longest street wall
-    if (st.store || floors < 2 || !/^(office|masonry|res|modern)$/.test(st.cat)) return;
+    // the entrance: glass doors with a frame and a canopy on the longest street wall; between the shop fronts, at the end
+    // of the wall, a stone doorway (the shops' awnings keep the canopy's place)
+    if (floors < 2 || !/^(office|masonry|res|modern)$/.test(st.cat) || (st.store && floors < 3)) return;
     let best = null;
-    for (const sg of segs) if (sg.street && sg.f.L >= 7 && (!best || sg.f.L > best.f.L)) best = sg;
+    for (const sg of segs) if (sg.street && !sg.hidden && sg.f.L >= 7 && (!best || sg.f.L > best.f.L)) best = sg;
     if (!best) return;
-    const f = best.f, w = st.cat === 'res' ? 1.8 : 2.6, dh = Math.min(fh * 0.8, 3), s = w / 2 + 0.6 + (f.L - w - 1.2) * r();
+    const f = best.f, w = st.cat === 'res' || st.store ? 1.8 : 2.6, dh = Math.min(fh * 0.8, 3), s = st.store ? (r() < 0.5 ? 1.5 : f.L - 1.5) : w / 2 + 0.6 + (f.L - w - 1.2) * r();
     const gl = (q) => (this.groundAt ? this.groundAt(f.ax + f.dx * q, f.az + f.dz * q) - base : 0);
     const g = Math.max(gl(s - w / 2), gl(s + w / 2), 0);
     if (g > 0.3) return;
     const P = (q, y, e) => [f.ax + f.dx * q + f.ox * e, y, f.az + f.dz * q + f.oz * e];
     B.q([P(s - w / 2, g, 0.06), P(s + w / 2, g, 0.06), P(s + w / 2, g + dh, 0.06), P(s - w / 2, g + dh, 0.06)], [f.ox, 0, f.oz], glass, tb([0.34, 0.37, 0.4]),
       (p, k) => [k === 1 || k === 2 ? 2 : 0, k >= 2 ? 0.97 : 0.03]);
+    if (st.store) { // jambs and a lintel round the door
+      const ang = Math.atan2(f.dz, f.dx), jt = st.trimTint, jc = (q) => P(q, 0, 0.15);
+      for (const q of [s - w / 2 - 0.25, s + w / 2 + 0.25]) { const c = jc(q); this.box(B, c[0], c[2], g, 0.5, 0.3, dh + 0.5, ang, trimInfo, jt); }
+      const c = jc(s); this.box(B, c[0], c[2], g + dh, w + 1, 0.3, 0.5, ang, trimInfo, jt);
+      return;
+    }
     const c = P(s, 0, 0.75);
     this.box(B, c[0], c[2], g + dh + 0.12, w + 1.2, 1.5, 0.28, Math.atan2(f.dz, f.dx), plain, tb([0.2, 0.2, 0.21]));
+  }
+
+  // ---------------------------------------------------------------- relief (style.massing, the near level)
+  /** The sky a wall's two ends see: [height of the neighbours over the street, their distance] at each (the 2 m height
+   * raster, five directions round the wall's normal weighted by how much of the sky they hold), for the facade shader. */
+  skyAt(f, H) {
+    const out = [];
+    for (const s of [Math.min(0.3, f.L / 2), Math.max(f.L - 0.3, f.L / 2)]) {
+      const x = f.ax + f.dx * s + f.ox * 0.3, z = f.az + f.dz * s + f.oz * 0.3, g = this.groundAt ? this.groundAt(x, z) : 0;
+      let sw = 0, sh = 0, sd = 0, sn = 0;
+      for (const a of [0, 0.6, -0.6, 1.2, -1.2]) {
+        const w = Math.cos(a), ca = w, sa = Math.sin(a), dx = f.ox * ca - f.oz * sa, dz = f.ox * sa + f.oz * ca;
+        let best = 0, bh = 0, bd = 0;
+        for (let d = 3; d <= 60; d += 3) { const t = H.top(x + dx * d, z + dz * d) - g; if (t > best * d) { best = t / d; bh = t; bd = d; } }
+        sw += w; sh += w * bh; if (bd) { sd += w * bd; sn += w; }
+      }
+      out.push(sh / sw, sn ? sd / sn : 30);
+    }
+    return out;
+  }
+  /**
+   * A box on wall f's face (s0..s1 along it, y0..y1, e0..e1 out from it) with the faces asked for (front always; SIDES,
+   * TOP, BOTTOM, BACK), into the relief buffer R: its edges against the wall a shade darker, and it folds into the wall
+   * from 714 x its smallest size away (about a pixel and a half), so a fin or a ledge never gets thin enough to flicker.
+   */
+  bump(R, f, s0, s1, y0, y1, e0, e1, info, tint, faces, fold = true) {
+    if (s1 - s0 < 0.05 || y1 - y0 < 0.05) return;
+    R.wall = f.wall; R.rf = fold ? { ax: f.ax, az: f.az, ox: f.ox, oz: f.oz, fd: Math.min(450, 714 * Math.min(s1 - s0, y1 - y0)) } : null;
+    const sh = tint.map((v) => Math.round(v * 0.7)), P = (q, e, y) => [f.ax + f.dx * q + f.ox * e, y, f.az + f.dz * q + f.oz * e];
+    const quad = (A, n) => {
+      const k = A.map((p) => R.v(p[0], p[1], p[2], n[0], n[1], n[2], 0, 0, info, (p[0] - f.ax) * f.ox + (p[2] - f.az) * f.oz > 0.02 ? tint : sh));
+      R.quad(k[0], k[1], k[2], k[3]);
+    };
+    quad([P(s0, e1, y0), P(s1, e1, y0), P(s1, e1, y1), P(s0, e1, y1)], [f.ox, 0, f.oz]);
+    if (faces & BACK) quad([P(s0, e0, y0), P(s1, e0, y0), P(s1, e0, y1), P(s0, e0, y1)], [-f.ox, 0, -f.oz]);
+    if (faces & SIDES) {
+      quad([P(s0, e0, y0), P(s0, e1, y0), P(s0, e1, y1), P(s0, e0, y1)], [-f.dx, 0, -f.dz]);
+      quad([P(s1, e0, y0), P(s1, e1, y0), P(s1, e1, y1), P(s1, e0, y1)], [f.dx, 0, f.dz]);
+    }
+    if (faces & TOP) quad([P(s0, e0, y1), P(s1, e0, y1), P(s1, e1, y1), P(s0, e1, y1)], [0, 1, 0]);
+    if (faces & BOTTOM) quad([P(s0, e0, y0), P(s1, e0, y0), P(s1, e1, y0), P(s0, e1, y0)], [0, -1, 0]);
+    R.wall = null; R.rf = null;
+  }
+  /**
+   * Depth on every floor near the car, as geometry, by facade type (facadeType): fins on a glass wall, sunshades at its
+   * floor lines, spandrel bands between ribbon windows, a concrete egg-crate grid, piers and ledges on precast panels,
+   * brick piers, a residential tower's balconies, steel columns on a shed; shadow lines under a low sun and depth along
+   * a street. One box per bay or floor line, the whole height or length of the wall.
+   */
+  relief(ctx, R, segs, ft, lobby) {
+    const { st, fh, floors, seed, flatTop, parapet, rm } = ctx;
+    const own = [-1, -1, seed, enc(st.pbr, MODE.PLAIN)], trim = [-1, -1, seed, enc(st.trimPbr, MODE.PLAIN)], metal = [-1, -1, seed, enc(PBR.METAL, MODE.PLAIN)];
+    const finT = tb(pick([[0.2, 0.21, 0.23], [0.72, 0.74, 0.76], [0.42, 0.36, 0.3], [0.9, 0.9, 0.88]], rm()));
+    const top = flatTop + (st.curtain ? parapet : 0);
+    for (const sg of segs) {
+      const f = sg.f, L = f.L;
+      if (sg.hidden || L < 3) continue;
+      const y0 = Math.max(sg.y0, st.curtain ? lobby : 0);
+      const nb = Math.max(1, Math.round(L / (st.curtain ? 1.5 : st.bayW))), bw = L / nb;
+      const bump = (s0, s1, ya, yb, e0, e1, info, tint, faces) => this.bump(R, f, s0, s1, ya, yb, e0, e1, info, tint, faces);
+      const piers = (every, w, d, info, tint) => { for (let k = every; k < nb; k += every) bump(k * bw - w / 2, k * bw + w / 2, y0, top, 0, d, info, tint, SIDES | TOP); };
+      const ledges = (hh, d, at, info, tint) => {
+        for (let k = 1; k < floors; k++) { const y = k * fh + at; if (y - hh >= y0 + 0.5 && y <= flatTop - 0.6) bump(-d, L + d, y - hh, y, 0, d, info, tint, TOP | BOTTOM); }
+      };
+      switch (ft) {
+        case 'fins': piers(2, 0.35, 0.9, metal, finT); break;
+        case 'shades': ledges(0.3, 1.2, -0.05, metal, finT); break;
+        case 'ribbon': ledges(0.5 * fh, 0.4, 0.26 * fh, own, st.tint); break;
+        case 'eggcrate': piers(1, 0.5, 0.8, own, st.tint); ledges(0.5, 0.8, 0.1, own, st.tint); break;
+        case 'precast': piers(1, 0.7, 0.45, own, st.tint); ledges(0.35, 0.35, 0.05, own, st.tint); break;
+        case 'piers': piers(1, 0.6, 0.4, own, st.tint); break;
+        case 'columns': piers(2, 0.45, 0.45, metal, tb([0.3, 0.31, 0.33])); break;
+        case 'bands': ledges(0.35, 0.3, 0.05, trim, st.trimTint); break;
+        case 'balcony': {
+          if (L < 6) break;
+          const slab = [-1, -1, seed, enc(PBR.CONCRETE_PANEL, MODE.PLAIN)], rail = tb(pick([[0.3, 0.33, 0.35], [0.86, 0.86, 0.84], [0.2, 0.2, 0.21]], rm()));
+          for (let k = 1; k < floors; k++) {
+            const y = k * fh;
+            if (y < y0 + 2 || y > flatTop - 1) continue;
+            bump(0.4, L - 0.4, y - 0.25, y, 0, 1.5, slab, tb([0.86, 0.86, 0.84]), SIDES | TOP | BOTTOM);
+            bump(0.4, L - 0.4, y, y + 1.0, 1.4, 1.5, metal, rail, SIDES | TOP | BACK);
+          }
+          break;
+        }
+      }
+    }
+  }
+  /**
+   * An open parking deck on wall i near the car (the far level keeps the shell with its texture): at each floor a
+   * concrete band (the slab edge and the parapet), behind it the dark deck (its ceiling, floor and the back, on the
+   * footprint inset by ctx.deckD) and the cars parked nose to the wall.
+   */
+  deck(ctx, f, y0, i) {
+    const { st, fh, floors, seed, flatTop, rm, cell, outer } = ctx;
+    const N = cell.near, L = f.L, n = outer.length, DR = ctx.deckRing, D = DR ? ctx.deckD : 1.2;
+    const P = (q, e, y) => [f.ax + f.dx * q + f.ox * e, y, f.az + f.dz * q + f.oz * e];
+    const ia = DR ? DR[i] : P(0, -D, 0), ie = DR ? DR[(i + 1) % n] : P(L, -D, 0);
+    const A = (p, y) => (p.length === 2 ? [p[0], y, p[1]] : [p[0], y, p[2]]);
+    const con = [-1, -1, seed, enc(st.pbr, MODE.PLAIN)], dark = [-1, -1, seed, enc(PBR.PLAIN, MODE.PLAIN)], up = [0, 1, 0], o = [f.ox, 0, f.oz];
+    const car = [-1, -1, seed, enc(PBR.PLAIN, MODE.PLAIN)], ang = Math.atan2(f.dz, f.dx);
+    for (let k = 0; k < floors; k++) {
+      const y = k * fh, yo = y + Math.max(1.1, 0.3 * fh), yc = Math.min(flatTop, (k + 1) * fh - 0.1 * fh), yb = Math.max(y0, k ? y - 0.1 * fh : y0);
+      if (yc < y0 + 0.5) continue;
+      N.wall = f.wall;
+      if (yo > yb) N.q([P(0, 0, yb), P(L, 0, yb), P(L, 0, yo), P(0, 0, yo)], o, con, st.tint);
+      N.q([P(0, 0, yo), P(L, 0, yo), P(L, -0.25, yo), P(0, -0.25, yo)], up, con, st.tint);
+      if (k === floors - 1) N.q([P(0, 0, yc), P(L, 0, yc), P(L, 0, flatTop), P(0, 0, flatTop)], o, con, st.tint);
+      N.q([P(0, 0, yc), P(L, 0, yc), A(ie, yc), A(ia, yc)], [0, -1, 0], dark, tb([0.3, 0.3, 0.29]));
+      N.q([A(ia, y + 0.02), A(ie, y + 0.02), P(L, -0.25, y + 0.02), P(0, -0.25, y + 0.02)], up, con, tb([0.48, 0.48, 0.46]));
+      N.q([A(ia, y), A(ie, y), A(ie, yc), A(ia, yc)], o, dark, tb([0.07, 0.07, 0.075]));
+      N.wall = null;
+      if (D < 5.6 || y < y0) continue;
+      for (let q = 1.6; q + 1.2 < L; q += 2.6) {
+        if (rm() > 0.62) continue;
+        const c = P(q, -2.6, 0);
+        this.box(N, c[0], c[2], y + 0.02, 1.8, 4.3, 1.35, ang + Math.PI / 2, car, tb(pick(CAR_PAINT, rm())));
+      }
+    }
+  }
+  /**
+   * A house (style.massing): a foundation course and a chimney on its pitched roof (base, seen from afar) and, near the
+   * car (R, the relief buffer), a porch on its street front: a deck on the ground, steps, posts and a roof, a door.
+   */
+  house(ctx, B, R, segs, rs, wallTop, roofH, topH) {
+    const { st, seed, outer, c, rm, base } = ctx;
+    const brick = [-1, -1, seed, enc(PBR.BRICK_RED, MODE.PLAIN)], bt = tb(pick([[0.8, 0.7, 0.66], [0.62, 0.6, 0.58], [0.9, 0.82, 0.76]], rm()));
+    const o = offsetRing(outer, 0.08), n = outer.length;
+    for (let i = 0; i < n; i++) {
+      const a = o[i], e = o[(i + 1) % n], L = Math.hypot(e[0] - a[0], e[1] - a[1]);
+      if (L > 0.3) B.q([[a[0], -1, a[1]], [e[0], -1, e[1]], [e[0], 0.7, e[1]], [a[0], 0.7, a[1]]], [(e[1] - a[1]) / L, 0, -(e[0] - a[0]) / L], brick, bt);
+    }
+    if (rs === 'gabled' && roofH > 1) { // a chimney through the roof near one gable end
+      const ax = longAxis(outer);
+      let dm = 0; for (const p of outer) dm = Math.max(dm, (p[0] - c[0]) * ax[0] + (p[1] - c[1]) * ax[1]);
+      const sg = rm() < 0.5 ? 1 : -1, x = c[0] + ax[0] * sg * (dm - 1.1), z = c[1] + ax[1] * sg * (dm - 1.1);
+      this.box(B, x, z, wallTop - 0.5, 0.7, 0.9, topH(x, z) - wallTop + 1.4, Math.atan2(ax[1], ax[0]), brick, bt);
+    }
+    if (!R || st.bays) return;
+    let best = null;
+    for (const sg of segs) if (sg.street && !sg.hidden && sg.f.L >= 5 && (!best || sg.f.L > best.f.L)) best = sg;
+    if (!best) return;
+    const f = best.f, W = Math.min(f.L - 1, 6.5), s0 = (f.L - W) / 2 + (f.L - W - 1) * (rm() - 0.5) * 0.8, s1 = s0 + W, sm = (s0 + s1) / 2;
+    const g = this.groundAt ? Math.max(0, this.groundAt(f.ax + f.dx * sm + f.ox * 2, f.az + f.dz * sm + f.oz * 2) - base) : 0;
+    const wood = [-1, -1, seed, enc(PBR.PLAIN, MODE.PLAIN)], paint = tb(pick([[0.95, 0.94, 0.9], [0.86, 0.82, 0.74], [0.5, 0.52, 0.5]], rm()));
+    const dy = g + 0.55, ry = Math.min(wallTop - 0.2, dy + 2.6);
+    this.bump(R, f, s0, s1, g - 0.3, dy, 0, 2.2, wood, tb([0.55, 0.5, 0.45]), SIDES | TOP, false);
+    this.bump(R, f, sm - 0.7, sm + 0.7, g - 0.2, g + 0.37, 2.2, 2.55, wood, tb([0.6, 0.56, 0.5]), SIDES | TOP, false);
+    this.bump(R, f, sm - 0.7, sm + 0.7, g - 0.2, g + 0.18, 2.55, 2.9, wood, tb([0.6, 0.56, 0.5]), SIDES | TOP, false);
+    for (const q of W > 4 ? [s0 + 0.12, sm - 0.85, sm + 0.85, s1 - 0.12] : [s0 + 0.12, s1 - 0.12]) this.bump(R, f, q - 0.1, q + 0.1, dy, ry, 1.95, 2.15, wood, paint, SIDES);
+    this.bump(R, f, s0 - 0.1, s1 + 0.1, ry, ry + 0.3, 0, 2.4, wood, paint, SIDES | TOP | BOTTOM);
+    this.bump(R, f, sm - 0.5, sm + 0.5, dy, Math.min(ry - 0.2, dy + 2.1), 0, 0.04, wood, tb(pick([[0.25, 0.12, 0.1], [0.1, 0.16, 0.12], [0.12, 0.12, 0.14]], rm())), 0, false);
   }
 
   // ---------------------------------------------------------------- trims
@@ -1850,9 +2185,10 @@ export class BuildingBuilder {
     const plainInfo = [-1, -1, seed, enc(PBR.PLAIN, MODE.PLAIN)];
     const wallInfo = [-1, -1, seed, enc(st.curtain ? PBR.CONCRETE_PANEL : st.pbr, MODE.PLAIN)];
     const wallTint = st.curtain ? tb([0.72, 0.73, 0.74]) : st.tint;
-    let bigPent = false;
+    const mass = this.style.massing === true && ctx.rm;
+    let bigPent = !!mass; // style.massing: roofPlant instead
     // mechanical penthouse / screened plant on tall buildings
-    if (h > 40 && area > 400) {
+    if (!mass && h > 40 && area > 400) {
       const c = centroid(outer);
       for (let k = 0; k < 6; k++) {
         const w = Math.sqrt(area) * (0.42 - k * 0.05);
@@ -1880,6 +2216,7 @@ export class BuildingBuilder {
       const pos = place(sx / 2, sz / 2, 8);
       if (pos) this.box(buf, pos[0], pos[1], y, sx, sz, sy, ang, metalInfo, metal, plainInfo, tb([0.34, 0.35, 0.36]));
     }
+    if (mass && !(st.curtain && h >= 60)) this.roofPlant(ctx, buf, outer, y, area, h, ang, fits);
     // timber water tank on a steel stand (older mid-rises)
     if (st.prewar && ctx.floors >= 4 && ctx.floors <= 16 && area > 180 && rnd() < 0.12) {
       const r = 1.7 + rnd() * 0.9;
@@ -1932,6 +2269,39 @@ export class BuildingBuilder {
     }
   }
 
+  /**
+   * style.massing: plant that breaks a roof's line, seen from the street and from above: a louvred screen round the plant
+   * (3-7 m, by the building's height), a stair bulkhead beside it, cooling towers on it; its own draws. Each piece by
+   * name through rooftopPiece, so a roof kit can replace it.
+   */
+  roofPlant(ctx, buf, outer, y, area, h, ang, fits) {
+    if (h < 12 || area < 180) return;
+    const r = ctx.rm, c = centroid(outer), seed = ctx.seed, ca = Math.cos(ang), sa = Math.sin(ang);
+    const louvre = [0, 1, seed, enc(PBR.PLAIN, MODE.CURTAIN)], tar = [-1, -1, seed, enc(PBR.ROOF_TAR, MODE.PLAIN)], dark = tb([0.36, 0.36, 0.38]);
+    const sh = clamp(2.5 + h * 0.04, 3, 7) + r() * 1.5;
+    const bb = ringBounds(outer);
+    for (let k = 0; k < 36; k++) { // near the centre first, then anywhere on the roof (an L or a U has its centre outside)
+      const w = Math.sqrt(area) * (0.55 - (k % 6) * 0.08);
+      if (w < 5) continue;
+      const ox = (r() - 0.5) * w * 0.3, oz = (r() - 0.5) * w * 0.2;
+      const cx = k < 5 ? c[0] + ox * ca - oz * sa : bb.minX + r() * (bb.maxX - bb.minX), cz = k < 5 ? c[1] + ox * sa + oz * ca : bb.minZ + r() * (bb.maxZ - bb.minZ);
+      if (!fits(cx, cz, w / 2 + 1, w * 0.35 + 1)) continue;
+      this.rooftopPiece('screen', buf, cx, cz, y, w, w * 0.7, sh, ang, louvre, tb(pick([[0.62, 0.63, 0.64], [0.48, 0.49, 0.5], [0.78, 0.77, 0.74]], r())), tar, dark);
+      const sg = r() < 0.5 ? 1 : -1, bx = cx + sg * (w / 2 + 2.4) * ca, bz = cz + sg * (w / 2 + 2.4) * sa;
+      if (fits(bx, bz, 1.8, 2.5)) this.rooftopPiece('bulkhead', buf, bx, bz, y, 3.6, 5, sh * 0.7 + 1.5, ang, [-1, -1, seed, enc(PBR.CONCRETE_PANEL, MODE.PLAIN)], tb(pick(PAL.concrete, r())), tar, ctx.st.roofTint);
+      if (h > 25 && w > 9) for (const q of [-0.22, 0.22]) {
+        const tx = cx + q * w * ca, tz = cz + q * w * sa;
+        this.rooftopPiece('cooling-tower', buf, tx, tz, y + sh, 3.4, 3.4, 2.8, ang, louvre, tb([0.7, 0.72, 0.72]), [-1, -1, seed, enc(PBR.METAL, MODE.PLAIN)], dark);
+      }
+      return;
+    }
+  }
+  /** A rooftop piece by name ('screen', 'bulkhead', 'cooling-tower'): the roof kit's (opts.roofKit[name](buf, x, z, y, sx, sz, sy, ang)), else a box. */
+  rooftopPiece(name, buf, cx, cz, y, sx, sz, sy, ang, info, tint, topInfo, topTint) {
+    const k = this.roofKit && this.roofKit[name];
+    if (k) k(buf, cx, cz, y, sx, sz, sy, ang); else this.box(buf, cx, cz, y, sx, sz, sy, ang, info, tint, topInfo, topTint);
+  }
+
   // ---------------------------------------------------------------- output
   /**
    * @param {object} mats createFacadeMaterials() result
@@ -1946,13 +2316,14 @@ export class BuildingBuilder {
     }
     const unit = unitWindow();
     for (const c of this.cells) {
-      if (!c.near.n && !c.wins.n && !c.far.n) continue;
+      if (!c.near.n && !c.wins.n && !c.far.n && !c.rel.n) continue;
       const lod = new THREE.LOD();
       lod.name = 'buildings-detail';
       lod.position.set(c.cx, 40, c.cz);
       const near = new THREE.Group(); near.name = 'buildings-near';
       const mn = c.near.build(mats, 'buildings-near-walls'); if (mn) near.add(mn);
       const mw = c.wins.build(mats, unit); if (mw) near.add(mw);
+      const mr = c.rel.build(mats); if (mr) near.add(mr);
       for (const m of near.children) { m.position.set(-c.cx, -40, -c.cz); m.updateMatrix(); }
       const far = c.far.build(mats, 'buildings-far') || new THREE.Object3D();
       far.position.set(-c.cx, -40, -c.cz); far.updateMatrix();
@@ -1960,7 +2331,7 @@ export class BuildingBuilder {
       lod.addLevel(far, this.lodDist, 0.05);
       lod.updateMatrix();
       out.push(lod);
-      this.stats.nearTris += c.near.tris; this.stats.farTris += c.far.tris;
+      this.stats.nearTris += c.near.tris + c.rel.tris; this.stats.farTris += c.far.tris;
       this.stats.windows += c.wins.n; this.stats.windowTris += c.wins.n * UNIT_WINDOW_TRIS; this.stats.cells++;
     }
     this.stats.totalTris = this.stats.baseTris + this.stats.nearTris + this.stats.farTris + this.stats.windowTris;
@@ -1976,7 +2347,7 @@ const POOL_MAX = 4, POOL_MAX_VERTS = 1 << 17;
 function takeGeoBuf(cap) {
   const b = _bufPool.pop();
   if (!b) return new GeoBuf(cap);
-  b.n = 0; b.ni = 0; b.wall = null; b.occ = null;
+  b.n = 0; b.ni = 0; b.wall = null; b.occ = null; b.hasSk = false;
   return b;
 }
 function releaseGeoBuf(b) { if (b instanceof GeoBuf && _bufPool.length < POOL_MAX && b.vcap <= POOL_MAX_VERTS) _bufPool.push(b); }
@@ -2020,7 +2391,7 @@ export class TileBuildingBuilder extends BuildingBuilder {
     let c = this.tileCells.get(key);
     if (!c) {
       const [cx, cz] = this.cellCentre(key), m = this.mode;
-      c = { key, cx, cz, near: m === 'low' ? new NullBuf() : takeGeoBuf(2048), far: m === 'near' ? new NullBuf() : takeGeoBuf(1024), wins: m === 'low' ? new NullBuf() : new WinBuf() };
+      c = { key, cx, cz, near: m === 'low' ? new NullBuf() : takeGeoBuf(2048), far: m === 'near' ? new NullBuf() : takeGeoBuf(1024), wins: m === 'low' ? new NullBuf() : new WinBuf(), rel: m === 'low' ? new NullBuf() : new RelBuf(512) };
       this.tileCells.set(key, c);
     }
     return c;
@@ -2039,16 +2410,17 @@ export class TileBuildingBuilder extends BuildingBuilder {
     for (const c of this.tileCells.values()) {
       const e = { key: c.key, cx: c.cx, cz: c.cz, far: null, near: null };
       if (c.far.n && !(c.far instanceof NullBuf)) { e.far = c.far.build(mats, 'buildings-far'); e.far.position.set(-c.cx, -40, -c.cz); e.far.updateMatrix(); bytes(e.far); out.tris += c.far.tris; yield; }
-      if ((c.near.n || c.wins.n) && !(c.near instanceof NullBuf)) {
+      if ((c.near.n || c.wins.n || c.rel.n) && !(c.near instanceof NullBuf)) {
         const near = new THREE.Group(); near.name = 'buildings-near';
         const mn = c.near.build(mats, 'buildings-near-walls'); if (mn) { near.add(mn); bytes(mn); out.tris += c.near.tris; }
         yield;
         const mw = c.wins.build(mats, unit); if (mw) { near.add(mw); bytes(mw); out.tris += c.wins.n * UNIT_WINDOW_TRIS; out.windows = (out.windows || 0) + c.wins.n; }
+        const mr = c.rel.build(mats); if (mr) { near.add(mr); bytes(mr); out.tris += c.rel.tris; }
         for (const m of near.children) { m.position.set(-c.cx, -40, -c.cz); m.updateMatrix(); }
         e.near = near;
         yield;
       }
-      if (e.far || e.near) out.cells.push(e);
+      if (e.far || e.near || c.keep) out.cells.push(e); // keep: a cell whose near level has only massing (no far shells)
       releaseGeoBuf(c.far); releaseGeoBuf(c.near);
     }
     this.tileCells.clear();
