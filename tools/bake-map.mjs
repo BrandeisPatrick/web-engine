@@ -18,7 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { runCli } from './cli.mjs';
 import { fitRoads } from './fit-roads.mjs';
-import { COVERED_RUN, FREEWAY } from '../src/world/standard.js';
+import { COVERED_RUN, UNDER_KEPT } from '../src/world/standard.js';
 
 /** CLI flags / bakeMap options (defaults: the Roadster San Francisco bake). */
 export const SPEC = {
@@ -498,44 +498,60 @@ const wayLength = (w) => {
 };
 
 /**
- * Ids of the freeway-class ways under something (covered, tunnel, below ground) that are kept as ground road: a run
- * of such ways joined through shared nodes, at most COVERED_RUN long in all, whose every open end meets a freeway-class
- * way that is not under anything, and that no ground-level road crosses (a road under a deck or a station, not a real
- * tunnel nor an underpass below a street).
+ * Ids of the through-road ways (UNDER_KEPT classes) under something (covered, tunnel, below ground) that are kept as
+ * ground road. From each such way a run grows through its ends into the other such ways that meet there, until every
+ * end of the run meets a road that is under nothing; the run is kept
+ * when it is at most COVERED_RUN long in all and is not the lower deck of a street (no road outside the run lies along
+ * its middle) nor of a bridge (layer above 0). A road under a deck, a railway or a building, not a real tunnel nor a
+ * lower street level; a run that leaves the city's box is not judged and stays out.
  */
 function coveredRuns(ways) {
-  const free = new Set(), cand = [], byNode = new Map(), kept = new Set(), done = new Set();
+  const surface = new Set(), cand = [], at = new Map(), kept = new Set(), lines = [];
   for (const w of ways) {
-    if (!FREEWAY.test(w.tags.highway) || !w.nodes) continue;
-    if (!isUnder(w.tags)) { for (const id of w.nodes) free.add(id); continue; }
+    if (!w.nodes || !DRIVABLE.has(w.tags.highway)) continue;
+    if (!isUnder(w.tags)) { for (const id of w.nodes) surface.add(id); lines.push(w.geometry.map((g) => proj(g.lat, g.lon))); continue; }
+    if (!UNDER_KEPT.test(w.tags.highway) || parseFloat(w.tags.layer) > 0) continue;
     cand.push(w);
-    for (const id of w.nodes) { if (!byNode.has(id)) byNode.set(id, []); byNode.get(id).push(w); }
+    for (const id of w.nodes) { if (!at.has(id)) at.set(id, []); at.get(id).push(w); }
   }
   for (const w0 of cand) {
-    if (done.has(w0)) continue;
-    const run = [w0]; done.add(w0);
-    for (let i = 0; i < run.length; i++) for (const id of run[i].nodes) for (const v of byNode.get(id)) if (!done.has(v)) { done.add(v); run.push(v); }
-    const ends = run.flatMap((w) => [w.nodes[0], w.nodes[w.nodes.length - 1]]).filter((id) => byNode.get(id).length === 1);
-    const len = run.reduce((L, w) => L + wayLength(w), 0);
-    if (len <= COVERED_RUN && ends.length >= 2 && ends.every((id) => free.has(id)) && !run.some((w) => crossesGround(w, ways))) for (const w of run) kept.add(w.id);
+    const run = [w0];
+    let L = 0, ok = true;
+    for (let i = 0; i < run.length && ok; i++) {
+      const w = run[i];
+      if ((L += wayLength(w)) > COVERED_RUN) ok = false;
+      for (const id of [w.nodes[0], w.nodes[w.nodes.length - 1]]) {
+        if (!ok || surface.has(id)) continue;
+        const next = at.get(id).filter((v) => v !== w);
+        if (!next.length) ok = false; // a dead end under the deck, or the box's edge
+        for (const v of next) if (!run.includes(v)) run.push(v);
+      }
+    }
+    if (ok && !run.some((w) => stacked(w, lines))) for (const w of run) kept.add(w.id);
   }
   return kept;
 }
 
-/** Does a drivable road at ground level (not a bridge, not under anything) cross way w? Then w passes under a street. */
-function crossesGround(w, ways) {
-  const side = (p, q, r) => Math.sign((q.lon - p.lon) * (r.lat - p.lat) - (q.lat - p.lat) * (r.lon - p.lon));
-  const box = (g) => g.reduce((b, p) => [Math.min(b[0], p.lat), Math.min(b[1], p.lon), Math.max(b[2], p.lat), Math.max(b[3], p.lon)], [Infinity, Infinity, -Infinity, -Infinity]);
-  const a = w.geometry, A = box(a);
-  return ways.some((v) => {
-    if (v === w || !DRIVABLE.has(v.tags.highway) || isUnder(v.tags) || isYes(v.tags.bridge)) return false;
-    const b = v.geometry, B = box(b);
-    if (B[0] > A[2] || B[2] < A[0] || B[1] > A[3] || B[3] < A[1]) return false;
-    for (let i = 1; i < a.length; i++) for (let j = 1; j < b.length; j++) {
-      if (side(a[i - 1], a[i], b[j - 1]) * side(a[i - 1], a[i], b[j]) < 0 && side(b[j - 1], b[j], a[i - 1]) * side(b[j - 1], b[j], a[i]) < 0) return true;
+/** Is way w the lower deck of a street: does a road (polylines `lines`) lie along most of it, 15 m clear of its ends? */
+function stacked(w, lines) {
+  const p = w.geometry.map((g) => proj(g.lat, g.lon)), L = p.reduce((s, q, i) => (i ? s + Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]) : 0), 0);
+  let n = 0, on = 0;
+  for (let i = 1, s0 = 0; i < p.length; i++) {
+    const a = p[i - 1], b = p[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    for (let s = Math.max(0, 15 - s0); s < l && s0 + s < L - 15; s += 5) {
+      const x = a[0] + ((b[0] - a[0]) * s) / l, z = a[1] + ((b[1] - a[1]) * s) / l, ux = (b[0] - a[0]) / l, uz = (b[1] - a[1]) / l;
+      n++;
+      if (lines.some((m) => m.some((c, j) => {
+        if (!j) return false;
+        const d = m[j - 1], ex = c[0] - d[0], ez = c[1] - d[1], el = Math.hypot(ex, ez);
+        if (!el || Math.abs(ex * ux + ez * uz) < 0.94 * el) return false;
+        const t = Math.max(0, Math.min(1, ((x - d[0]) * ex + (z - d[1]) * ez) / (el * el)));
+        return Math.hypot(d[0] + ex * t - x, d[1] + ez * t - z) < 5;
+      }))) on++;
     }
-    return false;
-  });
+    s0 += l;
+  }
+  return n > 0 && on > n / 2;
 }
 
 /** The road ways of Overpass `elements` into out.roads (pedestrian areas into out.plazas); configure() first. */
@@ -602,6 +618,7 @@ export function bakeRoads(elements, out) {
       if (bridge) { o.b = 1; o.g = [pc.startClipped || pc.i0 > 0 ? 0 : grounded[0], pc.endClipped || pc.i1 < pts.length - 1 ? 0 : grounded[1]]; }
       if (layer > 0) o.ly = layer;
       if (kept.has(w.id)) o.u = 1; // something stands over it
+      if (cls === 'trunk' && (isYes(t.expressway) || isYes(t.motorroad))) o.ex = 1; // an expressway, not a main street
       if (t.name) o.n = t.name;
       if (t.service) o.sv = t.service;
       const x = []; F.forEach((f, i) => { if (f) x.push(i); });
@@ -609,7 +626,7 @@ export function bakeRoads(elements, out) {
       out.roads.push(o); roadCount++;
     }
   }
-  console.log(`  roads: ${roadCount} polylines (${out.roads.filter((r) => r.b).length} bridge pieces, ${out.roads.filter((r) => r.u).length} freeway pieces under a deck or building), ${out.plazas.length} pedestrian plazas`);
+  console.log(`  roads: ${roadCount} polylines (${out.roads.filter((r) => r.b).length} bridge pieces, ${out.roads.filter((r) => r.u).length} pieces under a deck, railway or building), ${out.plazas.length} pedestrian plazas`);
 }
 
 export async function bakeMap(opts = {}) {

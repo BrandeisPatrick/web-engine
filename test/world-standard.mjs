@@ -15,9 +15,10 @@ const check = (name, ok, detail = '') => { if (!ok) failures++; console.log(`${o
 const rampW = (r) => { const S = ROAD[r.c] || LINK, n = r.l || S.lanes[r.o ? 1 : 0]; return n * (n === 1 ? S.solo : S.lane) + (r.o ? S.shoulder[0] : S.shoulder[1]) + S.shoulder[1]; };
 const where = (r) => `${r.c}${r.n ? ' ' + r.n : ''} at ${r.p[0].map(Math.round)}`;
 
-const p = [[0, 0], [100, 0]], one = roadStyle({ c: 'trunk', o: 1, p }), two = roadStyle({ c: 'trunk', p });
-check('a one-way trunk is an expressway (shoulders, no sidewalk); a two-way trunk a main road (sidewalks, no shoulders)',
-  one.sh.every((v, i) => Math.abs(v - ROAD.trunk.oneway.shoulder[i]) < 1e-9) && !one.sidewalk && !two.sh[0] && !two.sh[1] && two.sidewalk === ROAD.trunk.walk);
+const p = [[0, 0], [100, 0]], ex = roadStyle({ c: 'trunk', o: 1, ex: 1, p }), one = roadStyle({ c: 'trunk', o: 1, p }), two = roadStyle({ c: 'trunk', p });
+const street = (s) => !s.sh[0] && !s.sh[1] && s.sidewalk === ROAD.trunk.walk;
+check('a one-way trunk the map calls an expressway (ex) has shoulders and no sidewalk; any other trunk is a main road (sidewalks, no shoulders)',
+  ex.sh.every((v, i) => Math.abs(v - ROAD.trunk.oneway.shoulder[i]) < 1e-9) && !ex.sidewalk && street(one) && street(two));
 
 const station = { p: [[40, 3], [60, 3], [60, 30], [40, 30]], h: 17 }, fw = { p: [[0, 0], [100, 0]], c: 'motorway', l: 6, o: 1 };
 fitRoads({ roads: [fw], buildings: [station] });

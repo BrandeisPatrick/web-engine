@@ -27,7 +27,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RBIT, samplePolyline } from './RoadNetwork.js';
 import { profileAt } from './RoadMerges.js';
-import { ROADSIDE as RS } from './standard.js';
+import { BRIDGE, ROADSIDE as RS } from './standard.js';
 import { clamp, pointInRing } from './geom.js';
 
 const GLOW = { Roadside: 0, Reflector: 1, Lamp: 2 };
@@ -303,11 +303,11 @@ export function planRoadside(net, { meta, raster = null, raised = null, freeway 
     med.set(ch, { gap, own });
   }
   // halfway between the widest own edge and the nearest partner edge within 6 m (a road joint can step either):
-  // never into either carriageway; NaN where they leave no room
+  // never into either carriageway; NaN where they leave no room for a barrier
   const medU = (ch, i) => {
     const g = med.get(ch).gap; let lo = 0, hi = Infinity;
     for (let k = Math.max(0, i - 6); k <= Math.min(ch.n - 1, i + 6); k++) { lo = Math.max(lo, ch.eL[k]); if (g[k] >= 0) hi = Math.min(hi, ch.eL[k] + g[k]); }
-    return hi >= lo ? -(lo + hi) / 2 : NaN;
+    return hi - lo >= BRIDGE.barrier[0] ? -(lo + hi) / 2 : NaN;
   };
   for (const ch of chains) {
     const M = med.get(ch); if (!M) continue;

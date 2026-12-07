@@ -5,15 +5,18 @@
 //     what fits, shoulders first, down to MIN_PAVED (MIN_PAVED_TWO_WAY two-way); the width goes in its `w` (and a
 //     lane count that still fits MIN_MAP_LANE in `l`), which roadStyle takes over the standard. A way that would
 //     still overlap a footprint by more than BUILDING.sliver, or whose centre line passes through one, is dropped;
-//   - a freeway-class way (FREEWAY) never loses lanes or lane width: a building standing on its lanes by more than
-//     BUILDING.sliver is raised over it (`mh`), one on its shoulders trims them.
+//   - a through road (THROUGH: tertiary and up, ramps) keeps its lanes and lane width: a building standing on its
+//     lanes by more than BUILDING.sliver is raised over it (`mh`) when it crosses the centre line, stands on a freeway,
+//     or reaches in from a side and is no taller than BUILDING.span (an elevated station); one on its shoulders or
+//     parking lanes trims them; a tall building reaching into a street from a side narrows it as above; a freeway-class way (FREEWAY) or a road kept under something (`u`)
+//     is never dropped or cut back at a wall.
 // Bridges are left alone (what stands under a deck is the bridge rules' business).
 //   node tools/fit-roads.mjs samples/public/atlanta/map/city.json [more city.json ...]
 // roadOverlaps(city) is the measurement both this and test/world-standard.mjs use.
 import fs from 'node:fs';
 import { roadStyle } from '../src/world/RoadNetwork.js';
 import { pointInRing } from '../src/world/geom.js';
-import { BRIDGE, BUILDING, FREEWAY, MIN_PAVED, MIN_PAVED_TWO_WAY, MIN_MAP_LANE, NOT_A_ROAD } from '../src/world/standard.js';
+import { BRIDGE, BUILDING, FREEWAY, THROUGH, MIN_PAVED, MIN_PAVED_TWO_WAY, MIN_MAP_LANE, NOT_A_ROAD } from '../src/world/standard.js';
 import { isMain } from './cli.mjs';
 
 const CELL = 32;
@@ -149,13 +152,23 @@ export function besideOverlaps(city) {
   return out;
 }
 
-/** A freeway-class way: raise the buildings on its lanes, trim its shoulders to the rest. -> buildings raised. */
-function fitFreeway(r, near) {
-  const st = roadStyle(r), lanes = lanesWidth(r) / 2;
+/** Raise building footprint e over a road (its own height kept above the opening). */
+const raise = (e) => { e.b.mh = BRIDGE.clear.road; e.b.h = Math.max(e.b.h, BRIDGE.clear.road + 1); e.p = []; };
+
+/**
+ * A through road: raise the buildings that stand on its lanes (one that crosses its centre line, any on a freeway, one
+ * no taller than BUILDING.span that reaches in from a side), trim its shoulders and parking lanes to the rest. A tall
+ * building reaching into a street's lanes from a side narrows the street as any road. -> [buildings raised, narrowed].
+ */
+function keepLanes(r, near) {
+  const st = roadStyle(r), lanes = lanesWidth(r) / 2, min = (st.oneway ? MIN_PAVED : MIN_PAVED_TWO_WAY) / 2;
   let { d, hit } = clearance(r, near, st.hw), raised = 0;
-  while (d < lanes - BUILDING.sliver) { hit.b.mh = BRIDGE.clear.road; raised++; hit.p = []; ({ d, hit } = clearance(r, near, st.hw)); }
-  if (d < st.hw) r.w = Math.max(2 * lanes, Math.floor(d * 20) / 10);
-  return raised;
+  while (d < lanes - BUILDING.sliver && (d === 0 || FREEWAY.test(r.c) || hit.b.h <= BUILDING.span)) { raise(hit); raised++; ({ d, hit } = clearance(r, near, st.hw)); }
+  if (d >= st.hw) return [raised, 0];
+  if (d >= lanes - BUILDING.sliver) { r.w = Math.max(2 * lanes, Math.floor(d * 20) / 10); return [raised, 0]; }
+  r.w = Math.floor(Math.max(min, d) * 20) / 10;
+  if (st.lanes * MIN_MAP_LANE > r.w) r.l = Math.max(1, Math.floor(r.w / MIN_MAP_LANE));
+  return [raised, 1];
 }
 
 /** Fit city.roads in place (see the header). -> counts { carPark, inside, trimmed, narrowed, blocked, raised, shoulders }. */
@@ -164,19 +177,19 @@ export function fitRoads(city) {
   const near = footprintIndex(city.buildings.filter(blocking)), keep = [];
   for (const r of city.roads || []) {
     if (!drivable(r)) { n.carPark++; continue; }
-    if (fitted(r) && FREEWAY.test(r.c)) n.raised += fitFreeway(r, near);
-    else if (fitted(r)) {
-      const S = samples(r, near), ins = S.filter((q) => q[2]).length;
-      if (ins > S.length / 2) { n.inside++; continue; }                   // it serves the inside of a building
-      if (S[0][2] || S[S.length - 1][2]) {                                // a driveway into a garage: stop at the wall
+    if (fitted(r)) {
+      const S = FREEWAY.test(r.c) || r.u ? null : samples(r, near); // a freeway, or a road the map runs under a building
+      if (S && S.filter((q) => q[2]).length > S.length / 2) { n.inside++; continue; } // it serves the inside of a building
+      if (S && (S[0][2] || S[S.length - 1][2])) {                         // a driveway into a garage: stop at the wall
         if (!(trimEnd(r, S, 0) && trimEnd(r, samples(r, near), 1))) { n.inside++; continue; }
         n.trimmed++;
       }
+      if (THROUGH.test(r.c)) { const [k, m] = keepLanes(r, near); n.raised += k; n.narrowed += m; keep.push(r); continue; }
       const st = roadStyle(r), min = (st.oneway ? MIN_PAVED : MIN_PAVED_TWO_WAY) / 2;
       let { d, hit } = clearance(r, near, st.hw);
       const tight = () => d < st.hw && (d === 0 || min - d > BUILDING.sliver); // 4.5 m does not fit
       while (tight() && st.base !== 'service') { // a street under a building: the building spans it
-        hit.b.mh = BRIDGE.clear.road; n.raised++; hit.p = []; ({ d, hit } = clearance(r, near, st.hw));
+        raise(hit); n.raised++; ({ d, hit } = clearance(r, near, st.hw));
       }
       if (d < st.hw) {
         if (!tight()) {                                                    // narrowed to what fits, down to the minimum

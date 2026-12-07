@@ -1,16 +1,22 @@
 # Changelog
 
 ## Unreleased
-- Atlanta's Downtown Connector is continuous and full width. The bake dropped every way tagged `covered`, `tunnel` or
-  below ground, so the freeway stopped under each street deck and under the Civic Center station, and bridge piers
-  stood in the holes; and `tools/fit-roads.mjs` narrowed two main-line ways to one 4.5 m lane where the station stands
-  over them. Now a freeway-class run under something is kept when it is short (`COVERED_RUN`, 300 m), joins freeway
-  ways at both ends and passes under no ground-level street (`u: 1` in the map), and a freeway-class way never loses
-  lanes or lane width to a building: the building is raised over it. Atlanta's `city.json` gained 19 such pieces (761 m:
-  13 on the Connector, 6 short gaps in North Avenue), got its two squeezed ways back at 7 and 6 lanes and raised the
-  station 5 m, without a re-bake (the bake's new `bakeRoads` on today's roads of the same box; see its CREDITS).
-  `test/world-standard.mjs` checks that no freeway-class way is narrower than its lanes and that no motorway end
-  meets nothing. The corner map draws ramps as thin as service roads, so a freeway reads as one road.
+- Roads under something are on the map, and through roads keep their lanes. The bake dropped every way tagged
+  `covered`, `tunnel` or below ground, so Atlanta's Downtown Connector stopped under each street deck and under the
+  Civic Center station (bridge piers stood in the holes), and streets stopped under railways and buildings in every
+  city; `tools/fit-roads.mjs` cut the Connector to one 4.5 m lane under the station and Chicago's streets to one lane
+  under the elevated stations. Now a short run of a through road under something is kept (`u: 1`; `UNDER_KEPT`,
+  `COVERED_RUN` 300 m, met by a road under nothing at every end, no lower deck), and a road of tertiary class and up
+  keeps its lanes: a building on them is raised 5 m over the road (crossing its centre line, on a freeway, or a
+  low one from a side, `BUILDING.span`). A one-way `trunk` is an expressway (shoulders, no sidewalk) only when the
+  map says `expressway` or `motorroad` (`ex: 1`, `roadStyle`): Alton Road, North Avenue, Northside Drive, Piedmont
+  Avenue and Juniper Street are main streets with sidewalks again, and the roadside kit leaves them alone. The four
+  `city.json` were patched, not re-baked (the bake's new `bakeRoads` on the same boxes' roads fetched on 6 December;
+  see each CREDITS): Atlanta 32 pieces (1,076 m), Chicago 12 (880 m: the Eisenhower under the old post office and its
+  loop ramps, Ida B. Wells Drive, Harrison Street), New York 1 (West 41st Street, 111 m); 19 ways back to their
+  lanes, 11 buildings raised. `test/world-standard.mjs` checks that no freeway-class way is narrower than its lanes and
+  that no motorway end meets nothing. The corner map draws ramps as thin as service roads, so a freeway reads as one
+  road.
 - Freeways have their roadside: `src/world/Roadside.js` places the Blender roadside kit (`samples/public/roadside/`)
   along every freeway of Atlanta, Chicago and Miami by the rules in docs/WORLD_STANDARD.md section 5 (`ROADSIDE`
   in `standard.js`): median barriers, guardrail with terminals, sign gantries and cantilevers 200 m before each exit
