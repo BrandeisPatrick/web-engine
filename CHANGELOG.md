@@ -12,8 +12,9 @@
   `city-landmarks.js` (`lightLandmarks`) an emissive term on the same uniforms as the generated buildings' windows
   (the atmosphere's window glow, the lit share, the gain), so the towers' windows come on with the city's; crown
   lights, beacons, screens and neon glow in their own colour. A set without a night layer (Atlanta, Chicago) loads
-  and compiles exactly as before (its files rebuild unchanged). New York's rooftop gear, water towers and screens and
-  Miami's Ocean Drive neon keep off the landmarks' records. The dev page takes `?city=nyc|miami`.
+  and compiles exactly as before (its files rebuild unchanged). New York's rooftop gear and water towers and
+  Miami's Ocean Drive neon keep off the landmarks' records; the street screens and shop fronts round the square are
+  dealt as before, on the landmarks' walls (skipping those records re-dealt them and moved the square's bench view). The dev page takes `?city=nyc|miami`.
 - Chicago's six landmarks are detailed (the second Blender pass, on the first models of the entry below), for the
   street and for the skyline. The bundled tower: a deep fin on every column line, louvred plant bands, a row of glass
   boxes standing out of a recessed floor under the top band, collars, ring platforms and dishes on the masts, and at
