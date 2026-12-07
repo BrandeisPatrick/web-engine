@@ -1,6 +1,23 @@
 # Changelog
 
 ## Unreleased
+- Atlanta's designed map (world standard rule 0): the Downtown Connector's interchanges as a level designer would
+  build them, written as an edit list in `samples/atlanta-drive/map-edits.json` (each edit: what the map says, what
+  the game builds, why, and its steps on the map's ways) and applied to the baked `city.json` by
+  `node tools/map-edits.mjs <city.json> <edits.json>` (run it again after a re-bake; an applied step is skipped). The
+  map's 29 ramps (145 pieces, 15 km) become 14 the game builds (75 pieces, 6.6 km): on and off at Spring Street,
+  Williams Street, Pine Street, Courtland Street, Freedom Parkway, John Wesley Dobbs Avenue, Irwin Street, Edgewood
+  Avenue and Martin Luther King Jr. Drive. Not built: ramps that lead only off the map, the collectors beside both
+  carriageways, a loop ramp, ramp decks across the cutting; two ramps cross the Spring Techwood Connector at a
+  junction, the Irwin Street exit ends at Irwin Street beside its on-ramp, and Courtland Street SE crosses Decatur
+  Street at a junction instead of a 36 % viaduct. Atlanta now has no deck steeper than 6 %.
+- Cuttings: a ramp under street decks stays down between them like the main line (no hump), and stays up beside a
+  street it runs along or joins until its cutting clears that street's paving; a ramp stays level with the main line
+  while their pavings overlap (a merge's lane and taper included); the floor under a main carriageway at full depth is
+  its own height out to its edge, and a ramp's piece at street level is no floor (no blend toward a ramp beside it).
+- `test/world-bridges.mjs` checks the grade a car drives on every road over 5 m steps (a deck, the ground or a
+  cutting's floor): a ramp no steeper than 8 % (`CUT.rampGrade`), nothing steeper than 12 % (`BRIDGE.hardGrade`).
+  Judged for Atlanta; printed for Chicago (13 roads, decks up to 59 %), New York (1) and Miami (1), a later stage.
 - World standard rule 0: the real map is the reference and the standard's logic decides what is built; where they
   conflict, the map is simplified, merged, moved or dropped by data steps with a reason each.
 - Cuttings cost less: the floor is drawn in 8 m cells and the ground in its lattice cells, each cell cut by only the
