@@ -151,17 +151,18 @@ guards. [bench/README.md](bench/README.md) describes the score, the guards and t
 
 ## How this was built
 
-The four-cities round (Atlanta and Chicago, the Blender cars, the corner map, freeway merges, the city picker and
-the speed work) was built in one night by one person directing a team of AI agents:
+The four-cities round (Atlanta and Chicago, the Blender cars, the corner map, freeway merges, the city picker, the
+speed work, and a second day of fixes after the owner drove it) was built in a night and a day by one person
+directing a team of AI agents:
 
 | Role | Model | What it did |
 |---|---|---|
 | Orchestrator, 1 session | Claude Fable 5.2 | Planned the tracks, wrote the briefs, reviewed pictures and diffs, merged, kept the metrics |
-| Engineers and base modellers, 24 agents | Claude Opus 5.5 | Engine features, the new cities, tests, measurement, the first model of every car |
-| Detail modellers, 6 agents | Claude Fable 5.2 | Took each Blender car from a base shape to a finished model |
+| Engineers and base modellers, 34 agents | Claude Opus 5.5 | Engine features, the new cities, tests, measurement, the first model of every car |
+| Detail modellers, 8 agents | Claude Fable 5.2 | Took each Blender car from a base shape to a finished model; the freeway kit; Atlanta's leaves and bark |
 | Page plumbing, 1 agent | Claude Sonnet 5.5 | The city picker |
 
-31 agents made about 5,800 tool calls over ten and a half hours on one Mac mini, each track in its own git worktree
+43 agents made about 9,800 tool calls over about twenty-three hours on one Mac mini, each track in its own git worktree
 and branch. After every merged track the same seven numbers were measured and appended to
 [`metric/attempts.jsonl`](metric/attempts.jsonl) with the model that did the work, so a change that made the picture
 prettier and the game slower shows as exactly that. The numbers caught a freeze the released build already had,
