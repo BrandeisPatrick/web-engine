@@ -87,10 +87,13 @@ export function planCut(net) {
   const under = (q, sg) => viaduct.some((V) => V.pts.some((p, k) => k && segDist(q.x, q.z, V.pts[k - 1], p) < V.st.hw + sg.hw && segDist(p[0], p[1], [sg.ax, sg.az], [sg.bx, sg.bz]) < V.st.hw + sg.hw + 20));
   if (net.footStreets) for (const R of F) { const own = new Set(R.cn); R.cn.forEach((i, j) => {
     const q = N[i], a = R.cpts[Math.max(0, j - 1)], b = R.cpts[Math.min(R.cpts.length - 1, j + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-    net.footStreets.forEachNear(q.x, q.z, 0, (sg, t, lat) => {
-      if (Math.abs(lat) > sg.hw || isFreeway(sg.road.src) || under(q, sg)) return;
+    // (a ramp beside a street it runs along or joins stays up until its cutting would clear the street's paving)
+    const side = R.st.link ? R.st.hw + CUT.margin : 0;
+    net.footStreets.forEachNear(q.x, q.z, side, (sg, t, lat) => {
+      if (isFreeway(sg.road.src) || under(q, sg)) return;
       const dx = sg.bx - sg.ax, dz = sg.bz - sg.az, sin = Math.abs((b[0] - a[0]) * dz - (b[1] - a[1]) * dx) / (L * (Math.hypot(dx, dz) || 1));
       const near = joins.some(([x, z, w, k]) => w === sg.road.src && own.has(k) && Math.hypot(x - q.x, z - q.z) < sg.hw + 20);
+      if (Math.abs(lat) > sg.hw + (sin < 0.5 || near ? side : 0)) return;
       if (sin < 0.5 || near || !through(i, sg)) q.pin = true; else q.floor = Math.min(q.floor, q.top - D);
     });
   }); }
@@ -120,19 +123,20 @@ export function planCut(net) {
   };
   const Fh = Float64Array.from(N, (q) => Math.min(q.top, q.floor));
   relax(Fh, (j) => N[j].pin);
-  // a main line with a floor on it stays down along its whole length, and comes up at the grade only where the map
-  // says it returns to the ground: where it meets a street or rises onto its own bridge (a pin); never between floors
+  // a main line or a ramp with a floor on it stays down along its whole length, and comes up at its grade only where
+  // the map says it returns to the ground: where it meets a street or rises onto its own bridge (a pin); never between
+  // floors (a ramp under two street decks does not hump between them)
   const down = new Uint8Array(n), st = [];
-  N.forEach((q, i) => { if (q.main && q.floor < Infinity && !q.pin) { down[i] = 1; st.push(i); } });
-  while (st.length) { const i = st.pop(); for (const [j] of N[i].adj) if (N[j].main && !N[j].pin && !down[j]) { down[j] = 1; st.push(j); } }
-  const Dx = new Float64Array(n).fill(Infinity), heap = new MinHeap();
-  N.forEach((q, i) => { if (q.main && q.pin) { Dx[i] = 0; heap.push(0, i); } });
+  N.forEach((q, i) => { if (q.floor < Infinity && !q.pin) { down[i] = 1; st.push(i); } });
+  while (st.length) { const i = st.pop(); for (const [j] of N[i].adj) if (N[j].main === N[i].main && !N[j].pin && !down[j]) { down[j] = 1; st.push(j); } }
+  const Dx = new Float64Array(n).fill(Infinity), heap = new MinHeap(); // the climb (m) from the nearest pin
+  N.forEach((q, i) => { if (q.pin) { Dx[i] = 0; heap.push(0, i); } });
   while (heap.size) {
     const i = heap.pop();
     if (heap.lastKey > Dx[i]) continue;
-    for (const [j, L] of N[i].adj) if (down[j] && Dx[i] + L < Dx[j]) { Dx[j] = Dx[i] + L; heap.push(Dx[j], j); }
+    for (const [j, L] of N[i].adj) { const d = Dx[i] + gr(i, j) * L; if (down[j] && (N[j].main === N[i].main || N[i].pin) && d < Dx[j]) { Dx[j] = d; heap.push(d, j); } }
   }
-  const H = Float64Array.from(N, (q, i) => (down[i] ? Math.min(Fh[i], q.top - Math.min(D, g * Dx[i])) : Fh[i]));
+  const H = Float64Array.from(N, (q, i) => (down[i] ? Math.min(Fh[i], q.top - Math.min(D, Dx[i])) : Fh[i]));
   // nothing climbs steeper than its grade: up from every pin (a street junction, a bridge's foot) at that grade
   const lo = Float64Array.from(N, (q) => (q.pin ? q.top : -Infinity));
   relax(lo, () => false, -1);
