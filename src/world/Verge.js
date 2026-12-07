@@ -111,7 +111,9 @@ export function islandMeshes(islands, S) {
  */
 export function buildVerge(world) {
   const net = world.net, b = world.bounds, C = V.cell, m = V.margin, r = world.raster;
-  const x0 = b.minX - m, z0 = b.minZ - m, nx = Math.ceil((b.maxX - b.minX + 2 * m) / C), nz = Math.ceil((b.maxZ - b.minZ + 2 * m) / C);
+  let [ax, az, bx, bz] = [b.minX, b.minZ, b.maxX, b.maxZ]; // the map's box and every drivable road in it, and m past them
+  for (const R of net.roads) if (!R.st.minor) for (const p of R.pts) { ax = Math.min(ax, p[0]); bx = Math.max(bx, p[0]); az = Math.min(az, p[1]); bz = Math.max(bz, p[1]); }
+  const x0 = ax - m, z0 = az - m, nx = Math.ceil((bx - ax + 2 * m) / C), nz = Math.ceil((bz - az + 2 * m) / C);
   const data = new Uint8Array(nx * nz);
   const built = r ? sumTable(r, RBIT.BUILDING) : () => 0, D = V.block.radius, foot = V.foot;
   for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
