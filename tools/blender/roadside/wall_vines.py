@@ -1,17 +1,19 @@
 """Vines over the top of the wall, modelled as geometry and rendered into cards (as vegetation/leaf_cards.py renders
-the twig cards), and the cards atlas wall-cards.webp (1024 x 512, RGBA) they share with the water streak.
+the twig cards) for the cards atlas wall-cards.webp (1024 x 1024, RGBA; wall_kit.py adds the blended marks).
 
-  render_cards(out)   three curtains, each built in an empty scene and rendered orthographic from the front (EEVEE,
-                      transparent film, a white sky and a soft sun from above), 320 px a metre, then fitted into
-                      its cell; returns the atlas as an RGBA array (rows top-down)
+  render_cards(out)   three curtains, each built in an empty scene and rendered orthographic (EEVEE, transparent
+                      film, a white sky and a soft sun from above), 320 px a metre, then fitted into its cell;
+                      returns the three cells as RGBA arrays (rows top-down)
 
-A card's picture is 3.0 m across and 3.5 m down: the top 0.5 m is the mass lying over the coping (the card folds
-there, at CREST), below it the curtain hangs as far as the card's drop. Card frame while modelling: x across 0..3,
-z up with the crest at z = 0, the camera on -y looking +y.
+A card's picture is 3.0 m across and 3.5 m down, the card unfolded: the top 0.5 m is the mass lying on the coping,
+SEEN FROM ABOVE (leaves flat, turned every way, the runners crossing the coping); the card folds at CREST, and below
+it the curtain hangs as far as the card's drop, seen from the front (leaves tip down). Card frame while modelling:
+x across 0..3, z up with the crest at z = 0, the camera on -y looking +y.
 
-  vine-a   kudzu, a full curtain to 3.0 m (trifoliate leaves, leaflets 9 to 13 cm, some lobed)
+  vine-a   kudzu, a heavy drape: a blanket of broad three-part leaves (leaflets 12 to 19 cm, the side ones lobed)
+           two leaves deep over the top 1.2 to 2.2 m, runners below it to 3.0 m
   vine-b   English ivy, to 2.25 m (five-lobed leaves 4 to 7 cm, dark and glossy)
-  vine-c   ivy and kudzu, sparse strands to 1.5 m
+  vine-c   young kudzu runners and some ivy, sparse strands to 1.5 m
 Colour is near albedo (the engine lights the card again): only leaf-over-leaf shading is baked in.
 """
 import math
@@ -22,33 +24,36 @@ import bpy
 import numpy as np
 from mathutils import Matrix, Vector
 
-ATLAS = (1024, 512)
+ATLAS = (1024, 1024)
 CELL = (320, 480)                        # a card's cell, at x = 320 * k, y = 0
 CARD_M = (3.0, 3.5)
 CREST = 0.5                              # metres from the cell's top to the fold over the coping's front edge
-STAIN_X = 960                            # the streak's cell: x 960..1024, the full height
 PPM = 320                                # render pixels per metre
+MARGIN = dict(kudzu=0.34, ivy=0.14)     # a stem keeps this far inside its card's sides: no leaf is cut by them
+TONE = 0.80                              # the cards' colours against the render's: leaves sit darker than concrete
 CARDS = (
-    dict(name='vine-a', drop=3.0, kinds=('kudzu',), strands=17, seed=11),
-    dict(name='vine-b', drop=2.25, kinds=('ivy',), strands=24, seed=23),
-    dict(name='vine-c', drop=1.5, kinds=('ivy', 'kudzu'), strands=11, seed=37),
+    dict(name='vine-a', drop=3.0, kinds=('kudzu',), strands=14, seed=11, drape=(1.2, 2.2), belly=0.22),
+    dict(name='vine-b', drop=2.25, kinds=('ivy',), strands=26, seed=23, belly=0.09),
+    dict(name='vine-c', drop=1.5, kinds=('kudzu', 'ivy', 'kudzu'), strands=11, seed=37, belly=0.12),
 )
-KUDZU = dict(size=(0.09, 0.13), every=0.075, colors=[(0.31, 0.46, 0.15), (0.36, 0.50, 0.17), (0.27, 0.41, 0.13)],
-             odd=(0.58, 0.56, 0.22), stem=(0.33, 0.30, 0.18), stem_r=0.005, rough=0.6)
+KUDZU = dict(size=(0.12, 0.19), every=0.045, colors=[(0.30, 0.45, 0.15), (0.35, 0.50, 0.17), (0.26, 0.40, 0.13),
+                                                    (0.40, 0.54, 0.20)],
+             odd=(0.60, 0.56, 0.22), stem=(0.33, 0.30, 0.18), stem_r=0.006, rough=0.6)
 IVY = dict(size=(0.04, 0.07), every=0.05, colors=[(0.13, 0.25, 0.09), (0.16, 0.29, 0.10), (0.11, 0.21, 0.08)],
            odd=(0.36, 0.20, 0.12), stem=(0.28, 0.23, 0.17), stem_r=0.003, rough=0.38)
 SPECIES = dict(kudzu=KUDZU, ivy=IVY)
 lin = lambda c: tuple(x ** 2.2 for x in c)
 
 
-def _ovate(n=12):
-    """A kudzu leaflet's outline: (across, along) for along 0 (base) .. 1 (tip), widest below the middle."""
-    pts = []
-    for i in range(n + 1):
-        s = i / n
-        hw = 0.46 * math.sin(math.pi * s ** 0.8) * (1 - 0.25 * s)
-        pts.append((hw, s))
-    return pts
+_LOBED = [(0.24, 0.05), (0.46, 0.28), (0.50, 0.44), (0.35, 0.55), (0.33, 0.70), (0.15, 0.90)]   # a notch at 0.55
+_PLAIN = [(0.20, 0.07), (0.36, 0.30), (0.34, 0.55), (0.22, 0.78), (0.09, 0.93)]
+
+
+def _kudzu(side):
+    """A kudzu leaflet's outline as a ring of (across, along), along 0 (base) .. 1 (tip): broad, nearly as wide as
+    long. side 0: the end leaflet, lobed both sides; +1 / -1: a side leaflet, lobed on its outer side only."""
+    right, left = (_LOBED if side >= 0 else _PLAIN), (_LOBED if side <= 0 else _PLAIN)
+    return [(0.0, 0.0)] + right + [(0.0, 1.0)] + [(-x, y) for x, y in reversed(left)]
 
 
 def _ivy(n=20):
@@ -85,7 +90,7 @@ class Leaves:
         for i in range(k - 1):
             self.f.append((base, base + 1 + i, base + 2 + i))
         self.f.append((base, base + k, base + 1))
-        self.c += [rgb] * (k + 1)
+        self.c += [tuple(c * 1.18 for c in rgb)] + [rgb] * k            # paler along the midrib
 
     def object(self, name, rough):
         me = bpy.data.meshes.new(name)
@@ -119,38 +124,63 @@ def _stem(points, r, rgb, name):
     bpy.context.scene.collection.objects.link(ob)
 
 
-def _place_leaf(L, kind, sp, rnd, at, hang):
-    """One leaf (kudzu: three leaflets) at `at`; hang: 1 on the curtain (tips down), 0 in the mass on top."""
-    size = rnd.uniform(*sp['size'])
+def _place_leaf(L, kind, sp, rnd, at, hang, scale=1.0, shade=1.0):
+    """One leaf (kudzu: three leaflets) at `at`; hang: 1 on the curtain (tips down), 0 in the mass on top (seen
+    from above: turned every way). shade darkens it (the leaves underneath)."""
+    size = rnd.uniform(*sp['size']) * scale
     rgb = sp['odd'] if rnd.random() < 0.05 else rnd.choice(sp['colors'])
-    rgb = tuple(min(1, c * rnd.uniform(0.85, 1.15)) for c in rgb)
+    rgb = tuple(min(1, c * rnd.uniform(0.85, 1.15) * shade) for c in rgb)
     a = rnd.gauss(math.pi, 0.7) if hang else rnd.uniform(0, 2 * math.pi)          # pi: the tip points down
     along = Vector((math.sin(a), 0, math.cos(a)))
     normal = Vector((rnd.gauss(0, 0.35), -1, rnd.gauss(0.25, 0.3))).normalized()
     if kind == 'ivy':
         L.leaf(at, along, normal, size, _ivy(), rgb)
         return
-    pet = at + along * 0.35 * size
-    for turn, k in ((0.0, 1.0), (1.1, 0.8), (-1.1, 0.8)):                         # the end and the side leaflets
+    pet = at + along * 0.25 * size
+    for turn, k, side in ((0.0, 1.0, 0), (1.25, 0.85, 1), (-1.25, 0.85, -1)):     # the end and the side leaflets
         d = along.copy()
         d.rotate(Matrix.Rotation(turn, 3, normal))
-        L.leaf(pet + d * 0.05 * size, d, normal, size * k, _ovate(), rgb)
+        L.leaf(pet + d * (0.22 if side == 0 else 0.05) * size, d, normal, size * k, _kudzu(side), rgb)
+
+
+def _drape(leaves, card, rnd):
+    """Kudzu's blanket: leaves on a jittered grid from the back of the coping down to a ragged lower edge, a dark
+    layer underneath so the gaps show leaves in shade, not the wall."""
+    sp, (lo, hi) = KUDZU, card['drape']
+    edge = [rnd.uniform(lo, hi) for _ in range(8)]                                # the lower edge, every 0.43 m
+    step = 0.115
+    for layer, (shade, y) in enumerate(((0.5, 0.05), (1.0, -0.05))):
+        z = CREST - 0.03
+        while z > -hi:
+            x = MARGIN['kudzu'] + rnd.random() * step
+            while x < 3.0 - MARGIN['kudzu']:
+                k = min(6, int(x / 0.43))
+                bottom = edge[k] + (edge[k + 1] - edge[k]) * (x / 0.43 - k)
+                ends = min(1.0, (min(x, 3.0 - x) - MARGIN['kudzu']) / 0.6)        # thin and short toward the card's ends
+                if z > -bottom * (0.2 + 0.8 * ends) and rnd.random() < 0.3 + 0.7 * ends:
+                    at = Vector((x + rnd.gauss(0, 0.03), y - rnd.random() * 0.06, z + rnd.gauss(0, 0.03)))
+                    _place_leaf(leaves, 'kudzu', sp, rnd, at, z < 0, 1.0 if layer else 1.1, shade)
+                x += step * rnd.uniform(0.8, 1.2)
+            z -= step * 0.9
 
 
 def build_card(card):
     rnd = random.Random(card['seed'])
     leaves = {k: Leaves() for k in SPECIES}
     drop = card['drop']
+    if 'drape' in card:
+        _drape(leaves['kudzu'], card, rnd)
     for i in range(card['strands']):
         kind = card['kinds'][i % len(card['kinds'])]
         sp = SPECIES[kind]
-        x = 0.25 + 2.5 * (i + rnd.random()) / card['strands']
+        m = MARGIN[kind]
+        x = m + 0.1 + (2.8 - 2 * m) * (i + rnd.random()) / card['strands']
         length = drop * (1.0 if rnd.random() < 0.35 else rnd.uniform(0.35, 0.95)) - 0.1
         pts, z, y, dx = [], CREST - 0.05, -0.02, 0.0
         while z > -length:
             pts.append((x, y, z))
             dx = 0.7 * dx + rnd.gauss(0, 0.02)
-            x = min(2.85, max(0.15, x + dx))
+            x = min(3.0 - m, max(m, x + dx))
             y = -0.02 - 0.03 * rnd.random()
             z -= 0.06
         _stem(pts, sp['stem_r'], sp['stem'], f'stem{i}')
@@ -159,10 +189,10 @@ def build_card(card):
                 continue
             side = 1 if k % 2 else -1
             at = Vector((px + side * rnd.uniform(0.02, 0.07), py - rnd.uniform(0.0, 0.05), pz))
-            _place_leaf(leaves[kind], kind, sp, rnd, at, 1)
-    for k in range(int(260 * 3.0 / 1.0 * (0.6 if drop < 2 else 1.0))):              # the mass over the coping
+            _place_leaf(leaves[kind], kind, sp, rnd, at, 1, 1.0 - 0.45 * max(0.0, -pz) / length)   # young at the tip
+    for k in range(0 if 'drape' in card else int(780 * (0.6 if drop < 2 else 1.0))):   # the mass over the coping
         kind = rnd.choice(card['kinds'])
-        x = rnd.uniform(0.12, 2.88)
+        x = rnd.uniform(MARGIN[kind], 3.0 - MARGIN[kind])
         z = rnd.uniform(-0.15, CREST - 0.03) if abs(x - 1.5) < 1.3 or rnd.random() < 0.4 else rnd.uniform(0, 0.2)
         _place_leaf(leaves[kind], kind, SPECIES[kind], rnd, Vector((x, -rnd.uniform(0.0, 0.08), z)), 0)
     for k, L in leaves.items():
@@ -240,14 +270,10 @@ def fit(a, w, h):
     return np.dstack([rgb, al])
 
 
-def render_cards(out, stain):
-    atlas = np.zeros((ATLAS[1], ATLAS[0], 4), np.float32)
-    for k, card in enumerate(CARDS):
+def render_cards(out):
+    cells = []
+    for card in CARDS:
         bpy.ops.wm.read_factory_settings(use_empty=True)
         build_card(card)
-        a = _render(os.path.join(out, f'card_{card["name"]}.png'))
-        atlas[:CELL[1], k * CELL[0]:(k + 1) * CELL[0]] = fit(a, *CELL)
-    atlas[:, STAIN_X:] = stain
-    mean = atlas[..., :3][atlas[..., 3] > 0.5].mean(0) if (atlas[..., 3] > 0.5).any() else (0.2, 0.3, 0.1)
-    atlas[..., :3] = np.where(atlas[..., 3:] > 1e-3, atlas[..., :3], mean)       # nothing black under the clear
-    return atlas
+        cells.append(fit(_render(os.path.join(out, f'card_{card["name"]}.png')), *CELL))
+    return np.stack(cells)

@@ -1781,6 +1781,9 @@
      "samples/public/roadside/wall-face_diff.jpg",
      "samples/public/roadside/wall-face_nor.jpg",
      "samples/public/roadside/wall-face_arm.jpg",
+     "samples/public/roadside/wall-trim_diff.jpg",
+     "samples/public/roadside/wall-trim_nor.jpg",
+     "samples/public/roadside/wall-trim_arm.jpg",
      "samples/public/roadside/wall-paving_diff.jpg",
      "samples/public/roadside/wall-paving_nor.jpg",
      "samples/public/roadside/wall-paving_arm.jpg",
@@ -1802,11 +1805,11 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/roadside/CREDITS.md"
    },
-   "bytes": 1839073,
+   "bytes": 2391781,
    "facts": {
     "pieces": 22,
-    "levels": "kit-hero.glb: 9966 triangles; kit.glb: 3094 triangles; wall-kit.glb: 384 triangles",
-    "wallPieces": 13,
+    "levels": "kit-hero.glb: 9966 triangles; kit.glb: 3094 triangles; wall-kit.glb: 514 triangles",
+    "wallPieces": 22,
     "triangles": 2950
    },
    "tags": [
@@ -1823,7 +1826,7 @@
    ],
    "thumb": "catalog/thumbs/roadside-kit.jpg",
    "preview3d": true,
-   "description": "Concrete median barrier, guardrail with terminals, sign gantry (towers, truss, panels, cantilever), light poles, signs, impact barrel, delineator and street pieces, modelled in Blender from code (tools/blender/roadside/). Roadside.js (world) loads it once and places it by rule along every freeway of a baked city (docs/WORLD_STANDARD.md section 5): the city demos pass it to MapWorld (atlanta-drive, chicago-drive, miami-drive; ?noroadside leaves it out). Guide panels and signs are painted in code, plain text only. Beside it, the retaining-wall kit for freeway cuttings (wall-kit.glb, first modelling pass, not placed by any demo yet; tools/blender/roadside/wall_kit.py): a fluted face tile that repeats both ways, pilaster, cap, coping, foot barrier, chain-link fence, parapet with rail, drain outlet and water streak, three vine cards, an abutment slope with its paving, a wall light, near and far levels.",
+   "description": "Concrete median barrier, guardrail with terminals, sign gantry (towers, truss, panels, cantilever), light poles, signs, impact barrel, delineator and street pieces, modelled in Blender from code (tools/blender/roadside/). Roadside.js (world) loads it once and places it by rule along every freeway of a baked city (docs/WORLD_STANDARD.md section 5): the city demos pass it to MapWorld (atlanta-drive, chicago-drive, miami-drive; ?noroadside leaves it out). Guide panels and signs are painted in code, plain text only. Beside it, the retaining-wall kit for freeway cuttings (wall-kit.glb, not placed by any demo yet; tools/blender/roadside/wall_kit.py; samples/dev/wall-kit.js assembles a wall by its placing rules): a ribbed cast-concrete face tile that repeats both ways, pilaster, cap, coping, foot barrier, chain-link fence, parapet with rail, drain outlet, wall light, kudzu and ivy cards, an abutment slope with its paving and wing wall, and blended marks that code scatters so no two panels match (water streaks, rust weeps, patches, road spray); near and far levels, its own trim sheet.",
    "snippet": "import * as THREE from 'three';\nimport { loadRoadsideKit } from '@vibe/engine/world';\nconst kit = await loadRoadsideKit(import.meta.env.BASE_URL + 'roadside/');   // { pieces: { name: { meta, geo: [near, mid, far], face } }, material }\n['median-barrier', 'guardrail-terminal', 'guardrail', 'light-single', 'sign-rect', 'impact-barrel', 'delineator', 'sign-diamond'].forEach((p, i) => {\n  const m = new THREE.Mesh(kit.pieces[p].geo[0], kit.material);\n  m.position.x = i * 2.6 - 9;\n  scene.add(m);\n});",
    "preview": {
     "az": 20,

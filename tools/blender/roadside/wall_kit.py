@@ -1,38 +1,44 @@
-"""wall_kit: the retaining-wall kit for freeway cuttings (the first modelling pass), built from code.
+"""wall_kit: the retaining-wall kit for freeway cuttings, built from code.
 
   blender -b --factory-startup -P tools/blender/roadside/wall_kit.py -- [--out dir] [--reuse] [--no-render]
 
-Rebuilds everything from nothing (about two minutes; the bake and the vine renders are most of it):
-  samples/public/roadside/     the game files, beside the roadside kit (whose sheet the wall kit also uses)
+Rebuilds everything from nothing (about three minutes; the bake and the vine renders are most of it):
+  samples/public/roadside/     the game files, beside the roadside kit
     wall-kit.glb               every piece: near level as node <piece>, far level as <piece>.far (none: nothing
                                to draw far away); meshopt-compressed; extras on each node say what code needs
-    wall-face_diff.jpg, _nor.jpg, _arm.jpg      the fluted face, ONE tile 6 m along x 3 m up, repeats both ways
+    wall-face_diff.jpg (2048 x 1024), _nor.jpg, _arm.jpg (1024 x 512)   the ribbed face, ONE tile 6 m along x 3 m
+                               up, repeats both ways
+    wall-trim_diff.jpg, _nor.jpg, _arm.jpg      1024 x 1024: a strip or a tile per trim piece (barrier, coping,
+                               pilaster, parapet, cap, drain apron, zinc, cast iron, bronze paint)
     wall-paving_diff.jpg, _nor.jpg, _arm.jpg    the slope paving, one tile 3 x 3 m, repeats both ways
-    wall-cards.webp            1024 x 512 RGBA: the three vine cards and the water streak
+    wall-cards.webp            1024 x 1024 RGBA: the three vine cards, and the blended marks (streaks, a rust weep,
+                               three patches, road spray, the fence's tension wire)
     chainlink.png              128 x 128 RGBA: one 70.7 mm diamond of the fence fabric, repeats both ways
   --out (default tools/blender/out/wall-kit)
     wall-kit.glb (before compression), stats.json, wall-kit.blend, wall-face-high.blend (the high-poly source of
-    the face, baked), wall-face.npz (the bake, for --reuse), card_*.png (the vine renders), contact.png
-  --reuse        skip the bake and the vine renders: take the textures already in --out
+    the face, baked), wall-face.npz (the bake) and wall-vines.npy (the vine renders) for --reuse, card_*.png,
+    contact.png
+  --reuse        skip the bake and the vine renders: take them from --out (everything painted is painted again)
   --no-render    no contact sheet
 
-Materials in the file (the scene's extras list the pictures and how they repeat):
-  Roadside   the roadside kit's sheet (Barrier, SteelDark, Galvanized strips): the foot barrier, posts, rails, the lamp
-  WallFace   the face tile; pilasters, caps, coping, parapet and the drain's apron take its plain band
-             (wall_textures.BAND): u = metres along / 6, v = metres up / 3
+Materials in the file (the scene's extras list the pictures, their regions and how they repeat):
+  WallFace   the face tile: u = metres along / 6, v = metres up / 3
+  WallTrim   the trim sheet: every concrete and steel piece
   Paving     the slope tile: u, v = metres / 3
   ChainLink  blended, double sided: u, v = metres / 0.0707
   Vines      alpha-tested at 0.5, double sided, wall-cards.webp
-  Stain      blended (it darkens), wall-cards.webp
+  Stain      blended marks on the face, wall-cards.webp: draw them after the wall, with a polygon offset
   Lamp       the roadside kit's lens material (lit at night)
 """
 import json
+import math
 import os
 import shutil
 import sys
 
 import bpy
 import numpy as np
+from mathutils import Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.dirname(HERE)]
@@ -45,11 +51,9 @@ import wall_vines as WV  # noqa: E402
 
 PUBLIC = roadside.PUBLIC
 GLB = 'wall-kit.glb'
-DOWNLOAD = 1_500_000
-SETS = {'WallFace': 'wall-face', 'Paving': 'wall-paving'}
-IMAGES = ([f'sheet_{k}.jpg' for k in ('diff', 'nor', 'arm')] + [f'wall-face_{k}.jpg' for k in ('diff', 'nor', 'arm')]
-          + [f'wall-paving_{k}.jpg' for k in ('diff', 'nor', 'arm')] + ['wall-cards.webp', 'chainlink.png'])
-NEW_FILES = [GLB] + IMAGES[3:]
+DOWNLOAD = 2_000_000
+SETS = {'WallFace': 'wall-face', 'Paving': 'wall-paving', 'WallTrim': 'wall-trim'}
+IMAGES = [f'{stem}_{k}.jpg' for stem in SETS.values() for k in ('diff', 'nor', 'arm')] + ['wall-cards.webp', 'chainlink.png']
 
 
 def _pbr(i):
@@ -58,13 +62,13 @@ def _pbr(i):
 
 
 GLTF_MATERIALS = {
-    'Roadside': _pbr(0), 'WallFace': _pbr(3), 'Paving': _pbr(6),
+    'WallFace': _pbr(0), 'Paving': _pbr(3), 'WallTrim': _pbr(6),
     'Vines': dict(pbrMetallicRoughness=dict(baseColorTexture={'index': 9}, metallicFactor=0.0, roughnessFactor=0.7),
                   alphaMode='MASK', alphaCutoff=0.5, doubleSided=True),
     'Stain': dict(pbrMetallicRoughness=dict(baseColorTexture={'index': 9}, metallicFactor=0.0, roughnessFactor=0.9),
                   alphaMode='BLEND'),
     'ChainLink': dict(pbrMetallicRoughness=dict(baseColorTexture={'index': 10}, metallicFactor=0.0,
-                                                roughnessFactor=0.45), alphaMode='BLEND', doubleSided=True),
+                                                roughnessFactor=0.5), alphaMode='BLEND', doubleSided=True),
     'Lamp': roadside.GLTF_MATERIALS['Lamp'],
 }
 
@@ -74,18 +78,38 @@ class ContractError(Exception):
 
 
 # ---------------------------------------------------------------- textures
+def cards_atlas(cells):
+    """wall-cards.webp: the vine cards along the top, each blended mark in its cell (WT.DECALS) with its own
+    colours run on into the clear gutter round it, so no mip level pulls in a neighbour's."""
+    w, h = WV.ATLAS
+    cw, ch = WV.CELL
+    atlas = np.zeros((h, w, 4), np.float32)
+    grey = cells[..., :3].mean(-1, keepdims=True)                            # the leaves darker and less acid
+    cells = np.concatenate([WV.TONE * (grey + 0.88 * (cells[..., :3] - grey)), cells[..., 3:]], -1)
+    atlas[..., :3] = cells[..., :3][cells[..., 3] > 0.5].mean(0)             # leaf green under the clear
+    for k, cell in enumerate(cells):
+        atlas[:ch, k * cw:(k + 1) * cw] = np.where(cell[..., 3:] > 1e-3, cell, [*atlas[0, 0, :3], 0.0])
+    for name, a in WT.decals().items():
+        x, y, dw, dh = WT.DECALS[name][0]
+        pad = np.pad(a, ((6, 6), (6, 6), (0, 0)), 'edge')
+        pad[..., 3] = np.pad(a[..., 3], 6)
+        x0, y0, x1, y1 = max(x - 6, 0), max(y - 6, 0), min(x + dw + 6, w), min(y + dh + 6, h)
+        atlas[y0:y1, x0:x1] = pad[y0 - y + 6:y1 - y + 6, x0 - x + 6:x1 - x + 6]
+    return atlas
+
+
 def textures(out, reuse):
     if not reuse:
         nor, ao = WT.bake_wall(out)
         np.savez_compressed(os.path.join(out, 'wall-face.npz'), nor=nor, ao=ao)
-        atlas = WV.render_cards(out, WT.stain())
-        np.save(os.path.join(out, 'wall-cards.npy'), atlas)
+        np.save(os.path.join(out, 'wall-vines.npy'), WV.render_cards(out))
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bake = np.load(os.path.join(out, 'wall-face.npz'))
     WT.paint_wall(out, bake['nor'], bake['ao'])
+    WT.paint_trim(out)
     WT.paint_paving(out)
     cover = WT.chainlink(out)[1]
-    WT._save_rgba(np.load(os.path.join(out, 'wall-cards.npy')), os.path.join(out, 'wall-cards.webp'), 88)
+    WT._save_rgba(cards_atlas(np.load(os.path.join(out, 'wall-vines.npy'))), os.path.join(out, 'wall-cards.webp'), 88)
     print(f'chain link: {cover:.1%} cover (its far tint)')
 
 
@@ -99,7 +123,7 @@ def _image(nt, path, data=False):
 
 def materials(out):
     """The Blender materials the pieces use (for the pictures; the game file's materials are GLTF_MATERIALS)."""
-    geo.materials({k: os.path.join(PUBLIC, f'sheet_{k}.jpg') for k in ('diff', 'nor', 'arm')})
+    geo.materials()
     for name, stem in SETS.items():
         m = bpy.data.materials.new(name)
         m.use_backface_culling = True
@@ -137,6 +161,17 @@ def node_name(piece, lod):
     return piece if lod == 'hero' else f'{piece}.far'
 
 
+def bend_returns(ob, deg=35.0):
+    """The sides of a piece standing proud of the face (those looking along the wall) take normals turned `deg`
+    toward the road. A low sun behind the wall would light them: they stand closer to the wall than the engine's
+    shadow maps can tell (their bias is about 8 cm at Atlanta's hour), and a lit edge on a shaded wall is the first
+    thing the eye finds. Turned, they stay dark until the sun is `deg` round the wall's end, and still shade in
+    front light."""
+    me, t = ob.data, math.tan(math.radians(deg))
+    me.normals_split_custom_set([tuple(Vector((n.x + t * abs(n.y), n.y, n.z)).normalized())
+                                 for n in (c.vector for c in me.corner_normals)])   # along the wall: Blender's y
+
+
 def build_all():
     out = {}
     for name, fn, _ in W.PIECES:
@@ -145,6 +180,8 @@ def build_all():
             parts, extras = fn(lod)
             if parts:
                 out[name][lod] = geo.build(node_name(name, lod), parts, dict(extras), 30)
+                if name in W.PROUD:
+                    bend_returns(out[name][lod])
     return out
 
 
@@ -194,7 +231,7 @@ def check(path):
 
 def write_game(out):
     sizes = {}
-    for f in IMAGES[3:]:
+    for f in IMAGES:
         shutil.copy(os.path.join(out, f), PUBLIC)
         sizes[f] = os.path.getsize(os.path.join(PUBLIC, f))
     path = shutil.copy(os.path.join(out, GLB), PUBLIC)
@@ -207,17 +244,19 @@ def write_game(out):
     js['materials'] = [dict(name=m['name'], **GLTF_MATERIALS[m['name']]) for m in js['materials']]
     for k in ('extensionsUsed', 'extensionsRequired'):
         js[k] = sorted({*js.get(k, []), 'EXT_texture_webp'} | ({'KHR_materials_emissive_strength'} if k == 'extensionsUsed' else set()))
+    cells = {c['name']: dict(px=[WV.CELL[0] * k, 0, *WV.CELL], metres=list(WV.CARD_M)) for k, c in enumerate(WV.CARDS)}
+    cells.update({n: dict(px=list(px), metres=list(m)) for n, (px, m) in WT.DECALS.items()})
     js['scenes'][js.get('scene', 0)]['extras'] = dict(
         frame='metres, +Y up; the wall face is the plane x = 0 looking +X, the wall runs along -Z',
-        wallFace=dict(files=IMAGES[3:6], metres=list(WT.TILE), uv='u = metres along / 6, v = metres up / 3, repeat',
-                      band=list(WT.BAND), flutes=WT.FLUTE, pilasterAt='u = 0 (every 6 m)',
+        uv='glTF: origin top left, as three.js with flipY = false',
+        wallFace=dict(files=IMAGES[:3], metres=list(WT.TILE), uv='u = metres along / 6, v = -metres up / 3, repeat',
+                      ribs=WT.FLUTE, pilasterAt='u = 0 (every 6 m)', pourLine='v = 0: on the foot barrier top',
                       arm='R occlusion, G roughness, B metalness'),
-        paving=dict(files=IMAGES[6:9], metres=[WT.PAVE_M, WT.PAVE_M]),
-        cards=dict(file=IMAGES[9], size=list(WV.ATLAS), cells={c['name']: [WV.CELL[0] * k, 0, *WV.CELL]
-                                                                for k, c in enumerate(WV.CARDS)},
-                   stain=[WV.STAIN_X, 0, WV.ATLAS[0] - WV.STAIN_X, WV.ATLAS[1]], cardMetres=list(WV.CARD_M)),
-        chainLink=dict(file=IMAGES[10], metres=WT.LINK['d']),
-        roadsideSheet=IMAGES[:3])
+        paving=dict(files=IMAGES[3:6], metres=[WT.PAVE_M, WT.PAVE_M]),
+        trim=dict(files=IMAGES[6:9], size=geo.S, regions={n: dict(px=list(r.px), metres=[round(r.um, 4), round(r.vm, 4)])
+                                                          for n, r in WT.TRIM.items()}),
+        cards=dict(file=IMAGES[9], size=list(WV.ATLAS), cells=cells),
+        chainLink=dict(file=IMAGES[10], metres=WT.LINK['d']))
     roadside.write_glb(path, js, rest)
     sizes[GLB] = os.path.getsize(path)
     total = sum(sizes.values())
