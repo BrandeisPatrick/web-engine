@@ -16,8 +16,8 @@ import { clipConvex } from './Terrain.js';
 import { pointInPoly } from './geom.js';
 import { BRIDGE, CUT } from './standard.js';
 
-/** A freeway way of the map: motorway, its ramps, a trunk ramp, a one-way trunk (expressway). */
-export const isFreeway = (r) => /^motorway/.test(r.c) || r.c === 'trunk_link' || (r.c === 'trunk' && !!r.o);
+/** A freeway way of the map: motorway, its ramps, a trunk ramp, a one-way trunk the map calls an expressway (`ex`). */
+export const isFreeway = (r) => /^motorway/.test(r.c) || r.c === 'trunk_link' || (r.c === 'trunk' && !!r.o && !!r.ex);
 
 const STEP = 5;      // profile samples (m)
 const LOW = 0.02;    // a way is lowered where it runs this far below the ground
@@ -36,7 +36,7 @@ function subdiv(pts) {
 /**
  * The lowered freeway: which ways go down and how far. net.cutReq: [{ w, x, z, ext }] where a street's deck crosses
  * freeway way w (from the deck solve's probe). A building that spans a freeway (the map's min_height) is a crossing too.
- * -> { lowered: Map(way -> { R, pts, s, h }), steep: [[name, x, z, grade]] }
+ * -> { lowered: Map(way -> { R, pts, s, h }), short: [[x, z, metres]] (crossings left short of CUT.depth) }
  */
 export function planCut(net) {
   const top = (x, z) => (net.surface ? net.surface.topAt(x, z) : 0), g = BRIDGE.grade, D = CUT.depth;
@@ -65,8 +65,30 @@ export function planCut(net) {
     if (F.includes(Q) || Q.st.minor || (Q.bridge && Q.st.link)) continue;
     for (const p of Q.bridge && Q.dpts ? Q.dpts : Q.pts) { const i = idx.get(net.nodeKey(p)); if (i !== undefined) N[i].pin = true; }
   }
-  // and where a street crosses it on the ground without a junction
-  if (net.footStreets) N.forEach((q) => net.footStreets.forEachNear(q.x, q.z, 0, (sg, t, lat) => { if (Math.abs(lat) <= sg.hw && !isFreeway(sg.road.src)) q.pin = true; }));
+  // a street over it on the ground: one that crosses it with no junction near is a crossing like a deck's (the street
+  // is carried over the cutting on a deck, bridgeOver); one it joins or runs along holds it up
+  const joins = [];
+  for (const Q of net.roads) if (!F.includes(Q)) for (const p of Q.pts) { const i = idx.get(net.nodeKey(p)); if (i !== undefined) joins.push([p[0], p[1], Q.src, i]); }
+  // the freeway runs on past both sides of the street (within 40 m along it from node i)
+  const through = (i0, sg) => {
+    const dx = sg.bx - sg.ax, dz = sg.bz - sg.az, M = Math.hypot(dx, dz) || 1, seen = new Map([[i0, 0]]), st = [i0];
+    let l = false, r = false;
+    while (st.length) {
+      const i = st.pop(), u = ((N[i].x - sg.ax) * -dz + (N[i].z - sg.az) * dx) / M;
+      if (u < -sg.hw) l = true; else if (u > sg.hw) r = true;
+      for (const [j, L] of N[i].adj) { const d = seen.get(i) + L; if (d <= 40 && !(seen.get(j) <= d)) { seen.set(j, d); st.push(j); } }
+    }
+    return l && r;
+  };
+  if (net.footStreets) for (const R of F) { const own = new Set(R.cn); R.cn.forEach((i, j) => {
+    const q = N[i], a = R.cpts[Math.max(0, j - 1)], b = R.cpts[Math.min(R.cpts.length - 1, j + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    net.footStreets.forEachNear(q.x, q.z, 0, (sg, t, lat) => {
+      if (Math.abs(lat) > sg.hw || isFreeway(sg.road.src)) return;
+      const dx = sg.bx - sg.ax, dz = sg.bz - sg.az, sin = Math.abs((b[0] - a[0]) * dz - (b[1] - a[1]) * dx) / (L * (Math.hypot(dx, dz) || 1));
+      const near = joins.some(([x, z, w, k]) => w === sg.road.src && own.has(k) && Math.hypot(x - q.x, z - q.z) < sg.hw + 20);
+      if (sin < 0.5 || near || !through(i, sg)) q.pin = true; else q.floor = Math.min(q.floor, q.top - D);
+    });
+  }); }
   // floors: a street's deck over the way (its width and a little more), a building standing over it
   for (const q of net.cutReq || []) for (const R of byWay.get(q.w) || []) {
     let best = Infinity, sq = 0;
@@ -80,13 +102,15 @@ export function planCut(net) {
   const spans = net.buildingsIn.filter((b) => b && b.mh > 0 && Array.isArray(b.p) && b.p.length > 2);
   for (const R of F) R.cn.forEach((i) => { const n = N[i]; if (spans.some((b) => pointInPoly(n.x, n.z, b.p))) n.floor = n.top - D; });
   const n = N.length;
-  const relax = (h, fixed) => { // min-plus: h[j] <= h[i] + g L
+  // edges at their way's grade: the main line BRIDGE.grade, a ramp CUT.rampGrade
+  const gr = (i, j) => (N[i].main && N[j].main ? g : CUT.rampGrade);
+  const relax = (h, fixed, sign = 1) => { // sign 1, min-plus: h[j] <= h[i] + gr L; sign -1: h[j] >= h[i] - gr L
     const heap = new MinHeap();
-    for (let i = 0; i < n; i++) heap.push(h[i], i);
+    for (let i = 0; i < n; i++) if (Number.isFinite(h[i])) heap.push(sign * h[i], i);
     while (heap.size) {
       const i = heap.pop();
-      if (heap.lastKey > h[i] + 1e-9) continue;
-      for (const [j, L] of N[i].adj) { const c = h[i] + g * L; if (c < h[j] - 1e-6 && !fixed(j)) { h[j] = c; heap.push(c, j); } }
+      if (heap.lastKey > sign * h[i] + 1e-9) continue;
+      for (const [j, L] of N[i].adj) { const c = h[i] + sign * gr(i, j) * L; if (sign * c < sign * h[j] - 1e-6 && !fixed(j)) { h[j] = c; heap.push(sign * c, j); } }
     }
   };
   const Fh = Float64Array.from(N, (q) => Math.min(q.top, q.floor));
@@ -104,39 +128,20 @@ export function planCut(net) {
     for (const [j, L] of N[i].adj) if (down[j] && Dx[i] + L < Dx[j]) { Dx[j] = Dx[i] + L; heap.push(Dx[j], j); }
   }
   const H = Float64Array.from(N, (q, i) => (down[i] ? Math.min(Fh[i], q.top - Math.min(D, g * Dx[i])) : Fh[i]));
-  const steep = [];
-  // a street or bridge closer to a floor than the grade allows: one steeper climb from it, over everything it reaches
-  // short of the fixed lows (floors; and the main line, for a ramp's street end)
-  const steepen = (mainPins) => {
-    N.forEach((p, ip) => {
-      if (!p.pin || p.main !== mainPins || !p.adj.some(([q, L]) => H[q] < H[ip] - g * L - 0.01)) return;
-      const low = (i) => N[i].floor < Infinity || (!mainPins && N[i].main);
-      const d = new Float64Array(n).fill(Infinity), Q = new MinHeap();
-      d[ip] = 0; Q.push(0, ip);
-      while (Q.size) {
-        const i = Q.pop();
-        if (Q.lastKey > d[i] || (i !== ip && (N[i].pin || low(i))) || d[i] > 400) continue;
-        for (const [j, L] of N[i].adj) if (d[i] + L < d[j]) { d[j] = d[i] + L; Q.push(d[j], j); }
-      }
-      let gp = 0;
-      for (let i = 0; i < n; i++) if (low(i) && d[i] > 0 && d[i] < Infinity) gp = Math.max(gp, (H[ip] - H[i]) / d[i]);
-      if (gp <= g + 1e-3) return;
-      for (let i = 0; i < n; i++) if (!low(i) && !N[i].pin && d[i] < Infinity) H[i] = Math.max(H[i], H[ip] - gp * d[i]);
-      steep.push([p.x, p.z, gp]);
-    });
-  };
-  steepen(true);
-  // the ramps: down from the main line at the grade to their street ends
-  N.forEach((q, i) => { if (!q.main) H[i] = Fh[i]; });
+  // the ramps: down from the main line at their grade to their street ends
   relax(H, (j) => N[j].pin || N[j].main);
-  steepen(false);
+  // nothing climbs steeper than its grade: up from every pin (a street junction, a bridge's foot) at that grade.
+  // A crossing this leaves short of its depth lifts the street's deck over it by the rest (the deck solve)
+  const lo = Float64Array.from(N, (q) => (q.pin ? q.top : -Infinity));
+  relax(lo, () => false, -1);
+  const short = [];
+  N.forEach((q, i) => { if (lo[i] > H[i]) { H[i] = lo[i]; if (q.floor < Infinity && H[i] > q.floor + 0.05) short.push([q.x, q.z, H[i] - q.floor]); } });
   const lowered = new Map();
   for (const R of F) {
     const h = R.cn.map((i) => Math.min(H[i], N[i].top));
     if (h.some((v, j) => v < N[R.cn[j]].top - LOW)) lowered.set(R.src, { R, pts: R.cpts, s: R.cs, h });
   }
-  const name = (x, z) => { let b = null, bd = 30; for (const L of lowered.values()) for (const p of L.pts) { const d = Math.hypot(p[0] - x, p[1] - z); if (d < bd) { bd = d; b = L.R; } } return b ? b.r.n || b.st.cls : '?'; };
-  return { lowered, steep: steep.map(([x, z, gp]) => [name(x, z), x, z, gp]) };
+  return { lowered, short };
 }
 
 /** Chamfer distance (3-4) in cells from every cell where `src` is set. */
@@ -299,6 +304,66 @@ export function cutSurface(net, plan) {
     start.push(xa.length);
   }
   return { level, z: Float64Array.from(zs), at: Int32Array.from(start), xa: Float64Array.from(xa), xb: Float64Array.from(xb), rings };
+}
+
+/**
+ * Every drivable road over the cutting that is not lowered is carried across on a deck: its map way is cut into
+ * pieces at CUT.over m past the cutting's edge, those over it tagged bridge (the deck solve sets them at the road's
+ * ground height and lifts them where a crossing is short). -> the new input list, or null when nothing crosses.
+ */
+export function bridgeOver(net, cut, plan) {
+  const pieces = new Map();
+  for (const R of net.roads) {
+    const r = R.src;
+    if (R.bridge || R.st.minor || R.filler || isFreeway(r) || pieces.has(r)) continue;
+    const P = r.p, hw = R.st.hw, over = [];
+    let s0 = 0, lift = 0;
+    for (let i = 0; i + 1 < P.length; i++) {
+      const a = P[i], b = P[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = -(b[1] - a[1]) / (L || 1), nz = (b[0] - a[0]) / (L || 1);
+      for (let k = 0, m = Math.max(1, Math.ceil(L)); k <= m; k++) {
+        const x = a[0] + (b[0] - a[0]) * k / m, z = a[1] + (b[1] - a[1]) * k / m;
+        if (cut.inside(x, z) || cut.inside(x + nx * hw, z + nz * hw) || cut.inside(x - nx * hw, z - nz * hw)) over.push(s0 + L * k / m);
+        for (const [qx, qz, dm] of plan.short) if (dm > lift && Math.hypot(qx - x, qz - z) < hw + 3) lift = dm;
+      }
+      s0 += L;
+    }
+    if (!over.length) continue;
+    // runs over the cutting, reaching CUT.over past it, and as far again as a deck lifted over a short crossing needs
+    // to come down at the grade (to the way's end when that is nearer)
+    const e = CUT.over + lift / BRIDGE.grade, runs = [];
+    for (const s of over) { const l = runs[runs.length - 1]; if (l && s - l[1] <= 2 * e + 1) l[1] = s; else runs.push([s, s]); }
+    const at = [0];
+    for (const [u, v] of runs) at.push(u - e < 2 ? 0 : u - e, v + e > s0 - 2 ? s0 : v + e);
+    at.push(s0);
+    pieces.set(r, split(r, at));
+  }
+  return pieces.size ? net.input.flatMap((r) => pieces.get(r) || [r]) : null;
+}
+
+/** Way r cut at arc lengths at = [0, a1, b1, a2, b2, ..., L]: pieces [0, a1] ground, [a1, b1] deck, ... */
+function split(r, at) {
+  const P = r.p, xs = new Set(r.x || []), out = [];
+  const cum = [0];
+  for (let i = 1; i < P.length; i++) cum.push(cum[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+  const pointAt = (s) => {
+    let i = 0; while (i + 2 < P.length && cum[i + 1] < s) i++;
+    const t = (s - cum[i]) / ((cum[i + 1] - cum[i]) || 1);
+    return [P[i][0] + (P[i + 1][0] - P[i][0]) * t, P[i][1] + (P[i + 1][1] - P[i][1]) * t];
+  };
+  for (let k = 0; k + 1 < at.length; k++) {
+    const a = at[k], b = at[k + 1];
+    if (b - a < 0.5) continue;
+    const p = [], x = [];
+    const end = (s) => { const i = cum.findIndex((c) => Math.abs(c - s) < 1e-6); if (i >= 0) { if (xs.has(i)) x.push(p.length); p.push(P[i]); } else p.push(pointAt(s)); };
+    end(a);
+    for (let i = 0; i < P.length; i++) if (cum[i] > a + 1e-6 && cum[i] < b - 1e-6) { if (xs.has(i)) x.push(p.length); p.push(P[i]); }
+    end(b);
+    const deck = k % 2 === 1, q = { ...r, p, x, b: deck ? 1 : 0 };
+    if (!deck) q.ly = 0;
+    delete q.g;
+    out.push(q);
+  }
+  return out;
 }
 
 /**

@@ -24,7 +24,7 @@ import { SegmentHash, MinHeap } from '../physics/spatial.js';
 import { clamp, signedArea, pointInPoly } from './geom.js';
 import { shapeMerges, profileAt } from './RoadMerges.js';
 import { ROAD, LINK, MIN_PAVED, MIN_PAVED_TWO_WAY, MIN_MAP_LANE, MAX_MAP_WIDTH, BRIDGE } from './standard.js';
-import { planCut, cutSurface, cutMeshes, isFreeway } from './Cutting.js';
+import { planCut, cutSurface, cutMeshes, bridgeOver, isFreeway } from './Cutting.js';
 import { CutSurface } from './Terrain.js';
 
 /** Kerb faces darken toward the road: grime and splash at the foot (vertex colour of the bottom edge). */
@@ -398,9 +398,12 @@ export class RoadNetwork {
         this.surface.cut = new CutSurface(d);
         this.lowKeys = new Set([...this.cutPlan.lowered.values()].flatMap((l) => l.pts.map((p) => this.nodeKey(p))));
         if (this.raster) this.raster.fillPolygon(d.rings, RBIT.ROAD);
+        // every other road over it goes across on a deck
+        const over = bridgeOver(this, this.surface.cut, this.cutPlan);
+        if (over) { this.input = over; this.parse(ground, raise); }
       }
     }
-    this.groundProfiles(roads);
+    this.groundProfiles(this.roads);
   }
 
   /**
@@ -1301,8 +1304,8 @@ export class RoadNetwork {
       const ex = s < exA || s > exB, street = !/^(motorway|trunk)/.test(R.st.cls) && !R.st.link;
       let need = -Infinity;
       // near a grounded end only a freeway under a street's deck counts (a street never lands on a freeway; with
-      // cuttings, any freeway or ramp under a street's deck: it is lowered)
-      streets.forEachNear(x, z, 0, (sg, tt, lat) => { if ((!ex || (street && sg.road.st.cls === 'motorway') || (this.cut && !isFreeway(R.src) && isFreeway(sg.road.src))) && Math.abs(lat) <= sg.hw && !(nm && sg.road.r.n === nm)) on.push([sg.road.src, this.gh(x, z) + (sg.road.st.base === 'service' ? CL.service : CL.road) + d]); });
+      // cuttings, any freeway or ramp passing under a street's deck, not ending there: it is lowered)
+      streets.forEachNear(x, z, 0, (sg, tt, lat) => { if ((!ex || (street && sg.road.st.cls === 'motorway') || (this.cut && !isFreeway(R.src) && isFreeway(sg.road.src) && !sg.road.pts.some((p, i, P) => (i === 0 || i === P.length - 1) && Math.hypot(p[0] - x, p[1] - z) < 15))) && Math.abs(lat) <= sg.hw && !(nm && sg.road.r.n === nm)) on.push([sg.road.src, this.gh(x, z) + (sg.road.st.base === 'service' ? CL.service : CL.road) + d]); });
       if (ex) return -Infinity;
       decks.forEachNear(x, z, 0, (sg, t, lat) => { if (Math.abs(lat) <= sg.hw && sg.ly < ly && !sg.road.dn.some((d) => R.dnSet.has(d))) need = Math.max(need, sg.ha + (sg.hb - sg.ha) * t + CL.road); });
       rails.forEachNear(x, z, 0, (sg, t, lat) => { if (Math.abs(lat) <= sg.hw) on.push([sg.r, this.gh(x, z) + CL.rail + d]); });
@@ -1370,16 +1373,15 @@ export class RoadNetwork {
       // freeways it crossed are raised (with their freeway ways up to BRIDGE.raiseReach beyond, so the climb starts out
       // there); then so does every street structure crossing a raised way. Over water, a lower deck or a low roof,
       // with a freeway in it, or over a street it cannot climb over (two streets: listed), a structure keeps its deck
-      const fw = (r) => /^motorway/.test(r.c) || r.c === 'trunk_link' || (r.c === 'trunk' && !!r.o);
       const wet = (r) => r.p.some((p) => this.isWater(p[0], p[1]));
-      const tracks = new Set(this.railIn), street = (w) => !tracks.has(w) && !fw(w) && w.c !== 'service';
+      const tracks = new Set(this.railIn), street = (w) => !tracks.has(w) && !isFreeway(w) && w.c !== 'service';
       const flat = new Set(), raise = new Set(), S = [...new Set(comp.values())].map((c) => ({ ...c, P: B.filter((R) => comp.get(R) === c) }));
-      const ok = (c) => !c.P.some((R) => R.wet || R.hard || fw(R.src)) && ![...c.cant].some(street);
+      const ok = (c) => !c.P.some((R) => R.wet || R.hard || isFreeway(R.src)) && ![...c.cant].some(street);
       // freeway ways that touch: a shared point (a gore aliases a ramp to its road), or a ramp's end beside another's
       // carriageway (a merge the map left unjoined)
       const adj = new Map(), link = (a, b) => { if (a === b) return; for (const [x, y] of [[a, b], [b, a]]) (adj.get(x) || adj.set(x, new Set()).get(x)).add(y); };
       const pt = new Map(), H = new SegmentHash(32), k = (p) => this.alias.get(key(p)) || key(p);
-      const F = roads.filter((R) => fw(R.src) && !wet(R.src));
+      const F = roads.filter((R) => isFreeway(R.src) && !wet(R.src));
       for (const R of F) {
         for (const p of R.pts) { const l = pt.get(k(p)); if (l) { for (const q of l) link(q, R.src); l.push(R.src); } else pt.set(k(p), [R.src]); }
         for (let i = 0; i + 1 < R.pts.length; i++) H.add({ ax: R.pts[i][0], az: R.pts[i][1], bx: R.pts[i + 1][0], bz: R.pts[i + 1][1], hw: R.st.hw + 2, r: R.src });
@@ -1403,7 +1405,7 @@ export class RoadNetwork {
           if (c.flat || !ok(c) || !(round ? [...c.all].some((w) => raise.has(w)) : c.cant.size)) continue;
           c.flat = true;
           for (const R of c.P) flat.add(R.src);
-          for (const w of c.all) if (fw(w) && !raise.has(w)) seeds.push(w);
+          for (const w of c.all) if (isFreeway(w) && !raise.has(w)) seeds.push(w);
         }
         if (!seeds.length) break;
         grow(seeds);
