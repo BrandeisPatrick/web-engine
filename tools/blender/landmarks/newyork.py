@@ -47,7 +47,7 @@ by side on one plane.
 import math
 
 from materials import FLUTE
-from mesh import SKIRT, SOFFIT, Mesh, area, cells, tile
+from mesh import SKIRT, SOFFIT, Mesh, area, cells, outward, simplify, tile
 from models import GROUND, bbox_centre, edges, inside, local, records
 from shapes import panel, parts, spire, up_poly
 
@@ -142,6 +142,15 @@ def wall_face(m, e, poly, mat):
 
 
 LUMP = {'near': 1.0, 'mid': 3.0, 'far': 6.0}
+
+
+def leaning(name, lod, pin):
+    """The parts of a tower whose faces lean in towards pin, at a level: the outlines simplified to the level's TOL,
+    every leaning top on the plane of its full outline, so a face does not move from level to level."""
+    P = parts(NAMES[name], ORIGINS[name], lambda b: b.get('r') != 'pyramidal', centre=pin)
+    for q in P if TOL[lod] else ():
+        q['ring'] = outward(simplify(q['ring'], TOL[lod]))
+    return P
 
 
 def spans(L, of, step):
@@ -439,7 +448,7 @@ def tower_tapered_spire(lod):
             body = plant + [x for k in range(5) for x in ((362.0 + 7 * k, G), (364.0 + 7 * k, lit(0.25 + 0.08 * k)))] + [(396.0, G), (1e9, lit(0.7))]
         return bands(lod, H, *front(lod, e, y0, top, LOBBY, 'SteelGrey'), *body)
 
-    P = parts(NAMES[name], ORIGINS[name], lambda b: b.get('r') != 'pyramidal', centre=pin, tol=TOL[lod])
+    P = leaning(name, lod, pin)
     pieces = walls(m, P, mats, lod)
     lobbies(m, pieces, LOBBY, lod, 'SteelGrey', G)
     for q, e, y0, ta, tb in pieces if lod == 'near' else ():       # where a volume stops: a coping; fins up the glass
@@ -468,7 +477,7 @@ def tower_crystal_spire(lod):
             body = [(86.0, G), (92.0, 'SteelBlack'), (166.0, G), (172.0, 'SteelBlack'), (H - 1.5, G), (1e9, lit(0.45))]
         return bands(lod, H, *front(lod, e, y0, top, LOBBY, 'SteelGrey'), *body)
 
-    P = parts(NAMES[name], ORIGINS[name], lambda b: b.get('r') != 'pyramidal', centre=pin, tol=TOL[lod])
+    P = leaning(name, lod, pin)
     pieces = walls(m, P, mats, lod)
     lobbies(m, pieces, LOBBY, lod, 'SteelGrey', G, depth=0.6)
     for q, e, y0, ta, tb in pieces if lod == 'near' else ():       # the low buildings: a coping, fins up the glass

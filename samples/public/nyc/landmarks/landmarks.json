@@ -47,10 +47,10 @@
    "footprint_radius": 47.2,
    "triangles": {
     "near": 2552,
-    "mid": 1262,
-    "far": 289
+    "mid": 1257,
+    "far": 287
    },
-   "bytes": 75432
+   "bytes": 75268
   },
   "tower-crystal-spire": {
    "file": "tower-crystal-spire.glb",
@@ -73,9 +73,9 @@
    "triangles": {
     "near": 2205,
     "mid": 685,
-    "far": 198
+    "far": 197
    },
-   "bytes": 54352
+   "bytes": 54328
   },
   "tower-lattice-mast": {
    "file": "tower-lattice-mast.glb",
