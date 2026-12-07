@@ -3,7 +3,7 @@
 ## Unreleased
 - No two road surfaces lie on each other any more, in any of the four cities: as the roads are built, every spot
   covered by two surfaces at the same height keeps only the one that owns it and the other is cut away there
-  (standard 1.7, `RoadNetwork.trimUnder`: a marked road over an unmarked one, over a gore, over a car park or a
+  (standard 1.7, `RoadNetwork.trimUnder`: a marked road over a gore, over an unmarked road, over a car park or a
   cutting's floor; then the higher class, the wider, the first built). Before, car parks draped under streets,
   service roads on the street they leave, New York's filler streets across mapped ones and ramp edges on freeways
   fought for the pixels and flashed as the camera moved. `tools/road-overlaps.mjs` counted 2,433 such places in
