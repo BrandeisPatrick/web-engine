@@ -165,18 +165,20 @@ for (const [city, prep] of Object.entries(CITIES)) {
   const wallAt = (x, z, y) => (wg.get(`${Math.floor(x / 8)},${Math.floor(z / 8)}`) || []).some((b) => x > b[0] && x < b[2] && z > b[4] && z < b[5] && b[1] < y + 0.6 && b[3] > y + 0.25);
   for (const R of net.roads) {
     if (R.st.minor || R.filler) continue;
-    const P = R.bridge ? R.dpts : R.gpts, H = R.bridge ? R.hs : R.ghs;
-    if (!P || !H) continue;
-    for (let i = 0; i + 1 < P.length; i++) { // its centre line metre by metre, at a car's height (a deck's, or the ground's: in a cutting the floor); one finding a road
+    const P = R.bridge ? R.dpts : R.gpts, S = []; // its centre line metre by metre at a car's height: a deck's, or the ground's (in a cutting its floor; R.ghs is the ground before the cut)
+    if (!P || (R.bridge && !R.hs)) continue;
+    for (let i = 0; i + 1 < P.length; i++) {
       const dx = P[i + 1][0] - P[i][0], dz = P[i + 1][1] - P[i][1], m = Math.ceil(Math.hypot(dx, dz)) || 1;
-      for (let k = 0; k <= m; k++) { const x = P[i][0] + dx * k / m, z = P[i][1] + dz * k / m; if (wallAt(x, z, R.bridge ? H[i] + (H[i + 1] - H[i]) * k / m : net.gh(x, z))) { bad.wall.push(`${R.r.n || R.st.cls} at ${at([x, z])}`); i = P.length; break; } }
+      for (let k = 0; k <= m; k++) { const x = P[i][0] + dx * k / m, z = P[i][1] + dz * k / m; S.push([x, z, R.bridge ? R.hs[i] + (R.hs[i + 1] - R.hs[i]) * k / m : net.gh(x, z)]); }
     }
+    const w = S.find(([x, z, y]) => wallAt(x, z, y)); // one finding a road
+    if (w) bad.wall.push(`${R.r.n || R.st.cls} at ${at(w)}`);
     let worst = 0, wi = 0;
-    for (let i = 0, j = 0; i < P.length; i++) {
-      let s = 0; for (j = i + 1; j < P.length && s < 5; j++) s += Math.hypot(P[j][0] - P[j - 1][0], P[j][1] - P[j - 1][1]);
-      if (s >= 4 && Math.abs(H[j - 1] - H[i]) / s > worst) { worst = Math.abs(H[j - 1] - H[i]) / s; wi = i; }
+    for (let i = 0, j = 0; i < S.length; i++) {
+      let s = 0; for (j = i + 1; j < S.length && s < 5; j++) s += Math.hypot(S[j][0] - S[j - 1][0], S[j][1] - S[j - 1][1]);
+      if (s >= 4 && Math.abs(S[j - 1][2] - S[i][2]) / s > worst) { worst = Math.abs(S[j - 1][2] - S[i][2]) / s; wi = i; }
     }
-    if (worst > (R.st.link ? CUT.rampGrade : BRIDGE.hardGrade) + 0.005) grades.push(`${R.r.n || R.st.cls}${R.bridge ? ' (deck)' : ''} at ${at(P[wi])} ${(worst * 100).toFixed(0)} %`);
+    if (worst > (R.st.link ? CUT.rampGrade : BRIDGE.hardGrade) + 0.005) grades.push(`${R.r.n || R.st.cls}${R.bridge ? ' (deck)' : ''} at ${at(S[wi])} ${(worst * 100).toFixed(0)} %`);
   }
   if (RULE_CITIES.has(city)) bad.grade = grades;
   else out(`      ${city}: ${grades.length} roads steeper than a ramp's ${CUT.rampGrade * 100} % or ${BRIDGE.hardGrade * 100} % (not judged yet): ${grades.slice(0, 8).join('; ')}`);
