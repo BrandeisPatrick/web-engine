@@ -60,7 +60,7 @@
 // placeCar, hideCar, setCar, input, rig, hud, sound, audio, sfx, loose, shell, harness, dress, Q, S, desk, lookName,
 // params, flag, held, street).
 import { Vector3 } from 'three';
-import { Engine, createBenchHarness, readBenchParams, resolveQuality } from '@vibe/engine/core';
+import { Engine, createBenchHarness, readBenchParams, resolveQuality, defineTier } from '@vibe/engine/core';
 import { PostFX, TextureSets } from '@vibe/engine/render';
 import { VehicleInput, VEHICLE_ACTIONS, PAD_BUTTONS as B } from '@vibe/engine/input';
 import { ChaseRig } from '@vibe/engine/camera';
@@ -103,17 +103,35 @@ export function driveSound(game) {
 }
 
 const FREEWAY_CARS = { 'atlanta-drive': 50 };
+// The city demos' detail on the desktop tier (core/Quality.js defineTier, under each city's own overrides; the starters
+// keep the plain tier), which the standard 30 frames a second makes room for: how far the near levels reach (MapWorld
+// `reach`: furniture, signs, parked cars, trees, the freeway kit; Miami's building rings and palms), the buildings' near
+// level (its distance, the floors with real openings), sharper near shadows over a longer reach, finer ambient
+// occlusion, sharper textures at grazing angles
+const CITY_DESKTOP = {
+  world: { reach: 1.5, buildingLod: 450, detailFloors: 8 },
+  shadows: { nearMapSize: 4096, near: 60 },
+  postfx: { ao: { samples: 10, maxPixels: 0.6e6 } },
+  textures: { anisotropy: 16 },
+};
 
 /** Start a city demo (module top level). Returns the game object, filled in as the page boots. */
 export function startCity(city) {
   const params = new URLSearchParams(location.search);
   const flag = (k) => params.has(k) && params.get(k) !== '0';
+  defineTier('desktop', CITY_DESKTOP);
   const Q = resolveQuality({ storageKey: city.quality && city.quality.storageKey, overrides: city.quality && city.quality.overrides });
   const S = Q.settings;
   // A/B knobs: ?cascades=1..4, ?shadowkernel=fast|pcf|pcss, ?shadownear=<m> (near cascade half size), ?traffic=<cars>
   if (params.has('cascades')) S.shadows.cascades = +params.get('cascades') || 1;
   if (params.has('shadowkernel')) S.shadows.kernel = params.get('shadowkernel');
   if (params.has('shadownear')) S.shadows.near = +params.get('shadownear');
+  // ?set=group.key:value,...: any tier setting (number, true / false or text), e.g. ?set=world.reach:1.2,shadows.nearMapSize:2048
+  for (const kv of (params.get('set') || '').split(',').filter(Boolean)) {
+    const [path, v] = kv.split(':'), keys = path.split('.'), last = keys.pop();
+    let o = S; for (const k of keys) o = o[k] = o[k] || {};
+    o[last] = v === 'true' ? true : v === 'false' ? false : Number.isFinite(+v) ? +v : v;
+  }
   // a downtown freeway busy at rush hour (the respawns favour a freeway the camera is on, TrafficSim): extra cars on the
   // desktop tier where the frame has room for them (Atlanta: the Downtown Connector); ?traffic=<cars> sets the count
   if (Q.tier === 'desktop' && S.world.traffic) S.world.traffic += FREEWAY_CARS[city.name] || 0;
@@ -178,7 +196,7 @@ async function boot(game, tag) {
   });
   const { scene, camera, renderer } = Object.assign(game, { scene: engine.scene, camera: engine.camera, renderer: engine.renderer });
   if (city.textures) TextureSets.configure(city.textures(game));
-  // desktop: the tier's anisotropy (8, not the GPU's 16x: grazing street canyons at 3024x1964); mobile keeps the GPU's
+  // desktop: the tier's anisotropy (CITY_DESKTOP above); mobile keeps the GPU's
   if (game.desk) TextureSets.configure({ maxAnisotropy: S.textures.anisotropy });
   game.sound = city.sound ? city.sound(game) : driveSound(game);
   game.audio = game.sound.bus;
@@ -207,11 +225,14 @@ async function boot(game, tag) {
     lights: S.lights.clustered ? { clustered: true, clusteredRange: S.lights.clusteredRange, cluster: { maxLights: 1024, zFar: 420, cutoff: S.lights.cutoff || 0 } } : undefined,
     roadside: kit ? { kit, near: game.desk, thin: !game.desk } : undefined,
     walls: walls ? { kit: walls, near: game.desk } : undefined,
+    // the tier's detail: how far the near levels reach (furniture, parked cars, trees, the freeway kit), the buildings'
+    // near level (its distance, the floors with real openings)
+    reach: S.world.reach, buildingLod: S.world.buildingLod,
     ...look,
     roads: { detail: S.world.detail >= 1, ...look.roads }, // the phone tier draws the cheaper road surface
     // the desktop tier turns on the buildings' massing (Buildings.js style.massing: crowns, lobbies, piers, attic
     // parapets, base courses, entrances, mechanical floors, the street-canyon light); a city's own style can say false
-    buildings: { ...look.buildings, style: { massing: game.desk, ...(look.buildings && look.buildings.style) } },
+    buildings: { detailFloors: S.world.detailFloors, ...look.buildings, style: { massing: game.desk, ...(look.buildings && look.buildings.style) } },
   });
   engine.addSystem(world.system({ camera, loadWeight: 6 }), 'world');
   if (city.load) city.load(game);
@@ -235,7 +256,8 @@ async function boot(game, tag) {
   if (!flag('nofx')) {
     try {
       const { width, height } = engine.size;
-      postfx = new PostFX(renderer, scene, camera, { atmosphere: atmo, width, height, pixelRatio: engine.pixelRatio, ...S.postfx, ...(city.postfx && city.postfx(game)) });
+      const cf = (city.postfx && city.postfx(game)) || {}; // the city's look; the tier's AO quality over its AO
+      postfx = new PostFX(renderer, scene, camera, { atmosphere: atmo, width, height, pixelRatio: engine.pixelRatio, ...S.postfx, ...cf, ao: { ...cf.ao, ...S.postfx.ao } });
       postfx.aoPass.enabled = !!S.passes.ao; postfx.bloomPass.enabled = S.passes.bloom !== false;
       postfx.setTimeOfDay(atmo.darkness);
     } catch (e) { console.warn(`${tag} post-processing unavailable`, e); atmo.setFogMode('scene'); postfx = null; }

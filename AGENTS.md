@@ -41,7 +41,7 @@ before `npm run deploy` or a release** (about 9 minutes). Both need Chrome and t
 | `node test/browser/flicker.mjs [--out=dir]` | Flicker of nyc-night's bench views standing still (TAA jittering as in play) at render scale 1, 0.87 and 0.75, each held to a budget; `--out` saves heat maps of where it flickers |
 | `node test/browser/flicker-move.mjs [--page=nyc-night] [--paths=still,drive,turn,far] [--out=dir]` | Investigation, no budget: flicker with the camera moving, against a converged TAA reference of the same path; whole frame and lit-window pixels, heat maps with `--out` |
 | `node test/browser/played-frame.mjs [name]` | The played frame of nyc-night and miami-drive, both driven with W held (Miami past 22 m/s, where its motion blur comes on): the production build at 1920x1080, vsync off, median frame interval and the longest frame against `bench/budgets.json` "played" (the p95 is printed, not judged), no `getParameter` round trip for the unpack pixel-store state (the stall `npm run perf` cannot see), and no shader compile or program link from ready to the end of the window (a stutter `engine.warmUp()` should prevent; the new programs are named); reports the longest frame (and when), the frames over 50 ms and the top speed |
-| `node test/browser/played-frame.mjs --route [name] [--trace] [--quality=mobile] [--size=WxH] [--scale=s] [--novsync] [--shots=dir] [--fps=auto|60|30|0] [--out=f.json]` | Investigation, no budget: smoothness in motion (`--size=3440x1440` is the owner's display; `--scale` pins the render scale, `--novsync` shows GPU cost as frame time, `--shots` saves pictures, `--fps` drives a frame-rate mode and reports its drop, late and even ticks and simulated seconds per second). An autopilot drives each city for 60 s along its streets (turns, up to 24 m/s, across tiles) with vsync on; per city the median, p95, p99 and longest frame, frames over 25 and 33 ms per minute, the main-thread tick (p99) split by system and part (physics, streaming, traffic, vegetation, culling, lights, render submit, occlusion), draw calls, heap and GC, and the ten worst frames with what ran in them; `--trace` adds V8 CPU samples per worst frame and what the load and the drive allocated |
+| `node test/browser/played-frame.mjs --route [name] [--trace] [--quality=mobile] [--size=WxH] [--scale=s] [--novsync] [--shots=dir] [--fps=30|0] [--out=f.json]` | Investigation, no budget: smoothness in motion (`--size=3440x1440` is the owner's display; `--scale` pins the render scale, `--novsync` shows GPU cost as frame time, `--shots` saves pictures, `--fps=30` drives the standard cap and reports its late and even ticks and simulated seconds per second). An autopilot drives each city for 60 s along its streets (turns, up to 24 m/s, across tiles) with vsync on; per city the median, p95, p99 and longest frame, frames over 25 and 33 ms per minute, the main-thread tick (p99) split by system and part (physics, streaming, traffic, vegetation, culling, lights, render submit, occlusion), draw calls, heap and GC, and the ten worst frames with what ran in them; `--trace` adds V8 CPU samples per worst frame and what the load and the drive allocated |
 | `node test/browser/phone-start.mjs [name]` | Start-up and lost-context paths of every demo and starter (loading screen until a frame is drawn, no long frame after it, the Reload notice, a lighter reload), and the crash fallback (a boot marker left by a run that died: a lighter load, the marker cleared by a healthy run; `--crash` runs only that) |
 
 **The start-up.** The first frames compile every shader and upload every texture, seconds on a phone, so they are
@@ -70,13 +70,15 @@ expose state that changes through a function (`{ game: () => ({ mode, score }) }
 - **Fixed step.** `fixedUpdate(dt)` runs at 120 Hz (`fixedHz`), `update(dt, alpha)` once per frame. Simulate in
   `fixedUpdate`; draw simulated bodies with `PoseInterpolator` (core): `save()` before the step, `apply(obj, alpha)`
   in `update`, `snap()` after a teleport. Without it motion judders.
-- **Frame rate is a mode.** The tiers set `engine.frameRate` (desktop `'auto'`: 60, dropping to 30 for the session
-  when 60 cannot hold; mobile `30`); a `GameShell` shows a "Frame rate" row. Headless scripts run uncapped
-  (`navigator.webdriver`); pass `?fps=auto|60|30|0` to test a mode (`played-frame --route --fps=`).
+- **The standard is a steady 30.** Both tiers set `engine.frameRate: 30` (a cap; the player does not choose), and the
+  desktop budgets are 20 ms of the 33 ms frame. Headless scripts run uncapped (`navigator.webdriver`), so they measure
+  what a frame costs; pass `?fps=30` to run the cap (`played-frame --route --fps=30`).
 - **Quality tiers are data.** `resolveQuality().settings` has groups (`engine`, `shadows`, `postfx`, `passes`,
   `lights`, `world`, `textures`, `effects`). Nothing applies them for you: spread `engine` into `Engine`, `shadows`
   into `Atmosphere`, `postfx` into `PostFX`, and set `postfx.aoPass.enabled` / `postfx.bloomPass.enabled` from
-  `passes` yourself. Add your own groups freely.
+  `passes` yourself. Add your own groups freely. The city demos raise the desktop tier with the kit's detail block
+  (`CITY_DESKTOP` in `samples/shared/city-game.js`: MapWorld `reach`, the buildings' near level, shadows, AO);
+  `?set=group.key:value,...` changes any tier setting of a city for an A/B.
 - **Everything in PostFX is off by default**, and PostFX keeps its first size unless you set
   `engine.onResize = (w, h, pr) => postfx.setSize(w, h, pr)`. Automatic resolution lowers TAA's internal scale
   (`renderScale`, the desktop tier's `engine.renderScales`) before the pixel ratio only with

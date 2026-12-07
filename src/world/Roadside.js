@@ -14,7 +14,8 @@
 // the one, the rest are drawn by the other; one for the sign faces (a canvas atlas).
 // Each placed piece is one instance whose geometry follows the camera (near level within lod.near, mid within
 // lod.mid, far beyond, hidden past its size class's distance), switched at most every 0.25 s. near: false (phones)
-// never uses the near level; thin: true drops the delineators and draws everything to 70 % of the distance.
+// never uses the near level; thin: true drops the delineators and draws everything to 70 % of the distance; reach
+// (MapWorld's, default 1) multiplies the level and draw distances.
 // Colliders (MapWorld's static ColliderGrid): runs of barrier and rail as thin axis-aligned boxes along the run
 // (kind 6), gantry towers and light poles one box each (kind 3). No guardrail where a retaining wall's foot barrier
 // (WallKit.js, `walls`) already stands beside the carriageway. The lamp heads join the engine's lamp light pool
@@ -587,11 +588,11 @@ const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Eule
 
 export class Roadside {
   /**
-   * @param {{ kit: any, net: import('./RoadNetwork.js').RoadNetwork, raster?: any, raised?: any[] | null, near?: boolean, thin?: boolean, walls?: any }} o
-   *   kit: loadRoadsideKit's; raised: MapWorld's raised building parts (no gantry under one); near: false never draws the near level (phones); thin: no delineators, 70 % distances; walls: WallKit.js Walls (no rail at their barriers)
+   * @param {{ kit: any, net: import('./RoadNetwork.js').RoadNetwork, raster?: any, raised?: any[] | null, near?: boolean, thin?: boolean, walls?: any, reach?: number }} o
+   *   kit: loadRoadsideKit's; raised: MapWorld's raised building parts (no gantry under one); near: false never draws the near level (phones); thin: no delineators, 70 % distances; walls: WallKit.js Walls (no rail at their barriers); reach: level and draw distances x this
    */
-  constructor({ kit, net, raster = null, raised = null, near = true, thin = false, walls = null }) {
-    this.kit = kit; this.net = net; this.raster = raster; this.raised = raised; this.near = near; this.thin = thin; this.walls = walls;
+  constructor({ kit, net, raster = null, raised = null, near = true, thin = false, walls = null, reach = 1 }) {
+    this.kit = kit; this.net = net; this.raster = raster; this.raised = raised; this.near = near; this.thin = thin; this.walls = walls; this.reach = reach;
     /** The freeway roads (MapWorld gives Props `skipLamps` from it: the kit lights them). */
     this.freeway = freewayRoads(net);
     this.lampless = new Set([...this.freeway].map((R) => R.st));
@@ -631,7 +632,7 @@ export class Roadside {
       return m;
     });
     for (const p of used) lv.set(p, K[p].geo.map((g, k) => (g && (k > 0 || this.near) ? (shade.addGeometry(g), bm.addGeometry(g)) : -1)));
-    const far = (p) => RS.lod.far[CLASS(p)] * (this.thin ? 0.7 : 1);
+    const far = (p) => RS.lod.far[CLASS(p)] * (this.thin ? 0.7 : 1) * this.reach;
     this.ids = new Int32Array(n); this.state = new Int8Array(n).fill(-2);
     this.pos = new Float32Array(n * 3); this.r2 = new Float32Array(n); this.s2 = new Float32Array(n); this.gid = [];
     items.forEach((it, i) => {
@@ -675,7 +676,7 @@ export class Roadside {
     if (this._t > 0 && this._cam.distanceToSquared(cam) < 16) return;
     this._t = 0.25; this._cam.copy(cam);
     // state: -1 hidden, else level * 2 + 1 in the shadow-casting mesh, level * 2 in the other
-    const { ids, state, pos, r2, s2, gid, mesh, shade } = this, n1 = RS.lod.near ** 2, n2 = RS.lod.mid ** 2;
+    const { ids, state, pos, r2, s2, gid, mesh, shade } = this, n1 = (RS.lod.near * this.reach) ** 2, n2 = (RS.lod.mid * this.reach) ** 2;
     for (let i = 0; i < ids.length; i++) {
       const d2 = (pos[i * 3] - cam.x) ** 2 + (pos[i * 3 + 1] - cam.y) ** 2 + (pos[i * 3 + 2] - cam.z) ** 2, g = gid[i];
       let s = d2 >= r2[i] ? -1 : d2 < n1 && g[0] >= 0 ? 0 : d2 < n2 || g[2] < 0 ? 1 : 2;

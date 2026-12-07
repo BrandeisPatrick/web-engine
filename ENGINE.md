@@ -145,14 +145,11 @@ unchanged).
 - `Clock` (`core/Clock.js`, `engine.clock`): `timeScale`, `paused`, `step(n)` (n fixed steps while paused),
   `time` / `unscaledTime` / `frame`. `Engine.tick` scales the frame dt for every system and the fixed accumulator;
   the profiler, overlay and adaptive resolution keep the wall dt. `engine.clock.pause()` keeps rendering.
-- Frame rate (`Engine`, `frameRate` option or `engine.setFrameRate('auto' | 60 | 30 | 0)`), as a console game offers
-  it: 60 or 30 caps the tick rate (`targetFps`; at 30 `maxSubsteps` is raised so the simulation keeps real time);
-  'auto' runs 60 and drops to 30 for the browser session when, after the first 5 s, two 5 s windows in a row have
-  over 5 % of ticks 1.2 x the period late (`AUTO_FPS`), counting only ticks where adaptive resolution has no lower
-  step to try (on its lowest, or holding after a step down that bought no time); 0 is uncapped.
-  The tiers set desktop 'auto', mobile 30. A `GameShell` adds a "Frame rate" row (Auto / 60 / 30, saved, live) for
-  an engine with a mode; `?fps=auto|60|30|0` overrides it, and an automated browser (`navigator.webdriver`) runs
-  uncapped unless `?fps=` says otherwise, so every measuring script measures as before.
+- Frame rate (`Engine`, `frameRate` option or `engine.setFrameRate(fps)`): a cap on ticks per second (`targetFps`;
+  `maxSubsteps` is raised so the simulation keeps real time), or 0, uncapped (the default). The standard is a steady
+  30, as a console game runs: both tiers set `frameRate: 30` and the player does not choose. `?fps=30|0` overrides it
+  (read by `GameShell`), and an automated browser (`navigator.webdriver`) runs uncapped unless `?fps=` says
+  otherwise, so every measuring script measures what a frame costs.
 - `Entity` / `EntitySystem` (`core/Entity.js`): a thin component layer over `Object3D` — `entity.addComponent(c)`,
   components with `onAttach / onDetach / fixedUpdate(dt) / update(dt, alpha) / lateUpdate(dt, alpha)`, one
   `EntitySystem` registered with `engine.addSystem`, dense per-phase arrays (no per-frame `if (c.update)` probing),
@@ -199,7 +196,7 @@ What each tier sets (`QUALITY_TIERS` in `src/core/Quality.js`; `test/docs.mjs` f
 | `engine.maxPixelRatio` | `2` | `1.5` | device pixel ratio cap |
 | `engine.adaptiveResolution` | `true` | `true` | lowers the resolution when frames run long |
 | `engine.renderScales` | `[1, 0.87, 0.75]` | - | adaptive resolution lowers TAA's internal scale through these before the pixel ratio (with `engine.onRenderScale` set) |
-| `engine.frameRate` | `'auto'` | `30` | frame-rate mode: 60, or 30 for the session when 60 cannot hold; a phone's steady 30 (the pause card's "Frame rate" row overrides it) |
+| `engine.frameRate` | `30` | `30` | frame-rate cap: the standard, a steady 30 frames a second |
 | `shadows.cascades` | `3` | `1` | sun shadow cascades |
 | `shadows.kernel` | `'pcss'` | `'fast'` | shadow filter: 'pcss' soft, contact-hardening; 'fast' hardware PCF taps, cheaper |
 | `shadows.nearMapSize` | `2048` | - | near cascade map (px) |
@@ -898,6 +895,8 @@ const world = new MapWorld({
   props: { seed, streets: { lampStyle(name) {}, featureLamps: [{ road, style, step }], boulevard, promenade, utilityPoles },
            signStyle: { posters, manholeText, blade } },
   vegetation: { rules: [{ road: /harbor/i, species: 'palm', share: 1, radius: 30 }], mix },
+  reach: 1,                                              // the near levels' distances x this: furniture, signs, decals,
+                                                         // parked cars' near level, trees, shrubs, grass, the freeway kit
   traffic: { count: 250, seed: 7, busLivery, worker: true } /* or a count, or false; worker: default = module Workers
                                                            available and no ?noworker=1 (Node: in-thread) */,
   streaming: { radius: 900, keep: 250, budgetMs: 3, spawnRadius: 500, pin(building, data) {} } /* DEFAULT_STREAMING;
@@ -970,7 +969,9 @@ harness and the page contract. The full list of settings is in the file's header
 
 The settings that shape a city: `map` (`url`, `prepare(json)`), `time`, `world(game)` (MapWorld's look options:
 `atmosphere`, `spawn`, `buildings`, `props`, `vegetation`, `water`, `plugins`), `traffic(game)` (`mix`, `area`; the
-count comes from the tier), `quality.overrides` (per-tier budgets), `postfx(game)` (the grade), `shadows`
+count comes from the tier), `quality.overrides` (per-tier budgets, over the kit's desktop detail `CITY_DESKTOP`:
+`world.reach` (MapWorld `reach`), `world.buildingLod`, `world.detailFloors`, the near shadow map and reach, the AO
+quality and anisotropy; `?set=group.key:value,...` changes any of them for an A/B), `postfx(game)` (the grade), `shadows`
 (`nearEvery`, `betweenFar`), `cars` (`{ id, name, type, color, spec, gearbox, engine }` for an engine car, or
 `{ create(game) }` for a car of the city's own: `samples/shared/city-car.js` is the one place a car is made; or
 `({ desk }) => [...]` for a tier's own list; more than one gets the kit's car cards), `models(game)` (Blender cars to

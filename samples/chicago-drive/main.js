@@ -32,7 +32,7 @@ startCity({
     overrides: {
       desktop: {
         engine: { maxPixelRatio: 1.5, adaptiveResolution: true }, // 2268x1473 on a 14" Retina, as the other cities
-        shadows: { cascades: 2, kernel: 'fast', nearMapSize: 2048, farInterval: 4 }, // a high sun: crisp shadows, the far map every 4th frame
+        shadows: { cascades: 2, kernel: 'fast', farInterval: 4 }, // a high sun: crisp shadows, the far map every 4th frame
         postfx: { ssr: { scale: 0.4, steps: 20, maxRoughness: 0.45, maxDistance: 100, thickness: 0.6, jitter: false, denoise: 4, interval: 2 }, volumetric: false },
         lights: { clustered: false }, // daylight: no lamps to light
         // occlusion off: under the L (pose el, 40 m on, turned 0.6 rad left) it hid a detail cell's near walls that show a few pixels; cause not found yet

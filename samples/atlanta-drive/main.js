@@ -33,7 +33,7 @@ startCity({
       desktop: {
         engine: { maxPixelRatio: 1.5, adaptiveResolution: true }, // 2268x1473 on a 14" Retina, as the other cities
         // the low sun: long shadows down the streets (the far map every 4th frame: the traffic's shadows keep up)
-        shadows: { cascades: 2, kernel: 'fast', nearMapSize: 2048, farInterval: 4 },
+        shadows: { cascades: 2, kernel: 'fast', farInterval: 4 },
         // a dry city: no screen-space reflections; light shafts in the low sun
         postfx: { ssr: false, volumetric: { scale: 0.25, steps: 10, maxDistance: 260, intensity: 0.45, density: 1 } },
         lights: { clustered: false }, // the lamps are off at this hour: the headlights' one spot light

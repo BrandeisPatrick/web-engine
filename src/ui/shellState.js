@@ -74,16 +74,15 @@ export function skipStartCard(search) {
 }
 
 /**
- * The frame-rate mode the page must run (Engine.setFrameRate), over the player's setting: `?fps=auto|60|30|0`, else 0
- * (uncapped) in an automated browser (navigator.webdriver: every measuring script runs uncapped), else null.
+ * The frame-rate cap the page must run (Engine.setFrameRate) over the tier's: `?fps=30|0`, else 0 (uncapped) in an
+ * automated browser (navigator.webdriver: every measuring script runs uncapped), else null (the tier's).
  * @param {string} [search]
- * @returns {'auto' | 60 | 30 | 0 | null}
+ * @returns {number | null}
  */
 export function forcedFrameRate(search) {
   const s = search ?? (typeof location !== 'undefined' ? location.search : '');
   const v = new URLSearchParams(s).get('fps');
-  if (v === 'auto') return 'auto';
-  if (v === '60' || v === '30' || v === '0') return +v;
+  if (v !== null && v !== '' && +v >= 0) return +v;
   return typeof navigator !== 'undefined' && navigator.webdriver ? 0 : null;
 }
 
