@@ -5,6 +5,10 @@ person and a team of AI agents. This page says how the team was organised, what 
 what stayed, what the owner found when he drove the result, and what went wrong. Every figure comes from the session's own records: the agents' transcripts, `metric/attempts.jsonl` and
 `bench/LOG.md`.
 
+Shorter accounts of single episodes, each starting from what the owner said and readable on its own (the flashing
+road, the real map as a reference, the team of subagents, the one GPU and more), are in
+[docs/stories](stories/README.md).
+
 ## The ask
 
 Four cities to drive in (Atlanta, New York, Miami, Chicago), realistic cars modelled in Blender, more than twenty
