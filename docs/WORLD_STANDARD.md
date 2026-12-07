@@ -238,8 +238,8 @@ A bridge is a road that passes over something. That is the whole definition, and
   reason (water, a lower deck or a roof under it, a freeway that cannot climb, a street it cannot climb over), or a
   street built on the ground by rule 1b crosses a deck that does not clear it; in a city with cuttings (rule 1c), when
   a freeway is not 6.2 m under a street's bridge that crosses it, a lowered freeway has no open cutting over it, or a
-  pier stands in a carriageway; in Atlanta, when a ramp a car drives on (deck, ground or a cutting's floor, over
-  5 m) is steeper than 8 % or any road than 12 % (`BRIDGE.hardGrade`; printed, not judged, for the other cities). It
+  pier stands in a carriageway; in Atlanta, when a ramp a car drives on (a deck's heights, or the ground the car
+  drives on under the centre line, in a cutting its floor; metre by metre, over 5 m) is steeper than 8 % or any road than 12 % (`BRIDGE.hardGrade`; printed, not judged, for the other cities). It
   prints the decks steeper than 6 %.
 - A city that needs an exception states it in its own settings folder, with the reason.
 
