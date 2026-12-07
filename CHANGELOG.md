@@ -1,6 +1,42 @@
 # Changelog
 
 ## Unreleased
+- No two road surfaces lie on each other any more, in any of the four cities: as the roads are built, every spot
+  covered by two surfaces at the same height keeps only the one that owns it and the other is cut away there
+  (standard 1.7, `RoadNetwork.trimUnder`: a marked road over a gore, over an unmarked road, over a car park or a
+  cutting's floor; then the higher class, the wider, the first built). Before, car parks draped under streets,
+  service roads on the street they leave, New York's filler streets across mapped ones and ramp edges on freeways
+  fought for the pixels and flashed as the camera moved. `tools/road-overlaps.mjs` counted 2,433 such places in
+  Atlanta, 2,498 in Chicago, 957 in New York and 1,225 in Miami; now none (`test/road-overlaps.mjs`). What is left
+  of a cut triangle is welded into its outline and triangulated again, so the road mesh grows little (Atlanta 86,300
+  to 96,600 triangles, Chicago 104,400 to 116,400, New York 65,400 to 70,900, Miami 55,000 to 60,400), and the
+  corners no triangle uses any more are dropped. The cut takes about 0.06 to 0.12 s of a city's load and allocates
+  20 to 45 MB (a first version took 0.2 to 0.5 s, 0.7 to 1.7 GB, and left Atlanta at 145,000 triangles).
+- The flashing patch on Atlanta's North Avenue at Piedmont Avenue is gone. The map splits North Avenue east of the
+  junction into two one-way carriageways around a 41 m eye whose pavings lay on top of each other and on the junction
+  box at the same height, so the two surfaces fought for the pixels. A short split like that (both ends at the same
+  two junctions, nothing joining in between, at most 150 m long, an island under 4 m between the paved edges) is now
+  one two-way road on the line between them with the lanes added up, as the world loads (standard 1.7,
+  `mergeShortSplits`, `SPLIT`): 11 in Atlanta, 7 in Chicago, 2 in Miami. The ribbons that share a junction box now
+  draw exactly the same asphalt there (the resurfaced-section tone and the roughness patches stay out of the box), so
+  their overlap cannot be seen. `tools/road-overlaps.mjs` lists every spot where two road surfaces lie on each other
+  in any `city.json`.
+- The street bridges over Atlanta's lowered freeway read as structure (the detailing pass on the entry below).
+  Everything under a deck is in its shade: the girders, the slab between them, the fascia's back and the abutment's
+  wall over the seat carry normals straight down and their own vertex colours (darker up in the bays, a little
+  bounce on the bottom flanges), so the low sun that lit the girders yellow no longer reaches them and the lit fascia
+  outside is the bright thing; no shader, material or draw call changed (`geo.Parts.shade`, a flat `WShade` strip on
+  the trim sheet, `Buf.geo` reads a piece's colours). `deck-girder` is a precast I-section (top flange into the slab,
+  web, bottom bulb with chamfers); each line runs from abutment to abutment, lands on the seat with an end block on a
+  bearing pad, stained toward the wall (`deck-girder-end`), and stops at the edge girder of a wider deck it meets, so
+  no two decks' girders cross and none pokes out past a fascia; a loose end is closed by a diaphragm. `deck-fascia`
+  is a 3 m module with a stepped section, joints, form marks, an anchor plate with a rust weep under each rail post
+  and here and there a cast-iron drain outlet with a streak below (`deck-scupper`); its end is closed where a
+  barrier stops (`deck-fascia-end`), it goes on to the abutment where the barrier stops short of the wall (no
+  parapet there: no collider stands there), and where another deck stands over it or within 1.3 m only its face is
+  drawn, in shade. The girders stay near level only; phones keep the far levels. Atlanta desktop bench views within
+  0.05 ms of before (inside the run-to-run spread), draw calls unchanged, about +1,700 triangles a view, heap
+  +1.4 MB, download +0.04 MB. Colliders and the cities without a cutting are unchanged.
 - New York's and Miami's six landmarks stand in their drives, first models from the landmark pipeline
   (`landmarks.py -- --city nyc` with `newyork.py`, `-- --city miami` with `miami.py`, on new shared plan helpers in
   `shapes.py`: the map's parts as masses, a skillion part as a face that leans in). New York: the tapering tower with
@@ -20,7 +56,7 @@
   stands back behind the slab edges and railings under a soffit a floor, between piers; the lower levels show the
   same floor painted flat (a new `balconies` tile). Lobbies are lit glass in a steel frame behind piers. The tiered
   sand tower: glazed bays on the stepped ends of its three wings, and on the shaft a lit loggia behind columns, a
-  red tiled roof, a lit lantern behind twelve columns under a ring beam, a tiled cone and a finial. The white oval
+  roof of barrel tiles, a lit lantern behind twelve columns under a ring beam, a tiled cone and a finial. The white oval
   tower: balconies round its curves, glass up the faces of the core on the land side, a glass penthouse inside an
   open ring on columns that stand on the roof's edge, the ring lit inside. The curved glass slab: glass-railed
   balconies on the two long faces between broad white end walls with a glazed slot, which stand on above the roof
@@ -37,10 +73,15 @@
   a quarter of the homes stay dark (`LIT.frac` 0.8, from 1.0), and every wall starts its pattern somewhere else.
   A model has one outline at all three levels (the slabs' far level alone is simplified, to 2 m), so its walls,
   their uvs and the windows that light are the same on both sides of a switch; walls stay on the claimed map
-  outlines (the first models' stood up to 0.4 m outside). The set stays four tiles (`balconies`, `glazing` and
-  `stucco` for `slabs`, `curtain` and `punched`), and each new tile is drawn by the buildings and levels that drew
-  the one it replaces, so no view gains a draw call. Near 1,324 to 5,597 triangles, mid 148 to 989, far 133 to
-  293; the set is a 0.73 MB download (0.26 MB). Atlanta's, Chicago's and New York's sets rebuild byte for byte.
+  outlines (the first models' stood up to 0.4 m outside). A light or a frame in front of a wall stands 0.12 m off it
+  at the near level and lies in the wall's plane at the lower ones (the cupola's openings, the fin's neon), so no
+  two faces are closer than the depth buffer tells apart at their level's range. The set stays four tiles
+  (`balconies`, `glazing` and `stucco` for `slabs`, `curtain` and `punched`). Near 1,374 to 5,597 triangles, mid 172
+  to 989, far 133 to 293; the set is a 0.74 MB download (0.26 MB). Atlanta's, Chicago's and New York's sets rebuild
+  byte for byte.
+- Miami's dune road skips shader work whose result is exactly 0: its ragged edge only near the edge, its crack fbm only
+  on a crack and its centre line's wear only on the line. Desktop bench views, alternated A/B in one page load: chase
+  -0.2 to -0.3 ms, car -0.5 ms. The pictures are the same within load-to-load noise; the other cities do not use it.
 - `loadVehicleModel` registers the cars in the order it was called, not in the order their files finished
   downloading: the traffic's type list (and with it which car each vehicle is) and the livery cells were different from
   load to load, so New York's `avenue` bench view drew one of several fleets (160 or 161 draw calls) and
@@ -54,7 +95,7 @@
 - The street bridges over Atlanta's lowered freeway are dressed from the wall kit (they had flat tan boxes for
   barriers, a flat face and one flat grey underside). On the deck: the kit's parapet with its rail, road spray on its
   inner face, the chain-link fence on it, an end post (two pilasters under their caps) where a barrier stops. From the
-  freeway: a fascia beam along each edge with a drip nose and water streaks, girders about 2.4 m apart under the slab
+  freeway: a fascia beam along each edge with water streaks, girders about 2.4 m apart under the slab
   (near level only; farther away a row of them flickered, so the underside is drawn at their bottoms), and the
   abutment's seat on the wall under the deck (the coping upside down) with streaks below it; the wall's pilasters stop
   under it. Everything stands on the line of the barrier's collider (`Cutting.js` hands the decks to `WallKit.js` as

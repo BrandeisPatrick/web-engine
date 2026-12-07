@@ -27,6 +27,8 @@ const SUITES = [
   { file: 'road-merges.mjs' },
   // the world standard on the four baked cities: road widths, ramps, car-park lanes, buildings off the paved width
   { file: 'world-standard.mjs' },
+  // one surface on each spot of road (standard 1.7) on the four baked cities, as their games build them
+  { file: 'road-overlaps.mjs', shim: true, slow: true },
   // the freeway kit (world/Roadside.js) on the baked cities: placed where freeways are, out of every carriageway
   { file: 'roadside.mjs', shim: true },
   // Atlanta's landmark models against its map: names, origins, files, no generated block left inside one

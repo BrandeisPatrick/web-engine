@@ -22,10 +22,15 @@ the road in the cutting); behind it (-X) is the earth and the street above. Each
 | wall-slope | 6 m, rises 5.2 over 8.0 (1.5 : 1) | the toe on the wall line, start end | end to end under a bridge deck; scale y (and x) to the deck |
 | wall-slope-side | the wing wall above the slope's start: 7.45 back, 0.30 to 5.20 up | as wall-slope | at a slope run's start; mirrored in z at its end; scaled with the slope |
 | wall-light | 0.32 x 0.36 plate, housing 0.21 proud, conduit to 0.60 above | the face, at the plate's middle | on the face, about 4.5 m up |
-| deck-fascia | 6 m, the edge beam of a street's deck: 1.20 deep, 0.36 wide, its face 0.06 proud, a drip nose | the deck edge (the parapet's outer line) at the road surface, start end | end to end along a deck edge's barrier, the wall-parapet on it |
-| deck-girder | 6 m, 0.50 wide, 0.75 deep under a 0.45 slab | its centre line at the slab's underside, start end | end to end along a deck, side by side about 2.4 m apart |
+| deck-fascia | 3 m, the edge beam of a street's deck, 1.20 deep, 0.36 wide: the slab's edge and the bottom flange 4 cm proud of the web, splays between; painted on it a joint at each end, form marks, an anchor plate under each rail post | the deck edge (the parapet's outer line) at the road surface, start end | end to end along a deck edge's barrier, one under each wall-parapet, and on to the abutment from a barrier that stops short of it; not where another deck stands over it or within 1.3 m (code draws only its face there, in shade) |
+| deck-fascia-end | the fascia's section, closed | as deck-fascia, across the run's end | at each end of a run no other run goes on from, where the fascia stops too |
+| deck-scupper | a deck drain's outlet: a cast-iron stub 0.11 across, 0.14 out of the fascia's web | the deck edge at the road surface, at the pipe | between two rail posts, here and there, a wall-streak under it |
+| deck-girder | 6 m of a precast girder under a 0.45 slab: 0.75 deep, a 0.50 bottom flange with chamfers, a 0.16 web, the top flange's haunch | its centre line at the slab's underside, start end | end to end along a deck, side by side 2.0 to 2.4 m apart, the outer ones behind the fascias |
+| deck-girder-end | a girder's last 0.90 m on an abutment: the web thickened to an end block, a bearing pad 0.08 under it; stained toward the wall | its centre line at the slab's underside, at the abutment's face (it runs -Z out over the road) | at each end of a girder line that lands on a wall |
 
-A street's deck over the cutting uses the same frame with its edge for the face: X looks out over the cutting.
+A street's deck over the cutting uses the same frame with its edge for the face: X looks out over the cutting. What
+stands under the deck (girders, the fascia's back and underside) is in its shade: normals straight down, the WShade
+strip, vertex colours for the light that is left (Parts.shade).
 
 Near levels keep to a few dozen triangles: the detail is in the textures (wall_textures.py). Far levels are quads.
 """
@@ -59,14 +64,15 @@ def developed(prof):
 
 def extrude(P, prof, a0, a1, axis, region, inside, dev=None, u0=0.0):
     """A 2D profile swept straight from a0 to a1 along z (points (x, y)) or along y (points (x, z)), each face
-    facing away from `inside`, on a strip of its region: u0 + metres along the run (-z or y), and across it the
-    profile developed (or `dev`: metres up the strip at each profile point)."""
+    facing away from `inside` (None: to the right of the profile's direction, for a section no one point is inside
+    of), on a strip of its region: u0 + metres along the run (-z or y), and across it the profile developed (or
+    `dev`: metres up the strip at each profile point)."""
     R, dev = REGIONS[region], dev or developed(prof)
     p3 = (lambda q, a: (q[0], q[1], a)) if axis == 'z' else (lambda q, a: (q[0], a, q[1]))
     s0, s1 = (u0 - a0, u0 - a1) if axis == 'z' else (u0 + a0, u0 + a1)
     for p, q, v0, v1 in zip(prof, prof[1:], dev, dev[1:]):
         n = Vector((q[1] - p[1], p[0] - q[0]))
-        if n.dot(Vector(((p[0] + q[0]) / 2 - inside[0], (p[1] + q[1]) / 2 - inside[1]))) < 0:
+        if inside and n.dot(Vector(((p[0] + q[0]) / 2 - inside[0], (p[1] + q[1]) / 2 - inside[1]))) < 0:
             n = -n
         P.grid([[p3(p, a0), p3(q, a0)], [p3(p, a1), p3(q, a1)]], region,
                [[R.at(s0, v0), R.at(s0, v1)], [R.at(s1, v0), R.at(s1, v1)]], p3(n, 0.0))
@@ -348,43 +354,114 @@ def slope_side(lod):
 # ---------------------------------------------------------------- a street's deck over the cutting
 # The deck's own frame: x = 0 is the edge (the fascia's back line, 0.40 m outside the carriageway) looking +X out over
 # the cutting, y = 0 the road surface, the deck runs along -Z. The deck is DECK_D deep (BRIDGE.depth.other): a slab
-# SLAB thick on girders, the fascia beam its full depth along each edge. FIRST MODELS: proportions, origin and uvs only.
+# SLAB thick on precast girders, the fascia beam its full depth along each edge.
+# What stands under the deck is in its shade at every hour: those faces carry normals straight down (the engine then
+# lights them as the slab's underside: no sun, the road's bounce), the WShade strip (no relief) and vertex colours for
+# the light that is left: most on the bottom flanges, least up in the bays.
 DECK_D, SLAB = 1.20, 0.45
+SHADE = (0.54, 0.63, 0.68)              # a shaded face's vertex colour at tone 1 (cool: the ground's bounce is warm)
+
+
+def shade(t, stain=0.0):
+    """The vertex colour of concrete in the deck's shade at tone t, stained (darker, browner) by `stain`."""
+    return tuple(c * t * (1 - stain * k) for c, k in zip(SHADE, (0.30, 0.38, 0.48)))
+
+
+# the fascia beam's section, counter-clockwise: its back and underside, then its front from the foot up: the bottom
+# flange 4 cm proud of the web, a splay, the web, a splay, the slab's edge
+FASCIA_BACK = [(-0.30, -SLAB), (-0.30, -DECK_D), (0.06, -DECK_D)]
+FASCIA = [(0.06, -DECK_D), (0.06, -1.02), (0.02, -0.98), (0.02, -SLAB), (0.06, -0.40), (0.06, 0.0)]
+FASCIA_DEV = developed(FASCIA)
+FASCIA_ZONES = FASCIA_DEV[1:]           # on its strip: the lower splay, the web, the upper splay, the slab's edge, the top start
+FASCIA_L = 3.0
 
 
 def deck_fascia(lod):
-    P, L = Parts(lod), 6.0
-    ex = dict(kind='module', L=L, H=DECK_D, W=0.36, over=0.06, drip=0.03,
+    P, L = Parts(lod), FASCIA_L
+    ex = dict(kind='module', L=L, H=DECK_D, W=0.36, over=0.06,
               origin='the deck edge line at the road surface, start end (x = 0: the parapet\'s outer line)',
-              place='end to end along a deck edge where its barrier stands, under the wall-parapet (as wall-coping: '
-                    'y - 0.25); the front a smooth face 6 cm proud, a drip nose under it, the beam\'s back down to the '
-                    'girders\' depth')
-    inside = (-0.12, -0.6)
-    if P.far:   # the top, the front, the bottom and the back (seen from under the deck)
-        return extrude(P, [(-0.05, 0.0), (0.06, 0.0), (0.06, -DECK_D), (-0.30, -DECK_D), (-0.30, -SLAB)], 0.0, -L,
-                       'z', 'WBarrier', inside, [1.05, 1.0, 0.0, 0.1, 0.8]), ex
-    extrude(P, [(-0.05, 0.0), (0.04, 0.0), (0.06, -0.02), (0.06, -DECK_D), (-0.04, -DECK_D)], 0.0, -L, 'z',
-            'WBarrier', inside, [1.05, 1.04, 1.02, 0.0, 0.03])
-    extrude(P, [(-0.04, -DECK_D), (-0.04, -DECK_D + 0.03)], 0.0, -L, 'z', 'WBarrier', (0.0, -DECK_D + 0.015),
-            [0.03, 0.06])                                                        # the drip nose's back
-    return extrude(P, [(-0.04, -DECK_D + 0.03), (-0.30, -DECK_D + 0.03), (-0.30, -SLAB)], 0.0, -L, 'z', 'WBarrier',
-                   inside, [0.06, 0.12, 0.84]), ex
+              place='end to end along a deck edge where its barrier stands, one under each wall-parapet (as '
+                    'wall-coping: y - 0.25): its anchor plates are under the rail posts; a joint at each end')
+    front, back = ([FASCIA[0], FASCIA[-1]], FASCIA_BACK[1:]) if P.far else (FASCIA, FASCIA_BACK)
+    extrude(P, front, 0.0, -L, 'z', 'WFascia', None, [0.0, FASCIA_DEV[-1]] if P.far else FASCIA_DEV)
+    extrude(P, [FASCIA[-1], (-0.42, 0.0)], 0.0, -L, 'z', 'WFascia', None, [FASCIA_DEV[-1], REGIONS['WFascia'].vm])   # the top, to under the parapet
+    k, dev = len(P.faces), developed(back)       # in the deck's shade: far away only the underside (the slab's hides the back)
+    extrude(P, back, 0.0, -L, 'z', 'WShade', None, [d / dev[-1] for d in dev], u0=1.5)
+    return P.shade(k, lambda v: shade(0.95 if v.x > 0 else 0.50 - 0.38 * (v.y + SLAB) / (DECK_D - SLAB))), ex
 
 
-GIRDER = [(-0.10, 0.0), (-0.10, -0.50), (-0.25, -0.58), (-0.25, -0.75), (0.25, -0.75), (0.25, -0.58), (0.10, -0.50),
-          (0.10, 0.0)]
+def deck_fascia_end(lod):
+    P = Parts(lod)
+    ex = dict(kind='face', H=DECK_D, W=0.36, origin='as deck-fascia, at an end of a run (it stands across the run)',
+              place='at each end of a deck-fascia run no other run goes on from, under the end post: the beam\'s '
+                    'section closed, seen from either side')
+    sect = [(0.06, 0.0), (-0.30, 0.0), (-0.30, -DECK_D), (0.06, -DECK_D)] if P.far else [*FASCIA_BACK, *FASCIA[1:], (-0.30, 0.0)]
+    for z in (0.002, -0.002):
+        P.face([(x, y, z) for x, y in sect], 'WFascia', lambda v: REGIONS['WFascia'].at(1.2 + v.x, DECK_D + v.y), toward=(0, 0, z))
+    return P, ex
+
+
+def deck_scupper(lod):
+    ex = dict(kind='face', H=0.0, W=0.11, D=0.14, origin='the deck edge line at the road surface, at the pipe',
+              place='a deck drain\'s outlet, a cast-iron stub through the fascia\'s web 0.57 m down: between two rail '
+                    'posts, here and there, a wall-streak down the web under it')
+    if lod == 'far':
+        return None, ex
+    P, A, y, r = Parts(lod), REGIONS['WApron'], -0.57, 0.047
+    P.tube((0.02, y + 0.03, 0.0), (0.16, y, 0.0), 0.055, 'WIron', n=6, caps=(False, False))
+    P.face([(0.157, y + r * math.cos(a), r * math.sin(a)) for a in (math.pi * k / 3 for k in range(6))], 'WApron',
+           lambda v: A.at(0.25 + 0.2 * v.z, 0.25 + 0.2 * (v.y - y)), toward=(1, 0, 0))            # its dark inside
+    return P, ex
+
+
+# a precast girder's section under the slab (y = 0), counter-clockwise from its left: the top flange's haunch, the web,
+# the bottom flange with its chamfers
+GIRDER = [(-0.18, 0.0), (-0.08, -0.10), (-0.08, -0.47), (-0.25, -0.57), (-0.25, -0.72), (-0.22, -0.75),
+          (0.22, -0.75), (0.25, -0.72), (0.25, -0.57), (0.08, -0.47), (0.08, -0.10), (0.18, 0.0)]
+GIRDER_DEV = [d / developed(GIRDER)[-1] for d in developed(GIRDER)]
+GIRDER_TONE = ((-0.75, 1.0), (-0.72, 0.88), (-0.57, 0.70), (-0.47, 0.60), (-0.10, 0.50), (0.0, 0.46))   # (y, tone)
+END_L, END_BLOCK, END_IN, BEARING = 0.90, 0.45, 0.50, 0.08     # the end piece, its block, what is in the wall, the bearing
+
+
+def girder_tone(y, stain=0.0):
+    """Light under the deck: the road's bounce on the bottom flange, less up the web, least under the slab."""
+    for (y0, t0), (y1, t1) in zip(GIRDER_TONE, GIRDER_TONE[1:]):
+        if y <= y1:
+            return shade(t0 + (t1 - t0) * max(0.0, y - y0) / (y1 - y0), stain)
+    return shade(GIRDER_TONE[-1][1], stain)
 
 
 def deck_girder(lod):
-    P, L = Parts(lod), 6.0
-    ex = dict(kind='module', L=L, H=DECK_D - SLAB, W=0.50,
+    ex = dict(kind='module', L=6.0, H=DECK_D - SLAB, W=0.50,
               origin='the girder\'s centre line at the slab\'s underside (road surface - 0.45), start end',
-              place='end to end along the deck, side by side about 2.4 m apart between the fascia beams; the slab\'s '
-                    'underside (code) at its top, its bottom level with the fascia\'s and the abutment seat\'s top; near '
+              place='end to end along the deck, side by side 2.0 to 2.4 m apart, the outer ones behind the fascias; '
+                    'the slab\'s underside (code) at its top; a deck-girder-end where it lands on an abutment; near '
                     'only: farther away a row of them flickers, code draws the slab\'s underside at their bottoms instead')
-    if P.far:
+    if lod == 'far':
         return None, ex
-    return extrude(P, GIRDER, 0.0, -L, 'z', 'WBarrier', (0.0, -0.65), [1.05, 0.55, 0.38, 0.21, 0.71, 0.88, 1.05, 0.55]), ex
+    P = extrude(Parts(lod), GIRDER, 0.0, -ex['L'], 'z', 'WShade', None, GIRDER_DEV)
+    return P.shade(0, lambda v: girder_tone(v.y)), ex
+
+
+def deck_girder_end(lod):
+    ex = dict(kind='face', L=END_L, H=DECK_D - SLAB + BEARING, W=0.50, into=END_IN, bearing=BEARING,
+              origin='the girder\'s centre line at the slab\'s underside, where it meets the abutment\'s face',
+              place='at each end of a girder line that lands on a wall, running -Z out over the road (and '
+                    f'{END_IN} m back into the wall); the deck-girder modules go on from its end, {END_L} m out. The '
+                    'web thickened to an end block, on a bearing: the seat\'s top is that far under the girder')
+    if lod == 'far':
+        return None, ex
+    P, R = Parts(lod), REGIONS['WShade']
+    block = [(-0.25 if x < 0 else 0.25, y) for x, y in GIRDER]
+    rows = [[(x, y, z) for x, y in prof] for prof, z in ((block, END_IN), (block, -END_BLOCK), (GIRDER, -END_L))]
+    uvs = [[R.at(END_IN - z, d) for d in GIRDER_DEV] for z in (END_IN, -END_BLOCK, -END_L)]
+    for sl, n in ((slice(0, 3), (-1, 0, 0)), (slice(2, 10), (0, -1, 0)), (slice(9, 12), (1, 0, 0))):   # a side, round the foot, a side
+        P.grid([r[sl] for r in rows], 'WShade', [u[sl] for u in uvs], n)
+    # water comes down the joint over the abutment: the end stained, most at the wall
+    P.shade(0, lambda v: girder_tone(v.y, 0.75 * min(1.0, (v.z + END_L) / END_L)))
+    k = len(P.faces)                                     # the bearing: a dark pad between the block and the seat
+    P.box((-0.21, -0.75 - BEARING, -0.04), (0.21, -0.75, -0.34), 'WShade', caps=(False, False))
+    return P.shade(k, lambda v: shade(0.24)), ex
 
 
 # name, builder, triangle budgets (near, far): 0 = nothing far away
@@ -414,6 +491,9 @@ PIECES = [
     ('wall-slope', slope, (12, 2)),
     ('wall-slope-side', slope_side, (2, 2)),
     ('wall-light', light, (48, 2)),
-    ('deck-fascia', deck_fascia, (14, 8)),
-    ('deck-girder', deck_girder, (14, 0)),
+    ('deck-fascia', deck_fascia, (16, 6)),
+    ('deck-fascia-end', deck_fascia_end, (16, 4)),
+    ('deck-scupper', deck_scupper, (16, 0)),
+    ('deck-girder', deck_girder, (22, 0)),
+    ('deck-girder-end', deck_girder_end, (52, 0)),
 ]
