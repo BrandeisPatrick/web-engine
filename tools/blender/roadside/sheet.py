@@ -362,11 +362,13 @@ def _save(arr, path, quality):
     bpy.data.images.remove(img)
 
 
-def paint(out_dir):
+def paint(out_dir, painters=None, stem='sheet', quality=QUALITY):
+    """The sheet of `painters` (region name -> painter; default: the roadside kit's) as <stem>_diff / _nor / _arm.jpg."""
+    painters = painters or PAINTERS
     n = S * SCALE
     maps = dict(diff=np.full((n, n, 3), 0.5, np.float32), nor=np.full((n, n, 3), (0.5, 0.5, 1.0), np.float32),
                 arm=np.full((n, n, 3), (1.0, 0.6, 0.0), np.float32))
-    for name, fn in PAINTERS.items():
+    for name, fn in painters.items():
         reg = REGIONS[name]
         c = Canvas(reg)
         fn(c)
@@ -381,6 +383,6 @@ def paint(out_dir):
             maps[k][y - pad:y - pad + a.shape[0], x0:x0 + a.shape[1]] = a
     paths = {}
     for k, a in maps.items():
-        paths[k] = os.path.join(out_dir, f'sheet_{k}.jpg')
-        _save(a, paths[k], QUALITY[k])
+        paths[k] = os.path.join(out_dir, f'{stem}_{k}.jpg')
+        _save(a, paths[k], quality[k])
     return paths

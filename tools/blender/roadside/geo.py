@@ -362,8 +362,10 @@ def _image_node(nt, image):
 
 
 def build(name, parts, props, smooth_deg=50):
-    """One Blender object from the parts (game frame -> Blender frame), with its custom properties."""
-    mats = materials()
+    """One Blender object from the parts (game frame -> Blender frame), with its custom properties. A surface whose
+    material is not one of the kit's four (the wall kit's) uses the Blender material of that name."""
+    materials()
+    mats = bpy.data.materials
     names = []
     for _, s, _, _ in parts.faces:
         if REGIONS[s].mat not in names:
