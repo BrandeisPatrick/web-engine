@@ -33,6 +33,7 @@ export const SPEC = {
   ua: { type: 'string', def: 'roadster-flying-car-map-baker/1.0 (one-off offline bake for a three.js game)', help: 'HTTP User-Agent' },
   refresh: { type: 'bool', def: false, help: 'ignore the cache' },
   'dry-run': { type: 'bool', def: false, help: 'print the plan only (no network, no files)' },
+  update: { type: 'string', def: '', help: 'a baked city.json: re-bake its parks, car parks (with their aisles), plazas and bike lanes in place, from its own centre and box (roads, buildings and edits stay)' },
 };
 
 // configuration (set by configure() from the options; read by the functions below at call time)
@@ -74,6 +75,11 @@ function bboxFor(minX, minZ, maxX, maxZ) { // returns overpass (s,w,n,e)
 const bbStr = (b) => b.join(',');
 /** The Overpass job for every road in the city's box: [name, query]. */
 export const roadsJob = () => ['roads', `(way["highway"](${bbStr(CITY_BB)}););out body geom;`];
+const greenJob = () => ['green', `(way["leisure"~"^(park|garden|playground|pitch|dog_park|common)$"](${bbStr(CITY_BB)});relation["leisure"~"^(park|garden)$"](${bbStr(CITY_BB)});way["landuse"~"^(grass|greenery|recreation_ground|village_green|forest|flowerbed|meadow)$"](${bbStr(CITY_BB)});way["natural"~"^(wood|scrub|grassland|shrubbery)$"](${bbStr(CITY_BB)}););out body geom;`];
+const parkingJob = () => ['parking', `(way["amenity"="parking"](${bbStr(CITY_BB)});relation["amenity"="parking"](${bbStr(CITY_BB)});way["place"="square"](${bbStr(CITY_BB)}););out body geom;`];
+/** The Overpass job for every area that covers ground in the city's box (buildings, land use, parking, squares, water, rail): [name, query]. */
+export const groundJob = () => ['ground', `(${['building', 'landuse', 'leisure', 'amenity', 'natural', 'place', 'area:highway', 'railway', 'man_made', 'public_transport']
+  .map((k) => `way["${k}"](${bbStr(CITY_BB)});relation["${k}"](${bbStr(CITY_BB)});`).join('')});out body geom;`];
 
 // ---------------------------------------------------------------- fetching
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -355,6 +361,15 @@ const DRIVABLE = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary
 const MAJOR = new Set([...DRIVABLE].filter((c) => c !== 'service' && c !== 'busway'));
 const MINOR_KEEP = new Set(['pedestrian', 'footway', 'path', 'cycleway', 'track', 'steps']);
 const isYes = (v) => v != null && v !== 'no' && v !== '0' && v !== 'false';
+// bike lanes on the carriageway, [left, right] of the way's direction: 0 none, 1 a painted lane, 2 a track (buffered or
+// kerb-separated, on the street's paving); `cycleway=lane` on a one-way street is its right side, `opposite_*` its left
+const BIKE_KIND = { lane: 1, opposite_lane: 1, track: 2, opposite_track: 2 };
+const bikeSides = (t, oneway) => {
+  const k = (v) => BIKE_KIND[v] || 0, both = k(t['cycleway:both']), c = k(t.cycleway);
+  const l = k(t['cycleway:left']) || both, r = k(t['cycleway:right']) || both;
+  if (l || r || !c) return [l, r];
+  return !oneway ? [c, c] : /^opposite/.test(t.cycleway) ? [c, 0] : [0, c];
+};
 
 // ---------------------------------------------------------------- multipolygon assembly
 function joinRings(segs) { // segs: arrays of [x,z]; returns closed rings (without repeated last point)
@@ -376,7 +391,7 @@ function joinRings(segs) { // segs: arrays of [x,z]; returns closed rings (witho
   }
   return rings;
 }
-function elementPolygons(e) { // returns [{outer, holes:[...]}] in projected coords
+export function elementPolygons(e) { // returns [{outer, holes:[...]}] in projected coords (configure() first)
   if (e.type === 'way') {
     if (!e.geometry || e.geometry.length < 4) return [];
     const g = e.geometry.filter(Boolean);
@@ -631,7 +646,8 @@ export function bakeRoads(elements, out) {
     let grounded = [0, 0];
     if (bridge && w.nodes) grounded = [anyNonBridge.has(w.nodes[0]) ? 1 : 0, anyNonBridge.has(w.nodes[w.nodes.length - 1]) ? 1 : 0];
     let oneway = isYes(t.oneway) && t.oneway !== '-1' ? 1 : 0;
-    if (t.oneway === '-1' || t.oneway === 'reverse') { pts.reverse(); flags.reverse(); grounded.reverse(); oneway = 1; }
+    const bk = bikeSides(t, oneway || t.oneway === '-1' || t.oneway === 'reverse');
+    if (t.oneway === '-1' || t.oneway === 'reverse') { pts.reverse(); flags.reverse(); grounded.reverse(); bk.reverse(); oneway = 1; }
     if ((cls === 'motorway' || cls === 'motorway_link' || t.junction === 'roundabout') && t.oneway !== 'no') oneway = 1;
     let lanes = parseInt(t.lanes, 10); if (!(lanes > 0)) lanes = 0; lanes = Math.min(lanes, 10);
     let width = parseLen(t.width); if (!(width > 1)) width = 0;
@@ -660,6 +676,7 @@ export function bakeRoads(elements, out) {
       if (cls === 'trunk' && (isYes(t.expressway) || isYes(t.motorroad))) o.ex = 1; // an expressway, not a main street
       if (t.name) o.n = t.name;
       if (t.service) o.sv = t.service;
+      if (bk[0] || bk[1]) o.bk = bk;
       const x = []; F.forEach((f, i) => { if (f) x.push(i); });
       if (x.length) o.x = x;
       out.roads.push(o); roadCount++;
@@ -668,7 +685,182 @@ export function bakeRoads(elements, out) {
   console.log(`  roads: ${roadCount} polylines (${out.roads.filter((r) => r.b).length} bridge pieces, ${out.roads.filter((r) => r.u).length} pieces under a deck, railway or building), ${out.plazas.length} pedestrian plazas`);
 }
 
+/** The areas of Overpass `elements` (water, coast, piers, parks, car parks, squares) into `out`'s lists; configure() first. */
+export function bakeAreas(elements, out) {
+  const polyOut = (e, tol, minA, rect = CITY) => {
+    const res = [];
+    for (const poly of elementPolygons(e)) {
+      const outer = cleanRing(poly.outer, tol, minA); if (!outer) continue;
+      const c = centroid(outer);
+      if (!outer.some(([x, z]) => inRect(x, z, rect)) && !inRect(c[0], c[1], rect)) continue;
+      const o = { p: outer };
+      const holes = poly.holes.map((h) => cleanRing(h, tol, 4)).filter(Boolean);
+      if (holes.length) o.hl = holes;
+      res.push(o);
+    }
+    return res;
+  };
+  const coastWays = [];
+  for (const e of elements) {
+    const t = e.tags || {};
+    if (e.type === 'node') continue;
+    if (t.natural === 'coastline' && e.type === 'way' && e.geometry) { coastWays.push(e.geometry.filter(Boolean).map((g) => proj(g.lat, g.lon))); continue; }
+    if (t.natural === 'water' || t.waterway === 'riverbank') { out.water.push(...polyOut(e, 0.5, 4)); continue; }
+    if (/^(pier|breakwater|groyne)$/.test(t.man_made || '')) {
+      const polys = polyOut(e, 0.3, 8);
+      if (polys.length) out.piers.push(...polys);
+      else if (e.type === 'way' && e.geometry) { // linear pier -> buffer it
+        const w = parseLen(t.width) > 1 ? parseLen(t.width) : 5;
+        const pts = e.geometry.map((g) => proj(g.lat, g.lon));
+        const L = [], Rr = [];
+        for (let i = 0; i < pts.length; i++) {
+          const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+          let dx = b[0] - a[0], dz = b[1] - a[1]; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+          L.push([pts[i][0] + dz * w / 2, pts[i][1] - dx * w / 2]); Rr.push([pts[i][0] - dz * w / 2, pts[i][1] + dx * w / 2]);
+        }
+        const ring = cleanRing(L.concat(Rr.reverse()), 0.2, 8);
+        if (ring && ring.some(([x, z]) => inRect(x, z, CITY))) out.piers.push({ p: ring });
+      }
+      continue;
+    }
+    if (t.leisure || t.landuse || (t.natural && /^(wood|scrub|grassland|shrubbery)$/.test(t.natural))) {
+      if (t.building) continue;
+      for (const o of polyOut(e, 0.4, 15)) { o.k = t.leisure || t.landuse || t.natural; out.parks.push(o); }
+      continue;
+    }
+    if (t.amenity === 'parking') {
+      if (t.parking === 'underground' || t.parking === 'multi-storey' || t.building || t.location === 'underground') continue;
+      out.parking.push(...polyOut(e, 0.4, 30));
+      continue;
+    }
+    if (t.place === 'square') { out.plazas.push(...polyOut(e, 0.4, 30)); continue; }
+  }
+  const OR = { minX: -OH, maxX: OH, minZ: -OH, maxZ: OH };
+  if (coastWays.length) {
+    const land = coastToLand(coastWays, OR);
+    for (const ring of land) { const r = cleanRing(ring, 2.0, 200); if (r) out.land.push({ p: r }); }
+  }
+  console.log(`  areas: ${out.water.length} water, ${out.land.length} land (from ${coastWays.length} coastline ways), ${out.piers.length} piers, ${out.parks.length} parks, ${out.parking.length} parking, ${out.plazas.length} plazas`);
+
+}
+
+/** A car park's aisles in a module: aisle `aisle` m wide between rows of stalls `stall` m deep (MapWorld draws the bays). */
+export const LOT = { aisle: 7, stall: 5.4, minArea: 250, minWidth: 11 };
+
+/**
+ * Each car park's aisles onto it (lot.a: polylines, the bake frame): the mapped ones (service=parking_aisle) that run
+ * inside it; a lot without one that is LOT.minWidth wide or more gets rows down its long side, a module apart (its
+ * outline's smallest enclosing rectangle). Run before fitRoads, which drops the aisles from the roads.
+ */
+export function lotAisles(out) {
+  const aisles = out.roads.filter((r) => r.c === 'service' && r.sv === 'parking_aisle').map((r) => {
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    for (const [x, z] of r.p) { x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); }
+    return { p: r.p, bb: [x0, z0, x1, z1] };
+  });
+  const mod = LOT.aisle + 2 * LOT.stall;
+  let mapped = 0, made = 0;
+  for (const lot of out.parking) {
+    delete lot.a;
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    for (const [x, z] of lot.p) { x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); }
+    const inside = (x, z) => pip(x, z, lot.p) && !(lot.hl || []).some((h) => pip(x, z, h));
+    const runsIn = (p) => { // a sample every 2 m inside the lot
+      for (let i = 0; i + 1 < p.length; i++) {
+        const n = Math.max(1, Math.ceil(Math.hypot(p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1]) / 2));
+        for (let k = 0; k <= n; k++) if (inside(p[i][0] + (p[i + 1][0] - p[i][0]) * k / n, p[i][1] + (p[i + 1][1] - p[i][1]) * k / n)) return true;
+      }
+      return false;
+    };
+    const a = aisles.filter((r) => r.bb[0] <= x1 && r.bb[2] >= x0 && r.bb[1] <= z1 && r.bb[3] >= z0 && runsIn(r.p)).map((r) => r.p);
+    if (a.length) { lot.a = a; mapped++; continue; }
+    if (Math.abs(signedArea(lot.p)) < LOT.minArea) continue;
+    // the smallest rectangle around the outline (one side on a hull edge): rows along its long side
+    const pts = [...lot.p].sort((p, q) => p[0] - q[0] || p[1] - q[1]), hull = [];
+    const cr = (o, p, q) => (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0]);
+    for (const pass of [pts, [...pts].reverse()]) {
+      const h = [];
+      for (const p of pass) { while (h.length >= 2 && cr(h[h.length - 2], h[h.length - 1], p) <= 0) h.pop(); h.push(p); }
+      h.pop(); hull.push(...h);
+    }
+    let best = null;
+    for (let i = 0; i < hull.length; i++) {
+      const q = hull[(i + 1) % hull.length], l = Math.hypot(q[0] - hull[i][0], q[1] - hull[i][1]); if (l < 1e-6) continue;
+      const ux = (q[0] - hull[i][0]) / l, uz = (q[1] - hull[i][1]) / l;
+      let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+      for (const [x, z] of hull) { const u = x * ux + z * uz, v = -x * uz + z * ux; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
+      const area = (u1 - u0) * (v1 - v0);
+      if (!best || area < best.area) best = u1 - u0 >= v1 - v0 ? { area, ux, uz, u0, u1, v0, v1 } : { area, ux: -uz, uz: ux, u0: v0, u1: v1, v0: -u1, v1: -u0 };
+    }
+    if (!best || best.v1 - best.v0 < LOT.minWidth) continue;
+    const { ux, uz, u0, u1, v0, v1 } = best, n = Math.max(1, Math.round((v1 - v0) / mod));
+    const P = (u, v) => [r1(u * ux - v * uz), r1(u * uz + v * ux)];
+    lot.a = Array.from({ length: n }, (_, k) => { const v = (v0 + v1) / 2 + (k - (n - 1) / 2) * mod; return [P(u0, v), P(u1, v)]; });
+    made++;
+  }
+  console.log(`  car parks: ${mapped} with their mapped aisles, ${made} given rows of bays`);
+}
+
+/**
+ * --update: re-bake a baked city.json's parks, car parks (with their aisles) and plazas, and its roads' bike lanes (bk),
+ * in place, from its own centre and box; its roads, buildings and map edits stay as they are. A road takes the bike
+ * lanes of the freshly baked piece of its class that runs along its middle (within 1.5 m, the same way or, two-way,
+ * the other way round), and is fitted between the buildings again (tools/fit-roads.mjs) where they widen it.
+ */
+async function updateMap(opts) {
+  const file = path.resolve(opts.update), d = JSON.parse(fs.readFileSync(file, 'utf8')), B = d.bounds;
+  configure({ ...opts, lat: d.center.lat, lon: d.center.lon, box: [B.minX, B.minZ, B.maxX, B.maxZ], outer: d.outer, bridgeExt: [0, 0] });
+  console.log(`Updating ${path.relative(ROOT, file)}: areas and bike lanes  bbox(s,w,n,e)=${bbStr(CITY_BB)}`);
+  const elements = [], seen = new Set();
+  for (const [name, q] of [roadsJob(), greenJob(), parkingJob()]) {
+    const j = await overpass(name, q);
+    if (!j) throw new Error(`Overpass failed for ${name}`);
+    for (const e of j.elements) { const k = e.type[0] + e.id; if (!seen.has(k)) { seen.add(k); elements.push(e); } }
+  }
+  const t = { roads: [], plazas: [], parks: [], parking: [], water: [], land: [], piers: [] };
+  bakeRoads(elements, t); bakeAreas(elements, t); lotAisles(t);
+  for (const k of ['parks', 'parking', 'plazas']) d[k] = t[k];
+  const bikes = t.roads.filter((r) => r.bk);
+  let n = 0;
+  for (const r of d.roads) {
+    delete r.bk;
+    if (!r.p || r.p.length < 2) continue;
+    let L = 0; for (let i = 1; i < r.p.length; i++) L += Math.hypot(r.p[i][0] - r.p[i - 1][0], r.p[i][1] - r.p[i - 1][1]);
+    let m = null, dir = null;
+    for (let i = 1, s0 = 0; i < r.p.length && !m; i++) {
+      const a = r.p[i - 1], b = r.p[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (s0 + l >= L / 2 && l > 0) { const f = (L / 2 - s0) / l; m = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]; dir = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; }
+      s0 += l;
+    }
+    if (!m) continue;
+    for (const q of bikes) {
+      if (q.c !== r.c) continue;
+      const hit = q.p.findIndex((a, i) => {
+        const b = q.p[i + 1]; if (!b) return false;
+        const dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz; if (!l2) return false;
+        const f = Math.max(0, Math.min(1, ((m[0] - a[0]) * dx + (m[1] - a[1]) * dz) / l2));
+        return Math.hypot(a[0] + dx * f - m[0], a[1] + dz * f - m[1]) < 1.5 && Math.abs(dx * dir[0] + dz * dir[1]) > 0.95 * Math.sqrt(l2);
+      });
+      if (hit < 0) continue;
+      const same = (q.p[hit + 1][0] - q.p[hit][0]) * dir[0] + (q.p[hit + 1][1] - q.p[hit][1]) * dir[1] > 0;
+      if (!same && r.o) continue;
+      r.bk = same ? [...q.bk] : [q.bk[1], q.bk[0]]; n++;
+      break;
+    }
+  }
+  // the roads this widened are fitted between the buildings again (the others keep the fit and edits they have)
+  const fit = { ...d, buildings: structuredClone(d.buildings), roads: d.roads.map((r) => ({ ...structuredClone(r), src: r })) };
+  fitRoads(fit);
+  let fitted = 0;
+  for (const r of fit.roads) if (r.bk && (r.w !== r.src.w || r.l !== r.src.l)) { r.src.w = r.w; if (r.l) r.src.l = r.l; fitted++; }
+  console.log(`  bike lanes on ${n} roads (${bikes.length} baked pieces have them), ${fitted} of them narrowed to fit`);
+  fs.writeFileSync(file, JSON.stringify(d));
+  console.log(`Wrote ${path.relative(ROOT, file)}`);
+  return { out: file, parks: d.parks.length, parking: d.parking.length, plazas: d.plazas.length, bikes: n };
+}
+
 export async function bakeMap(opts = {}) {
+  if (opts.update) return updateMap(opts);
   configure(opts);
   console.log(`Baking ${CITY.maxX - CITY.minX} x ${CITY.maxZ - CITY.minZ} m around ${CENTER.lat},${CENTER.lon}  bbox(s,w,n,e)=${bbStr(CITY_BB)}`);
   const pieces = [], W = CITY.maxX - CITY.minX, D = CITY.maxZ - CITY.minZ, NI = Math.max(2, Math.ceil(W / 900)), NK = Math.max(2, Math.ceil(D / 900));
@@ -681,9 +873,9 @@ export async function bakeMap(opts = {}) {
     ['points', `(node["highway"~"^(traffic_signals|street_lamp)$"](${bbStr(CITY_BB)});node["natural"="tree"](${bbStr(CITY_BB)}););out body;`],
     ['water', `(way["natural"="water"](${bbStr(CITY_BB)});relation["natural"="water"](${bbStr(CITY_BB)});way["man_made"~"^(pier|breakwater|groyne)$"](${bbStr(CITY_BB)});relation["man_made"="pier"](${bbStr(CITY_BB)}););out body geom;`],
     ['coast', `(way["natural"="coastline"](${bbStr(OUTER_BB)}););out body geom;`],
-    ['green', `(way["leisure"~"^(park|garden|playground|pitch|dog_park|common)$"](${bbStr(CITY_BB)});relation["leisure"~"^(park|garden)$"](${bbStr(CITY_BB)});way["landuse"~"^(grass|recreation_ground|village_green|forest|flowerbed|meadow)$"](${bbStr(CITY_BB)});way["natural"~"^(wood|scrub|grassland)$"](${bbStr(CITY_BB)}););out body geom;`],
+    greenJob(),
     ['rail', `(way["railway"~"^(rail|light_rail|tram|narrow_gauge|funicular|subway)$"](${bbStr(CITY_BB)}););out body geom;`],
-    ['parking', `(way["amenity"="parking"](${bbStr(CITY_BB)});relation["amenity"="parking"](${bbStr(CITY_BB)});way["place"="square"](${bbStr(CITY_BB)}););out body geom;`],
+    parkingJob(),
   ];
   if (opts.dryRun) {
     console.log(`  centre ${CENTER.lat}, ${CENTER.lon}  city ${SIZE} m  outer ${OUTER} m  bridge ext east ${BRIDGE_EXT.east} north ${BRIDGE_EXT.north} m`);
@@ -807,61 +999,8 @@ export async function bakeMap(opts = {}) {
   }
   console.log(`  points: ${out.signals.length} signals, ${out.lamps.length} lamps, ${out.trees.length} trees`);
 
-  // ---------- areas
-  const polyOut = (e, tol, minA, rect = CITY) => {
-    const res = [];
-    for (const poly of elementPolygons(e)) {
-      const outer = cleanRing(poly.outer, tol, minA); if (!outer) continue;
-      const c = centroid(outer);
-      if (!outer.some(([x, z]) => inRect(x, z, rect)) && !inRect(c[0], c[1], rect)) continue;
-      const o = { p: outer };
-      const holes = poly.holes.map((h) => cleanRing(h, tol, 4)).filter(Boolean);
-      if (holes.length) o.hl = holes;
-      res.push(o);
-    }
-    return res;
-  };
-  const coastWays = [];
-  for (const e of elements) {
-    const t = e.tags || {};
-    if (e.type === 'node') continue;
-    if (t.natural === 'coastline' && e.type === 'way' && e.geometry) { coastWays.push(e.geometry.filter(Boolean).map((g) => proj(g.lat, g.lon))); continue; }
-    if (t.natural === 'water' || t.waterway === 'riverbank') { out.water.push(...polyOut(e, 0.5, 4)); continue; }
-    if (/^(pier|breakwater|groyne)$/.test(t.man_made || '')) {
-      const polys = polyOut(e, 0.3, 8);
-      if (polys.length) out.piers.push(...polys);
-      else if (e.type === 'way' && e.geometry) { // linear pier -> buffer it
-        const w = parseLen(t.width) > 1 ? parseLen(t.width) : 5;
-        const pts = e.geometry.map((g) => proj(g.lat, g.lon));
-        const L = [], Rr = [];
-        for (let i = 0; i < pts.length; i++) {
-          const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
-          let dx = b[0] - a[0], dz = b[1] - a[1]; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
-          L.push([pts[i][0] + dz * w / 2, pts[i][1] - dx * w / 2]); Rr.push([pts[i][0] - dz * w / 2, pts[i][1] + dx * w / 2]);
-        }
-        const ring = cleanRing(L.concat(Rr.reverse()), 0.2, 8);
-        if (ring && ring.some(([x, z]) => inRect(x, z, CITY))) out.piers.push({ p: ring });
-      }
-      continue;
-    }
-    if (t.leisure || t.landuse || (t.natural && /^(wood|scrub|grassland)$/.test(t.natural))) {
-      if (t.building) continue;
-      for (const o of polyOut(e, 0.4, 15)) { o.k = t.leisure || t.landuse || t.natural; out.parks.push(o); }
-      continue;
-    }
-    if (t.amenity === 'parking') {
-      if (t.parking === 'underground' || t.parking === 'multi-storey' || t.building || t.location === 'underground') continue;
-      out.parking.push(...polyOut(e, 0.4, 30));
-      continue;
-    }
-    if (t.place === 'square') { out.plazas.push(...polyOut(e, 0.4, 30)); continue; }
-  }
-  const OR = { minX: -OH, maxX: OH, minZ: -OH, maxZ: OH };
-  if (coastWays.length) {
-    const land = coastToLand(coastWays, OR);
-    for (const ring of land) { const r = cleanRing(ring, 2.0, 200); if (r) out.land.push({ p: r }); }
-  }
-  console.log(`  areas: ${out.water.length} water, ${out.land.length} land (from ${coastWays.length} coastline ways), ${out.piers.length} piers, ${out.parks.length} parks, ${out.parking.length} parking, ${out.plazas.length} plazas`);
+  bakeAreas(elements, out);
+  lotAisles(out);
 
   // ---------- rail
   for (const e of elements) {

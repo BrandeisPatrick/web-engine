@@ -50,7 +50,8 @@ import { BuildingKit } from './BuildingKit.js';
 import { Terrain, GroundSurface, drapePolygon } from './Terrain.js';
 import { tiles, wallRuns } from './Cutting.js';
 import { loadMapData, prepareMapData, generateProceduralCity, assetBase } from './MapData.js';
-import { mulberry32, signedArea, sanitizeRing, pointInRing, ringBounds, hashStr, clamp, lerp, landPoly, landAt } from './geom.js';
+import { mulberry32, signedArea, sanitizeRing, pointInRing, ringBounds, hashStr, clamp, lerp, landPoly, landAt, clipRing } from './geom.js';
+import { BAY } from './standard.js';
 import { Traffic } from './Traffic.js';
 import { createWaterMaterial, makeWaterNormalMap, setWaterRefraction as setMaterialRefraction, setWaterSceneTextures, updateWaterRefraction } from './Water.js';
 import { SceneCopy } from '../render/SceneCopy.js';
@@ -725,11 +726,32 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
     // parking lots -> asphalt without markings (into the road buffer)
     const RB = this.net.roadBuf;
     const rbSink = open({ vert: (x, y, z, n) => RB.v(x, y, z, 0, 0, 1, 0, 0, 0, 0, -1e5, 0, 1e5, 0, [n[0], n[1], n[2]]), tri: (a, b, e) => RB.idx.push(a, b, e) });
+    // its bays (lot.a, tools/bake-map.mjs lotAisles): along each aisle a lane strip and a row of stalls either side,
+    // each the lot clipped to it, the stalls drawn in mode 4 (RoadMaterial: stall lines from ac, s in the aisle's
+    // frame); the lane strips keep the ground over a neighbour's stalls, the stalls over the lot (trimUnder)
+    const H = BAY.aisle / 2, D = H + BAY.stall, strips = [[-D, -H, 4, 0.5], [-H, H, 0, 0.6], [H, D, 4, 0.5]];
     for (const pl of d.parking) {
       const r = sanitizeRing(pl && pl.p); if (!r) continue;
-      const t0 = RB.idx.length / 3;
-      drapePolygon(GS, r, (pl.hl || []).map((h) => sanitizeRing(h)).filter(Boolean), 0.045, rbSink);
-      this.net.tiers.push({ tier: 0, t0, t1: RB.idx.length / 3 }); // cut away under the roads and an earlier lot (trimUnder)
+      const hl = (pl.hl || []).map((h) => sanitizeRing(h)).filter(Boolean);
+      let t0 = RB.idx.length / 3;
+      drapePolygon(GS, r, hl, 0.045, rbSink);
+      this.net.tiers.push({ tier: 0, t0, t1: RB.idx.length / 3 }); // cut away under the roads, the bays and an earlier lot (trimUnder)
+      for (const a of pl.a || []) for (let i = 0, s0 = 0; i + 1 < a.length; i++) {
+        const p = a[i], q = a[i + 1], L = Math.hypot(q[0] - p[0], q[1] - p[1]);
+        if (!(L > 0.5)) continue;
+        const ux = (q[0] - p[0]) / L, uz = (q[1] - p[1]) / L, S0 = s0;
+        for (const [x0, x1, mode, tier] of strips) {
+          const box = [[p[0] - uz * x0, p[1] + ux * x0], [q[0] - uz * x0, q[1] + ux * x0], [q[0] - uz * x1, q[1] + ux * x1], [p[0] - uz * x1, p[1] + ux * x1]];
+          const outer = clipRing(r, box); if (!outer) continue;
+          t0 = RB.idx.length / 3;
+          drapePolygon(GS, outer, hl.map((h) => clipRing(h, box)).filter(Boolean), 0.045, open({
+            vert: (x, y, z, n) => RB.v(x, y, z, (z - p[1]) * ux - (x - p[0]) * uz, S0 + (x - p[0]) * ux + (z - p[1]) * uz, 1, 0, 0, 0, mode, -1e5, 0, 1e5, 0, [n[0], n[1], n[2]]),
+            tri: (A, B, E) => RB.idx.push(A, B, E),
+          }));
+          this.net.tiers.push({ tier, t0, t1: RB.idx.length / 3 });
+        }
+        s0 += L;
+      }
     }
     // seawalls go with the concrete structures
     const S = this.net.solid, W = this._seawall;

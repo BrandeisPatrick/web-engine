@@ -19,7 +19,8 @@
 //   edges       a concrete gutter pan along kerbed streets, lighter older shoulders on freeways, a ragged verge where a
 //               freeway meets the ground; (wear) grit and a dark contact band along shoulders, barriers and walls and
 //               past a street's gutter pan, and roughness in 10 m patches so the low sun's streak breaks up
-//   paint       lane / edge / centre lines, stop lines, crosswalks, gore chevrons, worn where tyres run, a hair raised;
+//   paint       lane / edge / centre lines, stop lines, crosswalks, gore chevrons, bike lanes (lines, a hatched buffer,
+//               green, a bicycle), car-park stall lines (mode 4), worn where tyres run, a hair raised;
 //               (wear) each 12 m of line worn by its own amount
 // Everything thin is box-filtered by its pixel footprint (rThin) or fades to its mean tone with distance.
 // Freeway concrete (`freeway: 'concrete'`): pale slabs with sawn joints every 4.5 m instead of asphalt on motorways;
@@ -28,6 +29,9 @@
 // rPaintCol, rTrack, white, yellow, hw, pw, ch, ac, ad, s, lx, lw, nL, lanes, box, hasI, dI, rA and the line
 // `diffuseColor.rgb = mix(diffuseColor.rgb, rPaintCol, rPaint);`.
 import * as THREE from 'three';
+import { BIKE, BAY } from './standard.js';
+
+const F = (v) => v.toFixed(3); // a figure into GLSL
 
 /**
  * asphalt: procedural canvas texture (8 m tile); pbr (optional): {map, normalMap, roughnessMap, size} photo set tiled at
@@ -68,6 +72,18 @@ float rN1(float x, float k) { float i = floor(x), f = fract(x); return mix(rHash
 // a line of half-width w at distance d, box-filtered over the pixel's footprint h (half of fwidth(d)): its coverage,
 // so a line thinner than a pixel fades to its share instead of shimmering
 float rThin(float d, float w, float h) { h = max(h, 1e-4); return clamp((min(w, d + h) - max(-w, d - h)) / (2.0 * h), 0.0, 1.0); }
+float rSeg(vec2 p, vec2 a, vec2 b) { vec2 pa = p - a, ba = b - a; return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0)); }
+// a bicycle and its rider in side view, the bike-lane pictogram (no lettering), its top toward +y: its coverage at p
+// (units about a metre), filtered over aa
+float rBike(vec2 p, float aa) {
+  vec2 rw = vec2(0.48, -0.5), fw = vec2(-0.48, -0.5), ck = vec2(0.0, -0.5), st = vec2(0.18, -0.02), hb = vec2(-0.32, 0.08), sh = vec2(-0.06, 0.48);
+  float d = min(abs(length(p - rw) - 0.3), abs(length(p - fw) - 0.3));
+  d = min(d, min(rSeg(p, rw, ck), rSeg(p, ck, st)));
+  d = min(d, min(rSeg(p, st, rw), rSeg(p, fw, hb)));
+  d = min(d, min(rSeg(p, st, hb), min(rSeg(p, st, sh), rSeg(p, sh, hb))));
+  d = min(d - 0.05, length(p - vec2(-0.14, 0.72)) - 0.14);
+  return 1.0 - smoothstep(-aa, aa, d);
+}
 vec3 rBumpN(vec3 p, vec3 n, vec2 dH, float faceDir) { // three's perturbNormalArb under its own name
   vec3 sx = normalize(dFdx(p)), sy = normalize(dFdy(p));
   vec3 R1 = cross(sy, n), R2 = cross(n, sx);
@@ -97,6 +113,9 @@ float rH = 0.0, rRough = 1.0, rMetal = 0.0; // relief (mm), roughness factor, me
   float sL = vRoad3.z, sR = vRoad3.w;  // shoulders: paved, outside the lane frame and its edge lines
   float ac = vRoad.x - 0.5 * (sL - sR), s = vRoad.y, hw = vRoad.z, pw = vRoad.w;
   float lanes = vRoad2.x, ow = vRoad2.y, mode = vRoad2.z;
+  // a car park's stalls (mode 4, MapWorld: ac, s in the aisle's frame) draw as its lot does, then their lines
+  float bayM = step(3.5, mode); vec2 bay = vec2(ac, s), fwB = fwidth(bay);
+  if (bayM > 0.5) { ac = 0.0; s = 0.0; mode = 0.0; }
   float eR = vRoad2.w, eL = vRoad3.x;  // carriageway beyond the lane frame (RoadMerges.js): extra / closing lanes
   float fl = floor(vRoad3.y + 0.5);    // flags: 1 white left edge, 2 kerbed street, 4 bridge deck
   float fWhite = mod(fl, 2.0), fKerb = step(2.0, mod(fl, 4.0)), fDeck = step(4.0, fl);
@@ -313,7 +332,11 @@ float rH = 0.0, rRough = 1.0, rMetal = 0.0; // relief (mm), roughness factor, me
     rRough *= mix(1.0, 0.8 + 0.4 * rN1(s * 0.09 + floor(lx / 2.5) * 7.0, hw + 2.0), box);
 #endif
   }
-  float white = 0.0, yellow = 0.0;
+  float white = 0.0, yellow = 0.0, green = 0.0;
+  if (bayM > 0.5) { // stall lines, 10 cm, one every ${F(BAY.pitch)} m along the row from the aisle's edge to the stalls' end
+    float dj = (fract(bay.y / ${F(BAY.pitch)} + 0.5) - 0.5) * ${F(BAY.pitch)};
+    white = rThin(dj, 0.05, fwB.y * 0.5) * rBand(abs(bay.x), ${F(BAY.aisle / 2 + 0.15)}, ${F(BAY.aisle / 2 + BAY.stall - 0.1)}, fwB.x * 0.6 + 0.002);
+  }
   if (mode > 2.5) {
     // gore (RoadNetwork.gores): chevrons, 0.42 m wide at 45 degrees, every 10 m, apex toward oncoming traffic
     white = rBand(fract((s + abs(ac)) / 10.0), 0.0, 0.06, (aaS + aaA) / 10.0);
@@ -344,7 +367,21 @@ float rH = 0.0, rRough = 1.0, rMetal = 0.0; // relief (mm), roughness factor, me
     }
     if (pw > 0.1) white = max(white, rLine(ad - ch, 0.05, aaA));     // parking-lane lines
     else if (mode > 1.5) white = max(white, rLine(ow < 0.5 ? ad - (ch - iR) : lx - 2.0 * ch - eR + iR, 0.075, aaA));
-    white *= keep; yellow *= keep;
+    // bike lanes (a street's shoulder ${F(BIKE.min)} m or wider: RoadNetwork roadStyle, map cycleway): a line at the lanes'
+    // edge, before a track a buffer of diagonal hatching, the far line where a parking lane lies beyond, green paint
+    // (a track all along, a painted lane before a junction) clear of the gutter pan, a bicycle every 60 m
+    float bkW = ac > 0.0 ? sR : sL, bkD = ad - ch;
+    if (mode < 1.5 && bkW > ${F(BIKE.min)} && bkD > -0.2 && bkD < bkW + 0.2) {
+      float buf = bkW > ${F(BIKE.buffer + BIKE.min)} ? ${F(BIKE.buffer)} : 0.0, db = bkD - buf, gw = bkW - buf - (pw > 0.1 ? 0.0 : 0.45);
+      white = max(white, rLine(bkD, 0.05, aaA));
+      if (buf > 0.0) white = max(white, max(rLine(db, 0.05, aaA), rBand(bkD, 0.0, buf, aaA) * rThin(fract((s + bkD) / 3.0 + 0.5) - 0.5, 0.03, (aaS + aaA) / 6.0)));
+      if (pw > 0.1) white = max(white, rLine(bkD - bkW, 0.05, aaA));
+      green = rBand(db, 0.08, gw - 0.08, aaA) * (buf > 0.0 ? 1.0 : hasI * (1.0 - smoothstep(rA + 15.0, rA + 25.0, dI)));
+      float sc = clamp(gw / 1.7, 0.6, 1.1);
+      vec2 q = vec2(db - 0.5 * gw, (fract(s / 60.0) - 0.5) * 60.0 * (ow > 0.5 || ac > 0.0 ? 1.0 : -1.0)) / sc;
+      if (abs(q.y) < 1.1) white = max(white, rBike(q, (aaA + aaS) * 0.6 / sc));
+    }
+    white *= keep; yellow *= keep; green *= keep;
     if (mode < 1.5 && hasI > 0.5) {
       // continental crosswalk: 0.6 m bars on 1.2 m centres, symmetric about the road axis, crisp ends
       float bars = rBand(fract(ac / 1.2 + 0.25), 0.0, 0.5, aaA / 1.2);
@@ -359,6 +396,7 @@ float rH = 0.0, rRough = 1.0, rMetal = 0.0; // relief (mm), roughness factor, me
     }
   }
   float wear = (0.72 + 0.4 * clamp(diffuseColor.g * 3.0, 0.0, 1.0)) * (1.0 - 0.45 * paintWear);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.15, 0.065), green * min(wear, 1.0) * 0.85); // bike-lane green
 #ifdef ROAD_WEAR
   // paint ages unevenly: each 12 m dash (and stretch of a solid line) its own wear, thinner in blotches where tyres
   // cross it (metre scale: no fine term), so a lane line is no longer one clean white stripe

@@ -552,7 +552,7 @@ function streetIndex(roads, keep) {
 function roadWorksAhead({ world, physics, start }, name) {
   const roads = world.data.roads;
   const st = roadStyle(roads.find((r) => r && r.n === name && r.p) || {});
-  const lane = st.parkW || st.laneW, off = st.hw - st.sh[1] - lane / 2, h = start.h, fx = -Math.sin(h), fz = -Math.cos(h);
+  const lane = st.parkW || st.laneW, off = st.hw - (st.parkW ? 0 : st.sh[1]) - lane / 2, h = start.h, fx = -Math.sin(h), fz = -Math.cos(h);
   const cross = []; // the centrelines of the other drivable roads, with their half widths
   for (const r of roads) {
     if (!r || !r.p || r.n === name) continue;

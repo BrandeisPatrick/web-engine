@@ -27,6 +27,15 @@ export const ROAD = {
 /** Main-road ramps and slip lanes: trunk_link, primary_link, secondary_link, tertiary_link. */
 export const LINK = { lane: 3.4, solo: 4.3, lanes: [1, 1], shoulder: [0.6, 0.6], park: 0, walk: 0 };
 
+/**
+ * Bike lanes on a street's paving (map: cycleway, the bake's `bk` [left, right]: 1 a painted lane, 2 a track), added to
+ * the street's shoulders outside its lanes (a parking lane lies beyond, at the kerb): lane, the painted lane's width;
+ * track, a lane behind a hatched buffer (buffer of it); min, the narrowest the road draws as a bike lane (a street's
+ * shoulder this wide or wider is one; ramps and busways have narrower ones). Not on decks, freeways or shared streets.
+ * The car parks' bays (MapWorld): aisle wide between rows of stalls deep, a stall every `pitch` along the row.
+ */
+export const BIKE = { lane: 1.8, track: 3.0, buffer: 0.9, min: 1.4 };
+export const BAY = { aisle: 7.0, stall: 5.4, pitch: 2.7 };
 /** Nothing the car can drive on is narrower than this, paved; a two-way service road, alley or driveway than the second. */
 export const MIN_PAVED = 4.5, MIN_PAVED_TWO_WAY = 5.0;
 /** A map width wins over lanes x lane width when it gives at least this per lane and is under MAX_MAP_WIDTH. */
