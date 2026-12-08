@@ -32,10 +32,11 @@ export const LINK = { lane: 3.4, solo: 4.3, lanes: [1, 1], shoulder: [0.6, 0.6],
  * the street's shoulders outside its lanes (a parking lane lies beyond, at the kerb): lane, the painted lane's width;
  * track, a lane behind a hatched buffer (buffer of it); min, the narrowest the road draws as a bike lane (a street's
  * shoulder this wide or wider is one; ramps and busways have narrower ones). Not on decks, freeways or shared streets.
- * The car parks' bays (MapWorld): aisle wide between rows of stalls deep, a stall every `pitch` along the row.
+ * The car parks' bays (MapWorld): aisle wide between rows of stalls deep, a stall every `pitch` along the row; a lot
+ * the map gives no aisle gets rows (tools/bake-map.mjs lotAisles) when it is minArea m2 and minWidth m wide or more.
  */
 export const BIKE = { lane: 1.8, track: 3.0, buffer: 0.9, min: 1.4 };
-export const BAY = { aisle: 7.0, stall: 5.4, pitch: 2.7 };
+export const BAY = { aisle: 7.0, stall: 5.4, pitch: 2.7, minArea: 250, minWidth: 11 };
 /** Nothing the car can drive on is narrower than this, paved; a two-way service road, alley or driveway than the second. */
 export const MIN_PAVED = 4.5, MIN_PAVED_TWO_WAY = 5.0;
 /** A map width wins over lanes x lane width when it gives at least this per lane and is under MAX_MAP_WIDTH. */

@@ -182,7 +182,9 @@ The player's car follows each route by pure pursuit (up to 22 m/s, slower into t
 (a frame losing more than 4 m/s), falls (more than 1 m below the road surface), the largest distance from the route,
 whether it finished, the steepest grade and the top speed; exit 1 when any route hits, falls or does not finish.
 Atlanta's 40 routes (`tools/checks/data/atlanta-routes.json`) are the Connector both ways in two pieces each, every
-ramp the designed map keeps (`ramp-nb-on-spring`, ...), on-and-off pairs, and the streets over the cutting.
+ramp the designed map keeps (`ramp-nb-on-spring`, ...), on-and-off pairs, and the streets over the cutting. New
+York's 5 (`tools/checks/data/nyc-routes.json`) are 6th, 7th and 8th Avenues and West 39th and 43rd Streets end to
+end, the streets its bike lanes widened (every 20 m of each, from the map).
 `--shots` saves a picture halfway and at the end; `--time=world.walls.update` times every call of a game function
 during the drive (the check that showed the wall kit's near level cost under 0.3 ms). A long list holds the GPU: run
 it in chunks of five routes, one second-lane ticket each (`gpu-share.sh`; its timings are rough there, as the GPU is shared). Sample:

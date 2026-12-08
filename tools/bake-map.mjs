@@ -18,7 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { runCli } from './cli.mjs';
 import { fitRoads } from './fit-roads.mjs';
-import { COVERED_RUN, UNDER_KEPT } from '../src/world/standard.js';
+import { COVERED_RUN, UNDER_KEPT, BAY } from '../src/world/standard.js';
 
 /** CLI flags / bakeMap options (defaults: the Roadster San Francisco bake). */
 export const SPEC = {
@@ -741,29 +741,21 @@ export function bakeAreas(elements, out) {
     for (const ring of land) { const r = cleanRing(ring, 2.0, 200); if (r) out.land.push({ p: r }); }
   }
   console.log(`  areas: ${out.water.length} water, ${out.land.length} land (from ${coastWays.length} coastline ways), ${out.piers.length} piers, ${out.parks.length} parks, ${out.parking.length} parking, ${out.plazas.length} plazas`);
-
 }
 
-/** A car park's aisles in a module: aisle `aisle` m wide between rows of stalls `stall` m deep (MapWorld draws the bays). */
-export const LOT = { aisle: 7, stall: 5.4, minArea: 250, minWidth: 11 };
+const bbOf = (p) => { let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (const [x, z] of p) { x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); } return [x0, z0, x1, z1]; };
 
 /**
  * Each car park's aisles onto it (lot.a: polylines, the bake frame): the mapped ones (service=parking_aisle) that run
- * inside it; a lot without one that is LOT.minWidth wide or more gets rows down its long side, a module apart (its
- * outline's smallest enclosing rectangle). Run before fitRoads, which drops the aisles from the roads.
+ * inside it; a lot without one, BAY.minArea m2 and BAY.minWidth m wide or more, gets rows down its long side, a module
+ * apart (its outline's smallest enclosing rectangle). Run before fitRoads, which drops the aisles from the roads.
  */
 export function lotAisles(out) {
-  const aisles = out.roads.filter((r) => r.c === 'service' && r.sv === 'parking_aisle').map((r) => {
-    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
-    for (const [x, z] of r.p) { x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); }
-    return { p: r.p, bb: [x0, z0, x1, z1] };
-  });
-  const mod = LOT.aisle + 2 * LOT.stall;
+  const aisles = out.roads.filter((r) => r.c === 'service' && r.sv === 'parking_aisle').map((r) => ({ p: r.p, bb: bbOf(r.p) }));
+  const mod = BAY.aisle + 2 * BAY.stall;
   let mapped = 0, made = 0;
   for (const lot of out.parking) {
-    delete lot.a;
-    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
-    for (const [x, z] of lot.p) { x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); }
+    const [x0, z0, x1, z1] = bbOf(lot.p);
     const inside = (x, z) => pip(x, z, lot.p) && !(lot.hl || []).some((h) => pip(x, z, h));
     const runsIn = (p) => { // a sample every 2 m inside the lot
       for (let i = 0; i + 1 < p.length; i++) {
@@ -774,7 +766,7 @@ export function lotAisles(out) {
     };
     const a = aisles.filter((r) => r.bb[0] <= x1 && r.bb[2] >= x0 && r.bb[1] <= z1 && r.bb[3] >= z0 && runsIn(r.p)).map((r) => r.p);
     if (a.length) { lot.a = a; mapped++; continue; }
-    if (Math.abs(signedArea(lot.p)) < LOT.minArea) continue;
+    if (Math.abs(signedArea(lot.p)) < BAY.minArea) continue;
     // the smallest rectangle around the outline (one side on a hull edge): rows along its long side
     const pts = [...lot.p].sort((p, q) => p[0] - q[0] || p[1] - q[1]), hull = [];
     const cr = (o, p, q) => (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0]);
@@ -792,7 +784,7 @@ export function lotAisles(out) {
       const area = (u1 - u0) * (v1 - v0);
       if (!best || area < best.area) best = u1 - u0 >= v1 - v0 ? { area, ux, uz, u0, u1, v0, v1 } : { area, ux: -uz, uz: ux, u0: v0, u1: v1, v0: -u1, v1: -u0 };
     }
-    if (!best || best.v1 - best.v0 < LOT.minWidth) continue;
+    if (!best || best.v1 - best.v0 < BAY.minWidth) continue;
     const { ux, uz, u0, u1, v0, v1 } = best, n = Math.max(1, Math.round((v1 - v0) / mod));
     const P = (u, v) => [r1(u * ux - v * uz), r1(u * uz + v * ux)];
     lot.a = Array.from({ length: n }, (_, k) => { const v = (v0 + v1) / 2 + (k - (n - 1) / 2) * mod; return [P(u0, v), P(u1, v)]; });
@@ -848,11 +840,14 @@ async function updateMap(opts) {
       break;
     }
   }
-  // the roads this widened are fitted between the buildings again (the others keep the fit and edits they have)
-  const fit = { ...d, buildings: structuredClone(d.buildings), roads: d.roads.map((r) => ({ ...structuredClone(r), src: r })) };
-  fitRoads(fit);
+  // the roads this widened are fitted between the buildings again (the others keep the fit and edits they have), until
+  // a pass changes none (a narrowed piece can leave its neighbour over a wall)
   let fitted = 0;
-  for (const r of fit.roads) if (r.bk && (r.w !== r.src.w || r.l !== r.src.l)) { r.src.w = r.w; if (r.l) r.src.l = r.l; fitted++; }
+  for (let pass = 0, n0 = -1; pass < 4 && fitted !== n0; pass++) {
+    const fit = { ...d, buildings: structuredClone(d.buildings), roads: d.roads.map((r) => ({ ...structuredClone(r), src: r })) };
+    fitRoads(fit); n0 = fitted;
+    for (const r of fit.roads) if (r.bk && (r.w !== r.src.w || r.l !== r.src.l)) { r.src.w = r.w; if (r.l) r.src.l = r.l; fitted++; }
+  }
   console.log(`  bike lanes on ${n} roads (${bikes.length} baked pieces have them), ${fitted} of them narrowed to fit`);
   fs.writeFileSync(file, JSON.stringify(d));
   console.log(`Wrote ${path.relative(ROOT, file)}`);
