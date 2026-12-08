@@ -1,0 +1,309 @@
+"""Utility, service, boundary and parking pieces: what stands at the back of the sidewalk, in alleys and lots.
+
+| Figure | Value | Source / rule of thumb |
+|---|---|---|
+| Telecom cabinet | 1.00 x 1.35 x 0.45 on a 1.10 x 0.55 x 0.10 pad | cross-connect cabinets 36-44 in wide, 48-56 in tall |
+| Telecom pedestal | 0.30 x 0.95 x 0.30 | splice / service pedestals 10-12 in square, 36-40 in tall |
+| Pad-mounted transformer | 1.30 x 1.10 x 1.05 on a 1.50 x 1.30 x 0.10 pad | single / three-phase pad-mounts 45-60 in wide, 40-50 in tall |
+| Standpipe connection | twin 2.5 in inlets, centre at 0.75 m, 0.30 m out from the wall | NFPA 14: fire department connections 18-48 in above grade |
+| Front-load dumpster | 1.83 wide x 1.55 high x 1.60 deep at the top (6 cu yd), sloped front, fork pockets | 6 ft wide, 5 ft 6 in deep, 5 ft tall 6-yard containers |
+| Wheeled bin | 0.58 x 1.07 x 0.73, wheels 0.20 dia | EN 840 240-litre cart: 580 x 1070 x 740 mm |
+| Rubbish bags | three bags about 0.55 dia x 0.6 | 30-40 gal bags |
+| Pallet | 1.22 x 0.12 x 1.02, 7 top boards, 3 stringers, 3 bottom boards | GMA 48 x 40 in stringer pallet, 5/8 in boards, 1.5 x 3.5 in stringers |
+| Crates | 0.33 x 0.28 x 0.33 each, two and one on top | 13 x 11 x 13 in plastic dairy crates |
+| Type II barricade | 1.20 x 0.95, two rails 0.20 deep at 0.50 and 0.80 | MUTCD 6F.68: rails 8-12 in, 2-4 ft long or more, top at 3 ft or more |
+| Crowd barrier | 2.30 x 1.07, 12 bars, flat feet 0.6 long | steel interlocking barriers 7.5 ft x 42 in |
+| Chain-link fence | 3.05 m bays, 1.83 high, 60 mm line posts, 42 mm top rail | 10 ft post spacing, 6 ft fabric, 2-3/8 in posts, 1-5/8 in rail (ASTM F1083 / F567) |
+| End post | 73 mm dia x 1.88 | 2-7/8 in terminal posts |
+| Chain-link gate | 1.22 wide | 4 ft walk gate |
+| Iron railing fence | 2.44 m panels, 1.52 high, 64 mm posts, 19 mm pickets at 0.12 m | ornamental steel fence; 4 in sphere rule |
+| Timber fence | 2.44 m bays, 1.83 high, 89 mm posts, 140 mm boards | 8 ft bays of 6 ft privacy fence on 4 x 4 posts, 1 x 6 boards |
+| Low wall | 2.0 m modules, 0.60 high, 0.30 thick, coping 0.36 | site walls 18-30 in (also seating height) |
+| Hedge | 2.0 m modules, 1.0 high, 0.70 deep | clipped privet / boxwood frontage hedges |
+| Wheel stop | 1.83 x 0.127 x 0.23 | 6 ft precast wheel stops, 5 in tall, 9 in wide |
+| Lot light | 7.6 m square pole on a 0.76 dia x 0.60 pier, shoebox head 0.60 x 0.15 x 0.44 on a 0.45 m arm | 25 ft parking-lot poles, 30 in concrete bases 2 ft above grade |
+| Ticket machine | 0.50 x 1.40 x 0.40 | entry / exit ticket dispensers at a car's window height (1.0-1.3 m) |
+| Barrier arm | cabinet 0.34 x 1.00 x 0.30, boom 3.0 m at 0.90 m | parking barrier gates, 10 ft booms |
+| Stall sign | post 2.10 m, plate 0.30 x 0.45 with its bottom at 1.55 | ADA 502.6: reserved-space signs 60 in or more to the bottom |
+"""
+import math
+
+from kit import (BRASS, DGREEN, DGREY, GREEN, GREY, ORANGE, UP, WHITE, YELLOW, blk, blob, card, obox, piece, plate, prism_x,
+                 seg, tint)
+
+GALV, IRON, PAINT, LENS, PLASTIC = 'Street Galv', 'Street Iron', 'Street Paint', 'Street Lens', 'Street Plastic'
+CONC, TIMBER, RUBBER, WIRE, FOLIAGE = 'Street Concrete', 'Street Timber', 'Street Rubber', 'Street Wire', 'Street Foliage'
+SOIL = (0.05, 0.035, 0.022)
+PALE_WOOD = (0.42, 0.31, 0.18)
+
+
+def boxt(P, lo, hi, mat, rgb, bottom=False):
+    s0 = len(P.faces)
+    blk(P, lo, hi, mat, bottom)
+    return tint(P, s0, rgb)
+
+
+# ---------------------------------------------------------------- utility
+@piece('cabinetTelecom', 'utility', (60, 24), 1500, place='back of the sidewalk or furniture zone; doors (-Z) out')
+def cabinet_telecom(P):
+    blk(P, (-0.55, 0.0, -0.275), (0.55, 0.1, 0.275), CONC)
+    boxt(P, (-0.5, 0.1, -0.225), (0.5, 1.45, 0.225), PAINT, (0.32, 0.33, 0.27))
+    if not P.far:
+        boxt(P, (-0.53, 1.45, -0.25), (0.53, 1.48, 0.25), PAINT, (0.32, 0.33, 0.27), True)          # rain lip
+        boxt(P, (-0.004, 0.18, -0.229), (0.004, 1.4, -0.225), PAINT, (0.1, 0.1, 0.09))              # door gap
+
+
+@piece('pedestalTelecom', 'utility', (40, 0), 400, place='verge or back of the sidewalk')
+def pedestal_telecom(P):
+    s0 = len(P.faces)
+    blk(P, (-0.15, 0.0, -0.15), (0.15, 0.85, 0.15), PAINT)
+    prism_x(P, [(-0.15, 0.85), (0.15, 0.85), (0.15, 0.95), (-0.15, 0.89)], -0.15, 0.15, PAINT)
+    tint(P, s0, (0.06, 0.14, 0.08))
+
+
+@piece('cabinetElectric', 'utility', (60, 30), 1200, place='verge or lot edge on its pad; doors (-Z) to the access side')
+def cabinet_electric(P):
+    blk(P, (-0.75, 0.0, -0.65), (0.75, 0.1, 0.65), CONC)
+    s0 = len(P.faces)
+    prism_x(P, [(-0.55, 0.1), (0.55, 0.1), (0.55, 1.15), (-0.45, 1.15), (-0.55, 1.05)], -0.65, 0.65, PAINT)
+    tint(P, s0, (0.07, 0.17, 0.09))
+
+
+@piece('standpipe', 'utility', (200, 0), 1200, place='on a building wall beside the entrance', kind='wall')
+def standpipe(P):
+    s0 = len(P.faces)
+    P.tube((0, 0.75, 0.0), (0, 0.75, -0.012), 0.15, GALV, n=12, caps=(False, True))           # escutcheon plate
+    P.tube((0, 0.75, -0.012), (0, 0.75, -0.18), 0.065, GALV, n=10, caps=(False, False))
+    P.tube((0, 0.75, -0.18), (0, 0.75, -0.24), 0.1, GALV, n=10, caps=(True, True))             # the body of the Y
+    for s in (-1, 1):
+        P.tube((0.05 * s, 0.73, -0.22), (0.15 * s, 0.68, -0.3), 0.045, GALV, n=8, caps=(False, False))
+        P.tube((0.15 * s, 0.68, -0.3), (0.17 * s, 0.67, -0.32), 0.052, GALV, n=8, caps=(False, True))
+    tint(P, s0, BRASS)
+
+
+# ---------------------------------------------------------------- service
+@piece('dumpster', 'service', (160, 40), 2500, place='alleys, lots, behind buildings; lids up, front (-Z) to the truck')
+def dumpster(P):
+    s0 = len(P.faces)
+    prism_x(P, [(-0.6, 0.1), (0.75, 0.1), (0.75, 1.42), (-0.85, 1.42)], -0.915, 0.915, PAINT)
+    tint(P, s0, (0.04, 0.09, 0.14))
+    for x in (-0.7, 0.7):
+        boxt(P, (x - 0.05, 0.0, -0.6), (x + 0.05, 0.1, 0.75), GALV, DGREY)                        # skids
+    if P.far:
+        boxt(P, (-0.915, 1.42, -0.85), (0.915, 1.52, 0.75), PLASTIC, (0.02, 0.02, 0.02))
+        return
+    for x in (-0.46, 0.46):
+        s0 = len(P.faces)
+        obox(P, (x, 1.47, -0.05), (0.9, 0.05, 1.62), PLASTIC, rx=-0.06)
+        tint(P, s0, (0.02, 0.02, 0.02))
+    for s in (-1, 1):
+        boxt(P, (0.915 * s - (0.07 if s < 0 else 0), 0.95, -0.55), (0.915 * s + (0.07 if s > 0 else 0), 1.12, 0.45),
+             PAINT, (0.04, 0.09, 0.14), True)                                                      # fork pockets
+
+
+@piece('wheeledBin', 'service', (150, 0), 1500, place='kerb on collection day, behind buildings; lid hinge and '
+       'wheels on +Z')
+def wheeled_bin(P):
+    s0 = len(P.faces)
+    ring = lambda y, hw, hd: [(-hw, y, -hd), (hw, y, -hd), (hw, y, hd), (-hw, y, hd)]
+    P.loft([ring(0.06, 0.24, 0.3), ring(0.98, 0.28, 0.35)], PLASTIC, caps=(True, False))
+    blk(P, (-0.2, 0.0, -0.33), (0.2, 0.06, -0.26), PLASTIC)                                      # front foot
+    blk(P, (-0.3, 0.98, -0.38), (0.3, 1.03, 0.37), PLASTIC, True)                                 # lid
+    P.tube((-0.25, 0.97, 0.39), (0.25, 0.97, 0.39), 0.02, PLASTIC, n=6)                           # handle
+    tint(P, s0, (0.05, 0.12, 0.06))
+    for s in (-1, 1):
+        s0 = len(P.faces)
+        P.tube((0.25 * s, 0.1, 0.3), (0.31 * s, 0.1, 0.3), 0.1, RUBBER, n=seg(P, 10))
+        tint(P, s0, (0.02, 0.02, 0.02))
+    P.tube((-0.25, 0.1, 0.3), (0.25, 0.1, 0.3), 0.012, GALV, n=4)                                 # axle
+
+
+def bag(P, x, z, rx, ry, rz, y0=0.0, seed=1):
+    c = math.cos(math.pi / 5)
+    s0 = len(P.faces)
+    blob(P, (x, y0 + ry * c, z), (rx, ry, rz), PLASTIC, nu=seg(P, 8), nv=5, seed=seed, rough=0.1)
+    tint(P, s0, (0.012, 0.012, 0.014))
+
+
+@piece('rubbishBags', 'service', (240, 0), 1500, place='kerb at night before collection, beside a wall')
+def rubbish_bags(P):
+    bag(P, -0.27, 0.0, 0.28, 0.3, 0.26, seed=1)
+    bag(P, 0.27, 0.05, 0.27, 0.28, 0.25, seed=2)
+    bag(P, 0.02, -0.05, 0.25, 0.22, 0.23, y0=0.42, seed=3)
+
+
+@piece('pallet', 'service', (200, 0), 800, place='lots and alleys, flat or leaning on a wall')
+def pallet(P):
+    s0 = len(P.faces)
+    for x in (-0.5, 0.0, 0.5):                                       # bottom boards across the stringers
+        blk(P, (x - 0.07, 0.0, -0.508), (x + 0.07, 0.016, 0.508), TIMBER)
+    for z in (-0.489, 0.0, 0.489):                                   # stringers along X
+        blk(P, (-0.6095, 0.016, z - 0.019), (0.6095, 0.105, z + 0.019), TIMBER, True)
+    for i in range(7):                                               # top deck boards
+        x = -0.54 + 1.08 * i / 6
+        blk(P, (x - 0.07, 0.105, -0.508), (x + 0.07, 0.121, 0.508), TIMBER, True)
+    tint(P, s0, PALE_WOOD)
+
+
+@piece('crateStack', 'service', (120, 0), 1200, place='alleys, loading docks, beside shop doors')
+def crate_stack(P):
+    for x, y in ((-0.17, 0.0), (0.17, 0.0), (0.0, 0.28)):
+        s0 = len(P.faces)
+        blk(P, (x - 0.165, y, -0.165), (x + 0.165, y + 0.28, 0.165), PLASTIC, y > 0)
+        tint(P, s0, (0.05, 0.08, 0.16))
+
+
+@piece('barricade', 'service', (120, 0), 1000, place='road works, closed sidewalks; rails face +-Z')
+def barricade(P):
+    for y in (0.5, 0.8):
+        s0 = len(P.faces)
+        blk(P, (-0.6, y - 0.1, -0.015), (0.6, y + 0.1, 0.015), PLASTIC, True)
+        tint(P, s0, ORANGE)
+    for x in (-0.5, 0.5):
+        for s in (-1, 1):
+            s0 = len(P.faces)
+            P.loft([[(x - 0.025, 0.0, s * 0.28 - 0.02), (x + 0.025, 0.0, s * 0.28 - 0.02), (x + 0.025, 0.0, s * 0.28 + 0.02),
+                     (x - 0.025, 0.0, s * 0.28 + 0.02)],
+                    [(x - 0.025, 0.95, s * 0.02 - 0.02), (x + 0.025, 0.95, s * 0.02 - 0.02),
+                     (x + 0.025, 0.95, s * 0.02 + 0.02), (x - 0.025, 0.95, s * 0.02 + 0.02)]], PLASTIC, caps=(False, True))
+            tint(P, s0, WHITE)
+
+
+@piece('crowdBarrier', 'service', (300, 0), 1500, place='events, closed sidewalks, in a row along X (2.3 m apart)')
+def crowd_barrier(P):
+    P.sweep([(-1.15, 0.12, 0), (-1.15, 1.07, 0), (1.15, 1.07, 0), (1.15, 0.12, 0)], 0.019, GALV, n=6)
+    P.tube((-1.15, 0.2, 0), (1.15, 0.2, 0), 0.015, GALV, n=6)
+    for i in range(12):
+        x = -1.0 + 2.0 * i / 11
+        P.tube((x, 0.2, 0), (x, 1.07, 0), 0.008, GALV, n=4, caps=(False, False))
+    for x in (-1.05, 1.05):
+        blk(P, (x - 0.025, 0.0, -0.3), (x + 0.025, 0.012, 0.3), GALV)
+        P.tube((x, 0.012, 0), (-1.15 if x < 0 else 1.15, 0.13, 0), 0.015, GALV, n=4)
+
+
+# ---------------------------------------------------------------- boundaries
+@piece('fenceChainlink', 'boundaries', (100, 20), 600, place='property lines, lots; repeats along +X, start post at '
+       'x = 0', kind='module', L=3.05)
+def fence_chainlink(P):
+    P.lathe([(0.03, 0.0), (0.03, 1.86)], GALV, seg(P, 8))
+    P.tube((0.0, 1.81, 0.0), (3.05, 1.81, 0.0), 0.021, GALV, n=seg(P, 6), caps=(False, False))
+    card(P, [(0.0, 0.05, 0.0), (3.05, 0.05, 0.0), (3.05, 1.8, 0.0), (0.0, 1.8, 0.0)], WIRE)
+
+
+@piece('fencePost', 'boundaries', (80, 0), 300, place='the last post of a fence run, and beside gates')
+def fence_post(P):
+    P.lathe([(0.0365, 0.0), (0.0365, 1.86), (0.042, 1.86), (0.042, 1.9), (0.02, 1.92)], GALV, seg(P, 8))
+
+
+@piece('fenceGate', 'boundaries', (110, 30), 600, place='between two fence posts 1.22 m apart, hinge at x = 0; '
+       'swings about the hinge post', kind='mounted', at='the hinge post\'s axis at the ground; the leaf spans x 0..1.22, '
+       '40 mm above the ground')
+def fence_gate(P):
+    P.sweep([(0.06, 0.06, 0), (0.06, 1.8, 0), (1.16, 1.8, 0), (1.16, 0.06, 0), (0.0601, 0.0601, 0)], 0.021, GALV,
+            n=seg(P, 6), caps=(False, False))
+    card(P, [(0.06, 0.06, 0.0), (1.16, 0.06, 0.0), (1.16, 1.8, 0.0), (0.06, 1.8, 0.0)], WIRE)
+    if not P.far:
+        P.tube((0.06, 0.93, 0), (1.16, 0.93, 0), 0.016, GALV, n=6, caps=(False, False))
+
+
+@piece('fenceIron', 'boundaries', (480, 40), 2500, place='front yards, parks, lots; repeats along +X', kind='module',
+       L=2.44)
+def fence_iron(P):
+    blk(P, (-0.032, 0.0, -0.032), (0.032, 1.6 + 0.1 * P.far, 0.032), IRON)
+    for y in (0.12, 1.38):
+        blk(P, (0.032, y, -0.015), (2.44 - 0.032, y + 0.04, 0.015), IRON, True)
+    if P.far:
+        card(P, [(0.032, 0.0, 0.0), (2.408, 0.0, 0.0), (2.408, 1.52, 0.0), (0.032, 1.52, 0.0)], WIRE)
+        return
+    P.lathe([(0.045, 1.6), (0.045, 1.62), (0.03, 1.66), (0.01, 1.7)], IRON, 6)             # post finial
+    for i in range(19):
+        x = 0.12 + i * 0.12
+        blk(P, (x - 0.0095, 0.08, -0.0095), (x + 0.0095, 1.47, 0.0095), IRON)
+        P.loft([[(x - 0.0095, 1.47, -0.0095), (x + 0.0095, 1.47, -0.0095), (x + 0.0095, 1.47, 0.0095),
+                 (x - 0.0095, 1.47, 0.0095)], [(x - 0.001, 1.52, -0.001), (x + 0.001, 1.52, -0.001),
+                                               (x + 0.001, 1.52, 0.001), (x - 0.001, 1.52, 0.001)]], IRON, caps=(False, True))
+
+
+@piece('fenceTimber', 'boundaries', (260, 40), 1200, place='back yards, alleys; boards (-Z) face out', kind='module',
+       L=2.44)
+def fence_timber(P):
+    s0 = len(P.faces)
+    blk(P, (-0.0445, 0.0, -0.0445), (0.0445, 1.88, 0.0445), TIMBER)
+    for y in (0.3, 1.5):
+        blk(P, (0.0445, y, 0.0), (2.44 - 0.0445, y + 0.089, 0.038), TIMBER, True)
+    if P.far:
+        card(P, [(0.0, 0.05, -0.0445), (2.44, 0.05, -0.0445), (2.44, 1.83, -0.0445), (0.0, 1.83, -0.0445)], TIMBER)
+    else:
+        for i in range(17):
+            x = 0.0445 + i * 0.1408
+            blk(P, (x + 0.002, 0.05, -0.0605), (x + 0.1388, 1.83, -0.0445), TIMBER, True)
+    tint(P, s0, PALE_WOOD)
+
+
+@piece('lowWall', 'boundaries', (30, 24), 400, place='frontage and lot edges; repeats along +X', kind='module', L=2.0)
+def low_wall(P):
+    blk(P, (0.0, 0.0, -0.15), (2.0, 0.55, 0.15), CONC)
+    s0 = len(P.faces)
+    blk(P, (0.0, 0.55, -0.18), (2.0, 0.6, 0.18), CONC, True)
+    tint(P, s0, (0.55, 0.54, 0.5))
+
+
+@piece('hedge', 'boundaries', (160, 40), 1500, place='frontage, lot edges; repeats along +X', kind='module', L=2.0)
+def hedge(P):
+    rings, k = [], (5 if P.far else 9)
+    prof = [(-0.35, 0.0), (0.35, 0.0), (0.36, 0.7), (0.3, 0.92), (0.15, 1.0), (-0.15, 1.0), (-0.3, 0.92), (-0.36, 0.7)]
+    for i in range(k):
+        x = 2.0 * i / (k - 1)
+        j = 0 if i in (0, k - 1) else 1
+        rings.append([(x, y * (1 + 0.06 * j * math.sin(i * 2.1 + y * 5)) if y else 0.0,
+                       z * (1 + 0.08 * j * math.sin(i * 1.7 + n * 2.3))) for n, (z, y) in enumerate(prof)])
+    P.loft(rings, FOLIAGE, caps=(True, True), smooth=80)
+
+
+# ---------------------------------------------------------------- parking
+@piece('wheelStop', 'parking', (12, 0), 200, place='stall head, 0.6-0.9 m from the stall end, along X')
+def wheel_stop(P):
+    s0 = len(P.faces)
+    prism_x(P, [(-0.115, 0.0), (0.115, 0.0), (0.08, 0.127), (-0.08, 0.127)], -0.915, 0.915, CONC, caps=(True, True))
+    tint(P, s0, (0.55, 0.53, 0.48))
+
+
+@piece('lotLight', 'parking', (140, 24), 2000, place='lot islands, every 25-30 m; head reaches +X')
+def lot_light(P):
+    P.lathe([(0.38, 0.0), (0.38, 0.6)], CONC, seg(P, 10))
+    blk(P, (-0.05, 0.6, -0.05), (0.05, 7.6, 0.05), GALV)
+    blk(P, (0.05, 7.42, -0.03), (0.5, 7.48, 0.03), GALV, True)
+    s0 = len(P.faces)
+    blk(P, (0.45, 7.33, -0.22), (1.05, 7.48, 0.22), PAINT, True)
+    tint(P, s0, DGREY)
+    if not P.far:
+        P.face([(0.5, 7.329, -0.18), (1.0, 7.329, -0.18), (1.0, 7.329, 0.18), (0.5, 7.329, 0.18)], LENS, toward=(0, -1, 0))
+
+
+@piece('ticketMachine', 'parking', (60, 0), 1200, place='lot entry island, at the driver\'s window; front (-Z) to '
+       'the lane')
+def ticket_machine(P):
+    s0 = len(P.faces)
+    blk(P, (-0.25, 0.0, -0.2), (0.25, 1.3, 0.2), PAINT)
+    prism_x(P, [(-0.24, 1.3), (0.2, 1.3), (0.2, 1.4), (-0.24, 1.34)], -0.26, 0.26, PAINT)
+    tint(P, s0, YELLOW)
+    s0 = len(P.faces)
+    P.face([(-0.12, 1.0, -0.201), (0.12, 1.0, -0.201), (0.12, 1.18, -0.201), (-0.12, 1.18, -0.201)], LENS, toward=(0, 0, -1))
+    tint(P, s0, (0.3, 0.5, 0.6))
+    blk(P, (-0.06, 0.85, -0.23), (0.06, 0.93, -0.2), RUBBER, True)                              # ticket mouth
+
+
+@piece('barrierArm', 'parking', (80, 24), 800, place='lot entry and exit; boom along +X over the lane')
+def barrier_arm(P):
+    boxt(P, (-0.17, 0.0, -0.15), (0.17, 1.0, 0.15), PAINT, YELLOW)
+    s0 = len(P.faces)
+    P.tube((0.17, 0.9, -0.17), (3.2, 0.9, -0.17), 0.04, PAINT, n=seg(P, 8), r1=0.03)
+    tint(P, s0, WHITE)
+    if not P.far:
+        P.tube((0.0, 0.9, -0.15), (0.0, 0.9, -0.2), 0.07, GALV, n=8)                             # hub
+
+
+@piece('stallSign', 'parking', (60, 0), 300, place='stall head, plate (+Z) to the stall')
+def stall_sign(P):
+    P.lathe([(0.03, 0.0), (0.03, 2.1)], GALV, seg(P, 8))
+    plate(P, 0.3, 0.45, (0, 1.77, 0.04))

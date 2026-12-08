@@ -1,6 +1,13 @@
 # Changelog
 
 ## Unreleased
+- A street kit's first models (`tools/blender/street/`, `samples/public/street/kit.glb`): every furniture type of
+  `src/world/Furniture.js` remade in Blender from code in the same frame and size, and the pieces a North American
+  block has besides (cabinets, standpipe, pay station, newsstand, bike-share dock, tree grates, dumpster, bins, fences,
+  walls, hedges, a parking-lot set, and New York, Chicago, Miami and Atlanta pieces), at a middle and a far level,
+  with a dimension table and source for every figure and the contract (frames, origins, levels, materials, budgets)
+  in `tools/blender/street/README.md`. Not placed by the engine yet: a detail pass adds the near level and a texture
+  sheet first.
 - No two road surfaces lie on each other any more, in any of the four cities: as the roads are built, every spot
   covered by two surfaces at the same height keeps only the one that owns it and the other is cut away there
   (standard 1.7, `RoadNetwork.trimUnder`: a marked road over a gore, over an unmarked road, over a car park or a

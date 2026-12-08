@@ -1266,6 +1266,14 @@
   "skinned": 0,
   "points": 0
  },
+ "street-kit": {
+  "triangles": 1447,
+  "meshes": 22,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
  "vehicle-model-coupe": {
   "triangles": 51974,
   "meshes": 12,

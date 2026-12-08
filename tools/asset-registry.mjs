@@ -182,6 +182,23 @@ const kit = await loadRoadsideKit(${B} + 'roadside/');   // { pieces: { name: { 
     preview: { az: 20, el: 12 },
   },
   {
+    id: 'street-kit', name: 'Street kit, first models (Blender)', category: 'prop', usedBy: [],
+    files: ['samples/public/street/kit.glb'],
+    credit: { file: 'samples/public/street/CREDITS.md', row: 'Every file in this folder', author: 'the repository', licence: 'MIT (the repository licence)', source: 'made for this repository', url: 'https://github.com/BrandeisPatrick/web-engine' },
+    tags: ['street furniture', 'lamp', 'signal', 'sign', 'hydrant', 'bench', 'bus shelter', 'fence', 'parking', 'glb', 'blender', 'lod'],
+    facts: { levels: 'mid and far (nodes <piece>_mid, <piece>_far); near comes with the detail pass', bakedWith: 'blender -b --factory-startup -P tools/blender/street/street_kit.py' },
+    description: 'The first models of a modelled street kit, built in Blender from code (tools/blender/street/; the contract with every piece\'s frame, size, origin, triangles and placement is its README.md): every furniture type of src/world/Furniture.js remade in the same frame and size (the five lamp styles, signal mast, arm, pedestal pole, signal and pedestrian heads, sign post and plates, hydrant, bollard, bin, bench, bike rack, news box, collection box, meter, bus shelter, planter, pot, A-frame, cafe set, utility poles) and what a North American block has besides (push button, sign brackets, bus-stop and loading-zone poles, telecom and electric cabinets, standpipe connection, pay station, cafe umbrella, newsstand, bike-share dock, tree grate and guard, dumpster, wheeled bin, bags, pallet, crates, barricades, fences and gate, low wall, hedge, a parking-lot set, and New York, Chicago, Miami and Atlanta pieces). Twelve plain materials by surface family, colour in the vertex colours, blank sign plates for the engine to paint, no marks. Not placed by the engine yet: the detail pass adds the near level and a texture sheet first.',
+    snippet: `import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(${B} + 'street/kit.glb');
+['cobra', 'hydrant', 'trashCan', 'bench', 'newsBox', 'mailbox', 'shelter', 'dumpster', 'newsstand'].forEach((n, i) => {
+  const m = gltf.scene.getObjectByName(n + '_mid');       // n + '_far': the far level
+  m.position.x = i * 3.2 - 13;
+  scene.add(m);
+});`,
+    preview: { az: 20, el: 12 },
+  },
+  {
     id: 'miami-coral_gravel', name: 'Coral Gravel', category: 'texture-set', usedBy: ['miami-drive'],
     files: ['diff', 'nor_gl', 'rough'].map((m) => `samples/public/miami/roadside/coral_gravel_${m}.jpg`),
     credit: { file: 'samples/public/miami/CREDITS.md', row: '| Coral Gravel |', licence: 'CC0 1.0' },
