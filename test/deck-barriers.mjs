@@ -11,7 +11,9 @@
 //    a scripted drive once left a deck.
 // 3. Glances: at each place a drive at 20 m/s and 5 degrees slides along the barrier; the median keeps KEEP of its
 //    speed after 1.5 s (a slanted barrier is a staircase of axis-aligned boxes: pushed off along a box's own face, a
-//    car caught on their corners and New York's sample kept 9 %; pushed off along the wall's normal, collision.js, 92 %).
+//    car caught on their corners and New York's sample kept 9 %; pushed off along the wall's normal, collision.js, 92 %)
+//    and spins at most SPIN rad/s (yaw rate after the first contact: a car scraping a wall stays about parallel to it;
+//    the hit's yaw kick, uncapped by the angle to the wall, spun it at 1.0 to 1.3 and up to 2: VehicleController GLANCE_T).
 // Run: node --import ./test/helpers/dom-shim.mjs test/deck-barriers.mjs [--city=chicago [--map=city.json]]
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
@@ -31,7 +33,7 @@ const PREP = { atlanta: prepareAtlanta };
 // beside the Randolph exit's gore (its deck now climbs past the gore's nose: the first metre of drop), the causeway
 // beside its exit ramp
 const SPOTS = { chicago: [[1143, -79]], miami: [[-570, 456.2], [-570, 457.6]] };
-const STEP = 0.5, OUT = 0.75, DROP = BRIDGE.drop, CRACK = 0.5, TOL = 0.05, SPREAD = 12, DT = 1 / 120, KEEP = 0.75;
+const STEP = 0.5, OUT = 0.75, DROP = BRIDGE.drop, CRACK = 0.5, TOL = 0.05, SPREAD = 12, DT = 1 / 120, KEEP = 0.75, SPIN = 0.5;
 const log = console.log;
 for (const k of ['info', 'log', 'warn']) console[k] = () => {};
 let failures = 0;
@@ -79,7 +81,7 @@ function deckEdges(world) {
       const drop = y - land, o = other(R, qx, qz, y);
       let why = drop <= DROP + TOL ? (o ? 'road' : 'level') : null;
       const box = why ? null : guard(x, z, nx, nz, y) || guard(x, z, nx, nz, y, CRACK / 2);
-      if (!why) why = !box ? (o ? 'road' : higher(R, qx, qz, y) ? 'beside a higher deck' : 'no collider') : box.top < BRIDGE.barrier[2] - TOL ? 'low collider' : box.thick < 0.3 ? 'thin collider' : 'held';
+      if (!why) why = !box ? (o ? 'hole' : higher(R, qx, qz, y) ? 'beside a higher deck' : 'no collider') : box.top < BRIDGE.barrier[2] - TOL ? 'low collider' : box.thick < 0.3 ? 'thin collider' : 'held';
       res.push({ R, side, s, x, z, nx, nz, y, e, w, drop, why });
     };
     for (let s = STEP / 2; s < L; s += STEP) {
@@ -116,7 +118,8 @@ const SPEC = carSpec(FLEET_CARS.find((c) => c.id === 'saloon'));
 /**
  * One drive into the barrier at edge sample E (its stretch of barrier [s0, s1] along the road) at v m/s, deg degrees
  * to the edge. -> { past (m the centre went past the paved edge), sank (m under the deck), hit (largest impact), ran,
- * kept (the share of its speed it has at the end) } or null (no room to start).
+ * kept (the share of its speed it has at the end), spin (the largest yaw rate after the first contact, rad/s), turn (the
+ * angle between its heading and the barrier's line at the end, degrees) } or null (no room to start).
  */
 function drive(phys, E, s0, s1, v, deg) {
   const th = (deg * Math.PI) / 180, up = onRoad(E.R, E.x + E.nz, E.z - E.nx).s > E.s ? 1 : -1; // (nz, -nx): along the edge, toward s up
@@ -137,17 +140,19 @@ function drive(phys, E, s0, s1, v, deg) {
   car.reset(new THREE.Vector3(sx, onRoad(E.R, sx, sz).y + 0.3, sz), Math.atan2(-dx, -dz), phys);
   car.velocity.set(dx * v, 0, dz * v);
   const ctl = { throttle: 0, brake: 0, steer: 0, handbrake: false };
-  let past = -Infinity, sank = -Infinity, hit = 0, t = 0;
+  let past = -Infinity, sank = -Infinity, hit = 0, t = 0, spin = 0;
   for (; t < 1.5; t += DT) {
     car.step(DT, ctl, phys);
     hit = Math.max(hit, car.impact);
+    if (hit) spin = Math.max(spin, Math.abs(car.angularVelocity.y));
     const p = car.position, q = onRoad(E.R, p.x, p.z);
     if (!(q.s > s0 && q.s < s1)) break; // past the stretch: an opening or the deck's end
     past = Math.max(past, q.lat * E.side - E.e);
     sank = Math.max(sank, q.y - p.y);
     if (!Number.isFinite(p.x + p.y + p.z)) { past = Infinity; break; }
   }
-  return { past, sank, hit, ran: t, kept: Math.hypot(car.velocity.x, car.velocity.z) / v };
+  const turn = Math.asin(Math.min(1, Math.abs(-Math.sin(car.heading) * E.nx - Math.cos(car.heading) * E.nz))) * 180 / Math.PI;
+  return { past, sank, hit, ran: t, kept: Math.hypot(car.velocity.x, car.velocity.z) / v, spin, turn };
 }
 
 for (let { city, map } of mapCities(Object.keys(ROADS))) {
@@ -177,11 +182,11 @@ for (let { city, map } of mapCities(Object.keys(ROADS))) {
     for (const r of runs) for (const e of r.list) { const d = Math.hypot(e.x + o.x - px, e.z + o.z - pz); if (!best || d < best[2]) best = [r, e, d]; }
     if (best && best[2] < 3) pick.push(best.slice(0, 2)); else line(false, `${city}: no deck edge with a drop beside it at ${px},${pz} (where a drive left a deck)`);
   }
-  const phys = world.createPhysics(), bad = [], kept = [];
+  const phys = world.createPhysics(), bad = [], glances = [];
   let n = 0, skipped = 0, hits = 0;
   pick.forEach(([r, e], i) => {
     const g = drive(phys, e, r.s0, r.s1, 20, 5); // a glance: it slides along the barrier
-    if (g && g.hit) kept.push(g.kept);
+    if (g && g.hit) glances.push(g);
     for (const v of [20, 40]) {
       let deg = [10, 25, 45][(i + v / 20) % 3], d = drive(phys, e, r.s0, r.s1, v, deg);
       while (!d && deg > 10) d = drive(phys, e, r.s0, r.s1, v, (deg = deg === 45 ? 25 : 10)); // a narrow deck: a flatter angle
@@ -192,7 +197,7 @@ for (let { city, map } of mapCities(Object.keys(ROADS))) {
   });
   line(!bad.length && n >= pick.length, `${city}: ${n} drives into deck barriers (20 and 40 m/s, 10 to 45 deg) stay on the deck: ${n - bad.length} of ${n}, ${hits} hit the barrier, ${skipped} with no room to start  (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
   for (const b of bad) log(`        ${b}`);
-  const k = kept.sort((a, b) => a - b)[kept.length >> 1];
-  line(kept.length >= pick.length / 2 && k >= KEEP, `${city}: ${kept.length} glances off deck barriers (20 m/s, 5 deg) keep ${Math.round(k * 100)} % of their speed (median; at least ${KEEP * 100} %)`);
+  const med = (k) => glances.map((g) => g[k]).sort((a, b) => a - b)[glances.length >> 1], k = med('kept'), w = med('spin');
+  line(glances.length >= pick.length / 2 && k >= KEEP && w <= SPIN, `${city}: ${glances.length} glances off deck barriers (20 m/s, 5 deg) keep ${Math.round(k * 100)} % of their speed, spin at most ${w.toFixed(2)} rad/s and end ${med('turn').toFixed(1)} deg off the barrier's line (medians; at least ${KEEP * 100} %, at most ${SPIN} rad/s)`);
 }
 process.exit(failures ? 1 : 0);
