@@ -46,6 +46,11 @@ import { GBUFFER_CHUNK_TAILS } from '../render/GBuffer.js';
  * distance at the bench's 60 degrees and 1473 px), nothing past the last (KIT_FAR), where the engine's own takes over.
  */
 export const KIT_LEVELS = [35, 50, 70, 100, 140, 200, 300], KIT_FAR = KIT_LEVELS[KIT_LEVELS.length - 1];
+/**
+ * From here (a ring's near edge) a piece draws its far level (a cornice module 6 triangles, not mid's 74), and a window
+ * unit or frontage bay without one nothing: the engine's unit takes over (the facade shaders' uKitUnit).
+ */
+const KIT_FAR_FROM = 100;
 const KIT_PX = 1.17e-3, FADE = 15;
 const MATS = ['Stone', 'BrickTrim', 'Concrete', 'PaintedMetal', 'DarkMetal', 'Aluminium', 'Timber', 'Glass', 'Canvas', 'Emissive', 'SignFace', 'Planting']; // Planting: a flower box's Canvas, untinted
 const PANE = /^(win-|atl-loft-window)/; // window units: the engine's pane stays, the kit's glass is left out
@@ -93,7 +98,8 @@ export async function parseBuildingKit(buf) {
   for (const [name, P] of Object.entries(pieces)) if (P.meta.mirror || name === 'fe-stair') pieces[`${name}~m`] = { meta: P.meta, near: mirror(P.near, P.meta), mid: mirror(P.mid, P.meta), far: mirror(P.far, P.meta), pane: P.pane };
   for (const P of Object.values(pieces)) {
     P.levels = [P.near || P.mid];
-    for (let l = 1; l < KIT_LEVELS.length; l++) P.levels.push(P.mid && withoutThin(P.mid, KIT_LEVELS[l] * KIT_PX, P.levels[l - 1]));
+    const unit = !!(P.meta.reveal || P.meta.opening); // what the engine's window unit stands in for (flags 4, 8)
+    for (let l = 1; l < KIT_LEVELS.length; l++) P.levels.push(KIT_LEVELS[l - 1] >= KIT_FAR_FROM && (P.far || unit) ? P.far : P.mid && withoutThin(P.mid, KIT_LEVELS[l] * KIT_PX, P.levels[l - 1]));
   }
   const names = Object.keys(pieces);
   return { pieces, names, index: Object.fromEntries(names.map((n, i) => [n, i])), sheet: null }; // sheet: loadBuildingKit's (colour, normal, arm)
@@ -296,18 +302,17 @@ function kitDepth(U) {
 
 export class BuildingKit {
   /**
-   * @param {{ kit: any, uniforms: any, far?: number }} o  kit: loadBuildingKit's; uniforms: createFacadeMaterials' shared
-   *   uniforms (uKitEye, uKitMid: the facade shaders hide what the kit replaces); far: how far from the camera it draws
-   *   (KIT_FAR; a nearer one leaves out the last levels, the engine's own takes over there)
+   * @param {{ kit: any, uniforms: any }} o  kit: loadBuildingKit's; uniforms: createFacadeMaterials' shared uniforms
+   *   (uKitEye, uKitMid: the facade shaders hide what the kit replaces)
    */
-  constructor({ kit, uniforms, far = KIT_FAR }) {
-    this.kit = kit; this.U = uniforms; this.far = far;
+  constructor({ kit, uniforms }) {
+    this.kit = kit; this.U = uniforms;
     this.group = new THREE.Group(); this.group.name = 'building-kit';
     this.material = kitMaterial(kit.sheet, uniforms); this.depth = kitDepth(uniforms);
     this.plans = new Map(); this.meshes = new Map(); // a level's geometry -> its InstancedMesh
     this.counts = { plans: 0, placements: 0, instances: 0, meshes: 0, triangles: 0 };
     this._cam = new THREE.Vector3(1e9, 0, 0); this._t = 0; this._dirty = true;
-    uniforms.uKitMid.value = far;
+    uniforms.uKitMid.value = KIT_FAR; uniforms.uKitUnit.value = KIT_FAR_FROM;
   }
 
   /**
@@ -352,7 +357,7 @@ export class BuildingKit {
     this._t = 0.25; this._cam.copy(cam); this._dirty = false;
     this.U.uKitEye.value.copy(cam);
     for (const m of this.meshes.values()) m.count = 0;
-    const { pieces, names } = this.kit, R2 = KIT_LEVELS.map((d) => d * d), F = this.far, m2 = F * F;
+    const { pieces, names } = this.kit, R2 = KIT_LEVELS.map((d) => d * d), m2 = KIT_FAR * KIT_FAR, F = KIT_FAR;
     let placements = 0;
     for (const { plan, lv } of this.plans.values()) {
       if (lv) continue; // the cell shows its far shells

@@ -572,13 +572,13 @@ if (aRl.z > 0.0) transformed.xz -= aRl.xy * 0.01 * smoothstep(0.75 * aRl.z, aRl.
 if (aRl.w > 0.5 && uKitMid > 0.0 && distance((modelMatrix * vec4(position, 1.0)).xz + aRl.xy * 0.01, uKitEye.xz) < uKitMid) transformed = vec3(0.0);
 #endif`;
 // a window unit the building kit replaces (flags 4: its reveals, sill and lintel, the pane stays; 8: all of it, a
-// frontage bay): gone within uKitMid of uKitEye (BuildingKit.js)
+// frontage bay): gone within uKitUnit of uKitEye, where the kit draws its unit (BuildingKit.js: KIT_FAR_FROM)
 const KIT_HIDE = `
-if (wFl >= 4 && uKitMid > 0.0 && (aPart > 0.5 || wFl >= 8) && distance((modelMatrix * vec4(iP.xyz, 1.0)).xz, uKitEye.xz) < uKitMid) wOn = false;`;
+if (wFl >= 4 && uKitUnit > 0.0 && (aPart > 0.5 || wFl >= 8) && distance((modelMatrix * vec4(iP.xyz, 1.0)).xz, uKitEye.xz) < uKitUnit) wOn = false;`;
 function patchVertex(src, inst) {
   const head = inst ? `
 attribute vec4 iP; attribute vec4 iD; attribute vec4 iF; attribute vec4 iInfo; attribute vec3 iTint;
-attribute vec2 aOff; attribute float aPart; uniform vec3 uKitEye; uniform float uKitMid;` : `
+attribute vec2 aOff; attribute float aPart; uniform vec3 uKitEye; uniform float uKitUnit;` : `
 attribute vec2 aFuv; attribute vec4 aInfo; attribute vec3 aTint; attribute float aWu; attribute vec2 aGy;
 #ifdef FACADE_MASSING
 attribute vec2 aSk;
@@ -622,7 +622,7 @@ vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
 function patchDepthVertex(src, inst) {
   const head = inst ? `
 attribute vec4 iP; attribute vec4 iD; attribute vec4 iF; attribute vec4 iInfo;
-attribute vec2 aOff; attribute float aPart; uniform vec3 uKitEye; uniform float uKitMid;` : `
+attribute vec2 aOff; attribute float aPart; uniform vec3 uKitEye; uniform float uKitUnit;` : `
 attribute vec2 aFuv; attribute vec4 aInfo;${RELIEF_HEAD}`;
   return src
     .replace('#include <common>', `#include <common>${head}
@@ -669,7 +669,7 @@ export function createFacadeMaterials(tex, pbr, o = {}) {
     uTime: { value: 0 }, uClock: { value: 17.85 },
     uFd: { value: new THREE.Vector4(0, 0, 0, 0) }, uFd2: { value: new THREE.Vector4(0, 0, 0, 0) },
     uEye: { value: new THREE.Vector3() },
-    uKitEye: { value: new THREE.Vector3(1e9, 0, 0) }, uKitMid: { value: 0 }, // the building kit's (BuildingKit.js; 0: none)
+    uKitEye: { value: new THREE.Vector3(1e9, 0, 0) }, uKitMid: { value: 0 }, uKitUnit: { value: 0 }, // the building kit's (BuildingKit.js; 0: none)
   };
   const make = (inst, rel = false) => {
     const m = new THREE.MeshPhysicalMaterial({ roughness: 1, metalness: 0, ior: 1.5, specularIntensity: 1, envMapIntensity: 1 });
@@ -720,7 +720,7 @@ if (fGlass > 0.5) { material.specularColor = fSpec; material.specularF90 = 1.0; 
     const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
     if (rel) d.defines = { FACADE_RELIEF: '' };
     d.onBeforeCompile = (sh) => {
-      for (const k of ['uEye', 'uKitEye', 'uKitMid']) sh.uniforms[k] = uniforms[k];
+      for (const k of ['uEye', 'uKitEye', 'uKitMid', 'uKitUnit']) sh.uniforms[k] = uniforms[k];
       sh.vertexShader = patchDepthVertex(sh.vertexShader, inst);
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', '#include <common>\nvarying vec2 vFuv; varying vec4 vInfo;')
