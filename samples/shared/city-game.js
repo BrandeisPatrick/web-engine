@@ -74,18 +74,17 @@ import { MapWorld, roadStyle, LooseProps, LOOSE_TYPES, roadworks, loadRoadsideKi
 import { CityLights } from './city-lights.js';
 import { createPlayerCar, loadCarModels } from './city-car.js';
 
-// keyboard (W S / arrows, A D, Space or X handbrake, C camera, R back on the street, B look back), gamepad (RT / LT,
-// left stick, B / right-stick click handbrake, Y camera, X reset) and touch: the engine's driving actions without the
-// flight ones (a ground car)
-const { throttle, brake, steer, lookBack, toggleCamera, reset } = VEHICLE_ACTIONS;
-export const DRIVE_ACTIONS = { throttle, brake, steer, lookBack, toggleCamera, reset, handbrake: { type: 'button', bindings: ['Space', 'KeyX', { padButton: B.B }, { padButton: B.RS }, { virtual: 'hb' }] } };
+// keyboard (W S / arrows, A D, Space or X handbrake, R back on the street, B look back), gamepad (RT / LT,
+// left stick, B / right-stick click handbrake, X reset) and touch: the engine's driving actions without the
+// flight ones (a ground car) and without the camera switch (one chase view; the owner found it caused trouble)
+const { throttle, brake, steer, lookBack, reset } = VEHICLE_ACTIONS;
+export const DRIVE_ACTIONS = { throttle, brake, steer, lookBack, reset, handbrake: { type: 'button', bindings: ['Space', 'KeyX', { padButton: B.B }, { padButton: B.RS }, { virtual: 'hb' }] } };
 export const DRIVE_TOUCH = [
   { type: 'stick', id: 'stick', side: 'left', x: 112, y: 112, radius: 62, floating: true },
   { type: 'button', id: 'gas', label: 'GAS', side: 'right', x: 78, y: 112, size: 84 },
   { type: 'button', id: 'brake', label: 'BRK', side: 'right', x: 178, y: 86, size: 62 },
   { type: 'button', id: 'hb', label: 'HB', side: 'right', x: 178, y: 168, size: 52 },
-  { type: 'button', id: 'cam', label: 'CAM', side: 'right', x: 36, y: 172, size: 42, top: true, fontSize: 10 },
-  { type: 'button', id: 'reset', label: 'RST', side: 'right', x: 88, y: 172, size: 42, top: true, fontSize: 10 },
+  { type: 'button', id: 'reset', label: 'RST', side: 'right', x: 36, y: 172, size: 42, top: true, fontSize: 10 },
 ];
 
 /** The default car sound: the engine's sound kit on a 'safe' master; each engine car brings its own EngineAudio. */
@@ -368,7 +367,6 @@ async function boot(game, tag) {
     earlyUpdate(dt) {
       input.update(dt, game.player.vc); // with the car: steer comes out assisted (the pause card's toggle)
       if (input.reset) { resetCar(); hud.flash.show(msg.reset); }
-      if (input.toggleCamera) hud.flash.show(`CAMERA · ${rig.cycleMode().toUpperCase()}`);
       rig.setLookBack(input.lookBack);
       if (city.onInput) city.onInput(game);
       game.player.drive(input);

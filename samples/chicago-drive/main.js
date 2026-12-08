@@ -22,7 +22,7 @@ startCity({
   name: 'chicago-drive', tag: 'chicago',
   shell: {
     title: 'Chicago', subtitle: 'The Loop on a clear cold morning.', loading: 'Raising the L…',
-    controls: [['W S', 'Drive, brake'], ['A D', 'Steer'], ['Space', 'Handbrake'], ['C', 'Camera'], ['R', 'Back on the street']],
+    controls: [['W S', 'Drive, brake'], ['A D', 'Steer'], ['Space', 'Handbrake'], ['R', 'Back on the street']],
     touchHelp: 'Left thumb steers; GAS, BRK and HB on the right',
   },
   theme: applyTheme,
