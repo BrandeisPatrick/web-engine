@@ -25,8 +25,9 @@ import { mapCities } from './helpers/cities.mjs';
 const ROADS = { atlanta: { cut: ATL_ROADS.cut }, chicago: { bridgeRules: CHI_ROADS.bridgeRules, bascule: CHI_ROADS.bascule }, nyc: { bridgeRules: true }, miami: { bridgeRules: true } };
 const PREP = { atlanta: prepareAtlanta };
 // where a scripted drive left a deck before (bake frame + world offset, as the drive tools print): Lake Shore Drive
-// beside the Randolph exit's gore, the causeway beside its exit ramp
-const SPOTS = { chicago: [[1135, -42]], miami: [[-570, 456.2], [-570, 457.6]] };
+// beside the Randolph exit's gore (its deck now climbs past the gore's nose: the first metre of drop), the causeway
+// beside its exit ramp
+const SPOTS = { chicago: [[1143, -79]], miami: [[-570, 456.2], [-570, 457.6]] };
 const STEP = 0.5, OUT = 0.75, DROP = BRIDGE.drop, CRACK = 0.5, TOL = 0.05, SPREAD = 12, DT = 1 / 120;
 const log = console.log;
 for (const k of ['info', 'log', 'warn']) console[k] = () => {};
