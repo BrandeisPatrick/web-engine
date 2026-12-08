@@ -1,6 +1,18 @@
 # Changelog
 
 ## Unreleased
+- Every raised deck holds a car (standard 2.5). A deck's barriers in every city had no collider: only Atlanta's
+  street decks over the cutting had one, 0.9 m tall, so a car running wide went through Chicago's Lake Shore Drive
+  beside the Randolph exit and off Miami's causeway exit ramp. Now every deck edge with more than 0.5 m of drop
+  beside it carries a barrier with a collider 1.1 m over the deck (`BRIDGE.barrier`, `BRIDGE.drop`,
+  `RoadNetwork.barrierRuns`), drawn where it stands; openings only where another road goes on at the deck's height (a
+  gore stays open only where its ramp is at the deck's height, and a road's round end past its last point is no
+  longer taken for paving); ends in the air and the part of a wider deck's end beside a narrower road are closed; a
+  deck on the ground beside a drop (a river bank) gets its barriers too; the gore's end barrier has a collider.
+  Open deck edge before and after: Atlanta 4259 m and 0, Chicago 8091 and 0, New York 1439 and 0, Miami 2341 and 0.
+  `test/deck-barriers.mjs` (in `npm test` and `npm run map:check`) counts them and drives the saloon into a sample
+  at 20 and 40 m/s; `test/world-bridges.mjs` now also fails on a deck barrier's collider across a driving line and
+  drops its Atlanta-only opening count, which the new suite covers in every city.
 - Atlanta's street bridges have no gap at their ends and North Avenue's is straight. A deck's barrier, its collider
   and the kit on it (parapet, fence, fascia, end post) now run on to 1 m past the cutting's wall wherever the deck's
   edge has the cutting beside it: before, a deck piece whose middle stood past the wall got no barrier, and about 20

@@ -23,6 +23,8 @@ const SUITES = [
   { file: 'world-build.mjs', shim: true },
   { file: 'world-lights.mjs', shim: true },
   { file: 'world-bridges.mjs', shim: true },
+  // every raised deck holds a car (standard 2.5): a barrier collider wherever a drop is beside a deck's edge, the city car driven into them
+  { file: 'deck-barriers.mjs', shim: true },
   // freeway merges, exits and lane tapers (world/RoadMerges.js): lane lengths, flush tapers, gores, edges, decks, traffic
   { file: 'road-merges.mjs' },
   // the world standard on the four baked cities: road widths, ramps, car-park lanes, buildings off the paved width
