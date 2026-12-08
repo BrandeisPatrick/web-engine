@@ -28,6 +28,7 @@
 // rPaintCol, rTrack, white, yellow, hw, pw, ch, ac, ad, s, lx, lw, nL, lanes, box, hasI, dI, rA and the line
 // `diffuseColor.rgb = mix(diffuseColor.rgb, rPaintCol, rPaint);`.
 import * as THREE from 'three';
+import { GROUND } from './standard.js';
 
 /**
  * asphalt: procedural canvas texture (8 m tile); pbr (optional): {map, normalMap, roughnessMap, size} photo set tiled at
@@ -98,8 +99,8 @@ float rH = 0.0, rRough = 1.0, rMetal = 0.0; // relief (mm), roughness factor, me
   float ac = vRoad.x - 0.5 * (sL - sR), s = vRoad.y, hw = vRoad.z, pw = vRoad.w;
   float lanes = vRoad2.x, ow = vRoad2.y, mode = vRoad2.z;
   float eR = vRoad2.w, eL = vRoad3.x;  // carriageway beyond the lane frame (RoadMerges.js): extra / closing lanes
-  float fl = floor(vRoad3.y + 0.5);    // flags: 1 white left edge, 2 kerbed street, 4 bridge deck
-  float fWhite = mod(fl, 2.0), fKerb = step(2.0, mod(fl, 4.0)), fDeck = step(4.0, fl);
+  float fl = floor(vRoad3.y + 0.5);    // flags: 1 white left edge, 2 kerbed street, 4 bridge deck, 8 x a driveway's apron (dm)
+  float fWhite = mod(fl, 2.0), fKerb = step(2.0, mod(fl, 4.0)), fDeck = step(4.0, mod(fl, 8.0)), apW = floor(fl / 8.0) * 0.1;
   float ch = hw - pw - 0.5 * (sL + sR);
   float iL = sL > 0.05 ? 0.075 : 0.3, iR = sR > 0.05 ? 0.075 : 0.3; // edge line inset: on the lane's edge beside a shoulder
   float aaA = fwidth(ac) * 0.6 + 0.002;
@@ -312,12 +313,45 @@ float rH = 0.0, rRough = 1.0, rMetal = 0.0; // relief (mm), roughness factor, me
     // of lying as one even band (no fine term)
     rRough *= mix(1.0, 0.8 + 0.4 * rN1(s * 0.09 + floor(lx / 2.5) * 7.0, hw + 2.0), box);
 #endif
+    // ---- a driveway's apron across the street's sidewalk (RoadNetwork: the flags' eights): concrete from the kerb line
+    // (the drop kerb's seam) to the back of the walk, a scored joint across its middle
+    if (apW > 0.0 && hasI > 0.5) {
+      float ap = rBand(dI, rA, rA + apW, aaS) * step(ad, hw + 0.05);
+      if (ap > 0.0) {
+        float dj = min(min(abs(dI - rA), abs(dI - rA - 0.5 * apW)), abs(dI - rA - apW));
+        vec3 cc = vec3(0.34, 0.33, 0.31) * (0.88 + 0.24 * rHash(vec2(floor(s), hw))) * clamp(0.75 + 0.25 * mk, 0.7, 1.2);
+        cc *= 1.0 - 0.5 * rThin(dj, 0.006, aaS) - 0.25 * (1.0 - smoothstep(0.0, 0.5, dI - rA)); // seams; tyre grime at the lip
+        diffuseColor.rgb = mix(diffuseColor.rgb, cc, ap);
+        rRough = mix(rRough, 0.9, ap); rTrack *= 1.0 - ap; rPatchK *= 1.0 - ap;
+        rH -= ap * rThin(dj, 0.006, aaS);
+      }
+    }
   }
-  float white = 0.0, yellow = 0.0;
-  if (mode > 2.5) {
+  // ---- a car park (mode 4, MapWorld ground.lots; Ground.js layoutLot): older greyer asphalt, a tone per lot, oil under
+  // every bay, polished aisles, bay lines; ac across the rows (0..hw: modules of bay, aisle, bay), s along them (0..pw)
+  float lotLine = 0.0;
+  if (mode > 3.5) {
+    float lt = rHash(vec2(hw * 0.37, pw * 0.11));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.333))) * (1.05 + 0.25 * lt), 0.35 + 0.3 * lt);
+    float M = ${(2 * GROUND.stall.d + GROUND.stall.aisle).toFixed(2)}, D = ${GROUND.stall.d.toFixed(2)}, Wb = ${GROUND.stall.w.toFixed(2)};
+    float m = floor(ac / M), x = ac - m * M, nMod = floor(hw / M + 0.01);
+    float rows = step(0.0, ac) * step(ac, hw + 0.01) * step(-0.05, s) * step(s, pw + 0.05);
+    float rowA = step(x, D), rowB = step(M - D, x) * step(m + 0.5, nMod), inBay = (rowA + rowB) * rows;
+    float hd = rowA > 0.5 ? x : M - x;                                // metres in from the bay's head
+    float bx = (fract(s / Wb) - 0.5) * Wb, bay = floor(s / Wb);
+    float oil = inBay * (1.0 - smoothstep(0.15, 0.75, length(vec2(bx * 1.3, (hd - 2.3) * 0.55)))) * step(0.35, rHash(vec2(bay, m * 2.0 + rowA)));
+    diffuseColor.rgb *= 1.0 - 0.5 * oil * (0.6 + 0.4 * rN1(s * 3.0, ac));
+    float aisle = rows * (1.0 - rowA) * (1.0 - rowB) * (1.0 - smoothstep(0.6, 1.8, abs(x - M * 0.5)));
+    diffuseColor.rgb *= 1.0 - 0.12 * aisle;
+    rRough *= (1.0 - 0.2 * aisle) * (1.0 - 0.3 * oil);
+    float dl = (fract(s / Wb + 0.5) - 0.5) * Wb;
+    lotLine = rThin(dl, ${(GROUND.stall.line / 2).toFixed(3)}, fwidth(dl) * 0.5) * inBay * step(0.12, hd);
+  }
+  float white = lotLine, yellow = 0.0;
+  if (mode > 2.5 && mode < 3.5) {
     // gore (RoadNetwork.gores): chevrons, 0.42 m wide at 45 degrees, every 10 m, apex toward oncoming traffic
     white = rBand(fract((s + abs(ac)) / 10.0), 0.0, 0.06, (aaS + aaA) / 10.0);
-  } else if (mode > 0.5) {
+  } else if (mode > 0.5 && mode < 2.5) {
     float cw0 = rA + 1.0, cw1 = rA + 4.0, st0 = cw1 + 1.2, st1 = st0 + 0.45;
     // lane lines end at the stop line (crosswalk zone on motorways: just short of the junction)
     float keep = hasI > 0.5 ? (mode < 1.5 ? smoothstep(st1 + 0.15, st1 + 0.5, dI) : smoothstep(rA + 0.6, rA + 1.2, dI)) : 1.0;
@@ -388,7 +422,7 @@ engineGbRoughness = roughnessFactor;
 }
 #endif`);
   };
-  m.customProgramCacheKey = () => `roadster-road${pbr ? '-pbr' : ''}-7${detail ? 'd' : ''}${freeway === 'concrete' ? 'c' : ''}${'ROAD_WEAR' in m.defines ? 'w' : ''}`;
+  m.customProgramCacheKey = () => `roadster-road${pbr ? '-pbr' : ''}-8${detail ? 'd' : ''}${freeway === 'concrete' ? 'c' : ''}${'ROAD_WEAR' in m.defines ? 'w' : ''}`;
   return m;
 }
 

@@ -24,7 +24,8 @@
 //                    the map records they replace are claimed in prepare, the models placed after the world loaded
 //   time             the time of day without ?t= (hours or a preset name)
 //   world*(game)     MapWorld look options (atmosphere, spawn, buildings, props, vegetation, water, plugins, pbrSize,
-//                    filler, verge: Verge.js's ground beside the roads, ?noverge: not); may be async. The kit sets data,
+//                    filler, verge: Verge.js's ground beside the roads, ?noverge: not; ground: Ground.js's sidewalks, lawns
+//                    and car parks, ?noground: not); may be async. The kit sets data,
 //                    terrain, physics, traffic, streaming and lights.
 //   traffic(game)    traffic options over the kit's count / seed / hd (mix, area)
 //   roadside         false (or ?noroadside): no freeway kit (world/Roadside.js: barriers, rails, gantries, lights, gore barrels along the
@@ -233,6 +234,7 @@ async function boot(game, tag) {
     reach: S.world.reach, buildingLod: S.world.buildingLod,
     ...look,
     verge: !!look.verge && !flag('noverge'), // grass or concrete beside the roads, kerbed exit islands (world/Verge.js)
+    ground: flag('noground') ? undefined : look.ground, // sidewalks, lawns, car parks (world/Ground.js)
     roads: { detail: S.world.detail >= 1, ...look.roads }, // the phone tier draws the cheaper road surface
     // the desktop tier turns on the buildings' massing (Buildings.js style.massing: crowns, lobbies, piers, attic
     // parapets, base courses, entrances, mechanical floors, the street-canyon light); a city's own style can say false

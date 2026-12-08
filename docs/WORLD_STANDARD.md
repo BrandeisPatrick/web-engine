@@ -21,7 +21,9 @@ before this standard) is printed by world-bridges, not failed. Of section 3, rul
 and 5 are what the map bake does. Not built: a merge lane is as wide as its whole ramp, not one lane; a street's
 bridge has no sidewalks (rule 2.5); a wall that overlaps a road by under 1.5 m is not pulled back (rule 3.3). Section 5 is built (`src/world/Roadside.js`, checked by `test/roadside.mjs` on Atlanta,
 Chicago and Miami). Section 6 (exits, entrances and the verge) is built for all four cities (`test/verge.mjs`; New
-York without the freeway kit's guidance).
+York without the freeway kit's guidance). Section 7 (the ground where the driver looks) is built for Atlanta and New
+York (`test/ground.mjs`); Chicago and Miami have its driveway rule (7.4) and keep their plain sidewalks, lawns and car
+parks until their own pass.
 
 Figures are metres. They are United States practice (AASHTO "Green Book", the Interstate standards, NACTO's
 urban street guide) rounded to a decimetre. Where the game departs from the real figure it says so.
@@ -394,3 +396,48 @@ marked, protected and fenced where a car could leave the road.
    line, when a street (looking 15 m) has bare ground beside it over more than 0.5 % of its length, when more than 5 %
    of the ramp edges (outside their junctions with streets) have nothing guiding a car within 3 m of the paving and no
    post within 14 m, or a stretch of that is over 30 m, or an exit's nose has no barrels. New York's guidance is printed, not judged (no kit).
+
+## 7. The ground where the driver looks
+
+Sidewalks, kerbs, driveways, tree pits, plazas, lawns and car parks: the surfaces a driver sees most of after the
+road. Built by `src/world/Ground.js` (the walk material, the lawn, the car parks' layout and decals) on the road
+network's sidewalks (`RoadNetwork.js`) and MapWorld's flat areas, figures in `GROUND` in `standard.js`. A city turns
+it on with `ground: { walk, lawn, lots }` in its world settings; Atlanta and New York do. Everything is drawn in the
+shader or from one canvas atlas made at load: no texture is downloaded for it. The phone tier keeps the plain
+concrete sidewalks (the walk material is desktop only); lawns and car parks are drawn on both.
+
+1. **Kerb.** 0.17 m over the road's edge (the height the physics gives a sidewalk, `SIDEWALK_LIFT`), 0.3 m wide on
+   top, its road-side edge rounded (a 3 cm arris on straight runs). Granite in Atlanta and New York (stones 1.7 to
+   2.3 m with joints, speckled), concrete elsewhere (a joint every 3 m, in line with the gutter pan's). The face darkens
+   toward the gutter and carries tyre rubber in places. Physics is unchanged: the kerb is where it was, as high.
+2. **Sidewalk.** Concrete flags 1.5 m square (New York's 5 ft) laid from the back of the kerb, tooled joints, each
+   pour of three flags its own tone, now and then a replaced (paler) flag, a cracked or settled one, a flag patched
+   with asphalt; a broom finish close up; a polished walking line down the middle, grime along the building line, gum
+   and stains. On main streets (sidewalk 3.4 m: trunk, primary, secondary) a city may lay a brick band along the kerb
+   (Atlanta: 1 m, running bond with a soldier course on each edge). Utility covers in the walk (a meter box by the
+   kerb, a valve, a vault lid by the frontage) where the city's street kit does not place its own (not New York).
+3. **Corners.** The corner patch (kerb return, kerb ramps, tactile pads) takes the same flags in its first arm's
+   frame and the kerb band along its curve; the ramps are plain newer concrete.
+4. **Driveways and alleys.** Where a service road crosses a sidewalk, the sidewalk stops square on the drive's paving
+   (end faces, the kerb dropped to the road), and the drive's ribbon draws a concrete apron across the walk from the
+   kerb line, with the drop kerb's seam and a scored joint. Before, the sidewalk ran on at full height over the
+   drive while the physics drove the car at road height there (Atlanta 11,514 m2 of it, New York 1,333); now what
+   is drawn is what the car drives on, in every city (`test/ground.mjs`: at most 0.4 % of the walk left, at raster
+   cell edges).
+5. **Tree pits.** Under every street tree standing in a sidewalk, a 1.5 x 1.2 m pit along the kerb: a cast-iron
+   grate or open mulch in a brick border, half each (New York's street kit places its own).
+6. **Plazas.** Square pavers 0.75 m, each a little lighter or darker than the next.
+7. **Lawns.** Parks and the mown verge (section 6) a fresh lawn green that varies over tens of metres, the grass
+   photo's detail kept; mowing stripes in the parks.
+8. **Car parks.** Each lot is laid out in its minimum-area rectangle: rows along its long side, modules of two rows
+   of 90 degree bays 2.7 x 5.5 m on a 7.3 m two-way aisle (a single row on its aisle in what is left), centred across
+   the lot, a 6 m cross aisle kept free at both ends; no rows in a lot where fewer than 4 bays fit along. The road
+   shader draws the bay lines (0.1 m, white, worn), oil under each bay and polished aisles from the lot's frame. Wheel
+   stops (1.8 x 0.15 x 0.12 m, concrete, now and then yellow, 0.75 m in from the head; no collider) stand in the bays
+   whose head is on the rows' outer edge; in a lot of 10 bays or more, one bay in 25 (at least one) is accessible: a
+   blue square with a white seated figure (no lettering) and the hatched aisle in the bay beside it. A bay counts
+   when it lies in the lot, clear of roads, buildings and sidewalks; `world.lots` lists every lot's frame and bays for
+   whatever stands in them (lamps, ticket machines). Lights and furniture are not placed here.
+9. **Flicker (rule 1.7).** Nothing new lies in one plane with another surface: the decals (accessible bays, tree
+   pits) are 4 mm over what they mark with a polygon offset; the walk, the kerb and the aprons are drawn where the
+   old sidewalk and ribbons were.

@@ -159,3 +159,18 @@ export const VERGE = {
   island: { step: 3, length: 150, wide: 30, min: 1.5, kerbOff: 0.3, kerb: 0.3, kerbH: 0.15 },
   exit: { rail: 60, clear: 2.5, railRadius: 250, chevron: 20, chevronRadius: 120, chevronSet: 1.6, post: 24 },
 };
+
+/**
+ * Ground surfaces where the driver looks (section 7; Ground.js, RoadNetwork's sidewalks, MapWorld's car parks).
+ * flag: the concrete flag module along and across a sidewalk (5 ft); kerb: the kerb stone's width on top, its height
+ * over the road's edge (MapWorld's SIDEWALK_LIFT, the height the physics gives a sidewalk) and its rounded arris;
+ * stall: a car park's bay (w x d, US 9 x 18 ft), its aisle (24 ft, two-way, 90 degree bays), the cross aisle kept free
+ * at both ends of a row, the line width, the wheel stop (length, depth, height) and how far in from the bay's head it
+ * lies, the shortest row that gets bays; pit: a tree pit, along the kerb x across it.
+ */
+export const GROUND = {
+  flag: 1.5,
+  kerb: { w: 0.3, h: 0.17, arris: 0.03 },
+  stall: { w: 2.7, d: 5.5, aisle: 7.3, end: 6.0, line: 0.1, stop: [1.8, 0.15, 0.12], stopIn: 0.75, minRow: 4 },
+  pit: [1.5, 1.2],
+};

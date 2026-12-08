@@ -111,6 +111,7 @@ const ruleTest = (r, name) => (typeof r.road === 'function' ? !!r.road(name) : r
  * @typedef {object} TreeMeshes  what buildTreeMeshes returns
  * @property {THREE.Object3D|null} group  add it to the scene (null when there are no trees, or outside a page: Node builds the colliders only)
  * @property {number} count  trees planted
+ * @property {Array<object>} [placements]  the placements given (MapWorld's tree pits read the street trees')
  * @property {object} [stats]  build statistics (per species counts, buildMs)
  * @property {(dt: number, cameraPos?: THREE.Vector3, darkness?: number, time?: number) => void} update  once per frame:
  *   wind time (seconds; dt is added when `time` is left out) and the near / impostor split around `cameraPos`
@@ -258,7 +259,7 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
   };
   if (typeof document === 'undefined') { // headless (node sims): colliders only
     stats.buildMs = Math.round((globalThis.performance || Date).now() - t0);
-    return { group: null, count: n, stats, update() {} };
+    return { group: null, count: n, stats, placements, update() {} };
   }
 
   // ---------------------------------------------------------- GPU resources
@@ -400,7 +401,7 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
   stats.buildMs = Math.round(performance.now() - t0);
   console.info('[trees]', n, 'trees', stats);
   return {
-    group, count: n, stats, update,
+    group, count: n, stats, update, placements,
     /** debug: current near-instance counts per species */
     get nearCounts() { return Object.fromEntries(SPECIES.map((s, i) => [s, near[i].mesh.count])); },
   };

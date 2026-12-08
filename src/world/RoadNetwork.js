@@ -14,8 +14,9 @@
 // Freeway merges, exits and lane-count changes (RoadMerges.js, run in prepare()): no junction box where a ramp joins;
 // the carriageway widens / narrows along the road (segEdges, carriageway) and a chevron gore fills the wedge (gores()).
 // Road vertex buffer (RoadBuf.v), read by the road shader: aRoad = (ac across, s along, hw, pw), aRoad2 = (lanes,
-// oneway, mode, eR), aRoad3 = (eL, flags: 1 white left edge + 2 kerbed + 4 deck, left / right shoulder), aInt = junction data. mode = markings (0 none, 1 street, 2 freeway) or
-// 3 gore (chevrons; ac across the strip, s from the nose). eR / eL: extra carriageway width (m) beyond the lane frame
+// oneway, mode, eR), aRoad3 = (eL, flags: 1 white left edge + 2 kerbed + 4 deck + 8 x a driveway's apron in dm, left /
+// right shoulder), aInt = junction data. mode = markings (0 none, 1 street, 2 freeway), 3 gore (chevrons; ac across the
+// strip, s from the nose) or 4 a car park laid out in bays (MapWorld ground.lots: ac / s its frame). eR / eL: extra carriageway width (m) beyond the lane frame
 // on the right / left (> 0 an extra lane with a dotted line, < 0 a lane closing); the lane lines and edge lines follow
 // them, so the edge lines stay continuous through a taper. Traffic follows list[].tpts (the lane frame's shift and a
 // ramp's run along its extra lane; TrafficSim.roadsFrom).
@@ -23,7 +24,7 @@ import * as THREE from 'three';
 import { SegmentHash, MinHeap } from '../physics/spatial.js';
 import { clamp, signedArea, pointInPoly } from './geom.js';
 import { shapeMerges, profileAt } from './RoadMerges.js';
-import { ROAD, LINK, MIN_PAVED, MIN_PAVED_TWO_WAY, MIN_MAP_LANE, MAX_MAP_WIDTH, BRIDGE, RANK } from './standard.js';
+import { ROAD, LINK, MIN_PAVED, MIN_PAVED_TWO_WAY, MIN_MAP_LANE, MAX_MAP_WIDTH, BRIDGE, RANK, GROUND } from './standard.js';
 import { planCut, cutSurface, cutMeshes, bridgeOver, isFreeway } from './Cutting.js';
 import { CutSurface } from './Terrain.js';
 
@@ -166,6 +167,8 @@ export class SolidBuf {
     this.quadP([P[0][0], y0, P[0][1]], [P[1][0], y0, P[1][1]], [P[2][0], y0, P[2][1]], [P[3][0], y0, P[3][1]], [0, -1, 0], c);
     return P;
   }
+  /** The WALK kind of the vertices that follow (WalkBuf; nothing here). */
+  tag() {}
   build(mat, { cast = false, receive = true } = {}) {
     if (!this.n) return null;
     const g = new THREE.BufferGeometry();
@@ -173,12 +176,28 @@ export class SolidBuf {
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    if (this.aux) g.setAttribute('aWalk', new THREE.Float32BufferAttribute(this.aux, 3));
     g.setIndex(this.n > 65535 ? new THREE.Uint32BufferAttribute(this.idx, 1) : new THREE.Uint16BufferAttribute(this.idx, 1));
     g.computeBoundingSphere();
     const m = new THREE.Mesh(g, mat);
     m.castShadow = cast; m.receiveShadow = receive; m.matrixAutoUpdate = false; m.updateMatrix();
     return m;
   }
+}
+
+/**
+ * The sidewalks' buffer for the walk material (Ground.js). uv = (along, across) / 6: metres along the street and out
+ * from its paved edge on the tops (a corner: in its first arm's frame; a plaza: world x, z), (along, height) on the
+ * faces; aWalk = (metres to the kerb line, metres to the frontage, kind): kind is the WALK value tag() set for the
+ * vertices that follow, plus WALK.main on a main street's sidewalk (its brick band).
+ */
+export const WALK = { strip: 0, ramp: 1, plaza: 2, corner: 3, face: 4, main: 8 };
+class WalkBuf extends SolidBuf {
+  constructor() { super(6); this.aux = []; this.kind = 0; }
+  /** @param {number} [kind] */
+  tag(kind = 0) { this.kind = kind; }
+  /** @param {number[]} [a] [metres to the kerb line, metres to the frontage] */
+  v(x, y, z, nx, ny, nz, c, u, w, a) { this.aux.push(a ? a[0] : 0, a ? a[1] : 0, this.kind); return super.v(x, y, z, nx, ny, nz, c, u, w); }
 }
 
 // ------------------------------------------------------------------ polyline helpers
@@ -322,13 +341,14 @@ export const DEFAULT_DECK_HOLD = { top: 58, lowerGap: 9, anchorage: 146, minWet:
 
 export class RoadNetwork {
   /**
-   * @param {{ roads: object[], rail?: object[], buildings?: object[], raster: object, isWater: Function, surface: object, bounds?: object, deckHolds?: object[], cut?: boolean | string, bridgeRules?: boolean, bascule?: boolean }} o
+   * @param {{ roads: object[], rail?: object[], buildings?: object[], raster: object, isWater: Function, surface: object, bounds?: object, deckHolds?: object[], cut?: boolean | string, bridgeRules?: boolean, bascule?: boolean, walk?: boolean }} o
    *   roads, rail, buildings (city.json arrays; a deck clears a building's roof), raster (Raster with RBIT bits), isWater(x, z), surface (GroundSurface), bounds (the map's box),
    *   deckHolds: [{ name: RegExp, ...DEFAULT_DECK_HOLD }] suspended decks held level over the water (none by default)
    *   cut: the freeways ride in cuttings under the streets ('kit': a wall kit draws the walls); bridgeRules: the standard's bridge rules decide the decks (cut implies it)
    *   bascule: the city's bridges over water are movable bridges at street level (Chicago's river): over the water a deck targets no more height than over land
+   *   walk: the sidewalks, kerbs and corners in their own buffer for the walk material (Ground.js; meshes(..., walkMat))
    */
-  constructor({ roads, rail, buildings, raster, isWater, surface, bounds, deckHolds = [], cut = false, bridgeRules = false, bascule = false }) {
+  constructor({ roads, rail, buildings, raster, isWater, surface, bounds, deckHolds = [], cut = false, bridgeRules = false, bascule = false, walk = false }) {
     this.bascule = bascule;
     this.rules = bridgeRules || cut; // standard 2.1-2.1b decide which bridges are built (a city that opts in)
     this.cut = cut;                 // standard 2.1c: a street's bridge over a freeway stays level, the freeway is lowered (Cutting.js)
@@ -345,7 +365,8 @@ export class RoadNetwork {
     this.bounds = bounds || null;   // the map's box {minX, maxX, minZ, maxZ}: a deck cut off there keeps its height
     this.isWater = isWater || (() => false);
     this.roadBuf = new RoadBuf();
-    this.solid = new SolidBuf(6);   // sidewalks, kerbs, paths, bridge structure, piers (concrete)
+    this.solid = new SolidBuf(6);   // paths, bridge structure, piers (concrete); the sidewalks too without `walk`
+    this.walk = walk ? new WalkBuf() : this.solid; // sidewalks, kerbs, corners (Ground.js's walk material)
     this.railBuf = new SolidBuf(1);
     this.deckHash = new SegmentHash(16);
     this.segHash = new SegmentHash(16); // ground-level drivable carriageways
@@ -365,7 +386,7 @@ export class RoadNetwork {
   nodeKey(p) { return this.alias.get(key(p)) || key(p); }
   gn(x, z) { return this.surface ? this.surface.normalAt(x, z, [0, 1, 0]) : [0, 1, 0]; }
   /** SolidBuf vertex on the ground surface + yOff, with the surface normal. */
-  vg(S, x, z, yOff, c) { const n = this.gn(x, z); return S.v(x, this.gh(x, z) + yOff, z, n[0], n[1], n[2], c); }
+  vg(S, x, z, yOff, c, u, w, a) { const n = this.gn(x, z); return S.v(x, this.gh(x, z) + yOff, z, n[0], n[1], n[2], c, u, w, a); }
   quadG(S, p0, p1, p2, p3, yOff, c) { S.quad(this.vg(S, p0[0], p0[1], yOff, c), this.vg(S, p1[0], p1[1], yOff, c), this.vg(S, p2[0], p2[1], yOff, c), this.vg(S, p3[0], p3[1], yOff, c)); }
 
   /** Parse roads, intersections, raster and ground-road height profiles (-> this.corridors). */
@@ -488,7 +509,7 @@ export class RoadNetwork {
         const dirs = [];
         if (i > 0) dirs.push(Math.atan2(R.pts[i][1] - R.pts[i - 1][1], R.pts[i][0] - R.pts[i - 1][0]));
         if (i < R.pts.length - 1) dirs.push(Math.atan2(R.pts[i + 1][1] - R.pts[i][1], R.pts[i + 1][0] - R.pts[i][0]));
-        e.push({ ri, i, hw: R.st.hw + (R.st.sidewalk ? 0 : 0), dirs, bridge: R.bridge, service: R.st.base === 'service' });
+        e.push({ ri, i, hw: R.st.hw, walk: R.st.sidewalk || 0, dirs, bridge: R.bridge, service: R.st.base === 'service' });
       });
     }
     const lineAngle = (a, b) => { let d = Math.abs(a - b) % Math.PI; return Math.min(d, Math.PI - d); };
@@ -504,12 +525,12 @@ export class RoadNetwork {
         // a bend between two ways of a street (plus only footpaths at the node) is not an intersection
         if (e.reduce((a, o) => a + o.dirs.length, 0) < 3) return;
         const myDir = Math.atan2(R.pts[Math.min(i + 1, R.pts.length - 1)][1] - R.pts[Math.max(0, i - 1)][1], R.pts[Math.min(i + 1, R.pts.length - 1)][0] - R.pts[Math.max(0, i - 1)][0]);
-        let r = 0;
+        let r = 0, w = 0; // the crossing's half width; its sidewalk (a driveway's apron, the road shader)
         for (const o of e) {
           if (roads[o.ri] === R || o.service) continue;
-          if (o.dirs.some((a) => lineAngle(a, myDir) > 0.45)) r = Math.max(r, o.hw);
+          if (o.dirs.some((a) => lineAngle(a, myDir) > 0.45)) { r = Math.max(r, o.hw); w = Math.max(w, o.walk); }
         }
-        if (r > 0) R.ints.push({ s: pp.s[i], r, i });
+        if (r > 0) R.ints.push({ s: pp.s[i], r, i, w });
       });
     }
     // junctions (for the sidewalk corners): flagged nodes where at least one road got an intersection
@@ -637,6 +658,14 @@ export class RoadNetwork {
     this.solveBridges(roads);
     // ---- sidewalk corners, kerb ramps, tactile pads (sets the per-side sidewalk cuts)
     this.buildCorners();
+    // ---- driveways and alleys: where one crosses a sidewalk, the sidewalk stops at flared sides (sidewalks()) and its
+    // ribbon draws a concrete apron there (the road shader, from the junction's sidewalk width)
+    this.svcHash = new SegmentHash(16);
+    for (const R of roads) {
+      if (R.st.base !== 'service' || R.bridge || R.filler) continue;
+      const P = R.gpts || R.pts;
+      for (let i = 0; i + 1 < P.length; i++) this.svcHash.add({ ax: P[i][0], az: P[i][1], bx: P[i + 1][0], bz: P[i + 1][1], hw: R.st.hw });
+    }
 
     // ---- geometry (decks last: their piers keep off every sidewalk)
     const decks = [];
@@ -654,7 +683,8 @@ export class RoadNetwork {
       }
       const pp = prep(pts), E = segEdges(R, pp);
       const t0 = this.roadBuf.idx.length / 3;
-      this.ribbon(pts, pp, R.bridge ? R.hs : null, st, mints, R.bridge ? R.dzone : null, R.prof ? E : null, R.whiteEdge, !R.bridge && !R.filler && st.sidewalk > 0);
+      const apron = st.base === 'service' && !R.bridge ? Math.max(0, ...R.ints.map((q) => q.w || 0)) : 0;
+      this.ribbon(pts, pp, R.bridge ? R.hs : null, st, mints, R.bridge ? R.dzone : null, R.prof ? E : null, R.whiteEdge, !R.bridge && !R.filler && st.sidewalk > 0, apron);
       this.tiers.push({ tier: st.markings ? 2 : 1, rank: (RANK[st.base] || 0) + (st.link ? -0.5 : 0), hw: st.hw, t0, t1: this.roadBuf.idx.length / 3 });
       if (R.bridge) decks.push([R, pts, pp, E]);
       else if (!R.filler) this.sidewalks(R, pts, pp);
@@ -931,8 +961,11 @@ export class RoadNetwork {
   }
 
   // ---------------------------------------------------------------- carriageway ribbon
-  /** E: segEdges (null: +-hw); white: [[s0, s1]] where the left edge line is white (a gore beside it). */
-  ribbon(pts, pp, hs, st, ints, zone = null, E = null, white = null, kerb = false) {
+  /**
+   * E: segEdges (null: +-hw); white: [[s0, s1]] where the left edge line is white (a gore beside it); kerb: a kerbed
+   * street (its gutter pan); apron: a driveway's concrete apron this deep past each junction's edge (m, its sidewalk).
+   */
+  ribbon(pts, pp, hs, st, ints, zone = null, E = null, white = null, kerb = false, apron = 0) {
     const B = this.roadBuf, n = pts.length;
     const lanes = st.lanes, ow = st.oneway ? 1 : 0, mode = st.markings, hw = st.hw, pw = st.parkW, sh = st.sh;
     const yBase = 0.05;
@@ -950,9 +983,10 @@ export class RoadNetwork {
       const P0 = [a[0] + ma[0] * lA, a[1] + ma[1] * lA], P1 = [a[0] + ma[0] * rA, a[1] + ma[1] * rA];
       const P2 = [b[0] + mb[0] * lB, b[1] + mb[1] * lB], P3 = [b[0] + mb[0] * rB, b[1] + mb[1] * rB];
       // profile: ac runs over the lane frame (its shift removed); [eR, eL, white]: the carriageway beyond the frame
-      // flags (RoadMaterial.js): 1 white left edge, 2 kerbed street (gutter pan, drains), 4 bridge deck (joints)
+      // flags (RoadMaterial.js): 1 white left edge, 2 kerbed street (gutter pan, drains), 4 bridge deck (joints), 8 x a
+      // driveway's apron depth in decimetres
       const wh = white && white.some(([w0, w1]) => (s0 + s1) / 2 > w0 && (s0 + s1) / 2 < w1) ? 1 : 0;
-      const flags = wh + (kerb ? 2 : 0) + (hs && !(zone && (zone[i] || zone[i + 1])) ? 4 : 0);
+      const flags = wh + (kerb ? 2 : 0) + (hs && !(zone && (zone[i] || zone[i + 1])) ? 4 : 0) + 8 * Math.round(apron * 10);
       const fA = e ? e[2] : 0, fB = e ? e[5] : 0;
       const xA = [e ? rA - fA - hw : 0, e ? fA - lA - hw : 0, flags], xB = [e ? rB - fB - hw : 0, e ? fB - lB - hw : 0, flags];
       // decks: flat cross-section at the solved deck height; ground roads: sampled from the ground
@@ -983,37 +1017,61 @@ export class RoadNetwork {
   sidewalks(R, pts, pp) {
     const st = R.st, sw = st.sidewalk;
     if (!sw) return;
-    const hw = st.hw, L = pp.L, step = 1;
+    const hw = st.hw, L = pp.L, step = 1, main = sw >= ROAD.secondary.walk;
     for (const side of [-1, 1]) {
       const cuts = this.sidewalkCuts(R, side);
-      const ok = [];
+      // per metre: 1 sidewalk, 2 a driveway or alley crossing it, 0 neither (a junction's cut, a road, water)
+      const at = [];
       for (let s = 0; s <= L + 1e-6; s += step) {
-        const [x, z, dx, dz] = samplePolyline(pts, pp, Math.min(s, L));
+        const sq = Math.min(s, L), [x, z, dx, dz] = samplePolyline(pts, pp, sq);
         const nx = -dz * side, nz = dx * side;
-        let good = !cuts.some(([a, b]) => s > a && s < b);
-        if (good && this.raster) {
+        let k = cuts.some(([a, b]) => s > a && s < b) ? 0 : 1;
+        if (k && this.raster) {
           for (const off of [hw + 0.9, hw + sw - 0.3]) {
             const v = this.raster.get(x + nx * off, z + nz * off);
-            if (v & (RBIT.ROAD | RBIT.WATER)) { good = false; break; }
+            if (v & (RBIT.ROAD | RBIT.WATER)) { k = 0; break; }
           }
         }
-        ok.push(good);
+        if (k && this.driveAt(pts, pp, sq, side, hw, sw)) k = 2;
+        at.push(k);
       }
       // intervals
       let start = -1;
-      for (let k = 0; k <= ok.length; k++) {
-        if (k < ok.length && ok[k]) { if (start < 0) start = k; continue; }
+      for (let k = 0; k <= at.length; k++) {
+        if (k < at.length && at[k] === 1) { if (start < 0) start = k; continue; }
         if (start >= 0) {
-          let a = start === 0 ? 0 : start * step - step * 0.5, b = k === ok.length ? L : Math.min(L, (k - 1) * step + step * 0.5);
+          let a = start === 0 ? 0 : start * step - step * 0.5, b = k === at.length ? L : Math.min(L, (k - 1) * step + step * 0.5);
+          // a driveway at an end: the strip ends square on its ribbon's edge (the drop kerb: the ribbon's apron)
+          if (start > 0 && at[start - 1] === 2) a = this.driveEdge(pts, pp, side, hw, sw, (start - 1) * step, start * step);
+          if (k < at.length && at[k] === 2) b = this.driveEdge(pts, pp, side, hw, sw, k * step, (k - 1) * step);
           // snap the ends exactly onto the junction cuts so kerbs and corner patches meet without a gap
           let capA = true, capB = true;
           for (const [c0, c1, , pf] of cuts) if (a > c0 && a < c1 + step * 1.01) { a = c1; if (pf) capA = false; }
           for (const [c0, c1, pb] of cuts) if (b < c1 && b > c0 - step * 1.01) { b = c0; if (pb) capB = false; }
-          if (b - a > 1.0) this.sidewalkStrip(pts, pp, a, b, side, hw, sw, capA, capB);
+          if (b - a > 1.0) this.sidewalkStrip(pts, pp, a, b, side, hw, sw, capA, capB, main);
           start = -1;
         }
       }
     }
+  }
+  /**
+   * Whether a driveway or an alley crosses R's sidewalk on `side` at arc s: a service road's ribbon covers both the
+   * kerb and the middle of the walk there (one running along the sidewalk does not cut it).
+   */
+  driveAt(pts, pp, s, side, hw, sw) {
+    const [x, z, dx, dz] = samplePolyline(pts, pp, s), nx = -dz * side, nz = dx * side;
+    let n = 0;
+    for (const off of [hw + 0.15, hw + 0.3 + (sw - 0.3) / 2]) {
+      let hit = false;
+      this.svcHash.forEachNear(x + nx * off, z + nz * off, 0, (sg) => { const ex = sg.bx - sg.ax, ez = sg.bz - sg.az; if (Math.abs(ex * dx + ez * dz) < 0.87 * Math.hypot(ex, ez)) hit = true; });
+      if (hit) n++;
+    }
+    return n === 2;
+  }
+  /** Where between arc s0 (a driveway crosses) and s1 (it does not) the driveway's ribbon ends, to 2 cm. */
+  driveEdge(pts, pp, side, hw, sw, s0, s1) {
+    for (let k = 0; k < 6; k++) { const m = (s0 + s1) / 2; if (this.driveAt(pts, pp, m, side, hw, sw)) s0 = m; else s1 = m; }
+    return s1;
   }
   /**
    * Outer edge of the paving at a sidewalk point: downtown sidewalks run to the building line, so the paving
@@ -1030,7 +1088,11 @@ export class RoadNetwork {
     }
     return d0;
   }
-  sidewalkStrip(pts, pp, a, b, side, hw, sw, capA = true, capB = true) {
+  /**
+   * One run of sidewalk from arc a to b on `side`: kerb face with a rounded arris, kerb top, walk to the frontage, the
+   * back face, and end caps where no corner patch continues it (capA / capB). main: a main street's (its brick band).
+   */
+  sidewalkStrip(pts, pp, a, b, side, hw, sw, capA = true, capB = true, main = false) {
     // sub-polyline between s=a and s=b (<= 2.5 m steps so the frontage edge follows the buildings)
     let sub = [];
     const pa = samplePolyline(pts, pp, a), pb = samplePolyline(pts, pp, b);
@@ -1053,37 +1115,41 @@ export class RoadNetwork {
       }
       if (s2.length > sub.length) { sub = s2; q = prep(sub); ext = extOf(sub, q); }
     }
-    const S = this.solid;
-    const yTop = 0.17, yRoad = 0.04;
+    const S = this.walk, K = GROUND.kerb;
+    const yTop = K.h, yRoad = 0.04, ar = K.arris, kerbW = K.w;
     const kerbC = [0.82, 0.81, 0.78], walkC = [0.72, 0.71, 0.68], faceC = [0.75, 0.74, 0.71];
-    const kerbW = 0.3;
     const n = sub.length;
     const off = (i, d) => [sub[i][0] + q.m[i][0] * d * side, sub[i][1] + q.m[i][1] * d * side];
     const G = (p) => this.gh(p[0], p[1]);
+    // a vertex y over the ground at p; uv in metres (/ 6 as SolidBuf(6)); [to the kerb line, to the frontage]
+    const V = (p, y, nr, c, u, w, kd = 0, fd = 0) => { const N = nr || this.gn(p[0], p[1]); return S.v(p[0], G(p) + y, p[1], N[0], N[1], N[2], c, u / 6, w / 6, [kd, fd]); };
+    const kind = main ? WALK.main : 0;
     for (let i = 0; i < n - 1; i++) {
-      const i0 = off(i, hw), i1 = off(i + 1, hw);
-      const k0 = off(i, hw + kerbW), k1 = off(i + 1, hw + kerbW);
-      const o0 = off(i, ext[i]), o1 = off(i + 1, ext[i + 1]);
-      // kerb top, a tone per stone
-      const kt = 0.97 + 0.06 * hash01(i0[0], i0[1]);
-      this.quadG(S, i0, i1, k1, k0, yTop, kerbC.map((v) => v * kt));
-      // walk
-      this.quadG(S, k0, k1, o1, o0, yTop, walkC);
-      // kerb face (faces toward the road: -side * right normal)
+      const sA = a + q.s[i], sB = a + q.s[i + 1], wA = ext[i] - hw, wB = ext[i + 1] - hw;
+      const i0 = off(i, hw), i1 = off(i + 1, hw), r0 = off(i, hw + ar), r1 = off(i + 1, hw + ar);
+      const k0 = off(i, hw + kerbW), k1 = off(i + 1, hw + kerbW), o0 = off(i, ext[i]), o1 = off(i + 1, ext[i + 1]);
+      // faces toward the road (fn) and the frontage; the arris rolls from the face's normal to the top's
       const dx = sub[i + 1][0] - sub[i][0], dz = sub[i + 1][1] - sub[i][1], l = Math.hypot(dx, dz) || 1;
-      const fn = [dz / l * side, 0, -dx / l * side];
-      const gi0 = G(i0), gi1 = G(i1), go0 = G(o0), go1 = G(o1);
-      S.quadP([i0[0], gi0 + yRoad, i0[1]], [i1[0], gi1 + yRoad, i1[1]], [i1[0], gi1 + yTop, i1[1]], [i0[0], gi0 + yTop, i0[1]], fn, faceC, KERB_FOOT);
-      S.quadP([o0[0], go0 - 0.4, o0[1]], [o1[0], go1 - 0.4, o1[1]], [o1[0], go1 + yTop, o1[1]], [o0[0], go0 + yTop, o0[1]], [-fn[0], 0, -fn[2]], faceC);
+      const fn = [dz / l * side, 0, -dx / l * side], bn = [-fn[0], 0, -fn[2]], up = null; // tops: the ground's normal
+      const r1n = [fn[0] * 0.92, 0.38, fn[2] * 0.92], r2n = [fn[0] * 0.38, 0.92, fn[2] * 0.38];
+      // kerb top (a tone per stone) and walk
+      const kt = 0.97 + 0.06 * hash01(i0[0], i0[1]), kc = kerbC.map((v) => v * kt);
+      S.tag(kind);
+      S.quad(V(r0, yTop, up, kc, sA, ar, ar, wA - ar), V(r1, yTop, up, kc, sB, ar, ar, wB - ar), V(k1, yTop, up, kc, sB, kerbW, kerbW, wB - kerbW), V(k0, yTop, up, kc, sA, kerbW, kerbW, wA - kerbW));
+      S.quad(V(k0, yTop, up, walkC, sA, kerbW, kerbW, wA - kerbW), V(k1, yTop, up, walkC, sB, kerbW, kerbW, wB - kerbW), V(o1, yTop, up, walkC, sB, wB, wB, 0), V(o0, yTop, up, walkC, sA, wA, wA, 0));
+      // kerb face, arris, back face
+      S.tag(WALK.face + kind);
+      S.quad(V(i0, yRoad, fn, KERB_FOOT, sA, yRoad), V(i1, yRoad, fn, KERB_FOOT, sB, yRoad), V(i1, yTop - ar, fn, faceC, sB, yTop - ar), V(i0, yTop - ar, fn, faceC, sA, yTop - ar));
+      S.quad(V(i0, yTop - ar, r1n, faceC, sA, yTop - ar), V(i1, yTop - ar, r1n, faceC, sB, yTop - ar), V(r1, yTop, r2n, kc, sB, yTop), V(r0, yTop, r2n, kc, sA, yTop));
+      S.quad(V(o0, -0.4, bn, faceC, sA, -0.4, wA, 0), V(o1, -0.4, bn, faceC, sB, -0.4, wB, 0), V(o1, yTop, bn, faceC, sB, yTop, wB, 0), V(o0, yTop, bn, faceC, sA, yTop, wA, 0));
     }
     // end caps (not where a corner patch continues the paving)
+    S.tag(WALK.face + kind);
     for (const i of [0, n - 1]) {
       if (i === 0 ? !capA : !capB) continue;
-      const i0 = off(i, hw), o0 = off(i, ext[i]);
-      const d = i === 0 ? q.d[0] : q.d[q.d.length - 1];
-      const sg = i === 0 ? -1 : 1;
-      const gi = G(i0), go = G(o0);
-      S.quadP([i0[0], gi + yRoad, i0[1]], [o0[0], go + yRoad, o0[1]], [o0[0], go + yTop, o0[1]], [i0[0], gi + yTop, i0[1]], [d[0] * sg, 0, d[1] * sg], faceC);
+      const i0 = off(i, hw), o0 = off(i, ext[i]), w = ext[i] - hw;
+      const d = i === 0 ? q.d[0] : q.d[q.d.length - 1], sg = i === 0 ? -1 : 1, nr = [d[0] * sg, 0, d[1] * sg];
+      S.quad(V(i0, yRoad, nr, faceC, 0, yRoad), V(o0, yRoad, nr, faceC, w, yRoad), V(o0, yTop, nr, faceC, w, yTop), V(i0, yTop, nr, faceC, 0, yTop));
     }
     if (this.raster) {
       for (let i = 0; i < n - 1; i++) {
@@ -1256,10 +1322,25 @@ export class RoadNetwork {
     if (!faces || faces.length < P2.length - 2) return;
     // ---- commit: cut overrides for the strips, geometry, raster
     setCut(A.R, A.s, sideA, A.dir, tSA); setCut(B.R, B.s, sideB, B.dir, tSB);
-    const S = this.solid;
+    const S = this.walk, main = Math.max(A.sw, B.sw) >= ROAD.secondary.walk ? WALK.main : 0;
     const kerbC = [0.82, 0.81, 0.78], walkC = [0.72, 0.71, 0.68], faceC = [0.75, 0.74, 0.71];
-    const base = contour.map((c) => this.vg(S, c.p[0], c.p[1], yTop, c.k ? kerbC : walkC));
+    // the top in arm A's frame (its strip's along / across), with each corner's distance to the kerb and the frontage
+    const kerbLine = kerb.map((k) => k.p);
+    S.tag(WALK.corner + main);
+    const base = contour.map((c) => {
+      const ex = c.p[0] - N[0], ez = c.p[1] - N[1];
+      const kd = c.k ? 0 : distToLine(c.p, kerbLine), fd = outerPts.includes(c.p) ? 0 : distToLine(c.p, outerPts);
+      return this.vg(S, c.p[0], c.p[1], yTop, c.k ? kerbC : walkC, (A.s + A.dir * (ex * dA[0] + ez * dA[1])) / 6, (ex * mA[0] + ez * mA[1] - hA) / 6, [kd, fd]);
+    });
     for (const f of faces) S.tri(base[f[0]], base[f[1]], base[f[2]]);
+    // a vertical face from p (height y0 to y1 over the ground), uv (metres along the face, height) / 6
+    S.tag(WALK.face + main);
+    const face = (pa, pb, ya0, ya1, yb0, yb1, nr, c, cLow, u0, u1) => {
+      const ga = this.gh(pa[0], pa[1]), gb = this.gh(pb[0], pb[1]);
+      S.quad(S.v(pa[0], ga + ya0, pa[1], nr[0], 0, nr[2], cLow, u0 / 6, ya0 / 6), S.v(pb[0], gb + yb0, pb[1], nr[0], 0, nr[2], cLow, u1 / 6, yb0 / 6),
+        S.v(pb[0], gb + yb1, pb[1], nr[0], 0, nr[2], c, u1 / 6, yb1 / 6), S.v(pa[0], ga + ya1, pa[1], nr[0], 0, nr[2], c, u0 / 6, ya1 / 6));
+    };
+    let along = 0;
     // kerb faces (toward the junction centre), tapering down into the ramps
     for (let i = 0; i + 1 < kerb.length; i++) {
       const a = kerb[i], b = kerb[i + 1];
@@ -1268,8 +1349,8 @@ export class RoadNetwork {
       if (el < 0.02) continue;
       let nx = ez / el, nz = -ex / el;
       if (nx * (N[0] - (a.p[0] + b.p[0]) / 2) + nz * (N[1] - (a.p[1] + b.p[1]) / 2) < 0) { nx = -nx; nz = -nz; }
-      const ga = this.gh(a.p[0], a.p[1]), gb = this.gh(b.p[0], b.p[1]);
-      S.quadP([a.p[0], ga + 0.04, a.p[1]], [b.p[0], gb + 0.04, b.p[1]], [b.p[0], gb + b.h, b.p[1]], [a.p[0], ga + a.h, a.p[1]], [nx, 0, nz], faceC, KERB_FOOT);
+      face(a.p, b.p, 0.04, a.h, 0.04, b.h, [nx, 0, nz], faceC, KERB_FOOT, along, along + el);
+      along += el;
     }
     // outer (building side) face
     for (let i = 0; i + 1 < outerPts.length; i++) {
@@ -1277,10 +1358,11 @@ export class RoadNetwork {
       if (el < 0.02) continue;
       let nx = ez / el, nz = -ex / el;
       if (nx * (N[0] - (a[0] + b[0]) / 2) + nz * (N[1] - (a[1] + b[1]) / 2) > 0) { nx = -nx; nz = -nz; }
-      const ga = this.gh(a[0], a[1]), gb = this.gh(b[0], b[1]);
-      S.quadP([a[0], ga - 0.4, a[1]], [b[0], gb - 0.4, b[1]], [b[0], gb + yTop, b[1]], [a[0], ga + yTop, a[1]], [nx, 0, nz], faceC);
+      face(a, b, -0.4, yTop, -0.4, yTop, [nx, 0, nz], faceC, faceC, along, along + el);
+      along += el;
     }
     // ramps (sloped quad + flared sides) and tactile pads
+    S.tag(WALK.ramp + main);
     for (const [ramp, P, h] of [[rampA, pA, hA], [rampB, pB, hB]]) {
       if (!ramp) continue;
       const g = (p) => this.gh(p[0], p[1]);
@@ -2041,10 +2123,12 @@ export class RoadNetwork {
     }
   }
 
-  meshes(roadMat, concreteMat, railMat) {
+  /** The network's meshes; walkMat: the sidewalks' material when they have their own buffer (`walk`). */
+  meshes(roadMat, concreteMat, railMat, walkMat = concreteMat) {
     const out = [];
     const a = this.roadBuf.build(roadMat); if (a) { a.name = 'roads'; out.push(a); }
     const b = this.solid.build(concreteMat, { cast: true, receive: true }); if (b) { b.name = 'sidewalks+structures'; out.push(b); }
+    const w = this.walk !== this.solid && this.walk.build(walkMat, { cast: true, receive: true }); if (w) { w.name = 'sidewalks'; out.push(w); }
     const c = this.railBuf.build(railMat); if (c) { c.name = 'rails'; out.push(c); }
     if (this.tactile && this.tactile.n) {
       const t = this.tactile.build(createTactileMaterial(), { cast: false, receive: true });
@@ -2085,6 +2169,16 @@ function selfIntersects(P) {
     if (segX(P[i], P[(i + 1) % n], P[j], P[(j + 1) % n])) return true;
   }
   return false;
+}
+/** Distance from point p to the polyline P (x, z). */
+function distToLine(p, P) {
+  let best = Infinity;
+  for (let i = 0; i + 1 < P.length; i++) {
+    const [ax, az] = P[i], ex = P[i + 1][0] - ax, ez = P[i + 1][1] - az, L2 = ex * ex + ez * ez;
+    const t = L2 > 1e-9 ? clamp(((p[0] - ax) * ex + (p[1] - az) * ez) / L2, 0, 1) : 0;
+    best = Math.min(best, Math.hypot(ax + ex * t - p[0], az + ez * t - p[1]));
+  }
+  return P.length === 1 ? Math.hypot(P[0][0] - p[0], P[0][1] - p[1]) : best;
 }
 function triNormal(a, b, c) {
   const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
