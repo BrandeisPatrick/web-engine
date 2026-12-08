@@ -15,7 +15,7 @@ system temp folder. Coordinates are the bake frame: metres from the map's centre
 | Is the engine still right? | `npm test` (`-- --jobs=3` beside other work) | `N/N suites passed` | about 70 s at 3 jobs; no | The engine's own suites |
 | Does every road meet the world standard? | `node test/world-standard.mjs [--city=<name>] [--map=<city.json>]` | `All world-standard checks passed.` | 2 s; no | "Some roads are too narrow to drive. There should be some standard definition." |
 | Do the bridges make sense? | `node --import ./test/helpers/dom-shim.mjs test/world-bridges.mjs [--city=...]` | `All bridge checks passed.` (judged in every city of its `RULE_CITIES`, all four; a city outside it prints SEEN lines) | 17 s; no | "Some of the bridges make no sense" |
-| Does every track cross on a deck, with no gap? | `node --import ./test/helpers/dom-shim.mjs test/rail-crossings.mjs [--city=...]` | `All rail checks passed.` (judged where the tracks ride decks, Atlanta; the others print SEEN lines: Chicago's 18 bridge pieces) | 7 s; no | "Rail must cross roads and the Connector on real bridges, not stop at a gap" |
+| Does every track cross on a deck, with no gap? | `node --import ./test/helpers/dom-shim.mjs test/rail-crossings.mjs [--city=...]` | `All rail checks passed.` (judged where the tracks ride decks, Atlanta and Chicago; the others print SEEN lines) | 7 s; no | "Rail must cross roads and the Connector on real bridges, not stop at a gap" |
 | Does every raised deck hold a car? | `node --import ./test/helpers/dom-shim.mjs test/deck-barriers.mjs [--city=...]` | every line PASS: 0 m of deck edge with a drop beside and no barrier collider, every drive into a barrier stays on the deck | 11 s; no | "A car running wide on a bridge goes off it" (Chicago's Lake Shore Drive exit, Miami's causeway exit ramp) |
 | Do merges, exits and lane drops build right? | `node test/road-merges.mjs` | all PASS | 2 s; no | The freeway merges track |
 | Is the freeway kit out of the lanes and off the decks? | `node --import ./test/helpers/dom-shim.mjs test/roadside.mjs [--city=...]` | all PASS | 7 s; no | The freeway kit track |
@@ -222,8 +222,9 @@ from the map's edge`: the cities' edge wall stands 6 m in and a route is done 10
 22 m/s met the wall as it finished; every route now ends 16 m in or more).
 Atlanta's 40 routes (`tools/checks/data/atlanta-routes.json`) are the Connector both ways in two pieces each, every
 ramp the designed map keeps (`ramp-nb-on-spring`, ...), on-and-off pairs, and the streets over the cutting.
-Chicago's 19 (`chicago-routes.json`) are Lake Shore Drive both ways with its Randolph and Illinois exits, the river
-bridges, Upper Wacker, Roosevelt Road, the Eisenhower westbound and streets under the L and Lake Shore Drive; New
+Chicago's 22 (`chicago-routes.json`) are Lake Shore Drive both ways with its Randolph and Illinois exits, the river
+bridges, Upper Wacker, Roosevelt Road, the Eisenhower westbound, streets under the L and Lake Shore Drive, and Harrison
+and Polk Streets under the rail decks out of LaSalle Street Station with Financial Place beside them; New
 York's 11 (`nyc-routes.json`) the Park Avenue Viaduct both ways, the bus terminal's deck, the streets under both,
 West 39th Street (a one-lane street with parked cars), and 6th, 7th and 8th Avenues and West 43rd Street, the
 streets its bike lanes widened (every 20 m of each, from the map), to 60 m short of the map-edge wall; Miami's 4

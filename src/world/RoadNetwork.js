@@ -361,12 +361,12 @@ export const DEFAULT_DECK_HOLD = { top: 58, lowerGap: 9, anchorage: 146, minWet:
 
 export class RoadNetwork {
   /**
-   * @param {{ roads: object[], rail?: object[], buildings?: object[], raster: object, isWater: Function, surface: object, bounds?: object, deckHolds?: object[], cut?: boolean | string, bridgeRules?: boolean, bascule?: boolean, railDecks?: boolean, walk?: boolean, signals?: number[][], markings?: string }} o
+   * @param {{ roads: object[], rail?: object[], buildings?: object[], raster: object, isWater: Function, surface: object, bounds?: object, deckHolds?: object[], cut?: boolean | string, bridgeRules?: boolean, bascule?: boolean, railDecks?: boolean | string, walk?: boolean, signals?: number[][], markings?: string }} o
    *   roads, rail, buildings (city.json arrays; a deck clears a building's roof), raster (Raster with RBIT bits), isWater(x, z), surface (GroundSurface), bounds (the map's box),
    *   deckHolds: [{ name: RegExp, ...DEFAULT_DECK_HOLD }] suspended decks held level over the water (none by default)
    *   cut: the freeways ride in cuttings under the streets ('kit': a wall kit draws the walls); bridgeRules: the standard's bridge rules decide the decks (cut implies it)
    *   bascule: the city's bridges over water are movable bridges at street level (Chicago's river): over the water a deck targets no more height than over land
-   *   railDecks: the tracks cross roads, a cutting, water and lower tracks on decks (RailDecks.js, standard 2.1d); else a track's bridge piece is left out
+   *   railDecks: the tracks cross roads, a cutting, water and lower tracks on decks (RailDecks.js, standard 2.1d; 'steel': steel girders on cross beams); else a track's bridge piece is left out
    *   walk: the sidewalks, kerbs and corners in their own buffer for the walk material (Ground.js; meshes(..., walkMat))
    *   signals: the map's traffic signals [[x, z]]; markings: the city's marking style (RoadMarkings.js MARKING_STYLES)
    */

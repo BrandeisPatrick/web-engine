@@ -7,8 +7,9 @@
 // (a bridge `b`, a track above the ground `ly`, a road under something `u`), over a cutting's floor (no lower than the
 // street), over water, and over a lower track (that one's rails plus BRIDGE.clear.rail). The track climbs to its needs
 // at RAIL.grade (a cone from each), never sags between two high points of one raised run (filled to the lower of them),
-// and holds its level to a portal (`pt`: it goes under there) or the map's edge at the level of its nearest high point;
-// a level crossing under a raised track becomes a need too. The passes repeat until no height changes.
+// and to a dead end it reaches still in the air (a portal `pt`: it goes under there, the map's edge, a terminus on its
+// viaduct) holds the level of its nearest high point; a level crossing under a raised track becomes a need too. The
+// passes repeat until no height changes.
 //
 // railDecks(net): the plan built. Under every raised stretch a deck: a railway's slab between through plate girders, a
 // subway's box girder under a slab with parapets, widened to meet a raised track beside it at its height (no girder or
@@ -17,7 +18,9 @@
 // railway's wall piers, a subway's column and cap); its sides down to the ground where its underside is under RAIL.low
 // over it; a portal where a raised track goes under (one concrete block for the tracks that go in side by side, a
 // mouth each), unless it runs into a building. All of it in the network's concrete buffer, colliders in net.piers and
-// net.barriers (plan.boxes: the ones it added);
+// net.barriers (plan.boxes: the ones it added). The look: concrete, or with net.railDecks 'steel' a railway's girders
+// black steel with stiffeners on a floor on cross beams. A canopy (a raised roof) over or beside a raised track rides its
+// deck (plan.canopies: how many);
 // net.railDeckHash: the decks (top ha / hb, half width hw) that props keep out from under. Returns the plan with each
 // track's drawn points (draw: [{ r, pts, T, deck }], T the top of its bed at each point, deck per segment) for
 // RoadNetwork.rails(), long: the spans longer than 2 RAIL.pier with no ground for a pier under them, and portals:
@@ -34,6 +37,10 @@ const TRACK = 2.5;  // a track's half width on the ground: its ballast and a mar
 const BOX = 1.5;    // half the width of a subway's box girder (m); its slab 0.35 m thick
 const REACH = Math.hypot(RAIL.deck + RAIL.girder[0], RAIL.step / 2); // a sample's deck: half its width, half a step along (m)
 const COL = { deck: [0.62, 0.61, 0.58], under: [0.42, 0.41, 0.4], pier: [0.6, 0.59, 0.56], steel: [0.2, 0.2, 0.21], mouth: [0.03, 0.03, 0.035] };
+// the steel look (net.railDecks 'steel', Chicago): a railway's girders black steel with stiffeners, its floor a steel
+// plate FLOOR m over the underside on cross beams, its piers older concrete; a subway's and the portals keep COL
+const STEEL = { ...COL, under: [0.15, 0.15, 0.15], pier: [0.5, 0.48, 0.44], steel: [0.12, 0.125, 0.125] };
+const FLOOR = 0.45, BEAM = 2.4, STIFF = 1.8; // the floor's depth, the cross beams' and the stiffeners' spacing (m)
 
 /** A track's deck depth (RAIL.depth by kind). */
 export const railDepth = (r) => RAIL.depth[r.k === 'subway' ? 'subway' : 'rail'];
@@ -41,7 +48,7 @@ const lerp = (a, b, t) => a + (b - a) * t;
 
 /** The tracks' profiles over net (RoadNetwork, built up to its rails): { tracks: [{ r, pts, pp, ids, T, g, depth }], nodes }. */
 export function railPlan(net) {
-  const nodes = [], at = new Map(), tracks = [], B = net.bounds;
+  const nodes = [], at = new Map(), tracks = [];
   const node = (x, z, shared) => {
     const k = shared ? `${Math.round(x * 10)},${Math.round(z * 10)}` : null;
     if (k && at.has(k)) return at.get(k);
@@ -91,7 +98,7 @@ export function railPlan(net) {
       });
     }
   }
-  const n = nodes.length, edge = (N) => !!B && (N.x - B.minX < 1 || B.maxX - N.x < 1 || N.z - B.minZ < 1 || B.maxZ - N.z < 1);
+  const n = nodes.length;
   let T = Float64Array.from(nodes, (N) => N.g);
   const crossed = new Uint8Array(n);
   for (let pass = 0; pass < 10; pass++) {
@@ -110,12 +117,12 @@ export function railPlan(net) {
       for (const [u, d] of nodes[v].adj) { const c = h - RAIL.grade * d; if (c > val[u] + 1e-9) { val[u] = c; heap.push(-c, u); } }
     }
     const T0 = Float64Array.from(nodes, (N, v) => Math.max(N.g, val[v])), up = (v) => T0[v] > nodes[v].g + 0.05;
-    // past a raised run's end: the highest it reaches through the other tracks there; at a dead end that is a portal or
-    // on the map's edge the level of its nearest high point (held there), at another dead end nothing
+    // past a raised run's end: the highest it reaches through the other tracks there; at a dead end still in the air (a
+    // portal, the map's edge, a terminus on its viaduct) the level of its nearest high point (held there)
     const beyond = (tr, e) => {
       const v = tr.ids[e ? tr.ids.length - 1 : 0], N = nodes[v];
       if (!N.adj.some((a) => a[2] !== tr)) {
-        if (!((tr.r.pt && tr.r.pt[e]) || edge(N)) || T0[v] - N.g <= 0.5) return -Infinity;
+        if (T0[v] - N.g <= 0.5) return -Infinity; // (a dead end it comes down before: nothing)
         let h = T0[v];
         for (let a = v, prev = -1; ;) { // inward while it climbs, to a switch at most
           const on = nodes[a].adj.filter((q) => q[0] !== prev);
@@ -203,6 +210,15 @@ export function railDecks(net) {
   }
   plan.long = []; plan.bents = [];
   for (const d of draw) piers(net, d, hash, plan);
+  // a canopy (a raised roof, the map's `mh`) over or beside a raised track stands on its deck: a station's platforms ride
+  // it (Chicago's LaSalle Street Station), so its underside and top rise by the deck's height there (the map's data)
+  plan.canopies = 0;
+  for (const b of net.buildingsIn) {
+    if (!b || b.t !== 'roof' || !(b.mh > 0) || !Array.isArray(b.p)) continue;
+    let lift = 0;
+    for (const [x, z] of b.p) deckHash.forEachNear(x, z, 3, (sg, t) => { lift = Math.max(lift, lerp(sg.ha, sg.hb, t) - net.gh(x, z)); });
+    if (lift > RISE) { b.mh += lift; b.h += lift; plan.canopies++; }
+  }
   plan.draw = draw;
   plan.boxes = [...net.barriers.slice(nb), ...net.piers.slice(np)];
   return plan;
@@ -211,7 +227,10 @@ export function railDecks(net) {
 /** One deck: its slab, girders or box and parapets, low walls, end faces and colliders (d: a drawn track). */
 function deckRun(net, d) {
   const S = net.solid, { pts, pp, T, g, deck, w, r } = d, D = d.tr.depth, sub = r.k === 'subway', n = pts.length;
-  const [gt, gh] = RAIL.girder, [pt, ph] = RAIL.parapet;
+  const [gt, gh] = RAIL.girder, [pt, ph] = RAIL.parapet, steel = !sub && net.railDecks === 'steel', pal = steel ? STEEL : COL, fl = steel ? FLOOR : 0;
+  // along segment k every `step` m of the track's length: fn(u), u the place along it (0 to 1)
+  const every = (k, step, fn) => { const s0 = pp.s[k], l = pp.s[k + 1] - s0; for (let s = Math.ceil(s0 / step) * step; s < s0 + l; s += step) fn((s - s0) / (l || 1)); };
+  const mix = (p, q, u) => [lerp(p[0], q[0], u), lerp(p[1], q[1], u)];
   const at = (k, o) => [pts[k][0] + pp.m[k][0] * o, pts[k][1] + pp.m[k][1] * o];
   const quad = (a, b, c, e, nrm, col) => S.quadP(a, b, c, e, nrm, col);
   const P3 = (p, y) => [p[0], y, p[1]];
@@ -221,26 +240,34 @@ function deckRun(net, d) {
     const L = (i) => -w[i].w[0], Rr = (i) => w[i].w[1];
     const la = Ta - D - g[a] < RAIL.low, lb = Tb - D - g[b] < RAIL.low, low = la || lb; // a wall at each end where it is low (not down past a cutting's edge)
     // the top and the underside (a subway: the slab's wings, the box under the track)
-    quad(P3(at(a, L(a)), Ta), P3(at(b, L(b)), Tb), P3(at(b, Rr(b)), Tb), P3(at(a, Rr(a)), Ta), [0, 1, 0], COL.deck);
+    quad(P3(at(a, L(a)), Ta), P3(at(b, L(b)), Tb), P3(at(b, Rr(b)), Tb), P3(at(a, Rr(a)), Ta), [0, 1, 0], pal.deck);
     if (sub) {
-      quad(P3(at(a, L(a)), Ta - 0.35), P3(at(b, L(b)), Tb - 0.35), P3(at(b, -BOX), Tb - 0.35), P3(at(a, -BOX), Ta - 0.35), [0, -1, 0], COL.under);
-      quad(P3(at(a, BOX), Ta - 0.35), P3(at(b, BOX), Tb - 0.35), P3(at(b, Rr(b)), Tb - 0.35), P3(at(a, Rr(a)), Ta - 0.35), [0, -1, 0], COL.under);
-      quad(P3(at(a, -BOX), Ta - D), P3(at(b, -BOX), Tb - D), P3(at(b, BOX), Tb - D), P3(at(a, BOX), Ta - D), [0, -1, 0], COL.under);
-      for (const sg of [-1, 1]) quad(P3(at(a, BOX * sg), Ta - D), P3(at(b, BOX * sg), Tb - D), P3(at(b, BOX * sg), Tb - 0.35), P3(at(a, BOX * sg), Ta - 0.35), sg > 0 ? right : left, COL.deck);
-    } else quad(P3(at(a, L(a)), Ta - D), P3(at(b, L(b)), Tb - D), P3(at(b, Rr(b)), Tb - D), P3(at(a, Rr(a)), Ta - D), [0, -1, 0], COL.under);
+      quad(P3(at(a, L(a)), Ta - 0.35), P3(at(b, L(b)), Tb - 0.35), P3(at(b, -BOX), Tb - 0.35), P3(at(a, -BOX), Ta - 0.35), [0, -1, 0], pal.under);
+      quad(P3(at(a, BOX), Ta - 0.35), P3(at(b, BOX), Tb - 0.35), P3(at(b, Rr(b)), Tb - 0.35), P3(at(a, Rr(a)), Ta - 0.35), [0, -1, 0], pal.under);
+      quad(P3(at(a, -BOX), Ta - D), P3(at(b, -BOX), Tb - D), P3(at(b, BOX), Tb - D), P3(at(a, BOX), Ta - D), [0, -1, 0], pal.under);
+      for (const sg of [-1, 1]) quad(P3(at(a, BOX * sg), Ta - D), P3(at(b, BOX * sg), Tb - D), P3(at(b, BOX * sg), Tb - 0.35), P3(at(a, BOX * sg), Ta - 0.35), sg > 0 ? right : left, pal.deck);
+    } else quad(P3(at(a, L(a)), Ta - D + fl), P3(at(b, L(b)), Tb - D + fl), P3(at(b, Rr(b)), Tb - D + fl), P3(at(a, Rr(a)), Ta - D + fl), [0, -1, 0], pal.under);
+    if (steel && !low) every(k, BEAM, (u) => { // the cross beams under the floor, girder to girder
+      const l = lerp(L(a), L(b), u), rr = lerp(Rr(a), Rr(b), u), c = mix(at(a, (L(a) + Rr(a)) / 2), at(b, (L(b) + Rr(b)) / 2), u);
+      S.box(c[0], lerp(Ta, Tb, u) - D, c[1], 0.3, fl, rr - l, Math.atan2(dz, dx), pal.steel);
+    });
     // the outer sides: a railway's through girder, a subway's slab edge and parapet; down to the ground where it is low
     for (const sg of [-1, 1]) {
       const s = sg > 0 ? 1 : 0;
       if (w[a].inner[s] && w[b].inner[s]) continue;
       const nOut = sg > 0 ? right : left, nIn = sg > 0 ? left : right, ea = w[a].w[s] * sg, eb = w[b].w[s] * sg, t = sub ? 0 : gt, h = sub ? ph : gh;
       const oa = at(a, ea + t * sg), ob = at(b, eb + t * sg), ia = at(a, ea - (sub ? pt : 0) * sg), ib = at(b, eb - (sub ? pt : 0) * sg);
-      const col = sub ? COL.deck : COL.steel;
+      const col = sub ? pal.deck : pal.steel;
       const ca = Ta - (sub ? 0.35 : D), cb = Tb - (sub ? 0.35 : D), ya = la ? g[a] - 0.3 : ca, yb = lb ? g[b] - 0.3 : cb;
       quad(P3(oa, ca), P3(ob, cb), P3(ob, Tb + h), P3(oa, Ta + h), nOut, col); // the outer face
-      if (low) quad(P3(oa, ya), P3(ob, yb), P3(ob, cb), P3(oa, ca), nOut, COL.deck); // a wall down to the ground
+      if (low) quad(P3(oa, ya), P3(ob, yb), P3(ob, cb), P3(oa, ca), nOut, pal.deck); // a wall down to the ground
       quad(P3(ia, Ta), P3(ib, Tb), P3(ib, Tb + h), P3(ia, Ta + h), nIn, col);  // the inner face over the deck
       quad(P3(ia, Ta + h), P3(ib, Tb + h), P3(ob, Tb + h), P3(oa, Ta + h), [0, 1, 0], col);
       if (!sub && !(la && lb)) quad(P3(at(a, ea), Ta - D), P3(at(b, eb), Tb - D), P3(ob, Tb - D), P3(oa, Ta - D), [0, -1, 0], col);
+      if (steel) { // the inner face under the floor; the stiffeners on the outer face
+        quad(P3(ia, Ta - D), P3(ib, Tb - D), P3(ib, Tb - D + fl), P3(ia, Ta - D + fl), nIn, col);
+        every(k, STIFF, (u) => { const c = mix(oa, ob, u), y = lerp(ca, cb, u); S.box(c[0] + nOut[0] * 0.06, y, c[1] + nOut[2] * 0.06, 0.22, lerp(Ta, Tb, u) + h - y, 0.12, Math.atan2(dz, dx), col); });
+      }
       const ba = la ? g[a] : Ta - D, bb = lb ? g[b] : Tb - D;
       lineBoxes(at(a, ea), at(b, eb), [nIn[0], nIn[2]], (x, z, u) => [lerp(ba, bb, u), lerp(Ta, Tb, u) + h], net.barriers);
     }
@@ -254,8 +281,8 @@ function deckRun(net, d) {
     if (net.raster && net.raster.any(pts[k][0], pts[k][1], 2, RBIT.BUILDING)) continue;
     const dd = pp.d[e ? n - 2 : 0], u = e ? [dd[0], 0, dd[1]] : [-dd[0], 0, -dd[1]], h = r.k === 'subway' ? RAIL.parapet[1] : RAIL.girder[1];
     const l = at(k, -w[k].w[0] - (sub ? 0 : RAIL.girder[0])), rr = at(k, w[k].w[1] + (sub ? 0 : RAIL.girder[0]));
-    S.quadP(P3(l, T[k] - D), P3(rr, T[k] - D), P3(rr, T[k] + 0.12), P3(l, T[k] + 0.12), u, COL.deck);
-    if (!sub) S.quadP(P3(l, T[k] + 0.12), P3(rr, T[k] + 0.12), P3(rr, T[k] + h), P3(l, T[k] + h), u, COL.steel);
+    S.quadP(P3(l, T[k] - D), P3(rr, T[k] - D), P3(rr, T[k] + 0.12), P3(l, T[k] + 0.12), u, pal.deck);
+    if (!sub) S.quadP(P3(l, T[k] + 0.12), P3(rr, T[k] + 0.12), P3(rr, T[k] + h), P3(l, T[k] + h), u, pal.steel);
   }
 }
 
@@ -319,7 +346,7 @@ function piers(net, d, hash, plan) {
     last = s;
     if (!sub) {
       const across = cap[0] + cap[1] + 2 * RAIL.girder[0];
-      net.solid.box(cx, gy, cz, 1.2, y - D - gy, across, ang, COL.pier);
+      net.solid.box(cx, gy, cz, 1.2, y - D - gy, across, ang, (net.railDecks === 'steel' ? STEEL : COL).pier);
       for (let q = -across / 2 + 0.6; q < across / 2; q += 1.2) { const px = cx + nx * q, pz = cz + nz * q; net.piers.push([px - 0.6, gy, px + 0.6, y - D, pz - 0.6, pz + 0.6]); }
     } else {
       const capY = y - D - 0.9, px = x + nx * o, pz = z + nz * o;

@@ -1,6 +1,6 @@
 // Rail crossings against the world standard (docs/WORLD_STANDARD.md rule 2.1d) over the baked cities with tracks, built
 // headless by MapWorld as the demos build them. Run: node --import ./test/helpers/dom-shim.mjs test/rail-crossings.mjs.
-// Judged in a city whose tracks ride decks (roads.rail: Atlanta); the others' findings are printed (SEEN). Fails when
+// Judged in a city whose tracks ride decks (roads.rail: Atlanta, Chicago); the others' findings are printed (SEEN). Fails when
 //   - a gap: a stretch of a mapped track that is not drawn and no portal holds (a bridge piece left out), listed with
 //     its length and what it would cross (a road, the cutting, water),
 //   - a track on the ground where the map puts it over a road (a bridge `b`, a track above the ground `ly`, a road
@@ -27,7 +27,7 @@ const check = (name, n, detail = '') => { if (n && judged) failures++; console.e
 const show = (l) => (l.length ? l.slice(0, 6).join('; ') + (l.length > 6 ? ` (+${l.length - 6})` : '') : '');
 const lerp = (a, b, t) => a + (b - a) * t;
 const inside = ([x, z], r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const a = r[i], b = r[j]; if ((a[1] > z) !== (b[1] > z) && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
-const CITIES = { atlanta: [prepareAtlanta, { cut: ATL_ROADS.cut, rail: ATL_ROADS.rail }], nyc: [null, { bridgeRules: true }], chicago: [null, { bridgeRules: CHI_ROADS.bridgeRules, bascule: CHI_ROADS.bascule }], miami: [null, { bridgeRules: true }] };
+const CITIES = { atlanta: [prepareAtlanta, { cut: ATL_ROADS.cut, rail: ATL_ROADS.rail }], nyc: [null, { bridgeRules: true }], chicago: [null, { bridgeRules: CHI_ROADS.bridgeRules, bascule: CHI_ROADS.bascule, rail: CHI_ROADS.rail }], miami: [null, { bridgeRules: true }] };
 const UP = 0.5, TOL = 0.15; // a track this far over the ground is raised; heights judged to this (m)
 for (const k of ['info', 'log']) console[k] = () => {};
 const out = console.error;
