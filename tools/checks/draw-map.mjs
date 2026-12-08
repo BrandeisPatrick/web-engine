@@ -24,9 +24,16 @@ export function drawMap(d, { box, px = 1600, overlay, title } = {}) {
   const P = (p) => p.map(([x, z]) => `${((x - x0) * k).toFixed(1)},${((z - z0) * k).toFixed(1)}`).join(' ');
   const fw = (r) => /^motorway/.test(r.c) || (/^trunk/.test(r.c) && (r.ex || /_link$/.test(r.c)));
   let s = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><rect width="100%" height="100%" fill="#eeebe3"/>`;
-  for (const p of d.parks || []) s += `<polygon points="${P(p.p || p)}" fill="#cfe5c0"/>`;
-  for (const p of d.water || []) s += `<polygon points="${P(p.p || p)}" fill="#a9cbe8"/>`;
+  const area = (list, fill) => { for (const p of list || []) s += `<path d="${[p.p, ...(p.hl || [])].map((q) => `M${P(q)}Z`).join('')}" fill="${fill}" fill-rule="evenodd"/>`; };
+  area(d.parks, '#cfe5c0'); area(d.parking, '#c9c6c0'); area(d.plazas, '#e6dccb'); area(d.water, '#a9cbe8');
+  if (overlay && overlay.image) { const [a, b, c, e] = overlay.image.box; s += `<image href="${overlay.image.href}" x="${(a - x0) * k}" y="${(b - z0) * k}" width="${(c - a) * k}" height="${(e - b) * k}" preserveAspectRatio="none" style="image-rendering:pixelated"/>`; }
   for (const b of d.buildings || []) s += `<polygon points="${P(b.p)}" fill="#d6d1c7" stroke="#bdb7aa" stroke-width="0.5"/>`;
+  for (const r of d.roads) { // sidewalks under the roads, footpaths as the game draws them
+    if (!r.p || r.p.length < 2 || r.b) continue;
+    const st = roadStyle(r);
+    if (st.minor && !st.drivable) s += `<polyline points="${P(r.p)}" fill="none" stroke="#c4ad8a" stroke-width="${Math.max(1, 2 * st.hw * k).toFixed(1)}" stroke-linejoin="round"/>`;
+    else if (st.sidewalk) s += `<polyline points="${P(r.p)}" fill="none" stroke="#e2ded6" stroke-width="${(2 * (st.hw + st.sidewalk) * k).toFixed(1)}" stroke-linejoin="round"/>`;
+  }
   for (const deck of [false, true]) for (const c of ORDER) for (const r of d.roads) {
     if (r.c !== c || !!r.b !== deck || !r.p || r.p.length < 2) continue;
     const st = roadStyle(r), w = 2 * st.hw * k;
