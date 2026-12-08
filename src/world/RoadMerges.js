@@ -29,12 +29,15 @@ const key = (p) => `${Math.round(p[0] * 10)},${Math.round(p[1] * 10)}`;
 const smooth = (t) => t * t * (3 - 2 * t);
 const FREEWAY = /^(motorway|trunk)$/;
 
-/** [f, eL, eR] of road R at arc position s; bias +1: the value just after s, -1: just before (a jump at a vertex). */
+/**
+ * [f, eL, eR] of road R at arc position s; bias +1: the value just after s, -1: just before (a jump at a vertex). The
+ * ends are compared within a micrometre: a contribution that ends on a vertex must not flip with the world's offset.
+ */
 export function profileAt(R, s, bias = 1) {
   let fR = 0, fL = 0, eL = 0, eR = 0;
   for (const c of R.prof || []) {
-    const x = s + c.off;
-    if (bias > 0 ? x < c.c0 || x >= c.c1 : x <= c.c0 || x > c.c1) continue;
+    const x = s + c.off + bias * 1e-6;
+    if (x < c.c0 || x >= c.c1) continue;
     const t = (x - c.c0) / (c.c1 - c.c0), v = c.v0 + (c.v1 - c.v0) * (c.smooth ? smooth(t) : t);
     if (c.f) { if (c.side > 0) fR = Math.max(fR, v); else fL = Math.max(fL, v); }
     else if (c.side > 0) eR += v; else eL += v;
