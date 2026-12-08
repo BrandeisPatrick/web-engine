@@ -53,7 +53,7 @@ for (let { city, map } of mapCities(Object.keys(CITIES))) { // one with --city= 
   const prep = CITIES[city];
   judged = RULE_CITIES.has(city);
   if (prep) map = prep(map) || map;
-  const world = new MapWorld({ scene: new THREE.Scene(), renderer: null, terrain: false, data: { map, farlandUrl: false }, traffic: false, streaming: false, physics: false, roads: city === 'atlanta' ? { cut: ATL_ROADS.cut, rail: ATL_ROADS.rail } : city === 'chicago' ? { bridgeRules: CHI_ROADS.bridgeRules, bascule: CHI_ROADS.bascule } : RULE_CITIES.has(city) ? { bridgeRules: true } : undefined });
+  const world = new MapWorld({ scene: new THREE.Scene(), renderer: null, terrain: false, data: { map, farlandUrl: false }, traffic: false, streaming: false, physics: false, roads: city === 'atlanta' ? { cut: ATL_ROADS.cut, rail: ATL_ROADS.rail } : city === 'chicago' ? { bridgeRules: CHI_ROADS.bridgeRules, bascule: CHI_ROADS.bascule, rail: CHI_ROADS.rail } : RULE_CITIES.has(city) ? { bridgeRules: true } : undefined });
   await world.load(() => {});
   const net = world.net, o = world.offset, B = net.roads.filter((R) => R.bridge), G = net.roads.filter((R) => !R.bridge && !R.st.minor && !R.filler);
   const at = (p) => `${Math.round(p[0] + o.x)},${Math.round(p[1] + o.z)}`;

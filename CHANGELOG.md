@@ -124,6 +124,22 @@
   carriageway under it; Atlanta's six new drive
   routes pass under the crossings. Triangles in the views near the tracks rise by 17 to 44 thousand (desktop size), draw
   calls by up to 3.
+- Chicago's railways cross on steel bridges (rule 2.1d, `CHI_ROADS.rail: 'steel'`). The tracks out of LaSalle Street
+  Station stopped at eight 127 to 128 m gaps over West Harrison Street and ten 19 m gaps over West Polk Street, where the
+  map has the streets passing under them. They now ride decks 6.3 m over the ground from the buffer stops to past Polk
+  and come down at 3.5 % before the Roosevelt Road bridge over them: 4.7 of Chicago's 25.3 km of mapped track raised,
+  over 18 roads. The look (MapWorld `roads.rail: 'steel'`, RoadNetwork `railDecks`): black steel through girders with
+  a stiffener every 1.8 m, on a steel floor on cross beams every 2.4 m, older concrete piers; Atlanta keeps its
+  concrete. Two generic changes in `RailDecks.js`: a raised track holds its level to any dead end it reaches still in
+  the air (a terminus on its viaduct; before, only to a portal or the map's edge, so the station's tracks dropped to
+  the ground at the buffer stops), and a canopy (a raised roof, the map's `mh`) over or beside a raised track rides its
+  deck (five of the station's platform canopies). Atlanta is unchanged: the same heights on all 82 of its tracks, no
+  canopy lifted. No re-bake: Chicago's `rail` holds only surface rail, and a re-bake would bring in 74 pieces of the L
+  that `el.js` already draws. `test/rail-crossings.mjs` judges Chicago too (0 gaps on its 8 lines), and
+  `test/world-bridges.mjs` and `test/roadside.mjs` build Chicago with the decks; three new drive routes run under them
+  (Harrison, Polk, Financial Place beside the tracks), and all 22 of Chicago's routes are clean. The bench views are
+  far from the station: desktop up to 10 thousand more triangles and 2 more draw calls, mobile within 6 thousand
+  triangles and the same draw calls.
 - The city ground is drawn again under the engine desktop tier's shadows ('pcss', three cascades). With the verge's
   three photos (freeway exits) and clustered lights its material bound 12 texture units of its own, and 'pcss' at
   three cascades binds 6 more, past the 16 a fragment shader has: the program failed to link, the ground was skipped
