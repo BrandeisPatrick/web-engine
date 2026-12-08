@@ -6,8 +6,12 @@
   building worker's result, so through its scope it kept that whole result alive with the tile's plan: every tile's
   near, far and L1 vertex buffers, 448 MB that the GPU already had (a heap snapshot: 616 MB of array buffers, 133 MB
   without the kit). `BuildingKit.add(key, plan, lod, far)` now also takes the Object3D of a city's own near version
-  as `lod` (the plan draws while it is visible), and Miami passes the tile's near mesh. Same pieces, levels and
-  pictures. Atlanta, Chicago and New York pass their cells' `THREE.LOD` and kept nothing of the kind.
+  as `lod` (the plan draws while it is visible), and Miami passes the tile's near mesh. Atlanta, Chicago and New York
+  pass their cells' `THREE.LOD` and kept nothing of the kind, but their plans held up to twice their placements
+  (`KitPlan` doubles its array as it grows; New York's 164 plans held 59 MB for 40): `add` cuts a plan's array to its
+  placements. Desktop heap at the bench size: New York 424 to 404 MB, Atlanta 378 to 374, Chicago 382 to 377. Same
+  pieces, levels, draw calls and triangles; the bench poses' pictures are identical in the three cities, and Miami's
+  differ from before by what two loads of the old code differ by (mean 0.01 of 255).
 - The rough spots rule 1.12 left: Atlanta's cutting floor and Lake Shore Drive's exit to Randolph. In the cutting steps
   over 1 cm went from 53 to 17 (the worst 216 cm to 6.1 cm) and changes of grade over 5 % from 70 to 18 (138 % to
   9.4 %); `test/road-smoothness.mjs` now fails the cutting over 7 cm or 10 % (it was not judged). On the drives
