@@ -28,7 +28,8 @@ from mathutils.bvhtree import BVHTree
 from mathutils.interpolate import poly_3d_calc
 
 DIST = 0.0004          # a vertex this close to a cutting plane counts as on it
-GROOVE = 'groove'      # face attribute: 1 on the faces of a groove
+GROOVE = 'groove'      # face attribute: 1 on a shut line's groove; the cars add 2 a pressing's wall, 3 a panel seam's
+                       # groove, 4 a rivet, 5 a face that only keeps its own normal (export_game.py closes 1 and 3)
 WELD = 0.0007          # vertices closer than this merge before grooving (slivers where cuts meet bevel into ticks)
 
 

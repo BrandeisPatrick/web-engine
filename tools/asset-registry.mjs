@@ -151,7 +151,7 @@ const modelCar = ([type, name, usedBy]) => ({
   files: ['hero', 'mid', 'far'].map((l) => `samples/public/vehicles/${type}/${l}.glb`),
   credit: { file: 'samples/public/vehicles/CREDITS.md', row: 'Every car in this folder', author: 'the repository', licence: 'MIT (the repository licence)', source: 'made for this repository', url: 'https://github.com/BrandeisPatrick/web-engine' },
   tags: ['car', 'glb', 'blender', 'drivable', 'traffic', 'lod', 'player'],
-  facts: { type, levels: 'hero (as modelled), mid (<= 10,000 triangles, no interior), far (<= 1,500, one mesh)' },
+  facts: { type, levels: 'hero (as modelled), mid (<= 16,000 triangles: round spoked wheels, shut lines, seats as boxes), far (<= 1,500, one mesh)' },
   description: `A car modelled in Blender from code (tools/blender/cars/), registered as vehicle type '${type}' by loadVehicleModel (src/world/VehicleModel.js): from then on createCarVisual('${type}') drives it as the player's car (wheels that steer and roll, head / tail / brake / reverse lamps, setColor, visual.spec for VehicleController) and a traffic mix ({ ${type}: share }) draws its far level instanced and its mid and hero levels in the near rings. Faces -Z, origin on the ground at the middle of the body's length, like every engine vehicle. samples/dev/vehicles.html shows it on a turntable.${/van-/.test(type) ? ` A van: its side panels and rear doors (material \`Livery\`) wear one of the invented liveries in src/world/Liveries.js that fit it (traffic picks one per van; createCarVisual('${type}', { livery: id })); vehicles.html?lineup=1 lines them up.` : ''}`,
   snippet: `import { loadVehicleModel, createCarVisual } from '@vibe/engine/world';
 await loadVehicleModel('${type}', { base: ${B} + 'vehicles/' });   // hero.glb, mid.glb, far.glb
@@ -180,6 +180,26 @@ const kit = await loadRoadsideKit(${B} + 'roadside/');   // { pieces: { name: { 
   scene.add(m);
 });`,
     preview: { az: 20, el: 12 },
+  },
+  {
+    id: 'building-kit', name: 'Building facade kit, first models (Blender)', category: 'building', usedBy: ['atlanta-drive', 'chicago-drive'], via: 'MapWorld',
+    files: ['samples/public/buildings/building-kit.glb'],
+    credit: { file: 'samples/public/buildings/CREDITS.md', row: 'Every file in this folder', author: 'the repository', licence: 'MIT (the repository licence)', source: 'made for this repository', url: 'https://github.com/BrandeisPatrick/web-engine' },
+    tags: ['facade', 'shopfront', 'window', 'cornice', 'balcony', 'fire escape', 'rooftop', 'glb', 'blender', 'lod', 'kit'],
+    facts: { levels: 'near (<piece>, shares mid until the detail pass), mid (<piece>.mid), far (<piece>.far, absent where the shader facade carries it)', bakedWith: 'blender -b --factory-startup -P tools/blender/buildings/building_kit.py' },
+    description: 'The first models (blockout) of a facade kit for the buildings Buildings.js generates, modelled in Blender from code (tools/blender/buildings/, the contract in its README.md): ground-floor bays (shop with a recessed door, display window, double door with canopy, office lobby, stoop, garage, loading dock, roller shutter, service door, blank bay, restaurant, corner entrance), sign fascia, blade sign, awnings, canopy, lamp; window units for every facade style with shutters, air conditioner, flower box and Juliet rail; balconies and fire-escape floors that stack; cornices, string course, coping, water table and their corners, quoins, pilaster, wall clutter; roof plant (air handler, condenser, cooling tower, water tank, bulkhead, lift overrun, vents, duct, dish, mast, skylight, hatch, solar rack, billboard frame, plant screen); and pieces for New York, Chicago, Miami and Atlanta. Wall pieces sit on the wall face z = 0 looking +Z, +X to the right seen from the street, origin at their left end; bays and windows stretch by a stated rule. Plain named materials, no textures yet; the engine places its frontages, window units, signs and awnings on the street walls near the car (world/BuildingKit.js, loadBuildingKit). Sign faces are blank (SignFace, uv 0..1).',
+    snippet: `import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(${B} + 'buildings/building-kit.glb');
+const piece = (n) => gltf.scene.children.find((o) => o.userData.name === n);   // '<piece>' near, '<piece>.mid', '<piece>.far'
+let x = -5;
+for (const n of ['shop-bay-door', 'display-bay', 'stoop-door', 'double-door-canopy']) {
+  const m = piece(n).clone();
+  m.position.x = x;
+  x += m.userData.W + 0.3;
+  scene.add(m);
+}`,
+    preview: { az: 0, el: 10 },
   },
   {
     id: 'miami-coral_gravel', name: 'Coral Gravel', category: 'texture-set', usedBy: ['miami-drive'],

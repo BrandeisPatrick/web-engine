@@ -35,6 +35,8 @@ const SUITES = [
   // the ground where the driver looks (world/Ground.js) on Atlanta and New York: car park bays, accessible bays,
   // decals off the surface, no sidewalk at kerb height over a driveway
   { file: 'ground.mjs', shim: true },
+  // the building facade kit (world/BuildingKit.js): its rules name only pieces it has, kit off builds as before, pieces inside their walls
+  { file: 'building-kit.mjs' },
   // Atlanta's landmark models against its map: names, origins, files, no generated block left inside one
   { file: 'landmarks.mjs' },
   // alone: 1e6 event emits in 21 ms idle, limit 150 (44 under load)

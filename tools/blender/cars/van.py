@@ -45,6 +45,8 @@ MAT_SPEC = {
     'Glass': dict(color=(0.02, 0.025, 0.03), rough=0.03, alpha=0.55),
     'Headlight': dict(color=(0.80, 0.83, 0.87), rough=0.08, emit=0.6),
     'Brakelight': dict(color=(0.60, 0.02, 0.02), rough=0.15, emit=0.5, emit_color=(1.0, 0.04, 0.02)),
+    'Brakelight High': dict(color=(0.60, 0.02, 0.02), rough=0.15, emit=0.5, emit_color=(1.0, 0.04, 0.02)),   # the high stop lamp
+    'Reverselight': dict(color=(0.86, 0.87, 0.88), rough=0.10, metal=0.6),     # the reverse lamp's reflector
     'Signallight': dict(color=(0.90, 0.45, 0.05), rough=0.15),
     'License': dict(color=(0.85, 0.85, 0.82), rough=0.4),
     'Trim Black': dict(color=(0.025, 0.025, 0.027), rough=0.65),        # the unpainted bumpers, strips, mirrors
@@ -54,9 +56,11 @@ MAT_SPEC = {
     'Lens Red': dict(color=(0.38, 0.006, 0.006), rough=0.03, alpha=0.62),
     'Reflector': dict(color=(0.42, 0.02, 0.02), rough=0.10),                  # red, never lit
     'Tyre': dict(color=(0.025, 0.025, 0.025), rough=0.85),
+    'Tyre Tread': dict(color=(0.025, 0.025, 0.025), rough=0.85),          # the tread (the engine sipes it)
+    'Tyre Wall': dict(color=(0.03, 0.03, 0.03), rough=0.8),               # sidewalls (the engine letters them)
     'Rim': dict(color=(0.60, 0.61, 0.63), metal=0.7, rough=0.42),             # painted steel
     'Rim Dark': dict(color=(0.07, 0.07, 0.08), metal=0.8, rough=0.4),
-    'Brake': dict(color=(0.28, 0.28, 0.29), metal=1.0, rough=0.45),
+    'Brake Disc': dict(color=(0.28, 0.28, 0.29), metal=1.0, rough=0.45),
     'Caliper': dict(color=(0.10, 0.10, 0.11), rough=0.5),
     'Interior': dict(color=(0.035, 0.035, 0.04), rough=0.8),
     'Seat': dict(color=(0.10, 0.105, 0.115), rough=0.9),

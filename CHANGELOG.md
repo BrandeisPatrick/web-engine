@@ -1,6 +1,25 @@
 # Changelog
 
 ## Unreleased
+- The building facade kit is on the street walls near the car in Atlanta and Chicago (the desktop tier;
+  `world/BuildingKit.js`, `loadBuildingKit`, `MapWorld({ buildings: { kit } })` with style.massing; `?nobuildingkit`
+  leaves it out): a shop front, door, lobby, stoop, garage door or loading dock in each ground-floor bay by what the
+  building is, the window unit of its style in every opening with shutters, air conditioners and flower boxes here
+  and there in a joinery colour by facade (cream or white sash on brick, bronze on offices, painted on houses), the shops'
+  sign frames round their painted faces, awnings, blade signs and lamps as modelled pieces, cornices, string courses,
+  coping and water tables by the metre with corner pieces, fire escapes, balconies, bay windows, quoins up pre-war
+  corners, downpipes, lamps by entrances, and the stair bulkheads and cooling towers of the roof plant. To 300 m from
+  the camera, the thinnest parts left out with distance (nothing under 1.5 px), beyond it the engine's own as before,
+  which the facade shaders hide where the kit draws. Night New York has it above its own shop fronts (Buildings.js
+  `style.kit: 'upper'`): the window units of each opening in place of windowkit.js's frames, cornices, string courses,
+  coping, quoins and fire escapes, its lit rooms as bright as before. Phones and Miami (its own district buildings) are unchanged, and so is every building
+  with the kit off (`test/building-kit.mjs`).
+- First models of a building facade kit, made in Blender from code (`tools/blender/buildings/`, one command rebuilds
+  it; `samples/public/buildings/building-kit.glb`, 465 KB): 92 pieces in five families (ground-floor bays, signs and
+  awnings; window units, balconies and fire-escape floors; trim by the metre with its corners and wall clutter; roof
+  plant; pieces for New York, Chicago, Miami and Atlanta), each with a mid and, where it stands out of the wall, a
+  far level, plain named materials and a stretch rule. The contract for the engine (frame, origins, sizes, triangles,
+  the near targets and where Buildings.js must change) is in the folder's README.md. No engine code uses it yet.
 - Atlanta's street bridges have no gap at their ends and North Avenue's is straight. A deck's barrier, its collider
   and the kit on it (parapet, fence, fascia, end post) now run on to 1 m past the cutting's wall wherever the deck's
   edge has the cutting beside it: before, a deck piece whose middle stood past the wall got no barrier, and about 20
@@ -68,6 +87,45 @@
   draw exactly the same asphalt there (the resurfaced-section tone and the roughness patches stay out of the box), so
   their overlap cannot be seen. `tools/road-overlaps.mjs` lists every spot where two road surfaces lie on each other
   in any `city.json`.
+- The eight model cars carry their detail down the street (`feat/car-detail`). Up close they were already detailed;
+  what read as cheap was every car past the nearest three: the mid level (the next ten, out to about 50 m) and the far
+  level were a collapse of the whole hero model, which dented and blotched the panels, tore the lamps into shards and
+  left the wheels as out-of-round black lumps. Both levels are now built for their distance
+  (`tools/blender/export_game.py`, `tools/blender/README.md`):
+  - **Wheels** are made again from the wheel's own numbers at each level (`lib/wheel.py` `build_level`): round, with
+    spokes, a brake disc and a caliper at mid (24 segments), a rim of bright and dark wedges at far (10 segments);
+    the vans' steel wheels keep their dish, hub and vent holes.
+  - **Bodies**: each material's sheet of the skin is collapsed on its own with its edges held, left and right alike,
+    and every corner takes its normal from the hero skin, so a panel shades as one smooth surface and window, lamp and
+    trim outlines stay exactly where the hero has them. At mid the shut lines come back as dark ribbons over the skin
+    (doors, bonnet, boot, fuel flap), a tail lamp is the lamp itself with its amber indicator and white reverse
+    areas, and the cabin is seat backs and headrests as boxes (`<car>_interior_mid`; hidden behind the engine's
+    opaque mid glass until that is drawn see-through). At far a lamp unit is its housing's colour with each head lamp
+    and indicator a bright spot where the hero has it, glass and lenses are backed, the mirrors, the grille and the
+    bumpers are one solid each, the plates one quad each, and the paint with a van's livery panel is one sheet (no
+    gap between them in the middle of a side). A point the collapse throws off the surface is put back on it (the
+    corner of the shuttle's rear bumper stood 14 cm out at mid and covered its reflectors). A corner takes the mean of
+    the hero's normals round it (`BROAD`: within 8 cm on the mid level's paint, 20 cm at far): a corner that landed on
+    a pressing, a closed shut line or a plate recess folded the panel's shading, an X across the vans' sides and a
+    crease up their rear doors.
+  - The mid level's limit rises from 10,000 to 16,000 triangles (`test/vehicle-model.mjs`); hero stays under 60,000,
+    far under 1,500. Large flat triangles take their own normal, so an edge's rounding does not shade across a door.
+  - **Hero**: tyres, sidewalls and brake discs carry UVs laid out as the engine's own wheel and take the vehicle
+    atlas's tread, sidewall marking and disc machining (`Tyre Tread`, `Tyre Wall`, `Brake Disc`: `TILE` in
+    `src/world/VehicleModel.js`); the high stop lamp of the crossover, the pickup and the three vans is a real brake
+    lamp (`Brakelight High`: lit with the brakes, left out of the tail-lamp box); the pickup, the vans and the step van
+    name their reverse lamps (`Reverselight`: the loader lights those when reversing; a car without keeps the inner
+    third of each tail lamp).
+  - `tools/blender/build_cars.sh` builds, exports or pictures all eight; `tools/blender/level_views.py` draws each
+    level as the engine does, from the views a driver has of another car, and both levels of a switch at its distance.
+  - `test/browser/traffic-shots.mjs` takes in-game pictures with the traffic near from saved camera poses, and can
+    serve the model files of another commit, so a change to the cars is judged on the same shots.
+  - Download: the eight cars' 24 files were 4,103,520 bytes and are 4,584,584 (+481,064, 12 %); mid is about 15,400
+    triangles a car (was 9,650), hero and far as before.
+  - Still weak: at the far level (drawn from 50 m) a sheet's edge is collapsed with the sheet, so a thin gap can open
+    beside a lamp or a window's corner; thinning the outlines alike on both sides and pinning them was tried and
+    closed every gap, but bent the vans' roofs and crumpled the saloon, and was taken back. The interior boxes of the
+    mid level wait for a see-through mid glass in the engine.
 - The street bridges over Atlanta's lowered freeway read as structure (the detailing pass on the entry below).
   Everything under a deck is in its shade: the girders, the slab between them, the fascia's back and the abutment's
   wall over the seat carry normals straight down and their own vertex colours (darker up in the bays, a little
