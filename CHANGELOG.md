@@ -1,6 +1,15 @@
 # Changelog
 
 ## Unreleased
+- Where the bridge rules meet the exits: a main road's deck whose foot is the node a ground ramp leaves (or joins)
+  stays on the ground to the ramp's gore nose before it climbs (standard 2.4, `RoadNetwork.footZone`), and a gore on
+  a deck's ground part is a ground gore (in the ground hash, no deck underside, no barrier across its end). Chicago's
+  Lake Shore Drive climbed from the node its Randolph Drive exit leaves, with the exit lane and the gore on the deck:
+  the deck hung up to 0.8 m over the ramp's left lane at 0.3 to 2.3 m (a scripted car rode 1.2 m up on it) and the
+  ramp's left edge had 134 m with nothing guiding it (`test/verge.mjs`: 258 m of 3,048 m of ramp edge unguided, over
+  its 5 %). Now 132 m, the longest stretch 28 m; Lake Shore Drive still clears Randolph Drive.
+  `test/road-overlaps.mjs`, `test/roadside.mjs` and `tools/verge-check.mjs` build Chicago, New York and Miami with
+  their games' bridge options, as `test/world-bridges.mjs` does.
 - Atlanta's street bridges have no gap at their ends and North Avenue's is straight. A deck's barrier, its collider
   and the kit on it (parapet, fence, fascia, end post) now run on to 1 m past the cutting's wall wherever the deck's
   edge has the cutting beside it: before, a deck piece whose middle stood past the wall got no barrier, and about 20

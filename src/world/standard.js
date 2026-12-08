@@ -140,3 +140,22 @@ export const ROADSIDE = {
   deck: 0.25,
   lod: { near: 30, mid: 120, far: { small: 200, run: 250, sign: 350, big: 700 }, shadow: { small: 45, run: 45, sign: 150, big: 250 } },
 };
+
+/**
+ * Section 6 of the standard (exits, entrances and the verge; Verge.js, Exits.js, tools/verge-check.mjs).
+ * cell / margin: the verge class's texel (m) and its reach past the map's box; block: a built-up block is concrete where
+ * buildings cover `density` of the square `radius` m round a point; foot: concrete round a building's foot (m); deckOver /
+ * deckBeside: a deck more than this over the ground has concrete under it and this far beside its edges; island: behind
+ * a gore's nose, sampled every `step` m for at most `length` m while the main road's paving is within `wide` m of the
+ * ramp's edge and the island at least `min` m wide, its kerb `kerbOff` m off the paving, `kerb` wide, `kerbH` tall;
+ * exit: guardrail on the island side for `rail` m behind the nose (`clear`: no other paving that near the rail), on the
+ * outside of ramp curves sharper than `railRadius`, chevron boards every `chevron` m outside curves sharper than
+ * `chevronRadius` (`chevronSet` m beyond the edge), delineators every `post` m along both edges where nothing else guides.
+ */
+export const VERGE = {
+  cell: 4, margin: 80,
+  block: { radius: 20, density: 0.25 }, foot: 3,
+  deckOver: 1.0, deckBeside: 4,
+  island: { step: 3, length: 150, wide: 30, min: 1.5, kerbOff: 0.3, kerb: 0.3, kerbH: 0.15 },
+  exit: { rail: 60, clear: 2.5, railRadius: 250, chevron: 20, chevronRadius: 120, chevronSet: 1.6, post: 24 },
+};

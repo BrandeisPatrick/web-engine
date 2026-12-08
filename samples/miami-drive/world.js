@@ -104,6 +104,7 @@ export function miamiWorldOptions({ q, plugins, camera }) {
     },
     pbrSize: q.textures.maxSize >= 2048 ? 1024 : 512,
     roads: { bridgeRules: true }, // decks by the world standard (section 2); the map's designed places: map-edits.json
+    verge: true, // grass or concrete beside every road, kerbed islands behind the exits' gores (WORLD_STANDARD 6)
     // Ocean Drive between 8th and 9th Street, northbound (bake frame: x east, z south), the deco district
     spawn: { at: { x: 550.4, z: -9.6, heading: -0.1948, name: 'Ocean Drive' } },
     // massing off: the district's buildings are buildings.js's (their own crowns, lobbies and roof plant); the engine's

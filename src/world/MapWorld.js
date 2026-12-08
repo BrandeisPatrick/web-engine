@@ -47,6 +47,7 @@ import { Props } from './Props.js';
 import { Roadside } from './Roadside.js';
 import { Walls, wallSite, deckCasters } from './WallKit.js';
 import { cutPiers, solidPiers } from './DeckPiers.js';
+import { buildVerge } from './Verge.js';
 import { Terrain, GroundSurface, drapePolygon } from './Terrain.js';
 import { tiles, wallRuns } from './Cutting.js';
 import { loadMapData, prepareMapData, generateProceduralCity, assetBase } from './MapData.js';
@@ -150,6 +151,8 @@ export class MapWorld {
    *        world.roadside after load (spots / looseTypes: the gore barrels for LooseProps)
    * @param {object} [o.walls]  the retaining-wall kit on a cutting's walls (WallKit.js; with roads.cut): { kit: loadWallKit's,
    *        near = true (false: the far levels only, phones) }; world.walls after load
+   * @param {boolean} [o.verge]  the verge (Verge.js): grass or concrete by context in place of the bare base ground, kerbed
+   *        islands behind the exits' gores; world.verge after load
    * @param {object|number|false} [o.traffic]  Traffic options ({ count, seed, busLivery, worker, mix }) or a vehicle count; false = none.
    *        mix (opt-in): { typeName: share } fleet shares (TrafficSim typeCounts, e.g. { taxi: 0.3 }); default unchanged
    *        area (opt-in): { recycleRadius, spawnRadius } m around the camera the fleet is kept in (default 700 / 620)
@@ -208,6 +211,7 @@ export class MapWorld {
     this.traffic = null;
     this.roadside = null;  // Roadside.js (o.roadside)
     this.walls = null;     // WallKit.js (o.walls)
+    this.verge = null;     // Verge.js (o.verge)
     this.physics = null;
     for (const p of this.plugins) if (p.name && !(p.name in this)) this[p.name] = null;
     this._failed = new Set();
@@ -297,6 +301,7 @@ export class MapWorld {
     }
     this._buildFlatAreas();
     this.net.trimUnder(); // one surface on each spot of road: what lies under a higher road surface is cut away
+    if (o.verge) this.verge = buildVerge(this); // the ground beside the roads, the exits' islands (Verge.js)
     for (const m of this.net.meshes(this.mat.road, this.mat.concrete, this.mat.rail)) this.group.add(m);
     for (const b of this.net.piers) this.colliders.add(b[0], b[1], b[2], b[3], b[4], b[5], 5);
     for (const b of this.net.walls) this.colliders.add(b[0], b[1], b[2], b[3], b[4], b[5], 5);
@@ -317,7 +322,7 @@ export class MapWorld {
     const PO = o.props || {}, VO = o.vegetation || {};
     const LO = await this._initClustered(); // null unless o.lights.clustered
     // the freeway kit (Roadside.js): its roads get no engine lamp poles, its own lights join the lamp pool
-    const RS = o.roadside && o.roadside.kit ? new Roadside({ ...o.roadside, net: this.net, raster: this.raster, raised: this.raised, walls: this.walls }) : null;
+    const RS = o.roadside && o.roadside.kit ? new Roadside({ exits: !!o.verge, ...o.roadside, net: this.net, raster: this.raster, raised: this.raised, walls: this.walls }) : null;
     this.props = new Props({
       net: this.net, raster: this.raster, colliders: this.colliders, data, isLand: (x, z) => this.isLand(x, z), groundAt: (x, z) => this._groundAt(x, z),
       seed: PO.seed ?? 4242, streets: PO.streets || null, signStyle: PO.signStyle || null, trees: VO,

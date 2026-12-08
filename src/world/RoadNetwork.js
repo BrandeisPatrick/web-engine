@@ -897,7 +897,7 @@ export class RoadNetwork {
     const B = this.roadBuf, S = this.solid;
     this.goreCount = 0;
     for (const R of this.roads) for (const G of R.gores || []) {
-      const M = G.pts.map((g) => g.main), deck = M.some((m) => m && m.R.bridge);
+      const M = G.pts.map((g) => g.main), deck = M.some((m) => m && m.R.bridge && this.deckClearance(m.R, m.s) > 0.25); // (a deck's foot zone is ground)
       // the ramp side follows the ramp ribbon's own edge (its miter at the bent vertex)
       const rp = R.bridge ? R.dpts : (R.gpts || R.pts), rpp = prep(rp), at = new Map(rp.map((p, i) => [key(p), i]));
       const row = G.pts.map((g, k) => {
@@ -1778,8 +1778,9 @@ export class RoadNetwork {
    * runs to the last sample whose centre line lies inside another road's ground carriageway (not a same-name road,
    * not the deck's own continuation: a segment at the foot node leaving along the deck's direction): a street
    * within FOOT_GAP m of the foot / the previous hit, a service road (driveway, parking aisle: crossed at grade
-   * like a ramp's own foot) within FOOT_GAP_SERVICE m. The deck is pinned to the ground inside the zone and starts
-   * its climb at the carriageway edge. Returns 0 when the foot is clear of every other carriageway.
+   * like a ramp's own foot) within FOOT_GAP_SERVICE m; and on to the nose of a ramp's gore on the deck near its foot
+   * (an exit's diverge, an entrance's merge: on the ground with the ramp). The deck is pinned to the ground inside the
+   * zone and starts its climb at the carriageway edge. Returns 0 when the foot is clear of every other carriageway.
    */
   footZones(roads) {
     const groundKeys = new Set();
@@ -1835,6 +1836,21 @@ export class RoadNetwork {
         over = true;
       });
       if (over) last = u;
+    }
+    // a ground ramp's exit or entrance whose gore lies on this deck near its foot (a main road climbing from the node a ramp leaves):
+    // the deck stays on the ground to the gore's nose, so the exit lane and the gore are on the ground with the ramp
+    // (it climbed from the node with them on it and hung over the ramp's lane)
+    if (!R.st.link) for (const G of this.roads) for (const g of (!G.bridge && G.gores) || []) {
+      if (!g.chain.segs.some((q) => q.R === R)) continue;
+      const [x, z] = g.chain.at(g.pts[g.pts.length - 1].c); // the nose's point on the main road's line
+      let best = Infinity, sn = 0;
+      for (let i = 0; i + 1 < pts.length; i++) {
+        const a = pts[i], l = pp.s[i + 1] - pp.s[i] || 1, t = clamp(((x - a[0]) * pp.d[i][0] + (z - a[1]) * pp.d[i][1]) / l, 0, 1);
+        const dd = Math.hypot(a[0] + pp.d[i][0] * l * t - x, a[1] + pp.d[i][1] * l * t - z);
+        if (dd < best) { best = dd; sn = pp.s[i] + l * t; }
+      }
+      const u = end ? L - sn : sn;
+      if (best < 1 && u < FOOT_MAX * 3) last = Math.max(last, u + 2);
     }
     return last < 0 ? 0 : Math.min(L, last + FOOT_STEP * 0.5);
   }
