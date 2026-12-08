@@ -102,6 +102,12 @@
       "builds": "Courtland Street on the ground, crossing Decatur Street at a junction; Collins Street not built",
       "why": "on flat ground the viaduct climbs at 36 % to clear Decatur Street; Collins Street would lie inside Courtland's paving",
       "steps": [["ground", "secondary 439,841>276,1033"], ["join", "secondary 439,841>276,1033", "secondary 265,833>474,1017"], ["drop", "service 431,847>270,989"]]
+    },
+    {
+      "says": "a service road runs 230 m beside the southbound Connector's west edge, south from Williams Street near North Avenue",
+      "builds": "not built",
+      "why": "it would lie on the Connector's exit lane and shoulder, where the cutting's wall stands (the wall stepped round it into the lanes)",
+      "steps": [["drop", "service -28,-939>-20,-1170"]]
     }
   ]
 }

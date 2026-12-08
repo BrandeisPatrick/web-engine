@@ -1667,8 +1667,9 @@ export class RoadNetwork {
       let need = -Infinity;
       // (a street's deck over a cutting is a street deck's depth, a trunk's too: the cutting is cut for it, CUT.depth)
       // near a grounded end only a freeway under a street's deck counts (a street never lands on a freeway; with
-      // cuttings, any freeway or ramp passing under a street's deck, not ending there: it is lowered)
-      streets.forEachNear(x, z, 0, (sg, tt, lat) => { if ((!ex || (street && sg.road.st.cls === 'motorway') || (this.cut && !isFreeway(R.src) && isFreeway(sg.road.src) && !sg.road.pts.some((p, i, P) => (i === 0 || i === P.length - 1) && Math.hypot(p[0] - x, p[1] - z) < 15))) && Math.abs(lat) <= sg.hw && !(nm && sg.road.r.n === nm)) on.push([sg.road.src, this.gh(x, z) + (sg.road.st.base === 'service' ? CL.service : CL.road) + (this.cut && !isFreeway(R.src) && isFreeway(sg.road.src) ? DEPTH.other : d)]); });
+      // cuttings, any freeway or ramp passing under a street's deck, not ending there: it is lowered); a freeway's paving
+      // stops at its way's end (the way going on from it is a segment of its own)
+      streets.forEachNear(x, z, 0, (sg, tt, lat) => { if ((!ex || (((street && sg.road.st.cls === 'motorway') || (this.cut && !isFreeway(R.src) && isFreeway(sg.road.src) && !sg.road.pts.some((p, i, P) => (i === 0 || i === P.length - 1) && Math.hypot(p[0] - x, p[1] - z) < 15))) && pastEnd(sg, x, z) <= 0.5)) && Math.abs(lat) <= sg.hw && !(nm && sg.road.r.n === nm)) on.push([sg.road.src, this.gh(x, z) + (sg.road.st.base === 'service' ? CL.service : CL.road) + (this.cut && !isFreeway(R.src) && isFreeway(sg.road.src) ? DEPTH.other : d)]); });
       if (ex) return -Infinity;
       decks.forEachNear(x, z, 0, (sg, t, lat) => { if (Math.abs(lat) <= sg.hw && sg.ly < ly && !sg.road.dn.some((d) => R.dnSet.has(d))) need = Math.max(need, sg.ha + (sg.hb - sg.ha) * t + CL.road); });
       rails.forEachNear(x, z, 0, (sg, t, lat) => { if (Math.abs(lat) <= sg.hw) on.push([sg.r, this.gh(x, z) + CL.rail + d]); });

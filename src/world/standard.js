@@ -140,7 +140,7 @@ export const RAIL = {
  * grade). margin: open ground beyond the paved width to the wall; gap: carriageways of the cutting closer than this
  * share one floor; shoulder: a ramp's margin instead (its walls stand back from a lane a car may drift in);
  * parapet: [width, height] on the wall top; cell: the floor lattice (m); over: a deck over the cutting reaches this
- * far past its edge.
+ * far past its edge; curve: the vertical curve where two of its grades meet (m: the profile averaged over this length).
  */
 /**
  * Piers under a street's deck over a cutting (standard 2.6b, DeckPiers.js): col: a round column's diameter; cap:
@@ -152,7 +152,7 @@ export const RAIL = {
  */
 export const PIER = { col: 0.9, cap: [1.3, 1.0], wall: [1.1, 1.07, 0.35], wallOver: 0.8, margin: 0.3, span: 36, skew: 0.35, gap: 12 };
 
-export const CUT = { depth: BRIDGE.clear.road + BRIDGE.depth.other, rampGrade: 0.08, margin: 1.5, shoulder: 3, gap: 40, parapet: [0.4, 1.07], cell: 2, over: 3 };
+export const CUT = { depth: BRIDGE.clear.road + BRIDGE.depth.other, rampGrade: 0.08, margin: 1.5, shoulder: 3, gap: 40, parapet: [0.4, 1.07], cell: 2, over: 3, curve: 20 };
 
 /**
  * Buildings. floor: metres a floor (first eight floors of anything, and every floor of a home or hotel);

@@ -69,6 +69,7 @@ export const ROAD_LIFT = 0.05;
 /** Sidewalk slabs / kerb tops above the ground mesh (RoadNetwork sidewalkStrip yTop: the standard's kerb height). */
 export const SIDEWALK_LIFT = GROUND.kerb.h;
 const ROAD_EDGE_RAMP = 0.35; // m outside a ribbon edge over which the asphalt lift fades to the ground
+const DECK_EDGE = 0.5; // m beside a deck hash entry's half width read as the deck (getGroundHeight: out to its barrier)
 /** Tyre surfaces by ground class: grip multiplier, rolling-resistance multiplier, tag (see surfaceAt). */
 export const SURFACES = Object.freeze({
   asphalt: { mu: 1, crr: 1, tag: 'asphalt' },
@@ -1428,13 +1429,15 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     }
     if (this.deckHash) {
       // a deck is read where it is drawn (deckTop); past a segment's end (a short reach that bridges the wedges between
-      // two decks' ends) only where no drawn deck lies at about that height: a plateau over a crest was a step
+      // two decks' ends) and beside it out to its barrier (DECK_EDGE past the hash's half width: the barrier follows the
+      // paved edge, a little outside the drawn quad where a lane opens) only where no drawn deck lies at about that
+      // height: a plateau over a crest was a step
       const lim = Number.isFinite(y) ? y + step : Infinity, on = this._deckOn || (this._deckOn = []), past = this._deckPast || (this._deckPast = []);
       on.length = past.length = 0;
       let deck = -Infinity;
-      this.deckHash.forEachNear(x, z, 0, (s, t) => {
-        const d = s.q ? deckTop(s, x, z) : NaN;
-        if (d === d) on.push(d); else past.push(s.ha + (s.hb - s.ha) * t);
+      this.deckHash.forEachNear(x, z, DECK_EDGE, (s, t, lat, d) => {
+        const h = s.q ? deckTop(s, x, z) : NaN;
+        if (h === h) on.push(h); else if (Math.abs(lat) <= s.hw || d <= Math.abs(lat) + 1e-3) past.push(s.ha + (s.hb - s.ha) * t);
       });
       for (const h of on) if (h > deck && h <= lim) deck = h;
       const drawn = deck > -Infinity && deck >= bare; // a deck drawn here on the ground is the road, not the sidewalk the raster has under it
