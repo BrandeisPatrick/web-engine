@@ -43,8 +43,11 @@ tears the lamps and leaves the wheels out of round):
   caliper at mid, 10 segments with the rim as bright and dark wedges at far. Each right wheel part is its left twin.
 - **The skin**: its grooves are closed and welded, each material's sheet is collapsed on its own (mirrored, its open
   edges pinned at mid, so outlines and lamp shapes stay; at far the paint and a livery panel are one sheet, so no
-  gap opens between them), and every corner takes its normal from the hero skin
-  (`take_normals`), so a collapsed panel shades as the hero's does. Rivets go.
+  gap opens between them), a point the collapse throws off the surface is put back on it (`onto`: the corner of a
+  van's bumper stood 14 cm out at mid), and every corner takes its normal from the hero skin
+  (`take_normals`), so a collapsed panel shades as the hero's does; at far the mean of the hero's normals within
+  20 cm (`BROAD`), so a corner on a pressing, a closed shut line or a plate recess does not fold the panel (it put an
+  X across a van's side and a crease up its rear doors). Rivets go.
 - **Mid** (the engine draws it out to about 50 m, in one opaque draw): the shut lines come back as dark ribbons just
   over the skin (`<car>_shut_lines`); a red lamp cover becomes the lamp itself, amber or white where an indicator or a
   reverse lamp lies behind it; the clear covers go (the lamps behind show); the cabin is seat backs and headrests as

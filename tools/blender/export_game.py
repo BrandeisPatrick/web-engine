@@ -18,8 +18,10 @@ out of round and tears the small parts):
   shells    (the objects whose shut lines are grooves, lib/cut.py) the grooves are closed and welded, each material's
             sheet is collapsed on its own with left and right kept alike (at mid its open edges are pinned: outlines
             and lamp shapes stay where they are; at far the paint and a livery panel in it are one sheet, so no gap
-            opens in the middle of a side), and every corner then takes the normal the hero's skin has a little
-            way into its own triangle (take_normals): the panels shade as one surface. Rivets go
+            opens in the middle of a side), a point the collapse threw off the surface goes back onto it (onto),
+            and every corner then takes the normal the hero's skin has a little
+            way into its own triangle (take_normals; at far the mean over BROAD round it): the panels shade as one
+            surface. Rivets go
   mid       the shut lines between painted panels come back as dark ribbons just over the skin, `<car>_shut_lines`
             (the hero's own lines); a red lamp cover becomes the tail lamp itself (`Brakelight`; `Signallight` or
             `Reverselight` where such a part lies behind it); clear covers are left out (the engine leaves them out
@@ -51,6 +53,7 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 from mathutils.geometry import convex_hull_2d
 from mathutils.interpolate import poly_3d_calc
+from mathutils.kdtree import KDTree
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import export, wheel  # noqa: E402
@@ -74,6 +77,8 @@ PAINTED = ('Paint 1', 'Livery')
 SMOOTH, OFF = 0.94, 0.57                 # take_normals: corners within 20 degrees (its cosine) are one smooth corner;
                                          # a normal more than 55 degrees off its own triangle is not taken;
 FLAT = (0.05, 0.25)                      # a triangle of this area (m2) and more takes its own normal (in part, in full)
+STRAY = 0.02                             # a collapsed point may stand this far off the surface it came from (m)
+BROAD = 0.2                              # take_normals at far: the reach of a corner's mean normal (m)
 
 
 def meshes():
@@ -116,10 +121,14 @@ def new_object(name, verts, faces, materials, slots, parent):
     return ob
 
 
-def take_normals(ob, ref):
+def take_normals(ob, ref, broad=0.0):
     """Every corner of ob takes the normal that ref's surface has a little way into the corner's own face: the
     collapsed panels shade as the hero's do, and a crease stays a crease (taken at the corner itself, the normal
-    would be that of whichever side happens to be nearest, and run across a large triangle as a dark wedge)."""
+    would be that of whichever side happens to be nearest, and run across a large triangle as a dark wedge).
+    broad (m, the far level): a corner takes instead the mean normal of ref's faces within that distance that face
+    its triangle's way (within 45 degrees): a few hundred triangles cannot follow a panel's pressings, a shut line or
+    a plate recess, and the corner that lands on one would fold the panel's shading (an X across a van's side, a
+    crease up its rear doors); the panel round it shades as one, a large triangle included (no FLAT rule)."""
     rme, me = ref.data, ob.data
     co = [v.co for v in rme.vertices]
     groove = rme.attributes.get(GROOVE)
@@ -127,15 +136,27 @@ def take_normals(ob, ref):
     panel = panel or range(len(rme.polygons))            # floor is not the panel's surface where grooves meet
     bvh = BVHTree.FromPolygons(co, [rme.polygons[i].vertices[:] for i in panel])
     rn = [c.vector.copy() for c in rme.corner_normals]
+    if broad:
+        kd, fn = KDTree(len(panel)), [rme.polygons[i].normal * rme.polygons[i].area for i in panel]
+        for k, i in enumerate(panel):
+            kd.insert(rme.polygons[i].center, k)
+        kd.balance()
     out, at = [None] * len(me.loops), {}
     for p in me.polygons:
-        flat = min(1.0, max(0.0, (p.area - FLAT[0]) / (FLAT[1] - FLAT[0])))    # a large triangle lies on a flat panel:
-        for li in p.loop_indices:                        # an edge's rounding at one corner would shade right across it
-            vi = me.loops[li].vertex_index
-            loc, _, i, _ = bvh.find_nearest(me.vertices[vi].co.lerp(p.center, 0.12))
-            rp = rme.polygons[panel[i]]
-            w = poly_3d_calc([co[k] for k in rp.vertices], loc)
-            n = sum((rn[l] * wt for l, wt in zip(rp.loop_indices, w)), Vector()).normalized()
+        flat = 0 if broad else min(1.0, max(0.0, (p.area - FLAT[0]) / (FLAT[1] - FLAT[0])))  # a large triangle lies on
+        for li in p.loop_indices:                        # a flat panel: an edge's rounding at one corner would shade
+            vi = me.loops[li].vertex_index               # right across it
+            n = Vector()
+            if broad:
+                n = sum((fn[k] for _, k, _ in kd.find_range(me.vertices[vi].co, broad)
+                         if fn[k].dot(p.normal) > 0.7 * fn[k].length), Vector())
+            if n.length > 1e-9:
+                n.normalize()
+            else:
+                loc, _, i, _ = bvh.find_nearest(me.vertices[vi].co.lerp(p.center, 0.12))
+                rp = rme.polygons[panel[i]]
+                w = poly_3d_calc([co[k] for k in rp.vertices], loc)
+                n = sum((rn[l] * wt for l, wt in zip(rp.loop_indices, w)), Vector()).normalized()
             if n.dot(p.normal) < OFF:                    # the triangle spans a step the hero has there
                 n = p.normal.copy()
             out[li] = n.lerp(p.normal, flat).normalized() if flat else n
@@ -155,9 +176,20 @@ def take_normals(ob, ref):
     me.normals_split_custom_set([n[:] for n in out])
 
 
-def simplify(ob, ratio, ref=None, keep=None, mirrored=False):
+def onto(ob, ref):
+    """A collapse now and then throws a point off the surface (the corner of a van's bumper stood 14 cm out at mid):
+    a point further than STRAY from ref's surface goes back onto it."""
+    bvh = BVHTree.FromPolygons([v.co for v in ref.data.vertices], [p.vertices[:] for p in ref.data.polygons])
+    for v in ob.data.vertices:
+        loc, _, _, far = bvh.find_nearest(v.co)
+        if loc is not None and far > STRAY:
+            v.co = loc
+
+
+def simplify(ob, ratio, ref=None, keep=None, mirrored=False, broad=0.0):
     """Collapse ob to `ratio` of its triangles (mirrored: left and right alike, for a mesh that is its own mirror
-    image), then give its corners the normals of `ref` (take_normals; the object itself as it was, unless given).
+    image), put a point it threw off the surface back (onto), then give its corners the normals of `ref`
+    (take_normals, with `broad`; the object itself as it was, unless given).
     keep: a vertex group; an edge between two of its vertices of weight 0 is never collapsed (pin_edges)."""
     own = ref is None
     if own:
@@ -180,7 +212,8 @@ def simplify(ob, ratio, ref=None, keep=None, mirrored=False):
         if not old.users:
             bpy.data.meshes.remove(old)
     if len(ref.data.polygons) and len(ob.data.polygons):
-        take_normals(ob, ref)
+        onto(ob, ref)
+        take_normals(ob, ref, broad)
     if own:
         remove(ref)
     return ob
@@ -433,7 +466,8 @@ def level_shells(skins, budget, pin):
             break
         for name, refs, pieces in parts:
             for p, ref in zip(pieces, refs):
-                simplify(p, max(0.97 * budget / total, min(1.0, 8 / max(1, tris(p)))), ref, pin and pin_edges(p), True)
+                simplify(p, max(0.97 * budget / total, min(1.0, 8 / max(1, tris(p)))), ref, pin and pin_edges(p), True,
+                         0 if pin else BROAD)
     if os.environ.get('EXPORT_PARTS'):
         print('pieces', [(p.name, tris(p)) for _, _, pieces in parts for p in pieces])
     for name, refs, pieces in parts:
