@@ -198,7 +198,7 @@ export function kitWindow(st) {
 export function kitFrontage(use, door, h, tall) {
   if (use === 'shop') return [h < 0.05 ? 'roller-shutter' : h < 0.09 ? 'service-door' : h < 0.45 ? 'display-bay' : h < 0.62 ? 'shop-bay-door' : h < 0.8 ? 'shop-bay-door~m' : 'restaurant-bay', 'display-bay'];
   if (door) return { office: tall ? ['lobby-entrance', 'double-door-canopy', 'single-door-canopy', 'shop-bay-door'] : ['double-door-canopy', 'single-door-canopy', 'shop-bay-door'], res: ['stoop-door', 'double-door-canopy', 'single-door-canopy', 'shop-bay-door'], industrial: ['loading-dock', 'garage-door'], garage: ['garage-door'] }[use];
-  if (use === 'industrial' && h < 0.35) return ['garage-door'];
+  if (use === 'industrial') return h < 0.35 ? ['garage-door'] : h < 0.6 ? ['win-industrial-door'] : [];
   if (use === 'office' && h < 0.15) return ['blank-bay'];
   return [];
 }

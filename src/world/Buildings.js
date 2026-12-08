@@ -73,7 +73,7 @@ uniform float uTime;
 uniform float uClock;
 #ifdef FACADE_DETAIL
 uniform vec4 uFd;  // facade detail (enableFacadeDetail): x dim rooms, y room spill, z pane variation, w curtain-wall shades
-uniform vec4 uFd2; // x spandrel / mullion weathering
+uniform vec4 uFd2; // x spandrel / mullion weathering, y wall grime, z per-building wall tone
 #endif
 varying vec2 vFuv;
 varying vec2 vWuv;
@@ -511,6 +511,33 @@ if (vWall.z > 0.5) {
     fRough = mix(fRough, 0.95, 0.6 * gr);
   } else { fEmis *= 1.0 - 0.45 * ao; fEnv *= 1.0 - 0.3 * ao - 0.25 * gr; }
   fAO *= 1.0 - 0.45 * ao;
+#ifdef FACADE_DETAIL
+  { // enableFacadeDetail grime / variety: what a wall's age and its own paint look like from a car, 10 to 80 m off
+    float gx = vWuv.x * 1.3, gw = fwidth(gx) + 1e-4, far = smoothstep(0.3, 0.8, gw);
+    vec2 q = vFuv * 0.25, qx = dFdx(q), qy = dFdy(q);
+    if (fGlass < 0.5) {
+      float gB = uFd2.y * (0.45 + 0.8 * fract(vInfo.z * 4.31)); // this building's dirt: neighbours differ
+      float col = mix(fHash(vec2(floor(gx), vInfo.z * 7.0)), 0.5, far);
+      float foot = 1.0 - smoothstep(0.2, 1.0 + 1.6 * col, hs);  // splash and soot at the foot, a ragged top
+      float gf = 1.0 - smoothstep(3.0, 5.0, hs);                 // the ground floor a shade darker
+      // rain runs down from the cornice (the overhang line) in streaks, 2 to 7 m
+      float uc = vWall.y > -1e3 ? (1.0 - smoothstep(0.0, 2.0 + 5.0 * col, vWall.y - vWPos.y)) * step(vWPos.y, vWall.y) : 0.0;
+      uc *= mix(0.35 + 0.65 * fPulse(gx - 0.5, 0.3, gw), 0.55, far);
+      // dirt washed down from each sill (texture windows, and the near walls' openings: vInfo.x their layer)
+      float dr = 0.0, lay = vInfo.x;
+      if (lay >= 0.0 && fMode <= 1 && vFuv.y > 1.0) {
+        float a1 = textureGrad(uDat, vec3(q + vec2(0.0, 0.03), lay), qx, qy).a, a2 = textureGrad(uDat, vec3(q + vec2(0.0, 0.08), lay), qx, qy).a;
+        dr = max(a1, 0.6 * a2) * (1.0 - textureGrad(uDat, vec3(q, lay), qx, qy).a);
+      }
+      float dk = gB * (0.45 * foot + 0.15 * gf + 0.35 * uc + 0.55 * dr);
+      fCol *= (1.0 - dk) * mix(vec3(1.0), vec3(0.97, 0.94, 0.9), min(1.0, 2.0 * dk));
+      fRough = mix(fRough, 0.95, min(1.0, dk));
+      // its own paint: neighbours a shade lighter or darker, warmer or cooler
+      float hv = fract(vInfo.z * 9.73), hw = fract(vInfo.z * 5.17);
+      fCol *= mix(vec3(1.0), (0.78 + 0.4 * hv) * mix(vec3(1.07, 1.0, 0.9), vec3(0.93, 0.99, 1.07), hw), uFd2.z);
+    }
+  }
+#endif
 #ifdef FACADE_MASSING
   // the sky a wall sees (worked out when it was built: its neighbours' height and distance): the sine of the angle the
   // neighbours rise above this pixel, at any height; the warm light bounced off the street at the foot of a canyon
@@ -720,13 +747,16 @@ if (fGlass > 0.5) { material.specularColor = fSpec; material.specularF90 = 1.0; 
  * @param {number} [o.paneVariation=1]  per-pane reflection strength / tint / bow (0 = every pane alike)
  * @param {number} [o.shades=0.4]  share of curtain-wall panels with a roller shade drawn (0..1)
  * @param {number} [o.weathering=1]  curtain-wall spandrel and mullion weathering (0 = clean)
+ * @param {number} [o.grime=0]  walls (0 = clean): soot and splash at the foot, the ground floor darker, rain streaks
+ *   under the cornice and dirt washed down from the sills, more on some buildings than others
+ * @param {number} [o.variety=0]  each building's walls a shade lighter or darker, warmer or cooler than its neighbours'
  * @returns {object} the uniforms ({ uFd, uFd2 }), shared by both materials
  */
 export function enableFacadeDetail(mats, o = {}) {
   const ms = [mats.facade, mats.windows, mats.relief].filter(Boolean);
   const U = (mats.uniforms) || (ms[0] && ms[0].userData.uniforms);
   U.uFd.value.set(o.dimRooms ?? 0.22, o.spill ?? 0.05, o.paneVariation ?? 1, o.shades ?? 0.4);
-  U.uFd2.value.set(o.weathering ?? 1, 0, 0, 0);
+  U.uFd2.value.set(o.weathering ?? 1, o.grime ?? 0, o.variety ?? 0, 0);
   for (const m of ms) { m.defines = { ...(m.defines || {}), FACADE_DETAIL: '' }; m.needsUpdate = true; }
   return U;
 }
@@ -1659,10 +1689,11 @@ export class BuildingBuilder {
     }
     if (K) this.kitTrim(ctx, f, rects, bw, storeLayer >= 0, gl);
     // solid wall pieces around the openings
-    const info = [-1, -1, seed, enc(st.pbr, MODE.WALLONLY)];
+    const info = [K ? layer : -1, -1, seed, enc(st.pbr, MODE.WALLONLY)]; // x (with the kit): the window layer, for the grime under the sills
     const baseInfo = st.store && storeLayer >= 0 && st.basePbr >= 0 ? [-1, -1, seed, enc(st.basePbr, MODE.WALLONLY)] : null;
     const n = [f.ox, 0, f.oz];
     const P = (s, y) => [f.ax + f.dx * s, y, f.az + f.dz * s];
+    const U = (s) => u0 + (f.uDir0 * (L - s) + f.uDir1 * s) / bw, uv = (s0, s1, y0, y1) => [[U(s0), y0 / fh], [U(s1), y0 / fh], [U(s1), y1 / fh], [U(s0), y1 / fh]];
     if (yTop > yCut + 0.05) this.shellWall(buf, f, yCut, yTop, yTop, u0, bw, fh, [layer, -1, seed, enc(st.pbr, MODE.WALL)], st.tint);
     const lo = f.wallLo || f.wall;
     solidRects(L, yBot, yCut, openings, (s0, s1, y0, y1) => {
@@ -1671,8 +1702,8 @@ export class BuildingBuilder {
         const ym = Math.min(y1, fh);
         buf.q([P(s0, y0), P(s1, y0), P(s1, ym), P(s0, ym)], n, baseInfo, st.baseTint);
         buf.wall = f.wall;
-        if (y1 > ym + 0.01) buf.q([P(s0, ym), P(s1, ym), P(s1, y1), P(s0, y1)], n, info, st.tint);
-      } else buf.q([P(s0, y0), P(s1, y0), P(s1, y1), P(s0, y1)], n, info, st.tint);
+        if (y1 > ym + 0.01) buf.q([P(s0, ym), P(s1, ym), P(s1, y1), P(s0, y1)], n, info, st.tint, uv(s0, s1, ym, y1));
+      } else buf.q([P(s0, y0), P(s1, y0), P(s1, y1), P(s0, y1)], n, info, st.tint, uv(s0, s1, y0, y1));
       buf.wall = null;
     });
   }
@@ -1752,9 +1783,12 @@ export class BuildingBuilder {
     for (const name of cands) {
       const meta = pieces[name].meta;
       if (meta.steps && Math.min(Math.abs(f.dx), Math.abs(f.dz)) > 0.26) continue; // a stoop's collider is an axis box: square walls only
-      const fit = kitFit(meta, meta.H, meta.Wr ? bw - 0.02 : bw + 0.6, ctx.fh - g); // neighbours' piers meet (no gap between their plates)
+      // a stretching bay reaches 0.15 m past each edge it shares, so two bays' 0.3 m piers stand on one another (the odd
+      // bay's a third deeper, in front): one pier where they meet; a window unit (a loft door) keeps to its bay
+      const lft = i === 0 ? 0 : s0 - 0.15, rgt = i === nbI - 1 ? f.L : s0 + bw + 0.15, unit = /^win-/.test(name);
+      const fit = kitFit(meta, meta.H, unit ? bw - 0.02 : meta.Wr ? rgt - lft : bw + 0.6, ctx.fh - g - (unit ? 0.8 : 0));
       if (!fit) continue;
-      const { W, H } = fit, s = sc + W / 2;
+      const { W, H } = fit, s = meta.Wr && !unit ? (lft + rgt) / 2 + W / 2 : sc + W / 2, kz = meta.Wr && !unit && i & 1 ? 1.3 : 1;
       const P = (q, e) => [f.ax + f.dx * q + f.ox * e, f.az + f.dz * q + f.oz * e];
       let box = null;
       if (meta.steps) { // a stoop: its steps on the sidewalk, never over the road; a collider for them
@@ -1764,15 +1798,16 @@ export class BuildingBuilder {
         box = [Math.min(...C.map((c) => c[0])), ctx.base + g - 0.2, Math.max(...C.map((c) => c[0])), ctx.base + g + meta.steps.rise, Math.min(...C.map((c) => c[1])), Math.max(...C.map((c) => c[1]))];
       }
       let anc = P(sc, 0), sd = -(0.01 + 0.98 * khash(seed, 200 + i)); // nothing behind it: fades out
-      if (meta.opening) {
-        const [x0, y0] = kitStretch(meta, meta.opening[0], meta.opening[1], W, H), [x1, y1] = kitStretch(meta, meta.opening[2], meta.opening[3], W, H);
+      const op = meta.opening || (unit && [0, 0, meta.W, meta.H]); // a window unit's origin is its opening's corner
+      if (op) {
+        const [x0, y0] = kitStretch(meta, op[0], op[1], W, H), [x1, y1] = kitStretch(meta, op[2], op[3], W, H);
         if (!add(s - x1, s - x0, g + y0, g + y1, FACADE.STOREFRONT, 0.32, pieces[name].pane ? 4 : 8, -Infinity)) continue; // 4: the engine's glass stays
         anc = P(f.uDir1 ? s - x1 : s - x0, 0); sd = -sd; // the engine's unit takes over past KIT_FAR
         if (door) { K.door.s = s - W / 2; K.door.w = W; K.door.anchor = anc; }
       }
       if (box) K.plan.boxes.push(box);
       const paint = K.use === 'shop' || /bay|shutter/.test(name) ? kitTint(tb(pick(PAL.awning, khash(seed, 400 + i)), 0.8)) : K.tB; // a shop front its own paint
-      this.kput(K, name, f, s, g, 0, W - meta.W, H - meta.H, 1, 1, sd, anc, paint);
+      this.kput(K, name, f, s, g, 0, W - meta.W, H - meta.H, 1, 1, sd, anc, paint, 1, kz);
       return true;
     }
     return false;
