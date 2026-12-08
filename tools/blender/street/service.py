@@ -601,16 +601,43 @@ def crowd_barrier(P):
 
 
 # ---------------------------------------------------------------- boundaries
+def footing(P, x, r):
+    """A post's concrete collar, crowned to shed water."""
+    s0 = len(P.faces)
+    P.lathe([(r, 0.0), (r * 0.95, 0.02), (r * 0.6, 0.03)], CONC, 12, c=(x, 0.0), caps=(False, True))
+    tint(P, s0, (0.42, 0.41, 0.38))
+
+
 @piece('fenceChainlink', 'boundaries', (100, 20), 600, place='property lines, lots; repeats along +X, start post at '
        'x = 0', kind='module', L=3.05)
 def fence_chainlink(P):
+    if P.near:                                       # line post in a footing, its loop cap round the rail, a sleeve
+        footing(P, 0.0, 0.055)
+        P.lathe([(0.03, 0.0), (0.03, 0.9), (0.03, 1.78)], GALV, 12, caps=(False, False))
+        cbox(P, (-0.035, 1.775, -0.032), (0.035, 1.84, 0.032), GALV, r=0.008, bottom=True)
+        P.tube((0.0, 1.81, 0.0), (3.05, 1.81, 0.0), 0.021, GALV, n=10, caps=(False, False))
+        P.tube((1.45, 1.81, 0.0), (1.6, 1.81, 0.0), 0.0235, GALV, n=10)
+        for y in (0.4, 0.9, 1.4):                                          # wire ties on the post
+            P.lathe([(0.0315, y - 0.003), (0.0315, y + 0.003)], GALV, 8, c=(0.0, 0.0), caps=(False, False))
+        card(P, [(0.0, 0.05, 0.0), (3.05, 0.05, 0.0), (3.05, 1.8, 0.0), (0.0, 1.8, 0.0)], WIRE)
+        return
     P.lathe([(0.03, 0.0), (0.03, 1.86)], GALV, seg(P, 8))
     P.tube((0.0, 1.81, 0.0), (3.05, 1.81, 0.0), 0.021, GALV, n=seg(P, 6), caps=(False, False))
     card(P, [(0.0, 0.05, 0.0), (3.05, 0.05, 0.0), (3.05, 1.8, 0.0), (0.0, 1.8, 0.0)], WIRE)
 
 
-@piece('fencePost', 'boundaries', (80, 0), 300, place='the last post of a fence run, and beside gates')
+@piece('fencePost', 'boundaries', (80, 0), 400, place='the last post of a fence run, and beside gates')
 def fence_post(P):
+    if P.near:                                       # footing, domed cap, tension bands with ears, the tension bar
+        footing(P, 0.0, 0.07)
+        P.lathe([(0.0365, 0.0), (0.0365, 0.9), (0.0365, 1.86), (0.042, 1.862), (0.042, 1.895), (0.034, 1.912),
+                 (0.018, 1.92)], GALV, 12)
+        for y in (0.3, 0.9, 1.5):
+            P.lathe([(0.039, y - 0.012), (0.039, y + 0.012)], GALV, 12, caps=(False, False))
+            P.box((0.036, y - 0.012, -0.007), (0.058, y + 0.012, 0.007), GALV)
+        P.box((0.058, 0.06, -0.0025), (0.066, 1.78, 0.0025), GALV)
+        cbox(P, (0.034, 1.79, -0.026), (0.07, 1.83, 0.026), GALV, r=0.006, bottom=True)          # rail end cup
+        return
     P.lathe([(0.0365, 0.0), (0.0365, 1.86), (0.042, 1.86), (0.042, 1.9), (0.02, 1.92)], GALV, seg(P, 8))
 
 
@@ -618,16 +645,45 @@ def fence_post(P):
        'swings about the hinge post', kind='mounted', at='the hinge post\'s axis at the ground; the leaf spans x 0..1.22, '
        '40 mm above the ground')
 def fence_gate(P):
+    n = 10 if P.near else seg(P, 6)
     P.sweep([(0.06, 0.06, 0), (0.06, 1.8, 0), (1.16, 1.8, 0), (1.16, 0.06, 0), (0.0601, 0.0601, 0)], 0.021, GALV,
-            n=seg(P, 6), caps=(False, False))
+            n=n, caps=(False, False))
     card(P, [(0.06, 0.06, 0.0), (1.16, 0.06, 0.0), (1.16, 1.8, 0.0), (0.06, 1.8, 0.0)], WIRE)
-    if not P.far:
-        P.tube((0.06, 0.93, 0), (1.16, 0.93, 0), 0.016, GALV, n=6, caps=(False, False))
+    if P.far:
+        return
+    P.tube((0.06, 0.93, 0), (1.16, 0.93, 0), 0.016, GALV, n=8 if P.near else 6, caps=(False, False))
+    if P.near:                                       # hinge knuckles and lugs toward the post, the fork latch
+        for y in (0.25, 1.6):
+            P.lathe([(0.028, y - 0.035), (0.028, y + 0.035)], GALV, 10, c=(0.06, 0.0))
+            cbox(P, (0.012, y - 0.02, -0.01), (0.04, y + 0.02, 0.01), GALV, r=0.003, bottom=True)
+            bolt(P, (0.026, y, 0.01), (0, 0, 1), 0.007, GALV, h=0.005)
+        cbox(P, (1.14, 0.92, -0.02), (1.205, 0.96, 0.02), GALV, r=0.005, bottom=True)
+        P.tube((1.17, 0.96, 0.0), (1.17, 1.04, 0.0), 0.008, GALV, n=6)
+
+
+def iron_post(P):
+    """A square fence post, near: chamfered, a cap plate and a ball finial."""
+    cbox(P, (-0.032, 0.0, -0.032), (0.032, 1.6, 0.032), IRON, r=0.004)
+    P.lathe([(0.045, 1.6), (0.045, 1.612), (0.03, 1.618), (0.012, 1.625), (0.012, 1.64), (0.026, 1.652), (0.03, 1.668),
+             (0.024, 1.684), (0.01, 1.696), (0.0, 1.7)], IRON, 12, caps=(True, False))
 
 
 @piece('fenceIron', 'boundaries', (480, 40), 2500, place='front yards, parks, lots; repeats along +X', kind='module',
        L=2.44)
 def fence_iron(P):
+    if P.near:                                       # channel rails, 19 square pickets with flared spear tops
+        iron_post(P)
+        for y in (0.12, 1.38):
+            cbox(P, (0.032, y, -0.015), (2.408, y + 0.04, 0.015), IRON, r=0.003, bottom=True)
+        sq = lambda x, y, h: [(x - h, y, -h), (x + h, y, -h), (x + h, y, h), (x - h, y, h)]
+        for i in range(19):
+            x = 0.12 + i * 0.12
+            P.loft([[(u, 0.08, v) for u, v in crect(x - 0.0095, -0.0095, x + 0.0095, 0.0095, 0.002)],
+                    [(u, 1.47, v) for u, v in crect(x - 0.0095, -0.0095, x + 0.0095, 0.0095, 0.002)]], IRON,
+                   caps=(False, False), smooth=50)
+            P.loft([sq(x, 1.468, 0.0095), sq(x, 1.482, 0.016), sq(x, 1.49, 0.012), sq(x, 1.52, 0.001)], IRON,
+                   caps=(True, True), smooth=30)
+        return
     blk(P, (-0.032, 0.0, -0.032), (0.032, 1.6 + 0.1 * P.far, 0.032), IRON)
     for y in (0.12, 1.38):
         blk(P, (0.032, y, -0.015), (2.44 - 0.032, y + 0.04, 0.015), IRON, True)
@@ -635,21 +691,44 @@ def fence_iron(P):
         card(P, [(0.032, 0.0, 0.0), (2.408, 0.0, 0.0), (2.408, 1.52, 0.0), (0.032, 1.52, 0.0)], WIRE)
         return
     P.lathe([(0.045, 1.6), (0.045, 1.62), (0.03, 1.66), (0.01, 1.7)], IRON, 6)             # post finial
-    for i in range(19):
-        x = 0.12 + i * 0.12
-        blk(P, (x - 0.0095, 0.08, -0.0095), (x + 0.0095, 1.47, 0.0095), IRON)
-        P.loft([[(x - 0.0095, 1.47, -0.0095), (x + 0.0095, 1.47, -0.0095), (x + 0.0095, 1.47, 0.0095),
-                 (x - 0.0095, 1.47, 0.0095)], [(x - 0.001, 1.52, -0.001), (x + 0.001, 1.52, -0.001),
-                                               (x + 0.001, 1.52, 0.001), (x - 0.001, 1.52, 0.001)]], IRON, caps=(False, True))
+    for i in range(10):                              # 3 cm pickets at twice the pitch (the near level has the 19)
+        x = 0.12 + i * 0.24
+        blk(P, (x - 0.015, 0.08, -0.015), (x + 0.015, 1.47, 0.015), IRON)
+        P.loft([[(x - 0.015, 1.47, -0.015), (x + 0.015, 1.47, -0.015), (x + 0.015, 1.47, 0.015),
+                 (x - 0.015, 1.47, 0.015)], [(x - 0.001, 1.52, -0.001), (x + 0.001, 1.52, -0.001),
+                                             (x + 0.001, 1.52, 0.001), (x - 0.001, 1.52, 0.001)]], IRON, caps=(False, True))
 
 
 @piece('fenceTimber', 'boundaries', (260, 40), 1200, place='back yards, alleys; boards (-Z) face out', kind='module',
        L=2.44)
 def fence_timber(P):
+    if P.near:                                       # chamfered post and rails, dog-eared boards of differing tone, nails
+        s0 = len(P.faces)
+        P.loft([[(x, y, z) for x, z in crect(-0.0445, -0.0445, 0.0445, 0.0445, 0.005)] for y in (0.0, 1.86)] +
+               [[(x, 1.88, z) for x, z in crect(-0.03, -0.03, 0.03, 0.03, 0.004)]], TIMBER, caps=(False, True), smooth=40)
+        for y in (0.3, 1.5):
+            slat(P, 0.0445, 2.3955, (-0.0255, y + 0.0445), 0.038, 0.089, TIMBER, axis='x', r=0.004, e=0.002)
+        tint(P, s0, tuple(c * 0.85 for c in PALE_WOOD))
+        for i in range(17):
+            x = 0.0445 + i * 0.1408
+            x0, x1 = x + 0.002, x + 0.1388
+            s0 = len(P.faces)
+            cext(P, [(x0, 0.05), (x1, 0.05), (x1, 1.805), (x1 - 0.025, 1.83), (x0 + 0.025, 1.83), (x0, 1.805)], -0.0605,
+                 -0.0445, TIMBER, axis='z', r=0.002)
+            f = 0.82 + 0.3 * ((i * 7919) % 17) / 16
+            tint(P, s0, tuple(c * f * (1.0 if i % 5 else 0.9) for c in PALE_WOOD))
+        s0 = len(P.faces)
+        for i in range(17):
+            x = 0.0445 + i * 0.1408 + 0.0704
+            for y in (0.3445, 1.5445):
+                P.face([(x - 0.004, y - 0.004, -0.0606), (x + 0.004, y - 0.004, -0.0606), (x + 0.004, y + 0.004, -0.0606),
+                        (x - 0.004, y + 0.004, -0.0606)], TIMBER, toward=(0, 0, -1))
+        tint(P, s0, (0.03, 0.03, 0.03))
+        return
     s0 = len(P.faces)
     blk(P, (-0.0445, 0.0, -0.0445), (0.0445, 1.88, 0.0445), TIMBER)
-    for y in (0.3, 1.5):
-        blk(P, (0.0445, y, 0.0), (2.44 - 0.0445, y + 0.089, 0.038), TIMBER, True)
+    for y in (0.3, 1.5):                             # rails flush with the post's face, the boards nailed on them
+        blk(P, (0.0445, y, -0.0445), (2.44 - 0.0445, y + 0.089, -0.0065), TIMBER, True)
     if P.far:
         card(P, [(0.0, 0.05, -0.0445), (2.44, 0.05, -0.0445), (2.44, 1.83, -0.0445), (0.0, 1.83, -0.0445)], TIMBER)
     else:
@@ -661,14 +740,68 @@ def fence_timber(P):
 
 @piece('lowWall', 'boundaries', (30, 24), 400, place='frontage and lot edges; repeats along +X', kind='module', L=2.0)
 def low_wall(P):
+    if P.near:                                       # chamfered pour with its tie holes and a control joint, the coping
+        s0 = len(P.faces)
+        cbox(P, (0.0, 0.0, -0.15), (2.0, 0.55, 0.15), CONC, r=0.01, top=False)
+        tint(P, s0, (0.5, 0.49, 0.45))
+        s0 = len(P.faces)
+        cbox(P, (0.0, 0.55, -0.18), (2.0, 0.6, 0.18), CONC, r=0.008, bottom=True)
+        tint(P, s0, (0.55, 0.54, 0.5))
+        s0 = len(P.faces)
+        for f in (-1, 1):
+            for x in (0.25, 0.75, 1.25, 1.75):
+                for y in (0.15, 0.4):
+                    P.face([(x - 0.012, y - 0.012, f * 0.1502), (x + 0.012, y - 0.012, f * 0.1502),
+                            (x + 0.012, y + 0.012, f * 0.1502), (x - 0.012, y + 0.012, f * 0.1502)], CONC, toward=(0, 0, f))
+            P.face([(0.996, 0.0, f * 0.1502), (1.004, 0.0, f * 0.1502), (1.004, 0.55, f * 0.1502), (0.996, 0.55, f * 0.1502)],
+                   CONC, toward=(0, 0, f))
+        tint(P, s0, (0.2, 0.2, 0.19))
+        return
     blk(P, (0.0, 0.0, -0.15), (2.0, 0.55, 0.15), CONC)
     s0 = len(P.faces)
     blk(P, (0.0, 0.55, -0.18), (2.0, 0.6, 0.18), CONC, True)
     tint(P, s0, (0.55, 0.54, 0.5))
 
 
+def hedge_tone(p):
+    """Clipped privet: bare and dark at the foot, green through the middle, the clipped top lighter, patchy along X."""
+    t = min(1.0, max(0.0, p.y / 0.9))
+    f = 0.9 + 0.1 * math.sin(p.x * 4.3 + p.z * 7.1)
+    lo, mid, hi = (0.03, 0.055, 0.02), (0.075, 0.16, 0.045), (0.11, 0.22, 0.065)
+    c = [a + (b - a) * min(1.0, t * 2) for a, b in zip(lo, mid)] if t < 0.5 else \
+        [a + (b - a) * (t - 0.5) * 2 for a, b in zip(mid, hi)]
+    return tuple(v * f for v in c)
+
+
 @piece('hedge', 'boundaries', (160, 40), 1500, place='frontage, lot edges; repeats along +X', kind='module', L=2.0)
 def hedge(P):
+    s0 = len(P.faces)
+    if P.near:                                       # a fine skin pushed in and out leaf-clump by leaf-clump, speckled
+        side = [(0.36, 0.12), (0.365, 0.25), (0.37, 0.4), (0.372, 0.55), (0.368, 0.68), (0.355, 0.78), (0.33, 0.87),
+                (0.28, 0.94), (0.2, 0.985), (0.1, 1.0)]
+        prof = [(-0.35, 0.0), (0.35, 0.0)] + side + [(0.0, 1.005)] + [(-z, y) for z, y in reversed(side)]
+        m, k = len(prof), 25
+        nrm = []
+        for n in range(m):                                                 # the profile's outward normals
+            (z0, y0), (z1, y1) = prof[n - 1], prof[(n + 1) % m]
+            d = math.hypot(z1 - z0, y1 - y0)
+            nrm.append(((y1 - y0) / d, -(z1 - z0) / d) if n > 1 else (0.0, 0.0))
+        rings = []
+        for i in range(k):
+            x, w = 2.0 * i / (k - 1), min(1.0, min(i, k - 1 - i) / 2)        # the module ends stay true (seams)
+            ring = []
+            for n, (z, y) in enumerate(prof):
+                h = math.sin(i * 12.9898 + n * 78.233) * 43758.5453
+                d = w * (0.015 * (2 * (h - math.floor(h)) - 1) + 0.025 * math.sin(i * 0.9 + n * 1.7) * math.sin(i * 0.37 + n * 0.8 + 2))
+                ring.append((x, y + d * nrm[n][1], z + d * nrm[n][0]))
+            rings.append(ring)
+        P.loft(rings, FOLIAGE, caps=(True, True), smooth=80)
+
+        def speckle(p):
+            h = math.sin(p.x * 91.3 + p.y * 47.1 + p.z * 13.7) * 43758.5453
+            return tuple(v * (0.72 + 0.5 * (h - math.floor(h))) for v in hedge_tone(p))
+        P.shade(s0, speckle, down=False)
+        return
     rings, k = [], (5 if P.far else 9)
     prof = [(-0.35, 0.0), (0.35, 0.0), (0.36, 0.7), (0.3, 0.92), (0.15, 1.0), (-0.15, 1.0), (-0.3, 0.92), (-0.36, 0.7)]
     for i in range(k):
@@ -677,6 +810,7 @@ def hedge(P):
         rings.append([(x, y * (1 + 0.06 * j * math.sin(i * 2.1 + y * 5)) if y else 0.0,
                        z * (1 + 0.08 * j * math.sin(i * 1.7 + n * 2.3))) for n, (z, y) in enumerate(prof)])
     P.loft(rings, FOLIAGE, caps=(True, True), smooth=80)
+    P.shade(s0, hedge_tone, down=False)
 
 
 # ---------------------------------------------------------------- parking
