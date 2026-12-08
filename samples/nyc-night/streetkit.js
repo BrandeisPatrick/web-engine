@@ -126,7 +126,7 @@ export async function buildStreetKit(o) {
       for (let i = 0; i < list.length; i++, k++) {
         const hide = type === 'hydrant' || type === 'trashCan' || type === 'meter';
         if (!hide) continue;
-        F.r2[k] = -1; F.vis[k] = 0; F.mesh.setVisibleAt(F.ids[k], false);
+        props.hideFurniture(k);
         if (type === 'meter') { list[i]._hidden = true; counts.metersHidden++; }
       }
     }

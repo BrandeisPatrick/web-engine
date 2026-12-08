@@ -464,7 +464,7 @@ const FURN = {
   bench: ['Bench', 'street item', ''],
   bikeRack: ['Bike rack', 'street item', ''],
   newsBox: ['Newspaper box', 'street item', ''],
-  mailbox: ['Mailbox', 'street item', 'USPS-style blue'],
+  mailbox: ['Mailbox', 'street item', 'neutral dark paint, no marks'],
   meter: ['Parking meter', 'street item', ''],
   shelter: ['Bus shelter', 'street item', 'frame only; the glass is makeShelterGlassGeometry + createShelterGlassMaterial'],
   utilityPole: ['Utility pole', 'street item', 'wire attachment points in FURNITURE_META'],

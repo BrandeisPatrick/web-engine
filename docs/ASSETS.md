@@ -889,7 +889,7 @@ scene.add(item);
 
 <details id="snippet-engine-furniture-acorn"><summary><b>Acorn lamp</b> <code>engine-furniture-acorn</code></summary>
 
-Acorn lamp built in code by the engine (src/world/Furniture.js): plaza lamp post. Origin on the ground (pavement top), +Y up; 0.38 x 5.1 x 0.38 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour; lamp heads and screens glow with the material's userData.u.uNight uniform (0 day .. 1 night, set in the snippet).
+Acorn lamp built in code by the engine (src/world/Furniture.js): plaza lamp post. Origin on the ground (pavement top), +Y up; 0.38 x 4.8 x 0.38 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour; lamp heads and screens glow with the material's userData.u.uNight uniform (0 day .. 1 night, set in the snippet).
 
 ```js
 import * as THREE from 'three';
@@ -936,7 +936,7 @@ const props = new LooseProps({ scene, physics, spots: [{ type: 'parasol', x: 0, 
 
 <details id="snippet-engine-furniture-bench"><summary><b>Bench</b> <code>engine-furniture-bench</code></summary>
 
-Bench built in code by the engine (src/world/Furniture.js). Origin on the ground (pavement top), +Y up, the seat faces -Z; 1.8 x 0.85 x 0.51 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour.
+Bench built in code by the engine (src/world/Furniture.js). Origin on the ground (pavement top), +Y up, the seat faces -Z; 1.8 x 0.84 x 0.51 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour.
 
 ```js
 import * as THREE from 'three';
@@ -952,7 +952,7 @@ scene.add(item);
 
 <details id="snippet-engine-furniture-bikeRack"><summary><b>Bike rack</b> <code>engine-furniture-bikeRack</code></summary>
 
-Bike rack built in code by the engine (src/world/Furniture.js). Origin on the ground (pavement top), +Y up; 0.65 x 1.2 x 0.05 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour.
+Bike rack built in code by the engine (src/world/Furniture.js). Origin on the ground (pavement top), +Y up; 0.65 x 1.1 x 0.05 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour.
 
 ```js
 import * as THREE from 'three';
@@ -968,7 +968,7 @@ scene.add(item);
 
 <details id="snippet-engine-furniture-bollard"><summary><b>Bollard</b> <code>engine-furniture-bollard</code></summary>
 
-Bollard built in code by the engine (src/world/Furniture.js). Origin on the ground (pavement top), +Y up; 0.20 x 1.0 x 0.20 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour.
+Bollard built in code by the engine (src/world/Furniture.js). Origin on the ground (pavement top), +Y up; 0.20 x 0.95 x 0.20 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour.
 
 ```js
 import * as THREE from 'three';
@@ -1076,7 +1076,7 @@ const loose = new LooseProps({ scene, physics, spots: [{ type: 'drum', x: 0, z: 
 
 <details id="snippet-engine-furniture-cobra"><summary><b>Cobra-head street light</b> <code>engine-furniture-cobra</code></summary>
 
-Cobra-head street light built in code by the engine (src/world/Furniture.js): 9 m arterial cobra head; the arm points along +X. Origin on the ground (pavement top), +Y up, the arm reaches along +X from the pole; 3.4 x 9.4 x 0.40 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour; lamp heads and screens glow with the material's userData.u.uNight uniform (0 day .. 1 night, set in the snippet).
+Cobra-head street light built in code by the engine (src/world/Furniture.js): 9 m arterial cobra head; the arm points along +X. Origin on the ground (pavement top), +Y up, the arm reaches along +X from the pole; 3.4 x 9.1 x 0.40 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour; lamp heads and screens glow with the material's userData.u.uNight uniform (0 day .. 1 night, set in the snippet).
 
 ```js
 import * as THREE from 'three';
@@ -1093,7 +1093,7 @@ scene.add(item);
 
 <details id="snippet-engine-furniture-doubleGlobe"><summary><b>Double-globe promenade lamp</b> <code>engine-furniture-doubleGlobe</code></summary>
 
-Double-globe promenade lamp built in code by the engine (src/world/Furniture.js): twin-globe lamp; the crossarm runs along the kerb. Origin on the ground (pavement top), +Y up, the crossarm runs along X; 1.7 x 5.5 x 0.46 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour; lamp heads and screens glow with the material's userData.u.uNight uniform (0 day .. 1 night, set in the snippet).
+Double-globe promenade lamp built in code by the engine (src/world/Furniture.js): twin-globe lamp; the crossarm runs along the kerb. Origin on the ground (pavement top), +Y up, the crossarm runs along X; 1.7 x 5.2 x 0.46 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour; lamp heads and screens glow with the material's userData.u.uNight uniform (0 day .. 1 night, set in the snippet).
 
 ```js
 import * as THREE from 'three';
@@ -1110,7 +1110,7 @@ scene.add(item);
 
 <details id="snippet-engine-furniture-hydrant"><summary><b>Fire hydrant</b> <code>engine-furniture-hydrant</code></summary>
 
-Fire hydrant built in code by the engine (src/world/Furniture.js). Origin on the ground (pavement top), +Y up; 0.48 x 0.96 x 0.41 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour.
+Fire hydrant built in code by the engine (src/world/Furniture.js). Origin on the ground (pavement top), +Y up; 0.48 x 0.88 x 0.41 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour.
 
 ```js
 import * as THREE from 'three';
@@ -1141,7 +1141,7 @@ const props = new LooseProps({ scene, physics, spots: [{ type: 'bin', x: 0, z: 0
 
 <details id="snippet-engine-furniture-mailbox"><summary><b>Mailbox</b> <code>engine-furniture-mailbox</code></summary>
 
-Mailbox built in code by the engine (src/world/Furniture.js): USPS-style blue. Origin on the ground (pavement top), +Y up, the front faces -Z; 0.54 x 1.3 x 0.49 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour.
+Mailbox built in code by the engine (src/world/Furniture.js): neutral dark paint, no marks. Origin on the ground (pavement top), +Y up, the front faces -Z; 0.54 x 1.3 x 0.49 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour.
 
 ```js
 import * as THREE from 'three';
@@ -1173,7 +1173,7 @@ scene.add(item);
 
 <details id="snippet-engine-furniture-meter"><summary><b>Parking meter</b> <code>engine-furniture-meter</code></summary>
 
-Parking meter built in code by the engine (src/world/Furniture.js). Origin on the ground (pavement top), +Y up, the front faces -Z; 0.17 x 1.6 x 0.15 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour; lamp heads and screens glow with the material's userData.u.uNight uniform (0 day .. 1 night, set in the snippet).
+Parking meter built in code by the engine (src/world/Furniture.js). Origin on the ground (pavement top), +Y up, the front faces -Z; 0.17 x 1.5 x 0.15 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour; lamp heads and screens glow with the material's userData.u.uNight uniform (0 day .. 1 night, set in the snippet).
 
 ```js
 import * as THREE from 'three';
@@ -1190,7 +1190,7 @@ scene.add(item);
 
 <details id="snippet-engine-furniture-pathOfGold"><summary><b>Path of Gold lamp</b> <code>engine-furniture-pathOfGold</code></summary>
 
-Path of Gold lamp built in code by the engine (src/world/Furniture.js): ornate trident lamp post with gold lanterns. Origin on the ground (pavement top), +Y up; 1.9 x 8.2 x 0.68 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour; lamp heads and screens glow with the material's userData.u.uNight uniform (0 day .. 1 night, set in the snippet).
+Path of Gold lamp built in code by the engine (src/world/Furniture.js): ornate trident lamp post with gold lanterns. Origin on the ground (pavement top), +Y up; 1.9 x 7.9 x 0.68 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour; lamp heads and screens glow with the material's userData.u.uNight uniform (0 day .. 1 night, set in the snippet).
 
 ```js
 import * as THREE from 'three';
@@ -1253,7 +1253,7 @@ const loose = new LooseProps({ scene, physics, spots: [{ type: 'barrier', x: 0, 
 
 <details id="snippet-engine-furniture-cobraRes"><summary><b>Residential street light</b> <code>engine-furniture-cobraRes</code></summary>
 
-Residential street light built in code by the engine (src/world/Furniture.js): 7.6 m residential cobra head. Origin on the ground (pavement top), +Y up, the arm reaches along +X from the pole; 2.7 x 8.1 x 0.40 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour; lamp heads and screens glow with the material's userData.u.uNight uniform (0 day .. 1 night, set in the snippet).
+Residential street light built in code by the engine (src/world/Furniture.js): 7.6 m residential cobra head. Origin on the ground (pavement top), +Y up, the arm reaches along +X from the pole; 2.7 x 7.8 x 0.40 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour; lamp heads and screens glow with the material's userData.u.uNight uniform (0 day .. 1 night, set in the snippet).
 
 ```js
 import * as THREE from 'three';
@@ -1302,7 +1302,7 @@ scene.add(item);
 
 <details id="snippet-engine-furniture-mastPole"><summary><b>Signal mast pole</b> <code>engine-furniture-mastPole</code></summary>
 
-Signal mast pole built in code by the engine (src/world/Furniture.js): 7 m pole for a mast arm. Origin on the ground (pavement top), +Y up; 0.68 x 7.3 x 0.65 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour.
+Signal mast pole built in code by the engine (src/world/Furniture.js): 7 m pole for a mast arm. Origin on the ground (pavement top), +Y up; 0.68 x 7.0 x 0.65 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour.
 
 ```js
 import * as THREE from 'three';
@@ -1318,7 +1318,7 @@ scene.add(item);
 
 <details id="snippet-engine-furniture-pedPole"><summary><b>Signal pedestal pole</b> <code>engine-furniture-pedPole</code></summary>
 
-Signal pedestal pole built in code by the engine (src/world/Furniture.js): 4.6 m pole. Origin on the ground (pavement top), +Y up; 0.40 x 4.9 x 0.40 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour.
+Signal pedestal pole built in code by the engine (src/world/Furniture.js): 4.6 m pole. Origin on the ground (pavement top), +Y up; 0.40 x 4.6 x 0.40 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour.
 
 ```js
 import * as THREE from 'three';
@@ -1364,7 +1364,7 @@ scene.add(item);
 
 <details id="snippet-engine-furniture-trashCan"><summary><b>Trash can</b> <code>engine-furniture-trashCan</code></summary>
 
-Trash can built in code by the engine (src/world/Furniture.js): green or black by instance colour. Origin on the ground (pavement top), +Y up; 0.64 x 1.1 x 0.61 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour.
+Trash can built in code by the engine (src/world/Furniture.js): green or black by instance colour. Origin on the ground (pavement top), +Y up; 0.64 x 1.0 x 0.61 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour.
 
 ```js
 import * as THREE from 'three';
@@ -1380,7 +1380,7 @@ scene.add(item);
 
 <details id="snippet-engine-furniture-utilityPole"><summary><b>Utility pole</b> <code>engine-furniture-utilityPole</code></summary>
 
-Utility pole built in code by the engine (src/world/Furniture.js): wire attachment points in FURNITURE\_META. Origin on the ground (pavement top), +Y up, the crossarm runs along X; 2.4 x 11.5 x 0.31 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour.
+Utility pole built in code by the engine (src/world/Furniture.js): wire attachment points in FURNITURE\_META. Origin on the ground (pavement top), +Y up, the crossarm runs along X; 2.4 x 11.0 x 0.26 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour.
 
 ```js
 import * as THREE from 'three';
@@ -1396,7 +1396,7 @@ scene.add(item);
 
 <details id="snippet-engine-furniture-utilityPoleTx"><summary><b>Utility pole with transformer</b> <code>engine-furniture-utilityPoleTx</code></summary>
 
-Utility pole with transformer built in code by the engine (src/world/Furniture.js). Origin on the ground (pavement top), +Y up, the crossarm runs along X; 2.4 x 11.5 x 0.86 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour.
+Utility pole with transformer built in code by the engine (src/world/Furniture.js). Origin on the ground (pavement top), +Y up, the crossarm runs along X; 2.4 x 11.0 x 0.83 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour.
 
 ```js
 import * as THREE from 'three';

@@ -1,0 +1,427 @@
+// StreetKit: the street furniture kit (samples/public/street/, built by tools/blender/street/; its README is the contract)
+// drawn by Props.js in place of Furniture.js's procedural pieces, and the rules that dress a street with the pieces
+// Furniture.js never had. The desktop tier of a city turns it on; phones keep the procedural pieces.
+//
+//   const kit = await loadStreetKit(import.meta.env.BASE_URL + 'street/');   // kit.glb, and kit-near.glb when it exists
+//   new MapWorld({ ..., street: { kit, city: 'atlanta' } });                  // Props draws every type the kit has from it
+//
+// Levels: near (kit-near.glb, nodes `<piece>`; the mid level until that file exists or when a near node carries no vertex
+// colours), mid and far (kit.glb, nodes `<piece>_mid` / `<piece>_far`). A piece's geometry is Furniture.js's vertex layout
+// (position, normal, color, aSurf: roughness, metalness, night glow, paint mask), indexed; glass and chain-link (the
+// kit's `Street Glass` and `Street Wire`) go to a see-through geometry (rgba colour) drawn by a second, blended mesh.
+// Lenses glow at night (lamp glass brighter than screens); a signal's lenses stay dark (Props' lens discs show its
+// phase). The trash can, news box, A-frame and café chairs take the instance colour on their main paint.
+//
+// dressStreets(props) (Props.build calls it with the kit on): what a real street has beyond Furniture.js's pieces, by
+// rule from the map, seeded (the same street on every load), each on a free sidewalk spot (Props.spot: off carriageways,
+// crossings, driveways and bus boarding areas) and off decks:
+//   hydrants        each block face: one near a corner, then every 90 to 150 m (none within 75 m of another)
+//   pay stations    one on most block faces of busy streets with a parking lane
+//   bins, racks     on shop frontage (buildings whose use is retail or commercial, or unlabelled on a busy street):
+//                   a bin every 45 m or so, pairs of U racks, café umbrellas where the walk is wide
+//   bus stops       a flag pole, bench and bin between the shelters on busy streets; a bin beside each shelter
+//   cabinets        a telecom cabinet near one corner of each signalled junction; pedestals on residential streets
+//   standpipes      on the wall of tall buildings, beside the frontage
+//   bollards        along plaza edges that face a road
+//   fences          along the street edges of half the parking lots (lot entrances left open); lot lights in big lots
+//   tree guards     round sidewalk trees (New York, Chicago)
+//   city pieces     New York (every street a shopping street): sidewalk sheds in front of building works and many
+//                   towers, newsstands and subway stairs near the corners of wide streets; Atlanta: brick planter walls
+//                   on downtown frontage; Miami: pastel benches, coral walls round lots
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RBIT, samplePolyline } from './RoadNetwork.js';
+import { mulberry32, pointInPoly, ringBounds, signedArea } from './geom.js';
+
+/** Pieces whose main paint takes the instance colour (Props' bin, news box, board and chair colours). */
+const TINT = new Set(['trashCan', 'newsBox', 'aframe', 'cafeSet', 'wheeledBin']);
+const SEE = new Set(['Street Glass', 'Street Wire']);
+
+// ------------------------------------------------------------------ loading
+const isGlb = (b) => b && b.byteLength > 12 && new Uint32Array(b, 0, 1)[0] === 0x46546c67; // 'glTF'
+
+/**
+ * Fetch and parse the kit: kit.glb (mid and far) and, when the folder has it, kit-near.glb (a missing file, or a dev
+ * server's page in its place, leaves the mid level close to the car).
+ * @param {string} base  folder URL with a trailing slash
+ */
+export async function loadStreetKit(base) {
+  const get = (f) => fetch(base + f).then((r) => (r.ok ? r.arrayBuffer() : null), () => null);
+  const [mid, near] = await Promise.all([get('kit.glb'), get('kit-near.glb')]);
+  if (!isGlb(mid)) throw new Error(`loadStreetKit: ${base}kit.glb`);
+  return parseStreetKit({ mid, near: isGlb(near) ? near : null });
+}
+
+/**
+ * Parse the kit's files: per piece its extras (meta), a geometry per level [near, mid, far] in Furniture.js's layout
+ * (null: no such level), the see-through parts per level (clear) and the default colour of a tinted piece (paint).
+ * @param {{ mid: ArrayBuffer, near?: ArrayBuffer | null }} files
+ * @returns {Promise<{ pieces: Record<string, { meta: any, geo: (THREE.BufferGeometry|null)[], clear: (THREE.BufferGeometry|null)[], paint: THREE.Color|null }>, near: boolean }>}
+ */
+export async function parseStreetKit({ mid, near = null }) {
+  const { MeshoptDecoder } = await import('three/addons/libs/meshopt_decoder.module.js');
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  const [M, N] = await Promise.all([loader.parseAsync(mid, ''), near ? loader.parseAsync(near, '') : null]);
+  const pieces = {};
+  for (const n of M.scene.children) {
+    const m = /^(.+)_(mid|far)$/.exec(n.userData.name || n.name);
+    if (!m) continue;
+    const P = pieces[m[1]] || (pieces[m[1]] = { meta: { ...n.userData, name: m[1] }, geo: [null, null, null], clear: [null, null, null], paint: null, nodes: [] });
+    P.nodes[m[2] === 'mid' ? 1 : 2] = n;
+  }
+  if (N) for (const n of N.scene.children) { const P = pieces[n.userData.name || n.name]; if (P && coloured(n)) P.nodes[0] = n; }
+  for (const [name, P] of Object.entries(pieces)) {
+    if (TINT.has(name) && P.nodes[1]) P.paint = dominantPaint(P.nodes[1]);
+    for (let k = 0; k < 3; k++) if (P.nodes[k]) [P.geo[k], P.clear[k]] = level(P.nodes[k], P);
+    if (!P.geo[0]) { P.geo[0] = P.geo[1]; P.clear[0] = P.clear[1]; }
+    delete P.nodes;
+  }
+  return { pieces, near: !!N };
+}
+
+const coloured = (n) => { let ok = true; n.traverse((m) => { if (m.isMesh && !m.geometry.attributes.color) ok = false; }); return ok; };
+
+/** The most common colour of a piece's paint and plastic faces (the part a tinted piece recolours). */
+function dominantPaint(node) {
+  const votes = new Map();
+  node.traverse((m) => {
+    if (!m.isMesh || !/Paint|Plastic/.test(m.material.name) || !m.geometry.attributes.color) return;
+    const c = m.geometry.attributes.color, ix = m.geometry.index;
+    for (let t = 0; t < ix.count; t += 3) { const i = ix.getX(t), k = [c.getX(i), c.getY(i), c.getZ(i)].map((v) => Math.round(v * 255)).join(','); votes.set(k, (votes.get(k) || 0) + 1); }
+  });
+  let best = null, n = 0;
+  for (const [k, v] of votes) if (v > n) { n = v; best = k; }
+  return best ? new THREE.Color(...best.split(',').map((v) => v / 255)) : null;
+}
+
+/** One level of a piece: [opaque geometry in the furniture layout, see-through geometry (rgba)], each indexed or null. */
+function level(node, P) {
+  node.updateMatrixWorld(true);
+  const solid = [], clear = [], signal = P.meta.family === 'signals', paint = P.paint;
+  node.traverse((m) => {
+    if (!m.isMesh) return;
+    const src = m.geometry, mat = m.material, see = SEE.has(mat.name), lens = mat.name === 'Street Lens', n = src.attributes.position.count;
+    const g = new THREE.BufferGeometry();
+    for (const k of ['position', 'normal']) {
+      const a = src.attributes[k], f = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) for (let j = 0; j < 3; j++) f[i * 3 + j] = a.getComponent(i, j);
+      g.setAttribute(k, new THREE.BufferAttribute(f, 3));
+    }
+    g.setIndex(Array.from(src.index.array)); // the kit's meshes are indexed (contract)
+    g.applyMatrix4(m.matrixWorld);
+    const col = src.attributes.color; // the colour is in the vertex colours (contract; the factors are Blender's default 0.8)
+    const C = new Float32Array(n * (see ? 4 : 3)), S = new Float32Array(n * 4);
+    // lamp glass glows brighter than a screen; a signal's lenses stay dark under Props' phase discs
+    let emit = 0;
+    if (lens && !signal) { const c0 = col ? col.getX(0) + col.getY(0) + col.getZ(0) : 3; emit = c0 > 2.1 ? 0.8 : 0.3; }
+    const glass = mat.name === 'Street Glass', pl = paint && paint.r + paint.g + paint.b;
+    for (let i = 0; i < n; i++) {
+      let r = col ? col.getX(i) : 1, gg = col ? col.getY(i) : 1, b = col ? col.getZ(i) : 1, w = 0;
+      if (lens && signal) r = gg = b = 0.03;
+      // the main paint (its hue, worn lighter or darker): white times the wear, so the instance colour shows through it
+      const sum = r + gg + b;
+      if (paint && !see && /Paint|Plastic/.test(mat.name) && sum > 0 && Math.abs(r / sum - paint.r / pl) + Math.abs(gg / sum - paint.g / pl) + Math.abs(b / sum - paint.b / pl) < 0.06) { r = gg = b = Math.min(sum / pl, 1.5); w = 1; }
+      // glass at the engine's shelter glass (a lit pale pane at 0.3 reads as frosted)
+      if (see) C.set(glass ? [r * 0.7, gg * 0.7, b * 0.7, 0.2] : [r, gg, b, mat.opacity], i * 4);
+      else { C.set([r, gg, b], i * 3); S.set([mat.roughness ?? 0.6, mat.metalness ?? 0, emit, w], i * 4); }
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(C, see ? 4 : 3));
+    if (!see) g.setAttribute('aSurf', new THREE.BufferAttribute(S, 4));
+    (see ? clear : solid).push(g);
+  });
+  const merge = (L) => { if (!L.length) return null; const g = L.length > 1 ? mergeGeometries(L) : L[0]; g.computeBoundingSphere(); g.userData.tris = g.index.count / 3; return g; };
+  return [merge(solid), merge(clear)];
+}
+
+// ------------------------------------------------------------------ keep-out areas
+/** Oriented rectangles (crossings, bus boarding areas) in a coarse grid: hit(x, z). */
+export class KeepOut {
+  constructor(cell = 16) { this.c = cell; this.m = new Map(); }
+  /** Centre (x, z), unit axis (ux, uz), half length along it hl, half width across hw. */
+  add(x, z, ux, uz, hl, hw) {
+    const q = [x, z, ux, uz, hl, hw], e = hl + hw, c = this.c;
+    for (let i = Math.floor((x - e) / c); i <= Math.floor((x + e) / c); i++) for (let j = Math.floor((z - e) / c); j <= Math.floor((z + e) / c); j++) {
+      const k = i * 100003 + j; let a = this.m.get(k); if (!a) this.m.set(k, a = []); a.push(q);
+    }
+  }
+  hit(x, z) {
+    const a = this.m.get(Math.floor(x / this.c) * 100003 + Math.floor(z / this.c));
+    if (a) for (const q of a) { const dx = x - q[0], dz = z - q[1]; if (Math.abs(dx * q[2] + dz * q[3]) < q[4] && Math.abs(dz * q[2] - dx * q[3]) < q[5]) return true; }
+    return false;
+  }
+}
+
+/** Where people cross: every arm of every junction (crosswalks are painted |r| + 1 to |r| + 4 m out), kerb to building line. */
+export function crossingZones(net) {
+  const K = new KeepOut();
+  for (const R of net.list) {
+    const st = R.st;
+    if (R.filler || R.bridge || st.minor) continue;
+    for (const it of R.xints && R.xints.length ? R.ints.concat(R.xints) : R.ints) for (const ds of [-1, 1]) {
+      const s = it.s + ds * (Math.abs(it.r) + 2.5);
+      if (s < 0 || s > R.pp.L) continue;
+      const [x, z, dx, dz] = samplePolyline(R.pts, R.pp, s);
+      K.add(x, z, dx, dz, 1.9, st.hw + (st.sidewalk || 0) + 0.3);
+    }
+  }
+  return K;
+}
+
+// ------------------------------------------------------------------ colliders
+const rot = (yaw, lx, lz) => [lx * Math.cos(yaw) + lz * Math.sin(yaw), -lx * Math.sin(yaw) + lz * Math.cos(yaw)];
+/**
+ * Static boxes for a placed piece from its extras' box (kind 3): one around a free piece's turned footprint, a module run
+ * (scaled sx along +X) in slices of about 1 m so a diagonal fence is not one fat box.
+ */
+export function pieceColliders(colliders, meta, x, y, z, yaw, sx = 1) {
+  const [x0, y0, z0] = meta.min, [x1, y1, z1] = meta.max, L = (x1 - x0) * sx, n = meta.kind === 'module' ? Math.max(1, Math.round(L)) : 1;
+  for (let k = 0; k < n; k++) {
+    const a = x0 * sx + (L * k) / n, b = x0 * sx + (L * (k + 1)) / n;
+    let mx = Infinity, Mx = -Infinity, mz = Infinity, Mz = -Infinity;
+    for (const [lx, lz] of [[a, z0], [b, z0], [a, z1], [b, z1]]) { const [ox, oz] = rot(yaw, lx, lz); mx = Math.min(mx, ox); Mx = Math.max(Mx, ox); mz = Math.min(mz, oz); Mz = Math.max(Mz, oz); }
+    colliders.add(x + mx, y + y0 - 0.2, x + Mx, y + y1, z + mz, z + Mz, 3);
+  }
+}
+
+// ------------------------------------------------------------------ dressing
+const yawX = (ux, uz) => Math.atan2(-uz, ux);      // local +X onto (ux, uz)
+const yawNegZ = (ux, uz) => Math.atan2(-ux, -uz);  // local -Z onto (ux, uz)
+const yawFace = (ux, uz) => Math.atan2(ux, uz);    // local +Z onto (ux, uz)
+const SHOP = /^(retail|commercial|kiosk|retail;office|supermarket|shop)$/;
+const TALL = 30; // m: a tower's frontage (standpipes, New York's sheds)
+const FENCE = { 'new-york': 'fenceIron', chicago: 'fenceIron', miami: 'coralWall' };
+
+/** Buildings by 16 m cell: at(x, z) -> the building record whose footprint holds (x, z), or null. */
+function buildingGrid(list) {
+  const m = new Map(), c = 16;
+  list.forEach((b) => {
+    if (!b || !b.p || b.p.length < 3) return;
+    const bb = ringBounds(b.p);
+    for (let i = Math.floor(bb.minX / c); i <= Math.floor(bb.maxX / c); i++) for (let j = Math.floor(bb.minZ / c); j <= Math.floor(bb.maxZ / c); j++) {
+      const k = i * 100003 + j; let a = m.get(k); if (!a) m.set(k, a = []); a.push(b);
+    }
+  });
+  return (x, z) => { for (const b of m.get(Math.floor(x / c) * 100003 + Math.floor(z / c)) || []) if (pointInPoly(x, z, b.p, b.hl)) return b; return null; };
+}
+
+/**
+ * Place the pieces Furniture.js never had (see the header) through props.F, with colliders and grid points.
+ * @param {import('./Props.js').Props} P  @returns {Record<string, number>} counts per piece
+ */
+export function dressStreets(P) {
+  const K = P.kit.pieces, r = P.raster, F = P.F, city = P.city || '', rnd = mulberry32((P.seed * 48271) ^ 0x57ee7);
+  const midtown = city === 'new-york'; // every street a shopping street
+  const cnt = {}, bAt = buildingGrid(P.data.buildings || []);
+  const hydrants = new KeepOut(32);
+  for (const h of F.types.get('hydrant') || []) hydrants.add(h.x, h.z, 1, 0, 75, 75);
+  const put = (t, x, z, yaw, o = null, solid = true) => {
+    if (!K[t] || P.underDeck(x, z, 1, (K[t].meta.max[1] || 1) + 0.5)) return false;
+    const y = P.baseY(x, z);
+    F.add(t, x, y, z, yaw, o); P.grid.add(x, z); cnt[t] = (cnt[t] || 0) + 1;
+    if (solid) pieceColliders(P.colliders, K[t].meta, x, y, z, yaw, (o && o.sx) || 1);
+    return true;
+  };
+  const free = (x, z, rb, gap) => P.spot(x, z, rb, gap) && !P.treeGrid.near(x, z, 1.2) && !P.poleGrid.near(x, z, 1.0);
+  const paved = (x, z, rb) => !r || (!(r.get(x, z) & (RBIT.ROAD | RBIT.SERVICE | RBIT.WATER)) && !r.any(x, z, rb, RBIT.BUILDING));
+  /**
+   * A run of a module piece along (ux, uz) for length L, its street side (-Z) toward (nx, nz), its origin line through
+   * (x, z); each module's footprint is tested at its start, middle and end (test, or: paved, clear of other pieces and
+   * keep-out areas); whole: all or nothing.
+   */
+  const run = (t, x, z, ux, uz, L, nx, nz, test = null, whole = false) => {
+    const p = K[t]; if (!p) return 0;
+    const M = p.meta, ml = M.L || M.max[0] - M.min[0], n = Math.floor(L / ml);
+    const fwd = uz * nx - ux * nz > 0, yaw = fwd ? yawX(ux, uz) : yawX(-ux, -uz);
+    const zc = -(M.min[2] + M.max[2]) / 2, hd = (M.max[2] - M.min[2]) / 2; // footprint centre: zc m toward the street side
+    const ok = test || ((qx, qz) => paved(qx, qz, Math.max(0.1, hd - 0.2)) && !P.grid.near(qx, qz, hd + 0.4) && !P.keep.hit(qx, qz));
+    const c = (a) => [x + ux * a + nx * zc, z + uz * a + nz * zc];
+    const good = [];
+    for (let k = 0; k < n; k++) good.push([k, k + 0.5, k + 1].every((f) => ok(...c(f * ml))));
+    if (!n || (whole && good.includes(false))) return 0;
+    let placed = 0;
+    for (let k = 0; k < n; k++) {
+      const a = (fwd ? k : k + 1) * ml;
+      if (good[k] && put(t, x + ux * a, z + uz * a, yaw)) { P.grid.add(...c((k + 0.5) * ml)); placed++; }
+    }
+    return placed;
+  };
+  // tall things a sidewalk shed must keep clear of (its deck is about 3 m up)
+  const tall = new KeepOut(16);
+  for (const t of ['cobra', 'cobraRes', 'pathOfGold', 'doubleGlobe', 'acorn', 'mastPole', 'pedPole', 'utilityPole', 'utilityPoleTx', 'shelter']) for (const it of F.types.get(t) || []) tall.add(it.x, it.z, 1, 0, 1.2, 1.2);
+  const shedOk = (qx, qz) => paved(qx, qz, 1.0) && !tall.hit(qx, qz) && !P.poleGrid.near(qx, qz, 2.2) && !P.treeGrid.near(qx, qz, 2.2) && !P.keep.hit(qx, qz);
+
+  for (const R of P.net.list) {
+    const st = R.st;
+    if (R.filler || R.bridge || st.minor || !(st.sidewalk > 0)) continue;
+    const L = R.pp.L, hw = st.hw, sw = st.sidewalk, base = st.base;
+    const drivable = base !== 'service' && base !== 'busway', busy = /^(primary|secondary|tertiary)$/.test(base);
+    const commercial = busy || base === 'unclassified' || midtown;
+    const at = (s, lat) => { const [x, z, dx, dz] = samplePolyline(R.pts, R.pp, Math.max(0, Math.min(L, s))); return { x: x - dz * lat, z: z + dx * lat, dx, dz }; };
+    /** The building line across the walk from c (on the centre line) toward (nx, nz): its distance, or 0 (none: open ground). */
+    const line = (c, nx, nz, open = false) => {
+      let d = hw + 1.0;
+      for (; r && d <= hw + sw + 7.6; d += 0.4) {
+        const v = r.get(c.x + nx * d, c.z + nz * d);
+        if (v & RBIT.BUILDING) return d;
+        if (!(v & RBIT.SIDEWALK) || (v & (RBIT.ROAD | RBIT.SERVICE))) break;
+      }
+      return open ? d : 0;
+    };
+    const ints = R.ints.map((it) => [it.s, Math.abs(it.r)]).sort((a, b) => a[0] - b[0]);
+    const bounds = [[0, 0], ...ints, [L, 0]];
+    for (const side of [-1, 1]) {
+      const toRoad = (p) => yawNegZ(side * p.dz, -side * p.dx), away = (p) => yawNegZ(-side * p.dz, side * p.dx);
+      // ---- per block face: hydrants, a pay station
+      for (let k = 0; k + 1 < bounds.length; k++) {
+        const s0 = bounds[k][0] + bounds[k][1] + 5.2, s1 = bounds[k + 1][0] - bounds[k + 1][1] - 5.2;
+        if (s1 - s0 < 8) continue;
+        if (drivable) for (let s = s0 + rnd() * 6; s < s1; s += 90 + rnd() * 60) {
+          const p = at(s, side * (hw + 0.6));
+          if (hydrants.hit(p.x, p.z) || !free(p.x, p.z, 0.3, 0.9)) continue;
+          if (put('hydrant', p.x, p.z, toRoad(p))) hydrants.add(p.x, p.z, 1, 0, 75, 75);
+        }
+        if (busy && st.parkW > 0 && s1 - s0 > 40 && rnd() < 0.6) for (const u of [0.5, 0.35, 0.65]) {
+          const p = at(s0 + (s1 - s0) * u, side * (hw + 0.6));
+          if (free(p.x, p.z, 0.4, 1.2) && put('payStation', p.x, p.z, away(p))) break;
+        }
+      }
+      // ---- frontage: walk the block, read the building behind the walk
+      for (let s = 6 + rnd() * 10; s < L - 6; s += 9 + rnd() * 8) {
+        let near = false;
+        for (const [js, jr] of ints) if (Math.abs(js - s) < jr + 5) near = true;
+        if (near) continue;
+        const c = at(s, 0), nx = -c.dz * side, nz = c.dx * side;
+        const bl = line(c, nx, nz);
+        const b = bl ? bAt(c.x + nx * (bl + 0.6), c.z + nz * (bl + 0.6)) : null;
+        const use = b ? b.t || 'yes' : '', home = /^(apartments|house|residential|terrace|detached|dormitory)$/.test(use);
+        const shop = SHOP.test(use) || (use === 'yes' && busy) || (midtown && !!b && (busy || !home)); // Midtown: shops on nearly every ground floor
+        const room = bl ? bl - (hw + 1.1) : 0, P2 = (d, t = 0) => [c.x + nx * d + c.dx * t, c.z + nz * d + c.dz * t];
+        // a run of a module piece along the building line, its back `gap` m off the wall
+        const wallRun = (t, gap, t0, len, test, whole) => { const [x, z] = P2(bl - gap - K[t].meta.max[2], t0); return run(t, x, z, c.dx, c.dz, len, -nx, -nz, test, whole); };
+        const u = rnd();
+        if (shop && commercial) {
+          if (u < 0.22) { const q = at(s, side * (hw + 0.65)); if (free(q.x, q.z, 0.35, 1.0)) put('trashCan', q.x, q.z, rnd() * 6.28, { color: new THREE.Color(rnd() < 0.8 ? 0x14402a : 0x1b1d1f) }); }
+          else if (u < 0.34) for (const t of [-0.45, 0.45]) { const q = at(s + t, side * (hw + 0.7)); if (free(q.x, q.z, 0.3, 0.6)) put('bikeRackU', q.x, q.z, yawX(nx, nz), null, false); }
+          else if (u < 0.5 && room >= 3.6) { const [x, z] = P2(bl - 1.5); if (free(x, z, 0.4, 1.6)) put('cafeUmbrella', x, z, yawX(c.dx, c.dz) + (rnd() - 0.5) * 0.4); }
+          else if (u < 0.56 && city === 'atlanta' && room >= 3.2 && b && (b.h || 0) > 20 && K.brickPlanterWall) wallRun('brickPlanterWall', 0.3, -2.4, 4.8 + (rnd() < 0.5 ? 2.4 : 0));
+        }
+        if (b && (b.h || 0) > TALL && room >= 1.0 && rnd() < 0.18) {
+          const [x, z] = P2(bl - 0.03, (rnd() - 0.5) * 3);
+          if (P.spot(x, z, 0, 0.8) && !P.grid.near(x, z, 0.8)) put('standpipe', x, z, yawFace(nx, nz), null, false);
+        }
+        // New York: sidewalk sheds in front of works and many towers under repair (six or three modules, wall to kerb side)
+        if (midtown && K.sidewalkShed && b && !b._shed && (b.t === 'construction' || ((b.h || 0) > 25 && rnd() < 0.2)) && bl - hw >= 3.3) {
+          b._shed = true;
+          if (wallRun('sidewalkShed', 0.02, -9.1, 18.3, shedOk, true) || wallRun('sidewalkShed', 0.02, -4.5, 9.15, shedOk, true)) cnt.shedRuns = (cnt.shedRuns || 0) + 1;
+        }
+        if (home && base === 'residential' && rnd() < 0.08) { const q = at(s, side * (hw + sw - 0.35)); if (free(q.x, q.z, 0.3, 1.0)) put('pedestalTelecom', q.x, q.z, away(q)); }
+      }
+    }
+    // ---- New York: newsstands and subway entrances near corners of wide streets, at the kerb, the walk left clear
+    if (midtown && busy) for (const [js, jr] of ints) {
+      const u = rnd(), side = rnd() < 0.5 ? -1 : 1, ds = rnd() < 0.5 ? -1 : 1;
+      const walk = (s) => { const c = at(s, 0); return line(c, -c.dz * side, c.dx * side, true) - hw; }; // kerb to building line
+      // a newsstand: its back to the kerb 0.5 m in, the window toward the walk
+      if (u < 0.25 && walk(js + ds * (jr + 9)) >= 4.6) {
+        const s = js + ds * (jr + 9), p = at(s, side * (hw + 1.55));
+        if (s > 4 && s < L - 4 && [-1.6, 0, 1.6].every((t) => { const q = at(s + t, side * (hw + 1.55)); return free(q.x, q.z, 0.6, t ? 0 : 2.5); })) put('newsstand', p.x, p.z, yawNegZ(-side * p.dz, side * p.dx));
+      // a subway stair: its long side along the kerb 0.6 m in, open toward the corner
+      } else if (u < 0.5 && K.subwayEntrance && walk(js + ds * (jr + 9.5)) >= 5.0) {
+        const s = js + ds * (jr + 9.5), p = at(s, side * (hw + 1.8));
+        if (s > 6 && s < L - 6 && [-2.6, -1.3, 0, 1.3, 2.6].every((t) => { const q = at(s + t, side * (hw + 1.8)); return free(q.x, q.z, 1.1, t ? 0 : 3.0); })) {
+          put('subwayEntrance', p.x, p.z, yawFace(-ds * p.dx, -ds * p.dz));
+          for (const t of [-2.6, 2.6]) { const q = at(s + t, side * (hw + 1.8)); P.grid.add(q.x, q.z); }
+        }
+      }
+    }
+  }
+
+  // ---- signalled junctions: a telecom cabinet near one corner, on a street that leads away from it
+  const cab = new KeepOut(32);
+  for (const R of P.net.list) {
+    const st = R.st;
+    if (R.filler || R.bridge || st.minor || !(st.sidewalk > 1.5)) continue;
+    for (const it of R.ints) {
+      const [cx, cz, dx, dz] = samplePolyline(R.pts, R.pp, it.s);
+      if (!P.sigGrid || !P.sigGrid.near(cx, cz, 20) || cab.hit(cx, cz)) continue;
+      const ds = rnd() < 0.5 ? -1 : 1, side = rnd() < 0.5 ? -1 : 1, s = it.s + ds * (it.r + 6.5 + rnd() * 3);
+      if (s < 2 || s > R.pp.L - 2) continue;
+      const [x, z, ux, uz] = samplePolyline(R.pts, R.pp, s), lat = side * (st.hw + 0.85), px = x - uz * lat, pz = z + ux * lat;
+      if (!free(px, pz, 0.5, 1.4)) continue;
+      if (put('cabinetTelecom', px, pz, yawNegZ(-side * uz, side * ux))) cab.add(cx, cz, 1, 0, 25, 25);
+    }
+  }
+
+  // ---- bus stops: a bin beside each shelter; flag, bench and bin between them on busy streets
+  for (const q of P.stops || []) {
+    const x = q.x + q.tx * 3.0 - q.tz * 0.3, z = q.z + q.tz * 3.0 + q.tx * 0.3; // past the shelter's downstream end, a little back from the kerb
+    if (free(x, z, 0.35, 0.9)) put('trashCan', x, z, 0, { color: new THREE.Color(0x14402a) });
+  }
+  for (const R of P.net.list) {
+    const st = R.st;
+    if (R.filler || R.bridge || st.minor || !(st.sidewalk >= 2.2) || !/^(primary|secondary|tertiary)$/.test(st.base)) continue;
+    for (const dir of st.oneway ? [1] : [1, -1]) for (let s = 80 + rnd() * 60; s < R.pp.L - 20; s += 260 + rnd() * 80) {
+      let [di, ri] = [Infinity, 0];
+      for (const it of R.ints) if (Math.abs(it.s - s) < di) { di = Math.abs(it.s - s); ri = Math.abs(it.r); }
+      if (di < ri + 8) continue;
+      const [x, z, dx, dz] = samplePolyline(R.pts, R.pp, s), tx = dx * dir, tz = dz * dir, lat = dir * (st.hw + 0.6);
+      const px = x - dz * lat, pz = z + dx * lat;
+      if ((P.stops || []).some((o) => (o.x - px) ** 2 + (o.z - pz) ** 2 < 200 * 200) || !free(px, pz, 0.3, 1.2)) continue;
+      if (!put('busStopPole', px, pz, yawX(tx, tz))) continue;
+      P.stops.push({ x: px, z: pz, name: R.name || '', tx, tz });
+      P.keep.add(px - tx * 6, pz - tz * 6, tx, tz, 7, 0.9); // the boarding strip behind the flag
+      const lb = dir * (st.hw + st.sidewalk * 0.7), bx = x - dz * lb - tx * 4, bz = z + dx * lb - tz * 4;
+      if (st.sidewalk >= 3 && P.spot(bx, bz, 0.45, 1.6)) put(city === 'miami' ? 'pastelBench' : 'bench', bx, bz, yawNegZ(dz * dir, -dx * dir));
+      const cx = bx - tx * 1.6, cz = bz - tz * 1.6;
+      if (free(cx, cz, 0.35, 0.9)) put('trashCan', cx, cz, 0, { color: new THREE.Color(0x14402a) });
+    }
+  }
+
+  // ---- plazas: bollards along the edges that face a road
+  for (const pl of P.data.plazas || []) {
+    const p = pl && pl.p; if (!p || p.length < 3 || !r) continue;
+    let n = 0;
+    for (let i = 0; i < p.length && n < 24; i++) {
+      const a = p[i], b = p[(i + 1) % p.length], ex = b[0] - a[0], ez = b[1] - a[1], l = Math.hypot(ex, ez);
+      if (l < 3) continue;
+      const ux = ex / l, uz = ez / l; let nx = uz, nz = -ux;
+      if (pointInPoly((a[0] + b[0]) / 2 + nx * 0.5, (a[1] + b[1]) / 2 + nz * 0.5, p)) { nx = -nx; nz = -nz; }
+      if (!r.any((a[0] + b[0]) / 2 + nx * 3, (a[1] + b[1]) / 2 + nz * 3, 1.5, RBIT.ROAD)) continue;
+      for (let t = 0.8; t < l - 0.5 && n < 24; t += 1.6) {
+        const x = a[0] + ux * t - nx * 0.5, z = a[1] + uz * t - nz * 0.5;
+        if (P.spot(x, z, 0.15, 1.2, false) && put('bollard', x, z, 0)) n++;
+      }
+    }
+  }
+
+  // ---- parking lots: a fence or low wall along the street edges, lot lights in big lots
+  const fence = FENCE[city] || null;
+  for (const lot of P.data.parking || []) {
+    const p = lot && lot.p; if (!p || p.length < 3 || !r) continue;
+    const h = Math.abs(signedArea(p)), kind = fence || ['lowWall', 'fenceChainlink', 'hedge'][Math.floor(rnd() * 3)];
+    if (rnd() < 0.5) for (let i = 0; i < p.length; i++) { // half the lots open to the street
+      const a = p[i], b = p[(i + 1) % p.length], ex = b[0] - a[0], ez = b[1] - a[1], l = Math.hypot(ex, ez);
+      if (l < 4) continue;
+      const ux = ex / l, uz = ez / l; let nx = uz, nz = -ux;
+      const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
+      if (pointInPoly(mx + nx * 0.5, mz + nz * 0.5, p)) { nx = -nx; nz = -nz; }
+      if (!r.any(mx + nx * 2.5, mz + nz * 2.5, 2, RBIT.SIDEWALK | RBIT.ROAD)) continue; // not a street edge
+      const x0 = a[0] + ux * 0.6 - nx * 0.35, z0 = a[1] + uz * 0.6 - nz * 0.35;
+      run(kind, x0, z0, ux, uz, l - 1.2, nx, nz);
+    }
+    if (h > 3000 && K.lotLight) {
+      const bb = ringBounds(p);
+      for (let x = bb.minX + 16; x < bb.maxX - 8; x += 34) for (let z = bb.minZ + 16; z < bb.maxZ - 8; z += 34) {
+        if (pointInPoly(x, z, p) && P.spot(x, z, 1, 6, false) && !r.any(x, z, 1.5, RBIT.ROAD)) put('lotLight', x, z, rnd() * 6.28);
+      }
+    }
+  }
+
+  // ---- tree guards round sidewalk trees
+  if (city === 'new-york' || city === 'chicago') for (const a of P.treeGrid.m.values()) for (let i = 0; i < a.length; i += 2) {
+    const x = a[i], z = a[i + 1];
+    if (r && r.get(x, z) & RBIT.SIDEWALK && rnd() < 0.4 && K.treeGuard && !P.keep.hit(x, z) && !(r.get(x, z) & (RBIT.ROAD | RBIT.SERVICE)) && !P.underDeck(x, z, 1, 2)) { F.add('treeGuard', x, P.baseY(x, z), z, rnd() * 6.28); cnt.treeGuard = (cnt.treeGuard || 0) + 1; }
+  }
+  return cnt;
+}

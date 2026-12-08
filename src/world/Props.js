@@ -26,6 +26,10 @@
 //   lights                          { clustered: ClusteredLights, clusteredRange = 220, clusteredFade = 30 } lamp lights
 //                                   in a cluster list (NearestLights mode 'clustered'); default: the 8-PointLight pool
 //   skipLamps(st)                   true: no lamp poles on that road (MapWorld: the freeways, lit by Roadside.js)
+//   kit, city                       the street kit (StreetKit.js loadStreetKit) and the city it dresses ('atlanta',
+//                                   'new-york', 'chicago', 'miami'): every type the kit has is drawn from it at three
+//                                   levels (near / mid / far by distance, see LOD), nothing stands in a crossing, a
+//                                   driveway or a bus boarding area, and dressStreets adds what Furniture.js never had
 import * as THREE from 'three';
 import { RBIT, samplePolyline } from './RoadNetwork.js';
 import { pointInPoly, ringBounds, signedArea, mulberry32, hashStr, clamp } from './geom.js';
@@ -38,6 +42,7 @@ import {
   FURNITURE_META, makeFurnitureGeometry, makeShelterGlassGeometry, makePanelGeometry, makeDecalGeometry,
   createFurnitureMaterial, createPanelMaterial, createShelterGlassMaterial, buildSignAtlas,
 } from './Furniture.js';
+import { dressStreets, crossingZones } from './StreetKit.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _e = new THREE.Euler();
 const _q2 = new THREE.Quaternion(), _n = new THREE.Vector3();
@@ -84,8 +89,18 @@ const CULL = {
   cobra: 800, cobraRes: 650, pathOfGold: 700, doubleGlobe: 600, acorn: 400, mastPole: 700, mastArm: 700, pedPole: 550,
   sigHead: 480, pedHead: 260, signPost: 380, hydrant: 220, bollard: 200, trashCan: 230, bench: 230, bikeRack: 170,
   newsBox: 190, mailbox: 220, meter: 160, shelter: 480, utilityPole: 1000, utilityPoleTx: 1000, planter: 260,
-  aframe: 150, cafeSet: 180, pot: 200,
+  aframe: 150, cafeSet: 180, pot: 200, busStopPole: 380, lotLight: 600, newsstand: 400, sidewalkShed: 500,
 };
+// The kit's levels (StreetKit.js): PX is 1.5 px at the city camera (62 degrees over 1440 px). A level gives way to the
+// next well past where the two differ by less than that (near and mid within 6 cm: 53 m; mid and far within 20 cm:
+// 177 m; the desktop tier has the triangles), and a piece is not drawn where it would be thinner (kitCull).
+const PX = (1.5 * 62 * Math.PI) / 180 / 1440;
+const LOD = { near: 0.06 / PX, mid: 0.2 / PX };
+/** A kit piece's draw distance: its type's (CULL), less where its second-largest size falls under 1.5 px; a sign post and a mast arm go as far as what they carry. */
+function kitCull(type, meta) {
+  const c = CULL[type] || 300, e = meta.max.map((v, i) => v - meta.min[i]).sort((a, b) => b - a);
+  return type === 'signPost' || type === 'mastArm' ? c : Math.min(c, e[1] / PX);
+}
 const CHAIR_COLS = [0x1d4d3a, 0x161616, 0x8a1c1c, 0x2a3f6b, 0x7a7d80, 0x4b3621];
 const BOARD_COLS = [0x1b1b1b, 0x5a3a22, 0x24452f, 0x7a1f1f, 0x1f3354];
 const RANK = { motorway: 6, trunk: 5, primary: 4, secondary: 3, tertiary: 2, unclassified: 1, residential: 1, road: 1, living_street: 0 };
@@ -107,7 +122,8 @@ class FurnitureSet {
 const roadRule = (v, dflt) => (typeof v === 'function' ? v : v instanceof RegExp ? (name) => v.test(name) : () => dflt);
 
 export class Props {
-  constructor({ net, raster, colliders, data, isLand, groundAt, seed = 7, streets = null, signStyle = null, trees = null, lights = null, skipLamps = null }) {
+  constructor({ net, raster, colliders, data, isLand, groundAt, seed = 7, streets = null, signStyle = null, trees = null, lights = null, skipLamps = null, kit = null, city = null }) {
+    this.kit = kit; this.city = city;
     this.net = net; this.raster = raster; this.colliders = colliders; this.data = data; this.isLand = isLand;
     this.gy = groundAt || (() => 0);
     this.seed = seed;
@@ -138,6 +154,7 @@ export class Props {
 
   build() {
     this.grid = new PointGrid(8);
+    if (this.kit) this.keep = crossingZones(this.net); // kept clear: crossings, then bus boarding strips (tryShelter)
     // an elevated railway (city.json `el`, built by the game): its girders and the cross girders of its bents span the
     // street under it out to the kerbs, the lowest steel about 4 m up; a band EL_REACH m each side of a track
     this.elHash = new SegmentHash(16);
@@ -160,6 +177,7 @@ export class Props {
     this.buildFrontage();
     this.buildUtilityPoles();
     this.buildPlazaFurniture();
+    if (this.kit) this.counts.streetKit = dressStreets(this);
     this.finishFurniture();
     this.buildPointLights();
     return this.group;
@@ -205,14 +223,14 @@ export class Props {
       const spacing = st.sidewalk ? 30 : 45;
       for (const side of [-1, 1]) {
         for (let s = side > 0 ? 8 : 23; s < R.pp.L - 3; s += spacing) {
-          const [di, ri] = distToInt(R.ints, s);
+          const [di, ri] = distToInt(R.ints, s), clr = this.kit ? 4.6 : 2; // kit: past the crosswalk's landing
           let ss = s;
-          if (di < ri + 2) ss = s + (ri + 2 - di) + 0.5;
+          if (di < ri + clr) ss = s + (ri + clr - di) + 0.5;
           if (ss > R.pp.L - 2) continue;
           const [x, z, dx, dz] = samplePolyline(R.pts, R.pp, ss);
           const off = st.hw + (st.sidewalk ? 0.55 : 1.2);
           const px = x - dz * off * side, pz = z + dx * off * side;
-          if (!this.rasterFree(px, pz, 0.6, RBIT.BUILDING | RBIT.ROAD | RBIT.WATER)) continue;
+          if (!this.rasterFree(px, pz, 0.6, RBIT.BUILDING | RBIT.ROAD | RBIT.WATER) || (this.kit && !this.rasterFree(px, pz, 1.2, RBIT.SERVICE))) continue; // the kit: off driveways
           if (this.grid.near(px, pz, 12) || this.underDeck(px, pz, 1, 11)) continue; // a 9 m pole and its head under a deck
           this.grid.add(px, pz);
           // arm points toward the carriageway
@@ -256,7 +274,7 @@ export class Props {
       if (R.filler || R.bridge || st.minor || !match(R.name || '', R)) continue;
       for (const side of [-1, 1]) for (let s = side > 0 ? 6 : 20; s < R.pp.L - 3; s += step) {
         const [di, ri] = distToInt(R.ints, s);
-        if (di < ri + 2) continue;
+        if (di < ri + (this.kit ? 4.6 : 2)) continue;
         const [x, z, dx, dz] = samplePolyline(R.pts, R.pp, s);
         for (const off of [st.hw + 0.55, st.hw + 1.1, st.hw + 1.8]) {
           const px = x - dz * off * side, pz = z + dx * off * side;
@@ -354,6 +372,7 @@ export class Props {
     for (const h of heads) this.F.add('sigHead', h.x, h.y, h.z, yawNegZ(h.face[0], h.face[1]));
     for (const p of peds) this.F.add('pedHead', p.x, p.y, p.z, yawNegZ(p.face[0], p.face[1]));
     const bulbGeo = new THREE.CircleGeometry(0.105, 8).rotateY(Math.PI);
+    const lz = this.kit ? 0.152 : 0.128, ls = this.kit ? 1.33 : 1, pz = this.kit ? 0.537 : 0.525; // the kit's lenses: 0.15 m, out to 0.147 m (near level's domes), the hand's to 0.53
     this.bulbMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
     const bulbs = new THREE.InstancedMesh(bulbGeo, this.bulbMat, heads.length * 3 + peds.length);
     bulbs.name = 'signal-lenses';
@@ -363,14 +382,14 @@ export class Props {
       const yaw = yawNegZ(h.face[0], h.face[1]);
       const idx = [];
       for (let k = 0; k < 3; k++) {
-        setTRS(bulbs, bi, h.x + h.face[0] * 0.128, h.y - 0.6 + 0.335 * (1 - k), h.z + h.face[1] * 0.128, yaw);
+        setTRS(bulbs, bi, h.x + h.face[0] * lz, h.y - 0.6 + 0.335 * (1 - k), h.z + h.face[1] * lz, yaw, ls, ls, 1);
         bulbs.setColorAt(bi, off);
         idx.push(bi++);
       }
       h.sig.heads.push({ idx, group: h.group });
     }
     for (const p of peds) {
-      setTRS(bulbs, bi, p.x + p.face[0] * 0.525, p.y + 2.75, p.z + p.face[1] * 0.525, yawNegZ(p.face[0], p.face[1]), 1.2, 1.2, 1);
+      setTRS(bulbs, bi, p.x + p.face[0] * pz, p.y + 2.75, p.z + p.face[1] * pz, yawNegZ(p.face[0], p.face[1]), 1.2, 1.2, 1);
       bulbs.setColorAt(bi, off);
       p.sig.peds.push({ idx: bi++, group: p.group });
     }
@@ -562,6 +581,7 @@ export class Props {
     }
     if (gap > 0 && this.grid.near(x, z, gap)) return false;
     if (this.isLand && !this.isLand(x, z)) return false;
+    if (this.keep && (this.keep.hit(x, z) || (r && r.any(x, z, 1.2, RBIT.SERVICE)))) return false; // kit: crossings, bus boarding, driveways
     return true;
   }
   baseY(x, z) { return this.gy(x, z) + (this.raster && (this.raster.get(x, z) & RBIT.SIDEWALK) ? 0.17 : 0.06); }
@@ -569,6 +589,7 @@ export class Props {
   sign(x, y, z, key, yaw, w, h, cy, back = 'back', plaque = null) {
     if ((this.treeGrid && this.treeGrid.near(x, z, 1.3)) || (this.poleGrid && this.poleGrid.near(x, z, 1.0))) return false;
     this.F.add('signPost', x, y, z, 0, { sy: cy + h / 2 + 0.04 });
+    if (this.kit) { this.F.add('signBracket', x, y + cy, z, yaw); this.collide(x, y, z, 0.05, 0.05, cy); }
     const fx = Math.sin(yaw) * 0.045, fz = Math.cos(yaw) * 0.045;
     this.panels.push({ x: x + fx, y: y + cy, z: z + fz, yaw, w, h, a: key, b: back });
     if (plaque) this.panels.push({ x: x + fx, y: y + cy - h / 2 - 0.13, z: z + fz, yaw, w: 0.46, h: 0.155, a: plaque, b: 'back' });
@@ -600,7 +621,7 @@ export class Props {
     const col = (hex) => new THREE.Color(hex);
     const cnt = { stop: 0, blades: 0, oneway: 0, speed: 0, parkSigns: 0, hydrants: 0, trash: 0, mailboxes: 0, newsBoxes: 0, bikeRacks: 0, benches: 0, planters: 0, meters: 0, bollards: 0, shelters: 0, manholes: 0, drains: 0 };
     const nameGrid = new PointGrid(16);
-    const shelters = [], speeds = [];
+    const shelters = this.stops = [], speeds = [];
     const toRoadYaw = (p, side) => yawNegZ(side * p.dz, -side * p.dx);   // local -Z toward the carriageway
     const awayYaw = (p, side) => yawNegZ(-side * p.dz, side * p.dx);     // local -Z toward the buildings
 
@@ -649,21 +670,25 @@ export class Props {
               this.panels.push({ x: px + d[0] * o * sg, y: by + y, z: pz + d[1] * o * sg, yaw: yawFace(-d[1], d[0]), w: 0.9, h: 0.17, a: 'name:' + k, b: 'name:' + k });
             }
             nameGrid.add(c.cx, c.cz); cnt.blades++; cnt.bladesOnSignals = (cnt.bladesOnSignals || 0) + 1;
-          } else for (const [ds, side] of [[1, 1], [-1, -1], [1, -1], [-1, 1]]) {
-            const s = it.s + ds * (it.r + 1.0); if (s < 0.5 || s > L - 0.5) continue;
-            const p = at(R, s, side * (hw + 0.6));
-            if (!this.spot(p.x, p.z, 0.3, 0.6, sw > 0) || this.poleGrid.near(p.x, p.z, 2.5) || this.treeGrid.near(p.x, p.z, 1.4)) continue;
-            const y = this.baseY(p.x, p.z);
-            F.add('signPost', p.x, y, p.z, 0, { sy: 3.36 });
-            this.panels.push({ x: p.x, y: y + 3.0, z: p.z, yaw: yawFace(-p.dz, p.dx), w: 0.9, h: 0.17, a: 'name:' + name, b: 'name:' + name });
-            this.panels.push({ x: p.x, y: y + 3.22, z: p.z, yaw: yawFace(-cross.dz, cross.dx), w: 0.9, h: 0.17, a: 'name:' + cross.name, b: 'name:' + cross.name });
-            this.grid.add(p.x, p.z); nameGrid.add(c.cx, c.cz); cnt.blades++;
-            break;
+          } else {
+            let n = 0;
+            for (const [ds, side] of [[1, 1], [-1, -1], [1, -1], [-1, 1]]) {
+              const s = it.s + ds * (it.r + (this.kit ? 0.3 : 1.0)); if (s < 0.5 || s > L - 0.5) continue;
+              const p = at(R, s, side * (hw + 0.6));
+              if (!this.spot(p.x, p.z, 0.3, 0.6, sw > 0) || this.poleGrid.near(p.x, p.z, 2.5) || this.treeGrid.near(p.x, p.z, 1.4)) continue;
+              const y = this.baseY(p.x, p.z);
+              F.add('signPost', p.x, y, p.z, 0, { sy: this.kit ? 3.3 : 3.36 });
+              if (this.kit) { F.add('signBladeBracket', p.x, y + 3.3, p.z, yawX(p.dx, p.dz)); this.collide(p.x, y, p.z, 0.05, 0.05, 3.3); }
+              this.panels.push({ x: p.x, y: y + 3.0, z: p.z, yaw: yawFace(-p.dz, p.dx), w: 0.9, h: 0.17, a: 'name:' + name, b: 'name:' + name });
+              this.panels.push({ x: p.x, y: y + 3.22, z: p.z, yaw: yawFace(-cross.dz, cross.dx), w: 0.9, h: 0.17, a: 'name:' + cross.name, b: 'name:' + cross.name });
+              this.grid.add(p.x, p.z); nameGrid.add(c.cx, c.cz); cnt.blades++;
+              if (++n === (this.kit ? 2 : 1)) break; // the kit: a second post on another corner
+            }
           }
         }
         // ONE WAY (parallel to the street, arrow along the traffic) for the cross street
         if (st.oneway && drivable && st.base !== 'motorway' && !st.link && maxOther >= 0) {
-          const s = it.s + it.r + 1.6;
+          const s = it.s + it.r + (this.kit ? 4.9 : 1.6); // the kit: past the crosswalk's landing
           if (s < L - 0.5) {
             const p = at(R, s, hw + 0.55);
             if (this.spot(p.x, p.z, 0.3, 0.5, false)) { this.sign(p.x, this.baseY(p.x, p.z), p.z, 'oneR', yawFace(-p.dz, p.dx), 0.9, 0.3, 2.45, 'oneL'); cnt.oneway++; }
@@ -695,8 +720,10 @@ export class Props {
         if (drivable && rnd() < 0.3) { this.decal(c.cx + (rnd() - 0.5) * 2, c.cz + (rnd() - 0.5) * 2, rnd() * 6.28, 0.76, 0.76, 'manhole'); cnt.manholes++; }
         // corner furniture
         if (sw <= 0) continue;
+        // (the kit: 3 m further out, past the crosswalk's landing, and denser: bins, mailboxes, news boxes)
+        const kx = this.kit ? 3 : 0;
         for (const side of [-1, 1]) for (const ds of [-1, 1]) {
-          const S = (d) => it.s + ds * (it.r + d);
+          const S = (d) => it.s + ds * (it.r + d + kx);
           const inRange = (s) => s > 0.5 && s < L - 0.5;
           const kerb = (d, lat) => { const s = S(d); return inRange(s) ? at(R, s, side * (hw + lat)) : null; };
           let p;
@@ -706,17 +733,17 @@ export class Props {
             this.grid.add(p.x, p.z); this.collide(p.x, y, p.z, 0.18, 0.18, 0.85); cnt.hydrants++;
           }
           if (!commercial) continue;
-          if (rnd() < (blvd || prom ? 0.8 : 0.35) && (p = kerb(2.0, 0.65)) && this.spot(p.x, p.z, 0.35, 0.9)) {
+          if (rnd() < (blvd || prom ? 0.8 : this.kit ? 0.6 : 0.35) && (p = kerb(2.0, 0.65)) && this.spot(p.x, p.z, 0.35, 0.9)) {
             const y = this.baseY(p.x, p.z);
             F.add('trashCan', p.x, y, p.z, rnd() * 6.28, { color: col(rnd() < 0.8 ? 0x14402a : 0x1b1d1f) });
             this.grid.add(p.x, p.z); this.collide(p.x, y, p.z, 0.3, 0.3, 1.04); cnt.trash++;
           }
-          if (rnd() < 0.07 && (p = kerb(4.4, 0.6)) && this.spot(p.x, p.z, 0.4, 1.0)) {
+          if (rnd() < (this.kit ? 0.14 : 0.07) && (p = kerb(4.4, 0.6)) && this.spot(p.x, p.z, 0.4, 1.0)) {
             const y = this.baseY(p.x, p.z);
             F.add('mailbox', p.x, y, p.z, awayYaw(p, side));
             this.grid.add(p.x, p.z); this.collide(p.x, y, p.z, 0.3, 0.3, 1.25); cnt.mailboxes++;
           }
-          if (rnd() < 0.12) {
+          if (rnd() < (this.kit ? 0.25 : 0.12)) {
             const k = 2 + Math.floor(rnd() * 3);
             for (let j = 0; j < k; j++) {
               if (!(p = kerb(5.8 + j * 0.56, 0.55)) || !this.spot(p.x, p.z, 0.3, 0.45)) continue;
@@ -921,6 +948,7 @@ export class Props {
     this.panels.push({ x: px, y: y + 1.25, z: pz, yaw: yawFace(-ax, -az), w: 1.12, h: 1.75, a: k2, b: 'back', glow: 1.2 });
     const [bx, bz] = W(-2.6, -0.5); // bus-stop flag on its own post
     if (this.spot(bx, bz, 0.2, 0, false)) this.sign(bx, this.baseY(bx, bz), bz, 'bus', yawFace(ax, az), 0.42, 0.72, 2.35, 'bus');
+    if (this.keep) { const q = at(R, s, dir * (st.hw + 0.4)); this.keep.add(q.x, q.z, tx, tz, 8, 0.9); } // the kit: the boarding strip at the kerb
     for (const u of [-2, -1, 0, 1, 2]) for (const v of [-0.75, 0, 0.7]) { const [gx, gz] = W(u, v); this.grid.add(gx, gz); }
     const ex = Math.abs(ax) * 2.1 + Math.abs(az) * 0.78, ez = Math.abs(az) * 2.1 + Math.abs(ax) * 0.78;
     this.colliders.add(p.x - ex, y - 0.2, p.x + ex, y + 2.7, p.z - ez, p.z + ez, 3);
@@ -1001,30 +1029,55 @@ export class Props {
 
   // -------------------------------------------------------------- meshes
   finishFurniture() {
-    // ---- one BatchedMesh for every furniture type (+ wire chunks)
+    // ---- one BatchedMesh for every furniture type (+ wire chunks); with the kit each type it has at three levels, its
+    // glass and chain-link in a second, blended one (the same instances)
     this.furnMat = createFurnitureMaterial();
     this.headMat = this.furnMat; // lamp heads glow through the furniture material's night emission
+    const K = this.kit ? this.kit.pieces : null;
     const entries = [];
-    for (const [type, list] of this.F.types) entries.push({ type, geo: makeFurnitureGeometry(type), list, cull: CULL[type] || 300 });
+    for (const [type, list] of this.F.types) {
+      const P = K && K[type];
+      entries.push({ type, geo: P ? P.geo : [makeFurnitureGeometry(type)], clear: P ? P.clear : [], paint: P ? P.paint : null, list, cull: P ? kitCull(type, P.meta) : CULL[type] || 300 });
+    }
     for (const [key, B] of this.wireChunks) {
       const geo = B.build('furniture');
       const c = geo.boundingSphere.center;
-      entries.push({ type: 'wire:' + key, geo, list: [{ x: c.x, y: c.y, z: c.z, yaw: 0, o: { identity: true } }], cull: 700 + geo.boundingSphere.radius });
+      entries.push({ type: 'wire:' + key, geo: [geo], clear: [], list: [{ x: c.x, y: c.y, z: c.z, yaw: 0, o: { identity: true } }], cull: 700 + geo.boundingSphere.radius });
     }
-    let maxV = 0, maxI = 0;
-    for (const e of entries) { maxV += e.geo.attributes.position.count; maxI += e.list.length; }
+    // the kit's geometries are indexed: the procedural ones beside them get an index too (BatchedMesh: all or none)
+    const indexed = (g) => { if (!K || !g || g.index) return g; const h = g.clone(); h.setIndex([...Array(g.attributes.position.count).keys()]); h.userData = g.userData; return h; };
+    for (const e of entries) e.geo = e.geo.map(indexed);
+    const make = (geos, n, mat, name) => {
+      const ids = new Map(); let V = 0, I = 0;
+      for (const g of geos) if (g && !ids.has(g)) { ids.set(g, -1); V += g.attributes.position.count; I += g.index ? g.index.count : 0; }
+      const bm = new THREE.BatchedMesh(n, V, I || V, mat);
+      for (const g of ids.keys()) ids.set(g, bm.addGeometry(g));
+      bm.name = name; bm.perObjectFrustumCulled = true; bm.sortObjects = false; bm.frustumCulled = false;
+      this.group.add(bm);
+      return { bm, gid: (g) => (g ? ids.get(g) : -1) };
+    };
+    let maxI = 0, nClear = 0;
+    for (const e of entries) { maxI += e.list.length; if (e.clear.some(Boolean)) nClear += e.list.length; }
     const counts = {};
     if (maxI) {
-      const bm = new THREE.BatchedMesh(maxI, maxV, maxV, this.furnMat);
-      bm.name = 'street-furniture';
+      const { bm, gid } = make(entries.flatMap((e) => e.geo), maxI, this.furnMat, 'street-furniture');
+      bm.castShadow = true; bm.receiveShadow = true;
+      let see = null;
+      if (nClear) {
+        see = make(entries.flatMap((e) => e.clear), nClear, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.08, metalness: 0.1, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }), 'street-furniture-glass');
+        see.bm.castShadow = false; see.bm.receiveShadow = false; see.bm.renderOrder = 2;
+      }
       const cx = new Float32Array(maxI), cy = new Float32Array(maxI), cz = new Float32Array(maxI), r2 = new Float32Array(maxI), ids = new Int32Array(maxI);
+      const ty = new Uint16Array(maxI), cid = new Int32Array(maxI).fill(-1), lv = [];
       let k = 0, tris = 0;
-      for (const e of entries) {
-        const gid = bm.addGeometry(e.geo);
+      entries.forEach((e, ei) => {
+        // per entry its geometry ids at [near, mid, far] (a missing level: the next one in, then out), and its glass's
+        const g = [0, 1, 2].map((i) => gid(e.geo[i] || e.geo[1] || e.geo[0]));
+        lv.push({ g, c: [0, 1, 2].map((i) => (see ? see.gid(e.clear[i]) : -1)) });
         counts[e.type.startsWith('wire:') ? 'wires' : e.type] = (counts[e.type.startsWith('wire:') ? 'wires' : e.type] || 0) + e.list.length;
-        tris += e.geo.userData.tris * e.list.length;
+        tris += (e.geo[1] || e.geo[0]).userData.tris * e.list.length;
         for (const it of e.list) {
-          const id = bm.addInstance(gid);
+          const id = bm.addInstance(g[1]);
           const o = it.o || {};
           if (o.identity) _m.identity();
           else {
@@ -1032,14 +1085,13 @@ export class Props {
             _m.compose(_p.set(it.x, it.y, it.z), _q, _s.set(o.sx || 1, o.sy || 1, o.sz || 1));
           }
           bm.setMatrixAt(id, _m);
-          if (o.color) bm.setColorAt(id, o.color);
-          ids[k] = id; cx[k] = it.x; cy[k] = it.y; cz[k] = it.z; r2[k] = e.cull * e.cull; k++;
+          if (o.color || e.paint) bm.setColorAt(id, o.color || e.paint);
+          if (see && e.clear.some(Boolean)) { const c = see.bm.addInstance(lv[ei].c[1] >= 0 ? lv[ei].c[1] : lv[ei].c.find((v) => v >= 0)); see.bm.setMatrixAt(c, _m); cid[k] = c; }
+          ids[k] = id; ty[k] = ei; cx[k] = it.x; cy[k] = it.y; cz[k] = it.z; r2[k] = e.cull * e.cull; k++;
         }
-      }
-      bm.perObjectFrustumCulled = true; bm.sortObjects = false; bm.frustumCulled = false;
-      bm.castShadow = true; bm.receiveShadow = true;
-      this.group.add(bm);
-      this.furniture = { mesh: bm, ids, cx, cy, cz, r2, vis: new Uint8Array(maxI).fill(1), n: maxI };
+      });
+      // vis: the level drawn (0 near, 1 mid, 2 far; -1 hidden; -2 not yet set)
+      this.furniture = { mesh: bm, ids, cx, cy, cz, r2, vis: new Int8Array(maxI).fill(-2), n: maxI, ty, lv, glass: see && see.bm, cid };
       this.counts.furnitureInstances = maxI; this.counts.furnitureTris = tris;
     }
     this.counts.furniture = counts;
@@ -1080,8 +1132,8 @@ export class Props {
     this.panelMesh = makeInst(this.panels, makePanelGeometry(), this.panelMat, 'sign-panels', false);
     this.decalMesh = makeInst(this.decals, makeDecalGeometry(), this.decalMat, 'road-decals', true);
     this.counts.signPanels = this.panels.length; this.counts.decals = this.decals.length;
-    // ---- bus shelter glazing
-    if (this.shelterMats.length) {
+    // ---- bus shelter glazing (the kit's shelter has its own)
+    if (this.shelterMats.length && !(K && K.shelter)) {
       const glass = new THREE.InstancedMesh(makeShelterGlassGeometry(), createShelterGlassMaterial(), this.shelterMats.length);
       this.shelterMats.forEach((m, i) => glass.setMatrixAt(i, m));
       glass.name = 'shelter-glass'; glass.castShadow = false; glass.receiveShadow = false; glass.renderOrder = 2;
@@ -1101,18 +1153,24 @@ export class Props {
     this._lampN = -1;
   }
 
-  /** Distance culling of furniture instances + parked-car LOD (throttled to camera movement). */
+  /** Distance culling and the kit's levels of the furniture instances + parked-car LOD (throttled to camera movement). */
   updateCulling(dt, cam) {
+    const [T, D2] = this.kit ? [0.25, 16] : [0.5, 36];
     this._cullTimer -= dt;
-    if (this._cullTimer > 0 && this._cullCam.distanceToSquared(cam) < 36) return;
-    this._cullTimer = 0.5; this._cullCam.copy(cam);
+    if (this._cullTimer > 0 && this._cullCam.distanceToSquared(cam) < D2) return;
+    this._cullTimer = T; this._cullCam.copy(cam);
     const F = this.furniture;
     if (F) {
-      const { mesh, ids, cx, cy, cz, r2, vis, n } = F;
+      const { mesh, ids, cx, cy, cz, r2, vis, n, ty, lv, glass, cid } = F, n1 = LOD.near ** 2, n2 = LOD.mid ** 2;
       for (let i = 0; i < n; i++) {
-        const dx = cx[i] - cam.x, dy = cy[i] - cam.y, dz = cz[i] - cam.z;
-        const v = dx * dx + dz * dz + dy * dy < r2[i] ? 1 : 0;
-        if (v !== vis[i]) { vis[i] = v; mesh.setVisibleAt(ids[i], v === 1); }
+        const dx = cx[i] - cam.x, dy = cy[i] - cam.y, dz = cz[i] - cam.z, d2 = dx * dx + dz * dz + dy * dy;
+        const v = d2 < r2[i] ? (d2 < n1 ? 0 : d2 < n2 ? 1 : 2) : -1, o = vis[i];
+        if (v === o) continue;
+        vis[i] = v;
+        const L = lv[ty[i]];
+        if (v < 0 || o < 0) mesh.setVisibleAt(ids[i], v >= 0);
+        if (v >= 0 && (o < 0 || L.g[v] !== L.g[o])) mesh.setGeometryIdAt(ids[i], L.g[v]);
+        if (cid[i] >= 0) { const c = v < 0 ? -1 : L.c[v]; glass.setVisibleAt(cid[i], c >= 0); if (c >= 0) glass.setGeometryIdAt(cid[i], c); }
       }
     }
     const P = this.parked;
@@ -1130,6 +1188,13 @@ export class Props {
         st[i] = s;
       }
     }
+  }
+
+  /** Hide furniture instance k for good (k: its index over this.F.types in order, as this.furniture's arrays): a game's own piece takes its place. */
+  hideFurniture(k) {
+    const F = this.furniture;
+    F.r2[k] = -1; F.vis[k] = -1; F.mesh.setVisibleAt(F.ids[k], false);
+    if (F.cid[k] >= 0) F.glass.setVisibleAt(F.cid[k], false);
   }
 
   /**

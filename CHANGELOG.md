@@ -1,6 +1,24 @@
 # Changelog
 
 ## Unreleased
+- Atlanta's and New York's streets are dressed with the Blender street kit (the desktop tier; `world/StreetKit.js`,
+  `loadStreetKit`, `MapWorld({ street: { kit, city } })`; `?nostreetkit` leaves it out; phones, Chicago and Miami keep
+  Furniture.js's pieces). Every furniture type is drawn from the kit at three levels by distance (the near level from
+  `street/kit-near.glb` when the folder has it, else the mid level; near within 53 m, mid to 177 m, far beyond, nothing
+  drawn thinner than 1.5 px), its glass and chain-link in one more, blended draw call (the shelter's own glass mesh
+  goes). The street is dressed as a real one by seeded rules: hydrants every 90 to 150 m of each block face, pay
+  stations on busy streets with a parking lane, bins, pairs of U racks and café umbrellas on shop frontage, standpipes
+  on towers, a telecom cabinet at each signalled junction, a second street-name post at the corners, bus stop flags
+  with bench and bin between the shelters, bollards on plaza edges facing a road, fences or low walls on the street
+  edges of half the parking lots and lights in the big ones, tree guards (New York); New York has a shop on every
+  ground floor, sidewalk sheds, newsstands and subway stairs where the walk is wide, Atlanta brick planter walls.
+  Nothing stands in a crossing (kerb to building line on every junction arm), on a driveway or in a bus boarding
+  strip; lamps keep 4.6 m from a junction and off driveways (seeded in sequence, so the trees and parked cars after
+  them fall differently than with the kit off); poles, hydrants, bollards, cabinets, pay stations and fence runs
+  have colliders. Furniture.js: the utility pole is slimmer (27 cm at the foot, was 32), lamp, signal and pedestal
+  pole bases, hydrant, bollard, bin, rack and meter stand on the pavement (were sunk up to 0.3 m), the bench's front
+  legs no longer reach under it, and the collection box is a neutral dark paint (was a postal blue).
+  `test/street-kit.mjs` checks the rules on both cities. PERF
 - Atlanta's street bridges have no gap at their ends and North Avenue's is straight. A deck's barrier, its collider
   and the kit on it (parapet, fence, fascia, end post) now run on to 1 m past the cutting's wall wherever the deck's
   edge has the cutting beside it: before, a deck piece whose middle stood past the wall got no barrier, and about 20
