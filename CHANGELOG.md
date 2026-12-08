@@ -29,6 +29,43 @@
   drawn on both. Chicago and Miami are unchanged but for the driveways. Cost at the desktop bench views (against
   `?noground`): Atlanta +49 to +60 draw calls and +46k to +59k triangles (the sidewalks are a mesh of their own, one
   more draw per tile in each pass; wheel stops and decals), New York +6 to +9 and +1k.
+- Atlanta's and New York's streets are dressed with the Blender street kit (the desktop tier; `world/StreetKit.js`,
+  `loadStreetKit`, `MapWorld({ street: { kit, city } })`; `?nostreetkit` leaves it out; phones, Chicago and Miami keep
+  Furniture.js's pieces). Every furniture type is drawn from the kit at three levels by distance (the near level from
+  `street/kit-near.glb` when the folder has it, else the mid level; near within 53 m, mid to 177 m, far beyond, nothing
+  drawn thinner than 1.5 px), its glass and chain-link in one more, blended draw call (the shelter's own glass mesh
+  goes). The street is dressed as a real one by seeded rules: hydrants every 90 to 150 m of each block face, pay
+  stations on busy streets with a parking lane, bins, pairs of U racks and café umbrellas on shop frontage, standpipes
+  on towers, a telecom cabinet at each signalled junction, a second street-name post at the corners, bus stop flags
+  with bench and bin between the shelters, bollards on plaza edges facing a road, fences or low walls on the street
+  edges of half the parking lots and lights in the big ones, a grate under every sidewalk tree (a guard on it in New
+  York), a loading-zone pole on most block faces with a parking lane, bike-share rows with their kiosk on busy streets
+  with a wide walk, wheeled bins at house kerbs, a dumpster and wheeled bins against a wall in half the parking lots,
+  barricades along building sites, a parking sign every block or so (was every 70 to 150 m); New York has a shop on
+  every ground floor, sidewalk sheds, newsstands and subway stairs where the walk is wide and bags out against the
+  walls, Atlanta brick planter walls and the 6 m rapid-bus shelter at stops on main streets where the walk has room.
+  The kit's colours: its vertex colours carry the baked wear, so a tinted piece's paint (the faces of its main
+  paint's hue) takes the instance colour times that wear, and each mid and far level is scaled per material to the
+  near level's mean where the parts match (a signal head's back read grey at mid).
+  Nothing stands in a crossing (kerb to building line on every junction arm), on a driveway or in a bus boarding
+  strip; lamps keep 4.6 m from a junction and off driveways (seeded in sequence, so the trees and parked cars after
+  them fall differently than with the kit off); poles, hydrants, bollards, cabinets, pay stations, bins, dumpsters,
+  barricades, shelters and fence runs have colliders. Night New York's Jersey barriers stand where a plaza leaves the
+  carriageway, never on it (a plaza's line often ends on the cross street's centre line: a row stood across West 39th
+  Street at Broadway). Furniture.js: the utility pole is slimmer (27 cm at the foot, was 32), lamp, signal and
+  pedestal pole bases, hydrant, bollard, bin, rack and meter stand on the pavement (were sunk up to 0.3 m), the
+  bench's front legs no longer reach under it, and the collection box is a neutral dark paint (was a postal blue).
+  `test/street-kit.mjs` checks the rules on both cities. Cost in a dense downtown view (desktop, 1440 x 900, with the
+  detail pass's near level and the placements above): the furniture in view is 100 k triangles in Atlanta (50 k with the
+  kit off) and 59 k in New York (26 k), 2 and 0 more draw calls. `npm run perf` on the tip with the building kit
+  merged (a run that waited out a busy machine): Atlanta 9.4 to 15.2 ms, New York 16.5 to 17.4 ms, 183 to 301 draw
+  calls, at most 1.76 M triangles, heap 306 and 327 MB, inside the desktop budget.
+  Where it meets the ground and the desktop tier: in a car park laid out in bays (`world.lots`, passed to Props as
+  `lots`) the lot lights stand on the head lines between back-to-back rows, on a bay line (else just past the outer
+  heads), and the dumpster and its bins keep off the bays, aisles and cross aisles (they had stood in them: Atlanta
+  139 lights in a bay and 106 in an aisle, 37 of 50 dumpsters; now 16 dumpsters in Atlanta and 1 in New York, all
+  against a wall outside the bays); `reach` (2 on the desktop tier) carries each kit piece as far again as its type's
+  distance, still never thinner than 1.5 px.
 - The building facade kit is on the street walls near the car in Atlanta and Chicago (the desktop tier;
   `world/BuildingKit.js`, `loadBuildingKit`, `MapWorld({ buildings: { kit } })` with style.massing; `?nobuildingkit`
   leaves it out): a shop front, door, lobby, stoop, garage door or loading dock in each ground-floor bay by what the
@@ -198,6 +235,52 @@
   for the street and facade kits; the near shadow map is most of the cost (3.4 ms in Atlanta's low sun), `reach` and
   the buildings' near level cost 0.1 to 0.8 ms. `?set=group.key:value,...` changes any tier setting of a city for an
   A/B.
+- A street kit's first models (`tools/blender/street/`, `samples/public/street/kit.glb`): every furniture type of
+  `src/world/Furniture.js` remade in Blender from code in the same frame and size, and the pieces a North American
+  block has besides (cabinets, standpipe, pay station, newsstand, bike-share dock, tree grates, dumpster, bins, fences,
+  walls, hedges, a parking-lot set, and New York, Chicago, Miami and Atlanta pieces), at a middle and a far level,
+  with a dimension table and source for every figure and the contract (frames, origins, levels, materials, budgets)
+  in `tools/blender/street/README.md`. Not placed by the engine yet.
+- The street kit's detail pass: a near level for the first 30 m (`samples/public/street/kit-near.glb`, nodes
+  `<piece>`), for all 76 pieces (cobra heads with a bolted arm plate, LED optics, fins and a photocell;
+  fluted cast-iron and bronze posts with doors, scrolls, prismatic globes and crowned lanterns; mast and pedestal poles
+  on base plates with anchor nuts and gussets; signal heads with sectioned doors, hinges, domed lenses in gaskets,
+  lipped visors and a louvred, bordered backplate; the pedestrian head's egg-crate visor; the push button station;
+  perforated square posts, pipe caps, band clamps with carriage bolts, the cast post-top fitting for street blades, a
+  framed bus stop flag and a timetable case with a bezel and drip hood; hydrants with flange bolts, capped nozzles
+  and a pentagonal nut; slatted bins under a domed lid; benches of chamfered boards screwed to cast ends on bolted
+  pads; bolted bike racks; news boxes, collection boxes, meters and pay stations with doors, bezels, keys, slots and
+  solar panels; a bus shelter with base plates, glass in rails, a frosted band, framed posters, a perforated seat and
+  roof glazing bars; planters and pots with a coping and shrubs of foliage clumps; a newsstand with shelves of goods
+  in its window, a shutter housing, counter brackets and magazine ledges; bistro chairs of tube and slats, cast tables,
+  a market umbrella with sagging panels, a valance, ribs and stretchers; A-frame boards in timber frames; bike-share
+  docks with latch slots and status lights, the station kiosk; slotted tree grates and finialled tree guards; railings
+  with posts on bolted plates, handrails and capped posts; the subway entrance's fluted lamp posts and globes; the
+  sidewalk shed's I-beams, joists, sills, braces and studded parapet; the steam stack's collars and lip; brick planter
+  walls laid brick by brick under a coping; the Atlanta rapid-bus shelter's curved ribs, purlins, gutters, slatted
+  bench, padded lean rail and real-time display; wood utility poles with drying checks, a dark foot, step bolts,
+  tags, a ground wire in its guard, a telecom riser and strand clamp, a crossarm on V-braces with pin insulators, and
+  on the transformer pole the can's lugs, bushings and hanger, a fuse cutout, an arrester and the primary leads;
+  cabinets and pedestals with door leaves, hinges, padlocks, louvres, labels and the pad-mount's cooling fins; the
+  standpipe's escutcheon, swivel inlets, caps and chains; a ribbed dumpster with a rolled rim, fork pockets and ribbed
+  lids on hinges; the wheeled bin's domed lid, comb bar, axle housing and treaded wheels; rubbish bags with folds and
+  tied necks; pallets of uneven boards on notched stringers; open dairy crates; a striped barricade on spreaders with a
+  sandbag; a crowd barrier with rounded corners, couplers and rubber feet; chain-link posts in footings with loop
+  caps, ties and a rail sleeve, the end post's tension bands and bar, the gate's hinges and fork latch; iron fence
+  pickets with flared spears under a ball-finial post; dog-eared fence boards of differing tone, nailed; a cast low
+  wall with tie holes, a control joint and coping; a hedge with a leafy, uneven skin; wheel stops with anchor pins,
+  drain notches and tape; the lot light's pier, anchor bolts, handhole, arm plate and finned shoebox head; the ticket
+  machine's framed screen, button, card slot, grille, door and louvres; a barrier gate with its hub, clamp and a red
+  and white boom; the stall sign's cap and clamps; Chicago's median planter with a chamfered curb, shrubs and grass
+  tufts and its railing's ring band on collars; Miami's fluted palm ring with river stones, the coral-stone wall of
+  pitted, rough-faced blocks and the pastel bench's chamfered slats screwed to concrete ends),
+  and wear baked into the near and mid vertex colours (occlusion, cavity dirt, edge wear, ground dirt). No texture
+  sheet: the engine's `weathering` patch gives the surface breakup without UVs (README "Materials"). The push
+  button's sign now faces the pedestrian; the pedestrian head and push button have a far level; the pay station's
+  solar panel lies on its hood; the shelter's and the newsstand's middle levels gained their main parts (rails,
+  stile, feet, light housing; the window recess, shutter housing), the cabinets their door leaves, the barricade its
+  spreaders, the timber fence's boards rest on their rails, the palm ring's soil faces up (it was inside out); no bar
+  thinner than 3 cm in the middle level (the subway entrance's middle level is a third lighter).
 - Detail pass on the building facade kit (`tools/blender/buildings/`, `samples/public/buildings/`, 1.5 MB of
   geometry with all levels and a 2.5 MB texture sheet): every piece has its own near level, 58,000 triangles over the
   94 pieces (mid 13,600): shopfronts with beads, mullion caps, panelled stall risers, door hardware and pier

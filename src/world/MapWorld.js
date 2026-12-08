@@ -155,6 +155,8 @@ export class MapWorld {
    *        level, trees (and their hero level), shrubs, grass and the freeway kit, every distance x this
    * @param {object} [o.roadside]  the freeway kit (Roadside.js): { kit: loadRoadsideKit's, near = true, thin = false };
    *        world.roadside after load (spots / looseTypes: the gore barrels for LooseProps)
+   * @param {object} [o.street]  the street furniture kit (StreetKit.js): { kit: loadStreetKit's, city: 'atlanta' | 'new-york' |
+   *        'chicago' | 'miami' }: Props draws its pieces at three levels and dresses the streets by rule (dressStreets)
    * @param {object} [o.walls]  the retaining-wall kit on a cutting's walls (WallKit.js; with roads.cut): { kit: loadWallKit's,
    *        near = true (false: the far levels only, phones) }; world.walls after load
    * @param {boolean} [o.verge]  the verge (Verge.js): grass or concrete by context in place of the bare base ground, kerbed
@@ -341,6 +343,7 @@ export class MapWorld {
       net: this.net, raster: this.raster, colliders: this.colliders, data, isLand: (x, z) => this.isLand(x, z), groundAt: (x, z) => this._groundAt(x, z),
       seed: PO.seed ?? 4242, streets: PO.streets || null, signStyle: PO.signStyle || null, trees: VO,
       lights: LO, skipLamps: RS ? (st) => RS.lampless.has(st) : null, reach: o.reach || 1,
+      kit: o.street ? o.street.kit : null, city: o.street ? o.street.city : null, lots: this.lots,
     });
     this.group.add(this.props.build());
     if (RS) { this.roadside = RS; this.group.add(RS.build({ colliders: this.colliders, lampHeads: this.props.lampHeads })); }

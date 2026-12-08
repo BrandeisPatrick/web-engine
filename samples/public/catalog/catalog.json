@@ -25,12 +25,12 @@
   "sound": "Sound"
  },
  "counts": {
-  "total": 176,
+  "total": 177,
   "byCategory": {
    "vehicle": 21,
    "character": 3,
    "building": 13,
-   "prop": 47,
+   "prop": 48,
    "vegetation": 9,
    "boat": 5,
    "sign": 5,
@@ -46,12 +46,12 @@
    "sound": 3
   },
   "byKind": {
-   "file": 68,
+   "file": 69,
    "code": 108
   },
   "byScope": {
    "engine": 74,
-   "demo": 102
+   "demo": 103
   },
   "notReusable": 10
  },
@@ -2529,6 +2529,63 @@
    "preview": {}
   },
   {
+   "id": "street-kit",
+   "name": "Street kit (Blender)",
+   "category": "prop",
+   "categoryLabel": "Prop",
+   "kind": "file",
+   "scope": "demo",
+   "demo": null,
+   "where": {
+    "files": [
+     "samples/public/street/kit-near.glb",
+     "samples/public/street/kit.glb"
+    ]
+   },
+   "usedBy": [
+    "atlanta-drive",
+    "nyc-night"
+   ],
+   "via": "MapWorld",
+   "reusable": true,
+   "reason": null,
+   "credit": {
+    "source": "made for this repository",
+    "author": "the repository",
+    "licence": "MIT (the repository licence)",
+    "url": "https://github.com/BrandeisPatrick/web-engine",
+    "creditsFile": "samples/public/street/CREDITS.md"
+   },
+   "bytes": 1169176,
+   "facts": {
+    "levels": "kit-near.glb: 95241 triangles; kit.glb: 13604 triangles",
+    "bakedWith": "blender -b --factory-startup -P tools/blender/street/street_kit.py",
+    "triangles": 1447
+   },
+   "tags": [
+    "street furniture",
+    "lamp",
+    "signal",
+    "sign",
+    "hydrant",
+    "bench",
+    "bus shelter",
+    "fence",
+    "parking",
+    "glb",
+    "blender",
+    "lod"
+   ],
+   "thumb": "catalog/thumbs/street-kit.jpg",
+   "preview3d": true,
+   "description": "The first models of a modelled street kit, built in Blender from code (tools/blender/street/; the contract with every piece's frame, size, origin, triangles and placement is its README.md): every furniture type of src/world/Furniture.js remade in the same frame and size (the five lamp styles, signal mast, arm, pedestal pole, signal and pedestrian heads, sign post and plates, hydrant, bollard, bin, bench, bike rack, news box, collection box, meter, bus shelter, planter, pot, A-frame, cafe set, utility poles) and what a North American block has besides (push button, sign brackets, bus-stop and loading-zone poles, telecom and electric cabinets, standpipe connection, pay station, cafe umbrella, newsstand, bike-share dock, tree grate and guard, dumpster, wheeled bin, bags, pallet, crates, barricades, fences and gate, low wall, hedge, a parking-lot set, and New York, Chicago, Miami and Atlanta pieces). Twelve plain materials by surface family, colour and baked wear (occlusion, cavity dirt, edge wear, ground dirt) in the vertex colours, no texture sheet, blank sign plates for the engine to paint, no marks. A detailed near level for the first 30 m (kit-near.glb: bolted base plates, handholes, fluted cast shafts, LED heads with optics, sectioned signal heads with visors and louvred backplates, ...). MapWorld({ street: { kit } }) draws it in place of Furniture.js's pieces and dresses the streets by rule (src/world/StreetKit.js).",
+   "snippet": "import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';\nimport { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';\nconst gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(import.meta.env.BASE_URL + 'street/kit.glb');\n['cobra', 'hydrant', 'trashCan', 'bench', 'newsBox', 'mailbox', 'shelter', 'dumpster', 'newsstand'].forEach((n, i) => {\n  const m = gltf.scene.getObjectByName(n + '_mid');       // n + '_far': the far level\n  m.position.x = i * 3.2 - 13;\n  scene.add(m);\n});",
+   "preview": {
+    "az": 20,
+    "el": 12
+   }
+  },
+  {
    "id": "nyc-street-can",
    "name": "Trash can",
    "category": "prop",
@@ -2661,7 +2718,7 @@
    ],
    "thumb": "catalog/thumbs/engine-furniture-acorn.jpg",
    "preview3d": true,
-   "description": "Acorn lamp built in code by the engine (src/world/Furniture.js): plaza lamp post. Origin on the ground (pavement top), +Y up; 0.38 x 5.1 x 0.38 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour; lamp heads and screens glow with the material's userData.u.uNight uniform (0 day .. 1 night, set in the snippet).",
+   "description": "Acorn lamp built in code by the engine (src/world/Furniture.js): plaza lamp post. Origin on the ground (pavement top), +Y up; 0.38 x 4.8 x 0.38 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour; lamp heads and screens glow with the material's userData.u.uNight uniform (0 day .. 1 night, set in the snippet).",
    "snippet": "import * as THREE from 'three';\nimport { makeFurnitureGeometry, createFurnitureMaterial } from '@vibe/engine/world';\nconst geometry = makeFurnitureGeometry('acorn');                       // cached: shared by every caller\nconst item = new THREE.InstancedMesh(geometry, createFurnitureMaterial(), 1);\nitem.setMatrixAt(0, new THREE.Matrix4());\nitem.setColorAt(0, new THREE.Color(0xffffff));       // paint of the painted parts\nitem.material.userData.u.uNight.value = 1;                               // lamp head on: 0 day .. 1 night\nscene.add(item);",
    "preview": {
     "az": 35,
@@ -2826,7 +2883,7 @@
    ],
    "thumb": "catalog/thumbs/engine-furniture-bench.jpg",
    "preview3d": true,
-   "description": "Bench built in code by the engine (src/world/Furniture.js). Origin on the ground (pavement top), +Y up, the seat faces -Z; 1.8 x 0.85 x 0.51 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour.",
+   "description": "Bench built in code by the engine (src/world/Furniture.js). Origin on the ground (pavement top), +Y up, the seat faces -Z; 1.8 x 0.84 x 0.51 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour.",
    "snippet": "import * as THREE from 'three';\nimport { makeFurnitureGeometry, createFurnitureMaterial } from '@vibe/engine/world';\nconst geometry = makeFurnitureGeometry('bench');                       // cached: shared by every caller\nconst item = new THREE.InstancedMesh(geometry, createFurnitureMaterial(), 1);\nitem.setMatrixAt(0, new THREE.Matrix4());\nitem.setColorAt(0, new THREE.Color(0x2e4a35));       // paint of the painted parts\nscene.add(item);",
    "preview": {
     "az": 35,
@@ -2869,7 +2926,7 @@
    ],
    "thumb": "catalog/thumbs/engine-furniture-bikeRack.jpg",
    "preview3d": true,
-   "description": "Bike rack built in code by the engine (src/world/Furniture.js). Origin on the ground (pavement top), +Y up; 0.65 x 1.2 x 0.05 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour.",
+   "description": "Bike rack built in code by the engine (src/world/Furniture.js). Origin on the ground (pavement top), +Y up; 0.65 x 1.1 x 0.05 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour.",
    "snippet": "import * as THREE from 'three';\nimport { makeFurnitureGeometry, createFurnitureMaterial } from '@vibe/engine/world';\nconst geometry = makeFurnitureGeometry('bikeRack');                       // cached: shared by every caller\nconst item = new THREE.InstancedMesh(geometry, createFurnitureMaterial(), 1);\nitem.setMatrixAt(0, new THREE.Matrix4());\nitem.setColorAt(0, new THREE.Color(0xffffff));       // paint of the painted parts\nscene.add(item);",
    "preview": {
     "az": 35,
@@ -2912,7 +2969,7 @@
    ],
    "thumb": "catalog/thumbs/engine-furniture-bollard.jpg",
    "preview3d": true,
-   "description": "Bollard built in code by the engine (src/world/Furniture.js). Origin on the ground (pavement top), +Y up; 0.20 x 1.0 x 0.20 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour.",
+   "description": "Bollard built in code by the engine (src/world/Furniture.js). Origin on the ground (pavement top), +Y up; 0.20 x 0.95 x 0.20 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour.",
    "snippet": "import * as THREE from 'three';\nimport { makeFurnitureGeometry, createFurnitureMaterial } from '@vibe/engine/world';\nconst geometry = makeFurnitureGeometry('bollard');                       // cached: shared by every caller\nconst item = new THREE.InstancedMesh(geometry, createFurnitureMaterial(), 1);\nitem.setMatrixAt(0, new THREE.Matrix4());\nitem.setColorAt(0, new THREE.Color(0xffffff));       // paint of the painted parts\nscene.add(item);",
    "preview": {
     "az": 35,
@@ -3207,7 +3264,7 @@
    ],
    "thumb": "catalog/thumbs/engine-furniture-cobra.jpg",
    "preview3d": true,
-   "description": "Cobra-head street light built in code by the engine (src/world/Furniture.js): 9 m arterial cobra head; the arm points along +X. Origin on the ground (pavement top), +Y up, the arm reaches along +X from the pole; 3.4 x 9.4 x 0.40 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour; lamp heads and screens glow with the material's userData.u.uNight uniform (0 day .. 1 night, set in the snippet).",
+   "description": "Cobra-head street light built in code by the engine (src/world/Furniture.js): 9 m arterial cobra head; the arm points along +X. Origin on the ground (pavement top), +Y up, the arm reaches along +X from the pole; 3.4 x 9.1 x 0.40 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour; lamp heads and screens glow with the material's userData.u.uNight uniform (0 day .. 1 night, set in the snippet).",
    "snippet": "import * as THREE from 'three';\nimport { makeFurnitureGeometry, createFurnitureMaterial } from '@vibe/engine/world';\nconst geometry = makeFurnitureGeometry('cobra');                       // cached: shared by every caller\nconst item = new THREE.InstancedMesh(geometry, createFurnitureMaterial(), 1);\nitem.setMatrixAt(0, new THREE.Matrix4());\nitem.setColorAt(0, new THREE.Color(0xffffff));       // paint of the painted parts\nitem.material.userData.u.uNight.value = 1;                               // lamp head on: 0 day .. 1 night\nscene.add(item);",
    "preview": {
     "az": 20,
@@ -3250,7 +3307,7 @@
    ],
    "thumb": "catalog/thumbs/engine-furniture-doubleGlobe.jpg",
    "preview3d": true,
-   "description": "Double-globe promenade lamp built in code by the engine (src/world/Furniture.js): twin-globe lamp; the crossarm runs along the kerb. Origin on the ground (pavement top), +Y up, the crossarm runs along X; 1.7 x 5.5 x 0.46 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour; lamp heads and screens glow with the material's userData.u.uNight uniform (0 day .. 1 night, set in the snippet).",
+   "description": "Double-globe promenade lamp built in code by the engine (src/world/Furniture.js): twin-globe lamp; the crossarm runs along the kerb. Origin on the ground (pavement top), +Y up, the crossarm runs along X; 1.7 x 5.2 x 0.46 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour; lamp heads and screens glow with the material's userData.u.uNight uniform (0 day .. 1 night, set in the snippet).",
    "snippet": "import * as THREE from 'three';\nimport { makeFurnitureGeometry, createFurnitureMaterial } from '@vibe/engine/world';\nconst geometry = makeFurnitureGeometry('doubleGlobe');                       // cached: shared by every caller\nconst item = new THREE.InstancedMesh(geometry, createFurnitureMaterial(), 1);\nitem.setMatrixAt(0, new THREE.Matrix4());\nitem.setColorAt(0, new THREE.Color(0xffffff));       // paint of the painted parts\nitem.material.userData.u.uNight.value = 1;                               // lamp head on: 0 day .. 1 night\nscene.add(item);",
    "preview": {
     "az": 35,
@@ -3293,7 +3350,7 @@
    ],
    "thumb": "catalog/thumbs/engine-furniture-hydrant.jpg",
    "preview3d": true,
-   "description": "Fire hydrant built in code by the engine (src/world/Furniture.js). Origin on the ground (pavement top), +Y up; 0.48 x 0.96 x 0.41 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour.",
+   "description": "Fire hydrant built in code by the engine (src/world/Furniture.js). Origin on the ground (pavement top), +Y up; 0.48 x 0.88 x 0.41 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour.",
    "snippet": "import * as THREE from 'three';\nimport { makeFurnitureGeometry, createFurnitureMaterial } from '@vibe/engine/world';\nconst geometry = makeFurnitureGeometry('hydrant');                       // cached: shared by every caller\nconst item = new THREE.InstancedMesh(geometry, createFurnitureMaterial(), 1);\nitem.setMatrixAt(0, new THREE.Matrix4());\nitem.setColorAt(0, new THREE.Color(0xffffff));       // paint of the painted parts\nscene.add(item);",
    "preview": {
     "az": 35,
@@ -3377,7 +3434,7 @@
    ],
    "thumb": "catalog/thumbs/engine-furniture-mailbox.jpg",
    "preview3d": true,
-   "description": "Mailbox built in code by the engine (src/world/Furniture.js): USPS-style blue. Origin on the ground (pavement top), +Y up, the front faces -Z; 0.54 x 1.3 x 0.49 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour.",
+   "description": "Mailbox built in code by the engine (src/world/Furniture.js): neutral dark paint, no marks. Origin on the ground (pavement top), +Y up, the front faces -Z; 0.54 x 1.3 x 0.49 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour.",
    "snippet": "import * as THREE from 'three';\nimport { makeFurnitureGeometry, createFurnitureMaterial } from '@vibe/engine/world';\nconst geometry = makeFurnitureGeometry('mailbox');                       // cached: shared by every caller\nconst item = new THREE.InstancedMesh(geometry, createFurnitureMaterial(), 1);\nitem.setMatrixAt(0, new THREE.Matrix4());\nitem.setColorAt(0, new THREE.Color(0xffffff));       // paint of the painted parts\nscene.add(item);",
    "preview": {
     "az": 35,
@@ -3463,7 +3520,7 @@
    ],
    "thumb": "catalog/thumbs/engine-furniture-meter.jpg",
    "preview3d": true,
-   "description": "Parking meter built in code by the engine (src/world/Furniture.js). Origin on the ground (pavement top), +Y up, the front faces -Z; 0.17 x 1.6 x 0.15 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour; lamp heads and screens glow with the material's userData.u.uNight uniform (0 day .. 1 night, set in the snippet).",
+   "description": "Parking meter built in code by the engine (src/world/Furniture.js). Origin on the ground (pavement top), +Y up, the front faces -Z; 0.17 x 1.5 x 0.15 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour; lamp heads and screens glow with the material's userData.u.uNight uniform (0 day .. 1 night, set in the snippet).",
    "snippet": "import * as THREE from 'three';\nimport { makeFurnitureGeometry, createFurnitureMaterial } from '@vibe/engine/world';\nconst geometry = makeFurnitureGeometry('meter');                       // cached: shared by every caller\nconst item = new THREE.InstancedMesh(geometry, createFurnitureMaterial(), 1);\nitem.setMatrixAt(0, new THREE.Matrix4());\nitem.setColorAt(0, new THREE.Color(0xffffff));       // paint of the painted parts\nitem.material.userData.u.uNight.value = 1;                               // screen on: 0 day .. 1 night\nscene.add(item);",
    "preview": {
     "az": 35,
@@ -3506,7 +3563,7 @@
    ],
    "thumb": "catalog/thumbs/engine-furniture-pathOfGold.jpg",
    "preview3d": true,
-   "description": "Path of Gold lamp built in code by the engine (src/world/Furniture.js): ornate trident lamp post with gold lanterns. Origin on the ground (pavement top), +Y up; 1.9 x 8.2 x 0.68 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour; lamp heads and screens glow with the material's userData.u.uNight uniform (0 day .. 1 night, set in the snippet).",
+   "description": "Path of Gold lamp built in code by the engine (src/world/Furniture.js): ornate trident lamp post with gold lanterns. Origin on the ground (pavement top), +Y up; 1.9 x 7.9 x 0.68 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour; lamp heads and screens glow with the material's userData.u.uNight uniform (0 day .. 1 night, set in the snippet).",
    "snippet": "import * as THREE from 'three';\nimport { makeFurnitureGeometry, createFurnitureMaterial } from '@vibe/engine/world';\nconst geometry = makeFurnitureGeometry('pathOfGold');                       // cached: shared by every caller\nconst item = new THREE.InstancedMesh(geometry, createFurnitureMaterial(), 1);\nitem.setMatrixAt(0, new THREE.Matrix4());\nitem.setColorAt(0, new THREE.Color(0xffffff));       // paint of the painted parts\nitem.material.userData.u.uNight.value = 1;                               // lamp head on: 0 day .. 1 night\nscene.add(item);",
    "preview": {
     "az": 35,
@@ -3678,7 +3735,7 @@
    ],
    "thumb": "catalog/thumbs/engine-furniture-cobraRes.jpg",
    "preview3d": true,
-   "description": "Residential street light built in code by the engine (src/world/Furniture.js): 7.6 m residential cobra head. Origin on the ground (pavement top), +Y up, the arm reaches along +X from the pole; 2.7 x 8.1 x 0.40 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour; lamp heads and screens glow with the material's userData.u.uNight uniform (0 day .. 1 night, set in the snippet).",
+   "description": "Residential street light built in code by the engine (src/world/Furniture.js): 7.6 m residential cobra head. Origin on the ground (pavement top), +Y up, the arm reaches along +X from the pole; 2.7 x 7.8 x 0.40 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour; lamp heads and screens glow with the material's userData.u.uNight uniform (0 day .. 1 night, set in the snippet).",
    "snippet": "import * as THREE from 'three';\nimport { makeFurnitureGeometry, createFurnitureMaterial } from '@vibe/engine/world';\nconst geometry = makeFurnitureGeometry('cobraRes');                       // cached: shared by every caller\nconst item = new THREE.InstancedMesh(geometry, createFurnitureMaterial(), 1);\nitem.setMatrixAt(0, new THREE.Matrix4());\nitem.setColorAt(0, new THREE.Color(0xffffff));       // paint of the painted parts\nitem.material.userData.u.uNight.value = 1;                               // lamp head on: 0 day .. 1 night\nscene.add(item);",
    "preview": {
     "az": 20,
@@ -3807,7 +3864,7 @@
    ],
    "thumb": "catalog/thumbs/engine-furniture-mastPole.jpg",
    "preview3d": true,
-   "description": "Signal mast pole built in code by the engine (src/world/Furniture.js): 7 m pole for a mast arm. Origin on the ground (pavement top), +Y up; 0.68 x 7.3 x 0.65 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour.",
+   "description": "Signal mast pole built in code by the engine (src/world/Furniture.js): 7 m pole for a mast arm. Origin on the ground (pavement top), +Y up; 0.68 x 7.0 x 0.65 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour.",
    "snippet": "import * as THREE from 'three';\nimport { makeFurnitureGeometry, createFurnitureMaterial } from '@vibe/engine/world';\nconst geometry = makeFurnitureGeometry('mastPole');                       // cached: shared by every caller\nconst item = new THREE.InstancedMesh(geometry, createFurnitureMaterial(), 1);\nitem.setMatrixAt(0, new THREE.Matrix4());\nitem.setColorAt(0, new THREE.Color(0xffffff));       // paint of the painted parts\nscene.add(item);",
    "preview": {
     "az": 35,
@@ -3850,7 +3907,7 @@
    ],
    "thumb": "catalog/thumbs/engine-furniture-pedPole.jpg",
    "preview3d": true,
-   "description": "Signal pedestal pole built in code by the engine (src/world/Furniture.js): 4.6 m pole. Origin on the ground (pavement top), +Y up; 0.40 x 4.9 x 0.40 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour.",
+   "description": "Signal pedestal pole built in code by the engine (src/world/Furniture.js): 4.6 m pole. Origin on the ground (pavement top), +Y up; 0.40 x 4.6 x 0.40 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour.",
    "snippet": "import * as THREE from 'three';\nimport { makeFurnitureGeometry, createFurnitureMaterial } from '@vibe/engine/world';\nconst geometry = makeFurnitureGeometry('pedPole');                       // cached: shared by every caller\nconst item = new THREE.InstancedMesh(geometry, createFurnitureMaterial(), 1);\nitem.setMatrixAt(0, new THREE.Matrix4());\nitem.setColorAt(0, new THREE.Color(0xffffff));       // paint of the painted parts\nscene.add(item);",
    "preview": {
     "az": 35,
@@ -4018,7 +4075,7 @@
    ],
    "thumb": "catalog/thumbs/engine-furniture-trashCan.jpg",
    "preview3d": true,
-   "description": "Trash can built in code by the engine (src/world/Furniture.js): green or black by instance colour. Origin on the ground (pavement top), +Y up; 0.64 x 1.1 x 0.61 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour.",
+   "description": "Trash can built in code by the engine (src/world/Furniture.js): green or black by instance colour. Origin on the ground (pavement top), +Y up; 0.64 x 1.0 x 0.61 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour.",
    "snippet": "import * as THREE from 'three';\nimport { makeFurnitureGeometry, createFurnitureMaterial } from '@vibe/engine/world';\nconst geometry = makeFurnitureGeometry('trashCan');                       // cached: shared by every caller\nconst item = new THREE.InstancedMesh(geometry, createFurnitureMaterial(), 1);\nitem.setMatrixAt(0, new THREE.Matrix4());\nitem.setColorAt(0, new THREE.Color(0x2f5d3a));       // paint of the painted parts\nscene.add(item);",
    "preview": {
     "az": 35,
@@ -4061,7 +4118,7 @@
    ],
    "thumb": "catalog/thumbs/engine-furniture-utilityPole.jpg",
    "preview3d": true,
-   "description": "Utility pole built in code by the engine (src/world/Furniture.js): wire attachment points in FURNITURE_META. Origin on the ground (pavement top), +Y up, the crossarm runs along X; 2.4 x 11.5 x 0.31 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour.",
+   "description": "Utility pole built in code by the engine (src/world/Furniture.js): wire attachment points in FURNITURE_META. Origin on the ground (pavement top), +Y up, the crossarm runs along X; 2.4 x 11.0 x 0.26 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour.",
    "snippet": "import * as THREE from 'three';\nimport { makeFurnitureGeometry, createFurnitureMaterial } from '@vibe/engine/world';\nconst geometry = makeFurnitureGeometry('utilityPole');                       // cached: shared by every caller\nconst item = new THREE.InstancedMesh(geometry, createFurnitureMaterial(), 1);\nitem.setMatrixAt(0, new THREE.Matrix4());\nitem.setColorAt(0, new THREE.Color(0xffffff));       // paint of the painted parts\nscene.add(item);",
    "preview": {
     "az": 35,
@@ -4104,7 +4161,7 @@
    ],
    "thumb": "catalog/thumbs/engine-furniture-utilityPoleTx.jpg",
    "preview3d": true,
-   "description": "Utility pole with transformer built in code by the engine (src/world/Furniture.js). Origin on the ground (pavement top), +Y up, the crossarm runs along X; 2.4 x 11.5 x 0.86 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour.",
+   "description": "Utility pole with transformer built in code by the engine (src/world/Furniture.js). Origin on the ground (pavement top), +Y up, the crossarm runs along X; 2.4 x 11.0 x 0.83 m along X x Y x Z. MapWorld's Props places street furniture along the map's roads; one cached geometry per type, vertex coloured, painted parts take the instance colour.",
    "snippet": "import * as THREE from 'three';\nimport { makeFurnitureGeometry, createFurnitureMaterial } from '@vibe/engine/world';\nconst geometry = makeFurnitureGeometry('utilityPoleTx');                       // cached: shared by every caller\nconst item = new THREE.InstancedMesh(geometry, createFurnitureMaterial(), 1);\nitem.setMatrixAt(0, new THREE.Matrix4());\nitem.setColorAt(0, new THREE.Color(0xffffff));       // paint of the painted parts\nscene.add(item);",
    "preview": {
     "az": 35,

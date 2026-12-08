@@ -16,6 +16,7 @@ export { Props } from './Props.js';
 export { Roadside, loadRoadsideKit, parseRoadsideKit, planRoadside, freewayRoads } from './Roadside.js';
 export { Walls, loadWallKit, wallSite } from './WallKit.js';
 export { BuildingKit, loadBuildingKit, parseBuildingKit, KitPlan, KIT_LEVELS, KIT_FAR, KIT_STRIDE } from './BuildingKit.js';
+export { loadStreetKit, parseStreetKit } from './StreetKit.js';
 export {
   FM, FURNITURE_META, FURNITURE_TYPES, makeFurnitureGeometry, makeShelterGlassGeometry, makePanelGeometry, makeDecalGeometry,
   createFurnitureMaterial, createPanelMaterial, createShelterGlassMaterial, formatStreetName, buildSignAtlas, DEFAULT_SIGN_STYLE,

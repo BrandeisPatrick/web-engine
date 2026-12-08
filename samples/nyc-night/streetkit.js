@@ -126,7 +126,7 @@ export async function buildStreetKit(o) {
       for (let i = 0; i < list.length; i++, k++) {
         const hide = type === 'hydrant' || type === 'trashCan' || type === 'meter';
         if (!hide) continue;
-        F.r2[k] = -1; F.vis[k] = 0; F.mesh.setVisibleAt(F.ids[k], false);
+        props.hideFurniture(k);
         if (type === 'meter') { list[i]._hidden = true; counts.metersHidden++; }
       }
     }
@@ -345,25 +345,32 @@ export async function buildStreetKit(o) {
   }
 
   // ---------------------------------------------------------------- Jersey barriers across the pedestrian plaza ends
+  // (a plaza's line often ends on the cross street's centre line: the row stands where the plaza leaves the carriageway,
+  // and no barrier stands on any carriageway, read from the road surface)
+  const onRoad = (x, z, pad) => !!raster && raster.any(x, z, pad, RBIT.ROAD | RBIT.SERVICE);
   for (const Rd of net.list) {
     if (!Rd || Rd.filler || Rd.st.cls !== 'pedestrian' || !Rd.pp || Rd.pp.L < 6) continue;
-    for (const s of [1.6, Rd.pp.L - 1.6]) {
-      const p = along(Rd, s, 0);
+    for (const end of [0, 1]) {
+      const sAt = (d) => (end ? Rd.pp.L - d : d), p = along(Rd, sAt(1.6), 0);
       if (!inArea(p.x, p.z)) continue;
       let traffic = false;
       net.segHash.forEachNear(p.x, p.z, 7, (sg) => { if (sg.road && sg.road !== Rd && !sg.road.st.minor && sg.road.st.drivable && sg.road.st.base !== 'service') traffic = true; });
       if (!traffic) continue;
-      const W = Math.min(Rd.st.hw, 9), n = Math.max(2, Math.round((W * 2) / 2.4));
+      const clear = (d) => { const q = along(Rd, sAt(d), 0); return !onRoad(q.x, q.z, 1.2); };
+      let d = 1.6;
+      while (d < Rd.pp.L / 2 && !clear(d)) d += 0.5;
+      if (d >= Rd.pp.L / 2) continue;
+      const s = sAt(d), W = Math.min(Rd.st.hw, 9), n = Math.max(2, Math.round((W * 2) / 2.4));
       for (let i = 0; i < n; i++) {
         if (R() < 0.15) continue; // a gap here and there
         const lat = (i + 0.5 - n / 2) * 2.4, q = along(Rd, s, lat);
-        if (busy(q.x, q.z, 0.9)) continue;
+        if (busy(q.x, q.z, 0.9) || onRoad(q.x, q.z, 1.2)) continue;
         const yaw = Math.atan2(-q.dz, q.dx) + Math.PI / 2 + (R() - 0.5) * 0.12;
         put('barrier', q.x, gy(q.x, q.z), q.z, yaw, 1);
         blobs.push([q.x, gy(q.x, q.z), q.z, yaw, 2.1, 0.75, 1]);
         const y = gy(q.x, q.z), ex = Math.abs(Math.cos(yaw)) * 0.8 + 0.25, ez = Math.abs(Math.sin(yaw)) * 0.8 + 0.25;
         world.colliders.add(q.x - ex, y - 0.2, q.x + ex, y + 1.1, q.z - ez, q.z + ez, 3);
-        mine.add(q.x, q.z); counts.barriers++;
+        mine.add(q.x, q.z); counts.barriers++; spots.barriers.push([q.x, q.z]);
       }
     }
   }

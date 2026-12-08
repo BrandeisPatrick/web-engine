@@ -37,6 +37,9 @@ const SUITES = [
   { file: 'ground.mjs', shim: true },
   // the building facade kit (world/BuildingKit.js): its rules name only pieces it has, kit off builds as before, pieces inside their walls
   { file: 'building-kit.mjs' },
+  // the street furniture kit (world/StreetKit.js) in Props: pieces for every Furniture.js type, nothing in a carriageway,
+  // crossing or driveway, colliders, the same placement on every build, the kit off as before
+  { file: 'street-kit.mjs', shim: true },
   // Atlanta's landmark models against its map: names, origins, files, no generated block left inside one
   { file: 'landmarks.mjs' },
   // alone: 1e6 event emits in 21 ms idle, limit 150 (44 under load)
