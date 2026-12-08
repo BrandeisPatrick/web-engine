@@ -51,6 +51,34 @@
   and compiles exactly as before (its files rebuild unchanged). New York's rooftop gear and water towers and
   Miami's Ocean Drive neon keep off the landmarks' records; the street screens and shop fronts round the square are
   dealt as before, on the landmarks' walls (skipping those records re-dealt them and moved the square's bench view). The dev page takes `?city=nyc|miami`.
+- Miami's six landmarks are detailed (the second Blender pass, on the first models of the entry above), for the
+  street at dusk and for the skyline. The condo towers have balconies with depth: at the near level the glass wall
+  stands back behind the slab edges and railings under a soffit a floor, between piers; the lower levels show the
+  same floor painted flat (a new `balconies` tile). Lobbies are lit glass in a steel frame behind piers. The tiered
+  sand tower: glazed bays on the stepped ends of its three wings, and on the shaft a lit loggia behind columns, a
+  roof of barrel tiles, a lit lantern behind twelve columns under a ring beam, a tiled cone and a finial. The white oval
+  tower: balconies round its curves, glass up the faces of the core on the land side, a glass penthouse inside an
+  open ring on columns that stand on the roof's edge, the ring lit inside. The curved glass slab: glass-railed
+  balconies on the two long faces between broad white end walls with a glazed slot, which stand on above the roof
+  and carry a curved roof plane over a glass penthouse. The three bayfront slabs: balcony floors between piers
+  over three open parking decks (parapets, columns, the dark of the deck, a strip of light), plain ends with a
+  glazed slot, dark joints at the cores, a canopy with a lit edge at the tower's entrance. The old hall:
+  round-headed windows opened at the street, sash windows in reveals, cornices, barrel tiles on every step of the
+  tower, an arched loggia, a lit cupola, a balcony over the entrance (a new `stucco` tile: a row each of deco,
+  sash and round-headed windows and of roof tiles). The deco hotel: two rounded street corners with a window round
+  them, a porch behind pylons with a terrace wall, lit lobby windows and a door in a blue frame under a lit
+  transom, a canopy with a neon edge, eyebrows over every row of windows, a banded parapet stepped up to the fin,
+  and the fin in three steps with plain bands and lines of neon up its front and edges (no name, no lettering).
+  The towers' windows light by homes: on the `balconies` and `glazing` masks a home's rooms come on together and
+  a quarter of the homes stay dark (`LIT.frac` 0.8, from 1.0), and every wall starts its pattern somewhere else.
+  A model has one outline at all three levels (the slabs' far level alone is simplified, to 2 m), so its walls,
+  their uvs and the windows that light are the same on both sides of a switch; walls stay on the claimed map
+  outlines (the first models' stood up to 0.4 m outside). A light or a frame in front of a wall stands 0.12 m off it
+  at the near level and lies in the wall's plane at the lower ones (the cupola's openings, the fin's neon), so no
+  two faces are closer than the depth buffer tells apart at their level's range. The set stays four tiles
+  (`balconies`, `glazing` and `stucco` for `slabs`, `curtain` and `punched`). Near 1,374 to 5,597 triangles, mid 172
+  to 989, far 133 to 293; the set is a 0.74 MB download (0.26 MB). Atlanta's, Chicago's and New York's sets rebuild
+  byte for byte.
 - Miami's dune road skips shader work whose result is exactly 0: its ragged edge only near the edge, its crack fbm only
   on a crack and its centre line's wear only on the line. Desktop bench views, alternated A/B in one page load: chase
   -0.2 to -0.3 ms, car -0.5 ms. The pictures are the same within load-to-load noise; the other cities do not use it.

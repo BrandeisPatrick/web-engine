@@ -20,8 +20,13 @@ colour, so every material on one tile is ONE glTF material and one draw call a l
   panel      metal cladding with open joints (the stadium's wings)
   cushion    inflated foil cushions in a steel grid (the stadium's roof)
   ribbed     concrete cast in upright ribs (the hotel's podium)
-  slabs      floor slabs that wrap round a building as bands: a pale concrete edge with a lip, the dark band of
-             glass and shadow under it with a few window frames (Miami's bayfront slabs)
+  balconies  a condo tower's balcony floors, a bay a column and a floor a row: the slab's edge, a glass railing, the
+             sliding glass wall behind in the shade of the slab above, the soffit (Miami's towers; the near level
+             builds the slab and the railing in front of the wall, miami.py balconies)
+  glazing    a glass wall, a pane a column and a floor a row: aqua glass, a pale slab line on the floor line, slim
+             mullions (Miami's glass slab, its lobbies and crowns)
+  stucco     stucco walls, a floor a row that does not wrap up (miami.py lays a quad a floor): a sash window, a wide
+             steel window under an eyebrow, a round-headed window, barrel roof tiles (Miami's deco buildings)
   decks      a round tower's floors, one balcony bay a column and one floor a row: two columns of flats (the slab
              edge, a railing of pickets before dark glass, a pier on the bay line) and two of an open garage (the
              slab edge, the dark deck behind it, the backs of parked cars). A face keeps to one column
@@ -106,16 +111,24 @@ MATS = {
     'ScreenD':        dict(color=(0.85, 0.85, 0.90), cell=(1, 1), tu=4.0, tv=4.0),
     # Miami (miami.py): balcony slabs on white and sand condo towers, 3 m floors; aqua glass; stucco with punched
     # windows; red tile; deco trim and neon (lit, as above)
-    'SlabWhite':      dict(tile='slabs', tu=7.0, tv=6.0, color=(0.86, 0.85, 0.82)),
-    'SlabSand':       dict(tile='slabs', tu=7.0, tv=6.0, color=(0.84, 0.76, 0.64)),
-    'GlassAqua':      dict(tile='curtain', tu=3.0, tv=6.2, color=(0.42, 0.60, 0.64)),
-    'StuccoCream':    dict(tile='punched', tu=6.0, tv=8.0, color=(0.86, 0.80, 0.66)),
-    'StuccoWhite':    dict(tile='punched', tu=7.0, tv=6.4, color=(0.90, 0.89, 0.85)),
     'StuccoTrim':     dict(color=(0.88, 0.84, 0.72), cell=(1, 0), tu=4.0, tv=4.0),
-    'TileRed':        dict(color=(0.52, 0.22, 0.13), cell=(0, 0), tu=4.0, tv=4.0),
     'DecoBlue':       dict(color=(0.30, 0.55, 0.78), cell=(1, 0), tu=4.0, tv=4.0),
     'NeonBlue':       dict(color=(0.20, 0.55, 1.00), cell=(1, 1), tu=4.0, tv=4.0),
     'NeonPink':       dict(color=(1.00, 0.25, 0.60), cell=(1, 1), tu=4.0, tv=4.0),
+    # its detail pass. The uvs of these come from the model (miami.py: whole bays an edge, a floor a row), so tu is
+    # only the bay the model aims at (four a tile) and tv four floors
+    'BalconyWhite':   dict(tile='balconies', tu=14.4, tv=12.4, color=(0.90, 0.89, 0.86)),
+    'BalconySand':    dict(tile='balconies', tu=14.4, tv=12.4, color=(0.87, 0.73, 0.60)),
+    'BalconyAqua':    dict(tile='balconies', tu=14.4, tv=12.4, color=(0.80, 0.90, 0.92)),
+    'GlazeAqua':      dict(tile='glazing', tu=6.0, tv=12.4, color=(0.94, 0.96, 0.96)),
+    'GlazeSand':      dict(tile='glazing', tu=6.0, tv=12.4, color=(0.87, 0.76, 0.64)),
+    'StuccoCream':    dict(tile='stucco', tu=16.0, tv=14.4, color=(0.86, 0.79, 0.64)),
+    'StuccoWhite':    dict(tile='stucco', tu=17.2, tv=14.0, color=(0.92, 0.91, 0.87)),
+    'RoofTile':       dict(tile='stucco', tu=6.0, tv=16.0, color=(0.66, 0.30, 0.18)),
+    'TrimWhite':      dict(color=(0.90, 0.89, 0.86), cell=(1, 0), tu=4.0, tv=4.0),
+    'TrimSand':       dict(color=(0.87, 0.73, 0.60), cell=(1, 0), tu=4.0, tv=4.0),
+    'GlowDeck':       dict(color=(0.30, 0.36, 0.42), cell=(1, 1), tu=4.0, tv=4.0),      # a parking deck's strip lights
+    'LobbyWarm':      dict(color=(0.38, 0.24, 0.11), cell=(1, 1), tu=4.0, tv=4.0),      # the glass of a lit lobby
     # Chicago's detail pass. On the ribbed tile (twelve ribs a tile across, a joint every half tile up): louvres
     # (slats 0.35 m apart; the bundled tower lays the tile on its side with its own uvs, chicago.py louvres), the
     # setback tower's plant screens (blades 0.5 m apart), standing seams 1.2 m apart, balusters 0.3 m apart under a
@@ -345,20 +358,140 @@ def ribbed(c):
     return 4.0
 
 
-def slabs(c):
-    """One floor a cell: the slab edge on top (a lip catching the light, its underside in shade), under it the dark
-    band of glass behind the balcony, a frame in it at the middle of the cell."""
-    c.col *= (0.94 + c.noise(5, 81, 0.03))[..., None]
-    c.rough[:] = 0.8 + c.noise(4, 82, 0.04)
-    band = c.rect(-1, 2, 0.02, 0.64)                                       # the dark band between two slabs
-    c.glass(band, 83, 0.20, 0.34, rough=0.12, hgt=-1.0)
-    c.shadow(c.rect(-1, 2, 0.44, 0.64), 0.45)                              # under the slab above: deep shade
-    frames = band * np.clip(c.rect(0.49, 0.51, -1, 2) + c.rect(-0.01, 0.01, -1, 2), 0, 1)
-    c.lay(frames, (0.16, 0.16, 0.16), rough=0.5, metal=0.3, hgt=-0.8)
-    c.lay(c.rect(-1, 2, 0.64, 0.70), (0.62, 0.62, 0.62), hgt=0.6)          # the slab's underside, seen from below
-    c.lay(c.rect(-1, 2, 0.92, 1.01), (1.0, 1.0, 1.0), hgt=1.0)             # the lip on top
-    c.shadow(c.rect(-1, 2, 0.02, 0.07), 0.2)                               # the slab's foot at the floor line
+# The balconies tile's floor from the floor line up, as shares of a floor: the slab's edge, the railing's top, the
+# glass wall's head under the soffit (miami.py builds the near level's balconies to the same shares). The stucco
+# tile's rows: (row, the window's x0, x1, y0, y1 in its cell); the round-headed window springs at ARCH[0] and its
+# head is ARCH[1] of a floor high, a semicircle where a bay is 0.8 of a floor
+BALCONY = dict(slab=0.085, rail=0.42, head=0.93)
+STUCCO = dict(sash=(0, 0.32, 0.68, 0.20, 0.82), deco=(1, 0.14, 0.86, 0.26, 0.76), arched=(2, 0.24, 0.76, 0.10, 0.788), roof=3)
+ARCH = (0.58, 0.208)
+AQUA = np.array((0.72, 0.95, 1.0), np.float32)
+
+
+def _line(c, v, w, px):
+    """Soft mask of the lines at the whole numbers of v, w wide."""
+    return np.clip((w / 2 - np.minimum(v % 1, 1 - v % 1)) / (px * 0.7) + 0.5, 0, 1)
+
+
+def balconies(c):
+    """A bay a column, a floor a row, wrapping both ways. From the floor line up (BALCONY): the slab's edge, a glass
+    railing with posts under a rail, the sliding glass wall behind it (frames, a curtain here and there, the shade
+    of the slab above), the soffit. A home is two bays: a partition stands on every second bay line. The glass
+    keeps its own aqua, so a material's colour tints the concrete."""
+    B = BALCONY
+    c.col *= (0.95 + c.noise(5, 111, 0.025))[..., None]
+    c.rough[:] = 0.8 + c.noise(4, 112, 0.04)
+    wall = c.span(c.fy, B['rail'], B['head'], c.py)
+    tone = 0.30 + 0.16 * c.per_cell(113, sx=2)
+    c.lay(wall, tone[..., None] * AQUA, rough=0.10, metal=1.0, hgt=-1.0)
+    drop = B['head'] - (0.25 + 0.26 * c.per_cell(115, sx=2))                # a curtain or a blind, part of the way down
+    c.lay(wall * (c.per_cell(114, sx=2) > 0.66) * c.span(c.fy, drop, B['head'], c.py), (0.70, 0.68, 0.63), rough=0.7, metal=0.0)
+    c.lay(wall * np.clip(_line(c, c.fx * 2, 0.036, c.px * 2) + c.span(c.fy, B['head'] - 0.03, B['head'], c.py), 0, 1),
+          (0.82, 0.82, 0.80), rough=0.5, metal=0.3, hgt=-0.7)               # the door frames, the head
+    c.shadow(wall * np.clip((c.fy - 0.52) / 0.40, 0, 1), 0.55)
+    part = _line(c, c.fx, 0.045, c.px) * (np.round(c.X).astype(int) % 2 == 0) * c.span(c.fy, B['slab'], B['head'], c.py)
+    c.lay(part, (0.95, 0.95, 0.95), rough=0.8, metal=0.0, hgt=0.7)          # the partition between two homes
+    c.lay(c.span(c.fy, B['head'], 1.01, c.py), (0.50, 0.50, 0.50), rough=0.85, metal=0.0, hgt=0.4)   # the soffit
+    rail = c.span(c.fy, B['slab'], B['rail'], c.py) * (1 - part)
+    c.lay(rail, (0.50 + 0.10 * c.per_cell(116, sx=3))[..., None] * AQUA, rough=0.08, metal=0.9, hgt=0.3)
+    c.lay(rail * _line(c, c.fx * 3, 0.036, c.px * 3), (0.84, 0.84, 0.82), rough=0.45, metal=0.4, hgt=0.5)   # posts
+    c.lay(c.span(c.fy, B['rail'] - 0.024, B['rail'], c.py), (0.90, 0.90, 0.88), rough=0.4, metal=0.4, hgt=0.7)
+    c.lay(c.span(c.fy, -0.01, B['slab'], c.py), (1.0, 1.0, 1.0), rough=0.8, metal=0.0, hgt=1.0)
+    c.shadow(c.span(c.fy, -0.01, 0.016, c.py), 0.22)                        # the drip under the slab's edge
     return 4.0
+
+
+def glazing(c):
+    """A pane a column, a floor a row, wrapping both ways: aqua glass (its own colour, as the balconies'), a pale
+    slab line on the floor line with the dark of the floor's edge behind the glass over it, slim mullions and a
+    transom at the railing's height, a blind in some panes."""
+    tone = 0.50 + 0.16 * c.per_cell(121)
+    c.col[:] = tone[..., None] * AQUA
+    c.rough[:], c.metal[:], c.hgt[:] = 0.05, 1.0, -0.4
+    c.lay(c.rect(0.03, 0.97, 0.56, 0.98) * (c.per_cell(122) > 0.72), (0.74, 0.76, 0.74), rough=0.5, metal=0.2)
+    c.col *= (1 - 0.35 * c.rect(-1, 2, BALCONY['slab'], 0.20))[..., None]
+    c.shadow(c.rect(-1, 2, 0.90, 1.01), 0.3)
+    mull = np.clip(_line(c, c.fx, 0.03, c.px) + c.rect(-1, 2, BALCONY['rail'] - 0.02, BALCONY['rail']), 0, 1)
+    c.lay(mull, (0.80, 0.82, 0.82), rough=0.4, metal=0.6, hgt=0.4)
+    c.lay(c.rect(-1, 2, -0.01, BALCONY['slab']), (1.0, 1.0, 1.0), rough=0.8, metal=0.0, hgt=1.0)
+    c.shadow(c.rect(-1, 2, -0.01, 0.016), 0.22)
+    return 3.0
+
+
+def stucco(c):
+    """A floor a row; the rows do not wrap up, so the model lays a quad a floor (STUCCO). Row 0: a tall sash window
+    in a reveal over a sill. Row 1: a wide steel window, an eyebrow over it with its shade on the wall, three
+    racing stripes between two windows. Row 2: a round-headed window in a pale surround. Row 3: barrel roof tiles,
+    six courses and twenty covers across, white for the material's colour."""
+    row = lambda k: (c.iy == k).astype(np.float32)
+    c.col *= (0.95 + c.noise(6, 131, 0.03))[..., None]
+    c.rough[:] = 0.78 + c.noise(5, 132, 0.04)
+    for name in ('sash', 'deco', 'arched'):
+        k, x0, x1, y0, y1 = STUCCO[name]
+        on = row(k)
+        if name == 'arched':
+            sp, ry = ARCH
+            rx = (x1 - x0) / 2
+            arch = lambda g: np.clip(c.rect(x0 - g, x1 + g, y0, sp) + (((c.fx - 0.5) / (rx + g)) ** 2 + ((c.fy - sp) / (ry + g * 0.8)) ** 2 < 1) * (c.fy >= sp), 0, 1)
+            win, around = arch(0.0), arch(0.05)
+            c.lay(np.clip(around - win, 0, 1) * on, (1.0, 1.0, 1.0), hgt=0.6)
+            c.shadow(np.clip(arch(0.08) - around, 0, 1) * on, 0.2)
+        else:
+            win = c.rect(x0, x1, y0, y1)
+            c.lay(np.clip(c.rect(x0 - 0.025, x1 + 0.025, y0 - 0.03, y1 + 0.03) - win, 0, 1) * on, (0.62, 0.62, 0.62), hgt=-0.5, ao=0.6)
+        c.lay(win * on, (0.30 + 0.14 * c.per_cell(133))[..., None] * AQUA, rough=0.08, metal=1.0, hgt=-1.0)
+        c.shadow(win * on * np.clip(1 - (y1 - c.fy) / 0.10, 0, 1), 0.45)   # the head shades the glass
+        bars = _line(c, (c.fx - x0) / (x1 - x0) * (4 if name == 'deco' else 2), 0.05 if name == 'deco' else 0.07, c.px * 8) \
+            + c.span(c.fy, y0 + (y1 - y0) * 0.56, y0 + (y1 - y0) * 0.56 + 0.022, c.py)
+        c.lay(win * on * np.clip(bars, 0, 1), (0.86, 0.86, 0.84), rough=0.5, metal=0.0, hgt=-0.7)
+        c.lay(c.rect(x0 - 0.04, x1 + 0.04, y0 - 0.055, y0 - 0.02) * on, (1.0, 1.0, 1.0), hgt=0.6)   # the sill
+    deco = row(1)
+    c.lay(c.rect(-1, 2, 0.84, 0.90) * deco, (1.0, 1.0, 1.0), hgt=1.0)      # the eyebrow, its shade under it
+    c.shadow(c.rect(-1, 2, 0.76, 0.84) * deco * np.clip((c.fy - 0.76) / 0.08, 0, 1), 0.45)
+    between = 1 - c.span(c.fx, 0.10, 0.90, c.px)
+    for y in (0.42, 0.50, 0.58):
+        c.lay(c.rect(-1, 2, y, y + 0.032) * between * deco, (0.34, 0.62, 0.88), hgt=0.3)
+    tiles = row(3)
+    cover = np.abs(np.sin(np.pi * c.fx * 5))                                # 0 in the pan, 1 on the cover's crown
+    course = (c.fy * 6) % 1
+    lum = (0.62 + 0.34 * cover) * (0.82 + 0.18 * c.per_cell(134, sx=5, sy=6)) * (1 - 0.5 * np.clip(1 - course / 0.16, 0, 1))
+    c.lay(tiles, np.repeat(lum[..., None], 3, axis=2), rough=0.72, metal=0.0, hgt=cover * 0.8 + course * 0.4, ao=0.6 + 0.4 * cover)
+    return 4.0
+
+
+# their night masks (the night layer, below)
+def _lit_homes(c, glass, home, seed, dark=2, offset=0.0):
+    """Windows that light a home at a time: `home` numbers the cells' homes 0..7. A home's windows share the G number
+    (plus `offset` for its second room, which so often lights with the first); the eight numbers are spread
+    evenly, so every repeat of the tile has about the same share of lit homes; `dark` of the eight never light."""
+    rng = np.random.default_rng(seed)
+    order = rng.permutation(8)
+    c.col[..., 0] = np.clip(glass, 0, 1) * (order[home] >= dark)
+    c.col[..., 1] = ((order[home] + 0.5) / 8 + offset) % 1
+    c.col[..., 2] = np.where(rng.random(8)[home] < 0.75, 0.25, 0.7)
+
+
+def _lit_balconies(c):
+    glass = c.rect(0.04, 0.96, BALCONY['rail'] + 0.02, BALCONY['head'] - 0.03)
+    drawn = np.where(c.per_cell(114, sx=2) > 0.66, 0.55, 1.0)               # the curtains the tile paints
+    _lit_homes(c, glass * drawn, c.ix // 2 + 2 * c.iy, 106, offset=0.14 * (c.ix % 2))
+
+
+def _lit_glazing(c):
+    split = np.array((2, 1, 3, 2))[c.iy]                                    # two rooms a floor, not the same width
+    blind = np.where(c.per_cell(122) > 0.72, 0.6, 1.0)
+    _lit_homes(c, c.rect(0.04, 0.96, 0.21, 0.97) * blind, (c.ix >= split) + 2 * c.iy, 107)
+
+
+def _lit_stucco(c):
+    """A room a window: most of the hotel's (row 1) can light, fewer of the hall's."""
+    glass = np.zeros_like(c.fx)
+    for name in ('sash', 'deco', 'arched'):
+        k, x0, x1, y0, y1 = STUCCO[name]
+        glass += c.rect(x0 + 0.01, x1 - 0.01, y0 + 0.01, min(y1, ARCH[0] + 0.1 if name == 'arched' else y1) - 0.01) * (c.iy == k)
+    c.col[..., 0] = glass * (c.per_cell(108) > np.where(c.iy == 1, 0.1, 0.4))
+    c.col[..., 1] = c.per_cell(109)
+    c.col[..., 2] = np.where(c.per_cell(110) < 0.85, 0.25, 0.7)
 
 
 def decks(c):
@@ -442,7 +575,9 @@ TILES = {
     'panel':     dict(paint=panel, cells=(2, 2), size=512),
     'cushion':   dict(paint=cushion, cells=(2, 2), size=256),
     'ribbed':    dict(paint=ribbed, cells=(2, 2), size=256),
-    'slabs':     dict(paint=slabs, cells=(2, 2), size=256),
+    'balconies': dict(paint=balconies, cells=(4, 4), size=512),
+    'glazing':   dict(paint=glazing, cells=(4, 4), size=512),
+    'stucco':    dict(paint=stucco, cells=(4, 4), size=512),
     'plain':     dict(paint=plain, cells=(2, 2), size=32),
     'decks':     dict(paint=decks, cells=(4, 4), size=512),
 }
@@ -543,7 +678,9 @@ LIT = {
     'piers':   lambda c: _lit_windows(c, c.span(c.fx, PIER / 2 + 0.03, 1 - PIER / 2 - 0.03, c.px) * c.span(c.fy, 0.31, 0.96, c.py), 101),
     'punched': lambda c: _lit_windows(c, c.rect(0.20, 0.80, 0.34, 0.92), 102),
     'curtain': lambda c: _lit_windows(c, c.rect(0.04, 0.96, 0.21, 0.97), 103),
-    'slabs':   lambda c: _lit_windows(c, c.rect(-1, 2, 0.06, 0.60), 104),
+    'balconies': _lit_balconies,
+    'glazing': _lit_glazing,
+    'stucco':  _lit_stucco,
     'mirror':  lambda c: _lit_windows(c, c.rect(0.04, 0.96, 0.13, 0.97), 105),
     'plain':   lambda c: c.col.__setitem__(Ellipsis, np.where(((c.ix == 1) & (c.iy == 1))[..., None], 1.0, 0.0) * np.array((1, 0, 1), np.float32)),
 }
