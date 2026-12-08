@@ -1,6 +1,45 @@
 # Changelog
 
 ## Unreleased
+- Deck forks, ramps side by side and the last rough places of rule 1.12 (the owner: "The road is not very flat.
+  Sometimes also it looks flat, but it's not very flat."). Before and after, per place:
+  - Where a ramp leaves a deck (a fork, three deck pieces at one node) each branch was rounded on its own and ended
+    square to itself, so the two pavings lay over each other at two heights: steps of 8.7 cm on the bus terminal's
+    ramps in New York (now 1.6), 11.2 cm on Miami's causeway (none), 5.6 cm on Atlanta's Connector (4.1, one place of
+    four), 2.3 cm on Lake Shore Drive (none), and two pieces meeting on a gentle bend stepped up to 4.1 cm (Atlanta 3,
+    Miami 2, Chicago 1: none now). The fork's trunk (the two pieces that run on most nearly straight) is now rounded
+    as one chain and mitred to each other, as are two pieces that turn under 45 degrees; the other branch starts on the
+    trunk's mitre line and, where its paving overlaps the trunk's and it runs within 45 degrees of it, lies at the
+    trunk's height at each station, its cross-sections square to the trunk (`RoadNetwork.solveBridges`, `easeChains`,
+    `prep`).
+  - Not fixed: Chicago's Taylor Street, where the street's deck turns 78 degrees into a narrower service deck, keeps its
+    33.8 cm step and 7.7 %. Mitred, their surfaces met (2.3 cm), but the wider deck's end stood open beside the
+    narrower one and its outer wedge twisted on the 7 % grade (`test/deck-barriers.mjs` failed), so a sharper turn
+    keeps square ends.
+  - Lake Shore Drive's exit to Randolph: 35 to 6.5 m/s2 on the drive. A merge's lane was read with an exact test at
+    its ends, so a lane ending on a vertex flipped with the world's offset: the page (offset at the spawn) had a
+    wedge-shaped hole in the deck that Node did not (`profileAt` compares within a micrometre).
+  - Atlanta's cutting: two ramps whose pavings overlap were tied to one height sample by sample, however far apart
+    along, so one ran deeper beside the other than its grade allowed (6.1 cm). The tie between them is now as long as
+    the way along the ramp: steps over 1 cm 17 to 13 (worst 4.7 cm), changes of grade over 5 % 18 to 12;
+    `test/road-smoothness.mjs` fails the cutting over 5 cm (was 7). Williams Street's gore keeps its 9.4 % (under
+    10 %): it sits on the main line's 6 % descent and the ramp turns to its 8 % climb at the nose, so rounding it
+    further means moving where the street crosses.
+  - New York's Park Avenue (rule 0, `map-edits.json`): its centre lanes stay on the ground from 40th to 41st Street
+    and end at a junction there; no viaduct. On the game's flat ground its 6.2 m climb in 58 m needs at least 11.7 %
+    (rule 2.1b: 10 %) and it only led to the map's edge; the real one works because the ground falls toward Grand
+    Central, which the map does not hold. Chicago's West Kinzie Street stays on the ground to the map's west edge (it
+    started up its river bridge 8 m before the edge, the bridge past it). Park Avenue's 7.4 % and 6.9 % changes of
+    grade and 1.1 cm steps and Kinzie's 5.6 % are gone; the routes `park-centre-north`, `park-centre-south` and
+    `41st-across-park` replace the viaduct's.
+  - A deck's barrier no longer stands on another road's paving at its height: a fork's inner edge ran 0.6 m into the
+    other branch for 2 m from the point their edges share (`barrierRuns`; New York 17 colliders fewer, Miami 14,
+    Atlanta 4, Chicago 1).
+  - Night New York's kerb piles read the street, not a deck over it: a pile of bags stood on the bus terminal's ramp,
+    and the car placed at `pabt-deck`'s start rested on its collider (216 m/s2 standing still). A sidewalk planter's
+    collider is sliced along the street like the kit's turned pieces (`pieceColliders`): one box round a planter on a
+    diagonal street reached 0.27 m into Park Avenue's tunnel road once the Park edit moved the placements.
+  - The test's list of known places went from 43 to 23; every route of the four cities DRIVES.
 - Miami's desktop heap after load is back from 760 to 295 MB (272 MB without the building kit; budget 600). The
   object that told the kit whether a tile showed its near version was a closure made inside the callback that took a
   building worker's result, so through its scope it kept that whole result alive with the tile's plan: every tile's
