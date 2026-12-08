@@ -244,7 +244,7 @@ def bay_cap(lod):
 def victorian(lod):
     """A tall narrow one-over-one sash under a hood moulding on two brackets (FACADE.VICTORIAN)."""
     W, H, r = 0.9, 2.2, 0.12
-    e = ex('window', 'unitWindow in FACADE.VICTORIAN openings', 600, W, H, (0.1, 0.1), (0.2, 0.3), (0.7, 1.2), (1.8, 2.6), r)
+    e = ex('window', 'unitWindow in FACADE.VICTORIAN openings', 800, W, H, (0.1, 0.1), (0.2, 0.3), (0.7, 1.2), (1.8, 2.6), r)
     P = Parts(lod)
     if lod == 'far':
         return None, e
@@ -265,7 +265,7 @@ def sliding_door(lod):
     """A floor-to-ceiling sliding glass door for a balcony: two fixed and two sliding leaves in a slim aluminium
     frame, a threshold (FACADE.MODERN_RES)."""
     W, H, r = 3.0, 2.6, 0.12
-    e = ex('window', 'unitWindow in FACADE.MODERN_RES openings', 500, W, H, (0.05, 0.05), (0.05, 0.05), (2.0, 3.4),
+    e = ex('window', 'unitWindow in FACADE.MODERN_RES openings', 900, W, H, (0.05, 0.05), (0.05, 0.05), (2.0, 3.4),
            (2.2, 2.9), r)
     P = Parts(lod)
     if lod == 'far':

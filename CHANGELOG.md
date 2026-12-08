@@ -7,6 +7,12 @@
   plant; pieces for New York, Chicago, Miami and Atlanta), each with a mid and, where it stands out of the wall, a
   far level, plain named materials and a stretch rule. The contract for the engine (frame, origins, sizes, triangles,
   the near targets and where Buildings.js must change) is in the folder's README.md. No engine code uses it yet.
+- Detail pass on the building facade kit (`tools/blender/buildings/`): every piece has its own near level (chamfered
+  edges, door and window hardware, mouldings, bolts, beads and drips), the mid level keeps nothing thinner than 3 cm,
+  and the kit is unwrapped on one painted 2048 texture sheet (`sheet_diff.jpg`, `sheet_nor.jpg`, `sheet_arm.jpg`,
+  256 px a metre, painted with numpy by the same command). Awning canvas has stripe-able UVs; coping and other trim
+  by the metre meet without a mark at module joints; a new `single-door-canopy` bay. The contract changes are listed
+  in the folder's README.md.
 - No two road surfaces lie on each other any more, in any of the four cities: as the roads are built, every spot
   covered by two surfaces at the same height keeps only the one that owns it and the other is cut away there
   (standard 1.7, `RoadNetwork.trimUnder`: a marked road over a gore, over an unmarked road, over a car park or a

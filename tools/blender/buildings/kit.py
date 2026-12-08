@@ -5,9 +5,13 @@ The kit frame (metres): seen from the street facing the wall, x runs to the RIGH
 the wall toward the street; the wall's face is the plane z = 0 (openings recess into -z, trim stands out in +z).
 Free-standing pieces (the roof) use the same axes: they stand on y = 0, their front faces +z.
 
-Parts(lod)              collects faces (points, material) and makes one object of them
-  .face(pts, mat)       one polygon; `toward` fixes its winding, else the points' order does
-  .box(lo, hi, mat)     an axis-aligned box (skip: faces to leave out, of 'x-', 'x+', 'y-', 'y+', 'z-', 'z+')
+Parts(lod)              collects faces (points, material, sheet region) and makes one object of them; lod 'near',
+                        'mid' or 'far'. At near every box is chamfered (P.bevel, 1 cm; never on a skipped side, which
+                        sits against the wall), round members and turned shapes take more sides (P.seg)
+  .face(pts, mat)       one polygon; `toward` fixes its winding, else the points' order does; uv: a sheet region
+                        other than the material's (a card: 'Grille', 'Grate')
+  .box(lo, hi, mat)     an axis-aligned box (skip: faces to leave out, of 'x-', 'x+', 'y-', 'y+', 'z-', 'z+'; bev:
+                        the chamfer, default P.bevel at near and none below)
   .loft(rings, mat)     rings of points joined in order and capped, wound outward
   .ext_x(prof, x0, x1)  a (z, y) profile swept along x (trim runs, sills, rails)
   .ext_y(prof, y0, y1)  an (x, z) profile swept up y (posts, pilasters, mullions)
@@ -15,8 +19,12 @@ Parts(lod)              collects faces (points, material) and makes one object o
   .tube(a, b, r, n)     a round member from a to b
   .lathe(prof, n, c)    a turned shape about the vertical through c = (x, z): prof is (radius, y) bottom up
   .frame(x0, y0, x1, y1, w, z0, z1)   a rectangular frame (four bars) in an opening
-UVs are planar in metres (u, v = the two axes the face looks least along), except SignFace (0..1 over the face, read
-from the front, for the engine to paint). The detail pass replaces them with sheet regions.
+UVs (the kit's one texture sheet, sheet.py paints it; README "Materials and the sheet"): each material is a strip
+of the sheet that spans its width (it repeats along u), 256 px a metre; a face is laid on its material's strip in
+metres, up the face along v where the face fits the strip's height (weathering runs down), else its long side along
+u, scaled down only where both sides exceed the strip's height. Cards ('Grille', 'Grate') are tiles fitted to the
+face. Glass and Emissive sit on a white patch ('Flat'); SignFace is 0..1 over the face, read from the front, for the
+engine to paint.
 """
 import math
 
@@ -24,8 +32,9 @@ import bmesh
 import bpy
 from mathutils import Vector
 
-# Materials by name, grouped the way the shared sheet will be (one region family each). Plain Principled settings:
-# (base colour, roughness, metallic, emission strength).
+# Materials by name, each a strip of the shared sheet. Plain Principled settings as the file carries them (base colour
+# factor, roughness, metallic, emission strength): the sheet's colour is a neutral multiplier on the factor (the engine
+# tints the factor), its normal and packed occlusion / roughness / metalness add the rest (kit.texture_materials).
 MATERIALS = {
     'Stone':        ((0.70, 0.66, 0.58), 0.80, 0.0, 0.0),   # limestone, cast stone, terracotta, granite base
     'BrickTrim':    ((0.46, 0.22, 0.16), 0.85, 0.0, 0.0),   # brick arches, soldier courses, brick sills
@@ -59,6 +68,43 @@ def materials():
     return out
 
 
+def texture_materials(sheet):
+    """For the pictures (after the export, which carries the plain factors): each material takes the sheet, its colour
+    multiplied by the factor and the occlusion, the normal map, roughness and metalness from the packed map.
+    sheet: {'diff', 'nor', 'arm'} -> path. Glass, Emissive and SignFace stay plain."""
+    img = {}
+    for k, p in sheet.items():
+        img[k] = bpy.data.images.load(p, check_existing=True)
+        if k != 'diff':
+            img[k].colorspace_settings.name = 'Non-Color'
+    for name, m in materials().items():
+        if name in ('Glass', 'Emissive', 'SignFace'):
+            continue
+        nt, b = m.node_tree, m.node_tree.nodes['Principled BSDF']
+        tex = {}
+        for k in img:
+            t = tex[k] = nt.nodes.new('ShaderNodeTexImage')
+            t.image = img[k]
+        mul = nt.nodes.new('ShaderNodeMix')
+        mul.data_type, mul.blend_type = 'RGBA', 'MULTIPLY'
+        mul.inputs['Factor'].default_value = 1.0
+        mul.inputs['B'].default_value = b.inputs['Base Color'].default_value[:]
+        nt.links.new(tex['diff'].outputs['Color'], mul.inputs['A'])
+        sep = nt.nodes.new('ShaderNodeSeparateColor')
+        nt.links.new(tex['arm'].outputs['Color'], sep.inputs['Color'])
+        ao = nt.nodes.new('ShaderNodeMix')
+        ao.data_type, ao.blend_type = 'RGBA', 'MULTIPLY'
+        ao.inputs['Factor'].default_value = 1.0
+        nt.links.new(mul.outputs['Result'], ao.inputs['A'])
+        nt.links.new(sep.outputs['Red'], ao.inputs['B'])
+        nt.links.new(ao.outputs['Result'], b.inputs['Base Color'])
+        nt.links.new(sep.outputs['Green'], b.inputs['Roughness'])
+        nt.links.new(sep.outputs['Blue'], b.inputs['Metallic'])
+        nm = nt.nodes.new('ShaderNodeNormalMap')
+        nt.links.new(tex['nor'].outputs['Color'], nm.inputs['Color'])
+        nt.links.new(nm.outputs['Normal'], b.inputs['Normal'])
+
+
 def _newell(pts):
     n = Vector((0, 0, 0))
     for i, p in enumerate(pts):
@@ -73,22 +119,28 @@ def _centroid(pts):
 
 class Parts:
     def __init__(self, lod='mid'):
-        self.lod, self.far, self.mid = lod, lod == 'far', lod != 'far'
-        self.verts, self.faces = [], []      # faces: (vertex indices, material)
+        self.lod, self.far, self.mid, self.near = lod, lod == 'far', lod != 'far', lod == 'near'
+        self.bevel = 0.01 if self.near else 0.0
+        self.run = False                     # a run module (trim by the metre): its faces take the 1 m band
+        self.verts, self.faces = [], []      # faces: (vertex indices, material, sheet region or None)
 
-    def face(self, pts, mat, toward=None):
+    def seg(self, n):
+        """Sides of a round member at this level: more at near (smooth-shaded from 10 up)."""
+        return min(24, max(n + 2, round(n * 1.75))) if self.near else n
+
+    def face(self, pts, mat, toward=None, uv=None):
         pts = [Vector(p) for p in pts]
         if toward is not None and _newell(pts).dot(Vector(toward)) < 0:
             pts.reverse()
         b = len(self.verts)
         self.verts += pts
-        self.faces.append((tuple(range(b, b + len(pts))), mat))
+        self.faces.append((tuple(range(b, b + len(pts))), mat, uv))
         return self
 
-    def plate(self, pts, mat, toward):
+    def plate(self, pts, mat, toward, uv=None):
         """A face seen from both sides (thin sheet: canvas, glass rail, a sign seen from behind)."""
-        self.face(pts, mat, toward)
-        return self.face(pts, mat, tuple(-c for c in toward))
+        self.face(pts, mat, toward, uv)
+        return self.face(pts, mat, tuple(-c for c in toward), uv)
 
     def loft(self, rings, mat, caps=(True, True), cap_mat=None):
         rings = [[Vector(p) for p in r] for r in rings]
@@ -102,18 +154,22 @@ class Parts:
             a0, a1 = b + k * n, b + (k + 1) * n
             for i in range(n if n > 2 else 1):  # a two-point ring is a strip, not a loop
                 j = (i + 1) % n
-                self.faces.append(((a0 + i, a0 + j, a1 + j, a1 + i), mat))
+                self.faces.append(((a0 + i, a0 + j, a1 + j, a1 + i), mat, None))
         cm = cap_mat or mat
         if caps[0] and n > 2:
-            self.faces.append((tuple(b + i for i in range(n - 1, -1, -1)), cm))
+            self.faces.append((tuple(b + i for i in range(n - 1, -1, -1)), cm, None))
         if caps[1] and n > 2:
             k = (len(rings) - 1) * n
-            self.faces.append((tuple(b + k + i for i in range(n)), cm))
+            self.faces.append((tuple(b + k + i for i in range(n)), cm, None))
         return self
 
-    def box(self, lo, hi, mat, skip=()):
+    def box(self, lo, hi, mat, skip=(), bev=None, uv=None):
         (x0, y0, z0), (x1, y1, z1) = lo, hi
         x0, x1, y0, y1, z0, z1 = min(x0, x1), max(x0, x1), min(y0, y1), max(y0, y1), min(z0, z1), max(z0, z1)
+        m = min(x1 - x0, y1 - y0, z1 - z0)
+        b = min(self.bevel if bev is None and m >= 0.025 else (bev or 0.0), 0.2 * m)   # trim under 2.5 cm stays square
+        if b >= 0.0015:
+            return self._chamfer((x0, y0, z0), (x1, y1, z1), mat, skip, b, uv)
         F = {'x-': ([(x0, y0, z0), (x0, y0, z1), (x0, y1, z1), (x0, y1, z0)], (-1, 0, 0)),
              'x+': ([(x1, y0, z0), (x1, y1, z0), (x1, y1, z1), (x1, y0, z1)], (1, 0, 0)),
              'y-': ([(x0, y0, z0), (x1, y0, z0), (x1, y0, z1), (x0, y0, z1)], (0, -1, 0)),
@@ -122,7 +178,47 @@ class Parts:
              'z+': ([(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)], (0, 0, 1))}
         for k, (pts, n) in F.items():
             if k not in skip:
-                self.face(pts, mat, n)
+                self.face(pts, mat, n, uv)
+        return self
+
+    def _chamfer(self, lo, hi, mat, skip, b, uv):
+        """A box with every edge chamfered by b, except where a side is skipped (that side stays square to sit flush)."""
+        B = {(a, s): (0.0 if f'{"xyz"[a]}{"+" if s > 0 else "-"}' in skip else b) for a in range(3) for s in (-1, 1)}
+        E = lambda a, s: hi[a] if s > 0 else lo[a]
+        S = (-1, 1)
+
+        def pt(c, a):          # corner c = (sx, sy, sz) on the face of axis a: pulled in along the other two axes
+            return tuple(E(k, c[k]) - (c[k] * B[(k, c[k])] if k != a else 0) for k in range(3))
+        on = lambda a, s: f'{"xyz"[a]}{"+" if s > 0 else "-"}' not in skip
+        for a in range(3):                                         # the six faces
+            o = [k for k in range(3) if k != a]
+            for s in S:
+                if on(a, s):
+                    cs = []
+                    for p, q in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+                        c = [0, 0, 0]
+                        c[a], c[o[0]], c[o[1]] = s, p, q
+                        cs.append(pt(tuple(c), a))
+                    n = [0, 0, 0]
+                    n[a] = s
+                    self.face(cs, mat, n, uv)
+        for a, c2 in ((0, 1), (0, 2), (1, 2)):                     # the twelve edges
+            k = 3 - a - c2
+            for sa in S:
+                for sc in S:
+                    if not (on(a, sa) and on(c2, sc)) or (B[(a, sa)] == 0 and B[(c2, sc)] == 0):
+                        continue
+                    pts = []
+                    for t, ax in ((-1, a), (1, a), (1, c2), (-1, c2)):
+                        c = [0, 0, 0]
+                        c[a], c[c2], c[k] = sa, sc, t
+                        pts.append(pt(tuple(c), ax))
+                    n = [0, 0, 0]
+                    n[a], n[c2] = sa, sc
+                    self.face(pts, mat, n, uv)
+        for c in ((x, y, z) for x in S for y in S for z in S):    # the eight corners
+            if all(on(a, c[a]) for a in range(3)) and sum(B[(a, c[a])] > 0 for a in range(3)) >= 2:
+                self.face([pt(c, 0), pt(c, 1), pt(c, 2)], mat, c, uv)
         return self
 
     def ext_x(self, prof, x0, x1, mat, caps=(True, True)):
@@ -135,6 +231,7 @@ class Parts:
         return self.loft([[(x, y, z0) for x, y in prof], [(x, y, z1) for x, y in prof]], mat, caps)
 
     def tube(self, a, b, r, mat, n=6, r1=None, caps=(True, True)):
+        n = self.seg(n) if r >= 0.01 else n
         a, b = Vector(a), Vector(b)
         d = (b - a).normalized()
         u = d.cross(Vector((0, 1, 0)) if abs(d.y) < 0.9 else Vector((1, 0, 0))).normalized()
@@ -144,6 +241,7 @@ class Parts:
 
     def sweep(self, pts, r, mat, n=6):
         """A bent round member through points (handrails, pipes with bends, goosenecks)."""
+        n = self.seg(n) if r >= 0.01 else n
         pts = [Vector(p) for p in pts]
         seg = [(b - a).normalized() for a, b in zip(pts, pts[1:])]
         tang = [seg[0]] + [(a + b).normalized() for a, b in zip(seg, seg[1:])] + [seg[-1]]
@@ -157,6 +255,7 @@ class Parts:
         return self.loft(rings, mat)
 
     def lathe(self, prof, mat, n=12, c=(0.0, 0.0), caps=(True, True)):
+        n = self.seg(n)
         rings = [[(c[0] + r * math.cos(2 * math.pi * i / n), y, c[1] + r * math.sin(2 * math.pi * i / n)) for i in range(n)]
                  for r, y in prof]
         return self.loft(rings, mat, caps)
@@ -175,7 +274,7 @@ class Parts:
         return self
 
     def tris(self):
-        return sum(len(f) - 2 for f, _ in self.faces)
+        return sum(len(f[0]) - 2 for f in self.faces)
 
 
 # ------------------------------------------------------------------ shared shapes
@@ -219,13 +318,16 @@ def rail(P, pts, h, mat, post_every=1.2, r=0.02, top=0.025, balusters=0.0, panel
         for i in range(k + (b is pts[-1])):
             q = a + (b - a) * (i / k)
             P.tube(q, q + Vector((0, h, 0)), r * 1.2, mat, n)
-        if balusters:
+        if balusters:                       # near: every picket, round; mid: every third, a 3 cm square bar (no flicker)
             m = max(1, int(L / balusters))
             for i in range(1, m * k):
-                if i % m == 0:
+                if i % m == 0 or (not P.near and i % 3):
                     continue
                 q = a + (b - a) * (i / (m * k))
-                P.tube(q + Vector((0, 0.12, 0)), q + Vector((0, h, 0)), r * 0.55, mat, 4)
+                if P.near:
+                    P.tube(q + Vector((0, 0.12, 0)), q + Vector((0, h, 0)), max(0.007, r * 0.55), mat, 6)
+                else:
+                    P.box(q + Vector((-0.015, 0.12, -0.015)), q + Vector((0.015, h, 0.015)), mat, skip=('y-', 'y+'))
         if panel:
             d = (b - a).normalized()
             nrm = Vector((d.z, 0, -d.x))
@@ -241,9 +343,46 @@ def arc(cx, cy, r, a0, a1, n):
             for i in range(n + 1)]
 
 
-def _uv(pts, mat):
+# ------------------------------------------------------------------ the sheet's regions and the UVs on them
+SHEET, GUTTER, PX_M = 2048, 8, 256          # sheet size, gutter between regions (px), texel density (px a metre)
+
+
+class Region:
+    """A rectangle of the sheet (px, y from the top); um, vm: the metres it stands for. A strip spans the sheet's
+    width and repeats along u (the sampler wraps), so a face may run any length along it."""
+
+    def __init__(self, x, y, w, h):
+        self.px, self.um, self.vm, self.strip = (x, y, w, h), w / PX_M, h / PX_M, w == SHEET
+        self.u0, self.du, self.v0, self.dv = x / SHEET, w / SHEET, 1 - (y + h) / SHEET, h / SHEET
+
+
+def _layout():
+    R, y = {}, GUTTER
+    for name, h in (('Stone', 384), ('Concrete', 320), ('BrickTrim', 192), ('Timber', 256), ('PaintedMetal', 256),
+                    ('DarkMetal', 128), ('Aluminium', 128), ('Canvas', 192)):
+        R[name] = Region(0, y, SHEET, h)
+        y += h + GUTTER
+    x = GUTTER
+    for name, w, h in (('Grille', 112, 112), ('Grate', 112, 112), ('Flat', 64, 64)):
+        R[name] = Region(x, y, w, h)
+        x += w + GUTTER
+    return R
+
+
+REGIONS = _layout()
+RUN_BAND, RUN_MATS = 0.5, ('Stone', 'Concrete', 'PaintedMetal')   # the strips' bottom half metre repeats every metre
+REGION_OF = {m: m for m in REGIONS}
+REGION_OF.update(Glass='Flat', Emissive='Flat')
+
+
+def _hash(*v):
+    h = math.sin(sum(c * k for c, k in zip(v, (12.9898, 78.233, 37.719, 4.581)))) * 43758.5453
+    return h - math.floor(h)
+
+
+def _uv(pts, mat, reg=None, run=False):
+    n = _newell(pts).normalized() if _newell(pts).length > 1e-12 else Vector((0, 0, 1))
     if mat == 'SignFace':
-        n = _newell(pts).normalized()
         e1 = Vector((0, 1, 0)).cross(n)
         if e1.length < 1e-6:
             e1 = Vector((1, 0, 0))
@@ -251,28 +390,51 @@ def _uv(pts, mat):
         e2 = n.cross(e1)
         a, b = [p.dot(e1) for p in pts], [p.dot(e2) for p in pts]
         return [((s - min(a)) / max(1e-6, max(a) - min(a)), (t - min(b)) / max(1e-6, max(b) - min(b))) for s, t in zip(a, b)]
-    n = _newell(pts)
-    k = max(range(3), key=lambda i: abs(n[i]))
-    i, j = [(2, 1), (0, 2), (0, 1)][k]          # x-facing: (z, y); y-facing: (x, z); z-facing: (x, y)
-    return [(p[i], p[j]) for p in pts]
+    R = REGIONS[reg or REGION_OF[mat]]
+    if abs(n.y) > 0.7:                                  # a top or underside: its axes are x and z
+        e1, e2 = Vector((1, 0, 0)), Vector((0, 0, 1))
+    else:                                               # a wall-like face: along it and up it
+        e1 = Vector((0, 1, 0)).cross(n).normalized()
+        e2 = n.cross(e1).normalized()
+    a, b = [p.dot(e1) for p in pts], [p.dot(e2) for p in pts]
+    A, B = max(a) - min(a), max(b) - min(b)
+    if R.strip and (run or mat == 'Canvas') and abs(n.x) < 0.7:
+        # metres along x exactly: a run module's ends meet its neighbour's in the 1 m band (no seam at the joints);
+        # Canvas: u x 8 is metres across the awning (the engine stripes it as its own awnings, every 0.42 m)
+        band = RUN_BAND if run and mat in RUN_MATS else R.vm
+        sv = min(1.0, band / max(B, 1e-6))
+        vo = (band - B * sv) * _hash(*(sum(pts, Vector()) / len(pts)))
+        return [(R.u0 + R.du * p.x / R.um, R.v0 + R.dv * ((v - min(b)) * sv + vo) / R.vm) for p, v in zip(pts, b)]
+    if R is REGIONS['Flat']:
+        return [(R.u0 + R.du / 2, R.v0 + R.dv / 2)] * len(pts)
+    if not R.strip:                                     # a card: the tile fitted to the face
+        return [(R.u0 + R.du * (0.02 + 0.96 * (s - min(a)) / max(A, 1e-6)), R.v0 + R.dv * (0.02 + 0.96 * (t - min(b)) / max(B, 1e-6)))
+                for s, t in zip(a, b)]
+    if B > R.vm and A <= R.vm or (abs(n.y) > 0.7 and B > A):   # the long side along u
+        a, b, A, B = b, a, B, A
+    s = min(1.0, R.vm / max(B, 1e-6))
+    c = sum(pts, Vector()) / len(pts)
+    vo = (R.vm - B * s) * _hash(c.x, c.y, c.z)          # where the face sits across the strip
+    return [(R.u0 + R.du * (u * s) / R.um, R.v0 + R.dv * ((v - min(b)) * s + vo) / R.vm) for u, v in zip(a, b)]
 
 
-def build(name, parts, props, smooth_deg=35):
-    """One Blender object from the parts (kit frame -> Blender frame), its extras as custom properties."""
+def build(name, parts, props, smooth_deg=40):
+    """One Blender object from the parts (kit frame -> Blender frame), its extras as custom properties. Edges sharper
+    than smooth_deg stay hard: a chamfer's two edges (45 degrees), not a tube of ten sides or more."""
     mats = materials()
     names = []
-    for _, m in parts.faces:
+    for _, m, _ in parts.faces:
         assert m in MATERIALS, f'{name}: unknown material {m}'
         if m not in names:
             names.append(m)
     me = bpy.data.meshes.new(name)
-    me.from_pydata([(v.x, -v.z, v.y) for v in parts.verts], [], [f for f, _ in parts.faces])
+    me.from_pydata([(v.x, -v.z, v.y) for v in parts.verts], [], [f for f, _, _ in parts.faces])
     for m in names:
         me.materials.append(mats[m])
     uvl = me.uv_layers.new(name='UVMap')
-    for poly, (idx, m) in zip(me.polygons, parts.faces):
+    for poly, (idx, m, reg) in zip(me.polygons, parts.faces):
         poly.material_index = names.index(m)
-        for li, t in zip(poly.loop_indices, _uv([parts.verts[i] for i in idx], m)):
+        for li, t in zip(poly.loop_indices, _uv([parts.verts[i] for i in idx], m, reg, parts.run)):
             uvl.data[li].uv = t
     me.update()
     bm = bmesh.new()

@@ -1,7 +1,8 @@
 """Family 3, trim by the metre and wall clutter. Kit frame as kit.py.
 
 RUN pieces are a 1 m module of a profile swept along x from x = 0 to 1, origin on the wall face at the profile's
-bottom (the reference line in extras `line`), caps at both ends (hidden where modules butt). A wall's run is
+bottom (the reference line in extras `line`), open at both ends (nothing at the joints; a run ends at a corner piece
+or in a wall), its texture on the sheet's 1 m band so modules meet without a seam. A wall's run is
 n = round(L) modules, each scaled in x to L / n (the profile does not change; modillions and brackets keep two per
 module). CORNER pieces join two runs round a building's outside corner with a mitre. CORNER frame (all kit corners):
 origin at the corner on the reference line; wall A is the face z = 0 for x <= 0 (looking +z), wall B is the face
@@ -27,10 +28,11 @@ CORNICE_MODERN = [(0, 0), (0.6, 0.0), (0.6, 0.3), (0.62, 0.3), (0.62, 0.35), (0,
 """A modern slab cap: a 0.6 projection, 0.3 fascia with a metal drip edge (1950s-70s offices and flats)."""
 STRING_COURSE = [(0, 0), (0.05, -0.01), (0.09, 0.02), (0.09, 0.2), (0.07, 0.26), (0, 0.26)]
 """Buildings.js ledge: 0.26 tall, 0.09 out; a drip under, a wash on top."""
-COPING = [(-0.41, -0.06), (-0.41, 0.0), (-0.35, 0.0), (-0.35, 0.02), (-0.175, 0.1), (0.0, 0.02), (0.0, 0.0),
-          (0.06, 0.0), (0.06, -0.06), (0.0, -0.06), (0.0, 0.0)]
-"""Parapet coping: covers Buildings.js's 0.35 m parapet (its inner face at inset 0.35) with a 0.06 drip past each face,
-0.06 thick plus a 0.08 wash; the reference line is the parapet's top (y = 0)."""
+COPING = [(0.0, -0.06), (0.06, -0.06), (0.06, 0.03), (0.035, 0.04), (-0.175, 0.1), (-0.385, 0.04), (-0.41, 0.03),
+          (-0.41, -0.06), (-0.35, -0.06), (-0.35, 0.0), (0.0, 0.0)]
+"""Parapet coping: covers Buildings.js's 0.35 m parapet (its inner face at inset 0.35) with a lip 0.06 past each face
+and 0.06 down it, a 0.1 slab weathered to a 0.06 ridge (the wash); the reference line is the parapet's top (y = 0).
+A simple ring (the first models' visited its wall corner twice, which split its end caps into slivers)."""
 WATER_TABLE = [(0, 0), (0.07, 0), (0.07, 0.45), (0.0, 0.52)]
 """A plinth course 0.07 proud with a 45 degree wash: Buildings.js's base course (0.07 proud, 0.5 tall)."""
 
@@ -49,13 +51,14 @@ def _closed(prof):
 
 def run(prof, lod, mat, x0=0.0, x1=1.0, P=None):
     P = P or Parts(lod)
+    P.run = True
     pr = _closed(prof)
     if lod == 'far':
         lo, hi = min(y for _, y in pr), max(y for _, y in pr)
         o = max(z for z, _ in pr)
         P.box((x0, lo, 0), (x1, hi, o), mat, skip=('z-', 'x-', 'x+'))
         return P
-    return P.ext_x(pr, x0, x1, mat)
+    return P.ext_x(pr, x0, x1, mat, caps=(False, False))
 
 
 def corner(prof, lod, mat):
@@ -319,7 +322,7 @@ PIECES = [
     ('string-course', string_course, (30, 6)),
     ('string-course-corner', _corner_piece(STRING_COURSE, 'Stone', 60, 'ledge() at a corner'), (30, 8)),
     ('parapet-coping', parapet_coping, (40, 6)),
-    ('parapet-coping-corner', _corner_piece(COPING, 'Stone', 60, 'parapet() coping at a corner'), (30, 8)),
+    ('parapet-coping-corner', _corner_piece(COPING, 'Stone', 60, 'parapet() coping at a corner'), (40, 8)),
     ('water-table', water_table, (20, 6)),
     ('water-table-corner', _corner_piece(WATER_TABLE, 'Stone', 40, 'base course at a corner'), (20, 8)),
     ('quoins', quoins, (250, 20)),

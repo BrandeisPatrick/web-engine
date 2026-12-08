@@ -4,8 +4,9 @@
 
 Rebuilds everything from nothing:
   samples/public/buildings/building-kit.glb   every piece at three levels: nodes <piece> (near), <piece>.mid and
-                             <piece>.far (absent where the shader facade carries it); near shares mid's mesh until the
-                             detail pass; meshopt-compressed (gltfpack); extras on each node: what code needs to place it
+                             <piece>.far (absent where the shader facade carries it); meshopt-compressed (gltfpack);
+                             extras on each node: what code needs to place it
+  samples/public/buildings/sheet_diff.jpg, sheet_nor.jpg, sheet_arm.jpg   the kit's one texture sheet (sheet.py)
   --out (default tools/blender/out/building-kit)
     building-kit.glb (as Blender wrote it, before compression), stats.json, building-kit.blend
   the pictures (kit_scenes.py) go to --pictures (default the out folder):
@@ -13,6 +14,9 @@ Rebuilds everything from nothing:
     street_mixed_<view>.png, street_commercial_<view>.png   two 30 m five-storey walls built only from kit pieces on
                              plain wall boxes, from a driver's eye across the street and from a three-quarter view
   --no-render                no pictures; --sheets a,b  only those families' sheets (and no streets)
+  --streets                  only the street walls and close-ups (no sheets); --cycles  the street walls in Cycles
+                             (64 samples) instead; --before <png>  the first models' mixed driver picture, for the
+                             before-and-after sheet
   --readme                   rewrite the pieces table in tools/blender/buildings/README.md from the build's numbers
 
 The contract is README.md beside this file; check() reads the file back and raises on a broken rule.
@@ -29,13 +33,16 @@ sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), 'roadside'), os.path.d
 import export_game  # noqa: E402
 import kit  # noqa: E402
 import frontage, windows, trim, roof, flavour  # noqa: E402,E401
+import sheet  # noqa: E402
 
 FAMILIES = [('frontage', frontage.PIECES), ('windows', windows.PIECES), ('trim', trim.PIECES), ('roof', roof.PIECES),
             ('flavour', flavour.PIECES)]
 PIECES = [(name, fn, b, fam) for fam, ps in FAMILIES for name, fn, b in ps]
 PUBLIC = os.path.join(export_game.REPO, 'samples', 'public', 'buildings')
 GLB = 'building-kit.glb'
-DOWNLOAD = 2_000_000                      # bytes of geometry, all levels, compressed
+DOWNLOAD = 4_000_000                      # bytes of geometry, all levels, compressed
+SHEET_BYTES = 3_000_000                   # the three sheet pictures
+NEAR_OVER = 1.2                           # a near level may run this far over its piece's nearTris
 LEVELS = ('near', 'mid', 'far')
 
 
@@ -48,21 +55,14 @@ def node_name(piece, lod):
 
 
 def build_all():
-    """name -> {level: object}. near is a second object on mid's mesh (the detail pass gives it its own)."""
+    """name -> {level: object}: each level its own mesh."""
     out = {}
     for name, fn, _, fam in PIECES:
         out[name] = {}
-        for lod in ('mid', 'far'):
+        for lod in LEVELS:
             parts, ex = fn(lod)
             if parts:
                 out[name][lod] = kit.build(node_name(name, lod), parts, dict(ex, family=fam, level=lod))
-        mid = out[name]['mid']
-        near = bpy.data.objects.new(node_name(name, 'near'), mid.data)
-        bpy.context.scene.collection.objects.link(near)
-        for k in mid.keys():
-            near[k] = mid[k]
-        near['level'] = 'near'
-        out[name] = {'near': near, **out[name]}
     return out
 
 
@@ -76,8 +76,9 @@ def export(objects, path):
 
 
 def check(path):
-    """Every piece at every level: present where its budget says, within budget, no transform, kit materials, uvs,
-    near on mid's mesh, the frame (a wall piece's x within its width, a free piece centred and standing on y = 0)."""
+    """Every piece at every level: present where its budget says, within budget (near: NEAR_OVER x nearTris, or mid's
+    budget where that is more), no transform, kit materials, uvs, near its own mesh, the frame (a wall piece's x within
+    its width, a free piece centred and standing on y = 0)."""
     import roadside
     js, acc, _ = roadside.read_glb(path)
     nodes = {nd.get('name'): nd for nd in js['nodes']}
@@ -87,7 +88,8 @@ def check(path):
         errors.append(f'nodes: unexpected {sorted(set(nodes) - expect)}, missing {sorted(expect - set(nodes))}')
     for name, _, (b_mid, b_far), fam in PIECES:
         s = stats[name] = {}
-        for lod, budget in zip(LEVELS, (b_mid, b_mid, b_far)):
+        b_near = max(b_mid, round(NEAR_OVER * nodes[name].get('extras', {}).get('nearTris', 0)))
+        for lod, budget in zip(LEVELS, (b_near, b_mid, b_far)):
             nd = nodes.get(node_name(name, lod))
             if nd is None:
                 continue
@@ -108,8 +110,8 @@ def check(path):
                 bad.append(f'{tris} triangles, budget {budget}')
             if not mats <= set(kit.MATERIALS):
                 bad.append(f'materials {sorted(mats - set(kit.MATERIALS))}')
-            if lod == 'near' and nd['mesh'] != nodes[node_name(name, 'mid')]['mesh']:
-                bad.append('near does not share mid\'s mesh')
+            if lod == 'near' and nd['mesh'] == nodes[node_name(name, 'mid')]['mesh']:
+                bad.append('near shares mid\'s mesh')
             kind, W = ex.get('kind'), ex.get('W')
             if kind in ('bay', 'window', 'panel', 'stack') and W and (lo[0] < -0.8 or hi[0] > W + 0.8):
                 bad.append(f'x runs {lo[0]} .. {hi[0]}, its width is {W}: the origin is not at its left end')
@@ -128,8 +130,13 @@ def check(path):
     return stats
 
 
-def write_game(out):
+def write_game(out, paths):
     os.makedirs(PUBLIC, exist_ok=True)
+    sizes = {}
+    for k, p in paths.items():
+        sizes[os.path.basename(p)] = os.path.getsize(shutil.copy(p, PUBLIC))
+    if sum(sizes.values()) > SHEET_BYTES:
+        raise ContractError(f'the sheet is {sum(sizes.values())} bytes, budget {SHEET_BYTES}')
     import roadside
     path = shutil.copy(os.path.join(out, GLB), PUBLIC)
     names = {nd['name'] for nd in roadside.read_glb(path)[0]['nodes']}
@@ -143,19 +150,22 @@ def write_game(out):
     js['scenes'][js.get('scene', 0)]['extras'] = dict(
         frame='metres, +Y up; a wall piece: the wall face is z = 0, +Z out to the street, +X to the right seen from the '
               'street (x = up x outward normal), origin at its left end; free pieces stand on y = 0 centred, front +Z',
-        levels='<piece> near (shares mid until the detail pass), <piece>.mid, <piece>.far (absent: nothing to draw)',
+        levels='<piece> near, <piece>.mid, <piece>.far (absent: nothing to draw)',
+        sheet=dict(diff='sheet_diff.jpg', nor='sheet_nor.jpg', arm='sheet_arm.jpg', size=kit.SHEET, pxPerMetre=kit.PX_M,
+                   note='beside this file; colour a neutral multiplier on the material factor; arm: occlusion, '
+                        'roughness, metalness (absolute); Glass, Emissive, SignFace take none of it'),
         contract='tools/blender/buildings/README.md')
     roadside.write_glb(path, js, rest)
     size = os.path.getsize(path)
     if size > DOWNLOAD:
         raise ContractError(f'the kit is {size} bytes, budget {DOWNLOAD}')
-    return {GLB: size}
+    return {GLB: size, **sizes}
 
 
 def readme_table(stats):
     """The pieces table of README.md, from the build."""
-    rows = ['| Node | Family | Replaces | Size (m) | Stretch | Frame | Mid | Far | Near target | Materials |',
-            '|---|---|---|---|---|---|---|---|---|---|']
+    rows = ['| Node | Family | Replaces | Size (m) | Stretch | Frame | Near | Mid | Far | Near target | Materials |',
+            '|---|---|---|---|---|---|---|---|---|---|---|']
     for name, _, _, fam in PIECES:
         s, ex = stats[name], stats[name]['extras']
         b = s['mid']['bbox']
@@ -175,7 +185,7 @@ def readme_table(stats):
                  'stack': 'left end, floor line', 'run': 'left end, its line', 'run-y': 'pipe axis, bottom',
                  'corner': 'corner point', 'wall': 'on the face (note)', 'free': 'base centre, front +Z'}[ex['kind']]
         rows.append(f"| `{name}` | {fam} | {ex.get('replaces', 'new')} | {size} | {'; '.join(st) or 'fixed'} | {frame} | "
-                    f"{s['mid']['triangles']} | {s.get('far', {}).get('triangles', '-')} | {ex.get('nearTris')} | "
+                    f"{s['near']['triangles']} | {s['mid']['triangles']} | {s.get('far', {}).get('triangles', '-')} | {ex.get('nearTris')} | "
                     f"{', '.join(s['mid']['materials'])} |")
     return '\n'.join(rows)
 
@@ -186,18 +196,18 @@ def main():
     out = os.path.abspath(arg('--out', os.path.join(HERE, '..', 'out', 'building-kit')))
     os.makedirs(out, exist_ok=True)
     bpy.ops.wm.read_factory_settings(use_empty=True)
+    paths = sheet.paint(out)
     levels = build_all()
     objs = [o for lv in levels.values() for o in lv.values()]
     export(objs, os.path.join(out, GLB))
     for o in objs:
         o.hide_render = True
     stats = check(os.path.join(out, GLB))
-    tot = {lod: sum(s.get(lod, {}).get('triangles', 0) for s in stats.values()) for lod in ('mid', 'far')}
+    tot = {lod: sum(s.get(lod, {}).get('triangles', 0) for s in stats.values()) for lod in LEVELS}
     for fam, ps in FAMILIES:
-        print(f'{fam}: {len(ps)} pieces, mid {sum(stats[n]["mid"]["triangles"] for n, _, _ in ps)}, '
-              f'far {sum(stats[n].get("far", {}).get("triangles", 0) for n, _, _ in ps)}')
-    print(f'{len(PIECES)} pieces; triangles mid {tot["mid"]}, far {tot["far"]}')
-    stats['_files'] = write_game(out)
+        print(f'{fam}: {len(ps)} pieces, ' + ', '.join(f'{lod} {sum(stats[n].get(lod, {}).get("triangles", 0) for n, _, _ in ps)}' for lod in LEVELS))
+    print(f'{len(PIECES)} pieces; triangles ' + ', '.join(f'{lod} {tot[lod]}' for lod in LEVELS))
+    stats['_files'] = write_game(out, paths)
     stats['_files']['raw'] = os.path.getsize(os.path.join(out, GLB))
     print('game file:', stats['_files'])
     with open(os.path.join(out, 'stats.json'), 'w') as f:
@@ -211,12 +221,18 @@ def main():
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out, 'building-kit.blend'), compress=True)
     if '--no-render' not in argv:
         import kit_scenes
+        kit.texture_materials(paths)
         pics = os.path.abspath(arg('--pictures', out))
         os.makedirs(pics, exist_ok=True)
         only = arg('--sheets', None)
-        kit_scenes.sheets(levels, stats, FAMILIES, pics, only.split(',') if only else None)
+        if '--streets' not in argv:
+            kit_scenes.sheets(levels, stats, FAMILIES, pics, only.split(',') if only else None)
         if not only:
-            kit_scenes.streets(levels, pics)
+            kit_scenes.streets(levels, pics, 'near', closeups=True, cycles='--cycles' in argv)
+            before = arg('--before', None)              # the first models' street_mixed_driver.png
+            if before:
+                kit_scenes.before_after(before, os.path.join(pics, 'street_mixed_driver.png'),
+                                        os.path.join(pics, 'before_after_mixed_driver.png'))
 
 
 if __name__ == '__main__':

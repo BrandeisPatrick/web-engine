@@ -292,7 +292,7 @@ def billboard(lod):
     for x in (-W / 2 + 0.6, 0, W / 2 - 0.6):
         P.box((x - 0.1, 0, -0.9), (x + 0.1, y0 + Hp - 0.2, -0.7), 'DarkMetal', skip=('y-',))
         if lod != 'far':
-            P.tube((x, 0, -1.8), (x, y0 + Hp - 0.5, -0.8), 0.05, 'DarkMetal', 4)
+            P.tube((x, 0.06, -1.8), (x, y0 + Hp - 0.5, -0.8), 0.05, 'DarkMetal', 4)
     if lod == 'far':
         return P, e
     P.box((-W / 2, y0 - 0.1, 0), (W / 2, y0 - 0.05, 0.8), 'DarkMetal')                                # catwalk
