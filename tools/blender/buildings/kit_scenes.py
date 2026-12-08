@@ -182,7 +182,7 @@ def mixed(levels, lod):
         y = G + f * F
         for i in range(n):
             if f == 3:
-                w.put('win-arched', i * B + 0.9, y + 0.6, 1.2, 2.3)
+                w.put('win-arched', i * B + 0.9, y + 0.5, 1.2, 1.8)          # keystone under the cornice
             else:
                 w.put('win-double-hung', i * B + 1.0, y + 0.9, 1.0, 1.85)
         for i in (1, 8):
@@ -262,9 +262,9 @@ def commercial(levels, lod):
 
 
 CLOSEUPS = [   # (name, camera, target, lens): the mixed wall (G 4.0, floors 3.3, bays 3.0; Blender: the street is -y)
-    ('shop-door', (1.6, -3.0, 1.5), (1.0, 0.5, 1.3), 24),
+    ('shop-door', (26.9, -2.7, 1.6), (28.9, 0.6, 1.3), 26),
     ('window', (10.0, -4.2, 6.6), (10.5, 0, 5.9), 30),
-    ('cornice-corner', (-3.0, -4.5, 14.2), (0.4, 0, 16.4), 24),
+    ('cornice-corner', (-3.0, -4.5, 14.2), (0.6, 0, 16.6), 24),
     ('fire-escape', (14.0, -6.0, 6.5), (18.0, 0, 9.0), 24),
     ('roof-plant', (6.0, -9.0, 22.5), (16.0, 6.0, 18.0), 30),
 ]

@@ -188,7 +188,7 @@ y up, z out, so lugs, sills and projections are included). Replaces: the functio
 | `double-door-canopy` | frontage | massing() entrance glass and canopy box | 3.00 x 4.73 x 1.76 | x 3.0-6.0 (fixed 0.3 / 0.3); y 3.0-4.5 (fixed 2.3 / 0.6) | bay: left end, floor line | 2548 | 444 | 12 | 6000 | Aluminium, DarkMetal, Emissive, Glass, PaintedMetal, Stone |
 | `single-door-canopy` | frontage | massing() entrance glass and canopy box (bays under 3 m) | 2.00 x 4.73 x 1.46 | x 1.7-3.0 (fixed 1.32 / 0.3); y 3.0-4.5 (fixed 2.3 / 0.6) | bay: left end, floor line | 1756 | 264 | 12 | 4000 | Aluminium, DarkMetal, Emissive, Glass, PaintedMetal, Stone |
 | `lobby-entrance` | frontage | massing() entrance (office: 2.6 m glass, canopy box) | 4.60 x 4.50 x 2.10 | x 4.0-7.0 (fixed 1.4 / 1.4); y 3.6-6.0 (fixed 2.3 / 0.4) | bay: left end, floor line | 1582 | 386 | 36 | 8000 | Aluminium, Emissive, Glass, PaintedMetal, Stone |
-| `stoop-door` | frontage | massing() entrance (res: 1.8 m glass) | 1.80 x 3.70 x 1.91 | x 2.0-3.2 (fixed 0.3 / 0.3) | bay: left end, floor line | 3406 | 422 | 12 | 3500 | Concrete, DarkMetal, Glass, PaintedMetal, Stone, Timber |
+| `stoop-door` | frontage | massing() entrance (res: 1.8 m glass) | 1.80 x 3.70 x 1.91 | x 2.0-3.2 (fixed 0.3 / 0.3) | bay: left end, floor line | 2542 | 358 | 12 | 3500 | Concrete, DarkMetal, Glass, PaintedMetal, Stone, Timber |
 | `garage-door` | frontage | new (car park and service bays; Buildings.js has none) | 3.50 x 2.81 x 0.65 | x 2.8-6.0 (fixed 0.3 / 0.3); y 3.0-4.5 (fixed 2.0 / 0.5) | bay: left end, floor line | 466 | 182 | - | 2500 | Concrete, DarkMetal, Glass, PaintedMetal |
 | `loading-dock` | frontage | new (industrial and warehouse ground floors) | 3.20 x 4.55 x 0.56 | x 3.6-5.0 (fixed 0.6 / 0.6); y 4.2-6.0 (fixed 1.25 / 0.6) | bay: left end, floor line | 798 | 222 | 12 | 3000 | Aluminium, Concrete, DarkMetal, PaintedMetal |
 | `roller-shutter` | frontage | detailWall row 0 STOREFRONT unit (a shop closed at night or empty) | 2.70 x 3.45 x 0.62 | x 1.8-6.0 (fixed 0.3 / 0.3); y 3.0-4.5 (fixed 2.3 / 0.6) | bay: left end, floor line | 994 | 198 | - | 2500 | Aluminium, DarkMetal, Stone |
@@ -202,27 +202,28 @@ y up, z out, so lugs, sills and projections are included). Replaces: the functio
 | `awning-dome` | frontage | storefront() awning (an arched door or window) | 2.00 x 0.91 x 0.91 | x 1.0-4.0 (fixed 0.05 / 0.05); modules of 2.0 m | left end, its line | 1330 | 236 | 16 | 2000 | Canvas, DarkMetal |
 | `canopy-rods` | frontage | massing() entrance canopy box | 3.00 x 1.45 x 1.80 | x 1.5-8.0 (fixed 0.15 / 0.15); modules of 3.0 m | left end, its line | 710 | 126 | 10 | 1500 | DarkMetal, Glass, PaintedMetal |
 | `gooseneck-lamp` | frontage | new | 0.35 x 0.40 x 0.77 | fixed | on the face (note) | 678 | 134 | - | 600 | DarkMetal, Emissive |
-| `win-double-hung` | windows | unitWindow in FACADE.PAIR / SMALL / PUNCHED (pre-war) openings | 1.16 x 2.12 x 0.22 | x 0.7-1.4 (fixed 0.12 / 0.12); y 1.3-2.6 (fixed 0.2 / 0.25) | opening bottom-left | 596 | 180 | - | 500 | Glass, Stone, Timber |
-| `win-arched` | windows | unitWindow in FACADE.CLASSIC openings (pre-war) | 1.64 x 2.82 x 0.30 | x 1.0-1.5 (fixed 0.15 / 0.15); y 1.8-3.2 (fixed 0.2 / 0.85) | opening bottom-left | 372 | 214 | - | 700 | BrickTrim, Glass, Stone, Timber |
+| `win-double-hung` | windows | unitWindow in FACADE.PAIR / SMALL / PUNCHED (pre-war) openings | 1.16 x 2.12 x 0.22 | x 0.7-1.4 (fixed 0.12 / 0.12); y 1.3-2.6 (fixed 0.2 / 0.25) | opening bottom-left | 518 | 180 | - | 800 | Glass, Stone, Timber |
+| `win-arched` | windows | unitWindow in FACADE.CLASSIC openings (pre-war) | 1.64 x 2.82 x 0.30 | x 1.0-1.5 (fixed 0.15 / 0.15); y 1.8-3.2 (fixed 0.2 / 0.85) | opening bottom-left | 1007 | 218 | - | 900 | BrickTrim, Glass, Stone, Timber |
 | `win-industrial` | windows | unitWindow in FACADE.INDUSTRIAL openings | 3.10 x 2.20 x 0.38 | x 2.2-4.0 (fixed 0.06 / 0.06); y 1.4-2.4 (fixed 0.06 / 0.06) | opening bottom-left | 782 | 238 | - | 800 | Concrete, DarkMetal, Glass |
+| `win-industrial-door` | windows | new: unitWindow in FACADE.INDUSTRIAL openings that reach the floor (loft doors) | 1.90 x 2.95 x 0.22 | x 1.2-2.8 (fixed 0.06 / 0.06); y 2.2-3.4 (fixed 0.5 / 0.75) | opening bottom-left | 1150 | 360 | - | 1000 | Concrete, DarkMetal, Glass |
 | `win-punched-modern` | windows | unitWindow in FACADE.PUNCHED / OFFICE_MODERN openings (modern) | 2.04 x 2.04 x 0.19 | x 1.0-3.2 (fixed 0.06 / 0.06); y 1.2-2.6 (fixed 0.06 / 0.45) | opening bottom-left | 286 | 94 | - | 400 | Aluminium, Concrete, Glass |
 | `win-ribbon` | windows | unitWindow of FACADE.RIBBON (one per floor run) | 3.00 x 1.90 x 0.14 | x 2.0-4.0 (fixed 0.03 / 0.03); y 1.4-2.4 (fixed 0.05 / 0.05); modules of 3.0 m | left end, its line | 226 | 66 | - | 600 | Aluminium, Concrete, Glass |
 | `curtain-panel` | windows | curtain wall (MODE.CURTAIN wallPieces) and the fins / shades relief boxes, near the car | 1.50 x 3.90 x 0.08 | x 1.2-1.8 (fixed 0.04 / 0.04); y 3.0-4.5 (fixed 1.2 / 0.04) | bottom-left at slab | 196 | 60 | - | 400 | Aluminium, Glass |
 | `bay-window` | windows | bayWindow() faces (one storey) | 3.88 x 3.30 x 0.81 | y 2.8-4.0 (fixed 1.0 / 0.4) | left end, floor line | 164 | 132 | 6 | 4000 | Glass, Stone, Timber |
 | `bay-window-cap` | windows | bayWindow() caps (soffit, top, cornice) | 4.10 x 0.50 x 0.90 | fixed | left end, floor line | 20 | 20 | 20 | 1200 | Concrete, Stone |
-| `win-victorian` | windows | unitWindow in FACADE.VICTORIAN openings | 1.40 x 2.64 x 0.28 | x 0.7-1.2 (fixed 0.1 / 0.1); y 1.8-2.6 (fixed 0.2 / 0.3) | opening bottom-left | 744 | 232 | - | 800 | Glass, Timber |
+| `win-victorian` | windows | unitWindow in FACADE.VICTORIAN openings | 1.40 x 2.64 x 0.29 | x 0.7-1.2 (fixed 0.1 / 0.1); y 1.8-2.6 (fixed 0.2 / 0.3) | opening bottom-left | 776 | 232 | - | 800 | Glass, Timber |
 | `win-sliding-door` | windows | unitWindow in FACADE.MODERN_RES openings | 3.00 x 2.60 x 0.12 | x 2.0-3.4 (fixed 0.05 / 0.05); y 2.2-2.9 (fixed 0.05 / 0.05) | opening bottom-left | 896 | 256 | - | 900 | Aluminium, Concrete, Glass |
-| `shutters` | windows | new | 2.04 x 1.80 x 0.04 | x 0.7-1.4 (fixed 0.0 / 0.0); y 1.3-2.6 (fixed 0.0 / 0.0) | opening bottom-left | 352 | 72 | - | 800 | Timber |
-| `window-ac` | windows | new (samples/nyc-night/windowkit.js draws its own) | 0.48 x 0.58 x 0.57 | fixed | on the face (note) | 152 | 96 | - | 500 | Aluminium, DarkMetal |
-| `flower-box` | windows | new | 1.00 x 0.36 x 0.22 | x 0.6-2.5 (fixed 0.05 / 0.05) | opening bottom-left | 56 | 24 | - | 600 | Canvas, Timber |
-| `juliet-rail` | windows | new | 0.99 x 1.09 x 0.04 | x 0.7-3.2 (fixed 0.05 / 0.05) | opening bottom-left | 348 | 64 | - | 400 | DarkMetal |
-| `balcony-rail` | windows | balconies() slab and grate rail (one bay) | 2.80 x 1.27 x 1.25 | x 1.6-6.0 (fixed 0.1 / 0.1) | left end, floor line | 2342 | 270 | 12 | 2500 | Concrete, DarkMetal |
+| `shutters` | windows | new | 2.04 x 1.80 x 0.04 | x 0.7-1.4 (fixed 0.0 / 0.0); y 1.3-2.6 (fixed 0.0 / 0.0) | opening bottom-left | 920 | 72 | - | 800 | Timber |
+| `window-ac` | windows | new (samples/nyc-night/windowkit.js draws its own) | 0.48 x 0.58 x 0.57 | fixed | on the face (note) | 416 | 96 | - | 500 | Aluminium, DarkMetal |
+| `flower-box` | windows | new | 1.00 x 0.36 x 0.22 | x 0.6-2.5 (fixed 0.05 / 0.05) | opening bottom-left | 475 | 24 | - | 600 | Canvas, Timber |
+| `juliet-rail` | windows | new | 0.99 x 1.09 x 0.04 | x 0.7-3.2 (fixed 0.05 / 0.05) | opening bottom-left | 424 | 64 | - | 400 | DarkMetal |
+| `balcony-rail` | windows | balconies() slab and grate rail (one bay) | 2.80 x 1.27 x 1.25 | x 1.6-6.0 (fixed 0.1 / 0.1) | left end, floor line | 1638 | 230 | 12 | 2500 | Concrete, DarkMetal |
 | `balcony-glass` | windows | relief() 'balcony' slab and rail boxes (one bay) | 2.80 x 1.29 x 1.50 | x 1.6-8.0 (fixed 0.1 / 0.1) | left end, floor line | 226 | 100 | 12 | 1500 | Aluminium, Concrete, Glass |
 | `balcony-deco` | windows | new (Miami deco flats) | 3.06 x 1.16 x 1.03 | x 2.2-6.0 (fixed 1.0 / 1.0) | left end, floor line | 236 | 236 | 32 | 2000 | Concrete |
-| `fe-platform` | windows | fireEscape() landing and railings (one floor) | 6.10 x 1.88 x 1.10 | x 2.4-7.0 (fixed 0.3 / 0.3) | left end, floor line | 2406 | 572 | 12 | 3000 | DarkMetal |
-| `fe-stair` | windows | fireEscape() stair quad (one floor) | 3.02 x 4.61 x 0.65 | y 3.0-4.5 (fixed 0.0 / 0.0) | left end, floor line | 488 | 256 | 2 | 2500 | DarkMetal |
-| `fe-ladder` | windows | new | 0.51 x 4.60 x 0.20 | y 2.0-6.0 (fixed 0.0 / 0.0) | on the face (note) | 552 | 216 | - | 600 | DarkMetal |
-| `fe-drop-ladder` | windows | fireEscape() drop ladder quad | 1.17 x 4.30 x 0.10 | fixed | on the face (note) | 396 | 168 | 2 | 800 | DarkMetal |
+| `fe-platform` | windows | fireEscape() landing and railings (one floor) | 6.10 x 1.88 x 1.10 | x 2.4-7.0 (fixed 0.3 / 0.3) | left end, floor line | 2204 | 340 | 12 | 3000 | DarkMetal |
+| `fe-stair` | windows | fireEscape() stair quad (one floor) | 3.02 x 4.61 x 0.65 | y 3.0-4.5 (fixed 0.0 / 0.0) | left end, floor line | 1136 | 256 | 2 | 2500 | DarkMetal |
+| `fe-ladder` | windows | new | 0.51 x 4.60 x 0.20 | y 2.0-6.0 (fixed 0.0 / 0.0) | on the face (note) | 664 | 216 | - | 600 | DarkMetal |
+| `fe-drop-ladder` | windows | fireEscape() drop ladder quad | 1.17 x 4.30 x 0.10 | fixed | on the face (note) | 516 | 168 | 2 | 800 | DarkMetal |
 | `cornice-classic` | trim | cornice() (bed mould, soffit, fascia, top quads) | 1.00 x 0.72 x 0.80 | 1 m modules, x scaled to L / round(L); scale uniform by P / 0.8 | left end, its line | 52 | 52 | 6 | 250 | Stone |
 | `cornice-classic-corner` | trim | cornice() at a corner | 0.80 x 0.72 x 0.80 | fixed | corner point | 48 | 48 | 8 | 300 | Stone |
 | `cornice-bracketed` | trim | cornice() on pre-war row houses and lofts | 1.00 x 1.00 x 0.95 | 1 m modules, x scaled to L / round(L) | left end, its line | 74 | 74 | 6 | 300 | PaintedMetal |
@@ -263,7 +264,7 @@ y up, z out, so lugs, sills and projections are included). Replaces: the functio
 | `roof-solar-rack` | roof | new | 2.10 x 0.69 x 2.00 | x (fixed 2.1); y (fixed 0.75); scale uniform | base centre, front +Z | 196 | 76 | 6 | 600 | Aluminium, Concrete, Glass |
 | `roof-billboard` | roof | new | 6.73 x 5.00 x 3.38 | x (fixed 6.7); y (fixed 5.0); scale uniform | base centre, front +Z | 570 | 238 | 42 | 3000 | DarkMetal, Emissive, PaintedMetal, SignFace |
 | `roof-plant-screen` | roof | roofPlant() 'screen' box walls (3-7 m) | 3.00 x 3.10 x 0.18 | y 2.0-7.0 (fixed 0.0 / 0.0); modules of 3.0 m | left end, its line | 108 | 52 | 6 | 1500 | Aluminium, DarkMetal |
-| `ny-stoop` | flavour | massing() res doorway (New York row houses) | 2.53 x 5.05 x 3.42 | fixed | bay: left end, floor line | 736 | 344 | 6 | 7000 | Glass, Stone, Timber |
+| `ny-stoop` | flavour | massing() res doorway (New York row houses) | 2.53 x 5.05 x 3.42 | fixed | bay: left end, floor line | 688 | 344 | 6 | 7000 | Glass, Stone, Timber |
 | `ny-castiron-column` | flavour | new (pre-war shop fronts: piers between the bays) | 0.52 x 4.00 x 0.50 | y 3.2-5.0 (fixed 0.6 / 0.7) | on the face (note) | 324 | 212 | 10 | 1500 | PaintedMetal |
 | `chi-terracotta-cornice` | flavour | cornice() (Chicago pre-war offices) | 1.00 x 1.20 x 1.15 | 1 m modules, x scaled to L / round(L) | left end, its line | 106 | 66 | 6 | 300 | Stone |
 | `chi-terracotta-cornice-corner` | flavour | cornice() at a corner (Chicago) | 1.15 x 1.20 x 1.15 | fixed | corner point | 36 | 36 | 8 | 300 | Stone |
@@ -273,19 +274,24 @@ y up, z out, so lugs, sills and projections are included). Replaces: the functio
 | `mia-porthole` | flavour | new (deco stair towers and corners) | 0.95 x 0.95 x 0.23 | fixed | opening bottom-left | 142 | 142 | - | 400 | Concrete, Glass, PaintedMetal |
 | `mia-breeze-block` | flavour | new (Miami: stair screens, balcony ends, garden walls) | 1.20 x 1.20 x 0.10 | fixed | bottom-left at slab | 568 | 248 | 10 | 1500 | Concrete |
 | `mia-corner-balcony` | flavour | new (Miami deco and modern corners) | 3.20 x 1.25 x 3.20 | fixed | corner point | 892 | 556 | 34 | 3000 | Aluminium, Concrete |
-| `atl-loft-window` | flavour | unitWindow in FACADE.INDUSTRIAL openings on brick (Atlanta lofts) | 2.14 x 3.16 x 0.36 | x 1.4-2.4 (fixed 0.1 / 0.1); y 2.2-3.4 (fixed 0.1 / 0.4) | opening bottom-left | 525 | 205 | - | 1200 | BrickTrim, DarkMetal, Glass, Stone |
-| `atl-porch` | flavour | house() porch (relief boxes) | 6.40 x 3.40 x 3.60 | x 3.6-10.0 (fixed 0.3 / 0.3) | bay: left end, floor line | 1198 | 238 | 40 | 6000 | Concrete, Timber |
+| `atl-loft-window` | flavour | unitWindow in FACADE.INDUSTRIAL openings on brick (Atlanta lofts) | 2.14 x 3.16 x 0.36 | x 1.4-2.4 (fixed 0.1 / 0.1); y 2.2-3.4 (fixed 0.1 / 0.4) | opening bottom-left | 553 | 205 | - | 1200 | BrickTrim, DarkMetal, Glass, Stone |
+| `atl-porch` | flavour | house() porch (relief boxes) | 6.40 x 3.40 x 3.60 | x 3.6-10.0 (fixed 0.3 / 0.3) | bay: left end, floor line | 1270 | 254 | 40 | 6000 | Concrete, Timber |
 | `atl-glass-canopy` | flavour | massing() entrance canopy box (offices) | 4.00 x 0.57 x 2.01 | x 2.4-8.0 (fixed 0.2 / 0.2); modules of 4.0 m | left end, its line | 172 | 80 | 2 | 2000 | Aluminium, Glass |
 <!-- /pieces -->
 
 ## Contract changes in the detail pass
 
 - New pieces: `single-door-canopy` (an entrance bay of 1.7 to 3.0 m, under double-door-canopy's 3.0, mirrored like
-  shop-bay-door).
+  shop-bay-door); `win-industrial-door` (loft doors: a pair of glazed steel doors under a transom in the industrial
+  sash's grid, a window unit of 1.8 x 2.7 stretching 1.2 to 2.8 by 2.2 to 3.4, for FACADE.INDUSTRIAL openings that
+  reach the floor).
+- Railings: the pickets are spaced as `balusters` says (they came out k times denser on a rail with k post bays), so
+  mid has fewer of them. Fire-escape decks: bars along the wall (mid 3 cm every 10 cm), not slats across.
 - `parapet-coping`: the profile is a simple ring now (same size and reference line); run modules have no end caps.
 - The quoins' origin is unchanged; the note above says how they sit on the corner (the first README said "on the
   reference line", which read as centred).
-- `win-victorian` and `win-sliding-door` near targets 800 and 900 (were 600 and 500).
+- Near targets: `win-double-hung` 800 (was 500), `win-arched` 900 (700), `win-victorian` 800 (600),
+  `win-sliding-door` 900 (500).
 
 ## Where Buildings.js will need to change to use the kit
 

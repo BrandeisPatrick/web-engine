@@ -260,17 +260,17 @@ class Parts:
                  for r, y in prof]
         return self.loft(rings, mat, caps)
 
-    def frame(self, x0, y0, x1, y1, w, z0, z1, mat, bars=(True, True, True, True)):
+    def frame(self, x0, y0, x1, y1, w, z0, z1, mat, bars=(True, True, True, True), skip=()):
         """Four bars of width w inside the rectangle (x0, y0)-(x1, y1), from z0 to z1: bottom, top, left, right."""
         b, t, l, r = bars
         if b:
-            self.box((x0, y0, z0), (x1, y0 + w, z1), mat)
+            self.box((x0, y0, z0), (x1, y0 + w, z1), mat, skip)
         if t:
-            self.box((x0, y1 - w, z0), (x1, y1, z1), mat)
+            self.box((x0, y1 - w, z0), (x1, y1, z1), mat, skip)
         if l:
-            self.box((x0, y0 + w * b, z0), (x0 + w, y1 - w * t, z1), mat)
+            self.box((x0, y0 + w * b, z0), (x0 + w, y1 - w * t, z1), mat, skip)
         if r:
-            self.box((x1 - w, y0 + w * b, z0), (x1, y1 - w * t, z1), mat)
+            self.box((x1 - w, y0 + w * b, z0), (x1, y1 - w * t, z1), mat, skip)
         return self
 
     def tris(self):
@@ -319,7 +319,7 @@ def rail(P, pts, h, mat, post_every=1.2, r=0.02, top=0.025, balusters=0.0, panel
             q = a + (b - a) * (i / k)
             P.tube(q, q + Vector((0, h, 0)), r * 1.2, mat, n)
         if balusters:                       # near: every picket, round; mid: every third, a 3 cm square bar (no flicker)
-            m = max(1, int(L / balusters))
+            m = max(1, round(L / k / balusters))                       # pickets a bay between posts
             for i in range(1, m * k):
                 if i % m == 0 or (not P.near and i % 3):
                     continue
