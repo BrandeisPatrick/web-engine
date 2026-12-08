@@ -47,7 +47,7 @@ while real tunnels and lower street levels are left out (the game has one street
 drive-throughs are dropped as roads, the aisles kept on their car parks (rows of bays, standard 1.9); a street's bike
 lanes (`cycleway`, standard 1.8) go on its way as `bk`; parks include greenery and shrubbery; buildings whose centre is
 within 30 m outside the box are kept, with a height from `height` or from `building:levels` (3.2 m a level to the
-8th, 4.05 m above); rail outside tunnels; the bake then runs step 3 itself. The data is OpenStreetMap's: keep its
+8th, 4.05 m above); rail and metro track outside tunnels (a track above the ground keeps its layer, `ly`; an end where it goes under is marked, `pt`); the bake then runs step 3 itself. The data is OpenStreetMap's: keep its
 credit in the city's `CREDITS.md`.
 
 To bring an existing map up to a newer bake without moving a road, re-bake its ground layers in place:
@@ -57,10 +57,10 @@ node tools/bake-map.mjs --update samples/public/<city>/map/city.json --cache <a 
 ```
 
 It reads the map's own centre and box, re-bakes its parks, car parks (with their aisles), plazas and land use (`uses`:
-what the bare ground is, standard section 8), puts the bike
+what the bare ground is, standard section 8) and its tracks (`rail`: rule 2.1d's layers and portals), puts the bike
 lanes on the roads that run along the freshly baked ones, fits the roads that widened between the buildings
 again and takes the streets' sidewalks out to the building line (standard rule 1.9); roads, buildings and map
-edits stay. Atlanta and New York were updated this way on 7 December 2026 (their land use on 8 December); run
+edits stay. Atlanta and New York were updated this way on 7 December 2026 (their land use on 8 December, Atlanta's tracks too); run
 `map:check` after it, as after a bake.
 
 **Gate:** `npm run map:check -- <city.json> --only=real-map` reads the real roads of the same box and walks each one
@@ -111,6 +111,7 @@ gate is one entry):
 |---|---|---|
 | `standard` | Step 3's widths, lanes, motorway ends, car-park lanes, buildings | every map |
 | `bridges` | Bridges and cuttings ([standard, section 2](WORLD_STANDARD.md#2-bridges)): a deck with nothing under it, too low, sagging, through a building, too steep; in a city with cuttings the freeway under the streets' decks, open ground over it, piers and walls out of the lanes; ramp grades | the cities in `RULE_CITIES` of `test/world-bridges.mjs` (all four); a city not in it prints what it finds |
+| `rail` | Rail crossings ([standard 2.1d](WORLD_STANDARD.md#2-bridges)): every gap in a track over a road, a cutting or water (with its length), a track on the ground where the map puts it over, a rail deck under its clear height, a road deck and a raised track not clear of each other | a city whose tracks ride decks (`roads.rail`: Atlanta); the others print their gaps |
 | `overlaps` | One surface on each spot of road ([standard 1.7](WORLD_STANDARD.md#1-roads)): `tools/road-overlaps.mjs` builds the roads and lists every place where two surfaces fight | every map: any place where two surfaces lie on each other fails (the limit of `test/road-overlaps.mjs`, zero); what to do when it fires: [CHECKS.md](CHECKS.md#toolsroad-overlapsmjs-one-surface-on-each-spot-of-road) |
 | `merges` | Freeway merges, exits and lane tapers (synthetic freeway, the same for every city) | every map |
 | `roadside` | The freeway kit: placed where freeways are, nothing in a carriageway, no barrier on a deck | Atlanta, Chicago, Miami |

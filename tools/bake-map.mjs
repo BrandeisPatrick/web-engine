@@ -33,7 +33,7 @@ export const SPEC = {
   ua: { type: 'string', def: 'roadster-flying-car-map-baker/1.0 (one-off offline bake for a three.js game)', help: 'HTTP User-Agent' },
   refresh: { type: 'bool', def: false, help: 'ignore the cache' },
   'dry-run': { type: 'bool', def: false, help: 'print the plan only (no network, no files)' },
-  update: { type: 'string', def: '', help: 'a baked city.json: re-bake its parks, car parks (with their aisles), plazas, land use and bike lanes in place, from its own centre and box (roads, buildings and edits stay)' },
+  update: { type: 'string', def: '', help: 'a baked city.json: re-bake its parks, car parks (with their aisles), plazas, land use, rail and bike lanes in place, from its own centre and box (roads, buildings and edits stay)' },
 };
 
 // configuration (set by configure() from the options; read by the functions below at call time)
@@ -77,6 +77,8 @@ const bbStr = (b) => b.join(',');
 export const roadsJob = () => ['roads', `(way["highway"](${bbStr(CITY_BB)}););out body geom;`];
 const greenJob = () => ['green', `(way["leisure"~"^(park|garden|playground|pitch|dog_park|common)$"](${bbStr(CITY_BB)});relation["leisure"~"^(park|garden)$"](${bbStr(CITY_BB)});way["landuse"~"^(grass|greenery|recreation_ground|village_green|forest|flowerbed|meadow)$"](${bbStr(CITY_BB)});way["natural"~"^(wood|scrub|grassland|shrubbery)$"](${bbStr(CITY_BB)}););out body geom;`];
 const parkingJob = () => ['parking', `(way["amenity"="parking"](${bbStr(CITY_BB)});relation["amenity"="parking"](${bbStr(CITY_BB)});way["place"="square"](${bbStr(CITY_BB)}););out body geom;`];
+/** The Overpass job for every track in the city's box, the ones under the street too (bakeRail finds the portals by them). */
+const railJob = () => ['rail', `(way["railway"~"^(rail|light_rail|tram|narrow_gauge|funicular|subway)$"](${bbStr(CITY_BB)}););out body geom;`];
 /** The land use that says what the bare ground is (bakeUses): its zones, campuses and sites. */
 const usesJob = () => ['uses', `(${['"landuse"~"^(residential|commercial|retail|office|industrial|railway|depot|garages|construction|brownfield|greenfield|institutional|religious|education)$"', '"amenity"~"^(university|college|school|kindergarten|hospital|place_of_worship)$"']
   .map((f) => `way[${f}](${bbStr(CITY_BB)});relation[${f}](${bbStr(CITY_BB)});`).join('')});out body geom;`];
@@ -806,7 +808,38 @@ export function bakeUses(elements, out) {
 }
 
 /**
- * --update: re-bake a baked city.json's parks, car parks (with their aisles), plazas and land use, and its roads' bike lanes (bk),
+ * The tracks (out.rail: { p, k, b?, e?, ly?, pt? }) at the street or above it: a subway's too where it comes up (its
+ * tunnels, the runs below the street (layer or level under 0, underground, a subway's cutting) and those through a
+ * building are left out). b: a bridge; e: in the street (a tram); ly: the layer or level above the ground the map gives (MARTA's viaduct
+ * 3); pt: [start, end], 1 where the track goes under there (a tunnel's or a building passage's end: a portal).
+ */
+function bakeRail(elements, out) {
+  const RAIL = /^(rail|light_rail|tram|narrow_gauge|funicular|subway)$/, way = (e) => e.type === 'way' && e.tags && RAIL.test(e.tags.railway) && e.geometry;
+  const under = (t) => isYes(t.tunnel) || parseFloat(t.layer) < 0 || parseFloat(t.level) < 0 || t.location === 'underground' || (t.railway === 'subway' && isYes(t.cutting));
+  const portal = new Set();
+  for (const e of elements) if (way(e) && under(e.tags) && e.nodes) portal.add(e.nodes[0]).add(e.nodes[e.nodes.length - 1]);
+  for (const e of elements) {
+    const t = e.tags;
+    if (!way(e) || under(t)) continue;
+    const pts = e.geometry.map((g) => proj(g.lat, g.lon)), ly = Math.max(parseFloat(t.layer) || 0, parseFloat(t.level) || 0);
+    for (const pc of clipPolyline(pts, pts.map(() => 0), CITY)) {
+      const idx = dpSimplify(pc.pts, 0.25);
+      const p = idx.map((i) => [r1(pc.pts[i][0]), r1(pc.pts[i][1])]);
+      if (p.length < 2) continue;
+      const o = { p, k: t.railway };
+      if (isYes(t.bridge)) o.b = 1;
+      if (t.embedded === 'yes' || t.railway === 'tram' || t.railway === 'funicular' || t.embedded === 'partial') o.e = 1;
+      if (ly > 0) o.ly = ly;
+      const pa = !pc.startClipped && pc.i0 === 0 && !!e.nodes && portal.has(e.nodes[0]), pb = !pc.endClipped && pc.i1 === pts.length - 1 && !!e.nodes && portal.has(e.nodes[e.nodes.length - 1]);
+      if (pa || pb) o.pt = [+pa, +pb];
+      out.rail.push(o);
+    }
+  }
+  console.log(`  rail: ${out.rail.length} polylines (${out.rail.filter((r) => r.b).length} bridge pieces, ${out.rail.filter((r) => r.pt).length} at a portal)`);
+}
+
+/**
+ * --update: re-bake a baked city.json's parks, car parks (with their aisles), plazas, land use and rail (bakeRail), and its roads' bike lanes (bk),
  * in place, from its own centre and box; its roads, buildings and map edits stay as they are. A road takes the bike
  * lanes of the freshly baked piece of its class that runs along its middle (within 1.5 m, the same way or, two-way,
  * the other way round), and is fitted between the buildings again (tools/fit-roads.mjs) where they widen it.
@@ -815,7 +848,7 @@ export function bakeUses(elements, out) {
 async function updateMap(opts) {
   const file = path.resolve(opts.update), d = JSON.parse(fs.readFileSync(file, 'utf8')), B = d.bounds;
   configure({ ...opts, lat: d.center.lat, lon: d.center.lon, box: [B.minX, B.minZ, B.maxX, B.maxZ], outer: d.outer, bridgeExt: [0, 0] });
-  console.log(`Updating ${path.relative(ROOT, file)}: areas, land use and bike lanes  bbox(s,w,n,e)=${bbStr(CITY_BB)}`);
+  console.log(`Updating ${path.relative(ROOT, file)}: areas, land use, rail and bike lanes  bbox(s,w,n,e)=${bbStr(CITY_BB)}`);
   fs.mkdirSync(CACHE, { recursive: true });
   const elements = [], seen = new Set();
   for (const [name, q] of [roadsJob(), greenJob(), parkingJob()]) {
@@ -826,9 +859,10 @@ async function updateMap(opts) {
   const t = { roads: [], plazas: [], parks: [], parking: [], water: [], land: [], piers: [] };
   bakeRoads(elements, t); bakeAreas(elements, t); lotAisles(t);
   for (const k of ['parks', 'parking', 'plazas']) d[k] = t[k];
-  const U = await overpass(...usesJob());
-  if (!U) throw new Error('Overpass failed for uses');
+  const U = await overpass(...usesJob()), T = await overpass(...railJob());
+  if (!U || !T) throw new Error(`Overpass failed for ${U ? 'rail' : 'uses'}`);
   bakeUses(U.elements, d);
+  d.rail = []; bakeRail(T.elements, d);
   const bikes = t.roads.filter((r) => r.bk);
   let n = 0;
   for (const r of d.roads) {
@@ -887,7 +921,7 @@ export async function bakeMap(opts = {}) {
     ['water', `(way["natural"="water"](${bbStr(CITY_BB)});relation["natural"="water"](${bbStr(CITY_BB)});way["man_made"~"^(pier|breakwater|groyne)$"](${bbStr(CITY_BB)});relation["man_made"="pier"](${bbStr(CITY_BB)}););out body geom;`],
     ['coast', `(way["natural"="coastline"](${bbStr(OUTER_BB)}););out body geom;`],
     greenJob(),
-    ['rail', `(way["railway"~"^(rail|light_rail|tram|narrow_gauge|funicular|subway)$"](${bbStr(CITY_BB)}););out body geom;`],
+    railJob(),
     parkingJob(),
   ];
   if (opts.dryRun) {
@@ -1017,24 +1051,7 @@ export async function bakeMap(opts = {}) {
   const U = await overpass(...usesJob()); // apart from `elements`: bakeAreas would take a land use for a park
   if (U) bakeUses(U.elements, out); else console.log('Overpass failed for uses: the map has no land use');
 
-  // ---------- rail
-  for (const e of elements) {
-    const t = e.tags || {};
-    if (e.type !== 'way' || !t.railway || !e.geometry) continue;
-    if (!/^(rail|light_rail|tram|narrow_gauge|funicular)$/.test(t.railway)) continue;
-    if (isYes(t.tunnel) || parseFloat(t.layer) < 0 || t.location === 'underground') continue;
-    const pts = e.geometry.map((g) => proj(g.lat, g.lon));
-    for (const pc of clipPolyline(pts, pts.map(() => 0), CITY)) {
-      const idx = dpSimplify(pc.pts, 0.25);
-      const p = idx.map((i) => [r1(pc.pts[i][0]), r1(pc.pts[i][1])]);
-      if (p.length < 2) continue;
-      const o = { p, k: t.railway };
-      if (isYes(t.bridge)) o.b = 1;
-      if (t.embedded === 'yes' || t.railway === 'tram' || t.railway === 'funicular' || t.embedded === 'partial') o.e = 1;
-      out.rail.push(o);
-    }
-  }
-  console.log(`  rail: ${out.rail.length} polylines`);
+  bakeRail(elements, out);
 
   const fit = fitRoads(out); // the world standard: car-park lanes out, roads narrowed to fit between buildings
   console.log(`  standard: ${fit.carPark} car-park lanes and ${fit.inside + fit.blocked} ways inside or between buildings dropped, ${fit.trimmed} trimmed at a wall, ${fit.narrowed + fit.shoulders} narrowed, ${fit.raised} buildings over streets raised, ${fit.walks} sidewalks out to the building line`);

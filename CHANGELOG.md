@@ -1,6 +1,23 @@
 # Changelog
 
 ## Unreleased
+- Atlanta's railways cross on bridges (docs/WORLD_STANDARD.md rule 2.1d, `src/world/RailDecks.js`, MapWorld
+  `roads: { rail: true }`). A track's bridge piece used to be left out, so six freight tracks stopped at a 116 to 119 m
+  gap over the Downtown Connector, two at 23 m gaps over Piedmont Avenue and two at 25 m gaps over Jesse Hill Jr Drive,
+  and seven tracks crossed North Avenue NW, Hill Street and Grant Street at grade where the map has those streets
+  passing under them. Each track now rides a deck where the map puts it over something (a road, the cutting, water, a
+  lower track), clear of it by the standard's clear height plus its depth, climbing at 3.5 % and holding its level to
+  a portal or the map's edge: a railway's slab between plate girders on wall piers, MARTA's box girder with parapets
+  on columns and caps, piers only on free ground, low sides down to the ground as walls. The bake keeps metro track
+  outside tunnels and marks a track above the ground (`ly`) and an end where it goes under (`pt`); Atlanta's map was
+  re-baked with `--update` (94 tracks, 21 bridge pieces, 24 portal ends), which brought in MARTA's East line on its
+  697 m and 842 m bridge pieces and its West and South lines at grade. Two portal blocks stand where the raised tracks
+  go under at Washington Street; MARTA's South line runs into Garnett station with none. `test/rail-crossings.mjs`
+  (map:check gate `rail`, in `npm test`) lists every gap in a track with its length and what it crosses, a track on
+  the ground where the map puts it over, a rail deck or road deck under its clear height and a deck collider over a
+  carriageway under it; Atlanta's six new drive
+  routes pass under the crossings. Triangles in the views near the tracks rise by 17 to 44 thousand (desktop size), draw
+  calls by up to 3.
 - The city ground is drawn again under the engine desktop tier's shadows ('pcss', three cascades). With the verge's
   three photos (freeway exits) and clustered lights its material bound 12 texture units of its own, and 'pcss' at
   three cascades binds 6 more, past the 16 a fragment shader has: the program failed to link, the ground was skipped
