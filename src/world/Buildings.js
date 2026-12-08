@@ -529,7 +529,9 @@ if (vWall.z > 0.5) {
         float a1 = textureGrad(uDat, vec3(q + vec2(0.0, 0.03), lay), qx, qy).a, a2 = textureGrad(uDat, vec3(q + vec2(0.0, 0.08), lay), qx, qy).a;
         dr = max(a1, 0.6 * a2) * (1.0 - textureGrad(uDat, vec3(q, lay), qx, qy).a);
       }
-      float dk = gB * (0.45 * foot + 0.15 * gf + 0.35 * uc + 0.55 * dr);
+      // twice as strong from 30 to 75 m off: there the streaks and drips are a pixel or two and read only as a darker
+      // tone, while up close their shapes carry them at the base strength
+      float dk = min(0.6, gB * (1.0 + smoothstep(30.0, 75.0, distance(vWPos, cameraPosition))) * (0.45 * foot + 0.15 * gf + 0.35 * uc + 0.55 * dr));
       fCol *= (1.0 - dk) * mix(vec3(1.0), vec3(0.97, 0.94, 0.9), min(1.0, 2.0 * dk));
       fRough = mix(fRough, 0.95, min(1.0, dk));
       // its own paint: neighbours a shade lighter or darker, warmer or cooler
@@ -652,8 +654,9 @@ const DEPTH_DISCARD = /* glsl */`
  * o.massing (opt-in, as BuildingBuilder's style.massing): a mechanical floor every 12 to 24 floors up a glass tower and
  * the street-canyon light (the lowest 16 m of a wall get less sky light and a warm bounce from the street), and the
  * louvred crown bands the massing geometry marks (aInfo.y = 1 on a curtain wall): the FACADE_MASSING define (a separate
- * program; without it the shader is as before).
- * Returns { facade, windows, depth, winDepth } sharing one uniform set (facade.userData.uniforms).
+ * program; without it the shader is as before). o.relief (or o.massing): a relief material too, for the near level's
+ * relief mesh (folds by distance, hides what the building kit draws in its place; style.kit 'upper' needs it).
+ * Returns { facade, windows, depth, winDepth, relief?, reliefDepth? } sharing one uniform set (facade.userData.uniforms).
  */
 export function createFacadeMaterials(tex, pbr, o = {}) {
   const sizes = new Array(16).fill(2);
@@ -670,7 +673,7 @@ export function createFacadeMaterials(tex, pbr, o = {}) {
   };
   const make = (inst, rel = false) => {
     const m = new THREE.MeshPhysicalMaterial({ roughness: 1, metalness: 0, ior: 1.5, specularIntensity: 1, envMapIntensity: 1 });
-    if (o.massing) m.defines = rel ? { FACADE_MASSING: '', FACADE_RELIEF: '' } : { FACADE_MASSING: '' };
+    if (o.massing || rel) m.defines = { ...(o.massing ? { FACADE_MASSING: '' } : {}), ...(rel ? { FACADE_RELIEF: '' } : {}) };
     // the relief folds by the distance to the view camera (the shadow passes keep it: the eye of the last view)
     if (rel) m.onBeforeRender = (r, sc, cam) => { if (cam.isPerspectiveCamera) uniforms.uEye.value.setFromMatrixPosition(cam.matrixWorld); };
     m.onBeforeCompile = (sh) => {
@@ -727,7 +730,7 @@ if (fGlass > 0.5) { material.specularColor = fSpec; material.specularF90 = 1.0; 
     return d;
   };
   const out = { facade: make(false), windows: make(true), depth: makeDepth(false), winDepth: makeDepth(true), uniforms };
-  if (o.massing) { out.relief = make(false, true); out.reliefDepth = makeDepth(false, true); }
+  if (o.massing || o.relief) { out.relief = make(false, true); out.reliefDepth = makeDepth(false, true); }
   return out;
 }
 

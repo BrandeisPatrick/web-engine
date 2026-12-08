@@ -8,6 +8,15 @@
   near the car (piers, fins, egg-crate frames) no longer shows its wall texture smeared into stripes on its side faces.
   Two shop bays that meet share one pier (was two side by side); industrial ground floors get loft doors
   (`win-industrial-door`) between their garage doors.
+- Fixed: the building facade kit drew on only one district tile's part of a detail cell that two or more tiles share
+  (their plans had one key and replaced each other), so the walls there kept open window holes with nothing in them
+  (Atlanta's "red stripes": the building behind seen through a grey brick front) and night New York kept the engine's
+  plain cornices. Each streamed detail tile now keeps its own plan and stoop colliders. Night New York's near walls take
+  the relief material, so the engine's cornices, runs and copings hide where the kit draws theirs (they were drawn
+  twice), and its kit draws to 150 m (`buildings.kitFar`; 300 m elsewhere) to stay within 3.5 M triangles.
+- Atlanta's wall grime is twice as strong from 30 to 75 m off, where streaks and drips are a pixel or two; up close it
+  is as before. Night New York's landmark towers have an office floor of their own glass over the street fronts (was
+  a blank lit panel 7 m high) and the shops at their feet are all open.
 - The building facade kit is on the street walls near the car in Atlanta and Chicago (the desktop tier;
   `world/BuildingKit.js`, `loadBuildingKit`, `MapWorld({ buildings: { kit } })` with style.massing; `?nobuildingkit`
   leaves it out): a shop front, door, lobby, stoop, garage door or loading dock in each ground-floor bay by what the

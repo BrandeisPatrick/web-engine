@@ -177,7 +177,7 @@ export function gradeFacades(o) {
   setSky();
   // the engine's opt-in facade detail (Buildings.js): dim rooms, room spill, pane variation, shades, curtain-wall weathering
   if (o.detail !== false && world.mat.facadeSet) enableFacadeDetail(world.mat.facadeSet, o.detail || {});
-  for (const m of [world.mat.facade, world.mat.facadeWin]) {
+  for (const m of [world.mat.facade, world.mat.facadeWin, world.mat.facadeSet && world.mat.facadeSet.relief]) {
     if (!m) continue;
     const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey.bind(m);
     m.onBeforeCompile = (sh, r) => {

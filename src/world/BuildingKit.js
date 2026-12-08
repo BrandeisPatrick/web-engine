@@ -296,17 +296,18 @@ function kitDepth(U) {
 
 export class BuildingKit {
   /**
-   * @param {{ kit: any, uniforms: any }} o  kit: loadBuildingKit's; uniforms: createFacadeMaterials' shared uniforms
-   *   (uKitEye, uKitMid: the facade shaders hide what the kit replaces)
+   * @param {{ kit: any, uniforms: any, far?: number }} o  kit: loadBuildingKit's; uniforms: createFacadeMaterials' shared
+   *   uniforms (uKitEye, uKitMid: the facade shaders hide what the kit replaces); far: how far from the camera it draws
+   *   (KIT_FAR; a nearer one leaves out the last levels, the engine's own takes over there)
    */
-  constructor({ kit, uniforms }) {
-    this.kit = kit; this.U = uniforms;
+  constructor({ kit, uniforms, far = KIT_FAR }) {
+    this.kit = kit; this.U = uniforms; this.far = far;
     this.group = new THREE.Group(); this.group.name = 'building-kit';
     this.material = kitMaterial(kit.sheet, uniforms); this.depth = kitDepth(uniforms);
     this.plans = new Map(); this.meshes = new Map(); // a level's geometry -> its InstancedMesh
     this.counts = { plans: 0, placements: 0, instances: 0, meshes: 0, triangles: 0 };
     this._cam = new THREE.Vector3(1e9, 0, 0); this._t = 0; this._dirty = true;
-    uniforms.uKitMid.value = KIT_FAR;
+    uniforms.uKitMid.value = far;
   }
 
   /**
@@ -351,7 +352,7 @@ export class BuildingKit {
     this._t = 0.25; this._cam.copy(cam); this._dirty = false;
     this.U.uKitEye.value.copy(cam);
     for (const m of this.meshes.values()) m.count = 0;
-    const { pieces, names } = this.kit, R2 = KIT_LEVELS.map((d) => d * d), m2 = KIT_FAR * KIT_FAR, F = KIT_FAR;
+    const { pieces, names } = this.kit, R2 = KIT_LEVELS.map((d) => d * d), F = this.far, m2 = F * F;
     let placements = 0;
     for (const { plan, lv } of this.plans.values()) {
       if (lv) continue; // the cell shows its far shells
