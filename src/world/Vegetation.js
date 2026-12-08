@@ -1,5 +1,5 @@
 // Vegetation renderer. Props.js decides WHERE trees go; this module decides what they look like.
-// Contract (keep it): buildTreeMeshes(placements, { groundAt, colliders, seed, rules, mix, foliageLight, species, leaves, hero })
+// Contract (keep it): buildTreeMeshes(placements, { groundAt, colliders, seed, rules, mix, foliageLight, species, leaves, hero, leafTint })
 //   placements: [{ x, z, s (scale 0.7..1.5), hue (0..1 random), kind: 'osm'|'street'|'park',
 //                  ctx: { road?: name, cls?: road class, side?, dx?, dz?, park?: park kind (an 'osm' tree with a park
 //                  kind takes that park's mix) } }]
@@ -12,6 +12,8 @@
 //   leaves (optional): an image of baked twig cards for the atlas's leaf regions (VegTextures.js makeVegAtlas)
 //   hero (optional, 'southeast' only): a hero level within HERO_FADE of the camera (VegModels.js heroOf), cross-faded
 //          with the regular level by complementary dither
+//   leafTint (optional): a species' own leaf colour where it has no season tint, { round: [r, g, b, weight] }: like the
+//          season tints, the leaf's luminance x rgb x 2.4 mixed in by weight (a city's climate or light: Miami's dusk)
 //   reach (optional, default 1): every fade distance (trees, hero level, shrubs, grass) times this (MapWorld `reach`)
 //   max (optional, default 12000): the most trees drawn; the placements past it are left out
 //   returns { group: THREE.Object3D|null, count, update(dt, camPos, darkness, time) }
@@ -120,12 +122,12 @@ const ruleTest = (r, name) => (typeof r.road === 'function' ? !!r.road(name) : r
 /**
  * Plant procedural trees (see the header for the placement fields, rules and mix).
  * @param {Array<{ x: number, z: number, s?: number, hue?: number, kind?: string, ctx?: object }>} placements
- * @param {{ groundAt?: (x: number, z: number) => number, colliders?: any, seed?: number, rules?: any[], mix?: object, foliageLight?: boolean|object, species?: 'default'|'southeast', leaves?: CanvasImageSource|null, hero?: boolean, reach?: number, max?: number }} [opts]
+ * @param {{ groundAt?: (x: number, z: number) => number, colliders?: any, seed?: number, rules?: any[], mix?: object, foliageLight?: boolean|object, species?: 'default'|'southeast', leaves?: CanvasImageSource|null, hero?: boolean, leafTint?: Object<string, number[]>, reach?: number, max?: number }} [opts]
  *   groundAt(x, z): the ground height under a tree (default 0). foliageLight (default false): applyFoliageLighting
  *   (VegMaterials.js) on the leaves and impostors: true or its options
  * @returns {TreeMeshes}
  */
-export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = null, seed = 1, rules = [], mix = null, foliageLight = false, species = 'default', leaves = null, hero = false, reach = 1, max = MAX_TREES } = {}) {
+export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = null, seed = 1, rules = [], mix = null, foliageLight = false, species = 'default', leaves = null, hero = false, leafTint = {}, reach = 1, max = MAX_TREES } = {}) {
   const n = Math.min(placements.length, max); // past it the last placed are left out (the bare ground's, then parks')
   const far = (f) => ({ start: f.start * reach, end: f.end * reach });
   const TREE_FADE = far(TREE_F), SHRUB_FADE = far(SHRUB_F), GRASS_FADE = far(GRASS_F), HERO_FADE = far(HERO_F);
@@ -188,7 +190,7 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
     else if (sp === 'round' && tr < 0.13) tint = ['flower', TINTS.flower[(hashStr(`f${blockR}`) * 3) | 0], 0.62 + r3 * 0.2];
     else if (sp === 'oak' && tr < 0.03) tint = ['autumn', TINTS.autumn[0], 0.45];
     if (tint) { season[tint[0]]++; TN.set([tint[1][0], tint[1][1], tint[1][2], tint[2]], i * 4); }
-    else TN.set([1, 1, 1, 0], i * 4);
+    else TN.set(leafTint[sp] || [1, 1, 1, 0], i * 4);
     // scale
     let base = s;
     if (sp === 'palm') base = p.kind === 'park' ? s * 0.85 : 0.88 + (s - 0.7) * 0.4;

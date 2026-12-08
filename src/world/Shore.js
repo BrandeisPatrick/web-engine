@@ -56,14 +56,15 @@ function deckEnds(world) {
 // used at once; without a manifest the maps are tried as before and fall back when they fail.
 const _loader = new THREE.ImageLoader();
 let _tex = null;
+// a set's map: the photo, else (offline / not shipped) its procedural stand-in
+function mapImage(id, file, fb) {
+  const base = textureBase(), fallback = () => fallbackImage(file, fb);
+  return sharedTextureManifest(base).then((manifest) => (!manifestListsSet(manifest, id) ? fallback()
+    : new Promise((done) => _loader.load(`${base}${id}/${file}.jpg`, done, undefined, () => done(fallback())))));
+}
 function loadMap(renderer, id, file, srgb, fb) {
   const t = new THREE.Texture();
-  const fallback = () => { t.image = fallbackImage(file, fb); t.needsUpdate = true; }; // offline / not shipped: procedural stand-in
-  const base = textureBase();
-  sharedTextureManifest(base).then((manifest) => {
-    if (!manifestListsSet(manifest, id)) { fallback(); return; }
-    _loader.load(`${base}${id}/${file}.jpg`, (image) => { t.image = image; t.needsUpdate = true; }, undefined, fallback);
-  });
+  mapImage(id, file, fb).then((image) => { t.image = image; t.needsUpdate = true; });
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = renderer ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 4;
@@ -83,16 +84,35 @@ function fallbackImage(file, rgb) {
   g.putImageData(img, 0, 0);
   return c;
 }
+// several sets' colour maps as the layers of one array texture (one texture unit), each drawn at the largest one's size
+// and flipped as three flips an image texture, so a layer reads exactly as its own texture would
+function loadLayers(renderer, sets) {
+  const t = new THREE.DataArrayTexture(null, 1, 1, sets.length);
+  Promise.all(sets.map(([id, fb]) => mapImage(id, 'diff', fb))).then((imgs) => {
+    const S = Math.max(...imgs.map((im) => im.width)), c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true });
+    c.width = c.height = S;
+    g.setTransform(1, 0, 0, -1, 0, S);
+    const data = new Uint8Array(S * S * 4 * imgs.length);
+    imgs.forEach((im, k) => { g.drawImage(im, 0, 0, S, S); data.set(g.getImageData(0, 0, S, S).data, k * S * S * 4); });
+    t.image = { data, width: S, height: S, depth: imgs.length };
+    t.needsUpdate = true;
+  });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = renderer ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 4;
+  return t;
+}
 /** Shared texture set (loaded once, async; materials pick them up when they arrive). */
 export function shoreTextures(renderer) {
   if (_tex) return _tex;
   _tex = {
     rock: loadMap(renderer, 'rock_boulder_dry', 'diff', true, [150, 145, 135]),
     rockN: loadMap(renderer, 'rock_boulder_dry', 'nor_gl', false),
-    dry: loadMap(renderer, 'withered_grass', 'diff', true, [150, 125, 80]),
-    dryN: loadMap(renderer, 'withered_grass', 'nor_gl', false),
-    aer: loadMap(renderer, 'aerial_grass_rock', 'diff', true, [120, 110, 60]),
-    ter: loadMap(renderer, 'rocky_terrain_02', 'diff', true, [80, 95, 50]),
+    // the ground's own photos (createGroundMaterial; layers 0 dry grass, 1 aerial grass, 2 terrain): one texture unit,
+    // so the ground, with the verge's, the land class's, clustered lights' and the environment's, leaves PCSS its 2 units
+    // a cascade at 3 cascades (Atmosphere PCSS_MATERIAL_UNITS)
+    land: loadLayers(renderer, [['withered_grass', [150, 125, 80]], ['aerial_grass_rock', [120, 110, 60]], ['rocky_terrain_02', [80, 95, 50]]]),
     conc: loadMap(renderer, 'concrete_wall_008', 'diff', true, [160, 158, 150]),
     concN: loadMap(renderer, 'concrete_wall_008', 'nor_gl', false),
   };
@@ -119,7 +139,7 @@ export function createGroundMaterial(urbanMap, renderer, { lawn = false } = {}) 
     uClass: { value: null }, uClassRect: { value: new THREE.Vector4(0, 0, 1, 1) },
     uGrid: { value: new THREE.Vector4(0, 0, 1e6, 0) }, uAng: { value: new THREE.Vector4() },
     uBlock: { value: new THREE.Vector3(128, 92, 9.5) }, uCity: { value: new THREE.Vector4(-1e6, -1e6, 1e6, 1e6) },
-    uDry: { value: tx.dry }, uAer: { value: tx.aer }, uTer: { value: tx.ter }, uRock: { value: tx.rock },
+    uLand: { value: tx.land }, uRock: { value: tx.rock },
     uNight: { value: 0 },
     // the verge class (Verge.js): off until MapWorld's `verge` bakes it; 1 everywhere in its box, 2 by the urban weight
     uVergeOn: { value: 0 }, uVerge: { value: null }, uVergeRect: { value: new THREE.Vector4(0, 0, 1, 1) },
@@ -134,7 +154,7 @@ export function createGroundMaterial(urbanMap, renderer, { lawn = false } = {}) 
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
 uniform sampler2D uClass; uniform vec4 uClassRect; uniform vec4 uGrid; uniform vec4 uAng; uniform vec3 uBlock; uniform vec4 uCity;
-uniform sampler2D uDry; uniform sampler2D uAer; uniform sampler2D uTer; uniform sampler2D uRock; uniform float uNight;
+uniform highp sampler2DArray uLand; uniform sampler2D uRock; uniform float uNight;
 uniform float uVergeOn; uniform sampler2D uVerge; uniform vec4 uVergeRect; uniform sampler2D uVGrass; uniform sampler2D uVConc; uniform vec2 uVSize;
 varying vec3 vGWP; varying vec3 vGWN;
 ${HASH_GLSL}${lawn ? LAWN : ''}`)
@@ -163,7 +183,7 @@ float gNat = 0.0, gDet = 0.0, gStreet = 0.0;
     float street = 1.0 - smoothstep(uBlock.z - 2.5 - aaw, uBlock.z - 2.5 + aaw, ed);
     float kerb = (1.0 - smoothstep(uBlock.z - aaw, uBlock.z + 0.5 + aaw, ed)) - street;
     float yard = shHash(id * 1.37 + floor((f.x / uBlock.x + 0.5) * 4.0) * 3.1);
-    float tn = texture2D(uTer, p / 41.0).g;
+    float tn = texture(uLand, vec3(p / 41.0, 2.0)).g;
     vec3 lot = mix(vec3(0.10, 0.10, 0.095), vec3(0.06, 0.075, 0.04), smoothstep(0.35, 0.75, tn * 0.7 + yard * 0.5));
     vec3 pat = mix(lot, vec3(0.2, 0.195, 0.185), clamp(kerb, 0.0, 1.0));
     pat = mix(pat, vec3(0.035, 0.035, 0.038) * (0.85 + 0.3 * tn), street);
@@ -173,13 +193,13 @@ float gNat = 0.0, gDet = 0.0, gStreet = 0.0;
   vec3 nat = built;
   if (urban < 0.995) {
     vec2 dx = dFdx(p), dy = dFdy(p);
-    vec3 ter = textureGrad(uTer, p / 90.0, dx / 90.0, dy / 90.0).rgb;
-    float big = textureGrad(uTer, p / 733.0 + 0.37, dx / 733.0, dy / 733.0).g;
-    vec3 aer = textureGrad(uAer, p / 15.0, dx / 15.0, dy / 15.0).rgb;
+    vec3 ter = textureGrad(uLand, vec3(p / 90.0, 2.0), dx / 90.0, dy / 90.0).rgb;
+    float big = textureGrad(uLand, vec3(p / 733.0 + 0.37, 2.0), dx / 733.0, dy / 733.0).g;
+    vec3 aer = textureGrad(uLand, vec3(p / 15.0, 1.0), dx / 15.0, dy / 15.0).rgb;
     float det = 1.0 - smoothstep(45.0, 200.0, dist);
     vec3 grass = aer * vec3(1.2, 1.02, 0.66);
     if (det > 0.0) {
-      vec3 dry = textureGrad(uDry, p / 2.0, dx / 2.0, dy / 2.0).rgb;
+      vec3 dry = textureGrad(uLand, vec3(p / 2.0, 0.0), dx / 2.0, dy / 2.0).rgb;
       grass = mix(grass, dry * vec3(0.95, 0.9, 0.78), det * 0.7);
       grass *= 0.86 + 0.28 * dry.g / max(0.05, dot(dry, vec3(0.333))) * det; // fake micro relief
     }
@@ -231,7 +251,7 @@ float gNat = 0.0, gDet = 0.0, gStreet = 0.0;
 }`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.0, 0.62, 0.32) * (0.05 * uNight * gStreet);');
   };
-  m.customProgramCacheKey = () => `roadster-ground-8${lawn ? 'l' : ''}`;
+  m.customProgramCacheKey = () => `roadster-ground-9${lawn ? 'l' : ''}`;
   return m;
 }
 

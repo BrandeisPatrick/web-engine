@@ -120,6 +120,8 @@ export function miamiWorldOptions({ q, plugins, camera }) {
     },
     vegetation: {
       rules: [{ road: () => true, species: 'palm', share: 0.86, other: 'round', radius: 40 }],
+      // the broadleaf trees a deep, muted green: the atlas's yellow-green leaves went lime under the warm dusk light
+      leafTint: { round: [0.14, 0.3, 0.22, 1] },
       mix: {
         residential: [['palm', 0.7], ['round', 0.3]], minor: [['palm', 0.75], ['round', 0.25]], major: [['palm', 0.9], ['round', 0.1]],
         osm: [['palm', 0.75], ['round', 0.25]], park: [['palm', 0.6], ['round', 0.4]], garden: [['palm', 0.7], ['round', 0.3]],
