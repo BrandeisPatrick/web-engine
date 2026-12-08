@@ -182,7 +182,7 @@ check('kit on: every relief vertex the kit hides has a piece at its anchor', hid
   check('Miami, kit on: the eyebrows it draws leave the near version, the far version stays', on.t0[0].t0 < off.t0[0].t0 && hashB(on.t0[0].bf) === hashB(off.t0[0].bf), `${off.t0[0].t0} -> ${on.t0[0].t0} triangles`);
   // the plan of a tile drawn while the tile shows its near version, at any distance (BuildingKit.add's far: Infinity)
   const U = { uKitEye: { value: new THREE.Vector3() }, uKitMid: { value: 0 }, uKitUnit: { value: 0 } }, BK = new BuildingKit({ kit, uniforms: U }), cam = new THREE.Vector3(0, 1.5, -420);
-  const shown = (lv, far) => { BK.add('t', Object.assign(new KitPlan(), P), { getCurrentLevel: () => lv }, far); BK._frame += 3; BK.update(0, cam); return BK.counts.instances; }; // (3 frames after the last choice)
+  const shown = (lv, far) => { BK.add('t', Object.assign(new KitPlan(), P), { visible: !lv }, far); BK._frame += 3; BK.update(0, cam); return BK.counts.instances; }; // (3 frames after the last choice)
   const [all, cut, none] = [shown(0, Infinity), shown(0, undefined), shown(1, Infinity)];
   check('Miami, kit on: a near tile\'s pieces draw at any distance, none while it shows its far shells', all === P.n && cut < all && none === 0, `${all} of ${P.n}, ${cut} within KIT_FAR, ${none} far`);
 }

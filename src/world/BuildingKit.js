@@ -328,12 +328,18 @@ export class BuildingKit {
   }
 
   /**
-   * A detail cell's plan (its near level was built; lod: the cell's THREE.LOD, or anything with getCurrentLevel(), the
-   * plan is drawn while its near level is; far: how far from the camera its pieces draw, KIT_FAR, or more for a plan
-   * whose near level carries none of what it replaces: past KIT_FAR its pieces keep their last level) / gone (its
-   * near level was freed).
+   * A detail cell's plan (its near level was built; lod: the cell's THREE.LOD, the plan is drawn while its near level
+   * is, or the Object3D of a city's own near version, drawn while it is visible: not a closure, which would keep the
+   * scope it was made in, a worker's whole result, alive as long as the plan; far: how far from the camera its pieces
+   * draw, KIT_FAR, or more for a plan whose near level carries none of what it replaces: past KIT_FAR its pieces keep
+   * their last level) / gone (its near level was freed). A plan's array is cut to its placements (KitPlan doubles it
+   * as it grows: New York's plans held 59 MB for 40).
    */
-  add(key, plan, lod = null, far = KIT_FAR) { if (plan && plan.n) { this.plans.set(key, { plan, lod, lv: 0, far }); this._dirty = true; } }
+  add(key, plan, lod = null, far = KIT_FAR) {
+    if (!plan || !plan.n) return;
+    if (plan.a.length > plan.n * S) plan.a = plan.a.slice(0, plan.n * S);
+    this.plans.set(key, { plan, lod, lv: 0, far }); this._dirty = true;
+  }
   remove(key) { if (this.plans.delete(key)) this._dirty = true; }
 
   _mesh(name, l) {
@@ -359,7 +365,7 @@ export class BuildingKit {
   update(dt, cam, darkness = 0, glow = 0) {
     const u = this.material.userData.u;
     u.uLamp.value = darkness > 0.05 ? darkness * 6 : 0; u.uNight.value = glow;
-    for (const e of this.plans.values()) { const lv = e.lod ? e.lod.getCurrentLevel() : 0; if (lv !== e.lv) { e.lv = lv; this._dirty = true; } }
+    for (const e of this.plans.values()) { const lv = !e.lod ? 0 : e.lod.isLOD ? e.lod.getCurrentLevel() : +!e.lod.visible; if (lv !== e.lv) { e.lv = lv; this._dirty = true; } }
     this._t -= dt; this._frame++;
     if (this._sending) { if (this._send(dt > 0 ? KIT_UPLOAD : Infinity)) return; this._show(); }
     if ((!this._dirty && this._t > 0 && this._cam.distanceToSquared(cam) < 16) || this._frame - this._shown < 3) return;
