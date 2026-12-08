@@ -24,7 +24,7 @@ system temp folder. Coordinates are the bake frame: metres from the map's centre
 | Is one city's map sound, all gates at once? | `npm run map:check -- <city \| city.json>` | `every judged gate passed`, exit 0 | about 1 min; no (network once) | "When we extend the map, these problems will come over again" |
 | Does our map leave out a real road, narrow it, or build one that is not there? | `node tools/checks/map-vs-osm.mjs <city> [--png=out.png]` | only what is on purpose: Atlanta 486 m cut (its covered side streets and a few ramps), Chicago 323 m, New York and Miami 0 | 30 s first, 1 s cached; no | "Look at your map. You can use Google Maps." |
 | Do two road surfaces fight over the same ground (standard 1.7)? | `node --import ./test/helpers/dom-shim.mjs tools/road-overlaps.mjs <city.json> [--prepare=module:export] [--cut]` | 0 places in every city (Atlanta, Chicago, New York, Miami); `test/road-overlaps.mjs` in `npm test` fails on any | 6 to 11 s; no | "The asset is flashing irregularly." "Is there a way to quickly diagnose where?" |
-| Is every lane as flat as it is drawn (standard 1.12)? | `node --import ./test/helpers/dom-shim.mjs test/road-smoothness.mjs [--city=...]`; any map: `tools/road-smoothness.mjs <city.json> [--prepare=module:export] [--roads=module:export]` | every line PASS: no step over 1 cm and no change of grade over 5 % in 4.5 m outside its known list (Atlanta's cutting printed) | 30 s; no | "The road is not very flat. Sometimes also it looks flat, but it's not very flat." |
+| Is every lane as flat as it is drawn (standard 1.12)? | `node --import ./test/helpers/dom-shim.mjs test/road-smoothness.mjs [--city=...]`; any map: `tools/road-smoothness.mjs <city.json> [--prepare=module:export] [--roads=module:export]` | every line PASS: no step over 1 cm and no change of grade over 5 % in 4.5 m outside its known list (in Atlanta's cutting none over 7 cm or 10 %, the rest printed) | 30 s; no | "The road is not very flat. Sometimes also it looks flat, but it's not very flat." |
 | What does our map look like here? | `node tools/checks/draw-map.mjs <city> <out.png> [--box=x0,z0,x1,z1]` | a picture to set beside the real map | 3 s; Chrome to save a PNG (`.svg` needs none) | "Look at your map" |
 | What does our map leave as bare ground, and what does the real city have there? | `node tools/checks/ground-vs-osm.mjs <city> [--png=out.png] [--box=...]` | the bare share by real kind and land-use tag (Atlanta 28 %: 13.4 % nothing mapped, 11.9 % land use with no surface; New York 8.5 %), what our map's land use makes of it, the largest bare patches, the real buildings we lack | 50 s first, 3 s cached; Chrome for the PNG | "The map is not suitable for a game" |
 | What does this place look like from here? | `node tools/checks/shots.mjs <city> tools/checks/data/<city>-shots.json <prefix>` | the pictures | about 1 min; GPU, second lane | Every before/after of the round |
@@ -180,7 +180,10 @@ Miami's ramps -12 %, Miami's flyover landing on the ground between two bridges 1
 the cutting), 12 and 6; grade changes 7, 71 (70 in the cutting), 2 and 1; outside Atlanta's cutting every one is in
 the test's list with its reason. Walking each road alone, as the first version of the tool did, missed the kinks
 where two ways meet (Miami's flyover, Park Avenue's foot). The drives' `ride` (below) shows it as a jolt: on the
-Connector's deck in Atlanta 26.7 m/s2 before, under 7.4 after.
+Connector's deck in Atlanta 26.7 m/s2 before, under 7.4 after. Atlanta's cutting came next (its floor's outline, open
+ends and vertical curves): steps over 1 cm 53 to 17 (the worst 216 cm to 6.1 cm), grade changes over 5 % 70 to 18
+(138 % to 9.4 %); the test now fails it over 7 cm or 10 % and prints the rest (two ramps side by side at different
+heights, a ramp leaving the main line at its gore).
 
 **When it reports a step or a kink.** Run the tool on the city with `--list=30`, take the place's road and kind
 (`deck`, `ground`, `box`: a collider's top carries the wheel), and look at it from a driver's height with `shots.mjs`.
@@ -265,10 +268,11 @@ and the largest pitch rate (rad/s), each with where, and the steps a wheel ran o
 street the jolt reads 0 (the car does not bounce by itself), on Atlanta's Connector deck it read 26.7 m/s2 at a crest
 before its vertical curves (under 7.4 after: that route's largest is now in the cutting). Look up where before blaming
 the road: on `park-viaduct-south` the largest jolt (26 to 28 m/s2, at 656,631) is the car cutting the corner at the
-viaduct's foot over a kerb, on a flat road. The largest left were there before the vertical curves and are not rule
-1.12's yet: on Atlanta's cutting floor at the ramps' feet (50 to 177 m/s2 with the wheels bottoming; the floor is 5 to
-9 cm uneven within 2 m there) and on `lsd-sb-off-randolph` in Chicago (265 m/s2 near 1280,-461, beside a strip between
-the deck's edge and its barrier that reads the ground 8 m below). `--shots` saves a picture halfway and at the end; `--time=world.walls.update` times every call of a game function
+viaduct's foot over a kerb, on a flat road. Atlanta's cutting floor at the ramps' feet read 50 to 178 m/s2 with the
+wheels bottoming up to 21 times, `lsd-sb-off-randolph` in Chicago 265 (a strip between the deck's edge and its barrier
+read the ground 8 m below) and Miami's `flyover` 325; after the cutting's floor and the deck's edge were fixed, under
+15 on the cutting's floor but at Williams Street's exit (39 to 54 at its gore, -12,-886, where the ramp leaves the
+main line with a 9 % change of grade), 35 on the Randolph exit and 13 on the flyover. `--shots` saves a picture halfway and at the end; `--time=world.walls.update` times every call of a game function
 during the drive (the check that showed the wall kit's near level cost under 0.3 ms). A long list holds the GPU: run
 it in chunks of five routes, one second-lane ticket each (`gpu-share.sh`; its timings are rough there, as the GPU is shared). Sample:
 

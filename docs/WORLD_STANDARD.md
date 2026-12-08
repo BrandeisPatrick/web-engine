@@ -31,8 +31,8 @@ each other on decks, and the tracks out of Chicago's LaSalle Street Station cros
 girder decks. Rule 1.6's
 junction marks are in all four cities (`test/road-markings.mjs`); New York and Atlanta paint them in their own style,
 Chicago and Miami in the default one. Rule 1.12 (a road as flat as it is drawn) and rule 2.4's vertical curves hold
-in all four cities (`test/road-smoothness.mjs`), with the places not fixed yet listed; Atlanta's cutting is printed, not
-judged.
+in all four cities (`test/road-smoothness.mjs`), with the places not fixed yet listed; Atlanta's cutting is held to
+7 cm and 10 % until its ramps' overlaps and gores are rounded.
 
 Figures are metres. They are United States practice (AASHTO "Green Book", the Interstate standards, NACTO's
 urban street guide) rounded to a decimetre. Where the game departs from the real figure it says so.
@@ -224,7 +224,9 @@ Rules that go with the table:
     at 20 m/s jolts the body at about 9 m/s2, a 6 % kink at about 10 m/s2; the car itself does not bounce on a flat
     road. What a wheel stands on is what is drawn there: a deck is read from its own drawn triangles (`deckTop`), not
     from its centre line held level past each vertex (a crest's top stood 0.6 m on at its height, a step of the grade
-    times 0.6 m: 3.6 cm at 6 %, 6 cm on Park Avenue), a bend's outer wedge is part of its deck (it was a hole down to
+    times 0.6 m: 3.6 cm at 6 %, 6 cm on Park Avenue), out to its barrier where that stands a little past the drawn
+    edge (where a lane opens: 0.2 to 0.3 m of Lake Shore Drive's exit to Randolph read the ground 8 m below, 265 m/s2
+    on a drive), a bend's outer wedge is part of its deck (it was a hole down to
     the deck's own slab), a deck drawn on the ground is the road and not the sidewalk the raster has under it, and a
     grounded deck node (a foot, a ramp-foot zone) lies on its street and reads at the street's height (the solve left
     such nodes up to 0.25 m off, a 20 cm step at a zone's end in Chicago; a zone spanning Atlanta's cutting read 2 cm
@@ -236,7 +238,8 @@ Rules that go with the table:
     kinks where three deck pieces meet, a climb held between its foot and a crossing at its top or a short deck already
     at its steepest grade, rounded only part of the way, a garage ramp held level over a crossing up to where it comes
     down, another deck's barrier collider in a lane, the outer corner of a service drive's sharp bend) and Atlanta's
-    cutting printed, not judged, until its floor and roads agree.
+    cutting held to a step of 7 cm and a change of grade of 10 % (two ramps side by side at different heights, a ramp
+    leaving the main line at its gore), its places printed.
 
 ## 2. Bridges
 
@@ -287,7 +290,9 @@ A bridge is a road that passes over something. That is the whole definition, and
      draped inside the walls, which stand 1.5 m past a carriageway's paving and 3 m past a ramp's (a
      shoulder a car may drift onto). A wall runs straight: the outline's 1 m raster is straightened to within 1 m,
      a step of up to 1.5 m in it taken out, the wall moved out to the farthest point it covers but never over a street,
-     sidewalk or building beside the cutting (there it moves in, at most 1.5 m). Retaining walls have colliders, their
+     sidewalk or building beside the cutting (there it moves in, at most 1.5 m, where that clears it; a street across
+     the cutting is cleared by no move: it goes over on a deck). A way's outline follows its own pieces, mitred at its
+     bends (a bend's outer wedge left no sliver of ground in the floor). Retaining walls have colliders, their
      front within 0.15 m of the face (a foot barrier's at its lower half), and a barrier stands on top where the drop
      is over 1 m and no deck crosses. Every street deck over the cutting has a collider behind each barrier, from just under its surface
      (a ramp may pass close under it). What is drawn of a deck's edge (fascia, parapet, fence, end posts) stands
@@ -295,7 +300,12 @@ A bridge is a road that passes over something. That is the whole definition, and
    - Where a lowered road meets one that is not lowered, the floor slopes between their heights; a road never ends
      in a wall face. Under a main carriageway at full depth the floor is its own height out to one floor cell past its
      paved edge (the step to a ramp beside it falls outside its lanes); a ramp's piece already back at
-     street level is no part of the floor.
+     street level is no part of the floor. A lowered way's end that another road goes on from ends the floor there;
+     only an end nothing goes on from (the map's edge, a ramp cut short) runs open past it.
+   - Along each chain of lowered ways (the main line through the splits where its ramps leave, a ramp from its gore
+     to its street) grades meet on a vertical curve 20 m long (rule 2.4; `CUT.curve`: the profile averaged over
+     20 m, a steady grade left where it is), held where a street meets it, where an earlier chain set it (a ramp's
+     gore on the main line) and at a mouth at street level; never above the ground or a crossing's floor.
    - A building raised over a road (rule 3, `mh`) sits at street level where the cutting lowers that road. Every
      raised building, in every city, has a plain concrete underside.
    - Everything that reads the ground reads the floor inside the cutting: cars, traffic, props, roadside kit, the
@@ -463,8 +473,8 @@ A bridge is a road that passes over something. That is the whole definition, and
   the portals and the spans over 48 m. A rail pier or wall in a carriageway is world-bridges' check.
 - `test/road-smoothness.mjs` holds rule 1.12 in the four cities: it walks both wheel tracks of every lane every
   0.5 m as the car's physics reads them, on into the next road where the lane runs on, and fails on a step over 1 cm or a change of grade over 5 % in 4.5 m that is
-  not in its list of known places (each with its reason); it prints Atlanta's cutting and the places where a wheel
-  reads over 5 cm off the road drawn, not judged.
+  not in its list of known places (each with its reason); in Atlanta's cutting it fails over 7 cm or 10 % and prints
+  the places under that; it prints the places where a wheel reads over 5 cm off the road drawn, not judged.
 - `test/deck-barriers.mjs` holds rule 2.5's barriers in every city: it walks every edge of every deck and fails on
   any metre with a drop beside it and neither a barrier collider (1.1 m) nor another road at the deck's height, and
   drives the city car into a sample of them at 20 and 40 m/s, 10 to 45 degrees, failing if it leaves the deck.

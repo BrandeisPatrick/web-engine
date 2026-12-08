@@ -1,6 +1,29 @@
 # Changelog
 
 ## Unreleased
+- The rough spots rule 1.12 left: Atlanta's cutting floor and Lake Shore Drive's exit to Randolph. In the cutting steps
+  over 1 cm went from 53 to 17 (the worst 216 cm to 6.1 cm) and changes of grade over 5 % from 70 to 18 (138 % to
+  9.4 %); `test/road-smoothness.mjs` now fails the cutting over 7 cm or 10 % (it was not judged). On the drives
+  the largest jolt in Atlanta fell from 178 to 54 m/s2 (John Wesley Dobbs's exit 178 to 8, Irwin Street's on-ramp 142
+  to 5, MLK's 71 to 3; the wheels bottomed at most 4 times on a route, was 21), on Lake Shore Drive's exit to Randolph
+  from 265 to 35 and on Miami's flyover from 325 to 13; all 83 routes of the four cities still clean. The causes (`Cutting.js`, `MapWorld.getGroundHeight`, rule 2.1c):
+  - A lowered way's outline was cut from its centre line's rectangles: a bend's outer wedge left slivers of street
+    level inside the floor, the 2 m floor lattice read the nearest centre line of any way, and a way's end that a road
+    goes on from at the ground still ran open past it. The outline and the floor now follow each piece's mitred slab,
+    a floor cell takes the way whose paving it lies in (the main line over a ramp), and only an end nothing goes on
+    from runs open.
+  - A wall moved in off a street beside the cutting moved in even when no move cleared it (a street across the
+    cutting), standing in the lanes; it moves in now only where that clears it. A service road the map runs 230 m along
+    the southbound Connector's shoulder at North Avenue is not built (`map-edits.json`): the wall stepped round it.
+  - The floor's grades met at kinks, up to 14 % at the ramps' feet (the wheels bottomed 10 to 19 times). Each chain
+    (the main line through its splits, a ramp from its gore to its street) is rounded by a 20 m vertical curve
+    (`CUT.curve`), held where a street meets it, at its gore, beside another ramp's paving and at a mouth at street
+    level, never steeper than its grade (a ramp stays up past its curve, as a real one does).
+  - Freeway paving past its way's end lifted a street deck over a lowered piece that does not go there (Leonard Tate
+    Street, `RoadNetwork` deck lift).
+  - Lake Shore Drive's barrier where the exit lane opens stands 0.2 to 0.3 m outside the deck's drawn quad, and that
+    strip read the ground 8 m below (265 m/s2 on `lsd-sb-off-randolph`). A deck is read beside its quad out to its
+    barrier (`DECK_EDGE`, 0.5 m) where no other deck is drawn at about its height.
 - Chicago's LaSalle Street Station reads as one (rule 2.1d, `RailDecks.js`). Three things the steel decks left:
   - The concourse past the buffer stops was a roof 2.5 m over the street, in front of the platforms' roofs 6.3 m
     higher. A roof just past a terminus's buffer stops (6 m) is now its head house, as the real concourse is at track

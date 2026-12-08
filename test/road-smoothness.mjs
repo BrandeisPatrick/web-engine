@@ -1,9 +1,9 @@
 // Flat roads (docs/WORLD_STANDARD.md rule 1.12) on the four baked cities, built headless as their games build them:
 // along both wheel tracks of every lane of every drivable road, ground and deck, every 0.5 m (tools/road-smoothness.mjs),
 // no step a wheel meets over LIMIT.step and no change of grade over a car length over LIMIT.grade. The places found and
-// not fixed yet are listed in KNOWN with the reason and printed, not judged; so is every place in Atlanta's cutting (its
-// floor and its roads out of step). Where a wheel reads another height than the road drawn under it is printed (counts),
-// not judged. One map with --city=<name> [--map=<city.json>] (npm run map:check).
+// not fixed yet are listed in KNOWN with the reason and printed, not judged; in Atlanta's cutting a place is judged
+// against CUT_LIMIT instead (two ramps' pavings side by side at different heights, a ramp leaving the main line at its
+// gore: printed). Where a wheel reads another height than the road drawn under it is printed (counts), not judged. One map with --city=<name> [--map=<city.json>] (npm run map:check).
 // Run: node --import ./test/helpers/dom-shim.mjs test/road-smoothness.mjs
 import { checkMapSmoothness, places, SMOOTH } from '../tools/road-smoothness.mjs';
 import { mapCities } from './helpers/cities.mjs';
@@ -18,6 +18,8 @@ const CITIES = { // each with its game's road options: the decks' heights and th
 };
 /** Largest step a wheel meets (m) and change of grade over SMOOTH.car m (standard 1.12). */
 const LIMIT = { step: 0.01, grade: 0.05 };
+/** Atlanta's cutting until its ramps' overlaps and gores are rounded (was not judged: 216 cm steps, 138 % changes of grade). */
+const CUT_LIMIT = { step: 0.07, grade: 0.1 };
 /**
  * Places found and not fixed yet: { city: { step|grade: [[x, z, reason]] } } in the bake frame (a place within 6 m is
  * matched). Two decks drawn over each other at different heights where a ramp leaves, or where two pieces meet on a bend
@@ -64,11 +66,11 @@ for (const { city, file } of mapCities(Object.keys(CITIES))) {
   for (const kind of ['step', 'grade']) {
     const over = places(r.bumps[kind]).filter((p) => Math.abs(p.v) > LIMIT[kind]);
     const known = (p) => (KNOWN[city] || {})[kind]?.find(([x, z]) => Math.hypot(p.x - x, p.z - z) < 6);
-    const cut = over.filter((p) => !known(p) && inCut(p)), kept = over.filter(known), bad = over.filter((p) => !known(p) && !inCut(p));
+    const loose = (p) => inCut(p) && Math.abs(p.v) <= CUT_LIMIT[kind], cut = over.filter((p) => !known(p) && loose(p)), kept = over.filter(known), bad = over.filter((p) => !known(p) && !loose(p));
     const unit = (p) => (kind === 'step' ? `${(p.v * 100).toFixed(1)} cm` : `${(p.v * 100).toFixed(1)} %`);
     for (const p of kept) log(`  known: ${unit(p)} ${p.name} at bake (${p.x}, ${p.z}): ${known(p)[2]}`);
     for (const [x, z, why] of (KNOWN[city] || {})[kind] || []) if (!kept.some((p) => Math.hypot(p.x - x, p.z - z) < 6)) log(`  no longer found (take it out of KNOWN): ${kind} at (${x}, ${z}): ${why}`);
-    if (cut.length) log(`  in the cutting, not judged yet: ${cut.length} places, worst ${cut.slice(0, 4).map((p) => `${unit(p)} at (${p.x}, ${p.z})`).join('; ')}`);
+    if (cut.length) log(`  in the cutting, under ${unit({ v: CUT_LIMIT[kind] })}: ${cut.length} places, worst ${cut.slice(0, 4).map((p) => `${unit(p)} at (${p.x}, ${p.z})`).join('; ')}`);
     failures += bad.length ? 1 : 0;
     const what = kind === 'step' ? `no step over ${LIMIT.step * 100} cm` : `no change of grade over ${LIMIT.grade * 100} % in ${SMOOTH.car} m`;
     log(`${bad.length ? 'FAIL' : 'PASS'}  ${city}: ${what} (${bad.length} places${bad.length ? ': ' + bad.slice(0, 8).map((p) => `${unit(p)} ${p.bridge ? 'deck' : 'ground'} ${p.name} at (${p.x}, ${p.z})`).join('; ') : ''})`);
