@@ -201,6 +201,10 @@ changed in each.
 - [docs/BUILD_STORY.md](docs/BUILD_STORY.md): how the four-cities round was built by a team of AI agents.
 - [docs/stories/](docs/stories/README.md): short stories of single episodes from that round.
 - [tools/README.md](tools/README.md): the map, terrain and texture bakers.
+- [docs/CHECKS.md](docs/CHECKS.md): every check that answers "is this wrong, and where?" without a person driving the
+  game, with its command; and how agents share one machine.
+- [docs/MAP_GUIDE.md](docs/MAP_GUIDE.md): how to extend a city's map or add a city, step by step, with the gate after
+  each step (`npm run map:check -- <city>`).
 
 ## Development
 
@@ -220,6 +224,7 @@ changed in each.
 | `npm run types` | Emits TypeScript declarations into `types/`; `npm run types:check` compiles a strict TypeScript consumer against them |
 | `npm run smoke` | Drives the demos in Chrome with Playwright and checks stability and the look limits |
 | `npm run bench` | Measures frame times per pose ([design notes, "Measurement protocol"](docs/DESIGN-NOTES.md#measurement-protocol)) |
+| `npm run map:check -- <city>` | Every map gate that needs no browser, for one city or any `city.json` ([docs/MAP_GUIDE.md](docs/MAP_GUIDE.md)) |
 | `npm run perf` | Computes the performance score and compares it with the committed baseline; `bench/LOOP.md` is the runbook for an unattended optimisation loop |
 | `npm run deploy` | Builds and publishes the live site. It is deployed separately and may trail `main` |
 | `npm run pack:check` | Lists the package tarball |

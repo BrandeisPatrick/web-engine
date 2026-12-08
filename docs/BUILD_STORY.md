@@ -377,6 +377,10 @@ same agent then made it about four times cheaper with the same drawn road, merge
 geometric: nobody had watched the places in motion when it merged. [The flashing road](stories/01-flashing-road.md)
 tells it in full, with the pictures.
 
+The checks written along the way (the comparison with the real roads, the overlap count, the scripted drives, the
+pictures at fixed poses, the back-to-back bench) are kept as tools in `tools/checks/` and listed, with every other
+check, in [CHECKS.md](CHECKS.md); the order to extend a map in is [MAP_GUIDE.md](MAP_GUIDE.md).
+
 ## What went wrong
 
 - **The orchestrator deadlocked its own team.** The first GPU lock picked the next job at random, and one job waited

@@ -3,9 +3,11 @@
 // draws something of its own there (tools/road-overlaps.mjs: they fight for the pixels and the spot flashes), larger
 // than LIMIT m2. The places a city keeps on purpose are listed in KEPT with the reason and printed, not judged; so is the
 // plain asphalt that ribbons share in a junction box (the same colour both ways: the fight cannot be seen).
-// Also the short-split rule (MapData.mergeShortSplits) on a small map. Run: node --import ./test/helpers/dom-shim.mjs test/road-overlaps.mjs
+// One map with --city=<name> [--map=<city.json>] (npm run map:check). Also the short-split rule (MapData.mergeShortSplits)
+// on a small map. Run: node --import ./test/helpers/dom-shim.mjs test/road-overlaps.mjs
 import { checkMapOverlaps, formatOverlaps } from '../tools/road-overlaps.mjs';
 import { mergeShortSplits } from '../src/world/MapData.js';
+import { mapCities } from './helpers/cities.mjs';
 import { prepareAtlanta, ATL_ROADS } from '../samples/atlanta-drive/dress.js';
 
 const CITIES = {
@@ -34,8 +36,8 @@ const check = (name, ok, detail = '') => { if (!ok) failures++; console.log(`${o
 for (const k of ['info', 'log', 'warn']) if (k !== 'log') console[k] = () => {};
 const log = console.log;
 console.log = () => {};
-for (const [city, o] of Object.entries(CITIES)) {
-  const r = await checkMapOverlaps(new URL(`../samples/public/${city}/map/city.json`, import.meta.url).pathname, o);
+for (const { city, file } of mapCities(Object.keys(CITIES))) {
+  const r = await checkMapOverlaps(file, CITIES[city] || {});
   const kept = KEPT[city] || [], keptBy = (p) => kept.find(([x, z]) => Math.hypot(p.x - x, p.z - z) < 3);
   const big = r.visible.filter((p) => p.area > LIMIT);
   const bad = big.filter((p) => !keptBy(p));

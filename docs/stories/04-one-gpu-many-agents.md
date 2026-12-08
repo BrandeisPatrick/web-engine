@@ -57,12 +57,25 @@ that measures time stays in the first queue. The two lanes give way to each othe
 while a measurement holds the machine, and a measurement waits for the jobs already running there to end. This time
 the orchestrator tested the new script live with dummy jobs before telling the agents, the lesson of the deadlock
 above. Twenty minutes after the notice the second lane was carrying two jobs with eight waiting, and thirteen still
-waited in the first queue; whether two lanes are enough for thirteen agents was not known when this was written.
+waited in the first queue.
+
+**A lane that stood still.** An hour later 18 pictures were waiting, the oldest for an hour, on a machine that was
+mostly idle. The cause was the rule that keeps a measurement honest: a measurement holds the machine quiet for its
+whole wait and run, and the second lane starts nothing meanwhile. A dozen agents had each queued a before-and-after
+timing for their branch, so the first queue was one measurement after another, and each of them first waited for the
+Blender runs of two new modelling agents to end. The way out came from the owner, for another reason: he asked for far
+more detail and made 30 frames a second the only standard, which took the frame budget from 12 ms to 20 ms. A few
+tenths of a millisecond no longer decided whether a branch merged, so the orchestrator told the agents to drop their
+timing jobs: the merger measures everything together when it records an attempt, and goes back to a branch whose part
+proves costly. Five minutes later the first queue was empty (it had held 13 jobs) and the second lane, raised to three
+jobs at a time, was running again.
 
 ## What came out
 
 - A record taken beside another GPU or Blender job is thrown away. Lighter agent work goes on during a record, and
   such a row says so in its note ("Recorded while other agents were working on the same machine").
+- Timing jobs are rare now: a branch is timed only when speed is what it changes. The rule is in
+  [docs/CHECKS.md](../CHECKS.md), "Working as a team on one machine".
 - Around midnight the orchestrator told the owner that about five agents was the ceiling for this machine. Later seven
   to nine ran at once, and thirteen on the afternoon of 7 December, and the queue, not the agents, set the pace.
 
