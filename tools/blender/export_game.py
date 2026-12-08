@@ -20,8 +20,8 @@ out of round and tears the small parts):
             and lamp shapes stay where they are; at far the paint and a livery panel in it are one sheet, so no gap
             opens in the middle of a side), a point the collapse threw off the surface goes back onto it (onto),
             and every corner then takes the normal the hero's skin has a little
-            way into its own triangle (take_normals; at far the mean over BROAD round it): the panels shade as one
-            surface. Rivets go
+            way into its own triangle (take_normals; on mid's paint and at far the mean over BROAD round it): the
+            panels shade as one surface. Rivets go
   mid       the shut lines between painted panels come back as dark ribbons just over the skin, `<car>_shut_lines`
             (the hero's own lines); a red lamp cover becomes the tail lamp itself (`Brakelight`; `Signallight` or
             `Reverselight` where such a part lies behind it); clear covers are left out (the engine leaves them out
@@ -78,7 +78,8 @@ SMOOTH, OFF = 0.94, 0.57                 # take_normals: corners within 20 degre
                                          # a normal more than 55 degrees off its own triangle is not taken;
 FLAT = (0.05, 0.25)                      # a triangle of this area (m2) and more takes its own normal (in part, in full)
 STRAY = 0.02                             # a collapsed point may stand this far off the surface it came from (m)
-BROAD = 0.2                              # take_normals at far: the reach of a corner's mean normal (m)
+BROAD = (0.08, 0.2)                      # take_normals: the reach of a corner's mean normal (m), on the mid level's
+                                         # painted sheets and on every far sheet
 
 
 def meshes():
@@ -125,10 +126,10 @@ def take_normals(ob, ref, broad=0.0):
     """Every corner of ob takes the normal that ref's surface has a little way into the corner's own face: the
     collapsed panels shade as the hero's do, and a crease stays a crease (taken at the corner itself, the normal
     would be that of whichever side happens to be nearest, and run across a large triangle as a dark wedge).
-    broad (m, the far level): a corner takes instead the mean normal of ref's faces within that distance that face
-    its triangle's way (within 45 degrees): a few hundred triangles cannot follow a panel's pressings, a shut line or
-    a plate recess, and the corner that lands on one would fold the panel's shading (an X across a van's side, a
-    crease up its rear doors); the panel round it shades as one, a large triangle included (no FLAT rule)."""
+    broad (m; BROAD): a corner takes instead the mean normal of ref's faces within that distance that face its
+    triangle's way (within 45 degrees): a collapsed sheet cannot follow a panel's pressings, a shut line or a plate
+    recess, and the corner that lands on one would fold the panel's shading (an X across a van's side, a crease up its
+    rear doors); the panel round it shades as one, a large triangle included (no FLAT rule)."""
     rme, me = ref.data, ob.data
     co = [v.co for v in rme.vertices]
     groove = rme.attributes.get(GROOVE)
@@ -466,8 +467,9 @@ def level_shells(skins, budget, pin):
             break
         for name, refs, pieces in parts:
             for p, ref in zip(pieces, refs):
+                painted = p.data.polygons and p.data.materials[p.data.polygons[0].material_index].name.startswith(PAINTED)
                 simplify(p, max(0.97 * budget / total, min(1.0, 8 / max(1, tris(p)))), ref, pin and pin_edges(p), True,
-                         0 if pin else BROAD)
+                         BROAD[1] if not pin else BROAD[0] if painted else 0)
     if os.environ.get('EXPORT_PARTS'):
         print('pieces', [(p.name, tris(p)) for _, _, pieces in parts for p in pieces])
     for name, refs, pieces in parts:

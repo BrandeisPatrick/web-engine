@@ -184,7 +184,7 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/vehicles/CREDITS.md"
    },
-   "bytes": 430184,
+   "bytes": 430796,
    "facts": {
     "type": "coupe",
     "levels": "hero.glb: 45270 triangles; mid.glb: 13846 triangles; far.glb: 1443 triangles",
@@ -234,7 +234,7 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/vehicles/CREDITS.md"
    },
-   "bytes": 438316,
+   "bytes": 438536,
    "facts": {
     "type": "crossover",
     "levels": "hero.glb: 43822 triangles; mid.glb: 13818 triangles; far.glb: 1442 triangles",
@@ -287,7 +287,7 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/vehicles/CREDITS.md"
    },
-   "bytes": 763128,
+   "bytes": 764088,
    "facts": {
     "type": "van-cargo-high",
     "levels": "hero.glb: 41263 triangles; mid.glb: 13260 triangles; far.glb: 1460 triangles",
@@ -340,7 +340,7 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/vehicles/CREDITS.md"
    },
-   "bytes": 745332,
+   "bytes": 745932,
    "facts": {
     "type": "van-cargo-low",
     "levels": "hero.glb: 38363 triangles; mid.glb: 13450 triangles; far.glb: 1449 triangles",
@@ -390,7 +390,7 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/vehicles/CREDITS.md"
    },
-   "bytes": 471628,
+   "bytes": 472080,
    "facts": {
     "type": "pickup-crew",
     "levels": "hero.glb: 48158 triangles; mid.glb: 13792 triangles; far.glb: 1448 triangles",
@@ -443,7 +443,7 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/vehicles/CREDITS.md"
    },
-   "bytes": 431372,
+   "bytes": 431176,
    "facts": {
     "type": "saloon",
     "levels": "hero.glb: 46066 triangles; mid.glb: 13743 triangles; far.glb: 1445 triangles",
@@ -496,7 +496,7 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/vehicles/CREDITS.md"
    },
-   "bytes": 762448,
+   "bytes": 761240,
    "facts": {
     "type": "van-shuttle",
     "levels": "hero.glb: 44556 triangles; mid.glb: 13377 triangles; far.glb: 1450 triangles",
@@ -548,10 +548,10 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/vehicles/CREDITS.md"
    },
-   "bytes": 542044,
+   "bytes": 540736,
    "facts": {
     "type": "step-van",
-    "levels": "hero.glb: 28302 triangles; mid.glb: 12653 triangles; far.glb: 1453 triangles",
+    "levels": "hero.glb: 28302 triangles; mid.glb: 12647 triangles; far.glb: 1453 triangles",
     "triangles": 37381
    },
    "tags": [

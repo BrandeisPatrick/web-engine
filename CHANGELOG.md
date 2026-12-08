@@ -38,9 +38,10 @@
     and indicator a bright spot where the hero has it, glass and lenses are backed, the mirrors, the grille and the
     bumpers are one solid each, the plates one quad each, and the paint with a van's livery panel is one sheet (no
     gap between them in the middle of a side). A point the collapse throws off the surface is put back on it (the
-    corner of the shuttle's rear bumper stood 14 cm out at mid and covered its reflectors). At far a corner takes the
-    mean of the hero's normals within 20 cm (`BROAD`): a corner that landed on a pressing, a closed shut line or a
-    plate recess folded the panel's shading, an X across the vans' sides and a crease up their rear doors.
+    corner of the shuttle's rear bumper stood 14 cm out at mid and covered its reflectors). A corner takes the mean of
+    the hero's normals round it (`BROAD`: within 8 cm on the mid level's paint, 20 cm at far): a corner that landed on
+    a pressing, a closed shut line or a plate recess folded the panel's shading, an X across the vans' sides and a
+    crease up their rear doors.
   - The mid level's limit rises from 10,000 to 16,000 triangles (`test/vehicle-model.mjs`); hero stays under 60,000,
     far under 1,500. Large flat triangles take their own normal, so an edge's rounding does not shade across a door.
   - **Hero**: tyres, sidewalls and brake discs carry UVs laid out as the engine's own wheel and take the vehicle
@@ -53,7 +54,7 @@
     level as the engine does, from the views a driver has of another car, and both levels of a switch at its distance.
   - `test/browser/traffic-shots.mjs` takes in-game pictures with the traffic near from saved camera poses, and can
     serve the model files of another commit, so a change to the cars is judged on the same shots.
-  - Download: the eight cars' 24 files were 4,103,520 bytes and are 4,584,452 (+480,932, 12 %); mid is about 15,400
+  - Download: the eight cars' 24 files were 4,103,520 bytes and are 4,584,584 (+481,064, 12 %); mid is about 15,400
     triangles a car (was 9,650), hero and far as before.
   - Still weak: at the far level (drawn from 50 m) a sheet's edge is collapsed with the sheet, so a thin gap can open
     beside a lamp or a window's corner; thinning the outlines alike on both sides and pinning them was tried and
