@@ -225,7 +225,7 @@ class WalkBuf extends SolidBuf {
  * the road that goes on before its first / after its last vertex (a deck piece joined to the next: its end mitred to
  * the joint; w its half width); without, an end is square to its own segment.
  */
-export function prep(pts, a0 = null, a1 = null, w = 0) {
+export function prep(pts, a0 = null, a1 = null, w = 0, M = null) {
   const n = pts.length;
   const d = [], s = [0];
   for (let i = 0; i < n - 1; i++) {
@@ -245,10 +245,18 @@ export function prep(pts, a0 = null, a1 = null, w = 0) {
     const k = 1 / Math.max(0.5, mx * nb[0] + mz * nb[1]);
     m.push([mx * k, mz * k]);
   }
-  // past a mitred end the cross-sections turn back to the road's own over twice the mitre's reach at the edge (a short
-  // segment after a sharp joint is not crossed by the joint's own mitre)
-  for (const [j, a, dj, sg] of [[0, a0, d[0], 1], [n - 1, a1, d[n - 2], -1]]) {
-    const F = a ? 2 * w * Math.abs(m[j][0] * dj[0] + m[j][1] * dj[1]) : 0;
+  // M: a cross-section's own line at a vertex (a branch over the deck it leaves takes that deck's: their cross-sections
+  // are one there)
+  if (M) for (let i = 0; i < n; i++) if (M[i]) {
+    const b = d[Math.min(n - 2, i)], c = M[i][0] * -b[1] + M[i][1] * b[0], k = Math.sign(c) / Math.max(0.5, Math.abs(c));
+    m[i] = [M[i][0] * k, M[i][1] * k];
+  }
+  // past a mitred end (and the lines M gives from it) the cross-sections turn back to the road's own over twice the
+  // mitre's reach at the edge (a short segment after a sharp joint is not crossed by the joint's own mitre)
+  for (const [j0, a, sg] of [[0, a0, 1], [n - 1, a1, -1]]) {
+    let j = j0;
+    while (M && M[j + sg] && j + sg > 0 && j + sg < n - 1) j += sg;
+    const dj = d[sg > 0 ? j : j - 1], F = a ? 2 * w * Math.abs(m[j][0] * dj[0] + m[j][1] * dj[1]) : 0;
     for (let i = j + sg; i > 0 && i < n - 1 && Math.abs(s[i] - s[j]) < F; i += sg) {
       const u = Math.abs(s[i] - s[j]) / F;
       m[i] = [m[j][0] * (1 - u) + m[i][0] * u, m[j][1] * (1 - u) + m[i][1] * u];
@@ -1942,7 +1950,7 @@ export class RoadNetwork {
     // is rounded as one (easeChains)
     const ends = new Map();
     for (const R of B) {
-      R.join = [null, null];
+      R.join = [null, null]; R.lean = [null, null]; R.fmit = [];
       R.end = [0, 1].map((e) => {
         const k = e ? R.dn.length - 1 : 0, p = R.dpts[k], q = R.dpts[e ? k - 1 : 1], l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
         const E = { R, e, p, dx: (q[0] - p[0]) / l, dz: (q[1] - p[1]) / l }; // (dx, dz: from the node into the piece)
@@ -1956,7 +1964,17 @@ export class RoadNetwork {
         const v = a.dx * b.dx + a.dz * b.dz + (a.R.st.link ? 1 : 0) + (b.R.st.link ? 1 : 0); // (a ramp is the branch where the road goes on)
         if (a.R !== b.R && Math.hypot(a.p[0] - b.p[0], a.p[1] - b.p[1]) < 0.05 && (touch.get(i) === 2 || a.dx * b.dx + a.dz * b.dz < -0.8) && !(best && best.v <= v)) best = { a, b, v };
       }
-      if (best) { best.a.R.join[best.a.e] = best.b; best.b.R.join[best.b.e] = best.a; }
+      if (!best) continue;
+      best.a.R.join[best.a.e] = best.b; best.b.R.join[best.b.e] = best.a;
+      // a branch leaving along the trunk starts on the trunk's mitre: the direction it would come from were the trunk
+      // its mirror (prep's a0 / a1), so the three ends share one edge line at their one height
+      let ux = best.a.dx - best.b.dx, uz = best.a.dz - best.b.dz;
+      const ul = Math.hypot(ux, uz); ux /= ul; uz /= ul;
+      for (const E of L) {
+        if (E === best.a || E === best.b || Math.hypot(E.p[0] - best.a.p[0], E.p[1] - best.a.p[1]) >= 0.05) continue;
+        const tx = E.e ? -E.dx : E.dx, tz = E.e ? -E.dz : E.dz, c = ux * tx + uz * tz; // (t: the branch's way at the node)
+        if (Math.abs(c) > 0.7) E.R.lean[E.e] = [2 * c * ux - tx, 2 * c * uz - tz];
+      }
     }
     const ease =this.rules ? this.easeChains(chains, nodes, h, fixed, need.map((v, i) => (v > -Infinity ? v : clear[i] - 0.2)), B) : new Map();
     for (const R of B) {
@@ -1975,7 +1993,8 @@ export class RoadNetwork {
         Object.assign(R, { dpts: P, dflags: F, ds: S, dzone: Z, hs: H, hg: G });
       }
       const [J0, J1] = R.join, w = R.st.hw + (R.prof ? Math.max(...[profileAt(R, 0, 1), profileAt(R, R.ds[R.ds.length - 1], -1)].map(([f, eL, eR]) => Math.max(0, eL, eR) + Math.abs(f))) : 0);
-      const pp = R.dpp = prep(R.dpts, J0 && [-J0.dx, -J0.dz], J1 && [J1.dx, J1.dz], w);
+      const M = R.fmit.length ? R.ds.map((v) => { const f = R.fmit.find(([fs]) => Math.abs(fs - v) < 1e-3); return f ? f[1] : null; }) : null;
+      const pp = R.dpp = prep(R.dpts, J0 ? [-J0.dx, -J0.dz] : R.lean[0], J1 ? [J1.dx, J1.dz] : R.lean[1], w, M);
       R.dints = [];
       R.dflags.forEach((f, i) => { if (f) { const it = R.ints.find((q) => q.i !== undefined && R.pts[q.i] === R.dpts[i]); if (it) R.dints.push({ s: pp.s[i], r: it.r }); } });
       const E = segEdges(R, pp);
@@ -2012,10 +2031,10 @@ export class RoadNetwork {
     // seg: the piece between two nodes and their places in it (the length between them along the deck drawn: a merge's
     // lane frame puts a node's own point metres off it)
     for (const R of B) R.dn.forEach((i, k) => { if (R.st.link) links.add(i); if (k) seg.set(`${R.dn[k - 1]},${i}`, [R, k - 1, k]).set(`${i},${R.dn[k - 1]}`, [R, k, k - 1]); });
-    const along = (j, i, t) => { // the deck drawn a share t of the way from node j to node i: [x, z, its paved half width, the length from j to i, its direction]
+    const along = (j, i, t) => { // the deck drawn a share t of the way from node j to node i: [x, z, its paved half width, the length from j to i, the piece, the place on it]
       const [R, a, b] = seg.get(`${j},${i}`), p = R.dpts[a], q = R.dpts[b], [f, eL, eR] = R.prof ? profileAt(R, R.ds[a] + (R.ds[b] - R.ds[a]) * t) : [0, 0, 0];
       const dx = q[0] - p[0], dz = q[1] - p[1], l = Math.hypot(dx, dz) || 1;
-      return [p[0] + dx * t, p[1] + dz * t, R.st.hw + Math.max(0, eL, eR) + Math.abs(f), Math.abs(R.ds[b] - R.ds[a]), dx / l, dz / l];
+      return [p[0] + dx * t, p[1] + dz * t, R.st.hw + Math.max(0, eL, eR) + Math.abs(f), Math.abs(R.ds[b] - R.ds[a]), R, R.ds[a] + (R.ds[b] - R.ds[a]) * t];
     };
     // a fork's trunk (solveBridges, R.join) is one chain
     const D = chains.map((d) => d.slice()), endOf = (d, e) => {
@@ -2064,23 +2083,20 @@ export class RoadNetwork {
       const g0 = steep(s, P), cap = Math.max(g0, Math.min(g0 > BRIDGE.maxGrade + 0.002 ? BRIDGE.hardGrade : BRIDGE.maxGrade, d.some((i) => links.has(i)) ? CUT.rampGrade : 1));
       // a branch from a deck already rounded (an end on it) follows that deck's surface as far as their pavings overlap,
       // up to a held node: one surface where they share the road, the branch's own grade from where they part (pin 2: a
-      // node there moves). Each cross-section of the branch takes the deck's height at the middle of its part over that
-      // deck's paving: a flat cross-section at an angle to a deck on a grade cannot match it all across, and so it is
-      // as far above the deck where the deck's edge ends under it as below it where its own edge ends over the deck
+      // node there moves). There its cross-sections are the deck's (R.fmit: prep draws them square to the deck), each at
+      // the deck's height at its station: one height across both pavings
       for (const e of [0, 1]) {
         const by = done.get(e ? d[n - 1] : d[0]), feet = node.filter((q, k) => nodes[d[k]].grounded).map((q) => s[q]);
         if (!by) continue;
-        for (let q = node[e ? n - 1 : 0] + (e ? -1 : 1); O[q] && pin[q] !== 1 && feet.every((f) => Math.abs(f - s[q]) > len); q += e ? -1 : 1) {
-          const [x, z, w, , ox, oz] = O[q];
-          let y = NaN;
-          laid.forEachNear(x, z, w, (g, _t, lat) => {
-            const gx = g.bx - g.ax, gz = g.bz - g.az, gl = Math.hypot(gx, gz), c = (ox * gx + oz * gz) / gl; // (the cross-section's offset u moves lat by u c)
-            const a = (-g.hw - lat) / c, b = (g.hw - lat) / c, [lo, hi] = Math.abs(c) < 1e-3 ? (Math.abs(lat) <= g.hw ? [0, 0] : [1, 0]) : [Math.max(-w, Math.min(a, b)), Math.min(w, Math.max(a, b))];
-            const px = x - oz * (lo + hi) / 2, pz = z + ox * (lo + hi) / 2, v = g.ha + (g.hb - g.ha) * clamp(((px - g.ax) * gx + (pz - g.az) * gz) / (gl * gl), 0, 1);
-            if (g.c === by && lo <= hi && Math.abs(v - P[q]) < 2 && !(Math.abs(y - P[q]) <= Math.abs(v - P[q]))) y = v;
+        for (let q = node[e ? n - 1 : 0] + (e ? -1 : 1); O[q] && pin[q] !== 1 && feet.every((f) => Math.abs(f - s[q]) > 2 * len); q += e ? -1 : 1) {
+          const [x, z, w, , R, at] = O[q];
+          let y = NaN, N = null;
+          laid.forEachNear(x, z, w, (g, t) => { // (its paving within w of the deck's, t: the station square to it)
+            const v = g.ha + (g.hb - g.ha) * t;
+            if (g.c === by && Math.abs(v - P[q]) < 2 && !(Math.abs(y - P[q]) <= Math.abs(v - P[q]))) { y = v; N = [g.az - g.bz, g.bx - g.ax].map((c) => c / Math.hypot(g.bx - g.ax, g.bz - g.az)); }
           });
           if (y !== y) break;
-          P[q] = y; pin[q] = 2; lb[q] = Math.min(lb[q], y);
+          P[q] = y; pin[q] = 2; lb[q] = Math.min(lb[q], y); R.fmit.push([at, N]);
         }
       }
       // too steep (over 5 m) or more than 0.3 m higher: part of the way, the whole chain's curve blended with its solved
