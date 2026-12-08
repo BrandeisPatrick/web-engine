@@ -1,6 +1,19 @@
 # Changelog
 
 ## Unreleased
+- A car park's hedge, low wall or fence along a street edge stands just outside the lot's outline (its lot side 0.1 m
+  out; behind the kerb where the outline runs into the street, standard 1.11) and keeps out of every bay that counts
+  (`StreetKit.js`: a module run's faces stay out of the bays, which also covers two car parks mapped over each other).
+  It stood 0.35 m inside the outline while the bays are laid out up to it: in Atlanta 74 of 1,759 edge modules reached
+  more than 0.1 m into a bay (up to 1.34 m, a low wall of one car park in the bays of the one mapped over it), in
+  Chicago with the kit on 3 of 1,118; now none (1,611 and 1,091 modules: lot entrances, crossings and furniture on the
+  sidewalk behind the outline leave more gaps). `test/street-kit.mjs` checks it in all four cities (Chicago and Miami
+  with the kit on). docs/WORLD_STANDARD.md rule 7.8.
+- The street kit's levels are drawn as built: `StreetKit.js` no longer scales a mid or far level's colours per material
+  to the near level's mean, now that the kit's build matches the levels' seen colours (`levels.py`). With the scaling
+  the mid level read 0.997 to 1.019 of the near level's brightness (a signal head and an A-frame, two each in Atlanta
+  and night New York, the same view with the level forced), without it 0.991 to 1.002; the far signal head keeps its
+  ochre backplate either way (darker and greyer with the scaling).
 - Street furniture stays off the carriageway (docs/WORLD_STANDARD.md section 1 rule 11): no collider of a pole, bin,
   shelter, hedge or wall reaches 0.2 m into a street. Placement looked at the 1 m raster at a piece's middle, so near
   a junction, a bend or a car park drawn into the street pieces stood in the lane: Atlanta had 23 boxes 0.25 m or more
