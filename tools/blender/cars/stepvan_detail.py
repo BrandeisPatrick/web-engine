@@ -267,7 +267,7 @@ def build_rear(skin):
     unit = [bucket(skin, REAR, _tail_housing(), 0.03, 'tl_housing', wall='Trim Black', taper=0.96)]
     dome = [(r, -0.028), (r, -0.006), (r * 0.90, 0.005), (r * 0.58, 0.013), (0.0005, 0.016)]
     unit += [lathe(f'tl_{i}', dome, 16, (x, yb, z), (0, -1, 0), mat)
-             for i, (z, mat) in enumerate(zip(zs, ('Brakelight', 'Brakelight', 'Signallight', 'Chrome')))]
+             for i, (z, mat) in enumerate(zip(zs, ('Brakelight', 'Brakelight', 'Signallight', 'Reverselight')))]
     unit.append(kit.box('reflector', (x - 0.05, yb - 0.006, 0.70), (x + 0.05, yb + 0.002, 0.74), M['Reflector']))
     parts.append(both_sides(unit, S.NAME + '_taillamps'))
     # ---- a grab handle on the kerb-side post; the step bumper and the plate on it
@@ -490,7 +490,10 @@ def _truck_rim(key, dished):
 def _wheel(key, centre, dished):
     """The kit's wheel with the truck rim in place of its alloy; a dished one without the brake (a drum behind the
     disc in life: the kit's disc and caliper would stand in the dish)."""
-    root = wheel.build_wheel(key, centre, spec=WHEEL_19, caliper_at=165)
+    face, hub = RIM[dished]
+    spec = dict(WHEEL_19, steel=face + hub[1:], steel_hub=(len(face) - 1, 'Rim Dark' if dished else 'Chrome'),
+                holes=dict(n=5, band=1, at=13.5, half=7.0, inset=0.2), no_brake=dished)      # for the game's levels
+    root = wheel.build_wheel(key, centre, spec=spec, caliper_at=165)
     for o in [o for o in root.children if o.name.endswith(('_Rim', '_Disc', '_BrakePad') if dished else '_Rim')]:
         bpy.data.meshes.remove(o.data)
     rim = _truck_rim(key, dished)

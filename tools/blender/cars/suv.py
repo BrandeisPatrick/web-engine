@@ -52,6 +52,7 @@ MAT_SPEC = {
     'Headlight': dict(color=(0.80, 0.83, 0.87), rough=0.08, emit=0.6),
     'Headlight Lens': dict(color=(0.10, 0.13, 0.18), rough=0.03, coat=1.0, emit=0.12, emit_color=(0.8, 0.9, 1.0)),
     'Brakelight': dict(color=(0.60, 0.02, 0.02), rough=0.15, emit=0.5, emit_color=(1.0, 0.04, 0.02)),
+    'Brakelight High': dict(color=(0.60, 0.02, 0.02), rough=0.15, emit=0.5, emit_color=(1.0, 0.04, 0.02)),   # the high stop lamp
     'Signallight': dict(color=(0.90, 0.45, 0.05), rough=0.15),
     'License': dict(color=(0.85, 0.85, 0.82), rough=0.4),
     'Trim Black': dict(color=(0.022, 0.022, 0.024), rough=0.62),
@@ -59,11 +60,12 @@ MAT_SPEC = {
     'Chrome': dict(color=(0.82, 0.83, 0.85), metal=1.0, rough=0.12),
     'Lens': dict(color=(0.03, 0.035, 0.04), rough=0.02, alpha=0.12),          # clear cover: no diffuse of its own
     'Lens Red': dict(color=(0.38, 0.006, 0.006), rough=0.03, alpha=0.62),
-    'Reflector': dict(color=(0.42, 0.02, 0.02), rough=0.10),                  # red, never lit: reflectors, high brake strip
-    'Tyre': dict(color=(0.025, 0.025, 0.025), rough=0.85),
+    'Reflector': dict(color=(0.42, 0.02, 0.02), rough=0.10),                  # red, never lit: reflectors
+    'Tyre Tread': dict(color=(0.025, 0.025, 0.025), rough=0.85),          # the tread (the engine sipes it)
+    'Tyre Wall': dict(color=(0.03, 0.03, 0.03), rough=0.8),               # sidewalls (the engine letters them)
     'Rim': dict(color=(0.62, 0.63, 0.65), metal=1.0, rough=0.28),             # also roof rails and skid plates
     'Rim Dark': dict(color=(0.07, 0.07, 0.08), metal=0.8, rough=0.4),
-    'Brake': dict(color=(0.28, 0.28, 0.29), metal=1.0, rough=0.45),
+    'Brake Disc': dict(color=(0.28, 0.28, 0.29), metal=1.0, rough=0.45),
     'Caliper': dict(color=(0.12, 0.12, 0.13), rough=0.45),
     'Interior': dict(color=(0.035, 0.035, 0.04), rough=0.8),
     'Leather': dict(color=(0.27, 0.25, 0.22), rough=0.6),                     # the seats: a light stone grey
@@ -72,6 +74,7 @@ MAT_SPEC = {
 BODY_SLOTS = ('Paint 1', 'Trim Black', 'Gloss Black', 'Chrome', 'Glass', 'Lens', 'Lens Red')
 SLOT = {n: i for i, n in enumerate(BODY_SLOTS)}
 CLAD = 'clad'                          # face attribute: 1 on the cladding
+OWN = 5                                # cut.GROOVE value of a face that keeps its own normal and is no groove
 
 
 # ---------------------------------------------------------------- wheels: the kit's alloy on a taller tyre
@@ -429,7 +432,7 @@ def raise_cladding(bm, c, clad):
         v.co += d
     for f in walls:
         f.material_index = SLOT['Trim Black']
-        f[c.layer] = 1                                   # keeps its own normal (as a groove's faces do)
+        f[c.layer] = OWN                                 # keeps its own normal (as a groove's faces do)
         for e in f.edges:
             if any(g not in walls for g in e.link_faces):
                 e.smooth = False
@@ -446,7 +449,8 @@ def cut_panels(shell, skin):
     c = cut.Cutter(bm)
     bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.calc_center_median().x < 0], context='FACES')
     for f in bm.faces:                                   # the lip round the bottom edge: cladding, flat under its fold
-        f[clad] = f[c.layer] = int(f.material_index == SLOT['Trim Black'])
+        f[clad] = int(f.material_index == SLOT['Trim Black'])
+        f[c.layer] = OWN * f[clad]
     for e in bm.edges:
         if len({f[clad] for f in e.link_faces}) == 2:
             e.smooth = False

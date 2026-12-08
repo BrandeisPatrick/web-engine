@@ -201,6 +201,45 @@
   car, one table) and `test/traffic-brakes.mjs` (ten scripted scenes); `nyc-cars` and `miami-car` no longer hold
   their own braking bands; `test/camera-feel-ref.json` re-recorded (the rigs are unchanged, the car they follow brakes
   harder). The traffic step costs the same (0.14 ms per update for 250 cars, before and after).
+- The eight model cars carry their detail down the street (`feat/car-detail`). Up close they were already detailed;
+  what read as cheap was every car past the nearest three: the mid level (the next ten, out to about 50 m) and the far
+  level were a collapse of the whole hero model, which dented and blotched the panels, tore the lamps into shards and
+  left the wheels as out-of-round black lumps. Both levels are now built for their distance
+  (`tools/blender/export_game.py`, `tools/blender/README.md`):
+  - **Wheels** are made again from the wheel's own numbers at each level (`lib/wheel.py` `build_level`): round, with
+    spokes, a brake disc and a caliper at mid (24 segments), a rim of bright and dark wedges at far (10 segments);
+    the vans' steel wheels keep their dish, hub and vent holes.
+  - **Bodies**: each material's sheet of the skin is collapsed on its own with its edges held, left and right alike,
+    and every corner takes its normal from the hero skin, so a panel shades as one smooth surface and window, lamp and
+    trim outlines stay exactly where the hero has them. At mid the shut lines come back as dark ribbons over the skin
+    (doors, bonnet, boot, fuel flap), a tail lamp is the lamp itself with its amber indicator and white reverse
+    areas, and the cabin is seat backs and headrests as boxes (`<car>_interior_mid`; hidden behind the engine's
+    opaque mid glass until that is drawn see-through). At far a lamp unit is its housing's colour with each head lamp
+    and indicator a bright spot where the hero has it, glass and lenses are backed, the mirrors, the grille and the
+    bumpers are one solid each, the plates one quad each, and the paint with a van's livery panel is one sheet (no
+    gap between them in the middle of a side). A point the collapse throws off the surface is put back on it (the
+    corner of the shuttle's rear bumper stood 14 cm out at mid and covered its reflectors). A corner takes the mean of
+    the hero's normals round it (`BROAD`: within 8 cm on the mid level's paint, 20 cm at far): a corner that landed on
+    a pressing, a closed shut line or a plate recess folded the panel's shading, an X across the vans' sides and a
+    crease up their rear doors.
+  - The mid level's limit rises from 10,000 to 16,000 triangles (`test/vehicle-model.mjs`); hero stays under 60,000,
+    far under 1,500. Large flat triangles take their own normal, so an edge's rounding does not shade across a door.
+  - **Hero**: tyres, sidewalls and brake discs carry UVs laid out as the engine's own wheel and take the vehicle
+    atlas's tread, sidewall marking and disc machining (`Tyre Tread`, `Tyre Wall`, `Brake Disc`: `TILE` in
+    `src/world/VehicleModel.js`); the high stop lamp of the crossover, the pickup and the three vans is a real brake
+    lamp (`Brakelight High`: lit with the brakes, left out of the tail-lamp box); the pickup, the vans and the step van
+    name their reverse lamps (`Reverselight`: the loader lights those when reversing; a car without keeps the inner
+    third of each tail lamp).
+  - `tools/blender/build_cars.sh` builds, exports or pictures all eight; `tools/blender/level_views.py` draws each
+    level as the engine does, from the views a driver has of another car, and both levels of a switch at its distance.
+  - `test/browser/traffic-shots.mjs` takes in-game pictures with the traffic near from saved camera poses, and can
+    serve the model files of another commit, so a change to the cars is judged on the same shots.
+  - Download: the eight cars' 24 files were 4,103,520 bytes and are 4,584,584 (+481,064, 12 %); mid is about 15,400
+    triangles a car (was 9,650), hero and far as before.
+  - Still weak: at the far level (drawn from 50 m) a sheet's edge is collapsed with the sheet, so a thin gap can open
+    beside a lamp or a window's corner; thinning the outlines alike on both sides and pinning them was tried and
+    closed every gap, but bent the vans' roofs and crumpled the saloon, and was taken back. The interior boxes of the
+    mid level wait for a see-through mid glass in the engine.
 - The street bridges over Atlanta's lowered freeway read as structure (the detailing pass on the entry below).
   Everything under a deck is in its shade: the girders, the slab between them, the fascia's back and the abutment's
   wall over the seat carry normals straight down and their own vertex colours (darker up in the bays, a little
