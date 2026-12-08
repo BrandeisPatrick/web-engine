@@ -12,6 +12,7 @@
 //   leaves (optional): an image of baked twig cards for the atlas's leaf regions (VegTextures.js makeVegAtlas)
 //   hero (optional, 'southeast' only): a hero level within HERO_FADE of the camera (VegModels.js heroOf), cross-faded
 //          with the regular level by complementary dither
+//   reach (optional, default 1): every fade distance (trees, hero level, shrubs, grass) times this (MapWorld `reach`)
 //   returns { group: THREE.Object3D|null, count, update(dt, camPos, darkness, time) }
 //
 // Species (all procedural, see VegModels.js): London plane (2 variants), ficus/Brisbane-box-like round tree,
@@ -43,10 +44,10 @@ export function bakeVegImpostors(models, atlasLevels, { cols = 12, cellPx = 170,
 }
 
 const MAX_TREES = 12000, MAX_SHRUBS = 6000, MAX_GRASS = 24000;
-const TREE_FADE = { start: 150, end: 185 };
-const SHRUB_FADE = { start: 95, end: 125 };
-const GRASS_FADE = { start: 48, end: 68 };
-const HERO_FADE = { start: 30, end: 42 };
+const TREE_F = { start: 150, end: 185 };   // fades (m) at reach 1
+const SHRUB_F = { start: 95, end: 125 };
+const GRASS_F = { start: 48, end: 68 };
+const HERO_F = { start: 30, end: 42 };
 const MARGIN = 35;          // near-set radius = fade end + margin (camera may move this far before a re-partition lands)
 const REPART_DIST = 20;     // metres of camera travel that trigger a re-partition
 const HERO_MARGIN = 10;     // with a hero level: its set reaches HERO_FADE.end + this, re-partitioned every this many metres
@@ -117,13 +118,15 @@ const ruleTest = (r, name) => (typeof r.road === 'function' ? !!r.road(name) : r
 /**
  * Plant procedural trees (see the header for the placement fields, rules and mix).
  * @param {Array<{ x: number, z: number, s?: number, hue?: number, kind?: string, ctx?: object }>} placements
- * @param {{ groundAt?: (x: number, z: number) => number, colliders?: any, seed?: number, rules?: any[], mix?: object, foliageLight?: boolean|object, species?: 'default'|'southeast', leaves?: CanvasImageSource|null, hero?: boolean }} [opts]
+ * @param {{ groundAt?: (x: number, z: number) => number, colliders?: any, seed?: number, rules?: any[], mix?: object, foliageLight?: boolean|object, species?: 'default'|'southeast', leaves?: CanvasImageSource|null, hero?: boolean, reach?: number }} [opts]
  *   groundAt(x, z): the ground height under a tree (default 0). foliageLight (default false): applyFoliageLighting
  *   (VegMaterials.js) on the leaves and impostors: true or its options
  * @returns {TreeMeshes}
  */
-export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = null, seed = 1, rules = [], mix = null, foliageLight = false, species = 'default', leaves = null, hero = false } = {}) {
+export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = null, seed = 1, rules = [], mix = null, foliageLight = false, species = 'default', leaves = null, hero = false, reach = 1 } = {}) {
   const n = Math.min(placements.length, MAX_TREES);
+  const far = (f) => ({ start: f.start * reach, end: f.end * reach });
+  const TREE_FADE = far(TREE_F), SHRUB_FADE = far(SHRUB_F), GRASS_FADE = far(GRASS_F), HERO_FADE = far(HERO_F);
   if (!n) return { group: null, count: 0, update() {} };
   const t0 = (globalThis.performance || Date).now();
   const rnd = mulberry32(seed);

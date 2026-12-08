@@ -45,7 +45,9 @@ import { TileStreamer } from './TileStreamer.js';
 import { RoadNetwork, createRoadMaterial, RBIT, SolidBuf } from './RoadNetwork.js';
 import { Props } from './Props.js';
 import { Roadside } from './Roadside.js';
-import { Walls, wallSite } from './WallKit.js';
+import { Walls, wallSite, deckCasters } from './WallKit.js';
+import { cutPiers, solidPiers } from './DeckPiers.js';
+import { buildVerge } from './Verge.js';
 import { BuildingKit } from './BuildingKit.js';
 import { Terrain, GroundSurface, drapePolygon } from './Terrain.js';
 import { tiles, wallRuns } from './Cutting.js';
@@ -141,16 +143,20 @@ export class MapWorld {
    * @param {object} [o.spawn]  MapData.findSpawn options ({ road, at })
    * @param {boolean} [o.filler=true]  low-detail context ring (filler buildings + outer lots) around the district
    * @param {Array<{x,z,r}>} [o.clearZones]  extra bake-frame circles kept free of filler lots
-   * @param {object} [o.roads]  RoadNetwork options ({ deckHolds }) and the road surface's (RoadMaterial.js: detail = false
+   * @param {object} [o.roads]  RoadNetwork options ({ deckHolds, cut, bridgeRules, bascule }) and the road surface's (RoadMaterial.js: detail = false
    *   for a phone's cheaper surface, freeway: 'concrete' for concrete motorways, wear: true for worn roads)
    * @param {object} [o.buildings]  BuildingBuilder options ({ style, baseGrid, detailGrid, lodDist, detailFloors, maxWindows,
    *        kit: loadBuildingKit's, with style.massing (or style.kit 'upper': above the ground floor only): the facade kit on the street walls near the car, world.buildingKit })
    * @param {object} [o.props]  Props options ({ seed, streets, signStyle })
    * @param {object} [o.vegetation]  Vegetation options (buildTreeMeshes: { rules, mix, species, leaves, hero })
+   * @param {number} [o.reach=1]  how far the near levels reach: street furniture, signs, decals, parked cars' near
+   *        level, trees (and their hero level), shrubs, grass and the freeway kit, every distance x this
    * @param {object} [o.roadside]  the freeway kit (Roadside.js): { kit: loadRoadsideKit's, near = true, thin = false };
    *        world.roadside after load (spots / looseTypes: the gore barrels for LooseProps)
    * @param {object} [o.walls]  the retaining-wall kit on a cutting's walls (WallKit.js; with roads.cut): { kit: loadWallKit's,
    *        near = true (false: the far levels only, phones) }; world.walls after load
+   * @param {boolean} [o.verge]  the verge (Verge.js): grass or concrete by context in place of the bare base ground, kerbed
+   *        islands behind the exits' gores; world.verge after load
    * @param {object|number|false} [o.traffic]  Traffic options ({ count, seed, busLivery, worker, mix }) or a vehicle count; false = none.
    *        mix (opt-in): { typeName: share } fleet shares (TrafficSim typeCounts, e.g. { taxi: 0.3 }); default unchanged
    *        area (opt-in): { recycleRadius, spawnRadius } m around the camera the fleet is kept in (default 700 / 620)
@@ -209,6 +215,7 @@ export class MapWorld {
     this.traffic = null;
     this.roadside = null;  // Roadside.js (o.roadside)
     this.walls = null;     // WallKit.js (o.walls)
+    this.verge = null;     // Verge.js (o.verge)
     this.buildingKit = null; // BuildingKit.js (o.buildings.kit)
     this.physics = null;
     for (const p of this.plugins) if (p.name && !(p.name in this)) this[p.name] = null;
@@ -280,7 +287,7 @@ export class MapWorld {
 
     P(0.24, 'Terrain surface');
     this._buildSurface();
-    this.net = new RoadNetwork({ roads: data.roads, rail: data.rail, buildings: data.buildings, raster: this.raster, isWater: (x, z) => !this.isLand(x, z), surface: this.surface, bounds: this.bounds, deckHolds: (o.roads && o.roads.deckHolds) || [], cut: !!(o.roads && o.roads.cut) && (o.walls && o.walls.kit ? 'kit' : true), bridgeRules: !!(o.roads && o.roads.bridgeRules) });
+    this.net = new RoadNetwork({ roads: data.roads, rail: data.rail, buildings: data.buildings, raster: this.raster, isWater: (x, z) => !this.isLand(x, z), surface: this.surface, bounds: this.bounds, deckHolds: (o.roads && o.roads.deckHolds) || [], cut: !!(o.roads && o.roads.cut) && (o.walls && o.walls.kit ? 'kit' : true), bridgeRules: !!(o.roads && o.roads.bridgeRules), bascule: !!(o.roads && o.roads.bascule) });
     this.net.prepare();                              // road profiles from the terrain
     this.surface.applyCorridors(this.net.corridors); // flatten ground under ground-level roads
     this.surface.finalize();
@@ -291,16 +298,22 @@ export class MapWorld {
 
     P(0.34, 'Road network');
     this.net.build();
+    if (this.surface.cut) { // piers under the street decks over the cutting (DeckPiers.js): drawn by the wall kit, else as plain concrete
+      this.net.cutPierPlan = cutPiers(this.net, this.surface.cut);
+      this.net.piers.push(...this.net.cutPierPlan.boxes);
+      if (this.net.cut !== 'kit') solidPiers(this.net.solid, this.net.cutPierPlan);
+      else if (this.net.cutDecks) deckCasters(this.net.solid, this.net.cutDecks); // the kit's decks cast their shadow from hidden concrete
+    }
     this._buildFlatAreas();
     this.net.trimUnder(); // one surface on each spot of road: what lies under a higher road surface is cut away
+    if (o.verge) this.verge = buildVerge(this); // the ground beside the roads, the exits' islands (Verge.js)
     for (const m of this.net.meshes(this.mat.road, this.mat.concrete, this.mat.rail)) this.group.add(m);
-    for (const b of this.net.piers) this.colliders.add(b[0], b[1], b[2], b[3], b[4], b[5], 5);
-    for (const b of this.net.walls) this.colliders.add(b[0], b[1], b[2], b[3], b[4], b[5], 5);
+    for (const b of [...this.net.piers, ...this.net.walls, ...this.net.barriers]) this.colliders.add(b[0], b[1], b[2], b[3], b[4], b[5], 5, b[6], b[7]); // (a wall piece's face normal, Cutting.lineBoxes)
     if (this.net.cut === 'kit' && this.surface.cut) { // the wall kit on the cutting's walls (Roadside leaves its rail out at their barriers)
       const top = (x, z) => this.net.top(x, z);
       this.walls = new Walls({ kit: o.walls.kit, near: o.walls.near !== false, ...wallSite(this.net, this.surface.cut, top, wallRuns(this.surface.cut, top)) });
       this.group.add(this.walls.group);
-      for (const b of this.walls.boxes) this.colliders.add(b[0], b[1], b[2], b[3], b[4], b[5], 5);
+      for (const b of this.walls.boxes) this.colliders.add(b[0], b[1], b[2], b[3], b[4], b[5], 5, b[6], b[7]);
     }
     this.deckHash = this.net.deckHash;
     await tick();
@@ -315,11 +328,11 @@ export class MapWorld {
     const PO = o.props || {}, VO = o.vegetation || {};
     const LO = await this._initClustered(); // null unless o.lights.clustered
     // the freeway kit (Roadside.js): its roads get no engine lamp poles, its own lights join the lamp pool
-    const RS = o.roadside && o.roadside.kit ? new Roadside({ ...o.roadside, net: this.net, raster: this.raster, raised: this.raised, walls: this.walls }) : null;
+    const RS = o.roadside && o.roadside.kit ? new Roadside({ exits: !!o.verge, ...o.roadside, reach: o.reach || 1, net: this.net, raster: this.raster, raised: this.raised, walls: this.walls }) : null;
     this.props = new Props({
       net: this.net, raster: this.raster, colliders: this.colliders, data, isLand: (x, z) => this.isLand(x, z), groundAt: (x, z) => this._groundAt(x, z),
       seed: PO.seed ?? 4242, streets: PO.streets || null, signStyle: PO.signStyle || null, trees: VO,
-      lights: LO, skipLamps: RS ? (st) => RS.lampless.has(st) : null,
+      lights: LO, skipLamps: RS ? (st) => RS.lampless.has(st) : null, reach: o.reach || 1,
     });
     this.group.add(this.props.build());
     if (RS) { this.roadside = RS; this.group.add(RS.build({ colliders: this.colliders, lampHeads: this.props.lampHeads })); }

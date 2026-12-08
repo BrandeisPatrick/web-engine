@@ -13,14 +13,15 @@ apply to none of them; a trial for Atlanta is parked on the branch `wip/atlanta-
 flat, rule 2.1b raises a freeway over the streets where the real one runs in a cutting below them; Atlanta opts in
 to rule 2.1c instead and lowers its Downtown Connector into a cutting under its street bridges; its interchanges are
 designed by rule 0 (an edit list, 14 ramps of the map's 29), so no deck or ramp in Atlanta is steeper than this
-standard, and `test/world-bridges.mjs` holds it to that. **Stages:** Atlanta is on the full bridge rules (section 2:
-which bridges are built, rule 2.1b, what lifts a deck, no sag; `roads.cut` or `roads.bridgeRules`). New York, Chicago
-and Miami keep their mapped decks until their own pass: every way the map tags bridge is a deck at its layer height,
-as before this standard; world-bridges prints what it finds there (decks up to 59 %, decks with nothing under them),
-it does not fail on them. Of section 3, rules 1
+standard, and `test/world-bridges.mjs` holds it to that. **Stages:** all four cities are on the full bridge rules
+(section 2: which bridges are built, rule 2.1b, what lifts a deck, no sag; `roads.cut` or `roads.bridgeRules`), each
+with an edit list for the places the rules cannot settle (rule 0, below); Chicago's river bridges are movable bridges
+(`roads.bascule`, rule 2.2). A city on its mapped decks (every way the map tags bridge a deck at its layer height, as
+before this standard) is printed by world-bridges, not failed. Of section 3, rules 1
 and 5 are what the map bake does. Not built: a merge lane is as wide as its whole ramp, not one lane; a street's
 bridge has no sidewalks (rule 2.5); a wall that overlaps a road by under 1.5 m is not pulled back (rule 3.3). Section 5 is built (`src/world/Roadside.js`, checked by `test/roadside.mjs` on Atlanta,
-Chicago and Miami).
+Chicago and Miami). Section 6 (exits, entrances and the verge) is built for all four cities (`test/verge.mjs`; New
+York without the freeway kit's guidance).
 
 Figures are metres. They are United States practice (AASHTO "Green Book", the Interstate standards, NACTO's
 urban street guide) rounded to a decimetre. Where the game departs from the real figure it says so.
@@ -35,9 +36,12 @@ road that remains leads somewhere a car can drive on from, at a legal grade and 
 cutting crosses something. Such changes are data steps on the baked map before the world is built (as
 `prepareAtlanta` and `tools/fit-roads.mjs` do), each with a one-line reason; not special cases in the solver.
 
-A city's designed map is an edit list in its settings folder (`samples/atlanta-drive/map-edits.json`): each edit says
-what the map says, what the game builds and why, and its steps on the map's ways (drop a way, build a bridge way on
-the ground, join two crossing ways at a junction, end a way at a junction), applied to the baked `city.json` by
+A city's designed map is an edit list in its settings folder (`samples/atlanta-drive/map-edits.json`,
+`samples/chicago-drive/map-edits.json`, `samples/nyc-night/map-edits.json`, `samples/miami-drive/map-edits.json`): each
+edit says what the map says, what the game builds and why, and its steps on the map's ways (drop a way, build a bridge
+way on the ground, make a way a bridge on a layer, extend a bridge way over the ground way that continues it, join two
+crossing ways at a junction, end a way at a junction, close a gap at a way's end, cut a building back from a street
+built through it), applied to the baked `city.json` by
 `node tools/map-edits.mjs <city.json> <edits.json>` and run again after a re-bake. The game, the corner map, traffic
 and every check read that one map. For a freeway the logic is: a driver gets on and off at clear places, about three
 interchanges along the map in each direction, each with an off-ramp and an on-ramp; a ramp is kept when it meets its
@@ -45,6 +49,16 @@ street at street level at a junction, climbs at no more than 8 % with room for i
 or the main line at another height inside a cutting or on a viaduct. A ramp that only leads off the map, duplicates
 another route or crosses with no room for a deck is dropped (simplest first), or its crossing becomes a junction, or
 its end moves along its street. Atlanta keeps 14 of the map's 29 ramps.
+
+The game has one street level (rule 1.4). Where the map stacks streets (Chicago's Wacker Drive, Columbus Drive and the
+streets east of Michigan Avenue over their lower levels), the level that meets the streets around it is the street:
+its ways are built on the ground, and what led only to a level that is not built (a ramp, a driveway, a loading
+level) is dropped, and so is a lower-level street the map tags level 0 that runs beside or under the street once both
+are on one level (Chicago's lower Randolph Drive between Randolph Street's carriageways), and a building that stood
+under a deck on the level below it (Chicago's Bridge Powerhouses under Lake Shore Drive); a building that reaches into
+a deck's paving is cut back to its edge (the river bridge's bridgehouses). A deck the map puts on a higher layer only because a lower deck runs under it is built on the
+layer of what is really under it in the game (Chicago's Lake Shore Drive: layer 1 once its lower deck is not built).
+Every deck end meets a road; a way tagged bridge that ends in the air is dropped.
 
 ## Why
 
@@ -172,9 +186,9 @@ A bridge is a road that passes over something. That is the whole definition, and
    - A cutting is a hole with a footprint. Every drivable road crossing it that is not itself lowered is carried
      across on a flat deck at its own ground height, whether the map tags it bridge or not; the deck reaches 3 m
      past the cutting's edge. A ground street never dips into the cutting. Barriers run along a deck's two sides,
-     never across a carriageway, from wall to wall: wherever a deck's edge has the cutting beside it the barrier
-     runs on to 1 m past the wall, so no opening off a deck is wider than a car (1.9 m) and a margin. A trunk
-     street's deck over a cutting is a street deck (1.2 m deep): the cutting is cut for it, it is not lifted.
+     never across a carriageway, from wall to wall: wherever a deck's edge has the cutting beside it (more than 0.5 m
+     down, rule 5) the barrier runs on to 1 m past the wall, and a deck's edge has no opening but another road's. A
+     trunk street's deck over a cutting is a street deck (1.2 m deep): the cutting is cut for it, it is not lifted.
    - A ramp meets its street at street level: its lowered part ends early enough to climb at no more than 8 %. If
      it cannot reach full depth it is lowered as far as that grade allows, and a street deck over it is lifted by
      what the crossing is short of its clear height, with approaches at the street's grade. Only where neither
@@ -210,7 +224,7 @@ A bridge is a road that passes over something. That is the whole definition, and
    | Service road, alley, driveway | 4.3 |
    | Railway track | 7.0 |
    | The roof of a low building (up to 12 m tall) | 0.5 |
-   | Water | as the map's layer and the engine's existing water rule give it |
+   | Water | as the map's layer and the engine's existing water rule give it; in a city whose river bridges are movable bridges at street level (`roads.bascule`, Chicago), no more than over land: a street's river bridge climbs at the grade from its banks, a freeway's deck stays at its height over land |
 
    A footpath does not raise a bridge. A building taller than 12 m under a bridge is an overlap in the map, not
    something to climb over.
@@ -223,13 +237,42 @@ A bridge is a road that passes over something. That is the whole definition, and
    with a reason). A deck comes back to the ground as soon as this allows
    after the last thing it crosses. It does not stay in the air to reach the next bridge unless the two are
    closer together than the two slopes need; then it stays level between them and does not sag.
-5. **Width.** The deck carries the road's full paved width between its barriers. A barrier is 0.45 m wide and
-   0.9 m tall and stands outside the paved width. A street's bridge keeps a 1.8 m sidewalk on each side, inside
-   the barrier, and has no parking lanes.
+   A main road's deck that starts or ends where a ramp on the ground leaves or joins it climbs only past the ramp's
+   gore: the exit lane, the gore and the ramp lie on the ground together up to the gore's nose (Chicago's Lake Shore
+   Drive at its Randolph Drive exit climbed from the node the ramp leaves, and its deck hung over the ramp's lane).
+5. **Width and barriers.** The deck carries the road's full paved width between its barriers. A barrier is 0.45 m
+   wide and 0.9 m tall and stands outside the paved width. A street's bridge keeps a 1.8 m sidewalk on each side,
+   inside the barrier, and has no parking lanes. Every deck holds a car:
+   - Every edge of a deck with a drop of more than 0.5 m beside it (ground, water, a cutting, a lower road or deck)
+     carries a barrier, drawn and with its collider. The collider stands 1.1 m over the deck's surface (above the
+     drawn barrier, so a car pressed against it is never lifted over), 0.4 m deep, from under the deck; a car at
+     40 m/s does not pass it, and a car glancing off it slides along it (on a slant as straight).
+   - An opening only where another road goes on at the deck's height (a junction, a fork, a ramp's mouth), cut to
+     that road's paved width; beside a gore only where the ramp across it is at the deck's height. A road's paving
+     ends at its last point: the round end a map index gives a road past it is no opening.
+   - Two decks side by side at different heights: the higher one's edge carries the barrier.
+   - A deck's end that nothing goes on from at its height is closed by a barrier: an end in the air (the map's
+     edge, a way that stops), or the part of a wider deck's end beside a narrower road it meets.
+   - Nothing invisible stops a car and nothing visible lets one through: the drawn barrier stands where its
+     collider does (the wall kit's parapet where it dresses a street's deck over a cutting, the deck's own barrier
+     elsewhere).
 6. **Piers** stand every 25 to 35 m. Never on a carriageway, a track or a sidewalk below, never inside a
    building.
+
+   **6b. Piers under a street's deck over a cutting** stand only on ground no car uses, chosen by logic, not copied
+   from a map. First the median between a freeway's opposite carriageways, on the line of its barrier; then an island
+   between carriageways running the same way (the main lanes and a ramp or collector) wherever a span is still longer
+   than 36 m. Never in a lane, on a shoulder or on a ramp: the pier's base keeps 0.3 m off every paved edge under the
+   deck, and its cap, 4 m over the floor, stands over no paving at all (the clear height). A pier line runs along the
+   ground it stands on, so a skewed crossing gets a longer cap; a deck that crosses that line flatter than 20 degrees
+   gets none. The pier: a cap beam 1.3 m wide and 1.0 m deep under the girders, from fascia to fascia, on two to four
+   round columns 0.9 m across (one more for every 6 m or so of cap), standing in a crash wall 1.1 m wide and 1.07 m
+   tall (on the median barrier's line, or within 3 m of a paved edge), else on a low plinth; columns and crash wall
+   have colliders. Where no such ground lies under a span, the span stays as it is and is listed
+   (test/world-bridges.mjs prints them).
 7. **Nothing stands in a deck.** No tree, lamp, sign or building rises through a deck or stands on the
-   carriageway under it. A tree under a deck is removed; a lamp moves to the deck's edge.
+   carriageway under it. A tree under a deck is removed; a lamp moves to the deck's edge; a traffic signal whose
+   7 m mast or arm a road deck passes low over stands on a 4.7 m pedestal pole instead (`Props.buildSignals`).
 8. **A bridge that only serves the inside of a building is not built**: a `service` way tagged bridge whose
    length lies mostly inside building footprints or that connects only to other such ways.
 
@@ -261,10 +304,16 @@ A bridge is a road that passes over something. That is the whole definition, and
   deck sags, a tree stands in a deck, a deck passes through a low building, a deck is steeper than 10 % with no
   reason (water, a lower deck or a roof under it, a freeway that cannot climb, a street it cannot climb over), or a
   street built on the ground by rule 1b crosses a deck that does not clear it; in a city with cuttings (rule 1c), when
-  a freeway is not 6.2 m under a street's bridge that crosses it, a lowered freeway has no open cutting over it, or a
-  pier stands in a carriageway; in Atlanta, when a ramp a car drives on (a deck's heights, or the ground the car
-  drives on under the centre line, in a cutting its floor; metre by metre, over 5 m) is steeper than 8 % or any road than 12 % (`BRIDGE.hardGrade`; printed, not judged, for the other cities). It
-  prints the decks steeper than 6 %.
+  a freeway is not 6.2 m under a street's bridge that crosses it, a lowered freeway has no open cutting over it, a
+  pier stands in a carriageway, or a pier under a deck over the cutting (rule 6b: its columns, base or cap) stands on
+  or over the paving of a road under it (it prints the spans left over 36 m with no ground for a pier); in every city on
+  the bridge rules (Atlanta, Chicago, New York, Miami), when a ramp a car drives on (a deck's heights, or the ground the
+  car drives on under the centre line, in a cutting its floor; metre by metre, over 5 m) is steeper than 8 % or any
+  road than 12 % (`BRIDGE.hardGrade`); in every city, when a wall's or a deck barrier's collider stands in a road's
+  driving line (not at an end its barrier closes). It prints the decks steeper than 6 %.
+- `test/deck-barriers.mjs` holds rule 2.5's barriers in every city: it walks every edge of every deck and fails on
+  any metre with a drop beside it and neither a barrier collider (1.1 m) nor another road at the deck's height, and
+  drives the city car into a sample of them at 20 and 40 m/s, 10 to 45 degrees, failing if it leaves the deck.
 - A city that needs an exception states it in its own settings folder, with the reason.
 - `npm run map:check -- <city>` runs these suites and the other map gates for one city or any `city.json`; the order
   to extend a map in, with the gate after each step, is [MAP_GUIDE.md](MAP_GUIDE.md).
@@ -312,3 +361,52 @@ What stands on and beside a freeway, placed by `src/world/Roadside.js` from the 
 10. **Collision.** Barrier and guardrail runs are long thin static boxes along the run (axis-aligned, so a diagonal
     run is a staircase within 0.5 m of the line; a guardrail's steps stand back from the road by what their corners stick
     out, so its road side is the rail's); gantry towers and light poles are a box each.
+
+## 6. Exits, entrances and the verge
+
+What a driver sees beside a freeway, at its exits and entrances, and on the ground next to any road. Built by
+`src/world/Verge.js` (the ground and the islands) and `src/world/Exits.js` (the guidance, placed with the freeway kit by
+`Roadside.js`), figures in `VERGE` in `standard.js`, checked by `test/verge.mjs` through `tools/verge-check.mjs`. A city
+turns it on with `verge: true` in its world settings; all four do. New York's demo has no freeway kit (`roadside:
+false`), so its ramps get the verge but not the rails, posts and boards.
+
+**Why.** Before this rule the ground under everything was one mesh with no surface of its own where nothing covered
+it: in a city without water (Atlanta) its shader never received a land class and drew its natural blend darkened as wet
+ground at a waterline, so the land between a ramp and the main line, along the cutting's rim and between buildings read
+as almost black; and the floor of a freeway's cutting was paved with the road's dark asphalt from wall to wall, so the
+ground between and beside the concrete carriageways read as a black pit. A road engineer leaves no such ground: every verge a road crosses is seeded or paved, and every exit is
+marked, protected and fenced where a car could leave the road.
+
+1. **The verge.** No base ground within sight of a road a car can drive. Ground that no road, sidewalk, park, plaza,
+   building or water covers is drawn as one of two real surfaces, by context:
+   - **concrete** (a paved apron): under a deck standing more than 1 m over the ground and 4 m beside its edges (slope
+     paving under a bridge), in a built-up block (buildings cover a quarter of the 40 m square round the point), within
+     3 m of a building's foot, on a pier;
+   - **mown grass** everywhere else: embankments, open land, yards, and the islands behind the exits' gores.
+   The ground shader draws it from a texel every 4 m over the map's box and 80 m past it (no geometry, no draw call);
+   in a city with a land class only its urban land is redrawn, natural land keeps its grass, scrub and rock.
+   The floor of a cutting (section 4) is the same concrete, a light apron under the carriageways, not asphalt.
+2. **The gore** is paved and painted with chevrons from where the ramp leaves the main road to where their pavings are
+   4.5 m apart (`RoadMerges.js`, as before).
+3. **The island** behind the gore's nose: a kerb 0.15 m tall and 0.3 m wide, 0.3 m off both pavings and across the
+   nose, for up to 150 m while the two pavings are within 30 m of each other and no street crosses between them. Inside
+   it, grass at street level; in a cutting, where the freeway's floor is paved, a raised concrete slab. Under a deck the
+   island keeps its kerbs but no slab (the bridge's piers stand there). No island on a deck: the deck has its barriers.
+4. **The nose** of every exit is protected: its impact barrels (section 5.6). An entrance's island ends behind the
+   merge, where no car meets it head on.
+5. **The ramp is guided along both edges:**
+   - a guardrail on the island side for 60 m behind the nose (an exit's first 60 m, an entrance's last), with a terminal
+     facing the traffic, where no other paving is within 2.5 m of the rail; the right side has section 5.4's rail;
+   - a guardrail on the outside of every ramp curve sharper than 250 m radius (on the left: the outside of a right-hand
+     curve; the right has 5.4's);
+   - chevron boards every 20 m outside curves sharper than 120 m: the kit's 0.76 x 0.91 m sign, black chevron on
+     yellow pointing the way the road turns, no lettering (MUTCD W1-8), 1.6 m beyond the edge or behind the rail;
+   - delineator posts every 24 m along both edges wherever no rail, wall, kerb or other paving guides it (MUTCD 3F:
+     delineators along every ramp), desktop tier only, like 5.8's;
+   - nothing of it on a deck, in a carriageway, in a junction or across a gore.
+6. **The check** (`test/verge.mjs`, `vergeCheck(path)` in `tools/verge-check.mjs` for any `city.json`): every freeway
+   and ramp walked every 4 m, a probe every metre out to 25 m beyond each paved edge (stopped by a building or a
+   cutting's wall). It fails when more than 2 m of a step's probes are bare base ground over more than 0.5 % of the
+   line, when a street (looking 15 m) has bare ground beside it over more than 0.5 % of its length, when more than 5 %
+   of the ramp edges (outside their junctions with streets) have nothing guiding a car within 3 m of the paving and no
+   post within 14 m, or a stretch of that is over 30 m, or an exit's nose has no barrels. New York's guidance is printed, not judged (no kit).

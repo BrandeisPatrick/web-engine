@@ -14,7 +14,8 @@ system temp folder. Coordinates are the bake frame: metres from the map's centre
 |---|---|---|---|---|
 | Is the engine still right? | `npm test` (`-- --jobs=3` beside other work) | `N/N suites passed` | about 70 s at 3 jobs; no | The engine's own suites |
 | Does every road meet the world standard? | `node test/world-standard.mjs [--city=<name>] [--map=<city.json>]` | `All world-standard checks passed.` | 2 s; no | "Some roads are too narrow to drive. There should be some standard definition." |
-| Do the bridges make sense? | `node --import ./test/helpers/dom-shim.mjs test/world-bridges.mjs [--city=...]` | `All bridge checks passed.` (SEEN lines are printed, not judged, outside Atlanta) | 17 s; no | "Some of the bridges make no sense" |
+| Do the bridges make sense? | `node --import ./test/helpers/dom-shim.mjs test/world-bridges.mjs [--city=...]` | `All bridge checks passed.` (judged in every city of its `RULE_CITIES`, all four; a city outside it prints SEEN lines) | 17 s; no | "Some of the bridges make no sense" |
+| Does every raised deck hold a car? | `node --import ./test/helpers/dom-shim.mjs test/deck-barriers.mjs [--city=...]` | every line PASS: 0 m of deck edge with a drop beside and no barrier collider, every drive into a barrier stays on the deck | 11 s; no | "A car running wide on a bridge goes off it" (Chicago's Lake Shore Drive exit, Miami's causeway exit ramp) |
 | Do merges, exits and lane drops build right? | `node test/road-merges.mjs` | all PASS | 2 s; no | The freeway merges track |
 | Is the freeway kit out of the lanes and off the decks? | `node --import ./test/helpers/dom-shim.mjs test/roadside.mjs [--city=...]` | all PASS | 7 s; no | The freeway kit track |
 | Do the landmarks sit on their map records? | `node test/landmarks.mjs` | all PASS | 1 s; no | The landmark track |
@@ -24,7 +25,7 @@ system temp folder. Coordinates are the bake frame: metres from the map's centre
 | What does our map look like here? | `node tools/checks/draw-map.mjs <city> <out.png> [--box=x0,z0,x1,z1]` | a picture to set beside the real map | 3 s; Chrome to save a PNG (`.svg` needs none) | "Look at your map" |
 | What does this place look like from here? | `node tools/checks/shots.mjs <city> tools/checks/data/<city>-shots.json <prefix>` | the pictures | about 1 min; GPU, second lane | Every before/after of the round |
 | How much did a picture change? | `node tools/checks/pictures.mjs diff a.png b.png [change.png]`, `... sheet spec.json` | `changed` near 0 % for "nothing should change" | seconds; Chrome | The test picture that differed between loads |
-| Can a car drive every ramp, bridge and main street? | `node tools/checks/drive.mjs atlanta tools/checks/data/atlanta-routes.json [--only=a,b]` | `all N route(s) clean` (no hits, no falls, every route done) | 1 min load, then about 30 s a route; GPU, second lane | The bridge work in Atlanta |
+| Can a car drive every ramp, bridge and main street? | `node tools/checks/drive.mjs <city> tools/checks/data/<city>-routes.json [--only=a,b]` | `all N route(s) clean` (no hits, no falls, every route done) | 1 min load, then about 30 s a route; GPU, second lane | The bridge work in Atlanta |
 | Did this change make a view slower? | `node tools/checks/perf-ab.mjs <base-ref> [view ...]` | tip within the base's own spread, picture `same` | about 1.5 min per view per run, four runs; GPU, main queue, quiet | "One run is not a measurement" (attempts 18 and 19) |
 | Is it faster than the baseline, with the same picture? | `npm run perf [view ...]` | exit 0 (2 is noise: run again) | 1 to 2 min per view; GPU | The performance ratchet ([bench/README.md](../bench/README.md)) |
 | Does play hitch or compile a shader? | `node test/browser/played-frame.mjs [page]`; `--route` for the 60 s drive at any size | no frame over 50 ms, no compile in play | minutes; GPU | Miami's freeze at 80 km/h |
@@ -42,11 +43,11 @@ system temp folder. Coordinates are the bake frame: metres from the map's centre
 Runs every gate that needs no browser for one map, in order, and prints one report. A city name reads
 `samples/public/<city>/map/city.json`; a path reads any baked map, so a larger or new area is checked before it has a
 game page. The gates are the list `GATES` in `tools/checks/map-check.mjs` (adding a gate is one entry): `standard`,
-`bridges` (with it: no road centre line with two points closer than 0.5 m), `overlaps` (`test/road-overlaps.mjs` on this map: any place where
+`bridges` (with it: no road centre line with two points closer than 0.5 m), `deck-barriers` (below), `overlaps` (`test/road-overlaps.mjs` on this map: any place where
 two road surfaces lie on each other fails, the same limit as `npm test`), `merges`, `roadside`, `real-map` (`--no-osm` skips
 it). A gate that is not strict for the city yet
 prints SEEN lines and does not fail; exit 1 means a judged gate failed. The node suites take `--city=<name>` and
-`--map=<city.json>` for this (`test/helpers/cities.mjs`). Sample, Chicago (`--no-osm`):
+`--map=<city.json>` for this (`test/helpers/cities.mjs`). Sample, Chicago (`--no-osm`) before its bridge pass:
 
 ```text
 [pass] standard: the world standard: road widths, ramps, freeway lanes, motorway ends, car-park lanes, buildings off the paved width (test/world-standard.mjs)
@@ -62,6 +63,34 @@ prints SEEN lines and does not fail; exit 1 means a judged gate failed. The node
 ...
 chicago: every judged gate passed (standard pass, bridges seen, overlaps pass, merges pass, roadside pass)
 ```
+
+### `test/deck-barriers.mjs`: every raised deck holds a car
+
+The check of [standard 2.5](WORLD_STANDARD.md#2-bridges), in two parts per city, built as its game builds
+it. The census walks every edge of every deck (both sides every 0.5 m, across both ends) and looks 0.75 m past the
+paved edge: where the ground or water there is more than 0.5 m down, a barrier collider must stand 1.1 m over the deck,
+unless another road's paving lies there at the deck's height (a junction, a fork, a ramp's mouth). Each metre is
+counted as held, an opening (`road`), level, or open with the reason (`no collider`, `low collider`, `thin collider`,
+`beside a higher deck`); any open metre fails. The drives send the fleet's saloon on `VehicleController`, in the
+world's own `PhysicsWorld`, into a sample of those edges (twelve places spread over the city's decks, and the places
+where a scripted drive once left a deck) at 20 and 40 m/s and 10, 25 and 45 degrees: its centre must stay inside the
+paved edge and its wheels on the deck. At each place a glance (20 m/s, 5 degrees) must slide along the barrier: the
+median keeps 75 % of its speed (a slanted barrier's staircase of boxes once stopped a car dead). `world-bridges.mjs` checks the other side of the rule: no barrier's collider
+across a road's driving line. Sample, Chicago, before the barriers had colliders and after:
+
+```text
+FAIL  chicago: deck edges with a drop beside and no barrier collider  8090 m  (road 2300 m, no collider 8033 m, ...)
+FAIL  chicago: 26 drives into deck barriers (20 and 40 m/s, 10 to 45 deg) stay on the deck: 0 of 26, 4 hit the barrier, ...
+PASS  chicago: deck edges with a drop beside and no barrier collider     0 m  (road 2299 m, held 8166 m, level 788 m)
+PASS  chicago: 26 drives into deck barriers (20 and 40 m/s, 10 to 45 deg) stay on the deck: 26 of 26, 26 hit the barrier, ...
+PASS  chicago: 13 glances off deck barriers (20 m/s, 5 deg) keep 94 % of their speed (median; at least 75 %)
+```
+
+**When it reports an open edge.** Each line names the road, the side and the place in the bake frame. Draw it
+(`tools/checks/draw-map.mjs`) and find the case: a deck's barrier comes from `RoadNetwork.deckStructure` (its runs
+from `barrierRuns`), a street's deck over a cutting from `Cutting.cutMeshes`, the gore's end from `RoadNetwork.gores`.
+An opening counts only where another road's paving is really there (`pastEnd`: not the round end past a road's last
+point).
 
 ### `tools/checks/map-vs-osm.mjs`: our map against the real roads
 
@@ -170,6 +199,10 @@ The player's car follows each route by pure pursuit (up to 22 m/s, slower into t
 whether it finished, the steepest grade and the top speed; exit 1 when any route hits, falls or does not finish.
 Atlanta's 40 routes (`tools/checks/data/atlanta-routes.json`) are the Connector both ways in two pieces each, every
 ramp the designed map keeps (`ramp-nb-on-spring`, ...), on-and-off pairs, and the streets over the cutting.
+Chicago's 19 (`chicago-routes.json`) are Lake Shore Drive both ways with its Randolph and Illinois exits, the river
+bridges, Upper Wacker, Roosevelt Road, the Eisenhower westbound and streets under the L and Lake Shore Drive; New
+York's 6 (`nyc-routes.json`) the Park Avenue Viaduct both ways, the bus terminal's deck and the streets under both;
+Miami's 4 (`miami-routes.json`) the flyover off the causeway, the street under it and Alton Road beside it, both ways.
 `--shots` saves a picture halfway and at the end; `--time=world.walls.update` times every call of a game function
 during the drive (the check that showed the wall kit's near level cost under 0.3 ms). A long list holds the GPU: run
 it in chunks of five routes, one second-lane ticket each (`gpu-share.sh`; its timings are rough there, as the GPU is shared). Sample:

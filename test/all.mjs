@@ -23,6 +23,8 @@ const SUITES = [
   { file: 'world-build.mjs', shim: true },
   { file: 'world-lights.mjs', shim: true },
   { file: 'world-bridges.mjs', shim: true },
+  // every raised deck holds a car (standard 2.5): a barrier collider wherever a drop is beside a deck's edge, the city car driven into them
+  { file: 'deck-barriers.mjs', shim: true },
   // freeway merges, exits and lane tapers (world/RoadMerges.js): lane lengths, flush tapers, gores, edges, decks, traffic
   { file: 'road-merges.mjs' },
   // the world standard on the four baked cities: road widths, ramps, car-park lanes, buildings off the paved width
@@ -31,6 +33,7 @@ const SUITES = [
   { file: 'road-overlaps.mjs', shim: true, slow: true },
   // the freeway kit (world/Roadside.js) on the baked cities: placed where freeways are, out of every carriageway
   { file: 'roadside.mjs', shim: true },
+  { file: 'verge.mjs', shim: true },
   // the building facade kit (world/BuildingKit.js): its rules name only pieces it has, kit off builds as before, pieces inside their walls
   { file: 'building-kit.mjs' },
   // Atlanta's landmark models against its map: names, origins, files, no generated block left inside one
@@ -124,6 +127,9 @@ const SUITES = [
   // (samples/nyc-night/cars.js) on the VehicleController
   { file: 'nyc-traffic-mix.mjs' },
   { file: 'nyc-cars.mjs' },
+  // how every drivable car brakes, turns and pulls, and how the traffic stops (targets: test/fixtures/drive-targets.json)
+  { file: 'drive-targets.mjs' },
+  { file: 'traffic-brakes.mjs' },
   // the asset catalogue (tools/catalog-assets.mjs): every samples/public file covered, entries resolvable, credits
   // complete, catalog.json and docs/ASSETS.md current
   { file: 'asset-catalog.mjs' },

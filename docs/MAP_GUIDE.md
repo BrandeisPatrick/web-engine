@@ -27,7 +27,8 @@ judged gate fails.
   square to x -800..1500, z -1100..1750 around the same centre, and its spawn and bench poses stayed put.
 - Take what a driver expects of the place (Chicago: to the lake, Grant Park, Roosevelt Road), not a round number.
 - A larger area costs against the city's budgets in `bench/budgets.json` (per view: frame ms, draw calls, triangles,
-  JS heap, downloaded MB; desktop 12 ms / 320 draws / 1.6 M triangles / 450 MB / 40 MB, phone 5 ms / 300 / 1.3 M /
+  JS heap, downloaded MB; the standard is a steady 30 frames a second: desktop 20 ms / 500 draws / 3.5 M triangles /
+  600 MB / 60 MB, phone 5 ms / 300 / 1.3 M /
   350 MB / 10 MB). Chicago's enlargement doubled its map download (0.74 to 1.39 MB) and put its phone elevated-line
   view at 1.27 M triangles of the 1.3 M ceiling. Estimate it before baking: buildings and roads scale with the area,
   the near detail (trees, roadside, the car) does not.
@@ -94,17 +95,19 @@ gate is one entry):
 | Gate | What it judges | Strict for |
 |---|---|---|
 | `standard` | Step 3's widths, lanes, motorway ends, car-park lanes, buildings | every map |
-| `bridges` | Bridges and cuttings ([standard, section 2](WORLD_STANDARD.md#2-bridges)): a deck with nothing under it, too low, sagging, through a building, too steep; in a city with cuttings the freeway under the streets' decks, open ground over it, piers and walls out of the lanes; ramp grades | the cities in `RULE_CITIES` of `test/world-bridges.mjs` (Atlanta); the others print what they find |
+| `bridges` | Bridges and cuttings ([standard, section 2](WORLD_STANDARD.md#2-bridges)): a deck with nothing under it, too low, sagging, through a building, too steep; in a city with cuttings the freeway under the streets' decks, open ground over it, piers and walls out of the lanes; ramp grades | the cities in `RULE_CITIES` of `test/world-bridges.mjs` (all four); a city not in it prints what it finds |
 | `overlaps` | One surface on each spot of road ([standard 1.7](WORLD_STANDARD.md#1-roads)): `tools/road-overlaps.mjs` builds the roads and lists every place where two surfaces fight | every map: any place where two surfaces lie on each other fails (the limit of `test/road-overlaps.mjs`, zero); what to do when it fires: [CHECKS.md](CHECKS.md#toolsroad-overlapsmjs-one-surface-on-each-spot-of-road) |
 | `merges` | Freeway merges, exits and lane tapers (synthetic freeway, the same for every city) | every map |
 | `roadside` | The freeway kit: placed where freeways are, nothing in a carriageway, no barrier on a deck | Atlanta, Chicago, Miami |
 | `real-map` | Our map against OpenStreetMap (network, cached) | not judged (counted) |
 
-**Putting a city on the full bridge rules.** New York, Chicago and Miami keep their mapped decks: every way the map
-tags bridge is a deck at its layer height, and `bridges` prints what it finds (Chicago today: 44 decks with nothing
-under them, 66 under their clear height). To move a city on: set `roads.cut` (a freeway that runs below the streets)
-or `roads.bridgeRules` in its world settings, resolve what `bridges` prints with rules first and edits second, then
-add the city to `RULE_CITIES`. From then on its bridges are judged.
+**Putting a city on the full bridge rules.** All four cities are on them: Atlanta with its cutting (`roads.cut`),
+Chicago, New York and Miami with `roads.bridgeRules` and a designed map. A new city starts on its mapped decks: every
+way the map tags bridge is a deck at its layer height, and `bridges` prints what it finds (Chicago before its pass: 44
+decks with nothing under them, 66 under their clear height). To move a city on: set `roads.cut` (a freeway that runs
+below the streets) or `roads.bridgeRules` in its world settings and in the suites that build it as its game does
+(`test/world-bridges.mjs`, `test/road-overlaps.mjs`, `test/roadside.mjs`), resolve what `bridges` prints with rules
+first and edits second, then add the city to `RULE_CITIES`. From then on its bridges are judged.
 
 ### 6. The gates that need a browser
 

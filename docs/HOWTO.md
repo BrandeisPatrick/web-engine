@@ -236,6 +236,13 @@ The vans (`van-cargo-high`, `van-cargo-low`, `van-shuttle`, `step-van`) carry li
 `LIVERIES` that fits its body by a stable hash, and a player's van takes one by id,
 `createCarVisual('van-cargo-high', { livery: 'swiftline' })`.
 
+Traffic cars near the player at their best level: `traffic: { count, hd: { count: 8, radius: 40, tris: 320000,
+midCount: 24, midRadius: 90, midTris: 230000 } }` (MapWorld; a city's `trafficHd`) draws the cars nearest the camera,
+the ones in front first, at the model's hero level until 8 cars or 320,000 triangles, the next at its mid level, the
+rest at the far level; parked cars share the same rings. Set the allowance from your frame budget, not the count:
+richer models then simply fill it with fewer cars. The HD cars' wheels roll and steer, and every car in view has a
+contact shadow. Pay for it with the `count`: fewer cars in the city.
+
 A van: heavier, less power, a lower top speed. `length`, `width` and `height` can be spread in too; the wheel
 positions and the pitch / roll inertia are derived from them:
 
@@ -243,6 +250,13 @@ positions and the pitch / roll inertia are derived from them:
 ```js
 const van = new VehicleController({ ...ROAD_CAR_SPEC, mass: 2200, motorPower: 90e3, vMax: 42 }); // kg, W, m/s (151 km/h)
 ```
+
+How it stops: `ROAD_CAR_SPEC` brakes from 100 km/h in about 36 m (50 km/h: about 9 m), at full deceleration 0.1 s
+after the key goes down, and stays straight; braking hard in a bend it keeps its line (`rearBrakeRelief`), and the
+handbrake alone slows it at about 0.4 g. For a heavier vehicle that stops longer, lower its tyre grip rather than its
+brakes (`mu: 0.9` is a van on light-truck tyres, about 41 m; `createCarVisual`'s vans get it from their height), and
+keep `brakeDecel` above the grip (`mu x muLong x 9.81`) so full pedal stays ABS-limited. ENGINE.md "Vehicle model" has
+the fields; `test/fixtures/drive-targets.json` the targets every city car is held to.
 
 <!-- from: samples/starter-drive/main.js#drive-car -->
 ```js

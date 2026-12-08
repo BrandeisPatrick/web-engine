@@ -67,8 +67,10 @@ export const MARKING = { line: 0.15, dash: 3, gap: 9 };
  * overlap in the map, not something to climb over); depth: road surface to underside;
  * grade: steepest climb; hardGrade: nothing a car drives on is steeper (a ramp: CUT.rampGrade); maxGrade: steepest climb a deck takes over a street or track (steeper: the bridge is built on
  * the ground, and a freeway it crossed is raised over it instead, standard 2.1b); raiseReach: how far along the freeway
- * beyond the crossing it is raised with it (m); barrier: [width, height], outside the
- * paved width; walk: sidewalk each side of a street's bridge; pier: [nearest, farthest] spacing.
+ * beyond the crossing it is raised with it (m); barrier: [width, height, its collider's top], outside the paved width
+ * (the collider stands higher than the drawn barrier so a car pressed against it is never lifted over); drop: a deck's
+ * edge with more than this beside it carries a barrier (standard 2.5); walk: sidewalk each side of a street's bridge;
+ * pier: [nearest, farthest] spacing.
  */
 export const BRIDGE = {
   clear: { road: 5.0, service: 4.3, rail: 7.0, roof: 0.5 },
@@ -78,7 +80,8 @@ export const BRIDGE = {
   maxGrade: 0.10,
   hardGrade: 0.12,
   raiseReach: 400,
-  barrier: [0.45, 0.9],
+  barrier: [0.45, 0.9, 1.1],
+  drop: 0.5,
   walk: 1.8,
   pier: [25, 35],
 };
@@ -94,6 +97,16 @@ export const BRIDGE = {
  * parapet: [width, height] on the wall top; cell: the floor lattice (m); over: a deck over the cutting reaches this
  * far past its edge.
  */
+/**
+ * Piers under a street's deck over a cutting (standard 2.6b, DeckPiers.js): col: a round column's diameter; cap:
+ * [width, depth] of the cap beam the girders sit on; wall: [width, crash wall height, plinth height] of the base (a
+ * crash wall within 3 m of a paved edge, a plinth farther off); wallOver: the base past the outer columns; margin: the
+ * base's faces at least this far off any paved edge under the deck; span: a span longer than this gets a pier on an
+ * island if there is one; skew: no pier under a deck that crosses the ground's line flatter than this (radians); gap: a
+ * median this wide or narrower has the median barrier (ROADSIDE.median.gap), the pier on its line.
+ */
+export const PIER = { col: 0.9, cap: [1.3, 1.0], wall: [1.1, 1.07, 0.35], wallOver: 0.8, margin: 0.3, span: 36, skew: 0.35, gap: 12 };
+
 export const CUT = { depth: BRIDGE.clear.road + BRIDGE.depth.other, rampGrade: 0.08, margin: 1.5, shoulder: 3, gap: 40, parapet: [0.4, 1.07], cell: 2, over: 3 };
 
 /**
@@ -129,4 +142,23 @@ export const ROADSIDE = {
   delineator: { spacing: 12, radius: 300 },
   deck: 0.25,
   lod: { near: 30, mid: 120, far: { small: 200, run: 250, sign: 350, big: 700 }, shadow: { small: 45, run: 45, sign: 150, big: 250 } },
+};
+
+/**
+ * Section 6 of the standard (exits, entrances and the verge; Verge.js, Exits.js, tools/verge-check.mjs).
+ * cell / margin: the verge class's texel (m) and its reach past the map's box; block: a built-up block is concrete where
+ * buildings cover `density` of the square `radius` m round a point; foot: concrete round a building's foot (m); deckOver /
+ * deckBeside: a deck more than this over the ground has concrete under it and this far beside its edges; island: behind
+ * a gore's nose, sampled every `step` m for at most `length` m while the main road's paving is within `wide` m of the
+ * ramp's edge and the island at least `min` m wide, its kerb `kerbOff` m off the paving, `kerb` wide, `kerbH` tall;
+ * exit: guardrail on the island side for `rail` m behind the nose (`clear`: no other paving that near the rail), on the
+ * outside of ramp curves sharper than `railRadius`, chevron boards every `chevron` m outside curves sharper than
+ * `chevronRadius` (`chevronSet` m beyond the edge), delineators every `post` m along both edges where nothing else guides.
+ */
+export const VERGE = {
+  cell: 4, margin: 80,
+  block: { radius: 20, density: 0.25 }, foot: 3,
+  deckOver: 1.0, deckBeside: 4,
+  island: { step: 3, length: 150, wide: 30, min: 1.5, kerbOff: 0.3, kerb: 0.3, kerbH: 0.15 },
+  exit: { rail: 60, clear: 2.5, railRadius: 250, chevron: 20, chevronRadius: 120, chevronSet: 1.6, post: 24 },
 };

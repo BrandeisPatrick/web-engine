@@ -1,5 +1,5 @@
 // Headless checks for the Miami drive hero car (samples/miami-drive/spec.js) on the engine's VehicleController:
-// 0-100 km/h (with its Gearbox's torque cut, as on the page), top speed, braking distance from 100 km/h, a steady-state
+// 0-100 km/h (with its Gearbox's torque cut, as on the page), top speed, the nose dive under full braking (its stopping distance: test/drive-targets.mjs), a steady-state
 // bend that stays on the road, a handbrake turn, a slide that is caught, a ramp jump without NaN, kerb compliance,
 // determinism, and the keyboard driver's corner: a steer key held for 4 s at 60, 100 and 140 km/h (the page's 0.2 s
 // key ramp, the throttle held or lifted) never spins the car, turns in without a dart, and the lock at speed is about
@@ -45,16 +45,15 @@ const world = flat();
   for (let i = 0; i < 60 * 120; i++) c.step(DT, ctl({ throttle: 1 }), world);
   check('top speed', kmh(c.forwardSpeed), 230, 262, 'km/h');
 }
-// 3. braking 100-0
+// 3. nose dive under full braking from 100 km/h (the stopping distance: test/drive-targets.mjs)
 {
   const c = newCar(world);
   for (let i = 0; i < 30 * 120 && c.forwardSpeed < 100 / 3.6; i++) c.step(DT, ctl({ throttle: 1 }), world);
-  const z0 = c.position.z; let pitchMax = 0;
+  let pitchMax = 0;
   for (let i = 0; i < 10 * 120 && c.forwardSpeed > 0.05; i++) {
     c.step(DT, ctl({ brake: 1 }), world);
     pitchMax = Math.max(pitchMax, -c.wheels[0].y + c.wheels[2].y);
   }
-  check('braking distance 100-0 km/h', Math.abs(c.position.z - z0), 32, 42, 'm');
   check('nose dive under braking (front vs rear wheel y)', pitchMax * 100, 2, 16, 'cm');
 }
 // 4. steady-state cornering: a 60 m radius bend at 80 km/h with a simple pilot; the car stays within 1.5 m of the line

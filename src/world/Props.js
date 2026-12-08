@@ -23,6 +23,7 @@
 //   streets.utilityPoles(name, road) false = wiring underground on that residential street (default true)
 //   signStyle                       Furniture.js buildSignAtlas style (posters, manhole text, blade colours)
 //   trees                           buildTreeMeshes options (Vegetation.js: rules, mix, species, leaves, hero)
+//   reach                           (default 1) the furniture's, signs', decals' and parked cars' near distances x this
 //   lights                          { clustered: ClusteredLights, clusteredRange = 220, clusteredFade = 30 } lamp lights
 //                                   in a cluster list (NearestLights mode 'clustered'); default: the 8-PointLight pool
 //   skipLamps(st)                   true: no lamp poles on that road (MapWorld: the freeways, lit by Roadside.js)
@@ -107,7 +108,7 @@ class FurnitureSet {
 const roadRule = (v, dflt) => (typeof v === 'function' ? v : v instanceof RegExp ? (name) => v.test(name) : () => dflt);
 
 export class Props {
-  constructor({ net, raster, colliders, data, isLand, groundAt, seed = 7, streets = null, signStyle = null, trees = null, lights = null, skipLamps = null }) {
+  constructor({ net, raster, colliders, data, isLand, groundAt, seed = 7, streets = null, signStyle = null, trees = null, lights = null, skipLamps = null, reach = 1 }) {
     this.net = net; this.raster = raster; this.colliders = colliders; this.data = data; this.isLand = isLand;
     this.gy = groundAt || (() => 0);
     this.seed = seed;
@@ -117,7 +118,8 @@ export class Props {
       featureLamps: (S.featureLamps || []).filter((f) => f && f.road && f.style),
       boulevard: roadRule(S.boulevard, false), promenade: roadRule(S.promenade, false), utilityPoles: roadRule(S.utilityPoles, true),
     };
-    this.signStyle = signStyle; this.treeOpts = trees || {};
+    this.signStyle = signStyle; this.treeOpts = { ...trees, reach };
+    this.reach = reach; // furniture, sign, decal and parked-car near distances times this (MapWorld `reach`)
     this.lightOpts = lights && lights.clustered ? lights : null;
     this.skipLamps = skipLamps || (() => false);
     this.rnd = mulberry32(seed);
@@ -167,12 +169,12 @@ export class Props {
 
   rasterFree(x, z, r, bits) { return !this.raster || !this.raster.any(x, z, r, bits); }
 
-  /** A bridge deck or an elevated railway within `pad` m of (x, z) lower than `reach` m over the ground: something that tall would stand in it (standard section 2 rule 7). */
-  underDeck(x, z, pad, reach) {
+  /** A bridge deck or (with `rail`) an elevated railway within `pad` m of (x, z) lower than `reach` m over the ground: something that tall would stand in it (standard section 2 rule 7). */
+  underDeck(x, z, pad, reach, rail = true) {
     let hit = false;
     const low = (s, t) => { if (s.ha + (s.hb - s.ha) * t < this.gy(x, z) + reach) hit = true; };
     if (this.net && this.net.deckHash) this.net.deckHash.forEachNear(x, z, pad, low);
-    if (this.elHash) this.elHash.forEachNear(x, z, pad, low);
+    if (rail && this.elHash) this.elHash.forEachNear(x, z, pad, low);
     return hit;
   }
 
@@ -321,8 +323,10 @@ export class Props {
         this._sigPolePts.push([px, pz, by, 0]);
         const armLen = Math.max(2.5, Math.min(road.ow ? road.hw * 1.6 : road.hw * 0.95, 11));
         const armYaw = yawX(-r[0], -r[1]), face = [-f[0], -f[1]];
-        this._sigPolePts[this._sigPolePts.length - 1][3] = armLen >= 6 ? 0.2 : 0.1; // pole radius at blade height
-        if (armLen >= 6) { // mast arm over wide approaches, heads hung above each lane group
+        // a mast (7 m, its arm across the approach) only where no road deck passes low over pole or arm (standard 2, rule 7)
+        const mast = armLen >= 6 && !this.underDeck(px, pz, 1, 9, false) && !this.underDeck(px - r[0] * armLen, pz - r[1] * armLen, 1, 9, false);
+        this._sigPolePts[this._sigPolePts.length - 1][3] = mast ? 0.2 : 0.1; // pole radius at blade height
+        if (mast) { // mast arm over wide approaches, heads hung above each lane group
           this.F.add('mastPole', px, by, pz, armYaw);
           this.F.add('mastArm', px, by + 6.3, pz, armYaw, { sx: armLen });
           this.colliders.add(px - 0.3, by - 0.2, px + 0.3, by + 7.0, pz - 0.3, pz + 0.3, 3);
@@ -1005,7 +1009,7 @@ export class Props {
     this.furnMat = createFurnitureMaterial();
     this.headMat = this.furnMat; // lamp heads glow through the furniture material's night emission
     const entries = [];
-    for (const [type, list] of this.F.types) entries.push({ type, geo: makeFurnitureGeometry(type), list, cull: CULL[type] || 300 });
+    for (const [type, list] of this.F.types) entries.push({ type, geo: makeFurnitureGeometry(type), list, cull: (CULL[type] || 300) * this.reach });
     for (const [key, B] of this.wireChunks) {
       const geo = B.build('furniture');
       const c = geo.boundingSphere.center;
@@ -1075,8 +1079,8 @@ export class Props {
       this.group.add(mesh);
       return mesh;
     };
-    this.panelMat = createPanelMaterial(this.atlas.texture, { cull: 420 });
-    this.decalMat = createPanelMaterial(this.atlas.texture, { decal: true, cull: 140 });
+    this.panelMat = createPanelMaterial(this.atlas.texture, { cull: 420 * this.reach });
+    this.decalMat = createPanelMaterial(this.atlas.texture, { decal: true, cull: 140 * this.reach });
     this.panelMesh = makeInst(this.panels, makePanelGeometry(), this.panelMat, 'sign-panels', false);
     this.decalMesh = makeInst(this.decals, makeDecalGeometry(), this.decalMat, 'road-decals', true);
     this.counts.signPanels = this.panels.length; this.counts.decals = this.decals.length;
@@ -1115,12 +1119,12 @@ export class Props {
         if (v !== vis[i]) { vis[i] = v; mesh.setVisibleAt(ids[i], v === 1); }
       }
     }
-    const P = this.parked;
+    const P = this.parked, near2 = (42 * this.reach) ** 2;
     if (P) {
       const { mesh, ids, type, x, y, z, st, gids } = P;
       for (let i = 0; i < ids.length; i++) {
         const d2 = (x[i] - cam.x) ** 2 + (z[i] - cam.z) ** 2 + (y[i] - cam.y) ** 2;
-        const s = d2 < 42 * 42 ? 0 : d2 < 520 * 520 ? 1 : -1;
+        const s = d2 < near2 ? 0 : d2 < 520 * 520 ? 1 : -1;
         if (s === st[i]) continue;
         if (s < 0) mesh.setVisibleAt(ids[i], false);
         else {

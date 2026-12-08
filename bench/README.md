@@ -14,8 +14,9 @@ score = 100 x geometric mean, over every pose of every view, of (frame budget of
 ```
 
 - A **view** is a sample on a quality tier at a fixed drawing-buffer size (`budgets.json`): the desktop tier at the
-  size it renders on a 14-inch MacBook Pro with a 12 ms budget (the two city demos cap their pixel ratio at 1.5,
-  2268x1473), the mobile tier at 1280x720 with 5 ms.
+  size it renders on a 14-inch MacBook Pro with a 20 ms budget (the city demos cap their pixel ratio at 1.5,
+  2268x1473), the mobile tier at 1280x720 with 5 ms. The standard is a steady 30 frames a second on both tiers: 20 ms
+  of the 33 ms frame is the GPU's, the rest the main thread's, the browser's and headroom.
 - A **pose** is a fixed camera position the sample registered with its bench harness (`src/core/Bench.js`).
 - **ms** is the median of 5 GPU-synchronised runs of 24 frames in headless Chrome on the real GPU. A measured frame
   is a frame as played, not the held frame the captures use: the sample's `live` hook (`src/core/Bench.js`) turns

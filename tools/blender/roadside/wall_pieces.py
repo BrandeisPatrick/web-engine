@@ -27,6 +27,9 @@ the road in the cutting); behind it (-X) is the earth and the street above. Each
 | deck-scupper | a deck drain's outlet: a cast-iron stub 0.11 across, 0.14 out of the fascia's web | the deck edge at the road surface, at the pipe | between two rail posts, here and there, a wall-streak under it |
 | deck-girder | 6 m of a precast girder under a 0.45 slab: 0.75 deep, a 0.50 bottom flange with chamfers, a 0.16 web, the top flange's haunch | its centre line at the slab's underside, start end | end to end along a deck, side by side 2.0 to 2.4 m apart, the outer ones behind the fascias |
 | deck-girder-end | a girder's last 0.90 m on an abutment: the web thickened to an end block, a bearing pad 0.08 under it; stained toward the wall | its centre line at the slab's underside, at the abutment's face (it runs -Z out over the road) | at each end of a girder line that lands on a wall |
+| deck-pier-cap | 6 m of a pier's cap beam, 1.30 wide, 1.00 deep, its bottom edges chamfered | its centre line at its top (the girders' bottoms), start end | one per pier line under a deck, stretched along the line from fascia to fascia |
+| deck-pier-column | a round column 0.90 across, 1 m tall | its axis at its foot | two to four on a pier line, from the base to the cap: scale y |
+| deck-pier-wall | 6 m of the pier's base, 1.10 wide, 1 m tall, the top chamfered | its centre line at the floor, start end | along the pier line round its columns, stretched; y scaled to 1.07 (a crash wall) or 0.35 (a plinth) |
 
 A street's deck over the cutting uses the same frame with its edge for the face: X looks out over the cutting. What
 stands under the deck (girders, the fascia's back and underside) is in its shade: normals straight down, the WShade
@@ -464,6 +467,67 @@ def deck_girder_end(lod):
     return P.shade(k, lambda v: shade(0.24)), ex
 
 
+# A pier under a street's deck over the cutting (DeckPiers.js, standard 2.6b): a cap beam across the deck under the
+# girders, on two to four round columns, standing in a crash wall (or a low plinth well clear of the paving). Code sizes
+# each from the pier line: the cap and the wall stretched along their run, a column's height by its y scale. In the
+# deck's shade like the girders: normals straight down, the WShade strip, vertex colours for the light that is left
+# (the floor's bounce on the bottoms, less up the sides).
+PIER_CAP = (1.30, 1.00)                 # the cap beam's width and depth
+PIER_COL = 0.90                         # a column's diameter
+PIER_WALL = (1.10, 1.00)                # the crash wall's width and (unit) height: code scales y to 1.07, a plinth to 0.35
+PIER_L = 6.0                            # the cap's and the wall's module (stretched along the pier line)
+PCAP = [(-0.65, 0.0), (-0.65, -0.94), (-0.59, -1.0), (0.59, -1.0), (0.65, -0.94), (0.65, 0.0)]   # its sides and bottom, chamfered
+PCAP_DEV = [d / developed(PCAP)[-1] for d in developed(PCAP)]
+PWALL = [(0.55, 0.0), (0.55, 0.95), (0.50, 1.0), (-0.50, 1.0), (-0.55, 0.95), (-0.55, 0.0)]       # a side, the chamfered top, a side
+PWALL_DEV = [d / developed(PWALL)[-1] for d in developed(PWALL)]
+
+
+def deck_pier_cap(lod):
+    ex = dict(kind='module', L=PIER_L, H=PIER_CAP[1], W=PIER_CAP[0],
+              origin='the cap\'s centre line at its top (the girders\' bottoms: road surface - 1.20), start end',
+              place='one per pier line, stretched along the line (the ground it stands on) from fascia to fascia; '
+                    'the girders sit on its top')
+    P = Parts(lod)
+    prof = PCAP if P.hero else [PCAP[0], (-0.65, -1.0), (0.65, -1.0), PCAP[-1]]
+    extrude(P, prof, 0.0, -PIER_L, 'z', 'WShade', None, PCAP_DEV if P.hero else [0.0, 0.4, 0.6, 1.0])
+    R = REGIONS['WShade']
+    for z, toward in ((0.0, (0, 0, 1)), (-PIER_L, (0, 0, -1))):                                      # its ends
+        P.face([(x, y, z) for x, y in prof], 'WShade', lambda v: R.at(1.0 + v.x, -v.y), toward=toward)
+    return P.shade(0, lambda v: shade(0.55 + 0.4 * max(0.0, -v.y - 0.6) / 0.4 + (0.1 if v.y <= -0.999 else 0.0))), ex
+
+
+def deck_pier_column(lod):
+    ex = dict(kind='face', H=1.0, W=PIER_COL, origin='the column\'s axis at its foot',
+              place='on the pier line, the outer ones about a metre in from the cap\'s ends, from the crash wall\'s '
+                    'top to the cap\'s bottom: scale y to the height')
+    P, R, r = Parts(lod), REGIONS['WShade'], PIER_COL / 2
+    n = 12 if lod == 'hero' else 6
+    ring = lambda y: [(r * math.cos(2 * math.pi * k / n), y, r * math.sin(2 * math.pi * k / n)) for k in range(n + 1)]
+    rows = [ring(0.0), ring(1.0)]
+    uvs = [[R.at(3.0 + 2.83 * k / n, 1.0 - y) for k in range(n + 1)] for y in (0.0, 1.0)]
+    for k in range(n):                                                                                # side faces, out
+        a, b = rows[0][k], rows[0][k + 1]
+        P.face([a, b, rows[1][k + 1], rows[1][k]], 'WShade', [uvs[0][k], uvs[0][k + 1], uvs[1][k + 1], uvs[1][k]],
+               toward=((a[0] + b[0]) / 2, 0, (a[2] + b[2]) / 2))
+    # the light left round it: more on the side toward the deck's edge (x), the floor's bounce low down
+    return P.shade(0, lambda v: shade(0.62 + 0.16 * v.x / r + 0.1 * (1.0 - v.y))), ex
+
+
+def deck_pier_wall(lod):
+    ex = dict(kind='module', L=PIER_L, H=PIER_WALL[1], W=PIER_WALL[0],
+              origin='the wall\'s centre line at the floor, start end',
+              place='the base of a pier line: from 0.8 m before its first column to 0.8 m past its last, stretched; '
+                    'scale y to 1.07 for a crash wall (a carriageway within 3 m, or the median barrier\'s line), '
+                    '0.35 for a plinth')
+    P, R = Parts(lod), REGIONS['WShade']
+    prof = PWALL if P.hero else [PWALL[0], (0.55, 1.0), (-0.55, 1.0), PWALL[-1]]
+    extrude(P, prof, 0.0, -PIER_L, 'z', 'WShade', None, PWALL_DEV if P.hero else [0.0, 0.33, 0.67, 1.0])
+    for z, toward in ((0.0, (0, 0, 1)), (-PIER_L, (0, 0, -1))):
+        P.face([(x, y, z) for x, y in prof], 'WShade', lambda v: R.at(4.5 + v.x, v.y), toward=toward)
+    # road spray and the floor's bounce low down, darker up under the deck
+    return P.shade(0, lambda v: shade(0.78 - 0.12 * v.y, 0.35 * max(0.0, 0.4 - v.y))), ex
+
+
 # name, builder, triangle budgets (near, far): 0 = nothing far away
 PIECES = [
     ('wall-face', face, (2, 2)),
@@ -496,4 +560,7 @@ PIECES = [
     ('deck-scupper', deck_scupper, (16, 0)),
     ('deck-girder', deck_girder, (22, 0)),
     ('deck-girder-end', deck_girder_end, (52, 0)),
+    ('deck-pier-cap', deck_pier_cap, (20, 12)),
+    ('deck-pier-column', deck_pier_column, (24, 12)),
+    ('deck-pier-wall', deck_pier_wall, (20, 12)),
 ]

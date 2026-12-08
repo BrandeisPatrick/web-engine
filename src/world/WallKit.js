@@ -45,8 +45,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RBIT } from './RoadNetwork.js';
-import { deckAt, isFreeway, lineBoxes } from './Cutting.js';
-import { BRIDGE } from './standard.js';
+import { deckAt, isFreeway, lineBoxes, tiles } from './Cutting.js';
+import { BRIDGE, PIER } from './standard.js';
 
 const PANEL = 6, LIFT = 3, POUR = 0.813;  // the face tile (m); POUR: the foot barrier's top, the tile's v = 0
 const SECTION = 30, NEAR = 60, MID = 200, DECK_NEAR = 35; // section length, near level within (a deck's: DECK_NEAR, its girders flicker farther off), far levels of the small pieces within (m)
@@ -54,6 +54,7 @@ const SLOTS = 28, NOSHADOW = 8; // aKit + NOSHADOW: a far level's vertex, left o
 const DECK = BRIDGE.depth.other, SLAB = 0.45, EDGE = 0.4; // a street deck's depth, its slab on the girders, the fascia's line outside the paved edge (the parapet's back on the barrier collider's)
 const GEND = 0.9, BEAR = 0.08; // a girder's end piece (deck-girder-end): its length out of the abutment, the bearing between it and the seat
 const BAY = [0.3, 0.335, 0.34], FLOOR = [0.44, 0.5, 0.49]; // a deck's shade on the plain grey (aKit 4): the slab between the girders and the abutment behind them (the tone the girders' tops take), and what stands for the girders' bottoms far off (a fascia's face under another deck too)
+const SHADE = 0.55, PEN = 1.5, FLOOR_LIFT = 0.08; // the light a deck takes from what is under it, the half width of the two box blurs that make its penumbra (m), the floor's shade above the floor
 const FLIP = new THREE.Matrix4().makeRotationZ(Math.PI); // a piece upside down and turned to face the wall (the coping as the abutment's seat)
 const hash = (x, z, k = 0) => { const h = Math.sin(x * 12.9898 + z * 78.233 + k * 37.719) * 43758.5453; return h - Math.floor(h); };
 
@@ -79,12 +80,12 @@ const SLOT = { WallTrim: [0, 0], WallFace: [0, 1], Lamp: [0, 3], Stain: [1, 0], 
 class Buf {
   constructor() { this.pos = []; this.nor = []; this.uv = []; this.col = []; this.kit = []; this.idx = []; }
   v(x, y, z, nx, ny, nz, u, w, t, k) { this.pos.push(x, y, z); this.nor.push(nx, ny, nz); this.uv.push(u, w); this.col.push(t[0], t[1], t[2]); this.kit.push(k); return this.pos.length / 3 - 1; }
-  /** A kit geometry through matrix m (normals by its normal matrix), u moved by du. */
-  geo(g, m, nm, k, du = 0) {
+  /** A kit geometry through matrix m (normals by its normal matrix), u moved by du, its colours times tint (a deck's shade). */
+  geo(g, m, nm, k, du = 0, tint = 1) {
     const P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv, C = g.attributes.color, o = this.pos.length / 3, p = new THREE.Vector3(), n = new THREE.Vector3();
     for (let i = 0; i < P.count; i++) {
       p.fromBufferAttribute(P, i).applyMatrix4(m); n.fromBufferAttribute(N, i).applyMatrix3(nm).normalize();
-      this.v(p.x, p.y, p.z, n.x, n.y, n.z, U.getX(i) + du, U.getY(i), C ? [C.getX(i), C.getY(i), C.getZ(i)] : WHITE, k); // a piece's own colours: the light left under a deck
+      this.v(p.x, p.y, p.z, n.x, n.y, n.z, U.getX(i) + du, U.getY(i), C ? [C.getX(i) * tint, C.getY(i) * tint, C.getZ(i) * tint] : tint === 1 ? WHITE : [tint, tint, tint], k); // a piece's own colours: the light left under a deck
     }
     const I = g.index; for (let i = 0; i < I.count; i++) this.idx.push(o + I.getX(i));
   }
@@ -170,7 +171,7 @@ function planWall(legs, at, put, face) {
       joint(a0);
       if (j === n - 1) joint(a1);
       // the face: columns at the module's ends and the run's points inside it, rows at the pour lifts
-      const cols = [a0, ...arc.filter((s) => s > a0 + 0.01 && s < a1 - 0.01), a1], flip = r(1) < 0.5;
+      const cols = [a0, ...arc.filter((s) => s > a0 + 0.01 && s < a1 - 0.01), ...(at.shadeCols ? at.shadeCols(pt, a0, a1) : []), a1].sort((p, q) => p - q), flip = r(1) < 0.5;
       const rowsAt = (s) => { const f = h(s, 2), t = h(s, 3), T6 = Math.max(f, t - 0.6), c = (y) => Math.min(Math.max(y, f), T6); return [f, c(f + pour + 1.2), c(f + pour + LIFT), c(f + pour + 2 * LIFT), T6, t]; };
       const R0 = rowsAt(a0);
       for (let k = 0; k < 5; k++) {
@@ -394,6 +395,96 @@ function planDeck(decks, i, at, put, under, near) {
   }
 }
 
+/**
+ * How much of a street deck stands over (x, z) (Cutting.js net.cutDecks), out to its fascias' faces: 1 under it, 0
+ * PEN * 2 m beyond its edge, 0.5 at the edge (two box blurs of a 0.5 m mask: a narrow deck shades less). -> cover(x, z),
+ * with cover.boxes the groups of decks' boxes ({ x0, x1, z0, z1 }, 2 m aligned) it covers.
+ */
+function deckShade(decks) {
+  const RES = 0.5, PAD = 2 * PEN + 1, quads = [], mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  for (const d of decks) for (const [L0, R0, L1, R1, , , hw] of d) {
+    const k = (hw + EDGE + 0.06) / hw, out = (C, P) => [C[0] + (P[0] - C[0]) * k, C[1] + (P[1] - C[1]) * k], C0 = mid(L0, R0), C1 = mid(L1, R1);
+    quads.push([out(C0, L0), out(C0, R0), out(C1, R1), out(C1, L1)]);
+  }
+  // the decks' boxes, grown by the penumbra and merged while they overlap
+  let boxes = quads.map((q) => ({ x0: Math.min(...q.map((p) => p[0])) - PAD, x1: Math.max(...q.map((p) => p[0])) + PAD, z0: Math.min(...q.map((p) => p[1])) - PAD, z1: Math.max(...q.map((p) => p[1])) + PAD }));
+  for (let merged = true; merged;) {
+    merged = false;
+    for (let i = 0; i < boxes.length && !merged; i++) for (let j = i + 1; j < boxes.length; j++) {
+      const a = boxes[i], b = boxes[j];
+      if (a.x0 > b.x1 || b.x0 > a.x1 || a.z0 > b.z1 || b.z0 > a.z1) continue;
+      boxes[i] = { x0: Math.min(a.x0, b.x0), x1: Math.max(a.x1, b.x1), z0: Math.min(a.z0, b.z0), z1: Math.max(a.z1, b.z1) }; boxes.splice(j, 1); merged = true; break;
+    }
+  }
+  const grids = boxes.map((b) => {
+    b.x0 = Math.floor(b.x0 / 2) * 2; b.z0 = Math.floor(b.z0 / 2) * 2; b.x1 = Math.ceil(b.x1 / 2) * 2; b.z1 = Math.ceil(b.z1 / 2) * 2;
+    const nx = Math.round((b.x1 - b.x0) / RES), nz = Math.round((b.z1 - b.z0) / RES);
+    return { b, nx, nz, a: new Float32Array(nx * nz) };
+  });
+  const inQuad = (q, x, z) => { let sg = 0; for (let i = 0; i < 4; i++) { const p = q[i], r = q[(i + 1) % 4], c = (r[0] - p[0]) * (z - p[1]) - (r[1] - p[1]) * (x - p[0]); if (c && sg && Math.sign(c) !== sg) return false; sg = sg || Math.sign(c); } return true; };
+  for (const q of quads) for (const g of grids) {
+    const xs = q.map((p) => p[0]), zs = q.map((p) => p[1]);
+    if (Math.min(...xs) > g.b.x1 || Math.max(...xs) < g.b.x0 || Math.min(...zs) > g.b.z1 || Math.max(...zs) < g.b.z0) continue;
+    for (let k = Math.max(0, Math.floor((Math.min(...zs) - g.b.z0) / RES)); k <= Math.min(g.nz - 1, Math.floor((Math.max(...zs) - g.b.z0) / RES)); k++)
+      for (let i = Math.max(0, Math.floor((Math.min(...xs) - g.b.x0) / RES)); i <= Math.min(g.nx - 1, Math.floor((Math.max(...xs) - g.b.x0) / RES)); i++)
+        if (inQuad(q, g.b.x0 + (i + 0.5) * RES, g.b.z0 + (k + 0.5) * RES)) g.a[k * g.nx + i] = 1;
+  }
+  const r = Math.round(PEN / RES);
+  for (const g of grids) for (let pass = 0; pass < 4; pass++) { // a box blur along x, then z, twice
+    const { nx, nz, a } = g, t = new Float32Array(a.length), X = pass % 2 === 0, n = X ? nx : nz, m = X ? nz : nx, at = (i, k) => (X ? k * nx + i : i * nx + k);
+    for (let k = 0; k < m; k++) for (let i = 0; i < n; i++) { let v = 0; for (let j = -r; j <= r; j++) { const q = i + j; if (q >= 0 && q < n) v += a[at(q, k)]; } t[at(i, k)] = v / (2 * r + 1); }
+    g.a = t;
+  }
+  const cover = (x, z) => {
+    for (const g of grids) {
+      const u = (x - g.b.x0) / RES - 0.5, v = (z - g.b.z0) / RES - 0.5;
+      if (u < 0 || v < 0 || u > g.nx - 1 || v > g.nz - 1) continue;
+      const i = Math.min(g.nx - 2, Math.floor(u)), k = Math.min(g.nz - 2, Math.floor(v)), fu = u - i, fv = v - k, A = g.a, w = g.nx;
+      return (A[k * w + i] * (1 - fu) + A[k * w + i + 1] * fu) * (1 - fv) + (A[(k + 1) * w + i] * (1 - fu) + A[(k + 1) * w + i + 1] * fu) * fv;
+    }
+    return 0;
+  };
+  cover.boxes = boxes;
+  return cover;
+}
+
+/**
+ * A pier under a deck (DeckPiers.js cutPiers): the cap beam along the pier line from fascia to fascia (deck-pier-cap,
+ * stretched), the base round the columns (deck-pier-wall, its height the crash wall's or the plinth's), the columns
+ * from it to the cap (deck-pier-column, scaled up). Every level drawn at every distance (they are big).
+ */
+function planPier(p, put) {
+  const m = new THREE.Matrix4(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3();
+  const L = Math.hypot(p.b[0] - p.a[0], p.b[1] - p.a[1]), ux = (p.b[0] - p.a[0]) / L, uz = (p.b[1] - p.a[1]) / L;
+  const kf = (x, y, z, len, Lk, tall) => m.makeBasis(X.set(-uz, 0, ux), Y.set(0, tall, 0), Z.set(-ux * len / Lk, 0, -uz * len / Lk)).setPosition(x, y, z).clone();
+  const c = [(p.a[0] + p.b[0]) / 2, (p.a[1] + p.b[1]) / 2], w = p.e + PIER.wallOver, top = p.y - PIER.cap[1], base = p.floor + p.wall;
+  put('deck-pier-cap', 0, kf(p.a[0], p.y, p.a[1], L, 6, 1), 0, true);
+  put('deck-pier-wall', 0, kf(c[0] - ux * w, p.floor - 0.05, c[1] - uz * w, 2 * w, 6, p.wall + 0.05), 0, true);
+  for (const [x, z] of p.cols) put('deck-pier-column', 0, kf(x, base - 0.05, z, 1, 1, top - base + 0.1), 0, true);
+}
+
+/**
+ * The street decks' sun shadow (Cutting.js net.cutDecks) as hidden concrete in S (RoadNetwork's solid buffer, which
+ * already casts: no draw call of its own): a closed box inside each piece's slab, between the road surface and the
+ * kit's slab underside, out to inside its fascias, and a wall inside each parapet up to under its top. Each piece
+ * goes 0.5 m on at an end that meets another (no light through the joints).
+ */
+export function deckCasters(S, decks) {
+  const C = [0.5, 0.5, 0.5], mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  for (const d of decks) for (const [L0, R0, L1, R1, y0, y1, hw, rails] of d) {
+    const C0 = mid(L0, R0), C1 = mid(L1, R1), l = Math.hypot(C1[0] - C0[0], C1[1] - C0[1]) || 1, tx = (C1[0] - C0[0]) / l * 0.5, tz = (C1[1] - C0[1]) / l * 0.5, k = (hw + EDGE - 0.04) / hw;
+    const P = [[C0, L0, -1], [C0, R0, -1], [C1, R1, 1], [C1, L1, 1]].map(([c, e, sg]) => [c[0] + (e[0] - c[0]) * k + tx * sg, c[1] + (e[1] - c[1]) * k + tz * sg]);
+    const Y = [y0, y0, y1, y1], lo = (i) => [P[i][0], Y[i] - SLAB + 0.02, P[i][1]], hi = (i) => [P[i][0], Y[i] - 0.1, P[i][1]];
+    S.quadP(lo(0), lo(1), lo(2), lo(3), [0, -1, 0], C); S.quadP(hi(0), hi(3), hi(2), hi(1), [0, 1, 0], C);
+    for (let i = 0; i < 4; i++) { const j = (i + 1) % 4, n = [P[j][1] - P[i][1], 0, P[i][0] - P[j][0]], nl = Math.hypot(n[0], n[2]) || 1; S.quadP(lo(i), lo(j), hi(j), hi(i), [n[0] / nl, 0, n[2] / nl], C); }
+    for (const [a, b, ya, yb, [nx, nz]] of rails) { // inside the parapet (0.15 to 0.40 out from the barrier's line, its top 0.55 up)
+      const o = EDGE - 0.13, A = [a[0] + nx * o, a[1] + nz * o], B = [b[0] + nx * o, b[1] + nz * o];
+      const q = [[A[0], ya - SLAB + 0.02, A[1]], [B[0], yb - SLAB + 0.02, B[1]], [B[0], yb + 0.5, B[1]], [A[0], ya + 0.5, A[1]]];
+      S.quadP(...q, [nx, 0, nz], C); S.quadP(q[1], q[0], q[3], q[2], [-nx, 0, -nz], C);
+    }
+  }
+}
+
 // ------------------------------------------------------------------ materials
 /** The opaque material: the trim sheet's, with the face tile's maps beside it (aKit picks; 2 tiles the face's plain band). */
 function opaqueMaterial(mats) {
@@ -443,12 +534,13 @@ function shadowMaterial() {
 /** The cards material: the marks' (blended, polygon offset), vines alpha-tested on it, the chain link's texture beside it. */
 function cardsMaterial(mats) {
   const m = mats.Stain.clone(), u = { uChain: { value: mats.ChainLink.map } };
-  Object.assign(m, { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
+  Object.assign(m, { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8, vertexColors: true });
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aKit;\nvarying float vKit;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvKit = mod(aKit, 8.0);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uChain;\nvarying float vKit;')
-      .replace('#include <map_fragment>', `${THREE.ShaderChunk.map_fragment.replace('texture2D( map, vMapUv )', 'mix(texture2D( map, vMapUv ), texture2D( uChain, vMapUv ), step(1.5, vKit))')}
+      .replace('#include <map_fragment>', `if (vKit > 2.5) { gl_FragColor = vec4(0.0, 0.0, 0.0, vColor.r); return; } // a deck's shade on the floor: what is under it times 1 - alpha
+${THREE.ShaderChunk.map_fragment.replace('texture2D( map, vMapUv )', 'mix(texture2D( map, vMapUv ), texture2D( uChain, vMapUv ), step(1.5, vKit))')}
 if (vKit > 0.5 && vKit < 1.5) { if (diffuseColor.a < 0.5) discard; diffuseColor.a = 1.0; }`);
   };
   m.customProgramCacheKey = () => 'wall-kit-cards';
@@ -461,16 +553,22 @@ const FAR = new Set(['wall-barrier', 'wall-grime', 'wall-pilaster-far']); // far
 
 export class Walls {
   /**
-   * @param {{ kit: any, runs: number[][][], at: { barrier: Function, street: Function, deck: Function, mouth: Function }, decks?: any[], concrete?: any, near?: boolean }} o
+   * @param {{ kit: any, runs: number[][][], at: { barrier: Function, street: Function, deck: Function, mouth: Function }, decks?: any[], concrete?: any, near?: boolean, piers?: any[], cut?: any }} o
    *   kit: loadWallKit's; runs: wallRuns; at: the site's answers (wallSite); decks: Cutting.js net.cutDecks (planDeck);
-   *   concrete: Cutting.js net.cutConcrete; near: false never builds the near level (phones)
+   *   concrete: Cutting.js net.cutConcrete; near: false never builds the near level (phones); piers: DeckPiers.js
+   *   cutPiers' piers (planPier); cut: the CutSurface (the floor's shade under the decks)
    */
-  constructor({ kit, runs, at, decks = [], concrete = null, near = true }) {
+  constructor({ kit, runs, at, decks = [], concrete = null, near = true, piers = [], cut = null }) {
     const K = kit.pieces, sections = [], counts = { wallM: 0, sections: 0, pieces: {} };
     this.group = new THREE.Group(); this.group.name = 'wall-kit';
     this.barriers = new Map(); // 16 m cells -> [[ax, az, bx, bz]] foot barrier lines (barrierAt)
     this.boxes = [];           // the foot barriers' colliders [minX, minY, maxX, maxY, minZ, maxZ] (the walls' are Cutting.js's)
     let sec = null, cap = Infinity; // cap: a deck's section ends at this many near-level vertices (no bigger slot than a wall's)
+    // the decks' shade (deckShade): the light a surface keeps under or beside a deck; the wall's face takes a column
+    // every metre through the penumbra (planWall), so its edge is where the deck's is
+    const cover = deckShade(decks), lit = (x, z) => 1 - SHADE * cover(x, z);
+    this.shadeAt = lit;
+    at.shadeCols = (pt, a0, a1) => { const out = []; for (let s = Math.ceil(a0) + 0.5; s < a1 - 0.3; s += 1) { const c = cover(...pt(s)); if (c > 0.002 && c < 0.998) out.push(s); } return out; };
     const section = (S) => {
       if (!sec || S - sec.s0 >= SECTION || sec.nv[0] > cap) { sec = { s0: S, box: new THREE.Box3(), bufs: [TIERS.map(() => new Buf()), TIERS.map(() => new Buf())], plan: [], nv: [0, 0], ni: [0, 0] }; sections.push(sec); }
       return sec;
@@ -487,17 +585,18 @@ export class Walls {
         lineBoxes(f([o.x, o.z]), f([a.x, a.z]), [e[0], e[2]], (x, z, t) => [o.y + (a.y - o.y) * t - 0.2, o.y + (a.y - o.y) * t + POUR], this.boxes);
       }
       sc.box.expandByPoint(o);
+      const tint = p.startsWith('deck-') ? 1 : lit(o.x, o.z); // (what stands under a deck is in its shade already)
       if (near && !far && piece.near) {
-        sc.plan.push([piece.near, Float32Array.from(m.elements), du]);
+        sc.plan.push([piece.near, Float32Array.from(m.elements), du, tint]);
         for (const { geo, mat } of piece.near) { const k = SLOT[mat][0]; sc.nv[k] += geo.attributes.position.count; sc.ni[k] += geo.index.count; }
       }
-      if ((far || p !== 'wall-pilaster') && p !== 'wall-light') for (const { geo, mat } of piece.far || []) sc.bufs[SLOT[mat][0]][all || FAR.has(p) ? 1 : 2].geo(geo, m, nm, SLOT[mat][1] + NOSHADOW, du);
+      if ((far || p !== 'wall-pilaster') && p !== 'wall-light') for (const { geo, mat } of piece.far || []) sc.bufs[SLOT[mat][0]][all || FAR.has(p) ? 1 : 2].geo(geo, m, nm, SLOT[mat][1] + NOSHADOW, du, tint);
     };
     /** a face quad: [[x, z], y0, y1, foot, top, u] at both ends */
     const face = (S, E, [nx, nz], pour, tone, warm) => {
       const sc = section(S), B = sc.bufs[0][0], id = [];
       for (const [[x, z], y0, y1, f, t, u] of E) for (const y of [y0, y1]) {
-        const e = tone * (1 - 0.2 * Math.max(0, 1 - (y - f) / (pour + 1.2)) - 0.18 * Math.max(0, 1 - (t - y) / 0.6));
+        const e = tone * (1 - 0.2 * Math.max(0, 1 - (y - f) / (pour + 1.2)) - 0.18 * Math.max(0, 1 - (t - y) / 0.6)) * lit(x, z);
         id.push(B.v(x, y, z, nx, 0, nz, u, -(y - f - pour) / LIFT, [e * (1 + warm), e, e * (1 - warm)], 1));
         sc.box.expandByPoint(o.set(x, y, z));
       }
@@ -516,6 +615,22 @@ export class Walls {
     cap = 0.92 * Math.max(...sections.map((s) => s.nv[0])) || Infinity;
     decks.forEach((_, i) => { sec = null; const n = sections.length; planDeck(decks, i, at, put, under, near); for (const s of sections.slice(n)) s.near = DECK_NEAR; });
     counts.decks = decks.length;
+    // the piers under the decks (planPier), each its own section, near as a deck's
+    piers.forEach((p) => { sec = null; const n = sections.length; planPier(p, put); for (const s of sections.slice(n)) s.near = DECK_NEAR; });
+    counts.piers = piers.length;
+    // the floor in the decks' shade: blended over it, a dark cards quad that keeps lit(x, z) of what is under it (aKit 3:
+    // no light of its own, its alpha the shade), in the cutting's floor cells (Cutting.js tiles), a section per group of
+    // decks drawn at every distance
+    if (cut) for (const box of cover.boxes) {
+      sec = null; const sc = section(0), B = sc.bufs[1][0];
+      tiles(cut, box, (poly, inside) => {
+        if (!inside) return;
+        const a = poly.map(([x, z]) => SHADE * cover(x, z)), y = poly.map(([x, z]) => cut.floorAt(x, z));
+        if (Math.max(...a) < 0.01 || Math.max(...y) - Math.min(...y) > 0.6) return;
+        const id = poly.map(([x, z], k) => { sc.box.expandByPoint(o.set(x, y[k] + FLOOR_LIFT, z)); return B.v(x, y[k] + FLOOR_LIFT, z, 0, 1, 0, 0, 0, [a[k], a[k], a[k]], 3); });
+        for (let k = 1; k + 1 < id.length; k++) B.idx.push(id[0], id[k], id[k + 1]);
+      }, 2);
+    }
     // the other concrete over the cutting, in 64 m cells: the face tile's plain band
     if (concrete && concrete.idx.length) {
       const { pos: P, nor: N, col: C, idx: I } = concrete, cells = new Map();
@@ -552,6 +667,7 @@ export class Walls {
       if (!n) return null;
       const bm = new THREE.BatchedMesh(n, V, I, mat);
       bm.sortObjects = bm.perObjectFrustumCulled = bm.frustumCulled = false; // no per-pass culling: three re-uploads the draw list's texture every pass it culls in bm.castShadow = k === 0; bm.receiveShadow = true;
+      bm.receiveShadow = true; // the decks', the buildings' and the trees' shadows on the walls (the kit casts none: the slabs do, deckCasters)
       bm.renderOrder = k; bm.name = k ? 'wall-kit-cards' : 'wall-kit';
       if (!k) bm.customDepthMaterial = shadowMaterial();
       sections.forEach((s, i) => { s.ids = s.ids || [[], []]; s.ids[k] = geos[i].map((g) => { if (!g) return -1; const id = bm.addInstance(bm.addGeometry(g)); bm.setVisibleAt(id, false); return id; }); });
@@ -583,7 +699,7 @@ export class Walls {
     if (!sl) return false;
     if (on) {
       const B = [new Buf(), new Buf()], m = new THREE.Matrix4(), nm = new THREE.Matrix3();
-      for (const [level, e, du] of s.plan) { m.fromArray(e); nm.getNormalMatrix(m); for (const { geo, mat } of level) B[SLOT[mat][0]].geo(geo, m, nm, SLOT[mat][1], du); }
+      for (const [level, e, du, tint] of s.plan) { m.fromArray(e); nm.getNormalMatrix(m); for (const { geo, mat } of level) B[SLOT[mat][0]].geo(geo, m, nm, SLOT[mat][1], du, tint); }
       this.meshes.forEach((bm, k) => { if (bm && sl.ids[k] >= 0) { bm.setGeometryAt(sl.geo[k], join([s.base[k], B[k]]) || EMPTY()); bm.setVisibleAt(sl.ids[k], true); } });
       s.slot = sl;
     } else {
@@ -650,7 +766,7 @@ export function wallSite(net, cut, top, runs) {
   const decks = net.cutDecks || [];
   net.cutDecks = null; // read once
   return {
-    runs, concrete, decks,
+    runs, concrete, decks, cut, piers: net.cutPierPlan ? net.cutPierPlan.piers : [],
     at: {
       // a lowered freeway's carriageway within about 3.5 m of the foot
       barrier: (x, z, nx, nz, foot) => {

@@ -16,20 +16,20 @@
 //   - a street built on the ground by rule 2.1b crosses a deck that does not clear it (no ramp-foot exemption),
 //   - in a city with cuttings (rule 2.1c, Atlanta): a freeway is not its clear height and a deck's depth under a street's
 //     deck that crosses it, or rides a deck the swap raised; the ground is not open over a lowered freeway (its floor
-//     at the freeway's height), a pier stands in a carriageway, or a wall's collider in a road's driving line (a
-//     deck's barrier ran across the junctions on it),
+//     at the freeway's height), a pier stands in a carriageway, or a pier under a deck over the cutting (its columns,
+//     base or cap) over the paving of a road under it,
+//   - in any city: a wall's or a deck barrier's collider stands in a road's driving line (a barrier ran across a
+//     junction; not at an end nothing goes on from, which its barrier closes; that every deck edge with a drop beside
+//     has one: test/deck-barriers.mjs),
 //   - a ramp a car drives on is steeper than CUT.rampGrade, or any road than BRIDGE.hardGrade, over 5 m (the deck, the
 //     ground or a cutting's floor; judged in RULE_CITIES, printed for the others),
-//   - a street's deck over a cutting has an opening in its barrier wider than a car (1.9 m, standard 1.1) and a margin
-//     that leads off the deck: beside it the cutting 2 m or more below, no other road's paving at the deck's height
-//     (a junction or a ramp's mouth on the deck), no collider,
 //   - in any city: a road's centre line (as mapped, as a deck, on the ground) has two points closer than 0.5 m (prep's
 //     mitre doubles at a zero-length step: the road flares to twice its width there).
 import * as THREE from 'three';
 import { MapWorld, RBIT } from '@vibe/engine/world';
-import { BRIDGE, CUT } from '../src/world/standard.js';
-import { isFreeway } from '../src/world/Cutting.js';
+import { BRIDGE, CUT, PIER } from '../src/world/standard.js';
 import { prepareAtlanta, ATL_ROADS } from '../samples/atlanta-drive/dress.js';
+import { CHI_ROADS } from '../samples/chicago-drive/dress.js';
 import { mapCities } from './helpers/cities.mjs';
 
 let failures = 0;
@@ -45,7 +45,7 @@ const cross = (a, b, c, d) => { // t along a-b where it crosses c-d, or -1
 const inside = ([x, z], r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const a = r[i], b = r[j]; if ((a[1] > z) !== (b[1] > z) && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
 const segDist = (x, z, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z); };
 const CITIES = { atlanta: prepareAtlanta, nyc: null, chicago: null, miami: null };
-const RULE_CITIES = new Set(['atlanta']); // on the full bridge rules (roads.cut / bridgeRules); the others keep their mapped decks until their own pass: printed, not judged
+const RULE_CITIES = new Set(['atlanta', 'chicago', 'nyc', 'miami']); // on the full bridge rules (roads.cut / bridgeRules): every city; a city on its mapped decks would be printed, not judged
 for (const k of ['info', 'log']) console[k] = () => {};
 const out = console.error;
 
@@ -53,7 +53,7 @@ for (let { city, map } of mapCities(Object.keys(CITIES))) { // one with --city= 
   const prep = CITIES[city];
   judged = RULE_CITIES.has(city);
   if (prep) map = prep(map) || map;
-  const world = new MapWorld({ scene: new THREE.Scene(), renderer: null, terrain: false, data: { map, farlandUrl: false }, traffic: false, streaming: false, physics: false, roads: city === 'atlanta' ? { cut: ATL_ROADS.cut } : undefined });
+  const world = new MapWorld({ scene: new THREE.Scene(), renderer: null, terrain: false, data: { map, farlandUrl: false }, traffic: false, streaming: false, physics: false, roads: city === 'atlanta' ? { cut: ATL_ROADS.cut } : city === 'chicago' ? { bridgeRules: CHI_ROADS.bridgeRules, bascule: CHI_ROADS.bascule } : RULE_CITIES.has(city) ? { bridgeRules: true } : undefined });
   await world.load(() => {});
   const net = world.net, o = world.offset, B = net.roads.filter((R) => R.bridge), G = net.roads.filter((R) => !R.bridge && !R.st.minor && !R.filler);
   const at = (p) => `${Math.round(p[0] + o.x)},${Math.round(p[1] + o.z)}`;
@@ -61,7 +61,7 @@ for (let { city, map } of mapCities(Object.keys(CITIES))) { // one with --city= 
   const up = (R, i) => R.hs[i] - R.hg[i] > 0.5;
   const rails = (net.railIn || []).filter((r) => r && !r.e && !r.b && r.p && r.p.length > 1);
   const nodesOf = new Map(B.map((R) => [R, new Set(R.dpts.map(key))]));
-  const bad = { nothing: [], low: [], tree: [], building: [], sag: [], steep: [], flat: [], over: [], shut: [], pier: [], wall: [], grade: [] }, steep = [];
+  const bad = { nothing: [], low: [], tree: [], building: [], sag: [], steep: [], flat: [], over: [], shut: [], pier: [], wall: [], grade: [], pierOn: [] }, steep = [];
   const flat = net.swap.flat;
   const houses = (world.data || map).buildings.filter((q) => q && q.p && q.p.length > 2).map((q) => ({ p: q.p, h: q.h || 0, x0: Math.min(...q.p.map((v) => v[0])), x1: Math.max(...q.p.map((v) => v[0])), z0: Math.min(...q.p.map((v) => v[1])), z1: Math.max(...q.p.map((v) => v[1])) }));
   for (const R of B) {
@@ -164,10 +164,21 @@ for (let { city, map } of mapCities(Object.keys(CITIES))) { // one with --city= 
     if (b[1] > net.gh(x, z)) continue; // a deck's underside, not a pier
     net.segHash.forEachNear(x, z, r, (sg, t, lat) => { if (Math.abs(lat) < sg.hw + r - 0.05 && !sg.zone) bad.pier.push(`${sg.road.r.n || sg.road.st.cls} at ${at([x, z])}`); });
   }
+  // a cutting's piers (DeckPiers.js): no column, base or cap over the paving of a road under the deck (its lanes and
+  // shoulders: the base stands PIER.margin off it, the cap keeps the clear height)
+  const PL = net.cutPierPlan || { piers: [], spans: [] };
+  for (const p of PL.piers) {
+    const L = Math.hypot(p.b[0] - p.a[0], p.b[1] - p.a[1]), ux = (p.b[0] - p.a[0]) / L, uz = (p.b[1] - p.a[1]) / L, c = [(p.a[0] + p.b[0]) / 2, (p.a[1] + p.b[1]) / 2];
+    const paved = (x, z, pad) => { let on = null; const f = (sg, t, lat) => { if (!on && Math.abs(lat) < sg.hw + pad && sg.ha + (sg.hb - sg.ha) * t < p.y - 1) on = sg.road; }; net.segHash.forEachNear(x, z, pad + 1, f); net.deckHash.forEachNear(x, z, pad + 1, f); return on; };
+    const probe = (t0, t1, half, pad, what) => { for (let t = t0; t <= t1; t += 0.2) for (const o of [-half, 0, half]) { const x = c[0] + ux * t - uz * o, z = c[1] + uz * t + ux * o, r = paved(x, z, pad); if (r) return bad.pierOn.push(`${what} of ${p.deck.r.n || p.deck.st.cls} on ${r.r.n || r.st.cls} at ${at([x, z])}`); } };
+    probe(-L / 2, L / 2, PIER.cap[0] / 2, -0.05, 'cap');
+    probe(-p.e - PIER.wallOver, p.e + PIER.wallOver, PIER.wall[0] / 2, PIER.margin - 0.05, 'base');
+    for (const [x, z] of p.cols) for (let a = 0; a < 6.28; a += 0.5) { const r = paved(x + Math.cos(a) * PIER.col / 2, z + Math.sin(a) * PIER.col / 2, PIER.margin - 0.05); if (r) { bad.pierOn.push(`column of ${p.deck.r.n || p.deck.st.cls} on ${r.r.n || r.st.cls}`); break; } }
+  }
   // the grade a car drives: every road's surface (a deck's heights, a ground road's, in a cutting its floor), over 5 m
   // steps; a ramp no steeper than CUT.rampGrade, nothing steeper than BRIDGE.hardGrade (judged where RULE_CITIES says)
-  const grades = [], wg = new Map(); // (the wall colliders by 8 m cell)
-  for (const b of net.walls) for (let i = Math.floor(b[0] / 8); i <= Math.floor(b[2] / 8); i++) for (let k = Math.floor(b[4] / 8); k <= Math.floor(b[5] / 8); k++) { const c = `${i},${k}`; if (!wg.has(c)) wg.set(c, []); wg.get(c).push(b); }
+  const grades = [], wg = new Map(); // (the wall and deck barrier colliders by 8 m cell)
+  for (const b of [...(net.walls || []), ...net.barriers]) for (let i = Math.floor(b[0] / 8); i <= Math.floor(b[2] / 8); i++) for (let k = Math.floor(b[4] / 8); k <= Math.floor(b[5] / 8); k++) { const c = `${i},${k}`; if (!wg.has(c)) wg.set(c, []); wg.get(c).push(b); }
   const wallAt = (x, z, y) => (wg.get(`${Math.floor(x / 8)},${Math.floor(z / 8)}`) || []).some((b) => x > b[0] && x < b[2] && z > b[4] && z < b[5] && b[1] < y + 0.6 && b[3] > y + 0.25);
   for (const R of net.roads) {
     if (R.st.minor || R.filler) continue;
@@ -177,7 +188,10 @@ for (let { city, map } of mapCities(Object.keys(CITIES))) { // one with --city= 
       const dx = P[i + 1][0] - P[i][0], dz = P[i + 1][1] - P[i][1], m = Math.ceil(Math.hypot(dx, dz)) || 1;
       for (let k = 0; k <= m; k++) { const x = P[i][0] + dx * k / m, z = P[i][1] + dz * k / m; S.push([x, z, R.bridge ? R.hs[i] + (R.hs[i + 1] - R.hs[i]) * k / m : net.gh(x, z)]); }
     }
-    const w = S.find(([x, z, y]) => wallAt(x, z, y)); // one finding a road
+    // (not at an end nothing goes on from at its height: a deck's end in the air is closed by its barrier)
+    const goesOn = ([x, z, y], [qx, qz]) => { const l = Math.hypot(x - qx, z - qz) || 1; let on = false; const f = (sg, u) => { if (sg.road !== R && Math.abs(sg.ha + (sg.hb - sg.ha) * u - y) < 0.5) on = true; }; net.deckHash.forEachNear(x + (x - qx) / l, z + (z - qz) / l, 0, f); net.segHash.forEachNear(x + (x - qx) / l, z + (z - qz) / l, 0, f); return on; };
+    const shut = [!goesOn(S[0], S[1]), !goesOn(S[S.length - 1], S[S.length - 2])];
+    const w = S.find(([x, z, y], k) => wallAt(x, z, y) && !(k === 0 && shut[0]) && !(k === S.length - 1 && shut[1])); // one finding a road
     if (w) bad.wall.push(`${R.r.n || R.st.cls} at ${at(w)}`);
     let worst = 0, wi = 0;
     for (let i = 0, j = 0; i < S.length; i++) {
@@ -194,27 +208,6 @@ for (let { city, map } of mapCities(Object.keys(CITIES))) { // one with --city= 
     const P = R[f], i = P ? P.findIndex((p, j) => j && Math.hypot(p[0] - P[j - 1][0], p[1] - P[j - 1][1]) < 0.5) : -1;
     if (i > 0) stubs.push(`${R.r.n || R.st.cls} (${f}) at ${at(P[i])}`);
   }
-  // openings off a street's deck over the cutting: just outside each barrier's line, metre by quarter metre
-  const opens = [], CAR = 1.9 + 0.5, OUT = BRIDGE.barrier[0] + 0.5;
-  const paved = (x, z, y) => { let on = false; const f = (sg, u, lat) => { if (Math.abs(lat) < sg.hw && Math.abs(sg.ha + (sg.hb - sg.ha) * u - y) < 0.5) on = true; }; net.deckHash.forEachNear(x, z, 0, f); net.segHash.forEachNear(x, z, 0, f); return on; };
-  const blocked = (a, b, y) => { for (let k = 0; k <= 4; k++) { const x = a[0] + (b[0] - a[0]) * k / 4, z = a[1] + (b[1] - a[1]) * k / 4; if ((wg.get(`${Math.floor(x / 8)},${Math.floor(z / 8)}`) || []).some((q) => x > q[0] - 0.05 && x < q[2] + 0.05 && z > q[4] - 0.05 && z < q[5] + 0.05 && q[1] < y + 0.5 && q[3] > y + 0.5)) return true; } return false; };
-  if (cut) for (const R of B) {
-    if (isFreeway(R.src) || !R.hs) continue;
-    const P = R.dpts, hw = R.st.hw;
-    for (const sg of [1, -1]) {
-      let run = 0, from = null;
-      const end = () => { if (run > CAR) opens.push(`${R.r.n || R.st.cls} at ${at(from)}: ${run.toFixed(1)} m`); run = 0; from = null; };
-      for (let i = 0; i + 1 < P.length; i++) {
-        const a = P[i], b = P[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = -(b[1] - a[1]) / L * sg, nz = (b[0] - a[0]) / L * sg, n = Math.ceil(L / 0.25);
-        for (let k = 0; k < n; k++) {
-          const t = k / n, x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t, y = R.hs[i] + (R.hs[i + 1] - R.hs[i]) * t, O = [x + nx * (hw + OUT), z + nz * (hw + OUT)];
-          const off = cut.inside(O[0], O[1]) && net.gh(O[0], O[1]) < y - 2 && !paved(O[0], O[1], y) && !blocked([x + nx * (hw - 0.3), z + nz * (hw - 0.3)], O, y);
-          if (off) { if (!from) from = [x, z]; run += L / n; } else if (from) end();
-        }
-      }
-      if (from) end();
-    }
-  }
   const show = (l) => (l.length ? l.slice(0, 4).join('; ') + (l.length > 4 ? ` (+${l.length - 4})` : '') : '');
   out(`${city}: ${B.length} decks`);
   check(`${city}: raised decks with nothing under them`, bad.nothing.length, show(bad.nothing));
@@ -227,9 +220,13 @@ for (let { city, map } of mapCities(Object.keys(CITIES))) { // one with --city= 
   check(`${city}: freeways not under a street's deck that crosses them`, bad.over.length, show(bad.over));
   check(`${city}: lowered freeway with no open cutting over it`, bad.shut.length, show(bad.shut));
   check(`${city}: piers standing in a carriageway`, bad.pier.length, show(bad.pier));
-  check(`${city}: walls standing in a driving line`, bad.wall.length, show(bad.wall));
-  check(`${city}: openings wider than a car off a deck over a cutting`, opens.length, show(opens));
+  check(`${city}: walls or deck barriers standing in a driving line`, bad.wall.length, show(bad.wall));
   { const j = judged; judged = true; check(`${city}: road centre lines with points closer than 0.5 m`, stubs.length, show(stubs)); judged = j; }
+  if (PL.piers.length || PL.spans.length) {
+    check(`${city}: cutting piers on a driven surface`, bad.pierOn.length, show(bad.pierOn));
+    const long = PL.spans.filter((q) => q.long);
+    out(`      ${city}: ${PL.piers.length} pier lines under ${PL.spans.length} deck spans over the cutting; longest span with no ground for a pier (over ${PIER.span} m): ${long.map((q) => `${q.name} at ${at(q.at)} ${Math.max(...q.spans).toFixed(0)} m`).join('; ')}`);
+  }
   if (RULE_CITIES.has(city)) check(`${city}: ramps steeper than ${CUT.rampGrade * 100} %, roads than ${BRIDGE.hardGrade * 100} %`, bad.grade.length, show(bad.grade));
   out(`      ${city}: ${steep.length} decks steeper than ${BRIDGE.grade * 100} % (over ${BRIDGE.maxGrade * 100} %: with the reason): ${steep.join('; ')}`);
 }
