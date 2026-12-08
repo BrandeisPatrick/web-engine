@@ -122,6 +122,13 @@ Rules that go with the table:
    road with no room for 4.5 m is not built. A way that lies mostly inside a building's footprint (a ramp inside
    a car park or an arena) is not built, and a driveway is cut back where it meets the wall. A street that the
    map runs under a building is kept, and the building is raised 5 m over it.
+   **Freeway-class carriageways side by side** whose pavings overlap each give up to half the overlap from their
+   shoulders; their lanes stay. A ramp squeezed between two carriageways is its lane alone: Miami's causeway exit to
+   5th Street is one 4.3 m lane, 4.5 m paved by rule 1, not the 5.5 m of a ramp with room. It runs its whole 94 m
+   between the carriageway it leaves (their pavings overlap 0.3 to 1.3 m: the gore) and the other carriageway,
+   0.1 to 1.0 m away at the same height with the barrier between them; 5.5 m would put its lane on the other
+   carriageway's paving or leave no room for that barrier. Kept on purpose: the map's two carriageways are right,
+   and a lane of 4.3 m between barriers holds the car (standard 2.5).
    **A through road keeps its lanes.** A road of tertiary class and up or a ramp (`THROUGH`) keeps its lane count
    and lane width: a building on its shoulders or parking lanes trims them; one standing more than 1.5 m into its
    lanes is raised 5 m over it when it crosses the centre line, stands on a freeway class (`FREEWAY`: motorway,
@@ -246,10 +253,14 @@ A bridge is a road that passes over something. That is the whole definition, and
    - Every edge of a deck with a drop of more than 0.5 m beside it (ground, water, a cutting, a lower road or deck)
      carries a barrier, drawn and with its collider. The collider stands 1.1 m over the deck's surface (above the
      drawn barrier, so a car pressed against it is never lifted over), 0.4 m deep, from under the deck; a car at
-     40 m/s does not pass it, and a car glancing off it slides along it (on a slant as straight).
+     40 m/s does not pass it, and a car glancing off it slides along it, about parallel to it (on a slant as straight).
    - An opening only where another road goes on at the deck's height (a junction, a fork, a ramp's mouth), cut to
      that road's paved width; beside a gore only where the ramp across it is at the deck's height. A road's paving
-     ends at its last point: the round end a map index gives a road past it is no opening.
+     ends at its last point: the round end a map index gives a road past it is no opening. The road that goes on
+     holds a car all the way: a ground road's paving is solid where it is drawn, over the map's water too (a
+     shoreline drawn a metre into it: Miami's Terminal Island street left the deck over water), and a ramp-foot zone
+     with any part of its width over a cutting is deck, not street (two Atlanta streets had a 2 m strip over the
+     cutting's edge where they met their decks).
    - Two decks side by side at different heights: the higher one's edge carries the barrier.
    - A deck's end that nothing goes on from at its height is closed by a barrier: an end in the air (the map's
      edge, a way that stops), or the part of a wider deck's end beside a narrower road it meets.

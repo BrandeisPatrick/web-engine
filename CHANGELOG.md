@@ -33,6 +33,19 @@
   (New York's deck barriers at 20 m/s and 5 degrees: 9 % of its speed kept after 1.5 s). Each piece now carries the
   wall's normal (`Cutting.lineBoxes`, `ColliderGrid.add`) and `obbVsAabb` pushes along it, except on a hit on the
   wall's end: 92 % kept; `test/deck-barriers.mjs` checks the median glance in each city keeps 75 %.
+- A glance off a barrier no longer spins the car. A wall hit's yaw kick took no account of the angle, so a 5 degree
+  glance at 20 m/s spun the car at 1.0 to 1.3 rad/s (up to 2), and on New York's 4.5 m bus ramp deck it crossed
+  into the far barrier. The step's kick now turns the car no faster than to the wall's line in 0.25 s
+  (`VehicleController` `GLANCE_T`): 0.35 rad/s, the car ends about 1 degree off the barrier's line; 10 degree hits
+  0.75 rad/s, 45 degree hits unchanged. `test/deck-barriers.mjs` holds the median glance to 0.5 rad/s.
+- The road that goes on from a deck holds a car all the way (standard 2.5). The ground under a ground road's paving
+  over the map's water is that paving (`MapWorld.getGroundHeight`): Miami's Terminal Island street left its deck over
+  1 m of water, 0.65 m down. A ramp-foot zone with any part of its width over a cutting is deck (`RoadNetwork`: it
+  checked only the centre line): two Atlanta streets met their decks with a 2 m strip 6.2 m over the cutting.
+  `test/deck-barriers.mjs` now counts such a spot as a `hole`, not an opening.
+- Every scripted drive route ends at least 16 m inside the map's edge: Atlanta's `pair-nb-spring-edge` and two
+  more ended past the edge wall (6 m in), so the car met it as the route finished; nine ends moved, and
+  `tools/checks/drive.mjs` fails a route that ends within 16 m of the edge.
 - Where the bridge rules meet the exits: a main road's deck whose foot is the node a ground ramp leaves (or joins)
   stays on the ground to the ramp's gore nose before it climbs (standard 2.4, `RoadNetwork.footZone`), and a gore on
   a deck's ground part is a ground gore (in the ground hash, no deck underside, no barrier across its end). Chicago's

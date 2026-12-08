@@ -19,6 +19,7 @@ the scoreboard is [metric/README.md](../../metric/README.md); the reusable check
 | ["30 or 60"](08-thirty-or-sixty.md) | "You either do 30 FPS or 60, depending on the performance. And also for mobile, mobile usually 30." | His sentence replaced an engine-tuning question: a frame-rate mode, 60 or a steady 30, phones 30; a day later one standard, a steady 30, with no option for the player |
 | [The 930 MB collection](09-the-930-mb-collection.md) | "optimize the engine too, so the game is more smooth" | A 60 second timed drive per city found a 930 MB garbage collection in mid-drive; typed buffers removed it |
 | [The night the plan was five days](10-five-days-in-one-night.md) | "Well, we need 5 days. Can we make it faster? You can literally work all night, right?" | The days were order, not waiting; five agents ran at once and Atlanta's part was merged by morning |
+| [The missing kit](11-the-missing-kit.md) | "all the assets need way much more details, like the map or the buildings needs way much more details." | The building facade kit was missing from most street walls: plans for tiles that share a detail cell replaced each other. Found from red stripes on an Atlanta wall in pictures from the driver's seat, fixed in one line, with the triangle cost paid by lighter far levels |
 
 ## How these were written
 
