@@ -7,23 +7,23 @@
   "about": "metres from the origin where the mid and the far level take over: what their thin members were sized for"
  },
  "tiles": {
-  "punched": {
-   "diff": "tile_punched_diff.jpg",
-   "nor": "tile_punched_nor.jpg",
-   "arm": "tile_punched_arm.jpg",
-   "lit": "tile_punched_lit.png"
+  "balconies": {
+   "diff": "tile_balconies_diff.jpg",
+   "nor": "tile_balconies_nor.jpg",
+   "arm": "tile_balconies_arm.jpg",
+   "lit": "tile_balconies_lit.png"
   },
-  "curtain": {
-   "diff": "tile_curtain_diff.jpg",
-   "nor": "tile_curtain_nor.jpg",
-   "arm": "tile_curtain_arm.jpg",
-   "lit": "tile_curtain_lit.png"
+  "glazing": {
+   "diff": "tile_glazing_diff.jpg",
+   "nor": "tile_glazing_nor.jpg",
+   "arm": "tile_glazing_arm.jpg",
+   "lit": "tile_glazing_lit.png"
   },
-  "slabs": {
-   "diff": "tile_slabs_diff.jpg",
-   "nor": "tile_slabs_nor.jpg",
-   "arm": "tile_slabs_arm.jpg",
-   "lit": "tile_slabs_lit.png"
+  "stucco": {
+   "diff": "tile_stucco_diff.jpg",
+   "nor": "tile_stucco_nor.jpg",
+   "arm": "tile_stucco_arm.jpg",
+   "lit": "tile_stucco_lit.png"
   },
   "plain": {
    "diff": "tile_plain_diff.jpg",
@@ -52,11 +52,11 @@
    },
    "footprint_radius": 34.7,
    "triangles": {
-    "near": 977,
-    "mid": 455,
-    "far": 78
+    "near": 5241,
+    "mid": 603,
+    "far": 293
    },
-   "bytes": 27412
+   "bytes": 87736
   },
   "tower-oval-glass": {
    "file": "tower-oval-glass.glb",
@@ -75,13 +75,13 @@
     "name": "Continuum on South Beach I",
     "records": 1
    },
-   "footprint_radius": 31.4,
+   "footprint_radius": 31.1,
    "triangles": {
-    "near": 436,
-    "mid": 162,
-    "far": 50
+    "near": 5217,
+    "mid": 484,
+    "far": 284
    },
-   "bytes": 18968
+   "bytes": 77792
   },
   "tower-curved-glass": {
    "file": "tower-curved-glass.glb",
@@ -100,13 +100,13 @@
     "name": "ICON at South Beach",
     "records": 1
    },
-   "footprint_radius": 40.9,
+   "footprint_radius": 40.7,
    "triangles": {
-    "near": 132,
-    "mid": 80,
-    "far": 32
+    "near": 2217,
+    "mid": 201,
+    "far": 133
    },
-   "bytes": 11284
+   "bytes": 40600
   },
   "slab-trio": {
    "file": "slab-trio.glb",
@@ -125,13 +125,13 @@
     "name": "Flamingo Point",
     "records": 4
    },
-   "footprint_radius": 147.5,
+   "footprint_radius": 147.0,
    "triangles": {
-    "near": 708,
-    "mid": 284,
-    "far": 121
+    "near": 5597,
+    "mid": 989,
+    "far": 275
    },
-   "bytes": 24136
+   "bytes": 96220
   },
   "tower-deco-hall": {
    "file": "tower-deco-hall.glb",
@@ -150,13 +150,13 @@
     "name": "Old City Hall",
     "records": 1
    },
-   "footprint_radius": 27.6,
+   "footprint_radius": 27.5,
    "triangles": {
-    "near": 114,
-    "mid": 42,
-    "far": 34
+    "near": 3376,
+    "mid": 172,
+    "far": 172
    },
-   "bytes": 7756
+   "bytes": 54444
   },
   "low-deco-fin": {
    "file": "low-deco-fin.glb",
@@ -177,15 +177,15 @@
    },
    "footprint_radius": 22.1,
    "triangles": {
-    "near": 198,
-    "mid": 54,
-    "far": 23
+    "near": 1374,
+    "mid": 372,
+    "far": 166
    },
-   "bytes": 9796
+   "bytes": 34316
   }
  },
  "night": {
-  "frac": 1.0,
+  "frac": 0.8,
   "gain": 0.6,
   "about": "tiles.<t>.lit: R window glass, G a number per window, B the light (< 0.5 warm, to 0.9 cool, 1 always on in the vertex colour); the game lights them by the city's night factor"
  }

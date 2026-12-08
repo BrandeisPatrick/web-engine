@@ -754,8 +754,8 @@
   "points": 0
  },
  "miami-landmarks": {
-  "triangles": 1997,
-  "meshes": 10,
+  "triangles": 15588,
+  "meshes": 11,
   "instanced": 0,
   "instances": 0,
   "skinned": 0,
