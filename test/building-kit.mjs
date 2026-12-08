@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import { BuildingBuilder } from '../src/world/Buildings.js';
 import { FACADE } from '../src/world/FacadeTextures.js';
 import { mulberry32 } from '../src/world/geom.js';
-import { parseBuildingKit, kitWindow, kitFrontage, kitUse } from '../src/world/BuildingKit.js';
+import { parseBuildingKit, kitWindow, kitFrontage, kitUse, KIT_STRIDE } from '../src/world/BuildingKit.js';
 
 let failures = 0;
 const check = (name, ok, got = '') => { if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${got !== '' ? `  (${got})` : ''}`); };
@@ -43,18 +43,25 @@ check('kit given without style.massing: ignored', hash(build({ kit, style: { sto
 
 // ---- kit on
 const B = build({ kit });
+const RUN = /^(cornice|string-course|parapet-coping|water-table)/;
 const by = {}, bad = [];
 for (const c of B.cells) {
   const A = c.kit.a;
   for (let i = 0; i < c.kit.n; i++) {
-    const o = i * 16, name = kit.names[A[o]], meta = kit.pieces[name].meta, x = A[o + 1], y = A[o + 2], z = A[o + 3];
+    const o = i * KIT_STRIDE, name = kit.names[A[o]], meta = kit.pieces[name].meta, x = A[o + 1], y = A[o + 2], z = A[o + 3];
     by[name] = (by[name] || 0) + 1;
     // every piece of this street is on a z = 0 wall facing the street; its x span (origin, then -X = +x... X runs to -x)
     const W = (meta.W || 0) + A[o + 6], blk = blocks.find((q) => x >= q.x0 - 0.5 && x <= q.x0 + q.w + 0.5);
     const slack = name === 'blank-bay' ? 0.31 : name === 'shutters' ? 0.53 : 0.01;
     const x0 = /blade|lamp|ac$/.test(name) ? x : x - W, x1 = x; // X = up x n = (-1, 0, 0) here: the piece spans [x - W, x]
+    if (RUN.test(name)) { // a run along any wall: on its block's outline, facing out, its modules (x scale) inside the wall
+      const ox = A[o + 4], oz = A[o + 5], kx = A[o + 16], b2 = blocks.find((q) => x >= q.x0 - 1e-3 && x <= q.x0 + q.w + 1e-3);
+      const side = b2 && [[0, -1, z, x - b2.x0], [1, 0, x - b2.x0 - b2.w, z], [0, 1, z - 18, b2.x0 + b2.w - x], [-1, 0, x - b2.x0, 18 - z]].find((q) => q[0] === ox && q[1] === oz);
+      if (!side || Math.abs(side[2]) > 1e-3 || side[3] < -1e-3 || (!name.endsWith('-corner') && side[3] - kx < -1e-3)) bad.push(`${name}@${x.toFixed(1)},${y.toFixed(1)},${z.toFixed(2)}`);
+      continue;
+    }
     if (name.startsWith('roof-')) { if (!blk || x < blk.x0 || x > blk.x0 + blk.w || z < 0 || z > 18 || y < 5) bad.push(`${name}@${x.toFixed(1)},${y.toFixed(1)},${z.toFixed(2)}`); continue; } // on its roof
-    if (Math.abs(z) > 1e-3 || A[o + 4] !== 0 || A[o + 5] !== -1 || !blk || x0 < blk.x0 - slack || x1 > blk.x0 + blk.w + slack || y < -1e-3) bad.push(`${name}@${x.toFixed(1)},${y.toFixed(1)},${z.toFixed(2)}`);
+    if (Math.abs(z) > (name === 'fe-drop-ladder' ? 1.1 + 1e-3 : 1e-3) || A[o + 4] !== 0 || A[o + 5] !== -1 || !blk || x0 < blk.x0 - slack || x1 > blk.x0 + blk.w + slack || y < -1e-3) bad.push(`${name}@${x.toFixed(1)},${y.toFixed(1)},${z.toFixed(2)}`);
   }
 }
 check('kit on: pieces on their own wall, inside it, above the ground', !bad.length, bad.slice(0, 4).join(' '));
@@ -67,8 +74,20 @@ for (const c of B.cells) {
   const P = c.wins.P, I = c.wins.I;
   for (let i = 0; i < c.wins.n; i++) if (I[i * 4 + 1] & 4 || (I[i * 4 + 1] & 8)) {
     flagged++;
-    for (let j = 0; j < c.kit.n; j++) if (Math.hypot(c.kit.a[j * 16 + 11] - P[i * 4], c.kit.a[j * 16 + 12] - P[i * 4 + 2]) < 1e-3) { matched++; break; }
+    for (let j = 0; j < c.kit.n; j++) if (Math.hypot(c.kit.a[j * KIT_STRIDE + 11] - P[i * 4], c.kit.a[j * KIT_STRIDE + 12] - P[i * 4 + 2]) < 1e-3) { matched++; break; }
   }
 }
 check('kit on: every unit the kit hides has its piece at the same anchor', flagged > 0 && flagged === matched, `${matched} of ${flagged}`);
+// and each relief vertex the kit hides (the old sign, awning, runs, roof boxes) has a piece at its anchor
+let hid = 0, found = 0;
+for (const c of B.cells) {
+  const R = c.rel, at = new Set();
+  for (let j = 0; j < c.kit.n; j++) at.add(`${Math.round(c.kit.a[j * KIT_STRIDE + 11] * 100)},${Math.round(c.kit.a[j * KIT_STRIDE + 12] * 100)}`);
+  for (let i = 0; i < R.n; i++) if (R.rl[i * 4 + 3] === 1) {
+    hid++;
+    const ax = Math.round(R.pos[i * 3] * 100) + R.rl[i * 4], az = Math.round(R.pos[i * 3 + 2] * 100) + R.rl[i * 4 + 1];
+    if ([-1, 0, 1].some((u) => [-1, 0, 1].some((v) => at.has(`${ax + u},${az + v}`)))) found++;
+  }
+}
+check('kit on: every relief vertex the kit hides has a piece at its anchor', hid > 0 && hid === found, `${found} of ${hid}`);
 if (failures) { console.log(`${failures} failed`); process.exit(1); }

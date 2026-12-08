@@ -9,23 +9,26 @@
 // real openings: a frontage piece per ground-floor bay by what the building is (kitFrontage: shops on a retail street,
 // a lobby or a pair of doors under an office, a stoop on a residential block, a dock or a garage door on an industrial
 // or parking building), the window unit of its style in each opening above (kitWindow) with shutters, an air
-// conditioner or a flower box here and there, and the shop fronts' sign band, awning, blade sign and lamps where
-// storefront() draws them (same spans, same colours).
-// BuildingKit draws the plans of the cells whose near level is built: one InstancedMesh per piece and level (a draw call
+// conditioner or a flower box here and there, the shop fronts' sign band (its frame: the engine's sign face stays in
+// it), awning, blade sign and lamps where storefront() draws them (same spans, same colours), the cornice, string
+// courses, coping and water table along every wall whose corners turn square or run straight (kitRun, by the metre,
+// a corner piece on each square convex corner), fire escapes, balconies and bay windows.
+// BuildingKit draws the plans of the cells whose near level is shown: one InstancedMesh per piece and level (a draw call
 // each while it has a piece in range), the levels chosen every 0.25 s (or 4 m of travel) by the horizontal distance
-// from the camera to each piece: within KIT_NEAR the near level (the mid one while the kit has no separate near), to
-// KIT_MID the mid level, beyond nothing. What a piece replaces stays in the engine's near level and takes over beyond
-// KIT_MID: the facade shaders hide it within KIT_MID of the same camera point (uKitEye, uKitMid, createFacadeMaterials'
+// from the camera to each piece's anchor (KIT_LEVELS: the near level, then the mid level without what is thinner than
+// 1.5 px there), beyond KIT_FAR nothing. What a piece replaces stays in the engine's near level and takes over beyond
+// KIT_FAR: the facade shaders hide it within KIT_FAR of the same camera point (uKitEye, uKitMid, createFacadeMaterials'
 // shared uniforms; 0 = no kit): a window unit's reveals, sill and lintel (its pane, the engine's glass with the room
-// behind it, stays: the kit's window glass is left out), a shop bay's whole unit, the shop's old sign, awning and
-// blade sign and the massing entrance (RelBuf vertices carrying their piece's anchor). The pieces with nothing behind
+// behind it, stays: the kit's window glass is left out), a shop bay's whole unit, and the near level's relief vertices
+// that carry their piece's anchor (RelBuf.kh): the shop's old sign frame, awning and blade sign, the massing entrance,
+// the runs (each wall's by its midpoint), fire escapes, balconies, bay windows, roof boxes. The pieces with nothing behind
 // them (lamps, the window add-ons, a blank bay) fade out by dither over the last FADE metres.
 //
 // The kit frame (README "Frames"): X = up x n, Y up, Z = n (the wall's outward normal), so a placement is a rotation
 // about Y; the stretch rule runs in the vertex shader on per-vertex band weights (aSt) and per-instance size changes
 // (iS: dW, dH, the reveal scale behind z = 0, the seed). A piece with `mirror` also loads mirrored ('<name>~m').
 // One material: the file's plain material colours as vertex colours tinted per instance (stone and concrete take the
-// building's trim colour, brick trim its wall colour, paint, timber, canvas and sign faces the piece's own), the sheet
+// building's trim colour, brick trim its wall colour; paint, aluminium, timber, canvas and sign faces are the piece's own colour), the sheet
 // as its map once the file carries one; Glass a dark reflective pane lit at night by seed, Emissive the lamps.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -34,12 +37,17 @@ import { FACADE } from './FacadeTextures.js';
 import { clamp } from './geom.js';
 import { GBUFFER_CHUNK_TAILS } from '../render/GBuffer.js';
 
-/** Level distances (m, horizontal): near level within KIT_NEAR, mid to KIT_MID (past it a 4 cm muntin is under a pixel). */
-export const KIT_NEAR = 30, KIT_MID = 60;
-const FADE = 10;
+/**
+ * Level distances (m, horizontal from the camera): the near level within the first, then the mid level with the parts
+ * thinner than 1.5 px at the level's far end left out (a 4 cm bar at 35 m, 10 cm at 90 m: KIT_PX metres a metre of
+ * distance at the bench's 60 degrees and 1473 px), nothing past the last (KIT_FAR), where the engine's own takes over.
+ */
+export const KIT_LEVELS = [35, 50, 70, 100, 140, 200, 300], KIT_FAR = KIT_LEVELS[KIT_LEVELS.length - 1];
+const KIT_PX = 1.17e-3, FADE = 15;
 const MATS = ['Stone', 'BrickTrim', 'Concrete', 'PaintedMetal', 'DarkMetal', 'Aluminium', 'Timber', 'Glass', 'Canvas', 'Emissive', 'SignFace'];
 const PANE = /^(win-|atl-loft-window)/; // window units: the engine's pane stays, the kit's glass is left out
 const DEEP = -0.4; // a bay piece whose opening stays this shallow does too (the engine's shop glass, its room behind)
+const FACE = /^sign-fascia$/; // the sign band's face is the engine's (its colour and pattern): the kit draws the frame
 
 // ------------------------------------------------------------------ loading
 /** Fetch and parse the kit (building-kit.glb in the folder). @param {string} base folder URL with a trailing slash */
@@ -50,9 +58,10 @@ export async function loadBuildingKit(base) {
 }
 
 /**
- * The kit's pieces: { pieces: { [name]: { meta, near, mid, far, pane } } (geometries or null; near null where the file's
- * near node is mid's mesh; pane: its glass left out, the engine's pane behind it: window units and the bays whose
- * opening is shallow), names, index (name -> number), map (the sheet, once the file has one) }.
+ * The kit's pieces: { pieces: { [name]: { meta, near, mid, far, pane, levels } } (geometries or null; near null where
+ * the file's near node is mid's mesh; pane: its glass left out, the engine's pane behind it: window units and the bays
+ * whose opening is shallow; levels: the geometry drawn in each of KIT_LEVELS' rings, the same object where a ring leaves
+ * nothing more out, null where nothing is left), names, index (name -> number), map (the sheet, once the file has one) }.
  * @param {ArrayBuffer} buf
  */
 export async function parseBuildingKit(buf) {
@@ -68,22 +77,27 @@ export async function parseBuildingKit(buf) {
     node.traverse((m) => { if (m.isMesh) { src.push(m); map = map || m.material.map || null; m.geometry.computeBoundingBox(); z0 = Math.min(z0, m.geometry.boundingBox.min.z); } });
     const P = (pieces[name] ||= { meta: node.userData, near: null, mid: null, far: null, pane: false });
     if (lv === 'mid') P.pane = PANE.test(name) || (!!node.userData.opening && z0 > DEEP);
+    P.face = FACE.test(name);
     P[lv] = src;
   }
-  for (const P of Object.values(pieces)) for (const lv of ['near', 'mid', 'far']) if (P[lv]) P[lv] = levelGeometry(P[lv], P.meta, P.pane);
+  for (const P of Object.values(pieces)) for (const lv of ['near', 'mid', 'far']) if (P[lv]) P[lv] = levelGeometry(P[lv], P.meta, P.pane, P.face);
   for (const P of Object.values(pieces)) if (P.near && P.mid && same(P.near, P.mid)) P.near = null;
-  for (const [name, P] of Object.entries(pieces)) if (P.meta.mirror) pieces[`${name}~m`] = { meta: P.meta, near: mirror(P.near, P.meta), mid: mirror(P.mid, P.meta), far: mirror(P.far, P.meta), pane: P.pane };
+  for (const [name, P] of Object.entries(pieces)) if (P.meta.mirror || name === 'fe-stair') pieces[`${name}~m`] = { meta: P.meta, near: mirror(P.near, P.meta), mid: mirror(P.mid, P.meta), far: mirror(P.far, P.meta), pane: P.pane };
+  for (const P of Object.values(pieces)) {
+    P.levels = [P.near || P.mid];
+    for (let l = 1; l < KIT_LEVELS.length; l++) P.levels.push(P.mid && withoutThin(P.mid, KIT_LEVELS[l] * KIT_PX, P.levels[l - 1]));
+  }
   const names = Object.keys(pieces);
   return { pieces, names, index: Object.fromEntries(names.map((n, i) => [n, i])), map };
 }
 
 const weight = (v, s, L) => (Array.isArray(s) && L - s[0] - s[1] > 1e-3 ? clamp((v - s[0]) / (L - s[0] - s[1]), 0, 1) : 0);
 /** A level's meshes as one geometry: position, normal, uv, color (the material's), aMat (its index in MATS), aSt (stretch weights). */
-function levelGeometry(src, meta, pane) {
+function levelGeometry(src, meta, pane, face) {
   const parts = [];
   for (const m of src) {
     const k = MATS.indexOf(m.material.name);
-    if (pane && k === 7) continue;
+    if ((pane && k === 7) || (face && k === 10)) continue;
     const A = m.geometry.attributes, n = A.position.count, g = new THREE.BufferGeometry();
     for (const [key, s] of [['position', 3], ['normal', 3], ['uv', 2]]) {
       const a = A[key], f = new Float32Array(n * s);
@@ -104,6 +118,32 @@ function levelGeometry(src, meta, pane) {
   g.setAttribute('aSt', new THREE.BufferAttribute(st, 2));
   g.computeBoundingBox();
   return g;
+}
+/**
+ * g without its parts (pieces joined by shared corners) whose middle extent is under th metres; prev (the ring before's
+ * geometry) where that leaves the same triangles, null where it leaves none.
+ */
+function withoutThin(g, th, prev) {
+  const I = g.index.array, p = g.attributes.position.array, n = p.length / 3, par = new Int32Array(n).map((_, i) => i);
+  const f = (x) => { while (par[x] !== x) x = par[x] = par[par[x]]; return x; };
+  const at = new Map();
+  for (let i = 0; i < n; i++) { const k = `${p[i * 3].toFixed(4)},${p[i * 3 + 1].toFixed(4)},${p[i * 3 + 2].toFixed(4)}`; if (at.has(k)) par[f(i)] = f(at.get(k)); else at.set(k, i); }
+  for (let t = 0; t < I.length; t += 3) { par[f(I[t + 1])] = f(I[t]); par[f(I[t + 2])] = f(I[t]); }
+  const box = new Map();
+  for (let i = 0; i < n; i++) {
+    const r = f(i); let b = box.get(r);
+    if (!b) box.set(r, (b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]));
+    for (let j = 0; j < 3; j++) { b[j] = Math.min(b[j], p[i * 3 + j]); b[j + 3] = Math.max(b[j + 3], p[i * 3 + j]); }
+  }
+  const thin = new Set();
+  for (const [r, b] of box) if ([b[3] - b[0], b[4] - b[1], b[5] - b[2]].sort((x, y) => x - y)[1] < th) thin.add(r);
+  const keep = [];
+  for (let t = 0; t < I.length; t += 3) if (!thin.has(f(I[t]))) keep.push(I[t], I[t + 1], I[t + 2]);
+  if (!keep.length) return null;
+  if (prev && keep.length === prev.index.count) return prev;
+  if (keep.length === I.length) return g;
+  const o = g.clone(); o.setIndex(keep);
+  return o;
 }
 function same(a, b) {
   const p = a.attributes.position.array, q = b.attributes.position.array;
@@ -166,13 +206,13 @@ export function kitFit(meta, top, bw, hAvail) {
 export const kitStretch = (meta, x, y, W, H) => [x + (W - meta.W) * weight(x, meta.sx, meta.W), y + (H - meta.H) * weight(y, meta.sy, meta.H)];
 
 // ------------------------------------------------------------------ the plan
-const S = 16; // floats a placement: piece, x, y, z, ox, oz, dW, dH, z scale, y scale, seed (< 0 fades), anchor x, z, tints A B C
+const S = 18; // floats a placement: piece, x, y, z, ox, oz, dW, dH, z scale behind the face, y scale, seed (< 0 fades), anchor x, z, tints A B C, x scale, z scale
 /** A detail cell's placements (Buildings.js writes it; BuildingKit draws it), and colliders for what stands out on the sidewalk. */
 export class KitPlan {
   constructor() { this.a = new Float32Array(S * 256); this.n = 0; this.box = [Infinity, Infinity, -Infinity, -Infinity]; this.boxes = []; }
-  put(p, x, y, z, ox, oz, dW, dH, zs, ky, seed, ax, az, tA, tB, tC) {
+  put(p, x, y, z, ox, oz, dW, dH, zs, ky, seed, ax, az, tA, tB, tC, kx = 1, kz = 1) {
     if ((this.n + 1) * S > this.a.length) { const b = new Float32Array(this.a.length * 2); b.set(this.a); this.a = b; }
-    this.a.set([p, x, y, z, ox, oz, dW, dH, zs, ky, seed, ax, az, tA, tB, tC], this.n++ * S);
+    this.a.set([p, x, y, z, ox, oz, dW, dH, zs, ky, seed, ax, az, tA, tB, tC, kx, kz], this.n++ * S);
     const B = this.box; B[0] = Math.min(B[0], ax); B[1] = Math.min(B[1], az); B[2] = Math.max(B[2], ax); B[3] = Math.max(B[3], az);
   }
 }
@@ -189,6 +229,7 @@ transformed.x += iS.x * aSt.x; transformed.y += iS.y * aSt.y;
 if (transformed.z < 0.0) transformed.z *= iS.z;
 vMat = aMat; vSeed = abs(iS.w);
 vFade = iS.w < 0.0 ? 1.0 - smoothstep(uKitMid - ${FADE.toFixed(1)}, uKitMid, distance(instanceMatrix[3].xz, uKitEye.xz)) : 1.0;`;
+export const KIT_STRIDE = S;
 const DITHER = /* glsl */`
 if (vFade < 0.999 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > vFade) discard;`;
 
@@ -200,7 +241,7 @@ function kitMaterial(map, U) {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>${VERT_HEAD}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>${VERT_BODY}`)
       .replace('#include <color_vertex>', `#include <color_vertex>
-{ int k = int(aMat + 0.5); vColor.rgb *= k == 0 || k == 2 ? iA : k == 1 ? iC : k == 3 || k == 6 || k == 8 || k == 10 ? iB : vec3(1.0); }`);
+{ int k = int(aMat + 0.5); if (k == 0 || k == 2) vColor.rgb *= iA; else if (k == 1) vColor.rgb *= iC; else if (k == 3 || k == 5 || k == 6 || k == 8 || k == 10) vColor.rgb = iB * (k == 6 ? 0.85 : 1.0); }`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uLamp, uNight;\nvarying float vMat; varying float vSeed; varying float vFade;')
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>${DITHER}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -236,10 +277,10 @@ export class BuildingKit {
     this.kit = kit; this.U = uniforms;
     this.group = new THREE.Group(); this.group.name = 'building-kit';
     this.material = kitMaterial(kit.map, uniforms); this.depth = kitDepth(uniforms);
-    this.plans = new Map(); this.meshes = []; // piece index * 2 + (near level ? 1 : 0) -> InstancedMesh
+    this.plans = new Map(); this.meshes = new Map(); // a level's geometry -> its InstancedMesh
     this.counts = { plans: 0, placements: 0, instances: 0, meshes: 0, triangles: 0 };
     this._cam = new THREE.Vector3(1e9, 0, 0); this._t = 0; this._dirty = true;
-    uniforms.uKitMid.value = KIT_MID;
+    uniforms.uKitMid.value = KIT_FAR;
   }
 
   /**
@@ -249,19 +290,19 @@ export class BuildingKit {
   add(key, plan, lod = null) { if (plan && plan.n) { this.plans.set(key, { plan, lod, lv: 0 }); this._dirty = true; } }
   remove(key) { if (this.plans.delete(key)) this._dirty = true; }
 
-  _mesh(p, near) {
-    const k = p * 2 + (near ? 1 : 0);
-    let m = this.meshes[k];
+  _mesh(name, l) {
+    const P = this.kit.pieces[name], g = P.levels[l];
+    let m = this.meshes.get(g);
     if (m) return m;
-    const name = this.kit.names[p], P = this.kit.pieces[name], g = near ? P.near : P.mid;
     m = new THREE.InstancedMesh(g, this.material, 32);
     m.customDepthMaterial = this.depth;
-    m.castShadow = (P.meta.out || 0) >= 0.3 && (near || !P.near); // what stands out from the wall, at its nearest level
+    m.castShadow = Math.max(P.meta.out || 0, P.meta.P || 0) >= 0.3 && g === P.levels[0]; // what stands out from the wall, at its nearest level
     m.receiveShadow = true; m.frustumCulled = false; m.matrixAutoUpdate = false; m.count = 0;
-    m.name = `building-kit:${name}${near ? '' : '.mid'}`;
+    m.name = `building-kit:${name}.${l}`;
     this._attrs(m, 32);
     this.group.add(m);
-    return (this.meshes[k] = m);
+    this.meshes.set(g, m);
+    return m;
   }
   _attrs(m, cap) {
     const g = m.geometry;
@@ -283,23 +324,25 @@ export class BuildingKit {
     if (!this._dirty && this._t > 0 && this._cam.distanceToSquared(cam) < 16) return;
     this._t = 0.25; this._cam.copy(cam); this._dirty = false;
     this.U.uKitEye.value.copy(cam);
-    for (const m of this.meshes) if (m) m.count = 0;
-    const { pieces, names } = this.kit, n2 = KIT_NEAR * KIT_NEAR, m2 = KIT_MID * KIT_MID;
+    for (const m of this.meshes.values()) m.count = 0;
+    const { pieces, names } = this.kit, R2 = KIT_LEVELS.map((d) => d * d), m2 = KIT_FAR * KIT_FAR, F = KIT_FAR;
     let placements = 0;
     for (const { plan, lv } of this.plans.values()) {
       if (lv) continue; // the cell shows its far shells
       const B = plan.box, A = plan.a;
       placements += plan.n;
-      if (cam.x < B[0] - KIT_MID || cam.x > B[2] + KIT_MID || cam.z < B[1] - KIT_MID || cam.z > B[3] + KIT_MID) continue;
+      if (cam.x < B[0] - F || cam.x > B[2] + F || cam.z < B[1] - F || cam.z > B[3] + F) continue;
       for (let i = 0, o = 0; i < plan.n; i++, o += S) {
         const dx = A[o + 11] - cam.x, dz = A[o + 12] - cam.z, d2 = dx * dx + dz * dz;
         if (d2 >= m2) continue;
-        this._put(A, o, d2 < n2 && !!pieces[names[A[o]]].near);
+        let l = 0;
+        while (d2 >= R2[l]) l++;
+        const name = names[A[o]];
+        if (pieces[name].levels[l]) this._put(A, o, this._mesh(name, l));
       }
     }
     let inst = 0, meshes = 0, tris = 0;
-    for (const m of this.meshes) {
-      if (!m) continue;
+    for (const m of this.meshes.values()) {
       m.visible = m.count > 0;
       if (!m.count) continue;
       meshes++; inst += m.count; tris += m.count * m.geometry.index.count / 3;
@@ -308,13 +351,13 @@ export class BuildingKit {
     Object.assign(this.counts, { plans: this.plans.size, placements, instances: inst, meshes, triangles: tris });
   }
 
-  _put(A, o, near) {
-    const m = this._mesh(A[o], near), i = m.count++;
+  _put(A, o, m) {
+    const i = m.count++;
     if (i >= m.cap) this._attrs(m, m.cap * 2);
-    const ox = A[o + 4], oz = A[o + 5], ky = A[o + 9];
-    m.instanceMatrix.array.set([oz, 0, -ox, 0, 0, ky, 0, 0, ox, 0, oz, 0, A[o + 1], A[o + 2], A[o + 3], 1], i * 16);
+    const ox = A[o + 4], oz = A[o + 5], ky = A[o + 9], kx = A[o + 16], kz = A[o + 17];
+    m.instanceMatrix.array.set([oz * kx, 0, -ox * kx, 0, 0, ky, 0, 0, ox * kz, 0, oz * kz, 0, A[o + 1], A[o + 2], A[o + 3], 1], i * 16);
     const g = m.geometry;
-    g.getAttribute('iS').array.set([A[o + 6], A[o + 7], A[o + 8], A[o + 10]], i * 4);
+    g.getAttribute('iS').array.set([A[o + 6], A[o + 7], A[o + 8] / kz, A[o + 10]], i * 4); // the z scale behind the face, net of kz
     for (const [k, j] of [['iA', 13], ['iB', 14], ['iC', 15]]) {
       const t = A[o + j], a = g.getAttribute(k).array;
       a[i * 3] = Math.floor(t / 65536) / 255; a[i * 3 + 1] = (Math.floor(t / 256) % 256) / 255; a[i * 3 + 2] = (t % 256) / 255; // linear bytes (Buildings.js tintBytes)
