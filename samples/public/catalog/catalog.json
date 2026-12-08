@@ -2490,9 +2490,9 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/street/CREDITS.md"
    },
-   "bytes": 727272,
+   "bytes": 751780,
    "facts": {
-    "levels": "kit-near.glb: 36942 triangles; kit.glb: 14245 triangles",
+    "levels": "kit-near.glb: 39723 triangles; kit.glb: 14245 triangles",
     "bakedWith": "blender -b --factory-startup -P tools/blender/street/street_kit.py",
     "triangles": 1447
    },

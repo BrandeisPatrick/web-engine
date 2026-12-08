@@ -33,8 +33,8 @@ pieces stand on y = 0 and the placing code may sink them).
 """
 import math
 
-from kit import (BLACK, BRASS, BRONZE, DGREEN, DGREY, GREY, UP, WHITE, YELLOW, blk, bolt, cbox, half_tube, hoop, obox, piece,
-                 plate, regular, ribbed, screw, seg, spline, tint)
+from kit import (BLACK, BRASS, BRONZE, DGREEN, DGREY, GREY, UP, WHITE, YELLOW, blk, bolt, cbox, crect, half_tube, hoop,
+                 inset, obox, piece, plate, regular, ribbed, screw, seg, spline, tint)
 
 GALV, IRON, PAINT, LENS, PLASTIC = 'Street Galv', 'Street Iron', 'Street Paint', 'Street Lens', 'Street Plastic'
 CAST = (0.40, 0.40, 0.39)             # cast aluminium, a little darker than the galvanised shaft
@@ -615,16 +615,50 @@ def push_button_piece(P):
 
 
 # ---------------------------------------------------------------- signs
+def sign_clamp(P, y, r, z=0.045, h=0.012):
+    """A sign's band clamp on a round post of radius r at height y: the stainless band, its buckle behind the post, a
+    cast saddle out to the back of a plate centred at z (4 mm thick) and the carriage bolt's domed head on its face."""
+    P.lathe([(r + 0.0005, y - h), (r + 0.003, y - h), (r + 0.003, y + h), (r + 0.0005, y + h)], GALV, 12,
+            caps=(False, False))
+    blk(P, (-0.007, y - h + 0.001, -r - 0.011), (0.007, y + h - 0.001, -r + 0.002), GALV, True)
+    blk(P, (-0.02, y - h - 0.004, r - 0.004), (0.02, y + h + 0.004, z - 0.002), GALV, True)
+    screw(P, (0, y, z + 0.002), (0, 0, 1), 0.009, GALV)
+
+
+def post_cap(r, y):
+    """Lathe points of a push-on pipe cap over a round post's top at y (its top a little above y)."""
+    return [(r, y - 0.016), (r + 0.0035, y - 0.015), (r + 0.0035, y - 0.003), (r - 0.002, y), (r * 0.7, y + 0.002)]
+
+
 @piece('signPost', 'signs', (34, 10), 200, 'signPost', place='sidewalk, 0.6 m behind the kerb; scale Y to its height',
        kind='unit', axis='y')
 def sign_post(P):
+    if P.near:                                     # a ring every third (the wear stays local), the pipe cap on top
+        P.lathe([(0.032, 0.0), (0.031, 0.5), (0.03, 0.984), (0.0335, 0.985), (0.0335, 0.996), (0.029, 0.9995),
+                 (0.021, 1.0)], GALV, 14)
+        return
     P.lathe([(0.032, 0.0), (0.03, 1.0)], GALV, seg(P, 8))
 
 
-@piece('signPostSquare', 'signs', (12, 0), 200, place='as signPost (the common modern post); scale Y', kind='unit',
+@piece('signPostSquare', 'signs', (12, 0), 500, place='as signPost (the common modern post); scale Y', kind='unit',
        axis='y')
 def sign_post_square(P):
-    P.box((-0.0255, 0, -0.0255), (0.0255, 1.0, 0.0255), GALV, caps=(False, True))
+    if not P.near:
+        return P.box((-0.0255, 0, -0.0255), (0.0255, 1.0, 0.0255), GALV, caps=(False, True))
+    q = crect(-0.0255, -0.0255, 0.0255, 0.0255, 0.004)              # rounded corners, an open top (the tube's wall)
+    rim = inset(q, 0.0025)
+    P.loft([[(x, y, z) for x, z in q] for y in (0.0, 0.5, 1.0)] + [[(x, y, z) for x, z in rim] for y in (1.0, 0.985)],
+           GALV, caps=(False, True), smooth=60)
+    s0 = len(P.faces)                              # the rows of 11 mm holes down every face (a unit post: 48 a face)
+    e, w, k = 0.0263, 0.0055, 48
+    for i in range(k):
+        y0 = (i + 0.5) / k - 0.002
+        y1 = y0 + 0.004
+        for ax, sg in (('x', 1), ('x', -1), ('z', 1), ('z', -1)):
+            pts = [(sg * e, y0, -w), (sg * e, y0, w), (sg * e, y1, w), (sg * e, y1, -w)] if ax == 'x' else \
+                  [(-w, y0, sg * e), (w, y0, sg * e), (w, y1, sg * e), (-w, y1, sg * e)]
+            P.face(pts, 'Street Rubber', toward=(sg, 0, 0) if ax == 'x' else (0, 0, sg))
+    tint(P, s0, (0.012, 0.012, 0.012))
 
 
 @piece('signPlate', 'signs', (12, 4), 12, 'makePanelGeometry (sign panels)', place='scale X, Y to the sign',
@@ -651,14 +685,41 @@ def sign_plate_octagon(P):
 @piece('signBracket', 'signs', (80, 0), 300, place='on a post at the plate centre; the plate is at z +0.045',
        kind='mounted', at='the post axis at the plate centre height')
 def sign_bracket(P):
+    if P.near:
+        for y in (-0.15, 0.15):
+            sign_clamp(P, y, 0.032)
+        return
     for y in (-0.15, 0.15):
         P.lathe([(0.036, y - 0.015), (0.036, y + 0.015)], GALV, 8, caps=(True, True))
         blk(P, (-0.02, y - 0.015, 0.03), (0.02, y + 0.015, 0.043), GALV, True)
 
 
-@piece('signBladeBracket', 'signs', (120, 0), 400, place='on a post top: blades along X (y -0.30) and Z (y -0.08)',
+def blade_holder(P, y, along):
+    """One blade's holder on the post-top fitting: two channel halves 0.25 m long either side of an 8 mm slot, two
+    through bolts (heads one side, nuts the other)."""
+    for s in (-1, 1):
+        lo, hi = (-0.125, y - 0.09, s * 0.008 - 0.004), (0.125, y + 0.09, s * 0.008 + 0.004)
+        if along == 'z':
+            lo, hi = (lo[2], lo[1], lo[0]), (hi[2], hi[1], hi[0])
+        cbox(P, lo, hi, GALV, r=0.0025, bottom=True)
+        for u in (-0.1, 0.1):
+            p = (u, y, s * 0.012) if along == 'x' else (s * 0.012, y, u)
+            d = (0, 0, s) if along == 'x' else (s, 0, 0)
+            bolt(P, p, d, 0.008, GALV, h=0.006)
+
+
+@piece('signBladeBracket', 'signs', (120, 0), 600, place='on a post top: blades along X (y -0.30) and Z (y -0.08)',
        kind='mounted', at='the post axis at the post top')
 def sign_blade_bracket(P):
+    if P.near:                                     # the cast sleeve over the post top, its set screws, a domed top
+        P.lathe([(0.0425, -0.42), (0.0465, -0.416), (0.0465, -0.384), (0.042, -0.378), (0.042, 0.0), (0.036, 0.012),
+                 (0.02, 0.02)], GALV, 14, caps=(True, True))
+        for a in (math.pi / 4, 5 * math.pi / 4):
+            bolt(P, (0.0465 * math.cos(a), -0.4, 0.0465 * math.sin(a)), (math.cos(a), 0, math.sin(a)), 0.006, GALV,
+                 h=0.005)
+        blade_holder(P, -0.30, 'x')
+        blade_holder(P, -0.08, 'z')
+        return
     P.lathe([(0.042, -0.42), (0.042, 0.0), (0.03, 0.02)], GALV, 8, caps=(True, True))
     for y, along in ((-0.30, 'x'), (-0.08, 'z')):
         for s in (-1, 1):                          # a U channel each side of the blade, 0.25 m long
@@ -668,8 +729,42 @@ def sign_blade_bracket(P):
                 blk(P, (s * 0.008 - 0.004, y - 0.09, -0.125), (s * 0.008 + 0.004, y + 0.09, 0.125), GALV, True)
 
 
+def bus_stop_near(P):
+    """The bus stop pole, near: a sleeve collar at the sidewalk, the pole with its cap, the flag on two band clamps
+    and an edge channel inside a thin frame, the timetable case on two straps with a bezel, a drip hood and screws."""
+    r = taper(0.04, 0.038, 0.0, 3.0)
+    P.lathe([(0.052, 0.0), (0.052, 0.012), (0.044, 0.02)] + shaft(r, 0.024, 2.984, step=0.6) + post_cap(0.038, 3.0)[1:],
+            GALV, 16)
+    for y in (2.44, 2.92):                                               # flag clamps: band, arm, edge channel
+        P.lathe([(0.0385, y - 0.014), (0.042, y - 0.014), (0.042, y + 0.014), (0.0385, y + 0.014)], GALV, 12,
+                caps=(False, False))
+        cbox(P, (0.038, y - 0.016, -0.011), (0.058, y + 0.016, 0.011), GALV, r=0.003)
+        bolt(P, (0.05, y, 0.011), (0, 0, 1), 0.007, GALV, h=0.005)
+    cbox(P, (0.054, 2.38, -0.01), (0.066, 2.98, 0.01), GALV, r=0.003, bottom=True)
+    plate(P, 0.45, 0.6, (0.285, 2.68, 0.0), t=0.006)
+    for lo, hi in (((0.066, 2.372, -0.006), (0.514, 2.384, 0.006)), ((0.066, 2.976, -0.006), (0.514, 2.988, 0.006)),
+                   ((0.502, 2.384, -0.006), (0.514, 2.976, 0.006))):
+        P.box(lo, hi, GALV, caps=(True, True))                          # the flag's frame (its pole edge: the channel)
+    for y in (1.28, 1.62):                                               # timetable case straps
+        P.lathe([(0.0385, y - 0.012), (0.042, y - 0.012), (0.042, y + 0.012), (0.0385, y + 0.012)], GALV, 12,
+                caps=(False, False))
+        blk(P, (-0.03, y - 0.014, 0.036), (0.03, y + 0.014, 0.047), GALV, True)
+    cbox(P, (-0.125, 1.2, 0.045), (0.125, 1.7, 0.098), GALV, r=0.008, bottom=True)
+    s0 = len(P.faces)                                                    # the bezel round the window
+    ring = lambda x, y0, y1, z: [(-x, y0, z), (x, y0, z), (x, y1, z), (-x, y1, z)]
+    P.loft([ring(0.123, 1.202, 1.698, 0.098), ring(0.121, 1.204, 1.696, 0.106), ring(0.107, 1.227, 1.673, 0.106),
+            ring(0.105, 1.225, 1.675, 0.098)], GALV, caps=(False, False), smooth=40)
+    for x, y in ((-0.115, 1.212), (0.115, 1.212), (-0.115, 1.688), (0.115, 1.688)):
+        screw(P, (x, y, 0.106), (0, 0, 1), 0.0045, GALV)
+    tint(P, s0, (0.62, 0.63, 0.63))
+    cbox(P, (-0.132, 1.7, 0.04), (0.132, 1.712, 0.114), GALV, r=0.003, bottom=True)                 # drip hood
+    plate(P, 0.21, 0.44, (0, 1.45, 0.099), t=0.002, back_sign=False)
+
+
 @piece('busStopPole', 'signs', (160, 16), 1200, place='sidewalk at the stop, 0.6 m behind the kerb; flag faces +-Z')
 def bus_stop_pole(P):
+    if P.near:
+        return bus_stop_near(P)
     P.lathe([(0.04, 0.0), (0.04, 3.0)], GALV, seg(P, 8))
     if P.far:
         P.box((0.04, 2.38, -0.01), (0.5, 2.98, 0.01), 'SignFace')
@@ -680,8 +775,15 @@ def bus_stop_pole(P):
     plate(P, 0.21, 0.44, (0, 1.45, 0.106), t=0.002, back_sign=False)
 
 
-@piece('loadingZonePole', 'signs', (90, 16), 400, place='sidewalk, 0.6 m behind the kerb; plate faces +Z')
+@piece('loadingZonePole', 'signs', (90, 16), 600, place='sidewalk, 0.6 m behind the kerb; plate faces +Z')
 def loading_zone_pole(P):
+    if P.near:
+        P.lathe([(0.032, 0.0), (0.031, 0.9), (0.0305, 1.8)] + post_cap(0.03, 2.75), GALV, 14)
+        for y in (2.22, 2.58, 2.0):
+            sign_clamp(P, y, 0.0305)
+        plate(P, 0.45, 0.6, (0, 2.4, 0.045), t=0.004)
+        plate(P, 0.3, 0.15, (0, 2.0, 0.045), t=0.004)
+        return
     P.lathe([(0.032, 0.0), (0.03, 2.75)], GALV, seg(P, 8))
     if P.far:
         P.box((-0.225, 2.1, 0.04), (0.225, 2.7, 0.05), 'SignFace')

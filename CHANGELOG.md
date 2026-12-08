@@ -8,10 +8,12 @@
   with a dimension table and source for every figure and the contract (frames, origins, levels, materials, budgets)
   in `tools/blender/street/README.md`. Not placed by the engine yet.
 - The street kit's detail pass: a near level for the first 30 m (`samples/public/street/kit-near.glb`, nodes
-  `<piece>`), so far for the lamps and signals (cobra heads with a bolted arm plate, LED optics, fins and a photocell;
+  `<piece>`), so far for the lamps, signals and signs (cobra heads with a bolted arm plate, LED optics, fins and a photocell;
   fluted cast-iron and bronze posts with doors, scrolls, prismatic globes and crowned lanterns; mast and pedestal poles
   on base plates with anchor nuts and gussets; signal heads with sectioned doors, hinges, domed lenses in gaskets,
-  lipped visors and a louvred, bordered backplate; the pedestrian head's egg-crate visor; the push button station),
+  lipped visors and a louvred, bordered backplate; the pedestrian head's egg-crate visor; the push button station;
+  perforated square posts, pipe caps, band clamps with carriage bolts, the cast post-top fitting for street blades, a
+  framed bus stop flag and a timetable case with a bezel and drip hood),
   and wear baked into the near and mid vertex colours (occlusion, cavity dirt, edge wear, ground dirt). No texture
   sheet: the engine's `weathering` patch gives the surface breakup without UVs (README "Materials"). The push
   button's sign now faces the pedestrian; the pedestrian head and push button have a far level.

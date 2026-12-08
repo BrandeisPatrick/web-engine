@@ -95,7 +95,7 @@ def family_sheets(levels, stats, families, out):
             _label(f'{fam}: {lod} level   (figure 1.8 m)', right * (a0 + scale * 0.2) + up * (b1 + ts * 1.6) - VIEW * 60,
                    ts * 1.3, quat)
             cells.append(os.path.join(out, f'_cell_{lod}.png'))
-            _shoot(cells[-1], centre - VIEW * 100, centre, 50, ortho=scale)
+            _shoot(cells[-1], centre - view * 100, centre, 50, ortho=scale)
         stitch(cells, os.path.join(out, f'sheet_{fam}.png'), 1)
         for p in cells:
             os.remove(p)
@@ -103,11 +103,13 @@ def family_sheets(levels, stats, families, out):
 
 def close_pairs(levels, shots, out):
     """close_<piece>[_<n>].png: a piece at near (left) beside its mid level (right), the same light and camera.
-    shots: 'piece' or 'piece@y0-y1' (frame only that height band, metres; a lamp's head or base)."""
-    quat = VIEW.to_track_quat('-Z', 'Y')
-    right, up = quat @ Vector((1, 0, 0)), quat @ Vector((0, 1, 0))
+    shots: 'piece' or 'piece@y0-y1' (frame only that height band, metres; a lamp's head or base); a trailing '!'
+    looks from the other side."""
     for k, shot in enumerate(shots):
-        name, _, band = shot.partition('@')
+        view = Vector((-VIEW.x, -VIEW.y, VIEW.z)) if shot.endswith('!') else VIEW
+        quat = view.to_track_quat('-Z', 'Y')
+        right, up = quat @ Vector((1, 0, 0)), quat @ Vector((0, 1, 0))
+        name, _, band = shot.rstrip('!').partition('@')
         _clear()
         _setup(sun=(45, 150), sky=(0.62, 0.68, 0.76))
         _box('ground', (-400, -400, -0.02), (400, 400, 0), _mat('Ground', (0.32, 0.32, 0.31)))
@@ -125,7 +127,7 @@ def close_pairs(levels, shots, out):
         sc = bpy.context.scene
         sc.render.resolution_x, sc.render.resolution_y = SIZE
         centre = right * (a0 + a1) / 2 + up * (b0 + b1) / 2
-        _shoot(os.path.join(out, f'close_{name}{"_" + str(k) if band else ""}.png'), centre - VIEW * 100, centre, 50,
+        _shoot(os.path.join(out, f'close_{name}{"_" + str(k) if band else ""}.png'), centre - view * 100, centre, 50,
                ortho=scale)
 
 
