@@ -48,10 +48,30 @@ Not settled, and written down as open:
   48 frames a second on a 144 Hz display and 50 on a 100 Hz one; nobody has seen a 100, 120 or 144 Hz display run it.
 - Nothing has been tried on a real phone.
 
+## The next day: one standard
+
+Early on the evening of 7 December, after asking for far more detail in the cities, the owner went further:
+
+> "Make only 30 fps only standard"
+
+and two minutes later:
+
+> "No need for 60 fps"
+
+So the mode became a single standard. An agent made both tiers run a steady 30 frames a second and the owner's
+decision moved the desktop frame budget from 12 ms to 20 ms (`bench/budgets.json` changes only on his word). The 8 ms
+it freed was meant for detail: the desktop tier draws farther and denser. Its own before-and-after pictures were
+honest that the gain was hard to see; the detail that shows came later, from the building, street and ground kits.
+
+Late that evening he added: "after you are done, remove 30 fps options". The pause card's "Frame rate" row (Auto, 60,
+30) and its saved setting went out with the merge of that work at about 1 AM on 8 December. What stays is a switch in
+the page address, `?fps=0`, that only the measuring scripts use, so a timed run still reads what a frame costs the
+machine rather than the 33 ms the cap holds it to.
+
 ## What is left behind
 
-- The mode in `src/core/Engine.js` and the quality tiers; the "Frame rate is a mode" convention in
-  [AGENTS.md](../../AGENTS.md).
+- The frame-rate cap in `src/core/Engine.js` (`setFrameRate`), set to 30 by both quality tiers; `?fps=0|30` for
+  measuring scripts only.
 - `test/frame-rate.mjs`.
 - `played-frame.mjs --route --fps=auto|60|30`, which reports the mode a drive ended in, when it dropped and how even
   the frames were: see [docs/CHECKS.md](../CHECKS.md).
