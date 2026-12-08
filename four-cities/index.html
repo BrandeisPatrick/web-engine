@@ -24,6 +24,13 @@
     .more a { display: block; padding: 10px 14px; margin: 8px 0; border: 1px solid #262b35; border-radius: 10px; }
     .more a:hover { border-color: #4b7bec; } .more b { display: block; font-size: 14px; } .more span { color: #8e97a6; font-size: 12px; }
     @media (max-width: 640px) { #cities { grid-template-columns: 1fr; } main { margin: 5vh auto; } }
+    /* a phone held sideways: the four cities in one row, on one screen */
+    @media (orientation: landscape) and (max-height: 500px) {
+      main { margin: 16px auto; padding: 0 max(24px, env(safe-area-inset-right)) 0 max(24px, env(safe-area-inset-left)); }
+      h1 { font-size: 22px; } p { margin-bottom: 14px; }
+      #cities { grid-template-columns: repeat(4, 1fr); gap: 12px; }
+      .city .txt { padding: 10px 12px 12px; } .city b { font-size: 16px; } .city span { font-size: 12px; } .city small { font-size: 11px; margin-top: 6px; }
+    }
   </style>
   <script type="module" crossorigin src="/web-engine/four-cities/assets/index-Bfywdr5R.js"></script>
   <link rel="modulepreload" crossorigin href="/web-engine/four-cities/assets/modulepreload-polyfill-B5Qt9EMX.js">
