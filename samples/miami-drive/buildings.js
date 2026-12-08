@@ -62,11 +62,12 @@ function quietNeon(M) {
 // ------------------------------------------------------------------ rings
 
 /**
- * @param {object} o tier: 'desktop' | 'mobile'
+ * @param {object} o tier: 'desktop' | 'mobile'; reach (desktop, default 1): the near rings (L0, L1, L2) x this
  */
 export function miamiBuildingsPlugin(o = {}) {
   const MOB = o.tier === 'mobile';
-  const RANGE = { view: MOB ? 560 : 1150, near: MOB ? 150 : 185, l1: MOB ? 100 : 160, l2: MOB ? 0 : 70, hyst: 12 };
+  const r = MOB ? 1 : o.reach || 1;
+  const RANGE = { view: MOB ? 560 : 1150, near: MOB ? 150 : 185 * r, l1: MOB ? 100 : 160 * r, l2: MOB ? 0 : 70 * r, hyst: 12 };
   const T0 = 240, T1 = 120; // tile sizes: L0, L1 / L2
   const P = {
     name: 'miamiBuildings', lite: MOB || /[?&]bldlite=1/.test((globalThis.location && globalThis.location.search) || ''), list: [], group: new THREE.Group(), stats: {}, tiles0: [], tiles1: [], frame: 0, mats: null, l2PerUpdate: 1,

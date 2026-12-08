@@ -1,6 +1,15 @@
 # Changelog
 
 ## Unreleased
+- Where the bridge rules meet the exits: a main road's deck whose foot is the node a ground ramp leaves (or joins)
+  stays on the ground to the ramp's gore nose before it climbs (standard 2.4, `RoadNetwork.footZone`), and a gore on
+  a deck's ground part is a ground gore (in the ground hash, no deck underside, no barrier across its end). Chicago's
+  Lake Shore Drive climbed from the node its Randolph Drive exit leaves, with the exit lane and the gore on the deck:
+  the deck hung up to 0.8 m over the ramp's left lane at 0.3 to 2.3 m (a scripted car rode 1.2 m up on it) and the
+  ramp's left edge had 134 m with nothing guiding it (`test/verge.mjs`: 258 m of 3,048 m of ramp edge unguided, over
+  its 5 %). Now 132 m, the longest stretch 28 m; Lake Shore Drive still clears Randolph Drive.
+  `test/road-overlaps.mjs`, `test/roadside.mjs` and `tools/verge-check.mjs` build Chicago, New York and Miami with
+  their games' bridge options, as `test/world-bridges.mjs` does.
 - The building facade kit is on the street walls near the car in Atlanta and Chicago (the desktop tier;
   `world/BuildingKit.js`, `loadBuildingKit`, `MapWorld({ buildings: { kit } })` with style.massing; `?nobuildingkit`
   leaves it out): a shop front, door, lobby, stoop, garage door or loading dock in each ground-floor bay by what the
@@ -67,6 +76,109 @@
   that far off it, or the two are laid side by side on one plane. Near 1,014 to 5,731 triangles a model (budget
   6,000), mid 474 to 1,289 (1,500), far 120 to 293 (300); the set downloads 746 KB (first models 242 KB, budget
   1 MB). Atlanta's, Chicago's and Miami's sets rebuild byte for byte.
+- Atlanta's street bridges over the lowered freeway now shade what is under them, and stand on piers. Before, a
+  driver went under a deck in full light, with the yellow walls lit right through. Now there is a band of shade: the
+  floor, the median barrier and the walls under a deck are darker, with a soft edge about 1.5 m wide. The sun is under
+  4 degrees up, so a real shadow from the deck falls 70 to 100 m away. The band is therefore built as contact shade:
+  - `deckShade` in WallKit.js turns the decks' footprints into a blurred cover mask.
+  - Wall faces, coping, the barrier and the other kit pieces under a deck get it through their vertex colours.
+  - Roadside pieces (the median barrier, rails) get it through an instance colour.
+  - The floor gets multiply decals in the kit's card batch (a new card kind 3), placed on the cutting's floor cells.
+  - The real sun shadow comes from hidden concrete inside each deck: a box inside the slab and a wall inside each
+    parapet, in RoadNetwork's solid buffer, which already casts. The wall kit's two batches now receive shadows.
+  - Nothing new casts but that concrete. Small pieces (lamps, rails, girders) are left out.
+
+  Piers (DeckPiers.js `cutPiers`, standard 2.6b, `PIER` in standard.js):
+  - A pier stands on the freeway's median, on the barrier's line, first. Then, where a span is still over 36 m, it
+    goes on an island between the main lanes and a ramp.
+  - Never in a lane, on a shoulder or on a ramp. The cap must keep 3 m of clear height over the floor, and the base
+    must stay 0.3 m off any paving.
+  - Each pier is a cap beam under the girders on 2 to 4 round columns, with a 1.07 m crash wall near a paved edge or
+    a plinth farther off.
+  - It is built from three new kit pieces made in Blender (`deck-pier-cap`, `deck-pier-column`, `deck-pier-wall`),
+    stretched and sized by code to the deck's width and skew, in the deck's shade, near and far levels, through the
+    kit's existing batches: no new draw call.
+  - There are 12 pier lines with 33 columns. Each column and the base have colliders.
+  - `test/world-bridges.mjs` adds "cutting piers on a driven surface" (0) and lists the spans that stay long, with
+    no ground for a pier: medians under 1 m wide (Courtland, Peachtree, Ralph McGill), a median that narrows to
+    paving under the cap's end (West Peachtree), and decks that run almost along the freeway.
+  - The wall kit grows from 52,880 to 60,092 bytes. The pier pieces add about 1,200 triangles where all 12 are in
+    view.
+  - Without the kit, the piers are plain boxes in the solid buffer.
+
+  The cities without a cutting are unchanged.
+- Chicago's bridges follow the world standard (section 2), and `test/world-bridges.mjs` judges Chicago as it does
+  Atlanta (`RULE_CITIES`): its decks went from 246 to 53. Chicago opts in to the bridge rules (`CHI_ROADS` in
+  `samples/chicago-drive/dress.js`: `roads: { bridgeRules: true, bascule: true }`) and has a designed map,
+  `samples/chicago-drive/map-edits.json` (rule 0), applied to its `city.json`. By family: the river bridges stay bridges,
+  a gentle climb from each bank; the streets that stand over Chicago's lower levels east of Michigan Avenue (Upper
+  Wacker, Upper Columbus, Stetson, South Water, Randolph, Cityfront Plaza, North Water, Illinois) are the street level
+  and lie on the ground (they stood 6 m up on the water rule of the Columbus Drive bridge they join, with 28 % and 59 %
+  climbs where they met the ground), and the ramps, garage levels and driveways that led only to the lower levels are
+  not built, nor is the lower Randolph Drive that ran between Randolph Street's carriageways (on one level the two
+  overlapped, its parked cars in the Street's lanes), nor the two Bridge Powerhouses under Lake Shore Drive, and the
+  river bridge's bridgehouses and the towers beside them are cut back to the edge of the drive's paving (a car on the
+  Illinois Street exit's deceleration lane ran into the north-east bridgehouse at deck height); Lake Shore Drive is one deck on layer 1 (its lower deck is not built: it stood 13 m up), level at 8 m from
+  the map's north edge over Grand Avenue, the river and Wacker Drive to Randolph Drive and down in the park south of it,
+  with its Illinois Street and Randolph Street exits; the ramps to its lower deck and the two Randolph Drive on-ramps
+  are not built (their merge lanes lay along the viaduct: northbound one would have climbed 8 m in 25 m, the southbound
+  one ran on the ground under the edge of the drive's ramp down); Roosevelt Road west of the river crosses
+  the rail yard on the ground at a level crossing (rule 2.1b: the yard reaches to within 30 m of Canal Street, so no
+  deck over it can come down; it climbed and fell at 38 to 44 % over the yard's Inspection Building, which is now cut
+  back from the street); the Eisenhower Expressway's viaduct beyond the map's west edge is not built (it ends at the edge, inside the
+  Old Post Office), nor are the Post Office's ramps over it; Columbus Drive's bridge, which ended 7 m short of Upper
+  Wacker Drive, meets it. No deck end is left in the air. `roads.bascule` (RoadNetwork, MapWorld): a
+  city's bridges over water are movable bridges at street level, so a deck over water targets no more height than over
+  land (without it Lake Shore Drive climbed toward the 52 m a freeway gets over a bay). `tools/map-edits.mjs` gains the
+  steps `bridge` (a way is a bridge on a layer), `snap` (a way's end closes a gap onto a node) and `split` (every building of a
+  name, or the one standing at a point, loses a band along a street built through it; none is left if the band covers
+  it).
+- New York and Miami build their bridges by the world standard (`roads: { bridgeRules: true }`), each with an edit
+  list for the places the rules cannot settle (`samples/nyc-night/map-edits.json`, `samples/miami-drive/map-edits.json`,
+  applied to their `city.json`), and `test/world-bridges.mjs` now fails on their findings (it printed 14 in New York
+  and 3 in Miami). New York: the bus terminal's ramps clear Dyer Avenue, West 40th Street and 9th Avenue (6.2 m, were
+  6.0; where three of them meet over no street they come down to 4.8 m); the Park Avenue Viaduct climbs from East 40th Street over East 41st Street, the one-storey shop under it and
+  East 42nd Street (11 % up to East 41st Street, listed with its reason; it rose out of the ground through the shop's roof); its west
+  leg, which both starts and ends at the map's edge and no road reaches, is not built; West 38th and 39th Street stay
+  on the ground over the Lincoln Tunnel Expressway, which stays on the ground (rule 2.1b would have lifted it).
+  Miami: the flyover from the eastbound MacArthur Causeway to Alton Road starts its climb where the causeway's exit
+  reaches the shore (55 m earlier than mapped; at most 8 %), clears 5th Street and Alton Road at 6.6 m (it was 2.8 and
+  4.0 m, a 15 % climb) and comes down in Alton Road's median at 6 %; the left turn across the median at 6th Street,
+  which passed 2.5 m under its landing, is not built. `tools/map-edits.mjs` gains an `extend` step (a bridge way takes in
+  the ground way that continues it, so one deck climbs over both). A traffic signal whose 7 m mast or arm a road
+  deck passes low over now stands on a 4.7 m pedestal pole (standard 2 rule 7): the mast at Alton Road and 5th Street
+  came up through the new flyover and stopped a car on it; 2 poles in Miami, 5 in Chicago, none in Atlanta or New York
+  (poles under Chicago's elevated railway keep their masts). Street trees and props near the changed decks reshuffle.
+  Bench views alternated before and after the decks (before the signal rule and the merge): no change beyond noise.
+- Traffic cars near the player are drawn richer. The detail rings now run on a triangle allowance instead of fixed
+  counts: moving and parked cars share one list, nearest first, a car outside the view counts three times as far (the
+  cars in front get the detail), and each ring stops at its radius, its car count or its triangles of that level,
+  whichever comes first (`hd: { count, radius, tris, midCount, midRadius, midTris, behind }`), so the richer Blender
+  models coming will simply fill it with fewer cars. The city demos' desktop tier: the model's hero level for up to 8
+  cars / 320,000 triangles within 40 m (was 3 moving plus 3 parked within 18 m, 22 m in Miami), its mid level for up
+  to 24 / 230,000 within 90 m (was 10 plus 10 within 50 m, 60 m in Miami): a car 20-25 m ahead is now a hero car, not
+  a mid one. The HD level's wheels roll with the car's speed and its front wheels steer with its yaw rate (`aWheel`
+  on the HD geometry; brake, steer, roll and the paint in one per-instance vec4, so the HD draw with velocity stays at
+  15 vertex attributes). Every moving car in view within 80 m and every parked car within 50 m has a soft contact
+  shadow under it (one instanced draw). The number of cars is unchanged in every city and tier; phones keep their
+  mid ring (moving and parked together now, so its count doubled to 8 where parked cars share it).
+- The standard is a steady 30 frames a second, on every tier (the owner's decision: detail first, no 60 mode). The
+  desktop tier sets `engine.frameRate: 30` like the mobile tier; the 'auto' mode (60, dropping to 30 when it could not
+  hold: `AUTO_FPS`, `frameRateDroppedAt`, the session memory) and the pause card's "Frame rate" row with its saved
+  `fps` setting are gone. `engine.setFrameRate(fps)` is a plain cap (0 uncapped); `?fps=30|0` still forces one and
+  headless scripts still run uncapped. The desktop bench views' budgets follow (`bench/budgets.json`, the owner's
+  numbers): 20 ms, 500 draw calls, 3.5 M triangles, 600 MB heap, 60 MB assets; the played-frame medians 20 ms.
+- The city demos spend the room on detail the engine already builds, on the desktop tier only (`CITY_DESKTOP` in
+  `samples/shared/city-game.js`, data under each city's overrides; the starters and phones are unchanged): MapWorld's
+  new `reach` option at 2 (street furniture, signs, road decals, parked cars' near level, trees with their hero
+  level, shrubs, grass and the freeway kit reach twice as far; Miami's building rings and near palms too), the
+  buildings' near level (real openings, window units) to 600 m and 12 floors instead of 300 m and 4, a 4096 near
+  shadow map over 60 m instead of 2048 over 45, ambient occlusion at 10 samples over up to 0.6 M pixels, 16x
+  anisotropic filtering; Atlanta and New York 2048 procedural PBR maps, Chicago soft shadows and 16 AO samples.
+  Measured at 2268x1473 the desktop views went from 7 to 12 ms to about 8 to 15.5 ms, leaving 4 to 6 ms of the 20
+  for the street and facade kits; the near shadow map is most of the cost (3.4 ms in Atlanta's low sun), `reach` and
+  the buildings' near level cost 0.1 to 0.8 ms. `?set=group.key:value,...` changes any tier setting of a city for an
+  A/B.
 - Detail pass on the building facade kit (`tools/blender/buildings/`, `samples/public/buildings/`, 1.5 MB of
   geometry with all levels and a 2.5 MB texture sheet): every piece has its own near level, 58,000 triangles over the
   94 pieces (mid 13,600): shopfronts with beads, mullion caps, panelled stall risers, door hardware and pier
@@ -99,6 +211,27 @@
   draw exactly the same asphalt there (the resurfaced-section tone and the roughness patches stay out of the box), so
   their overlap cannot be seen. `tools/road-overlaps.mjs` lists every spot where two road surfaces lie on each other
   in any `city.json`.
+- Cars stop like cars, and the traffic follows the player like a car. Measured first (no browser, every drivable car
+  and the vans' own body spec): from 100 km/h the taxi and the pickup needed 47 m and the others 38 to 44 m, because
+  their `brakeDecel` sat below their tyre grip (full pedal was brake-limited, not ABS-limited) and the tyres braked no
+  harder than they cornered; braking hard in a bend swapped ends (40 to 60 degrees of sideslip in a gentle 0.3 g bend
+  at 80 km/h: the rear braked to its limit while unloaded); the handbrake slowed a car at only 0.17 g (Space barely
+  braked). Now: `muLong` (longitudinal over lateral peak grip; `ROAD_CAR_SPEC` 1.15, the Roadster 1), every car's
+  `brakeDecel` above its grip, `rearBrakeRelief` (0.7: the rear brakes give way by the rear tyres' lateral use), and a
+  handbrake that locks the rear wheels into sliding friction against their velocity (`handbrakeForce`;
+  `handbrakeGrip` is gone). 100-0 km/h: coupe and interceptor 33 m, saloon, sedan and the Miami car 35.5 to 37 m,
+  crossover 38, taxi and pickup 40, vans 42, step van 45 (`carSpecFor` gives a body 2 m tall or more light-truck
+  tyres: `mu` 0.9, 0.84 from 2.7 m); full deceleration 0.1 s after the key; at most 7 degrees of sideslip braking in
+  a bend; the handbrake 0.3 to 0.45 g and still a handbrake turn. Cornering grip and 0-100 are unchanged. The
+  traffic (`TrafficSim`) took the player for a standing obstacle it saw only 25 m ahead: behind a player at a steady
+  50 km/h it surged between 41 and 59 km/h, braking at 9 m/s^2 for 2.7 s of 27; toward a stopped player it slammed
+  on at 9 m/s^2 from 50 or 72 km/h, and from 97 km/h it was frozen in place 0.65 m short by the safety rule. It now
+  follows the player at the player's speed (from its positions between updates) and sees it along its planned path
+  as far as a comfortable stop needs (up to 130 m): the same stops peak at 1.8 to 5.4 m/s^2, the follower holds
+  50 km/h within 1 %. Targets as data: `test/fixtures/drive-targets.json`; new suites `test/drive-targets.mjs` (every
+  car, one table) and `test/traffic-brakes.mjs` (ten scripted scenes); `nyc-cars` and `miami-car` no longer hold
+  their own braking bands; `test/camera-feel-ref.json` re-recorded (the rigs are unchanged, the car they follow brakes
+  harder). The traffic step costs the same (0.14 ms per update for 250 cars, before and after).
 - The eight model cars carry their detail down the street (`feat/car-detail`). Up close they were already detailed;
   what read as cheap was every car past the nearest three: the mid level (the next ten, out to about 50 m) and the far
   level were a collapse of the whole hero model, which dented and blotched the panels, tore the lamps into shards and
@@ -482,6 +615,7 @@
   3440 x 1440 settles at 30 in 12 s, where a held step made it 42 s in some loads). Desktop tier 'auto', mobile 30; the pause card has a "Frame rate" row (Auto / 60 / 30); `?fps=` overrides
   it (the demos' old `?fps=<n>` cap is gone); an automated browser runs uncapped. `test/frame-rate.mjs`;
   `played-frame --route --fps=` reports the mode, the drop, late and even ticks and simulated seconds per second.
+  Since replaced by the steady 30 standard above: no 'auto' or 60 mode and no frame-rate choice for the player.
 - Every road in the four cities follows the world standard (`src/world/standard.js`, docs/WORLD_STANDARD.md):
   `roadStyle` reads lane widths, default lane counts, shoulders, parking lanes and sidewalks from it (its own table
   and guesses are gone). A one-lane freeway ramp is 8.2 m paved (a 4.6 m lane, 1.2 m and 2.4 m shoulders; was 3.7 m),

@@ -242,7 +242,7 @@ Installed as a git submodule listed in a game's `workspaces`, the engine resolve
   size.
 - Render flags shared by the demos are in `samples/shared/fx-flags.js`: `?gbuffer=1`, `?aa=taa|fxaa|msaa`,
   `?shadows=pcf|fast|pcss`, `?cascades=2|3|4`, `?ssr=1`, `?volumetric=1`, `?motionblur=1`, `?dof=1`,
-  `?lut=warm|bleach`, `?aonormals=gbuffer`, `?fps=60`.
+  `?lut=warm|bleach`, `?aonormals=gbuffer`.
 - `?look=low` (nyc-night, miami-drive): the earlier low-key grade of the same scene (darker, one warm hue family).
   The default is the brighter, two-temperature open look (`?look=open` still works), the one the smoke look gate
   checks; `low` is checked only for a black or blown-out frame.

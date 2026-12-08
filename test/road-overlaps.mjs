@@ -9,12 +9,13 @@ import { checkMapOverlaps, formatOverlaps } from '../tools/road-overlaps.mjs';
 import { mergeShortSplits } from '../src/world/MapData.js';
 import { mapCities } from './helpers/cities.mjs';
 import { prepareAtlanta, ATL_ROADS } from '../samples/atlanta-drive/dress.js';
+import { CHI_ROADS } from '../samples/chicago-drive/dress.js';
 
-const CITIES = {
+const CITIES = { // each with its game's bridge options (standard section 2): the decks' heights decide what lies under what
   atlanta: { prepare: prepareAtlanta, roads: { cut: ATL_ROADS.cut } },
-  chicago: {},
-  nyc: {},
-  miami: {},
+  chicago: { roads: { bridgeRules: CHI_ROADS.bridgeRules, bascule: CHI_ROADS.bascule } },
+  nyc: { roads: { bridgeRules: true } },
+  miami: { roads: { bridgeRules: true } },
 };
 /** Largest overlap a city may have (m2): none (the checker drops places under 0.5 m2, OVERLAP.minArea). */
 const LIMIT = 0;

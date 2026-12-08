@@ -1840,7 +1840,9 @@ function plate(B, x, y, z, dir) { // the number, frame and band come from the at
  * uint16 (normalized), aSurf4 uint8 (normalized: roughness, metalness, clear coat, paint), aUvT float32 (atlas u, v,
  * tile + 1 + 32 x tiles per unit, aLamp). 41 B per unique vertex (a non-indexed layout: 72 B per triangle corner).
  * Five vertex attributes, so an instanced draw with colour, brake and previous matrices stays within 16: read only
- * by createVehicleMaterial({ hd: true }). Groups: [start, count] in indices.
+ * by createVehicleMaterial({ hd: true }). Groups: [start, count] in indices. An entry with a wheel code `w` (2 front
+ * wheel, 3 rear wheel, 4 front caliper) adds a sixth, aWheel int16 (its translation `t` in cm, w): the traffic's HD
+ * level turns those parts about their hub (Traffic.js patchWheels; 0 elsewhere).
  */
 function packGeometry(list) {
   let n = 0; for (const { B } of list) n += B.P.length / 3;
@@ -1850,8 +1852,9 @@ function packGeometry(list) {
   let cap = 1; while (cap < n * 2) cap <<= 1;
   const table = new Int32Array(cap).fill(-1), mask = cap - 1, q = new Int32Array(19), f32 = new Float32Array(1), i32 = new Int32Array(f32.buffer);
   const fb = (v) => { f32[0] = v; return i32[0]; };
+  const wh = list.some((e) => e.w) ? new Int16Array(n * 4) : null;
   let u = 0, o = 0;
-  for (const { B, t } of list) {
+  for (const { B, t, w = 0 } of list) {
     const P = B.P, N = B.N, C = B.C, A = B.A, U = B.U, X = B.X, m = P.length / 3, tx0 = t ? t[0] : 0, ty0 = t ? t[1] : 0, tz0 = t ? t[2] : 0;
     for (let i = 0; i < m; i++, o++) {
       const k = i * 3, a = i * 6;
@@ -1860,9 +1863,9 @@ function packGeometry(list) {
       q[6] = Math.round(clamp(C[k], 0, 1) * 65535); q[7] = Math.round(clamp(C[k + 1], 0, 1) * 65535); q[8] = Math.round(clamp(C[k + 2], 0, 1) * 65535);
       q[9] = A[a] ? 255 : 0; q[10] = fb(A[a + 1]);
       q[11] = Math.round(clamp(A[a + 2], 0, 1) * 255); q[12] = Math.round(clamp(A[a + 3], 0, 1) * 255); q[13] = Math.round(clamp(A[a + 4], 0, 1) * 255);
-      q[14] = U ? fb(U[i * 2]) : 0; q[15] = U ? fb(U[i * 2 + 1]) : 0; q[16] = X ? X[i * 2] : -1; q[17] = X ? Math.round(X[i * 2 + 1]) : 0;
+      q[14] = U ? fb(U[i * 2]) : 0; q[15] = U ? fb(U[i * 2 + 1]) : 0; q[16] = X ? X[i * 2] : -1; q[17] = X ? Math.round(X[i * 2 + 1]) : 0; q[18] = w;
       let h = 2166136261;
-      for (let j = 0; j < 18; j++) h = Math.imul(h ^ q[j], 16777619);
+      for (let j = 0; j < 19; j++) h = Math.imul(h ^ q[j], 16777619);
       h &= mask;
       let found = -1;
       for (;;) {
@@ -1871,7 +1874,8 @@ function packGeometry(list) {
         const e3 = e * 3, e2 = e * 2;
         if (posI[e3] === q[0] && posI[e3 + 1] === q[1] && posI[e3 + 2] === q[2] && nor[e3] === q[3] && nor[e3 + 1] === q[4] && nor[e3 + 2] === q[5]
           && col[e3] === q[6] && col[e3 + 1] === q[7] && col[e3 + 2] === q[8] && pai[e] === q[9] && lamI[e] === q[10]
-          && sur[e3] === q[11] && sur[e3 + 1] === q[12] && sur[e3 + 2] === q[13] && uvI[e2] === q[14] && uvI[e2 + 1] === q[15] && tx[e2] === q[16] && tx[e2 + 1] === q[17]) { found = e; break; }
+          && sur[e3] === q[11] && sur[e3 + 1] === q[12] && sur[e3 + 2] === q[13] && uvI[e2] === q[14] && uvI[e2 + 1] === q[15] && tx[e2] === q[16] && tx[e2 + 1] === q[17]
+          && (!wh || wh[e * 4 + 3] === w)) { found = e; break; }
         h = (h + 1) & mask;
       }
       if (found < 0) {
@@ -1880,6 +1884,7 @@ function packGeometry(list) {
         posI[e3] = q[0]; posI[e3 + 1] = q[1]; posI[e3 + 2] = q[2]; nor[e3] = q[3]; nor[e3 + 1] = q[4]; nor[e3 + 2] = q[5];
         col[e3] = q[6]; col[e3 + 1] = q[7]; col[e3 + 2] = q[8]; pai[found] = q[9]; lamI[found] = q[10];
         sur[e3] = q[11]; sur[e3 + 1] = q[12]; sur[e3 + 2] = q[13]; uvI[e2] = q[14]; uvI[e2 + 1] = q[15]; tx[e2] = q[16]; tx[e2 + 1] = q[17];
+        if (w) { const e4 = found * 4; wh[e4] = Math.round(tx0 * 100); wh[e4 + 1] = Math.round(ty0 * 100); wh[e4 + 2] = Math.round(tz0 * 100); wh[e4 + 3] = w; }
       }
       index[o] = found;
     }
@@ -1897,6 +1902,7 @@ function packGeometry(list) {
   }
   g.setAttribute('aSurf4', new THREE.BufferAttribute(s4, 4, true));
   g.setAttribute('aUvT', new THREE.BufferAttribute(ut, 4));
+  if (wh) g.setAttribute('aWheel', new THREE.BufferAttribute(wh.slice(0, u * 4), 4));
   g.setIndex(new THREE.BufferAttribute(u > 65535 ? index : new Uint16Array(index), 1));
   g.computeBoundingBox(); g.computeBoundingSphere();
   g.userData.tris = n / 3;
@@ -1932,7 +1938,9 @@ function hdGeometry(type, level = 'hd') {
   const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const r = hdBuild(type, level), spec = VEHICLE_SPECS[type] || VEHICLE_SPECS.sedan;
   const opaque = [{ B: r.B }, { B: r.I }];
-  if (r.wheels) for (const k of ['FL', 'FR', 'RL', 'RR']) opaque.push({ B: r.wheels[k], t: r.pivots[k] }, { B: r.calipers[k], t: r.pivots[k] });
+  // the HD level's wheels and front calipers carry their hub (aWheel): the traffic rolls and steers them
+  const wc = (k, cal) => (level === 'mid' ? 0 : k[0] === 'F' ? (cal ? 4 : 2) : cal ? 0 : 3);
+  if (r.wheels) for (const k of ['FL', 'FR', 'RL', 'RR']) opaque.push({ B: r.wheels[k], t: r.pivots[k], w: wc(k, false) }, { B: r.calipers[k], t: r.pivots[k], w: wc(k, true) });
   let nO = 0; for (const { B } of opaque) nO += B.P.length / 3;
   g = packGeometry([...opaque, { B: r.G }]);
   if (level !== 'mid') { g.addGroup(0, nO, 0); g.addGroup(nO, g.index.count - nO, 1); }
