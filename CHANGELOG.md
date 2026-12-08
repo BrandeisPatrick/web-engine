@@ -17,7 +17,9 @@
   concrete apron across the walk: the physics already drove the car at road height there, while the sidewalk was
   drawn 17 cm up (Atlanta 11,514 m2 of it, now 1,277; New York 1,333, now 340; `test/ground.mjs`). Drawn in shaders
   and one canvas atlas made at load: no download. The phone tier keeps the plain sidewalks; lawns and car parks are
-  drawn on both. Chicago and Miami are unchanged but for the driveways.
+  drawn on both. Chicago and Miami are unchanged but for the driveways. Cost at the desktop bench views (against
+  `?noground`): Atlanta +49 to +60 draw calls and +46k to +59k triangles (the sidewalks are a mesh of their own, one
+  more draw per tile in each pass; wheel stops and decals), New York +6 to +9 and +1k.
 - The building facade kit is on the street walls near the car in Atlanta and Chicago (the desktop tier;
   `world/BuildingKit.js`, `loadBuildingKit`, `MapWorld({ buildings: { kit } })` with style.massing; `?nobuildingkit`
   leaves it out): a shop front, door, lobby, stoop, garage door or loading dock in each ground-floor bay by what the
