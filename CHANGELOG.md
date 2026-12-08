@@ -18,7 +18,11 @@
   have colliders. Furniture.js: the utility pole is slimmer (27 cm at the foot, was 32), lamp, signal and pedestal
   pole bases, hydrant, bollard, bin, rack and meter stand on the pavement (were sunk up to 0.3 m), the bench's front
   legs no longer reach under it, and the collection box is a neutral dark paint (was a postal blue).
-  `test/street-kit.mjs` checks the rules on both cities. PERF
+  `test/street-kit.mjs` checks the rules on both cities. Cost in a dense downtown view (desktop, 1440 x 900, with the
+  detail pass's near level): the furniture in view is 77 k triangles in Atlanta (50 k with the kit off) and 47 k in New
+  York (26 k), 2 and 0 more draw calls. `npm run perf` on the tip with the building kit merged (a run that waited out a
+  busy machine): Atlanta 9.4 to 15.2 ms, New York 16.5 to 17.4 ms, 183 to 301 draw calls, at most 1.76 M triangles, heap
+  306 and 327 MB, inside the desktop budget.
 - The building facade kit is on the street walls near the car in Atlanta and Chicago (the desktop tier;
   `world/BuildingKit.js`, `loadBuildingKit`, `MapWorld({ buildings: { kit } })` with style.massing; `?nobuildingkit`
   leaves it out): a shop front, door, lobby, stoop, garage door or loading dock in each ground-floor bay by what the
