@@ -173,14 +173,13 @@ def build_rear(skin, handle):
                                       name, mat)
     unit = [bucket(skin, LAMP_R, tl, 0.045, 'tl_tub', wall='Gloss Black', taper=0.90)]
     unit += [row(0.905 + 0.06 * k, 0.044, 'Brakelight', f'tl_red{k}') for k in range(4)]
-    unit += [row(0.822, 0.046, 'Signallight', 'tl_amber'), row(0.768, 0.032, 'Chrome', 'tl_reverse')]
+    unit += [row(0.822, 0.046, 'Signallight', 'tl_amber'), row(0.768, 0.032, 'Reverselight', 'tl_reverse')]
     parts.append(_both(unit, 'taillamps'))
-    # ---- on the doors: a high-level brake light over them (a red reflector: a lit one would drag the box the
-    # loader places its tail lights by up to the roof), hinges on the outer edges, the handle in its recess; a
+    # ---- on the doors: a high-level brake light over them, hinges on the outer edges, the handle in its recess; a
     # reflector at each end of the bumper
     zt = S.door_z()[2]
     trim = [bar(skin, REAR, [(-0.16 + 0.064 * k, S.HEIGHT - 0.135) for k in range(6)], -0.008, 0.026, 0.014, 'brake_bar',
-                'Reflector')]
+                'Brakelight High')]
     x0, x1, z0, z1 = handle
     trim.append(_handle(skin, REAR, (x0 + x1) / 2, (z0 + z1) / 2, 'rear_handle', 0.07))
     hinges, n = [], 3 if zt > 2.2 else 2
@@ -508,7 +507,9 @@ def _steel_rim(key):
 
 def build_wheel(key, centre, caliper_at):
     """The kit's wheel (tyre, brake disc, caliper) with the steel rim in place of its alloy."""
-    root = wheel.build_wheel(key, centre, spec=WHEEL_16, caliper_at=caliper_at)
+    spec = dict(WHEEL_16, steel=STEEL['face'] + STEEL['cap'][1:], steel_hub=(len(STEEL['face']) - 1, 'Chrome'),
+                holes=dict(n=STEEL['holes'], band=STEEL['vent'], at=9.0, half=6.3, inset=0.14))     # for the game's levels
+    root = wheel.build_wheel(key, centre, spec=spec, caliper_at=caliper_at)
     alloy = bpy.data.objects[key + '_Rim']
     bpy.data.meshes.remove(alloy.data)
     rim = _steel_rim(key)
