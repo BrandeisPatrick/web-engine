@@ -1,6 +1,22 @@
 # Changelog
 
 ## Unreleased
+- Chicago's LaSalle Street Station reads as one (rule 2.1d, `RailDecks.js`). Three things the steel decks left:
+  - The concourse past the buffer stops was a roof 2.5 m over the street, in front of the platforms' roofs 6.3 m
+    higher. A roof just past a terminus's buffer stops (6 m) is now its head house, as the real concourse is at track
+    level: a station building from the ground to the platforms' roof line, 9.75 m (`railPlan.heads`).
+  - South of Polk Street the station's crossover ladder stayed 6.3 m up to 280 m past Polk, its exits came down
+    apart (nine pairs of tracks side by side up to 3 m different in height) and one span was 71 m with no ground for
+    a pier. The cause: the no-sag rule found the highest point past a raised stretch's end by flooding the track
+    graph both ways at every switch, so the ladder led round to the Polk bridge behind it. It now follows the way a
+    train runs on, never back through a switch's other branch. And a terminus's throat lies level across (a track
+    stands at least at a raised track of its kind beside it, 1 to 8 m apart), so the tracks come down together: level
+    at 5.5 m while the alley beside them lies under the west deck's edge, then down at 3.5 % to the ground 210 m
+    before the Roosevelt Road bridge. The real map agrees: the tracks between Polk and Roosevelt carry no bridge tag,
+    and 9th and 10th Streets end at the alley (no level crossing).
+  - 4.3 of 25.3 km raised (was 4.7), no span over 48 m, no raised tracks side by side at different heights; Chicago's
+    map 12 thousand triangles fewer (1.668 to 1.656 million) and 952 fewer colliders, the same meshes. Atlanta is
+    unchanged: the same heights on all 82 tracks (it has no terminus on a viaduct), no head house.
 - Roads are as flat as they are drawn (docs/WORLD_STANDARD.md rule 1.12, new; rule 2.4's vertical curves). The
   owner's report: "The road is not very flat. Sometimes also it looks flat, but it's not very flat." Walking both wheel
   tracks of every lane every 0.5 m as the car's physics reads them, on into the next road where a lane runs on, places

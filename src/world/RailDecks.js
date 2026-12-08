@@ -6,10 +6,11 @@
 // the deck's depth (RAIL.depth) over a road under it (its highest under the deck) where the map puts the track over it
 // (a bridge `b`, a track above the ground `ly`, a road under something `u`), over a cutting's floor (no lower than the
 // street), over water, and over a lower track (that one's rails plus BRIDGE.clear.rail). The track climbs to its needs
-// at RAIL.grade (a cone from each), never sags between two high points of one raised run (filled to the lower of them),
-// and to a dead end it reaches still in the air (a portal `pt`: it goes under there, the map's edge, a terminus on its
-// viaduct) holds the level of its nearest high point; a level crossing under a raised track becomes a need too. The
-// passes repeat until no height changes.
+// at RAIL.grade (a cone from each), never sags between two high points of one raised run (filled to the lower of them,
+// looking past its end the way a train runs on, not back through a switch), and to a dead end it reaches still in the
+// air (a portal `pt`: it goes under there, the map's edge, a terminus on its viaduct) holds the level of its nearest high
+// point; a terminus on its viaduct's throat lies level across (a track at least at the height of a raised track of its
+// kind beside it); a level crossing under a raised track becomes a need too. The passes repeat until no height changes.
 //
 // railDecks(net): the plan built. Under every raised stretch a deck: a railway's slab between through plate girders, a
 // subway's box girder under a slab with parapets, widened to meet a raised track beside it at its height (no girder or
@@ -20,7 +21,8 @@
 // mouth each), unless it runs into a building. All of it in the network's concrete buffer, colliders in net.piers and
 // net.barriers (plan.boxes: the ones it added). The look: concrete, or with net.railDecks 'steel' a railway's girders
 // black steel with stiffeners on a floor on cross beams. A canopy (a raised roof) over or beside a raised track rides its
-// deck (plan.canopies: how many);
+// deck (plan.canopies: how many); a roof just past a terminus's buffer stops is its head house, a station building from
+// the ground to its roof's height over the deck (plan.heads);
 // net.railDeckHash: the decks (top ha / hb, half width hw) that props keep out from under. Returns the plan with each
 // track's drawn points (draw: [{ r, pts, T, deck }], T the top of its bed at each point, deck per segment) for
 // RoadNetwork.rails(), long: the spans longer than 2 RAIL.pier with no ground for a pier under them, and portals:
@@ -29,11 +31,13 @@ import { SegmentHash, MinHeap } from '../physics/spatial.js';
 import { BRIDGE, RAIL } from './standard.js';
 import { RBIT, prep, subdivide, samplePolyline } from './RoadNetwork.js';
 import { lineBoxes, pastEnd } from './Cutting.js';
+import { pointInRing } from './geom.js';
 
 const RISE = 0.3;   // a sample this far over the ground rides a deck (m)
 const JOIN = 2;     // a track's end this near another track joins it (m)
 const NEAR = 8;     // a raised track beside another within this, at its height (within 1 m), shares its deck (m)
 const TRACK = 2.5;  // a track's half width on the ground: its ballast and a margin (m)
+const HEAD = 6;     // a roof this far past a raised track's open end is its station's head house (m)
 const BOX = 1.5;    // half the width of a subway's box girder (m); its slab 0.35 m thick
 const REACH = Math.hypot(RAIL.deck + RAIL.girder[0], RAIL.step / 2); // a sample's deck: half its width, half a step along (m)
 const COL = { deck: [0.62, 0.61, 0.58], under: [0.42, 0.41, 0.4], pier: [0.6, 0.59, 0.56], steel: [0.2, 0.2, 0.21], mouth: [0.03, 0.03, 0.035] };
@@ -98,16 +102,34 @@ export function railPlan(net) {
       });
     }
   }
+  // a terminus on its viaduct (a bridge piece's dead end, not at a portal or the map's edge: LaSalle Street Station's buffer
+  // stops) and every track joined to it lie level across: beside a raised track of its kind and layer (parallel, 1 to NEAR m
+  // apart) a track stands at least at its height, so the throat comes down as one (no deck steps up beside its neighbour)
+  const B = net.bounds, dead = (tr, e) => !nodes[tr.ids[e ? tr.ids.length - 1 : 0]].adj.some((a) => a[2] !== tr);
+  const inMap = ([x, z]) => !B || (x > B.minX + 2 && x < B.maxX - 2 && z > B.minZ + 2 && z < B.maxZ - 2);
+  const throat = new Set(), q = [];
+  for (const tr of tracks) for (const e of [0, 1]) if ((tr.r.b || tr.ly > 0) && dead(tr, e) && !(tr.r.pt && tr.r.pt[e]) && inMap(tr.pts[e ? tr.pts.length - 1 : 0])) q.push(tr.ids[0]);
+  while (q.length) { const v = q.pop(); if (!throat.has(v)) { throat.add(v); for (const [b] of nodes[v].adj) q.push(b); } }
+  for (const tr of tracks) if (throat.has(tr.ids[0])) tr.ids.forEach((v, k) => {
+    const N = nodes[v], a = tr.pts[Math.max(0, k - 1)], b = tr.pts[Math.min(tr.pts.length - 1, k + 1)];
+    hash.forEachNear(N.x, N.z, NEAR, (sg, t, lat) => {
+      const ex = sg.bx - sg.ax, ez = sg.bz - sg.az;
+      if (sg.tr === tr || sg.tr.r.k !== tr.r.k || sg.tr.ly !== tr.ly || Math.abs(lat) < 1 || Math.abs(lat) > NEAR) return;
+      if (Math.abs(ex * (b[0] - a[0]) + ez * (b[1] - a[1])) > 0.9 * Math.hypot(ex, ez) * Math.hypot(b[0] - a[0], b[1] - a[1])) (N.side || (N.side = [])).push([sg.tr.ids[sg.i], sg.tr.ids[sg.i + 1], t]);
+    });
+  });
   const n = nodes.length;
   let T = Float64Array.from(nodes, (N) => N.g);
   const crossed = new Uint8Array(n);
   for (let pass = 0; pass < 10; pass++) {
-    // the cone: every need, a level crossing under a raised track, a lower track at its height now; down at the grade
+    // the cone: every need, a level crossing under a raised track, a lower track and a raised one beside in a throat at
+    // their heights now; down at the grade
     const val = new Float64Array(n), heap = new MinHeap();
     for (let v = 0; v < n; v++) {
       const N = nodes[v];
       let h = Math.max(N.need, pass && T[v] > N.g + 0.05 ? T[v] : -Infinity, crossed[v] ? N.cross : -Infinity);
       if (N.lower) for (const [a, b, t, c] of N.lower) h = Math.max(h, lerp(T[a], T[b], t) + c);
+      if (N.side) for (const [a, b, t] of N.side) { const y = lerp(T[a], T[b], t); if (y > nodes[a].g + RISE) h = Math.max(h, y); }
       val[v] = h;
       if (h > -Infinity) heap.push(-h, v);
     }
@@ -130,9 +152,18 @@ export function railPlan(net) {
           prev = a; a = on[0][0]; h = T0[a];
         }
       }
+      // on the way a train goes on: not back through a switch's other branch (through a ladder of crossovers that would
+      // lead round to the high point it came from), a join to another track's middle taken either way
+      const p = nodes[tr.ids[e ? tr.ids.length - 2 : 1]], seen = new Set(), q = [[v, N.x - p.x, N.z - p.z]];
       let h = -Infinity;
-      const seen = new Set([v]), q = [v];
-      while (q.length) for (const [b, , t] of nodes[q.pop()].adj) if (t !== tr && !seen.has(b) && up(b)) { seen.add(b); h = Math.max(h, T0[b]); q.push(b); }
+      while (q.length) {
+        const [a, dx, dz] = q.pop();
+        for (const [b, , t] of nodes[a].adj) {
+          const ex = nodes[b].x - nodes[a].x, ez = nodes[b].z - nodes[a].z;
+          if (t === tr || !up(b) || (t && ex * dx + ez * dz <= 0) || seen.has(a * n + b)) continue;
+          seen.add(a * n + b); h = Math.max(h, T0[b]); q.push(t ? [b, ex, ez] : [b, dx, dz]);
+        }
+      }
       return h;
     };
     // no sag: each raised stretch of a track filled up to the lower of its highest points either side
@@ -210,11 +241,25 @@ export function railDecks(net) {
   }
   plan.long = []; plan.bents = [];
   for (const d of draw) piers(net, d, hash, plan);
+  // a roof a terminus on its viaduct runs into (HEAD m past a raised track's open end, inside its ring: the concourse past
+  // LaSalle Street Station's buffer stops) is the station's head house: its floor at the platforms' level, so it stands
+  // from the ground, a station building, to its roof's height over the deck (plan.heads: how many)
+  const heads = [];
+  for (const d of draw) for (const e of [0, 1]) {
+    const k = e ? d.pts.length - 1 : 0, p = d.pts[k], q = d.pts[e ? k - 1 : 1], L = Math.hypot(p[0] - q[0], p[1] - q[1]) || 1;
+    if (d.open[e] && d.T[k] - d.g[k] > RISE) heads.push([p[0] + ((p[0] - q[0]) / L) * HEAD, p[1] + ((p[1] - q[1]) / L) * HEAD, d.T[k] - d.g[k]]);
+  }
   // a canopy (a raised roof, the map's `mh`) over or beside a raised track stands on its deck: a station's platforms ride
   // it (Chicago's LaSalle Street Station), so its underside and top rise by the deck's height there (the map's data)
-  plan.canopies = 0;
+  plan.canopies = 0; plan.heads = 0;
   for (const b of net.buildingsIn) {
     if (!b || b.t !== 'roof' || !(b.mh > 0) || !Array.isArray(b.p)) continue;
+    const head = heads.filter(([x, z]) => pointInRing(x, z, b.p));
+    if (head.length) {
+      b.h += Math.max(...head.map((h) => h[2])); b.mh = 0; b.t = 'train_station'; plan.heads++;
+      if (R) R.fillPolygon([b.p], RBIT.BUILDING);
+      continue;
+    }
     let lift = 0;
     for (const [x, z] of b.p) deckHash.forEachNear(x, z, 3, (sg, t) => { lift = Math.max(lift, lerp(sg.ha, sg.hb, t) - net.gh(x, z)); });
     if (lift > RISE) { b.mh += lift; b.h += lift; plan.canopies++; }

@@ -313,11 +313,17 @@ A bridge is a road that passes over something. That is the whole definition, and
      height (5.0 m over a road, 4.3 over a service road, 7.0 over a lower track's rails, a road's over water) plus
      its depth: 1.2 m for a railway (a slab between through plate girders 1.6 m tall), 1.8 m for a metro (a box
      girder under a slab with 1.0 m parapets). Over a cutting it stays at least at street level.
-   - It climbs and drops at no more than 3.5 % and does not sag between two high points of one raised stretch. Where
-     the map says the track goes under (the end of a tunnel), at the map's edge, and at a dead end it reaches before it
-     is back on the ground (a terminus on its viaduct: LaSalle Street Station's buffer stops) it holds the height of its
-     nearest high point. Underground track (a tunnel, a layer or level below 0, a metro in a cutting) is not built.
-     A canopy the map raises over a raised track (a roof with `mh`: a station's platform roof) stands on its deck.
+   - It climbs and drops at no more than 3.5 % and does not sag between two high points of one raised stretch, the
+     way a train runs on (not back through a switch's other branch: a ladder of crossovers does not lead round to a
+     high point behind). Where the map says the track goes under (the end of a tunnel), at the map's edge, and at a
+     dead end it reaches before it is back on the ground (a terminus on its viaduct: LaSalle Street Station's buffer
+     stops) it holds the height of its nearest high point. Such a terminus's throat (every track joined to it) lies
+     level across: a track stands at least at the height of a raised track of its kind beside it (1 to 8 m apart), so
+     the tracks come down together, with no deck stepping up beside its neighbour. Underground track (a tunnel, a layer
+     or level below 0, a metro in a cutting) is not built.
+     A canopy the map raises over a raised track (a roof with `mh`: a station's platform roof) stands on its deck. A
+     roof just past a terminus's buffer stops (6 m) is its head house: the concourse is at the platforms' level, so it
+     is a station building from the ground to its roof's height over the deck.
    - Where a raised track goes under, a portal block 12 m long stands over its end, 5.6 m over the deck, with a dark
      mouth for each track; it stands clear of every road, sidewalk and building, moved back along the track up to
      30 m. A track that runs into a building (a station) goes under there with no block.
@@ -327,7 +333,8 @@ A bridge is a road that passes over something. That is the whole definition, and
    - Piers stand on free ground only (no carriageway within 1 m, no sidewalk, building, water or lower track), at
      both ends of each free stretch and every 24 m at most between. A railway's pier is a wall across its deck; a
      metro's is a column and cap, the column moved along the cap to free ground, one bent for two tracks side by
-     side. A span over 48 m with no free ground under it is listed (test/rail-crossings.mjs prints them).
+     side. A span over 48 m with no free ground under it is listed (test/rail-crossings.mjs prints them; Chicago has
+     none, Atlanta 13: 8 railway and 5 MARTA).
    - Colliders along the girders and parapets, under the slab, at the piers and the portal; none over a carriageway
      lower than its clear height. No tree, lamp or roadside piece stands under a deck too low for it (Props, Roadside).
    - The look is the city's: concrete by default (a concrete slab and wall piers, dark girders); in steel
