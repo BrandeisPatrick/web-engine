@@ -1,6 +1,6 @@
 // The street furniture kit (world/StreetKit.js) in Props on the baked cities: every Furniture.js type has its kit piece,
-// nothing the kit places stands in a carriageway, a crossing or a driveway, the poles, hydrants, bollards, cabinets and
-// mailboxes have colliders, the placement is the same on every build, and with the kit off Props draws only
+// nothing the kit places stands in a carriageway, a crossing or a driveway, the poles, hydrants, bollards, cabinets,
+// mailboxes, bins, dumpsters and shelters have colliders, the placement is the same on every build, and with the kit off Props draws only
 // Furniture.js's pieces. Run with the canvas shim: node --import ./test/helpers/dom-shim.mjs test/street-kit.mjs
 import fs from 'node:fs';
 import * as THREE from 'three';
@@ -30,7 +30,7 @@ const build = async (map, street) => { // (a fresh copy of the map each time: a 
 const list = (w) => [...w.props.F.types].map(([t, L]) => [t, L.map((i) => [i.x, i.y, i.z, i.yaw])]);
 const SIGNALS = new Set(['mastPole', 'mastArm', 'pedPole', 'sigHead', 'pedHead']);
 const MOUNTED = new Set(['signBracket', 'signBladeBracket', 'standpipe']);
-const SOLID = new Set(['hydrant', 'bollard', 'cabinetTelecom', 'mailbox', 'cobra', 'cobraRes', 'utilityPole', 'utilityPoleTx', 'mastPole', 'pedPole', 'payStation', 'busStopPole', 'lotLight']);
+const SOLID = new Set(['hydrant', 'bollard', 'cabinetTelecom', 'mailbox', 'cobra', 'cobraRes', 'utilityPole', 'utilityPoleTx', 'mastPole', 'pedPole', 'payStation', 'busStopPole', 'lotLight', 'loadingZonePole', 'bikeDockKiosk', 'dumpster', 'wheeledBin', 'barricade', 'transitShelter']);
 
 for (const { city, map } of mapCities(['atlanta', 'nyc'])) {
   const name = city === 'nyc' ? 'new-york' : city;
@@ -38,7 +38,7 @@ for (const { city, map } of mapCities(['atlanta', 'nyc'])) {
   const zones = crossingZones(net);
   const extra = P.counts.streetKit || {};
   log(`-- ${city}: ${P.counts.furnitureInstances} instances, kit added ${JSON.stringify(extra)}`);
-  check(`${city}: the kit adds hydrants, bins, cabinets, pay stations or racks`, ['hydrant', 'trashCan', 'cabinetTelecom', 'bikeRackU'].every((t) => extra[t] > 0), JSON.stringify(extra));
+  check(`${city}: the kit adds hydrants, bins, cabinets, racks, bike docks, loading zones and tree grates`, ['hydrant', 'trashCan', 'cabinetTelecom', 'bikeRackU', 'bikeDock', 'loadingZonePole', 'treeGrate'].every((t) => extra[t] > 0), JSON.stringify(extra));
   // nothing on a carriageway, a driveway or a crossing (the signals stand at the corners by design; mounted pieces hang
   // on a pole or a wall; a piece on a deck stands on its barrier)
   let road = 0, cross = 0; const bad = [];
@@ -63,7 +63,7 @@ for (const { city, map } of mapCities(['atlanta', 'nyc'])) {
     const hit = (cells.get(key(it.x, it.z)) || []).some((bx) => it.x >= bx.minX && it.x <= bx.maxX && it.z >= bx.minZ && it.z <= bx.maxZ && it.y + 0.5 >= bx.minY && it.y + 0.5 <= bx.maxY);
     if (!hit) { loose++; firstLoose ||= `${t} at ${it.x.toFixed(1)},${it.z.toFixed(1)}`; }
   }
-  check(`${city}: every pole, hydrant, bollard, cabinet and mailbox has a collider`, loose === 0, `${loose} ${firstLoose}`);
+  check(`${city}: every pole, hydrant, bollard, cabinet, mailbox, bin, dumpster and shelter has a collider`, loose === 0, `${loose} ${firstLoose}`);
   if (city !== 'atlanta') continue;
   // seeded: the same placement on a second build; the kit off: Furniture.js's pieces only, one level, no keep-out areas
   const again = await build(map, { kit, city: name });

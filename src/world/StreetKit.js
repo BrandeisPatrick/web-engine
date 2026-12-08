@@ -10,24 +10,34 @@
 // (position, normal, color, aSurf: roughness, metalness, night glow, paint mask), indexed; glass and chain-link (the
 // kit's `Street Glass` and `Street Wire`) go to a see-through geometry (rgba colour) drawn by a second, blended mesh.
 // Lenses glow at night (lamp glass brighter than screens); a signal's lenses stay dark (Props' lens discs show its
-// phase). The trash can, news box, A-frame and café chairs take the instance colour on their main paint.
+// phase). The vertex colours carry the kit's baked wear: the trash can, news box, A-frame, café chairs and wheeled bin
+// take the instance colour on their main paint (the faces of its hue) times that wear, and a mid or far level's
+// colours are scaled per material to the near level's mean where the two levels' parts match (the coarser levels carry
+// thinner wear; a signal's back read grey at mid).
 //
 // dressStreets(props) (Props.build calls it with the kit on): what a real street has beyond Furniture.js's pieces, by
 // rule from the map, seeded (the same street on every load), each on a free sidewalk spot (Props.spot: off carriageways,
 // crossings, driveways and bus boarding areas) and off decks:
 //   hydrants        each block face: one near a corner, then every 90 to 150 m (none within 75 m of another)
 //   pay stations    one on most block faces of busy streets with a parking lane
+//   loading zones   a pole on most block faces with a parking lane (every Midtown block face)
 //   bins, racks     on shop frontage (buildings whose use is retail or commercial, or unlabelled on a busy street):
-//                   a bin every 45 m or so, pairs of U racks, café umbrellas where the walk is wide
+//                   a bin every 45 m or so, pairs of U racks, café umbrellas where the walk is wide, a bike-share row
+//                   with its kiosk on busy streets with a wide walk (250 m apart)
 //   bus stops       a flag pole, bench and bin between the shelters on busy streets; a bin beside each shelter
+//                   (Atlanta's main streets: Props puts the 6 m rapid-bus shelter where the walk has room)
 //   cabinets        a telecom cabinet near one corner of each signalled junction; pedestals on residential streets
 //   standpipes      on the wall of tall buildings, beside the frontage
+//   house kerbs     a pair of wheeled bins now and then (collection day)
+//   building sites  a row of barricades along the frontage (New York: a sidewalk shed where it fits)
 //   bollards        along plaza edges that face a road
 //   fences          along the street edges of half the parking lots (lot entrances left open); lot lights in big lots
-//   tree guards     round sidewalk trees (New York, Chicago)
+//   dumpsters       in half the lots, against an edge that backs onto a building, a wheeled bin or two beside it
+//   sidewalk trees  a grate square to the kerb; a guard on it in New York and Chicago
 //   city pieces     New York (every street a shopping street): sidewalk sheds in front of building works and many
-//                   towers, newsstands and subway stairs near the corners of wide streets; Atlanta: brick planter walls
-//                   on downtown frontage; Miami: pastel benches, coral walls round lots
+//                   towers, newsstands and subway stairs near the corners of wide streets, bags out against the walls
+//                   at night; Atlanta: brick planter walls on downtown frontage; Miami: pastel benches, coral walls
+//                   round lots
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -73,7 +83,8 @@ export async function parseStreetKit({ mid, near = null }) {
   if (N) for (const n of N.scene.children) { const P = pieces[n.userData.name || n.name]; if (P && coloured(n)) P.nodes[0] = n; }
   for (const [name, P] of Object.entries(pieces)) {
     if (TINT.has(name) && P.nodes[1]) P.paint = dominantPaint(P.nodes[1]);
-    for (let k = 0; k < 3; k++) if (P.nodes[k]) [P.geo[k], P.clear[k]] = level(P.nodes[k], P);
+    const near = P.nodes[0] && tone(P.nodes[0]);
+    for (let k = 0; k < 3; k++) if (P.nodes[k]) [P.geo[k], P.clear[k]] = level(P.nodes[k], P, k && near ? gains(near, tone(P.nodes[k])) : null);
     if (!P.geo[0]) { P.geo[0] = P.geo[1]; P.clear[0] = P.clear[1]; }
     delete P.nodes;
   }
@@ -82,21 +93,68 @@ export async function parseStreetKit({ mid, near = null }) {
 
 const coloured = (n) => { let ok = true; n.traverse((m) => { if (m.isMesh && !m.geometry.attributes.color) ok = false; }); return ok; };
 
-/** The most common colour of a piece's paint and plastic faces (the part a tinted piece recolours). */
-function dominantPaint(node) {
-  const votes = new Map();
+/** Every triangle of a level: fn(material name, colour of its first corner r, g, b, area). */
+function eachFace(node, fn) {
+  node.updateMatrixWorld(true);
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
   node.traverse((m) => {
-    if (!m.isMesh || !/Paint|Plastic/.test(m.material.name) || !m.geometry.attributes.color) return;
-    const c = m.geometry.attributes.color, ix = m.geometry.index;
-    for (let t = 0; t < ix.count; t += 3) { const i = ix.getX(t), k = [c.getX(i), c.getY(i), c.getZ(i)].map((v) => Math.round(v * 255)).join(','); votes.set(k, (votes.get(k) || 0) + 1); }
+    const col = m.isMesh && m.geometry.attributes.color;
+    if (!col) return;
+    const p = m.geometry.attributes.position, ix = m.geometry.index, w = m.matrixWorld;
+    for (let t = 0; t < ix.count; t += 3) {
+      const i = ix.getX(t);
+      a.fromBufferAttribute(p, i).applyMatrix4(w);
+      b.fromBufferAttribute(p, ix.getX(t + 1)).applyMatrix4(w).sub(a);
+      c.fromBufferAttribute(p, ix.getX(t + 2)).applyMatrix4(w).sub(a);
+      fn(m.material.name, col.getX(i), col.getY(i), col.getZ(i), b.cross(c).length() / 2);
+    }
   });
-  let best = null, n = 0;
-  for (const [k, v] of votes) if (v > n) { n = v; best = k; }
-  return best ? new THREE.Color(...best.split(',').map((v) => v / 255)) : null;
+}
+
+const HSL = { h: 0, s: 0, l: 0 }, TMP = new THREE.Color();
+const hsl = (r, g, b) => TMP.setRGB(r, g, b, THREE.LinearSRGBColorSpace).getHSL(HSL, THREE.LinearSRGBColorSpace);
+/** A paint or plastic colour of the main paint's hue: the worn variants of the paint (wear shifts lightness and saturation). */
+const isPaint = (paint, r, g, b) => { const { h, s } = hsl(r, g, b), d = Math.abs(h - paint.h); return s >= 0.08 && Math.min(d, 1 - d) < 25 / 360; };
+
+/** The main paint of a tinted piece: the mean colour of the largest area of paint and plastic faces of one hue. */
+function dominantPaint(node) {
+  const bins = new Map();
+  eachFace(node, (mat, r, g, b, ar) => {
+    if (!/Paint|Plastic/.test(mat) || hsl(r, g, b).s < 0.08) return;
+    const k = Math.round(HSL.h * 36) % 36, o = bins.get(k) || [0, 0, 0, 0];
+    bins.set(k, o); o[0] += r * ar; o[1] += g * ar; o[2] += b * ar; o[3] += ar;
+  });
+  let o = null;
+  for (const v of bins.values()) if (!o || v[3] > o[3]) o = v;
+  return o ? new THREE.Color(o[0] / o[3], o[1] / o[3], o[2] / o[3]) : null;
+}
+
+/** A level's area-weighted mean colour per material: Map name → [r, g, b, area]. */
+function tone(node) {
+  const out = new Map();
+  eachFace(node, (mat, r, g, b, ar) => { const o = out.get(mat) || [0, 0, 0, 0]; out.set(mat, o); o[0] += r * ar; o[1] += g * ar; o[2] += b * ar; o[3] += ar; });
+  return out;
+}
+
+const lum = (o) => (0.2126 * o[0] + 0.7152 * o[1] + 0.0722 * o[2]) / o[3];
+/**
+ * Per material, the factor that brings a mid or far level's mean colour to the near level's, where the two levels' parts
+ * of that material match (similar area and brightness): the models' coarser levels carry thinner wear (a signal's back
+ * read grey at mid beside the near level's black).
+ */
+function gains(near, lv) {
+  const out = new Map();
+  for (const [m, o] of lv) {
+    const n = near.get(m);
+    if (!n || /Lens|Glass|Wire|SignFace/.test(m)) continue;
+    const r = lum(o) / lum(n), a = o[3] / n[3];
+    if (a > 0.5 && a < 1.6 && r > 0.4 && r < 2.5) out.set(m, 1 / r);
+  }
+  return out;
 }
 
 /** One level of a piece: [opaque geometry in the furniture layout, see-through geometry (rgba)], each indexed or null. */
-function level(node, P) {
+function level(node, P, gain) {
   node.updateMatrixWorld(true);
   const solid = [], clear = [], signal = P.meta.family === 'signals', paint = P.paint;
   node.traverse((m) => {
@@ -115,13 +173,13 @@ function level(node, P) {
     // lamp glass glows brighter than a screen; a signal's lenses stay dark under Props' phase discs
     let emit = 0;
     if (lens && !signal) { const c0 = col ? col.getX(0) + col.getY(0) + col.getZ(0) : 3; emit = c0 > 2.1 ? 0.8 : 0.3; }
-    const glass = mat.name === 'Street Glass', pl = paint && paint.r + paint.g + paint.b;
+    const glass = mat.name === 'Street Glass', pl = paint && paint.r + paint.g + paint.b, k = gain?.get(mat.name) ?? 1;
+    const tint = paint && /Paint|Plastic/.test(mat.name) && paint.getHSL({}, THREE.LinearSRGBColorSpace);
     for (let i = 0; i < n; i++) {
-      let r = col ? col.getX(i) : 1, gg = col ? col.getY(i) : 1, b = col ? col.getZ(i) : 1, w = 0;
+      let r = col ? col.getX(i) * k : 1, gg = col ? col.getY(i) * k : 1, b = col ? col.getZ(i) * k : 1, w = 0;
       if (lens && signal) r = gg = b = 0.03;
-      // the main paint (its hue, worn lighter or darker): white times the wear, so the instance colour shows through it
-      const sum = r + gg + b;
-      if (paint && !see && /Paint|Plastic/.test(mat.name) && sum > 0 && Math.abs(r / sum - paint.r / pl) + Math.abs(gg / sum - paint.g / pl) + Math.abs(b / sum - paint.b / pl) < 0.06) { r = gg = b = Math.min(sum / pl, 1.5); w = 1; }
+      // the main paint (its hue, worn lighter, darker, dirtier): grey at the wear's brightness, times the instance colour
+      if (tint && isPaint(tint, r, gg, b)) { r = gg = b = Math.min((r + gg + b) / pl, 1.5); w = 1; }
       // glass at the engine's shelter glass (a lit pale pane at 0.3 reads as frosted)
       if (see) C.set(glass ? [r * 0.7, gg * 0.7, b * 0.7, 0.2] : [r, gg, b, mat.opacity], i * 4);
       else { C.set([r, gg, b], i * 3); S.set([mat.roughness ?? 0.6, mat.metalness ?? 0, emit, w], i * 4); }
@@ -191,6 +249,7 @@ const yawFace = (ux, uz) => Math.atan2(ux, uz);    // local +Z onto (ux, uz)
 const SHOP = /^(retail|commercial|kiosk|retail;office|supermarket|shop)$/;
 const TALL = 30; // m: a tower's frontage (standpipes, New York's sheds)
 const FENCE = { 'new-york': 'fenceIron', chicago: 'fenceIron', miami: 'coralWall' };
+const BINS = [0x2f4a35, 0x2f4a35, 0x3a3d40, 0x24467a]; // wheeled bins: refuse green, grey, recycling blue
 
 /** Buildings by 16 m cell: at(x, z) -> the building record whose footprint holds (x, z), or null. */
 function buildingGrid(list) {
@@ -212,7 +271,7 @@ function buildingGrid(list) {
 export function dressStreets(P) {
   const K = P.kit.pieces, r = P.raster, F = P.F, city = P.city || '', rnd = mulberry32((P.seed * 48271) ^ 0x57ee7);
   const midtown = city === 'new-york'; // every street a shopping street
-  const cnt = {}, bAt = buildingGrid(P.data.buildings || []);
+  const cnt = {}, bAt = buildingGrid(P.data.buildings || []), docks = [];
   const hydrants = new KeepOut(32);
   for (const h of F.types.get('hydrant') || []) hydrants.add(h.x, h.z, 1, 0, 75, 75);
   const put = (t, x, z, yaw, o = null, solid = true) => {
@@ -235,13 +294,13 @@ export function dressStreets(P) {
     const fwd = uz * nx - ux * nz > 0, yaw = fwd ? yawX(ux, uz) : yawX(-ux, -uz);
     const zc = -(M.min[2] + M.max[2]) / 2, hd = (M.max[2] - M.min[2]) / 2; // footprint centre: zc m toward the street side
     const ok = test || ((qx, qz) => paved(qx, qz, Math.max(0.1, hd - 0.2)) && !P.grid.near(qx, qz, hd + 0.4) && !P.keep.hit(qx, qz));
-    const c = (a) => [x + ux * a + nx * zc, z + uz * a + nz * zc];
-    const good = [];
-    for (let k = 0; k < n; k++) good.push([k, k + 0.5, k + 1].every((f) => ok(...c(f * ml))));
+    const c = (a) => [x + ux * a + nx * zc, z + uz * a + nz * zc], org = (k) => (fwd ? k : k + 1) * ml;
+    const good = []; // and each module's origin (where the instance stands, on the ground there) off the road
+    for (let k = 0; k < n; k++) good.push([k, k + 0.5, k + 1].every((f) => ok(...c(f * ml))) && !(r && r.get(x + ux * org(k), z + uz * org(k)) & (RBIT.ROAD | RBIT.SERVICE)));
     if (!n || (whole && good.includes(false))) return 0;
     let placed = 0;
     for (let k = 0; k < n; k++) {
-      const a = (fwd ? k : k + 1) * ml;
+      const a = org(k);
       if (good[k] && put(t, x + ux * a, z + uz * a, yaw)) { P.grid.add(...c((k + 0.5) * ml)); placed++; }
     }
     return placed;
@@ -285,6 +344,12 @@ export function dressStreets(P) {
           const p = at(s0 + (s1 - s0) * u, side * (hw + 0.6));
           if (free(p.x, p.z, 0.4, 1.2) && put('payStation', p.x, p.z, away(p))) break;
         }
+        // a loading zone on most block faces with a parking lane (all of Midtown's): its pole 0.6 m behind the kerb, the
+        // plate toward oncoming traffic
+        if (drivable && ((busy && st.parkW > 0) || midtown) && s1 - s0 > 30 && rnd() < 0.55) {
+          const p = at(s0 + (s1 - s0) * (0.2 + rnd() * 0.6), side * (hw + 0.6));
+          if (free(p.x, p.z, 0.25, 1.0)) put('loadingZonePole', p.x, p.z, yawFace(-side * p.dx, -side * p.dz));
+        }
       }
       // ---- frontage: walk the block, read the building behind the walk
       for (let s = 6 + rnd() * 10; s < L - 6; s += 9 + rnd() * 8) {
@@ -305,6 +370,13 @@ export function dressStreets(P) {
           else if (u < 0.34) for (const t of [-0.45, 0.45]) { const q = at(s + t, side * (hw + 0.7)); if (free(q.x, q.z, 0.3, 0.6)) put('bikeRackU', q.x, q.z, yawX(nx, nz), null, false); }
           else if (u < 0.5 && room >= 3.6) { const [x, z] = P2(bl - 1.5); if (free(x, z, 0.4, 1.6)) put('cafeUmbrella', x, z, yawX(c.dx, c.dz) + (rnd() - 0.5) * 0.4); }
           else if (u < 0.56 && city === 'atlanta' && room >= 3.2 && b && (b.h || 0) > 20 && K.brickPlanterWall) wallRun('brickPlanterWall', 0.3, -2.4, 4.8 + (rnd() < 0.5 ? 2.4 : 0));
+          // a bike-share row along the kerb (docks' heads to the street), its kiosk at the end, map to the walk; 250 m apart
+          else if (u < 0.62 && busy && room >= 3.0 && K.bikeDock && !docks.some((d) => (d[0] - c.x) ** 2 + (d[1] - c.z) ** 2 < 250 * 250)) {
+            const len = (6 + Math.floor(rnd() * 5)) * 0.75, [x, z] = P2(hw + 0.9), [kx, kz] = P2(hw + 0.95, len + 0.8);
+            if (free(kx, kz, 0.3, 0.6) && run('bikeDock', x, z, c.dx, c.dz, len, -nx, -nz, (qx, qz) => free(qx, qz, 0.15, 0.5), true)) { put('bikeDockKiosk', kx, kz, yawNegZ(nx, nz)); docks.push([c.x, c.z]); }
+          }
+          // New York at night: bags out for collection against the wall
+          else if (u < 0.68 && midtown && room >= 2.0) { const [x, z] = P2(bl - 0.45); if (free(x, z, 0.2, 0.9)) put('rubbishBags', x, z, yawX(c.dx, c.dz) + (rnd() < 0.5 ? 0 : Math.PI), null, false); }
         }
         if (b && (b.h || 0) > TALL && room >= 1.0 && rnd() < 0.18) {
           const [x, z] = P2(bl - 0.03, (rnd() - 0.5) * 3);
@@ -312,26 +384,34 @@ export function dressStreets(P) {
         }
         // New York: sidewalk sheds in front of works and many towers under repair (six or three modules, wall to kerb side)
         if (midtown && K.sidewalkShed && b && !b._shed && (b.t === 'construction' || ((b.h || 0) > 25 && rnd() < 0.2)) && bl - hw >= 3.3) {
-          b._shed = true;
-          if (wallRun('sidewalkShed', 0.02, -9.1, 18.3, shedOk, true) || wallRun('sidewalkShed', 0.02, -4.5, 9.15, shedOk, true)) cnt.shedRuns = (cnt.shedRuns || 0) + 1;
+          b._shed = 1;
+          if (wallRun('sidewalkShed', 0.02, -9.1, 18.3, shedOk, true) || wallRun('sidewalkShed', 0.02, -4.5, 9.15, shedOk, true)) { cnt.shedRuns = (cnt.shedRuns || 0) + 1; b._shed = 2; }
+        }
+        // a building site without a shed: a row of barricades along its frontage, the walk beside it left open
+        if (b && b.t === 'construction' && b._shed !== 2 && !b._works && room >= 1.5) {
+          b._works = true;
+          for (let t = -2.5; t <= 2.5; t += 1.25) { const [x, z] = P2(bl - 0.7, t); if (free(x, z, 0.3, 0.5)) put('barricade', x, z, yawX(c.dx, c.dz)); }
         }
         if (home && base === 'residential' && rnd() < 0.08) { const q = at(s, side * (hw + sw - 0.35)); if (free(q.x, q.z, 0.3, 1.0)) put('pedestalTelecom', q.x, q.z, away(q)); }
+        // collection day: a house's wheeled bins at the kerb, lids opening to the street
+        if (home && base === 'residential' && rnd() < 0.12) for (const t of [0, 0.75]) { const q = at(s + t, side * (hw + 0.45)); if (free(q.x, q.z, 0.3, 0.5)) put('wheeledBin', q.x, q.z, toRoad(q) + (rnd() - 0.5) * 0.3, { color: new THREE.Color(BINS[Math.floor(rnd() * BINS.length)]) }); }
       }
     }
     // ---- New York: newsstands and subway entrances near corners of wide streets, at the kerb, the walk left clear
     if (midtown && busy) for (const [js, jr] of ints) {
       const u = rnd(), side = rnd() < 0.5 ? -1 : 1, ds = rnd() < 0.5 ? -1 : 1;
       const walk = (s) => { const c = at(s, 0); return line(c, -c.dz * side, c.dx * side, true) - hw; }; // kerb to building line
+      const kerb = (s) => { const q = at(s, side * (hw + 0.7)); return !P.grid.near(q.x, q.z, 0.55) && !P.poleGrid.near(q.x, q.z, 0.6) && !P.treeGrid.near(q.x, q.z, 0.9); }; // its kerb side clear (hydrants, poles)
       // a newsstand: its back to the kerb 0.5 m in, the window toward the walk
       if (u < 0.25 && walk(js + ds * (jr + 9)) >= 4.6) {
         const s = js + ds * (jr + 9), p = at(s, side * (hw + 1.55));
-        if (s > 4 && s < L - 4 && [-1.6, 0, 1.6].every((t) => { const q = at(s + t, side * (hw + 1.55)); return free(q.x, q.z, 0.6, t ? 0 : 2.5); })) put('newsstand', p.x, p.z, yawNegZ(-side * p.dz, side * p.dx));
+        if (s > 4 && s < L - 4 && [-2.2, -1.6, 0, 1.6, 2.2].every((t) => { const q = at(s + t, side * (hw + 1.55)); return free(q.x, q.z, 0.6, t ? 0.9 : 2.5) && kerb(s + t); })) put('newsstand', p.x, p.z, yawNegZ(-side * p.dz, side * p.dx));
       // a subway stair: its long side along the kerb 0.6 m in, open toward the corner
       } else if (u < 0.5 && K.subwayEntrance && walk(js + ds * (jr + 9.5)) >= 5.0) {
         const s = js + ds * (jr + 9.5), p = at(s, side * (hw + 1.8));
-        if (s > 6 && s < L - 6 && [-2.6, -1.3, 0, 1.3, 2.6].every((t) => { const q = at(s + t, side * (hw + 1.8)); return free(q.x, q.z, 1.1, t ? 0 : 3.0); })) {
+        if (s > 6 && s < L - 6 && [-3.4, -2.6, -1.3, 0, 1.3, 2.6, 3.4].every((t) => { const q = at(s + t, side * (hw + 1.8)); return free(q.x, q.z, 1.1, t ? 1.0 : 3.0) && kerb(s + t); })) {
           put('subwayEntrance', p.x, p.z, yawFace(-ds * p.dx, -ds * p.dz));
-          for (const t of [-2.6, 2.6]) { const q = at(s + t, side * (hw + 1.8)); P.grid.add(q.x, q.z); }
+          for (const t of [-2.6, -1.3, 1.3, 2.6]) { const q = at(s + t, side * (hw + 1.8)); P.grid.add(q.x, q.z); }
         }
       }
     }
@@ -355,7 +435,7 @@ export function dressStreets(P) {
 
   // ---- bus stops: a bin beside each shelter; flag, bench and bin between them on busy streets
   for (const q of P.stops || []) {
-    const x = q.x + q.tx * 3.0 - q.tz * 0.3, z = q.z + q.tz * 3.0 + q.tx * 0.3; // past the shelter's downstream end, a little back from the kerb
+    const e = (q.hl || 2) + 1, x = q.x + q.tx * e - q.tz * 0.3, z = q.z + q.tz * e + q.tx * 0.3; // past the shelter's downstream end, a little back from the kerb
     if (free(x, z, 0.35, 0.9)) put('trashCan', x, z, 0, { color: new THREE.Color(0x14402a) });
   }
   for (const R of P.net.list) {
@@ -395,8 +475,10 @@ export function dressStreets(P) {
     }
   }
 
-  // ---- parking lots: a fence or low wall along the street edges, lot lights in big lots
+  // ---- parking lots: a fence or low wall along the street edges, lot lights in big lots, and in one lot in two a
+  // dumpster on an edge that backs onto a building (its service side), its front into the lot, a wheeled bin beside it
   const fence = FENCE[city] || null;
+  const yard = (x, z, rb) => !r.any(x, z, rb, RBIT.BUILDING | RBIT.ROAD | RBIT.SERVICE | RBIT.WATER | RBIT.SIDEWALK) && !P.grid.near(x, z, rb + 0.6) && !P.treeGrid.near(x, z, rb + 0.6) && !P.poleGrid.near(x, z, rb + 0.4) && !P.keep.hit(x, z);
   for (const lot of P.data.parking || []) {
     const p = lot && lot.p; if (!p || p.length < 3 || !r) continue;
     const h = Math.abs(signedArea(p)), kind = fence || ['lowWall', 'fenceChainlink', 'hedge'][Math.floor(rnd() * 3)];
@@ -416,12 +498,34 @@ export function dressStreets(P) {
         if (pointInPoly(x, z, p) && P.spot(x, z, 1, 6, false) && !r.any(x, z, 1.5, RBIT.ROAD)) put('lotLight', x, z, rnd() * 6.28);
       }
     }
+    if (K.dumpster && rnd() < 0.5) for (let i = 0; i < p.length; i++) {
+      const a = p[i], b = p[(i + 1) % p.length], ex = b[0] - a[0], ez = b[1] - a[1], l = Math.hypot(ex, ez);
+      if (l < 6) continue;
+      const ux = ex / l, uz = ez / l, t = l * (0.25 + rnd() * 0.5), mx = a[0] + ux * t, mz = a[1] + uz * t;
+      let nx = uz, nz = -ux; // out of the lot
+      if (pointInPoly(mx + nx * 0.5, mz + nz * 0.5, p)) { nx = -nx; nz = -nz; }
+      const x = mx - nx * 1.3, z = mz - nz * 1.3, yaw = yawNegZ(-nx, -nz);
+      if (!r.any(mx + nx * 1.5, mz + nz * 1.5, 1, RBIT.BUILDING) || !pointInPoly(x, z, p) || !yard(x, z, 0.85) || !put('dumpster', x, z, yaw)) continue;
+      for (const s of [-1.75, 1.75]) {
+        const bx = x + ux * s + nx * 0.36, bz = z + uz * s + nz * 0.36; // backs in line with the dumpster's
+        if (rnd() < 0.55 && pointInPoly(bx, bz, p) && yard(bx, bz, 0.42)) put('wheeledBin', bx, bz, yaw + (rnd() - 0.5) * 0.4, { color: new THREE.Color(BINS[Math.floor(rnd() * BINS.length)]) });
+      }
+      break;
+    }
   }
 
-  // ---- tree guards round sidewalk trees
-  if (city === 'new-york' || city === 'chicago') for (const a of P.treeGrid.m.values()) for (let i = 0; i < a.length; i += 2) {
+  // ---- sidewalk trees (their trunks come up through the paving): a grate square to the kerb, a guard on it in New York
+  // and Chicago
+  const guards = city === 'new-york' || city === 'chicago';
+  for (const a of P.treeGrid.m.values()) for (let i = 0; i < a.length; i += 2) {
     const x = a[i], z = a[i + 1];
-    if (r && r.get(x, z) & RBIT.SIDEWALK && rnd() < 0.4 && K.treeGuard && !P.keep.hit(x, z) && !(r.get(x, z) & (RBIT.ROAD | RBIT.SERVICE)) && !P.underDeck(x, z, 1, 2)) { F.add('treeGuard', x, P.baseY(x, z), z, rnd() * 6.28); cnt.treeGuard = (cnt.treeGuard || 0) + 1; }
+    if (!r || !(r.get(x, z) & RBIT.SIDEWALK) || r.any(x, z, 0.62, RBIT.ROAD | RBIT.SERVICE) || P.keep.hit(x, z) || P.underDeck(x, z, 1, 2)) continue;
+    let near = null, best = Infinity; // the nearest carriageway
+    P.net.segHash.forEachNear(x, z, 8, (sg, t, lat) => { const d = Math.abs(lat) - sg.hw; if (d < best) { best = d; near = sg; } });
+    if (!near) continue;
+    const yaw = yawX(near.bx - near.ax, near.bz - near.az);
+    const y = P.baseY(x, z);
+    for (const t of guards && rnd() < 0.4 ? ['treeGrate', 'treeGuard'] : ['treeGrate']) if (K[t]) { F.add(t, x, y, z, yaw); cnt[t] = (cnt[t] || 0) + 1; }
   }
   return cnt;
 }

@@ -10,19 +10,28 @@
   stations on busy streets with a parking lane, bins, pairs of U racks and café umbrellas on shop frontage, standpipes
   on towers, a telecom cabinet at each signalled junction, a second street-name post at the corners, bus stop flags
   with bench and bin between the shelters, bollards on plaza edges facing a road, fences or low walls on the street
-  edges of half the parking lots and lights in the big ones, tree guards (New York); New York has a shop on every
-  ground floor, sidewalk sheds, newsstands and subway stairs where the walk is wide, Atlanta brick planter walls.
+  edges of half the parking lots and lights in the big ones, a grate under every sidewalk tree (a guard on it in New
+  York), a loading-zone pole on most block faces with a parking lane, bike-share rows with their kiosk on busy streets
+  with a wide walk, wheeled bins at house kerbs, a dumpster and wheeled bins against a wall in half the parking lots,
+  barricades along building sites, a parking sign every block or so (was every 70 to 150 m); New York has a shop on
+  every ground floor, sidewalk sheds, newsstands and subway stairs where the walk is wide and bags out against the
+  walls, Atlanta brick planter walls and the 6 m rapid-bus shelter at stops on main streets where the walk has room.
+  The kit's colours: its vertex colours carry the baked wear, so a tinted piece's paint (the faces of its main
+  paint's hue) takes the instance colour times that wear, and each mid and far level is scaled per material to the
+  near level's mean where the parts match (a signal head's back read grey at mid).
   Nothing stands in a crossing (kerb to building line on every junction arm), on a driveway or in a bus boarding
   strip; lamps keep 4.6 m from a junction and off driveways (seeded in sequence, so the trees and parked cars after
-  them fall differently than with the kit off); poles, hydrants, bollards, cabinets, pay stations and fence runs
-  have colliders. Furniture.js: the utility pole is slimmer (27 cm at the foot, was 32), lamp, signal and pedestal
-  pole bases, hydrant, bollard, bin, rack and meter stand on the pavement (were sunk up to 0.3 m), the bench's front
-  legs no longer reach under it, and the collection box is a neutral dark paint (was a postal blue).
+  them fall differently than with the kit off); poles, hydrants, bollards, cabinets, pay stations, bins, dumpsters,
+  barricades, shelters and fence runs have colliders. Night New York's Jersey barriers stand where a plaza leaves the
+  carriageway, never on it (a plaza's line often ends on the cross street's centre line: a row stood across West 39th
+  Street at Broadway). Furniture.js: the utility pole is slimmer (27 cm at the foot, was 32), lamp, signal and
+  pedestal pole bases, hydrant, bollard, bin, rack and meter stand on the pavement (were sunk up to 0.3 m), the
+  bench's front legs no longer reach under it, and the collection box is a neutral dark paint (was a postal blue).
   `test/street-kit.mjs` checks the rules on both cities. Cost in a dense downtown view (desktop, 1440 x 900, with the
-  detail pass's near level): the furniture in view is 77 k triangles in Atlanta (50 k with the kit off) and 47 k in New
-  York (26 k), 2 and 0 more draw calls. `npm run perf` on the tip with the building kit merged (a run that waited out a
-  busy machine): Atlanta 9.4 to 15.2 ms, New York 16.5 to 17.4 ms, 183 to 301 draw calls, at most 1.76 M triangles, heap
-  306 and 327 MB, inside the desktop budget.
+  detail pass's near level and the placements above): the furniture in view is 100 k triangles in Atlanta (50 k with the
+  kit off) and 59 k in New York (26 k), 2 and 0 more draw calls. `npm run perf` on the tip with the building kit
+  merged (a run that waited out a busy machine): Atlanta 9.4 to 15.2 ms, New York 16.5 to 17.4 ms, 183 to 301 draw
+  calls, at most 1.76 M triangles, heap 306 and 327 MB, inside the desktop budget.
 - The building facade kit is on the street walls near the car in Atlanta and Chicago (the desktop tier;
   `world/BuildingKit.js`, `loadBuildingKit`, `MapWorld({ buildings: { kit } })` with style.massing; `?nobuildingkit`
   leaves it out): a shop front, door, lobby, stoop, garage door or loading dock in each ground-floor bay by what the

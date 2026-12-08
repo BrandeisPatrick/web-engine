@@ -42,7 +42,7 @@ import {
   FURNITURE_META, makeFurnitureGeometry, makeShelterGlassGeometry, makePanelGeometry, makeDecalGeometry,
   createFurnitureMaterial, createPanelMaterial, createShelterGlassMaterial, buildSignAtlas,
 } from './Furniture.js';
-import { dressStreets, crossingZones } from './StreetKit.js';
+import { dressStreets, crossingZones, pieceColliders } from './StreetKit.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _e = new THREE.Euler();
 const _q2 = new THREE.Quaternion(), _n = new THREE.Vector3();
@@ -89,7 +89,8 @@ const CULL = {
   cobra: 800, cobraRes: 650, pathOfGold: 700, doubleGlobe: 600, acorn: 400, mastPole: 700, mastArm: 700, pedPole: 550,
   sigHead: 480, pedHead: 260, signPost: 380, hydrant: 220, bollard: 200, trashCan: 230, bench: 230, bikeRack: 170,
   newsBox: 190, mailbox: 220, meter: 160, shelter: 480, utilityPole: 1000, utilityPoleTx: 1000, planter: 260,
-  aframe: 150, cafeSet: 180, pot: 200, busStopPole: 380, lotLight: 600, newsstand: 400, sidewalkShed: 500,
+  aframe: 150, cafeSet: 180, pot: 200, busStopPole: 380, lotLight: 600, newsstand: 400, sidewalkShed: 500, transitShelter: 480,
+  treeGrate: 120, wheeledBin: 200, rubbishBags: 180, barricade: 220, bikeDock: 220,
 };
 // The kit's levels (StreetKit.js): PX is 1.5 px at the city camera (62 degrees over 1440 px). A level gives way to the
 // next well past where the two differ by less than that (near and mid within 6 cm: 53 m; mid and far within 20 cm:
@@ -795,7 +796,7 @@ export class Props {
         // parking regulation signs, mounted across the sidewalk so the parking lane can read them
         const parkKey = st.parkW > 0 && !blvd ? 'clean' : /^(primary|secondary|tertiary)$/.test(st.base) ? 'noPark' : null;
         if (parkKey && drivable) {
-          const step = parkKey === 'clean' ? 70 : 150;
+          const step = (parkKey === 'clean' ? 70 : 150) * (this.kit ? 0.6 : 1); // the kit: a plate on a pole every block or so
           for (let s = 25 + rnd() * 20; s < L - 10; s += step + rnd() * 20) {
             const [di, ri] = distToInt(R.ints, s);
             if (di < ri + 6) continue;
@@ -917,42 +918,47 @@ export class Props {
 
   /** Bus shelter on the right of travel direction `dir` at arc position s (far side of a junction). */
   tryShelter(R, s, dir, at, shelters, cnt, rnd) {
-    const st = R.st, name = R.name || '', L = R.pp.L;
+    const st = R.st, name = R.name || '', L = R.pp.L, r = this.raster;
     if (s < 3 || s > L - 3) return;
-    const lat = st.hw + 1.35, p = at(R, s, dir * lat), tx = p.dx * dir, tz = p.dz * dir;
+    const clear = (us, ls) => !r || us.every((u) => ls.every((l) => { const q = at(R, s + u, dir * l); return !(r.get(q.x, q.z) & (RBIT.ROAD | RBIT.SERVICE | RBIT.WATER)) && !r.any(q.x, q.z, 0.3, RBIT.BUILDING); }));
+    // Atlanta with the kit: the rapid-bus shelter (6 m) on main streets where the walk has room for it and a way behind it
+    const big = this.city === 'atlanta' && !!this.kit?.pieces.transitShelter && /^(primary|secondary)$/.test(st.base) && clear([-3, -1.5, 0, 1.5, 3], [st.hw + 0.6, st.hw + 2.7, st.hw + 3.9]);
+    const lat = st.hw + (big ? 1.8 : 1.35), hl = big ? 3 : 2, p = at(R, s, dir * lat), tx = p.dx * dir, tz = p.dz * dir;
     for (const q of shelters) {
       const d2 = (q.x - p.x) ** 2 + (q.z - p.z) ** 2;
       if (d2 < 60 * 60 || (q.name === name && d2 < 300 * 300 && q.tx * tx + q.tz * tz > 0.5)) return;
     }
-    const r = this.raster;
-    for (const u of [-2.1, 0, 2.1]) for (const l of [st.hw + 0.6, st.hw + 2.1]) {
-      const q = at(R, s + u, dir * l);
-      if (r && ((r.get(q.x, q.z) & (RBIT.ROAD | RBIT.SERVICE | RBIT.WATER)) || r.any(q.x, q.z, 0.3, RBIT.BUILDING))) return;
-    }
+    if (!big && !clear([-2.1, 0, 2.1], [st.hw + 0.6, st.hw + 2.1])) return;
     if (this._swBits && r && !(r.get(p.x, p.z) & RBIT.SIDEWALK)) return;
-    if (this.grid.near(p.x, p.z, 2.4)) return;
+    if (this.grid.near(p.x, p.z, hl + 0.4)) return;
     const [di, ri] = distToInt(R.ints, s);
-    if (di < ri + 3) return;
-    const ends = [at(R, s - 2, dir * lat), at(R, s + 2, dir * lat)];
+    if (di < ri + hl + 1) return;
+    const ends = [at(R, s - hl, dir * lat), at(R, s + hl, dir * lat)];
     const y = Math.min(this.baseY(p.x, p.z), ...ends.map((q) => this.baseY(q.x, q.z))); // legs reach the low end
     const yaw = yawNegZ(dir * p.dz, -dir * p.dx); // open side (local -Z) toward the kerb
-    this.F.add('shelter', p.x, y, p.z, yaw);
-    _q.setFromAxisAngle(UP, yaw); _m.compose(_p.set(p.x, y, p.z), _q, _s.set(1, 1, 1));
-    this.shelterMats.push(_m.clone());
     const W = (lx, lz) => { const [ox, oz] = rotXZ(yaw, lx, lz); return [p.x + ox, p.z + oz]; };
     const ax = Math.cos(yaw), az = -Math.sin(yaw); // local +X in world
-    const k1 = POSTERS[Math.floor(rnd() * POSTERS.length)], k2 = POSTERS[Math.floor(rnd() * POSTERS.length)];
-    let [px, pz] = W(2.08 + 0.092, 0.05);
-    this.panels.push({ x: px, y: y + 1.25, z: pz, yaw: yawFace(ax, az), w: 1.12, h: 1.75, a: k1, b: 'back', glow: 1.2 });
-    [px, pz] = W(2.08 - 0.092, 0.05);
-    this.panels.push({ x: px, y: y + 1.25, z: pz, yaw: yawFace(-ax, -az), w: 1.12, h: 1.75, a: k2, b: 'back', glow: 1.2 });
-    const [bx, bz] = W(-2.6, -0.5); // bus-stop flag on its own post
+    if (big) this.F.add('transitShelter', p.x, y, p.z, yaw);
+    else {
+      this.F.add('shelter', p.x, y, p.z, yaw);
+      _q.setFromAxisAngle(UP, yaw); _m.compose(_p.set(p.x, y, p.z), _q, _s.set(1, 1, 1));
+      this.shelterMats.push(_m.clone());
+      const k1 = POSTERS[Math.floor(rnd() * POSTERS.length)], k2 = POSTERS[Math.floor(rnd() * POSTERS.length)];
+      let [px, pz] = W(2.08 + 0.092, 0.05);
+      this.panels.push({ x: px, y: y + 1.25, z: pz, yaw: yawFace(ax, az), w: 1.12, h: 1.75, a: k1, b: 'back', glow: 1.2 });
+      [px, pz] = W(2.08 - 0.092, 0.05);
+      this.panels.push({ x: px, y: y + 1.25, z: pz, yaw: yawFace(-ax, -az), w: 1.12, h: 1.75, a: k2, b: 'back', glow: 1.2 });
+    }
+    const [bx, bz] = W(-hl - 0.6, -0.5); // bus-stop flag on its own post
     if (this.spot(bx, bz, 0.2, 0, false)) this.sign(bx, this.baseY(bx, bz), bz, 'bus', yawFace(ax, az), 0.42, 0.72, 2.35, 'bus');
-    if (this.keep) { const q = at(R, s, dir * (st.hw + 0.4)); this.keep.add(q.x, q.z, tx, tz, 8, 0.9); } // the kit: the boarding strip at the kerb
-    for (const u of [-2, -1, 0, 1, 2]) for (const v of [-0.75, 0, 0.7]) { const [gx, gz] = W(u, v); this.grid.add(gx, gz); }
-    const ex = Math.abs(ax) * 2.1 + Math.abs(az) * 0.78, ez = Math.abs(az) * 2.1 + Math.abs(ax) * 0.78;
-    this.colliders.add(p.x - ex, y - 0.2, p.x + ex, y + 2.7, p.z - ez, p.z + ez, 3);
-    shelters.push({ x: p.x, z: p.z, name, tx, tz }); cnt.shelters++;
+    if (this.keep) { const q = at(R, s, dir * (st.hw + 0.4)); this.keep.add(q.x, q.z, tx, tz, hl + 6, 0.9); } // the kit: the boarding strip at the kerb
+    for (let u = -hl; u <= hl; u++) for (const v of [-0.75, 0, 0.7]) { const [gx, gz] = W(u, v); this.grid.add(gx, gz); }
+    if (big) pieceColliders(this.colliders, this.kit.pieces.transitShelter.meta, p.x, y, p.z, yaw);
+    else {
+      const ex = Math.abs(ax) * 2.1 + Math.abs(az) * 0.78, ez = Math.abs(az) * 2.1 + Math.abs(ax) * 0.78;
+      this.colliders.add(p.x - ex, y - 0.2, p.x + ex, y + 2.7, p.z - ez, p.z + ez, 3);
+    }
+    shelters.push({ x: p.x, z: p.z, name, tx, tz, hl }); cnt.shelters++;
   }
 
   // -------------------------------------------------------------- utility poles + wires (residential streets)
