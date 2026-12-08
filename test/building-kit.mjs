@@ -90,4 +90,20 @@ for (const c of B.cells) {
   }
 }
 check('kit on: every relief vertex the kit hides has a piece at its anchor', hid > 0 && hid === found, `${found} of ${hid}`);
+// style.kit 'upper' (night New York: massing off, its own shop fronts): windows, trim and runs, no frontages or add-ons,
+// every unit and relief vertex it hides with its piece at the anchor
+{
+  const U = build({ kit, style: { storeProb: { prewar: 0.9, other: 0.7 }, storeDressing: false, kit: 'upper' } }), got = {};
+  let fl = 0, mt = 0, hd = 0, fd = 0;
+  for (const c of U.cells) {
+    const at = new Set();
+    for (let j = 0; j < c.kit.n; j++) { const o = j * KIT_STRIDE, n = kit.names[c.kit.a[o]]; got[n] = (got[n] || 0) + 1; at.add(`${Math.round(c.kit.a[o + 11] * 100)},${Math.round(c.kit.a[o + 12] * 100)}`); }
+    const P = c.wins.P, I = c.wins.I;
+    for (let i = 0; i < c.wins.n; i++) if (I[i * 4 + 1] & 12) { fl++; if (at.has(`${Math.round(P[i * 4] * 100)},${Math.round(P[i * 4 + 2] * 100)}`)) mt++; }
+    for (let i = 0; i < c.rel.n; i++) if (c.rel.rl[i * 4 + 3] === 1) { hd++; const ax = Math.round(c.rel.pos[i * 3] * 100) + c.rel.rl[i * 4], az = Math.round(c.rel.pos[i * 3 + 2] * 100) + c.rel.rl[i * 4 + 1]; if ([-1, 0, 1].some((u) => [-1, 0, 1].some((v) => at.has(`${ax + u},${az + v}`)))) fd++; }
+  }
+  const names = Object.keys(got);
+  check("style.kit 'upper': window units and runs, no frontages, signs or add-ons", names.some((n) => n.startsWith('win-')) && names.some((n) => n.startsWith('cornice') || n.startsWith('string-course')) && !names.some((n) => frontage.includes(n) || /^(sign-|awning|blade|shutters|window-ac|flower)/.test(n)), JSON.stringify(got));
+  check("style.kit 'upper': every unit and relief vertex it hides has its piece", fl > 0 && fl === mt && hd === fd, `${mt} of ${fl}, ${fd} of ${hd}`);
+}
 if (failures) { console.log(`${failures} failed`); process.exit(1); }

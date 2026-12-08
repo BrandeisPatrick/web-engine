@@ -28,7 +28,8 @@
 // about Y; the stretch rule runs in the vertex shader on per-vertex band weights (aSt) and per-instance size changes
 // (iS: dW, dH, the reveal scale behind z = 0, the seed). A piece with `mirror` also loads mirrored ('<name>~m').
 // One material: the file's plain material colours as vertex colours tinted per instance (stone and concrete take the
-// building's trim colour, brick trim its wall colour; paint, aluminium, timber, canvas and sign faces are the piece's own colour), the sheet
+// building's trim colour, brick trim its wall colour; paint, aluminium, timber, canvas and sign faces are the piece's own colour,
+// canvas striped with tint C every 0.42 m), the sheet
 // as its map once the file carries one; Glass a dark reflective pane lit at night by seed, Emissive the lamps.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -223,11 +224,11 @@ export const kitTint = (t) => t[0] * 65536 + t[1] * 256 + t[2];
 const VERT_HEAD = /* glsl */`
 attribute vec2 aSt; attribute float aMat; attribute vec4 iS; attribute vec3 iA; attribute vec3 iB; attribute vec3 iC;
 uniform vec3 uKitEye; uniform float uKitMid;
-varying float vMat; varying float vSeed; varying float vFade;`;
+varying float vMat; varying float vSeed; varying float vFade; varying vec3 vStripe; varying float vKx;`;
 const VERT_BODY = /* glsl */`
 transformed.x += iS.x * aSt.x; transformed.y += iS.y * aSt.y;
 if (transformed.z < 0.0) transformed.z *= iS.z;
-vMat = aMat; vSeed = abs(iS.w);
+vMat = aMat; vSeed = abs(iS.w); vStripe = iC; vKx = transformed.x;
 vFade = iS.w < 0.0 ? 1.0 - smoothstep(uKitMid - ${FADE.toFixed(1)}, uKitMid, distance(instanceMatrix[3].xz, uKitEye.xz)) : 1.0;`;
 export const KIT_STRIDE = S;
 const DITHER = /* glsl */`
@@ -242,11 +243,12 @@ function kitMaterial(map, U) {
       .replace('#include <begin_vertex>', `#include <begin_vertex>${VERT_BODY}`)
       .replace('#include <color_vertex>', `#include <color_vertex>
 { int k = int(aMat + 0.5); if (k == 0 || k == 2) vColor.rgb *= iA; else if (k == 1) vColor.rgb *= iC; else if (k == 3 || k == 5 || k == 6 || k == 8 || k == 10) vColor.rgb = iB * (k == 6 ? 0.85 : 1.0); }`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uLamp, uNight;\nvarying float vMat; varying float vSeed; varying float vFade;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uLamp, uNight;\nvarying float vMat; varying float vSeed; varying float vFade; varying vec3 vStripe; varying float vKx;')
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>${DITHER}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 int kM = int(vMat + 0.5);
-if (kM == 7) diffuseColor.rgb = vec3(0.02, 0.025, 0.03);`)
+if (kM == 7) diffuseColor.rgb = vec3(0.02, 0.025, 0.03);
+if (kM == 8) diffuseColor.rgb = mix(diffuseColor.rgb, vStripe, step(0.5, fract(vKx / 0.84))); // canvas: stripes of tint C (none where C is B)`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = kM == 7 ? 0.05 : kM == 5 ? 0.35 : kM == 3 || kM == 4 ? 0.5 : kM == 6 || kM == 10 ? 0.6 : 0.88;${GBUFFER_CHUNK_TAILS.roughnessmap_fragment}`)
       .replace('#include <metalnessmap_fragment>', `float metalnessFactor = kM == 5 ? 0.8 : kM == 4 ? 0.6 : kM == 3 ? 0.25 : 0.0;${GBUFFER_CHUNK_TAILS.metalnessmap_fragment}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>

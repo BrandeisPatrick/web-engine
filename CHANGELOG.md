@@ -10,7 +10,9 @@
   coping and water tables by the metre with corner pieces, fire escapes, balconies, bay windows, quoins up pre-war
   corners, downpipes, lamps by entrances, and the stair bulkheads and cooling towers of the roof plant. To 300 m from
   the camera, the thinnest parts left out with distance (nothing under 1.5 px), beyond it the engine's own as before,
-  which the facade shaders hide where the kit draws. Phones, Miami (its own district buildings) and night New York (its own shop fronts and window kit) are unchanged, and so is every building
+  which the facade shaders hide where the kit draws. Night New York has it above its own shop fronts (Buildings.js
+  `style.kit: 'upper'`): the window units of each opening in place of windowkit.js's frames, cornices, string courses,
+  coping, quoins and fire escapes, its lit rooms as bright as before. Phones and Miami (its own district buildings) are unchanged, and so is every building
   with the kit off (`test/building-kit.mjs`).
 - First models of a building facade kit, made in Blender from code (`tools/blender/buildings/`, one command rebuilds
   it; `samples/public/buildings/building-kit.glb`, 465 KB): 92 pieces in five families (ground-floor bays, signs and

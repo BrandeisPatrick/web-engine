@@ -1054,6 +1054,7 @@ const khash = (seed, k) => {
   return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
 };
 const KIT_ROOF = { bulkhead: 'roof-stair-bulkhead', 'cooling-tower': 'roof-cooling-tower' }; // rooftopPiece -> the building kit's
+const AWNING_STRIPE = kitTint(tintBytes({ r: 0.92, g: 0.9, b: 0.86 })); // the facade shader's awning stripe (linear)
 const NULL_PLAN = { put() {}, get boxes() { return []; } }; // a 'low' tile build's (no near level)
 /** A raised building's underside: plain concrete, a hair above the street where the road under it is lowered. */
 const UNDER_TINT = tb([0.62, 0.61, 0.58]), UNDERSIDE = 0.05;
@@ -1202,7 +1203,7 @@ export class BuildingBuilder {
     this.nearDetail = opts.nearDetail !== false;
     this.heights = opts.heights || null; // BuildingHeights (style.massing: party walls, the sky occlusion)
     this.roofKit = opts.roofKit || null; // style.massing: { [piece name]: (buf, x, z, y, sx, sz, sy, ang) => void } (rooftopPiece)
-    this.kit = this.style.massing === true && opts.kit ? opts.kit : null; // the building kit (loadBuildingKit; with style.massing): a KitPlan per detail cell
+    this.kit = (this.style.massing === true || this.style.kit === 'upper') && opts.kit ? opts.kit : null; // the building kit (loadBuildingKit; with style.massing, or style.kit 'upper': all but the ground-floor frontages and the window add-ons, a city that dresses those itself): a KitPlan per detail cell
     this.base = [];
     this.cells = [];
     if (opts.grid !== false) for (let i = 0; i < this.bnx * this.bnz + 4; i++) this.base.push(new GeoBuf(4096));
@@ -1379,7 +1380,7 @@ export class BuildingBuilder {
     }
     const starts = { B: B.n, near: cell ? cell.near.n : 0, far: cell ? cell.far.n : 0, wins: cell ? cell.wins.n : 0, rel: cell ? cell.rel.n : 0 };
     const ctx = { b, st, h, mh, fh, floors, u0, seed, base, rnd, rm, flatTop, wallTop, parapet, B, cell, detailed, outer, holes, area, c };
-    ctx.kit = this.kit && mass && detailed && !rs ? this.kitFor(ctx) : null; // the building kit's plan and rules for this building
+    ctx.kit = this.kit && detailed && !rs ? this.kitFor(ctx) : null; // the building kit's plan and rules for this building
     const segInfo = [];
 
     // ---- walls
@@ -1631,7 +1632,7 @@ export class BuildingBuilder {
     for (let row = minRow; row <= maxRow; row++) {
       const fy = row * fh;
       const store = row === 0 && storeLayer >= 0;
-      if (row === 0 && K && (store || (!slot && !ribbon))) { // the kit's ground floor: a frontage piece per bay where one fits
+      if (row === 0 && K && K.bays && (store || (!slot && !ribbon))) { // the kit's ground floor: a frontage piece per bay where one fits
         const R = WIN_RECTS[FACADE.STOREFRONT][0];
         for (let i = 0; i < nbI; i++) {
           if (this.kitBay(ctx, f, i, bw, nbI, add, gl)) continue;
@@ -1689,12 +1690,12 @@ export class BuildingBuilder {
     return {
       plan: cell.kit || NULL_PLAN, cell, use, win: kitWindow(st), tall: h >= 30, base: ctx.base, door: door && { ax: door.ax, az: door.az },
       tA: kitTint(st.trimTint), tC: kitTint(st.tint), tB: kitTint(tb(pick(FRAMES[frameKind(st, use)], khash(seed, 3)))),
-      shutters: (st.prewar || use === 'res') && khash(seed, 4) < 0.35, // shutters on this building's windows that have room
+      shutters: (st.prewar || use === 'res') && khash(seed, 4) < 0.35, bays: this.style.massing === true, // frontages, add-ons: not with style.kit 'upper' // shutters on this building's windows that have room
     };
   }
   /** Place a kit piece on wall f at s (its origin: the left end seen from the street), height y over the base, e out. */
-  kput(K, name, f, s, y, e, dW, dH, zs, ky, sd, anc, tB = K.tB, kx = 1, kz = 1) {
-    K.plan.put(this.kit.index[name], f.ax + f.dx * s + f.ox * e, y + K.base, f.az + f.dz * s + f.oz * e, f.ox, f.oz, dW, dH, zs, ky, sd, anc[0], anc[1], K.tA, tB, K.tC, kx, kz);
+  kput(K, name, f, s, y, e, dW, dH, zs, ky, sd, anc, tB = K.tB, kx = 1, kz = 1, tC = K.tC) {
+    K.plan.put(this.kit.index[name], f.ax + f.dx * s + f.ox * e, y + K.base, f.az + f.dz * s + f.oz * e, f.ox, f.oz, dW, dH, zs, ky, sd, anc[0], anc[1], K.tA, tB, tC, kx, kz);
   }
   /**
    * A profile of the kit's by the metre (cornice, string course, coping, water table) along each wall of the outer ring
@@ -1787,7 +1788,7 @@ export class BuildingBuilder {
     const anc = [f.ax + f.dx * (f.uDir1 ? s0 : s1), f.az + f.dz * (f.uDir1 ? s0 : s1)], k = Math.floor(s0 * 13 + y0 * 7 + Math.abs(f.ax * 3 + f.az * 5));
     const zs = ctx.st.depth / meta.reveal;
     for (let j = 0; j < n; j++) this.kput(K, K.win, f, s1 - j * mw, y0, 0, mw - meta.W, hh - meta.H, zs, 1, 0.01 + 0.98 * khash(ctx.seed, k + j), anc);
-    if (y0 < ctx.fh || n > 1) return true; // the add-ons: upper floors, single units
+    if (y0 < ctx.fh || n > 1 || !K.bays) return true; // the add-ons: upper floors, single units
     const r = khash(ctx.seed, k + 50), bay = Math.floor((s0 + s1) / 2 / bw), sh = pieces.shutters.meta;
     if (K.shutters && w >= sh.Wr[0] && w <= sh.Wr[1] && hh >= sh.Hr[0] && hh <= sh.Hr[1] && s0 - bay * bw >= 0.55 && (bay + 1) * bw - s1 >= 0.55) {
       this.kput(K, 'shutters', f, s1, y0, 0, w - sh.W, hh - sh.H, 1, 1, -0.5, anc);
@@ -2151,7 +2152,7 @@ export class BuildingBuilder {
     const R = K && buf.rel;
     if (K) buf = { q: (...a) => { R.q(...a); buf.far.q(...a); }, poly: (...a) => { R.poly(...a); buf.far.poly(...a); }, far: buf.far };
     // a kit piece at s; the quads drawn next are what it replaces (hidden by its anchor), unless it is an extra (sd < 0)
-    const kp = (name, s, y, dW, ky, tB, sd = 0.5) => { const a = [f.ax + f.dx * s, f.az + f.dz * s]; if (sd > 0) R.kh = a; this.kput(K, name, f, s, y, 0, dW, 0, 1, ky, sd, a, kitTint(tB)); };
+    const kp = (name, s, y, dW, ky, tB, sd = 0.5, tC = K.tC) => { const a = [f.ax + f.dx * s, f.az + f.dz * s]; if (sd > 0) R.kh = a; this.kput(K, name, f, s, y, 0, dW, 0, 1, ky, sd, a, kitTint(tB), 1, 1, tC); };
     const P = (s, y, e) => [f.ax + f.dx * s + f.ox * e, y, f.az + f.dz * s + f.oz * e];
     const n = [f.ox, 0, f.oz], d = [f.dx, 0, f.dz];
     const yTopGlass = WIN_RECTS[FACADE.STOREFRONT][0][3] * fh;
@@ -2187,8 +2188,8 @@ export class BuildingBuilder {
       if (rnd() < 0.38) {
         let ya = yTopGlass + 0.05, out = 1.1 + rnd() * 0.5, drop = 0.55 + rnd() * 0.25;
         const col = tb(pick(PAL.awning, rnd()));
-        if (K) { ya = fh - 0.6; out = 1.3; drop = 0.7; kp('awning-shed', s1, ya, len - 3.2, 1, col); } // the kit's awning
         const info = [0, rnd() < 0.35 ? 1 : 0, seed, enc(PBR.FABRIC, MODE.SIGN)];
+        if (K) { ya = fh - 0.6; out = 1.3; drop = 0.7; kp('awning-shed', s1, ya, len - 3.2, 1, col, 0.5, info[1] ? AWNING_STRIPE : kitTint(col)); } // the kit's awning, striped as the engine's
         const a0 = P(s0, ya, 0.02), a1 = P(s1, ya, 0.02), b1 = P(s1, ya - drop, out), b0 = P(s0, ya - drop, out);
         const sl = Math.hypot(out, drop), un = [f.ox * drop / sl, out / sl, f.oz * drop / sl];
         const uv = (p, k) => [(k === 1 || k === 2 ? s1 : s0), k >= 2 ? 1 : 0];

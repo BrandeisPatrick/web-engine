@@ -71,7 +71,7 @@ startCity({
     // Midtown: shop fronts on nearly every street-facing ground floor (Buildings.js storeProb, opt-in; shop fronts: groundfloors.js)
     // massing off: crowns.js, rooftops.js and groundfloors.js dress the towers, and the engine's massing cost 0.2 ms a
     // bench pose on a page already at the edge of 60 frames a second at 3440x1440
-    buildings: { style: { oldProb: () => 0.42, victorianProb: () => 0.01, storeProb: { prewar: 1, other: 0.95, curtain: 0.92, anyType: true }, storeDressing: false, massing: false } },
+    buildings: { style: { oldProb: () => 0.42, victorianProb: () => 0.01, storeProb: { prewar: 1, other: 0.95, curtain: 0.92, anyType: true }, storeDressing: false, massing: false, kit: 'upper' } }, // the facade kit's windows, trim and fire escapes on the desktop tier (BuildingKit.js); shop fronts stay groundfloors.js's
     pbrSize: S.nyc.pbrSize,
   }),
   // cabs; a walking game's fleet: kept within ~300 m of the camera (denser streets, same fleet)
