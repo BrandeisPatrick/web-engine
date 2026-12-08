@@ -14,6 +14,7 @@ left end; one per floor, the drop ladder once under the lowest platform.
 import math
 
 from kit import Parts, arc, bars, pane, reveal, rail
+from frontage import bolts
 import dims as D
 
 FR_W = 0.06
@@ -27,21 +28,91 @@ def ex(kind, replaces, near, W, H, sx, sy, Wr, Hr, reveal_d=0.14, **kw):
 
 
 def sill_lintel(P, W, H, sill='Stone', lintel='Stone', lh=0.2, lug=D.SILL_LUG, hood=False):
-    """A stone sill (slopes out, lugs past the jambs) and a flat lintel over the head (the unitWindow's numbers)."""
-    P.loft([[(-lug, -D.SILL_H, -0.02), (W + lug, -D.SILL_H, -0.02), (W + lug, -D.SILL_H, D.SILL_OUT), (-lug, -D.SILL_H, D.SILL_OUT)],
-            [(-lug, 0.0, -0.02), (W + lug, 0.0, -0.02), (W + lug, -0.025, D.SILL_OUT), (-lug, -0.025, D.SILL_OUT)]], sill)
+    """A stone sill (slopes out, lugs past the jambs) and a flat lintel over the head (the unitWindow's numbers).
+    Near: the sill's weathered top, rounded nose and the throat under it that drips the rain clear of the wall; the
+    lintel's moulded cap with its drip."""
+    o, sh = D.SILL_OUT, D.SILL_H
+    if P.near:
+        P.ext_x([(-0.02, -sh), (o - 0.045, -sh), (o - 0.045, -sh + 0.012), (o - 0.03, -sh + 0.012), (o - 0.03, -sh),
+                 (o - 0.006, -sh), (o, -sh + 0.008), (o, -0.034), (o - 0.012, -0.024), (0.0, -0.004), (-0.02, 0.0)],
+                -lug, W + lug, sill)
+    else:
+        P.loft([[(-lug, -sh, -0.02), (W + lug, -sh, -0.02), (W + lug, -sh, o), (-lug, -sh, o)],
+                [(-lug, 0.0, -0.02), (W + lug, 0.0, -0.02), (W + lug, -0.025, o), (-lug, -0.025, o)]], sill)
     if lintel:
-        P.box((-0.06, H, 0), (W + 0.06, H + lh, 0.055 if not hood else 0.12), lintel)
+        t = 0.055 if not hood else 0.12
+        if P.near and not hood:
+            c = H + lh - 0.045
+            P.box((-0.06, H, 0), (W + 0.06, c, t), lintel, skip=('z-',))
+            P.ext_x([(0, c), (t + 0.008, c), (t + 0.008, c + 0.012), (t + 0.03, c + 0.03), (t + 0.03, H + lh),
+                     (0, H + lh)], -0.085, W + 0.085, lintel)                                          # cap and drip
+        else:
+            P.box((-0.06, H, 0), (W + 0.06, H + lh, t), lintel)
         if hood:
             P.box((-0.12, H + lh, 0), (W + 0.12, H + lh + 0.06, 0.18), lintel)
     return P
 
 
-def sash(P, x0, y0, x1, y1, z, w=0.055, mat='Timber', nx=1, ny=1):
-    """A sash: a frame of w round the glass, glazing bars for nx x ny lights."""
-    bars(P, x0, y0, x1, y1, nx, ny, w, z - 0.025, z + 0.025, mat)
-    pane(P, x0 + w, y0 + w, x1 - w, y1 - w, z - 0.01)
+def putty(P, x0, y0, x1, y1, zg, zf, mat, d=0.012):
+    """The bevel round a light (near): from the sash's face at the light's edge (zf) in to the glass (zg), facing in."""
+    o = ((x0, y0), (x1, y0), (x1, y1), (x0, y1))
+    i = ((x0 + d, y0 + d), (x1 - d, y0 + d), (x1 - d, y1 - d), (x0 + d, y1 - d))
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    for k in range(4):
+        a, b, c, e = o[k], o[(k + 1) % 4], i[(k + 1) % 4], i[k]
+        P.face([(*a, zf), (*b, zf), (*c, zg), (*e, zg)], mat, (cx - (a[0] + b[0]) / 2, cy - (a[1] + b[1]) / 2, 0.02))
     return P
+
+
+def sash(P, x0, y0, x1, y1, z, w=0.055, mat='Timber', nx=1, ny=1, b=None, horns=False):
+    """A sash: a frame of w round the glass, glazing bars for nx x ny lights. Near: a deeper bottom rail (b), glazing
+    bars 2.2 cm, the putty bevel round each light, and horns (the stiles run on under the bottom rail: an upper
+    sash); mid keeps its bars 5.5 cm and one light."""
+    if not P.near:
+        bars(P, x0, y0, x1, y1, 1, 1, w, z - 0.025, z + 0.025, mat)
+        return pane(P, x0 + w, y0 + w, x1 - w, y1 - w, z - 0.01)
+    b, z0, z1, s = b or w, z - 0.025, z + 0.025, ('z-',)
+    P.box((x0, y0, z0), (x1, y0 + b, z1), mat, s)
+    P.box((x0, y1 - w, z0), (x1, y1, z1), mat, s)
+    P.box((x0, y0 + b, z0), (x0 + w, y1 - w, z1), mat, s)
+    P.box((x1 - w, y0 + b, z0), (x1, y1 - w, z1), mat, s)
+    gx0, gy0, gx1, gy1, g = x0 + w, y0 + b, x1 - w, y1 - w, 0.011
+    xs = [gx0 + (gx1 - gx0) * i / nx for i in range(nx + 1)]
+    ys = [gy0 + (gy1 - gy0) * j / ny for j in range(ny + 1)]
+    for x in xs[1:-1]:
+        P.box((x - g, gy0, z - 0.015), (x + g, gy1, z + 0.015), mat, s)
+    for y in ys[1:-1]:
+        P.box((gx0, y - g, z - 0.015), (gx1, y + g, z + 0.015), mat, s)
+    pane(P, gx0, gy0, gx1, gy1, z - 0.01)
+    for i in range(nx):
+        for j in range(ny):
+            putty(P, xs[i] + g * (i > 0), ys[j] + g * (j > 0), xs[i + 1] - g * (i < nx - 1), ys[j + 1] - g * (j < ny - 1),
+                  z - 0.01, z + 0.012, mat)
+    if horns:
+        for a, k in ((x0, 1), (x1, -1)):
+            P.ext_z([(a, y0), (a + k * w, y0), (a + k * w, y0 - 0.03), (a + k * w * 0.45, y0 - 0.075), (a, y0 - 0.075)],
+                    z0, z1, mat, caps=(False, True))
+    return P
+
+
+def hung(P, W, H, r, mat='Timber', nx=1, ny=1, brickmould=True):
+    """A double-hung pair in its box frame in an opening W x H at reveal r: the upper sash outside the lower, the
+    meeting rails at half. Near: the frame as deep as both sashes on a sloped sub-sill, a deeper bottom rail on the
+    lower sash, horns on the upper, nx x ny lights a sash, and the brickmould round the front."""
+    z, m = -r + 0.06, H / 2
+    if not P.near:
+        P.frame(0, 0, W, H, FR_W, -r, z, mat)
+        sash(P, FR_W, FR_W, W - FR_W, m + 0.03, z, mat=mat)
+        return sash(P, FR_W, m - 0.03, W - FR_W, H - FR_W, z + 0.05, mat=mat)
+    f, s = z + 0.085, ('z-',)
+    P.box((0, 0.03, -r), (FR_W, H - FR_W, f), mat, s)                                         # jambs, head
+    P.box((W - FR_W, 0.03, -r), (W, H - FR_W, f), mat, s)
+    P.box((0, H - FR_W, -r), (W, H, f), mat, s)
+    P.ext_x([(-r, 0.0), (f + 0.015, 0.0), (f + 0.015, 0.03), (z + 0.03, FR_W), (-r, FR_W)], 0, W, mat)   # sub-sill
+    if brickmould:
+        P.frame(0, 0.03, W, H, 0.045, f, f + 0.02, mat, (False, True, True, True), s)
+    sash(P, FR_W, FR_W, W - FR_W, m + 0.03, z, mat=mat, nx=nx, ny=ny, b=0.09)
+    return sash(P, FR_W, m - 0.03, W - FR_W, H - FR_W, z + 0.05, mat=mat, nx=nx, ny=ny, horns=True)
 
 
 # ------------------------------------------------------------------ window units
@@ -49,17 +120,13 @@ def double_hung(lod):
     """A one-over-one double-hung window in a timber frame: the upper sash proud of the lower, a meeting rail at half,
     a stone sill and lintel (FACADE.PAIR and SMALL; most flats and older offices)."""
     W, H, r = 1.0, 1.8, 0.16
-    e = ex('window', 'unitWindow in FACADE.PAIR / SMALL / PUNCHED (pre-war) openings', 500, W, H, (0.12, 0.12),
+    e = ex('window', 'unitWindow in FACADE.PAIR / SMALL / PUNCHED (pre-war) openings', 800, W, H, (0.12, 0.12),
            (0.2, 0.25), (0.7, 1.4), (1.3, 2.6), r)
     P = Parts(lod)
     if lod == 'far':
         return None, e
     reveal(P, 0, 0, W, H, r, 'Stone')
-    z = -r + 0.06
-    P.frame(0, 0, W, H, FR_W, -r, z, 'Timber')                                                  # box frame
-    m = H / 2
-    sash(P, FR_W, FR_W, W - FR_W, m + 0.03, z, ny=1)                                            # lower sash
-    sash(P, FR_W, m - 0.03, W - FR_W, H - FR_W, z + 0.05, ny=1)                                 # upper sash
+    hung(P, W, H, r)
     sill_lintel(P, W, H)
     return P, e
 
@@ -69,12 +136,12 @@ def arched(lod):
     casements, stone sill (FACADE.CLASSIC on pre-war masonry)."""
     W, H, r = 1.2, 2.4, 0.22
     R = W / 2
-    e = ex('window', 'unitWindow in FACADE.CLASSIC openings (pre-war)', 700, W, H, (0.15, 0.15), (0.2, R + 0.25),
+    e = ex('window', 'unitWindow in FACADE.CLASSIC openings (pre-war)', 900, W, H, (0.15, 0.15), (0.2, R + 0.25),
            (1.0, 1.5), (1.8, 3.2), r, note='the arch keeps its rise W / 2 in y; x stretches it to an ellipse within Wr')
     P = Parts(lod)
     if lod == 'far':
         return None, e
-    n = 8
+    n = 15 if P.near else 8                                         # near: odd, so a voussoir sits under the keystone
     yc = H - R
     pts = arc(R, yc, R, 180, 0, n)                                  # the arched head, left to right
     # reveal: jambs, sill, and the soffit round the arch
@@ -84,24 +151,66 @@ def arched(lod):
     for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
         P.face([(x0, y0, 0), (x1, y1, 0), (x1, y1, -r), (x0, y0, -r)], 'BrickTrim', (R - (x0 + x1) / 2, yc - (y0 + y1) / 2, 0))
     z = -r + 0.06
-    pane(P, 0, 0, W, yc, z - 0.02)
     P.face([(R, yc, z - 0.02)] + [(x, y, z - 0.02) for x, y in pts], 'Glass', (0, 0, 1))
-    P.frame(0, 0, W, yc, FR_W, z - 0.03, z + 0.03, 'Timber', bars=(True, False, True, True))
-    P.box((0, yc - 0.03, z - 0.03), (W, yc + 0.03, z + 0.03), 'Timber')                         # springing transom
-    P.box((R - 0.03, FR_W, z - 0.03), (R + 0.03, yc, z + 0.03), 'Timber')                       # casement meeting
-    for a in (45, 90, 135):                                                                       # fanlight bars
-        P.loft([[(R - 0.02, yc, z - 0.02), (R + 0.02, yc, z - 0.02), (R + 0.02, yc, z + 0.02), (R - 0.02, yc, z + 0.02)],
-                [(R + R * math.cos(math.radians(a)) - 0.02, yc + R * math.sin(math.radians(a)), z - 0.02),
-                 (R + R * math.cos(math.radians(a)) + 0.02, yc + R * math.sin(math.radians(a)), z - 0.02),
-                 (R + R * math.cos(math.radians(a)) + 0.02, yc + R * math.sin(math.radians(a)), z + 0.02),
-                 (R + R * math.cos(math.radians(a)) - 0.02, yc + R * math.sin(math.radians(a)), z + 0.02)]], 'Timber')
-    # voussoir ring 0.22 wide, 0.04 proud, and the keystone
+    fan = (45, 90, 135)
+    if P.near:
+        # frame: jambs on a sub-sill, the springing transom, the arched head as a band; a pair of casements, two
+        # lights each; the fanlight's radial bars from a half-round hub
+        f, s = z + 0.06, ('z-',)
+        P.box((0, 0.03, -r), (FR_W, yc, f), 'Timber', s)
+        P.box((W - FR_W, 0.03, -r), (W, yc, f), 'Timber', s)
+        P.ext_x([(-r, 0.0), (f + 0.015, 0.0), (f + 0.015, 0.03), (z + 0.03, FR_W), (-r, FR_W)], 0, W, 'Timber')
+        P.box((0, yc - 0.035, z - 0.03), (W, yc + 0.035, f), 'Timber', s)
+        sash(P, FR_W, FR_W, R, yc - 0.035, z, ny=2, b=0.09)
+        sash(P, R, FR_W, W - FR_W, yc - 0.035, z, ny=2, b=0.09)
+        for rr, ri, za, zb in ((R, R - FR_W, z - 0.03, f), (0.15, 0.11, z - 0.02, z + 0.025)):
+            ring = list(zip(arc(R, yc, rr, 180, 0, n), arc(R, yc, ri, 180, 0, n)))
+            for (o0, i0), (o1, i1) in zip(ring, ring[1:]):
+                P.face([(*o0, zb), (*o1, zb), (*i1, zb), (*i0, zb)], 'Timber', (0, 0, 1))
+                P.face([(*i0, za), (*i1, za), (*i1, zb), (*i0, zb)], 'Timber', (R - i0[0], yc - i0[1], 0))
+                if rr < R:
+                    P.face([(*o0, za), (*o1, za), (*o1, zb), (*o0, zb)], 'Timber', (o0[0] - R, o0[1] - yc, 0))
+        fan, r0 = (30, 60, 90, 120, 150), 0.15
+    else:
+        pane(P, 0, 0, W, yc, z - 0.02)
+        P.frame(0, 0, W, yc, FR_W, z - 0.03, z + 0.03, 'Timber', bars=(True, False, True, True))
+        P.box((0, yc - 0.03, z - 0.03), (W, yc + 0.03, z + 0.03), 'Timber')                     # springing transom
+        P.box((R - 0.03, FR_W, z - 0.03), (R + 0.03, yc, z + 0.03), 'Timber')                   # casement meeting
+        r0 = 0.0
+    for a in fan:                                                                                 # fanlight bars
+        c, sn, g = math.cos(math.radians(a)), math.sin(math.radians(a)), 0.012 if P.near else 0.02
+        r1 = R - (FR_W if P.near else 0.0)
+        P.loft([[(R + r0 * c - g * sn, yc + r0 * sn + g * c, z - g), (R + r0 * c + g * sn, yc + r0 * sn - g * c, z - g),
+                 (R + r0 * c + g * sn, yc + r0 * sn - g * c, z + g), (R + r0 * c - g * sn, yc + r0 * sn + g * c, z + g)],
+                [(R + r1 * c - g * sn, yc + r1 * sn + g * c, z - g), (R + r1 * c + g * sn, yc + r1 * sn - g * c, z - g),
+                 (R + r1 * c + g * sn, yc + r1 * sn - g * c, z + g), (R + r1 * c - g * sn, yc + r1 * sn + g * c, z + g)]],
+               'Timber', caps=(not P.near, not P.near))
+    # voussoir ring 0.22 wide, 0.04 proud, and the keystone. Near: each voussoir its own stone with a bevelled face
+    # and a joint round it; stone imposts under the springing
     outer = arc(R, yc, R + 0.22, 180, 0, n)
-    for (a0, a1), (b0, b1) in zip(zip(pts, pts[1:]), zip(outer, outer[1:])):
-        P.loft([[(a0[0], a0[1], 0), (b0[0], b0[1], 0), (b1[0], b1[1], 0), (a1[0], a1[1], 0)],
-                [(a0[0], a0[1], 0.04), (b0[0], b0[1], 0.04), (b1[0], b1[1], 0.04), (a1[0], a1[1], 0.04)]], 'BrickTrim',
-               caps=(False, True))
-    P.ext_z([(R - 0.1, H - 0.02), (R + 0.1, H - 0.02), (R + 0.15, H + 0.3), (R - 0.15, H + 0.3)], 0, 0.08, 'Stone')
+    for k, ((a0, a1), (b0, b1)) in enumerate(zip(zip(pts, pts[1:]), zip(outer, outer[1:]))):
+        if not P.near:
+            P.loft([[(a0[0], a0[1], 0), (b0[0], b0[1], 0), (b1[0], b1[1], 0), (a1[0], a1[1], 0)],
+                    [(a0[0], a0[1], 0.04), (b0[0], b0[1], 0.04), (b1[0], b1[1], 0.04), (a1[0], a1[1], 0.04)]], 'BrickTrim',
+                   caps=(False, True))
+            continue
+        if k == n // 2:
+            continue                                                                              # under the keystone
+        q = (a0, b0, b1, a1)
+        cx, cy = sum(p[0] for p in q) / 4, sum(p[1] for p in q) / 4
+        ins = lambda p, d, zz: (p[0] + (cx - p[0]) * d / math.hypot(cx - p[0], cy - p[1]),
+                                p[1] + (cy - p[1]) * d / math.hypot(cx - p[0], cy - p[1]), zz)
+        P.loft([[ins(p, 0.004, 0) for p in q], [ins(p, 0.004, 0.03) for p in q], [ins(p, 0.014, 0.04) for p in q]],
+               'BrickTrim', caps=(False, True))
+    key = [(R - 0.1, H - 0.02), (R + 0.1, H - 0.02), (R + 0.15, H + 0.3), (R - 0.15, H + 0.3)]
+    if P.near:
+        kc = (R, H + 0.14)
+        kin = lambda d, zz: [(x + (kc[0] - x) * d * 4, y + (kc[1] - y) * d * 4, zz) for x, y in key]
+        P.loft([kin(0, 0), kin(0, 0.065), kin(0.012, 0.08)], 'Stone', caps=(False, True))
+        for x0 in (-0.25, W + 0.01):
+            P.box((x0, yc - 0.13, 0), (x0 + 0.24, yc, 0.05), 'Stone', skip=('z-',))              # imposts
+    else:
+        P.ext_z(key, 0, 0.08, 'Stone')
     sill_lintel(P, W, H, lintel=None)
     return P, e
 
@@ -118,13 +227,61 @@ def industrial(lod):
     reveal(P, 0, 0, W, H, r, 'Concrete')
     z = -r + 0.05
     pane(P, 0, 0, W, H, z - 0.01)
-    bars(P, 0, 0, W, H, 10, 4, 0.03, z - 0.015, z + 0.015, 'DarkMetal')
+    bars(P, 0, 0, W, H, 10, 4, 0.022 if P.near else 0.03, z - 0.015, z + 0.015, 'DarkMetal', rim=not P.near)
+    if P.near:                                                       # a heavier steel frame round the grid, its sill drip
+        P.frame(0, 0, W, H, 0.045, z - 0.03, z + 0.03, 'DarkMetal', skip=('z-',))
+        P.ext_x([(z + 0.03, 0.0), (z + 0.07, -0.01), (z + 0.07, 0.005), (z + 0.03, 0.03)], 0, W, 'DarkMetal')
     # an open hopper: the middle lights of the second row tilted in
     x0, x1, y0, y1 = W * 0.4, W * 0.6, H * 0.5, H * 0.75
     P.loft([[(x0, y0, z), (x1, y0, z), (x1, y0, z - 0.03), (x0, y0, z - 0.03)],
             [(x0, y1, z - 0.15), (x1, y1, z - 0.15), (x1, y1, z - 0.18), (x0, y1, z - 0.18)]], 'DarkMetal')
     P.box((-0.05, -0.15, -0.02), (W + 0.05, 0.0, 0.05), 'Concrete')
     P.box((-0.05, H, 0), (W + 0.05, H + 0.25, 0.02), 'Concrete')
+    return P, e
+
+
+def industrial_door(lod):
+    """A loft door: a pair of glazed steel doors under a fixed transom, the steel grid of the industrial sash (lights
+    about 0.3 x 0.4) over a solid panel, a steel threshold and a concrete lintel. For FACADE.INDUSTRIAL openings that
+    reach the floor (an upper floor's loft doors, a Juliet rail on them) and a converted loft's entrance."""
+    W, H, r = 1.8, 2.7, 0.2
+    e = ex('window', 'new: unitWindow in FACADE.INDUSTRIAL openings that reach the floor (loft doors)', 1000, W, H,
+           (0.06, 0.06), (0.5, 0.75), (1.2, 2.8), (2.2, 3.4), r,
+           note='door pair; the panel (y < 0.5) and transom (top 0.75) keep their size, the lights between stretch')
+    P = Parts(lod)
+    if lod == 'far':
+        return None, e
+    M, z, f = 'DarkMetal', -r + 0.05, 0.05
+    reveal(P, 0, 0, W, H, r, 'Concrete')
+    T = H - 0.7                                                       # the transom bar's foot
+    P.frame(0, 0, W, H, f, z - 0.03, z + 0.03, M, bars=(False, True, True, True), skip=('z-',))
+    P.box((f, T, z - 0.03), (W - f, T + 0.06, z + 0.03), M, skip=('z-',))                    # transom bar
+    pane(P, f, T + 0.06, W - f, H - f, z - 0.01)
+    bars(P, f, T + 0.06, W - f, H - f, max(2, round((W - 2 * f) / 0.3)), 1, 0.022 if P.near else 0.03, z - 0.015,
+         z + 0.015, M, rim=False)
+    for x0, x1 in ((f, W / 2), (W / 2, W - f)):                      # the two leaves
+        P.frame(x0, 0.02, x1, T, 0.045, z - 0.02, z + 0.02, M, skip=('z-',))
+        P.box((x0 + 0.045, 0.065, z - 0.012), (x1 - 0.045, 0.5, z + 0.012), M, skip=('z-',))   # the panel
+        P.box((x0 + 0.045, 0.5, z - 0.02), (x1 - 0.045, 0.54, z + 0.02), M, skip=('z-',))        # lock rail
+        g0, g1 = 0.54, T - 0.045
+        pane(P, x0 + 0.045, g0, x1 - 0.045, g1, z - 0.01)
+        nx, ny = max(1, round((x1 - x0) / 0.32)), max(2, round((g1 - g0) / 0.4))
+        bars(P, x0 + 0.045, g0, x1 - 0.045, g1, nx, ny, 0.022 if P.near else 0.03, z - 0.015, z + 0.015, M, rim=False)
+        if P.near:
+            P.frame(x0 + 0.09, 0.11, x1 - 0.09, 0.455, 0.018, z + 0.012, z + 0.02, M)      # the panel's raised edge
+            hx = x0 + 0.03 if x0 < W / 2 - 0.1 else x1 - 0.03
+            for y in (0.3, T - 0.3):                                 # hinge knuckles on the jamb sides
+                P.tube((hx, y, z + 0.03), (hx, y + 0.1, z + 0.03), 0.012, M, 6)
+            px = x1 - 0.1 if x0 < W / 2 - 0.1 else x0 + 0.1          # pull handles at the meeting stiles
+            P.tube((px, 0.95, z + 0.075), (px, 1.35, z + 0.075), 0.014, M, 6)
+            for y in (1.0, 1.3):
+                P.tube((px, y, z + 0.02), (px, y, z + 0.075), 0.01, M, 6)
+    if P.near:
+        P.box((0, -0.01, z - 0.04), (W, 0.02, 0.0), M, bev=0.004)                          # steel threshold
+        P.box((-0.05, H, 0), (W + 0.05, H + 0.25, 0.02), 'Concrete', skip=('z-',))
+        P.box((-0.07, H + 0.215, 0.02), (W + 0.07, H + 0.25, 0.045), 'Concrete')           # lintel's drip
+    else:
+        P.box((-0.05, H, 0), (W + 0.05, H + 0.25, 0.02), 'Concrete')
     return P, e
 
 
@@ -181,10 +338,18 @@ def curtain_panel(lod):
     if lod == 'far':
         return None, e
     sp = 1.2
-    P.face([(0, 0, -0.02), (W, 0, -0.02), (W, sp, -0.02), (0, sp, -0.02)], 'Aluminium', (0, 0, 1))   # spandrel
+    P.face([(0, 0, -0.02), (W, 0, -0.02), (W, sp, -0.02), (0, sp, -0.02)], 'DarkMetal', (0, 0, 1))    # spandrel (shadow box)
     pane(P, 0, sp, W, H, 0)
-    for x0, x1 in ((0, 0.035), (W - 0.035, W)):                                            # half mullion caps
-        P.box((x0, 0, 0), (x1, H, 0.06), 'Aluminium', skip=('x-',) if x0 == 0 else ('x+',))
+    if P.near:
+        # mullion caps with a stepped face, the vision glass's black gaskets, the spandrel's shadow-box frame
+        for x0, q in ((0, 1), (W, -1)):
+            P.ext_y([(x0, 0), (x0 + q * 0.035, 0), (x0 + q * 0.035, 0.012), (x0 + q * 0.028, 0.02), (x0 + q * 0.028, 0.052),
+                     (x0 + q * 0.02, 0.06), (x0, 0.06)], 0, H, 'Aluminium', caps=(False, False))
+        P.frame(0.035, sp + 0.04, W - 0.035, H - 0.035, 0.008, 0, 0.004, 'DarkMetal')
+        P.frame(0.035, 0.035, W - 0.035, sp - 0.04, 0.03, -0.02, 0.0, 'Aluminium', skip=('z-',))
+    else:
+        for x0, x1 in ((0, 0.035), (W - 0.035, W)):                                        # half mullion caps
+            P.box((x0, 0, 0), (x1, H, 0.06), 'Aluminium', skip=('x-',) if x0 == 0 else ('x+',))
     P.box((0.035, sp - 0.04, 0), (W - 0.035, sp + 0.04, 0.05), 'Aluminium')                # transom cap
     P.box((0.035, 0, 0), (W - 0.035, 0.035, 0.05), 'Aluminium')
     P.box((0.035, H - 0.035, 0), (W - 0.035, H, 0.05), 'Aluminium')
@@ -244,19 +409,29 @@ def bay_cap(lod):
 def victorian(lod):
     """A tall narrow one-over-one sash under a hood moulding on two brackets (FACADE.VICTORIAN)."""
     W, H, r = 0.9, 2.2, 0.12
-    e = ex('window', 'unitWindow in FACADE.VICTORIAN openings', 600, W, H, (0.1, 0.1), (0.2, 0.3), (0.7, 1.2), (1.8, 2.6), r)
+    e = ex('window', 'unitWindow in FACADE.VICTORIAN openings', 800, W, H, (0.1, 0.1), (0.2, 0.3), (0.7, 1.2), (1.8, 2.6), r)
     P = Parts(lod)
     if lod == 'far':
         return None, e
     reveal(P, 0, 0, W, H, r, 'Timber')
-    z = -r + 0.05
-    P.frame(0, 0, W, H, FR_W, -r, z, 'Timber')
-    sash(P, FR_W, FR_W, W - FR_W, H / 2 + 0.03, z)
-    sash(P, FR_W, H / 2 - 0.03, W - FR_W, H - FR_W, z + 0.05)
+    hung(P, W, H, r + 0.01, nx=2, brickmould=False)                  # near: two over two
     P.frame(-0.1, -0.05, W + 0.1, H + 0.05, 0.1, 0, 0.04, 'Timber', bars=(False, False, True, True))   # casing
-    P.ext_x([(0, H + 0.05), (0.1, H + 0.05), (0.16, H + 0.2), (0.16, H + 0.32), (0, H + 0.32)], -0.25, W + 0.25, 'Timber')
-    for x in (-0.18, W + 0.1):
-        P.box((x, H - 0.25, 0), (x + 0.08, H + 0.05, 0.12), 'Timber')
+    if P.near:
+        # the casing's beads and plinth blocks, a moulded hood on two scrolled brackets
+        for x in (-0.1, -0.02, W, W + 0.08):
+            P.box((x, 0.12, 0.04), (x + 0.02, H + 0.05, 0.052), 'Timber')
+        for x in (-0.11, W - 0.01):
+            P.box((x, -0.05, 0), (x + 0.12, 0.12, 0.055), 'Timber', skip=('z-',))
+        P.ext_x([(0, H + 0.05), (0.1, H + 0.05), (0.1, H + 0.07), (0.125, H + 0.09), (0.15, H + 0.15), (0.16, H + 0.2),
+                 (0.18, H + 0.21), (0.18, H + 0.28), (0.16, H + 0.3), (0.16, H + 0.32), (0, H + 0.32)], -0.25, W + 0.25,
+                'Timber')
+        for x in (-0.18, W + 0.1):
+            P.ext_x([(0, H + 0.05), (0.13, H + 0.05), (0.13, H + 0.01), (0.1, H - 0.03), (0.065, H - 0.06),
+                     (0.05, H - 0.11), (0.06, H - 0.16), (0.045, H - 0.21), (0.0, H - 0.25)], x, x + 0.08, 'Timber')
+    else:
+        P.ext_x([(0, H + 0.05), (0.1, H + 0.05), (0.16, H + 0.2), (0.16, H + 0.32), (0, H + 0.32)], -0.25, W + 0.25, 'Timber')
+        for x in (-0.18, W + 0.1):
+            P.box((x, H - 0.25, 0), (x + 0.08, H + 0.05, 0.12), 'Timber')
     sill_lintel(P, W, H, sill='Timber', lintel=None)
     return P, e
 
@@ -265,7 +440,7 @@ def sliding_door(lod):
     """A floor-to-ceiling sliding glass door for a balcony: two fixed and two sliding leaves in a slim aluminium
     frame, a threshold (FACADE.MODERN_RES)."""
     W, H, r = 3.0, 2.6, 0.12
-    e = ex('window', 'unitWindow in FACADE.MODERN_RES openings', 500, W, H, (0.05, 0.05), (0.05, 0.05), (2.0, 3.4),
+    e = ex('window', 'unitWindow in FACADE.MODERN_RES openings', 900, W, H, (0.05, 0.05), (0.05, 0.05), (2.0, 3.4),
            (2.2, 2.9), r)
     P = Parts(lod)
     if lod == 'far':
@@ -291,9 +466,29 @@ def shutters(lod):
     if lod == 'far':
         return None, e
     for x0, x1 in ((-W / 2 - 0.02, -0.02), (W + 0.02, W + W / 2 + 0.02)):
-        P.box((x0, 0, 0.01), (x1, H, 0.04), 'Timber')
-        for k in range(1, 3 if lod == 'mid' else 12):
-            P.box((x0 + 0.05, H * k / 3 - 0.03, 0.04), (x1 - 0.05, H * k / 3 + 0.03, 0.05), 'Timber')
+        if not P.near:
+            P.box((x0, 0, 0.01), (x1, H, 0.04), 'Timber')
+            for k in (1, 2):
+                P.box((x0 + 0.05, H * k / 3 - 0.03, 0.04), (x1 - 0.05, H * k / 3 + 0.03, 0.05), 'Timber')
+            continue
+        # stiles and rails, a lock rail at half, two panels of sloped louvres; strap hinges on the jamb side and the
+        # shutter dog that holds the leaf back
+        s = ('z-',)
+        P.frame(x0, 0, x1, H, 0.06, 0.01, 0.045, 'Timber', skip=s)
+        P.box((x0 + 0.06, H / 2 - 0.045, 0.01), (x1 - 0.06, H / 2 + 0.045, 0.045), 'Timber', skip=s)
+        P.face([(x0, 0, 0.012), (x1, 0, 0.012), (x1, H, 0.012), (x0, H, 0.012)], 'Timber', (0, 0, 1))   # backing
+        for ya, yb in ((0.06, H / 2 - 0.045), (H / 2 + 0.045, H - 0.06)):
+            k = round((yb - ya) / 0.05)
+            for i in range(k):
+                y = ya + (yb - ya) * (i + 0.5) / k
+                P.ext_x([(0.014, y + 0.02), (0.022, y + 0.024), (0.04, y - 0.016), (0.032, y - 0.02)], x0 + 0.06, x1 - 0.06,
+                        'Timber', caps=(False, False))
+        jamb = x1 if x0 < 0 else x0
+        for y in (0.25, H - 0.25):
+            P.box((jamb - 0.16 if x0 < 0 else jamb, y - 0.012, 0.045), (jamb if x0 < 0 else jamb + 0.16, y + 0.012, 0.051), 'DarkMetal')
+        xd = x0 - 0.06 if x0 < 0 else x1 + 0.06
+        q = 1 if x0 < 0 else -1
+        P.sweep([(xd, 0.45, 0.0), (xd, 0.45, 0.04), (xd + q * 0.03, 0.47, 0.055), (xd + q * 0.08, 0.44, 0.05)], 0.008, 'DarkMetal', 4)
     return P, e
 
 
@@ -305,10 +500,26 @@ def window_ac(lod):
     if lod == 'far':
         return None, e
     P.box((-0.24, 0.0, -0.26), (0.24, 0.33, 0.30), 'Aluminium')
-    for k in range(5):
-        P.box((-0.2, 0.05 + k * 0.05, 0.30), (0.2, 0.07 + k * 0.05, 0.31), 'DarkMetal')
+    if P.near:
+        # the front grille's louvres in a frame, a control strip, louvred sides, a drip tray under the back, the
+        # support bracket's two legs and its cross bar
+        P.frame(-0.22, 0.02, 0.22, 0.31, 0.02, 0.30, 0.312, 'Aluminium')
+        for k in range(10):
+            y = 0.05 + k * 0.025
+            P.ext_x([(0.3, y), (0.312, y - 0.012), (0.312, y - 0.006), (0.3, y + 0.006)], -0.2, 0.12, 'DarkMetal', caps=(False, False))
+        P.box((0.13, 0.04, 0.3), (0.2, 0.29, 0.31), 'Aluminium', bev=0.002)
+        for x in (-0.241, 0.241):
+            for k in range(4):
+                y = 0.08 + k * 0.05
+                P.box((x - 0.002, y, 0.02), (x + 0.002, y + 0.02, 0.24), 'DarkMetal')
+        P.box((-0.2, -0.02, 0.0), (0.2, 0.0, 0.28), 'Aluminium', bev=0.004)
+    else:
+        for k in range(5):
+            P.box((-0.2, 0.05 + k * 0.05, 0.30), (0.2, 0.07 + k * 0.05, 0.31), 'DarkMetal')
     P.tube((-0.2, 0.0, 0.28), (-0.2, -0.25, 0.0), 0.01, 'DarkMetal', 4)
     P.tube((0.2, 0.0, 0.28), (0.2, -0.25, 0.0), 0.01, 'DarkMetal', 4)
+    if P.near:
+        P.tube((-0.21, -0.12, 0.14), (0.21, -0.12, 0.14), 0.008, 'DarkMetal', 4)
     return P, e
 
 
@@ -321,8 +532,28 @@ def flower_box(lod):
     if lod == 'far':
         return None, e
     P.box((0, 0.0, 0.05), (W, 0.2, 0.27), 'Timber')
-    P.loft([[(0.05, 0.2, 0.08), (W - 0.05, 0.2, 0.08), (W - 0.05, 0.2, 0.24), (0.05, 0.2, 0.24)],
-            [(0.15, 0.36, 0.13), (W - 0.15, 0.36, 0.13), (W - 0.15, 0.36, 0.19), (0.15, 0.36, 0.19)]], 'Canvas')
+    if not P.near:
+        P.loft([[(0.05, 0.2, 0.08), (W - 0.05, 0.2, 0.08), (W - 0.05, 0.2, 0.24), (0.05, 0.2, 0.24)],
+                [(0.15, 0.36, 0.13), (W - 0.15, 0.36, 0.13), (W - 0.15, 0.36, 0.19), (0.15, 0.36, 0.19)]], 'Canvas')
+        return P, e
+    # near: a capping rail and a board joint on the front, two iron brackets, soil, and the planting in clumps
+    # (Canvas, so code tints it)
+    for lo, hi in (((-0.01, 0.2, 0.25), (W + 0.01, 0.225, 0.28)), ((-0.01, 0.2, 0.04), (W + 0.01, 0.225, 0.07)),
+                   ((-0.01, 0.2, 0.07), (0.02, 0.225, 0.25)), ((W - 0.02, 0.2, 0.07), (W + 0.01, 0.225, 0.25))):
+        P.box(lo, hi, 'Timber', skip=('y-',))                                                   # capping rail
+    P.box((0.0, 0.098, 0.27), (W, 0.102, 0.274), 'Timber')
+    for x in (0.12, W - 0.15):
+        P.box((x, -0.12, 0.0), (x + 0.03, 0.0, 0.012), 'DarkMetal')
+        P.box((x, -0.006, 0.0), (x + 0.03, 0.0, 0.24), 'DarkMetal')
+        P.tube((x + 0.015, -0.1, 0.006), (x + 0.015, -0.003, 0.2), 0.006, 'DarkMetal', 4)
+    P.face([(0.02, 0.21, 0.07), (W - 0.02, 0.21, 0.07), (W - 0.02, 0.21, 0.25), (0.02, 0.21, 0.25)], 'Concrete', (0, 1, 0))
+    k = max(3, round(W / 0.2))
+    for i in range(k):
+        x = (i + 0.5) * W / k
+        h = 0.12 + 0.06 * ((i * 7) % 3) / 2
+        rr = W / k * 0.62
+        P.lathe([(rr * 0.7, 0.2), (rr, 0.21 + h * 0.35), (rr * 0.8, 0.21 + h * 0.75), (0.02, 0.21 + h)], 'Canvas', 5,
+                (x, 0.16 + 0.02 * (i % 2)), caps=(False, True))
     return P, e
 
 
@@ -334,6 +565,12 @@ def juliet_rail(lod):
     if lod == 'far':
         return None, e
     rail(P, [(0.02, 0, 0.06), (W - 0.02, 0, 0.06)], D.GUARD, 'DarkMetal', post_every=W, balusters=0.12)
+    if P.near:
+        # two flat bars across the pickets under the top rail; fixing plates on the jambs
+        for y in (D.GUARD - 0.2, D.GUARD - 0.08, 0.2):
+            P.box((0.02, y, 0.05), (W - 0.02, y + 0.012, 0.07), 'DarkMetal')
+        for x, y in ((0.0, 0.08), (0.0, D.GUARD - 0.1), (W - 0.04, 0.08), (W - 0.04, D.GUARD - 0.1)):
+            P.box((x, y, 0.0), (x + 0.04, y + 0.08, 0.06), 'DarkMetal', skip=('z-',), bev=0)
     return P, e
 
 
@@ -355,6 +592,8 @@ def balcony_rail(lod):
         return P, e
     rail(P, [(0.05, 0, 0.02), (0.05, 0, Dp - 0.05), (W - 0.05, 0, Dp - 0.05), (W - 0.05, 0, 0.02)], D.GUARD, 'DarkMetal',
          post_every=1.4, balusters=0.12)
+    if P.near:                                                       # the slab's drip nosing
+        P.ext_x([(Dp, 0.0), (Dp + 0.02, 0.0), (Dp + 0.02, -0.06), (Dp + 0.008, -0.07), (Dp, -0.07)], 0, W, 'Concrete')
     return P, e
 
 
@@ -419,18 +658,43 @@ def fe_platform(lod):
         P.box((0, -0.06, 0), (W, 0, Dp), 'DarkMetal', skip=('z-',))
         P.face([(0, 0, Dp), (W, 0, Dp), (W, D.FE_RAIL, Dp), (0, D.FE_RAIL, Dp)], 'DarkMetal', (0, 0, 1))
         return P, e
-    P.box((0, -0.08, 0), (W, 0, 0.06), 'DarkMetal')                                         # wall angle
-    P.box((0, -0.1, Dp - 0.06), (W, 0, Dp), 'DarkMetal')                                    # outer channel
-    for x0 in (0, W - 0.05):
-        P.box((x0, -0.1, 0), (x0 + 0.05, 0, Dp), 'DarkMetal')
-    n = int(W / 0.3)                                                                         # deck slats (near: 0.1 apart)
-    for k in range(n):
-        x = 0.05 + k * (W - 0.1) / n
-        P.box((x, -0.03, 0.06), (x + 0.05, 0, Dp - 0.06), 'DarkMetal', skip=('z-', 'z+'))
-    for x in (0.6, W - 0.6):                                                                 # brackets
-        P.tube((x, -0.1, Dp - 0.1), (x, -0.9, 0.02), 0.025, 'DarkMetal', 4)
+    M = 'DarkMetal'
+    if P.near:
+        # the wall angle bolted to the wall, channels round the deck (open to the inside), flat bars on edge every
+        # 5 cm along the wall on bearers every metre; braces on wall plates
+        P.box((0, -0.1, 0), (W, 0, 0.012), M)
+        P.box((0, -0.012, 0.012), (W, 0, 0.07), M)
+        bolts(P, [(x, -0.07) for x in [0.3 + 0.75 * i for i in range(int((W - 0.4) / 0.75) + 1)]], 0.012)
+        P.ext_x([(Dp - 0.065, 0), (Dp, 0), (Dp, -0.12), (Dp - 0.065, -0.12), (Dp - 0.065, -0.11), (Dp - 0.01, -0.11),
+                 (Dp - 0.01, -0.01), (Dp - 0.065, -0.01)], 0, W, M)
+        for x0, q in ((0, 1), (W, -1)):
+            P.ext_z([(x0, 0), (x0 + q * 0.06, 0), (x0 + q * 0.06, -0.01), (x0 + q * 0.01, -0.01), (x0 + q * 0.01, -0.11),
+                     (x0 + q * 0.06, -0.11), (x0 + q * 0.06, -0.12), (x0, -0.12)], 0.0, Dp - 0.065, M)
+        k = round((Dp - 0.14) / 0.05)
+        for i in range(k + 1):
+            z = 0.075 + (Dp - 0.15) * i / k
+            P.box((0.06, -0.04, z - 0.006), (W - 0.06, 0, z + 0.006), M, skip=('x-', 'x+'))
+        nb = round(W)
+        for i in range(1, nb):
+            x = W * i / nb
+            P.box((x - 0.02, -0.07, 0.012), (x + 0.02, -0.04, Dp - 0.065), M, skip=('z-', 'z+'), bev=0)
+        for x in (0.6, W - 0.6):
+            P.tube((x, -0.12, Dp - 0.1), (x, -0.88, 0.012), 0.022, M, 4)
+            P.box((x - 0.06, -0.98, 0), (x + 0.06, -0.8, 0.012), M)
+            bolts(P, [(x, -0.94), (x, -0.84)], 0.012)
+    else:
+        P.box((0, -0.08, 0), (W, 0, 0.06), M)                                                # wall angle
+        P.box((0, -0.1, Dp - 0.06), (W, 0, Dp), M)                                           # outer channel
+        for x0 in (0, W - 0.05):
+            P.box((x0, -0.1, 0), (x0 + 0.05, 0, Dp), M)
+        k = round((Dp - 0.12) / 0.1)                                                         # deck bars along the wall
+        for i in range(k + 1):
+            z = 0.075 + (Dp - 0.15) * i / k
+            P.box((0.05, -0.03, z - 0.015), (W - 0.05, 0, z + 0.015), M, skip=('x-', 'x+'))
+        for x in (0.6, W - 0.6):                                                             # brackets
+            P.tube((x, -0.1, Dp - 0.1), (x, -0.9, 0.02), 0.025, M, 4)
     rail(P, [(0.03, 0, 0.03), (0.03, 0, Dp - 0.03), (W - 0.03, 0, Dp - 0.03), (W - 0.03, 0, 0.03)], D.FE_RAIL,
-         'DarkMetal', post_every=1.5, r=0.015, top=0.02, balusters=0.3, n=4)
+         M, post_every=1.5, r=0.015, top=0.02, balusters=0.11 if P.near else 0.3, n=4)
     return P, e
 
 
@@ -445,16 +709,28 @@ def fe_stair(lod):
     if lod == 'far':
         P.plate([(0, 0, z0), (run, rise, z0), (run, rise, z1), (0, 0, z1)], 'DarkMetal', (-1, 1, 0))
         return P, e
-    for z in (z0, z1):
+    M = 'DarkMetal'
+    for z, q in ((z0, 1), (z1, -1)):
         P.loft([[(0, -0.15, z - 0.01), (0, 0, z - 0.01), (0, 0, z + 0.01), (0, -0.15, z + 0.01)],
-                [(run, rise - 0.15, z - 0.01), (run, rise, z - 0.01), (run, rise, z + 0.01), (run, rise - 0.15, z + 0.01)]], 'DarkMetal')
-        P.sweep([(0, 0.85, z), (run, rise + 0.85, z)], 0.02, 'DarkMetal', 4)
-        for s in (0.1, 0.5, 0.9):
-            P.tube((run * s, rise * s, z), (run * s, rise * s + 0.85, z), 0.012, 'DarkMetal', 4)
+                [(run, rise - 0.15, z - 0.01), (run, rise, z - 0.01), (run, rise, z + 0.01), (run, rise - 0.15, z + 0.01)]], M)
+        if P.near:                                                   # the stringer's flanges (a channel)
+            for y in (0.0, -0.138):
+                P.loft([[(0, y, z), (0, y, z + q * 0.05), (0, y - 0.012, z + q * 0.05), (0, y - 0.012, z)],
+                        [(run, rise + y, z), (run, rise + y, z + q * 0.05), (run, rise + y - 0.012, z + q * 0.05),
+                         (run, rise + y - 0.012, z)]], M)
+        P.sweep([(0, 0.85, z), (run, rise + 0.85, z)], 0.02, M, 4)
+        for s in ([i / 8 for i in range(1, 8)] if P.near else (0.1, 0.5, 0.9)):
+            P.tube((run * s, rise * s, z), (run * s, rise * s + 0.85, z), 0.012, M, 4)
     n = round(rise / 0.2)
     for k in range(1, n):
         x, y = run * k / n, rise * k / n
-        P.box((x - 0.12, y - 0.03, z0), (x + 0.06, y, z1), 'DarkMetal', skip=('z-', 'z+'))
+        if P.near:                                                   # a tread of flat bars and a nosing angle
+            for i in range(3):
+                xx = x - 0.11 + 0.05 * i
+                P.box((xx - 0.005, y - 0.03, z0 + 0.01), (xx + 0.005, y, z1 - 0.01), M, skip=('z-', 'z+'))
+            P.box((x + 0.03, y - 0.03, z0 + 0.01), (x + 0.06, y, z1 - 0.01), M, skip=('z-', 'z+'), bev=0.003)
+        else:
+            P.box((x - 0.12, y - 0.03, z0), (x + 0.06, y, z1), M, skip=('z-', 'z+'))
     return P, e
 
 
@@ -470,6 +746,9 @@ def fe_ladder(lod):
         P.box((x - 0.03, 0, 0.17), (x + 0.03, H + 1.0, 0.2), 'DarkMetal')
         for y in (0.4, H - 0.2):
             P.box((x - 0.02, y, 0), (x + 0.02, y + 0.05, 0.17), 'DarkMetal')
+            if P.near:                                               # the standoff's wall plate and bolts
+                P.box((x - 0.05, y - 0.04, 0), (x + 0.05, y + 0.09, 0.01), 'DarkMetal')
+                bolts(P, [(x, y - 0.015)], 0.01)
     for k in range(1, int(H / 0.3) + 1):
         P.tube((0.03, k * 0.3, 0.185), (0.42, k * 0.3, 0.185), 0.012, 'DarkMetal', 4)
     return P, e
@@ -487,6 +766,9 @@ def fe_drop_ladder(lod):
         return P, e
     for x in (0, 0.45):
         P.box((x - 0.025, -L, -0.1), (x + 0.025, 0.9, -0.06), 'DarkMetal')
+        if P.near:                                                   # its guides on the platform's channel
+            for y in (-0.12, 0.6):
+                P.box((x - 0.045, y, -0.12), (x + 0.045, y + 0.06, -0.04), 'DarkMetal', skip=('z-',))
     for k in range(1, int(L / 0.3) + 1):
         P.tube((0.02, -L + k * 0.3, -0.08), (0.43, -L + k * 0.3, -0.08), 0.011, 'DarkMetal', 4)
     P.tube((-0.05, 0.9, -0.08), (-0.6, 1.0, -0.08), 0.02, 'DarkMetal', 4)                     # counterweight arm
@@ -498,6 +780,7 @@ PIECES = [
     ('win-double-hung', double_hung, (300, 0)),
     ('win-arched', arched, (500, 0)),
     ('win-industrial', industrial, (500, 0)),
+    ('win-industrial-door', industrial_door, (450, 0)),
     ('win-punched-modern', punched_modern, (250, 0)),
     ('win-ribbon', ribbon, (250, 0)),
     ('curtain-panel', curtain_panel, (150, 0)),

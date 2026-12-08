@@ -1465,7 +1465,7 @@ export class BuildingBuilder {
     // with the building kit, its runs in their place near the car (kitRun, kitTee)
     const K = ctx.kit, pk = this.kit && this.kit.pieces;
     const ledgeB = K ? this.kitTee(ctx, (y, hgt, proj) => (hgt < 0.3 ? this.kitRun(ctx, 'string-course', y, hgt / 0.26, proj / 0.09) : this.kitRun(ctx, 'cornice-modern', y, hgt / 0.35, proj / 0.62))) : B;
-    if (parapet > 0) this.parapet(B, outer, flatTop, parapet, [-1, -1, seed, enc(st.pbr, MODE.WALLONLY)], st.tint, trimInfo, st.trimTint, !b.lod, mass, K && !b.lod ? this.kitTee(ctx, (yc, ct) => this.kitRun(ctx, 'parapet-coping', yc - 0.1 * ct / 0.16, ct / 0.16, 1, 1, 0.41)) : B);
+    if (parapet > 0) this.parapet(B, outer, flatTop, parapet, [-1, -1, seed, enc(st.pbr, MODE.WALLONLY)], st.tint, trimInfo, st.trimTint, !b.lod, mass, K && !b.lod ? this.kitTee(ctx, (yc, ct) => this.kitRun(ctx, 'parapet-coping', yc - 0.1 * ct / 0.16, ct / 0.16, 1)) : B);
     else if (!rs && !b.lod && st.cat !== 'shed' && h > 4) this.ledge(ledgeB, outer, flatTop - 0.35, 0.35, 0.18, trimInfo, st.trimTint);
     if (!b.lod && !st.curtain) {
       if (st.cornice && !rs) {
@@ -1700,10 +1700,10 @@ export class BuildingBuilder {
   /**
    * A profile of the kit's by the metre (cornice, string course, coping, water table) along each wall of the outer ring
    * whose ends turn square or run straight on, in modules of about unit metres, the corner piece at each convex square
-   * corner (where cut > 0 the runs stop that far short of it: the corner piece covers both ends); y scale ky, z scale kz.
+   * corner (it holds what the two runs leave there; the coping's covers only the lip); y scale ky, z scale kz.
    * Returns the anchor of each wall the kit draws (its midpoint; null where the engine keeps its own run).
    */
-  kitRun(ctx, name, y, ky, kz, unit = 1, cut = 0) {
+  kitRun(ctx, name, y, ky, kz, unit = 1) {
     const K = ctx.kit, o = ctx.outer, n = o.length, anc = new Array(n).fill(null), corner = this.kit.pieces[`${name}-corner`] ? `${name}-corner` : null;
     const cn = o.map((a, i) => { // 1 convex square, -1 concave square, 0 straight on, NaN another angle
       const p = o[(i + n - 1) % n], b = o[(i + 1) % n], ux = a[0] - p[0], uz = a[1] - p[1], vx = b[0] - a[0], vz = b[1] - a[1], l = Math.hypot(ux, uz) * Math.hypot(vx, vz);
@@ -1713,7 +1713,7 @@ export class BuildingBuilder {
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n, f = frame(o[i], o[j], true);
       if (!f || Number.isNaN(cn[i]) || Number.isNaN(cn[j])) continue;
-      const s0 = cn[i] === 1 ? cut : 0, s1 = f.L - (cn[j] === 1 ? cut : 0), m = Math.max(1, Math.round((s1 - s0) / unit)), w = (s1 - s0) / m;
+      const s0 = 0, s1 = f.L, m = Math.max(1, Math.round((s1 - s0) / unit)), w = (s1 - s0) / m;
       if (s1 - s0 < 0.6) continue;
       const a = anc[i] = [f.mx, f.mz];
       for (let k = 0; k < m; k++) this.kput(K, name, f, s1 - k * w, y, 0, 0, 0, kz, ky, 0.5, a, K.tB, w, kz);
@@ -1752,7 +1752,7 @@ export class BuildingBuilder {
     for (const name of cands) {
       const meta = pieces[name].meta;
       if (meta.steps && Math.min(Math.abs(f.dx), Math.abs(f.dz)) > 0.26) continue; // a stoop's collider is an axis box: square walls only
-      const fit = kitFit(meta, meta.H, meta.Wr ? bw - 0.1 : bw + 0.6, ctx.fh - g);
+      const fit = kitFit(meta, meta.H, meta.Wr ? bw - 0.02 : bw + 0.6, ctx.fh - g); // neighbours' piers meet (no gap between their plates)
       if (!fit) continue;
       const { W, H } = fit, s = sc + W / 2;
       const P = (q, e) => [f.ax + f.dx * q + f.ox * e, f.az + f.dz * q + f.oz * e];
