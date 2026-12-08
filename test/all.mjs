@@ -31,6 +31,8 @@ const SUITES = [
   { file: 'road-overlaps.mjs', shim: true, slow: true },
   // the freeway kit (world/Roadside.js) on the baked cities: placed where freeways are, out of every carriageway
   { file: 'roadside.mjs', shim: true },
+  // the building facade kit (world/BuildingKit.js): its rules name only pieces it has, kit off builds as before, pieces inside their walls
+  { file: 'building-kit.mjs' },
   // the street furniture kit (world/StreetKit.js) in Props: pieces for every Furniture.js type, nothing in a carriageway,
   // crossing or driveway, colliders, the same placement on every build, the kit off as before
   { file: 'street-kit.mjs', shim: true },

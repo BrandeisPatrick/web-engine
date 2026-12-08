@@ -32,7 +32,7 @@ for (const type of types) {
   check(`${type}: registered (VEHICLE_HD_TYPES)`, VEHICLE_HD_TYPES.includes(type) ? 1 : 0, 1, 1);
   check(`${type}: spec length = the file's measured L`, S.L, r.spec.L, r.spec.L, 'm');
   check(`${type}: hero triangles`, r.tris.hero, 15000, 60000);
-  check(`${type}: mid triangles`, r.tris.mid, 1000, 10000);
+  check(`${type}: mid triangles`, r.tris.mid, 1000, 16000); // 16,000 (was 10,000): round spoked wheels, pinned outlines, shut lines, seat boxes
   check(`${type}: far triangles in the file`, r.tris.far, 200, 1500);
 
   // the far level: one geometry, paint, head lamps at the front and tail lamps at the back, on the ground
@@ -64,6 +64,10 @@ for (const type of types) {
     check(`${type}: wheel ${k} radius (half height) = wheelR`, (g.boundingBox.max.y - g.boundingBox.min.y) / 2, S.wheelR - 0.01, S.wheelR + 0.01, 'm');
   }
   check(`${type}: reverse lamps (two boxes)`, (parts.reverse || []).length, 2, 2);
+  check(`${type}: reverse lamps at the back (least rear z)`, Math.min(...(parts.reverse || []).map((b) => b[4])), S.L / 4, S.L / 2 + 0.05, 'm');
+  const T = parts.wheels.FL.attributes.aUvT, tiles = new Set(); // aUvT.z = tile + 1 + 32 x tiles per unit
+  for (let i = 0; i < T.count; i++) tiles.add((T.getZ(i) % 32) - 1);
+  check(`${type}: a front wheel carries the atlas tread, sidewall and disc (of tiles 1, 2, 3)`, [1, 2, 3].filter((t) => tiles.has(t)).length, 3, 3);
 
   // traffic: in TRAFFIC_TYPES at share 0, in the fleet when a mix names it
   const ti = TRAFFIC_TYPES.findIndex((t) => t.name === type);

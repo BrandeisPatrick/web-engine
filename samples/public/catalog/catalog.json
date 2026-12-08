@@ -25,11 +25,11 @@
   "sound": "Sound"
  },
  "counts": {
-  "total": 176,
+  "total": 177,
   "byCategory": {
    "vehicle": 21,
    "character": 3,
-   "building": 12,
+   "building": 13,
    "prop": 48,
    "vegetation": 9,
    "boat": 5,
@@ -46,12 +46,12 @@
    "sound": 3
   },
   "byKind": {
-   "file": 68,
+   "file": 69,
    "code": 108
   },
   "byScope": {
    "engine": 74,
-   "demo": 102
+   "demo": 103
   },
   "notReusable": 10
  },
@@ -184,10 +184,10 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/vehicles/CREDITS.md"
    },
-   "bytes": 372484,
+   "bytes": 430796,
    "facts": {
     "type": "coupe",
-    "levels": "hero.glb: 45270 triangles; mid.glb: 8304 triangles; far.glb: 1448 triangles",
+    "levels": "hero.glb: 45270 triangles; mid.glb: 13846 triangles; far.glb: 1443 triangles",
     "triangles": 51974
    },
    "tags": [
@@ -234,10 +234,10 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/vehicles/CREDITS.md"
    },
-   "bytes": 378676,
+   "bytes": 438536,
    "facts": {
     "type": "crossover",
-    "levels": "hero.glb: 43819 triangles; mid.glb: 8337 triangles; far.glb: 1397 triangles",
+    "levels": "hero.glb: 43822 triangles; mid.glb: 13818 triangles; far.glb: 1442 triangles",
     "triangles": 49981
    },
    "tags": [
@@ -287,10 +287,10 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/vehicles/CREDITS.md"
    },
-   "bytes": 705796,
+   "bytes": 764088,
    "facts": {
     "type": "van-cargo-high",
-    "levels": "hero.glb: 41263 triangles; mid.glb: 8297 triangles; far.glb: 1445 triangles",
+    "levels": "hero.glb: 41263 triangles; mid.glb: 13260 triangles; far.glb: 1460 triangles",
     "triangles": 47680
    },
    "tags": [
@@ -340,10 +340,10 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/vehicles/CREDITS.md"
    },
-   "bytes": 671164,
+   "bytes": 745932,
    "facts": {
     "type": "van-cargo-low",
-    "levels": "hero.glb: 38363 triangles; mid.glb: 8201 triangles; far.glb: 1428 triangles",
+    "levels": "hero.glb: 38363 triangles; mid.glb: 13450 triangles; far.glb: 1449 triangles",
     "triangles": 44811
    },
    "tags": [
@@ -390,10 +390,10 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/vehicles/CREDITS.md"
    },
-   "bytes": 405120,
+   "bytes": 472080,
    "facts": {
     "type": "pickup-crew",
-    "levels": "hero.glb: 48154 triangles; mid.glb: 8155 triangles; far.glb: 1444 triangles",
+    "levels": "hero.glb: 48158 triangles; mid.glb: 13792 triangles; far.glb: 1448 triangles",
     "triangles": 56151
    },
    "tags": [
@@ -443,10 +443,10 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/vehicles/CREDITS.md"
    },
-   "bytes": 371324,
+   "bytes": 431176,
    "facts": {
     "type": "saloon",
-    "levels": "hero.glb: 46077 triangles; mid.glb: 8058 triangles; far.glb: 1417 triangles",
+    "levels": "hero.glb: 46066 triangles; mid.glb: 13743 triangles; far.glb: 1445 triangles",
     "triangles": 54342
    },
    "tags": [
@@ -496,10 +496,10 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/vehicles/CREDITS.md"
    },
-   "bytes": 711172,
+   "bytes": 761240,
    "facts": {
     "type": "van-shuttle",
-    "levels": "hero.glb: 44556 triangles; mid.glb: 8339 triangles; far.glb: 1446 triangles",
+    "levels": "hero.glb: 44556 triangles; mid.glb: 13377 triangles; far.glb: 1450 triangles",
     "triangles": 50968
    },
    "tags": [
@@ -548,10 +548,10 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/vehicles/CREDITS.md"
    },
-   "bytes": 487784,
+   "bytes": 540736,
    "facts": {
     "type": "step-van",
-    "levels": "hero.glb: 28304 triangles; mid.glb: 8796 triangles; far.glb: 1469 triangles",
+    "levels": "hero.glb: 28302 triangles; mid.glb: 12647 triangles; far.glb: 1453 triangles",
     "triangles": 37381
    },
    "tags": [
@@ -1425,6 +1425,64 @@
    "snippet": "import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';\nimport { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';\nconst loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);\nconst names = ['capitol', 'tower-twin', 'tower-spire', 'tower-stepped', 'tower-cylinder'];   // and 'stadium'\nfor (const [i, n] of names.entries()) {\n  const gltf = await loader.loadAsync(import.meta.env.BASE_URL + 'atlanta/landmarks/' + n + '.glb');\n  const near = gltf.scene.getObjectByName(n);           // n + '.mid', n + '.far': the other levels\n  near.position.x = i * 90 - 180;\n  scene.add(near);\n}",
    "preview": {
     "az": 20,
+    "el": 10
+   }
+  },
+  {
+   "id": "building-kit",
+   "name": "Building facade kit, first models (Blender)",
+   "category": "building",
+   "categoryLabel": "Building",
+   "kind": "file",
+   "scope": "demo",
+   "demo": null,
+   "where": {
+    "files": [
+     "samples/public/buildings/building-kit.glb"
+    ]
+   },
+   "usedBy": [
+    "atlanta-drive",
+    "chicago-drive"
+   ],
+   "via": "MapWorld",
+   "reusable": true,
+   "reason": null,
+   "credit": {
+    "source": "made for this repository",
+    "author": "the repository",
+    "licence": "MIT (the repository licence)",
+    "url": "https://github.com/BrandeisPatrick/web-engine",
+    "creditsFile": "samples/public/buildings/CREDITS.md"
+   },
+   "bytes": 465296,
+   "facts": {
+    "levels": "near (<piece>, shares mid until the detail pass), mid (<piece>.mid), far (<piece>.far, absent where the shader facade carries it)",
+    "bakedWith": "blender -b --factory-startup -P tools/blender/buildings/building_kit.py",
+    "triangles": 16179,
+    "meshes": 154,
+    "materials": 11,
+    "textures": 0
+   },
+   "tags": [
+    "facade",
+    "shopfront",
+    "window",
+    "cornice",
+    "balcony",
+    "fire escape",
+    "rooftop",
+    "glb",
+    "blender",
+    "lod",
+    "kit"
+   ],
+   "thumb": "catalog/thumbs/building-kit.jpg",
+   "preview3d": true,
+   "description": "The first models (blockout) of a facade kit for the buildings Buildings.js generates, modelled in Blender from code (tools/blender/buildings/, the contract in its README.md): ground-floor bays (shop with a recessed door, display window, double door with canopy, office lobby, stoop, garage, loading dock, roller shutter, service door, blank bay, restaurant, corner entrance), sign fascia, blade sign, awnings, canopy, lamp; window units for every facade style with shutters, air conditioner, flower box and Juliet rail; balconies and fire-escape floors that stack; cornices, string course, coping, water table and their corners, quoins, pilaster, wall clutter; roof plant (air handler, condenser, cooling tower, water tank, bulkhead, lift overrun, vents, duct, dish, mast, skylight, hatch, solar rack, billboard frame, plant screen); and pieces for New York, Chicago, Miami and Atlanta. Wall pieces sit on the wall face z = 0 looking +Z, +X to the right seen from the street, origin at their left end; bays and windows stretch by a stated rule. Plain named materials, no textures yet; the engine places its frontages, window units, signs and awnings on the street walls near the car (world/BuildingKit.js, loadBuildingKit). Sign faces are blank (SignFace, uv 0..1).",
+   "snippet": "import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';\nimport { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';\nconst gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(import.meta.env.BASE_URL + 'buildings/building-kit.glb');\nconst piece = (n) => gltf.scene.children.find((o) => o.userData.name === n);   // '<piece>' near, '<piece>.mid', '<piece>.far'\nlet x = -5;\nfor (const n of ['shop-bay-door', 'display-bay', 'stoop-door', 'double-door-canopy']) {\n  const m = piece(n).clone();\n  m.position.x = x;\n  x += m.userData.W + 0.3;\n  scene.add(m);\n}",
+   "preview": {
+    "az": 0,
     "el": 10
    }
   },

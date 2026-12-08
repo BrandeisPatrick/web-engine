@@ -365,7 +365,7 @@ def build_rear(skin):
     mid = lerp(TL_BOT, TL_TOP, 0.5)
     for k, (za, zb) in enumerate(((TL_BOT + 0.035, mid - 0.045), (mid + 0.045, TL_TOP - 0.035))):
         unit.append(bar(skin, REAR, [(xm, za), (xm, zb)], 0.016, 0.062, 0.016, f'tl_bar{k}', 'Brakelight'))
-    unit.append(bar(skin, REAR, [(xm, mid - 0.028), (xm, mid + 0.028)], 0.018, 0.062, 0.012, 'tl_reverse', 'Chrome'))
+    unit.append(bar(skin, REAR, [(xm, mid - 0.028), (xm, mid + 0.028)], 0.018, 0.062, 0.012, 'tl_reverse', 'Reverselight'))
     unit.append(bar(skin, SIDE, [(S.BED_R + 0.05, TL_BOT + 0.06), (S.BED_R + 0.062, TL_TOP - 0.035)], 0.014, 0.022, 0.012,
                     'tl_wrap', 'Brakelight'))
     parts.append(both_sides(unit, NAME + '_taillamps'))
@@ -520,11 +520,10 @@ def build_exterior(skin, bed_skin, y_tip, handles, belt_z):
     for i in range(len(fin) - 1):
         faces += [(i * 5 + j, i * 5 + j + 1, (i + 1) * 5 + j + 1, (i + 1) * 5 + j) for j in range(4)]
     parts.append(kit.join([kit.recalc(kit.mesh('aerial', verts, faces, M['Gloss Black']))], NAME + '_aerial'))
-    # ---- the third brake light's housing at the top of the cab's back (a red lens that is not lit: the loader
-    # places the tail lights' glow from the box of everything named Brakelight, and this one is far from them)
+    # ---- the third brake light in its housing at the top of the cab's back
     zt = S.section(S.Y_R_END)[S.R_TOP][1]
     trim = [rounded_box('stop_housing', (0.40, 0.045, 0.046), (0.0, S.Y_BACK - 0.008, zt - 0.026), 'Trim Black', 0.01),
-            kit.box('stop_lens', (-0.16, S.Y_BACK - 0.034, zt - 0.040), (0.16, S.Y_BACK - 0.028, zt - 0.014), M['Reflector'])]
+            kit.box('stop_lens', (-0.16, S.Y_BACK - 0.034, zt - 0.040), (0.16, S.Y_BACK - 0.028, zt - 0.014), M['Brakelight High'])]
     # ---- side steps: an oval bar under the doors on three brackets, black pads at each door; rear mud flaps
     for sx in (-1, 1):
         x, z = sx * 0.952, 0.415

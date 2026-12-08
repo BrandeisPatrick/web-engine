@@ -6,7 +6,7 @@
 //   const visual = createCarVisual('saloon', { color: 0x1f3f7c });                      // as any HD type
 //   new MapWorld({ ..., traffic: { count, mix: { saloon: 0.2 } } });                      // in the traffic mix
 //
-// Files: <base><type>/hero.glb (as modelled), mid.glb (no interior, <= 10k triangles), far.glb (one mesh, <= 1.5k), each
+// Files: <base><type>/hero.glb (as modelled), mid.glb (seats as boxes, <= 16k triangles), far.glb (one mesh, <= 1.5k), each
 // with the root extras L, W, H, WB, track, wheelR, ohF and an optional trackRear (the car contract: tools/blender/README.md; metres, +Y up, facing
 // -Z, tyres on y = 0, origin mid-wheelbase, wheel nodes Wheel{Front,Rear}{L,R} at the wheel centres).
 // Origin: the engine's, the middle of the body's length (as every code-built type and carSpecFor): the file's
@@ -14,15 +14,17 @@
 // controller's axles, the traffic's colliders and the wheels in the same place.
 // Each glTF material becomes vertex data of the vehicle material (createVehicleMaterial; no textures): its colour,
 // roughness, metalness and clear coat; `Paint 1` is the paint (instance colour, the atlas flake); `Headlight*` lamp 1,
-// `Brakelight*` lamp 2 (tail + brake), `Signallight*` lamp 3; `License` gets the atlas plate on its UVs; `Livery` (the
+// `Brakelight*` lamp 2 (tail + brake), `Signallight*` lamp 3; `License` gets the atlas plate on its UVs, `Tyre Tread`,
+// `Tyre Wall` and `Brake Disc` the atlas tread, sidewall and disc on theirs (TILE below); `Livery` (the
 // side panels and rear doors of a van: own UVs) keeps its UVs and a mark of its own at every level (LIVERY below): with
 // the root extras `livery: { left: [w, h], right, rear }` the body registers its cells in the livery atlas
 // (Liveries.js; the strips its Livery faces cover too) and a van's instance colour picks one; without a livery it is
 // painted like `Paint 1`; a transparent material is
 // glass (HD: the blended glass group, its opacity as alpha; mid / far: a window is dark opaque glass, a clear lamp cover
 // is left out so the lamp shows, a red cover is the tail lamp). Interior: nodes named *interior*. HD wheels: the parts
-// under each wheel node in the wheel's frame, `*BrakePad*` as the caliper (steers, does not spin). Reverse lamps (no
-// contract material): the inner third of each side's Brakelight parts.
+// under each wheel node in the wheel's frame, `*BrakePad*` as the caliper (steers, does not spin). Reverse lamps: each
+// side's `Reverselight*` parts; a model without them: the inner third of each side's Brakelight parts (not of
+// `Brakelight High*`, the high stop lamp).
 // The files are meshopt-compressed (EXT_meshopt_compression, export_game.py): three's MeshoptDecoder, imported on first use.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -37,6 +39,8 @@ const KEY = { FrontL: 'FL', FrontR: 'FR', RearL: 'RL', RearR: 'RR' };
 // unit, i.e. aUvT.z = 992 in the HD / mid packing (aUvT.xy its UVs), aLivery = (u, v, 1) in the far level
 const LIVERY = 31;
 const GLASS_MID = { c: [0.016, 0.019, 0.022], rough: 0.04, metal: 0.35, cc: 1 };
+// materials whose own UVs address a tile of the vehicle atlas, laid out as the code-built wheel's (Vehicles.js wheelHD)
+const TILE = { 'Tyre Tread': 1, 'Tyre Wall': 2, 'Brake Disc': 3 };
 
 let registered = Promise.resolve(); // registrations in call order: the traffic types and livery cells are the same every load
 /**
@@ -92,7 +96,7 @@ function vertexMaterial(m, level) {
   if (/^Livery/.test(name)) return { ...s, c: [1, 1, 1], paint: 1, cc: 1, tex: -1, ts: LIVERY };
   if (/^License/.test(name)) return { ...s, tex: 8, ts: 1 };
   const lamp = /^Headlight/.test(name) ? 1 : /^Brakelight/.test(name) ? 2 : /^Signallight/.test(name) ? 3 : 0;
-  if (!(m.transparent || /Glass/.test(name))) return { ...s, lamp };
+  if (!(m.transparent || /Glass/.test(name))) return TILE[name] ? { ...s, tex: TILE[name], ts: 1 } : { ...s, lamp };
   const red = c[0] > 4 * c[1] && c[0] > 0.05;
   if (level === 'hd') return { ...s, metal: m.opacity, cc: 1, lamp: lamp || (red ? 2.4 : 0), glassy: true };
   if (/Glass/.test(name)) return GLASS_MID;
@@ -169,7 +173,7 @@ function build(scene, M, level) {
   const out = { B: new TexBuilder(), G: new TexBuilder(), I: new TexBuilder(), wheels: null, calipers: null, pivots: null, reverse: null };
   if (hd) { out.wheels = {}; out.calipers = {}; out.pivots = {}; }
   if (level === 'far') withLiveryAttribute(out.B);
-  const tail = { [-1]: new THREE.Box3(), 1: new THREE.Box3() };
+  const tail = { [-1]: new THREE.Box3(), 1: new THREE.Box3() }, rev = { [-1]: new THREE.Box3(), 1: new THREE.Box3() };
   scene.traverse((n) => {
     if (!n.isMesh) return;
     const vm = vertexMaterial(n.material, level);
@@ -188,14 +192,16 @@ function build(scene, M, level) {
       _m.multiplyMatrices(_w.copy(wheel.matrixWorld).invert(), n.matrixWorld);
     }
     if (vm.tex != null && vm.tex !== 0 && n.geometry.attributes.uv) withUv(B, n.geometry, vm, _m); else B.geo(n.geometry, vm, _m);
-    if (hd && /^Brakelight/.test(n.material.name || '')) { // per side, vertex by vertex (one part may hold both lamps)
-      const P = n.geometry.attributes.position;
-      for (let i = 0; i < P.count; i++) { _v.fromBufferAttribute(P, i).applyMatrix4(_m); tail[_v.x < 0 ? -1 : 1].expandByPoint(_v); }
+    const side = hd && /^(Brakelight(?! High)|Reverselight)/.exec(n.material.name || '');
+    if (side) { // per side, vertex by vertex (one part may hold both lamps)
+      const P = n.geometry.attributes.position, box = side[1] === 'Reverselight' ? rev : tail;
+      for (let i = 0; i < P.count; i++) { _v.fromBufferAttribute(P, i).applyMatrix4(_m); box[_v.x < 0 ? -1 : 1].expandByPoint(_v); }
     }
   });
-  if (hd) out.reverse = [tail[-1], tail[1]].filter((b) => !b.isEmpty()).map((b) => {
-    const w = (b.max.x - b.min.x) / 3, [x0, x1] = b.max.x + b.min.x < 0 ? [b.max.x - w, b.max.x] : [b.min.x, b.min.x + w];
-    return [x0, b.min.y, x1, b.max.y, b.max.z]; // CarVisual's reverse-lamp box: x0, y0, x1, y1, rear z
+  const own = !rev[-1].isEmpty() || !rev[1].isEmpty(); // CarVisual's reverse-lamp boxes: x0, y0, x1, y1, rear z
+  if (hd) out.reverse = (own ? [rev[-1], rev[1]] : [tail[-1], tail[1]]).filter((b) => !b.isEmpty()).map((b) => {
+    const w = (b.max.x - b.min.x) / 3, [x0, x1] = own ? [b.min.x, b.max.x] : b.max.x + b.min.x < 0 ? [b.max.x - w, b.max.x] : [b.min.x, b.min.x + w];
+    return [x0, b.min.y, x1, b.max.y, b.max.z];
   });
   return out;
 }
