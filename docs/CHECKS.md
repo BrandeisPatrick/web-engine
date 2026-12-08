@@ -66,7 +66,7 @@ chicago: every judged gate passed (standard pass, bridges seen, overlaps pass, m
 
 ### `test/deck-barriers.mjs`: every raised deck holds a car
 
-The check of [standard 2.5](WORLD_STANDARD.md#2-bridges-and-cuttings), in two parts per city, built as its game builds
+The check of [standard 2.5](WORLD_STANDARD.md#2-bridges), in two parts per city, built as its game builds
 it. The census walks every edge of every deck (both sides every 0.5 m, across both ends) and looks 0.75 m past the
 paved edge: where the ground or water there is more than 0.5 m down, a barrier collider must stand 1.1 m over the deck,
 unless another road's paving lies there at the deck's height (a junction, a fork, a ramp's mouth). Each metre is
