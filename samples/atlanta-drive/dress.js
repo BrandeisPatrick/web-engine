@@ -11,8 +11,11 @@ import { roadStyle, applyFoliageLightingTo, enableFacadeDetail } from '@vibe/eng
 
 export const ATL = `${(import.meta.env && import.meta.env.BASE_URL) || "/"}atlanta/`; // Node (test/world-bridges.mjs): no env
 export const ATL_TIME = 18.3; // the engine's default sun model: under 4 deg up, azimuth 253 (west-south-west)
-/** MapWorld roads: the Connector and its kin are concrete slabs, in a cutting under the streets' bridges (standard 2.1c); worn roads. */
-export const ATL_ROADS = { freeway: 'concrete', cut: true, wear: true };
+/**
+ * MapWorld roads: the Connector and its kin are concrete slabs, in a cutting under the streets' bridges (standard 2.1c);
+ * worn roads; Atlanta's markings (continental crosswalks on its main streets, two lines on the rest: RoadMarkings.js).
+ */
+export const ATL_ROADS = { freeway: 'concrete', cut: true, wear: true, markings: 'atlanta' };
 
 // ------------------------------------------------------------------ the map (bake frame: x east, z south)
 const key = (p) => `${Math.round(p[0])},${Math.round(p[1])}`;
@@ -87,7 +90,7 @@ export async function atlantaWorld({ camera, S }) {
   leaves.src = `${ATL}trees/leaf-cards.webp`;
   await leaves.decode();
   return {
-    vegetation: { species: 'southeast', leaves, hero: S.atl.treeHero },
+    vegetation: { species: 'southeast', leaves, hero: S.atl.treeHero, max: S.atl.trees },
     atmosphere: { camera, shadows: S.shadows, looks: LOOKS, cloudStyle: 'lit', lowSunEnv: true, maxCasterHeight: S.atl.casterHeight },
     spawn: { at: { x: 1155.5, z: 650, heading: -0.046 } }, // Fort Street at Edgewood Avenue, northbound (bake frame)
     // downtown: towers of glass and concrete with some pre-war blocks; the Old Fourth Ward east of the Connector has houses
@@ -95,6 +98,8 @@ export async function atlantaWorld({ camera, S }) {
     pbrSize: S.atl.pbrSize,
     roads: ATL_ROADS,
     verge: true, // grass or concrete beside every road, kerbed islands behind the exits' gores (WORLD_STANDARD 6)
+    // sidewalk flags with granite kerbs and a brick band on the main streets, mown lawns, car parks in bays (WORLD_STANDARD 7)
+    ground: { walk: 'atlanta', lawn: true, lots: true },
   };
 }
 
@@ -122,12 +127,6 @@ export function dressAtlanta({ world, S }) {
   const ok = G.customProgramCacheKey;
   G.customProgramCacheKey = () => `${ok.call(G)}-atl-green`;
   G.needsUpdate = true;
-  // the parks and lawns the same mown green as the verge (the grass map's leaf litter read as bare earth beside the
-  // freeway's exits under the low sun)
-  const P = world.mat.grass, pb = P.onBeforeCompile, pk = P.customProgramCacheKey;
-  P.onBeforeCompile = (sh, r) => { if (pb) pb.call(P, sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= vec3(0.74, 1.0, 0.52);'); };
-  P.customProgramCacheKey = () => `${pk ? pk.call(P) : ''}-atl-green`;
-  P.needsUpdate = true;
   // facades: panes that differ, shades, dim rooms behind the glass (no lit rooms by day); walls with their age (grime
   // at the foot, under the cornices and the sills) and each building its own shade
   if (world.mat.facadeSet) enableFacadeDetail(world.mat.facadeSet, { dimRooms: 0.3, shades: 0.45, grime: 1, variety: 1 });

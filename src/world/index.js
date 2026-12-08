@@ -4,7 +4,9 @@ export { MapWorld, DEFAULT_WATER_LEVEL, DEFAULT_STREAMING, ROAD_LIFT, SIDEWALK_L
 export { TileStreamer } from './TileStreamer.js';
 export { MAP_KEYS, assetBase, validateMapData, loadMapData, prepareMapData, findSpawn, generateProceduralCity } from './MapData.js';
 export { Terrain, GroundSurface, sampleLevel, drapePolygon, clipConvex, latticeSplit, groundQuery } from './Terrain.js';
-export { RoadNetwork, RBIT, roadStyle, createRoadMaterial, createTactileMaterial, SolidBuf, samplePolyline, quadUp, DEFAULT_DECK_HOLD } from './RoadNetwork.js';
+export { RoadNetwork, RBIT, roadStyle, createRoadMaterial, createTactileMaterial, SolidBuf, samplePolyline, quadUp, DEFAULT_DECK_HOLD, WALK } from './RoadNetwork.js';
+// the ground where the driver looks: the sidewalks' walk material and its city styles, mown lawns, car parks in bays
+export { createWalkMaterial, walkStyle, WALK_STYLES, LAWN, layoutLot } from './Ground.js';
 export {
   BuildingBuilder, TileBuildingBuilder, NullBuf, GeoBuf, createFacadeMaterials, enableFacadeDetail, MODE, enc, tintBytes, tintOf, insetRing, offsetRing, longAxis, UNIT_WINDOW_TRIS, DEFAULT_BUILDING_STYLE, buildingStyle,
 } from './Buildings.js';
@@ -14,6 +16,7 @@ export { Props } from './Props.js';
 export { Roadside, loadRoadsideKit, parseRoadsideKit, planRoadside, freewayRoads } from './Roadside.js';
 export { Walls, loadWallKit, wallSite } from './WallKit.js';
 export { BuildingKit, loadBuildingKit, parseBuildingKit, KitPlan, KIT_LEVELS, KIT_FAR, KIT_STRIDE } from './BuildingKit.js';
+export { loadStreetKit, parseStreetKit } from './StreetKit.js';
 export {
   FM, FURNITURE_META, FURNITURE_TYPES, makeFurnitureGeometry, makeShelterGlassGeometry, makePanelGeometry, makeDecalGeometry,
   createFurnitureMaterial, createPanelMaterial, createShelterGlassMaterial, formatStreetName, buildSignAtlas, DEFAULT_SIGN_STYLE,

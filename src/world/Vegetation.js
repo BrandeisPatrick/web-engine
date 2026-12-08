@@ -13,6 +13,7 @@
 //   hero (optional, 'southeast' only): a hero level within HERO_FADE of the camera (VegModels.js heroOf), cross-faded
 //          with the regular level by complementary dither
 //   reach (optional, default 1): every fade distance (trees, hero level, shrubs, grass) times this (MapWorld `reach`)
+//   max (optional, default 12000): the most trees drawn; the placements past it are left out
 //   returns { group: THREE.Object3D|null, count, update(dt, camPos, darkness, time) }
 //
 // Species (all procedural, see VegModels.js): London plane (2 variants), ficus/Brisbane-box-like round tree,
@@ -111,6 +112,7 @@ const ruleTest = (r, name) => (typeof r.road === 'function' ? !!r.road(name) : r
  * @typedef {object} TreeMeshes  what buildTreeMeshes returns
  * @property {THREE.Object3D|null} group  add it to the scene (null when there are no trees, or outside a page: Node builds the colliders only)
  * @property {number} count  trees planted
+ * @property {Array<object>} [placements]  the placements given (MapWorld's tree pits read the street trees')
  * @property {object} [stats]  build statistics (per species counts, buildMs)
  * @property {(dt: number, cameraPos?: THREE.Vector3, darkness?: number, time?: number) => void} update  once per frame:
  *   wind time (seconds; dt is added when `time` is left out) and the near / impostor split around `cameraPos`
@@ -118,13 +120,13 @@ const ruleTest = (r, name) => (typeof r.road === 'function' ? !!r.road(name) : r
 /**
  * Plant procedural trees (see the header for the placement fields, rules and mix).
  * @param {Array<{ x: number, z: number, s?: number, hue?: number, kind?: string, ctx?: object }>} placements
- * @param {{ groundAt?: (x: number, z: number) => number, colliders?: any, seed?: number, rules?: any[], mix?: object, foliageLight?: boolean|object, species?: 'default'|'southeast', leaves?: CanvasImageSource|null, hero?: boolean, reach?: number }} [opts]
+ * @param {{ groundAt?: (x: number, z: number) => number, colliders?: any, seed?: number, rules?: any[], mix?: object, foliageLight?: boolean|object, species?: 'default'|'southeast', leaves?: CanvasImageSource|null, hero?: boolean, reach?: number, max?: number }} [opts]
  *   groundAt(x, z): the ground height under a tree (default 0). foliageLight (default false): applyFoliageLighting
  *   (VegMaterials.js) on the leaves and impostors: true or its options
  * @returns {TreeMeshes}
  */
-export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = null, seed = 1, rules = [], mix = null, foliageLight = false, species = 'default', leaves = null, hero = false, reach = 1 } = {}) {
-  const n = Math.min(placements.length, MAX_TREES);
+export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = null, seed = 1, rules = [], mix = null, foliageLight = false, species = 'default', leaves = null, hero = false, reach = 1, max = MAX_TREES } = {}) {
+  const n = Math.min(placements.length, max); // past it the last placed are left out (the bare ground's, then parks')
   const far = (f) => ({ start: f.start * reach, end: f.end * reach });
   const TREE_FADE = far(TREE_F), SHRUB_FADE = far(SHRUB_F), GRASS_FADE = far(GRASS_F), HERO_FADE = far(HERO_F);
   if (!n) return { group: null, count: 0, update() {} };
@@ -258,7 +260,7 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
   };
   if (typeof document === 'undefined') { // headless (node sims): colliders only
     stats.buildMs = Math.round((globalThis.performance || Date).now() - t0);
-    return { group: null, count: n, stats, update() {} };
+    return { group: null, count: n, stats, placements, update() {} };
   }
 
   // ---------------------------------------------------------- GPU resources
@@ -400,7 +402,7 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
   stats.buildMs = Math.round(performance.now() - t0);
   console.info('[trees]', n, 'trees', stats);
   return {
-    group, count: n, stats, update,
+    group, count: n, stats, update, placements,
     /** debug: current near-instance counts per species */
     get nearCounts() { return Object.fromEntries(SPECIES.map((s, i) => [s, near[i].mesh.count])); },
   };

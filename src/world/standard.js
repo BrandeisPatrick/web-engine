@@ -27,6 +27,21 @@ export const ROAD = {
 /** Main-road ramps and slip lanes: trunk_link, primary_link, secondary_link, tertiary_link. */
 export const LINK = { lane: 3.4, solo: 4.3, lanes: [1, 1], shoulder: [0.6, 0.6], park: 0, walk: 0 };
 
+/**
+ * Bike lanes on a street's paving (map: cycleway, the bake's `bk` [left, right]: 1 a painted lane, 2 a track), added to
+ * the street's shoulders outside its lanes (a parking lane lies beyond, at the kerb): lane, the painted lane's width;
+ * track, a lane behind a hatched buffer (buffer of it); min, the narrowest the road draws as a bike lane (a street's
+ * shoulder this wide or wider is one; ramps and busways have narrower ones). Not on decks, freeways or shared streets.
+ */
+export const BIKE = { lane: 1.8, track: 3.0, buffer: 0.9, min: 1.4 };
+/**
+ * Sidewalks out to the building line (tools/fit-roads.mjs walkWidths, the map's `sw`): a side of a street is lined
+ * when a building stands within `reach` m of its paved edge at `lined` of its points or more; the street's sidewalk is
+ * then the gap from paved edge to building that `low` of those points fall under, between its class's figure and `max`.
+ */
+export const FRONTAGE = { max: 6.0, reach: 8, lined: 0.6, low: 0.25 };
+/** Parked cars leave a lane: a side's parking lane takes cars only where the travelled way beside it is at least this wide (WORLD_STANDARD 1 rule 10). */
+export const PARK_CLEAR = 3.3;
 /** Nothing the car can drive on is narrower than this, paved; a two-way service road, alley or driveway than the second. */
 export const MIN_PAVED = 4.5, MIN_PAVED_TWO_WAY = 5.0;
 /** A map width wins over lanes x lane width when it gives at least this per lane and is under MAX_MAP_WIDTH. */
@@ -58,8 +73,13 @@ export const SIDE = { cos: 0.95, run: 8, ends: 25 };
 /** Class rank (a map class's base, without `_link`): where two roads claim the same ground the higher keeps it. */
 export const RANK = { motorway: 9, trunk: 8, primary: 7, secondary: 6, tertiary: 5, unclassified: 4, residential: 4, road: 4, living_street: 3, busway: 3, service: 1 };
 
-/** Markings: line width, lane line dash and gap. */
-export const MARKING = { line: 0.15, dash: 3, gap: 9 };
+/**
+ * Markings (rule 1.6; RoadMarkings.js): line width, lane line dash and gap; signal: a junction with a traffic
+ * signal this near (m) has a stop bar on every approach; bus: where a city's style has bus lanes, the outer lane of a
+ * one-way main street whose street averages this many lanes or more, and of a two-way primary road of the second
+ * figure; boxes: at most this many junctions hatched ("don't block the box"), square: how far from square (radians).
+ */
+export const MARKING = { line: 0.15, dash: 3, gap: 9, signal: 20, bus: [3, 4], boxes: 8, square: 0.06 };
 
 /**
  * Bridges. clear: surface below to the deck's underside, by what passes under (roof: over a building's roof, where
@@ -161,4 +181,37 @@ export const VERGE = {
   deckOver: 1.0, deckBeside: 4,
   island: { step: 3, length: 150, wide: 30, min: 1.5, kerbOff: 0.3, kerb: 0.3, kerbH: 0.15 },
   exit: { rail: 60, clear: 2.5, railRadius: 250, chevron: 20, chevronRadius: 120, chevronSet: 1.6, post: 24 },
+};
+
+/**
+ * Ground surfaces where the driver looks (section 7; Ground.js, RoadNetwork's sidewalks, MapWorld's car parks).
+ * flag: the concrete flag module along and across a sidewalk (5 ft); kerb: the kerb stone's width on top, its height
+ * over the road's edge (MapWorld's SIDEWALK_LIFT, the height the physics gives a sidewalk) and its rounded arris;
+ * stall: a car park's bay (w x d, US 9 x 18 ft), its aisle (24 ft, two-way, 90 degree bays), the cross aisle kept free
+ * at both ends of a row, the line width, the wheel stop (length, depth, height) and how far in from the bay's head it
+ * lies, the shortest row that gets bays; pit: a tree pit, along the kerb x across it.
+ */
+export const GROUND = {
+  flag: 1.5,
+  kerb: { w: 0.3, h: 0.17, arris: 0.03 },
+  stall: { w: 2.7, d: 5.5, aisle: 7.3, end: 6.0, line: 0.1, stop: [1.8, 0.15, 0.12], stopIn: 0.75, minRow: 4 },
+  pit: [1.5, 1.2],
+};
+
+/**
+ * Section 8 of the standard: the bare ground left between roads, sidewalks, buildings, parks, car parks, plazas and
+ * water, by the map's land use (the bake's `uses`, kind k; Verge.js paints it, Props plants it). Per kind: trees per m2
+ * of open ground (`tree`, of species mix `mix`), concrete out to `apron` m from a building's foot (forecourts, loading
+ * yards), `gravel` for the ground (with bare earth worn into it). vacant: greenfield, and unmapped ground with no
+ * building within `clear` m; mown `mown` m along a road and rough beyond, woods in clumps (`tree` where the clump noise,
+ * `clump` m across, is over `share`), no trunk within `road` m of a road. Every planted tree keeps `road` m off roads
+ * (yards 4).
+ */
+export const LAND = {
+  yard: { tree: 1 / 300, mix: 'garden', road: 4 },
+  campus: { tree: 1 / 450, mix: 'park', road: 5 },
+  grounds: { tree: 1 / 900, mix: 'park', apron: 12, road: 5 },
+  works: { gravel: true, apron: 6 },
+  site: { gravel: true },
+  vacant: { tree: 1 / 100, mix: 'wood', clear: 30, mown: 6, clump: 60, share: 0.55, road: 8 },
 };

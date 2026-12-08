@@ -1,6 +1,52 @@
 # Changelog
 
 ## Unreleased
+- Street furniture stays off the carriageway (docs/WORLD_STANDARD.md section 1 rule 11): no collider of a pole, bin,
+  shelter, hedge or wall reaches 0.2 m into a street. Placement looked at the 1 m raster at a piece's middle, so near
+  a junction, a bend or a car park drawn into the street pieces stood in the lane: Atlanta had 23 boxes 0.25 m or more
+  in (14 of them car-park walls and hedges, a mailbox 3.3 m into Peters Street; 9 more with the kit off, lamps on the
+  Downtown Connector among them), New York 18 (17 bollards, one 2.75 m into 6th Avenue), Chicago 14 (acorn lamps
+  1.3 m into Lake Shore Drive), Miami 5; now none. `Props.intoRoad` measures from the centre line, round the outside
+  of a bend and square at a street's ends where its ribbon stops (a round end over the next piece's walk made two
+  Atlanta bus shelters and one in New York look 0.8 to 1.7 m in; they stand behind the kerb), and `Props.offRoad`
+  checks a piece's boxes along its whole length: `spot`, the kit's pieces and runs, kerb lamps, signal poles, bus
+  shelters. A car park's hedge, wall or fence sets back behind the kerb where the lot's outline runs into the street.
+  `test/street-kit.mjs` checks all four cities (Atlanta with the kit off too).
+- A lot light past a layout's outer head that fell in the next layout's bays (17 of Atlanta's 321 more than 0.05 m
+  in, up to 0.27 m) stands on its own layout's head line at a bay corner instead, and one more than 0.05 m into a bay
+  is never placed (it was 0.3 m); Atlanta's car parks have 381 lot lights, the ones that were left out now on the head
+  line. `test/street-kit.mjs` builds its cities as the pages do (verge, car parks in bays) and checks it.
+- A street piece turned off the axes no longer has a collider out in the street. Its collider was one axis-aligned box
+  round the turned footprint: New York's subway stair (2.3 x 5.7 m), turned 30 degrees with Manhattan's grid, got a
+  4.9 x 6.1 m box whose corner stood 1.9 m into the Park Avenue Tunnel road's 4.5 m carriageway, and the
+  park-viaduct-north drive hit it at (659, 645) every time once the wider sidewalks (rule 1.9) gave the stair room
+  there. A free piece is now boxed in slices along its longer side, short enough that no box reaches more than 0.2 m
+  past its long faces (`StreetKit.pieceColliders`, as parked cars in `Props.js`); the plain bus shelter's collider
+  goes through it too (it reached up to 1.8 m past its kerb face on Manhattan's avenues). `test/street-kit.mjs` checks
+  the stair and both shelters at every angle.
+- The scripted drive's speed for a turn counts the turn still to make from where the car points
+  (`tools/checks/drive.mjs`). It counted from the start of the segment the car was on, so a bend half driven fell out
+  of it: on New York's park-viaduct-south, halfway round the right-hand bend at the viaduct's foot, the speed it allowed
+  jumped from 13 to 17 m/s, the car floored it with the wheel still turned, ran wide and cut the inside of the jog that
+  follows, clipping a post at (659, 630). Whether the car turned in depended on where the gearbox's shift cut fell; the
+  stronger brakes of the car-physics change (7175a9e) moved the run's speeds so that it never did (four drives in four
+  hit there). With the turn counted from the car, four in four are clean on that world (the route's largest distance
+  from its line 3.1 to 3.3 m, against 7.4 to 7.6 with the hit). The car's physics is unchanged: its shorter braking
+  stays.
+- The verge stays off the context ring past the map's box: in New York its 80 m band past the box drew grass and
+  concrete over the ring's painted streets and yards (seen from above at the Park Avenue Viaduct). The ground shader
+  now draws the verge there only where the ring paints no street grid (`Shore.js`, WORLD_STANDARD 6 rule 1).
+- Parked cars leave a lane to drive (docs/WORLD_STANDARD.md section 1 rule 10, `PARK_CLEAR` 3.3 m in standard.js).
+  New York's one-lane side streets (8 m: one 3.2 m lane between two parking lanes) had cars parked on both sides, and
+  a scripted drive down West 39th Street hit them twice at 22 m/s. A one-lane street now parks on its right side only,
+  its left parking lane empty, so the way to drive is 5.6 m; a street of two lanes or more keeps both sides. A parked
+  car also stays inside its parking lane on a bend: on the inside of one the next stretch of road came up to 1.9 m
+  nearer than the lane's edge (five cars in Atlanta's McGill Park Avenue and Centennial Olympic Park Drive). And its
+  collider stays there too: a car parked at an angle to the axes is boxed in axis-aligned slices, and three slices of
+  a 30-degree car (every parked car in Manhattan's grid) still reached 0.6 m into the driving lane, where the West 39th
+  drive struck them. The slices are now short enough to bulge no more than 0.2 m (about ten for Manhattan's cars;
+  `Props.js`). `test/ground.mjs` holds both cities to it, colliders included (with three slices: 2,691 slices in
+  New York's lanes, 904 in Atlanta's). West 39th Street joins New York's drive routes (`street-w39th-w`, clean).
 - Roof plant reads as rooftop equipment from the street, not pale boxes. A bulkhead or lift overrun is the building's
   masonry a shade darker than its walls (brick on brick buildings, the kit's new `roof-stair-bulkhead-brick` and
   `roof-lift-overrun-brick`; otherwise its walls' colour; it took the trim's pale tint before), under a stone coping
@@ -64,6 +110,123 @@
   its 5 %). Now 132 m, the longest stretch 28 m; Lake Shore Drive still clears Randolph Drive.
   `test/road-overlaps.mjs`, `test/roadside.mjs` and `tools/verge-check.mjs` build Chicago, New York and Miami with
   their games' bridge options, as `test/world-bridges.mjs` does.
+- Footpaths stop at the carriageway (standard rule 1.7). The plain ribbons of footpaths, cycleways and pedestrian
+  ways are drawn 2.5 cm over the road, so where the map runs one across a street or along a street's bike lane it lay
+  on the lanes: 10,200 m2 in Atlanta (mostly cycleways mapped over the streets' bike lanes), 860 m2 in New York
+  (Broadway's plaza across the cross streets at Times Square). They are now drawn after the roads and cut where a
+  carriageway runs. `test/ground.mjs` checks it.
+- Plazas no longer pave over roads (standard rule 7.6). A plaza was drawn over the road, so where the map's
+  plaza overlapped a road the pavers covered its lanes: in New York 17,900 m2 of them, 6,100 m2 across 7th Avenue at
+  Times Square, whose `place=square` outline takes in the avenue and its cross streets, and about 5 m of 6th Avenue's
+  lanes and the cross streets beside the plazas north of 47th Street. Plazas are now the lowest road surface, in the
+  road buffer over the footpaths that cross them (the road material's mode 5: square pavers 0.75 m along each plaza's longest side;
+  New York lays its dark granite running bond on them, as on its pedestrian streets), so a road, a car park's bays and
+  an earlier plaza keep the ground where they overlap (rule 1.7); Atlanta's five duplicate plazas are drawn once. Drawn
+  on both tiers; the walk material's plaza pavers are gone. `test/ground.mjs` checks no plaza lies on a road.
+- The bare ground has its own surfaces in Atlanta and New York (standard section 8, `LAND` in standard.js). Atlanta
+  left 28 % of its box (219 ha) between the mapped surfaces as plain lawn or concrete; the real map says it is 49 ha of
+  yards, 20 ha of commercial grounds, 16 ha of campus, 18 ha of construction and brownfield, and 106 ha nothing at all.
+  The bake now keeps the land use (`uses`: yard, campus, grounds, works, site, vacant; `bakeUses`, also by
+  `--update`, which now makes its cache folder) and the verge class paints it: yards and campuses lawn with trees,
+  commercial grounds a concrete apron 12 m out from a building and lawn beyond, works and sites gravel worn to bare
+  earth, vacant land (and unmapped ground 30 m from any building) rough grass past a 6 m mown strip along the road,
+  with woods in clumps; ground a land use speaks for is drawn so even where the land class reads natural. Atlanta:
+  22.3 ha gravel, 25.5 ha rough grass, 2,025 trees planted; New York: 2.9 ha gravel, 1 ha rough grass, 60 trees. The
+  vegetation's 12,000-tree cap is a city option now (`vegetation.max`): Atlanta's desktop tier draws 16,000 (it already
+  placed 13,600, so its parks' last trees were left out); the phone tier keeps 12,000. The map's land use moves with it into the spawn's frame (`prepareMapData`). The verge class is
+  smoothed 1-2-1 (no 4 m stair steps at a surface's edge). Mapped car-park aisles that cross or crowd each other no longer lay bays over one another: the
+  longest come first, a later one keeps only the stretches no earlier module covers. `ground-vs-osm.mjs` adds the
+  bare ground by land-use tag and what our land use makes of it; `test/ground.mjs` checks the planted trees stay off
+  parks, car parks, plazas and water and their distance from roads.
+- Streets have their bike lanes and car parks their mapped aisles, in Atlanta and New York (standard rule 1.8, rule
+  7.8). The bake keeps each street's bike lanes from its `cycleway` tags (`roads[].bk`) and each car park's mapped
+  aisles on it (`parking[].a`, which the ground's car parks lay their rows along); `roadStyle` widens a street by its
+  bike lanes (`BIKE` in standard.js: 1.8 m painted, 3.0 m a track behind a hatched buffer, parking at the kerb beyond)
+  and the road shader paints their lines, buffer hatching, green and a bicycle. Atlanta: 158 of its 224 car parks
+  have their 532 mapped aisles; 126 street pieces have bike lanes, 8.0 of their 9.4 km wide enough to draw. New York:
+  3 car parks with aisles, 180 street pieces (15.0 km), the avenues' and cross streets' protected lanes, 7th Avenue
+  now 21.4 m paved where it was 18.4. The bake also keeps greenery and shrubbery as parks (Atlanta 312 to 368 parks).
+  `tools/bake-map.mjs --update <city.json>` re-bakes a map's parks, car parks, plazas, bike lanes and sidewalk widths
+  in place from its own centre and box (roads, buildings and edits stay; the roads it widens are fitted again: 9 in
+  Atlanta, 5 in New York); both maps were updated with it. `geom.clipRing` clips a ring to a convex polygon.
+  `map:check` passes for both. New check `tools/checks/ground-vs-osm.mjs` (our bare ground against what the real map
+  has there); `draw-map.mjs` draws car parks with the game's bays, sidewalks, footpaths and bike lanes.
+- Sidewalks reach the building line where buildings line a street (standard rule 1.9, `FRONTAGE`): the bake's fit
+  (`tools/fit-roads.mjs` walkWidths, also run by `--update`) gives such a street a sidewalk (`roads[].sw`, read by
+  `roadStyle`) of the gap a quarter of its points fall under, between its class's figure and 6.0 m; the kerb does not
+  move. New York: 199 street pieces, the avenues 4.8 to 5.0 m on average (were 3.4), the cross streets 3.9 m (were
+  2.7), room for the street kit and the sidewalk furniture. Atlanta: 120 pieces, 10.7 of 94 km.
+- Road markings read from the map (docs/WORLD_STANDARD.md rule 1.6; `world/RoadMarkings.js`, MapWorld
+  `roads.markings`: `'nyc'`, `'atlanta'` or the default). Each approach to a junction paints what the map says about
+  it: turn arrows in its lanes for the turns the roads leaving it and their one-way rules allow (left from the left
+  lane, right from the right lane, straight on from any; symbols, no lettering), a stop bar where a signal stands or
+  it meets a higher road (as TrafficSim decides who stops), a yield line of triangles at the end of a ramp or slip
+  road, nothing on the road with priority; lane lines run solid for the last 15 m and end at the bar. New York has its
+  ladder crosswalks, red bus lanes in the outer lane of its avenues and main cross streets (5th to 10th, Madison,
+  34th and 42nd Streets: by class, lanes and one-way share of each street) and "don't block the box" hatching at its
+  seven biggest signalised crossings (42nd Street at 5th to 9th and Madison, 34th at 7th), drawn from world position so
+  the ribbons sharing a box draw it alike; Atlanta continental bars on its main streets and two lines across the
+  rest. On the detail tier the asphalt has cast-iron valve boxes and manholes (one with a square of newer patch), trench
+  cuts across one side or both and tar-sealed cracks, all placed by a hash of their position. Chicago and Miami get
+  the junction marks in the default style. All in the road shader from one more ribbon attribute (`aRoad4`, 12 bytes
+  a vertex: Atlanta +1.75 MB, New York +0.41 MB of vertex data): no draw call or triangle added (road mesh Atlanta
+  153,356 vertices and 80,221 triangles, New York 35,333 and 18,130, as before). New test `test/road-markings.mjs`.
+- The ground where the driver looks, in Atlanta and New York (docs/WORLD_STANDARD.md section 7; `world/Ground.js`,
+  `MapWorld({ ground: { walk, lawn, lots } })`, `?noground` leaves it out). Sidewalks in concrete flags laid from
+  the kerb (1.5 m; New York's 5 ft) with tooled joints, a tone per pour, now and then a replaced, cracked, settled
+  or asphalt-patched flag, a broom finish close up, a polished walking line, grime along the building line, gum and
+  stains; utility covers in Atlanta's walks (New York's street kit has its own) and a red brick band along the kerb
+  on its main streets; granite kerbs with a rounded arris and a darker foot; the corners and their ramps in the same
+  flags; plazas in pavers. Under each street tree standing in an Atlanta sidewalk a cast-iron grate or a mulched pit
+  in a brick border. Parks and the mown verge a fresh lawn green that varies over tens of metres, mowing stripes in
+  the parks (Atlanta's olive lawns, and dress.js's own tint for them, are gone). Car parks laid out in bays (2.7 x
+  5.5 m on 7.3 m aisles) along their mapped aisles where the map has them, else in rows along the lot's long side
+  (Atlanta 193 of 224 lots, 10,095 bays, 158 lots along their mapped aisles; New York 9 lots, 177 bays): worn white lines, oil under each bay, polished aisles, concrete wheel stops in the rows' outer bays, one
+  accessible bay in 25 with its hatched aisle (a plain symbol, no lettering); `world.lots` lists every layout's bays
+  (`lot`: its car park) for what stands in them. In every city a driveway or alley now cuts the sidewalk square and its ribbon draws a
+  concrete apron across the walk: the physics already drove the car at road height there, while the sidewalk was
+  drawn 17 cm up (Atlanta 11,514 m2 of it, now 1,277; New York 1,333, now 340; `test/ground.mjs`). Drawn in shaders
+  and one canvas atlas made at load: no download. The phone tier keeps the plain sidewalks; lawns and car parks are
+  drawn on both. Chicago and Miami are unchanged but for the driveways. Cost at the desktop bench views (against
+  `?noground`, measured before the car parks took their mapped aisles): Atlanta +49 to +60 draw calls and +46k to +59k triangles (the sidewalks are a mesh of their own, one
+  more draw per tile in each pass; wheel stops and decals), New York +6 to +9 and +1k.
+- Atlanta's and New York's streets are dressed with the Blender street kit (the desktop tier; `world/StreetKit.js`,
+  `loadStreetKit`, `MapWorld({ street: { kit, city } })`; `?nostreetkit` leaves it out; phones, Chicago and Miami keep
+  Furniture.js's pieces). Every furniture type is drawn from the kit at three levels by distance (the near level from
+  `street/kit-near.glb` when the folder has it, else the mid level; near within 53 m, mid to 177 m, far beyond, nothing
+  drawn thinner than 1.5 px), its glass and chain-link in one more, blended draw call (the shelter's own glass mesh
+  goes). The street is dressed as a real one by seeded rules: hydrants every 90 to 150 m of each block face, pay
+  stations on busy streets with a parking lane, bins, pairs of U racks and café umbrellas on shop frontage, standpipes
+  on towers, a telecom cabinet at each signalled junction, a second street-name post at the corners, bus stop flags
+  with bench and bin between the shelters, bollards on plaza edges facing a road, fences or low walls on the street
+  edges of half the parking lots and lights in the big ones, a grate under every sidewalk tree (a guard on it in New
+  York), a loading-zone pole on most block faces with a parking lane, bike-share rows with their kiosk on busy streets
+  with a wide walk, wheeled bins at house kerbs, a dumpster and wheeled bins against a wall in half the parking lots,
+  barricades along building sites, a parking sign every block or so (was every 70 to 150 m); New York has a shop on
+  every ground floor, sidewalk sheds, newsstands and subway stairs where the walk is wide and bags out against the
+  walls, Atlanta brick planter walls and the 6 m rapid-bus shelter at stops on main streets where the walk has room.
+  The kit's colours: its vertex colours carry the baked wear, so a tinted piece's paint (the faces of its main
+  paint's hue) takes the instance colour times that wear, and each mid and far level is scaled per material to the
+  near level's mean where the parts match (a signal head's back read grey at mid).
+  Nothing stands in a crossing (kerb to building line on every junction arm), on a driveway or in a bus boarding
+  strip; lamps keep 4.6 m from a junction and off driveways (seeded in sequence, so the trees and parked cars after
+  them fall differently than with the kit off); poles, hydrants, bollards, cabinets, pay stations, bins, dumpsters,
+  barricades, shelters and fence runs have colliders. Night New York's Jersey barriers stand where a plaza leaves the
+  carriageway, never on it (a plaza's line often ends on the cross street's centre line: a row stood across West 39th
+  Street at Broadway). Furniture.js: the utility pole is slimmer (27 cm at the foot, was 32), lamp, signal and
+  pedestal pole bases, hydrant, bollard, bin, rack and meter stand on the pavement (were sunk up to 0.3 m), the
+  bench's front legs no longer reach under it, and the collection box is a neutral dark paint (was a postal blue).
+  `test/street-kit.mjs` checks the rules on both cities. Cost in a dense downtown view (desktop, 1440 x 900, with the
+  detail pass's near level and the placements above): the furniture in view is 100 k triangles in Atlanta (50 k with the
+  kit off) and 59 k in New York (26 k), 2 and 0 more draw calls. `npm run perf` on the tip with the building kit
+  merged (a run that waited out a busy machine): Atlanta 9.4 to 15.2 ms, New York 16.5 to 17.4 ms, 183 to 301 draw
+  calls, at most 1.76 M triangles, heap 306 and 327 MB, inside the desktop budget.
+  Where it meets the ground and the desktop tier: in a car park laid out in bays (`world.lots`, passed to Props as
+  `lots`) the lot lights stand on the head lines between back-to-back rows, on a bay line (else just past the outer
+  heads), and the dumpster and its bins keep off the bays, aisles and cross aisles (they had stood in them: Atlanta
+  139 lights in a bay and 106 in an aisle, 37 of 50 dumpsters; now 16 dumpsters in Atlanta and 1 in New York, all
+  against a wall outside the bays); `reach` (2 on the desktop tier) carries each kit piece as far again as its type's
+  distance, still never thinner than 1.5 px.
 - Buildings read older and less alike from the car. Atlanta's walls have their age (`enableFacadeDetail` `grime`: soot
   and splash at the foot, the ground floor a shade darker, rain streaks under the cornices, dirt washed down from the
   sills, more on some buildings than others) and each building its own shade (`variety`); night New York has the shade
@@ -251,6 +414,52 @@
   for the street and facade kits; the near shadow map is most of the cost (3.4 ms in Atlanta's low sun), `reach` and
   the buildings' near level cost 0.1 to 0.8 ms. `?set=group.key:value,...` changes any tier setting of a city for an
   A/B.
+- A street kit's first models (`tools/blender/street/`, `samples/public/street/kit.glb`): every furniture type of
+  `src/world/Furniture.js` remade in Blender from code in the same frame and size, and the pieces a North American
+  block has besides (cabinets, standpipe, pay station, newsstand, bike-share dock, tree grates, dumpster, bins, fences,
+  walls, hedges, a parking-lot set, and New York, Chicago, Miami and Atlanta pieces), at a middle and a far level,
+  with a dimension table and source for every figure and the contract (frames, origins, levels, materials, budgets)
+  in `tools/blender/street/README.md`. Not placed by the engine yet.
+- The street kit's detail pass: a near level for the first 30 m (`samples/public/street/kit-near.glb`, nodes
+  `<piece>`), for all 76 pieces (cobra heads with a bolted arm plate, LED optics, fins and a photocell;
+  fluted cast-iron and bronze posts with doors, scrolls, prismatic globes and crowned lanterns; mast and pedestal poles
+  on base plates with anchor nuts and gussets; signal heads with sectioned doors, hinges, domed lenses in gaskets,
+  lipped visors and a louvred, bordered backplate; the pedestrian head's egg-crate visor; the push button station;
+  perforated square posts, pipe caps, band clamps with carriage bolts, the cast post-top fitting for street blades, a
+  framed bus stop flag and a timetable case with a bezel and drip hood; hydrants with flange bolts, capped nozzles
+  and a pentagonal nut; slatted bins under a domed lid; benches of chamfered boards screwed to cast ends on bolted
+  pads; bolted bike racks; news boxes, collection boxes, meters and pay stations with doors, bezels, keys, slots and
+  solar panels; a bus shelter with base plates, glass in rails, a frosted band, framed posters, a perforated seat and
+  roof glazing bars; planters and pots with a coping and shrubs of foliage clumps; a newsstand with shelves of goods
+  in its window, a shutter housing, counter brackets and magazine ledges; bistro chairs of tube and slats, cast tables,
+  a market umbrella with sagging panels, a valance, ribs and stretchers; A-frame boards in timber frames; bike-share
+  docks with latch slots and status lights, the station kiosk; slotted tree grates and finialled tree guards; railings
+  with posts on bolted plates, handrails and capped posts; the subway entrance's fluted lamp posts and globes; the
+  sidewalk shed's I-beams, joists, sills, braces and studded parapet; the steam stack's collars and lip; brick planter
+  walls laid brick by brick under a coping; the Atlanta rapid-bus shelter's curved ribs, purlins, gutters, slatted
+  bench, padded lean rail and real-time display; wood utility poles with drying checks, a dark foot, step bolts,
+  tags, a ground wire in its guard, a telecom riser and strand clamp, a crossarm on V-braces with pin insulators, and
+  on the transformer pole the can's lugs, bushings and hanger, a fuse cutout, an arrester and the primary leads;
+  cabinets and pedestals with door leaves, hinges, padlocks, louvres, labels and the pad-mount's cooling fins; the
+  standpipe's escutcheon, swivel inlets, caps and chains; a ribbed dumpster with a rolled rim, fork pockets and ribbed
+  lids on hinges; the wheeled bin's domed lid, comb bar, axle housing and treaded wheels; rubbish bags with folds and
+  tied necks; pallets of uneven boards on notched stringers; open dairy crates; a striped barricade on spreaders with a
+  sandbag; a crowd barrier with rounded corners, couplers and rubber feet; chain-link posts in footings with loop
+  caps, ties and a rail sleeve, the end post's tension bands and bar, the gate's hinges and fork latch; iron fence
+  pickets with flared spears under a ball-finial post; dog-eared fence boards of differing tone, nailed; a cast low
+  wall with tie holes, a control joint and coping; a hedge with a leafy, uneven skin; wheel stops with anchor pins,
+  drain notches and tape; the lot light's pier, anchor bolts, handhole, arm plate and finned shoebox head; the ticket
+  machine's framed screen, button, card slot, grille, door and louvres; a barrier gate with its hub, clamp and a red
+  and white boom; the stall sign's cap and clamps; Chicago's median planter with a chamfered curb, shrubs and grass
+  tufts and its railing's ring band on collars; Miami's fluted palm ring with river stones, the coral-stone wall of
+  pitted, rough-faced blocks and the pastel bench's chamfered slats screwed to concrete ends),
+  and wear baked into the near and mid vertex colours (occlusion, cavity dirt, edge wear, ground dirt). No texture
+  sheet: the engine's `weathering` patch gives the surface breakup without UVs (README "Materials"). The push
+  button's sign now faces the pedestrian; the pedestrian head and push button have a far level; the pay station's
+  solar panel lies on its hood; the shelter's and the newsstand's middle levels gained their main parts (rails,
+  stile, feet, light housing; the window recess, shutter housing), the cabinets their door leaves, the barricade its
+  spreaders, the timber fence's boards rest on their rails, the palm ring's soil faces up (it was inside out); no bar
+  thinner than 3 cm in the middle level (the subway entrance's middle level is a third lighter).
 - Detail pass on the building facade kit (`tools/blender/buildings/`, `samples/public/buildings/`, 1.5 MB of
   geometry with all levels and a 2.5 MB texture sheet): every piece has its own near level, 58,000 triangles over the
   94 pieces (mid 13,600): shopfronts with beads, mullion caps, panelled stall risers, door hardware and pier

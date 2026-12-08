@@ -182,6 +182,23 @@ const kit = await loadRoadsideKit(${B} + 'roadside/');   // { pieces: { name: { 
     preview: { az: 20, el: 12 },
   },
   {
+    id: 'street-kit', name: 'Street kit (Blender)', category: 'prop', usedBy: ['atlanta-drive', 'nyc-night'], via: 'MapWorld',
+    files: ['samples/public/street/kit-near.glb', 'samples/public/street/kit.glb'],
+    credit: { file: 'samples/public/street/CREDITS.md', row: 'Every file in this folder', author: 'the repository', licence: 'MIT (the repository licence)', source: 'made for this repository', url: 'https://github.com/BrandeisPatrick/web-engine' },
+    tags: ['street furniture', 'lamp', 'signal', 'sign', 'hydrant', 'bench', 'bus shelter', 'fence', 'parking', 'glb', 'blender', 'lod'],
+    facts: { levels: 'near (kit-near.glb, nodes <piece>), mid and far (kit.glb, nodes <piece>_mid, <piece>_far)', bakedWith: 'blender -b --factory-startup -P tools/blender/street/street_kit.py' },
+    description: 'The first models of a modelled street kit, built in Blender from code (tools/blender/street/; the contract with every piece\'s frame, size, origin, triangles and placement is its README.md): every furniture type of src/world/Furniture.js remade in the same frame and size (the five lamp styles, signal mast, arm, pedestal pole, signal and pedestrian heads, sign post and plates, hydrant, bollard, bin, bench, bike rack, news box, collection box, meter, bus shelter, planter, pot, A-frame, cafe set, utility poles) and what a North American block has besides (push button, sign brackets, bus-stop and loading-zone poles, telecom and electric cabinets, standpipe connection, pay station, cafe umbrella, newsstand, bike-share dock, tree grate and guard, dumpster, wheeled bin, bags, pallet, crates, barricades, fences and gate, low wall, hedge, a parking-lot set, and New York, Chicago, Miami and Atlanta pieces). Twelve plain materials by surface family, colour and baked wear (occlusion, cavity dirt, edge wear, ground dirt) in the vertex colours, no texture sheet, blank sign plates for the engine to paint, no marks. A detailed near level for the first 30 m (kit-near.glb: bolted base plates, handholes, fluted cast shafts, LED heads with optics, sectioned signal heads with visors and louvred backplates, ...). MapWorld({ street: { kit } }) draws it in place of Furniture.js\'s pieces and dresses the streets by rule (src/world/StreetKit.js).',
+    snippet: `import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(${B} + 'street/kit.glb');
+['cobra', 'hydrant', 'trashCan', 'bench', 'newsBox', 'mailbox', 'shelter', 'dumpster', 'newsstand'].forEach((n, i) => {
+  const m = gltf.scene.getObjectByName(n + '_mid');       // n + '_far': the far level
+  m.position.x = i * 3.2 - 13;
+  scene.add(m);
+});`,
+    preview: { az: 20, el: 12 },
+  },
+  {
     id: 'building-kit', name: 'Building facade kit (Blender)', category: 'building', usedBy: ['atlanta-drive', 'chicago-drive', 'nyc-night'], via: 'MapWorld',
     files: ['building-kit.glb', 'sheet_diff.jpg', 'sheet_nor.jpg', 'sheet_arm.jpg'].map((f) => `samples/public/buildings/${f}`),
     credit: { file: 'samples/public/buildings/CREDITS.md', row: 'Every file in this folder', author: 'the repository', licence: 'MIT (the repository licence)', source: 'made for this repository', url: 'https://github.com/BrandeisPatrick/web-engine' },
@@ -467,7 +484,7 @@ const FURN = {
   bench: ['Bench', 'street item', ''],
   bikeRack: ['Bike rack', 'street item', ''],
   newsBox: ['Newspaper box', 'street item', ''],
-  mailbox: ['Mailbox', 'street item', 'USPS-style blue'],
+  mailbox: ['Mailbox', 'street item', 'neutral dark paint, no marks'],
   meter: ['Parking meter', 'street item', ''],
   shelter: ['Bus shelter', 'street item', 'frame only; the glass is makeShelterGlassGeometry + createShelterGlassMaterial'],
   utilityPole: ['Utility pole', 'street item', 'wire attachment points in FURNITURE_META'],

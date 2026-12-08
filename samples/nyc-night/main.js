@@ -68,13 +68,16 @@ startCity({
       moon: { azimuth: 200, elevation: 48 }, maxCasterHeight: 420, skyGain: 0.2,
     },
     spawn: { road: /^7th Avenue$/ },
-    roads: { bridgeRules: true }, // decks by the world standard (section 2); the map's designed places: map-edits.json
+    // decks by the world standard (section 2; the map's designed places: map-edits.json); ladder crosswalks, red bus
+    // lanes, "don't block the box" (RoadMarkings.js)
+    roads: { bridgeRules: true, markings: 'nyc' },
     // Midtown: shop fronts on nearly every street-facing ground floor (Buildings.js storeProb, opt-in; shop fronts: groundfloors.js)
     // massing off: crowns.js, rooftops.js and groundfloors.js dress the towers, and the engine's massing cost 0.2 ms a
     // bench pose on a page already at the edge of 60 frames a second at 3440x1440
     buildings: { style: { oldProb: () => 0.42, victorianProb: () => 0.01, storeProb: { prewar: 0.8, other: 0.95, curtain: 0.92, anyType: true }, storeDressing: false, massing: false, kit: 'upper', walkupEscapes: 0.5, entrances: true } }, // the facade kit's windows, trim and fire escapes on the desktop tier (BuildingKit.js); shop fronts stay groundfloors.js's, a walk-up in five has none (its stoop or door: the kit's)
     pbrSize: S.nyc.pbrSize,
     verge: true, // grass or concrete beside every road, kerbed islands behind the exits' gores (WORLD_STANDARD 6)
+    ground: { walk: 'nyc', lawn: true, lots: true }, // 5 ft flags, mown lawns, car parks in bays (WORLD_STANDARD 7)
   }),
   // cabs; a walking game's fleet: kept within ~300 m of the camera (denser streets, same fleet)
   models: ({ desk }) => (desk ? NYC_FLEET.types : NYC_FLEET.cars.map((c) => c.type)), // New York's Blender cars (the saloon is the default car); phones: only the drivable ones

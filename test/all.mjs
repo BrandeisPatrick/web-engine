@@ -27,6 +27,8 @@ const SUITES = [
   { file: 'deck-barriers.mjs', shim: true },
   // freeway merges, exits and lane tapers (world/RoadMerges.js): lane lengths, flush tapers, gores, edges, decks, traffic
   { file: 'road-merges.mjs' },
+  // road markings read from the map (world/RoadMarkings.js, standard 1.6): turns, stop bars, yield lines, box, bus lane
+  { file: 'road-markings.mjs' },
   // the world standard on the four baked cities: road widths, ramps, car-park lanes, buildings off the paved width
   { file: 'world-standard.mjs' },
   // one surface on each spot of road (standard 1.7) on the four baked cities, as their games build them
@@ -34,8 +36,14 @@ const SUITES = [
   // the freeway kit (world/Roadside.js) on the baked cities: placed where freeways are, out of every carriageway
   { file: 'roadside.mjs', shim: true },
   { file: 'verge.mjs', shim: true },
+  // the ground where the driver looks (world/Ground.js) on Atlanta and New York: car park bays, accessible bays,
+  // decals off the surface, no sidewalk at kerb height over a driveway
+  { file: 'ground.mjs', shim: true },
   // the building facade kit (world/BuildingKit.js): its rules name only pieces it has, kit off builds as before, pieces inside their walls
   { file: 'building-kit.mjs' },
+  // the street furniture kit (world/StreetKit.js) in Props: pieces for every Furniture.js type, nothing in a carriageway,
+  // crossing or driveway, colliders, the same placement on every build, the kit off as before
+  { file: 'street-kit.mjs', shim: true },
   // Atlanta's landmark models against its map: names, origins, files, no generated block left inside one
   { file: 'landmarks.mjs' },
   // alone: 1e6 event emits in 21 ms idle, limit 150 (44 under load)

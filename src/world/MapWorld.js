@@ -43,6 +43,8 @@ import { makeFacadeTextures, loadPbrTextures, PBR } from './FacadeTextures.js';
 import { BuildingBuilder, TileBuildingBuilder, BuildingHeights, createFacadeMaterials, releaseTileBuffers } from './Buildings.js';
 import { TileStreamer } from './TileStreamer.js';
 import { RoadNetwork, createRoadMaterial, RBIT, SolidBuf } from './RoadNetwork.js';
+import { createWalkMaterial, walkStyle, LAWN, layoutLot, lotDetail, GroundDecals, treePits } from './Ground.js';
+import { GROUND } from './standard.js';
 import { Props } from './Props.js';
 import { Roadside } from './Roadside.js';
 import { Walls, wallSite, deckCasters } from './WallKit.js';
@@ -52,7 +54,7 @@ import { BuildingKit } from './BuildingKit.js';
 import { Terrain, GroundSurface, drapePolygon } from './Terrain.js';
 import { tiles, wallRuns } from './Cutting.js';
 import { loadMapData, prepareMapData, generateProceduralCity, assetBase } from './MapData.js';
-import { mulberry32, signedArea, sanitizeRing, pointInRing, ringBounds, hashStr, clamp, lerp, landPoly, landAt } from './geom.js';
+import { mulberry32, signedArea, sanitizeRing, pointInRing, ringBounds, hashStr, clamp, lerp, landPoly, landAt, clipRing } from './geom.js';
 import { Traffic } from './Traffic.js';
 import { createWaterMaterial, makeWaterNormalMap, setWaterRefraction as setMaterialRefraction, setWaterSceneTextures, updateWaterRefraction } from './Water.js';
 import { SceneCopy } from '../render/SceneCopy.js';
@@ -64,8 +66,8 @@ import { replaceWithChunks, localizeMeshOrigin } from './MeshChunker.js';
 export const DEFAULT_WATER_LEVEL = -0.6;
 /** Asphalt ribbons are drawn this far above the ground mesh (RoadNetwork yBase); the physics ground follows. */
 export const ROAD_LIFT = 0.05;
-/** Sidewalk slabs / kerb tops above the ground mesh (RoadNetwork sidewalkStrip yTop). */
-export const SIDEWALK_LIFT = 0.17;
+/** Sidewalk slabs / kerb tops above the ground mesh (RoadNetwork sidewalkStrip yTop: the standard's kerb height). */
+export const SIDEWALK_LIFT = GROUND.kerb.h;
 const ROAD_EDGE_RAMP = 0.35; // m outside a ribbon edge over which the asphalt lift fades to the ground
 /** Tyre surfaces by ground class: grip multiplier, rolling-resistance multiplier, tag (see surfaceAt). */
 export const SURFACES = Object.freeze({
@@ -144,7 +146,8 @@ export class MapWorld {
    * @param {boolean} [o.filler=true]  low-detail context ring (filler buildings + outer lots) around the district
    * @param {Array<{x,z,r}>} [o.clearZones]  extra bake-frame circles kept free of filler lots
    * @param {object} [o.roads]  RoadNetwork options ({ deckHolds, cut, bridgeRules, bascule }) and the road surface's (RoadMaterial.js: detail = false
-   *   for a phone's cheaper surface, freeway: 'concrete' for concrete motorways, wear: true for worn roads)
+   *   for a phone's cheaper surface, freeway: 'concrete' for concrete motorways, wear: true for worn roads, markings:
+   *   the city's marking style, 'nyc' or 'atlanta' (RoadMarkings.js MARKING_STYLES: crosswalks, bus lanes, box hatching))
    * @param {object} [o.buildings]  BuildingBuilder options ({ style, baseGrid, detailGrid, lodDist, detailFloors, maxWindows,
    *        kit: loadBuildingKit's, with style.massing (or style.kit 'upper': above the ground floor only): the facade kit on the street walls near the car, world.buildingKit })
    * @param {object} [o.props]  Props options ({ seed, streets, signStyle })
@@ -153,10 +156,16 @@ export class MapWorld {
    *        level, trees (and their hero level), shrubs, grass and the freeway kit, every distance x this
    * @param {object} [o.roadside]  the freeway kit (Roadside.js): { kit: loadRoadsideKit's, near = true, thin = false };
    *        world.roadside after load (spots / looseTypes: the gore barrels for LooseProps)
+   * @param {object} [o.street]  the street furniture kit (StreetKit.js): { kit: loadStreetKit's, city: 'atlanta' | 'new-york' |
+   *        'chicago' | 'miami' }: Props draws its pieces at three levels and dresses the streets by rule (dressStreets)
    * @param {object} [o.walls]  the retaining-wall kit on a cutting's walls (WallKit.js; with roads.cut): { kit: loadWallKit's,
    *        near = true (false: the far levels only, phones) }; world.walls after load
    * @param {boolean} [o.verge]  the verge (Verge.js): grass or concrete by context in place of the bare base ground, kerbed
    *        islands behind the exits' gores; world.verge after load
+   * @param {object} [o.ground]  the ground where the driver looks (Ground.js, WORLD_STANDARD 7): { walk: a WALK_STYLES
+   *        name or style (the sidewalks' own material: flags, kerb, band, wear; the detail tier only), lawn: true (the parks
+   *        and the verge a fresh mown green), lots: true (car parks laid out in bays: lines, wheel stops, accessible bays;
+   *        world.lots after load) }
    * @param {object|number|false} [o.traffic]  Traffic options ({ count, seed, busLivery, worker, mix }) or a vehicle count; false = none.
    *        mix (opt-in): { typeName: share } fleet shares (TrafficSim typeCounts, e.g. { taxi: 0.3 }); default unchanged
    *        area (opt-in): { recycleRadius, spawnRadius } m around the camera the fleet is kept in (default 700 / 620)
@@ -216,6 +225,7 @@ export class MapWorld {
     this.roadside = null;  // Roadside.js (o.roadside)
     this.walls = null;     // WallKit.js (o.walls)
     this.verge = null;     // Verge.js (o.verge)
+    this.lots = [];        // car parks laid out in bays (o.ground.lots; Ground.js layoutLot)
     this.buildingKit = null; // BuildingKit.js (o.buildings.kit)
     this.physics = null;
     for (const p of this.plugins) if (p.name && !(p.name in this)) this[p.name] = null;
@@ -287,7 +297,7 @@ export class MapWorld {
 
     P(0.24, 'Terrain surface');
     this._buildSurface();
-    this.net = new RoadNetwork({ roads: data.roads, rail: data.rail, buildings: data.buildings, raster: this.raster, isWater: (x, z) => !this.isLand(x, z), surface: this.surface, bounds: this.bounds, deckHolds: (o.roads && o.roads.deckHolds) || [], cut: !!(o.roads && o.roads.cut) && (o.walls && o.walls.kit ? 'kit' : true), bridgeRules: !!(o.roads && o.roads.bridgeRules), bascule: !!(o.roads && o.roads.bascule) });
+    this.net = new RoadNetwork({ roads: data.roads, rail: data.rail, buildings: data.buildings, raster: this.raster, isWater: (x, z) => !this.isLand(x, z), surface: this.surface, bounds: this.bounds, deckHolds: (o.roads && o.roads.deckHolds) || [], cut: !!(o.roads && o.roads.cut) && (o.walls && o.walls.kit ? 'kit' : true), bridgeRules: !!(o.roads && o.roads.bridgeRules), bascule: !!(o.roads && o.roads.bascule), walk: !!this.mat.walk, signals: data.signals, markings: o.roads && o.roads.markings });
     this.net.prepare();                              // road profiles from the terrain
     this.surface.applyCorridors(this.net.corridors); // flatten ground under ground-level roads
     this.surface.finalize();
@@ -307,7 +317,7 @@ export class MapWorld {
     this._buildFlatAreas();
     this.net.trimUnder(); // one surface on each spot of road: what lies under a higher road surface is cut away
     if (o.verge) this.verge = buildVerge(this); // the ground beside the roads, the exits' islands (Verge.js)
-    for (const m of this.net.meshes(this.mat.road, this.mat.concrete, this.mat.rail)) this.group.add(m);
+    for (const m of this.net.meshes(this.mat.road, this.mat.concrete, this.mat.rail, this.mat.walk || this.mat.concrete)) this.group.add(m);
     for (const b of [...this.net.piers, ...this.net.walls, ...this.net.barriers]) this.colliders.add(b[0], b[1], b[2], b[3], b[4], b[5], 5, b[6], b[7]); // (a wall piece's face normal, Cutting.lineBoxes)
     if (this.net.cut === 'kit' && this.surface.cut) { // the wall kit on the cutting's walls (Roadside leaves its rail out at their barriers)
       const top = (x, z) => this.net.top(x, z);
@@ -333,9 +343,11 @@ export class MapWorld {
       net: this.net, raster: this.raster, colliders: this.colliders, data, isLand: (x, z) => this.isLand(x, z), groundAt: (x, z) => this._groundAt(x, z),
       seed: PO.seed ?? 4242, streets: PO.streets || null, signStyle: PO.signStyle || null, trees: VO,
       lights: LO, skipLamps: RS ? (st) => RS.lampless.has(st) : null, reach: o.reach || 1,
+      kit: o.street ? o.street.kit : null, city: o.street ? o.street.city : null, lots: this.lots, plant: this.verge && this.verge.plant,
     });
     this.group.add(this.props.build());
     if (RS) { this.roadside = RS; this.group.add(RS.build({ colliders: this.colliders, lampHeads: this.props.lampHeads })); }
+    this._buildDecals();
     await tick();
 
     // ---- plugins: after the street furniture (e.g. a bridge superstructure that hangs deck lamps)
@@ -538,7 +550,8 @@ export class MapWorld {
     const T = this.tex;
     // land: urban ground in the district, built-up / street-grid context outside, natural blend (grass, scrub,
     // rock by slope + land class) on the islands and hills - see Shore.js createGroundMaterial
-    const ground = createGroundMaterial(T.ground, this.renderer);
+    const GO = this.opts.ground || {};
+    const ground = createGroundMaterial(T.ground, this.renderer, { lawn: !!GO.lawn });
     // open water + ponds: Water.js (shore field / noise uniforms are filled in by the Waterfront)
     const refraction = (this.opts.water && this.opts.water.refraction) || false; // see setWaterRefraction
     const water = createWaterMaterial({ normalMap: T.water, noiseMap: null, refraction });
@@ -551,7 +564,9 @@ export class MapWorld {
       ground, water, pond,
       road: createRoadMaterial(T.asphalt, G.asphalt || null, { detail: R.detail !== false, freeway: R.freeway, wear: !!R.wear }),
       concrete: this._makeConcreteMaterial(T, G.sidewalk),
-      grass: this._makeGrassMaterial(T, G.grass),
+      // the sidewalks' own material (Ground.js; the detail tier), else they share the concrete
+      walk: GO.walk && R.detail !== false ? createWalkMaterial(T.pbr, GO.walk === true ? 'default' : GO.walk) : null,
+      grass: this._makeGrassMaterial(T, G.grass, !!GO.lawn),
       rail: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.9 }),
       facade: fac.facade, facadeWin: fac.windows, facadeSet: fac,
     };
@@ -591,8 +606,8 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
     return m;
   }
 
-  /** Parks: photo grass with a large-scale tone variation that hides the tiling. */
-  _makeGrassMaterial(T, gs) {
+  /** Parks: photo grass with a large-scale tone variation that hides the tiling; lawn: a fresh mown green (Ground.js). */
+  _makeGrassMaterial(T, gs, lawn = false) {
     const opts = { roughness: 0.96, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 };
     if (!gs) return new THREE.MeshStandardMaterial({ map: T.grass, ...opts });
     const rep = 4 / (gs.size || 2); // SolidBuf(4)
@@ -604,9 +619,11 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
   float mac = texture2D(map, vMapUv * 0.061 + 0.27).g;
   float mac2 = texture2D(map, vMapUv * 0.013 + 0.61).r;
   diffuseColor.rgb *= (0.75 + 0.6 * mac) * mix(vec3(1.0), vec3(1.08, 1.0, 0.82), smoothstep(0.1, 0.3, mac2));
+${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2).toFixed(2)}, 1.0);` : ''}
 }`);
+      if (lawn) sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${LAWN}`);
     };
-    m.customProgramCacheKey = () => 'roadster-grass-pbr-1';
+    m.customProgramCacheKey = () => `roadster-grass-pbr-1${lawn ? 'l' : ''}`;
     return m;
   }
 
@@ -731,20 +748,54 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
       drapePolygon(GS, r, (pk.hl || []).map((h) => sanitizeRing(h)).filter(Boolean), 0.03, pkSink);
     }
     const pm = Pk.build(this.mat.grass); if (pm) { pm.name = 'parks'; this.group.add(pm); }
-    // plazas -> concrete
-    for (const pz of d.plazas) {
-      const r = sanitizeRing(pz && pz.p); if (!r) continue;
-      drapePolygon(GS, r, (pz.hl || []).map((h) => sanitizeRing(h)).filter(Boolean), 0.08, sink(this.net.solid, [0.8, 0.77, 0.72]));
-    }
-    // parking lots -> asphalt without markings (into the road buffer)
-    const RB = this.net.roadBuf;
-    const rbSink = open({ vert: (x, y, z, n) => RB.v(x, y, z, 0, 0, 1, 0, 0, 0, 0, -1e5, 0, 1e5, 0, [n[0], n[1], n[2]]), tri: (a, b, e) => RB.idx.push(a, b, e) });
-    for (const pl of d.parking) {
-      const r = sanitizeRing(pl && pl.p); if (!r) continue;
+    // parking lots -> asphalt (into the road buffer). ground.lots: laid out in bays (Ground.js layoutLot: along the
+    // lot's mapped aisles, lot.a, else rows in its minimum-area rectangle), each layout's strips (rows of bays, aisles)
+    // the lot clipped to them, drawn by the road shader's car park (mode 4) from the layout's frame (ac across the
+    // rows, s along them; hw their depth, pw their length; ow the lot's tone); aisles keep the ground over a
+    // neighbour's bays, bays over the bare lot (trimUnder)
+    const RB = this.net.roadBuf, lotsOn = !!(this.opts.ground && this.opts.ground.lots);
+    const free = (x, z) => !(this.raster.get(x, z) & (RBIT.ROAD | RBIT.SERVICE | RBIT.BUILDING | RBIT.SIDEWALK | RBIT.WATER));
+    const lotSink = (L, tone) => open({
+      vert: (x, y, z, n) => (!lotsOn ? RB.v(x, y, z, 0, 0, 1, 0, 0, 0, 0, -1e5, 0, 1e5, 0, [n[0], n[1], n[2]])
+        : RB.v(x, y, z, L ? x * L.v[0] + z * L.v[1] - L.v0 : 0, L ? x * L.u[0] + z * L.u[1] - L.u0 : 0, L ? L.used : -1, L ? L.len : 0, 1, tone, 4, -1e5, 0, 1e5, 0, [n[0], n[1], n[2]])),
+      tri: (a, b, e) => RB.idx.push(a, b, e),
+    });
+    d.parking.forEach((pl, i) => {
+      const r = sanitizeRing(pl && pl.p); if (!r) return;
+      const holes = (pl.hl || []).map((h) => sanitizeRing(h)).filter(Boolean), tone = mulberry32(i * 7919 + 17)();
+      let t0 = RB.idx.length / 3;
+      drapePolygon(GS, r, holes, 0.045, lotSink(null, tone));
+      this.net.tiers.push({ tier: 0, t0, t1: RB.idx.length / 3 }); // cut away under the roads, the bays and an earlier lot
+      if (!lotsOn) return;
+      for (const L of layoutLot(r, holes, free, pl.a)) {
+        L.lot = i; this.lots.push(L);
+        const at = (pu, pv) => [L.u[0] * pu + L.v[0] * pv, L.u[1] * pu + L.v[1] * pv];
+        for (const [a0, a1, tier] of L.strips) {
+          const box = [at(L.ext[0], L.v0 + a0), at(L.ext[1], L.v0 + a0), at(L.ext[1], L.v0 + a1), at(L.ext[0], L.v0 + a1)];
+          const outer = clipRing(r, box); if (!outer) continue;
+          t0 = RB.idx.length / 3;
+          drapePolygon(GS, outer, holes.map((h) => clipRing(h, box)).filter(Boolean), 0.045, lotSink(L, tone));
+          this.net.tiers.push({ tier, t0, t1: RB.idx.length / 3 });
+        }
+      }
+    });
+    // plazas -> pavers (the road material's mode 5) in the road buffer, so a road keeps the ground where a plaza overlaps
+    // it (trimUnder; WORLD_STANDARD rule 7.6: a square whose outline takes in its streets, as Times Square's does, paves
+    // only the ground between them); 8 cm up, over the footpaths' ribbons that cross it (minorPath, 6.5 and 7.5 cm);
+    // the pavers run along the plaza's longest side
+    d.plazas.forEach((pz) => {
+      const r = sanitizeRing(pz && pz.p); if (!r) return;
+      let u = [1, 0], L = 0;
+      r.forEach((a, i) => { const b = r[(i + 1) % r.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l > L) { L = l; u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; } });
       const t0 = RB.idx.length / 3;
-      drapePolygon(GS, r, (pl.hl || []).map((h) => sanitizeRing(h)).filter(Boolean), 0.045, rbSink);
-      this.net.tiers.push({ tier: 0, t0, t1: RB.idx.length / 3 }); // cut away under the roads and an earlier lot (trimUnder)
-    }
+      drapePolygon(GS, r, (pz.hl || []).map((h) => sanitizeRing(h)).filter(Boolean), 0.08, open({
+        vert: (x, y, z, n) => RB.v(x, y, z, z * u[0] - x * u[1], x * u[0] + z * u[1], 0, 0, 0, 0, 5, -1e5, 0, 1e5, 0, [n[0], n[1], n[2]]),
+        tri: (a, b, e) => RB.idx.push(a, b, e),
+      }));
+      this.net.tiers.push({ tier: 0.3, t0, t1: RB.idx.length / 3 }); // under the roads and a car park's bays and aisles
+    });
+    this._decals = this.lots.length || this.mat.walk ? new GroundDecals() : null; // built after the trees (_buildPits)
+    if (this.lots.length) lotDetail(this.lots, this.net.solid, this._decals, (x, z) => GS.heightAt(x, z) + 0.045); // wheel stops with the concrete
     // seawalls go with the concrete structures
     const S = this.net.solid, W = this._seawall;
     if (W && W.n) {
@@ -756,6 +807,28 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
       S.n += W.n;
       for (const k of W.idx) S.idx.push(base + k);
     }
+  }
+
+  /** The ground decals (Ground.js): the accessible bays' marks and, with the walk's `pits`, tree pits under the street trees. */
+  _buildDecals() {
+    const D = this._decals; this._decals = null;
+    if (!D) return;
+    if (this.mat.walk && walkStyle(this.opts.ground.walk === true ? 'default' : this.opts.ground.walk).pits && this.props.trees && this.props.trees.placements) {
+      const net = this.net, R = this.raster, bad = RBIT.ROAD | RBIT.SERVICE | RBIT.PARK | RBIT.BUILDING | RBIT.WATER;
+      this.pitCount = treePits(this.props.trees.placements, D, {
+        onWalk: (x, z) => { const v = R.get(x, z); return (v & RBIT.SIDEWALK) && !(v & bad); },
+        height: (x, z) => net.gh(x, z) + GROUND.kerb.h,
+        dirAt: (x, z) => {
+          let best = null, bd = 12;
+          net.segHash.forEachNear(x, z, 12, (sg, t, lat, d) => { if (d < bd) { bd = d; best = sg; } });
+          if (!best) return null;
+          const ex = best.bx - best.ax, ez = best.bz - best.az, l = Math.hypot(ex, ez) || 1;
+          return [ex / l, ez / l];
+        },
+      });
+    }
+    const m = D.build();
+    if (m) this.group.add(m);
   }
 
   // ================================================================== buildings
@@ -1175,7 +1248,9 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
     const plan = {
       buildings: C.buildings ?? o.chunkBuildings ?? 320,
       'sidewalks+structures': C.structures ?? o.chunkStructures ?? 320,
+      sidewalks: C.structures ?? o.chunkStructures ?? 320,
       ground: C.ground ?? o.chunkGround ?? 640,
+      // not the ground decals (Ground.js): one draw for the whole map, a few tens of thousands of triangles
       // the rails and the waterfront (Shore's group): one mesh each across the whole map, so all of it was drawn
       // whenever any of it was in view (the harbour behind the camera with the streets ahead). Not the roads: their
       // coplanar layers (patches, markings) rely on the merged mesh's draw order
@@ -1291,7 +1366,7 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
    * @param {{ interval?: number, minBytes?: number, filter?: (mesh: THREE.Mesh) => boolean }} [o]
    */
   trimMemory(renderer = null, o = {}) {
-    if (this.net) { this.net.roadBuf = null; this.net.solid = null; this.net.railBuf = null; this.net.tactile = null; } // build buffers: only read while load() builds the meshes
+    if (this.net) { this.net.roadBuf = null; this.net.solid = null; this.net.walk = null; this.net.railBuf = null; this.net.tactile = null; } // build buffers: only read while load() builds the meshes
     return createMemoryTrim(this.group, { renderer: renderer || this.renderer || null, ...o });
   }
 

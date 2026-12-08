@@ -114,6 +114,23 @@ export function sanitizeRing(ring, minLen = 0.05) {
   return out;
 }
 
+/** `ring` clipped to the convex polygon `clip` (Sutherland-Hodgman; either winding), or null when nothing is left. */
+export function clipRing(ring, clip) {
+  const o = Math.sign(signedArea(clip)) || 1;
+  let out = ring;
+  for (let i = 0; i < clip.length && out.length; i++) {
+    const [ax, az] = clip[i], [bx, bz] = clip[(i + 1) % clip.length], src = out;
+    const side = (p) => o * ((bx - ax) * (p[1] - az) - (bz - az) * (p[0] - ax));
+    out = [];
+    for (let k = 0; k < src.length; k++) {
+      const p = src[k], q = src[(k + 1) % src.length], sp = side(p), sq = side(q);
+      if (sp >= 0) out.push(p);
+      if ((sp >= 0) !== (sq >= 0)) { const t = sp / (sp - sq); out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); }
+    }
+  }
+  return sanitizeRing(out);
+}
+
 export function polylineLength(p) {
   let L = 0;
   for (let i = 1; i < p.length; i++) L += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]);

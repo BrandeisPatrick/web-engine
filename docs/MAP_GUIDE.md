@@ -44,9 +44,24 @@ What the bake keeps and drops (`tools/bake-map.mjs`): roads of every class, clip
 something (tagged covered, tunnel or below ground) are kept as ground road when the run is short (`COVERED_RUN`,
 300 m), met by a road under nothing at every end and not a lower deck (a road under a station or a street deck),
 while real tunnels and lower street levels are left out (the game has one street level); car-park aisles and
-drive-throughs are dropped; buildings whose centre is within 30 m outside the box are kept, with a height from
-`height` or from `building:levels` (3.2 m a level to the 8th, 4.05 m above); rail outside tunnels; the bake then runs
-step 3 itself. The data is OpenStreetMap's: keep its credit in the city's `CREDITS.md`.
+drive-throughs are dropped as roads, the aisles kept on their car parks (rows of bays, standard 1.9); a street's bike
+lanes (`cycleway`, standard 1.8) go on its way as `bk`; parks include greenery and shrubbery; buildings whose centre is
+within 30 m outside the box are kept, with a height from `height` or from `building:levels` (3.2 m a level to the
+8th, 4.05 m above); rail outside tunnels; the bake then runs step 3 itself. The data is OpenStreetMap's: keep its
+credit in the city's `CREDITS.md`.
+
+To bring an existing map up to a newer bake without moving a road, re-bake its ground layers in place:
+
+```bash
+node tools/bake-map.mjs --update samples/public/<city>/map/city.json --cache <a scratch folder>
+```
+
+It reads the map's own centre and box, re-bakes its parks, car parks (with their aisles), plazas and land use (`uses`:
+what the bare ground is, standard section 8), puts the bike
+lanes on the roads that run along the freshly baked ones, fits the roads that widened between the buildings
+again and takes the streets' sidewalks out to the building line (standard rule 1.9); roads, buildings and map
+edits stay. Atlanta and New York were updated this way on 7 December 2026 (their land use on 8 December); run
+`map:check` after it, as after a bake.
 
 **Gate:** `npm run map:check -- <city.json> --only=real-map` reads the real roads of the same box and walks each one
 every 4 m. Nothing should be cut or narrowed that is not on purpose, and no freeway piece of ours should lie where
