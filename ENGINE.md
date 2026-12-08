@@ -565,7 +565,10 @@ surface above.
     line seen from the street: a stair bulkhead from 3 floors and a lift overrun from 5 just behind the longest street
     wall, a water tank on some pre-war roofs, a mast on some 45-85 m towers, and on masonry walls the parapet raised
     over the middle (a panel, sometimes stepped) or at the two ends, with its coping (seeded by hash: the building's
-    other draws keep their values). Style `walkupEscapes` gives pre-war stone and stucco walk-ups fire escapes too,
+    other draws keep their values; its pieces never stand in each other). Bulkheads and lift overruns are the
+    building's masonry, a shade darker than its walls (its brick on brick buildings, the kit's '-brick' pieces, else
+    its walls' colour), with a coping, a steel door under a hood and louvred vents; air handlers and cooling towers
+    are galvanised grey with darker grilles. Style `walkupEscapes` gives pre-war stone and stucco walk-ups fire escapes too,
     `entrances` (with kit 'upper') the kit's stoop or door on a building without a shop front. The base course, a tower's base band and entrances are near-level relief.
   - Facade windows are band-limited for TAA: a window's edges, a blind's hem and a curtain wall's mullions,
     spandrels and floor lines are box-filtered over the pixel (`fPulse`, `fAbove` in `Buildings.js`'s GLSL), the
