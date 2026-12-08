@@ -18,7 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { runCli } from './cli.mjs';
 import { fitRoads, walkWidths } from './fit-roads.mjs';
-import { COVERED_RUN, UNDER_KEPT, BAY } from '../src/world/standard.js';
+import { COVERED_RUN, UNDER_KEPT } from '../src/world/standard.js';
 
 /** CLI flags / bakeMap options (defaults: the Roadster San Francisco bake). */
 export const SPEC = {
@@ -746,14 +746,13 @@ export function bakeAreas(elements, out) {
 const bbOf = (p) => { let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (const [x, z] of p) { x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); } return [x0, z0, x1, z1]; };
 
 /**
- * Each car park's aisles onto it (lot.a: polylines, the bake frame): the mapped ones (service=parking_aisle) that run
- * inside it; a lot without one, BAY.minArea m2 and BAY.minWidth m wide or more, gets rows down its long side, a module
- * apart (its outline's smallest enclosing rectangle). Run before fitRoads, which drops the aisles from the roads.
+ * Each car park's mapped aisles onto it (lot.a: polylines, the bake frame; service=parking_aisle ways that run inside
+ * it), which the game lays its rows of bays along (Ground.js layoutLot; a lot without any gets rows there). Run before
+ * fitRoads, which drops the aisles from the roads.
  */
 export function lotAisles(out) {
   const aisles = out.roads.filter((r) => r.c === 'service' && r.sv === 'parking_aisle').map((r) => ({ p: r.p, bb: bbOf(r.p) }));
-  const mod = BAY.aisle + 2 * BAY.stall;
-  let mapped = 0, made = 0;
+  let mapped = 0;
   for (const lot of out.parking) {
     const [x0, z0, x1, z1] = bbOf(lot.p);
     const inside = (x, z) => pip(x, z, lot.p) && !(lot.hl || []).some((h) => pip(x, z, h));
@@ -765,32 +764,9 @@ export function lotAisles(out) {
       return false;
     };
     const a = aisles.filter((r) => r.bb[0] <= x1 && r.bb[2] >= x0 && r.bb[1] <= z1 && r.bb[3] >= z0 && runsIn(r.p)).map((r) => r.p);
-    if (a.length) { lot.a = a; mapped++; continue; }
-    if (Math.abs(signedArea(lot.p)) < BAY.minArea) continue;
-    // the smallest rectangle around the outline (one side on a hull edge): rows along its long side
-    const pts = [...lot.p].sort((p, q) => p[0] - q[0] || p[1] - q[1]), hull = [];
-    const cr = (o, p, q) => (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0]);
-    for (const pass of [pts, [...pts].reverse()]) {
-      const h = [];
-      for (const p of pass) { while (h.length >= 2 && cr(h[h.length - 2], h[h.length - 1], p) <= 0) h.pop(); h.push(p); }
-      h.pop(); hull.push(...h);
-    }
-    let best = null;
-    for (let i = 0; i < hull.length; i++) {
-      const q = hull[(i + 1) % hull.length], l = Math.hypot(q[0] - hull[i][0], q[1] - hull[i][1]); if (l < 1e-6) continue;
-      const ux = (q[0] - hull[i][0]) / l, uz = (q[1] - hull[i][1]) / l;
-      let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
-      for (const [x, z] of hull) { const u = x * ux + z * uz, v = -x * uz + z * ux; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
-      const area = (u1 - u0) * (v1 - v0);
-      if (!best || area < best.area) best = u1 - u0 >= v1 - v0 ? { area, ux, uz, u0, u1, v0, v1 } : { area, ux: -uz, uz: ux, u0: v0, u1: v1, v0: -u1, v1: -u0 };
-    }
-    if (!best || best.v1 - best.v0 < BAY.minWidth) continue;
-    const { ux, uz, u0, u1, v0, v1 } = best, n = Math.max(1, Math.round((v1 - v0) / mod));
-    const P = (u, v) => [r1(u * ux - v * uz), r1(u * uz + v * ux)];
-    lot.a = Array.from({ length: n }, (_, k) => { const v = (v0 + v1) / 2 + (k - (n - 1) / 2) * mod; return [P(u0, v), P(u1, v)]; });
-    made++;
+    if (a.length) { lot.a = a; mapped++; }
   }
-  console.log(`  car parks: ${mapped} with their mapped aisles, ${made} given rows of bays`);
+  console.log(`  car parks: ${mapped} of ${out.parking.length} with their mapped aisles`);
 }
 
 /**

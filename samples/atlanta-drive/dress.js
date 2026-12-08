@@ -94,6 +94,9 @@ export async function atlantaWorld({ camera, S }) {
     buildings: { style: { oldProb: () => 0.3, victorianProb: (xb) => (xb > 950 ? 0.4 : 0.02), storeProb: { prewar: 0.8, other: 0.5, curtain: 0.4 } } },
     pbrSize: S.atl.pbrSize,
     roads: ATL_ROADS,
+    verge: true, // grass or concrete beside every road, kerbed islands behind the exits' gores (WORLD_STANDARD 6)
+    // sidewalk flags with granite kerbs and a brick band on the main streets, mown lawns, car parks in bays (WORLD_STANDARD 7)
+    ground: { walk: 'atlanta', lawn: true, lots: true },
   };
 }
 

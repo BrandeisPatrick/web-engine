@@ -34,6 +34,7 @@ import { buildShoreField, createWaterMaterial, makeNoiseTexture, Water } from '.
 import { textureBase, sharedTextureManifest, manifestListsSet } from '../render/TextureSets.js';
 import { Boats, createBoatMaterial, fishingBoatGeometry, sailboatGeometry, launchGeometry } from './Boats.js';
 import { roadStyle } from './RoadNetwork.js';
+import { LAWN } from './Ground.js';
 
 /** (x, z) => true where a street leaves the bank for a bridge deck (an end of a drivable bridge, its carriageway and
  *  sidewalks): the seawall's coping, bollards and railing stop there instead of running across the street. */
@@ -110,7 +111,7 @@ float shHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453
  * noise (15 m and 90 m aerial photo textures + 2 m detail with normal map near the camera).
  * Land class + grid uniforms are filled in later by Waterfront.build (bakeLandClass).
  */
-export function createGroundMaterial(urbanMap, renderer) {
+export function createGroundMaterial(urbanMap, renderer, { lawn = false } = {}) {
   const tx = shoreTextures(renderer);
   const m = new THREE.MeshStandardMaterial({ map: urbanMap, roughness: 0.95, metalness: 0 });
   const u = {
@@ -119,6 +120,9 @@ export function createGroundMaterial(urbanMap, renderer) {
     uBlock: { value: new THREE.Vector3(128, 92, 9.5) }, uCity: { value: new THREE.Vector4(-1e6, -1e6, 1e6, 1e6) },
     uDry: { value: tx.dry }, uAer: { value: tx.aer }, uTer: { value: tx.ter }, uRock: { value: tx.rock },
     uNight: { value: 0 },
+    // the verge class (Verge.js): off until MapWorld's `verge` bakes it; 1 everywhere in its box, 2 by the urban weight
+    uVergeOn: { value: 0 }, uVerge: { value: null }, uVergeRect: { value: new THREE.Vector4(0, 0, 1, 1) },
+    uVGrass: { value: null }, uVConc: { value: null }, uVSize: { value: new THREE.Vector2(2, 1.8) },
   };
   m.userData.u = u;
   m.onBeforeCompile = (sh) => {
@@ -130,8 +134,9 @@ export function createGroundMaterial(urbanMap, renderer) {
       .replace('#include <common>', `#include <common>
 uniform sampler2D uClass; uniform vec4 uClassRect; uniform vec4 uGrid; uniform vec4 uAng; uniform vec3 uBlock; uniform vec4 uCity;
 uniform sampler2D uDry; uniform sampler2D uAer; uniform sampler2D uTer; uniform sampler2D uRock; uniform float uNight;
+uniform float uVergeOn; uniform sampler2D uVerge; uniform vec4 uVergeRect; uniform sampler2D uVGrass; uniform sampler2D uVConc; uniform vec2 uVSize;
 varying vec3 vGWP; varying vec3 vGWN;
-${HASH_GLSL}`)
+${HASH_GLSL}${lawn ? LAWN : ''}`)
       .replace('#include <map_fragment>', /* glsl */`#include <map_fragment>
 float gNat = 0.0, gDet = 0.0, gStreet = 0.0;
 {
@@ -194,10 +199,24 @@ float gNat = 0.0, gDet = 0.0, gStreet = 0.0;
     gNat = 1.0 - urban; gDet = det;
   }
   diffuseColor.rgb = mix(nat, built, urban);
+  if (uVergeOn > 0.5) { // the verge: mown grass or a concrete apron by context, never the bare base (Verge.js)
+    vec2 vu = (p - uVergeRect.xy) * uVergeRect.zw;
+    float vw = (uVergeOn > 1.5 ? urban : 1.0) * step(0.0, vu.x) * step(vu.x, 1.0) * step(0.0, vu.y) * step(vu.y, 1.0);
+    if (vw > 0.0) {
+      float conc = smoothstep(0.3, 0.7, texture2D(uVerge, vu).r);
+      vec3 gr = texture2D(uVGrass, p / uVSize.x).rgb;
+      float mac = texture2D(uVGrass, p * (0.061 / uVSize.x) + 0.27).g, mac2 = texture2D(uVGrass, p * (0.013 / uVSize.x) + 0.61).r;
+      gr *= (0.75 + 0.6 * mac) * mix(vec3(1.0), vec3(1.08, 1.0, 0.82), smoothstep(0.1, 0.3, mac2));
+      ${lawn ? 'gr = gLawn(gr, p, 0.0); // a fresh mown green (Ground.js)' : 'gr *= vec3(0.74, 1.0, 0.52); // mown: greener than the map\'s leaf litter'}
+      vec3 co = vec3(dot(texture2D(uVConc, p / uVSize.y).rgb, vec3(0.333))) * vec3(0.97, 0.96, 0.94) * (0.95 + 0.25 * mac) * 1.15; // grey: the tinted map read as dirt
+      diffuseColor.rgb = mix(diffuseColor.rgb, mix(gr, co, conc), vw);
+      gNat *= 1.0 - vw; gStreet *= 1.0 - vw;
+    }
+  }
 }`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.0, 0.62, 0.32) * (0.05 * uNight * gStreet);');
   };
-  m.customProgramCacheKey = () => 'roadster-ground-3';
+  m.customProgramCacheKey = () => `roadster-ground-6${lawn ? 'l' : ''}`;
   return m;
 }
 

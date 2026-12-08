@@ -73,6 +73,8 @@ startCity({
     // bench pose on a page already at the edge of 60 frames a second at 3440x1440
     buildings: { style: { oldProb: () => 0.42, victorianProb: () => 0.01, storeProb: { prewar: 1, other: 0.95, curtain: 0.92, anyType: true }, storeDressing: false, massing: false, kit: 'upper' } }, // the facade kit's windows, trim and fire escapes on the desktop tier (BuildingKit.js); shop fronts stay groundfloors.js's
     pbrSize: S.nyc.pbrSize,
+    verge: true, // grass or concrete beside every road, kerbed islands behind the exits' gores (WORLD_STANDARD 6)
+    ground: { walk: 'nyc', lawn: true, lots: true }, // 5 ft flags, mown lawns, car parks in bays (WORLD_STANDARD 7)
   }),
   // cabs; a walking game's fleet: kept within ~300 m of the camera (denser streets, same fleet)
   models: ({ desk }) => (desk ? NYC_FLEET.types : NYC_FLEET.cars.map((c) => c.type)), // New York's Blender cars (the saloon is the default car); phones: only the drivable ones

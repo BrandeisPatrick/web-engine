@@ -31,6 +31,10 @@ const SUITES = [
   { file: 'road-overlaps.mjs', shim: true, slow: true },
   // the freeway kit (world/Roadside.js) on the baked cities: placed where freeways are, out of every carriageway
   { file: 'roadside.mjs', shim: true },
+  { file: 'verge.mjs', shim: true },
+  // the ground where the driver looks (world/Ground.js) on Atlanta and New York: car park bays, accessible bays,
+  // decals off the surface, no sidewalk at kerb height over a driveway
+  { file: 'ground.mjs', shim: true },
   // the building facade kit (world/BuildingKit.js): its rules name only pieces it has, kit off builds as before, pieces inside their walls
   { file: 'building-kit.mjs' },
   // Atlanta's landmark models against its map: names, origins, files, no generated block left inside one

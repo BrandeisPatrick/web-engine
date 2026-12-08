@@ -1,12 +1,13 @@
 // Draw a baked map as the game builds its roads: north up, each road at its real paved width (roadStyle) over its
-// sidewalks, footpaths, parks, car parks with their aisles and rows of bays, plazas, water, buildings, rail, bike lanes
+// sidewalks, footpaths, parks, car parks with their bays as the game lays them out, plazas, water, buildings, rail, bike lanes
 // green, decks outlined dark, freeways orange, the main roads named, a 200 m scale. With an overlay (map-vs-osm.mjs and
 // ground-vs-osm.mjs write one) its picture, lines and marks go on top, with a legend. For a side-by-side with the real
 // place, set the same box on an OpenStreetMap view.
 //   node tools/checks/draw-map.mjs <city | city.json> <out.png | out.svg> [--box=x0,z0,x1,z1] [--px=1600]
 //        [--overlay=overlay.json] [--title="..."]
 import { roadStyle } from '../../src/world/RoadNetwork.js';
-import { BAY, BIKE } from '../../src/world/standard.js';
+import { BIKE, GROUND } from '../../src/world/standard.js';
+import { layoutLot } from '../../src/world/Ground.js';
 import { cityMap, parseArgs, saveSvg } from './lib.mjs';
 import { isMain } from '../cli.mjs';
 import fs from 'node:fs';
@@ -29,12 +30,12 @@ export function drawMap(d, { box, px = 1600, overlay, title } = {}) {
   let s = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><rect width="100%" height="100%" fill="#eeebe3"/>`;
   const area = (list, fill) => { for (const p of list || []) s += `<path d="${[p.p, ...(p.hl || [])].map((q) => `M${P(q)}Z`).join('')}" fill="${fill}" fill-rule="evenodd"/>`; };
   area(d.parks, '#cfe5c0'); area(d.parking, '#c9c6c0'); area(d.plazas, '#e6dccb'); area(d.water, '#a9cbe8');
-  (d.parking || []).forEach((l, i) => { // a car park's aisles (lot.a), each between its rows of bays, inside the lot
-    if (!l.a) return;
-    s += `<clipPath id="lot${i}"><path d="${[l.p, ...(l.hl || [])].map((q) => `M${P(q)}Z`).join('')}" clip-rule="evenodd"/></clipPath><g clip-path="url(#lot${i})">`;
-    for (const a of l.a) s += `<polyline points="${P(a)}" fill="none" stroke="#9f9b93" stroke-width="${(2 * (BAY.aisle / 2 + BAY.stall) * k).toFixed(1)}" stroke-dasharray="${(0.3 * k).toFixed(2)} ${((BAY.pitch - 0.3) * k).toFixed(2)}"/><polyline points="${P(a)}" fill="none" stroke="#dcd9d2" stroke-width="${(BAY.aisle * k).toFixed(1)}"/>`;
-    s += '</g>';
-  });
+  const { w: bw, d: bd } = GROUND.stall;
+  for (const l of d.parking || []) for (const L of layoutLot(l.p, l.hl || [], () => true, l.a)) for (const q of L.stalls) { // the game's bays (Ground.js)
+    if (!q.ok) continue;
+    const c = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [q.x + (L.u[0] * a * bw + L.v[0] * b * bd) / 2, q.z + (L.u[1] * a * bw + L.v[1] * b * bd) / 2]);
+    s += `<polygon points="${P(c)}" fill="none" stroke="#8f8b83" stroke-width="${Math.max(0.4, 0.1 * k).toFixed(2)}"/>`;
+  }
   if (overlay && overlay.image) { const [a, b, c, e] = overlay.image.box; s += `<image href="${overlay.image.href}" x="${(a - x0) * k}" y="${(b - z0) * k}" width="${(c - a) * k}" height="${(e - b) * k}" preserveAspectRatio="none" style="image-rendering:pixelated"/>`; }
   for (const b of d.buildings || []) s += `<polygon points="${P(b.p)}" fill="#d6d1c7" stroke="#bdb7aa" stroke-width="0.5"/>`;
   for (const r of d.roads) { // sidewalks under the roads, footpaths as the game draws them

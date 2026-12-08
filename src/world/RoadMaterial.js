@@ -29,7 +29,7 @@
 // rPaintCol, rTrack, white, yellow, hw, pw, ch, ac, ad, s, lx, lw, nL, lanes, box, hasI, dI, rA and the line
 // `diffuseColor.rgb = mix(diffuseColor.rgb, rPaintCol, rPaint);`.
 import * as THREE from 'three';
-import { BIKE, BAY } from './standard.js';
+import { BIKE, GROUND } from './standard.js';
 
 const F = (v) => v.toFixed(3); // a figure into GLSL
 
@@ -113,12 +113,9 @@ float rH = 0.0, rRough = 1.0, rMetal = 0.0; // relief (mm), roughness factor, me
   float sL = vRoad3.z, sR = vRoad3.w;  // shoulders: paved, outside the lane frame and its edge lines
   float ac = vRoad.x - 0.5 * (sL - sR), s = vRoad.y, hw = vRoad.z, pw = vRoad.w;
   float lanes = vRoad2.x, ow = vRoad2.y, mode = vRoad2.z;
-  // a car park's stalls (mode 4, MapWorld: ac, s in the aisle's frame) draw as its lot does, then their lines
-  float bayM = step(3.5, mode); vec2 bay = vec2(ac, s), fwB = fwidth(bay);
-  if (bayM > 0.5) { ac = 0.0; s = 0.0; mode = 0.0; }
   float eR = vRoad2.w, eL = vRoad3.x;  // carriageway beyond the lane frame (RoadMerges.js): extra / closing lanes
-  float fl = floor(vRoad3.y + 0.5);    // flags: 1 white left edge, 2 kerbed street, 4 bridge deck
-  float fWhite = mod(fl, 2.0), fKerb = step(2.0, mod(fl, 4.0)), fDeck = step(4.0, fl);
+  float fl = floor(vRoad3.y + 0.5);    // flags: 1 white left edge, 2 kerbed street, 4 bridge deck, 8 x a driveway's apron (dm)
+  float fWhite = mod(fl, 2.0), fKerb = step(2.0, mod(fl, 4.0)), fDeck = step(4.0, mod(fl, 8.0)), apW = floor(fl / 8.0) * 0.1;
   float ch = hw - pw - 0.5 * (sL + sR);
   float iL = sL > 0.05 ? 0.075 : 0.3, iR = sR > 0.05 ? 0.075 : 0.3; // edge line inset: on the lane's edge beside a shoulder
   float aaA = fwidth(ac) * 0.6 + 0.002;
@@ -331,16 +328,46 @@ float rH = 0.0, rRough = 1.0, rMetal = 0.0; // relief (mm), roughness factor, me
     // of lying as one even band (no fine term)
     rRough *= mix(1.0, 0.8 + 0.4 * rN1(s * 0.09 + floor(lx / 2.5) * 7.0, hw + 2.0), box);
 #endif
+    // ---- a driveway's apron across the street's sidewalk (RoadNetwork: the flags' eights): concrete from the kerb line
+    // (the drop kerb's seam) to the back of the walk, a scored joint across its middle
+    if (apW > 0.0 && hasI > 0.5) {
+      float ap = rBand(dI, rA, rA + apW, aaS) * step(ad, hw + 0.05);
+      if (ap > 0.0) {
+        float dj = min(min(abs(dI - rA), abs(dI - rA - 0.5 * apW)), abs(dI - rA - apW));
+        vec3 cc = vec3(0.34, 0.33, 0.31) * (0.88 + 0.24 * rHash(vec2(floor(s), hw))) * clamp(0.75 + 0.25 * mk, 0.7, 1.2);
+        cc *= 1.0 - 0.5 * rThin(dj, 0.006, aaS) - 0.25 * (1.0 - smoothstep(0.0, 0.5, dI - rA)); // seams; tyre grime at the lip
+        diffuseColor.rgb = mix(diffuseColor.rgb, cc, ap);
+        rRough = mix(rRough, 0.9, ap); rTrack *= 1.0 - ap; rPatchK *= 1.0 - ap;
+        rH -= ap * rThin(dj, 0.006, aaS);
+      }
+    }
   }
-  float white = 0.0, yellow = 0.0, green = 0.0;
-  if (bayM > 0.5) { // stall lines, 10 cm, one every ${F(BAY.pitch)} m along the row from the aisle's edge to the stalls' end
-    float dj = (fract(bay.y / ${F(BAY.pitch)} + 0.5) - 0.5) * ${F(BAY.pitch)};
-    white = rThin(dj, 0.05, fwB.y * 0.5) * rBand(abs(bay.x), ${F(BAY.aisle / 2 + 0.15)}, ${F(BAY.aisle / 2 + BAY.stall - 0.1)}, fwB.x * 0.6 + 0.002);
+  // ---- a car park (mode 4, MapWorld ground.lots; Ground.js layoutLot): older greyer asphalt, a tone per lot (ow), oil
+  // under every bay, polished aisles, bay lines; ac across the rows (0..hw: modules of bay, aisle, bay; hw < 0: none),
+  // s along them (0..pw)
+  float lotLine = 0.0;
+  if (mode > 3.5) {
+    float lt = ow;
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.333))) * (1.05 + 0.25 * lt), 0.35 + 0.3 * lt);
+    float M = ${(2 * GROUND.stall.d + GROUND.stall.aisle).toFixed(2)}, D = ${GROUND.stall.d.toFixed(2)}, Wb = ${GROUND.stall.w.toFixed(2)};
+    float m = floor(ac / M), x = ac - m * M, nMod = floor(hw / M + 0.01);
+    float rows = step(0.0, ac) * step(ac, hw + 0.01) * step(-0.05, s) * step(s, pw + 0.05);
+    float rowA = step(x, D), rowB = step(M - D, x) * step(m + 0.5, nMod), inBay = (rowA + rowB) * rows;
+    float hd = rowA > 0.5 ? x : M - x;                                // metres in from the bay's head
+    float bx = (fract(s / Wb) - 0.5) * Wb, bay = floor(s / Wb);
+    float oil = inBay * (1.0 - smoothstep(0.15, 0.75, length(vec2(bx * 1.3, (hd - 2.3) * 0.55)))) * step(0.35, rHash(vec2(bay, m * 2.0 + rowA)));
+    diffuseColor.rgb *= 1.0 - 0.5 * oil * (0.6 + 0.4 * rN1(s * 3.0, ac));
+    float aisle = rows * (1.0 - rowA) * (1.0 - rowB) * (1.0 - smoothstep(0.6, 1.8, abs(x - M * 0.5)));
+    diffuseColor.rgb *= 1.0 - 0.12 * aisle;
+    rRough *= (1.0 - 0.2 * aisle) * (1.0 - 0.3 * oil);
+    float dl = (fract(s / Wb + 0.5) - 0.5) * Wb;
+    lotLine = rThin(dl, ${(GROUND.stall.line / 2).toFixed(3)}, fwidth(dl) * 0.5) * inBay * step(0.12, hd);
   }
-  if (mode > 2.5) {
+  float white = lotLine, yellow = 0.0, green = 0.0;
+  if (mode > 2.5 && mode < 3.5) {
     // gore (RoadNetwork.gores): chevrons, 0.42 m wide at 45 degrees, every 10 m, apex toward oncoming traffic
     white = rBand(fract((s + abs(ac)) / 10.0), 0.0, 0.06, (aaS + aaA) / 10.0);
-  } else if (mode > 0.5) {
+  } else if (mode > 0.5 && mode < 2.5) {
     float cw0 = rA + 1.0, cw1 = rA + 4.0, st0 = cw1 + 1.2, st1 = st0 + 0.45;
     // lane lines end at the stop line (crosswalk zone on motorways: just short of the junction)
     float keep = hasI > 0.5 ? (mode < 1.5 ? smoothstep(st1 + 0.15, st1 + 0.5, dI) : smoothstep(rA + 0.6, rA + 1.2, dI)) : 1.0;
@@ -395,6 +422,8 @@ float rH = 0.0, rRough = 1.0, rMetal = 0.0; // relief (mm), roughness factor, me
       paintWear *= 1.0 - rBand(dI, cw0 - 0.5, st1 + 0.5, aaS) * 0.3;   // crosswalks / stop lines: worn where the tyres run
     }
   }
+  // a cutting's floor (mode -1, Cutting.js): a concrete apron, the freeway concrete's tone, 6 m pours (WORLD_STANDARD 6.1)
+  if (mode < -0.5) diffuseColor.rgb = vec3(0.26, 0.252, 0.236) * (0.92 + 0.16 * rHash(floor(vMapUv * 8.0 / 6.0))) * clamp(0.55 + 0.45 * diffuseColor.g / 0.06, 0.7, 1.3);
   float wear = (0.72 + 0.4 * clamp(diffuseColor.g * 3.0, 0.0, 1.0)) * (1.0 - 0.45 * paintWear);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.15, 0.065), green * min(wear, 1.0) * 0.85); // bike-lane green
 #ifdef ROAD_WEAR
@@ -424,7 +453,7 @@ engineGbRoughness = roughnessFactor;
 }
 #endif`);
   };
-  m.customProgramCacheKey = () => `roadster-road${pbr ? '-pbr' : ''}-7${detail ? 'd' : ''}${freeway === 'concrete' ? 'c' : ''}${'ROAD_WEAR' in m.defines ? 'w' : ''}`;
+  m.customProgramCacheKey = () => `roadster-road${pbr ? '-pbr' : ''}-8${detail ? 'd' : ''}${freeway === 'concrete' ? 'c' : ''}${'ROAD_WEAR' in m.defines ? 'w' : ''}`;
   return m;
 }
 

@@ -1,26 +1,43 @@
 # Changelog
 
 ## Unreleased
-- Car parks have rows of bays and streets have their bike lanes, in Atlanta and New York (standard rules 1.8 and
-  1.9). The bake keeps each car park's mapped aisles on it (`parking[].a`; a lot without any gets rows down its long
-  side) and each street's bike lanes from its `cycleway` tags (`roads[].bk`); MapWorld draws an aisle's lane and a row
-  of stalls either side of it, the lot clipped to each, and the road shader the stall lines (mode 4); `roadStyle`
-  widens a street by its bike lanes (`BIKE` in standard.js: 1.8 m painted, 3.0 m a track behind a hatched buffer,
-  parking at the kerb beyond) and the shader paints their lines, buffer hatching, green and a bicycle. Atlanta: 195
-  of its 224 car parks (54 ha that were plain asphalt) have bays, 158 along their 600 mapped aisles; 126 street pieces
-  have bike lanes, 8.0 of their 9.4 km wide enough to draw. New York: 9 car parks, 180 street pieces (15.0 km), the
-  avenues' and cross streets' protected lanes, 7th Avenue now 21.4 m paved where it was 18.4. The bake also keeps
-  greenery and shrubbery as parks (Atlanta 312 to 368 parks). `tools/bake-map.mjs --update <city.json>` re-bakes a
-  map's parks, car parks, plazas and bike lanes in place from its own centre and box (roads, buildings and edits
-  stay; the roads it widens are fitted again: 9 in Atlanta, 5 in New York); both maps were updated with it.
-  `geom.clipRing` clips a ring to a convex polygon. Road mesh: Atlanta 80.2k to 97.2k triangles, New York 70.9k to
-  71.1k; `map:check` passes for both. New check `tools/checks/ground-vs-osm.mjs` (our bare ground against what the real
-  map has there); `draw-map.mjs` draws car parks with their bays, sidewalks, footpaths and bike lanes.
-- Sidewalks reach the building line where buildings line a street (standard rule 1.10, `WALK`): the bake's fit
+- Streets have their bike lanes and car parks their mapped aisles, in Atlanta and New York (standard rule 1.8, rule
+  7.8). The bake keeps each street's bike lanes from its `cycleway` tags (`roads[].bk`) and each car park's mapped
+  aisles on it (`parking[].a`, which the ground's car parks lay their rows along); `roadStyle` widens a street by its
+  bike lanes (`BIKE` in standard.js: 1.8 m painted, 3.0 m a track behind a hatched buffer, parking at the kerb beyond)
+  and the road shader paints their lines, buffer hatching, green and a bicycle. Atlanta: 158 of its 224 car parks
+  have their 532 mapped aisles; 126 street pieces have bike lanes, 8.0 of their 9.4 km wide enough to draw. New York:
+  3 car parks with aisles, 180 street pieces (15.0 km), the avenues' and cross streets' protected lanes, 7th Avenue
+  now 21.4 m paved where it was 18.4. The bake also keeps greenery and shrubbery as parks (Atlanta 312 to 368 parks).
+  `tools/bake-map.mjs --update <city.json>` re-bakes a map's parks, car parks, plazas, bike lanes and sidewalk widths
+  in place from its own centre and box (roads, buildings and edits stay; the roads it widens are fitted again: 9 in
+  Atlanta, 5 in New York); both maps were updated with it. `geom.clipRing` clips a ring to a convex polygon.
+  `map:check` passes for both. New check `tools/checks/ground-vs-osm.mjs` (our bare ground against what the real map
+  has there); `draw-map.mjs` draws car parks with the game's bays, sidewalks, footpaths and bike lanes.
+- Sidewalks reach the building line where buildings line a street (standard rule 1.9, `FRONTAGE`): the bake's fit
   (`tools/fit-roads.mjs` walkWidths, also run by `--update`) gives such a street a sidewalk (`roads[].sw`, read by
   `roadStyle`) of the gap a quarter of its points fall under, between its class's figure and 6.0 m; the kerb does not
   move. New York: 199 street pieces, the avenues 4.8 to 5.0 m on average (were 3.4), the cross streets 3.9 m (were
   2.7), room for the street kit and the sidewalk furniture. Atlanta: 120 pieces, 10.7 of 94 km.
+- The ground where the driver looks, in Atlanta and New York (docs/WORLD_STANDARD.md section 7; `world/Ground.js`,
+  `MapWorld({ ground: { walk, lawn, lots } })`, `?noground` leaves it out). Sidewalks in concrete flags laid from
+  the kerb (1.5 m; New York's 5 ft) with tooled joints, a tone per pour, now and then a replaced, cracked, settled
+  or asphalt-patched flag, a broom finish close up, a polished walking line, grime along the building line, gum and
+  stains; utility covers in Atlanta's walks (New York's street kit has its own) and a red brick band along the kerb
+  on its main streets; granite kerbs with a rounded arris and a darker foot; the corners and their ramps in the same
+  flags; plazas in pavers. Under each street tree standing in an Atlanta sidewalk a cast-iron grate or a mulched pit
+  in a brick border. Parks and the mown verge a fresh lawn green that varies over tens of metres, mowing stripes in
+  the parks (Atlanta's olive lawns, and dress.js's own tint for them, are gone). Car parks laid out in bays (2.7 x
+  5.5 m on 7.3 m aisles) along their mapped aisles where the map has them, else in rows along the lot's long side
+  (Atlanta 193 of 224 lots, 10,095 bays, 158 lots along their mapped aisles; New York 9 lots, 177 bays): worn white lines, oil under each bay, polished aisles, concrete wheel stops in the rows' outer bays, one
+  accessible bay in 25 with its hatched aisle (a plain symbol, no lettering); `world.lots` lists every layout's bays
+  (`lot`: its car park) for what stands in them. In every city a driveway or alley now cuts the sidewalk square and its ribbon draws a
+  concrete apron across the walk: the physics already drove the car at road height there, while the sidewalk was
+  drawn 17 cm up (Atlanta 11,514 m2 of it, now 1,277; New York 1,333, now 340; `test/ground.mjs`). Drawn in shaders
+  and one canvas atlas made at load: no download. The phone tier keeps the plain sidewalks; lawns and car parks are
+  drawn on both. Chicago and Miami are unchanged but for the driveways. Cost at the desktop bench views (against
+  `?noground`, measured before the car parks took their mapped aisles): Atlanta +49 to +60 draw calls and +46k to +59k triangles (the sidewalks are a mesh of their own, one
+  more draw per tile in each pass; wheel stops and decals), New York +6 to +9 and +1k.
 - The building facade kit is on the street walls near the car in Atlanta and Chicago (the desktop tier;
   `world/BuildingKit.js`, `loadBuildingKit`, `MapWorld({ buildings: { kit } })` with style.massing; `?nobuildingkit`
   leaves it out): a shop front, door, lobby, stoop, garage door or loading dock in each ground-floor bay by what the

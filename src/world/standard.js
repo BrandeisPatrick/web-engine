@@ -32,8 +32,6 @@ export const LINK = { lane: 3.4, solo: 4.3, lanes: [1, 1], shoulder: [0.6, 0.6],
  * the street's shoulders outside its lanes (a parking lane lies beyond, at the kerb): lane, the painted lane's width;
  * track, a lane behind a hatched buffer (buffer of it); min, the narrowest the road draws as a bike lane (a street's
  * shoulder this wide or wider is one; ramps and busways have narrower ones). Not on decks, freeways or shared streets.
- * The car parks' bays (MapWorld): aisle wide between rows of stalls deep, a stall every `pitch` along the row; a lot
- * the map gives no aisle gets rows (tools/bake-map.mjs lotAisles) when it is minArea m2 and minWidth m wide or more.
  */
 export const BIKE = { lane: 1.8, track: 3.0, buffer: 0.9, min: 1.4 };
 /**
@@ -41,8 +39,7 @@ export const BIKE = { lane: 1.8, track: 3.0, buffer: 0.9, min: 1.4 };
  * when a building stands within `reach` m of its paved edge at `lined` of its points or more; the street's sidewalk is
  * then the gap from paved edge to building that `low` of those points fall under, between its class's figure and `max`.
  */
-export const WALK = { max: 6.0, reach: 8, lined: 0.6, low: 0.25 };
-export const BAY = { aisle: 7.0, stall: 5.4, pitch: 2.7, minArea: 250, minWidth: 11 };
+export const FRONTAGE = { max: 6.0, reach: 8, lined: 0.6, low: 0.25 };
 /** Nothing the car can drive on is narrower than this, paved; a two-way service road, alley or driveway than the second. */
 export const MIN_PAVED = 4.5, MIN_PAVED_TWO_WAY = 5.0;
 /** A map width wins over lanes x lane width when it gives at least this per lane and is under MAX_MAP_WIDTH. */
@@ -145,4 +142,38 @@ export const ROADSIDE = {
   delineator: { spacing: 12, radius: 300 },
   deck: 0.25,
   lod: { near: 30, mid: 120, far: { small: 200, run: 250, sign: 350, big: 700 }, shadow: { small: 45, run: 45, sign: 150, big: 250 } },
+};
+
+/**
+ * Section 6 of the standard (exits, entrances and the verge; Verge.js, Exits.js, tools/verge-check.mjs).
+ * cell / margin: the verge class's texel (m) and its reach past the map's box; block: a built-up block is concrete where
+ * buildings cover `density` of the square `radius` m round a point; foot: concrete round a building's foot (m); deckOver /
+ * deckBeside: a deck more than this over the ground has concrete under it and this far beside its edges; island: behind
+ * a gore's nose, sampled every `step` m for at most `length` m while the main road's paving is within `wide` m of the
+ * ramp's edge and the island at least `min` m wide, its kerb `kerbOff` m off the paving, `kerb` wide, `kerbH` tall;
+ * exit: guardrail on the island side for `rail` m behind the nose (`clear`: no other paving that near the rail), on the
+ * outside of ramp curves sharper than `railRadius`, chevron boards every `chevron` m outside curves sharper than
+ * `chevronRadius` (`chevronSet` m beyond the edge), delineators every `post` m along both edges where nothing else guides.
+ */
+export const VERGE = {
+  cell: 4, margin: 80,
+  block: { radius: 20, density: 0.25 }, foot: 3,
+  deckOver: 1.0, deckBeside: 4,
+  island: { step: 3, length: 150, wide: 30, min: 1.5, kerbOff: 0.3, kerb: 0.3, kerbH: 0.15 },
+  exit: { rail: 60, clear: 2.5, railRadius: 250, chevron: 20, chevronRadius: 120, chevronSet: 1.6, post: 24 },
+};
+
+/**
+ * Ground surfaces where the driver looks (section 7; Ground.js, RoadNetwork's sidewalks, MapWorld's car parks).
+ * flag: the concrete flag module along and across a sidewalk (5 ft); kerb: the kerb stone's width on top, its height
+ * over the road's edge (MapWorld's SIDEWALK_LIFT, the height the physics gives a sidewalk) and its rounded arris;
+ * stall: a car park's bay (w x d, US 9 x 18 ft), its aisle (24 ft, two-way, 90 degree bays), the cross aisle kept free
+ * at both ends of a row, the line width, the wheel stop (length, depth, height) and how far in from the bay's head it
+ * lies, the shortest row that gets bays; pit: a tree pit, along the kerb x across it.
+ */
+export const GROUND = {
+  flag: 1.5,
+  kerb: { w: 0.3, h: 0.17, arris: 0.03 },
+  stall: { w: 2.7, d: 5.5, aisle: 7.3, end: 6.0, line: 0.1, stop: [1.8, 0.15, 0.12], stopIn: 0.75, minRow: 4 },
+  pit: [1.5, 1.2],
 };

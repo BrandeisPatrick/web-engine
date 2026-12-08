@@ -57,7 +57,7 @@ node tools/bake-map.mjs --update samples/public/<city>/map/city.json --cache <a 
 
 It reads the map's own centre and box, re-bakes its parks, car parks (with their aisles) and plazas, puts the bike
 lanes on the roads that run along the freshly baked ones, fits the roads that widened between the buildings
-again and takes the streets' sidewalks out to the building line (standard rule 1.10); roads, buildings and map
+again and takes the streets' sidewalks out to the building line (standard rule 1.9); roads, buildings and map
 edits stay. Atlanta and New York were updated this way on 7 December 2026; run
 `map:check` after it, as after a bake.
 

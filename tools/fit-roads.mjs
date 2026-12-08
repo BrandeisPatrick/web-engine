@@ -10,14 +10,14 @@
 //     or reaches in from a side and is no taller than BUILDING.span (an elevated station); one on its shoulders or
 //     parking lanes trims them; a tall building reaching into a street from a side narrows it as above; a freeway-class way (FREEWAY) or a road kept under something (`u`)
 //     is never dropped or cut back at a wall, nor is another road's end where such a piece goes on;
-//   - a street lined with buildings gets its sidewalks out to the building line (`sw`, standard.js WALK; walkWidths).
+//   - a street lined with buildings gets its sidewalks out to the building line (`sw`, standard.js FRONTAGE; walkWidths).
 // Bridges are left alone (what stands under a deck is the bridge rules' business).
 //   node tools/fit-roads.mjs samples/public/atlanta/map/city.json [more city.json ...]
 // roadOverlaps(city) is the measurement both this and test/world-standard.mjs use.
 import fs from 'node:fs';
 import { roadStyle } from '../src/world/RoadNetwork.js';
 import { pointInRing } from '../src/world/geom.js';
-import { BRIDGE, BUILDING, FREEWAY, THROUGH, MIN_PAVED, MIN_PAVED_TWO_WAY, MIN_MAP_LANE, NOT_A_ROAD, WALK } from '../src/world/standard.js';
+import { BRIDGE, BUILDING, FREEWAY, THROUGH, MIN_PAVED, MIN_PAVED_TWO_WAY, MIN_MAP_LANE, NOT_A_ROAD, FRONTAGE } from '../src/world/standard.js';
 import { isMain } from './cli.mjs';
 
 const CELL = 32;
@@ -217,10 +217,10 @@ export function fitRoads(city) {
 }
 
 /**
- * Sidewalks out to the building line (WALK): each ground street with sidewalks gets `sw` where buildings line it (a
- * side is lined when a footprint stands within WALK.reach of the paved edge at WALK.lined of its points, every 4 m, or
- * more); its sidewalk is the gap from the paved edge that WALK.low of the lined sides' points fall under, kept between
- * its class's figure and WALK.max. Other streets lose any `sw`. -> how many have one.
+ * Sidewalks out to the building line (FRONTAGE): each ground street with sidewalks gets `sw` where buildings line it (a
+ * side is lined when a footprint stands within FRONTAGE.reach of the paved edge at FRONTAGE.lined of its points, every 4 m, or
+ * more); its sidewalk is the gap from the paved edge that FRONTAGE.low of the lined sides' points fall under, kept between
+ * its class's figure and FRONTAGE.max. Other streets lose any `sw`. -> how many have one.
  */
 export function walkWidths(city, near = footprintIndex(city.buildings.filter(blocking))) {
   let n = 0;
@@ -233,7 +233,7 @@ export function walkWidths(city, near = footprintIndex(city.buildings.filter(blo
       const g = []; let pts = 0;
       for (let i = 0; i + 1 < r.p.length; i++) {
         const a = r.p[i], b = r.p[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L;
-        const nx = -uz * side, nz = ux * side, fp = L > 4 ? [...near(...segBox(a, b), st.hw + WALK.reach)] : [];
+        const nx = -uz * side, nz = ux * side, fp = L > 4 ? [...near(...segBox(a, b), st.hw + FRONTAGE.reach)] : [];
         for (let s = 2; s < L - 2; s += 4) {
           const x = a[0] + ux * s, z = a[1] + uz * s;
           let t = Infinity; pts++;
@@ -243,14 +243,14 @@ export function walkWidths(city, near = footprintIndex(city.buildings.filter(blo
             const tt = (wx * ez - wz * ex) / den, u = (wx * nz - wz * nx) / den;
             if (tt >= 0 && u >= 0 && u <= 1 && tt < t) t = tt;
           }
-          if (t <= st.hw + WALK.reach) g.push(Math.max(0, t - st.hw));
+          if (t <= st.hw + FRONTAGE.reach) g.push(Math.max(0, t - st.hw));
         }
       }
-      if (pts && g.length >= WALK.lined * pts) gaps.push(...g);
+      if (pts && g.length >= FRONTAGE.lined * pts) gaps.push(...g);
     }
     if (!gaps.length) continue;
     gaps.sort((p, q) => p - q);
-    const w = Math.min(WALK.max, Math.floor(gaps[Math.floor(gaps.length * WALK.low)] * 10) / 10);
+    const w = Math.min(FRONTAGE.max, Math.floor(gaps[Math.floor(gaps.length * FRONTAGE.low)] * 10) / 10);
     if (w > st.sidewalk) { r.sw = w; n++; }
   }
   return n;
