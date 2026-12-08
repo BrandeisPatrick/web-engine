@@ -147,7 +147,7 @@ export function startCity(city) {
   const desk = Q.tier === 'desktop';
   const cars = typeof city.cars === 'function' ? city.cars({ desk, Q, S, params }) : city.cars, assist = !city.input || city.input.assist !== false;
   const shell = new GameShell({
-    ...city.shell, quality: Q, storageKey: city.name,
+    landscape: true, ...city.shell, quality: Q, storageKey: city.name,
     defaults: { ...(assist ? { assist: true } : {}), ...(cars.length > 1 ? { car: city.car || cars[0].id } : {}) },
   });
   const back = Object.assign(document.createElement('a'), { href: import.meta.env.BASE_URL, textContent: 'Change city' }); // the picker

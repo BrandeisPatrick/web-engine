@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- On a phone held upright the four city games ask to be turned sideways: `GameShell({ landscape: true })` puts a
+  "turn your phone sideways" notice over everything (the loading screen too), pauses play under it and resumes once
+  the phone is turned; a game the player paused stays paused. `test/browser/shell.mjs` checks it (part 6).
 - The four city games have one camera, the chase view: the camera switch is gone (the CAM touch button, the C key,
   the gamepad's Y and the help line), because the owner found it caused trouble. RST moves into CAM's corner. The
   engine's `VehicleInput` keeps its `toggleCamera` action for other games.
