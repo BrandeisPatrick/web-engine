@@ -1,0 +1,67 @@
+// The ground where the driver looks (docs/WORLD_STANDARD.md section 7), without a browser: a car park's layout on a
+// plain lot (bay and aisle sizes, rows along the long side, every car facing its bay's head), then Atlanta and New York
+// built as their demos build them: lots laid out with accessible bays and their hatched aisles, the walk mesh's
+// attribute, the decals lifted with a polygon offset (rule 1.7), tree pits only in sidewalks, and the sidewalk drawn
+// where the physics puts it: almost none of it stands at kerb height over a driveway the car drives at road height
+// (before this check: Atlanta 11,514 m2, New York 1,333 m2).
+// Run: node --import ./test/helpers/dom-shim.mjs test/ground.mjs
+import fs from 'node:fs';
+import * as THREE from 'three';
+import { MapWorld, layoutLot, RBIT } from '../src/world/index.js';
+import { GROUND } from '../src/world/standard.js';
+
+let failures = 0;
+const check = (name, ok, got = '') => { if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${got !== '' ? `  (${got})` : ''}`); };
+const st = GROUND.stall, near = (a, b, e = 1e-3) => Math.abs(a - b) < e;
+
+// ---- a 80 x 45 m lot turned 30 degrees
+const c = Math.cos(0.52), s = Math.sin(0.52), rot = ([x, z]) => [x * c - z * s, x * s + z * c];
+const ring = [[0, 0], [80, 0], [80, 45], [0, 45]].map(rot);
+const L = layoutLot(ring, [], () => true);
+check('a lot is laid out along its long side', L && near(Math.abs(L.u[0] * c + L.u[1] * s), 1), L && L.u.map((v) => v.toFixed(3)).join(','));
+const M = 2 * st.d + st.aisle, rows = Math.floor(45 / M) * 2 + (45 % M >= st.d + st.aisle ? 1 : 0), n = Math.floor((80 - 2 * st.end) / st.w);
+check('rows of bays on two-way aisles, cross aisles at the ends', L.stalls.length === rows * n, `${L.stalls.length} bays, ${rows} rows of ${n}`);
+check('every bay lies in the lot', L.stalls.every((q) => q.ok));
+const r0 = L.stalls.filter((q) => q.row === 0);
+check('bays 2.7 m apart along a row', r0.every((q, i) => !i || near(Math.hypot(q.x - r0[i - 1].x, q.z - r0[i - 1].z), st.w)));
+const head = (q) => [q.x - Math.sin(q.yaw) * st.d / 2, q.z - Math.cos(q.yaw) * st.d / 2];
+const r1 = L.stalls.filter((q) => q.row === 1), h0 = head(r0[0]), h1 = head(r1[0]);
+check('a module: two rows head to tail across one aisle', near(Math.hypot(h1[0] - h0[0], h1[1] - h0[1]), M, 0.01), Math.hypot(h1[0] - h0[0], h1[1] - h0[1]).toFixed(2));
+check('a parked car faces its bay head', near(Math.hypot(...[0, 1].map((i) => head(r0[0])[i] - [r0[0].x, r0[0].z][i])), st.d / 2));
+check('no rows in a lot too narrow for a row and its aisle', layoutLot([[0, 0], [25, 0], [25, 12], [0, 12]], [], () => true) === null);
+check('no rows in a lot too short for four bays', layoutLot([[0, 0], [22, 0], [22, 20], [0, 20]], [], () => true) === null);
+
+// ---- the two cities as their demos build them
+for (const [city, walk] of [['atlanta', 'atlanta'], ['nyc', 'nyc']]) {
+  const map = JSON.parse(fs.readFileSync(new URL(`../samples/public/${city}/map/city.json`, import.meta.url), 'utf8'));
+  const world = new MapWorld({ scene: new THREE.Scene(), renderer: null, data: { map, farlandUrl: false }, terrain: false, traffic: false, streaming: false, physics: false, filler: false, spawn: city === 'nyc' ? { road: /^7th Avenue$/ } : undefined, ground: { walk, lawn: true, lots: true } });
+  const log = console.log; console.log = console.info = console.warn = () => {};
+  await world.load(() => {});
+  console.log = log;
+  const ok = world.lots.flatMap((l) => l.stalls.filter((q) => q.ok)), acc = ok.filter((q) => q.accessible);
+  console.log(`-- ${city}: ${world.lots.length} of ${map.parking.length} car parks laid out, ${ok.length} bays, ${acc.length} accessible`);
+  check(`${city}: car parks laid out in bays`, world.lots.length > 0 && ok.length > 0);
+  check(`${city}: one accessible bay in 25 or more (at least one) in each lot of 10 bays`, world.lots.every((l) => { const k = l.stalls.filter((q) => q.ok); return k.length < 10 || k.filter((q) => q.accessible).length >= Math.max(1, Math.round(k.length / 25)); }));
+  check(`${city}: each accessible bay has its hatched aisle beside it`, acc.every((q) => world.lots.some((l) => l.stalls.some((o) => o.aisle && o.row === q.row && o.k === q.k + 1 && Math.hypot(o.x - q.x, o.z - q.z) < st.w + 0.01))));
+  const meshes = []; world.group.traverse((o) => { if (o.isMesh) meshes.push(o); });
+  const walks = meshes.filter((o) => o.name === 'sidewalks'), decals = meshes.filter((o) => o.name === 'ground-decals');
+  check(`${city}: the sidewalks carry the walk attribute`, walks.length > 0 && walks.every((o) => o.geometry.attributes.aWalk));
+  check(`${city}: decals lifted with a polygon offset (rule 1.7)`, decals.length > 0 && decals.every((o) => o.material.polygonOffset && o.material.polygonOffsetFactor < 0));
+  // up-facing walk surface: how much stands at kerb height over a driveway the physics drives at road height
+  let top = 0, drive = 0;
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), d = new THREE.Vector3(), nn = new THREE.Vector3();
+  for (const o of walks) {
+    const P = o.geometry.attributes.position, I = o.geometry.index; o.updateMatrixWorld(true);
+    for (let t = 0; t < I.count; t += 3) {
+      a.fromBufferAttribute(P, I.getX(t)).applyMatrix4(o.matrixWorld); b.fromBufferAttribute(P, I.getX(t + 1)).applyMatrix4(o.matrixWorld); d.fromBufferAttribute(P, I.getX(t + 2)).applyMatrix4(o.matrixWorld);
+      nn.subVectors(b, a).cross(d.clone().sub(a)); const ar = nn.length() / 2;
+      if (ar < 1e-4 || nn.y / (2 * ar) < 0.95) continue;
+      top += ar;
+      const x = (a.x + b.x + d.x) / 3, z = (a.z + b.z + d.z) / 3, y = (a.y + b.y + d.y) / 3;
+      if (y > 0.14 && (world.raster.get(x, z) & (RBIT.ROAD | RBIT.SERVICE)) === RBIT.SERVICE && world.getGroundHeight(x, z) < 0.1) drive += ar;
+    }
+  }
+  check(`${city}: sidewalk at kerb height over driveways at most 0.4 % of the walk`, drive <= 0.004 * top, `${Math.round(drive)} of ${Math.round(top)} m2`);
+}
+console.log(failures ? `\n${failures} FAILED` : '\nall passed');
+process.exit(failures ? 1 : 0);

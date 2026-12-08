@@ -21,7 +21,9 @@ it does not fail on them. Of section 3, rules 1
 and 5 are what the map bake does. Not built: a merge lane is as wide as its whole ramp, not one lane; a street's
 bridge has no sidewalks (rule 2.5); a wall that overlaps a road by under 1.5 m is not pulled back (rule 3.3). Section 5 is built (`src/world/Roadside.js`, checked by `test/roadside.mjs` on Atlanta,
 Chicago and Miami). Section 6 (exits, entrances and the verge) is built for all four cities (`test/verge.mjs`; New
-York without the freeway kit's guidance).
+York without the freeway kit's guidance). Section 7 (the ground where the driver looks) is built for Atlanta and New
+York (`test/ground.mjs`); Chicago and Miami have its driveway rule (7.4) and keep their plain sidewalks, lawns and car
+parks until their own pass.
 
 Figures are metres. They are United States practice (AASHTO "Green Book", the Interstate standards, NACTO's
 urban street guide) rounded to a decimetre. Where the game departs from the real figure it says so.
@@ -390,7 +392,7 @@ concrete sidewalks (the walk material is desktop only); lawns and car parks are 
    drive while the physics drove the car at road height there; now what is drawn is what the car drives on.
 5. **Tree pits.** Under every street tree standing in a sidewalk, a 1.5 x 1.2 m pit along the kerb: a cast-iron
    grate or open mulch in a brick border, half each (New York's street kit places its own).
-6. **Plazas.** Square pavers 0.75 m, two tones.
+6. **Plazas.** Square pavers 0.75 m, each a little lighter or darker than the next.
 7. **Lawns.** Parks and the mown verge (section 6) a fresh lawn green that varies over tens of metres, the grass
    photo's detail kept; mowing stripes in the parks.
 8. **Car parks.** Each lot is laid out in its minimum-area rectangle: rows along its long side, modules of two rows

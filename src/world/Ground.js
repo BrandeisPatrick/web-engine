@@ -25,7 +25,7 @@ import { pointInPoly } from './geom.js';
 export const WALK_STYLES = {
   default: { flag: GROUND.flag, band: 0, kerb: 'concrete', covers: true, pits: true, tone: [0.4, 0.39, 0.37], brick: [0.3, 0.12, 0.07] },
   // Atlanta: Stone Mountain granite kerbs, a brick band along Peachtree's kind of main street
-  atlanta: { flag: GROUND.flag, band: 1.0, kerb: 'granite', covers: true, tone: [0.36, 0.35, 0.33], brick: [0.2, 0.085, 0.055] },
+  atlanta: { flag: GROUND.flag, band: 1.0, kerb: 'granite', covers: true, tone: [0.36, 0.35, 0.33], brick: [0.17, 0.08, 0.055] },
   // New York: 5 ft flags, granite kerbs (the street kit lays its own stones and covers over the straight runs)
   nyc: { flag: 1.524, band: 0, kerb: 'granite', covers: false, pits: false, tone: [0.36, 0.355, 0.345], brick: [0.3, 0.12, 0.07] },
 };
@@ -78,11 +78,11 @@ vec3 gC; float gH = 0.0, gR = 0.86; vec2 gTilt = vec2(0.0);
     gC *= 1.0 - 0.35 * (1.0 - smoothstep(-0.4, 0.0, w.y));            // the back face's foot in the ground
     gR = mix(0.9, 0.7, uKerbG) * (1.0 - 0.2 * scuff);
     gH = -0.8 * gThin(j, 0.004, aa);
-  } else if (kind > 1.5 && kind < 2.5) { // ---- plaza: 0.75 m square pavers in world space, two tones
+  } else if (kind > 1.5 && kind < 2.5) { // ---- plaza: 0.75 m square pavers in world space, each its own tone
     vec2 q = P / 0.75, f = fract(q), id = floor(q);
     float e = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)) * 0.75;
     float hp = gHash(id);
-    gC = tone * mix(1.08, 0.88, step(0.5, fract((id.x + id.y) * 0.5))) * (0.9 + 0.2 * hp) * mix(1.0, agg, 0.4);
+    gC = tone * (0.9 + 0.14 * hp) * (0.94 + 0.12 * gNoise(P * 0.15)) * mix(1.0, agg, 0.4);
     float jt = gThin(e, 0.004, aa);
     gC *= 1.0 - 0.5 * jt;
     gH = -jt; gR = 0.8;
@@ -380,8 +380,9 @@ export class GroundDecals {
 
 /**
  * The car parks' details: wheel stops (concrete, now and then painted yellow) into `solid` (a SolidBuf: box()), in the
- * bays that count whose head is on the rows' outer edge (back-to-back bays have none); in a lot with at least 10 such bays, one accessible bay in 25 (at least one) at the start of
- * its first row, the hatched aisle in the bay beside it, as decals. height(x, z): the lot surface's height.
+ * bays that count whose head is on the rows' outer edge (back-to-back bays have none); in a lot of at least 10 bays
+ * that count, one accessible bay in 25 (at least one) among the first rows' first bays, the hatched aisle in the bay
+ * beside it, as decals. height(x, z): the lot surface's height.
  * @param {object[]} lots  layoutLot results (their stalls get `accessible` / `aisle`)
  * @param {{ box: Function }} solid
  * @param {GroundDecals} decals
@@ -397,7 +398,7 @@ export function lotDetail(lots, solid, decals, height) {
       const x = q.x + fx * d, z = q.z + fz * d, yellow = (q.k * 7 + q.row * 3) % 11 === 0;
       if (q.edge) solid.box(x, height(x, z) - 0.02, z, sl, sh + 0.02, sd, -q.yaw, yellow ? [0.78, 0.6, 0.16] : [0.74, 0.73, 0.69]);
       const next = L.stalls.find((o) => o.row === q.row && o.k === q.k + 1 && o.ok);
-      if (acc > 0 && next && q.row === 0 && !q.aisle) {
+      if (acc > 0 && next && !q.aisle) { // the first rows' first bays
         q.accessible = true; next.aisle = true; acc--;
         decals.quad(q.x - fx * 0.3, q.z - fz * 0.3, L.u[0], L.u[1], 0.75, 0.75, height, DECAL.access);
         decals.quad(next.x, next.z, L.u[0], L.u[1], st.w / 2 - 0.08, st.d / 2 - 0.1, height, DECAL.hatch);
