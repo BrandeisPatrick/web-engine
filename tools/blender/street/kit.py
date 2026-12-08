@@ -10,8 +10,12 @@ vertex colours (COLOR_0, linear), the material's default colour unless a builder
 engine's procedural furniture is coloured today. `Street Paint` and `Street Plastic` faces are the ones the engine may
 recolour per instance (hydrant bonnets, bins, news boxes, chair frames).
 
-Levels. Builders take a Parts whose `lod` is 'mid' or 'far' (P.far) and return their extras. 'near' is a slot: it
-calls the builder at 'mid' until the detail pass writes near branches.
+Levels. Builders take a Parts whose `lod` is 'near' (P.near), 'mid' or 'far' (P.far). seg() gives round members more
+sides at near; cbox() chamfers a box's edges (near and mid), so it catches the light along them.
+
+UVs. Only two kinds of surface use them: SignFace (0..1 over the face, the engine paints it) and Street Wire (one
+unit is one 70.7 mm diamond of chain link, for a repeating alpha picture). Every other face gets uv (0, 0): the kit has
+no texture sheet (README "Materials"), and a constant UV splits no vertex.
 """
 import math
 import os
@@ -24,7 +28,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 for p in (os.path.join(HERE, '..', 'roadside'), os.path.join(HERE, '..')):
     if p not in sys.path:
         sys.path.insert(0, p)
-from geo import Parts, Region, REGIONS, S, regular, rounded  # noqa: E402,F401
+from geo import Parts, Region, REGIONS, S, inset, regular, rounded  # noqa: E402,F401
 
 # name: (default colour (linear), roughness, metallic, extras)
 MATERIALS = {
@@ -66,8 +70,82 @@ def piece(name, family, budget, near, replaces='new', place='sidewalk top', kind
 
 
 def seg(P, k):
-    """Sides of a round member: k at mid, about half at far (at least 3)."""
-    return max(3, k // 2) if P.far else k
+    """Sides of a round member: k at mid, about 1.6 k at near (even), about half at far (at least 3)."""
+    if P.far:
+        return max(3, k // 2)
+    return int(k * 1.6 + 1) // 2 * 2 if P.near else k
+
+
+def crect(x0, z0, x1, z1, r):
+    """A rectangle in a plane with its four corners cut at 45 degrees by r (eight points, counter-clockwise)."""
+    return [(x0 + r, z0), (x1 - r, z0), (x1, z0 + r), (x1, z1 - r), (x1 - r, z1), (x0 + r, z1), (x0, z1 - r), (x0, z0 + r)]
+
+
+def cbox(P, lo, hi, mat, r=0.01, bottom=False, top=True):
+    """A box with every edge chamfered by r (smooth-shaded: the chamfers catch the light as a rounded edge would);
+    its bottom face only when asked. At far a plain box."""
+    (x0, y0, z0), (x1, y1, z1) = lo, hi
+    r = min(r, (x1 - x0) / 3, (y1 - y0) / 3, (z1 - z0) / 3)
+    if P.far or r < 0.0015:
+        return P.box(lo, hi, mat, caps=(bottom, top))
+    full = crect(x0, z0, x1, z1, r)
+    inner = inset(full, r)
+    rings = [[(x, y0, z) for x, z in inner]] if bottom else []
+    rings += [[(x, y0 + (r if bottom else 0.0), z) for x, z in full], [(x, y1 - (r if top else 0.0), z) for x, z in full]]
+    if top:
+        rings.append([(x, y1, z) for x, z in inner])
+    return P.loft(rings, mat, caps=(bottom, top), smooth=60)
+
+
+def cprism_x(P, prof, x0, x1, mat, r=0.008, caps=(True, True)):
+    """A (z, y) profile extruded along x from x0 to x1 with its two end edges chamfered by r (at far: plain)."""
+    if P.far or r <= 0:
+        return prism_x(P, prof, x0, x1, mat, caps)
+    small = [(z, y) for z, y in inset(prof, r)]
+    rings = [[(x0, y, z) for z, y in small], [(x0 + r, y, z) for z, y in prof], [(x1 - r, y, z) for z, y in prof],
+             [(x1, y, z) for z, y in small]]
+    return P.loft(rings, mat, caps, smooth=60)
+
+
+def spline(pts, k=4):
+    """A Catmull-Rom curve through the points, k samples per span (the ends kept)."""
+    pts = [Vector(p) for p in pts]
+    ext = [pts[0] * 2 - pts[1]] + pts + [pts[-1] * 2 - pts[-2]]
+    out = []
+    for i in range(1, len(ext) - 2):
+        p0, p1, p2, p3 = ext[i - 1:i + 3]
+        for j in range(k):
+            t = j / k
+            out.append(0.5 * (2 * p1 + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t +
+                              (3 * p1 - p0 - 3 * p2 + p3) * t ** 3))
+    out.append(pts[-1])
+    return [tuple(p) for p in out]
+
+
+def ribbed(P, profile, mat, ribs, depth, k=2, c=(0.0, 0.0), caps=(False, False), phase=0.0):
+    """A turned shape whose radius dips `depth` (a fraction) between `ribs` ridges: fluted shafts, prismatic globes.
+    profile: (radius, height) from the bottom up; k points per rib."""
+    n = ribs * k
+    rings = []
+    for r, y in profile:
+        ring = []
+        for i in range(n):
+            a = phase + 2 * math.pi * i / n
+            rr = r * (1 - depth * (0.5 - 0.5 * math.cos(ribs * (a - phase))))
+            ring.append((c[0] + rr * math.cos(a), y, c[1] + rr * math.sin(a)))
+        rings.append(ring)
+    return P.loft(rings, mat, caps, smooth=70)
+
+
+def bolt(P, p, d, r, mat, h=None, n=6):
+    """A hex head (or nut) standing on p along d."""
+    return P.bolt(p, d, r, h or r * 0.7, mat, n=n)
+
+
+def screw(P, p, d, r, mat):
+    """A domed screw or rivet head standing on p along d (5 sides, two rings)."""
+    p, d = Vector(p), Vector(d).normalized()
+    return P.tube(p, p + d * r * 0.45, r, mat, n=5, r1=r * 0.55, caps=(False, True))
 
 
 def tint(P, start, rgb):

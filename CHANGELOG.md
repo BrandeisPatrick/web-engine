@@ -6,8 +6,15 @@
   block has besides (cabinets, standpipe, pay station, newsstand, bike-share dock, tree grates, dumpster, bins, fences,
   walls, hedges, a parking-lot set, and New York, Chicago, Miami and Atlanta pieces), at a middle and a far level,
   with a dimension table and source for every figure and the contract (frames, origins, levels, materials, budgets)
-  in `tools/blender/street/README.md`. Not placed by the engine yet: a detail pass adds the near level and a texture
-  sheet first.
+  in `tools/blender/street/README.md`. Not placed by the engine yet.
+- The street kit's detail pass: a near level for the first 30 m (`samples/public/street/kit-near.glb`, nodes
+  `<piece>`), so far for the lamps and signals (cobra heads with a bolted arm plate, LED optics, fins and a photocell;
+  fluted cast-iron and bronze posts with doors, scrolls, prismatic globes and crowned lanterns; mast and pedestal poles
+  on base plates with anchor nuts and gussets; signal heads with sectioned doors, hinges, domed lenses in gaskets,
+  lipped visors and a louvred, bordered backplate; the pedestrian head's egg-crate visor; the push button station),
+  and wear baked into the near and mid vertex colours (occlusion, cavity dirt, edge wear, ground dirt). No texture
+  sheet: the engine's `weathering` patch gives the surface breakup without UVs (README "Materials"). The push
+  button's sign now faces the pedestrian; the pedestrian head and push button have a far level.
 - No two road surfaces lie on each other any more, in any of the four cities: as the roads are built, every spot
   covered by two surfaces at the same height keeps only the one that owns it and the other is cut away there
   (standard 1.7, `RoadNetwork.trimUnder`: a marked road over a gore, over an unmarked road, over a car park or a

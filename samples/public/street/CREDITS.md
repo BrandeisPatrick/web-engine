@@ -1,7 +1,8 @@
 # Street kit: credits
 
 Every file in this folder is made in this repository (https://github.com/BrandeisPatrick/web-engine) and is under its
-MIT licence. `kit.glb` holds the street kit's middle and far levels (nodes `<piece>_mid`, `<piece>_far`): street lamps,
+MIT licence. `kit-near.glb` holds the street kit's near level (nodes `<piece>`), `kit.glb` its middle and far levels
+(nodes `<piece>_mid`, `<piece>_far`): street lamps,
 traffic signals, sign posts, plates and brackets, transit and kerb poles, utility poles, kerbside furniture, frontage
 pieces, utility cabinets, service pieces, fences, walls and hedges, parking pieces and a few New York, Chicago, Miami
 and Atlanta pieces. They are built from code by `tools/blender/street/street_kit.py` (the contract is
