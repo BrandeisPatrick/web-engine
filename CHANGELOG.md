@@ -41,6 +41,19 @@
   (New York's deck barriers at 20 m/s and 5 degrees: 9 % of its speed kept after 1.5 s). Each piece now carries the
   wall's normal (`Cutting.lineBoxes`, `ColliderGrid.add`) and `obbVsAabb` pushes along it, except on a hit on the
   wall's end: 92 % kept; `test/deck-barriers.mjs` checks the median glance in each city keeps 75 %.
+- A glance off a barrier no longer spins the car. A wall hit's yaw kick took no account of the angle, so a 5 degree
+  glance at 20 m/s spun the car at 1.0 to 1.3 rad/s (up to 2), and on New York's 4.5 m bus ramp deck it crossed
+  into the far barrier. The step's kick now turns the car no faster than to the wall's line in 0.25 s
+  (`VehicleController` `GLANCE_T`): 0.35 rad/s, the car ends about 1 degree off the barrier's line; 10 degree hits
+  0.75 rad/s, 45 degree hits unchanged. `test/deck-barriers.mjs` holds the median glance to 0.5 rad/s.
+- The road that goes on from a deck holds a car all the way (standard 2.5). The ground under a ground road's paving
+  over the map's water is that paving (`MapWorld.getGroundHeight`): Miami's Terminal Island street left its deck over
+  1 m of water, 0.65 m down. A ramp-foot zone with any part of its width over a cutting is deck (`RoadNetwork`: it
+  checked only the centre line): two Atlanta streets met their decks with a 2 m strip 6.2 m over the cutting.
+  `test/deck-barriers.mjs` now counts such a spot as a `hole`, not an opening.
+- Every scripted drive route ends at least 16 m inside the map's edge: Atlanta's `pair-nb-spring-edge` and two
+  more ended past the edge wall (6 m in), so the car met it as the route finished; nine ends moved, and
+  `tools/checks/drive.mjs` fails a route that ends within 16 m of the edge.
 - Where the bridge rules meet the exits: a main road's deck whose foot is the node a ground ramp leaves (or joins)
   stays on the ground to the ramp's gore nose before it climbs (standard 2.4, `RoadNetwork.footZone`), and a gore on
   a deck's ground part is a ground gore (in the ground hash, no deck underside, no barrier across its end). Chicago's
@@ -106,6 +119,24 @@
   139 lights in a bay and 106 in an aisle, 37 of 50 dumpsters; now 16 dumpsters in Atlanta and 1 in New York, all
   against a wall outside the bays); `reach` (2 on the desktop tier) carries each kit piece as far again as its type's
   distance, still never thinner than 1.5 px.
+- Buildings read older and less alike from the car. Atlanta's walls have their age (`enableFacadeDetail` `grime`: soot
+  and splash at the foot, the ground floor a shade darker, rain streaks under the cornices, dirt washed down from the
+  sills, more on some buildings than others) and each building its own shade (`variety`); night New York has the shade
+  too, about two thirds of its shops lit at 1 a.m. (was half) and its roller shutters bare steel or painted. The relief
+  near the car (piers, fins, egg-crate frames) no longer shows its wall texture smeared into stripes on its side faces.
+  Two shop bays that meet share one pier (was two side by side); industrial ground floors get loft doors
+  (`win-industrial-door`) between their garage doors.
+- Fixed: the building facade kit drew on only one district tile's part of a detail cell that two or more tiles share
+  (their plans had one key and replaced each other), so the walls there kept open window holes with nothing in them
+  (Atlanta's "red stripes": the building behind seen through a grey brick front) and night New York kept the engine's
+  plain cornices. Each streamed detail tile now keeps its own plan and stoop colliders. Night New York's near walls take
+  the relief material, so the engine's cornices, runs and copings hide where the kit draws theirs (they were drawn
+  twice). From 50 m the kit draws a piece's far level where it has one (`KIT_FAR_FROM`: a cornice module 6
+  triangles, was mid's 74) and window units and shop bays give way to the engine's (they have no far level), so the
+  extra pieces stay within 3.5 M triangles with night New York's kit out to 300 m again.
+- Atlanta's wall grime is twice as strong from 30 to 75 m off, where streaks and drips are a pixel or two; up close it
+  is as before. Night New York's landmark towers have an office floor of their own glass over the street fronts (was
+  a blank lit panel 7 m high) and the shops at their feet are all open.
 - The building facade kit is on the street walls near the car in Atlanta and Chicago (the desktop tier;
   `world/BuildingKit.js`, `loadBuildingKit`, `MapWorld({ buildings: { kit } })` with style.massing; `?nobuildingkit`
   leaves it out): a shop front, door, lobby, stoop, garage door or loading dock in each ground-floor bay by what the

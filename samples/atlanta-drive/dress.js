@@ -124,8 +124,9 @@ export function dressAtlanta({ world, S }) {
   const ok = G.customProgramCacheKey;
   G.customProgramCacheKey = () => `${ok.call(G)}-atl-green`;
   G.needsUpdate = true;
-  // facades: panes that differ, shades, dim rooms behind the glass (no lit rooms by day)
-  if (world.mat.facadeSet) enableFacadeDetail(world.mat.facadeSet, { dimRooms: 0.3, shades: 0.45 });
+  // facades: panes that differ, shades, dim rooms behind the glass (no lit rooms by day); walls with their age (grime
+  // at the foot, under the cornices and the sills) and each building its own shade
+  if (world.mat.facadeSet) enableFacadeDetail(world.mat.facadeSet, { dimRooms: 0.3, shades: 0.45, grime: 1, variety: 1 });
   const v = world.stats || {};
   return { info: () => `${v.trees ?? '?'} trees` };
 }

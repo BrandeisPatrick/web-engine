@@ -70,13 +70,17 @@ chicago: every judged gate passed (standard pass, bridges seen, overlaps pass, m
 The check of [standard 2.5](WORLD_STANDARD.md#2-bridges), in two parts per city, built as its game builds
 it. The census walks every edge of every deck (both sides every 0.5 m, across both ends) and looks 0.75 m past the
 paved edge: where the ground or water there is more than 0.5 m down, a barrier collider must stand 1.1 m over the deck,
-unless another road's paving lies there at the deck's height (a junction, a fork, a ramp's mouth). Each metre is
-counted as held, an opening (`road`), level, or open with the reason (`no collider`, `low collider`, `thin collider`,
-`beside a higher deck`); any open metre fails. The drives send the fleet's saloon on `VehicleController`, in the
+unless another road's paving lies there at the deck's height (a junction, a fork, a ramp's mouth) and the ground
+under it holds a car. Each metre is counted as held, an opening (`road`), level, or open with the reason (`no
+collider`, `low collider`, `thin collider`, `beside a higher deck`, `hole`: a road goes on there but its surface is
+missing, as Miami's Terminal Island street over 1 m of the map's water and two Atlanta streets whose foot zone's side
+lay over the cutting were); any open metre fails. The drives send the fleet's saloon on `VehicleController`, in the
 world's own `PhysicsWorld`, into a sample of those edges (twelve places spread over the city's decks, and the places
 where a scripted drive once left a deck) at 20 and 40 m/s and 10, 25 and 45 degrees: its centre must stay inside the
 paved edge and its wheels on the deck. At each place a glance (20 m/s, 5 degrees) must slide along the barrier: the
-median keeps 75 % of its speed (a slanted barrier's staircase of boxes once stopped a car dead). `world-bridges.mjs` checks the other side of the rule: no barrier's collider
+median keeps 75 % of its speed (a slanted barrier's staircase of boxes once stopped a car dead) and spins at most
+0.5 rad/s (the hit's yaw kick once spun a glancing car at 1.0 to 1.3 rad/s, across a 4.5 m deck into the far
+barrier). `world-bridges.mjs` checks the other side of the rule: no barrier's collider
 across a road's driving line. Sample, Chicago, before the barriers had colliders and after:
 
 ```text
@@ -84,7 +88,7 @@ FAIL  chicago: deck edges with a drop beside and no barrier collider  8090 m  (r
 FAIL  chicago: 26 drives into deck barriers (20 and 40 m/s, 10 to 45 deg) stay on the deck: 0 of 26, 4 hit the barrier, ...
 PASS  chicago: deck edges with a drop beside and no barrier collider     0 m  (road 2299 m, held 8166 m, level 788 m)
 PASS  chicago: 26 drives into deck barriers (20 and 40 m/s, 10 to 45 deg) stay on the deck: 26 of 26, 26 hit the barrier, ...
-PASS  chicago: 13 glances off deck barriers (20 m/s, 5 deg) keep 94 % of their speed (median; at least 75 %)
+PASS  chicago: 13 glances off deck barriers (20 m/s, 5 deg) keep 93 % of their speed, spin at most 0.35 rad/s and end 1.3 deg off the barrier's line (medians; ...)
 ```
 
 **When it reports an open edge.** Each line names the road, the side and the place in the bake frame. Draw it
@@ -198,7 +202,9 @@ sheet's spec: `{"out": "sheet.png", "title": "...", "size": 480, "panels": [{"la
 The player's car follows each route by pure pursuit (up to 22 m/s, slower for the turn still to make within 40 m,
 counted from where the car points) and per route reports hits (a frame losing more than 4 m/s), falls (more than
 1 m below the road surface), the largest distance from the route, whether it finished, the steepest grade and the
-top speed; exit 1 when any route hits, falls or does not finish.
+top speed; exit 1 when any route hits, falls or does not finish, or ends within 16 m of the map's edge (`ends N m
+from the map's edge`: the cities' edge wall stands 6 m in and a route is done 10 m short of its end, so a car at
+22 m/s met the wall as it finished; every route now ends 16 m in or more).
 Atlanta's 40 routes (`tools/checks/data/atlanta-routes.json`) are the Connector both ways in two pieces each, every
 ramp the designed map keeps (`ramp-nb-on-spring`, ...), on-and-off pairs, and the streets over the cutting.
 Chicago's 19 (`chicago-routes.json`) are Lake Shore Drive both ways with its Randolph and Illinois exits, the river

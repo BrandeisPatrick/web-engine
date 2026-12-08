@@ -556,7 +556,8 @@ export class MapWorld {
     const water = createWaterMaterial({ normalMap: T.water, noiseMap: null, refraction });
     const pond = createWaterMaterial({ normalMap: T.water, noiseMap: null, pond: true, refraction });
     const G = (T.pbr && T.pbr.ground) || {};
-    const fac = createFacadeMaterials(T.facade, T.pbr, { massing: !!((this.opts.buildings || {}).style || {}).massing });
+    const bst = (this.opts.buildings || {}).style || {};
+    const fac = createFacadeMaterials(T.facade, T.pbr, { massing: !!bst.massing, relief: bst.kit === 'upper' }); // relief: what the kit replaces hides where it draws
     const R = this.opts.roads || {};
     this.mat = {
       ground, water, pond,
@@ -1048,13 +1049,13 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
         if (!L) { disposeStreamed(e.near); return; }
         this._localizeBuildings(e.near);
         L.lod.addLevel(e.near, 0); c.near = e.near; c.lod = L;
-        this._kitPlan(c.cellKey, e.kit, L.lod);
+        this._kitPlan(c, e.kit, L.lod); // keyed by the detail tile: a cell shared by two district tiles has a plan from each
       },
       discard: () => { if (e) disposeStreamed(e.near); },
     };
   }
 
-  /** A detail cell's building-kit plan to draw, and its colliders (stoops on the sidewalk) once per cell. */
+  /** A detail tile's building-kit plan to draw (key: the load-time cell or the streamed detail tile), and its colliders (stoops on the sidewalk) once per key. */
   _kitPlan(key, plan, lod) {
     if (!this.buildingKit || !plan) return;
     this.buildingKit.add(key, plan, lod);
@@ -1067,7 +1068,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
   /** Detail tile -> 0: take the near level out of the parent's LOD (far shells stay) and free it. */
   _detailDispose(c) {
     if (!c.near) return;
-    if (this.buildingKit) this.buildingKit.remove(c.cellKey);
+    if (this.buildingKit) this.buildingKit.remove(c);
     const L = c.lod, lv = L.lod.levels, i = lv.findIndex((l) => l.object === c.near);
     if (i >= 0) lv.splice(i, 1);
     L.lod.remove(c.near);
@@ -1377,7 +1378,8 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
 
   /**
    * Height of the drivable surface at (x,z): the terrain ground surface on land (MSL metres; +0.05 on
-   * asphalt), the water level over the water, or the deck height of an elevated road. Optional `y`
+   * asphalt), the water level over the water (a ground road's paving over it is solid: a shoreline drawn into a road),
+   * or the deck height of an elevated road. Optional `y`
    * (current height of the querying object): decks more than `step` m above `y` (default 1.6, the traffic lane
    * bake walks lanes with it) are ignored, so cars can drive UNDER bridges; and where the terrain is far above
    * `y` but a deck is below it (a deck running into a hill, e.g. a tunnel portal) the deck wins. Without `y` the
@@ -1391,6 +1393,8 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     if (this.isLand(x, z)) {
       g = this.terrain ? this.terrain.heightAt(x, z) : 0;
       g += this.pavingLift(x, z);
+    } else if (this.net && this.net.segHash) { // a ground road's paving where the map's shoreline runs into it is solid, as drawn
+      this.net.segHash.forEachNear(x, z, 0, (s, t, lat, d) => { if (d <= Math.abs(lat) + 1e-3) g = Math.max(g, s.ha + (s.hb - s.ha) * t); }); // (not past a road's end)
     }
     if (this.deckHash) {
       const lim = Number.isFinite(y) ? y + step : Infinity;

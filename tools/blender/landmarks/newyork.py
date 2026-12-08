@@ -317,13 +317,14 @@ def run(e, ta, tb, y):
     return (s, e[2]) if tb > ta else (0.0, s)
 
 
-def foot(m, e, sa, sb, y1, lod, frame, door, pitch=9.0, depth=1.5, light=0.2):
+def foot(m, e, sa, sb, y1, lod, frame, door, pitch=9.0, depth=1.5, light=0.2, upper=None):
     """The lit front of the wall over edge e from sa to sb, from the pavement to y1, where walls left its band open:
     the lobby's glass lit from inside, each storey from its ceiling; posts on the line every `pitch` under a lintel;
     the edge of a floor across them under SHOP, so the game's shop fronts stand in a storey of their own. Near, the
     glass is `depth` behind the line: the posts' sides, lit soffits, the glass's mullions; mid, the glass LIFT
     behind flat posts, the recess closed at its two ends. door: a brighter doorway in the middle bay's glass, the
-    floor's edge run out over it as a canopy."""
+    floor's edge run out over it as a canopy. upper: the storey over the fronts an office floor in this glass (the
+    tower's own: its floors, spandrels and lit windows line up with the wall above) in place of the lit glass."""
     near = lod == 'near'
     L, yl, yf, d = sb - sa, y1 - 1.2, SHOP - 0.5, depth if near else LIFT[lod]
     n, w = max(1, round(L / pitch)), min(1.0, L / 4)
@@ -331,7 +332,12 @@ def foot(m, e, sa, sb, y1, lod, frame, door, pitch=9.0, depth=1.5, light=0.2):
     for s0, s1, y0 in ((sa, c - 2.6, SKIRT), (c - 2.6, c + 2.6, yf), (c + 2.6, sb, SKIRT)) if door else ((sa, sb, SKIRT),):
         if y0 < yf:                                   # each storey's glass is lit from its ceiling
             glow(m, e, s0, s1, y0, yf, -d, 'GlowWarm', 0.0, light)
-        glow(m, e, s0, s1, yf, yl, -d, 'GlowWarm', light * 0.25, light)
+        if not upper:
+            glow(m, e, s0, s1, yf, yl, -d, 'GlowWarm', light * 0.25, light)
+    if upper:
+        tu, tv = bay(e, upper) * cells(upper)[0], tile(upper)[1]
+        P = ((sa, yf), (sb, yf), (sb, yl), (sa, yl))
+        m.face([at(e, s, -d, y) for s, y in P], upper, [(s / tu, y / tv) for s, y in P])
     if door:
         glow(m, e, c - 2.6, c + 2.6, SKIRT, yf, -d, 'GlowWarm', 0.3)
         canopy(m, e, c - 3.6, c + 3.6, yf, 2.8, lod)
@@ -350,6 +356,9 @@ def foot(m, e, sa, sb, y1, lod, frame, door, pitch=9.0, depth=1.5, light=0.2):
         k = max(2, round(L / 2.4))
         for s in [sa + i * L / k for i in range(1, k)] + ([c - 0.87, c + 0.87] if door else []):
             lo, hi = (SKIRT, yl) if not door or abs(s - c) > 2.7 else (SKIRT, yf) if abs(s - c) < 1 else (yf, yl)
+            hi = min(hi, yf) if upper else hi
+            if hi <= lo:
+                continue
             panel(m, e, s - 0.07, s + 0.07, lo, hi, LIFT[lod] - d, 'SteelBlack', sides=False)
     else:
         with m.shaded(0.8):
@@ -452,7 +461,7 @@ def tower_tapered_spire(lod):
 
     P = leaning(name, lod, pin)
     pieces = walls(m, P, mats, lod)
-    lobbies(m, pieces, LOBBY, lod, 'SteelGrey', G)
+    lobbies(m, pieces, LOBBY, lod, 'SteelGrey', G, upper=G)
     for q, e, y0, ta, tb in pieces if lod == 'near' else ():       # where a volume stops: a coping; fins up the glass
         if q['r'] != 'skillion' and e[2] >= 6:
             coping(m, e, q['h'] - 1.0, q['h'], 'SteelGrey')
@@ -481,7 +490,7 @@ def tower_crystal_spire(lod):
 
     P = leaning(name, lod, pin)
     pieces = walls(m, P, mats, lod)
-    lobbies(m, pieces, LOBBY, lod, 'SteelGrey', G, depth=0.6)
+    lobbies(m, pieces, LOBBY, lod, 'SteelGrey', G, depth=0.6, upper=G)
     for q, e, y0, ta, tb in pieces if lod == 'near' else ():       # the low buildings: a coping, fins up the glass
         if q['h'] < 60 and e[2] >= 6:
             coping(m, e, q['h'] - 1.2, q['h'], 'SteelGrey')
@@ -561,7 +570,7 @@ def tower_lattice_mast(lod):
 
     P = parts(NAMES[name], ORIGINS[name], lambda b: b.get('r') != 'pyramidal', tol=TOL[lod])
     pieces = walls(m, [q for q in P if q['lo'] == 0], mats, lod)
-    lobbies(m, pieces, LOBBY, lod, 'SteelGrey', G, depth=0.6)
+    lobbies(m, pieces, LOBBY, lod, 'SteelGrey', G, depth=0.6, upper=G)
     for q, e, y0, ta, tb in pieces if lod == 'near' else ():
         H = q['h']
         if e[2] > 8:                                  # a coping on every setback; real piers on the masonry, fins on the glass
@@ -689,7 +698,7 @@ def tower_rod_mast(lod):
     P = parts(NAMES[name], ORIGINS[name], tol=TOL[lod])
     thin = lambda q: q['lo'] > 0 and q['h'] > 240       # the map's four screens: slabs half a metre thick
     pieces = walls(m, [q for q in P if not thin(q)], mats, lod)
-    lobbies(m, pieces, LOBBY, lod, 'SteelGrey', G, depth=0.6)
+    lobbies(m, pieces, LOBBY, lod, 'SteelGrey', G, depth=0.6, upper=G)
     for q, e, y0, ta, tb in pieces if lod == 'near' else ():       # copings; fins up the low building's glass
         if q['m'] != 'concrete' and e[2] >= 6:
             coping(m, e, q['h'] - 1.2, q['h'], 'SteelGrey')
