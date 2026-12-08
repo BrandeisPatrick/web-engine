@@ -97,7 +97,7 @@ export async function parseBuildingKit(buf) {
   for (const P of Object.values(pieces)) if (P.near && P.mid && same(P.near, P.mid)) P.near = null;
   for (const [name, P] of Object.entries(pieces)) if (P.meta.mirror || name === 'fe-stair') pieces[`${name}~m`] = { meta: P.meta, near: mirror(P.near, P.meta), mid: mirror(P.mid, P.meta), far: mirror(P.far, P.meta), pane: P.pane };
   for (const P of Object.values(pieces)) {
-    P.levels = [P.near || P.mid];
+    P.levels = [P.meta.family === 'roof' ? P.mid || P.near : P.near || P.mid]; // roof plant: seen from the street below, never from within reach
     const unit = !!(P.meta.reveal || P.meta.opening); // what the engine's window unit stands in for (flags 4, 8)
     for (let l = 1; l < KIT_LEVELS.length; l++) P.levels.push(KIT_LEVELS[l - 1] >= KIT_FAR_FROM && (P.far || unit) ? P.far : P.mid && withoutThin(P.mid, KIT_LEVELS[l] * KIT_PX, P.levels[l - 1]));
   }

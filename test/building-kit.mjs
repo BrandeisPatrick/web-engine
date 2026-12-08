@@ -4,9 +4,11 @@
 // piece inside its wall, a window inside the opening the wall cuts for it, roof plant on its roof) and above the ground.
 // node test/building-kit.mjs
 import fs from 'node:fs';
-import { BuildingBuilder } from '../src/world/Buildings.js';
+import * as THREE from 'three';
+import { BuildingBuilder, createFacadeMaterials } from '../src/world/Buildings.js';
+import { MapWorld } from '../src/world/MapWorld.js';
 import { FACADE } from '../src/world/FacadeTextures.js';
-import { mulberry32 } from '../src/world/geom.js';
+import { mulberry32, hashStr } from '../src/world/geom.js';
 import { parseBuildingKit, kitWindow, kitFrontage, kitUse, KIT_STRIDE } from '../src/world/BuildingKit.js';
 
 let failures = 0;
@@ -105,5 +107,45 @@ check('kit on: every relief vertex the kit hides has a piece at its anchor', hid
   const names = Object.keys(got);
   check("style.kit 'upper': window units and runs, no frontages, signs or add-ons", names.some((n) => n.startsWith('win-')) && names.some((n) => n.startsWith('cornice') || n.startsWith('string-course')) && !names.some((n) => frontage.includes(n) || /^(sign-|awning|blade|shutters|window-ac|flower)/.test(n)), JSON.stringify(got));
   check("style.kit 'upper': every unit and relief vertex it hides has its piece", fl > 0 && fl === mt && hd === fd, `${mt} of ${fl}, ${fd} of ${hd}`);
+}
+// style.entrances with 'upper' (night New York's walk-ups without a shop): one entrance at most per building, never a shop
+// front
+{
+  const E = build({ kit, style: { storeProb: { prewar: 0.5, other: 0.3 }, storeDressing: false, kit: 'upper', entrances: true } }), got = {};
+  for (const c of E.cells) for (let j = 0; j < c.kit.n; j++) { const n = kit.names[c.kit.a[j * KIT_STRIDE]]; got[n] = (got[n] || 0) + 1; }
+  const doors = new Set(['office', 'res', 'industrial', 'garage'].flatMap((u) => [false, true].flatMap((t) => kitFrontage(u, true, 0.5, t))));
+  const shop = new Set(Array.from({ length: 100 }, (_, i) => kitFrontage('shop', false, i / 100, false)).flat());
+  const nd = Object.entries(got).filter(([n]) => doors.has(n)).reduce((a, [, v]) => a + v, 0);
+  check('style.entrances: an entrance on buildings without a shop, never a shop front', nd > 0 && nd <= blocks.length && !Object.keys(got).some((n) => shop.has(n) && !doors.has(n)), JSON.stringify(got));
+}
+// one detail cell shared by two district tiles (MapWorld's streamed near detail, _detailBuild and _kitPlan on a stub world):
+// each tile keeps its own kit plan and its stoops' colliders (they shared the cell's key once, and the second tile's plan
+// replaced the first's: walls with open window holes, stoops a car drove through)
+{
+  const region = { minX: -20, maxX: 1060, minZ: -40, maxZ: 60 }, style = { storeProb: { prewar: 0.5, other: 0.3 }, storeDressing: false, kit: 'upper', entrances: true }; // the street with a stoop
+  const bopts = { streetAt: (x, z) => z < 0, detailGrid: [4, 1], style, kit }, S0 = new BuildingBuilder(region, bopts);
+  const seedOf = (bd, i) => mulberry32(((hashStr(String(bd.n || '')) * 1e9) ^ (i * 2654435761)) >>> 0); // as MapWorld's
+  blocks.forEach((bd, i) => S0.add({ ...bd }, seedOf(bd, i)));
+  const probe = new BuildingBuilder(region, { ...bopts, grid: false });
+  const list = blocks.map((bd) => ({ ...bd })), fps = list.map((bd) => probe.footprint(bd));
+  let sx = NaN; // the street's stoop: its building is the second tile's, the rest of its cell the first's
+  for (const c of S0.cells) for (let j = 0; j < c.kit.n; j++) if (c.kit.a[j * KIT_STRIDE] === kit.index['stoop-door']) sx = c.kit.a[j * KIT_STRIDE + 1];
+  const si = blocks.findIndex((bd) => sx >= bd.x0 - 1 && sx <= bd.x0 + bd.w + 1), key = si >= 0 ? probe.cellIndex(fps[si].c[0], fps[si].c[1]) : -1;
+  const ids = list.map((_, i) => i).filter((i) => i !== si && probe.cellIndex(fps[i].c[0], fps[i].c[1]) === key);
+  const added = [];
+  const W = {
+    bounds: region, _bopts: bopts, data: { buildings: list }, _footprints: fps, mat: { facadeSet: createFacadeMaterials({}, {}, { relief: true }) }, _localizeBuildings() {},
+    buildingKit: { plans: new Map(), add(k, plan) { this.plans.set(k, plan); }, remove(k) { this.plans.delete(k); } }, colliders: { add: (...b) => added.push(b) }, _kitPlan: MapWorld.prototype._kitPlan,
+  };
+  const tiles = [ids, [si]].map((part) => {
+    const parent = { detailedByCell: new Map([[key, part]]), lods: new Map([[key, { lod: new THREE.LOD(), far: new THREE.Object3D() }]]) };
+    const c = { parent, cellKey: key }, g = MapWorld.prototype._detailBuild.call(W, c);
+    let r; do r = g.next(); while (!r.done);
+    return { c, r: r.value };
+  });
+  const plans = [];
+  for (const { c, r } of tiles) { r.attach(); plans.push(W.buildingKit.plans.get(c)); }
+  const boxes = plans.reduce((n, p) => n + (p ? p.boxes.length : 0), 0);
+  check('two district tiles sharing a detail cell: each keeps its own kit plan and its stoop colliders', W.buildingKit.plans.size === 2 && plans.every((p) => p && p.n > 0) && plans[0] !== plans[1] && boxes > 0 && added.length === boxes, `${W.buildingKit.plans.size} plans, ${added.length} of ${boxes} colliders, ${ids.length} buildings`);
 }
 if (failures) { console.log(`${failures} failed`); process.exit(1); }
