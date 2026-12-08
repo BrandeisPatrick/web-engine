@@ -40,11 +40,11 @@
 // drives at another window size (3440x1440 is the owner's display); the adaptive render scale is reported (held
 // scale, its steps and the frame each cost). --scale=s pins the render scale (adaptive off), --novsync turns vsync and
 // the frame cap off (GPU cost shows as frame time), --shots=<dir> saves a picture standing and 20 s into the drive.
-// --fps=auto|60|30|0 drives that frame-rate mode (Engine "Frame rate"; the default, as every measuring script, is
-// uncapped): the mode it ended in and when 'auto' dropped, late ticks (over 1.2 x the cap's period), even ticks
+// --fps=30|0 drives that frame-rate cap (Engine "Frame rate"; the default, as every measuring script, is
+// uncapped): the cap, late ticks (over 1.2 x the cap's period), even ticks
 // (within 2 ms of it) and simulated seconds per second (1: the simulation keeps real time).
 //   node test/browser/played-frame.mjs --route [page ...] [--trace] [--quality=mobile] [--size=WxH] [--scale=s]
-//     [--novsync] [--shots=dir] [--fps=mode] [--out=file.json]
+//     [--novsync] [--shots=dir] [--fps=30|0] [--out=file.json]
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -351,9 +351,9 @@ function routeSummary(id, r) {
       const last = k.at(-1), since = steps.length ? steps.at(-1).at : 0;
       return { start: k[0], end: last, heldFromS: since, steps, meanScale: +(k.reduce((a, b) => a + b, 0) / k.length).toFixed(3) };
     })(),
-    frameRate: (() => { // --fps: the mode's cap per frame (0 uncapped: 60 Hz), late = over 1.2 x its period, even = within 2 ms of it
-      const cap = col('fps'), per = cap.map((f) => 1000 / (f || 60)), drop = cap.findIndex((f, i) => i > 0 && f !== cap[i - 1]);
-      return { mode: r.frameRate, endFps: cap[n - 1], droppedAtS: drop > 0 ? +(rows[drop][0] / 1000).toFixed(1) : null, latePct: +(100 * iv.filter((x, i) => x > 1.2 * per[i]).length / n).toFixed(1),
+    frameRate: (() => { // --fps: the cap per frame (0 uncapped: 60 Hz), late = over 1.2 x its period, even = within 2 ms of it
+      const cap = col('fps'), per = cap.map((f) => 1000 / (f || 60));
+      return { mode: r.frameRate, latePct: +(100 * iv.filter((x, i) => x > 1.2 * per[i]).length / n).toFixed(1),
         evenPct: +(100 * iv.filter((x, i) => Math.abs(x - per[i]) <= 2).length / n).toFixed(1),
         simPerS: +(col('steps').reduce((a, b) => a + b, 0) * r.fixedDt / (dur || 1)).toFixed(3) }; // simulated s per wall s
     })(),
@@ -462,7 +462,7 @@ try {
       out.push(sum);
       const m = sum.meanMs;
       const F = sum.frameRate;
-      rows.push({ page: id, frames: sum.frames, fps: `${F.mode}:${F.endFps}${F.droppedAtS !== null ? `@${F.droppedAtS}s` : ''}`, 'late %': F.latePct, 'even %': F.evenPct, 'sim/s': F.simPerS, 'missed %': sum.missedPct, scale: `${sum.adaptive.start}>${sum.adaptive.end} (${sum.adaptive.steps.length})`, median: sum.medianMs, p95: sum.p95Ms, p99: sum.p99Ms, longest: sum.longestMs, '>25': sum.over25, '>33': sum.over33, '>25/min': sum.over25PerMin,
+      rows.push({ page: id, frames: sum.frames, fps: F.mode, 'late %': F.latePct, 'even %': F.evenPct, 'sim/s': F.simPerS, 'missed %': sum.missedPct, scale: `${sum.adaptive.start}>${sum.adaptive.end} (${sum.adaptive.steps.length})`, median: sum.medianMs, p95: sum.p95Ms, p99: sum.p99Ms, longest: sum.longestMs, '>25': sum.over25, '>33': sum.over33, '>25/min': sum.over25PerMin,
         tick: m.tick.toFixed(1), 'tick p99': sum.tickMs.p99, sim: m.sim.toFixed(1), render: m.render.toFixed(1), outside: sum.outsideMeanMs, gpu: sum.gpuMs ? sum.gpuMs.mean : '-', calls: sum.calls.mean,
         'heap MB': `${sum.heapMB.start.toFixed(0)}>${sum.heapMB.end.toFixed(0)}`, gc: sum.gc.count, m: sum.drivenM, turns: sum.turns, resets: sum.resets, compiles: r.late.compileShader });
       if (errors.length) problems.push(`${id}: ${errors.length} page error(s): ${errors[0]}`);

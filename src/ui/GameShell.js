@@ -30,6 +30,8 @@
 //     rendering, systems get dt 0); the canvas, engine.renderer.domElement, is blurred behind the cards. The shell
 //     never calls engine.stop(), and start() only that once.
 //   - quality: from resolveQuality(); its tier rows sit in the pause card (a pick stores it and reloads, as QualityMenu).
+//     The frame rate is the tier's (engine.frameRate, 30); `?fps=30|0` replaces it, and an automated browser runs
+//     uncapped (shellState.forcedFrameRate), so every measuring script measures as before.
 // Lost WebGL context (the canvas's webglcontextlost, or engine.contextLost after the warm-up): the engine stops and shows
 // its Reload notice (Engine showContextLost; it sits above every shell element). The shell steps aside: the cards, the
 // pause button and a loading screen still up go away, the canvas stays veiled, the inputs stay off and the audio is
@@ -201,7 +203,7 @@ export class GameShell {
    * @returns {this}
    */
   use(parts = {}) {
-    if (parts.engine) { this.engine = parts.engine; this._watchLoss(); this._frameRate(); }
+    if (parts.engine) { this.engine = parts.engine; this._watchLoss(); const f = forcedFrameRate(); if (f !== null && this.engine.setFrameRate) this.engine.setFrameRate(f); }
     if (parts.audio) { this.audio = parts.audio; this._applyVolume(); }
     if (parts.inputs) for (const i of parts.inputs) if (i && !this.inputs.includes(i)) this.inputs.push(i);
     if (parts.states) this.states = parts.states;
@@ -351,24 +353,6 @@ export class GameShell {
     this.settings.on(key, (v) => { input.value = String(v); val.textContent = fmt(+v); });
     row.append(input, val);
     return this;
-  }
-
-  // the pause card's "Frame rate" row (Auto / 60 / 30, saved as `fps`), for an engine whose tier set a mode
-  // (engine.frameRate): its default is the tier's, a player's choice applies live; ?fps= or an automated browser wins
-  // (shellState.forcedFrameRate)
-  _frameRate() {
-    const e = this.engine;
-    if (!e.frameRate || !this.rows || this._fpsSel) return;
-    this.settings.define('fps', String(e.frameRate));
-    const row = this._row('Frame rate'), sel = this._fpsSel = document.createElement('select');
-    sel.id = 'ui-shell-fps'; row.querySelector('label').htmlFor = sel.id;
-    for (const [v, t] of [['auto', 'Auto'], ['60', '60'], ['30', '30']]) sel.append(new Option(t, v));
-    sel.addEventListener('change', () => this.settings.set('fps', sel.value));
-    row.append(sel);
-    const forced = forcedFrameRate();
-    this.settings.on('fps', (v) => { sel.value = String(v); if (forced === null || this._fpsLive) e.setFrameRate(v); });
-    if (forced !== null) e.setFrameRate(forced);
-    this._fpsLive = true; // from now on a player's change applies, also over ?fps=
   }
 
   /** Remove every element and listener and give the inputs back (enabled). */

@@ -96,7 +96,7 @@ export function miamiWorldOptions({ q, plugins, camera }) {
   return {
     atmosphere: {
       sun: MIAMI_SUN, timePresets: MIAMI_PRESETS, camera,
-      shadows: { ...q.shadows, near: 45, far: [200, 420, 650] },
+      shadows: { near: 45, far: [200, 420, 650], ...q.shadows }, // the tier's near (the city demos' desktop: 60) over 45
       cloudWind: [6, 2],
       // the dusk look: the afterglow stays the key light after sunset (warm, low, from the glow), soft clouds lit
       // by their relief toward the sun, and a warmer, brighter sky fill while the sun is low (engine options, off by default)
