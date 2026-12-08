@@ -1,6 +1,21 @@
 # Changelog
 
 ## Unreleased
+- Street furniture stays off the carriageway (docs/WORLD_STANDARD.md section 1 rule 11): no collider of a pole, bin,
+  shelter, hedge or wall reaches 0.2 m into a street. Placement looked at the 1 m raster at a piece's middle, so near
+  a junction, a bend or a car park drawn into the street pieces stood in the lane: Atlanta had 23 boxes 0.25 m or more
+  in (14 of them car-park walls and hedges, a mailbox 3.3 m into Peters Street; 9 more with the kit off, lamps on the
+  Downtown Connector among them), New York 18 (17 bollards, one 2.75 m into 6th Avenue), Chicago 14 (acorn lamps
+  1.3 m into Lake Shore Drive), Miami 5; now none. `Props.intoRoad` measures from the centre line, round the outside
+  of a bend and square at a street's ends where its ribbon stops (a round end over the next piece's walk made two
+  Atlanta bus shelters and one in New York look 0.8 to 1.7 m in; they stand behind the kerb), and `Props.offRoad`
+  checks a piece's boxes along its whole length: `spot`, the kit's pieces and runs, kerb lamps, signal poles, bus
+  shelters. A car park's hedge, wall or fence sets back behind the kerb where the lot's outline runs into the street.
+  `test/street-kit.mjs` checks all four cities (Atlanta with the kit off too).
+- A lot light past a layout's outer head that fell in the next layout's bays (17 of Atlanta's 321 more than 0.05 m
+  in, up to 0.27 m) stands on its own layout's head line at a bay corner instead, and one more than 0.05 m into a bay
+  is never placed (it was 0.3 m); Atlanta's car parks have 381 lot lights, the ones that were left out now on the head
+  line. `test/street-kit.mjs` builds its cities as the pages do (verge, car parks in bays) and checks it.
 - A street piece turned off the axes no longer has a collider out in the street. Its collider was one axis-aligned box
   round the turned footprint: New York's subway stair (2.3 x 5.7 m), turned 30 degrees with Manhattan's grid, got a
   4.9 x 6.1 m box whose corner stood 1.9 m into the Park Avenue Tunnel road's 4.5 m carriageway, and the

@@ -1,7 +1,8 @@
 // The street furniture kit (world/StreetKit.js) in Props on the baked cities: every Furniture.js type has its kit piece,
 // nothing the kit places stands in a carriageway, a crossing or a driveway, the poles, hydrants, bollards, cabinets,
-// mailboxes, bins, dumpsters and shelters have colliders, the placement is the same on every build, and with the kit off Props draws only
-// Furniture.js's pieces. Run with the canvas shim: node --import ./test/helpers/dom-shim.mjs test/street-kit.mjs
+// mailboxes, bins, dumpsters and shelters have colliders that stay off the carriageway (Chicago's and Miami's
+// furniture too), the placement is the same on every build, and with the kit off Props draws only Furniture.js's pieces.
+// Run with the canvas shim: node --import ./test/helpers/dom-shim.mjs test/street-kit.mjs
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { MapWorld, parseStreetKit, FURNITURE_TYPES, RBIT } from '@vibe/engine/world';
@@ -33,9 +34,10 @@ check("a turned piece's collider keeps within 0.2 m of its long faces (subway st
 
 const log = console.log;
 for (const k of ['info', 'warn']) console[k] = () => {};
+// as the game pages build them: the verge, and car parks laid out in bays (w.lots, where the kit puts its lot lights)
 const build = async (map, street) => { // (a fresh copy of the map each time: a reload parses it anew)
   console.log = () => {};
-  const w = new MapWorld({ scene: new THREE.Scene(), renderer: null, data: { map: structuredClone(map) }, terrain: false, traffic: false, streaming: false, physics: false, filler: false, street });
+  const w = new MapWorld({ scene: new THREE.Scene(), renderer: null, data: { map: structuredClone(map) }, terrain: false, traffic: false, streaming: false, physics: false, filler: false, street, verge: true, ground: { lots: true } });
   await w.load(() => {});
   console.log = log;
   return w;
@@ -44,6 +46,36 @@ const list = (w) => [...w.props.F.types].map(([t, L]) => [t, L.map((i) => [i.x, 
 const SIGNALS = new Set(['mastPole', 'mastArm', 'pedPole', 'sigHead', 'pedHead']);
 const MOUNTED = new Set(['signBracket', 'signBladeBracket', 'standpipe']);
 const SOLID = new Set(['hydrant', 'bollard', 'cabinetTelecom', 'mailbox', 'cobra', 'cobraRes', 'utilityPole', 'utilityPoleTx', 'mastPole', 'pedPole', 'payStation', 'busStopPole', 'lotLight', 'loadingZonePole', 'bikeDockKiosk', 'dumpster', 'wheeledBin', 'barricade', 'transitShelter']);
+// the furniture's colliders stay off the carriageway (WORLD_STANDARD 1.11): no box on the ground reaches with a corner
+// 0.25 m or more inside a street's paved half width (DBG=1 lists each, with the piece nearest)
+function offRoad(city, w) {
+  const P = w.props, segs = new Map(), C = 16, sk = (x, z) => Math.floor(x / C) * 100003 + Math.floor(z / C);
+  for (const R of w.net.list) if (!R.bridge && !R.st.minor && R.st.base !== 'service') for (let i = 0; i + 1 < R.pts.length; i++) {
+    const [ax, az] = R.pts[i], [bx, bz] = R.pts[i + 1], pad = R.st.hw;
+    for (let x = Math.floor((Math.min(ax, bx) - pad) / C); x <= Math.floor((Math.max(ax, bx) + pad) / C); x++) for (let z = Math.floor((Math.min(az, bz) - pad) / C); z <= Math.floor((Math.max(az, bz) + pad) / C); z++) {
+      const k = x * 100003 + z; let a = segs.get(k); if (!a) segs.set(k, a = []); a.push([ax, az, bx, bz, R.st.hw, R, i === 0, i === R.pts.length - 2]);
+    }
+  }
+  // round the outside of a bend, square at a street's ends (its ribbon stops there)
+  const inside = (x, z) => { let m = 0, who = null; for (const [ax, az, bx, bz, hw, R, first, last] of segs.get(sk(x, z)) || []) {
+    const dx = bx - ax, dz = bz - az, u = ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1);
+    if ((u < 0 && first) || (u > 1 && last)) continue;
+    const t = Math.max(0, Math.min(1, u)), d = hw - Math.hypot(ax + dx * t - x, az + dz * t - z);
+    if (d > m) { m = d; who = R; }
+  } return [m, who]; };
+  let n = 0, worst = 0, first = '';
+  for (const bx of w.colliders.boxes) {
+    const cx = (bx.minX + bx.maxX) / 2, cz = (bx.minZ + bx.maxZ) / 2;
+    if (bx.kind !== 3 || bx.minY > P.gy(cx, cz) + 1) continue;
+    const [d, R] = [[bx.minX, bx.minZ], [bx.minX, bx.maxZ], [bx.maxX, bx.minZ], [bx.maxX, bx.maxZ]].map(([x, z]) => inside(x, z)).reduce((a, b) => (b[0] > a[0] ? b : a));
+    if (d < 0.25) continue;
+    let near = '', nd = 3; for (const [t, L] of P.F.types) for (const it of L) { const e = Math.hypot(it.x - cx, it.z - cz); if (e < nd) { nd = e; near = t; } }
+    const what = `${near || 'box'} ${(bx.maxX - bx.minX).toFixed(1)} x ${(bx.maxZ - bx.minZ).toFixed(1)} m at ${cx.toFixed(1)},${cz.toFixed(1)}, ${d.toFixed(2)} m into ${R.name || R.st.cls}`;
+    if (process.env.DBG) log(`  ${city}: ${what}`);
+    n++; if (d > worst) { worst = d; first = what; }
+  }
+  check(`${city}: no furniture collider reaches 0.25 m onto a carriageway`, n === 0, `${n} ${first}`);
+}
 
 for (const { city, map } of mapCities(['atlanta', 'nyc'])) {
   const name = city === 'nyc' ? 'new-york' : city;
@@ -77,6 +109,14 @@ for (const { city, map } of mapCities(['atlanta', 'nyc'])) {
     if (!hit) { loose++; firstLoose ||= `${t} at ${it.x.toFixed(1)},${it.z.toFixed(1)}`; }
   }
   check(`${city}: every pole, hydrant, bollard, cabinet, mailbox, bin, dumpster and shelter has a collider`, loose === 0, `${loose} ${firstLoose}`);
+  offRoad(city, w);
+  // a lot light stands on a head line or a bay line, its pole never more than 0.05 m inside a painted bay
+  const S = 2.7 / 2, D = 5.5 / 2;
+  const inBay = (P.F.types.get('lotLight') || []).filter((it) => w.lots.some((L) => L.stalls.some((q) => {
+    const dx = it.x - q.x, dz = it.z - q.z;
+    return q.ok && Math.min(S - Math.abs(dx * L.u[0] + dz * L.u[1]), D - Math.abs(dx * L.v[0] + dz * L.v[1])) > 0.05;
+  })));
+  check(`${city}: no lot light stands in a bay`, !inBay.length, `${inBay.length} of ${(P.F.types.get('lotLight') || []).length}`);
   if (city !== 'atlanta') continue;
   // seeded: the same placement on a second build; the kit off: Furniture.js's pieces only, one level, no keep-out areas
   const again = await build(map, { kit, city: name });
@@ -85,7 +125,10 @@ for (const { city, map } of mapCities(['atlanta', 'nyc'])) {
   const types = [...off.props.F.types.keys()];
   check(`${city}: with the kit off only Furniture.js types are placed`, types.every((t) => FURNITURE_TYPES.includes(t)), types.filter((t) => !FURNITURE_TYPES.includes(t)).join(' '));
   check(`${city}: with the kit off nothing is kept out and one level is drawn`, !off.props.keep && off.props.furniture.lv.every((L) => L.g[0] === L.g[1] && L.g[1] === L.g[2]) && !off.props.furniture.glass);
+  offRoad(`${city} (kit off)`, off);
 }
+// Chicago and Miami: Props's own furniture (no kit), the same rule for its colliders
+for (const { city, map } of mapCities(['chicago', 'miami'])) offRoad(city, await build(map, undefined));
 
 console.log(failures ? `\n${failures} check(s) failed` : '\nall street kit checks passed');
 process.exitCode = failures ? 1 : 0;

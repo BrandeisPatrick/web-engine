@@ -32,7 +32,8 @@
 //   building sites  a row of barricades along the frontage (New York: a sidewalk shed where it fits)
 //   bollards        along plaza edges that face a road
 //   fences          along the street edges of half the parking lots (lot entrances left open); lot lights in big lots
-//                   (in a lot laid out in bays, P.lots: on the head lines between back-to-back rows, on a bay line)
+//                   (in a lot laid out in bays, P.lots: on the head lines between back-to-back rows, on a bay line;
+//                   past an outer head, or on it where the next layout's bays begin); none reaching into a street
 //   dumpsters       in half the lots, against an edge that backs onto a building, a wheeled bin or two beside it
 //                   (never on a laid-out lot's bays, aisles or cross aisles)
 //   sidewalk trees  a grate square to the kerb; a guard on it in New York and Chicago
@@ -238,15 +239,21 @@ const rot = (yaw, lx, lz) => [lx * Math.cos(yaw) + lz * Math.sin(yaw), -lx * Mat
  * 30 degrees reached 1.9 m into the street beside it). Props boxes its plain bus shelters the same way.
  */
 export function pieceColliders(colliders, meta, x, y, z, yaw, sx = 1) {
-  const [x0, y0, z0] = meta.min, [x1, y1, z1] = meta.max, L = (x1 - x0) * sx, D = z1 - z0, alongZ = meta.kind !== 'module' && D > L;
+  for (const [x0, z0, x1, z1] of pieceBoxes(meta, x, z, yaw, sx)) colliders.add(x0, y + meta.min[1] - 0.2, x1, y + meta.max[1], z0, z1, 3);
+}
+/** pieceColliders' boxes on the ground: [minX, minZ, maxX, maxZ] each (Props.offRoad holds them off the carriageway). */
+export function pieceBoxes(meta, x, z, yaw, sx = 1) {
+  const [x0, , z0] = meta.min, [x1, , z1] = meta.max, L = (x1 - x0) * sx, D = z1 - z0, alongZ = meta.kind !== 'module' && D > L;
   const n = meta.kind === 'module' ? Math.max(1, Math.round(L)) : Math.max(1, Math.ceil((Math.abs(Math.sin(yaw) * Math.cos(yaw)) * Math.max(L, D)) / 0.2));
+  const B = [];
   for (let k = 0; k < n; k++) {
     const a = alongZ ? x0 * sx : x0 * sx + (L * k) / n, b = alongZ ? x1 * sx : x0 * sx + (L * (k + 1)) / n;
     const c = alongZ ? z0 + (D * k) / n : z0, d = alongZ ? z0 + (D * (k + 1)) / n : z1;
     let mx = Infinity, Mx = -Infinity, mz = Infinity, Mz = -Infinity;
     for (const [lx, lz] of [[a, c], [b, c], [a, d], [b, d]]) { const [ox, oz] = rot(yaw, lx, lz); mx = Math.min(mx, ox); Mx = Math.max(Mx, ox); mz = Math.min(mz, oz); Mz = Math.max(Mz, oz); }
-    colliders.add(x + mx, y + y0 - 0.2, x + Mx, y + y1, z + mz, z + Mz, 3);
+    B.push([x + mx, z + mz, x + Mx, z + Mz]);
   }
+  return B;
 }
 
 // ------------------------------------------------------------------ dressing
@@ -281,8 +288,10 @@ export function dressStreets(P) {
   const cnt = {}, bAt = buildingGrid(P.data.buildings || []), docks = [];
   const hydrants = new KeepOut(32);
   for (const h of F.types.get('hydrant') || []) hydrants.add(h.x, h.z, 1, 0, 75, 75);
+  // a solid piece's colliders keep off the carriageway (standard 1.11)
+  const clear = (t, x, z, yaw, sx = 1) => P.offRoad(pieceBoxes(K[t].meta, x, z, yaw, sx));
   const put = (t, x, z, yaw, o = null, solid = true) => {
-    if (!K[t] || P.underDeck(x, z, 1, (K[t].meta.max[1] || 1) + 0.5)) return false;
+    if (!K[t] || P.underDeck(x, z, 1, (K[t].meta.max[1] || 1) + 0.5) || (solid && !clear(t, x, z, yaw, (o && o.sx) || 1))) return false;
     const y = P.baseY(x, z);
     F.add(t, x, y, z, yaw, o); P.grid.add(x, z); cnt[t] = (cnt[t] || 0) + 1;
     if (solid) pieceColliders(P.colliders, K[t].meta, x, y, z, yaw, (o && o.sx) || 1);
@@ -302,8 +311,8 @@ export function dressStreets(P) {
     const zc = -(M.min[2] + M.max[2]) / 2, hd = (M.max[2] - M.min[2]) / 2; // footprint centre: zc m toward the street side
     const ok = test || ((qx, qz) => paved(qx, qz, Math.max(0.1, hd - 0.2)) && !P.grid.near(qx, qz, hd + 0.4) && !P.keep.hit(qx, qz));
     const c = (a) => [x + ux * a + nx * zc, z + uz * a + nz * zc], org = (k) => (fwd ? k : k + 1) * ml;
-    const good = []; // and each module's origin (where the instance stands, on the ground there) off the road
-    for (let k = 0; k < n; k++) good.push([k, k + 0.5, k + 1].every((f) => ok(...c(f * ml))) && !(r && r.get(x + ux * org(k), z + uz * org(k)) & (RBIT.ROAD | RBIT.SERVICE)));
+    const good = []; // and each module's origin (where the instance stands, on the ground there) off the road, its boxes off the carriageway
+    for (let k = 0; k < n; k++) good.push([k, k + 0.5, k + 1].every((f) => ok(...c(f * ml))) && !(r && r.get(x + ux * org(k), z + uz * org(k)) & (RBIT.ROAD | RBIT.SERVICE)) && clear(t, x + ux * org(k), z + uz * org(k), yaw));
     if (!n || (whole && good.includes(false))) return 0;
     let placed = 0;
     for (let k = 0; k < n; k++) {
@@ -504,8 +513,14 @@ export function dressStreets(P) {
       const ux = ex / l, uz = ez / l; let nx = uz, nz = -ux;
       const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
       if (pointInPoly(mx + nx * 0.5, mz + nz * 0.5, p)) { nx = -nx; nz = -nz; }
-      if (!r.any(mx + nx * 2.5, mz + nz * 2.5, 2, RBIT.SIDEWALK | RBIT.ROAD)) continue; // not a street edge
-      const x0 = a[0] + ux * 0.6 - nx * 0.35, z0 = a[1] + uz * 0.6 - nz * 0.35;
+      if (!r.any(mx + nx * 2.5, mz + nz * 2.5, 2, RBIT.SIDEWALK | RBIT.ROAD) || !K[kind]) continue; // not a street edge
+      // behind the kerb where the lot's outline runs into the street (standard 1.11): back as far as its street face
+      // reaches in, and the boxes' bulge (1 m slices, turned)
+      const face = -K[kind].meta.min[2] - 0.35;
+      let back = 0;
+      for (let t = 0.6; t <= l - 0.6; t += 0.5) back = Math.max(back, P.intoRoad(a[0] + ux * t + nx * face, a[1] + uz * t + nz * face));
+      if (back > 0) back = Math.min(2, back + Math.abs(ux * uz) + 0.05);
+      const x0 = a[0] + ux * 0.6 - nx * (0.35 + back), z0 = a[1] + uz * 0.6 - nz * (0.35 + back);
       run(kind, x0, z0, ux, uz, l - 1.2, nx, nz);
     }
     const light = (x, z) => { if (pointInPoly(x, z, p) && P.spot(x, z, 1, 6, false) && !r.any(x, z, 1.5, RBIT.ROAD)) put('lotLight', x, z, rnd() * 6.28); };
@@ -515,8 +530,11 @@ export function dressStreets(P) {
         for (let m = 1; m < Math.floor(L.used / MOD); m++) heads.push(m * MOD);
         if (!heads.length) heads.push(-0.6, L.used + 0.6);
         for (const hv of heads) for (let k = Math.min(6, n >> 1); k <= n; k += step) {
-          const pu = L.u0 + k * S.w, pv = L.v0 + hv, x = L.u[0] * pu + L.v[0] * pv, z = L.u[1] * pu + L.v[1] * pv;
-          if (!inBays(Ls, x, z, -0.3, 0)) light(x, z); // a head line is the edge of two strips, inside neither
+          const pu = L.u0 + k * S.w, at = (v) => [L.u[0] * pu + L.v[0] * (L.v0 + v), L.u[1] * pu + L.v[1] * (L.v0 + v)];
+          let [x, z] = at(hv);
+          // past an outer head but in the next layout's bays: back on this layout's head line, at a bay corner
+          if ((hv < 0 || hv > L.used) && inBays(Ls, x, z, -0.05, 0)) [x, z] = at(hv < 0 ? 0 : L.used);
+          if (!inBays(Ls, x, z, -0.05, 0)) light(x, z); // a head line is the edge of two strips, inside neither
         }
       }
     } else if (h > 3000 && K.lotLight) {

@@ -46,7 +46,7 @@ import {
   FURNITURE_META, makeFurnitureGeometry, makeShelterGlassGeometry, makePanelGeometry, makeDecalGeometry,
   createFurnitureMaterial, createPanelMaterial, createShelterGlassMaterial, buildSignAtlas,
 } from './Furniture.js';
-import { dressStreets, crossingZones, pieceColliders } from './StreetKit.js';
+import { dressStreets, crossingZones, pieceColliders, pieceBoxes } from './StreetKit.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _e = new THREE.Euler();
 const _q2 = new THREE.Quaternion(), _n = new THREE.Vector3();
@@ -98,6 +98,8 @@ function lineDist(P, x, z) {
 
 const POINT_LIGHTS = 8; // real lamp PointLights (see header)
 const SHELTER_BOX = { min: [-2.1, 0, -0.78], max: [2.1, 2.7, 0.78] }; // the plain bus shelter's collider (pieceColliders)
+const KERB_REACH = 0.2; // m a furniture collider may reach over the kerb: what a box round a turned piece bulges (standard 1.11)
+const square = (x, z, h) => [[x - h, z - h, x + h, z + h]]; // a pole's or a bin's collider box on the ground (Props.offRoad)
 // distance (m) beyond which a furniture type is hidden (per-instance culling in the BatchedMesh)
 const CULL = {
   cobra: 800, cobraRes: 650, pathOfGold: 700, doubleGlobe: 600, acorn: 400, mastPole: 700, mastArm: 700, pedPole: 550,
@@ -202,6 +204,31 @@ export class Props {
 
   rasterFree(x, z, r, bits) { return !this.raster || !this.raster.any(x, z, r, bits); }
 
+  /**
+   * How far (m) (x, z) lies inside a street's carriageway, or 0: its table half width from the centre line, round the
+   * outside of a bend but square at the street's ends, where its ribbon stops (segHash runs each piece on past its ends
+   * over the corner walks of a junction or a change of width). Ground streets, not service roads.
+   */
+  intoRoad(x, z) {
+    if (!this.kerbHash) {
+      this.kerbHash = new SegmentHash(16);
+      for (const R of this.net.list) if (!R.bridge && !R.st.minor && R.st.base !== 'service') for (let i = 0, n = R.pts.length - 1; i < n; i++) {
+        const [ax, az] = R.pts[i], [bx, bz] = R.pts[i + 1];
+        this.kerbHash.add({ ax, az, bx, bz, hw: R.st.hw, ext: R.st.hw, a0: i === 0, b1: i === n - 1 });
+      }
+    }
+    let m = 0;
+    this.kerbHash.forEachNear(x, z, 0, (sg) => {
+      const dx = sg.bx - sg.ax, dz = sg.bz - sg.az, u = ((x - sg.ax) * dx + (z - sg.az) * dz) / (dx * dx + dz * dz);
+      if ((u < 0 && sg.a0) || (u > 1 && sg.b1)) return;
+      const t = u < 0 ? 0 : u > 1 ? 1 : u;
+      m = Math.max(m, sg.hw - Math.hypot(sg.ax + dx * t - x, sg.az + dz * t - z));
+    });
+    return m;
+  }
+  /** Standard 1.11: collider boxes [minX, minZ, maxX, maxZ] on the ground keep off the carriageway, no corner KERB_REACH m into it. */
+  offRoad(B) { return B.every(([x0, z0, x1, z1]) => Math.max(this.intoRoad(x0, z0), this.intoRoad(x0, z1), this.intoRoad(x1, z0), this.intoRoad(x1, z1)) < KERB_REACH); }
+
   /** A bridge deck or (with `rail`) an elevated railway within `pad` m of (x, z) lower than `reach` m over the ground: something that tall would stand in it (standard section 2 rule 7). */
   underDeck(x, z, pad, reach, rail = true) {
     let hit = false;
@@ -247,7 +274,7 @@ export class Props {
           const [x, z, dx, dz] = samplePolyline(R.pts, R.pp, ss);
           const off = st.hw + (st.sidewalk ? 0.55 : 1.2);
           const px = x - dz * off * side, pz = z + dx * off * side;
-          if (!this.rasterFree(px, pz, 0.6, RBIT.BUILDING | RBIT.ROAD | RBIT.WATER) || (this.kit && !this.rasterFree(px, pz, 1.2, RBIT.SERVICE))) continue; // the kit: off driveways
+          if (!this.rasterFree(px, pz, 0.6, RBIT.BUILDING | RBIT.ROAD | RBIT.WATER) || (this.kit && !this.rasterFree(px, pz, 1.2, RBIT.SERVICE)) || !this.offRoad(square(px, pz, 0.22))) continue; // the kit: off driveways
           if (this.grid.near(px, pz, 12) || this.underDeck(px, pz, 1, 11)) continue; // a 9 m pole and its head under a deck
           this.grid.add(px, pz);
           // arm points toward the carriageway
@@ -351,7 +378,7 @@ export class Props {
         const pz = cen[1] + r[1] * (road.hw + 0.8) + f[1] * (other.hw + 1.2);
         // never on a carriageway: a third road through the junction (a diagonal avenue) or a wider piece of the
         // crossing street can put the computed corner inside the asphalt, where the pole would block traffic
-        if (!this.rasterFree(px, pz, 0.3, RBIT.BUILDING | RBIT.WATER) || !this.rasterFree(px, pz, 0.45, RBIT.ROAD | RBIT.SERVICE)) return;
+        if (!this.rasterFree(px, pz, 0.3, RBIT.BUILDING | RBIT.WATER) || !this.rasterFree(px, pz, 0.45, RBIT.ROAD | RBIT.SERVICE) || !this.offRoad(square(px, pz, 0.3))) return;
         const by = this.gy(px, pz) + 0.17; // pole base (sidewalk top)
         this._sigPolePts.push([px, pz, by, 0]);
         const armLen = Math.max(2.5, Math.min(road.ow ? road.hw * 1.6 : road.hw * 0.95, 11));
@@ -598,7 +625,7 @@ export class Props {
   }
 
   // -------------------------------------------------------------- street furniture
-  /** Free sidewalk spot: not on a road / driveway / water, clear of buildings and other props. */
+  /** Free sidewalk spot: not on a road / driveway / water, rb m square off the carriageway, clear of buildings and other props. */
   spot(x, z, rb = 0.4, gap = 0.8, walk = true) {
     if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
     const r = this.raster;
@@ -608,6 +635,7 @@ export class Props {
       if (walk && this._swBits && !(r.get(x, z) & RBIT.SIDEWALK)) return false;
     }
     if (gap > 0 && this.grid.near(x, z, gap)) return false;
+    if (!this.offRoad(square(x, z, rb))) return false;
     if (this.isLand && !this.isLand(x, z)) return false;
     if (this.keep && (this.keep.hit(x, z) || (r && r.any(x, z, 1.2, RBIT.SERVICE)))) return false; // kit: crossings, bus boarding, driveways
     return true;
@@ -963,6 +991,8 @@ export class Props {
     const ends = [at(R, s - hl, dir * lat), at(R, s + hl, dir * lat)];
     const y = Math.min(this.baseY(p.x, p.z), ...ends.map((q) => this.baseY(q.x, q.z))); // legs reach the low end
     const yaw = yawNegZ(dir * p.dz, -dir * p.dx); // open side (local -Z) toward the kerb
+    const box = big ? this.kit.pieces.transitShelter.meta : SHELTER_BOX;
+    if (!this.offRoad(pieceBoxes(box, p.x, p.z, yaw))) return; // its whole length behind the kerb, where the street widens or bends too
     const W = (lx, lz) => { const [ox, oz] = rotXZ(yaw, lx, lz); return [p.x + ox, p.z + oz]; };
     const ax = Math.cos(yaw), az = -Math.sin(yaw); // local +X in world
     if (big) this.F.add('transitShelter', p.x, y, p.z, yaw);
@@ -980,7 +1010,7 @@ export class Props {
     if (this.spot(bx, bz, 0.2, 0, false)) this.sign(bx, this.baseY(bx, bz), bz, 'bus', yawFace(ax, az), 0.42, 0.72, 2.35, 'bus');
     if (this.keep) { const q = at(R, s, dir * (st.hw + 0.4)); this.keep.add(q.x, q.z, tx, tz, hl + 6, 0.9); } // the kit: the boarding strip at the kerb
     for (let u = -hl; u <= hl; u++) for (const v of [-0.75, 0, 0.7]) { const [gx, gz] = W(u, v); this.grid.add(gx, gz); }
-    pieceColliders(this.colliders, big ? this.kit.pieces.transitShelter.meta : SHELTER_BOX, p.x, y, p.z, yaw);
+    pieceColliders(this.colliders, box, p.x, y, p.z, yaw);
     shelters.push({ x: p.x, z: p.z, name, tx, tz, hl }); cnt.shelters++;
   }
 
