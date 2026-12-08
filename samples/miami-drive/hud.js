@@ -23,8 +23,8 @@ const CSS = `
 .mi-speedo .ui-rv.xl{font-size:74px;font-weight:200;color:rgba(255,255,255,.88);text-shadow:0 0 10px rgba(56,225,255,.2)}
 .mi-gear{position:absolute;right:26px;bottom:20px;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;
   font:600 22px var(--ui-font);color:#fff;border:1.5px solid rgba(255,61,139,.85);box-shadow:0 0 6px rgba(255,61,139,.25),inset 0 0 6px rgba(255,61,139,.15)}
-.mi-unit{position:absolute;left:28px;bottom:30px;font:500 11px var(--ui-font);letter-spacing:.3em;color:rgba(255,255,255,.65)}
-.mi-rpm{position:absolute;left:0;right:0;top:136px;text-align:center;font:500 10px var(--ui-font);letter-spacing:.3em;color:rgba(255,255,255,.5)}
+.mi-unit{position:absolute;left:28px;bottom:30px;font:500 15px var(--ui-font);letter-spacing:.3em;color:rgba(255,255,255,.65)}
+.mi-rpm{position:absolute;left:0;right:0;top:136px;text-align:center;font:500 15px var(--ui-font);letter-spacing:.3em;color:rgba(255,255,255,.5)}
 .mi-clock{position:fixed;top:max(18px,env(safe-area-inset-top));right:calc(max(14px,env(safe-area-inset-right)) + 58px);padding:9px 16px;
   border-radius:14px;display:flex;gap:16px;align-items:baseline;transform-origin:100% 0;transform:scale(var(--ui-scale))}
 .mi-clock b{font:300 22px var(--ui-font);color:#fff;font-variant-numeric:tabular-nums}
@@ -35,7 +35,10 @@ const CSS = `
 /* quiet, small instruments (the reference's HUD is a small corner map and a few numbers): ~9-10 % of the frame width */
 .ui-corner.mi-speedo-wrap{transform:scale(calc(var(--ui-scale) * 0.56))}
 .mi-touch .mi-title,.mi-touch .mi-clock{display:none}
-.mi-touch .ui-corner.mi-speedo-wrap{top:max(10px,env(safe-area-inset-top));bottom:auto;right:calc(max(10px,env(safe-area-inset-right)) + 54px);transform-origin:100% 0;transform:scale(calc(var(--ui-scale) * 0.45))}
+.mi-touch .ui-corner.mi-speedo-wrap{top:max(10px,env(safe-area-inset-top));bottom:auto;right:calc(max(10px,env(safe-area-inset-right)) + 72px);transform-origin:100% 0;transform:scale(calc(var(--ui-scale) * 0.65))}
+/* phones: the speed's unit and gear and the street at 11 px or more, clear of the RST and HB buttons and the stick */
+.mi-touch .mi-rpm{display:none}.mi-touch .mi-unit{bottom:18px;font-size:22px}
+.mi-touch .mi-street{margin-top:6px;font-size:15px;line-height:1.15;letter-spacing:.14em}.mi-touch .mi-street small{font-size:14px;letter-spacing:.16em}
 @media (max-height:500px){.mi-title{display:none}}
 .mi-osm{position:fixed;left:50%;bottom:max(4px,env(safe-area-inset-bottom));transform:translateX(-50%);font:400 9px var(--ui-font);color:rgba(255,255,255,.45);letter-spacing:.04em;pointer-events:none}
 `;
