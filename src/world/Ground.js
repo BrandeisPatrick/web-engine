@@ -27,7 +27,7 @@ export const WALK_STYLES = {
   // Atlanta: Stone Mountain granite kerbs, a brick band along Peachtree's kind of main street
   atlanta: { flag: GROUND.flag, band: 1.0, kerb: 'granite', covers: true, tone: [0.36, 0.35, 0.33], brick: [0.17, 0.08, 0.055] },
   // New York: 5 ft flags, granite kerbs (the street kit lays its own stones and covers over the straight runs)
-  nyc: { flag: 1.524, band: 0, kerb: 'granite', covers: false, pits: false, tone: [0.36, 0.355, 0.345], brick: [0.3, 0.12, 0.07] },
+  nyc: { flag: 1.524, band: 0, kerb: 'granite', covers: false, pits: false, tone: [0.31, 0.305, 0.297] },
 };
 
 const NOISE = /* glsl */`
@@ -116,8 +116,8 @@ vec3 gC; float gH = 0.0, gR = 0.86; vec2 gTilt = vec2(0.0);
     float wall = (1.0 - smoothstep(0.0, 0.35, fd)) * step(0.3, W);
     flag *= (1.0 + 0.06 * walkLine) * (1.0 - 0.3 * wall * (0.7 + 0.3 * n3));
     vec2 gq = P * 7.0; float gum = near * step(0.99 - 0.006 * walkLine, gHash(floor(gq))) * (1.0 - smoothstep(0.08, 0.2, length(fract(gq) - 0.5)));
-    float stain = smoothstep(0.66, 0.8, gNoise(P * 0.7 + 21.0) * 0.7 + gNoise(P * 2.9) * 0.3);
-    flag *= (1.0 - 0.5 * gum) * (1.0 - 0.28 * stain);
+    float stain = smoothstep(0.7, 0.84, gNoise(P * 1.1 + 21.0) * 0.6 + gNoise(P * 3.7) * 0.4);
+    flag *= (1.0 - 0.5 * gum) * (1.0 - 0.18 * stain);
     // utility covers in the walk (a meter box by the kerb, a valve, a vault lid by the frontage)
     float cov = 0.0, covRim = 0.0;
     if (uCovers > 0.5 && kind < 0.5) {

@@ -1217,8 +1217,8 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
       buildings: C.buildings ?? o.chunkBuildings ?? 320,
       'sidewalks+structures': C.structures ?? o.chunkStructures ?? 320,
       sidewalks: C.structures ?? o.chunkStructures ?? 320,
-      'ground-decals': C.structures ?? o.chunkStructures ?? 320,
       ground: C.ground ?? o.chunkGround ?? 640,
+      // not the ground decals (Ground.js): one draw for the whole map, a few tens of thousands of triangles
       // the rails and the waterfront (Shore's group): one mesh each across the whole map, so all of it was drawn
       // whenever any of it was in view (the harbour behind the camera with the streets ahead). Not the roads: their
       // coplanar layers (patches, markings) rely on the merged mesh's draw order
