@@ -7,7 +7,7 @@ each detail pass, so this story does not rank the two.**
 
 The round's rule, from the first message on 5 December, was that one model makes each Blender asset's first model and
 another details it ([First model, then detail](07-first-model-then-detail.md)): Opus first, Fable for the detail. Then
-Fable was unavailable for some days. The owner's answer:
+Fable was unavailable, until 13 December. The owner's answer, on 7 December:
 
 > "Yes use opus now"
 

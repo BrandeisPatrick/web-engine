@@ -63,7 +63,7 @@ waited in the first queue.
 mostly idle. The cause was the rule that keeps a measurement honest: a measurement holds the machine quiet for its
 whole wait and run, and the second lane starts nothing meanwhile. A dozen agents had each queued a before-and-after
 timing for their branch, so the first queue was one measurement after another, and each of them first waited for the
-Blender runs of two new modelling agents to end. The way out came from the owner, for another reason: he asked for far
+Blender runs of two new modelling agents to end. The way out came from the owner, for another reason: the owner asked for far
 more detail and made 30 frames a second the only standard, which took the frame budget from 12 ms to 20 ms. A few
 tenths of a millisecond no longer decided whether a branch merged, so the orchestrator told the agents to drop their
 timing jobs: the merger measures everything together when it records an attempt, and goes back to a branch whose part

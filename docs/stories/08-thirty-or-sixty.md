@@ -2,13 +2,13 @@
 
 ## What the owner said
 
-On the evening of 6 December the orchestrator asked the owner a question. On his 3440 x 1440 display Miami missed
+On the evening of 6 December the orchestrator asked the owner a question. On the owner's 3440 x 1440 display Miami missed
 about one frame in six. The engine already lowers its internal resolution when frames run late, in three steps (100,
 87 and 75 %), and Miami was on the last step and still late. The question was whether to add a fourth step, about
 65 %, for large displays. The orchestrator recommended yes and called it the owner's call "because it changes how the
 game looks".
 
-He asked "What us the question", read the explanation, and answered:
+The owner asked "What us the question", read the explanation, and answered:
 
 > "Sorry, I'm just a bit confused, right? It's like, think about like a regular game module user. You either do 30 FPS
 > or 60, depending on the performance. And also for mobile, mobile usually 30."
@@ -59,11 +59,11 @@ and two minutes later:
 > "No need for 60 fps"
 
 So the mode became a single standard. An agent made both tiers run a steady 30 frames a second and the owner's
-decision moved the desktop frame budget from 12 ms to 20 ms (`bench/budgets.json` changes only on his word). The 8 ms
+decision moved the desktop frame budget from 12 ms to 20 ms (`bench/budgets.json` changes only on the owner's word). The 8 ms
 it freed was meant for detail: the desktop tier draws farther and denser. Its own before-and-after pictures were
 honest that the gain was hard to see; the detail that shows came later, from the building, street and ground kits.
 
-Late that evening he added: "after you are done, remove 30 fps options". The pause card's "Frame rate" row (Auto, 60,
+Late that evening the owner added: "after you are done, remove 30 fps options". The pause card's "Frame rate" row (Auto, 60,
 30) and its saved setting went out with the merge of that work at about 1 AM on 8 December. What stays is a switch in
 the page address, `?fps=0`, that only the measuring scripts use, so a timed run still reads what a frame costs the
 machine rather than the 33 ms the cap holds it to.

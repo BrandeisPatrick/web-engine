@@ -3,7 +3,7 @@
 ## What the owner said
 
 Just before midnight on 6 December the orchestrator sent the owner a picture of the first build of Atlanta's lowered
-freeway. He answered:
+freeway. The owner answered:
 
 > "Don't you think this, the asset, the building, the wall, the street, is lacking a lot of details?"
 
@@ -12,9 +12,9 @@ The orchestrator agreed, listed what was missing surface by surface, and started
 > "Well, you have an entire night to work on this. Don't worry about it. I mean, you have many days to work on it.
 > Don't worry about it. Just give me a concise timeline detail."
 
-The orchestrator gave him a table of five days: tonight the lowered freeway, a first buildings pass and a wall kit in
+The orchestrator gave the owner a table of five days: tonight the lowered freeway, a first buildings pass and a wall kit in
 Blender; day 2 the kit placed, road wear and traffic, the full check; day 3 Atlanta's landmark towers; day 4 the same
-pass in Chicago, New York and Miami; day 5 a speed pass, the full check again, then his drive. Half an hour later:
+pass in Chicago, New York and Miami; day 5 a speed pass, the full check again, then the owner's drive. Half an hour later:
 
 > "Well, we need 5 days. Can we make it faster? You can literally work all night, right?"
 

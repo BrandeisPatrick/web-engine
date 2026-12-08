@@ -272,7 +272,7 @@ scripts in `tools/team/` that carry them (each says in its header which lost hou
 - **Nothing else while someone measures.** A measurement runs inside its `gpu-run.sh` ticket under
   `tools/team/quiet.sh <command>`. It takes the quiet lock: no new second-lane job starts, and it waits for the
   running second-lane jobs, Blender runs and test suites to end. `QUIET_IDLE=1` also waits until the owner is not
-  using the GPU (`wait-idle.sh`, exit 97 if he is). Start every `npm test` and Blender run with
+  using the GPU (`wait-idle.sh`, exit 97 if so). Start every `npm test` and Blender run with
   `tools/team/cpu-run.sh <command>`, which waits while a quiet lock is held.
 - **Keep timing jobs rare.** Every measurement holds the machine quiet for its whole wait and run, and the second
   lane stands still meanwhile. When a dozen agents each queued a before-and-after timing for their branch, 18

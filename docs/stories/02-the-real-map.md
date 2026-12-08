@@ -16,7 +16,7 @@ On the evening of 6 December, after an earlier audit had already removed a phant
 > "Atlanta high way is def not built right"
 
 The orchestrator answered with a theory (the real Connector runs below the streets, the game's at street level), said
-it was its own reading, and asked which part he meant. His reply came the same minute:
+it was its own reading, and asked which part the owner meant. The reply came the same minute:
 
 > "Look at ur map
 > U can use google map for additional details"
