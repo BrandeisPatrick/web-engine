@@ -37,7 +37,7 @@ import * as THREE from 'three';
 import { RBIT, samplePolyline } from './RoadNetwork.js';
 import { pointInPoly, ringBounds, signedArea, mulberry32, hashStr, clamp } from './geom.js';
 import { buildTreeMeshes } from './Vegetation.js';
-import { BRIDGE } from './standard.js';
+import { BRIDGE, PARK_CLEAR } from './standard.js';
 import { SegmentHash } from '../physics/spatial.js';
 import { NearestLights } from '../render/NearestLights.js';
 import { makeVehicleGeometry, VEHICLE_SPECS, pickVehicleColor, createVehicleMaterial, PartBuilder } from './Vehicles.js';
@@ -84,6 +84,15 @@ function distToInt(ints, s) {
   let best = Infinity, r = 0;
   for (const it of ints) { const d = Math.abs(it.s - s); if (d < best) { best = d; r = it.r; } }
   return [best, r];
+}
+/** Distance from (x, z) to polyline P. */
+function lineDist(P, x, z) {
+  let best = Infinity;
+  for (let i = 0; i + 1 < P.length; i++) {
+    const [ax, az] = P[i], dx = P[i + 1][0] - ax, dz = P[i + 1][1] - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+    best = Math.min(best, Math.hypot(ax + dx * t - x, az + dz * t - z));
+  }
+  return best;
 }
 
 const POINT_LIGHTS = 8; // real lamp PointLights (see header)
@@ -512,7 +521,9 @@ export class Props {
       const st = R.st;
       if (R.filler || R.bridge || st.minor || !(st.parkW > 0)) continue;
       if (this.streets.boulevard(R.name || '', R)) continue; // car-free boulevard
+      const narrow = st.lanes * st.laneW + st.sh[0] + st.sh[1] < PARK_CLEAR; // standard 1 rule 8: the right side only
       for (const side of [-1, 1]) {
+        if (side < 0 && narrow) continue;
         if (rnd() < 0.12) continue;
         const occ = 0.45 + rnd() * 0.4;
         for (let s = 6 + rnd() * 4; s < R.pp.L - 5; s += 6.3) {
@@ -523,6 +534,9 @@ export class Props {
           const [x, z, dx, dz] = samplePolyline(R.pts, R.pp, s);
           const off = st.hw - st.parkW * 0.5 - 0.05;
           const px = x - dz * off * side, pz = z + dx * off * side;
+          // inside its parking lane: its middle and both ends 1 m or more from the lane's inner edge and from the kerb
+          // (on the inside of a bend the next segment comes nearer; on the outside its ends run out to the kerb)
+          if ([-2.2, 0, 2.2].some((e) => { const d = lineDist(R.pts, px + dx * e, pz + dz * e); return d < st.hw - st.parkW + 1 || d > st.hw - 0.9; })) continue;
           if (this.raster && this.raster.any(px, pz, 1.2, RBIT.SERVICE | RBIT.BUILDING | RBIT.WATER)) continue;
           if (this.grid.near(px, pz, 2.5)) continue;
           const fwd = st.oneway || side > 0 ? 1 : -1;

@@ -27,6 +27,8 @@ export const ROAD = {
 /** Main-road ramps and slip lanes: trunk_link, primary_link, secondary_link, tertiary_link. */
 export const LINK = { lane: 3.4, solo: 4.3, lanes: [1, 1], shoulder: [0.6, 0.6], park: 0, walk: 0 };
 
+/** Parked cars leave a lane: a side's parking lane takes cars only where the travelled way beside it is at least this wide (WORLD_STANDARD 1 rule 8). */
+export const PARK_CLEAR = 3.3;
 /** Nothing the car can drive on is narrower than this, paved; a two-way service road, alley or driveway than the second. */
 export const MIN_PAVED = 4.5, MIN_PAVED_TWO_WAY = 5.0;
 /** A map width wins over lanes x lane width when it gives at least this per lane and is under MAX_MAP_WIDTH. */

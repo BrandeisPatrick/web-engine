@@ -3,12 +3,12 @@
 // built as their demos build them: lots laid out with accessible bays and their hatched aisles, the walk mesh's
 // attribute, the decals lifted with a polygon offset (rule 1.7), tree pits only in sidewalks, and the sidewalk drawn
 // where the physics puts it: almost none of it stands at kerb height over a driveway the car drives at road height
-// (before this check: Atlanta 11,514 m2, New York 1,333 m2).
+// (before this check: Atlanta 11,514 m2, New York 1,333 m2); and the parked cars leave a lane to drive (standard 1 rule 8).
 // Run: node --import ./test/helpers/dom-shim.mjs test/ground.mjs
 import fs from 'node:fs';
 import * as THREE from 'three';
-import { MapWorld, layoutLot, RBIT } from '../src/world/index.js';
-import { GROUND } from '../src/world/standard.js';
+import { MapWorld, layoutLot, RBIT, VEHICLE_SPECS } from '../src/world/index.js';
+import { GROUND, PARK_CLEAR } from '../src/world/standard.js';
 
 let failures = 0;
 const check = (name, ok, got = '') => { if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${got !== '' ? `  (${got})` : ''}`); };
@@ -62,6 +62,23 @@ for (const [city, walk] of [['atlanta', 'atlanta'], ['nyc', 'nyc']]) {
     }
   }
   check(`${city}: sidewalk at kerb height over driveways at most 0.4 % of the walk`, drive <= 0.004 * top, `${Math.round(drive)} of ${Math.round(top)} m2`);
+  // standard 1 rule 8: each parked car inside the parking lane of the nearest way, none on the left of a street with under PARK_CLEAR to drive
+  const PC = world.props.parked, lanes = world.net.list.filter((R) => R.st.parkW > 0 && !R.bridge && !R.filler);
+  let parked = 0, outside = 0, left = 0;
+  for (let i = 0; i < PC.x.length; i++) {
+    let best = null;
+    for (const R of lanes) for (let k = 0; k + 1 < R.pts.length; k++) {
+      const [ax, az] = R.pts[k], dx = R.pts[k + 1][0] - ax, dz = R.pts[k + 1][1] - az, l = Math.hypot(dx, dz);
+      const t = ((PC.x[i] - ax) * dx + (PC.z[i] - az) * dz) / (l * l), lat = ((PC.x[i] - ax) * dz - (PC.z[i] - az) * dx) / l;
+      if (t >= 0 && t <= 1 && Math.abs(lat) <= R.st.hw && (!best || Math.abs(lat) < Math.abs(best.lat))) best = { R, lat };
+    }
+    if (!best) continue;
+    const { R, lat } = best, w = VEHICLE_SPECS[PC.typeNames[PC.type[i]]].W / 2, st = R.st;
+    parked++;
+    if (Math.abs(lat) - w < st.hw - st.parkW - 0.1 || Math.abs(lat) + w > st.hw + 0.1) outside++; // within 10 cm (where two ways meet)
+    if (lat > 0 && st.lanes * st.laneW + st.sh[0] + st.sh[1] < PARK_CLEAR) left++; // lat > 0: left of the way's direction
+  }
+  check(`${city}: parked cars inside their parking lanes, none on the left of a one-lane street (standard 1 rule 8)`, parked > 0 && !outside && !left, `${parked} cars, ${outside} outside, ${left} on the left`);
 }
 console.log(failures ? `\n${failures} FAILED` : '\nall passed');
 process.exit(failures ? 1 : 0);

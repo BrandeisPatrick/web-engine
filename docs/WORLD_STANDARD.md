@@ -154,6 +154,10 @@ Rules that go with the table:
    Nothing is hidden with a depth offset. Where ribbons share a junction box they draw the same plain asphalt there,
    so their overlap cannot be seen. `tools/road-overlaps.mjs` finds every spot where two road
    surfaces lie on each other (any `city.json`); `test/road-overlaps.mjs` holds the cities to it.
+8. **Parked cars leave a lane to drive.** A parked car stands inside its parking lane, and a side's parking lane
+   takes cars only where the travelled way left beside them is at least 3.3 m (`PARK_CLEAR`). A one-lane street
+   (a local street of 8 m: 3.2 m between its parking lanes) parks on its right side only; its left parking lane
+   stays empty, so the way to drive is 5.6 m. A street of two lanes or more keeps both sides.
 
 ## 2. Bridges
 

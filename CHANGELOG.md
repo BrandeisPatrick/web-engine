@@ -1,6 +1,13 @@
 # Changelog
 
 ## Unreleased
+- Parked cars leave a lane to drive (docs/WORLD_STANDARD.md section 1 rule 8, `PARK_CLEAR` 3.3 m in standard.js).
+  New York's one-lane side streets (8 m: one 3.2 m lane between two parking lanes) had cars parked on both sides, and
+  a scripted drive down West 39th Street hit them twice at 22 m/s. A one-lane street now parks on its right side only,
+  its left parking lane empty, so the way to drive is 5.6 m; a street of two lanes or more keeps both sides. A parked
+  car also stays inside its parking lane on a bend: on the inside of one the next stretch of road came up to 1.9 m
+  nearer than the lane's edge (five cars in Atlanta's McGill Park Avenue and Centennial Olympic Park Drive).
+  `test/ground.mjs` holds both cities to it.
 - Where the bridge rules meet the exits: a main road's deck whose foot is the node a ground ramp leaves (or joins)
   stays on the ground to the ramp's gore nose before it climbs (standard 2.4, `RoadNetwork.footZone`), and a gore on
   a deck's ground part is a ground gore (in the ground hash, no deck underside, no barrier across its end). Chicago's
