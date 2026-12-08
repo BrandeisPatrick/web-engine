@@ -30,7 +30,9 @@
 //   kit, city                       the street kit (StreetKit.js loadStreetKit) and the city it dresses ('atlanta',
 //                                   'new-york', 'chicago', 'miami'): every type the kit has is drawn from it at three
 //                                   levels (near / mid / far by distance, see LOD), nothing stands in a crossing, a
-//                                   driveway or a bus boarding area, and dressStreets adds what Furniture.js never had
+//                                   driveway or a bus boarding area, and dressStreets adds what Furniture.js never had;
+//                                   the city's look (StreetKit.js LOOKS) sets how its signals are mounted, its benches
+//                                   and whether it has wooden utility poles
 //   lots                            car parks laid out in bays (MapWorld world.lots): the kit's lot lights stand on their
 //                                   head lines, its dumpsters and bins off their bays and aisles
 //   plant                           [[x, z, park kind]]: trees for the bare ground (Verge.js, standard section 8)
@@ -46,7 +48,7 @@ import {
   FURNITURE_META, makeFurnitureGeometry, makeShelterGlassGeometry, makePanelGeometry, makeDecalGeometry,
   createFurnitureMaterial, createPanelMaterial, createShelterGlassMaterial, buildSignAtlas,
 } from './Furniture.js';
-import { dressStreets, crossingZones, pieceColliders, pieceBoxes } from './StreetKit.js';
+import { dressStreets, crossingZones, pieceColliders, pieceBoxes, streetLook } from './StreetKit.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _e = new THREE.Euler();
 const _q2 = new THREE.Quaternion(), _n = new THREE.Vector3();
@@ -160,7 +162,7 @@ const roadRule = (v, dflt) => (typeof v === 'function' ? v : v instanceof RegExp
 
 export class Props {
   constructor({ net, raster, colliders, data, isLand, groundAt, seed = 7, streets = null, signStyle = null, trees = null, lights = null, skipLamps = null, reach = 1, kit = null, city = null, lots = null, plant = null }) {
-    this.kit = kit; this.city = city;
+    this.kit = kit; this.city = city; this.look = kit ? streetLook(city) : {}; // the city's look with the kit (StreetKit.js LOOKS)
     this.lots = lots || []; // car parks laid out in bays (MapWorld world.lots, Ground.js layoutLot): the kit's lot pieces keep off them
     this.net = net; this.raster = raster; this.colliders = colliders; this.data = data; this.isLand = isLand;
     this.gy = groundAt || (() => 0);
@@ -404,8 +406,9 @@ export class Props {
         this._sigPolePts.push([px, pz, by, 0]);
         const armLen = Math.max(2.5, Math.min(road.ow ? road.hw * 1.6 : road.hw * 0.95, 11));
         const armYaw = yawX(-r[0], -r[1]), face = [-f[0], -f[1]];
-        // a mast (7 m, its arm across the approach) only where no road deck passes low over pole or arm (standard 2, rule 7)
-        const mast = armLen >= 6 && !this.underDeck(px, pz, 1, 9, false) && !this.underDeck(px - r[0] * armLen, pz - r[1] * armLen, 1, 9, false);
+        // a mast (7 m, its arm across the approach) only where no road deck passes low over pole or arm (standard 2, rule 7),
+        // and not in a city whose signals stand on the corner poles (Chicago's)
+        const mast = armLen >= 6 && this.look.signals !== 'post' && !this.underDeck(px, pz, 1, 9, false) && !this.underDeck(px - r[0] * armLen, pz - r[1] * armLen, 1, 9, false);
         this._sigPolePts[this._sigPolePts.length - 1][3] = mast ? 0.2 : 0.1; // pole radius at blade height
         if (mast) { // mast arm over wide approaches, heads hung above each lane group
           this.F.add('mastPole', px, by, pz, armYaw);
@@ -426,6 +429,9 @@ export class Props {
           this.F.add('pedPole', px, by, pz, armYaw);
           this.colliders.add(px - 0.2, by - 0.2, px + 0.2, by + 4.7, pz - 0.2, pz + 0.2, 3);
           heads.push({ x: px - r[0] * 0.46, z: pz - r[1] * 0.46, y: by + 4.45, face, group, sig });
+          // a city's corner posts (no mast arms) carry a second head, for the crossing street's traffic that has this
+          // corner on its far left: two heads on every approach
+          if (this.look.signals === 'post' && !(other.ow && r[0] * other.dir[0] + r[1] * other.dir[1] < 0)) heads.push({ x: px - f[0] * 0.6, z: pz - f[1] * 0.6, y: by + 4.45, face: [-r[0], -r[1]], group: 1 - group, sig });
         }
         // pedestrian heads for the two crosswalks at this corner: across `road` (walk with `other`), across `other`
         peds.push({ x: px, y: by, z: pz, face: [-r[0], -r[1]], group: 1 - group, sig });
@@ -892,8 +898,8 @@ export class Props {
           const p = at(R, s, side * (hw + sw * 0.62));
           const q = at(R, s - 0.85, side * (hw + sw * 0.62)), q2 = at(R, s + 0.85, side * (hw + sw * 0.62));
           if (!this.spot(p.x, p.z, 0.45, 1.6) || !this.spot(q.x, q.z, 0.3, 0) || !this.spot(q2.x, q2.z, 0.3, 0)) continue;
-          const y = this.baseY(p.x, p.z);
-          F.add('bench', p.x, y, p.z, toRoadYaw(p, side));
+          const y = this.baseY(p.x, p.z), L = this.look; // a city's own bench with the kit (Miami's pastel benches)
+          F.add(L.bench || 'bench', p.x, y, p.z, toRoadYaw(p, side), L.benchColors ? { color: col(L.benchColors[Math.floor(rnd() * L.benchColors.length)]) } : null);
           this.grid.add(p.x, p.z); this.grid.add(q.x, q.z); this.grid.add(q2.x, q2.z);
           this.collide(p.x, y, p.z, Math.abs(p.dx) * 0.9 + Math.abs(p.dz) * 0.3, Math.abs(p.dz) * 0.9 + Math.abs(p.dx) * 0.3, 0.85); cnt.benches++;
         }
@@ -1044,7 +1050,7 @@ export class Props {
     for (const R of this.net.list) {
       const st = R.st, name = R.name || '';
       if (R.filler || R.bridge || st.minor || !st.sidewalk) continue;
-      if (!/^(residential|unclassified|living_street)$/.test(st.base) || !this.streets.utilityPoles(name, R)) continue;
+      if (!/^(residential|unclassified|living_street)$/.test(st.base) || !this.streets.utilityPoles(name, R) || this.look.utilityPoles === false) continue;
       if (hashStr(name || String(R.pts[0])) > 0.7) continue; // most downtown wiring is underground
       const side = hashStr(name + '#') < 0.5 ? -1 : 1;
       let prev = null;

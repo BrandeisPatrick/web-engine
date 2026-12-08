@@ -1,7 +1,8 @@
 // The street furniture kit (world/StreetKit.js) in Props on the baked cities: every Furniture.js type has its kit piece,
-// nothing the kit places stands in a carriageway, a crossing or a driveway, the poles, hydrants, bollards, cabinets,
-// mailboxes, bins, dumpsters and shelters have colliders that stay off the carriageway (Chicago's and Miami's
-// furniture too), the placement is the same on every build, and with the kit off Props draws only Furniture.js's pieces.
+// a city's paint changes only its own pieces, nothing the kit places stands in a carriageway, a crossing or a driveway,
+// each city has its own pieces, the poles, hydrants, bollards, cabinets, mailboxes, bins, dumpsters, shelters and
+// planters have colliders that stay off the carriageway (Chicago's and Miami's procedural furniture too), the placement
+// is the same on every build, and with the kit off Props draws only Furniture.js's pieces.
 // Run with the canvas shim: node --import ./test/helpers/dom-shim.mjs test/street-kit.mjs
 import fs from 'node:fs';
 import * as THREE from 'three';
@@ -12,12 +13,18 @@ import { mapCities } from './helpers/cities.mjs';
 let failures = 0;
 const check = (name, ok, got = '') => { if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${got !== '' ? `  (${got})` : ''}`); };
 const b = fs.readFileSync(new URL('../samples/public/street/kit.glb', import.meta.url));
-const kit = await parseStreetKit({ mid: b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) });
+const mid = () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
+const kit = await parseStreetKit({ mid: mid() });
 const K = kit.pieces;
 const missing = FURNITURE_TYPES.filter((t) => !(K[t] && K[t].meta.replaces === t && K[t].geo[1]));
 check('every Furniture.js type has a kit piece that replaces it, with a mid level', !missing.length, missing.join(' '));
 check('without kit-near.glb the near level is the mid level', !kit.near && FURNITURE_TYPES.every((t) => K[t].geo[0] === K[t].geo[1]));
 check('the shelter keeps its glass apart (the blended mesh)', !!K.shelter.clear[1] && !!K.shelter.geo[1]);
+// a city's paint (LOOKS): Chicago's lamp poles dark, Miami's pale, a piece neither repaints as built
+const lum = (P) => { const c = P.geo[1].attributes.color.array; let s = 0; for (const v of c) s += v; return s / c.length; };
+const [CH, MI] = await Promise.all(['chicago', 'miami'].map(async (city) => (await parseStreetKit({ mid: mid(), city })).pieces));
+const same = (P) => P.geo[1].attributes.color.array.every((v, i) => v === K.hydrant.geo[1].attributes.color.array[i]);
+check("a city's paint: Chicago's lamp poles dark, Miami's pale, the hydrant as built", lum(CH.cobra) < 0.3 * lum(K.cobra) && lum(MI.cobra) > lum(K.cobra) && same(CH.hydrant) && same(MI.hydrant), `cobra ${lum(K.cobra).toFixed(3)}, Chicago ${lum(CH.cobra).toFixed(3)}, Miami ${lum(MI.cobra).toFixed(3)}`);
 // a piece turned off the axes is boxed in slices that keep within 0.2 m of its long faces (one box round New York's
 // subway stair turned 30 degrees reached 1.9 m past them into the street, where the park-viaduct-north drive hit it)
 let bulge = 0;
@@ -64,7 +71,9 @@ function edgeBays(city, w) {
 const list = (w) => [...w.props.F.types].map(([t, L]) => [t, L.map((i) => [i.x, i.y, i.z, i.yaw])]);
 const SIGNALS = new Set(['mastPole', 'mastArm', 'pedPole', 'sigHead', 'pedHead']);
 const MOUNTED = new Set(['signBracket', 'signBladeBracket', 'standpipe']);
-const SOLID = new Set(['hydrant', 'bollard', 'cabinetTelecom', 'mailbox', 'cobra', 'cobraRes', 'utilityPole', 'utilityPoleTx', 'mastPole', 'pedPole', 'payStation', 'busStopPole', 'lotLight', 'loadingZonePole', 'bikeDockKiosk', 'dumpster', 'wheeledBin', 'barricade', 'transitShelter']);
+const SOLID = new Set(['hydrant', 'bollard', 'cabinetTelecom', 'mailbox', 'cobra', 'cobraRes', 'utilityPole', 'utilityPoleTx', 'mastPole', 'pedPole', 'payStation', 'busStopPole', 'lotLight', 'loadingZonePole', 'bikeDockKiosk', 'dumpster', 'wheeledBin', 'barricade', 'transitShelter', 'medianPlanter', 'palmRing']);
+// each city's own pieces (StreetKit.js LOOKS) besides the common ones
+const OWN = { chicago: ['medianPlanter', 'ornateRailing', 'treeGuard'], miami: ['palmRing', 'coralWall', 'pastelBench'] };
 // the furniture's colliders stay off the carriageway (WORLD_STANDARD 1.11): no box on the ground reaches with a corner
 // 0.25 m or more inside a street's paved half width (DBG=1 lists each, with the piece nearest)
 function offRoad(city, w) {
@@ -96,13 +105,14 @@ function offRoad(city, w) {
   check(`${city}: no furniture collider reaches 0.25 m onto a carriageway`, n === 0, `${n} ${first}`);
 }
 
-for (const { city, map } of mapCities(['atlanta', 'nyc'])) {
+for (const { city, map } of mapCities(['atlanta', 'nyc', 'chicago', 'miami'])) {
   const name = city === 'nyc' ? 'new-york' : city;
   const w = await build(map, { kit, city: name }), P = w.props, r = w.raster, net = w.net;
   const zones = crossingZones(net);
   const extra = P.counts.streetKit || {};
   log(`-- ${city}: ${P.counts.furnitureInstances} instances, kit added ${JSON.stringify(extra)}`);
   check(`${city}: the kit adds hydrants, bins, cabinets, racks, bike docks, loading zones and tree grates`, ['hydrant', 'trashCan', 'cabinetTelecom', 'bikeRackU', 'bikeDock', 'loadingZonePole', 'treeGrate'].every((t) => extra[t] > 0), JSON.stringify(extra));
+  if (OWN[city]) check(`${city}: its own pieces (${OWN[city].join(', ')})`, OWN[city].every((t) => P.F.count(t) > 0), OWN[city].map((t) => `${t} ${P.F.count(t)}`).join(', '));
   // nothing on a carriageway, a driveway or a crossing (the signals stand at the corners by design; mounted pieces hang
   // on a pole or a wall; a piece on a deck stands on its barrier)
   let road = 0, cross = 0; const bad = [];
@@ -147,11 +157,8 @@ for (const { city, map } of mapCities(['atlanta', 'nyc'])) {
   check(`${city}: with the kit off nothing is kept out and one level is drawn`, !off.props.keep && off.props.furniture.lv.every((L) => L.g[0] === L.g[1] && L.g[1] === L.g[2]) && !off.props.furniture.glass);
   offRoad(`${city} (kit off)`, off);
 }
-// Chicago and Miami: Props's own furniture (no kit), the same rule for its colliders; with the kit, its car parks' edges
-for (const { city, map } of mapCities(['chicago', 'miami'])) {
-  offRoad(city, await build(map, undefined));
-  edgeBays(`${city} (kit on)`, await build(map, { kit, city }));
-}
+// Chicago and Miami on phones: Props's own furniture (no kit), the same rule for its colliders
+for (const { city, map } of mapCities(['chicago', 'miami'])) offRoad(`${city} (kit off)`, await build(map, undefined));
 
 console.log(failures ? `\n${failures} check(s) failed` : '\nall street kit checks passed');
 process.exitCode = failures ? 1 : 0;
