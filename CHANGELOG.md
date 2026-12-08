@@ -1,6 +1,14 @@
 # Changelog
 
 ## Unreleased
+- The building facade kit is on the street walls near the car in Atlanta and Chicago (the desktop tier;
+  `world/BuildingKit.js`, `loadBuildingKit`, `MapWorld({ buildings: { kit } })` with style.massing; `?nobuildingkit`
+  leaves it out): a shop front, door, lobby, stoop, garage door or loading dock in each ground-floor bay by what the
+  building is, the window unit of its style in every opening with shutters, air conditioners and flower boxes here
+  and there, and the shops' sign bands, awnings, blade signs and lamps as modelled pieces. Within 30 m the near level,
+  to 60 m the mid, beyond the engine's own units and boxes as before, which the facade shaders hide where the kit
+  draws. Phones, Miami (its own district buildings) and night New York (its own shop fronts and window kit) are unchanged, and so is every building
+  with the kit off (`test/building-kit.mjs`).
 - First models of a building facade kit, made in Blender from code (`tools/blender/buildings/`, one command rebuilds
   it; `samples/public/buildings/building-kit.glb`, 465 KB): 92 pieces in five families (ground-floor bays, signs and
   awnings; window units, balconies and fire-escape floors; trim by the metre with its corners and wall clutter; roof

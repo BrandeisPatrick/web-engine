@@ -1441,8 +1441,11 @@
      "samples/public/buildings/building-kit.glb"
     ]
    },
-   "usedBy": [],
-   "via": null,
+   "usedBy": [
+    "atlanta-drive",
+    "chicago-drive"
+   ],
+   "via": "MapWorld",
    "reusable": true,
    "reason": null,
    "credit": {
@@ -1476,7 +1479,7 @@
    ],
    "thumb": "catalog/thumbs/building-kit.jpg",
    "preview3d": true,
-   "description": "The first models (blockout) of a facade kit for the buildings Buildings.js generates, modelled in Blender from code (tools/blender/buildings/, the contract in its README.md): ground-floor bays (shop with a recessed door, display window, double door with canopy, office lobby, stoop, garage, loading dock, roller shutter, service door, blank bay, restaurant, corner entrance), sign fascia, blade sign, awnings, canopy, lamp; window units for every facade style with shutters, air conditioner, flower box and Juliet rail; balconies and fire-escape floors that stack; cornices, string course, coping, water table and their corners, quoins, pilaster, wall clutter; roof plant (air handler, condenser, cooling tower, water tank, bulkhead, lift overrun, vents, duct, dish, mast, skylight, hatch, solar rack, billboard frame, plant screen); and pieces for New York, Chicago, Miami and Atlanta. Wall pieces sit on the wall face z = 0 looking +Z, +X to the right seen from the street, origin at their left end; bays and windows stretch by a stated rule. Plain named materials, no textures yet; no engine code loads it yet. Sign faces are blank (SignFace, uv 0..1).",
+   "description": "The first models (blockout) of a facade kit for the buildings Buildings.js generates, modelled in Blender from code (tools/blender/buildings/, the contract in its README.md): ground-floor bays (shop with a recessed door, display window, double door with canopy, office lobby, stoop, garage, loading dock, roller shutter, service door, blank bay, restaurant, corner entrance), sign fascia, blade sign, awnings, canopy, lamp; window units for every facade style with shutters, air conditioner, flower box and Juliet rail; balconies and fire-escape floors that stack; cornices, string course, coping, water table and their corners, quoins, pilaster, wall clutter; roof plant (air handler, condenser, cooling tower, water tank, bulkhead, lift overrun, vents, duct, dish, mast, skylight, hatch, solar rack, billboard frame, plant screen); and pieces for New York, Chicago, Miami and Atlanta. Wall pieces sit on the wall face z = 0 looking +Z, +X to the right seen from the street, origin at their left end; bays and windows stretch by a stated rule. Plain named materials, no textures yet; the engine places its frontages, window units, signs and awnings on the street walls near the car (world/BuildingKit.js, loadBuildingKit). Sign faces are blank (SignFace, uv 0..1).",
    "snippet": "import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';\nimport { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';\nconst gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(import.meta.env.BASE_URL + 'buildings/building-kit.glb');\nconst piece = (n) => gltf.scene.children.find((o) => o.userData.name === n);   // '<piece>' near, '<piece>.mid', '<piece>.far'\nlet x = -5;\nfor (const n of ['shop-bay-door', 'display-bay', 'stoop-door', 'double-door-canopy']) {\n  const m = piece(n).clone();\n  m.position.x = x;\n  x += m.userData.W + 0.3;\n  scene.add(m);\n}",
    "preview": {
     "az": 0,
