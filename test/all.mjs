@@ -31,6 +31,8 @@ const SUITES = [
   { file: 'road-overlaps.mjs', shim: true, slow: true },
   // the freeway kit (world/Roadside.js) on the baked cities: placed where freeways are, out of every carriageway
   { file: 'roadside.mjs', shim: true },
+  // the building facade kit (world/BuildingKit.js): its rules name only pieces it has, kit off builds as before, pieces inside their walls
+  { file: 'building-kit.mjs' },
   // Atlanta's landmark models against its map: names, origins, files, no generated block left inside one
   { file: 'landmarks.mjs' },
   // alone: 1e6 event emits in 21 ms idle, limit 150 (44 under load)

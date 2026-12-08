@@ -18,6 +18,14 @@
  "atlanta-map": {
   "ran": true
  },
+ "building-kit": {
+  "triangles": 1640,
+  "meshes": 22,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
  "chicago-landmarks": {
   "triangles": 18440,
   "meshes": 15,

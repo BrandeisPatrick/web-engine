@@ -145,7 +145,7 @@ export async function dressNyc(game) {
   applyPatches(streetMat, [weathering({ grime: 0, streaks: 0.25, dust: 0.3, macro: 0.12, seed: 11 })]);
   const ground = buildGroundFloors({ world, scene, signs, kit: streetKit0, material: streetMat, center: SQUARE, radius: DESK ? 220 : 150, lobbyIndex: interiors.length === INTERIORS.length ? INTERIORS.length - 1 : 0, clutter: DESK ? 1 : 0.5 });
   // window frames and AC units placed from the engine's real window layout (windowkit.js)
-  const kit = buildWindowKit({ world, scene, kit: streetKit0, material: streetMat, center: SQUARE, frameRadius: DESK ? 150 : 0, acRadius: DESK ? 230 : 140, frames: DESK });
+  const kit = buildWindowKit({ world, scene, kit: streetKit0, material: streetMat, center: SQUARE, frameRadius: DESK ? 150 : 0, acRadius: DESK ? 230 : 140, frames: DESK && !world.buildingKit }); // with the facade kit its window units are the frames
   ground.group.add(kitMeshes(streetKit0, streetMat, { center: SQUARE })); // a mesh per quadrant round the square: the frustum culls them
   // tower tops: setbacks, crowns, mechanical screens, turrets on the tall blocks (crowns.js; the roof clutter skips them)
   const crowns = buildCrowns({ world, scene, center: SQUARE, radius: DESK ? 950 : 600, max: DESK ? 400 : 160 });

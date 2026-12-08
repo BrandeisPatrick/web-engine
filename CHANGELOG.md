@@ -1,6 +1,25 @@
 # Changelog
 
 ## Unreleased
+- The building facade kit is on the street walls near the car in Atlanta and Chicago (the desktop tier;
+  `world/BuildingKit.js`, `loadBuildingKit`, `MapWorld({ buildings: { kit } })` with style.massing; `?nobuildingkit`
+  leaves it out): a shop front, door, lobby, stoop, garage door or loading dock in each ground-floor bay by what the
+  building is, the window unit of its style in every opening with shutters, air conditioners and flower boxes here
+  and there in a joinery colour by facade (cream or white sash on brick, bronze on offices, painted on houses), the shops'
+  sign frames round their painted faces, awnings, blade signs and lamps as modelled pieces, cornices, string courses,
+  coping and water tables by the metre with corner pieces, fire escapes, balconies, bay windows, quoins up pre-war
+  corners, downpipes, lamps by entrances, and the stair bulkheads and cooling towers of the roof plant. To 300 m from
+  the camera, the thinnest parts left out with distance (nothing under 1.5 px), beyond it the engine's own as before,
+  which the facade shaders hide where the kit draws. Night New York has it above its own shop fronts (Buildings.js
+  `style.kit: 'upper'`): the window units of each opening in place of windowkit.js's frames, cornices, string courses,
+  coping, quoins and fire escapes, its lit rooms as bright as before. Phones and Miami (its own district buildings) are unchanged, and so is every building
+  with the kit off (`test/building-kit.mjs`).
+- First models of a building facade kit, made in Blender from code (`tools/blender/buildings/`, one command rebuilds
+  it; `samples/public/buildings/building-kit.glb`, 465 KB): 92 pieces in five families (ground-floor bays, signs and
+  awnings; window units, balconies and fire-escape floors; trim by the metre with its corners and wall clutter; roof
+  plant; pieces for New York, Chicago, Miami and Atlanta), each with a mid and, where it stands out of the wall, a
+  far level, plain named materials and a stretch rule. The contract for the engine (frame, origins, sizes, triangles,
+  the near targets and where Buildings.js must change) is in the folder's README.md. No engine code uses it yet.
 - Atlanta's street bridges have no gap at their ends and North Avenue's is straight. A deck's barrier, its collider
   and the kit on it (parapet, fence, fascia, end post) now run on to 1 m past the cutting's wall wherever the deck's
   edge has the cutting beside it: before, a deck piece whose middle stood past the wall got no barrier, and about 20

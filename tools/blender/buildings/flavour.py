@@ -1,0 +1,331 @@
+"""Family 5, city flavour: a few pieces that make each city read as itself. Same frames as the other families
+(bay, window, run, corner, stack: see their modules). Neutral shapes, no brands or lettering.
+
+New York: brownstone stoop, cast-iron shopfront column (the rooftop water tank is roof.py's).
+Chicago: terracotta cornice (with its corner), three-part projecting bay (the Chicago window in an oriel).
+Miami: deco eyebrow ledge (with a rounded corner), porthole window, breeze-block screen, rounded corner balcony.
+Atlanta: brick warehouse loft window, covered porch, modern glass canopy.
+"""
+import math
+
+from kit import Parts, arc, bars, pane, rail, reveal
+import trim
+import windows as Wn
+import dims as D
+
+
+# ------------------------------------------------------------------ New York
+def ny_stoop(lod):
+    """A brownstone stoop: nine 0.18 risers up 1.65 m to the parlour door, 1.8 wide, running 3.0 m out to the
+    sidewalk between solid stone balustrades that sweep into newels; the door (1.1 x 2.6, a transom) in a stone
+    surround with a hood on brackets. Bay frame, W 2.8."""
+    W, rise, run, n = 2.8, 1.65, 3.0, 9
+    e = dict(kind='bay', replaces='massing() res doorway (New York row houses)', nearTris=7000, W=W, H=rise + 3.4,
+             opening=[0.8, rise, 2.0, rise + 2.95], steps=dict(rise=rise, out=run, risers=n))
+    P = Parts(lod)
+    x0, x1 = 0.5, 2.3
+    if lod == 'far':
+        P.face([(x0 - 0.25, 0, run), (x1 + 0.25, 0, run), (x1 + 0.25, rise, 0.3), (x0 - 0.25, rise, 0.3)], 'Stone', (0, 1, 1))
+        for x in (x0 - 0.25, x1 + 0.25):
+            P.face([(x, 0, 0), (x, 0, run), (x, rise + 0.9, 0.3), (x, rise + 0.9, 0)], 'Stone', (1 if x > 1 else -1, 0, 0))
+        return P, e
+    for k in range(n):                                                    # treads and risers
+        y0, y1 = rise * k / n, rise * (k + 1) / n
+        z1 = run - (run - 0.3) * k / n
+        z0 = run - (run - 0.3) * (k + 1) / n
+        P.face([(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)], 'Stone', (0, 0, 1))
+        P.face([(x0, y1, z1), (x1, y1, z1), (x1, y1, z0), (x0, y1, z0)], 'Stone', (0, 1, 0))
+    P.face([(x0, rise, 0.3), (x1, rise, 0.3), (x1, rise, 0), (x0, rise, 0)], 'Stone', (0, 1, 0))
+    for xa, xb in ((x0 - 0.25, x0), (x1, x1 + 0.25)):                    # balustrade walls with a sloped top
+        top = lambda z: 0.95 + rise * (1 - min(1, max(0, (z - 0.3) / (run - 0.3))))
+        prof = [(0.0, 0.0), (run - 0.3, 0.0), (run - 0.3, 1.0), (run - 0.6, 1.0), (0.3, top(0.3)), (0.0, top(0.3))]
+        P.loft([[(xa, y, z) for z, y in prof], [(xb, y, z) for z, y in prof]], 'Stone')
+        P.lathe([(0.2, 0), (0.2, 1.05), (0.24, 1.15), (0.0, 1.2)], 'Stone', 8, c=((xa + xb) / 2, run - 0.15))  # newel
+    reveal(P, 0.8, rise, 2.0, rise + 2.95, 0.3, 'Stone', sill=False)
+    Wn.sash(P, 0.8, rise + 2.62, 2.0, rise + 2.95, -0.3)                  # transom
+    for x in (0.8, 1.4):                                                  # double doors
+        P.box((x, rise, -0.3), (x + 0.6, rise + 2.6, -0.26), 'Timber')
+        P.box((x + 0.1, rise + 1.3, -0.26), (x + 0.5, rise + 2.4, -0.24), 'Timber')
+    P.frame(0.55, rise, 2.25, rise + 3.2, 0.25, 0, 0.08, 'Stone', bars=(False, True, True, True))   # surround
+    P.box((0.4, rise + 3.2, 0), (2.4, rise + 3.4, 0.3), 'Stone')                                    # hood
+    for x in (0.5, 2.3):
+        P.loft([[(x - 0.06, rise + 2.7, 0), (x + 0.06, rise + 2.7, 0), (x + 0.06, rise + 2.7, 0.08), (x - 0.06, rise + 2.7, 0.08)],
+                [(x - 0.06, rise + 3.2, 0), (x + 0.06, rise + 3.2, 0), (x + 0.06, rise + 3.2, 0.28), (x - 0.06, rise + 3.2, 0.28)]], 'Stone')
+    return P, e
+
+
+def ny_castiron_column(lod):
+    """A cast-iron shopfront column one storey (4.0) tall: a plinth, a fluted shaft 0.3 across standing half proud
+    of the pier, a capital with an abacus. Origin at its foot on the wall face, the shaft's axis at x = 0, z = 0.12."""
+    H = 4.0
+    e = dict(kind='wall', replaces='new (pre-war shop fronts: piers between the bays)', nearTris=1500, W=0.45, H=H,
+             sy=[0.6, 0.7], Hr=[3.2, 5.0], note='set on the pier between two frontage bays')
+    P = Parts(lod)
+    c = (0.0, 0.12)
+    if lod == 'far':
+        P.box((-0.2, 0, 0), (0.2, H, 0.3), 'PaintedMetal', skip=('z-',))
+        return P, e
+    P.box((-0.22, 0, 0), (0.22, 0.45, 0.34), 'PaintedMetal', skip=('z-',))
+    P.lathe([(0.19, 0.45), (0.16, 0.55), (0.15, H - 0.7), (0.17, H - 0.6), (0.24, H - 0.3)], 'PaintedMetal', 12, c=c, caps=(False, False))
+    for k in range(12):                                                   # fillets between flutes
+        a = 2 * math.pi * (k + 0.5) / 12
+        x, z = c[0] + 0.15 * math.cos(a), c[1] + 0.15 * math.sin(a)
+        P.box((x - 0.008, 0.6, z - 0.008), (x + 0.008, H - 0.75, z + 0.008), 'PaintedMetal', skip=('y-', 'y+'))
+    P.box((-0.26, H - 0.3, 0), (0.26, H, 0.38), 'PaintedMetal', skip=('z-',))
+    return P, e
+
+
+# ------------------------------------------------------------------ Chicago
+CORNICE_TERRACOTTA = [(0, 0), (0.08, 0), (0.08, 0.55), (0.15, 0.58), (0.2, 0.66), (0.3, 0.7), (1.1, 0.78), (1.1, 1.02),
+                      (1.15, 1.08), (1.15, 1.2), (0, 1.2)]
+"""A deep glazed terracotta cornice of the Chicago School: a 0.55 frieze of raised panels, an egg-and-dart band (the
+detail pass's), a 1.1 soffit on blocks, a 0.3 fascia; 1.2 tall."""
+
+
+def chi_terracotta_cornice(lod):
+    e = dict(kind='run', replaces='cornice() (Chicago pre-war offices)', nearTris=300, L=1.0, line="the frieze's bottom on the face",
+             P=1.15, H=1.2)
+    P = trim.run(CORNICE_TERRACOTTA, lod, 'Stone')
+    if lod != 'far':
+        for x in (0.25, 0.75):
+            P.box((x - 0.2, 0.1, 0.08), (x + 0.2, 0.45, 0.12), 'Stone', skip=('z-',))                  # frieze panels
+            P.loft([[(x - 0.07, 0.76, 0.3), (x + 0.07, 0.76, 0.3), (x + 0.07, 0.76, 1.0), (x - 0.07, 0.76, 1.0)],
+                    [(x - 0.07, 0.6, 0.3), (x + 0.07, 0.6, 0.3), (x + 0.07, 0.68, 0.95), (x - 0.07, 0.68, 0.95)]], 'Stone')
+    return P, e
+
+
+def chi_bay(lod):
+    """A Chicago bay (oriel): 4.5 wide, 0.9 out, a wide fixed light in the front face between two narrow double-hung
+    sashes in the splayed sides, terracotta spandrel under it; one storey, stacks."""
+    W, H, Pj = 4.5, 3.6, 0.9
+    e = dict(kind='stack', replaces='bayWindow() (Chicago masonry offices and flats)', nearTris=4000, W=W, H=H, out=Pj,
+             sy=[1.0, 0.45], Hr=[3.0, 4.2])
+    P = Parts(lod)
+    pts = [(0, 0), (0.7, Pj), (W - 0.7, Pj), (W, 0)]
+    for (x0, z0), (x1, z1) in zip(pts, pts[1:]):
+        L = math.hypot(x1 - x0, z1 - z0)
+        u = ((x1 - x0) / L, (z1 - z0) / L)
+        n = (-u[1], 0, u[0])                                                  # out of the wall
+        p = lambda s, y, o=0.0: (x0 + u[0] * s + n[0] * o, y, z0 + u[1] * s + n[2] * o)
+        if lod == 'far':
+            P.face([p(0, 0), p(L, 0), p(L, H), p(0, H)], 'Glass', n)
+            continue
+        m = 0.15
+        P.face([p(0, 0), p(L, 0), p(L, 0.95), p(0, 0.95)], 'Stone', n)                                  # spandrel
+        P.face([p(0, H - 0.45), p(L, H - 0.45), p(L, H), p(0, H)], 'Stone', n)
+        for a, b in ((0, m), (L - m, L)):
+            P.face([p(a, 0.95), p(b, 0.95), p(b, H - 0.45), p(a, H - 0.45)], 'Stone', n)
+        P.face([p(m, 0.95, -0.1), p(L - m, 0.95, -0.1), p(L - m, H - 0.45, -0.1), p(m, H - 0.45, -0.1)], 'Glass', n)
+        P.face([p(m, 0.95), p(L - m, 0.95), p(L - m, 0.95, -0.1), p(m, 0.95, -0.1)], 'Stone', (0, 1, 0))
+        P.face([p(m, H - 0.45), p(L - m, H - 0.45), p(L - m, H - 0.45, -0.1), p(m, H - 0.45, -0.1)], 'Stone', (0, -1, 0))
+        P.face([p(m, 0.95), p(m, H - 0.45), p(m, H - 0.45, -0.1), p(m, 0.95, -0.1)], 'Stone', (u[0], 0, u[1]))
+        P.face([p(L - m, 0.95), p(L - m, H - 0.45), p(L - m, H - 0.45, -0.1), p(L - m, 0.95, -0.1)], 'Stone', (-u[0], 0, -u[1]))
+        if L < 1.5:                                                       # the side sashes' meeting rails
+            P.face([p(m, 1.98, -0.09), p(L - m, 1.98, -0.09), p(L - m, 2.05, -0.09), p(m, 2.05, -0.09)], 'PaintedMetal', n)
+        else:                                                             # the wide light's transom
+            P.face([p(m, H - 1.0, -0.09), p(L - m, H - 1.0, -0.09), p(L - m, H - 0.93, -0.09), p(m, H - 0.93, -0.09)], 'PaintedMetal', n)
+    return P, e
+
+
+# ------------------------------------------------------------------ Miami
+EYEBROW = [(0, 0), (0.5, 0), (0.55, 0.05), (0.5, 0.1), (0, 0.1)]
+
+
+def mia_eyebrow(lod):
+    """A deco eyebrow: a 0.1 slab 0.55 out with a rounded nose over a window band (Miami Beach deco)."""
+    e = dict(kind='run', replaces="new (Miami: over windows; Buildings.js relief 'bands' elsewhere)", nearTris=60, L=1.0,
+             line="the slab's underside on the face", P=0.55, H=0.1)
+    return trim.run(EYEBROW, lod, 'Concrete'), e
+
+
+def mia_eyebrow_corner(lod):
+    """The eyebrow wrapping an outside corner in a quarter circle of radius 0.55 (corner frame)."""
+    e = dict(kind='corner', replaces='new', nearTris=150)
+    P = Parts(lod)
+    n = 2 if lod == 'far' else 6
+    rings = []
+    for k in range(n + 1):
+        a = math.radians(90 * k / n)
+        d = (math.sin(a), math.cos(a))                                    # from wall A's normal (+z) round to B's (+x)
+        rings.append([(z * d[0], y, z * d[1]) for z, y in EYEBROW])
+    return P.loft(rings, 'Concrete', caps=(False, False)), e
+
+
+def mia_porthole(lod):
+    """A porthole window 0.75 across: a round reveal, a thick ring frame 0.08 proud, one glass light."""
+    R, r = 0.375, 0.15
+    e = dict(kind='window', replaces='new (deco stair towers and corners)', nearTris=400, W=2 * R, H=2 * R, reveal=r,
+             note='origin at the bottom-left of its square; the ring scales uniformly')
+    P = Parts(lod)
+    if lod == 'far':
+        return None, e
+    n = 16
+    ring = [(R + R * math.cos(2 * math.pi * i / n), R + R * math.sin(2 * math.pi * i / n)) for i in range(n)]
+    outer = [(R + (R + 0.1) * math.cos(2 * math.pi * i / n), R + (R + 0.1) * math.sin(2 * math.pi * i / n)) for i in range(n)]
+    for i in range(n):                                                    # reveal
+        a, b = ring[i], ring[(i + 1) % n]
+        P.face([(a[0], a[1], 0), (b[0], b[1], 0), (b[0], b[1], -r), (a[0], a[1], -r)], 'Concrete', (R - (a[0] + b[0]) / 2, R - (a[1] + b[1]) / 2, 0))
+        c, d = outer[i], outer[(i + 1) % n]
+        P.face([(a[0], a[1], 0.08), (c[0], c[1], 0.08), (d[0], d[1], 0.08), (b[0], b[1], 0.08)], 'PaintedMetal', (0, 0, 1))
+        P.face([(c[0], c[1], 0), (d[0], d[1], 0), (d[0], d[1], 0.08), (c[0], c[1], 0.08)], 'PaintedMetal', ((c[0] + d[0]) / 2 - R, (c[1] + d[1]) / 2 - R, 0))
+        P.face([(a[0], a[1], 0), (b[0], b[1], 0), (b[0], b[1], 0.08), (a[0], a[1], 0.08)], 'PaintedMetal', (R - (a[0] + b[0]) / 2, R - (a[1] + b[1]) / 2, 0))
+    P.face([(x, y, -r + 0.04) for x, y in ring], 'Glass', (0, 0, 1))
+    return P, e
+
+
+def mia_breeze_block(lod):
+    """A breeze-block screen panel 1.2 x 1.2 x 0.1: a 4 x 4 grid of 0.3 blocks with an opening each (drawn as the
+    webs between square openings at mid), standing in a wall opening or as a balcony screen. Tiles in x and y."""
+    S, t = 1.2, 0.1
+    e = dict(kind='panel', replaces='new (Miami: stair screens, balcony ends, garden walls)', nearTris=1500, W=S, H=S,
+             note='tiles both ways; the openings show what is behind (no glass)')
+    P = Parts(lod)
+    if lod == 'far':
+        P.box((0, 0, 0), (S, S, t), 'Concrete', skip=('z-',))
+        return P, e
+    w = 0.06
+    bars(P, 0, 0, S, S, 4, 4, w, 0, t, 'Concrete')
+    for i in range(4):                                                    # a diagonal web in each cell (the pattern)
+        for j in range(4):
+            x0, y0 = i * S / 4 + w / 2, j * S / 4 + w / 2
+            x1, y1 = x0 + S / 4 - w, y0 + S / 4 - w
+            if (i + j) % 2:
+                x0, x1 = x1, x0
+            P.loft([[(x0 - 0.02, y0, 0), (x0 + 0.02, y0, 0), (x0 + 0.02, y0, t), (x0 - 0.02, y0, t)],
+                    [(x1 - 0.02, y1, 0), (x1 + 0.02, y1, 0), (x1 + 0.02, y1, t), (x1 - 0.02, y1, t)]], 'Concrete', caps=(False, False))
+    return P, e
+
+
+def mia_corner_balcony(lod):
+    """A rounded corner balcony: a quarter-round slab of radius 1.6 wrapping an outside corner, a solid 0.6 parapet
+    with a pipe rail over it to 1.07, three speed lines (corner frame; stacks by floor, y = 0 the slab top)."""
+    R, t = 1.6, 0.16
+    e = dict(kind='corner', replaces='new (Miami deco and modern corners)', nearTris=3000, out=R, H=D.GUARD)
+    P = Parts(lod)
+    n = 3 if lod == 'far' else 10
+    # the plan: along A from x = -R to the corner, round the quarter circle centred on the corner, along B to z = -R
+    edge = [(-R, R)] + [(R * math.sin(math.radians(90 * k / n)), R * math.cos(math.radians(90 * k / n))) for k in range(n + 1)] + [(R, -R)]
+    plan = [(-R, 0)] + edge + [(0, -R), (0, 0)]
+    P.face([(x, 0, z) for x, z in plan], 'Concrete', (0, 1, 0))
+    P.face([(x, -t, z) for x, z in plan], 'Concrete', (0, -1, 0))
+    for (x0, z0), (x1, z1) in zip(edge, edge[1:]):
+        nx, nz = (z1 - z0), -(x1 - x0)
+        P.face([(x0, -t, z0), (x1, -t, z1), (x1, 0.6, z1), (x0, 0.6, z0)], 'Concrete', (nx, 0, nz))
+    for (x0, z0), (x1, z1), nrm in (((-R, 0), (-R, R), (-1, 0, 0)), ((R, -R), (0, -R), (0, 0, -1))):     # the two ends
+        P.face([(x0, -t, z0), (x1, -t, z1), (x1, 0.6, z1), (x0, 0.6, z0)], 'Concrete', nrm)
+    if lod == 'far':
+        P.face([(x, 0.6, z) for x, z in [(-R, 0)] + edge + [(0, -R)]], 'Concrete', (0, 1, 0))
+    if lod == 'far':
+        return P, e
+    inner = [(-R + 0.12, R - 0.12)] + [((R - 0.12) * math.sin(math.radians(90 * k / n)), (R - 0.12) * math.cos(math.radians(90 * k / n))) for k in range(n + 1)] + [(R - 0.12, -R + 0.12)]
+    for (x0, z0), (x1, z1) in zip(inner, inner[1:]):
+        P.face([(x0, 0, z0), (x1, 0, z1), (x1, 0.6, z1), (x0, 0.6, z0)], 'Concrete', (-(z1 - z0), 0, (x1 - x0)))
+    for (a, b), (c, d) in zip(zip(edge, edge[1:]), zip(inner, inner[1:])):
+        P.face([(a[0], 0.6, a[1]), (b[0], 0.6, b[1]), (d[0], 0.6, d[1]), (c[0], 0.6, c[1])], 'Concrete', (0, 1, 0))
+    rail(P, [(x * 0.97, 0.6, z * 0.97) for x, z in edge], D.GUARD - 0.6, 'Aluminium', post_every=1.0, r=0.015)
+    for y in (0.15, 0.3, 0.45):
+        for (x0, z0), (x1, z1) in zip(edge, edge[1:]):
+            nx, nz = (z1 - z0), -(x1 - x0)
+            L = math.hypot(nx, nz)
+            o = (0.025 * nx / L, 0.025 * nz / L)
+            P.face([(x0 + o[0], y, z0 + o[1]), (x1 + o[0], y, z1 + o[1]), (x1 + o[0], y + 0.04, z1 + o[1]), (x0 + o[0], y + 0.04, z0 + o[1])], 'Concrete', (nx, 0, nz))
+    return P, e
+
+
+# ------------------------------------------------------------------ Atlanta
+def atl_loft_window(lod):
+    """A brick warehouse loft window 1.8 x 2.8: a segmental arch of two brick rowlocks (rise 0.25), a steel sash of
+    3 x 5 lights with a pivoting centre, a stone sill. FACADE.INDUSTRIAL / brick masonry in Atlanta's lofts."""
+    W, H, r = 1.8, 2.8, 0.3
+    rise = 0.25
+    e = dict(kind='window', replaces='unitWindow in FACADE.INDUSTRIAL openings on brick (Atlanta lofts)', nearTris=1200,
+             W=W, H=H, sx=[0.1, 0.1], sy=[0.1, 0.4], Wr=[1.4, 2.4], Hr=[2.2, 3.4], reveal=r)
+    P = Parts(lod)
+    if lod == 'far':
+        return None, e
+    # segmental head: a circle through the springing points and the crown
+    hs = H - rise
+    Rr = (W * W / 4 + rise * rise) / (2 * rise)
+    yc = H - Rr
+    a0 = math.degrees(math.atan2(hs - yc, -W / 2))
+    a1 = math.degrees(math.atan2(hs - yc, W / 2))
+    head = arc(W / 2, yc, Rr, a0, a1, 6)
+    P.face([(0, 0, 0), (0, hs, 0), (0, hs, -r), (0, 0, -r)], 'BrickTrim', (1, 0, 0))
+    P.face([(W, 0, 0), (W, hs, 0), (W, hs, -r), (W, 0, -r)], 'BrickTrim', (-1, 0, 0))
+    for (x0, y0), (x1, y1) in zip(head, head[1:]):
+        P.face([(x0, y0, 0), (x1, y1, 0), (x1, y1, -r), (x0, y0, -r)], 'BrickTrim', (0, -1, 0))
+    z = -r + 0.06
+    P.face([(0, 0, z - 0.01), (W, 0, z - 0.01)] + [(x, y, z - 0.01) for x, y in reversed(head)], 'Glass', (0, 0, 1))
+    bars(P, 0, 0, W, hs, 3, 5, 0.035, z - 0.02, z + 0.02, 'DarkMetal')
+    outer = arc(W / 2, yc, Rr + 0.24, a0 + 1.5, a1 - 1.5, 6)
+    for (p0, p1), (q0, q1) in zip(zip(head, head[1:]), zip(outer, outer[1:])):                    # rowlock arch
+        P.loft([[(p0[0], p0[1], 0), (q0[0], q0[1], 0), (q1[0], q1[1], 0), (p1[0], p1[1], 0)],
+                [(p0[0], p0[1], 0.02), (q0[0], q0[1], 0.02), (q1[0], q1[1], 0.02), (p1[0], p1[1], 0.02)]], 'BrickTrim', caps=(False, True))
+    Wn.sill_lintel(P, W, H, lintel=None)
+    return P, e
+
+
+def atl_porch(lod):
+    """A covered porch 6.0 wide and 2.7 deep: a deck 0.7 over grade on a lattice skirt, four square posts, a beam and
+    a shed roof back to the wall at 3.3, a rail of balusters, three steps in the middle. Bay frame (house fronts)."""
+    W, Dp, y0, yb = 6.0, 2.7, 0.7, 2.9
+    e = dict(kind='bay', replaces="house() porch (relief boxes)", nearTris=6000, W=W, H=3.4, out=Dp, sx=[0.3, 0.3],
+             Wr=[3.6, 10.0], note='stretch moves the right posts; the steps stay centred if code places them by x = W / 2')
+    P = Parts(lod)
+    P.box((0, y0 - 0.12, 0), (W, y0, Dp), 'Timber', skip=('z-',))                                     # deck
+    P.loft([[(-0.2, yb + 0.15, Dp + 0.3), (W + 0.2, yb + 0.15, Dp + 0.3)], [(-0.2, 3.4, 0), (W + 0.2, 3.4, 0)]], 'Concrete', caps=(False, False))
+    P.loft([[(W + 0.2, yb + 0.05, Dp + 0.3), (-0.2, yb + 0.05, Dp + 0.3)], [(W + 0.2, 3.3, 0), (-0.2, 3.3, 0)]], 'Timber', caps=(False, False))
+    if lod == 'far':
+        P.box((0, 0, Dp - 0.02), (W, y0, Dp), 'Timber', skip=('z-',))
+        for x in (0.1, W - 0.1):
+            P.box((x - 0.08, y0, Dp - 0.2), (x + 0.08, yb, Dp - 0.04), 'Timber', skip=('y-', 'y+'))
+        return P, e
+    P.box((0, 0, Dp - 0.04), (W, y0 - 0.12, Dp - 0.02), 'Timber')                                     # skirt
+    P.box((0, yb, Dp - 0.25), (W, yb + 0.25, Dp - 0.05), 'Timber')                                     # beam
+    posts = [0.12, W / 2 - 0.75, W / 2 + 0.75, W - 0.12]
+    for x in posts:
+        P.box((x - 0.09, y0, Dp - 0.24), (x + 0.09, yb, Dp - 0.06), 'Timber', skip=('y-', 'y+'))
+    for xa, xb in ((posts[0], posts[1]), (posts[2], posts[3])):
+        rail(P, [(xa + 0.1, y0, Dp - 0.15), (xb - 0.1, y0, Dp - 0.15)], 0.9, 'Timber', post_every=10, r=0.025, top=0.04, balusters=0.15)
+    for k in range(3):                                                                                 # steps
+        y = y0 * (k + 1) / 4
+        P.box((W / 2 - 0.7, 0, Dp + 0.3 * (3 - k) - 0.3), (W / 2 + 0.7, y, Dp + 0.3 * (3 - k)), 'Timber', skip=('y-', 'z-'))
+    return P, e
+
+
+def atl_glass_canopy(lod):
+    """A modern glass canopy 4.0 wide, 2.0 out, tilted 5 degrees up: laminated glass on three steel cantilever arms
+    from wall plates, a slim edge profile. Origin at its left end on the wall at its underside."""
+    W, out = 4.0, 2.0
+    e = dict(kind='run', replaces='massing() entrance canopy box (offices)', nearTris=2000, W=W, H=0.4, out=out,
+             sx=[0.2, 0.2], Wr=[2.4, 8.0])
+    P = Parts(lod)
+    tilt = math.tan(math.radians(5))
+    if lod == 'far':
+        P.plate([(0, 0.25, 0), (W, 0.25, 0), (W, 0.25 + out * tilt, out), (0, 0.25 + out * tilt, out)], 'Glass', (0, 1, 0))
+        return P, e
+    P.plate([(0, 0.25, 0.02), (W, 0.25, 0.02), (W, 0.25 + out * tilt, out), (0, 0.25 + out * tilt, out)], 'Glass', (0, 1, 0))
+    for x in (0.2, W / 2, W - 0.2):
+        P.loft([[(x - 0.03, 0.0, 0), (x + 0.03, 0.0, 0), (x + 0.03, 0.24, 0), (x - 0.03, 0.24, 0)],
+                [(x - 0.03, 0.2 + out * tilt, out - 0.1), (x + 0.03, 0.2 + out * tilt, out - 0.1), (x + 0.03, 0.24 + out * tilt, out - 0.1),
+                 (x - 0.03, 0.24 + out * tilt, out - 0.1)]], 'Aluminium')
+        P.box((x - 0.1, -0.1, 0), (x + 0.1, 0.35, 0.03), 'Aluminium', skip=('z-',))
+    P.box((0, 0.22 + out * tilt, out - 0.03), (W, 0.3 + out * tilt, out + 0.01), 'Aluminium')
+    return P, e
+
+
+PIECES = [
+    ('ny-stoop', ny_stoop, (900, 24)),
+    ('ny-castiron-column', ny_castiron_column, (500, 12)),
+    ('chi-terracotta-cornice', chi_terracotta_cornice, (150, 6)),
+    ('chi-terracotta-cornice-corner', trim._corner_piece(CORNICE_TERRACOTTA, 'Stone', 300, 'cornice() at a corner (Chicago)'), (60, 8)),
+    ('chi-bay-window', chi_bay, (300, 6)),
+    ('mia-eyebrow', mia_eyebrow, (30, 6)),
+    ('mia-eyebrow-corner', mia_eyebrow_corner, (60, 20)),
+    ('mia-porthole', mia_porthole, (200, 0)),
+    ('mia-breeze-block', mia_breeze_block, (400, 10)),
+    ('mia-corner-balcony', mia_corner_balcony, (700, 80)),
+    ('atl-loft-window', atl_loft_window, (500, 0)),
+    ('atl-porch', atl_porch, (1500, 60)),
+    ('atl-glass-canopy', atl_glass_canopy, (300, 4)),
+]
