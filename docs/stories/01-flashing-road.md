@@ -37,7 +37,7 @@ filed them as "if time remains". It took the owner's drive to make this the firs
 Because the fault is pure geometry, a program can count it without anyone driving. The orchestrator wrote a
 hundred-line script over the four baked maps and ran it in the same reply:
 
-| City | Short splits round an island (the shape he hit) | Two roads side by side, closer than they are wide |
+| City | Short splits round an island (the shape the owner hit) | Two roads side by side, closer than they are wide |
 |---|---|---|
 | Atlanta | 14 | 45 |
 | Chicago | 10 | 48 |
@@ -77,7 +77,7 @@ each spot of road". Its first part: a road that parts into two one-way strips ro
 merged 11 places in Atlanta, 7 in Chicago and 2 in Miami. The agent also found why the overlap showed as a dark
 diamond and not as nothing: inside a junction every strip is meant to draw the same plain asphalt, but each one tinted
 it by its own distance along the road. The orchestrator read the diff, merged it, ran the tests and ten scripted
-drives, and the fixed junction was in the owner's local copy 41 minutes after his screenshot.
+drives, and the fixed junction was in the owner's local copy 41 minutes after the owner's screenshot.
 
 ![North Avenue at Piedmont Avenue from above, before and after](../before-after/road-overlap-north-avenue.jpg)
 
@@ -99,7 +99,7 @@ a median.*
 
 All 40 scripted Atlanta routes drove clean on the result and the test suites passed with one more suite,
 `test/road-overlaps.mjs`, which fails on the old code with thousands of places. All four cities were fixed in the
-owner's copy 91 minutes after his screenshot.
+owner's copy 91 minutes after the owner's screenshot.
 
 **What it cost, and what was not proven.** The cut was not free. As first merged, the roads had a quarter to two
 thirds more triangles (Atlanta 86,279 to 145,144), each city took 0.2 to 0.46 s longer to load, and two views that
