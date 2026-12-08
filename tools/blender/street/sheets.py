@@ -1,7 +1,7 @@
 """Pictures of the street kit (EEVEE, 1280x720), in Blender's frame (x right, y = the game's -Z, z up). A piece's
 front (the game's -Z) is Blender +Y here.
 
-family_sheets(levels, stats, families, out)   sheet_<family>.png: the family's pieces at mid (top) and far (bottom),
+family_sheets(levels, stats, families, out)   sheet_<family>.png: the family's pieces at near (top) and mid (bottom),
                                               beside a 1.8 m figure, labelled with their triangles
 block_scene(pieces, out)                      scene_driver.png, scene_above.png: 40 m of sidewalk beside a kerb and a
                                               building wall, dressed as a block, from a driver's eye in the road and
@@ -20,6 +20,7 @@ from scenes import _box, _clear, _label, _mat, _setup, _shoot, stitch  # noqa: E
 
 VIEW = Vector((0.35, -1.0, -0.32)).normalized()       # the sheets' camera looks this way, at the pieces' fronts
 SIZE = (1280, 720)
+LODS = ('near', 'mid')                                 # the rows of a family sheet
 CURB = 0.15
 
 
@@ -70,7 +71,7 @@ def family_sheets(levels, stats, families, out):
         if not names:
             continue
         cells = []
-        for lod in ('mid', 'far'):
+        for lod in LODS:
             _clear()
             _setup(sun=(45, 150), sky=(0.62, 0.68, 0.76))
             _box('ground', (-400, -400, -0.02), (400, 400, 0), _mat('Ground', (0.32, 0.32, 0.31)))
@@ -98,6 +99,36 @@ def family_sheets(levels, stats, families, out):
         stitch(cells, os.path.join(out, f'sheet_{fam}.png'), 1)
         for p in cells:
             os.remove(p)
+
+
+def close_pairs(levels, shots, out):
+    """close_<piece>[_<n>][_back].png: a piece at near (left) beside its mid level (right), the same light and camera.
+    shots: 'piece' or 'piece@y0-y1' (frame only that height band, metres; a lamp's head or base); a trailing '!'
+    looks from the other side."""
+    for k, shot in enumerate(shots):
+        view = Vector((-VIEW.x, -VIEW.y, VIEW.z)) if shot.endswith('!') else VIEW
+        quat = view.to_track_quat('-Z', 'Y')
+        right, up = quat @ Vector((1, 0, 0)), quat @ Vector((0, 1, 0))
+        name, _, band = shot.rstrip('!').partition('@')
+        _clear()
+        _setup(sun=(45, 150), sky=(0.62, 0.68, 0.76))
+        _box('ground', (-400, -400, -0.02), (400, 400, 0), _mat('Ground', (0.32, 0.32, 0.31)))
+        _row([levels[name]['near'], levels[name]['mid']], [name, name], quat, gap=0.25)
+        bpy.context.view_layer.update()
+        y0, y1 = (float(v) for v in band.split('-')) if band else (None, None)
+        pts = []
+        for lod in ('near', 'mid'):
+            ob = levels[name][lod]
+            M = bpy.data.objects[ob.name + '.i'].matrix_world
+            pts += [M @ v.co for v in ob.data.vertices if y0 is None or y0 <= v.co.z <= y1]
+        a0, a1 = min(p.dot(right) for p in pts), max(p.dot(right) for p in pts)
+        b0, b1 = min(p.dot(up) for p in pts), max(p.dot(up) for p in pts)
+        scale = max(a1 - a0, (b1 - b0) * SIZE[0] / SIZE[1]) * 1.08
+        sc = bpy.context.scene
+        sc.render.resolution_x, sc.render.resolution_y = SIZE
+        centre = right * (a0 + a1) / 2 + up * (b0 + b1) / 2
+        tail = ('_' + str(k) if band else '') + ('_back' if shot.endswith('!') else '')
+        _shoot(os.path.join(out, f'close_{name}{tail}.png'), centre - view * 100, centre, 50, ortho=scale)
 
 
 def _tree(x, y, z):

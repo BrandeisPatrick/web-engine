@@ -94,8 +94,47 @@
   block has besides (cabinets, standpipe, pay station, newsstand, bike-share dock, tree grates, dumpster, bins, fences,
   walls, hedges, a parking-lot set, and New York, Chicago, Miami and Atlanta pieces), at a middle and a far level,
   with a dimension table and source for every figure and the contract (frames, origins, levels, materials, budgets)
-  in `tools/blender/street/README.md`. Not placed by the engine yet: a detail pass adds the near level and a texture
-  sheet first.
+  in `tools/blender/street/README.md`. Not placed by the engine yet.
+- The street kit's detail pass: a near level for the first 30 m (`samples/public/street/kit-near.glb`, nodes
+  `<piece>`), for all 76 pieces (cobra heads with a bolted arm plate, LED optics, fins and a photocell;
+  fluted cast-iron and bronze posts with doors, scrolls, prismatic globes and crowned lanterns; mast and pedestal poles
+  on base plates with anchor nuts and gussets; signal heads with sectioned doors, hinges, domed lenses in gaskets,
+  lipped visors and a louvred, bordered backplate; the pedestrian head's egg-crate visor; the push button station;
+  perforated square posts, pipe caps, band clamps with carriage bolts, the cast post-top fitting for street blades, a
+  framed bus stop flag and a timetable case with a bezel and drip hood; hydrants with flange bolts, capped nozzles
+  and a pentagonal nut; slatted bins under a domed lid; benches of chamfered boards screwed to cast ends on bolted
+  pads; bolted bike racks; news boxes, collection boxes, meters and pay stations with doors, bezels, keys, slots and
+  solar panels; a bus shelter with base plates, glass in rails, a frosted band, framed posters, a perforated seat and
+  roof glazing bars; planters and pots with a coping and shrubs of foliage clumps; a newsstand with shelves of goods
+  in its window, a shutter housing, counter brackets and magazine ledges; bistro chairs of tube and slats, cast tables,
+  a market umbrella with sagging panels, a valance, ribs and stretchers; A-frame boards in timber frames; bike-share
+  docks with latch slots and status lights, the station kiosk; slotted tree grates and finialled tree guards; railings
+  with posts on bolted plates, handrails and capped posts; the subway entrance's fluted lamp posts and globes; the
+  sidewalk shed's I-beams, joists, sills, braces and studded parapet; the steam stack's collars and lip; brick planter
+  walls laid brick by brick under a coping; the Atlanta rapid-bus shelter's curved ribs, purlins, gutters, slatted
+  bench, padded lean rail and real-time display; wood utility poles with drying checks, a dark foot, step bolts,
+  tags, a ground wire in its guard, a telecom riser and strand clamp, a crossarm on V-braces with pin insulators, and
+  on the transformer pole the can's lugs, bushings and hanger, a fuse cutout, an arrester and the primary leads;
+  cabinets and pedestals with door leaves, hinges, padlocks, louvres, labels and the pad-mount's cooling fins; the
+  standpipe's escutcheon, swivel inlets, caps and chains; a ribbed dumpster with a rolled rim, fork pockets and ribbed
+  lids on hinges; the wheeled bin's domed lid, comb bar, axle housing and treaded wheels; rubbish bags with folds and
+  tied necks; pallets of uneven boards on notched stringers; open dairy crates; a striped barricade on spreaders with a
+  sandbag; a crowd barrier with rounded corners, couplers and rubber feet; chain-link posts in footings with loop
+  caps, ties and a rail sleeve, the end post's tension bands and bar, the gate's hinges and fork latch; iron fence
+  pickets with flared spears under a ball-finial post; dog-eared fence boards of differing tone, nailed; a cast low
+  wall with tie holes, a control joint and coping; a hedge with a leafy, uneven skin; wheel stops with anchor pins,
+  drain notches and tape; the lot light's pier, anchor bolts, handhole, arm plate and finned shoebox head; the ticket
+  machine's framed screen, button, card slot, grille, door and louvres; a barrier gate with its hub, clamp and a red
+  and white boom; the stall sign's cap and clamps; Chicago's median planter with a chamfered curb, shrubs and grass
+  tufts and its railing's ring band on collars; Miami's fluted palm ring with river stones, the coral-stone wall of
+  pitted, rough-faced blocks and the pastel bench's chamfered slats screwed to concrete ends),
+  and wear baked into the near and mid vertex colours (occlusion, cavity dirt, edge wear, ground dirt). No texture
+  sheet: the engine's `weathering` patch gives the surface breakup without UVs (README "Materials"). The push
+  button's sign now faces the pedestrian; the pedestrian head and push button have a far level; the pay station's
+  solar panel lies on its hood; the shelter's and the newsstand's middle levels gained their main parts (rails,
+  stile, feet, light housing; the window recess, shutter housing), the cabinets their door leaves, the barricade its
+  spreaders, the timber fence's boards rest on their rails, the palm ring's soil faces up (it was inside out); no bar
+  thinner than 3 cm in the middle level (the subway entrance's middle level is a third lighter).
 - No two road surfaces lie on each other any more, in any of the four cities: as the roads are built, every spot
   covered by two surfaces at the same height keeps only the one that owns it and the other is cut away there
   (standard 1.7, `RoadNetwork.trimUnder`: a marked road over a gore, over an unmarked road, over a car park or a

@@ -10,8 +10,12 @@ vertex colours (COLOR_0, linear), the material's default colour unless a builder
 engine's procedural furniture is coloured today. `Street Paint` and `Street Plastic` faces are the ones the engine may
 recolour per instance (hydrant bonnets, bins, news boxes, chair frames).
 
-Levels. Builders take a Parts whose `lod` is 'mid' or 'far' (P.far) and return their extras. 'near' is a slot: it
-calls the builder at 'mid' until the detail pass writes near branches.
+Levels. Builders take a Parts whose `lod` is 'near' (P.near), 'mid' or 'far' (P.far). seg() gives round members more
+sides at near; cbox() chamfers a box's edges (near and mid), so it catches the light along them.
+
+UVs. Only two kinds of surface use them: SignFace (0..1 over the face, the engine paints it) and Street Wire (one
+unit is one 70.7 mm diamond of chain link, for a repeating alpha picture). Every other face gets uv (0, 0): the kit has
+no texture sheet (README "Materials"), and a constant UV splits no vertex.
 """
 import math
 import os
@@ -24,7 +28,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 for p in (os.path.join(HERE, '..', 'roadside'), os.path.join(HERE, '..')):
     if p not in sys.path:
         sys.path.insert(0, p)
-from geo import Parts, Region, REGIONS, S, regular, rounded  # noqa: E402,F401
+from geo import Parts, Region, REGIONS, S, inset, regular, rounded  # noqa: E402,F401
 
 # name: (default colour (linear), roughness, metallic, extras)
 MATERIALS = {
@@ -66,8 +70,159 @@ def piece(name, family, budget, near, replaces='new', place='sidewalk top', kind
 
 
 def seg(P, k):
-    """Sides of a round member: k at mid, about half at far (at least 3)."""
-    return max(3, k // 2) if P.far else k
+    """Sides of a round member: k at mid, about 1.6 k at near (even), about half at far (at least 3)."""
+    if P.far:
+        return max(3, k // 2)
+    return int(k * 1.6 + 1) // 2 * 2 if P.near else k
+
+
+def crect(x0, z0, x1, z1, r):
+    """A rectangle in a plane with its four corners cut at 45 degrees by r (eight points, counter-clockwise)."""
+    return [(x0 + r, z0), (x1 - r, z0), (x1, z0 + r), (x1, z1 - r), (x1 - r, z1), (x0 + r, z1), (x0, z1 - r), (x0, z0 + r)]
+
+
+def cbox(P, lo, hi, mat, r=0.01, bottom=False, top=True):
+    """A box with every edge chamfered by r (smooth-shaded: the chamfers catch the light as a rounded edge would);
+    its bottom face only when asked. At far a plain box."""
+    (x0, y0, z0), (x1, y1, z1) = lo, hi
+    r = min(r, (x1 - x0) / 3, (y1 - y0) / 3, (z1 - z0) / 3)
+    if P.far or r < 0.0015:
+        return P.box(lo, hi, mat, caps=(bottom, top))
+    full = crect(x0, z0, x1, z1, r)
+    inner = inset(full, r)
+    rings = [[(x, y0, z) for x, z in inner]] if bottom else []
+    rings += [[(x, y0 + (r if bottom else 0.0), z) for x, z in full], [(x, y1 - (r if top else 0.0), z) for x, z in full]]
+    if top:
+        rings.append([(x, y1, z) for x, z in inner])
+    return P.loft(rings, mat, caps=(bottom, top), smooth=60)
+
+
+AXES = {'x': lambda a, u, v: (a, v, u), 'y': lambda a, u, v: (u, a, v), 'z': lambda a, u, v: (u, v, a)}
+
+
+def cext(P, prof, a0, a1, mat, axis='x', r=0.008, caps=(True, True)):
+    """A convex 2D profile extruded along `axis` from a0 to a1, its two end edges chamfered by r (at far: plain).
+    The profile's (u, v) are (z, y) along x, (x, z) along y, (x, y) along z."""
+    f = AXES[axis]
+    ring = lambda a, pts: [f(a, u, v) for u, v in pts]
+    if P.far or r <= 0:
+        return P.loft([ring(a0, prof), ring(a1, prof)], mat, caps)
+    d = r if a1 > a0 else -r
+    small = inset(prof, r)
+    return P.loft([ring(a0, small), ring(a0 + d, prof), ring(a1 - d, prof), ring(a1, small)], mat, caps, smooth=60)
+
+
+def slat(P, a0, a1, c, w, t, mat, ang=0.0, axis='x', r=0.004, e=0.003):
+    """A board or bar along `axis` from a0 to a1: section w across by t thick about c (the profile plane's (u, v), as
+    cext), turned ang radians in that plane (0: lying flat), long edges chamfered by r, its ends by e."""
+    ca, sa = math.cos(ang), math.sin(ang)
+    r = min(r, w / 3, t / 3)
+    prof = [(c[0] + u * ca - v * sa, c[1] + u * sa + v * ca) for u, v in crect(-w / 2, -t / 2, w / 2, t / 2, r)]
+    return cext(P, prof, a0, a1, mat, axis, r=e)
+
+
+def beam(P, a, b, w, t, mat, up=(0, 1, 0), r=0.004, caps=(True, True)):
+    """A bar of w x t section from a to b, its t side facing `up` (made square to the bar), long edges chamfered by r
+    (at far: square)."""
+    a, b = Vector(a), Vector(b)
+    d = (b - a).normalized()
+    v = Vector(up) - d * d.dot(Vector(up))
+    v = v.normalized() if v.length > 1e-6 else d.orthogonal().normalized()
+    u = d.cross(v)
+    r = min(r, w / 3, t / 3)
+    sec = [(-w / 2, -t / 2), (w / 2, -t / 2), (w / 2, t / 2), (-w / 2, t / 2)] if P.far or r < 0.0015 else \
+        crect(-w / 2, -t / 2, w / 2, t / 2, r)
+    return P.loft([[p + u * x + v * y for x, y in sec] for p in (a, b)], mat, caps, smooth=60)
+
+
+def turned(P, prof, a, d, mat, n, caps=(False, True), phase=0.0):
+    """A lathe about any axis: prof is (radius, distance along d from the point a)."""
+    a, d = Vector(a), Vector(d).normalized()
+    u = d.cross(Vector((0, 0, 1)) if abs(d.z) < 0.9 else Vector((1, 0, 0))).normalized()
+    v = d.cross(u)
+    rings = [[a + d * t + r * (math.cos(q) * u + math.sin(q) * v) for q in (phase + 2 * math.pi * i / n for i in range(n))]
+             for r, t in prof]
+    return P.loft(rings, mat, caps, uv='wrap', smooth=75)
+
+
+def bezel(P, c, outer, inner, depth, mat, axis='z', face=-1, r=0.002):
+    """A frame round a window: outer and inner (w, h) about c = (u, v, a) in the plane across `axis` (u, v as cext),
+    standing `depth` proud on the `face` (+-1) side, its outer edge chamfered by r."""
+    f = AXES[axis]
+    rect = lambda w, h, a: [f(a, c[0] + x * w / 2, c[1] + y * h / 2) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    a1 = c[2] + face * depth
+    return P.loft([rect(*outer, c[2]), rect(outer[0] - 2 * r, outer[1] - 2 * r, a1), rect(inner[0] + 2 * r, inner[1] + 2 * r, a1),
+                   rect(*inner, c[2] + face * 1e-5)], mat, caps=(False, False), smooth=40)
+
+
+def spline(pts, k=4):
+    """A Catmull-Rom curve through the points, k samples per span (the ends kept)."""
+    pts = [Vector(p) for p in pts]
+    ext = [pts[0] * 2 - pts[1]] + pts + [pts[-1] * 2 - pts[-2]]
+    out = []
+    for i in range(1, len(ext) - 2):
+        p0, p1, p2, p3 = ext[i - 1:i + 3]
+        for j in range(k):
+            t = j / k
+            out.append(0.5 * (2 * p1 + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t +
+                              (3 * p1 - p0 - 3 * p2 + p3) * t ** 3))
+    out.append(pts[-1])
+    return [tuple(p) for p in out]
+
+
+def ribbed(P, profile, mat, ribs, depth, k=2, c=(0.0, 0.0), caps=(False, False), phase=0.0):
+    """A turned shape whose radius dips `depth` (a fraction) between `ribs` ridges: fluted shafts, prismatic globes.
+    profile: (radius, height) from the bottom up; k points per rib."""
+    n = ribs * k
+    rings = []
+    for r, y in profile:
+        ring = []
+        for i in range(n):
+            a = phase + 2 * math.pi * i / n
+            rr = r * (1 - depth * (0.5 - 0.5 * math.cos(ribs * (a - phase))))
+            ring.append((c[0] + rr * math.cos(a), y, c[1] + rr * math.sin(a)))
+        rings.append(ring)
+    return P.loft(rings, mat, caps, smooth=70)
+
+
+def bolt(P, p, d, r, mat, h=None, n=6):
+    """A hex head (or nut) standing on p along d."""
+    return P.bolt(p, d, r, h or r * 0.7, mat, n=n)
+
+
+def screw(P, p, d, r, mat):
+    """A domed screw or rivet head standing on p along d (5 sides, two rings)."""
+    p, d = Vector(p), Vector(d).normalized()
+    return P.tube(p, p + d * r * 0.45, r, mat, n=5, r1=r * 0.55, caps=(False, True))
+
+
+def shrub(P, c, r, seed, lumps=14):
+    """A clipped shrub (near): a core under foliage clumps (14: two rings round the sides, a ring and a crown on top;
+    8: one ring of six and two on top), darker low and lighter on top, so it reads as a mass of clumps rather than one
+    smooth blob."""
+    blob(P, c, (0.75 * r[0], 0.75 * r[1], 0.75 * r[2]), 'Street Foliage', nu=12, nv=6, seed=seed, rough=0.08)
+    dirs = [(k / 8, 0.15 if k % 2 else 0.5) for k in range(8)] + [(k / 5 + 0.1, 0.95) for k in range(5)] + [(0, 1.5)] \
+        if lumps == 14 else [(k / 6, 0.3) for k in range(6)] + [(0.1, 1.0), (0.6, 1.0)]
+    for i, (k, el) in enumerate(dirs):
+        a = 2 * math.pi * k + 0.9 * seed
+        d = (math.cos(el) * math.cos(a), math.sin(el), math.cos(el) * math.sin(a))
+        cc = tuple(c[j] + (0.55 if j == 1 else 0.66) * r[j] * d[j] for j in range(3))
+        s1 = len(P.faces)
+        blob(P, cc, (0.34 * r[0], 0.36 * r[1], 0.34 * r[2]), 'Street Foliage', nu=8, nv=5, seed=seed * 7 + i, rough=0.2)
+        tint(P, s1, ((0.07, 0.17, 0.045), (0.1, 0.21, 0.06), (0.14, 0.27, 0.075))[0 if el < 0.3 else 1 if el < 0.9 else 2])
+
+
+def lathe_up(P, prof, mat, n, **kw):
+    """P.lathe facing as if its profile climbed: outward on a rising wall, inward on a falling one, up on a profile
+    running towards the axis. P.lathe orients its rings by the profile's start and end heights, so a profile that
+    ends lower comes out inside out and one that ends level faces whichever way rounding tips it."""
+    s0, v0 = len(P.faces), len(P.verts)
+    P.lathe(prof, mat, n, **kw)
+    ring = P.verts[v0:v0 + n]
+    c = sum(ring, Vector()) / n
+    if sum(((a - c).cross(b - c) for a, b in zip(ring, ring[1:] + ring[:1])), Vector()).y < 0:
+        P.faces[s0:] = [(f[::-1], m, uv[::-1] if uv else uv, sm) for f, m, uv, sm in P.faces[s0:]]
+    return P
 
 
 def tint(P, start, rgb):

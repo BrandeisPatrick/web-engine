@@ -4,15 +4,16 @@ parking and city pieces), built from code at its levels of detail. tools/blender
   blender -b --factory-startup -P tools/blender/street/street_kit.py -- [--out dir] [--no-render] [--only fam,fam]
 
 Rebuilds everything from nothing.
-  samples/public/street/kit.glb    'mid' and 'far' levels, nodes <piece>_mid and <piece>_far (meshopt, gltfpack)
+  samples/public/street/kit-near.glb  the 'near' level, nodes <piece> (meshopt, gltfpack)
+  samples/public/street/kit.glb       'mid' and 'far' levels, nodes <piece>_mid and <piece>_far
   tools/blender/out/street/        (or --out)
-    kit.glb                        as Blender wrote it (what check_contract reads)
+    kit-near.glb, kit.glb          as Blender wrote them (what check_contract reads); contract.txt
     stats.json                     per piece: triangles, bounding box, materials per level; file sizes
     street.blend
-  pictures (--pictures dir, default the out folder): sheet_<family>.png (every piece at mid and far beside a
-    1.8 m figure), scene_driver.png and scene_above.png (sheets.py)
-The near level is a slot: its builders fall back to mid, and it is not exported until the detail pass writes it
-(kit-near.glb, nodes <piece>).
+  pictures (--pictures dir, default the out folder): sheet_<family>.png (every piece at near and mid beside a
+    1.8 m figure), scene_driver.png and scene_above.png (sheets.py, the near level)
+The near and mid levels get their wear baked into the vertex colours (wear.py) and face-area weighted normals (big
+faces stay flat, the chamfers between them shade round).
 """
 import json
 import os
@@ -28,14 +29,17 @@ import kit  # noqa: E402
 import poles, furniture, service, city  # noqa: E402,F401  (registers the pieces)
 import export_game  # noqa: E402
 import geo  # noqa: E402
+import wear  # noqa: E402
 
 PUBLIC = os.path.join(export_game.REPO, 'samples', 'public', 'street')
 LEVELS = ('near', 'mid', 'far')
-FILES = {'kit.glb': ('mid', 'far')}               # the detail pass adds 'kit-near.glb': ('near',)
+FILES = {'kit-near.glb': ('near',), 'kit.glb': ('mid', 'far')}
 DOWNLOAD = 1_500_000
 FAMILIES = ('lighting', 'signals', 'signs', 'utility', 'kerbside', 'frontage', 'service', 'boundaries', 'parking',
             'city')
 TOL = 0.003
+NEAR_TOL = 0.03                                   # the near level stays within 3 cm of the mid level's box
+DIAMOND = 0.0707                                  # one chain-link diamond (Street Wire uv unit), as roadside's chainlink.png
 
 
 class ContractError(Exception):
@@ -46,16 +50,36 @@ def node_name(name, lod):
     return name if lod == 'near' else f'{name}_{lod}'
 
 
+def budget(spec, lod):
+    return spec['near'] if lod == 'near' else spec['budget'][LEVELS.index(lod) - 1]
+
+
+def wire_uv(pts):
+    """Street Wire: u along the card's horizontal, v up, one unit per chain-link diamond."""
+    a, b, c = pts[0], pts[1], pts[2]
+    n = (b - a).cross(c - b)
+    h = n.cross(geo.Vector((0, 1, 0)))
+    h = h.normalized() if h.length > 1e-9 else geo.Vector((1, 0, 0))
+    return [(p.dot(h) / DIAMOND, p.y / DIAMOND) for p in pts]
+
+
 def make(spec, lod, extras=None):
-    """One piece at one level: a Blender object (None when the level has nothing), and its extras."""
+    """One piece at one level: a Blender object (None when the level has nothing), and its extras (the mid level's;
+    pass them for near and far)."""
     if lod == 'far' and not spec['budget'][1]:
         return None, extras                     # too small to matter past 80 m
-    P = kit.Parts('mid' if lod == 'near' else lod)
+    P = kit.Parts(lod)
+    P.near = lod == 'near'
     spec['fn'](P)
     if not P.faces:
         return None, extras
-    for i, f in enumerate(P.faces):             # every face coloured: the material's colour unless tinted
-        P.cols.setdefault(i, [kit.default_colour(f[1])] * len(f[0]))
+    for i, (idx, surf, uv, sm) in enumerate(P.faces):
+        P.cols.setdefault(i, [kit.default_colour(surf)] * len(idx))      # the material's colour unless tinted
+        mat = kit.REGIONS[surf].mat
+        if mat == 'Street Wire':
+            P.faces[i] = (idx, surf, wire_uv([P.verts[k] for k in idx]), sm)
+        elif mat != kit.SIGN:
+            P.faces[i] = (idx, surf, [(0.0, 0.0)] * len(idx), sm)
     if extras is None:
         lo = [round(min(v[k] for v in P.verts), 4) for k in range(3)]
         hi = [round(max(v[k] for v in P.verts), 4) for k in range(3)]
@@ -63,10 +87,22 @@ def make(spec, lod, extras=None):
                       **{k: v for k, v in spec['meta'].items() if not isinstance(v, str) or k in ('at', 'axis', 'city')})
     ob = geo.build(node_name(spec['name'], lod), P, {k: (list(v) if isinstance(v, tuple) else v)
                                                      for k, v in extras.items()}, 45)
-    tris, budget = sum(len(p.vertices) - 2 for p in ob.data.polygons), spec['budget'][LEVELS.index(lod) - 1]
-    if lod == 'far' and tris > budget:            # the far level: the builder's shapes, collapsed to the budget
-        m = ob.modifiers.new('far', 'DECIMATE')
-        m.ratio = budget / tris * 0.9
+    tris = sum(len(p.vertices) - 2 for p in ob.data.polygons)
+    if lod == 'far':
+        if tris > budget(spec, lod):              # the far level: the builder's shapes, collapsed to the budget
+            m = ob.modifiers.new('far', 'DECIMATE')
+            m.ratio = budget(spec, lod) / tris * 0.9
+        return ob, extras
+    wear.apply(ob, spec['kind'])
+    m = ob.modifiers.new('weighted', 'WEIGHTED_NORMAL')
+    m.mode, m.keep_sharp, m.weight = 'FACE_AREA', True, 50
+    dg = bpy.context.evaluated_depsgraph_get()         # into the mesh itself: the pictures' instances share it
+    me = bpy.data.meshes.new_from_object(ob.evaluated_get(dg), preserve_all_data_layers=True, depsgraph=dg)
+    old = ob.data
+    ob.modifiers.clear()
+    ob.data = me
+    bpy.data.meshes.remove(old)
+    me.name = ob.name
     return ob, extras
 
 
@@ -76,8 +112,9 @@ def build_all(families):
         if spec['family'] not in families:
             continue
         mid, ex = make(spec, 'mid')
+        near, _ = make(spec, 'near', ex)
         far, _ = make(spec, 'far', ex)
-        out[spec['name']] = {'mid': mid, 'far': far, 'extras': ex}
+        out[spec['name']] = {'near': near, 'mid': mid, 'far': far, 'extras': ex}
     return out
 
 
@@ -112,6 +149,8 @@ def read_glb(path):
 def check_node(js, acc, nd, spec, lod):
     """The broken rules of one node, and its figures."""
     bad, ex = [], nd.get('extras', {})
+    if not ex.get('min'):
+        return [f'no extras'], {}
     if any(k in nd for k in ('translation', 'rotation', 'scale', 'matrix', 'children')):
         bad.append('node has a transform or children')
     pos, tris, mats, sign = [], 0, set(), []
@@ -128,16 +167,16 @@ def check_node(js, acc, nd, spec, lod):
             sign += [(n, t) for n, t in zip(acc(p['attributes']['NORMAL']), acc(p['attributes']['TEXCOORD_0']))]
     lo = [min(c[i] for c in pos) for i in range(3)]
     hi = [max(c[i] for c in pos) for i in range(3)]
-    budget = spec['budget'][LEVELS.index(lod) - 1]
-    if tris > budget:
-        bad.append(f'{tris} triangles, budget {budget}')
+    if tris > budget(spec, lod):
+        bad.append(f'{tris} triangles, budget {budget(spec, lod)}')
     if not mats <= set(kit.MATERIALS) | {kit.SIGN}:
         bad.append(f'materials outside the kit: {sorted(mats - set(kit.MATERIALS))}')
     if lod == 'mid' and any(abs(a - b) > TOL for a, b in zip(lo + hi, ex['min'] + ex['max'])):
         bad.append(f'extents {lo} {hi} differ from the extras: is +Y up?')
-    if lod == 'far' and (any(a < b - 0.06 for a, b in zip(lo, ex['min'])) or any(a > b + 0.06 for a, b in zip(hi, ex['max']))
-                         or abs(hi[1] - ex['max'][1]) > 0.05 * max(1.0, ex['max'][1])):
-        bad.append(f'far extents {lo} {hi} leave the mid level\'s {ex["min"]} {ex["max"]}')
+    for level, d, dh in (('far', 0.06, 0.05), ('near', NEAR_TOL, 0.03)):
+        if lod == level and (any(a < b - d for a, b in zip(lo, ex['min'])) or any(a > b + d for a, b in zip(hi, ex['max']))
+                             or abs(hi[1] - ex['max'][1]) > dh * max(1.0, ex['max'][1])):
+            bad.append(f'{lod} extents {lo} {hi} leave the mid level\'s {ex["min"]} {ex["max"]}')
     kind = spec['kind']
     if kind in ('free', 'module') and abs(lo[1]) > TOL:
         bad.append(f'lowest point y = {lo[1]:.4f}: it must stand on y = 0')
@@ -152,7 +191,7 @@ def check_node(js, acc, nd, spec, lod):
             if abs(lo[i] - span[0]) > TOL or abs(hi[i] - span[1]) > TOL:
                 bad.append(f'{ax} runs {lo[i]:.3f} .. {hi[i]:.3f}, a unit piece runs {span[0]} .. {span[1]}')
     front = [t for n, t in sign if n[2] > 0.999]
-    if sign and lod == 'mid':
+    if sign and lod in ('near', 'mid'):
         us, vs = [t[0] for t in front], [t[1] for t in front]
         if not front or min(us) < -1e-3 or max(us) > 1.001 or min(vs) < -1e-3 or max(vs) > 1.001:
             if spec['name'] in ('signPlate', 'signPlateOctagon'):
@@ -161,27 +200,28 @@ def check_node(js, acc, nd, spec, lod):
                      materials=sorted(mats))
 
 
-def check_contract(path, levels):
-    js, acc = read_glb(path)
-    nodes = {nd.get('name'): nd for nd in js['nodes']}
+def check_contract(out, levels):
+    """Reads every file of FILES back from `out` and checks every node; returns per piece its figures per level."""
     specs = {s['name']: s for s in kit.PIECES if s['name'] in levels}
-    expect = {node_name(n, lod) for n, lv in levels.items() for lod in ('mid', 'far') if lv[lod]}
-    errors, stats = [], {}
-    if set(nodes) != expect or len(js['scenes'][0]['nodes']) != len(nodes):
-        errors.append(f'nodes: missing {sorted(expect - set(nodes))}, unexpected {sorted(set(nodes) - expect)}')
-    for name, spec in specs.items():
-        stats[name] = {}
-        for lod in ('mid', 'far'):
-            nd = nodes.get(node_name(name, lod))
-            if not nd:
-                if lod == 'mid' or spec['budget'][1]:
-                    errors.append(f'{node_name(name, lod)}: missing')
-                continue
-            bad, fig = check_node(js, acc, nd, spec, lod)
-            stats[name][lod] = fig
-            if bad:
-                errors.append(f'{node_name(name, lod)}:\n  - ' + '\n  - '.join(bad))
-    with open(os.path.join(os.path.dirname(path), 'contract.txt'), 'w') as f:
+    errors, stats = [], {name: {} for name in specs}
+    for fname, lods in FILES.items():
+        js, acc = read_glb(os.path.join(out, fname))
+        nodes = {nd.get('name'): nd for nd in js['nodes']}
+        expect = {node_name(n, lod) for n, lv in levels.items() for lod in lods if lv[lod]}
+        if set(nodes) != expect or len(js['scenes'][0]['nodes']) != len(nodes):
+            errors.append(f'{fname} nodes: missing {sorted(expect - set(nodes))}, unexpected {sorted(set(nodes) - expect)}')
+        for name, spec in specs.items():
+            for lod in lods:
+                nd = nodes.get(node_name(name, lod))
+                if not nd:
+                    if lod != 'far' or spec['budget'][1]:
+                        errors.append(f'{node_name(name, lod)}: missing')
+                    continue
+                bad, fig = check_node(js, acc, nd, spec, lod)
+                stats[name][lod] = fig
+                if bad:
+                    errors.append(f'{node_name(name, lod)}:\n  - ' + '\n  - '.join(bad))
+    with open(os.path.join(out, 'contract.txt'), 'w') as f:
         f.write('\n'.join(errors) or 'ok')
         f.write('\n\n' + '\n'.join(f'{n} ' + ' '.join(f"{k}={v['triangles']}" for k, v in s.items()) for n, s in stats.items()))
     if errors:
@@ -221,11 +261,12 @@ def flatten(path):
     return js
 
 
-def write_game(out):
-    os.makedirs(PUBLIC, exist_ok=True)
+def write_game(out, dest=PUBLIC):
+    """The compressed game files in dest (a partial build: a scratch folder, to measure them); their sizes."""
+    os.makedirs(dest, exist_ok=True)
     sizes = {}
     for fname in FILES:
-        path = shutil.copy(os.path.join(out, fname), PUBLIC)
+        path = shutil.copy(os.path.join(out, fname), dest)
         names = {nd['name'] for nd in read_glb(path)[0]['nodes']}
         sizes[fname + ' (raw)'] = os.path.getsize(path)
         export_game.compress(path)
@@ -235,15 +276,15 @@ def write_game(out):
             raise ContractError(f'{fname}: gltfpack changed the nodes ({sorted(names ^ packed)})')
         sizes[fname] = os.path.getsize(path)
     total = sum(v for k, v in sizes.items() if '(raw)' not in k)
-    if total > DOWNLOAD:
+    if total > DOWNLOAD and dest == PUBLIC:
         raise ContractError(f'the kit is {total} bytes to download, budget {DOWNLOAD}: {sizes}')
     return dict(sizes, total=total)
 
 
 def readme_table(stats):
     """The contract's piece table (README.md, between the markers)."""
-    rows = ['| Piece | Replaces | Size W x H x D (m) | Kind, origin, facing | Tris mid / far | Near target | Materials | '
-            'Placement |', '|---|---|---|---|---|---|---|---|']
+    rows = ['| Piece | Replaces | Size W x H x D (m) | Kind, origin, facing | Tris near / mid / far | Near target | '
+            'Materials | Placement |', '|---|---|---|---|---|---|---|---|']
     for fam in FAMILIES:
         for spec in (s for s in kit.PIECES if s['family'] == fam and s['name'] in stats):
             st, ex = stats[spec['name']], stats[spec['name']]['extras']
@@ -251,11 +292,11 @@ def readme_table(stats):
             kind = {'free': 'free: on y = 0 at the base', 'module': f'module: 0 .. {spec["meta"].get("L")} along +X',
                     'wall': 'wall: origin on the wall face, z <= 0', 'unit': f'unit: scaled along {spec["meta"].get("axis")}',
                     'mounted': f'mounted: {spec["meta"].get("at", "")}'}[spec['kind']]
-            mats = ', '.join(m.replace('Street ', '') for m in st['mid']['materials'])
+            mats = ', '.join(m.replace('Street ', '') for m in st['near']['materials'])
             far = st['far']['triangles'] if 'far' in st else '-'
             rows.append(f"| `{spec['name']}` | {spec['replaces'] if spec['replaces'] == 'new' else '`' + spec['replaces'] + '`'}"
-                        f" | {size} | {kind} | {st['mid']['triangles']} / {far} | {spec['near']} | {mats} | "
-                        f"{fam}; {spec['place']} |")
+                        f" | {size} | {kind} | {st['near']['triangles']} / {st['mid']['triangles']} / {far} | "
+                        f"{spec['near']} | {mats} | {fam}; {spec['place']} |")
     return '\n'.join(rows)
 
 
@@ -268,17 +309,16 @@ BLOCK = {'cobra': 3, 'mastPole': 1, 'mastArm': 1, 'sigHead': 3, 'pedPole': 1, 'p
 
 
 def block_cost(stats):
-    """Triangles of BLOCK at near (the near targets), mid and far."""
-    near = sum(k * next(s['near'] for s in kit.PIECES if s['name'] == n) for n, k in BLOCK.items())
-    mid = sum(k * stats[n]['mid']['triangles'] for n, k in BLOCK.items())
-    far = sum(k * stats[n]['far']['triangles'] for n, k in BLOCK.items() if 'far' in stats[n])
+    """Triangles of BLOCK at near, mid and far (as built)."""
+    near, mid, far = (sum(k * stats[n][lod]['triangles'] for n, k in BLOCK.items() if lod in stats[n])
+                      for lod in LEVELS)
     rows = ', '.join(f'{k} {n}' for n, k in BLOCK.items())
     return (f'100 m of one dressed downtown sidewalk with a signalised corner ({sum(BLOCK.values())} pieces: {rows}):\n\n'
-            f'| Level | Triangles |\n|---|---|\n| near (the targets) | {near:,} |\n| mid (as built) | {mid:,} |\n'
-            f'| far (as built) | {far:,} |\n\nBoth sides of a street in a 100 m near ring double these: about '
-            f'{2 * near:,} triangles at near, an eighth of a desktop city view\'s 1.6 to 1.8 million, so the near ring\'s '
-            f'length is a real budget choice for the placing code. Batched as Roadside.js draws its kit, the cost in draw '
-            f'calls is about one per material and level, not one per piece.')
+            f'| Level | Triangles |\n|---|---|\n| near | {near:,} |\n| mid | {mid:,} |\n| far | {far:,} |\n\n'
+            f'Both sides of a street in a 100 m near ring double these: about {2 * near:,} triangles at near, '
+            f'{2 * near / 3.5e6:.0%} of a desktop city view\'s 3.5 million, so the near ring\'s length is a real budget '
+            f'choice for the placing code (Roadside.js draws its near level within 30 m). Batched as Roadside.js draws '
+            f'its kit, the cost in draw calls is about one per material and level, not one per piece.')
 
 
 def write_readme(stats):
@@ -296,24 +336,30 @@ def main():
     out = os.path.abspath(arg('--out', os.path.join(HERE, '..', 'out', 'street')))
     os.makedirs(out, exist_ok=True)
     families = arg('--only', ','.join(FAMILIES)).split(',')
+    only = arg('--pieces')
+    if only:                                      # a few pieces by name (quick looks)
+        keep = only.split(',')
+        kit.PIECES[:] = [s for s in kit.PIECES if s['name'] in keep]
+        families = sorted({s['family'] for s in kit.PIECES})
     bpy.ops.wm.read_factory_settings(use_empty=True)
     kit.materials()
     levels = build_all(families)
-    path = os.path.join(out, 'kit.glb')
-    export([ob for lv in levels.values() for k, ob in lv.items() if k in ('mid', 'far') and ob], path)
-    stats = check_contract(path, levels)
-    tm = tf = 0
+    for fname, lods in FILES.items():
+        export([lv[k] for lv in levels.values() for k in lods if lv[k]], os.path.join(out, fname))
+    stats = check_contract(out, levels)
+    total = [0, 0, 0]
     for name, s in stats.items():
         s['extras'] = levels[name]['extras']
-        t = (s['mid']['triangles'], s['far']['triangles'] if 'far' in s else 0)
-        tm, tf = tm + t[0], tf + t[1]
-        print(f'{name:20s}{t[0]:7d}{t[1]:7d}   ' + ' x '.join(f'{b - a:.2f}' for a, b in zip(s['extras']['min'],
-                                                                                          s['extras']['max'])))
-    print(f'check_contract: all {len(stats)} pieces pass; triangles mid {tm}, far {tf}')
-    full = len(families) == len(FAMILIES)
+        t = [s[lod]['triangles'] if lod in s else 0 for lod in LEVELS]
+        total = [a + b for a, b in zip(total, t)]
+        print(f'{name:20s}' + ''.join(f'{v:7d}' for v in t) + '   ' +
+              ' x '.join(f'{b - a:.2f}' for a, b in zip(s['extras']['min'], s['extras']['max'])))
+    print(f'check_contract: all {len(stats)} pieces pass; triangles near {total[0]}, mid {total[1]}, far {total[2]}')
+    full = len(families) == len(FAMILIES) and not only
+    stats['files'] = write_game(out, PUBLIC if full else os.path.join(out, 'packed'))
+    print('game files:', stats['files'], f"({stats['files']['kit-near.glb'] / max(1, total[0]):.1f} bytes a "
+          f"near triangle)")
     if full:
-        stats['files'] = write_game(out)
-        print('game files:', stats['files'])
         write_readme(stats)
     with open(os.path.join(out, 'stats.json'), 'w') as f:
         json.dump(stats, f, indent=1)
@@ -323,14 +369,16 @@ def main():
         return
     import sheets
     for lv in levels.values():
-        for k in ('mid', 'far'):
+        for k in LEVELS:
             if lv[k]:
                 lv[k].hide_render = True
     pics = arg('--pictures', out)
     os.makedirs(pics, exist_ok=True)
+    if arg('--close'):                            # close-ups only: piece or piece@y0-y1, comma separated
+        return sheets.close_pairs(levels, arg('--close').split(','), pics)
     sheets.family_sheets(levels, stats, families, pics)
     if full or '--scene' in argv:
-        sheets.block_scene({n: lv['mid'] for n, lv in levels.items()}, pics)
+        sheets.block_scene({n: lv['near'] for n, lv in levels.items()}, pics)
 
 
 if __name__ == '__main__':
