@@ -1,6 +1,22 @@
 # Changelog
 
 ## Unreleased
+- Swaying leaves no longer flicker under TAA. The trees' wind (sway and flutter) moved every leaf in the vertex shader
+  but was left out of the G-buffer velocity, so TAA looked for each leaf's history where the camera alone would have
+  put it, found other pixels there and threw the history away every frame. The wind now writes its motion since the
+  last frame drawn (`VegMaterials.js`, `uTimePrev` rolled once per G-buffer pass in `Vegetation.js`): no per-tree
+  work, no draws or triangles. `flicker-move` (fixed as below), Atlanta's downtown drive: 0.822 mean second
+  difference and 40.9 flashes per 10 000 pixels before, 0.776 / 33.7 after (the leaves with no wind at all: 0.878
+  / 35.6, the fix 0.880 / 36.1, the old code 0.926 / 43.3, measured before the ring fix: the sway no longer adds
+  flicker). Stills are unchanged (converged frames identical to the pixel).
+- `test/browser/flicker-move.mjs` measured swaying leaves as flicker: its reference pass restarted the world clock at
+  the time before `live.begin` set it to the pose's, so the two passes saw the wind 0.75 s apart. It now reads the
+  time after `live.begin`. It also re-picks the detailed-car rings round the moving camera (`Traffic.refreshHD`), as
+  play does, so a parked car is no longer drawn at two levels at once; and `--query=...` adds to the page's URL (as
+  `nobuildingkit`). With both fixes, b2bfbbc / dd52246 read: Atlanta drive 0.626 / 0.822, turn 0.604 / 0.619;
+  New York drive 0.511 / 0.509, turn 0.408 / 0.627 (the merger read 0.810 / 1.246 and 0.600 / 0.664 for the two
+  drives). New York's turn rose because its `square` pose moved to another corner (the pose search reads the
+  colliders and signs the map wave changed), not with the building kit (`?nobuildingkit` 0.630).
 - A street piece turned off the axes no longer has a collider out in the street. Its collider was one axis-aligned box
   round the turned footprint: New York's subway stair (2.3 x 5.7 m), turned 30 degrees with Manhattan's grid, got a
   4.9 x 6.1 m box whose corner stood 1.9 m into the Park Avenue Tunnel road's 4.5 m carriageway, and the

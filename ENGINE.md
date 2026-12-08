@@ -603,7 +603,10 @@ Two paths, chosen per `PostFX` instance; the forward path is the default and ren
   objects through `InstancedPool({ velocity: true })` (previous-matrix attribute), moving meshes through
   `postfx.track(mesh)` (a unique material + previous model-view uniform; `postfx.trackPool(pool)` for pools), both
   kept by PostFX and replayed whenever the G-buffer is rebuilt, everything else camera-only; skinned meshes get
-  model-matrix velocity.
+  model-matrix velocity. The trees' wind (`VegMaterials.js`) writes its own motion: the sway and flutter at this
+  frame's wind time and at the time of the last frame drawn (`uTimePrev`, rolled on the first tree draw of each
+  G-buffer pass, so a frame drawn again at dt 0 has none), so TAA follows a swaying leaf instead of clipping its
+  history every frame.
 - **Clustered lights** (`render/ClusteredLights.js`): a CPU froxel grid (16 x 9 x 24 exponential slices) assigns
   point / spot lights (`maxLights`, default 1024) to cells, uploaded as one RGBA32F light texture and one RGBA32UI cells + index
   texture (+2 texture units); a global `lights_pars_begin` / `lights_fragment_begin` patch under `ENGINE_CLUSTERED`
