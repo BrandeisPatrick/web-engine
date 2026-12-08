@@ -1,6 +1,22 @@
 # Changelog
 
 ## Unreleased
+- Atlanta's street bridges have no gap at their ends and North Avenue's is straight. A deck's barrier, its collider
+  and the kit on it (parapet, fence, fascia, end post) now run on to 1 m past the cutting's wall wherever the deck's
+  edge has the cutting beside it: before, a deck piece whose middle stood past the wall got no barrier, and about 20
+  deck ends had an opening 2 to 8 m wide a car could leave the deck through (also the 9 m gap over the island under
+  North Avenue, closed by the island's wall only). Junctions and ramp mouths on a deck stay open. North Avenue's
+  deck flared to twice its width in a chevron with a wall plate across it: its centre line had the same point twice
+  (two crossing cuts at one place), and a zero-length step doubles `prep`'s mitre. No road's centre line now has
+  two points closer than 0.5 m: `subdivideDeck` drops a cut within 0.5 m of another, and Cutting.js `split` cuts a
+  way at a vertex within 0.5 m instead of beside it. The baked maps have none; built, Atlanta had 3 (North Avenue,
+  Ellis Street 0.34 m, a ramp 0.12 m) and Chicago 10 on 7 decks (Roosevelt Road, the Eisenhower, Lake Shore Drive,
+  two service decks), which flared there too. North Avenue (a trunk street) was also lifted 0.4 m with a freeway's
+  deck depth over the cutting, so its east part was a plain raised deck with blank barrier boxes; a street's deck
+  over a cutting now takes a street deck's depth (the cutting is cut for it), so it lies flat and the wall kit
+  dresses it like the others (girders, fascia, shade). `test/world-bridges.mjs` checks both: no opening wider than
+  a car and a margin off a deck over the cutting, and no centre-line points closer than 0.5 m in any city. Atlanta
+  bench views within 0.07 ms of before, draw calls unchanged, heap unchanged.
 - No two road surfaces lie on each other any more, in any of the four cities: as the roads are built, every spot
   covered by two surfaces at the same height keeps only the one that owns it and the other is cut away there
   (standard 1.7, `RoadNetwork.trimUnder`: a marked road over a gore, over an unmarked road, over a car park or a
