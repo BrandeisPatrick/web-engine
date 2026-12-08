@@ -46,6 +46,11 @@ import { GBUFFER_CHUNK_TAILS } from '../render/GBuffer.js';
  * distance at the bench's 60 degrees and 1473 px), nothing past the last (KIT_FAR), where the engine's own takes over.
  */
 export const KIT_LEVELS = [35, 50, 70, 100, 140, 200, 300], KIT_FAR = KIT_LEVELS[KIT_LEVELS.length - 1];
+/**
+ * From here (a ring's near edge) a piece draws its far level (a cornice module 6 triangles, not mid's 74), and a window
+ * unit or frontage bay without one nothing: the engine's unit takes over (the facade shaders' uKitUnit).
+ */
+const KIT_FAR_FROM = 50;
 const KIT_PX = 1.17e-3, FADE = 15;
 const MATS = ['Stone', 'BrickTrim', 'Concrete', 'PaintedMetal', 'DarkMetal', 'Aluminium', 'Timber', 'Glass', 'Canvas', 'Emissive', 'SignFace', 'Planting']; // Planting: a flower box's Canvas, untinted
 const PANE = /^(win-|atl-loft-window)/; // window units: the engine's pane stays, the kit's glass is left out
@@ -93,7 +98,8 @@ export async function parseBuildingKit(buf) {
   for (const [name, P] of Object.entries(pieces)) if (P.meta.mirror || name === 'fe-stair') pieces[`${name}~m`] = { meta: P.meta, near: mirror(P.near, P.meta), mid: mirror(P.mid, P.meta), far: mirror(P.far, P.meta), pane: P.pane };
   for (const P of Object.values(pieces)) {
     P.levels = [P.near || P.mid];
-    for (let l = 1; l < KIT_LEVELS.length; l++) P.levels.push(P.mid && withoutThin(P.mid, KIT_LEVELS[l] * KIT_PX, P.levels[l - 1]));
+    const unit = !!(P.meta.reveal || P.meta.opening); // what the engine's window unit stands in for (flags 4, 8)
+    for (let l = 1; l < KIT_LEVELS.length; l++) P.levels.push(KIT_LEVELS[l - 1] >= KIT_FAR_FROM && (P.far || unit) ? P.far : P.mid && withoutThin(P.mid, KIT_LEVELS[l] * KIT_PX, P.levels[l - 1]));
   }
   const names = Object.keys(pieces);
   return { pieces, names, index: Object.fromEntries(names.map((n, i) => [n, i])), sheet: null }; // sheet: loadBuildingKit's (colour, normal, arm)
@@ -198,7 +204,7 @@ export function kitWindow(st) {
 export function kitFrontage(use, door, h, tall) {
   if (use === 'shop') return [h < 0.05 ? 'roller-shutter' : h < 0.09 ? 'service-door' : h < 0.45 ? 'display-bay' : h < 0.62 ? 'shop-bay-door' : h < 0.8 ? 'shop-bay-door~m' : 'restaurant-bay', 'display-bay'];
   if (door) return { office: tall ? ['lobby-entrance', 'double-door-canopy', 'single-door-canopy', 'shop-bay-door'] : ['double-door-canopy', 'single-door-canopy', 'shop-bay-door'], res: ['stoop-door', 'double-door-canopy', 'single-door-canopy', 'shop-bay-door'], industrial: ['loading-dock', 'garage-door'], garage: ['garage-door'] }[use];
-  if (use === 'industrial' && h < 0.35) return ['garage-door'];
+  if (use === 'industrial') return h < 0.35 ? ['garage-door'] : h < 0.6 ? ['win-industrial-door'] : [];
   if (use === 'office' && h < 0.15) return ['blank-bay'];
   return [];
 }
@@ -306,7 +312,7 @@ export class BuildingKit {
     this.plans = new Map(); this.meshes = new Map(); // a level's geometry -> its InstancedMesh
     this.counts = { plans: 0, placements: 0, instances: 0, meshes: 0, triangles: 0 };
     this._cam = new THREE.Vector3(1e9, 0, 0); this._t = 0; this._dirty = true;
-    uniforms.uKitMid.value = KIT_FAR;
+    uniforms.uKitMid.value = KIT_FAR; uniforms.uKitUnit.value = KIT_FAR_FROM;
   }
 
   /**

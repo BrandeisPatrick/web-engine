@@ -544,7 +544,8 @@ export class MapWorld {
     const water = createWaterMaterial({ normalMap: T.water, noiseMap: null, refraction });
     const pond = createWaterMaterial({ normalMap: T.water, noiseMap: null, pond: true, refraction });
     const G = (T.pbr && T.pbr.ground) || {};
-    const fac = createFacadeMaterials(T.facade, T.pbr, { massing: !!((this.opts.buildings || {}).style || {}).massing });
+    const bst = (this.opts.buildings || {}).style || {};
+    const fac = createFacadeMaterials(T.facade, T.pbr, { massing: !!bst.massing, relief: bst.kit === 'upper' }); // relief: what the kit replaces hides where it draws
     const R = this.opts.roads || {};
     this.mat = {
       ground, water, pond,
@@ -995,13 +996,13 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
         if (!L) { disposeStreamed(e.near); return; }
         this._localizeBuildings(e.near);
         L.lod.addLevel(e.near, 0); c.near = e.near; c.lod = L;
-        this._kitPlan(c.cellKey, e.kit, L.lod);
+        this._kitPlan(c, e.kit, L.lod); // keyed by the detail tile: a cell shared by two district tiles has a plan from each
       },
       discard: () => { if (e) disposeStreamed(e.near); },
     };
   }
 
-  /** A detail cell's building-kit plan to draw, and its colliders (stoops on the sidewalk) once per cell. */
+  /** A detail tile's building-kit plan to draw (key: the load-time cell or the streamed detail tile), and its colliders (stoops on the sidewalk) once per key. */
   _kitPlan(key, plan, lod) {
     if (!this.buildingKit || !plan) return;
     this.buildingKit.add(key, plan, lod);
@@ -1014,7 +1015,7 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
   /** Detail tile -> 0: take the near level out of the parent's LOD (far shells stay) and free it. */
   _detailDispose(c) {
     if (!c.near) return;
-    if (this.buildingKit) this.buildingKit.remove(c.cellKey);
+    if (this.buildingKit) this.buildingKit.remove(c);
     const L = c.lod, lv = L.lod.levels, i = lv.findIndex((l) => l.object === c.near);
     if (i >= 0) lv.splice(i, 1);
     L.lod.remove(c.near);

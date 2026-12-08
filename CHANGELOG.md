@@ -27,6 +27,24 @@
   its 5 %). Now 132 m, the longest stretch 28 m; Lake Shore Drive still clears Randolph Drive.
   `test/road-overlaps.mjs`, `test/roadside.mjs` and `tools/verge-check.mjs` build Chicago, New York and Miami with
   their games' bridge options, as `test/world-bridges.mjs` does.
+- Buildings read older and less alike from the car. Atlanta's walls have their age (`enableFacadeDetail` `grime`: soot
+  and splash at the foot, the ground floor a shade darker, rain streaks under the cornices, dirt washed down from the
+  sills, more on some buildings than others) and each building its own shade (`variety`); night New York has the shade
+  too, about two thirds of its shops lit at 1 a.m. (was half) and its roller shutters bare steel or painted. The relief
+  near the car (piers, fins, egg-crate frames) no longer shows its wall texture smeared into stripes on its side faces.
+  Two shop bays that meet share one pier (was two side by side); industrial ground floors get loft doors
+  (`win-industrial-door`) between their garage doors.
+- Fixed: the building facade kit drew on only one district tile's part of a detail cell that two or more tiles share
+  (their plans had one key and replaced each other), so the walls there kept open window holes with nothing in them
+  (Atlanta's "red stripes": the building behind seen through a grey brick front) and night New York kept the engine's
+  plain cornices. Each streamed detail tile now keeps its own plan and stoop colliders. Night New York's near walls take
+  the relief material, so the engine's cornices, runs and copings hide where the kit draws theirs (they were drawn
+  twice). From 50 m the kit draws a piece's far level where it has one (`KIT_FAR_FROM`: a cornice module 6
+  triangles, was mid's 74) and window units and shop bays give way to the engine's (they have no far level), so the
+  extra pieces stay within 3.5 M triangles with night New York's kit out to 300 m again.
+- Atlanta's wall grime is twice as strong from 30 to 75 m off, where streaks and drips are a pixel or two; up close it
+  is as before. Night New York's landmark towers have an office floor of their own glass over the street fronts (was
+  a blank lit panel 7 m high) and the shops at their feet are all open.
 - The building facade kit is on the street walls near the car in Atlanta and Chicago (the desktop tier;
   `world/BuildingKit.js`, `loadBuildingKit`, `MapWorld({ buildings: { kit } })` with style.massing; `?nobuildingkit`
   leaves it out): a shop front, door, lobby, stoop, garage door or loading dock in each ground-floor bay by what the

@@ -73,7 +73,7 @@ uniform float uTime;
 uniform float uClock;
 #ifdef FACADE_DETAIL
 uniform vec4 uFd;  // facade detail (enableFacadeDetail): x dim rooms, y room spill, z pane variation, w curtain-wall shades
-uniform vec4 uFd2; // x spandrel / mullion weathering
+uniform vec4 uFd2; // x spandrel / mullion weathering, y wall grime, z per-building wall tone
 #endif
 varying vec2 vFuv;
 varying vec2 vWuv;
@@ -511,6 +511,35 @@ if (vWall.z > 0.5) {
     fRough = mix(fRough, 0.95, 0.6 * gr);
   } else { fEmis *= 1.0 - 0.45 * ao; fEnv *= 1.0 - 0.3 * ao - 0.25 * gr; }
   fAO *= 1.0 - 0.45 * ao;
+#ifdef FACADE_DETAIL
+  { // enableFacadeDetail grime / variety: what a wall's age and its own paint look like from a car, 10 to 80 m off
+    float gx = vWuv.x * 1.3, gw = fwidth(gx) + 1e-4, far = smoothstep(0.3, 0.8, gw);
+    vec2 q = vFuv * 0.25, qx = dFdx(q), qy = dFdy(q);
+    if (fGlass < 0.5) {
+      float gB = uFd2.y * (0.45 + 0.8 * fract(vInfo.z * 4.31)); // this building's dirt: neighbours differ
+      float col = mix(fHash(vec2(floor(gx), vInfo.z * 7.0)), 0.5, far);
+      float foot = 1.0 - smoothstep(0.2, 1.0 + 1.6 * col, hs);  // splash and soot at the foot, a ragged top
+      float gf = 1.0 - smoothstep(3.0, 5.0, hs);                 // the ground floor a shade darker
+      // rain runs down from the cornice (the overhang line) in streaks, 2 to 7 m
+      float uc = vWall.y > -1e3 ? (1.0 - smoothstep(0.0, 2.0 + 5.0 * col, vWall.y - vWPos.y)) * step(vWPos.y, vWall.y) : 0.0;
+      uc *= mix(0.35 + 0.65 * fPulse(gx - 0.5, 0.3, gw), 0.55, far);
+      // dirt washed down from each sill (texture windows, and the near walls' openings: vInfo.x their layer)
+      float dr = 0.0, lay = vInfo.x;
+      if (lay >= 0.0 && fMode <= 1 && vFuv.y > 1.0) {
+        float a1 = textureGrad(uDat, vec3(q + vec2(0.0, 0.03), lay), qx, qy).a, a2 = textureGrad(uDat, vec3(q + vec2(0.0, 0.08), lay), qx, qy).a;
+        dr = max(a1, 0.6 * a2) * (1.0 - textureGrad(uDat, vec3(q, lay), qx, qy).a);
+      }
+      // twice as strong from 30 to 75 m off: there the streaks and drips are a pixel or two and read only as a darker
+      // tone, while up close their shapes carry them at the base strength
+      float dk = min(0.6, gB * (1.0 + smoothstep(30.0, 75.0, distance(vWPos, cameraPosition))) * (0.45 * foot + 0.15 * gf + 0.35 * uc + 0.55 * dr));
+      fCol *= (1.0 - dk) * mix(vec3(1.0), vec3(0.97, 0.94, 0.9), min(1.0, 2.0 * dk));
+      fRough = mix(fRough, 0.95, min(1.0, dk));
+      // its own paint: neighbours a shade lighter or darker, warmer or cooler
+      float hv = fract(vInfo.z * 9.73), hw = fract(vInfo.z * 5.17);
+      fCol *= mix(vec3(1.0), (0.78 + 0.4 * hv) * mix(vec3(1.07, 1.0, 0.9), vec3(0.93, 0.99, 1.07), hw), uFd2.z);
+    }
+  }
+#endif
 #ifdef FACADE_MASSING
   // the sky a wall sees (worked out when it was built: its neighbours' height and distance): the sine of the angle the
   // neighbours rise above this pixel, at any height; the warm light bounced off the street at the foot of a canyon
@@ -543,13 +572,13 @@ if (aRl.z > 0.0) transformed.xz -= aRl.xy * 0.01 * smoothstep(0.75 * aRl.z, aRl.
 if (aRl.w > 0.5 && uKitMid > 0.0 && distance((modelMatrix * vec4(position, 1.0)).xz + aRl.xy * 0.01, uKitEye.xz) < uKitMid) transformed = vec3(0.0);
 #endif`;
 // a window unit the building kit replaces (flags 4: its reveals, sill and lintel, the pane stays; 8: all of it, a
-// frontage bay): gone within uKitMid of uKitEye (BuildingKit.js)
+// frontage bay): gone within uKitUnit of uKitEye, where the kit draws its unit (BuildingKit.js: KIT_FAR_FROM)
 const KIT_HIDE = `
-if (wFl >= 4 && uKitMid > 0.0 && (aPart > 0.5 || wFl >= 8) && distance((modelMatrix * vec4(iP.xyz, 1.0)).xz, uKitEye.xz) < uKitMid) wOn = false;`;
+if (wFl >= 4 && uKitUnit > 0.0 && (aPart > 0.5 || wFl >= 8) && distance((modelMatrix * vec4(iP.xyz, 1.0)).xz, uKitEye.xz) < uKitUnit) wOn = false;`;
 function patchVertex(src, inst) {
   const head = inst ? `
 attribute vec4 iP; attribute vec4 iD; attribute vec4 iF; attribute vec4 iInfo; attribute vec3 iTint;
-attribute vec2 aOff; attribute float aPart; uniform vec3 uKitEye; uniform float uKitMid;` : `
+attribute vec2 aOff; attribute float aPart; uniform vec3 uKitEye; uniform float uKitUnit;` : `
 attribute vec2 aFuv; attribute vec4 aInfo; attribute vec3 aTint; attribute float aWu; attribute vec2 aGy;
 #ifdef FACADE_MASSING
 attribute vec2 aSk;
@@ -593,7 +622,7 @@ vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
 function patchDepthVertex(src, inst) {
   const head = inst ? `
 attribute vec4 iP; attribute vec4 iD; attribute vec4 iF; attribute vec4 iInfo;
-attribute vec2 aOff; attribute float aPart; uniform vec3 uKitEye; uniform float uKitMid;` : `
+attribute vec2 aOff; attribute float aPart; uniform vec3 uKitEye; uniform float uKitUnit;` : `
 attribute vec2 aFuv; attribute vec4 aInfo;${RELIEF_HEAD}`;
   return src
     .replace('#include <common>', `#include <common>${head}
@@ -625,8 +654,9 @@ const DEPTH_DISCARD = /* glsl */`
  * o.massing (opt-in, as BuildingBuilder's style.massing): a mechanical floor every 12 to 24 floors up a glass tower and
  * the street-canyon light (the lowest 16 m of a wall get less sky light and a warm bounce from the street), and the
  * louvred crown bands the massing geometry marks (aInfo.y = 1 on a curtain wall): the FACADE_MASSING define (a separate
- * program; without it the shader is as before).
- * Returns { facade, windows, depth, winDepth } sharing one uniform set (facade.userData.uniforms).
+ * program; without it the shader is as before). o.relief (or o.massing): a relief material too, for the near level's
+ * relief mesh (folds by distance, hides what the building kit draws in its place; style.kit 'upper' needs it).
+ * Returns { facade, windows, depth, winDepth, relief?, reliefDepth? } sharing one uniform set (facade.userData.uniforms).
  */
 export function createFacadeMaterials(tex, pbr, o = {}) {
   const sizes = new Array(16).fill(2);
@@ -639,11 +669,11 @@ export function createFacadeMaterials(tex, pbr, o = {}) {
     uTime: { value: 0 }, uClock: { value: 17.85 },
     uFd: { value: new THREE.Vector4(0, 0, 0, 0) }, uFd2: { value: new THREE.Vector4(0, 0, 0, 0) },
     uEye: { value: new THREE.Vector3() },
-    uKitEye: { value: new THREE.Vector3(1e9, 0, 0) }, uKitMid: { value: 0 }, // the building kit's (BuildingKit.js; 0: none)
+    uKitEye: { value: new THREE.Vector3(1e9, 0, 0) }, uKitMid: { value: 0 }, uKitUnit: { value: 0 }, // the building kit's (BuildingKit.js; 0: none)
   };
   const make = (inst, rel = false) => {
     const m = new THREE.MeshPhysicalMaterial({ roughness: 1, metalness: 0, ior: 1.5, specularIntensity: 1, envMapIntensity: 1 });
-    if (o.massing) m.defines = rel ? { FACADE_MASSING: '', FACADE_RELIEF: '' } : { FACADE_MASSING: '' };
+    if (o.massing || rel) m.defines = { ...(o.massing ? { FACADE_MASSING: '' } : {}), ...(rel ? { FACADE_RELIEF: '' } : {}) };
     // the relief folds by the distance to the view camera (the shadow passes keep it: the eye of the last view)
     if (rel) m.onBeforeRender = (r, sc, cam) => { if (cam.isPerspectiveCamera) uniforms.uEye.value.setFromMatrixPosition(cam.matrixWorld); };
     m.onBeforeCompile = (sh) => {
@@ -690,7 +720,7 @@ if (fGlass > 0.5) { material.specularColor = fSpec; material.specularF90 = 1.0; 
     const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
     if (rel) d.defines = { FACADE_RELIEF: '' };
     d.onBeforeCompile = (sh) => {
-      for (const k of ['uEye', 'uKitEye', 'uKitMid']) sh.uniforms[k] = uniforms[k];
+      for (const k of ['uEye', 'uKitEye', 'uKitMid', 'uKitUnit']) sh.uniforms[k] = uniforms[k];
       sh.vertexShader = patchDepthVertex(sh.vertexShader, inst);
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', '#include <common>\nvarying vec2 vFuv; varying vec4 vInfo;')
@@ -700,7 +730,7 @@ if (fGlass > 0.5) { material.specularColor = fSpec; material.specularF90 = 1.0; 
     return d;
   };
   const out = { facade: make(false), windows: make(true), depth: makeDepth(false), winDepth: makeDepth(true), uniforms };
-  if (o.massing) { out.relief = make(false, true); out.reliefDepth = makeDepth(false, true); }
+  if (o.massing || o.relief) { out.relief = make(false, true); out.reliefDepth = makeDepth(false, true); }
   return out;
 }
 
@@ -720,13 +750,16 @@ if (fGlass > 0.5) { material.specularColor = fSpec; material.specularF90 = 1.0; 
  * @param {number} [o.paneVariation=1]  per-pane reflection strength / tint / bow (0 = every pane alike)
  * @param {number} [o.shades=0.4]  share of curtain-wall panels with a roller shade drawn (0..1)
  * @param {number} [o.weathering=1]  curtain-wall spandrel and mullion weathering (0 = clean)
+ * @param {number} [o.grime=0]  walls (0 = clean): soot and splash at the foot, the ground floor darker, rain streaks
+ *   under the cornice and dirt washed down from the sills, more on some buildings than others
+ * @param {number} [o.variety=0]  each building's walls a shade lighter or darker, warmer or cooler than its neighbours'
  * @returns {object} the uniforms ({ uFd, uFd2 }), shared by both materials
  */
 export function enableFacadeDetail(mats, o = {}) {
   const ms = [mats.facade, mats.windows, mats.relief].filter(Boolean);
   const U = (mats.uniforms) || (ms[0] && ms[0].userData.uniforms);
   U.uFd.value.set(o.dimRooms ?? 0.22, o.spill ?? 0.05, o.paneVariation ?? 1, o.shades ?? 0.4);
-  U.uFd2.value.set(o.weathering ?? 1, 0, 0, 0);
+  U.uFd2.value.set(o.weathering ?? 1, o.grime ?? 0, o.variety ?? 0, 0);
   for (const m of ms) { m.defines = { ...(m.defines || {}), FACADE_DETAIL: '' }; m.needsUpdate = true; }
   return U;
 }
@@ -1659,10 +1692,11 @@ export class BuildingBuilder {
     }
     if (K) this.kitTrim(ctx, f, rects, bw, storeLayer >= 0, gl);
     // solid wall pieces around the openings
-    const info = [-1, -1, seed, enc(st.pbr, MODE.WALLONLY)];
+    const info = [K ? layer : -1, -1, seed, enc(st.pbr, MODE.WALLONLY)]; // x (with the kit): the window layer, for the grime under the sills
     const baseInfo = st.store && storeLayer >= 0 && st.basePbr >= 0 ? [-1, -1, seed, enc(st.basePbr, MODE.WALLONLY)] : null;
     const n = [f.ox, 0, f.oz];
     const P = (s, y) => [f.ax + f.dx * s, y, f.az + f.dz * s];
+    const U = (s) => u0 + (f.uDir0 * (L - s) + f.uDir1 * s) / bw, uv = (s0, s1, y0, y1) => [[U(s0), y0 / fh], [U(s1), y0 / fh], [U(s1), y1 / fh], [U(s0), y1 / fh]];
     if (yTop > yCut + 0.05) this.shellWall(buf, f, yCut, yTop, yTop, u0, bw, fh, [layer, -1, seed, enc(st.pbr, MODE.WALL)], st.tint);
     const lo = f.wallLo || f.wall;
     solidRects(L, yBot, yCut, openings, (s0, s1, y0, y1) => {
@@ -1671,8 +1705,8 @@ export class BuildingBuilder {
         const ym = Math.min(y1, fh);
         buf.q([P(s0, y0), P(s1, y0), P(s1, ym), P(s0, ym)], n, baseInfo, st.baseTint);
         buf.wall = f.wall;
-        if (y1 > ym + 0.01) buf.q([P(s0, ym), P(s1, ym), P(s1, y1), P(s0, y1)], n, info, st.tint);
-      } else buf.q([P(s0, y0), P(s1, y0), P(s1, y1), P(s0, y1)], n, info, st.tint);
+        if (y1 > ym + 0.01) buf.q([P(s0, ym), P(s1, ym), P(s1, y1), P(s0, y1)], n, info, st.tint, uv(s0, s1, ym, y1));
+      } else buf.q([P(s0, y0), P(s1, y0), P(s1, y1), P(s0, y1)], n, info, st.tint, uv(s0, s1, y0, y1));
       buf.wall = null;
     });
   }
@@ -1752,9 +1786,12 @@ export class BuildingBuilder {
     for (const name of cands) {
       const meta = pieces[name].meta;
       if (meta.steps && Math.min(Math.abs(f.dx), Math.abs(f.dz)) > 0.26) continue; // a stoop's collider is an axis box: square walls only
-      const fit = kitFit(meta, meta.H, meta.Wr ? bw - 0.02 : bw + 0.6, ctx.fh - g); // neighbours' piers meet (no gap between their plates)
+      // a stretching bay reaches 0.15 m past each edge it shares, so two bays' 0.3 m piers stand on one another (the odd
+      // bay's a third deeper, in front): one pier where they meet; a window unit (a loft door) keeps to its bay
+      const lft = i === 0 ? 0 : s0 - 0.15, rgt = i === nbI - 1 ? f.L : s0 + bw + 0.15, unit = /^win-/.test(name);
+      const fit = kitFit(meta, meta.H, unit ? bw - 0.02 : meta.Wr ? rgt - lft : bw + 0.6, ctx.fh - g - (unit ? 0.8 : 0));
       if (!fit) continue;
-      const { W, H } = fit, s = sc + W / 2;
+      const { W, H } = fit, s = meta.Wr && !unit ? (lft + rgt) / 2 + W / 2 : sc + W / 2, kz = meta.Wr && !unit && i & 1 ? 1.3 : 1;
       const P = (q, e) => [f.ax + f.dx * q + f.ox * e, f.az + f.dz * q + f.oz * e];
       let box = null;
       if (meta.steps) { // a stoop: its steps on the sidewalk, never over the road; a collider for them
@@ -1764,15 +1801,16 @@ export class BuildingBuilder {
         box = [Math.min(...C.map((c) => c[0])), ctx.base + g - 0.2, Math.max(...C.map((c) => c[0])), ctx.base + g + meta.steps.rise, Math.min(...C.map((c) => c[1])), Math.max(...C.map((c) => c[1]))];
       }
       let anc = P(sc, 0), sd = -(0.01 + 0.98 * khash(seed, 200 + i)); // nothing behind it: fades out
-      if (meta.opening) {
-        const [x0, y0] = kitStretch(meta, meta.opening[0], meta.opening[1], W, H), [x1, y1] = kitStretch(meta, meta.opening[2], meta.opening[3], W, H);
+      const op = meta.opening || (unit && [0, 0, meta.W, meta.H]); // a window unit's origin is its opening's corner
+      if (op) {
+        const [x0, y0] = kitStretch(meta, op[0], op[1], W, H), [x1, y1] = kitStretch(meta, op[2], op[3], W, H);
         if (!add(s - x1, s - x0, g + y0, g + y1, FACADE.STOREFRONT, 0.32, pieces[name].pane ? 4 : 8, -Infinity)) continue; // 4: the engine's glass stays
         anc = P(f.uDir1 ? s - x1 : s - x0, 0); sd = -sd; // the engine's unit takes over past KIT_FAR
         if (door) { K.door.s = s - W / 2; K.door.w = W; K.door.anchor = anc; }
       }
       if (box) K.plan.boxes.push(box);
       const paint = K.use === 'shop' || /bay|shutter/.test(name) ? kitTint(tb(pick(PAL.awning, khash(seed, 400 + i)), 0.8)) : K.tB; // a shop front its own paint
-      this.kput(K, name, f, s, g, 0, W - meta.W, H - meta.H, 1, 1, sd, anc, paint);
+      this.kput(K, name, f, s, g, 0, W - meta.W, H - meta.H, 1, 1, sd, anc, paint, 1, kz);
       return true;
     }
     return false;
@@ -1944,15 +1982,18 @@ export class BuildingBuilder {
     if (s1 - s0 < 0.05 || y1 - y0 < 0.05) return;
     R.wall = f.wall; R.rf = fold ? { ax: f.ax, az: f.az, ox: f.ox, oz: f.oz, fd: Math.min(450, 714 * Math.min(s1 - s0, y1 - y0)) } : null;
     const sh = tint.map((v) => Math.round(v * 0.7)), P = (q, e, y) => [f.ax + f.dx * q + f.ox * e, y, f.az + f.dz * q + f.oz * e];
-    const quad = (A, n) => {
+    // a side face takes its wall u from the distance out from the wall (the u along the wall is one value across it: the
+    // texture smeared into stripes)
+    const quad = (A, n, side = 0) => {
       const k = A.map((p) => R.v(p[0], p[1], p[2], n[0], n[1], n[2], 0, 0, info, (p[0] - f.ax) * f.ox + (p[2] - f.az) * f.oz > 0.02 ? tint : sh));
+      if (side && f.wall) for (let j = 0; j < 4; j++) R.wu[k[j]] += side * ((A[j][0] - f.ax) * f.ox + (A[j][2] - f.az) * f.oz) * f.wall.k;
       R.quad(k[0], k[1], k[2], k[3]);
     };
     quad([P(s0, e1, y0), P(s1, e1, y0), P(s1, e1, y1), P(s0, e1, y1)], [f.ox, 0, f.oz]);
     if (faces & BACK) quad([P(s0, e0, y0), P(s1, e0, y0), P(s1, e0, y1), P(s0, e0, y1)], [-f.ox, 0, -f.oz]);
     if (faces & SIDES) {
-      quad([P(s0, e0, y0), P(s0, e1, y0), P(s0, e1, y1), P(s0, e0, y1)], [-f.dx, 0, -f.dz]);
-      quad([P(s1, e0, y0), P(s1, e1, y0), P(s1, e1, y1), P(s1, e0, y1)], [f.dx, 0, f.dz]);
+      quad([P(s0, e0, y0), P(s0, e1, y0), P(s0, e1, y1), P(s0, e0, y1)], [-f.dx, 0, -f.dz], -1);
+      quad([P(s1, e0, y0), P(s1, e1, y0), P(s1, e1, y1), P(s1, e0, y1)], [f.dx, 0, f.dz], 1);
     }
     if (faces & TOP) quad([P(s0, e0, y1), P(s1, e0, y1), P(s1, e1, y1), P(s0, e1, y1)], [0, 1, 0]);
     if (faces & BOTTOM) quad([P(s0, e0, y0), P(s1, e0, y0), P(s1, e1, y0), P(s0, e1, y0)], [0, -1, 0]);

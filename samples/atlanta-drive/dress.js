@@ -128,8 +128,9 @@ export function dressAtlanta({ world, S }) {
   P.onBeforeCompile = (sh, r) => { if (pb) pb.call(P, sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= vec3(0.74, 1.0, 0.52);'); };
   P.customProgramCacheKey = () => `${pk ? pk.call(P) : ''}-atl-green`;
   P.needsUpdate = true;
-  // facades: panes that differ, shades, dim rooms behind the glass (no lit rooms by day)
-  if (world.mat.facadeSet) enableFacadeDetail(world.mat.facadeSet, { dimRooms: 0.3, shades: 0.45 });
+  // facades: panes that differ, shades, dim rooms behind the glass (no lit rooms by day); walls with their age (grime
+  // at the foot, under the cornices and the sills) and each building its own shade
+  if (world.mat.facadeSet) enableFacadeDetail(world.mat.facadeSet, { dimRooms: 0.3, shades: 0.45, grime: 1, variety: 1 });
   const v = world.stats || {};
   return { info: () => `${v.trees ?? '?'} trees` };
 }
