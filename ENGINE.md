@@ -527,7 +527,10 @@ surface above.
     three times the cards at 0.62 of the size and three times the twigs, cross-faded with the regular level between 30 and 42 m
     by complementary dither (both cast shadows). Opt-in: without these options every city's trees are as before;
     `enableFacadeDetail(createFacadeMaterials(...), opts)` gives facade windows dim rooms, street spill, panes that
-    differ, roller shades and weathered curtain walls.
+    differ, roller shades and weathered curtain walls; `grime` ages the walls (soot at the foot, the ground floor a shade
+    darker, rain streaks under the cornices, dirt washed down from the sills, more on some buildings than others) and
+    `variety` gives each building its own shade (lighter or darker, warmer or cooler), both 0 unless asked (Atlanta 1,
+    night New York variety 0.6).
     `buildings: { style: { massing: true } }` (MapWorld; the city kit sets it on the desktop tier, New York and Miami
     opt out) gives the generic
     buildings their massing in the merged base chunks: a glass tower's louvred crown band (and from 60 m a crown screen

@@ -1,6 +1,13 @@
 # Changelog
 
 ## Unreleased
+- Buildings read older and less alike from the car. Atlanta's walls have their age (`enableFacadeDetail` `grime`: soot
+  and splash at the foot, the ground floor a shade darker, rain streaks under the cornices, dirt washed down from the
+  sills, more on some buildings than others) and each building its own shade (`variety`); night New York has the shade
+  too, about two thirds of its shops lit at 1 a.m. (was half) and its roller shutters bare steel or painted. The relief
+  near the car (piers, fins, egg-crate frames) no longer shows its wall texture smeared into stripes on its side faces.
+  Two shop bays that meet share one pier (was two side by side); industrial ground floors get loft doors
+  (`win-industrial-door`) between their garage doors.
 - The building facade kit is on the street walls near the car in Atlanta and Chicago (the desktop tier;
   `world/BuildingKit.js`, `loadBuildingKit`, `MapWorld({ buildings: { kit } })` with style.massing; `?nobuildingkit`
   leaves it out): a shop front, door, lobby, stoop, garage door or loading dock in each ground-floor bay by what the
