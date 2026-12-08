@@ -4,7 +4,9 @@ export { MapWorld, DEFAULT_WATER_LEVEL, DEFAULT_STREAMING, ROAD_LIFT, SIDEWALK_L
 export { TileStreamer } from './TileStreamer.js';
 export { MAP_KEYS, assetBase, validateMapData, loadMapData, prepareMapData, findSpawn, generateProceduralCity } from './MapData.js';
 export { Terrain, GroundSurface, sampleLevel, drapePolygon, clipConvex, latticeSplit, groundQuery } from './Terrain.js';
-export { RoadNetwork, RBIT, roadStyle, createRoadMaterial, createTactileMaterial, SolidBuf, samplePolyline, quadUp, DEFAULT_DECK_HOLD } from './RoadNetwork.js';
+export { RoadNetwork, RBIT, roadStyle, createRoadMaterial, createTactileMaterial, SolidBuf, samplePolyline, quadUp, DEFAULT_DECK_HOLD, WALK } from './RoadNetwork.js';
+// the ground where the driver looks: the sidewalks' walk material and its city styles, mown lawns, car parks in bays
+export { createWalkMaterial, walkStyle, WALK_STYLES, LAWN, layoutLot } from './Ground.js';
 export {
   BuildingBuilder, TileBuildingBuilder, NullBuf, GeoBuf, createFacadeMaterials, enableFacadeDetail, MODE, enc, tintBytes, tintOf, insetRing, offsetRing, longAxis, UNIT_WINDOW_TRIS, DEFAULT_BUILDING_STYLE, buildingStyle,
 } from './Buildings.js';

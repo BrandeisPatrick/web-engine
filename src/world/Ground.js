@@ -1,0 +1,427 @@
+// The ground where the driver looks (WORLD_STANDARD section 7): the walk material of the sidewalks, the lawn shading of
+// the parks and verges, and the car parks' layout (bays, wheel stops, accessible bays). Everything is procedural: no
+// texture is downloaded for it.
+//   createWalkMaterial(pbr, style)  the sidewalks' material (RoadNetwork's walk buffer: uv along / across the street,
+//       aWalk = metres to the kerb line and to the frontage, WALK kind). Concrete flags from the kerb back (a pour's
+//       tone every three, replaced, cracked and settled flags, tooled joints, broom finish near), a brick band along
+//       a main street's kerb, a granite or concrete kerb (stones with joints, a worn arris, tyre scuffs and road grime
+//       on the face), wear on the walking line and grime at the building line, gum, stains, utility covers and
+//       asphalt-patched flags, kerb ramps in newer concrete, plazas in square pavers. Relief as a derivative bump that
+//       fades with the pixel's footprint, so nothing shimmers far away.
+//   LAWN (GLSL)  a mown lawn's green from a grass photo's detail: MapWorld's park grass and Shore's verge grass.
+//   layoutLot(ring, holes, free)  one car park's bays in its minimum-area rectangle frame (rows of 90 degree bays both
+//       sides of a two-way aisle, cross aisles at the ends): the road shader draws the bays from the frame
+//       (RoadMaterial mode 4), lotDetail() the wheel stops and the accessible bays' marks.
+//   GroundDecals, treePits()  flat decals from one drawn atlas (accessible bays, their hatched aisles, tree grates and
+//       open pits in a brick border), polygon-offset over the surface under them.
+// style: { flag (m), band (m, 0: none), kerb: 'granite' | 'concrete', covers (utility covers in the walk), pits (tree
+//   pits), tone and brick (linear RGB) }; city presets in WALK_STYLES.
+import * as THREE from 'three';
+import { GROUND } from './standard.js';
+import { PBR } from './FacadeTextures.js';
+import { pointInPoly } from './geom.js';
+
+/** Per-city walk styles (MapWorld `ground: { walk: <name or object> }`); pits: tree pits under the street trees. */
+export const WALK_STYLES = {
+  default: { flag: GROUND.flag, band: 0, kerb: 'concrete', covers: true, pits: true, tone: [0.4, 0.39, 0.37], brick: [0.3, 0.12, 0.07] },
+  // Atlanta: Stone Mountain granite kerbs, a brick band along Peachtree's kind of main street
+  atlanta: { flag: GROUND.flag, band: 1.0, kerb: 'granite', covers: true, tone: [0.36, 0.35, 0.33], brick: [0.2, 0.085, 0.055] },
+  // New York: 5 ft flags, granite kerbs (the street kit lays its own stones and covers over the straight runs)
+  nyc: { flag: 1.524, band: 0, kerb: 'granite', covers: false, pits: false, tone: [0.36, 0.355, 0.345], brick: [0.3, 0.12, 0.07] },
+};
+
+const NOISE = /* glsl */`
+float gHash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+float gNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(gHash(i), gHash(i + vec2(1.0, 0.0)), f.x), mix(gHash(i + vec2(0.0, 1.0)), gHash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+// a line |d| < w, box-filtered by the pixel footprint aa (fades to its mean coverage when thinner than a pixel)
+float gThin(float d, float w, float aa) { aa = max(aa, 1e-4); return clamp((w + aa - abs(d)) / (2.0 * aa), 0.0, 1.0) * min(1.0, w / aa); }
+// three's perturbNormalArb under its own name
+vec3 gBump(vec3 surf_pos, vec3 surf_norm, vec2 dHdxy, float faceDir) {
+  vec3 vSigmaX = normalize(dFdx(surf_pos)), vSigmaY = normalize(dFdy(surf_pos)), vN = surf_norm;
+  vec3 R1 = cross(vSigmaY, vN), R2 = cross(vN, vSigmaX);
+  float fDet = dot(vSigmaX, R1) * faceDir;
+  vec3 vGrad = sign(fDet) * (dHdxy.x * R1 + dHdxy.y * R2);
+  return normalize(abs(fDet) * surf_norm - vGrad);
+}
+`;
+
+// the walk: sets gC (albedo), gH (relief, mm), gR (roughness), gTilt (a settled flag's slope)
+const WALK_FRAG = /* glsl */`
+vec3 gC; float gH = 0.0, gR = 0.86; vec2 gTilt = vec2(0.0);
+{
+  float kind = floor(vWalk.z + 0.5), main = step(7.5, kind); kind -= 8.0 * main;
+  float kd = vWalk.x, fd = vWalk.y;
+  vec2 w = vWalkUv, P = vGP.xz;
+  float fw = max(fwidth(w.x), fwidth(w.y)) + 1e-4, aa = fw * 0.6;
+  float near = 1.0 - smoothstep(0.012, 0.05, fw);   // a pixel under ~2 cm: the finest detail
+  // the grain: a fine render's texel over its mean (the smallest mip)
+  float agg = texture(uGA, vec3((kind > 3.5 ? vec2(w.x, vGP.y) : P) / uGSize, uGLayer)).g / max(textureLod(uGA, vec3(0.5, 0.5, uGLayer), 12.0).g, 0.02);
+  float n1 = gNoise(P * 0.09), n2 = gNoise(P * 0.55 + 4.1), n3 = gNoise(P * 2.3 + 9.3);
+  float kW = ${GROUND.kerb.w.toFixed(2)}, band = main * uBand;
+  vec3 tone = uTone * (0.86 + 0.22 * n1) * (0.95 + 0.1 * n2);
+  gC = tone;
+  if (kind > 3.5) { // ---- faces: kerb face (and its arris), back face, end caps; w = (along, height)
+    float stone, j;
+    if (uKerbG > 0.5) { float i = floor(w.x / 2.0), j0 = (i + 0.3 * (gHash(vec2(i, 5.1)) - 0.5)) * 2.0, j1 = (i + 1.0 + 0.3 * (gHash(vec2(i + 1.0, 5.1)) - 0.5)) * 2.0;
+      j = min(abs(w.x - j0), abs(w.x - j1)); stone = w.x < j0 ? i - 1.0 : i; }
+    else { j = abs((fract(w.x / 3.0 + 0.5) - 0.5) * 3.0); stone = floor(w.x / 3.0 + 0.5); }
+    vec3 granite = vec3(0.3, 0.3, 0.3) * (0.85 + 0.3 * gHash(vec2(stone, 2.0))) * (1.0 + near * 0.5 * (gHash(floor(vec2(w.x, w.y) * 70.0)) - 0.5));
+    gC = mix(tone * 1.04 * (0.92 + 0.16 * gHash(vec2(stone, 2.0))), granite, uKerbG) * mix(1.0, agg, 0.35);
+    gC *= 1.0 - 0.55 * gThin(j, 0.004, aa) * step(-0.1, w.y);
+    float foot = 1.0 - smoothstep(0.035, 0.11, w.y);                   // road grime toward the gutter
+    gC *= 1.0 - 0.5 * foot * (0.7 + 0.3 * n3);
+    float scuff = step(0.72, gHash(vec2(floor(w.x / 1.7), 7.0))) * (1.0 - smoothstep(0.02, 0.05, abs(w.y - 0.075))) * smoothstep(0.35, 0.7, gNoise(vec2(w.x * 2.2, 3.0)));
+    gC = mix(gC, vec3(0.025), 0.75 * scuff);                           // tyre rubber on the face
+    gC *= 1.0 - 0.35 * (1.0 - smoothstep(-0.4, 0.0, w.y));            // the back face's foot in the ground
+    gR = mix(0.9, 0.7, uKerbG) * (1.0 - 0.2 * scuff);
+    gH = -0.8 * gThin(j, 0.004, aa);
+  } else if (kind > 1.5 && kind < 2.5) { // ---- plaza: 0.75 m square pavers in world space, two tones
+    vec2 q = P / 0.75, f = fract(q), id = floor(q);
+    float e = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)) * 0.75;
+    float hp = gHash(id);
+    gC = tone * mix(1.08, 0.88, step(0.5, fract((id.x + id.y) * 0.5))) * (0.9 + 0.2 * hp) * mix(1.0, agg, 0.4);
+    float jt = gThin(e, 0.004, aa);
+    gC *= 1.0 - 0.5 * jt;
+    gH = -jt; gR = 0.8;
+  } else {
+    // ---- tops: kerb stone, brick band, flags (w = along, across from the paved edge; a corner: its first arm's frame)
+    float kerb = 1.0 - smoothstep(kW - aa, kW + aa, kd);
+    float inBand = band > 0.0 ? (1.0 - kerb) * (1.0 - smoothstep(kW + band - aa, kW + band + aa, kd)) : 0.0;
+    float isRamp = step(0.5, kind) * step(kind, 1.5);
+    // flags from the back of the kerb (or the band)
+    vec2 q = vec2(w.x, w.y - kW - band) / uFlag, f = fract(q), id = floor(q);
+    float pour = gHash(vec2(floor(id.x / 3.0), id.y + 17.0)), h = gHash(id + 0.37), h2 = gHash(id + 7.3);
+    float ex = min(f.x, 1.0 - f.x) * uFlag, ey = min(f.y, 1.0 - f.y) * uFlag, e = min(ex, ey);
+    float joint = gThin(e, 0.005, aa) * (1.0 - isRamp);
+    float halo = (1.0 - smoothstep(0.008, 0.06, e)) * (1.0 - isRamp);
+    float fresh = step(h, 0.06), asp = step(0.985, h2) * (1.0 - fresh);
+    vec3 flag = tone * (0.88 + 0.2 * pour) * (0.95 + 0.1 * h) * mix(1.0, 1.18, fresh) * mix(1.0, agg, 0.45);
+    flag *= 1.0 - 0.45 * joint - 0.1 * halo;
+    // broom finish: fine grooves across the walk (relief only, near)
+    float broom = near * (gNoise(vec2(w.x * 90.0, w.y * 0.8)) - 0.5);
+    // a cracked flag: one wandering line across it
+    float cracked = step(0.88, h) * (1.0 - fresh) * (1.0 - isRamp);
+    vec2 cd = normalize(vec2(1.0, h2 * 2.0 - 1.0));
+    float dl = (dot(f - 0.5, vec2(-cd.y, cd.x)) + (gNoise(q * 9.0) - 0.5) * 0.06) * uFlag;
+    float crack = cracked * gThin(dl, 0.0025, aa);
+    flag *= 1.0 - 0.55 * crack;
+    // an asphalt patch where a flag was dug up and never replaced
+    flag = mix(flag, vec3(0.05, 0.048, 0.045) * (0.8 + 0.4 * n3), asp * (1.0 - smoothstep(-0.02, 0.0, -e)));
+    // the walking line (polished, a shade lighter), grime along the building line, gum, stains
+    float W = kd + fd, mid = kW + band + (W - kW - band) * 0.5;
+    float walkLine = (1.0 - smoothstep(0.25, 0.9, abs(kd - mid))) * step(1.2, W - kW - band);
+    float wall = (1.0 - smoothstep(0.0, 0.35, fd)) * step(0.3, W);
+    flag *= (1.0 + 0.06 * walkLine) * (1.0 - 0.3 * wall * (0.7 + 0.3 * n3));
+    vec2 gq = P * 7.0; float gum = near * step(0.99 - 0.006 * walkLine, gHash(floor(gq))) * (1.0 - smoothstep(0.08, 0.2, length(fract(gq) - 0.5)));
+    float stain = smoothstep(0.66, 0.8, gNoise(P * 0.7 + 21.0) * 0.7 + gNoise(P * 2.9) * 0.3);
+    flag *= (1.0 - 0.5 * gum) * (1.0 - 0.28 * stain);
+    // utility covers in the walk (a meter box by the kerb, a valve, a vault lid by the frontage)
+    float cov = 0.0, covRim = 0.0;
+    if (uCovers > 0.5 && kind < 0.5) {
+      float ci = floor(w.x / 11.0), hc = gHash(vec2(ci, 3.7 + main));
+      float cs = (ci + 0.25 + 0.5 * gHash(vec2(ci, 9.1))) * 11.0, du = w.x - cs;
+      if (hc < 0.3) { // a meter box 0.45 x 0.3 m beside the kerb
+        float dv = kd - kW - band - 0.45;
+        float r = max(abs(du) - 0.225, abs(dv) - 0.15);
+        cov = 1.0 - smoothstep(-aa, aa, r); covRim = gThin(r + 0.02, 0.02, aa);
+      } else if (hc < 0.42) { // a round valve cover
+        float r = length(vec2(du, kd - kW - band - 0.6)) - 0.14;
+        cov = 1.0 - smoothstep(-aa, aa, r); covRim = gThin(r + 0.015, 0.015, aa);
+      } else if (hc < 0.5 && W - kW - band > 2.6) { // a vault lid by the frontage
+        float r = max(abs(du) - 0.6, abs(fd - 0.9) - 0.45);
+        cov = 1.0 - smoothstep(-aa, aa, r); covRim = gThin(r + 0.03, 0.03, aa);
+      }
+    }
+    // brick band: running bond along the street, a soldier course on both edges
+    vec3 brick = vec3(0.0); float bj = 0.0;
+    if (inBand > 0.0) {
+      float bv = kd - kW, sold = step(bv, 0.2) + step(band - 0.2, bv);
+      vec2 bq = sold > 0.5 ? vec2(w.x / 0.1, bv / 0.2) : vec2(w.x / 0.2, (bv - 0.2) / 0.1);
+      bq.x += sold > 0.5 ? 0.0 : step(1.0, mod(floor(bq.y), 2.0)) * 0.5;
+      vec2 bf = fract(bq), bid = floor(bq) + sold * 31.0;
+      float be = min(min(bf.x, 1.0 - bf.x) * (sold > 0.5 ? 0.1 : 0.2), min(bf.y, 1.0 - bf.y) * (sold > 0.5 ? 0.2 : 0.1));
+      bj = gThin(be, 0.004, aa);
+      brick = uBrick * (0.75 + 0.45 * gHash(bid)) * (0.9 + 0.2 * n2) * mix(1.0, agg, 0.3) * (1.0 - 0.6 * bj);
+      brick *= (1.0 + 0.08 * walkLine) * (1.0 - 0.4 * gum);
+    }
+    // kerb stone top: granite (speckled, stones 1.7 - 2.3 m) or concrete (joints every 3 m, the gutter pan's); a worn
+    // lighter arris along the road
+    float i = floor(w.x / 2.0), j0 = (i + 0.3 * (gHash(vec2(i, 5.1)) - 0.5)) * 2.0, j1 = (i + 1.0 + 0.3 * (gHash(vec2(i + 1.0, 5.1)) - 0.5)) * 2.0;
+    float kj = uKerbG > 0.5 ? min(abs(w.x - j0), abs(w.x - j1)) : abs((fract(w.x / 3.0 + 0.5) - 0.5) * 3.0);
+    float kst = uKerbG > 0.5 ? (w.x < j0 ? i - 1.0 : i) : floor(w.x / 3.0 + 0.5);
+    float kjl = gThin(kj, 0.004, aa) * step(kind, 0.5);
+    vec3 granite = vec3(0.32, 0.32, 0.315) * (0.88 + 0.24 * gHash(vec2(kst, 2.0))) * (1.0 + near * 0.6 * (gHash(floor(P * 70.0)) - 0.5));
+    vec3 kc = mix(tone * 1.06 * (0.93 + 0.14 * gHash(vec2(kst, 2.0))) * mix(1.0, agg, 0.4), granite, uKerbG);
+    kc *= (1.0 + 0.2 * (1.0 - smoothstep(0.0, 0.05, kd))) * (1.0 - 0.55 * kjl);
+    // ramps: newer concrete, no flags, broom grooves
+    vec3 ramp = tone * 1.1 * mix(1.0, agg, 0.3);
+    gC = mix(flag, ramp, isRamp);
+    gC = mix(gC, brick, inBand);
+    gC = mix(gC, kc, kerb);
+    gC = mix(gC, vec3(0.06, 0.06, 0.058) * (0.8 + 0.4 * gHash(floor(w * 14.0))), cov);
+    gC *= 1.0 - 0.6 * covRim;
+    gR = mix(mix(mix(0.86 - 0.12 * walkLine, 0.9, asp), 0.92, inBand), mix(0.86, 0.66, uKerbG), kerb);
+    gR = mix(gR, 0.55, cov);
+    gH = (1.0 - kerb) * (-1.2 * joint * (1.0 - inBand) - 0.8 * bj * inBand - 0.8 * crack + 0.25 * broom * (1.0 - inBand) + 0.6 * cov - 1.2 * covRim) - 0.8 * kjl * kerb;
+    float settled = step(0.84, h2) * (1.0 - inBand) * (1.0 - kerb) * (1.0 - isRamp);
+    gTilt = settled * (vec2(gHash(id + 3.1), gHash(id + 9.4)) - 0.5) * 0.05;
+  }
+  gH += (agg - 1.0) * 0.3 * near; // the grain as relief, near only
+}
+`;
+
+/** A walk style: a WALK_STYLES name (true: the default) or fields over the default. */
+export function walkStyle(style) {
+  return { ...WALK_STYLES.default, ...(typeof style === 'string' ? WALK_STYLES[style] : typeof style === 'object' ? style : null) };
+}
+
+/**
+ * The sidewalks' material: MeshStandardMaterial patched with the walk (no texture of its own; the stucco render of the
+ * PBR array as the concrete's grain when there is one). Its uniforms are `material.userData.walk` (uTone, uBand, ...).
+ * @param {{ albedo: THREE.DataArrayTexture, sizes: number[] } | null} pbr
+ * @param {object | string} [style] WALK_STYLES name or { flag, band, kerb, covers, pits, tone, brick }
+ */
+export function createWalkMaterial(pbr, style = 'default') {
+  const S = walkStyle(style);
+  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 });
+  let grain = pbr && pbr.albedo;
+  if (!grain) { grain = new THREE.DataArrayTexture(new Uint8Array([128, 128, 128, 255]), 1, 1, 1); grain.needsUpdate = true; }
+  const U = {
+    uGA: { value: grain }, uGLayer: { value: pbr ? PBR.STUCCO_A : 0 }, uGSize: { value: (pbr && pbr.sizes[PBR.STUCCO_A]) || 3 },
+    uFlag: { value: S.flag }, uBand: { value: S.band }, uKerbG: { value: S.kerb === 'granite' ? 1 : 0 }, uCovers: { value: S.covers ? 1 : 0 },
+    uTone: { value: new THREE.Vector3(...S.tone) }, uBrick: { value: new THREE.Vector3(...S.brick) },
+  };
+  m.userData.walk = U;
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, U);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec3 aWalk; varying vec3 vWalk; varying vec2 vWalkUv; varying vec3 vGP;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWalk = aWalk; vWalkUv = uv * 6.0;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvGP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+uniform highp sampler2DArray uGA; uniform float uGLayer, uGSize, uFlag, uBand, uKerbG, uCovers; uniform vec3 uTone, uBrick;
+varying vec3 vWalk; varying vec2 vWalkUv; varying vec3 vGP;
+${NOISE}`)
+      .replace('#include <map_fragment>', `${WALK_FRAG}\ndiffuseColor.rgb *= gC;\n#include <map_fragment>`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+roughnessFactor = gR;
+#ifdef ENGINE_GBUFFER
+engineGbRoughness = roughnessFactor;
+#endif`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+{ // relief (gH, mm) as a derivative bump, fading out by the pixel's footprint; a settled flag's tilt
+  vec2 dH = vec2(dFdx(gH), dFdy(gH)) * 0.002 * (1.0 - smoothstep(0.01, 0.04, fwidth(vWalkUv.x)));
+  normal = gBump(-vViewPosition, normal, clamp(dH, -0.05, 0.05), faceDirection);
+  normal = normalize(normal - (viewMatrix * vec4(gTilt.x, 0.0, gTilt.y, 0.0)).xyz);
+#ifdef ENGINE_GBUFFER
+  engineGbN = normal;
+#endif
+}`);
+  };
+  m.customProgramCacheKey = () => 'ground-walk-1';
+  return m;
+}
+
+/**
+ * A mown lawn (GLSL): vec3 gLawn(vec3 photo, vec2 P, float stripes) recolours a grass photo's texel (linear RGB; the
+ * leafy_grass set, mean luminance about 0.245) at world point P (m) to a fresh lawn green that varies over tens of
+ * metres (lush and sun-bleached patches), the photo's detail kept; stripes 1: mowing stripes 6 m wide.
+ */
+export const LAWN = /* glsl */`
+float lwHash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+float lwNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(lwHash(i), lwHash(i + vec2(1.0, 0.0)), f.x), mix(lwHash(i + vec2(0.0, 1.0)), lwHash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+vec3 gLawn(vec3 photo, vec2 P, float stripes) {
+  float lum = dot(photo, vec3(0.3, 0.59, 0.11)) / 0.245;
+  float big = lwNoise(P * 0.035) * 0.6 + lwNoise(P * 0.13 + 7.0) * 0.25 + lwNoise(P * 0.6 + 3.0) * 0.15;
+  vec3 lawn = mix(vec3(0.085, 0.165, 0.035), vec3(0.17, 0.185, 0.07), smoothstep(0.45, 0.85, big));
+  float st = stripes * step(0.5, fract(dot(P, vec2(0.7071)) / 12.0));
+  return lawn * clamp(0.2 + 0.8 * lum, 0.3, 1.9) * (0.85 + 0.3 * big) * (1.0 + 0.1 * st);
+}
+`;
+
+// ------------------------------------------------------------------ car parks
+/** Convex hull of points [x, z] (monotone chain). */
+function hull(P) {
+  const p = P.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo = [], up = [];
+  for (const q of p) { while (lo.length >= 2 && cross(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+  for (let i = p.length - 1; i >= 0; i--) { const q = p[i]; while (up.length >= 2 && cross(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); }
+  return lo.slice(0, -1).concat(up.slice(0, -1));
+}
+
+/**
+ * One car park's frame and bays (WORLD_STANDARD 7, GROUND.stall): the minimum-area rectangle of its ring, rows along
+ * its long side, modules of two rows of 90 degree bays on a two-way aisle (a single row on its aisle in what is left)
+ * centred across it, a cross aisle kept free at both ends of the rows. A bay counts when its corners and middle lie in
+ * the lot and `free(x, z)` (no road, building or sidewalk there). Returns null when not even one row of `minRow` bays
+ * fits, else { u, v (unit axes; frame coordinates are dot(p, u), dot(p, v)), u0, v0 (where the rows start), len (the rows' length), used (their
+ * depth across), stalls: [{ x, z, yaw (the heading a car parked in it faces), row, k, ok (it counts), edge (its head on
+ * the rows' outer edge, not against another bay's) }] }.
+ * @param {number[][]} ring  outer ring [[x, z], ...]
+ * @param {number[][][]} holes
+ * @param {(x: number, z: number) => boolean} free
+ */
+export function layoutLot(ring, holes, free) {
+  const st = GROUND.stall, H = hull(ring);
+  if (H.length < 3) return null;
+  let best = null;
+  for (let i = 0; i < H.length; i++) {
+    const a = H[i], b = H[(i + 1) % H.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (L < 1e-6) continue;
+    const u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], v = [-u[1], u[0]];
+    let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+    for (const p of H) { const pu = p[0] * u[0] + p[1] * u[1], pv = p[0] * v[0] + p[1] * v[1]; u0 = Math.min(u0, pu); u1 = Math.max(u1, pu); v0 = Math.min(v0, pv); v1 = Math.max(v1, pv); }
+    const area = (u1 - u0) * (v1 - v0);
+    if (!best || area < best.area) best = { area, u, v, u0, u1, v0, v1 };
+  }
+  let { u, v, u0, u1, v0, v1 } = best;
+  if (u1 - u0 < v1 - v0) { [u, v] = [v, [-u[0], -u[1]]]; [u0, u1, v0, v1] = [v0, v1, -u1, -u0]; } // rows along the long side
+  const M = 2 * st.d + st.aisle, D = v1 - v0, W = u1 - u0;
+  const nMod = Math.floor(D / M), single = D - nMod * M >= st.d + st.aisle;
+  const used = nMod * M + (single ? st.d + st.aisle : 0), n = Math.floor((W - 2 * st.end) / st.w);
+  if (!used || n < st.minRow) return null;
+  const L = { u, v, u0: u0 + (W - n * st.w) / 2, v0: v0 + (D - used) / 2, len: n * st.w, used, stalls: [] };
+  const at = (pu, pv) => [u[0] * pu + v[0] * pv, u[1] * pu + v[1] * pv];
+  const inLot = (p) => pointInPoly(p[0], p[1], ring, holes) && free(p[0], p[1]);
+  const rows = [];
+  for (let m = 0; m < nMod; m++) rows.push([m * M, 1], [m * M + M, -1]); // [head across, +1: the bay runs +v from its head]
+  if (single) rows.push([nMod * M, 1]);
+  rows.forEach(([head, dir], row) => {
+    for (let k = 0; k < n; k++) {
+      const pu = L.u0 + (k + 0.5) * st.w, pv = L.v0 + head + dir * st.d / 2;
+      const corners = [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5], [0, 0]].map(([a, b]) => at(pu + a * (st.w - 0.2), pv + b * (st.d - 0.2)));
+      const [x, z] = at(pu, pv);
+      // a car parked head in faces the head: -dir across (heading 0 faces -Z, positive turns left)
+      L.stalls.push({ x, z, yaw: Math.atan2(v[0] * dir, v[1] * dir), row, k, ok: corners.every(inLot), edge: head === 0 || head === used });
+    }
+  });
+  return L;
+}
+
+// ------------------------------------------------------------------ decals: accessible bays, tree pits
+/** Atlas cells (uv rectangles) of the ground decals. */
+const DECAL = { access: [0, 1, 0.5, 0], // (upside down: its top toward the bay's head, read from the aisle)
+  hatch: [262 / 512, 6 / 256, 378 / 512, 250 / 256], grate: [384 / 512, 0, 1, 0.5], soil: [384 / 512, 0.5, 1, 1] };
+
+/**
+ * The decal atlas (512 x 256, drawn here): the accessible bay's symbol (a blue square, a white seated figure, no
+ * lettering), its aisle's hatching, a cast-iron tree grate, an open tree pit (mulch in a brick border).
+ */
+function decalAtlas() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#1d4f91'; g.fillRect(8, 8, 240, 240);
+  g.strokeStyle = g.fillStyle = '#f2f2ee'; g.lineCap = 'round'; g.lineJoin = 'round';
+  g.beginPath(); g.arc(122, 56, 17, 0, Math.PI * 2); g.fill();
+  g.lineWidth = 20; g.beginPath(); g.moveTo(112, 88); g.lineTo(104, 150); g.lineTo(162, 150); g.lineTo(182, 200); g.stroke();
+  g.lineWidth = 14; g.beginPath(); g.moveTo(110, 112); g.lineTo(158, 114); g.stroke();
+  g.beginPath(); g.arc(112, 168, 50, -0.2 * Math.PI, 1.25 * Math.PI); g.stroke();
+  g.lineWidth = 10; g.save(); g.beginPath(); g.rect(260, 4, 120, 248); g.clip();
+  for (let k = -6; k < 12; k++) { g.beginPath(); g.moveTo(260, 4 + k * 22); g.lineTo(380, 4 + k * 22 + 120); g.stroke(); }
+  g.restore(); g.strokeRect(262, 6, 116, 244);
+  // a tree grate: dark iron, concentric rings of slots, the trunk's opening showing soil
+  let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  g.fillStyle = '#2a2826'; g.fillRect(384, 0, 128, 128);
+  g.fillStyle = '#0d0c0b';
+  for (let r = 18; r < 62; r += 7) for (let a = 0; a < Math.PI * 2; a += 0.34 * 22 / r) {
+    g.save(); g.translate(448 + Math.cos(a) * r, 64 + Math.sin(a) * r); g.rotate(a); g.fillRect(-1.5, -4, 3, 8); g.restore();
+  }
+  g.fillStyle = '#3b2c20'; g.beginPath(); g.arc(448, 64, 14, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = '#46413b'; g.lineWidth = 3; g.strokeRect(386, 2, 124, 124);
+  // an open pit: mulch (bark chips) inside a border of bricks on edge
+  for (let y = 128; y < 256; y += 2) for (let x = 384; x < 512; x += 2) {
+    const v = 30 + rnd() * 34; g.fillStyle = `rgb(${v * 1.25 | 0},${v * 0.85 | 0},${v * 0.55 | 0})`; g.fillRect(x, y, 2, 2);
+  }
+  for (let k = 0; k < 16; k++) for (const [x, y, w, h] of [[384 + k * 8, 128, 8, 10], [384 + k * 8, 246, 8, 10], [384, 128 + k * 8, 10, 8], [502, 128 + k * 8, 10, 8]]) {
+    const v = 0.75 + rnd() * 0.4; g.fillStyle = `rgb(${120 * v | 0},${58 * v | 0},${40 * v | 0})`; g.fillRect(x + 0.5, y + 0.5, w - 1, h - 1);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return t;
+}
+
+/** Flat decals over the ground from the one atlas (MapWorld's 'ground-decals' mesh). */
+export class GroundDecals {
+  constructor() { this.pos = []; this.uv = []; this.idx = []; }
+  /**
+   * A rectangle centred at (x, z), half sizes hu along the unit (ux, uz) and hv across it, `lift` m over height(x, z)
+   * (sampled on an ni x nj lattice so it follows the ground), atlas cell r ([u0, v0, u1, v1]).
+   */
+  quad(x, z, ux, uz, hu, hv, height, r, ni = 2, nj = 4, lift = 0.004) {
+    const b = this.pos.length / 3;
+    for (let j = 0; j <= nj; j++) for (let i = 0; i <= ni; i++) {
+      const a = (2 * i / ni - 1) * hu, c = (2 * j / nj - 1) * hv, px = x + ux * a - uz * c, pz = z + uz * a + ux * c;
+      this.pos.push(px, height(px, pz) + lift, pz); this.uv.push(r[0] + (r[2] - r[0]) * i / ni, r[1] + (r[3] - r[1]) * j / nj);
+    }
+    for (let j = 0; j < nj; j++) for (let i = 0; i < ni; i++) { const a = b + j * (ni + 1) + i; this.idx.push(a, a + ni + 1, a + 1, a + 1, a + ni + 1, a + ni + 2); }
+  }
+  /** The mesh (null: no decal): alpha-tested, polygon offset over the surface under it, receives shadows. */
+  build() {
+    if (!this.pos.length) return null;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+    g.setIndex(this.idx);
+    g.computeBoundingSphere();
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: decalAtlas(), alphaTest: 0.5, roughness: 0.7, metalness: 0, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }));
+    m.name = 'ground-decals'; m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix();
+    return m;
+  }
+}
+
+/**
+ * The car parks' details: wheel stops (concrete, now and then painted yellow) into `solid` (a SolidBuf: box()), in the
+ * bays that count whose head is on the rows' outer edge (back-to-back bays have none); in a lot with at least 10 such bays, one accessible bay in 25 (at least one) at the start of
+ * its first row, the hatched aisle in the bay beside it, as decals. height(x, z): the lot surface's height.
+ * @param {object[]} lots  layoutLot results (their stalls get `accessible` / `aisle`)
+ * @param {{ box: Function }} solid
+ * @param {GroundDecals} decals
+ * @param {(x: number, z: number) => number} height
+ */
+export function lotDetail(lots, solid, decals, height) {
+  const st = GROUND.stall, [sl, sd, sh] = st.stop;
+  for (const L of lots) {
+    const ok = L.stalls.filter((q) => q.ok);
+    let acc = ok.length >= 10 ? Math.max(1, Math.round(ok.length / 25)) : 0;
+    for (const q of ok) {
+      const fx = -Math.sin(q.yaw), fz = -Math.cos(q.yaw), d = st.d / 2 - st.stopIn; // toward the bay's head
+      const x = q.x + fx * d, z = q.z + fz * d, yellow = (q.k * 7 + q.row * 3) % 11 === 0;
+      if (q.edge) solid.box(x, height(x, z) - 0.02, z, sl, sh + 0.02, sd, -q.yaw, yellow ? [0.78, 0.6, 0.16] : [0.74, 0.73, 0.69]);
+      const next = L.stalls.find((o) => o.row === q.row && o.k === q.k + 1 && o.ok);
+      if (acc > 0 && next && q.row === 0 && !q.aisle) {
+        q.accessible = true; next.aisle = true; acc--;
+        decals.quad(q.x - fx * 0.3, q.z - fz * 0.3, L.u[0], L.u[1], 0.75, 0.75, height, DECAL.access);
+        decals.quad(next.x, next.z, L.u[0], L.u[1], st.w / 2 - 0.08, st.d / 2 - 0.1, height, DECAL.hatch);
+      }
+    }
+  }
+}
+
+/**
+ * Tree pits (GROUND.pit) under the street trees standing in a sidewalk: a cast-iron grate or an open pit in a brick
+ * border, along the street. trees: [{ x, z, kind, ctx: { dx, dz } }] (Props' placements); onWalk(x, z): sidewalk and
+ * nothing else there; height(x, z): the walk's top; dirAt(x, z): the nearest street's direction [dx, dz] (or null).
+ */
+export function treePits(trees, decals, { onWalk, height, dirAt }) {
+  const [pu, pv] = GROUND.pit;
+  let n = 0;
+  for (const t of trees) {
+    const d = t.ctx && t.ctx.dx !== undefined ? [t.ctx.dx, t.ctx.dz] : dirAt(t.x, t.z);
+    if (!d) continue;
+    const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [t.x + d[0] * a * pu / 2 - d[1] * b * pv / 2, t.z + d[1] * a * pu / 2 + d[0] * b * pv / 2]);
+    if (!onWalk(t.x, t.z) || !corners.every(([x, z]) => onWalk(x, z))) continue;
+    const h = Math.sin(t.x * 12.9898 + t.z * 78.233) * 43758.5453;
+    decals.quad(t.x, t.z, d[0], d[1], pu / 2, pv / 2, height, h - Math.floor(h) < 0.5 ? DECAL.grate : DECAL.soil, 1, 1);
+    n++;
+  }
+  return n;
+}

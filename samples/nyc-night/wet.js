@@ -117,5 +117,6 @@ export function makeStreetsWet(world, { wet = 1, cover = 0.3, env = null } = {})
   const U = { uWet: { value: wet }, uWetCover: { value: cover } };
   if (world.mat && world.mat.road) patch(world.mat.road, 'road', U, env);
   if (world.mat && world.mat.concrete) patch(world.mat.concrete, 'sidewalk', U, env);
+  if (world.mat && world.mat.walk) patch(world.mat.walk, 'sidewalk', U, env); // the sidewalks' own material (desktop)
   return { uniforms: U, env };
 }

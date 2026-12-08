@@ -95,6 +95,8 @@ export async function atlantaWorld({ camera, S }) {
     pbrSize: S.atl.pbrSize,
     roads: ATL_ROADS,
     verge: true, // grass or concrete beside every road, kerbed islands behind the exits' gores (WORLD_STANDARD 6)
+    // sidewalk flags with granite kerbs and a brick band on the main streets, mown lawns, car parks in bays (WORLD_STANDARD 7)
+    ground: { walk: 'atlanta', lawn: true, lots: true },
   };
 }
 
@@ -122,12 +124,6 @@ export function dressAtlanta({ world, S }) {
   const ok = G.customProgramCacheKey;
   G.customProgramCacheKey = () => `${ok.call(G)}-atl-green`;
   G.needsUpdate = true;
-  // the parks and lawns the same mown green as the verge (the grass map's leaf litter read as bare earth beside the
-  // freeway's exits under the low sun)
-  const P = world.mat.grass, pb = P.onBeforeCompile, pk = P.customProgramCacheKey;
-  P.onBeforeCompile = (sh, r) => { if (pb) pb.call(P, sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= vec3(0.74, 1.0, 0.52);'); };
-  P.customProgramCacheKey = () => `${pk ? pk.call(P) : ''}-atl-green`;
-  P.needsUpdate = true;
   // facades: panes that differ, shades, dim rooms behind the glass (no lit rooms by day)
   if (world.mat.facadeSet) enableFacadeDetail(world.mat.facadeSet, { dimRooms: 0.3, shades: 0.45 });
   const v = world.stats || {};
