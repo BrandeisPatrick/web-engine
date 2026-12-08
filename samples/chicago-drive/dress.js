@@ -9,7 +9,10 @@ import { DEFAULT_LOOKS } from '@vibe/engine/render';
 import { DEFAULT_GRADE } from '@vibe/engine';
 import { buildEl } from './el.js';
 
-export const MAP_URL = `${import.meta.env.BASE_URL}chicago/map/city.json`;
+export const MAP_URL = `${(import.meta.env && import.meta.env.BASE_URL) || '/'}chicago/map/city.json`; // Node (test/world-bridges.mjs): no env
+/** MapWorld roads: the world standard's bridge rules decide the decks (section 2; the map's own edits: map-edits.json), the
+ *  river's bridges are movable bridges at street level (no more height over the water than over land); worn roads. */
+export const CHI_ROADS = { bridgeRules: true, bascule: true, wear: true };
 // the sun in late October over the Loop (41.9 N): up at 7.2, down at 17.9, 36 deg at noon; 10.75 h is late morning
 export const CHICAGO_SUN = { rise: 7.2, set: 17.9, maxElevation: 36, nightDepth: 35, nightRate: 13, azimuthStart: 108, azimuthSpan: 144 };
 export const MORNING = 10.75;
@@ -32,7 +35,7 @@ export function chicagoWorld({ camera, S, params }) {
     // the Loop: older masonry (the commercial-style blocks, terracotta) beside steel and glass, no Victorian rows;
     // shop fronts on most street-facing ground floors
     buildings: { style: { oldProb: () => 0.5, victorianProb: () => 0.01, storeProb: { prewar: 0.85, other: 0.7, curtain: 0.6 } } },
-    roads: { wear: true }, // worn roads (the city kit applies it on the desktop tier)
+    roads: CHI_ROADS, // bridges by the standard; worn roads (the city kit applies wear on the desktop tier)
   };
 }
 

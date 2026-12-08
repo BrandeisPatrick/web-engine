@@ -13,11 +13,11 @@ apply to none of them; a trial for Atlanta is parked on the branch `wip/atlanta-
 flat, rule 2.1b raises a freeway over the streets where the real one runs in a cutting below them; Atlanta opts in
 to rule 2.1c instead and lowers its Downtown Connector into a cutting under its street bridges; its interchanges are
 designed by rule 0 (an edit list, 14 ramps of the map's 29), so no deck or ramp in Atlanta is steeper than this
-standard, and `test/world-bridges.mjs` holds it to that. **Stages:** Atlanta is on the full bridge rules (section 2:
-which bridges are built, rule 2.1b, what lifts a deck, no sag; `roads.cut` or `roads.bridgeRules`). New York, Chicago
-and Miami keep their mapped decks until their own pass: every way the map tags bridge is a deck at its layer height,
-as before this standard; world-bridges prints what it finds there (decks up to 59 %, decks with nothing under them),
-it does not fail on them. Of section 3, rules 1
+standard, and `test/world-bridges.mjs` holds it to that. **Stages:** Atlanta and Chicago are on the full bridge rules (section 2:
+which bridges are built, rule 2.1b, what lifts a deck, no sag; `roads.cut` or `roads.bridgeRules`), Chicago with its own
+designed map (`samples/chicago-drive/map-edits.json`, below) and movable river bridges (`roads.bascule`, rule 2.2). New
+York and Miami keep their mapped decks until their own pass: every way the map tags bridge is a deck at its layer
+height, as before this standard; world-bridges prints what it finds there, it does not fail on them. Of section 3, rules 1
 and 5 are what the map bake does. Not built: a merge lane is as wide as its whole ramp, not one lane; a street's
 bridge has no sidewalks (rule 2.5); a wall that overlaps a road by under 1.5 m is not pulled back (rule 3.3). Section 5 is built (`src/world/Roadside.js`, checked by `test/roadside.mjs` on Atlanta,
 Chicago and Miami).
@@ -35,9 +35,10 @@ road that remains leads somewhere a car can drive on from, at a legal grade and 
 cutting crosses something. Such changes are data steps on the baked map before the world is built (as
 `prepareAtlanta` and `tools/fit-roads.mjs` do), each with a one-line reason; not special cases in the solver.
 
-A city's designed map is an edit list in its settings folder (`samples/atlanta-drive/map-edits.json`): each edit says
-what the map says, what the game builds and why, and its steps on the map's ways (drop a way, build a bridge way on
-the ground, join two crossing ways at a junction, end a way at a junction), applied to the baked `city.json` by
+A city's designed map is an edit list in its settings folder (`samples/atlanta-drive/map-edits.json`,
+`samples/chicago-drive/map-edits.json`): each edit says what the map says, what the game builds and why, and its steps on
+the map's ways (drop a way, build a bridge way on the ground, make a way a bridge on a layer, join two crossing ways at a
+junction, end a way at a junction, close a gap at a way's end, cut a building back from a street built through it), applied to the baked `city.json` by
 `node tools/map-edits.mjs <city.json> <edits.json>` and run again after a re-bake. The game, the corner map, traffic
 and every check read that one map. For a freeway the logic is: a driver gets on and off at clear places, about three
 interchanges along the map in each direction, each with an off-ramp and an on-ramp; a ramp is kept when it meets its
@@ -45,6 +46,16 @@ street at street level at a junction, climbs at no more than 8 % with room for i
 or the main line at another height inside a cutting or on a viaduct. A ramp that only leads off the map, duplicates
 another route or crosses with no room for a deck is dropped (simplest first), or its crossing becomes a junction, or
 its end moves along its street. Atlanta keeps 14 of the map's 29 ramps.
+
+The game has one street level (rule 1.4). Where the map stacks streets (Chicago's Wacker Drive, Columbus Drive and the
+streets east of Michigan Avenue over their lower levels), the level that meets the streets around it is the street:
+its ways are built on the ground, and what led only to a level that is not built (a ramp, a driveway, a loading
+level) is dropped, and so is a lower-level street the map tags level 0 that runs beside or under the street once both
+are on one level (Chicago's lower Randolph Drive between Randolph Street's carriageways), and a building that stood
+under a deck on the level below it (Chicago's Bridge Powerhouses under Lake Shore Drive); a building that reaches into
+a deck's paving is cut back to its edge (the river bridge's bridgehouses). A deck the map puts on a higher layer only because a lower deck runs under it is built on the
+layer of what is really under it in the game (Chicago's Lake Shore Drive: layer 1 once its lower deck is not built).
+Every deck end meets a road; a way tagged bridge that ends in the air is dropped.
 
 ## Why
 
@@ -210,7 +221,7 @@ A bridge is a road that passes over something. That is the whole definition, and
    | Service road, alley, driveway | 4.3 |
    | Railway track | 7.0 |
    | The roof of a low building (up to 12 m tall) | 0.5 |
-   | Water | as the map's layer and the engine's existing water rule give it |
+   | Water | as the map's layer and the engine's existing water rule give it; in a city whose river bridges are movable bridges at street level (`roads.bascule`, Chicago), no more than over land: a street's river bridge climbs at the grade from its banks, a freeway's deck stays at its height over land |
 
    A footpath does not raise a bridge. A building taller than 12 m under a bridge is an overlap in the map, not
    something to climb over.
@@ -275,8 +286,9 @@ A bridge is a road that passes over something. That is the whole definition, and
   street built on the ground by rule 1b crosses a deck that does not clear it; in a city with cuttings (rule 1c), when
   a freeway is not 6.2 m under a street's bridge that crosses it, a lowered freeway has no open cutting over it, a
   pier stands in a carriageway, or a pier under a deck over the cutting (rule 6b: its columns, base or cap) stands on
-  or over the paving of a road under it (it prints the spans left over 36 m with no ground for a pier); in Atlanta, when a ramp a car drives on (a deck's heights, or the ground the car
-  drives on under the centre line, in a cutting its floor; metre by metre, over 5 m) is steeper than 8 % or any road than 12 % (`BRIDGE.hardGrade`; printed, not judged, for the other cities). It
+  or over the paving of a road under it (it prints the spans left over 36 m with no ground for a pier); in Atlanta and Chicago, when a ramp a car
+  drives on (a deck's heights, or the ground the car drives on under the centre line, in a cutting its floor; metre by
+  metre, over 5 m) is steeper than 8 % or any road than 12 % (`BRIDGE.hardGrade`; printed, not judged, for New York and Miami). It
   prints the decks steeper than 6 %.
 - A city that needs an exception states it in its own settings folder, with the reason.
 - `npm run map:check -- <city>` runs these suites and the other map gates for one city or any `city.json`; the order
