@@ -94,6 +94,16 @@ export const BRIDGE = {
  * parapet: [width, height] on the wall top; cell: the floor lattice (m); over: a deck over the cutting reaches this
  * far past its edge.
  */
+/**
+ * Piers under a street's deck over a cutting (standard 2.6b, DeckPiers.js): col: a round column's diameter; cap:
+ * [width, depth] of the cap beam the girders sit on; wall: [width, crash wall height, plinth height] of the base (a
+ * crash wall within 3 m of a paved edge, a plinth farther off); wallOver: the base past the outer columns; margin: the
+ * base's faces at least this far off any paved edge under the deck; span: a span longer than this gets a pier on an
+ * island if there is one; skew: no pier under a deck that crosses the ground's line flatter than this (radians); gap: a
+ * median this wide or narrower has the median barrier (ROADSIDE.median.gap), the pier on its line.
+ */
+export const PIER = { col: 0.9, cap: [1.3, 1.0], wall: [1.1, 1.07, 0.35], wallOver: 0.8, margin: 0.3, span: 36, skew: 0.35, gap: 12 };
+
 export const CUT = { depth: BRIDGE.clear.road + BRIDGE.depth.other, rampGrade: 0.08, margin: 1.5, shoulder: 3, gap: 40, parapet: [0.4, 1.07], cell: 2, over: 3 };
 
 /**

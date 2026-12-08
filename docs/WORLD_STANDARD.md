@@ -228,6 +228,18 @@ A bridge is a road that passes over something. That is the whole definition, and
    the barrier, and has no parking lanes.
 6. **Piers** stand every 25 to 35 m. Never on a carriageway, a track or a sidewalk below, never inside a
    building.
+
+   **6b. Piers under a street's deck over a cutting** stand only on ground no car uses, chosen by logic, not copied
+   from a map. First the median between a freeway's opposite carriageways, on the line of its barrier; then an island
+   between carriageways running the same way (the main lanes and a ramp or collector) wherever a span is still longer
+   than 36 m. Never in a lane, on a shoulder or on a ramp: the pier's base keeps 0.3 m off every paved edge under the
+   deck, and its cap, 4 m over the floor, stands over no paving at all (the clear height). A pier line runs along the
+   ground it stands on, so a skewed crossing gets a longer cap; a deck that crosses that line flatter than 20 degrees
+   gets none. The pier: a cap beam 1.3 m wide and 1.0 m deep under the girders, from fascia to fascia, on two to four
+   round columns 0.9 m across (one more for every 6 m or so of cap), standing in a crash wall 1.1 m wide and 1.07 m
+   tall (on the median barrier's line, or within 3 m of a paved edge), else on a low plinth; columns and crash wall
+   have colliders. Where no such ground lies under a span, the span stays as it is and is listed
+   (test/world-bridges.mjs prints them).
 7. **Nothing stands in a deck.** No tree, lamp, sign or building rises through a deck or stands on the
    carriageway under it. A tree under a deck is removed; a lamp moves to the deck's edge.
 8. **A bridge that only serves the inside of a building is not built**: a `service` way tagged bridge whose
@@ -261,8 +273,9 @@ A bridge is a road that passes over something. That is the whole definition, and
   deck sags, a tree stands in a deck, a deck passes through a low building, a deck is steeper than 10 % with no
   reason (water, a lower deck or a roof under it, a freeway that cannot climb, a street it cannot climb over), or a
   street built on the ground by rule 1b crosses a deck that does not clear it; in a city with cuttings (rule 1c), when
-  a freeway is not 6.2 m under a street's bridge that crosses it, a lowered freeway has no open cutting over it, or a
-  pier stands in a carriageway; in Atlanta, when a ramp a car drives on (a deck's heights, or the ground the car
+  a freeway is not 6.2 m under a street's bridge that crosses it, a lowered freeway has no open cutting over it, a
+  pier stands in a carriageway, or a pier under a deck over the cutting (rule 6b: its columns, base or cap) stands on
+  or over the paving of a road under it (it prints the spans left over 36 m with no ground for a pier); in Atlanta, when a ramp a car drives on (a deck's heights, or the ground the car
   drives on under the centre line, in a cutting its floor; metre by metre, over 5 m) is steeper than 8 % or any road than 12 % (`BRIDGE.hardGrade`; printed, not judged, for the other cities). It
   prints the decks steeper than 6 %.
 - A city that needs an exception states it in its own settings folder, with the reason.
