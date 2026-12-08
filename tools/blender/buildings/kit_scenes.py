@@ -1,10 +1,12 @@
 """Pictures of the building kit (EEVEE), with the roadside kit's studio helpers (roadside/scenes.py).
 
-sheets(levels, stats, families, out)   sheet_<family>.png: one cell per piece, mid and far side by side beside a
-                                       1.8 m figure, with its triangles mid / far (480 x 320 cells, 4 across)
-streets(levels, out)                   two 30 m five-storey street walls built only from kit pieces (mid level) on
-                                       plain wall boxes, placed by the contract's rules (README.md): stretch, frames
-                                       street_<name>_driver.png (1.2 m up across the street), street_<name>_34.png
+sheets(levels, stats, families, out)   sheet_<family>.png: one cell per piece, near, mid and far side by side beside
+                                       a 1.8 m figure, with its triangles near / mid / far (480 x 320 cells, 4 across)
+streets(levels, out, lod)              two 30 m five-storey street walls built only from kit pieces (at lod) on plain
+                                       wall boxes, placed by the contract's rules (README.md): stretch, frames
+                                       street_<name>_driver.png (1.2 m up across the street), street_<name>_34.png;
+                                       with lod 'near' also the close-ups closeup_<what>.png (a shop door from 3 m, a
+                                       window from 5 m, the cornice corner, the fire escape, the roof plant)
 Blender frame: kit (x, y, z) -> Blender (x, -z, y); a wall's face looks -y here, the street is at -y.
 """
 import math
@@ -49,7 +51,7 @@ def sheets(levels, stats, families, out, only=None):
             sc.eevee.taa_render_samples = 16
             lv = levels[name]
             pts, x = [], 0.0
-            for lod in ('mid', 'far'):
+            for lod in ('near', 'mid', 'far'):
                 ob = lv.get(lod)
                 if not ob:
                     continue
@@ -71,7 +73,7 @@ def sheets(levels, stats, families, out, only=None):
             scale = max(w, h * 1.25 * CELL[0] / CELL[1]) * 1.08
             mid = right * (min(a) + max(a)) / 2 + up * ((min(b) + max(b)) / 2 - scale * CELL[1] / CELL[0] * 0.07)
             t = stats[name]
-            RS._label(f"{name}   {t['mid']['triangles']} / {t.get('far', {}).get('triangles', '-')}",
+            RS._label(f"{name}   {t['near']['triangles']} / {t['mid']['triangles']} / {t.get('far', {}).get('triangles', '-')}",
                       mid - up * scale * CELL[1] / CELL[0] * 0.43 - VIEW * 30, scale * 0.04, quat)
             cells.append(os.path.join(out, f'cell_{name}.png'))
             RS._shoot(cells[-1], mid - VIEW * 60, mid, 50, ortho=scale)
@@ -85,10 +87,11 @@ class Wall:
     """A street wall along Blender +x with its face on y = 0 looking -y (the street), built of kit pieces: a kit
     point (x, y, z) at (X, Y) on the face goes to Blender (X + x, -z, Y + y)."""
 
-    def __init__(self, levels):
-        self.levels, self.cache, self.holes = levels, {}, []
+    def __init__(self, levels, lod='mid'):
+        self.levels, self.cache, self.holes, self.lod = levels, {}, [], lod
 
-    def mesh(self, name, W=None, H=None, lod='mid'):
+    def mesh(self, name, W=None, H=None):
+        lod = self.lod
         ob = self.levels[name][lod]
         if W is None and H is None:
             return ob.data
@@ -155,10 +158,10 @@ def _street(x0, x1):
     RS._box('lane', (x0 - 60, -12.3, -0.15), (x1 + 60, -12.2, -0.149), RS._mat('Line', (0.8, 0.6, 0.1), 0.6))
 
 
-def mixed(levels):
+def mixed(levels, lod):
     """A 30 m five-storey brick wall: ten 3.0 m bays; shops, a flat entrance and a restaurant below, flats above
     (double-hung windows, arched on the top floor), a fire escape, string course, cornice, coping, quoins, roof plant."""
-    w = Wall(levels)
+    w = Wall(levels, lod)
     B, G, F, n = 3.0, 4.0, 3.3, 10
     top = G + 4 * F
     # ground floor (one shop of three bays, a stoop, a restaurant of two, a shutter, a blank bay, a shop of two)
@@ -179,7 +182,7 @@ def mixed(levels):
         y = G + f * F
         for i in range(n):
             if f == 3:
-                w.put('win-arched', i * B + 0.9, y + 0.6, 1.2, 2.3)
+                w.put('win-arched', i * B + 0.9, y + 0.5, 1.2, 1.8)          # keystone under the cornice
             else:
                 w.put('win-double-hung', i * B + 1.0, y + 0.9, 1.0, 1.85)
         for i in (1, 8):
@@ -218,14 +221,14 @@ def mixed(levels):
     roof = [('roof-water-tank', 20, 6, 0), ('roof-stair-bulkhead', 8, 5, 0), ('roof-condenser', 13, 3, 0),
             ('roof-condenser', 14.4, 3, 0), ('roof-vent', 4, 3, 0), ('roof-vent', 25, 9, 0), ('roof-hatch', 16, 8, 0)]
     for name, x, y, r in roof:
-        _inst(levels[name]['mid'].data, (x, y, top), r)
+        _inst(levels[name][lod].data, (x, y, top), r)
     return w
 
 
-def commercial(levels):
+def commercial(levels, lod):
     """A 30 m five-storey office: a 4.5 m ground floor of shopfronts round a lobby with a glass canopy, four floors of
     curtain wall in 1.5 m panels, a modern cornice, plant screen, cooling towers and an air handler on the roof."""
-    w = Wall(levels)
+    w = Wall(levels, lod)
     G, F = 4.5, 3.9
     top = G + 4 * F
     xs = [0, 3.15, 6.3, 9.45]                                          # four shop bays, the lobby, four shop bays
@@ -250,23 +253,44 @@ def commercial(levels):
     RS._box('side', (0.0, 0.05, G), (0.05, 12, top), RS._mat('Granite', (0.32, 0.31, 0.3), 0.6))
     RS._box('roof', (0.0, 0.0, top - 0.05), (30, 12, top + 0.02), RS._mat('Tar', (0.15, 0.15, 0.16), 0.9))
     for k in range(4):                                                  # a plant screen round the middle of the roof
-        _inst(levels['roof-plant-screen']['mid'].data, (9 + 3 * k, 3, top))
+        _inst(levels['roof-plant-screen'][lod].data, (9 + 3 * k, 3, top))
     roof = [('roof-cooling-tower', 12, 7, 0), ('roof-cooling-tower', 16, 7, 0), ('roof-air-handler', 24, 5, 0),
             ('roof-lift-overrun', 4, 7, 0), ('roof-antenna-mast', 27, 9, 0), ('roof-dish', 3, 3, 0), ('roof-duct-run', 20, 5, 0)]
     for name, x, y, r in roof:
-        _inst(levels[name]['mid'].data, (x, y, top), r)
+        _inst(levels[name][lod].data, (x, y, top), r)
     return w
 
 
-def streets(levels, out):
+CLOSEUPS = [   # (name, camera, target, lens): the mixed wall (G 4.0, floors 3.3, bays 3.0; Blender: the street is -y)
+    ('shop-door', (28.2, -2.3, 1.6), (29.1, 1.2, 1.1), 26),
+    ('window', (10.0, -4.2, 6.6), (10.5, 0, 5.9), 30),
+    ('cornice-corner', (-3.0, -4.5, 14.2), (0.6, 0, 16.6), 24),
+    ('fire-escape', (14.0, -6.0, 6.5), (18.0, 0, 9.0), 24),
+    ('roof-plant', (6.0, -9.0, 22.5), (16.0, 6.0, 18.0), 30),
+]
+
+
+def streets(levels, out, lod='mid', closeups=False, cycles=False):
     sc = bpy.context.scene
     for name, fn in (('mixed', mixed), ('commercial', commercial)):
         RS._clear()
         RS._setup(sun=(38, -50))
         sc.render.resolution_x, sc.render.resolution_y = 1280, 720
         sc.eevee.taa_render_samples = 32
-        fn(levels)
+        if cycles:
+            sc.render.engine, sc.cycles.samples, sc.cycles.use_denoising = 'CYCLES', 64, True
+        fn(levels, lod)
         _street(0, 30)
         _person(6, -1.5)
-        RS._shoot(os.path.join(out, f'street_{name}_driver.png'), (-4, -14.5, 1.2), (18, 0, 6.5), 22)
-        RS._shoot(os.path.join(out, f'street_{name}_34.png'), (-16, -38, 17), (14, 0, 10), 30)
+        tag = '_cycles' if cycles else ''
+        RS._shoot(os.path.join(out, f'street_{name}_driver{tag}.png'), (-4, -14.5, 1.2), (18, 0, 6.5), 22)
+        if not cycles:
+            RS._shoot(os.path.join(out, f'street_{name}_34.png'), (-16, -38, 17), (14, 0, 10), 30)
+        if closeups and name == 'mixed' and not cycles:
+            for what, cam, at, lens in CLOSEUPS:
+                RS._shoot(os.path.join(out, f'closeup_{what}.png'), cam, at, lens)
+
+
+def before_after(before, after, out):
+    """One picture for the owner: the first models' street wall on the left, this build's on the right."""
+    RS.stitch([before, after], out, 2)
