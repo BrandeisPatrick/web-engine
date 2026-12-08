@@ -549,8 +549,9 @@ export function buildSignage(o) {
         const w = Math.min(rr(4.5, 9), f.len - s0 - 0.6);
         if (w < 2.5) break;
         if (R() < 0.9) {
-          // 1 a.m.: about half the shops are closed behind roller shutters (a dim night light in the transom)
-          const open = R() < 0.5, k = Math.floor(R() * shopsAtlas.count), hh = 3.0;
+          // 1 a.m.: about a third of the shops are closed behind roller shutters (a dim night light in the transom); the
+          // rest lit, so a street reads alive from the car
+          const open = R() < 0.68, k = Math.floor(R() * shopsAtlas.count), hh = 3.0;
           const r4 = [0, 1 - (k + 1) / shopsAtlas.count, 1, 1 / shopsAtlas.count];
           const [x, z] = at(s0 + w / 2, 0.55);
           // the front itself (stall riser, glazing, doorway, fascia, shutter) is real geometry: groundfloors.js

@@ -1979,15 +1979,18 @@ export class BuildingBuilder {
     if (s1 - s0 < 0.05 || y1 - y0 < 0.05) return;
     R.wall = f.wall; R.rf = fold ? { ax: f.ax, az: f.az, ox: f.ox, oz: f.oz, fd: Math.min(450, 714 * Math.min(s1 - s0, y1 - y0)) } : null;
     const sh = tint.map((v) => Math.round(v * 0.7)), P = (q, e, y) => [f.ax + f.dx * q + f.ox * e, y, f.az + f.dz * q + f.oz * e];
-    const quad = (A, n) => {
+    // a side face takes its wall u from the distance out from the wall (the u along the wall is one value across it: the
+    // texture smeared into stripes)
+    const quad = (A, n, side = 0) => {
       const k = A.map((p) => R.v(p[0], p[1], p[2], n[0], n[1], n[2], 0, 0, info, (p[0] - f.ax) * f.ox + (p[2] - f.az) * f.oz > 0.02 ? tint : sh));
+      if (side && f.wall) for (let j = 0; j < 4; j++) R.wu[k[j]] += side * ((A[j][0] - f.ax) * f.ox + (A[j][2] - f.az) * f.oz) * f.wall.k;
       R.quad(k[0], k[1], k[2], k[3]);
     };
     quad([P(s0, e1, y0), P(s1, e1, y0), P(s1, e1, y1), P(s0, e1, y1)], [f.ox, 0, f.oz]);
     if (faces & BACK) quad([P(s0, e0, y0), P(s1, e0, y0), P(s1, e0, y1), P(s0, e0, y1)], [-f.ox, 0, -f.oz]);
     if (faces & SIDES) {
-      quad([P(s0, e0, y0), P(s0, e1, y0), P(s0, e1, y1), P(s0, e0, y1)], [-f.dx, 0, -f.dz]);
-      quad([P(s1, e0, y0), P(s1, e1, y0), P(s1, e1, y1), P(s1, e0, y1)], [f.dx, 0, f.dz]);
+      quad([P(s0, e0, y0), P(s0, e1, y0), P(s0, e1, y1), P(s0, e0, y1)], [-f.dx, 0, -f.dz], -1);
+      quad([P(s1, e0, y0), P(s1, e1, y0), P(s1, e1, y1), P(s1, e0, y1)], [f.dx, 0, f.dz], 1);
     }
     if (faces & TOP) quad([P(s0, e0, y1), P(s1, e0, y1), P(s1, e1, y1), P(s0, e1, y1)], [0, 1, 0]);
     if (faces & BOTTOM) quad([P(s0, e0, y0), P(s1, e0, y0), P(s1, e1, y0), P(s0, e1, y0)], [0, -1, 0]);
