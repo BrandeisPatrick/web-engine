@@ -23,12 +23,28 @@ import { openPage, parseArgs } from './lib.mjs';
  * `secs`, or (half) the middle of the route, where it resolves null. */
 function pageDrive({ wp, secs, half, fresh, time }) {
   const g = window.__sample.game, w = g.world, o = w.offset, p = g.player, vc = p.vc;
+  const here = (x, z, y) => [Math.round(x + o.x), Math.round(z + o.z), +y.toFixed(1)];
   const D = window.__drive || (window.__drive = {});
   if (fresh) { // a new route: place the car at its start, facing along it
     const P = wp.map(([x, z]) => [x - o.x, z - o.z]);
     g.placeCar(P[0][0], P[0][1], Math.atan2(-(P[1][0] - P[0][0]), -(P[1][1] - P[0][1])));
     const B = w.bounds, e = P.at(-1), edge = Math.min(e[0] - B.minX, B.maxX - e[0], e[1] - B.minZ, B.maxZ - e[1]);
-    Object.assign(D, { P, seg: 0, off: 0, st: { hits: 0, at: [], falls: 0, grade: 0, float: 0, top: 0, ...(edge < 16 ? { edge: +edge.toFixed(1) } : {}) }, t: [], last: null, g0: null, settle: performance.now() + 1000 });
+    Object.assign(D, { P, seg: 0, off: 0, st: { hits: 0, at: [], falls: 0, grade: 0, float: 0, top: 0, ride: { jolt: 0, pitch: 0, bottomed: 0 }, ...(edge < 16 ? { edge: +edge.toFixed(1) } : {}) }, t: [], last: null, g0: null, settle: performance.now() + 1000 });
+    // the ride, every physics step: the body's vertical jolt (change of its vertical speed, m/s2), its pitch rate (rad/s)
+    // and the steps a wheel ran out of travel
+    const step = vc.step, R = D.st.ride; let prev = null;
+    vc.step = function (dt, ...a) {
+      const r = step.call(this, dt, ...a), q = this.quaternion, pitch = Math.asin(Math.max(-1, Math.min(1, 2 * (q.w * q.x - q.y * q.z)))), vy = this.velocity.y;
+      if (performance.now() >= D.settle && prev && dt > 0) {
+        const j = Math.abs(vy - prev[0]) / dt, pr = Math.abs(pitch - prev[1]) / dt, at = () => here(this.position.x, this.position.z, this.position.y);
+        if (j > R.jolt) { R.jolt = +j.toFixed(2); R.joltAt = at(); }
+        if (pr > R.pitch) { R.pitch = +pr.toFixed(3); R.pitchAt = at(); }
+        if (this.bottomed) R.bottomed++;
+      }
+      prev = [vy, pitch];
+      return r;
+    };
+    D.unstep = () => { vc.step = step; };
     if (time) { // wrap the function at `time` (a path on the game) to time each call
       const keys = time.split('.'), obj = keys.slice(0, -1).reduce((v, k) => v && v[k], g), fn = obj && obj[keys.at(-1)];
       if (typeof fn !== 'function') throw new Error(`no function ${time} on the game`);
@@ -63,7 +79,6 @@ function pageDrive({ wp, secs, half, fresh, time }) {
     const err = wrap(Math.atan2(-(q.tx - x), -(q.tz - z)) - vc.heading), vmax = Math.abs(err) > 0.5 ? 7 : q.vmax;
     orig({ throttle: done ? 0 : v < vmax ? 1 : 0, brake: done ? 1 : v > vmax + 2 ? 0.6 : 0, steer: Math.max(-1, Math.min(1, -err * 2)), handbrake: false });
   };
-  const here = (x, z, y) => [Math.round(x + o.x), Math.round(z + o.z), +y.toFixed(1)];
   return (async () => {
     const t0 = performance.now();
     try {
@@ -81,6 +96,7 @@ function pageDrive({ wp, secs, half, fresh, time }) {
       }
     } finally { p.drive = orig; }
     if (half && !done) return null;
+    D.unstep();
     if (D.unwrap) D.unwrap();
     const T = [...D.t].sort((a, b) => a - b), q = (f) => +T[Math.floor(f * (T.length - 1))].toFixed(3);
     const r = { ...st, off: +D.off.toFixed(1), done, end: here(vc.position.x, vc.position.z, vc.position.y).slice(0, 2), ...(T.length ? { timed: { calls: T.length, p50: q(0.5), p99: q(0.99), max: q(1) } } : {}) };
@@ -109,7 +125,7 @@ export async function drive(pageId, routes, { only, secs = 150, shots, time } = 
 }
 
 /** One route's summary line. */
-export const line = (name, r) => `${name.padEnd(28)} hits ${r.hits}${r.hits ? ` at ${JSON.stringify(r.at)}` : ''}  off ${r.off}  falls ${r.falls}  done ${r.done}  end ${r.end}  grade ${(r.grade * 100).toFixed(0)} %  top ${r.top} m/s${r.edge != null ? `  ends ${r.edge} m from the map's edge` : ''}${r.timed ? `  timed ${JSON.stringify(r.timed)}` : ''}`;
+export const line = (name, r) => `${name.padEnd(28)} hits ${r.hits}${r.hits ? ` at ${JSON.stringify(r.at)}` : ''}  off ${r.off}  falls ${r.falls}  done ${r.done}  end ${r.end}  grade ${(r.grade * 100).toFixed(0)} %  top ${r.top} m/s  ride: jolt ${r.ride.jolt} m/s2 at ${r.ride.joltAt}, pitch ${r.ride.pitch} rad/s at ${r.ride.pitchAt}, bottomed ${r.ride.bottomed}${r.edge != null ? `  ends ${r.edge} m from the map's edge` : ''}${r.timed ? `  timed ${JSON.stringify(r.timed)}` : ''}`;
 
 if (isMain(import.meta.url)) {
   const a = parseArgs(), [pageId, file] = a._;

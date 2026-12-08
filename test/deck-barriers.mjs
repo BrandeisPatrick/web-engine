@@ -133,7 +133,10 @@ function drive(phys, E, s0, s1, v, deg) {
     dx = ax * Math.cos(th) + E.nx * Math.sin(th); dz = az * Math.cos(th) + E.nz * Math.sin(th);
     sx = E.x - dx * D; sz = E.z - dz * D;
     const q = onRoad(E.R, sx, sz);
-    if ((ok = q.s > s0 + 1 && q.s < s1 - 1 && Math.abs(phys.getGroundHeight(sx, sz, q.y + 0.3) - q.y) < 0.3)) break;
+    // (every corner of the car on the deck: where the deck narrows toward a lane's end, a start square to the edge at E
+    // could leave two wheels off it, and the car dropped under the barrier)
+    const on = (a, b) => Math.abs(phys.getGroundHeight(sx + (dx * a * SPEC.length - dz * b * SPEC.width) / 2, sz + (dz * a * SPEC.length + dx * b * SPEC.width) / 2, q.y + 0.3) - q.y) < 0.3;
+    if ((ok = q.s > s0 + 1 && q.s < s1 - 1 && on(0, 0) && on(1, 1) && on(1, -1) && on(-1, 1) && on(-1, -1))) break;
   }
   if (!ok) return null;
   const car = new VehicleController(SPEC);

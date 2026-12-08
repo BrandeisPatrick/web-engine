@@ -90,7 +90,9 @@ export const MARKING = { line: 0.15, dash: 3, gap: 9, signal: 20, bus: [3, 4], b
  * beyond the crossing it is raised with it (m); barrier: [width, height, its collider's top], outside the paved width
  * (the collider stands higher than the drawn barrier so a car pressed against it is never lifted over); drop: a deck's
  * edge with more than this beside it carries a barrier (standard 2.5); walk: sidewalk each side of a street's bridge;
- * pier: [nearest, farthest] spacing.
+ * pier: [nearest, farthest] spacing; ease: the vertical curves that round a deck's kinks (standard 2.4, DeckProfile.js):
+ * the profile sampled every `step` m and rounded over about `len` m (a shorter rounding where a longer one would climb
+ * steeper than the solve allows).
  */
 export const BRIDGE = {
   clear: { road: 5.0, service: 4.3, rail: 7.0, roof: 0.5 },
@@ -104,6 +106,7 @@ export const BRIDGE = {
   drop: 0.5,
   walk: 1.8,
   pier: [25, 35],
+  ease: { step: 1, len: 6 },
 };
 
 /**

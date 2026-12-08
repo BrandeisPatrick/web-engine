@@ -5,7 +5,7 @@ The figures live in code in one table, [`src/world/standard.js`](../src/world/st
 `test/world-standard.mjs` (roads and buildings) and `test/world-bridges.mjs` (bridges) check every baked city
 against it.
 
-**Status, 7 December 2026:** the roads of all four cities follow section 1 (`roadStyle()` reads the table,
+**Status, 8 December 2026:** the roads of all four cities follow section 1 (`roadStyle()` reads the table,
 `tools/fit-roads.mjs` fits them between buildings, `test/world-standard.mjs` checks them), and their bridges
 follow section 2 (the deck solver in `RoadNetwork.js`, checked by `test/world-bridges.mjs`). Every city is built
 on flat ground. No city has real ground heights yet, so "ground that is really lower" (rule 2.1) and rule 3.4
@@ -30,7 +30,9 @@ rule 2.1d (`roads.rail`): Atlanta's railways and MARTA's elevated tracks cross t
 each other on decks, and the tracks out of Chicago's LaSalle Street Station cross Harrison and Polk Streets on steel
 girder decks. Rule 1.6's
 junction marks are in all four cities (`test/road-markings.mjs`); New York and Atlanta paint them in their own style,
-Chicago and Miami in the default one.
+Chicago and Miami in the default one. Rule 1.12 (a road as flat as it is drawn) and rule 2.4's vertical curves hold
+in all four cities (`test/road-smoothness.mjs`), with the places not fixed yet listed; Atlanta's cutting is printed, not
+judged.
 
 Figures are metres. They are United States practice (AASHTO "Green Book", the Interstate standards, NACTO's
 urban street guide) rounded to a decimetre. Where the game departs from the real figure it says so.
@@ -216,6 +218,25 @@ Rules that go with the table:
     more keeps both sides.
 11. **Street furniture stays off the carriageway.** No collider of a pole, bin, shelter, hedge or wall reaches 0.2 m
     into a street's paved width anywhere along the piece (`Props.offRoad`; `test/street-kit.mjs` fails at 0.25 m).
+12. **A road is as flat as it is drawn.** Along both wheel tracks of every lane (0.85 m either side of its middle), a
+    wheel meets no step over 1 cm between two points 0.5 m apart beyond the grade around them, and the grade changes by
+    no more than 5 % over a car length (4.5 m: the grade over the next 4.5 m minus the grade over the last). A 1 cm step
+    at 20 m/s jolts the body at about 9 m/s2, a 6 % kink at about 10 m/s2; the car itself does not bounce on a flat
+    road. What a wheel stands on is what is drawn there: a deck is read from its own drawn triangles (`deckTop`), not
+    from its centre line held level past each vertex (a crest's top stood 0.6 m on at its height, a step of the grade
+    times 0.6 m: 3.6 cm at 6 %, 6 cm on Park Avenue), a bend's outer wedge is part of its deck (it was a hole down to
+    the deck's own slab), a deck drawn on the ground is the road and not the sidewalk the raster has under it, and a
+    grounded deck node (a foot, a ramp-foot zone) lies on its street and reads at the street's height (the solve left
+    such nodes up to 0.25 m off, a 20 cm step at a zone's end in Chicago; a zone spanning Atlanta's cutting read 2 cm
+    above the same zone off it, a step on six streets over the Connector; only the zone's ribbon is drawn 2 cm up, so
+    the two ribbons do not z-fight). Decks are rounded by rule 2.4's vertical curves. `tools/road-smoothness.mjs` walks
+    the tracks of any `city.json`, on from one road into the next where a lane runs on (a kink where two ways meet is
+    one a car feels too); `test/road-smoothness.mjs` holds the four cities to it, with the places not fixed yet listed
+    with their reason and printed (two decks drawn over each other where a ramp leaves or two pieces meet on a bend,
+    kinks where three deck pieces meet, a climb held between its foot and a crossing at its top or a short deck already
+    at its steepest grade, rounded only part of the way, a garage ramp held level over a crossing up to where it comes
+    down, another deck's barrier collider in a lane, the outer corner of a service drive's sharp bend) and Atlanta's
+    cutting printed, not judged, until its floor and roads agree.
 
 ## 2. Bridges
 
@@ -338,6 +359,19 @@ A bridge is a road that passes over something. That is the whole definition, and
    A main road's deck that starts or ends where a ramp on the ground leaves or joins it climbs only past the ramp's
    gore: the exit lane, the gore and the ramp lie on the ground together up to the gore's nose (Chicago's Lake Shore
    Drive at its Randolph Drive exit climbed from the node the ramp leaves, and its deck hung over the ramp's lane).
+   **Vertical curves.** Where two grades meet (a foot, a top, a crest over a crossing) the deck is rounded, not kinked:
+   along each chain of deck pieces, the longest first, the solved profile is replaced by the smoothest one (least
+   change of grade along the deck as drawn) that stays near it over about 6 m (`BRIDGE.ease`), passes through its held
+   nodes, its nodes on the ground where a street meets them and the nodes of a chain rounded before it (a ramp is
+   rounded onto the main line it leaves, never the main line onto the ramp), runs on level onto the ground past an end
+   on the ground (a single piece too, for its foot), and never goes below what passes under it, the ground or a hold
+   (0.2 m under a deck held level between two crossings). A deck that lands on the ground between two bridges where no
+   street meets it is rounded over, not held at the ground (Miami's flyover went down at 6 % and up at 7 % from one
+   point). Its curve is drawn with a vertex wherever the straight line would be 3 mm off. Where the rounding would
+   climb steeper over 5 m than the solve's steepest grade allows (10 %, or 12 % where the solve already climbs past
+   10 %, a ramp 8 %) or stand 0.3 m higher, the deck is rounded only part of the way: the whole chain's curve blended
+   with its solved heights, or that only where it is too steep or high and the rest in full, whichever leaves the
+   smaller change of grade over a car length (`RoadNetwork.easeChains`, `DeckProfile.js`).
 5. **Width and barriers.** The deck carries the road's full paved width between its barriers. A barrier is 0.45 m
    wide and 0.9 m tall and stands outside the paved width. A street's bridge keeps a 1.8 m sidewalk on each side,
    inside the barrier, and has no parking lanes. Every deck holds a car:
@@ -420,6 +454,10 @@ A bridge is a road that passes over something. That is the whole definition, and
   over a carriageway under its clear height; it prints the
   others' findings, the crossings by kind,
   the portals and the spans over 48 m. A rail pier or wall in a carriageway is world-bridges' check.
+- `test/road-smoothness.mjs` holds rule 1.12 in the four cities: it walks both wheel tracks of every lane every
+  0.5 m as the car's physics reads them, on into the next road where the lane runs on, and fails on a step over 1 cm or a change of grade over 5 % in 4.5 m that is
+  not in its list of known places (each with its reason); it prints Atlanta's cutting and the places where a wheel
+  reads over 5 cm off the road drawn, not judged.
 - `test/deck-barriers.mjs` holds rule 2.5's barriers in every city: it walks every edge of every deck and fails on
   any metre with a drop beside it and neither a barrier collider (1.1 m) nor another road at the deck's height, and
   drives the city car into a sample of them at 20 and 40 m/s, 10 to 45 degrees, failing if it leaves the deck.
