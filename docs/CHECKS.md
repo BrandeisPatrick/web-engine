@@ -24,6 +24,7 @@ system temp folder. Coordinates are the bake frame: metres from the map's centre
 | Is one city's map sound, all gates at once? | `npm run map:check -- <city \| city.json>` | `every judged gate passed`, exit 0 | about 1 min; no (network once) | "When we extend the map, these problems will come over again" |
 | Does our map leave out a real road, narrow it, or build one that is not there? | `node tools/checks/map-vs-osm.mjs <city> [--png=out.png]` | only what is on purpose: Atlanta 486 m cut (its covered side streets and a few ramps), Chicago 323 m, New York and Miami 0 | 30 s first, 1 s cached; no | "Look at your map. You can use Google Maps." |
 | Do two road surfaces fight over the same ground (standard 1.7)? | `node --import ./test/helpers/dom-shim.mjs tools/road-overlaps.mjs <city.json> [--prepare=module:export] [--cut]` | 0 places in every city (Atlanta, Chicago, New York, Miami); `test/road-overlaps.mjs` in `npm test` fails on any | 6 to 11 s; no | "The asset is flashing irregularly." "Is there a way to quickly diagnose where?" |
+| Is every lane as flat as it is drawn (standard 1.12)? | `node --import ./test/helpers/dom-shim.mjs test/road-smoothness.mjs [--city=...]`; any map: `tools/road-smoothness.mjs <city.json> [--prepare=module:export] [--roads=module:export]` | every line PASS: no step over 1 cm and no change of grade over 5 % in 4.5 m outside its known list (Atlanta's cutting printed) | 30 s; no | "The road is not very flat. Sometimes also it looks flat, but it's not very flat." |
 | What does our map look like here? | `node tools/checks/draw-map.mjs <city> <out.png> [--box=x0,z0,x1,z1]` | a picture to set beside the real map | 3 s; Chrome to save a PNG (`.svg` needs none) | "Look at your map" |
 | What does our map leave as bare ground, and what does the real city have there? | `node tools/checks/ground-vs-osm.mjs <city> [--png=out.png] [--box=...]` | the bare share by real kind and land-use tag (Atlanta 28 %: 13.4 % nothing mapped, 11.9 % land use with no surface; New York 8.5 %), what our map's land use makes of it, the largest bare patches, the real buildings we lack | 50 s first, 3 s cached; Chrome for the PNG | "The map is not suitable for a game" |
 | What does this place look like from here? | `node tools/checks/shots.mjs <city> tools/checks/data/<city>-shots.json <prefix>` | the pictures | about 1 min; GPU, second lane | Every before/after of the round |
@@ -47,7 +48,8 @@ Runs every gate that needs no browser for one map, in order, and prints one repo
 `samples/public/<city>/map/city.json`; a path reads any baked map, so a larger or new area is checked before it has a
 game page. The gates are the list `GATES` in `tools/checks/map-check.mjs` (adding a gate is one entry): `standard`,
 `bridges` (with it: no road centre line with two points closer than 0.5 m), `rail` (`test/rail-crossings.mjs`: every gap in a track, rail decks at their clear height), `deck-barriers` (below), `overlaps` (`test/road-overlaps.mjs` on this map: any place where
-two road surfaces lie on each other fails, the same limit as `npm test`), `merges`, `roadside`, `real-map` (`--no-osm` skips
+two road surfaces lie on each other fails, the same limit as `npm test`), `smooth` (`test/road-smoothness.mjs` on this
+map: a step over 1 cm or a kink over 5 % in a lane fails unless it is a known place), `merges`, `roadside`, `real-map` (`--no-osm` skips
 it). A gate that is not strict for the city yet
 prints SEEN lines and does not fail; exit 1 means a judged gate failed. The node suites take `--city=<name>` and
 `--map=<city.json>` for this (`test/helpers/cities.mjs`). Sample, Chicago (`--no-osm`) before its bridge pass:
@@ -158,6 +160,35 @@ There was a quicker scan from centre lines (short splits, roads side by side clo
 moved here first and then dropped once this checker existed: it answered the same question less exactly. It stays in
 this branch's history.
 
+### `tools/road-smoothness.mjs`: is the road as flat as it is drawn?
+
+The check of [standard 1.12](WORLD_STANDARD.md#1-roads). It builds a city's roads as the game does and walks both
+wheel tracks of every lane of every drivable road, ground and deck, every 0.5 m, on from one road into the next where
+the lane runs on (a way's end into the next way's start, straight through a junction), reading what a wheel stands on as the
+car's physics asks it (`getGroundHeight` with the physics' deck step, and the top of any low collider under the
+wheel) and the road mesh drawn there. Per place (samples within 6 m are one place, worst first, bake frame): a
+**step** (the rise between two samples unlike the rise on both sides of it: a kink is not a step), a **grade change**
+over a car length (4.5 m), and a wheel **off the road drawn** (over 5 cm, or nothing drawn under a lane that runs
+off its road). `test/road-smoothness.mjs` judges the first two in the four cities by the rule's limits, with the
+places not fixed yet listed by reason, and prints the third. `map:check`'s `smooth` gate runs it on one map.
+
+Before the fix the four cities read, in places: steps over 1 cm New York 14, Atlanta 221 (162 outside its cutting),
+Chicago 261, Miami 151 (Park Avenue's crest 5.6 cm, every lane of a deck at its crests, a ramp's end 19 cm in Chicago,
+Miami's ramp 12 cm over a sidewalk, a garage ramp in Atlanta 40 cm); grade changes over 5 % New York 10, Atlanta 85
+(15 outside its cutting), Chicago 131, Miami 15 (Park Avenue's top -12 %, the crests of Chicago's street bridges and
+Miami's ramps -12 %, Miami's flyover landing on the ground between two bridges 12.5 %). After it: steps 4, 64 (53 in
+the cutting), 12 and 6; grade changes 7, 71 (70 in the cutting), 2 and 1; outside Atlanta's cutting every one is in
+the test's list with its reason. Walking each road alone, as the first version of the tool did, missed the kinks
+where two ways meet (Miami's flyover, Park Avenue's foot). The drives' `ride` (below) shows it as a jolt: on the
+Connector's deck in Atlanta 26.7 m/s2 before, under 7.4 after.
+
+**When it reports a step or a kink.** Run the tool on the city with `--list=30`, take the place's road and kind
+(`deck`, `ground`, `box`: a collider's top carries the wheel), and look at it from a driver's height with `shots.mjs`.
+A kink on a deck is rule 2.4's vertical curve held back by a pin (three pieces meeting) or by the steepest grade allowed;
+a step on a deck is most often two decks drawn over each other, a step on the ground a surface the physics reads
+from somewhere other than the mesh (a raster lift, a hole in a cutting). Fix it at the cause and take its line out of
+`KNOWN` in the test.
+
 ### `tools/checks/draw-map.mjs`: our map, drawn
 
 A plain top-down drawing of a baked map as the game builds its roads: each road at its real paved width
@@ -228,7 +259,15 @@ York's 11 (`nyc-routes.json`) the Park Avenue Viaduct both ways, the bus termina
 West 39th Street (a one-lane street with parked cars), and 6th, 7th and 8th Avenues and West 43rd Street, the
 streets its bike lanes widened (every 20 m of each, from the map), to 60 m short of the map-edge wall; Miami's 4
 (`miami-routes.json`) the flyover off the causeway, the street under it and Alton Road beside it, both ways.
-`--shots` saves a picture halfway and at the end; `--time=world.walls.update` times every call of a game function
+Each line also gives the `ride`: the largest jolt (the change of the body's vertical speed in one physics step, m/s2)
+and the largest pitch rate (rad/s), each with where, and the steps a wheel ran out of travel (`bottomed`); on a flat
+street the jolt reads 0 (the car does not bounce by itself), on Atlanta's Connector deck it read 26.7 m/s2 at a crest
+before its vertical curves (under 7.4 after: that route's largest is now in the cutting). Look up where before blaming
+the road: on `park-viaduct-south` the largest jolt (26 to 28 m/s2, at 656,631) is the car cutting the corner at the
+viaduct's foot over a kerb, on a flat road. The largest left were there before the vertical curves and are not rule
+1.12's yet: on Atlanta's cutting floor at the ramps' feet (50 to 177 m/s2 with the wheels bottoming; the floor is 5 to
+9 cm uneven within 2 m there) and on `lsd-sb-off-randolph` in Chicago (265 m/s2 near 1280,-461, beside a strip between
+the deck's edge and its barrier that reads the ground 8 m below). `--shots` saves a picture halfway and at the end; `--time=world.walls.update` times every call of a game function
 during the drive (the check that showed the wall kit's near level cost under 0.3 ms). A long list holds the GPU: run
 it in chunks of five routes, one second-lane ticket each (`gpu-share.sh`; its timings are rough there, as the GPU is shared). Sample:
 

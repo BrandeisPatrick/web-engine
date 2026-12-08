@@ -1,6 +1,39 @@
 # Changelog
 
 ## Unreleased
+- Roads are as flat as they are drawn (docs/WORLD_STANDARD.md rule 1.12, new; rule 2.4's vertical curves). The
+  owner's report: "The road is not very flat. Sometimes also it looks flat, but it's not very flat." Walking both wheel
+  tracks of every lane every 0.5 m as the car's physics reads them, on into the next road where a lane runs on, places
+  with a step over 1 cm went, before and after: New York 14 to 4, Atlanta 221 to 64 (outside its cutting 162 to 11),
+  Chicago 261 to 12, Miami 151 to 6; places where the grade changes over 5 % in a car length (4.5 m): New York 10 to 7,
+  Atlanta 85 to 71 (outside its cutting 15 to 1), Chicago 131 to 2, Miami 15 to 1. The steepest change of grade fell
+  from 12 % to 7.4 % in New York (Park Avenue), to 7.7 % in Chicago (two decks drawn over each other) and from 12.5 %
+  to 5 % in Miami. On the scripted drives the largest jolt on Atlanta's Connector deck fell from 26.7 to under
+  7.4 m/s2, and Peachtree Street's from 11.8 to 0. What is left is listed by reason in the new check (two decks drawn
+  over each other where a ramp leaves or two pieces meet on a bend, kinks where three deck pieces meet, climbs rounded
+  only part of the way, a lower deck's barrier in Lake Shore Drive's lanes) and Atlanta's cutting, printed and not
+  judged. The causes:
+  - A deck was read at its centre line's height held level past each vertex: at a crest the top stood 0.6 m on at its
+    height, a step of the grade times 0.6 m in every lane (3.6 cm at 6 %, 5.6 cm on Park Avenue). A wheel now reads a
+    deck from its own drawn triangles (`deckTop`; the deck hash keeps each piece's quad, `q`), and a bend's outer
+    wedge is part of its deck (it was a hole down to the slab).
+  - A deck's straight grades met at kinks (a foot, a top, a crest over a crossing): Chicago's street bridges and Miami's
+    ramps changed grade by 12 % at once. Each chain of deck pieces is now rounded by a vertical curve
+    (`easeProfile`, `src/world/DeckProfile.js`; `BRIDGE.ease`), the longest chain first, measured along the deck drawn,
+    pinned where it is held, where a street meets it on the ground or where it meets a chain already rounded, level onto
+    the ground past an end on the ground, and never lower than what passes under it; where rounding in full would climb
+    too steep it is rounded part of the way, along the whole chain or only where it must, whichever kinks less.
+  - Miami's flyover landed on the ground between its two bridges, down at 6 % and up at 7 % from one point (12.5 %, the
+    car bottomed 11 times): a deck on the ground where no street meets it is rounded over now.
+  - A deck drawn on the ground read the sidewalk's lift under it (Miami's ramp: 12 cm); a grounded deck node and a
+    ramp-foot zone stood up to 0.25 m off their street (a 20 cm step at a zone's end in Chicago), and a zone spanning
+    Atlanta's cutting read 2 cm above the same zone off it (a 2 cm step on Peachtree, Courtland and four more streets
+    over the Connector): grounded nodes lie on their street and a zone reads at the street's height.
+- `tools/road-smoothness.mjs` (any `city.json`) and `test/road-smoothness.mjs` (the four cities, in `npm test` and as
+  `map:check`'s `smooth` gate) hold rule 1.12; on the code before this change the test failed in all four cities. The
+  scripted drives (`tools/checks/drive.mjs`) report each route's `ride`: the largest jolt and pitch rate, with where, and
+  the steps a wheel ran out of travel. The largest left were there before and are not the rule's yet: Atlanta's cutting
+  floor at its ramps' feet (50 to 177 m/s2) and Lake Shore Drive's southbound exit to Randolph in Chicago (265 m/s2).
 - Driving no longer hitches: on the 60 s route drive no frame is over 50 ms in any of the four cities at 1920x1080 or
   3440x1440, and no program is linked in play; `played-frame` passes in all four (longest 37, 33, 33, 28 ms for
   New York, Miami, Chicago, Atlanta; it failed New York at 108 ms and Chicago at 73 ms). Route longest at 1080p, before
