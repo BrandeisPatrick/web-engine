@@ -167,12 +167,12 @@ export class Props {
 
   rasterFree(x, z, r, bits) { return !this.raster || !this.raster.any(x, z, r, bits); }
 
-  /** A bridge deck or an elevated railway within `pad` m of (x, z) lower than `reach` m over the ground: something that tall would stand in it (standard section 2 rule 7). */
-  underDeck(x, z, pad, reach) {
+  /** A bridge deck or (with `rail`) an elevated railway within `pad` m of (x, z) lower than `reach` m over the ground: something that tall would stand in it (standard section 2 rule 7). */
+  underDeck(x, z, pad, reach, rail = true) {
     let hit = false;
     const low = (s, t) => { if (s.ha + (s.hb - s.ha) * t < this.gy(x, z) + reach) hit = true; };
     if (this.net && this.net.deckHash) this.net.deckHash.forEachNear(x, z, pad, low);
-    if (this.elHash) this.elHash.forEachNear(x, z, pad, low);
+    if (rail && this.elHash) this.elHash.forEachNear(x, z, pad, low);
     return hit;
   }
 
@@ -321,8 +321,10 @@ export class Props {
         this._sigPolePts.push([px, pz, by, 0]);
         const armLen = Math.max(2.5, Math.min(road.ow ? road.hw * 1.6 : road.hw * 0.95, 11));
         const armYaw = yawX(-r[0], -r[1]), face = [-f[0], -f[1]];
-        this._sigPolePts[this._sigPolePts.length - 1][3] = armLen >= 6 ? 0.2 : 0.1; // pole radius at blade height
-        if (armLen >= 6) { // mast arm over wide approaches, heads hung above each lane group
+        // a mast (7 m, its arm across the approach) only where no road deck passes low over pole or arm (standard 2, rule 7)
+        const mast = armLen >= 6 && !this.underDeck(px, pz, 1, 9, false) && !this.underDeck(px - r[0] * armLen, pz - r[1] * armLen, 1, 9, false);
+        this._sigPolePts[this._sigPolePts.length - 1][3] = mast ? 0.2 : 0.1; // pole radius at blade height
+        if (mast) { // mast arm over wide approaches, heads hung above each lane group
           this.F.add('mastPole', px, by, pz, armYaw);
           this.F.add('mastArm', px, by + 6.3, pz, armYaw, { sx: armLen });
           this.colliders.add(px - 0.3, by - 0.2, px + 0.3, by + 7.0, pz - 0.3, pz + 0.3, 3);

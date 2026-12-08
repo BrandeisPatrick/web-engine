@@ -13,8 +13,11 @@
   reaches the shore (55 m earlier than mapped; at most 8 %), clears 5th Street and Alton Road at 6.6 m (it was 2.8 and
   4.0 m, a 15 % climb) and comes down in Alton Road's median at 6 %; the left turn across the median at 6th Street,
   which passed 2.5 m under its landing, is not built. `tools/map-edits.mjs` gains an `extend` step (a bridge way takes in
-  the ground way that continues it, so one deck climbs over both). Street trees and
-  props near the changed decks reshuffle. Bench views alternated before and after: no change beyond noise.
+  the ground way that continues it, so one deck climbs over both). A traffic signal whose 7 m mast or arm a road
+  deck passes low over now stands on a 4.7 m pedestal pole (standard 2 rule 7): the mast at Alton Road and 5th Street
+  came up through the new flyover and stopped a car on it; 2 poles in Miami, 5 in Chicago, none in Atlanta or New York
+  (poles under Chicago's elevated railway keep their masts). Street trees and props near the changed decks reshuffle.
+  Bench views alternated before and after the decks (before the signal rule and the merge): no change beyond noise.
 - No two road surfaces lie on each other any more, in any of the four cities: as the roads are built, every spot
   covered by two surfaces at the same height keeps only the one that owns it and the other is cut away there
   (standard 1.7, `RoadNetwork.trimUnder`: a marked road over a gore, over an unmarked road, over a car park or a

@@ -228,7 +228,8 @@ A bridge is a road that passes over something. That is the whole definition, and
 6. **Piers** stand every 25 to 35 m. Never on a carriageway, a track or a sidewalk below, never inside a
    building.
 7. **Nothing stands in a deck.** No tree, lamp, sign or building rises through a deck or stands on the
-   carriageway under it. A tree under a deck is removed; a lamp moves to the deck's edge.
+   carriageway under it. A tree under a deck is removed; a lamp moves to the deck's edge; a traffic signal whose
+   7 m mast or arm a road deck passes low over stands on a 4.7 m pedestal pole instead (`Props.buildSignals`).
 8. **A bridge that only serves the inside of a building is not built**: a `service` way tagged bridge whose
    length lies mostly inside building footprints or that connects only to other such ways.
 
