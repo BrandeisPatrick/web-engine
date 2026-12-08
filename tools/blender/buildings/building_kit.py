@@ -14,7 +14,7 @@ Rebuilds everything from nothing:
     street_mixed_<view>.png, street_commercial_<view>.png   two 30 m five-storey walls built only from kit pieces on
                              plain wall boxes, from a driver's eye across the street and from a three-quarter view
   --no-render                no pictures; --sheets a,b  only those families' sheets (and no streets)
-  --streets                  only the street walls and close-ups (no sheets); --cycles  the street walls in Cycles
+  --streets                  only the street walls and close-ups (no sheets); --in-cycles  the street walls in Cycles
                              (64 samples) instead; --before <png>  the first models' mixed driver picture, for the
                              before-and-after sheet
   --readme                   rewrite the pieces table in tools/blender/buildings/README.md from the build's numbers
@@ -228,7 +228,7 @@ def main():
         if '--streets' not in argv:
             kit_scenes.sheets(levels, stats, FAMILIES, pics, only.split(',') if only else None)
         if not only:
-            kit_scenes.streets(levels, pics, 'near', closeups=True, cycles='--cycles' in argv)
+            kit_scenes.streets(levels, pics, 'near', closeups=True, cycles='--in-cycles' in argv)
             before = arg('--before', None)              # the first models' street_mixed_driver.png
             if before:
                 kit_scenes.before_after(before, os.path.join(pics, 'street_mixed_driver.png'),

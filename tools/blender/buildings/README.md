@@ -13,7 +13,7 @@ Output: `samples/public/buildings/building-kit.glb` (meshopt-compressed) and bes
 `sheet_diff.jpg`, `sheet_nor.jpg`, `sheet_arm.jpg`; in `tools/blender/out/building-kit/` the file as Blender wrote it,
 `stats.json` (per piece and level: triangles, bounding box, materials, extras) and `building-kit.blend`; the pictures
 with `--pictures <dir>` (contact sheets per family with near, mid and far side by side, two assembled street walls at
-the near level and close-ups; `--streets` only those, `--cycles` the walls in Cycles, `--before <png>` a
+the near level and close-ups; `--streets` only those, `--in-cycles` the walls in Cycles, `--before <png>` a
 before-and-after of the mixed wall).
 
 **Stage.** The detail pass: every piece has its own `near` level (chamfered edges, rounder members, the hardware and
@@ -152,26 +152,26 @@ read from the front, for the engine to paint: a shader that applies the sheet to
   or towers, four small pieces):
 
 <!-- estimate -->
-| Item | Count | Mid each | Near target each | Mid | Near |
+| Item | Count | Mid each | Near each | Mid | Near |
 |---|---|---|---|---|---|
-| frontage bays (shop, display, restaurant in turn) | 31 | 241 | 3,500 | 7,461 | 108,500 |
-| sign bands | 31 | 70 | 400 | 2,170 | 12,400 |
-| awnings | 10 | 100 | 1,500 | 1,000 | 15,000 |
-| window units (4 floors x 31) | 124 | 180 | 500 | 22,320 | 62,000 |
-| fire escape: platforms | 4 | 1,332 | 3,000 | 5,328 | 12,000 |
-| fire escape: stairs | 4 | 256 | 2,500 | 1,024 | 10,000 |
-| cornice, 1 m modules | 100 | 76 | 250 | 7,600 | 25,000 |
-| string course, 1 m | 100 | 20 | 60 | 2,000 | 6,000 |
-| coping, 1 m | 100 | 36 | 60 | 3,600 | 6,000 |
-| quoins, one per floor at two corners | 10 | 180 | 600 | 1,800 | 6,000 |
-| downpipes, 1 m modules up four | 68 | 24 | 120 | 1,632 | 8,160 |
-| roof: tanks or towers | 2 | 598 | 5,000 | 1,196 | 10,000 |
-| roof: small plant | 4 | 76 | 650 | 302 | 2,600 |
-| **Total** | | | | **about 57,000** | **about 284,000** |
+| frontage bays (shop, display, restaurant in turn) | 31 | 251 | 1,983 | 7,791 | 61,463 |
+| sign bands | 31 | 70 | 298 | 2,170 | 9,238 |
+| awnings | 10 | 100 | 746 | 1,000 | 7,460 |
+| window units (4 floors x 31) | 124 | 180 | 518 | 22,320 | 64,232 |
+| fire escape: platforms | 4 | 340 | 2,204 | 1,360 | 8,816 |
+| fire escape: stairs | 4 | 256 | 1,136 | 1,024 | 4,544 |
+| cornice, 1 m modules | 100 | 52 | 238 | 5,200 | 23,800 |
+| string course, 1 m | 100 | 12 | 32 | 1,200 | 3,200 |
+| coping, 1 m | 100 | 22 | 46 | 2,200 | 4,600 |
+| quoins, one per floor at two corners | 10 | 180 | 520 | 1,800 | 5,200 |
+| downpipes, 1 m modules up four | 68 | 24 | 64 | 1,632 | 4,352 |
+| roof: tanks or towers | 2 | 598 | 2,336 | 1,196 | 4,672 |
+| roof: small plant (condenser, vent, hatch, vent) | 4 | 82 | 404 | 330 | 1,618 |
+| **Total** | | | | **about 49,000** | **about 203,000** |
 
-Mid is this build's meshes; near is each piece's `nearTris` (the detail pass's targets), so it is a plan, not a
-measurement. Window units are about 40 % of mid and the frontage bays about 40 % of near: those two are where an
-instanced draw (one mesh, many matrices) pays most. Both sides of a street double it.
+Both columns are this build's meshes (`stats.json`), counted as the mixed street picture dresses its wall. Near: the
+frontage bays are about 30 % and the window units about 32 %; those two are where an instanced draw (one mesh,
+many matrices) pays most. Both sides of a street double it.
 <!-- /estimate -->
 
 ## Pieces
@@ -183,14 +183,14 @@ y up, z out, so lugs, sills and projections are included). Replaces: the functio
 <!-- pieces -->
 | Node | Family | Replaces | Size (m) | Stretch | Frame | Near | Mid | Far | Near target | Materials |
 |---|---|---|---|---|---|---|---|---|---|---|
-| `shop-bay-door` | frontage | detailWall row 0 STOREFRONT unit (one bay) | 2.61 x 3.10 x 1.26 | x 2.6-4.8 (fixed 1.6 / 0.3); y 3.0-4.5 (fixed 2.3 / 0.6) | bay: left end, floor line | 1478 | 214 | - | 3500 | Aluminium, DarkMetal, Glass, PaintedMetal, Stone, Timber |
-| `display-bay` | frontage | detailWall row 0 STOREFRONT unit (one bay) | 2.62 x 3.10 x 0.30 | x 1.8-6.0 (fixed 0.3 / 0.3); y 3.0-4.5 (fixed 2.3 / 0.6) | bay: left end, floor line | 894 | 128 | - | 3000 | Aluminium, Glass, PaintedMetal, Stone |
+| `shop-bay-door` | frontage | detailWall row 0 STOREFRONT unit (one bay) | 3.16 x 3.10 x 1.29 | x 2.6-4.8 (fixed 1.6 / 0.3); y 3.0-4.5 (fixed 2.3 / 0.6) | bay: left end, floor line | 1914 | 230 | - | 3500 | Aluminium, DarkMetal, Glass, PaintedMetal, Stone, Timber |
+| `display-bay` | frontage | detailWall row 0 STOREFRONT unit (one bay) | 3.16 x 3.10 x 0.33 | x 1.8-6.0 (fixed 0.3 / 0.3); y 3.0-4.5 (fixed 2.3 / 0.6) | bay: left end, floor line | 1330 | 144 | - | 3000 | Aluminium, Glass, PaintedMetal, Stone |
 | `double-door-canopy` | frontage | massing() entrance glass and canopy box | 3.00 x 4.73 x 1.76 | x 3.0-6.0 (fixed 0.3 / 0.3); y 3.0-4.5 (fixed 2.3 / 0.6) | bay: left end, floor line | 2548 | 444 | 12 | 6000 | Aluminium, DarkMetal, Emissive, Glass, PaintedMetal, Stone |
 | `single-door-canopy` | frontage | massing() entrance glass and canopy box (bays under 3 m) | 2.00 x 4.73 x 1.46 | x 1.7-3.0 (fixed 1.32 / 0.3); y 3.0-4.5 (fixed 2.3 / 0.6) | bay: left end, floor line | 1756 | 264 | 12 | 4000 | Aluminium, DarkMetal, Emissive, Glass, PaintedMetal, Stone |
 | `lobby-entrance` | frontage | massing() entrance (office: 2.6 m glass, canopy box) | 4.60 x 4.50 x 2.10 | x 4.0-7.0 (fixed 1.4 / 1.4); y 3.6-6.0 (fixed 2.3 / 0.4) | bay: left end, floor line | 1582 | 386 | 36 | 8000 | Aluminium, Emissive, Glass, PaintedMetal, Stone |
 | `stoop-door` | frontage | massing() entrance (res: 1.8 m glass) | 1.80 x 3.70 x 1.91 | x 2.0-3.2 (fixed 0.3 / 0.3) | bay: left end, floor line | 2542 | 358 | 12 | 3500 | Concrete, DarkMetal, Glass, PaintedMetal, Stone, Timber |
-| `garage-door` | frontage | new (car park and service bays; Buildings.js has none) | 3.50 x 2.81 x 0.65 | x 2.8-6.0 (fixed 0.3 / 0.3); y 3.0-4.5 (fixed 2.0 / 0.5) | bay: left end, floor line | 466 | 182 | - | 2500 | Concrete, DarkMetal, Glass, PaintedMetal |
-| `loading-dock` | frontage | new (industrial and warehouse ground floors) | 3.20 x 4.55 x 0.56 | x 3.6-5.0 (fixed 0.6 / 0.6); y 4.2-6.0 (fixed 1.25 / 0.6) | bay: left end, floor line | 798 | 222 | 12 | 3000 | Aluminium, Concrete, DarkMetal, PaintedMetal |
+| `garage-door` | frontage | new (car park and service bays; Buildings.js has none) | 3.50 x 2.81 x 0.65 | x 2.8-6.0 (fixed 0.3 / 0.3); y 3.0-4.5 (fixed 2.0 / 0.5) | bay: left end, floor line | 1506 | 182 | - | 2500 | Concrete, DarkMetal, Glass, PaintedMetal |
+| `loading-dock` | frontage | new (industrial and warehouse ground floors) | 3.20 x 4.55 x 0.56 | x 3.6-5.0 (fixed 0.6 / 0.6); y 4.2-6.0 (fixed 1.25 / 0.6) | bay: left end, floor line | 2530 | 222 | 12 | 3000 | Aluminium, Concrete, DarkMetal, PaintedMetal |
 | `roller-shutter` | frontage | detailWall row 0 STOREFRONT unit (a shop closed at night or empty) | 2.70 x 3.45 x 0.62 | x 1.8-6.0 (fixed 0.3 / 0.3); y 3.0-4.5 (fixed 2.3 / 0.6) | bay: left end, floor line | 994 | 198 | - | 2500 | Aluminium, DarkMetal, Stone |
 | `service-door` | frontage | new (side and back walls, between shop fronts) | 1.20 x 2.80 x 0.66 | x 1.4-3.0 (fixed 0.3 / 0.3) | bay: left end, floor line | 690 | 114 | - | 1200 | Concrete, DarkMetal, Emissive, PaintedMetal |
 | `blank-bay` | frontage | solid wall of detailWall row 0 (a bay without a shop or a door) | 2.71 x 3.70 x 0.34 | fixed | bay: left end, floor line | 926 | 290 | - | 1500 | Aluminium, DarkMetal, Glass, PaintedMetal |
@@ -204,11 +204,11 @@ y up, z out, so lugs, sills and projections are included). Replaces: the functio
 | `gooseneck-lamp` | frontage | new | 0.35 x 0.40 x 0.77 | fixed | on the face (note) | 678 | 134 | - | 600 | DarkMetal, Emissive |
 | `win-double-hung` | windows | unitWindow in FACADE.PAIR / SMALL / PUNCHED (pre-war) openings | 1.16 x 2.12 x 0.22 | x 0.7-1.4 (fixed 0.12 / 0.12); y 1.3-2.6 (fixed 0.2 / 0.25) | opening bottom-left | 518 | 180 | - | 800 | Glass, Stone, Timber |
 | `win-arched` | windows | unitWindow in FACADE.CLASSIC openings (pre-war) | 1.64 x 2.82 x 0.30 | x 1.0-1.5 (fixed 0.15 / 0.15); y 1.8-3.2 (fixed 0.2 / 0.85) | opening bottom-left | 1007 | 218 | - | 900 | BrickTrim, Glass, Stone, Timber |
-| `win-industrial` | windows | unitWindow in FACADE.INDUSTRIAL openings | 3.10 x 2.20 x 0.38 | x 2.2-4.0 (fixed 0.06 / 0.06); y 1.4-2.4 (fixed 0.06 / 0.06) | opening bottom-left | 782 | 238 | - | 800 | Concrete, DarkMetal, Glass |
+| `win-industrial` | windows | unitWindow in FACADE.INDUSTRIAL openings | 3.10 x 2.20 x 0.38 | x 2.2-4.0 (fixed 0.06 / 0.06); y 1.4-2.4 (fixed 0.06 / 0.06) | opening bottom-left | 354 | 238 | - | 800 | Concrete, DarkMetal, Glass |
 | `win-industrial-door` | windows | new: unitWindow in FACADE.INDUSTRIAL openings that reach the floor (loft doors) | 1.90 x 2.95 x 0.22 | x 1.2-2.8 (fixed 0.06 / 0.06); y 2.2-3.4 (fixed 0.5 / 0.75) | opening bottom-left | 1150 | 360 | - | 1000 | Concrete, DarkMetal, Glass |
 | `win-punched-modern` | windows | unitWindow in FACADE.PUNCHED / OFFICE_MODERN openings (modern) | 2.04 x 2.04 x 0.19 | x 1.0-3.2 (fixed 0.06 / 0.06); y 1.2-2.6 (fixed 0.06 / 0.45) | opening bottom-left | 286 | 94 | - | 400 | Aluminium, Concrete, Glass |
 | `win-ribbon` | windows | unitWindow of FACADE.RIBBON (one per floor run) | 3.00 x 1.90 x 0.14 | x 2.0-4.0 (fixed 0.03 / 0.03); y 1.4-2.4 (fixed 0.05 / 0.05); modules of 3.0 m | left end, its line | 226 | 66 | - | 600 | Aluminium, Concrete, Glass |
-| `curtain-panel` | windows | curtain wall (MODE.CURTAIN wallPieces) and the fins / shades relief boxes, near the car | 1.50 x 3.90 x 0.08 | x 1.2-1.8 (fixed 0.04 / 0.04); y 3.0-4.5 (fixed 1.2 / 0.04) | bottom-left at slab | 196 | 60 | - | 400 | Aluminium, Glass |
+| `curtain-panel` | windows | curtain wall (MODE.CURTAIN wallPieces) and the fins / shades relief boxes, near the car | 1.50 x 3.90 x 0.08 | x 1.2-1.8 (fixed 0.04 / 0.04); y 3.0-4.5 (fixed 1.2 / 0.04) | bottom-left at slab | 252 | 60 | - | 400 | Aluminium, DarkMetal, Glass |
 | `bay-window` | windows | bayWindow() faces (one storey) | 3.88 x 3.30 x 0.81 | y 2.8-4.0 (fixed 1.0 / 0.4) | left end, floor line | 164 | 132 | 6 | 4000 | Glass, Stone, Timber |
 | `bay-window-cap` | windows | bayWindow() caps (soffit, top, cornice) | 4.10 x 0.50 x 0.90 | fixed | left end, floor line | 20 | 20 | 20 | 1200 | Concrete, Stone |
 | `win-victorian` | windows | unitWindow in FACADE.VICTORIAN openings | 1.40 x 2.64 x 0.29 | x 0.7-1.2 (fixed 0.1 / 0.1); y 1.8-2.6 (fixed 0.2 / 0.3) | opening bottom-left | 776 | 232 | - | 800 | Glass, Timber |
@@ -295,6 +295,9 @@ y up, z out, so lugs, sills and projections are included). Replaces: the functio
   vertices' x and B's vertices' z by tan(t / 2) (1 at 90 degrees) and place each half in its own wall's frame. Every
   corner piece holds to it (profile rings on x = 0, on the mitre and on z = 0; corner dentils, modillions and brackets
   straddle the mitre and bend with it).
+- `curtain-panel`: the spandrel is DarkMetal (a dark shadow box), not Aluminium: it read pale on the commercial street.
+- `shop-bay-door`, `display-bay`: a painted surround on the bay's two 0.3 m piers (a plate 3.5 cm proud at mid; near
+  adds a plinth, panels and a capital with a rosette), so the shopfront reads framed. It stays inside the piers.
 - Far runs are the profile's outline as three faces (underside, front, top; same 6 triangles), no longer a box as deep
   as the projection all the way down; far corners are that outline mitred (12 triangles, were 8).
 - The quoins' origin is unchanged; the note above says how they sit on the corner (the first README said "on the

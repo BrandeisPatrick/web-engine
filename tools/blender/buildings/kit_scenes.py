@@ -262,7 +262,7 @@ def commercial(levels, lod):
 
 
 CLOSEUPS = [   # (name, camera, target, lens): the mixed wall (G 4.0, floors 3.3, bays 3.0; Blender: the street is -y)
-    ('shop-door', (26.9, -2.7, 1.6), (28.9, 0.6, 1.3), 26),
+    ('shop-door', (28.2, -2.3, 1.6), (29.1, 1.2, 1.1), 26),
     ('window', (10.0, -4.2, 6.6), (10.5, 0, 5.9), 30),
     ('cornice-corner', (-3.0, -4.5, 14.2), (0.6, 0, 16.6), 24),
     ('fire-escape', (14.0, -6.0, 6.5), (18.0, 0, 9.0), 24),

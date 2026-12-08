@@ -227,7 +227,10 @@ def industrial(lod):
     reveal(P, 0, 0, W, H, r, 'Concrete')
     z = -r + 0.05
     pane(P, 0, 0, W, H, z - 0.01)
-    bars(P, 0, 0, W, H, 10, 4, 0.03, z - 0.015, z + 0.015, 'DarkMetal')
+    bars(P, 0, 0, W, H, 10, 4, 0.022 if P.near else 0.03, z - 0.015, z + 0.015, 'DarkMetal', rim=not P.near)
+    if P.near:                                                       # a heavier steel frame round the grid, its sill drip
+        P.frame(0, 0, W, H, 0.045, z - 0.03, z + 0.03, 'DarkMetal', skip=('z-',))
+        P.ext_x([(z + 0.03, 0.0), (z + 0.07, -0.01), (z + 0.07, 0.005), (z + 0.03, 0.03)], 0, W, 'DarkMetal')
     # an open hopper: the middle lights of the second row tilted in
     x0, x1, y0, y1 = W * 0.4, W * 0.6, H * 0.5, H * 0.75
     P.loft([[(x0, y0, z), (x1, y0, z), (x1, y0, z - 0.03), (x0, y0, z - 0.03)],
@@ -335,10 +338,18 @@ def curtain_panel(lod):
     if lod == 'far':
         return None, e
     sp = 1.2
-    P.face([(0, 0, -0.02), (W, 0, -0.02), (W, sp, -0.02), (0, sp, -0.02)], 'Aluminium', (0, 0, 1))   # spandrel
+    P.face([(0, 0, -0.02), (W, 0, -0.02), (W, sp, -0.02), (0, sp, -0.02)], 'DarkMetal', (0, 0, 1))    # spandrel (shadow box)
     pane(P, 0, sp, W, H, 0)
-    for x0, x1 in ((0, 0.035), (W - 0.035, W)):                                            # half mullion caps
-        P.box((x0, 0, 0), (x1, H, 0.06), 'Aluminium', skip=('x-',) if x0 == 0 else ('x+',))
+    if P.near:
+        # mullion caps with a stepped face, the vision glass's black gaskets, the spandrel's shadow-box frame
+        for x0, q in ((0, 1), (W, -1)):
+            P.ext_y([(x0, 0), (x0 + q * 0.035, 0), (x0 + q * 0.035, 0.012), (x0 + q * 0.028, 0.02), (x0 + q * 0.028, 0.052),
+                     (x0 + q * 0.02, 0.06), (x0, 0.06)], 0, H, 'Aluminium', caps=(False, False))
+        P.frame(0.035, sp + 0.04, W - 0.035, H - 0.035, 0.008, 0, 0.004, 'DarkMetal')
+        P.frame(0.035, 0.035, W - 0.035, sp - 0.04, 0.03, -0.02, 0.0, 'Aluminium', skip=('z-',))
+    else:
+        for x0, x1 in ((0, 0.035), (W - 0.035, W)):                                        # half mullion caps
+            P.box((x0, 0, 0), (x1, H, 0.06), 'Aluminium', skip=('x-',) if x0 == 0 else ('x+',))
     P.box((0.035, sp - 0.04, 0), (W - 0.035, sp + 0.04, 0.05), 'Aluminium')                # transom cap
     P.box((0.035, 0, 0), (W - 0.035, 0.035, 0.05), 'Aluminium')
     P.box((0.035, H - 0.035, 0), (W - 0.035, H, 0.05), 'Aluminium')

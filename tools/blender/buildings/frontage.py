@@ -130,6 +130,22 @@ def shop_window(P, x0, x1, y0=D.STALL, head=HEAD, z=-0.15, lights=None):
     return P
 
 
+def piers(P, W, head=HEAD, mat=FR):
+    """The shopfront's surround on the bay's two 0.3 m piers: a cladding plate 3.5 cm proud (mid too); near, a plinth,
+    two raised panels, a capital block on a bed moulding with a rosette."""
+    for xa, xb in ((0.0, 0.3), (W - 0.3, W)):
+        P.box((xa + 0.02, 0, 0), (xb - 0.02, head, 0.035), mat, skip=('z-', 'y-'))
+        if not P.near:
+            continue
+        P.box((xa + 0.01, 0, 0), (xb - 0.01, 0.3, 0.06), mat, skip=('z-', 'y-'))
+        for ya, yb in ((0.42, 1.6), (1.75, head - 0.4)):
+            P.frame(xa + 0.065, ya, xb - 0.065, yb, 0.025, 0.035, 0.05, mat)
+        P.box((xa, head - 0.25, 0), (xb, head, 0.075), mat, skip=('z-',))
+        P.ext_x([(0, head - 0.31), (0.035, head - 0.31), (0.075, head - 0.25), (0, head - 0.25)], xa + 0.02, xb - 0.02, mat)
+        P.tube(((xa + xb) / 2, head - 0.125, 0.075), ((xa + xb) / 2, head - 0.125, 0.09), 0.05, mat, 8, caps=(False, True))
+    return P
+
+
 def door(P, x0, y0, z, w=D.DOOR_W, h=D.DOOR_H, mat='Timber', glass=0.7, handle=True, hinge='l', kick=None):
     """A door leaf in its frame, facing +z at depth z: stiles and rails round a glass light (glass: its share). Near:
     glazing beads, a raised panel under the glass (or two in a solid leaf), a kick plate, hinges on the hinge side
@@ -199,6 +215,7 @@ def shop_bay_door(lod):
     pane(P, x0, D.TRANSOM_BAR + 0.08, L, HEAD, -0.15)                                        # transom over the lobby
     P.box((x0, D.TRANSOM_BAR, -0.18), (L, D.TRANSOM_BAR + 0.08, -0.05), FR)
     P.box((x0, HEAD - 0.08, -0.2), (x1, HEAD, -0.05), FR)                                     # head
+    piers(P, W0)
     return P, e
 
 
@@ -217,6 +234,7 @@ def display_bay(lod):
         P.box((0.3, HEAD - 0.2, -0.05), (W0 - 0.3, HEAD - 0.06, -0.03), FR)                 # a blind box under the head
         for x in (0.45, W0 - 0.45):
             P.box((x - 0.02, 0.06, -0.05), (x + 0.02, 0.1, -0.03), 'DarkMetal')            # weep vents
+    piers(P, W0)
     return P, e
 
 
@@ -424,6 +442,25 @@ def garage_door(lod):
         y = h * k / 4
         P.box((x0, y + 0.015, -0.25), (x1, y + h / 4 - 0.015, -0.19), 'PaintedMetal')
     P.box((x0, h * 0.5 + 0.12, -0.19), (x1, h * 0.75 - 0.12, -0.185), 'Glass')                  # window row
+    if P.near:
+        # raised panels pressed in each section (the window row's lights in frames), a bottom seal, a lift handle
+        # and lock, the hinge leaves on the section joints
+        k = max(3, round((x1 - x0) / 0.8))
+        for j in range(4):
+            ya, yb = h * j / 4 + 0.07, h * (j + 1) / 4 - 0.07
+            for i in range(k):
+                xa, xb = x0 + (x1 - x0) * i / k + 0.06, x0 + (x1 - x0) * (i + 1) / k - 0.06
+                if j == 2:
+                    P.frame(xa, ya + 0.05, xb, yb - 0.05, 0.03, -0.19, -0.175, 'PaintedMetal')
+                else:
+                    P.box((xa, ya, -0.19), (xb, yb, -0.178), 'PaintedMetal', bev=0.006)
+            if j:
+                for i in range(k + 1):
+                    x = x0 + 0.1 + (x1 - x0 - 0.2) * i / k
+                    P.box((x - 0.04, h * j / 4 - 0.05, -0.19), (x + 0.04, h * j / 4 + 0.05, -0.183), 'DarkMetal')
+        P.box((x0, -0.005, -0.24), (x1, 0.02, -0.18), 'DarkMetal')
+        P.box(((x0 + x1) / 2 - 0.1, 0.33, -0.19), ((x0 + x1) / 2 + 0.1, 0.36, -0.15), 'DarkMetal', bev=0.004)
+        P.tube(((x0 + x1) / 2 + 0.25, 0.4, -0.19), ((x0 + x1) / 2 + 0.25, 0.4, -0.17), 0.025, 'DarkMetal', 8)
     P.frame(x0 - 0.06, 0, x1 + 0.06, h + 0.06, 0.06, 0, 0.03, 'DarkMetal', bars=(False, True, True, True))
     for x in (0.15, W - 0.15):                                             # bollards
         P.lathe([(0.1, 0), (0.1, 1.0), (0.06, 1.08), (0.0, 1.1)], 'PaintedMetal', 8, c=(x, 0.3), caps=(False, False))
@@ -443,15 +480,43 @@ def loading_dock(lod):
     P.box((0.5, 0, 0), (W - 0.5, 1.2, 0.25), 'Concrete')                              # dock face
     P.box((0.5, 1.16, 0.2), (W - 0.5, 1.2, 0.27), 'DarkMetal')                        # edge angle
     for x in (0.8, W - 0.8):
-        P.box((x - 0.13, 0.75, 0.25), (x + 0.13, 1.1, 0.36), 'DarkMetal')            # bumpers
+        if P.near:                                                                    # laminated rubber on a bolted plate
+            P.box((x - 0.16, 0.7, 0.25), (x + 0.16, 1.15, 0.265), 'DarkMetal')
+            for k in range(7):
+                y = 0.76 + k * 0.05
+                P.box((x - 0.13, y, 0.265), (x + 0.13, y + 0.042, 0.36), 'DarkMetal', bev=0.004)
+            bolts(P, [(x - 0.145, 0.72), (x + 0.145, 0.72), (x - 0.145, 1.13), (x + 0.145, 1.13)], 0.265)
+        else:
+            P.box((x - 0.13, 0.75, 0.25), (x + 0.13, 1.1, 0.36), 'DarkMetal')        # bumpers
     reveal(P, x0, 1.2, x1, 4.2, 0.2, 'Concrete', sill=False)
-    for k in range(10):                                                               # roller slats
-        y = 1.2 + 3.0 * k / 10
-        P.box((x0, y + 0.01, -0.2), (x1, y + 0.29, -0.16), 'Aluminium')
+    for k in range(10 if not P.near else 30):                                         # roller slats
+        n = 10 if not P.near else 30
+        y = 1.2 + 3.0 * k / n
+        if P.near:                                                                    # curled slats in their guides
+            P.ext_x([(-0.2, y), (-0.17, y), (-0.165, y + 0.02), (-0.17, y + 0.08), (-0.175, y + 0.098), (-0.2, y + 0.1)],
+                    x0, x1, 'Aluminium', caps=(False, False))
+        else:
+            P.box((x0, y + 0.01, -0.2), (x1, y + 0.29, -0.16), 'Aluminium')
+    if P.near:
+        P.box((x0, 1.2, -0.2), (x1, 1.26, -0.15), 'DarkMetal', bev=0.004)                # bottom bar, handle
+        P.box(((x0 + x1) / 2 - 0.12, 1.32, -0.15), ((x0 + x1) / 2 + 0.12, 1.35, -0.11), 'DarkMetal')
+        for x in (x0, x1 - 0.06):
+            P.box((x, 1.2, -0.2), (x + 0.06, 4.2, -0.13), 'DarkMetal', skip=('z-',))          # guides
+        P.box((0.5, 1.12, 0.2), (W - 0.5, 1.2, 0.205), 'DarkMetal')                       # leveller lip
+        bolts(P, [(x, 1.18) for x in [0.7 + 0.4 * i for i in range(int((W - 1.4) / 0.4) + 1)]], 0.27)
+        for x in (x0 - 0.15, x1):                                                        # pleated seal pads
+            for k in range(6):
+                y = 1.25 + k * 0.5
+                P.box((x + 0.01, y, 0.3), (x + 0.14, y + 0.42, 0.34), 'DarkMetal', bev=0.008)
+        P.tube((x1 + 0.4, 3.0, 0.05), (x1 + 0.4, 3.0, 0.5), 0.02, 'DarkMetal', 8)            # dock light on its arm
+        P.lathe([(0.03, 3.02), (0.09, 3.0), (0.12, 2.86), (0.1, 2.84)], 'DarkMetal', 10, c=(x1 + 0.4, 0.5), caps=(True, False))
     P.box((x0 - 0.15, 4.2, 0), (x1 + 0.15, 4.55, 0.35), 'DarkMetal')                  # hood / seal head
     for x in (x0 - 0.15, x1):
         P.box((x, 1.2, 0), (x + 0.15, 4.2, 0.3), 'DarkMetal')                         # side seals
     P.box((W - 0.45, 1.5, 0), (W - 0.3, 1.9, 0.08), 'PaintedMetal')                  # control box
+    if P.near:
+        for y, m in ((1.78, 'Emissive'), (1.68, 'DarkMetal'), (1.58, 'DarkMetal')):
+            P.tube((W - 0.375, y, 0.08), (W - 0.375, y, 0.1), 0.018, m, 8)
     return P, e
 
 
