@@ -10,6 +10,25 @@
   its 5 %). Now 132 m, the longest stretch 28 m; Lake Shore Drive still clears Randolph Drive.
   `test/road-overlaps.mjs`, `test/roadside.mjs` and `tools/verge-check.mjs` build Chicago, New York and Miami with
   their games' bridge options, as `test/world-bridges.mjs` does.
+- The building facade kit is on the street walls near the car in Atlanta and Chicago (the desktop tier;
+  `world/BuildingKit.js`, `loadBuildingKit`, `MapWorld({ buildings: { kit } })` with style.massing; `?nobuildingkit`
+  leaves it out): a shop front, door, lobby, stoop, garage door or loading dock in each ground-floor bay by what the
+  building is, the window unit of its style in every opening with shutters, air conditioners and flower boxes here
+  and there in a joinery colour by facade (cream or white sash on brick, bronze on offices, painted on houses), the shops'
+  sign frames round their painted faces, awnings, blade signs and lamps as modelled pieces, cornices, string courses,
+  coping and water tables by the metre with corner pieces, fire escapes, balconies, bay windows, quoins up pre-war
+  corners, downpipes, lamps by entrances, and the stair bulkheads and cooling towers of the roof plant. To 300 m from
+  the camera, the thinnest parts left out with distance (nothing under 1.5 px), beyond it the engine's own as before,
+  which the facade shaders hide where the kit draws. Night New York has it above its own shop fronts (Buildings.js
+  `style.kit: 'upper'`): the window units of each opening in place of windowkit.js's frames, cornices, string courses,
+  coping, quoins and fire escapes, its lit rooms as bright as before. Phones and Miami (its own district buildings) are unchanged, and so is every building
+  with the kit off (`test/building-kit.mjs`).
+- First models of a building facade kit, made in Blender from code (`tools/blender/buildings/`, one command rebuilds
+  it; `samples/public/buildings/building-kit.glb`, 465 KB): 92 pieces in five families (ground-floor bays, signs and
+  awnings; window units, balconies and fire-escape floors; trim by the metre with its corners and wall clutter; roof
+  plant; pieces for New York, Chicago, Miami and Atlanta), each with a mid and, where it stands out of the wall, a
+  far level, plain named materials and a stretch rule. The contract for the engine (frame, origins, sizes, triangles,
+  the near targets and where Buildings.js must change) is in the folder's README.md. No engine code uses it yet.
 - Atlanta's street bridges have no gap at their ends and North Avenue's is straight. A deck's barrier, its collider
   and the kit on it (parapet, fence, fascia, end post) now run on to 1 m past the cutting's wall wherever the deck's
   edge has the cutting beside it: before, a deck piece whose middle stood past the wall got no barrier, and about 20
@@ -160,6 +179,18 @@
   for the street and facade kits; the near shadow map is most of the cost (3.4 ms in Atlanta's low sun), `reach` and
   the buildings' near level cost 0.1 to 0.8 ms. `?set=group.key:value,...` changes any tier setting of a city for an
   A/B.
+- Detail pass on the building facade kit (`tools/blender/buildings/`, `samples/public/buildings/`, 1.5 MB of
+  geometry with all levels and a 2.5 MB texture sheet): every piece has its own near level, 58,000 triangles over the
+  94 pieces (mid 13,600): shopfronts with beads, mullion caps, panelled stall risers, door hardware and pier
+  surrounds; double-hung, arched and Victorian windows with box frames, horns, putty bevels, moulded sills and
+  lintels, the arch in separate voussoirs; fire escapes with flat-bar decks, channels, bolted braces and caged
+  ladders; cornices with dentils, modillions or scrolled consoles; bevelled quoins, fluted pilasters; roof tanks with
+  hoops and a caged ladder, condensers with fan guards; New York stoops and cast-iron columns, Atlanta loft windows
+  and porches. Mid keeps nothing thinner than 3 cm; far runs are the profile's outline. One painted 2048 texture
+  sheet (`sheet_diff.jpg`, `sheet_nor.jpg`, `sheet_arm.jpg`, 256 px a metre, painted with numpy by the same command)
+  with real UVs: awning canvas is stripe-able, coping and other trim by the metre meet without a mark at module
+  joints. New pieces `single-door-canopy` and `win-industrial-door` (loft doors); a mitre rule bends corner pieces
+  to any angle. The contract changes are listed in the folder's README.md.
 - No two road surfaces lie on each other any more, in any of the four cities: as the roads are built, every spot
   covered by two surfaces at the same height keeps only the one that owns it and the other is cut away there
   (standard 1.7, `RoadNetwork.trimUnder`: a marked road over a gore, over an unmarked road, over a car park or a
