@@ -13,6 +13,11 @@
   driver's seat in front of 16 lit heads, the heads whose lens shows at 230 m and 330 m: Atlanta at night 0 and 0
   before, 13 and 13 now; Atlanta by day 2 and 1, now 13 and 13; New York at night and by day 0 and 0, now 16 and 14
   (the heads still missed are missed with the kit hidden too: something else in the way, or out of sight).
+- feature-matrix's bloom rows ('bloom' and 'bloom off') look at a street lamp head: night New York's new `glow` view
+  (?lookposes=1) stands 12 m short of the lamp head nearest ahead of the sidewalk view. The sidewalk view held one
+  light over the bloom threshold, an open shop under an arcade, until the building-read pass closed that shop, and
+  'bloom off' measured nothing (0.0075 where it needs 0.02); a lamp head is in every map, and 'bloom off' now
+  changes the picture by 0.31 (full run).
 - `MapWorld` vegetation takes `leafTint` (a species' leaf colour and amount, near models and impostors alike), and
   Miami tints its broadleaf (`round`) trees a deep, muted green. Since the road-flicker fix moved the street trees,
   round trees stand in smoke's `strip` view and their yellow-green leaves read lime under the dusk light: lime 6.6
