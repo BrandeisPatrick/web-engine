@@ -8,7 +8,8 @@ sheet. Per vertex, multiplied into the colour each builder gave the faces:
   ground dirt the first 0.3 m of a piece that stands on the sidewalk darker and browner, ragged
 
 A vertex's colour spreads over every face it bounds, so occlusion and dirt are scaled down at vertices on long edges
-(a 3 m post with rings only at its ends would otherwise darken all the way up from its foot).
+(a 3 m post with rings only at its ends would otherwise darken all the way up from its foot), and edge wear where the
+vertex's shortest edge is longer than BAND (the corner of a plain box would otherwise turn whole faces pale and grey).
 
 Everything is deterministic (no random state), so a rebuild gives the same file. Lenses, glass, sign faces and wire
 cards are left as they are (the engine lights or paints them). The engine's `weathering` patch (MaterialPatches.js)
@@ -28,7 +29,7 @@ EDGE = {'Street Paint': ((0.30, 0.29, 0.27), 0.2), 'Street Iron': ((0.10, 0.095,
         'Street Masonry': ((0.55, 0.48, 0.40), 0.15), 'Street Plastic': ((0.32, 0.32, 0.31), 0.1),
         'Street Galv': ((0.62, 0.63, 0.63), 0.1)}
 GRIME = np.array((0.55, 0.50, 0.42))
-REACH, RAYS, STRENGTH = 0.35, 24, 0.85
+REACH, RAYS, STRENGTH, BAND = 0.35, 24, 0.85, 0.04
 
 
 def _dirs(n):
@@ -64,6 +65,26 @@ def _noise(p):
     return acc
 
 
+def lum(c):
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+
+
+def match(ob, k):
+    """Scale ob's colours per material by k[material] (a number or per channel; levels.match)."""
+    me = ob.data
+    col = me.color_attributes['Color']
+    rgba = np.empty(len(me.loops) * 4, np.float32)
+    col.data.foreach_get('color', rgba)
+    rgba = rgba.reshape(-1, 4)
+    mats = [m.name for m in me.materials]
+    for poly in me.polygons:
+        f = k.get(mats[poly.material_index])
+        if f is not None:
+            rgba[poly.loop_start:poly.loop_start + poly.loop_total, :3] *= f
+    col.data.foreach_set('color', rgba.ravel())
+    me.update()
+
+
 def apply(ob, kind, reach=REACH):
     """Bake occlusion, cavity, edge wear and ground dirt into ob's 'Color' attribute (Blender frame: z up; the
     ground is z = 0 for pieces that stand on it, a wall piece's wall the half-space y < 0)."""
@@ -97,7 +118,8 @@ def apply(ob, kind, reach=REACH):
         occ[v.index] = hits / len(DIRS) * f
         if v.link_edges:
             c = sum((e.other_vert(v).co - co).normalized().dot(nr) for e in v.link_edges) / len(v.link_edges)
-            edge[v.index] = min(1.0, max(0.0, (-c - 0.15) / 0.45))
+            short = min(e.calc_length() for e in v.link_edges)
+            edge[v.index] = min(1.0, max(0.0, (-c - 0.15) / 0.45)) * min(1.0, max(0.1, BAND / max(short, 1e-6)))
             cav[v.index] = min(1.0, max(0.0, (c - 0.05) / 0.4))
         if ground:
             g = 1 - min(1.0, max(0.0, co.z / 0.32)) ** 0.7

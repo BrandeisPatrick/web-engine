@@ -1,8 +1,8 @@
 """Pictures of the street kit (EEVEE, 1280x720), in Blender's frame (x right, y = the game's -Z, z up). A piece's
 front (the game's -Z) is Blender +Y here.
 
-family_sheets(levels, stats, families, out)   sheet_<family>.png: the family's pieces at near (top) and mid (bottom),
-                                              beside a 1.8 m figure, labelled with their triangles
+family_sheets(levels, stats, families, out)   sheet_<family>.png: the family's pieces at near (top), mid and far
+                                              (bottom), beside a 1.8 m figure, labelled with their triangles
 block_scene(pieces, out)                      scene_driver.png, scene_above.png: 40 m of sidewalk beside a kerb and a
                                               building wall, dressed as a block, from a driver's eye in the road and
                                               from above
@@ -20,7 +20,7 @@ from scenes import _box, _clear, _label, _mat, _setup, _shoot, stitch  # noqa: E
 
 VIEW = Vector((0.35, -1.0, -0.32)).normalized()       # the sheets' camera looks this way, at the pieces' fronts
 SIZE = (1280, 720)
-LODS = ('near', 'mid')                                 # the rows of a family sheet
+LODS = ('near', 'mid', 'far')                          # the rows of a family sheet
 CURB = 0.15
 
 
@@ -77,6 +77,9 @@ def family_sheets(levels, stats, families, out):
             _box('ground', (-400, -400, -0.02), (400, 400, 0), _mat('Ground', (0.32, 0.32, 0.31)))
             _figure(0.0, 0.0)
             boxes = _row([levels[n][lod] or levels[n]['mid'] for n in names], names, quat)
+            for n in names:                                # a piece with no far level keeps its place, unseen
+                if not levels[n][lod]:
+                    bpy.data.objects[levels[n]['mid'].name + '.i'].hide_render = True
             a0, a1 = min(min(b[0] for b in boxes), 0.0) - 0.8, max(b[1] for b in boxes) + 0.2
             b0, b1 = min(b[2] for b in boxes + [(0, 0, 0, 0)]), max(max(b[3] for b in boxes), 1.9)
             scale = (a1 - a0) * 1.03
@@ -102,7 +105,7 @@ def family_sheets(levels, stats, families, out):
 
 
 def close_pairs(levels, shots, out):
-    """close_<piece>[_<n>][_back].png: a piece at near (left) beside its mid level (right), the same light and camera.
+    """close_<piece>[_<n>][_back].png: a piece at near (left) beside its mid and far levels, the same light and camera.
     shots: 'piece' or 'piece@y0-y1' (frame only that height band, metres; a lamp's head or base); a trailing '!'
     looks from the other side."""
     for k, shot in enumerate(shots):
@@ -113,11 +116,12 @@ def close_pairs(levels, shots, out):
         _clear()
         _setup(sun=(45, 150), sky=(0.62, 0.68, 0.76))
         _box('ground', (-400, -400, -0.02), (400, 400, 0), _mat('Ground', (0.32, 0.32, 0.31)))
-        _row([levels[name]['near'], levels[name]['mid']], [name, name], quat, gap=0.25)
+        lods = [lod for lod in ('near', 'mid', 'far') if levels[name][lod]]
+        _row([levels[name][lod] for lod in lods], [name] * len(lods), quat, gap=0.25)
         bpy.context.view_layer.update()
         y0, y1 = (float(v) for v in band.split('-')) if band else (None, None)
         pts = []
-        for lod in ('near', 'mid'):
+        for lod in lods:
             ob = levels[name][lod]
             M = bpy.data.objects[ob.name + '.i'].matrix_world
             pts += [M @ v.co for v in ob.data.vertices if y0 is None or y0 <= v.co.z <= y1]

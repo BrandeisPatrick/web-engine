@@ -2490,9 +2490,9 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/street/CREDITS.md"
    },
-   "bytes": 1169176,
+   "bytes": 1213064,
    "facts": {
-    "levels": "kit-near.glb: 95241 triangles; kit.glb: 13604 triangles",
+    "levels": "kit-near.glb: 95777 triangles; kit.glb: 15561 triangles",
     "bakedWith": "blender -b --factory-startup -P tools/blender/street/street_kit.py",
     "triangles": 1447
    },
@@ -2512,7 +2512,7 @@
    ],
    "thumb": "catalog/thumbs/street-kit.jpg",
    "preview3d": true,
-   "description": "The first models of a modelled street kit, built in Blender from code (tools/blender/street/; the contract with every piece's frame, size, origin, triangles and placement is its README.md): every furniture type of src/world/Furniture.js remade in the same frame and size (the five lamp styles, signal mast, arm, pedestal pole, signal and pedestrian heads, sign post and plates, hydrant, bollard, bin, bench, bike rack, news box, collection box, meter, bus shelter, planter, pot, A-frame, cafe set, utility poles) and what a North American block has besides (push button, sign brackets, bus-stop and loading-zone poles, telecom and electric cabinets, standpipe connection, pay station, cafe umbrella, newsstand, bike-share dock, tree grate and guard, dumpster, wheeled bin, bags, pallet, crates, barricades, fences and gate, low wall, hedge, a parking-lot set, and New York, Chicago, Miami and Atlanta pieces). Twelve plain materials by surface family, colour and baked wear (occlusion, cavity dirt, edge wear, ground dirt) in the vertex colours, no texture sheet, blank sign plates for the engine to paint, no marks. A detailed near level for the first 30 m (kit-near.glb: bolted base plates, handholes, fluted cast shafts, LED heads with optics, sectioned signal heads with visors and louvred backplates, ...). Not placed by the engine yet.",
+   "description": "The first models of a modelled street kit, built in Blender from code (tools/blender/street/; the contract with every piece's frame, size, origin, triangles and placement is its README.md): every furniture type of src/world/Furniture.js remade in the same frame and size (the five lamp styles, signal mast, arm, pedestal pole, signal and pedestrian heads, sign post and plates, hydrant, bollard, bin, bench, bike rack, news box, collection box, meter, bus shelter, planter, pot, A-frame, cafe set, utility poles) and what a North American block has besides (push button, sign brackets, bus-stop and loading-zone poles, telecom and electric cabinets, standpipe connection, pay station, cafe umbrella, newsstand, bike-share dock, tree grate and guard, dumpster, wheeled bin, bags, pallet, crates, barricades, fences and gate, low wall, hedge, a parking-lot set, and New York, Chicago, Miami and Atlanta pieces). Twelve plain materials by surface family, colour and baked wear (occlusion, cavity dirt, edge wear, ground dirt) in the vertex colours, no texture sheet, blank sign plates for the engine to paint, no marks. A detailed near level for the first 30 m (kit-near.glb: bolted base plates, handholes, fluted cast shafts, LED heads with optics, sectioned signal heads with visors and louvred backplates, ...); the mid and far levels keep the near level's colours and outline (checked when the kit is built), so no piece changes when its level switches. Not placed by the engine yet.",
    "snippet": "import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';\nimport { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';\nconst gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(import.meta.env.BASE_URL + 'street/kit.glb');\n['cobra', 'hydrant', 'trashCan', 'bench', 'newsBox', 'mailbox', 'shelter', 'dumpster', 'newsstand'].forEach((n, i) => {\n  const m = gltf.scene.getObjectByName(n + '_mid');       // n + '_far': the far level\n  m.position.x = i * 3.2 - 13;\n  scene.add(m);\n});",
    "preview": {
     "az": 20,

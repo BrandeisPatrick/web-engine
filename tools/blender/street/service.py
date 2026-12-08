@@ -243,17 +243,19 @@ def standpipe_near(P):
     tint(P, s0, BRASS)
 
 
-@piece('standpipe', 'utility', (200, 0), 1200, place='on a building wall beside the entrance', kind='wall')
+@piece('standpipe', 'utility', (220, 0), 1200, place='on a building wall beside the entrance', kind='wall')
 def standpipe(P):
     if P.near:
         return standpipe_near(P)
     s0 = len(P.faces)
     P.tube((0, 0.75, 0.0), (0, 0.75, -0.012), 0.15, GALV, n=12, caps=(False, True))           # escutcheon plate
-    P.tube((0, 0.75, -0.012), (0, 0.75, -0.18), 0.065, GALV, n=10, caps=(False, False))
-    P.tube((0, 0.75, -0.18), (0, 0.75, -0.24), 0.1, GALV, n=10, caps=(True, True))             # the body of the Y
+    P.tube((0, 0.75, -0.012), (0, 0.75, -0.15), 0.065, GALV, n=10, caps=(False, False))
+    P.tube((0, 0.75, -0.15), (0, 0.75, -0.24), 0.092, GALV, n=10, caps=(True, True))            # the body of the Y
     for s in (-1, 1):
         P.tube((0.05 * s, 0.73, -0.22), (0.15 * s, 0.68, -0.3), 0.045, GALV, n=8, caps=(False, False))
         P.tube((0.15 * s, 0.68, -0.3), (0.17 * s, 0.67, -0.32), 0.052, GALV, n=8, caps=(False, True))
+        P.sweep([(0.175 * s, 0.667, -0.316), (0.16 * s, 0.6, -0.27), (0.09 * s, 0.6, -0.2), (0.05 * s, 0.66, -0.19)],
+                0.004, GALV, n=3, caps=(False, False))                          # the cap's chain
     tint(P, s0, BRASS)
 
 
@@ -307,7 +309,7 @@ def dumpster_near(P):
     tint(P, s0, (0.02, 0.02, 0.02))
 
 
-@piece('dumpster', 'service', (160, 40), 2500, place='alleys, lots, behind buildings; lids up, front (-Z) to the truck')
+@piece('dumpster', 'service', (160, 48), 2500, place='alleys, lots, behind buildings; lids up, front (-Z) to the truck')
 def dumpster(P):
     if P.near:
         return dumpster_near(P)
@@ -546,13 +548,21 @@ def barricade_near(P):
     tint(P, s0, SAND)
 
 
-@piece('barricade', 'service', (120, 0), 1000, place='road works, closed sidewalks; rails face +-Z')
+@piece('barricade', 'service', (200, 0), 1000, place='road works, closed sidewalks; rails face +-Z')
 def barricade(P):
     if P.near:
         return barricade_near(P)
     for y in (0.5, 0.8):
         s0 = len(P.faces)
         blk(P, (-0.6, y - 0.1, -0.015), (0.6, y + 0.1, 0.015), PLASTIC, True)
+        tint(P, s0, WHITE)
+        s0 = len(P.faces)
+        for i in range(-4, 4):                                          # the stripes, a face each way
+            x = i * 0.2
+            q = clip_x([(x, y - 0.1), (x + 0.1, y - 0.1), (x + 0.3, y + 0.1), (x + 0.2, y + 0.1)], -0.6, 0.6)
+            for f in (-1, 1):
+                if len(q) >= 3:
+                    P.face([(a, b, f * 0.0155) for a, b in q], PLASTIC, toward=(0, 0, f))
         tint(P, s0, ORANGE)
     for x in (-0.5, 0.5):
         for s in (-1, 1):
@@ -627,7 +637,7 @@ def fence_chainlink(P):
     card(P, [(0.0, 0.05, 0.0), (3.05, 0.05, 0.0), (3.05, 1.8, 0.0), (0.0, 1.8, 0.0)], WIRE)
 
 
-@piece('fencePost', 'boundaries', (80, 0), 400, place='the last post of a fence run, and beside gates')
+@piece('fencePost', 'boundaries', (100, 0), 400, place='the last post of a fence run, and beside gates')
 def fence_post(P):
     if P.near:                                       # footing, domed cap, tension bands with ears, the tension bar
         footing(P, 0.0, 0.07)
@@ -640,13 +650,15 @@ def fence_post(P):
         cbox(P, (0.034, 1.79, -0.026), (0.07, 1.83, 0.026), GALV, r=0.006, bottom=True)          # rail end cup
         return
     P.lathe([(0.0365, 0.0), (0.0365, 1.86), (0.042, 1.86), (0.042, 1.9), (0.02, 1.92)], GALV, seg(P, 8))
+    P.box((0.05, 0.06, -0.005), (0.07, 1.78, 0.005), GALV, caps=(False, True))            # tension bar, 2 cm here
+    P.box((0.034, 1.79, -0.026), (0.07, 1.83, 0.026), GALV, caps=(True, True))            # rail end cup
 
 
 @piece('fenceGate', 'boundaries', (110, 30), 600, place='between two fence posts 1.22 m apart, hinge at x = 0; '
        'swings about the hinge post', kind='mounted', at='the hinge post\'s axis at the ground; the leaf spans x 0..1.22, '
        '40 mm above the ground')
 def fence_gate(P):
-    n = 10 if P.near else seg(P, 6)
+    n = 10 if P.near else 8 if not P.far else 3
     P.sweep([(0.06, 0.06, 0), (0.06, 1.8, 0), (1.16, 1.8, 0), (1.16, 0.06, 0), (0.0601, 0.0601, 0)], 0.021, GALV,
             n=n, caps=(False, False))
     card(P, [(0.06, 0.06, 0.0), (1.16, 0.06, 0.0), (1.16, 1.8, 0.0), (0.06, 1.8, 0.0)], WIRE)
@@ -803,7 +815,7 @@ def hedge(P):
             return tuple(v * (0.72 + 0.5 * (h - math.floor(h))) for v in hedge_tone(p))
         P.shade(s0, speckle, down=False)
         return
-    rings, k = [], (5 if P.far else 9)
+    rings, k = [], (2 if P.far else 9)
     prof = [(-0.35, 0.0), (0.35, 0.0), (0.36, 0.7), (0.3, 0.92), (0.15, 1.0), (-0.15, 1.0), (-0.3, 0.92), (-0.36, 0.7)]
     for i in range(k):
         x = 2.0 * i / (k - 1)
@@ -879,18 +891,19 @@ def lot_light_near(P):
     P.face([(0.5, 7.325, -0.18), (1.0, 7.325, -0.18), (1.0, 7.325, 0.18), (0.5, 7.325, 0.18)], LENS, toward=(0, -1, 0))
 
 
-@piece('lotLight', 'parking', (140, 24), 2000, place='lot islands, every 25-30 m; head reaches +X')
+@piece('lotLight', 'parking', (140, 48), 2000, place='lot islands, every 25-30 m; head reaches +X')
 def lot_light(P):
     if P.near:
         return lot_light_near(P)
-    P.lathe([(0.38, 0.0), (0.38, 0.6)], CONC, seg(P, 10))
-    blk(P, (-0.05, 0.6, -0.05), (0.05, 7.6, 0.05), GALV)
-    blk(P, (0.05, 7.42, -0.03), (0.5, 7.48, 0.03), GALV, True)
     s0 = len(P.faces)
-    blk(P, (0.45, 7.33, -0.22), (1.05, 7.48, 0.22), PAINT, True)
+    P.lathe([(0.38, 0.0), (0.38, 0.6)], CONC, 6 if P.far else seg(P, 10))
+    tint(P, s0, (0.48, 0.47, 0.43))
+    P.box((-0.05, 0.6, -0.05), (0.05, 7.6, 0.05), GALV, caps=(False, True))
+    P.box((0.05, 7.42, -0.03), (0.45, 7.48, 0.03), GALV, caps=(False, False) if P.far else (True, True))
+    s0 = len(P.faces)
+    P.box((0.45, 7.33, -0.22), (1.05, 7.48, 0.22), PAINT, caps=(True, True))
     tint(P, s0, DGREY)
-    if not P.far:
-        P.face([(0.5, 7.329, -0.18), (1.0, 7.329, -0.18), (1.0, 7.329, 0.18), (0.5, 7.329, 0.18)], LENS, toward=(0, -1, 0))
+    P.face([(0.5, 7.329, -0.18), (1.0, 7.329, -0.18), (1.0, 7.329, 0.18), (0.5, 7.329, 0.18)], LENS, toward=(0, -1, 0))
 
 
 def ticket_machine_near(P):

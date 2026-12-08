@@ -33,8 +33,8 @@ pieces stand on y = 0 and the placing code may sink them).
 """
 import math
 
-from kit import (BLACK, BRASS, BRONZE, DGREEN, DGREY, GREY, UP, WHITE, YELLOW, beam, blk, bolt, cbox, crect, half_tube,
-                 hoop, inset, obox, piece, plate, regular, ribbed, screw, seg, slat, spline, tint, turned)
+from kit import (BLACK, BRASS, BRONZE, DGREEN, DGREY, GREY, UP, WHITE, YELLOW, beam, blk, bolt, card, cbox, crect,
+                 half_tube, hoop, inset, obox, piece, plate, regular, ribbed, screw, seg, slat, spline, tint, turned)
 
 GALV, IRON, PAINT, LENS, PLASTIC = 'Street Galv', 'Street Iron', 'Street Paint', 'Street Lens', 'Street Plastic'
 TIMBER = 'Street Timber'
@@ -144,12 +144,19 @@ def cobra_light(P, H, A):
     if P.near:
         return cobra_near(P, H, A)
     n = seg(P, 10)
+    if P.far:                                      # 48 triangles: base, shaft, the arm's two runs, the head and lens
+        P.lathe([(0.2, 0.0), (0.13, 0.58), (0.068, H)], GALV, 4, caps=(False, True))
+        P.tube((0.0, H - 0.62, 0), (0.95, H - 0.06, 0), 0.05, GALV, n=3, caps=(False, False))
+        P.tube((0.95, H - 0.06, 0), (A, H + 0.06, 0), 0.05, GALV, n=3, caps=(False, False))
+        s0 = len(P.faces)
+        P.prism([(A - 0.06, H - 0.04), (A + 0.78, H - 0.04), (A + 0.58, H + 0.08), (A + 0.06, H + 0.11)], 0.17, -0.17,
+                PAINT, caps=(True, True))
+        tint(P, s0, GREY)
+        P.face([(A + 0.06, H - 0.044, -0.13), (A + 0.58, H - 0.044, -0.15), (A + 0.58, H - 0.044, 0.15),
+                (A + 0.06, H - 0.044, 0.13)], LENS, toward=(0, -1, 0))
+        return
     base_cover(P, 0.2, 0.58, GALV, n)
     P.lathe([(0.12, 0.58), (0.068, H)], GALV, n)
-    if P.far:
-        P.tube((0.0, H - 0.4, 0), (A, H + 0.04, 0), 0.05, GALV, n=3)
-        P.box((A - 0.1, H - 0.05, -0.18), (A + 0.72, H + 0.1, 0.18), GALV)
-        return
     P.sweep([(0.0, H - 0.62, 0), (0.4, H - 0.3, 0), (0.95, H - 0.06, 0), (A * 0.7, H + 0.04, 0), (A, H + 0.06, 0)],
             0.05, GALV, n=6)
     # the head: rings across x, a flat bottom (the lens) and a domed top
@@ -293,10 +300,25 @@ def lantern(P, x, y, s, n):
     tint(P, s0, BRONZE)
 
 
-@piece('pathOfGold', 'lighting', (900, 80), 6000, 'pathOfGold', place='kerb, 0.7 m in (ornate boulevards)')
+@piece('pathOfGold', 'lighting', (900, 140), 6000, 'pathOfGold', place='kerb, 0.7 m in (ornate boulevards)')
 def path_of_gold(P):
     if P.near:
         return path_of_gold_near(P)
+    if P.far:                                         # one turned post, the arms, three lanterns of glass and cap
+        s0 = len(P.faces)
+        P.lathe([(0.36, 0.0), (0.3, 0.5), (0.24, 0.95), (0.115, 1.3), (0.09, 6.55), (0.16, 6.65), (0.1, 6.92)], PAINT, 4,
+                caps=(False, False))
+        P.sweep([(-0.8, 7.04, 0), (-0.42, 6.74, 0), (0.42, 6.74, 0), (0.8, 7.04, 0)], 0.035, PAINT, n=3, caps=(False, False))
+        tint(P, s0, BRONZE)
+        for x, y, s in ((0.0, 6.92, 1.0), (-0.8, 7.06, 0.8), (0.8, 7.06, 0.8)):
+            s0 = len(P.faces)
+            P.lathe([(0.07 * s, y + 0.1 * s), (0.21 * s, y + 0.4 * s), (0.13 * s, y + 0.75 * s)], LENS, 4, c=(x, 0),
+                    caps=(False, False))
+            tint(P, s0, (1.0, 0.56, 0.2))
+            s0 = len(P.faces)
+            P.lathe([(0.13 * s, y + 0.75 * s), (0.015 * s, y + s)], PAINT, 4, c=(x, 0), caps=(False, False))
+            tint(P, s0, BRONZE)
+        return
     n = seg(P, 10)
     s0 = len(P.faces)
     P.lathe([(0.36, 0.0), (0.36, 0.05), (0.31, 0.12), (0.30, 0.5), (0.25, 0.62), (0.24, 0.95), (0.17, 1.15),
@@ -304,11 +326,6 @@ def path_of_gold(P):
     P.lathe([(0.115, 1.3), (0.09, 6.55)], PAINT, seg(P, 12))
     P.lathe([(0.09, 6.5), (0.16, 6.6), (0.16, 6.72), (0.1, 6.82), (0.1, 6.92)], PAINT, n)
     tint(P, s0, BRONZE)
-    if P.far:                                         # the three lanterns as boxes on a bar
-        P.box((-0.8, 6.72, -0.03), (0.8, 6.78, 0.03), PAINT)
-        for x, y, s in ((0.0, 6.92, 1.0), (-0.8, 7.06, 0.8), (0.8, 7.06, 0.8)):
-            P.box((x - 0.2 * s, y, -0.2 * s), (x + 0.2 * s, y + 0.9 * s, 0.2 * s), LENS)
-        return
     k = 8
     lantern(P, 0, 6.92, 1.0, k)
     for s in (-1, 1):
@@ -318,20 +335,21 @@ def path_of_gold(P):
         lantern(P, 0.8 * s, 7.06, 0.8, k)
 
 
-@piece('doubleGlobe', 'lighting', (700, 60), 4000, 'doubleGlobe', place='kerb; the crossarm runs along the kerb')
+@piece('doubleGlobe', 'lighting', (700, 112), 4000, 'doubleGlobe', place='kerb; the crossarm runs along the kerb')
 def double_globe(P):
     if P.near:
         return double_globe_near(P)
     n = seg(P, 10)
+    if P.far:                                      # 108 triangles: post, arms dipping to the globes, globes
+        P.lathe([(0.24, 0.0), (0.19, 0.55), (0.085, 0.9), (0.065, 4.3), (0.03, 4.75)], IRON, 4, caps=(False, False))
+        for s in (-1, 1):
+            P.sweep([(0.0, 4.4, 0), (0.35 * s, 4.37, 0), (0.62 * s, 4.66, 0)], 0.032, IRON, n=3, caps=(False, False))
+            P.lathe([(0.06, 4.7), (0.21, 4.78), (0.23, 4.98), (0.07, 5.13)], LENS, 4, c=(0.62 * s, 0), caps=(False, True))
+        return
     s0 = len(P.faces)
     P.lathe([(0.24, 0.0), (0.24, 0.1), (0.2, 0.18), (0.19, 0.55), (0.13, 0.75), (0.1, 0.9)], IRON, n)
     P.lathe([(0.085, 0.9), (0.065, 4.25)], IRON, seg(P, 8))
     P.lathe([(0.065, 4.25), (0.11, 4.32), (0.11, 4.4), (0.06, 4.46), (0.03, 4.75), (0.06, 4.8), (0.02, 4.9)], IRON, n)
-    if P.far:
-        P.tube((-0.62, 4.5, 0), (0.62, 4.5, 0), 0.03, IRON, n=3)
-        for s in (-1, 1):
-            P.box((0.62 * s - 0.23, 4.69, -0.23), (0.62 * s + 0.23, 5.15, 0.23), LENS)
-        return
     P.sweep([(-0.62, 4.62, 0), (-0.5, 4.42, 0), (-0.25, 4.36, 0), (0, 4.4, 0), (0.25, 4.36, 0), (0.5, 4.42, 0),
              (0.62, 4.62, 0)], 0.032, IRON, n=5)
     for s in (-1, 1):
@@ -346,6 +364,10 @@ def acorn(P):
     if P.near:
         return acorn_near(P)
     n = seg(P, 10)
+    if P.far:                                      # 40 triangles: base, shaft, globe
+        P.lathe([(0.17, 0.0), (0.06, 0.65), (0.055, 3.94)], IRON, 4, caps=(False, False))
+        P.lathe([(0.1, 3.94), (0.19, 4.2), (0.07, 4.6)], LENS, 4, caps=(False, True))
+        return
     P.lathe([(0.17, 0.0), (0.17, 0.08), (0.13, 0.16), (0.12, 0.5), (0.08, 0.65)], IRON, n)
     P.lathe([(0.06, 0.65), (0.05, 3.8)], IRON, seg(P, 8))
     P.lathe([(0.05, 3.8), (0.12, 3.88), (0.1, 3.94)], IRON, n, caps=(False, False))
@@ -407,6 +429,9 @@ def ped_pole_near(P):
 def mast_pole(P):
     if P.near:
         return mast_pole_near(P)
+    if P.far:                                      # base and shaft in one turned shape: 26 triangles
+        P.lathe([(0.34, 0.0), (0.3, 0.08), (0.2, 0.42), (0.13, 7.02)], GALV, 4)
+        return tint(P, 0, GREY)
     n = seg(P, 12)
     P.lathe([(0.34, 0.0), (0.34, 0.02), (0.3, 0.08), (0.22, 0.12), (0.2, 0.42)], GALV, n)
     tint(P, 0, GREY)
@@ -429,6 +454,9 @@ def ped_pole(P):
     if P.near:
         return ped_pole_near(P)
     n = seg(P, 10)
+    if P.far:                                      # 16 triangles
+        P.lathe([(0.2, 0.0), (0.1, 0.32), (0.075, 4.62)], GALV, 4, caps=(False, False))
+        return tint(P, 0, GREY)
     P.lathe([(0.2, 0.0), (0.2, 0.02), (0.15, 0.08), (0.11, 0.12), (0.1, 0.32)], GALV, n)
     tint(P, 0, GREY)
     P.lathe([(0.09, 0.32), (0.075, 4.62)], GALV, n)
@@ -497,13 +525,25 @@ def sig_head_near(P):
     tint(P, s0, YELLOW)                                                    # the retroreflective border
 
 
-@piece('sigHead', 'signals', (500, 12), 3000, 'sigHead', place='hung under a mast arm or on a pedestal; faces -Z',
+@piece('sigHead', 'signals', (500, 24), 3000, 'sigHead', place='hung under a mast arm or on a pedestal; faces -Z',
        kind='mounted', at='the hanger top (the arm); the head hangs below')
 def sig_head(P):
     if P.near:
         return sig_head_near(P)
-    if P.far:
-        P.box((-0.32, -1.27, -0.36), (0.32, 0.07, 0.145), PAINT)
+    if P.far:                                      # the head, the backplate's two faces, three lenses: 22 triangles
+        P.box((-0.18, -1.13, -0.365), (0.18, -0.07, 0.125), PAINT, caps=(True, True))
+        s0 = len(P.faces)
+        P.face([(-0.32, -1.27, 0.124), (0.32, -1.27, 0.124), (0.32, 0.07, 0.124), (-0.32, 0.07, 0.124)], PLASTIC,
+               toward=(0, 0, -1))
+        tint(P, s0, (0.25, 0.18, 0.02))            # black with its yellow border, as it reads from afar
+        s0 = len(P.faces)
+        P.face([(-0.32, -1.27, 0.145), (0.32, -1.27, 0.145), (0.32, 0.07, 0.145), (-0.32, 0.07, 0.145)], PLASTIC,
+               toward=(0, 0, 1))
+        tint(P, s0, BLACK)
+        for k in range(3):
+            y = -0.6 + 0.335 * (1 - k)
+            P.face([(-0.13, y - 0.13, -0.366), (0.13, y - 0.13, -0.366), (0.13, y + 0.13, -0.366), (-0.13, y + 0.13, -0.366)],
+                   LENS, toward=(0, 0, -1))                     # in the visors' mouths, as they read from afar
         return
     blk(P, (-0.035, -0.08, -0.035), (0.035, 0.02, 0.035), PAINT, True)
     P.box((-0.18, -1.13, -0.125), (0.18, -0.07, 0.125), PAINT)
@@ -512,7 +552,9 @@ def sig_head(P):
         P.face([(0.15 * math.cos(a) , y + 0.15 * math.sin(a), -0.127) for a, _ in
                 ((2 * math.pi * i / 10, 0) for i in range(10))], LENS, toward=(0, 0, -1))
         half_tube(P, y, -0.125, -0.365, 0.165, PAINT, n=6)
-    P.box((-0.32, -1.27, 0.125), (0.32, 0.07, 0.145), 'Street Plastic')               # backplate
+    s0 = len(P.faces)
+    P.box((-0.32, -1.27, 0.125), (0.32, 0.07, 0.145), PLASTIC)                       # backplate
+    tint(P, s0, BLACK)
     s0, z, w, X, Y0, Y1 = len(P.faces), 0.1245, 0.045, 0.32, -1.27, 0.07
     for a, b, c, d in (((-X, Y0), (X, Y0), (X, Y0 + w), (-X, Y0 + w)), ((-X, Y1 - w), (X, Y1 - w), (X, Y1), (-X, Y1)),
                        ((-X, Y0), (-X + w, Y0), (-X + w, Y1), (-X, Y1)), ((X - w, Y0), (X, Y0), (X, Y1), (X - w, Y1))):
@@ -521,6 +563,14 @@ def sig_head(P):
 
 
 BUTTON = (0.45, 0.4, 0.05)
+
+
+def sign_faces(P, w, h, c):
+    """A far level's sign plate: its two SignFace faces about c (front +Z, uv 0..1; the back mirrored in u), no edges."""
+    x0, x1, y0, y1, z = c[0] - w / 2, c[0] + w / 2, c[1] - h / 2, c[1] + h / 2, c[2]
+    pts = [(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)]
+    P.face(pts, 'SignFace', 'unit', toward=(0, 0, 1))
+    return P.face(pts, 'SignFace', lambda p: ((x1 - p[0]) / w, (p[1] - y0) / h), toward=(0, 0, -1))
 
 
 def sign_plate_back(P, w, h, c, t=0.004):
@@ -534,14 +584,25 @@ def sign_plate_back(P, w, h, c, t=0.004):
 
 def push_button(P, y=1.05, z=0.0):
     """The accessible push button station: bracket to the pole face, housing, button, its sign above (readable -Z)."""
-    if P.far:
+    if P.far:                                      # bracket, housing to the button, the sign's frame: 32 triangles
         s0 = len(P.faces)
-        P.box((-0.055, y - 0.085, z - 0.275), (0.055, y + 0.36, z - 0.14), PAINT)
-        return tint(P, s0, BUTTON)
+        P.box((-0.03, y - 0.045, z - 0.14), (0.03, y + 0.045, z - 0.07), PAINT, caps=(False, True))
+        P.box((-0.055, y - 0.085, z - 0.29), (0.055, y + 0.085, z - 0.14), PAINT, caps=(False, True))
+        P.prism([(-0.082, y + 0.13), (0.082, y + 0.13), (0.082, y + 0.37), (-0.082, y + 0.37)], z - 0.19, z - 0.203, PAINT,
+                caps=(False, False))
+        P.face([(-0.082, y + 0.13, z - 0.19), (0.082, y + 0.13, z - 0.19), (0.082, y + 0.37, z - 0.19),
+                (-0.082, y + 0.37, z - 0.19)], PAINT, toward=(0, 0, 1))
+        tint(P, s0, BUTTON)
+        P.face([(-0.075, y + 0.14, z - 0.203), (0.075, y + 0.14, z - 0.203), (0.075, y + 0.36, z - 0.203),
+                (-0.075, y + 0.36, z - 0.203)], 'SignFace', lambda p: ((0.075 - p[0]) / 0.15, (p[1] - y - 0.14) / 0.22),
+               toward=(0, 0, -1))
+        return
     if not P.near:
         blk(P, (-0.025, y - 0.025, z - 0.14), (0.025, y + 0.025, z - 0.07), PAINT, True)
         s0 = len(P.faces)
         P.box((-0.055, y - 0.085, z - 0.275), (0.055, y + 0.085, z - 0.14), PAINT)
+        blk(P, (-0.02, y + 0.085, z - 0.215), (0.02, y + 0.15, z - 0.185), PAINT)                # sign stem
+        P.box((-0.082, y + 0.13, z - 0.199), (0.082, y + 0.37, z - 0.191), PAINT, caps=(True, True))  # sign frame
         tint(P, s0, BUTTON)
         P.tube((0, y, z - 0.275), (0, y, z - 0.29), 0.026, GALV, n=8)
         return sign_plate_back(P, 0.15, 0.22, (0, y + 0.25, z - 0.2), t=0.006)
@@ -571,17 +632,28 @@ def push_button(P, y=1.05, z=0.0):
     sign_plate_back(P, 0.15, 0.22, (0, y + 0.25, z - 0.2), t=0.006)
 
 
-@piece('pedHead', 'signals', (300, 16), 2500, 'pedHead', place='on a signal pole; faces -Z, across the crosswalk',
+@piece('pedHead', 'signals', (300, 64), 2500, 'pedHead', place='on a signal pole; faces -Z, across the crosswalk',
        kind='mounted', at='the pole axis at the sidewalk top (head at 2.75 m, button at 1.05 m)')
 def ped_head(P):
-    if P.far:
-        P.box((-0.21, 2.53, -0.69), (0.21, 2.983, -0.32), PAINT)
+    if P.far:                                      # arms, housing, the hood's top and sides, the lens: 32 + the button's
+        s0 = len(P.faces)
+        P.box((-0.025, 2.64, -0.32), (0.025, 2.86, -0.07), PAINT, caps=(False, True))
+        P.box((-0.2, 2.53, -0.6), (0.2, 2.97, -0.32), PAINT, caps=(True, True))
+        card(P, [(-0.21, 2.983, -0.69), (0.21, 2.983, -0.69), (0.21, 2.983, -0.6), (-0.21, 2.983, -0.6)], PAINT)
+        for s in (-1, 1):
+            P.face([(0.2 * s, 2.75, -0.69), (0.2 * s, 2.983, -0.69), (0.2 * s, 2.983, -0.6), (0.2 * s, 2.75, -0.6)], PAINT,
+                   toward=(s, 0, 0))
+        tint(P, s0, (0.05, 0.055, 0.05))
+        P.face([(-0.155, 2.5725, -0.601), (0.155, 2.5725, -0.601), (0.155, 2.9225, -0.601), (-0.155, 2.9225, -0.601)],
+               LENS, toward=(0, 0, -1))                # as much lens as the near level's louvres leave seen
         return push_button(P)
     if not P.near:
-        blk(P, (-0.03, 2.72, -0.32), (0.03, 2.78, -0.08), PAINT, True)
+        for yy in (2.66, 2.84):                                            # the clamshell's two arms
+            blk(P, (-0.025, yy - 0.02, -0.33), (0.025, yy + 0.02, -0.08), PAINT, True)
         P.box((-0.2, 2.53, -0.52), (0.2, 2.97, -0.32), PAINT)
-        P.face([(-0.17, 2.56, -0.522), (0.17, 2.56, -0.522), (0.17, 2.94, -0.522), (-0.17, 2.94, -0.522)], LENS,
-               toward=(0, 0, -1))
+        P.prism([(-0.17, 2.555), (0.17, 2.555), (0.17, 2.94), (-0.17, 2.94)], -0.52, -0.6, PAINT, caps=(False, False))
+        P.face([(-0.155, 2.5725, -0.53), (0.155, 2.5725, -0.53), (0.155, 2.9225, -0.53), (-0.155, 2.9225, -0.53)],
+               LENS, toward=(0, 0, -1))
         P.box((-0.21, 2.968, -0.69), (0.21, 2.983, -0.52), PAINT)                     # hood
         for s in (-1, 1):
             P.box((0.2 * s - 0.008, 2.75, -0.69), (0.2 * s + 0.008, 2.97, -0.52), PAINT)
@@ -609,7 +681,7 @@ def ped_head(P):
     push_button(P)
 
 
-@piece('pushButton', 'signals', (120, 12), 600, place='on any pole; faces -Z', kind='mounted',
+@piece('pushButton', 'signals', (120, 32), 600, place='on any pole; faces -Z', kind='mounted',
        at='the pole axis at the sidewalk top (button at 1.05 m); a 0.07 m bracket reaches -Z to the pole face')
 def push_button_piece(P):
     push_button(P)
@@ -683,7 +755,7 @@ def sign_plate_octagon(P):
         P.prism([(x, y) for x, y, _ in pts], 0.002, -0.002, GALV, caps=(False, False))
 
 
-@piece('signBracket', 'signs', (80, 0), 300, place='on a post at the plate centre; the plate is at z +0.045',
+@piece('signBracket', 'signs', (110, 0), 300, place='on a post at the plate centre; the plate is at z +0.045',
        kind='mounted', at='the post axis at the plate centre height')
 def sign_bracket(P):
     if P.near:
@@ -691,8 +763,9 @@ def sign_bracket(P):
             sign_clamp(P, y, 0.032)
         return
     for y in (-0.15, 0.15):
-        P.lathe([(0.036, y - 0.015), (0.036, y + 0.015)], GALV, 8, caps=(True, True))
-        blk(P, (-0.02, y - 0.015, 0.03), (0.02, y + 0.015, 0.043), GALV, True)
+        P.lathe([(0.035, y - 0.012), (0.035, y + 0.012)], GALV, 8, caps=(True, True))
+        blk(P, (-0.02, y - 0.016, 0.03), (0.02, y + 0.016, 0.043), GALV, True)
+        blk(P, (-0.007, y - 0.011, -0.043), (0.007, y + 0.011, -0.03), GALV, True)                      # buckle
 
 
 def blade_holder(P, y, along):
@@ -766,10 +839,10 @@ def bus_stop_near(P):
 def bus_stop_pole(P):
     if P.near:
         return bus_stop_near(P)
+    if P.far:                                      # the post, the flag's two faces: 12 triangles
+        P.lathe([(0.04, 0.0), (0.04, 3.0)], GALV, 4, caps=(False, False))
+        return sign_faces(P, 0.45, 0.6, (0.285, 2.68, 0.0))
     P.lathe([(0.04, 0.0), (0.04, 3.0)], GALV, seg(P, 8))
-    if P.far:
-        P.box((0.04, 2.38, -0.01), (0.5, 2.98, 0.01), 'SignFace')
-        return
     blk(P, (0.04, 2.6, -0.012), (0.06, 2.9, 0.012), GALV, True)
     plate(P, 0.45, 0.6, (0.285, 2.68, 0.0), t=0.006)
     P.box((-0.125, 1.2, 0.045), (0.125, 1.7, 0.105), 'Street Galv', caps=(True, True))   # timetable case, faces +Z
@@ -785,10 +858,10 @@ def loading_zone_pole(P):
         plate(P, 0.45, 0.6, (0, 2.4, 0.045), t=0.004)
         plate(P, 0.3, 0.15, (0, 2.0, 0.045), t=0.004)
         return
+    if P.far:                                      # the post, the plate's two faces: 12 triangles
+        P.lathe([(0.032, 0.0), (0.03, 2.75)], GALV, 4, caps=(False, False))
+        return sign_faces(P, 0.45, 0.6, (0, 2.4, 0.045))
     P.lathe([(0.032, 0.0), (0.03, 2.75)], GALV, seg(P, 8))
-    if P.far:
-        P.box((-0.225, 2.1, 0.04), (0.225, 2.7, 0.05), 'SignFace')
-        return
     plate(P, 0.45, 0.6, (0, 2.4, 0.045), t=0.004)
     plate(P, 0.3, 0.15, (0, 2.0, 0.045), t=0.004)
 
@@ -839,6 +912,21 @@ def pin_insulator(P, x):
              (0.054, 10.346), (0.034, 10.356), (0.032, 10.388), (0.025, 10.393), (0.025, 10.405), (0.033, 10.41),
              (0.03, 10.42), (0.014, 10.425)], 'Street Concrete', 10, c=(x, 0), caps=(True, True))
     tint(P, s0, PORCELAIN)
+
+
+def middle_wire(P):
+    """Where the middle wire (FURNITURE_META.utilityPole, y 10.4 on the pole's axis) meets the pole: a clamp band and a
+    post insulator out of each face along Z, so the wire runs into their tips."""
+    r, near = pole_r(10.4), P.near
+    P.lathe([(r * 1.04, 10.36), (r * 1.04, 10.44)], GALV, 14 if near else 8, caps=(False, False))
+    for f in (-1, 1):
+        P.box((-0.025, 10.38, min(f * r, f * (r + 0.05))), (0.025, 10.42, max(f * r, f * (r + 0.05))), GALV,
+              caps=(True, True))
+        s0 = len(P.faces)
+        turned(P, [(0.022, 0.0), (0.04, 0.02), (0.026, 0.045), (0.04, 0.07), (0.026, 0.095), (0.016, 0.11)] if near else
+               [(0.03, 0.0), (0.035, 0.05), (0.016, 0.11)], (0.0, 10.4, f * (r + 0.05)), (0, 0, f), 'Street Concrete',
+               10 if near else 6)
+        tint(P, s0, PORCELAIN)
 
 
 def transformer_near(P):
@@ -912,6 +1000,7 @@ def utility_pole_near(P, tx):
         bolt(P, (0.0, 9.55, zf + f * 0.0035), (0, 0, f), 0.011, GALV, h=0.008)
     for x in (-0.95, 0.95):
         pin_insulator(P, x)
+    middle_wire(P)
     for i in range(9):                                                   # step bolts, alternate sides
         y, a = 2.7 + 0.6 * i, (0.35 if i % 2 else math.pi - 0.35)
         d = (math.cos(a), 0.0, math.sin(a))
@@ -968,36 +1057,65 @@ def utility_pole(P, tx):
         return utility_pole_near(P, tx)
     n = seg(P, 10)
     s0 = len(P.faces)
-    P.lathe(shaft(pole_r, 0.0, 11.0, step=11.0 if P.far else 2.75), TIMBER, n)
+    P.lathe([(pole_r(0.0), 0.0), (pole_r(2.7), 2.7), (pole_r(11.0), 11.0)] if P.far else shaft(pole_r, 0.0, 11.0, step=2.75),
+            TIMBER, n)
     P.shade(s0, pole_tone, down=False)
     s0 = len(P.faces)
     P.box((-1.22, 10.145, -0.045), (1.22, 10.255, 0.045), TIMBER, caps=(True, True))        # crossarm
     tint(P, s0, ARM_WOOD)
-    if not P.far:
+    if P.far:                                      # the V-braces as one card each, seen from both faces, the pin
+        for s in (-1, 1):                          # insulators
+            card(P, [(0.0, 9.53, -0.06), (0.0, 9.57, -0.06), (0.62 * s, 10.205, -0.06), (0.62 * s, 10.165, -0.06)][::s], GALV)
+        s0 = len(P.faces)
+        for x in (-0.95, 0.95):
+            P.lathe([(0.055, 10.255), (0.03, 10.425)], 'Street Concrete', 3, c=(x, 0))
+        tint(P, s0, PORCELAIN)
+    else:
         for s in (-1, 1):                          # braces: foot on the pole, top under the arm
             obox(P, (0.36 * s, 9.88, 0.06), (0.04, 0.78, 0.012), GALV, rz=-s * 0.75)
             obox(P, (0.36 * s, 9.88, -0.06), (0.04, 0.78, 0.012), GALV, rz=-s * 0.75)
         s0 = len(P.faces)
-        for x in (-0.95, 0.95):                    # (the middle wire meets the pole itself at 10.4)
+        for x in (-0.95, 0.95):
             P.lathe([(0.05, 10.255), (0.06, 10.31), (0.04, 10.35), (0.055, 10.38), (0.02, 10.425)], 'Street Concrete',
                     6, c=(x, 0))
         tint(P, s0, PORCELAIN)
+        middle_wire(P)
         P.box((0.04, 7.57, -0.03), (0.32, 7.63, 0.03), GALV, caps=(True, True))                       # comms bracket
+    nr = (math.cos(-0.5), math.sin(-0.5))                                  # the telecom riser (and its cable)
+    cx, cz = nr[0] * (pole_r(1.4) + 0.034), nr[1] * (pole_r(1.4) + 0.034)
+    s0 = len(P.faces)
+    P.tube((cx, 0.0, cz), (cx, 2.9, cz), 0.032, PLASTIC, n=3 if P.far else 6, caps=(False, True))
+    tint(P, s0, (0.2, 0.2, 0.19))
+    s0 = len(P.faces)                              # the ground wire (it is most of what the near level's Galv shows
+    aw = 1.2                                       # from the side: without it the braces would be matched darker)
+    P.sweep([(math.cos(aw) * (pole_r(y) + 0.005), y, math.sin(aw) * (pole_r(y) + 0.005))
+             for y in (2.55,) + ((6.5,) if P.far else (4.5, 6.5)) + (8.2 if tx else 10.13,)], 0.005, GALV, n=3,
+            caps=(False, False))
+    tint(P, s0, COPPER)
+    if not P.far:
+        c = lambda y, o: (nr[0] * (pole_r(y) + o), y, nr[1] * (pole_r(y) + o))
+        s0 = len(P.faces)
+        P.sweep([c(2.9, 0.03), c(4.5, 0.012), c(6.2, 0.012), c(7.25, 0.014), (0.22, 7.5, 0.0), (0.32, 7.6, 0.0)], 0.011,
+                PLASTIC, n=3, caps=(False, False))
+        tint(P, s0, CABLE)
     if tx:
-        P.lathe([(0.28, 8.175), (0.28, 9.025), (0.24, 9.06)], GALV, seg(P, 10), c=(0, 0.42), caps=(True, True))
-        tint(P, len(P.faces) - (seg(P, 10) * 2 + 2), GREY)
-        P.box((-0.05, 8.5, 0.08), (0.05, 9.0, 0.16), GALV, caps=(True, True))
+        k = 4 if P.far else seg(P, 10)
+        s0 = len(P.faces)
+        P.lathe([(0.28, 8.175), (0.28, 9.025), (0.24, 9.06)], GALV, k, c=(0, 0.42), caps=(True, True))
+        tint(P, s0, GREY)
+        if not P.far:
+            P.box((-0.05, 8.5, 0.08), (0.05, 9.0, 0.16), GALV, caps=(True, True))
         if not P.far:
             for x in (-0.1, 0.1):                  # bushings
                 P.lathe([(0.03, 9.06), (0.03, 9.2)], 'Street Concrete', 6, c=(x, 0.42))
 
 
-@piece('utilityPole', 'utility', (450, 40), 3000, 'utilityPole', place='verge or sidewalk back; crossarm along X '
+@piece('utilityPole', 'utility', (450, 80), 3000, 'utilityPole', place='verge or sidewalk back; crossarm along X '
        '(across the line); wires: FURNITURE_META.utilityPole')
 def utility_pole_plain(P):
     utility_pole(P, False)
 
 
-@piece('utilityPoleTx', 'utility', (560, 60), 4300, 'utilityPoleTx', place='as utilityPole; transformer on +Z')
+@piece('utilityPoleTx', 'utility', (560, 100), 4600, 'utilityPoleTx', place='as utilityPole; transformer on +Z')
 def utility_pole_tx(P):
     utility_pole(P, True)

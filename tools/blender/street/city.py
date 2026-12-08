@@ -45,7 +45,12 @@ def railing(P, a, b, h=1.07, step=0.11, post=0.05, span=1.6):
     for y0, y1 in ((h - 0.06, h - 0.005), (0.08, 0.12)):
         lo, hi = q(p, y0, 0.02)[0], q(L - p, y1, 0.02)[1]
         blk(P, tuple(map(min, lo, hi)), tuple(map(max, lo, hi)), IRON, True)
-    if P.far:
+    if P.far:                                       # pickets: 4 cm cards about every 0.36 m
+        n = int((L - post) / 0.36)
+        for i in range(1, n + 1):
+            s = p + (L - post) * i / (n + 1)
+            lo, hi = q(s - 0.02, 0.12, 0.0)[0], q(s + 0.02, h - 0.06, 0.0)[1]
+            card(P, [lo, (hi[0], 0.12, hi[2]), hi, (lo[0], h - 0.06, lo[2])], IRON)
         return
     n = int((L - post) / (2 * step))
     for i in range(1, n + 1):
@@ -82,7 +87,7 @@ def railing_near(P, a, b, h, step, post, span=1.6):
 
 
 # ---------------------------------------------------------------- New York
-@piece('sidewalkShed', 'city', (200, 60), 4000, place='New York: over the sidewalk in front of a building under '
+@piece('sidewalkShed', 'city', (200, 84), 4000, place='New York: over the sidewalk in front of a building under '
        'works; building face at z = 0, kerb side z = -3.0; repeats along +X', kind='module', L=3.05, city='new-york')
 def sidewalk_shed(P):
     """Posts at the module start, a cross beam to the building, the kerb-side beam along the street, joists under a
@@ -115,13 +120,13 @@ def sidewalk_shed(P):
             blk(P, (-0.05, 0.0, z - 0.05), (0.05, 3.0, z + 0.05), PAINT)
         blk(P, (-0.05, 3.0, -3.0), (0.05, 3.15, 0.0), PAINT, True)                              # cross beam
         blk(P, (0.0, 3.0, -2.98), (3.05, 3.15, -2.88), PAINT, True)                             # kerb-side beam
+        for z0, z1 in ((-2.9, -2.3), (-0.15, -0.75)):                                           # knee braces
+            beam(P, (0.0, 2.4, z0), (0.0, 3.0, z1), 0.06, 0.06, PAINT, up=(1, 0, 0), r=0.0, caps=(False, False))
         if not P.far:
             for z in (-2.5, -1.5, -0.5):
-                blk(P, (0.05, 3.03, z - 0.03), (3.05, 3.15, z + 0.03), PAINT, True)              # joists
-            for z0, z1 in ((-2.9, -2.3), (-0.15, -0.75)):
-                beam(P, (0.0, 2.4, z0), (0.0, 3.0, z1), 0.06, 0.06, PAINT, up=(1, 0, 0), r=0.0)
-        blk(P, (0.0, 3.15, -3.0), (3.05, 3.2, 0.0), PAINT, True)                                # deck
-        blk(P, (0.0, 3.2, -3.0), (3.05, 4.27, -2.97), PAINT, True)                              # parapet
+                blk(P, (0.05, 3.03, z - 0.03), (3.05, 3.15, z + 0.03), TIMBER, True)             # joists
+        blk(P, (0.0, 3.15, -3.0), (3.05, 3.2, 0.0), TIMBER, True)                               # deck
+        blk(P, (0.0, 3.2, -3.0), (3.05, 4.27, -2.97), TIMBER)                                   # parapet
     tint(P, s0, SHED_GREEN)
     if not P.far:
         s0 = len(P.faces)
@@ -130,17 +135,18 @@ def sidewalk_shed(P):
         tint(P, s0, WHITE)
 
 
-@piece('steamStack', 'city', (320, 24), 1200, place='New York: in the road over a vent, or the parking lane',
+@piece('steamStack', 'city', (320, 72), 1200, place='New York: in the road over a vent, or the parking lane',
        city='new-york')
 def steam_stack(P):
     if P.near:
         return steam_stack_near(P)
-    n = seg(P, 14)
+    n = 4 if P.far else seg(P, 14)
     s0 = len(P.faces)
-    P.lathe([(0.55, 0.0), (0.55, 0.1), (0.42, 0.3), (0.38, 0.3)], PLASTIC, n, caps=(False, False))
+    P.lathe([(0.55, 0.0), (0.38, 0.3)] if P.far else [(0.55, 0.0), (0.55, 0.1), (0.42, 0.3), (0.38, 0.3)], PLASTIC, n,
+            caps=(False, False))
     tint(P, s0, ORANGE)
     bands = [(0.3, 0.9, ORANGE), (0.9, 1.15, WHITE), (1.15, 1.8, ORANGE), (1.8, 2.05, WHITE), (2.05, 2.75, ORANGE),
-             (2.75, 3.0, WHITE)] if not P.far else [(0.3, 3.0, ORANGE)]
+             (2.75, 3.0, WHITE)]
     for y0, y1, c in bands:
         s0 = len(P.faces)
         P.lathe([(0.38, y0), (0.38, y1)], PLASTIC, n, caps=(False, False))
@@ -178,7 +184,7 @@ def steam_stack_near(P):
     tint(P, s0, BLACK)
 
 
-@piece('subwayRailing', 'city', (220, 30), 1200, place='New York: round a stair opening; repeats along +X',
+@piece('subwayRailing', 'city', (220, 64), 1200, place='New York: round a stair opening; repeats along +X',
        kind='module', L=1.52, city='new-york')
 def subway_railing(P):
     s0 = len(P.faces)
@@ -206,7 +212,7 @@ def subway_lamp(P, x, z):
     tint(P, s0, SUBWAY_GREEN)
 
 
-@piece('subwayEntrance', 'city', (1700, 120), 6000, place='New York: wide sidewalks, the open end (-Z) facing along the '
+@piece('subwayEntrance', 'city', (1700, 360), 6000, place='New York: wide sidewalks, the open end (-Z) facing along the '
        'sidewalk; code cuts the opening', city='new-york')
 def subway_entrance(P):
     s0 = len(P.faces)
@@ -222,11 +228,12 @@ def subway_entrance(P):
             subway_lamp(P, x, -2.75)
         else:
             s0 = len(P.faces)
-            P.lathe([(0.09, 0.0), (0.09, 0.3), (0.05, 0.4), (0.045, 2.4), (0.08, 2.45)], IRON, seg(P, 8), c=(x, -2.75))
+            P.lathe([(0.09, 0.0), (0.05, 0.4), (0.045, 2.45)] if P.far else
+                    [(0.09, 0.0), (0.09, 0.3), (0.05, 0.4), (0.045, 2.4), (0.08, 2.45)], IRON, seg(P, 8), c=(x, -2.75))
             tint(P, s0, SUBWAY_GREEN)
             s0 = len(P.faces)
             if P.far:
-                blk(P, (x - 0.18, 2.45, -2.93), (x + 0.18, 2.81, -2.57), LENS)
+                P.lathe([(0.06, 2.45), (0.165, 2.5), (0.18, 2.67), (0.05, 2.8)], LENS, 4, c=(x, -2.75))
             else:
                 P.lathe([(0.06, 2.45), (0.15, 2.5), (0.18, 2.62), (0.15, 2.74), (0.05, 2.8)], LENS, 10, c=(x, -2.75))
             tint(P, s0, (0.9, 0.9, 0.85))
@@ -249,7 +256,7 @@ def tuft(P, x, y, z, h, seed, rgb=(0.12, 0.2, 0.06)):
     return tint(P, s0, rgb)
 
 
-@piece('medianPlanter', 'city', (300, 40), 3000, place='Chicago: boulevard medians, long side along the road',
+@piece('medianPlanter', 'city', (300, 56), 3000, place='Chicago: boulevard medians, long side along the road',
        city='chicago')
 def median_planter(P):
     prof = rounded(6.0, 1.5, 0.75, n=seg(P, 6))
@@ -269,8 +276,8 @@ def median_planter(P):
             tuft(P, x, 0.4, z, 0.45, i * 1.7 + 0.4)
         return
     P.prism_y(prof, 0.0, 0.45, CONC, caps=(False, True))
-    if P.far:
-        P.box((-2.6, 0.45, -0.5), (2.6, 0.9, 0.5), FOLIAGE)
+    if P.far:                                        # the four shrubs as one hedge, as much leaf as they show
+        P.box((-2.4, 0.45, -0.36), (2.4, 0.9, 0.36), FOLIAGE, caps=(False, True))
         return
     s0 = len(P.faces)
     P.face([(x * 0.92, 0.452, z * 0.85) for x, z in prof], CONC, toward=UP)
@@ -279,7 +286,7 @@ def median_planter(P):
         blob(P, (x, 0.65, 0.0), (0.6, 0.35, 0.5), FOLIAGE, nu=8, nv=4, seed=i + 7)
 
 
-@piece('ornateRailing', 'city', (640, 40), 3000, place='Chicago: parks, bridges, riverwalk edges; repeats along +X',
+@piece('ornateRailing', 'city', (640, 96), 3000, place='Chicago: parks, bridges, riverwalk edges; repeats along +X',
        kind='module', L=2.4, city='chicago')
 def ornate_railing(P):
     railing(P, (0.0, 0.0), (2.4, 0.0), h=1.12, step=0.15, post=0.06, span=2.4)
@@ -288,7 +295,8 @@ def ornate_railing(P):
             [(0.045, 1.12), (0.05, 1.13), (0.05, 1.145), (0.03, 1.155), (0.035, 1.175), (0.042, 1.19), (0.03, 1.207),
              (0.012, 1.218), (0.0, 1.222)], IRON, 12 if P.near else seg(P, 6))                    # post finial
     tint(P, s0, (0.03, 0.03, 0.03))
-    if P.far:
+    if P.far:                                        # the rail under the rings as a band
+        card(P, [(0.03, 0.88, 0.0), (2.37, 0.88, 0.0), (2.37, 0.9, 0.0), (0.03, 0.9, 0.0)], IRON)
         return
     blk(P, (0.03, 0.88, -0.012), (2.37, 0.9, 0.012), IRON, True)                                # rail under the rings
     if P.near:                                       # ten rings, each held by collars to the rails above and below
@@ -307,7 +315,7 @@ PALM_STONE, CORAL, CORAL_MORTAR = (0.72, 0.62, 0.5), (0.55, 0.47, 0.33), (0.4, 0
 PASTEL = (0.25, 0.6, 0.55)
 
 
-@piece('palmRing', 'city', (200, 24), 1200, place='Miami: round a palm on wide sidewalks and medians', city='miami')
+@piece('palmRing', 'city', (200, 48), 1200, place='Miami: round a palm on wide sidewalks and medians', city='miami')
 def palm_ring(P):
     n = seg(P, 16)
     s0 = len(P.faces)
@@ -325,6 +333,13 @@ def palm_ring(P):
             blob(P, (r * math.cos(a), 0.435, r * math.sin(a)), (0.06, 0.03, 0.045), CONC, nu=6, nv=4, seed=i + 2, rough=0.2)
             tint(P, s0, tuple(c * (0.8 + 0.08 * (i % 3)) for c in (0.55, 0.53, 0.5)))
         return
+    if P.far:                                        # 40 triangles: wall, lip, soil
+        P.lathe([(0.95, 0.0), (0.98, 0.5), (0.6, 0.5), (0.6, 0.42)], CONC, 6, caps=(False, False))
+        tint(P, s0, PALM_STONE)
+        s0 = len(P.faces)
+        P.face([(0.6 * math.cos(a), 0.42, 0.6 * math.sin(a)) for a in (-2 * math.pi * i / 6 for i in range(6))], CONC,
+               toward=UP)
+        return tint(P, s0, SOIL)
     P.lathe([(0.95, 0.0), (0.95, 0.45), (0.98, 0.45), (0.98, 0.5), (0.6, 0.5), (0.6, 0.42)], CONC, n, caps=(False, False))
     tint(P, s0, PALM_STONE)
     s0 = len(P.faces)
@@ -350,7 +365,7 @@ def coral_wall(P):
     tint(P, s0, (0.72, 0.68, 0.58))
 
 
-@piece('pastelBench', 'city', (200, 30), 1500, place='Miami: promenades and stops; seat (-Z) to the view', city='miami')
+@piece('pastelBench', 'city', (200, 72), 1500, place='Miami: promenades and stops; seat (-Z) to the view', city='miami')
 def pastel_bench(P):
     s0 = len(P.faces)
     for x in (-0.82, 0.82):
@@ -363,6 +378,10 @@ def pastel_bench(P):
             obox(P, (x, 0.62, 0.17), (0.12, 0.44, 0.08), CONC, rx=0.18)
     tint(P, s0, (0.75, 0.7, 0.62))
     s0 = len(P.faces)
+    if P.far:                                        # the seat and the back as one board each
+        blk(P, (-0.95, 0.42, -0.215), (0.95, 0.46, 0.205), PAINT)
+        obox(P, (0, 0.65, 0.15 + 0.23 * 0.18), (1.9, 0.24, 0.03), PAINT, rx=0.18)
+        return tint(P, s0, PASTEL)
     for z in (-0.17, -0.06, 0.05, 0.16):
         if P.near:
             slat(P, -0.95, 0.95, (z, 0.44), 0.09, 0.04, PAINT, axis='x', r=0.008, e=0.006)
@@ -388,6 +407,7 @@ def pastel_bench(P):
 
 # ---------------------------------------------------------------- Atlanta
 BRICK, MORTAR = (0.33, 0.12, 0.07), (0.42, 0.38, 0.33)
+BRICK_WALL = tuple(0.83 * b + 0.17 * m for b, m in zip(BRICK, MORTAR))     # the bricks and their joints, as seen afar
 
 
 def masonry_face(P, u0, u1, y0, y1, plane, side, unit=(0.2, 0.08), joint=0.01, rgb=BRICK, seed=1, proud=0.003, dome=0.0,
@@ -436,21 +456,29 @@ def masonry_face(P, u0, u1, y0, y1, plane, side, unit=(0.2, 0.08), joint=0.01, r
             i += 1
 
 
-@piece('brickPlanterWall', 'city', (240, 40), 2500, place='Atlanta: downtown sidewalks, along the building line or '
+@piece('brickPlanterWall', 'city', (240, 64), 2500, place='Atlanta: downtown sidewalks, along the building line or '
        'kerb; repeats along +X', kind='module', L=2.4, city='atlanta')
 def brick_planter_wall(P):
     if P.near:
         return brick_planter_wall_near(P)
+    u = [(0.0, -0.45), (2.4, -0.45), (2.4, -0.25), (0.2, -0.25), (0.2, 0.25), (2.4, 0.25), (2.4, 0.45), (0.0, 0.45)]
     s0 = len(P.faces)
-    blk(P, (0.0, 0.0, -0.45), (2.4, 0.6, -0.25), MASONRY)
-    blk(P, (0.0, 0.0, 0.25), (2.4, 0.6, 0.45), MASONRY)
-    blk(P, (0.0, 0.0, -0.25), (0.2, 0.6, 0.25), MASONRY)
-    tint(P, s0, (0.33, 0.12, 0.07))
+    P.prism_y(u, 0.0, 0.57, MASONRY, caps=(False, False))                   # the walls: bricks in their mortar
+    tint(P, s0, BRICK_WALL)
+    s0 = len(P.faces)
+    P.prism_y([(-0.01, -0.46), (2.4, -0.46), (2.4, -0.24), (0.21, -0.24), (0.21, 0.24), (2.4, 0.24), (2.4, 0.46),
+               (-0.01, 0.46)], 0.57, 0.61, CONC, caps=(False, True))                       # the coping, 1 cm proud
+    tint(P, s0, (0.6, 0.58, 0.54))
     s0 = len(P.faces)
     P.face([(0.2, 0.55, -0.25), (2.4, 0.55, -0.25), (2.4, 0.55, 0.25), (0.2, 0.55, 0.25)], CONC, toward=UP)
     tint(P, s0, SOIL)
     for i, x in enumerate((0.75, 1.75)):
-        blob(P, (x, 0.75, 0.0), (0.5, 0.3, 0.3), FOLIAGE, nu=seg(P, 8), nv=4, seed=i + 11)
+        if P.far:
+            s0 = len(P.faces)
+            P.box((x - 0.42, 0.55, -0.25), (x + 0.42, 1.0, 0.25), FOLIAGE, caps=(False, True))
+            tint(P, s0, (0.1, 0.21, 0.06))
+        else:
+            blob(P, (x, 0.75, 0.0), (0.5, 0.3, 0.3), FOLIAGE, nu=seg(P, 8), nv=4, seed=i + 11)
 
 
 def brick_planter_wall_near(P):
@@ -476,7 +504,7 @@ def brick_planter_wall_near(P):
         shrub(P, (x, 0.75, 0.0), (0.5, 0.3, 0.3), i + 11, lumps=8)
 
 
-@piece('transitShelter', 'city', (900, 90), 12000, place='Atlanta: rapid-bus stops, opening (-Z) to the kerb',
+@piece('transitShelter', 'city', (900, 100), 12000, place='Atlanta: rapid-bus stops, opening (-Z) to the kerb',
        city='atlanta')
 def transit_shelter(P):
     """Two columns under a curved roof, a glass back wall in rails and mullions, a bench, a lean rail, the map case at
@@ -506,10 +534,12 @@ def transit_shelter(P):
         cbox(P, (-2.62, 2.79, -0.22), (2.62, under(-0.1) + 0.01, 0.02), GALV, r=0.008, bottom=True)   # light box
     else:
         for x in (-2.2, 2.2):
-            P.lathe([(0.12, 0.0), (0.12, 2.8)], GALV, seg(P, 10), c=(x, 0.55))
+            P.lathe([(0.12, 0.0), (0.12, 2.8)], GALV, seg(P, 10), c=(x, 0.55), caps=(False, not P.far))
         prism_x(P, prof, -3.0, 3.0, GALV)
         if not P.far:
             blk(P, (-2.62, 2.79, -0.22), (2.62, under(-0.1) + 0.01, 0.02), GALV, True)          # light box
+    if P.far:                                        # the map case at the end
+        P.box((2.75, 0.3, -0.4), (2.9, 2.3, 0.7), GALV, caps=(False, True))
     tint(P, s0, GREY)
     if P.far:
         P.box((-2.8, 0.2, 0.72), (2.8, 2.4, 0.78), GLASS)
@@ -544,7 +574,6 @@ def transit_shelter(P):
             beam(P, (x, 2.62, -0.57), (x, under(-0.57) + 0.01, -0.57), 0.02, 0.02, GALV, r=0.0)
         cbox(P, (-0.45, 2.45, -0.62), (0.45, 2.62, -0.52), GALV, r=0.01, bottom=True)
     else:
-        blk(P, (-1.6, 0.44, 0.3), (0.6, 0.48, 0.68), GALV, True)                                # bench
         for x in (-1.5, 0.5):
             blk(P, (x - 0.025, 0.0, 0.45), (x + 0.025, 0.44, 0.55), GALV)
         blk(P, (1.0, 0.0, 0.58), (1.05, 0.75, 0.68), GALV)                                      # lean rail posts
@@ -552,11 +581,14 @@ def transit_shelter(P):
         blk(P, (0.95, 0.75, 0.56), (2.1, 0.8, 0.7), GALV, True)
         blk(P, (2.75, 0.3, -0.4), (2.9, 2.3, 0.7), GALV, True)                                  # map case at the end
     tint(P, s0, GREY)
+    s0 = len(P.faces)
     if near:
-        s0 = len(P.faces)
         for z in (0.34, 0.43, 0.52, 0.61):
             slat(P, -1.6, 0.6, (z, 0.46), 0.08, 0.035, TIMBER, axis='x', r=0.006)
-        tint(P, s0, (0.32, 0.2, 0.1))
+    else:
+        blk(P, (-1.6, 0.44, 0.3), (0.6, 0.48, 0.65), TIMBER, True)                              # the bench's slats
+    tint(P, s0, (0.32, 0.2, 0.1))
+    if near:
         s0 = len(P.faces)
         for x0, x1 in zip(xs, xs[1:]):                                      # the frosted band
             card(P, [(x0 + 0.03, 1.4, 0.746), (x1 - 0.03, 1.4, 0.746), (x1 - 0.03, 1.5, 0.746), (x0 + 0.03, 1.5, 0.746)], GLASS)
