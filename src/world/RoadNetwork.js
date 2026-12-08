@@ -2013,9 +2013,11 @@ export class RoadNetwork {
   }
 
   /**
-   * Vertical curves (standard 2.4) along each chain of deck pieces (solveBridges), the longest first (a single piece
-   * only for its foot): the solved heights (a grounded node on its street) sampled every BRIDGE.ease.step m along the
-   * deck drawn and eased (DeckProfile.js) with the chain's ends, its held nodes, a node on the ground where a street
+   * Vertical curves (standard 2.4) along each chain of deck pieces (solveBridges; a fork's trunk, R.join, is one chain),
+   * the longest first (a single piece only for its foot); a branch from a deck already rounded takes that deck's height
+   * and cross-sections (R.fmit) as far as their pavings overlap. The solved heights (a grounded node on its street)
+   * sampled every BRIDGE.ease.step m along the deck drawn and eased (DeckProfile.js) with the chain's ends, its held
+   * nodes, a node on the ground where a street
    * meets it and a node an earlier chain has eased pinned (level ground goes on past an end on the ground; a node on the
    * ground where no street meets it, a deck landing between two bridges, is rounded over), never lower than `low`
    * (what passes under it; a hold that keeps a deck from sagging between two crossings 0.2 m below it, inside the sag
@@ -2291,7 +2293,8 @@ export class RoadNetwork {
    * where another road's paving lies there at the deck's height or less than the drop below it (a junction, a fork, a
    * ramp's mouth: the opening is that road's paved width), where open(t) and the ramp beside is at the deck's height
    * (a gore, whose slab is built later), or beside a higher deck that reaches down past a car on this one (its own edge
-   * carries the barrier). Every 0.5 m.
+   * carries the barrier), or where the barrier itself would stand on another road's paving at the deck's height (a
+   * fork's inner edge, which runs into the other branch from the point their edges share). Every 0.5 m.
    */
   barrierRuns(R, a, b, ya, yb, [nx, nz], open = null) {
     const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.5)), o = BRIDGE.barrier[0] + 0.3, runs = [];
@@ -2300,7 +2303,10 @@ export class RoadNetwork {
       let need = false;
       if (k < n) {
         const t = (k + 0.5) / n, x = a[0] + (b[0] - a[0]) * t + nx * o, z = a[1] + (b[1] - a[1]) * t + nz * o, y = ya + (yb - ya) * t;
+        const xi = x - nx * (o - 0.05), zi = z - nz * (o - 0.05);
         let land = this.isWater(x, z) ? -Infinity : this.gh(x, z), held = false;
+        const paved = (sg, u) => { if (sg.road !== R && pastEnd(sg, xi, zi) === 0 && Math.abs(sg.ha + (sg.hb - sg.ha) * u - y) <= BRIDGE.drop) held = true; };
+        this.deckHash.forEachNear(xi, zi, 0, paved); this.segHash.forEachNear(xi, zi, 0, paved);
         const f = (sg, u) => {
           if (pastEnd(sg, x, z) > 0.5) return; // (a road's paving stops at its end)
           const h = sg.ha + (sg.hb - sg.ha) * u;

@@ -508,6 +508,18 @@
           "service -392,559>-398,559"
         ]
       ]
+    },
+    {
+      "says": "West Kinzie Street's two carriageways start up the Kinzie Street bridge over the river's North Branch 8 m before the map's west edge",
+      "builds": "both on the ground to the edge",
+      "why": "the river and the bridge are past the map's edge and the edge wall stands 6 m in: the 8 m of deck crossed nothing on the map and only climbed 0.5 m into the wall, too short to round its foot",
+      "steps": [
+        [
+          "ground",
+          "secondary -800,-731>-792,-732",
+          "secondary -792,-737>-800,-736"
+        ]
+      ]
     }
   ]
 }

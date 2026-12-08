@@ -80,8 +80,8 @@ export async function buildStreetKit(o) {
   const sw = (x, z) => !!(raster && raster.get(x, z) & RBIT.SIDEWALK);
   const isRoad = (x, z) => !!(raster && raster.get(x, z) & RBIT.ROAD);
   const isBld = (x, z) => !!(raster && raster.get(x, z) & RBIT.BUILDING);
-  const gy = (x, z) => world.getGroundHeight(x, z);
   const base = (x, z) => (world._groundAt ? world._groundAt(x, z) : 0);
+  const gy = (x, z) => world.getGroundHeight(x, z, base(x, z)); // the street's surface, not a deck over it (a pile under the bus ramps stood on them)
   const C = o.center || { x: 0, z: 0 }, RAD2 = (o.radius || 1e9) ** 2;
   const inArea = (x, z) => (x - C.x) ** 2 + (z - C.z) ** 2 < RAD2;
   const mine = new Grid(4); // everything this kit placed above the ground
