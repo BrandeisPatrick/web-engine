@@ -446,7 +446,10 @@ The suspension and contact model:
   barrier) carries the wall's face normal `nx / nz` (`ColliderGrid.add(..., kind, nx, nz)`), and `obbVsAabb` pushes
   the body off along it unless that is more than 0.3 m longer than the shortest push (a hit on the wall's end): a
   slanted wall is a staircase of axis-aligned boxes, and pushed off along their own faces a car glancing at 5 degrees
-  caught on their corners and stopped (New York's deck barriers: 9 % of its speed kept; now 92 %).
+  caught on their corners and stopped (New York's deck barriers: 9 % of its speed kept; now 92 %). A wall hit's yaw
+  kick (off-centre impulse, `wallYawKick`) turns the car no faster than to the wall's line in 0.25 s (`GLANCE_T`: the
+  angle between its heading and the wall over that time), so a glance leaves it about parallel to the wall (5 degrees
+  at 20 m/s: 0.35 rad/s, it spun at 1.0 to 1.3 and up to 2) and a hit of 30 degrees or more keeps its full kick.
 - Flight is armed by a lift input (`flightArmThrust`) and disarmed by touchdown: airborne without it is ballistic
   with auto-level only (`mode` stays `'ground'`, no hover assist); a lift tap in the air arms at once.
 - `reset()` and `hold` fit the body to the plane through the supports with the wheels at static compression (no
@@ -928,7 +931,7 @@ const world = new MapWorld({
 });
 await world.load((p, label) => {});                      // or engine.addSystem(world.system({ camera }))
 world.update(dt, camera.position);                       // per frame, after the camera moved
-world.getGroundHeight(x, z, y?); world.queryColliders(x, z, r); world.getSpawn(); world.isLand(x, z);
+world.getGroundHeight(x, z, y?); world.queryColliders(x, z, r); world.getSpawn(); world.isLand(x, z); // (a ground road's paving over water is ground)
 world.getMinimapData(); world.sunDirection; world.setTimeOfDay('night'); world.stats; world.createPhysics();
 world.streamer.stats; world.buildingTiles; world.streamLog;  // streaming: scheduler stats, resident tiles, pop-in log
 world.traffic.mode; world.traffic.perf;                   // 'worker' | 'main'; main-thread ms, worker step ms, bytes

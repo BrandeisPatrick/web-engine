@@ -258,6 +258,9 @@ const EMPTY = [];
 const Y_AXIS = new Vector3(0, 1, 0);
 
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
+// a wall hit turns the car at most to the wall's line in this time (s): a glance off a barrier leaves it about
+// parallel to the barrier, as a real car scraping a wall, instead of spinning it
+const GLANCE_T = 0.25;
 const num = (x) => (typeof x === 'number' && Number.isFinite(x) ? x : 0);
 const mult = (x) => (typeof x === 'number' && x >= 0 && x < Infinity ? x : 1); // surface multiplier (bad -> 1)
 
@@ -1011,7 +1014,8 @@ export class VehicleController {
     obbFromPose(p, this.quaternion, this._obbCY, _ax, null);
     // swept test for fast motion: stop at the first penetrating sub-position
     sweepToContact(p, _prevPos, S.sweepStep, () => this._anyPenetration(colliders));
-    const e = S.wallRestitution, muW = S.wallFriction;
+    const e = S.wallRestitution, muW = S.wallFriction, h = this.heading, fx = -Math.sin(h), fz = -Math.cos(h);
+    let kick = 0, kickMax = 0;
     for (let iter = 0; iter < 4; iter++) {
       let hit = false;
       for (let ci = 0; ci < colliders.length; ci++) {
@@ -1031,17 +1035,20 @@ export class VehicleController {
         if (impact > 0) {
           this.impact = Math.max(this.impact, impact);
           if (impact > S.wallDamageSpeed) this.damage = Math.min(1, this.damage + (impact - S.wallDamageSpeed) * S.wallDamagePerMs);
-          // yaw kick from an off-centre hit: arm = closest point of the box to the vehicle centre
+          // yaw kick from an off-centre hit: arm = closest point of the box to the vehicle centre; the step's kicks turn
+          // the car no faster than to the wall's line in GLANCE_T (the angle between its heading and the wall)
           if (Math.abs(_n.y) < 0.7) {
             const cx = clamp(p.x, b.minX, b.maxX) - p.x, cz = clamp(p.z, b.minZ, b.maxZ) - p.z;
             const J = (1 + e) * impact * m;
             const tq = (cz * _n.x - cx * _n.z) * J; // (r x J).y
-            this.angularVelocity.y += clamp((tq / S.yawInertia) * S.wallYawKick, -2, 2);
+            kick += clamp((tq / S.yawInertia) * S.wallYawKick, -2, 2);
+            kickMax = Math.max(kickMax, Math.asin(Math.min(1, Math.abs(fx * _n.x + fz * _n.z) / (Math.hypot(_n.x, _n.z) || 1))) / GLANCE_T);
           }
         }
       }
       if (!hit) break;
     }
+    if (kick) this.angularVelocity.y += clamp(kick, -kickMax, kickMax);
   }
 
   _anyPenetration(colliders) {

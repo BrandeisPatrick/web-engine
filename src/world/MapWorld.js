@@ -1322,7 +1322,8 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
 
   /**
    * Height of the drivable surface at (x,z): the terrain ground surface on land (MSL metres; +0.05 on
-   * asphalt), the water level over the water, or the deck height of an elevated road. Optional `y`
+   * asphalt), the water level over the water (a ground road's paving over it is solid: a shoreline drawn into a road),
+   * or the deck height of an elevated road. Optional `y`
    * (current height of the querying object): decks more than `step` m above `y` (default 1.6, the traffic lane
    * bake walks lanes with it) are ignored, so cars can drive UNDER bridges; and where the terrain is far above
    * `y` but a deck is below it (a deck running into a hill, e.g. a tunnel portal) the deck wins. Without `y` the
@@ -1336,6 +1337,8 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
     if (this.isLand(x, z)) {
       g = this.terrain ? this.terrain.heightAt(x, z) : 0;
       g += this.pavingLift(x, z);
+    } else if (this.net && this.net.segHash) { // a ground road's paving where the map's shoreline runs into it is solid, as drawn
+      this.net.segHash.forEachNear(x, z, 0, (s, t, lat, d) => { if (d <= Math.abs(lat) + 1e-3) g = Math.max(g, s.ha + (s.hb - s.ha) * t); }); // (not past a road's end)
     }
     if (this.deckHash) {
       const lim = Number.isFinite(y) ? y + step : Infinity;

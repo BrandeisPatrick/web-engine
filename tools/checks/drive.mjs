@@ -4,6 +4,8 @@
 //   falls  frames with the car more than 1 m below the road surface under it (it fell through)
 //   off    the largest distance from the route's line (m): a car that cannot follow it, or a route that is wrong
 //   done   whether it reached the route's end (within 10 m) in the time allowed
+//   edge   a route that ends within 16 m of the map's edge (the cities' edge wall stands 6 m in; done is 10 m short of
+//          the end, so a car at speed reaches the wall as it finishes): how far, and it fails
 // and the steepest grade driven and the highest float over the surface. A route list is JSON { "<name>": [[x, z], ...] }
 // next to the tool (tools/checks/data/atlanta-routes.json: every freeway ramp, the Connector both ways, the street
 // decks over it). The exit code is 1 when any route hits, falls or does not finish. From the bridge work in Atlanta:
@@ -25,7 +27,8 @@ function pageDrive({ wp, secs, half, fresh, time }) {
   if (fresh) { // a new route: place the car at its start, facing along it
     const P = wp.map(([x, z]) => [x - o.x, z - o.z]);
     g.placeCar(P[0][0], P[0][1], Math.atan2(-(P[1][0] - P[0][0]), -(P[1][1] - P[0][1])));
-    Object.assign(D, { P, seg: 0, off: 0, st: { hits: 0, at: [], falls: 0, grade: 0, float: 0, top: 0 }, t: [], last: null, g0: null, settle: performance.now() + 1000 });
+    const B = w.bounds, e = P.at(-1), edge = Math.min(e[0] - B.minX, B.maxX - e[0], e[1] - B.minZ, B.maxZ - e[1]);
+    Object.assign(D, { P, seg: 0, off: 0, st: { hits: 0, at: [], falls: 0, grade: 0, float: 0, top: 0, ...(edge < 16 ? { edge: +edge.toFixed(1) } : {}) }, t: [], last: null, g0: null, settle: performance.now() + 1000 });
     if (time) { // wrap the function at `time` (a path on the game) to time each call
       const keys = time.split('.'), obj = keys.slice(0, -1).reduce((v, k) => v && v[k], g), fn = obj && obj[keys.at(-1)];
       if (typeof fn !== 'function') throw new Error(`no function ${time} on the game`);
@@ -104,14 +107,14 @@ export async function drive(pageId, routes, { only, secs = 150, shots, time } = 
 }
 
 /** One route's summary line. */
-export const line = (name, r) => `${name.padEnd(28)} hits ${r.hits}${r.hits ? ` at ${JSON.stringify(r.at)}` : ''}  off ${r.off}  falls ${r.falls}  done ${r.done}  end ${r.end}  grade ${(r.grade * 100).toFixed(0)} %  top ${r.top} m/s${r.timed ? `  timed ${JSON.stringify(r.timed)}` : ''}`;
+export const line = (name, r) => `${name.padEnd(28)} hits ${r.hits}${r.hits ? ` at ${JSON.stringify(r.at)}` : ''}  off ${r.off}  falls ${r.falls}  done ${r.done}  end ${r.end}  grade ${(r.grade * 100).toFixed(0)} %  top ${r.top} m/s${r.edge != null ? `  ends ${r.edge} m from the map's edge` : ''}${r.timed ? `  timed ${JSON.stringify(r.timed)}` : ''}`;
 
 if (isMain(import.meta.url)) {
   const a = parseArgs(), [pageId, file] = a._;
   if (!file) { console.log('usage: node tools/checks/drive.mjs <page | city> <routes.json> [--only=a,b] [--secs=150] [--shots=prefix] [--time=path] [--json=out.json]'); process.exit(1); }
   const res = await drive(pageId, JSON.parse(fs.readFileSync(file, 'utf8')), { only: a.only ? String(a.only).split(',') : null, secs: +a.secs || 150, shots: a.shots, time: a.time });
   if (a.json) fs.writeFileSync(a.json, JSON.stringify(res, null, 1));
-  const bad = Object.entries(res).filter(([, r]) => r.hits || r.falls || !r.done).map(([n]) => n);
-  console.log(bad.length ? `${bad.length} of ${Object.keys(res).length} route(s) hit, fell or did not finish: ${bad.join(', ')}` : `all ${Object.keys(res).length} route(s) clean`);
+  const bad = Object.entries(res).filter(([, r]) => r.hits || r.falls || !r.done || r.edge != null).map(([n]) => n);
+  console.log(bad.length ? `${bad.length} of ${Object.keys(res).length} route(s) hit, fell, did not finish or end at the map's edge: ${bad.join(', ')}` : `all ${Object.keys(res).length} route(s) clean`);
   process.exit(bad.length ? 1 : 0);
 }
