@@ -9,7 +9,8 @@ import { BuildingBuilder, createFacadeMaterials } from '../src/world/Buildings.j
 import { MapWorld } from '../src/world/MapWorld.js';
 import { FACADE } from '../src/world/FacadeTextures.js';
 import { mulberry32, hashStr } from '../src/world/geom.js';
-import { parseBuildingKit, kitWindow, kitFrontage, kitUse, KIT_STRIDE } from '../src/world/BuildingKit.js';
+import { parseBuildingKit, kitWindow, kitFrontage, kitUse, KIT_STRIDE, BuildingKit, KitPlan } from '../src/world/BuildingKit.js';
+import { pointInRing } from '../src/world/geom.js';
 
 let failures = 0;
 const check = (name, ok, got = '') => { if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${got !== '' ? `  (${got})` : ''}`); };
@@ -148,5 +149,41 @@ check('kit on: every relief vertex the kit hides has a piece at its anchor', hid
   for (const { c, r } of tiles) { r.attach(); plans.push(W.buildingKit.plans.get(c)); }
   const boxes = plans.reduce((n, p) => n + (p ? p.boxes.length : 0), 0);
   check('two district tiles sharing a detail cell: each keeps its own kit plan and its stoop colliders', W.buildingKit.plans.size === 2 && plans.every((p) => p && p.n > 0) && plans[0] !== plans[1] && boxes > 0 && added.length === boxes, `${W.buildingKit.plans.size} plans, ${added.length} of ${boxes} colliders, ${ids.length} buildings`);
+}
+// ---- Miami (samples/miami-drive: its own buildings, the kit's Miami pieces placed by building-geometry.js): a street of
+// deco hotels and MiMo slabs, rectangles and L shapes, at z > 0 with the street at z < 0
+{
+  const { buildTiles, frameOf, PASTELS, WHITES } = await import('../samples/miami-drive/building-geometry.js');
+  const list = Array.from({ length: 24 }, (_, i) => {
+    const x0 = i * 40, w = 16 + (i % 4) * 4, d = 12 + (i % 3) * 5, kind = i % 2 ? 'mimo' : 'deco', h = kind === 'deco' ? 10 + (i % 4) * 3 : 22 + (i % 3) * 6;
+    const outer = i % 5 === 4 ? [[x0, 0], [x0 + w / 2, 0], [x0 + w / 2, d / 2], [x0 + w, d / 2], [x0 + w, d], [x0, d]] : [[x0, 0], [x0 + w, 0], [x0 + w, d], [x0, d]];
+    const edges = outer.map((a, e) => { const f = frameOf(a, outer[(e + 1) % outer.length]); return { f, kind: f.oz < -0.5 ? 'front' : 'side' }; });
+    return { fp: { outer, holes: [], base: 0, h, c: [x0 + w / 2, d / 2], area: w * d, mh: 0 }, kind, seed: (2654435761 * (i + 7)) >>> 0, h, dDeco: 30, dOcean: 500, onOcean: false, pastel: i % 3 === 0, body: i % 3 === 0 ? PASTELS[i % PASTELS.length] : WHITES[i % WHITES.length], edges, front: edges.findIndex((e) => e.kind === 'front'), nameI: 0 };
+  });
+  const spec = (on) => ({ lite: false, bounds: { minX: -50, maxX: 1000, minZ: -50, maxZ: 80 }, t0: [list], t1: [list], kit: on ? { index: kit.index } : null });
+  const hashB = (...qs) => {
+    let h = 2166136261 >>> 0;
+    const eat = (a) => { const u = new Uint8Array(a.buffer, a.byteOffset, a.byteLength); for (let i = 0; i < u.length; i++) h = Math.imul(h ^ u[i], 16777619) >>> 0; };
+    for (const q of qs) { eat(q.pos.subarray(0, q.n * 3)); eat(q.info.subarray(0, q.n * 4)); eat(q.tint.subarray(0, q.n * 3)); eat(q.idx.subarray(0, q.ni)); }
+    return h.toString(16);
+  };
+  const off = buildTiles(spec(false), () => 0), on = buildTiles(spec(true), () => 0), P = on.t0[0].plan, by = {}, bad = [], hOff = hashB(off.t0[0].b0, off.t0[0].bf, off.t1[0].b1);
+  check('Miami, kit off: its buildings build as before the kit', hOff === '25a4b39e' && !off.t0[0].plan, hOff);
+  for (let i = 0; i < P.n; i++) {
+    const o = i * KIT_STRIDE, name = kit.names[P.a[o]], x = P.a[o + 1], y = P.a[o + 2], z = P.a[o + 3];
+    const B = list.find((q) => x >= q.fp.outer[0][0] - 2.5 && x <= 2 * q.fp.c[0] - q.fp.outer[0][0] + 2.5), r = B && B.fp.outer;
+    by[name] = (by[name] || 0) + 1;
+    // on its building: above its ground, under its roof, at most 2 m out from its walls (balconies), never more than a
+    // rounded corner's cut inside them, facing level
+    const dist = r ? Math.min(...r.map((a, k) => { const b = r[(k + 1) % r.length], dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz))); return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t); })) : Infinity;
+    if (!r || !(y >= -0.01 && y <= B.h && dist <= (pointInRing(x, z, r) ? 1.0 : 2.0) && Math.abs(Math.hypot(P.a[o + 4], P.a[o + 5]) - 1) < 1e-4)) bad.push(`${name} at ${x.toFixed(1)},${y.toFixed(1)},${z.toFixed(1)}`);
+  }
+  check('Miami, kit on: eyebrows, their corners, deco balconies, breeze blocks and corner balconies, each on its building', ['mia-eyebrow', 'mia-eyebrow-corner', 'balcony-deco', 'mia-breeze-block', 'mia-corner-balcony'].every((n) => by[n] > 0) && !bad.length, `${JSON.stringify(by)} ${bad.slice(0, 3).join(' ')}`);
+  check('Miami, kit on: the eyebrows it draws leave the near version, the far version stays', on.t0[0].t0 < off.t0[0].t0 && hashB(on.t0[0].bf) === hashB(off.t0[0].bf), `${off.t0[0].t0} -> ${on.t0[0].t0} triangles`);
+  // the plan of a tile drawn while the tile shows its near version, at any distance (BuildingKit.add's far: Infinity)
+  const U = { uKitEye: { value: new THREE.Vector3() }, uKitMid: { value: 0 }, uKitUnit: { value: 0 } }, BK = new BuildingKit({ kit, uniforms: U }), cam = new THREE.Vector3(0, 1.5, -420);
+  const shown = (lv, far) => { BK.add('t', Object.assign(new KitPlan(), P), { getCurrentLevel: () => lv }, far); BK._frame += 3; BK.update(0, cam); return BK.counts.instances; }; // (3 frames after the last choice)
+  const [all, cut, none] = [shown(0, Infinity), shown(0, undefined), shown(1, Infinity)];
+  check('Miami, kit on: a near tile\'s pieces draw at any distance, none while it shows its far shells', all === P.n && cut < all && none === 0, `${all} of ${P.n}, ${cut} within KIT_FAR, ${none} far`);
 }
 if (failures) { console.log(`${failures} failed`); process.exit(1); }
