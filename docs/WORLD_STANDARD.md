@@ -23,7 +23,8 @@ bridge has no sidewalks (rule 2.5); a wall that overlaps a road by under 1.5 m i
 Chicago and Miami). Section 6 (exits, entrances and the verge) is built for all four cities (`test/verge.mjs`; New
 York without the freeway kit's guidance). Section 7 (the ground where the driver looks) is built for Atlanta and New
 York (`test/ground.mjs`); Chicago and Miami have its driveway rule (7.4) and keep their plain sidewalks, lawns and car
-parks until their own pass.
+parks until their own pass. Rule 1.6's junction marks are in all four cities (`test/road-markings.mjs`); New York and
+Atlanta paint them in their own style, Chicago and Miami in the default one.
 
 Figures are metres. They are United States practice (AASHTO "Green Book", the Interstate standards, NACTO's
 urban street guide) rounded to a decimetre. Where the game departs from the real figure it says so.
@@ -121,6 +122,23 @@ Rules that go with the table:
 6. **Markings.** Lines are 0.15 m wide. Lane lines are white, 3 m long with 9 m gaps. A one-way carriageway of
    a freeway or ramp has a solid white line on its right lane edge and a solid yellow line on its left. A two-way
    street of two lanes or more has a double yellow centre line. Service roads, alleys and driveways have none.
+   Lane lines are counted from the junction the lanes leave, solid for the last 15 m before a stop bar or yield line,
+   and end at it (no stop bar: just past the crosswalk). **What each approach to a junction paints follows from the
+   map** (`RoadMarkings.js`, figures in `MARKING`), never placed by hand: a crosswalk from 1 m past the junction's edge,
+   3 m deep (continental bars on 1.2 m centres; New York's ladder, 4 m with its side lines; two transverse lines on
+   Atlanta's minor streets); 1.2 m behind it a stop bar 0.45 m deep where a signal stands within 20 m, the approach
+   meets a higher road, or two roads of tertiary class or below meet (TrafficSim's stop rule), a yield line of
+   triangles at the end of an unsignalised ramp or slip road, nothing on the road with priority; turn arrows 4 m long,
+   3.5 and 27.5 m before the lane lines end, for the turns the roads leaving the junction and their one-way rules allow
+   (left from the left lane, right from the right lane, straight on from any; none where a single lane may go every
+   way). New York (`roads.markings: 'nyc'`) adds a red bus lane in the outer lane of a one-way main street whose street
+   averages 3 lanes or more, or a two-way primary road of 4 or more, from past the crosswalk to 12 m before the lane
+   lines end, its line solid, dashed where the red stops; and "don't block the box" hatching (diagonals 2.4 m apart in
+   a border) at its biggest square signalised crossings of two main streets (7 or more lanes between them, one of them
+   two-way with 4; at most `MARKING.boxes`), drawn from world position so every ribbon sharing the box draws it alike
+   (rule 7). No lettering, symbols only. On the detail tier the surface has a cast-iron valve box or manhole in about
+   one 13 m stretch of lane in five, a trench cut across one or both sides in one 50 m stretch in five and tar-sealed
+   cracks along the lanes, placed by a hash of their position.
 7. **One surface on each spot of road.** Two road surfaces drawn at the same height on the same ground fight for
    the pixels: the spot flashes as the camera moves. So every spot of paving has one owner. A road that parts into two
    one-way carriageways around a small island and joins again (both ends at the same two junctions, nothing joining

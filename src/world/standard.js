@@ -58,8 +58,13 @@ export const SIDE = { cos: 0.95, run: 8, ends: 25 };
 /** Class rank (a map class's base, without `_link`): where two roads claim the same ground the higher keeps it. */
 export const RANK = { motorway: 9, trunk: 8, primary: 7, secondary: 6, tertiary: 5, unclassified: 4, residential: 4, road: 4, living_street: 3, busway: 3, service: 1 };
 
-/** Markings: line width, lane line dash and gap. */
-export const MARKING = { line: 0.15, dash: 3, gap: 9 };
+/**
+ * Markings (rule 1.6; RoadMarkings.js): line width, lane line dash and gap; signal: a junction with a traffic
+ * signal this near (m) has a stop bar on every approach; bus: where a city's style has bus lanes, the outer lane of a
+ * one-way main street whose street averages this many lanes or more, and of a two-way primary road of the second
+ * figure; boxes: at most this many junctions hatched ("don't block the box"), square: how far from square (radians).
+ */
+export const MARKING = { line: 0.15, dash: 3, gap: 9, signal: 20, bus: [3, 4], boxes: 8, square: 0.06 };
 
 /**
  * Bridges. clear: surface below to the deck's underside, by what passes under (roof: over a building's roof, where

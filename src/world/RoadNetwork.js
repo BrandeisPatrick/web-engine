@@ -15,7 +15,8 @@
 // the carriageway widens / narrows along the road (segEdges, carriageway) and a chevron gore fills the wedge (gores()).
 // Road vertex buffer (RoadBuf.v), read by the road shader: aRoad = (ac across, s along, hw, pw), aRoad2 = (lanes,
 // oneway, mode, eR), aRoad3 = (eL, flags: 1 white left edge + 2 kerbed + 4 deck + 8 x a driveway's apron in dm, left /
-// right shoulder), aInt = junction data. mode = markings (0 none, 1 street, 2 freeway), 3 gore (chevrons; ac across the
+// right shoulder), aInt = junction data, aRoad4 = the marks (RoadMarkings.js: the next junction's code for traffic
+// arriving along the way, the previous one's against it, the road's own). mode = markings (0 none, 1 street, 2 freeway), 3 gore (chevrons; ac across the
 // strip, s from the nose) or 4 a car park laid out in bays (MapWorld ground.lots: ac / s its frame). eR / eL: extra carriageway width (m) beyond the lane frame
 // on the right / left (> 0 an extra lane with a dotted line, < 0 a lane closing); the lane lines and edge lines follow
 // them, so the edge lines stay continuous through a taper. Traffic follows list[].tpts (the lane frame's shift and a
@@ -27,6 +28,7 @@ import { shapeMerges, profileAt } from './RoadMerges.js';
 import { ROAD, LINK, MIN_PAVED, MIN_PAVED_TWO_WAY, MIN_MAP_LANE, MAX_MAP_WIDTH, BRIDGE, RANK, GROUND } from './standard.js';
 import { planCut, cutSurface, cutMeshes, bridgeOver, isFreeway } from './Cutting.js';
 import { CutSurface } from './Terrain.js';
+import { junctionMarks, laneUse, MARKING_STYLES } from './RoadMarkings.js';
 
 /** Kerb faces darken toward the road: grime and splash at the foot (vertex colour of the bottom edge). */
 const KERB_FOOT = [0.42, 0.41, 0.39];
@@ -101,11 +103,16 @@ export function createTactileMaterial() {
 
 // ------------------------------------------------------------------ buffers
 class RoadBuf {
-  constructor() { this.pos = []; this.uv = []; this.r = []; this.r2 = []; this.r3 = []; this.int = []; this.nor = []; this.idx = []; this.n = 0; }
-  /** x3: [eR, eL, flags] (RoadMerges.js profile, RoadMaterial.js flags; default none); sh: [left, right] shoulders. */
-  v(x, y, z, ac, s, hw, pw, lanes, ow, mode, ip, rp, inx, rn, n, x3, sh) {
+  constructor() { this.pos = []; this.uv = []; this.r = []; this.r2 = []; this.r3 = []; this.int = []; this.r4 = []; this.nor = []; this.idx = []; this.n = 0; }
+  /**
+   * x3: [eR, eL, flags] (RoadMerges.js profile, RoadMaterial.js flags; default none); sh: [left, right] shoulders;
+   * x4: the marks (RoadMarkings.js codes; default none).
+   * @param {number[]} [x4]
+   */
+  v(x, y, z, ac, s, hw, pw, lanes, ow, mode, ip, rp, inx, rn, n, x3, sh, x4) {
     this.pos.push(x, y, z); if (n) this.nor.push(n[0], n[1], n[2]); else this.nor.push(0, 1, 0); this.uv.push(x / 8, z / 8);
     this.r.push(ac, s, hw, pw); this.r2.push(lanes, ow, mode, x3 ? x3[0] : 0); this.r3.push(x3 ? x3[1] : 0, x3 ? x3[2] : 0, sh ? sh[0] : 0, sh ? sh[1] : 0); this.int.push(ip, rp, inx, rn);
+    this.r4.push(x4 ? x4[0] : 0, x4 ? x4[1] : 0, x4 ? x4[2] : 0);
     return this.n++;
   }
   build(mat) {
@@ -118,6 +125,7 @@ class RoadBuf {
     g.setAttribute('aRoad2', f(this.r2, 4));
     g.setAttribute('aRoad3', f(this.r3, 4));
     g.setAttribute('aInt', f(this.int, 4));
+    g.setAttribute('aRoad4', f(this.r4, 3));
     g.setIndex(this.n > 65535 ? new THREE.Uint32BufferAttribute(this.idx, 1) : new THREE.Uint16BufferAttribute(this.idx, 1));
     g.computeBoundingSphere();
     const m = new THREE.Mesh(g, mat);
@@ -346,8 +354,12 @@ export class RoadNetwork {
    *   deckHolds: [{ name: RegExp, ...DEFAULT_DECK_HOLD }] suspended decks held level over the water (none by default)
    *   cut: the freeways ride in cuttings under the streets ('kit': a wall kit draws the walls); bridgeRules: the standard's bridge rules decide the decks (cut implies it)
    *   walk: the sidewalks, kerbs and corners in their own buffer for the walk material (Ground.js; meshes(..., walkMat))
+   *   signals: the map's traffic signals [[x, z]]; markings: the city's marking style (RoadMarkings.js MARKING_STYLES)
    */
-  constructor({ roads, rail, buildings, raster, isWater, surface, bounds, deckHolds = [], cut = false, bridgeRules = false, walk = false }) {
+  constructor({ roads, rail, buildings, raster, isWater, surface, bounds, deckHolds = [], cut = false, bridgeRules = false, walk = false, signals = [], markings = 'default' }) {
+    this.signals = signals || [];   // the map's traffic signals [[x, z]] and the city's marking style (RoadMarkings.js)
+    this.markStyle = MARKING_STYLES[markings] || MARKING_STYLES.default;
+    this.markBoxes = [];            // the junctions hatched ("don't block the box"), RoadMarkings.js
     this.rules = bridgeRules || cut; // standard 2.1-2.1b decide which bridges are built (a city that opts in)
     this.cut = cut;                 // standard 2.1c: a street's bridge over a freeway stays level, the freeway is lowered (Cutting.js)
     this.cutReq = [];               // [{ w, x, z, ext }] where a street's deck crosses freeway way w (the decide probe)
@@ -531,6 +543,8 @@ export class RoadNetwork {
         if (r > 0) R.ints.push({ s: pp.s[i], r, i, w });
       });
     }
+    this.markBoxes = junctionMarks(roads, nodes, key, this.signals, this.markStyle); // what each approach paints
+    laneUse(roads, this.markStyle);
     // junctions (for the sidewalk corners): flagged nodes where at least one road got an intersection
     this.junctions = [];
     for (const e of nodes.values()) {
@@ -682,7 +696,7 @@ export class RoadNetwork {
       const pp = prep(pts), E = segEdges(R, pp);
       const t0 = this.roadBuf.idx.length / 3;
       const apron = st.base === 'service' && !R.bridge ? Math.max(0, ...R.ints.map((q) => q.w || 0)) : 0;
-      this.ribbon(pts, pp, R.bridge ? R.hs : null, st, mints, R.bridge ? R.dzone : null, R.prof ? E : null, R.whiteEdge, !R.bridge && !R.filler && st.sidewalk > 0, apron);
+      this.ribbon(pts, pp, R.bridge ? R.hs : null, st, mints, R.bridge ? R.dzone : null, R.prof ? E : null, R.whiteEdge, !R.bridge && !R.filler && st.sidewalk > 0, apron, R.use);
       this.tiers.push({ tier: st.markings ? 2 : 1, rank: (RANK[st.base] || 0) + (st.link ? -0.5 : 0), hw: st.hw, t0, t1: this.roadBuf.idx.length / 3 });
       if (R.bridge) decks.push([R, pts, pp, E]);
       else if (!R.filler) this.sidewalks(R, pts, pp);
@@ -877,7 +891,7 @@ export class RoadNetwork {
       const m = map[v], r = 6 * (v - n0), a = NV[r], b = NV[r + 1], c = NV[r + 2], w0 = NV[r + 3], w1 = NV[r + 4], w2 = NV[r + 5];
       for (let j = 0; j < d; j++) F[m * d + j] = w0 * A[a * d + j] + w1 * A[b * d + j] + w2 * A[c * d + j];
     };
-    for (let q = 0; q < 7; q++) {
+    for (let q = 0; q < ATTR_K.length; q++) {
       const A = B[ATTR_K[q]], d = ATTR_N[q], F = new Float32Array(Math.max(n0, nv) * d);
       F.set(A); // the old corners, converted natively, then moved down over the dropped ones run by run
       for (let v = 0; v < n0;) v = map[v] < 0 || map[v] === v ? v + 1 : run(F, d, v);
@@ -961,9 +975,10 @@ export class RoadNetwork {
   // ---------------------------------------------------------------- carriageway ribbon
   /**
    * E: segEdges (null: +-hw); white: [[s0, s1]] where the left edge line is white (a gore beside it); kerb: a kerbed
-   * street (its gutter pan); apron: a driveway's concrete apron this deep past each junction's edge (m, its sidewalk).
+   * street (its gutter pan); apron: a driveway's concrete apron this deep past each junction's edge (m, its sidewalk);
+   * use: the road's own marks (RoadMarkings.js laneUse).
    */
-  ribbon(pts, pp, hs, st, ints, zone = null, E = null, white = null, kerb = false, apron = 0) {
+  ribbon(pts, pp, hs, st, ints, zone = null, E = null, white = null, kerb = false, apron = 0, use = 0) {
     const B = this.roadBuf, n = pts.length;
     const lanes = st.lanes, ow = st.oneway ? 1 : 0, mode = st.markings, hw = st.hw, pw = st.parkW, sh = st.sh;
     const yBase = 0.05;
@@ -987,16 +1002,17 @@ export class RoadNetwork {
       const flags = wh + (kerb ? 2 : 0) + (hs && !(zone && (zone[i] || zone[i + 1])) ? 4 : 0) + 8 * Math.round(apron * 10);
       const fA = e ? e[2] : 0, fB = e ? e[5] : 0;
       const xA = [e ? rA - fA - hw : 0, e ? fA - lA - hw : 0, flags], xB = [e ? rB - fB - hw : 0, e ? fB - lB - hw : 0, flags];
+      const x4 = [(next && next.a) || 0, (prev && prev.b) || 0, use]; // the marks (RoadMarkings.js)
       // decks: flat cross-section at the solved deck height; ground roads: sampled from the ground
       // surface (whose road corridors are flattened to the centre-line profile) so it never pokes through;
       // a deck's ramp-foot zone (zone[k]) is ground too, ZONE_LIFT above the street it runs over
       const flat = (k) => hs && !(zone && zone[k]);
       const yv = (P, k) => (flat(k) ? hs[k] : hs ? this.top(P[0], P[1]) + ZONE_LIFT : this.gh(P[0], P[1])) + yBase;
       const nv = (P, k) => (flat(k) ? null : this.gn(P[0], P[1]));
-      const v0 = B.v(P0[0], yv(P0, i), P0[1], lA - fA, s0, hw, pw, lanes, ow, mode, sp, rp, sn, rn, nv(P0, i), xA, sh);
-      const v1 = B.v(P1[0], yv(P1, i), P1[1], rA - fA, s0, hw, pw, lanes, ow, mode, sp, rp, sn, rn, nv(P1, i), xA, sh);
-      const v2 = B.v(P2[0], yv(P2, i + 1), P2[1], lB - fB, s1, hw, pw, lanes, ow, mode, sp, rp, sn, rn, nv(P2, i + 1), xB, sh);
-      const v3 = B.v(P3[0], yv(P3, i + 1), P3[1], rB - fB, s1, hw, pw, lanes, ow, mode, sp, rp, sn, rn, nv(P3, i + 1), xB, sh);
+      const v0 = B.v(P0[0], yv(P0, i), P0[1], lA - fA, s0, hw, pw, lanes, ow, mode, sp, rp, sn, rn, nv(P0, i), xA, sh, x4);
+      const v1 = B.v(P1[0], yv(P1, i), P1[1], rA - fA, s0, hw, pw, lanes, ow, mode, sp, rp, sn, rn, nv(P1, i), xA, sh, x4);
+      const v2 = B.v(P2[0], yv(P2, i + 1), P2[1], lB - fB, s1, hw, pw, lanes, ow, mode, sp, rp, sn, rn, nv(P2, i + 1), xB, sh, x4);
+      const v3 = B.v(P3[0], yv(P3, i + 1), P3[1], rB - fB, s1, hw, pw, lanes, ow, mode, sp, rp, sn, rn, nv(P3, i + 1), xB, sh, x4);
       upTri(B, v0, v2, v1); upTri(B, v1, v2, v3);
     }
   }
@@ -2109,6 +2125,7 @@ export class RoadNetwork {
   meshes(roadMat, concreteMat, railMat, walkMat = concreteMat) {
     const out = [];
     const a = this.roadBuf.build(roadMat); if (a) { a.name = 'roads'; out.push(a); }
+    if (roadMat.userData.markBoxes) roadMat.userData.markBoxes(this.markBoxes); // the hatched boxes (RoadMarkings.js)
     const b = this.solid.build(concreteMat, { cast: true, receive: true }); if (b) { b.name = 'sidewalks+structures'; out.push(b); }
     const w = this.walk !== this.solid && this.walk.build(walkMat, { cast: true, receive: true }); if (w) { w.name = 'sidewalks'; out.push(w); }
     const c = this.railBuf.build(railMat); if (c) { c.name = 'rails'; out.push(c); }
@@ -2173,7 +2190,7 @@ function quad3(S, a, b, c, d, col) { const n = triNormal(a, b, c); S.quad(S.v(..
 function tri3(S, a, b, c, col) { const n = triNormal(a, b, c); S.tri(S.v(...a, ...n, col), S.v(...b, ...n, col), S.v(...c, ...n, col)); }
 
 /** A road buffer vertex mixed from the vertices src by weights w (every attribute is linear across a triangle). */
-const ATTR_K = ['pos', 'nor', 'uv', 'r', 'r2', 'r3', 'int'], ATTR_N = [3, 3, 2, 4, 4, 4, 4];
+const ATTR_K = ['pos', 'nor', 'uv', 'r', 'r2', 'r3', 'int', 'r4'], ATTR_N = [3, 3, 2, 4, 4, 4, 4, 3];
 const EPS_P = 1e-6; // m: two points closer than this are one, a point closer than this to an edge lies on it
 /**
  * Working memory of RoadNetwork.trimUnder, reused for every triangle (typed arrays, no garbage per cut): one triangle

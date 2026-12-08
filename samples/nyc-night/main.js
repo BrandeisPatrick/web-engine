@@ -75,6 +75,7 @@ startCity({
     pbrSize: S.nyc.pbrSize,
     verge: true, // grass or concrete beside every road, kerbed islands behind the exits' gores (WORLD_STANDARD 6)
     ground: { walk: 'nyc', lawn: true, lots: true }, // 5 ft flags, mown lawns, car parks in bays (WORLD_STANDARD 7)
+    roads: { markings: 'nyc' }, // ladder crosswalks, red bus lanes, "don't block the box" (RoadMarkings.js)
   }),
   // cabs; a walking game's fleet: kept within ~300 m of the camera (denser streets, same fleet)
   models: ({ desk }) => (desk ? NYC_FLEET.types : NYC_FLEET.cars.map((c) => c.type)), // New York's Blender cars (the saloon is the default car); phones: only the drivable ones
