@@ -9,6 +9,9 @@
 //    narrow to start), coasting: for 1.5 s, or until it passes the end of that stretch of edge, its centre stays inside
 //    the paved edge and its height on the deck's. The sample: places spread over every city's decks, and the two where
 //    a scripted drive once left a deck.
+// 3. Glances: at each place a drive at 20 m/s and 5 degrees slides along the barrier; the median keeps KEEP of its
+//    speed after 1.5 s (a slanted barrier is a staircase of axis-aligned boxes: pushed off along a box's own face, a
+//    car caught on their corners and New York's sample kept 9 %; pushed off along the wall's normal, collision.js, 92 %).
 // Run: node --import ./test/helpers/dom-shim.mjs test/deck-barriers.mjs [--city=chicago [--map=city.json]]
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
@@ -28,7 +31,7 @@ const PREP = { atlanta: prepareAtlanta };
 // beside the Randolph exit's gore (its deck now climbs past the gore's nose: the first metre of drop), the causeway
 // beside its exit ramp
 const SPOTS = { chicago: [[1143, -79]], miami: [[-570, 456.2], [-570, 457.6]] };
-const STEP = 0.5, OUT = 0.75, DROP = BRIDGE.drop, CRACK = 0.5, TOL = 0.05, SPREAD = 12, DT = 1 / 120;
+const STEP = 0.5, OUT = 0.75, DROP = BRIDGE.drop, CRACK = 0.5, TOL = 0.05, SPREAD = 12, DT = 1 / 120, KEEP = 0.75;
 const log = console.log;
 for (const k of ['info', 'log', 'warn']) console[k] = () => {};
 let failures = 0;
@@ -112,7 +115,8 @@ const SPEC = carSpec(FLEET_CARS.find((c) => c.id === 'saloon'));
 
 /**
  * One drive into the barrier at edge sample E (its stretch of barrier [s0, s1] along the road) at v m/s, deg degrees
- * to the edge. -> { past (m the centre went past the paved edge), sank (m under the deck), hit (largest impact), ran } or null (no room to start).
+ * to the edge. -> { past (m the centre went past the paved edge), sank (m under the deck), hit (largest impact), ran,
+ * kept (the share of its speed it has at the end) } or null (no room to start).
  */
 function drive(phys, E, s0, s1, v, deg) {
   const th = (deg * Math.PI) / 180, up = onRoad(E.R, E.x + E.nz, E.z - E.nx).s > E.s ? 1 : -1; // (nz, -nx): along the edge, toward s up
@@ -143,7 +147,7 @@ function drive(phys, E, s0, s1, v, deg) {
     sank = Math.max(sank, q.y - p.y);
     if (!Number.isFinite(p.x + p.y + p.z)) { past = Infinity; break; }
   }
-  return { past, sank, hit, ran: t };
+  return { past, sank, hit, ran: t, kept: Math.hypot(car.velocity.x, car.velocity.z) / v };
 }
 
 for (let { city, map } of mapCities(Object.keys(ROADS))) {
@@ -173,9 +177,11 @@ for (let { city, map } of mapCities(Object.keys(ROADS))) {
     for (const r of runs) for (const e of r.list) { const d = Math.hypot(e.x + o.x - px, e.z + o.z - pz); if (!best || d < best[2]) best = [r, e, d]; }
     if (best && best[2] < 3) pick.push(best.slice(0, 2)); else line(false, `${city}: no deck edge with a drop beside it at ${px},${pz} (where a drive left a deck)`);
   }
-  const phys = world.createPhysics(), bad = [];
+  const phys = world.createPhysics(), bad = [], kept = [];
   let n = 0, skipped = 0, hits = 0;
   pick.forEach(([r, e], i) => {
+    const g = drive(phys, e, r.s0, r.s1, 20, 5); // a glance: it slides along the barrier
+    if (g && g.hit) kept.push(g.kept);
     for (const v of [20, 40]) {
       let deg = [10, 25, 45][(i + v / 20) % 3], d = drive(phys, e, r.s0, r.s1, v, deg);
       while (!d && deg > 10) d = drive(phys, e, r.s0, r.s1, v, (deg = deg === 45 ? 25 : 10)); // a narrow deck: a flatter angle
@@ -186,5 +192,7 @@ for (let { city, map } of mapCities(Object.keys(ROADS))) {
   });
   line(!bad.length && n >= pick.length, `${city}: ${n} drives into deck barriers (20 and 40 m/s, 10 to 45 deg) stay on the deck: ${n - bad.length} of ${n}, ${hits} hit the barrier, ${skipped} with no room to start  (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
   for (const b of bad) log(`        ${b}`);
+  const k = kept.sort((a, b) => a - b)[kept.length >> 1];
+  line(kept.length >= pick.length / 2 && k >= KEEP, `${city}: ${kept.length} glances off deck barriers (20 m/s, 5 deg) keep ${Math.round(k * 100)} % of their speed (median; at least ${KEEP * 100} %)`);
 }
 process.exit(failures ? 1 : 0);

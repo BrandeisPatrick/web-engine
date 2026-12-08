@@ -336,7 +336,7 @@ export class RoadNetwork {
     this.rules = bridgeRules || cut; // standard 2.1-2.1b decide which bridges are built (a city that opts in)
     this.cut = cut;                 // standard 2.1c: a street's bridge over a freeway stays level, the freeway is lowered (Cutting.js)
     this.cutReq = [];               // [{ w, x, z, ext }] where a street's deck crosses freeway way w (the decide probe)
-    this.walls = [];                // a cutting's wall colliders [minX, minY, maxX, maxY, minZ, maxZ]
+    this.walls = [];                // a cutting's wall colliders [minX, minY, maxX, maxY, minZ, maxZ, nx, nz] (Cutting.lineBoxes)
     this.deckHolds = (deckHolds || []).filter((h) => h && h.name).map((h) => ({ ...DEFAULT_DECK_HOLD, ...h }));
     this.heldDecks = [];
     this.input = roads || [];

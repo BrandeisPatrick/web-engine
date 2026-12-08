@@ -246,7 +246,7 @@ A bridge is a road that passes over something. That is the whole definition, and
    - Every edge of a deck with a drop of more than 0.5 m beside it (ground, water, a cutting, a lower road or deck)
      carries a barrier, drawn and with its collider. The collider stands 1.1 m over the deck's surface (above the
      drawn barrier, so a car pressed against it is never lifted over), 0.4 m deep, from under the deck; a car at
-     40 m/s does not pass it.
+     40 m/s does not pass it, and a car glancing off it slides along it (on a slant as straight).
    - An opening only where another road goes on at the deck's height (a junction, a fork, a ramp's mouth), cut to
      that road's paved width; beside a gore only where the ramp across it is at the deck's height. A road's paving
      ends at its last point: the round end a map index gives a road past it is no opening.

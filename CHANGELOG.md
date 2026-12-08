@@ -13,6 +13,11 @@
   `test/deck-barriers.mjs` (in `npm test` and `npm run map:check`) counts them and drives the saloon into a sample
   at 20 and 40 m/s; `test/world-bridges.mjs` now also fails on a deck barrier's collider across a driving line and
   drops its Atlanta-only opening count, which the new suite covers in every city.
+- A car glancing off a slanted barrier or wall slides along it instead of stopping dead. Such a wall is a staircase
+  of axis-aligned collider boxes, and the car was pushed off along a box's own face, so it caught on their corners
+  (New York's deck barriers at 20 m/s and 5 degrees: 9 % of its speed kept after 1.5 s). Each piece now carries the
+  wall's normal (`Cutting.lineBoxes`, `ColliderGrid.add`) and `obbVsAabb` pushes along it, except on a hit on the
+  wall's end: 92 % kept; `test/deck-barriers.mjs` checks the median glance in each city keeps 75 %.
 - Where the bridge rules meet the exits: a main road's deck whose foot is the node a ground ramp leaves (or joins)
   stays on the ground to the ramp's gore nose before it climbs (standard 2.4, `RoadNetwork.footZone`), and a gore on
   a deck's ground part is a ground gore (in the ground hash, no deck underside, no barrier across its end). Chicago's

@@ -492,7 +492,7 @@ export function deckAt(net, top, x, z) {
 }
 
 /**
- * Floor, walls and parapets into net.solid; wall colliders [minX, minY, maxX, maxY, minZ, maxZ] -> returned.
+ * Floor, walls and parapets into net.solid; wall colliders [minX, minY, maxX, maxY, minZ, maxZ, nx, nz] (lineBoxes) -> returned.
  * cut: the CutSurface; top(x, z): the ground's height outside it.
  */
 export function cutMeshes(net, cut, top) {
@@ -614,9 +614,11 @@ export function cutMeshes(net, cut, top) {
 }
 
 /**
- * Collider boxes (axis-aligned, [minX, minY, maxX, maxY, minZ, maxZ]) behind a wall's face a -> b, n its unit normal
- * toward the road: short enough on a slant that none stands more than 0.15 m in front of the face, 0.4 m deep or more.
- * y(x, z, t) -> [y0, y1] at a point of the face (t along it), or null for none there.
+ * Collider boxes (axis-aligned, [minX, minY, maxX, maxY, minZ, maxZ, nx, nz]) behind a wall's face a -> b, n its unit
+ * normal toward the road: short enough on a slant that none stands more than 0.15 m in front of the face, 0.4 m deep or
+ * more. Each carries the face's normal, so a car is pushed off along it (collision.js obbVsAabb) and slides along a
+ * slanted wall instead of catching on its boxes' corners. y(x, z, t) -> [y0, y1] at a point of the face (t along it),
+ * or null for none there.
  */
 export function lineBoxes(a, b, [nx, nz], y, out) {
   const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -625,7 +627,7 @@ export function lineBoxes(a, b, [nx, nz], y, out) {
   const m = Math.ceil(L / Math.min(2, q > 1e-3 ? (C + 0.15 - P * (dx + dz)) / q : 2)), e = L / m / 2;
   for (let k = 0; k < m; k++) {
     const t = (k + 0.5) / m, x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t, h = y(x, z, t);
-    if (h) out.push([x - nx * C - dx * e - P, h[0], x - nx * C + dx * e + P, h[1], z - nz * C - dz * e - P, z - nz * C + dz * e + P]);
+    if (h) out.push([x - nx * C - dx * e - P, h[0], x - nx * C + dx * e + P, h[1], z - nz * C - dz * e - P, z - nz * C + dz * e + P, nx, nz]);
   }
 }
 

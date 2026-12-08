@@ -442,7 +442,11 @@ The suspension and contact model:
   wheel-level step reference: a surface more than `stepHeight` above the wheels is an obstacle, never a floor.
 - Boxes low enough to be driven onto (top within `stepHeight` of the reference) are supports, not walls, for the body
   OBB. Traffic boxes carry `vx / vz`; the contact response runs in the box's frame so a moving car shoves with its
-  momentum.
+  momentum. A piece of a straight wall (`Cutting.lineBoxes`: deck barriers, a cutting's walls, the wall kit's foot
+  barrier) carries the wall's face normal `nx / nz` (`ColliderGrid.add(..., kind, nx, nz)`), and `obbVsAabb` pushes
+  the body off along it unless that is more than 0.3 m longer than the shortest push (a hit on the wall's end): a
+  slanted wall is a staircase of axis-aligned boxes, and pushed off along their own faces a car glancing at 5 degrees
+  caught on their corners and stopped (New York's deck barriers: 9 % of its speed kept; now 92 %).
 - Flight is armed by a lift input (`flightArmThrust`) and disarmed by touchdown: airborne without it is ballistic
   with auto-level only (`mode` stays `'ground'`, no hover assist); a lift tap in the air arms at once.
 - `reset()` and `hold` fit the body to the plane through the supports with the wheels at static compression (no
