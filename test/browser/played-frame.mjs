@@ -32,7 +32,8 @@
 // a 60 Hz screen shows. Every frame is recorded: its interval, the tick's main-thread time split by system and by
 // part (fixed steps, streaming, traffic, vegetation, culling, lights, render submit, occlusion), draw calls, heap
 // (drops over 1 MB: garbage collections) and the GPU timer where the profiler has one (on ANGLE over Metal it brackets
-// submission, not GPU work: approximate). Per page: median, p95, p99, longest, frames over 25 and 33 ms (per minute),
+// submission, not GPU work: approximate). Per page: median, p95, p99, longest, frames over 25, 33 and 50 ms (over25PerMin;
+// over50: the hitches of the 30 standard), missed30Pct (intervals over 41.7 ms, 1.25 x 33.3: a tick of the 30 cap missed),
 // the mean split, the split of the worst 1 %, and the ten worst frames with what ran in them. --trace adds a Chrome
 // trace of the drive (V8's CPU samples, GC, long tasks) and heap allocation sampling: the functions in each worst
 // frame and what the drive allocated (tracing costs time: use its numbers for causes, not for the table).
@@ -339,6 +340,7 @@ function routeSummary(id, r) {
     tickMs: (() => { const t = col('tick').sort((a, b) => a - b); return { p50: +t[n >> 1].toFixed(2), p99: +t[Math.floor(n * 0.99)].toFixed(2), max: +t[n - 1].toFixed(1) }; })(),
     missedPct: +(100 * iv.filter((x) => x > 20.8).length / n).toFixed(1), // over 1.25 x 16.7 ms: a refresh missed (vsync on)
     over25: iv.filter((x) => x > 25).length, over33: iv.filter((x) => x > 33).length, over25PerMin: +(iv.filter((x) => x > 25).length / dur * 60).toFixed(1),
+    over50: iv.filter((x) => x > 50).length, missed30Pct: +(100 * iv.filter((x) => x > 41.7).length / n).toFixed(1), // the 30 standard: a hitch; over 1.25 x 33.3 ms, a tick missed
     meanMs: Object.fromEntries(timing.map((c) => [c, +mean(col(c)).toFixed(3)])),
     worst1pctMeanMs: Object.fromEntries([['interval', +mean(p99set.map((k) => iv[k])).toFixed(2)], ...timing.map((c) => [c, +mean(p99set.map((k) => rows[k][C[c]])).toFixed(2)])]),
     outsideMeanMs: +mean(iv.map((x, k) => x - rows[k][C.tick])).toFixed(2),
@@ -462,7 +464,7 @@ try {
       out.push(sum);
       const m = sum.meanMs;
       const F = sum.frameRate;
-      rows.push({ page: id, frames: sum.frames, fps: F.mode, 'late %': F.latePct, 'even %': F.evenPct, 'sim/s': F.simPerS, 'missed %': sum.missedPct, scale: `${sum.adaptive.start}>${sum.adaptive.end} (${sum.adaptive.steps.length})`, median: sum.medianMs, p95: sum.p95Ms, p99: sum.p99Ms, longest: sum.longestMs, '>25': sum.over25, '>33': sum.over33, '>25/min': sum.over25PerMin,
+      rows.push({ page: id, frames: sum.frames, fps: F.mode, 'late %': F.latePct, 'even %': F.evenPct, 'sim/s': F.simPerS, 'missed %': sum.missedPct, scale: `${sum.adaptive.start}>${sum.adaptive.end} (${sum.adaptive.steps.length})`, median: sum.medianMs, p95: sum.p95Ms, p99: sum.p99Ms, longest: sum.longestMs, '>25': sum.over25, '>33': sum.over33, '>50': sum.over50, '>25/min': sum.over25PerMin, 'missed30 %': sum.missed30Pct,
         tick: m.tick.toFixed(1), 'tick p99': sum.tickMs.p99, sim: m.sim.toFixed(1), render: m.render.toFixed(1), outside: sum.outsideMeanMs, gpu: sum.gpuMs ? sum.gpuMs.mean : '-', calls: sum.calls.mean,
         'heap MB': `${sum.heapMB.start.toFixed(0)}>${sum.heapMB.end.toFixed(0)}`, gc: sum.gc.count, m: sum.drivenM, turns: sum.turns, resets: sum.resets, compiles: r.late.compileShader });
       if (errors.length) problems.push(`${id}: ${errors.length} page error(s): ${errors[0]}`);

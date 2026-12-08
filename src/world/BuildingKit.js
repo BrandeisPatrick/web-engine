@@ -13,10 +13,11 @@
 // it), awning, blade sign and lamps where storefront() draws them (same spans, same colours), the cornice, string
 // courses, coping and water table along every wall whose corners turn square or run straight (kitRun, by the metre,
 // a corner piece on each square convex corner), fire escapes, balconies and bay windows.
-// BuildingKit draws the plans of the cells whose near level is shown: one InstancedMesh per piece and level (a draw call
-// each while it has a piece in range), the levels chosen every 0.25 s (or 4 m of travel) by the horizontal distance
+// BuildingKit draws the plans of the cells whose near level is shown: one InstancedMesh per piece and level (all made at
+// the start, so engine.warmUp() uploads them and links their programs; a draw call each while it has a piece in range), the levels chosen every 0.25 s (or 4 m of travel) by the horizontal distance
 // from the camera to each piece's anchor (KIT_LEVELS: the near level, then the mid level without what is thinner than
-// 1.5 px there), beyond KIT_FAR nothing. What a piece replaces stays in the engine's near level and takes over beyond
+// 1.5 px there), beyond KIT_FAR nothing. A new choice goes to the GPU over frames (KIT_UPLOAD bytes a frame) and is
+// drawn, with uKitEye, in the frame its last bytes arrive. What a piece replaces stays in the engine's near level and takes over beyond
 // KIT_FAR: the facade shaders hide it within KIT_FAR of the same camera point (uKitEye, uKitMid, createFacadeMaterials'
 // shared uniforms; 0 = no kit): a window unit's reveals, sill and lintel (its pane, the engine's glass with the room
 // behind it, stays: the kit's window glass is left out), a shop bay's whole unit, and the near level's relief vertices
@@ -46,6 +47,11 @@ import { GBUFFER_CHUNK_TAILS } from '../render/GBuffer.js';
  * distance at the bench's 60 degrees and 1473 px), nothing past the last (KIT_FAR), where the engine's own takes over.
  */
 export const KIT_LEVELS = [35, 50, 70, 100, 140, 200, 300], KIT_FAR = KIT_LEVELS[KIT_LEVELS.length - 1];
+/**
+ * Instance bytes a frame uploads (a warm frame, dt 0: all). A frame that sent a level choice's 3-7 MB at once waited on
+ * the GPU (ANGLE over Metal), 10-30 ms a buffer: nyc-night's played frame 79-108 ms.
+ */
+export const KIT_UPLOAD = 1 << 20;
 /**
  * From here (a ring's near edge) a piece draws its far level (a cornice module 6 triangles, not mid's 74), and a window
  * unit or frontage bay without one nothing: the engine's unit takes over (the facade shaders' uKitUnit). For a unit the
@@ -312,9 +318,12 @@ export class BuildingKit {
     this.kit = kit; this.U = uniforms;
     this.group = new THREE.Group(); this.group.name = 'building-kit';
     this.material = kitMaterial(kit.sheet, uniforms); this.depth = kitDepth(uniforms);
-    this.plans = new Map(); this.meshes = new Map(); // a level's geometry -> its InstancedMesh
+    this.plans = new Map(); this.meshes = new Map(); // a level's geometry -> its InstancedMesh, hidden while it has none
+    // every mesh made now, so the warm-up uploads its geometry and links its programs (a caster's shadow program too:
+    // Atlanta at 3440x1440 linked it in play at the first caster, 67 ms)
+    for (const [name, P] of Object.entries(kit.pieces)) P.levels.forEach((g, l) => { if (g && !this.meshes.has(g)) this._mesh(name, l); });
     this.counts = { plans: 0, placements: 0, instances: 0, meshes: 0, triangles: 0 };
-    this._cam = new THREE.Vector3(1e9, 0, 0); this._t = 0; this._dirty = true;
+    this._cam = new THREE.Vector3(1e9, 0, 0); this._t = 0; this._dirty = true; this._frame = 0; this._shown = -3; this._sending = false;
     uniforms.uKitMid.value = KIT_FAR; uniforms.uKitUnit.value = KIT_FAR_FROM;
   }
 
@@ -326,40 +335,34 @@ export class BuildingKit {
   remove(key) { if (this.plans.delete(key)) this._dirty = true; }
 
   _mesh(name, l) {
-    const P = this.kit.pieces[name], g = P.levels[l];
-    let m = this.meshes.get(g);
-    if (m) return m;
-    m = new THREE.InstancedMesh(g, this.material, 32);
+    const P = this.kit.pieces[name], g = P.levels[l], m = new THREE.InstancedMesh(g, this.material, 0);
     m.customDepthMaterial = this.depth;
     m.castShadow = Math.max(P.meta.out || 0, P.meta.P || 0) >= 0.3 && g === P.levels[0]; // what stands out from the wall, at its nearest level
-    m.receiveShadow = true; m.frustumCulled = false; m.matrixAutoUpdate = false; m.count = 0;
+    m.receiveShadow = true; m.frustumCulled = false; m.matrixAutoUpdate = false; m.visible = false;
     m.name = `building-kit:${name}.${l}`;
-    this._attrs(m, 32);
+    m.sets = [instanceSet(32), instanceSet(32)]; m.front = 0; m.n = 0; m.diff = false;
+    attach(m);
     this.group.add(m);
     this.meshes.set(g, m);
-    return m;
-  }
-  _attrs(m, cap) {
-    const g = m.geometry;
-    if (cap > m.instanceMatrix.count) { const a = new Float32Array(cap * 16); a.set(m.instanceMatrix.array); m.instanceMatrix = new THREE.InstancedBufferAttribute(a, 16); }
-    for (const [k, s] of [['iS', 4], ['iA', 3], ['iB', 3], ['iC', 3]]) {
-      const a = g.getAttribute(k), b = new THREE.InstancedBufferAttribute(new Float32Array(cap * s), s);
-      if (a) b.array.set(a.array.subarray(0, Math.min(a.array.length, b.array.length)));
-      g.setAttribute(k, b);
-    }
-    m.cap = cap;
   }
 
-  /** Per frame: the pieces in range and their levels (every 0.25 s, 4 m of camera travel or a plan coming or going), the lamps' glow. */
+  /**
+   * Per frame: the pieces in range and their levels (every 0.25 s, 4 m of camera travel or a plan coming or going, three
+   * frames or more after the last was drawn), the lamps' glow. Each mesh draws one of two sets of instance buffers; a new
+   * choice is written into the other (last drawn a choice ago: a write into a buffer the GPU may still read waits for it)
+   * and sent KIT_UPLOAD bytes a frame, only the instances that changed, under spare attribute names (the geometry uploads
+   * them, drawn or not); in the frame its last bytes go, every mesh that changed draws its new set (one frame: no piece
+   * shown twice or missing) and uKitEye moves to the choice's camera point.
+   */
   update(dt, cam, darkness = 0, glow = 0) {
     const u = this.material.userData.u;
     u.uLamp.value = darkness > 0.05 ? darkness * 6 : 0; u.uNight.value = glow;
     for (const e of this.plans.values()) { const lv = e.lod ? e.lod.getCurrentLevel() : 0; if (lv !== e.lv) { e.lv = lv; this._dirty = true; } }
-    this._t -= dt;
-    if (!this._dirty && this._t > 0 && this._cam.distanceToSquared(cam) < 16) return;
+    this._t -= dt; this._frame++;
+    if (this._sending) { if (this._send(dt > 0 ? KIT_UPLOAD : Infinity)) return; this._show(); }
+    if ((!this._dirty && this._t > 0 && this._cam.distanceToSquared(cam) < 16) || this._frame - this._shown < 3) return;
     this._t = 0.25; this._cam.copy(cam); this._dirty = false;
-    this.U.uKitEye.value.copy(cam);
-    for (const m of this.meshes.values()) m.count = 0;
+    for (const m of this.meshes.values()) { m.n = 0; m.diff = false; }
     const { pieces, names } = this.kit, R2 = KIT_LEVELS.map((d) => d * d), m2 = KIT_FAR * KIT_FAR, F = KIT_FAR, U2 = KIT_FAR_FROM * KIT_FAR_FROM;
     let placements = 0;
     for (const { plan, lv } of this.plans.values()) {
@@ -374,29 +377,82 @@ export class BuildingKit {
         if (P.unit && d2 * d2 >= U2 * t * t) continue; // foreshortened past KIT_FAR_FROM: the engine's unit (KIT_HIDE)
         let l = 0;
         while (d2 >= R2[l]) l++;
-        if (P.levels[l]) this._put(A, o, this._mesh(name, l));
+        if (P.levels[l]) this._put(A, o, this.meshes.get(P.levels[l]));
       }
     }
+    this.counts.plans = this.plans.size; this.counts.placements = placements;
+    this._sending = true;
+    if (!this._send(dt > 0 ? KIT_UPLOAD : Infinity)) this._show();
+  }
+
+  // up to `bytes` of the written sets' changed instances to the GPU; true while some are left
+  _send(bytes) {
+    for (const m of this.meshes.values()) {
+      const B = m.sets[m.front ^ 1];
+      if (B.lo >= B.hi) continue;
+      const k = Math.min(B.hi - B.lo, Math.floor(bytes / INSTANCE_BYTES));
+      if (k < 1) return true;
+      for (const [q] of ALL) B[q].addUpdateRange(B.lo * B[q].itemSize, k * B[q].itemSize), B[q].needsUpdate = true;
+      B.lo += k; bytes -= k * INSTANCE_BYTES; m.visible = true; // drawn (with no instances, nothing), so its geometry uploads
+      if (B.lo < B.hi) return true;
+    }
+    return false;
+  }
+
+  // the sent choice drawn: every mesh that changed shows its written set
+  _show() {
+    this._sending = false; this._shown = this._frame;
+    this.U.uKitEye.value.copy(this._cam);
     let inst = 0, meshes = 0, tris = 0;
     for (const m of this.meshes.values()) {
+      if (m.diff || m.n !== m.count) { m.front ^= 1; attach(m); m.count = m.n; }
       m.visible = m.count > 0;
       if (!m.count) continue;
       meshes++; inst += m.count; tris += m.count * m.geometry.index.count / 3;
-      for (const a of [m.instanceMatrix, ...['iS', 'iA', 'iB', 'iC'].map((k) => m.geometry.getAttribute(k))]) { a.clearUpdateRanges(); a.addUpdateRange(0, m.count * a.itemSize); a.needsUpdate = true; }
     }
-    Object.assign(this.counts, { plans: this.plans.size, placements, instances: inst, meshes, triangles: tris });
+    Object.assign(this.counts, { instances: inst, meshes, triangles: tris });
   }
 
+  // placement o of A as instance m.n of the written set, written where it differs (B.lo, B.hi: what differs from what
+  // the GPU has of it; m.diff: it differs from the drawn set)
   _put(A, o, m) {
-    const i = m.count++;
-    if (i >= m.cap) this._attrs(m, m.cap * 2);
-    const ox = A[o + 4], oz = A[o + 5], ky = A[o + 9], kx = A[o + 16], kz = A[o + 17];
-    m.instanceMatrix.array.set([oz * kx, 0, -ox * kx, 0, 0, ky, 0, 0, ox * kz, 0, oz * kz, 0, A[o + 1], A[o + 2], A[o + 3], 1], i * 16);
-    const g = m.geometry;
-    g.getAttribute('iS').array.set([A[o + 6], A[o + 7], A[o + 8] / kz, A[o + 10]], i * 4); // the z scale behind the face, net of kz
-    for (const [k, j] of [['iA', 13], ['iB', 14], ['iC', 15]]) {
-      const t = A[o + j], a = g.getAttribute(k).array;
-      a[i * 3] = Math.floor(t / 65536) / 255; a[i * 3 + 1] = (Math.floor(t / 256) % 256) / 255; a[i * 3 + 2] = (t % 256) / 255; // linear bytes (Buildings.js tintBytes)
+    const i = m.n++, back = m.front ^ 1;
+    let B = m.sets[back];
+    if (i >= B.cap) { B = m.sets[back] = instanceSet(B.cap * 2, B, i); attach(m); } // new buffers: all of it uploads
+    const ox = A[o + 4], oz = A[o + 5], ky = A[o + 9], kx = A[o + 16], kz = A[o + 17], T = ONE;
+    T[0] = oz * kx; T[1] = 0; T[2] = -ox * kx; T[3] = 0; T[4] = 0; T[5] = ky; T[6] = 0; T[7] = 0;
+    T[8] = ox * kz; T[9] = 0; T[10] = oz * kz; T[11] = 0; T[12] = A[o + 1]; T[13] = A[o + 2]; T[14] = A[o + 3]; T[15] = 1;
+    T[16] = A[o + 6]; T[17] = A[o + 7]; T[18] = A[o + 8] / kz; T[19] = A[o + 10]; // the z scale behind the face, net of kz
+    tint(T, 20, A[o + 13]); tint(T, 23, A[o + 14]); tint(T, 26, A[o + 15]);
+    if (i >= m.count) m.diff = true;
+    const F = m.diff ? null : m.sets[m.front];
+    let x = false;
+    for (let q = 0, t = 0; q < 5; q++) {
+      const w = WIDTH[q], a = B.a[q], f = F && F.a[q];
+      for (let d = i * w, e = d + w; d < e; d++, t++) { const v = T[t]; if (a[d] !== v) { a[d] = v; x = true; } if (f && f[d] !== v) m.diff = true; }
     }
+    if (x) { B.lo = Math.min(B.lo, i); B.hi = Math.max(B.hi, i + 1); }
   }
 }
+
+const SETS = [['iS', 4], ['iA', 3], ['iB', 3], ['iC', 3]], ALL = [['im', 16], ...SETS], WIDTH = ALL.map(([, w]) => w);
+const INSTANCE_BYTES = 29 * 4, ONE = new Float32Array(29); // an instance: its matrix, iS and the three tints, in ALL's order
+/**
+ * Instance buffers for cap instances: the matrix and SETS (a: their arrays in ALL's order; with `from`: its first n
+ * instances copied); lo, hi: none to send.
+ */
+function instanceSet(cap, from = null, n = 0) {
+  const s = { cap, lo: Infinity, hi: 0, a: [] };
+  for (const [k, w] of ALL) { s[k] = new THREE.InstancedBufferAttribute(new Float32Array(cap * w), w); s.a.push(s[k].array); }
+  if (from) ALL.forEach(([k, w], q) => s.a[q].set(from.a[q].subarray(0, n * w)));
+  return s;
+}
+// the drawn set under the instance attributes' names, the other under spare ones ('_im', '_iS', ...): the geometry
+// uploads both, so the other's buffers fill before it is drawn
+function attach(m) {
+  const F = m.sets[m.front], B = m.sets[m.front ^ 1], g = m.geometry;
+  m.instanceMatrix = F.im; g.setAttribute('_im', B.im);
+  for (const [k] of SETS) { g.setAttribute(k, F[k]); g.setAttribute('_' + k, B[k]); }
+}
+// a tint (Buildings.js tintBytes: r * 65536 + g * 256 + b) as linear bytes at a[i..i+2]
+function tint(a, i, t) { a[i] = Math.floor(t / 65536) / 255; a[i + 1] = (Math.floor(t / 256) % 256) / 255; a[i + 2] = (t % 256) / 255; }

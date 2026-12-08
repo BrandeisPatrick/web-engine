@@ -653,17 +653,16 @@ export class Walls {
     }
     // the two BatchedMeshes. Each section is one instance whatever its level (one draw each, in a multi-draw that ANGLE
     // on Metal issues as separate draws): within MID the face with the far levels of every piece, beyond it with the
-    // far levels drawn at every distance only, near it a slot (SLOTS reserved instances) with the face and the near level
+    // far levels drawn at every distance only; near it a slot (SLOTS pairs of meshes, hidden while free) with the face
+    // and the near level, in buffers of its own: filling a reserved range of the BatchedMesh's wrote into buffers the GPU
+    // was drawing from, the reserved size each time (Atlanta at 3440x1440: 86 ms)
     const mats = [opaqueMaterial(kit.mats), cardsMaterial(kit.mats)];
     this.material = mats[0];
-    this.slots = Array.from({ length: near ? SLOTS : 0 }, () => ({ ids: [-1, -1], geo: [-1, -1] }));
     for (const s of sections) s.base = s.bufs.map(([b]) => ({ pos: Float32Array.from(b.pos), nor: Float32Array.from(b.nor), uv: Float32Array.from(b.uv), col: Float32Array.from(b.col), kit: Float32Array.from(b.kit), idx: Uint32Array.from(b.idx) }));
     this.meshes = mats.map((mat, k) => {
       const geos = sections.map((s) => { const [b, f, m] = s.bufs[k]; return [join([b, f, m]), m.idx.length ? join([b, f]) : null]; });
-      let V = 0, I = 0, n = 0, rv = 0, ri = 0;
+      let V = 0, I = 0, n = 0;
       for (const g of geos.flat()) if (g) { V += g.attributes.position.count; I += g.index.count; n++; }
-      for (const s of sections) if (s.plan.length) { rv = Math.max(rv, s.nv[k] + s.base[k].pos.length / 3); ri = Math.max(ri, s.ni[k] + s.base[k].idx.length); }
-      if (rv) { V += rv * this.slots.length; I += ri * this.slots.length; n += this.slots.length; }
       if (!n) return null;
       const bm = new THREE.BatchedMesh(n, V, I, mat);
       bm.sortObjects = bm.perObjectFrustumCulled = bm.frustumCulled = false; // no per-pass culling: three re-uploads the draw list's texture every pass it culls in bm.castShadow = k === 0; bm.receiveShadow = true;
@@ -671,11 +670,18 @@ export class Walls {
       bm.renderOrder = k; bm.name = k ? 'wall-kit-cards' : 'wall-kit';
       if (!k) bm.customDepthMaterial = shadowMaterial();
       sections.forEach((s, i) => { s.ids = s.ids || [[], []]; s.ids[k] = geos[i].map((g) => { if (!g) return -1; const id = bm.addInstance(bm.addGeometry(g)); bm.setVisibleAt(id, false); return id; }); });
-      if (rv) for (const sl of this.slots) { sl.geo[k] = bm.addGeometry(EMPTY(), rv, ri); sl.ids[k] = bm.addInstance(sl.geo[k]); bm.setVisibleAt(sl.ids[k], false); }
       counts.triangles = (counts.triangles || 0) + I / 3;
       this.group.add(bm);
       return bm;
     });
+    const planned = near && sections.some((s) => s.plan.length);
+    this.slots = Array.from({ length: planned ? SLOTS : 0 }, () => mats.map((mat, k) => {
+      if (!this.meshes[k]) return null;
+      const m = new THREE.Mesh(EMPTY(), mat);
+      m.visible = false; m.receiveShadow = true; m.renderOrder = k; m.matrixAutoUpdate = false; m.name = k ? 'wall-kit-cards-near' : 'wall-kit-near';
+      this.group.add(m);
+      return m;
+    }));
     for (const s of sections) { s.box.expandByScalar(1); if (!s.plan.length) delete s.base; delete s.bufs; delete s.map; s.state = -1; s.slot = null; }
     counts.wallM = Math.round(counts.wallM); counts.sections = sections.length;
     this.sections = sections; this.near = near; this.counts = counts;
@@ -693,17 +699,17 @@ export class Walls {
     return false;
   }
 
-  /** A section's near level into a free slot (built from its plan), or false when none is free. */
+  /** A section's near level into a free slot, the one freed longest ago (built from its plan), or false when none is free. */
   _toSlot(s, on) {
-    const sl = on ? this.slots.pop() : s.slot;
+    const sl = on ? this.slots.shift() : s.slot;
     if (!sl) return false;
     if (on) {
       const B = [new Buf(), new Buf()], m = new THREE.Matrix4(), nm = new THREE.Matrix3();
       for (const [level, e, du, tint] of s.plan) { m.fromArray(e); nm.getNormalMatrix(m); for (const { geo, mat } of level) B[SLOT[mat][0]].geo(geo, m, nm, SLOT[mat][1], du, tint); }
-      this.meshes.forEach((bm, k) => { if (bm && sl.ids[k] >= 0) { bm.setGeometryAt(sl.geo[k], join([s.base[k], B[k]]) || EMPTY()); bm.setVisibleAt(sl.ids[k], true); } });
+      sl.forEach((x, k) => { if (x) { x.geometry.dispose(); x.geometry = join([s.base[k], B[k]]) || EMPTY(); x.visible = true; } });
       s.slot = sl;
     } else {
-      this.meshes.forEach((bm, k) => { if (bm && sl.ids[k] >= 0) bm.setVisibleAt(sl.ids[k], false); });
+      for (const x of sl) if (x) x.visible = false;
       this.slots.push(sl); s.slot = null;
     }
     return true;

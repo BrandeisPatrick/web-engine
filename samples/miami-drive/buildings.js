@@ -16,7 +16,8 @@
 // layers, interior-mapped curtain glass that reflects the sky probe, grate railings / louvres, fabric awnings), merged
 // per tile, in three additive levels: L0 (massing, glass, slabs, eyebrows, parapets, big roof structures; every tile
 // in view range), L1 (railings, columns, fins, roof plant; within ~320 m) and L2 (sills, wall air-conditioners,
-// downpipes, planters, steps; built on demand within ~110 m, freed behind). Phones: L0 + L1 only, nearer ranges.
+// downpipes, planters, steps; built on demand within ~110 m over frames, L2_MS a frame, freed behind). Phones: L0 + L1
+// only, nearer ranges.
 //   house  pitched-roof villas (Mediterranean revival): stucco, casements, a door canopy, a terracotta hip / pyramid roof
 //   raised parts on stilts and courtyard blocks are claimed too (soffit + ribbon glass; courtyard walls with windows)
 // Human scale (round 2): walls are cut round every opening and windows sit in real reveals (jambs, head soffit), typed
@@ -70,7 +71,7 @@ export function miamiBuildingsPlugin(o = {}) {
   const RANGE = { view: MOB ? 560 : 1150, near: MOB ? 150 : 185 * r, l1: MOB ? 100 : 160 * r, l2: MOB ? 0 : 70 * r, hyst: 12 };
   const T0 = 240, T1 = 120; // tile sizes: L0, L1 / L2
   const P = {
-    name: 'miamiBuildings', lite: MOB || /[?&]bldlite=1/.test((globalThis.location && globalThis.location.search) || ''), list: [], group: new THREE.Group(), stats: {}, tiles0: [], tiles1: [], frame: 0, mats: null, l2PerUpdate: 1,
+    name: 'miamiBuildings', lite: MOB || /[?&]bldlite=1/.test((globalThis.location && globalThis.location.search) || ''), list: [], group: new THREE.Group(), stats: {}, tiles0: [], tiles1: [], frame: 0, mats: null,
     beforeBuildings(ctx) {
       const { data, world } = ctx;
       const BO = world._buildingOpts();
@@ -190,9 +191,8 @@ export function miamiBuildingsPlugin(o = {}) {
         for (const T of P.tiles0) { for (const m of [T.mesh, T.far]) if (m) { P.group.add(m); m.visible = false; } for (const k in T.res.byKind) S.byKind[k] = (S.byKind[k] || 0) + T.res.byKind[k]; signs.push(...T.res.signs); }
         for (const T of P.tiles1) { if (T.mesh) { P.group.add(T.mesh); T.mesh.visible = false; } for (const k in T.res.byKind) S.byKind1[k] = (S.byKind1[k] || 0) + T.res.byKind[k]; }
         if (P.atlas && signs.length) { const sm = signMesh(signs, P.atlas); if (sm) P.group.add(sm); S.signs = signs.length; }
-        // upload every tile now (into a 1 x 1 target, nothing on screen): the GPU buffers are then made and the CPU
-        // arrays dropped (releaseStaticGeometry in finish()); a tile left unseen would keep its arrays on the heap
-        uploadAll(ctx.renderer, P.group);
+        // engine.warmUp() uploads every tile (shown or not): the GPU buffers are then made and the CPU arrays dropped
+        // (releaseStaticGeometry in finish()); a tile left unseen would keep its arrays on the heap
         S.tiles = [P.tiles0.length, P.tiles1.length];
         S.tris = { l0: sum(P.tiles0, 't0'), l1: sum(P.tiles1, 't1'), far: sum(P.tiles0, 'tf') };
         for (const T of [...P.tiles0, ...P.tiles1]) T.res = null;
@@ -226,7 +226,7 @@ export function miamiBuildingsPlugin(o = {}) {
         if (t.mesh) t.mesh.visible = nearOn || (!t.far && d < RANGE.view);
         if (t.far) t.far.visible = !nearOn && d < RANGE.view;
       }
-      let built = 0;
+      const until = dt > 0 ? performance.now() + L2_MS : Infinity; // a warm frame (dt 0) builds all in range
       for (const t of P.tiles1) {
         const d = boxDist(t.bb, x, y, z);
         if (t.mesh) {
@@ -234,13 +234,13 @@ export function miamiBuildingsPlugin(o = {}) {
           t.mesh.visible = on;
         }
         if (RANGE.l2 > 0) {
-          if (!t.near && d < RANGE.l2 && built < P.l2PerUpdate) { // one 13-20 ms build per frame (two in one frame: a hitch)
-            const b2 = new GeoBuf(4096), nul = new NullBuf();
-            for (const B of t.list) buildOne(P, B, [nul, nul, b2]);
-            t.near = finish(b2, P.mats, 'buildings-miami-l2', false);
-            if (t.near) P.group.add(t.near);
-            else t.near = EMPTY;
-            built++;
+          if (!t.near && d < RANGE.l2 && performance.now() < until) { // built over frames, L2_MS a frame (a tile at once: 13-27 ms)
+            const job = t.job || (t.job = { b2: new GeoBuf(4096), i: 0 });
+            while (job.i < t.list.length && performance.now() < until) buildOne(P, t.list[job.i++], [NUL, NUL, job.b2]);
+            if (job.i === t.list.length) {
+              t.near = finish(job.b2, P.mats, 'buildings-miami-l2', false) || EMPTY; t.job = null;
+              if (t.near !== EMPTY) P.group.add(t.near);
+            }
           } else if (t.near && d > RANGE.l2 * 1.9 + 40) {
             if (t.near !== EMPTY) { P.group.remove(t.near); t.near.geometry.dispose(); }
             t.near = null;
@@ -252,7 +252,7 @@ export function miamiBuildingsPlugin(o = {}) {
   };
   return P;
 }
-const EMPTY = { isEmpty: true };
+const EMPTY = { isEmpty: true }, NUL = new NullBuf(), L2_MS = 4; // ms of L2 building a frame
 
 /** The lettered boards (canopy fascias, roof signs) merged into one mesh on the atlas material. */
 function signMesh(list, atlas) {
@@ -272,23 +272,6 @@ function signMesh(list, atlas) {
   m.matrixAutoUpdate = false; m.updateMatrix();
   releaseStaticGeometry(m);
   return m;
-}
-
-function uploadAll(renderer, group) {
-  if (!renderer) return;
-  const rt = new THREE.WebGLRenderTarget(1, 1), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 1);
-  const prev = renderer.getRenderTarget(), auto = renderer.autoClear, shadows = renderer.shadowMap.enabled;
-  renderer.setRenderTarget(rt); renderer.shadowMap.enabled = false; renderer.autoClear = false;
-  const scene = new THREE.Scene();
-  for (const m of group.children.slice()) {
-    if (!m.isMesh) continue;
-    const parent = m.parent, vis = m.visible, fc = m.frustumCulled;
-    scene.add(m); m.visible = true; m.frustumCulled = false;
-    try { renderer.render(scene, cam); } catch (e) { console.warn('[miami] building upload failed', e); }
-    scene.remove(m); parent.add(m); m.visible = vis; m.frustumCulled = fc;
-  }
-  renderer.setRenderTarget(prev); renderer.shadowMap.enabled = shadows; renderer.autoClear = auto;
-  rt.dispose();
 }
 
 // ------------------------------------------------------------------ the tiles' geometry, in workers

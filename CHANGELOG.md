@@ -1,6 +1,32 @@
 # Changelog
 
 ## Unreleased
+- Driving no longer hitches: on the 60 s route drive no frame is over 50 ms in any of the four cities at 1920x1080 or
+  3440x1440, and no program is linked in play; `played-frame` passes in all four (longest 37, 33, 33, 28 ms for
+  New York, Miami, Chicago, Atlanta; it failed New York at 108 ms and Chicago at 73 ms). Route longest at 1080p, before
+  and after: Atlanta 36-63 to 36 ms, Chicago 37-38 to 34, New York 25-26 to 22, Miami 22-32 to 30; at 3440x1440
+  Atlanta 97-98 to 30, Chicago 78-99 to 43, Miami 41-43 to 41, New York 31 to 30. Tick p99 at 1080p 15.0 to 13.7 ms
+  in the slowest city (New York); Miami's rose from 6.2 to 7.8 (its tile builds now share frames). The causes:
+  - The building kit re-sent every instance buffer (3-7 MB) in one frame every 0.25 s or 4 m, into buffers the GPU
+    was still drawing from, each upload waiting 10-30 ms (New York: 79-108 ms frames). `BuildingKit` keeps two sets of
+    instance buffers per mesh, writes a choice into the one not drawn, sends only the instances that changed,
+    `KIT_UPLOAD` (1 MB) a frame, and switches every mesh in the frame its last bytes go; all its meshes are made with
+    the kit. What is drawn once a choice has arrived is the old kit's, instance for instance (600 choices, none differ).
+  - A mesh first seen in play (after a reset, round a corner) uploaded its buffers there on a busy GPU (Chicago's
+    rails: 99 ms at 3440x1440), and a caster first casting linked its shadow program (Atlanta's building kit: 34 ms at
+    1080p, 67 ms at 3440x1440). `engine.warmUp()` now draws every mesh, line and points object of each scene pass's
+    scene, hidden ones too, once with no instances into a 1x1 viewport of each of its targets and every shadow map
+    (ENGINE.md "Start-up"): buffers, textures, pipelines and shadow programs are made under the loading screen. Each
+    draws as a new object of its class: drawn as `Object.create(object)`, every object got a V8 map of its own and
+    three's render submission was 1.2-2 ms slower in every frame after.
+  - The wall kit filled a near section into a reserved range of its BatchedMesh's buffers, at the reserved size, while
+    the GPU drew from them (Atlanta at 3440x1440: 86 ms); each near slot is a pair of meshes with buffers of their own.
+    Pictures from the driver's seat (three in Atlanta, two in Chicago) are unchanged but for 0.008 % and 0.002 % of
+    two Atlanta freeway views: single pixels on the near wall panels' ribs, now drawn by the plain mesh program.
+  - Miami built a near (L2) building tile in one frame (13-27 ms); it builds `L2_MS` (4 ms) a frame now, and the pond
+    and bay programs of the other refraction state compile in the warm-up (the dress's `warm` state), not at the line.
+- `played-frame --route` reports `>50` (frames over 50 ms, `over50`) and `missed30 %` (intervals over 41.7 ms: a tick
+  of the 30 cap missed, `missed30Pct`); metric/metrics.json's route_hitches and route_wide_missed_pct read them.
 - The city ground is drawn again under the engine desktop tier's shadows ('pcss', three cascades). With the verge's
   three photos (freeway exits) and clustered lights its material bound 12 texture units of its own, and 'pcss' at
   three cascades binds 6 more, past the 16 a fragment shader has: the program failed to link, the ground was skipped

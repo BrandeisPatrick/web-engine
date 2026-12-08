@@ -442,8 +442,9 @@ async function boot(game, tag) {
     name: city.name, quality: game.Q, poses: Bn.poses,
     after(cam) {
       // the world past its throttles (culling, LODs, light lists) with the traffic held: its worker answers
-      // asynchronously, and an answer landing between two captures would move the cars
-      holdTraffic(() => { for (let i = 0; i < 3; i++) world.update(1, cam.position); });
+      // asynchronously, and an answer landing between two captures would move the cars; then a frame at dt 0, which
+      // sends at once what play sends over frames (the building kit's instances)
+      holdTraffic(() => { for (let i = 0; i < 3; i++) world.update(1, cam.position); world.update(0, cam.position); });
       if (world.traffic && world.traffic.refreshHD) world.traffic.refreshHD(cam.position); // the detailed-car rings round the posed camera
       if (Bn.after) Bn.after(cam);
       stillSky();
@@ -531,8 +532,8 @@ async function boot(game, tag) {
   if (D && D.memTrim) D.memTrim.sweep();
   if (bp.enabled) engine.start = () => engine;
   // warm-up states: motion blur on; the sun's lens flare on screen (its programs draw only when the sun is in view:
-  // Atlanta linked three of them 32 s into a drive)
-  const states = [];
+  // Atlanta linked three of them 32 s into a drive); the look's own (dress `warm`)
+  const states = [...((D && D.warm) || [])];
   if (blur) states.push(() => { blurOn(true); return () => blurOn(false); });
   if (atmo.flare) states.push(() => { const f = atmo.flare, p = f.position.clone(), v = f.visible; f.position.copy(camera.position).addScaledVector(camera.getWorldDirection(new Vector3()), 1000); f.visible = true; f.updateMatrixWorld(); return () => { f.position.copy(p); f.visible = v; f.updateMatrixWorld(); }; });
   await shell.ready(states.length ? { states } : undefined);
