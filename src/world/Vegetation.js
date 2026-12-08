@@ -22,15 +22,17 @@
 // coast live oak, Canary Island date palm, Monterey cypress, pine; plus park shrubs and grass tufts.
 // Autumn / flowering colour variants via a per-instance tint.
 // LOD: per-species InstancedMesh holds only trees within ~220 m of the camera (re-partitioned when the camera
-// moves > 20 m); every tree also has a baked billboard impostor (one instanced draw for all species). The two
-// cross-fade with complementary screen-space dither between 150 and 185 m, so nothing pops. Near trees cast
-// alpha-tested shadows (custom depth material with the same wind); impostors don't.
+// moves > 20 m; with the hero level 205 m, every 10 m); every tree also has a baked billboard impostor (one instanced
+// draw for all species). The two cross-fade with complementary screen-space dither between 150 and 185 m, so nothing
+// pops. Near trees cast alpha-tested shadows (custom depth material with the same wind), each shadow map only those
+// whose crown reaches its box across the sun (the near set ordered by it, shadowCount); impostors don't.
 import * as THREE from 'three';
 import { mulberry32, hashStr } from './geom.js';
 import { makeVegAtlas } from './VegTextures.js';
 import { getVegModels, SPECIES as SPECIES_DEFAULT, SPECIES_SE } from './VegModels.js';
 import { createVegMaterial, createImpostorMaterial, applyFoliageLighting } from './VegMaterials.js';
 import { bakeImpostors as bakeAtlas, impostorViews, DEFAULT_RINGS } from '../render/Impostors.js';
+import { shadowCount } from './ShadowPasses.js';
 
 // Tree impostor bake: the engine's generic baker (render/Impostors.js). Every species is rendered from 20
 // directions (8 azimuths at 10 and 45 deg elevation, 4 at 80 deg) into an albedo atlas (sRGB, AO baked, alpha)
@@ -361,6 +363,26 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
   const cnt = new Int32Array(SPECIES.length), hcnt = new Int32Array(SPECIES.length);
   const heroR2 = heroOn ? (HERO_FADE.end + HERO_MARGIN) ** 2 : -1, midMin2 = heroOn ? (HERO_FADE.start - HERO_MARGIN) ** 2 : -1;
   const repartDist = heroOn ? HERO_MARGIN : REPART_DIST;
+  // past the fade's end a tree is dithered out: the set reaches only as far as the camera can travel before the next
+  // re-partition (10 m with the hero level, at most 0.1 s later: 15 m at 50 m/s)
+  const margin = heroOn ? HERO_MARGIN + 10 : MARGIN;
+  // shadow casters first: each species' near set in the order of how close across the sun's direction (seen from above)
+  // a tree's crown comes to the camera; a shadow map draws only the prefix that can reach its box (shadowCount: the
+  // near cascade's 120 m box drew the whole 800 m disc). The light's axis is the last shadow pass's (sun); none yet, or
+  // the sun moved since: every tree casts
+  const sun = { x: 0, z: 0, seen: false }, ord = { x: 0, z: 0, cx: 0, cz: 0, on: false }, SHIFT = 2 ** Math.ceil(Math.log2(n + 1));
+  const KEY = SPECIES.map((_, i) => new Float64Array(Math.max(1, counts[i]))), LAT = SPECIES.map((_, i) => new Float32Array(Math.max(1, counts[i])));
+  const HR = SPECIES.map((s) => { const g = models[s].geo; if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox; return Math.hypot(Math.max(-b.min.x, b.max.x), Math.max(-b.min.z, b.max.z)) + 2; }); // + tilt and wind
+  near.forEach((o, si) => shadowCount(o.mesh, (cam, n) => {
+    if (!cam.isOrthographicCamera) return n;
+    const e = cam.matrixWorld.elements, l = Math.hypot(e[0], e[2]) || 1; // its right axis: across the light
+    sun.x = e[0] / l; sun.z = e[2] / l; sun.seen = true;
+    if (!ord.on || Math.abs(sun.x * ord.x + sun.z * ord.z) < 0.9998) return n; // 1 deg off: up to 9 m across at 450 m
+    const b = Math.max(cam.right, -cam.left) / cam.zoom + Math.abs((e[12] - ord.cx) * ord.x + (e[14] - ord.cz) * ord.z) + 10, L = LAT[si];
+    let lo = 0, hi = n;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (L[m] <= b) lo = m + 1; else hi = m; }
+    return lo;
+  }));
   const put = (o, k, i) => {
     const s = i * 16, t = k * 16, dst = o.mat;
     for (let j = 0; j < 16; j++) dst[t + j] = M[s + j];
@@ -375,7 +397,7 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
   };
   const partSmall = (o, d, fadeEnd, cx, cy, cz) => {
     if (!o) return;
-    const R2 = (fadeEnd + MARGIN) ** 2, P = d.P, Ms = d.M, dst = o.mat;
+    const R2 = (fadeEnd + margin) ** 2, P = d.P, Ms = d.M, dst = o.mat;
     let c = 0;
     for (let k = 0; k < d.n; k++) {
       const dx = P[k * 3] - cx, dy = P[k * 3 + 1] - cy, dz = P[k * 3 + 2] - cz;
@@ -384,19 +406,25 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
       for (let j = 0; j < 16; j++) dst[t + j] = Ms[s + j];
       c++;
     }
-    flush(o, c, cx, cy, cz, fadeEnd + MARGIN + 5);
+    flush(o, c, cx, cy, cz, fadeEnd + margin + 5);
   };
   function repartition(cx, cy, cz) {
-    const R2 = (treeFadeEnd + MARGIN) ** 2;
+    const R2 = (treeFadeEnd + margin) ** 2;
     cnt.fill(0); hcnt.fill(0);
+    Object.assign(ord, { on: sun.seen, x: sun.x, z: sun.z, cx, cz });
     for (let i = 0; i < n; i++) {
       const dx = X[i] - cx, dy = Y[i] - cy, dz = Z[i] - cz, d2 = dx * dx + dy * dy + dz * dz;
       if (d2 > R2) continue;
       const si = SP[i];
       if (d2 < heroR2) put(heroes[si], hcnt[si]++, i);
-      if (d2 >= midMin2) put(near[si], cnt[si]++, i);
+      if (d2 >= midMin2) KEY[si][cnt[si]++] = (ord.on ? Math.round(16 * Math.max(0, Math.abs(dx * ord.x + dz * ord.z) - HR[si] * IS[i * 4])) : 0) * SHIFT + i;
     }
-    for (let si = 0; si < near.length; si++) flush(near[si], cnt[si], cx, cy, cz, treeFadeEnd + MARGIN + 30);
+    for (let si = 0; si < near.length; si++) {
+      const K = KEY[si].subarray(0, cnt[si]);
+      if (ord.on) K.sort(); // by the distance across the sun (16ths of a metre), then the tree
+      for (let k = 0; k < K.length; k++) { const i = K[k] % SHIFT; put(near[si], k, i); LAT[si][k] = (K[k] - i) / SHIFT / 16; }
+      flush(near[si], cnt[si], cx, cy, cz, treeFadeEnd + margin + 30);
+    }
     for (let si = 0; si < heroes.length; si++) flush(heroes[si], hcnt[si], cx, cy, cz, HERO_FADE.end + HERO_MARGIN + 30);
     partSmall(shrubMesh, shrubData, SHRUB_FADE.end, cx, cy, cz);
     partSmall(grassMesh, grassData, GRASS_FADE.end, cx, cy, cz);
@@ -410,7 +438,8 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
     U.uViewPos.value.copy(camPos);
     sinceRepart += dt || 0;
     const d2 = last.distanceToSquared(camPos);
-    if (d2 > repartDist * repartDist && (sinceRepart > 0.1 || d2 > 60 * 60)) repartition(camPos.x, camPos.y, camPos.z);
+    const turned = sun.seen && (!ord.on || Math.abs(sun.x * ord.x + sun.z * ord.z) < 0.9998); // the casters' order is for another sun (or none)
+    if ((d2 > repartDist * repartDist || turned) && (sinceRepart > 0.1 || d2 > 60 * 60)) repartition(camPos.x, camPos.y, camPos.z);
   }
 
   stats.buildMs = Math.round(performance.now() - t0);

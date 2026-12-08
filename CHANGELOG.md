@@ -1,6 +1,12 @@
 # Changelog
 
 ## Unreleased
+- Trees cast only into the shadow maps they can reach. Each species' near set is ordered by how close across the sun
+  a crown comes to the camera, and each shadow map draws only the prefix that can reach its box (`shadowCount`): the
+  desktop's near cascade, 120 m wide, drew the trees of an 800 m disc. With the hero level (Atlanta) the near set
+  reaches 20 m past the trees' fade, not 35, as it is redone every 10 m. Atlanta's `piedmont-driver` view (the rail
+  work's picture set, at 1280x800) 3.57 to 3.12 M triangles (the desktop limit is 3.5 M), `washington-driver` 3.45 to
+  2.86 M, with the kerbs' change below; both pictures are the same to the pixel.
 - Far kerbs are no longer drawn. The sidewalks' kerb faces, arrises, back faces and corner faces and the car parks'
   wheel stops (`SolidBuf.detail`, kept as triangle class 1 of the sidewalks / structures tiles) are drawn only on the
   tiles within 160 m x MapWorld `reach` of the camera (`detailWithin` in MeshChunker.js), in the view and the shadow

@@ -1128,6 +1128,9 @@ Measurements: [design notes, "From Streaming"](docs/DESIGN-NOTES.md#from-streami
     its instances `[near-cascade casters | rest of the view | off-screen casters whose shadow can reach the view]`
     every frame and draws a different prefix in the main pass and each cascade (membership = sphere vs. that pass's
     frustum via `shadowFrustum`, which reads the light without touching its shadow camera).
+    The trees (`Vegetation.js`) order each species' near set by how close across the sun a crown comes to the camera
+    and draw in each shadow map only the prefix that can reach its box (the near cascade's 120 m box drew the whole
+    800 m disc of the desktop tier's near set); the order is redone when the sun turns more than a degree.
   - `shadowDrawRange(mesh, (shadowCamera) => indexCount)` / `skipShadowPasses(mesh, (shadowCamera) => bool)`.
   - **Layer 1 (`NEAR_SHADOW_LAYER`) = "near-shadow-only casters"**: `skipShadowPasses(mesh, isFarCascade)` tags the
     mesh with layer 1 (in addition to layer 0). A render layer that filters casters per cascade natively should skip
