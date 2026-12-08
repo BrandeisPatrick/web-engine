@@ -784,7 +784,9 @@ cost are in [the design notes](docs/DESIGN-NOTES.md#textures-pbr-sets-ktx2).
 - `ChaseRig` (`src/camera/ChaseRig.js`) follows a vehicle: `rig.setTarget(object3d, () => state)` (`CameraRig`), where
   the state getter returns what the rig reads (`velocity`, `speedKmh`, `mode`, `grounded`, ...; the list is in the
   ChaseRig source; type `ChaseTargetState`). `VehicleInput` (`src/input/VehicleInput.js`) reads keyboard, gamepad and touch into
-  `throttle`, `brake`, `steer`, `handbrake`, ... fields, the values `VehicleController.step` takes.
+  `throttle`, `brake`, `steer`, `handbrake`, ... fields, the values `VehicleController.step` takes. Its
+  `touchOptions` go to `TouchControls` as `CharacterInput`'s do (the city games pass `{ safeArea: true }`: the
+  controls clear a notched phone's sides and home indicator).
 - Steering assist (opt-in): `new VehicleInput(el, { assist: true })` and `input.update(dt, car)` with the car being
   driven: `steer` comes out of a `SteeringAssist` and `rawSteer` keeps the player's value; `input.assist.enabled`
   switches it live (a pause-menu toggle). Full input asks for the wheel angle that holds the front tyre at 0.97 x its
@@ -813,7 +815,9 @@ cost are in [the design notes](docs/DESIGN-NOTES.md#textures-pbr-sets-ktx2).
   - `VehicleInput`: W / S or ↑ / ↓ throttle / brake (brake from a standstill reverses), A / D or ← / → steer,
     X handbrake, C camera, R reset, H help, B look back; for the flying Roadster Space thrust, Shift boost, Q / E yaw,
     I / K pitch. Gamepad: RT / LT throttle / brake, left stick steer, A thrust, B boost, Y camera, X reset, right-stick
-    click handbrake, D-pad down look back. Touch: stick, GAS / BRK / LIFT / BST, CAM / RST / ?.
+    click handbrake, D-pad down look back. Touch: stick, GAS / BRK / LIFT / BST, CAM / RST / ?. The city games
+    (`DRIVE_TOUCH` in `samples/shared/city-game.js`): a floating stick, GAS / BRK / HB, and RST high on the right under
+    the pause button, clear of a thumb on GAS.
 
 ## Audio and UI
 
@@ -871,7 +875,10 @@ cost are in [the design notes](docs/DESIGN-NOTES.md#textures-pbr-sets-ktx2).
 - UI (`src/ui/`): DOM widgets on a CSS-variable theme. `new UILayer()` is the overlay, `new Panel({ parent, corner })`
   a box in a corner, `panel.add(new Readout({ label, unit }))` a value with `set()`; gauges, bars, badges, a
   minimap, a loading screen, a help overlay and `QualityMenu`. Call `setTheme()` before building widgets that bake
-  the accent colour (see the header of `src/ui/index.js`).
+  the accent colour (see the header of `src/ui/index.js`). The layer scales with the window (`autoScale`), but never
+  below `autoScale.touchMin` (0.8) on a touch-first screen: the desktop formula put a phone's HUD at 0.45, its text at
+  4 px. A corner panel sits `--ui-gutter` from the edges, or at the safe-area inset where that is larger (a notched
+  phone held sideways, on a page with `viewport-fit=cover`).
 - `Minimap` (`src/ui/Minimap.js`): a heading-up corner map. `setData(world.getMinimapData())` draws the map once
   into an offscreen canvas; per frame `map.update(dt, x, z, bearingDeg, viewM)` (bearing clockwise from north, view
   width in metres; positional, allocates nothing). Without options it is the old look (uniform road strokes over a
@@ -897,7 +904,14 @@ cost are in [the design notes](docs/DESIGN-NOTES.md#textures-pbr-sets-ktx2).
   `shell.lost` is true) and start / pause / resume do nothing; it never calls `engine.stop()`. `landscape: true`
   (the four city games): a touch screen held upright gets a "turn your phone sideways" notice over everything, play
   pauses under it and resumes by itself once the phone is turned (a game the player paused stays paused; never with
-  `?bench=1`; `test/browser/shell.mjs` part 6). The start click
+  `?bench=1`; `test/browser/shell.mjs` part 6); the start and Resume taps then also ask for fullscreen and a landscape
+  lock where the browser has both (Android Chrome; iPhone Safari has neither; feature-tested, failures ignored). On a
+  phone held sideways (landscape, at most 500 px tall) a card with an element of class `ui-shell-side` (the pause
+  card's settings; the city kit's car cards on the start card) turns into two columns, the title and its button on
+  the left, the side on the right scrolling by itself, so Play and Resume show without scrolling; the shell keeps
+  clear of the safe-area insets, and on a touch screen the pause card's rows, slider and switches are 44 px targets
+  (part 7 checks a city at four phone sizes). `soundNote: 'This game has sound'` puts that line with a speaker on the
+  loading screen and under the start button (the city games), so a player can turn the volume down first. The start click
   calls `audio.start()` (the audio gesture), clears the blur in 1 s and turns the inputs back on (`enabled`). Esc, P,
   the pad's Start or the round pause button (top right while playing, on every device; `pauseButton: 'auto'` keeps it
   to touch screens) pause: `engine.clock.pause()`, `audio.setPaused(true)` when the bus has

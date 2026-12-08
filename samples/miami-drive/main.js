@@ -14,7 +14,7 @@
 // window.__miami for the console.
 import { inputRamp } from '@vibe/engine';
 import { PAD_BUTTONS as B } from '@vibe/engine/input';
-import { startCity, DRIVE_ACTIONS, DRIVE_TOUCH } from '../shared/city-game.js';
+import { startCity, DRIVE_ACTIONS } from '../shared/city-game.js';
 import { cityFleet, drivable } from '../shared/fleet.js';
 import { miamiWorldOptions, prepareMiamiData, MIAMI_MAP_URL } from './world.js';
 import { BASE, miamiPostFX, miamiPlugins, loadMiami, miamiStart, dressMiami, createHero, miamiProps, miamiSound, duneReset, duneName } from './dress.js';
@@ -25,14 +25,14 @@ import { HUD, applyTheme } from './hud.js';
 const MIAMI_FLEET = cityFleet('miami-drive');
 const HERO = { id: 'coupe', name: 'Corsa Vela', blurb: 'The hero car. A V8 grand tourer, its own sound and lights.', create: createHero };
 
-// input: the kit's driving actions with this car's pedal and steering ramps, its own handbrake and help buttons, mute
-// and the time of day on 1-4
+// input: the kit's driving actions with this car's pedal and steering ramps, its own handbrake and help keys, mute
+// and the time of day on 1-4 (touch: the kit's controls; the help line is on the pause card)
 const PEDAL = inputRamp(0.14, 0.07), STEER = inputRamp(0.2, 0.09), A = DRIVE_ACTIONS;
 const TIME_KEYS = ['dusk', 'night', 'golden', 'noon'];
 const ACTIONS = {
   ...A, throttle: { ...A.throttle, smoothing: PEDAL }, brake: { ...A.brake, smoothing: PEDAL }, steer: { ...A.steer, smoothing: STEER },
   handbrake: { type: 'button', bindings: ['Space', { padButton: B.B }, { padButton: B.RB }, { virtual: 'hb' }] },
-  toggleHelp: { type: 'button', bindings: ['KeyH', { padButton: B.BACK }, { virtual: 'help' }] },
+  toggleHelp: { type: 'button', bindings: ['KeyH', { padButton: B.BACK }] },
   mute: { type: 'button', alwaysOn: true, bindings: ['KeyM'] },
 };
 TIME_KEYS.forEach((name, i) => { ACTIONS[`time.${name}`] = { type: 'button', alwaysOn: true, bindings: [`Digit${i + 1}`] }; });
@@ -95,7 +95,7 @@ startCity({
   dress: dressMiami,
   // ---------------------------------------------------------------- the drive
   cars: ({ desk }) => [HERO, ...(desk ? MIAMI_FLEET.cars.map(drivable) : [])],
-  input: { actions: ACTIONS, touch: [...DRIVE_TOUCH, { type: 'button', id: 'help', label: '?', side: 'left', x: 36, y: 300, size: 40, top: true }], assist: false },
+  input: { actions: ACTIONS, assist: false },
   onInput: ({ input, hud, world, sound }) => {
     const m = input.map;
     for (const k of TIME_KEYS) if (m.justPressed(`time.${k}`)) { world.atmo.setTimeOfDay(k); hud.flash.show(k); }
