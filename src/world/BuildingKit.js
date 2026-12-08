@@ -50,7 +50,7 @@ export const KIT_LEVELS = [35, 50, 70, 100, 140, 200, 300], KIT_FAR = KIT_LEVELS
  * From here (a ring's near edge) a piece draws its far level (a cornice module 6 triangles, not mid's 74), and a window
  * unit or frontage bay without one nothing: the engine's unit takes over (the facade shaders' uKitUnit).
  */
-const KIT_FAR_FROM = 100;
+const KIT_FAR_FROM = 50;
 const KIT_PX = 1.17e-3, FADE = 15;
 const MATS = ['Stone', 'BrickTrim', 'Concrete', 'PaintedMetal', 'DarkMetal', 'Aluminium', 'Timber', 'Glass', 'Canvas', 'Emissive', 'SignFace', 'Planting']; // Planting: a flower box's Canvas, untinted
 const PANE = /^(win-|atl-loft-window)/; // window units: the engine's pane stays, the kit's glass is left out

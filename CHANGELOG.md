@@ -39,8 +39,9 @@
   (Atlanta's "red stripes": the building behind seen through a grey brick front) and night New York kept the engine's
   plain cornices. Each streamed detail tile now keeps its own plan and stoop colliders. Night New York's near walls take
   the relief material, so the engine's cornices, runs and copings hide where the kit draws theirs (they were drawn
-  twice). From 100 m the kit draws a piece's far level where it has one (`KIT_FAR_FROM`: a cornice module 6
-  triangles, was mid's 74), so the extra pieces stay within 3.5 M triangles.
+  twice). From 50 m the kit draws a piece's far level where it has one (`KIT_FAR_FROM`: a cornice module 6
+  triangles, was mid's 74) and window units and shop bays give way to the engine's (they have no far level), so the
+  extra pieces stay within 3.5 M triangles with night New York's kit out to 300 m again.
 - Atlanta's wall grime is twice as strong from 30 to 75 m off, where streaks and drips are a pixel or two; up close it
   is as before. Night New York's landmark towers have an office floor of their own glass over the street fronts (was
   a blank lit panel 7 m high) and the shops at their feet are all open.
