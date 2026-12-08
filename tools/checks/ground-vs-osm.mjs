@@ -1,10 +1,10 @@
 // The ground between the roads against OpenStreetMap: what our map leaves as bare ground (no road, sidewalk, path,
 // building, park, square, car park, water or track: the engine draws it as open earth and grass), and what the real map
 // says stands there. Both maps are rasterised at 2 m over the map's box: ours as the game builds it (roads at their paved
-// width with sidewalks, roadStyle), the real one from every area that covers ground (buildings, land use, leisure,
-// parking, squares and pedestrian areas, water, railway land; Overpass through tools/bake-map.mjs, cached). Reports the
-// bare share and, for the bare ground, the real reading by kind, then the largest bare patches with what covers them in
-// the real city. With --png it draws our map with the bare ground coloured by that reading (draw-map.mjs). From the
+// width with sidewalks and their frontage to a building, roadStyle), the real one from every area that covers ground
+// above ground (buildings, land use, leisure, parking, squares and pedestrian areas, water, railway land; Overpass
+// through tools/bake-map.mjs, cached). Reports the bare share and, for the bare ground, the real reading by kind, then
+// the largest bare patches with what covers them in the real city, and the real buildings we lack. With --png it draws our map with the bare ground coloured by that reading (draw-map.mjs). From the
 // owner's "the map is not suitable for a game": downtown blocks of dry grass where the real city has car parks and plazas.
 //   node tools/checks/ground-vs-osm.mjs <city | city.json> [--png=out.png] [--box=x0,z0,x1,z1] [--px=2400] [--refresh]
 import { configure, overpass, groundJob, elementPolygons } from '../bake-map.mjs';
@@ -27,11 +27,12 @@ export const KINDS = [
   ['building', 'building', [220, 20, 40, 220]],
 ];
 const K = Object.fromEntries(KINDS.map(([k], i) => [k, i]));
-const GREEN = /^(park|garden|playground|pitch|dog_park|common|grass|recreation_ground|village_green|forest|flowerbed|meadow|cemetery|wood|scrub|grassland|golf_course|nature_reserve|allotments|orchard|plant_nursery|heath)$/;
+const GREEN = /^(park|garden|playground|pitch|dog_park|common|grass|greenery|recreation_ground|village_green|forest|flowerbed|meadow|cemetery|wood|scrub|shrubbery|grassland|golf_course|nature_reserve|allotments|orchard|plant_nursery|heath)$/;
 
-/** The real map's kind of an element's area, or null (not ground cover). */
+/** The real map's kind of an element's area, or null (not ground cover; below ground). */
 function kindOf(t) {
-  if ((t.building && t.building !== 'no' && t.location !== 'underground' && !(parseFloat(t.layer) < 0)) || t['building:part']) return 'building';
+  if (t.location === 'underground' || parseFloat(t.layer) < 0 || /^(yes|building)$/.test(t.tunnel || '')) return null;
+  if ((t.building && t.building !== 'no') || t['building:part']) return 'building';
   if (t.natural === 'water' || t.waterway === 'riverbank' || /^(reservoir|basin)$/.test(t.landuse || '') || t.leisure === 'swimming_pool' || t.amenity === 'fountain') return 'water';
   if (t.railway === 'platform' || t.public_transport === 'platform' || t.landuse === 'railway') return 'rail';
   if (t['area:highway'] || t.place === 'square' || t.leisure === 'plaza' || (t.highway === 'pedestrian' && t.area !== 'no') || (t.highway && t.area === 'yes')) return 'paved';
@@ -75,10 +76,31 @@ function raster(box, Type = Uint8Array) {
 
 /** Our map's covered ground (1) and bare ground (0) as the game builds it. */
 function ourGround(d, box) {
-  const R = raster(box);
+  const R = raster(box), Bd = raster(box);
+  for (const o of d.buildings || []) if (o.p) Bd.fill([o.p, ...(o.hl || [])], 1);
   for (const L of ['parks', 'parking', 'plazas', 'water', 'buildings']) for (const o of d[L] || []) if (o.p) R.fill([o.p, ...(o.hl || [])], 1);
   for (const r of d.rail || []) if (r.p) R.stroke(r.p, 2, 1);
   for (const r of d.roads) { if (!r.p || r.p.length < 2) continue; const st = roadStyle(r); R.stroke(r.p, st.hw + (r.b ? 0 : st.sidewalk || 0), 1); }
+  // a sidewalk's frontage (RoadNetwork.frontage): paved out to a building up to 7 m behind it, or to 0.9 m short of
+  // a road, park or water
+  const cell = (Q, x, z) => { const i = Math.floor((x - box[0]) / CELL), j = Math.floor((z - box[1]) / CELL); return i >= 0 && j >= 0 && i < Q.w && j < Q.h ? j * Q.w + i : -1; };
+  const front = [];
+  for (const r of d.roads) {
+    const st = r.p && r.p.length > 1 && !r.b ? roadStyle(r) : null;
+    if (!st || !st.sidewalk) continue;
+    const d0 = st.hw + st.sidewalk;
+    for (let k = 0; k + 1 < r.p.length; k++) {
+      const [ax, az] = r.p[k], [bx, bz] = r.p[k + 1], L = Math.hypot(bx - ax, bz - az);
+      for (let t = 0; t <= L; t += 1) for (const sd of [1, -1]) {
+        const x = ax + ((bx - ax) * t) / L, z = az + ((bz - az) * t) / L, nx = (-(bz - az) / L) * sd, nz = ((bx - ax) / L) * sd;
+        for (let e = d0 + 0.5; e <= d0 + 7.01; e += 0.5) {
+          const c = cell(R, x + nx * e, z + nz * e), end = c < 0 ? 0 : Bd.a[c] ? e : R.a[c] ? e - 0.9 : 0;
+          if (end) { if (end > d0) front.push([x, z, nx, nz, d0, end]); break; }
+        }
+      }
+    }
+  }
+  for (const [x, z, nx, nz, a, b] of front) for (let e = a; e <= b; e += 1) { const c = cell(R, x + nx * e, z + nz * e); if (c >= 0) R.a[c] = 1; }
   return R;
 }
 

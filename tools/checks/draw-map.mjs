@@ -1,10 +1,12 @@
-// Draw a baked map as the game builds its roads: north up, each road at its real paved width (roadStyle), parks,
-// water, buildings, rail, decks outlined dark, freeways orange, the main roads named, a 200 m scale. With an overlay
-// (map-vs-osm.mjs writes one) its lines and marks go on top, with a legend. For a side-by-side with the real place,
-// set the same box on an OpenStreetMap view.
+// Draw a baked map as the game builds its roads: north up, each road at its real paved width (roadStyle) over its
+// sidewalks, footpaths, parks, car parks with their aisles and rows of bays, plazas, water, buildings, rail, bike lanes
+// green, decks outlined dark, freeways orange, the main roads named, a 200 m scale. With an overlay (map-vs-osm.mjs and
+// ground-vs-osm.mjs write one) its picture, lines and marks go on top, with a legend. For a side-by-side with the real
+// place, set the same box on an OpenStreetMap view.
 //   node tools/checks/draw-map.mjs <city | city.json> <out.png | out.svg> [--box=x0,z0,x1,z1] [--px=1600]
 //        [--overlay=overlay.json] [--title="..."]
 import { roadStyle } from '../../src/world/RoadNetwork.js';
+import { BAY, BIKE } from '../../src/world/standard.js';
 import { cityMap, parseArgs, saveSvg } from './lib.mjs';
 import { isMain } from '../cli.mjs';
 import fs from 'node:fs';
@@ -15,7 +17,8 @@ const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
 /**
  * The SVG of a baked map. box: [x0, z0, x1, z1] in the bake frame (default the map's bounds); px: the picture's width.
- * overlay: { lines: [{ p, w (m), color, op }], marks: [{ at: [x, z], t }], legend: [[color, text, opacity]] }.
+ * overlay: { image: { href, box } a picture over the map's ground, lines: [{ p, w (m), color, op }], marks: [{ at: [x, z],
+ * t }], legend: [[color, text, opacity]] }.
  * @returns {{ svg: string, w: number, h: number }}
  */
 export function drawMap(d, { box, px = 1600, overlay, title } = {}) {
@@ -26,6 +29,12 @@ export function drawMap(d, { box, px = 1600, overlay, title } = {}) {
   let s = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><rect width="100%" height="100%" fill="#eeebe3"/>`;
   const area = (list, fill) => { for (const p of list || []) s += `<path d="${[p.p, ...(p.hl || [])].map((q) => `M${P(q)}Z`).join('')}" fill="${fill}" fill-rule="evenodd"/>`; };
   area(d.parks, '#cfe5c0'); area(d.parking, '#c9c6c0'); area(d.plazas, '#e6dccb'); area(d.water, '#a9cbe8');
+  (d.parking || []).forEach((l, i) => { // a car park's aisles (lot.a), each between its rows of bays, inside the lot
+    if (!l.a) return;
+    s += `<clipPath id="lot${i}"><path d="${[l.p, ...(l.hl || [])].map((q) => `M${P(q)}Z`).join('')}" clip-rule="evenodd"/></clipPath><g clip-path="url(#lot${i})">`;
+    for (const a of l.a) s += `<polyline points="${P(a)}" fill="none" stroke="#9f9b93" stroke-width="${(2 * (BAY.aisle / 2 + BAY.stall) * k).toFixed(1)}" stroke-dasharray="${(0.3 * k).toFixed(2)} ${((BAY.pitch - 0.3) * k).toFixed(2)}"/><polyline points="${P(a)}" fill="none" stroke="#dcd9d2" stroke-width="${(BAY.aisle * k).toFixed(1)}"/>`;
+    s += '</g>';
+  });
   if (overlay && overlay.image) { const [a, b, c, e] = overlay.image.box; s += `<image href="${overlay.image.href}" x="${(a - x0) * k}" y="${(b - z0) * k}" width="${(c - a) * k}" height="${(e - b) * k}" preserveAspectRatio="none" style="image-rendering:pixelated"/>`; }
   for (const b of d.buildings || []) s += `<polygon points="${P(b.p)}" fill="#d6d1c7" stroke="#bdb7aa" stroke-width="0.5"/>`;
   for (const r of d.roads) { // sidewalks under the roads, footpaths as the game draws them
@@ -41,6 +50,18 @@ export function drawMap(d, { box, px = 1600, overlay, title } = {}) {
     s += deck ? `<polyline points="${P(r.p)}" fill="none" stroke="#333" stroke-width="${(w + 2.4).toFixed(1)}" stroke-linecap="butt"/>`
       : `<polyline points="${P(r.p)}" fill="none" stroke="#9a958a" stroke-width="${(w + 1).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round"/>`;
     s += `<polyline points="${P(r.p)}" fill="none" stroke="${fw(r) ? (/_link$/.test(c) ? '#f2a65a' : '#e8743b') : '#fff'}" stroke-width="${w.toFixed(1)}" stroke-linecap="${deck ? 'butt' : 'round'}" stroke-linejoin="round"/>`;
+  }
+  for (const r of d.roads) { // bike lanes (roadStyle: a street's shoulder BIKE.min m or wider) in green
+    if (!r.bk || !r.p || r.p.length < 2) continue;
+    const st = roadStyle(r);
+    st.sh.forEach((w, side) => {
+      if (w < BIKE.min) return;
+      const o = (side ? 1 : -1) * (st.hw - st.parkW - w / 2), q = r.p.map((p, i) => {
+        const a = r.p[Math.max(0, i - 1)], b = r.p[Math.min(r.p.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+        return [p[0] - ((b[1] - a[1]) / l) * o, p[1] + ((b[0] - a[0]) / l) * o];
+      });
+      s += `<polyline points="${P(q)}" fill="none" stroke="#2f9e4f" stroke-width="${Math.max(1, w * k).toFixed(1)}" stroke-linejoin="round"/>`;
+    });
   }
   for (const r of d.rail || []) s += `<polyline points="${P(r.p)}" fill="none" stroke="#555" stroke-width="1.5" stroke-dasharray="6 4"/>`;
   const seen = new Set();

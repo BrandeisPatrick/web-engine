@@ -20,7 +20,8 @@ as before this standard; world-bridges prints what it finds there (decks up to 5
 it does not fail on them. Of section 3, rules 1
 and 5 are what the map bake does. Not built: a merge lane is as wide as its whole ramp, not one lane; a street's
 bridge has no sidewalks (rule 2.5); a wall that overlaps a road by under 1.5 m is not pulled back (rule 3.3). Section 5 is built (`src/world/Roadside.js`, checked by `test/roadside.mjs` on Atlanta,
-Chicago and Miami).
+Chicago and Miami). Rules 1.8 and 1.9 (bike lanes, car-park bays) are in the maps of Atlanta and New York (updated
+with the bake's `--update`); Chicago's and Miami's maps have neither until theirs are updated.
 
 Figures are metres. They are United States practice (AASHTO "Green Book", the Interstate standards, NACTO's
 urban street guide) rounded to a decimetre. Where the game departs from the real figure it says so.
@@ -89,7 +90,8 @@ Rules that go with the table:
    outside them.
 3. **A lane count from the map wins over the default; a width from the map wins over both** when it is at least
    2.7 m a lane and under 60 m.
-4. **Car-park lanes are not roads.** `parking_aisle` and `drive-through` ways are dropped when the map is baked.
+4. **Car-park lanes are not roads.** `parking_aisle` and `drive-through` ways are dropped from the roads when the map
+   is baked (the aisles go onto their car parks, rule 9).
    **A road under something is not built, except a short run of a through road.** The bake drops ways tagged
    `tunnel`, `covered` or below ground (layer or level under 0). A run of such ways of a through class (`UNDER_KEPT`:
    tertiary and up, their ramps, unclassified and residential) is kept as ground road (`u: 1` in the map: something
@@ -138,6 +140,22 @@ Rules that go with the table:
    Nothing is hidden with a depth offset. Where ribbons share a junction box they draw the same plain asphalt there,
    so their overlap cannot be seen. `tools/road-overlaps.mjs` finds every spot where two road
    surfaces lie on each other (any `city.json`); `test/road-overlaps.mjs` holds the cities to it.
+8. **A bike lane the map gives a street is part of its paved width** (`BIKE` in standard.js; the bake's `bk`
+   [left, right] from the map's `cycleway` tags; `roadStyle`). A painted lane is 1.8 m, a track (a lane behind a
+   hatched buffer, the map's kerb-separated lanes on Manhattan's avenues and cross streets) 3.0 m with its 0.9 m
+   buffer; each is a shoulder outside the lanes, and a parking lane lies beyond it at the kerb: lanes, bike lane,
+   parking lane, kerb. Only streets with markings get them (not decks, freeways, expressways, service roads or
+   shared streets). A bike lane is a shoulder for rule 5: where the street does not fit, it narrows before the lanes,
+   and under 1.4 m (`BIKE.min`) the street draws none. Paint: a solid line at the lanes' edge, another where a parking
+   lane lies beyond, diagonal hatching across a track's buffer, green paint (a track all along, a painted lane for
+   the last 25 m before a junction) clear of the gutter pan, a bicycle (no lettering) every 60 m; none of it in a
+   junction box.
+9. **A car park has rows of bays along its aisles.** The bake keeps a car park's mapped aisles (`parking_aisle`, which
+   rule 4 drops as roads) on the lot (`a` in the map); a lot of 250 m2 or more and at least 11 m wide with none gets
+   rows down its long side, one module apart. A module (`BAY`) is a 7.0 m aisle between two rows of stalls 5.4 m deep,
+   a stall every 2.7 m, its lines 10 cm wide from the aisle's edge to the stall's end. Each aisle's lane and its rows
+   are the lot clipped to them, drawn in the road mesh at the lot's height: by rule 7 an aisle's lane keeps the ground
+   over a neighbour's stalls and the stalls keep it over the bare lot.
 
 ## 2. Bridges
 

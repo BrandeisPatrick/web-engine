@@ -22,6 +22,7 @@ system temp folder. Coordinates are the bake frame: metres from the map's centre
 | Does our map leave out a real road, narrow it, or build one that is not there? | `node tools/checks/map-vs-osm.mjs <city> [--png=out.png]` | only what is on purpose: Atlanta 486 m cut (its covered side streets and a few ramps), Chicago 323 m, New York and Miami 0 | 30 s first, 1 s cached; no | "Look at your map. You can use Google Maps." |
 | Do two road surfaces fight over the same ground (standard 1.7)? | `node --import ./test/helpers/dom-shim.mjs tools/road-overlaps.mjs <city.json> [--prepare=module:export] [--cut]` | 0 places in every city (Atlanta, Chicago, New York, Miami); `test/road-overlaps.mjs` in `npm test` fails on any | 6 to 11 s; no | "The asset is flashing irregularly." "Is there a way to quickly diagnose where?" |
 | What does our map look like here? | `node tools/checks/draw-map.mjs <city> <out.png> [--box=x0,z0,x1,z1]` | a picture to set beside the real map | 3 s; Chrome to save a PNG (`.svg` needs none) | "Look at your map" |
+| What does our map leave as bare ground, and what does the real city have there? | `node tools/checks/ground-vs-osm.mjs <city> [--png=out.png] [--box=...]` | the bare share by real kind (Atlanta 28 %: 13.5 % nothing mapped, 11.9 % land use with no surface; New York 8.8 %), the largest bare patches, the real buildings we lack | 50 s first, 3 s cached; Chrome for the PNG | "The map is not suitable for a game" |
 | What does this place look like from here? | `node tools/checks/shots.mjs <city> tools/checks/data/<city>-shots.json <prefix>` | the pictures | about 1 min; GPU, second lane | Every before/after of the round |
 | How much did a picture change? | `node tools/checks/pictures.mjs diff a.png b.png [change.png]`, `... sheet spec.json` | `changed` near 0 % for "nothing should change" | seconds; Chrome | The test picture that differed between loads |
 | Can a car drive every ramp, bridge and main street? | `node tools/checks/drive.mjs atlanta tools/checks/data/atlanta-routes.json [--only=a,b]` | `all N route(s) clean` (no hits, no falls, every route done) | 1 min load, then about 30 s a route; GPU, second lane | The bridge work in Atlanta |
@@ -125,10 +126,22 @@ this branch's history.
 ### `tools/checks/draw-map.mjs`: our map, drawn
 
 A plain top-down drawing of a baked map as the game builds its roads: each road at its real paved width
-(`roadStyle`), decks outlined, freeways orange, main roads named, a 200 m scale; `--box` for one area, `--overlay` for
-a findings file from `map-vs-osm.mjs`. Set the same box on an OpenStreetMap view beside it; publish only our own
+(`roadStyle`) over its sidewalks, footpaths, car parks with their aisles and rows of bays, bike lanes green, decks
+outlined, freeways orange, main roads named, a 200 m scale; `--box` for one area, `--overlay` for a findings file
+from `map-vs-osm.mjs`. Set the same box on an OpenStreetMap view beside it; publish only our own
 drawings and OpenStreetMap data. Sample: `wrote .../atl-north.png (1200 x 750)` for
 `--box=-200,-1400,1400,-400 --px=1200`.
+
+### `tools/checks/ground-vs-osm.mjs`: the ground between the roads
+
+Rasterises our map at 2 m as the game builds it (roads, sidewalks and their frontage to a building, paths, buildings,
+parks, squares, car parks, water, track) and the real map's ground cover above ground (the Overpass job `groundJob()`
+in `tools/bake-map.mjs`: buildings, land use, leisure, car parks, squares and pedestrian areas, water, railway land),
+and reports our bare ground by what the real map has there, the largest bare patches, and the real buildings that
+stand on our bare ground. `--png` draws the map with the bare ground coloured by that reading. It is how the car
+parks with no markings (54 ha in Atlanta) and the dropped greenery were found; what it shows now is the ground the
+real map leaves unmapped or gives only a zone (Atlanta's dark open ground). Sample: `== atlanta: bare ground ...
+220.2 ha, 28.1 % of the box`.
 
 ## Pictures and drives
 

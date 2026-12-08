@@ -1,6 +1,21 @@
 # Changelog
 
 ## Unreleased
+- Car parks have rows of bays and streets have their bike lanes, in Atlanta and New York (standard rules 1.8 and
+  1.9). The bake keeps each car park's mapped aisles on it (`parking[].a`; a lot without any gets rows down its long
+  side) and each street's bike lanes from its `cycleway` tags (`roads[].bk`); MapWorld draws an aisle's lane and a row
+  of stalls either side of it, the lot clipped to each, and the road shader the stall lines (mode 4); `roadStyle`
+  widens a street by its bike lanes (`BIKE` in standard.js: 1.8 m painted, 3.0 m a track behind a hatched buffer,
+  parking at the kerb beyond) and the shader paints their lines, buffer hatching, green and a bicycle. Atlanta: 195
+  of its 224 car parks (54 ha that were plain asphalt) have bays, 158 along their 600 mapped aisles; 126 street pieces
+  have bike lanes, 8.0 of their 9.4 km wide enough to draw. New York: 9 car parks, 180 street pieces (15.0 km), the
+  avenues' and cross streets' protected lanes, 7th Avenue now 21.4 m paved where it was 18.4. The bake also keeps
+  greenery and shrubbery as parks (Atlanta 312 to 368 parks). `tools/bake-map.mjs --update <city.json>` re-bakes a
+  map's parks, car parks, plazas and bike lanes in place from its own centre and box (roads, buildings and edits
+  stay; the roads it widens are fitted again: 9 in Atlanta, 5 in New York); both maps were updated with it.
+  `geom.clipRing` clips a ring to a convex polygon. Road mesh: Atlanta 80.2k to 97.2k triangles, New York 70.9k to
+  71.1k; `map:check` passes for both. New check `tools/checks/ground-vs-osm.mjs` (our bare ground against what the real
+  map has there); `draw-map.mjs` draws car parks with their bays, sidewalks, footpaths and bike lanes.
 - The building facade kit is on the street walls near the car in Atlanta and Chicago (the desktop tier;
   `world/BuildingKit.js`, `loadBuildingKit`, `MapWorld({ buildings: { kit } })` with style.massing; `?nobuildingkit`
   leaves it out): a shop front, door, lobby, stoop, garage door or loading dock in each ground-floor bay by what the
