@@ -1,5 +1,6 @@
 // Vegetation materials: MeshStandardMaterial patched via onBeforeCompile.
-//  - world-space wind sway (crown-weighted via the `veg` attribute, zero on trunks) + leaf flutter
+//  - world-space wind sway (crown-weighted via the `veg` attribute, zero on trunks) + leaf flutter, its motion since the
+//    last frame (uTimePrev) in the G-buffer velocity, so TAA follows a swaying leaf
 //  - dithered distance fade (near model fades out exactly where the impostor fades in: complementary dither)
 //  - per-instance season tint (aTint.rgb, mix in aTint.a) + per-tree colour jitter from a position hash
 //  - leaf cards keep their crown normals on back faces; wrap diffuse + back-lit translucency for leaves
@@ -55,6 +56,7 @@ function patchLights(fs) {
 // ------------------------------------------------------------------ near models (InstancedMesh)
 const VEG_VERT_PARS = /* glsl */`
 uniform float uTime;
+uniform float uTimePrev; // the wind's time at the last frame drawn (G-buffer velocity)
 uniform vec3 uViewPos;
 uniform vec4 uFade; // x fade start, y fade end, z wind strength, w per-instance card drop fraction
 attribute vec4 veg;
@@ -69,12 +71,25 @@ varying float vJit;
 uniform vec2 uNearFade; // fade-in start, end (the hero level fades out over the same span)
 varying float vFadeIn;
 #endif
-vec3 vegWind;
-` + COMMON_PARS;
+vec3 vegWind, vegWindPrev;
+` + COMMON_PARS + /* glsl */`
+// sway (crown-weighted, gusts travelling across the city) + leaf flutter at time t; ph the tree's phase, w its weight
+vec3 vegWindAt( float t, vec3 iP, float ph, float w ) {
+	vec2 dirW = vec2( 0.8, 0.6 );
+	float g = 0.55 + 0.45 * sin( t * 0.33 + iP.x * 0.004 + iP.z * 0.003 );
+	float s1 = sin( t * 1.2 + ph ) * 0.6 + sin( t * 2.3 + ph * 1.7 ) * 0.25;
+	float s2 = cos( t * 1.05 + ph * 2.1 ) * 0.35;
+	vec3 o = vec3( 0.0 );
+	o.xz = ( dirW * ( 0.35 + s1 ) + vec2( - dirW.y, dirW.x ) * s2 ) * g * w;
+	o.y = - abs( s1 ) * w * g * 0.12;
+	float fl = sin( t * 6.3 + veg.z * 61.0 + ph ) * veg.w * 0.05 * ( 0.4 + g );
+	return o + vec3( 0.6, 1.0, - 0.45 ) * fl;
+}
+`;
 
 const VEG_BEGIN = /* glsl */`
 vec3 transformed = vec3( position );
-vegWind = vec3( 0.0 );
+vegWind = vec3( 0.0 ); vegWindPrev = vec3( 0.0 );
 {
 #ifdef USE_INSTANCING
 	vec3 iP = instanceMatrix[ 3 ].xyz;
@@ -99,19 +114,16 @@ vegWind = vec3( 0.0 );
 	if ( vFade <= 0.0 || ( veg.y > 0.5 && fract( veg.z * 13.17 + ih * 7.31 ) < uFade.w ) ) transformed = vec3( 0.0, -20.0, 0.0 );
 	float w = veg.x * uFade.z;
 	if ( w > 0.0 ) {
-		float t = uTime, ph = ih * 6.2831853;
-		vec2 dirW = vec2( 0.8, 0.6 );
-		float g = 0.55 + 0.45 * sin( t * 0.33 + iP.x * 0.004 + iP.z * 0.003 );
-		float s1 = sin( t * 1.2 + ph ) * 0.6 + sin( t * 2.3 + ph * 1.7 ) * 0.25;
-		float s2 = cos( t * 1.05 + ph * 2.1 ) * 0.35;
-		vegWind.xz = ( dirW * ( 0.35 + s1 ) + vec2( - dirW.y, dirW.x ) * s2 ) * g * w;
-		vegWind.y = - abs( s1 ) * w * g * 0.12;
-		float fl = sin( t * 6.3 + veg.z * 61.0 + ph ) * veg.w * 0.05 * ( 0.4 + g );
-		vegWind += vec3( 0.6, 1.0, - 0.45 ) * fl;
+		vegWind = vegWindAt( uTime, iP, ih * 6.2831853, w );
+#ifdef ENGINE_GBUFFER
+		vegWindPrev = vegWindAt( uTimePrev, iP, ih * 6.2831853, w );
+#endif
 	}
 }
 `;
 
+// the G-buffer tail sees the wind in both positions (camera-only velocity); the wind's own motion since the last frame
+// is added after it, so TAA follows a swaying leaf instead of rejecting its history every frame
 const VEG_PROJECT = /* glsl */`
 vec4 mvPosition = vec4( transformed, 1.0 );
 #ifdef USE_INSTANCING
@@ -120,7 +132,11 @@ vec4 mvPosition = vec4( transformed, 1.0 );
 mvPosition.xyz += vegWind;
 mvPosition = modelViewMatrix * mvPosition;
 gl_Position = projectionMatrix * mvPosition;
-` + GBUFFER_VERTEX_TAIL;
+` + GBUFFER_VERTEX_TAIL + /* glsl */`
+#ifdef ENGINE_GBUFFER
+	vEngineClipPrev += engineViewToPrevClip * vec4( mat3( modelViewMatrix ) * ( vegWindPrev - vegWind ), 0.0 );
+#endif
+`;
 
 const VEG_WORLDPOS = /* glsl */`
 #if defined( USE_ENVMAP ) || defined( DISTANCE ) || defined ( USE_SHADOWMAP ) || defined ( USE_TRANSMISSION ) || NUM_SPOT_LIGHT_COORDS > 0
@@ -181,7 +197,8 @@ function patchVertex(vs, withWorldPos) {
 }
 
 /**
- * Near-model material. U: shared { uTime, uViewPos } uniform objects. fade: { start, end, wind, drop, near? }:
+ * Near-model material. U: shared { uTime, uTimePrev, uViewPos } uniform objects (uTimePrev: the wind's time at the
+ * last frame drawn, for the G-buffer velocity; uTime when unknown). fade: { start, end, wind, drop, near? }:
  * `near` { start, end } also fades the model in over that span (the level after a hero level), dithered so the two
  * complement each other. Returns the material; material.userData.depth is the matching customDepthMaterial
  * (alpha-tested, same wind and fades).
@@ -196,7 +213,7 @@ export function createVegMaterial(atlas, U, fade) {
   });
   m.defines = { VEG_LIGHTING: '', VEG_TINT: '', ...nd };
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = U.uTime; sh.uniforms.uViewPos = U.uViewPos; sh.uniforms.uFade = uFade;
+    sh.uniforms.uTime = U.uTime; sh.uniforms.uTimePrev = U.uTimePrev; sh.uniforms.uViewPos = U.uViewPos; sh.uniforms.uFade = uFade;
     if (near) sh.uniforms.uNearFade = near;
     sh.vertexShader = patchVertex(sh.vertexShader, true);
     let fs = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + VEG_FRAG_PARS)

@@ -48,7 +48,10 @@ import { GBUFFER_CHUNK_TAILS } from '../render/GBuffer.js';
 export const KIT_LEVELS = [35, 50, 70, 100, 140, 200, 300], KIT_FAR = KIT_LEVELS[KIT_LEVELS.length - 1];
 /**
  * From here (a ring's near edge) a piece draws its far level (a cornice module 6 triangles, not mid's 74), and a window
- * unit or frontage bay without one nothing: the engine's unit takes over (the facade shaders' uKitUnit).
+ * unit or frontage bay without one nothing: the engine's unit takes over (the facade shaders' uKitUnit). For a unit the
+ * distance is foreshortened, d / cos(the angle between its wall's normal and the way to the camera): a wall seen
+ * nearly edge-on puts the unit's jambs and reveals under a pixel and its pane in slits that flashed under TAA's
+ * jitter, where the engine's unit draws the reveal as its share of the pixel (Buildings.js KIT_HIDE, the same rule).
  */
 const KIT_FAR_FROM = 50;
 const KIT_PX = 1.17e-3, FADE = 15;
@@ -98,7 +101,7 @@ export async function parseBuildingKit(buf) {
   for (const [name, P] of Object.entries(pieces)) if (P.meta.mirror || name === 'fe-stair') pieces[`${name}~m`] = { meta: P.meta, near: mirror(P.near, P.meta), mid: mirror(P.mid, P.meta), far: mirror(P.far, P.meta), pane: P.pane };
   for (const P of Object.values(pieces)) {
     P.levels = [P.meta.family === 'roof' ? P.mid || P.near : P.near || P.mid]; // roof plant: seen from the street below, never from within reach
-    const unit = !!(P.meta.reveal || P.meta.opening); // what the engine's window unit stands in for (flags 4, 8)
+    const unit = P.unit = !!(P.meta.reveal || P.meta.opening); // what the engine's window unit stands in for (flags 4, 8)
     for (let l = 1; l < KIT_LEVELS.length; l++) P.levels.push(KIT_LEVELS[l - 1] >= KIT_FAR_FROM && (P.far || unit) ? P.far : P.mid && withoutThin(P.mid, KIT_LEVELS[l] * KIT_PX, P.levels[l - 1]));
   }
   const names = Object.keys(pieces);
@@ -357,7 +360,7 @@ export class BuildingKit {
     this._t = 0.25; this._cam.copy(cam); this._dirty = false;
     this.U.uKitEye.value.copy(cam);
     for (const m of this.meshes.values()) m.count = 0;
-    const { pieces, names } = this.kit, R2 = KIT_LEVELS.map((d) => d * d), m2 = KIT_FAR * KIT_FAR, F = KIT_FAR;
+    const { pieces, names } = this.kit, R2 = KIT_LEVELS.map((d) => d * d), m2 = KIT_FAR * KIT_FAR, F = KIT_FAR, U2 = KIT_FAR_FROM * KIT_FAR_FROM;
     let placements = 0;
     for (const { plan, lv } of this.plans.values()) {
       if (lv) continue; // the cell shows its far shells
@@ -367,10 +370,11 @@ export class BuildingKit {
       for (let i = 0, o = 0; i < plan.n; i++, o += S) {
         const dx = A[o + 11] - cam.x, dz = A[o + 12] - cam.z, d2 = dx * dx + dz * dz;
         if (d2 >= m2) continue;
+        const name = names[A[o]], P = pieces[name], t = dx * A[o + 4] + dz * A[o + 5]; // t: the distance along the wall's normal
+        if (P.unit && d2 * d2 >= U2 * t * t) continue; // foreshortened past KIT_FAR_FROM: the engine's unit (KIT_HIDE)
         let l = 0;
         while (d2 >= R2[l]) l++;
-        const name = names[A[o]];
-        if (pieces[name].levels[l]) this._put(A, o, this._mesh(name, l));
+        if (P.levels[l]) this._put(A, o, this._mesh(name, l));
       }
     }
     let inst = 0, meshes = 0, tris = 0;

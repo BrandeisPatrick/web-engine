@@ -5,7 +5,8 @@
 // e = live - ref carries no ordinary motion (both move alike) and TAA's lag is a slowly varying error, so the second
 // difference of e and its one-frame flashes are the flashing a player sees that a well-filtered frame does not have.
 //   node test/browser/flicker-move.mjs [--page=nyc-night] [--t=noon] [--quality=desktop] [--paths=drive,turn]
-//     [--frames=48] [--k=32] [--scale=1] [--step=0.87] [--raw] [--win=0] [--holdgrade] [--set=postfx.bloom:false,...] [--out=dir]
+//     [--frames=48] [--k=32] [--scale=1] [--step=0.87] [--raw] [--win=0] [--holdgrade] [--set=postfx.bloom:false,...]
+//     [--query=nobuildingkit&...] [--out=dir]
 // --raw: no reference (mobile tier, no TAA): the second difference of the live frames themselves (motion included).
 // --step=s: renderScale steps from --scale to s halfway along the path (adaptive resolution).
 import fs from 'node:fs';
@@ -22,7 +23,7 @@ const opt = {
 };
 const out = args.out ? path.resolve(args.out) : null;
 if (out) fs.mkdirSync(out, { recursive: true });
-const q = `quality=${args.quality || 'desktop'}&bench=1&size=${SIZE.w}x${SIZE.h}${args.t ? `&t=${args.t}` : ''}`;
+const q = `quality=${args.quality || 'desktop'}&bench=1&size=${SIZE.w}x${SIZE.h}${args.t ? `&t=${args.t}` : ''}${args.query ? `&${args.query}` : ''}`;
 const vite = await startVite();
 const browser = await launchChrome();
 let failed = 0;
@@ -58,6 +59,7 @@ try {
         if (T) T.update = () => {}; if (B) B.update = () => {}; W0.streamer = null;
         W0.update(dt, cam.position);
         W0.streamer = St; if (T) T.update = tu; if (B) B.update = bu;
+        if (T && T.refreshHD) T.refreshHD(cam.position); // the detailed-car rings follow the camera as in play (else a parked car is drawn by both rings)
         if (G.facadeGrade && !o.holdGrade) G.facadeGrade.update(cam);
         if (G.air) G.air.update(cam);
       };
@@ -75,9 +77,10 @@ try {
         for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) { const s = ((H - 1 - (cy + y)) * W + cx + x) * 4, d = (y * cw + x) * 4; a[d] = buf[s]; a[d + 1] = buf[s + 1]; a[d + 2] = buf[s + 2]; a[d + 3] = 255; }
         into.push(a);
       };
-      const t0 = W0.time;
-      // live pass
+      // live pass (live.begin sets the world clock to the time the pose showed: the reference restarts from there, so
+      // both passes see the same wind and water at every frame)
       if (h.live && h.live.begin) h.live.begin(h);
+      const t0 = W0.time;
       P.autoExposure = false;
       for (let i = 0; i < N; i++) {
         if (o.step && i === N >> 1) P.set('renderScale', o.step);

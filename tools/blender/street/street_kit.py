@@ -3,14 +3,14 @@ parking and city pieces), built from code at its levels of detail. tools/blender
 
   blender -b --factory-startup -P tools/blender/street/street_kit.py -- [--out dir] [--no-render] [--only fam,fam]
 
-Rebuilds everything from nothing.
+Rebuilds everything from nothing; a broken contract rule (levels.py's among them) fails the command (exit code 1).
   samples/public/street/kit-near.glb  the 'near' level, nodes <piece> (meshopt, gltfpack)
   samples/public/street/kit.glb       'mid' and 'far' levels, nodes <piece>_mid and <piece>_far
   tools/blender/out/street/        (or --out)
     kit-near.glb, kit.glb          as Blender wrote them (what check_contract reads); contract.txt
     stats.json                     per piece: triangles, bounding box, materials per level; file sizes
     street.blend
-  pictures (--pictures dir, default the out folder): sheet_<family>.png (every piece at near and mid beside a
+  pictures (--pictures dir, default the out folder): sheet_<family>.png (every piece at near, mid and far beside a
     1.8 m figure), scene_driver.png and scene_above.png (sheets.py, the near level)
 The near and mid levels get their wear baked into the vertex colours (wear.py) and face-area weighted normals (big
 faces stay flat, the chamfers between them shade round).
@@ -30,6 +30,7 @@ import poles, furniture, service, city  # noqa: E402,F401  (registers the pieces
 import export_game  # noqa: E402
 import geo  # noqa: E402
 import wear  # noqa: E402
+import levels as matching  # noqa: E402  (levels that match)
 
 PUBLIC = os.path.join(export_game.REPO, 'samples', 'public', 'street')
 LEVELS = ('near', 'mid', 'far')
@@ -90,6 +91,7 @@ def make(spec, lod, extras=None):
     tris = sum(len(p.vertices) - 2 for p in ob.data.polygons)
     if lod == 'far':
         if tris > budget(spec, lod):              # the far level: the builder's shapes, collapsed to the budget
+            print(f'{spec["name"]}_far: {tris} triangles decimated to its budget {budget(spec, lod)}')
             m = ob.modifiers.new('far', 'DECIMATE')
             m.ratio = budget(spec, lod) / tris * 0.9
         return ob, extras
@@ -114,6 +116,8 @@ def build_all(families):
         mid, ex = make(spec, 'mid')
         near, _ = make(spec, 'near', ex)
         far, _ = make(spec, 'far', ex)
+        matching.match(near, mid)                   # each level takes the near level's mean colour per material
+        matching.match(near, far)
         out[spec['name']] = {'near': near, 'mid': mid, 'far': far, 'extras': ex}
     return out
 
@@ -150,7 +154,7 @@ def check_node(js, acc, nd, spec, lod):
     """The broken rules of one node, and its figures."""
     bad, ex = [], nd.get('extras', {})
     if not ex.get('min'):
-        return [f'no extras'], {}
+        return ['no extras'], {}, None
     if any(k in nd for k in ('translation', 'rotation', 'scale', 'matrix', 'children')):
         bad.append('node has a transform or children')
     pos, tris, mats, sign = [], 0, set(), []
@@ -197,13 +201,13 @@ def check_node(js, acc, nd, spec, lod):
             if spec['name'] in ('signPlate', 'signPlateOctagon'):
                 bad.append('SignFace front UVs do not lie in 0..1')
     return bad, dict(triangles=tris, bbox={'min': [round(v, 4) for v in lo], 'max': [round(v, 4) for v in hi]},
-                     materials=sorted(mats))
+                     materials=sorted(mats)), matching.figures(js, acc, nd)
 
 
 def check_contract(out, levels):
     """Reads every file of FILES back from `out` and checks every node; returns per piece its figures per level."""
     specs = {s['name']: s for s in kit.PIECES if s['name'] in levels}
-    errors, stats = [], {name: {} for name in specs}
+    errors, stats, figs = [], {name: {} for name in specs}, {name: {} for name in specs}
     for fname, lods in FILES.items():
         js, acc = read_glb(os.path.join(out, fname))
         nodes = {nd.get('name'): nd for nd in js['nodes']}
@@ -217,10 +221,18 @@ def check_contract(out, levels):
                     if lod != 'far' or spec['budget'][1]:
                         errors.append(f'{node_name(name, lod)}: missing')
                     continue
-                bad, fig = check_node(js, acc, nd, spec, lod)
+                bad, fig, figs[name][lod] = check_node(js, acc, nd, spec, lod)
                 stats[name][lod] = fig
                 if bad:
                     errors.append(f'{node_name(name, lod)}:\n  - ' + '\n  - '.join(bad))
+    for name, f in figs.items():                  # no piece changes colour or shape when its level switches
+        for lod in ('mid', 'far'):
+            if f.get('near') and f.get(lod):
+                axis = specs[name]['meta'].get('axis', '') if specs[name]['kind'] == 'unit' else ''
+                skip = ['left'] * ('x' in axis) + ['front'] * ('z' in axis)
+                bad, stats[name][lod]['match'] = matching.compare(f['near'], f[lod], lod, skip)
+                if bad:
+                    errors.append(f'{node_name(name, lod)} against {name}:\n  - ' + '\n  - '.join(bad))
     with open(os.path.join(out, 'contract.txt'), 'w') as f:
         f.write('\n'.join(errors) or 'ok')
         f.write('\n\n' + '\n'.join(f'{n} ' + ' '.join(f"{k}={v['triangles']}" for k, v in s.items()) for n, s in stats.items()))
@@ -382,4 +394,8 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    try:
+        main()
+    except ContractError as e:                   # Blender exits 0 on an uncaught error: fail the command
+        print(e, file=sys.stderr)
+        sys.exit(1)

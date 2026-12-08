@@ -42,6 +42,25 @@ const build = async (map, street) => { // (a fresh copy of the map each time: a 
   console.log = log;
   return w;
 };
+// a car park's hedge, wall or fence keeps out of its bays (standard 7.8): no module's footprint reaches more than 0.1 m
+// into a bay that counts (a stall's rectangle, as the lot lights' check below)
+const EDGE = ['lowWall', 'fenceChainlink', 'hedge', 'fenceIron', 'coralWall'];
+function edgeBays(city, w) {
+  const S = 2.7 / 2, D = 5.5 / 2, cells = new Map(), key = (x, z) => Math.floor(x / 8) * 100003 + Math.floor(z / 8);
+  for (const L of w.lots) for (const q of L.stalls) if (q.ok) for (let x = Math.floor((q.x - 3.1) / 8); x <= Math.floor((q.x + 3.1) / 8); x++) for (let z = Math.floor((q.z - 3.1) / 8); z <= Math.floor((q.z + 3.1) / 8); z++) {
+    const k = x * 100003 + z; let a = cells.get(k); if (!a) cells.set(k, a = []); a.push([q.x, q.z, L.u, L.v]);
+  }
+  const into = (x, z) => Math.max(0, ...(cells.get(key(x, z)) || []).map(([qx, qz, u, v]) => Math.min(S - Math.abs((x - qx) * u[0] + (z - qz) * u[1]), D - Math.abs((x - qx) * v[0] + (z - qz) * v[1]))));
+  let n = 0, over = 0, worst = 0, first = '';
+  for (const t of EDGE) for (const it of w.props.F.types.get(t) || []) {
+    const m = K[t].meta, c = Math.cos(it.yaw), s = Math.sin(it.yaw), dz = Math.min(0.1, (m.max[2] - m.min[2]) / 2);
+    let d = 0;
+    for (let lx = m.min[0]; lx <= m.max[0] + 1e-6; lx += 0.1) for (let lz = m.min[2]; lz <= m.max[2] + 1e-6; lz += dz) d = Math.max(d, into(it.x + lx * c + lz * s, it.z - lx * s + lz * c));
+    n++; worst = Math.max(worst, d);
+    if (d > 0.1) { over++; first ||= `${t} at ${it.x.toFixed(1)},${it.z.toFixed(1)} ${d.toFixed(2)} m in`; }
+  }
+  check(`${city}: no hedge, wall or fence along a car park's edge reaches more than 0.1 m into a bay`, !over, `${over} of ${n} modules, the deepest ${worst.toFixed(2)} m${first ? `; ${first}` : ''}`);
+}
 const list = (w) => [...w.props.F.types].map(([t, L]) => [t, L.map((i) => [i.x, i.y, i.z, i.yaw])]);
 const SIGNALS = new Set(['mastPole', 'mastArm', 'pedPole', 'sigHead', 'pedHead']);
 const MOUNTED = new Set(['signBracket', 'signBladeBracket', 'standpipe']);
@@ -117,6 +136,7 @@ for (const { city, map } of mapCities(['atlanta', 'nyc'])) {
     return q.ok && Math.min(S - Math.abs(dx * L.u[0] + dz * L.u[1]), D - Math.abs(dx * L.v[0] + dz * L.v[1])) > 0.05;
   })));
   check(`${city}: no lot light stands in a bay`, !inBay.length, `${inBay.length} of ${(P.F.types.get('lotLight') || []).length}`);
+  edgeBays(city, w);
   if (city !== 'atlanta') continue;
   // seeded: the same placement on a second build; the kit off: Furniture.js's pieces only, one level, no keep-out areas
   const again = await build(map, { kit, city: name });
@@ -127,8 +147,11 @@ for (const { city, map } of mapCities(['atlanta', 'nyc'])) {
   check(`${city}: with the kit off nothing is kept out and one level is drawn`, !off.props.keep && off.props.furniture.lv.every((L) => L.g[0] === L.g[1] && L.g[1] === L.g[2]) && !off.props.furniture.glass);
   offRoad(`${city} (kit off)`, off);
 }
-// Chicago and Miami: Props's own furniture (no kit), the same rule for its colliders
-for (const { city, map } of mapCities(['chicago', 'miami'])) offRoad(city, await build(map, undefined));
+// Chicago and Miami: Props's own furniture (no kit), the same rule for its colliders; with the kit, its car parks' edges
+for (const { city, map } of mapCities(['chicago', 'miami'])) {
+  offRoad(city, await build(map, undefined));
+  edgeBays(`${city} (kit on)`, await build(map, { kit, city }));
+}
 
 console.log(failures ? `\n${failures} check(s) failed` : '\nall street kit checks passed');
 process.exitCode = failures ? 1 : 0;

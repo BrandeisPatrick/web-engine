@@ -529,7 +529,9 @@ concrete sidewalks (the walk material is desktop only); lawns, plazas and car pa
    whose head is on the rows' outer edge; in a lot of 10 bays or more, one bay in 25 (at least one) is accessible: a
    blue square with a white seated figure (no lettering) and the hatched aisle in the bay beside it. A bay counts
    when it lies in the lot, clear of roads, buildings and sidewalks; `world.lots` lists every layout's frame and bays
-   (`lot`: its car park) for whatever stands in them (lamps, ticket machines). Lights and furniture are not placed here.
+   (`lot`: its car park) for whatever stands in them (lamps, ticket machines). Lights and furniture are not placed here,
+   but a hedge, wall or fence along a lot's street edge stands just outside its outline (behind the kerb where the
+   outline runs into the street, rule 1.11) and never reaches more than 0.1 m into a bay that counts (`test/street-kit.mjs`).
 9. **Flicker (rule 1.7).** Nothing new lies in one plane with another surface: the decals (accessible bays, tree
    pits) are 4 mm over what they mark with a polygon offset; the walk, the kerb and the aprons are drawn where the
    old sidewalk and ribbons were.

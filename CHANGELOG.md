@@ -1,6 +1,19 @@
 # Changelog
 
 ## Unreleased
+- A car park's hedge, low wall or fence along a street edge stands just outside the lot's outline (its lot side 0.1 m
+  out; behind the kerb where the outline runs into the street, standard 1.11) and keeps out of every bay that counts
+  (`StreetKit.js`: a module run's faces stay out of the bays, which also covers two car parks mapped over each other).
+  It stood 0.35 m inside the outline while the bays are laid out up to it: in Atlanta 74 of 1,759 edge modules reached
+  more than 0.1 m into a bay (up to 1.34 m, a low wall of one car park in the bays of the one mapped over it), in
+  Chicago with the kit on 3 of 1,118; now none (1,611 and 1,091 modules: lot entrances, crossings and furniture on the
+  sidewalk behind the outline leave more gaps). `test/street-kit.mjs` checks it in all four cities (Chicago and Miami
+  with the kit on). docs/WORLD_STANDARD.md rule 7.8.
+- The street kit's levels are drawn as built: `StreetKit.js` no longer scales a mid or far level's colours per material
+  to the near level's mean, now that the kit's build matches the levels' seen colours (`levels.py`). With the scaling
+  the mid level read 0.994 to 1.019 of the near level's brightness (a signal head and an A-frame, two each in Atlanta
+  and night New York, the same view with the level forced), without it 0.991 to 1.002; the far signal head keeps its
+  ochre backplate either way (darker and greyer with the scaling).
 - Street furniture stays off the carriageway (docs/WORLD_STANDARD.md section 1 rule 11): no collider of a pole, bin,
   shelter, hedge or wall reaches 0.2 m into a street. Placement looked at the 1 m raster at a piece's middle, so near
   a junction, a bend or a car park drawn into the street pieces stood in the lane: Atlanta had 23 boxes 0.25 m or more
@@ -16,6 +29,43 @@
   in, up to 0.27 m) stands on its own layout's head line at a bay corner instead, and one more than 0.05 m into a bay
   is never placed (it was 0.3 m); Atlanta's car parks have 381 lot lights, the ones that were left out now on the head
   line. `test/street-kit.mjs` builds its cities as the pages do (verge, car parks in bays) and checks it.
+- Night New York's bench views no longer flicker standing still past `test/browser/flicker.mjs`'s budgets (avenue
+  failed at every render scale, square at all three by 0.01 to 0.03 of mean second difference). Two causes, each
+  found by turning one thing off:
+  - Ambient occlusion was laid on the resolved frame, computed from this frame's jittered depth, so it alternated with
+    the jitter at every silhouette (leaves, kerbs, poles). PostFX's new `taa.ao` applies it inside the TAA resolve to
+    every current-frame tap, with the final pass's rules, and the final pass skips its own; the city demos' desktop
+    tier turns it on. Scale 1: avenue 0.391 / 43.2 flashes per 10 000 pixels -> 0.318 / 33.0, square 0.374 / 46.5
+    -> 0.319 / 40.9 (AO off entirely: 0.320 / 34.3, 0.315 / 40.4).
+  - The building kit's window units (and frontage bays) met the engine's at 50 m, measured flat. On a wall seen
+    nearly edge-on inside 50 m the kit's jambs and reveals cut the engine's lit pane into slits under a pixel that
+    flashed with the jitter (`?nobuildingkit`: avenue 0.251 / 24.2). Both sides now measure the distance
+    foreshortened, over the cosine between the view and the wall (`BuildingKit.update`, `Buildings.js` `KIT_HIDE`),
+    so such a wall shows the engine's band-limited unit; fewer kit instances, no new work per frame. Avenue 0.318 /
+    33.0 -> 0.253 / 24.2. Converged stills change only on walls seen edge-on: their panes read as the engine draws
+    them farther off (night New York's lit panes whole instead of in slits; Chicago's and Atlanta's lose the kit's
+    light frames and shop-bay depth there).
+  flicker.mjs, scales 1 / 0.87 / 0.75, before -> after: avenue 0.391 / 43.2, 0.397 / 46.0, 0.387 / 43.1 -> 0.253 /
+  24.2, 0.248 / 24.8, 0.230 / 25.0; square 0.374 / 46.5, 0.371 / 47.0, 0.367 / 50.2 -> 0.318 / 40.6, 0.304 / 41.3,
+  0.293 / 41.7; sidewalk 0.297 / 26.3, 0.280 / 27.3, 0.280 / 32.5 -> 0.251 / 23.7, 0.226 / 23.4, 0.216 / 27.8.
+  flicker-move (moving): Atlanta drive 0.776 / 33.7 -> 0.700 / 24.6, turn 0.622 / 24.3 -> 0.589 / 20.2; New York
+  drive 0.504 / 24.6 -> 0.459 / 20.9, turn 0.627 / 16.5 -> 0.623 / 16.1.
+- Swaying leaves no longer flicker under TAA. The trees' wind (sway and flutter) moved every leaf in the vertex shader
+  but was left out of the G-buffer velocity, so TAA looked for each leaf's history where the camera alone would have
+  put it, found other pixels there and threw the history away every frame. The wind now writes its motion since the
+  last frame drawn (`VegMaterials.js`, `uTimePrev` rolled once per G-buffer pass in `Vegetation.js`): no per-tree
+  work, no draws or triangles. `flicker-move` (fixed as below), Atlanta's downtown drive: 0.822 mean second
+  difference and 40.9 flashes per 10 000 pixels before, 0.776 / 33.7 after (the leaves with no wind at all: 0.878
+  / 35.6, the fix 0.880 / 36.1, the old code 0.926 / 43.3, measured before the ring fix: the sway no longer adds
+  flicker). Stills are unchanged (converged frames identical to the pixel).
+- `test/browser/flicker-move.mjs` measured swaying leaves as flicker: its reference pass restarted the world clock at
+  the time before `live.begin` set it to the pose's, so the two passes saw the wind 0.75 s apart. It now reads the
+  time after `live.begin`. It also re-picks the detailed-car rings round the moving camera (`Traffic.refreshHD`), as
+  play does, so a parked car is no longer drawn at two levels at once; and `--query=...` adds to the page's URL (as
+  `nobuildingkit`). With both fixes, b2bfbbc / dd52246 read: Atlanta drive 0.626 / 0.822, turn 0.604 / 0.619;
+  New York drive 0.511 / 0.509, turn 0.408 / 0.627 (the merger read 0.810 / 1.246 and 0.600 / 0.664 for the two
+  drives). New York's turn rose because its `square` pose moved to another corner (the pose search reads the
+  colliders and signs the map wave changed), not with the building kit (`?nobuildingkit` 0.630).
 - A street piece turned off the axes no longer has a collider out in the street. Its collider was one axis-aligned box
   round the turned footprint: New York's subway stair (2.3 x 5.7 m), turned 30 degrees with Manhattan's grid, got a
   4.9 x 6.1 m box whose corner stood 1.9 m into the Park Avenue Tunnel road's 4.5 m carriageway, and the
@@ -472,6 +522,27 @@
   with real UVs: awning canvas is stripe-able, coping and other trim by the metre meet without a mark at module
   joints. New pieces `single-door-canopy` and `win-industrial-door` (loft doors); a mitre rule bends corner pieces
   to any angle. The contract changes are listed in the folder's README.md.
+- The street kit's levels match: no piece changes colour or shape when the engine switches it between near, mid and far.
+  The build checks it (`tools/blender/street/levels.py`: each level drawn from five sides over the near level's box; the
+  seen colour of every material and of the whole piece, and the outline from the front and the side, against the near
+  level's) and evens out what levels cannot share (the near level's bake on many small parts, a far level with no bake)
+  by scaling each material's colours, never past a real difference. A broken contract rule now fails the build command
+  (Blender exited 0). The materials' colour factors are white (they were 0.8 grey: a plain GLTFLoader drew the kit 20 %
+  dark). Fixed in the models: the café chairs' seats and back slats are timber at every level (paint at mid); the
+  A-frame's mid level has the near level's frame round its boards (its sides were darker); the sidewalk shed's mid and
+  far decks are the near level's painted timber (they were 1.3 to 1.4 times lighter); the pedestrian head's lens is the
+  size the near level's louvres leave; the bench's far level has its cast iron ends (it was a timber block); the
+  newsstand's far level has the goods, the dim inside and the magazine ledges; the lamps' far lenses have the near
+  level's size and shape (path of gold, double globe, acorn, cobra heads, subway lamps; most were boxes); far levels
+  that were a box or two are turned and shaped like the near level (mast and pedestal poles, the signal head with its
+  backplate and lenses, the pedestrian head and push button, bus stop and loading zone poles with both sign faces, the
+  café umbrella with its chairs, railings with pickets, the median planter, palm ring, steam stack, pastel bench, brick
+  planter wall, transit shelter); the utility poles have their telecom riser and ground wire at every level, pin
+  insulators at far; the standpipe's caps keep their chains at mid. The utility pole's middle wire now meets a post
+  insulator on each face, held by a band (near and mid). Edge wear no longer pales whole faces of a plain box. Far
+  levels are larger (2,380 triangles for all 76 pieces, was 1,409); the kit's download grows from 1.17 to 1.21 MB. Not
+  done: leaf cards for the shrubs and hedge, and a stair going down in the subway entrance's well (the piece stands on y
+  = 0 and the placing code cuts the opening).
 - No two road surfaces lie on each other any more, in any of the four cities: as the roads are built, every spot
   covered by two surfaces at the same height keeps only the one that owns it and the other is cut away there
   (standard 1.7, `RoadNetwork.trimUnder`: a marked road over a gore, over an unmarked road, over a car park or a

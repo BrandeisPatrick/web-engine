@@ -265,7 +265,18 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
 
   // ---------------------------------------------------------- GPU resources
   const atlas = makeVegAtlas(seed + 3, leaves);
-  const U = { uTime: { value: 0 }, uViewPos: { value: new THREE.Vector3(0, -1e6, 0) } };
+  const U = { uTime: { value: 0 }, uTimePrev: { value: 0 }, uViewPos: { value: new THREE.Vector3(0, -1e6, 0) } };
+  // the wind's velocity (G-buffer): uTimePrev is the wind time of the last frame drawn, rolled on the first near draw of
+  // each G-buffer pass (three counts every render call), so a frame drawn again without a world step (dt 0: bench
+  // captures, converging TAA) shows the leaves still; after a gap of over 0.25 s, or a time set backwards, no motion
+  let drawnFrame = -1, drawnTime = NaN;
+  const windClock = (renderer) => {
+    const rt = renderer.getRenderTarget(), f = renderer.info.render.frame;
+    if (!rt || rt.textures.length < 2 || f === drawnFrame) return; // only the G-buffer's pass writes velocity
+    const t = U.uTime.value, d = t - drawnTime;
+    U.uTimePrev.value = d >= 0 && d < 0.25 ? drawnTime : t;
+    drawnFrame = f; drawnTime = t;
+  };
   const treeMat = createVegMaterial(atlas.texture, U, { ...TREE_FADE, wind: 1, drop: 0.1, near: heroOn ? HERO_FADE : null });
   const heroMat = heroOn ? createVegMaterial(atlas.texture, U, { ...HERO_FADE, wind: 1, drop: 0 }) : null;
   const shrubMat = createVegMaterial(atlas.texture, U, { ...SHRUB_FADE, wind: 1, drop: 0.12 });
@@ -285,6 +296,7 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
     mesh.count = 0; mesh.visible = false;
     mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1);
     mesh.castShadow = shadow; mesh.receiveShadow = true;
+    mesh.onBeforeRender = windClock;
     if (shadow) mesh.customDepthMaterial = mat.userData.depth;
     mesh.name = `veg-${name}${src === models[name].geo ? '' : '-hero'}`;
     group.add(mesh);

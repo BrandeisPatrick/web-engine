@@ -11,9 +11,8 @@
 // kit's `Street Glass` and `Street Wire`) go to a see-through geometry (rgba colour) drawn by a second, blended mesh.
 // Lenses glow at night (lamp glass brighter than screens); a signal's lenses stay dark (Props' lens discs show its
 // phase). The vertex colours carry the kit's baked wear: the trash can, news box, A-frame, café chairs and wheeled bin
-// take the instance colour on their main paint (the faces of its hue) times that wear, and a mid or far level's
-// colours are scaled per material to the near level's mean where the two levels' parts match (the coarser levels carry
-// thinner wear; a signal's back read grey at mid).
+// take the instance colour on their main paint (the faces of its hue) times that wear. The kit's levels share the near
+// level's seen colours (tools/blender/street/levels.py matches and checks them at build), so they are drawn as they are.
 //
 // dressStreets(props) (Props.build calls it with the kit on): what a real street has beyond Furniture.js's pieces, by
 // rule from the map, seeded (the same street on every load), each on a free sidewalk spot (Props.spot: off carriageways,
@@ -31,7 +30,8 @@
 //   house kerbs     a pair of wheeled bins now and then (collection day)
 //   building sites  a row of barricades along the frontage (New York: a sidewalk shed where it fits)
 //   bollards        along plaza edges that face a road
-//   fences          along the street edges of half the parking lots (lot entrances left open); lot lights in big lots
+//   fences          along the street edges of half the parking lots, just outside the outline and out of every bay
+//                   (lot entrances left open); lot lights in big lots
 //                   (in a lot laid out in bays, P.lots: on the head lines between back-to-back rows, on a bay line;
 //                   past an outer head, or on it where the next layout's bays begin); none reaching into a street
 //   dumpsters       in half the lots, against an edge that backs onto a building, a wheeled bin or two beside it
@@ -87,8 +87,7 @@ export async function parseStreetKit({ mid, near = null }) {
   if (N) for (const n of N.scene.children) { const P = pieces[n.userData.name || n.name]; if (P && coloured(n)) P.nodes[0] = n; }
   for (const [name, P] of Object.entries(pieces)) {
     if (TINT.has(name) && P.nodes[1]) P.paint = dominantPaint(P.nodes[1]);
-    const near = P.nodes[0] && tone(P.nodes[0]);
-    for (let k = 0; k < 3; k++) if (P.nodes[k]) [P.geo[k], P.clear[k]] = level(P.nodes[k], P, k && near ? gains(near, tone(P.nodes[k])) : null);
+    for (let k = 0; k < 3; k++) if (P.nodes[k]) [P.geo[k], P.clear[k]] = level(P.nodes[k], P);
     if (!P.geo[0]) { P.geo[0] = P.geo[1]; P.clear[0] = P.clear[1]; }
     delete P.nodes;
   }
@@ -133,32 +132,8 @@ function dominantPaint(node) {
   return o ? new THREE.Color(o[0] / o[3], o[1] / o[3], o[2] / o[3]) : null;
 }
 
-/** A level's area-weighted mean colour per material: Map name → [r, g, b, area]. */
-function tone(node) {
-  const out = new Map();
-  eachFace(node, (mat, r, g, b, ar) => { const o = out.get(mat) || [0, 0, 0, 0]; out.set(mat, o); o[0] += r * ar; o[1] += g * ar; o[2] += b * ar; o[3] += ar; });
-  return out;
-}
-
-const lum = (o) => (0.2126 * o[0] + 0.7152 * o[1] + 0.0722 * o[2]) / o[3];
-/**
- * Per material, the factor that brings a mid or far level's mean colour to the near level's, where the two levels' parts
- * of that material match (similar area and brightness): the models' coarser levels carry thinner wear (a signal's back
- * read grey at mid beside the near level's black).
- */
-function gains(near, lv) {
-  const out = new Map();
-  for (const [m, o] of lv) {
-    const n = near.get(m);
-    if (!n || /Lens|Glass|Wire|SignFace/.test(m)) continue;
-    const r = lum(o) / lum(n), a = o[3] / n[3];
-    if (a > 0.5 && a < 1.6 && r > 0.4 && r < 2.5) out.set(m, 1 / r);
-  }
-  return out;
-}
-
 /** One level of a piece: [opaque geometry in the furniture layout, see-through geometry (rgba)], each indexed or null. */
-function level(node, P, gain) {
+function level(node, P) {
   node.updateMatrixWorld(true);
   const solid = [], clear = [], signal = P.meta.family === 'signals', paint = P.paint;
   node.traverse((m) => {
@@ -172,15 +147,15 @@ function level(node, P, gain) {
     }
     g.setIndex(Array.from(src.index.array)); // the kit's meshes are indexed (contract)
     g.applyMatrix4(m.matrixWorld);
-    const col = src.attributes.color; // the colour is in the vertex colours (contract; the factors are Blender's default 0.8)
+    const col = src.attributes.color; // the colour is in the vertex colours (contract; the factors are white)
     const C = new Float32Array(n * (see ? 4 : 3)), S = new Float32Array(n * 4);
     // lamp glass glows brighter than a screen; a signal's lenses stay dark under Props' phase discs
     let emit = 0;
     if (lens && !signal) { const c0 = col ? col.getX(0) + col.getY(0) + col.getZ(0) : 3; emit = c0 > 2.1 ? 0.8 : 0.3; }
-    const glass = mat.name === 'Street Glass', pl = paint && paint.r + paint.g + paint.b, k = gain?.get(mat.name) ?? 1;
+    const glass = mat.name === 'Street Glass', pl = paint && paint.r + paint.g + paint.b;
     const tint = paint && /Paint|Plastic/.test(mat.name) && paint.getHSL({}, THREE.LinearSRGBColorSpace);
     for (let i = 0; i < n; i++) {
-      let r = col ? col.getX(i) * k : 1, gg = col ? col.getY(i) * k : 1, b = col ? col.getZ(i) * k : 1, w = 0;
+      let r = col ? col.getX(i) : 1, gg = col ? col.getY(i) : 1, b = col ? col.getZ(i) : 1, w = 0;
       if (lens && signal) r = gg = b = 0.03;
       // the main paint (its hue, worn lighter, darker, dirtier): grey at the wear's brightness, times the instance colour
       if (tint && isPaint(tint, r, gg, b)) { r = gg = b = Math.min((r + gg + b) / pl, 1.5); w = 1; }
@@ -299,17 +274,19 @@ export function dressStreets(P) {
   };
   const free = (x, z, rb, gap) => P.spot(x, z, rb, gap) && !P.treeGrid.near(x, z, 1.2) && !P.poleGrid.near(x, z, 1.0);
   const paved = (x, z, rb) => !r || (!(r.get(x, z) & (RBIT.ROAD | RBIT.SERVICE | RBIT.WATER)) && !r.any(x, z, rb, RBIT.BUILDING));
+  const bays = new KeepOut(); // the car parks' bays that count (P.lots): no module run stands in one
+  for (const L of P.lots || []) for (const q of L.stalls) if (q.ok) bays.add(q.x, q.z, L.u[0], L.u[1], GROUND.stall.w / 2, GROUND.stall.d / 2);
   /**
    * A run of a module piece along (ux, uz) for length L, its street side (-Z) toward (nx, nz), its origin line through
-   * (x, z); each module's footprint is tested at its start, middle and end (test, or: paved, clear of other pieces and
-   * keep-out areas); whole: all or nothing.
+   * (x, z); each module's footprint is tested at its start, middle and end (test, or: paved, clear of other pieces,
+   * keep-out areas and bays, its faces within 5 cm); whole: all or nothing.
    */
   const run = (t, x, z, ux, uz, L, nx, nz, test = null, whole = false) => {
     const p = K[t]; if (!p) return 0;
     const M = p.meta, ml = M.L || M.max[0] - M.min[0], n = Math.floor(L / ml);
     const fwd = uz * nx - ux * nz > 0, yaw = fwd ? yawX(ux, uz) : yawX(-ux, -uz);
     const zc = -(M.min[2] + M.max[2]) / 2, hd = (M.max[2] - M.min[2]) / 2; // footprint centre: zc m toward the street side
-    const ok = test || ((qx, qz) => paved(qx, qz, Math.max(0.1, hd - 0.2)) && !P.grid.near(qx, qz, hd + 0.4) && !P.keep.hit(qx, qz));
+    const e = Math.max(0, hd - 0.05), ok = test || ((qx, qz) => paved(qx, qz, Math.max(0.1, hd - 0.2)) && !P.grid.near(qx, qz, hd + 0.4) && !P.keep.hit(qx, qz) && !bays.hit(qx + nx * e, qz + nz * e) && !bays.hit(qx - nx * e, qz - nz * e));
     const c = (a) => [x + ux * a + nx * zc, z + uz * a + nz * zc], org = (k) => (fwd ? k : k + 1) * ml;
     const good = []; // and each module's origin (where the instance stands, on the ground there) off the road, its boxes off the carriageway
     for (let k = 0; k < n; k++) good.push([k, k + 0.5, k + 1].every((f) => ok(...c(f * ml))) && !(r && r.get(x + ux * org(k), z + uz * org(k)) & (RBIT.ROAD | RBIT.SERVICE)) && clear(t, x + ux * org(k), z + uz * org(k), yaw));
@@ -514,13 +491,14 @@ export function dressStreets(P) {
       const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
       if (pointInPoly(mx + nx * 0.5, mz + nz * 0.5, p)) { nx = -nx; nz = -nz; }
       if (!r.any(mx + nx * 2.5, mz + nz * 2.5, 2, RBIT.SIDEWALK | RBIT.ROAD) || !K[kind]) continue; // not a street edge
-      // behind the kerb where the lot's outline runs into the street (standard 1.11): back as far as its street face
-      // reaches in, and the boxes' bulge (1 m slices, turned)
-      const face = -K[kind].meta.min[2] - 0.35;
+      // on the outline, its lot side 0.1 m out: the bays are laid out up to the outline (standard 7.8); behind the kerb
+      // where the outline runs into the street (standard 1.11): back as far as its street face reaches in, and the
+      // boxes' bulge (1 m slices, turned)
+      const out = K[kind].meta.max[2] + 0.1, face = out - K[kind].meta.min[2];
       let back = 0;
       for (let t = 0.6; t <= l - 0.6; t += 0.5) back = Math.max(back, P.intoRoad(a[0] + ux * t + nx * face, a[1] + uz * t + nz * face));
       if (back > 0) back = Math.min(2, back + Math.abs(ux * uz) + 0.05);
-      const x0 = a[0] + ux * 0.6 - nx * (0.35 + back), z0 = a[1] + uz * 0.6 - nz * (0.35 + back);
+      const x0 = a[0] + ux * 0.6 + nx * (out - back), z0 = a[1] + uz * 0.6 + nz * (out - back);
       run(kind, x0, z0, ux, uz, l - 1.2, nx, nz);
     }
     const light = (x, z) => { if (pointInPoly(x, z, p) && P.spot(x, z, 1, 6, false) && !r.any(x, z, 1.5, RBIT.ROAD)) put('lotLight', x, z, rnd() * 6.28); };

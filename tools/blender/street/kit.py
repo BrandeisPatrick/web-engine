@@ -329,6 +329,7 @@ def materials():
             a = nt.nodes.new('ShaderNodeVertexColor')
             a.layer_name = 'Color'
             nt.links.new(a.outputs['Color'], b.inputs['Base Color'])
+            b.inputs['Base Color'].default_value = (1, 1, 1, 1)        # the factor the exporter writes: white
             b.inputs['Roughness'].default_value = rough
             b.inputs['Metallic'].default_value = metal
             if 'alpha' in ex:
