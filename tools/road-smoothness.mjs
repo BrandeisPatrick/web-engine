@@ -77,34 +77,82 @@ function tracks(E) {
 }
 
 /**
- * Every wheel track of a loaded MapWorld's drivable roads, sampled every SMOOTH.ds m: per sample the wheels' surface
- * hP, the drawn road hD (NaN: no road drawn there) and whether a collider's top carries the wheel.
- * @returns {{ lines: { name: string, cls: string, bridge: boolean, hP: Float64Array, hD: Float64Array, X: Float64Array, Z: Float64Array, box: Uint8Array }[] }}
+ * Tracks joined where one runs on into another (a way's end into the next way's start, straight through a junction:
+ * ends within 1 m facing each other within 25 degrees, each end to its nearest such), so a kink or a step where two
+ * roads meet is walked like one inside a road. Each point keeps its road (`part`).
+ */
+function joined(T) {
+  const end = (Q, k) => { const a = k ? Q[Q.length - 1] : Q[0], b = k ? Q[Q.length - 2] : Q[1], L = Math.hypot(a.x - b.x, a.z - b.z) || 1; return { Q, k, x: a.x, z: a.z, dx: (a.x - b.x) / L, dz: (a.z - b.z) / L }; };
+  // (k 1: the track's last point; walked from there it runs reversed)
+  const ends = new Map(T.map((Q) => [Q, [end(Q, 0), end(Q, 1)]])), E = [...ends.values()].flat(), grid = new Map(), cell = (x, z) => `${Math.floor(x)},${Math.floor(z)}`;
+  for (const e of E) (grid.get(cell(e.x, e.z)) || grid.set(cell(e.x, e.z), []).get(cell(e.x, e.z))).push(e);
+  const best = new Map();
+  for (const e of E) {
+    let b = null, bd = 1;
+    for (let i = -1; i <= 1; i++) for (let k = -1; k <= 1; k++) for (const f of grid.get(cell(e.x + i, e.z + k)) || []) {
+      const d = Math.hypot(f.x - e.x, f.z - e.z);
+      if (f.Q !== e.Q && d < bd && e.dx * f.dx + e.dz * f.dz < -0.9) { b = f; bd = d; }
+    }
+    if (b) best.set(e, b);
+  }
+  const next = new Map(); // an end -> the end it joins (both ways nearest)
+  for (const [e, f] of best) if (best.get(f) === e) next.set(e, f);
+  const seen = new Set(), out = [];
+  // from an end that joins nothing, into its track (then any track left: a loop)
+  const free = T.flatMap((Q) => ends.get(Q).filter((e) => !next.has(e)));
+  for (const [Q0, k0] of [...free.map((e) => [e.Q, e.k]), ...T.map((Q) => [Q, 0])]) {
+    if (seen.has(Q0)) continue;
+    let line = [], Q = Q0, k = k0;
+    while (Q && !seen.has(Q)) {
+      seen.add(Q);
+      const P = k ? [...Q].reverse() : Q, a = line.at(-2), b = line.at(-1);
+      let j = 0; // (where the next track starts behind this one's end, the two overlap: on from where it passes it)
+      if (b) while (j < P.length - 1 && (P[j].x - b.x) * (b.x - a.x) + (P[j].z - b.z) * (b.z - a.z) <= 0) j++;
+      // (the two ends, square to their own roads, lie apart on a bend: one point between them, not a sideways jog)
+      if (b) { line[line.length - 1] = { x: (b.x + P[j].x) / 2, z: (b.z + P[j].z) / 2, h: (b.h + P[j].h) / 2, road: b.road }; j++; }
+      line = line.concat(P.slice(j));
+      const f = next.get(ends.get(Q)[1 - k]);
+      Q = f && f.Q; k = f && f.k;
+    }
+    out.push(line);
+  }
+  return out;
+}
+
+/**
+ * Every wheel track of a loaded MapWorld's drivable roads, joined where one road runs on into the next, sampled every
+ * SMOOTH.ds m: per sample the wheels' surface hP, the drawn road hD (NaN: no road drawn there), whether a collider's
+ * top carries the wheel and its road (parts[part[i]]).
+ * @returns {{ lines: { parts: { name: string, cls: string, bridge: boolean }[], part: Uint16Array, hP: Float64Array, hD: Float64Array, X: Float64Array, Z: Float64Array, box: Uint8Array }[] }}
  */
 export function roadSmoothness(world, o = {}) {
   const { ds } = { ...SMOOTH, ...o };
-  const drawn = meshHeights(world), tmp = [], lines = [];
+  const drawn = meshHeights(world), tmp = [], lines = [], T = [];
   for (const E of world.net.list) {
     if (E.st.minor || E.filler || !E.st.lanes) continue;
-    for (const Q of tracks(E)) {
-      const S = [0];
-      for (let i = 1; i < Q.length; i++) S.push(S[i - 1] + Math.hypot(Q[i].x - Q[i - 1].x, Q[i].z - Q[i - 1].z));
-      const L = S[S.length - 1], n = Math.floor(L / ds) + 1;
-      if (n < 3) continue;
-      const hP = new Float64Array(n), hD = new Float64Array(n), X = new Float64Array(n), Z = new Float64Array(n), box = new Uint8Array(n);
-      let y = null, i = 0;
-      for (let k = 0; k < n; k++) {
-        const s = k * ds;
-        while (i < Q.length - 2 && S[i + 1] < s) i++;
-        const t = Math.min(1, Math.max(0, (s - S[i]) / (S[i + 1] - S[i] || 1))), a = Q[i], b = Q[i + 1];
-        const x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t, ref = a.h + (b.h - a.h) * t;
-        const w = wheelAt(world, x, z, Math.min(y ?? ref, ref), tmp);
-        hP[k] = y = w.h; X[k] = x; Z[k] = z; box[k] = w.box ? 1 : 0;
-        const d = drawn(x, z, w.h);
-        hD[k] = d === null ? NaN : d;
-      }
-      lines.push({ name: E.name || E.st.cls, cls: E.st.cls, bridge: !!E.bridge, hP, hD, X, Z, box });
+    const road = { name: E.name || E.st.cls, cls: E.st.cls, bridge: !!E.bridge };
+    for (const Q of tracks(E)) T.push(Q.map((p) => ({ ...p, road })));
+  }
+  for (const Q of joined(T)) {
+    const S = [0];
+    for (let i = 1; i < Q.length; i++) S.push(S[i - 1] + Math.hypot(Q[i].x - Q[i - 1].x, Q[i].z - Q[i - 1].z));
+    const L = S[S.length - 1], n = Math.floor(L / ds) + 1;
+    if (n < 3) continue;
+    const hP = new Float64Array(n), hD = new Float64Array(n), X = new Float64Array(n), Z = new Float64Array(n), box = new Uint8Array(n), part = new Uint16Array(n), parts = [];
+    let y = null, i = 0;
+    for (let k = 0; k < n; k++) {
+      const s = k * ds;
+      while (i < Q.length - 2 && S[i + 1] < s) i++;
+      const t = Math.min(1, Math.max(0, (s - S[i]) / (S[i + 1] - S[i] || 1))), a = Q[i], b = Q[i + 1];
+      const x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t, ref = a.h + (b.h - a.h) * t;
+      const w = wheelAt(world, x, z, Math.min(y ?? ref, ref), tmp);
+      hP[k] = y = w.h; X[k] = x; Z[k] = z; box[k] = w.box ? 1 : 0;
+      const d = drawn(x, z, w.h), road = t < 0.5 ? a.road : b.road;
+      hD[k] = d === null ? NaN : d;
+      if (parts.at(-1) !== road) parts.push(road);
+      part[k] = parts.length - 1;
     }
+    lines.push({ parts, part, hP, hD, X, Z, box });
   }
   return { lines };
 }
@@ -118,7 +166,7 @@ export function roadSmoothness(world, o = {}) {
  */
 export function bumps(world, lines, floor = { step: 0.005, grade: 0.005, drawn: 0.01 }) {
   const off = world.offset || { x: 0, z: 0 }, k = Math.round(SMOOTH.car / SMOOTH.ds), L = k * SMOOTH.ds, out = { step: [], grade: [], drawn: [] };
-  const put = (list, l, i, v) => list.push({ v, x: +(l.X[i] + off.x).toFixed(1), z: +(l.Z[i] + off.z).toFixed(1), name: l.name, cls: l.cls, bridge: l.bridge, box: !!l.box[i] });
+  const put = (list, l, i, v) => list.push({ v, x: +(l.X[i] + off.x).toFixed(1), z: +(l.Z[i] + off.z).toFixed(1), ...l.parts[l.part[i]], box: !!l.box[i] });
   for (const l of lines) {
     const h = l.hP, n = h.length, off = (a, b) => { for (let i = Math.max(0, a); i <= Math.min(n - 1, b); i++) if (Number.isNaN(l.hD[i])) return true; return false; };
     for (let i = 1; i + 2 < n; i++) {

@@ -29,21 +29,22 @@ const LIMIT = { step: 0.01, grade: 0.05 };
 const OVER = 'two decks drawn over each other where a ramp leaves', MEET = 'a kink where three deck pieces meet';
 const JOINT = 'two deck pieces meeting on a bend, each end square to its own piece', BOX = 'a lower deck\'s barrier collider in the lane';
 const BEND = 'the outer corner of a service drive\'s sharp bend, drawn past the paving the physics reads';
+const PARK = 'Park Avenue: 6.2 m up in 58 m to the crossing at its top, rounded only part of the way';
 const KNOWN = {
   nyc: {
-    step: [[-664.3, -163.4, OVER], [-658.2, -161.8, OVER]],
-    grade: [[700.2, 568.3, 'Park Avenue: 6.2 m up in 58 m to the crossing at its top, rounded only part of the way'], [-560.2, -119.1, MEET], [-563.3, -112.3, MEET], [-570.3, -101.1, MEET]],
+    step: [[-664.3, -163.4, OVER], [-658.2, -161.8, OVER], [697, 566.8, PARK], [668.6, 617.9, PARK]],
+    grade: [[700.2, 568.3, PARK], [670.1, 618.5, PARK], [-560.2, -119.1, MEET], [-563.3, -112.3, MEET], [-570.3, -101.1, MEET], [-653.2, -163.4, MEET]],
   },
   chicago: {
-    step: [[-700.9, 1420.8, OVER], [1209.2, -130.6, BOX], [1213.9, -134.4, BOX], [1195.1, -119.4, BOX], [1199.9, -123, BOX], [1186.3, -111.8, BOX], [1219.7, -139.1, BOX], [1226.2, -144.5, BOX], [1294.2, -170.5, BOX], [1290.3, -164.7, OVER], [1221.2, -149.7, OVER]],
-    grade: [[-703.9, 1422.5, OVER]],
+    step: [[-700.9, 1420.8, OVER], [1209.2, -130.6, BOX], [1213.9, -134.4, BOX], [1195.1, -119.4, BOX], [1199.9, -123, BOX], [1186.3, -111.8, BOX], [1219.7, -139.1, BOX], [1226.2, -144.5, BOX], [1294.2, -170.5, BOX], [1290.3, -164.7, OVER], [1221.2, -149.7, OVER], [1278.2, -154.9, JOINT]],
+    grade: [[-703.9, 1422.5, OVER], [-794.3, -735.8, 'West Kinzie Street: a short deck already at its steepest grade, its foot rounded only part of the way']],
   },
   miami: {
-    step: [[-607.8, 474.7, OVER], [-600.6, 470.9, OVER], [-615.9, 479, OVER], [-623.6, 483, OVER], [-425.2, 414.8, MEET]],
-    grade: [[-454, 448.3, MEET], [-425.2, 414.8, MEET], [-426.8, 303.4, MEET]],
+    step: [[-607.8, 474.7, OVER], [-600.6, 470.9, OVER], [-615.9, 479, OVER], [-623.6, 483, OVER], [-590.7, 450.6, JOINT], [-587.9, 459.3, JOINT]],
+    grade: [[-454, 448.3, MEET]],
   },
   atlanta: {
-    step: [[1148.7, 550.7, OVER], [1141.1, 550.7, OVER], [1125.4, 547.7, OVER], [1108.8, 711.5, JOINT], [-292.1, 541.8, 'a garage ramp held level over a crossing up to where it comes down'],
+    step: [[1148.7, 550.7, OVER], [1141.1, 550.7, OVER], [1125.4, 547.7, OVER], [1108.8, 711.5, JOINT], [-292.1, 541.8, 'a garage ramp held level over a crossing up to where it comes down'], [1132.3, 695.8, JOINT], [1112.4, 692, JOINT],
       [-541.5, 1358.5, BEND], [-548.1, 1324.9, BEND], [-1177, -348, BEND], [-575.2, 1129, BEND]],
     grade: [[-293.7, 544.5, 'a garage ramp held level over a crossing up to where it comes down']],
   },
