@@ -100,6 +100,7 @@ function lineDist(P, x, z) {
 
 const POINT_LIGHTS = 8; // real lamp PointLights (see header)
 const SHELTER_BOX = { min: [-2.1, 0, -0.78], max: [2.1, 2.7, 0.78] }; // the plain bus shelter's collider (pieceColliders)
+const PLANTER_BOX = { min: [-0.7, 0, -0.3], max: [0.7, 0.62, 0.3] }; // a sidewalk planter's, along the street (one box round it turned reached 0.27 m into Park Avenue's tunnel road)
 const KERB_REACH = 0.2; // m a furniture collider may reach over the kerb: what a box round a turned piece bulges (standard 1.11)
 const square = (x, z, h) => [[x - h, z - h, x + h, z + h]]; // a pole's or a bin's collider box on the ground (Props.offRoad)
 // distance (m) beyond which a furniture type is hidden (per-instance culling in the BatchedMesh)
@@ -913,7 +914,7 @@ export class Props {
           const y = this.baseY(p.x, p.z);
           F.add('planter', p.x, y, p.z, yawX(p.dx, p.dz), { color: new THREE.Color().setHSL(0.24 + rnd() * 0.08, 0.35 + rnd() * 0.2, 0.42 + rnd() * 0.12) });
           this.grid.add(p.x, p.z); this.grid.add(q.x, q.z); this.grid.add(q2.x, q2.z);
-          this.collide(p.x, y, p.z, Math.abs(p.dx) * 0.7 + Math.abs(p.dz) * 0.3, Math.abs(p.dz) * 0.7 + Math.abs(p.dx) * 0.3, 0.62); cnt.planters++;
+          pieceColliders(this.colliders, PLANTER_BOX, p.x, y, p.z, yawX(p.dx, p.dz)); cnt.planters++;
         }
       }
       if (drivable) this.roadDecals(R, at, rnd, cnt);

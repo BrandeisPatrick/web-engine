@@ -122,13 +122,17 @@ export function planCut(net) {
   for (const R of F) R.cn.forEach((i) => { const n = N[i]; if (spans.some((b) => pointInPoly(n.x, n.z, b.p))) n.floor = n.top - D; });
   const n = N.length;
   // two ramps that meet, where their pavings overlap (one joining the other at a shallow angle), are one floor: an edge
-  // between their samples, so neither runs deeper beside the other than the grade across allows
+  // between their samples as long as the way between them along the ramp, so neither runs deeper beside the other than
+  // its grade along allows (one height square across both pavings)
   const meet = new Map(); // a node -> the ramps through it
   for (const R of F) if (R.st.link) for (const i of R.cn) (meet.get(i) || meet.set(i, []).get(i)).push(R);
-  for (const W of meet.values()) for (const A of W) for (const B of W) if (A !== B) for (const i of A.cn) for (const j of B.cn) {
-    const d = Math.hypot(N[i].x - N[j].x, N[i].z - N[j].z);
-    if (i !== j && !N[i].main && !N[j].main && d < N[i].hw + N[j].hw && !N[i].adj.some(([k]) => k === j)) { N[i].adj.push([j, d]); N[j].adj.push([i, d]); }
-  }
+  for (const W of meet.values()) for (const A of W) for (const B of W) if (A !== B) A.cn.forEach((i, k) => {
+    const a = A.cpts[Math.max(0, k - 1)], b = A.cpts[Math.min(A.cpts.length - 1, k + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    for (const j of B.cn) {
+      const d = Math.hypot(N[i].x - N[j].x, N[i].z - N[j].z), L = Math.abs(((N[j].x - N[i].x) * (b[0] - a[0]) + (N[j].z - N[i].z) * (b[1] - a[1])) / l);
+      if (i !== j && !N[i].main && !N[j].main && d < N[i].hw + N[j].hw && !N[i].adj.some(([q]) => q === j)) { N[i].adj.push([j, L]); N[j].adj.push([i, L]); }
+    }
+  });
   // edges at their way's grade: the main line BRIDGE.grade, a ramp CUT.rampGrade
   const gr = (i, j) => (N[i].main && N[j].main ? g : CUT.rampGrade);
   const relax = (h, fixed, sign = 1) => { // sign 1, min-plus: h[j] <= h[i] + gr L; sign -1: h[j] >= h[i] - gr L
