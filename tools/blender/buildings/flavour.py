@@ -9,6 +9,7 @@ Atlanta: brick warehouse loft window, covered porch, modern glass canopy.
 import math
 
 from kit import Parts, arc, bars, pane, rail, reveal
+from frontage import hinges, lever
 import trim
 import windows as Wn
 import dims as D
@@ -35,22 +36,58 @@ def ny_stoop(lod):
         z0 = run - (run - 0.3) * (k + 1) / n
         P.face([(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)], 'Stone', (0, 0, 1))
         P.face([(x0, y1, z1), (x1, y1, z1), (x1, y1, z0), (x0, y1, z0)], 'Stone', (0, 1, 0))
+        if P.near:                                                        # the tread's rounded nosing
+            P.ext_x([(z1 - 0.03, y1 - 0.045), (z1 + 0.02, y1 - 0.045), (z1 + 0.035, y1 - 0.03), (z1 + 0.035, y1 - 0.012),
+                     (z1 + 0.02, y1), (z1 - 0.03, y1)], x0, x1, 'Stone', caps=(False, False))
     P.face([(x0, rise, 0.3), (x1, rise, 0.3), (x1, rise, 0), (x0, rise, 0)], 'Stone', (0, 1, 0))
     for xa, xb in ((x0 - 0.25, x0), (x1, x1 + 0.25)):                    # balustrade walls with a sloped top
         top = lambda z: 0.95 + rise * (1 - min(1, max(0, (z - 0.3) / (run - 0.3))))
         prof = [(0.0, 0.0), (run - 0.3, 0.0), (run - 0.3, 1.0), (run - 0.6, 1.0), (0.3, top(0.3)), (0.0, top(0.3))]
         P.loft([[(xa, y, z) for z, y in prof], [(xb, y, z) for z, y in prof]], 'Stone')
-        P.lathe([(0.2, 0), (0.2, 1.05), (0.24, 1.15), (0.0, 1.2)], 'Stone', 8, c=((xa + xb) / 2, run - 0.15))  # newel
+        if P.near:
+            # a moulded cap along the balustrade's top, a plinth course, a sunk panel on its outer face, and a newel
+            # turned with a base, a necking and a ball
+            path = [(run - 0.3, 1.0), (run - 0.6, 1.0), (0.3, top(0.3)), (0.0, top(0.3))]
+            P.loft([[(xa - 0.04, y - 0.02, z), (xb + 0.04, y - 0.02, z), (xb + 0.04, y + 0.06, z), (xa - 0.04, y + 0.06, z)]
+                    for z, y in path], 'Stone', caps=(False, True))
+            P.box((xa - 0.03, 0, 0.0), (xb + 0.03, 0.2, run - 0.3), 'Stone', skip=('z-', 'y-'))
+            xo = xa - 0.002 if xa < x0 else xb + 0.002
+            q = -1 if xa < x0 else 1
+            for za, zb in ((0.45, 1.25), (1.45, run - 0.45)):
+                ya = 0.35
+                yb = top(zb) - 0.3
+                P.face([(xo, ya, za), (xo, ya, zb), (xo, yb, zb), (xo, top(za) - 0.3, za)], 'Stone', (q, 0, 0))
+                P.face([(xo + q * 0.012, ya + 0.03, za + 0.03), (xo + q * 0.012, ya + 0.03, zb - 0.03),
+                        (xo + q * 0.012, yb - 0.03, zb - 0.03), (xo + q * 0.012, top(za) - 0.33, za + 0.03)], 'Stone', (q, 0, 0))
+            P.lathe([(0.21, 0), (0.21, 0.12), (0.19, 0.16), (0.19, 0.95), (0.23, 1.0), (0.23, 1.08), (0.16, 1.12), (0.12, 1.15),
+                     (0.15, 1.22), (0.16, 1.3), (0.12, 1.38), (0.0, 1.41)], 'Stone', 8, c=((xa + xb) / 2, run - 0.15))
+        else:
+            P.lathe([(0.2, 0), (0.2, 1.05), (0.24, 1.15), (0.0, 1.2)], 'Stone', 8, c=((xa + xb) / 2, run - 0.15))  # newel
     reveal(P, 0.8, rise, 2.0, rise + 2.95, 0.3, 'Stone', sill=False)
     Wn.sash(P, 0.8, rise + 2.62, 2.0, rise + 2.95, -0.3)                  # transom
     for x in (0.8, 1.4):                                                  # double doors
         P.box((x, rise, -0.3), (x + 0.6, rise + 2.6, -0.26), 'Timber')
         P.box((x + 0.1, rise + 1.3, -0.26), (x + 0.5, rise + 2.4, -0.24), 'Timber')
+        if P.near:                                                        # lower panel, beads, hinges
+            P.box((x + 0.1, rise + 0.15, -0.26), (x + 0.5, rise + 1.15, -0.245), 'Timber', bev=0.006)
+            P.frame(x + 0.1, rise + 1.3, x + 0.5, rise + 2.4, 0.02, -0.24, -0.228, 'Timber')
+            hinges(P, x + (0.004 if x < 1 else 0.596), rise, 2.6, -0.255)
+    if P.near:
+        lever(P, 1.32, rise + 1.05, -0.26, -1)
+        P.box((1.08, rise + 0.95, -0.26), (1.32, rise + 1.0, -0.25), 'DarkMetal')                      # letter plate
     P.frame(0.55, rise, 2.25, rise + 3.2, 0.25, 0, 0.08, 'Stone', bars=(False, True, True, True))   # surround
-    P.box((0.4, rise + 3.2, 0), (2.4, rise + 3.4, 0.3), 'Stone')                                    # hood
-    for x in (0.5, 2.3):
-        P.loft([[(x - 0.06, rise + 2.7, 0), (x + 0.06, rise + 2.7, 0), (x + 0.06, rise + 2.7, 0.08), (x - 0.06, rise + 2.7, 0.08)],
-                [(x - 0.06, rise + 3.2, 0), (x + 0.06, rise + 3.2, 0), (x + 0.06, rise + 3.2, 0.28), (x - 0.06, rise + 3.2, 0.28)]], 'Stone')
+    if P.near:                                                            # the hood moulded, the brackets scrolled
+        P.frame(0.75, rise, 2.05, rise + 3.0, 0.035, 0.08, 0.1, 'Stone', bars=(False, True, True, True))
+        P.ext_x([(0, rise + 3.2), (0.27, rise + 3.2), (0.27, rise + 3.22), (0.3, rise + 3.25), (0.3, rise + 3.3),
+                 (0.33, rise + 3.34), (0.34, rise + 3.4), (0, rise + 3.4)], 0.4, 2.4, 'Stone')
+        con = [(z * 0.3, rise + 2.7 + (y - 0.1) * 1.2) for z, y in trim.BRACKET[2:-1] if z <= 0.86] + [(0.28, rise + 3.2), (0, rise + 3.2)]
+        for x in (0.5, 2.3):
+            P.ext_x(con, x - 0.06, x + 0.06, 'Stone')
+    else:
+        P.box((0.4, rise + 3.2, 0), (2.4, rise + 3.4, 0.3), 'Stone')                                    # hood
+        for x in (0.5, 2.3):
+            P.loft([[(x - 0.06, rise + 2.7, 0), (x + 0.06, rise + 2.7, 0), (x + 0.06, rise + 2.7, 0.08), (x - 0.06, rise + 2.7, 0.08)],
+                    [(x - 0.06, rise + 3.2, 0), (x + 0.06, rise + 3.2, 0), (x + 0.06, rise + 3.2, 0.28), (x - 0.06, rise + 3.2, 0.28)]], 'Stone')
     return P, e
 
 
@@ -66,7 +103,19 @@ def ny_castiron_column(lod):
         P.box((-0.2, 0, 0), (0.2, H, 0.3), 'PaintedMetal', skip=('z-',))
         return P, e
     P.box((-0.22, 0, 0), (0.22, 0.45, 0.34), 'PaintedMetal', skip=('z-',))
-    P.lathe([(0.19, 0.45), (0.16, 0.55), (0.15, H - 0.7), (0.17, H - 0.6), (0.24, H - 0.3)], 'PaintedMetal', 12, c=c, caps=(False, False))
+    if P.near:                                                            # plinth panel, base mouldings, astragal, bell
+        P.box((-0.17, 0.08, 0.34), (0.17, 0.37, 0.352), 'PaintedMetal', bev=0.005)
+        P.lathe([(0.2, 0.45), (0.2, 0.48), (0.18, 0.5), (0.18, 0.53), (0.16, 0.55), (0.15, H - 0.72), (0.165, H - 0.71),
+                 (0.165, H - 0.68), (0.15, H - 0.67), (0.16, H - 0.6), (0.2, H - 0.45), (0.24, H - 0.32), (0.24, H - 0.3)],
+                'PaintedMetal', 12, c=c, caps=(False, False))
+        for k in range(8):                                                # leaves on the bell
+            a = math.pi * (k + 0.5) / 8
+            n, t = (math.cos(a), math.sin(a)), (-math.sin(a), math.cos(a))
+            pt = lambda rr, w, y: (c[0] + rr * n[0] + w * t[0], y, c[1] + rr * n[1] + w * t[1])
+            P.plate([pt(0.17, -0.03, H - 0.6), pt(0.17, 0.03, H - 0.6), pt(0.235, 0.045, H - 0.36), pt(0.27, 0.0, H - 0.3),
+                     pt(0.235, -0.045, H - 0.36)], 'PaintedMetal', (n[0], 0, n[1]))
+    else:
+        P.lathe([(0.19, 0.45), (0.16, 0.55), (0.15, H - 0.7), (0.17, H - 0.6), (0.24, H - 0.3)], 'PaintedMetal', 12, c=c, caps=(False, False))
     for k in range(12):                                                   # fillets between flutes
         a = 2 * math.pi * (k + 0.5) / 12
         x, z = c[0] + 0.15 * math.cos(a), c[1] + 0.15 * math.sin(a)
@@ -256,11 +305,40 @@ def atl_loft_window(lod):
         P.face([(x0, y0, 0), (x1, y1, 0), (x1, y1, -r), (x0, y0, -r)], 'BrickTrim', (0, -1, 0))
     z = -r + 0.06
     P.face([(0, 0, z - 0.01), (W, 0, z - 0.01)] + [(x, y, z - 0.01) for x, y in reversed(head)], 'Glass', (0, 0, 1))
-    bars(P, 0, 0, W, hs, 3, 5, 0.035, z - 0.02, z + 0.02, 'DarkMetal')
-    outer = arc(W / 2, yc, Rr + 0.24, a0 + 1.5, a1 - 1.5, 6)
-    for (p0, p1), (q0, q1) in zip(zip(head, head[1:]), zip(outer, outer[1:])):                    # rowlock arch
-        P.loft([[(p0[0], p0[1], 0), (q0[0], q0[1], 0), (q1[0], q1[1], 0), (p1[0], p1[1], 0)],
-                [(p0[0], p0[1], 0.02), (q0[0], q0[1], 0.02), (q1[0], q1[1], 0.02), (p1[0], p1[1], 0.02)]], 'BrickTrim', caps=(False, True))
+    if not P.near:
+        bars(P, 0, 0, W, hs, 3, 5, 0.035, z - 0.02, z + 0.02, 'DarkMetal')
+        outer = arc(W / 2, yc, Rr + 0.24, a0 + 1.5, a1 - 1.5, 6)
+        for (p0, p1), (q0, q1) in zip(zip(head, head[1:]), zip(outer, outer[1:])):                # rowlock arch
+            P.loft([[(p0[0], p0[1], 0), (q0[0], q0[1], 0), (q1[0], q1[1], 0), (p1[0], p1[1], 0)],
+                    [(p0[0], p0[1], 0.02), (q0[0], q0[1], 0.02), (q1[0], q1[1], 0.02), (p1[0], p1[1], 0.02)]], 'BrickTrim', caps=(False, True))
+        Wn.sill_lintel(P, W, H, lintel=None)
+        return P, e
+    # near: a steel frame and T-bars (2.5 cm) round 3 x 5 lights, the middle row's centre light pivoted open, a timber
+    # sub-frame under the arch; the arch in two rowlock courses of single bricks with their joints
+    M = 'DarkMetal'
+    P.frame(0, 0, W, hs, 0.05, z - 0.03, z + 0.03, M, bars=(True, False, True, True), skip=('z-',))
+    for (x0, y0), (x1, y1) in zip(head, head[1:]):
+        P.face([(x0, y0, z + 0.03), (x1, y1, z + 0.03), (x1, y1 - 0.05, z + 0.03), (x0, y0 - 0.05, z + 0.03)], M, (0, 0, 1))
+    for i in (1, 2):
+        x = W * i / 3
+        P.box((x - 0.0125, 0.05, z - 0.02), (x + 0.0125, hs, z + 0.02), M, bev=0)
+    ys = [0.05 + (hs - 0.05) * j / 5 for j in range(6)]
+    for y in ys[1:]:
+        P.box((0.05, y - 0.0125, z - 0.02), (W - 0.05, y + 0.0125, z + 0.02), M, bev=0)
+    x0, x1, y0, y1 = W / 3 + 0.0125, 2 * W / 3 - 0.0125, ys[2] + 0.0125, ys[3] - 0.0125
+    P.loft([[(x0, (y0 + y1) / 2 - 0.18, z + 0.06), (x1, (y0 + y1) / 2 - 0.18, z + 0.06), (x1, (y0 + y1) / 2 - 0.16, z + 0.08),
+             (x0, (y0 + y1) / 2 - 0.16, z + 0.08)], [(x0, (y0 + y1) / 2 + 0.16, z - 0.1), (x1, (y0 + y1) / 2 + 0.16, z - 0.1),
+                                                      (x1, (y0 + y1) / 2 + 0.18, z - 0.08), (x0, (y0 + y1) / 2 + 0.18, z - 0.08)]], M)
+    for c in range(2):                                                    # two rowlock courses
+        r0, r1 = Rr + 0.005 + c * 0.12, Rr + 0.115 + c * 0.12
+        da = math.degrees(0.075 / r1)
+        k = max(6, round((a0 - a1) / da))
+        for i in range(k):
+            b0, b1 = a0 - (a0 - a1) * i / k, a0 - (a0 - a1) * (i + 1) / k
+            g = math.degrees(0.005 / r1)
+            q = [arc(W / 2, yc, rr, b0 - g, b1 + g, 1) for rr in (r0, r1)]
+            ring = [q[0][0], q[1][0], q[1][1], q[0][1]]
+            P.loft([[(x, y, 0) for x, y in ring], [(x, y, 0.02) for x, y in ring]], 'BrickTrim', caps=(False, True))
     Wn.sill_lintel(P, W, H, lintel=None)
     return P, e
 
@@ -280,11 +358,43 @@ def atl_porch(lod):
         for x in (0.1, W - 0.1):
             P.box((x - 0.08, y0, Dp - 0.2), (x + 0.08, yb, Dp - 0.04), 'Timber', skip=('y-', 'y+'))
         return P, e
-    P.box((0, 0, Dp - 0.04), (W, y0 - 0.12, Dp - 0.02), 'Timber')                                     # skirt
+    if P.near:                                                                                         # the dark crawl space
+        P.face([(0, 0, Dp - 0.12), (W, 0, Dp - 0.12), (W, y0 - 0.12, Dp - 0.12), (0, y0 - 0.12, Dp - 0.12)], 'DarkMetal', (0, 0, 1))
+    else:
+        P.box((0, 0, Dp - 0.04), (W, y0 - 0.12, Dp - 0.02), 'Timber')                                 # skirt
     P.box((0, yb, Dp - 0.25), (W, yb + 0.25, Dp - 0.05), 'Timber')                                     # beam
     posts = [0.12, W / 2 - 0.75, W / 2 + 0.75, W - 0.12]
     for x in posts:
         P.box((x - 0.09, y0, Dp - 0.24), (x + 0.09, yb, Dp - 0.06), 'Timber', skip=('y-', 'y+'))
+    if P.near:
+        # the skirt's lattice in a frame, a rim board, post bases and capitals, brackets under the beam, the roof's
+        # fascia and a half-round gutter, nosings on the steps
+        for x in [i * 0.2 for i in range(-3, int(W / 0.2) + 1)]:
+            for s in (1, -1):
+                a, b = (x, 0.06), (x + s * (y0 - 0.24), y0 - 0.18)
+                a = (min(max(a[0], 0.06), W - 0.06), a[1]) if 0.06 <= a[0] <= W - 0.06 else a
+                if not (0.06 <= a[0] <= W - 0.06 and 0.06 <= b[0] <= W - 0.06):
+                    continue
+                P.plate([(a[0] - 0.02, a[1], Dp - 0.015 - 0.004 * (s > 0)), (a[0] + 0.02, a[1], Dp - 0.015 - 0.004 * (s > 0)),
+                         (b[0] + 0.02, b[1], Dp - 0.015 - 0.004 * (s > 0)), (b[0] - 0.02, b[1], Dp - 0.015 - 0.004 * (s > 0))],
+                        'Timber', (0, 0, 1))
+        P.frame(0, 0.0, W, y0 - 0.12, 0.06, Dp - 0.02, Dp, 'Timber', skip=('z-',))
+        P.box((-0.02, y0 - 0.14, Dp - 0.02), (W + 0.02, y0 + 0.02, Dp + 0.02), 'Timber')                # rim board
+        for x in posts:
+            P.box((x - 0.12, y0, Dp - 0.27), (x + 0.12, y0 + 0.25, Dp - 0.03), 'Timber', skip=('y-',))
+            P.box((x - 0.12, yb - 0.12, Dp - 0.27), (x + 0.12, yb, Dp - 0.03), 'Timber', skip=('y+',))
+            for q in ((-1, 1) if 0.2 < x < W - 0.2 else ((1,) if x < 1 else (-1,))):
+                P.ext_z([(x + q * 0.09, yb - 0.4), (x + q * 0.09, yb), (x + q * 0.45, yb), (x + q * 0.45, yb - 0.04),
+                         (x + q * 0.3, yb - 0.08), (x + q * 0.18, yb - 0.2), (x + q * 0.12, yb - 0.35)], Dp - 0.17, Dp - 0.13, 'Timber')
+        P.box((-0.2, yb + 0.12, Dp + 0.26), (W + 0.2, yb + 0.3, Dp + 0.3), 'Timber')                   # fascia
+        P.ext_x([(Dp + 0.3, yb + 0.22)] + [(Dp + 0.36 + 0.06 * math.cos(math.radians(a)), yb + 0.22 + 0.06 * math.sin(math.radians(a)))
+                                          for a in range(180, 361, 30)] + [(Dp + 0.42, yb + 0.24), (Dp + 0.41, yb + 0.24),
+                                          (Dp + 0.41, yb + 0.22)] + [(Dp + 0.36 + 0.05 * math.cos(math.radians(a)), yb + 0.22 + 0.05 * math.sin(math.radians(a)))
+                                          for a in range(360, 179, -30)], -0.2, W + 0.2, 'PaintedMetal')
+        for k in range(3):
+            y = y0 * (k + 1) / 4
+            zf = Dp + 0.3 * (3 - k)
+            P.box((W / 2 - 0.72, y - 0.035, zf - 0.3), (W / 2 + 0.72, y, zf + 0.03), 'Timber')
     for xa, xb in ((posts[0], posts[1]), (posts[2], posts[3])):
         rail(P, [(xa + 0.1, y0, Dp - 0.15), (xb - 0.1, y0, Dp - 0.15)], 0.9, 'Timber', post_every=10, r=0.025, top=0.04, balusters=0.15)
     for k in range(3):                                                                                 # steps
