@@ -22,7 +22,7 @@ startCity({
   name: 'atlanta-drive', tag: 'atlanta',
   shell: {
     title: 'Atlanta', subtitle: 'Golden hour downtown. Take the Connector.', loading: 'Planting the city in a forest…',
-    controls: [['W S', 'Drive, brake'], ['A D', 'Steer'], ['Space', 'Handbrake'], ['C', 'Camera'], ['R', 'Back on the street']],
+    controls: [['W S', 'Drive, brake'], ['A D', 'Steer'], ['Space', 'Handbrake'], ['R', 'Back on the street']],
     touchHelp: 'Left thumb steers; GAS, BRK and HB on the right',
   },
   theme: applyTheme,

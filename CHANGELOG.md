@@ -34,6 +34,14 @@
   scripted drives (`tools/checks/drive.mjs`) report each route's `ride`: the largest jolt and pitch rate, with where, and
   the steps a wheel ran out of travel. The largest left were there before and are not the rule's yet: Atlanta's cutting
   floor at its ramps' feet (50 to 177 m/s2) and Lake Shore Drive's southbound exit to Randolph in Chicago (265 m/s2).
+- On a phone held upright the four city games ask to be turned sideways: `GameShell({ landscape: true })` puts a
+  "turn your phone sideways" notice over everything (the loading screen too), pauses play under it and resumes once
+  the phone is turned; a game the player paused stays paused. `test/browser/shell.mjs` checks it (part 6).
+- The four city games have one camera, the chase view: the camera switch is gone (the CAM touch button, the C key,
+  the gamepad's Y and the help line), because the owner found it caused trouble. RST moves into CAM's corner. The
+  engine's `VehicleInput` keeps its `toggleCamera` action for other games.
+- On phones the page no longer zooms by accident while driving: iPhone Safari ignores `user-scalable=no`, so the first
+  shown `TouchControls` cancels its pinch and same-spot double-tap zoom.
 - Driving no longer hitches: on the 60 s route drive no frame is over 50 ms in any of the four cities at 1920x1080 or
   3440x1440, and no program is linked in play; `played-frame` passes in all four (longest 37, 33, 33, 28 ms for
   New York, Miami, Chicago, Atlanta; it failed New York at 108 ms and Chicago at 73 ms). Route longest at 1080p, before

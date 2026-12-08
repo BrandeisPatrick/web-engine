@@ -44,6 +44,9 @@
 // URL: ?autostart=1 and ?bench=1 skip the card (the shell goes straight to playing at ready()); with ?bench=1 the shell
 // never pauses by itself. window.__sample.ready never waits on the card: set it after `await shell.ready()`.
 // prefers-reduced-motion: the blur and the cards switch without a transition.
+// landscape: true (opt-in): a touch screen held upright gets a "turn your phone sideways" notice over everything, the
+// loading screen included. Play pauses under it and resumes by itself once the phone is turned; a game the player
+// paused stays paused. Never with ?bench=1.
 // Settings are saved under `${storageKey}.settings` (Settings.js); `volume` is always there (default 0.7).
 import { injectTheme, injectStyle } from './theme.js';
 import { LoadingScreen } from './LoadingScreen.js';
@@ -104,11 +107,20 @@ body.ui-shell-carded .ui-touch{display:none}
 canvas.ui-shell-canvas{transition:filter 1s ease,transform 1s ease}
 canvas.ui-shell-veil{filter:blur(1vmax) brightness(.5);transform:scale(1.06)}
 canvas.ui-shell-veil.paused{filter:blur(.6vmax) brightness(.55);transform:scale(1.03)}
+.ui-shell-rotate{position:fixed;inset:0;z-index:110;display:none;flex-direction:column;align-items:center;justify-content:center;
+  gap:14px;padding:24px;background:#06080c;color:var(--ui-text);font-family:var(--ui-font);text-align:center;touch-action:none}
+.ui-shell-rotate svg{width:56px;height:56px;animation:ui-shell-turn 2.4s ease-in-out infinite}
+.ui-shell-rotate h2{margin:0;font-size:17px;font-weight:500;letter-spacing:.06em;color:#fff}
+.ui-shell-rotate p{margin:0;font-size:14px;font-weight:300;color:var(--ui-mute)}
+@keyframes ui-shell-turn{0%,30%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
+@media (orientation:portrait) and (pointer:coarse){.ui-shell-rotate{display:flex}}
 @media (prefers-reduced-motion:reduce){
+  .ui-shell-rotate svg{animation:none;transform:rotate(-90deg)}
   canvas.ui-shell-canvas,.ui-shell-card,.ui-shell-card.show,.ui-shell-sw,.ui-shell-sw::after{transition:none}
 }
 @media (max-width:420px){.ui-shell-card{padding:22px 18px 18px}.ui-shell-card h1{font-size:22px}}
 `;
+const PHONE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.2"/><path d="M11 18.6h2"/></svg>';
 const PAUSE_ICON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>';
 
 /**
@@ -134,6 +146,8 @@ const PAUSE_ICON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="tr
  *   the visible way into the pause card and its settings, also with ?autostart=1), 'auto' only on touch screens, false never
  * @property {'tr' | 'tl' | 'tc'} [pauseCorner='tr']  where it sits (top right, top left, top centre); QualityMenu's gear
  *   also defaults to top right: drop the gear (the tiers are in the pause card) or move one of them
+ * @property {boolean} [landscape=false]  on a touch screen held upright: a "turn your phone sideways" notice over
+ *   everything, play paused under it and resumed once the phone is turned (see header; never with ?bench=1)
  * @property {HTMLElement} [parent=document.body]
  * @property {import('./Settings.js').SettingsStorage | null} [storage]  settings storage (default localStorage)
  */
@@ -364,6 +378,7 @@ export class GameShell {
     if (this._canvas) this._canvas.classList.remove('ui-shell-canvas', 'ui-shell-veil', 'paused');
     this._setInputs(true);
     this.root.remove(); this.pauseButton.remove();
+    if (this.rotateNotice) this.rotateNotice.remove();
     if (typeof document !== 'undefined') document.body.classList.remove('ui-shell-carded');
   }
 
@@ -404,6 +419,14 @@ export class GameShell {
     pb.addEventListener('pointerdown', (e) => e.stopPropagation());
     const parent = o.parent || document.body;
     parent.append(root, pb);
+    // the landscape notice (CSS shows it only on a touch screen held upright)
+    this.rotateNotice = null;
+    if (o.landscape && !this.bench) {
+      const r = this.rotateNotice = document.createElement('div');
+      r.className = 'ui-shell-rotate'; r.setAttribute('role', 'alert');
+      r.innerHTML = `${PHONE_ICON}<h2>Turn your phone sideways</h2><p>The game is played in landscape.</p>`;
+      parent.append(r);
+    }
   }
 
   _card(label) {
@@ -518,6 +541,14 @@ export class GameShell {
     // callbacks
     if (playing && from !== 'paused') for (const fn of this._startCbs.splice(0)) fn();
     if (paused || from === 'paused') for (const fn of this._pauseCbs) fn(paused);
+    if (playing && this._portrait) queueMicrotask(() => this._rotate()); // a game started (or resumed) upright
+  }
+
+  // options.landscape: held upright, play pauses under the notice; turned sideways, it resumes if that was the pause
+  _rotate() {
+    if (this.lost) return;
+    if (this._portrait.matches) { if (this.state === 'playing' && this.pause('rotate')) this._rotatePaused = true; }
+    else if (this._rotatePaused) { this._rotatePaused = false; if (this.state === 'paused') this.resume('rotate'); }
   }
 
   _listen() {
@@ -539,6 +570,11 @@ export class GameShell {
       }
       if (e.code === 'Tab' && (st === 'title' || st === 'paused')) this._trapTab(e);
     });
+    this._portrait = null; this._rotatePaused = false;
+    if (this.rotateNotice && typeof matchMedia === 'function') {
+      this._portrait = matchMedia('(orientation: portrait) and (pointer: coarse)');
+      on(this._portrait, 'change', () => this._rotate());
+    }
     on(document, 'visibilitychange', () => { if (document.hidden && this.autoPause && this.state === 'playing') this.pause('hidden'); });
     on(document, 'pointerlockchange', () => {
       const locked = !!document.pointerLockElement, was = this._locked; this._locked = locked;

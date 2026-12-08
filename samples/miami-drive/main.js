@@ -41,7 +41,7 @@ startCity({
   name: 'miami-drive', tag: 'miami',
   shell: {
     title: 'Neon Coast', subtitle: 'Miami Beach at dusk.', loading: 'Loading Miami Beach…',
-    controls: [['W S', 'Drive, brake / reverse'], ['A D', 'Steer'], ['Space', 'Handbrake'], ['C', 'Camera'], ['R', 'Back on the road'], ['1 - 4', 'Time of day'], ['H', 'Help']],
+    controls: [['W S', 'Drive, brake / reverse'], ['A D', 'Steer'], ['Space', 'Handbrake'], ['R', 'Back on the road'], ['1 - 4', 'Time of day'], ['H', 'Help']],
     touchHelp: 'Left thumb steers; GAS, BRK and HB on the right',
   },
   theme: applyTheme,

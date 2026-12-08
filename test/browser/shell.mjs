@@ -12,6 +12,8 @@
 //   5. a lost WebGL context while paused (WEBGL_lose_context): the engine's Reload notice is on top, the shell steps
 //      aside (pause card and pause button gone, canvas veiled, input off, bus paused, shell.lost), and Esc, P, resume()
 //      and toggle() neither change the state nor restart the loop (engine stopped, frameCount still).
+//   6. landscape: true on a 375 x 812 touch screen: the turn-sideways notice covers everything and play pauses under it;
+//      turned to 812 x 375 the notice goes and play resumes; a game the player paused stays paused through a turn.
 // Screenshots of the start card (desktop, 375 px) and the pause card go to --out=<dir> (default: the OS temp folder).
 // Needs Chrome and the GPU: run it through the machine's GPU lock.
 //   node test/browser/shell.mjs [--out=<dir>]
@@ -205,6 +207,36 @@ try {
     check('lost: Esc, P, resume() and toggle() do nothing; the loop stays stopped', !resumed && b.state === a.state && b.cards === 0 && !b.running && b.contextLost && b.frames === a.frames,
       JSON.stringify({ resumed, state: b.state, running: b.running, frames: `${a.frames} -> ${b.frames}` }));
     check('lost: no console or page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+    await page.close();
+  }
+
+  // ---------------------------------------------------------------- 6. landscape: true, held upright then turned
+  {
+    const { page, errors } = await open({ width: 375, height: 812 }, '', { isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+    // a second shell on the page, made with landscape: true (starter-walk's own shell does not ask for it)
+    await page.evaluate(async (src) => {
+      const { GameShell } = await import(src);
+      const s = /** @type {any} */ (window).__rot = new GameShell({ landscape: true, loading: false, autostart: true, storageKey: 'shell-rotate-test' });
+      await s.ready();
+      await new Promise((r) => setTimeout(r, 50));
+    }, `${fs}/src/ui/GameShell.js`);
+    const ROT = () => {
+      const s = /** @type {any} */ (window).__rot, n = s.rotateNotice;
+      return { state: s.state, shown: !!n && getComputedStyle(n).display !== 'none', z: n ? +getComputedStyle(n).zIndex : 0 };
+    };
+    let r = await page.evaluate(ROT);
+    check('upright: the turn-sideways notice covers the screen, above the loading screen', r.shown && r.z > 100, JSON.stringify(r));
+    check('upright: play paused under it', r.state === 'paused', r.state);
+    await page.screenshot({ path: path.join(out, 'rotate-375.png') });
+    await page.setViewportSize({ width: 812, height: 375 }); await sleep(300);
+    r = await page.evaluate(ROT);
+    check('sideways: the notice goes and play resumes', !r.shown && r.state === 'playing', JSON.stringify(r));
+    await page.evaluate(() => /** @type {any} */ (window).__rot.pause('click'));
+    await page.setViewportSize({ width: 375, height: 812 }); await sleep(300);
+    await page.setViewportSize({ width: 812, height: 375 }); await sleep(300);
+    r = await page.evaluate(ROT);
+    check('a game the player paused stays paused through a turn', r.state === 'paused', r.state);
+    check('rotate: no errors', errors.length === 0, errors.slice(0, 3).join(' | '));
     await page.close();
   }
 } catch (e) {

@@ -894,7 +894,10 @@ cost are in [the design notes](docs/DESIGN-NOTES.md#textures-pbr-sets-ktx2).
   So a game with a shell ends `boot()` with `await shell.ready()` and does not start the engine itself;
   `shell.error(text)` shows a boot error on the loading screen. After a lost WebGL context the shell steps aside for
   the engine's Reload notice (cards, pause button and loading screen go, the inputs stay off, the bus is paused,
-  `shell.lost` is true) and start / pause / resume do nothing; it never calls `engine.stop()`. The start click
+  `shell.lost` is true) and start / pause / resume do nothing; it never calls `engine.stop()`. `landscape: true`
+  (the four city games): a touch screen held upright gets a "turn your phone sideways" notice over everything, play
+  pauses under it and resumes by itself once the phone is turned (a game the player paused stays paused; never with
+  `?bench=1`; `test/browser/shell.mjs` part 6). The start click
   calls `audio.start()` (the audio gesture), clears the blur in 1 s and turns the inputs back on (`enabled`). Esc, P,
   the pad's Start or the round pause button (top right while playing, on every device; `pauseButton: 'auto'` keeps it
   to touch screens) pause: `engine.clock.pause()`, `audio.setPaused(true)` when the bus has
