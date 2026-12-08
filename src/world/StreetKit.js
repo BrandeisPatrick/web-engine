@@ -232,15 +232,19 @@ export function crossingZones(net) {
 // ------------------------------------------------------------------ colliders
 const rot = (yaw, lx, lz) => [lx * Math.cos(yaw) + lz * Math.sin(yaw), -lx * Math.sin(yaw) + lz * Math.cos(yaw)];
 /**
- * Static boxes for a placed piece from its extras' box (kind 3): one around a free piece's turned footprint, a module run
- * (scaled sx along +X) in slices of about 1 m so a diagonal fence is not one fat box.
+ * Static boxes for a placed piece from its extras' box (kind 3): a module run (scaled sx along +X) in slices of about
+ * 1 m so a diagonal fence is not one fat box; a free piece turned off the axes in slices along its longer side, short
+ * enough that no box reaches more than 0.2 m past the piece's long faces (one box round a 4.6 m subway stair turned
+ * 30 degrees reached 1.9 m into the street beside it). Props boxes its plain bus shelters the same way.
  */
 export function pieceColliders(colliders, meta, x, y, z, yaw, sx = 1) {
-  const [x0, y0, z0] = meta.min, [x1, y1, z1] = meta.max, L = (x1 - x0) * sx, n = meta.kind === 'module' ? Math.max(1, Math.round(L)) : 1;
+  const [x0, y0, z0] = meta.min, [x1, y1, z1] = meta.max, L = (x1 - x0) * sx, D = z1 - z0, alongZ = meta.kind !== 'module' && D > L;
+  const n = meta.kind === 'module' ? Math.max(1, Math.round(L)) : Math.max(1, Math.ceil((Math.abs(Math.sin(yaw) * Math.cos(yaw)) * Math.max(L, D)) / 0.2));
   for (let k = 0; k < n; k++) {
-    const a = x0 * sx + (L * k) / n, b = x0 * sx + (L * (k + 1)) / n;
+    const a = alongZ ? x0 * sx : x0 * sx + (L * k) / n, b = alongZ ? x1 * sx : x0 * sx + (L * (k + 1)) / n;
+    const c = alongZ ? z0 + (D * k) / n : z0, d = alongZ ? z0 + (D * (k + 1)) / n : z1;
     let mx = Infinity, Mx = -Infinity, mz = Infinity, Mz = -Infinity;
-    for (const [lx, lz] of [[a, z0], [b, z0], [a, z1], [b, z1]]) { const [ox, oz] = rot(yaw, lx, lz); mx = Math.min(mx, ox); Mx = Math.max(Mx, ox); mz = Math.min(mz, oz); Mz = Math.max(Mz, oz); }
+    for (const [lx, lz] of [[a, c], [b, c], [a, d], [b, d]]) { const [ox, oz] = rot(yaw, lx, lz); mx = Math.min(mx, ox); Mx = Math.max(Mx, ox); mz = Math.min(mz, oz); Mz = Math.max(Mz, oz); }
     colliders.add(x + mx, y + y0 - 0.2, x + Mx, y + y1, z + mz, z + Mz, 3);
   }
 }

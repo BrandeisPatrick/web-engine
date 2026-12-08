@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { MapWorld, parseStreetKit, FURNITURE_TYPES, RBIT } from '@vibe/engine/world';
-import { crossingZones } from '../src/world/StreetKit.js';
+import { crossingZones, pieceColliders } from '../src/world/StreetKit.js';
 import { mapCities } from './helpers/cities.mjs';
 
 let failures = 0;
@@ -17,6 +17,19 @@ const missing = FURNITURE_TYPES.filter((t) => !(K[t] && K[t].meta.replaces === t
 check('every Furniture.js type has a kit piece that replaces it, with a mid level', !missing.length, missing.join(' '));
 check('without kit-near.glb the near level is the mid level', !kit.near && FURNITURE_TYPES.every((t) => K[t].geo[0] === K[t].geo[1]));
 check('the shelter keeps its glass apart (the blended mesh)', !!K.shelter.clear[1] && !!K.shelter.geo[1]);
+// a piece turned off the axes is boxed in slices that keep within 0.2 m of its long faces (one box round New York's
+// subway stair turned 30 degrees reached 1.9 m past them into the street, where the park-viaduct-north drive hit it)
+let bulge = 0;
+for (const meta of [K.subwayEntrance.meta, K.transitShelter.meta, { min: [-2.1, 0, -0.78], max: [2.1, 2.7, 0.78] }]) for (let deg = 0; deg < 180; deg += 7.5) {
+  const yaw = (deg * Math.PI) / 180, c = Math.cos(yaw), s = Math.sin(yaw), boxes = [];
+  pieceColliders({ add: (x0, y0, x1, y1, z0, z1) => boxes.push([x0, x1, z0, z1]) }, meta, 0, 0, 0, yaw);
+  const [a0, , b0] = meta.min, [a1, , b1] = meta.max, alongZ = b1 - b0 > a1 - a0;
+  for (const [x0, x1, z0, z1] of boxes) for (const [x, z] of [[x0, z0], [x0, z1], [x1, z0], [x1, z1]]) {
+    const lx = x * c - z * s, lz = x * s + z * c; // back into the piece's frame
+    bulge = Math.max(bulge, alongZ ? Math.max(a0 - lx, lx - a1) : Math.max(b0 - lz, lz - b1));
+  }
+}
+check("a turned piece's collider keeps within 0.2 m of its long faces (subway stair, both shelters)", bulge <= 0.2 + 1e-9, `${bulge.toFixed(2)} m`);
 
 const log = console.log;
 for (const k of ['info', 'warn']) console[k] = () => {};

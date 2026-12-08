@@ -1,6 +1,14 @@
 # Changelog
 
 ## Unreleased
+- A street piece turned off the axes no longer has a collider out in the street. Its collider was one axis-aligned box
+  round the turned footprint: New York's subway stair (2.3 x 5.7 m), turned 30 degrees with Manhattan's grid, got a
+  4.9 x 6.1 m box whose corner stood 1.9 m into the Park Avenue Tunnel road's 4.5 m carriageway, and the
+  park-viaduct-north drive hit it at (659, 645) every time once the wider sidewalks (rule 1.9) gave the stair room
+  there. A free piece is now boxed in slices along its longer side, short enough that no box reaches more than 0.2 m
+  past its long faces (`StreetKit.pieceColliders`, as parked cars in `Props.js`); the plain bus shelter's collider
+  goes through it too (it reached up to 1.8 m past its kerb face on Manhattan's avenues). `test/street-kit.mjs` checks
+  the stair and both shelters at every angle.
 - The scripted drive's speed for a turn counts the turn still to make from where the car points
   (`tools/checks/drive.mjs`). It counted from the start of the segment the car was on, so a bend half driven fell out
   of it: on New York's park-viaduct-south, halfway round the right-hand bend at the viaduct's foot, the speed it allowed

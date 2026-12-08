@@ -97,6 +97,7 @@ function lineDist(P, x, z) {
 }
 
 const POINT_LIGHTS = 8; // real lamp PointLights (see header)
+const SHELTER_BOX = { min: [-2.1, 0, -0.78], max: [2.1, 2.7, 0.78] }; // the plain bus shelter's collider (pieceColliders)
 // distance (m) beyond which a furniture type is hidden (per-instance culling in the BatchedMesh)
 const CULL = {
   cobra: 800, cobraRes: 650, pathOfGold: 700, doubleGlobe: 600, acorn: 400, mastPole: 700, mastArm: 700, pedPole: 550,
@@ -979,11 +980,7 @@ export class Props {
     if (this.spot(bx, bz, 0.2, 0, false)) this.sign(bx, this.baseY(bx, bz), bz, 'bus', yawFace(ax, az), 0.42, 0.72, 2.35, 'bus');
     if (this.keep) { const q = at(R, s, dir * (st.hw + 0.4)); this.keep.add(q.x, q.z, tx, tz, hl + 6, 0.9); } // the kit: the boarding strip at the kerb
     for (let u = -hl; u <= hl; u++) for (const v of [-0.75, 0, 0.7]) { const [gx, gz] = W(u, v); this.grid.add(gx, gz); }
-    if (big) pieceColliders(this.colliders, this.kit.pieces.transitShelter.meta, p.x, y, p.z, yaw);
-    else {
-      const ex = Math.abs(ax) * 2.1 + Math.abs(az) * 0.78, ez = Math.abs(az) * 2.1 + Math.abs(ax) * 0.78;
-      this.colliders.add(p.x - ex, y - 0.2, p.x + ex, y + 2.7, p.z - ez, p.z + ez, 3);
-    }
+    pieceColliders(this.colliders, big ? this.kit.pieces.transitShelter.meta : SHELTER_BOX, p.x, y, p.z, yaw);
     shelters.push({ x: p.x, z: p.z, name, tx, tz, hl }); cnt.shelters++;
   }
 
