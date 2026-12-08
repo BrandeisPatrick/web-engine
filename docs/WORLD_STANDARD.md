@@ -22,8 +22,8 @@ and 5 are what the map bake does. Not built: a merge lane is as wide as its whol
 bridge has no sidewalks (rule 2.5); a wall that overlaps a road by under 1.5 m is not pulled back (rule 3.3). Section 5 is built (`src/world/Roadside.js`, checked by `test/roadside.mjs` on Atlanta,
 Chicago and Miami). Section 6 (exits, entrances and the verge) is built for all four cities (`test/verge.mjs`; New
 York without the freeway kit's guidance). Section 7 (the ground where the driver looks) is built for Atlanta and New
-York (`test/ground.mjs`); Chicago and Miami have its driveway rule (7.4) and keep their plain sidewalks, lawns and car
-parks until their own pass. Rules 1.8 and 1.9 (bike lanes, sidewalks to the building line) and the car parks' mapped
+York (`test/ground.mjs`); Chicago and Miami have its driveway rule (7.4) and its plazas (7.6) and keep their plain
+sidewalks, lawns and car parks until their own pass. Rules 1.8 and 1.9 (bike lanes, sidewalks to the building line) and the car parks' mapped
 aisles (rule 7.8) are in the maps of Atlanta and New York (updated with the bake's `--update`), and so is section 8
 (the bare ground by its land use); Chicago's and Miami's maps have none of them until theirs are updated.
 
@@ -394,7 +394,7 @@ road. Built by `src/world/Ground.js` (the walk material, the lawn, the car parks
 network's sidewalks (`RoadNetwork.js`) and MapWorld's flat areas, figures in `GROUND` in `standard.js`. A city turns
 it on with `ground: { walk, lawn, lots }` in its world settings; Atlanta and New York do. Everything is drawn in the
 shader or from one canvas atlas made at load: no texture is downloaded for it. The phone tier keeps the plain
-concrete sidewalks (the walk material is desktop only); lawns and car parks are drawn on both.
+concrete sidewalks (the walk material is desktop only); lawns, plazas and car parks are drawn on both.
 
 1. **Kerb.** 0.17 m over the road's edge (the height the physics gives a sidewalk, `SIDEWALK_LIFT`), 0.3 m wide on
    top, its road-side edge rounded (a 3 cm arris on straight runs). Granite in Atlanta and New York (stones 1.7 to
@@ -416,7 +416,13 @@ concrete sidewalks (the walk material is desktop only); lawns and car parks are 
    cell edges).
 5. **Tree pits.** Under every street tree standing in a sidewalk, a 1.5 x 1.2 m pit along the kerb: a cast-iron
    grate or open mulch in a brick border, half each (New York's street kit places its own).
-6. **Plazas.** Square pavers 0.75 m, each a little lighter or darker than the next.
+6. **Plazas.** Square pavers 0.75 m along the plaza's longest side, each a little lighter or darker than the next
+   (New York: the dark granite of its pedestrian streets, 0.6 x 0.3 m in running bond). A plaza is the lowest of the
+   road surfaces: by rule 1.7, where the map's plaza overlaps a road, a car park's bays or another plaza, those keep
+   the ground. It lies 8 cm up, over the footpaths that cross it, whose plain ribbons would otherwise cover most of a
+   square. A square whose outline takes in its streets (`place=square`: Times Square, Herald Square) so paves only the
+   ground between them. Before, a plaza was drawn over the road: in New York 17,900 m2 of pavers lay on
+   carriageways, 6,100 m2 of it across 7th Avenue at Times Square.
 7. **Lawns.** Parks and the mown verge (section 6) a fresh lawn green that varies over tens of metres, the grass
    photo's detail kept; mowing stripes in the parks.
 8. **Car parks.** A lot is laid out along its own aisles where the map has them: the bake keeps each car park's

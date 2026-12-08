@@ -190,11 +190,11 @@ export class SolidBuf {
 
 /**
  * The sidewalks' buffer for the walk material (Ground.js). uv = (along, across) / 6: metres along the street and out
- * from its paved edge on the tops (a corner: in its first arm's frame; a plaza: world x, z), (along, height) on the
+ * from its paved edge on the tops (a corner: in its first arm's frame), (along, height) on the
  * faces; aWalk = (metres to the kerb line, metres to the frontage, kind): kind is the WALK value tag() set for the
  * vertices that follow, plus WALK.main on a main street's sidewalk (its brick band).
  */
-export const WALK = { strip: 0, ramp: 1, plaza: 2, corner: 3, face: 4, main: 8 };
+export const WALK = { strip: 0, ramp: 1, corner: 3, face: 4, main: 8 };
 class WalkBuf extends SolidBuf {
   constructor() { super(6); this.aux = []; this.kind = 0; }
   /** @param {number} [kind] */

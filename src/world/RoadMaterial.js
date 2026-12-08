@@ -19,6 +19,7 @@
 //   edges       a concrete gutter pan along kerbed streets, lighter older shoulders on freeways, a ragged verge where a
 //               freeway meets the ground; (wear) grit and a dark contact band along shoulders, barriers and walls and
 //               past a street's gutter pan, and roughness in 10 m patches so the low sun's streak breaks up
+//   plazas      (mode 5, MapWorld: the map's plazas under the roads) square pavers 0.75 m, each its own tone
 //   paint       lane / edge / centre lines, stop lines, crosswalks, gore chevrons, bike lanes (lines, a hatched buffer,
 //               green, a bicycle), car-park stall lines (mode 4), worn where tyres run, a hair raised;
 //               (wear) each 12 m of line worn by its own amount
@@ -346,7 +347,7 @@ float rH = 0.0, rRough = 1.0, rMetal = 0.0; // relief (mm), roughness factor, me
   // under every bay, polished aisles, bay lines; ac across the rows (0..hw: modules of bay, aisle, bay; hw < 0: none),
   // s along them (0..pw)
   float lotLine = 0.0;
-  if (mode > 3.5) {
+  if (mode > 3.5 && mode < 4.5) {
     float lt = ow;
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.333))) * (1.05 + 0.25 * lt), 0.35 + 0.3 * lt);
     float M = ${(2 * GROUND.stall.d + GROUND.stall.aisle).toFixed(2)}, D = ${GROUND.stall.d.toFixed(2)}, Wb = ${GROUND.stall.w.toFixed(2)};
@@ -362,6 +363,16 @@ float rH = 0.0, rRough = 1.0, rMetal = 0.0; // relief (mm), roughness factor, me
     rRough *= (1.0 - 0.2 * aisle) * (1.0 - 0.3 * oil);
     float dl = (fract(s / Wb + 0.5) - 0.5) * Wb;
     lotLine = rThin(dl, ${(GROUND.stall.line / 2).toFixed(3)}, fwidth(dl) * 0.5) * inBay * step(0.12, hd);
+  }
+  // ---- a plaza (mode 5, MapWorld: the map's plazas, cut away under the roads): square pavers 0.75 m in the plaza's
+  // frame (s along its longest side, ac across), each a little lighter or darker than the next, sanded joints
+  if (mode > 4.5) {
+    vec2 q = vec2(s, ac) / 0.75, f = fract(q);
+    float e = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)) * 0.75, jt = rThin(e, 0.004, fwidth(e) * 0.5);
+    float mk = texture2D(uMacro, vec2(s, ac) * 0.013 + 0.41).g / 0.048;
+    diffuseColor.rgb = vec3(0.29, 0.275, 0.245) * (0.9 + 0.14 * rHash(floor(q) + 0.5)) * clamp(0.8 + 0.2 * mk, 0.7, 1.2) * (1.0 - 0.5 * jt)
+      * clamp(0.55 + 0.45 * diffuseColor.g / 0.06, 0.7, 1.3); // the photo's grain
+    rRough = 0.85; rH -= jt;
   }
   float white = lotLine, yellow = 0.0, green = 0.0;
   if (mode > 2.5 && mode < 3.5) {

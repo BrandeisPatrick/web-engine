@@ -6,7 +6,7 @@
 //       tone every three, replaced, cracked and settled flags, tooled joints, broom finish near), a brick band along
 //       a main street's kerb, a granite or concrete kerb (stones with joints, a worn arris, tyre scuffs and road grime
 //       on the face), wear on the walking line and grime at the building line, gum, stains, utility covers and
-//       asphalt-patched flags, kerb ramps in newer concrete, plazas in square pavers. Relief as a derivative bump that
+//       asphalt-patched flags, kerb ramps in newer concrete. Relief as a derivative bump that
 //       fades with the pixel's footprint, so nothing shimmers far away.
 //   LAWN (GLSL)  a mown lawn's green from a grass photo's detail: MapWorld's park grass and Shore's verge grass.
 //   layoutLot(ring, holes, free, aisles)  one car park's bays: a row either side of each of its mapped aisles (the
@@ -79,14 +79,6 @@ vec3 gC; float gH = 0.0, gR = 0.86; vec2 gTilt = vec2(0.0);
     gC *= 1.0 - 0.35 * (1.0 - smoothstep(-0.4, 0.0, w.y));            // the back face's foot in the ground
     gR = mix(0.9, 0.7, uKerbG) * (1.0 - 0.2 * scuff);
     gH = -0.8 * gThin(j, 0.004, aa);
-  } else if (kind > 1.5 && kind < 2.5) { // ---- plaza: 0.75 m square pavers in world space, each its own tone
-    vec2 q = P / 0.75, f = fract(q), id = floor(q);
-    float e = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)) * 0.75;
-    float hp = gHash(id);
-    gC = tone * (0.9 + 0.14 * hp) * (0.94 + 0.12 * gNoise(P * 0.15)) * mix(1.0, agg, 0.4);
-    float jt = gThin(e, 0.004, aa);
-    gC *= 1.0 - 0.5 * jt;
-    gH = -jt; gR = 0.8;
   } else {
     // ---- tops: kerb stone, brick band, flags (w = along, across from the paved edge; a corner: its first arm's frame)
     float kerb = 1.0 - smoothstep(kW - aa, kW + aa, kd);

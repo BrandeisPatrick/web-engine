@@ -1,6 +1,14 @@
 # Changelog
 
 ## Unreleased
+- Plazas no longer pave over roads (standard rule 7.6). A plaza was drawn over the road, so where the map's
+  plaza overlapped a road the pavers covered its lanes: in New York 17,900 m2 of them, 6,100 m2 across 7th Avenue at
+  Times Square, whose `place=square` outline takes in the avenue and its cross streets, and about 5 m of 6th Avenue's
+  lanes and the cross streets beside the plazas north of 47th Street. Plazas are now the lowest road surface, in the
+  road buffer over the footpaths that cross them (the road material's mode 5: square pavers 0.75 m along each plaza's longest side;
+  New York lays its dark granite running bond on them, as on its pedestrian streets), so a road, a car park's bays and
+  an earlier plaza keep the ground where they overlap (rule 1.7); Atlanta's five duplicate plazas are drawn once. Drawn
+  on both tiers; the walk material's plaza pavers are gone. `test/ground.mjs` checks no plaza lies on a road.
 - The bare ground has its own surfaces in Atlanta and New York (standard section 8, `LAND` in standard.js). Atlanta
   left 28 % of its box (219 ha) between the mapped surfaces as plain lawn or concrete; the real map says it is 49 ha of
   yards, 20 ha of commercial grounds, 16 ha of campus, 18 ha of construction and brownfield, and 106 ha nothing at all.

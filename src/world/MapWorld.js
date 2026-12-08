@@ -42,7 +42,7 @@ import { PhysicsWorld } from '../physics/PhysicsWorld.js';
 import { makeFacadeTextures, loadPbrTextures, PBR } from './FacadeTextures.js';
 import { BuildingBuilder, TileBuildingBuilder, BuildingHeights, createFacadeMaterials, releaseTileBuffers } from './Buildings.js';
 import { TileStreamer } from './TileStreamer.js';
-import { RoadNetwork, createRoadMaterial, RBIT, SolidBuf, WALK } from './RoadNetwork.js';
+import { RoadNetwork, createRoadMaterial, RBIT, SolidBuf } from './RoadNetwork.js';
 import { createWalkMaterial, walkStyle, LAWN, layoutLot, lotDetail, GroundDecals, treePits } from './Ground.js';
 import { GROUND } from './standard.js';
 import { Props } from './Props.js';
@@ -735,13 +735,6 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
       drapePolygon(GS, r, (pk.hl || []).map((h) => sanitizeRing(h)).filter(Boolean), 0.03, pkSink);
     }
     const pm = Pk.build(this.mat.grass); if (pm) { pm.name = 'parks'; this.group.add(pm); }
-    // plazas -> concrete (the walk's pavers when the sidewalks have their own material)
-    this.net.walk.tag(WALK.plaza);
-    for (const pz of d.plazas) {
-      const r = sanitizeRing(pz && pz.p); if (!r) continue;
-      drapePolygon(GS, r, (pz.hl || []).map((h) => sanitizeRing(h)).filter(Boolean), 0.08, sink(this.net.walk, [0.8, 0.77, 0.72]));
-    }
-    this.net.walk.tag(WALK.strip);
     // parking lots -> asphalt (into the road buffer). ground.lots: laid out in bays (Ground.js layoutLot: along the
     // lot's mapped aisles, lot.a, else rows in its minimum-area rectangle), each layout's strips (rows of bays, aisles)
     // the lot clipped to them, drawn by the road shader's car park (mode 4) from the layout's frame (ac across the
@@ -772,6 +765,21 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
           this.net.tiers.push({ tier, t0, t1: RB.idx.length / 3 });
         }
       }
+    });
+    // plazas -> pavers (the road material's mode 5) in the road buffer, so a road keeps the ground where a plaza overlaps
+    // it (trimUnder; WORLD_STANDARD rule 7.6: a square whose outline takes in its streets, as Times Square's does, paves
+    // only the ground between them); 8 cm up, over the footpaths' ribbons that cross it (minorPath, 6.5 and 7.5 cm);
+    // the pavers run along the plaza's longest side
+    d.plazas.forEach((pz) => {
+      const r = sanitizeRing(pz && pz.p); if (!r) return;
+      let u = [1, 0], L = 0;
+      r.forEach((a, i) => { const b = r[(i + 1) % r.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l > L) { L = l; u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; } });
+      const t0 = RB.idx.length / 3;
+      drapePolygon(GS, r, (pz.hl || []).map((h) => sanitizeRing(h)).filter(Boolean), 0.08, open({
+        vert: (x, y, z, n) => RB.v(x, y, z, z * u[0] - x * u[1], x * u[0] + z * u[1], 0, 0, 0, 0, 5, -1e5, 0, 1e5, 0, [n[0], n[1], n[2]]),
+        tri: (a, b, e) => RB.idx.push(a, b, e),
+      }));
+      this.net.tiers.push({ tier: 0.3, t0, t1: RB.idx.length / 3 }); // under the roads and a car park's bays and aisles
     });
     this._decals = this.lots.length || this.mat.walk ? new GroundDecals() : null; // built after the trees (_buildPits)
     if (this.lots.length) lotDetail(this.lots, this.net.solid, this._decals, (x, z) => GS.heightAt(x, z) + 0.045); // wheel stops with the concrete

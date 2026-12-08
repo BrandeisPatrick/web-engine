@@ -4,7 +4,7 @@
 // built as their demos build them: lots laid out with accessible bays and their hatched aisles, the walk mesh's
 // attribute, the decals lifted with a polygon offset (rule 1.7), tree pits only in sidewalks, and the sidewalk drawn
 // where the physics puts it: almost none of it stands at kerb height over a driveway the car drives at road height
-// (before this check: Atlanta 11,514 m2, New York 1,333 m2); and the bare ground by its land use (section 8): gravel,
+// (before this check: Atlanta 11,514 m2, New York 1,333 m2), plazas under no road; and the bare ground by its land use (section 8): gravel,
 // rough grass and the trees it plants, none on a park, car park, plaza or water, none nearer a road than its kind allows.
 // Run: node --import ./test/helpers/dom-shim.mjs test/ground.mjs
 import fs from 'node:fs';
@@ -74,6 +74,21 @@ for (const [city, walk] of [['atlanta', 'atlanta'], ['nyc', 'nyc']]) {
     }
   }
   check(`${city}: sidewalk at kerb height over driveways at most 0.4 % of the walk`, drive <= 0.004 * top, `${Math.round(drive)} of ${Math.round(top)} m2`);
+  // plazas (rule 7.6): the road buffer's pavers (mode 5), cut away where a road's ribbon runs (a triangle whose centre
+  // lies 0.5 m inside one, away from its ends: before, New York had 17,900 m2 of them; Times Square over 7th Avenue)
+  let pz = 0, pzOn = 0;
+  for (const o of meshes.filter((m) => m.name === 'roads')) {
+    const P = o.geometry.attributes.position, M = o.geometry.attributes.aRoad2, I = o.geometry.index;
+    for (let t = 0; t < I.count; t += 3) {
+      const v = [0, 1, 2].map((j) => I.getX(t + j)); if (M.getZ(v[0]) < 4.5) continue;
+      const [x, y, z] = [0, 1, 2].map((k) => v.reduce((n, i) => n + P.getComponent(i, k), 0) / 3);
+      const ar = Math.abs((P.getX(v[1]) - P.getX(v[0])) * (P.getZ(v[2]) - P.getZ(v[0])) - (P.getZ(v[1]) - P.getZ(v[0])) * (P.getX(v[2]) - P.getX(v[0]))) / 2;
+      let on = false;
+      world.net.segHash.forEachNear(x, z, 0, (sg, u, lat) => { if (u > 0 && u < 1 && sg.hw - Math.abs(lat) > 0.5 && Math.abs(sg.ha + (sg.hb - sg.ha) * u - y) < 0.2) on = true; });
+      pz += ar; if (on) pzOn += ar;
+    }
+  }
+  check(`${city}: plazas are paved, and none over a road (rule 7.6)`, pz > 0 && pzOn < 1, `${Math.round(pzOn)} of ${Math.round(pz)} m2 on a road`);
   // the bare ground by its land use (standard section 8, Verge.js): gravel, rough grass, and trees on open ground only
   const V = world.verge, ha = (A) => Math.round(A.reduce((n, v) => n + (v > 127), 0) * V.cell * V.cell / 1000) / 10;
   const covered = ['parks', 'parking', 'plazas', 'water'].flatMap((k) => map[k] || []).filter((o) => o && o.p && o.p.length > 2);
