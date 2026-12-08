@@ -580,12 +580,15 @@ export function cutMeshes(net, cut, top) {
   // street, with no parapet across the street. A wall kit (net.cut 'kit', WallKit.js) draws them instead, and the other
   // concrete over the cutting (decks' faces and undersides, piers) moves to net.cutConcrete for it to draw in its own
   if (net.cut === 'kit') {
-    const P = S.pos, N = S.nor, I = S.idx, keep = [], tri = [];
-    for (let i = 0; i < I.length; i += 3) {
-      const v = I.slice(i, i + 3), over = N[v[0] * 3 + 1] < 0.5 && v.some((j) => cut.inside(P[j * 3], P[j * 3 + 2]));
-      (over ? tri : keep).push(...v);
+    const P = S.pos, N = S.nor, tri = [];
+    for (const k of ['idx', 'idxD']) { // the buffer's detail too (SolidBuf)
+      const I = S[k], keep = [];
+      for (let i = 0; i < I.length; i += 3) {
+        const v = I.slice(i, i + 3), over = N[v[0] * 3 + 1] < 0.5 && v.some((j) => cut.inside(P[j * 3], P[j * 3 + 2]));
+        (over ? tri : keep).push(...v);
+      }
+      S[k] = keep;
     }
-    S.idx = keep;
     const C = net.cutConcrete = { pos: [], nor: [], col: [], idx: [] }, at = new Map(); // its own copy: the solid buffer is freed after load
     for (const j of tri) {
       if (!at.has(j)) { at.set(j, at.size); for (const [k, A] of [['pos', P], ['nor', N], ['col', S.col]]) C[k].push(A[j * 3], A[j * 3 + 1], A[j * 3 + 2]); }

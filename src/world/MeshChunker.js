@@ -211,6 +211,31 @@ export function replaceWithChunks(mesh, o = {}) {
   return r;
 }
 
+const _cam = new THREE.Vector3();
+/**
+ * Draw the triangles past class 0 (geometry.userData.classStarts: a tile's, or a merged mesh's built in class order)
+ * only while the camera is within `far` m of the mesh's bounds, in every pass (main view, shadow maps): low relief that
+ * is thinner than a pixel farther off. Every mesh under obj that has classStarts; returns obj.
+ * @param {THREE.Object3D} obj
+ * @param {number} far
+ */
+export function detailWithin(obj, far) {
+  obj.traverse((m) => {
+    const g = m.isMesh && m.geometry, cs = g && g.userData.classStarts;
+    if (!cs || cs.length < 3) return;
+    if (!g.boundingBox) g.computeBoundingBox();
+    let box = null; // world bounds, on the first draw (the matrices are set by then)
+    const pick = (cam) => {
+      if (!box) box = g.boundingBox.clone().applyMatrix4(m.matrixWorld);
+      g.drawRange.count = box.distanceToPoint(_cam.setFromMatrixPosition(cam.matrixWorld)) > far ? cs[1] : Infinity;
+    };
+    const rb = m.onBeforeRender, sb = m.onBeforeShadow;
+    m.onBeforeRender = function (r, s, cam) { pick(cam); rb.apply(this, arguments); };
+    m.onBeforeShadow = function (r, o, cam) { pick(cam); sb.apply(this, arguments); }; // the view's camera, not the light's
+  });
+  return obj;
+}
+
 /** Sum of triangles / tiles of a chunked group (debug). */
 export function chunkStats(obj) {
   let tiles = 0, tris = 0;
