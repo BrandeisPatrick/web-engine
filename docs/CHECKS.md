@@ -18,12 +18,13 @@ system temp folder. Coordinates are the bake frame: metres from the map's centre
 | Does every raised deck hold a car? | `node --import ./test/helpers/dom-shim.mjs test/deck-barriers.mjs [--city=...]` | every line PASS: 0 m of deck edge with a drop beside and no barrier collider, every drive into a barrier stays on the deck | 11 s; no | "A car running wide on a bridge goes off it" (Chicago's Lake Shore Drive exit, Miami's causeway exit ramp) |
 | Do merges, exits and lane drops build right? | `node test/road-merges.mjs` | all PASS | 2 s; no | The freeway merges track |
 | Is the freeway kit out of the lanes and off the decks? | `node --import ./test/helpers/dom-shim.mjs test/roadside.mjs [--city=...]` | all PASS | 7 s; no | The freeway kit track |
-| Is the ground where the driver looks laid out right (car park bays, accessible bays, no sidewalk at kerb height over a driveway)? | `node --import ./test/helpers/dom-shim.mjs test/ground.mjs` | `all passed` | 8 s; no | "The map or the buildings need way more detail" (the ground pass, standard section 7) |
+| Is the ground where the driver looks laid out right (car park bays, accessible bays, no sidewalk at kerb height over a driveway, no plaza or footpath over a road)? | `node --import ./test/helpers/dom-shim.mjs test/ground.mjs` | `all passed` | 8 s; no | "The map or the buildings need way more detail" (the ground pass, standard section 7) |
 | Do the landmarks sit on their map records? | `node test/landmarks.mjs` | all PASS | 1 s; no | The landmark track |
 | Is one city's map sound, all gates at once? | `npm run map:check -- <city \| city.json>` | `every judged gate passed`, exit 0 | about 1 min; no (network once) | "When we extend the map, these problems will come over again" |
 | Does our map leave out a real road, narrow it, or build one that is not there? | `node tools/checks/map-vs-osm.mjs <city> [--png=out.png]` | only what is on purpose: Atlanta 486 m cut (its covered side streets and a few ramps), Chicago 323 m, New York and Miami 0 | 30 s first, 1 s cached; no | "Look at your map. You can use Google Maps." |
 | Do two road surfaces fight over the same ground (standard 1.7)? | `node --import ./test/helpers/dom-shim.mjs tools/road-overlaps.mjs <city.json> [--prepare=module:export] [--cut]` | 0 places in every city (Atlanta, Chicago, New York, Miami); `test/road-overlaps.mjs` in `npm test` fails on any | 6 to 11 s; no | "The asset is flashing irregularly." "Is there a way to quickly diagnose where?" |
 | What does our map look like here? | `node tools/checks/draw-map.mjs <city> <out.png> [--box=x0,z0,x1,z1]` | a picture to set beside the real map | 3 s; Chrome to save a PNG (`.svg` needs none) | "Look at your map" |
+| What does our map leave as bare ground, and what does the real city have there? | `node tools/checks/ground-vs-osm.mjs <city> [--png=out.png] [--box=...]` | the bare share by real kind and land-use tag (Atlanta 28 %: 13.4 % nothing mapped, 11.9 % land use with no surface; New York 8.5 %), what our map's land use makes of it, the largest bare patches, the real buildings we lack | 50 s first, 3 s cached; Chrome for the PNG | "The map is not suitable for a game" |
 | What does this place look like from here? | `node tools/checks/shots.mjs <city> tools/checks/data/<city>-shots.json <prefix>` | the pictures | about 1 min; GPU, second lane | Every before/after of the round |
 | How much did a picture change? | `node tools/checks/pictures.mjs diff a.png b.png [change.png]`, `... sheet spec.json` | `changed` near 0 % for "nothing should change" | seconds; Chrome | The test picture that differed between loads |
 | Can a car drive every ramp, bridge and main street? | `node tools/checks/drive.mjs <city> tools/checks/data/<city>-routes.json [--only=a,b]` | `all N route(s) clean` (no hits, no falls, every route done) | 1 min load, then about 30 s a route; GPU, second lane | The bridge work in Atlanta |
@@ -159,10 +160,23 @@ this branch's history.
 ### `tools/checks/draw-map.mjs`: our map, drawn
 
 A plain top-down drawing of a baked map as the game builds its roads: each road at its real paved width
-(`roadStyle`), decks outlined, freeways orange, main roads named, a 200 m scale; `--box` for one area, `--overlay` for
-a findings file from `map-vs-osm.mjs`. Set the same box on an OpenStreetMap view beside it; publish only our own
+(`roadStyle`) over its sidewalks, footpaths, car parks with their aisles and rows of bays, bike lanes green, decks
+outlined, freeways orange, main roads named, a 200 m scale; `--box` for one area, `--overlay` for a findings file
+from `map-vs-osm.mjs`. Set the same box on an OpenStreetMap view beside it; publish only our own
 drawings and OpenStreetMap data. Sample: `wrote .../atl-north.png (1200 x 750)` for
 `--box=-200,-1400,1400,-400 --px=1200`.
+
+### `tools/checks/ground-vs-osm.mjs`: the ground between the roads
+
+Rasterises our map at 2 m as the game builds it (roads, sidewalks and their frontage to a building, paths, buildings,
+parks, squares, car parks, water, track) and the real map's ground cover above ground (the Overpass job `groundJob()`
+in `tools/bake-map.mjs`: buildings, land use, leisure, car parks, squares and pedestrian areas, water, railway land),
+and reports our bare ground by what the real map has there (by kind, then by land-use tag), what our map's own land
+use (`uses`, standard section 8) makes of it, the largest bare patches, and the real buildings that stand on our bare
+ground. `--png` draws the map with the bare ground coloured by that reading. It is how the car parks with no markings
+(54 ha in Atlanta) and the dropped greenery were found, then what the rest is: in Atlanta 49 ha of yards, 20 ha of
+commercial grounds, 16 ha of campus, 18 ha of construction and brownfield, 106 ha unmapped; that is what section 8
+paints. Sample: `== atlanta: bare ground ... 219.4 ha, 28.0 % of the box`.
 
 ## Pictures and drives
 
@@ -209,9 +223,10 @@ Atlanta's 40 routes (`tools/checks/data/atlanta-routes.json`) are the Connector 
 ramp the designed map keeps (`ramp-nb-on-spring`, ...), on-and-off pairs, and the streets over the cutting.
 Chicago's 19 (`chicago-routes.json`) are Lake Shore Drive both ways with its Randolph and Illinois exits, the river
 bridges, Upper Wacker, Roosevelt Road, the Eisenhower westbound and streets under the L and Lake Shore Drive; New
-York's 7 (`nyc-routes.json`) the Park Avenue Viaduct both ways, the bus terminal's deck, the streets under both and
-West 39th Street (a one-lane street with parked cars); Miami's 4 (`miami-routes.json`) the flyover off the causeway,
-the street under it and Alton Road beside it, both ways.
+York's 11 (`nyc-routes.json`) the Park Avenue Viaduct both ways, the bus terminal's deck, the streets under both,
+West 39th Street (a one-lane street with parked cars), and 6th, 7th and 8th Avenues and West 43rd Street, the
+streets its bike lanes widened (every 20 m of each, from the map), to 60 m short of the map-edge wall; Miami's 4
+(`miami-routes.json`) the flyover off the causeway, the street under it and Alton Road beside it, both ways.
 `--shots` saves a picture halfway and at the end; `--time=world.walls.update` times every call of a game function
 during the drive (the check that showed the wall kit's near level cost under 0.3 ms). A long list holds the GPU: run
 it in chunks of five routes, one second-lane ticket each (`gpu-share.sh`; its timings are rough there, as the GPU is shared). Sample:

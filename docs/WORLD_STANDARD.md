@@ -22,8 +22,10 @@ and 5 are what the map bake does. Not built: a merge lane is as wide as its whol
 bridge has no sidewalks (rule 2.5); a wall that overlaps a road by under 1.5 m is not pulled back (rule 3.3). Section 5 is built (`src/world/Roadside.js`, checked by `test/roadside.mjs` on Atlanta,
 Chicago and Miami). Section 6 (exits, entrances and the verge) is built for all four cities (`test/verge.mjs`; New
 York without the freeway kit's guidance). Section 7 (the ground where the driver looks) is built for Atlanta and New
-York (`test/ground.mjs`); Chicago and Miami have its driveway rule (7.4) and keep their plain sidewalks, lawns and car
-parks until their own pass.
+York (`test/ground.mjs`); Chicago and Miami have its driveway rule (7.4) and its plazas (7.6) and keep their plain
+sidewalks, lawns and car parks until their own pass. Rules 1.8 and 1.9 (bike lanes, sidewalks to the building line) and the car parks' mapped
+aisles (rule 7.8) are in the maps of Atlanta and New York (updated with the bake's `--update`), and so is section 8
+(the bare ground by its land use); Chicago's and Miami's maps have none of them until theirs are updated.
 
 Figures are metres. They are United States practice (AASHTO "Green Book", the Interstate standards, NACTO's
 urban street guide) rounded to a decimetre. Where the game departs from the real figure it says so.
@@ -105,7 +107,8 @@ Rules that go with the table:
    outside them.
 3. **A lane count from the map wins over the default; a width from the map wins over both** when it is at least
    2.7 m a lane and under 60 m.
-4. **Car-park lanes are not roads.** `parking_aisle` and `drive-through` ways are dropped when the map is baked.
+4. **Car-park lanes are not roads.** `parking_aisle` and `drive-through` ways are dropped from the roads when the map
+   is baked (the aisles go onto their car parks, rule 7.8).
    **A road under something is not built, except a short run of a through road.** The bake drops ways tagged
    `tunnel`, `covered` or below ground (layer or level under 0). A run of such ways of a through class (`UNDER_KEPT`:
    tertiary and up, their ramps, unclassified and residential) is kept as ground road (`u: 1` in the map: something
@@ -158,14 +161,37 @@ Rules that go with the table:
    road keeps its ground over a gore, that over an unmarked road, that over a car park or a cutting's floor; between
    two of one kind the higher class keeps it (`RANK`; a ramp ranks half a class below its road), then the wider, then
    the one built first. Surfaces more than 4 cm apart are left alone (a cutting's floor under the road above it).
-   Nothing is hidden with a depth offset. Where ribbons share a junction box they draw the same plain asphalt there,
+   A footpath, cycleway or pedestrian way drawn as a plain ribbon (`minorPath`, 2.5 cm over the road) stops where a
+   carriageway runs, across it or along it (`minorRibbons`, tested every 0.5 m at its centre and both edges): before,
+   10,200 m2 of them lay on Atlanta's carriageways and 860 m2 on New York's (Broadway's plaza across the cross streets
+   at Times Square). Nothing is hidden with a depth offset. Where ribbons share a junction box they draw the same plain asphalt there,
    so their overlap cannot be seen. `tools/road-overlaps.mjs` finds every spot where two road
    surfaces lie on each other (any `city.json`); `test/road-overlaps.mjs` holds the cities to it.
-8. **Parked cars leave a lane to drive.** A parked car and its collider stand inside its parking lane (a car at an
-   angle to the axes is boxed in slices short enough to bulge no more than 0.2 m past its side), and a side's parking lane
-   takes cars only where the travelled way left beside them is at least 3.3 m (`PARK_CLEAR`). A one-lane street
-   (a local street of 8 m: 3.2 m between its parking lanes) parks on its right side only; its left parking lane
-   stays empty, so the way to drive is 5.6 m. A street of two lanes or more keeps both sides.
+8. **A bike lane the map gives a street is part of its paved width** (`BIKE` in standard.js; the bake's `bk`
+   [left, right] from the map's `cycleway` tags; `roadStyle`). A painted lane is 1.8 m, a track (a lane behind a
+   hatched buffer, the map's kerb-separated lanes on Manhattan's avenues and cross streets) 3.0 m with its 0.9 m
+   buffer; each is a shoulder outside the lanes, and a parking lane lies beyond it at the kerb: lanes, bike lane,
+   parking lane, kerb. Only streets with markings get them (not decks, freeways, expressways, service roads or
+   shared streets). A bike lane is a shoulder for rule 5: where the street does not fit, it narrows before the lanes,
+   and under 1.4 m (`BIKE.min`) the street draws none. Paint: a solid line at the lanes' edge, another where a parking
+   lane lies beyond, diagonal hatching across a track's buffer, green paint (a track all along, a painted lane for
+   the last 25 m before a junction) clear of the gutter pan, a bicycle (no lettering) every 60 m; none of it in a
+   junction box.
+9. **Where buildings line a street, its sidewalks reach the building line.** The table's sidewalk is the least a
+   street gets. The bake (`tools/fit-roads.mjs` walkWidths, after the fit) looks across each side of a street every
+   4 m: a side is lined when a building stands within 8 m of the paved edge at 60 % of its points or more (`FRONTAGE`).
+   A lined street's sidewalk (`sw` in the map) is the gap from paved edge to building that a quarter of those points
+   fall under, so three quarters of the street have their building at least that far back; it is never under the
+   table's figure nor over 6.0 m. A wider sidewalk does not move the kerb: the paved width stays. Manhattan's avenues
+   have 4.5 to 6 m and its cross streets 3.5 to 4.5 m; New York's avenues now average 4.8 to 5.0 m and its cross
+   streets 3.9 m (from 3.4 and 2.7). A street with houses set back behind yards is rarely lined (Atlanta: 10.7 of its
+   94 km of sidewalked streets are). Where a building stands closer than the sidewalk, the sidewalk runs under it.
+10. **Parked cars leave a lane to drive.** A parked car and its collider stand inside its parking lane (a car at an
+    angle to the axes is boxed in slices short enough to bulge no more than 0.2 m past its side), and a side's parking
+    lane takes cars only where the travelled way left beside them (lanes and shoulders, a bike lane included) is at
+    least 3.3 m (`PARK_CLEAR`). A one-lane street (a local street of 8 m: 3.2 m between its parking lanes) parks on
+    its right side only; its left parking lane stays empty, so the way to drive is 5.6 m. A street of two lanes or
+    more keeps both sides.
 
 ## 2. Bridges
 
@@ -437,7 +463,7 @@ road. Built by `src/world/Ground.js` (the walk material, the lawn, the car parks
 network's sidewalks (`RoadNetwork.js`) and MapWorld's flat areas, figures in `GROUND` in `standard.js`. A city turns
 it on with `ground: { walk, lawn, lots }` in its world settings; Atlanta and New York do. Everything is drawn in the
 shader or from one canvas atlas made at load: no texture is downloaded for it. The phone tier keeps the plain
-concrete sidewalks (the walk material is desktop only); lawns and car parks are drawn on both.
+concrete sidewalks (the walk material is desktop only); lawns, plazas and car parks are drawn on both.
 
 1. **Kerb.** 0.17 m over the road's edge (the height the physics gives a sidewalk, `SIDEWALK_LIFT`), 0.3 m wide on
    top, its road-side edge rounded (a 3 cm arris on straight runs). Granite in Atlanta and New York (stones 1.7 to
@@ -459,18 +485,64 @@ concrete sidewalks (the walk material is desktop only); lawns and car parks are 
    cell edges).
 5. **Tree pits.** Under every street tree standing in a sidewalk, a 1.5 x 1.2 m pit along the kerb: a cast-iron
    grate or open mulch in a brick border, half each (New York's street kit places its own).
-6. **Plazas.** Square pavers 0.75 m, each a little lighter or darker than the next.
+6. **Plazas.** Square pavers 0.75 m along the plaza's longest side, each a little lighter or darker than the next
+   (New York: the dark granite of its pedestrian streets, 0.6 x 0.3 m in running bond). A plaza is the lowest of the
+   road surfaces: by rule 1.7, where the map's plaza overlaps a road, a car park's bays or another plaza, those keep
+   the ground. It lies 8 cm up, over the footpaths that cross it, whose plain ribbons would otherwise cover most of a
+   square. A square whose outline takes in its streets (`place=square`: Times Square, Herald Square) so paves only the
+   ground between them. Before, a plaza was drawn over the road: in New York 17,900 m2 of pavers lay on
+   carriageways, 6,100 m2 of it across 7th Avenue at Times Square.
 7. **Lawns.** Parks and the mown verge (section 6) a fresh lawn green that varies over tens of metres, the grass
    photo's detail kept; mowing stripes in the parks.
-8. **Car parks.** Each lot is laid out in its minimum-area rectangle: rows along its long side, modules of two rows
-   of 90 degree bays 2.7 x 5.5 m on a 7.3 m two-way aisle (a single row on its aisle in what is left), centred across
-   the lot, a 6 m cross aisle kept free at both ends; no rows in a lot where fewer than 4 bays fit along. The road
-   shader draws the bay lines (0.1 m, white, worn), oil under each bay and polished aisles from the lot's frame. Wheel
+8. **Car parks.** A lot is laid out along its own aisles where the map has them: the bake keeps each car park's
+   mapped aisles (`parking_aisle`, which rule 1.4 drops as roads) on the lot (`a` in the map), and each aisle piece
+   gets a row of 90 degree bays 2.7 x 5.5 m either side of its 7.3 m two-way lane, the longest aisles first: a later
+   piece keeps only the stretches no earlier module covers (a cross aisle through the rows gets no bays of its own;
+   neighbours up to half a bay too close keep their rows and lose the bays that overlap). A lot with none is laid out in its
+   minimum-area rectangle: rows along its long side, modules of two rows on a two-way aisle (a single row on its aisle
+   in what is left), centred across the lot, a 6 m cross aisle kept free at both ends; no rows in a lot where fewer
+   than 4 bays fit along. Each row and each aisle is the lot clipped to it, drawn at the lot's height in its layout's
+   frame: by rule 1.7 an aisle keeps the ground over a neighbour's bays and the bays keep it over the bare lot. The
+   road shader draws the bay lines (0.1 m, white, worn), oil under each bay, polished aisles and one tone per lot. Wheel
    stops (1.8 x 0.15 x 0.12 m, concrete, now and then yellow, 0.75 m in from the head; no collider) stand in the bays
    whose head is on the rows' outer edge; in a lot of 10 bays or more, one bay in 25 (at least one) is accessible: a
    blue square with a white seated figure (no lettering) and the hatched aisle in the bay beside it. A bay counts
-   when it lies in the lot, clear of roads, buildings and sidewalks; `world.lots` lists every lot's frame and bays for
-   whatever stands in them (lamps, ticket machines). Lights and furniture are not placed here.
+   when it lies in the lot, clear of roads, buildings and sidewalks; `world.lots` lists every layout's frame and bays
+   (`lot`: its car park) for whatever stands in them (lamps, ticket machines). Lights and furniture are not placed here.
 9. **Flicker (rule 1.7).** Nothing new lies in one plane with another surface: the decals (accessible bays, tree
    pits) are 4 mm over what they mark with a polygon offset; the walk, the kerb and the aprons are drawn where the
    old sidewalk and ribbons were.
+
+## 8. The bare ground between the mapped surfaces
+
+What is left between the roads, sidewalks, buildings, parks, car parks, plazas, water and tracks: in Atlanta 28 % of
+the map's box before this section (219 ha; `tools/checks/ground-vs-osm.mjs`), in New York 8.5 %. The real map says
+what it is through its land use: yards (`landuse=residential`), campus grounds (universities, schools, hospitals,
+churches), commercial grounds, rail and industrial yards, construction sites and vacant lots; and a good part of it
+is not mapped at all. The bake keeps that land use (`uses` in the map: rings with a kind `k`; tools/bake-map.mjs
+`bakeUses`, also by `--update`) and the verge class (section 6, `src/world/Verge.js`) paints the bare ground by it, by
+logic rather than a copy of each lot; figures in `LAND` in `standard.js`. A map baked before its land use (Chicago,
+Miami until their update) keeps the verge as it was.
+
+1. **Yards** (residential): mown lawn, concrete round a house's foot (rule 6's verge), a yard tree (the garden mix:
+   crape myrtle, dogwood, magnolia, water oak) per 300 m2 of open lawn, none within 4 m of a road.
+2. **Campus grounds** (university, college, school, hospital, place of worship; institutional, religious and
+   education land): lawn with a tree per 450 m2, none within 5 m of a road.
+3. **Commercial grounds** (commercial, retail, office): a concrete apron out to 12 m from a building (forecourts,
+   loading yards), lawn beyond with a tree per 900 m2.
+4. **Works** (industrial, railway, depot, garages): gravel, worn to bare earth in tracks, concrete out to 6 m from a
+   building.
+5. **Sites** (construction, brownfield): gravel and bare earth, no trees.
+6. **Vacant land** (greenfield, and unmapped ground with no building within 30 m): mown for 6 m along a road, rough
+   beyond (unmown grass gone to straw in patches, earth showing through), woods in clumps (loblolly pine and oaks, a
+   tree per 100 m2 where the clump noise, 60 m across, is over 0.55, one in seventeen of that elsewhere), no trunk
+   within 8 m of a road. Unmapped ground nearer a building keeps the verge's lawn or concrete (rule 6).
+7. **Edges.** The class is a texel every 4 m, smoothed 1-2-1 before the ground material reads it, so a surface's edge
+   is rounded and soft, never a stair of 4 m steps. Ground a land use speaks for is drawn so even where the land class
+   reads natural (the class's urban weight leaves the rest of the natural ground as it was).
+9. **Trees drawn.** The vegetation draws at most 12,000 trees unless the city asks for more (`vegetation.max`); the
+   ones past it are the last placed, the bare ground's first. Atlanta's desktop tier draws 16,000 (its street trees,
+   verge woods and parks already came to 13,600, so the parks' last trees were being left out); its phone tier keeps
+   12,000 and so has none of the bare ground's trees.
+8. **Where it is not.** Nothing is painted or planted on a park, car park, plaza or water, or within 4 m of a track;
+   the trees keep their own distance from roads (above) and 2 m from a building (`test/ground.mjs`).

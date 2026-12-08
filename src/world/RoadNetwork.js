@@ -17,7 +17,7 @@
 // Road vertex buffer (RoadBuf.v), read by the road shader: aRoad = (ac across, s along, hw, pw), aRoad2 = (lanes,
 // oneway, mode, eR), aRoad3 = (eL, flags: 1 white left edge + 2 kerbed + 4 deck + 8 x a driveway's apron in dm, left /
 // right shoulder), aInt = junction data. mode = markings (0 none, 1 street, 2 freeway), 3 gore (chevrons; ac across the
-// strip, s from the nose) or 4 a car park laid out in bays (MapWorld ground.lots: ac / s its frame). eR / eL: extra carriageway width (m) beyond the lane frame
+// strip, s from the nose) or 4 a car park laid out in bays (MapWorld ground.lots: ac / s a layout's frame, oneway the lot's tone). eR / eL: extra carriageway width (m) beyond the lane frame
 // on the right / left (> 0 an extra lane with a dotted line, < 0 a lane closing); the lane lines and edge lines follow
 // them, so the edge lines stay continuous through a taper. Traffic follows list[].tpts (the lane frame's shift and a
 // ramp's run along its extra lane; TrafficSim.roadsFrom).
@@ -25,7 +25,7 @@ import * as THREE from 'three';
 import { SegmentHash, MinHeap } from '../physics/spatial.js';
 import { clamp, signedArea, pointInPoly } from './geom.js';
 import { shapeMerges, profileAt, GORE_W } from './RoadMerges.js';
-import { ROAD, LINK, MIN_PAVED, MIN_PAVED_TWO_WAY, MIN_MAP_LANE, MAX_MAP_WIDTH, BRIDGE, RANK, GROUND } from './standard.js';
+import { ROAD, LINK, MIN_PAVED, MIN_PAVED_TWO_WAY, MIN_MAP_LANE, MAX_MAP_WIDTH, BRIDGE, RANK, BIKE, GROUND } from './standard.js';
 import { planCut, cutSurface, cutMeshes, bridgeOver, isFreeway, lineBoxes, pastEnd } from './Cutting.js';
 import { CutSurface } from './Terrain.js';
 
@@ -41,7 +41,9 @@ const MAJOR = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 
 /**
  * A map road's section by the world standard (standard.js ROAD / LINK): lanes, laneW (each lane's width), sh [left,
  * right] shoulders (paved, outside the lane frame; a two-way road gets the right figure both sides), parkW (parking
- * lane each side), hw (half the paved width = lanes + shoulders + parking lanes), sidewalk (each side, outside hw).
+ * lane each side), hw (half the paved width = lanes + shoulders + parking lanes), sidewalk (each side, outside hw; the
+ * map's `sw` where the bake took it out to the building line, standard.js FRONTAGE).
+ * A street's bike lanes (map `bk`, standard.js BIKE) are shoulders: lanes | bike lane | parking lane | kerb.
  * The ribbon is centred on the map's line; the lane frame sits (sh[0] - sh[1]) / 2 to its right. A map width `w`
  * (or the bake's fitted one, tools/fit-roads.mjs) wins when it gives MIN_MAP_LANE a lane; parking lanes, then
  * shoulders give way to it.
@@ -60,16 +62,17 @@ export function roadStyle(r) {
   const lanes = r.l || S.lanes[oneway ? 1 : 0];
   const lane = lanes === 1 && S.solo ? S.solo : S.lane;
   let sL = oneway ? S.shoulder[0] : S.shoulder[1], sR = S.shoulder[1], park = r.b ? 0 : S.park;
+  const markings = base === 'motorway' || base === 'trunk' ? 2 : base === 'service' || base === 'living_street' ? 0 : 1;
+  if (r.bk && markings === 1 && !r.b) { const bw = [0, BIKE.lane, BIKE.track]; sL += bw[r.bk[0]] || 0; sR += bw[r.bk[1]] || 0; } // bike lanes
   let w = lanes * lane + sL + sR + 2 * park;
   if (r.w >= lanes * MIN_MAP_LANE && r.w < MAX_MAP_WIDTH) w = r.w;
   w = Math.max(w, oneway ? MIN_PAVED : MIN_PAVED_TWO_WAY);
   if (w - lanes * lane < 2 * park - 1e-6) park = 0; // a narrower width loses its parking lanes, then its shoulders, then lane width
   const k = sL + sR > 0 ? clamp((w - 2 * park - lanes * lane) / (sL + sR), 0, 1) : 0;
   sL *= k; sR *= k;
-  const markings = base === 'motorway' || base === 'trunk' ? 2 : base === 'service' || base === 'living_street' ? 0 : 1;
   return {
     cls, base, link, minor: false, oneway, lanes, laneW: (w - 2 * park - sL - sR) / lanes, sh: [sL, sR], parkW: park, hw: w / 2,
-    markings, sidewalk: r.b ? 0 : S.walk, major: MAJOR.has(base), drivable: true,
+    markings, sidewalk: r.b ? 0 : S.walk && (r.sw || S.walk), major: MAJOR.has(base), drivable: true,
   };
 }
 
@@ -188,11 +191,11 @@ export class SolidBuf {
 
 /**
  * The sidewalks' buffer for the walk material (Ground.js). uv = (along, across) / 6: metres along the street and out
- * from its paved edge on the tops (a corner: in its first arm's frame; a plaza: world x, z), (along, height) on the
+ * from its paved edge on the tops (a corner: in its first arm's frame), (along, height) on the
  * faces; aWalk = (metres to the kerb line, metres to the frontage, kind): kind is the WALK value tag() set for the
  * vertices that follow, plus WALK.main on a main street's sidewalk (its brick band).
  */
-export const WALK = { strip: 0, ramp: 1, plaza: 2, corner: 3, face: 4, main: 8 };
+export const WALK = { strip: 0, ramp: 1, corner: 3, face: 4, main: 8 };
 class WalkBuf extends SolidBuf {
   constructor() { super(6); this.aux = []; this.kind = 0; }
   /** @param {number} [kind] */
@@ -380,6 +383,7 @@ export class RoadNetwork {
     this.minimapClass = [];
     this.minimapLanes = [];
     this.tiers = [];                // ground road surfaces by tier, as triangle ranges of the road buffer (trimUnder)
+    this.minors = [];               // minor paths [st, pts, pp], drawn once every carriageway is in segHash (minorRibbons)
   }
 
   /** Ground surface height / normal (0 / up without a surface). */
@@ -708,6 +712,7 @@ export class RoadNetwork {
       this.list.push(entry);
       if (!R.filler) { this.minimap.push(pts.map((p) => [p[0], p[1]])); this.minimapClass.push(st.cls); this.minimapLanes.push(st.lanes); }
     }
+    this.minorRibbons();
     for (const d of decks) this.deckStructure(...d);
     const tc = this.roadBuf.idx.length / 3;
     if (this.surface && this.surface.cut) this.walls = cutMeshes(this, this.surface.cut, (x, z) => this.top(x, z));
@@ -1393,15 +1398,41 @@ export class RoadNetwork {
     this.cornerCount++;
   }
   minorPath(R) {
-    const st = R.st, pts = this.surface ? subdivide(R.pts, 5).pts : R.pts, pp = prep(pts), hw = st.hw;
-    const S = this.solid;
-    const c = st.cls === 'pedestrian' ? [0.78, 0.75, 0.70] : st.cls === 'cycleway' ? [0.55, 0.42, 0.38] : st.cls === 'steps' ? [0.7, 0.7, 0.68] : [0.66, 0.64, 0.6];
-    const y = st.cls === 'pedestrian' ? 0.075 : 0.065;
-    for (let i = 0; i < pts.length - 1; i++) {
-      const a = pts[i], b = pts[i + 1], ma = pp.m[i], mb = pp.m[i + 1];
-      this.quadG(S, [a[0] - ma[0] * hw, a[1] - ma[1] * hw], [b[0] - mb[0] * hw, b[1] - mb[1] * hw], [b[0] + mb[0] * hw, b[1] + mb[1] * hw], [a[0] + ma[0] * hw, a[1] + ma[1] * hw], y, c);
-    }
+    const st = R.st, pts = this.surface ? subdivide(R.pts, 5).pts : R.pts, pp = prep(pts);
+    this.minors.push([st, pts, pp]);
     if (st.cls === 'pedestrian') this.list.push({ pts, pp, st, ints: [], bridge: false, hs: pts.map((p) => this.gh(p[0], p[1])), hg: null, filler: false, name: R.r.n });
+  }
+  /**
+   * The minor paths' ribbons (concrete a hair over the ground), cut where they would lie on a ground carriageway, which
+   * keeps the ground there (docs/WORLD_STANDARD.md 1.7): a footpath across a street, a cycleway mapped over a street's
+   * bike lane, Broadway's plaza across a cross street. Tested every 0.5 m at the centre and both edges.
+   */
+  minorRibbons() {
+    const S = this.solid, H = this.segHash;
+    const onRoad = (x, z) => { let on = false; H.forEachNear(x, z, 0, (sg) => { if (!sg.zone) on = true; }); return on; };
+    for (const [st, pts, pp] of this.minors) {
+      const hw = st.hw, c = st.cls === 'pedestrian' ? [0.78, 0.75, 0.70] : st.cls === 'cycleway' ? [0.55, 0.42, 0.38] : st.cls === 'steps' ? [0.7, 0.7, 0.68] : [0.66, 0.64, 0.6];
+      const y = st.cls === 'pedestrian' ? 0.075 : 0.065;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const a = pts[i], [ux, uz, L] = pp.d[i], n = [-uz, ux], k = Math.max(1, Math.ceil(L / 0.5));
+        const at = (j) => [a[0] + ux * L * j / k, a[1] + uz * L * j / k];
+        const off = (j) => { const [x, z] = at(j); return !onRoad(x, z) && !onRoad(x + n[0] * hw, z + n[1] * hw) && !onRoad(x - n[0] * hw, z - n[1] * hw); };
+        // each run of samples off the carriageways; a run's ends at the path's own vertices keep their mitres
+        let j0 = -1;
+        for (let j = 0; j <= k; j++) {
+          const ok = off(j);
+          if (ok && j0 < 0) j0 = j;
+          if (j0 < 0 || (ok && j < k)) continue;
+          const j1 = ok ? j : j - 1;
+          if (j1 > j0) {
+            const p = at(j0), q = at(j1), mp = j0 === 0 ? pp.m[i] : n, mq = j1 === k ? pp.m[i + 1] : n;
+            this.quadG(S, [p[0] - mp[0] * hw, p[1] - mp[1] * hw], [q[0] - mq[0] * hw, q[1] - mq[1] * hw], [q[0] + mq[0] * hw, q[1] + mq[1] * hw], [p[0] + mp[0] * hw, p[1] + mp[1] * hw], y, c);
+          }
+          j0 = -1;
+        }
+      }
+    }
+    this.minors.length = 0;
   }
 
   // ---------------------------------------------------------------- bridges

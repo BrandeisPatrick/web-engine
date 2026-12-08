@@ -27,7 +27,20 @@ export const ROAD = {
 /** Main-road ramps and slip lanes: trunk_link, primary_link, secondary_link, tertiary_link. */
 export const LINK = { lane: 3.4, solo: 4.3, lanes: [1, 1], shoulder: [0.6, 0.6], park: 0, walk: 0 };
 
-/** Parked cars leave a lane: a side's parking lane takes cars only where the travelled way beside it is at least this wide (WORLD_STANDARD 1 rule 8). */
+/**
+ * Bike lanes on a street's paving (map: cycleway, the bake's `bk` [left, right]: 1 a painted lane, 2 a track), added to
+ * the street's shoulders outside its lanes (a parking lane lies beyond, at the kerb): lane, the painted lane's width;
+ * track, a lane behind a hatched buffer (buffer of it); min, the narrowest the road draws as a bike lane (a street's
+ * shoulder this wide or wider is one; ramps and busways have narrower ones). Not on decks, freeways or shared streets.
+ */
+export const BIKE = { lane: 1.8, track: 3.0, buffer: 0.9, min: 1.4 };
+/**
+ * Sidewalks out to the building line (tools/fit-roads.mjs walkWidths, the map's `sw`): a side of a street is lined
+ * when a building stands within `reach` m of its paved edge at `lined` of its points or more; the street's sidewalk is
+ * then the gap from paved edge to building that `low` of those points fall under, between its class's figure and `max`.
+ */
+export const FRONTAGE = { max: 6.0, reach: 8, lined: 0.6, low: 0.25 };
+/** Parked cars leave a lane: a side's parking lane takes cars only where the travelled way beside it is at least this wide (WORLD_STANDARD 1 rule 10). */
 export const PARK_CLEAR = 3.3;
 /** Nothing the car can drive on is narrower than this, paved; a two-way service road, alley or driveway than the second. */
 export const MIN_PAVED = 4.5, MIN_PAVED_TWO_WAY = 5.0;
@@ -178,4 +191,22 @@ export const GROUND = {
   kerb: { w: 0.3, h: 0.17, arris: 0.03 },
   stall: { w: 2.7, d: 5.5, aisle: 7.3, end: 6.0, line: 0.1, stop: [1.8, 0.15, 0.12], stopIn: 0.75, minRow: 4 },
   pit: [1.5, 1.2],
+};
+
+/**
+ * Section 8 of the standard: the bare ground left between roads, sidewalks, buildings, parks, car parks, plazas and
+ * water, by the map's land use (the bake's `uses`, kind k; Verge.js paints it, Props plants it). Per kind: trees per m2
+ * of open ground (`tree`, of species mix `mix`), concrete out to `apron` m from a building's foot (forecourts, loading
+ * yards), `gravel` for the ground (with bare earth worn into it). vacant: greenfield, and unmapped ground with no
+ * building within `clear` m; mown `mown` m along a road and rough beyond, woods in clumps (`tree` where the clump noise,
+ * `clump` m across, is over `share`), no trunk within `road` m of a road. Every planted tree keeps `road` m off roads
+ * (yards 4).
+ */
+export const LAND = {
+  yard: { tree: 1 / 300, mix: 'garden', road: 4 },
+  campus: { tree: 1 / 450, mix: 'park', road: 5 },
+  grounds: { tree: 1 / 900, mix: 'park', apron: 12, road: 5 },
+  works: { gravel: true, apron: 6 },
+  site: { gravel: true },
+  vacant: { tree: 1 / 100, mix: 'wood', clear: 30, mown: 6, clump: 60, share: 0.55, road: 8 },
 };

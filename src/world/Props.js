@@ -33,6 +33,7 @@
 //                                   driveway or a bus boarding area, and dressStreets adds what Furniture.js never had
 //   lots                            car parks laid out in bays (MapWorld world.lots): the kit's lot lights stand on their
 //                                   head lines, its dumpsters and bins off their bays and aisles
+//   plant                           [[x, z, park kind]]: trees for the bare ground (Verge.js, standard section 8)
 import * as THREE from 'three';
 import { RBIT, samplePolyline } from './RoadNetwork.js';
 import { pointInPoly, ringBounds, signedArea, mulberry32, hashStr, clamp } from './geom.js';
@@ -135,7 +136,7 @@ class FurnitureSet {
 const roadRule = (v, dflt) => (typeof v === 'function' ? v : v instanceof RegExp ? (name) => v.test(name) : () => dflt);
 
 export class Props {
-  constructor({ net, raster, colliders, data, isLand, groundAt, seed = 7, streets = null, signStyle = null, trees = null, lights = null, skipLamps = null, reach = 1, kit = null, city = null, lots = null }) {
+  constructor({ net, raster, colliders, data, isLand, groundAt, seed = 7, streets = null, signStyle = null, trees = null, lights = null, skipLamps = null, reach = 1, kit = null, city = null, lots = null, plant = null }) {
     this.kit = kit; this.city = city;
     this.lots = lots || []; // car parks laid out in bays (MapWorld world.lots, Ground.js layoutLot): the kit's lot pieces keep off them
     this.net = net; this.raster = raster; this.colliders = colliders; this.data = data; this.isLand = isLand;
@@ -147,7 +148,7 @@ export class Props {
       featureLamps: (S.featureLamps || []).filter((f) => f && f.road && f.style),
       boulevard: roadRule(S.boulevard, false), promenade: roadRule(S.promenade, false), utilityPoles: roadRule(S.utilityPoles, true),
     };
-    this.signStyle = signStyle; this.treeOpts = { ...trees, reach };
+    this.signStyle = signStyle; this.treeOpts = { ...trees, reach }; this.plant = plant || [];
     this.reach = reach; // furniture, sign, decal and parked-car near distances times this (MapWorld `reach`)
     this.lightOpts = lights && lights.clustered ? lights : null;
     this.skipLamps = skipLamps || (() => false);
@@ -506,6 +507,8 @@ export class Props {
         if (tryAdd(x, z, 0.8 + rnd() * 0.7, 3.5, 'park', { park: pk.k || null })) i++;
       }
     }
+    // the bare ground's trees (Verge.js, standard section 8): yards, campuses, grounds, woods on vacant land
+    for (const [x, z, k] of this.plant) tryAdd(x, z, 0.75 + rnd() * 0.6, k === 'wood' ? 3 : 5, 'park', { park: k });
     // ---- rendering is delegated to trees.js (species, LOD, wind); placement stays here
     const placements = T.map(([x, z, s, hue, kind, ctx]) => ({ x, z, s, hue, kind, ctx }));
     this.trees = buildTreeMeshes(placements, { ...this.treeOpts, groundAt: this.gy, colliders: this.colliders, seed: 1234 });
@@ -521,7 +524,7 @@ export class Props {
       const st = R.st;
       if (R.filler || R.bridge || st.minor || !(st.parkW > 0)) continue;
       if (this.streets.boulevard(R.name || '', R)) continue; // car-free boulevard
-      const narrow = st.lanes * st.laneW + st.sh[0] + st.sh[1] < PARK_CLEAR; // standard 1 rule 8: the right side only
+      const narrow = st.lanes * st.laneW + st.sh[0] + st.sh[1] < PARK_CLEAR; // standard 1 rule 10: the right side only
       for (const side of [-1, 1]) {
         if (side < 0 && narrow) continue;
         if (rnd() < 0.12) continue;

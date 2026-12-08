@@ -42,7 +42,7 @@ import { PhysicsWorld } from '../physics/PhysicsWorld.js';
 import { makeFacadeTextures, loadPbrTextures, PBR } from './FacadeTextures.js';
 import { BuildingBuilder, TileBuildingBuilder, BuildingHeights, createFacadeMaterials, releaseTileBuffers } from './Buildings.js';
 import { TileStreamer } from './TileStreamer.js';
-import { RoadNetwork, createRoadMaterial, RBIT, SolidBuf, WALK } from './RoadNetwork.js';
+import { RoadNetwork, createRoadMaterial, RBIT, SolidBuf } from './RoadNetwork.js';
 import { createWalkMaterial, walkStyle, LAWN, layoutLot, lotDetail, GroundDecals, treePits } from './Ground.js';
 import { GROUND } from './standard.js';
 import { Props } from './Props.js';
@@ -54,7 +54,7 @@ import { BuildingKit } from './BuildingKit.js';
 import { Terrain, GroundSurface, drapePolygon } from './Terrain.js';
 import { tiles, wallRuns } from './Cutting.js';
 import { loadMapData, prepareMapData, generateProceduralCity, assetBase } from './MapData.js';
-import { mulberry32, signedArea, sanitizeRing, pointInRing, ringBounds, hashStr, clamp, lerp, landPoly, landAt } from './geom.js';
+import { mulberry32, signedArea, sanitizeRing, pointInRing, ringBounds, hashStr, clamp, lerp, landPoly, landAt, clipRing } from './geom.js';
 import { Traffic } from './Traffic.js';
 import { createWaterMaterial, makeWaterNormalMap, setWaterRefraction as setMaterialRefraction, setWaterSceneTextures, updateWaterRefraction } from './Water.js';
 import { SceneCopy } from '../render/SceneCopy.js';
@@ -342,7 +342,7 @@ export class MapWorld {
       net: this.net, raster: this.raster, colliders: this.colliders, data, isLand: (x, z) => this.isLand(x, z), groundAt: (x, z) => this._groundAt(x, z),
       seed: PO.seed ?? 4242, streets: PO.streets || null, signStyle: PO.signStyle || null, trees: VO,
       lights: LO, skipLamps: RS ? (st) => RS.lampless.has(st) : null, reach: o.reach || 1,
-      kit: o.street ? o.street.kit : null, city: o.street ? o.street.city : null, lots: this.lots,
+      kit: o.street ? o.street.kit : null, city: o.street ? o.street.city : null, lots: this.lots, plant: this.verge && this.verge.plant,
     });
     this.group.add(this.props.build());
     if (RS) { this.roadside = RS; this.group.add(RS.build({ colliders: this.colliders, lampHeads: this.props.lampHeads })); }
@@ -747,33 +747,52 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
       drapePolygon(GS, r, (pk.hl || []).map((h) => sanitizeRing(h)).filter(Boolean), 0.03, pkSink);
     }
     const pm = Pk.build(this.mat.grass); if (pm) { pm.name = 'parks'; this.group.add(pm); }
-    // plazas -> concrete (the walk's pavers when the sidewalks have their own material)
-    this.net.walk.tag(WALK.plaza);
-    for (const pz of d.plazas) {
-      const r = sanitizeRing(pz && pz.p); if (!r) continue;
-      drapePolygon(GS, r, (pz.hl || []).map((h) => sanitizeRing(h)).filter(Boolean), 0.08, sink(this.net.walk, [0.8, 0.77, 0.72]));
-    }
-    this.net.walk.tag(WALK.strip);
-    // parking lots -> asphalt without markings (into the road buffer); ground.lots: laid out in bays, the road shader's
-    // car park (mode 4) drawing them from the lot's frame (ac across the rows, s along them; hw their depth, pw length)
+    // parking lots -> asphalt (into the road buffer). ground.lots: laid out in bays (Ground.js layoutLot: along the
+    // lot's mapped aisles, lot.a, else rows in its minimum-area rectangle), each layout's strips (rows of bays, aisles)
+    // the lot clipped to them, drawn by the road shader's car park (mode 4) from the layout's frame (ac across the
+    // rows, s along them; hw their depth, pw their length; ow the lot's tone); aisles keep the ground over a
+    // neighbour's bays, bays over the bare lot (trimUnder)
     const RB = this.net.roadBuf, lotsOn = !!(this.opts.ground && this.opts.ground.lots);
     const free = (x, z) => !(this.raster.get(x, z) & (RBIT.ROAD | RBIT.SERVICE | RBIT.BUILDING | RBIT.SIDEWALK | RBIT.WATER));
-    let L = null;
-    const rbSink = open({
-      vert: (x, y, z, n) => (lotsOn
-        ? RB.v(x, y, z, L ? x * L.v[0] + z * L.v[1] - L.v0 : 0, L ? x * L.u[0] + z * L.u[1] - L.u0 : 0, L ? L.used : 0, L ? L.len : 0, 1, 0, 4, -1e5, 0, 1e5, 0, [n[0], n[1], n[2]])
-        : RB.v(x, y, z, 0, 0, 1, 0, 0, 0, 0, -1e5, 0, 1e5, 0, [n[0], n[1], n[2]])),
+    const lotSink = (L, tone) => open({
+      vert: (x, y, z, n) => (!lotsOn ? RB.v(x, y, z, 0, 0, 1, 0, 0, 0, 0, -1e5, 0, 1e5, 0, [n[0], n[1], n[2]])
+        : RB.v(x, y, z, L ? x * L.v[0] + z * L.v[1] - L.v0 : 0, L ? x * L.u[0] + z * L.u[1] - L.u0 : 0, L ? L.used : -1, L ? L.len : 0, 1, tone, 4, -1e5, 0, 1e5, 0, [n[0], n[1], n[2]])),
       tri: (a, b, e) => RB.idx.push(a, b, e),
     });
-    for (const pl of d.parking) {
-      const r = sanitizeRing(pl && pl.p); if (!r) continue;
-      const holes = (pl.hl || []).map((h) => sanitizeRing(h)).filter(Boolean);
-      L = lotsOn ? layoutLot(r, holes, free) : null;
-      if (L) this.lots.push(L);
+    d.parking.forEach((pl, i) => {
+      const r = sanitizeRing(pl && pl.p); if (!r) return;
+      const holes = (pl.hl || []).map((h) => sanitizeRing(h)).filter(Boolean), tone = mulberry32(i * 7919 + 17)();
+      let t0 = RB.idx.length / 3;
+      drapePolygon(GS, r, holes, 0.045, lotSink(null, tone));
+      this.net.tiers.push({ tier: 0, t0, t1: RB.idx.length / 3 }); // cut away under the roads, the bays and an earlier lot
+      if (!lotsOn) return;
+      for (const L of layoutLot(r, holes, free, pl.a)) {
+        L.lot = i; this.lots.push(L);
+        const at = (pu, pv) => [L.u[0] * pu + L.v[0] * pv, L.u[1] * pu + L.v[1] * pv];
+        for (const [a0, a1, tier] of L.strips) {
+          const box = [at(L.ext[0], L.v0 + a0), at(L.ext[1], L.v0 + a0), at(L.ext[1], L.v0 + a1), at(L.ext[0], L.v0 + a1)];
+          const outer = clipRing(r, box); if (!outer) continue;
+          t0 = RB.idx.length / 3;
+          drapePolygon(GS, outer, holes.map((h) => clipRing(h, box)).filter(Boolean), 0.045, lotSink(L, tone));
+          this.net.tiers.push({ tier, t0, t1: RB.idx.length / 3 });
+        }
+      }
+    });
+    // plazas -> pavers (the road material's mode 5) in the road buffer, so a road keeps the ground where a plaza overlaps
+    // it (trimUnder; WORLD_STANDARD rule 7.6: a square whose outline takes in its streets, as Times Square's does, paves
+    // only the ground between them); 8 cm up, over the footpaths' ribbons that cross it (minorPath, 6.5 and 7.5 cm);
+    // the pavers run along the plaza's longest side
+    d.plazas.forEach((pz) => {
+      const r = sanitizeRing(pz && pz.p); if (!r) return;
+      let u = [1, 0], L = 0;
+      r.forEach((a, i) => { const b = r[(i + 1) % r.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l > L) { L = l; u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; } });
       const t0 = RB.idx.length / 3;
-      drapePolygon(GS, r, holes, 0.045, rbSink);
-      this.net.tiers.push({ tier: 0, t0, t1: RB.idx.length / 3 }); // cut away under the roads and an earlier lot (trimUnder)
-    }
+      drapePolygon(GS, r, (pz.hl || []).map((h) => sanitizeRing(h)).filter(Boolean), 0.08, open({
+        vert: (x, y, z, n) => RB.v(x, y, z, z * u[0] - x * u[1], x * u[0] + z * u[1], 0, 0, 0, 0, 5, -1e5, 0, 1e5, 0, [n[0], n[1], n[2]]),
+        tri: (a, b, e) => RB.idx.push(a, b, e),
+      }));
+      this.net.tiers.push({ tier: 0.3, t0, t1: RB.idx.length / 3 }); // under the roads and a car park's bays and aisles
+    });
     this._decals = this.lots.length || this.mat.walk ? new GroundDecals() : null; // built after the trees (_buildPits)
     if (this.lots.length) lotDetail(this.lots, this.net.solid, this._decals, (x, z) => GS.heightAt(x, z) + 0.045); // wheel stops with the concrete
     // seawalls go with the concrete structures

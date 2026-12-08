@@ -115,14 +115,15 @@ const ROAD = /* glsl */`
     }
   }
   c = mix(c, scrapCol, scrap);
-  // pedestrian plazas and footways (no lanes): dark granite pavers, 0.6 x 0.3 m in running bond along the way
+  // pedestrian plazas and footways (no lanes): dark granite pavers, 0.6 x 0.3 m in running bond along the way (a
+  // plaza, RoadMaterial mode 5: along its longest side)
   float paveJ = 0.0;
   if (lanes < 0.5) {
     vec2 g = vec2(s / 0.6, (ac + hw) / 0.3); g.x += step(1.0, mod(floor(g.y), 2.0)) * 0.5;
     vec2 fc = fract(g), id = floor(g);
     float e = min(min(fc.x, 1.0 - fc.x) * 0.6, min(fc.y, 1.0 - fc.y) * 0.3);
     paveJ = 1.0 - smoothstep(0.003, 0.009, e);
-    float lum = dot(diffuseColor.rgb, vec3(0.333));
+    float lum = dot(diffuseColor.rgb, vec3(0.333)) * (mode > 4.5 ? 0.28 : 1.0); // (a plaza's base: the engine's pavers, about 3.5 x the asphalt)
     c = vec3(0.2, 0.198, 0.195) * (0.72 + 0.5 * sHash(id)) * (0.75 + 2.2 * lum) * (0.85 + 0.25 * n3) * (1.0 - 0.6 * paveJ);
     crack *= 0.3; seal = 0.0;
   }

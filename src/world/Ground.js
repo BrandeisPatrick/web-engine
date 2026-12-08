@@ -6,12 +6,13 @@
 //       tone every three, replaced, cracked and settled flags, tooled joints, broom finish near), a brick band along
 //       a main street's kerb, a granite or concrete kerb (stones with joints, a worn arris, tyre scuffs and road grime
 //       on the face), wear on the walking line and grime at the building line, gum, stains, utility covers and
-//       asphalt-patched flags, kerb ramps in newer concrete, plazas in square pavers. Relief as a derivative bump that
+//       asphalt-patched flags, kerb ramps in newer concrete. Relief as a derivative bump that
 //       fades with the pixel's footprint, so nothing shimmers far away.
 //   LAWN (GLSL)  a mown lawn's green from a grass photo's detail: MapWorld's park grass and Shore's verge grass.
-//   layoutLot(ring, holes, free)  one car park's bays in its minimum-area rectangle frame (rows of 90 degree bays both
-//       sides of a two-way aisle, cross aisles at the ends): the road shader draws the bays from the frame
-//       (RoadMaterial mode 4), lotDetail() the wheel stops and the accessible bays' marks.
+//   layoutLot(ring, holes, free, aisles)  one car park's bays: a row either side of each of its mapped aisles (the
+//       map's lot.a), or with none rows in its minimum-area rectangle (90 degree bays both sides of two-way aisles,
+//       cross aisles at the ends): the road shader draws the bays from each layout's frame (RoadMaterial mode 4),
+//       lotDetail() the wheel stops and the accessible bays' marks.
 //   GroundDecals, treePits()  flat decals from one drawn atlas (accessible bays, their hatched aisles, tree grates and
 //       open pits in a brick border), polygon-offset over the surface under them.
 // style: { flag (m), band (m, 0: none), kerb: 'granite' | 'concrete', covers (utility covers in the walk), pits (tree
@@ -78,14 +79,6 @@ vec3 gC; float gH = 0.0, gR = 0.86; vec2 gTilt = vec2(0.0);
     gC *= 1.0 - 0.35 * (1.0 - smoothstep(-0.4, 0.0, w.y));            // the back face's foot in the ground
     gR = mix(0.9, 0.7, uKerbG) * (1.0 - 0.2 * scuff);
     gH = -0.8 * gThin(j, 0.004, aa);
-  } else if (kind > 1.5 && kind < 2.5) { // ---- plaza: 0.75 m square pavers in world space, each its own tone
-    vec2 q = P / 0.75, f = fract(q), id = floor(q);
-    float e = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)) * 0.75;
-    float hp = gHash(id);
-    gC = tone * (0.9 + 0.14 * hp) * (0.94 + 0.12 * gNoise(P * 0.15)) * mix(1.0, agg, 0.4);
-    float jt = gThin(e, 0.004, aa);
-    gC *= 1.0 - 0.5 * jt;
-    gH = -jt; gR = 0.8;
   } else {
     // ---- tops: kerb stone, brick band, flags (w = along, across from the paved edge; a corner: its first arm's frame)
     float kerb = 1.0 - smoothstep(kW - aa, kW + aa, kd);
@@ -257,21 +250,88 @@ function hull(P) {
   return lo.slice(0, -1).concat(up.slice(0, -1));
 }
 
+/** A convex polygon's part where f(point) >= 0. */
+function clipHalf(poly, f) {
+  const out = [];
+  poly.forEach((a, i) => {
+    const b = poly[(i + 1) % poly.length], fa = f(a), fb = f(b);
+    if (fa >= 0) out.push(a);
+    if ((fa >= 0) !== (fb >= 0)) { const t = fa / (fa - fb); out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); }
+  });
+  return out;
+}
+
 /**
- * One car park's frame and bays (WORLD_STANDARD 7, GROUND.stall): the minimum-area rectangle of its ring, rows along
- * its long side, modules of two rows of 90 degree bays on a two-way aisle (a single row on its aisle in what is left)
- * centred across it, a cross aisle kept free at both ends of the rows. A bay counts when its corners and middle lie in
- * the lot and `free(x, z)` (no road, building or sidewalk there). Returns null when not even one row of `minRow` bays
- * fits, else { u, v (unit axes; frame coordinates are dot(p, u), dot(p, v)), u0, v0 (where the rows start), len (the rows' length), used (their
- * depth across), stalls: [{ x, z, yaw (the heading a car parked in it faces), row, k, ok (it counts), edge (its head on
- * the rows' outer edge, not against another bay's) }] }.
+ * One car park's layouts (WORLD_STANDARD 7.8, GROUND.stall). Along its mapped aisles (`aisles`, the map's `lot.a`:
+ * polylines) each aisle piece is a module, a row of 90 degree bays either side of it; a lot with none is laid out in
+ * its minimum-area rectangle: rows along its long side, modules of two rows on a two-way aisle (a single row on its
+ * aisle in what is left) centred across it, a cross aisle kept free at both ends of the rows, nothing where not even
+ * one row of `minRow` bays fits. A bay counts when its corners and middle lie in the lot and `free(x, z)` (no road,
+ * building or sidewalk there). Each layout: { u, v (unit axes; frame coordinates are dot(p, u), dot(p, v)), u0, v0
+ * (where the rows start), len (the rows' length), used (their depth across), strips: [[across from, to, tier]] (rows
+ * of bays 0.5, aisles 0.6: rule 1.7 keeps an aisle over a neighbour's bays), ext: [along from, to] (the strips' run),
+ * stalls: [{ x, z, yaw (the heading a car parked in it faces), row, k, ok (it counts), edge (its head on the rows' outer
+ * edge, not against another bay's) }] }.
  * @param {number[][]} ring  outer ring [[x, z], ...]
  * @param {number[][][]} holes
  * @param {(x: number, z: number) => boolean} free
+ * @param {number[][][]} [aisles]
+ * @returns {object[]}
  */
-export function layoutLot(ring, holes, free) {
-  const st = GROUND.stall, H = hull(ring);
-  if (H.length < 3) return null;
+export function layoutLot(ring, holes, free, aisles) {
+  const st = GROUND.stall, M = 2 * st.d + st.aisle;
+  const inLot = (p) => pointInPoly(p[0], p[1], ring, holes) && free(p[0], p[1]);
+  // rows: [head across, +1: the bay runs +v from its head]
+  const lay = (u, v, u0, v0, n, rows, used, ext) => {
+    const L = { u, v, u0, v0, len: n * st.w, used, ext, stalls: [],
+      strips: rows.flatMap(([h, dir]) => (dir > 0 ? [[h, h + st.d, 0.5], [h + st.d, h + st.d + st.aisle, 0.6]] : [[h - st.d, h, 0.5]])) };
+    const at = (pu, pv) => [u[0] * pu + v[0] * pv, u[1] * pu + v[1] * pv];
+    rows.forEach(([head, dir], row) => {
+      for (let k = 0; k < n; k++) {
+        const pu = u0 + (k + 0.5) * st.w, pv = v0 + head + dir * st.d / 2;
+        const corners = [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5], [0, 0]].map(([a, b]) => at(pu + a * (st.w - 0.2), pv + b * (st.d - 0.2)));
+        const [x, z] = at(pu, pv);
+        // a car parked head in faces the head: -dir across (heading 0 faces -Z, positive turns left)
+        L.stalls.push({ x, z, yaw: Math.atan2(v[0] * dir, v[1] * dir), row, k, ok: corners.every(inLot), edge: head === 0 || head === used });
+      }
+    });
+    return L;
+  };
+  if (aisles && aisles.length) {
+    // the longest aisles first; a later one keeps only the stretches no earlier module covers (a cross aisle
+    // through the rows gets no bays of its own); neighbours a few metres too close keep their rows, the first drawn
+    // keeps the ground where they overlap (trimUnder) and the later one's bays there are dropped
+    const segs = aisles.flatMap((a) => a.slice(1).map((q, i) => [a[i], q, Math.hypot(q[0] - a[i][0], q[1] - a[i][1])]))
+      .filter((g) => g[2] >= st.w).sort((a, b) => b[2] - a[2]);
+    const out = [];
+    for (const [p, q, l] of segs) {
+      const u = [(q[0] - p[0]) / l, (q[1] - p[1]) / l], v = [-u[1], u[0]], pu = p[0] * u[0] + p[1] * u[1];
+      const pv = p[0] * v[0] + p[1] * v[1] - M / 2;
+      let room = [[pu, pu + l]];
+      for (const L of out) {
+        // the earlier module's rectangle, cut to this module's band across, seen along this aisle
+        let poly = [[L.ext[0], L.v0], [L.ext[1], L.v0], [L.ext[1], L.v0 + L.used], [L.ext[0], L.v0 + L.used]]
+          .map(([a, b]) => [L.u[0] * a + L.v[0] * b, L.u[1] * a + L.v[1] * b]);
+        for (const [s, c] of [[1, pv + st.d / 2], [-1, -pv - M + st.d / 2]]) poly = clipHalf(poly, (x) => s * (x[0] * v[0] + x[1] * v[1]) - c);
+        if (!poly.length) continue;
+        const us = poly.map((x) => x[0] * u[0] + x[1] * u[1]), a = Math.min(...us), b = Math.max(...us);
+        room = room.flatMap(([f0, f1]) => [[f0, Math.min(f1, a)], [Math.max(f0, b), f1]].filter(([g0, g1]) => g1 - g0 > 0));
+      }
+      for (const [f0, f1] of room) {
+        const n = Math.floor((f1 - f0) / st.w);
+        if (n < 2) continue;
+        const L = lay(u, v, f0 + (f1 - f0 - n * st.w) / 2, pv, n, [[0, 1], [M, -1]], M, [f0, f1]);
+        for (const S of L.stalls) if (S.ok) S.ok = !out.some((E) => {
+          const a = S.x * E.u[0] + S.z * E.u[1], b = S.x * E.v[0] + S.z * E.v[1] - E.v0;
+          return a > E.ext[0] && a < E.ext[1] && b > 0 && b < E.used;
+        });
+        out.push(L);
+      }
+    }
+    return out;
+  }
+  const H = hull(ring);
+  if (H.length < 3) return [];
   let best = null;
   for (let i = 0; i < H.length; i++) {
     const a = H[i], b = H[(i + 1) % H.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -284,26 +344,15 @@ export function layoutLot(ring, holes, free) {
   }
   let { u, v, u0, u1, v0, v1 } = best;
   if (u1 - u0 < v1 - v0) { [u, v] = [v, [-u[0], -u[1]]]; [u0, u1, v0, v1] = [v0, v1, -u1, -u0]; } // rows along the long side
-  const M = 2 * st.d + st.aisle, D = v1 - v0, W = u1 - u0;
+  const D = v1 - v0, W = u1 - u0;
   const nMod = Math.floor(D / M), single = D - nMod * M >= st.d + st.aisle;
   const used = nMod * M + (single ? st.d + st.aisle : 0), n = Math.floor((W - 2 * st.end) / st.w);
-  if (!used || n < st.minRow) return null;
-  const L = { u, v, u0: u0 + (W - n * st.w) / 2, v0: v0 + (D - used) / 2, len: n * st.w, used, stalls: [] };
-  const at = (pu, pv) => [u[0] * pu + v[0] * pv, u[1] * pu + v[1] * pv];
-  const inLot = (p) => pointInPoly(p[0], p[1], ring, holes) && free(p[0], p[1]);
+  if (!used || n < st.minRow) return [];
   const rows = [];
-  for (let m = 0; m < nMod; m++) rows.push([m * M, 1], [m * M + M, -1]); // [head across, +1: the bay runs +v from its head]
+  for (let m = 0; m < nMod; m++) rows.push([m * M, 1], [m * M + M, -1]);
   if (single) rows.push([nMod * M, 1]);
-  rows.forEach(([head, dir], row) => {
-    for (let k = 0; k < n; k++) {
-      const pu = L.u0 + (k + 0.5) * st.w, pv = L.v0 + head + dir * st.d / 2;
-      const corners = [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5], [0, 0]].map(([a, b]) => at(pu + a * (st.w - 0.2), pv + b * (st.d - 0.2)));
-      const [x, z] = at(pu, pv);
-      // a car parked head in faces the head: -dir across (heading 0 faces -Z, positive turns left)
-      L.stalls.push({ x, z, yaw: Math.atan2(v[0] * dir, v[1] * dir), row, k, ok: corners.every(inLot), edge: head === 0 || head === used });
-    }
-  });
-  return L;
+  const s0 = u0 + (W - n * st.w) / 2;
+  return [lay(u, v, s0, v0 + (D - used) / 2, n, rows, used, [s0, s0 + n * st.w])];
 }
 
 // ------------------------------------------------------------------ decals: accessible bays, tree pits
@@ -380,26 +429,28 @@ export class GroundDecals {
 
 /**
  * The car parks' details: wheel stops (concrete, now and then painted yellow) into `solid` (a SolidBuf: box()), in the
- * bays that count whose head is on the rows' outer edge (back-to-back bays have none); in a lot of at least 10 bays
- * that count, one accessible bay in 25 (at least one) among the first rows' first bays, the hatched aisle in the bay
- * beside it, as decals. height(x, z): the lot surface's height.
- * @param {object[]} lots  layoutLot results (their stalls get `accessible` / `aisle`)
+ * bays that count whose head is on the rows' outer edge (back-to-back bays have none); in a car park of at least 10
+ * bays that count (over its layouts, `lot`), one accessible bay in 25 (at least one) among the first rows' first bays,
+ * the hatched aisle in the bay beside it, as decals. height(x, z): the lot surface's height.
+ * @param {object[]} lots  layoutLot results (their stalls get `accessible` / `aisle`; `lot` groups a car park's)
  * @param {{ box: Function }} solid
  * @param {GroundDecals} decals
  * @param {(x: number, z: number) => number} height
  */
 export function lotDetail(lots, solid, decals, height) {
-  const st = GROUND.stall, [sl, sd, sh] = st.stop;
+  const st = GROUND.stall, [sl, sd, sh] = st.stop, quota = new Map(); // a car park's accessible bays, over its layouts
+  for (const L of lots) quota.set(L.lot ?? L, (quota.get(L.lot ?? L) || 0) + L.stalls.filter((q) => q.ok).length);
+  for (const [k, n] of quota) quota.set(k, n >= 10 ? Math.max(1, Math.round(n / 25)) : 0);
   for (const L of lots) {
     const ok = L.stalls.filter((q) => q.ok);
-    let acc = ok.length >= 10 ? Math.max(1, Math.round(ok.length / 25)) : 0;
+    let acc = quota.get(L.lot ?? L);
     for (const q of ok) {
       const fx = -Math.sin(q.yaw), fz = -Math.cos(q.yaw), d = st.d / 2 - st.stopIn; // toward the bay's head
       const x = q.x + fx * d, z = q.z + fz * d, yellow = (q.k * 7 + q.row * 3) % 11 === 0;
       if (q.edge) solid.box(x, height(x, z) - 0.02, z, sl, sh + 0.02, sd, -q.yaw, yellow ? [0.78, 0.6, 0.16] : [0.74, 0.73, 0.69]);
       const next = L.stalls.find((o) => o.row === q.row && o.k === q.k + 1 && o.ok);
       if (acc > 0 && next && !q.aisle) { // the first rows' first bays
-        q.accessible = true; next.aisle = true; acc--;
+        q.accessible = true; next.aisle = true; acc--; quota.set(L.lot ?? L, acc);
         decals.quad(q.x - fx * 0.3, q.z - fz * 0.3, L.u[0], L.u[1], 0.75, 0.75, height, DECAL.access);
         decals.quad(next.x, next.z, L.u[0], L.u[1], st.w / 2 - 0.08, st.d / 2 - 0.1, height, DECAL.hatch);
       }

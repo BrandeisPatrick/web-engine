@@ -22,7 +22,7 @@ const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a
  * @param {object} world  MapWorld after load()
  * @param {{ cell?: number, tol?: number, minArea?: number, cells?: boolean }} [o]  cells: also return the lattice's hits (res.cells)
  * @returns {{ visible: object[], shared: object[], area: { visible: number, shared: number } }} places: { x, z (bake
- *   frame), area (m2), dy (largest height difference, m), kind: 'park' a car park (or a cutting's floor) and a road,
+ *   frame), area (m2), dy (largest height difference, m), kind: 'park' a car park, its bays (or a cutting's floor) and a road,
  *   'gore' a gore's chevrons, 'unmarked' a road without markings (service road, driveway, alley) on a marked one, 'side'
  *   two ribbons away from any junction box, 'edge' two ribbons where one is in a junction box and the other is not
  *   (its soft edge, a skewed junction), 'freeway' two freeway or ramp ribbons (a merge or an exit)
@@ -72,7 +72,7 @@ export function roadOverlaps(world, o = {}) {
         if (n >= K) continue;
         const s = w0 * S[0] + w1 * S[1] + w2 * S[2];
         let box;
-        if (mode > 2.5 || R2[4 * q0] < 0.5) box = 1; // gore chevrons; a car park or a cutting's floor (no lanes: its own tone and wear)
+        if (mode > 2.5 || R2[4 * q0] < 0.5) box = 1; // gore chevrons; a car park, its bays (mode 4) or a cutting's floor (no lanes: its own tone and wear)
         else if (!(hw > 0.5)) box = 0;
         else {
           const dP = s - ip, dN = inx - s, dI = dP < dN ? dP : dN, rA = Math.abs(dP < dN ? rp : rn);
@@ -92,7 +92,7 @@ export function roadOverlaps(world, o = {}) {
         const ba = boxv[c * K + a], bb = boxv[c * K + b];
         if (ba > 0.02 || bb > 0.02) {
           vis = Math.max(vis, dy);
-          kind = ma > 2.5 || mb > 2.5 ? 'gore' : la < 0.5 || lb < 0.5 ? 'park' : (ma < 0.5) !== (mb < 0.5) ? 'unmarked' : ma > 1.5 && mb > 1.5 ? 'freeway' : ba > 0.98 && bb > 0.98 ? 'side' : 'edge';
+          kind = (ma > 2.5 && ma < 3.5) || (mb > 2.5 && mb < 3.5) ? 'gore' : la < 0.5 || lb < 0.5 ? 'park' : (ma < 0.5) !== (mb < 0.5) ? 'unmarked' : ma > 1.5 && mb > 1.5 ? 'freeway' : ba > 0.98 && bb > 0.98 ? 'side' : 'edge';
         }
         else sh = Math.max(sh, dy);
       }

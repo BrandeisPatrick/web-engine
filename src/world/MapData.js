@@ -5,8 +5,11 @@
 //   { v, source, center: {lat, lon}, size, outer (land square edge, m), bounds: {minX, maxX, minZ, maxZ},
 //     buildings: [{ p: ring, hl?: holes, h, mh?, lv?, t?, r?, rh?, c?, m?, rc?, n? }],
 //     roads: [{ p: polyline, c: class, l?: lanes, o?: oneway, w?: width, n?: name, b?: bridge, ly?: layer,
-//               x?: junction vertex indices, g?: [grounded start, grounded end], sv?: service kind }],
-//     water / land / piers / parks (k: kind) / parking / plazas: [{ p: ring, hl?: holes }],
+//               x?: junction vertex indices, g?: [grounded start, grounded end], sv?: service kind,
+//               bk?: [left, right] bike lanes, 1 painted, 2 a track, sw?: sidewalk each side out to the building
+//               line, tools/fit-roads.mjs walkWidths }],
+//     water / land / piers / parks (k: kind) / parking / plazas: [{ p: ring, hl?: holes }] (parking: a?: its aisles,
+//               polylines a row of bays lines either side of, tools/bake-map.mjs lotAisles),
 //     rail: [{ p, k, b?, e? }], trees / signals / lamps: [[x, z]],
 //     el?: [{ p: polyline, m? }] an elevated railway the game builds (one polyline per track; Props keeps trees and
 //          lamp poles out from under it) }
@@ -58,7 +61,8 @@ export function prepareMapData(data, spawnOpts = {}) {
   const shRing = (r) => { if (Array.isArray(r)) for (const p of r) sh(p); };
   const shPoly = (o) => { if (!o) return; shRing(o.p); if (Array.isArray(o.hl)) o.hl.forEach(shRing); };
   data.buildings.forEach(shPoly); data.water.forEach(shPoly); data.land.forEach(shPoly); data.piers.forEach(shPoly);
-  data.parks.forEach(shPoly); data.parking.forEach(shPoly); data.plazas.forEach(shPoly);
+  data.parks.forEach(shPoly); data.parking.forEach((o) => { shPoly(o); if (o && Array.isArray(o.a)) o.a.forEach(shRing); }); data.plazas.forEach(shPoly);
+  if (Array.isArray(data.uses)) data.uses.forEach(shPoly); // (kept absent in a map baked before its land use: Verge.js)
   data.roads.forEach((r) => shRing(r && r.p)); data.rail.forEach((r) => shRing(r && r.p)); data.el.forEach((r) => shRing(r && r.p));
   data.trees.forEach(sh); data.signals.forEach(sh); data.lamps.forEach(sh);
   const outer = (data.outer || 9000) / 2;

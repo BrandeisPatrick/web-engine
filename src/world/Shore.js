@@ -101,6 +101,7 @@ export function shoreTextures(renderer) {
 
 const HASH_GLSL = /* glsl */`
 float shHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float shNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(shHash(i), shHash(i + vec2(1.0, 0.0)), f.x), mix(shHash(i + vec2(0.0, 1.0)), shHash(i + vec2(1.0, 1.0)), f.x), f.y); }
 `;
 
 // ====================================================================== ground (land) material
@@ -199,25 +200,38 @@ float gNat = 0.0, gDet = 0.0, gStreet = 0.0;
     gNat = 1.0 - urban; gDet = det;
   }
   diffuseColor.rgb = mix(nat, built, urban);
-  if (uVergeOn > 0.5) { // the verge: mown grass or a concrete apron by context, never the bare base (Verge.js)
+  if (uVergeOn > 0.5) { // the verge: mown grass, rough grass, gravel or a concrete apron by context, never the bare base (Verge.js)
     vec2 vu = (p - uVergeRect.xy) * uVergeRect.zw;
+    vec4 vc = texture2D(uVerge, vu); // a: ground the map's land use says something about (natural land class or not)
     // (not over the context ring's painted streets and yards past the city's box: they are its ground there)
-    float vw = (uVergeOn > 1.5 ? urban : 1.0) * (inCity ? 1.0 : 1.0 - cls.a) * step(0.0, vu.x) * step(vu.x, 1.0) * step(0.0, vu.y) * step(vu.y, 1.0);
+    float vw = (uVergeOn > 1.5 ? max(urban, smoothstep(0.3, 0.7, vc.a)) : 1.0) * (inCity ? 1.0 : 1.0 - cls.a) * step(0.0, vu.x) * step(vu.x, 1.0) * step(0.0, vu.y) * step(vu.y, 1.0);
     if (vw > 0.0) {
-      float conc = smoothstep(0.3, 0.7, texture2D(uVerge, vu).r);
+      float conc = smoothstep(0.3, 0.7, vc.r), grav = smoothstep(0.3, 0.7, vc.g), rough = smoothstep(0.3, 0.7, vc.b);
       vec3 gr = texture2D(uVGrass, p / uVSize.x).rgb;
       float mac = texture2D(uVGrass, p * (0.061 / uVSize.x) + 0.27).g, mac2 = texture2D(uVGrass, p * (0.013 / uVSize.x) + 0.61).r;
       gr *= (0.75 + 0.6 * mac) * mix(vec3(1.0), vec3(1.08, 1.0, 0.82), smoothstep(0.1, 0.3, mac2));
+      // rough: unmown grass gone to straw in patches, earth showing through; gravel: grey stone, worn to earth in tracks
+      vec3 rg = gr * mix(vec3(0.62, 0.78, 0.36), vec3(1.05, 0.92, 0.55), smoothstep(0.35, 0.65, mac2)) * (0.8 + 0.4 * texture2D(uVGrass, p * (0.23 / uVSize.x) + 0.5).g);
+      vec3 earth = mix(vec3(dot(urb, vec3(0.333))), urb, 0.5) * vec3(1.2, 1.08, 0.9);
+      float n1 = shNoise(p / 9.0) * 0.65 + shNoise(p / 2.3 + 5.1) * 0.35, n2 = shNoise(p / 31.0 + 1.7); // patches of metres, tens of metres
+      rg *= 0.8 + 0.4 * n2;
+      rg = mix(rg, earth, smoothstep(0.62, 0.8, n1) * 0.6);
+      vec3 rk = texture2D(uRock, p / 1.3).rgb; // the rock photo at a small scale: crushed stone
+      vec3 gv = vec3(dot(rk, vec3(0.333))) * vec3(0.98, 0.95, 0.88) * (0.7 + 0.5 * n2) * (0.85 + 0.3 * n1); // mottled: tipped loads
+      vec3 dirt = vec3(0.30, 0.205, 0.14) * (0.75 + 0.5 * shNoise(p / 1.7)) * (0.85 + 0.3 * dot(rk, vec3(0.333)));
+      vec2 pr = mat2(0.8, -0.6, 0.6, 0.8) * p; // (turned: no grid in the patches)
+      gv = mix(gv, dirt, smoothstep(0.45, 0.8, shNoise(pr / 14.0 + 3.3) * 0.7 + n1 * 0.3) * 0.8); // bare earth between the stone
+      gv *= 1.0 - 0.25 * smoothstep(0.55, 0.85, shNoise(pr / 5.0 + 9.1));                        // damp, rutted patches
       ${lawn ? 'gr = gLawn(gr, p, 0.0); // a fresh mown green (Ground.js)' : 'gr *= vec3(0.74, 1.0, 0.52); // mown: greener than the map\'s leaf litter'}
       vec3 co = vec3(dot(texture2D(uVConc, p / uVSize.y).rgb, vec3(0.333))) * vec3(0.97, 0.96, 0.94) * (0.95 + 0.25 * mac) * 1.15; // grey: the tinted map read as dirt
-      diffuseColor.rgb = mix(diffuseColor.rgb, mix(gr, co, conc), vw);
+      diffuseColor.rgb = mix(diffuseColor.rgb, mix(mix(mix(gr, rg, rough), gv, grav), co, conc), vw);
       gNat *= 1.0 - vw; gStreet *= 1.0 - vw;
     }
   }
 }`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.0, 0.62, 0.32) * (0.05 * uNight * gStreet);');
   };
-  m.customProgramCacheKey = () => `roadster-ground-6${lawn ? 'l' : ''}`;
+  m.customProgramCacheKey = () => `roadster-ground-8${lawn ? 'l' : ''}`;
   return m;
 }
 

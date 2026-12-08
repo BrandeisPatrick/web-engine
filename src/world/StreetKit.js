@@ -480,19 +480,19 @@ export function dressStreets(P) {
 
   // ---- parking lots: a fence or low wall along the street edges, lot lights in big lots, and in one lot in two a
   // dumpster on an edge that backs onto a building (its service side), its front into the lot, a wheeled bin beside it
-  // A lot laid out in bays (P.lots, Ground.js layoutLot: rows along u from u0, across v from v0) has its lights on the
-  // head lines between back-to-back rows (else just past its outer heads), on a bay line, and its dumpster and bins off
-  // the layout's bays, aisles and cross aisles.
+  // A lot laid out in bays (P.lots, Ground.js layoutLot: one layout or more, each rows along u, its strips of bays and
+  // aisles across v from v0) has its lights on the head lines between back-to-back rows (else just past a layout's
+  // outer heads), on a bay line, never in a bay or an aisle, and its dumpster and bins off the bays, aisles and the
+  // cross aisles at the rows' ends.
   const fence = FENCE[city] || null, S = GROUND.stall, MOD = 2 * S.d + S.aisle;
   const yard = (x, z, rb) => !r.any(x, z, rb, RBIT.BUILDING | RBIT.ROAD | RBIT.SERVICE | RBIT.WATER | RBIT.SIDEWALK) && !P.grid.near(x, z, rb + 0.6) && !P.treeGrid.near(x, z, rb + 0.6) && !P.poleGrid.near(x, z, rb + 0.4) && !P.keep.hit(x, z);
-  const inBays = (L, x, z, rb) => {
-    if (!L) return false;
-    const pu = x * L.u[0] + z * L.u[1], pv = x * L.v[0] + z * L.v[1];
-    return pu > L.u0 - S.end - rb && pu < L.u0 + L.len + S.end + rb && pv > L.v0 - rb && pv < L.v0 + L.used + rb;
-  };
+  const inBays = (Ls, x, z, rb, ends = S.end) => Ls.some((L) => {
+    const pu = x * L.u[0] + z * L.u[1], pv = x * L.v[0] + z * L.v[1] - L.v0;
+    return pu > L.ext[0] - ends - rb && pu < L.ext[1] + ends + rb && L.strips.some(([a, b]) => pv > a - rb && pv < b + rb);
+  });
   for (const lot of P.data.parking || []) {
     const p = lot && lot.p; if (!p || p.length < 3 || !r) continue;
-    const L = (P.lots || []).find((o) => o.stalls.some((q) => q.ok && pointInPoly(q.x, q.z, p))) || null;
+    const Ls = (P.lots || []).filter((o) => o.stalls.some((q) => q.ok && pointInPoly(q.x, q.z, p)));
     const h = Math.abs(signedArea(p)), kind = fence || ['lowWall', 'fenceChainlink', 'hedge'][Math.floor(rnd() * 3)];
     if (rnd() < 0.5) for (let i = 0; i < p.length; i++) { // half the lots open to the street
       const a = p[i], b = p[(i + 1) % p.length], ex = b[0] - a[0], ez = b[1] - a[1], l = Math.hypot(ex, ez);
@@ -505,13 +505,15 @@ export function dressStreets(P) {
       run(kind, x0, z0, ux, uz, l - 1.2, nx, nz);
     }
     const light = (x, z) => { if (pointInPoly(x, z, p) && P.spot(x, z, 1, 6, false) && !r.any(x, z, 1.5, RBIT.ROAD)) put('lotLight', x, z, rnd() * 6.28); };
-    if (h > 3000 && K.lotLight && L) {
-      const heads = [], n = Math.round(L.len / S.w), step = Math.round(34 / S.w);
-      for (let m = 1; m < Math.floor(L.used / MOD); m++) heads.push(m * MOD);
-      if (!heads.length) heads.push(-0.6, L.used + 0.6);
-      for (const hv of heads) for (let k = Math.min(6, n >> 1); k <= n; k += step) {
-        const pu = L.u0 + k * S.w, pv = L.v0 + hv;
-        light(L.u[0] * pu + L.v[0] * pv, L.u[1] * pu + L.v[1] * pv);
+    if (h > 3000 && K.lotLight && Ls.length) {
+      for (const L of Ls) {
+        const heads = [], n = Math.round(L.len / S.w), step = Math.round(34 / S.w);
+        for (let m = 1; m < Math.floor(L.used / MOD); m++) heads.push(m * MOD);
+        if (!heads.length) heads.push(-0.6, L.used + 0.6);
+        for (const hv of heads) for (let k = Math.min(6, n >> 1); k <= n; k += step) {
+          const pu = L.u0 + k * S.w, pv = L.v0 + hv, x = L.u[0] * pu + L.v[0] * pv, z = L.u[1] * pu + L.v[1] * pv;
+          if (!inBays(Ls, x, z, -0.3, 0)) light(x, z); // a head line is the edge of two strips, inside neither
+        }
       }
     } else if (h > 3000 && K.lotLight) {
       const bb = ringBounds(p);
@@ -524,10 +526,10 @@ export function dressStreets(P) {
       let nx = uz, nz = -ux; // out of the lot
       if (pointInPoly(mx + nx * 0.5, mz + nz * 0.5, p)) { nx = -nx; nz = -nz; }
       const x = mx - nx * 1.3, z = mz - nz * 1.3, yaw = yawNegZ(-nx, -nz);
-      if (!r.any(mx + nx * 1.5, mz + nz * 1.5, 1, RBIT.BUILDING) || !pointInPoly(x, z, p) || !yard(x, z, 0.85) || inBays(L, x, z, 1.0) || !put('dumpster', x, z, yaw)) continue;
+      if (!r.any(mx + nx * 1.5, mz + nz * 1.5, 1, RBIT.BUILDING) || !pointInPoly(x, z, p) || !yard(x, z, 0.85) || inBays(Ls, x, z, 1.0) || !put('dumpster', x, z, yaw)) continue;
       for (const s of [-1.75, 1.75]) {
         const bx = x + ux * s + nx * 0.36, bz = z + uz * s + nz * 0.36; // backs in line with the dumpster's
-        if (rnd() < 0.55 && pointInPoly(bx, bz, p) && yard(bx, bz, 0.42) && !inBays(L, bx, bz, 0.42)) put('wheeledBin', bx, bz, yaw + (rnd() - 0.5) * 0.4, { color: new THREE.Color(BINS[Math.floor(rnd() * BINS.length)]) });
+        if (rnd() < 0.55 && pointInPoly(bx, bz, p) && yard(bx, bz, 0.42) && !inBays(Ls, bx, bz, 0.42)) put('wheeledBin', bx, bz, yaw + (rnd() - 0.5) * 0.4, { color: new THREE.Color(BINS[Math.floor(rnd() * BINS.length)]) });
       }
       break;
     }
