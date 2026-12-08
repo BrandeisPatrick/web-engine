@@ -7,6 +7,9 @@ sheet. Per vertex, multiplied into the colour each builder gave the faces:
   edge wear   convex edges and corners paler on paint, iron, timber and concrete (chipped, rubbed, sun-bleached)
   ground dirt the first 0.3 m of a piece that stands on the sidewalk darker and browner, ragged
 
+A vertex's colour spreads over every face it bounds, so occlusion and dirt are scaled down at vertices on long edges
+(a 3 m post with rings only at its ends would otherwise darken all the way up from its foot).
+
 Everything is deterministic (no random state), so a rebuild gives the same file. Lenses, glass, sign faces and wire
 cards are left as they are (the engine lights or paints them). The engine's `weathering` patch (MaterialPatches.js)
 can add world-space breakup on top: macro mottling, chips near the camera, roughness variation.
@@ -89,14 +92,16 @@ def apply(ob, kind, reach=REACH):
                 d = min(d, o.y / -w.y)
             if d < reach:
                 hits += 1 - d / reach
-        occ[v.index] = hits / len(DIRS)
+        span = max((e.calc_length() for e in v.link_edges), default=0.0)
+        f = min(1.0, max(0.25, 0.6 / span)) if span > 0 else 1.0
+        occ[v.index] = hits / len(DIRS) * f
         if v.link_edges:
             c = sum((e.other_vert(v).co - co).normalized().dot(nr) for e in v.link_edges) / len(v.link_edges)
             edge[v.index] = min(1.0, max(0.0, (-c - 0.15) / 0.45))
             cav[v.index] = min(1.0, max(0.0, (c - 0.05) / 0.4))
         if ground:
             g = 1 - min(1.0, max(0.0, co.z / 0.32)) ** 0.7
-            dirt[v.index] = g * (0.55 + 0.45 * _noise(co))
+            dirt[v.index] = g * (0.55 + 0.45 * _noise(co)) * f
     bm.free()
     shade = 1 - STRENGTH * np.clip(occ * 1.6, 0, 1) ** 1.2 * 0.75 - 0.18 * cav
     col = me.color_attributes['Color']

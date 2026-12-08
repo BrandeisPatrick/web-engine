@@ -196,6 +196,22 @@ def screw(P, p, d, r, mat):
     return P.tube(p, p + d * r * 0.45, r, mat, n=5, r1=r * 0.55, caps=(False, True))
 
 
+def shrub(P, c, r, seed, lumps=14):
+    """A clipped shrub (near): a core under foliage clumps (14: two rings round the sides, a ring and a crown on top;
+    8: one ring of six and two on top), darker low and lighter on top, so it reads as a mass of clumps rather than one
+    smooth blob."""
+    blob(P, c, (0.75 * r[0], 0.75 * r[1], 0.75 * r[2]), 'Street Foliage', nu=12, nv=6, seed=seed, rough=0.08)
+    dirs = [(k / 8, 0.15 if k % 2 else 0.5) for k in range(8)] + [(k / 5 + 0.1, 0.95) for k in range(5)] + [(0, 1.5)] \
+        if lumps == 14 else [(k / 6, 0.3) for k in range(6)] + [(0.1, 1.0), (0.6, 1.0)]
+    for i, (k, el) in enumerate(dirs):
+        a = 2 * math.pi * k + 0.9 * seed
+        d = (math.cos(el) * math.cos(a), math.sin(el), math.cos(el) * math.sin(a))
+        cc = tuple(c[j] + (0.55 if j == 1 else 0.66) * r[j] * d[j] for j in range(3))
+        s1 = len(P.faces)
+        blob(P, cc, (0.34 * r[0], 0.36 * r[1], 0.34 * r[2]), 'Street Foliage', nu=8, nv=5, seed=seed * 7 + i, rough=0.2)
+        tint(P, s1, ((0.07, 0.17, 0.045), (0.1, 0.21, 0.06), (0.14, 0.27, 0.075))[0 if el < 0.3 else 1 if el < 0.9 else 2])
+
+
 def tint(P, start, rgb):
     """Colour the faces added since `start` (their vertex colours)."""
     P.shade(start, lambda p: rgb, down=False)

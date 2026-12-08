@@ -30,7 +30,7 @@ opening, meter screen, news box window, mailbox slot), centred on the origin as 
 import math
 
 from kit import (BLACK, CREAM, DGREEN, DGREY, GREEN, GREY, RED, UP, WHITE, YELLOW, beam, bezel, blk, blob, bolt, card, cbox, cext,
-                 crect, hoop, inset, obox, piece, plate, prism_x, regular, ribbed, screw, seg, slat, tint, turned)
+                 crect, hoop, inset, obox, piece, plate, prism_x, regular, ribbed, screw, seg, shrub, slat, tint, turned)
 
 GALV, IRON, PAINT, LENS, PLASTIC = 'Street Galv', 'Street Iron', 'Street Paint', 'Street Lens', 'Street Plastic'
 CONC, TIMBER, GLASS, RUBBER, FOLIAGE = 'Street Concrete', 'Street Timber', 'Street Glass', 'Street Rubber', 'Street Foliage'
@@ -292,20 +292,6 @@ def planter_near(P):
            CONC, caps=(False, True), smooth=60)
     tint(P, len(P.faces) - 1, SOIL)
     shrub(P, (0, 0.85, 0), (0.62, 0.36, 0.26), 3)
-
-
-def shrub(P, c, r, seed):
-    """A clipped shrub: a core under fourteen foliage clumps (two rings round the sides, a ring and a crown on top),
-    darker low and lighter on top, so it reads as a mass of clumps rather than one smooth blob."""
-    blob(P, c, (0.75 * r[0], 0.75 * r[1], 0.75 * r[2]), FOLIAGE, nu=12, nv=6, seed=seed, rough=0.08)
-    dirs = [(k / 8, 0.15 if k % 2 else 0.5) for k in range(8)] + [(k / 5 + 0.1, 0.95) for k in range(5)] + [(0, 1.5)]
-    for i, (k, el) in enumerate(dirs):
-        a = 2 * math.pi * k + 0.9 * seed
-        d = (math.cos(el) * math.cos(a), math.sin(el), math.cos(el) * math.sin(a))
-        cc = tuple(c[j] + (0.55 if j == 1 else 0.66) * r[j] * d[j] for j in range(3))
-        s1 = len(P.faces)
-        blob(P, cc, (0.34 * r[0], 0.36 * r[1], 0.34 * r[2]), FOLIAGE, nu=8, nv=5, seed=seed * 7 + i, rough=0.2)
-        tint(P, s1, ((0.07, 0.17, 0.045), (0.1, 0.21, 0.06), (0.14, 0.27, 0.075))[0 if el < 0.3 else 1 if el < 0.9 else 2])
 
 
 def pot_near(P):
