@@ -5,11 +5,11 @@ the repository's licence (MIT). Nothing in it was downloaded, scanned or traced 
 built from numbers by `tools/blender/landmarks/landmarks.py` (`miami.py`), standing on the building footprints of
 `../map/city.json` (© OpenStreetMap contributors, ODbL 1.0, see `../CREDITS.md`), at heights and with forms taken
 from public descriptions of the buildings (height, shape, materials). The tiles and the night masks are painted with
-numpy in the same script. The models carry no logos, lettering, numerals or signs (screens and neon are plain lit
+numpy in the same script. The models carry no logos, lettering, numerals or signs (lights and neon are plain lit
 colours), and their files and nodes have neutral names.
 
 Rebuild everything: `blender -b --factory-startup -P tools/blender/landmarks/landmarks.py -- --city miami`.
 
 | File | What | Licence |
 |---|---|---|
-| Every file in this folder | `tower-tiered-crown.glb`, `tower-oval-glass.glb`, `tower-curved-glass.glb`, `slab-trio.glb`, `tower-deco-hall.glb`, `low-deco-fin.glb` (each three levels of detail), `tile_{punched,curtain,slabs,plain}_{diff,nor,arm}.jpg` (the repeating tiles they share), `tile_{punched,curtain,slabs,plain}_lit.png` (the night masks: which texels are window glass, a number per window, the light), `landmarks.json` (where each model stands, which map records it replaces, the night layer's settings); made in this repository | MIT (the repository licence) |
+| Every file in this folder | `tower-tiered-crown.glb`, `tower-oval-glass.glb`, `tower-curved-glass.glb`, `slab-trio.glb`, `tower-deco-hall.glb`, `low-deco-fin.glb` (each three levels of detail), `tile_{balconies,glazing,stucco,plain}_{diff,nor,arm}.jpg` (the repeating tiles they share), `tile_{balconies,glazing,stucco,plain}_lit.png` (the night masks: which texels are window glass, a number per window, the light), `landmarks.json` (where each model stands, which map records it replaces, the night layer's settings); made in this repository | MIT (the repository licence) |
