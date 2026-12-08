@@ -27,6 +27,12 @@
 //   draws the ring filled to p and dims the button, p >= 1 removes it; the DOM is only touched when the percentage
 //   changes, and no string is built per call), relayout() (re-place for the current orientation; also clears active
 //   touches, since the controls move), setVisible(on), releaseAll(), dispose().
+//
+// While the controls are on screen the page cannot zoom. iPhone Safari ignores the viewport's user-scalable=no, so
+// two thumbs on the controls could read as a pinch and two quick taps on one spot as a double-tap zoom. The first
+// shown TouchControls cancels Safari's gesture events, touchmoves with more than one finger, and a touchend within
+// 350 ms and 40 px of the one before (the controls run on pointer events, which still arrive; only that second tap's
+// click is lost). The listeners stay for the life of the page.
 
 const CSS = `
 .ui-touch{position:fixed;inset:0;pointer-events:none;z-index:30;user-select:none;-webkit-user-select:none;touch-action:none}
@@ -102,6 +108,24 @@ export function touchEdge(px, edge, safeArea) {
   return safeArea ? `calc(${px}px + env(safe-area-inset-${edge}, 0px))` : `${px}px`;
 }
 
+let zoomLocked = false;
+function lockPageZoom() {
+  if (zoomLocked || typeof document === 'undefined') return;
+  zoomLocked = true;
+  const stop = (e) => { if (e.cancelable) e.preventDefault(); };
+  const opts = { passive: false };
+  document.addEventListener('gesturestart', stop, opts);
+  document.addEventListener('gesturechange', stop, opts);
+  document.addEventListener('touchmove', (e) => { if (e.touches.length > 1) stop(e); }, opts);
+  let last = null;
+  document.addEventListener('touchend', (e) => {
+    const t = e.changedTouches[0];
+    if (!t) return;
+    if (last && e.timeStamp - last.time < 350 && Math.hypot(t.clientX - last.x, t.clientY - last.y) < 40) { stop(e); last = null; }
+    else last = { time: e.timeStamp, x: t.clientX, y: t.clientY };
+  }, opts);
+}
+
 export class TouchControls {
   /**
    * @param {object} o
@@ -138,6 +162,7 @@ export class TouchControls {
   get visible() { return !this.root.classList.contains('hidden'); }
   setVisible(on) {
     this.root.classList.toggle('hidden', !on);
+    if (on) lockPageZoom();
     if (!on) this.releaseAll();
   }
 

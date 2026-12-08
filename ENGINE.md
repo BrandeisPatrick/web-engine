@@ -769,7 +769,9 @@ cost are in [the design notes](docs/DESIGN-NOTES.md#textures-pbr-sets-ktx2).
   `env(safe-area-inset-*)`), per-entry `portrait` overrides re-applied on rotation, `floating` sticks (the base follows
   the thumb inside a zone), `TouchControls.setProgress(id, p)` cooldown rings, button `hitSlop` (an invisible hit
   ring around a button), touchpad `slop` (a drag counts from that many px), `touchReveal` (controls on the first
-  touch, hidden on a key press) and `isTouchDevice({ multiTouch: true })` (iPads with a keyboard). The cooldown rings
+  touch, hidden on a key press) and `isTouchDevice({ multiTouch: true })` (iPads with a keyboard). Once the controls
+  show, the page cannot zoom: iPhone Safari ignores `user-scalable=no`, so its pinch and same-spot double-tap zoom
+  are cancelled (see the header of `TouchControls.js`). The cooldown rings
   and `multiTouch` were used only by the retired Halloween game (branch `archive/halloween`); the floating stick is in
   the driving pages' layouts (`samples/miami-drive/`, `samples/nyc-night/`).
 - `anim` layer: `AnimationController` (states, 1D blend trees, transition table, markers, root motion with the
