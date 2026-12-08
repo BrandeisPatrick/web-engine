@@ -11,7 +11,7 @@
   with the kit on). docs/WORLD_STANDARD.md rule 7.8.
 - The street kit's levels are drawn as built: `StreetKit.js` no longer scales a mid or far level's colours per material
   to the near level's mean, now that the kit's build matches the levels' seen colours (`levels.py`). With the scaling
-  the mid level read 0.997 to 1.019 of the near level's brightness (a signal head and an A-frame, two each in Atlanta
+  the mid level read 0.994 to 1.019 of the near level's brightness (a signal head and an A-frame, two each in Atlanta
   and night New York, the same view with the level forced), without it 0.991 to 1.002; the far signal head keeps its
   ochre backplate either way (darker and greyer with the scaling).
 - Street furniture stays off the carriageway (docs/WORLD_STANDARD.md section 1 rule 11): no collider of a pole, bin,
