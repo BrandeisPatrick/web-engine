@@ -1,6 +1,23 @@
 # Changelog
 
 ## Unreleased
+- The standard is a steady 30 frames a second, on every tier (the owner's decision: detail first, no 60 mode). The
+  desktop tier sets `engine.frameRate: 30` like the mobile tier; the 'auto' mode (60, dropping to 30 when it could not
+  hold: `AUTO_FPS`, `frameRateDroppedAt`, the session memory) and the pause card's "Frame rate" row with its saved
+  `fps` setting are gone. `engine.setFrameRate(fps)` is a plain cap (0 uncapped); `?fps=30|0` still forces one and
+  headless scripts still run uncapped. The desktop bench views' budgets follow (`bench/budgets.json`, the owner's
+  numbers): 20 ms, 500 draw calls, 3.5 M triangles, 600 MB heap, 60 MB assets; the played-frame medians 20 ms.
+- The city demos spend the room on detail the engine already builds, on the desktop tier only (`CITY_DESKTOP` in
+  `samples/shared/city-game.js`, data under each city's overrides; the starters and phones are unchanged): MapWorld's
+  new `reach` option at 2 (street furniture, signs, road decals, parked cars' near level, trees with their hero
+  level, shrubs, grass and the freeway kit reach twice as far; Miami's building rings and near palms too), the
+  buildings' near level (real openings, window units) to 600 m and 12 floors instead of 300 m and 4, a 4096 near
+  shadow map over 60 m instead of 2048 over 45, ambient occlusion at 10 samples over up to 0.6 M pixels, 16x
+  anisotropic filtering; Atlanta and New York 2048 procedural PBR maps, Chicago soft shadows and 16 AO samples.
+  Measured at 2268x1473 the desktop views went from 7 to 12 ms to about 8 to 15.5 ms, leaving 4 to 6 ms of the 20
+  for the street and facade kits; the near shadow map is most of the cost (3.4 ms in Atlanta's low sun), `reach` and
+  the buildings' near level cost 0.1 to 0.8 ms. `?set=group.key:value,...` changes any tier setting of a city for an
+  A/B.
 - No two road surfaces lie on each other any more, in any of the four cities: as the roads are built, every spot
   covered by two surfaces at the same height keeps only the one that owns it and the other is cut away there
   (standard 1.7, `RoadNetwork.trimUnder`: a marked road over a gore, over an unmarked road, over a car park or a
