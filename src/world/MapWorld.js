@@ -48,6 +48,7 @@ import { Roadside } from './Roadside.js';
 import { Walls, wallSite, deckCasters } from './WallKit.js';
 import { cutPiers, solidPiers } from './DeckPiers.js';
 import { buildVerge } from './Verge.js';
+import { BuildingKit } from './BuildingKit.js';
 import { Terrain, GroundSurface, drapePolygon } from './Terrain.js';
 import { tiles, wallRuns } from './Cutting.js';
 import { loadMapData, prepareMapData, generateProceduralCity, assetBase } from './MapData.js';
@@ -144,7 +145,8 @@ export class MapWorld {
    * @param {Array<{x,z,r}>} [o.clearZones]  extra bake-frame circles kept free of filler lots
    * @param {object} [o.roads]  RoadNetwork options ({ deckHolds, cut, bridgeRules, bascule }) and the road surface's (RoadMaterial.js: detail = false
    *   for a phone's cheaper surface, freeway: 'concrete' for concrete motorways, wear: true for worn roads)
-   * @param {object} [o.buildings]  BuildingBuilder options ({ style, baseGrid, detailGrid, lodDist, detailFloors, maxWindows })
+   * @param {object} [o.buildings]  BuildingBuilder options ({ style, baseGrid, detailGrid, lodDist, detailFloors, maxWindows,
+   *        kit: loadBuildingKit's, with style.massing (or style.kit 'upper': above the ground floor only): the facade kit on the street walls near the car, world.buildingKit })
    * @param {object} [o.props]  Props options ({ seed, streets, signStyle })
    * @param {object} [o.vegetation]  Vegetation options (buildTreeMeshes: { rules, mix, species, leaves, hero })
    * @param {number} [o.reach=1]  how far the near levels reach: street furniture, signs, decals, parked cars' near
@@ -214,6 +216,7 @@ export class MapWorld {
     this.roadside = null;  // Roadside.js (o.roadside)
     this.walls = null;     // WallKit.js (o.walls)
     this.verge = null;     // Verge.js (o.verge)
+    this.buildingKit = null; // BuildingKit.js (o.buildings.kit)
     this.physics = null;
     for (const p of this.plugins) if (p.name && !(p.name in this)) this[p.name] = null;
     this._failed = new Set();
@@ -316,6 +319,8 @@ export class MapWorld {
     await tick();
 
     P(0.55, 'Buildings');
+    const BO = o.buildings || {};
+    if (BO.kit && ((BO.style || {}).massing || (BO.style || {}).kit === 'upper')) { this.buildingKit = new BuildingKit({ kit: BO.kit, uniforms: this.mat.facade.userData.uniforms }); this.group.add(this.buildingKit.group); }
     await this._buildBuildings(P);
     await tick();
 
@@ -375,6 +380,7 @@ export class MapWorld {
       colliders: this.colliders.boxes.length,
       ...this.props.counts,
       roadside: this.roadside ? this.roadside.counts : null,
+      buildingKit: this.buildingKit ? this.buildingKit.counts : null,
       walls: this.walls ? this.walls.counts : null,
       vehicles: this.traffic ? this.traffic.count : 0, trafficSim: this.traffic ? this.traffic.mode : 'none',
       meshes: this.group.children.length,
@@ -776,6 +782,7 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
     }
     this.buildingCount = n - (this.fillerCount || 0);
     for (const m of builder.build(this.mat.facadeSet)) this.group.add(m);
+    builder.cells.forEach((c, k) => this._kitPlan(k, c.kit, c.lod));
     this.buildingStats = builder.stats;
     this.buildingSamples = builder.samples;
     console.info('[MapWorld] buildings', builder.stats);
@@ -801,7 +808,8 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
       lowered: this.surface.cut ? (x, z) => this.surface.cut.inside(x, z) && this.surface.topAt(x, z) - this.surface.cut.floorAt(x, z) > 1 : null,
       // street-facing wall test: road / sidewalk just outside the wall
       streetAt: raster ? (x, z) => raster.any(x, z, 1.6, RBIT.ROAD | RBIT.SIDEWALK) : null,
-      offset: this.offset,
+      roadAt: raster ? (x, z) => raster.any(x, z, 0.3, RBIT.ROAD) : null,
+      offset: this.offset, kit: BO.kit || null,
       baseGrid: BO.baseGrid || o.baseGrid || [7, 7], detailGrid: BO.detailGrid || o.detailGrid || [8, 8], lodDist: BO.lodDist || o.buildingLod || 300,
       detailFloors: BO.detailFloors ?? 4, maxWindows: BO.maxWindows ?? 120000, style: BO.style || null,
     };
@@ -987,14 +995,26 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
         if (!L) { disposeStreamed(e.near); return; }
         this._localizeBuildings(e.near);
         L.lod.addLevel(e.near, 0); c.near = e.near; c.lod = L;
+        this._kitPlan(c.cellKey, e.kit, L.lod);
       },
       discard: () => { if (e) disposeStreamed(e.near); },
     };
   }
 
+  /** A detail cell's building-kit plan to draw, and its colliders (stoops on the sidewalk) once per cell. */
+  _kitPlan(key, plan, lod) {
+    if (!this.buildingKit || !plan) return;
+    this.buildingKit.add(key, plan, lod);
+    const done = this._kitColliders || (this._kitColliders = new Set());
+    if (done.has(key)) return;
+    done.add(key);
+    for (const b of plan.boxes) this.colliders.add(b[0], b[1], b[2], b[3], b[4], b[5], 1);
+  }
+
   /** Detail tile -> 0: take the near level out of the parent's LOD (far shells stay) and free it. */
   _detailDispose(c) {
     if (!c.near) return;
+    if (this.buildingKit) this.buildingKit.remove(c.cellKey);
     const L = c.lod, lv = L.lod.levels, i = lv.findIndex((l) => l.object === c.near);
     if (i >= 0) lv.splice(i, 1);
     L.lod.remove(c.near);
@@ -1228,6 +1248,7 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
     this.props.update(dt, cameraPos, this.atmo.darkness, this.time, this._viewInfo(cameraPos));
     if (this.roadside) this.roadside.update(dt, cameraPos, this.atmo.darkness);
     if (this.walls) this.walls.update(dt, cameraPos, this.atmo.darkness);
+    if (this.buildingKit && cameraPos) this.buildingKit.update(dt, cameraPos, this.atmo.darkness, this.atmo.windowGlow);
     for (const pl of this.plugins) {
       if (typeof pl.update !== 'function' || this._failed.has(pl) || (pl.name && !this[pl.name])) continue;
       pl.update(dt, cameraPos, this.atmo.darkness, this);
