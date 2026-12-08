@@ -948,7 +948,7 @@ meshes and `PhysicsWorld.setSurfaceProvider` instead.
 | `Vegetation.js` (+ `VegModels.js`, `VegTextures.js`, `VegMaterials.js`) | `buildTreeMeshes(placements, { groundAt, colliders, seed, rules, mix, foliageLight, species, leaves, hero })`, `bakeVegImpostors`, `SPECIES`, `SPECIES_SE`, `makeVegAtlas(seed, leaves)`, `createVegMaterial`, `createVegImpostorMaterial`, `applyFoliageLighting`, `applyFoliageLightingTo`, `DEFAULT_FOLIAGE_LIGHT` |
 | `Water.js` / `Shore.js` / `Boats.js` | `Water`, `createWaterMaterial({ ..., refraction })` (0.8.0: `setWaterRefraction`, `setWaterSceneTextures`, `updateWaterRefraction`, `WATER_REFRACTION_DEFAULTS`), `buildShoreField`, Gerstner `waveHeight` / `waveSlope`; `Waterfront({ world, renderer, level, waterMat, pondMat, groundMat, ferryDock, islandFill, boats, farland })`, `createGroundMaterial`, `bakeLandClass`, `buildFarLand(json, world, level, opts)`; `Boats({ ..., ferryDock, ferryRoute, ferries, shipRoute, sailZones, sailCount, bridge })` |
 | `geom.js` | `hashStr`, `signedArea`, `pointInRing`, `RingIndex` (exact row-bucketed pointInRing for big rings), `pointInPoly`, `ringBounds`, `centroid`, `sanitizeRing`, `clipRing` (a ring clipped to a convex polygon), `polylineLength` (+ re-exports of `render/noise.js`) |
-| `MeshChunker.js`, `ShadowPasses.js` | tiled static meshes, per-cascade shadow casters (see Conventions); `NearestLights.js` re-exports the render layer's class |
+| `MeshChunker.js`, `ShadowPasses.js` | tiled static meshes (`detailWithin(obj, far)`: a tile's triangles past class 0, `geometry.userData.classStarts`, drawn only while the camera is within `far` m of the tile, in every pass), per-cascade shadow casters (see Conventions); `NearestLights.js` re-exports the render layer's class |
 
 ```js
 const world = new MapWorld({
@@ -1136,7 +1136,10 @@ Measurements: [design notes, "From Streaming"](docs/DESIGN-NOTES.md#from-streami
   XZ tiles at the end of `MapWorld.load` (`src/world/MeshChunker.js`, `MapWorld._chunkStatic`): sidewalks /
   structures 320 m tiles in the district (x2 in the filler ring, x8 beyond), ground 640 m, plugin meshes via their
   `chunk()` hook (Bay Bridge steel 400 m), the four filler-ring building sectors 640 m (district buildings are
-  already built in a 7 x 7 grid of ~315 m chunks). Code that edits merged geometry in place (plugins: bridge,
+  already built in a 7 x 7 grid of ~315 m chunks). The concrete's low relief (the walk's kerb faces, arrises, back
+  faces and corner faces, the car parks' wheel stops: `SolidBuf.detail`, triangle class 1) is drawn only on the
+  sidewalks / structures tiles within 160 m x `reach` of the camera (`DETAIL_FAR`, `detailWithin`), where a kerb face
+  is still two thirds of a pixel or more. Code that edits merged geometry in place (plugins: bridge,
   landmarks) must run before the tiling step. With streaming (default) buildings are not chunked: they are built per
   tile (district 7 x 7 chunks, 640 m squares in the filler ring) and marked `userData.streamed`.
 - **Real point lights: at most 8** (`src/render/NearestLights.js`): forward-lit materials loop over every light

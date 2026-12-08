@@ -61,7 +61,7 @@ import { SceneCopy } from '../render/SceneCopy.js';
 import { OcclusionCuller } from '../render/Culling.js';
 import { createMemoryTrim } from '../render/Memory.js';
 import { Waterfront, createGroundMaterial } from './Shore.js';
-import { replaceWithChunks, localizeMeshOrigin } from './MeshChunker.js';
+import { replaceWithChunks, localizeMeshOrigin, detailWithin } from './MeshChunker.js';
 
 export const DEFAULT_WATER_LEVEL = -0.6;
 /** Asphalt ribbons are drawn this far above the ground mesh (RoadNetwork yBase); the physics ground follows. */
@@ -114,6 +114,7 @@ function streamingOptions(o) {
 }
 /** Building shell meshes that get a local origin at the tiling step (Buildings.js GeoBuf.build names). */
 const BUILDING_SHELL_NAMES = new Set(['buildings', 'buildings-far', 'buildings-near-walls']);
+const DETAIL_FAR = 160; // m at reach 1: the concrete's detail (SolidBuf.detail) is drawn on the tiles within this of the camera
 
 const geoBytes = (g) => { let b = 0; if (!g) return 0; for (const k in g.attributes) b += g.attributes[k].array.byteLength; if (g.index) b += g.index.array.byteLength; return b; };
 /** Free the GPU buffers of a streamed object tree (materials are shared; window units share their unit attributes). */
@@ -153,7 +154,8 @@ export class MapWorld {
    * @param {object} [o.props]  Props options ({ seed, streets, signStyle })
    * @param {object} [o.vegetation]  Vegetation options (buildTreeMeshes: { rules, mix, species, leaves, hero })
    * @param {number} [o.reach=1]  how far the near levels reach: street furniture, signs, decals, parked cars' near
-   *        level, trees (and their hero level), shrubs, grass and the freeway kit, every distance x this
+   *        level, trees (and their hero level), shrubs, grass, the freeway kit and the sidewalks' kerb faces and the
+   *        car parks' wheel stops (DETAIL_FAR), every distance x this
    * @param {object} [o.roadside]  the freeway kit (Roadside.js): { kit: loadRoadsideKit's, near = true, thin = false };
    *        world.roadside after load (spots / looseTypes: the gore barrels for LooseProps)
    * @param {object} [o.street]  the street furniture kit (StreetKit.js): { kit: loadStreetKit's, city: 'atlanta' | 'new-york' |
@@ -795,7 +797,11 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
       this.net.tiers.push({ tier: 0.3, t0, t1: RB.idx.length / 3 }); // under the roads and a car park's bays and aisles
     });
     this._decals = this.lots.length || this.mat.walk ? new GroundDecals() : null; // built after the trees (_buildPits)
-    if (this.lots.length) lotDetail(this.lots, this.net.solid, this._decals, (x, z) => GS.heightAt(x, z) + 0.045); // wheel stops with the concrete
+    if (this.lots.length) { // wheel stops with the concrete, as its detail (drawn near the camera only: detailWithin)
+      this.net.solid.detail = true;
+      lotDetail(this.lots, this.net.solid, this._decals, (x, z) => GS.heightAt(x, z) + 0.045);
+      this.net.solid.detail = false;
+    }
     // seawalls go with the concrete structures
     const S = this.net.solid, W = this._seawall;
     if (W && W.n) {
@@ -1264,6 +1270,10 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
       const r = replaceWithChunks(m, { cellAt: ring(c, c * 2), minTris: 64 });
       tiles += r === m ? 1 : r.children.length;
     }
+    // the walk's faces (kerb, arris, back, a corner's) and the wheel stops, the concrete's detail, only on the tiles near
+    // the camera: past DETAIL_FAR x reach a kerb face (0.17 m) is two thirds of a pixel or less (a phone at 1280x720, the
+    // desktop at 2268x1473)
+    for (const m of this.group.children) if (m.name === 'sidewalks+structures' || m.name === 'sidewalks') detailWithin(m, DETAIL_FAR * (o.reach || 1));
     // plugin meshes (e.g. a long bridge's steel: one 3 km mesh -> 400 m pieces, only the near ones reach the shadow maps)
     for (const pl of this.plugins) {
       if (typeof pl.chunk !== 'function' || this._failed.has(pl) || (pl.name && !this[pl.name])) continue;

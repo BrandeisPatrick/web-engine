@@ -1,6 +1,14 @@
 # Changelog
 
 ## Unreleased
+- Far kerbs are no longer drawn. The sidewalks' kerb faces, arrises, back faces and corner faces and the car parks'
+  wheel stops (`SolidBuf.detail`, kept as triangle class 1 of the sidewalks / structures tiles) are drawn only on the
+  tiles within 160 m x MapWorld `reach` of the camera (`detailWithin` in MeshChunker.js), in the view and the shadow
+  maps; farther, a 0.17 m kerb face is two thirds of a pixel or less. They were most of the phone tier's concrete, 90 %
+  of it over 400 m away. With the trees' change above, the mobile bench views at 1280x720: Atlanta downtown 1.31 to
+  1.15 M triangles, merge 1.36 to 1.09 M, skyline 1.19 to 0.93 M (the limit is 1.3 M); Chicago el 1.27 to 1.18 M,
+  bridge 1.15 to 1.09 M, lake 1.15 to 1.08 M; New York square 0.91 to 0.87 M; Miami strip 0.93 to 0.87 M. Draw calls
+  are the same; the 13 pictures differ in at most 0.03 % of their pixels.
 - On a phone held upright the four city games ask to be turned sideways: `GameShell({ landscape: true })` puts a
   "turn your phone sideways" notice over everything (the loading screen too), pauses play under it and resumes once
   the phone is turned; a game the player paused stays paused. `test/browser/shell.mjs` checks it (part 6).
