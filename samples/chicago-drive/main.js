@@ -32,8 +32,9 @@ startCity({
     overrides: {
       desktop: {
         engine: { maxPixelRatio: 1.5, adaptiveResolution: true }, // 2268x1473 on a 14" Retina, as the other cities
-        shadows: { cascades: 2, kernel: 'fast', farInterval: 4 }, // a high sun: crisp shadows, the far map every 4th frame
-        postfx: { ssr: { scale: 0.4, steps: 20, maxRoughness: 0.45, maxDistance: 100, thickness: 0.6, jitter: false, denoise: 4, interval: 2 }, volumetric: false },
+        // a high sun: crisp shadows, the far map every 4th frame; soft filtering and the finest AO: the lightest city has the room
+        shadows: { cascades: 2, kernel: 'pcf', farInterval: 4 },
+        postfx: { ssr: { scale: 0.4, steps: 20, maxRoughness: 0.45, maxDistance: 100, thickness: 0.6, jitter: false, denoise: 4, interval: 2 }, volumetric: false, ao: { samples: 16, maxPixels: 1e6 } },
         lights: { clustered: false }, // daylight: no lamps to light
         // occlusion off: under the L (pose el, 40 m on, turned 0.6 rad left) it hid a detail cell's near walls that show a few pixels; cause not found yet
         world: { streamRadius: 900, streamSpawn: 600, traffic: 90, trafficHd: { count: 3, radius: 18, midCount: 10, midRadius: 50, parked: true }, occlusion: false },

@@ -109,7 +109,7 @@ const FREEWAY_CARS = { 'atlanta-drive': 50 };
 // level (its distance, the floors with real openings), sharper near shadows over a longer reach, finer ambient
 // occlusion, sharper textures at grazing angles
 const CITY_DESKTOP = {
-  world: { reach: 1.5, buildingLod: 450, detailFloors: 8 },
+  world: { reach: 2, buildingLod: 600, detailFloors: 12 },
   shadows: { nearMapSize: 4096, near: 60 },
   postfx: { ao: { samples: 10, maxPixels: 0.6e6 } },
   textures: { anisotropy: 16 },
