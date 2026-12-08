@@ -206,7 +206,7 @@ float gNat = 0.0, gDet = 0.0, gStreet = 0.0;
       vec3 gr = texture2D(uVGrass, p / uVSize.x).rgb;
       float mac = texture2D(uVGrass, p * (0.061 / uVSize.x) + 0.27).g, mac2 = texture2D(uVGrass, p * (0.013 / uVSize.x) + 0.61).r;
       gr *= (0.75 + 0.6 * mac) * mix(vec3(1.0), vec3(1.08, 1.0, 0.82), smoothstep(0.1, 0.3, mac2));
-      vec3 co = texture2D(uVConc, p / uVSize.y).rgb * (0.95 + 0.25 * mac) * 1.2;
+      vec3 co = vec3(dot(texture2D(uVConc, p / uVSize.y).rgb, vec3(0.333))) * vec3(0.97, 0.96, 0.94) * (0.95 + 0.25 * mac) * 1.15; // grey: the tinted map read as dirt
       diffuseColor.rgb = mix(diffuseColor.rgb, mix(gr, co, conc), vw);
       gNat *= 1.0 - vw; gStreet *= 1.0 - vw;
     }
@@ -214,7 +214,7 @@ float gNat = 0.0, gDet = 0.0, gStreet = 0.0;
 }`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.0, 0.62, 0.32) * (0.05 * uNight * gStreet);');
   };
-  m.customProgramCacheKey = () => 'roadster-ground-4';
+  m.customProgramCacheKey = () => 'roadster-ground-5';
   return m;
 }
 
