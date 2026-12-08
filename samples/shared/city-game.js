@@ -111,11 +111,12 @@ const FREEWAY_CARS = { 'atlanta-drive': 50 };
 // keep the plain tier), which the standard 30 frames a second makes room for: how far the near levels reach (MapWorld
 // `reach`: furniture, signs, parked cars, trees, the freeway kit; Miami's building rings and palms), the buildings' near
 // level (its distance, the floors with real openings), sharper near shadows over a longer reach, finer ambient
-// occlusion, sharper textures at grazing angles
+// occlusion applied before the TAA resolve (taa.ao: it accumulates with the colour instead of following the jitter),
+// sharper textures at grazing angles
 const CITY_DESKTOP = {
   world: { reach: 2, buildingLod: 600, detailFloors: 12 },
   shadows: { nearMapSize: 4096, near: 60 },
-  postfx: { ao: { samples: 10, maxPixels: 0.6e6 } },
+  postfx: { ao: { samples: 10, maxPixels: 0.6e6 }, taa: { ao: true } },
   textures: { anisotropy: 16 },
 };
 // the street furniture kit (world/StreetKit.js) on the desktop tier, by page: the city whose rules dress its streets

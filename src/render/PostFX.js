@@ -15,8 +15,10 @@
 //   CameraHistory (`history`) publishes the camera matrices for the velocity output and jitters the projection for
 //   the frame while TAA is on (restored after the composer, before the flare). The G-buffer target is cleared late
 //   too (see ScenePass): its attachments 1-2 are reset by GBuffer.clear right after the target's own clear.
-//   Under TAA, AO and fog are still applied after the resolve from this frame's jittered depth; AO computed before
-//   TAA is a later step. taa.stableDepth (off by default: +2.3 ms at 3024x1964 for a 0.005 mean change) makes the
+//   Under TAA, AO and fog are applied after the resolve from this frame's jittered depth, unless taa.ao (off by
+//   default; the city demos' desktop tier turns it on) applies the AO to the current frame inside the resolve, where
+//   it accumulates with the colour (TAAPass "AO before the resolve"; the final pass then skips its AO: TAAPass
+//   aoApplied). taa.stableDepth (off by default: +2.3 ms at 3024x1964 for a 0.005 mean change) makes the
 //   final pass take the closest depth of the pixel and its diagonals while TAA jitters, so silhouette AO / fog stop
 //   alternating with the jitter, at the price of a 1-px rim of foreground fog / AO on the background around objects.
 //   TAA and the final pass's depth maths assume a standard depth buffer (no reversedDepthBuffer).
@@ -89,7 +91,8 @@
 // without a sky cube), fogParams ({ haze, hazeK, hazeBase, mist, mistK }, used without an atmosphere), gbuffer
 // (false), aa ('auto'), taa { blend 0.9, clamp 'variance', gamma 1, sharpen 0, filter 'catmull-rom', historyFormat
 // 'rgba16f' (see TAAPass; 'r11g11b10' measured 0.5 mean worse), stableDepth false (see above), reject 'quad',
-// velocityFirst false, snap false (cost knobs, see TAAPass); unknown keys / values throw }, jitter (true; with TAA
+// velocityFirst false, snap false (cost knobs, see TAAPass), ao false (AO before the resolve, see above); unknown
+// keys / values throw }, jitter (true; with TAA
 // only), jitterPattern ('halton16', see CameraHistory), timing (false: true fills `timings` with per-pass CPU ms of
 // the last frame: scene, exposure, ao, ssr, volumetric, taa, motionBlur, dof, bloom, final, flare, total (0 for an
 // absent pass); CPU submission only, and performance.now() is coarsened to 0.1 ms without cross-origin isolation).
@@ -124,7 +127,7 @@ import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { AOPass, AO_NORMALS } from './passes/AOPass.js';
 import { BloomPass } from './passes/BloomPass.js';
 import { ExposurePass } from './passes/ExposurePass.js';
-import { TAAPass, TAA_CLAMPS, TAA_FILTERS, TAA_HISTORY_FORMATS, TAA_REJECTS } from './passes/TAAPass.js';
+import { TAAPass, TAA_CLAMPS, TAA_FILTERS, TAA_HISTORY_FORMATS, TAA_REJECTS, replaceOnce } from './passes/TAAPass.js';
 import { SSRPass, SSR_COMPOSITE_GLSL, SSR_DEFAULTS, SSR_SOURCES } from './passes/SSRPass.js';
 import { VolumetricPass, VOLUMETRIC_DEFAULTS } from './passes/VolumetricPass.js';
 import { MotionBlurPass, MOTION_BLUR_DEFAULTS } from './passes/MotionBlurPass.js';
@@ -481,7 +484,6 @@ class FinalPass extends Pass {
       if (lift) d.FINAL_LIFT = 1; else delete d.FINAL_LIFT;
       this.material.needsUpdate = true;
     }
-    if (aoLit) { u.uAoLit.value = lk.aoLit; u.uAoTint.value.fromArray(lk.aoTint); }
     if (lift) u.uLift.value.fromArray(lk.lift);
     if (ups !== this._up) {
       this._up = ups;
@@ -506,15 +508,13 @@ class FinalPass extends Pass {
     u.tLUT.value = lut ? lo.texture : null;
     if (lut) { u.uLutSize.value = lo.size; u.uLutStrength.value = lo.strength; }
     u.tDepth.value = readBuffer.depthTexture;
-    u.uHasAO.value = fx.aoPass.enabled ? 1 : 0;
+    u.uHasAO.value = fx.aoPass.enabled && !(taa && fx.taaPass.aoApplied) ? 1 : 0; // taa.ao: applied before the resolve
     u.tAO.value = fx.aoPass.aoTexture;
     u.uHasBloom.value = fx.bloomPass.enabled ? 1 : 0;
     u.tBloom.value = fx.bloomPass.bloomTexture;
     u.uHasFog.value = (hasSky || fx.fogColor) && fx.fog ? 1 : 0;
     u.tSky.value = sky;
     if (!hasSky && fx.fogColor) u.uFogColor.value.copy(fx.fogColor);
-    u.tAdapt.value = fx.exposurePass.texture;
-    u.uAE.value.y = fx.exposurePass.enabled && fx.autoExposure && fx.grade ? fx.grade.aeS : 0;
     renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
     this._quad.render(renderer);
   }
@@ -588,7 +588,7 @@ const PASS_ORDER = ['scene', 'exposure', 'ao', 'ssr', 'volumetric', 'taa', 'moti
 
 // the 0.8.0 option groups: defaults (the pass modules' own; volumetric.intensity is the final pass's), and the
 // set() / get() paths '<group>.<key>' resolved through one Map, so set() parses nothing (no string slicing per call)
-const TAA_KEYS = ['blend', 'clamp', 'gamma', 'sharpen', 'filter', 'historyFormat', 'stableDepth', 'reject', 'velocityFirst', 'snap'];
+const TAA_KEYS = ['blend', 'clamp', 'gamma', 'sharpen', 'filter', 'historyFormat', 'stableDepth', 'reject', 'velocityFirst', 'snap', 'ao'];
 const GROUP_DEFAULTS = {
   ssr: SSR_DEFAULTS,
   volumetric: { ...VOLUMETRIC_DEFAULTS, intensity: 1 },
@@ -739,6 +739,7 @@ export class PostFX {
     this.taaOptions = {
       blend: 0.9, clamp: 'variance', gamma: 1, sharpen: 0, filter: 'catmull-rom', historyFormat: 'rgba16f', stableDepth: false,
       reject: 'quad', velocityFirst: false, snap: false, // cost knobs (see TAAPass)
+      ao: false, // AO before the resolve (TAAPass `ao`)
     };
     for (const k in o.taa || {}) this._setTaaOption(k, o.taa[k]); // validated: unknown keys / values throw
     /** Sub-pixel camera jitter while TAA is on. */
@@ -1030,7 +1031,7 @@ export class PostFX {
       case 'filter': checkOption(value, TAA_FILTERS, 'taa.filter'); break;
       case 'historyFormat': checkOption(value, TAA_HISTORY_FORMATS, 'taa.historyFormat'); break;
       case 'reject': checkOption(value, TAA_REJECTS, 'taa.reject'); break;
-      case 'stableDepth': case 'velocityFirst': case 'snap': value = !!value; break;
+      case 'stableDepth': case 'velocityFirst': case 'snap': case 'ao': value = !!value; break;
       default: throw new Error(`[PostFX] unknown taa option '${key}' (${Object.keys(this.taaOptions).join(', ')})`);
     }
     this.taaOptions[key] = value;
@@ -1039,7 +1040,7 @@ export class PostFX {
   /**
    * Runtime knob by path, for harness settings: 'aa' (setAA), 'gbuffer' (setGBuffer), 'jitter', 'renderScale',
    * 'timing', 'ao.enabled', 'ao.normals' ('depth' | 'gbuffer'), 'bloom.enabled', 'taa.<option>' (blend, sharpen, gamma,
-   * clamp, filter, historyFormat, stableDepth, reject, velocityFirst, snap), 'ssr' / 'volumetric' (false | true |
+   * clamp, filter, historyFormat, stableDepth, reject, velocityFirst, snap, ao), 'ssr' / 'volumetric' (false | true |
    * options), 'ssr.<option>', 'volumetric.<option>' (incl. intensity), 'motionBlur' (strength, 0 removes the pass, or
    * options), 'motionBlur.<option>', 'dof' (null | true | options), 'dof.<option>', 'lut' (null | { texture, size,
    * strength }), 'lut.strength'. An options object replaces the group's options, omitted keys at their defaults (so
@@ -1341,6 +1342,7 @@ export class PostFX {
     this._passOn('motionBlur', gb && this.motionBlurOptions.strength > 0);
     this._passOn('dof', this._dofOn);
     if (this.taaPass !== null && this.taaPass.ssr !== this.ssrPass) this.taaPass.ssr = this.ssrPass;
+    if (this.taaPass !== null) this.taaPass.aoPass = this.aoPass;
     const vol = this.volumetricPass; // both paths: the G-buffer's CameraHistory, or none (the pass uses the camera)
     if (vol !== null && vol.history !== this.history) vol.history = this.history;
     this._syncSsrJitter();
@@ -1421,6 +1423,10 @@ export class PostFX {
     this._time += dt || 0;
     u.uTime.value = this._time % 1000;
     u.uExposure.value = this.baseExposure * this.exposureScale;
+    // read by the final pass and, under taa.ao, the TAA resolve (it shares these uniforms) before it
+    u.tAdapt.value = this.exposurePass.texture;
+    u.uAE.value.y = this.exposurePass.enabled && this.autoExposure && this.grade ? this.grade.aeS : 0;
+    u.uAoLit.value = this.lookOptions.aoLit; u.uAoTint.value.fromArray(this.lookOptions.aoTint);
     u.uProjInv.value.copy(cam.projectionMatrixInverse);
     u.uCamWorld.value.copy(cam.matrixWorld);
     u.uCamPos.value.setFromMatrixPosition(cam.matrixWorld);
@@ -1554,6 +1560,8 @@ export class PostFX {
       this.history = new CameraHistory(this.camera, { pattern: this.jitterPattern, jitter: false }); // _applyAA sets jitter
       this.taaPass = new TAAPass(this.camera, this.history, gb, this.taaOptions);
       this.taaPass.enabled = false;
+      const tu = this.taaPass.material.uniforms; // taa.ao: the final pass's AO inputs (_syncFrame, setTimeOfDay)
+      for (const k of ['tAdapt', 'uAO', 'uAE', 'uExposure', 'uAoLit', 'uAoTint']) tu[k] = this.uniforms[k];
       this._placePass(this.taaPass, 'taa');
       this._syncPasses(); // SSR / motion blur / AO normals rebuilt from their kept options
     } else {
@@ -1653,12 +1661,6 @@ function noAtmosphere() {
   return new Error('[PostFX] volumetric needs an atmosphere (the sun direction, colour and shadow cascades it marches)');
 }
 
-// text with `from` replaced by `to`, exactly once (a derived shader text must not silently miss its anchor)
-function replaceOnce(text, from, to) {
-  const i = text.indexOf(from);
-  if (i < 0 || text.indexOf(from, i + 1) >= 0) throw new Error(`[PostFX] shader anchor not found once: ${from}`);
-  return text.slice(0, i) + to + text.slice(i + from.length);
-}
 
 function checkOption(v, allowed, what) {
   if (!allowed.includes(v)) throw new Error(`[PostFX] ${what}: unknown value '${v}' (${allowed.map((a) => `'${a}'`).join(' | ')})`);
