@@ -105,6 +105,23 @@
   steps `bridge` (a way is a bridge on a layer), `snap` (a way's end closes a gap onto a node) and `split` (every building of a
   name, or the one standing at a point, loses a band along a street built through it; none is left if the band covers
   it).
+- New York and Miami build their bridges by the world standard (`roads: { bridgeRules: true }`), each with an edit
+  list for the places the rules cannot settle (`samples/nyc-night/map-edits.json`, `samples/miami-drive/map-edits.json`,
+  applied to their `city.json`), and `test/world-bridges.mjs` now fails on their findings (it printed 14 in New York
+  and 3 in Miami). New York: the bus terminal's ramps clear Dyer Avenue, West 40th Street and 9th Avenue (6.2 m, were
+  6.0; where three of them meet over no street they come down to 4.8 m); the Park Avenue Viaduct climbs from East 40th Street over East 41st Street, the one-storey shop under it and
+  East 42nd Street (11 % up to East 41st Street, listed with its reason; it rose out of the ground through the shop's roof); its west
+  leg, which both starts and ends at the map's edge and no road reaches, is not built; West 38th and 39th Street stay
+  on the ground over the Lincoln Tunnel Expressway, which stays on the ground (rule 2.1b would have lifted it).
+  Miami: the flyover from the eastbound MacArthur Causeway to Alton Road starts its climb where the causeway's exit
+  reaches the shore (55 m earlier than mapped; at most 8 %), clears 5th Street and Alton Road at 6.6 m (it was 2.8 and
+  4.0 m, a 15 % climb) and comes down in Alton Road's median at 6 %; the left turn across the median at 6th Street,
+  which passed 2.5 m under its landing, is not built. `tools/map-edits.mjs` gains an `extend` step (a bridge way takes in
+  the ground way that continues it, so one deck climbs over both). A traffic signal whose 7 m mast or arm a road
+  deck passes low over now stands on a 4.7 m pedestal pole (standard 2 rule 7): the mast at Alton Road and 5th Street
+  came up through the new flyover and stopped a car on it; 2 poles in Miami, 5 in Chicago, none in Atlanta or New York
+  (poles under Chicago's elevated railway keep their masts). Street trees and props near the changed decks reshuffle.
+  Bench views alternated before and after the decks (before the signal rule and the merge): no change beyond noise.
 - No two road surfaces lie on each other any more, in any of the four cities: as the roads are built, every spot
   covered by two surfaces at the same height keeps only the one that owns it and the other is cut away there
   (standard 1.7, `RoadNetwork.trimUnder`: a marked road over a gore, over an unmarked road, over a car park or a

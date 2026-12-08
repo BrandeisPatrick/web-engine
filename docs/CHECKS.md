@@ -14,7 +14,7 @@ system temp folder. Coordinates are the bake frame: metres from the map's centre
 |---|---|---|---|---|
 | Is the engine still right? | `npm test` (`-- --jobs=3` beside other work) | `N/N suites passed` | about 70 s at 3 jobs; no | The engine's own suites |
 | Does every road meet the world standard? | `node test/world-standard.mjs [--city=<name>] [--map=<city.json>]` | `All world-standard checks passed.` | 2 s; no | "Some roads are too narrow to drive. There should be some standard definition." |
-| Do the bridges make sense? | `node --import ./test/helpers/dom-shim.mjs test/world-bridges.mjs [--city=...]` | `All bridge checks passed.` (SEEN lines are printed, not judged, outside Atlanta) | 17 s; no | "Some of the bridges make no sense" |
+| Do the bridges make sense? | `node --import ./test/helpers/dom-shim.mjs test/world-bridges.mjs [--city=...]` | `All bridge checks passed.` (judged in every city of its `RULE_CITIES`, all four; a city outside it prints SEEN lines) | 17 s; no | "Some of the bridges make no sense" |
 | Do merges, exits and lane drops build right? | `node test/road-merges.mjs` | all PASS | 2 s; no | The freeway merges track |
 | Is the freeway kit out of the lanes and off the decks? | `node --import ./test/helpers/dom-shim.mjs test/roadside.mjs [--city=...]` | all PASS | 7 s; no | The freeway kit track |
 | Do the landmarks sit on their map records? | `node test/landmarks.mjs` | all PASS | 1 s; no | The landmark track |
@@ -46,7 +46,7 @@ game page. The gates are the list `GATES` in `tools/checks/map-check.mjs` (addin
 two road surfaces lie on each other fails, the same limit as `npm test`), `merges`, `roadside`, `real-map` (`--no-osm` skips
 it). A gate that is not strict for the city yet
 prints SEEN lines and does not fail; exit 1 means a judged gate failed. The node suites take `--city=<name>` and
-`--map=<city.json>` for this (`test/helpers/cities.mjs`). Sample, Chicago (`--no-osm`):
+`--map=<city.json>` for this (`test/helpers/cities.mjs`). Sample, Chicago (`--no-osm`) before its bridge pass:
 
 ```text
 [pass] standard: the world standard: road widths, ramps, freeway lanes, motorway ends, car-park lanes, buildings off the paved width (test/world-standard.mjs)

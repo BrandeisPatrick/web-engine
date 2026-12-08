@@ -13,11 +13,11 @@ apply to none of them; a trial for Atlanta is parked on the branch `wip/atlanta-
 flat, rule 2.1b raises a freeway over the streets where the real one runs in a cutting below them; Atlanta opts in
 to rule 2.1c instead and lowers its Downtown Connector into a cutting under its street bridges; its interchanges are
 designed by rule 0 (an edit list, 14 ramps of the map's 29), so no deck or ramp in Atlanta is steeper than this
-standard, and `test/world-bridges.mjs` holds it to that. **Stages:** Atlanta and Chicago are on the full bridge rules (section 2:
-which bridges are built, rule 2.1b, what lifts a deck, no sag; `roads.cut` or `roads.bridgeRules`), Chicago with its own
-designed map (`samples/chicago-drive/map-edits.json`, below) and movable river bridges (`roads.bascule`, rule 2.2). New
-York and Miami keep their mapped decks until their own pass: every way the map tags bridge is a deck at its layer
-height, as before this standard; world-bridges prints what it finds there, it does not fail on them. Of section 3, rules 1
+standard, and `test/world-bridges.mjs` holds it to that. **Stages:** all four cities are on the full bridge rules
+(section 2: which bridges are built, rule 2.1b, what lifts a deck, no sag; `roads.cut` or `roads.bridgeRules`), each
+with an edit list for the places the rules cannot settle (rule 0, below); Chicago's river bridges are movable bridges
+(`roads.bascule`, rule 2.2). A city on its mapped decks (every way the map tags bridge a deck at its layer height, as
+before this standard) is printed by world-bridges, not failed. Of section 3, rules 1
 and 5 are what the map bake does. Not built: a merge lane is as wide as its whole ramp, not one lane; a street's
 bridge has no sidewalks (rule 2.5); a wall that overlaps a road by under 1.5 m is not pulled back (rule 3.3). Section 5 is built (`src/world/Roadside.js`, checked by `test/roadside.mjs` on Atlanta,
 Chicago and Miami).
@@ -36,9 +36,11 @@ cutting crosses something. Such changes are data steps on the baked map before t
 `prepareAtlanta` and `tools/fit-roads.mjs` do), each with a one-line reason; not special cases in the solver.
 
 A city's designed map is an edit list in its settings folder (`samples/atlanta-drive/map-edits.json`,
-`samples/chicago-drive/map-edits.json`): each edit says what the map says, what the game builds and why, and its steps on
-the map's ways (drop a way, build a bridge way on the ground, make a way a bridge on a layer, join two crossing ways at a
-junction, end a way at a junction, close a gap at a way's end, cut a building back from a street built through it), applied to the baked `city.json` by
+`samples/chicago-drive/map-edits.json`, `samples/nyc-night/map-edits.json`, `samples/miami-drive/map-edits.json`): each
+edit says what the map says, what the game builds and why, and its steps on the map's ways (drop a way, build a bridge
+way on the ground, make a way a bridge on a layer, extend a bridge way over the ground way that continues it, join two
+crossing ways at a junction, end a way at a junction, close a gap at a way's end, cut a building back from a street
+built through it), applied to the baked `city.json` by
 `node tools/map-edits.mjs <city.json> <edits.json>` and run again after a re-bake. The game, the corner map, traffic
 and every check read that one map. For a freeway the logic is: a driver gets on and off at clear places, about three
 interchanges along the map in each direction, each with an off-ramp and an on-ramp; a ramp is kept when it meets its
@@ -252,7 +254,8 @@ A bridge is a road that passes over something. That is the whole definition, and
    have colliders. Where no such ground lies under a span, the span stays as it is and is listed
    (test/world-bridges.mjs prints them).
 7. **Nothing stands in a deck.** No tree, lamp, sign or building rises through a deck or stands on the
-   carriageway under it. A tree under a deck is removed; a lamp moves to the deck's edge.
+   carriageway under it. A tree under a deck is removed; a lamp moves to the deck's edge; a traffic signal whose
+   7 m mast or arm a road deck passes low over stands on a 4.7 m pedestal pole instead (`Props.buildSignals`).
 8. **A bridge that only serves the inside of a building is not built**: a `service` way tagged bridge whose
    length lies mostly inside building footprints or that connects only to other such ways.
 
@@ -286,9 +289,10 @@ A bridge is a road that passes over something. That is the whole definition, and
   street built on the ground by rule 1b crosses a deck that does not clear it; in a city with cuttings (rule 1c), when
   a freeway is not 6.2 m under a street's bridge that crosses it, a lowered freeway has no open cutting over it, a
   pier stands in a carriageway, or a pier under a deck over the cutting (rule 6b: its columns, base or cap) stands on
-  or over the paving of a road under it (it prints the spans left over 36 m with no ground for a pier); in Atlanta and Chicago, when a ramp a car
-  drives on (a deck's heights, or the ground the car drives on under the centre line, in a cutting its floor; metre by
-  metre, over 5 m) is steeper than 8 % or any road than 12 % (`BRIDGE.hardGrade`; printed, not judged, for New York and Miami). It
+  or over the paving of a road under it (it prints the spans left over 36 m with no ground for a pier); in every city on
+  the bridge rules (Atlanta, Chicago, New York, Miami), when a ramp a car drives on (a deck's heights, or the ground the
+  car drives on under the centre line, in a cutting its floor; metre by metre, over 5 m) is steeper than 8 % or any
+  road than 12 % (`BRIDGE.hardGrade`). It
   prints the decks steeper than 6 %.
 - A city that needs an exception states it in its own settings folder, with the reason.
 - `npm run map:check -- <city>` runs these suites and the other map gates for one city or any `city.json`; the order

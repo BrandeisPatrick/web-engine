@@ -47,7 +47,7 @@ const cross = (a, b, c, d) => { // t along a-b where it crosses c-d, or -1
 const inside = ([x, z], r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const a = r[i], b = r[j]; if ((a[1] > z) !== (b[1] > z) && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
 const segDist = (x, z, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z); };
 const CITIES = { atlanta: prepareAtlanta, nyc: null, chicago: null, miami: null };
-const RULE_CITIES = new Set(['atlanta', 'chicago']); // on the full bridge rules (roads.cut / bridgeRules); the others keep their mapped decks until their own pass: printed, not judged
+const RULE_CITIES = new Set(['atlanta', 'chicago', 'nyc', 'miami']); // on the full bridge rules (roads.cut / bridgeRules): every city; a city on its mapped decks would be printed, not judged
 for (const k of ['info', 'log']) console[k] = () => {};
 const out = console.error;
 
@@ -55,7 +55,7 @@ for (let { city, map } of mapCities(Object.keys(CITIES))) { // one with --city= 
   const prep = CITIES[city];
   judged = RULE_CITIES.has(city);
   if (prep) map = prep(map) || map;
-  const world = new MapWorld({ scene: new THREE.Scene(), renderer: null, terrain: false, data: { map, farlandUrl: false }, traffic: false, streaming: false, physics: false, roads: city === 'atlanta' ? { cut: ATL_ROADS.cut } : city === 'chicago' ? { bridgeRules: CHI_ROADS.bridgeRules, bascule: CHI_ROADS.bascule } : undefined });
+  const world = new MapWorld({ scene: new THREE.Scene(), renderer: null, terrain: false, data: { map, farlandUrl: false }, traffic: false, streaming: false, physics: false, roads: city === 'atlanta' ? { cut: ATL_ROADS.cut } : city === 'chicago' ? { bridgeRules: CHI_ROADS.bridgeRules, bascule: CHI_ROADS.bascule } : RULE_CITIES.has(city) ? { bridgeRules: true } : undefined });
   await world.load(() => {});
   const net = world.net, o = world.offset, B = net.roads.filter((R) => R.bridge), G = net.roads.filter((R) => !R.bridge && !R.st.minor && !R.filler);
   const at = (p) => `${Math.round(p[0] + o.x)},${Math.round(p[1] + o.z)}`;
