@@ -46,7 +46,15 @@
 // prefers-reduced-motion: the blur and the cards switch without a transition.
 // landscape: true (opt-in): a touch screen held upright gets a "turn your phone sideways" notice over everything, the
 // loading screen included. Play pauses under it and resumes by itself once the phone is turned; a game the player
-// paused stays paused. Never with ?bench=1.
+// paused stays paused. Never with ?bench=1. The start tap and the Resume tap also ask for fullscreen and lock the
+// screen to landscape where the browser has both (Android Chrome: the address bar no longer takes the screen; iPhone
+// Safari has neither): feature-tested, failures ignored.
+// A phone held sideways (landscape, at most 500 px tall): the cards turn into two columns, the title and the main button
+// on the left, an element of class `ui-shell-side` on the right (the pause card's settings are one; it scrolls by
+// itself), so Play and Resume show without scrolling. The shell keeps clear of the safe-area insets (a notch), and on a
+// touch screen the pause card's sliders, switches and rows are at least 44 px tall.
+// soundNote: 'This game has sound' (opt-in): a line with a speaker on the loading screen and under the start button, so
+// a player can turn the volume down before the sound starts.
 // Settings are saved under `${storageKey}.settings` (Settings.js); `volume` is always there (default 0.7).
 import { injectTheme, injectStyle } from './theme.js';
 import { LoadingScreen } from './LoadingScreen.js';
@@ -55,11 +63,12 @@ import { createSettings } from './Settings.js';
 import { ShellState, skipStartCard, isBenchRun, forcedFrameRate } from './shellState.js';
 
 const CSS = `
-.ui-shell{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:16px;box-sizing:border-box;
-  color:var(--ui-text);font-family:var(--ui-font);pointer-events:none;-webkit-font-smoothing:antialiased}
+.ui-shell{position:fixed;inset:0;z-index:60;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;
+  padding:max(16px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));
+  box-sizing:border-box;color:var(--ui-text);font-family:var(--ui-font);pointer-events:none;-webkit-font-smoothing:antialiased}
 .ui-shell *{box-sizing:border-box}
 .ui-shell.open{pointer-events:auto}
-.ui-shell-card{grid-area:1/1;width:min(400px,100%);max-height:calc(100dvh - 32px);overflow:auto;padding:28px 28px 24px;
+.ui-shell-card{grid-area:1/1;width:min(400px,100%);max-height:100%;overflow:auto;padding:28px 28px 24px;
   text-align:center;opacity:0;visibility:hidden;transform:translateY(6px);
   transition:opacity .45s ease,transform .45s ease,visibility 0s linear .45s}
 .ui-shell-card.show{opacity:1;visibility:visible;transform:none;transition:opacity .45s ease,transform .45s ease}
@@ -119,8 +128,28 @@ canvas.ui-shell-veil.paused{filter:blur(.6vmax) brightness(.55);transform:scale(
   canvas.ui-shell-canvas,.ui-shell-card,.ui-shell-card.show,.ui-shell-sw,.ui-shell-sw::after{transition:none}
 }
 @media (max-width:420px){.ui-shell-card{padding:22px 18px 18px}.ui-shell-card h1{font-size:22px}}
+.ui-shell-snd{display:flex;align-items:center;justify-content:center;gap:7px;margin:14px 0 0;font-size:12px;font-weight:300;
+  letter-spacing:.04em;color:var(--ui-mute)}
+.ui-shell-snd svg{width:15px;height:15px;flex:0 0 auto}
+@media (pointer:coarse){
+  .ui-shell-row{min-height:44px}
+  .ui-shell-row input[type=range]{height:44px}
+  .ui-shell-sw::before{content:"";position:absolute;inset:-11px -6px}
+}
+@media (orientation:landscape) and (max-height:500px){
+  .ui-shell-card{padding:18px 22px}
+  .ui-shell-card h1{font-size:22px}
+  .ui-shell-help{margin-top:12px}
+  .ui-shell-btn{margin-top:16px;padding:12px 18px}
+  .ui-shell-card:has(>.ui-shell-side){width:min(760px,100%);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.45fr);
+    grid-template-rows:repeat(7,auto) minmax(0,1fr);column-gap:26px;align-content:start}
+  .ui-shell-card:has(>.ui-shell-side)>*{grid-column:1}
+  .ui-shell-card>.ui-shell-side{grid-column:2;grid-row:1/-1;min-height:0;overflow:auto;margin:0;padding-right:2px}
+  .ui-shell-side>.ui-shell-rows{margin-top:0}
+}
 `;
 const PHONE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.2"/><path d="M11 18.6h2"/></svg>';
+const SOUND_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M15.5 9.5a3.5 3.5 0 0 1 0 5M18 7a7 7 0 0 1 0 10"/></svg>';
 const PAUSE_ICON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>';
 
 /**
@@ -147,7 +176,10 @@ const PAUSE_ICON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="tr
  * @property {'tr' | 'tl' | 'tc'} [pauseCorner='tr']  where it sits (top right, top left, top centre); QualityMenu's gear
  *   also defaults to top right: drop the gear (the tiers are in the pause card) or move one of them
  * @property {boolean} [landscape=false]  on a touch screen held upright: a "turn your phone sideways" notice over
- *   everything, play paused under it and resumed once the phone is turned (see header; never with ?bench=1)
+ *   everything, play paused under it and resumed once the phone is turned; the start and Resume taps ask for
+ *   fullscreen and a landscape lock where the browser has them (see header; never with ?bench=1)
+ * @property {string} [soundNote]  a line with a speaker on the loading screen and under the start button, e.g.
+ *   'This game has sound' (see header)
  * @property {HTMLElement} [parent=document.body]
  * @property {import('./Settings.js').SettingsStorage | null} [storage]  settings storage (default localStorage)
  */
@@ -202,6 +234,7 @@ export class GameShell {
     this._lossCanvas = null;
 
     this.loading = o.loading === false ? null : new LoadingScreen({ title: o.title || '', label: 'Loading…', compositor: true, parent: o.parent });
+    if (this.loading && o.soundNote) this.loading.el.append(this._soundNote(o.soundNote));
     this._build(o);
     this.use(o);
     this._listen();
@@ -394,12 +427,14 @@ export class GameShell {
     card.append(this._help(o));
     this.startButton = this._button(o.startLabel || 'Play', () => this.start('click'));
     card.append(this.startButton);
+    if (o.soundNote) card.append(this._soundNote(o.soundNote));
     // pause card: Resume, settings rows, quality tiers, the help line
     const pc = this.pauseCard = this._card('Paused');
     const h2 = document.createElement('h2'); h2.textContent = 'Paused';
     this.resumeButton = this._button('Resume', () => this.resume('click'));
     this.rows = document.createElement('div'); this.rows.className = 'ui-shell-rows';
-    pc.append(h2, this.resumeButton, this.rows);
+    const side = document.createElement('div'); side.className = 'ui-shell-side'; side.append(this.rows); // the right column held sideways
+    pc.append(h2, this.resumeButton, side);
     this.addSlider('volume', 'Volume', { min: 0, max: 1, step: 0.05 });
     if (this.quality) {
       injectQualityStyle();
@@ -407,7 +442,7 @@ export class GameShell {
       const t = document.createElement('p'); t.className = 'ui-q-title'; t.textContent = 'Graphics quality';
       const { group } = buildTierRows(this.quality, (tier) => chooseTier(/** @type {any} */ (this.quality), tier, o.onQualityChange || null));
       const note = document.createElement('p'); note.className = 'ui-q-note'; note.textContent = 'Changing quality reloads the page.';
-      q.append(t, group, note); pc.append(q);
+      q.append(t, group, note); side.append(q);
     }
     pc.append(this._help(o));
     root.append(card, pc);
@@ -453,6 +488,12 @@ export class GameShell {
       kbd.textContent = k; s.append(kbd, document.createTextNode(v)); p.append(s);
     }
     if (!list.length) p.hidden = true;
+    return p;
+  }
+
+  _soundNote(text) {
+    const p = document.createElement('p'); p.className = 'ui-shell-snd'; p.innerHTML = SOUND_ICON;
+    p.append(text);
     return p;
   }
 
@@ -542,6 +583,17 @@ export class GameShell {
     if (playing && from !== 'paused') for (const fn of this._startCbs.splice(0)) fn();
     if (paused || from === 'paused') for (const fn of this._pauseCbs) fn(paused);
     if (playing && this._portrait) queueMicrotask(() => this._rotate()); // a game started (or resumed) upright
+    if (playing && reason === 'click') this._fullscreen();
+  }
+
+  // options.landscape on a touch screen, inside the start or Resume tap: fullscreen, then the landscape lock (Android
+  // Chrome locks only in fullscreen). Each feature-tested; a refusal or a missing API is ignored
+  _fullscreen() {
+    if (!this.options.landscape || !this._touch || this.bench || typeof document === 'undefined') return;
+    const d = document.documentElement, so = typeof screen !== 'undefined' ? screen.orientation : null;
+    const lock = () => { try { if (so && typeof so.lock === 'function') so.lock('landscape').catch(() => {}); } catch { /* no lock */ } };
+    if (document.fullscreenElement || typeof d.requestFullscreen !== 'function') { lock(); return; }
+    try { Promise.resolve(d.requestFullscreen({ navigationUI: 'hide' })).then(lock, () => {}); } catch { /* not allowed */ }
   }
 
   // options.landscape: held upright, play pauses under the notice; turned sideways, it resumes if that was the pause

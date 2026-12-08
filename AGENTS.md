@@ -111,6 +111,7 @@ expose state that changes through a function (`{ game: () => ({ mode, score }) }
 | HUD text | `UILayer`, `Panel`, `Readout` (ui) | `panel.add(new Readout({ label, unit })).set(value)` | starters |
 | Heavy load work in a Web Worker that the first frame still waits for | `loadJob` (core) | `loadJob(promiseOfWorkerResult.then(addMeshes))`; `engine.warmUp()` (and `shell.ready()`) waits for every registered job | `samples/miami-drive/buildings.js` |
 | Loading, start screen, pause, saved settings | `GameShell` (ui) | `new GameShell({ title, controls, quality, storageKey })`, `shell.use({ engine, audio, inputs })`, `await shell.ready()` | starters |
+| A game played on a phone held sideways (turn notice, fullscreen on Android, cards that fit, controls clear of the notch, a sound notice) | `GameShell` (ui), `VehicleInput` (input) | `new GameShell({ landscape: true, soundNote: 'This game has sound' })`; `new VehicleInput(el, { touchOptions: { safeArea: true } })`; the page's viewport meta needs `viewport-fit=cover` | `samples/shared/city-game.js` |
 | A sound | `AudioBus`, `SoundBank` (audio) | `new AudioBus({ master: 'safe' })` started by `GameShell`'s start click (or `bus.unlockOnGesture()`); `new SoundBank(bus, { listener: camera }).play('impact.wood', { at })`; hear and check them on `samples/sound-check/` | `samples/starter-walk/main.js` |
 | Footsteps, ambience | `Footsteps`, `SoundBank` (audio) | `steps.update(dt, { speed, grounded, landed, landingSpeed })`; `sfx.loop('amb.dusk', { gain: 0.14 })` | `samples/starter-walk/main.js` |
 | Car sounds | `EngineAudio`, `SoundBank` (audio), `Gearbox` (physics) | `motor = new EngineAudio({ bus, cylinders: 4 })`; per frame `motor.update(dt, gearbox.update(dt, car, throttle))` and `controls.throttle = throttle * (1 - gearbox.cut)`; loops `road.roar`, `wind.rush`, `tyre.squeal` with `setGain`. `VehicleAudio` is the electric car with thrusters | `samples/starter-drive/main.js` |
@@ -221,5 +222,8 @@ there:
 - Neither starter has been run on a real phone; the mobile tier was checked only through `?quality=mobile`.
 - No page has been run on a real phone since the start-up warm-up and the lost-context notice were added: both were
   checked in headless Chrome and in Playwright's WebKit with an iPhone profile on a Mac, whose GPU is far faster.
+- The four cities held sideways were checked at four phone sizes in headless Chrome with touch and a notched phone's
+  safe-area insets emulated (`test/browser/shell.mjs` part 7); the fullscreen and landscape lock on the start tap have
+  not run on a real Android phone, and nobody has driven with thumbs on the new control spots.
 - The "using from another project" steps above were checked against what `npm pack` ships, not by installing into a
   fresh project.
