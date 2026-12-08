@@ -31,6 +31,12 @@ colour, so every material on one tile is ONE glTF material and one draw call a l
              edge, a railing of pickets before dark glass, a pier on the bay line) and two of an open garage (the
              slab edge, the dark deck behind it, the backs of parked cars). A face keeps to one column
              (chicago.py deck_wall), so the tile does not wrap across (the detailed round twins of Chicago)
+  office     office curtain wall, eight panes by four floors: mullions, a spandrel band at each floor, a blind part
+             of the way down here and there. Its night mask lights the panes in runs (a length of office, a pair, one
+             room) that share a number and a light, so a floor lights in lengths (New York's glass towers)
+  fluted     stone in fluted piers FLUTE of a bay wide with a narrow window and a ribbed spandrel between, eight
+             bays by four floors (New York's deco slab and masonry faces); laid on its side by a model's own uvs it
+             is a screen of rods before a slot of glass on each floor (newyork.py rod_wall)
   plain      32 pixels, four flat finishes (matte, smooth, steel, gloss) for the materials without a pattern: a
              face of one sits at the middle of its cell
 
@@ -47,6 +53,7 @@ import numpy as np
 
 QUALITY = dict(diff=86, nor=88, arm=84)
 PIER = 0.30          # the share of a bay the piers tile paints as pier
+FLUTE = 0.56         # the share of a bay the fluted tile paints as pier
 
 # tu, tv: metres covered by one tile across and up. color: the factor the tile is multiplied by (linear).
 MATS = {
@@ -93,14 +100,20 @@ MATS = {
     # the diamond-topped tower: pale granite piers, 3 m bays and 3.9 m floors; its sloped top in glass
     'GranitePale':    dict(tile='piers', tu=6.0, tv=7.8, color=(0.62, 0.62, 0.64)),
     'GranitePaleTrim': dict(color=(0.62, 0.62, 0.64), cell=(1, 0), tu=4.0, tv=4.0),
-    # New York (newyork.py): pale and blue-grey office glass, 3 m panes and 4.2 m floors; the deco slab's limestone
-    # piers, 1.5 m bays; steel; and the lit materials (cell (1, 1) of the plain tile glows where a city has the
-    # night layer: crown lights, beacons, screens, their colour the tint)
-    'GlassPale':      dict(tile='curtain', tu=3.0, tv=8.4, color=(0.60, 0.66, 0.70)),
-    'GlassCrystal':   dict(tile='curtain', tu=3.0, tv=8.2, color=(0.52, 0.60, 0.64)),
-    'GlassBlueGrey':  dict(tile='curtain', tu=3.0, tv=8.0, color=(0.36, 0.43, 0.52)),
-    'GlassRodScreen': dict(tile='curtain', tu=3.0, tv=8.4, color=(0.80, 0.79, 0.74)),
-    'LimestoneSlab':  dict(tile='piers', tu=3.2, tv=7.6, color=(0.70, 0.66, 0.58)),
+    # New York (newyork.py): office glass on the office tile, 1.5 m panes and 4.2 m floors (pale, crystal, blue-grey,
+    # smoked behind the rod screen); on the fluted tile the deco slab's limestone piers (1.7 m bays, 3.8 m floors), a
+    # grey masonry and the pale rod screen (the tile on its side: tu is eight floors, tv four lengths of slot); steel;
+    # and the lit materials (cell (1, 1) of the plain tile glows where a city has the night layer: crown lights,
+    # beacons, lobbies, screens, their colour the tint)
+    'GlassPale':      dict(tile='office', tu=12.0, tv=16.8, color=(0.60, 0.66, 0.70)),
+    'GlassCrystal':   dict(tile='office', tu=12.0, tv=16.4, color=(0.50, 0.60, 0.66)),
+    'GlassBlueGrey':  dict(tile='office', tu=12.0, tv=16.0, color=(0.36, 0.43, 0.52)),
+    'GlassSmoke':     dict(tile='office', tu=12.0, tv=16.8, color=(0.34, 0.37, 0.40)),
+    'GlassRodScreen': dict(tile='fluted', tu=33.6, tv=14.0, color=(0.80, 0.79, 0.74)),
+    'LimestoneSlab':  dict(tile='fluted', tu=13.6, tv=15.2, color=(0.70, 0.66, 0.58)),
+    'MasonryGrey':    dict(tile='fluted', tu=14.4, tv=16.0, color=(0.56, 0.55, 0.53)),
+    'ScreenE':        dict(color=(0.15, 0.85, 0.72), cell=(1, 1), tu=4.0, tv=4.0),
+    'ScreenF':        dict(color=(0.72, 0.25, 0.95), cell=(1, 1), tu=4.0, tv=4.0),
     'SteelGrey':      dict(color=(0.55, 0.56, 0.58), cell=(0, 1), tu=4.0, tv=4.0),
     'GlowWarm':       dict(color=(1.00, 0.86, 0.62), cell=(1, 1), tu=4.0, tv=4.0),
     'GlowWhite':      dict(color=(0.92, 0.95, 1.00), cell=(1, 1), tu=4.0, tv=4.0),
@@ -552,6 +565,36 @@ def plain(c):
     return 1.0
 
 
+def office(c):
+    c.glass(np.ones_like(c.fx), 111, 0.54, 0.74, rough=0.05, hgt=0.0)
+    blind = (c.per_cell(112) > 0.6) * c.rect(0.05, 0.95, 0.85 - 0.45 * c.per_cell(113), 0.97)
+    c.lay(blind * 0.7, (0.62, 0.62, 0.60), rough=0.55, metal=0.3)                            # a blind part of the way down
+    c.lay(c.rect(-1, 2, -0.01, 0.2), (0.27, 0.28, 0.30), rough=0.16, metal=0.9, hgt=-0.15)   # spandrel band
+    frame = 1 - c.rect(0.05, 0.95, 0.02, 0.98)
+    c.lay(frame, (0.15, 0.15, 0.16), rough=0.4, metal=0.8, hgt=0.6, ao=0.8)
+    return 3.0
+
+
+def fluted(c):
+    c.col *= (0.95 + c.noise(6, 121, 0.03))[..., None]
+    c.rough[:] = 0.62 + c.noise(5, 122, 0.04)
+    d = np.minimum(c.fx, 1 - c.fx)                                         # from the bay line
+    strip = c.span(c.fx, FLUTE / 2, 1 - FLUTE / 2, c.px)
+    groove = (0.5 - 0.5 * np.cos(2 * np.pi * 3.5 * d / (FLUTE / 2))) * (1 - strip)    # seven ribs across a pier
+    c.hgt[:] = -groove
+    c.col *= (1 - 0.16 * groove)[..., None]
+    c.ao[:] = 1 - 0.25 * groove
+    c.lay(c.rect(-1, 2, -0.012, 0.014) * (1 - strip), (0.62, 0.62, 0.62), hgt=-0.5, ao=0.85)   # a joint a floor
+    c.lay(strip, (0.30, 0.31, 0.33), rough=0.3, metal=0.6, hgt=-1.0)       # spandrel: dark metal, three raised bars
+    bars = strip * c.span((c.fy / 0.09) % 1, 0.3, 0.8, c.py / 0.09) * c.span(c.fy, 0.02, 0.27, c.py)
+    c.lay(bars * 0.6, (0.50, 0.50, 0.49), hgt=-0.7)
+    c.glass(strip * c.span(c.fy, 0.30, 0.975, c.py), 123, rough=0.22)        # dull: the ribs' JPEG noise is in its normals
+    mull = strip * np.clip(c.rect(-1, 2, 0.285, 0.31) + c.rect(-1, 2, 0.975, 1.01) + c.rect(-1, 2, 0.63, 0.645), 0, 1)
+    c.lay(mull, (0.1, 0.1, 0.11), rough=0.45, metal=0.7, hgt=-0.75)
+    c.shadow(strip * np.clip(1 - (d - FLUTE / 2) / 0.07, 0, 1), 0.5)       # the pier's shade on the strip
+    return 5.0
+
+
 def tile_of(mat):
     """The tile a material draws with, which is also its glTF material: one draw call a tile and level."""
     return MATS[mat].get('tile', 'plain')
@@ -580,6 +623,8 @@ TILES = {
     'stucco':    dict(paint=stucco, cells=(4, 4), size=512),
     'plain':     dict(paint=plain, cells=(2, 2), size=32),
     'decks':     dict(paint=decks, cells=(4, 4), size=512),
+    'office':    dict(paint=office, cells=(8, 4), size=512),
+    'fluted':    dict(paint=fluted, cells=(8, 4), size=512),
 }
 
 
@@ -674,6 +719,24 @@ def _lit_windows(c, glass, seed):
     c.col[..., 2] = np.where(c.per_cell(seed + 1) < 0.72, 0.25, 0.7)
 
 
+def _lit_grouped(c, glass, seed, runs, warm, twins=()):
+    """Windows that light in groups: runs = for each of the tile's rows the cuts that part its windows into lengths
+    sharing one number and one light (warm: the share of warm ones); twins: (row, column, row, column), the first
+    window takes the second's number, a little off, so the two mostly light together. Each pane has its own
+    brightness, more under the ceiling."""
+    rng = np.random.default_rng(seed)
+    g, b = np.zeros((c.cy, c.cx), np.float32), np.zeros((c.cy, c.cx), np.float32)
+    for row, cuts in enumerate(runs):
+        for x0, x1 in zip(cuts, cuts[1:]):
+            g[row, x0:x1], b[row, x0:x1] = rng.random(), 0.25 if rng.random() < warm else 0.7
+    for r0, x0, r1, x1 in twins:
+        g[r0, x0] = (g[r1, x1] + 0.05) % 1
+    dim = 0.55 + 0.45 * rng.random((c.cy, c.cx)).astype(np.float32)
+    c.col[..., 0] = np.clip(glass, 0, 1) * dim[c.iy, c.ix] * (0.7 + 0.3 * c.fy)
+    c.col[..., 1] = g[c.iy, c.ix]
+    c.col[..., 2] = b[c.iy, c.ix]
+
+
 LIT = {
     'piers':   lambda c: _lit_windows(c, c.span(c.fx, PIER / 2 + 0.03, 1 - PIER / 2 - 0.03, c.px) * c.span(c.fy, 0.31, 0.96, c.py), 101),
     'punched': lambda c: _lit_windows(c, c.rect(0.20, 0.80, 0.34, 0.92), 102),
@@ -683,6 +746,11 @@ LIT = {
     'stucco':  _lit_stucco,
     'mirror':  lambda c: _lit_windows(c, c.rect(0.04, 0.96, 0.13, 0.97), 105),
     'plain':   lambda c: c.col.__setitem__(Ellipsis, np.where(((c.ix == 1) & (c.iy == 1))[..., None], 1.0, 0.0) * np.array((1, 0, 1), np.float32)),
+    'office':  lambda c: _lit_grouped(c, c.rect(0.07, 0.93, 0.22, 0.97), 131, ((0, 8), (0, 3, 5, 8), (0, 1, 5, 6, 8), (0, 2, 4, 7, 8)),
+                                      0.4, ((1, 3, 0, 0), (1, 4, 0, 0), (3, 7, 2, 6))),
+    'fluted':  lambda c: _lit_grouped(c, c.span(c.fx, FLUTE / 2 + 0.03, 1 - FLUTE / 2 - 0.03, c.px) * c.span(c.fy, 0.31, 0.96, c.py), 141,
+                                      ((0, 1, 3, 4, 5, 6, 7, 8), (0, 1, 2, 3, 4, 6, 7, 8), (0, 2, 3, 4, 5, 6, 7, 8), (0, 1, 2, 3, 5, 6, 7, 8)),
+                                      0.7, ((1, 0, 0, 0), (2, 5, 1, 5), (3, 7, 2, 7), (3, 1, 2, 0))),
 }
 
 
