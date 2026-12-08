@@ -113,6 +113,26 @@ const CULL = {
 // 177 m; the desktop tier has the triangles), and a piece is not drawn where it would be thinner (kitCull).
 const PX = (1.5 * 62 * Math.PI) / 180 / 1440;
 const LOD = { near: 0.06 / PX, mid: 0.2 / PX };
+// The kit's far signal and pedestrian heads are solid out to their visors' and hood's mouths (0.37 and 0.6 m in front),
+// over the lenses Props lights (at the near and mid levels' 0.15 and 0.53 m): from just inside the mid -> far switch
+// (culling lags the camera by up to 4 m) the lens discs move 0.25 m forward, onto the far housing's face, and win its
+// depth by four steps of the depth buffer at any range. Out there a lens is smaller than a pixel, which TAA's clamp
+// takes out: a disc is drawn at least 2 px across (uLensPx: the view's pixel at 1 m), a lit signal's glare.
+function farLenses(mesh) {
+  const m = mesh.material, uLensPx = { value: 0 }, size = new THREE.Vector2();
+  m.polygonOffset = true; m.polygonOffsetUnits = -4;
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uLensPx = uLensPx;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uLensPx;').replace('#include <begin_vertex>', `#include <begin_vertex>
+	float lensD = distance( ( modelMatrix * instanceMatrix * vec4( 0.0, 0.0, 0.0, 1.0 ) ).xyz, cameraPosition );
+	transformed.xy *= max( 1.0, lensD * uLensPx / ( 0.105 * length( instanceMatrix[ 0 ].xyz ) ) );
+	if ( lensD > ${(0.95 * LOD.mid).toFixed(1)} ) transformed.z -= 0.25;`);
+  };
+  mesh.onBeforeRender = (r, s, cam) => {
+    const t = r.getRenderTarget();
+    uLensPx.value = cam.isPerspectiveCamera ? 2 * Math.tan((cam.fov * Math.PI) / 360) / (t ? t.height : r.getDrawingBufferSize(size).y) : 0;
+  };
+}
 /** A kit piece's draw distance: its type's (CULL x reach), less where its second-largest size falls under 1.5 px; a sign post and a mast arm go as far as what they carry. */
 function kitCull(type, meta, reach = 1) {
   const c = (CULL[type] || 300) * reach, e = meta.max.map((v, i) => v - meta.min[i]).sort((a, b) => b - a);
@@ -421,6 +441,7 @@ export class Props {
     const lz = this.kit ? 0.152 : 0.128, ls = this.kit ? 1.33 : 1, pz = this.kit ? 0.537 : 0.525; // the kit's lenses: 0.15 m, out to 0.147 m (near level's domes), the hand's to 0.53
     this.bulbMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
     const bulbs = new THREE.InstancedMesh(bulbGeo, this.bulbMat, heads.length * 3 + peds.length);
+    if (this.kit) farLenses(bulbs);
     bulbs.name = 'signal-lenses';
     const off = new THREE.Color(0.025, 0.025, 0.025);
     let bi = 0;

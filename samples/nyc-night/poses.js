@@ -2,7 +2,7 @@
 // sidewalk edge, looking west down the street canyon into the afterglow), `square` (inside the bowtie looking at the
 // densest wall of screens), `sidewalk` (by the storefronts, where the walk demo's third-person view stood behind its
 // walker); with ?lookposes=1 also the close views where exposure and lamp pools show (picture review, not the perf
-// bench). The car is out of every pose (hidden, its lights dark): the poses are the city's. Also what the captures
+// bench) and `glow`, a street lamp head (feature-matrix's bloom rows). The car is out of every pose (hidden, its lights dark): the poses are the city's. Also what the captures
 // hold still and the live frames move of this city's look, and its own knobs.
 import { roadStyle } from '@vibe/engine/world';
 import { updateSignage } from './signage.js';
@@ -54,10 +54,17 @@ export function nycBench(game) {
     }
     return best || { x: SQUARE.x, z: SQUARE.z, dx: WEST.x, dz: WEST.z };
   })();
+  const trees = (world.props && world.props.trees && world.props.trees.placements) || [];
+  // no street tree on the view's line (the pose's camera stands 3.3 m out from the front, up to 5.6 m back from it, and
+  // looks 10 m and more down the sidewalk): a crown there fills the frame
+  const treeFree = (l) => !trees.some((t) => {
+    const dx = t.x - l.sx - l.nx * 3.3, dz = t.z - l.sz - l.nz * 3.3, a = dx * WEST.x + dz * WEST.z;
+    return a > -6 && a < 10 && Math.abs(dx * WEST.z - dz * WEST.x) < 2.5;
+  });
   const SIDE = (() => { // an open shop front on a crosstown sidewalk near the Broadway plaza, the street running west
     let best = null, bd = Infinity;
     for (const l of signs.lights) {
-      if (l.kind !== 'shop' || Math.abs(l.nx * WEST.x + l.nz * WEST.z) > 0.3) continue; // fronts that face across the street
+      if (l.kind !== 'shop' || Math.abs(l.nx * WEST.x + l.nz * WEST.z) > 0.3 || !treeFree(l)) continue; // fronts that face across the street
       const d = Math.hypot(l.x - PLAZA.x, l.z - PLAZA.z); if (d < bd) { bd = d; best = l; }
     }
     return best || { sx: PLAZA.x, sz: PLAZA.z, nx: -WEST.z, nz: WEST.x };
@@ -106,6 +113,21 @@ export function nycBench(game) {
         const t = (L[0] - A.x) * A.dx + (L[2] - A.z) * A.dz, cx = A.x + A.dx * (t - 7), cz = A.z + A.dz * (t - 7), gy = world.getGroundHeight(cx, cz);
         at(cam, cx + (L[0] - (A.x + A.dx * t)) * 0.3, gy + 1.7, cz + (L[2] - (A.z + A.dz * t)) * 0.3, L[0] + A.dx * 2, gy + 0.6, L[2] + A.dz * 2);
         hide();
+      },
+      glow(cam) { // the street lamp head nearest ahead of the sidewalk view (within 30 deg), from 12 m short of it at eye
+        // height, the head in the upper half (more sky reads as a blue cast): a light over the bloom threshold whatever
+        // the map (feature-matrix's bloom rows)
+        poses.sidewalk(cam);
+        const c = cam.position.clone(), f = c.clone().set(0, 0, -1).applyQuaternion(cam.quaternion);
+        let L = null, bd = Infinity;
+        for (const p of lampPos) {
+          const dx = p[0] - c.x, dz = p[2] - c.z, d = Math.hypot(dx, dz);
+          if (d < bd && dx * f.x + dz * f.z > d * 0.87 * Math.hypot(f.x, f.z)) { bd = d; L = p; }
+        }
+        hide();
+        if (!L) return;
+        const x = L[0] - ((L[0] - c.x) / bd) * 12, z = L[2] - ((L[2] - c.z) / bd) * 12, y = world.getGroundHeight(x, z) + 1.7;
+        at(cam, x, y, z, L[0], (L[1] + y) / 2, L[2]);
       },
       shop(cam) { // square on to an open shop front, 6 m out
         const l = SIDE, gy = world.getGroundHeight(l.sx, l.sz);

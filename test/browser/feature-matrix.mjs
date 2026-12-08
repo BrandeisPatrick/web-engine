@@ -2,7 +2,8 @@
 // ANGLE / Metal, a pass that renders black or an option that changes nothing cannot pass unnoticed. One page, nyc-night
 // on the desktop tier at 1280x720 (clustered street-lamp spots, shadows, SSR on wet streets, volumetric light, the
 // `sidewalk` pose; dusk), loaded once per shadow cascade count (?cascades=1..4: the count is fixed when
-// the Atmosphere is built); the shadow rows use the `square` pose at 11:00, where the sun's cascades show. Each pose is
+// the Atmosphere is built); the shadow rows use the `square` pose at 11:00, where the sun's cascades show, and the
+// bloom rows the `glow` pose (a street lamp head; ?lookposes=1). Each pose is
 // visited once after a load before any row (its first visit still loads and later captures differ a little). Each row
 // applies its settings on the live page, poses through the bench harness (src/core/Bench.js pose / settle / capture /
 // diff), then restores the state it found. Per row:
@@ -56,7 +57,10 @@ const ROWS = [
   { id: 'ao normals gbuffer', load: 2, set: { 'ao.normals': 'gbuffer' }, ref: 'base', change: [0.015, 0.5] },
   { id: 'ssr off', load: 2, set: { ssr: false }, ref: 'base', change: [0.1, 3] },
   { id: 'volumetric off', load: 2, set: { volumetric: false }, ref: 'base', change: [0.05, 1.5] },
-  { id: 'bloom off', load: 2, set: { 'bloom.enabled': false }, ref: 'base', change: [0.02, 1] },
+  // bloom in its own view, the `glow` pose (?lookposes=1): the street lamp head nearest ahead of the sidewalk view, a
+  // light over the bloom threshold whatever the map (the sidewalk view may hold none: a closed shop left it dark)
+  { id: 'bloom', load: 2, pose: 'glow' },
+  { id: 'bloom off', load: 2, pose: 'glow', set: { 'bloom.enabled': false }, ref: 'bloom', change: [0.02, 1] },
   { id: 'taa -> fxaa', load: 2, set: { aa: 'fxaa' }, ref: 'base', change: [0.08, 2] },
   { id: 'renderScale 0.75', load: 2, set: { renderScale: 0.75 }, ref: 'base', change: [0.25, 4] },
   { id: 'dof', load: 2, set: { dof: true }, ref: 'base', change: [0.5, 8] },
@@ -192,7 +196,7 @@ try {
     if (page) await withTimeout(page.close({ runBeforeUnload: false }), 15000, 'close').catch(() => {});
     page = await context.newPage();
     const errors = watchErrors(page);
-    const url = `${vite.base}/nyc-night/?bench=1&size=${SIZE.w}x${SIZE.h}&quality=desktop&cascades=${load}`;
+    const url = `${vite.base}/nyc-night/?bench=1&size=${SIZE.w}x${SIZE.h}&quality=desktop&cascades=${load}&lookposes=1`;
     const s = await loadSample(page, url, errors, { timeout: readyTimeoutMs });
     console.log(`[feature-matrix] cascades=${load}: ${s.status} in ${(s.loadMs / 1000).toFixed(1)} s${s.note ? ` (${s.note})` : ''}`);
     if (s.status !== 'ready') { results.push({ row: `load cascades=${load}`, result: 'FAIL', note: [s.note, ...errors].join('; ').slice(0, 400) }); continue; }
