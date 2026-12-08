@@ -24,7 +24,7 @@ system temp folder. Coordinates are the bake frame: metres from the map's centre
 | What does our map look like here? | `node tools/checks/draw-map.mjs <city> <out.png> [--box=x0,z0,x1,z1]` | a picture to set beside the real map | 3 s; Chrome to save a PNG (`.svg` needs none) | "Look at your map" |
 | What does this place look like from here? | `node tools/checks/shots.mjs <city> tools/checks/data/<city>-shots.json <prefix>` | the pictures | about 1 min; GPU, second lane | Every before/after of the round |
 | How much did a picture change? | `node tools/checks/pictures.mjs diff a.png b.png [change.png]`, `... sheet spec.json` | `changed` near 0 % for "nothing should change" | seconds; Chrome | The test picture that differed between loads |
-| Can a car drive every ramp, bridge and main street? | `node tools/checks/drive.mjs atlanta tools/checks/data/atlanta-routes.json [--only=a,b]` | `all N route(s) clean` (no hits, no falls, every route done) | 1 min load, then about 30 s a route; GPU, second lane | The bridge work in Atlanta |
+| Can a car drive every ramp, bridge and main street? | `node tools/checks/drive.mjs <city> tools/checks/data/<city>-routes.json [--only=a,b]` | `all N route(s) clean` (no hits, no falls, every route done) | 1 min load, then about 30 s a route; GPU, second lane | The bridge work in Atlanta |
 | Did this change make a view slower? | `node tools/checks/perf-ab.mjs <base-ref> [view ...]` | tip within the base's own spread, picture `same` | about 1.5 min per view per run, four runs; GPU, main queue, quiet | "One run is not a measurement" (attempts 18 and 19) |
 | Is it faster than the baseline, with the same picture? | `npm run perf [view ...]` | exit 0 (2 is noise: run again) | 1 to 2 min per view; GPU | The performance ratchet ([bench/README.md](../bench/README.md)) |
 | Does play hitch or compile a shader? | `node test/browser/played-frame.mjs [page]`; `--route` for the 60 s drive at any size | no frame over 50 ms, no compile in play | minutes; GPU | Miami's freeze at 80 km/h |
@@ -170,6 +170,10 @@ The player's car follows each route by pure pursuit (up to 22 m/s, slower into t
 whether it finished, the steepest grade and the top speed; exit 1 when any route hits, falls or does not finish.
 Atlanta's 40 routes (`tools/checks/data/atlanta-routes.json`) are the Connector both ways in two pieces each, every
 ramp the designed map keeps (`ramp-nb-on-spring`, ...), on-and-off pairs, and the streets over the cutting.
+Chicago's 19 (`chicago-routes.json`) are Lake Shore Drive both ways with its Randolph and Illinois exits, the river
+bridges, Upper Wacker, Roosevelt Road, the Eisenhower westbound and streets under the L and Lake Shore Drive; New
+York's 6 (`nyc-routes.json`) the Park Avenue Viaduct both ways, the bus terminal's deck and the streets under both;
+Miami's 4 (`miami-routes.json`) the flyover off the causeway, the street under it and Alton Road beside it, both ways.
 `--shots` saves a picture halfway and at the end; `--time=world.walls.update` times every call of a game function
 during the drive (the check that showed the wall kit's near level cost under 0.3 ms). A long list holds the GPU: run
 it in chunks of five routes, one second-lane ticket each (`gpu-share.sh`; its timings are rough there, as the GPU is shared). Sample:
