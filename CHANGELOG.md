@@ -1,6 +1,23 @@
 # Changelog
 
 ## Unreleased
+- The ground where the driver looks, in Atlanta and New York (docs/WORLD_STANDARD.md section 7; `world/Ground.js`,
+  `MapWorld({ ground: { walk, lawn, lots } })`, `?noground` leaves it out). Sidewalks in concrete flags laid from
+  the kerb (1.5 m; New York's 5 ft) with tooled joints, a tone per pour, now and then a replaced, cracked, settled
+  or asphalt-patched flag, a broom finish close up, a polished walking line, grime along the building line, gum and
+  stains; utility covers in Atlanta's walks (New York's street kit has its own) and a red brick band along the kerb
+  on its main streets; granite kerbs with a rounded arris and a darker foot; the corners and their ramps in the same
+  flags; plazas in pavers. Under each street tree standing in an Atlanta sidewalk a cast-iron grate or a mulched pit
+  in a brick border. Parks and the mown verge a fresh lawn green that varies over tens of metres, mowing stripes in
+  the parks (Atlanta's olive lawns, and dress.js's own tint for them, are gone). Car parks laid out in bays (2.7 x
+  5.5 m on 7.3 m aisles, rows along the lot's long side; Atlanta 183 of 224 lots, 13,378 bays; New York 9 lots, 172
+  bays): worn white lines, oil under each bay, polished aisles, concrete wheel stops in the rows' outer bays, one
+  accessible bay in 25 with its hatched aisle (a plain symbol, no lettering); `world.lots` lists every lot's bays
+  for what stands in them. In every city a driveway or alley now cuts the sidewalk square and its ribbon draws a
+  concrete apron across the walk: the physics already drove the car at road height there, while the sidewalk was
+  drawn 17 cm up (Atlanta 11,514 m2 of it, now 1,277; New York 1,333, now 340; `test/ground.mjs`). Drawn in shaders
+  and one canvas atlas made at load: no download. The phone tier keeps the plain sidewalks; lawns and car parks are
+  drawn on both. Chicago and Miami are unchanged but for the driveways.
 - The building facade kit is on the street walls near the car in Atlanta and Chicago (the desktop tier;
   `world/BuildingKit.js`, `loadBuildingKit`, `MapWorld({ buildings: { kit } })` with style.massing; `?nobuildingkit`
   leaves it out): a shop front, door, lobby, stoop, garage door or loading dock in each ground-floor bay by what the

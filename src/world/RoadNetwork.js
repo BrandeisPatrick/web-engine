@@ -194,7 +194,9 @@ export class SolidBuf {
 export const WALK = { strip: 0, ramp: 1, plaza: 2, corner: 3, face: 4, main: 8 };
 class WalkBuf extends SolidBuf {
   constructor() { super(6); this.aux = []; this.kind = 0; }
-  tag(kind) { this.kind = kind; }
+  /** @param {number} [kind] */
+  tag(kind = 0) { this.kind = kind; }
+  /** @param {number[]} [a] [metres to the kerb line, metres to the frontage] */
   v(x, y, z, nx, ny, nz, c, u, w, a) { this.aux.push(a ? a[0] : 0, a ? a[1] : 0, this.kind); return super.v(x, y, z, nx, ny, nz, c, u, w); }
 }
 

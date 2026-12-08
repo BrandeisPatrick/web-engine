@@ -389,7 +389,9 @@ concrete sidewalks (the walk material is desktop only); lawns and car parks are 
 4. **Driveways and alleys.** Where a service road crosses a sidewalk, the sidewalk stops square on the drive's paving
    (end faces, the kerb dropped to the road), and the drive's ribbon draws a concrete apron across the walk from the
    kerb line, with the drop kerb's seam and a scored joint. Before, the sidewalk ran on at full height over the
-   drive while the physics drove the car at road height there; now what is drawn is what the car drives on.
+   drive while the physics drove the car at road height there (Atlanta 11,514 m2 of it, New York 1,333); now what
+   is drawn is what the car drives on, in every city (`test/ground.mjs`: at most 0.4 % of the walk left, at raster
+   cell edges).
 5. **Tree pits.** Under every street tree standing in a sidewalk, a 1.5 x 1.2 m pit along the kerb: a cast-iron
    grate or open mulch in a brick border, half each (New York's street kit places its own).
 6. **Plazas.** Square pavers 0.75 m, each a little lighter or darker than the next.
