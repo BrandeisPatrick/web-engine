@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+- The wall kit casts its shadow into the cutting again. The statement that turned it on had slipped into a comment,
+  so since the kit replaced the plain walls nothing cast the walls' shade. The opaque mesh and its near sections cast
+  from the face and the near level (`shadowMaterial` leaves the far level out); the cards cast none. It costs a draw
+  call and about 38 k triangles in each shadow map, beside a cutting on the desktop 8 to 10 calls and 11 to 18 k
+  triangles more for the near sections (the Atlanta numbers in the two entries below include it).
 - Trees cast only into the shadow maps they can reach. Each species' near set is ordered by how close across the sun
   a crown comes to the camera, and each shadow map draws only the prefix that can reach its box (`shadowCount`): the
   desktop's near cascade, 120 m wide, drew the trees of an 800 m disc. With the hero level (Atlanta) the near set

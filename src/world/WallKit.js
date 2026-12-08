@@ -665,8 +665,10 @@ export class Walls {
       for (const g of geos.flat()) if (g) { V += g.attributes.position.count; I += g.index.count; n++; }
       if (!n) return null;
       const bm = new THREE.BatchedMesh(n, V, I, mat);
-      bm.sortObjects = bm.perObjectFrustumCulled = bm.frustumCulled = false; // no per-pass culling: three re-uploads the draw list's texture every pass it culls in bm.castShadow = k === 0; bm.receiveShadow = true;
-      bm.receiveShadow = true; // the decks', the buildings' and the trees' shadows on the walls (the kit casts none: the slabs do, deckCasters)
+      bm.sortObjects = bm.perObjectFrustumCulled = bm.frustumCulled = false; // no per-pass culling: three re-uploads the draw list's texture every pass it culls
+      // the opaque one casts the walls' shadow into the cutting (its face and near level: shadowMaterial); both take the
+      // decks', the buildings' and the trees' (a street deck's own comes from hidden slabs: deckCasters)
+      bm.castShadow = k === 0; bm.receiveShadow = true;
       bm.renderOrder = k; bm.name = k ? 'wall-kit-cards' : 'wall-kit';
       if (!k) bm.customDepthMaterial = shadowMaterial();
       sections.forEach((s, i) => { s.ids = s.ids || [[], []]; s.ids[k] = geos[i].map((g) => { if (!g) return -1; const id = bm.addInstance(bm.addGeometry(g)); bm.setVisibleAt(id, false); return id; }); });
@@ -678,7 +680,8 @@ export class Walls {
     this.slots = Array.from({ length: planned ? SLOTS : 0 }, () => mats.map((mat, k) => {
       if (!this.meshes[k]) return null;
       const m = new THREE.Mesh(EMPTY(), mat);
-      m.visible = false; m.receiveShadow = true; m.renderOrder = k; m.matrixAutoUpdate = false; m.name = k ? 'wall-kit-cards-near' : 'wall-kit-near';
+      m.visible = false; m.receiveShadow = true; m.castShadow = k === 0; m.customDepthMaterial = this.meshes[k].customDepthMaterial;
+      m.renderOrder = k; m.matrixAutoUpdate = false; m.name = k ? 'wall-kit-cards-near' : 'wall-kit-near';
       this.group.add(m);
       return m;
     }));
