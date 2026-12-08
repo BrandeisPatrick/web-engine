@@ -1,7 +1,7 @@
 // The building facade kit (world/BuildingKit.js) and where Buildings.js puts it: every piece the rules can name is in the
 // file with a mid level, with the kit off a fixed street of buildings builds exactly as before (a hash of every buffer),
 // with it on the street gets frontages, window units, signs and awnings, each piece on its own wall inside it (a bay
-// piece inside its wall, a window inside the opening the wall cuts for it) and above the ground.
+// piece inside its wall, a window inside the opening the wall cuts for it, roof plant on its roof) and above the ground.
 // node test/building-kit.mjs
 import fs from 'node:fs';
 import { BuildingBuilder } from '../src/world/Buildings.js';
@@ -53,6 +53,7 @@ for (const c of B.cells) {
     const W = (meta.W || 0) + A[o + 6], blk = blocks.find((q) => x >= q.x0 - 0.5 && x <= q.x0 + q.w + 0.5);
     const slack = name === 'blank-bay' ? 0.31 : name === 'shutters' ? 0.53 : 0.01;
     const x0 = /blade|lamp|ac$/.test(name) ? x : x - W, x1 = x; // X = up x n = (-1, 0, 0) here: the piece spans [x - W, x]
+    if (name.startsWith('roof-')) { if (!blk || x < blk.x0 || x > blk.x0 + blk.w || z < 0 || z > 18 || y < 5) bad.push(`${name}@${x.toFixed(1)},${y.toFixed(1)},${z.toFixed(2)}`); continue; } // on its roof
     if (Math.abs(z) > 1e-3 || A[o + 4] !== 0 || A[o + 5] !== -1 || !blk || x0 < blk.x0 - slack || x1 > blk.x0 + blk.w + slack || y < -1e-3) bad.push(`${name}@${x.toFixed(1)},${y.toFixed(1)},${z.toFixed(2)}`);
   }
 }

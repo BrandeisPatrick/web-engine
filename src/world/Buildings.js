@@ -1044,6 +1044,7 @@ const khash = (seed, k) => {
   h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d); h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
   return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
 };
+const KIT_ROOF = { bulkhead: 'roof-stair-bulkhead', 'cooling-tower': 'roof-cooling-tower' }; // rooftopPiece -> the building kit's
 const NULL_PLAN = { put() {}, get boxes() { return []; } }; // a 'low' tile build's (no near level)
 /** A raised building's underside: plain concrete, a hair above the street where the road under it is lowered. */
 const UNDER_TINT = tb([0.62, 0.61, 0.58]), UNDERSIDE = 0.05;
@@ -1642,6 +1643,7 @@ export class BuildingBuilder {
         for (let i = 0; i < Math.round(nb); i++) add(i * bw + R[0] * bw, i * bw + R[1] * bw, fy + R[2] * fh, fy + R[3] * fh, layer, st.depth, flagsFor(false));
       }
     }
+    if (K) this.kitTrim(ctx, f, rects, bw, storeLayer >= 0, gl);
     // solid wall pieces around the openings
     const info = [-1, -1, seed, enc(st.pbr, MODE.WALLONLY)];
     const baseInfo = st.store && storeLayer >= 0 && st.basePbr >= 0 ? [-1, -1, seed, enc(st.basePbr, MODE.WALLONLY)] : null;
@@ -1672,7 +1674,7 @@ export class BuildingBuilder {
       if (f && f.L > 3 && this.isStreet(f.mx + f.ox * 4.5, f.mz + f.oz * 4.5) && (!door || f.L > door.L)) door = f;
     }
     return {
-      plan: cell.kit || NULL_PLAN, use, win: kitWindow(st), tall: h >= 30, base: ctx.base, door: door && { ax: door.ax, az: door.az },
+      plan: cell.kit || NULL_PLAN, cell, use, win: kitWindow(st), tall: h >= 30, base: ctx.base, door: door && { ax: door.ax, az: door.az },
       tA: kitTint(st.trimTint), tC: kitTint(st.tint), tB: kitTint(tb(pick(PAL.awning, khash(seed, 3)), 0.8)),
       shutters: (st.prewar || use === 'res') && khash(seed, 4) < 0.35, // shutters on this building's windows that have room
     };
@@ -1712,7 +1714,7 @@ export class BuildingBuilder {
         const [x0, y0] = kitStretch(meta, meta.opening[0], meta.opening[1], W, H), [x1, y1] = kitStretch(meta, meta.opening[2], meta.opening[3], W, H);
         if (!add(s - x1, s - x0, g + y0, g + y1, FACADE.STOREFRONT, 0.32, pieces[name].pane ? 4 : 8, -Infinity)) continue; // 4: the engine's glass stays
         anc = P(f.uDir1 ? s - x1 : s - x0, 0); sd = -sd; // the engine's unit takes over past KIT_MID
-        if (door) { K.door.s = s - W / 2; K.door.anchor = anc; }
+        if (door) { K.door.s = s - W / 2; K.door.w = W; K.door.anchor = anc; }
       }
       if (box) K.plan.boxes.push(box);
       this.kput(K, name, f, s, g, 0, W - meta.W, H - meta.H, 1, 1, sd, anc);
@@ -1741,6 +1743,37 @@ export class BuildingBuilder {
       this.kput(K, 'flower-box', f, s1, y0, 0, w - pieces['flower-box'].meta.W, 0, 1, 1, -0.5, anc);
     }
     return true;
+  }
+
+  /**
+   * The kit's trim on a street wall that adds to it (nothing of the engine's to hide: these fade out by KIT_MID): quoins up
+   * a pre-war masonry corner at the wall's start where it turns square, a downpipe with its hopper and shoe in the margin
+   * before the first window (not on shop fronts), a lamp each side of the entrance where there is room.
+   */
+  kitTrim(ctx, f, rects, bw, store, gl) {
+    const K = ctx.kit, { st, seed, fh, flatTop, outer } = ctx, top = Math.min(flatTop, this.detailFloors * fh);
+    const k = Math.floor(Math.abs(f.ax * 7 + f.az * 13)), at = [f.ax, f.az];
+    // quoins: the corner at s = 0, convex and square (the wall before it runs along this one's normal)
+    const i = outer.findIndex((p) => p[0] === f.ax && p[1] === f.az), p = outer[(i + outer.length - 1) % outer.length];
+    const pl = Math.hypot(f.ax - p[0], f.az - p[1]), q = this.kit.pieces.quoins.meta;
+    if (st.prewar && /^(masonry|res|office)$/.test(st.cat) && i >= 0 && pl > 2 && ((f.ax - p[0]) * f.ox + (f.az - p[1]) * f.oz) / pl > 0.95 && fh >= q.Hr[0] && fh <= q.Hr[1] && gl(0) < 0.3) {
+      for (let y = 0; y + fh <= top + 0.01; y += fh) this.kput(K, 'quoins', f, 0, y, 0, 0, fh - q.H, 1, 1, -0.5, at);
+    }
+    // a downpipe from the roof line to the ground in the margin before the first window
+    const m = Math.min(...rects.map((R) => Math.min(R[0], 1 - R[1]))) * bw; // the narrowest margin a window leaves
+    if (!store && m >= 0.3 && top > 5 && khash(seed, 400 + k) < 0.6) {
+      const s = f.L - m / 2, g = Math.max(0, gl(s)), n = Math.max(1, Math.round(top - 0.6 - g)), a = [f.ax + f.dx * s, f.az + f.dz * s];
+      for (let j = 0; j < n; j++) this.kput(K, 'downpipe', f, s, g + j * ((top - 0.6 - g) / n), 0, 0, 0, 1, (top - 0.6 - g) / n, -0.5, a);
+      this.kput(K, 'downpipe-hopper', f, s, top - 0.6, 0, 0, 0, 1, 1, -0.5, a);
+      this.kput(K, 'downpipe-shoe', f, s, g, 0, 0, 0, 1, 1, -0.5, a);
+    }
+    // lamps by the entrance (kitBay recorded where its door piece went)
+    const D = K.door;
+    if (D && D.s !== undefined && D.ax === f.ax && D.az === f.az && D.lampY === undefined) {
+      D.lampY = Math.min(2.6, fh - 0.8);
+      const bay = Math.floor(D.s / bw); // in the door's own bay, clear of the next bay's windows
+      for (const q2 of [D.s - D.w / 2 - 0.25, D.s + D.w / 2 + 0.25]) if (q2 > bay * bw + 0.1 && q2 < (bay + 1) * bw - 0.1) this.kput(K, 'wall-lamp', f, q2, gl(q2) + D.lampY, 0, 0, 0, 1, 1, -0.5, D.anchor);
+    }
   }
 
   // ---------------------------------------------------------------- massing (style.massing, opt-in)
@@ -2458,18 +2491,28 @@ export class BuildingBuilder {
       if (!fits(cx, cz, w / 2 + 1, w * 0.35 + 1)) continue;
       this.rooftopPiece('screen', buf, cx, cz, y, w, w * 0.7, sh, ang, louvre, tb(pick([[0.62, 0.63, 0.64], [0.48, 0.49, 0.5], [0.78, 0.77, 0.74]], r())), tar, dark);
       const sg = r() < 0.5 ? 1 : -1, bx = cx + sg * (w / 2 + 2.4) * ca, bz = cz + sg * (w / 2 + 2.4) * sa;
-      if (h > 35 && fits(bx, bz, 1.8, 2.5)) this.rooftopPiece('bulkhead', buf, bx, bz, y, 3.6, 5, sh * 0.7 + 1.5, ang, [-1, -1, seed, enc(PBR.CONCRETE_PANEL, MODE.PLAIN)], tb(pick(PAL.concrete, r())), tar, ctx.st.roofTint);
+      if (h > 35 && fits(bx, bz, 1.8, 2.5)) this.rooftopPiece('bulkhead', buf, bx, bz, y, 3.6, 5, sh * 0.7 + 1.5, ang, [-1, -1, seed, enc(PBR.CONCRETE_PANEL, MODE.PLAIN)], tb(pick(PAL.concrete, r())), tar, ctx.st.roofTint, ctx.kit);
       if (h > 45 && w > 9) for (const q of [-0.22, 0.22]) {
         const tx = cx + q * w * ca, tz = cz + q * w * sa;
-        this.rooftopPiece('cooling-tower', buf, tx, tz, y + sh, 3.4, 3.4, 2.8, ang, louvre, tb([0.7, 0.72, 0.72]), [-1, -1, seed, enc(PBR.METAL, MODE.PLAIN)], dark);
+        this.rooftopPiece('cooling-tower', buf, tx, tz, y + sh, 3.4, 3.4, 2.8, ang, louvre, tb([0.7, 0.72, 0.72]), [-1, -1, seed, enc(PBR.METAL, MODE.PLAIN)], dark, ctx.kit);
       }
       return;
     }
   }
-  /** A rooftop piece by name ('screen', 'bulkhead', 'cooling-tower'): the roof kit's (opts.roofKit[name](buf, x, z, y, sx, sz, sy, ang)), else a box. */
-  rooftopPiece(name, buf, cx, cz, y, sx, sz, sy, ang, info, tint, topInfo, topTint) {
-    const k = this.roofKit && this.roofKit[name];
-    if (k) k(buf, cx, cz, y, sx, sz, sy, ang); else this.box(buf, cx, cz, y, sx, sz, sy, ang, info, tint, topInfo, topTint);
+  /**
+   * A rooftop piece by name ('screen', 'bulkhead', 'cooling-tower'): the roof kit's (opts.roofKit[name](buf, x, z, y, sx,
+   * sz, sy, ang)), else the building kit's model (K, kitFor: the box in the near level's relief, hidden where the model
+   * is drawn, and the far level), else a box.
+   */
+  rooftopPiece(name, buf, cx, cz, y, sx, sz, sy, ang, info, tint, topInfo, topTint, K = null) {
+    const k = this.roofKit && this.roofKit[name], kn = K && KIT_ROOF[name];
+    if (k) return k(buf, cx, cz, y, sx, sz, sy, ang);
+    if (!kn) return this.box(buf, cx, cz, y, sx, sz, sy, ang, info, tint, topInfo, topTint);
+    const R = K.cell.rel, m = this.kit.pieces[kn].meta;
+    R.kh = [cx, cz]; this.box(R, cx, cz, y, sx, sz, sy, ang, info, tint, topInfo, topTint); R.kh = null;
+    this.box(K.cell.far, cx, cz, y, sx, sz, sy, ang, info, tint, topInfo, topTint);
+    // the model's footprint is the box's (sx x sz as the file's), its height scaled to sy; front (+Z) = (-sin, cos) of ang
+    K.plan.put(this.kit.index[kn], cx, y + K.base, cz, -Math.sin(ang), Math.cos(ang), 0, 0, 1, sy / m.sy, 0.5, cx, cz, K.tA, kitTint(tint), K.tC);
   }
 
   // ---------------------------------------------------------------- output
