@@ -173,15 +173,18 @@ export async function dressMiami(game) {
     scene.traverse((o) => { if ((o.isMesh || o.isInstancedMesh || o.isBatchedMesh) && casterRe.test(o.name)) { if (o.userData.cast0 === undefined) o.userData.cast0 = o.castShadow; o.castShadow = low ? false : o.userData.cast0; } });
     if (force) litFoliage();
   };
-  // water refraction (the scene copy costs ~0.6-1 ms whenever the sea draws) only near the beach, with hysteresis
+  // water refraction (the scene copy costs ~0.6-1 ms whenever the sea draws) only near the beach, with hysteresis; the
+  // warm-up draws the other state too (its pond and bay programs linked in play the first time the car crossed the line)
+  const warm = [];
   if (game.postfx && S.postfx.gbuffer && plugin.beachRows) {
+    warm.push(() => { const on = world.waterRefraction; world.setWaterRefraction(!on); return () => world.setWaterRefraction(on); });
     const near = (p) => { const rows = plugin.beachRows, z0 = rows[0].z, st = plugin.beachStep || 2; const R = rows[Math.max(0, Math.min(rows.length - 1, Math.round((p.z - z0) / st)))]; return R ? Math.abs(p.x - (R.x1 - 22)) : 1e9; };
     plugin.refractionAt = (p) => world.setWaterRefraction(near(p) < 240); // the bench poses use it too
     plugin.refractionAt(camera.position);
     engine.addSystem({ lateUpdate() { const d = near(camera.position), on = world.waterRefraction; if (on && d > 260) world.setWaterRefraction(false); else if (!on && d < 220) world.setWaterRefraction(true); } }, 'refraction-range');
   }
   return {
-    plugin, ramps, sky, roadside, nearPalms, memTrim, caster,
+    plugin, ramps, sky, roadside, nearPalms, memTrim, caster, warm,
     beforeRender() { if (caster.low === null || ++caster.t >= 60) { caster.t = 0; syncCasters(true); } else syncCasters(false); },
     info: () => `props ${game.loose ? game.loose.bodies.length : 0} · neon ${plugin.stats.signs} signs`,
   };

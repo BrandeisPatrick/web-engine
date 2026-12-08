@@ -33,23 +33,23 @@
     },
     {
       "id": "route_hitches",
-      "name": "Hitches on the route drive",
-      "why": "Frames over 25 ms (a missed frame and a half) summed over the four cities, each a 60 s autopilot drive through its streets at 1080p with vsync on. Counts what the player feels as stutter: garbage collection, tile builds, shaders linked in play.",
+      "name": "Hitches on the route drive (frames over 50 ms)",
+      "why": "Frames over 50 ms (a tick and a half of the 30 frames-a-second standard: the stutter a player feels) summed over the four cities, each a 60 s autopilot drive through its streets at 1080p with vsync on. Counts uploads that wait on a busy GPU, tile builds, garbage collection and shaders linked in play.",
       "role": "move",
       "better": "lower",
       "unit": "frames",
-      "noise": 3,
+      "noise": 1,
       "run": "node test/browser/played-frame.mjs --route --out=test/browser/out/route.json",
       "read": {
         "file": "test/browser/out/route.json",
-        "path": "*.over25",
+        "path": "*.over50",
         "agg": "sum"
       }
     },
     {
       "id": "route_tick_p99_ms",
       "name": "Main-thread tick p99 on the route drive",
-      "why": "The 99th percentile of the engine tick (simulation and render submission on the main thread) in the slowest city, same drive. The CPU headroom left under 16.7 ms.",
+      "why": "The 99th percentile of the engine tick (simulation and render submission on the main thread) in the slowest city, same drive. What it leaves of the 33.3 ms frame of the 30 standard (the desktop budget is 20 ms of it).",
       "role": "move",
       "better": "lower",
       "unit": "ms",
@@ -63,16 +63,16 @@
     },
     {
       "id": "route_wide_missed_pct",
-      "name": "Missed frames at 3440x1440",
-      "why": "Share of frames that miss the 60 Hz deadline (interval over 20.8 ms) on the same drive at the owner's display size, 3440x1440 at pixel ratio 1, in the slowest city. Where the GPU, not the main thread, sets the pace.",
+      "name": "Missed 30 fps ticks at 3440x1440",
+      "why": "Share of frames longer than 41.7 ms (1.25 x 33.3 ms: a tick of the 30 frames-a-second standard missed) on the same drive at the owner's display size, 3440x1440 at pixel ratio 1, in the slowest city. Where the GPU, not the main thread, sets the pace.",
       "role": "move",
       "better": "lower",
       "unit": "%",
-      "noise": 2,
+      "noise": 0.5,
       "run": "node test/browser/played-frame.mjs --route --size=3440x1440 --out=test/browser/out/route-wide.json",
       "read": {
         "file": "test/browser/out/route-wide.json",
-        "path": "*.missedPct",
+        "path": "*.missed30Pct",
         "agg": "max"
       }
     },

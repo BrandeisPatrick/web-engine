@@ -75,7 +75,11 @@
 // object, the render() scene and camera, the bound target: a program differs by target, lights, shadow pass), then one
 // compileAsync per group of them, and of the whole scene under each target a scene pass draws into (objects off screen
 // or hidden, e.g. every level of a model, compile too), then, once all are linked, each program's first use (three's
-// info-log check, which blocks until the link is done: 114 ms in play for a program no warm frame drew). The dry frames cycle through the adaptive scale below (see
+// info-log check, which blocks until the link is done: 114 ms in play for a program no warm frame drew), then the upload
+// (uploadScene below): every object of such a scene, hidden ones too, drawn once with no instances into a 1x1 viewport
+// of each of those targets and every shadow map, so each buffer and texture is on the GPU, each target's pipelines are
+// built and each caster's shadow program is linked before play (a mesh or caster first seen in play: 34-99 ms frames
+// at 3440x1440). The dry frames cycle through the adaptive scale below (see
 // below) and `states`: functions that switch on a state play can reach whose programs the default frame does not draw
 // (a pass that comes on at speed), each returning the function that switches it off again, e.g.
 // `() => { pass.enabled = true; return () => { pass.enabled = false; }; }`. A state must keep what it creates (toggle
@@ -121,6 +125,56 @@ import { loadJobsSettled } from './LoadJobs.js';
 
 const noop = () => {};
 const now = () => performance.now();
+/**
+ * Upload ahead (header "Start-up"): every mesh, line and points object of `sc`, shown or not (hidden, off screen, a level
+ * not shown), drawn once with `cam` and the scene's own lights, fog and environment (its render state, so the programs
+ * are the ones the precompile linked) into a 1x1 viewport of each target a pass draws the scene into (`targets`, null:
+ * the canvas; the next frame draws over that pixel) and, the first time, every shadow map. Its geometry, instance
+ * buffers and textures reach the GPU under the loading screen, each target's pipelines are built (ANGLE over Metal
+ * builds one per program and target at its first draw), and a caster's shadow program (three picks it per material: a
+ * map, an alpha test) is made. Without it a mesh first seen in play uploaded there, a call per buffer, each waiting on
+ * a busy GPU (Chicago at 3440x1440: 99 ms, three of the rails' buffers after a reset), and a caster first casting
+ * linked its depth program (Atlanta: 34 ms at 1080p, 68 ms at 3440x1440). Each object draws as a stand-in of its own
+ * class (standIn: shown, not culled, no children, no hooks, no instances); a BatchedMesh, whose draw list is its own,
+ * draws itself, shown for the pass. Not Object.create(object): an object made a prototype gets a map of its own in V8,
+ * and three's property reads on every object, every frame, went megamorphic (+1.2-2 ms of render submission a frame).
+ */
+function uploadScene(R, sc, cam, targets) {
+  const list = [], inst = [], own = [], sm = R.shadowMap, prev = R.getRenderTarget(), vp = new THREE.Vector4();
+  const keep = [sc.children, R.autoClear, sm.needsUpdate];
+  sc.traverseVisible((o) => { if (o.isLight && o.layers.test(cam.layers)) list.push(o); });
+  sc.traverse((o) => {
+    if (!(o.isMesh || o.isLine || o.isPoints) || !o.material || (o.isSkinnedMesh && !o.skeleton)) return;
+    if (o.isBatchedMesh) { own.push([o, o.visible, o.frustumCulled, o.layers]); o.visible = true; o.frustumCulled = false; o.layers = cam.layers; list.push(o); return; }
+    const p = standIn(o);
+    p.frustumCulled = false; p.layers = cam.layers; p.renderOrder = o.renderOrder; p.castShadow = o.castShadow; p.receiveShadow = o.receiveShadow;
+    p.customDepthMaterial = o.customDepthMaterial; p.customDistanceMaterial = o.customDistanceMaterial;
+    if (o.isInstancedMesh) inst.push([p, o]);
+    list.push(p);
+  });
+  sc.children = list; R.autoClear = false; sm.needsUpdate = true;
+  try {
+    for (const rt of targets) {
+      if (rt) { vp.copy(rt.viewport); rt.viewport.set(0, 0, 1, 1); R.setRenderTarget(rt); } else { R.setRenderTarget(null); R.getViewport(vp); R.setViewport(0, 0, 1, 1); }
+      try { R.render(sc, cam); sm.needsUpdate = false; } finally { if (rt) rt.viewport.copy(vp); else R.setViewport(vp); }
+    }
+  } finally {
+    [sc.children, R.autoClear, sm.needsUpdate] = keep;
+    for (const [o, v, f, l] of own) { o.visible = v; o.frustumCulled = f; o.layers = l; }
+    // the renderer's dispose listener (frees the instance buffer) on the object itself
+    for (const [p, o] of inst) for (const f of (p._listeners && p._listeners.dispose) || []) o.addEventListener('dispose', f);
+    R.setRenderTarget(prev);
+  }
+}
+/** A new object of o's class drawing o's geometry, material and instance buffers with no instances. */
+function standIn(o) {
+  const { geometry: g, material: m } = o;
+  if (o.isInstancedMesh) return Object.assign(new THREE.InstancedMesh(g, m, 0), { instanceMatrix: o.instanceMatrix, instanceColor: o.instanceColor, morphTexture: o.morphTexture });
+  if (o.isSkinnedMesh) { const p = new THREE.SkinnedMesh(g, m); p.bind(o.skeleton, o.bindMatrix); p.bindMode = o.bindMode; return p; }
+  if (o.isMesh) return new THREE.Mesh(g, m);
+  if (o.isPoints) return new THREE.Points(g, m);
+  return new (o.isLineSegments ? THREE.LineSegments : o.isLineLoop ? THREE.LineLoop : THREE.Line)(g, m);
+}
 /** Seconds between ticks under a cap of `fps` on a `hz` display (the pacing rule, header): whole refresh periods. */
 export const tickPeriod = (hz, fps) => (hz > 0 ? Math.max(1, Math.ceil((1 / fps - 0.001) * hz - 1e-6)) / hz : 1 / fps);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -439,6 +493,9 @@ export class Engine {
     const progs = R.info.programs || [];
     while (!progs.every((p) => p.isReady())) await sleep(10);
     for (const p of progs) p.getUniforms();
+    const scenes = new Map(); // each scene a pass draws: a camera and the targets it draws into
+    for (const g of groups.values()) if (g.scene) { const e = scenes.get(g.sc) || { cam: g.cam, rts: new Set() }; e.rts.add(g.rt); scenes.set(g.sc, e); }
+    for (const [sc, e] of scenes) uploadScene(R, sc, e.cam, [...e.rts]);
   }
 
   // a warm frame (header): the per-frame phases at dt 0, no fixed step, then the render (with `state` on: after the
