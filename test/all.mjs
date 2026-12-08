@@ -35,6 +35,8 @@ const SUITES = [
   { file: 'world-standard.mjs' },
   // one surface on each spot of road (standard 1.7) on the four baked cities, as their games build them
   { file: 'road-overlaps.mjs', shim: true, slow: true },
+  // every lane as flat as it is drawn (standard 1.12): steps and kinks along the wheel tracks of the four baked cities
+  { file: 'road-smoothness.mjs', shim: true, slow: true },
   // the freeway kit (world/Roadside.js) on the baked cities: placed where freeways are, out of every carriageway
   { file: 'roadside.mjs', shim: true },
   { file: 'verge.mjs', shim: true },
