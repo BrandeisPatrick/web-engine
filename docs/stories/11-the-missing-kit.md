@@ -64,10 +64,10 @@ escape, awnings and shop fronts with piers.
 
 ## What is left behind
 
-- No check guards this. `test/building-kit.mjs` does not build two tiles that share a detail cell, so putting the key
-  back would pass all 11 checks. A coverage test (count street walls with and without the kit in a real city) is the
-  obvious next step and has not been written. No count of walls with and without the kit exists, before or after: the
-  bug was caught from pictures.
+- A check now guards it: `test/building-kit.mjs` builds two district tiles that share a detail cell and fails unless
+  each keeps its own plan and stoop colliders. With the old key put back it failed ("1 plans, 0 of 0 colliders"),
+  which proves it bites. There is still no count of street walls with and without the kit in a real city: the bug was
+  caught from pictures.
 - The lesson: a kit that passes its own test but is never drawn in a real city is not done.
   Look at pictures from the driver's seat before calling a detail asset finished.
 - The fix is pushed on `round/four-cities` (PR 44); nothing of it is merged into `main` yet.
