@@ -181,14 +181,14 @@ the cutting), 12 and 6; grade changes 7, 71 (70 in the cutting), 2 and 1; outsid
 the test's list with its reason. Walking each road alone, as the first version of the tool did, missed the kinks
 where two ways meet (Miami's flyover, Park Avenue's foot). The drives' `ride` (below) shows it as a jolt: on the
 Connector's deck in Atlanta 26.7 m/s2 before, under 7.4 after. Atlanta's cutting came next (its floor's outline, open
-ends and vertical curves): steps over 1 cm 53 to 17 (the worst 216 cm to 6.1 cm), grade changes over 5 % 70 to 18
-(138 % to 9.4 %); the test failed it over 7 cm or 10 % and printed the rest (two ramps side by side at different
-heights, a ramp leaving the main line at its gore). Then the forks (a ramp leaving a deck: each branch had been rounded
-on its own, ending square to itself) and the ramps side by side: the bus terminal's ramps in New York 8.7 to 1.6 cm,
-Miami's causeway 11 cm to none, the Connector in Atlanta 5.6 to 4.1 cm (Chicago's Taylor Street, a sharp turn, keeps
-its 34 cm: mitred, the wider deck's end stood open and `deck-barriers` failed); in
-the cutting 17 places to 13, the worst 6.1 to 4.7 cm (the test now fails it over 5 cm); Park Avenue and West Kinzie
-Street are built on the ground (rule 0), their steepest places gone.
+ends and vertical curves): steps over 1 cm 53 to 17 (the worst 216 cm to 6.1 cm), grade changes over 5 % 70 to 18 (138 %
+to 9.4 %); the test failed it over 7 cm or 10 % and printed the rest (two ramps side by side at different heights, a
+ramp leaving the main line at its gore). Then the forks (a ramp leaving a deck: each branch had been rounded on its own,
+ending square to itself) and the ramps side by side: the bus terminal's ramps in New York 8.7 to 1.6 cm, Miami's
+causeway 11 cm to none, the Connector in Atlanta 5.6 to 4.1 cm (Chicago's Taylor Street, a sharp turn, keeps its 34 cm:
+mitred, the wider deck's end stood open and `deck-barriers` failed); in the cutting 17 places to 13, the worst 6.1 to
+4.7 cm (the test now fails it over 5 cm); Park Avenue and West Kinzie Street are built on the ground (rule 0), their
+steepest places gone.
 
 **When it reports a step or a kink.** Run the tool on the city with `--list=30`, take the place's road and kind
 (`deck`, `ground`, `box`: a collider's top carries the wheel), and look at it from a driver's height with `shots.mjs`.
@@ -263,25 +263,27 @@ Atlanta's 40 routes (`tools/checks/data/atlanta-routes.json`) are the Connector 
 ramp the designed map keeps (`ramp-nb-on-spring`, ...), on-and-off pairs, and the streets over the cutting.
 Chicago's 22 (`chicago-routes.json`) are Lake Shore Drive both ways with its Randolph and Illinois exits, the river
 bridges, Upper Wacker, Roosevelt Road, the Eisenhower westbound, streets under the L and Lake Shore Drive, and Harrison
-and Polk Streets under the rail decks out of LaSalle Street Station with Financial Place beside them; New
-York's 11 (`nyc-routes.json`) Park Avenue's centre lanes both ways and East 41st Street across them, the bus terminal's deck, the streets under it,
-West 39th Street (a one-lane street with parked cars), and 6th, 7th and 8th Avenues and West 43rd Street, the
-streets its bike lanes widened (every 20 m of each, from the map), to 60 m short of the map-edge wall; Miami's 4
-(`miami-routes.json`) the flyover off the causeway, the street under it and Alton Road beside it, both ways.
+and Polk Streets under the rail decks out of LaSalle Street Station with Financial Place beside them; New York's 11
+(`nyc-routes.json`) Park Avenue's centre lanes both ways and East 41st Street across them, the bus terminal's deck, the
+streets under it, West 39th Street (a one-lane street with parked cars), and 6th, 7th and 8th Avenues and West 43rd
+Street, the streets its bike lanes widened (every 20 m of each, from the map), to 60 m short of the map-edge wall;
+Miami's 4 (`miami-routes.json`) the flyover off the causeway, the street under it and Alton Road beside it, both ways.
 Each line also gives the `ride`: the largest jolt (the change of the body's vertical speed in one physics step, m/s2)
 and the largest pitch rate (rad/s), each with where, and the steps a wheel ran out of travel (`bottomed`); on a flat
 street the jolt reads 0 (the car does not bounce by itself), on Atlanta's Connector deck it read 26.7 m/s2 at a crest
 before its vertical curves (under 7.4 after: that route's largest is now in the cutting). Look up where before blaming
-the road: on `park-centre-south` the largest jolt (26 to 29 m/s2, at 656,631) is the car cutting the corner over a
-kerb where the centre lanes join the avenue, on a flat road; `pabt-deck` once read 216 m/s2 standing still at its start
-(a pile of bags the night street kit had put on the deck over a sidewalk: the car rested on its collider). Atlanta's cutting floor at the ramps' feet read 50 to 178 m/s2 with the
-wheels bottoming up to 21 times, `lsd-sb-off-randolph` in Chicago 265 (a strip between the deck's edge and its barrier
-read the ground 8 m below) and Miami's `flyover` 325; after the cutting's floor and the deck's edge were fixed, under
-15 on the cutting's floor but at Williams Street's exit (39 to 54 at its gore, -12,-886, where the ramp leaves the
-main line with a 9 % change of grade), 35 on the Randolph exit and 13 on the flyover. The Randolph exit then read 6.5:
-its 35 was a wedge-shaped hole in Lake Shore Drive's deck in the page and not in Node (a merge's lane ending on a vertex
-was read with an exact end test, which flipped with the world's offset; it is read within a micrometre now). `--shots` saves a picture halfway and at the end; `--time=world.walls.update` times every call of a game function
-during the drive (the check that showed the wall kit's near level cost under 0.3 ms). A long list holds the GPU: run
+the road: on `park-centre-south` the largest jolt (26 to 29 m/s2, at 656,631) is the car cutting the corner over a kerb
+where the centre lanes join the avenue, on a flat road; `pabt-deck` once read 216 m/s2 standing still at its start (a
+pile of bags the night street kit had put on the deck over a sidewalk: the car rested on its collider). Atlanta's
+cutting floor at the ramps' feet read 50 to 178 m/s2 with the wheels bottoming up to 21 times, `lsd-sb-off-randolph` in
+Chicago 265 (a strip between the deck's edge and its barrier read the ground 8 m below) and Miami's `flyover` 325; after
+the cutting's floor and the deck's edge were fixed, under 15 on the cutting's floor but at Williams Street's exit (39 to
+54 at its gore, -12,-886, where the ramp leaves the main line with a 9 % change of grade), 35 on the Randolph exit and
+13 on the flyover. The Randolph exit then read 6.5: its 35 was a wedge-shaped hole in Lake Shore Drive's deck in the
+page and not in Node (a merge's lane ending on a vertex was read with an exact end test, which flipped with the world's
+offset; it is read within a micrometre now). `--shots` saves a picture halfway and at the end;
+`--time=world.walls.update` times every call of a game function during the drive (the check that showed the wall kit's
+near level cost under 0.3 ms). A long list holds the GPU: run
 it in chunks of five routes, one second-lane ticket each (`gpu-share.sh`; its timings are rough there, as the GPU is shared). Sample:
 
 ```text
