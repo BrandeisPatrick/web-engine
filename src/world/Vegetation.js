@@ -12,6 +12,7 @@
 //   leaves (optional): an image of baked twig cards for the atlas's leaf regions (VegTextures.js makeVegAtlas)
 //   hero (optional, 'southeast' only): a hero level within HERO_FADE of the camera (VegModels.js heroOf), cross-faded
 //          with the regular level by complementary dither
+//   max (optional, default 12000): the most trees drawn; the placements past it are left out
 //   returns { group: THREE.Object3D|null, count, update(dt, camPos, darkness, time) }
 //
 // Species (all procedural, see VegModels.js): London plane (2 variants), ficus/Brisbane-box-like round tree,
@@ -118,13 +119,13 @@ const ruleTest = (r, name) => (typeof r.road === 'function' ? !!r.road(name) : r
 /**
  * Plant procedural trees (see the header for the placement fields, rules and mix).
  * @param {Array<{ x: number, z: number, s?: number, hue?: number, kind?: string, ctx?: object }>} placements
- * @param {{ groundAt?: (x: number, z: number) => number, colliders?: any, seed?: number, rules?: any[], mix?: object, foliageLight?: boolean|object, species?: 'default'|'southeast', leaves?: CanvasImageSource|null, hero?: boolean }} [opts]
+ * @param {{ groundAt?: (x: number, z: number) => number, colliders?: any, seed?: number, rules?: any[], mix?: object, foliageLight?: boolean|object, species?: 'default'|'southeast', leaves?: CanvasImageSource|null, hero?: boolean, max?: number }} [opts]
  *   groundAt(x, z): the ground height under a tree (default 0). foliageLight (default false): applyFoliageLighting
  *   (VegMaterials.js) on the leaves and impostors: true or its options
  * @returns {TreeMeshes}
  */
-export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = null, seed = 1, rules = [], mix = null, foliageLight = false, species = 'default', leaves = null, hero = false } = {}) {
-  const n = Math.min(placements.length, MAX_TREES);
+export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = null, seed = 1, rules = [], mix = null, foliageLight = false, species = 'default', leaves = null, hero = false, max = MAX_TREES } = {}) {
+  const n = Math.min(placements.length, max); // past it the last placed are left out (the bare ground's, then parks')
   if (!n) return { group: null, count: 0, update() {} };
   const t0 = (globalThis.performance || Date).now();
   const rnd = mulberry32(seed);

@@ -1,9 +1,10 @@
 // The ground between the roads against OpenStreetMap: what our map leaves as bare ground (no road, sidewalk, path,
-// building, park, square, car park, water or track: the engine draws it as open earth and grass), and what the real map
+// building, park, square, car park, water or track: the verge paints it, standard sections 6 and 8), and what the real map
 // says stands there. Both maps are rasterised at 2 m over the map's box: ours as the game builds it (roads at their paved
 // width with sidewalks and their frontage to a building, roadStyle), the real one from every area that covers ground
 // above ground (buildings, land use, leisure, parking, squares and pedestrian areas, water, railway land; Overpass
-// through tools/bake-map.mjs, cached). Reports the bare share and, for the bare ground, the real reading by kind, then
+// through tools/bake-map.mjs, cached). Reports the bare share and, for the bare ground, the real reading by kind and by
+// land-use tag, what our map's own land use (`uses`) makes of it, then
 // the largest bare patches with what covers them in the real city, and the real buildings we lack. With --png it draws our map with the bare ground coloured by that reading (draw-map.mjs). From the
 // owner's "the map is not suitable for a game": downtown blocks of dry grass where the real city has car parks and plazas.
 //   node tools/checks/ground-vs-osm.mjs <city | city.json> [--png=out.png] [--box=x0,z0,x1,z1] [--px=2400] [--refresh]
@@ -42,6 +43,10 @@ function kindOf(t) {
   if (t.landuse || t.amenity || t.leisure) return 'zone';
   return null;
 }
+
+/** A zone's tag for the report: its land use, else its amenity or leisure. */
+const landTag = (t) => (t.landuse ? `landuse=${t.landuse}` : t.amenity ? `amenity=${t.amenity}` : t.leisure ? `leisure=${t.leisure}` : 'other');
+const ringArea = (r) => r.reduce((a, p, i) => { const q = r[(i + 1) % r.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0) / 2;
 
 /** A raster over box [x0, z0, x1, z1] at CELL m: fill rings (even-odd with holes) and stroke polylines with a value. */
 function raster(box, Type = Uint8Array) {
@@ -124,6 +129,15 @@ export async function compareGround({ name, data: d }, { box, refresh = false } 
   lacks.sort((p, q) => q.m2 - p.m2);
   let bare = 0;
   for (let i = 0; i < w * h; i++) if (!ours.a[i]) { bare++; by[real.a[i]]++; }
+  // the land use under the bare ground, by its tag (the zones and the construction sites, smallest area on top)
+  const Z = [...lists[K.zone], ...lists[K.construction]].map((rings) => ({ rings, m2: Math.abs(ringArea(rings[0])) })).sort((p, q) => q.m2 - p.m2);
+  const zid = raster(box, Uint32Array), tagged = {};
+  Z.forEach((z, i) => zid.fill(z.rings.slice(0, -1), i + 1));
+  for (let i = 0; i < w * h; i++) if (!ours.a[i] && zid.a[i]) { const t = Z[zid.a[i] - 1].rings.at(-1).tags, k = landTag(t); tagged[k] = (tagged[k] || 0) + 1; }
+  // what our map's land use (its `uses`, standard section 8) makes of the bare ground: kind index + 1, 0 none
+  const UK = ['yard', 'campus', 'grounds', 'works', 'site', 'vacant'], uk = raster(box), painted = new Array(UK.length + 1).fill(0);
+  for (const u of d.uses || []) if (UK.includes(u.k)) uk.fill([u.p, ...(u.hl || [])], UK.indexOf(u.k) + 1);
+  for (let i = 0; i < w * h; i++) if (!ours.a[i]) painted[uk.a[i]]++;
   // the bare patches (4-connected), largest first, with their real kinds
   const seen = new Uint8Array(w * h), patches = [];
   for (let s = 0; s < w * h; s++) {
@@ -139,7 +153,7 @@ export async function compareGround({ name, data: d }, { box, refresh = false } 
   // the picture: bare ground in the real kind's colour
   const px = new Uint8Array(w * h * 4);
   for (let i = 0; i < w * h; i++) if (!ours.a[i]) px.set(KINDS[real.a[i]][2], i * 4);
-  return { box, cells: w * h, bare, by, patches, lacks, image: { href: pngDataUrl(w, h, px), box: [box[0], box[1], box[0] + w * CELL, box[1] + h * CELL] }, ha };
+  return { box, cells: w * h, bare, by, tagged, painted: d.uses ? Object.fromEntries(['unmapped', ...UK].map((k, i) => [k, painted[i]])) : null, patches, lacks, image: { href: pngDataUrl(w, h, px), box: [box[0], box[1], box[0] + w * CELL, box[1] + h * CELL] }, ha };
 }
 
 /** The report's lines. */
@@ -147,6 +161,12 @@ export function report(name, r) {
   const pc = (n) => `${((100 * n) / r.cells).toFixed(1)} %`;
   const o = [`== ${name}: bare ground (no road, sidewalk, path, building, park, square, car park, water or track) ${r.ha(r.bare)} ha, ${pc(r.bare)} of the box`, '-- what the real map has there'];
   KINDS.forEach(([, label], i) => o.push(`   ${String(r.ha(r.by[i])).padStart(7)} ha  ${pc(r.by[i]).padStart(7)}  ${label}`));
+  o.push('-- the land use under the bare ground, by tag');
+  for (const [k, n] of Object.entries(r.tagged).sort((a, b) => b[1] - a[1]).slice(0, 15)) o.push(`   ${String(r.ha(n)).padStart(7)} ha  ${k}`);
+  if (r.painted) {
+    o.push('-- what our map\'s land use makes of it (standard section 8: yard, campus and grounds lawn with trees, works and site gravel, vacant rough grass and woods; unmapped: vacant past 30 m from a building, else the verge\'s lawn or concrete)');
+    for (const [k, n] of Object.entries(r.painted)) o.push(`   ${String(r.ha(n)).padStart(7)} ha  ${pc(n).padStart(7)}  ${k}`);
+  }
   o.push('-- the largest bare patches (bake frame), with what covers them in the real city');
   for (const p of r.patches.slice(0, 25)) {
     const top = p.kinds.map((n, i) => [n, i]).filter(([n]) => n * CELL * CELL >= 100).sort((a, b) => b[0] - a[0]).map(([n, i]) => `${KINDS[i][0]} ${Math.round((100 * n * CELL * CELL) / p.m2)} %`);

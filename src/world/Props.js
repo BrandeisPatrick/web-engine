@@ -26,6 +26,7 @@
 //   lights                          { clustered: ClusteredLights, clusteredRange = 220, clusteredFade = 30 } lamp lights
 //                                   in a cluster list (NearestLights mode 'clustered'); default: the 8-PointLight pool
 //   skipLamps(st)                   true: no lamp poles on that road (MapWorld: the freeways, lit by Roadside.js)
+//   plant                           [[x, z, park kind]]: trees for the bare ground (Verge.js, standard section 8)
 import * as THREE from 'three';
 import { RBIT, samplePolyline } from './RoadNetwork.js';
 import { pointInPoly, ringBounds, signedArea, mulberry32, hashStr, clamp } from './geom.js';
@@ -107,7 +108,7 @@ class FurnitureSet {
 const roadRule = (v, dflt) => (typeof v === 'function' ? v : v instanceof RegExp ? (name) => v.test(name) : () => dflt);
 
 export class Props {
-  constructor({ net, raster, colliders, data, isLand, groundAt, seed = 7, streets = null, signStyle = null, trees = null, lights = null, skipLamps = null }) {
+  constructor({ net, raster, colliders, data, isLand, groundAt, seed = 7, streets = null, signStyle = null, trees = null, lights = null, skipLamps = null, plant = null }) {
     this.net = net; this.raster = raster; this.colliders = colliders; this.data = data; this.isLand = isLand;
     this.gy = groundAt || (() => 0);
     this.seed = seed;
@@ -117,7 +118,7 @@ export class Props {
       featureLamps: (S.featureLamps || []).filter((f) => f && f.road && f.style),
       boulevard: roadRule(S.boulevard, false), promenade: roadRule(S.promenade, false), utilityPoles: roadRule(S.utilityPoles, true),
     };
-    this.signStyle = signStyle; this.treeOpts = trees || {};
+    this.signStyle = signStyle; this.treeOpts = trees || {}; this.plant = plant || [];
     this.lightOpts = lights && lights.clustered ? lights : null;
     this.skipLamps = skipLamps || (() => false);
     this.rnd = mulberry32(seed);
@@ -470,6 +471,8 @@ export class Props {
         if (tryAdd(x, z, 0.8 + rnd() * 0.7, 3.5, 'park', { park: pk.k || null })) i++;
       }
     }
+    // the bare ground's trees (Verge.js, standard section 8): yards, campuses, grounds, woods on vacant land
+    for (const [x, z, k] of this.plant) tryAdd(x, z, 0.75 + rnd() * 0.6, k === 'wood' ? 3 : 5, 'park', { park: k });
     // ---- rendering is delegated to trees.js (species, LOD, wind); placement stays here
     const placements = T.map(([x, z, s, hue, kind, ctx]) => ({ x, z, s, hue, kind, ctx }));
     this.trees = buildTreeMeshes(placements, { ...this.treeOpts, groundAt: this.gy, colliders: this.colliders, seed: 1234 });

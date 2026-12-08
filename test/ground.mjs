@@ -4,12 +4,14 @@
 // built as their demos build them: lots laid out with accessible bays and their hatched aisles, the walk mesh's
 // attribute, the decals lifted with a polygon offset (rule 1.7), tree pits only in sidewalks, and the sidewalk drawn
 // where the physics puts it: almost none of it stands at kerb height over a driveway the car drives at road height
-// (before this check: Atlanta 11,514 m2, New York 1,333 m2).
+// (before this check: Atlanta 11,514 m2, New York 1,333 m2); and the bare ground by its land use (section 8): gravel,
+// rough grass and the trees it plants, none on a park, car park, plaza or water, none nearer a road than its kind allows.
 // Run: node --import ./test/helpers/dom-shim.mjs test/ground.mjs
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { MapWorld, layoutLot, RBIT } from '../src/world/index.js';
-import { GROUND } from '../src/world/standard.js';
+import { GROUND, LAND } from '../src/world/standard.js';
+import { pointInPoly } from '../src/world/geom.js';
 
 let failures = 0;
 const check = (name, ok, got = '') => { if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${got !== '' ? `  (${got})` : ''}`); };
@@ -42,7 +44,8 @@ check('a mapped cross aisle through a module gets no bays of its own', X.length 
 // ---- the two cities as their demos build them
 for (const [city, walk] of [['atlanta', 'atlanta'], ['nyc', 'nyc']]) {
   const map = JSON.parse(fs.readFileSync(new URL(`../samples/public/${city}/map/city.json`, import.meta.url), 'utf8'));
-  const world = new MapWorld({ scene: new THREE.Scene(), renderer: null, data: { map, farlandUrl: false }, terrain: false, traffic: false, streaming: false, physics: false, filler: false, spawn: city === 'nyc' ? { road: /^7th Avenue$/ } : undefined, ground: { walk, lawn: true, lots: true } });
+  const u0 = map.uses && map.uses[0].p[0].slice(); // the land use moves with the map to the spawn's frame (MapData)
+  const world = new MapWorld({ scene: new THREE.Scene(), renderer: null, data: { map, farlandUrl: false }, terrain: false, traffic: false, streaming: false, physics: false, filler: false, spawn: city === 'nyc' ? { road: /^7th Avenue$/ } : undefined, ground: { walk, lawn: true, lots: true }, verge: true });
   const log = console.log; console.log = console.info = console.warn = () => {};
   await world.load(() => {});
   console.log = log;
@@ -71,6 +74,16 @@ for (const [city, walk] of [['atlanta', 'atlanta'], ['nyc', 'nyc']]) {
     }
   }
   check(`${city}: sidewalk at kerb height over driveways at most 0.4 % of the walk`, drive <= 0.004 * top, `${Math.round(drive)} of ${Math.round(top)} m2`);
+  // the bare ground by its land use (standard section 8, Verge.js): gravel, rough grass, and trees on open ground only
+  const V = world.verge, ha = (A) => Math.round(A.reduce((n, v) => n + (v > 127), 0) * V.cell * V.cell / 1000) / 10;
+  const covered = ['parks', 'parking', 'plazas', 'water'].flatMap((k) => map[k] || []).filter((o) => o && o.p && o.p.length > 2);
+  const onCovered = V.plant.filter(([x, z]) => covered.some((o) => pointInPoly(x, z, o.p, o.hl)));
+  const nearRoad = V.plant.filter(([x, z, k]) => world.raster.any(x, z, Object.values(LAND).find((L) => L.mix === k).road - V.cell * 0.75, RBIT.ROAD | RBIT.SERVICE));
+  console.log(`-- ${city}: bare ground: ${ha(V.grav)} ha gravel, ${ha(V.rough)} ha rough grass, ${V.plant.length} trees planted (${(map.uses || []).length} land-use areas; ${world.props.counts.trees} trees in the city)`);
+  check(`${city}: the bare ground's trees stand off parks, car parks, plazas and water`, !onCovered.length, `${onCovered.length} of ${V.plant.length}`);
+  check(`${city}: the bare ground's trees keep their distance from the roads`, !nearRoad.length, `${nearRoad.length} of ${V.plant.length}`);
+  if (map.uses) check(`${city}: the land use is shifted with the map into the world frame`, near(map.uses[0].p[0][0], u0[0] - world.offset.x) && near(map.uses[0].p[0][1], u0[1] - world.offset.z));
+  if (map.uses) check(`${city}: the land use gives gravel, rough grass and trees`, ha(V.grav) > 0 && ha(V.rough) > 0 && V.plant.length > 0);
 }
 console.log(failures ? `\n${failures} FAILED` : '\nall passed');
 process.exit(failures ? 1 : 0);

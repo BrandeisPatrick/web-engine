@@ -39,7 +39,8 @@ startCity({
         lights: { clustered: false }, // the lamps are off at this hour: the headlights' one spot light
         // occlusion off: measured, it saves nothing here (open streets and a freeway hide little) and costs main-thread time
         world: { streamRadius: 900, streamSpawn: 600, traffic: 110, trafficHd: { count: 3, radius: 18, midCount: 10, midRadius: 50, parked: true }, occlusion: false },
-        atl: { textures: 'textures', pbrSize: 1024, treeShadows: true, treeHero: true, casterHeight: 320 },
+        // trees: the most drawn (the vegetation's default 12,000 left the parks' last and the bare ground's woods out)
+        atl: { textures: 'textures', pbrSize: 1024, treeShadows: true, treeHero: true, casterHeight: 320, trees: 16000 },
       },
       mobile: {
         engine: { maxPixelRatio: 1.25, adaptiveResolution: true },

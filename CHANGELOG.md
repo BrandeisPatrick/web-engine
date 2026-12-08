@@ -1,6 +1,21 @@
 # Changelog
 
 ## Unreleased
+- The bare ground has its own surfaces in Atlanta and New York (standard section 8, `LAND` in standard.js). Atlanta
+  left 28 % of its box (219 ha) between the mapped surfaces as plain lawn or concrete; the real map says it is 49 ha of
+  yards, 20 ha of commercial grounds, 16 ha of campus, 18 ha of construction and brownfield, and 106 ha nothing at all.
+  The bake now keeps the land use (`uses`: yard, campus, grounds, works, site, vacant; `bakeUses`, also by
+  `--update`, which now makes its cache folder) and the verge class paints it: yards and campuses lawn with trees,
+  commercial grounds a concrete apron 12 m out from a building and lawn beyond, works and sites gravel worn to bare
+  earth, vacant land (and unmapped ground 30 m from any building) rough grass past a 6 m mown strip along the road,
+  with woods in clumps; ground a land use speaks for is drawn so even where the land class reads natural. Atlanta:
+  22.3 ha gravel, 25.5 ha rough grass, 2,025 trees planted; New York: 2.9 ha gravel, 1 ha rough grass, 60 trees. The
+  vegetation's 12,000-tree cap is a city option now (`vegetation.max`): Atlanta's desktop tier draws 16,000 (it already
+  placed 13,600, so its parks' last trees were left out); the phone tier keeps 12,000. The map's land use moves with it into the spawn's frame (`prepareMapData`). The verge class is
+  smoothed 1-2-1 (no 4 m stair steps at a surface's edge). Mapped car-park aisles that cross or crowd each other no longer lay bays over one another: the
+  longest come first, a later one keeps only the stretches no earlier module covers. `ground-vs-osm.mjs` adds the
+  bare ground by land-use tag and what our land use makes of it; `test/ground.mjs` checks the planted trees stay off
+  parks, car parks, plazas and water and their distance from roads.
 - Streets have their bike lanes and car parks their mapped aisles, in Atlanta and New York (standard rule 1.8, rule
   7.8). The bake keeps each street's bike lanes from its `cycleway` tags (`roads[].bk`) and each car park's mapped
   aisles on it (`parking[].a`, which the ground's car parks lay their rows along); `roadStyle` widens a street by its

@@ -331,7 +331,7 @@ export class MapWorld {
     this.props = new Props({
       net: this.net, raster: this.raster, colliders: this.colliders, data, isLand: (x, z) => this.isLand(x, z), groundAt: (x, z) => this._groundAt(x, z),
       seed: PO.seed ?? 4242, streets: PO.streets || null, signStyle: PO.signStyle || null, trees: VO,
-      lights: LO, skipLamps: RS ? (st) => RS.lampless.has(st) : null,
+      lights: LO, skipLamps: RS ? (st) => RS.lampless.has(st) : null, plant: this.verge && this.verge.plant,
     });
     this.group.add(this.props.build());
     if (RS) { this.roadside = RS; this.group.add(RS.build({ colliders: this.colliders, lampHeads: this.props.lampHeads })); }

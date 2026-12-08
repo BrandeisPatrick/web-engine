@@ -24,8 +24,8 @@ Chicago and Miami). Section 6 (exits, entrances and the verge) is built for all 
 York without the freeway kit's guidance). Section 7 (the ground where the driver looks) is built for Atlanta and New
 York (`test/ground.mjs`); Chicago and Miami have its driveway rule (7.4) and keep their plain sidewalks, lawns and car
 parks until their own pass. Rules 1.8 and 1.9 (bike lanes, sidewalks to the building line) and the car parks' mapped
-aisles (rule 7.8) are in the maps of Atlanta and New York (updated with the bake's `--update`); Chicago's and Miami's
-maps have none of them until theirs are updated.
+aisles (rule 7.8) are in the maps of Atlanta and New York (updated with the bake's `--update`), and so is section 8
+(the bare ground by its land use); Chicago's and Miami's maps have none of them until theirs are updated.
 
 Figures are metres. They are United States practice (AASHTO "Green Book", the Interstate standards, NACTO's
 urban street guide) rounded to a decimetre. Where the game departs from the real figure it says so.
@@ -437,3 +437,37 @@ concrete sidewalks (the walk material is desktop only); lawns and car parks are 
 9. **Flicker (rule 1.7).** Nothing new lies in one plane with another surface: the decals (accessible bays, tree
    pits) are 4 mm over what they mark with a polygon offset; the walk, the kerb and the aprons are drawn where the
    old sidewalk and ribbons were.
+
+## 8. The bare ground between the mapped surfaces
+
+What is left between the roads, sidewalks, buildings, parks, car parks, plazas, water and tracks: in Atlanta 28 % of
+the map's box before this section (219 ha; `tools/checks/ground-vs-osm.mjs`), in New York 8.5 %. The real map says
+what it is through its land use: yards (`landuse=residential`), campus grounds (universities, schools, hospitals,
+churches), commercial grounds, rail and industrial yards, construction sites and vacant lots; and a good part of it
+is not mapped at all. The bake keeps that land use (`uses` in the map: rings with a kind `k`; tools/bake-map.mjs
+`bakeUses`, also by `--update`) and the verge class (section 6, `src/world/Verge.js`) paints the bare ground by it, by
+logic rather than a copy of each lot; figures in `LAND` in `standard.js`. A map baked before its land use (Chicago,
+Miami until their update) keeps the verge as it was.
+
+1. **Yards** (residential): mown lawn, concrete round a house's foot (rule 6's verge), a yard tree (the garden mix:
+   crape myrtle, dogwood, magnolia, water oak) per 300 m2 of open lawn, none within 4 m of a road.
+2. **Campus grounds** (university, college, school, hospital, place of worship; institutional, religious and
+   education land): lawn with a tree per 450 m2, none within 5 m of a road.
+3. **Commercial grounds** (commercial, retail, office): a concrete apron out to 12 m from a building (forecourts,
+   loading yards), lawn beyond with a tree per 900 m2.
+4. **Works** (industrial, railway, depot, garages): gravel, worn to bare earth in tracks, concrete out to 6 m from a
+   building.
+5. **Sites** (construction, brownfield): gravel and bare earth, no trees.
+6. **Vacant land** (greenfield, and unmapped ground with no building within 30 m): mown for 6 m along a road, rough
+   beyond (unmown grass gone to straw in patches, earth showing through), woods in clumps (loblolly pine and oaks, a
+   tree per 100 m2 where the clump noise, 60 m across, is over 0.55, one in seventeen of that elsewhere), no trunk
+   within 8 m of a road. Unmapped ground nearer a building keeps the verge's lawn or concrete (rule 6).
+7. **Edges.** The class is a texel every 4 m, smoothed 1-2-1 before the ground material reads it, so a surface's edge
+   is rounded and soft, never a stair of 4 m steps. Ground a land use speaks for is drawn so even where the land class
+   reads natural (the class's urban weight leaves the rest of the natural ground as it was).
+9. **Trees drawn.** The vegetation draws at most 12,000 trees unless the city asks for more (`vegetation.max`); the
+   ones past it are the last placed, the bare ground's first. Atlanta's desktop tier draws 16,000 (its street trees,
+   verge woods and parks already came to 13,600, so the parks' last trees were being left out); its phone tier keeps
+   12,000 and so has none of the bare ground's trees.
+8. **Where it is not.** Nothing is painted or planted on a park, car park, plaza or water, or within 4 m of a track;
+   the trees keep their own distance from roads (above) and 2 m from a building (`test/ground.mjs`).

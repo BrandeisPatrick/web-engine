@@ -177,3 +177,21 @@ export const GROUND = {
   stall: { w: 2.7, d: 5.5, aisle: 7.3, end: 6.0, line: 0.1, stop: [1.8, 0.15, 0.12], stopIn: 0.75, minRow: 4 },
   pit: [1.5, 1.2],
 };
+
+/**
+ * Section 8 of the standard: the bare ground left between roads, sidewalks, buildings, parks, car parks, plazas and
+ * water, by the map's land use (the bake's `uses`, kind k; Verge.js paints it, Props plants it). Per kind: trees per m2
+ * of open ground (`tree`, of species mix `mix`), concrete out to `apron` m from a building's foot (forecourts, loading
+ * yards), `gravel` for the ground (with bare earth worn into it). vacant: greenfield, and unmapped ground with no
+ * building within `clear` m; mown `mown` m along a road and rough beyond, woods in clumps (`tree` where the clump noise,
+ * `clump` m across, is over `share`), no trunk within `road` m of a road. Every planted tree keeps `road` m off roads
+ * (yards 4).
+ */
+export const LAND = {
+  yard: { tree: 1 / 300, mix: 'garden', road: 4 },
+  campus: { tree: 1 / 450, mix: 'park', road: 5 },
+  grounds: { tree: 1 / 900, mix: 'park', apron: 12, road: 5 },
+  works: { gravel: true, apron: 6 },
+  site: { gravel: true },
+  vacant: { tree: 1 / 100, mix: 'wood', clear: 30, mown: 6, clump: 60, share: 0.55, road: 8 },
+};

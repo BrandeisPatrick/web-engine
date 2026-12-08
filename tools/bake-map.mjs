@@ -33,7 +33,7 @@ export const SPEC = {
   ua: { type: 'string', def: 'roadster-flying-car-map-baker/1.0 (one-off offline bake for a three.js game)', help: 'HTTP User-Agent' },
   refresh: { type: 'bool', def: false, help: 'ignore the cache' },
   'dry-run': { type: 'bool', def: false, help: 'print the plan only (no network, no files)' },
-  update: { type: 'string', def: '', help: 'a baked city.json: re-bake its parks, car parks (with their aisles), plazas and bike lanes in place, from its own centre and box (roads, buildings and edits stay)' },
+  update: { type: 'string', def: '', help: 'a baked city.json: re-bake its parks, car parks (with their aisles), plazas, land use and bike lanes in place, from its own centre and box (roads, buildings and edits stay)' },
 };
 
 // configuration (set by configure() from the options; read by the functions below at call time)
@@ -77,6 +77,9 @@ const bbStr = (b) => b.join(',');
 export const roadsJob = () => ['roads', `(way["highway"](${bbStr(CITY_BB)}););out body geom;`];
 const greenJob = () => ['green', `(way["leisure"~"^(park|garden|playground|pitch|dog_park|common)$"](${bbStr(CITY_BB)});relation["leisure"~"^(park|garden)$"](${bbStr(CITY_BB)});way["landuse"~"^(grass|greenery|recreation_ground|village_green|forest|flowerbed|meadow)$"](${bbStr(CITY_BB)});way["natural"~"^(wood|scrub|grassland|shrubbery)$"](${bbStr(CITY_BB)}););out body geom;`];
 const parkingJob = () => ['parking', `(way["amenity"="parking"](${bbStr(CITY_BB)});relation["amenity"="parking"](${bbStr(CITY_BB)});way["place"="square"](${bbStr(CITY_BB)}););out body geom;`];
+/** The land use that says what the bare ground is (bakeUses): its zones, campuses and sites. */
+const usesJob = () => ['uses', `(${['"landuse"~"^(residential|commercial|retail|office|industrial|railway|depot|garages|construction|brownfield|greenfield|institutional|religious|education)$"', '"amenity"~"^(university|college|school|kindergarten|hospital|place_of_worship)$"']
+  .map((f) => `way[${f}](${bbStr(CITY_BB)});relation[${f}](${bbStr(CITY_BB)});`).join('')});out body geom;`];
 /** The Overpass job for every area that covers ground in the city's box (buildings, land use, parking, squares, water, rail): [name, query]. */
 export const groundJob = () => ['ground', `(${['building', 'landuse', 'leisure', 'amenity', 'natural', 'place', 'area:highway', 'railway', 'man_made', 'public_transport']
   .map((k) => `way["${k}"](${bbStr(CITY_BB)});relation["${k}"](${bbStr(CITY_BB)});`).join('')});out body geom;`];
@@ -769,8 +772,41 @@ export function lotAisles(out) {
   console.log(`  car parks: ${mapped} of ${out.parking.length} with their mapped aisles`);
 }
 
+/** A land use's kind for the bare ground (standard.js LAND), or null. */
+function useKind(t) {
+  if (/^(university|college|school|kindergarten|hospital|place_of_worship)$/.test(t.amenity || '') || /^(institutional|religious|education)$/.test(t.landuse || '')) return 'campus';
+  if (/^(construction|brownfield)$/.test(t.landuse || '')) return 'site';
+  if (/^(industrial|railway|depot|garages)$/.test(t.landuse || '')) return 'works';
+  if (/^(commercial|retail|office)$/.test(t.landuse || '')) return 'grounds';
+  if (t.landuse === 'residential') return 'yard';
+  if (t.landuse === 'greenfield') return 'vacant';
+  return null;
+}
+
 /**
- * --update: re-bake a baked city.json's parks, car parks (with their aisles) and plazas, and its roads' bike lanes (bk),
+ * The land use under the bare ground into out.uses: [{ p, hl?, k }], k a LAND kind (standard.js; section 8 of
+ * docs/WORLD_STANDARD.md), the largest first so a smaller one inside it (a school in a neighbourhood) has the last word.
+ */
+export function bakeUses(elements, out) {
+  out.uses = [];
+  for (const e of elements) {
+    const t = e.tags || {}, k = e.type !== 'node' && !t.building && useKind(t);
+    if (!k) continue;
+    for (const poly of elementPolygons(e)) {
+      const p = cleanRing(poly.outer, 0.5, 200); if (!p) continue;
+      if (!p.some(([x, z]) => inRect(x, z, CITY)) && !inRect(...centroid(p), CITY)) continue;
+      const o = { p, k }, hl = poly.holes.map((h) => cleanRing(h, 0.5, 50)).filter(Boolean);
+      if (hl.length) o.hl = hl;
+      out.uses.push(o);
+    }
+  }
+  out.uses.sort((a, b) => Math.abs(signedArea(b.p)) - Math.abs(signedArea(a.p)));
+  const by = {}; for (const u of out.uses) by[u.k] = (by[u.k] || 0) + 1;
+  console.log(`  land use: ${out.uses.length} areas (${Object.entries(by).map(([k, n]) => `${n} ${k}`).join(', ')})`);
+}
+
+/**
+ * --update: re-bake a baked city.json's parks, car parks (with their aisles), plazas and land use, and its roads' bike lanes (bk),
  * in place, from its own centre and box; its roads, buildings and map edits stay as they are. A road takes the bike
  * lanes of the freshly baked piece of its class that runs along its middle (within 1.5 m, the same way or, two-way,
  * the other way round), and is fitted between the buildings again (tools/fit-roads.mjs) where they widen it.
@@ -779,7 +815,8 @@ export function lotAisles(out) {
 async function updateMap(opts) {
   const file = path.resolve(opts.update), d = JSON.parse(fs.readFileSync(file, 'utf8')), B = d.bounds;
   configure({ ...opts, lat: d.center.lat, lon: d.center.lon, box: [B.minX, B.minZ, B.maxX, B.maxZ], outer: d.outer, bridgeExt: [0, 0] });
-  console.log(`Updating ${path.relative(ROOT, file)}: areas and bike lanes  bbox(s,w,n,e)=${bbStr(CITY_BB)}`);
+  console.log(`Updating ${path.relative(ROOT, file)}: areas, land use and bike lanes  bbox(s,w,n,e)=${bbStr(CITY_BB)}`);
+  fs.mkdirSync(CACHE, { recursive: true });
   const elements = [], seen = new Set();
   for (const [name, q] of [roadsJob(), greenJob(), parkingJob()]) {
     const j = await overpass(name, q);
@@ -789,6 +826,9 @@ async function updateMap(opts) {
   const t = { roads: [], plazas: [], parks: [], parking: [], water: [], land: [], piers: [] };
   bakeRoads(elements, t); bakeAreas(elements, t); lotAisles(t);
   for (const k of ['parks', 'parking', 'plazas']) d[k] = t[k];
+  const U = await overpass(...usesJob());
+  if (!U) throw new Error('Overpass failed for uses');
+  bakeUses(U.elements, d);
   const bikes = t.roads.filter((r) => r.bk);
   let n = 0;
   for (const r of d.roads) {
@@ -829,7 +869,7 @@ async function updateMap(opts) {
   console.log(`  sidewalks out to the building line on ${walkWidths(d)} streets`);
   fs.writeFileSync(file, JSON.stringify(d));
   console.log(`Wrote ${path.relative(ROOT, file)}`);
-  return { out: file, parks: d.parks.length, parking: d.parking.length, plazas: d.plazas.length, bikes: n };
+  return { out: file, parks: d.parks.length, parking: d.parking.length, plazas: d.plazas.length, uses: d.uses.length, bikes: n };
 }
 
 export async function bakeMap(opts = {}) {
@@ -974,6 +1014,8 @@ export async function bakeMap(opts = {}) {
 
   bakeAreas(elements, out);
   lotAisles(out);
+  const U = await overpass(...usesJob()); // apart from `elements`: bakeAreas would take a land use for a park
+  if (U) bakeUses(U.elements, out); else console.log('Overpass failed for uses: the map has no land use');
 
   // ---------- rail
   for (const e of elements) {

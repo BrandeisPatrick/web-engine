@@ -55,10 +55,11 @@ To bring an existing map up to a newer bake without moving a road, re-bake its g
 node tools/bake-map.mjs --update samples/public/<city>/map/city.json --cache <a scratch folder>
 ```
 
-It reads the map's own centre and box, re-bakes its parks, car parks (with their aisles) and plazas, puts the bike
+It reads the map's own centre and box, re-bakes its parks, car parks (with their aisles), plazas and land use (`uses`:
+what the bare ground is, standard section 8), puts the bike
 lanes on the roads that run along the freshly baked ones, fits the roads that widened between the buildings
 again and takes the streets' sidewalks out to the building line (standard rule 1.9); roads, buildings and map
-edits stay. Atlanta and New York were updated this way on 7 December 2026; run
+edits stay. Atlanta and New York were updated this way on 7 December 2026 (their land use on 8 December); run
 `map:check` after it, as after a bake.
 
 **Gate:** `npm run map:check -- <city.json> --only=real-map` reads the real roads of the same box and walks each one

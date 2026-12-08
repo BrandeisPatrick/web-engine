@@ -62,6 +62,7 @@ export function prepareMapData(data, spawnOpts = {}) {
   const shPoly = (o) => { if (!o) return; shRing(o.p); if (Array.isArray(o.hl)) o.hl.forEach(shRing); };
   data.buildings.forEach(shPoly); data.water.forEach(shPoly); data.land.forEach(shPoly); data.piers.forEach(shPoly);
   data.parks.forEach(shPoly); data.parking.forEach((o) => { shPoly(o); if (o && Array.isArray(o.a)) o.a.forEach(shRing); }); data.plazas.forEach(shPoly);
+  if (Array.isArray(data.uses)) data.uses.forEach(shPoly); // (kept absent in a map baked before its land use: Verge.js)
   data.roads.forEach((r) => shRing(r && r.p)); data.rail.forEach((r) => shRing(r && r.p)); data.el.forEach((r) => shRing(r && r.p));
   data.trees.forEach(sh); data.signals.forEach(sh); data.lamps.forEach(sh);
   const outer = (data.outer || 9000) / 2;

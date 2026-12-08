@@ -87,7 +87,7 @@ export async function atlantaWorld({ camera, S }) {
   leaves.src = `${ATL}trees/leaf-cards.webp`;
   await leaves.decode();
   return {
-    vegetation: { species: 'southeast', leaves, hero: S.atl.treeHero },
+    vegetation: { species: 'southeast', leaves, hero: S.atl.treeHero, max: S.atl.trees },
     atmosphere: { camera, shadows: S.shadows, looks: LOOKS, cloudStyle: 'lit', lowSunEnv: true, maxCasterHeight: S.atl.casterHeight },
     spawn: { at: { x: 1155.5, z: 650, heading: -0.046 } }, // Fort Street at Edgewood Avenue, northbound (bake frame)
     // downtown: towers of glass and concrete with some pre-war blocks; the Old Fourth Ward east of the Connector has houses
