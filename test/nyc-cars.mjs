@@ -1,6 +1,6 @@
 // Headless checks for the city demos' cars (samples/nyc-night/cars.js and every drivable Blender car in
 // samples/shared/fleet.js, the other cities' cards) on the engine's VehicleController: per car
-// 0-100 km/h and top speed in its class, braking from 100 km/h, a city corner (a 25 m radius at 45 km/h, a junction
+// 0-100 km/h and top speed in its class (its braking: test/drive-targets.mjs), a city corner (a 25 m radius at 45 km/h, a junction
 // turn) held on the line, a steer key held at 60, 100 and 140 km/h without a spin, the gearbox (every gear used, a cruise in top gear), and the order slow to fast (the interceptor clearly quicker than the cab). Fixed 120 Hz
 // steps on a flat synthetic world, no randomness. The Blender cars (shared/fleet.js) are registered from their files first.
 // Run: node test/nyc-cars.mjs
@@ -32,15 +32,15 @@ const kmh = (ms) => ms * 3.6;
 const wrap = (x) => Math.atan2(Math.sin(x), Math.cos(x));
 const newCar = (spec, x = 0) => { const c = new VehicleController(spec); c.reset(new Vector3(x, 0, 0), 0, world); return c; };
 
-// per class: [0-100 s], [top km/h], [100-0 m]
+// per class: [0-100 s], [top km/h]
 const CLASS = {
-  taxi: { t100: [11, 16], top: [150, 170], brake: [42, 56] },
-  sedan: { t100: [7, 10], top: [190, 212], brake: [36, 46] },
-  saloon: { t100: [6, 8], top: [205, 230], brake: [34, 44] },
-  interceptor: { t100: [4, 6], top: [235, 265], brake: [30, 40] },
-  'v8-coupe': { t100: [4.3, 5.8], top: [235, 265], brake: [32, 42] },
-  crossover: { t100: [7, 9.5], top: [190, 215], brake: [36, 48] },
-  'pickup-crew': { t100: [6, 8.5], top: [175, 195], brake: [42, 56] },
+  taxi: { t100: [11, 16], top: [150, 170] },
+  sedan: { t100: [7, 10], top: [190, 212] },
+  saloon: { t100: [6, 8], top: [205, 230] },
+  interceptor: { t100: [4, 6], top: [235, 265] },
+  'v8-coupe': { t100: [4.3, 5.8], top: [235, 265] },
+  crossover: { t100: [7, 9.5], top: [190, 215] },
+  'pickup-crew': { t100: [6, 8.5], top: [175, 195] },
 };
 const got = {};
 for (const car of CARS) {
@@ -56,13 +56,6 @@ for (const car of CARS) {
     const c = newCar(spec);
     for (let i = 0; i < 70 * 120; i++) c.step(DT, ctl({ throttle: 1 }), world);
     g.top = check(`${car.id}: top speed`, kmh(c.forwardSpeed), ...K.top, 'km/h');
-  }
-  { // braking 100-0
-    const c = newCar(spec);
-    for (let i = 0; i < 30 * 120 && c.forwardSpeed < 100 / 3.6; i++) c.step(DT, ctl({ throttle: 1 }), world);
-    const z0 = c.position.z;
-    for (let i = 0; i < 10 * 120 && c.forwardSpeed > 0.05; i++) c.step(DT, ctl({ brake: 1 }), world);
-    check(`${car.id}: braking distance 100-0 km/h`, Math.abs(c.position.z - z0), ...K.brake, 'm');
   }
   { // a city corner: 25 m radius at 45 km/h (0.64 g), a pure-pursuit pilot; stays within 1 m of the line
     const R = 25, V = 45 / 3.6;
