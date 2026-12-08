@@ -97,14 +97,48 @@ def cbox(P, lo, hi, mat, r=0.01, bottom=False, top=True):
     return P.loft(rings, mat, caps=(bottom, top), smooth=60)
 
 
-def cprism_x(P, prof, x0, x1, mat, r=0.008, caps=(True, True)):
-    """A (z, y) profile extruded along x from x0 to x1 with its two end edges chamfered by r (at far: plain)."""
+AXES = {'x': lambda a, u, v: (a, v, u), 'y': lambda a, u, v: (u, a, v), 'z': lambda a, u, v: (u, v, a)}
+
+
+def cext(P, prof, a0, a1, mat, axis='x', r=0.008, caps=(True, True)):
+    """A convex 2D profile extruded along `axis` from a0 to a1, its two end edges chamfered by r (at far: plain).
+    The profile's (u, v) are (z, y) along x, (x, z) along y, (x, y) along z."""
+    f = AXES[axis]
+    ring = lambda a, pts: [f(a, u, v) for u, v in pts]
     if P.far or r <= 0:
-        return prism_x(P, prof, x0, x1, mat, caps)
-    small = [(z, y) for z, y in inset(prof, r)]
-    rings = [[(x0, y, z) for z, y in small], [(x0 + r, y, z) for z, y in prof], [(x1 - r, y, z) for z, y in prof],
-             [(x1, y, z) for z, y in small]]
-    return P.loft(rings, mat, caps, smooth=60)
+        return P.loft([ring(a0, prof), ring(a1, prof)], mat, caps)
+    d = r if a1 > a0 else -r
+    small = inset(prof, r)
+    return P.loft([ring(a0, small), ring(a0 + d, prof), ring(a1 - d, prof), ring(a1, small)], mat, caps, smooth=60)
+
+
+def slat(P, a0, a1, c, w, t, mat, ang=0.0, axis='x', r=0.004, e=0.003):
+    """A board or bar along `axis` from a0 to a1: section w across by t thick about c (the profile plane's (u, v), as
+    cext), turned ang radians in that plane (0: lying flat), long edges chamfered by r, its ends by e."""
+    ca, sa = math.cos(ang), math.sin(ang)
+    r = min(r, w / 3, t / 3)
+    prof = [(c[0] + u * ca - v * sa, c[1] + u * sa + v * ca) for u, v in crect(-w / 2, -t / 2, w / 2, t / 2, r)]
+    return cext(P, prof, a0, a1, mat, axis, r=e)
+
+
+def turned(P, prof, a, d, mat, n, caps=(False, True), phase=0.0):
+    """A lathe about any axis: prof is (radius, distance along d from the point a)."""
+    a, d = Vector(a), Vector(d).normalized()
+    u = d.cross(Vector((0, 0, 1)) if abs(d.z) < 0.9 else Vector((1, 0, 0))).normalized()
+    v = d.cross(u)
+    rings = [[a + d * t + r * (math.cos(q) * u + math.sin(q) * v) for q in (phase + 2 * math.pi * i / n for i in range(n))]
+             for r, t in prof]
+    return P.loft(rings, mat, caps, uv='wrap', smooth=75)
+
+
+def bezel(P, c, outer, inner, depth, mat, axis='z', face=-1, r=0.002):
+    """A frame round a window: outer and inner (w, h) about c = (u, v, a) in the plane across `axis` (u, v as cext),
+    standing `depth` proud on the `face` (+-1) side, its outer edge chamfered by r."""
+    f = AXES[axis]
+    rect = lambda w, h, a: [f(a, c[0] + x * w / 2, c[1] + y * h / 2) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    a1 = c[2] + face * depth
+    return P.loft([rect(*outer, c[2]), rect(outer[0] - 2 * r, outer[1] - 2 * r, a1), rect(inner[0] + 2 * r, inner[1] + 2 * r, a1),
+                   rect(*inner, c[2] + face * 1e-5)], mat, caps=(False, False), smooth=40)
 
 
 def spline(pts, k=4):
