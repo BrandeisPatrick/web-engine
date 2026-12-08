@@ -509,6 +509,27 @@
   with real UVs: awning canvas is stripe-able, coping and other trim by the metre meet without a mark at module
   joints. New pieces `single-door-canopy` and `win-industrial-door` (loft doors); a mitre rule bends corner pieces
   to any angle. The contract changes are listed in the folder's README.md.
+- The street kit's levels match: no piece changes colour or shape when the engine switches it between near, mid and far.
+  The build checks it (`tools/blender/street/levels.py`: each level drawn from five sides over the near level's box; the
+  seen colour of every material and of the whole piece, and the outline from the front and the side, against the near
+  level's) and evens out what levels cannot share (the near level's bake on many small parts, a far level with no bake)
+  by scaling each material's colours, never past a real difference. A broken contract rule now fails the build command
+  (Blender exited 0). The materials' colour factors are white (they were 0.8 grey: a plain GLTFLoader drew the kit 20 %
+  dark). Fixed in the models: the café chairs' seats and back slats are timber at every level (paint at mid); the
+  A-frame's mid level has the near level's frame round its boards (its sides were darker); the sidewalk shed's mid and
+  far decks are the near level's painted timber (they were 1.3 to 1.4 times lighter); the pedestrian head's lens is the
+  size the near level's louvres leave; the bench's far level has its cast iron ends (it was a timber block); the
+  newsstand's far level has the goods, the dim inside and the magazine ledges; the lamps' far lenses have the near
+  level's size and shape (path of gold, double globe, acorn, cobra heads, subway lamps; most were boxes); far levels
+  that were a box or two are turned and shaped like the near level (mast and pedestal poles, the signal head with its
+  backplate and lenses, the pedestrian head and push button, bus stop and loading zone poles with both sign faces, the
+  café umbrella with its chairs, railings with pickets, the median planter, palm ring, steam stack, pastel bench, brick
+  planter wall, transit shelter); the utility poles have their telecom riser and ground wire at every level, pin
+  insulators at far; the standpipe's caps keep their chains at mid. The utility pole's middle wire now meets a post
+  insulator on each face, held by a band (near and mid). Edge wear no longer pales whole faces of a plain box. Far
+  levels are larger (2,380 triangles for all 76 pieces, was 1,409); the kit's download grows from 1.17 to 1.21 MB. Not
+  done: leaf cards for the shrubs and hedge, and a stair going down in the subway entrance's well (the piece stands on y
+  = 0 and the placing code cuts the opening).
 - No two road surfaces lie on each other any more, in any of the four cities: as the roads are built, every spot
   covered by two surfaces at the same height keeps only the one that owns it and the other is cut away there
   (standard 1.7, `RoadNetwork.trimUnder`: a marked road over a gore, over an unmarked road, over a car park or a
