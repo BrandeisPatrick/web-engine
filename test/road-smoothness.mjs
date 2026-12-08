@@ -24,20 +24,22 @@ const CUT_LIMIT = { step: 0.05, grade: 0.1 };
  * Places found and not fixed yet: { city: { step|grade: [[x, z, reason]] } } in the bake frame (a place within 6 m is
  * matched). Two decks drawn over each other at different heights where a ramp leaves (the wheel rides the higher one,
  * then drops off its edge); a bend on a steep deck (the segments either side part off the centre); a kink where three
- * deck pieces meet (each piece's curve ends there); another deck's barrier collider standing in a lane; the outer
- * corner of a service drive's sharp bend (drawn past the paving the physics reads, which ends round).
+ * deck pieces meet (each piece's curve ends there); a sharp turn between two deck pieces; another deck's barrier
+ * collider standing in a lane; the outer corner of a service drive's sharp bend (drawn past the paving the physics
+ * reads, which ends round).
  */
 const OVER = 'two decks drawn over each other where a ramp leaves', MEET = 'a kink where three deck pieces meet';
 const BOX = 'a lower deck\'s barrier collider in the lane', STEEP = 'a bend on a 7 % deck: the segments either side part off the centre';
 const BEND = 'the outer corner of a service drive\'s sharp bend, drawn past the paving the physics reads';
+const TURN = 'a street deck turning 78 degrees into a narrower service deck: their square ends overlap at two heights (mitred, the wider end stood open beside the narrower)';
 const KNOWN = {
   nyc: {
     step: [[-669.2, -161.7, STEEP], [-687, -157.2, OVER]],
     grade: [[-560.2, -119.1, MEET], [-563.3, -112.3, MEET], [-570.3, -101.1, MEET]],
   },
   chicago: {
-    step: [[-700.9, 1420.8, OVER], [-696.9, 1412.8, OVER], [-708, 1422.6, OVER], [1209.2, -130.6, BOX], [1213.9, -134.4, BOX], [1195.1, -119.4, BOX], [1199.9, -123, BOX], [1186.3, -111.8, BOX], [1219.7, -139.1, BOX], [1294.2, -170.5, BOX], [1290.3, -164.7, OVER]],
-    grade: [[-703.9, 1422.5, OVER]],
+    step: [[-700.9, 1420.8, TURN], [1209.2, -130.6, BOX], [1213.9, -134.4, BOX], [1195.1, -119.4, BOX], [1199.9, -123, BOX], [1186.3, -111.8, BOX], [1219.7, -139.1, BOX], [1294.2, -170.5, BOX], [1290.3, -164.7, OVER]],
+    grade: [[-703.9, 1422.5, TURN]],
   },
   miami: {
     grade: [[-454, 448.3, MEET]],

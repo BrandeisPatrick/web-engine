@@ -246,10 +246,10 @@ export function prep(pts, a0 = null, a1 = null, w = 0, M = null) {
     m.push([mx * k, mz * k]);
   }
   // M: a cross-section's own line at a vertex (a branch over the deck it leaves takes that deck's: their cross-sections
-  // are one there)
+  // are one there), where the road runs within 45 degrees of that deck
   if (M) for (let i = 0; i < n; i++) if (M[i]) {
-    const b = d[Math.min(n - 2, i)], c = M[i][0] * -b[1] + M[i][1] * b[0], k = Math.sign(c) / Math.max(0.5, Math.abs(c));
-    m[i] = [M[i][0] * k, M[i][1] * k];
+    const b = d[Math.min(n - 2, i)], c = M[i][0] * -b[1] + M[i][1] * b[0];
+    if (Math.abs(c) > 0.7) m[i] = [M[i][0] / c, M[i][1] / c]; else M[i] = null;
   }
   // past a mitred end (and the lines M gives from it) the cross-sections turn back to the road's own over twice the
   // mitre's reach at the edge (a short segment after a sharp joint is not crossed by the joint's own mitre)
@@ -1944,10 +1944,11 @@ export class RoadNetwork {
     if (!repin) fill();
     // dry run (prepare): the pieces that lie on the ground along their whole length, built as ordinary roads
     if (dry) return new Set(B.filter((R) => !R.wet && R.dn.every((i) => h[i] - nodes[i].g < 0.25)).map((R) => R.src));
-    // the pieces that go on from each other at a node (R.join[end]: the other's end there): the two ends at a joint,
-    // or at a fork the two that run on most nearly straight, its trunk. Their ends are mitred to each other (R.dpp), not
-    // square to their own pieces (a bend's wedge was drawn twice inside, a step, and not at all outside), and the trunk
-    // is rounded as one (easeChains)
+    // the pieces that go on from each other at a node (R.join[end]: the other's end there): the two ends at a joint that
+    // turns under 45 degrees, or at a fork the two that run on most nearly straight, its trunk. Their ends are mitred to
+    // each other (R.dpp), not square to their own pieces (a bend's wedge was drawn twice inside, a step, and not at all
+    // outside), and the trunk is rounded as one (easeChains). A sharper turn keeps square ends: a mitre there twisted
+    // the outer wedge on a grade and left the wider piece's end beside the narrower one open (Chicago's Taylor Street)
     const ends = new Map();
     for (const R of B) {
       R.join = [null, null]; R.lean = [null, null]; R.fmit = [];
@@ -1962,7 +1963,7 @@ export class RoadNetwork {
       let best = null;
       for (const a of L) for (const b of L) {
         const v = a.dx * b.dx + a.dz * b.dz + (a.R.st.link ? 1 : 0) + (b.R.st.link ? 1 : 0); // (a ramp is the branch where the road goes on)
-        if (a.R !== b.R && Math.hypot(a.p[0] - b.p[0], a.p[1] - b.p[1]) < 0.05 && (touch.get(i) === 2 || a.dx * b.dx + a.dz * b.dz < -0.8) && !(best && best.v <= v)) best = { a, b, v };
+        if (a.R !== b.R && Math.hypot(a.p[0] - b.p[0], a.p[1] - b.p[1]) < 0.05 && a.dx * b.dx + a.dz * b.dz < (touch.get(i) === 2 ? -0.7 : -0.8) && !(best && best.v <= v)) best = { a, b, v };
       }
       if (!best) continue;
       best.a.R.join[best.a.e] = best.b; best.b.R.join[best.b.e] = best.a;
