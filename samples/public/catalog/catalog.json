@@ -8249,7 +8249,7 @@
     "url": "https://www.openstreetmap.org/copyright",
     "creditsFile": "samples/public/atlanta/CREDITS.md"
    },
-   "bytes": 871489,
+   "bytes": 905152,
    "facts": {
     "area": "2.8 km square around 33.7606, -84.3905 (downtown Atlanta), outer ring 9 km",
     "bakedWith": "tools/bake-map.mjs --lat 33.7606 --lon -84.3905 --size 2800 --outer 9000 --bridge-ext 0,0 --keep-outlines 0.6"
@@ -8301,7 +8301,7 @@
     "url": "https://www.openstreetmap.org/copyright",
     "creditsFile": "samples/public/nyc/CREDITS.md"
    },
-   "bytes": 647961,
+   "bytes": 651146,
    "facts": {
     "area": "1.5 km square around 40.7565, -73.9865 (Times Square), outer ring 4 km",
     "bakedWith": "tools/bake-map.mjs --lat 40.7565 --lon -73.9865 --size 1500 --outer 4000"
