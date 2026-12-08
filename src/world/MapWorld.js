@@ -1082,7 +1082,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     const done = this._kitColliders || (this._kitColliders = new Set());
     if (done.has(key)) return;
     done.add(key);
-    for (const b of plan.boxes) this.colliders.add(b[0], b[1], b[2], b[3], b[4], b[5], 1);
+    for (const b of plan.boxes) this.colliders.add(b[0], b[1], b[2], b[3], b[4], b[5], 1, b[6], b[7]);
   }
 
   /** Detail tile -> 0: take the near level out of the parent's LOD (far shells stay) and free it. */

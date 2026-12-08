@@ -32,6 +32,21 @@
   drive struck them. The slices are now short enough to bulge no more than 0.2 m (about ten for Manhattan's cars;
   `Props.js`). `test/ground.mjs` holds both cities to it, colliders included (with three slices: 2,691 slices in
   New York's lanes, 904 in Atlanta's). West 39th Street joins New York's drive routes (`street-w39th-w`, clean).
+- Roof lines break against the sky. With the building kit (Atlanta, Chicago) the roof plant is the kit's models
+  instead of boxes (air handlers, lift overruns, stair bulkheads, hatches, water tanks, antenna masts, skylights;
+  `rooftopPiece` scales each by its rule), and low and mid-rise roofs get a stair bulkhead from 3 floors, a lift
+  overrun from 5, a water tank on about a third of pre-war 4-16 floor roofs and a mast on some 45-85 m towers, the
+  tall ones just behind the longest street wall so they read over the parapet from across the street; masonry street
+  walls get a raised parapet panel (sometimes stepped) or end piers with coping. Seeded by hash, so the rest of a
+  building (its shops, fire escapes, signs) is drawn as before. Roof pieces draw their mid level from the car (never
+  seen from within reach) and keep a box past the kit's reach only when 2.5 m or taller.
+- Night New York's side streets: a pre-war walk-up in five has no shop front (`storeProb.prewar` 0.8) and takes the
+  kit's stoop (a pre-war building up to 30 m) or door instead (style `entrances`), and half the stone and stucco
+  walk-ups get a fire escape too (style `walkupEscapes`; brick ones had theirs). A stoop on a wall off the axes (all
+  of Manhattan's grid) is no longer left out: its colliders run along its front and sides as a slanted barrier's
+  (`lineBoxes`).
+- `test/dyn-soft.mjs`'s retained-heap check takes the least of three 500-step runs (a background compile inside one
+  window read 1.38 KB of its 1 KB about one run in three; a leak grows every run).
 - Every raised deck holds a car (standard 2.5). A deck's barriers in every city had no collider: only Atlanta's
   street decks over the cutting had one, 0.9 m tall, so a car running wide went through Chicago's Lake Shore Drive
   beside the Randolph exit and off Miami's causeway exit ramp. Now every deck edge with more than 0.5 m of drop
