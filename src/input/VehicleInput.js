@@ -15,6 +15,8 @@
 //           RT throttle, LT brake, A thrust, B boost, Y camera, X reset, right stick X / LB-RB yaw,
 //           right-stick click handbrake, Back/Select help, D-pad down look back.
 // Touch (phones, or touch: true): left stick steer/pitch, GAS / BRAKE / LIFT / BOOST buttons, CAM / RESET / HELP.
+// `touchOptions` (opt-in) is passed to TouchControls, e.g. { safeArea: true }: the controls clear the notch and the
+// home indicator (as CharacterInput's).
 // A custom `actions` map may leave any of these actions out (e.g. no flight actions for a ground vehicle):
 // missing actions read as 0 / false.
 // `enabled` (default true) is the map's: false silences every action (pedals, steer and edges read 0 / false), e.g.
@@ -83,6 +85,7 @@ export class VehicleInput {
    * @param {object} [opts.actions=VEHICLE_ACTIONS]
    * @param {'auto'|boolean} [opts.touch='auto']  on-screen controls ('auto' = touch-first devices only)
    * @param {Array} [opts.touchLayout=VEHICLE_TOUCH_LAYOUT]
+   * @param {object|null} [opts.touchOptions=null]  extra TouchControls options (e.g. { safeArea: true }; see header)
    * @param {boolean|import('./SteeringAssist.js').SteeringAssistOptions} [opts.assist=false]  steering assist on
    *   (true or an option bag; `enabled: false` in the bag keeps it built but off). Applied by update(dt, car).
    */
@@ -105,6 +108,7 @@ export class VehicleInput {
     this.map = new InputMap({ pointerTarget: domElement || undefined, deadzone: 0.12, actions: opts.actions || VEHICLE_ACTIONS });
     this.touch = null;
     this._touchLayout = opts.touchLayout || VEHICLE_TOUCH_LAYOUT;
+    this._touchOptions = opts.touchOptions || null;
     const t = opts.touch ?? 'auto';
     if (typeof document !== 'undefined' && (t === true || (t === 'auto' && isTouchDevice()))) this.enableTouch(true);
   }
@@ -118,7 +122,7 @@ export class VehicleInput {
 
   /** Show / hide the on-screen touch controls (created on first use). */
   enableTouch(on = true) {
-    if (on && !this.touch) this.touch = new TouchControls({ input: this.map, layout: this._touchLayout, show: true });
+    if (on && !this.touch) this.touch = new TouchControls({ ...this._touchOptions, input: this.map, layout: this._touchLayout, show: true });
     else if (this.touch) this.touch.setVisible(on);
     return this.touch;
   }

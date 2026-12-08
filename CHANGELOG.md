@@ -12,6 +12,33 @@
   `test/street-kit.mjs` runs on all four cities and checks each city's own pieces and paint. At the desktop bench
   views (2268x1473) Chicago draws 225 to 297 calls and 2.18 to 2.25 M triangles (before: 227 to 300, 2.17 to 2.25 M),
   Miami 142 to 245 calls as before and 0.74 to 1.81 M triangles (before: 0.76 to 1.84 M).
+- The four city games fit a phone held sideways. Checked at 667x375, 740x360, 844x390 and 932x430 with touch and a
+  notched phone's safe-area insets emulated; before, at every size:
+  - The start card hid Play below the fold (Atlanta, New York, Miami) and the pause card was a 780 px column in a
+    356 px card. On a phone held sideways (landscape, at most 500 px tall) `GameShell`'s cards now have two columns:
+    the title and Play or Resume on the left, the car cards and settings on the right (the settings scroll by
+    themselves). Any card element of class `ui-shell-side` goes right. The pause card's car cards drop their blurbs
+    there.
+  - The HUD was drawn at 0.45 of its size: street names at 4 to 6 px, Miami's gauge labels at 2.6 px. `UILayer` no
+    longer scales below `autoScale.touchMin` (0.8) on a touch-first screen; the street names are 10 px, the smallest
+    text 7.2 px. The speed on touch is 1.4 times larger, Miami's own phone scale is gone.
+  - On a notched phone the corner map sat under the notch, GAS and RST under the other side, and the street name under
+    the pause button. HUD corners (theme `ui-tl` and the others) keep to the safe-area insets, the shell's cards and
+    the street panels too, and `VehicleInput` takes `touchOptions` (as `CharacterInput`): the cities pass
+    `{ safeArea: true }`.
+  - RST sat 9 px above GAS at 740x360. It moves up under the pause button (68 px from GAS at 844x390, 38 px at
+    740x360 with a home indicator, 39 px below pause) and grows from 42 to 46 px.
+  - Miami's "?" button lay on the stick and was 42 px; it is gone with its touch help rows (the pause card has the
+    help line), and so is Miami's own turn-your-phone notice, which the shell's replaced. The pause card's switches,
+    slider, car cards and "Change city" are 44 px targets on touch.
+  - `GameShell({ landscape: true })` also asks for fullscreen and a landscape lock in the start and Resume taps where
+    the browser has them (Android Chrome: the address bar stops taking the screen; iPhone Safari has neither).
+  - `GameShell({ soundNote })`: "This game has sound" on the loading screen and under Play in the four cities, an open
+    item from the owner (so a player can turn the volume down first).
+  - The city picker shows the four cities in one row on a phone held sideways.
+  `test/browser/shell.mjs` part 7 checks Atlanta at the four sizes: no overlap, nothing in the insets, 44 px buttons,
+  RST 30 px or more from GAS and pause, HUD text 7 px or more, Play and Resume without scrolling, the sound line, the
+  fullscreen and lock calls. Desktop cards are unchanged.
 - On a phone held upright the four city games ask to be turned sideways: `GameShell({ landscape: true })` puts a
   "turn your phone sideways" notice over everything (the loading screen too), pauses play under it and resumes once
   the phone is turned; a game the player paused stays paused. `test/browser/shell.mjs` checks it (part 6).

@@ -15,8 +15,8 @@ const CSS = `
   border:1px solid rgba(255,255,255,.25);position:relative;font-size:10px;color:#fff}
 .ny-compass i{position:absolute;left:50%;top:2px;width:2px;height:7px;margin-left:-1px;background:${ACCENT};border-radius:1px;transform-origin:50% 8px}
 .ny-credit{position:fixed;left:50%;bottom:max(4px,env(safe-area-inset-bottom));transform:translateX(-50%);font-size:9px;letter-spacing:.08em;color:var(--ui-dim);opacity:.7;pointer-events:none;white-space:nowrap}
-body.ny-touch .ny-street{left:auto;right:calc(var(--ui-gutter) + 54px);transform-origin:100% 0}
-body.ny-touch .ny-speed{right:auto;left:50%;transform-origin:50% 100%;transform:translateX(-50%) scale(var(--ui-scale))}
+body.ny-touch .ny-street{left:auto;right:calc(max(14px,env(safe-area-inset-right,0px)) + 62px);transform-origin:100% 0}
+body.ny-touch .ny-speed{right:auto;left:50%;transform-origin:50% 100%;transform:translateX(-50%) scale(calc(var(--ui-scale) * 1.4))}
 body.ny-touch .ny-credit{display:none}
 @media (max-width:760px){.ny-street{padding:9px 12px 8px}.ny-street .name{font-size:14px}}
 `;
