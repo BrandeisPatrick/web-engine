@@ -16,6 +16,11 @@
   `geom.clipRing` clips a ring to a convex polygon. Road mesh: Atlanta 80.2k to 97.2k triangles, New York 70.9k to
   71.1k; `map:check` passes for both. New check `tools/checks/ground-vs-osm.mjs` (our bare ground against what the real
   map has there); `draw-map.mjs` draws car parks with their bays, sidewalks, footpaths and bike lanes.
+- Sidewalks reach the building line where buildings line a street (standard rule 1.10, `WALK`): the bake's fit
+  (`tools/fit-roads.mjs` walkWidths, also run by `--update`) gives such a street a sidewalk (`roads[].sw`, read by
+  `roadStyle`) of the gap a quarter of its points fall under, between its class's figure and 6.0 m; the kerb does not
+  move. New York: 199 street pieces, the avenues 4.8 to 5.0 m on average (were 3.4), the cross streets 3.9 m (were
+  2.7), room for the street kit and the sidewalk furniture. Atlanta: 120 pieces, 10.7 of 94 km.
 - The building facade kit is on the street walls near the car in Atlanta and Chicago (the desktop tier;
   `world/BuildingKit.js`, `loadBuildingKit`, `MapWorld({ buildings: { kit } })` with style.massing; `?nobuildingkit`
   leaves it out): a shop front, door, lobby, stoop, garage door or loading dock in each ground-floor bay by what the

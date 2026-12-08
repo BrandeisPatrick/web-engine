@@ -39,7 +39,8 @@ const MAJOR = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 
 /**
  * A map road's section by the world standard (standard.js ROAD / LINK): lanes, laneW (each lane's width), sh [left,
  * right] shoulders (paved, outside the lane frame; a two-way road gets the right figure both sides), parkW (parking
- * lane each side), hw (half the paved width = lanes + shoulders + parking lanes), sidewalk (each side, outside hw).
+ * lane each side), hw (half the paved width = lanes + shoulders + parking lanes), sidewalk (each side, outside hw; the
+ * map's `sw` where the bake took it out to the building line, standard.js WALK).
  * A street's bike lanes (map `bk`, standard.js BIKE) are shoulders: lanes | bike lane | parking lane | kerb.
  * The ribbon is centred on the map's line; the lane frame sits (sh[0] - sh[1]) / 2 to its right. A map width `w`
  * (or the bake's fitted one, tools/fit-roads.mjs) wins when it gives MIN_MAP_LANE a lane; parking lanes, then
@@ -69,7 +70,7 @@ export function roadStyle(r) {
   sL *= k; sR *= k;
   return {
     cls, base, link, minor: false, oneway, lanes, laneW: (w - 2 * park - sL - sR) / lanes, sh: [sL, sR], parkW: park, hw: w / 2,
-    markings, sidewalk: r.b ? 0 : S.walk, major: MAJOR.has(base), drivable: true,
+    markings, sidewalk: r.b ? 0 : S.walk && (r.sw || S.walk), major: MAJOR.has(base), drivable: true,
   };
 }
 

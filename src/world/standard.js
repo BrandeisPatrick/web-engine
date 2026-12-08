@@ -36,6 +36,12 @@ export const LINK = { lane: 3.4, solo: 4.3, lanes: [1, 1], shoulder: [0.6, 0.6],
  * the map gives no aisle gets rows (tools/bake-map.mjs lotAisles) when it is minArea m2 and minWidth m wide or more.
  */
 export const BIKE = { lane: 1.8, track: 3.0, buffer: 0.9, min: 1.4 };
+/**
+ * Sidewalks out to the building line (tools/fit-roads.mjs walkWidths, the map's `sw`): a side of a street is lined
+ * when a building stands within `reach` m of its paved edge at `lined` of its points or more; the street's sidewalk is
+ * then the gap from paved edge to building that `low` of those points fall under, between its class's figure and `max`.
+ */
+export const WALK = { max: 6.0, reach: 8, lined: 0.6, low: 0.25 };
 export const BAY = { aisle: 7.0, stall: 5.4, pitch: 2.7, minArea: 250, minWidth: 11 };
 /** Nothing the car can drive on is narrower than this, paved; a two-way service road, alley or driveway than the second. */
 export const MIN_PAVED = 4.5, MIN_PAVED_TWO_WAY = 5.0;

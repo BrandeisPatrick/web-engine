@@ -17,7 +17,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { runCli } from './cli.mjs';
-import { fitRoads } from './fit-roads.mjs';
+import { fitRoads, walkWidths } from './fit-roads.mjs';
 import { COVERED_RUN, UNDER_KEPT, BAY } from '../src/world/standard.js';
 
 /** CLI flags / bakeMap options (defaults: the Roadster San Francisco bake). */
@@ -798,6 +798,7 @@ export function lotAisles(out) {
  * in place, from its own centre and box; its roads, buildings and map edits stay as they are. A road takes the bike
  * lanes of the freshly baked piece of its class that runs along its middle (within 1.5 m, the same way or, two-way,
  * the other way round), and is fitted between the buildings again (tools/fit-roads.mjs) where they widen it.
+ * Its streets' sidewalks are taken out to the building line again (walkWidths).
  */
 async function updateMap(opts) {
   const file = path.resolve(opts.update), d = JSON.parse(fs.readFileSync(file, 'utf8')), B = d.bounds;
@@ -849,6 +850,7 @@ async function updateMap(opts) {
     for (const r of fit.roads) if (r.bk && (r.w !== r.src.w || r.l !== r.src.l)) { r.src.w = r.w; if (r.l) r.src.l = r.l; fitted++; }
   }
   console.log(`  bike lanes on ${n} roads (${bikes.length} baked pieces have them), ${fitted} of them narrowed to fit`);
+  console.log(`  sidewalks out to the building line on ${walkWidths(d)} streets`);
   fs.writeFileSync(file, JSON.stringify(d));
   console.log(`Wrote ${path.relative(ROOT, file)}`);
   return { out: file, parks: d.parks.length, parking: d.parking.length, plazas: d.plazas.length, bikes: n };
@@ -1017,7 +1019,7 @@ export async function bakeMap(opts = {}) {
   console.log(`  rail: ${out.rail.length} polylines`);
 
   const fit = fitRoads(out); // the world standard: car-park lanes out, roads narrowed to fit between buildings
-  console.log(`  standard: ${fit.carPark} car-park lanes and ${fit.inside + fit.blocked} ways inside or between buildings dropped, ${fit.trimmed} trimmed at a wall, ${fit.narrowed + fit.shoulders} narrowed, ${fit.raised} buildings over streets raised`);
+  console.log(`  standard: ${fit.carPark} car-park lanes and ${fit.inside + fit.blocked} ways inside or between buildings dropped, ${fit.trimmed} trimmed at a wall, ${fit.narrowed + fit.shoulders} narrowed, ${fit.raised} buildings over streets raised, ${fit.walks} sidewalks out to the building line`);
 
   if (out.buildings.length < 500) console.warn(`WARNING: only ${out.buildings.length} buildings - data looks incomplete`);
   fs.mkdirSync(path.dirname(OUT), { recursive: true });

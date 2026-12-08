@@ -9,14 +9,15 @@
 //     lanes by more than BUILDING.sliver is raised over it (`mh`) when it crosses the centre line, stands on a freeway,
 //     or reaches in from a side and is no taller than BUILDING.span (an elevated station); one on its shoulders or
 //     parking lanes trims them; a tall building reaching into a street from a side narrows it as above; a freeway-class way (FREEWAY) or a road kept under something (`u`)
-//     is never dropped or cut back at a wall, nor is another road's end where such a piece goes on.
+//     is never dropped or cut back at a wall, nor is another road's end where such a piece goes on;
+//   - a street lined with buildings gets its sidewalks out to the building line (`sw`, standard.js WALK; walkWidths).
 // Bridges are left alone (what stands under a deck is the bridge rules' business).
 //   node tools/fit-roads.mjs samples/public/atlanta/map/city.json [more city.json ...]
 // roadOverlaps(city) is the measurement both this and test/world-standard.mjs use.
 import fs from 'node:fs';
 import { roadStyle } from '../src/world/RoadNetwork.js';
 import { pointInRing } from '../src/world/geom.js';
-import { BRIDGE, BUILDING, FREEWAY, THROUGH, MIN_PAVED, MIN_PAVED_TWO_WAY, MIN_MAP_LANE, NOT_A_ROAD } from '../src/world/standard.js';
+import { BRIDGE, BUILDING, FREEWAY, THROUGH, MIN_PAVED, MIN_PAVED_TWO_WAY, MIN_MAP_LANE, NOT_A_ROAD, WALK } from '../src/world/standard.js';
 import { isMain } from './cli.mjs';
 
 const CELL = 32;
@@ -174,7 +175,7 @@ function keepLanes(r, near) {
   return [raised, 1];
 }
 
-/** Fit city.roads in place (see the header). -> counts { carPark, inside, trimmed, narrowed, blocked, raised, shoulders }. */
+/** Fit city.roads in place (see the header). -> counts { carPark, inside, trimmed, narrowed, blocked, raised, shoulders, walks }. */
 export function fitRoads(city) {
   const n = { carPark: 0, inside: 0, trimmed: 0, narrowed: 0, blocked: 0, raised: 0, shoulders: 0 };
   const near = footprintIndex(city.buildings.filter(blocking)), keep = [];
@@ -211,6 +212,47 @@ export function fitRoads(city) {
     const st = roadStyle(q), sh = st.sh[0] + st.sh[1];
     if (sh > 0.05) { q.w = Math.max(lanesWidth(q), Math.floor((2 * st.hw - Math.min(sh, over / 2)) * 10) / 10); n.shoulders++; }
   }
+  n.walks = walkWidths(city, near);
+  return n;
+}
+
+/**
+ * Sidewalks out to the building line (WALK): each ground street with sidewalks gets `sw` where buildings line it (a
+ * side is lined when a footprint stands within WALK.reach of the paved edge at WALK.lined of its points, every 4 m, or
+ * more); its sidewalk is the gap from the paved edge that WALK.low of the lined sides' points fall under, kept between
+ * its class's figure and WALK.max. Other streets lose any `sw`. -> how many have one.
+ */
+export function walkWidths(city, near = footprintIndex(city.buildings.filter(blocking))) {
+  let n = 0;
+  for (const r of city.roads || []) {
+    delete r.sw;
+    const st = drivable(r) && fitted(r) ? roadStyle(r) : null;
+    if (!st || !st.sidewalk) continue;
+    const gaps = [];
+    for (const side of [1, -1]) {
+      const g = []; let pts = 0;
+      for (let i = 0; i + 1 < r.p.length; i++) {
+        const a = r.p[i], b = r.p[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L;
+        const nx = -uz * side, nz = ux * side, fp = L > 4 ? [...near(...segBox(a, b), st.hw + WALK.reach)] : [];
+        for (let s = 2; s < L - 2; s += 4) {
+          const x = a[0] + ux * s, z = a[1] + uz * s;
+          let t = Infinity; pts++;
+          for (const { p } of fp) for (let j = 0, k = p.length - 1; j < p.length; k = j++) { // the ray (x, z) + t n across each edge
+            const ex = p[j][0] - p[k][0], ez = p[j][1] - p[k][1], wx = p[k][0] - x, wz = p[k][1] - z, den = nx * ez - nz * ex;
+            if (Math.abs(den) < 1e-9) continue;
+            const tt = (wx * ez - wz * ex) / den, u = (wx * nz - wz * nx) / den;
+            if (tt >= 0 && u >= 0 && u <= 1 && tt < t) t = tt;
+          }
+          if (t <= st.hw + WALK.reach) g.push(Math.max(0, t - st.hw));
+        }
+      }
+      if (pts && g.length >= WALK.lined * pts) gaps.push(...g);
+    }
+    if (!gaps.length) continue;
+    gaps.sort((p, q) => p - q);
+    const w = Math.min(WALK.max, Math.floor(gaps[Math.floor(gaps.length * WALK.low)] * 10) / 10);
+    if (w > st.sidewalk) { r.sw = w; n++; }
+  }
   return n;
 }
 
@@ -219,6 +261,6 @@ if (isMain(import.meta.url)) {
     const city = JSON.parse(fs.readFileSync(file, 'utf8'));
     const before = roadOverlaps(city).length, beside = besideOverlaps(city).length, n = fitRoads(city), after = roadOverlaps(city);
     fs.writeFileSync(file, JSON.stringify(city));
-    console.log(`${file}: ${before} roads overlapped a building. Dropped ${n.carPark} car-park lanes, ${n.inside} ways inside buildings, ${n.blocked} service roads with no room; trimmed ${n.trimmed} ends at a wall, narrowed ${n.narrowed}, raised ${n.raised} buildings over streets. Left: ${after.length} (largest ${Math.max(0, ...after.map((o) => o.over)).toFixed(2)} m). Freeway carriageways overlapping a way beside them: ${beside}, ${n.shoulders} shoulders narrowed, ${besideOverlaps(city).length} left`);
+    console.log(`${file}: ${before} roads overlapped a building. Dropped ${n.carPark} car-park lanes, ${n.inside} ways inside buildings, ${n.blocked} service roads with no room; trimmed ${n.trimmed} ends at a wall, narrowed ${n.narrowed}, raised ${n.raised} buildings over streets. Left: ${after.length} (largest ${Math.max(0, ...after.map((o) => o.over)).toFixed(2)} m). Freeway carriageways overlapping a way beside them: ${beside}, ${n.shoulders} shoulders narrowed, ${besideOverlaps(city).length} left. Sidewalks out to the building line: ${n.walks}`);
   }
 }

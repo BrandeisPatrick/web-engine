@@ -20,8 +20,9 @@ as before this standard; world-bridges prints what it finds there (decks up to 5
 it does not fail on them. Of section 3, rules 1
 and 5 are what the map bake does. Not built: a merge lane is as wide as its whole ramp, not one lane; a street's
 bridge has no sidewalks (rule 2.5); a wall that overlaps a road by under 1.5 m is not pulled back (rule 3.3). Section 5 is built (`src/world/Roadside.js`, checked by `test/roadside.mjs` on Atlanta,
-Chicago and Miami). Rules 1.8 and 1.9 (bike lanes, car-park bays) are in the maps of Atlanta and New York (updated
-with the bake's `--update`); Chicago's and Miami's maps have neither until theirs are updated.
+Chicago and Miami). Rules 1.8 to 1.10 (bike lanes, car-park bays, sidewalks to the building line) are in the maps of
+Atlanta and New York (updated with the bake's `--update`); Chicago's and Miami's maps have none of them until theirs
+are updated.
 
 Figures are metres. They are United States practice (AASHTO "Green Book", the Interstate standards, NACTO's
 urban street guide) rounded to a decimetre. Where the game departs from the real figure it says so.
@@ -156,6 +157,15 @@ Rules that go with the table:
    a stall every 2.7 m, its lines 10 cm wide from the aisle's edge to the stall's end. Each aisle's lane and its rows
    are the lot clipped to them, drawn in the road mesh at the lot's height: by rule 7 an aisle's lane keeps the ground
    over a neighbour's stalls and the stalls keep it over the bare lot.
+10. **Where buildings line a street, its sidewalks reach the building line.** The table's sidewalk is the least a
+   street gets. The bake (`tools/fit-roads.mjs` walkWidths, after the fit) looks across each side of a street every
+   4 m: a side is lined when a building stands within 8 m of the paved edge at 60 % of its points or more (`WALK`).
+   A lined street's sidewalk (`sw` in the map) is the gap from paved edge to building that a quarter of those points
+   fall under, so three quarters of the street have their building at least that far back; it is never under the
+   table's figure nor over 6.0 m. A wider sidewalk does not move the kerb: the paved width stays. Manhattan's avenues
+   have 4.5 to 6 m and its cross streets 3.5 to 4.5 m; New York's avenues now average 4.8 to 5.0 m and its cross
+   streets 3.9 m (from 3.4 and 2.7). A street with houses set back behind yards is rarely lined (Atlanta: 10.7 of its
+   94 km of sidewalked streets are). Where a building stands closer than the sidewalk, the sidewalk runs under it.
 
 ## 2. Bridges
 
