@@ -271,8 +271,8 @@ y up, z out, so lugs, sills and projections are included). Replaces: the functio
 | `chi-terracotta-cornice` | flavour | cornice() (Chicago pre-war offices) | 1.00 x 1.20 x 1.15 | 1 m modules, x scaled to L / round(L) | left end, its line | 106 | 66 | 6 | 300 | Stone |
 | `chi-terracotta-cornice-corner` | flavour | cornice() at a corner (Chicago) | 1.15 x 1.20 x 1.15 | fixed | corner point | 36 | 36 | 8 | 300 | Stone |
 | `chi-bay-window` | flavour | bayWindow() (Chicago masonry offices and flats) | 4.50 x 3.60 x 0.90 | y 3.0-4.2 (fixed 1.0 / 0.45) | left end, floor line | 60 | 60 | 6 | 4000 | Glass, PaintedMetal, Stone |
-| `mia-eyebrow` | flavour | new (Miami: over windows; Buildings.js relief 'bands' elsewhere) | 1.00 x 0.10 x 0.55 | 1 m modules, x scaled to L / round(L) | left end, its line | 10 | 10 | 6 | 60 | Concrete |
-| `mia-eyebrow-corner` | flavour | new | 0.55 x 0.10 x 0.55 | fixed | corner point | 36 | 36 | 12 | 150 | Concrete |
+| `mia-eyebrow` | flavour | new (Miami: over windows; Buildings.js relief 'bands' elsewhere) | 1.00 x 0.10 x 0.55 | 1 m modules, x scaled to L / round(L) | left end, its line | 48 | 16 | 6 | 60 | Concrete |
+| `mia-eyebrow-corner` | flavour | new | 0.55 x 0.10 x 0.55 | fixed | corner point | 132 | 36 | 12 | 150 | Concrete |
 | `mia-porthole` | flavour | new (deco stair towers and corners) | 0.95 x 0.95 x 0.23 | fixed | opening bottom-left | 142 | 142 | - | 400 | Concrete, Glass, PaintedMetal |
 | `mia-breeze-block` | flavour | new (Miami: stair screens, balcony ends, garden walls) | 1.20 x 1.20 x 0.10 | fixed | bottom-left at slab | 568 | 248 | 10 | 1500 | Concrete |
 | `mia-corner-balcony` | flavour | new (Miami deco and modern corners) | 3.20 x 1.25 x 3.20 | fixed | corner point | 892 | 556 | 34 | 3000 | Aluminium, Concrete |
@@ -306,6 +306,18 @@ y up, z out, so lugs, sills and projections are included). Replaces: the functio
   reference line", which read as centred).
 - Near targets: `win-double-hung` 800 (was 500), `win-arched` 900 (700), `win-victorian` 800 (600),
   `win-sliding-door` 900 (500).
+
+## Miami's use (samples/miami-drive)
+
+Miami builds its own buildings (`building-geometry.js`, massing off) and places the Miami pieces itself, with the kit's
+plan format (`KitPlan`), on its near version only, drawn while a tile shows that version (`BuildingKit.add(..., far:
+Infinity)`): `mia-eyebrow` over windows (one module a window) and in bands (modules of about 2.5 m, y scale 1.2, z scale
+to the hotel's eyebrow depth), `mia-eyebrow-corner` where two banded faces meet square, `balcony-deco` on the middle
+bays of deco flats (French doors behind), `mia-breeze-block` on MiMo stair screens (over a dark stair) and at the ends of
+their full-length balconies, `mia-corner-balcony` round the square corners of MiMo ribbon-window faces. Contract change
+in that pass: `mia-eyebrow` modules have end caps (a window's eyebrow stands free; between modules they meet inside the
+slab) and near draws a half-round nose and a 12 mm drip groove (near 48 triangles, mid 16); `mia-eyebrow-corner`'s near
+level follows that profile.
 
 ## Contract changes in the roof plant pass
 

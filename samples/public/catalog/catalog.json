@@ -1447,7 +1447,8 @@
    "usedBy": [
     "atlanta-drive",
     "chicago-drive",
-    "nyc-night"
+    "nyc-night",
+    "miami-drive"
    ],
    "via": "MapWorld",
    "reusable": true,
@@ -1459,13 +1460,13 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/buildings/CREDITS.md"
    },
-   "bytes": 4056908,
+   "bytes": 4061316,
    "facts": {
     "levels": "near (<piece>), mid (<piece>.mid), far (<piece>.far, absent where the shader facade carries it)",
     "sheet": "2048 x 2048, 256 px a metre (colour, normal, occlusion / roughness / metalness)",
     "bakedWith": "blender -b --factory-startup -P tools/blender/buildings/building_kit.py",
-    "triangles": 72909,
-    "meshes": 301,
+    "triangles": 73095,
+    "meshes": 303,
     "materials": 11,
     "textures": 0
    },
@@ -1484,7 +1485,7 @@
    ],
    "thumb": "catalog/thumbs/building-kit.jpg",
    "preview3d": true,
-   "description": "A facade kit for the buildings Buildings.js generates, modelled in Blender from code (tools/blender/buildings/, the contract in its README.md): ground-floor bays (shop with a recessed door, display window, double door with canopy, office lobby, stoop, garage, loading dock, roller shutter, service door, blank bay, restaurant, corner entrance), sign fascia, blade sign, awnings, canopy, lamp; window units for every facade style with shutters, air conditioner, flower box and Juliet rail; balconies and fire-escape floors that stack; cornices, string course, coping, water table and their corners, quoins, pilaster, wall clutter; roof plant (air handler, condenser, cooling tower, water tank, bulkhead and lift overrun in plain or brick masonry, vents, duct, dish, mast, skylight, hatch, solar rack, billboard frame, plant screen); and pieces for New York, Chicago, Miami and Atlanta. Wall pieces sit on the wall face z = 0 looking +Z, +X to the right seen from the street, origin at their left end; bays and windows stretch by a stated rule. Each piece has a near level (chamfered edges, hardware and mouldings), a mid and a far one; plain named materials unwrapped on one painted texture sheet (sheet_*.jpg beside it; awning canvas has stripe-able UVs). The engine places it on the street walls near the car (world/BuildingKit.js, loadBuildingKit). Sign faces are blank (SignFace, uv 0..1), glass a separate material for the engine to replace.",
+   "description": "A facade kit for the buildings Buildings.js generates, modelled in Blender from code (tools/blender/buildings/, the contract in its README.md): ground-floor bays (shop with a recessed door, display window, double door with canopy, office lobby, stoop, garage, loading dock, roller shutter, service door, blank bay, restaurant, corner entrance), sign fascia, blade sign, awnings, canopy, lamp; window units for every facade style with shutters, air conditioner, flower box and Juliet rail; balconies and fire-escape floors that stack; cornices, string course, coping, water table and their corners, quoins, pilaster, wall clutter; roof plant (air handler, condenser, cooling tower, water tank, bulkhead and lift overrun in plain or brick masonry, vents, duct, dish, mast, skylight, hatch, solar rack, billboard frame, plant screen); and pieces for New York, Chicago, Miami and Atlanta. Wall pieces sit on the wall face z = 0 looking +Z, +X to the right seen from the street, origin at their left end; bays and windows stretch by a stated rule. Each piece has a near level (chamfered edges, hardware and mouldings), a mid and a far one; plain named materials unwrapped on one painted texture sheet (sheet_*.jpg beside it; awning canvas has stripe-able UVs). The engine places it on the street walls near the car (world/BuildingKit.js, loadBuildingKit); Miami places its own pieces on its own buildings (samples/miami-drive/building-geometry.js). Sign faces are blank (SignFace, uv 0..1), glass a separate material for the engine to replace.",
    "snippet": "import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';\nimport { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';\nconst gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(import.meta.env.BASE_URL + 'buildings/building-kit.glb');\nconst piece = (n) => gltf.scene.children.find((o) => o.userData.name === n);   // '<piece>' near, '<piece>.mid', '<piece>.far'\nlet x = -5;\nfor (const n of ['shop-bay-door', 'display-bay', 'stoop-door', 'double-door-canopy']) {\n  const m = piece(n).clone();\n  m.position.x = x;\n  x += m.userData.W + 0.3;\n  scene.add(m);\n}",
    "preview": {
     "az": 0,

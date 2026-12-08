@@ -34,6 +34,18 @@
   scripted drives (`tools/checks/drive.mjs`) report each route's `ride`: the largest jolt and pitch rate, with where, and
   the steps a wheel ran out of travel. The largest left were there before and are not the rule's yet: Atlanta's cutting
   floor at its ramps' feet (50 to 177 m/s2) and Lake Shore Drive's southbound exit to Randolph in Chicago (265 m/s2).
+- Miami's buildings take the building kit on the desktop. Its own buildings (`buildings.js`, massing off) place the
+  kit's Miami pieces with their near version: the deco eyebrows over windows and in bands (a half-round nose, a drip
+  groove, capped ends; a corner piece where two banded walls meet square) in the wall's colour a shade darker, rounded
+  deco balconies with speed lines on the middle bays of deco flats with French doors behind, breeze-block screens on
+  the MiMo stair walls (over a dark stair) and at the ends of their full-length balconies, and rounded corner
+  balconies round the square corners of their ribbon-window faces. A tile's pieces draw while the tile shows its near
+  version, at any distance (`BuildingKit.add`'s new `far`, `Infinity` here: past `KIT_FAR` a piece keeps its last
+  level), so they hand over with Miami's own near and far shells. Phones keep Miami's own (no kit download). Bench
+  views on the desktop: chase 224 to 229 draw calls and 1.68 to 1.82 M triangles, strip 245 to 252 and 1.76 to
+  1.90 M, beach 142 to 146 and 0.70 to 0.77 M, car 207 to 212 and 1.51 to 1.66 M (23 k kit instances, 163 k
+  triangles); phones unchanged. Atlanta, Chicago and New York place exactly what they did. The kit's `mia-eyebrow`
+  gains end caps and its near nose and drip (near 48 triangles, mid 16), `mia-eyebrow-corner` the near profile.
 - The wall kit casts its shadow into the cutting again. The statement that turned it on had slipped into a comment,
   so since the kit replaced the plain walls nothing cast the walls' shade. The opaque mesh and its near sections cast
   from the face and the near level (`shadowMaterial` leaves the far level out); the cards cast none. Its cost at
@@ -145,6 +157,22 @@
   carriageway under it; Atlanta's six new drive
   routes pass under the crossings. Triangles in the views near the tracks rise by 17 to 44 thousand (desktop size), draw
   calls by up to 3.
+- Chicago's railways cross on steel bridges (rule 2.1d, `CHI_ROADS.rail: 'steel'`). The tracks out of LaSalle Street
+  Station stopped at eight 127 to 128 m gaps over West Harrison Street and ten 19 m gaps over West Polk Street, where the
+  map has the streets passing under them. They now ride decks 6.3 m over the ground from the buffer stops to past Polk
+  and come down at 3.5 % before the Roosevelt Road bridge over them: 4.7 of Chicago's 25.3 km of mapped track raised,
+  over 18 roads. The look (MapWorld `roads.rail: 'steel'`, RoadNetwork `railDecks`): black steel through girders with
+  a stiffener every 1.8 m, on a steel floor on cross beams every 2.4 m, older concrete piers; Atlanta keeps its
+  concrete. Two generic changes in `RailDecks.js`: a raised track holds its level to any dead end it reaches still in
+  the air (a terminus on its viaduct; before, only to a portal or the map's edge, so the station's tracks dropped to
+  the ground at the buffer stops), and a canopy (a raised roof, the map's `mh`) over or beside a raised track rides its
+  deck (five of the station's platform canopies). Atlanta is unchanged: the same heights on all 82 of its tracks, no
+  canopy lifted. No re-bake: Chicago's `rail` holds only surface rail, and a re-bake would bring in 74 pieces of the L
+  that `el.js` already draws. `test/rail-crossings.mjs` judges Chicago too (0 gaps on its 8 lines), and
+  `test/world-bridges.mjs` and `test/roadside.mjs` build Chicago with the decks; three new drive routes run under them
+  (Harrison, Polk, Financial Place beside the tracks), and all 22 of Chicago's routes are clean. The bench views are
+  far from the station: desktop up to 10 thousand more triangles and 2 more draw calls, mobile within 6 thousand
+  triangles and the same draw calls.
 - The city ground is drawn again under the engine desktop tier's shadows ('pcss', three cascades). With the verge's
   three photos (freeway exits) and clustered lights its material bound 12 texture units of its own, and 'pcss' at
   three cascades binds 6 more, past the 16 a fragment shader has: the program failed to link, the ground was skipped

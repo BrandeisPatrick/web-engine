@@ -33,12 +33,16 @@
 // Shrubs in pots are a few lumpy clumps (blob), not clipped stacks. afterProps quietens the `miami` plugin's neon (no
 // cornice tubes, warm sign letters, dimmer warm light; ?neon=1 keeps the old look).
 // Colliders for the claimed footprints are registered here (MapWorld skips claimed ones).
+// The building kit (desktop, world.js style.kit 'miami'; world/BuildingKit.js): its eyebrows (rounded nose, drip, capped
+// ends; corner pieces on square banded corners), deco balconies with French doors on the middle bays of deco flats,
+// breeze-block stair screens and balcony ends on the MiMo slabs and rounded corner balconies round their ribbon-window
+// corners, placed with the near version (kput) and drawn, from KitPlans per L0 tile, while that tile shows it.
 // Load: beforeBuildings claims the footprints and hands the L0 / far / L1 tiles to up to four Web Workers
 // (buildings.worker.js runs buildTiles from building-geometry.js, the code the main thread falls back to, on the same
 // data: the geometry is byte-identical); the load goes on meanwhile and the meshes join the group in the in-thread
 // order when they come back (a core loadJob, which engine.warmUp waits for). ?bldworkers=0 builds them in-thread.
 import * as THREE from 'three';
-import { GeoBuf, NullBuf, BuildingBuilder, RBIT, localizeMeshOrigin } from '@vibe/engine/world';
+import { GeoBuf, NullBuf, BuildingBuilder, BuildingKit, KitPlan, RBIT, localizeMeshOrigin } from '@vibe/engine/world';
 import { polygonToBoxes } from '@vibe/engine/physics';
 import { releaseStaticGeometry } from '@vibe/engine/render';
 import { loadJob } from '@vibe/engine/core';
@@ -161,6 +165,10 @@ export function miamiBuildingsPlugin(o = {}) {
       }
       P.tiles0 = [...tiles0.values()]; P.tiles1 = [...tiles1.values()];
       P.groundAt = (x, z) => world._groundAt(x, z);
+      // the building kit (world.js style.kit 'miami': the game loads it on desktop): its eyebrows, deco balconies, breeze
+      // blocks and corner balconies on the near version, its plans written with the L0 tiles (building-geometry.js kput)
+      P.kitOn = !!BO.kit && !P.lite;
+      P.kitIndex = P.kitOn ? BO.kit.index : null;
       P.jobs = startJobs(P, world);
       return null;
     },
@@ -171,6 +179,13 @@ export function miamiBuildingsPlugin(o = {}) {
       P.mats = miamiFacadeMaterials(world, { weather: !MOB });
       P.atlas = signAtlas();
       P.helper = new BuildingBuilder(world.bounds, { grid: false }); // the L2 builds in update()
+      // the kit's own shared uniforms (Miami's facade shaders hide nothing for it: what it replaces is left out of the
+      // near version, so a tile's plan is drawn, at any distance, while the tile shows its near version)
+      if (P.kitOn) {
+        P.kit = new BuildingKit({ kit: world._buildingOpts().kit, uniforms: { uKitEye: { value: new THREE.Vector3(1e9, 0, 0) }, uKitMid: { value: 0 }, uKitUnit: { value: 0 } } });
+        for (const m of P.kit.group.children) if (/^building-kit:mia-eyebrow/.test(m.name)) m.castShadow = true; // the eyebrows' shade on the wall at every level, as Miami's own slabs
+        P.group.add(P.kit.group);
+      }
       // colliders (MapWorld skips claimed footprints)
       for (const B of P.list) {
         const fp = B.fp, y0 = fp.base + (fp.mh > 0 ? fp.mh : -1);
@@ -181,7 +196,10 @@ export function miamiBuildingsPlugin(o = {}) {
       // The meshes join the group in the order the in-thread build made them (tile by tile: L0, far; then L1; signs)
       const meshes = (r) => {
         const t = performance.now();
-        r.t0.forEach((x, j) => { const t = P.tiles0[r.i0[j]]; t.res = x; t.mesh = finish(x.b0, P.mats, 'buildings-miami', true); t.far = finish(x.bf, P.mats, 'buildings-miami-far', true); });
+        r.t0.forEach((x, j) => {
+          const t = P.tiles0[r.i0[j]]; t.res = x; t.mesh = finish(x.b0, P.mats, 'buildings-miami', true); t.far = finish(x.bf, P.mats, 'buildings-miami-far', true);
+          if (P.kit && x.plan) P.kit.add(t, Object.assign(new KitPlan(), x.plan), { getCurrentLevel: () => (t.mesh && t.mesh.visible ? 0 : 1) }, Infinity);
+        });
         r.t1.forEach((x, j) => { const t = P.tiles1[r.i1[j]]; t.res = x; t.mesh = finish(x.b1, P.mats, 'buildings-miami-l1', true); });
         mainMs += performance.now() - t;
       };
@@ -248,6 +266,7 @@ export function miamiBuildingsPlugin(o = {}) {
           if (t.near && t.near !== EMPTY) t.near.visible = d < RANGE.l2 + RANGE.hyst;
         }
       }
+      if (P.kit) P.kit.update(dt, cam, darkness, world && world.atmo ? world.atmo.windowGlow : 0);
     },
   };
   return P;
@@ -290,7 +309,7 @@ function startJobs(P, world) {
   for (const i of order) { const j = jobs.reduce((m, x) => (x.load < m.load ? x : m)); j.i0.push(i); j.load += P.tiles0[i].list.length; }
   const of = new Map(); jobs.forEach((j) => j.i0.forEach((i) => of.set(P.tiles0[i], j)));
   P.tiles1.forEach((t, i) => of.get(t.up).i1.push(i));
-  const spec = (j) => ({ lite: P.lite, bounds: world.bounds, t0: j.i0.map((i) => P.tiles0[i].list), t1: j.i1.map((i) => P.tiles1[i].list) });
+  const spec = (j) => ({ lite: P.lite, bounds: world.bounds, t0: j.i0.map((i) => P.tiles0[i].list), t1: j.i1.map((i) => P.tiles1[i].list), kit: P.kitOn ? { index: P.kitIndex } : null });
   const inThread = (j) => ({ i0: j.i0, i1: j.i1, ...buildTiles(spec(j), P.groundAt) });
   let where = n ? 'workers' : 'main';
   const out = jobs.map((j) => {

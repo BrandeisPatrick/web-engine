@@ -25,9 +25,10 @@ York without the freeway kit's guidance). Section 7 (the ground where the driver
 York (`test/ground.mjs`); Chicago and Miami have its driveway rule (7.4) and its plazas (7.6) and keep their plain
 sidewalks, lawns and car parks until their own pass. Rules 1.8 and 1.9 (bike lanes, sidewalks to the building line) and the car parks' mapped
 aisles (rule 7.8) are in the maps of Atlanta and New York (updated with the bake's `--update`), and so is section 8
-(the bare ground by its land use); Chicago's and Miami's maps have none of them until theirs are updated. Atlanta also opts in to rule 2.1d: its
-railways and MARTA's elevated tracks cross the streets, the Connector's cutting and each other on decks
-(`roads.rail`). Rule 1.6's
+(the bare ground by its land use); Chicago's and Miami's maps have none of them until theirs are updated. Atlanta and Chicago also opt in to
+rule 2.1d (`roads.rail`): Atlanta's railways and MARTA's elevated tracks cross the streets, the Connector's cutting and
+each other on decks, and the tracks out of Chicago's LaSalle Street Station cross Harrison and Polk Streets on steel
+girder decks. Rule 1.6's
 junction marks are in all four cities (`test/road-markings.mjs`); New York and Atlanta paint them in their own style,
 Chicago and Miami in the default one. Rule 1.12 (a road as flat as it is drawn) and rule 2.4's vertical curves hold
 in all four cities (`test/road-smoothness.mjs`), with the places not fixed yet listed; Atlanta's cutting is printed, not
@@ -300,10 +301,11 @@ A bridge is a road that passes over something. That is the whole definition, and
    - Everything that reads the ground reads the floor inside the cutting: cars, traffic, props, roadside kit, the
      map. Nothing stands in it but the freeway's own kit; no pier stands in a lane.
 
-   **1d. Rail crossings, where a city opts in** (`roads: { rail: true }`; Atlanta). A track never stops short of what
-   it crosses: it crosses a road, a cutting, water or a lower track on a deck, the way a road crosses on its bridge.
-   Before this rule a track's bridge piece was left out, and Atlanta's freight tracks stopped at a 116 to 119 m gap
-   over the Connector and 23 to 25 m gaps over Piedmont Avenue and Jesse Hill Jr Drive.
+   **1d. Rail crossings, where a city opts in** (`roads: { rail: true }`; Atlanta, and Chicago in steel). A track never
+   stops short of what it crosses: it crosses a road, a cutting, water or a lower track on a deck, the way a road
+   crosses on its bridge. Before this rule a track's bridge piece was left out, and Atlanta's freight tracks stopped at
+   a 116 to 119 m gap over the Connector and 23 to 25 m gaps over Piedmont Avenue and Jesse Hill Jr Drive; the tracks
+   out of Chicago's LaSalle Street Station stopped at 128 m gaps over Harrison Street and 19 m gaps over Polk Street.
    - Which one goes over comes from the map: a track tagged bridge, a track above the ground (layer or level over 0)
      or a road tagged as passing under something puts the track over the road. Otherwise they meet at a level
      crossing, unless the track is already in the air there; then it clears the road too.
@@ -312,8 +314,10 @@ A bridge is a road that passes over something. That is the whole definition, and
      its depth: 1.2 m for a railway (a slab between through plate girders 1.6 m tall), 1.8 m for a metro (a box
      girder under a slab with 1.0 m parapets). Over a cutting it stays at least at street level.
    - It climbs and drops at no more than 3.5 % and does not sag between two high points of one raised stretch. Where
-     the map says the track goes under (the end of a tunnel) or at the map's edge it holds the height of its nearest
-     high point. Underground track (a tunnel, a layer or level below 0, a metro in a cutting) is not built.
+     the map says the track goes under (the end of a tunnel), at the map's edge, and at a dead end it reaches before it
+     is back on the ground (a terminus on its viaduct: LaSalle Street Station's buffer stops) it holds the height of its
+     nearest high point. Underground track (a tunnel, a layer or level below 0, a metro in a cutting) is not built.
+     A canopy the map raises over a raised track (a roof with `mh`: a station's platform roof) stands on its deck.
    - Where a raised track goes under, a portal block 12 m long stands over its end, 5.6 m over the deck, with a dark
      mouth for each track; it stands clear of every road, sidewalk and building, moved back along the track up to
      30 m. A track that runs into a building (a station) goes under there with no block.
@@ -326,6 +330,10 @@ A bridge is a road that passes over something. That is the whole definition, and
      side. A span over 48 m with no free ground under it is listed (test/rail-crossings.mjs prints them).
    - Colliders along the girders and parapets, under the slab, at the piers and the portal; none over a carriageway
      lower than its clear height. No tree, lamp or roadside piece stands under a deck too low for it (Props, Roadside).
+   - The look is the city's: concrete by default (a concrete slab and wall piers, dark girders); in steel
+     (`roads: { rail: 'steel' }`, Chicago) a railway's through girders are black steel with a stiffener every 1.8 m,
+     its floor a steel plate on cross beams every 2.4 m (within its depth, so the clear height holds) and its wall
+     piers older concrete.
 
 2. **Clear height**, from the surface below to the underside of the deck:
 
@@ -439,12 +447,12 @@ A bridge is a road that passes over something. That is the whole definition, and
   car drives on under the centre line, in a cutting its floor; metre by metre, over 5 m) is steeper than 8 % or any
   road than 12 % (`BRIDGE.hardGrade`); in every city, when a wall's or a deck barrier's collider stands in a road's
   driving line (not at an end its barrier closes). It prints the decks steeper than 6 %.
-- `test/rail-crossings.mjs` holds rule 2.1d: it fails, in a city whose tracks ride decks (Atlanta), on every gap in
+- `test/rail-crossings.mjs` holds rule 2.1d: it fails, in a city whose tracks ride decks (Atlanta, Chicago), on every gap in
   a track (a stretch not drawn and held by no portal: listed with its length and what it would cross), a track on the
   ground where the map puts it over a road, a rail deck under its clear height over a road, water or a lower track or
   under street level over a cutting, a road deck and a raised track that do not clear each other, and a deck collider
   over a carriageway under its clear height; it prints the
-  others' findings (Chicago's 18 bridge pieces, left out, over West Polk Street and others), the crossings by kind,
+  others' findings, the crossings by kind,
   the portals and the spans over 48 m. A rail pier or wall in a carriageway is world-bridges' check.
 - `test/road-smoothness.mjs` holds rule 1.12 in the four cities: it walks both wheel tracks of every lane every
   0.5 m as the car's physics reads them, on into the next road where the lane runs on, and fails on a step over 1 cm or a change of grade over 5 % in 4.5 m that is

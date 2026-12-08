@@ -178,17 +178,28 @@ def chi_bay(lod):
 
 # ------------------------------------------------------------------ Miami
 EYEBROW = [(0, 0), (0.5, 0), (0.55, 0.05), (0.5, 0.1), (0, 0.1)]
+# near: the nose a half round, a drip groove 12 mm deep under it (the rain leaves the slab there, not the wall)
+EYEBROW_NEAR = ([(0, 0), (0.44, 0), (0.44, 0.012), (0.455, 0.012), (0.455, 0)]
+                + [(0.5 + 0.05 * math.sin(math.radians(a)), 0.05 - 0.05 * math.cos(math.radians(a))) for a in range(0, 181, 30)]
+                + [(0, 0.1)])
 
 
 def mia_eyebrow(lod):
-    """A deco eyebrow: a 0.1 slab 0.55 out with a rounded nose over a window band (Miami Beach deco)."""
+    """A deco eyebrow: a 0.1 slab 0.55 out with a rounded nose over a window or a band (Miami Beach deco). Both ends are
+    capped (a window's eyebrow stands free; between modules of a band the caps meet inside the slab), at near a half-round
+    nose and a drip groove. Far: the run's three faces."""
     e = dict(kind='run', replaces="new (Miami: over windows; Buildings.js relief 'bands' elsewhere)", nearTris=60, L=1.0,
              line="the slab's underside on the face", P=0.55, H=0.1)
-    return trim.run(EYEBROW, lod, 'Concrete'), e
+    if lod == 'far':
+        return trim.run(EYEBROW, lod, 'Concrete'), e
+    P = Parts(lod)
+    P.run = True
+    return P.ext_x(EYEBROW_NEAR if P.near else EYEBROW, 0.0, 1.0, 'Concrete'), e
 
 
 def mia_eyebrow_corner(lod):
-    """The eyebrow wrapping an outside corner in a quarter circle of radius 0.55 (corner frame)."""
+    """The eyebrow wrapping an outside corner in a quarter circle of radius 0.55 (corner frame), the run's near
+    profile at near."""
     e = dict(kind='corner', replaces='new', nearTris=150)
     P = Parts(lod)
     n = 2 if lod == 'far' else 6
@@ -196,7 +207,7 @@ def mia_eyebrow_corner(lod):
     for k in range(n + 1):
         a = math.radians(90 * k / n)
         d = (math.sin(a), math.cos(a))                                    # from wall A's normal (+z) round to B's (+x)
-        rings.append([(z * d[0], y, z * d[1]) for z, y in EYEBROW])
+        rings.append([(z * d[0], y, z * d[1]) for z, y in (EYEBROW_NEAR if P.near else EYEBROW)])
     return P.loft(rings, 'Concrete', caps=(False, False)), e
 
 

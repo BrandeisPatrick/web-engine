@@ -328,10 +328,12 @@ export class BuildingKit {
   }
 
   /**
-   * A detail cell's plan (its near level was built; lod: the cell's THREE.LOD, the plan is drawn while its near level
-   * is) / gone (its near level was freed).
+   * A detail cell's plan (its near level was built; lod: the cell's THREE.LOD, or anything with getCurrentLevel(), the
+   * plan is drawn while its near level is; far: how far from the camera its pieces draw, KIT_FAR, or more for a plan
+   * whose near level carries none of what it replaces: past KIT_FAR its pieces keep their last level) / gone (its
+   * near level was freed).
    */
-  add(key, plan, lod = null) { if (plan && plan.n) { this.plans.set(key, { plan, lod, lv: 0 }); this._dirty = true; } }
+  add(key, plan, lod = null, far = KIT_FAR) { if (plan && plan.n) { this.plans.set(key, { plan, lod, lv: 0, far }); this._dirty = true; } }
   remove(key) { if (this.plans.delete(key)) this._dirty = true; }
 
   _mesh(name, l) {
@@ -363,11 +365,11 @@ export class BuildingKit {
     if ((!this._dirty && this._t > 0 && this._cam.distanceToSquared(cam) < 16) || this._frame - this._shown < 3) return;
     this._t = 0.25; this._cam.copy(cam); this._dirty = false;
     for (const m of this.meshes.values()) { m.n = 0; m.diff = false; }
-    const { pieces, names } = this.kit, R2 = KIT_LEVELS.map((d) => d * d), m2 = KIT_FAR * KIT_FAR, F = KIT_FAR, U2 = KIT_FAR_FROM * KIT_FAR_FROM;
+    const { pieces, names } = this.kit, R2 = KIT_LEVELS.map((d) => d * d), U2 = KIT_FAR_FROM * KIT_FAR_FROM, LAST = KIT_LEVELS.length - 1;
     let placements = 0;
-    for (const { plan, lv } of this.plans.values()) {
+    for (const { plan, lv, far: F } of this.plans.values()) {
       if (lv) continue; // the cell shows its far shells
-      const B = plan.box, A = plan.a;
+      const B = plan.box, A = plan.a, m2 = F * F;
       placements += plan.n;
       if (cam.x < B[0] - F || cam.x > B[2] + F || cam.z < B[1] - F || cam.z > B[3] + F) continue;
       for (let i = 0, o = 0; i < plan.n; i++, o += S) {
@@ -376,7 +378,7 @@ export class BuildingKit {
         const name = names[A[o]], P = pieces[name], t = dx * A[o + 4] + dz * A[o + 5]; // t: the distance along the wall's normal
         if (P.unit && d2 * d2 >= U2 * t * t) continue; // foreshortened past KIT_FAR_FROM: the engine's unit (KIT_HIDE)
         let l = 0;
-        while (d2 >= R2[l]) l++;
+        while (l < LAST && d2 >= R2[l]) l++;
         if (P.levels[l]) this._put(A, o, this.meshes.get(P.levels[l]));
       }
     }
