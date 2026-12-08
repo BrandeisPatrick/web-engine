@@ -1,6 +1,12 @@
 # Changelog
 
 ## Unreleased
+- First models of a building facade kit, made in Blender from code (`tools/blender/buildings/`, one command rebuilds
+  it; `samples/public/buildings/building-kit.glb`, 465 KB): 92 pieces in five families (ground-floor bays, signs and
+  awnings; window units, balconies and fire-escape floors; trim by the metre with its corners and wall clutter; roof
+  plant; pieces for New York, Chicago, Miami and Atlanta), each with a mid and, where it stands out of the wall, a
+  far level, plain named materials and a stretch rule. The contract for the engine (frame, origins, sizes, triangles,
+  the near targets and where Buildings.js must change) is in the folder's README.md. No engine code uses it yet.
 - No two road surfaces lie on each other any more, in any of the four cities: as the roads are built, every spot
   covered by two surfaces at the same height keeps only the one that owns it and the other is cut away there
   (standard 1.7, `RoadNetwork.trimUnder`: a marked road over a gore, over an unmarked road, over a car park or a
