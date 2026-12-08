@@ -224,20 +224,20 @@ y up, z out, so lugs, sills and projections are included). Replaces: the functio
 | `fe-stair` | windows | fireEscape() stair quad (one floor) | 3.02 x 4.61 x 0.65 | y 3.0-4.5 (fixed 0.0 / 0.0) | left end, floor line | 1136 | 256 | 2 | 2500 | DarkMetal |
 | `fe-ladder` | windows | new | 0.51 x 4.60 x 0.20 | y 2.0-6.0 (fixed 0.0 / 0.0) | on the face (note) | 664 | 216 | - | 600 | DarkMetal |
 | `fe-drop-ladder` | windows | fireEscape() drop ladder quad | 1.17 x 4.30 x 0.10 | fixed | on the face (note) | 516 | 168 | 2 | 800 | DarkMetal |
-| `cornice-classic` | trim | cornice() (bed mould, soffit, fascia, top quads) | 1.00 x 0.72 x 0.80 | 1 m modules, x scaled to L / round(L); scale uniform by P / 0.8 | left end, its line | 52 | 52 | 6 | 250 | Stone |
-| `cornice-classic-corner` | trim | cornice() at a corner | 0.80 x 0.72 x 0.80 | fixed | corner point | 48 | 48 | 8 | 300 | Stone |
-| `cornice-bracketed` | trim | cornice() on pre-war row houses and lofts | 1.00 x 1.00 x 0.95 | 1 m modules, x scaled to L / round(L) | left end, its line | 74 | 74 | 6 | 300 | PaintedMetal |
-| `cornice-bracketed-corner` | trim | cornice() at a corner | 0.95 x 1.00 x 0.95 | fixed | corner point | 28 | 28 | 8 | 300 | PaintedMetal |
-| `cornice-modern` | trim | cornice() / ledge() on modern flats and offices | 1.00 x 0.35 x 0.62 | 1 m modules, x scaled to L / round(L) | left end, its line | 12 | 12 | 6 | 60 | Concrete |
-| `cornice-modern-corner` | trim | cornice() at a corner | 0.62 x 0.35 x 0.62 | fixed | corner point | 16 | 16 | 8 | 60 | Concrete |
-| `string-course` | trim | ledge() string courses (0.26 x 0.09) | 1.00 x 0.27 x 0.09 | 1 m modules, x scaled to L / round(L) | left end, its line | 12 | 12 | 6 | 60 | Stone |
-| `string-course-corner` | trim | ledge() at a corner | 0.09 x 0.27 x 0.09 | fixed | corner point | 16 | 16 | 8 | 60 | Stone |
-| `parapet-coping` | trim | parapet() coping quads | 1.00 x 0.16 x 0.47 | 1 m modules, x scaled to L / round(L) | left end, its line | 22 | 22 | 6 | 60 | Stone |
-| `parapet-coping-corner` | trim | parapet() coping at a corner | 0.47 x 0.16 x 0.47 | fixed | corner point | 36 | 36 | 8 | 60 | Stone |
-| `water-table` | trim | massing() base course quads | 1.00 x 0.52 x 0.07 | 1 m modules, x scaled to L / round(L) | left end, its line | 8 | 8 | 6 | 40 | Stone |
-| `water-table-corner` | trim | base course at a corner | 0.07 x 0.52 x 0.07 | fixed | corner point | 8 | 8 | 8 | 40 | Stone |
-| `quoins` | trim | new (Buildings.js corners are plain; massing corner piers on towers) | 0.49 x 3.58 x 0.49 | y 2.8-4.5 (fixed 0.0 / 0.0) | corner point | 500 | 180 | 18 | 600 | Stone |
-| `pilaster` | trim | relief() 'piers' boxes (pre-war masonry) | 0.50 x 3.60 x 0.12 | x 0.4-0.9 (fixed 0.05 / 0.05); y 2.0-6.0 (fixed 0.0 / 0.0) | on the face (note) | 50 | 50 | 6 | 150 | Stone |
+| `cornice-classic` | trim | cornice() (bed mould, soffit, fascia, top quads) | 1.00 x 0.72 x 0.80 | 1 m modules, x scaled to L / round(L); scale uniform by P / 0.8 | left end, its line | 238 | 52 | 6 | 250 | Stone |
+| `cornice-classic-corner` | trim | cornice() at a corner | 0.80 x 0.72 x 0.80 | fixed | corner point | 226 | 48 | 8 | 300 | Stone |
+| `cornice-bracketed` | trim | cornice() on pre-war row houses and lofts | 1.00 x 1.00 x 0.95 | 1 m modules, x scaled to L / round(L) | left end, its line | 306 | 74 | 6 | 300 | PaintedMetal |
+| `cornice-bracketed-corner` | trim | cornice() at a corner | 0.95 x 1.00 x 0.95 | fixed | corner point | 188 | 28 | 8 | 300 | PaintedMetal |
+| `cornice-modern` | trim | cornice() / ledge() on modern flats and offices | 1.00 x 0.35 x 0.62 | 1 m modules, x scaled to L / round(L) | left end, its line | 20 | 12 | 6 | 60 | Concrete |
+| `cornice-modern-corner` | trim | cornice() at a corner | 0.62 x 0.35 x 0.62 | fixed | corner point | 32 | 16 | 8 | 60 | Concrete |
+| `string-course` | trim | ledge() string courses (0.26 x 0.09) | 1.00 x 0.27 x 0.09 | 1 m modules, x scaled to L / round(L) | left end, its line | 32 | 12 | 6 | 60 | Stone |
+| `string-course-corner` | trim | ledge() at a corner | 0.09 x 0.27 x 0.09 | fixed | corner point | 56 | 16 | 8 | 60 | Stone |
+| `parapet-coping` | trim | parapet() coping quads | 1.00 x 0.16 x 0.47 | 1 m modules, x scaled to L / round(L) | left end, its line | 46 | 22 | 6 | 60 | Stone |
+| `parapet-coping-corner` | trim | parapet() coping at a corner | 0.06 x 0.11 x 0.06 | fixed | corner point | 36 | 12 | 8 | 100 | Stone |
+| `water-table` | trim | massing() base course quads | 1.00 x 0.52 x 0.07 | 1 m modules, x scaled to L / round(L) | left end, its line | 12 | 8 | 6 | 40 | Stone |
+| `water-table-corner` | trim | base course at a corner | 0.07 x 0.52 x 0.07 | fixed | corner point | 16 | 8 | 8 | 40 | Stone |
+| `quoins` | trim | new (Buildings.js corners are plain; massing corner piers on towers) | 0.49 x 3.58 x 0.49 | y 2.8-4.5 (fixed 0.0 / 0.0) | corner point | 520 | 180 | 18 | 600 | Stone |
+| `pilaster` | trim | relief() 'piers' boxes (pre-war masonry) | 0.50 x 3.60 x 0.12 | x 0.4-0.9 (fixed 0.05 / 0.05); y 2.0-6.0 (fixed 0.0 / 0.0) | on the face (note) | 116 | 50 | 6 | 150 | Stone |
 | `pilaster-base` | trim | new | 0.64 x 0.45 x 0.20 | fixed | on the face (note) | 36 | 24 | - | 200 | Stone |
 | `pilaster-capital` | trim | new | 0.71 x 0.50 x 0.24 | fixed | on the face (note) | 150 | 82 | - | 600 | Stone |
 | `downpipe` | trim | new | 0.12 x 1.00 x 0.12 | 1 m modules up y | pipe axis, bottom | 64 | 24 | - | 120 | DarkMetal, PaintedMetal |
@@ -288,6 +288,15 @@ y up, z out, so lugs, sills and projections are included). Replaces: the functio
 - Railings: the pickets are spaced as `balusters` says (they came out k times denser on a rail with k post bays), so
   mid has fewer of them. Fire-escape decks: bars along the wall (mid 3 cm every 10 cm), not slats across.
 - `parapet-coping`: the profile is a simple ring now (same size and reference line); run modules have no end caps.
+  `parapet-coping-corner` mitres only the lip in front of the faces: behind them the two runs already cover the
+  corner's square (the first corner piece folded the back of the profile through it, which looked rough).
+- Corners of any angle: **the mitre rule**. A corner piece is two halves split by the plane |x| = |z|: a vertex with
+  |x| <= |z| belongs to A, one with |x| >= |z| to B. For an outside corner whose faces turn by t, multiply A's
+  vertices' x and B's vertices' z by tan(t / 2) (1 at 90 degrees) and place each half in its own wall's frame. Every
+  corner piece holds to it (profile rings on x = 0, on the mitre and on z = 0; corner dentils, modillions and brackets
+  straddle the mitre and bend with it).
+- Far runs are the profile's outline as three faces (underside, front, top; same 6 triangles), no longer a box as deep
+  as the projection all the way down; far corners are that outline mitred (12 triangles, were 8).
 - The quoins' origin is unchanged; the note above says how they sit on the corner (the first README said "on the
   reference line", which read as centred).
 - Near targets: `win-double-hung` 800 (was 500), `win-arched` 900 (700), `win-victorian` 800 (600),
@@ -307,8 +316,8 @@ y up, z out, so lugs, sills and projections are included). Replaces: the functio
   PAIR's two openings per bay each take a win-double-hung. RIBBON runs take win-ribbon modules; VERTICAL slots
   have no piece yet (they are tall continuous glass between piers: punched-modern stretched up, or a new piece).
 - **Trim** is placed along outline edges (ledge(), cornice(), parapet() walk the ring already): each straight edge
-  gets round(L) modules, each convex corner a corner piece turned to the corner's bisector (90 degrees today; other
-  angles: the engine bends B's arm or the detail pass adds 120 and 135 degree corners).
+  gets round(L) modules, each convex corner a corner piece; a corner that is not square bends the piece by the mitre
+  rule (below).
 - **Fire escapes, balconies, bay windows**: one stack piece per floor at the same positions fireEscape(),
   balconies() and bayWindow() use; the stair alternates by mirroring x.
 - **Roof**: `opts.roofKit[name]` already exists for `screen`, `bulkhead` and `cooling-tower`; the screen is a ring of
