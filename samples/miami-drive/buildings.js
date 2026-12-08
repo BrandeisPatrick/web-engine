@@ -198,7 +198,7 @@ export function miamiBuildingsPlugin(o = {}) {
         const t = performance.now();
         r.t0.forEach((x, j) => {
           const t = P.tiles0[r.i0[j]]; t.res = x; t.mesh = finish(x.b0, P.mats, 'buildings-miami', true); t.far = finish(x.bf, P.mats, 'buildings-miami-far', true);
-          if (P.kit && x.plan) P.kit.add(t, Object.assign(new KitPlan(), x.plan), { getCurrentLevel: () => (t.mesh && t.mesh.visible ? 0 : 1) }, Infinity);
+          if (P.kit && x.plan && t.mesh) P.kit.add(t, Object.assign(new KitPlan(), x.plan), t.mesh, Infinity); // drawn while the near version is visible (a closure made here kept r, every tile's buffers, 450 MB)
         });
         r.t1.forEach((x, j) => { const t = P.tiles1[r.i1[j]]; t.res = x; t.mesh = finish(x.b1, P.mats, 'buildings-miami-l1', true); });
         mainMs += performance.now() - t;
