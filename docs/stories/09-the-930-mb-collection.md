@@ -6,7 +6,7 @@ On the afternoon of 6 December:
 
 > "optimize the engine too, so the game is more smooth (tell me your plan in an artifact"
 
-The plan went to him as a page. Its smoothness track said: measure and profile first, then fix one measured cause at a
+The plan went to the owner as a page. Its smoothness track said: measure and profile first, then fix one measured cause at a
 time.
 
 ## What the AI did, in order

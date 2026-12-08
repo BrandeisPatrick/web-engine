@@ -2,7 +2,7 @@
 
 This round (branch `round/four-cities`) was built in one night and the day after it, 5 to 6 December 2026, by one
 person and a team of AI agents. This page says how the team was organised, what each agent did, how a number decided
-what stayed, what the owner found when he drove the result, and what went wrong. Every figure comes from the session's own records: the agents' transcripts, `metric/attempts.jsonl` and
+what stayed, what the owner found when driving the result, and what went wrong. Every figure comes from the session's own records: the agents' transcripts, `metric/attempts.jsonl` and
 `bench/LOG.md`.
 
 Shorter accounts of single episodes, each starting from what the owner said and readable on its own (the flashing
@@ -249,7 +249,7 @@ downloads would have bought nothing. What was built from them:
 ## The second day: the owner drives it
 
 The pull request opened at nine in the morning. Then the owner drove the four cities, and the round's second half
-was set by what he saw, one sentence at a time.
+was set by what the owner saw, one sentence at a time.
 
 **"The Atlanta and Chicago map is not very accurate."** An agent audited both baked maps against OpenStreetMap. The
 street plans were right. One thing was plainly wrong: a freeway that does not exist ran 2 km across downtown
@@ -266,7 +266,7 @@ four cities rebuilt to it: a ramp is 8.2 m paved, nothing the car can drive on i
 shoulders, and a tool fits each road between the buildings once, on the map data.
 
 **"The assets have very low detail. Push to the engine's limit, then keep optimizing it. Make the game smoother."**
-The plan went to him as a page, and four agents worked at once, each in its own worktree:
+The plan went to the owner as a page, and four agents worked at once, each in its own worktree:
 
 - Atlanta's own trees: south-east species with leaf cards and bark rendered in Blender, and a close-up level
   within about 40 m of the car (attempt 23).
@@ -281,7 +281,7 @@ The plan went to him as a page, and four agents worked at once, each in its own 
   (attempt 26).
 
 **"A regular game does 30 or 60 depending on the performance. Mobile is usually 30."** The orchestrator had asked
-him an engine-tuning question; he answered with the rule every player already knows. The engine got a frame-rate
+the owner an engine-tuning question; the owner answered with the rule every player already knows. The engine got a frame-rate
 mode: 60, or a steady 30 where the machine cannot hold 60 at its lowest resolution step, and 30 on phones. At
 3440 x 1440 Atlanta and Chicago hold 60 and Miami settles at 30.
 
@@ -338,15 +338,15 @@ together? Is it a coding issue?"** The owner's second message turned one bug int
 right question. Because the fault is pure geometry, a program can count it without anyone driving. A hundred-line
 script over the four baked maps, written and run in the same reply, looked for the two map shapes that cause it:
 
-| City | Short splits round an island (the shape he hit) | Two roads side by side, closer than they are wide |
+| City | Short splits round an island (the shape the owner hit) | Two roads side by side, closer than they are wide |
 |---|---|---|
 | Atlanta | 14 | 45 |
 | Chicago | 10 | 48 |
 | New York | 2 | 3 |
 | Miami | 2 | 50 |
 
-The count went to him as [one map of the four cities](before-after/road-overlaps-four-cities.jpg) with the place
-he had been marked on it. It is a list of suspects from centre lines and standard widths, not a list of proven
+The count went to the owner as [one map of the four cities](before-after/road-overlaps-four-cities.jpg) with the place
+the owner reported marked on it. It is a list of suspects from centre lines and standard widths, not a list of proven
 faults: many of the side-by-side cases are ramps joining a freeway, which the merge code already draws as one
 surface.
 
@@ -369,9 +369,9 @@ The agent's checker, which reads the road mesh as the game builds it, found far 
 Most were not the shape the owner hit but car parks laid under streets, driveways lying on the street they leave,
 filler streets crossing mapped ones and ramp edges on freeways. North Avenue was fixed first by a new rule in the
 standard (1.7, "one surface on each spot of road": a short split round a small island is one two-way road) and was in
-the owner's copy 41 minutes after his screenshot. One step then removed every other cause: once all road surfaces are
+the owner's copy 41 minutes after the owner's screenshot. One step then removed every other cause: once all road surfaces are
 built, wherever two share the same ground the lower-ranked one is cut away exactly along the other's edge. All four
-cities were fixed in his copy 91 minutes after the screenshot (metric attempt 40), with a test that fails on any
+cities were fixed in the owner's copy 91 minutes after the screenshot (metric attempt 40), with a test that fails on any
 overlap. As first merged the cut cost 0.2 to 0.46 s of load time a city and up to two thirds more road triangles; the
 same agent then made it about four times cheaper with the same drawn road, merged the same afternoon. The proof is
 geometric: nobody had watched the places in motion when it merged. [The flashing road](stories/01-flashing-road.md)
@@ -410,7 +410,7 @@ check, in [CHECKS.md](CHECKS.md); the order to extend a map in is [MAP_GUIDE.md]
   mentioned the same hitch to the frame-cost agent. Both traced it to the steam particles and both wrote the same
   fix, an hour apart, in different worktrees. One owner per problem would have saved an hour of agent time.
 - **The orchestrator answered a picture with a theory.** When the owner said Atlanta's freeway was not built
-  right, the orchestrator explained what it believed was wrong and asked which part he meant. His reply was to
+  right, the orchestrator explained what it believed was wrong and asked which part the owner meant. The reply was to
   look at the map. Drawing the game's map and laying the real roads over it took minutes and found three faults
   nobody had guessed. Lesson: when the owner says a place looks wrong, compare it with the real place first and
   answer with one marked-up picture.
@@ -425,8 +425,8 @@ check, in [CHECKS.md](CHECKS.md); the order to extend a map in is [MAP_GUIDE.md]
   the streets, not above them. The map says which road is the bridge at every crossing; the rule should have
   read that before choosing which road to lift. The third form lowers the freeway where the real one is low. It
   is not finished.
-- **An engine question went to the owner.** The orchestrator asked him how the adaptive resolution should step.
-  He answered with what any player knows: 60 or 30 by what the machine holds, 30 on phones. Tuning questions
+- **An engine question went to the owner.** The orchestrator asked the owner how the adaptive resolution should step.
+  The owner answered with what any player knows: 60 or 30 by what the machine holds, 30 on phones. Tuning questions
   belong to the engine's measurements, and the owner's choices are the ones a player would recognise.
 
 ## What is finished and what is not
