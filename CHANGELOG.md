@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+- Footpaths stop at the carriageway (standard rule 1.7). The plain ribbons of footpaths, cycleways and pedestrian
+  ways are drawn 2.5 cm over the road, so where the map runs one across a street or along a street's bike lane it lay
+  on the lanes: 10,200 m2 in Atlanta (mostly cycleways mapped over the streets' bike lanes), 860 m2 in New York
+  (Broadway's plaza across the cross streets at Times Square). They are now drawn after the roads and cut where a
+  carriageway runs. `test/ground.mjs` checks it.
 - Plazas no longer pave over roads (standard rule 7.6). A plaza was drawn over the road, so where the map's
   plaza overlapped a road the pavers covered its lanes: in New York 17,900 m2 of them, 6,100 m2 across 7th Avenue at
   Times Square, whose `place=square` outline takes in the avenue and its cross streets, and about 5 m of 6th Avenue's

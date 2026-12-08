@@ -141,7 +141,10 @@ Rules that go with the table:
    road keeps its ground over a gore, that over an unmarked road, that over a car park or a cutting's floor; between
    two of one kind the higher class keeps it (`RANK`; a ramp ranks half a class below its road), then the wider, then
    the one built first. Surfaces more than 4 cm apart are left alone (a cutting's floor under the road above it).
-   Nothing is hidden with a depth offset. Where ribbons share a junction box they draw the same plain asphalt there,
+   A footpath, cycleway or pedestrian way drawn as a plain ribbon (`minorPath`, 2.5 cm over the road) stops where a
+   carriageway runs, across it or along it (`minorRibbons`, tested every 0.5 m at its centre and both edges): before,
+   10,200 m2 of them lay on Atlanta's carriageways and 860 m2 on New York's (Broadway's plaza across the cross streets
+   at Times Square). Nothing is hidden with a depth offset. Where ribbons share a junction box they draw the same plain asphalt there,
    so their overlap cannot be seen. `tools/road-overlaps.mjs` finds every spot where two road
    surfaces lie on each other (any `city.json`); `test/road-overlaps.mjs` holds the cities to it.
 8. **A bike lane the map gives a street is part of its paved width** (`BIKE` in standard.js; the bake's `bk`

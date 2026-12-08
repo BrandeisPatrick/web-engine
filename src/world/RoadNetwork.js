@@ -377,6 +377,7 @@ export class RoadNetwork {
     this.minimapClass = [];
     this.minimapLanes = [];
     this.tiers = [];                // ground road surfaces by tier, as triangle ranges of the road buffer (trimUnder)
+    this.minors = [];               // minor paths [st, pts, pp], drawn once every carriageway is in segHash (minorRibbons)
   }
 
   /** Ground surface height / normal (0 / up without a surface). */
@@ -705,6 +706,7 @@ export class RoadNetwork {
       this.list.push(entry);
       if (!R.filler) { this.minimap.push(pts.map((p) => [p[0], p[1]])); this.minimapClass.push(st.cls); this.minimapLanes.push(st.lanes); }
     }
+    this.minorRibbons();
     for (const d of decks) this.deckStructure(...d);
     const tc = this.roadBuf.idx.length / 3;
     if (this.surface && this.surface.cut) this.walls = cutMeshes(this, this.surface.cut, (x, z) => this.top(x, z));
@@ -1387,15 +1389,41 @@ export class RoadNetwork {
     this.cornerCount++;
   }
   minorPath(R) {
-    const st = R.st, pts = this.surface ? subdivide(R.pts, 5).pts : R.pts, pp = prep(pts), hw = st.hw;
-    const S = this.solid;
-    const c = st.cls === 'pedestrian' ? [0.78, 0.75, 0.70] : st.cls === 'cycleway' ? [0.55, 0.42, 0.38] : st.cls === 'steps' ? [0.7, 0.7, 0.68] : [0.66, 0.64, 0.6];
-    const y = st.cls === 'pedestrian' ? 0.075 : 0.065;
-    for (let i = 0; i < pts.length - 1; i++) {
-      const a = pts[i], b = pts[i + 1], ma = pp.m[i], mb = pp.m[i + 1];
-      this.quadG(S, [a[0] - ma[0] * hw, a[1] - ma[1] * hw], [b[0] - mb[0] * hw, b[1] - mb[1] * hw], [b[0] + mb[0] * hw, b[1] + mb[1] * hw], [a[0] + ma[0] * hw, a[1] + ma[1] * hw], y, c);
-    }
+    const st = R.st, pts = this.surface ? subdivide(R.pts, 5).pts : R.pts, pp = prep(pts);
+    this.minors.push([st, pts, pp]);
     if (st.cls === 'pedestrian') this.list.push({ pts, pp, st, ints: [], bridge: false, hs: pts.map((p) => this.gh(p[0], p[1])), hg: null, filler: false, name: R.r.n });
+  }
+  /**
+   * The minor paths' ribbons (concrete a hair over the ground), cut where they would lie on a ground carriageway, which
+   * keeps the ground there (docs/WORLD_STANDARD.md 1.7): a footpath across a street, a cycleway mapped over a street's
+   * bike lane, Broadway's plaza across a cross street. Tested every 0.5 m at the centre and both edges.
+   */
+  minorRibbons() {
+    const S = this.solid, H = this.segHash;
+    const onRoad = (x, z) => { let on = false; H.forEachNear(x, z, 0, (sg) => { if (!sg.zone) on = true; }); return on; };
+    for (const [st, pts, pp] of this.minors) {
+      const hw = st.hw, c = st.cls === 'pedestrian' ? [0.78, 0.75, 0.70] : st.cls === 'cycleway' ? [0.55, 0.42, 0.38] : st.cls === 'steps' ? [0.7, 0.7, 0.68] : [0.66, 0.64, 0.6];
+      const y = st.cls === 'pedestrian' ? 0.075 : 0.065;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const a = pts[i], [ux, uz, L] = pp.d[i], n = [-uz, ux], k = Math.max(1, Math.ceil(L / 0.5));
+        const at = (j) => [a[0] + ux * L * j / k, a[1] + uz * L * j / k];
+        const off = (j) => { const [x, z] = at(j); return !onRoad(x, z) && !onRoad(x + n[0] * hw, z + n[1] * hw) && !onRoad(x - n[0] * hw, z - n[1] * hw); };
+        // each run of samples off the carriageways; a run's ends at the path's own vertices keep their mitres
+        let j0 = -1;
+        for (let j = 0; j <= k; j++) {
+          const ok = off(j);
+          if (ok && j0 < 0) j0 = j;
+          if (j0 < 0 || (ok && j < k)) continue;
+          const j1 = ok ? j : j - 1;
+          if (j1 > j0) {
+            const p = at(j0), q = at(j1), mp = j0 === 0 ? pp.m[i] : n, mq = j1 === k ? pp.m[i + 1] : n;
+            this.quadG(S, [p[0] - mp[0] * hw, p[1] - mp[1] * hw], [q[0] - mq[0] * hw, q[1] - mq[1] * hw], [q[0] + mq[0] * hw, q[1] + mq[1] * hw], [p[0] + mp[0] * hw, p[1] + mp[1] * hw], y, c);
+          }
+          j0 = -1;
+        }
+      }
+    }
+    this.minors.length = 0;
   }
 
   // ---------------------------------------------------------------- bridges

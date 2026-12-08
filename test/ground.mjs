@@ -4,7 +4,7 @@
 // built as their demos build them: lots laid out with accessible bays and their hatched aisles, the walk mesh's
 // attribute, the decals lifted with a polygon offset (rule 1.7), tree pits only in sidewalks, and the sidewalk drawn
 // where the physics puts it: almost none of it stands at kerb height over a driveway the car drives at road height
-// (before this check: Atlanta 11,514 m2, New York 1,333 m2), plazas under no road; and the bare ground by its land use (section 8): gravel,
+// (before this check: Atlanta 11,514 m2, New York 1,333 m2), plazas and footpaths under no road; and the bare ground by its land use (section 8): gravel,
 // rough grass and the trees it plants, none on a park, car park, plaza or water, none nearer a road than its kind allows.
 // Run: node --import ./test/helpers/dom-shim.mjs test/ground.mjs
 import fs from 'node:fs';
@@ -89,6 +89,23 @@ for (const [city, walk] of [['atlanta', 'atlanta'], ['nyc', 'nyc']]) {
     }
   }
   check(`${city}: plazas are paved, and none over a road (rule 7.6)`, pz > 0 && pzOn < 1, `${Math.round(pzOn)} of ${Math.round(pz)} m2 on a road`);
+  // footpaths (rule 1.7): their light ribbons 6-8 cm over the ground stop where a carriageway runs (before: Atlanta
+  // 10,200 m2 on one, New York 860 m2, Broadway's plaza across the cross streets at Times Square)
+  let fp = 0, fpOn = 0;
+  for (const o of meshes.filter((m) => m.name === 'sidewalks+structures')) {
+    const P = o.geometry.attributes.position, C = o.geometry.attributes.color, I = o.geometry.index; o.updateMatrixWorld(true);
+    for (let t = 0; t < I.count; t += 3) {
+      if (C.getX(I.getX(t)) < 0.5) continue; // (steel and ballast are darker)
+      a.fromBufferAttribute(P, I.getX(t)).applyMatrix4(o.matrixWorld); b.fromBufferAttribute(P, I.getX(t + 1)).applyMatrix4(o.matrixWorld); d.fromBufferAttribute(P, I.getX(t + 2)).applyMatrix4(o.matrixWorld);
+      nn.subVectors(b, a).cross(d.clone().sub(a)); const ar = nn.length() / 2;
+      const x = (a.x + b.x + d.x) / 3, z = (a.z + b.z + d.z) / 3, y = (a.y + b.y + d.y) / 3;
+      if (ar < 1e-4 || nn.y / (2 * ar) < 0.95 || Math.abs(y - world.net.gh(x, z) - 0.07) > 0.01) continue;
+      let on = false;
+      world.net.segHash.forEachNear(x, z, 0, (sg, u, lat) => { if (!sg.zone && u > 0 && u < 1 && sg.hw - Math.abs(lat) > 0.3) on = true; });
+      fp += ar; if (on) fpOn += ar;
+    }
+  }
+  check(`${city}: footpaths stop at the carriageway (rule 1.7)`, fp > 0 && fpOn < 1, `${Math.round(fpOn)} of ${Math.round(fp)} m2 on one`);
   // the bare ground by its land use (standard section 8, Verge.js): gravel, rough grass, and trees on open ground only
   const V = world.verge, ha = (A) => Math.round(A.reduce((n, v) => n + (v > 127), 0) * V.cell * V.cell / 1000) / 10;
   const covered = ['parks', 'parking', 'plazas', 'water'].flatMap((k) => map[k] || []).filter((o) => o && o.p && o.p.length > 2);
