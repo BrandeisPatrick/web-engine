@@ -33,10 +33,11 @@ pieces stand on y = 0 and the placing code may sink them).
 """
 import math
 
-from kit import (BLACK, BRASS, BRONZE, DGREEN, DGREY, GREY, UP, WHITE, YELLOW, blk, bolt, cbox, crect, half_tube, hoop,
-                 inset, obox, piece, plate, regular, ribbed, screw, seg, spline, tint)
+from kit import (BLACK, BRASS, BRONZE, DGREEN, DGREY, GREY, UP, WHITE, YELLOW, beam, blk, bolt, cbox, crect, half_tube,
+                 hoop, inset, obox, piece, plate, regular, ribbed, screw, seg, slat, spline, tint, turned)
 
 GALV, IRON, PAINT, LENS, PLASTIC = 'Street Galv', 'Street Iron', 'Street Paint', 'Street Lens', 'Street Plastic'
+TIMBER = 'Street Timber'
 CAST = (0.40, 0.40, 0.39)             # cast aluminium, a little darker than the galvanised shaft
 TAG = (0.72, 0.72, 0.70)              # the pole's blank number tag
 
@@ -793,19 +794,194 @@ def loading_zone_pole(P):
 
 
 # ---------------------------------------------------------------- utility poles
+WEATHERED, CREOSOTE = (0.15, 0.125, 0.10), (0.05, 0.037, 0.026)      # silvered timber; the preservative-dark butt
+ARM_WOOD, PORCELAIN = (0.17, 0.15, 0.12), (0.42, 0.4, 0.36)
+COPPER, CABLE, DULL = (0.16, 0.11, 0.07), (0.018, 0.018, 0.02), (0.42, 0.42, 0.41)
+CHECKS = ((0.2, 0.6, 9.4), (2.55, 1.6, 7.9), (4.5, 3.4, 10.4))     # drying cracks: angle, from, to (m)
+pole_r = taper(0.135, 0.085, 0.0, 11.0)
+
+
+def check_depth(y, y0, y1):
+    return math.sin(math.pi * (y - y0) / (y1 - y0)) if y0 < y < y1 else 0.0
+
+
+def log_ring(y, n, k=1.0):
+    """One ring of the timber pole at y: a little out of round, the checks as narrow grooves (k scales it)."""
+    pts = [(2 * math.pi * i / n, 1.0) for i in range(n)]
+    for a0, y0, y1 in CHECKS:
+        d = 0.12 * check_depth(y, y0, y1)
+        pts += [(a0 - 0.035, 1.0), (a0, 1 - d), (a0 + 0.035, 1.0)]
+    out = []
+    for a, f in sorted(pts):
+        rr = pole_r(y) * k * f * (1 + 0.02 * math.sin(2 * a + 0.7) + 0.012 * math.sin(3 * a + 2.1))
+        out.append((rr * math.cos(a), y, rr * math.sin(a)))
+    return out
+
+
+def pole_tone(p):
+    """Timber pole colour: preservative-dark at the foot, silvered above, vertical streaks, the checks dark."""
+    a = math.atan2(p.z, p.x) % (2 * math.pi)
+    g = min(1.0, max(0.0, (p.y - 0.3) / 2.4))
+    g = g * g * (3 - 2 * g)
+    st = 0.85 + 0.15 * math.sin(5 * a + 1.3) * math.sin(3 * a + 0.4 + p.y * 0.4)
+    for a0, y0, y1 in CHECKS:
+        if abs(a - a0) < 0.005:
+            st *= 1 - 0.65 * check_depth(p.y, y0, y1)
+    return tuple((c0 + (c1 - c0) * g) * st for c0, c1 in zip(CREOSOTE, WEATHERED))
+
+
+def pin_insulator(P, x):
+    """A porcelain pin insulator on the crossarm top: the steel pin and its nut, two skirts, the wire groove."""
+    bolt(P, (x, 10.255, 0), (0, 1, 0), 0.02, GALV, h=0.008)
+    P.tube((x, 10.262, 0), (x, 10.282, 0), 0.011, GALV, n=8, caps=(False, False))
+    s0 = len(P.faces)
+    P.lathe([(0.016, 10.272), (0.058, 10.288), (0.061, 10.296), (0.04, 10.302), (0.034, 10.328), (0.052, 10.338),
+             (0.054, 10.346), (0.034, 10.356), (0.032, 10.388), (0.025, 10.393), (0.025, 10.405), (0.033, 10.41),
+             (0.03, 10.42), (0.014, 10.425)], 'Street Concrete', 10, c=(x, 0), caps=(True, True))
+    tint(P, s0, PORCELAIN)
+
+
+def transformer_near(P):
+    """The pole-top can, near: domed lid on a clamped rim, lifting lugs, a blank rating plate, the hanger channel
+    bolted through the pole, two primary bushings on the lid and three secondaries on the side; on the arm a fuse
+    cutout and an arrester, the primary lead from the line down through the fuse to the bushing."""
+    s0 = len(P.faces)
+    P.lathe([(0.255, 8.175), (0.28, 8.2), (0.28, 8.94), (0.29, 8.945), (0.29, 8.975), (0.276, 8.98), (0.262, 9.02),
+             (0.2, 9.05), (0.12, 9.06)], GALV, 16, c=(0, 0.42), caps=(True, True))
+    for a in (0.0, math.pi):                                             # lifting lugs, the rim's clamp lug
+        c = math.cos(a)
+        cbox(P, (0.27 * c - 0.012, 8.86, 0.4), (0.27 * c + 0.012 + 0.018 * c, 8.92, 0.44), GALV, r=0.003, bottom=True)
+    cbox(P, (-0.02, 8.93, 0.69), (0.02, 8.99, 0.708), GALV, r=0.003, bottom=True)
+    bolt(P, (0, 8.96, 0.708), (0, 0, 1), 0.007, GALV, h=0.004)
+    tint(P, s0, GREY)
+    s0 = len(P.faces)
+    cbox(P, (-0.05, 8.48, 0.694), (0.05, 8.56, 0.703), GALV, r=0.002)                # the blank rating plate
+    tint(P, s0, DULL)
+    cbox(P, (-0.055, 8.3, 0.095), (0.055, 9.0, 0.142), GALV, r=0.004, bottom=True)   # hanger channel and its lugs
+    for y in (8.4, 8.88):
+        cbox(P, (-0.07, y, 0.1), (0.07, y + 0.05, 0.16), GALV, r=0.004, bottom=True)
+        bolt(P, (0, y + 0.025, -pole_r(y) * 1.03), (0, 0, -1), 0.014, GALV, h=0.01)
+    s0 = len(P.faces)
+    for x in (-0.1, 0.1):                                                # primary bushings on the lid
+        P.lathe([(0.03, 9.055), (0.048, 9.08), (0.03, 9.095), (0.044, 9.12), (0.026, 9.135), (0.013, 9.165),
+                 (0.013, 9.2)], 'Street Concrete', 8, c=(x, 0.42), caps=(False, True))
+    for z in (0.3, 0.42, 0.54):                                          # secondary bushings on +X
+        turned(P, [(0.022, 0.0), (0.022, 0.02), (0.03, 0.026), (0.02, 0.034), (0.02, 0.05), (0.01, 0.06)],
+               (0.272, 8.84, z), (1, 0, 0), 'Street Concrete', 6)
+    tint(P, s0, (0.2, 0.19, 0.18))
+    # fuse cutout and arrester on brackets under the arm's +Z face
+    cbox(P, (-0.64, 9.98, 0.045), (-0.6, 10.24, 0.062), GALV, r=0.003, bottom=True)
+    beam(P, (-0.62, 10.04, 0.06), (-0.62, 9.98, 0.1), 0.03, 0.008, GALV, up=(1, 0, 0))
+    s0 = len(P.faces)
+    turned(P, [(0.02, 0.0), (0.035, 0.02), (0.024, 0.04), (0.035, 0.1), (0.023, 0.12), (0.034, 0.18), (0.022, 0.2),
+               (0.02, 0.24)], (-0.62, 9.76, 0.13), (0, 1, -0.2), 'Street Concrete', 8,
+           caps=(True, True))
+    cbox(P, (-0.6, 10.0, 0.06), (-0.44, 10.24, 0.077), GALV, r=0.003, bottom=True)
+    P.lathe([(0.03, 9.9), (0.045, 9.92), (0.03, 9.96), (0.045, 10.0), (0.03, 10.04), (0.045, 10.08), (0.02, 10.11)], 'Street Plastic', 8, c=(-0.46, 0.12), caps=(True, True))
+    tint(P, s0, (0.2, 0.19, 0.18))
+    s0 = len(P.faces)
+    P.tube((-0.62, 9.79, 0.19), (-0.62, 10.08, 0.13), 0.016, 'Street Plastic', n=8, caps=(True, True))   # fuse tube
+    tint(P, s0, (0.16, 0.07, 0.03))
+    for y, z in ((9.77, 0.165), (10.1, 0.125)):                          # its contacts
+        cbox(P, (-0.64, y - 0.015, z - 0.035), (-0.6, y + 0.015, z + 0.035), GALV, r=0.003, bottom=True)
+    s0 = len(P.faces)
+    for pts in ([(-0.95, 10.41, 0.02), (-0.86, 10.43, 0.07), (-0.72, 10.3, 0.12), (-0.63, 10.13, 0.13)],
+                [(-0.63, 9.76, 0.18), (-0.55, 9.6, 0.3), (-0.3, 9.4, 0.4), (-0.1, 9.21, 0.42)],
+                [(-0.46, 9.9, 0.12), (-0.4, 9.6, 0.2), (-0.2, 9.35, 0.25), (0.0, 9.07, 0.2)]):
+        P.sweep(spline(pts, 2), 0.006, 'Street Plastic', n=5, caps=(False, False))
+    tint(P, s0, CABLE)
+
+
+def utility_pole_near(P, tx):
+    """The wood pole, near: an out-of-round shaft with drying checks, preservative-dark at the foot, a bevelled top;
+    the crossarm on V-braces bolted through the pole, pin insulators; step bolts from 2.7 m, two blank tags, the ground
+    wire in its guard, a telecom riser and its cable up to the strand clamp at 7.6 m."""
+    n = 14
+    ys = [0.0, 0.25, 0.6, 1.2, 1.9, 2.6, 3.4, 4.3, 5.2, 6.1, 7.0, 7.8, 8.6, 9.4, 10.0, 10.6, 10.97]
+    s0 = len(P.faces)
+    P.loft([log_ring(y, n) for y in ys] + [log_ring(11.0, n, 0.78)], TIMBER, caps=(False, True), smooth=60)
+    P.shade(s0, pole_tone, down=False)
+    s0 = len(P.faces)
+    slat(P, -1.22, 1.22, (0.0, 10.2), 0.09, 0.11, TIMBER, axis='x', r=0.006, e=0.006)           # crossarm
+    tint(P, s0, ARM_WOOD)
+    for f in (-1, 1):                                                    # V-braces, one bolt through the pole
+        zf = f * (pole_r(9.55) * 1.035 + 0.0035)
+        for s in (-1, 1):
+            beam(P, (0.62 * s, 10.185, f * 0.0485), (0.0, 9.55, zf), 0.038, 0.007, GALV, up=(0, 0, f), r=0.002)
+            bolt(P, (0.62 * s, 10.185, f * 0.052), (0, 0, f), 0.009, GALV, h=0.007)
+        bolt(P, (0.0, 9.55, zf + f * 0.0035), (0, 0, f), 0.011, GALV, h=0.008)
+    for x in (-0.95, 0.95):
+        pin_insulator(P, x)
+    for i in range(9):                                                   # step bolts, alternate sides
+        y, a = 2.7 + 0.6 * i, (0.35 if i % 2 else math.pi - 0.35)
+        d = (math.cos(a), 0.0, math.sin(a))
+        p0 = tuple(c * pole_r(y) * 0.95 for c in d)
+        p0 = (p0[0], y, p0[2])
+        p1 = (d[0] * (pole_r(y) + 0.12), y, d[2] * (pole_r(y) + 0.12))
+        P.tube(p0, p1, 0.008, GALV, n=5, caps=(False, False))
+        P.tube((p1[0] - d[0] * 0.006, y - 0.004, p1[2] - d[2] * 0.006), (p1[0], y + 0.035, p1[2]), 0.008, GALV, n=5)
+    s0 = len(P.faces)                                                    # two blank tags on the -Z face
+    for y in (1.72, 1.84):
+        r = pole_r(y)
+        cbox(P, (-0.035, y - 0.025, -r - 0.004), (0.035, y + 0.025, -r + 0.006), GALV, r=0.002)
+        for x in (-0.025, 0.025):
+            screw(P, (x, y, -r - 0.004), (0, 0, -1), 0.004, GALV)
+    tint(P, s0, DULL)
+    aw = 1.2                                                             # the ground wire's guard, then the wire
+    nw, tw = (math.cos(aw), math.sin(aw)), (-math.sin(aw), math.cos(aw))
+    s0 = len(P.faces)
+    guard = lambda y: [(nw[0] * pole_r(y) + 0.016 * (math.cos(t) * nw[0] + math.sin(t) * tw[0]), y,
+                        nw[1] * pole_r(y) + 0.016 * (math.cos(t) * nw[1] + math.sin(t) * tw[1]))
+                       for t in (math.radians(v) for v in (-100, -60, -30, 0, 30, 60, 100))]
+    P.loft([guard(0.0), guard(2.6)], PLASTIC, caps=(False, True), smooth=70)
+    tint(P, s0, (0.3, 0.29, 0.26))
+    s0 = len(P.faces)
+    top = 8.2 if tx else 10.13
+    P.sweep([(nw[0] * (pole_r(y) + 0.005), y, nw[1] * (pole_r(y) + 0.005)) for y in (2.55, 4.5, 6.5, top)], 0.005,
+            GALV, n=4, caps=(False, True))
+    tint(P, s0, COPPER)
+    ar = -0.5                                                            # the telecom riser and its cable
+    nr = (math.cos(ar), math.sin(ar))
+    c = lambda y, o: (nr[0] * (pole_r(y) + o), y, nr[1] * (pole_r(y) + o))
+    cx, cz = nr[0] * (pole_r(1.4) + 0.034), nr[1] * (pole_r(1.4) + 0.034)
+    s0 = len(P.faces)
+    P.tube((cx, 0.0, cz), (cx, 2.8, cz), 0.032, PLASTIC, n=10, caps=(False, False))
+    P.sweep([(cx, 2.8, cz), (cx, 2.88, cz), (cx * 1.25, 2.95, cz * 1.25)], 0.032, PLASTIC, n=10, caps=(False, True))
+    tint(P, s0, (0.2, 0.2, 0.19))
+    for y in (0.5, 1.5, 2.5):
+        P.lathe([(0.035, y - 0.012), (0.035, y + 0.012)], GALV, 10, c=(cx, cz), caps=(False, False))
+    s0 = len(P.faces)
+    P.sweep(spline([c(2.9, 0.03), c(4.5, 0.012), c(6.2, 0.012), c(7.25, 0.014), (0.22, 7.5, 0.0), (0.32, 7.6, 0.0)],
+                   2), 0.011, PLASTIC, n=5, caps=(False, False))
+    tint(P, s0, CABLE)
+    r = pole_r(7.6)                                                      # strand clamp on a through bolt
+    P.tube((-r - 0.01, 7.6, 0), (0.3, 7.6, 0), 0.009, GALV, n=6, caps=(False, False))
+    bolt(P, (-r * 1.03, 7.6, 0), (-1, 0, 0), 0.015, GALV, h=0.011)
+    bolt(P, (r * 1.03, 7.6, 0), (1, 0, 0), 0.015, GALV, h=0.011)
+    cbox(P, (0.27, 7.572, -0.024), (0.34, 7.628, 0.024), GALV, r=0.006, bottom=True)
+    if tx:
+        transformer_near(P)
+
+
 def utility_pole(P, tx):
+    if P.near:
+        return utility_pole_near(P, tx)
     n = seg(P, 10)
-    P.lathe([(0.135, 0.0), (0.085, 11.0)], 'Street Timber', n)
-    P.box((-1.22, 10.145, -0.045), (1.22, 10.255, 0.045), 'Street Timber', caps=(True, True))        # crossarm
+    s0 = len(P.faces)
+    P.lathe(shaft(pole_r, 0.0, 11.0, step=11.0 if P.far else 2.75), TIMBER, n)
+    P.shade(s0, pole_tone, down=False)
+    s0 = len(P.faces)
+    P.box((-1.22, 10.145, -0.045), (1.22, 10.255, 0.045), TIMBER, caps=(True, True))        # crossarm
+    tint(P, s0, ARM_WOOD)
     if not P.far:
         for s in (-1, 1):                          # braces: foot on the pole, top under the arm
-            obox(P, (0.36 * s, 9.88, 0.06), (0.04, 0.78, 0.008), GALV, rz=-s * 0.75)
-            obox(P, (0.36 * s, 9.88, -0.06), (0.04, 0.78, 0.008), GALV, rz=-s * 0.75)
+            obox(P, (0.36 * s, 9.88, 0.06), (0.04, 0.78, 0.012), GALV, rz=-s * 0.75)
+            obox(P, (0.36 * s, 9.88, -0.06), (0.04, 0.78, 0.012), GALV, rz=-s * 0.75)
         s0 = len(P.faces)
-        for x in (-0.95, 0.0, 0.95):
+        for x in (-0.95, 0.95):                    # (the middle wire meets the pole itself at 10.4)
             P.lathe([(0.05, 10.255), (0.06, 10.31), (0.04, 10.35), (0.055, 10.38), (0.02, 10.425)], 'Street Concrete',
                     6, c=(x, 0))
-        tint(P, s0, (0.55, 0.52, 0.45))
+        tint(P, s0, PORCELAIN)
         P.box((0.04, 7.57, -0.03), (0.32, 7.63, 0.03), GALV, caps=(True, True))                       # comms bracket
     if tx:
         P.lathe([(0.28, 8.175), (0.28, 9.025), (0.24, 9.06)], GALV, seg(P, 10), c=(0, 0.42), caps=(True, True))
@@ -822,6 +998,6 @@ def utility_pole_plain(P):
     utility_pole(P, False)
 
 
-@piece('utilityPoleTx', 'utility', (560, 60), 3800, 'utilityPoleTx', place='as utilityPole; transformer on +Z')
+@piece('utilityPoleTx', 'utility', (560, 60), 4300, 'utilityPoleTx', place='as utilityPole; transformer on +Z')
 def utility_pole_tx(P):
     utility_pole(P, True)

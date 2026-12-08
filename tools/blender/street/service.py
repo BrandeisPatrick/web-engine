@@ -28,8 +28,10 @@
 """
 import math
 
-from kit import (BRASS, DGREEN, DGREY, GREEN, GREY, ORANGE, UP, WHITE, YELLOW, blk, blob, card, obox, piece, plate, prism_x,
-                 seg, tint)
+from mathutils import Vector
+
+from kit import (BRASS, DGREEN, DGREY, GREEN, GREY, ORANGE, UP, WHITE, YELLOW, beam, blk, blob, bolt, card, cbox, cext, hoop,
+                 obox, piece, plate, prism_x, screw, seg, spline, tint, turned)
 
 GALV, IRON, PAINT, LENS, PLASTIC = 'Street Galv', 'Street Iron', 'Street Paint', 'Street Lens', 'Street Plastic'
 CONC, TIMBER, RUBBER, WIRE, FOLIAGE = 'Street Concrete', 'Street Timber', 'Street Rubber', 'Street Wire', 'Street Foliage'
@@ -44,33 +46,206 @@ def boxt(P, lo, hi, mat, rgb, bottom=False):
 
 
 # ---------------------------------------------------------------- utility
+CAB, PED, PADMOUNT = (0.32, 0.33, 0.27), (0.06, 0.14, 0.08), (0.07, 0.17, 0.09)
+DULL, LABEL, VENT = (0.42, 0.42, 0.41), (0.6, 0.42, 0.03), (0.015, 0.016, 0.015)
+
+
+def louvres(P, c, w, h, k, axis, face, rgb):
+    """A louvred vent on a face across `axis` (x or z) at c: a dark backing w x h and k slats tipped down and out."""
+    s0 = len(P.faces)
+    x, y, z = c
+    if axis == 'z':
+        P.face([(x - w / 2, y - h / 2, z), (x + w / 2, y - h / 2, z), (x + w / 2, y + h / 2, z), (x - w / 2, y + h / 2, z)],
+               PAINT, toward=(0, 0, face))
+    else:
+        P.face([(x, y - h / 2, z - w / 2), (x, y - h / 2, z + w / 2), (x, y + h / 2, z + w / 2), (x, y + h / 2, z - w / 2)],
+               PAINT, toward=(face, 0, 0))
+    tint(P, s0, VENT)
+    s0 = len(P.faces)
+    for i in range(k):
+        yy = y - h / 2 + h * (i + 0.5) / k
+        if axis == 'z':
+            obox(P, (x, yy, z + face * 0.008), (w, 0.006, 0.022), PAINT, rx=face * 0.7)
+        else:
+            obox(P, (x + face * 0.008, yy, z), (0.022, 0.006, w), PAINT, rz=-face * 0.7)
+    tint(P, s0, rgb)
+
+
+def leaves(P, x1, y0, y1, z, rgb, t=0.007):
+    """Two door leaves on a -Z face at z (proud by t), a 6 mm gap between, three hinge knuckles at each outer edge."""
+    s0 = len(P.faces)
+    for s in (-1, 1):
+        a, b = sorted((s * 0.003, s * x1))
+        cbox(P, (a, y0, z - t), (b, y1, z + 0.002), PAINT, r=0.003)
+        for y in (y0 + 0.12, (y0 + y1) / 2, y1 - 0.12):
+            P.tube((s * (x1 + 0.004), y - 0.035, z - 0.006), (s * (x1 + 0.004), y + 0.035, z - 0.006), 0.007, PAINT, n=6)
+    tint(P, s0, rgb)
+
+
+def label(P, c, w, h, z, rgb):
+    """A blank label or plate on a -Z face (no lettering)."""
+    s0 = len(P.faces)
+    cbox(P, (c[0] - w / 2, c[1] - h / 2, z - 0.002), (c[0] + w / 2, c[1] + h / 2, z + 0.001), PAINT, r=0.001)
+    tint(P, s0, rgb)
+
+
+def padlock(P, x, y, z):
+    """A hasp and a brass padlock hanging from it on a -Z face at z."""
+    s0 = len(P.faces)
+    cbox(P, (x - 0.015, y - 0.04, z - 0.012), (x + 0.015, y + 0.04, z), GALV, r=0.003, bottom=True)
+    hoop(P, (x, y - 0.045, z - 0.018), 0.014, 0.003, GALV, n=8, m=4, axis='x')
+    s1 = len(P.faces)
+    cbox(P, (x - 0.02, y - 0.1, z - 0.03), (x + 0.02, y - 0.055, z - 0.008), GALV, r=0.004, bottom=True)
+    tint(P, s1, BRASS)
+
+
+def cabinet_telecom_near(P):
+    """The cross-connect cabinet, near: chamfered body on a base rail, rain lip, two door leaves with hinges, a
+    T-handle and padlock, louvred vents low on the doors and high on the sides, a blank warning label and ID plate."""
+    s0 = len(P.faces)
+    cbox(P, (-0.55, 0.0, -0.275), (0.55, 0.1, 0.275), CONC, r=0.012)
+    tint(P, s0, (0.5, 0.49, 0.46))
+    s0 = len(P.faces)
+    cbox(P, (-0.5, 0.1, -0.225), (0.5, 1.45, 0.225), PAINT, r=0.008)
+    cbox(P, (-0.506, 0.1, -0.231), (0.506, 0.16, 0.231), PAINT, r=0.004)                          # base rail
+    cbox(P, (-0.53, 1.45, -0.25), (0.53, 1.48, 0.25), PAINT, r=0.006, bottom=True)                # rain lip
+    s1 = len(P.faces)
+    cbox(P, (0.045, 0.78, -0.24), (0.075, 0.92, -0.232), GALV, r=0.003, bottom=True)              # T-handle
+    P.tube((0.06, 0.86, -0.24), (0.06, 0.86, -0.255), 0.012, GALV, n=8)
+    cbox(P, (0.03, 0.845, -0.262), (0.09, 0.875, -0.25), GALV, r=0.004, bottom=True)
+    tint(P, s1, DULL)
+    tint(P, s0, CAB)
+    leaves(P, 0.485, 0.2, 1.4, -0.225, CAB)
+    padlock(P, -0.04, 0.86, -0.232)
+    for s in (-1, 1):
+        louvres(P, (s * 0.25, 0.4, -0.2325), 0.3, 0.2, 5, 'z', -1, CAB)
+        louvres(P, (s * 0.5005, 1.22, 0.0), 0.3, 0.22, 6, 'x', s, CAB)
+    label(P, (-0.25, 1.22), 0.1, 0.06, -0.2325, LABEL)
+    label(P, (0.25, 1.24), 0.08, 0.04, -0.2325, DULL)
+
+
 @piece('cabinetTelecom', 'utility', (60, 24), 1500, place='back of the sidewalk or furniture zone; doors (-Z) out')
 def cabinet_telecom(P):
+    if P.near:
+        return cabinet_telecom_near(P)
     blk(P, (-0.55, 0.0, -0.275), (0.55, 0.1, 0.275), CONC)
-    boxt(P, (-0.5, 0.1, -0.225), (0.5, 1.45, 0.225), PAINT, (0.32, 0.33, 0.27))
+    boxt(P, (-0.5, 0.1, -0.225), (0.5, 1.45, 0.225), PAINT, CAB)
     if not P.far:
-        boxt(P, (-0.53, 1.45, -0.25), (0.53, 1.48, 0.25), PAINT, (0.32, 0.33, 0.27), True)          # rain lip
-        boxt(P, (-0.004, 0.18, -0.229), (0.004, 1.4, -0.225), PAINT, (0.1, 0.1, 0.09))              # door gap
+        boxt(P, (-0.53, 1.45, -0.25), (0.53, 1.48, 0.25), PAINT, CAB, True)                         # rain lip
+        for s in (-1, 1):                                                                        # door leaves
+            boxt(P, (min(s * 0.004, s * 0.485), 0.2, -0.231), (max(s * 0.004, s * 0.485), 1.4, -0.225), PAINT, CAB)
+
+
+def pedestal_near(P):
+    """The splice pedestal, near: the sloped cover with chamfered edges over its base, the lip where they meet, a
+    penta-head security bolt, side vent slots and a blank tag."""
+    s0 = len(P.faces)
+    prof = [(-0.15, 0.0), (0.15, 0.0), (0.15, 0.938), (0.1382, 0.9476), (-0.1382, 0.8924), (-0.15, 0.878)]
+    cext(P, prof, -0.15, 0.15, PAINT, axis='x', r=0.008)
+    cbox(P, (-0.156, 0.27, -0.156), (0.156, 0.3, 0.156), PAINT, r=0.004, bottom=True)
+    tint(P, s0, PED)
+    s0 = len(P.faces)
+    bolt(P, (0, 0.2, -0.15), (0, 0, -1), 0.012, GALV, h=0.009, n=5)
+    tint(P, s0, DULL)
+    for s in (-1, 1):
+        s0 = len(P.faces)
+        for y in (0.74, 0.77, 0.8):
+            P.face([(s * 0.1502, y, -0.08), (s * 0.1502, y, 0.08), (s * 0.1502, y + 0.012, 0.08),
+                    (s * 0.1502, y + 0.012, -0.08)], PAINT, toward=(s, 0, 0))
+        tint(P, s0, VENT)
+    label(P, (0, 0.62), 0.08, 0.05, -0.15, DULL)
 
 
 @piece('pedestalTelecom', 'utility', (40, 0), 400, place='verge or back of the sidewalk')
 def pedestal_telecom(P):
+    if P.near:
+        return pedestal_near(P)
     s0 = len(P.faces)
     blk(P, (-0.15, 0.0, -0.15), (0.15, 0.85, 0.15), PAINT)
     prism_x(P, [(-0.15, 0.85), (0.15, 0.85), (0.15, 0.95), (-0.15, 0.89)], -0.15, 0.15, PAINT)
-    tint(P, s0, (0.06, 0.14, 0.08))
+    tint(P, s0, PED)
+
+
+def padmount_near(P):
+    """The pad-mounted transformer, near: the cabinet with its sloped front hood and chamfered edges on a sill, two
+    door leaves with hinges, a handle, the hasp and padlock, cooling fins on two headers at the back, lifting lugs and
+    blank labels."""
+    s0 = len(P.faces)
+    cbox(P, (-0.75, 0.0, -0.65), (0.75, 0.1, 0.65), CONC, r=0.015)
+    tint(P, s0, (0.5, 0.49, 0.46))
+    s0 = len(P.faces)
+    prof = [(-0.55, 0.1), (0.55, 0.1), (0.55, 1.135), (0.535, 1.15), (-0.435, 1.15), (-0.4606, 1.1394),
+            (-0.5394, 1.0606), (-0.55, 1.035)]
+    cext(P, prof, -0.65, 0.65, PAINT, axis='x', r=0.012)
+    cbox(P, (-0.66, 0.1, -0.56), (0.66, 0.15, 0.56), PAINT, r=0.006)                               # sill
+    for x in (-0.66, 0.66):                                                                       # lifting lugs
+        for z in (-0.4, 0.4):
+            P.box((min(x, x * 1.03), 1.06, z - 0.03), (max(x, x * 1.03), 1.12, z + 0.03), PAINT)
+    for i in range(9):                                                                            # cooling fins
+        x = -0.44 + 0.11 * i
+        P.box((x - 0.005, 0.26, 0.55), (x + 0.005, 0.94, 0.63), PAINT)
+    for y in (0.24, 0.96):
+        P.tube((-0.5, y, 0.59), (0.5, y, 0.59), 0.025, PAINT, n=8)
+    P.tube((0.36, 0.5, -0.565), (0.36, 0.72, -0.565), 0.01, PAINT, n=6)                           # handle
+    for y in (0.52, 0.7):
+        P.tube((0.36, y, -0.556), (0.36, y, -0.566), 0.01, PAINT, n=6, caps=(False, False))
+    tint(P, s0, PADMOUNT)
+    leaves(P, 0.63, 0.17, 1.0, -0.55, PADMOUNT)
+    padlock(P, 0.04, 0.62, -0.557)
+    label(P, (-0.32, 0.8), 0.14, 0.09, -0.557, LABEL)
+    label(P, (0.32, 0.9), 0.08, 0.04, -0.557, DULL)
 
 
 @piece('cabinetElectric', 'utility', (60, 30), 1200, place='verge or lot edge on its pad; doors (-Z) to the access side')
 def cabinet_electric(P):
+    if P.near:
+        return padmount_near(P)
     blk(P, (-0.75, 0.0, -0.65), (0.75, 0.1, 0.65), CONC)
     s0 = len(P.faces)
     prism_x(P, [(-0.55, 0.1), (0.55, 0.1), (0.55, 1.15), (-0.45, 1.15), (-0.55, 1.05)], -0.65, 0.65, PAINT)
-    tint(P, s0, (0.07, 0.17, 0.09))
+    if not P.far:
+        for s in (-1, 1):                                                                        # door leaves
+            blk(P, (min(s * 0.004, s * 0.63), 0.17, -0.556), (max(s * 0.004, s * 0.63), 1.0, -0.55), PAINT)
+    tint(P, s0, PADMOUNT)
+
+
+def standpipe_near(P):
+    """The fire department connection, near: the escutcheon with a raised rim and four screws, the pipe and its
+    flange, the Y body, two swivel inlets with rocker lugs, their caps with pin lugs and the caps' chains."""
+    s0 = len(P.faces)
+    turned(P, [(0.15, 0.0), (0.15, 0.006), (0.14, 0.013), (0.125, 0.0145), (0.07, 0.016), (0.065, 0.02),
+               (0.065, 0.15), (0.084, 0.152), (0.084, 0.17), (0.1, 0.185), (0.1, 0.225), (0.085, 0.24), (0.04, 0.245)],
+           (0, 0.75, 0), (0, 0, -1), GALV, 16, caps=(False, True))
+    for a in (0.785, 2.356, 3.927, 5.498):
+        screw(P, (0.128 * math.cos(a), 0.75 + 0.128 * math.sin(a), -0.0142), (0, 0, -1), 0.007, GALV)
+    for s in (-1, 1):
+        a, b = (0.04 * s, 0.74, -0.215), (0.13 * s, 0.69, -0.28)
+        P.tube(a, b, 0.045, GALV, n=12, caps=(False, False))
+        d = (0.73 * s, -0.365, -0.584)
+        turned(P, [(0.045, 0.0), (0.058, 0.004), (0.058, 0.024), (0.05, 0.028), (0.054, 0.03), (0.054, 0.052),
+                   (0.044, 0.06), (0.018, 0.062)], b, d, GALV, 12, caps=(False, True))
+        db = Vector(d).normalized()
+        u = db.cross(Vector((0, 0, 1))).normalized()
+        v = db.cross(u)
+        for k in range(3):                                               # rocker lugs on the swivel, pin lugs on the cap
+            q = 2 * math.pi * k / 3 + 0.3
+            n_ = u * math.cos(q) + v * math.sin(q)
+            p0 = Vector(b) + db * 0.014
+            beam(P, p0 + n_ * 0.055, p0 + n_ * 0.072, 0.012, 0.014, GALV, up=tuple(db))
+        for q in (0.0, math.pi):
+            n_ = u * math.cos(q) + v * math.sin(q)
+            p0 = Vector(b) + db * 0.042
+            P.tube(p0 + n_ * 0.05, p0 + n_ * 0.066, 0.007, GALV, n=5)
+        tip = Vector(b) + db * 0.062
+        P.sweep(spline([tuple(tip), (0.16 * s, 0.6, -0.27), (0.09 * s, 0.6, -0.2), (0.05 * s, 0.66, -0.19)], 2),
+                0.003, GALV, n=4, caps=(False, False))
+    tint(P, s0, BRASS)
 
 
 @piece('standpipe', 'utility', (200, 0), 1200, place='on a building wall beside the entrance', kind='wall')
 def standpipe(P):
+    if P.near:
+        return standpipe_near(P)
     s0 = len(P.faces)
     P.tube((0, 0.75, 0.0), (0, 0.75, -0.012), 0.15, GALV, n=12, caps=(False, True))           # escutcheon plate
     P.tube((0, 0.75, -0.012), (0, 0.75, -0.18), 0.065, GALV, n=10, caps=(False, False))
