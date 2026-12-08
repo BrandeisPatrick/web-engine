@@ -62,6 +62,8 @@
     "src",
     "types",
     "tools",
+    "!tools/checks",
+    "!tools/team",
     "README.md",
     "LICENSE",
     "CHANGELOG.md",
@@ -89,6 +91,7 @@
     "catalog:thumbs": "node tools/render-asset-thumbs.mjs",
     "bench": "node test/browser/bench.mjs",
     "perf": "node test/browser/perf.mjs",
+    "map:check": "node tools/checks/map-check.mjs",
     "prepack": "npm run types",
     "types:check": "npm run types && tsc -p test/types"
   },
