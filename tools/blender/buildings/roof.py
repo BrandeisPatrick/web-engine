@@ -2,16 +2,69 @@
 panel face) toward +z, nominal size in extras (sx along x, sz along z, sy up). Buildings.js places plant with
 rooftopPiece(name, buf, cx, cz, y, sx, sz, sy, ang): opts.roofKit[name] can draw a kit piece there scaled from its
 nominal size to (sx, sy, sz) (`scale` in extras: 'xyz' any, 'uniform' keep proportions, 'y' height only).
+
+Roof plant is seen from the street below, 35 to 300 m off: the engine draws its mid level within 50 m and its far
+level beyond, so both carry the shapes that read from there (a coping's shadow line, a door under its hood, dark
+louvres as the sheet's 'Grille' card) and the tops stay plain. Masonry pieces (extras `masonry`) come twice: walls of
+Concrete, tinted by code with the building's wall colour, and '<piece>-brick' with BrickTrim walls for brick buildings
+(laid in bands of the brick strip's height, so the sheet's bricks keep their size); the coping is Stone.
 """
 import math
 
-from kit import Parts, bars, pane
+from kit import REGIONS, Parts, bars, pane
 
 CURB = 0.15
 
 
 def ex(replaces, near, sx, sy, sz, scale='xyz', **kw):
     return dict(kind='free', replaces=replaces, nearTris=near, sx=sx, sy=sy, sz=sz, scale=scale, **kw)
+
+
+def shell(P, sx, sz, h, mat):
+    """The four walls of a masonry box sx x sz from the roof to h, no top or bottom. Brick in bands of the brick
+    strip's height from the top down (whole courses, the bond running on; the odd band at the foot, behind the
+    parapet), so the sheet's bricks keep their size on any wall."""
+    band = REGIONS['BrickTrim'].vm if mat == 'BrickTrim' else h
+    ys = [h]
+    while ys[-1] > 1e-6:
+        ys.append(max(0.0, ys[-1] - band))
+    for b, a in zip(ys, ys[1:]):
+        P.box((-sx / 2, a, -sz / 2), (sx / 2, b, sz / 2), mat, skip=('y-', 'y+'))
+    return P
+
+
+def coping(P, sx, sz, y0, y1, over):
+    """A Stone coping slab over walls sx x sz, `over` past them all round (its underside the shadow line seen from the
+    street); mid adds a bed mould under it, a second line."""
+    P.box((-sx / 2 - over, y0, -sz / 2 - over), (sx / 2 + over, y1, sz / 2 + over), 'Stone')
+    if P.mid:
+        P.box((-sx / 2 - 0.035, y0 - 0.07, -sz / 2 - 0.035), (sx / 2 + 0.035, y0, sz / 2 + 0.035), 'Stone', skip=('y-', 'y+'))
+    return P
+
+
+FACES = {'z+': ((1, 0, 0), (0, 0, 1)), 'x+': ((0, 0, -1), (1, 0, 0)), 'z-': ((-1, 0, 0), (0, 0, -1)), 'x-': ((0, 0, 1), (-1, 0, 0))}
+
+
+def vent(P, u0, u1, y0, y1, w, face='z+', out=0.05, mat='DarkMetal'):
+    """A louvred vent (or a coil's grille) on the side of a box that looks `face`, w out from its centre, u0..u1 along
+    it as seen from outside: far a 'Grille' card 4 cm proud; mid a shallow box of `mat` with the card on its face (the
+    card's dark gaps make it read darker than its frame); near the box, a dark back and the blades, seen both sides."""
+    r, n = FACES[face]
+    pt = lambda u, y, d: (r[0] * u + n[0] * d, y, r[2] * u + n[2] * d)
+    quad = lambda d, a=u0, b=u1, ya=y0, yb=y1: [pt(a, ya, d), pt(b, ya, d), pt(b, yb, d), pt(a, yb, d)]
+    if P.far:
+        return P.face(quad(w + 0.04), mat, n, uv='Grille')
+    P.box(pt(u0, y0, w), pt(u1, y1, w + out), mat, skip=(face[0] + '-', face[0] + '+'))
+    if not P.near:
+        return P.face(quad(w + out), mat, n, uv='Grille')
+    P.face(quad(w + 0.01), 'DarkMetal', n)
+    k = max(3, round((y1 - y0) / 0.1))
+    for i in range(k):
+        y = y0 + 0.03 + (y1 - y0 - 0.06) * (i + 0.15) / k
+        h = (y1 - y0 - 0.06) / k * 0.7
+        P.plate([pt(u0 + 0.03, y, w + out), pt(u1 - 0.03, y, w + out), pt(u1 - 0.03, y + h, w + 0.015),
+                 pt(u0 + 0.03, y + h, w + 0.015)], mat, n)
+    return P
 
 
 def louvres(P, x0, x1, y0, y1, z, n, mat='Aluminium', d=0.06, axis='z'):
@@ -27,22 +80,33 @@ def louvres(P, x0, x1, y0, y1, z, n, mat='Aluminium', d=0.06, axis='z'):
 
 
 def air_handler(lod):
-    """A package air handler (rooftop unit) 4.0 x 1.8 x 1.6 on a 0.15 curb: casing, louvred intake, two condenser fans
-    on top, a filter door, the duct drop at the back."""
+    """A package air handler (rooftop unit) 4.0 x 1.75 x 1.8 on a 0.15 curb: the casing (painted galvanised steel, code
+    tints it), the condenser coil's darker grilles round its right end (front, end and back), three access panels with
+    handles on the left of the front, two condenser fans over the coil, the duct drop at the back. Far: the casing and
+    the grilles."""
     sx, sy, sz = 4.0, 1.75, 1.8
     e = ex('rooftop() HVAC boxes (1.6-5 x 1.2-3.6 x 1-2.6)', 3000, sx, sy, sz)
     P = Parts(lod)
-    P.box((-sx / 2, 0, -sz / 2), (sx / 2, CURB, sz / 2), 'Concrete', skip=('y-',))
-    P.box((-sx / 2 + 0.05, CURB, -sz / 2 + 0.05), (sx / 2 - 0.05, sy, sz / 2 - 0.05), 'PaintedMetal', skip=('y-',))
-    if lod == 'far':
+    c0, hx, hz = 0.0 if P.far else CURB, sx / 2 - 0.05, sz / 2 - 0.05
+    if P.mid:
+        P.box((-sx / 2, 0, -sz / 2), (sx / 2, CURB, sz / 2), 'Concrete', skip=('y-',))
+    P.box((-hx, c0, -hz), (hx, sy, hz), 'PaintedMetal', skip=('y-',))
+    g0, g1 = c0 + 0.12, sy - 0.14
+    vent(P, 0.15, hx - 0.12, g0, g1, hz, 'z+', 0.03, 'PaintedMetal')                                 # the coil
+    vent(P, -hz + 0.12, hz - 0.12, g0, g1, hx, 'x+', 0.03, 'PaintedMetal')
+    vent(P, -hx + 0.12, -0.15, g0, g1, hz, 'z-', 0.03, 'PaintedMetal')
+    if P.far:
         return P, e
-    louvres(P, -sx / 2 + 0.3, -0.4, CURB + 0.2, sy - 0.2, sz / 2 - 0.04, 5)
-    for x in (0.6, 1.5):
-        P.box((x - 0.35, 0.4, sz / 2 - 0.05), (x + 0.35, sy - 0.2, sz / 2 - 0.03), 'PaintedMetal')    # access doors
-        P.box((x + 0.25, 1.0, sz / 2 - 0.03), (x + 0.28, 1.15, sz / 2), 'DarkMetal')
-    for x in (-1.0, 1.0):                                                                              # fans
-        P.lathe([(0.6, sy), (0.62, sy + 0.25), (0.0, sy + 0.25)], 'DarkMetal', 12, c=(x, 0.0), caps=(False, True))
-    P.box((-0.6, CURB, -sz / 2 - 0.5), (0.6, 0.9, -sz / 2 + 0.05), 'Aluminium', skip=('y-',))           # supply duct
+    for k in range(3):                                                                                 # access panels
+        x0 = -hx + 0.12 + k * 0.62
+        P.box((x0, g0, hz), (x0 + 0.56, g1, hz + 0.02), 'PaintedMetal', skip=('z-',))
+        P.box((x0 + 0.44, (c0 + sy) / 2 - 0.09, hz + 0.02), (x0 + 0.48, (c0 + sy) / 2 + 0.09, hz + 0.05), 'DarkMetal')
+    for x in (0.55, 1.4):                                                                              # fans: shroud, guard
+        P.lathe([(0.4, sy), (0.42, sy + 0.2), (0.38, sy + 0.2)], 'DarkMetal', 8, c=(x, 0.0), caps=(False, False))
+        k = P.seg(8)
+        P.face([(x + 0.38 * math.cos(2 * math.pi * i / k), sy + 0.17, 0.38 * math.sin(2 * math.pi * i / k)) for i in range(k)],
+               'DarkMetal', (0, 1, 0), uv='Grate')
+    P.box((-0.6, CURB, -sz / 2 - 0.5), (0.6, 0.9, -hz), 'Aluminium', skip=('y-', 'z+'))                # supply duct
     return P, e
 
 
@@ -98,6 +162,8 @@ def cooling_tower(lod):
     P.lathe([(1.2, h), (1.2, h + 0.9), (1.25, h + 0.95), (1.15, h + 0.95)], 'PaintedMetal', 6 if lod == 'far' else 16,
             caps=(False, False))
     if lod == 'far':
+        for side in ('z+', 'z-'):                                                                      # the louvres: cards
+            vent(P, -s / 2 + 0.15, s / 2 - 0.15, 0.3, 1.8, s / 2, side, mat='PaintedMetal')
         return P, e
     louvres(P, -s / 2 + 0.15, s / 2 - 0.15, 0.3, 1.8, s / 2 + 0.01, 8)
     louvres(P, -s / 2 + 0.15, s / 2 - 0.15, 0.3, 1.8, -s / 2 - 0.01, 8)
@@ -110,31 +176,33 @@ def cooling_tower(lod):
 
 
 def water_tank(lod):
-    """A timber rooftop water tank (New York): staves 3.4 across and 4.0 tall with three steel hoops, a conical roof
-    with a hatch, on a 2.0 m steel stand of four legs and cross-bracing (rooftop() water tank)."""
+    """A timber rooftop water tank (New York): staves 3.4 across and 4.0 tall bound by steel hoops (closer at the foot,
+    where the pressure is), a dark conical roof over an eave with a hatch, on a 2.0 m steel stand of four legs and
+    cross-bracing (rooftop() water tank). Far: staves, roof, three hoops, legs and deck."""
     r, th, st = 1.7, 4.0, 2.0
     e = ex('rooftop() water tank (legs, deck, cylinder, cone)', 5000, 2 * r + 0.4, st + th + 1.0, 2 * r + 0.4,
            scale='uniform')
     P = Parts(lod)
-    n = 8 if lod == 'far' else 20
-    P.lathe([(r, st + 0.12), (r, st + th), (r + 0.08, st + th), (0.15, st + th + 1.0)], 'Timber', n, caps=(True, False))
+    n = 10 if lod == 'far' else 20
+    P.lathe([(r, st + 0.12), (r, st + th)], 'Timber', n, caps=(True, False))
+    eave = [(r - 0.01, st + th), (r + 0.1, st + th)] + ([] if P.far else [(r + 0.1, st + th + 0.07)])
+    P.lathe(eave + [(0.12, st + th + 1.0)], 'DarkMetal', n, caps=(False, False))                        # the roof
+    for y in dict(far=[0.3, 1.65, 3.4], mid=[0.3, 0.85, 1.65, 2.5, 3.4], near=[0.3, 0.7, 1.15, 1.65, 2.2, 2.8, 3.4])[lod]:
+        P.lathe([(r + 0.025, st + y), (r + 0.025, st + y + 0.07)], 'DarkMetal', n, caps=(False, False))
+        if P.near:                                                                                     # the hoop's lug
+            P.box((r - 0.02, st + y - 0.02, -0.12), (r + 0.075, st + y + 0.09, -0.04), 'DarkMetal', bev=0.005)
     for lx, lz in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
         x, z = lx * r * 0.65, lz * r * 0.65
-        P.box((x - 0.1, 0, z - 0.1), (x + 0.1, st, z + 0.1), 'DarkMetal', skip=('y-',))
+        P.box((x - 0.1, 0, z - 0.1), (x + 0.1, st, z + 0.1), 'DarkMetal', skip=('y-', 'y+') if P.far else ('y-',))
     P.box((-r - 0.1, st, -r - 0.1), (r + 0.1, st + 0.12, r + 0.1), 'DarkMetal')
     if lod == 'far':
         return P, e
-    hoops = [st + 0.3, st + 0.7, st + 1.15, st + 1.65, st + 2.2, st + 2.8, st + 3.4] if P.near else [st + 0.6, st + 2.0, st + 3.4]
-    for y in hoops:                                                                                    # hoops
-        P.lathe([(r + 0.02, y), (r + 0.02, y + 0.05)], 'DarkMetal', n, caps=(False, False))
-        if P.near:                                                                                     # the hoop's lug
-            P.box((r - 0.02, y - 0.03, -0.12), (r + 0.07, y + 0.08, -0.04), 'DarkMetal', bev=0.005)
+    for z in (-0.6, 0.6):                                                                              # the deck's beams
+        P.box((-r - 0.1, st - 0.3, z - 0.08), (r + 0.1, st, z + 0.08), 'DarkMetal', skip=('y+',))
     if P.near:
-        # the cone's finial and eave band, base plates under the legs, a ladder from the roof to the deck, the side
-        # ladder's safety cage
-        P.lathe([(0.17, st + th + 0.97), (0.1, st + th + 1.1), (0.05, st + th + 1.2), (0.0, st + th + 1.22)], 'DarkMetal', 8,
+        # the cone's finial, base plates under the legs, a ladder from the roof to the deck, the side ladder's cage
+        P.lathe([(0.14, st + th + 0.97), (0.1, st + th + 1.1), (0.05, st + th + 1.2), (0.0, st + th + 1.22)], 'DarkMetal', 8,
                 caps=(False, False))
-        P.lathe([(r + 0.085, st + th - 0.02), (r + 0.085, st + th + 0.04)], 'Timber', n, caps=(False, False))
         for lx, lz in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
             x, z = lx * r * 0.65, lz * r * 0.65
             P.box((x - 0.18, 0, z - 0.18), (x + 0.18, 0.025, z + 0.18), 'DarkMetal', skip=('y-',))
@@ -151,71 +219,80 @@ def water_tank(lod):
             P.box((x - 0.015, st + 1.2, z - 0.004), (x + 0.015, st + th + 0.1, z + 0.004), 'DarkMetal')
     for (ax, az), (bx, bz) in (((-1, -1), (1, -1)), ((1, -1), (1, 1)), ((1, 1), (-1, 1)), ((-1, 1), (-1, -1))):
         k = r * 0.65
-        P.tube((ax * k, 0.2, az * k), (bx * k, st - 0.1, bz * k), 0.025, 'DarkMetal', 4)                # bracing
-        P.tube((bx * k, 0.2, bz * k), (ax * k, st - 0.1, az * k), 0.025, 'DarkMetal', 4)
-    P.box((-0.25, st + th + 0.5, -0.25 + 0.6), (0.25, st + th + 0.6, 0.25 + 0.6), 'Timber')               # hatch
+        P.tube((ax * k, 0.2, az * k), (bx * k, st - 0.3, bz * k), 0.025, 'DarkMetal', 4)                # bracing
+        P.tube((bx * k, 0.2, bz * k), (ax * k, st - 0.3, az * k), 0.025, 'DarkMetal', 4)
+    P.box((-0.25, st + th + 0.42, 0.35), (0.25, st + th + 0.62, 0.85), 'Timber')                         # hatch
+    rung = 0.3 if P.near else 0.45
     for x in (-0.22, 0.22):                                                                            # ladder up the side
         P.tube((x, st + 0.1, r + 0.15), (x, st + th + 0.2, r + 0.15), 0.02, 'DarkMetal', 4)
-    for k in range(1, 14):
-        P.tube((-0.22, st + 0.1 + k * 0.3, r + 0.15), (0.22, st + 0.1 + k * 0.3, r + 0.15), 0.012, 'DarkMetal', 4)
+    for k in range(1, int((th + 0.1) / rung)):
+        P.tube((-0.22, st + 0.1 + k * rung, r + 0.15), (0.22, st + 0.1 + k * rung, r + 0.15), 0.011 if P.near else 0.015, 'DarkMetal', 4)
     return P, e
 
 
-def stair_bulkhead(lod):
-    """A stair bulkhead 3.6 x 3.0 x 5.0 deep (roofPlant 'bulkhead'): masonry walls, a flat roof slab with a lip, a
-    steel door with a hood on the front, a wall lamp."""
+def stair_bulkhead(lod, wall='Concrete'):
+    """A stair bulkhead 3.6 x 3.0 x 5.0 deep (roofPlant 'bulkhead'): masonry walls (Concrete, which code tints with the
+    building's wall colour; BrickTrim in '-brick'), a Stone coping over the flat roof, tar flashing at the foot, on the
+    front a steel door in its frame under a hood with a lamp beside it, louvred vents high on both sides and at the
+    back, a vent stack. Far: walls, coping, door, hood, lamp and the side vents."""
     sx, sy, sz = 3.6, 3.0, 5.0
-    e = ex("roofPlant() 'bulkhead' box (3.6 x 5 x 0.7 screen + 1.5)", 2000, sx, sy, sz, hook='bulkhead',
-           note='height stretches (y scales the walls; the door keeps 2.13 by the sy rule)', sy_rule=[2.4, 0.3])
+    e = ex("roofPlant() 'bulkhead' box (3.6 x 5 x 0.7 screen + 1.5)", 2000, sx, sy, sz, hook='bulkhead', masonry=True)
     P = Parts(lod)
-    P.box((-sx / 2, 0, -sz / 2), (sx / 2, sy - 0.2, sz / 2), 'Concrete', skip=('y-',))
-    P.box((-sx / 2 - 0.1, sy - 0.2, -sz / 2 - 0.1), (sx / 2 + 0.1, sy, sz / 2 + 0.1), 'Concrete')
-    if lod == 'far':
+    hw, f = sy - 0.2, sz / 2
+    shell(P, sx, sz, hw, wall)
+    coping(P, sx, sz, hw, sy, 0.1)
+    P.box((-0.45, 0.15, f), (0.45, 2.25, f + (0.06 if P.far else 0.07)), 'PaintedMetal', skip=('z-',))     # the door
+    P.box((-0.7, 2.42, f), (0.7, 2.5, f + 0.5), 'DarkMetal', skip=('z-',))                                # its hood
+    if P.far:
+        P.face([(0.7, 2.0, f + 0.05), (0.86, 2.0, f + 0.05), (0.86, 2.2, f + 0.05), (0.7, 2.2, f + 0.05)], 'Emissive', (0, 0, 1))
+    else:
+        P.box((0.68, 1.95, f), (0.88, 2.25, f + 0.03), 'DarkMetal', skip=('z-',))                        # lamp plate, lens
+        P.box((0.71, 2.0, f + 0.03), (0.85, 2.2, f + 0.1), 'Emissive', skip=('z-',))
+    vent(P, -1.4, -0.2, 1.75, 2.45, sx / 2, 'x+')                                                     # the stair's vents, both sides
+    vent(P, 0.2, 1.4, 1.75, 2.45, sx / 2, 'x-')
+    if P.far:
         return P, e
-    P.box((-0.5, 0.15, sz / 2), (0.5, 2.3, sz / 2 + 0.05), 'DarkMetal')                              # door frame
-    P.box((-0.45, 0.15, sz / 2 + 0.05), (0.45, 2.25, sz / 2 + 0.07), 'PaintedMetal')                 # door
-    P.box((-0.7, 2.45, sz / 2), (0.7, 2.5, sz / 2 + 0.5), 'DarkMetal')                                # hood
-    P.box((0.7, 2.0, sz / 2), (0.86, 2.2, sz / 2 + 0.1), 'Emissive')
-    P.box((-0.7, 0, sz / 2), (0.7, 0.15, sz / 2 + 0.8), 'Concrete', skip=('y-',))                    # landing
+    P.box((-sx / 2 - 0.02, 0, -sz / 2 - 0.02), (sx / 2 + 0.02, 0.3, sz / 2 + 0.02), 'DarkMetal', skip=('y-', 'y+'))  # flashing
+    P.box((-0.52, 0.12, f), (0.52, 2.32, f + 0.05), 'DarkMetal', skip=('z-',))                          # door frame
+    P.box((-0.7, 0, f), (0.7, 0.15, f + 0.8), 'Concrete', skip=('y-',))                                # landing
+    vent(P, 0.6, 1.2, 1.6, 2.2, sz / 2, 'z-')                                                          # back vent
+    P.tube((sx / 2 - 0.4, sy, -sz / 2 + 0.6), (sx / 2 - 0.4, sy + 0.6, -sz / 2 + 0.6), 0.06, 'DarkMetal', 8)   # vent stack
+    P.lathe([(0.1, sy + 0.6), (0.1, sy + 0.66), (0.0, sy + 0.7)], 'DarkMetal', 8, c=(sx / 2 - 0.4, -sz / 2 + 0.6))
     if P.near:
         from frontage import hinges, lever
-        f = sz / 2 + 0.07
-        hinges(P, -0.446, 0.15, 2.1, f)
-        lever(P, 0.36, 1.05, f, -1)
-        P.box((-0.4, 0.2, f), (0.4, 0.45, f + 0.004), 'DarkMetal')                                     # kick plate
-        P.box((-0.25, 1.55, f), (0.25, 1.95, f + 0.012), 'DarkMetal', bev=0.003)                      # vision panel frame
-        P.face([(-0.21, 1.59, f + 0.006), (0.21, 1.59, f + 0.006), (0.21, 1.91, f + 0.006), (-0.21, 1.91, f + 0.006)],
+        d = f + 0.07
+        hinges(P, -0.446, 0.15, 2.1, d)
+        lever(P, 0.36, 1.05, d, -1)
+        P.box((-0.4, 0.2, d), (0.4, 0.45, d + 0.004), 'DarkMetal')                                     # kick plate
+        P.box((-0.25, 1.55, d), (0.25, 1.95, d + 0.012), 'DarkMetal', bev=0.003)                      # vision panel frame
+        P.face([(-0.21, 1.59, d + 0.006), (0.21, 1.59, d + 0.006), (0.21, 1.91, d + 0.006), (-0.21, 1.91, d + 0.006)],
                'Glass', (0, 0, 1))
         for x in (-0.68, 0.68):                                                                        # hood brackets
-            P.loft([[(x - 0.015, 2.45, sz / 2), (x + 0.015, 2.45, sz / 2), (x + 0.015, 2.45, sz / 2 + 0.45),
-                     (x - 0.015, 2.45, sz / 2 + 0.45)], [(x - 0.015, 2.05, sz / 2), (x + 0.015, 2.05, sz / 2),
-                                                          (x + 0.015, 2.43, sz / 2 + 0.45), (x - 0.015, 2.43, sz / 2 + 0.45)]], 'DarkMetal')
-        P.box((0.68, 1.95, sz / 2), (0.88, 2.25, sz / 2 + 0.02), 'DarkMetal')                         # lamp plate, cage
-        for x in (0.73, 0.83):
-            P.box((x - 0.006, 1.98, sz / 2 + 0.1), (x + 0.006, 2.22, sz / 2 + 0.115), 'DarkMetal')
-        louvres(P, -sx / 2 + 0.6, -sx / 2 + 1.2, 1.6, 2.2, -sz / 2 - 0.01, 5, d=-0.05)               # back vent
-        P.box((-sx / 2 + 0.55, 1.55, -sz / 2 - 0.03), (-sx / 2 + 1.25, 2.25, -sz / 2), 'Aluminium', skip=('z+',))
-        P.ext_x([(sz / 2 + 0.1, sy - 0.2), (sz / 2 + 0.13, sy - 0.2), (sz / 2 + 0.13, sy - 0.17), (sz / 2 + 0.1, sy - 0.15)],
-                -sx / 2 - 0.1, sx / 2 + 0.1, 'Concrete')                                               # the slab's drip
-        P.tube((sx / 2 - 0.4, sy, -sz / 2 + 0.6), (sx / 2 - 0.4, sy + 0.6, -sz / 2 + 0.6), 0.05, 'PaintedMetal', 8)
-        P.lathe([(0.09, sy + 0.6), (0.09, sy + 0.66), (0.0, sy + 0.7)], 'PaintedMetal', 8, c=(sx / 2 - 0.4, -sz / 2 + 0.6))
+            P.loft([[(x - 0.015, 2.42, f), (x + 0.015, 2.42, f), (x + 0.015, 2.42, f + 0.45), (x - 0.015, 2.42, f + 0.45)],
+                    [(x - 0.015, 2.05, f), (x + 0.015, 2.05, f), (x + 0.015, 2.4, f + 0.45), (x - 0.015, 2.4, f + 0.45)]], 'DarkMetal')
+        for x in (0.74, 0.82):                                                                         # the lamp's cage
+            P.box((x - 0.006, 1.98, f + 0.1), (x + 0.006, 2.22, f + 0.115), 'DarkMetal')
     return P, e
 
 
-def lift_overrun(lod):
-    """A lift overrun 2.8 x 2.8 x 4.2 tall: a plain box with a louvred vent high on two sides, a coping."""
+def lift_overrun(lod, wall='Concrete'):
+    """A lift overrun 2.8 x 2.8 x 4.2 tall: masonry walls as the bulkhead's (BrickTrim in '-brick'), a Stone coping,
+    louvred vents high on the front and both sides (the machine room's air), tar flashing at the foot, an exhaust fan
+    on the roof. Far: walls, coping and the three vents."""
     s, h = 2.8, 4.2
-    e = ex('rooftop() lift penthouse box (4.4 x 6 x 3.6)', 800, s, h, s)
+    e = ex('rooftop() lift penthouse box (4.4 x 6 x 3.6)', 800, s, h, s, masonry=True)
     P = Parts(lod)
-    P.box((-s / 2, 0, -s / 2), (s / 2, h, s / 2), 'Concrete', skip=('y-',))
-    if lod == 'far':
+    hw = h - 0.22
+    shell(P, s, s, hw, wall)
+    coping(P, s, s, hw, h, 0.08)
+    for side in ('z+', 'x+', 'x-'):
+        vent(P, -0.6, 0.6, hw - 1.3, hw - 0.45, s / 2, side)
+    if P.far:
         return P, e
-    P.box((-s / 2 - 0.06, h, -s / 2 - 0.06), (s / 2 + 0.06, h + 0.12, s / 2 + 0.06), 'Stone')
-    for z in (s / 2, -s / 2):
-        sg = 1 if z > 0 else -1
-        P.box((-0.6, h - 1.2, z), (0.6, h - 0.4, z + sg * 0.03), 'Aluminium')
-        if sg > 0:
-            louvres(P, -0.55, 0.55, h - 1.15, h - 0.45, z + sg * 0.035, 4)
+    P.box((-s / 2 - 0.02, 0, -s / 2 - 0.02), (s / 2 + 0.02, 0.3, s / 2 + 0.02), 'DarkMetal', skip=('y-', 'y+'))   # flashing
+    P.box((0.15, h, -0.85), (0.85, h + 0.12, -0.15), 'DarkMetal', skip=('y-',))                        # exhaust fan: curb, hood
+    P.lathe([(0.2, h + 0.12), (0.2, h + 0.4), (0.42, h + 0.45), (0.38, h + 0.6), (0.0, h + 0.64)], 'Aluminium', 10,
+            c=(0.5, -0.5), caps=(False, False))
     return P, e
 
 
@@ -396,9 +473,11 @@ PIECES = [
     ('roof-air-handler', air_handler, (500, 24)),
     ('roof-condenser', condenser, (250, 10)),
     ('roof-cooling-tower', cooling_tower, (700, 50)),
-    ('roof-water-tank', water_tank, (1200, 180)),
-    ('roof-stair-bulkhead', stair_bulkhead, (150, 24)),
-    ('roof-lift-overrun', lift_overrun, (150, 10)),
+    ('roof-water-tank', water_tank, (1200, 200)),
+    ('roof-stair-bulkhead', stair_bulkhead, (400, 60)),
+    ('roof-stair-bulkhead-brick', lambda lod: stair_bulkhead(lod, 'BrickTrim'), (450, 90)),
+    ('roof-lift-overrun', lift_overrun, (300, 40)),
+    ('roof-lift-overrun-brick', lambda lod: lift_overrun(lod, 'BrickTrim'), (350, 80)),
     ('roof-vent', roof_vent, (100, 0)),
     ('roof-duct-run', duct_run, (100, 8)),
     ('roof-dish', dish, (300, 0)),

@@ -1,6 +1,15 @@
 # Changelog
 
 ## Unreleased
+- Roof plant reads as rooftop equipment from the street, not pale boxes. A bulkhead or lift overrun is the building's
+  masonry a shade darker than its walls (brick on brick buildings, the kit's new `roof-stair-bulkhead-brick` and
+  `roof-lift-overrun-brick`; otherwise its walls' colour; it took the trim's pale tint before), under a stone coping
+  with its shadow line, the bulkhead's steel door under a hood with a lamp and louvred vents high on its sides, the
+  overrun's vents on three sides; their mid and far levels carry these shapes, the louvres as the texture sheet's
+  grille cards. Air handlers (coil grilles, access panels, fans) and cooling towers are galvanised grey; the water
+  tank has timber staves bound by hoops on a braced steel stand. A tall building's bulkhead with the kit is a stair's
+  height (3.4 m, its door scaled to 5 m before), and `roofLine` no longer stands a water tank inside a bulkhead.
+  `test/building-kit.mjs`'s stoop collider check runs on a street with a stoop (it passed as 0 = 0).
 - Roof lines break against the sky. With the building kit (Atlanta, Chicago) the roof plant is the kit's models
   instead of boxes (air handlers, lift overruns, stair bulkheads, hatches, water tanks, antenna masts, skylights;
   `rooftopPiece` scales each by its rule), and low and mid-rise roofs get a stair bulkhead from 3 floors, a lift

@@ -28,7 +28,8 @@
 //                skyline: a metal screen wall (3-7 m, opaque: cheap), a stair bulkhead, cooling towers, each placed by name through
 //                rooftopPiece so a roof kit (opts.roofKit: { screen, bulkhead, 'cooling-tower' }) can replace it. With the
 //                building kit, the plant is its models and roofLine breaks lower roof lines (bulkheads, lift overruns,
-//                raised parapet panels or end piers on masonry street walls).
+//                raised parapet panels or end piers on masonry street walls); the bulkheads and overruns are the
+//                building's masonry (its brick, or its walls' colour), the air handlers and cooling towers galvanised grey.
 //                Houses (victorian or a house tag) get a gable or hip roof, a chimney and a foundation course.
 //   relief       (style.massing, near level only: RelBuf, appended to the cell's near walls mesh; shadows draw the walls only)
 //                depth on every floor by facade type (facadeType: glass with fins, glass with sunshades, ribbon
@@ -1090,6 +1091,7 @@ const khash = (seed, k) => {
   return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
 };
 const KIT_ROOF = { bulkhead: 'roof-stair-bulkhead', 'cooling-tower': 'roof-cooling-tower', hvac: 'roof-air-handler', overrun: 'roof-lift-overrun', hatch: 'roof-hatch', tank: 'roof-water-tank', antenna: 'roof-antenna-mast', skylight: 'roof-skylight' }; // rooftopPiece -> the building kit's
+const GALVANISED = tb([0.6, 0.61, 0.6]); // the kit's air handlers and cooling towers: weathered galvanised steel, mid grey
 const AWNING_STRIPE = kitTint(tintBytes({ r: 0.92, g: 0.9, b: 0.86 })); // the facade shader's awning stripe (linear)
 const NULL_PLAN = { put() {}, get boxes() { return []; } }; // a 'low' tile build's (no near level)
 /** A raised building's underside: plain concrete, a hair above the street where the road under it is lowered. */
@@ -1731,7 +1733,7 @@ export class BuildingBuilder {
     }
     return {
       plan: cell.kit || NULL_PLAN, cell, use, win: kitWindow(st), tall: h >= 30, base: ctx.base, door: door && { ax: door.ax, az: door.az },
-      tA: kitTint(st.trimTint), tC: kitTint(st.tint), tB: kitTint(tb(pick(FRAMES[frameKind(st, use)], khash(seed, 3)))),
+      tA: kitTint(st.trimTint), tC: kitTint(st.tint), tB: kitTint(tb(pick(FRAMES[frameKind(st, use)], khash(seed, 3)))), brick: st.pbr === PBR.BRICK_RED || st.pbr === PBR.BRICK_DARK, // brick: its roof masonry is the kit's '-brick' pieces
       shutters: (st.prewar || use === 'res') && khash(seed, 4) < 0.35, bays: this.style.massing === true, doors: this.style.entrances === true, // frontages, add-ons: not with style.kit 'upper' // shutters on this building's windows that have room
     };
   }
@@ -2565,9 +2567,9 @@ export class BuildingBuilder {
     for (let i = 0; i < nH; i++) {
       const sx = 1.6 + rnd() * 3.4, sz = 1.2 + rnd() * 2.4, sy = 1 + rnd() * 1.6;
       const pos = place(sx / 2, sz / 2, 8);
-      if (pos) this.rooftopPiece('hvac', buf, pos[0], pos[1], y, sx, sz, sy, ang, metalInfo, metal, plainInfo, tb([0.34, 0.35, 0.36]), K);
+      if (pos) this.rooftopPiece('hvac', buf, pos[0], pos[1], y, sx, sz, sy, ang, metalInfo, K ? GALVANISED : metal, plainInfo, tb([0.34, 0.35, 0.36]), K);
     }
-    if (mass && !(st.curtain && h >= 60)) this.roofPlant(ctx, buf, outer, y, area, h, ang, fits);
+    if (mass && !(st.curtain && h >= 60)) this.roofPlant(ctx, buf, outer, y, area, h, ang, fits, wallInfo, wallTint);
     // timber water tank on a steel stand (older mid-rises); with the kit its model, placed by roofLine (the same draws
     // taken, so the building's later ones keep their values)
     let tank = 0;
@@ -2630,7 +2632,7 @@ export class BuildingBuilder {
    * (3-7 m, by the building's height), a stair bulkhead beside it, cooling towers on it; its own draws. Each piece by
    * name through rooftopPiece, so a roof kit can replace it.
    */
-  roofPlant(ctx, buf, outer, y, area, h, ang, fits) {
+  roofPlant(ctx, buf, outer, y, area, h, ang, fits, wallInfo, wallTint) {
     if (h < 15 || area < 250) return;
     const r = ctx.rm, c = centroid(outer), seed = ctx.seed, ca = Math.cos(ang), sa = Math.sin(ang);
     const louvre = [-1, -1, seed, enc(PBR.METAL, MODE.PLAIN)], tar = [-1, -1, seed, enc(PBR.ROOF_TAR, MODE.PLAIN)], dark = tb([0.36, 0.36, 0.38]);
@@ -2644,10 +2646,13 @@ export class BuildingBuilder {
       if (!fits(cx, cz, w / 2 + 1, w * 0.35 + 1)) continue;
       this.rooftopPiece('screen', buf, cx, cz, y, w, w * 0.7, sh, ang, louvre, tb(pick([[0.62, 0.63, 0.64], [0.48, 0.49, 0.5], [0.78, 0.77, 0.74]], r())), tar, dark);
       const sg = r() < 0.5 ? 1 : -1, bx = cx + sg * (w / 2 + 2.4) * ca, bz = cz + sg * (w / 2 + 2.4) * sa;
-      if (h > 35 && fits(bx, bz, 1.8, 2.5)) this.rooftopPiece('bulkhead', buf, bx, bz, y, 3.6, 5, sh * 0.7 + 1.5, ang, [-1, -1, seed, enc(PBR.CONCRETE_PANEL, MODE.PLAIN)], tb(pick(PAL.concrete, r())), tar, ctx.st.roofTint, ctx.kit);
+      if (h > 35 && fits(bx, bz, 1.8, 2.5)) { // with the kit the building's own masonry at a stair's height (its door keeps a door's); r() drawn either way
+        const K = ctx.kit, concrete = tb(pick(PAL.concrete, r()));
+        this.rooftopPiece('bulkhead', buf, bx, bz, y, 3.6, 5, K ? 3.4 : sh * 0.7 + 1.5, ang, K ? wallInfo : [-1, -1, seed, enc(PBR.CONCRETE_PANEL, MODE.PLAIN)], K ? wallTint : concrete, tar, ctx.st.roofTint, K);
+      }
       if (h > 45 && w > 9) for (const q of [-0.22, 0.22]) {
         const tx = cx + q * w * ca, tz = cz + q * w * sa;
-        this.rooftopPiece('cooling-tower', buf, tx, tz, y + sh, 3.4, 3.4, 2.8, ang, louvre, tb([0.7, 0.72, 0.72]), [-1, -1, seed, enc(PBR.METAL, MODE.PLAIN)], dark, ctx.kit);
+        this.rooftopPiece('cooling-tower', buf, tx, tz, y + sh, 3.4, 3.4, 2.8, ang, louvre, ctx.kit ? GALVANISED : tb([0.7, 0.72, 0.72]), [-1, -1, seed, enc(PBR.METAL, MODE.PLAIN)], dark, ctx.kit);
       }
       return;
     }
@@ -2669,15 +2674,16 @@ export class BuildingBuilder {
     }
     const wa = f ? Math.atan2(f.dz, f.dx) : 0;
     let k = 30;
+    const taken = []; // what put has placed, [x, z, r]: a tank never stands in a bulkhead
     const put = (name, hx, hz, sy, info, tint, topInfo, topTint, bw = 0) => { // behind f's middle half (its front to the street), else anywhere it fits
+      const r = Math.max(hx, hz) + 0.4, free = (x, z) => taken.every((q) => Math.hypot(x - q[0], z - q[1]) > r + q[2]);
       for (let t = 0; f && t < 4; t++) {
         const s = f.L * (0.2 + 0.6 * khash(seed, k++)), back = hz + 0.9 + parapet * 0.5, x = f.ax + f.dx * s - f.ox * back, z = f.az + f.dz * s - f.oz * back;
-        const r = Math.max(hx, hz) + 0.4;
-        if (s > hx + 1 && s < f.L - hx - 1 && fits(x, z, r, r)) return this.rooftopPiece(name, buf, x, z, y, bw || hx * 2, bw || hz * 2, sy, wa + Math.PI, info, tint, topInfo, topTint, K), true;
+        if (s > hx + 1 && s < f.L - hx - 1 && fits(x, z, r, r) && free(x, z)) return taken.push([x, z, r]), this.rooftopPiece(name, buf, x, z, y, bw || hx * 2, bw || hz * 2, sy, wa + Math.PI, info, tint, topInfo, topTint, K), true;
       }
       for (let t = 0; t < 6; t++) {
         const x = bb.minX + khash(seed, k++) * (bb.maxX - bb.minX), z = bb.minZ + khash(seed, k++) * (bb.maxZ - bb.minZ);
-        if (fits(x, z, hx + 0.8, hz + 0.8)) return this.rooftopPiece(name, buf, x, z, y, bw || hx * 2, bw || hz * 2, sy, ang, info, tint, topInfo, topTint, K), true;
+        if (fits(x, z, hx + 0.8, hz + 0.8) && free(x, z)) return taken.push([x, z, r]), this.rooftopPiece(name, buf, x, z, y, bw || hx * 2, bw || hz * 2, sy, ang, info, tint, topInfo, topTint, K), true;
       }
       return false;
     };
@@ -2704,7 +2710,8 @@ export class BuildingBuilder {
   /**
    * A rooftop piece by name (KIT_ROOF's: 'screen', 'bulkhead', 'cooling-tower', 'hvac', 'overrun', ...): the roof kit's (opts.roofKit[name](buf, x, z, y, sx,
    * sz, sy, ang)), else the building kit's model (K, kitFor: the box in the near level's relief, hidden where the model
-   * is drawn, and the far level), else a box.
+   * is drawn, and the far level), else a box. A masonry model (extras masonry) takes tint as its walls' colour, and on a
+   * brick building (K.brick) its '-brick' piece.
    */
   rooftopPiece(name, buf, cx, cz, y, sx, sz, sy, ang, info, tint, topInfo, topTint, K = null) {
     const k = this.roofKit && this.roofKit[name], kn = K && KIT_ROOF[name];
@@ -2717,7 +2724,11 @@ export class BuildingBuilder {
     }
     // the model fills the box by its scale rule ('xyz': each axis, 'uniform': by the height, 'y': the height only); front (+Z) = (-sin, cos) of ang
     const ky = sy / m.sy, kx = m.scale === 'xyz' ? sx / m.sx : m.scale === 'uniform' ? ky : 1, kz = m.scale === 'xyz' ? sz / m.sz : m.scale === 'uniform' ? ky : 1;
-    K.plan.put(this.kit.index[kn], cx, y + K.base, cz, -Math.sin(ang), Math.cos(ang), 0, 0, 1, ky, 0.5, cx, cz, K.tA, kitTint(tint), K.tC, kx, kz);
+    // masonry (a bulkhead, a lift overrun) is the building's (the callers pass its walls' colour), a shade darker, weathered
+    // and a volume of its own: on brick its '-brick' piece (the brick C, the coping the trim's A), else walls and coping A;
+    // its door the joinery's (B)
+    const mas = !!m.masonry, wall = mas && kitTint(tint.map((c) => Math.round(c * 0.88)));
+    K.plan.put(this.kit.index[mas && K.brick ? `${kn}-brick` : kn], cx, y + K.base, cz, -Math.sin(ang), Math.cos(ang), 0, 0, 1, ky, 0.5, cx, cz, mas && !K.brick ? wall : K.tA, mas ? K.tB : kitTint(tint), mas && K.brick ? wall : K.tC, kx, kz);
   }
 
   // ---------------------------------------------------------------- output

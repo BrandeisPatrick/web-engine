@@ -69,7 +69,6 @@ for (const c of B.cells) {
 check('kit on: pieces on their own wall, inside it, above the ground', !bad.length, bad.slice(0, 4).join(' '));
 const frontage = ['display-bay', 'shop-bay-door', 'shop-bay-door~m', 'restaurant-bay', 'roller-shutter', 'service-door', 'double-door-canopy', 'lobby-entrance', 'stoop-door', 'garage-door', 'loading-dock', 'blank-bay'];
 check('kit on: frontages, window units, signs and awnings', frontage.some((n) => by[n]) && by['sign-fascia'] && by['awning-shed'] && Object.keys(by).some((n) => n.startsWith('win-')), JSON.stringify(by));
-check('kit on: a collider for every stoop', B.cells.reduce((n, c) => n + c.kit.boxes.length, 0) === (by['stoop-door'] || 0));
 // a window unit only where the wall cut an opening for it: each opening the engine flags as the kit's (4) has one at its corner
 let flagged = 0, matched = 0;
 for (const c of B.cells) {
@@ -117,6 +116,8 @@ check('kit on: every relief vertex the kit hides has a piece at its anchor', hid
   const shop = new Set(Array.from({ length: 100 }, (_, i) => kitFrontage('shop', false, i / 100, false)).flat());
   const nd = Object.entries(got).filter(([n]) => doors.has(n)).reduce((a, [, v]) => a + v, 0);
   check('style.entrances: an entrance on buildings without a shop, never a shop front', nd > 0 && nd <= blocks.length && !Object.keys(got).some((n) => shop.has(n) && !doors.has(n)), JSON.stringify(got));
+  const boxes = E.cells.reduce((n, c) => n + c.kit.boxes.length, 0); // this street's walls are square to the axes: one box a stoop
+  check('style.entrances: a collider for every stoop', got['stoop-door'] > 0 && boxes === got['stoop-door'], `${boxes} for ${got['stoop-door'] || 0} stoops`);
 }
 // one detail cell shared by two district tiles (MapWorld's streamed near detail, _detailBuild and _kitPlan on a stub world):
 // each tile keeps its own kit plan and its stoops' colliders (they shared the cell's key once, and the second tile's plan

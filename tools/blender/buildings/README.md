@@ -64,7 +64,7 @@ node's whole subtree, not its first mesh.
 | `run-y` | on the pipe's axis at the wall, at the module's bottom | 1 m modules stacked up y |
 | `corner` | at the building's outside corner on the reference line | wall A is the face z = 0 for x <= 0 (looking +Z), wall B is the face x = 0 for z <= 0 (looking +X): A's run ends at x = 0, B's starts at z = 0. To set one on the left end of a street wall (the street face to its right), turn it -90 degrees about Y. `quoins`: the origin is the corner of the two wall faces at the storey's foot and the stones wrap it, standing 0.04 proud of both faces (x -0.45 .. 0.04 on A, z -0.45 .. 0.04 on B): set ON the corner, not centred across it |
 | `wall` | on the face at the point its notes give (a lamp's plate middle, a sign's top arm) | anywhere on a wall |
-| `free` | on the roof at the centre of its base | front toward +Z; `rooftopPiece(name, buf, cx, cz, y, sx, sz, sy, ang)` gives the box to fill: scale from extras `sx sy sz` by `scale` ('xyz', 'uniform' or 'y'); `extras.hook` names the roofKit key it serves (`screen`, `bulkhead`, `cooling-tower`) |
+| `free` | on the roof at the centre of its base | front toward +Z; `rooftopPiece(name, buf, cx, cz, y, sx, sz, sy, ang)` gives the box to fill: scale from extras `sx sy sz` by `scale` ('xyz', 'uniform' or 'y'); `extras.hook` names the roofKit key it serves (`screen`, `bulkhead`, `cooling-tower`); `extras.masonry`: the piece is the building's own masonry and comes twice, Concrete walls that code tints with the building's wall colour and `<piece>-brick` with BrickTrim walls, which rooftopPiece takes on a brick building |
 
 **Run modules** (trim by the metre) are open at both ends: nothing sits at a joint, and a run ends at a corner piece
 or inside a wall. Their faces take the sheet's 1 m band (below), so modules meet without a seam however many there are.
@@ -104,8 +104,8 @@ does the facades now.
 | Material | Used for |
 |---|---|
 | `Stone` | limestone, cast stone, terracotta, granite base, sills, quoins, cornices |
-| `BrickTrim` | brick arches and rowlocks, soldier courses |
-| `Concrete` | slabs, stoops, plinths, roof curbs, breeze block, modern sills |
+| `BrickTrim` | brick arches and rowlocks, soldier courses, the walls of the '-brick' roof masonry (code tints them as the wall) |
+| `Concrete` | slabs, stoops, plinths, roof curbs, breeze block, modern sills, the walls of roof masonry (code tints them with the building's wall colour) |
 | `PaintedMetal` | shopfront framing, rails, pressed-metal cornices, plant casings, awning frames |
 | `DarkMetal` | fire escapes, steel sash, brackets, door hardware, guides |
 | `Aluminium` | curtain wall, storefront extrusions, louvres, ducts, coil boxes |
@@ -165,7 +165,7 @@ read from the front, for the engine to paint: a shader that applies the sheet to
 | coping, 1 m | 100 | 22 | 46 | 2,200 | 4,600 |
 | quoins, one per floor at two corners | 10 | 180 | 520 | 1,800 | 5,200 |
 | downpipes, 1 m modules up four | 68 | 24 | 64 | 1,632 | 4,352 |
-| roof: tanks or towers | 2 | 598 | 2,336 | 1,196 | 4,672 |
+| roof: tanks or towers | 2 | 678 | 2,372 | 1,356 | 4,744 |
 | roof: small plant (condenser, vent, hatch, vent) | 4 | 82 | 404 | 330 | 1,618 |
 | **Total** | | | | **about 49,000** | **about 203,000** |
 
@@ -249,12 +249,14 @@ y up, z out, so lugs, sills and projections are included). Replaces: the functio
 | `camera-dome` | trim | new | 0.18 x 0.15 x 0.34 | fixed | on the face (note) | 214 | 110 | - | 250 | Aluminium, Glass |
 | `conduit-run` | trim | new | 1.00 x 0.04 x 0.05 | 1 m modules, x scaled to L / round(L) | left end, its line | 58 | 20 | - | 100 | DarkMetal, PaintedMetal |
 | `standpipe` | trim | new | 0.50 x 0.30 x 0.34 | fixed | on the face (note) | 270 | 150 | - | 600 | PaintedMetal |
-| `roof-air-handler` | roof | rooftop() HVAC boxes (1.6-5 x 1.2-3.6 x 1-2.6) | 4.00 x 2.00 x 2.30 | x (fixed 4.0); y (fixed 1.75); scale xyz | base centre, front +Z | 338 | 160 | 20 | 3000 | Aluminium, Concrete, DarkMetal, PaintedMetal |
+| `roof-air-handler` | roof | rooftop() HVAC boxes (1.6-5 x 1.2-3.6 x 1-2.6) | 4.00 x 1.95 x 2.30 | x (fixed 4.0); y (fixed 1.75); scale xyz | base centre, front +Z | 510 | 200 | 16 | 3000 | Aluminium, Concrete, DarkMetal, PaintedMetal |
 | `roof-condenser` | roof | new (small roofs; rooftop() HVAC boxes) | 1.00 x 1.00 x 1.10 | x (fixed 1.0); y (fixed 0.95); scale uniform | base centre, front +Z | 1222 | 126 | 10 | 1200 | Aluminium, DarkMetal |
-| `roof-cooling-tower` | roof | roofPlant() 'cooling-tower' box (3.4 x 3.4 x 2.8) | 3.60 x 3.75 x 3.60 | x (fixed 3.4); y (fixed 2.8); scale xyz | base centre, front +Z | 436 | 212 | 46 | 4000 | Aluminium, Concrete, DarkMetal, PaintedMetal |
-| `roof-water-tank` | roof | rooftop() water tank (legs, deck, cylinder, cone) | 3.60 x 7.00 x 3.66 | x (fixed 3.8); y (fixed 7.0); scale uniform | base centre, front +Z | 2336 | 598 | 106 | 5000 | DarkMetal, Timber |
-| `roof-stair-bulkhead` | roof | roofPlant() 'bulkhead' box (3.6 x 5 x 0.7 screen + 1.5) | 3.80 x 3.00 x 5.90 | x (fixed 3.6); y (fixed 3.0); scale xyz | base centre, front +Z | 800 | 80 | 22 | 2000 | Concrete, DarkMetal, Emissive, PaintedMetal |
-| `roof-lift-overrun` | roof | rooftop() lift penthouse box (4.4 x 6 x 3.6) | 2.92 x 4.32 x 2.92 | x (fixed 2.8); y (fixed 4.2); scale xyz | base centre, front +Z | 170 | 54 | 10 | 800 | Aluminium, Concrete, Stone |
+| `roof-cooling-tower` | roof | roofPlant() 'cooling-tower' box (3.4 x 3.4 x 2.8) | 3.60 x 3.75 x 3.60 | x (fixed 3.4); y (fixed 2.8); scale xyz | base centre, front +Z | 436 | 212 | 50 | 4000 | Aluminium, Concrete, DarkMetal, PaintedMetal |
+| `roof-water-tank` | roof | rooftop() water tank (legs, deck, cylinder, cone) | 3.60 x 7.00 x 3.66 | x (fixed 3.8); y (fixed 7.0); scale uniform | base centre, front +Z | 2372 | 678 | 172 | 5000 | DarkMetal, Timber |
+| `roof-stair-bulkhead` | roof | roofPlant() 'bulkhead' box (3.6 x 5 x 0.7 screen + 1.5) | 3.80 x 3.70 x 5.90 | x (fixed 3.6); y (fixed 3.0); scale xyz | base centre, front +Z | 854 | 184 | 46 | 2000 | Concrete, DarkMetal, Emissive, PaintedMetal, Stone |
+| `roof-stair-bulkhead-brick` | roof | roofPlant() 'bulkhead' box (3.6 x 5 x 0.7 screen + 1.5) | 3.80 x 3.70 x 5.90 | x (fixed 3.6); y (fixed 3.0); scale xyz | base centre, front +Z | 902 | 208 | 70 | 2000 | BrickTrim, Concrete, DarkMetal, Emissive, PaintedMetal, Stone |
+| `roof-lift-overrun` | roof | rooftop() lift penthouse box (4.4 x 6 x 3.6) | 2.96 x 4.84 x 2.96 | x (fixed 2.8); y (fixed 4.2); scale xyz | base centre, front +Z | 350 | 146 | 26 | 800 | Aluminium, Concrete, DarkMetal, Stone |
+| `roof-lift-overrun-brick` | roof | rooftop() lift penthouse box (4.4 x 6 x 3.6) | 2.96 x 4.84 x 2.96 | x (fixed 2.8); y (fixed 4.2); scale xyz | base centre, front +Z | 430 | 186 | 66 | 800 | Aluminium, BrickTrim, DarkMetal, Stone |
 | `roof-vent` | roof | new | 0.64 x 0.90 x 0.61 | x (fixed 0.6); y (fixed 0.9); scale uniform | base centre, front +Z | 156 | 80 | - | 300 | Aluminium |
 | `roof-duct-run` | roof | new | 1.00 x 0.92 x 1.00 | x (fixed 1.0); y (fixed 0.9); 1 m modules, x scaled to L / round(L) | left end, its line | 156 | 52 | 8 | 300 | Aluminium, DarkMetal |
 | `roof-dish` | roof | new | 1.24 x 1.79 x 1.27 | x (fixed 1.4); y (fixed 1.9); scale uniform | base centre, front +Z | 314 | 154 | - | 1200 | Concrete, DarkMetal, PaintedMetal |
@@ -304,6 +306,28 @@ y up, z out, so lugs, sills and projections are included). Replaces: the functio
   reference line", which read as centred).
 - Near targets: `win-double-hung` 800 (was 500), `win-arched` 900 (700), `win-victorian` 800 (600),
   `win-sliding-door` 900 (500).
+
+## Contract changes in the roof plant pass
+
+The roof plant is seen from the street, 35 to 300 m off, so its mid and far levels carry the shapes that read from
+there; they were plain boxes in the building's pale trim colour.
+
+- `roof-stair-bulkhead`, `roof-lift-overrun`: extras `masonry`. Walls to the coping, a Stone coping with its shadow
+  line (mid adds a bed mould), tar flashing at the foot (mid); the bulkhead has a steel door under a hood with a lamp,
+  louvred vents high on both sides (mid adds one at the back, a frame, a landing and a vent stack); the overrun has
+  vents on three sides (mid adds an exhaust fan). Far keeps the coping, the door, the hood, the lamp and the vents
+  (louvres as 'Grille' cards 4 cm proud). The bulkhead's `sy_rule` is gone: no code read it, the door scales with the
+  box (Buildings.js keeps the bulkhead at a stair's height, 2.6 to 3.4 m, with the kit).
+- New pieces `roof-stair-bulkhead-brick`, `roof-lift-overrun-brick`: the same with BrickTrim walls in bands of the
+  brick strip's height (0.75 m, from the top down), so the sheet's bricks keep their size.
+- `roof-air-handler`: a curb (mid), the casing, the coil's grilles round its right end (front, end, back), three
+  access panels with handles, two fans with guards, the supply duct; far the casing and the three grilles as cards.
+  Code tints the casing galvanised grey; the grilles' gaps read darker.
+- `roof-water-tank`: timber staves bound by steel hoops (three far, five mid, seven near), a dark roof over an eave, the
+  stand's deck beams and bracing, a hatch and a side ladder (mid); far staves, roof, three hoops, legs and deck.
+- `roof-cooling-tower`: far adds its louvred inlets as cards.
+- Budgets (mid, far): tank (1200, 200), was (1200, 180); bulkhead (400, 60), was (150, 24); overrun (300, 40), was
+  (150, 10); the '-brick' pieces (450, 90) and (350, 80).
 
 ## Where Buildings.js will need to change to use the kit
 
