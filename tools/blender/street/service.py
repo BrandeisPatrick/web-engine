@@ -30,8 +30,8 @@ import math
 
 from mathutils import Vector
 
-from kit import (BRASS, DGREEN, DGREY, GREEN, GREY, ORANGE, UP, WHITE, YELLOW, beam, blk, blob, bolt, card, cbox, cext, hoop,
-                 obox, piece, plate, prism_x, screw, seg, spline, tint, turned)
+from kit import (BRASS, DGREEN, DGREY, GREEN, GREY, ORANGE, UP, WHITE, YELLOW, beam, blk, blob, bolt, card, cbox, cext, crect,
+                 hoop, inset, obox, piece, plate, prism_x, screw, seg, slat, spline, tint, turned)
 
 GALV, IRON, PAINT, LENS, PLASTIC = 'Street Galv', 'Street Iron', 'Street Paint', 'Street Lens', 'Street Plastic'
 CONC, TIMBER, RUBBER, WIRE, FOLIAGE = 'Street Concrete', 'Street Timber', 'Street Rubber', 'Street Wire', 'Street Foliage'
@@ -257,11 +257,62 @@ def standpipe(P):
 
 
 # ---------------------------------------------------------------- service
+DUMP, BIN, BAG, SAND = (0.04, 0.09, 0.14), (0.05, 0.12, 0.06), (0.012, 0.012, 0.014), (0.3, 0.27, 0.19)
+CRATES = ((0.05, 0.08, 0.16), (0.25, 0.03, 0.02), (0.05, 0.08, 0.16))
+
+
+def dumpster_near(P):
+    """The 6-yard front-load container, near: chamfered body, rolled top rim, pressed ribs on every face, fork
+    pockets with open ends, skids, two plastic lids with ribs, a front lip and hinges on brackets."""
+    s0 = len(P.faces)
+    prof = [(-0.6, 0.1), (0.75, 0.1), (0.75, 1.405), (0.735, 1.42), (-0.835, 1.42), (-0.8472, 1.4053)]
+    cext(P, prof, -0.915, 0.915, PAINT, axis='x', r=0.01)
+    for s in (-1, 1):
+        a, b = sorted((s * 0.913, s * 0.935))
+        cbox(P, (a, 1.36, -0.84), (b, 1.42, 0.75), PAINT, r=0.005, bottom=True)                 # rim
+        for z in (-0.3, 0.1, 0.45):                                                             # side ribs
+            P.box((a, 0.12, z - 0.03), (b - 0.004 if s > 0 else b, 1.36, z + 0.03), PAINT)
+        a, b = sorted((s * 0.915, s * 0.985))
+        cbox(P, (a, 0.95, -0.55), (b, 1.12, 0.45), PAINT, r=0.006, bottom=True)                 # fork pocket
+    cbox(P, (-0.935, 1.36, 0.748), (0.935, 1.42, 0.772), PAINT, r=0.005, bottom=True)
+    cbox(P, (-0.935, 1.36, -0.87), (0.935, 1.42, -0.84), PAINT, r=0.005, bottom=True)
+    n = (0.0, -0.186, -0.9825)                                                                  # the front's normal
+    for x in (-0.6, 0.0, 0.6):
+        P.box((x - 0.03, 0.12, 0.748), (x + 0.03, 1.36, 0.768), PAINT)
+        beam(P, (x, 0.13 - 0.01 * n[1], -0.6017 + 0.01 * n[2]), (x, 1.35, -0.8323 + 0.01 * n[2]), 0.06, 0.02, PAINT,
+             up=n, r=0.004)
+    tint(P, s0, DUMP)
+    s0 = len(P.faces)
+    for s in (-1, 1):                                                                           # the pockets' ends
+        for z, f in ((-0.5505, -1), (0.4505, 1)):
+            xs = sorted((s * 0.925, s * 0.975))
+            P.face([(xs[0], 0.96, z), (xs[1], 0.96, z), (xs[1], 1.11, z), (xs[0], 1.11, z)], PAINT, toward=(0, 0, f))
+    tint(P, s0, VENT)
+    s0 = len(P.faces)
+    for x in (-0.7, 0.7):
+        cbox(P, (x - 0.05, 0.0, -0.6), (x + 0.05, 0.1, 0.75), GALV, r=0.006)                     # skids
+    bolt(P, (0.0, 0.2, -0.62), (0, -0.186, -0.9825), 0.02, GALV, h=0.012)                       # drain plug
+    tint(P, s0, DGREY)
+    s0 = len(P.faces)
+    for x in (-0.46, 0.46):                                                                     # lids
+        cext(P, [(-0.86, 1.42), (0.76, 1.495), (0.76, 1.535), (-0.86, 1.46)], x - 0.448, x + 0.448, PLASTIC, axis='x',
+             r=0.01)
+        cbox(P, (x - 0.448, 1.385, -0.884), (x + 0.448, 1.46, -0.862), PLASTIC, r=0.006, bottom=True)
+        for o in (-0.28, 0.0, 0.28):
+            beam(P, (x + o, 1.464, -0.84), (x + o, 1.539, 0.74), 0.045, 0.012, PLASTIC, up=(0, 0.999, -0.046))
+        for o in (-0.3, 0.3):                                                                    # hinges
+            cbox(P, (x + o - 0.03, 1.4, 0.75), (x + o + 0.03, 1.52, 0.775), GALV, r=0.004, bottom=True)
+        P.tube((x - 0.42, 1.5, 0.765), (x + 0.42, 1.5, 0.765), 0.01, GALV, n=6)
+    tint(P, s0, (0.02, 0.02, 0.02))
+
+
 @piece('dumpster', 'service', (160, 40), 2500, place='alleys, lots, behind buildings; lids up, front (-Z) to the truck')
 def dumpster(P):
+    if P.near:
+        return dumpster_near(P)
     s0 = len(P.faces)
     prism_x(P, [(-0.6, 0.1), (0.75, 0.1), (0.75, 1.42), (-0.85, 1.42)], -0.915, 0.915, PAINT)
-    tint(P, s0, (0.04, 0.09, 0.14))
+    tint(P, s0, DUMP)
     for x in (-0.7, 0.7):
         boxt(P, (x - 0.05, 0.0, -0.6), (x + 0.05, 0.1, 0.75), GALV, DGREY)                        # skids
     if P.far:
@@ -273,19 +324,53 @@ def dumpster(P):
         tint(P, s0, (0.02, 0.02, 0.02))
     for s in (-1, 1):
         boxt(P, (0.915 * s - (0.07 if s < 0 else 0), 0.95, -0.55), (0.915 * s + (0.07 if s > 0 else 0), 1.12, 0.45),
-             PAINT, (0.04, 0.09, 0.14), True)                                                      # fork pockets
+             PAINT, DUMP, True)                                                                  # fork pockets
+
+
+def wheeled_bin_near(P):
+    """The 240-litre cart, near: a tapered body with rounded corners and a flared collar, a domed lid with a front tab
+    and hinge lugs, the handle on its mouldings, the lifter's comb bar, the axle housing, wheels with treads and hubs."""
+    s0 = len(P.faces)
+    ring = lambda y, hw, hd: [(x, y, z) for x, z in crect(-hw, -hd, hw, hd, 0.05)]
+    P.loft([ring(0.06, 0.24, 0.3), ring(0.9, 0.275, 0.345), ring(0.92, 0.29, 0.36), ring(0.975, 0.29, 0.36)], PLASTIC,
+           caps=(True, False), smooth=50)
+    cbox(P, (-0.2, 0.0, -0.33), (0.2, 0.065, -0.26), PLASTIC, r=0.008)                           # front foot
+    cext(P, [(-0.38, 0.975), (0.37, 0.975), (0.37, 1.01), (0.2, 1.028), (-0.2, 1.028), (-0.38, 1.01)], -0.3, 0.3,
+         PLASTIC, axis='x', r=0.008)                                                               # lid
+    cbox(P, (-0.06, 0.95, -0.396), (0.06, 1.0, -0.378), PLASTIC, r=0.005, bottom=True)
+    for x in (-0.15, 0.15):
+        P.tube((x - 0.04, 0.985, 0.37), (x + 0.04, 0.985, 0.37), 0.016, PLASTIC, n=8)
+    P.tube((-0.25, 0.97, 0.39), (0.25, 0.97, 0.39), 0.02, PLASTIC, n=10)                          # handle
+    for x in (-0.22, 0.22):
+        cbox(P, (x - 0.02, 0.9, 0.33), (x + 0.02, 0.985, 0.395), PLASTIC, r=0.006, bottom=True)
+    cbox(P, (-0.2, 0.84, -0.36), (0.2, 0.88, -0.335), PLASTIC, r=0.006, bottom=True)               # comb bar
+    cbox(P, (-0.24, 0.04, 0.24), (0.24, 0.17, 0.33), PLASTIC, r=0.01, bottom=True)                # axle housing
+    tint(P, s0, BIN)
+    s0 = len(P.faces)
+    for s in (-1, 1):
+        turned(P, [(0.035, 0.0), (0.085, 0.0), (0.1, 0.01), (0.1, 0.05), (0.085, 0.06), (0.035, 0.06)],
+               (0.25 * s, 0.1, 0.3), (s, 0, 0), RUBBER, 16, caps=(False, False))
+    P.tube((-0.32, 0.1, 0.3), (0.32, 0.1, 0.3), 0.012, GALV, n=6)                                 # axle
+    tint(P, s0, (0.02, 0.02, 0.02))
+    s0 = len(P.faces)
+    for s in (-1, 1):
+        turned(P, [(0.035, 0.0), (0.045, 0.004), (0.045, 0.058), (0.02, 0.064)], (0.25 * s, 0.1, 0.3), (s, 0, 0),
+               PLASTIC, 10)
+    tint(P, s0, (0.12, 0.12, 0.12))
 
 
 @piece('wheeledBin', 'service', (150, 0), 1500, place='kerb on collection day, behind buildings; lid hinge and '
        'wheels on +Z')
 def wheeled_bin(P):
+    if P.near:
+        return wheeled_bin_near(P)
     s0 = len(P.faces)
     ring = lambda y, hw, hd: [(-hw, y, -hd), (hw, y, -hd), (hw, y, hd), (-hw, y, hd)]
     P.loft([ring(0.06, 0.24, 0.3), ring(0.98, 0.28, 0.35)], PLASTIC, caps=(True, False))
     blk(P, (-0.2, 0.0, -0.33), (0.2, 0.06, -0.26), PLASTIC)                                      # front foot
     blk(P, (-0.3, 0.98, -0.38), (0.3, 1.03, 0.37), PLASTIC, True)                                 # lid
     P.tube((-0.25, 0.97, 0.39), (0.25, 0.97, 0.39), 0.02, PLASTIC, n=6)                           # handle
-    tint(P, s0, (0.05, 0.12, 0.06))
+    tint(P, s0, BIN)
     for s in (-1, 1):
         s0 = len(P.faces)
         P.tube((0.25 * s, 0.1, 0.3), (0.31 * s, 0.1, 0.3), 0.1, RUBBER, n=seg(P, 10))
@@ -294,10 +379,36 @@ def wheeled_bin(P):
 
 
 def bag(P, x, z, rx, ry, rz, y0=0.0, seed=1):
+    """A full bag (mid, far: a lumpy ellipsoid); near: a sack with a flattened bottom, folds and lumps, narrowing to
+    the gathered neck, its knot and two ears, as tall as the mid level's bag."""
     c = math.cos(math.pi / 5)
     s0 = len(P.faces)
-    blob(P, (x, y0 + ry * c, z), (rx, ry, rz), PLASTIC, nu=seg(P, 8), nv=5, seed=seed, rough=0.1)
-    tint(P, s0, (0.012, 0.012, 0.014))
+    if not P.near:
+        blob(P, (x, y0 + ry * c, z), (rx, ry, rz), PLASTIC, nu=seg(P, 8), nv=5, seed=seed, rough=0.1)
+        return tint(P, s0, BAG)
+    h, n = 2 * ry * c * 0.93, 14
+    prof = [(0.0, 0.55), (0.03, 0.85), (0.12, 0.97), (0.3, 1.0), (0.5, 0.97), (0.68, 0.86), (0.8, 0.66), (0.88, 0.42),
+            (0.92, 0.2), (0.95, 0.09)]
+    rings = []
+    for k, (t, f) in enumerate(prof):
+        ring = []
+        for i in range(n):
+            a = 2 * math.pi * i / n
+            g = f
+            if 0 < k < len(prof) - 1:
+                g *= (1 + 0.05 * math.sin(5 * a + seed * 1.7 + t * 4) + 0.03 * math.sin(9 * a + seed * 3.1)) * \
+                     (1 + 0.06 * math.sin(seed * 12.9898 + k * 7.31 + i * 3.77) * math.sin(seed * 4.1 + i * 1.9))
+            ring.append((x + rx * g * math.cos(a), y0 + h * t, z + rz * g * math.sin(a)))
+        rings.append(ring)
+    P.loft(rings, PLASTIC, caps=(True, True), smooth=70)
+    top = y0 + h * 0.95
+    P.tube((x, top - 0.01, z), (x, top + 0.03, z), 0.018, PLASTIC, n=6, r1=0.026)                   # the neck
+    blob(P, (x, top + 0.04, z), (0.032, 0.022, 0.032), PLASTIC, nu=6, nv=4, seed=seed + 5, rough=0.2)
+    a = seed * 2.3
+    for k in (-1, 1):                                                                             # its ears
+        blob(P, (x + k * 0.05 * math.cos(a), top + 0.045, z + k * 0.05 * math.sin(a)), (0.045, 0.014, 0.03), PLASTIC,
+             nu=6, nv=4, seed=seed + 7 + k, rough=0.25)
+    tint(P, s0, BAG)
 
 
 @piece('rubbishBags', 'service', (240, 0), 1500, place='kerb at night before collection, beside a wall')
@@ -309,6 +420,36 @@ def rubbish_bags(P):
 
 @piece('pallet', 'service', (200, 0), 800, place='lots and alleys, flat or leaning on a wall')
 def pallet(P):
+    if P.near:                                       # chamfered boards of differing tone, notched stringers, nails
+        tones = (0.92, 1.08, 0.85, 1.0, 1.15, 0.95, 1.05, 0.88, 1.12, 1.0)
+        for i, x in enumerate((-0.5, 0.0, 0.5)):
+            s0 = len(P.faces)
+            slat(P, -0.508, 0.508, (x, 0.008), 0.14, 0.016, TIMBER, axis='z', r=0.0, e=0.0)
+            tint(P, s0, tuple(c * tones[i + 7] for c in PALE_WOOD))
+        s0 = len(P.faces)
+        for z in (-0.489, 0.0, 0.489):
+            for x0, x1 in ((-0.6095, -0.42), (-0.15, 0.15), (0.42, 0.6095)):
+                P.box((x0, 0.016, z - 0.019), (x1, 0.105, z + 0.019), TIMBER, caps=(False, False))
+            for x0, x1 in ((-0.42, -0.15), (0.15, 0.42)):
+                P.box((x0, 0.054, z - 0.019), (x1, 0.105, z + 0.019), TIMBER, caps=(True, False))
+        for x in (-0.6095, 0.6095):
+            for z in (-0.489, 0.0, 0.489):
+                P.face([(x, 0.016, z - 0.019), (x, 0.016, z + 0.019), (x, 0.105, z + 0.019), (x, 0.105, z - 0.019)], TIMBER,
+                       toward=(x, 0, 0))
+        tint(P, s0, tuple(c * 0.8 for c in PALE_WOOD))
+        for i in range(7):
+            x = -0.54 + 1.08 * i / 6
+            s0 = len(P.faces)
+            slat(P, -0.508, 0.508, (x, 0.113), 0.14, 0.016, TIMBER, axis='z', r=0.004, e=0.003)
+            tint(P, s0, tuple(c * tones[i] for c in PALE_WOOD))
+        s0 = len(P.faces)
+        for i in range(7):
+            x = -0.54 + 1.08 * i / 6
+            for z in (-0.489, 0.0, 0.489):
+                P.face([(x - 0.005, 0.1215, z - 0.005), (x + 0.005, 0.1215, z - 0.005), (x + 0.005, 0.1215, z + 0.005),
+                        (x - 0.005, 0.1215, z + 0.005)], TIMBER, toward=UP)
+        tint(P, s0, (0.04, 0.035, 0.03))
+        return
     s0 = len(P.faces)
     for x in (-0.5, 0.0, 0.5):                                       # bottom boards across the stringers
         blk(P, (x - 0.07, 0.0, -0.508), (x + 0.07, 0.016, 0.508), TIMBER)
@@ -320,16 +461,94 @@ def pallet(P):
     tint(P, s0, PALE_WOOD)
 
 
+def crate_near(P, x, y, rgb):
+    """A dairy crate, near: open top with a rim and an inside, the hand holds and the grid of openings in its walls."""
+    s0 = len(P.faces)
+    o = crect(x - 0.165, -0.165, x + 0.165, 0.165, 0.02)
+    i = inset(o, 0.012)
+    P.loft([[(u, y, v) for u, v in o], [(u, y + 0.28, v) for u, v in o], [(u, y + 0.28, v) for u, v in i],
+            [(u, y + 0.025, v) for u, v in i]], PLASTIC, caps=(True, True), smooth=40)
+    tint(P, s0, rgb)
+    s0 = len(P.faces)
+    for f in (-1, 1):
+        for k in range(3):
+            for y0, y1 in ((0.05, 0.12), (0.15, 0.22)):
+                a, b = -0.13 + 0.09 * k, -0.06 + 0.09 * k
+                P.face([(x + a, y + y0, f * 0.1652), (x + b, y + y0, f * 0.1652), (x + b, y + y1, f * 0.1652),
+                        (x + a, y + y1, f * 0.1652)], PLASTIC, toward=(0, 0, f))
+                if y0 < 0.1:
+                    P.face([(x + f * 0.1652, y + y0, a), (x + f * 0.1652, y + y0, b), (x + f * 0.1652, y + y1, b),
+                            (x + f * 0.1652, y + y1, a)], PLASTIC, toward=(f, 0, 0))
+        P.face([(x + f * 0.1652, y + 0.2, -0.06), (x + f * 0.1652, y + 0.2, 0.06), (x + f * 0.1652, y + 0.25, 0.06),
+                (x + f * 0.1652, y + 0.25, -0.06)], PLASTIC, toward=(f, 0, 0))                    # hand hold
+    tint(P, s0, tuple(c * 0.25 for c in rgb))
+
+
 @piece('crateStack', 'service', (120, 0), 1200, place='alleys, loading docks, beside shop doors')
 def crate_stack(P):
-    for x, y in ((-0.17, 0.0), (0.17, 0.0), (0.0, 0.28)):
+    for (x, y), rgb in zip(((-0.17, 0.0), (0.17, 0.0), (0.0, 0.28)), CRATES):
+        if P.near:
+            crate_near(P, x, y, rgb)
+            continue
         s0 = len(P.faces)
         blk(P, (x - 0.165, y, -0.165), (x + 0.165, y + 0.28, 0.165), PLASTIC, y > 0)
-        tint(P, s0, (0.05, 0.08, 0.16))
+        tint(P, s0, rgb)
+
+
+def clip_x(pts, x0, x1):
+    """A convex polygon (x, y) clipped to x0 <= x <= x1."""
+    for lim, keep in ((x0, lambda p: p[0] >= x0), (x1, lambda p: p[0] <= x1)):
+        out = []
+        for a, b in zip(pts, pts[1:] + pts[:1]):
+            if keep(a):
+                out.append(a)
+            if keep(a) != keep(b):
+                t = (lim - a[0]) / (b[0] - a[0])
+                out.append((lim, a[1] + (b[1] - a[1]) * t))
+        pts = out
+    return pts
+
+
+def barricade_near(P):
+    """The Type II barricade, near: chamfered rails with orange diagonal stripes on both faces, bolted to spreaders
+    across the A-frame legs, the legs' top blocks and foot pads, a sandbag on one foot."""
+    for y in (0.5, 0.8):
+        s0 = len(P.faces)
+        cbox(P, (-0.6, y - 0.1, -0.015), (0.6, y + 0.1, 0.015), PLASTIC, r=0.006, bottom=True)
+        tint(P, s0, WHITE)
+        s0 = len(P.faces)
+        for i in range(-4, 4):
+            x = i * 0.2
+            q = clip_x([(x, y - 0.094), (x + 0.1, y - 0.094), (x + 0.288, y + 0.094), (x + 0.188, y + 0.094)], -0.594, 0.594)
+            for f in (-1, 1):
+                if len(q) >= 3:
+                    P.face([(a, b, f * 0.0155) for a, b in q], PLASTIC, toward=(0, 0, f))
+        tint(P, s0, ORANGE)
+    for x in (-0.5, 0.5):
+        s0 = len(P.faces)
+        for s in (-1, 1):
+            leg = lambda y, zc: [(x + u, y, zc + v) for u, v in crect(-0.025, -0.02, 0.025, 0.02, 0.006)]
+            P.loft([leg(0.0, s * 0.28), leg(0.95, s * 0.02)], PLASTIC, caps=(False, True), smooth=50)
+            cbox(P, (x - 0.04, 0.0, s * 0.28 - 0.04), (x + 0.04, 0.022, s * 0.28 + 0.04), PLASTIC, r=0.006)
+        cbox(P, (x - 0.032, 0.89, -0.045), (x + 0.032, 0.95, 0.045), PLASTIC, r=0.008)
+        for y in (0.5, 0.8):
+            zl = 0.02 + 0.26 * (1 - y / 0.95)
+            cbox(P, (x - 0.012, y - 0.012, -zl), (x + 0.012, y + 0.012, zl), PLASTIC, r=0.003, bottom=True)
+        tint(P, s0, WHITE)
+        s0 = len(P.faces)
+        for y in (0.5, 0.8):
+            for f in (-1, 1):
+                bolt(P, (x, y, f * 0.0155), (0, 0, f), 0.009, GALV, h=0.006)
+        tint(P, s0, DGREY)
+    s0 = len(P.faces)
+    blob(P, (-0.5, 0.055, -0.24), (0.13, 0.045, 0.075), PLASTIC, nu=10, nv=5, seed=4, rough=0.06)
+    tint(P, s0, SAND)
 
 
 @piece('barricade', 'service', (120, 0), 1000, place='road works, closed sidewalks; rails face +-Z')
 def barricade(P):
+    if P.near:
+        return barricade_near(P)
     for y in (0.5, 0.8):
         s0 = len(P.faces)
         blk(P, (-0.6, y - 0.1, -0.015), (0.6, y + 0.1, 0.015), PLASTIC, True)
@@ -342,15 +561,40 @@ def barricade(P):
                     [(x - 0.025, 0.95, s * 0.02 - 0.02), (x + 0.025, 0.95, s * 0.02 - 0.02),
                      (x + 0.025, 0.95, s * 0.02 + 0.02), (x - 0.025, 0.95, s * 0.02 + 0.02)]], PLASTIC, caps=(False, True))
             tint(P, s0, WHITE)
+        if not P.far:                                                  # spreaders across the legs under the rails
+            s0 = len(P.faces)
+            for y in (0.5, 0.8):
+                zl = 0.02 + 0.26 * (1 - y / 0.95)
+                blk(P, (x - 0.015, y - 0.015, -zl), (x + 0.015, y + 0.015, zl), PLASTIC, True)
+            tint(P, s0, WHITE)
 
 
 @piece('crowdBarrier', 'service', (300, 0), 1500, place='events, closed sidewalks, in a row along X (2.3 m apart)')
 def crowd_barrier(P):
+    if P.near:                                       # rounded frame corners, couplers, rubber-capped feet
+        arc = lambda cx, angles: [(cx + 0.07 * math.cos(a), 1.0 + 0.07 * math.sin(a), 0) for a in angles]
+        P.sweep([(-1.15, 0.12, 0)] + arc(-1.08, (math.pi, 5 * math.pi / 6, 2 * math.pi / 3, math.pi / 2))
+                + arc(1.08, (math.pi / 2, math.pi / 3, math.pi / 6, 0.0)) + [(1.15, 0.12, 0)], 0.019, GALV, n=10)
+        P.tube((-1.15, 0.2, 0), (1.15, 0.2, 0), 0.015, GALV, n=8)
+        for i in range(12):
+            x = -1.0 + 2.0 * i / 11
+            P.tube((x, 0.2, 0), (x, 1.07, 0), 0.009, GALV, n=6, caps=(False, False))
+        for x in (-1.05, 1.05):
+            cbox(P, (x - 0.025, 0.0, -0.28), (x + 0.025, 0.012, 0.28), GALV, r=0.003)
+            P.tube((x, 0.012, 0), (-1.15 if x < 0 else 1.15, 0.13, 0), 0.015, GALV, n=8)
+            s0 = len(P.faces)
+            for z in (-1, 1):
+                cbox(P, (x - 0.028, 0.0, z * 0.28 - 0.02), (x + 0.028, 0.016, z * 0.28 + 0.02), RUBBER, r=0.004)
+            tint(P, s0, (0.02, 0.02, 0.02))
+        for y in (0.35, 0.95):                                             # couplers: tabs on the left, hooks on the right
+            cbox(P, (-1.196, y - 0.015, -0.012), (-1.16, y + 0.015, 0.012), GALV, r=0.003, bottom=True)
+            P.sweep([(1.16, y, 0), (1.19, y, 0), (1.19, y - 0.05, 0)], 0.007, GALV, n=5)
+        return
     P.sweep([(-1.15, 0.12, 0), (-1.15, 1.07, 0), (1.15, 1.07, 0), (1.15, 0.12, 0)], 0.019, GALV, n=6)
     P.tube((-1.15, 0.2, 0), (1.15, 0.2, 0), 0.015, GALV, n=6)
-    for i in range(12):
-        x = -1.0 + 2.0 * i / 11
-        P.tube((x, 0.2, 0), (x, 1.07, 0), 0.008, GALV, n=4, caps=(False, False))
+    for i in range(6):                                 # 3 cm bars at twice the pitch (the near level has the 12)
+        x = -1.0 + 2.0 * i / 5
+        P.tube((x, 0.2, 0), (x, 1.07, 0), 0.015, GALV, n=4, caps=(False, False))
     for x in (-1.05, 1.05):
         blk(P, (x - 0.025, 0.0, -0.3), (x + 0.025, 0.012, 0.3), GALV)
         P.tube((x, 0.012, 0), (-1.15 if x < 0 else 1.15, 0.13, 0), 0.015, GALV, n=4)

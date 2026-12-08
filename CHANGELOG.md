@@ -8,7 +8,7 @@
   with a dimension table and source for every figure and the contract (frames, origins, levels, materials, budgets)
   in `tools/blender/street/README.md`. Not placed by the engine yet.
 - The street kit's detail pass: a near level for the first 30 m (`samples/public/street/kit-near.glb`, nodes
-  `<piece>`), so far for the lamps, signals, signs, kerbside, frontage and utility pieces and the New York and Atlanta
+  `<piece>`), so far for the lamps, signals, signs, kerbside, frontage, utility and service pieces and the New York and Atlanta
   pieces (cobra heads with a bolted arm plate, LED optics, fins and a photocell;
   fluted cast-iron and bronze posts with doors, scrolls, prismatic globes and crowned lanterns; mast and pedestal poles
   on base plates with anchor nuts and gussets; signal heads with sectioned doors, hinges, domed lenses in gaskets,
@@ -29,12 +29,16 @@
   tags, a ground wire in its guard, a telecom riser and strand clamp, a crossarm on V-braces with pin insulators, and
   on the transformer pole the can's lugs, bushings and hanger, a fuse cutout, an arrester and the primary leads;
   cabinets and pedestals with door leaves, hinges, padlocks, louvres, labels and the pad-mount's cooling fins; the
-  standpipe's escutcheon, swivel inlets, caps and chains),
+  standpipe's escutcheon, swivel inlets, caps and chains; a ribbed dumpster with a rolled rim, fork pockets and ribbed
+  lids on hinges; the wheeled bin's domed lid, comb bar, axle housing and treaded wheels; rubbish bags with folds and
+  tied necks; pallets of uneven boards on notched stringers; open dairy crates; a striped barricade on spreaders with a
+  sandbag; a crowd barrier with rounded corners, couplers and rubber feet),
   and wear baked into the near and mid vertex colours (occlusion, cavity dirt, edge wear, ground dirt). No texture
   sheet: the engine's `weathering` patch gives the surface breakup without UVs (README "Materials"). The push
   button's sign now faces the pedestrian; the pedestrian head and push button have a far level; the pay station's
   solar panel lies on its hood; the shelter's and the newsstand's middle levels gained their main parts (rails,
-  stile, feet, light housing; the window recess, shutter housing), the cabinets their door leaves; no bar thinner
+  stile, feet, light housing; the window recess, shutter housing), the cabinets their door leaves, the barricade its
+  spreaders; no bar thinner
   than 3 cm in the middle level (the subway entrance's middle level is a third lighter).
 - No two road surfaces lie on each other any more, in any of the four cities: as the roads are built, every spot
   covered by two surfaces at the same height keeps only the one that owns it and the other is cut away there
