@@ -30,7 +30,7 @@ opening, meter screen, news box window, mailbox slot), centred on the origin as 
 import math
 
 from kit import (BLACK, CREAM, DGREEN, DGREY, GREEN, GREY, RED, UP, WHITE, YELLOW, beam, bezel, blk, blob, bolt, card, cbox, cext,
-                 crect, hoop, inset, obox, piece, plate, prism_x, regular, ribbed, screw, seg, shrub, slat, tint, turned)
+                 crect, hoop, inset, lathe_up, obox, piece, plate, prism_x, regular, ribbed, screw, seg, shrub, slat, tint, turned)
 
 GALV, IRON, PAINT, LENS, PLASTIC = 'Street Galv', 'Street Iron', 'Street Paint', 'Street Lens', 'Street Plastic'
 CONC, TIMBER, GLASS, RUBBER, FOLIAGE = 'Street Concrete', 'Street Timber', 'Street Glass', 'Street Rubber', 'Street Foliage'
@@ -902,7 +902,7 @@ def tree_grate(P):
                     P.face([(x0, y + 0.0006, z0), (x0 - sx * 0.012, y + 0.0006, z0), (x0 - sx * 0.012, y + 0.0006, z0 - sz * 0.07 + sz * 0.02 * k),
                             (x0, y + 0.0006, z0 - sz * 0.07 + sz * 0.02 * k)], RUBBER, toward=UP)
         tint(P, s0, (0.02, 0.018, 0.015))
-        P.lathe([(0.28, y), (0.29, y + 0.006), (0.3, y)], IRON, n * 2, caps=(False, False))
+        lathe_up(P, [(0.3, y), (0.29, y + 0.006), (0.28, y)], IRON, n * 2, caps=(False, False))
     s0 = len(P.faces)
     P.face([(x, 0.01, z) for x, _, z in inner], CONC, toward=UP)                         # the soil, just under the grate
     tint(P, s0, SOIL)

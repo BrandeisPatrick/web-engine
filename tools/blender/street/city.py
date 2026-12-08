@@ -18,7 +18,7 @@ import math
 
 from geo import i_section
 from kit import (BLACK, CREAM, DGREEN, GREY, ORANGE, UP, WHITE, beam, bezel, blk, blob, bolt, card, cbox, cext, crect, hoop,
-                 inset, obox, piece, plate, prism_x, ribbed, rounded, screw, seg, shrub, slat, tint, turned)
+                 inset, lathe_up, obox, piece, plate, prism_x, ribbed, rounded, screw, seg, shrub, slat, tint, turned)
 
 GALV, IRON, PAINT, LENS, PLASTIC = 'Street Galv', 'Street Iron', 'Street Paint', 'Street Lens', 'Street Plastic'
 CONC, TIMBER, GLASS, RUBBER, FOLIAGE = 'Street Concrete', 'Street Timber', 'Street Glass', 'Street Rubber', 'Street Foliage'
@@ -28,11 +28,11 @@ SHED_GREEN = (0.03, 0.09, 0.05)
 SUBWAY_GREEN = (0.02, 0.06, 0.04)
 
 
-def railing(P, a, b, h=1.07, step=0.11, post=0.05):
+def railing(P, a, b, h=1.07, step=0.11, post=0.05, span=1.6):
     """A railing from a to b (points on the ground, along X or Z): posts at both ends, top and bottom rails, pickets
     (in the middle level 3 cm pickets at twice the pitch: nothing thinner far off)."""
     if P.near:
-        return railing_near(P, a, b, h, step, post)
+        return railing_near(P, a, b, h, step, post, span)
     ax, az = a
     bx, bz = b
     L = math.hypot(bx - ax, bz - az)
@@ -146,7 +146,7 @@ def steam_stack(P):
         P.lathe([(0.38, y0), (0.38, y1)], PLASTIC, n, caps=(False, False))
         tint(P, s0, c)
     s0 = len(P.faces)
-    P.lathe([(0.38, 3.0), (0.34, 3.0)], RUBBER, n, caps=(False, True))                         # the open top
+    lathe_up(P, [(0.38, 3.0), (0.34, 3.0)], RUBBER, n, caps=(False, True))                      # the open top
     tint(P, s0, BLACK)
 
 
@@ -172,7 +172,7 @@ def steam_stack_near(P):
     P.lathe([(0.38, 2.975), (0.392, 2.982), (0.392, 2.996), (0.375, 3.0), (0.35, 2.994)], PLASTIC, n, caps=(False, False))
     tint(P, s0, WHITE)
     s0 = len(P.faces)
-    P.lathe([(0.35, 2.994), (0.35, 2.7)], RUBBER, n, caps=(False, False))
+    lathe_up(P, [(0.35, 2.994), (0.35, 2.7)], RUBBER, n, caps=(False, False))
     P.face([(x, 2.7, z) for x, z in reversed([(0.35 * math.cos(2 * math.pi * i / n), 0.35 * math.sin(2 * math.pi * i / n))
                                               for i in range(n)])], RUBBER, toward=UP)
     tint(P, s0, BLACK)
@@ -235,10 +235,39 @@ def subway_entrance(P):
 
 
 # ---------------------------------------------------------------- Chicago
+def tuft(P, x, y, z, h, seed, rgb=(0.12, 0.2, 0.06)):
+    """An ornamental grass tuft (near): seven blades fanning out of the soil at y, each one triangle seen from both
+    sides."""
+    s0 = len(P.faces)
+    for i in range(7):
+        a = 2 * math.pi * i / 7 + seed
+        lean = 0.12 + 0.06 * math.sin(seed * 3 + i)
+        tip = (x + lean * h * math.cos(a), y + h * (0.8 + 0.2 * math.sin(seed + i * 2.1)), z + lean * h * math.sin(a))
+        w = (-0.012 * math.sin(a), 0.0, 0.012 * math.cos(a))
+        base = [(x + w[0], y, z + w[2]), (x - w[0], y, z - w[2])]
+        card(P, [base[0], base[1], tip], FOLIAGE)
+    return tint(P, s0, rgb)
+
+
 @piece('medianPlanter', 'city', (300, 40), 3000, place='Chicago: boulevard medians, long side along the road',
        city='chicago')
 def median_planter(P):
     prof = rounded(6.0, 1.5, 0.75, n=seg(P, 6))
+    if P.near:                                       # a curb with a chamfered top and an inner face, soil, shrubs, grass
+        prof = [p for i, p in enumerate(prof) if i == 0 or math.dist(p, prof[i - 1]) > 1e-6]
+        s0 = len(P.faces)
+        ring = lambda q, y: [(x, y, z) for x, z in q]
+        P.loft([ring(prof, 0.0), ring(prof, 0.43), ring(inset(prof, 0.015), 0.45), ring(inset(prof, 0.135), 0.45),
+                ring(inset(prof, 0.15), 0.43), ring(inset(prof, 0.15), 0.4)], CONC, caps=(False, False), smooth=50)
+        tint(P, s0, (0.5, 0.49, 0.45))
+        s0 = len(P.faces)
+        P.face(ring(inset(prof, 0.15), 0.4), CONC, toward=UP)
+        tint(P, s0, SOIL)
+        for i, x in enumerate((-2.0, -0.7, 0.6, 1.9)):
+            shrub(P, (x, 0.64, 0.02 * (i % 2 * 2 - 1)), (0.55, 0.33, 0.42), i + 7, lumps=8)
+        for i, (x, z) in enumerate(((-2.65, 0.1), (-1.35, -0.35), (-0.05, 0.38), (1.25, -0.35), (2.6, 0.05), (1.25, 0.4))):
+            tuft(P, x, 0.4, z, 0.45, i * 1.7 + 0.4)
+        return
     P.prism_y(prof, 0.0, 0.45, CONC, caps=(False, True))
     if P.far:
         P.box((-2.6, 0.45, -0.5), (2.6, 0.9, 0.5), FOLIAGE)
@@ -253,25 +282,53 @@ def median_planter(P):
 @piece('ornateRailing', 'city', (640, 40), 3000, place='Chicago: parks, bridges, riverwalk edges; repeats along +X',
        kind='module', L=2.4, city='chicago')
 def ornate_railing(P):
-    railing(P, (0.0, 0.0), (2.4, 0.0), h=1.12, step=0.15, post=0.06)
+    railing(P, (0.0, 0.0), (2.4, 0.0), h=1.12, step=0.15, post=0.06, span=2.4)
     s0 = len(P.faces)
-    P.lathe([(0.045, 1.12), (0.05, 1.15), (0.04, 1.2), (0.01, 1.22)], IRON, seg(P, 6))           # post finial
+    P.lathe([(0.045, 1.12), (0.05, 1.15), (0.04, 1.2), (0.01, 1.22)] if not P.near else
+            [(0.045, 1.12), (0.05, 1.13), (0.05, 1.145), (0.03, 1.155), (0.035, 1.175), (0.042, 1.19), (0.03, 1.207),
+             (0.012, 1.218), (0.0, 1.222)], IRON, 12 if P.near else seg(P, 6))                    # post finial
     tint(P, s0, (0.03, 0.03, 0.03))
-    if not P.far:
-        blk(P, (0.03, 0.88, -0.012), (2.37, 0.9, 0.012), IRON, True)                            # rail under the rings
+    if P.far:
+        return
+    blk(P, (0.03, 0.88, -0.012), (2.37, 0.9, 0.012), IRON, True)                                # rail under the rings
+    if P.near:                                       # ten rings, each held by collars to the rails above and below
         for i in range(10):
-            hoop(P, (0.15 + 0.235 * i, 0.97, 0.0), 0.06, 0.008, IRON, n=6, m=3, axis='z')
+            x = 0.15 + 0.235 * i
+            hoop(P, (x, 0.97, 0.0), 0.06, 0.008, IRON, n=12, m=4, axis='z')
+            for y in (0.9, 1.04):
+                P.tube((x, y - 0.006, 0.0), (x, y + 0.006, 0.0) if y < 1 else (x, y + 0.02, 0.0), 0.011, IRON, n=6)
+        return
+    for i in range(5):                               # 3 cm rings at twice the pitch (the near level has the ten)
+        hoop(P, (0.15 + 0.47 * i, 0.97, 0.0), 0.06, 0.015, IRON, n=6, m=4, axis='z')
 
 
 # ---------------------------------------------------------------- Miami
+PALM_STONE, CORAL, CORAL_MORTAR = (0.72, 0.62, 0.5), (0.55, 0.47, 0.33), (0.4, 0.35, 0.26)
+PASTEL = (0.25, 0.6, 0.55)
+
+
 @piece('palmRing', 'city', (200, 24), 1200, place='Miami: round a palm on wide sidewalks and medians', city='miami')
 def palm_ring(P):
     n = seg(P, 16)
     s0 = len(P.faces)
+    if P.near:                                       # a fluted wall under a chamfered lip, river stones on the soil
+        ribbed(P, [(0.95, 0.0), (0.95, 0.44)], CONC, 24, 0.022, k=2, caps=(False, False))
+        lathe_up(P, [(0.95, 0.44), (0.98, 0.45), (0.98, 0.49), (0.97, 0.5), (0.61, 0.5), (0.6, 0.49), (0.6, 0.42)], CONC,
+                 40, caps=(False, False))
+        tint(P, s0, PALM_STONE)
+        s0 = len(P.faces)
+        lathe_up(P, [(0.6, 0.42), (0.15, 0.42)], CONC, 40, caps=(False, False))
+        tint(P, s0, SOIL)
+        for i in range(9):
+            a, r = 2 * math.pi * i / 9 + 0.3, 0.3 + 0.2 * ((i * 5) % 3) / 2
+            s0 = len(P.faces)
+            blob(P, (r * math.cos(a), 0.435, r * math.sin(a)), (0.06, 0.03, 0.045), CONC, nu=6, nv=4, seed=i + 2, rough=0.2)
+            tint(P, s0, tuple(c * (0.8 + 0.08 * (i % 3)) for c in (0.55, 0.53, 0.5)))
+        return
     P.lathe([(0.95, 0.0), (0.95, 0.45), (0.98, 0.45), (0.98, 0.5), (0.6, 0.5), (0.6, 0.42)], CONC, n, caps=(False, False))
-    tint(P, s0, (0.72, 0.62, 0.5))
+    tint(P, s0, PALM_STONE)
     s0 = len(P.faces)
-    P.lathe([(0.6, 0.42), (0.15, 0.42)], CONC, n, caps=(False, False))
+    lathe_up(P, [(0.6, 0.42), (0.15, 0.42)], CONC, n, caps=(False, False))
     tint(P, s0, SOIL)
 
 
@@ -280,9 +337,16 @@ def palm_ring(P):
 def coral_wall(P):
     s0 = len(P.faces)
     blk(P, (0.0, 0.0, -0.175), (2.0, 0.7, 0.175), MASONRY)
-    tint(P, s0, (0.55, 0.47, 0.33))
+    tint(P, s0, CORAL_MORTAR if P.near else CORAL)
+    if P.near:                                       # pitted, domed ashlar blocks on both faces under a chamfered cap
+        for f, seed in ((-1, 1), (1, 2)):
+            masonry_face(P, 0.0, 2.0, 0.0, 0.7, ('z', f * 0.175), f, unit=(0.4, 0.175), joint=0.014, rgb=CORAL, seed=seed,
+                         proud=0.004, dome=0.012, pits=2)
     s0 = len(P.faces)
-    blk(P, (0.0, 0.7, -0.2), (2.0, 0.76, 0.2), CONC, True)
+    if P.near:
+        cbox(P, (0.0, 0.7, -0.2), (2.0, 0.76, 0.2), CONC, r=0.01, bottom=True)
+    else:
+        blk(P, (0.0, 0.7, -0.2), (2.0, 0.76, 0.2), CONC, True)
     tint(P, s0, (0.72, 0.68, 0.58))
 
 
@@ -290,25 +354,48 @@ def coral_wall(P):
 def pastel_bench(P):
     s0 = len(P.faces)
     for x in (-0.82, 0.82):
-        blk(P, (x - 0.08, 0.0, -0.22), (x + 0.08, 0.42, 0.22), CONC)
-        obox(P, (x, 0.62, 0.17), (0.12, 0.44, 0.08), CONC, rx=0.18)
+        if P.near:                                   # chamfered ends and back supports
+            cbox(P, (x - 0.08, 0.0, -0.22), (x + 0.08, 0.42, 0.22), CONC, r=0.012)
+            dy, dz = 0.22 * math.cos(0.18), 0.22 * math.sin(0.18)
+            beam(P, (x, 0.62 - dy, 0.17 - dz), (x, 0.62 + dy, 0.17 + dz), 0.12, 0.08, CONC, up=(0, 0, 1), r=0.01)
+        else:
+            blk(P, (x - 0.08, 0.0, -0.22), (x + 0.08, 0.42, 0.22), CONC)
+            obox(P, (x, 0.62, 0.17), (0.12, 0.44, 0.08), CONC, rx=0.18)
     tint(P, s0, (0.75, 0.7, 0.62))
     s0 = len(P.faces)
     for z in (-0.17, -0.06, 0.05, 0.16):
-        blk(P, (-0.95, 0.42, z - 0.045), (0.95, 0.46, z + 0.045), PAINT, True)
+        if P.near:
+            slat(P, -0.95, 0.95, (z, 0.44), 0.09, 0.04, PAINT, axis='x', r=0.008, e=0.006)
+        else:
+            blk(P, (-0.95, 0.42, z - 0.045), (0.95, 0.46, z + 0.045), PAINT, True)
     for y in (0.58, 0.72):
-        obox(P, (0, y, 0.15 + (y - 0.42) * 0.18), (1.9, 0.1, 0.03), PAINT, rx=0.18)
-    tint(P, s0, (0.25, 0.6, 0.55))
+        if P.near:
+            slat(P, -0.95, 0.95, (0.15 + (y - 0.42) * 0.18, y), 0.1, 0.03, PAINT, ang=math.pi / 2 - 0.18, axis='x', r=0.008,
+                 e=0.006)
+        else:
+            obox(P, (0, y, 0.15 + (y - 0.42) * 0.18), (1.9, 0.1, 0.03), PAINT, rx=0.18)
+    tint(P, s0, PASTEL)
+    if P.near:                                       # the slats' screws into the concrete ends
+        s0 = len(P.faces)
+        for x in (-0.82, 0.82):
+            for z in (-0.17, -0.06, 0.05, 0.16):
+                screw(P, (x, 0.46, z), UP, 0.007, GALV)
+            for y in (0.58, 0.72):
+                zc = 0.15 + (y - 0.42) * 0.18
+                screw(P, (x, y, zc - 0.015), (0, 0.18, -1), 0.007, GALV)
+        tint(P, s0, (0.35, 0.35, 0.34))
 
 
 # ---------------------------------------------------------------- Atlanta
 BRICK, MORTAR = (0.33, 0.12, 0.07), (0.42, 0.38, 0.33)
 
 
-def masonry_face(P, u0, u1, y0, y1, plane, side, unit=(0.2, 0.08), joint=0.01, rgb=BRICK, seed=1, proud=0.003):
+def masonry_face(P, u0, u1, y0, y1, plane, side, unit=(0.2, 0.08), joint=0.01, rgb=BRICK, seed=1, proud=0.003, dome=0.0,
+                 pits=0):
     """Units laid in running bond on a wall face, each a quad `proud` in front of the mortar face behind it, tinted a
     little differently (a deterministic hash). plane: ('z', z) for a face across Z (u along X) or ('x', x) for one
-    across X (u along Z); side: the way the face looks (+-1)."""
+    across X (u along Z); side: the way the face looks (+-1). dome: each unit a fan of four triangles whose centre
+    stands this much prouder (rough-faced stone); pits: dark pits on each unit (coral stone)."""
     ax, a = plane
     (w, h), rows = unit, max(1, round((y1 - y0) / unit[1]))
     h = (y1 - y0) / rows
@@ -323,10 +410,28 @@ def masonry_face(P, u0, u1, y0, y1, plane, side, unit=(0.2, 0.08), joint=0.01, r
             ua, ub = max(u0, u) + joint / 2, min(u1, u + w) - joint / 2
             if ub - ua > joint:
                 s0 = len(P.faces)
-                P.face([pt(ua, yb), pt(ub, yb), pt(ub, yt), pt(ua, yt)], 'Street Masonry', toward=toward)
+                corners = [pt(ua, yb), pt(ub, yb), pt(ub, yt), pt(ua, yt)]
+                if dome:
+                    c = pt((ua + ub) / 2, (yb + yt) / 2)
+                    c = tuple(v + (side * dome if (ax, j) in (('z', 2), ('x', 0)) else 0.0) for j, v in enumerate(c))
+                    for q in range(4):
+                        P.face([corners[q], corners[(q + 1) % 4], c], 'Street Masonry', toward=toward)
+                else:
+                    P.face(corners, 'Street Masonry', toward=toward)
                 k = math.sin((r * 31 + i * 17 + seed * 7) * 12.9898) * 43758.5453
                 k = k - math.floor(k)
                 tint(P, s0, tuple(c * (0.82 + 0.34 * k) * (1.0 + (0.06 if j == 0 else -0.04) * (k - 0.5)) for j, c in enumerate(rgb)))
+                s0 = len(P.faces)
+                for m in range(pits):
+                    pu = ua + (ub - ua) * (0.25 + 0.5 * ((k * (m + 3) * 7.1) % 1))
+                    py = yb + (yt - yb) * (0.25 + 0.5 * ((k * (m + 5) * 3.3) % 1))
+                    du, dv = abs(pu - (ua + ub) / 2) / ((ub - ua) / 2), abs(py - (yb + yt) / 2) / ((yt - yb) / 2)
+                    e, lift = 0.012 + 0.008 * m, side * (dome * (1 - max(du, dv)) + 0.002)
+                    q = [pt(pu - e, py - e * 0.7), pt(pu + e, py - e * 0.7), pt(pu + e, py + e * 0.7), pt(pu - e, py + e * 0.7)]
+                    P.face([tuple(v + (lift if (ax, j) in (('z', 2), ('x', 0)) else 0.0) for j, v in enumerate(p)) for p in q],
+                           'Street Masonry', toward=toward)
+                if pits:
+                    tint(P, s0, tuple(c * 0.45 for c in rgb))
             u += w
             i += 1
 

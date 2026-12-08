@@ -212,6 +212,19 @@ def shrub(P, c, r, seed, lumps=14):
         tint(P, s1, ((0.07, 0.17, 0.045), (0.1, 0.21, 0.06), (0.14, 0.27, 0.075))[0 if el < 0.3 else 1 if el < 0.9 else 2])
 
 
+def lathe_up(P, prof, mat, n, **kw):
+    """P.lathe facing as if its profile climbed: outward on a rising wall, inward on a falling one, up on a profile
+    running towards the axis. P.lathe orients its rings by the profile's start and end heights, so a profile that
+    ends lower comes out inside out and one that ends level faces whichever way rounding tips it."""
+    s0, v0 = len(P.faces), len(P.verts)
+    P.lathe(prof, mat, n, **kw)
+    ring = P.verts[v0:v0 + n]
+    c = sum(ring, Vector()) / n
+    if sum(((a - c).cross(b - c) for a, b in zip(ring, ring[1:] + ring[:1])), Vector()).y < 0:
+        P.faces[s0:] = [(f[::-1], m, uv[::-1] if uv else uv, sm) for f, m, uv, sm in P.faces[s0:]]
+    return P
+
+
 def tint(P, start, rgb):
     """Colour the faces added since `start` (their vertex colours)."""
     P.shade(start, lambda p: rgb, down=False)

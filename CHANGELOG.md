@@ -8,8 +8,7 @@
   with a dimension table and source for every figure and the contract (frames, origins, levels, materials, budgets)
   in `tools/blender/street/README.md`. Not placed by the engine yet.
 - The street kit's detail pass: a near level for the first 30 m (`samples/public/street/kit-near.glb`, nodes
-  `<piece>`), so far for the lamps, signals, signs, kerbside, frontage, utility, service, boundary and parking pieces and the New York and Atlanta
-  pieces (cobra heads with a bolted arm plate, LED optics, fins and a photocell;
+  `<piece>`), for all 76 pieces (cobra heads with a bolted arm plate, LED optics, fins and a photocell;
   fluted cast-iron and bronze posts with doors, scrolls, prismatic globes and crowned lanterns; mast and pedestal poles
   on base plates with anchor nuts and gussets; signal heads with sectioned doors, hinges, domed lenses in gaskets,
   lipped visors and a louvred, bordered backplate; the pedestrian head's egg-crate visor; the push button station;
@@ -38,14 +37,16 @@
   wall with tie holes, a control joint and coping; a hedge with a leafy, uneven skin; wheel stops with anchor pins,
   drain notches and tape; the lot light's pier, anchor bolts, handhole, arm plate and finned shoebox head; the ticket
   machine's framed screen, button, card slot, grille, door and louvres; a barrier gate with its hub, clamp and a red
-  and white boom; the stall sign's cap and clamps),
+  and white boom; the stall sign's cap and clamps; Chicago's median planter with a chamfered curb, shrubs and grass
+  tufts and its railing's ring band on collars; Miami's fluted palm ring with river stones, the coral-stone wall of
+  pitted, rough-faced blocks and the pastel bench's chamfered slats screwed to concrete ends),
   and wear baked into the near and mid vertex colours (occlusion, cavity dirt, edge wear, ground dirt). No texture
   sheet: the engine's `weathering` patch gives the surface breakup without UVs (README "Materials"). The push
   button's sign now faces the pedestrian; the pedestrian head and push button have a far level; the pay station's
   solar panel lies on its hood; the shelter's and the newsstand's middle levels gained their main parts (rails,
   stile, feet, light housing; the window recess, shutter housing), the cabinets their door leaves, the barricade its
-  spreaders, the timber fence's boards rest on their rails; no bar thinner
-  than 3 cm in the middle level (the subway entrance's middle level is a third lighter).
+  spreaders, the timber fence's boards rest on their rails, the palm ring's soil faces up (it was inside out); no bar
+  thinner than 3 cm in the middle level (the subway entrance's middle level is a third lighter).
 - No two road surfaces lie on each other any more, in any of the four cities: as the roads are built, every spot
   covered by two surfaces at the same height keeps only the one that owns it and the other is cut away there
   (standard 1.7, `RoadNetwork.trimUnder`: a marked road over a gore, over an unmarked road, over a car park or a
