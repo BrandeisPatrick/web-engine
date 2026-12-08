@@ -50,7 +50,7 @@
 //   input            { actions, touch, assist (default true) }: VehicleInput's (DRIVE_ACTIONS / DRIVE_TOUCH by default)
 //   onInput(game)    per frame after input: the city's own keys
 //   rig              { options, tune(rig) }: ChaseRig options and changes after it is made
-//   hud*(game)       the HUD: { update(dt, game), flash }
+//   hud*(game)       the HUD: { update(dt, game), flash }; the frame rate is for developers, shown only with ?profile
 //   sound(game)      the car sound: { bus, update(dt, car) }; default driveSound (EngineAudio per engine car, road,
 //                    wind and squeal loops, impacts)
 //   props(game)      LooseProps spots; propTypes: their types; roadWorks: a road name: road works in its parking
@@ -202,6 +202,7 @@ async function boot(game, tag) {
   shell.setProgress(0, city.shell.loading || 'Loading…');
   const engine = game.engine = new Engine({
     container: document.getElementById('app'), fixedHz: 120, maxSubsteps: 4, renderer: { antialias: flag('nofx') },
+    // ?profile=<s>: the profiler's table in the console after s seconds (any ?profile: the HUD's frame rate)
     profile: params.get('profile') ? +params.get('profile') : false, ...city.engine, ...S.engine, // the tier's 30 cap; ?fps=0|30 (measuring only): GameShell
   });
   const { scene, camera, renderer } = Object.assign(game, { scene: engine.scene, camera: engine.camera, renderer: engine.renderer });

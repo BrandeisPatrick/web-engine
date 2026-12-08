@@ -1,6 +1,16 @@
 # Changelog
 
 ## Unreleased
+- The four cities' HUDs show players what a shipped driving game shows. The frame-rate readout ("43 fps") beside the
+  compass of Atlanta, Chicago and New York is gone; developers get it back with `?profile` (the flag that already
+  dumps the profiler's table, `?profile=<s>`; F3's overlay is unchanged). The street lines are larger: the cross street
+  and compass line 9 to 11 px, the street 13 to 14 px, and on touch screens the street panel is drawn 1.25 times larger
+  and 10 px further from the RST button. On a 740x360 phone held sideways the cross street measured 7.2 px and now
+  11 px (the street 10.4 to 14 px); on a 1920x1080 desktop 10.8 to 13.2 px (13.75 px on a 3440x1440 display, where
+  the HUD's scale stops at 1.25). Miami: its phone speedometer is drawn 0.52 of its size, not 0.36, and moved left of RST, without
+  the "RPM x1000" caption; its unit and gear read 11.4 px (were 4 and 7.9), its street and "Miami Beach" 12 and 11.2 px
+  (were 10.4 and 7.2); on the desktop the gauge's "RPM x1000" and "KM/H" go from 6.7 and 7.4 to 10.1 px. Nothing
+  overlaps the touch controls at 740x360 with a notch's insets.
 - Miami's buildings take the building kit on the desktop. Its own buildings (`buildings.js`, massing off) place the
   kit's Miami pieces with their near version: the deco eyebrows over windows and in bands (a half-round nose, a drip
   groove, capped ends; a corner piece where two banded walls meet square) in the wall's colour a shade darker, rounded
