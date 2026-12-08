@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="data:," />
+  <title>@vibe/engine samples</title>
+  <style>
+    html, body { margin: 0; background: #0f1115; color: #d6dbe3; font-family: "Avenir Next", system-ui, sans-serif; }
+    main { max-width: 960px; margin: 8vh auto; padding: 0 24px; }
+    h1 { font-weight: 600; font-size: 26px; margin: 0 0 6px; } p { color: #8e97a6; margin: 0 0 28px; }
+    h2 { font-weight: 600; font-size: 15px; margin: 44px 0 4px; color: #aab3c2; }
+    a { color: inherit; text-decoration: none; }
+    a:focus-visible { outline: 2px solid #4b7bec; outline-offset: 3px; }
+    #cities { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    .city { display: block; border: 1px solid #262b35; border-radius: 12px; overflow: hidden; }
+    .city .pic { aspect-ratio: 16 / 9; background: #171a21; }
+    .city img { display: block; width: 100%; height: 100%; object-fit: cover; }
+    .city .txt { padding: 14px 18px 16px; }
+    .city b { display: block; font-size: 18px; } .city span { display: block; color: #8e97a6; font-size: 14px; margin-top: 4px; }
+    .city small { display: block; color: #6c7585; font-size: 13px; margin-top: 10px; }
+    a.city:hover, a.city:focus-visible { border-color: #4b7bec; }
+    .city.soon { opacity: .55; }
+    .more a { display: block; padding: 10px 14px; margin: 8px 0; border: 1px solid #262b35; border-radius: 10px; }
+    .more a:hover { border-color: #4b7bec; } .more b { display: block; font-size: 14px; } .more span { color: #8e97a6; font-size: 12px; }
+    @media (max-width: 640px) { #cities { grid-template-columns: 1fr; } main { margin: 5vh auto; } }
+  </style>
+  <script type="module" crossorigin src="/web-engine/four-cities/assets/index-Bfywdr5R.js"></script>
+  <link rel="modulepreload" crossorigin href="/web-engine/four-cities/assets/modulepreload-polyfill-B5Qt9EMX.js">
+</head>
+<body>
+  <main>
+    <h1>Pick a city to drive</h1>
+    <p>Only the city you pick is downloaded; the browser keeps it for next time.</p>
+    <div id="cities"></div>
+    <div class="more">
+      <h2>More</h2>
+      <a href="./assets/"><b>Asset library</b><span>Every asset in the repository: credits, 3D previews and the code to use each one.</span></a>
+      <a href="./sound-check/"><b>Sound check</b><span>The sound kit's 18 named sounds, each with its waveform and numbers.</span></a>
+      <a href="./starter-walk/"><b>Starter: walk</b><span>A third-person walker to copy: animated character, camera rig, a lamp, a HUD readout.</span></a>
+      <a href="./starter-drive/"><b>Starter: drive</b><span>A road car on the vehicle controller, chase camera, a textured road and a speed readout.</span></a>
+    </div>
+  </main>
+</body>
+</html>

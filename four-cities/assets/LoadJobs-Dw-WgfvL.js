@@ -1,0 +1,1 @@
+const a=new Set;function o(e){return a.add(e),e.catch(l=>console.warn("[engine] a load job failed",l)).finally(()=>a.delete(e)),e}async function n(){for(;a.size;)await Promise.allSettled([...a])}export{n as a,o as l};
