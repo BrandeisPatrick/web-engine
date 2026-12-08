@@ -11,8 +11,11 @@ import { roadStyle, applyFoliageLightingTo, enableFacadeDetail } from '@vibe/eng
 
 export const ATL = `${(import.meta.env && import.meta.env.BASE_URL) || "/"}atlanta/`; // Node (test/world-bridges.mjs): no env
 export const ATL_TIME = 18.3; // the engine's default sun model: under 4 deg up, azimuth 253 (west-south-west)
-/** MapWorld roads: the Connector and its kin are concrete slabs, in a cutting under the streets' bridges (standard 2.1c); worn roads. */
-export const ATL_ROADS = { freeway: 'concrete', cut: true, wear: true };
+/**
+ * MapWorld roads: the Connector and its kin are concrete slabs, in a cutting under the streets' bridges (standard 2.1c);
+ * worn roads; Atlanta's markings (continental crosswalks on its main streets, two lines on the rest: RoadMarkings.js).
+ */
+export const ATL_ROADS = { freeway: 'concrete', cut: true, wear: true, markings: 'atlanta' };
 
 // ------------------------------------------------------------------ the map (bake frame: x east, z south)
 const key = (p) => `${Math.round(p[0])},${Math.round(p[1])}`;

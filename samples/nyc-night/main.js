@@ -68,7 +68,9 @@ startCity({
       moon: { azimuth: 200, elevation: 48 }, maxCasterHeight: 420, skyGain: 0.2,
     },
     spawn: { road: /^7th Avenue$/ },
-    roads: { bridgeRules: true }, // decks by the world standard (section 2); the map's designed places: map-edits.json
+    // decks by the world standard (section 2; the map's designed places: map-edits.json); ladder crosswalks, red bus
+    // lanes, "don't block the box" (RoadMarkings.js)
+    roads: { bridgeRules: true, markings: 'nyc' },
     // Midtown: shop fronts on nearly every street-facing ground floor (Buildings.js storeProb, opt-in; shop fronts: groundfloors.js)
     // massing off: crowns.js, rooftops.js and groundfloors.js dress the towers, and the engine's massing cost 0.2 ms a
     // bench pose on a page already at the edge of 60 frames a second at 3440x1440

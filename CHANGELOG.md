@@ -109,6 +109,21 @@
   `roadStyle`) of the gap a quarter of its points fall under, between its class's figure and 6.0 m; the kerb does not
   move. New York: 199 street pieces, the avenues 4.8 to 5.0 m on average (were 3.4), the cross streets 3.9 m (were
   2.7), room for the street kit and the sidewalk furniture. Atlanta: 120 pieces, 10.7 of 94 km.
+- Road markings read from the map (docs/WORLD_STANDARD.md rule 1.6; `world/RoadMarkings.js`, MapWorld
+  `roads.markings`: `'nyc'`, `'atlanta'` or the default). Each approach to a junction paints what the map says about
+  it: turn arrows in its lanes for the turns the roads leaving it and their one-way rules allow (left from the left
+  lane, right from the right lane, straight on from any; symbols, no lettering), a stop bar where a signal stands or
+  it meets a higher road (as TrafficSim decides who stops), a yield line of triangles at the end of a ramp or slip
+  road, nothing on the road with priority; lane lines run solid for the last 15 m and end at the bar. New York has its
+  ladder crosswalks, red bus lanes in the outer lane of its avenues and main cross streets (5th to 10th, Madison,
+  34th and 42nd Streets: by class, lanes and one-way share of each street) and "don't block the box" hatching at its
+  seven biggest signalised crossings (42nd Street at 5th to 9th and Madison, 34th at 7th), drawn from world position so
+  the ribbons sharing a box draw it alike; Atlanta continental bars on its main streets and two lines across the
+  rest. On the detail tier the asphalt has cast-iron valve boxes and manholes (one with a square of newer patch), trench
+  cuts across one side or both and tar-sealed cracks, all placed by a hash of their position. Chicago and Miami get
+  the junction marks in the default style. All in the road shader from one more ribbon attribute (`aRoad4`, 12 bytes
+  a vertex: Atlanta +1.75 MB, New York +0.41 MB of vertex data): no draw call or triangle added (road mesh Atlanta
+  153,356 vertices and 80,221 triangles, New York 35,333 and 18,130, as before). New test `test/road-markings.mjs`.
 - The ground where the driver looks, in Atlanta and New York (docs/WORLD_STANDARD.md section 7; `world/Ground.js`,
   `MapWorld({ ground: { walk, lawn, lots } })`, `?noground` leaves it out). Sidewalks in concrete flags laid from
   the kerb (1.5 m; New York's 5 ft) with tooled joints, a tone per pour, now and then a replaced, cracked, settled
