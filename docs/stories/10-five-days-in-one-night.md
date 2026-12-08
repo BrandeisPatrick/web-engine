@@ -56,7 +56,7 @@ that had never judged a lowered ramp (attempts 32 and 33).
 Not done by the afternoon of 7 December: the Fable detail passes for New York's and Miami's landmarks, the bridge
 passes for Chicago, New York and Miami, and New York and Miami's two desktop views that stay about 1 % over their
 12 ms budget after two speed passes. The orchestrator's notes record no full 20-step check since the pull request
-opened. And when the owner drove the result that afternoon he found [the flashing road](01-flashing-road.md).
+opened. And when the owner drove the result that afternoon they found [the flashing road](01-flashing-road.md).
 
 ## What is left behind
 
