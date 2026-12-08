@@ -76,7 +76,9 @@ import { createPlayerCar, loadCarModels } from './city-car.js';
 
 // keyboard (W S / arrows, A D, Space or X handbrake, R back on the street, B look back), gamepad (RT / LT,
 // left stick, B / right-stick click handbrake, X reset) and touch: the engine's driving actions without the
-// flight ones (a ground car) and without the camera switch (one chase view; the owner found it caused trouble)
+// flight ones (a ground car) and without the camera switch (one chase view; the owner found it caused trouble).
+// Touch is laid out for a phone held sideways, clear of the notch and the home indicator (safeArea): RST high on the
+// right, under the pause button, so a thumb on GAS (or one reaching for pause) does not reset the car
 const { throttle, brake, steer, lookBack, reset } = VEHICLE_ACTIONS;
 export const DRIVE_ACTIONS = { throttle, brake, steer, lookBack, reset, handbrake: { type: 'button', bindings: ['Space', 'KeyX', { padButton: B.B }, { padButton: B.RS }, { virtual: 'hb' }] } };
 export const DRIVE_TOUCH = [
@@ -84,7 +86,7 @@ export const DRIVE_TOUCH = [
   { type: 'button', id: 'gas', label: 'GAS', side: 'right', x: 78, y: 112, size: 84 },
   { type: 'button', id: 'brake', label: 'BRK', side: 'right', x: 178, y: 86, size: 62 },
   { type: 'button', id: 'hb', label: 'HB', side: 'right', x: 178, y: 168, size: 52 },
-  { type: 'button', id: 'reset', label: 'RST', side: 'right', x: 36, y: 172, size: 42, top: true, fontSize: 10 },
+  { type: 'button', id: 'reset', label: 'RST', side: 'right', x: 36, y: 120, size: 46, top: true, fontSize: 11 },
 ];
 
 /** The default car sound: the engine's sound kit on a 'safe' master; each engine car brings its own EngineAudio. */
@@ -147,11 +149,11 @@ export function startCity(city) {
   const desk = Q.tier === 'desktop';
   const cars = typeof city.cars === 'function' ? city.cars({ desk, Q, S, params }) : city.cars, assist = !city.input || city.input.assist !== false;
   const shell = new GameShell({
-    landscape: true, ...city.shell, quality: Q, storageKey: city.name,
+    landscape: true, soundNote: 'This game has sound', ...city.shell, quality: Q, storageKey: city.name,
     defaults: { ...(assist ? { assist: true } : {}), ...(cars.length > 1 ? { car: city.car || cars[0].id } : {}) },
   });
   const back = Object.assign(document.createElement('a'), { href: import.meta.env.BASE_URL, textContent: 'Change city' }); // the picker
-  back.style.cssText = 'display:block;margin-top:14px;font-size:13px;text-align:center;color:inherit';
+  back.style.cssText = 'display:block;margin-top:2px;padding:12px 0;font-size:13px;line-height:20px;text-align:center;color:inherit';
   shell.pauseCard.append(back);
   const game = {
     city, params, flag, Q, S, shell, assist, desk, cars, held: false, street: ['', ''],
@@ -172,12 +174,13 @@ const CARDS_CSS = `
 .city-car span{display:block;margin-top:4px;font-size:11px;line-height:1.35;font-weight:300;color:var(--ui-mute)}
 .city-car[aria-checked="true"]{border-color:rgba(var(--ui-accent-rgb),.95);background:rgba(var(--ui-accent-rgb),.2)}
 .ui-shell-rows .city-cars{margin:4px 0 12px}
+@media (orientation:landscape) and (max-height:500px){.ui-shell-rows .city-car{min-height:44px;justify-content:center}.ui-shell-rows .city-car span{display:none}}
 `;
 function carCards(shell, cars) {
   injectStyle('city-cars', CARDS_CSS);
   const { el } = UIDom;
   for (const [parent, before] of [[shell.startCard, shell.startButton], [shell.rows, shell.rows.firstChild]]) {
-    const box = el('div', 'city-cars');
+    const box = el('div', parent === shell.startCard ? 'city-cars ui-shell-side' : 'city-cars'); // the start card's right column held sideways
     box.setAttribute('role', 'radiogroup'); box.setAttribute('aria-label', 'Car');
     for (const c of cars) {
       const b = el('button', 'city-car', box);
@@ -316,7 +319,7 @@ async function boot(game, tag) {
   game.hideCar = () => { if (game.player.hide) game.player.hide(); else game.player.root.visible = false; };
   const canvas = renderer.domElement;
   const ia = city.input || {};
-  const input = game.input = new VehicleInput(canvas, { actions: ia.actions || DRIVE_ACTIONS, touch: params.has('touch') ? params.get('touch') !== '0' : 'auto', touchLayout: ia.touch || DRIVE_TOUCH, assist });
+  const input = game.input = new VehicleInput(canvas, { actions: ia.actions || DRIVE_ACTIONS, touch: params.has('touch') ? params.get('touch') !== '0' : 'auto', touchLayout: ia.touch || DRIVE_TOUCH, touchOptions: { safeArea: true }, assist });
   const hud = game.hud = city.hud(game);
   const rig = game.rig = new ChaseRig(camera, canvas, { physics, canopyFromCollider: null, flightFraming: false, ...(city.rig && city.rig.options) });
   if (city.rig && city.rig.tune) city.rig.tune(rig);

@@ -1,8 +1,8 @@
 // HUD for the drive, on the engine's UI kit (UILayer, Panel, Gauge, Readout, Flash, HelpOverlay): an original "dusk
 // dashboard" look: the city corner map bottom-left (samples/shared/city-minimap.js, in neon) with the street name under it, a
 // tachometer arc bottom-right (cyan -> magenta -> red at the limiter) around a large speed readout and the gear,
-// a small clock / odometer readout top-right beside the quality gear, flash messages, the help card, a rotate-
-// your-phone hint in portrait on touch devices.
+// a small clock / odometer readout top-right beside the quality gear, flash messages, the help card (H; touch
+// screens have the shell's help line on the pause card instead; the kit's GameShell asks for landscape).
 import { UILayer, Panel, Gauge, Readout, Flash, HelpOverlay, setTheme, injectStyle, UIDom } from '@vibe/engine/ui';
 import { cityMinimap } from '../shared/city-minimap.js';
 
@@ -32,15 +32,10 @@ const CSS = `
 .mi-title{position:absolute;left:var(--ui-gutter);top:var(--ui-gutter);transform-origin:0 0;transform:scale(var(--ui-scale));
   font:600 15px var(--ui-font);letter-spacing:.42em;color:#fff;text-shadow:0 0 14px rgba(255,61,139,.9),0 0 30px rgba(56,225,255,.4)}
 .mi-title small{display:block;margin-top:4px;font-weight:500;font-size:9px;letter-spacing:.32em;color:rgba(255,255,255,.6);text-shadow:none}
-.mi-rotate{position:fixed;inset:0;z-index:60;display:none;place-items:center;background:rgba(6,6,14,.82);color:#fff;
-  font:500 15px var(--ui-font);letter-spacing:.2em;text-align:center;padding:30px}
-.mi-rotate svg{width:72px;height:72px;margin-bottom:18px;animation:miRot 2.4s ease-in-out infinite}
-@keyframes miRot{0%,20%{transform:rotate(0)}50%,70%{transform:rotate(-90deg)}100%{transform:rotate(0)}}
-@media (orientation:portrait){.mi-touch .mi-rotate{display:grid}}
 /* quiet, small instruments (the reference's HUD is a small corner map and a few numbers): ~9-10 % of the frame width */
 .ui-corner.mi-speedo-wrap{transform:scale(calc(var(--ui-scale) * 0.56))}
 .mi-touch .mi-title,.mi-touch .mi-clock{display:none}
-.mi-touch .ui-corner.mi-speedo-wrap{top:max(10px,env(safe-area-inset-top));bottom:auto;right:calc(max(10px,env(safe-area-inset-right)) + 54px);transform-origin:100% 0;transform:scale(calc(var(--ui-scale) * 0.5))}
+.mi-touch .ui-corner.mi-speedo-wrap{top:max(10px,env(safe-area-inset-top));bottom:auto;right:calc(max(10px,env(safe-area-inset-right)) + 54px);transform-origin:100% 0;transform:scale(calc(var(--ui-scale) * 0.45))}
 @media (max-height:500px){.mi-title{display:none}}
 .mi-osm{position:fixed;left:50%;bottom:max(4px,env(safe-area-inset-bottom));transform:translateX(-50%);font:400 9px var(--ui-font);color:rgba(255,255,255,.45);letter-spacing:.04em;pointer-events:none}
 `;
@@ -50,7 +45,7 @@ export class HUD {
   constructor({ world, input, dress }) {
     const touch = !!(input.touch && input.touch.visible), duneRoad = dress.plugin.duneRoad;
     injectStyle('miami-hud', CSS);
-    const layer = this.layer = new UILayer({ parent: document.body, autoScale: touch ? { refW: 1200, refH: 760, minW: 640, min: 0.5, max: 1.1 } : undefined });
+    const layer = this.layer = new UILayer({ parent: document.body });
     if (touch) document.body.classList.add('mi-touch');
     const { el } = UIDom;
     this.title = el('div', 'mi-title', layer.el);
@@ -62,7 +57,7 @@ export class HUD {
       for (let z = duneRoad.z0; z <= duneRoad.z1; z += 8) line.push([duneRoad.xAt(z), z]);
       data.roads = data.roads.concat([line]); data.roadClasses = data.roadClasses.concat(['secondary']); data.roadLanes = data.roadLanes.concat([2]);
     }
-    this.minimap = cityMinimap({ layer, world, data, corner: touch ? 'tl' : 'bl', size: touch ? 150 : 200, palette: NEON });
+    this.minimap = cityMinimap({ layer, world, data, corner: touch ? 'tl' : 'bl', size: touch ? 130 : 200, palette: NEON });
     this.street = el('div', 'mi-street', this.minimap.panel.el);
     this.street.innerHTML = '&nbsp;';
     // speedometer (bottom-right)
@@ -81,16 +76,12 @@ export class HUD {
     this.flash = new Flash({ parent: layer });
     this.help = new HelpOverlay({
       parent: layer, title: 'NEON COAST <b>·</b> CONTROLS', subtitle: 'Miami Beach at dusk',
-      rows: touch
-        ? [['Left stick', 'Steer'], ['GAS / BRK', 'Throttle / brake, reverse when stopped'], ['HB', 'Handbrake'], ['CAM / RST', 'Camera / back on the road'], ['⚙', 'Graphics quality']]
-        : [['W / ↑', 'Throttle'], ['S / ↓', 'Brake, reverse when stopped'], ['A D / ← →', 'Steer'], ['Space', 'Handbrake'], ['B', 'Look back'],
-          ['C', 'Change camera'], ['R', 'Back on the road'], ['M', 'Mute'], ['1 - 4', 'Dusk / night / golden / noon'], ['H', 'This card'], ['F3', 'Profiler']],
-      footnote: 'Gamepad: RT / LT throttle and brake (analog), left stick steer, B handbrake, Y camera, X reset, ↓ look back. Rumble on impacts. Knock the cones, bins and café chairs around; the beach has a ramp.',
-      hint: touch ? 'TAP <kbd>?</kbd> TO CLOSE' : 'PRESS <kbd>H</kbd> TO HIDE',
+      rows: [['W / ↑', 'Throttle'], ['S / ↓', 'Brake, reverse when stopped'], ['A D / ← →', 'Steer'], ['Space', 'Handbrake'], ['B', 'Look back'],
+        ['R', 'Back on the road'], ['M', 'Mute'], ['1 - 4', 'Dusk / night / golden / noon'], ['H', 'This card'], ['F3', 'Profiler']],
+      footnote: 'Gamepad: RT / LT throttle and brake (analog), left stick steer, B handbrake, X reset, ↓ look back. Rumble on impacts. Knock the cones, bins and café chairs around; the beach has a ramp.',
+      hint: 'PRESS <kbd>H</kbd> TO HIDE',
     });
     el('div', 'mi-osm', layer.el, 'Map data © OpenStreetMap contributors');
-    this.rotate = el('div', 'mi-rotate', document.body);
-    this.rotate.innerHTML = '<div><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.4"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg><div>ROTATE YOUR PHONE</div><div style="opacity:.6;font-size:12px;margin-top:8px;letter-spacing:.1em">Neon Coast plays in landscape</div></div>';
     this._streetT = 0; this._odo = 0; this._lastStreet = '';
   }
 
