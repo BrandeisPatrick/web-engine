@@ -8,7 +8,7 @@
   with a dimension table and source for every figure and the contract (frames, origins, levels, materials, budgets)
   in `tools/blender/street/README.md`. Not placed by the engine yet.
 - The street kit's detail pass: a near level for the first 30 m (`samples/public/street/kit-near.glb`, nodes
-  `<piece>`), so far for the lamps, signals, signs, kerbside, frontage, utility, service and boundary pieces and the New York and Atlanta
+  `<piece>`), so far for the lamps, signals, signs, kerbside, frontage, utility, service, boundary and parking pieces and the New York and Atlanta
   pieces (cobra heads with a bolted arm plate, LED optics, fins and a photocell;
   fluted cast-iron and bronze posts with doors, scrolls, prismatic globes and crowned lanterns; mast and pedestal poles
   on base plates with anchor nuts and gussets; signal heads with sectioned doors, hinges, domed lenses in gaskets,
@@ -35,7 +35,10 @@
   sandbag; a crowd barrier with rounded corners, couplers and rubber feet; chain-link posts in footings with loop
   caps, ties and a rail sleeve, the end post's tension bands and bar, the gate's hinges and fork latch; iron fence
   pickets with flared spears under a ball-finial post; dog-eared fence boards of differing tone, nailed; a cast low
-  wall with tie holes, a control joint and coping; a hedge with a leafy, uneven skin),
+  wall with tie holes, a control joint and coping; a hedge with a leafy, uneven skin; wheel stops with anchor pins,
+  drain notches and tape; the lot light's pier, anchor bolts, handhole, arm plate and finned shoebox head; the ticket
+  machine's framed screen, button, card slot, grille, door and louvres; a barrier gate with its hub, clamp and a red
+  and white boom; the stall sign's cap and clamps),
   and wear baked into the near and mid vertex colours (occlusion, cavity dirt, edge wear, ground dirt). No texture
   sheet: the engine's `weathering` patch gives the surface breakup without UVs (README "Materials"). The push
   button's sign now faces the pedestrian; the pedestrian head and push button have a far level; the pay station's

@@ -30,8 +30,9 @@ import math
 
 from mathutils import Vector
 
-from kit import (BRASS, DGREEN, DGREY, GREEN, GREY, ORANGE, UP, WHITE, YELLOW, beam, blk, blob, bolt, card, cbox, cext, crect,
-                 hoop, inset, obox, piece, plate, prism_x, screw, seg, slat, spline, tint, turned)
+from kit import (BRASS, DGREEN, DGREY, GREEN, GREY, ORANGE, UP, WHITE, YELLOW, beam, bezel, blk, blob, bolt, card, cbox, cext,
+                 crect, hoop, inset, obox, piece, plate, prism_x, screw, seg, slat, spline, tint, turned)
+from poles import post_cap, sign_clamp
 
 GALV, IRON, PAINT, LENS, PLASTIC = 'Street Galv', 'Street Iron', 'Street Paint', 'Street Lens', 'Street Plastic'
 CONC, TIMBER, RUBBER, WIRE, FOLIAGE = 'Street Concrete', 'Street Timber', 'Street Rubber', 'Street Wire', 'Street Foliage'
@@ -817,12 +818,71 @@ def hedge(P):
 @piece('wheelStop', 'parking', (12, 0), 200, place='stall head, 0.6-0.9 m from the stall end, along X')
 def wheel_stop(P):
     s0 = len(P.faces)
-    prism_x(P, [(-0.115, 0.0), (0.115, 0.0), (0.08, 0.127), (-0.08, 0.127)], -0.915, 0.915, CONC, caps=(True, True))
+    if not P.near:
+        prism_x(P, [(-0.115, 0.0), (0.115, 0.0), (0.08, 0.127), (-0.08, 0.127)], -0.915, 0.915, CONC, caps=(True, True))
+        return tint(P, s0, (0.55, 0.53, 0.48))
+    cext(P, [(-0.115, 0.0), (0.115, 0.0), (0.08, 0.127), (-0.08, 0.127)], -0.915, 0.915, CONC, axis='x', r=0.012)
     tint(P, s0, (0.55, 0.53, 0.48))
+    s0 = len(P.faces)                                # anchor pins in their holes, drain notches, worn yellow tape
+    for x in (-0.6, 0.6):
+        P.face([(x - 0.02, 0.1272, -0.02), (x + 0.02, 0.1272, -0.02), (x + 0.02, 0.1272, 0.02), (x - 0.02, 0.1272, 0.02)],
+               CONC, toward=UP)
+        for f in (-1, 1):
+            z = f * 0.1151
+            P.face([(x - 0.07, 0.0, z), (x + 0.07, 0.0, z), (x + 0.07, 0.025, f * 0.1086), (x - 0.07, 0.025, f * 0.1086)],
+                   CONC, toward=(0, 0, f))
+    tint(P, s0, (0.06, 0.06, 0.055))
+    s0 = len(P.faces)
+    for x in (-0.6, 0.6):
+        bolt(P, (x, 0.122, 0.0), (0, 1, 0), 0.012, GALV, h=0.008)
+    tint(P, s0, (0.2, 0.12, 0.07))
+    s0 = len(P.faces)
+    for x in (-0.82, -0.3, 0.3, 0.82):
+        for f in (-1, 1):
+            P.face([(x - 0.05, 0.03, f * 0.1072), (x + 0.05, 0.03, f * 0.1072), (x + 0.05, 0.1, f * 0.0879),
+                    (x - 0.05, 0.1, f * 0.0879)], CONC, toward=(0, 0.25, f))
+    tint(P, s0, (0.6, 0.45, 0.05))
+
+
+def lot_light_near(P):
+    """The lot light, near: a chamfered pier with its form seam, the base plate on four anchor bolts and nuts, a
+    square pole with a handhole and tag, the arm on a bolted plate, the shoebox head with a framed lens and fins."""
+    s0 = len(P.faces)
+    P.lathe([(0.38, 0.0), (0.38, 0.3), (0.38, 0.58), (0.365, 0.6), (0.34, 0.6)], CONC, 20)
+    tint(P, s0, (0.48, 0.47, 0.43))
+    s0 = len(P.faces)
+    cbox(P, (-0.14, 0.6, -0.14), (0.14, 0.625, 0.14), GALV, r=0.004)
+    for x in (-0.11, 0.11):
+        for z in (-0.11, 0.11):
+            P.tube((x, 0.625, z), (x, 0.66, z), 0.011, GALV, n=6, caps=(False, True))
+            bolt(P, (x, 0.625, z), (0, 1, 0), 0.02, GALV, h=0.015)
+    P.loft([[(x, y, z) for x, z in crect(-0.05, -0.05, 0.05, 0.05, 0.006)] for y in (0.625, 2.4, 4.2, 6.0, 7.6)],
+           GALV, caps=(False, True), smooth=40)
+    cbox(P, (-0.035, 1.0, -0.058), (0.035, 1.25, -0.048), GALV, r=0.003)                         # handhole cover
+    for y in (1.02, 1.23):
+        screw(P, (0.0, y, -0.058), (0, 0, -1), 0.006, GALV)
+    cbox(P, (0.05, 7.38, -0.05), (0.06, 7.52, 0.05), GALV, r=0.003, bottom=True)                  # arm plate
+    for y in (7.4, 7.5):
+        for z in (-0.035, 0.035):
+            bolt(P, (0.06, y, z), (1, 0, 0), 0.007, GALV, h=0.005)
+    cbox(P, (0.06, 7.42, -0.03), (0.5, 7.48, 0.03), GALV, r=0.006)                                 # arm
+    s1 = len(P.faces)
+    cbox(P, (-0.03, 1.75, -0.052), (0.03, 1.8, -0.05), GALV, r=0.001)                               # tag
+    tint(P, s1, (0.42, 0.42, 0.41))
+    s0 = len(P.faces)
+    cbox(P, (0.45, 7.33, -0.22), (1.05, 7.47, 0.22), PAINT, r=0.012, bottom=True)                   # head
+    for i in range(7):
+        z = -0.18 + 0.06 * i
+        P.box((0.52, 7.47, z - 0.004), (0.98, 7.48, z + 0.004), PAINT, caps=(False, True))
+    bezel(P, (0.75, 0.0, 7.33), (0.56, 0.4), (0.5, 0.36), 0.008, PAINT, axis='y', face=-1)
+    tint(P, s0, DGREY)
+    P.face([(0.5, 7.325, -0.18), (1.0, 7.325, -0.18), (1.0, 7.325, 0.18), (0.5, 7.325, 0.18)], LENS, toward=(0, -1, 0))
 
 
 @piece('lotLight', 'parking', (140, 24), 2000, place='lot islands, every 25-30 m; head reaches +X')
 def lot_light(P):
+    if P.near:
+        return lot_light_near(P)
     P.lathe([(0.38, 0.0), (0.38, 0.6)], CONC, seg(P, 10))
     blk(P, (-0.05, 0.6, -0.05), (0.05, 7.6, 0.05), GALV)
     blk(P, (0.05, 7.42, -0.03), (0.5, 7.48, 0.03), GALV, True)
@@ -833,9 +893,50 @@ def lot_light(P):
         P.face([(0.5, 7.329, -0.18), (1.0, 7.329, -0.18), (1.0, 7.329, 0.18), (0.5, 7.329, 0.18)], LENS, toward=(0, -1, 0))
 
 
+def ticket_machine_near(P):
+    """The ticket dispenser, near: a chamfered cabinet on a plinth under a sloped hood, a framed screen with a visor,
+    the ticket mouth, a push button, a card slot, an intercom grille, the service door with its lock, side louvres."""
+    s0 = len(P.faces)
+    cbox(P, (-0.26, 0.0, -0.21), (0.26, 0.08, 0.21), PAINT, r=0.006)
+    tint(P, s0, DGREY)
+    s0 = len(P.faces)
+    cbox(P, (-0.25, 0.08, -0.2), (0.25, 1.3, 0.2), PAINT, r=0.01, top=False)
+    cext(P, [(-0.24, 1.3), (0.2, 1.3), (0.2, 1.4), (-0.24, 1.34)], -0.26, 0.26, PAINT, axis='x', r=0.008)
+    cbox(P, (-0.22, 0.14, -0.207), (0.22, 0.7, -0.2), PAINT, r=0.003)                              # service door
+    cbox(P, (-0.15, 1.18, -0.235), (0.15, 1.195, -0.2), PAINT, r=0.004, bottom=True)              # screen visor
+    for s in (-1, 1):
+        louvres(P, (s * 0.2505, 0.45, 0.0), 0.24, 0.2, 5, 'x', s, YELLOW)
+    tint(P, s0, YELLOW)
+    s0 = len(P.faces)
+    bezel(P, (0.0, 1.09, -0.2), (0.28, 0.21), (0.24, 0.18), 0.008, PAINT, axis='z', face=-1)
+    blk(P, (-0.06, 0.85, -0.23), (0.06, 0.93, -0.2), RUBBER, True)                                  # ticket mouth
+    cbox(P, (-0.17, 0.86, -0.212), (-0.11, 0.92, -0.2), PAINT, r=0.003)                            # card slot
+    P.face([(-0.155, 0.885, -0.2125), (-0.125, 0.885, -0.2125), (-0.125, 0.895, -0.2125), (-0.155, 0.895, -0.2125)],
+           RUBBER, toward=(0, 0, -1))
+    turned(P, [(0.032, 0.0), (0.032, 0.008), (0.024, 0.01)], (0.0, 0.78, -0.2), (0, 0, -1), PAINT, 12)  # grille ring
+    tint(P, s0, DGREY)
+    s0 = len(P.faces)
+    turned(P, [(0.03, 0.0), (0.03, 0.012), (0.022, 0.02), (0.0, 0.022)], (0.14, 0.89, -0.2), (0, 0, -1), PLASTIC, 12)
+    tint(P, s0, (0.35, 0.03, 0.02))
+    s0 = len(P.faces)
+    for i in range(3):
+        for j in range(3):
+            P.face([(-0.012 + 0.012 * i - 0.003, 0.768 + 0.012 * j, -0.2082), (-0.012 + 0.012 * i + 0.003, 0.768 + 0.012 * j, -0.2082),
+                    (-0.012 + 0.012 * i + 0.003, 0.774 + 0.012 * j, -0.2082), (-0.012 + 0.012 * i - 0.003, 0.774 + 0.012 * j, -0.2082)],
+                   RUBBER, toward=(0, 0, -1))
+    P.tube((0.17, 0.42, -0.207), (0.17, 0.42, -0.215), 0.012, GALV, n=8)                         # door lock
+    tint(P, s0, (0.02, 0.02, 0.02))
+    s0 = len(P.faces)
+    P.face([(-0.12, 1.0, -0.2012), (0.12, 1.0, -0.2012), (0.12, 1.18, -0.2012), (-0.12, 1.18, -0.2012)], LENS,
+           toward=(0, 0, -1))
+    tint(P, s0, (0.3, 0.5, 0.6))
+
+
 @piece('ticketMachine', 'parking', (60, 0), 1200, place='lot entry island, at the driver\'s window; front (-Z) to '
        'the lane')
 def ticket_machine(P):
+    if P.near:
+        return ticket_machine_near(P)
     s0 = len(P.faces)
     blk(P, (-0.25, 0.0, -0.2), (0.25, 1.3, 0.2), PAINT)
     prism_x(P, [(-0.24, 1.3), (0.2, 1.3), (0.2, 1.4), (-0.24, 1.34)], -0.26, 0.26, PAINT)
@@ -846,8 +947,43 @@ def ticket_machine(P):
     blk(P, (-0.06, 0.85, -0.23), (0.06, 0.93, -0.2), RUBBER, True)                              # ticket mouth
 
 
+def barrier_arm_near(P):
+    """The barrier gate, near: the cabinet on a bolted flange under an overhanging lid, a door with its lock, side
+    louvres, the drive hub and the boom's clamp, the boom in red and white bands to a rubber tip."""
+    s0 = len(P.faces)
+    cbox(P, (-0.19, 0.0, -0.17), (0.19, 0.02, 0.17), PAINT, r=0.004)
+    cbox(P, (-0.17, 0.02, -0.15), (0.17, 0.98, 0.15), PAINT, r=0.01, top=False)
+    cbox(P, (-0.18, 0.98, -0.16), (0.18, 1.0, 0.16), PAINT, r=0.006, bottom=True)
+    cbox(P, (-0.14, 0.1, 0.15), (0.14, 0.82, 0.156), PAINT, r=0.003)                              # door (+Z)
+    for s in (-1, 1):
+        louvres(P, (s * 0.1705, 0.75, 0.0), 0.2, 0.16, 4, 'x', s, YELLOW)
+    tint(P, s0, YELLOW)
+    s0 = len(P.faces)
+    for x in (-0.16, 0.16):
+        for z in (-0.14, 0.14):
+            bolt(P, (x, 0.02, z), (0, 1, 0), 0.012, GALV, h=0.01)
+    P.tube((0.1, 0.45, 0.156), (0.1, 0.45, 0.164), 0.011, GALV, n=8)                              # lock
+    turned(P, [(0.07, 0.0), (0.07, 0.03), (0.06, 0.045), (0.035, 0.05)], (0.0, 0.9, -0.15), (0, 0, -1), GALV, 12)
+    cbox(P, (-0.06, 0.85, -0.215), (0.24, 0.95, -0.195), GALV, r=0.005, bottom=True)              # boom clamp
+    for x in (0.08, 0.2):
+        bolt(P, (x, 0.9, -0.215), (0, 0, -1), 0.009, GALV, h=0.006)
+    tint(P, s0, DGREY)
+    k, x0, x1 = 10, 0.17, 3.17
+    for i in range(k):                                                                            # boom bands
+        s0 = len(P.faces)
+        a, b = x0 + (x1 - x0) * i / k, x0 + (x1 - x0) * (i + 1) / k
+        ra, rb = 0.04 - 0.01 * i / k, 0.04 - 0.01 * (i + 1) / k
+        P.tube((a, 0.9, -0.17), (b, 0.9, -0.17), ra, PAINT, n=10, r1=rb, caps=(i == 0, False))
+        tint(P, s0, (0.45, 0.03, 0.03) if i % 2 else WHITE)
+    s0 = len(P.faces)
+    turned(P, [(0.031, 0.0), (0.031, 0.03), (0.02, 0.04)], (x1, 0.9, -0.17), (1, 0, 0), RUBBER, 10)
+    tint(P, s0, (0.02, 0.02, 0.02))
+
+
 @piece('barrierArm', 'parking', (80, 24), 800, place='lot entry and exit; boom along +X over the lane')
 def barrier_arm(P):
+    if P.near:
+        return barrier_arm_near(P)
     boxt(P, (-0.17, 0.0, -0.15), (0.17, 1.0, 0.15), PAINT, YELLOW)
     s0 = len(P.faces)
     P.tube((0.17, 0.9, -0.17), (3.2, 0.9, -0.17), 0.04, PAINT, n=seg(P, 8), r1=0.03)
@@ -856,7 +992,13 @@ def barrier_arm(P):
         P.tube((0.0, 0.9, -0.15), (0.0, 0.9, -0.2), 0.07, GALV, n=8)                             # hub
 
 
-@piece('stallSign', 'parking', (60, 0), 300, place='stall head, plate (+Z) to the stall')
+@piece('stallSign', 'parking', (60, 0), 400, place='stall head, plate (+Z) to the stall')
 def stall_sign(P):
+    if P.near:                                       # the pipe cap, two band clamps
+        P.lathe([(0.03, 0.0), (0.03, 1.0)] + post_cap(0.03, 2.1), GALV, 12)
+        for y in (1.62, 1.92):
+            sign_clamp(P, y, 0.03, z=0.04)
+        plate(P, 0.3, 0.45, (0, 1.77, 0.04))
+        return
     P.lathe([(0.03, 0.0), (0.03, 2.1)], GALV, seg(P, 8))
     plate(P, 0.3, 0.45, (0, 1.77, 0.04))
