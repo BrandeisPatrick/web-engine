@@ -140,9 +140,13 @@ class RoadBuf {
   }
 }
 
-/** Generic buffer: position, normal, uv, color. */
+/**
+ * Generic buffer: position, normal, uv, color. Triangles added while `detail` is set (the walk's faces: tag; a car
+ * park's wheel stops) are the low relief: kept apart (idxD) and built last, as MeshChunker's triangle class 1
+ * (geometry.userData.triClass, classStarts), for detailWithin to draw near the camera only.
+ */
 export class SolidBuf {
-  constructor(uvScale = 1) { this.pos = []; this.nor = []; this.uv = []; this.col = []; this.idx = []; this.n = 0; this.uvScale = uvScale; }
+  constructor(uvScale = 1) { this.pos = []; this.nor = []; this.uv = []; this.col = []; this.idx = []; this.idxD = []; this.detail = false; this.n = 0; this.uvScale = uvScale; }
   v(x, y, z, nx, ny, nz, c, u, w) {
     this.pos.push(x, y, z); this.nor.push(nx, ny, nz);
     if (u === undefined) {
@@ -158,8 +162,8 @@ export class SolidBuf {
     const ax = P[a * 3], ay = P[a * 3 + 1], az = P[a * 3 + 2];
     const ux = P[b * 3] - ax, uy = P[b * 3 + 1] - ay, uz = P[b * 3 + 2] - az;
     const vx = P[c * 3] - ax, vy = P[c * 3 + 1] - ay, vz = P[c * 3 + 2] - az;
-    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-    if (nx * N[a * 3] + ny * N[a * 3 + 1] + nz * N[a * 3 + 2] >= 0) this.idx.push(a, b, c); else this.idx.push(a, c, b);
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, I = this.detail ? this.idxD : this.idx;
+    if (nx * N[a * 3] + ny * N[a * 3 + 1] + nz * N[a * 3 + 2] >= 0) I.push(a, b, c); else I.push(a, c, b);
   }
   quad(a, b, c, d) { this.tri(a, b, c); this.tri(a, c, d); }
   /** Vertical or arbitrary quad from 4 points with explicit normal (cLow: the colour of p0 and p1). */
@@ -181,17 +185,18 @@ export class SolidBuf {
     this.quadP([P[0][0], y0, P[0][1]], [P[1][0], y0, P[1][1]], [P[2][0], y0, P[2][1]], [P[3][0], y0, P[3][1]], [0, -1, 0], c);
     return P;
   }
-  /** The WALK kind of the vertices that follow (WalkBuf; nothing here). */
-  tag() {}
+  /** The WALK kind of what follows (WalkBuf's vertices): a face (WALK.face) is detail. @param {number} [kind] */
+  tag(kind = 0) { this.detail = (kind & WALK.face) !== 0; }
   build(mat, { cast = false, receive = true } = {}) {
     if (!this.n) return null;
-    const g = new THREE.BufferGeometry();
+    const g = new THREE.BufferGeometry(), D = this.idxD.length, I = D ? this.idx.concat(this.idxD) : this.idx;
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
     if (this.aux) g.setAttribute('aWalk', new THREE.Float32BufferAttribute(this.aux, 3));
-    g.setIndex(this.n > 65535 ? new THREE.Uint32BufferAttribute(this.idx, 1) : new THREE.Uint16BufferAttribute(this.idx, 1));
+    g.setIndex(this.n > 65535 ? new THREE.Uint32BufferAttribute(I, 1) : new THREE.Uint16BufferAttribute(I, 1));
+    if (D) Object.assign(g.userData, { triClass: new Uint8Array(I.length / 3).fill(1, this.idx.length / 3), classStarts: [0, this.idx.length, I.length] });
     g.computeBoundingSphere();
     const m = new THREE.Mesh(g, mat);
     m.castShadow = cast; m.receiveShadow = receive; m.matrixAutoUpdate = false; m.updateMatrix();
@@ -209,7 +214,7 @@ export const WALK = { strip: 0, ramp: 1, corner: 3, face: 4, main: 8 };
 class WalkBuf extends SolidBuf {
   constructor() { super(6); this.aux = []; this.kind = 0; }
   /** @param {number} [kind] */
-  tag(kind = 0) { this.kind = kind; }
+  tag(kind = 0) { super.tag(kind); this.kind = kind; }
   /** @param {number[]} [a] [metres to the kerb line, metres to the frontage] */
   v(x, y, z, nx, ny, nz, c, u, w, a) { this.aux.push(a ? a[0] : 0, a ? a[1] : 0, this.kind); return super.v(x, y, z, nx, ny, nz, c, u, w); }
 }
@@ -1203,6 +1208,7 @@ export class RoadNetwork {
       const d = i === 0 ? q.d[0] : q.d[q.d.length - 1], sg = i === 0 ? -1 : 1, nr = [d[0] * sg, 0, d[1] * sg];
       S.quad(V(i0, yRoad, nr, faceC, 0, yRoad), V(o0, yRoad, nr, faceC, w, yRoad), V(o0, yTop, nr, faceC, w, yTop), V(i0, yTop, nr, faceC, 0, yTop));
     }
+    S.tag(); // no longer the faces (the detail) on the shared buffer
     if (this.raster) {
       for (let i = 0; i < n - 1; i++) {
         const i0 = off(i, hw), i1 = off(i + 1, hw), o0 = off(i, ext[i]), o1 = off(i + 1, ext[i + 1]);

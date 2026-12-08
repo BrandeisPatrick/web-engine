@@ -34,6 +34,28 @@
   scripted drives (`tools/checks/drive.mjs`) report each route's `ride`: the largest jolt and pitch rate, with where, and
   the steps a wheel ran out of travel. The largest left were there before and are not the rule's yet: Atlanta's cutting
   floor at its ramps' feet (50 to 177 m/s2) and Lake Shore Drive's southbound exit to Randolph in Chicago (265 m/s2).
+- The wall kit casts its shadow into the cutting again. The statement that turned it on had slipped into a comment,
+  so since the kit replaced the plain walls nothing cast the walls' shade. The opaque mesh and its near sections cast
+  from the face and the near level (`shadowMaterial` leaves the far level out); the cards cast none. Its cost at
+  Atlanta's bench views: on the desktop 1 to 6 draw calls, 38 to 47 k triangles and 0.05 to 0.11 ms (15.2 ms at the
+  most, of 20); on phones 1 call, 37 to 39 k triangles and 0.05 to 0.06 ms (3.1 ms at the most, of 5). The Atlanta
+  figures in the two entries below include it.
+- Trees cast only into the shadow maps they can reach. Each species' near set is ordered by how close across the sun
+  a crown comes to the camera, and each shadow map draws only the prefix that can reach its box (`shadowCount`): the
+  desktop's near cascade, 120 m wide, drew the trees of an 800 m disc. With the hero level (Atlanta) the near set
+  reaches 20 m past the trees' fade, not 35, as it is redone every 10 m. Atlanta's `piedmont-driver` view (the rail
+  work's picture set, at 1280x800) 3.57 to 3.12 M triangles (the desktop limit is 3.5 M), `washington-driver` 3.45 to
+  2.86 M, with the kerbs' change below; both pictures are the same to the pixel.
+- Far kerbs are no longer drawn. The sidewalks' kerb faces, arrises, back faces and corner faces and the car parks'
+  wheel stops (`SolidBuf.detail`, kept as triangle class 1 of the sidewalks / structures tiles) are drawn only on the
+  tiles within 160 m x MapWorld `reach` of the camera (`detailWithin` in MeshChunker.js), in the view and the shadow
+  maps; farther, a 0.17 m kerb face is two thirds of a pixel or less. They were most of the phone tier's concrete, 90 %
+  of it over 400 m away. With the trees' change above, the mobile bench views (1280x720): Atlanta downtown 1.31 to
+  1.15 M triangles, merge 1.36 to 1.09 M, skyline 1.19 to 0.93 M (the limit is 1.3 M); Chicago 1.15-1.27 M to
+  1.08-1.18 M; New York 0.83-0.91 M to 0.80-0.87 M; Miami 0.47-0.93 M to 0.43-0.87 M. The desktop bench views
+  (2268x1473): Atlanta 2.67-2.98 M to 2.08-2.40 M, Chicago 2.18-2.25 M to 2.00-2.13 M, New York 0.4 to 0.5 % fewer,
+  Miami 1.4 to 4.9 % fewer. Draw calls are the same but for the wall kit's; the 13 mobile pictures differ in at most
+  0.03 % of their pixels.
 - Chicago and Miami dress their streets with the Blender street kit too (the desktop tier; `?nostreetkit` leaves it
   out), each in its own look: `LOOKS` in `world/StreetKit.js` (`streetLook(city)`; `loadStreetKit(base, city)`
   repaints the poles and signal heads as it parses the kit, the baked wear kept, so the look costs nothing to draw; no
