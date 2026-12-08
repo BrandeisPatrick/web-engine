@@ -42,7 +42,7 @@ import { PhysicsWorld } from '../physics/PhysicsWorld.js';
 import { makeFacadeTextures, loadPbrTextures, PBR } from './FacadeTextures.js';
 import { BuildingBuilder, TileBuildingBuilder, BuildingHeights, createFacadeMaterials, releaseTileBuffers } from './Buildings.js';
 import { TileStreamer } from './TileStreamer.js';
-import { RoadNetwork, createRoadMaterial, RBIT, SolidBuf } from './RoadNetwork.js';
+import { RoadNetwork, createRoadMaterial, RBIT, SolidBuf, deckTop } from './RoadNetwork.js';
 import { createWalkMaterial, walkStyle, LAWN, layoutLot, lotDetail, GroundDecals, treePits } from './Ground.js';
 import { GROUND } from './standard.js';
 import { Props } from './Props.js';
@@ -1409,21 +1409,31 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
    */
   getGroundHeight(x, z, y, step = 1.6) {
     if (!Number.isFinite(x) || !Number.isFinite(z)) return 0;
-    let g = this.waterLevel;
+    let g = this.waterLevel, bare = -Infinity;
     if (this.isLand(x, z)) {
-      g = this.terrain ? this.terrain.heightAt(x, z) : 0;
+      g = bare = this.terrain ? this.terrain.heightAt(x, z) : 0;
       g += this.pavingLift(x, z);
     } else if (this.net && this.net.segHash) { // a ground road's paving where the map's shoreline runs into it is solid, as drawn
       this.net.segHash.forEachNear(x, z, 0, (s, t, lat, d) => { if (d <= Math.abs(lat) + 1e-3) g = Math.max(g, s.ha + (s.hb - s.ha) * t); }); // (not past a road's end)
     }
     if (this.deckHash) {
-      const lim = Number.isFinite(y) ? y + step : Infinity;
+      // a deck is read where it is drawn (deckTop); past a segment's end (a short reach that bridges the wedges between
+      // two decks' ends) only where no drawn deck lies at about that height: a plateau over a crest was a step
+      const lim = Number.isFinite(y) ? y + step : Infinity, on = this._deckOn || (this._deckOn = []), past = this._deckPast || (this._deckPast = []);
+      on.length = past.length = 0;
       let deck = -Infinity;
       this.deckHash.forEachNear(x, z, 0, (s, t) => {
-        const h = s.ha + (s.hb - s.ha) * t;
-        if (h > deck && h <= lim) deck = h;
+        const d = s.q ? deckTop(s, x, z) : NaN;
+        if (d === d) on.push(d); else past.push(s.ha + (s.hb - s.ha) * t);
       });
-      if (deck > g || (deck > -Infinity && g > lim)) g = deck;
+      for (const h of on) if (h > deck && h <= lim) deck = h;
+      const drawn = deck > -Infinity && deck >= bare; // a deck drawn here on the ground is the road, not the sidewalk the raster has under it
+      next: for (const h of past) {
+        if (!(h > deck && h <= lim)) continue;
+        for (const d of on) if (Math.abs(d - h) < 0.5) continue next;
+        deck = h;
+      }
+      if (drawn || deck > g || (deck > -Infinity && g > lim)) g = deck;
     }
     return g;
   }
