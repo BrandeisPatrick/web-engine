@@ -3,7 +3,8 @@
 //   - the verge class: over the city's box, a texel every VERGE.cell m saying grass or concrete by context (concrete
 //     under and beside a deck, in a built-up block, on a pier, round a building's foot; grass elsewhere: embankments,
 //     open land, the islands). The ground material (Shore.js createGroundMaterial) draws it in place of its base
-//     ground, so no road looks onto the bare base; nothing is added to the scene for it.
+//     ground, so no road looks onto the bare base; nothing is added to the scene for it. Past the city's box it leaves
+//     the context ring's painted streets and yards alone (they are the ground there).
 //   - islands: past each gore's painted wedge (RoadMerges.js, RoadNetwork.gores), the land between the ramp and the
 //     main carriageway: a kerb along both edges and round the nose, grass inside (at street level) or a raised
 //     concrete slab (in a cutting); none of it under a deck (the bridge's piers stand there) or on a deck.

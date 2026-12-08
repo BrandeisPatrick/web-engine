@@ -390,7 +390,8 @@ marked, protected and fenced where a car could leave the road.
      3 m of a building's foot, on a pier;
    - **mown grass** everywhere else: embankments, open land, yards, and the islands behind the exits' gores.
    The ground shader draws it from a texel every 4 m over the map's box and 80 m past it (no geometry, no draw call);
-   in a city with a land class only its urban land is redrawn, natural land keeps its grass, scrub and rock.
+   in a city with a land class only its urban land is redrawn, natural land keeps its grass, scrub and rock, and past
+   the map's box the context ring's painted streets and yards stay as they are (they are the ground there).
    The floor of a cutting (section 4) is the same concrete, a light apron under the carriageways, not asphalt.
 2. **The gore** is paved and painted with chevrons from where the ramp leaves the main road to where their pavings are
    4.5 m apart (`RoadMerges.js`, as before).

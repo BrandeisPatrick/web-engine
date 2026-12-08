@@ -201,7 +201,8 @@ float gNat = 0.0, gDet = 0.0, gStreet = 0.0;
   diffuseColor.rgb = mix(nat, built, urban);
   if (uVergeOn > 0.5) { // the verge: mown grass or a concrete apron by context, never the bare base (Verge.js)
     vec2 vu = (p - uVergeRect.xy) * uVergeRect.zw;
-    float vw = (uVergeOn > 1.5 ? urban : 1.0) * step(0.0, vu.x) * step(vu.x, 1.0) * step(0.0, vu.y) * step(vu.y, 1.0);
+    // (not over the context ring's painted streets and yards past the city's box: they are its ground there)
+    float vw = (uVergeOn > 1.5 ? urban : 1.0) * (inCity ? 1.0 : 1.0 - cls.a) * step(0.0, vu.x) * step(vu.x, 1.0) * step(0.0, vu.y) * step(vu.y, 1.0);
     if (vw > 0.0) {
       float conc = smoothstep(0.3, 0.7, texture2D(uVerge, vu).r);
       vec3 gr = texture2D(uVGrass, p / uVSize.x).rgb;

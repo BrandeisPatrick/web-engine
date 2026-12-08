@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- The verge stays off the context ring past the map's box: in New York its 80 m band past the box drew grass and
+  concrete over the ring's painted streets and yards (seen from above at the Park Avenue Viaduct). The ground shader
+  now draws the verge there only where the ring paints no street grid (`Shore.js`, WORLD_STANDARD 6 rule 1).
 - Parked cars leave a lane to drive (docs/WORLD_STANDARD.md section 1 rule 8, `PARK_CLEAR` 3.3 m in standard.js).
   New York's one-lane side streets (8 m: one 3.2 m lane between two parking lanes) had cars parked on both sides, and
   a scripted drive down West 39th Street hit them twice at 22 m/s. A one-lane street now parks on its right side only,
