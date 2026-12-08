@@ -1,6 +1,15 @@
 # Changelog
 
 ## Unreleased
+- The scripted drive's speed for a turn counts the turn still to make from where the car points
+  (`tools/checks/drive.mjs`). It counted from the start of the segment the car was on, so a bend half driven fell out
+  of it: on New York's park-viaduct-south, halfway round the right-hand bend at the viaduct's foot, the speed it allowed
+  jumped from 13 to 17 m/s, the car floored it with the wheel still turned, ran wide and cut the inside of the jog that
+  follows, clipping a post at (659, 630). Whether the car turned in depended on where the gearbox's shift cut fell; the
+  stronger brakes of the car-physics change (7175a9e) moved the run's speeds so that it never did (four drives in four
+  hit there). With the turn counted from the car, four in four are clean on that world (the route's largest distance
+  from its line 3.1 to 3.3 m, against 7.4 to 7.6 with the hit). The car's physics is unchanged: its shorter braking
+  stays.
 - The verge stays off the context ring past the map's box: in New York its 80 m band past the box drew grass and
   concrete over the ring's painted streets and yards (seen from above at the Park Avenue Viaduct). The ground shader
   now draws the verge there only where the ring paints no street grid (`Shore.js`, WORLD_STANDARD 6 rule 1).

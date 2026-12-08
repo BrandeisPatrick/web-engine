@@ -1,5 +1,5 @@
 // Scripted drives: the player's car follows each route of a list (bake-frame waypoints [[x, z], ...]) on a city page,
-// steered by pure pursuit at up to 22 m/s (slower into turns, 4 m/s2 sideways), and per route reports
+// steered by pure pursuit at up to 22 m/s (slower for the turn still to make, 4 m/s2 sideways), and per route reports
 //   hits   frames where the car lost more than 4 m/s at once (it struck something), with where
 //   falls  frames with the car more than 1 m below the road surface under it (it fell through)
 //   off    the largest distance from the route's line (m): a car that cannot follow it, or a route that is wrong
@@ -34,7 +34,7 @@ function pageDrive({ wp, secs, half, fresh, time }) {
     }
   }
   const P = D.P, st = D.st, wrap = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
-  const pursue = (x, z, look) => { // nearest point on the line (searching on from the last segment), a target `look` m on, the speed for the turn ahead
+  const pursue = (x, z, h, look) => { // nearest point on the line (searching on from the last segment), a target `look` m on, the speed for the turn ahead
     let best = Infinity, bj = D.seg, bt = 0;
     for (let j = Math.max(0, D.seg - 1); j < Math.min(P.length - 1, D.seg + 6); j++) {
       const a = P[j], b = P[j + 1], dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))), d = Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z);
@@ -45,15 +45,17 @@ function pageDrive({ wp, secs, half, fresh, time }) {
     for (;;) { const a = P[j], b = P[j + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, r = (1 - t) * L;
       if (r >= left || j + 2 >= P.length) { const u = Math.min(1, t + left / L); tx = a[0] + (b[0] - a[0]) * u; tz = a[1] + (b[1] - a[1]) * u; break; }
       left -= r; j++; t = 0; }
-    let turn = 0, dist = 0, prev = null;
-    for (let i = bj; i + 1 < P.length && dist < 40; i++) { const a = Math.atan2(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]); if (prev !== null) turn += Math.abs(wrap(a - prev)); prev = a; dist += Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]) * (i === bj ? 1 - bt : 1); }
+    // the turn still to make within 40 m, from where the car points (heading h): counted from the segment's start, a
+    // bend half driven fell out of it and the car floored it with the wheel still turned (park-viaduct-south's jog)
+    let turn = 0, dist = 0, prev = h + Math.PI;
+    for (let i = bj; i + 1 < P.length && dist < 40; i++) { const a = Math.atan2(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]); turn += Math.abs(wrap(a - prev)); prev = a; dist += Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]) * (i === bj ? 1 - bt : 1); }
     const end = P[P.length - 1];
     return { tx, tz, vmax: Math.max(7, Math.min(22, Math.sqrt(4 * Math.max(dist, 10) / Math.max(turn, 1e-3)))), done: bj === P.length - 2 && Math.hypot(end[0] - x, end[1] - z) < 10 };
   };
   const orig = p.drive.bind(p);
   let done = false;
   p.drive = () => {
-    const x = vc.position.x, z = vc.position.z, v = Math.abs(vc.speed || 0), q = pursue(x, z, Math.max(7, 0.7 * v));
+    const x = vc.position.x, z = vc.position.z, v = Math.abs(vc.speed || 0), q = pursue(x, z, vc.heading, Math.max(7, 0.7 * v));
     if (q.done) done = true;
     const err = wrap(Math.atan2(-(q.tx - x), -(q.tz - z)) - vc.heading), vmax = Math.abs(err) > 0.5 ? 7 : q.vmax;
     orig({ throttle: done ? 0 : v < vmax ? 1 : 0, brake: done ? 1 : v > vmax + 2 ? 0.6 : 0, steer: Math.max(-1, Math.min(1, -err * 2)), handbrake: false });

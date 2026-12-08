@@ -195,9 +195,10 @@ sheet's spec: `{"out": "sheet.png", "title": "...", "size": 480, "panels": [{"la
 
 ### `tools/checks/drive.mjs`: can a car drive it?
 
-The player's car follows each route by pure pursuit (up to 22 m/s, slower into turns) and per route reports hits
-(a frame losing more than 4 m/s), falls (more than 1 m below the road surface), the largest distance from the route,
-whether it finished, the steepest grade and the top speed; exit 1 when any route hits, falls or does not finish.
+The player's car follows each route by pure pursuit (up to 22 m/s, slower for the turn still to make within 40 m,
+counted from where the car points) and per route reports hits (a frame losing more than 4 m/s), falls (more than
+1 m below the road surface), the largest distance from the route, whether it finished, the steepest grade and the
+top speed; exit 1 when any route hits, falls or does not finish.
 Atlanta's 40 routes (`tools/checks/data/atlanta-routes.json`) are the Connector both ways in two pieces each, every
 ramp the designed map keeps (`ramp-nb-on-spring`, ...), on-and-off pairs, and the streets over the cutting.
 Chicago's 19 (`chicago-routes.json`) are Lake Shore Drive both ways with its Randolph and Illinois exits, the river
