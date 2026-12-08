@@ -3,23 +3,23 @@
   "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)",
   "chrome": "158.0.8127.108",
   "updated": "2026-12-08",
-  "commit": "685ac74",
+  "commit": "33b4bab",
   "frames": 24,
   "repeats": 5,
-  "score": 168.6,
+  "score": 167.2,
   "views": {
     "nyc-night": {
       "size": "2268x1473",
       "tier": "desktop",
-      "heapMB": 425.2,
+      "heapMB": 425.5,
       "assetMB": 28.6,
-      "loadMs": 6295,
+      "loadMs": 6147,
       "poses": {
         "avenue": {
-          "ms": 15.93,
-          "spread": 0.005,
+          "ms": 16.1,
+          "spread": 0.01,
           "drawCalls": 205,
-          "triangles": 1863807,
+          "triangles": 1864257,
           "textures": 158,
           "programs": 106,
           "hash": "06643285",
@@ -48,10 +48,10 @@
           }
         },
         "square": {
-          "ms": 15.38,
-          "spread": 0.005,
+          "ms": 15.45,
+          "spread": 0.003,
           "drawCalls": 211,
-          "triangles": 1750501,
+          "triangles": 1750619,
           "textures": 158,
           "programs": 106,
           "hash": "47e7fd1e",
@@ -80,10 +80,10 @@
           }
         },
         "sidewalk": {
-          "ms": 15.97,
-          "spread": 0.006,
+          "ms": 15.88,
+          "spread": 0.017,
           "drawCalls": 222,
-          "triangles": 1869734,
+          "triangles": 1869852,
           "textures": 158,
           "programs": 106,
           "hash": "3da82990",
@@ -116,15 +116,15 @@
     "nyc-night-mobile": {
       "size": "1280x720",
       "tier": "mobile",
-      "heapMB": 272.9,
+      "heapMB": 273.2,
       "assetMB": 9.92,
-      "loadMs": 3630,
+      "loadMs": 3642,
       "poses": {
         "avenue": {
-          "ms": 3.33,
-          "spread": 0.011,
+          "ms": 3.31,
+          "spread": 0.004,
           "drawCalls": 192,
-          "triangles": 800861,
+          "triangles": 801501,
           "textures": 105,
           "programs": 131,
           "hash": "214c6a24",
@@ -153,10 +153,10 @@
           }
         },
         "square": {
-          "ms": 3.54,
-          "spread": 0.002,
+          "ms": 3.55,
+          "spread": 0.004,
           "drawCalls": 218,
-          "triangles": 866194,
+          "triangles": 866834,
           "textures": 105,
           "programs": 132,
           "hash": "3dffe91d",
@@ -184,10 +184,10 @@
           }
         },
         "sidewalk": {
-          "ms": 3.42,
-          "spread": 0.001,
+          "ms": 3.39,
+          "spread": 0.007,
           "drawCalls": 193,
-          "triangles": 842371,
+          "triangles": 843011,
           "textures": 105,
           "programs": 132,
           "hash": "28ccc6bd",
@@ -219,24 +219,24 @@
     "miami-drive": {
       "size": "2268x1473",
       "tier": "desktop",
-      "heapMB": 272.1,
-      "assetMB": 25.62,
-      "loadMs": 5402,
+      "heapMB": 760.1,
+      "assetMB": 29.5,
+      "loadMs": 5671,
       "poses": {
         "chase": {
-          "ms": 14.54,
-          "spread": 0.005,
-          "drawCalls": 224,
-          "triangles": 1677647,
-          "textures": 175,
-          "programs": 133,
-          "hash": "cb584247",
+          "ms": 14.79,
+          "spread": 0.006,
+          "drawCalls": 229,
+          "triangles": 1818199,
+          "textures": 178,
+          "programs": 134,
+          "hash": "fff2601b",
           "imageNoise": {
             "meanAbs": 0.011,
-            "pctOver8": 0.03
+            "pctOver8": 0.02
           },
           "look": {
-            "lumMean": 75.32,
+            "lumMean": 75.31,
             "lumMedian": 72,
             "p90": 123,
             "p99": 156,
@@ -247,7 +247,7 @@
             "over240": 0,
             "satMean": 0.276,
             "hues": {
-              "red": 23.7,
+              "red": 23.8,
               "orange": 19,
               "yellow": 1,
               "rose": 0.8
@@ -255,44 +255,44 @@
           }
         },
         "strip": {
-          "ms": 12.64,
-          "spread": 0.002,
-          "drawCalls": 245,
-          "triangles": 1756110,
-          "textures": 175,
-          "programs": 133,
-          "hash": "1e68adaf",
+          "ms": 13.04,
+          "spread": 0.003,
+          "drawCalls": 252,
+          "triangles": 1898944,
+          "textures": 178,
+          "programs": 134,
+          "hash": "be6f0179",
           "imageNoise": {
             "meanAbs": 0.004,
             "pctOver8": 0
           },
           "look": {
-            "lumMean": 74.12,
-            "lumMedian": 69,
+            "lumMean": 74.11,
+            "lumMedian": 68,
             "p90": 118,
             "p99": 179,
             "lumMax": 232.34,
-            "under40": 15.51,
-            "under80": 58.48,
-            "over160": 2.24,
+            "under40": 15.19,
+            "under80": 58.66,
+            "over160": 2.23,
             "over240": 0,
-            "satMean": 0.215,
+            "satMean": 0.216,
             "hues": {
               "red": 7.5,
-              "orange": 10.2,
+              "orange": 10.4,
               "yellow": 2.6,
               "lime": 0.5
             }
           }
         },
         "beach": {
-          "ms": 8.58,
-          "spread": 0.006,
-          "drawCalls": 163,
-          "triangles": 772656,
-          "textures": 175,
-          "programs": 133,
-          "hash": "dd224624",
+          "ms": 8.68,
+          "spread": 0.003,
+          "drawCalls": 167,
+          "triangles": 845520,
+          "textures": 178,
+          "programs": 134,
+          "hash": "7a1efd27",
           "imageNoise": {
             "meanAbs": 0,
             "pctOver8": 0
@@ -315,25 +315,25 @@
           }
         },
         "car": {
-          "ms": 13.3,
-          "spread": 0.011,
-          "drawCalls": 207,
-          "triangles": 1511398,
-          "textures": 175,
-          "programs": 133,
-          "hash": "30faca53",
+          "ms": 13.52,
+          "spread": 0.006,
+          "drawCalls": 212,
+          "triangles": 1656554,
+          "textures": 178,
+          "programs": 134,
+          "hash": "91422b1e",
           "imageNoise": {
             "meanAbs": 0,
             "pctOver8": 0
           },
           "look": {
-            "lumMean": 64.73,
+            "lumMean": 64.72,
             "lumMedian": 55,
             "p90": 108,
             "p99": 147,
             "lumMax": 224.39,
             "under40": 17.42,
-            "under80": 72.52,
+            "under80": 72.53,
             "over160": 0.58,
             "over240": 0,
             "satMean": 0.225,
@@ -349,24 +349,24 @@
     "miami-drive-mobile": {
       "size": "1280x720",
       "tier": "mobile",
-      "heapMB": 162.4,
+      "heapMB": 162.9,
       "assetMB": 5.19,
-      "loadMs": 3561,
+      "loadMs": 3545,
       "poses": {
         "chase": {
-          "ms": 2.27,
-          "spread": 0.002,
+          "ms": 2.31,
+          "spread": 0.005,
           "drawCalls": 162,
-          "triangles": 621810,
+          "triangles": 622106,
           "textures": 105,
           "programs": 131,
-          "hash": "6b83b8c7",
+          "hash": "e62eb779",
           "imageNoise": {
-            "meanAbs": 0.005,
+            "meanAbs": 0.007,
             "pctOver8": 0
           },
           "look": {
-            "lumMean": 74.42,
+            "lumMean": 74.43,
             "lumMedian": 71,
             "p90": 117,
             "p99": 152,
@@ -384,13 +384,13 @@
           }
         },
         "strip": {
-          "ms": 2.35,
-          "spread": 0.004,
+          "ms": 2.38,
+          "spread": 0.005,
           "drawCalls": 187,
-          "triangles": 753011,
+          "triangles": 753307,
           "textures": 105,
           "programs": 138,
-          "hash": "739eee1a",
+          "hash": "2f6f3274",
           "imageNoise": {
             "meanAbs": 0.001,
             "pctOver8": 0
@@ -414,10 +414,10 @@
           }
         },
         "beach": {
-          "ms": 1.53,
-          "spread": 0.003,
+          "ms": 1.55,
+          "spread": 0,
           "drawCalls": 154,
-          "triangles": 474313,
+          "triangles": 474609,
           "textures": 105,
           "programs": 138,
           "hash": "694296c0",
@@ -443,10 +443,10 @@
           }
         },
         "car": {
-          "ms": 2.13,
-          "spread": 0.008,
+          "ms": 2.14,
+          "spread": 0.002,
           "drawCalls": 150,
-          "triangles": 581558,
+          "triangles": 581854,
           "textures": 105,
           "programs": 138,
           "hash": "c5637dd5",
@@ -477,18 +477,18 @@
     "chicago-drive": {
       "size": "2268x1473",
       "tier": "desktop",
-      "heapMB": 374.2,
+      "heapMB": 382.3,
       "assetMB": 10.5,
-      "loadMs": 5346,
+      "loadMs": 5333,
       "poses": {
         "el": {
-          "ms": 14.63,
-          "spread": 0.001,
-          "drawCalls": 297,
-          "triangles": 2005328,
+          "ms": 14.66,
+          "spread": 0.005,
+          "drawCalls": 299,
+          "triangles": 2020778,
           "textures": 106,
           "programs": 91,
-          "hash": "456e09ba",
+          "hash": "af8a207d",
           "imageNoise": {
             "meanAbs": 0,
             "pctOver8": 0
@@ -499,7 +499,7 @@
             "p90": 135,
             "p99": 197,
             "lumMax": 211.51,
-            "under40": 19.66,
+            "under40": 19.67,
             "under80": 70.32,
             "over160": 4.86,
             "over240": 0,
@@ -510,26 +510,26 @@
           }
         },
         "bridge": {
-          "ms": 13,
-          "spread": 0.005,
-          "drawCalls": 258,
-          "triangles": 2127155,
+          "ms": 13.03,
+          "spread": 0.002,
+          "drawCalls": 255,
+          "triangles": 2141141,
           "textures": 106,
           "programs": 91,
-          "hash": "cee1f973",
+          "hash": "5715a9c8",
           "imageNoise": {
             "meanAbs": 0,
             "pctOver8": 0
           },
           "look": {
-            "lumMean": 83.62,
+            "lumMean": 83.57,
             "lumMedian": 67,
             "p90": 158,
             "p99": 186,
-            "lumMax": 212.33,
-            "under40": 10.79,
-            "under80": 59.77,
-            "over160": 8.89,
+            "lumMax": 211.43,
+            "under40": 11,
+            "under80": 59.79,
+            "over160": 8.88,
             "over240": 0,
             "satMean": 0.455,
             "hues": {
@@ -537,39 +537,39 @@
               "orange": 1.1,
               "green": 2.3,
               "spring": 1.9,
-              "azure": 62.8
+              "azure": 62.6
             }
           }
         },
         "lake": {
-          "ms": 12.2,
-          "spread": 0.006,
-          "drawCalls": 225,
-          "triangles": 1999994,
+          "ms": 12.4,
+          "spread": 0.007,
+          "drawCalls": 227,
+          "triangles": 2004070,
           "textures": 106,
           "programs": 91,
-          "hash": "b6133d45",
+          "hash": "0967d282",
           "imageNoise": {
             "meanAbs": 0,
             "pctOver8": 0
           },
           "look": {
-            "lumMean": 91.19,
+            "lumMean": 91.3,
             "lumMedian": 68,
             "p90": 186,
             "p99": 212,
-            "lumMax": 225.29,
-            "under40": 6.12,
-            "under80": 59.56,
-            "over160": 17.88,
+            "lumMax": 225.07,
+            "under40": 6.13,
+            "under80": 59.46,
+            "over160": 17.9,
             "over240": 0,
-            "satMean": 0.435,
+            "satMean": 0.434,
             "hues": {
               "lime": 2.5,
               "green": 4.4,
               "spring": 3.4,
               "cyan": 0.7,
-              "azure": 65.5
+              "azure": 65.3
             }
           }
         }
@@ -578,24 +578,24 @@
     "chicago-drive-mobile": {
       "size": "1280x720",
       "tier": "mobile",
-      "heapMB": 270.9,
+      "heapMB": 279.2,
       "assetMB": 4.25,
-      "loadMs": 4188,
+      "loadMs": 4279,
       "poses": {
         "el": {
-          "ms": 2.58,
-          "spread": 0.015,
+          "ms": 2.63,
+          "spread": 0.013,
           "drawCalls": 194,
-          "triangles": 1179545,
+          "triangles": 1187207,
           "textures": 86,
           "programs": 77,
-          "hash": "ba639435",
+          "hash": "19336181",
           "imageNoise": {
             "meanAbs": 0,
             "pctOver8": 0
           },
           "look": {
-            "lumMean": 75.19,
+            "lumMean": 75.2,
             "lumMedian": 64,
             "p90": 139,
             "p99": 198,
@@ -611,65 +611,65 @@
           }
         },
         "bridge": {
-          "ms": 2.33,
-          "spread": 0.005,
+          "ms": 2.39,
+          "spread": 0.002,
           "drawCalls": 172,
-          "triangles": 1089247,
+          "triangles": 1101993,
           "textures": 86,
           "programs": 77,
-          "hash": "65014dbf",
+          "hash": "3b43df2a",
           "imageNoise": {
             "meanAbs": 0,
             "pctOver8": 0
           },
           "look": {
-            "lumMean": 86.09,
+            "lumMean": 86.15,
             "lumMedian": 68,
             "p90": 158,
             "p99": 186,
-            "lumMax": 210.43,
-            "under40": 8.14,
-            "under80": 58.34,
-            "over160": 8.9,
+            "lumMax": 210.35,
+            "under40": 8.2,
+            "under80": 58.24,
+            "over160": 8.98,
             "over240": 0,
-            "satMean": 0.437,
+            "satMean": 0.436,
             "hues": {
               "red": 2.8,
               "lime": 1.3,
               "green": 2.5,
-              "spring": 1.2,
+              "spring": 1.1,
               "azure": 61.9
             }
           }
         },
         "lake": {
-          "ms": 2.35,
-          "spread": 0.005,
+          "ms": 2.33,
+          "spread": 0.009,
           "drawCalls": 148,
-          "triangles": 1081864,
+          "triangles": 1079920,
           "textures": 86,
           "programs": 77,
-          "hash": "8a3d7784",
+          "hash": "39e4909d",
           "imageNoise": {
             "meanAbs": 0,
             "pctOver8": 0
           },
           "look": {
-            "lumMean": 92.25,
+            "lumMean": 92.35,
             "lumMedian": 71,
             "p90": 183,
             "p99": 211,
             "lumMax": 217.36,
-            "under40": 3.59,
-            "under80": 58.1,
-            "over160": 16.29,
+            "under40": 3.6,
+            "under80": 57.95,
+            "over160": 16.38,
             "over240": 0,
-            "satMean": 0.419,
+            "satMean": 0.417,
             "hues": {
               "lime": 4.6,
-              "green": 5.3,
+              "green": 5.4,
               "spring": 2.3,
-              "azure": 65.1
+              "azure": 64.7
             }
           }
         }
@@ -678,15 +678,15 @@
     "atlanta-drive": {
       "size": "2268x1473",
       "tier": "desktop",
-      "heapMB": 375.6,
+      "heapMB": 376.1,
       "assetMB": 25.05,
-      "loadMs": 6548,
+      "loadMs": 6666,
       "poses": {
         "downtown": {
-          "ms": 15.09,
+          "ms": 15.14,
           "spread": 0.002,
-          "drawCalls": 409,
-          "triangles": 2193697,
+          "drawCalls": 410,
+          "triangles": 2200232,
           "textures": 135,
           "programs": 93,
           "hash": "98c53c14",
@@ -718,13 +718,13 @@
           }
         },
         "merge": {
-          "ms": 14.19,
-          "spread": 0.002,
+          "ms": 14.18,
+          "spread": 0.001,
           "drawCalls": 356,
-          "triangles": 2397347,
+          "triangles": 2397731,
           "textures": 135,
           "programs": 93,
-          "hash": "41d04db1",
+          "hash": "7078cf28",
           "imageNoise": {
             "meanAbs": 0,
             "pctOver8": 0
@@ -735,8 +735,8 @@
             "p90": 136,
             "p99": 200,
             "lumMax": 223.77,
-            "under40": 6.34,
-            "under80": 34.49,
+            "under40": 6.33,
+            "under80": 34.5,
             "over160": 3.46,
             "over240": 0,
             "satMean": 0.222,
@@ -751,13 +751,13 @@
           }
         },
         "skyline": {
-          "ms": 13.43,
-          "spread": 0.005,
+          "ms": 13.65,
+          "spread": 0.002,
           "drawCalls": 372,
-          "triangles": 2082737,
+          "triangles": 2083121,
           "textures": 135,
           "programs": 93,
-          "hash": "c1d9a086",
+          "hash": "8ace831f",
           "imageNoise": {
             "meanAbs": 0,
             "pctOver8": 0
@@ -769,7 +769,7 @@
             "p99": 206,
             "lumMax": 232.49,
             "under40": 0.83,
-            "under80": 22.59,
+            "under80": 22.58,
             "over160": 7.8,
             "over240": 0,
             "satMean": 0.222,
@@ -789,15 +789,15 @@
     "atlanta-drive-mobile": {
       "size": "1280x720",
       "tier": "mobile",
-      "heapMB": 263.3,
+      "heapMB": 263.7,
       "assetMB": 9.19,
-      "loadMs": 4449,
+      "loadMs": 4391,
       "poses": {
         "downtown": {
           "ms": 3.13,
-          "spread": 0.005,
+          "spread": 0.015,
           "drawCalls": 232,
-          "triangles": 1149595,
+          "triangles": 1150327,
           "textures": 114,
           "programs": 75,
           "hash": "f46d7bb5",
@@ -829,13 +829,13 @@
           }
         },
         "merge": {
-          "ms": 2.79,
-          "spread": 0.006,
+          "ms": 2.83,
+          "spread": 0.003,
           "drawCalls": 209,
-          "triangles": 1085016,
+          "triangles": 1085707,
           "textures": 114,
           "programs": 75,
-          "hash": "58997a3d",
+          "hash": "4704abc1",
           "imageNoise": {
             "meanAbs": 0,
             "pctOver8": 0
@@ -847,7 +847,7 @@
             "p99": 197,
             "lumMax": 224.87,
             "under40": 6.59,
-            "under80": 28.1,
+            "under80": 28.14,
             "over160": 4.08,
             "over240": 0,
             "satMean": 0.227,
@@ -863,13 +863,13 @@
           }
         },
         "skyline": {
-          "ms": 2.68,
-          "spread": 0.003,
+          "ms": 2.7,
+          "spread": 0.002,
           "drawCalls": 221,
-          "triangles": 934952,
+          "triangles": 935602,
           "textures": 114,
           "programs": 75,
-          "hash": "529f5a8c",
+          "hash": "2fc921c9",
           "imageNoise": {
             "meanAbs": 0,
             "pctOver8": 0
