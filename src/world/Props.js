@@ -575,11 +575,13 @@ export class Props {
       const kind = types[ti] === 'taxi' ? 'taxi' : types[ti].startsWith('police') ? 'police' : 'car';
       cars.setColorAt(id, pickVehicleColor(rnd, kind, col));
       P.ids[i] = id; P.type[i] = ti; P.x[i] = x; P.y[i] = y; P.z[i] = z;
-      // colliders: a car parked at an angle to the axes is reported as thin AABB slices along its length (one AABB of
-      // a 30-degree car bulged ~0.7 m into the driving lane); axis-aligned cars keep one box. Shrunk a little.
+      // colliders: a car parked at an angle to the axes is reported as thin AABB slices along its length, each short
+      // enough to bulge no more than 0.2 m past the car's side (a slice of length sl bulges afx * afz * sl: three
+      // slices of a 30-degree car still reached 0.6 m into the driving lane, where a car on West 39th Street struck
+      // them); axis-aligned cars keep one box. Shrunk a little.
       const hl = spec.L / 2 - 0.2, hw = spec.W / 2 - 0.05, afx = Math.abs(fx), afz = Math.abs(fz);
       const dy = Math.abs(grade) * hl;
-      const ns = Math.min(afx, afz) < 0.06 ? 1 : 3, sl = (2 * hl) / ns;
+      const ns = Math.max(1, Math.ceil((afx * afz * 2 * hl) / 0.2)), sl = (2 * hl) / ns;
       const sx = afx * sl * 0.5 + afz * hw, sz = afz * sl * 0.5 + afx * hw;
       for (let k = 0; k < ns; k++) {
         const o = -hl + sl * (k + 0.5), cx = x + fx * o, cz = z + fz * o;

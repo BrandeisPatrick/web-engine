@@ -9,8 +9,12 @@
   a scripted drive down West 39th Street hit them twice at 22 m/s. A one-lane street now parks on its right side only,
   its left parking lane empty, so the way to drive is 5.6 m; a street of two lanes or more keeps both sides. A parked
   car also stays inside its parking lane on a bend: on the inside of one the next stretch of road came up to 1.9 m
-  nearer than the lane's edge (five cars in Atlanta's McGill Park Avenue and Centennial Olympic Park Drive).
-  `test/ground.mjs` holds both cities to it.
+  nearer than the lane's edge (five cars in Atlanta's McGill Park Avenue and Centennial Olympic Park Drive). And its
+  collider stays there too: a car parked at an angle to the axes is boxed in axis-aligned slices, and three slices of
+  a 30-degree car (every parked car in Manhattan's grid) still reached 0.6 m into the driving lane, where the West 39th
+  drive struck them. The slices are now short enough to bulge no more than 0.2 m (about ten for Manhattan's cars;
+  `Props.js`). `test/ground.mjs` holds both cities to it, colliders included (with three slices: 2,691 slices in
+  New York's lanes, 904 in Atlanta's). West 39th Street joins New York's drive routes (`street-w39th-w`, clean).
 - Every raised deck holds a car (standard 2.5). A deck's barriers in every city had no collider: only Atlanta's
   street decks over the cutting had one, 0.9 m tall, so a car running wide went through Chicago's Lake Shore Drive
   beside the Randolph exit and off Miami's causeway exit ramp. Now every deck edge with more than 0.5 m of drop

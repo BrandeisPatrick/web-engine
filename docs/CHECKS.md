@@ -202,8 +202,9 @@ Atlanta's 40 routes (`tools/checks/data/atlanta-routes.json`) are the Connector 
 ramp the designed map keeps (`ramp-nb-on-spring`, ...), on-and-off pairs, and the streets over the cutting.
 Chicago's 19 (`chicago-routes.json`) are Lake Shore Drive both ways with its Randolph and Illinois exits, the river
 bridges, Upper Wacker, Roosevelt Road, the Eisenhower westbound and streets under the L and Lake Shore Drive; New
-York's 6 (`nyc-routes.json`) the Park Avenue Viaduct both ways, the bus terminal's deck and the streets under both;
-Miami's 4 (`miami-routes.json`) the flyover off the causeway, the street under it and Alton Road beside it, both ways.
+York's 7 (`nyc-routes.json`) the Park Avenue Viaduct both ways, the bus terminal's deck, the streets under both and
+West 39th Street (a one-lane street with parked cars); Miami's 4 (`miami-routes.json`) the flyover off the causeway,
+the street under it and Alton Road beside it, both ways.
 `--shots` saves a picture halfway and at the end; `--time=world.walls.update` times every call of a game function
 during the drive (the check that showed the wall kit's near level cost under 0.3 ms). A long list holds the GPU: run
 it in chunks of five routes, one second-lane ticket each (`gpu-share.sh`; its timings are rough there, as the GPU is shared). Sample:

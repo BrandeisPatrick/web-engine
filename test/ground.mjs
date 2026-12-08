@@ -63,22 +63,32 @@ for (const [city, walk] of [['atlanta', 'atlanta'], ['nyc', 'nyc']]) {
   }
   check(`${city}: sidewalk at kerb height over driveways at most 0.4 % of the walk`, drive <= 0.004 * top, `${Math.round(drive)} of ${Math.round(top)} m2`);
   // standard 1 rule 8: each parked car inside the parking lane of the nearest way, none on the left of a street with under PARK_CLEAR to drive
+  const lineDist = (P, x, z) => Math.min(...P.slice(1).map(([bx, bz], k) => { const [ax, az] = P[k], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(ax + dx * t - x, az + dz * t - z); }));
   const PC = world.props.parked, lanes = world.net.list.filter((R) => R.st.parkW > 0 && !R.bridge && !R.filler);
-  let parked = 0, outside = 0, left = 0;
+  let parked = 0, outside = 0, left = 0, bulge = 0;
+  const M = new THREE.Matrix4();
   for (let i = 0; i < PC.x.length; i++) {
     let best = null;
+    const e = PC.mesh.getMatrixAt(PC.ids[i], M).elements, fl = Math.hypot(e[8], e[10]); // the car's axis: the way it parks on runs along it
     for (const R of lanes) for (let k = 0; k + 1 < R.pts.length; k++) {
       const [ax, az] = R.pts[k], dx = R.pts[k + 1][0] - ax, dz = R.pts[k + 1][1] - az, l = Math.hypot(dx, dz);
       const t = ((PC.x[i] - ax) * dx + (PC.z[i] - az) * dz) / (l * l), lat = ((PC.x[i] - ax) * dz - (PC.z[i] - az) * dx) / l;
-      if (t >= 0 && t <= 1 && Math.abs(lat) <= R.st.hw && (!best || Math.abs(lat) < Math.abs(best.lat))) best = { R, lat };
+      if (t >= 0 && t <= 1 && Math.abs(lat) <= R.st.hw && Math.abs(e[8] * dx + e[10] * dz) > 0.9 * fl * l && (!best || Math.abs(lat) < Math.abs(best.lat))) best = { R, lat, ax, az, dx, dz, l };
     }
     if (!best) continue;
-    const { R, lat } = best, w = VEHICLE_SPECS[PC.typeNames[PC.type[i]]].W / 2, st = R.st;
+    const { R, lat, ax, az, dx, dz, l } = best, w = VEHICLE_SPECS[PC.typeNames[PC.type[i]]].W / 2, st = R.st, lane = st.hw - st.parkW - 0.1;
+    const latOf = (x, z) => ((x - ax) * dz - (z - az) * dx) / l;
     parked++;
-    if (Math.abs(lat) - w < st.hw - st.parkW - 0.1 || Math.abs(lat) + w > st.hw + 0.1) outside++; // within 10 cm (where two ways meet)
+    if (Math.abs(lat) - w < lane || Math.abs(lat) + w > st.hw + 0.1) outside++; // within 10 cm (where two ways meet)
     if (lat > 0 && st.lanes * st.laneW + st.sh[0] + st.sh[1] < PARK_CLEAR) left++; // lat > 0: left of the way's direction
+    // its colliders too: AABB slices of a car at an angle to the axes that bulge past its side stand in the lane (West 39th Street)
+    for (const b of world.colliders.query(PC.x[i], PC.z[i], 3)) {
+      const cx = (b.minX + b.maxX) / 2, cz = (b.minZ + b.maxZ) / 2;
+      if (b.kind !== 4 || Math.abs(latOf(cx, cz) - lat) > 0.3 || Math.hypot(cx - PC.x[i], cz - PC.z[i]) > 2.5) continue; // a slice of this car
+      if (Math.min(...[[b.minX, b.minZ], [b.maxX, b.minZ], [b.minX, b.maxZ], [b.maxX, b.maxZ]].map(([x, z]) => lineDist(R.pts, x, z))) < lane) bulge++; // from the way's line, bends included
+    }
   }
-  check(`${city}: parked cars inside their parking lanes, none on the left of a one-lane street (standard 1 rule 8)`, parked > 0 && !outside && !left, `${parked} cars, ${outside} outside, ${left} on the left`);
+  check(`${city}: parked cars and their colliders inside their parking lanes, none on the left of a one-lane street (standard 1 rule 8)`, parked > 0 && !outside && !left && !bulge, `${parked} cars, ${outside} outside, ${left} on the left, ${bulge} collider slices in the lane`);
 }
 console.log(failures ? `\n${failures} FAILED` : '\nall passed');
 process.exit(failures ? 1 : 0);
