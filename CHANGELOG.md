@@ -135,6 +135,18 @@
   stile, feet, light housing; the window recess, shutter housing), the cabinets their door leaves, the barricade its
   spreaders, the timber fence's boards rest on their rails, the palm ring's soil faces up (it was inside out); no bar
   thinner than 3 cm in the middle level (the subway entrance's middle level is a third lighter).
+- Detail pass on the building facade kit (`tools/blender/buildings/`, `samples/public/buildings/`, 1.5 MB of
+  geometry with all levels and a 2.5 MB texture sheet): every piece has its own near level, 58,000 triangles over the
+  94 pieces (mid 13,600): shopfronts with beads, mullion caps, panelled stall risers, door hardware and pier
+  surrounds; double-hung, arched and Victorian windows with box frames, horns, putty bevels, moulded sills and
+  lintels, the arch in separate voussoirs; fire escapes with flat-bar decks, channels, bolted braces and caged
+  ladders; cornices with dentils, modillions or scrolled consoles; bevelled quoins, fluted pilasters; roof tanks with
+  hoops and a caged ladder, condensers with fan guards; New York stoops and cast-iron columns, Atlanta loft windows
+  and porches. Mid keeps nothing thinner than 3 cm; far runs are the profile's outline. One painted 2048 texture
+  sheet (`sheet_diff.jpg`, `sheet_nor.jpg`, `sheet_arm.jpg`, 256 px a metre, painted with numpy by the same command)
+  with real UVs: awning canvas is stripe-able, coping and other trim by the metre meet without a mark at module
+  joints. New pieces `single-door-canopy` and `win-industrial-door` (loft doors); a mitre rule bends corner pieces
+  to any angle. The contract changes are listed in the folder's README.md.
 - No two road surfaces lie on each other any more, in any of the four cities: as the roads are built, every spot
   covered by two surfaces at the same height keeps only the one that owns it and the other is cut away there
   (standard 1.7, `RoadNetwork.trimUnder`: a marked road over a gore, over an unmarked road, over a car park or a
