@@ -54,10 +54,17 @@ export function nycBench(game) {
     }
     return best || { x: SQUARE.x, z: SQUARE.z, dx: WEST.x, dz: WEST.z };
   })();
+  const trees = (world.props && world.props.trees && world.props.trees.placements) || [];
+  // no street tree on the view's line (the pose's camera stands 3.3 m out from the front, up to 5.6 m back from it, and
+  // looks 10 m and more down the sidewalk): a crown there fills the frame
+  const treeFree = (l) => !trees.some((t) => {
+    const dx = t.x - l.sx - l.nx * 3.3, dz = t.z - l.sz - l.nz * 3.3, a = dx * WEST.x + dz * WEST.z;
+    return a > -6 && a < 10 && Math.abs(dx * WEST.z - dz * WEST.x) < 2.5;
+  });
   const SIDE = (() => { // an open shop front on a crosstown sidewalk near the Broadway plaza, the street running west
     let best = null, bd = Infinity;
     for (const l of signs.lights) {
-      if (l.kind !== 'shop' || Math.abs(l.nx * WEST.x + l.nz * WEST.z) > 0.3) continue; // fronts that face across the street
+      if (l.kind !== 'shop' || Math.abs(l.nx * WEST.x + l.nz * WEST.z) > 0.3 || !treeFree(l)) continue; // fronts that face across the street
       const d = Math.hypot(l.x - PLAZA.x, l.z - PLAZA.z); if (d < bd) { bd = d; best = l; }
     }
     return best || { sx: PLAZA.x, sz: PLAZA.z, nx: -WEST.z, nz: WEST.x };

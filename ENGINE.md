@@ -535,7 +535,9 @@ surface above.
     `GLSL_WEATHERING` is the same as a library for custom shaders, `bakeWeathering` bakes it into vertex colours and
     `weatheringAt` is the CPU twin. Recipe: [docs/HOWTO.md, "Weathered walls and props"](docs/HOWTO.md#weathered-walls-and-props).
   - World: `applyFoliageLighting(material, opts)` / `applyFoliageLightingTo(root, opts, filter)` and
-    `buildTreeMeshes(..., { foliageLight })` light leaves as foliage (wrap, light through the leaves, rim, more sky);
+    `buildTreeMeshes(..., { foliageLight })` light leaves as foliage (wrap, light through the leaves, rim, more sky),
+    `buildTreeMeshes(..., { leafTint: { round: [r, g, b, weight] } })` gives a species its own leaf colour (Miami's
+    broadleaf trees a muted dusk green);
     `buildTreeMeshes(..., { species: 'southeast', leaves, hero: true })` (MapWorld `vegetation`) plants the trees of
     the American South-East (willow and water oak, southern magnolia, crape myrtle, dogwood, loblolly pine, with
     their own mixes), draws the leaf regions and the dark bark from an image of baked twig cards and bark (Atlanta's
@@ -628,7 +630,9 @@ Two paths, chosen per `PostFX` instance; the forward path is the default and ren
 - **Cascades and PCSS** (`shadowCascade.js`, `shadowKernel.js`, `Atmosphere`): `shadows.cascades` 1-4 (middle
   cascades `sunMid` / `sunMid2` between the near `sun` and the far `sunFar`, round-robin map updates), `kernel:
   'pcss'` (8-tap blocker search on the packed map, penumbra from receiver - blocker, 12-tap rotated compare disc),
-  `atmo.shadowCascadeInfo(out)` for later passes (volumetrics in 0.8.0).
+  `atmo.shadowCascadeInfo(out)` for later passes (volumetrics in 0.8.0). 'pcss' binds two texture units a cascade, so
+  a material keeps 16 - 2 x cascades for its own maps, the environment and clustered lights (10 at 3 cascades; at 4
+  'pcss' falls back to 'pcf'): the city ground (`Shore.js`) reads its three land photos from one array texture.
 - **GPU particles** (`render/GpuParticles.js`): the `ParticleSystem` API (same `spawn` / `emit` / `update`) over
   `GPUComputationRenderer` ping-pong textures, 65k particles, deterministic slot assignment, optional depth-buffer
   collision.

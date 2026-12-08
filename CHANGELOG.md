@@ -1,6 +1,26 @@
 # Changelog
 
 ## Unreleased
+- The city ground is drawn again under the engine desktop tier's shadows ('pcss', three cascades). With the verge's
+  three photos (freeway exits) and clustered lights its material bound 12 texture units of its own, and 'pcss' at
+  three cascades binds 6 more, past the 16 a fragment shader has: the program failed to link, the ground was skipped
+  and `useProgram` raised GL error 0x502 (feature-matrix's 'desktop tier' and 'pcss x3' rows; the city demos draw
+  'fast' or 'pcf' at two cascades and were not touched). `Shore.js` now reads its three land photos from one array
+  texture (10 units); both rows pass (0.83 and 0.40 changed against their references).
+- A lit traffic signal lens shows at every distance. Past the street kit's mid level (about 177 m) the far signal
+  housing stood in front of the lens and hid it, and under TAA a lens smaller than a pixel faded out. `Props.js` moves
+  the lens 0.25 m forward there, draws it with a polygon offset and keeps it at least 2 pixels across. From a
+  driver's seat in front of 16 lit heads, the heads whose lens shows at 230 m and 330 m: Atlanta at night 0 and 0
+  before, 13 and 13 now; Atlanta by day 2 and 1, now 13 and 13; New York at night and by day 0 and 0, now 16 and 14
+  (the heads still missed are missed with the kit hidden too: something else in the way, or out of sight).
+- `MapWorld` vegetation takes `leafTint` (a species' leaf colour and amount, near models and impostors alike), and
+  Miami tints its broadleaf (`round`) trees a deep, muted green. Since the road-flicker fix moved the street trees,
+  round trees stand in smoke's `strip` view and their yellow-green leaves read lime under the dusk light: lime 6.6
+  (desktop) and 7.0 (phone) of the picture where the look gate allows 4 off the palette; now 1.1 and under 1.
+- Night New York's `sidewalk` bench view picks a shop with no street tree on its line of sight. After the map
+  rebake moved the shop fronts, a street tree stood in front of the camera and on the phone tier its crown filled the
+  frame: 55 % of the picture under 40 (smoke allows 10 to 51), now 45 %. The phone tier's view moved (the desktop
+  tier's shop has no tree in the way and keeps its view), so the perf bench's phone sidewalk numbers move with it.
 - A car park's hedge, low wall or fence along a street edge stands just outside the lot's outline (its lot side 0.1 m
   out; behind the kerb where the outline runs into the street, standard 1.11) and keeps out of every bay that counts
   (`StreetKit.js`: a module run's faces stay out of the bays, which also covers two car parks mapped over each other).
