@@ -29,7 +29,7 @@ opening, meter screen, news box window, mailbox slot), centred on the origin as 
 """
 import math
 
-from kit import (BLACK, CREAM, DGREEN, DGREY, GREEN, GREY, RED, UP, WHITE, YELLOW, bezel, blk, blob, bolt, card, cbox, cext,
+from kit import (BLACK, CREAM, DGREEN, DGREY, GREEN, GREY, RED, UP, WHITE, YELLOW, beam, bezel, blk, blob, bolt, card, cbox, cext,
                  crect, hoop, inset, obox, piece, plate, prism_x, regular, ribbed, screw, seg, slat, tint, turned)
 
 GALV, IRON, PAINT, LENS, PLASTIC = 'Street Galv', 'Street Iron', 'Street Paint', 'Street Lens', 'Street Plastic'
@@ -471,14 +471,47 @@ def pay_station(P):
 
 def chair(P, x, z, d, frame=DGREEN, seat=(0.3, 0.18, 0.08)):
     """A bistro chair at (x, z), its back towards d (+1: +X, -1: -X)."""
+    if P.near:
+        return chair_near(P, x, z, d, frame, seat)
     s0 = len(P.faces)
     for lx, lz in ((-0.17, -0.17), (0.17, -0.17), (0.17, 0.17), (-0.17, 0.17)):
-        blk(P, (x + lx - 0.0125, 0.0, z + lz - 0.0125), (x + lx + 0.0125, 0.435, z + lz + 0.0125), PAINT)
+        blk(P, (x + lx - 0.015, 0.0, z + lz - 0.015), (x + lx + 0.015, 0.435, z + lz + 0.015), PAINT)
     obox(P, (x + d * 0.2, 0.68, z), (0.025, 0.46, 0.4), PAINT, rz=-d * 0.12)
     tint(P, s0, frame)
     s0 = len(P.faces)
     blk(P, (x - 0.21, 0.435, z - 0.21), (x + 0.21, 0.465, z + 0.21), TIMBER, True)
     tint(P, s0, seat)
+
+
+def chair_near(P, x, z, d, frame, seat):
+    """The bistro chair, near: round legs (the rear pair rising into the back posts), a seat frame of tube, five seat
+    slats, three back slats, a ring of stretchers."""
+    s0 = len(P.faces)
+    for sz in (-1, 1):
+        P.tube((x - d * 0.19, 0.0, z + sz * 0.19), (x - d * 0.17, 0.44, z + sz * 0.17), 0.011, PAINT, n=8, caps=(False, True))
+        P.sweep([(x + d * 0.19, 0.0, z + sz * 0.19), (x + d * 0.17, 0.435, z + sz * 0.17), (x + d * 0.215, 0.7, z + sz * 0.17),
+                 (x + d * 0.235, 0.9, z + sz * 0.17)], 0.011, PAINT, n=8, caps=(False, True))
+    for a, b in (((-1, -1), (1, -1)), ((1, -1), (1, 1)), ((1, 1), (-1, 1)), ((-1, 1), (-1, -1))):
+        P.tube((x + a[0] * 0.17, 0.428, z + a[1] * 0.17), (x + b[0] * 0.17, 0.428, z + b[1] * 0.17), 0.009, PAINT, n=6,
+               caps=(False, False))
+        P.tube((x + a[0] * 0.184, 0.13, z + a[1] * 0.184), (x + b[0] * 0.184, 0.13, z + b[1] * 0.184), 0.007, PAINT, n=6,
+               caps=(False, False))
+    tint(P, s0, frame)
+    s0 = len(P.faces)
+    for k in range(5):
+        slat(P, z - 0.2, z + 0.2, (x + 0.08 * (k - 2), 0.448), 0.07, 0.02, TIMBER, axis='z', r=0.004)
+    ang = math.atan2(0.2, d * 0.02)
+    for y, post in ((0.62, 0.201), (0.72, 0.217), (0.82, 0.227)):
+        slat(P, z - 0.19, z + 0.19, (x + d * (post - 0.016), y), 0.07, 0.016, TIMBER, ang=ang, axis='z', r=0.004)
+    tint(P, s0, seat)
+
+
+def table_near(P, top_r, mat, base=0.22, n=28):
+    """A bistro table: a cast base, a column with a collar, a top with a rolled edge."""
+    P.lathe([(base, 0.0), (base, 0.008), (base - 0.02, 0.02), (0.12, 0.034), (0.05, 0.056), (0.034, 0.09), (0.03, 0.12),
+             (0.03, 0.66), (0.036, 0.665), (0.036, 0.69), (0.06, 0.7), (0.06, 0.718)], IRON, 16, caps=(False, False))
+    P.lathe([(0.06, 0.718), (top_r - 0.01, 0.72), (top_r, 0.726), (top_r + 0.002, 0.742), (top_r, 0.758),
+             (top_r - 0.01, 0.765)], mat, n)
 
 
 @piece('shelter', 'kerbside', (700, 60), 10000, 'shelter', place='at the stop, opening (-Z) to the kerb, 0.6 m '
@@ -589,6 +622,8 @@ def pot(P):
 # ---------------------------------------------------------------- frontage
 @piece('aframe', 'frontage', (80, 0), 600, 'aframe', place='building line or furniture zone; boards face +-Z')
 def aframe(P):
+    if P.near:
+        return aframe_near(P)
     for s in (-1, 1):
         prof = [(s * 0.19 - 0.014, 0.0), (s * 0.19 + 0.014, 0.0), (s * 0.015 + 0.014, 0.92), (s * 0.015 - 0.014, 0.92)]
         s0 = len(P.faces)
@@ -602,17 +637,85 @@ def aframe(P):
     blk(P, (-0.3, 0.9, -0.03), (0.3, 0.93, 0.03), GALV, True)
 
 
+def aframe_near(P):
+    """Two timber frames (stiles and rails) round chalkboards, hinged at the top under a metal cap, two stays."""
+    for s in (-1, 1):
+        zf = lambda y: s * (0.19 - 0.175 * y / 0.92)
+        n = (0, 0.175, s * 0.92)                                          # the frame's outward normal
+        s0 = len(P.faces)
+        for x in (-0.285, 0.285):
+            beam(P, (x, 0.0, zf(0.0)), (x, 0.905, zf(0.905)), 0.05, 0.028, PAINT, up=n, r=0.005)
+        for y in (0.11, 0.86):
+            beam(P, (-0.26, y, zf(y)), (0.26, y, zf(y)), 0.06, 0.024, PAINT, up=n, r=0.004)
+        tint(P, s0, (0.25, 0.12, 0.05))
+        s0 = len(P.faces)
+        k = 0.0102 / math.hypot(0.175, 0.92)
+        pts = [(x, y, zf(y) + s * 0.92 * k * 0.6) for x, y in ((-0.26, 0.14), (0.26, 0.14), (0.26, 0.83), (-0.26, 0.83))]
+        card(P, pts if s > 0 else pts[::-1], PAINT, eps=0.008)
+        tint(P, s0, (0.02, 0.035, 0.03))
+        for x in (-0.24, 0.24):                                           # stays
+            beam(P, (x, 0.45, zf(0.45) - s * 0.012), (x, 0.45, -s * 0.0), 0.012, 0.004, GALV, up=(0, 1, 0), r=0.0)
+    cbox(P, (-0.3, 0.9, -0.03), (0.3, 0.93, 0.03), GALV, r=0.006)
+    for x in (-0.2, 0.2):
+        P.tube((x - 0.03, 0.905, 0.0), (x + 0.03, 0.905, 0.0), 0.012, GALV, n=8)
+
+
 @piece('cafeSet', 'frontage', (300, 0), 2500, 'cafeSet', place='building line or café zone; chairs along X')
 def cafe_set(P):
-    P.lathe([(0.22, 0.0), (0.2, 0.02), (0.04, 0.05), (0.03, 0.72)], IRON, seg(P, 10))
-    P.lathe([(0.34, 0.72), (0.35, 0.74), (0.34, 0.765)], GALV, seg(P, 14))
+    if P.near:
+        table_near(P, 0.34, GALV)
+    else:
+        P.lathe([(0.22, 0.0), (0.2, 0.02), (0.04, 0.05), (0.03, 0.72)], IRON, seg(P, 10))
+        P.lathe([(0.34, 0.72), (0.35, 0.74), (0.34, 0.765)], GALV, seg(P, 14))
     for d in (-1, 1):
         chair(P, d * 0.62, 0.0, d)
+
+
+def umbrella_near(P, rim=1.35, y0=2.05, y1=2.45, ribs=8):
+    """A market umbrella's canopy: eight panels that sag between the ribs, a scalloped valance, ribs and stretchers to
+    the runner, hub and finial, the pole with its joint."""
+    s0 = len(P.faces)
+    lerp = lambda p, q, t: tuple(a + (b - a) * t for a, b in zip(p, q))
+    for k in range(ribs):
+        a0, a1 = 2 * math.pi * k / ribs, 2 * math.pi * (k + 1) / ribs
+        rows = []
+        for i in range(5):
+            t = i / 4
+            r, y = 0.06 + (rim - 0.06) * t, y1 + (y0 - y1) * t
+            rows.append([(lambda p: (p[0], p[1] - 0.05 * math.sin(math.pi * j / 4) * t, p[2]))(
+                lerp((r * math.cos(a0), y, r * math.sin(a0)), (r * math.cos(a1), y, r * math.sin(a1)), j / 4)) for j in range(5)])
+        P.grid(rows, PLASTIC, lambda p: (0, 0), toward=UP)
+        P.grid(rows, PLASTIC, lambda p: (0, 0), toward=(0, -1, 0))
+        hem = [(p[0], p[1] - 0.09 - 0.03 * math.sin(math.pi * j / 4), p[2]) for j, p in enumerate(rows[-1])]
+        out = tuple(math.cos((a0 + a1) / 2) * v for v in (1, 0)) + (math.sin((a0 + a1) / 2),)
+        P.grid([rows[-1], hem], PLASTIC, lambda p: (0, 0), toward=(out[0], 0, out[2]))
+        P.grid([rows[-1], hem], PLASTIC, lambda p: (0, 0), toward=(-out[0], 0, -out[2]))
+    tint(P, s0, CREAM)
+    for k in range(ribs):
+        a = 2 * math.pi * k / ribs
+        c, s_ = math.cos(a), math.sin(a)
+        rib_y = lambda r: y1 + (y0 - y1) * (r - 0.06) / (rim - 0.06) - 0.012
+        beam(P, (0.05 * c, 2.4, 0.05 * s_), (1.3 * c, rib_y(1.3), 1.3 * s_), 0.012, 0.016, GALV, up=(0, 1, 0), r=0.0,
+             caps=(False, False))
+        beam(P, (0.03 * c, 1.9, 0.03 * s_), (0.55 * c, rib_y(0.55), 0.55 * s_), 0.01, 0.01, GALV, up=(0, 1, 0), r=0.0,
+             caps=(False, False))
+    P.lathe([(0.019, 0.0), (0.019, 1.18), (0.024, 1.19), (0.024, 1.23), (0.019, 1.24), (0.019, 2.44)], GALV, 12,
+            caps=(False, False))
+    P.lathe([(0.036, 1.86), (0.036, 1.94), (0.022, 1.95)], GALV, 12)                       # runner
+    P.lathe([(0.05, 2.37), (0.05, 2.42), (0.03, 2.43)], GALV, 12)                          # hub
+    P.lathe([(0.07, 2.44), (0.07, 2.455), (0.045, 2.47), (0.03, 2.49), (0.012, 2.51)], PLASTIC, 12)
+    tint(P, len(P.faces) - 37, CREAM)
 
 
 @piece('cafeUmbrella', 'frontage', (400, 30), 3500, place='café zone in front of a restaurant; table and two chairs '
        'under a 2.7 m umbrella')
 def cafe_umbrella(P):
+    if P.near:
+        umbrella_near(P)
+        table_near(P, 0.4, TIMBER, base=0.25, n=28)
+        for d in (-1, 1):
+            chair(P, d * 0.72, 0.0, d, frame=BLACK)
+        return
     n = seg(P, 8)
     canopy(P, 1.35, 2.05, 0.06, 2.45, PLASTIC, n, CREAM)
     P.lathe([(0.019, 0.0), (0.019, 2.5)], GALV, seg(P, 6))
@@ -625,40 +728,124 @@ def cafe_umbrella(P):
         chair(P, d * 0.72, 0.0, d, frame=BLACK)
 
 
+GOODS = [(0.55, 0.12, 0.08), (0.08, 0.2, 0.45), (0.7, 0.55, 0.1), (0.1, 0.35, 0.15), (0.6, 0.6, 0.58), (0.45, 0.05, 0.25),
+         (0.85, 0.4, 0.05), (0.15, 0.15, 0.17)]
+
+
 @piece('newsstand', 'frontage', (250, 24), 12000, place='wide sidewalks near corners, 3 m clear of the kerb line; '
        'service window (-Z) to the sidewalk')
 def newsstand(P):
+    """The kiosk with its service window let into the front (jambs, sill, header, the dim inside), the counter, the
+    awning flap, the roll-up shutter's housing, the roof slab, magazine boards on the ends. Near adds a kick plate,
+    shelves of goods in the window, counter brackets, magazine ledges, the back door and a roof vent."""
     s0 = len(P.faces)
-    blk(P, (-1.5, 0.0, -0.9), (1.5, 2.4, 0.9), PAINT)
-    blk(P, (-1.65, 2.4, -1.05), (1.65, 2.55, 1.05), PAINT, True)                         # roof slab
-    tint(P, s0, DGREEN)
     if P.far:
-        return
-    s0 = len(P.faces)
-    P.face([(-1.2, 0.95, -0.901), (1.2, 0.95, -0.901), (1.2, 2.05, -0.901), (-1.2, 2.05, -0.901)], RUBBER, toward=(0, 0, -1))
-    tint(P, s0, (0.08, 0.07, 0.06))                                                    # the open window
-    s0 = len(P.faces)
-    blk(P, (-1.25, 0.9, -1.15), (1.25, 0.96, -0.9), PAINT, True)                        # counter
-    obox(P, (0, 2.2, -1.15), (2.6, 0.03, 0.55), PAINT, rx=-0.35)                        # awning flap
+        blk(P, (-1.5, 0.0, -0.9), (1.5, 2.4, 0.9), PAINT)
+        blk(P, (-1.65, 2.4, -1.05), (1.65, 2.55, 1.05), PAINT, True)
+        return tint(P, s0, DGREEN)
+    near = P.near
+    bx = (lambda lo, hi, r=0.012, bottom=False: cbox(P, lo, hi, PAINT, r=r, bottom=bottom)) if near else \
+         (lambda lo, hi, r=0.0, bottom=False: blk(P, lo, hi, PAINT, bottom))
+    bx((-1.5, 0.0, -0.75), (1.5, 2.4, 0.9), r=0.02)
+    bx((-1.5, 0.0, -0.9), (-1.2, 2.4, -0.75))                              # jambs, sill, header
+    bx((1.2, 0.0, -0.9), (1.5, 2.4, -0.75))
+    bx((-1.2, 0.0, -0.9), (1.2, 0.95, -0.75))
+    bx((-1.2, 2.05, -0.9), (1.2, 2.4, -0.75), bottom=True)
+    bx((-1.65, 2.4, -1.05), (1.65, 2.55, 1.05), r=0.02, bottom=True)      # roof slab
+    bx((-1.25, 0.9, -1.15), (1.25, 0.96, -0.88), r=0.008, bottom=True)     # counter
+    bx((-1.22, 2.05, -0.99), (1.22, 2.2, -0.9), r=0.02, bottom=True)       # roll-up shutter housing
+    if near:
+        slat(P, -1.3, 1.3, (-1.15, 2.2), 0.55, 0.03, PAINT, ang=0.35, r=0.006)    # awning flap
+        for x in (-1.0, 0.0, 1.0):                                          # counter brackets
+            beam(P, (x, 0.7, -0.9), (x, 0.9, -1.1), 0.03, 0.01, PAINT, up=(1, 0, 0), r=0.0)
+        cbox(P, (-0.45, 0.05, 0.9), (0.45, 2.1, 0.912), PAINT, r=0.004)    # back door, its handle
+        beam(P, (0.35, 1.0, 0.93), (0.35, 1.2, 0.93), 0.02, 0.02, GALV, r=0.005)
+        cbox(P, (-0.3, 2.55, 0.3), (0.3, 2.575, 0.7), PAINT, r=0.006)      # roof vent
+    else:
+        obox(P, (0, 2.2, -1.15), (2.6, 0.03, 0.55), PAINT, rx=-0.35)
     tint(P, s0, DGREEN)
-    for d in (-1, 1):                                                                   # magazine boards on the ends
+    if near:
+        s0 = len(P.faces)
+        cbox(P, (-1.51, 0.0, -0.91), (1.51, 0.1, 0.91), PAINT, r=0.006, top=False)   # kick plate
+        tint(P, s0, (0.02, 0.03, 0.025))
+    s0 = len(P.faces)
+    P.face([(-1.2, 0.95, -0.751), (1.2, 0.95, -0.751), (1.2, 2.05, -0.751), (-1.2, 2.05, -0.751)], RUBBER, toward=(0, 0, -1))
+    tint(P, s0, (0.08, 0.07, 0.06))                                         # the dim inside
+    if near:                                                                # shelves of goods in the window
+        for k, y in enumerate((0.95, 1.25, 1.55, 1.85)):
+            if k:
+                s0 = len(P.faces)
+                slat(P, -1.19, 1.19, (-0.82, y - 0.01), 0.13, 0.02, PAINT, r=0.004)
+                tint(P, s0, (0.5, 0.5, 0.48))
+            x = -1.16
+            for i in range(40):
+                h = 0.12 + 0.1 * ((i * 7 + k * 3) % 5) / 4 * (0.6 if k == 0 else 1.0)
+                w = 0.1 + 0.05 * ((i * 3 + k) % 3) / 2
+                if x + w > 1.16:
+                    break
+                s0 = len(P.faces)
+                P.box((x, y, -0.88), (x + w, y + h, -0.79), PLASTIC, caps=(False, True))
+                tint(P, s0, GOODS[(i * 5 + k * 3) % len(GOODS)])
+                x += w + 0.015
+    for d in (-1, 1):                                                       # magazine boards on the ends
         x = 1.501 * d
         P.face([(x, 0.5, -0.7), (x, 0.5, 0.7), (x, 2.1, 0.7), (x, 2.1, -0.7)], 'SignFace',
                lambda p, d=d: (((p[2] + 0.7) if d < 0 else (0.7 - p[2])) / 1.4, (p[1] - 0.5) / 1.6), toward=(d, 0, 0))
+        if near:
+            bezel(P, (0.0, 1.3, 1.5 * d), (1.46, 1.66), (1.4, 1.6), 0.012, GALV, axis='x', face=d, r=0.003)
+            for y in (0.82, 1.17, 1.52, 1.87):
+                cbox(P, (min(1.5 * d, 1.57 * d), y, -0.69), (max(1.5 * d, 1.57 * d), y + 0.02, 0.69), GALV, r=0.004)
+                cbox(P, (min(1.56 * d, 1.575 * d), y + 0.02, -0.69), (max(1.56 * d, 1.575 * d), y + 0.07, 0.69), GALV, r=0.003)
 
 
 @piece('bikeDock', 'frontage', (80, 0), 800, place='a row along the kerb, docks every 0.75 m, heads (-Z) to the street',
        kind='module', L=0.75)
 def bike_dock(P):
     s0 = len(P.faces)
+    if P.near:
+        return bike_dock_near(P)
     blk(P, (0.0, 0.0, -0.12), (0.75, 0.08, 0.12), GALV)
     blk(P, (0.3, 0.08, -0.07), (0.45, 0.72, 0.07), PLASTIC)
     obox(P, (0.375, 0.8, -0.05), (0.16, 0.22, 0.2), PLASTIC, rx=-0.4)
     tint(P, s0, GREY)
 
 
+def bike_dock_near(P):
+    """One dock: the base plate with its end bolts and a tread, the tapered post, the tilted head with the latch slot,
+    a status light and the release button."""
+    s0 = len(P.faces)
+    cbox(P, (0.0, 0.0, -0.12), (0.75, 0.08, 0.12), GALV, r=0.01)
+    bolts(P, [(x, 0.08, z) for x in (0.05, 0.7) for z in (-0.08, 0.08)], 0.01, GALV, h=0.008)
+    for i in range(6):
+        x = 0.06 + 0.11 * i
+        if 0.26 < x < 0.49:
+            continue
+        P.box((x, 0.08, -0.1), (x + 0.05, 0.084, 0.1), GALV, caps=(False, True))
+    tint(P, s0, GREY)
+    s0 = len(P.faces)
+    rings = [[(0.375 + u * k, y, v * k) for u, v in crect(-0.075, -0.07, 0.075, 0.07, 0.02)] for y, k in ((0.08, 1.0), (0.4, 0.93),
+                                                                                                    (0.72, 0.82))]
+    P.loft(rings, PLASTIC, caps=(False, False), smooth=60)
+    yv, zv = (0, math.cos(-0.4), math.sin(-0.4)), (0, -math.sin(-0.4), math.cos(-0.4))
+    c = (0.375, 0.8, -0.05)
+    end = lambda k: tuple(c[i] + yv[i] * k for i in range(3))
+    beam(P, end(-0.11), end(0.11), 0.16, 0.2, PLASTIC, up=zv, r=0.02)
+    tint(P, s0, GREY)
+    s0 = len(P.faces)
+    f = lambda u, v: tuple(c[i] - zv[i] * 0.1005 + yv[i] * v + (u if i == 0 else 0) for i in range(3))
+    P.face([f(-0.03, -0.07), f(0.03, -0.07), f(0.03, 0.05), f(-0.03, 0.05)], RUBBER, toward=tuple(-v for v in zv))
+    tint(P, s0, (0.01, 0.01, 0.01))
+    s0 = len(P.faces)
+    g = lambda u, v: tuple(c[i] + yv[i] * 0.1105 + zv[i] * v + (u if i == 0 else 0) for i in range(3))
+    P.face([g(-0.012, -0.07), g(0.012, -0.07), g(0.012, -0.05), g(-0.012, -0.05)], LENS, toward=yv)
+    tint(P, s0, (0.1, 0.8, 0.2))
+    turned(P, [(0.012, 0.0), (0.012, 0.006), (0.009, 0.008)], g(0.0, 0.02), yv, PLASTIC, 10)
+
+
 @piece('bikeDockKiosk', 'frontage', (100, 24), 1500, place='one per bike-share row, map panel (-Z) to the sidewalk')
 def bike_dock_kiosk(P):
+    if P.near:
+        return bike_dock_kiosk_near(P)
     s0 = len(P.faces)
     blk(P, (-0.3, 0.0, -0.175), (0.3, 2.1, 0.175), PAINT)
     tint(P, s0, GREY)
@@ -666,6 +853,34 @@ def bike_dock_kiosk(P):
     if P.far:
         return
     plate(P, 0.5, 0.9, (0, 1.45, 0.178), t=0.002, back_sign=False)                       # map panel behind
+    s0 = len(P.faces)
+    P.face([(-0.12, 1.15, -0.176), (0.12, 1.15, -0.176), (0.12, 1.32, -0.176), (-0.12, 1.32, -0.176)], LENS,
+           toward=(0, 0, -1))
+    tint(P, s0, (0.3, 0.5, 0.6))
+
+
+def bike_dock_kiosk_near(P):
+    """The station kiosk: plinth, a cabinet with chamfered edges and a door seam, the screen in a bezel under a hood,
+    keys, a card reader, the map panel in a frame on the back, the solar panel in its frame on a stem."""
+    s0 = len(P.faces)
+    cbox(P, (-0.32, 0.0, -0.19), (0.32, 0.06, 0.19), PAINT, r=0.008, top=False)
+    cbox(P, (-0.3, 0.06, -0.175), (0.3, 2.1, 0.175), PAINT, r=0.02)
+    cbox(P, (-0.26, 0.12, -0.181), (0.26, 0.95, -0.174), PAINT, r=0.003)              # service door
+    cbox(P, (-0.16, 1.36, -0.22), (0.16, 1.378, -0.17), PAINT, r=0.004, bottom=True)     # hood over the screen
+    beam(P, (0.0, 2.1, 0.0), (0.0, 2.17, 0.0), 0.06, 0.06, PAINT, r=0.01)               # panel stem
+    obox(P, (0, 2.2, 0.0), (0.62, 0.016, 0.42), PAINT, rx=0.3)
+    tint(P, s0, GREY)
+    obox(P, (0, 2.2 + 0.955 * 0.009, 0.296 * 0.009), (0.6, 0.002, 0.4), GLASS, rx=0.3)
+    s0 = len(P.faces)
+    bezel(P, (0, 1.235, -0.175), (0.28, 0.21), (0.24, 0.17), 0.006, PAINT, r=0.002)
+    for i in range(3):
+        for j in range(2):
+            x, y = -0.05 + 0.05 * i, 1.06 + 0.04 * j
+            P.box((x - 0.016, y - 0.012, -0.182), (x + 0.016, y + 0.012, -0.175), GALV, caps=(False, True))
+    cbox(P, (0.1, 1.04, -0.2), (0.18, 1.12, -0.175), PAINT, r=0.006)                     # card reader
+    bezel(P, (0, 1.45, 0.175), (0.54, 0.94), (0.5, 0.9), 0.006, GALV, face=1, r=0.002)
+    tint(P, s0, DGREY)
+    plate(P, 0.5, 0.9, (0, 1.45, 0.178), t=0.002, back_sign=False)
     s0 = len(P.faces)
     P.face([(-0.12, 1.15, -0.176), (0.12, 1.15, -0.176), (0.12, 1.32, -0.176), (-0.12, 1.32, -0.176)], LENS,
            toward=(0, 0, -1))
@@ -686,16 +901,42 @@ def tree_grate(P):
              for i in range(n)]
     P.grid([outer + outer[:1], inner + inner[:1]], IRON, lambda p: (p[0], p[2]), toward=UP)
     P.prism_y([(-0.61, -0.61), (0.61, -0.61), (0.61, 0.61), (-0.61, 0.61)], 0.0, y, IRON, caps=(False, False))
+    if P.near:                                                              # slots in rings, the trunk ring's rim
+        s0 = len(P.faces)
+        for r0, r1, m in ((0.33, 0.4, 20), (0.44, 0.51, 28)):
+            for i in range(m):
+                a0, a1 = 2 * math.pi * (i + 0.18) / m, 2 * math.pi * (i + 0.82) / m
+                P.face([(r0 * math.cos(a0), y + 0.0006, r0 * math.sin(a0)), (r1 * math.cos(a0), y + 0.0006, r1 * math.sin(a0)),
+                        (r1 * math.cos(a1), y + 0.0006, r1 * math.sin(a1)), (r0 * math.cos(a1), y + 0.0006, r0 * math.sin(a1))],
+                       RUBBER, toward=UP)
+        for sx in (-1, 1):
+            for sz in (-1, 1):
+                for k in range(3):
+                    x0, z0 = sx * (0.53 - 0.025 * k), sz * 0.53
+                    P.face([(x0, y + 0.0006, z0), (x0 - sx * 0.012, y + 0.0006, z0), (x0 - sx * 0.012, y + 0.0006, z0 - sz * 0.07 + sz * 0.02 * k),
+                            (x0, y + 0.0006, z0 - sz * 0.07 + sz * 0.02 * k)], RUBBER, toward=UP)
+        tint(P, s0, (0.02, 0.018, 0.015))
+        P.lathe([(0.28, y), (0.29, y + 0.006), (0.3, y)], IRON, n * 2, caps=(False, False))
     s0 = len(P.faces)
-    P.face([(x, 0.0, z) for x, _, z in inner], CONC, toward=UP)                          # the soil in the opening
+    P.face([(x, 0.01, z) for x, _, z in inner], CONC, toward=UP)                         # the soil, just under the grate
     tint(P, s0, SOIL)
 
 
 @piece('treeGuard', 'frontage', (300, 0), 1500, place='on a tree grate, round the trunk')
 def tree_guard(P):
-    for i in range(8):
+    if P.near:
+        for i in range(8):
+            a = 2 * math.pi * i / 8
+            c, s = 0.3 * math.cos(a), 0.3 * math.sin(a)
+            P.tube((c, 0.0, s), (c, 1.47, s), 0.012, IRON, n=8, caps=(False, False))
+            P.lathe([(0.012, 1.47), (0.02, 1.48), (0.004, 1.5)], IRON, 8, c=(c, s))   # finial
+            P.lathe([(0.026, 0.0), (0.026, 0.008)], IRON, 8, c=(c, s))                 # foot
+        for y in (0.15, 0.75, 1.42):
+            hoop(P, (0, y, 0), 0.3, 0.012, IRON, n=24, m=5)
+        return
+    for i in range(8):                                                     # mid: 3 cm bars (nothing thinner far off)
         a = 2 * math.pi * i / 8
-        P.tube((0.3 * math.cos(a), 0.0, 0.3 * math.sin(a)), (0.3 * math.cos(a), 1.5, 0.3 * math.sin(a)), 0.012, IRON,
+        P.tube((0.3 * math.cos(a), 0.0, 0.3 * math.sin(a)), (0.3 * math.cos(a), 1.5, 0.3 * math.sin(a)), 0.015, IRON,
                n=4, caps=(False, True))
-    for y in (0.75, 1.488):
-        hoop(P, (0, y, 0), 0.3, 0.012, IRON, n=12, m=4)
+    for y in (0.75, 1.485):
+        hoop(P, (0, y, 0), 0.3, 0.015, IRON, n=12, m=4)

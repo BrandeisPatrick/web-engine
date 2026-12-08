@@ -8,7 +8,7 @@
   with a dimension table and source for every figure and the contract (frames, origins, levels, materials, budgets)
   in `tools/blender/street/README.md`. Not placed by the engine yet.
 - The street kit's detail pass: a near level for the first 30 m (`samples/public/street/kit-near.glb`, nodes
-  `<piece>`), so far for the lamps, signals, signs and kerbside pieces (cobra heads with a bolted arm plate, LED optics, fins and a photocell;
+  `<piece>`), so far for the lamps, signals, signs, kerbside and frontage pieces (cobra heads with a bolted arm plate, LED optics, fins and a photocell;
   fluted cast-iron and bronze posts with doors, scrolls, prismatic globes and crowned lanterns; mast and pedestal poles
   on base plates with anchor nuts and gussets; signal heads with sectioned doors, hinges, domed lenses in gaskets,
   lipped visors and a louvred, bordered backplate; the pedestrian head's egg-crate visor; the push button station;
@@ -17,11 +17,15 @@
   and a pentagonal nut; slatted bins under a domed lid; benches of chamfered boards screwed to cast ends on bolted
   pads; bolted bike racks; news boxes, collection boxes, meters and pay stations with doors, bezels, keys, slots and
   solar panels; a bus shelter with base plates, glass in rails, a frosted band, framed posters, a perforated seat and
-  roof glazing bars; planters and pots with a coping and shrubs of foliage clumps),
+  roof glazing bars; planters and pots with a coping and shrubs of foliage clumps; a newsstand with shelves of goods
+  in its window, a shutter housing, counter brackets and magazine ledges; bistro chairs of tube and slats, cast tables,
+  a market umbrella with sagging panels, a valance, ribs and stretchers; A-frame boards in timber frames; bike-share
+  docks with latch slots and status lights, the station kiosk; slotted tree grates and finialled tree guards),
   and wear baked into the near and mid vertex colours (occlusion, cavity dirt, edge wear, ground dirt). No texture
   sheet: the engine's `weathering` patch gives the surface breakup without UVs (README "Materials"). The push
   button's sign now faces the pedestrian; the pedestrian head and push button have a far level; the pay station's
-  solar panel lies on its hood; the shelter's middle level gained its rails, stile, ad box feet and light housing.
+  solar panel lies on its hood; the shelter's and the newsstand's middle levels gained their main parts (rails,
+  stile, feet, light housing; the window recess, shutter housing); no bar thinner than 3 cm in the middle level.
 - No two road surfaces lie on each other any more, in any of the four cities: as the roads are built, every spot
   covered by two surfaces at the same height keeps only the one that owns it and the other is cut away there
   (standard 1.7, `RoadNetwork.trimUnder`: a marked road over a gore, over an unmarked road, over a car park or a

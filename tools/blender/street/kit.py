@@ -121,6 +121,20 @@ def slat(P, a0, a1, c, w, t, mat, ang=0.0, axis='x', r=0.004, e=0.003):
     return cext(P, prof, a0, a1, mat, axis, r=e)
 
 
+def beam(P, a, b, w, t, mat, up=(0, 1, 0), r=0.004, caps=(True, True)):
+    """A bar of w x t section from a to b, its t side facing `up` (made square to the bar), long edges chamfered by r
+    (at far: square)."""
+    a, b = Vector(a), Vector(b)
+    d = (b - a).normalized()
+    v = Vector(up) - d * d.dot(Vector(up))
+    v = v.normalized() if v.length > 1e-6 else d.orthogonal().normalized()
+    u = d.cross(v)
+    r = min(r, w / 3, t / 3)
+    sec = [(-w / 2, -t / 2), (w / 2, -t / 2), (w / 2, t / 2), (-w / 2, t / 2)] if P.far or r < 0.0015 else \
+        crect(-w / 2, -t / 2, w / 2, t / 2, r)
+    return P.loft([[p + u * x + v * y for x, y in sec] for p in (a, b)], mat, caps, smooth=60)
+
+
 def turned(P, prof, a, d, mat, n, caps=(False, True), phase=0.0):
     """A lathe about any axis: prof is (radius, distance along d from the point a)."""
     a, d = Vector(a), Vector(d).normalized()
