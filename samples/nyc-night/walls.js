@@ -154,7 +154,7 @@ export function dressWalls(o) {
     uWbDetail: { value: new THREE.Vector4(o.drips ?? 1, o.damp ?? 1, 0, 0) },
   };
   const sills = o.sills !== false, detail = o.detail !== false;
-  for (const m of [world.mat.facade, world.mat.facadeWin]) {
+  for (const m of [world.mat.facade, world.mat.facadeWin, world.mat.facadeSet && world.mat.facadeSet.relief]) {
     if (!m) continue;
     const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey.bind(m);
     m.onBeforeCompile = (sh, r) => {
