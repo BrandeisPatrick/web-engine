@@ -131,6 +131,18 @@
   came up through the new flyover and stopped a car on it; 2 poles in Miami, 5 in Chicago, none in Atlanta or New York
   (poles under Chicago's elevated railway keep their masts). Street trees and props near the changed decks reshuffle.
   Bench views alternated before and after the decks (before the signal rule and the merge): no change beyond noise.
+- Traffic cars near the player are drawn richer. The detail rings now run on a triangle allowance instead of fixed
+  counts: moving and parked cars share one list, nearest first, a car outside the view counts three times as far (the
+  cars in front get the detail), and each ring stops at its radius, its car count or its triangles of that level,
+  whichever comes first (`hd: { count, radius, tris, midCount, midRadius, midTris, behind }`), so the richer Blender
+  models coming will simply fill it with fewer cars. The city demos' desktop tier: the model's hero level for up to 8
+  cars / 320,000 triangles within 40 m (was 3 moving plus 3 parked within 18 m, 22 m in Miami), its mid level for up
+  to 24 / 230,000 within 90 m (was 10 plus 10 within 50 m, 60 m in Miami): a car 20-25 m ahead is now a hero car, not
+  a mid one. The HD level's wheels roll with the car's speed and its front wheels steer with its yaw rate (`aWheel`
+  on the HD geometry; brake, steer, roll and the paint in one per-instance vec4, so the HD draw with velocity stays at
+  15 vertex attributes). Every moving car in view within 80 m and every parked car within 50 m has a soft contact
+  shadow under it (one instanced draw). The number of cars is unchanged in every city and tier; phones keep their
+  mid ring (moving and parked together now, so its count doubled to 8 where parked cars share it).
 - No two road surfaces lie on each other any more, in any of the four cities: as the roads are built, every spot
   covered by two surfaces at the same height keeps only the one that owns it and the other is cut away there
   (standard 1.7, `RoadNetwork.trimUnder`: a marked road over a gore, over an unmarked road, over a car park or a

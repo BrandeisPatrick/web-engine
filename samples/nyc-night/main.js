@@ -42,14 +42,14 @@ startCity({
         // cutoff: each point light ends, faded, where it stops showing (ClusteredLights): 0.45 ms a frame on square and
         // sidewalk for <= 0.012 / 255 mean (0.01 would save 0.1 ms more and take a soft far highlight off the pavement)
         lights: { clustered: true, clusteredRange: 200, cutoff: 0.0025 },
-        world: { streamRadius: 900, streamSpawn: 600, traffic: 110, trafficHd: { count: 3, radius: 18, midCount: 10, midRadius: 50, parked: true } },
+        world: { streamRadius: 900, streamSpawn: 600, traffic: 110, trafficHd: { count: 8, radius: 40, tris: 320000, midCount: 24, midRadius: 90, midTris: 230000, parked: true } },
         nyc: { pedestrians: 16, signRange: 150, cars: 16, steam: 1, textures: 'textures', pbrSize: 1024, maxScreens: 90, gpuParticles: true },
       },
       mobile: {
         engine: { maxPixelRatio: 1.25, adaptiveResolution: true },
         shadows: { cascades: 1, kernel: 'fast', singleMapSize: 1024 },
         lights: { clustered: false },
-        world: { streamRadius: 450, streamSpawn: 400, traffic: 36, trafficHd: { count: 0, midCount: 4, midRadius: 30, parked: true } },
+        world: { streamRadius: 450, streamSpawn: 400, traffic: 36, trafficHd: { count: 0, midCount: 8, midRadius: 30, parked: true } },
         nyc: { pedestrians: 6, signRange: 0, cars: 0, steam: 0.45, textures: 'textures-512', pbrSize: 512, maxScreens: 60, gpuParticles: false },
       },
     },
