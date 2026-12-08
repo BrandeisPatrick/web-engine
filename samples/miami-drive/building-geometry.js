@@ -2,7 +2,7 @@
 // which the building workers (buildings.worker.js) and the main thread's fallback run on the same data. Imports only
 // three and the engine's geometry helpers, so the worker bundle stays small (no MapWorld, no materials, no canvas).
 import * as THREE from 'three';
-import { GeoBuf, NullBuf, BuildingBuilder, MODE, enc, PBR, FACADE, WIN_RECTS, tintBytes, insetRing, signedArea, pointInRing, groundQuery } from '@vibe/engine/world';
+import { GeoBuf, NullBuf, BuildingBuilder, MODE, enc, PBR, FACADE, WIN_RECTS, tintBytes, insetRing, signedArea, pointInRing, groundQuery, KitPlan, kitTint, KIT_STRIDE } from '@vibe/engine/world';
 
 export const CL = { WALL: 1, CONCRETE: 2, TRIM: 3, GLASSBLOCK: 4, FAR: 5, ROOF: 6 };
 export const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
@@ -196,19 +196,21 @@ function signBoard(S, f, s0, s1, y0, y1, out, style, both = false, backOff = 0.0
 
 
 /**
- * The geometry of tiles: per L0 tile (lists of buildings) its L0 and far GeoBufs, sign boards and triangles by kind;
- * per L1 tile its L1 GeoBuf. The worker's entry (`groundAt` from spec.ground there) and the main thread's fallback.
+ * The geometry of tiles: per L0 tile (lists of buildings) its L0 and far GeoBufs, sign boards, triangles by kind and,
+ * with spec.kit ({ index }: the building kit's piece numbers), its kit plan (KitPlan's a, n, box); per L1 tile its L1
+ * GeoBuf. The worker's entry (`groundAt` from spec.ground there) and the main thread's fallback.
  */
 export function buildTiles(spec, groundAt = groundQuery(spec.ground)) {
-  const P = { lite: spec.lite, helper: new BuildingBuilder(spec.bounds, { grid: false }), groundAt, collect: false, signList: null }, nul = new NullBuf();
+  const P = { lite: spec.lite, helper: new BuildingBuilder(spec.bounds, { grid: false }), groundAt, collect: false, signList: null, kitOn: !!spec.kit, kitIndex: spec.kit && spec.kit.index, kitPlan: null }, nul = new NullBuf();
   const t0 = spec.t0.map((list) => {
-    const b0 = new GeoBuf(8192), byKind = {};
+    const b0 = new GeoBuf(8192), byKind = {}, kp = P.kitPlan = P.kitOn ? new KitPlan() : null;
     P.signList = [];
     for (const B of list) { const k0 = b0.ni; P.collect = true; buildOne(P, B, [b0, nul, nul]); P.collect = false; byKind[B.kind] = (byKind[B.kind] || 0) + (b0.ni - k0) / 3; }
+    P.kitPlan = null;
     // the far version (deco / mimo as parallax shells; towers and shops as near)
     const bf = new GeoBuf(4096);
     for (const B of list) buildOne(P, B, [bf, nul, nul], true);
-    return { b0, bf, signs: P.signList, byKind, t0: b0.tris, tf: bf.tris };
+    return { b0, bf, signs: P.signList, byKind, t0: b0.tris, tf: bf.tris, plan: kp && kp.n ? { a: kp.a.slice(0, kp.n * KIT_STRIDE), n: kp.n, box: kp.box } : null };
   });
   const t1 = spec.t1.map((list) => {
     const b1 = new GeoBuf(4096), byKind = {};
@@ -222,6 +224,7 @@ const packBuf = (b) => (b.n ? b.pack() : null);
 export function packTiles(r) {
   const out = { t0: r.t0.map((x) => ({ ...x, b0: packBuf(x.b0), bf: packBuf(x.bf) })), t1: r.t1.map((x) => ({ ...x, b1: packBuf(x.b1) })) }, transfer = [];
   for (const x of [...out.t0, ...out.t1]) for (const b of [x.b0, x.bf, x.b1]) if (b) for (const k of ['pos', 'nor', 'fuv', 'info', 'tint', 'wu', 'gy', 'idx']) transfer.push(b[k].buffer);
+  for (const x of out.t0) if (x.plan) transfer.push(x.plan.a.buffer);
   return { out, transfer };
 }
 export const bbox = () => ({ minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity });
@@ -260,6 +263,9 @@ export function buildOne(P, B, bufs, far = false) {
     glassT: tb(pick(GLASS, r())), slabT: tb([0.93, 0.93, 0.91]), metal: tb([0.85, 0.86, 0.86]), dark: tb([0.08, 0.08, 0.09]),
     roofT: tb(pick([[0.86, 0.86, 0.84], [0.74, 0.74, 0.72], [0.9, 0.88, 0.84]], r())),
     wallPbr: r() < 0.75 ? PBR.STUCCO_B : PBR.STUCCO_A, far,
+    // the building kit (buildings.js): kitOn in every pass of the near version (what it replaces is left out), its plan
+    // written in the L0 pass
+    kitOn: !!P.kitOn && !far, kit: P.kitPlan && P.collect && !far ? { plan: P.kitPlan, index: P.kitIndex } : null,
   };
   if (!B.pastel) S.trim = tb([1, 1, 1]);
   S.openings = new Map(); S.edgeI = null;
@@ -472,6 +478,45 @@ function windowAt(S, f, sc, w, y0, y1, fl, opt = {}) {
   const hk = hash01(S.seed, sc * 7.1 + y0 * 3.3);
   if (!S.P.lite && y0 - S.base > 1.4 && hk < 0.8) streakQuad(S, f, s0 - 0.05, s1 + 0.05, y0 - 0.07, Math.min(y0 - S.base - 0.3, 0.6 + 0.65 * hash01(S.seed + 1, sc + y0)));
 }
+/**
+ * A building kit piece (world/BuildingKit.js; README "Frames": its origin at its left end seen from the street, X = up x
+ * the wall's normal, so a piece covering s0..s1 of f has its origin at s1) on wall f at s, height y, e out. o: dW, dH,
+ * kx, ky, kz (stretch and scales), tA (stone / concrete: the trim), tB (paint / aluminium), anc (where its level is
+ * chosen from: the wall's midpoint, so a wall's pieces change level together). Only the L0 pass writes the plan.
+ */
+function kput(S, name, f, s, y, e, o = {}) {
+  const K = S.kit;
+  if (!K) return;
+  const x = f.ax + f.dx * s + f.ox * e, z = f.az + f.dz * s + f.oz * e, anc = o.anc || [x, z];
+  K.plan.put(K.index[name], x, y, z, f.ox, f.oz, o.dW || 0, o.dH || 0, 1, o.ky || 1, 0.5, anc[0], anc[1], kitTint(o.tA || S.trim), kitTint(o.tB || S.trim), kitTint(S.body), o.kx || 1, o.kz || 1);
+}
+/** A square outside corner at vertex i of ring (its edges turn 90 degrees, outward): the kit's corner pieces fit it. */
+function squareCorner(ring, i) {
+  const n = ring.length, p = ring[(i + n - 1) % n], a = ring[i], b = ring[(i + 1) % n];
+  const ux = a[0] - p[0], uz = a[1] - p[1], vx = b[0] - a[0], vz = b[1] - a[1], l = Math.hypot(ux, uz) * Math.hypot(vx, vz);
+  return l > 1e-4 && Math.abs((ux * vx + uz * vz) / l) < 0.05 && ux * vz - uz * vx > 0;
+}
+/**
+ * A deco eyebrow along f from s0 to s1, its underside at y, d deep: with the kit, its eyebrow in modules of about 2.5 m
+ * (capped ends, the nose and drip at near) in the wall's colour a shade darker (seen from below, as the slab's shaded
+ * underside), else a slab 0.12 thick (faces: slab's).
+ */
+function eyebrow(S, f, s0, s1, y, d, faces) {
+  if (!S.kitOn) { slab(S.bufs[0], f, s0, s1, y, y + 0.12, 0, d, INFO.conc(S), S.trim, faces, S.bodyShade); return; }
+  const m = Math.max(1, Math.round((s1 - s0) / 2.5)), w = (s1 - s0) / m, anc = [f.mx, f.mz];
+  for (let k = 0; k < m; k++) kput(S, 'mia-eyebrow', f, s1 - k * w, y, 0, { kx: w, ky: 1.2, kz: d / 0.55, tA: S.bodyDark, anc });
+}
+const VOID = [0.2, 0.19, 0.18];
+/**
+ * A breeze-block screen on f from s0 to s1, y0 to y1, e out: the kit's 1.2 m panels stretched to fit (1 to 2 x), in the building's
+ * trim or wall colour; over the dark of a stair behind it (L0) when `dark`.
+ */
+function breezeScreen(S, f, s0, s1, y0, y1, e, anc, dark) {
+  if (dark) face(S.bufs[0], f, s0, s1, y0, y1, e - 0.02, INFO.plain(PBR.PLAIN, S.seed), tb(VOID), tb(VOID));
+  const nx = Math.max(1, Math.floor((s1 - s0) / 1.2)), ny = Math.max(1, Math.floor((y1 - y0) / 1.2)), w = (s1 - s0) / nx, h = (y1 - y0) / ny;
+  const tA = hash01(S.B.seed, 5.1) < 0.4 ? S.body : S.trim;
+  for (let a = 0; a < nx; a++) for (let b = 0; b < ny; b++) kput(S, 'mia-breeze-block', f, s1 - a * w, y0 + b * h, e, { kx: w / 1.2, ky: h / 1.2, tA, anc });
+}
 /** Deterministic 0..1 from a seed and a number (does not advance S.r, so the layout stays as it was). */
 function hash01(seed, x) { let h = (seed ^ Math.imul(Math.round(x * 997) | 0, 2654435761)) >>> 0; h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0; h = Math.imul(h ^ (h >>> 13), 3266489917) >>> 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
 /** A dirty-water run laid on the wall below yTop, len m long (the facade shader draws the runs; L2, near only). */
@@ -579,6 +624,10 @@ function buildDeco(S, fp, H) {
   // walls: darker just under each eyebrow / band (the overhang's shade), the ground storey plain
   walls(S, ring, null, SR.kind, base - 0.6, [...F.ys.slice(0, -1), H], { shade: (j, k) => j >= 1 && k !== 'party' && eyebrowMode === 'band' && j < F.n });
   roofAndParapet(S, ring, base + top, parH, S.trim);
+  // with the kit: its eyebrow corner where two straight banded faces meet square (their bands stop at the corner)
+  const banded = (i) => { const k = SR.kind(i), a = ring[i], b = ring[(i + 1) % n]; return eyebrowMode === 'band' && !SR.arc(i) && Math.hypot(b[0] - a[0], b[1] - a[1]) >= 2.2 && (k === 'street' || k === 'front' || k === 'side'); };
+  const ebCorner = (i) => S.kitOn && banded(i) && banded((i + n - 1) % n) && squareCorner(ring, i);
+  const ebK = ebDepth / 0.55;
   // corner parapet steps (small raised blocks at the rounded corners)
   const frontE = B.front >= 0 ? B.edges[B.front].f : null;
   let pylonS = null;
@@ -600,12 +649,20 @@ function buildDeco(S, fp, H) {
       const sc = (frontE.mx - f.ax) * f.dx + (frontE.mz - f.az) * f.dz;
       pz = [sc - 1.3, sc + 1.3]; pylonS = { f, sc };
     }
+    // with the kit, deco flats: a balcony with rounded ends and speed lines on the front's middle bays (or the two beside
+    // the pylon), French doors behind it
+    const c0 = !arc && ebCorner(i), c1 = !arc && ebCorner((i + 1) % n), balc = new Set();
+    const bw = csAll.length ? Math.min((f.L - 1.4) / csAll.length - 0.3, (pair ? 2.0 : faceW) + 1.2) : 0;
+    if (S.kitOn && isFront && !B.onOcean && F.n >= 3 && bw >= 2.2 && hash01(B.seed, 11.3) < 0.5) {
+      const lo = csAll.filter((c) => pz && c < pz[0] - 0.6), hi = csAll.filter((c) => pz && c > pz[1] + 0.6), m = csAll.length;
+      if (!pz) { balc.add((m - 1) >> 1); balc.add(m >> 1); } else if (lo.length && hi.length) { balc.add(csAll.indexOf(lo[lo.length - 1])); balc.add(csAll.indexOf(hi[0])); }
+    }
     // ---- per floor
     for (let j = 1; j < F.n; j++) {
       const fy = base + F.ys[j], y0 = fy + sill * (F.fh / 3.1), y1 = Math.min(y0 + winH, base + F.ys[j + 1] - 0.35);
       if (arc) {
         if (cornerRibbon) glass(L0, f, 0, f.L, y0, y1, 0.03, 1, S.glassT, S.seed, 0.9, j * 7, j, j + 0.99);
-        if (eyebrowMode === 'band' && street) slab(L0, f, -0.02, f.L + 0.02, y1 + 0.12, y1 + 0.24, 0, ebDepth, INFO.conc(S), S.trim, 'bf', S.bodyShade);
+        if (eyebrowMode === 'band' && street) eyebrow(S, f, -0.02, f.L + 0.02, y1 + 0.12, ebDepth, 'bf');
         continue;
       }
       if (f.L < 2.2) continue;
@@ -617,17 +674,21 @@ function buildDeco(S, fp, H) {
         const roll = r();
         if (roll < 0.05 && !street) continue; // a blank bay
         if (roll < 0.15 && !street) { windowAt(S, f, sc, 0.6, y1 - 0.65, y1, j, { type: 'bath' }); continue; } // a bathroom
-        if (pair) { windowAt(S, f, sc - 0.55, 0.8, y0, y1, j, { street }); windowAt(S, f, sc + 0.55, 0.8, y0, y1, j, { street }); }
-        else windowAt(S, f, sc, faceW, y0, y1, j, { street });
+        const door = balc.has(bi) && !(j === 1 && stripes && stripeY === 'first'), yw = door ? fy + 0.06 : y0, wo = door ? { street, noTrim: true } : { street }; // (not through the racing stripes)
+        if (pair) { windowAt(S, f, sc - 0.55, 0.8, yw, y1, j, wo); windowAt(S, f, sc + 0.55, 0.8, yw, y1, j, wo); }
+        else windowAt(S, f, sc, faceW, yw, y1, j, wo);
+        if (door) kput(S, 'balcony-deco', f, sc + bw / 2, fy + 0.04, 0, { dW: bw - 3, tA: S.body, anc: [f.mx, f.mz] });
         if (eyebrowMode === 'window' && (street || r() < 0.4)) {
           const w = (pair ? 2.0 : faceW) + 0.5;
-          slab(L0, f, sc - w / 2, sc + w / 2, y1 + 0.1, y1 + 0.22, 0, ebDepth, INFO.conc(S), S.trim, 'bf', S.bodyShade);
+          eyebrow(S, f, sc - w / 2, sc + w / 2, y1 + 0.1, ebDepth, 'bf');
         }
         if (r() < (street ? 0.12 : 0.3)) wallAC(S, f, sc + (r() - 0.5) * 0.4, y0 - 0.55);
       }
       if (eyebrowMode === 'band' && (street || k === 'side')) {
-        if (pz) { slab(L0, f, -0.02, pz[0], y1 + 0.12, y1 + 0.24, 0, ebDepth, INFO.conc(S), S.trim, 'bfe', S.bodyShade); slab(L0, f, pz[1], f.L + 0.02, y1 + 0.12, y1 + 0.24, 0, ebDepth, INFO.conc(S), S.trim, 'bfe', S.bodyShade); }
-        else slab(L0, f, -0.02, f.L + 0.02, y1 + 0.12, y1 + 0.24, 0, ebDepth, INFO.conc(S), S.trim, street ? 'bf' : 'bfe', S.bodyShade);
+        const e0 = c0 ? 0 : -0.02, e1 = c1 ? f.L : f.L + 0.02;
+        if (pz) { eyebrow(S, f, e0, pz[0], y1 + 0.12, ebDepth, 'bfe'); eyebrow(S, f, pz[1], e1, y1 + 0.12, ebDepth, 'bfe'); }
+        else eyebrow(S, f, e0, e1, y1 + 0.12, ebDepth, street ? 'bf' : 'bfe');
+        if (c0) kput(S, 'mia-eyebrow-corner', f, 0, y1 + 0.12, 0, { ky: 1.2, kx: ebK, kz: ebK, tA: S.bodyDark, anc: [f.mx, f.mz] });
       }
     }
     // the stair: a glass-block strip up the stair bay
@@ -959,16 +1020,21 @@ function buildMimo(S, fp, H) {
   }
   walls(S, ring, null, (i) => B.edges[i].kind, base - 0.6, [...F.ys.slice(0, -1), H], {});
   roofAndParapet(S, ring, base + top, parH, slabT);
+  // with the kit: breeze-block ends on the full-length balconies, a rounded balcony round the square corners of the
+  // ribbon-window faces (the glass wraps behind it)
+  const ends = S.kitOn && hash01(B.seed, 7.7) < 0.6, plainFace = (i) => B.edges[i].f && B.edges[i].kind !== 'party' && B.edges[i].f.L >= 7 && !cand.includes(i);
+  const cornerB = (i) => S.kitOn && faceStyle === 'ribbon' && F.n >= 3 && hash01(B.seed, 3.9) < 0.6 && plainFace(i) && plainFace((i + n - 1) % n) && squareCorner(ring, i);
   for (let i = 0; i < n; i++) {
     const E = B.edges[i], f = E.f;
     S.edgeI = i;
     if (!f || E.kind === 'party' || f.L < 2) continue;
-    const balc = cand.includes(i);
+    const balc = cand.includes(i), cb = cornerB(i);
     const stairI = !balc && E.kind === 'side' && f.L >= 9 && r() < 0.5 ? Math.floor(r() * 3) : -1;
     for (let j = 1; j < F.n; j++) {
       const fy = base + F.ys[j], fyT = base + F.ys[j + 1];
       // exposed slab edge at every floor line (a strong horizontal)
       if (!balc) slab(L0, f, -0.25, f.L + 0.25, fy - 0.16, fy + 0.18, 0, 0.32, INFO.conc(S), slabT, 'bfe', S.bodyShade);
+      if (cb) kput(S, 'mia-corner-balcony', f, 0, fy + 0.18, 0, { tA: slabT, tB: railT, anc: ring[i] });
       if (balc) {
         // sliding glass doors behind the balcony, the balcony slab, its railing
         glass(L0, f, 0.35, f.L - 0.35, fy + 0.14, fyT - 0.3, 0.02, 1, glassT, S.seed, 1.2, j * 13, j, j + 0.99);
@@ -976,8 +1042,15 @@ function buildMimo(S, fp, H) {
           slab(L0, f, 0.2, f.L - 0.2, fy - 0.08, fy + 0.14, 0.12, balcDepth, INFO.conc(S), slabT, 'tbfe', S.bodyShade);
           railing(S, f, 0.2, f.L - 0.2, fy + 0.14, balcDepth, railKind, railC);
           for (let q = 0, nq = Math.max(1, Math.round(f.L / 7)); q < nq; q++) balconyLife(S, f, (f.L * (q + 0.5)) / nq, Math.min(6.5, f.L / nq) - 0.6, fy + 0.14, fyT - 0.15, balcDepth, railKind);
-          railingSide(S, f, 0.2, fy + 0.14, balcDepth, railKind, railC, 1);
-          railingSide(S, f, f.L - 0.2, fy + 0.14, balcDepth, railKind, railC, -1);
+          if (ends && E.kind !== 'side') {
+            // the ends: frames running out of the wall at each end, facing away from the balcony; the screen just inside it
+            const a = at(f, 0.2, 0), b = at(f, f.L - 0.2, 0);
+            breezeScreen(S, frameOf([a[0], a[2]], [a[0] + f.ox * balcDepth, a[2] + f.oz * balcDepth]), 0, balcDepth, fy + 0.14, fyT - 0.08, -0.1, [f.mx, f.mz]);
+            breezeScreen(S, frameOf([b[0] + f.ox * balcDepth, b[2] + f.oz * balcDepth], [b[0], b[2]]), 0, balcDepth, fy + 0.14, fyT - 0.08, -0.1, [f.mx, f.mz]);
+          } else {
+            railingSide(S, f, 0.2, fy + 0.14, balcDepth, railKind, railC, 1);
+            railingSide(S, f, f.L - 0.2, fy + 0.14, balcDepth, railKind, railC, -1);
+          }
           // dividers between flats (L1)
           const nd = Math.max(1, Math.round(f.L / 7));
           for (let k = 1; k < nd; k++) { const s = (f.L * k) / nd; slab(L1, f, s - 0.08, s + 0.08, fy + 0.14, fyT - 0.15, 0.12, balcDepth, INFO.plain(S.wallPbr, S.seed), S.body, 'fe'); }
@@ -999,9 +1072,10 @@ function buildMimo(S, fp, H) {
         if (f.L < 3) continue;
         if (breeze && E.kind === 'side' && f.L < 14) {
           // a breeze-block stair screen (pierced blocks over a dark stair) in the middle of the face
-          const sc = f.L / 2;
+          const sc = f.L / 2, gb = r() < 0.5;
+          if (S.kitOn) { breezeScreen(S, f, sc - 1.4, sc + 1.4, fy + 0.15, fyT - 0.13, 0.04, [f.mx, f.mz], true); continue; } // the kit's blocks
           face(L0, f, sc - 1.4, sc + 1.4, fy + 0.15, fyT - 0.13, 0.04, INFO.glass(3, S.seed), tb([0.9, 0.9, 0.88]), tb([0.9, 0.9, 0.88]), [0, 0, 2.8 / 0.3, (fyT - fy - 0.28) / 0.3]);
-          if (r() < 0.5) face(L0, f, sc - 1.4, sc + 1.4, fy + 0.15, fyT - 0.13, 0.045, [CL.GLASSBLOCK, -1, S.seed, enc(PBR.PLAIN, MODE.PLAIN)], S.trim, S.trim);
+          if (gb) face(L0, f, sc - 1.4, sc + 1.4, fy + 0.15, fyT - 0.13, 0.045, [CL.GLASSBLOCK, -1, S.seed, enc(PBR.PLAIN, MODE.PLAIN)], S.trim, S.trim);
           continue;
         }
         const cs = bays(f.L, 3.0, 0.6);

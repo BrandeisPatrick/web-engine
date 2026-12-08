@@ -1,6 +1,18 @@
 # Changelog
 
 ## Unreleased
+- Miami's buildings take the building kit on the desktop. Its own buildings (`buildings.js`, massing off) place the
+  kit's Miami pieces with their near version: the deco eyebrows over windows and in bands (a half-round nose, a drip
+  groove, capped ends; a corner piece where two banded walls meet square) in the wall's colour a shade darker, rounded
+  deco balconies with speed lines on the middle bays of deco flats with French doors behind, breeze-block screens on
+  the MiMo stair walls (over a dark stair) and at the ends of their full-length balconies, and rounded corner
+  balconies round the square corners of their ribbon-window faces. A tile's pieces draw while the tile shows its near
+  version, at any distance (`BuildingKit.add`'s new `far`, `Infinity` here: past `KIT_FAR` a piece keeps its last
+  level), so they hand over with Miami's own near and far shells. Phones keep Miami's own (no kit download). Bench
+  views on the desktop: chase 224 to 229 draw calls and 1.68 to 1.82 M triangles, strip 245 to 252 and 1.76 to
+  1.90 M, beach 142 to 146 and 0.70 to 0.77 M, car 207 to 212 and 1.51 to 1.66 M (23 k kit instances, 163 k
+  triangles); phones unchanged. Atlanta, Chicago and New York place exactly what they did. The kit's `mia-eyebrow`
+  gains end caps and its near nose and drip (near 48 triangles, mid 16), `mia-eyebrow-corner` the near profile.
 - The wall kit casts its shadow into the cutting again. The statement that turned it on had slipped into a comment,
   so since the kit replaced the plain walls nothing cast the walls' shade. The opaque mesh and its near sections cast
   from the face and the near level (`shadowMaterial` leaves the far level out); the cards cast none. Its cost at
