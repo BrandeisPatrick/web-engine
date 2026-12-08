@@ -28,7 +28,7 @@ check('source is the procedural city', s.source, 'procedural');
 check('buildings', s.buildings, 1775);
 check('roads', s.roads, 41);
 check('bridges', s.bridges, 1);
-check('colliders (buildings, piers, furniture, trees)', s.colliders, 8275); // 7986 before trees kept out of decks (the tree draw shifts) and piers off sidewalks
+check('colliders (buildings, piers, furniture, trees)', s.colliders, 11457); // 8275 before every deck barrier had its collider (standard 2.5); 7986 before trees kept out of decks (the tree draw shifts) and piers off sidewalks
 check('traffic vehicles', s.vehicles, 250);
 check('traffic runs in-thread headless', s.trafficSim, 'main');
 check('static mesh tiles', s.chunkTiles, 81); // 55 before the rails, seawalls and pier dressing were cut into tiles

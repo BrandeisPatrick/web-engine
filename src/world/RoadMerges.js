@@ -221,8 +221,8 @@ export function shapeMerges(roads) {
     const lo = Math.min(0, cG), hi = Math.max(0, cG);
     for (const b of gs) { const q = chain.piece(b.c, -dir); if (q) needAt(q.R, q.s); }
     for (const g of chain.segs) if (hi > g.off && lo < g.off + g.R.S[g.R.S.length - 1]) (g.R.open || (g.R.open = [])).push({ side, s0: lo - g.off, s1: hi - g.off });
-    const Lr = Rr.S[Rr.S.length - 1];
-    (Rr.open || (Rr.open = [])).push({ side: -side, s0: E.end ? Lr - xg : 0, s1: E.end ? Lr : xg });
+    const Lr = Rr.S[Rr.S.length - 1], sG = Rr.S[E.end ? keep.length + xs.length - 1 - xs.indexOf(xg) : xs.indexOf(xg)]; // the gore's end on the bent ramp
+    (Rr.open || (Rr.open = [])).push({ side: -side, s0: E.end ? sG : 0, s1: E.end ? Lr : sG });
     if (side > 0) (Rr.whiteEdge || (Rr.whiteEdge = [])).push(E.end ? [Lr - xg, Lr] : [0, xg]);
     // (d) traffic: along the extra lane, ending on a main road vertex MERGE_GAP further on. TrafficSim trims the
     // ramp's lane back at that acute node to where it still runs in the extra lane, so the move across into the outer

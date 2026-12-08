@@ -192,9 +192,9 @@ A bridge is a road that passes over something. That is the whole definition, and
    - A cutting is a hole with a footprint. Every drivable road crossing it that is not itself lowered is carried
      across on a flat deck at its own ground height, whether the map tags it bridge or not; the deck reaches 3 m
      past the cutting's edge. A ground street never dips into the cutting. Barriers run along a deck's two sides,
-     never across a carriageway, from wall to wall: wherever a deck's edge has the cutting beside it the barrier
-     runs on to 1 m past the wall, so no opening off a deck is wider than a car (1.9 m) and a margin. A trunk
-     street's deck over a cutting is a street deck (1.2 m deep): the cutting is cut for it, it is not lifted.
+     never across a carriageway, from wall to wall: wherever a deck's edge has the cutting beside it (more than 0.5 m
+     down, rule 5) the barrier runs on to 1 m past the wall, and a deck's edge has no opening but another road's. A
+     trunk street's deck over a cutting is a street deck (1.2 m deep): the cutting is cut for it, it is not lifted.
    - A ramp meets its street at street level: its lowered part ends early enough to climb at no more than 8 %. If
      it cannot reach full depth it is lowered as far as that grade allows, and a street deck over it is lifted by
      what the crossing is short of its clear height, with approaches at the street's grade. Only where neither
@@ -246,9 +246,22 @@ A bridge is a road that passes over something. That is the whole definition, and
    A main road's deck that starts or ends where a ramp on the ground leaves or joins it climbs only past the ramp's
    gore: the exit lane, the gore and the ramp lie on the ground together up to the gore's nose (Chicago's Lake Shore
    Drive at its Randolph Drive exit climbed from the node the ramp leaves, and its deck hung over the ramp's lane).
-5. **Width.** The deck carries the road's full paved width between its barriers. A barrier is 0.45 m wide and
-   0.9 m tall and stands outside the paved width. A street's bridge keeps a 1.8 m sidewalk on each side, inside
-   the barrier, and has no parking lanes.
+5. **Width and barriers.** The deck carries the road's full paved width between its barriers. A barrier is 0.45 m
+   wide and 0.9 m tall and stands outside the paved width. A street's bridge keeps a 1.8 m sidewalk on each side,
+   inside the barrier, and has no parking lanes. Every deck holds a car:
+   - Every edge of a deck with a drop of more than 0.5 m beside it (ground, water, a cutting, a lower road or deck)
+     carries a barrier, drawn and with its collider. The collider stands 1.1 m over the deck's surface (above the
+     drawn barrier, so a car pressed against it is never lifted over), 0.4 m deep, from under the deck; a car at
+     40 m/s does not pass it, and a car glancing off it slides along it (on a slant as straight).
+   - An opening only where another road goes on at the deck's height (a junction, a fork, a ramp's mouth), cut to
+     that road's paved width; beside a gore only where the ramp across it is at the deck's height. A road's paving
+     ends at its last point: the round end a map index gives a road past it is no opening.
+   - Two decks side by side at different heights: the higher one's edge carries the barrier.
+   - A deck's end that nothing goes on from at its height is closed by a barrier: an end in the air (the map's
+     edge, a way that stops), or the part of a wider deck's end beside a narrower road it meets.
+   - Nothing invisible stops a car and nothing visible lets one through: the drawn barrier stands where its
+     collider does (the wall kit's parapet where it dresses a street's deck over a cutting, the deck's own barrier
+     elsewhere).
 6. **Piers** stand every 25 to 35 m. Never on a carriageway, a track or a sidewalk below, never inside a
    building.
 
@@ -302,8 +315,11 @@ A bridge is a road that passes over something. That is the whole definition, and
   or over the paving of a road under it (it prints the spans left over 36 m with no ground for a pier); in every city on
   the bridge rules (Atlanta, Chicago, New York, Miami), when a ramp a car drives on (a deck's heights, or the ground the
   car drives on under the centre line, in a cutting its floor; metre by metre, over 5 m) is steeper than 8 % or any
-  road than 12 % (`BRIDGE.hardGrade`). It
-  prints the decks steeper than 6 %.
+  road than 12 % (`BRIDGE.hardGrade`); in every city, when a wall's or a deck barrier's collider stands in a road's
+  driving line (not at an end its barrier closes). It prints the decks steeper than 6 %.
+- `test/deck-barriers.mjs` holds rule 2.5's barriers in every city: it walks every edge of every deck and fails on
+  any metre with a drop beside it and neither a barrier collider (1.1 m) nor another road at the deck's height, and
+  drives the city car into a sample of them at 20 and 40 m/s, 10 to 45 degrees, failing if it leaves the deck.
 - A city that needs an exception states it in its own settings folder, with the reason.
 - `npm run map:check -- <city>` runs these suites and the other map gates for one city or any `city.json`; the order
   to extend a map in, with the gate after each step, is [MAP_GUIDE.md](MAP_GUIDE.md).

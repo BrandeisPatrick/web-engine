@@ -6,7 +6,8 @@
 //   rayAabb          slab test (optionally inflated by a radius)
 //   sphereCastAabb   exact swept sphere vs box (faces, edges, corners)
 //   closestPointOnAabb
-// Boxes are plain objects { minX, minY, maxX, maxY, minZ, maxZ, kind? } as stored by ColliderGrid.
+// Boxes are plain objects { minX, minY, maxX, maxY, minZ, maxZ, kind?, nx?, nz? } as stored by ColliderGrid (nx, nz:
+// the face normal of a straight wall the box is a piece of; obbVsAabb pushes along it).
 import { Vector3 } from 'three';
 
 // ---- OBB vs AABB (SAT) ---------------------------------------------------------------------------------
@@ -60,7 +61,16 @@ export function obbVsAabb(center, axes, half, radius, b, outN, allowDown = true,
     const u = axes[i];
     if (!satAxis(0, -u.z, u.y, 1.1) || !satAxis(u.z, 0, -u.x, 1.1) || !satAxis(-u.y, u.x, 0, 1.1)) return 0;
   }
-  return _sat.best === Infinity ? 0 : _sat.depth;
+  if (_sat.best === Infinity) return 0;
+  if (b.nx || b.nz) { // a piece of a straight wall (Cutting.lineBoxes): pushed off along the wall's normal, so a body
+    // sliding along a slanted wall of axis-aligned pieces is not caught on their corners; the shortest push stays
+    // where that is much longer (a hit on the wall's end)
+    const depth = _sat.depth, ox = outN.x, oy = outN.y, oz = outN.z;
+    _sat.best = Infinity;
+    if (!satAxis(b.nx, 0, b.nz, 1)) return 0;
+    if (_sat.depth > depth + 0.3) { _sat.depth = depth; outN.set(ox, oy, oz); }
+  }
+  return _sat.depth;
 }
 
 /** OBB axes + centre from a pose: centre = position + up * centerY (body-frame box resting on the reference point). */

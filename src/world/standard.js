@@ -69,8 +69,10 @@ export const MARKING = { line: 0.15, dash: 3, gap: 9 };
  * overlap in the map, not something to climb over); depth: road surface to underside;
  * grade: steepest climb; hardGrade: nothing a car drives on is steeper (a ramp: CUT.rampGrade); maxGrade: steepest climb a deck takes over a street or track (steeper: the bridge is built on
  * the ground, and a freeway it crossed is raised over it instead, standard 2.1b); raiseReach: how far along the freeway
- * beyond the crossing it is raised with it (m); barrier: [width, height], outside the
- * paved width; walk: sidewalk each side of a street's bridge; pier: [nearest, farthest] spacing.
+ * beyond the crossing it is raised with it (m); barrier: [width, height, its collider's top], outside the paved width
+ * (the collider stands higher than the drawn barrier so a car pressed against it is never lifted over); drop: a deck's
+ * edge with more than this beside it carries a barrier (standard 2.5); walk: sidewalk each side of a street's bridge;
+ * pier: [nearest, farthest] spacing.
  */
 export const BRIDGE = {
   clear: { road: 5.0, service: 4.3, rail: 7.0, roof: 0.5 },
@@ -80,7 +82,8 @@ export const BRIDGE = {
   maxGrade: 0.10,
   hardGrade: 0.12,
   raiseReach: 400,
-  barrier: [0.45, 0.9],
+  barrier: [0.45, 0.9, 1.1],
+  drop: 0.5,
   walk: 1.8,
   pier: [25, 35],
 };
