@@ -572,9 +572,13 @@ if (aRl.z > 0.0) transformed.xz -= aRl.xy * 0.01 * smoothstep(0.75 * aRl.z, aRl.
 if (aRl.w > 0.5 && uKitMid > 0.0 && distance((modelMatrix * vec4(position, 1.0)).xz + aRl.xy * 0.01, uKitEye.xz) < uKitMid) transformed = vec3(0.0);
 #endif`;
 // a window unit the building kit replaces (flags 4: its reveals, sill and lintel, the pane stays; 8: all of it, a
-// frontage bay): gone within uKitUnit of uKitEye, where the kit draws its unit (BuildingKit.js: KIT_FAR_FROM)
+// frontage bay): gone within uKitUnit of uKitEye, the distance foreshortened by the wall's angle to the eye (d / cos,
+// as d^2 < uKitUnit * |kq . n|), where the kit draws its unit (BuildingKit.js: KIT_FAR_FROM)
 const KIT_HIDE = `
-if (wFl >= 4 && uKitUnit > 0.0 && (aPart > 0.5 || wFl >= 8) && distance((modelMatrix * vec4(iP.xyz, 1.0)).xz, uKitEye.xz) < uKitUnit) wOn = false;`;
+if (wFl >= 4 && uKitUnit > 0.0 && (aPart > 0.5 || wFl >= 8)) {
+  vec2 kq = (modelMatrix * vec4(iP.xyz, 1.0)).xz - uKitEye.xz;
+  if (dot(kq, kq) < uKitUnit * abs(dot(kq, normalize((mat3(modelMatrix) * wO).xz)))) wOn = false;
+}`;
 function patchVertex(src, inst) {
   const head = inst ? `
 attribute vec4 iP; attribute vec4 iD; attribute vec4 iF; attribute vec4 iInfo; attribute vec3 iTint;

@@ -1,6 +1,27 @@
 # Changelog
 
 ## Unreleased
+- Night New York's bench views no longer flicker standing still past `test/browser/flicker.mjs`'s budgets (avenue
+  failed at every render scale, square at all three by 0.01 to 0.03 of mean second difference). Two causes, each
+  found by turning one thing off:
+  - Ambient occlusion was laid on the resolved frame, computed from this frame's jittered depth, so it alternated with
+    the jitter at every silhouette (leaves, kerbs, poles). PostFX's new `taa.ao` applies it inside the TAA resolve to
+    every current-frame tap, with the final pass's rules, and the final pass skips its own; the city demos' desktop
+    tier turns it on. Scale 1: avenue 0.391 / 43.2 flashes per 10 000 pixels -> 0.318 / 33.0, square 0.374 / 46.5
+    -> 0.319 / 40.9 (AO off entirely: 0.320 / 34.3, 0.315 / 40.4).
+  - The building kit's window units (and frontage bays) met the engine's at 50 m, measured flat. On a wall seen
+    nearly edge-on inside 50 m the kit's jambs and reveals cut the engine's lit pane into slits under a pixel that
+    flashed with the jitter (`?nobuildingkit`: avenue 0.251 / 24.2). Both sides now measure the distance
+    foreshortened, over the cosine between the view and the wall (`BuildingKit.update`, `Buildings.js` `KIT_HIDE`),
+    so such a wall shows the engine's band-limited unit; fewer kit instances, no new work per frame. Avenue 0.318 /
+    33.0 -> 0.253 / 24.2. Converged stills change only on walls seen edge-on: their panes read as the engine draws
+    them farther off (night New York's lit panes whole instead of in slits; Chicago's and Atlanta's lose the kit's
+    light frames and shop-bay depth there).
+  flicker.mjs, scales 1 / 0.87 / 0.75, before -> after: avenue 0.391 / 43.2, 0.397 / 46.0, 0.387 / 43.1 -> 0.253 /
+  24.2, 0.248 / 24.8, 0.230 / 25.0; square 0.374 / 46.5, 0.371 / 47.0, 0.367 / 50.2 -> 0.318 / 40.6, 0.304 / 41.3,
+  0.293 / 41.7; sidewalk 0.297 / 26.3, 0.280 / 27.3, 0.280 / 32.5 -> 0.251 / 23.7, 0.226 / 23.4, 0.216 / 27.8.
+  flicker-move (moving): Atlanta drive 0.776 / 33.7 -> 0.700 / 24.6, turn 0.622 / 24.3 -> 0.589 / 20.2; New York
+  drive 0.504 / 24.6 -> 0.459 / 20.9, turn 0.627 / 16.5 -> 0.623 / 16.1.
 - Swaying leaves no longer flicker under TAA. The trees' wind (sway and flutter) moved every leaf in the vertex shader
   but was left out of the G-buffer velocity, so TAA looked for each leaf's history where the camera alone would have
   put it, found other pixels there and threw the history away every frame. The wind now writes its motion since the
