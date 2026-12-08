@@ -27,7 +27,9 @@
 // The kit frame (README "Frames"): X = up x n, Y up, Z = n (the wall's outward normal), so a placement is a rotation
 // about Y; the stretch rule runs in the vertex shader on per-vertex band weights (aSt) and per-instance size changes
 // (iS: dW, dH, the reveal scale behind z = 0, the seed). A piece with `mirror` also loads mirrored ('<name>~m').
-// One material: the file's plain material colours as vertex colours tinted per instance (stone and concrete take the
+// One material: the file's plain material colours as vertex colours tinted per instance, the texture sheet
+// (loadBuildingKit: colour as a neutral multiplier with the wear, normal, arm absolute; mipmapped, anisotropy 4) on all
+// but glass, lamps and sign faces, (stone and concrete take the
 // building's trim colour, brick trim its wall colour; paint, aluminium, timber, canvas and sign faces are the piece's own colour,
 // canvas striped with tint C every 0.42 m), the sheet
 // as its map once the file carries one; Glass a dark reflective pane lit at night by seed, Emissive the lamps.
@@ -45,7 +47,7 @@ import { GBUFFER_CHUNK_TAILS } from '../render/GBuffer.js';
  */
 export const KIT_LEVELS = [35, 50, 70, 100, 140, 200, 300], KIT_FAR = KIT_LEVELS[KIT_LEVELS.length - 1];
 const KIT_PX = 1.17e-3, FADE = 15;
-const MATS = ['Stone', 'BrickTrim', 'Concrete', 'PaintedMetal', 'DarkMetal', 'Aluminium', 'Timber', 'Glass', 'Canvas', 'Emissive', 'SignFace'];
+const MATS = ['Stone', 'BrickTrim', 'Concrete', 'PaintedMetal', 'DarkMetal', 'Aluminium', 'Timber', 'Glass', 'Canvas', 'Emissive', 'SignFace', 'Planting']; // Planting: a flower box's Canvas, untinted
 const PANE = /^(win-|atl-loft-window)/; // window units: the engine's pane stays, the kit's glass is left out
 const DEEP = -0.4; // a bay piece whose opening stays this shallow does too (the engine's shop glass, its room behind)
 const FACE = /^sign-fascia$/; // the sign band's face is the engine's (its colour and pattern): the kit draws the frame
@@ -55,7 +57,12 @@ const FACE = /^sign-fascia$/; // the sign band's face is the engine's (its colou
 export async function loadBuildingKit(base) {
   const r = await fetch(`${base}building-kit.glb`);
   if (!r.ok) throw new Error(`loadBuildingKit: ${base}building-kit.glb: ${r.status}`);
-  return parseBuildingKit(await r.arrayBuffer());
+  const L = new THREE.TextureLoader();
+  const [kit, ...sheet] = await Promise.all([r.arrayBuffer().then(parseBuildingKit), ...['sheet_diff', 'sheet_nor', 'sheet_arm'].map((f) => L.loadAsync(`${base}${f}.jpg`))]);
+  for (const t of sheet) { t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; } // mipmapped, as the roadside kit's sheet
+  sheet[0].colorSpace = THREE.SRGBColorSpace;
+  kit.sheet = { map: sheet[0], normalMap: sheet[1], arm: sheet[2] };
+  return kit;
 }
 
 /**
@@ -89,7 +96,7 @@ export async function parseBuildingKit(buf) {
     for (let l = 1; l < KIT_LEVELS.length; l++) P.levels.push(P.mid && withoutThin(P.mid, KIT_LEVELS[l] * KIT_PX, P.levels[l - 1]));
   }
   const names = Object.keys(pieces);
-  return { pieces, names, index: Object.fromEntries(names.map((n, i) => [n, i])), map };
+  return { pieces, names, index: Object.fromEntries(names.map((n, i) => [n, i])), sheet: null }; // sheet: loadBuildingKit's (colour, normal, arm)
 }
 
 const weight = (v, s, L) => (Array.isArray(s) && L - s[0] - s[1] > 1e-3 ? clamp((v - s[0]) / (L - s[0] - s[1]), 0, 1) : 0);
@@ -97,7 +104,8 @@ const weight = (v, s, L) => (Array.isArray(s) && L - s[0] - s[1] > 1e-3 ? clamp(
 function levelGeometry(src, meta, pane, face) {
   const parts = [];
   for (const m of src) {
-    const k = MATS.indexOf(m.material.name);
+    let k = MATS.indexOf(m.material.name);
+    if (k === 8 && meta.name === 'flower-box') k = 11;
     if ((pane && k === 7) || (face && k === 10)) continue;
     const A = m.geometry.attributes, n = A.position.count, g = new THREE.BufferGeometry();
     for (const [key, s] of [['position', 3], ['normal', 3], ['uv', 2]]) {
@@ -189,7 +197,7 @@ export function kitWindow(st) {
  */
 export function kitFrontage(use, door, h, tall) {
   if (use === 'shop') return [h < 0.05 ? 'roller-shutter' : h < 0.09 ? 'service-door' : h < 0.45 ? 'display-bay' : h < 0.62 ? 'shop-bay-door' : h < 0.8 ? 'shop-bay-door~m' : 'restaurant-bay', 'display-bay'];
-  if (door) return { office: tall ? ['lobby-entrance', 'double-door-canopy', 'shop-bay-door'] : ['double-door-canopy', 'shop-bay-door'], res: ['stoop-door', 'double-door-canopy', 'shop-bay-door'], industrial: ['loading-dock', 'garage-door'], garage: ['garage-door'] }[use];
+  if (door) return { office: tall ? ['lobby-entrance', 'double-door-canopy', 'single-door-canopy', 'shop-bay-door'] : ['double-door-canopy', 'single-door-canopy', 'shop-bay-door'], res: ['stoop-door', 'double-door-canopy', 'single-door-canopy', 'shop-bay-door'], industrial: ['loading-dock', 'garage-door'], garage: ['garage-door'] }[use];
   if (use === 'industrial' && h < 0.35) return ['garage-door'];
   if (use === 'office' && h < 0.15) return ['blank-bay'];
   return [];
@@ -234,9 +242,11 @@ export const KIT_STRIDE = S;
 const DITHER = /* glsl */`
 if (vFade < 0.999 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > vFade) discard;`;
 
-function kitMaterial(map, U) {
+function kitMaterial(sheet, U) {
   const u = { uKitEye: U.uKitEye, uKitMid: U.uKitMid, uLamp: { value: 0 }, uNight: { value: 0 } };
-  const m = new THREE.MeshStandardMaterial({ name: 'building-kit', vertexColors: true, map: map || null });
+  const m = new THREE.MeshStandardMaterial({ name: 'building-kit', vertexColors: true });
+  if (sheet) Object.assign(m, { map: sheet.map, normalMap: sheet.normalMap, aoMap: sheet.arm, roughnessMap: sheet.arm, metalnessMap: sheet.arm });
+  const OWN = 'kM == 7 || kM == 9 || kM == 10'; // glass, lamps and sign faces take no sheet
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>${VERT_HEAD}`)
@@ -244,13 +254,27 @@ function kitMaterial(map, U) {
       .replace('#include <color_vertex>', `#include <color_vertex>
 { int k = int(aMat + 0.5); if (k == 0 || k == 2) vColor.rgb *= iA; else if (k == 1) vColor.rgb *= iC; else if (k == 3 || k == 5 || k == 6 || k == 8 || k == 10) vColor.rgb = iB * (k == 6 ? 0.85 : 1.0); }`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uLamp, uNight;\nvarying float vMat; varying float vSeed; varying float vFade; varying vec3 vStripe; varying float vKx;')
-      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>${DITHER}`)
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>${DITHER}\nint kM = int(vMat + 0.5);`)
+      .replace('#include <map_fragment>', `if (!(${OWN})) {\n#include <map_fragment>\n}`) // the sheet's colour: a neutral multiplier with the wear
       .replace('#include <color_fragment>', `#include <color_fragment>
-int kM = int(vMat + 0.5);
 if (kM == 7) diffuseColor.rgb = vec3(0.02, 0.025, 0.03);
-if (kM == 8) diffuseColor.rgb = mix(diffuseColor.rgb, vStripe, step(0.5, fract(vKx / 0.84))); // canvas: stripes of tint C (none where C is B)`)
-      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = kM == 7 ? 0.05 : kM == 5 ? 0.35 : kM == 3 || kM == 4 ? 0.5 : kM == 6 || kM == 10 ? 0.6 : 0.88;${GBUFFER_CHUNK_TAILS.roughnessmap_fragment}`)
-      .replace('#include <metalnessmap_fragment>', `float metalnessFactor = kM == 5 ? 0.8 : kM == 4 ? 0.6 : kM == 3 ? 0.25 : 0.0;${GBUFFER_CHUNK_TAILS.metalnessmap_fragment}`)
+#ifdef USE_MAP
+if (kM == 8) diffuseColor.rgb = mix(diffuseColor.rgb, vStripe * texture2D(map, vMapUv).rgb, step(0.5, fract(vMapUv.x * 8.0 / 0.42))); // canvas: stripes of tint C 0.42 m wide across the awning (none where C is B)
+#else
+if (kM == 8) diffuseColor.rgb = mix(diffuseColor.rgb, vStripe, step(0.5, fract(vKx / 0.84)));
+#endif`)
+      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = kM == 7 ? 0.05 : kM == 5 ? 0.35 : kM == 3 || kM == 4 ? 0.5 : kM == 6 || kM == 10 ? 0.6 : 0.88;
+#ifdef USE_ROUGHNESSMAP
+if (!(${OWN})) roughnessFactor = texture2D(roughnessMap, vRoughnessMapUv).g; // the sheet's arm: absolute
+#endif
+${GBUFFER_CHUNK_TAILS.roughnessmap_fragment}`)
+      .replace('#include <metalnessmap_fragment>', `float metalnessFactor = kM == 5 ? 0.8 : kM == 4 ? 0.6 : kM == 3 ? 0.25 : 0.0;
+#ifdef USE_METALNESSMAP
+if (!(${OWN})) metalnessFactor = texture2D(metalnessMap, vMetalnessMapUv).b;
+#endif
+${GBUFFER_CHUNK_TAILS.metalnessmap_fragment}`)
+      .replace('#include <normal_fragment_maps>', `if (!(${OWN})) {\n#include <normal_fragment_maps>\n}`)
+      .replace('#include <aomap_fragment>', `if (!(${OWN})) {\n#include <aomap_fragment>\n}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 if (kM == 9) totalEmissiveRadiance += vec3(1.0, 0.82, 0.55) * uLamp;
 if (kM == 7) totalEmissiveRadiance += vec3(1.0, 0.74, 0.46) * uNight * 0.6 * step(0.4, fract(vSeed * 7.31));`);
@@ -278,7 +302,7 @@ export class BuildingKit {
   constructor({ kit, uniforms }) {
     this.kit = kit; this.U = uniforms;
     this.group = new THREE.Group(); this.group.name = 'building-kit';
-    this.material = kitMaterial(kit.map, uniforms); this.depth = kitDepth(uniforms);
+    this.material = kitMaterial(kit.sheet, uniforms); this.depth = kitDepth(uniforms);
     this.plans = new Map(); this.meshes = new Map(); // a level's geometry -> its InstancedMesh
     this.counts = { plans: 0, placements: 0, instances: 0, meshes: 0, triangles: 0 };
     this._cam = new THREE.Vector3(1e9, 0, 0); this._t = 0; this._dirty = true;

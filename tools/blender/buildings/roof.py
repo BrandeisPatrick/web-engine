@@ -56,8 +56,35 @@ def condenser(lod):
         return P, e
     for x in (-0.35, 0.35):
         P.box((x - 0.04, 0, -s / 2 - 0.05), (x + 0.04, 0.1, s / 2 + 0.05), 'DarkMetal', skip=('y-',))
-    bars(P, -s / 2 + 0.05, 0.15, s / 2 - 0.05, h - 0.1, 6, 1, 0.02, s / 2, s / 2 + 0.015, 'DarkMetal', rim=False)
-    P.lathe([(0.38, h), (0.38, h + 0.05), (0.0, h + 0.05)], 'DarkMetal', 12, caps=(False, True))
+    if not P.near:
+        bars(P, -s / 2 + 0.05, 0.15, s / 2 - 0.05, h - 0.1, 6, 1, 0.02, s / 2, s / 2 + 0.015, 'DarkMetal', rim=False)
+        P.lathe([(0.38, h), (0.38, h + 0.05), (0.0, h + 0.05)], 'DarkMetal', 12, caps=(False, True))
+        return P, e
+    # near: a wire grille over the coil on three sides (flat bars), a service panel with screws and the line set on
+    # the fourth, the fan's shroud with a guard of rings and spokes over the blades
+    for k in range(3):
+        a = math.pi / 2 * k
+        c, sn = math.cos(a), math.sin(a)
+        rot = lambda x, y, z: (x * c + z * sn, y, -x * sn + z * c)
+        for i in range(12):
+            x = -s / 2 + 0.06 + (s - 0.12) * (i + 0.5) / 12
+            P.box(rot(x - 0.006, 0.15, s / 2), rot(x + 0.006, h - 0.08, s / 2 + 0.012), 'DarkMetal')
+        for y in (0.4, 0.7):
+            P.box(rot(-s / 2 + 0.05, y - 0.006, s / 2 + 0.012), rot(s / 2 - 0.05, y + 0.006, s / 2 + 0.02), 'DarkMetal')
+    P.box((-s / 2 - 0.012, 0.2, -0.35), (-s / 2, h - 0.12, 0.35), 'Aluminium', bev=0.004)              # service panel
+    for y in (0.26, h - 0.18):
+        for z in (-0.3, 0.3):
+            P.tube((-s / 2 - 0.012, y, z), (-s / 2 - 0.02, y, z), 0.008, 'DarkMetal', 6, caps=(False, True))
+    for z, r in ((-0.15, 0.012), (-0.05, 0.02)):                                                       # line set
+        P.sweep([(-s / 2 - 0.01, 0.45, z), (-s / 2 - 0.08, 0.45, z), (-s / 2 - 0.08, 0.02, z)], r, 'Aluminium', 6)
+    P.lathe([(0.42, h), (0.42, h + 0.06), (0.38, h + 0.06), (0.38, h + 0.02)], 'DarkMetal', 16, caps=(False, False))
+    P.lathe([(0.37, h + 0.02), (0.06, h + 0.02)], 'DarkMetal', 16, caps=(False, False))               # the blades' disc
+    for rr in (0.12, 0.22, 0.32):                                                                      # guard rings
+        P.lathe([(rr - 0.006, h + 0.065), (rr + 0.006, h + 0.065)], 'DarkMetal', 16, caps=(False, False))
+    for k in range(6):
+        a = math.pi * k / 6
+        P.box((-0.4 * math.cos(a) - 0.006, h + 0.06, -0.4 * math.sin(a) - 0.006),
+              (0.4 * math.cos(a) + 0.006, h + 0.07, 0.4 * math.sin(a) + 0.006), 'DarkMetal')
     return P, e
 
 
@@ -97,8 +124,31 @@ def water_tank(lod):
     P.box((-r - 0.1, st, -r - 0.1), (r + 0.1, st + 0.12, r + 0.1), 'DarkMetal')
     if lod == 'far':
         return P, e
-    for y in (st + 0.6, st + 2.0, st + 3.4):                                                          # hoops
+    hoops = [st + 0.3, st + 0.7, st + 1.15, st + 1.65, st + 2.2, st + 2.8, st + 3.4] if P.near else [st + 0.6, st + 2.0, st + 3.4]
+    for y in hoops:                                                                                    # hoops
         P.lathe([(r + 0.02, y), (r + 0.02, y + 0.05)], 'DarkMetal', n, caps=(False, False))
+        if P.near:                                                                                     # the hoop's lug
+            P.box((r - 0.02, y - 0.03, -0.12), (r + 0.07, y + 0.08, -0.04), 'DarkMetal', bev=0.005)
+    if P.near:
+        # the cone's finial and eave band, base plates under the legs, a ladder from the roof to the deck, the side
+        # ladder's safety cage
+        P.lathe([(0.17, st + th + 0.97), (0.1, st + th + 1.1), (0.05, st + th + 1.2), (0.0, st + th + 1.22)], 'DarkMetal', 8,
+                caps=(False, False))
+        P.lathe([(r + 0.085, st + th - 0.02), (r + 0.085, st + th + 0.04)], 'Timber', n, caps=(False, False))
+        for lx, lz in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+            x, z = lx * r * 0.65, lz * r * 0.65
+            P.box((x - 0.18, 0, z - 0.18), (x + 0.18, 0.025, z + 0.18), 'DarkMetal', skip=('y-',))
+        kx = r * 0.65
+        for x in (kx - 0.42, kx - 0.02):
+            P.box((x - 0.025, 0, kx + 0.12), (x + 0.025, st + 0.9, kx + 0.15), 'DarkMetal')
+        for k in range(1, int(st / 0.3) + 1):
+            P.tube((kx - 0.42, k * 0.3, kx + 0.135), (kx - 0.02, k * 0.3, kx + 0.135), 0.011, 'DarkMetal', 4)
+        for y in [st + 1.2 + 0.6 * i for i in range(int((th - 1.0) / 0.6))]:
+            P.sweep([(0.3 * math.cos(math.radians(a)), y, r + 0.15 + 0.3 * math.sin(math.radians(a))) for a in range(0, 181, 30)],
+                    0.009, 'DarkMetal', 4)
+        for a in (0, 90, 180):
+            x, z = 0.3 * math.cos(math.radians(a)), r + 0.15 + 0.3 * math.sin(math.radians(a))
+            P.box((x - 0.015, st + 1.2, z - 0.004), (x + 0.015, st + th + 0.1, z + 0.004), 'DarkMetal')
     for (ax, az), (bx, bz) in (((-1, -1), (1, -1)), ((1, -1), (1, 1)), ((1, 1), (-1, 1)), ((-1, 1), (-1, -1))):
         k = r * 0.65
         P.tube((ax * k, 0.2, az * k), (bx * k, st - 0.1, bz * k), 0.025, 'DarkMetal', 4)                # bracing
@@ -127,6 +177,28 @@ def stair_bulkhead(lod):
     P.box((-0.7, 2.45, sz / 2), (0.7, 2.5, sz / 2 + 0.5), 'DarkMetal')                                # hood
     P.box((0.7, 2.0, sz / 2), (0.86, 2.2, sz / 2 + 0.1), 'Emissive')
     P.box((-0.7, 0, sz / 2), (0.7, 0.15, sz / 2 + 0.8), 'Concrete', skip=('y-',))                    # landing
+    if P.near:
+        from frontage import hinges, lever
+        f = sz / 2 + 0.07
+        hinges(P, -0.446, 0.15, 2.1, f)
+        lever(P, 0.36, 1.05, f, -1)
+        P.box((-0.4, 0.2, f), (0.4, 0.45, f + 0.004), 'DarkMetal')                                     # kick plate
+        P.box((-0.25, 1.55, f), (0.25, 1.95, f + 0.012), 'DarkMetal', bev=0.003)                      # vision panel frame
+        P.face([(-0.21, 1.59, f + 0.006), (0.21, 1.59, f + 0.006), (0.21, 1.91, f + 0.006), (-0.21, 1.91, f + 0.006)],
+               'Glass', (0, 0, 1))
+        for x in (-0.68, 0.68):                                                                        # hood brackets
+            P.loft([[(x - 0.015, 2.45, sz / 2), (x + 0.015, 2.45, sz / 2), (x + 0.015, 2.45, sz / 2 + 0.45),
+                     (x - 0.015, 2.45, sz / 2 + 0.45)], [(x - 0.015, 2.05, sz / 2), (x + 0.015, 2.05, sz / 2),
+                                                          (x + 0.015, 2.43, sz / 2 + 0.45), (x - 0.015, 2.43, sz / 2 + 0.45)]], 'DarkMetal')
+        P.box((0.68, 1.95, sz / 2), (0.88, 2.25, sz / 2 + 0.02), 'DarkMetal')                         # lamp plate, cage
+        for x in (0.73, 0.83):
+            P.box((x - 0.006, 1.98, sz / 2 + 0.1), (x + 0.006, 2.22, sz / 2 + 0.115), 'DarkMetal')
+        louvres(P, -sx / 2 + 0.6, -sx / 2 + 1.2, 1.6, 2.2, -sz / 2 - 0.01, 5, d=-0.05)               # back vent
+        P.box((-sx / 2 + 0.55, 1.55, -sz / 2 - 0.03), (-sx / 2 + 1.25, 2.25, -sz / 2), 'Aluminium', skip=('z+',))
+        P.ext_x([(sz / 2 + 0.1, sy - 0.2), (sz / 2 + 0.13, sy - 0.2), (sz / 2 + 0.13, sy - 0.17), (sz / 2 + 0.1, sy - 0.15)],
+                -sx / 2 - 0.1, sx / 2 + 0.1, 'Concrete')                                               # the slab's drip
+        P.tube((sx / 2 - 0.4, sy, -sz / 2 + 0.6), (sx / 2 - 0.4, sy + 0.6, -sz / 2 + 0.6), 0.05, 'PaintedMetal', 8)
+        P.lathe([(0.09, sy + 0.6), (0.09, sy + 0.66), (0.0, sy + 0.7)], 'PaintedMetal', 8, c=(sx / 2 - 0.4, -sz / 2 + 0.6))
     return P, e
 
 
@@ -292,7 +364,7 @@ def billboard(lod):
     for x in (-W / 2 + 0.6, 0, W / 2 - 0.6):
         P.box((x - 0.1, 0, -0.9), (x + 0.1, y0 + Hp - 0.2, -0.7), 'DarkMetal', skip=('y-',))
         if lod != 'far':
-            P.tube((x, 0, -1.8), (x, y0 + Hp - 0.5, -0.8), 0.05, 'DarkMetal', 4)
+            P.tube((x, 0.06, -1.8), (x, y0 + Hp - 0.5, -0.8), 0.05, 'DarkMetal', 4)
     if lod == 'far':
         return P, e
     P.box((-W / 2, y0 - 0.1, 0), (W / 2, y0 - 0.05, 0.8), 'DarkMetal')                                # catwalk
