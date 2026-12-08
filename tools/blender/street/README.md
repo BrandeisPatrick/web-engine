@@ -19,7 +19,7 @@ raises on a broken rule), writes the meshopt-compressed game files `samples/publ
 `stats.json`, `street.blend`, rewrites the piece table below, then renders `sheet_<family>.png` (near and mid) and
 `scene_driver.png` / `scene_above.png` (near). `--only` builds a few families and `--pieces` a few pieces (the game
 files go to `<out>/packed/` to be measured, no table); `--close` renders a piece at near beside its mid level, framed
-on a height band if given (`close_<piece>.png`).
+on a height band if given (`close_<piece>.png`; `piece!` looks from behind, `close_<piece>_back.png`).
 
 | File | What |
 |---|---|
