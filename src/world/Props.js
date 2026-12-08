@@ -249,12 +249,13 @@ export class Props {
   /** Standard 1.11: collider boxes [minX, minZ, maxX, maxZ] on the ground keep off the carriageway, no corner KERB_REACH m into it. */
   offRoad(B) { return B.every(([x0, z0, x1, z1]) => Math.max(this.intoRoad(x0, z0), this.intoRoad(x0, z1), this.intoRoad(x1, z0), this.intoRoad(x1, z1)) < KERB_REACH); }
 
-  /** A bridge deck or (with `rail`) an elevated railway within `pad` m of (x, z) lower than `reach` m over the ground: something that tall would stand in it (standard section 2 rule 7). */
+  /** A bridge deck or (with `rail`) an elevated railway or a track's deck within `pad` m of (x, z) lower than `reach` m over the ground: something that tall would stand in it (standard section 2 rule 7). */
   underDeck(x, z, pad, reach, rail = true) {
     let hit = false;
     const low = (s, t) => { if (s.ha + (s.hb - s.ha) * t < this.gy(x, z) + reach) hit = true; };
     if (this.net && this.net.deckHash) this.net.deckHash.forEachNear(x, z, pad, low);
     if (rail && this.elHash) this.elHash.forEachNear(x, z, pad, low);
+    if (rail && this.net && this.net.railDeckHash) this.net.railDeckHash.forEachNear(x, z, pad, low);
     return hit;
   }
 

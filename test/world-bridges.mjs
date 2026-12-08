@@ -53,13 +53,13 @@ for (let { city, map } of mapCities(Object.keys(CITIES))) { // one with --city= 
   const prep = CITIES[city];
   judged = RULE_CITIES.has(city);
   if (prep) map = prep(map) || map;
-  const world = new MapWorld({ scene: new THREE.Scene(), renderer: null, terrain: false, data: { map, farlandUrl: false }, traffic: false, streaming: false, physics: false, roads: city === 'atlanta' ? { cut: ATL_ROADS.cut } : city === 'chicago' ? { bridgeRules: CHI_ROADS.bridgeRules, bascule: CHI_ROADS.bascule } : RULE_CITIES.has(city) ? { bridgeRules: true } : undefined });
+  const world = new MapWorld({ scene: new THREE.Scene(), renderer: null, terrain: false, data: { map, farlandUrl: false }, traffic: false, streaming: false, physics: false, roads: city === 'atlanta' ? { cut: ATL_ROADS.cut, rail: ATL_ROADS.rail } : city === 'chicago' ? { bridgeRules: CHI_ROADS.bridgeRules, bascule: CHI_ROADS.bascule } : RULE_CITIES.has(city) ? { bridgeRules: true } : undefined });
   await world.load(() => {});
   const net = world.net, o = world.offset, B = net.roads.filter((R) => R.bridge), G = net.roads.filter((R) => !R.bridge && !R.st.minor && !R.filler);
   const at = (p) => `${Math.round(p[0] + o.x)},${Math.round(p[1] + o.z)}`;
   const depth = (R) => (/^(motorway|trunk)/.test(R.st.cls) ? BRIDGE.depth.freeway : BRIDGE.depth.other);
   const up = (R, i) => R.hs[i] - R.hg[i] > 0.5;
-  const rails = (net.railIn || []).filter((r) => r && !r.e && !r.b && r.p && r.p.length > 1);
+  const rails = (net.railIn || []).filter((r) => r && !r.e && !r.b && !(r.ly > 0) && r.p && r.p.length > 1); // on the ground (a raised track and the road decks: test/rail-crossings.mjs)
   const nodesOf = new Map(B.map((R) => [R, new Set(R.dpts.map(key))]));
   const bad = { nothing: [], low: [], tree: [], building: [], sag: [], steep: [], flat: [], over: [], shut: [], pier: [], wall: [], grade: [], pierOn: [] }, steep = [];
   const flat = net.swap.flat;

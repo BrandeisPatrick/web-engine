@@ -15,6 +15,7 @@ system temp folder. Coordinates are the bake frame: metres from the map's centre
 | Is the engine still right? | `npm test` (`-- --jobs=3` beside other work) | `N/N suites passed` | about 70 s at 3 jobs; no | The engine's own suites |
 | Does every road meet the world standard? | `node test/world-standard.mjs [--city=<name>] [--map=<city.json>]` | `All world-standard checks passed.` | 2 s; no | "Some roads are too narrow to drive. There should be some standard definition." |
 | Do the bridges make sense? | `node --import ./test/helpers/dom-shim.mjs test/world-bridges.mjs [--city=...]` | `All bridge checks passed.` (judged in every city of its `RULE_CITIES`, all four; a city outside it prints SEEN lines) | 17 s; no | "Some of the bridges make no sense" |
+| Does every track cross on a deck, with no gap? | `node --import ./test/helpers/dom-shim.mjs test/rail-crossings.mjs [--city=...]` | `All rail checks passed.` (judged where the tracks ride decks, Atlanta; the others print SEEN lines: Chicago's 18 bridge pieces) | 7 s; no | "Rail must cross roads and the Connector on real bridges, not stop at a gap" |
 | Does every raised deck hold a car? | `node --import ./test/helpers/dom-shim.mjs test/deck-barriers.mjs [--city=...]` | every line PASS: 0 m of deck edge with a drop beside and no barrier collider, every drive into a barrier stays on the deck | 11 s; no | "A car running wide on a bridge goes off it" (Chicago's Lake Shore Drive exit, Miami's causeway exit ramp) |
 | Do merges, exits and lane drops build right? | `node test/road-merges.mjs` | all PASS | 2 s; no | The freeway merges track |
 | Is the freeway kit out of the lanes and off the decks? | `node --import ./test/helpers/dom-shim.mjs test/roadside.mjs [--city=...]` | all PASS | 7 s; no | The freeway kit track |
@@ -45,7 +46,7 @@ system temp folder. Coordinates are the bake frame: metres from the map's centre
 Runs every gate that needs no browser for one map, in order, and prints one report. A city name reads
 `samples/public/<city>/map/city.json`; a path reads any baked map, so a larger or new area is checked before it has a
 game page. The gates are the list `GATES` in `tools/checks/map-check.mjs` (adding a gate is one entry): `standard`,
-`bridges` (with it: no road centre line with two points closer than 0.5 m), `deck-barriers` (below), `overlaps` (`test/road-overlaps.mjs` on this map: any place where
+`bridges` (with it: no road centre line with two points closer than 0.5 m), `rail` (`test/rail-crossings.mjs`: every gap in a track, rail decks at their clear height), `deck-barriers` (below), `overlaps` (`test/road-overlaps.mjs` on this map: any place where
 two road surfaces lie on each other fails, the same limit as `npm test`), `merges`, `roadside`, `real-map` (`--no-osm` skips
 it). A gate that is not strict for the city yet
 prints SEEN lines and does not fail; exit 1 means a judged gate failed. The node suites take `--city=<name>` and

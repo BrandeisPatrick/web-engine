@@ -23,6 +23,8 @@ const SUITES = [
   { file: 'world-build.mjs', shim: true },
   { file: 'world-lights.mjs', shim: true },
   { file: 'world-bridges.mjs', shim: true },
+  // rail crossings (standard 2.1d): no gap in a track over a road, a cutting or water; rail decks at their clear height
+  { file: 'rail-crossings.mjs', shim: true },
   // every raised deck holds a car (standard 2.5): a barrier collider wherever a drop is beside a deck's edge, the city car driven into them
   { file: 'deck-barriers.mjs', shim: true },
   // freeway merges, exits and lane tapers (world/RoadMerges.js): lane lengths, flush tapers, gores, edges, decks, traffic

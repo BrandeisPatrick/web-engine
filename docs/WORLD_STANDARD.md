@@ -25,7 +25,9 @@ York without the freeway kit's guidance). Section 7 (the ground where the driver
 York (`test/ground.mjs`); Chicago and Miami have its driveway rule (7.4) and its plazas (7.6) and keep their plain
 sidewalks, lawns and car parks until their own pass. Rules 1.8 and 1.9 (bike lanes, sidewalks to the building line) and the car parks' mapped
 aisles (rule 7.8) are in the maps of Atlanta and New York (updated with the bake's `--update`), and so is section 8
-(the bare ground by its land use); Chicago's and Miami's maps have none of them until theirs are updated. Rule 1.6's
+(the bare ground by its land use); Chicago's and Miami's maps have none of them until theirs are updated. Atlanta also opts in to rule 2.1d: its
+railways and MARTA's elevated tracks cross the streets, the Connector's cutting and each other on decks
+(`roads.rail`). Rule 1.6's
 junction marks are in all four cities (`test/road-markings.mjs`); New York and Atlanta paint them in their own style,
 Chicago and Miami in the default one.
 
@@ -277,6 +279,33 @@ A bridge is a road that passes over something. That is the whole definition, and
    - Everything that reads the ground reads the floor inside the cutting: cars, traffic, props, roadside kit, the
      map. Nothing stands in it but the freeway's own kit; no pier stands in a lane.
 
+   **1d. Rail crossings, where a city opts in** (`roads: { rail: true }`; Atlanta). A track never stops short of what
+   it crosses: it crosses a road, a cutting, water or a lower track on a deck, the way a road crosses on its bridge.
+   Before this rule a track's bridge piece was left out, and Atlanta's freight tracks stopped at a 116 to 119 m gap
+   over the Connector and 23 to 25 m gaps over Piedmont Avenue and Jesse Hill Jr Drive.
+   - Which one goes over comes from the map: a track tagged bridge, a track above the ground (layer or level over 0)
+     or a road tagged as passing under something puts the track over the road. Otherwise they meet at a level
+     crossing, unless the track is already in the air there; then it clears the road too.
+   - Its deck clears what is under its whole width (a ramp climbing under it at its highest) by rule 2's clear
+     height (5.0 m over a road, 4.3 over a service road, 7.0 over a lower track's rails, a road's over water) plus
+     its depth: 1.2 m for a railway (a slab between through plate girders 1.6 m tall), 1.8 m for a metro (a box
+     girder under a slab with 1.0 m parapets). Over a cutting it stays at least at street level.
+   - It climbs and drops at no more than 3.5 % and does not sag between two high points of one raised stretch. Where
+     the map says the track goes under (the end of a tunnel) or at the map's edge it holds the height of its nearest
+     high point. Underground track (a tunnel, a layer or level below 0, a metro in a cutting) is not built.
+   - Where a raised track goes under, a portal block 12 m long stands over its end, 5.6 m over the deck, with a dark
+     mouth for each track; it stands clear of every road, sidewalk and building, moved back along the track up to
+     30 m. A track that runs into a building (a station) goes under there with no block.
+   - Tracks side by side at one height (within 1 m, up to 8 m apart) share one deck, with no girder or parapet
+     between them. Where a deck's underside is less than 2.6 m over the ground, its sides go down to the ground as
+     walls (an embankment), judged at each end of a piece: a wall never reaches down past a cutting's edge.
+   - Piers stand on free ground only (no carriageway within 1 m, no sidewalk, building, water or lower track), at
+     both ends of each free stretch and every 24 m at most between. A railway's pier is a wall across its deck; a
+     metro's is a column and cap, the column moved along the cap to free ground, one bent for two tracks side by
+     side. A span over 48 m with no free ground under it is listed (test/rail-crossings.mjs prints them).
+   - Colliders along the girders and parapets, under the slab, at the piers and the portal; none over a carriageway
+     lower than its clear height. No tree, lamp or roadside piece stands under a deck too low for it (Props, Roadside).
+
 2. **Clear height**, from the surface below to the underside of the deck:
 
    | Under the bridge | Clear height |
@@ -376,6 +405,13 @@ A bridge is a road that passes over something. That is the whole definition, and
   car drives on under the centre line, in a cutting its floor; metre by metre, over 5 m) is steeper than 8 % or any
   road than 12 % (`BRIDGE.hardGrade`); in every city, when a wall's or a deck barrier's collider stands in a road's
   driving line (not at an end its barrier closes). It prints the decks steeper than 6 %.
+- `test/rail-crossings.mjs` holds rule 2.1d: it fails, in a city whose tracks ride decks (Atlanta), on every gap in
+  a track (a stretch not drawn and held by no portal: listed with its length and what it would cross), a track on the
+  ground where the map puts it over a road, a rail deck under its clear height over a road, water or a lower track or
+  under street level over a cutting, a road deck and a raised track that do not clear each other, and a deck collider
+  over a carriageway under its clear height; it prints the
+  others' findings (Chicago's 18 bridge pieces, left out, over West Polk Street and others), the crossings by kind,
+  the portals and the spans over 48 m. A rail pier or wall in a carriageway is world-bridges' check.
 - `test/deck-barriers.mjs` holds rule 2.5's barriers in every city: it walks every edge of every deck and fails on
   any metre with a drop beside it and neither a barrier collider (1.1 m) nor another road at the deck's height, and
   drives the city car into a sample of them at 20 and 40 m/s, 10 to 45 degrees, failing if it leaves the deck.

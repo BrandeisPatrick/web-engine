@@ -30,6 +30,7 @@ import { ROAD, LINK, MIN_PAVED, MIN_PAVED_TWO_WAY, MIN_MAP_LANE, MAX_MAP_WIDTH, 
 import { planCut, cutSurface, cutMeshes, bridgeOver, isFreeway, lineBoxes, pastEnd } from './Cutting.js';
 import { CutSurface } from './Terrain.js';
 import { junctionMarks, laneUse, MARKING_STYLES } from './RoadMarkings.js';
+import { railDecks } from './RailDecks.js';
 
 /** Kerb faces darken toward the road: grime and splash at the foot (vertex colour of the bottom edge). */
 const KERB_FOOT = [0.42, 0.41, 0.39];
@@ -213,7 +214,7 @@ class WalkBuf extends SolidBuf {
 }
 
 // ------------------------------------------------------------------ polyline helpers
-function prep(pts) {
+export function prep(pts) {
   const n = pts.length;
   const d = [], s = [0];
   for (let i = 0; i < n - 1; i++) {
@@ -245,7 +246,7 @@ export function samplePolyline(pts, pp, s) {
   const t = clamp((s - S[i]) / (pp.d[i][2] || 1), 0, 1);
   return [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * t, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * t, pp.d[i][0], pp.d[i][1], i, t];
 }
-function subdivide(pts, maxLen, flags) {
+export function subdivide(pts, maxLen, flags) {
   const out = [], fl = [];
   for (let i = 0; i < pts.length; i++) {
     out.push(pts[i]); fl.push(flags ? flags[i] : 0);
@@ -327,7 +328,7 @@ function segEdges(R, pp) {
 }
 const plainEdges = (hw) => [-hw, hw, 0, -hw, hw, 0];
 /** A deck's depth, road surface to underside (standard 2.3). */
-const deckDepth = (R) => (/^(motorway|trunk)/.test(R.st.cls) ? BRIDGE.depth.freeway : BRIDGE.depth.other);
+export const deckDepth = (R) => (/^(motorway|trunk)/.test(R.st.cls) ? BRIDGE.depth.freeway : BRIDGE.depth.other);
 /** SegmentHash entry geometry of segment i: the carriageway's middle line and half width (the wider end's). */
 function carriageway(pts, pp, E, i, hw) {
   const a = pts[i], b = pts[i + 1];
@@ -355,16 +356,18 @@ export const DEFAULT_DECK_HOLD = { top: 58, lowerGap: 9, anchorage: 146, minWet:
 
 export class RoadNetwork {
   /**
-   * @param {{ roads: object[], rail?: object[], buildings?: object[], raster: object, isWater: Function, surface: object, bounds?: object, deckHolds?: object[], cut?: boolean | string, bridgeRules?: boolean, bascule?: boolean, walk?: boolean, signals?: number[][], markings?: string }} o
+   * @param {{ roads: object[], rail?: object[], buildings?: object[], raster: object, isWater: Function, surface: object, bounds?: object, deckHolds?: object[], cut?: boolean | string, bridgeRules?: boolean, bascule?: boolean, railDecks?: boolean, walk?: boolean, signals?: number[][], markings?: string }} o
    *   roads, rail, buildings (city.json arrays; a deck clears a building's roof), raster (Raster with RBIT bits), isWater(x, z), surface (GroundSurface), bounds (the map's box),
    *   deckHolds: [{ name: RegExp, ...DEFAULT_DECK_HOLD }] suspended decks held level over the water (none by default)
    *   cut: the freeways ride in cuttings under the streets ('kit': a wall kit draws the walls); bridgeRules: the standard's bridge rules decide the decks (cut implies it)
    *   bascule: the city's bridges over water are movable bridges at street level (Chicago's river): over the water a deck targets no more height than over land
+   *   railDecks: the tracks cross roads, a cutting, water and lower tracks on decks (RailDecks.js, standard 2.1d); else a track's bridge piece is left out
    *   walk: the sidewalks, kerbs and corners in their own buffer for the walk material (Ground.js; meshes(..., walkMat))
    *   signals: the map's traffic signals [[x, z]]; markings: the city's marking style (RoadMarkings.js MARKING_STYLES)
    */
-  constructor({ roads, rail, buildings, raster, isWater, surface, bounds, deckHolds = [], cut = false, bridgeRules = false, bascule = false, walk = false, signals = [], markings = 'default' }) {
+  constructor({ roads, rail, buildings, raster, isWater, surface, bounds, deckHolds = [], cut = false, bridgeRules = false, bascule = false, railDecks = false, walk = false, signals = [], markings = 'default' }) {
     this.bascule = bascule;
+    this.railDecks = railDecks;     // the tracks' decks (RailDecks.js): this.railPlan, this.railDeckHash once built
     this.signals = signals || [];   // the map's traffic signals [[x, z]] and the city's marking style (RoadMarkings.js)
     this.markStyle = MARKING_STYLES[markings] || MARKING_STYLES.default;
     this.markBoxes = [];            // the junctions hatched ("don't block the box"), RoadMarkings.js
@@ -1494,7 +1497,7 @@ export class RoadNetwork {
   railHash() {
     const H = new SegmentHash(32);
     for (const r of this.railIn) {
-      if (!r || r.e || r.b || !Array.isArray(r.p)) continue;
+      if (!r || r.e || r.b || r.ly > 0 || !Array.isArray(r.p)) continue; // (not a track the map puts over the ground)
       for (let i = 0; i + 1 < r.p.length; i++) H.add({ ax: r.p[i][0], az: r.p[i][1], bx: r.p[i + 1][0], bz: r.p[i + 1][1], hw: 2.5, r });
     }
     return H;
@@ -2188,20 +2191,28 @@ export class RoadNetwork {
   }
 
   // ---------------------------------------------------------------- rails
+  /**
+   * The tracks' ballast and rails. With railDecks the tracks' plan (RailDecks.js) gives each track's height (its bed's
+   * top, T) and builds its decks: a segment on a deck has its ballast and rails on it; else a track's bridge piece is
+   * left out. On the ground: street-running rails, and a level crossing, sit flush in the asphalt (worn steel heads);
+   * ballasted track stands proud. this.railDrawn: the tracks as drawn ({ r, pts, T }, T null: on the ground).
+   */
   rails() {
-    const S = this.railBuf;
-    const ballast = [0.45, 0.42, 0.38];
+    const S = this.railBuf, ballast = [0.45, 0.42, 0.38];
+    const plan = this.railDecks ? (this.railPlan = railDecks(this)) : null;
+    const list = this.railDrawn = plan ? [...plan.draw] : [];
     for (const r of this.railIn) {
-      if (!r || !Array.isArray(r.p) || r.p.length < 2 || r.b) continue;
+      if (!r || !Array.isArray(r.p) || r.p.length < 2 || (plan ? !r.e : r.b)) continue;
       let pts = r.p.filter((p) => p && isFinite(p[0]) && isFinite(p[1]));
       if (pts.length < 2) continue;
       if (this.surface) pts = subdivide(pts, 5).pts;
-      const pp = prep(pts);
-      const G = (p) => this.gh(p[0], p[1]);
-      // street-running rails, and a level crossing (a street on the ground over the segment's middle), sit flush in
-      // the asphalt (worn steel heads); ballasted track stands proud
+      list.push({ r, pts, T: null, deck: null });
+    }
+    for (const { r, pts, T, deck } of list) {
+      const pp = prep(pts), G = (p) => this.gh(p[0], p[1]);
       const flush = pts.slice(1).map((b, i) => {
         if (r.e) return true;
+        if (deck && deck[i]) return false;
         const x = (pts[i][0] + b[0]) / 2, z = (pts[i][1] + b[1]) / 2;
         let on = false;
         if (this.footStreets) this.footStreets.forEachNear(x, z, 0, (sg, t, lat) => { if (Math.abs(lat) <= sg.hw + 1.7) on = true; });
@@ -2210,17 +2221,20 @@ export class RoadNetwork {
       for (let i = 0; i < pts.length - 1; i++) {
         if (flush[i]) continue;
         const a = pts[i], b = pts[i + 1], ma = pp.m[i], mb = pp.m[i + 1], w = 1.7;
-        this.quadG(this.solid, [a[0] - ma[0] * w, a[1] - ma[1] * w], [b[0] - mb[0] * w, b[1] - mb[1] * w], [b[0] + mb[0] * w, b[1] + mb[1] * w], [a[0] + ma[0] * w, a[1] + ma[1] * w], 0.12, ballast);
+        const q = [[a[0] - ma[0] * w, a[1] - ma[1] * w], [b[0] - mb[0] * w, b[1] - mb[1] * w], [b[0] + mb[0] * w, b[1] + mb[1] * w], [a[0] + ma[0] * w, a[1] + ma[1] * w]];
+        if (deck && deck[i]) this.solid.quadP([q[0][0], T[i] + 0.12, q[0][1]], [q[1][0], T[i + 1] + 0.12, q[1][1]], [q[2][0], T[i + 1] + 0.12, q[2][1]], [q[3][0], T[i] + 0.12, q[3][1]], [0, 1, 0], ballast);
+        else this.quadG(this.solid, q[0], q[1], q[2], q[3], 0.12, ballast);
       }
       for (const g of [-0.7175, 0.7175]) {
         for (let i = 0; i < pts.length - 1; i++) {
-          const a = pts[i], b = pts[i + 1], ma = pp.m[i], mb = pp.m[i + 1], embedded = flush[i];
+          const a = pts[i], b = pts[i + 1], ma = pp.m[i], mb = pp.m[i + 1], embedded = flush[i], on = deck && deck[i];
           const y0 = embedded ? 0.045 : 0.2, y1 = embedded ? 0.066 : y0 + 0.07, steel = embedded ? [0.36, 0.36, 0.37] : [0.55, 0.55, 0.56];
           const p0 = [a[0] + ma[0] * (g - 0.035), a[1] + ma[1] * (g - 0.035)], p1 = [b[0] + mb[0] * (g - 0.035), b[1] + mb[1] * (g - 0.035)];
           const q0 = [a[0] + ma[0] * (g + 0.035), a[1] + ma[1] * (g + 0.035)], q1 = [b[0] + mb[0] * (g + 0.035), b[1] + mb[1] * (g + 0.035)];
-          this.quadG(S, p0, p1, q1, q0, y1, steel);
           const dx = pp.d[i][0], dz = pp.d[i][1];
-          const gp0 = G(p0), gp1 = G(p1), gq0 = G(q0), gq1 = G(q1);
+          const gp0 = on ? T[i] : G(p0), gp1 = on ? T[i + 1] : G(p1), gq0 = on ? T[i] : G(q0), gq1 = on ? T[i + 1] : G(q1);
+          if (on) S.quadP([p0[0], gp0 + y1, p0[1]], [p1[0], gp1 + y1, p1[1]], [q1[0], gq1 + y1, q1[1]], [q0[0], gq0 + y1, q0[1]], [0, 1, 0], steel);
+          else this.quadG(S, p0, p1, q1, q0, y1, steel);
           S.quadP([p0[0], gp0 + y0, p0[1]], [p1[0], gp1 + y0, p1[1]], [p1[0], gp1 + y1, p1[1]], [p0[0], gp0 + y1, p0[1]], [dz, 0, -dx], steel);
           S.quadP([q0[0], gq0 + y0, q0[1]], [q1[0], gq1 + y0, q1[1]], [q1[0], gq1 + y1, q1[1]], [q0[0], gq0 + y1, q0[1]], [-dz, 0, dx], steel);
         }

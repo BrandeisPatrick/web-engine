@@ -37,7 +37,7 @@ for (const k of ['info', 'warn']) console[k] = () => {};
 const MIN = { atlanta: { gantries: 4, railM: 7500, barrierM: 1000, lights: 120, barrels: 30 }, chicago: { gantries: 2, railM: 3000, barrierM: 1000, lights: 60, barrels: 10 } };
 for (const { city, map } of mapCities(['atlanta', 'chicago', 'miami'])) { // one with --city= [--map=]
   console.log = () => {};
-  const world = new MapWorld({ scene: new THREE.Scene(), renderer: null, data: { map }, terrain: false, traffic: false, streaming: false, physics: false, filler: false, roadside: { kit }, roads: city === 'atlanta' ? { cut: ATL_ROADS.cut } : city === 'chicago' ? { bridgeRules: CHI_ROADS.bridgeRules, bascule: CHI_ROADS.bascule } : { bridgeRules: true } }); // as the games build them (Atlanta: cuttings, rule 2.1c; Chicago and Miami: the bridge rules, Chicago's movable river bridges)
+  const world = new MapWorld({ scene: new THREE.Scene(), renderer: null, data: { map }, terrain: false, traffic: false, streaming: false, physics: false, filler: false, roadside: { kit }, roads: city === 'atlanta' ? { cut: ATL_ROADS.cut, rail: ATL_ROADS.rail } : city === 'chicago' ? { bridgeRules: CHI_ROADS.bridgeRules, bascule: CHI_ROADS.bascule } : { bridgeRules: true } }); // as the games build them (Atlanta: cuttings, rule 2.1c, and the tracks' decks, 2.1d; Chicago and Miami: the bridge rules, Chicago's movable river bridges)
   await world.load(() => {});
   console.log = log;
   const R = world.roadside, c = R.counts, net = world.net;

@@ -241,8 +241,14 @@ export function planRoadside(net, { meta, raster = null, raised = null, freeway 
     net.segHash.forEachNear(x, z, r, (sg) => { const o = of.get(sg.road); if (!hit && (!o || o.ch !== ch || paved(sg.road, x, z) > -r)) hit = true; });
     return hit;
   };
-  /** A deck overhead at (x, z) lower than top + 2 m above the ground. */
-  const lowDeck = (x, z, r, top) => { const g = net.gh(x, z); let hit = false; net.deckHash.forEachNear(x, z, r, (sg, t) => { if (sg.ha + (sg.hb - sg.ha) * t - g < top + 2) hit = true; }); return hit; };
+  /** A deck (a road's or a track's) overhead at (x, z) lower than top + 2 m above the ground. */
+  const lowDeck = (x, z, r, top) => {
+    const g = net.gh(x, z), f = (sg, t) => { if (sg.ha + (sg.hb - sg.ha) * t - g < top + 2) hit = true; };
+    let hit = false;
+    net.deckHash.forEachNear(x, z, r, f);
+    if (net.railDeckHash) net.railDeckHash.forEachNear(x, z, r, f);
+    return hit;
+  };
   const add = (p, x, y, z, yaw, o = {}) => { items.push({ p, x, y, z, yaw, pitch: 0, sz: 1, ...o }); return items[items.length - 1]; };
   const box = (cx, cz, hx, hz, y0, y1, kind) => { boxes.push([cx - hx, y0, cx + hx, y1, cz - hz, cz + hz, kind]); };
   const poleBox = (x, z, y, h, r) => box(x, z, r, r, y - 0.2, y + h, 3);

@@ -107,6 +107,28 @@ export const BRIDGE = {
 };
 
 /**
+ * Rail decks (standard 2.1d, a city that opts in: MapWorld `roads.rail`): a track crosses a road, a cutting, water or a
+ * lower track on a deck. depth: the deck's top (the ballast's bed) to its underside, by kind: a railway's through
+ * girders stand beside its track, so its floor is shallow; a subway rides a box girder; grade: the steepest a track
+ * climbs; deck: half the width of a track's deck; girder: a through girder's [thickness, height over the deck]; parapet: a
+ * viaduct's [thickness, height]; pier: the longest span over open ground; margin: a pier's clearance from a paved
+ * edge; portal: a portal's [length, height over the deck]; low: a deck's underside nearer the ground than this has its
+ * sides down to the ground (an embankment's walls); step: the profile's sample spacing (m).
+ */
+export const RAIL = {
+  depth: { rail: 1.2, subway: 1.8 },
+  grade: 0.035,
+  deck: 2.2,
+  girder: [0.4, 1.6],
+  parapet: [0.25, 1.0],
+  pier: 24,
+  margin: 1.0,
+  portal: [12, 5.6],
+  low: 2.6,
+  step: 5,
+};
+
+/**
  * Cuttings (standard 2.1c, a city that opts in: MapWorld `roads.cut`). Where a street's bridge crosses a freeway, the
  * street stays level and the freeway goes down under it: its surface `depth` m below the street's (the road clear
  * height plus a street deck's depth), level between crossings closer than the grade allows, back to the ground at
