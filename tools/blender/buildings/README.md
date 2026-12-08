@@ -250,10 +250,10 @@ y up, z out, so lugs, sills and projections are included). Replaces: the functio
 | `conduit-run` | trim | new | 1.00 x 0.04 x 0.05 | 1 m modules, x scaled to L / round(L) | left end, its line | 58 | 20 | - | 100 | DarkMetal, PaintedMetal |
 | `standpipe` | trim | new | 0.50 x 0.30 x 0.34 | fixed | on the face (note) | 270 | 150 | - | 600 | PaintedMetal |
 | `roof-air-handler` | roof | rooftop() HVAC boxes (1.6-5 x 1.2-3.6 x 1-2.6) | 4.00 x 2.00 x 2.30 | x (fixed 4.0); y (fixed 1.75); scale xyz | base centre, front +Z | 338 | 160 | 20 | 3000 | Aluminium, Concrete, DarkMetal, PaintedMetal |
-| `roof-condenser` | roof | new (small roofs; rooftop() HVAC boxes) | 1.00 x 1.00 x 1.10 | x (fixed 1.0); y (fixed 0.95); scale uniform | base centre, front +Z | 213 | 126 | 10 | 1200 | Aluminium, DarkMetal |
+| `roof-condenser` | roof | new (small roofs; rooftop() HVAC boxes) | 1.00 x 1.00 x 1.10 | x (fixed 1.0); y (fixed 0.95); scale uniform | base centre, front +Z | 1222 | 126 | 10 | 1200 | Aluminium, DarkMetal |
 | `roof-cooling-tower` | roof | roofPlant() 'cooling-tower' box (3.4 x 3.4 x 2.8) | 3.60 x 3.75 x 3.60 | x (fixed 3.4); y (fixed 2.8); scale xyz | base centre, front +Z | 436 | 212 | 46 | 4000 | Aluminium, Concrete, DarkMetal, PaintedMetal |
-| `roof-water-tank` | roof | rooftop() water tank (legs, deck, cylinder, cone) | 3.60 x 7.00 x 3.66 | x (fixed 3.8); y (fixed 7.0); scale uniform | base centre, front +Z | 1070 | 598 | 106 | 5000 | DarkMetal, Timber |
-| `roof-stair-bulkhead` | roof | roofPlant() 'bulkhead' box (3.6 x 5 x 0.7 screen + 1.5) | 3.80 x 3.00 x 5.90 | x (fixed 3.6); y (fixed 3.0); scale xyz | base centre, front +Z | 248 | 80 | 22 | 2000 | Concrete, DarkMetal, Emissive, PaintedMetal |
+| `roof-water-tank` | roof | rooftop() water tank (legs, deck, cylinder, cone) | 3.60 x 7.00 x 3.66 | x (fixed 3.8); y (fixed 7.0); scale uniform | base centre, front +Z | 2336 | 598 | 106 | 5000 | DarkMetal, Timber |
+| `roof-stair-bulkhead` | roof | roofPlant() 'bulkhead' box (3.6 x 5 x 0.7 screen + 1.5) | 3.80 x 3.00 x 5.90 | x (fixed 3.6); y (fixed 3.0); scale xyz | base centre, front +Z | 800 | 80 | 22 | 2000 | Concrete, DarkMetal, Emissive, PaintedMetal |
 | `roof-lift-overrun` | roof | rooftop() lift penthouse box (4.4 x 6 x 3.6) | 2.92 x 4.32 x 2.92 | x (fixed 2.8); y (fixed 4.2); scale xyz | base centre, front +Z | 170 | 54 | 10 | 800 | Aluminium, Concrete, Stone |
 | `roof-vent` | roof | new | 0.64 x 0.90 x 0.61 | x (fixed 0.6); y (fixed 0.9); scale uniform | base centre, front +Z | 156 | 80 | - | 300 | Aluminium |
 | `roof-duct-run` | roof | new | 1.00 x 0.92 x 1.00 | x (fixed 1.0); y (fixed 0.9); 1 m modules, x scaled to L / round(L) | left end, its line | 156 | 52 | 8 | 300 | Aluminium, DarkMetal |
@@ -264,8 +264,8 @@ y up, z out, so lugs, sills and projections are included). Replaces: the functio
 | `roof-solar-rack` | roof | new | 2.10 x 0.69 x 2.00 | x (fixed 2.1); y (fixed 0.75); scale uniform | base centre, front +Z | 196 | 76 | 6 | 600 | Aluminium, Concrete, Glass |
 | `roof-billboard` | roof | new | 6.73 x 5.00 x 3.38 | x (fixed 6.7); y (fixed 5.0); scale uniform | base centre, front +Z | 570 | 238 | 42 | 3000 | DarkMetal, Emissive, PaintedMetal, SignFace |
 | `roof-plant-screen` | roof | roofPlant() 'screen' box walls (3-7 m) | 3.00 x 3.10 x 0.18 | y 2.0-7.0 (fixed 0.0 / 0.0); modules of 3.0 m | left end, its line | 108 | 52 | 6 | 1500 | Aluminium, DarkMetal |
-| `ny-stoop` | flavour | massing() res doorway (New York row houses) | 2.53 x 5.05 x 3.42 | fixed | bay: left end, floor line | 688 | 344 | 6 | 7000 | Glass, Stone, Timber |
-| `ny-castiron-column` | flavour | new (pre-war shop fronts: piers between the bays) | 0.52 x 4.00 x 0.50 | y 3.2-5.0 (fixed 0.6 / 0.7) | on the face (note) | 324 | 212 | 10 | 1500 | PaintedMetal |
+| `ny-stoop` | flavour | massing() res doorway (New York row houses) | 2.53 x 5.05 x 3.42 | fixed | bay: left end, floor line | 2100 | 344 | 6 | 7000 | Glass, Stone, Timber |
+| `ny-castiron-column` | flavour | new (pre-war shop fronts: piers between the bays) | 0.52 x 4.00 x 0.50 | y 3.2-5.0 (fixed 0.6 / 0.7) | on the face (note) | 728 | 212 | 10 | 1500 | PaintedMetal |
 | `chi-terracotta-cornice` | flavour | cornice() (Chicago pre-war offices) | 1.00 x 1.20 x 1.15 | 1 m modules, x scaled to L / round(L) | left end, its line | 106 | 66 | 6 | 300 | Stone |
 | `chi-terracotta-cornice-corner` | flavour | cornice() at a corner (Chicago) | 1.15 x 1.20 x 1.15 | fixed | corner point | 36 | 36 | 8 | 300 | Stone |
 | `chi-bay-window` | flavour | bayWindow() (Chicago masonry offices and flats) | 4.50 x 3.60 x 0.90 | y 3.0-4.2 (fixed 1.0 / 0.45) | left end, floor line | 60 | 60 | 6 | 4000 | Glass, PaintedMetal, Stone |
@@ -274,8 +274,8 @@ y up, z out, so lugs, sills and projections are included). Replaces: the functio
 | `mia-porthole` | flavour | new (deco stair towers and corners) | 0.95 x 0.95 x 0.23 | fixed | opening bottom-left | 142 | 142 | - | 400 | Concrete, Glass, PaintedMetal |
 | `mia-breeze-block` | flavour | new (Miami: stair screens, balcony ends, garden walls) | 1.20 x 1.20 x 0.10 | fixed | bottom-left at slab | 568 | 248 | 10 | 1500 | Concrete |
 | `mia-corner-balcony` | flavour | new (Miami deco and modern corners) | 3.20 x 1.25 x 3.20 | fixed | corner point | 892 | 556 | 34 | 3000 | Aluminium, Concrete |
-| `atl-loft-window` | flavour | unitWindow in FACADE.INDUSTRIAL openings on brick (Atlanta lofts) | 2.14 x 3.16 x 0.36 | x 1.4-2.4 (fixed 0.1 / 0.1); y 2.2-3.4 (fixed 0.1 / 0.4) | opening bottom-left | 553 | 205 | - | 1200 | BrickTrim, DarkMetal, Glass, Stone |
-| `atl-porch` | flavour | house() porch (relief boxes) | 6.40 x 3.40 x 3.60 | x 3.6-10.0 (fixed 0.3 / 0.3) | bay: left end, floor line | 1270 | 254 | 40 | 6000 | Concrete, Timber |
+| `atl-loft-window` | flavour | unitWindow in FACADE.INDUSTRIAL openings on brick (Atlanta lofts) | 2.14 x 3.16 x 0.36 | x 1.4-2.4 (fixed 0.1 / 0.1); y 2.2-3.4 (fixed 0.1 / 0.4) | opening bottom-left | 821 | 205 | - | 1200 | BrickTrim, DarkMetal, Glass, Stone |
+| `atl-porch` | flavour | house() porch (relief boxes) | 6.40 x 3.40 x 3.60 | x 3.6-10.0 (fixed 0.3 / 0.3) | bay: left end, floor line | 2072 | 254 | 40 | 6000 | Concrete, Timber |
 | `atl-glass-canopy` | flavour | massing() entrance canopy box (offices) | 4.00 x 0.57 x 2.01 | x 2.4-8.0 (fixed 0.2 / 0.2); modules of 4.0 m | left end, its line | 172 | 80 | 2 | 2000 | Aluminium, Glass |
 <!-- /pieces -->
 
