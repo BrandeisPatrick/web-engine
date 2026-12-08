@@ -8,7 +8,7 @@
 const KEY_OFF = 2048;
 const cellKey = (i, k) => (i + KEY_OFF) * 4096 + (k + KEY_OFF);
 
-/** Uniform-grid spatial hash of axis-aligned boxes {minX,minY,maxX,maxY,minZ,maxZ}. */
+/** Uniform-grid spatial hash of axis-aligned boxes {minX,minY,maxX,maxY,minZ,maxZ,kind,nx,nz} (nx, nz: a wall piece's face normal, else 0). */
 export class ColliderGrid {
   constructor(cellSize = 32) {
     this.cell = cellSize;
@@ -17,11 +17,11 @@ export class ColliderGrid {
     this._stamp = new Uint32Array(1024);
     this._q = 0;
   }
-  add(minX, minY, maxX, maxY, minZ, maxZ, kind = 0) {
+  add(minX, minY, maxX, maxY, minZ, maxZ, kind = 0, nx = 0, nz = 0) {
     if (!(maxX > minX) || !(maxZ > minZ) || !(maxY > minY)) return -1;
     if (![minX, minY, maxX, maxY, minZ, maxZ].every(Number.isFinite)) return -1;
     const idx = this.boxes.length;
-    this.boxes.push({ minX, minY, maxX, maxY, minZ, maxZ, kind });
+    this.boxes.push({ minX, minY, maxX, maxY, minZ, maxZ, kind, nx, nz });
     const c = this.cell;
     const i0 = Math.floor(minX / c), i1 = Math.floor(maxX / c), k0 = Math.floor(minZ / c), k1 = Math.floor(maxZ / c);
     for (let i = i0; i <= i1; i++) for (let k = k0; k <= k1; k++) {

@@ -1,8 +1,9 @@
 // Road network: carriageway ribbons with procedural lane markings / crosswalks / stop lines (shader), sized by the world
 // standard (standard.js via roadStyle: lanes, shoulders paved outside the edge lines, parking lanes, 4.5 m minimum),
 // sidewalks with kerbs, minor paths, elevated decks (profile solved over the bridge graph) with
-// barriers and piers, and rail tracks. With a GroundSurface (Terrain.js) everything follows the real
-// terrain: ground roads get a smoothed centre-line profile (junction nodes pinned so crossing roads
+// barriers and piers, and rail tracks. A deck's barrier stands, drawn and with its collider (`barriers`), wherever the
+// drop beside its edge is more than BRIDGE.drop, and nowhere another road goes on at its height (barrierRuns). With a
+// GroundSurface (Terrain.js) everything follows the real terrain: ground roads get a smoothed centre-line profile (junction nodes pinned so crossing roads
 // agree) whose corridors flatten the ground surface; ribbons, sidewalks, paths and rails are sampled
 // from that surface; elevated decks start at the real ground at their grounded ends. A deck is raised only where
 // something passes under it (docs/WORLD_STANDARD.md section 2, figures in standard.js BRIDGE): a street, ramp or lower
@@ -22,9 +23,9 @@
 import * as THREE from 'three';
 import { SegmentHash, MinHeap } from '../physics/spatial.js';
 import { clamp, signedArea, pointInPoly } from './geom.js';
-import { shapeMerges, profileAt } from './RoadMerges.js';
+import { shapeMerges, profileAt, GORE_W } from './RoadMerges.js';
 import { ROAD, LINK, MIN_PAVED, MIN_PAVED_TWO_WAY, MIN_MAP_LANE, MAX_MAP_WIDTH, BRIDGE, RANK } from './standard.js';
-import { planCut, cutSurface, cutMeshes, bridgeOver, isFreeway } from './Cutting.js';
+import { planCut, cutSurface, cutMeshes, bridgeOver, isFreeway, lineBoxes, pastEnd } from './Cutting.js';
 import { CutSurface } from './Terrain.js';
 
 /** Kerb faces darken toward the road: grime and splash at the foot (vertex colour of the bottom edge). */
@@ -295,6 +296,8 @@ function segEdges(R, pp) {
   return out;
 }
 const plainEdges = (hw) => [-hw, hw, 0, -hw, hw, 0];
+/** A deck's depth, road surface to underside (standard 2.3). */
+const deckDepth = (R) => (/^(motorway|trunk)/.test(R.st.cls) ? BRIDGE.depth.freeway : BRIDGE.depth.other);
 /** SegmentHash entry geometry of segment i: the carriageway's middle line and half width (the wider end's). */
 function carriageway(pts, pp, E, i, hw) {
   const a = pts[i], b = pts[i + 1];
@@ -333,7 +336,7 @@ export class RoadNetwork {
     this.rules = bridgeRules || cut; // standard 2.1-2.1b decide which bridges are built (a city that opts in)
     this.cut = cut;                 // standard 2.1c: a street's bridge over a freeway stays level, the freeway is lowered (Cutting.js)
     this.cutReq = [];               // [{ w, x, z, ext }] where a street's deck crosses freeway way w (the decide probe)
-    this.walls = [];                // a cutting's wall colliders [minX, minY, maxX, maxY, minZ, maxZ]
+    this.walls = [];                // a cutting's wall colliders [minX, minY, maxX, maxY, minZ, maxZ, nx, nz] (Cutting.lineBoxes)
     this.deckHolds = (deckHolds || []).filter((h) => h && h.name).map((h) => ({ ...DEFAULT_DECK_HOLD, ...h }));
     this.heldDecks = [];
     this.input = roads || [];
@@ -351,6 +354,7 @@ export class RoadNetwork {
     this.segHash = new SegmentHash(16); // ground-level drivable carriageways
     this.list = [];                 // processed roads for props: {pts, pp, st, ints:[{s,r}], bridge, hs, filler}
     this.piers = [];                // collider boxes [minX,minY,maxX,maxY,minZ,maxZ]
+    this.barriers = [];             // decks' barrier colliders (the same form)
     this.minimap = [];
     this.minimapClass = [];
     this.minimapLanes = [];
@@ -922,9 +926,12 @@ export class RoadNetwork {
         }
       }
       const o = row[row.length - 1];
-      if (deck && o.w > 0.5) { // barrier across the gore's wide end (where both decks' own barriers start)
-        const ang = Math.atan2(o.b[1] - o.a[1], o.b[0] - o.a[0]), y0 = Math.min(o.ya, o.yb) - 1.65;
-        S.box((o.a[0] + o.b[0]) / 2, y0, (o.a[1] + o.b[1]) / 2, o.w, Math.max(o.ya, o.yb) + 0.9 - y0, 0.35, ang, [0.75, 0.74, 0.7]);
+      if (deck && o.w > 0.5 && row.length > 1) { // barrier across the gore's wide end (where both decks' own barriers start), with its collider
+        const ang = Math.atan2(o.b[1] - o.a[1], o.b[0] - o.a[0]), y0 = Math.min(o.ya, o.yb) - 1.65, [, bh, top] = BRIDGE.barrier;
+        S.box((o.a[0] + o.b[0]) / 2, y0, (o.a[1] + o.b[1]) / 2, o.w, Math.max(o.ya, o.yb) + bh - y0, 0.35, ang, [0.75, 0.74, 0.7]);
+        const nx = -Math.sin(ang), nz = Math.cos(ang), f = Math.sign((row[row.length - 2].a[0] - o.a[0]) * nx + (row[row.length - 2].a[1] - o.a[1]) * nz) || 1; // toward the gore
+        const fore = (p) => [p[0] + nx * f * 0.3, p[1] + nz * f * 0.3]; // (lineBoxes stands its boxes 0.3 m behind the line: on the box's middle)
+        lineBoxes(fore(o.a), fore(o.b), [nx * f, nz * f], (x, z, u) => [y0, o.ya + (o.yb - o.ya) * u + top], this.barriers);
       }
       this.goreCount++;
     }
@@ -1494,7 +1501,7 @@ export class RoadNetwork {
     // what a street, service road or track under (x, z) needs: [[way, need]] in `on` (a bridge can swap with these);
     // returns the need of what it cannot swap with (a lower deck, a roof: R.hard)
     const under = (R, x, z, s, exA, exB, on) => {
-      const nm = R.r.n || '', ly = R.r.ly || 1, d = /^(motorway|trunk)/.test(R.st.cls) ? DEPTH.freeway : DEPTH.other;
+      const nm = R.r.n || '', ly = R.r.ly || 1, d = deckDepth(R);
       const ex = s < exA || s > exB, street = !/^(motorway|trunk)/.test(R.st.cls) && !R.st.link;
       let need = -Infinity;
       // (a street's deck over a cutting is a street deck's depth, a trunk's too: the cutting is cut for it, CUT.depth)
@@ -1909,44 +1916,94 @@ export class RoadNetwork {
     return hold;
   }
 
+  /**
+   * Where a deck's edge carries a barrier (docs/WORLD_STANDARD.md 2.5): along its paved edge a -> b (surface heights ya,
+   * yb; n the outward normal) the stretches [t0, t1] with a drop of more than BRIDGE.drop just past the barrier. None
+   * where another road's paving lies there at the deck's height or less than the drop below it (a junction, a fork, a
+   * ramp's mouth: the opening is that road's paved width), where open(t) and the ramp beside is at the deck's height
+   * (a gore, whose slab is built later), or beside a higher deck that reaches down past a car on this one (its own edge
+   * carries the barrier). Every 0.5 m.
+   */
+  barrierRuns(R, a, b, ya, yb, [nx, nz], open = null) {
+    const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.5)), o = BRIDGE.barrier[0] + 0.3, runs = [];
+    let from = -1;
+    for (let k = 0; k <= n; k++) {
+      let need = false;
+      if (k < n) {
+        const t = (k + 0.5) / n, x = a[0] + (b[0] - a[0]) * t + nx * o, z = a[1] + (b[1] - a[1]) * t + nz * o, y = ya + (yb - ya) * t;
+        let land = this.isWater(x, z) ? -Infinity : this.gh(x, z), held = false;
+        const f = (sg, u) => {
+          if (pastEnd(sg, x, z) > 0.5) return; // (a road's paving stops at its end)
+          const h = sg.ha + (sg.hb - sg.ha) * u;
+          if (h <= y + BRIDGE.drop) land = Math.max(land, h);
+          else if (!sg.road.bridge || h - deckDepth(sg.road) < y + 1) held = true;
+        };
+        this.deckHash.forEachNear(x, z, 0, f); this.segHash.forEachNear(x, z, 0, f);
+        if (open && open(t)) { // beside a gore: open where the ramp across it is at the deck's height
+          const g = (sg, u) => { if (sg.road !== R && Math.abs(sg.ha + (sg.hb - sg.ha) * u - y) <= BRIDGE.drop) held = true; };
+          this.deckHash.forEachNear(x, z, GORE_W, g); this.segHash.forEachNear(x, z, GORE_W, g);
+        }
+        need = !held && y - land > BRIDGE.drop;
+      }
+      if (need && from < 0) from = k / n; else if (!need && from >= 0) { runs.push([from, k / n]); from = -1; }
+    }
+    return runs;
+  }
+
   /** E: segEdges (profile) or null. R.open: barrier gaps beside a gore; R.joined: ends that meet a main road. */
   deckStructure(R, pts, pp, E = null) {
     const S = this.solid, hs = R.hs, hw = R.st.hw, hg = R.hg || hs.map(() => 0);
     const concrete = [0.62, 0.61, 0.58], under = [0.42, 0.41, 0.4], barrier = [0.75, 0.74, 0.7];
-    const depth = /^(motorway|trunk)/.test(R.st.cls) ? BRIDGE.depth.freeway : BRIDGE.depth.other, [bw, bh] = BRIDGE.barrier;
+    const depth = deckDepth(R), [bw, bh, top] = BRIDGE.barrier;
     const n = pts.length;
     const edge = (i, d) => [pts[i][0] + pp.m[i][0] * d, pts[i][1] + pp.m[i][1] * d];
+    const mix = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+    // an edge of the deck: its barrier (inner face on the line in0 -> in1, the paved edge; outer face on o0 -> o1) and
+    // the barrier's collider over each run [t0, t1] (barrierRuns), the slab's bare edge between them
+    const side = (in0, in1, o0, o1, h0, h1, nIn, nOut, runs, flat = false) => {
+      let t = 0;
+      for (const [t0, t1] of [...runs, [1, 1]]) {
+        const a = mix(in0, in1, t0), b = mix(in0, in1, t1), oa = mix(o0, o1, t0), ob = mix(o0, o1, t1), ya = h0 + (h1 - h0) * t0, yb = h0 + (h1 - h0) * t1;
+        if (t0 > t && !flat) { const p = mix(in0, in1, t), y = h0 + (h1 - h0) * t; S.quadP([p[0], y - depth, p[1]], [a[0], ya - depth, a[1]], [a[0], ya + 0.05, a[1]], [p[0], y + 0.05, p[1]], nOut, concrete); }
+        if (t1 <= t0) break;
+        S.quadP([oa[0], ya - depth, oa[1]], [ob[0], yb - depth, ob[1]], [ob[0], yb + bh, ob[1]], [oa[0], ya + bh, oa[1]], nOut, concrete);
+        S.quadP([a[0], ya + 0.04, a[1]], [b[0], yb + 0.04, b[1]], [b[0], yb + bh, b[1]], [a[0], ya + bh, a[1]], nIn, barrier);
+        S.quadP([a[0], ya + bh, a[1]], [b[0], yb + bh, b[1]], [ob[0], yb + bh, ob[1]], [oa[0], ya + bh, oa[1]], [0, 1, 0], barrier);
+        const L = Math.hypot(in1[0] - in0[0], in1[1] - in0[1]) || 1;
+        for (const [p, q, y, s] of [[a, oa, ya, t0 > 0 ? -1 : 0], [b, ob, yb, t1 < 1 ? 1 : 0]]) { // where it stops at an opening, its end
+          if (s) S.quadP([p[0], y + 0.04, p[1]], [q[0], y + 0.04, q[1]], [q[0], y + bh, q[1]], [p[0], y + bh, p[1]], [(in1[0] - in0[0]) * s / L, 0, (in1[1] - in0[1]) * s / L], barrier);
+        }
+        const g = Math.abs(yb - ya) / (Math.hypot(b[0] - a[0], b[1] - a[1]) || 1); // the grade: a box (up to 2 m long) reaches its height at both its ends
+        lineBoxes(a, b, [nIn[0], nIn[2]], (x, z, u) => { const y = ya + (yb - ya) * u; return [y - depth - g, y + 0.05 + top + g]; }, this.barriers); // (top: over the surface)
+        t = t1;
+      }
+    };
     for (let i = 0; i < n - 1; i++) {
-      const h0 = hs[i], h1 = hs[i + 1];
-      if (h0 - hg[i] < 0.25 && h1 - hg[i + 1] < 0.25) continue;
+      // a piece on the ground (over the water's edge, beside a lower deck) has only its barriers; over a cutting none of it (Cutting.js)
+      const h0 = hs[i], h1 = hs[i + 1], flat = h0 - hg[i] < 0.25 && h1 - hg[i + 1] < 0.25;
+      if (flat && this.cut) continue;
       const dx = pp.d[i][0], dz = pp.d[i][1];
       const right = [-dz, 0, dx], left = [dz, 0, -dx];
-      const e = E ? E[i] : plainEdges(hw), sm = (pp.s[i] + pp.s[i + 1]) / 2;
+      const e = E ? E[i] : plainEdges(hw), s0 = pp.s[i], s1 = pp.s[i + 1];
       for (const sg of [-1, 1]) {
-        const d0 = e[sg > 0 ? 1 : 0], d1 = e[sg > 0 ? 4 : 3];
         // the barrier stands outside the paved width: its inner face on the carriageway's edge
-        const open = R.open && R.open.some((g) => g.side === sg && sm > g.s0 && sm < g.s1), ob = open ? 0 : bw;
-        const in0 = edge(i, d0), in1 = edge(i + 1, d1);
-        const o0 = edge(i, d0 + ob * sg), o1 = edge(i + 1, d1 + ob * sg);
-        const nOut = sg > 0 ? right : left, nIn = sg > 0 ? left : right;
-        const top = open ? 0.05 : bh;
-        // outer face (deck edge + barrier; just the slab edge beside a gore)
-        S.quadP([o0[0], h0 - depth, o0[1]], [o1[0], h1 - depth, o1[1]], [o1[0], h1 + top, o1[1]], [o0[0], h0 + top, o0[1]], nOut, concrete);
-        if (open) continue;
-        // barrier inner face
-        S.quadP([in0[0], h0 + 0.04, in0[1]], [in1[0], h1 + 0.04, in1[1]], [in1[0], h1 + bh, in1[1]], [in0[0], h0 + bh, in0[1]], nIn, barrier);
-        // barrier top
-        S.quadP([in0[0], h0 + bh, in0[1]], [in1[0], h1 + bh, in1[1]], [o1[0], h1 + bh, o1[1]], [o0[0], h0 + bh, o0[1]], [0, 1, 0], barrier);
+        const d0 = e[sg > 0 ? 1 : 0], d1 = e[sg > 0 ? 4 : 3], nOut = sg > 0 ? right : left, nIn = sg > 0 ? left : right;
+        const in0 = edge(i, d0), in1 = edge(i + 1, d1), gore = R.open && ((t) => R.open.some((g) => g.side === sg && s0 + (s1 - s0) * t > g.s0 && s0 + (s1 - s0) * t < g.s1));
+        side(in0, in1, edge(i, d0 + bw * sg), edge(i + 1, d1 + bw * sg), h0, h1, nIn, nOut, this.barrierRuns(R, in0, in1, h0 + 0.05, h1 + 0.05, [nOut[0], nOut[2]], gore), flat);
       }
+      if (flat) continue;
       // underside
       const l0 = edge(i, e[0] - bw), l1 = edge(i + 1, e[3] - bw), r0 = edge(i, e[1] + bw), r1 = edge(i + 1, e[4] + bw);
       S.quadP([l0[0], h0 - depth, l0[1]], [l1[0], h1 - depth, l1[1]], [r1[0], h1 - depth, r1[1]], [r0[0], h0 - depth, r0[1]], [0, -1, 0], under);
     }
-    // end caps where the deck stops in the air (clipped at the map edge or unconnected; not where it joins a main road)
+    // the ends (not where it joins a main road): closed by a barrier where nothing goes on from them at their height
+    // (one in the air: clipped at the map edge or unconnected; one on the ground: where the road it meets is narrower
+    // and a drop is beside it), a bare end face elsewhere in the air
     for (const i of [0, n - 1]) {
-      if (hs[i] - hg[i] < 1 || (R.joined && R.joined[i ? 1 : 0])) continue;
-      const l = edge(i, -hw - bw), r = edge(i, hw + bw), d = i === 0 ? pp.d[0] : pp.d[n - 2], sg = i === 0 ? -1 : 1;
-      S.quadP([l[0], hs[i] - depth, l[1]], [r[0], hs[i] - depth, r[1]], [r[0], hs[i] + 0.05, r[1]], [l[0], hs[i] + 0.05, l[1]], [d[0] * sg, 0, d[1] * sg], concrete);
+      if (R.joined && R.joined[i ? 1 : 0]) continue;
+      const e = E ? (i ? E[n - 2].slice(3) : E[0]) : plainEdges(hw), d = i === 0 ? pp.d[0] : pp.d[n - 2], sg = i === 0 ? -1 : 1, u = [d[0] * sg, d[1] * sg];
+      const l = edge(i, e[0] - bw), r = edge(i, e[1] + bw), ol = [l[0] + u[0] * bw, l[1] + u[1] * bw], or = [r[0] + u[0] * bw, r[1] + u[1] * bw];
+      side(l, r, ol, or, hs[i], hs[i], [-u[0], 0, -u[1]], [u[0], 0, u[1]], this.barrierRuns(R, l, r, hs[i] + 0.05, hs[i] + 0.05, u), hs[i] - hg[i] < 0.25);
     }
     // piers + slab colliders
     const L = pp.L;
