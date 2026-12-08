@@ -2,17 +2,30 @@
 // drawn by Props.js in place of Furniture.js's procedural pieces, and the rules that dress a street with the pieces
 // Furniture.js never had. The desktop tier of a city turns it on; phones keep the procedural pieces.
 //
-//   const kit = await loadStreetKit(import.meta.env.BASE_URL + 'street/');   // kit.glb, and kit-near.glb when it exists
-//   new MapWorld({ ..., street: { kit, city: 'atlanta' } });                  // Props draws every type the kit has from it
+//   const kit = await loadStreetKit(import.meta.env.BASE_URL + 'street/', 'chicago'); // kit.glb (+ kit-near.glb), in its paint
+//   new MapWorld({ ..., street: { kit, city: 'chicago' } });   // Props draws every type the kit has from it, by its rules
 //
 // Levels: near (kit-near.glb, nodes `<piece>`; the mid level until that file exists or when a near node carries no vertex
 // colours), mid and far (kit.glb, nodes `<piece>_mid` / `<piece>_far`). A piece's geometry is Furniture.js's vertex layout
 // (position, normal, color, aSurf: roughness, metalness, night glow, paint mask), indexed; glass and chain-link (the
 // kit's `Street Glass` and `Street Wire`) go to a see-through geometry (rgba colour) drawn by a second, blended mesh.
 // Lenses glow at night (lamp glass brighter than screens); a signal's lenses stay dark (Props' lens discs show its
-// phase). The vertex colours carry the kit's baked wear: the trash can, news box, A-frame, café chairs and wheeled bin
-// take the instance colour on their main paint (the faces of its hue) times that wear. The kit's levels share the near
-// level's seen colours (tools/blender/street/levels.py matches and checks them at build), so they are drawn as they are.
+// phase). The vertex colours carry the kit's baked wear: the trash can, news box, A-frame, café chairs, wheeled bin and
+// pastel bench take the instance colour on their main paint (the faces of its hue) times that wear. The kit's levels
+// share the near level's seen colours (tools/blender/street/levels.py matches and checks them at build), so they are
+// drawn as they are.
+//
+// A city's street look (LOOKS, streetLook(city)): the paint of its poles and signal heads, repainted when the kit is
+// parsed for that city (a material of a piece takes the city's colour times the wear it had: no cost when drawn), how
+// its signals are mounted, its benches, wheeled bins and lot edges, and its own pieces:
+//   atlanta         the kit as built (galvanised poles, mast arms); brick planter walls, the rapid-bus shelter
+//   new-york        the kit as built; iron lot fences, tree guards, sheds, newsstands, subway stairs, bags out at night
+//   chicago         the Loop's dark paint on lamp and signal poles, black signal and pedestrian heads, the signals on
+//                   the corner poles (no mast arm over the street), no wooden utility poles (the wires run in the
+//                   alleys), black and blue carts, iron lot fences, tree guards; concrete planters down the medians of
+//                   divided streets and an ornate iron railing where the ground beside a street meets the river
+//   miami           pale poles under the cobra heads and the mast arms, yellow signal heads, pastel benches of many
+//                   colours, coral-stone walls round the lots, a concrete ring round a sidewalk tree where the walk is wide
 //
 // dressStreets(props) (Props.build calls it with the kit on): what a real street has beyond Furniture.js's pieces, by
 // rule from the map, seeded (the same street on every load), each on a free sidewalk spot (Props.spot: off carriageways,
@@ -36,11 +49,12 @@
 //                   past an outer head, or on it where the next layout's bays begin); none reaching into a street
 //   dumpsters       in half the lots, against an edge that backs onto a building, a wheeled bin or two beside it
 //                   (never on a laid-out lot's bays, aisles or cross aisles)
-//   sidewalk trees  a grate square to the kerb; a guard on it in New York and Chicago
+//   sidewalk trees  a grate square to the kerb; a guard on it in New York and Chicago; Miami: a concrete ring round
+//                   the trunk where the walk is 3 m or wider
 //   city pieces     New York (every street a shopping street): sidewalk sheds in front of building works and many
 //                   towers, newsstands and subway stairs near the corners of wide streets, bags out against the walls
-//                   at night; Atlanta: brick planter walls on downtown frontage; Miami: pastel benches, coral walls
-//                   round lots
+//                   at night; Atlanta: brick planter walls on downtown frontage; Chicago: median planters, the river
+//                   railing; Miami: pastel benches, coral walls round lots
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -48,9 +62,43 @@ import { RBIT, samplePolyline } from './RoadNetwork.js';
 import { mulberry32, pointInPoly, ringBounds, signedArea } from './geom.js';
 import { GROUND } from './standard.js';
 
-/** Pieces whose main paint takes the instance colour (Props' bin, news box, board and chair colours). */
-const TINT = new Set(['trashCan', 'newsBox', 'aframe', 'cafeSet', 'wheeledBin']);
+/** Pieces whose main paint takes the instance colour (Props' bin, news box, board, chair and bench colours). */
+const TINT = new Set(['trashCan', 'newsBox', 'aframe', 'cafeSet', 'wheeledBin', 'pastelBench']);
 const SEE = new Set(['Street Glass', 'Street Wire']);
+
+// ------------------------------------------------------------------ the cities' looks
+const DARK = [['Street Galv', 0x222425, 0.45, 0.3]], PALE = [['Street Galv', 0xd6d1c4, 0.5, 0.15]];
+/**
+ * A city's street look (see the header). paint: piece -> [[kit material, colour (sRGB), roughness, metalness]], the
+ * faces of that material repainted when the kit is parsed for the city; signals: 'post' (the heads on the corner poles)
+ * or the mast arms over wide approaches; bench and benchColors: the bench piece and its instance colours; bins: the
+ * wheeled bins' colours; fence: a car park's street edge (else a low wall, chain-link or hedge by lot); guards: tree
+ * guards on the grates; utilityPoles: false for none; median, river: the piece down a median, along a river's edge;
+ * ring: the piece round a sidewalk tree where the walk is wide.
+ */
+export const LOOKS = {
+  atlanta: {},
+  'new-york': { fence: 'fenceIron', guards: true },
+  chicago: {
+    paint: {
+      cobra: DARK, cobraRes: DARK, mastPole: DARK, mastArm: DARK, pedPole: DARK,
+      sigHead: [['Street Plastic', 0x1d1e1f, 0.5, 0.1]], pedHead: [['Street Paint', 0x1d1e1f, 0.5, 0.2]],
+    },
+    signals: 'post', utilityPoles: false, fence: 'fenceIron', guards: true, bins: [0x1c1d1e, 0x1c1d1e, 0x24467a],
+    median: 'medianPlanter', river: 'ornateRailing',
+  },
+  miami: {
+    paint: { cobra: PALE, cobraRes: PALE, mastPole: PALE, mastArm: PALE, sigHead: [['Street Plastic', 0xc89e22, 0.45, 0.1]] },
+    bench: 'pastelBench', benchColors: [0x8ac6be, 0x92c4dc, 0xe8a9b8, 0xecd68a, 0xeab48e, 0xbba6de],
+    fence: 'coralWall', ring: 'palmRing',
+  },
+};
+/**
+ * The look of a city (LOOKS), or the kit as built.
+ * @param {string | null | undefined} city
+ * @returns {Record<string, any>}
+ */
+export const streetLook = (city) => (city && LOOKS[city]) || {};
 
 // ------------------------------------------------------------------ loading
 const isGlb = (b) => b && b.byteLength > 12 && new Uint32Array(b, 0, 1)[0] === 0x46546c67; // 'glTF'
@@ -59,21 +107,23 @@ const isGlb = (b) => b && b.byteLength > 12 && new Uint32Array(b, 0, 1)[0] === 0
  * Fetch and parse the kit: kit.glb (mid and far) and, when the folder has it, kit-near.glb (a missing file, or a dev
  * server's page in its place, leaves the mid level close to the car).
  * @param {string} base  folder URL with a trailing slash
+ * @param {string|null} [city]  the city whose paint the poles and heads take (LOOKS); none: the kit as built
  */
-export async function loadStreetKit(base) {
+export async function loadStreetKit(base, city = null) {
   const get = (f) => fetch(base + f).then((r) => (r.ok ? r.arrayBuffer() : null), () => null);
   const [mid, near] = await Promise.all([get('kit.glb'), get('kit-near.glb')]);
   if (!isGlb(mid)) throw new Error(`loadStreetKit: ${base}kit.glb`);
-  return parseStreetKit({ mid, near: isGlb(near) ? near : null });
+  return parseStreetKit({ mid, near: isGlb(near) ? near : null, city });
 }
 
 /**
  * Parse the kit's files: per piece its extras (meta), a geometry per level [near, mid, far] in Furniture.js's layout
- * (null: no such level), the see-through parts per level (clear) and the default colour of a tinted piece (paint).
- * @param {{ mid: ArrayBuffer, near?: ArrayBuffer | null }} files
+ * (null: no such level), the see-through parts per level (clear) and the default colour of a tinted piece (paint); the
+ * pieces a city repaints (LOOKS paint) in its colours.
+ * @param {{ mid: ArrayBuffer, near?: ArrayBuffer | null, city?: string | null }} files
  * @returns {Promise<{ pieces: Record<string, { meta: any, geo: (THREE.BufferGeometry|null)[], clear: (THREE.BufferGeometry|null)[], paint: THREE.Color|null }>, near: boolean }>}
  */
-export async function parseStreetKit({ mid, near = null }) {
+export async function parseStreetKit({ mid, near = null, city = null }) {
   const { MeshoptDecoder } = await import('three/addons/libs/meshopt_decoder.module.js');
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const [M, N] = await Promise.all([loader.parseAsync(mid, ''), near ? loader.parseAsync(near, '') : null]);
@@ -85,9 +135,11 @@ export async function parseStreetKit({ mid, near = null }) {
     P.nodes[m[2] === 'mid' ? 1 : 2] = n;
   }
   if (N) for (const n of N.scene.children) { const P = pieces[n.userData.name || n.name]; if (P && coloured(n)) P.nodes[0] = n; }
+  const paint = streetLook(city).paint || {};
   for (const [name, P] of Object.entries(pieces)) {
     if (TINT.has(name) && P.nodes[1]) P.paint = dominantPaint(P.nodes[1]);
-    for (let k = 0; k < 3; k++) if (P.nodes[k]) [P.geo[k], P.clear[k]] = level(P.nodes[k], P);
+    const coat = paint[name] && P.nodes[1] ? repaint(P.nodes[1], paint[name]) : null;
+    for (let k = 0; k < 3; k++) if (P.nodes[k]) [P.geo[k], P.clear[k]] = level(P.nodes[k], P, coat);
     if (!P.geo[0]) { P.geo[0] = P.geo[1]; P.clear[0] = P.clear[1]; }
     delete P.nodes;
   }
@@ -132,8 +184,19 @@ function dominantPaint(node) {
   return o ? new THREE.Color(o[0] / o[3], o[1] / o[3], o[2] / o[3]) : null;
 }
 
+/**
+ * A city's coat for a piece (LOOKS paint): per material its colour (linear), the mean brightness (r + g + b) of that
+ * material's faces on the mid level (a face's wear is its brightness over this) and its finish.
+ */
+function repaint(node, spec) {
+  const coat = new Map(), sum = new Map();
+  eachFace(node, (mat, r, g, b, ar) => { const o = sum.get(mat) || [0, 0]; sum.set(mat, o); o[0] += (r + g + b) * ar; o[1] += ar; });
+  for (const [mat, hex, rough, metal] of spec) { const o = sum.get(mat); if (o) coat.set(mat, { c: new THREE.Color(hex), ref: o[0] / o[1], rough, metal }); }
+  return coat;
+}
+
 /** One level of a piece: [opaque geometry in the furniture layout, see-through geometry (rgba)], each indexed or null. */
-function level(node, P) {
+function level(node, P, coat = null) {
   node.updateMatrixWorld(true);
   const solid = [], clear = [], signal = P.meta.family === 'signals', paint = P.paint;
   node.traverse((m) => {
@@ -154,14 +217,16 @@ function level(node, P) {
     if (lens && !signal) { const c0 = col ? col.getX(0) + col.getY(0) + col.getZ(0) : 3; emit = c0 > 2.1 ? 0.8 : 0.3; }
     const glass = mat.name === 'Street Glass', pl = paint && paint.r + paint.g + paint.b;
     const tint = paint && /Paint|Plastic/.test(mat.name) && paint.getHSL({}, THREE.LinearSRGBColorSpace);
+    const cc = coat && coat.get(mat.name); // the city's colour, times each face's wear
     for (let i = 0; i < n; i++) {
       let r = col ? col.getX(i) : 1, gg = col ? col.getY(i) : 1, b = col ? col.getZ(i) : 1, w = 0;
       if (lens && signal) r = gg = b = 0.03;
       // the main paint (its hue, worn lighter, darker, dirtier): grey at the wear's brightness, times the instance colour
       if (tint && isPaint(tint, r, gg, b)) { r = gg = b = Math.min((r + gg + b) / pl, 1.5); w = 1; }
+      if (cc) { const k = Math.min((r + gg + b) / cc.ref, 1.5); r = cc.c.r * k; gg = cc.c.g * k; b = cc.c.b * k; }
       // glass at the engine's shelter glass (a lit pale pane at 0.3 reads as frosted)
       if (see) C.set(glass ? [r * 0.7, gg * 0.7, b * 0.7, 0.2] : [r, gg, b, mat.opacity], i * 4);
-      else { C.set([r, gg, b], i * 3); S.set([mat.roughness ?? 0.6, mat.metalness ?? 0, emit, w], i * 4); }
+      else { C.set([r, gg, b], i * 3); S.set([cc ? cc.rough : mat.roughness ?? 0.6, cc ? cc.metal : mat.metalness ?? 0, emit, w], i * 4); }
     }
     g.setAttribute('color', new THREE.BufferAttribute(C, see ? 4 : 3));
     if (!see) g.setAttribute('aSurf', new THREE.BufferAttribute(S, 4));
@@ -237,8 +302,7 @@ const yawNegZ = (ux, uz) => Math.atan2(-ux, -uz);  // local -Z onto (ux, uz)
 const yawFace = (ux, uz) => Math.atan2(ux, uz);    // local +Z onto (ux, uz)
 const SHOP = /^(retail|commercial|kiosk|retail;office|supermarket|shop)$/;
 const TALL = 30; // m: a tower's frontage (standpipes, New York's sheds)
-const FENCE = { 'new-york': 'fenceIron', chicago: 'fenceIron', miami: 'coralWall' };
-const BINS = [0x2f4a35, 0x2f4a35, 0x3a3d40, 0x24467a]; // wheeled bins: refuse green, grey, recycling blue
+const BINS = [0x2f4a35, 0x2f4a35, 0x3a3d40, 0x24467a]; // wheeled bins: refuse green, grey, recycling blue (LOOKS bins)
 
 /** Buildings by 16 m cell: at(x, z) -> the building record whose footprint holds (x, z), or null. */
 function buildingGrid(list) {
@@ -258,7 +322,8 @@ function buildingGrid(list) {
  * @param {import('./Props.js').Props} P  @returns {Record<string, number>} counts per piece
  */
 export function dressStreets(P) {
-  const K = P.kit.pieces, r = P.raster, F = P.F, city = P.city || '', rnd = mulberry32((P.seed * 48271) ^ 0x57ee7);
+  const K = P.kit.pieces, r = P.raster, F = P.F, city = P.city || '', look = streetLook(city), rnd = mulberry32((P.seed * 48271) ^ 0x57ee7);
+  const pick = (a) => ({ color: new THREE.Color(a[Math.floor(rnd() * a.length)]) }), bin = () => pick(look.bins || BINS);
   const midtown = city === 'new-york'; // every street a shopping street
   const cnt = {}, bAt = buildingGrid(P.data.buildings || []), docks = [];
   const hydrants = new KeepOut(32);
@@ -387,7 +452,7 @@ export function dressStreets(P) {
         }
         if (home && base === 'residential' && rnd() < 0.08) { const q = at(s, side * (hw + sw - 0.35)); if (free(q.x, q.z, 0.3, 1.0)) put('pedestalTelecom', q.x, q.z, away(q)); }
         // collection day: a house's wheeled bins at the kerb, lids opening to the street
-        if (home && base === 'residential' && rnd() < 0.12) for (const t of [0, 0.75]) { const q = at(s + t, side * (hw + 0.45)); if (free(q.x, q.z, 0.3, 0.5)) put('wheeledBin', q.x, q.z, toRoad(q) + (rnd() - 0.5) * 0.3, { color: new THREE.Color(BINS[Math.floor(rnd() * BINS.length)]) }); }
+        if (home && base === 'residential' && rnd() < 0.12) for (const t of [0, 0.75]) { const q = at(s + t, side * (hw + 0.45)); if (free(q.x, q.z, 0.3, 0.5)) put('wheeledBin', q.x, q.z, toRoad(q) + (rnd() - 0.5) * 0.3, bin()); }
       }
     }
     // ---- New York: newsstands and subway entrances near corners of wide streets, at the kerb, the walk left clear
@@ -445,7 +510,7 @@ export function dressStreets(P) {
       P.stops.push({ x: px, z: pz, name: R.name || '', tx, tz });
       P.keep.add(px - tx * 6, pz - tz * 6, tx, tz, 7, 0.9); // the boarding strip behind the flag
       const lb = dir * (st.hw + st.sidewalk * 0.7), bx = x - dz * lb - tx * 4, bz = z + dx * lb - tz * 4;
-      if (st.sidewalk >= 3 && P.spot(bx, bz, 0.45, 1.6)) put(city === 'miami' ? 'pastelBench' : 'bench', bx, bz, yawNegZ(dz * dir, -dx * dir));
+      if (st.sidewalk >= 3 && P.spot(bx, bz, 0.45, 1.6)) put(look.bench || 'bench', bx, bz, yawNegZ(dz * dir, -dx * dir), look.benchColors ? pick(look.benchColors) : null);
       const cx = bx - tx * 1.6, cz = bz - tz * 1.6;
       if (free(cx, cz, 0.35, 0.9)) put('trashCan', cx, cz, 0, { color: new THREE.Color(0x14402a) });
     }
@@ -468,13 +533,81 @@ export function dressStreets(P) {
     }
   }
 
+  // ---- Chicago: concrete planters down the medians of divided streets (two one-way carriageways with ground between
+  // them as wide as a planter and 0.35 m each side, along its whole length), on the median's middle line, clear of the
+  // junctions, lamps and trees standing there
+  const MP = look.median && K[look.median];
+  if (MP) {
+    const len = MP.meta.max[0] - MP.meta.min[0], need = MP.meta.max[2] - MP.meta.min[2] + 0.7;
+    /** The ground left of a carriageway up to the next one, which runs the other way: [its edge, the other's] in m from the centre line, or null. */
+    const median = (R, s) => {
+      const [x, z, dx, dz] = samplePolyline(R.pts, R.pp, s), hw = R.st.hw;
+      for (let d = hw + 0.25; d < hw + 12; d += 0.25) {
+        const qx = x + dz * d, qz = z - dx * d, v = r.get(qx, qz);
+        if (v & (RBIT.BUILDING | RBIT.WATER)) return null;
+        if (!(v & (RBIT.ROAD | RBIT.SERVICE))) continue;
+        let opp = false;
+        P.net.segHash.forEachNear(qx + dz * 0.5, qz - dx * 0.5, 0, (sg) => { if (sg.road !== R && sg.road.st.oneway && (sg.bx - sg.ax) * dx + (sg.bz - sg.az) * dz < 0) opp = true; });
+        return opp ? [hw, d] : null;
+      }
+      return null;
+    };
+    for (const R of P.net.list) {
+      const st = R.st;
+      if (R.filler || R.bridge || st.minor || !st.oneway || !/^(primary|secondary|tertiary)$/.test(st.base)) continue;
+      for (let s = 10 + rnd() * 10; s < R.pp.L - 10; s += len + 12 + rnd() * 10) {
+        if (R.ints.some((it) => Math.abs(it.s - s) < Math.abs(it.r) + 12 + len / 2)) continue;
+        const m = [s - len / 2, s, s + len / 2].map((u) => median(R, u));
+        if (m.some((q) => !q || q[1] - q[0] < need)) continue;
+        const [x, z, dx, dz] = samplePolyline(R.pts, R.pp, s), c = (m[1][0] + m[1][1]) / 2, px = x + dz * c, pz = z - dx * c;
+        const along = [-0.5, -0.25, 0, 0.25, 0.5].map((f) => [px + dx * len * f, pz + dz * len * f]);
+        if (along.some(([qx, qz]) => P.keep.hit(qx, qz) || P.grid.near(qx, qz, 1.1) || P.treeGrid.near(qx, qz, 1.4) || P.poleGrid.near(qx, qz, 1.1))) continue;
+        if (put(look.median, px, pz, yawX(dx, dz))) for (const q of along) P.grid.add(...q);
+      }
+    }
+  }
+
+  // ---- Chicago: an ornate iron railing on the river's edge beside a street (the top of its wall): from each side of a
+  // street every module's length, across the walk and up to 16 m of open ground to the water; the edge points of a run
+  // of at least four joined by modules stretched to the gap, off decks and roads
+  const RP = look.river && K[look.river];
+  if (RP) {
+    const ml = RP.meta.L || 2.4;
+    for (const R of P.net.list) {
+      const st = R.st;
+      if (R.filler || R.bridge || st.minor || /^(motorway|trunk)/.test(st.base) || !(st.sidewalk > 0)) continue;
+      for (const side of [-1, 1]) {
+        const edge = [];
+        for (let s = 0; s <= R.pp.L; s += ml) {
+          const [x, z, dx, dz] = samplePolyline(R.pts, R.pp, s), nx = -dz * side, nz = dx * side;
+          let e = null;
+          for (let d = st.hw + 0.5; d < st.hw + st.sidewalk + 16; d += 0.25) {
+            const v = r.get(x + nx * d, z + nz * d);
+            if (v & RBIT.WATER) { e = [x + nx * (d - 0.4), z + nz * (d - 0.4)]; break; }
+            if (v & (RBIT.ROAD | RBIT.SERVICE | RBIT.BUILDING)) break;
+          }
+          edge.push(e);
+        }
+        for (let i = 0; i + 1 < edge.length; i++) {
+          let n = 0; while (edge[i + n]) n++;
+          if (n >= 4) for (let k = i; k + 1 < i + n; k++) {
+            const [ax, az] = edge[k], ex = edge[k + 1][0] - ax, ez = edge[k + 1][1] - az, l = Math.hypot(ex, ez), mx = ax + ex / 2, mz = az + ez / 2;
+            const off = [[ax, az], [mx, mz], edge[k + 1]].every(([qx, qz]) => !(r.get(qx, qz) & (RBIT.ROAD | RBIT.SERVICE)) && !P.keep.hit(qx, qz));
+            if (l > 0.5 && l < ml * 1.6 && off && !P.grid.near(mx, mz, 0.9) && put(look.river, ax, az, yawX(ex / l, ez / l), { sx: l / ml })) P.grid.add(mx, mz);
+          }
+          i += n;
+        }
+      }
+    }
+  }
+
   // ---- parking lots: a fence or low wall along the street edges, lot lights in big lots, and in one lot in two a
   // dumpster on an edge that backs onto a building (its service side), its front into the lot, a wheeled bin beside it
   // A lot laid out in bays (P.lots, Ground.js layoutLot: one layout or more, each rows along u, its strips of bays and
   // aisles across v from v0) has its lights on the head lines between back-to-back rows (else just past a layout's
   // outer heads), on a bay line, never in a bay or an aisle, and its dumpster and bins off the bays, aisles and the
   // cross aisles at the rows' ends.
-  const fence = FENCE[city] || null, S = GROUND.stall, MOD = 2 * S.d + S.aisle;
+  const fence = look.fence || null, S = GROUND.stall, MOD = 2 * S.d + S.aisle;
   const yard = (x, z, rb) => !r.any(x, z, rb, RBIT.BUILDING | RBIT.ROAD | RBIT.SERVICE | RBIT.WATER | RBIT.SIDEWALK) && !P.grid.near(x, z, rb + 0.6) && !P.treeGrid.near(x, z, rb + 0.6) && !P.poleGrid.near(x, z, rb + 0.4) && !P.keep.hit(x, z);
   const inBays = (Ls, x, z, rb, ends = S.end) => Ls.some((L) => {
     const pu = x * L.u[0] + z * L.u[1], pv = x * L.v[0] + z * L.v[1] - L.v0;
@@ -529,15 +662,15 @@ export function dressStreets(P) {
       if (!r.any(mx + nx * 1.5, mz + nz * 1.5, 1, RBIT.BUILDING) || !pointInPoly(x, z, p) || !yard(x, z, 0.85) || inBays(Ls, x, z, 1.0) || !put('dumpster', x, z, yaw)) continue;
       for (const s of [-1.75, 1.75]) {
         const bx = x + ux * s + nx * 0.36, bz = z + uz * s + nz * 0.36; // backs in line with the dumpster's
-        if (rnd() < 0.55 && pointInPoly(bx, bz, p) && yard(bx, bz, 0.42) && !inBays(Ls, bx, bz, 0.42)) put('wheeledBin', bx, bz, yaw + (rnd() - 0.5) * 0.4, { color: new THREE.Color(BINS[Math.floor(rnd() * BINS.length)]) });
+        if (rnd() < 0.55 && pointInPoly(bx, bz, p) && yard(bx, bz, 0.42) && !inBays(Ls, bx, bz, 0.42)) put('wheeledBin', bx, bz, yaw + (rnd() - 0.5) * 0.4, bin());
       }
       break;
     }
   }
 
   // ---- sidewalk trees (their trunks come up through the paving): a grate square to the kerb, a guard on it in New York
-  // and Chicago
-  const guards = city === 'new-york' || city === 'chicago';
+  // and Chicago; Miami: a concrete ring round the trunk where the walk is 3 m or wider and the ring clears the kerb
+  // and the furniture round it
   for (const a of P.treeGrid.m.values()) for (let i = 0; i < a.length; i += 2) {
     const x = a[i], z = a[i + 1];
     if (!r || !(r.get(x, z) & RBIT.SIDEWALK) || r.any(x, z, 0.62, RBIT.ROAD | RBIT.SERVICE) || P.keep.hit(x, z) || P.underDeck(x, z, 1, 2)) continue;
@@ -545,8 +678,9 @@ export function dressStreets(P) {
     P.net.segHash.forEachNear(x, z, 8, (sg, t, lat) => { const d = Math.abs(lat) - sg.hw; if (d < best) { best = d; near = sg; } });
     if (!near) continue;
     const yaw = yawX(near.bx - near.ax, near.bz - near.az);
+    if (look.ring && near.road && near.road.st.sidewalk >= 3 && !r.any(x, z, 0.9, RBIT.ROAD | RBIT.SERVICE) && [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([u, v]) => !P.grid.near(x + u, z + v, 0.45)) && put(look.ring, x, z, yaw)) continue;
     const y = P.baseY(x, z);
-    for (const t of guards && rnd() < 0.4 ? ['treeGrate', 'treeGuard'] : ['treeGrate']) if (K[t]) { F.add(t, x, y, z, yaw); cnt[t] = (cnt[t] || 0) + 1; }
+    for (const t of look.guards && rnd() < 0.4 ? ['treeGrate', 'treeGuard'] : ['treeGrate']) if (K[t]) { F.add(t, x, y, z, yaw); cnt[t] = (cnt[t] || 0) + 1; }
   }
   return cnt;
 }
