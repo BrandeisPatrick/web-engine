@@ -19,10 +19,16 @@
 //     at the freeway's height), a pier stands in a carriageway, or a wall's collider in a road's driving line (a
 //     deck's barrier ran across the junctions on it),
 //   - a ramp a car drives on is steeper than CUT.rampGrade, or any road than BRIDGE.hardGrade, over 5 m (the deck, the
-//     ground or a cutting's floor; judged in RULE_CITIES, printed for the others).
+//     ground or a cutting's floor; judged in RULE_CITIES, printed for the others),
+//   - a street's deck over a cutting has an opening in its barrier wider than a car (1.9 m, standard 1.1) and a margin
+//     that leads off the deck: beside it the cutting 2 m or more below, no other road's paving at the deck's height
+//     (a junction or a ramp's mouth on the deck), no collider,
+//   - in any city: a road's centre line (as mapped, as a deck, on the ground) has two points closer than 0.5 m (prep's
+//     mitre doubles at a zero-length step: the road flares to twice its width there).
 import * as THREE from 'three';
 import { MapWorld, RBIT } from '@vibe/engine/world';
 import { BRIDGE, CUT } from '../src/world/standard.js';
+import { isFreeway } from '../src/world/Cutting.js';
 import { prepareAtlanta, ATL_ROADS } from '../samples/atlanta-drive/dress.js';
 import { mapCities } from './helpers/cities.mjs';
 
@@ -182,6 +188,33 @@ for (let { city, map } of mapCities(Object.keys(CITIES))) { // one with --city= 
   }
   if (RULE_CITIES.has(city)) bad.grade = grades;
   else out(`      ${city}: ${grades.length} roads steeper than a ramp's ${CUT.rampGrade * 100} % or ${BRIDGE.hardGrade * 100} % (not judged yet): ${grades.slice(0, 8).join('; ')}`);
+  // stub segments: in every city, judged or not
+  const stubs = [];
+  for (const R of net.roads) for (const f of ['pts', 'dpts', 'gpts']) {
+    const P = R[f], i = P ? P.findIndex((p, j) => j && Math.hypot(p[0] - P[j - 1][0], p[1] - P[j - 1][1]) < 0.5) : -1;
+    if (i > 0) stubs.push(`${R.r.n || R.st.cls} (${f}) at ${at(P[i])}`);
+  }
+  // openings off a street's deck over the cutting: just outside each barrier's line, metre by quarter metre
+  const opens = [], CAR = 1.9 + 0.5, OUT = BRIDGE.barrier[0] + 0.5;
+  const paved = (x, z, y) => { let on = false; const f = (sg, u, lat) => { if (Math.abs(lat) < sg.hw && Math.abs(sg.ha + (sg.hb - sg.ha) * u - y) < 0.5) on = true; }; net.deckHash.forEachNear(x, z, 0, f); net.segHash.forEachNear(x, z, 0, f); return on; };
+  const blocked = (a, b, y) => { for (let k = 0; k <= 4; k++) { const x = a[0] + (b[0] - a[0]) * k / 4, z = a[1] + (b[1] - a[1]) * k / 4; if ((wg.get(`${Math.floor(x / 8)},${Math.floor(z / 8)}`) || []).some((q) => x > q[0] - 0.05 && x < q[2] + 0.05 && z > q[4] - 0.05 && z < q[5] + 0.05 && q[1] < y + 0.5 && q[3] > y + 0.5)) return true; } return false; };
+  if (cut) for (const R of B) {
+    if (isFreeway(R.src) || !R.hs) continue;
+    const P = R.dpts, hw = R.st.hw;
+    for (const sg of [1, -1]) {
+      let run = 0, from = null;
+      const end = () => { if (run > CAR) opens.push(`${R.r.n || R.st.cls} at ${at(from)}: ${run.toFixed(1)} m`); run = 0; from = null; };
+      for (let i = 0; i + 1 < P.length; i++) {
+        const a = P[i], b = P[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = -(b[1] - a[1]) / L * sg, nz = (b[0] - a[0]) / L * sg, n = Math.ceil(L / 0.25);
+        for (let k = 0; k < n; k++) {
+          const t = k / n, x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t, y = R.hs[i] + (R.hs[i + 1] - R.hs[i]) * t, O = [x + nx * (hw + OUT), z + nz * (hw + OUT)];
+          const off = cut.inside(O[0], O[1]) && net.gh(O[0], O[1]) < y - 2 && !paved(O[0], O[1], y) && !blocked([x + nx * (hw - 0.3), z + nz * (hw - 0.3)], O, y);
+          if (off) { if (!from) from = [x, z]; run += L / n; } else if (from) end();
+        }
+      }
+      if (from) end();
+    }
+  }
   const show = (l) => (l.length ? l.slice(0, 4).join('; ') + (l.length > 4 ? ` (+${l.length - 4})` : '') : '');
   out(`${city}: ${B.length} decks`);
   check(`${city}: raised decks with nothing under them`, bad.nothing.length, show(bad.nothing));
@@ -195,6 +228,8 @@ for (let { city, map } of mapCities(Object.keys(CITIES))) { // one with --city= 
   check(`${city}: lowered freeway with no open cutting over it`, bad.shut.length, show(bad.shut));
   check(`${city}: piers standing in a carriageway`, bad.pier.length, show(bad.pier));
   check(`${city}: walls standing in a driving line`, bad.wall.length, show(bad.wall));
+  check(`${city}: openings wider than a car off a deck over a cutting`, opens.length, show(opens));
+  { const j = judged; judged = true; check(`${city}: road centre lines with points closer than 0.5 m`, stubs.length, show(stubs)); judged = j; }
   if (RULE_CITIES.has(city)) check(`${city}: ramps steeper than ${CUT.rampGrade * 100} %, roads than ${BRIDGE.hardGrade * 100} %`, bad.grade.length, show(bad.grade));
   out(`      ${city}: ${steep.length} decks steeper than ${BRIDGE.grade * 100} % (over ${BRIDGE.maxGrade * 100} %: with the reason): ${steep.join('; ')}`);
 }

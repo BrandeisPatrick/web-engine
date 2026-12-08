@@ -21,12 +21,11 @@ const KNOWN = (c) => c in CITY_PAGE;
 
 /**
  * The gates, in order. run(map) -> PASS / FAIL / SEEN lines; strict(city) false turns FAIL into SEEN (printed, not
- * judged); pending names a gate that is not in this branch yet.
+ * judged).
  */
 export const GATES = [
   { id: 'standard', what: 'the world standard: road widths, ramps, freeway lanes, motorway ends, car-park lanes, buildings off the paved width (test/world-standard.mjs)', run: suite('world-standard.mjs') },
-  { id: 'bridges', what: 'bridges and cuttings, standard section 2 (test/world-bridges.mjs): judged in its RULE_CITIES, printed for the others', run: suite('world-bridges.mjs', { shim: true }) },
-  { id: 'repeated-points', what: 'no road centre line with two points closer than 0.5 m (a deck flares to twice its width there)', pending: 'added to test/world-bridges.mjs on branch fix/atlanta-deck-ends; it runs in the bridges gate once merged' },
+  { id: 'bridges', what: 'bridges and cuttings, standard section 2, and no road centre line with two points closer than 0.5 m (test/world-bridges.mjs): judged in its RULE_CITIES, printed for the others', run: suite('world-bridges.mjs', { shim: true }) },
   { id: 'overlaps', what: 'one surface on each spot of road, standard 1.7 (test/road-overlaps.mjs on this map, by its limit: tools/road-overlaps.mjs on the mesh as built)', run: suite('road-overlaps.mjs', { shim: true }) },
   { id: 'merges', what: 'freeway merges, exits and lane tapers on the synthetic freeway (test/road-merges.mjs; the same for every city)', run: suite('road-merges.mjs') },
   { id: 'roadside', what: 'the freeway kit: placed where freeways are, nothing in a carriageway, no barrier on a deck (test/roadside.mjs)', run: suite('roadside.mjs', { shim: true }), strict: (c) => ['atlanta', 'chicago', 'miami'].includes(c) },
@@ -40,7 +39,6 @@ export async function mapCheck(m, { osm = true, only } = {}) {
   const rows = [];
   for (const g of GATES) {
     if ((only && !only.includes(g.id)) || (g.osm && !osm)) continue;
-    if (g.pending) { rows.push({ id: g.id, what: g.what, lines: [`TODO  not in this branch: ${g.pending}`], failed: 0 }); continue; }
     const strict = g.strict ? g.strict(m.name) : true;
     let lines;
     try { lines = await g.run.call(g, m); } catch (e) { lines = [`FAIL  ${e.message.split('\n')[0]}`]; }
@@ -57,7 +55,7 @@ if (isMain(import.meta.url)) {
   console.log(`map check: ${m.name} (${m.file})${KNOWN(m.name) ? '' : ', a map with no game page yet'}`);
   const r = await mapCheck(m, { osm: !a['no-osm'], only: a.only ? String(a.only).split(',') : null });
   for (const g of r.rows) {
-    const st = g.failed ? `FAIL ${g.failed}` : g.lines.some((l) => l.startsWith('SEEN')) ? 'seen' : g.lines[0].startsWith('TODO') ? 'todo' : 'pass';
+    const st = g.failed ? `FAIL ${g.failed}` : g.lines.some((l) => l.startsWith('SEEN')) ? 'seen' : 'pass';
     const pass = g.lines.filter((l) => l.startsWith('PASS')).length;
     console.log(`\n[${st}] ${g.id}: ${g.what}${pass ? `\n  ${pass} check(s) passed` : ''}`);
     for (const l of g.lines.filter((x) => !x.startsWith('PASS'))) console.log(`  ${l.length > 220 ? `${l.slice(0, 217)}...` : l}`);

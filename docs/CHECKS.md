@@ -42,7 +42,7 @@ system temp folder. Coordinates are the bake frame: metres from the map's centre
 Runs every gate that needs no browser for one map, in order, and prints one report. A city name reads
 `samples/public/<city>/map/city.json`; a path reads any baked map, so a larger or new area is checked before it has a
 game page. The gates are the list `GATES` in `tools/checks/map-check.mjs` (adding a gate is one entry): `standard`,
-`bridges`, `repeated-points` (todo: on branch `fix/atlanta-deck-ends`), `overlaps` (`test/road-overlaps.mjs` on this map: any place where
+`bridges` (with it: no road centre line with two points closer than 0.5 m), `overlaps` (`test/road-overlaps.mjs` on this map: any place where
 two road surfaces lie on each other fails, the same limit as `npm test`), `merges`, `roadside`, `real-map` (`--no-osm` skips
 it). A gate that is not strict for the city yet
 prints SEEN lines and does not fail; exit 1 means a judged gate failed. The node suites take `--city=<name>` and
@@ -60,7 +60,7 @@ prints SEEN lines and does not fail; exit 1 means a judged gate failed. The node
 [pass] overlaps: one surface on each spot of road, standard 1.7 (test/road-overlaps.mjs on this map, by its limit: tools/road-overlaps.mjs on the mesh as built)
   3 check(s) passed
 ...
-chicago: every judged gate passed (standard pass, bridges seen, repeated-points todo, overlaps pass, merges pass, roadside pass)
+chicago: every judged gate passed (standard pass, bridges seen, overlaps pass, merges pass, roadside pass)
 ```
 
 ### `tools/checks/map-vs-osm.mjs`: our map against the real roads

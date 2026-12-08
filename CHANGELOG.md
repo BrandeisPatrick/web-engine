@@ -18,6 +18,53 @@
   plant; pieces for New York, Chicago, Miami and Atlanta), each with a mid and, where it stands out of the wall, a
   far level, plain named materials and a stretch rule. The contract for the engine (frame, origins, sizes, triangles,
   the near targets and where Buildings.js must change) is in the folder's README.md. No engine code uses it yet.
+- Atlanta's street bridges have no gap at their ends and North Avenue's is straight. A deck's barrier, its collider
+  and the kit on it (parapet, fence, fascia, end post) now run on to 1 m past the cutting's wall wherever the deck's
+  edge has the cutting beside it: before, a deck piece whose middle stood past the wall got no barrier, and about 20
+  deck ends had an opening 2 to 8 m wide a car could leave the deck through (also the 9 m gap over the island under
+  North Avenue, closed by the island's wall only). Junctions and ramp mouths on a deck stay open. North Avenue's
+  deck flared to twice its width in a chevron with a wall plate across it: its centre line had the same point twice
+  (two crossing cuts at one place), and a zero-length step doubles `prep`'s mitre. No road's centre line now has
+  two points closer than 0.5 m: `subdivideDeck` drops a cut within 0.5 m of another, and Cutting.js `split` cuts a
+  way at a vertex within 0.5 m instead of beside it. The baked maps have none; built, Atlanta had 3 (North Avenue,
+  Ellis Street 0.34 m, a ramp 0.12 m) and Chicago 10 on 7 decks (Roosevelt Road, the Eisenhower, Lake Shore Drive,
+  two service decks), which flared there too. North Avenue (a trunk street) was also lifted 0.4 m with a freeway's
+  deck depth over the cutting, so its east part was a plain raised deck with blank barrier boxes; a street's deck
+  over a cutting now takes a street deck's depth (the cutting is cut for it), so it lies flat and the wall kit
+  dresses it like the others (girders, fascia, shade). `test/world-bridges.mjs` checks both: no opening wider than
+  a car and a margin off a deck over the cutting, and no centre-line points closer than 0.5 m in any city. Atlanta
+  bench views within 0.07 ms of before, draw calls unchanged, heap unchanged.
+- New York's six landmarks are detailed (the second Blender pass, on the first models of the entry below), for the
+  street at night and for the skyline. Every tower's street front is its lobby: lit glass from the pavement behind
+  posts under a lintel, each storey lit from its ceiling, with the edge of a floor across it at shop height, so the
+  game's own shop fronts stand in a storey of their own; a front over 26 m long has a brighter doorway under a
+  canopy hung on two rods. The tapering tower: steel fins and a coping where each volume stops, two bands of plant, a lit rim on
+  every volume, a crown of five lines of light, a spire on a plinth. The faceted tower on the park: a line of light
+  along the top edge of every facet, plant bands, fins and copings on its low buildings, a spire with platforms.
+  The square tower: real piers on its masonry faces and fins on its glass, a coping on every setback, four steel
+  sign frames with braced ends round the crown, a lattice mast in three sections with lit legs, a drum of screens
+  on its corner. The wedge on the square: a grid of screens in dark cabinets on steel rails (rows of one or two,
+  every screen a field of one deep colour with bars, blocks or stripes of a second; no pictures, no letters), a
+  ribbon of light over the shop signs, a ball on a mast; the two bays where the game deals the square's corner
+  screen hold one tall, nearly dark screen, so that screen plays in the grid and not in front of another screen.
+  The rod tower: a band of pale rods to every floor standing half a metre off smoked glass on steel uprights and
+  running on past the roof (with a back, so it stands against the sky from behind too), cross braces in the notched
+  corners, a low building with fins. The deco slab: real fluted piers the whole height, a line of warm light under
+  a coping on every setback, a lit loggia behind the piers under the roof, a colonnade of lit lobby bays.
+  Two new tiles replace `curtain` and `piers` in this set (still three tiles, so no draw call more): `office`
+  (office glass whose night mask lights the panes in runs: a length of office, a pair, one room) and `fluted`
+  (fluted stone piers with a narrow window of dull glass; on its side it is the rod screen).
+  The walls (`newyork.py` `walls`): a wall is drawn along every run of an edge that no taller part covers, and its
+  foot follows what stands outside it, leaning where that leans. The first models left out a whole edge when its
+  middle was covered and started every wall at the lowest of three samples, which left see-through gaps beside the
+  leaning faces and the setbacks (summed over 32 views round each near model: 4,300 m2 on the tapering tower,
+  13,200 on the faceted one, 49,500 on the deco slab; now 110, 80 and 170, hairlines at corners).
+  The levels: every level keeps the outline of the level above it, walls stay on the claimed map outlines, and no
+  two faces are closer than the game's depth buffer tells apart at the level's range (24 bits with the near plane
+  at 0.1 m: 0.1 m at 400 m, 0.9 m at 1200 m, 2.6 m at the map's far corner): a face in front of another stands
+  that far off it, or the two are laid side by side on one plane. Near 1,014 to 5,731 triangles a model (budget
+  6,000), mid 474 to 1,289 (1,500), far 120 to 293 (300); the set downloads 746 KB (first models 242 KB, budget
+  1 MB). Atlanta's, Chicago's and Miami's sets rebuild byte for byte.
 - No two road surfaces lie on each other any more, in any of the four cities: as the roads are built, every spot
   covered by two surfaces at the same height keeps only the one that owns it and the other is cut away there
   (standard 1.7, `RoadNetwork.trimUnder`: a marked road over a gore, over an unmarked road, over a car park or a

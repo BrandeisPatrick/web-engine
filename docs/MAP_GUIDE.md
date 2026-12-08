@@ -13,7 +13,7 @@ npm run map:check -- atlanta                       # a city by name
 npm run map:check -- path/to/new-area/map/city.json   # any baked map, before it has a game page
 ```
 
-It prints each gate as pass, fail, seen (printed, not judged yet for this city) or todo (not in this branch), with
+It prints each gate as pass, fail or seen (printed, not judged yet for this city), with
 the first places in bake-frame coordinates (x east, z south, metres from the map's centre), and exits 1 when a
 judged gate fails.
 
@@ -95,7 +95,6 @@ gate is one entry):
 |---|---|---|
 | `standard` | Step 3's widths, lanes, motorway ends, car-park lanes, buildings | every map |
 | `bridges` | Bridges and cuttings ([standard, section 2](WORLD_STANDARD.md#2-bridges)): a deck with nothing under it, too low, sagging, through a building, too steep; in a city with cuttings the freeway under the streets' decks, open ground over it, piers and walls out of the lanes; ramp grades | the cities in `RULE_CITIES` of `test/world-bridges.mjs` (Atlanta); the others print what they find |
-| `repeated-points` | No road centre line with two points closer than 0.5 m (a deck flares to twice its width there) | todo: on branch `fix/atlanta-deck-ends`, in `world-bridges` once merged |
 | `overlaps` | One surface on each spot of road ([standard 1.7](WORLD_STANDARD.md#1-roads)): `tools/road-overlaps.mjs` builds the roads and lists every place where two surfaces fight | every map: any place where two surfaces lie on each other fails (the limit of `test/road-overlaps.mjs`, zero); what to do when it fires: [CHECKS.md](CHECKS.md#toolsroad-overlapsmjs-one-surface-on-each-spot-of-road) |
 | `merges` | Freeway merges, exits and lane tapers (synthetic freeway, the same for every city) | every map |
 | `roadside` | The freeway kit: placed where freeways are, nothing in a carriageway, no barrier on a deck | Atlanta, Chicago, Miami |
@@ -155,7 +154,7 @@ machine").
 | Every bridge lifted 6 m, viaducts across lawns | The owner: "some of the bridges make no sense" | Every way tagged bridge was raised whether or not anything passed under | `bridges`: decks with nothing under them (judged in `RULE_CITIES` only) |
 | Ramps and service roads too narrow to drive (3.0 m between barriers) | The owner: "some roads are too narrow" | One lane's width, with the barriers inside it | `standard`: 4.5 m paved, ramps to their section |
 | A wall across the freeway | Pictures of the second bridge rule | Lifting the freeway over streets it really runs under | `bridges`: walls in a driving line, freeways under the streets' decks; `drive.mjs`: hits |
-| A bridge deck flared to twice its width | Pictures of a deck end | A repeated centre-line point (a zero-length step doubles the mitre) | `repeated-points`: on branch `fix/atlanta-deck-ends`, not in this branch |
+| A bridge deck flared to twice its width | Pictures of a deck end | A repeated centre-line point (a zero-length step doubles the mitre) | `bridges` (`test/world-bridges.mjs`: no centre-line points closer than 0.5 m, in every city) |
 | Two road strips on the same ground flash as the camera moves | The owner, driving North Avenue at Piedmont | The road builder assumed strips touch only at junctions | Standard 1.7: one owner per spot of paving (a marked road over a gore, over an unmarked road, over a car park or cutting floor; then class, width, first built); `overlaps` (`tools/road-overlaps.mjs`): zero places |
 | Gaps in a deck's barrier at its ends, a car can drive off | Pictures of the street decks over the cutting | Barrier runs stopped at the deck's end instead of running on to the wall | On branch `fix/atlanta-deck-ends` (`world-bridges`); in this branch no gate |
 | Street trees and lamp poles under Chicago's elevated line | Pictures | Props kept clear of road decks, not of the elevated line | No gate yet |
