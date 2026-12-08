@@ -25,7 +25,7 @@ export const FLEET = [
       // a turbocharged straight-six on a six-speed automatic (100 km/h in sixth at ~2400 rpm); about 6 s to 100 km/h, 210 km/h
       engine: { cylinders: 6, gain: 1.05, seed: 6 },
       gearbox: { ratios: [380, 228, 162, 126, 104, 86], idle: 700, redline: 6800, upshift: 6000, cruise: 2000, launch: 2700 },
-      tune: { motorPower: 165e3, motorPeakForce: 7200, vMax: 61, mu: 1.04, brakeDecel: 10.5, antiRoll: 0.6, ...HOLDS },
+      tune: { motorPower: 165e3, motorPeakForce: 7200, vMax: 61, mu: 1.04, brakeDecel: 12.5, antiRoll: 0.6, ...HOLDS },
     },
   },
   {
@@ -37,7 +37,7 @@ export const FLEET = [
       gearbox: { ratios: [290, 185, 140, 115, 100, 80], idle: 750, redline: 7000, upshift: 6500, cruise: 1900, launch: 3200 },
       // rear-wheel drive with a lot of torque: wide rear tyres, a firm car, the rear holds less than the saloon's
       tune: { motorPower: 285e3, motorPeakForce: 9400, vMax: 71, limiterRamp: 5, CdA: 0.64, mu: 1.1, Bf: 11, Br: 12,
-        suspensionTravel: 0.13, suspensionSag: 0.36, suspensionDamping: 0.62, antiRoll: 0.65, brakeDecel: 11.5, ...HOLDS },
+        suspensionTravel: 0.13, suspensionSag: 0.36, suspensionDamping: 0.62, antiRoll: 0.65, brakeDecel: 13.5, ...HOLDS },
     },
   },
   {
@@ -49,7 +49,7 @@ export const FLEET = [
       gearbox: { ratios: [360, 225, 160, 128, 108, 80], idle: 750, redline: 6300, upshift: 5600, cruise: 1700, launch: 2500 },
       // all-wheel drive, soft springs, more roll than a car: the tall body leans
       tune: { motorPower: 150e3, motorPeakForce: 7600, frontDrive: 0.4, vMax: 58, CdA: 0.85, mu: 0.98,
-        suspensionTravel: 0.18, suspensionSag: 0.42, suspensionDamping: 0.5, antiRoll: 0.55, brakeDecel: 9.8, ...HOLDS },
+        suspensionTravel: 0.18, suspensionSag: 0.42, suspensionDamping: 0.5, antiRoll: 0.55, brakeDecel: 12, ...HOLDS },
     },
   },
   {
@@ -59,9 +59,9 @@ export const FLEET = [
       // a big V8 on a six-speed automatic that lugs (100 km/h in sixth at ~1950 rpm); about 7 s to 100 km/h, 185 km/h
       engine: { cylinders: 8, gain: 1.1, seed: 11 },
       gearbox: { ratios: [250, 170, 135, 118, 106, 70], idle: 650, redline: 5800, upshift: 5200, cruise: 1600, kickdown: 2600, launch: 2400 },
-      // 2.6 t on all-terrain tyres: long soft springs, little anti-roll, weaker brakes for its weight, a slow steer
+      // 2.6 t on all-terrain tyres: long soft springs, little anti-roll, the least grip (it stops in ~40 m), a slow steer
       tune: { motorPower: 250e3, motorPeakForce: 12000, vMax: 52, limiterRamp: 3, CdA: 1.15, mu: 0.92, Bf: 8.5, Br: 9.5,
-        suspensionTravel: 0.22, suspensionSag: 0.48, suspensionDamping: 0.45, antiRoll: 0.35, brakeDecel: 8.6, maxSteer: 0.6, ...HOLDS },
+        suspensionTravel: 0.22, suspensionSag: 0.48, suspensionDamping: 0.45, antiRoll: 0.35, brakeDecel: 11, maxSteer: 0.6, ...HOLDS },
     },
   },
   // vans in the liveries that fit them (world/Liveries.js), traffic only

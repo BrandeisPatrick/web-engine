@@ -162,7 +162,9 @@ try {
   // hiding the marks also moves the whole frame a little (auto exposure, TAA): judge clean road against the far grass
   check('slide: marks darken the road far more than the frame moves (marks - clean road)', slide.darkMarks - slide.darkClean < -15, `${(slide.darkMarks - slide.darkClean).toFixed(1)}`);
   check('slide: clean road beside the marks changes like the far grass (whole-frame drift only)', Math.abs(slide.darkClean - slide.darkFar) < 2 && slide.nClean >= 5 && slide.nFar >= 5, `clean ${slide.darkClean.toFixed(2)} (${slide.nClean} pts), far grass ${slide.darkFar.toFixed(2)} (${slide.nFar} pts)`);
-  check('slide: the assist caught it (heading at the stop, 0 = down the road)', Math.abs(slide.headingDeg) < 20, `${slide.headingDeg.toFixed(1)} deg`);
+  // < 30: the handbrake locks the rear wheels (sliding friction) since the car-physics round, so the 0.45 s pull turns the car
+  // to ~45 deg (it was ~37) and it stops at ~24 (was ~19)
+  check('slide: the assist caught it (heading at the stop, 0 = down the road)', Math.abs(slide.headingDeg) < 30, `${slide.headingDeg.toFixed(1)} deg`);
   console.log(`      the slide's path: x ${slide.xMin.toFixed(1)} .. ${slide.xMax.toFixed(1)} m (the road is x -5 .. 5)`);
   check('slide: thin smoke (live puffs at most)', slide.puffsMax <= 60, `${slide.puffsMax}`);
   check('cost: TyreFx.update per frame while sliding (mean < 0.3 ms)', slide.costMean < 0.3, `mean ${slide.costMean.toFixed(3)} ms, p95 ${slide.costP95.toFixed(3)} ms, max ${slide.costMax.toFixed(3)} ms over ${slide.frames} frames`);

@@ -33,6 +33,7 @@ const SUITES = [
   { file: 'road-overlaps.mjs', shim: true, slow: true },
   // the freeway kit (world/Roadside.js) on the baked cities: placed where freeways are, out of every carriageway
   { file: 'roadside.mjs', shim: true },
+  { file: 'verge.mjs', shim: true },
   // Atlanta's landmark models against its map: names, origins, files, no generated block left inside one
   { file: 'landmarks.mjs' },
   // alone: 1e6 event emits in 21 ms idle, limit 150 (44 under load)
@@ -124,6 +125,9 @@ const SUITES = [
   // (samples/nyc-night/cars.js) on the VehicleController
   { file: 'nyc-traffic-mix.mjs' },
   { file: 'nyc-cars.mjs' },
+  // how every drivable car brakes, turns and pulls, and how the traffic stops (targets: test/fixtures/drive-targets.json)
+  { file: 'drive-targets.mjs' },
+  { file: 'traffic-brakes.mjs' },
   // the asset catalogue (tools/catalog-assets.mjs): every samples/public file covered, entries resolvable, credits
   // complete, catalog.json and docs/ASSETS.md current
   { file: 'asset-catalog.mjs' },

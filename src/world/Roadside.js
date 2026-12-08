@@ -14,7 +14,8 @@
 // the one, the rest are drawn by the other; one for the sign faces (a canvas atlas).
 // Each placed piece is one instance whose geometry follows the camera (near level within lod.near, mid within
 // lod.mid, far beyond, hidden past its size class's distance), switched at most every 0.25 s. near: false (phones)
-// never uses the near level; thin: true drops the delineators and draws everything to 70 % of the distance.
+// never uses the near level; thin: true drops the delineators and draws everything to 70 % of the distance; reach
+// (MapWorld's, default 1) multiplies the level and draw distances.
 // Colliders (MapWorld's static ColliderGrid): runs of barrier and rail as thin axis-aligned boxes along the run
 // (kind 6), gantry towers and light poles one box each (kind 3). No guardrail where a retaining wall's foot barrier
 // (WallKit.js, `walls`) already stands beside the carriageway. The lamp heads join the engine's lamp light pool
@@ -30,6 +31,7 @@ import { RBIT, samplePolyline } from './RoadNetwork.js';
 import { profileAt } from './RoadMerges.js';
 import { BRIDGE, ROADSIDE as RS } from './standard.js';
 import { clamp, pointInRing } from './geom.js';
+import { planExits, mirrorPiece } from './Exits.js';
 
 const GLOW = { Roadside: 0, Reflector: 1, Lamp: 2 };
 const CLASS = (p) => (/^(gantry|light)/.test(p) ? 'big' : /^sign/.test(p) ? 'sign' : /^(guardrail|median)/.test(p) ? 'run' : 'small');
@@ -81,6 +83,7 @@ export async function parseRoadsideKit(files, { base = '' } = {}) {
     const [name, lv] = (n.userData.name || n.name).split('.');
     if (pieces[name] && (lv === 'mid' || lv === 'far')) pieces[name].geo[lv === 'mid' ? 1 : 2] = level(n).geo;
   }
+  if (pieces['guardrail-terminal']) pieces['guardrail-terminal-l'] = mirrorPiece(pieces['guardrail-terminal']); // the left-hand end (Exits.js)
   const material = new THREE.MeshStandardMaterial({ name: 'roadside', roughness: 1, metalness: 1 });
   if (base) {
     const L = new THREE.TextureLoader();
@@ -218,9 +221,9 @@ const rot = (yaw, lx, lz) => [lx * Math.cos(yaw) + lz * Math.sin(yaw), -lx * Mat
  * Where every piece goes (pure data; MapWorld runs it through Roadside). meta: the kit's per-piece extras.
  * -> { items: [{ p, x, y, z, yaw, pitch, sz, face? }], faces: Map(key -> face spec), boxes: [[minX, minY, maxX, maxY,
  * minZ, maxZ, kind]], lamps: [[x, y, z]], spots: LooseSpot[], counts }
- * @param {import('./RoadNetwork.js').RoadNetwork} net @param {{ meta: Record<string, any>, raster?: any, raised?: { ring: number[][], minX: number, maxX: number, minZ: number, maxZ: number }[] | null, freeway?: Set<any>, thin?: boolean, walls?: { barrierAt: Function } | null }} o
+ * @param {import('./RoadNetwork.js').RoadNetwork} net @param {{ meta: Record<string, any>, raster?: any, raised?: { ring: number[][], minX: number, maxX: number, minZ: number, maxZ: number }[] | null, freeway?: Set<any>, thin?: boolean, walls?: { barrierAt: Function } | null, exits?: boolean }} o
  */
-export function planRoadside(net, { meta, raster = null, raised = null, freeway = freewayRoads(net), thin = false, walls = null }) {
+export function planRoadside(net, { meta, raster = null, raised = null, freeway = freewayRoads(net), thin = false, walls = null, exits: withExits = true }) {
   const { chains, of } = buildChains(net, freeway);
   const items = [], boxes = [], lamps = [], spots = [], faces = new Map();
   const counts = { gantries: 0, cantilevers: 0, barrierM: 0, railM: 0, lights: 0, speedSigns: 0, mergeSigns: 0, goreSigns: 0, barrels: 0, delineators: 0, colliders: 0 };
@@ -247,9 +250,9 @@ export function planRoadside(net, { meta, raster = null, raised = null, freeway 
   const near = (x, z) => taken.some((t) => (t[0] - x) ** 2 + (t[1] - z) ** 2 < t[2] * t[2]);
 
   /** Lay a run of modules on samples i0..i1 at lateral u(i): seq = [{ p, L, flip }] ends, mid piece repeated between. */
-  const lay = (ch, i0, i1, u, mid, head = [], tail = [], kind = 6, half = 0.3, bodyU = 0) => {
-    const P = [];
-    for (let i = i0; i <= i1; i++) { const [x, z] = at(ch, i, u(i)); P.push([x, yAt(ch, i, x, z), z]); }
+  const lay = (ch, i0, i1, u, mid, head = [], tail = [], kind = 6, half = 0.3, bodyU = 0, rev = false) => {
+    const P = [], I = (k) => (rev ? i1 - k : i0 + k); // rev: the run from i1 back to i0 (a rail facing traffic on its left)
+    for (let k = 0; k <= i1 - i0; k++) { const i = I(k), [x, z] = at(ch, i, u(i)); P.push([x, yAt(ch, i, x, z), z]); }
     const A = [0]; for (let k = 1; k < P.length; k++) A.push(A[k - 1] + Math.hypot(P[k][0] - P[k - 1][0], P[k][2] - P[k - 1][2]));
     const len = A[A.length - 1];
     const pt = (a) => { let k = 0; while (k < A.length - 2 && A[k + 1] < a) k++; const t = clamp((a - A[k]) / (A[k + 1] - A[k] || 1), 0, 1); return P[k].map((v, j) => v + (P[k + 1][j] - v) * t); };
@@ -268,8 +271,8 @@ export function planRoadside(net, { meta, raster = null, raised = null, freeway 
     // traffic on its left only: its boxes stand back by what a step's corner sticks out, so their road side is the
     // rail's (a step at an angle to the axes stood up to 1 m out into the road)
     const B = [];
-    for (let i = i0; i <= i1; i++) {
-      const [x, z] = at(ch, i, u(i) + bodyU), q = [x, z, yAt(ch, i, x, z)], p = B[B.length - 1];
+    for (let k = 0; k <= i1 - i0; k++) {
+      const i = I(k), [x, z] = at(ch, i, u(i) + bodyU), q = [x, z, yAt(ch, i, x, z)], p = B[B.length - 1];
       if (p) { const dx = x - p[0], dz = z - p[1], n = Math.ceil(Math.abs(dx * dz) / (Math.hypot(dx, dz) || 1) / 0.5); for (let k = 1; k < n; k++) B.push(p.map((v, j) => v + (q[j] - v) * k / n)); }
       B.push(q);
     }
@@ -486,6 +489,8 @@ export function planRoadside(net, { meta, raster = null, raised = null, freeway 
       counts.delineators++;
     }
   }
+  // ---- exits and entrances (Exits.js): rail on the island side behind a gore and outside ramp curves, chevron boards, delineators
+  if (withExits) planExits({ net, chains, of, freeway, meta, thin, walls, rail, items, counts, at, yAt, isDeck, tight, blocked, lowDeck, lay, add, paved });
   counts.barrierM = Math.round(counts.barrierM); counts.railM = Math.round(counts.railM); counts.colliders = boxes.length;
   for (const it of items) if (it.face && !faces.has(it.face)) faces.set(it.face, it.p);
   return { items, faces, boxes, lamps, spots, counts, chains: chains.length };
@@ -531,6 +536,13 @@ function drawFace(ctx, k, w, h) {
     ctx.strokeStyle = '#111'; ctx.lineWidth = w * 0.03; ctx.beginPath(); ctx.moveTo(w / 2, w * 0.05); ctx.lineTo(w * 0.95, h / 2); ctx.lineTo(w / 2, h * 0.95); ctx.lineTo(w * 0.05, h / 2); ctx.closePath(); ctx.stroke();
     ctx.fillStyle = '#111'; arrow(ctx, w * 0.46, h * 0.5, h * 0.24, 0);
     ctx.lineWidth = w * 0.07; ctx.strokeStyle = '#111'; ctx.beginPath(); ctx.moveTo(w * 0.66, h * 0.74); ctx.quadraticCurveTo(w * 0.62, h * 0.55, w * 0.49, h * 0.47); ctx.stroke();
+    return;
+  }
+  if (kind === 'chevron') { // a curve's chevron board: black chevron on yellow, pointing the way the road turns
+    ctx.fillStyle = '#f2c200'; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#111'; ctx.save(); ctx.translate(w / 2, h / 2); ctx.scale(+a > 0 ? 1 : -1, 1); ctx.beginPath();
+    ctx.moveTo(-w * 0.34, -h * 0.4); ctx.lineTo(-w * 0.02, -h * 0.4); ctx.lineTo(w * 0.34, 0); ctx.lineTo(-w * 0.02, h * 0.4); ctx.lineTo(-w * 0.34, h * 0.4); ctx.lineTo(0, 0);
+    ctx.closePath(); ctx.fill(); ctx.restore();
     return;
   }
   ctx.fillStyle = GREEN; ctx.fillRect(0, 0, w, h);
@@ -587,11 +599,11 @@ const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Eule
 
 export class Roadside {
   /**
-   * @param {{ kit: any, net: import('./RoadNetwork.js').RoadNetwork, raster?: any, raised?: any[] | null, near?: boolean, thin?: boolean, walls?: any }} o
-   *   kit: loadRoadsideKit's; raised: MapWorld's raised building parts (no gantry under one); near: false never draws the near level (phones); thin: no delineators, 70 % distances; walls: WallKit.js Walls (no rail at their barriers)
+   * @param {{ kit: any, net: import('./RoadNetwork.js').RoadNetwork, raster?: any, raised?: any[] | null, near?: boolean, thin?: boolean, walls?: any, exits?: boolean, reach?: number }} o
+   *   kit: loadRoadsideKit's; raised: MapWorld's raised building parts (no gantry under one); near: false never draws the near level (phones); thin: no delineators, 70 % distances; walls: WallKit.js Walls (no rail at their barriers); exits: false leaves out Exits.js (island rails, curve rails, chevrons, edge delineators); reach: level and draw distances x this (the exits' pieces too)
    */
-  constructor({ kit, net, raster = null, raised = null, near = true, thin = false, walls = null }) {
-    this.kit = kit; this.net = net; this.raster = raster; this.raised = raised; this.near = near; this.thin = thin; this.walls = walls;
+  constructor({ kit, net, raster = null, raised = null, near = true, thin = false, walls = null, exits = true, reach = 1 }) {
+    this.kit = kit; this.net = net; this.raster = raster; this.raised = raised; this.near = near; this.thin = thin; this.walls = walls; this.exits = exits; this.reach = reach;
     /** The freeway roads (MapWorld gives Props `skipLamps` from it: the kit lights them). */
     this.freeway = freewayRoads(net);
     this.lampless = new Set([...this.freeway].map((R) => R.st));
@@ -605,7 +617,7 @@ export class Roadside {
    */
   build({ colliders, lampHeads }) {
     const K = this.kit.pieces, meta = Object.fromEntries(Object.entries(K).map(([k, v]) => [k, v.meta]));
-    const plan = this.plan = planRoadside(this.net, { meta, raster: this.raster, raised: this.raised, freeway: this.freeway, thin: this.thin, walls: this.walls });
+    const plan = this.plan = planRoadside(this.net, { meta, raster: this.raster, raised: this.raised, freeway: this.freeway, thin: this.thin, walls: this.walls, exits: this.exits });
     for (const b of plan.boxes) colliders.add(...b);
     for (const h of plan.lamps) lampHeads.push(h);
     this.spots = plan.spots;
@@ -631,7 +643,7 @@ export class Roadside {
       return m;
     });
     for (const p of used) lv.set(p, K[p].geo.map((g, k) => (g && (k > 0 || this.near) ? (shade.addGeometry(g), bm.addGeometry(g)) : -1)));
-    const far = (p) => RS.lod.far[CLASS(p)] * (this.thin ? 0.7 : 1);
+    const far = (p) => RS.lod.far[CLASS(p)] * (this.thin ? 0.7 : 1) * this.reach;
     this.ids = new Int32Array(n); this.state = new Int8Array(n).fill(-2);
     this.pos = new Float32Array(n * 3); this.r2 = new Float32Array(n); this.s2 = new Float32Array(n); this.gid = [];
     items.forEach((it, i) => {
@@ -681,7 +693,7 @@ export class Roadside {
     if (this._t > 0 && this._cam.distanceToSquared(cam) < 16) return;
     this._t = 0.25; this._cam.copy(cam);
     // state: -1 hidden, else level * 2 + 1 in the shadow-casting mesh, level * 2 in the other
-    const { ids, state, pos, r2, s2, gid, mesh, shade } = this, n1 = RS.lod.near ** 2, n2 = RS.lod.mid ** 2;
+    const { ids, state, pos, r2, s2, gid, mesh, shade } = this, n1 = (RS.lod.near * this.reach) ** 2, n2 = (RS.lod.mid * this.reach) ** 2;
     for (let i = 0; i < ids.length; i++) {
       const d2 = (pos[i * 3] - cam.x) ** 2 + (pos[i * 3 + 1] - cam.y) ** 2 + (pos[i * 3 + 2] - cam.z) ** 2, g = gid[i];
       let s = d2 >= r2[i] ? -1 : d2 < n1 && g[0] >= 0 ? 0 : d2 < n2 || g[2] < 0 ? 1 : 2;

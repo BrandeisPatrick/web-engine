@@ -96,7 +96,7 @@ export function miamiWorldOptions({ q, plugins, camera }) {
   return {
     atmosphere: {
       sun: MIAMI_SUN, timePresets: MIAMI_PRESETS, camera,
-      shadows: { ...q.shadows, near: 45, far: [200, 420, 650] },
+      shadows: { near: 45, far: [200, 420, 650], ...q.shadows }, // the tier's near (the city demos' desktop: 60) over 45
       cloudWind: [6, 2],
       // the dusk look: the afterglow stays the key light after sunset (warm, low, from the glow), soft clouds lit
       // by their relief toward the sun, and a warmer, brighter sky fill while the sun is low (engine options, off by default)
@@ -104,6 +104,7 @@ export function miamiWorldOptions({ q, plugins, camera }) {
     },
     pbrSize: q.textures.maxSize >= 2048 ? 1024 : 512,
     roads: { bridgeRules: true }, // decks by the world standard (section 2); the map's designed places: map-edits.json
+    verge: true, // grass or concrete beside every road, kerbed islands behind the exits' gores (WORLD_STANDARD 6)
     // Ocean Drive between 8th and 9th Street, northbound (bake frame: x east, z south), the deco district
     spawn: { at: { x: 550.4, z: -9.6, heading: -0.1948, name: 'Ocean Drive' } },
     // massing off: the district's buildings are buildings.js's (their own crowns, lobbies and roof plant); the engine's

@@ -20,7 +20,8 @@ with an edit list for the places the rules cannot settle (rule 0, below); Chicag
 before this standard) is printed by world-bridges, not failed. Of section 3, rules 1
 and 5 are what the map bake does. Not built: a merge lane is as wide as its whole ramp, not one lane; a street's
 bridge has no sidewalks (rule 2.5); a wall that overlaps a road by under 1.5 m is not pulled back (rule 3.3). Section 5 is built (`src/world/Roadside.js`, checked by `test/roadside.mjs` on Atlanta,
-Chicago and Miami).
+Chicago and Miami). Section 6 (exits, entrances and the verge) is built for all four cities (`test/verge.mjs`; New
+York without the freeway kit's guidance).
 
 Figures are metres. They are United States practice (AASHTO "Green Book", the Interstate standards, NACTO's
 urban street guide) rounded to a decimetre. Where the game departs from the real figure it says so.
@@ -236,6 +237,9 @@ A bridge is a road that passes over something. That is the whole definition, and
    with a reason). A deck comes back to the ground as soon as this allows
    after the last thing it crosses. It does not stay in the air to reach the next bridge unless the two are
    closer together than the two slopes need; then it stays level between them and does not sag.
+   A main road's deck that starts or ends where a ramp on the ground leaves or joins it climbs only past the ramp's
+   gore: the exit lane, the gore and the ramp lie on the ground together up to the gore's nose (Chicago's Lake Shore
+   Drive at its Randolph Drive exit climbed from the node the ramp leaves, and its deck hung over the ramp's lane).
 5. **Width and barriers.** The deck carries the road's full paved width between its barriers. A barrier is 0.45 m
    wide and 0.9 m tall and stands outside the paved width. A street's bridge keeps a 1.8 m sidewalk on each side,
    inside the barrier, and has no parking lanes. Every deck holds a car:
@@ -357,3 +361,52 @@ What stands on and beside a freeway, placed by `src/world/Roadside.js` from the 
 10. **Collision.** Barrier and guardrail runs are long thin static boxes along the run (axis-aligned, so a diagonal
     run is a staircase within 0.5 m of the line; a guardrail's steps stand back from the road by what their corners stick
     out, so its road side is the rail's); gantry towers and light poles are a box each.
+
+## 6. Exits, entrances and the verge
+
+What a driver sees beside a freeway, at its exits and entrances, and on the ground next to any road. Built by
+`src/world/Verge.js` (the ground and the islands) and `src/world/Exits.js` (the guidance, placed with the freeway kit by
+`Roadside.js`), figures in `VERGE` in `standard.js`, checked by `test/verge.mjs` through `tools/verge-check.mjs`. A city
+turns it on with `verge: true` in its world settings; all four do. New York's demo has no freeway kit (`roadside:
+false`), so its ramps get the verge but not the rails, posts and boards.
+
+**Why.** Before this rule the ground under everything was one mesh with no surface of its own where nothing covered
+it: in a city without water (Atlanta) its shader never received a land class and drew its natural blend darkened as wet
+ground at a waterline, so the land between a ramp and the main line, along the cutting's rim and between buildings read
+as almost black; and the floor of a freeway's cutting was paved with the road's dark asphalt from wall to wall, so the
+ground between and beside the concrete carriageways read as a black pit. A road engineer leaves no such ground: every verge a road crosses is seeded or paved, and every exit is
+marked, protected and fenced where a car could leave the road.
+
+1. **The verge.** No base ground within sight of a road a car can drive. Ground that no road, sidewalk, park, plaza,
+   building or water covers is drawn as one of two real surfaces, by context:
+   - **concrete** (a paved apron): under a deck standing more than 1 m over the ground and 4 m beside its edges (slope
+     paving under a bridge), in a built-up block (buildings cover a quarter of the 40 m square round the point), within
+     3 m of a building's foot, on a pier;
+   - **mown grass** everywhere else: embankments, open land, yards, and the islands behind the exits' gores.
+   The ground shader draws it from a texel every 4 m over the map's box and 80 m past it (no geometry, no draw call);
+   in a city with a land class only its urban land is redrawn, natural land keeps its grass, scrub and rock.
+   The floor of a cutting (section 4) is the same concrete, a light apron under the carriageways, not asphalt.
+2. **The gore** is paved and painted with chevrons from where the ramp leaves the main road to where their pavings are
+   4.5 m apart (`RoadMerges.js`, as before).
+3. **The island** behind the gore's nose: a kerb 0.15 m tall and 0.3 m wide, 0.3 m off both pavings and across the
+   nose, for up to 150 m while the two pavings are within 30 m of each other and no street crosses between them. Inside
+   it, grass at street level; in a cutting, where the freeway's floor is paved, a raised concrete slab. Under a deck the
+   island keeps its kerbs but no slab (the bridge's piers stand there). No island on a deck: the deck has its barriers.
+4. **The nose** of every exit is protected: its impact barrels (section 5.6). An entrance's island ends behind the
+   merge, where no car meets it head on.
+5. **The ramp is guided along both edges:**
+   - a guardrail on the island side for 60 m behind the nose (an exit's first 60 m, an entrance's last), with a terminal
+     facing the traffic, where no other paving is within 2.5 m of the rail; the right side has section 5.4's rail;
+   - a guardrail on the outside of every ramp curve sharper than 250 m radius (on the left: the outside of a right-hand
+     curve; the right has 5.4's);
+   - chevron boards every 20 m outside curves sharper than 120 m: the kit's 0.76 x 0.91 m sign, black chevron on
+     yellow pointing the way the road turns, no lettering (MUTCD W1-8), 1.6 m beyond the edge or behind the rail;
+   - delineator posts every 24 m along both edges wherever no rail, wall, kerb or other paving guides it (MUTCD 3F:
+     delineators along every ramp), desktop tier only, like 5.8's;
+   - nothing of it on a deck, in a carriageway, in a junction or across a gore.
+6. **The check** (`test/verge.mjs`, `vergeCheck(path)` in `tools/verge-check.mjs` for any `city.json`): every freeway
+   and ramp walked every 4 m, a probe every metre out to 25 m beyond each paved edge (stopped by a building or a
+   cutting's wall). It fails when more than 2 m of a step's probes are bare base ground over more than 0.5 % of the
+   line, when a street (looking 15 m) has bare ground beside it over more than 0.5 % of its length, when more than 5 %
+   of the ramp edges (outside their junctions with streets) have nothing guiding a car within 3 m of the paving and no
+   post within 14 m, or a stretch of that is over 30 m, or an exit's nose has no barrels. New York's guidance is printed, not judged (no kit).

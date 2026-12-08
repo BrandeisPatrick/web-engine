@@ -33,19 +33,19 @@ startCity({
       desktop: {
         engine: { maxPixelRatio: 1.5, adaptiveResolution: true }, // 2268x1473 on a 14" Retina, as the other cities
         // the low sun: long shadows down the streets (the far map every 4th frame: the traffic's shadows keep up)
-        shadows: { cascades: 2, kernel: 'fast', nearMapSize: 2048, farInterval: 4 },
+        shadows: { cascades: 2, kernel: 'fast', farInterval: 4 },
         // a dry city: no screen-space reflections; light shafts in the low sun
         postfx: { ssr: false, volumetric: { scale: 0.25, steps: 10, maxDistance: 260, intensity: 0.45, density: 1 } },
         lights: { clustered: false }, // the lamps are off at this hour: the headlights' one spot light
         // occlusion off: measured, it saves nothing here (open streets and a freeway hide little) and costs main-thread time
-        world: { streamRadius: 900, streamSpawn: 600, traffic: 110, trafficHd: { count: 3, radius: 18, midCount: 10, midRadius: 50, parked: true }, occlusion: false },
-        atl: { textures: 'textures', pbrSize: 1024, treeShadows: true, treeHero: true, casterHeight: 320 },
+        world: { streamRadius: 900, streamSpawn: 600, traffic: 110, trafficHd: { count: 8, radius: 40, tris: 320000, midCount: 24, midRadius: 90, midTris: 230000, parked: true }, occlusion: false },
+        atl: { textures: 'textures', pbrSize: 2048, treeShadows: true, treeHero: true, casterHeight: 320 },
       },
       mobile: {
         engine: { maxPixelRatio: 1.25, adaptiveResolution: true },
         shadows: { cascades: 1, kernel: 'fast', singleMapSize: 1024, single: 100 },
         lights: { clustered: false },
-        world: { streamRadius: 450, streamSpawn: 400, traffic: 36, trafficHd: { count: 0, midCount: 4, midRadius: 30, parked: true } },
+        world: { streamRadius: 450, streamSpawn: 400, traffic: 36, trafficHd: { count: 0, midCount: 8, midRadius: 30, parked: true } },
         // phones: trees without shadows, a shorter shadow reach (the triangle budget)
         atl: { textures: 'textures-512', pbrSize: 512, treeShadows: false, treeHero: true, casterHeight: 160 },
       },

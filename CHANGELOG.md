@@ -13,6 +13,15 @@
   `test/deck-barriers.mjs` (in `npm test` and `npm run map:check`) counts them and drives the saloon into a sample
   at 20 and 40 m/s; `test/world-bridges.mjs` now also fails on a deck barrier's collider across a driving line and
   drops its Atlanta-only opening count, which the new suite covers in every city.
+- Where the bridge rules meet the exits: a main road's deck whose foot is the node a ground ramp leaves (or joins)
+  stays on the ground to the ramp's gore nose before it climbs (standard 2.4, `RoadNetwork.footZone`), and a gore on
+  a deck's ground part is a ground gore (in the ground hash, no deck underside, no barrier across its end). Chicago's
+  Lake Shore Drive climbed from the node its Randolph Drive exit leaves, with the exit lane and the gore on the deck:
+  the deck hung up to 0.8 m over the ramp's left lane at 0.3 to 2.3 m (a scripted car rode 1.2 m up on it) and the
+  ramp's left edge had 134 m with nothing guiding it (`test/verge.mjs`: 258 m of 3,048 m of ramp edge unguided, over
+  its 5 %). Now 132 m, the longest stretch 28 m; Lake Shore Drive still clears Randolph Drive.
+  `test/road-overlaps.mjs`, `test/roadside.mjs` and `tools/verge-check.mjs` build Chicago, New York and Miami with
+  their games' bridge options, as `test/world-bridges.mjs` does.
 - Atlanta's street bridges have no gap at their ends and North Avenue's is straight. A deck's barrier, its collider
   and the kit on it (parapet, fence, fascia, end post) now run on to 1 m past the cutting's wall wherever the deck's
   edge has the cutting beside it: before, a deck piece whose middle stood past the wall got no barrier, and about 20
@@ -134,6 +143,35 @@
   came up through the new flyover and stopped a car on it; 2 poles in Miami, 5 in Chicago, none in Atlanta or New York
   (poles under Chicago's elevated railway keep their masts). Street trees and props near the changed decks reshuffle.
   Bench views alternated before and after the decks (before the signal rule and the merge): no change beyond noise.
+- Traffic cars near the player are drawn richer. The detail rings now run on a triangle allowance instead of fixed
+  counts: moving and parked cars share one list, nearest first, a car outside the view counts three times as far (the
+  cars in front get the detail), and each ring stops at its radius, its car count or its triangles of that level,
+  whichever comes first (`hd: { count, radius, tris, midCount, midRadius, midTris, behind }`), so the richer Blender
+  models coming will simply fill it with fewer cars. The city demos' desktop tier: the model's hero level for up to 8
+  cars / 320,000 triangles within 40 m (was 3 moving plus 3 parked within 18 m, 22 m in Miami), its mid level for up
+  to 24 / 230,000 within 90 m (was 10 plus 10 within 50 m, 60 m in Miami): a car 20-25 m ahead is now a hero car, not
+  a mid one. The HD level's wheels roll with the car's speed and its front wheels steer with its yaw rate (`aWheel`
+  on the HD geometry; brake, steer, roll and the paint in one per-instance vec4, so the HD draw with velocity stays at
+  15 vertex attributes). Every moving car in view within 80 m and every parked car within 50 m has a soft contact
+  shadow under it (one instanced draw). The number of cars is unchanged in every city and tier; phones keep their
+  mid ring (moving and parked together now, so its count doubled to 8 where parked cars share it).
+- The standard is a steady 30 frames a second, on every tier (the owner's decision: detail first, no 60 mode). The
+  desktop tier sets `engine.frameRate: 30` like the mobile tier; the 'auto' mode (60, dropping to 30 when it could not
+  hold: `AUTO_FPS`, `frameRateDroppedAt`, the session memory) and the pause card's "Frame rate" row with its saved
+  `fps` setting are gone. `engine.setFrameRate(fps)` is a plain cap (0 uncapped); `?fps=30|0` still forces one and
+  headless scripts still run uncapped. The desktop bench views' budgets follow (`bench/budgets.json`, the owner's
+  numbers): 20 ms, 500 draw calls, 3.5 M triangles, 600 MB heap, 60 MB assets; the played-frame medians 20 ms.
+- The city demos spend the room on detail the engine already builds, on the desktop tier only (`CITY_DESKTOP` in
+  `samples/shared/city-game.js`, data under each city's overrides; the starters and phones are unchanged): MapWorld's
+  new `reach` option at 2 (street furniture, signs, road decals, parked cars' near level, trees with their hero
+  level, shrubs, grass and the freeway kit reach twice as far; Miami's building rings and near palms too), the
+  buildings' near level (real openings, window units) to 600 m and 12 floors instead of 300 m and 4, a 4096 near
+  shadow map over 60 m instead of 2048 over 45, ambient occlusion at 10 samples over up to 0.6 M pixels, 16x
+  anisotropic filtering; Atlanta and New York 2048 procedural PBR maps, Chicago soft shadows and 16 AO samples.
+  Measured at 2268x1473 the desktop views went from 7 to 12 ms to about 8 to 15.5 ms, leaving 4 to 6 ms of the 20
+  for the street and facade kits; the near shadow map is most of the cost (3.4 ms in Atlanta's low sun), `reach` and
+  the buildings' near level cost 0.1 to 0.8 ms. `?set=group.key:value,...` changes any tier setting of a city for an
+  A/B.
 - No two road surfaces lie on each other any more, in any of the four cities: as the roads are built, every spot
   covered by two surfaces at the same height keeps only the one that owns it and the other is cut away there
   (standard 1.7, `RoadNetwork.trimUnder`: a marked road over a gore, over an unmarked road, over a car park or a
@@ -154,6 +192,66 @@
   draw exactly the same asphalt there (the resurfaced-section tone and the roughness patches stay out of the box), so
   their overlap cannot be seen. `tools/road-overlaps.mjs` lists every spot where two road surfaces lie on each other
   in any `city.json`.
+- Cars stop like cars, and the traffic follows the player like a car. Measured first (no browser, every drivable car
+  and the vans' own body spec): from 100 km/h the taxi and the pickup needed 47 m and the others 38 to 44 m, because
+  their `brakeDecel` sat below their tyre grip (full pedal was brake-limited, not ABS-limited) and the tyres braked no
+  harder than they cornered; braking hard in a bend swapped ends (40 to 60 degrees of sideslip in a gentle 0.3 g bend
+  at 80 km/h: the rear braked to its limit while unloaded); the handbrake slowed a car at only 0.17 g (Space barely
+  braked). Now: `muLong` (longitudinal over lateral peak grip; `ROAD_CAR_SPEC` 1.15, the Roadster 1), every car's
+  `brakeDecel` above its grip, `rearBrakeRelief` (0.7: the rear brakes give way by the rear tyres' lateral use), and a
+  handbrake that locks the rear wheels into sliding friction against their velocity (`handbrakeForce`;
+  `handbrakeGrip` is gone). 100-0 km/h: coupe and interceptor 33 m, saloon, sedan and the Miami car 35.5 to 37 m,
+  crossover 38, taxi and pickup 40, vans 42, step van 45 (`carSpecFor` gives a body 2 m tall or more light-truck
+  tyres: `mu` 0.9, 0.84 from 2.7 m); full deceleration 0.1 s after the key; at most 7 degrees of sideslip braking in
+  a bend; the handbrake 0.3 to 0.45 g and still a handbrake turn. Cornering grip and 0-100 are unchanged. The
+  traffic (`TrafficSim`) took the player for a standing obstacle it saw only 25 m ahead: behind a player at a steady
+  50 km/h it surged between 41 and 59 km/h, braking at 9 m/s^2 for 2.7 s of 27; toward a stopped player it slammed
+  on at 9 m/s^2 from 50 or 72 km/h, and from 97 km/h it was frozen in place 0.65 m short by the safety rule. It now
+  follows the player at the player's speed (from its positions between updates) and sees it along its planned path
+  as far as a comfortable stop needs (up to 130 m): the same stops peak at 1.8 to 5.4 m/s^2, the follower holds
+  50 km/h within 1 %. Targets as data: `test/fixtures/drive-targets.json`; new suites `test/drive-targets.mjs` (every
+  car, one table) and `test/traffic-brakes.mjs` (ten scripted scenes); `nyc-cars` and `miami-car` no longer hold
+  their own braking bands; `test/camera-feel-ref.json` re-recorded (the rigs are unchanged, the car they follow brakes
+  harder). The traffic step costs the same (0.14 ms per update for 250 cars, before and after).
+- The eight model cars carry their detail down the street (`feat/car-detail`). Up close they were already detailed;
+  what read as cheap was every car past the nearest three: the mid level (the next ten, out to about 50 m) and the far
+  level were a collapse of the whole hero model, which dented and blotched the panels, tore the lamps into shards and
+  left the wheels as out-of-round black lumps. Both levels are now built for their distance
+  (`tools/blender/export_game.py`, `tools/blender/README.md`):
+  - **Wheels** are made again from the wheel's own numbers at each level (`lib/wheel.py` `build_level`): round, with
+    spokes, a brake disc and a caliper at mid (24 segments), a rim of bright and dark wedges at far (10 segments);
+    the vans' steel wheels keep their dish, hub and vent holes.
+  - **Bodies**: each material's sheet of the skin is collapsed on its own with its edges held, left and right alike,
+    and every corner takes its normal from the hero skin, so a panel shades as one smooth surface and window, lamp and
+    trim outlines stay exactly where the hero has them. At mid the shut lines come back as dark ribbons over the skin
+    (doors, bonnet, boot, fuel flap), a tail lamp is the lamp itself with its amber indicator and white reverse
+    areas, and the cabin is seat backs and headrests as boxes (`<car>_interior_mid`; hidden behind the engine's
+    opaque mid glass until that is drawn see-through). At far a lamp unit is its housing's colour with each head lamp
+    and indicator a bright spot where the hero has it, glass and lenses are backed, the mirrors, the grille and the
+    bumpers are one solid each, the plates one quad each, and the paint with a van's livery panel is one sheet (no
+    gap between them in the middle of a side). A point the collapse throws off the surface is put back on it (the
+    corner of the shuttle's rear bumper stood 14 cm out at mid and covered its reflectors). A corner takes the mean of
+    the hero's normals round it (`BROAD`: within 8 cm on the mid level's paint, 20 cm at far): a corner that landed on
+    a pressing, a closed shut line or a plate recess folded the panel's shading, an X across the vans' sides and a
+    crease up their rear doors.
+  - The mid level's limit rises from 10,000 to 16,000 triangles (`test/vehicle-model.mjs`); hero stays under 60,000,
+    far under 1,500. Large flat triangles take their own normal, so an edge's rounding does not shade across a door.
+  - **Hero**: tyres, sidewalls and brake discs carry UVs laid out as the engine's own wheel and take the vehicle
+    atlas's tread, sidewall marking and disc machining (`Tyre Tread`, `Tyre Wall`, `Brake Disc`: `TILE` in
+    `src/world/VehicleModel.js`); the high stop lamp of the crossover, the pickup and the three vans is a real brake
+    lamp (`Brakelight High`: lit with the brakes, left out of the tail-lamp box); the pickup, the vans and the step van
+    name their reverse lamps (`Reverselight`: the loader lights those when reversing; a car without keeps the inner
+    third of each tail lamp).
+  - `tools/blender/build_cars.sh` builds, exports or pictures all eight; `tools/blender/level_views.py` draws each
+    level as the engine does, from the views a driver has of another car, and both levels of a switch at its distance.
+  - `test/browser/traffic-shots.mjs` takes in-game pictures with the traffic near from saved camera poses, and can
+    serve the model files of another commit, so a change to the cars is judged on the same shots.
+  - Download: the eight cars' 24 files were 4,103,520 bytes and are 4,584,584 (+481,064, 12 %); mid is about 15,400
+    triangles a car (was 9,650), hero and far as before.
+  - Still weak: at the far level (drawn from 50 m) a sheet's edge is collapsed with the sheet, so a thin gap can open
+    beside a lamp or a window's corner; thinning the outlines alike on both sides and pinning them was tried and
+    closed every gap, but bent the vans' roofs and crumpled the saloon, and was taken back. The interior boxes of the
+    mid level wait for a see-through mid glass in the engine.
 - The street bridges over Atlanta's lowered freeway read as structure (the detailing pass on the entry below).
   Everything under a deck is in its shade: the girders, the slab between them, the fascia's back and the abutment's
   wall over the seat carry normals straight down and their own vertex colours (darker up in the bays, a little
@@ -498,6 +596,7 @@
   3440 x 1440 settles at 30 in 12 s, where a held step made it 42 s in some loads). Desktop tier 'auto', mobile 30; the pause card has a "Frame rate" row (Auto / 60 / 30); `?fps=` overrides
   it (the demos' old `?fps=<n>` cap is gone); an automated browser runs uncapped. `test/frame-rate.mjs`;
   `played-frame --route --fps=` reports the mode, the drop, late and even ticks and simulated seconds per second.
+  Since replaced by the steady 30 standard above: no 'auto' or 60 mode and no frame-rate choice for the player.
 - Every road in the four cities follows the world standard (`src/world/standard.js`, docs/WORLD_STANDARD.md):
   `roadStyle` reads lane widths, default lane counts, shoulders, parking lanes and sidewalks from it (its own table
   and guesses are gone). A one-lane freeway ramp is 8.2 m paved (a 4.6 m lane, 1.2 m and 2.4 m shoulders; was 3.7 m),

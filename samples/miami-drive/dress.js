@@ -77,7 +77,7 @@ export async function miamiPlugins({ renderer, S, Q, flag, params, lights }) {
   const sand = await loadTextureManifest(`${BASE}miami/textures/`).then((m) => loadTextureSet('coast_sand_01', { renderer, base: `${BASE}miami/textures/`, manifest: m })).catch(() => null);
   const engineBld = params.get('bld') === 'engine';
   plugin = miamiPlugin({ lights, lod: S.car.lod, sand, maxLights: 20, boardwalkLamps: false, wet: flag('wet'), decoTrim: engineBld });
-  return [plugin, engineBld ? null : miamiBuildingsPlugin({ tier: Q.tier })];
+  return [plugin, engineBld ? null : miamiBuildingsPlugin({ tier: Q.tier, reach: S.world.reach })];
 }
 
 /** The hero model, built while the world loads: ?car=concept (the Khronos Car Concept glTF, desktop) or ?car=sedan (the generated sedan). */
@@ -144,8 +144,9 @@ export async function dressMiami(game) {
   // pixels once uploaded; re-swept every 3 s for late content (?notrim: off)
   const memTrim = flag('notrim') ? { update() {}, sweep() {} } : createMemoryTrim(scene, { renderer });
   engine.addSystem({ lateUpdate: (dt) => memTrim.update(dt || 0) }, 'memory-trim');
-  // the detailed near palms (palm.js, desktop): placed where the cheap coconut palms stand, dithered in within 52 m
-  const nearPalms = desk && plugin.palmInstances && plugin.palmInstances.length ? buildNearPalms(plugin.palmInstances, { near: 52, fade: plugin.palmFade }) : null;
+  // the detailed near palms (palm.js, desktop): placed where the cheap coconut palms stand, dithered in within 52 m x the
+  // tier's reach
+  const nearPalms = desk && plugin.palmInstances && plugin.palmInstances.length ? buildNearPalms(plugin.palmInstances, { near: 52 * S.world.reach, fade: plugin.palmFade }) : null;
   if (nearPalms) { scene.add(nearPalms.group); console.info('[miami] near palms', nearPalms.stats); engine.addSystem({ lateUpdate: (dt) => nearPalms.update(camera, game.held ? 0 : dt || 1 / 60) }, 'near-palms'); }
   // lit foliage (VegMaterials.js applyFoliageLighting): the scrub, grass and palm fronds take the afterglow key through
   // their leaves and on their edges, and more sky light, instead of reading as black cut-outs; re-applied with the

@@ -31,7 +31,9 @@
 //
 // The spec: ROAD_CAR_SPEC with length / width / height, axleFront / axleRear, halfTrack and wheelRadius from the body
 // (VEHICLE_SPECS), mass scaled by the body's volume against ROAD_CAR_SPEC's 4.3 x 1.8 x 1.45 m (at most 2,600 kg), yaw inertia by mass
-// and plan size, cgHeight by height. Everything else (power, grip, suspension) is ROAD_CAR_SPEC's: spread to tune,
+// and plan size, cgHeight by height; a body 2 m tall or more is a van on light-truck tyres (VAN_TYRES: less grip, so
+// it stops from 100 km/h in ~41 m, a step van of 2.7 m or more in ~44 m, against ~37 m for a car). Everything else
+// (power, suspension) is ROAD_CAR_SPEC's: spread to tune,
 // `new VehicleController({ ...visual.spec, motorPower: 200e3 })`, keeping the geometry fields.
 import * as THREE from 'three';
 import { makeVehicleParts, createVehicleMaterial, VEHICLE_SPECS, VEHICLE_HD_TYPES } from './Vehicles.js';
@@ -42,6 +44,8 @@ const ORDER = ['FL', 'FR', 'RL', 'RR'];   // VehicleController's wheel order
 const REF = ROAD_CAR_SPEC;
 // a big van's kerb mass: the box volume overstates a tall, hollow body (a high-roof van came to 3.8 t and barely moved)
 const MAX_MASS = 2600;
+// light-truck tyres by body height (m): [from height, mu]; brakeDecel stays above the grip, so full pedal is ABS-limited
+const VAN_TYRES = [[2.7, 0.84], [2.0, 0.9]];
 
 /**
  * @typedef {object} CarVisualOptions
@@ -94,8 +98,10 @@ export function carSpecFor(type) {
   const mass = Math.min(MAX_MASS, Math.round(REF.mass * vol / 5) * 5);
   const plan = (V.L * V.L + V.W * V.W) / (REF.length * REF.length + REF.width * REF.width);
   const r3 = (x) => Math.round(x * 1000) / 1000;
+  const van = VAN_TYRES.find(([h]) => V.H >= h);
   return {
     ...REF,
+    ...(van && { mu: van[1] }),
     mass,
     length: V.L, width: V.W, height: V.H,
     axleFront: r3(zF), axleRear: r3(zR), halfTrack: r3(V.track / 2), ...(V.trackRear && { halfTrackRear: r3(V.trackRear / 2) }),

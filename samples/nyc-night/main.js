@@ -13,7 +13,7 @@
 // Query: ?autostart=1 (no start card), ?bench=1&size=WxH (window.__sample: poses avenue / square / sidewalk; with
 // ?lookposes=1 also road / kerb / shop / shutter / facade), ?t=night|<hours>, ?look=low (the earlier low-key grade),
 // ?notraffic, ?nohd, ?nostream=1, ?nofiller, ?nostreet, ?nowalls, ?keepcpu, ?nofx=1, ?cascades=N, ?touch=1,
-// ?profile=N, ?fps=60. window.__nyc for the console.
+// ?profile=N. window.__nyc for the console.
 import { startCity } from '../shared/city-game.js';
 import { CARS, DEFAULT_CAR, NYC_FLEET } from './cars.js';
 import { drivable } from '../shared/fleet.js';
@@ -37,19 +37,19 @@ startCity({
     overrides: {
       desktop: {
         engine: { maxPixelRatio: 1.5, adaptiveResolution: true }, // 2268x1473 on a 14" Retina, as miami-drive: native 3024x1964 is 16.5-18 ms, this 10.7-11.6
-        shadows: { cascades: 2, kernel: 'fast', nearMapSize: 2048, farInterval: 8 }, // far map every 8th frame
+        shadows: { cascades: 2, kernel: 'fast', farInterval: 8 }, // far map every 8th frame
         postfx: { ssr: { scale: 0.4, steps: 22, refine: 4, maxDistance: 120, thickness: 0.6, maxRoughness: 0.45, edgeFade: 0.2, jitter: false, denoise: 5, interval: 2 }, volumetric: { scale: 0.25, steps: 12, maxDistance: 220, intensity: 1, density: 1 } },
         // cutoff: each point light ends, faded, where it stops showing (ClusteredLights): 0.45 ms a frame on square and
         // sidewalk for <= 0.012 / 255 mean (0.01 would save 0.1 ms more and take a soft far highlight off the pavement)
         lights: { clustered: true, clusteredRange: 200, cutoff: 0.0025 },
-        world: { streamRadius: 900, streamSpawn: 600, traffic: 110, trafficHd: { count: 3, radius: 18, midCount: 10, midRadius: 50, parked: true } },
-        nyc: { pedestrians: 16, signRange: 150, cars: 16, steam: 1, textures: 'textures', pbrSize: 1024, maxScreens: 90, gpuParticles: true },
+        world: { streamRadius: 900, streamSpawn: 600, traffic: 110, trafficHd: { count: 8, radius: 40, tris: 320000, midCount: 24, midRadius: 90, midTris: 230000, parked: true } },
+        nyc: { pedestrians: 16, signRange: 150, cars: 16, steam: 1, textures: 'textures', pbrSize: 2048, maxScreens: 90, gpuParticles: true },
       },
       mobile: {
         engine: { maxPixelRatio: 1.25, adaptiveResolution: true },
         shadows: { cascades: 1, kernel: 'fast', singleMapSize: 1024 },
         lights: { clustered: false },
-        world: { streamRadius: 450, streamSpawn: 400, traffic: 36, trafficHd: { count: 0, midCount: 4, midRadius: 30, parked: true } },
+        world: { streamRadius: 450, streamSpawn: 400, traffic: 36, trafficHd: { count: 0, midCount: 8, midRadius: 30, parked: true } },
         nyc: { pedestrians: 6, signRange: 0, cars: 0, steam: 0.45, textures: 'textures-512', pbrSize: 512, maxScreens: 60, gpuParticles: false },
       },
     },
@@ -74,6 +74,7 @@ startCity({
     // bench pose on a page already at the edge of 60 frames a second at 3440x1440
     buildings: { style: { oldProb: () => 0.42, victorianProb: () => 0.01, storeProb: { prewar: 1, other: 0.95, curtain: 0.92, anyType: true }, storeDressing: false, massing: false } },
     pbrSize: S.nyc.pbrSize,
+    verge: true, // grass or concrete beside every road, kerbed islands behind the exits' gores (WORLD_STANDARD 6)
   }),
   // cabs; a walking game's fleet: kept within ~300 m of the camera (denser streets, same fleet)
   models: ({ desk }) => (desk ? NYC_FLEET.types : NYC_FLEET.cars.map((c) => c.type)), // New York's Blender cars (the saloon is the default car); phones: only the drivable ones

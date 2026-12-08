@@ -7,7 +7,7 @@
 // planCut(net): the freeway's profile (a height per 5 m sample of every lowered way). cutSurface(net, plan): the
 // ground opened over it, as a CutSurface (Terrain.js) the ground surface answers heights from: one floor from wall to
 // wall under the carriageways and between them where they run closer than CUT.gap, as a lattice, and the outline.
-// cutMeshes(net, cut): the paved floor (road buffer), retaining walls and the parapet on their tops (concrete), the wall
+// cutMeshes(net, cut): the paved floor (a concrete apron), retaining walls and the parapet on their tops (concrete), the wall
 // colliders (behind the face, within 0.15 m of it: lineBoxes), a street deck's slab and barriers at ground height and the
 // colliders behind every street deck's barriers over the cutting (where the floor beside is more than BRIDGE.drop down;
 // a deck less than 2 m over the floor has its barriers only, drawn here),
@@ -498,12 +498,13 @@ export function deckAt(net, top, x, z) {
 export function cutMeshes(net, cut, top) {
   const S = net.solid, wallC = [0.66, 0.64, 0.6], capC = [0.72, 0.7, 0.66], footC = [0.42, 0.41, 0.39];
   const boxes = [];
-  // the floor is paved like a car park (the road buffer, no markings), far enough under the carriageways not to show
-  // through them at a distance
+  // the floor is a concrete apron (the concrete, WORLD_STANDARD 6.1: not the dark asphalt of a car park it was), far
+  // enough under the carriageways not to show through them at a distance
+  // (the road buffer, so RoadNetwork.trimUnder cuts it away under the carriageways; mode -1: RoadMaterial's apron)
   const RB = net.roadBuf;
   tiles(cut, cut.level, (poly, inside) => {
     if (!inside) return;
-    const ids = poly.map(([x, z]) => RB.v(x, cut.floorAt(x, z) - 0.06, z, 0, 0, 1, 0, 0, 0, 0, -1e5, 0, 1e5, 0, [0, 1, 0]));
+    const ids = poly.map(([x, z]) => RB.v(x, cut.floorAt(x, z) - 0.06, z, 0, 0, 1, 0, 0, 0, -1, -1e5, 0, 1e5, 0, [0, 1, 0]));
     for (let i = 1; i + 1 < ids.length; i++) {
       const [ax, az] = poly[0], [bx, bz] = poly[i], [cx, cz] = poly[i + 1];
       if ((bz - az) * (cx - ax) - (bx - ax) * (cz - az) > 0) RB.idx.push(ids[0], ids[i], ids[i + 1]); else RB.idx.push(ids[0], ids[i + 1], ids[i]);

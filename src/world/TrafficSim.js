@@ -19,8 +19,10 @@
 // Behaviour: IDM car-following (T ~1.6 s, s0 3 m) along a 6-element planned path, curve-speed look-ahead,
 // traffic signals read from `sigState[info.si]` (the SAME phase the bulbs show: Props.signals[].state, copied in
 // every frame; yellow = stop if you can), stop signs (minor approaches + low-class all-way), first-come connector
-// reservations with "don't block the box", deadlock breakers, braking for / never moving into the player
-// (setPlayer: info object or getter), far vehicles recycled out of the camera frustum (setView).
+// reservations with "don't block the box", deadlock breakers, following the player like a car ahead (its speed from its
+// positions between updates, seen along the planned path as far as a comfortable stop needs) and never moving into it
+// (setPlayer: info object or getter), far vehicles recycled out of the camera frustum (setView). Braking: 2.6 m/s^2 for
+// ordinary stops (B_COMF), at most 9 (B_HARD); test/traffic-brakes.mjs holds the stops to test/fixtures/drive-targets.json.
 //
 //   const sim = new TrafficSim({ roads, signals, groundAt, spawn, seed, count, mix, recycleRadius, spawnRadius });  sim.build();
 //   (mix: typeCounts; recycleRadius 700 / spawnRadius 620 m: the area the fleet is kept in around the camera)
@@ -38,8 +40,10 @@ const TURN_W = { S: 3, R: 1.1, L: 1, U: 0.15 };
 const PATH_N = 6;           // planned path elements kept ahead (lanes + connectors)
 const CTRL_NONE = 0, CTRL_SIGNAL = 1, CTRL_STOP = 2, CTRL_YIELD = 3;
 const B_COMF = 2.6;         // comfortable deceleration (m/s^2)
+const B_HARD = 9;           // the hardest braking (m/s^2, ~0.9 g): an emergency stop; IDM asks for it only when a gap closes fast
 const HEADWAY = 1.6;        // s
 const GAP0 = 3.0;           // m, standstill bumper gap
+const PLAYER_LOOK = 130;    // m: the farthest the traffic looks ahead for the player (a comfortable stop from 100 km/h)
 const RECYCLE_R = 700;      // m from camera
 const AHEAD_R0 = 170, AHEAD_R1 = 360; // m: a freeway car may appear in view this far ahead (a few pixels, grown in)...
 const AHEAD_KEEP = 640;     // ...and one in view on a freeway is kept to this distance, past the recycle radius
@@ -56,7 +60,7 @@ export const POSE_STRIDE = 9;
 
 const _sph = new THREE.Sphere(), _p = new THREE.Vector3(), _pm = new THREE.Matrix4();
 const P0 = { x: 0, z: 0, dx: 0, dz: -1, y: 0 }, P1 = { x: 0, z: 0, dx: 0, dz: -1, y: 0 };
-const P2 = { x: 0, z: 0, dx: 0, dz: -1, y: 0 }, P3 = { x: 0, z: 0, dx: 0, dz: -1, y: 0 };
+const P2 = { x: 0, z: 0, dx: 0, dz: -1, y: 0 }, P3 = { x: 0, z: 0, dx: 0, dz: -1, y: 0 }, P4 = { x: 0, z: 0, dx: 0, dz: -1, y: 0 };
 const Q0 = { x: 0, z: 0, fx: 0, fz: -1 }, Q1 = { x: 0, z: 0, fx: 0, fz: -1 };
 
 // ------------------------------------------------------------------ vehicle types (geometry: Vehicles.js)
@@ -349,6 +353,7 @@ export class TrafficSim {
     this.time = 0;
     this.sigEntries = 0; this.redEntries = 0;
     this._player = null; this._plOut = {}; this._pl = null;
+    this._plV = { x: 0, z: 0, px: 0, pz: 0, ok: false }; // the player's velocity, from its positions between updates
     this.lanes = [];
     this.nodes = [];
     this.vehicles = [];
@@ -1051,6 +1056,13 @@ export class TrafficSim {
     this.time += dt;
     const p = this._player;
     this._pl = !p ? null : (typeof p !== 'function' && Number.isFinite(p.hl)) ? p : playerInfoFrom(p, this._plOut);
+    // the player's velocity (m/s) from its last position: the traffic follows a moving player as it follows a car
+    // (IDM with the leader's speed), not as a standing obstacle; a jump past 60 m/s is a teleport (reset): speed 0
+    const pv = this._plV, pl = this._pl;
+    if (pl && dt > 0) {
+      const vx = (pl.x - pv.px) / dt, vz = (pl.z - pv.pz) / dt, ok = pv.ok && vx * vx + vz * vz < 3600;
+      pv.x = ok ? vx : 0; pv.z = ok ? vz : 0; pv.px = pl.x; pv.pz = pl.z; pv.ok = true;
+    } else if (!pl) pv.ok = false;
     if (dt > 0) {
       const n = Math.ceil(dt / 0.05), h = dt / n;
       for (let i = 0; i < n; i++) this._step(h);
@@ -1316,16 +1328,26 @@ export class TrafficSim {
       if (nextId < 0) break;
       off += elem.len; elem = lanes[nextId]; idx++;
     }
-    // ---- the player
+    // ---- the player: followed like a car ahead (its speed along our way), seen as far ahead as a comfortable stop
+    // from our speed needs (up to PLAYER_LOOK m; beyond 25 m along our planned path, so a bend or the next lane does
+    // not count)
     const pl = this._pl;
     if (pl) {
-      const dx = pl.x - v.x, dz = pl.z - v.z;
-      if (dx * dx + dz * dz < 45 * 45 && Math.abs(pl.y - v.y) < 3.5) {
+      const dx = pl.x - v.x, dz = pl.z - v.z, d2 = dx * dx + dz * dz;
+      const look = Math.min(PLAYER_LOOK, 45 + vel * T + (vel * vel) / (2 * B_COMF));
+      if (d2 < look * look && Math.abs(pl.y - v.y) < 3.5) {
         const along = dx * v.fx + dz * v.fz, lat = Math.abs(-dx * v.fz + dz * v.fx);
         // player's half extent along our forward / lateral axes
         const ef = pl.hl * Math.abs(pl.fx * v.fx + pl.fz * v.fz) + pl.hw * Math.abs(-pl.fz * v.fx + pl.fx * v.fz);
         const el = pl.hl * Math.abs(-pl.fx * v.fz + pl.fz * v.fx) + pl.hw * Math.abs(pl.fz * v.fz + pl.fx * v.fx);
-        if (along > 0 && along < 25 + halfL + ef && lat < v.W * 0.5 + el + 0.35) obst(along - halfL - ef, 0, 5.0, 'player');
+        const pv = this._plV;
+        if (along > 0 && along < 25 + halfL + ef) {
+          if (lat < v.W * 0.5 + el + 0.35) obst(along - halfL - ef, Math.max(0, pv.x * v.fx + pv.z * v.fz), 5.0, 'player');
+        } else if (along > 0) {
+          const d = Math.sqrt(d2), P = this._ahead(v, d, P4); // the path point as far along as the player is away
+          const plat = Math.abs(-(pl.x - P.x) * P.dz + (pl.z - P.z) * P.dx);
+          if (plat < v.W * 0.5 + el + 0.35 && Math.abs(pl.y - P.y) < 2.5) obst(d - halfL - ef, Math.max(0, pv.x * P.dx + pv.z * P.dz), 5.0, 'player');
+        }
         // contact (oriented boxes, SAT): stop for a few seconds
         if (Math.abs(along) < halfL + ef + 0.15 && lat < v.W * 0.5 + el + 0.15) {
           const pa = Math.abs(dx * pl.fx + dz * pl.fz), pb = Math.abs(-dx * pl.fz + dz * pl.fx);
@@ -1340,7 +1362,7 @@ export class TrafficSim {
     const free = Math.max(-2, 1 - (vel / v0) ** 4);
     let a = amax * free + worst;
     if (v.stun > 0) a = -8;
-    return Math.max(-9, Math.min(amax, a));
+    return Math.max(-B_HARD, Math.min(amax, a));
   }
 
   _recycle() {

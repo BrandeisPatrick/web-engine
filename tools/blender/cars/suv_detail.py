@@ -283,7 +283,7 @@ def build_roof(skin, y_gate):
     parts.append(loft(NAME + '_spoiler', rings, 'Paint 1'))
     mid = rings[n]
     strip = kit.box('brake_strip', (-0.20, mid[2].y - 0.0015, mid[3].z + 0.002), (0.20, mid[2].y + 0.006, mid[2].z - 0.003),
-                    M['Reflector'])
+                    M['Brakelight High'])
     # ---- roof rails: low bars along the roof's edges, their ends run down to the roof
     rails = []
     for sx in (1, -1):

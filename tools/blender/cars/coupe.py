@@ -54,10 +54,11 @@ MAT_SPEC = {
     'Lens': dict(color=(0.03, 0.035, 0.04), rough=0.02, alpha=0.12),          # clear cover: no diffuse of its own
     'Lens Red': dict(color=(0.38, 0.006, 0.006), rough=0.03, alpha=0.62),
     'Reflector': dict(color=(0.42, 0.02, 0.02), rough=0.10),
-    'Tyre': dict(color=(0.025, 0.025, 0.025), rough=0.85),
+    'Tyre Tread': dict(color=(0.025, 0.025, 0.025), rough=0.85),          # the tread (the engine sipes it)
+    'Tyre Wall': dict(color=(0.03, 0.03, 0.03), rough=0.8),               # sidewalls (the engine letters them)
     'Rim': dict(color=(0.62, 0.63, 0.65), metal=1.0, rough=0.28),
     'Rim Dark': dict(color=(0.07, 0.07, 0.08), metal=0.8, rough=0.4),
-    'Brake': dict(color=(0.28, 0.28, 0.29), metal=1.0, rough=0.45),
+    'Brake Disc': dict(color=(0.28, 0.28, 0.29), metal=1.0, rough=0.45),
     'Caliper': dict(color=(0.55, 0.03, 0.02), rough=0.35, coat=0.5),
     'Interior': dict(color=(0.035, 0.035, 0.04), rough=0.8),
     'Leather': dict(color=(0.20, 0.028, 0.022), rough=0.5),

@@ -27,7 +27,8 @@ judged gate fails.
   square to x -800..1500, z -1100..1750 around the same centre, and its spawn and bench poses stayed put.
 - Take what a driver expects of the place (Chicago: to the lake, Grant Park, Roosevelt Road), not a round number.
 - A larger area costs against the city's budgets in `bench/budgets.json` (per view: frame ms, draw calls, triangles,
-  JS heap, downloaded MB; desktop 12 ms / 320 draws / 1.6 M triangles / 450 MB / 40 MB, phone 5 ms / 300 / 1.3 M /
+  JS heap, downloaded MB; the standard is a steady 30 frames a second: desktop 20 ms / 500 draws / 3.5 M triangles /
+  600 MB / 60 MB, phone 5 ms / 300 / 1.3 M /
   350 MB / 10 MB). Chicago's enlargement doubled its map download (0.74 to 1.39 MB) and put its phone elevated-line
   view at 1.27 M triangles of the 1.3 M ceiling. Estimate it before baking: buildings and roads scale with the area,
   the near detail (trees, roadside, the car) does not.

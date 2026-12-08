@@ -1,24 +1,24 @@
 {
-  "comment": "Performance budgets of the samples (test/browser/perf.mjs, bench/README.md). One view per sample and quality tier, measured at a fixed drawing-buffer size: the size that tier renders on a 14-inch MacBook Pro (the city demos cap the desktop tier at a pixel ratio of 1.5, 2268x1473), 1280x720 for the mobile tier. `ms` is the frame budget on the reference machine class; the score is 100 x the geometric mean of ms budget / measured ms over every pose of every view (100 = on budget on average, higher is faster). The other keys are ceilings that are reported when exceeded. Budgets are goals and change only by a decision of the owner, never to make a run pass.",
+  "comment": "Performance budgets of the samples (test/browser/perf.mjs, bench/README.md). One view per sample and quality tier, measured at a fixed drawing-buffer size: the size that tier renders on a 14-inch MacBook Pro (the city demos cap the desktop tier at a pixel ratio of 1.5, 2268x1473), 1280x720 for the mobile tier. The standard is a steady 30 frames a second on both tiers (the owner's decision, 2026-12-07): the desktop city views spend 20 ms of the 33 ms frame (the rest is the main thread, the browser and headroom), the mobile views 5 ms at the proxy size. `ms` is the frame budget on the reference machine class; the score is 100 x the geometric mean of ms budget / measured ms over every pose of every view (100 = on budget on average, higher is faster). The other keys are ceilings that are reported when exceeded. Budgets are goals and change only by a decision of the owner, never to make a run pass.",
   "reference": "apple-m4",
   "views": {
-    "nyc-night": { "page": "nyc-night", "tier": "desktop", "size": "2268x1473", "ms": 12, "drawCalls": 320, "triangles": 1600000, "heapMB": 450, "assetMB": 40 },
+    "nyc-night": { "page": "nyc-night", "tier": "desktop", "size": "2268x1473", "ms": 20, "drawCalls": 500, "triangles": 3500000, "heapMB": 600, "assetMB": 60 },
     "nyc-night-mobile": { "page": "nyc-night", "tier": "mobile", "size": "1280x720", "ms": 5, "drawCalls": 300, "triangles": 1300000, "heapMB": 350, "assetMB": 10 },
-    "miami-drive": { "page": "miami-drive", "tier": "desktop", "size": "2268x1473", "ms": 12, "drawCalls": 320, "triangles": 1800000, "heapMB": 300, "assetMB": 40 },
+    "miami-drive": { "page": "miami-drive", "tier": "desktop", "size": "2268x1473", "ms": 20, "drawCalls": 500, "triangles": 3500000, "heapMB": 600, "assetMB": 60 },
     "miami-drive-mobile": { "page": "miami-drive", "tier": "mobile", "size": "1280x720", "ms": 5, "drawCalls": 300, "triangles": 1300000, "heapMB": 250, "assetMB": 8 },
-    "chicago-drive": { "page": "chicago-drive", "tier": "desktop", "size": "2268x1473", "ms": 12, "drawCalls": 320, "triangles": 1600000, "heapMB": 450, "assetMB": 40 },
+    "chicago-drive": { "page": "chicago-drive", "tier": "desktop", "size": "2268x1473", "ms": 20, "drawCalls": 500, "triangles": 3500000, "heapMB": 600, "assetMB": 60 },
     "chicago-drive-mobile": { "page": "chicago-drive", "tier": "mobile", "size": "1280x720", "ms": 5, "drawCalls": 300, "triangles": 1300000, "heapMB": 350, "assetMB": 10 },
-    "atlanta-drive": { "page": "atlanta-drive", "tier": "desktop", "size": "2268x1473", "ms": 12, "drawCalls": 320, "triangles": 1600000, "heapMB": 450, "assetMB": 40 },
+    "atlanta-drive": { "page": "atlanta-drive", "tier": "desktop", "size": "2268x1473", "ms": 20, "drawCalls": 500, "triangles": 3500000, "heapMB": 600, "assetMB": 60 },
     "atlanta-drive-mobile": { "page": "atlanta-drive", "tier": "mobile", "size": "1280x720", "ms": 5, "drawCalls": 300, "triangles": 1300000, "heapMB": 350, "assetMB": 10 }
   },
   "played": {
-    "comment": "The played-frame check (test/browser/played-frame.mjs, npm run check:full): rAF intervals of the production build in headless Chrome with vsync and the frame-rate limit off, desktop tier, at `size` and DPR 1, driven with the throttle held. `median` (ms, reference machine class) is over `window` ms after `warm` ms of play; with the unpack getParameter stall (before the pixel-store shadow, src/core/PixelStoreShadow.js) it read 15-16 ms. `longest` (ms) is the hitch limit from ready to the end of the drive: no frame may be longer. It replaced a p95 budget, which with vsync off measured frame pacing (long and short frames alternating while the GPU queue drains), not heavy frames; the p95 is still printed.",
+    "comment": "The played-frame check (test/browser/played-frame.mjs, npm run check:full): rAF intervals of the production build in headless Chrome with vsync and the frame-rate limit off (so a 30-frame standard still shows what each frame costs), desktop tier, at `size` and DPR 1, driven with the throttle held. `median` (ms, reference machine class) is over `window` ms after `warm` ms of play; with the unpack getParameter stall (before the pixel-store shadow, src/core/PixelStoreShadow.js) it read 15-16 ms. `longest` (ms) is the hitch limit from ready to the end of the drive: no frame may be longer. It replaced a p95 budget, which with vsync off measured frame pacing (long and short frames alternating while the GPU queue drains), not heavy frames; the p95 is still printed.",
     "size": "1920x1080", "warm": 3000, "window": 6000,
     "pages": {
-      "nyc-night": { "median": 12, "longest": 50 },
-      "miami-drive": { "median": 13, "longest": 50 },
-      "chicago-drive": { "median": 12, "longest": 50 },
-      "atlanta-drive": { "median": 12, "longest": 50 }
+      "nyc-night": { "median": 20, "longest": 50 },
+      "miami-drive": { "median": 20, "longest": 50 },
+      "chicago-drive": { "median": 20, "longest": 50 },
+      "atlanta-drive": { "median": 20, "longest": 50 }
     }
   }
 }
