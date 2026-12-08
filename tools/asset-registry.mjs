@@ -182,7 +182,7 @@ const kit = await loadRoadsideKit(${B} + 'roadside/');   // { pieces: { name: { 
     preview: { az: 20, el: 12 },
   },
   {
-    id: 'street-kit', name: 'Street kit (Blender)', category: 'prop', usedBy: ['atlanta-drive', 'nyc-night'], via: 'MapWorld',
+    id: 'street-kit', name: 'Street kit (Blender)', category: 'prop', usedBy: ['atlanta-drive', 'nyc-night', 'chicago-drive', 'miami-drive'], via: 'MapWorld',
     files: ['samples/public/street/kit-near.glb', 'samples/public/street/kit.glb'],
     credit: { file: 'samples/public/street/CREDITS.md', row: 'Every file in this folder', author: 'the repository', licence: 'MIT (the repository licence)', source: 'made for this repository', url: 'https://github.com/BrandeisPatrick/web-engine' },
     tags: ['street furniture', 'lamp', 'signal', 'sign', 'hydrant', 'bench', 'bus shelter', 'fence', 'parking', 'glb', 'blender', 'lod'],

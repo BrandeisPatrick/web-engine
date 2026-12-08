@@ -1,6 +1,17 @@
 # Changelog
 
 ## Unreleased
+- Chicago and Miami dress their streets with the Blender street kit too (the desktop tier; `?nostreetkit` leaves it
+  out), each in its own look: `LOOKS` in `world/StreetKit.js` (`streetLook(city)`; `loadStreetKit(base, city)`
+  repaints the poles and signal heads as it parses the kit, the baked wear kept, so the look costs nothing to draw; no
+  new models). Chicago: dark lamp and signal poles with black heads, the signals on the corner poles (no mast arm over
+  the street) with a second head facing the far side, no wooden utility poles, black and blue carts, iron lot fences
+  and tree guards, concrete planters down the median between a one-way pair, an iron railing where a street's walk
+  meets the river. Miami: pale poles under the cobra heads and mast arms, yellow signal heads, pastel benches in six
+  colours, coral-stone lot walls, a concrete ring round a sidewalk tree where the walk is 3 m or wider.
+  `test/street-kit.mjs` runs on all four cities and checks each city's own pieces and paint. At the desktop bench
+  views (2268x1473) Chicago draws 225 to 297 calls and 2.18 to 2.25 M triangles (before: 227 to 300, 2.17 to 2.25 M),
+  Miami 142 to 245 calls as before and 0.74 to 1.81 M triangles (before: 0.76 to 1.84 M).
 - The four city games fit a phone held sideways. Checked at 667x375, 740x360, 844x390 and 932x430 with touch and a
   notched phone's safe-area insets emulated; before, at every size:
   - The start card hid Play below the fold (Atlanta, New York, Miami) and the pause card was a 780 px column in a

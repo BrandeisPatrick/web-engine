@@ -31,8 +31,8 @@
 //   roadside         false (or ?noroadside): no freeway kit (world/Roadside.js: barriers, rails, gantries, lights, gore barrels along the
 //                    map's freeways; loaded beside the map, phones without its near level and with fewer small pieces);
 //                    a city whose world sets roads.cut also loads the retaining-wall kit (world/WallKit.js, ?nowalls: not)
-//                    Atlanta and New York dress their streets with the street kit on the desktop tier (STREET_KIT,
-//                    world/StreetKit.js; ?nostreetkit: the engine's procedural furniture, as on phones)
+//                    the four cities dress their streets with the street kit on the desktop tier, each by its own look
+//                    (STREET_KIT, world/StreetKit.js LOOKS; ?nostreetkit: the engine's procedural furniture, as on phones)
 //   models(game)     the Blender cars to load (vehicle types, samples/public/vehicles/<type>/): before the world and the
 //                    cars, so the traffic `mix` and `cars` can name them
 //   lightSlots       CityLights slots the city sets itself (city-lights.js); lights: CityLights.attach options
@@ -120,9 +120,9 @@ const CITY_DESKTOP = {
   postfx: { ao: { samples: 10, maxPixels: 0.6e6 }, taa: { ao: true } },
   textures: { anisotropy: 16 },
 };
-// the street furniture kit (world/StreetKit.js) on the desktop tier, by page: the city whose rules dress its streets
-// (?nostreetkit: the engine's procedural pieces, as phones draw them)
-const STREET_KIT = { 'atlanta-drive': 'atlanta', 'nyc-night': 'new-york' };
+// the street furniture kit (world/StreetKit.js) on the desktop tier, by page: the city whose rules and paint dress its
+// streets (?nostreetkit: the engine's procedural pieces, as phones draw them)
+const STREET_KIT = { 'atlanta-drive': 'atlanta', 'nyc-night': 'new-york', 'chicago-drive': 'chicago', 'miami-drive': 'miami' };
 
 /** Start a city demo (module top level). Returns the game object, filled in as the page boots. */
 export function startCity(city) {
@@ -227,7 +227,7 @@ async function boot(game, tag) {
       game.desk && (((l.buildings || {}).style || {}).massing !== false || ((l.buildings || {}).style || {}).kit) && !flag('nobuildingkit') ? loadBuildingKit(`${import.meta.env.BASE_URL}buildings/`) : null])),
     loadCarModels(city.models && city.models(game)),
     city.roadside === false || flag('noroadside') ? null : loadRoadsideKit(`${import.meta.env.BASE_URL}roadside/`),
-    streetCity ? loadStreetKit(`${import.meta.env.BASE_URL}street/`) : null,
+    streetCity ? loadStreetKit(`${import.meta.env.BASE_URL}street/`, streetCity) : null,
   ]);
   const world = game.world = new MapWorld({
     scene, renderer, terrain: false, physics: true,

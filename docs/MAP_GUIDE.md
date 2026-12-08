@@ -154,6 +154,11 @@ machine").
   claim).
 - Trees, lamps and props are placed by code from the map; they keep out from under decks and the elevated line
   (`Props.underDeck`). No check judges that yet: look at the shots.
+- On the desktop tier all four cities dress their streets with the Blender street kit, each by its own look
+  (`STREET_KIT` in `samples/shared/city-game.js`, `LOOKS` in `src/world/StreetKit.js`: pole and signal paint, how
+  signals are mounted, benches, bins, fences, the city's own pieces). A new city adds a line to both, or takes the kit
+  as built, and joins the city list of `test/street-kit.mjs`, which checks that nothing stands on a carriageway, a
+  driveway or in a crossing.
 
 ### 8. Record it
 
