@@ -1,0 +1,56 @@
+// Pictures of a city page at fixed camera poses, for a before/after or a look at a place someone named. Loads the page
+// once (desktop tier, 1280 x 800, no traffic, every tile loaded) and for each shot puts the camera at `cam` looking at
+// `look`, both [x, height above the ground, z] in the bake frame (x east, z south; the map's coordinates, as
+// map-check and the drives print them), with `fov` (default 62) and `far` (4000); `top: true` turns the picture north
+// up for a view straight down (from 1500 m or lower: above that the fog hides the city). Shots are JSON: [{ "name", "cam": [x, y, z], "look": [x, y, z], "fov" }, ...]
+// (tools/checks/data/<city>-shots.json). Writes <prefix>-<name>.png; --minimap also saves the whole corner-map canvas.
+// Compare two runs with pictures.mjs (diff, sheet).
+//   node tools/checks/shots.mjs <page | city> <shots.json> <out-prefix> [--query="&t=13"] [--minimap]
+import fs from 'node:fs';
+import path from 'node:path';
+import { isMain } from '../cli.mjs';
+import { openPage, parseArgs } from './lib.mjs';
+
+/** Take the shots; resolves the files written. */
+export async function takeShots(pageId, shots, prefix, { query = '', minimap = false } = {}) {
+  fs.mkdirSync(path.dirname(path.resolve(prefix)), { recursive: true });
+  const { page, errors, close } = await openPage(pageId, `bench=1&size=1280x800&quality=desktop&nostream=1&notraffic${query}`);
+  const files = [];
+  try {
+    if (minimap) {
+      const mm = await page.evaluate(() => { const m = window.__sample.game.hud?.minimap?.map?.map; return m ? m.canvas.toDataURL('image/png') : null; });
+      if (mm) { fs.writeFileSync(`${prefix}-minimap.png`, Buffer.from(mm.split(',')[1], 'base64')); files.push(`${prefix}-minimap.png`); }
+    }
+    await page.addStyleTag({ content: 'body *{visibility:hidden} canvas{visibility:visible}' }); // the 3D view only
+    for (const sh of shots) {
+      await page.evaluate(async (sh) => {
+        const h = window.__sample, w = h.game.world, o = w.offset, cam = h.engine.camera, orig = cam.lookAt;
+        const gy = (x, z) => Math.max(0, w.getGroundHeight(x - o.x, z - o.z) || 0);
+        const lens = () => { cam.fov = sh.fov || 62; cam.far = sh.far || 4000; cam.updateProjectionMatrix(); };
+        cam.lookAt = function () { // the pose's own lookAt is replaced, once, by the shot's camera
+          cam.lookAt = orig;
+          cam.position.set(sh.cam[0] - o.x, gy(sh.cam[0], sh.cam[2]) + sh.cam[1], sh.cam[2] - o.z);
+          cam.up.set(0, sh.top ? 0 : 1, sh.top ? -1 : 0);
+          orig.call(cam, sh.look[0] - o.x, gy(sh.look[0], sh.look[2]) + sh.look[1], sh.look[2] - o.z);
+          lens();
+        };
+        h.pose(h.poses[0]); lens();
+        await h.settle(); lens(); // a pose may set the lens after lookAt
+        h.render(); h.render();
+      }, sh);
+      const f = `${prefix}-${sh.name}.png`;
+      await page.screenshot({ path: f });
+      files.push(f);
+      console.log('shot', sh.name);
+    }
+    if (errors.length) console.log('page errors:', errors.slice(0, 5).join(' | '));
+  } finally { await close(); }
+  return files;
+}
+
+if (isMain(import.meta.url)) {
+  const a = parseArgs(), [pageId, shotsFile, prefix] = a._;
+  if (!prefix) { console.log('usage: node tools/checks/shots.mjs <page | city> <shots.json> <out-prefix> [--query=&t=13] [--minimap]'); process.exit(1); }
+  await takeShots(pageId, JSON.parse(fs.readFileSync(shotsFile, 'utf8')), prefix, { query: typeof a.query === 'string' ? a.query : '', minimap: !!a.minimap });
+  process.exit(0);
+}

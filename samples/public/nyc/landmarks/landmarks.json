@@ -7,23 +7,23 @@
   "about": "metres from the origin where the mid and the far level take over: what their thin members were sized for"
  },
  "tiles": {
-  "piers": {
-   "diff": "tile_piers_diff.jpg",
-   "nor": "tile_piers_nor.jpg",
-   "arm": "tile_piers_arm.jpg",
-   "lit": "tile_piers_lit.png"
-  },
-  "curtain": {
-   "diff": "tile_curtain_diff.jpg",
-   "nor": "tile_curtain_nor.jpg",
-   "arm": "tile_curtain_arm.jpg",
-   "lit": "tile_curtain_lit.png"
-  },
   "plain": {
    "diff": "tile_plain_diff.jpg",
    "nor": "tile_plain_nor.jpg",
    "arm": "tile_plain_arm.jpg",
    "lit": "tile_plain_lit.png"
+  },
+  "office": {
+   "diff": "tile_office_diff.jpg",
+   "nor": "tile_office_nor.jpg",
+   "arm": "tile_office_arm.jpg",
+   "lit": "tile_office_lit.png"
+  },
+  "fluted": {
+   "diff": "tile_fluted_diff.jpg",
+   "nor": "tile_fluted_nor.jpg",
+   "arm": "tile_fluted_arm.jpg",
+   "lit": "tile_fluted_lit.png"
   }
  },
  "landmarks": {
@@ -44,13 +44,13 @@
     "name": "One Vanderbilt",
     "records": 24
    },
-   "footprint_radius": 46.7,
+   "footprint_radius": 47.2,
    "triangles": {
-    "near": 385,
-    "mid": 250,
-    "far": 65
+    "near": 2574,
+    "mid": 1289,
+    "far": 287
    },
-   "bytes": 21584
+   "bytes": 75896
   },
   "tower-crystal-spire": {
    "file": "tower-crystal-spire.glb",
@@ -69,13 +69,13 @@
     "name": "Bank of America Tower",
     "records": 14
    },
-   "footprint_radius": 95.7,
+   "footprint_radius": 96.2,
    "triangles": {
-    "near": 326,
-    "mid": 152,
-    "far": 55
+    "near": 2227,
+    "mid": 707,
+    "far": 197
    },
-   "bytes": 16416
+   "bytes": 54796
   },
   "tower-lattice-mast": {
    "file": "tower-lattice-mast.glb",
@@ -94,13 +94,13 @@
     "name": "4 Times Square",
     "records": 16
    },
-   "footprint_radius": 53.2,
+   "footprint_radius": 53.0,
    "triangles": {
-    "near": 1848,
-    "mid": 264,
-    "far": 78
+    "near": 4386,
+    "mid": 1196,
+    "far": 293
    },
-   "bytes": 35152
+   "bytes": 94196
   },
   "tower-wedge-screens": {
    "file": "tower-wedge-screens.glb",
@@ -119,13 +119,13 @@
     "name": "One Times Square",
     "records": 2
    },
-   "footprint_radius": 23.7,
+   "footprint_radius": 25.0,
    "triangles": {
-    "near": 456,
-    "mid": 184,
-    "far": 60
+    "near": 1014,
+    "mid": 474,
+    "far": 120
    },
-   "bytes": 15600
+   "bytes": 30476
   },
   "tower-rod-mast": {
    "file": "tower-rod-mast.glb",
@@ -144,13 +144,13 @@
     "name": "The New York Times Building",
     "records": 8
    },
-   "footprint_radius": 100.0,
+   "footprint_radius": 100.5,
    "triangles": {
-    "near": 383,
-    "mid": 207,
-    "far": 78
+    "near": 3847,
+    "mid": 1139,
+    "far": 130
    },
-   "bytes": 18204
+   "bytes": 83772
   },
   "tower-deco-slab": {
    "file": "tower-deco-slab.glb",
@@ -169,13 +169,13 @@
     "name": "30 Rockefeller Plaza",
     "records": 13
    },
-   "footprint_radius": 107.6,
+   "footprint_radius": 108.1,
    "triangles": {
-    "near": 269,
-    "mid": 253,
-    "far": 86
+    "near": 5731,
+    "mid": 1269,
+    "far": 280
    },
-   "bytes": 14056
+   "bytes": 135080
   }
  },
  "night": {

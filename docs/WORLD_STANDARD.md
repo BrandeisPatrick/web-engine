@@ -173,7 +173,9 @@ A bridge is a road that passes over something. That is the whole definition, and
    - A cutting is a hole with a footprint. Every drivable road crossing it that is not itself lowered is carried
      across on a flat deck at its own ground height, whether the map tags it bridge or not; the deck reaches 3 m
      past the cutting's edge. A ground street never dips into the cutting. Barriers run along a deck's two sides,
-     never across a carriageway.
+     never across a carriageway, from wall to wall: wherever a deck's edge has the cutting beside it the barrier
+     runs on to 1 m past the wall, so no opening off a deck is wider than a car (1.9 m) and a margin. A trunk
+     street's deck over a cutting is a street deck (1.2 m deep): the cutting is cut for it, it is not lifted.
    - A ramp meets its street at street level: its lowered part ends early enough to climb at no more than 8 %. If
      it cannot reach full depth it is lowered as far as that grade allows, and a street deck over it is lifted by
      what the crossing is short of its clear height, with approaches at the street's grade. Only where neither
@@ -216,6 +218,8 @@ A bridge is a road that passes over something. That is the whole definition, and
 
 3. **Deck depth** (road surface to underside): 1.6 m for a freeway or expressway, 1.2 m for anything else. So a
    street over a freeway has its surface 6.2 m above the freeway's.
+   A road's centre line never has two points closer than 0.5 m (as mapped, cut for a deck or a cutting, or
+   subdivided): a zero-length step doubles the mitre and the road flares to twice its width there.
 4. **Grade.** No road climbs or drops at more than 6 %, except as rule 1b allows (never over 10 % unless listed
    with a reason). A deck comes back to the ground as soon as this allows
    after the last thing it crosses. It does not stay in the air to reach the next bridge unless the two are
@@ -263,6 +267,8 @@ A bridge is a road that passes over something. That is the whole definition, and
   drives on under the centre line, in a cutting its floor; metre by metre, over 5 m) is steeper than 8 % or any road than 12 % (`BRIDGE.hardGrade`; printed, not judged, for the other cities). It
   prints the decks steeper than 6 %.
 - A city that needs an exception states it in its own settings folder, with the reason.
+- `npm run map:check -- <city>` runs these suites and the other map gates for one city or any `city.json`; the order
+  to extend a map in, with the gate after each step, is [MAP_GUIDE.md](MAP_GUIDE.md).
 
 ## 5. Roadside
 

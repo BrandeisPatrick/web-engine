@@ -746,8 +746,8 @@
   "points": 0
  },
  "miami-landmarks": {
-  "triangles": 1997,
-  "meshes": 10,
+  "triangles": 15588,
+  "meshes": 11,
   "instanced": 0,
   "instances": 0,
   "skinned": 0,
@@ -1072,7 +1072,7 @@
   "points": 0
  },
  "nyc-landmarks": {
-  "triangles": 2956,
+  "triangles": 14866,
   "meshes": 9,
   "instanced": 0,
   "instances": 0,
