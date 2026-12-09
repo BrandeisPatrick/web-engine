@@ -158,6 +158,28 @@ export async function startVite({ port = vitePort, configFile } = {}) {
   return { server, base, port: actual, close: () => server.close() };
 }
 
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ktx2': 'image/ktx2', '.glb': 'model/gltf-binary',
+  '.bin': 'application/octet-stream', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.txt': 'text/plain' };
+/**
+ * Serve a built folder (dist/, or a copy of it saved before a change) on 127.0.0.1, no caching: the production build as
+ * it is, without Vite (played-frame.mjs, tools/checks/long-map.mjs --dist).
+ * @param {string} dir
+ * @returns {Promise<{ base: string, close: () => void }>}
+ */
+export async function serveStatic(dir) {
+  const http = await import('node:http');
+  const server = http.createServer((req, res) => {
+    let p = path.join(dir, decodeURIComponent(new URL(req.url, 'http://x').pathname));
+    if (p.startsWith(dir) && fs.existsSync(p) && fs.statSync(p).isDirectory()) p = path.join(p, 'index.html');
+    if (!p.startsWith(dir) || !fs.existsSync(p)) { res.writeHead(404); res.end(); return; }
+    res.writeHead(200, { 'content-type': TYPES[path.extname(p).toLowerCase()] || 'application/octet-stream', 'cache-control': 'no-store' });
+    fs.createReadStream(p).pipe(res);
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  return { base: `http://127.0.0.1:${server.address().port}`, close: () => server.close() };
+}
+
 async function fetchHtml(url) {
   try {
     const r = await withTimeout(fetch(url, { headers: { accept: 'text/html' } }), 30000, `GET ${url}`);
