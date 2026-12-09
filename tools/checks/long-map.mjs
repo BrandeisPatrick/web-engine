@@ -47,7 +47,7 @@ function pageLoad() {
   const g = window.__sample.game, E = g.engine, w = g.world, s = w.stats, r = w.raster;
   E.adaptive = false; E.setRenderScale(1);
   return { phases: s.loadPhases, worldMs: s.loadMs, peakMB: window.__peak / 1048576, readyMs: g.loadMs, warmMs: g.shell.warm && g.shell.warm.ms,
-    rasterMB: r.data.byteLength / 1048576, raster: `${r.w}x${r.h}`, colliders: s.colliders, roads: s.roads, buildings: s.buildings, trees: s.trees,
+    rasterMB: (r.bytes ?? r.data.byteLength) / 1048576, raster: `${r.w}x${r.h}`, colliders: s.colliders, roads: s.roads, buildings: s.buildings, trees: s.trees,
     tiles: s.streaming ? s.streaming.tiles : 0, vehicles: s.vehicles, postedMB: (window.__posts || []).reduce((a, b) => a + b, 0) / 1048576 };
 }
 
