@@ -36,7 +36,7 @@ judged gate fails.
 ### 2. Bake from OpenStreetMap
 
 ```bash
-node tools/bake-map.mjs --lat 33.7606 --lon -84.3905 --box -1400,-1400,1400,1400 --bridge-ext 0,0 \
+node tools/bake-map.mjs --lat 33.7606 --lon -84.3905 --box -1400,-1400,1400,1400 \
   --out samples/public/<city>/map/city.json --dry-run      # the plan; drop --dry-run to bake
 ```
 
@@ -62,6 +62,71 @@ lanes on the roads that run along the freshly baked ones, fits the roads that wi
 again and takes the streets' sidewalks out to the building line (standard rule 1.9); roads, buildings and map
 edits stay. Atlanta and New York were updated this way on 7 December 2026 (their land use on 8 December, Atlanta's tracks too); run
 `map:check` after it, as after a bake.
+
+#### Shapes: growing a map past its box
+
+A map grows by **parts** drawn round what a driver needs, not by a bigger box. They live in
+`samples/<city>-drive/area.json` (Atlanta's: [docs/cities/atlanta.md](cities/atlanta.md) section 2), in bake-frame
+metres:
+
+```json
+{ "parts": [ { "name": "Core", "kind": "core" },
+             { "name": "Midtown", "kind": "district", "ring": [[60, -1385], [843, -1385], [40, -1700]] },
+             { "name": "Downtown Connector", "kind": "corridor", "ref": "I 75;I 85", "line": [[436, 1400], [22, -1190]], "drive": 120, "backdrop": 500 },
+             { "name": "I-20 interchange", "kind": "district", "circle": [60, 1800, 420] } ],
+  "starts": [ { "name": "Downtown", "p": [1155.5, 650], "h": -0.046 } ] }
+```
+
+- `core`: the map's box (`--box` / `--size`). A `district` is a `ring` or a `circle` `[x, z, r]`.
+- A `corridor` is every point within `drive` m of its centre lines, fetched in two passes: first the highway's own main
+  carriageways (`ref`, several apart by `;`; motorway to secondary, no ramps) that run along the drawn `line` between its
+  ends, then the 900 m pieces along them. Where none of them runs near the drawn line (a corridor that turns down
+  another street), the drawn line is the centre. `backdrop` is read by nothing yet.
+- `starts`: named places to start, `h` the spawn heading (0 faces -Z, positive turns left).
+
+```bash
+node tools/bake-map.mjs --lat ... --lon ... --box ... --area samples/<city>-drive/area.json --out <city.json>  # a fresh bake of the whole
+node tools/bake-map.mjs --area samples/<city>-drive/area.json --add samples/public/<city>/map/city.json         # stitch the new parts onto a baked map
+```
+
+`--area` bakes the union of the parts: its outline (`charted`), and only the 900 m pieces it touches are fetched. Roads
+and tracks are cut where they leave it, areas touching it are kept whole, buildings whose centre is within 30 m of it
+kept. `--add` is how a map grows: its roads, buildings, edits and every coordinate stay as they are, byte for byte;
+the parts are baked outside its charted area (its outline, or its box for a map baked without `--area`); a way the
+map cut at its edge goes on from that cut point (a new piece whose end on the edge meets no way of its class there,
+because an edit dropped it, is left out); the new roads are fitted between the new buildings and the map's own (the
+map's own are not raised). Run it again with more parts to grow further; with nothing new it changes nothing. A map
+with a coast whose outer square must grow is refused: re-bake its coast first. Then run its `map-edits.json` again
+(`tools/map-edits.mjs`) for the new parts' edits, and the gates.
+
+A map baked with `--area` is `city.json` v2, these fields added:
+
+| Field | What it is |
+|---|---|
+| `bounds`, `size` | the box round everything charted, its longer side |
+| `outer` | at least that box plus 1 km each way |
+| `charted` | the outline: outer rings `[[x, z], ...]`, counter-clockwise seen from above (signed area < 0 in x, z), no holes. A map without it is charted to its `bounds` |
+| `parts` | `[{ name, kind, ref? }]` |
+| `ends` | where a drivable road leaves the charted area: `[{ p, h, c, n? }]`, `h` the road's heading there facing out, `c` its class, `n` its name (`tools/map-edits.mjs` writes them again after it drops ways) |
+| `starts` | `[{ name, p, h }]` from `area.json` |
+| `ground` | `land`, or `water` where the map has coast |
+
+#### Facilities
+
+Every bake (and `--update`, `--add`) keeps what the places are, beside `uses`, from the `facilities` job (OpenStreetMap
+`amenity`, `shop`, `tourism`, `healthcare`, `leisure` apart from parks, `office`, `advertising`, bus stops, stations and
+platforms). A kind is the tag's value (`cafe`, `supermarket`, `hotel`, `bus_stop`), the key where the value is `yes`.
+
+| Field | What it is |
+|---|---|
+| a building's `f` | the kinds in it: its own tags' and those of the points inside its footprint, `["cafe", "pharmacy"]` |
+| `pois` | `[[x, z, kind]]`: a point in no building (benches, bus stops, kiosks). No names: shops are brands |
+| `grounds` | `[{ p, hl?, k, n? }]`: a facility's own ground of 200 m2 or more, not a building (a campus, hospital, stadium, school) |
+| `stations` | `[{ p, k, m?, n? }]`: `k` `station` or `halt`, `m` the mode (`subway`, `light_rail`, `train`, `tram`) |
+| `platforms` | `[{ p, a?, m? }]`: a line, or a ring with `a: 1`; bus platforms are bus stops |
+
+A real name in `n` is data, as a building's: what a sign or the corner map shows is the game's choice, and
+universities, hospitals, hotels and companies get invented names there.
 
 **Gate:** `npm run map:check -- <city.json> --only=real-map` reads the real roads of the same box and walks each one
 every 4 m. Nothing should be cut or narrowed that is not on purpose, and no freeway piece of ours should lie where

@@ -1,6 +1,20 @@
 # Changelog
 
 ## Unreleased
+- The map builder learns outlines, the first step of growing the maps past their squares (Atlanta first).
+  `tools/bake-map.mjs --area area.json` bakes the union of an area's parts (the core box, districts drawn as a ring or
+  a circle, corridors a drive width each side of a highway's own centre lines, found by its `ref`) and cuts by that
+  outline instead of the box, fetching only the 900 m pieces it touches; `--area area.json --add city.json` stitches
+  new parts onto a baked map, its roads, buildings, edits and coordinates left byte for byte, each way the old box cut
+  going on from its cut point. The map is `city.json` v2: `charted` (the outline), `parts`, `ends` (every road that
+  leaves it, with its heading out, class and name), `starts` and `ground`; a map without `charted` is charted to its
+  bounds. `docs/MAP_GUIDE.md` "Shapes"; `test/bake-area.mjs` on a made-up world. A bake without `--area` is the bake
+  it was: the four cities' commands give the same `city.json` byte for byte on the same Overpass answers, apart from
+  the facilities below. `--bridge-ext` is gone (every city's was `0,0`; a long bridge is now a corridor part), and with
+  it the default San Francisco bake's bridge extension.
+- Facilities (step F1): every bake keeps what the places are, beside `uses`: a building's `f` (the shops, offices and
+  services in it), `pois` (points in no building, no names), `grounds` (a campus's, a hospital's, a stadium's, a
+  school's own ground), `stations` and `platforms` (MAP_GUIDE "Facilities").
 - Deck forks, ramps side by side and the last rough places of rule 1.12 (the owner: "The road is not very flat.
   Sometimes also it looks flat, but it's not very flat."). Before and after, per place:
   - Where a ramp leaves a deck (a fork, three deck pieces at one node) each branch was rounded on its own and ended

@@ -9,7 +9,7 @@ exports an async function with the same options in camelCase, for a game's own s
 
 | Tool | Output | Main flags (defaults) | Function |
 |---|---|---|---|
-| `bake-map.mjs` | city.json from OpenStreetMap (Overpass, OSM API fallback) | `--lat 37.792 --lon -122.3965 --size 2200 --outer 9000 --bridge-ext 3200,2200 --ua ...` | `bakeMap(opts)` |
+| `bake-map.mjs` | city.json from OpenStreetMap (Overpass, OSM API fallback) | `--lat 37.792 --lon -122.3965 --size 2200 --outer 9000 --ua ...`; `--area area.json [--add city.json]` | `bakeMap(opts)` |
 | `fit-roads.mjs` | the roads of a city.json fitted to the world standard, in place (the bake runs it): car-park lanes and ways inside buildings out, ends trimmed at a wall, narrowed to what fits between buildings down to 4.5 m, a building a street runs under raised, freeway shoulders narrowed beside another carriageway; a freeway-class way keeps its lanes (a building on them is raised) | `<city.json> [...]` | `fitRoads(city)`, `roadOverlaps(city)`, `besideOverlaps(city)`, `lanesWidth(r)` |
 | `bake-terrain.mjs` | terrain.json from AWS Terrarium tiles (OpenTopoData fallback) | `--city public/map/city.json [--lat --lon --outer] --fine -2600,-2900,3500,2500 --fine-cell 10 --fine-zoom 15 --outer-cell 40 --outer-zoom 13 --bay-min -2 --checks file.json` | `bakeTerrain(opts)` |
 | `bake-farland.mjs` | farland.json (distant relief ring) | `--city ... [--lat --lon] --half 24000 --cell 250 --zoom 11 --sea -5` | `bakeFarland(opts)` |
@@ -18,7 +18,7 @@ exports an async function with the same options in camelCase, for a game's own s
 | `fetch-models.mjs` | the CC0 RobotExpressive.glb (three.js r180 examples) + CREDITS.md. Its default `--out` is the removed character sample's folder (historical): pass `--out` | `--out <dir> [--refresh] [--dry-run]` | `fetchModels(opts)` |
 
 ```bash
-node tools/bake-map.mjs --lat 40.7128 --lon -74.006 --size 1500 --bridge-ext 0,0 --out maps/nyc/city.json --dry-run
+node tools/bake-map.mjs --lat 40.7128 --lon -74.006 --size 1500 --out maps/nyc/city.json --dry-run
 node tools/bake-terrain.mjs --city maps/nyc/city.json --fine -1600,-1600,1600,1600 --out maps/nyc/terrain.json
 ```
 `cli.mjs` holds the shared flag parser / usage printer.
