@@ -24,6 +24,15 @@
     `getMinimapData().charted`).
   - `test/map-outline.mjs` (in `npm test`), the L-shaped fixture `test/fixtures/map-outline.json`, the viewer
     `/dev/map-outline.html` and its pictures (`node test/browser/map-outline.mjs`).
+- What a longer map costs, measured before the maps grow past their squares: `test/fixtures/long-map.mjs` writes a
+  synthetic map of one freeway any number of km long (an interchange every 2 to 3 km, buildings along both sides),
+  `/dev/long-map.html?km=20` drives it dressed as Atlanta, and `tools/checks/long-map.mjs` (docs/CHECKS.md)
+  measures it per length and tier: the load by phase, the heap, the raster, colliders, what goes to the traffic
+  worker, the frame standing and driving. First reading, 5 to 20 km: the phone tier's heap grows about 11 MB a km and
+  meets its 350 MB at about 24 km, first of everything (about 8 km on a map turned 45 degrees, where the raster and the
+  cutting's mask grow with the square of the length); the frame barely moves; the traffic worker gets 0.03 MB a km and
+  no raster. Turned 45 degrees, 20 km does not load: the cutting's 1 m mask over the lowered freeway's bounding box
+  overflows an array.
 - Deck forks, ramps side by side and the last rough places of rule 1.12 (the owner: "The road is not very flat.
   Sometimes also it looks flat, but it's not very flat."). Before and after, per place:
   - Where a ramp leaves a deck (a fork, three deck pieces at one node) each branch was rounded on its own and ended
