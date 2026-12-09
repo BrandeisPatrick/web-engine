@@ -304,6 +304,10 @@ export function planRoadside(net, { meta, raster = null, raised = null, freeway 
       const [lx, lz] = at(ch, i, -ch.eL[i]);
       for (let k = 0.5; k <= RS.median.gap + 0.5 && gap[i] < 0; k += 0.75) {
         const px = lx + ch.dz[i] * k, pz = lz - ch.dx[i] * k;
+        // (a street's deck at the median's height, over a cutting beside it: the barrier would close the street)
+        let low = false;
+        net.deckHash.forEachNear(px, pz, 1, (sg, t) => { if (!of.has(sg.road) && sg.ha + (sg.hb - sg.ha) * t - net.gh(px, pz) < 1.5) low = true; });
+        if (low) break;
         let partner = null, other = false;
         net.segHash.forEachNear(px, pz, 0, (sg) => {
           const o = of.get(sg.road); if (o && o.ch === ch) return;

@@ -101,13 +101,14 @@ export function planCut(net) {
   const under = (q, sg) => viaduct.some((V) => V.pts.some((p, k) => k && segDist(q.x, q.z, V.pts[k - 1], p) < V.st.hw + sg.hw && segDist(p[0], p[1], [sg.ax, sg.az], [sg.bx, sg.bz]) < V.st.hw + sg.hw + 20));
   if (net.footStreets) for (const R of F) { const own = new Set(R.cn); R.cn.forEach((i, j) => {
     const q = N[i], a = R.cpts[Math.max(0, j - 1)], b = R.cpts[Math.min(R.cpts.length - 1, j + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-    // (a ramp beside a street it runs along or joins stays up until its cutting would clear the street's paving)
-    const side = R.st.link ? R.st.hw + CUT.margin : 0;
+    // (a ramp beside a street it runs along or joins, and a main line a street joins, stays up until its cutting would
+    // clear the street's paving)
+    const side = R.st.hw + CUT.margin;
     net.footStreets.forEachNear(q.x, q.z, side, (sg, t, lat) => {
       if (isFreeway(sg.road.src) || under(q, sg)) return;
       const dx = sg.bx - sg.ax, dz = sg.bz - sg.az, sin = Math.abs((b[0] - a[0]) * dz - (b[1] - a[1]) * dx) / (L * (Math.hypot(dx, dz) || 1));
       const near = joins.some(([x, z, w, k]) => w === sg.road.src && own.has(k) && Math.hypot(x - q.x, z - q.z) < sg.hw + 20);
-      if (Math.abs(lat) > sg.hw + (sin < 0.5 || near ? side : 0)) return;
+      if (Math.abs(lat) > sg.hw + ((sin < 0.5 && R.st.link) || near ? side : 0)) return;
       if (sin < 0.5 || near || !through(i, sg)) q.pin = true; else q.floor = Math.min(q.floor, q.top - D);
     });
   }); }
@@ -335,8 +336,11 @@ export function cutSurface(net, plan) {
   const top = (x, z) => (net.surface ? net.surface.topAt(x, z) : 0), C = CUT.cell, reach = CUT.gap / 2 + 6;
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
   for (const l of L) for (const p of l.pts) { minX = Math.min(minX, p[0]); maxX = Math.max(maxX, p[0]); minZ = Math.min(minZ, p[1]); maxZ = Math.max(maxZ, p[1]); }
-  const x0 = Math.floor((minX - reach - 40) / TILE) * TILE, z0 = Math.floor((minZ - reach - 40) / TILE) * TILE;
-  const x1 = Math.ceil((maxX + reach + 40) / TILE) * TILE, z1 = Math.ceil((maxZ + reach + 40) / TILE) * TILE;
+  // the box on a grid laid from net.cutAt (MapWorld: a point fixed in the bake frame), not from the world's origin: the
+  // cells stay put when the map grows or the world is built round another place
+  const [ax, az] = net.cutAt || [0, 0];
+  const x0 = ax + Math.floor((minX - reach - 40 - ax) / TILE) * TILE, z0 = az + Math.floor((minZ - reach - 40 - az) / TILE) * TILE;
+  const x1 = ax + Math.ceil((maxX + reach + 40 - ax) / TILE) * TILE, z1 = az + Math.ceil((maxZ + reach + 40 - az) / TILE) * TILE;
   // floor lattice: under a lowered way's paving its own height (a main carriageway's where a ramp's overlaps it, then
   // the nearer centre line's), between pavings the nearest paving's: a step between two roads at different heights
   // falls between them, never in a lane. Along a segment the height runs between its mitres, as the road is drawn,
@@ -381,9 +385,12 @@ export function cutSurface(net, plan) {
       const cx = [a[0] + P[j][0] * w, a[0] - P[j][0] * w, b[0] + P[j + 1][0] * w, b[0] - P[j + 1][0] * w], cz = [a[1] + P[j][1] * w, a[1] - P[j][1] * w, b[1] + P[j + 1][1] * w, b[1] - P[j + 1][1] * w];
       each(Math.min(...cx) - w, Math.min(...cz) - w, Math.max(...cx) + w, Math.max(...cz) + w, 1, x0 + 0.5, z0 + 0.5, mx, mz, (i, k) => {
         const x = x0 + i + 0.5, z = z0 + k + 0.5, { u, sa, sb, t } = at(x, z);
-        if (sa < -1 - (j === 0 && open(a)) * w || sb < -1 - (j === l.pts.length - 2 && open(b)) * w) return; // (a cell on: a narrower way going on)
+        const off = sa < -1 - (j === 0 && open(a)) * w || sb < -1 - (j === l.pts.length - 2 && open(b)) * w; // (a cell on: a narrower way going on)
+        // (past an end a road goes on from, its paving for the margin: the carriageway going on at the ground, the mouth's
+        // corner no wall is moved in across)
+        if (off && (sa < -1 - (j === 0) * m || sb < -1 - (j === l.pts.length - 2) * m)) return;
         const f = fa + (fb - fa) * t, lo = f - hw - (la + (lb - la) * t) - m, hi = f + hw + (ra + (rb - ra) * t) + m;
-        if (u >= lo && u <= hi && ha + (hb - ha) * t < top(x, z) - LOW) A.set(i, k, 1);
+        if (!off && u >= lo && u <= hi && ha + (hb - ha) * t < top(x, z) - LOW) A.set(i, k, 1);
         if (u >= lo + m - 1 && u <= hi - m + 1) V.set(i, k, 1); // (and a cell beside it: no wall moved in onto its edge)
       });
     }

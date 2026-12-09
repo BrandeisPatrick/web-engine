@@ -28,6 +28,28 @@
     buildings) is charted though no part names it. It is kept, and the nine designed closures it put inside the map
     are out of `samples/atlanta-drive/edges.json` (Boulevard, Highland Avenue, Randolph Street, Ralph McGill Boulevard,
     North Avenue, Monroe Drive and North Highland Avenue run on); Piedmont Avenue north's is on the outline.
+  - Bumps a driver felt, fixed in the engine (`test/road-smoothness.mjs` passes with no new exemption):
+    - The cutting's outline and floor cells (`Cutting.js`) are laid from a point fixed in the bake frame (MapWorld
+      `roads.cut: { at: [x, z] }`, the bake centre by default; Atlanta's is its Downtown spawn, the grid the game
+      always had), not from the world's origin: a mouth is the same whatever the world is built round and however
+      large the map. The Connector's mouth under Leonard Tate Street read 6.8 cm round the test's origin and 2.6 cm
+      round the spawn; it now reads 3.9 cm round both and on the core map, under the cutting's 5 cm.
+    - A deck's clearance samples (`RoadNetwork.solveBridges`) split an exact 6 m between two cuts in two at any
+      origin; a rounding made it three round the spawn and left Leonard Tate's deck ends 28 cm off the street.
+    - The cutting's outline keeps a road's paving for the margin past an end where another road goes on.
+    - A lowered main line a street joins stays up until its cutting would clear the street's paving: Ralph McGill
+      Boulevard's last 6 m were a deck 8 to 10 cm under the street, and in the game Boulevard crossed the parkway's
+      junction on three short decks (now at street level, as the city's must-keep list has it).
+    - A deck's underside colliders stay under the deck over the whole reach of their box: on I-20's 7 % descent a box
+      round a diagonal piece stood 1.1 cm into the lane past the piece's end. Eight of Chicago's known places were
+      the same fault and are out of the test's list.
+    - The freeway kit keeps a median open under a street's deck at the median's height (`Roadside.js`): the game
+      had a median barrier across Jackson Street's deck over the parkway's cutting, which the test, built round
+      another origin, never saw until the cells stopped moving with it.
+    - Pictures (`npm run perf`): New York and Chicago unchanged, Miami within its run-to-run noise. In Atlanta's
+      three views the roads, the cutting and the decks are unchanged; parked cars, street trees, furniture and road
+      litter are re-rolled, because the props draw from one random stream along the road list, which lost the short
+      deck pieces fixed above.
   - What it costs, with the edge (`npm run perf`, the same three views): desktop 13.5 to 15.7 ms of 20, heap 580 MB
     (372; budget 600); phone 3.7 to 4.3 ms of 5 (2.7 to 3.0), triangles up to 1.86 M (1.12 M; budget 1.3 M), heap
     400 MB (261; budget 350), download 10.15 MB (10): the phone is over budget on all three. Load 9.6 s desktop,

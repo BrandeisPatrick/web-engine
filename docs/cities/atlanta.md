@@ -317,21 +317,31 @@ ramps. All four agree with OpenStreetMap.
 The map is the core and the eight new parts of `samples/atlanta-drive/area.json`, baked with `--add`, and the 35 edits
 of `samples/atlanta-drive/map-edits.json` (17 new). Checked:
 
-- **`npm run map:check`**: the standard, bridges, rail, deck barriers, overlaps, merges and roadside pass. `smooth`
-  fails on three steps, none of which an edit of the map can move:
-  - 6.8 cm on the Connector at (1007, 968), at the mouth of its dip under Leonard Tate Street (the core's geometry).
-    The wheel stays on the ground for 1.5 m after the drawn road has started down, then drops: the cutting's outline
-    (1 m cells) and floor (2 m lattice) are laid from the world's origin, so the step's size moves with it. The test
-    builds Atlanta round the main road nearest the bounds' centre, (1551.6, -349.4) on this map; round the game's
-    spawn the place reads 2.6 cm, and the same walk finds 28 cm and 15 cm at the ends of Leonard Tate's deck at
-    (1012, 927) and (1017, 932), in the core map too, which the test's origin never sees.
-  - 6.5 cm on Ralph McGill Boulevard at (2947, -845), at any origin: the north leg stays down from the fork until its
-    first street, Ralph McGill (`Cutting.js`: a lowered freeway comes up only where it meets a street), so its mouth
-    ends on the junction, and the street's last 6 m become a deck pinned to the junction's height, 8 to 10 cm under
-    the street drawn on the ground. OpenStreetMap has no other road joining the leg there.
-  - 1.1 cm on I-20's eastbound deck at (274, 1839), at any origin: the westbound deck's barrier collider, an axis-aligned
-    box 12.7 by 16.3 m round a diagonal piece on the 7 % descent, reaches into the lane 1.1 cm above it (as Chicago's
-    known places of the same kind).
+- **`npm run map:check`**: the standard, bridges, rail, deck barriers, overlaps, merges, roadside and `smooth` pass.
+  The first build failed `smooth` on three steps no edit of the map could move; they were the engine's and are fixed
+  there (CHANGELOG), with no new exemption:
+  - 6.8 cm on the Connector at (1007, 968), at the mouth of its dip under Leonard Tate Street, and 28 cm and 15 cm at
+    the ends of Leonard Tate's deck at (1012, 927) and (1017, 932), in the core map too. The cutting's outline (1 m
+    cells) and floor (2 m lattice) were laid from the world's origin, so the steps moved with the place the world is
+    built round (the test builds Atlanta round the main road nearest the bounds' centre, the game round its spawn)
+    and with the map's size. They are now laid from the Downtown spawn in the bake frame (`ATL_ROADS.cut.at`), the
+    grid the game always had: the mouth is the same on the core map and on this one, round either origin. A deck's
+    clearance is sampled every 3 m, and a span of exactly 6 m between two cuts came out as two or three samples by
+    rounding, which left Leonard Tate's deck ends 28 cm off the street; it is two at any origin. The cutting's outline
+    now also keeps a road's paving for its margin past an end where another road goes on. The worst step there is
+    now 3.9 cm at (1010, 966), under the cutting's 5 cm limit.
+  - 6.5 cm on Ralph McGill Boulevard at (2947, -845): the north leg stayed down from the fork until its first street,
+    so its mouth ended on the junction and the street's last 6 m became a deck 8 to 10 cm under the street drawn on
+    the ground. A main line a street joins now stays up until its cutting would clear the street's paving. The same
+    rule takes out three short decks that carried Boulevard over the parkway at (1707, 48) in the game (R18: street
+    level).
+  - 1.1 cm on I-20's eastbound deck at (274, 1839): not the other carriageway's barrier but the deck's own underside
+    collider, an axis-aligned box round a diagonal piece on the 7 % descent, whose corner reached past the piece's ends
+    where the deck is lower. Its top now stays under the deck over the box's whole reach; eight of Chicago's known
+    places were the same fault and are gone from `test/road-smoothness.mjs`.
+  - Once the test built the game's cutting, `test/roadside.mjs` found a median barrier across Jackson Street's deck
+    at (1496, 46), where the median between the parkway's carriageways is at ground level under the street: the game
+    had it all along. The freeway kit now keeps a median open under a street's deck at its height.
 - **Against OpenStreetMap** (`tools/checks/area-vs-osm.mjs`, the whole stage and the edited interchanges): 10 real
   roads left out (the dropped ramps), Williams Street narrower than its lanes in two places beside the 10th Street
   exit, and 51 m of the Fulton Street on-ramp off the real line at (192, 1636), where it is kept apart from the
@@ -346,7 +356,13 @@ of `samples/atlanta-drive/map-edits.json` (17 new). Checked:
   and at most two waiting at the exit's end on 17th Street. Driven again with the ring open and the drives ending
   before the closures: the Connector from Fulton Street's on-ramp to the 17th Street exit in 328 s (314 s on a phone),
   Midtown to the fork in 339 s, stopped only behind traffic; the queue on Boulevard at the parkway's junction
-  (1707, -105 to 35) is in every Midtown drive, before the edge too.
+  (1707, -105 to 35) is in every Midtown drive, before the edge too. Looked at, not fixed: the parkway's two
+  carriageways make Boulevard two junctions 14 m apart, (1707, 41) and (1707, 55), and both take the same signal, the
+  one at (1707, 55) (the map's four stop lines there are clustered within 22 m into the signals drawn, the north one
+  22.2 m off the east one). One green serves both crossings at once and the 14 m of Boulevard between them counts as
+  inside the junction, so nothing holds a car there: a car turning or stopped in the median holds Boulevard behind
+  it. Giving a divided junction a signal for each crossing changes the clustering that draws the signal heads in all
+  four cities, so it is left for its own change.
 - **The Beltline Eastside Trail** crosses the parkway at the fork (2860, -420). The map has the parkway on bridges
   over it; the game holds the parkway in its cutting there and builds no footbridge, so the trail ends either side
   of it, at (2858, -458) and (2858, -404): the edit `gap` leaves the 54 m between out of the map (before, the trail
