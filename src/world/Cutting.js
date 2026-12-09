@@ -17,7 +17,8 @@
 // and underside (`net.cutDecks`: where its barriers' colliders stand), and the concrete's downward faces over the
 // cutting (raised decks' undersides) go to `net.cutConcrete` for it to draw in the kit's plain concrete. deckAt(): a
 // deck over a point. pastEnd(seg, x, z): how far a point lies past a hashed road segment's ends (a road's paving stops
-// at its last point; the hashes' round ends reach past it).
+// at its last point; the hashes' round ends reach past it). outsideCut(cut, sink): a drape's sink that keeps only what
+// lies outside the outline (MapWorld's land, ponds, parks, car parks and plazas: nothing draped inside the walls).
 import { MinHeap, PagedRaster } from '../physics/spatial.js';
 import { RBIT, prep } from './RoadNetwork.js';
 import { profileAt } from './RoadMerges.js';
@@ -820,4 +821,44 @@ export function tiles(cut, box, fn, size, piece = size) {
       }
     }
   }
+}
+
+/**
+ * A drape's sink (Terrain.js drapePolygon: vert(x, y, z, n) -> id, tri(a, b, c)) that passes on to `s` only what lies
+ * outside the outline (rule 2.1c: no ground, lawn or plaza inside the walls). A draped triangle is as large as the
+ * ground lattice's cell (500 m on flat ground), so one the outline crosses is cut along it (tiles) and its pieces outside
+ * are drawn, their corners on its plane; one wholly inside is dropped.
+ */
+export function outsideCut(cut, s) {
+  const V = new Map(), Z = cut.z;
+  const crosses = (x0, z0, x1, z1) => { // an edge of the outline in the box (its bands: each crossing's x over the box's z)
+    if (!(z1 >= Z[0] && z0 < Z[Z.length - 1])) return false;
+    for (let k = Math.max(0, cut.band(z0)); k + 1 < Z.length && Z[k] <= z1; k++) {
+      const H = Z[k + 1] - Z[k], ta = (Math.max(z0, Z[k]) - Z[k]) / H, tb = (Math.min(z1, Z[k + 1]) - Z[k]) / H;
+      for (let j = cut.at[k]; j < cut.at[k + 1]; j++) {
+        const a = cut.xa[j] + (cut.xb[j] - cut.xa[j]) * ta, b = cut.xa[j] + (cut.xb[j] - cut.xa[j]) * tb;
+        if (Math.max(a, b) >= x0 && Math.min(a, b) <= x1) return true;
+      }
+    }
+    return false;
+  };
+  return {
+    vert: (x, y, z, n) => { const i = s.vert(x, y, z, n); V.set(i, [x, y, z, n[0], n[1], n[2]]); return i; },
+    tri: (a, b, c) => {
+      const A = V.get(a), B = V.get(b), C = V.get(c), den = (B[2] - C[2]) * (A[0] - C[0]) + (C[0] - B[0]) * (A[2] - C[2]);
+      const x0 = Math.min(A[0], B[0], C[0]), z0 = Math.min(A[2], B[2], C[2]), size = Math.max(Math.max(A[0], B[0], C[0]) - x0, Math.max(A[2], B[2], C[2]) - z0);
+      if (!crosses(x0, z0, x0 + size, z0 + size)) { if (!cut.inside((A[0] + B[0] + C[0]) / 3, (A[2] + B[2] + C[2]) / 3)) s.tri(a, b, c); return; }
+      if (Math.abs(den) < 1e-12) return;
+      const at = ([x, z]) => { // a point of the triangle, its corners' height and normal mixed
+        const u = ((B[2] - C[2]) * (x - C[0]) + (C[0] - B[0]) * (z - C[2])) / den, v = ((C[2] - A[2]) * (x - C[0]) + (A[0] - C[0]) * (z - C[2])) / den;
+        const m = (i) => u * A[i] + v * B[i] + (1 - u - v) * C[i], n = [m(3), m(4), m(5)], l = Math.hypot(...n) || 1;
+        return s.vert(x, m(1), z, n.map((q) => q / l));
+      };
+      const T = [[A[0], A[2]], [B[0], B[2]], [C[0], C[2]]];
+      tiles(cut, { x0, z0, x1: x0 + size, z1: z0 + size }, (P, inside) => {
+        const Q = inside ? [] : clipConvex(T, P), id = Q.map(at); // (the triangle's own winding: clipConvex keeps it)
+        for (let k = 1; k + 1 < id.length; k++) s.tri(id[0], id[k], id[k + 1]);
+      }, size);
+    },
+  };
 }
