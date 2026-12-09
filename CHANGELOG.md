@@ -31,22 +31,29 @@
     6.8 s phone (6.4 and 4.4 s on the old map). The played frame passes (median 15.2 ms, longest 40 ms). Scripted
     drives the length of the Connector and from Midtown to the parkway's fork stop only behind traffic and at the
     designed closures (docs/cities/atlanta.md section 6).
-- Atlanta's phone tier back under its budgets on the bigger map (`?quality=mobile`, the three bench views): triangles
-  1.86 / 1.48 / 1.61 M to 1.19 / 1.02 / 1.01 M (budget 1.3 M), heap 400 to 339 MB (350), download 10.15 to 9.36 MB (10).
-  Measured first by system: the wall kit drew every wall of the map in every pass (225 k triangles), the 7 x 7 building
-  tiles had grown to 770 m (each pass drew a whole tile's shells), the signal lenses, railings and the edge are whole-map
-  meshes, and the heap held 28 MB of the overhead wires' build buffers and 25 MB of the wall kit's vertex arrays.
+- Atlanta's phone tier back under its budgets on the bigger map (`?quality=mobile`). Bench views: triangles 1.86 / 1.48
+  / 1.61 M to 1.18 / 0.93 / 0.92 M (budget 1.3 M), draw calls 238 / 247 / 256 to 217 / 196 / 186, heap 400 to 339 MB
+  (350), download 10.15 to 9.36 MB (10). The 60 s scripted drive (`played-frame --route --quality=mobile`): triangles
+  1.83 M mean, 2.02 M at most to 1.17 and 1.25 M, draw calls 289 mean, 328 at most to 230 and 271, heap after two
+  collections 389 to 333 MB. Measured first by system: the sidewalks' and structures' tiles were drawn out to the 3.2 km
+  far plane (109 k triangles and 53 draws past 1.5 km at the drive's start), the wall kit drew every wall of the map in
+  every pass (225 k triangles), the 7 x 7 building tiles had grown to 770 m (each pass drew a whole tile's shells), the
+  signal lenses, railings and the edge are whole-map meshes, and the heap held 28 MB of the overhead wires' build
+  buffers and 25 MB of the wall kit's vertex arrays.
   - The wall kit on a phone (`near: false`) culls per section in every pass and drops its vertex arrays after the upload
     (`releaseGeometry`, render/Memory.js); the props drop the wires' build buffers on every tier (`wireChunks`).
   - MapWorld `buildings.tileSize` / `cellSize` (m) size the building tiles and detail cells by the map instead of a fixed
-    grid; `buildings.windowShadows: false` takes the window units out of the shadow map; `farCull: { rails, edges,
-    lenses }` hides the railings' tiles, the edge's meshes and the signal lenses past those distances. The city kit maps
-    them from the tier: `world.buildingTile`, `buildingCell`, `heightReach`, `windowShadows`, `looseShadows`, `farCull`.
-    Atlanta's phone: 400 m tiles, 350 m cells, height reach 4 (its towers seen as far as before), no window or loose-prop
-    shadows, railings to 800 m, lenses to 700 m, the edge to 1 km. Pictures change in under 0.2 % of the pixels.
+    grid; `buildings.windowShadows: false` takes the window units out of the shadow map; `farCull: { rails, structures,
+    edges, lenses }` hides the railings', the sidewalks' and structures' tiles, the edge's meshes and the signal lenses
+    past those distances. The city kit maps them from the tier: `world.buildingTile`, `buildingCell`, `heightReach`,
+    `windowShadows`, `looseShadows`, `farCull`. Atlanta's phone: 400 m tiles, 350 m cells, height reach 4 (its towers
+    seen as far as before), no window or loose-prop shadows, railings to 800 m, lenses to 700 m, sidewalks and
+    structures to 1.5 km, the edge to 1 km. The bench pictures change in under 0.2 % of the pixels.
   - Phones load the hero level of the car they drive only (`loadVehicleModel(type, { hero: false })`, city-car.js
-    `heroLoad`): another car's comes when it is picked (0.8 MB less to download in Atlanta, Chicago and New York).
-  - The desktop tier is unchanged.
+    `heroLoad`): another car's comes when it is picked (0.79 MB less to download in Atlanta, 0.55 MB in Chicago, 0.26 MB
+    in New York; Miami's phone loads no Blender car).
+  - The desktop tier draws the same pictures (`npm run perf`: every desktop pose's hash as before, Miami's two that
+    differ from load to load aside); its heap is 10 MB lower in New York and 25 MB in Atlanta (the wires' buffers).
 - One city in focus (the owner: "pause all other maps", "hide the map selection screen"): `FOCUS` in
   `samples/shared/cities.js` names Atlanta, so the landing page opens Atlanta instead of the picker and the pause card
   has no "Change city". The other cities still build and run at their own URLs; `FOCUS = null` brings the picker back.

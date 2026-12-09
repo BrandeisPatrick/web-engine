@@ -1104,11 +1104,13 @@ The settings that shape a city: `map` (`url`, `prepare(json)`), `time`, `world(g
 `atmosphere`, `spawn`, `buildings`, `props`, `vegetation`, `water`, `plugins`), `traffic(game)` (`mix`, `area`; the
 count comes from the tier), `quality.overrides` (per-tier budgets, over the kit's desktop detail `CITY_DESKTOP`:
 `world.reach` (MapWorld `reach`), `world.buildingLod`, `world.detailFloors`, the near shadow map and reach, the AO
-quality and anisotropy; `?set=group.key:value,...` changes any of them for an A/B), `postfx(game)` (the grade), `shadows`
+quality and anisotropy; a big map's phone tier also `world.buildingTile` / `world.buildingCell` (m), `world.heightReach`,
+`world.windowShadows` / `world.looseShadows` (false: no shadow) and `world.farCull` (MapWorld's: Atlanta); `?set=group.key:value,...`
+changes any of them for an A/B), `postfx(game)` (the grade), `shadows`
 (`nearEvery`, `betweenFar`), `cars` (`{ id, name, type, color, spec, gearbox, engine }` for an engine car, or
 `{ create(game) }` for a car of the city's own: `samples/shared/city-car.js` is the one place a car is made; or
 `({ desk }) => [...]` for a tier's own list; more than one gets the kit's car cards), `models(game)` (Blender cars to
-load first). Each city carries its own Blender cars, a set in `samples/shared/fleet.js` (`CITY_FLEETS`):
+load first; a phone loads the hero level of the car it drives only, another's when it is picked). Each city carries its own Blender cars, a set in `samples/shared/fleet.js` (`CITY_FLEETS`):
 `const F = cityFleet('<city>')`, then `models: () => F.types`, `F.mix()` in the traffic `mix`, `F.cars.map(drivable)`
 among `cars` (a city downloads only its set; `FLEET_TYPES`, `fleetMix()`, `FLEET_CARS` are the whole fleet),
 `rig`, `sound`, `props` / `roadWorks` (a road name), `streets` (`keep`, `name`, `reset`), `messages` (`edge`: the
