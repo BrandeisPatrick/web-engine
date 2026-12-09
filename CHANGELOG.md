@@ -21,11 +21,16 @@
     two missed each other by 2.5 m, and every car from the ramp stopped 43 m past the nose for good (Atlanta's Fulton
     Street on-ramp; Miami's one such ramp, at (-499, 442), joins now too). Chicago's and New York's lane graphs are
     unchanged.
-  - What it costs (`npm run perf`, the same three views): desktop 13.3 to 15.4 ms of 20, heap 565 MB (372; budget
-    600); phone 3.5 to 4.1 ms of 5 (2.7 to 3.0), triangles up to 1.74 M (1.12 M; budget 1.3 M), heap 394 MB (261;
-    budget 350): the phone's triangles and heap are over budget. Load 9.5 s desktop, 6.7 s phone (6.4 and 4.4 s on the
-    old map). The played frame passes (median 13.7 ms, longest 37 ms). Scripted drives the length of the Connector and
-    from Midtown to the parkway's fork stop only behind traffic (docs/cities/atlanta.md section 6).
+  - The bake fills the land the parts enclose: the core, the parkway, the fork and Ponce de Leon Avenue make a ring,
+    so the 1.7 km² inside it (two pieces round Boulevard, North Avenue and North Highland Avenue: 36 km of road, 1110
+    buildings) is charted though no part names it. Section 4's street closures for the strips now stand inside the
+    map (docs/cities/atlanta.md section 6).
+  - What it costs, with the edge (`npm run perf`, the same three views): desktop 13.5 to 15.7 ms of 20, heap 580 MB
+    (372; budget 600); phone 3.7 to 4.3 ms of 5 (2.7 to 3.0), triangles up to 1.86 M (1.12 M; budget 1.3 M), heap
+    400 MB (261; budget 350), download 10.15 MB (10): the phone is over budget on all three. Load 9.6 s desktop,
+    6.8 s phone (6.4 and 4.4 s on the old map). The played frame passes (median 15.2 ms, longest 40 ms). Scripted
+    drives the length of the Connector and from Midtown to the parkway's fork stop only behind traffic and at the
+    designed closures (docs/cities/atlanta.md section 6).
 - One city in focus (the owner: "pause all other maps", "hide the map selection screen"): `FOCUS` in
   `samples/shared/cities.js` names Atlanta, so the landing page opens Atlanta instead of the picker and the pause card
   has no "Change city". The other cities still build and run at their own URLs; `FOCUS = null` brings the picker back.

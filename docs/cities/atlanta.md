@@ -323,11 +323,28 @@ of `samples/atlanta-drive/map-edits.json` (16 new). Checked:
   (6.6 km) and Midtown to the parkway's fork (4.6 km). The car stops only behind traffic. The jams: the core's own, at
   the same places on the old map; the Fulton Street on-ramp, whose cars stopped at a dead end 43 m past the nose (an
   engine fault, fixed: CHANGELOG); the northbound queue before the 17th Street exit, where six lanes go into two (the
-  open question above: thin the traffic); and the Northeast Expressway north of the 17th Street bridge, which runs to
-  the chart's edge with nothing to end it (`ends`, the edge work).
+  open question above: thin the traffic); and the Northeast Expressway north of the 17th Street bridge, which ran to
+  the chart's edge with nothing to end it before the edge work. With the edge (round/four-cities, 1193e33) the
+  Connector drive takes 342 s on the desktop (321 s on a phone), stops behind traffic and at the designed closures
+  past its two ends, and the Midtown drive is stopped at the barrier on Boulevard north of the parkway (next bullet).
+  Frames on the desktop with vsync off: median 12.3 ms, p95 32 to 33 ms; on a phone 4.9 ms, p95 8.2 ms.
 - **The Beltline Eastside Trail** crosses the parkway at the fork (2860, -420). The map has the parkway on bridges
   over it; the game holds the parkway in its cutting there, so the trail stops at the cutting's walls on both sides.
   `test/ground.mjs`, which builds the city without its cutting, finds 6 m² of the trail on the fork's exit ramp.
+- **The land inside the ring.** The bake fills holes in the outline (`tools/bake-map.mjs` `outline`; the engine's
+  outline has none), and the core, the parkway, the fork and Ponce de Leon Avenue enclose two pieces that no part
+  names: 1.49 km² between x 1410 and 2830, z -1380 and -90, and 0.25 km² between the east leg, Moreland Avenue and
+  Ponce (x 2970 to 3750). They are charted and drivable: 36 km of road and 1110 buildings. Section 4's closures for
+  the strips now stand 130 to 490 m inside the map and cut through streets: Boulevard north of the parkway
+  (1707, -70), Highland Avenue (1657, -85), the north side of the Randolph Street bridge and the west side of the
+  Highland Avenue bridge, Ralph McGill Boulevard west of the north leg (2848, -807), North Avenue on both sides of
+  it, Boulevard south of Ponce (1786, -1387), and North Highland Avenue between the east leg and Ponce (3512, -1055
+  and -1403). To decide: keep the land and take those closures out, or break the ring.
+- **The designed ends** (`samples/atlanta-drive/edges.json`) on this map: both tapers place, and every barrier but
+  two places or is the rule's own closure. Piedmont Avenue north does not: the map's Piedmont ends at the outline 4 m
+  past 15th Street (1232, -3109), and the designed point 60 m further on is off the chart. Ralph McGill Boulevard's
+  east barrier does not either: the street ends at the parkway's north leg (2952, -852), and east of it there is only
+  the parkway.
 
 **Left for later:** the North Avenue southbound exit (decision 7): put the core's way `motorway_link -7,-1400>-12,-1283`
 (points (-6.6, -1400), (-7.9, -1345), (-10.8, -1296.3), (-12.1, -1283.4); `l` 2, `o` 1, `w` 10.5; commit f4664d4)
