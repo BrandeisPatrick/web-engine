@@ -83,3 +83,56 @@ export const segDist = (x, z, a, b) => {
   const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
   return Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z);
 };
+
+/**
+ * The vertex, index and instance arrays the meshes under `root` still hold on the CPU (three keeps them until an upload
+ * releases them: render/Memory.js), by the mesh's name or its nearest named parent's: [[name, bytes, meshes]], largest
+ * first. Self-contained: a page runs it as it is (page.evaluate(heldArrays, ...)).
+ */
+export function heldArrays(root, top = 12) {
+  const by = new Map(), seen = new Set();
+  const bytes = (a) => (a && a.array && !seen.has(a.array) ? (seen.add(a.array), a.array.byteLength) : 0);
+  root.traverse((o) => {
+    const g = o.geometry;
+    if (!g) return;
+    let b = bytes(g.index), n = o;
+    for (const k in g.attributes) b += bytes(g.attributes[k]);
+    b += bytes(o.instanceMatrix) + bytes(o.instanceColor);
+    while (n && !n.name) n = n.parent;
+    const k = n ? n.name : o.type, e = by.get(k) || [k, 0, 0];
+    e[1] += b; e[2]++; by.set(k, e);
+  });
+  return [...by.values()].sort((a, b) => b[1] - a[1]).slice(0, top);
+}
+
+/**
+ * Where the typed arrays reachable from `root` (a world) live: their buffers' bytes (each buffer once) by the property
+ * path that first reaches it, cut to `depth` keys, list indices folded ([]): [[path, bytes]], largest first, and the
+ * total. Breadth first, so a buffer counts under its shortest path. Self-contained, for a page as well.
+ */
+export function typedArrays(root, { depth = 3, top = 30, name = 'world' } = {}) {
+  const seen = new Set([root]), bufs = new Set(), by = new Map(), q = [[root, name]];
+  let total = 0;
+  for (let i = 0; i < q.length; i++) {
+    const [o, path] = q[i];
+    if (ArrayBuffer.isView(o) || o instanceof ArrayBuffer) {
+      const b = o.buffer || o;
+      if (bufs.has(b)) continue;
+      bufs.add(b); total += b.byteLength;
+      const k = path.split('.').slice(0, depth + 1).join('.');
+      by.set(k, (by.get(k) || 0) + b.byteLength);
+      continue;
+    }
+    const add = (k, v) => {
+      if (!v || typeof v !== 'object' || seen.has(v) || k === 'parent' || k === 'scene' || k === 'renderer') return;
+      seen.add(v); q.push([v, k === '[]' ? `${path}[]` : `${path}.${k}`]);
+    };
+    try { // (a getter or an odd collection that throws is passed over)
+      if (o instanceof Map) for (const v of o.values()) add('[]', v);
+      else if (o instanceof Set) for (const v of o) add('[]', v);
+      else if (Array.isArray(o)) for (let j = 0; j < o.length; j++) add('[]', o[j]);
+      else for (const k of Object.keys(o)) add(k, o[k]);
+    } catch { /* passed over */ }
+  }
+  return { total, top: [...by].sort((a, b) => b[1] - a[1]).slice(0, top) };
+}

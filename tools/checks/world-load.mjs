@@ -13,19 +13,21 @@
 //           collections: what the world keeps and the old garbage) and what it keeps (live after a GC), a load each;
 //   --cpu   the load's self time by function;
 // a built-in (Array push, Math.hypot) by the function that called it, the top 12 or --top=N; --callers=<function name>
-// also splits that function's allocations by its callers; --sectors does what a streamed world does at its first update
-// (the placement's scratch let go of, the colliders paged per sector), walks the focus across the map and gives the
-// heap before and after, the live boxes and the longest focus call (with --heap, the kept profile as played). --runs=N loads it N times
+// also splits that function's allocations by its callers; --sectors loads as a streamed world (the colliders kept per
+// sector as they are added) and does what it does at its first update (the placement's scratch let go of, the first
+// focus of the colliders), walks the focus across the map and gives the
+// heap before and after, the live boxes and the longest focus call (with --heap, the kept profile as played); --held lists
+// the arrays the meshes hold by mesh (lib.mjs heldArrays; headless nothing is uploaded, so all of them). --runs=N loads it N times
 // (the phases' and the heap's median: the first load also compiles). Numbers move with the machine: compare one
 // machine's runs before and after a change, not with a browser's.
-//   node --import ./test/helpers/dom-shim.mjs tools/checks/world-load.mjs [--city=atlanta|chicago|nyc|miami|long-map:<km>] [--heap [--callers=name]] [--cpu] [--sectors] [--top=N] [--runs=N] [--json=out.json]
+//   node --import ./test/helpers/dom-shim.mjs tools/checks/world-load.mjs [--city=atlanta|chicago|nyc|miami|long-map:<km>] [--heap [--callers=name]] [--cpu] [--sectors] [--held] [--top=N] [--runs=N] [--json=out.json]
 import fs from 'node:fs';
 import { Session } from 'node:inspector/promises';
 import v8 from 'node:v8';
 import vm from 'node:vm';
 import * as THREE from 'three';
 import { isMain } from '../cli.mjs';
-import { parseArgs, repoRoot } from './lib.mjs';
+import { parseArgs, repoRoot, heldArrays } from './lib.mjs';
 import { MapWorld, parseRoadsideKit } from '../../src/world/index.js';
 import { prepareAtlanta, ATL_ROADS } from '../../samples/atlanta-drive/dress.js';
 import { CHI_ROADS } from '../../samples/chicago-drive/dress.js';
@@ -107,7 +109,7 @@ function gcSummary(p) {
 }
 
 /** Load `city` once headless; with a Session, profile it (`heap`: allocated, `cpu`: time). */
-async function load(city, { session, heap, cpu, kits, sectors }) {
+async function load(city, { session, heap, cpu, kits, sectors, held }) {
   const km = /^long-map:(\d+(\.\d+)?)$/.exec(city), C = km ? CITIES.atlanta : CITIES[city];
   const make = () => { // a fresh map each time: preparing it moves its points in place
     const raw = km ? longMap({ km: +km[1] }) : json(`samples/public/${city}/map/city.json`), map = C.prepare && !km ? C.prepare(raw) : raw;
@@ -119,6 +121,7 @@ async function load(city, { session, heap, cpu, kits, sectors }) {
     });
   };
   const world = make();
+  if (sectors) world.colliders.page(256, true); // as a streamed world: per sector as added, every sector live until the first focus
   if (heap) await session.post('HeapProfiler.startSampling', { samplingInterval: 32768, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true });
   if (cpu) { await session.post('Profiler.setSamplingInterval', { interval: 500 }); await session.post('Profiler.start'); }
   const gcp = new v8.GCProfiler(); gcp.start();
@@ -129,11 +132,13 @@ async function load(city, { session, heap, cpu, kits, sectors }) {
   const time = cpu ? cpuByFunction((await session.post('Profiler.stop')).profile) : null;
   const r = { ms, phases: world.stats.loadPhases, heap: heapMB(), gcs, colliders: world.stats.colliders, alloc, time, built: fingerprint(world) };
   if (sectors) r.sectors = played(world, r.heap.MB);
+  if (held) r.held = heldArrays(world.group, TOP);
   if (heap) { // two more loads: what was promoted (lived through young collections: the old garbage and what stays), what stays
     for (const [k, major] of [['promoted', true], ['live', false]]) {
       gc(); gc();
       await session.post('HeapProfiler.startSampling', { samplingInterval: 32768, includeObjectsCollectedByMajorGC: major, includeObjectsCollectedByMinorGC: false });
-      const w = make(); await w.load();
+      const w = make(); if (sectors) w.colliders.page(256, true);
+      await w.load();
       if (sectors) played(w, 0);
       gc(); gc();
       r[k] = heapByFunction((await session.post('HeapProfiler.stopSampling')).profile);
@@ -145,16 +150,16 @@ async function load(city, { session, heap, cpu, kits, sectors }) {
 
 /**
  * What a streamed world does at its first update (MapWorld.update): the load's scratch let go of (Props
- * dropPlacement and the rest, MapWorld._dropLoadScratch), the colliders paged per sector (streaming.sector, ColliderGrid.page), then focused along the map's two
- * middle lines every 8 m (a car at 30 m/s, four frames): the live boxes, the rebuilds, the longest focus call and the
- * heap after GC before and after.
+ * dropPlacement and the rest, MapWorld._dropLoadScratch), the first focus of the colliders (kept per sector as they were
+ * added: streaming.sector, ColliderGrid.page), then focused along the map's two middle lines every 8 m (a car at
+ * 30 m/s, four frames): the live boxes, the rebuilds, the longest focus call and the heap after GC before and after.
  */
 function played(world, heapBefore) {
   world._dropLoadScratch();
-  const C = world.colliders, b = world.bounds, SO = { sector: 256, radius: 320, keep: 160 };
+  const C = world.colliders, b = world.bounds, SO = { sector: 256, radius: 320, keep: 160 }, cx = (b.minX + b.maxX) / 2, cz = (b.minZ + b.maxZ) / 2;
   let t = performance.now();
-  C.page(SO.sector);
-  const pageMs = performance.now() - t, cx = (b.minX + b.maxX) / 2, cz = (b.minZ + b.maxZ) / 2;
+  C.focus(b.minX, cz, SO.radius, SO.keep); // the first focus: every sector was live while loading
+  const firstMs = performance.now() - t;
   gc(); // (what was let go of is not the focus calls' to collect)
   let maxMs = 0, n = 0, live = 0, maxLive = 0;
   for (const [x0, z0, x1, z1] of [[b.minX, cz, b.maxX, cz], [cx, b.minZ, cx, b.maxZ]]) {
@@ -164,21 +169,21 @@ function played(world, heapBefore) {
       live += C.boxes.length; maxLive = Math.max(maxLive, C.boxes.length);
     }
   }
-  return { ...SO, pageMs: Math.round(pageMs), maxMs: +maxMs.toFixed(1), live: Math.round(live / n), maxLive, rebuilds: C.paged.rebuilds, sectorCount: C.paged.sectors.size, heapBefore, heapAfter: heapMB().MB };
+  return { ...SO, firstMs: Math.round(firstMs), maxMs: +maxMs.toFixed(1), live: Math.round(live / n), maxLive, rebuilds: C.paged.rebuilds, sectorCount: C.paged.sectors.size, heapBefore, heapAfter: heapMB().MB };
 }
 
-export async function measure({ cities = ['atlanta'], heap = false, cpu = false, runs = 1, sectors = false } = {}) {
+export async function measure({ cities = ['atlanta'], heap = false, cpu = false, runs = 1, sectors = false, held = false } = {}) {
   const session = heap || cpu ? new Session() : null;
   if (session) { session.connect(); await session.post('HeapProfiler.enable'); await session.post('Profiler.enable'); }
   const kits = { roadside: await parseRoadsideKit({ hero: file('roadside/kit-hero.glb'), mid: file('roadside/kit.glb') }) };
   const out = [];
   for (const city of cities) {
     const R = [];
-    for (let i = 0; i < runs; i++) { R.push(await load(city, { session, heap: heap && i === runs - 1, cpu: cpu && i === runs - 1, kits, sectors: sectors && i === runs - 1 })); gc(); }
+    for (let i = 0; i < runs; i++) { R.push(await load(city, { session, heap: heap && i === runs - 1, cpu: cpu && i === runs - 1, kits, sectors: sectors && i === runs - 1, held })); gc(); }
     const med = (f) => { const v = R.map(f).sort((a, b) => a - b); return v[(v.length - 1) >> 1]; };
     const phases = Object.fromEntries(Object.keys(R[0].phases).map((k) => [k, med((r) => r.phases[k] || 0)]));
     const last = R[R.length - 1];
-    out.push({ city, runs, ms: Math.round(med((r) => r.ms)), phases, heapMB: med((r) => r.heap.MB), buffersMB: med((r) => r.heap.buffersMB), gcs: last.gcs, colliders: last.colliders, built: last.built, sectors: last.sectors, alloc: last.alloc, time: last.time, promoted: last.promoted, live: last.live });
+    out.push({ city, runs, ms: Math.round(med((r) => r.ms)), phases, heapMB: med((r) => r.heap.MB), buffersMB: med((r) => r.heap.buffersMB), gcs: last.gcs, colliders: last.colliders, built: last.built, sectors: last.sectors, held: last.held, alloc: last.alloc, time: last.time, promoted: last.promoted, live: last.live });
   }
   if (session) session.disconnect();
   return out;
@@ -188,8 +193,9 @@ export function report(rows) {
   return rows.map((r) => `${r.city} (headless, median of ${r.runs}): load ${(r.ms / 1000).toFixed(2)} s (${Object.entries(r.phases).filter(([, v]) => v >= 20).map(([k, v]) => `${k} ${(v / 1000).toFixed(2)}`).join(', ')}), `
     + `heap after GC ${r.heapMB} MB (buffers ${r.buffersMB}), ${r.colliders} colliders, built ${r.built}`
     + `\n  collections while loading: ${r.gcs.minor} young (freed ${r.gcs.youngMB} MB), ${r.gcs.major} full (freed ${r.gcs.oldMB} MB of old and large objects), ${r.gcs.ms} ms; heap high-water ${r.gcs.peakMB} MB`
-    + (r.sectors ? `\n  as played: placement scratch let go of, colliders paged per ${r.sectors.sector} m sector (${r.sectors.sectorCount} sectors, ${r.sectors.pageMs} ms), focused along the middle lines every 8 m (radius ${r.sectors.radius}, keep ${r.sectors.keep}): `
+    + (r.sectors ? `\n  as played: placement scratch let go of, colliders kept per ${r.sectors.sector} m sector (${r.sectors.sectorCount} sectors; the first focus ${r.sectors.firstMs} ms), focused along the middle lines every 8 m (radius ${r.sectors.radius}, keep ${r.sectors.keep}): `
       + `live ${r.sectors.live} boxes (at most ${r.sectors.maxLive}), ${r.sectors.rebuilds} rebuilds, the longest focus ${r.sectors.maxMs} ms; heap after GC ${r.sectors.heapBefore} MB, as played ${r.sectors.heapAfter} MB` : '')
+    + (r.held ? `\n  arrays the meshes hold (no renderer: all of them), by mesh:\n    ${r.held.map(([k, b, n]) => `${(b / MB).toFixed(1)} MB ${k} (${n})`).join('\n    ')}` : '')
     + (r.time ? `\n  the load's CPU time (profiled) ${r.time.s} s:\n    ${r.time.top.join('\n    ')}` : '')
     + (r.alloc ? `\n  the load allocated ${r.alloc.MB} MB:\n    ${r.alloc.top.join('\n    ')}` : '')
     + (r.alloc && r.alloc.callers ? `\n  of which ${CALLERS}, by its caller:\n    ${r.alloc.callers.join('\n    ')}` : '')
@@ -202,7 +208,7 @@ if (isMain(import.meta.url)) {
   for (const k of ['info', 'warn']) console[k] = () => {};
   if (a.top) TOP = +a.top;
   if (a.callers) CALLERS = String(a.callers);
-  const rows = await measure({ cities: a.city ? String(a.city).split(',') : ['atlanta'], heap: !!a.heap, cpu: !!a.cpu, runs: +a.runs || 1, sectors: !!a.sectors });
+  const rows = await measure({ cities: a.city ? String(a.city).split(',') : ['atlanta'], heap: !!a.heap, cpu: !!a.cpu, runs: +a.runs || 1, sectors: !!a.sectors, held: !!a.held });
   if (a.json) fs.writeFileSync(a.json, JSON.stringify(rows, null, 1));
   console.log(report(rows));
   process.exit(0);

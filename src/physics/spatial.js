@@ -21,13 +21,15 @@ const cellKey = (i, k) => (i + KEY_OFF) * 4096 + (k + KEY_OFF);
  * Uniform-grid spatial hash of axis-aligned boxes {minX,minY,maxX,maxY,minZ,maxZ,kind,nx,nz} (nx, nz: a wall piece's
  * face normal, else 0).
  *
- * Paging (a map larger than what is near the player): page(size) moves every box into the sector (size x size m
+ * Paging (a map larger than what is near the player): page(size) keeps every box in the sector (size x size m
  * squares) of its centre, packed (8 numbers and a kind each, about 70 bytes instead of about 400 as an indexed object),
  * and empties the live grid; focus(x, z, radius, keep) then holds live the sectors whose boxes come within `radius`
  * of (x, z), and lets go of those past radius + keep once they are as many boxes as the rest (one rebuild of the
  * live grid in place of many small ones). A box added after page() goes to its sector, and live at once if the
- * sector is. `boxes`, `query` and `raycast` see the live boxes only. `epoch` grows when boxes leave: an index into
- * `boxes` kept from before is void (DynamicsWorld and its coupling re-adopt the grid then).
+ * sector is. page(size, true) (a world about to load): every sector live until the first focus, so
+ * the load's queries and its readers of `boxes` (in the order added) see every box, and the first focus only lets go
+ * of the far ones. `boxes`, `query` and `raycast` see the live boxes only. `epoch` grows when boxes leave: an index
+ * into `boxes` kept from before is void (DynamicsWorld and its coupling re-adopt the grid then).
  */
 export class ColliderGrid {
   constructor(cellSize = 32) {
@@ -69,20 +71,25 @@ export class ColliderGrid {
     return idx;
   }
 
-  /** Keep the boxes per sector of `size` m from here on (see the class); nothing is live until focus(). */
-  page(size = 256) {
+  /**
+   * Keep the boxes per sector of `size` m from here on (see the class); nothing is live until focus(), or with
+   * `loading` every sector until the first focus (the boxes already there stay as they are).
+   */
+  page(size = 256, loading = false) {
     if (this.paged) return this;
     const old = this.boxes;
-    this.paged = { size, sectors: new Map(), kinds: [], kindOf: new Map(), fx: NaN, fz: NaN, stored: 0, rebuilds: 0 };
-    this.boxes = []; this.cells = new Map(); this.epoch++;
-    for (const b of old) this._store(b.minX, b.minY, b.maxX, b.maxY, b.minZ, b.maxZ, b.kind, b.nx, b.nz);
-    for (const s of this.paged.sectors.values()) { s.B = s.B.slice(0, s.n * 8); s.K = s.K.slice(0, s.n); } // no room left over
+    this.paged = { size, sectors: new Map(), kinds: [], kindOf: new Map(), fx: NaN, fz: NaN, stored: 0, rebuilds: 0, loading };
+    if (!loading) { this.boxes = []; this.cells = new Map(); this.epoch++; }
+    for (const b of old) { const s = this._store(b.minX, b.minY, b.maxX, b.maxY, b.minZ, b.maxZ, b.kind, b.nx, b.nz); if (loading) s.objs.push(b); }
+    if (!loading) this._trim();
     return this;
   }
+  /** No room left over in the sectors' arrays. */
+  _trim() { for (const s of this.paged.sectors.values()) if (s.n < s.K.length) { s.B = s.B.slice(0, s.n * 8); s.K = s.K.slice(0, s.n); } }
   _store(minX, minY, maxX, maxY, minZ, maxZ, kind, nx, nz) {
     const P = this.paged, i = Math.floor((minX + maxX) / 2 / P.size), j = Math.floor((minZ + maxZ) / 2 / P.size), key = cellKey(i, j);
     let s = P.sectors.get(key);
-    if (!s) P.sectors.set(key, (s = { n: 0, B: new Float64Array(64 * 8), K: new Uint16Array(64), minX, maxX, minZ, maxZ, live: false, objs: null }));
+    if (!s) P.sectors.set(key, (s = { n: 0, B: new Float64Array(64 * 8), K: new Uint16Array(64), minX, maxX, minZ, maxZ, live: P.loading, objs: P.loading ? [] : null }));
     if (s.n === s.K.length) { const B = new Float64Array(s.B.length * 2), K = new Uint16Array(s.K.length * 2); B.set(s.B); K.set(s.K); s.B = B; s.K = K; }
     let k = P.kindOf.get(kind);
     if (k === undefined) { k = P.kinds.length; P.kinds.push(kind); P.kindOf.set(kind, k); }
@@ -100,6 +107,7 @@ export class ColliderGrid {
     const P = this.paged;
     if (!P || Math.abs(x - P.fx) + Math.abs(z - P.fz) < 16) return false; // (NaN at first: never less)
     P.fx = x; P.fz = z;
+    if (P.loading) { P.loading = false; this._trim(); }
     const dist = (s) => Math.hypot(Math.max(s.minX - x, 0, x - s.maxX), Math.max(s.minZ - z, 0, z - s.maxZ));
     let stale = 0, held = 0, changed = false;
     for (const s of P.sectors.values()) {
