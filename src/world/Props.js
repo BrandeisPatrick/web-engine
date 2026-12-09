@@ -374,9 +374,12 @@ export class Props {
   }
 
   // -------------------------------------------------------------- traffic signals
+  // One signal per junction: the map's signal nodes within 22 m of each other (a junction's nodes and stop lines) are
+  // clustered and its two crossing roads read from the road segments within 3 m of them. A road that is a pair of
+  // one-way carriageways (a divided road) counts whole (roadSpan): the junction is one box over both crossings, the
+  // poles stand at its outer corners and the traffic (TrafficSim.buildSignalInfos) gives every node in it the one signal.
   buildSignals() {
     const pts = (this.data.signals || []).filter((p) => p && isFinite(p[0]) && isFinite(p[1]));
-    // cluster nodes of the same junction (traffic.js repeats this exactly: infos[i] <-> signals[i])
     const clusters = [];
     for (const p of pts) {
       let c = clusters.find((c) => (c.x - p[0]) ** 2 + (c.z - p[1]) ** 2 < 22 * 22);
@@ -387,6 +390,7 @@ export class Props {
     for (const p of pts) this.sigGrid.add(p[0], p[1]);
     this._sigPolePts = [];
     const heads = [], peds = [];
+    let divided = 0;
     for (const c of clusters) {
       const found = [];
       for (const p of c.pts) {
@@ -399,13 +403,21 @@ export class Props {
       }
       if (!found.length) continue;
       found.sort((a, b) => b.hw - a.hw);
-      const A = found[0];
-      const B = found.find((f) => Math.abs(f.dir[0] * A.dir[0] + f.dir[1] * A.dir[1]) < 0.8);
-      if (!B) continue;
+      const A0 = found[0], B0 = found.find((f) => Math.abs(f.dir[0] * A0.dir[0] + f.dir[1] * A0.dir[1]) < 0.8);
+      if (!B0) continue;
+      const c0 = lineIntersect(A0.seg, B0.seg) || [c.x, c.z];
+      if ((c0[0] - c.x) ** 2 + (c0[1] - c.z) ** 2 > 30 * 30) continue;
+      // each road whole: a divided road's other carriageway is found beside the crossing (40 m round it)
+      const near = [];
+      this.net.segHash.forEachNear(c0[0], c0[1], 40, (seg) => { const st = seg.road && seg.road.st; if (!seg.zone && st && st.oneway && !st.minor && st.base !== 'service') near.push(seg); });
+      const A = roadSpan(A0, near), B = roadSpan(B0, near);
       // junction centre: intersection of the two centre lines
-      const cen = lineIntersect(A.seg, B.seg) || [c.x, c.z];
-      if ((cen[0] - c.x) ** 2 + (cen[1] - c.z) ** 2 > 30 * 30) continue;
-      const sig = { heads: [], peds: [], offset: this.rnd() * 60, state: -1, ped: -1 };
+      const cen = lineIntersect(A.seg, B.seg) || c0;
+      // the signal nodes of a divided road's two crossings may cluster apart: the second makes no second signal
+      if (this.signals.some((s) => inBox(s, cen[0], cen[1]))) continue;
+      if (A.pair || B.pair) divided++;
+      // the junction for the traffic: its centre, the roads' directions (the phase groups) and half widths (its box)
+      const sig = { heads: [], peds: [], offset: this.rnd() * 60, state: -1, ped: -1, x: cen[0], z: cen[1], a: A.dir, b: B.dir, ha: A.hw, hb: B.hw };
       this.sigGrid.add(cen[0], cen[1]);
       const addPole = (road, other, sgn, group) => {
         // pole on the far-right corner for traffic travelling sgn*dir along `road`
@@ -417,7 +429,7 @@ export class Props {
         if (!this.rasterFree(px, pz, 0.3, RBIT.BUILDING | RBIT.WATER) || !this.rasterFree(px, pz, 0.45, RBIT.ROAD | RBIT.SERVICE) || !this.offRoad(square(px, pz, 0.3))) return;
         const by = this.gy(px, pz) + 0.17; // pole base (sidewalk top)
         this._sigPolePts.push([px, pz, by, 0]);
-        const armLen = Math.max(2.5, Math.min(road.ow ? road.hw * 1.6 : road.hw * 0.95, 11));
+        const armLen = Math.max(2.5, Math.min(road.arm, 11));
         const armYaw = yawX(-r[0], -r[1]), face = [-f[0], -f[1]];
         // a mast (7 m, its arm across the approach) only where no road deck passes low over pole or arm (standard 2, rule 7),
         // and not in a city whose signals stand on the corner poles (Chicago's)
@@ -453,7 +465,7 @@ export class Props {
       addPole(A, B, 1, 0); addPole(A, B, -1, 0); addPole(B, A, 1, 1); addPole(B, A, -1, 1);
       this.signals.push(sig);
     }
-    this.counts.signals = this.signals.length;
+    this.counts.signals = this.signals.length; this.counts.signalsDivided = divided;
     if (!heads.length) return;
     for (const h of heads) this.F.add('sigHead', h.x, h.y, h.z, yawNegZ(h.face[0], h.face[1]));
     for (const p of peds) this.F.add('pedHead', p.x, p.y, p.z, yawNegZ(p.face[0], p.face[1]));
@@ -1363,6 +1375,31 @@ else if ( aLamp > 4.5 ) {
   m.userData.pu = pu;
   return m;
 }
+
+/**
+ * A road at a signal's junction: itself, or with its twin when it is one carriageway of a divided road (`near`: one-way
+ * ground segments round the crossing; the twin is one of another way of the same road, by name or else by class, beside
+ * it, parallel, the other way, up to 40 m to its left as traffic keeps right). { dir, hw: half width to the outer edge,
+ * arm: its signal arms' length, ow, name, seg: a segment on its centre line (a pair's: midway between the
+ * carriageways), pair }.
+ */
+function roadSpan(X, near) {
+  const [dx, dz] = X.dir, ax = X.seg.ax, az = X.seg.az;
+  let T = null, off = 40;
+  if (X.ow) for (const s of near) {
+    const ex = s.bx - s.ax, ez = s.bz - s.az, l = Math.hypot(ex, ez) || 1;
+    const n = s.road.r && s.road.r.n; // the same road: its name, or unnamed, its class
+    if (s.road === X.R || (X.name && n ? n !== X.name : s.road.st.cls !== X.R.st.cls) || (ex * dx + ez * dz) / l > -0.95) continue;
+    const o = ((s.ax + s.bx) / 2 - ax) * dz - ((s.az + s.bz) / 2 - az) * dx; // to the left of travel
+    if (o > (X.hw + s.road.st.hw) / 2 && o <= off) { T = s.road; off = o; }
+  }
+  if (!T) return { dir: X.dir, hw: X.hw, arm: X.ow ? X.hw * 1.6 : X.hw * 0.95, ow: X.ow, name: X.name, seg: X.seg };
+  const w = Math.max(X.hw, T.st.hw), cx = ax + dz * off / 2, cz = az - dx * off / 2;
+  return { dir: X.dir, hw: off / 2 + w, arm: w * 1.6, ow: false, name: X.name, seg: { ax: cx, az: cz, bx: cx + dx, bz: cz + dz }, pair: true };
+}
+
+/** (x, z) lies in signal s's junction: within both its roads' half widths of their centre lines. */
+const inBox = (s, x, z) => Math.abs((x - s.x) * s.a[1] - (z - s.z) * s.a[0]) <= s.ha && Math.abs((x - s.x) * s.b[1] - (z - s.z) * s.b[0]) <= s.hb;
 
 function lineIntersect(s1, s2) {
   const x1 = s1.ax, z1 = s1.az, x2 = s1.bx, z2 = s1.bz, x3 = s2.ax, z3 = s2.az, x4 = s2.bx, z4 = s2.bz;

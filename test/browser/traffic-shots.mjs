@@ -10,6 +10,9 @@
 //             -C <dir>`, then <dir>/samples/public/vehicles): a before picture without touching the working tree
 // --lengths   only cars of these body lengths (m) lead a shot (the model cars': their specs' L)
 // --query     more page parameters (e.g. '&time=night')
+// --run       seconds the traffic runs first with the camera at the first shot, so the cars gather round it (a place
+//             far from the page's bench poses, e.g. a junction's traffic at its signals). A shot with "bake": true gives
+//             cam and look as [x, height above the ground, z] in the bake frame (the map's coordinates)
 // Prints per shot the traffic's level counts (hdStats). Needs Chrome and the GPU.
 import fs from 'node:fs';
 import * as H from './playwright.config.mjs';
@@ -24,6 +27,17 @@ try {
   const path = await H.resolvePage(vite, pageId);
   const s = await H.loadSample(page, `${vite.base}${path}?bench=1&size=1280x800&quality=desktop&nostream=1&noworker=1${extra}`, errors, { timeout: 240000 });
   if (s.status !== 'ready') throw new Error(s.status + ' ' + s.note + ' ' + errors.join('|'));
+  // the shots (if written already) in world coordinates: a "bake" shot's from the bake frame and the ground under it
+  let shots = fs.existsSync(shotsFile) && await page.evaluate((shots) => {
+    const w = (window.__chicago || window.__atlanta || window.__nyc || window.__miami).world, o = w.offset;
+    const P = (p) => [p[0] - o.x, w.getGroundHeight(p[0] - o.x, p[2] - o.z) + p[1], p[2] - o.z];
+    return shots.map((sh) => (sh.bake ? { ...sh, cam: P(sh.cam), look: P(sh.look) } : sh));
+  }, JSON.parse(fs.readFileSync(shotsFile, 'utf8')));
+  if (shots && args.run) await page.evaluate(async ({ sh, secs }) => {
+    const g = window.__chicago || window.__atlanta || window.__nyc || window.__miami, cam = window.__sample.engine.camera;
+    cam.position.set(...sh.cam); cam.lookAt(...sh.look); cam.updateMatrixWorld();
+    for (let k = 0; k < secs * 30; k++) { g.world.update(1 / 30, cam.position); if (k % 150 === 0) await new Promise((r) => setTimeout(r)); }
+  }, { sh: shots[0], secs: +args.run });
   const cars = await page.evaluate(() => {
     const g = window.__chicago || window.__atlanta || window.__nyc || window.__miami, T = g.world.traffic, out = [];
     if (!T) return out;
@@ -32,9 +46,7 @@ try {
     return out;
   });
   fs.writeFileSync(`${prefix}-traffic.json`, JSON.stringify(cars));
-  let shots;
-  if (fs.existsSync(shotsFile)) shots = JSON.parse(fs.readFileSync(shotsFile, 'utf8'));
-  else {
+  if (!shots) {
     const modelL = String(args.lengths || '').split(',').filter(Boolean).map(Number);
     const isModel = (c) => !modelL.length || modelL.some((l) => Math.abs(l - c.L) < 0.002);
     const A = cars.filter((c) => c.active);

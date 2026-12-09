@@ -356,13 +356,14 @@ of `samples/atlanta-drive/map-edits.json` (17 new). Checked:
   and at most two waiting at the exit's end on 17th Street. Driven again with the ring open and the drives ending
   before the closures: the Connector from Fulton Street's on-ramp to the 17th Street exit in 328 s (314 s on a phone),
   Midtown to the fork in 339 s, stopped only behind traffic; the queue on Boulevard at the parkway's junction
-  (1707, -105 to 35) is in every Midtown drive, before the edge too. Looked at, not fixed: the parkway's two
-  carriageways make Boulevard two junctions 14 m apart, (1707, 41) and (1707, 55), and both take the same signal, the
-  one at (1707, 55) (the map's four stop lines there are clustered within 22 m into the signals drawn, the north one
-  22.2 m off the east one). One green serves both crossings at once and the 14 m of Boulevard between them counts as
-  inside the junction, so nothing holds a car there: a car turning or stopped in the median holds Boulevard behind
-  it. Giving a divided junction a signal for each crossing changes the clustering that draws the signal heads in all
-  four cities, so it is left for its own change.
+  (1707, -105 to 35) was in every Midtown drive, before the edge too. The parkway's two carriageways make Boulevard
+  two junctions 14 m apart, (1707, 41) and (1707, 55), and both took the signal drawn at (1707, 55); but the parkway,
+  a trunk road, drove through on Boulevard's green (no road of trunk class or above stopped at a signal), and nothing
+  held a car in the 14 m between the crossings, so a car turning or stopped in the median held Boulevard behind it,
+  and the parkway's opposed left turns there could lock for good. Fixed in the engine for every divided road's
+  junction (CHANGELOG): one signal over both crossings, a way through the median one movement, the parkway stopping
+  at the light. Driven again with the traffic in the page: Midtown to the fork in 372 s; on Boulevard the car stopped
+  once, behind cars at the red light at Highland Avenue (1709, -113), and crossed the parkway without stopping.
 - **The Beltline Eastside Trail** crosses the parkway at the fork (2860, -420). The map has the parkway on bridges
   over it; the game holds the parkway in its cutting there and builds no footbridge, so the trail ends either side
   of it, at (2858, -458) and (2858, -404): the edit `gap` leaves the 54 m between out of the map (before, the trail

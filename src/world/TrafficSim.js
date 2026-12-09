@@ -55,6 +55,8 @@ const KEY_OFF = 4096;
 const ckey = (i, k) => (i + KEY_OFF) * 8192 + (k + KEY_OFF);
 const MAX_SLICES = 10;
 const SIG_UNKNOWN = 255;
+const SIG_BOX = 4;          // m: a junction node this far outside a signal's box still takes it
+const MEDIAN_HOLD = 8;      // m: a median lane this long holds a car clear of the crossing behind it (its own stop line)
 /** Floats per vehicle in writePoses(): x, y, z, yaw, pitch, brake, speed, yaw rate, flags (1 active, 2 respawned, 4 respawned in view: grow in). */
 export const POSE_STRIDE = 9;
 
@@ -125,63 +127,13 @@ export function playerInfoFrom(src, out = {}) {
 }
 
 /**
- * Junction signal layout for the sim: one entry per Props signal (`props.signals[i]` <-> `infos[k].si`): junction centre
- * and the two phase directions. Clusters the city's signal nodes exactly like Props.buildSignals and reads the two
- * crossing roads from net.segHash; if that does not line up with the rendered signals, derives the layout from the
- * signal heads (`props.bulbs` instance matrices). Plain data (structured-cloneable for the worker).
+ * Junction signal layout for the sim: one entry per Props signal (`props.signals[i]` <-> `infos[i].si`, the junction
+ * Props.buildSignals found): its centre, the two crossing roads' directions (the phase groups) and half widths (the
+ * junction's box: a divided road's covers both its crossings). Plain data (structured-cloneable for the worker).
  */
-export function buildSignalInfos({ data, net, props }) {
-  const P = props;
-  if (!P || !Array.isArray(P.signals) || !P.signals.length) return [];
-  let infos = [];
-  try {
-    const pts = (data && data.signals || []).filter((p) => p && isFinite(p[0]) && isFinite(p[1]));
-    const clusters = [];
-    for (const p of pts) { // identical clustering to Props.buildSignals so infos[i] <-> props.signals[i]
-      const c = clusters.find((c) => (c.x - p[0]) ** 2 + (c.z - p[1]) ** 2 < 22 * 22);
-      if (c) { c.n++; c.x += (p[0] - c.x) / c.n; c.z += (p[1] - c.z) / c.n; c.pts.push(p); }
-      else clusters.push({ x: p[0], z: p[1], n: 1, pts: [p] });
-    }
-    for (const c of clusters) {
-      const found = [];
-      for (const p of c.pts) {
-        net.segHash.forEachNear(p[0], p[1], 3, (seg) => {
-          const R = seg.road;
-          if (!R || R.st.minor || R.st.base === 'service') return;
-          const dx = seg.bx - seg.ax, dz = seg.bz - seg.az, L = Math.hypot(dx, dz) || 1;
-          found.push({ hw: R.st.hw, dir: [dx / L, dz / L], seg });
-        });
-      }
-      if (!found.length) continue;
-      found.sort((a, b) => b.hw - a.hw);
-      const A = found[0];
-      const B = found.find((f) => Math.abs(f.dir[0] * A.dir[0] + f.dir[1] * A.dir[1]) < 0.8);
-      if (!B) continue;
-      const cen = lineIntersect(A.seg, B.seg) || [c.x, c.z];
-      if ((cen[0] - c.x) ** 2 + (cen[1] - c.z) ** 2 > 30 * 30) continue;
-      infos.push({ x: cen[0], z: cen[1], a: A.dir, b: B.dir });
-    }
-  } catch (e) { infos = []; }
-  if (infos.length === P.signals.length) {
-    infos.forEach((f, i) => { f.si = i; f.offset = P.signals[i].offset || 0; });
-  } else {
-    // fallback: derive junction centre + phase directions from the rendered signal heads
-    infos = [];
-    const m = new THREE.Matrix4(), pos = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
-    P.signals.forEach((sig, si) => {
-      if (!P.bulbs || !sig.heads || !sig.heads.length) return;
-      let sx = 0, sz = 0; const dir = [null, null];
-      for (const h of sig.heads) {
-        P.bulbs.getMatrixAt(h.idx[0], m); m.decompose(pos, q, sc);
-        sx += pos.x; sz += pos.z;
-        if (!dir[h.group]) { const f = new THREE.Vector3(0, 0, 1).applyQuaternion(q); dir[h.group] = [f.x, f.z]; }
-      }
-      if (!dir[0] || !dir[1]) return;
-      infos.push({ x: sx / sig.heads.length, z: sz / sig.heads.length, a: dir[0], b: dir[1], si, offset: sig.offset || 0 });
-    });
-    console.warn('[Traffic] signal layout mismatch, using head-derived signals', infos.length);
-  }
-  return infos;
+export function buildSignalInfos({ props }) {
+  const S = props && props.signals;
+  return Array.isArray(S) ? S.map((s, si) => ({ x: s.x, z: s.z, a: s.a, b: s.b, ha: s.ha, hb: s.hb, si, offset: s.offset || 0 })) : [];
 }
 
 // ------------------------------------------------------------------ polyline helpers
@@ -285,13 +237,6 @@ function polyMinD2(A, B, lim2) {
   }
   return best;
 }
-function lineIntersect(s1, s2) {
-  const x1 = s1.ax, z1 = s1.az, x2 = s1.bx, z2 = s1.bz, x3 = s2.ax, z3 = s2.az, x4 = s2.bx, z4 = s2.bz;
-  const d = (x1 - x2) * (z3 - z4) - (z1 - z2) * (x3 - x4);
-  if (Math.abs(d) < 1e-6) return null;
-  const t = ((x1 - x3) * (z3 - z4) - (z1 - z3) * (x3 - x4)) / d;
-  return [x1 + t * (x2 - x1), z1 + t * (z2 - z1)];
-}
 /** The lane of `ls` whose end (atEnd) or start lies nearest to (x, z). */
 function nearest(ls, x, z, atEnd) {
   let best = null, bd = Infinity;
@@ -328,7 +273,7 @@ export class TrafficSim {
   /**
    * @param {object} o
    * @param {Array} o.roads  TrafficSim.roadsFrom(net) (plain data: pts, st, bridge, hs, filler, name)
-   * @param {Array} [o.signals]  buildSignalInfos(...) ([{ x, z, a, b, si, offset }])
+   * @param {Array} [o.signals]  buildSignalInfos(...) ([{ x, z, a, b, ha, hb, si, offset }])
    * @param {(x, z, yRef) => number} [o.groundAt]  drivable-surface height (world.getGroundHeight) for the height bake
    * @param {{heights: Float32Array, index: Uint32Array}} [o.baked]  pre-baked heights (worker) instead of groundAt
    * @param {{x, z}} [o.spawn]  initial vehicles spread around this point
@@ -732,36 +677,70 @@ export class TrafficSim {
 
   _buildControls() {
     const infos = this.sigInfos;
+    // a junction node takes the signal whose box it lies in: within both crossing roads' half widths (a divided road's
+    // both carriageways) of their centre lines, give or take SIG_BOX m (a side street's junction a few metres along is
+    // not part of it)
     for (const n of this.nodes) {
       if (n.ends.length < 3) continue;
-      let best = null, bd = 20 * 20;
-      for (const f of infos) { const d = (f.x - n.x) ** 2 + (f.z - n.z) ** 2; if (d < bd) { bd = d; best = f; } }
+      let best = null, bd = Infinity;
+      for (const f of infos) {
+        const dx = n.x - f.x, dz = n.z - f.z, d = dx * dx + dz * dz;
+        if (d < bd && Math.abs(dx * f.a[1] - dz * f.a[0]) <= f.ha + SIG_BOX && Math.abs(dx * f.b[1] - dz * f.b[0]) <= f.hb + SIG_BOX) { bd = d; best = f; }
+      }
       n.sig = best;
     }
+    // and so does a junction whose road to one in the box is too short to hold a car (MEDIAN_HOLD): no stop line could
+    // stand between them
+    const join = [];
+    for (const L of this.lanes) {
+      if (L.conn || L.len >= MEDIAN_HOLD) continue;
+      if (!L.from.sig && L.to.sig && L.from.ends.length >= 3) join.push(L.from, L.to.sig);
+      if (!L.to.sig && L.from.sig && L.to.ends.length >= 3) join.push(L.to, L.from.sig);
+    }
+    for (let i = 0; i < join.length; i += 2) join[i].sig = join[i + 1];
+    // a way through one junction over such a short lane (a divided road's median) is one movement: the connector into
+    // the lane takes on the crossings of those out of it (and of the connectors into the short lanes those lead out of),
+    // so a car is let into the first crossing only when the second is clear too and never waits between them, inside
+    // the junction, for a car it would cross. Merges (the same lane out) stay with the second crossing: the cars
+    // follow each other through it
+    const lanes = this.lanes, ins = new Map(); // short lane inside a junction -> the connectors into it
+    for (const A of lanes) {
+      if (!A.conn) continue;
+      const D = lanes[A.dst];
+      if (D.len >= MEDIAN_HOLD || !D.from.sig || D.from.sig !== D.to.sig) continue;
+      let a = ins.get(D); if (!a) ins.set(D, (a = [])); a.push(A);
+    }
+    const add = [], pair = (A, K) => { if (K !== A && K.src !== A.src) add.push(A, K); };
+    for (const [D, As] of ins) for (const bid of D.outs) for (const kid of lanes[bid].conf) {
+      const K = lanes[kid];
+      if (K.dst === lanes[bid].dst) continue;
+      for (const A of As) { pair(A, K); for (const A2 of ins.get(lanes[K.src]) || []) pair(A, A2); }
+    }
+    for (let i = 0; i < add.length; i += 2) { const A = add[i], K = add[i + 1]; if (A.conf.indexOf(K.id) < 0) { A.conf.push(K.id); K.conf.push(A.id); } }
     let ns = 0, nst = 0;
     for (const n of this.nodes) {
       if (n.ends.length < 3) continue;
       for (const L of n.inc) {
-        if (!(L.endTrim > 0.5) || L.bridge || L.rank >= 5) continue;
-        if (n.sig) {
-          if (L.from.sig === n.sig) continue; // already inside this junction (dual carriageway)
-          const ni = L.x.length;
-          let dx = L.x[ni - 1] - L.x[ni - 2], dz = L.z[ni - 1] - L.z[ni - 2]; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
-          const f = n.sig;
+        if (!(L.endTrim > 0.5) || L.bridge) continue;
+        const ni = L.x.length;
+        let dx = L.x[ni - 1] - L.x[ni - 2], dz = L.z[ni - 1] - L.z[ni - 2]; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+        let maxOther = -1; // the highest class of a road crossing this lane here
+        for (const o of n.ends) if (o.e !== L.edge && lineAngle(dx, dz, o.dx, o.dz) > 0.45) maxOther = Math.max(maxOther, o.e.rank);
+        const f = n.sig;
+        // a signal holds every approach but a freeway's own lanes: a trunk road or a ramp stops at the light where a
+        // street crosses it (a merge that only falls inside the box, from a cutting below, does not) and its lane can
+        // hold a car (not a stub between freeway junctions, too close behind them to stop for it)
+        if (f && (L.rank < 5 || (maxOther >= 0 && L.len >= MEDIAN_HOLD && (L.rank < 6 || L.edge.st.link)))) {
+          // the stretch between two crossings of one junction (a divided road's median): inside the junction, crossed in
+          // one go, unless it holds a car clear of the crossing behind (MEDIAN_HOLD): then a stop line of its own
+          if (L.from.sig === f && L.len < MEDIAN_HOLD) continue;
           L.ctrl = CTRL_SIGNAL; L.sig = f;
           L.grp = Math.abs(dx * f.a[0] + dz * f.a[1]) >= Math.abs(dx * f.b[0] + dz * f.b[1]) ? 0 : 1;
           ns++;
           continue;
         }
         // unsignalised crossing: minor approaches stop; low-class equal approaches all-way stop (SF style)
-        let maxOther = -1;
-        const ni = L.x.length;
-        let dx = L.x[ni - 1] - L.x[ni - 2], dz = L.z[ni - 1] - L.z[ni - 2]; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
-        for (const o of n.ends) {
-          if (o.e === L.edge) continue;
-          if (lineAngle(dx, dz, o.dx, o.dz) > 0.45) maxOther = Math.max(maxOther, o.e.rank);
-        }
-        if (maxOther < 0) continue;
+        if (maxOther < 0 || L.rank >= 5) continue;
         if (L.rank < maxOther || (L.rank <= 2 && maxOther <= 2)) { L.ctrl = CTRL_STOP; nst++; }
         else L.ctrl = CTRL_YIELD;
       }
@@ -1182,13 +1161,14 @@ export class TrafficSim {
   /** Connector Cn is unusable now: a conflicting connector is reserved, or its exit lane is backed up. */
   _connBlocked(v, Cn) {
     const lanes = this.lanes;
-    // after a long wait, ignore reservations held by vehicles that are themselves stuck - never vehicles in the junction
+    // after a long wait, ignore reservations held by vehicles that are themselves stuck (standing, not moving off: one
+    // that has just reserved from a standstill is going) - never vehicles in the junction
     for (const cid of Cn.conf) {
       const K = lanes[cid];
       if (K.occ <= 0 || v.res.indexOf(cid) >= 0) continue;
       if (K.veh.length) return 'conf' + cid; // never into a junction path crossed by a vehicle that is in it
       if (v.waitT < 12) return 'conf' + cid;
-      for (const u of K.holders) if (u.v > 0.3) return 'conf' + cid;
+      for (const u of K.holders) if (u.v > 0.3 || u.acc > 0.2) return 'conf' + cid;
     }
     const D = lanes[Cn.dst];
     if (D.veh.length) { const u = D.veh[0]; if (u !== v && u.s - u.L * 0.5 < v.L + 2 && u.v < 3) return 'full'; }

@@ -32,6 +32,7 @@ system temp folder. Coordinates are the bake frame: metres from the map's centre
 | What does this place look like from here? | `node tools/checks/shots.mjs <city> tools/checks/data/<city>-shots.json <prefix>` | the pictures | about 1 min; GPU, second lane | Every before/after of the round |
 | How much did a picture change? | `node tools/checks/pictures.mjs diff a.png b.png [change.png]`, `... sheet spec.json` | `changed` near 0 % for "nothing should change" | seconds; Chrome | The test picture that differed between loads |
 | Can a car drive every ramp, bridge and main street? | `node tools/checks/drive.mjs <city> tools/checks/data/<city>-routes.json [--only=a,b]` | `all N route(s) clean` (no hits, no falls, every route done) | 1 min load, then about 30 s a route; GPU, second lane | The bridge work in Atlanta |
+| Does the traffic flow, or jam in a junction? | `node --import ./test/helpers/dom-shim.mjs tools/checks/traffic-flow.mjs <city> [--at=x,z] [--src=dir]` | measurements, no verdict: before and after a change on the same points and seeds, nothing worse | about 20 s a 10-minute run, three runs; no | "Every Midtown drive queues on Boulevard" (the divided roads' junctions) |
 | Did this change make a view slower? | `node tools/checks/perf-ab.mjs <base-ref> [view ...]` | tip within the base's own spread, picture `same` | about 1.5 min per view per run, four runs; GPU, main queue, quiet | "One run is not a measurement" (attempts 18 and 19) |
 | What does a longer map cost, and what gives out first? | `node tools/checks/long-map.mjs [--km=5,10,20] [--tiers=desktop,mobile] [--angle=deg]` | measurements, no verdict: per length and tier the load by phase, heap, raster, colliders, what goes to the traffic worker, the frame standing and driving; each per km and where heap and frame meet their budgets | about 1.5 min a length and tier; GPU, main queue, quiet | "Grow the maps past their squares" (step 1 of the plan: measure first) |
 | Is it faster than the baseline, with the same picture? | `npm run perf [view ...]` | exit 0 (2 is noise: run again) | 1 to 2 min per view; GPU | The performance ratchet ([bench/README.md](../bench/README.md)) |
@@ -296,6 +297,25 @@ all 2 route(s) clean
 ```
 
 (48 s for the two routes with `--time=world.walls.update`; the timings are in ms).
+
+### `tools/checks/traffic-flow.mjs`: does the traffic flow?
+
+The traffic in Node, no browser: the city's lane graph and signals as the game builds them, run 10 minutes (`--secs`)
+with a game's camera 70 m south of a point (`--at`, the spawn when left out), so cars stuck out of view are taken away
+as in the game, once per seed (`--seeds=11,12,13`). Per run: the mean speed, the share of cars standing, junction
+entries a minute, cars that stood over 5 s inside a signal's junction (on its connectors or between two of its
+nodes) with their car-seconds, cars idle over 120 s at the end and entries on red (a car committed before the light
+changed counts). The before comes from another commit's engine: `git archive <ref> src | tar -x -C <dir>`, then
+`--src=<dir>/src`. Without the camera's view (a bare `TrafficSim`, every car counted as seen) no stuck car is ever
+taken away and the whole district's jams pile up round the point. The divided roads' fix, at three points a city
+(the means of nine runs, before and after): Atlanta 3.6 and 3.9 m/s, 262 and 286 entries a minute, 7.0 and 2.1 cars
+stuck in a junction; Chicago 3.3 and 3.8, 397 and 457, 22.2 and 11.7; New York 3.4 and 3.5, 229 and 230, 9.9 and 9.0;
+Miami 5.4 and 5.6, 318 and 322, 2.0 and 0.4. Sample:
+
+```text
+{"city":"atlanta","at":"1707,48","secs":600,"seed":11,"speed":3.31,"stopped":48.6,"entries":258,"box":2,"boxS":48,"idle":0,"red":2}
+atlanta at 1707,48, 1 run(s) of 600 s: speed 3.31 m/s, stopped 48.6 %, entries 258 a minute, box 2 (48 car-s), idle 0, red 2
+```
 
 ### `tools/checks/perf-ab.mjs`: did this change make a view slower?
 

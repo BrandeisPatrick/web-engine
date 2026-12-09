@@ -1,6 +1,38 @@
 # Changelog
 
 ## Unreleased
+- A divided road's junction works as one junction, in all four cities (Atlanta's Boulevard queued at Freedom Parkway
+  in every Midtown drive; docs/cities/atlanta.md). A road built as two one-way carriageways makes a street it crosses
+  two junctions a median apart; the signal stood on one of them, and the traffic took in whatever lay within 20 m of
+  its centre.
+  - `Props.buildSignals` reads such a road whole: one signal box over both crossings, centred between the
+    carriageways, its poles at the box's outer corners; a second cluster of the map's signal nodes inside a box makes
+    no second signal. The traffic takes the layout from Props (`buildSignalInfos({ props })`; its own copy of the
+    clustering and the fallback from the drawn heads are gone).
+  - The lane graph (`TrafficSim`) gives a junction the signal whose box holds it (not the nearest within 20 m, which
+    also took in side streets a few metres off), and with it any junction joined to it by a lane too short to hold a
+    car (8 m). A way through such a lane is one movement: the connector into it takes on the crossings of those out of
+    it, so a car goes in only when it can clear both and never waits in the median for a car it would cross. A median
+    that holds a car has its own stop line.
+  - Trunk roads and ramps stop at a signal where a street crosses them; before, nothing of trunk class or above did
+    (Freedom Parkway crossed Boulevard on Boulevard's green). Freeway lanes, and ramp stubs too short to stop on, still
+    do not.
+  - After 12 s of waiting a car ignores a reservation only when its holder stands and is not moving off: one that had
+    just reserved from a standstill counted as stuck, so two cars could take crossing paths at once (the parkway's
+    opposed left turns in Boulevard's median locked for good).
+  - Divided junctions: Atlanta 19, Chicago 62, New York 2, Miami 23. Before, 73 of them took both crossings into one
+    signal with nothing to hold a car between (the Boulevard fault), 10 gave each crossing a signal of its own on its
+    own clock and 19 left a crossing with no signal; 4 have one junction in the lane graph. Signals: Atlanta 263 to
+    262, Chicago 188 to 179, Miami 61 to 60. Signal heads: Atlanta 2050 to 2084, Chicago 1682 to 1877, New York 1280
+    to 1287, Miami 278 to 293 (poles at the outer corners find a sidewalk more often).
+  - The traffic, 10 minutes at three points a city with three seeds (`tools/checks/traffic-flow.mjs`, new; the means,
+    before and after): Atlanta 3.6 and 3.9 m/s, 43 and 34 % of cars standing, 262 and 286 junction entries a minute,
+    7.0 and 2.1 cars stuck over 5 s inside a junction; Chicago 3.3 and 3.8 m/s, 50 and 43 %, 397 and 457, 22.2 and
+    11.7; New York 3.4 and 3.5 m/s, 33 and 33 %, 229 and 230, 9.9 and 9.0; Miami 5.4 and 5.6 m/s, 14 and 13 %, 318
+    and 322, 2.0 and 0.4. Where a trunk street meets signals it now waits at them (Miami's 5th Street: 12 and 13 %
+    standing).
+  - `test/browser/traffic-shots.mjs --run=<s>` lets the traffic run at the first shot before the pictures (a place
+    away from the bench poses); a shot may be given in the bake frame (`"bake": true`).
 - Atlanta's stage 1 (step 5 of the plan to grow the maps past their squares; docs/cities/atlanta.md): the whole
   Downtown Connector from the I-20 crossing to the 17th Street bridge, Midtown, and Freedom Parkway with the fork round
   the park and Ponce de Leon Avenue, added to the core with `--add` (`samples/atlanta-drive/area.json`). The map is
