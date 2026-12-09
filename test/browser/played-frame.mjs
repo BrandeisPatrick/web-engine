@@ -46,18 +46,45 @@
 // (within 2 ms of it) and simulated seconds per second (1: the simulation keeps real time).
 //   node test/browser/played-frame.mjs --route [page ...] [--trace] [--quality=mobile] [--size=WxH] [--scale=s]
 //     [--novsync] [--shots=dir] [--fps=30|0] [--out=file.json]
+//
+// --highway[=m/s] (a route mode, judged: the highway drive): the page's freeway at highway speed, both ways. The route
+// is the map's longest freeway carriageway (oneway motorway ways joined end to start, the straightest on) and the
+// longest one running the other way, each from past the last closure or work-zone drum at its start to short of the
+// first one ahead (world.edges); the autopilot drives each leg at up to 30 m/s (or the speed given), changing to the
+// lane beside with the most room past slower traffic. The two legs are timed apart (the car is put at the second
+// leg's start and the tiles round it built first) and the same numbers are reported per leg, and also: what streamed
+// in and how far ahead (building tiles from nothing, their near level, and the near level that came after the LOD had
+// already passed its switch: late), how far up the road the farthest building (a tile, or a far box: MapWorld
+// streaming.far) and the farthest car (the fleet's, or a far car: traffic.far) in view are (sampled every 0.25 s),
+// where the props and street kit and the freeway kit came into view (each piece shown since the last sample that
+// stands in the view: the nearest tenth and the median distance; a near pop shows as a low tenth), the most triangles
+// and draw calls of any frame and the heap after a forced GC at the end of each leg. The phone tier (--quality=mobile)
+// runs as played: 1280x720 (the phone bench's size), vsync on, the 30 cap; it fails (exit 1) on a frame over 50 ms,
+// over 1 % of the cap's ticks missed, a frame drawing more than the phone's triangle budget or a heap past its budget
+// (bench/budgets.json, the page's mobile view). The desktop tier runs at
+// 1920x1080 with vsync and the cap off, so a frame takes as long as its work: it fails on a median over the played
+// frame's budget (20 ms, bench/budgets.json `played`), a frame over 50 ms or a heap past the desktop view's budget.
+// --size and --fps override the defaults. --shots=<dir> saves a JPEG at a quarter, half and three quarters of each leg
+// (the frames around a picture are left out of the numbers), the same places every run: pictures before and after.
+// --dist=<dir> serves another build as it is (a copy of dist/ made before a change), never rebuilt: the before run.
+// --query=<k=v&...> adds to the page's URL (an A/B on one build: --query=nofar=1, the city without its far city).
+//   node test/browser/played-frame.mjs --highway [page ...] [--quality=mobile] [--size=WxH] [--shots=dir] [--dist=dir]
+//     [--query=k=v] [--out=f.json]
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
-import { repoRoot, headlessArgs, parseArgs, launchChrome, watchErrors, loadSample, withTimeout, onSignals, formatTable } from './playwright.config.mjs';
+import { repoRoot, headlessArgs, parseArgs, launchChrome, watchErrors, loadSample, withTimeout, onSignals, formatTable, pageTotals } from './playwright.config.mjs';
 
 const args = parseArgs();
-const cfg = JSON.parse(fs.readFileSync(path.join(repoRoot, 'bench', 'budgets.json'), 'utf8')).played;
-const pages = args._.length ? args._ : Object.keys(cfg.pages);
+const BUDGETS = JSON.parse(fs.readFileSync(path.join(repoRoot, 'bench', 'budgets.json'), 'utf8')), cfg = BUDGETS.played;
+const HWY = args.highway ? (args.highway === true ? 30 : +args.highway) : 0; // --highway[=m/s]: the freeway drive
+if (HWY) args.route = args.route || true;
+const pages = args._.length ? args._ : HWY ? ['atlanta-drive'] : Object.keys(cfg.pages);
 for (const p of pages) if (!cfg.pages[p]) { console.error(`[played-frame] unknown page '${p}' (bench/budgets.json played: ${Object.keys(cfg.pages).join(', ')})`); process.exit(1); }
-const [W, H] = ((args.route && args.size) || cfg.size).split('x').map(Number); // --route --size=WxH: another screen
-const dist = path.join(repoRoot, 'dist');
+const PHONE = args.quality === 'mobile';
+const [W, H] = ((args.route && args.size) || (HWY && PHONE ? '1280x720' : cfg.size)).split('x').map(Number); // --route --size=WxH: another screen
+const dist = args.dist ? path.resolve(String(args.dist)) : path.join(repoRoot, 'dist');
 
 // ------------------------------------------------------------------------------------------- production build
 /** Newest modification time (ms) of a file under `dir`, skipping folders named in `skip`. */
@@ -71,7 +98,7 @@ function newest(dir, skip) {
 }
 const builtAt = fs.existsSync(path.join(dist, 'index.html')) ? fs.statSync(path.join(dist, 'index.html')).mtimeMs : 0;
 const sourceAt = Math.max(newest(path.join(repoRoot, 'src'), new Set()), newest(path.join(repoRoot, 'samples'), new Set([path.join(repoRoot, 'samples', 'public')])));
-if (builtAt < sourceAt) {
+if (args.dist) { if (!builtAt) { console.error(`[played-frame] --dist: no index.html in ${dist}`); process.exit(1); } } else if (builtAt < sourceAt) {
   console.log(`[played-frame] ${builtAt ? 'dist/ is older than the sources' : 'no dist/'}: npm run build`);
   execSync('npm run build', { cwd: repoRoot, stdio: 'inherit' });
 }
@@ -161,79 +188,164 @@ function playWindow(ms) {
 // systems (their ms, as the profiler folds them), the fixed steps ('sim') and the render, and within them parts of
 // the world and the car wrapped here (nothing is added to the engine). The record starts at go() and the
 // performance mark 'route' (the trace's clock).
-function routeSetup({ sec, scale }) {
+// highway ({ speed }): the legs are the freeway's (header, --highway) and the autopilot keeps a lane, changing to the
+// one beside with the most room past a slower car. Each leg is a record of its own: leg(k) puts the car at its start,
+// go() starts the record, stop() returns it.
+function routeSetup({ sec, scale, highway }) {
   const SM = window.__sample, E = SM.engine, G = SM.game, W = G.world, P = E.profiler, B = W.bounds;
-  const OK = /^(primary|secondary|tertiary|residential|trunk|unclassified|living_street)$/;
-  const R = W.data.roads.filter((r) => r && r.p && r.p.length > 1 && OK.test(r.c));
-  const at = new Map(), K = (x, z) => `${Math.round(x)},${Math.round(z)}`;
-  R.forEach((r, ri) => r.p.forEach((p, i) => { const k = K(p[0], p[1]); if (!at.has(k)) at.set(k, []); at.get(k).push([ri, i]); }));
-  const inside = (p, m) => p[0] > B.minX + m && p[0] < B.maxX - m && p[1] > B.minZ + m && p[1] < B.maxZ - m;
-  const moves = ([x, z]) => { // [road, vertex, +1 | -1] leaving the vertex at (x, z)
-    const out = [];
-    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const [ri, i] of at.get(K(x + a, z + b)) || []) {
-      const r = R[ri], p = r.p[i];
-      if (Math.hypot(p[0] - x, p[1] - z) > 1.5) continue;
-      if (i + 1 < r.p.length) out.push([ri, i, 1]);
-      if (i > 0 && !r.o) out.push([ri, i, -1]);
+  const K = (x, z) => `${Math.round(x)},${Math.round(z)}`;
+  const unit = (a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l, l]; };
+  // a leg: the dense line every 2 m (X, Z, S: m along it) and, on the highway, the lanes there (NL lanes of LW m)
+  const dense = (pieces) => { // pieces: [[ax, az, bx, bz, right offset, lanes, lane width]]
+    const X = [], Z = [], S = [], NL = [], LW = [];
+    for (const [ax, az, bx, bz, off, nl, lw] of pieces) {
+      const [ux, uz, l] = unit([ax, az], [bx, bz]);
+      for (let s = 0; s < l; s += 2) {
+        X.push(ax + ux * s - uz * off); Z.push(az + uz * s + ux * off); NL.push(nl); LW.push(lw);
+        S.push(S.length ? S.at(-1) + Math.hypot(X.at(-1) - X.at(-2), Z.at(-1) - Z.at(-2)) : 0);
+      }
     }
-    return out;
+    return { X, Z, S, NL, LW };
   };
-  const end = ([ri, i, d]) => R[ri].p[i + d];
-  const dir = ([ri, i, d]) => { const a = R[ri].p[i], b = R[ri].p[i + d], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l, l]; };
-  const turn = (u, v) => Math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1]); // + right
-  const next = (m) => { const u = dir(m); return moves(end(m)).map((n) => ({ m: n, t: turn(u, dir(n)) })).filter((o) => Math.abs(o.t) < 2.4); };
-  const open = (m) => { // straight on from m for 150 m: inside the map, no dead end
-    for (let len = 0, n = 0; len < 150; n++) {
-      if (n > 80 || !inside(end(m), 60)) return false;
-      len += dir(m)[2];
-      const c = next(m).sort((a, b) => Math.abs(a.t) - Math.abs(b.t))[0];
-      if (!c) return false;
-      m = c.m;
+  const legs = [];
+  let turns = 0;
+  if (!highway) {
+    const OK = /^(primary|secondary|tertiary|residential|trunk|unclassified|living_street)$/;
+    const R = W.data.roads.filter((r) => r && r.p && r.p.length > 1 && OK.test(r.c));
+    const at = new Map();
+    R.forEach((r, ri) => r.p.forEach((p, i) => { const k = K(p[0], p[1]); if (!at.has(k)) at.set(k, []); at.get(k).push([ri, i]); }));
+    const inside = (p, m) => p[0] > B.minX + m && p[0] < B.maxX - m && p[1] > B.minZ + m && p[1] < B.maxZ - m;
+    const moves = ([x, z]) => { // [road, vertex, +1 | -1] leaving the vertex at (x, z)
+      const out = [];
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const [ri, i] of at.get(K(x + a, z + b)) || []) {
+        const r = R[ri], p = r.p[i];
+        if (Math.hypot(p[0] - x, p[1] - z) > 1.5) continue;
+        if (i + 1 < r.p.length) out.push([ri, i, 1]);
+        if (i > 0 && !r.o) out.push([ri, i, -1]);
+      }
+      return out;
+    };
+    const end = ([ri, i, d]) => R[ri].p[i + d];
+    const dir = ([ri, i, d]) => unit(R[ri].p[i], R[ri].p[i + d]);
+    const turn = (u, v) => Math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1]); // + right
+    const next = (m) => { const u = dir(m); return moves(end(m)).map((n) => ({ m: n, t: turn(u, dir(n)) })).filter((o) => Math.abs(o.t) < 2.4); };
+    const open = (m) => { // straight on from m for 150 m: inside the map, no dead end
+      for (let len = 0, n = 0; len < 150; n++) {
+        if (n > 80 || !inside(end(m), 60)) return false;
+        len += dir(m)[2];
+        const c = next(m).sort((a, b) => Math.abs(a.t) - Math.abs(b.t))[0];
+        if (!c) return false;
+        m = c.m;
+      }
+      return true;
+    };
+    // the start: the drivable segment nearest the car, the way it points
+    const c0 = G.player.vc, hx = -Math.sin(c0.heading), hz = -Math.cos(c0.heading);
+    let cur = null, bd = Infinity;
+    R.forEach((r, ri) => { for (let i = 0; i < r.p.length - 1; i++) for (const d of r.o ? [1] : [1, -1]) {
+      const m = [ri, d > 0 ? i : i + 1, d], a = r.p[m[1]], u = dir(m), t = Math.max(0, Math.min(u[2], (c0.position.x - a[0]) * u[0] + (c0.position.z - a[1]) * u[1]));
+      const dd = Math.hypot(a[0] + u[0] * t - c0.position.x, a[1] + u[1] * t - c0.position.z) + (u[0] * hx + u[1] * hz < 0.3 ? 50 : 0);
+      if (dd < bd && inside(a, 60) && open(m)) { bd = dd; cur = m; }
+    } });
+    // the walk: vertices with their segment's direction and the right-hand offset
+    const pts = [], seen = new Set(), LEN = sec * 22 + 300;
+    let dist = 0, since = 0, side = 1;
+    const back = []; // the junctions passed, with the moves not taken: a walk that runs out goes back to the last one
+    { const a = R[cur[0]].p[cur[1]], u = dir(cur); pts.push([a[0], a[1], u[0], u[1], R[cur[0]].o ? 0 : 1.7]); }
+    for (let it = 0; dist < LEN && it < 20000; it++) {
+      const r = R[cur[0]], b = end(cur), u = dir(cur);
+      pts.push([b[0], b[1], u[0], u[1], r.o ? 0 : 1.7]);
+      dist += u[2]; since += u[2]; seen.add(K(b[0], b[1]));
+      const c = next(cur).filter((o) => open(o.m));
+      if (!c.length) {
+        while (back.length && !back.at(-1).rest.length) back.pop();
+        if (!back.length) break;
+        const j = back.at(-1); pts.length = j.n; ({ dist, since, side, turns } = j); cur = j.rest.shift();
+        continue;
+      }
+      const fresh = c.filter((o) => !seen.has(K(...end(o.m)))), pool = fresh.length ? fresh : c;
+      let pick = since > 220 ? pool.filter((o) => Math.abs(o.t) > 0.9 && Math.abs(o.t) < 2.2).sort((a, b) => side * (b.t - a.t))[0] : null;
+      if (pick) { since = 0; side = -side; turns++; } else pick = pool.sort((a, b) => Math.abs(a.t) - Math.abs(b.t))[0];
+      back.push({ n: pts.length, dist, since, side, turns, rest: c.filter((o) => o !== pick).map((o) => o.m) });
+      cur = pick.m;
     }
-    return true;
+    legs.push(dense(pts.slice(1).map(([bx, bz, , , off], k) => [pts[k][0], pts[k][1], bx, bz, off, 1, 0])));
+  } else {
+    // the freeway: oneway motorway (else trunk) ways joined end to start, the straightest on (a ramp only where the main
+    // line ends), each chain from a way nothing leads into
+    const cls = W.data.roads.some((r) => r && r.c === 'motorway' && r.o) ? 'motorway' : 'trunk';
+    const FW = W.data.roads.filter((r) => r && r.p && r.p.length > 1 && r.o && (r.c === cls || r.c === `${cls}_link`));
+    const from = new Map(), ends = new Set();
+    FW.forEach((r, i) => { const k = K(...r.p[0]); if (!from.has(k)) from.set(k, []); from.get(k).push(i); ends.add(K(...r.p.at(-1))); });
+    const near = (p) => { const o = []; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const j of from.get(K(p[0] + a, p[1] + b)) || []) if (Math.hypot(FW[j].p[0][0] - p[0], FW[j].p[0][1] - p[1]) < 1.5) o.push(j); return o; };
+    const lead = new Set(); FW.forEach((r) => { for (const j of near(r.p.at(-1))) lead.add(j); });
+    const obs = W.edges ? [...W.edges.closures, ...W.edges.spots] : []; // closures and work-zone drums (world frame)
+    const cand = [];
+    FW.forEach((r0, i0) => {
+      if (r0.c !== cls || lead.has(i0)) return;
+      const seq = [r0], seen = new Set([i0]);
+      for (let cur = r0; ;) {
+        const u = unit(cur.p.at(-2), cur.p.at(-1));
+        const nx = near(cur.p.at(-1)).filter((j) => !seen.has(j)).map((j) => { const v = unit(FW[j].p[0], FW[j].p[1]); return { j, d: u[0] * v[0] + u[1] * v[1] }; })
+          .filter((o) => o.d > 0.5).sort((x, y) => (FW[y.j].c === cls) - (FW[x.j].c === cls) || y.d - x.d);
+        if (!nx.length) break;
+        seen.add(nx[0].j); cur = FW[nx[0].j]; seq.push(cur);
+      }
+      const pieces = [];
+      for (const r of seq) {
+        const nl = Math.max(1, r.l || 2), w = r.w || nl * 3.6 + 4, lw = Math.max(2.8, Math.min(3.7, (w - 3.5) / nl));
+        for (let i = 0; i < r.p.length - 1; i++) pieces.push([r.p[i][0], r.p[i][1], r.p[i + 1][0], r.p[i + 1][1], 0, nl, lw]);
+      }
+      const L = dense(pieces), n = L.X.length;
+      if (n < 50) return;
+      // the stretch clear of closures and drums: the longest run between two of them on this carriageway
+      const cut = [0, L.S[n - 1]];
+      for (const o of obs) {
+        let bj = -1, bd = Infinity;
+        for (let j = 0; j < n; j += 2) { const d = (L.X[j] - o.x) ** 2 + (L.Z[j] - o.z) ** 2; if (d < bd) { bd = d; bj = j; } }
+        if (Math.sqrt(bd) < L.NL[bj] * L.LW[bj] / 2 + 2) cut.push(L.S[bj]);
+      }
+      cut.sort((a, b) => a - b);
+      let a = 0, b = 0;
+      for (let k = 1; k < cut.length; k++) if (cut[k] - cut[k - 1] > b - a) { a = cut[k - 1]; b = cut[k]; }
+      const s0 = a > 0 ? a + 40 : a, s1 = b < L.S[n - 1] ? b - 60 : b, keep = (j) => L.S[j] >= s0 && L.S[j] <= s1;
+      const T = { X: [], Z: [], S: [], NL: [], LW: [], name: seq[0].n || cls };
+      for (let j = 0; j < n; j++) if (keep(j)) { T.X.push(L.X[j]); T.Z.push(L.Z[j]); T.S.push(L.S[j] - s0); T.NL.push(L.NL[j]); T.LW.push(L.LW[j]); }
+      if (T.X.length > 50) cand.push(T);
+    });
+    cand.sort((x, y) => y.S.at(-1) - x.S.at(-1));
+    const way = (T) => unit([T.X[0], T.Z[0]], [T.X.at(-1), T.Z.at(-1)]);
+    if (cand.length) {
+      legs.push(cand[0]);
+      const u = way(cand[0]), back = cand.find((T) => { const v = way(T); return u[0] * v[0] + u[1] * v[1] < -0.3; });
+      if (back) legs.push(back);
+    }
+  }
+  if (!legs.length) throw new Error('no route: no freeway carriageway on this map');
+  let X, Z, S, NL, LW, legN = 0;
+  const useLeg = (k) => { legN = k; ({ X, Z, S, NL, LW } = legs[k]); };
+  useLeg(0);
+  const nrm = (j) => { const a = Math.min(j, X.length - 2), l = Math.hypot(X[a + 1] - X[a], Z[a + 1] - Z[a]) || 1; return [-(Z[a + 1] - Z[a]) / l, (X[a + 1] - X[a]) / l]; };
+  const offAt = (j, ln) => (highway ? (Math.min(ln, NL[j] - 1) - (NL[j] - 1) / 2) * LW[j] : 0); // lane ln's centre (m to the right)
+  const place = (k, ln = 0) => {
+    const j = Math.min(X.length - 2, k), [rx, rz] = nrm(j), o = offAt(j, ln);
+    G.placeCar(X[j] + rx * o, Z[j] + rz * o, Math.atan2(-(X[j + 1] - X[j]), -(Z[j + 1] - Z[j]))); G.rig.snap();
   };
-  // the start: the drivable segment nearest the car, the way it points
-  const c0 = G.player.vc, hx = -Math.sin(c0.heading), hz = -Math.cos(c0.heading);
-  let cur = null, bd = Infinity;
-  R.forEach((r, ri) => { for (let i = 0; i < r.p.length - 1; i++) for (const d of r.o ? [1] : [1, -1]) {
-    const m = [ri, d > 0 ? i : i + 1, d], a = r.p[m[1]], u = dir(m), t = Math.max(0, Math.min(u[2], (c0.position.x - a[0]) * u[0] + (c0.position.z - a[1]) * u[1]));
-    const dd = Math.hypot(a[0] + u[0] * t - c0.position.x, a[1] + u[1] * t - c0.position.z) + (u[0] * hx + u[1] * hz < 0.3 ? 50 : 0);
-    if (dd < bd && inside(a, 60) && open(m)) { bd = dd; cur = m; }
-  } });
-  // the walk: vertices with their segment's direction and the right-hand offset
-  const pts = [], seen = new Set(), LEN = sec * 22 + 300;
-  let dist = 0, since = 0, side = 1, turns = 0;
-  const back = []; // the junctions passed, with the moves not taken: a walk that runs out goes back to the last one
-  { const a = R[cur[0]].p[cur[1]], u = dir(cur); pts.push([a[0], a[1], u[0], u[1], R[cur[0]].o ? 0 : 1.7]); }
-  for (let it = 0; dist < LEN && it < 20000; it++) {
-    const r = R[cur[0]], b = end(cur), u = dir(cur);
-    pts.push([b[0], b[1], u[0], u[1], r.o ? 0 : 1.7]);
-    dist += u[2]; since += u[2]; seen.add(K(b[0], b[1]));
-    const c = next(cur).filter((o) => open(o.m));
-    if (!c.length) {
-      while (back.length && !back.at(-1).rest.length) back.pop();
-      if (!back.length) break;
-      const j = back.at(-1); pts.length = j.n; ({ dist, since, side, turns } = j); cur = j.rest.shift();
-      continue;
-    }
-    const fresh = c.filter((o) => !seen.has(K(...end(o.m)))), pool = fresh.length ? fresh : c;
-    let pick = since > 220 ? pool.filter((o) => Math.abs(o.t) > 0.9 && Math.abs(o.t) < 2.2).sort((a, b) => side * (b.t - a.t))[0] : null;
-    if (pick) { since = 0; side = -side; turns++; } else pick = pool.sort((a, b) => Math.abs(a.t) - Math.abs(b.t))[0];
-    back.push({ n: pts.length, dist, since, side, turns, rest: c.filter((o) => o !== pick).map((o) => o.m) });
-    cur = pick.m;
-  }
-  // dense line every 2 m, offset to the right of each segment
-  const X = [], Z = [], S = [];
-  for (let k = 1; k < pts.length; k++) {
-    const [ax, az] = pts[k - 1], [bx, bz, ux, uz, off] = pts[k], l = Math.hypot(bx - ax, bz - az);
-    for (let s = 0; s < l; s += 2) { X.push(ax + ux * s - uz * off); Z.push(az + uz * s + ux * off); S.push((S.length ? S.at(-1) : 0) + (S.length ? Math.hypot(X.at(-1) - X.at(-2), Z.at(-1) - Z.at(-2)) : 0)); }
-  }
-  const place = (k) => { const j = Math.min(X.length - 2, k); G.placeCar(X[j], Z[j], Math.atan2(-(X[j + 1] - X[j]), -(Z[j + 1] - Z[j]))); G.rig.snap(); };
-  place(0);
 
   // the autopilot, after the keys are read (VehicleInput.update)
-  const st = { go: false, si: 0, stuck: 0, resets: 0, T: 0, top: 0, track: [], resetAt: [] }; // track: [s, x, z, m/s, route m] every 0.5 s
-  const inp = G.input, iu = inp.update, hits = [];
+  const VMAX = highway ? highway.speed : 24;
+  const st = { go: false, si: 0, stuck: 0, resets: 0, T: 0, top: 0, track: [], resetAt: [], lane: 0, laneT: 0, laneChanges: 0, done: false, hold: 0 }; // track: [s, x, z, m/s, route m] every 0.5 s
+  const inp = G.input, iu = inp.update, hits = [], T = W.traffic;
+  // the first vehicle on lane ln's line from `back` m behind to `reach` m ahead of route point si: m ahead (Infinity: none)
+  const blocked = (ln, si, reach, back = -4) => {
+    if (!T) return Infinity;
+    for (let j = Math.max(0, si + Math.round(back / 2)); j < X.length && S[j] - S[si] < reach; j += 2) {
+      const [rx, rz] = nrm(j), o = offAt(j, ln), x = X[j] + rx * o, z = Z[j] + rz * o;
+      hits.length = 0; T.queryColliders(x, z, 1.5, hits);
+      if (hits.some((h) => x > h.minX - 1 && x < h.maxX + 1 && z > h.minZ - 1 && z < h.maxZ + 1)) return S[j] - S[si];
+    }
+    return Infinity;
+  };
   inp.update = function (dt, car) {
     iu.call(this, dt, car);
     const c = G.player.vc, px = c.position.x, pz = c.position.z, fx = -Math.sin(c.heading), fz = -Math.cos(c.heading), v = Math.abs(c.speed);
@@ -244,24 +356,31 @@ function routeSetup({ sec, scale }) {
     let si = st.si, b2 = Infinity;
     for (let j = st.si; j < Math.min(X.length, st.si + 30); j++) { const d2 = (X[j] - px) ** 2 + (Z[j] - pz) ** 2; if (d2 < b2) { b2 = d2; si = j; } }
     st.si = si;
+    if (highway) st.lane = Math.min(st.lane, NL[si] - 1);
     let k = si; while (k < X.length - 1 && S[k] - S[si] < 6 + 0.45 * v) k++;
-    const tx = X[k] - px, tz = Z[k] - pz;
+    const [rx, rz] = nrm(k), o = offAt(k, st.lane), tx = X[k] + rx * o - px, tz = Z[k] + rz * o - pz;
     this.steer = Math.max(-1, Math.min(1, 2.5 * Math.atan2(fx * tz - fz * tx, fx * tx + fz * tz)));
-    let allow = k >= X.length - 1 ? 0 : 24; // the slowest corner within 70 m (5 m/s² across, 5 m/s² braking)
+    // the slowest corner within 70 m (5 m/s² across, 5 m/s² braking) and the leg's end
+    let allow = Math.min(VMAX, Math.sqrt(Math.max(0, 10 * (S.at(-1) - S[si] - 4))));
     for (let j = si; j < X.length - 6 && S[j] - S[si] < 70; j += 2) {
       let d = Math.abs(Math.atan2(Z[j + 6] - Z[j + 5], X[j + 6] - X[j + 5]) - Math.atan2(Z[j + 1] - Z[j], X[j + 1] - X[j]));
       if (d > Math.PI) d = 2 * Math.PI - d;
-      allow = Math.min(allow, Math.sqrt((d > 0.05 ? 50 / d : 576) + 10 * (S[j] - S[si])));
+      allow = Math.min(allow, Math.sqrt((d > 0.05 ? 50 / d : VMAX * VMAX) + 10 * (S[j] - S[si])));
     }
-    const T = W.traffic; // a vehicle on the line ahead: stop 6 m short of it
-    if (T) for (let j = si + 2; j < X.length && S[j] - S[si] < 8 + 1.2 * v; j += 2) {
-      hits.length = 0; T.queryColliders(X[j], Z[j], 1.5, hits);
-      if (hits.some((h) => X[j] > h.minX - 1 && X[j] < h.maxX + 1 && Z[j] > h.minZ - 1 && Z[j] < h.maxZ + 1)) { allow = Math.min(allow, Math.sqrt(Math.max(0, 10 * (S[j] - S[si] - 6)))); break; }
+    // a vehicle on the line ahead: on the highway the lane beside with more room, else stop 6 m short of it
+    const reach = 8 + 1.2 * v;
+    let ahead = blocked(st.lane, si, reach, 4);
+    if (highway && ahead < Infinity && st.T - st.laneT > 1.5) {
+      let best = st.lane, room = ahead;
+      for (const ln of [st.lane - 1, st.lane + 1]) if (ln >= 0 && ln < NL[si]) { const r = blocked(ln, si, reach + 30); if (r > room + 10) { room = r; best = ln; } }
+      if (best !== st.lane) { st.lane = best; st.laneT = st.T; st.laneChanges++; ahead = blocked(best, si, reach, 4); }
     }
+    if (ahead < Infinity) allow = Math.min(allow, Math.sqrt(Math.max(0, 10 * (ahead - 6))));
     this.throttle = v < allow - 1 ? 1 : v < allow ? 0.4 : 0;
     this.brake = v > allow + 1 ? Math.min(1, (v - allow) / 4) : 0;
-    st.stuck = v < 3 && st.T > 3 ? st.stuck + (dt || 0) : 0;
-    if (st.stuck > 2.5 || b2 > 144) { st.resetAt.push([+st.T.toFixed(1), st.stuck > 2.5 ? 'stuck' : 'off']); place(si + 30); st.resets++; st.stuck = 0; }
+    if (S.at(-1) - S[si] < 15) st.done = true;
+    st.stuck = v < 3 && st.T > 3 && !st.done ? st.stuck + (dt || 0) : 0;
+    if (st.stuck > 2.5 || b2 > (highway ? 225 : 144)) { st.resetAt.push([+st.T.toFixed(1), st.stuck > 2.5 ? 'stuck' : 'off']); place(si + 30, st.lane); st.resets++; st.stuck = 0; }
     return this;
   };
 
@@ -280,11 +399,73 @@ function routeSetup({ sec, scale }) {
   wrap(W.traffic, 'update', 'world.traffic'); wrap(W.clustered, 'update', 'world.clusteredLights');
   wrap(G.dress, 'update', 'fx.dress'); wrap(G.postfx, 'render', 'render.postfx');
   const sys = E.systems.map((s) => s.__name), info = E.renderer.info, gq = () => P.gpu.get('frame');
-  const cols = ['t', 'tick', 'sim', ...sys.map((s) => `sys.${s}`), 'render', 'render.occlusion', ...parts, 'calls', 'tris', 'heapMB', 'gpu', 'speed', 'steps', 'streamMB', 'tileCommits', 'programs', 'renderScale', 'pixelRatio', 'fps'];
+  const cols = ['t', 'tick', 'sim', ...sys.map((s) => `sys.${s}`), 'render', 'render.occlusion', ...parts, 'calls', 'tris', 'heapMB', 'gpu', 'speed', 'steps', 'streamMB', 'tileCommits', 'programs', 'renderScale', 'pixelRatio', 'fps', 'held'];
   if (scale) { E.adaptive = false; E.setRenderScale(scale); } // --scale: held, adaptive resolution off
   // one preallocated buffer (the record makes no garbage of its own)
-  const NC = cols.length, cap = sec * 400, buf = new Float64Array(cap * NC), occ = W.occlusion, Ss = W.streamer && W.streamer.stats;
+  const NC = cols.length, cap = sec * (highway ? 200 : 400), buf = new Float32Array(cap * NC), occ = W.occlusion, Sx = W.streamer, Ss = Sx && Sx.stats;
   let n = 0, t0m = 0, gn = 0, commits = 0;
+
+  // what streams in and how far ahead: each tile commit (s, layer 0 district / 1 filler / 2 near level, from, distance
+  // to the tile, its centre's distance along the car's heading, a near level's distance to its LOD point)
+  const LAYER = { district: 0, filler: 1, detail: 2 }, lodDist = W._bopts ? W._bopts.lodDist : 0, events = [];
+  if (Sx) {
+    const oc = Sx.onCommit;
+    Sx.onCommit = function (t, level, view, from) {
+      if (oc) oc.call(this, t, level, view, from);
+      if (!st.go || !view || events.length > 20000) return;
+      const c = G.player.vc, fx = -Math.sin(c.heading), fz = -Math.cos(c.heading);
+      const cx = t.cx ?? (t.minX + t.maxX) / 2, cz = t.cz ?? (t.minZ + t.maxZ) / 2;
+      events.push([+((performance.now() - t0m) / 1000).toFixed(2), LAYER[t.layer.name] ?? 3, from, level, Math.round(Sx.constructor.rectDist(t, view.x, view.z)),
+        Math.round((cx - view.x) * fx + (cz - view.z) * fz), t.cx !== undefined ? Math.round(Math.hypot(view.x - t.cx, view.y - 40, view.z - t.cz)) : -1]);
+    };
+  }
+  // every 0.25 s, in the view: the farthest built building tile (or far box, world.farBuildings) and the farthest moving
+  // car (the presenter's poses), and the cars by distance (0-150, 150-300, 300-600, 600 m and on); the far cars
+  // (`traffic.far`) are counted too
+  const seen = [];
+  let nextSeen = 0;
+  // the props and street kit (Props' furniture) and the freeway kit (Roadside): every piece shown since the last sample
+  // that stands in the view, and how far away it appeared (the pop-in distance)
+  const PF = W.props && W.props.furniture, RD = W.roadside && W.roadside.state ? W.roadside : null, appeared = [[], []];
+  const was = [PF ? new Int8Array(PF.n) : null, RD ? new Int8Array(RD.state.length) : null];
+  let prime = true;
+  const pops = (k, vis, n, at, ins, cx, cz) => {
+    const w = was[k], A = appeared[k], q = [0, 0, 0];
+    for (let i = 0; i < n; i++) {
+      const v = vis[i] >= 0 ? 1 : 0;
+      if (v && !w[i] && !prime && A.length < 50000) { at(i, q); if (ins(q[0], q[1], q[2], 1)) A.push(Math.round(Math.hypot(q[0] - cx, q[2] - cz))); }
+      w[i] = v;
+    }
+  };
+  const sample = () => {
+    // in view: in front, within the field of view (view space from the camera's inverse world matrix) and its far plane
+    const cam = E.camera, e = cam.matrixWorldInverse.elements, tv = Math.tan((cam.fov * Math.PI) / 360), th = tv * cam.aspect;
+    const cx = cam.position.x, cz = cam.position.z;
+    const ins = (x, y, z, r) => {
+      const vx = e[0] * x + e[4] * y + e[8] * z + e[12], vy = e[1] * x + e[5] * y + e[9] * z + e[13], vz = -(e[2] * x + e[6] * y + e[10] * z + e[14]);
+      return vz > -r && vz < cam.far + r && Math.abs(vx) <= vz * th + 1.3 * r && Math.abs(vy) <= vz * tv + 1.3 * r;
+    };
+    let tile = 0;
+    if (Sx) for (const t of Sx.tiles) {
+      if (t.level < 1 || t.parent) continue;
+      const mx = (t.minX + t.maxX) / 2, mz = (t.minZ + t.maxZ) / 2, r = Math.hypot(t.maxX - t.minX, t.maxZ - t.minZ) / 2;
+      if (!ins(mx, 30, mz, r + 30)) continue;
+      const d = Math.hypot(Math.max(Math.abs(t.minX - cx), Math.abs(t.maxX - cx)), Math.max(Math.abs(t.minZ - cz), Math.abs(t.maxZ - cz))); // its far corner
+      if (d > tile) tile = d;
+    }
+    if (W.farBuildings) tile = Math.max(tile, W.farBuildings.farthest(ins, cx, cz)); // the far city's boxes (FarBuildings.js)
+    let car = 0; const band = [0, 0, 0, 0], q = {};
+    if (T && T.pp) for (let i = 0; i < T.act.length; i++) {
+      T.pose(i, q); if (!q.active || !ins(q.x, q.y + 1, q.z, 3)) continue;
+      const d = Math.hypot(q.x - cx, q.z - cz); car = Math.max(car, d); band[d < 150 ? 0 : d < 300 ? 1 : d < 600 ? 2 : 3]++;
+    }
+    if (T && T.far && T.far.inView) { const f = T.far.inView(ins, cx, cz); car = Math.max(car, f.farthest); for (let b = 0; b < 4; b++) band[b] += f.bands[b]; }
+    if (PF) pops(0, PF.vis, PF.n, (i, q) => { q[0] = PF.cx[i]; q[1] = PF.cy[i]; q[2] = PF.cz[i]; }, ins, cx, cz);
+    if (RD) pops(1, RD.state, RD.state.length, (i, q) => { q[0] = RD.pos[i * 3]; q[1] = RD.pos[i * 3 + 1]; q[2] = RD.pos[i * 3 + 2]; }, ins, cx, cz);
+    prime = false;
+    seen.push([+((performance.now() - t0m) / 1000).toFixed(2), Math.round(tile), Math.round(car), ...band]);
+  };
+
   const progs = new Set(info.programs); // programs made from here on (the settle at the route's start included)
   const tick = E.tick;
   E.tick = function (dt) {
@@ -301,65 +482,102 @@ function routeSetup({ sec, scale }) {
     buf[o++] = info.render.calls; buf[o++] = info.render.triangles; buf[o++] = performance.memory ? performance.memory.usedJSHeapSize / 1048576 : 0;
     buf[o++] = g && g.n !== gn ? g.last : -1; if (g) gn = g.n;
     buf[o++] = Math.abs(G.player.vc.speed); buf[o++] = E.substeps; buf[o++] = Ss ? Ss.bytesThisFrame / 1048576 : 0; buf[o++] = c - commits; buf[o++] = info.programs.length; buf[o++] = E.renderScale; buf[o++] = E.pixelRatio; buf[o++] = E.targetFps;
+    buf[o++] = st.hold;
     commits = c;
+    if (a - t0m >= nextSeen) { nextSeen = a - t0m + 250; sample(); }
   };
   window.__played.late = { compileShader: 0, linkProgram: 0, at: [] }; // compiles and links from here on (countSyncCalls), each link's time and caller
   window.__route = {
-    go() { place(0); t0m = performance.now(); performance.mark('route'); commits = Ss ? Ss.builds + Ss.upgrades : 0; st.go = true; },
+    legs: legs.length,
+    leg(k) { useLeg(k); st.si = 0; st.lane = highway ? Math.max(0, NL[0] - 2) : 0; st.done = false; place(0, st.lane); return { routeM: Math.round(S.at(-1)), start: [Math.round(X[0]), Math.round(Z[0])] }; },
+    go() {
+      place(st.si, st.lane); t0m = performance.now(); performance.mark('route'); commits = Ss ? Ss.builds + Ss.upgrades : 0;
+      n = 0; nextSeen = 0; events.length = 0; seen.length = 0; prime = true; appeared[0].length = 0; appeared[1].length = 0; Object.assign(st, { T: 0, top: 0, track: [], resetAt: [], resets: 0, laneChanges: 0, stuck: 0, done: false });
+      window.__played.late = { compileShader: 0, linkProgram: 0, at: [] }; progs.clear(); for (const p of info.programs) progs.add(p);
+      st.go = true;
+    },
+    state() { return { done: st.done, driven: Math.round(S[st.si]), routeM: Math.round(S.at(-1)), T: +st.T.toFixed(1), n }; },
+    hold(on) { st.hold = on ? 1 : 0; },
     stop() {
       st.go = false;
       const rows = []; for (let i = 0; i < n; i++) rows.push(Array.from(buf.subarray(i * NC, i * NC + NC)));
       return { cols, rows, resets: st.resets, resetAt: st.resetAt, track: st.track, routeM: Math.round(S.at(-1)), driven: Math.round(S[st.si]), turns, top: st.top, gpuApprox: P.gpuApprox, tier: G.Q.tier, frameRate: E.frameRate, fixedDt: E.fixedDt,
+        leg: legN, laneChanges: st.laneChanges, events: events.slice(), seen: seen.slice(), lodDist, appeared: appeared.map((a) => a.slice()),
         late: { ...window.__played.late, programs: info.programs.filter((p) => !progs.has(p)).map((p) => p.name || p.cacheKey.slice(0, 100)), at: window.__played.late.at.map(([t, w]) => [+((t - t0m) / 1000).toFixed(2), w]) } };
     },
   };
-  return { routeM: Math.round(S.at(-1)), turns, start: [Math.round(X[0]), Math.round(Z[0])] };
+  window.__route.leg(0);
+  return { routeM: Math.round(S.at(-1)), turns, start: [Math.round(X[0]), Math.round(Z[0])], legs: legs.map((L) => ({ m: Math.round(L.S.at(-1)), from: [Math.round(L.X[0]), Math.round(L.Z[0])], to: [Math.round(L.X.at(-1)), Math.round(L.Z.at(-1))] })) };
 }
 
 // percentiles and the frame list of a route run: frame k is the interval from tick k to tick k+1 (what the player sees),
-// tick k's work at its start and the rest ("outside": GC and tasks between ticks, the wait for the GPU) after it
+// tick k's work at its start and the rest ("outside": GC and tasks between ticks, the wait for the GPU) after it. The
+// frames next to a picture (--shots: held) are left out of the numbers.
 function routeSummary(id, r) {
-  const C = Object.fromEntries(r.cols.map((c, i) => [c, i])), rows = r.rows, n = rows.length - 1;
-  const col = (c) => rows.slice(0, n).map((x) => x[C[c]]);
-  const iv = rows.slice(0, n).map((x, k) => rows[k + 1][0] - x[0]), s = [...iv].sort((a, b) => a - b), q = (p) => s[Math.min(n - 1, Math.floor(p * n))];
-  const mean = (a) => a.reduce((x, y) => x + y, 0) / (a.length || 1), dur = (rows[n][0] - rows[0][0]) / 1000;
+  const C = Object.fromEntries(r.cols.map((c, i) => [c, i])), rows = r.rows, N = rows.length - 1;
+  const held = (k) => C.held !== undefined && [k - 1, k, k + 1].some((j) => rows[j] && rows[j][C.held]);
+  const K = [...Array(N).keys()].filter((k) => !held(k)), n = K.length; // the frames counted
+  const col = (c) => K.map((k) => rows[k][C[c]]);
+  const iv = rows.slice(0, N).map((x, k) => rows[k + 1][0] - x[0]), ivK = K.map((k) => iv[k]), s = [...ivK].sort((a, b) => a - b), q = (p) => s[Math.min(n - 1, Math.floor(p * n))];
+  const mean = (a) => a.reduce((x, y) => x + y, 0) / (a.length || 1), wall = (rows[N][0] - rows[0][0]) / 1000, dur = ivK.reduce((a, b) => a + b, 0) / 1000;
   const timing = r.cols.filter((c) => c === 'tick' || c === 'sim' || c === 'render' || /^(sys|car|world|fx|render)\./.test(c));
-  const heap = col('heapMB'), gc = [];
-  for (let k = 1; k < n; k++) if (heap[k] < heap[k - 1] - 1) gc.push({ at: +(rows[k][0] / 1000).toFixed(2), freedMB: +(heap[k - 1] - heap[k]).toFixed(1), frameMs: +iv[k - 1].toFixed(1) });
+  const heap = rows.slice(0, N).map((x) => x[C.heapMB]), gc = [];
+  for (let k = 1; k < N; k++) if (heap[k] < heap[k - 1] - 1) gc.push({ at: +(rows[k][0] / 1000).toFixed(2), freedMB: +(heap[k - 1] - heap[k]).toFixed(1), frameMs: +iv[k - 1].toFixed(1) });
   const gpu = col('gpu').filter((x) => x >= 0);
-  const order = iv.map((x, k) => k).sort((a, b) => iv[b] - iv[a]);
+  const order = [...K].sort((a, b) => iv[b] - iv[a]);
   const worst = order.slice(0, 10).map((k) => {
     const x = rows[k], parts = timing.filter((c) => c !== 'tick').map((c) => [c, x[C[c]]]).filter(([, v]) => v >= 0.5).sort((a, b) => b[1] - a[1]).slice(0, 6);
     return { k, at: +(x[0] / 1000).toFixed(2), ms: +iv[k].toFixed(1), tick: +x[C.tick].toFixed(1), outside: +(iv[k] - x[C.tick]).toFixed(1), parts: Object.fromEntries(parts.map(([c, v]) => [c, +v.toFixed(1)])),
       streamMB: +x[C.streamMB].toFixed(1), tileCommits: x[C.tileCommits], gcMB: k > 0 && heap[k] < heap[k - 1] - 1 ? +(heap[k - 1] - heap[k]).toFixed(1) : 0, calls: x[C.calls], speed: +x[C.speed].toFixed(0), steps: x[C.steps] };
   });
   const p99set = order.slice(0, Math.max(1, Math.round(n / 100)));
+  const med = (a) => (a.length ? [...a].sort((x, y) => x - y)[a.length >> 1] : null);
   return {
-    page: id, tier: r.tier, frames: n, track: r.track, resetAt: r.resetAt, seconds: +dur.toFixed(1), routeM: r.routeM, drivenM: r.driven, turns: r.turns, resets: r.resets, topSpeed: +r.top.toFixed(1),
+    page: id, tier: r.tier, frames: n, leftOut: N - n, track: r.track, resetAt: r.resetAt, seconds: +dur.toFixed(1), routeM: r.routeM, drivenM: r.driven, turns: r.turns, resets: r.resets, topSpeed: +r.top.toFixed(1),
     medianMs: +q(0.5).toFixed(2), p95Ms: +q(0.95).toFixed(2), p99Ms: +q(0.99).toFixed(2), longestMs: +s[n - 1].toFixed(1),
     tickMs: (() => { const t = col('tick').sort((a, b) => a - b); return { p50: +t[n >> 1].toFixed(2), p99: +t[Math.floor(n * 0.99)].toFixed(2), max: +t[n - 1].toFixed(1) }; })(),
-    missedPct: +(100 * iv.filter((x) => x > 20.8).length / n).toFixed(1), // over 1.25 x 16.7 ms: a refresh missed (vsync on)
-    over25: iv.filter((x) => x > 25).length, over33: iv.filter((x) => x > 33).length, over25PerMin: +(iv.filter((x) => x > 25).length / dur * 60).toFixed(1),
-    over50: iv.filter((x) => x > 50).length, missed30Pct: +(100 * iv.filter((x) => x > 41.7).length / n).toFixed(1), // the 30 standard: a hitch; over 1.25 x 33.3 ms, a tick missed
+    missedPct: +(100 * ivK.filter((x) => x > 20.8).length / n).toFixed(1), // over 1.25 x 16.7 ms: a refresh missed (vsync on)
+    over25: ivK.filter((x) => x > 25).length, over33: ivK.filter((x) => x > 33).length, over25PerMin: +(ivK.filter((x) => x > 25).length / dur * 60).toFixed(1),
+    over50: ivK.filter((x) => x > 50).length, missed30Pct: +(100 * ivK.filter((x) => x > 41.7).length / n).toFixed(1), // the 30 standard: a hitch; over 1.25 x 33.3 ms, a tick missed
     meanMs: Object.fromEntries(timing.map((c) => [c, +mean(col(c)).toFixed(3)])),
     worst1pctMeanMs: Object.fromEntries([['interval', +mean(p99set.map((k) => iv[k])).toFixed(2)], ...timing.map((c) => [c, +mean(p99set.map((k) => rows[k][C[c]])).toFixed(2)])]),
-    outsideMeanMs: +mean(iv.map((x, k) => x - rows[k][C.tick])).toFixed(2),
+    outsideMeanMs: +mean(K.map((k) => iv[k] - rows[k][C.tick])).toFixed(2),
     gpuMs: gpu.length ? { mean: +mean(gpu).toFixed(2), p99: +[...gpu].sort((a, b) => a - b)[Math.floor(gpu.length * 0.99)].toFixed(2), approx: r.gpuApprox } : null,
-    calls: { mean: Math.round(mean(col('calls'))), max: Math.max(...col('calls')) }, trianglesM: +(mean(col('tris')) / 1e6).toFixed(2),
-    heapMB: { start: +heap[0].toFixed(1), end: +heap[n - 1].toFixed(1), max: +Math.max(...heap).toFixed(1) }, gc: { count: gc.length, freedMB: +gc.reduce((a, g) => a + g.freedMB, 0).toFixed(0), list: gc },
+    calls: { mean: Math.round(mean(col('calls'))), max: Math.max(...col('calls')) }, trianglesM: +(mean(col('tris')) / 1e6).toFixed(2), trianglesMaxM: +(Math.max(...col('tris')) / 1e6).toFixed(3),
+    heapMB: { start: +heap[0].toFixed(1), end: +heap[N - 1].toFixed(1), max: +Math.max(...heap).toFixed(1) }, gc: { count: gc.length, freedMB: +gc.reduce((a, g) => a + g.freedMB, 0).toFixed(0), list: gc },
     adaptive: (() => { // render scale x pixel ratio per frame: where it starts and settles, each step and its frame
       const k = rows.map((x) => +(x[C.renderScale] * x[C.pixelRatio]).toFixed(3)), steps = [];
-      for (let i = 1; i < n; i++) if (k[i] !== k[i - 1]) steps.push({ at: +(rows[i][0] / 1000).toFixed(1), from: k[i - 1], to: k[i], frameMs: +iv[i].toFixed(1), nextMs: +(iv[i + 1] || 0).toFixed(1) });
+      for (let i = 1; i < N; i++) if (k[i] !== k[i - 1]) steps.push({ at: +(rows[i][0] / 1000).toFixed(1), from: k[i - 1], to: k[i], frameMs: +iv[i].toFixed(1), nextMs: +(iv[i + 1] || 0).toFixed(1) });
       const last = k.at(-1), since = steps.length ? steps.at(-1).at : 0;
       return { start: k[0], end: last, heldFromS: since, steps, meanScale: +(k.reduce((a, b) => a + b, 0) / k.length).toFixed(3) };
     })(),
     frameRate: (() => { // --fps: the cap per frame (0 uncapped: 60 Hz), late = over 1.2 x its period, even = within 2 ms of it
-      const cap = col('fps'), per = cap.map((f) => 1000 / (f || 60));
-      return { mode: r.frameRate, latePct: +(100 * iv.filter((x, i) => x > 1.2 * per[i]).length / n).toFixed(1),
-        evenPct: +(100 * iv.filter((x, i) => Math.abs(x - per[i]) <= 2).length / n).toFixed(1),
-        simPerS: +(col('steps').reduce((a, b) => a + b, 0) * r.fixedDt / (dur || 1)).toFixed(3) }; // simulated s per wall s
+      const per = K.map((k) => 1000 / (rows[k][C.fps] || 60));
+      return { mode: r.frameRate, latePct: +(100 * ivK.filter((x, i) => x > 1.2 * per[i]).length / n).toFixed(1),
+        evenPct: +(100 * ivK.filter((x, i) => Math.abs(x - per[i]) <= 2).length / n).toFixed(1),
+        simPerS: +(rows.slice(0, N).reduce((a, x) => a + x[C.steps], 0) * r.fixedDt / (wall || 1)).toFixed(3) }; // simulated s per wall s
     })(),
-    intervals: iv.map((x) => Math.round(x * 10) / 10), tileCommits: col('tileCommits').reduce((a, b) => a + b, 0), programsAdded: rows[n][C.programs] - rows[0][C.programs], worst,
+    // what streamed in and how far ahead (events: [s, layer 0 district / 1 filler / 2 near level, from, level, m to the
+    // tile, m ahead along the heading, a near level's m to its LOD point]) and what was in view (seen: [s, farthest
+    // building tile, farthest car, cars 0-150, 150-300, 300-600, 600+ m])
+    streamed: r.events ? (() => {
+      const E = r.events, D = E.filter((e) => e[1] === 0 && e[2] === 0), Nr = E.filter((e) => e[1] === 2);
+      const late = Nr.filter((e) => e[6] >= 0 && e[6] < r.lodDist);
+      return { districtTiles: D.length, districtAheadMedianM: med(D.map((e) => e[5])), districtNearestM: D.length ? Math.min(...D.map((e) => e[4])) : null,
+        fillerTiles: E.filter((e) => e[1] === 1 && e[2] === 0).length, nearLevels: Nr.length, nearLevelAtLodMedianM: med(Nr.map((e) => e[6])), nearLevelLate: late.length, lodDist: r.lodDist };
+    })() : undefined,
+    inView: r.seen && r.seen.length ? (() => {
+      const V = r.seen, c = (i) => V.map((x) => x[i]);
+      return { samples: V.length, buildingsFarthestMedianM: med(c(1)), buildingsFarthestMinM: Math.min(...c(1)), carFarthestMedianM: med(c(2)), carFarthestMinM: Math.min(...c(2)),
+        carsMean: [3, 4, 5, 6].map((i) => +mean(c(i)).toFixed(1)) };
+    })() : undefined,
+    // the props and street kit, the freeway kit: how far away a piece came into view (pieces, the nearest tenth, median m)
+    appeared: r.appeared ? Object.fromEntries(['props', 'freewayKit'].map((k, i) => {
+      const a = r.appeared[i].slice().sort((x, y) => x - y);
+      return [k, { pieces: a.length, p10M: a.length ? a[Math.floor(a.length * 0.1)] : null, medianM: med(a) }];
+    })) : undefined,
+    laneChanges: r.laneChanges, leg: r.leg,
+    intervals: iv.map((x) => Math.round(x * 10) / 10), tileCommits: col('tileCommits').reduce((a, b) => a + b, 0), programsAdded: rows[N][C.programs] - rows[0][C.programs], worst,
   };
 }
 
@@ -429,9 +647,11 @@ async function traceEnd(cdp, ev, worst, rows, loadHeap) {
 }
 
 // ---------------------------------------------------------------------------------------------------------- run
-const ROUTE = args.route ? (args.route === true ? 60 : +args.route) : 0;
+const ROUTE = HWY ? 240 : args.route ? (args.route === true ? 60 : +args.route) : 0; // --highway: s per leg at most
 const TIER = (ROUTE && args.quality) || 'desktop'; // --route --quality=mobile: the phone tier's route
-const VSYNC = ROUTE && !args.novsync; // --route --novsync: frames as long as their work (GPU cost against pixels)
+// --highway: the phone as played (the 30 cap, vsync), the desktop with both off (a frame as long as its work)
+const FPS = args.fps !== undefined ? args.fps : HWY ? (PHONE ? 30 : 0) : undefined;
+const VSYNC = ROUTE && !args.novsync && !(HWY && !PHONE && args.fps === undefined); // --route --novsync: frames as long as their work (GPU cost against pixels)
 // the route runs with vsync on (the frames a 60 Hz screen shows: a frame over 25 ms is a missed refresh); the check with
 // it off (a frame takes as long as its work)
 const browser = await launchChrome({ headless: true, args: VSYNC ? headlessArgs : [...headlessArgs, '--disable-gpu-vsync', '--disable-frame-rate-limit'] });
@@ -445,28 +665,71 @@ try {
     const page = await ctx.newPage();
     const errors = watchErrors(page);
     await page.addInitScript(countSyncCalls);
-    const cdp = ROUTE && args.trace ? await ctx.newCDPSession(page) : null;
-    if (cdp) await cdp.send('HeapProfiler.startSampling', { samplingInterval: 16384, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true });
-    const session = await loadSample(page, `${base}/${id}/?autostart=1&quality=${TIER}${ROUTE && args.fps !== undefined ? `&fps=${args.fps}` : ''}`, errors);
+    const cdp = ROUTE && (args.trace || HWY) ? await ctx.newCDPSession(page) : null; // --highway: the heap after a forced GC
+    if (cdp && args.trace) await cdp.send('HeapProfiler.startSampling', { samplingInterval: 16384, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true });
+    const session = await loadSample(page, `${base}/${id}/?autostart=1&quality=${TIER}${ROUTE && FPS !== undefined ? `&fps=${FPS}` : ''}${args.query ? `&${args.query}` : ''}`, errors);
     if (session.status !== 'ready') { problems.push(`${id}: not ready (${session.note})`); rows.push({ page: id, result: 'FAIL', note: session.note }); await ctx.close(); continue; }
     if (ROUTE) {
-      const info = await page.evaluate(routeSetup, { sec: ROUTE, scale: args.scale ? +args.scale : 0 });
-      await page.waitForTimeout(3000); // the tiles round the route's start
-      const shot = async (what) => { if (args.shots) { fs.mkdirSync(args.shots, { recursive: true }); await page.screenshot({ path: path.join(args.shots, `${id}-${W}x${H}-${args.scale ? `s${args.scale}` : 'auto'}-${what}.png`) }); } };
-      await shot('stand'); // --shots=<dir>: the view standing at the start and 20 s into the drive
-      const loadHeap = cdp ? (await cdp.send('HeapProfiler.getSamplingProfile')).profile : null, ev = cdp ? await traceStart(cdp) : null;
-      await page.evaluate(() => window.__route.go());
-      if (args.shots) { await page.waitForTimeout(20000); await shot('drive'); await page.waitForTimeout(ROUTE * 1000 - 20000); } else await page.waitForTimeout(ROUTE * 1000);
-      const r = await page.evaluate(() => window.__route.stop());
-      const sum = { ...routeSummary(id, r), start: info.start, lateCompiles: r.late, errors: errors.slice(0, 3) };
-      if (cdp) sum.trace = await traceEnd(cdp, ev, sum.worst, r.rows, loadHeap);
+      const info = await page.evaluate(routeSetup, { sec: ROUTE, scale: args.scale ? +args.scale : 0, highway: HWY ? { speed: HWY } : null });
+      if (HWY) console.log(`[played-frame] ${id}: ${info.legs.map((L, k) => `leg ${k} ${L.m} m from ${L.from} to ${L.to}`).join('; ')}`);
+      const shot = async (what) => {
+        if (!args.shots) return;
+        fs.mkdirSync(args.shots, { recursive: true });
+        if (HWY) await page.screenshot({ path: path.join(args.shots, `${id}-${TIER}-${what}.jpg`), type: 'jpeg', quality: 88 });
+        else await page.screenshot({ path: path.join(args.shots, `${id}-${W}x${H}-${args.scale ? `s${args.scale}` : 'auto'}-${what}.png`) });
+      };
+      const heapGc = async () => { // the heap after a forced GC and the downloads so far (as npm run perf reads them)
+        if (!cdp) return null;
+        for (let i = 0; i < 2; i++) await cdp.send('HeapProfiler.collectGarbage');
+        return page.evaluate(pageTotals);
+      };
+      for (let k = 0; k < (HWY ? info.legs.length : 1); k++) {
+        if (k) await page.evaluate((j) => window.__route.leg(j), k);
+        await page.waitForTimeout(3000); // the tiles round the route's start
+        if (!HWY) await shot('stand'); // --shots=<dir>: the view standing at the start and 20 s into the drive
+        const loadHeap = cdp && args.trace ? (await cdp.send('HeapProfiler.getSamplingProfile')).profile : null, ev = cdp && args.trace ? await traceStart(cdp) : null;
+        await page.evaluate(() => window.__route.go());
+        if (HWY) { // to the leg's end; pictures at a quarter, a half and three quarters of it (held: left out of the numbers)
+          const marks = args.shots ? [0.25, 0.5, 0.75] : [], limit = Date.now() + (info.legs[k].m / (HWY * 0.4) + 60) * 1000;
+          for (;;) {
+            await page.waitForTimeout(100);
+            const st = await page.evaluate(() => window.__route.state());
+            if (marks.length && st.driven >= marks[0] * st.routeM) {
+              await page.evaluate(() => window.__route.hold(true));
+              await shot(`leg${k}-${Math.round(marks.shift() * 100)}`);
+              await page.evaluate(() => window.__route.hold(false));
+            }
+            if (st.done || Date.now() > limit) break;
+          }
+        } else if (args.shots) { await page.waitForTimeout(20000); await shot('drive'); await page.waitForTimeout(ROUTE * 1000 - 20000); } else await page.waitForTimeout(ROUTE * 1000);
+        const r = await page.evaluate(() => window.__route.stop());
+        const sum = { ...routeSummary(id, r), start: info.start, lateCompiles: r.late, errors: errors.slice(0, 3) };
+        if (cdp && args.trace) sum.trace = await traceEnd(cdp, ev, sum.worst, r.rows, loadHeap);
+        if (HWY) sum.totals = await heapGc();
+        out.push(sum);
+        const m = sum.meanMs;
+        const F = sum.frameRate;
+        if (HWY) { // the judged numbers, per leg
+          const view = BUDGETS.views[PHONE ? `${id}-mobile` : id] || {}, bad = [], T = sum.totals || {};
+          if (sum.over50) bad.push(`${sum.over50} frame(s) over 50 ms, the longest ${sum.longestMs} ms`);
+          if (PHONE && FPS == 30 && sum.missed30Pct > 1) bad.push(`${sum.missed30Pct} % of the 30 cap's ticks missed`);
+          if (!PHONE && !VSYNC && sum.medianMs > cfg.pages[id].median) bad.push(`median ${sum.medianMs} ms over its budget of ${cfg.pages[id].median}`);
+          if (PHONE && view.triangles && sum.trianglesMaxM * 1e6 > view.triangles) bad.push(`${sum.trianglesMaxM} M triangles in a frame, over ${view.triangles / 1e6} M`);
+          if (view.heapMB && T.heapMB > view.heapMB) bad.push(`heap ${T.heapMB.toFixed(0)} MB after a GC, over ${view.heapMB}`);
+          if (sum.drivenM < 0.9 * sum.routeM) bad.push(`drove ${sum.drivenM} of ${sum.routeM} m`);
+          for (const x of bad) problems.push(`${id} leg ${k}: ${x}`);
+          const SD = sum.streamed || {}, V = sum.inView || {}, AP = sum.appeared || {}, ap = (a) => (a && a.pieces ? `${a.p10M}/${a.medianM}` : '-');
+          rows.push({ page: id, leg: k, m: `${sum.drivenM}/${sum.routeM}`, s: sum.seconds, 'top m/s': sum.topSpeed, lanes: sum.laneChanges, resets: sum.resets, fps: F.mode, median: sum.medianMs, p99: sum.p99Ms, longest: sum.longestMs, '>50': sum.over50, 'missed30 %': sum.missed30Pct,
+            'tick p99': sum.tickMs.p99, 'calls max': sum.calls.max, 'tris max M': sum.trianglesMaxM, 'heap GC MB': T.heapMB ? T.heapMB.toFixed(0) : '-', 'dl MB': T.assetMB ? T.assetMB.toFixed(1) : '-',
+            'tiles (ahead m)': `${SD.districtTiles ?? '-'} (${SD.districtAheadMedianM ?? '-'})`, 'near late': `${SD.nearLevelLate ?? '-'}/${SD.nearLevels ?? '-'}`,
+            'bldg far m': V.buildingsFarthestMedianM ?? '-', 'car far m': V.carFarthestMedianM ?? '-', cars: V.carsMean ? V.carsMean.join('/') : '-', 'props m': ap(AP.props), 'fwy kit m': ap(AP.freewayKit), result: bad.length ? 'FAIL' : 'pass' });
+        } else {
+          rows.push({ page: id, frames: sum.frames, fps: F.mode, 'late %': F.latePct, 'even %': F.evenPct, 'sim/s': F.simPerS, 'missed %': sum.missedPct, scale: `${sum.adaptive.start}>${sum.adaptive.end} (${sum.adaptive.steps.length})`, median: sum.medianMs, p95: sum.p95Ms, p99: sum.p99Ms, longest: sum.longestMs, '>25': sum.over25, '>33': sum.over33, '>50': sum.over50, '>25/min': sum.over25PerMin, 'missed30 %': sum.missed30Pct,
+            tick: m.tick.toFixed(1), 'tick p99': sum.tickMs.p99, sim: m.sim.toFixed(1), render: m.render.toFixed(1), outside: sum.outsideMeanMs, gpu: sum.gpuMs ? sum.gpuMs.mean : '-', calls: sum.calls.mean,
+            'heap MB': `${sum.heapMB.start.toFixed(0)}>${sum.heapMB.end.toFixed(0)}`, gc: sum.gc.count, m: sum.drivenM, turns: sum.turns, resets: sum.resets, compiles: r.late.compileShader });
+        }
+      }
       await ctx.close();
-      out.push(sum);
-      const m = sum.meanMs;
-      const F = sum.frameRate;
-      rows.push({ page: id, frames: sum.frames, fps: F.mode, 'late %': F.latePct, 'even %': F.evenPct, 'sim/s': F.simPerS, 'missed %': sum.missedPct, scale: `${sum.adaptive.start}>${sum.adaptive.end} (${sum.adaptive.steps.length})`, median: sum.medianMs, p95: sum.p95Ms, p99: sum.p99Ms, longest: sum.longestMs, '>25': sum.over25, '>33': sum.over33, '>50': sum.over50, '>25/min': sum.over25PerMin, 'missed30 %': sum.missed30Pct,
-        tick: m.tick.toFixed(1), 'tick p99': sum.tickMs.p99, sim: m.sim.toFixed(1), render: m.render.toFixed(1), outside: sum.outsideMeanMs, gpu: sum.gpuMs ? sum.gpuMs.mean : '-', calls: sum.calls.mean,
-        'heap MB': `${sum.heapMB.start.toFixed(0)}>${sum.heapMB.end.toFixed(0)}`, gc: sum.gc.count, m: sum.drivenM, turns: sum.turns, resets: sum.resets, compiles: r.late.compileShader });
       if (errors.length) problems.push(`${id}: ${errors.length} page error(s): ${errors[0]}`);
       continue;
     }
@@ -508,9 +771,10 @@ try {
 if (args.json) console.log(JSON.stringify(out, null, 2));
 if (args.out) fs.writeFileSync(args.out, JSON.stringify(out, null, 1));
 if (ROUTE) {
-  console.log(`\nroute, ${W}x${H} at DPR 1, ${TIER} tier, vsync ${VSYNC ? 'on' : 'off'}${args.scale ? `, render scale held at ${args.scale}` : ''}, ${ROUTE} s driven by the autopilot (ms per frame; mean ms of the tick, fixed steps, render, outside the tick and GPU)\n`);
+  console.log(HWY ? `\nhighway, ${W}x${H} at DPR 1, ${TIER} tier, vsync ${VSYNC ? 'on' : 'off'}, cap ${FPS || 'off'}, up to ${HWY} m/s, each way (ms per frame; tiles: building tiles streamed in, median m ahead; near late: near levels that came after their LOD switch; bldg / car far: the farthest building tile and car in view, median m; cars: in view at 0-150, 150-300, 300-600, 600+ m; props / fwy kit m: where the props and street kit / the freeway kit came into view, nearest tenth / median m)\n`
+    : `\nroute, ${W}x${H} at DPR 1, ${TIER} tier, vsync ${VSYNC ? 'on' : 'off'}${args.scale ? `, render scale held at ${args.scale}` : ''}, ${ROUTE} s driven by the autopilot (ms per frame; mean ms of the tick, fixed steps, render, outside the tick and GPU)\n`);
   console.log(formatTable(rows));
-  if (problems.length) { console.log(`\n${problems.join('\n')}`); process.exitCode = 1; }
+  if (problems.length) { console.log(`\n${problems.join('\n')}`); process.exitCode = 1; } else if (HWY) console.log('\nhighway: pass');
   process.exit();
 }
 console.log(`\nplayed frame, ${cfg.size} at DPR 1, vsync off, ${cfg.window / 1000} s after ${cfg.warm / 1000} s of play (budget: median / longest frame, ms)\n`);
