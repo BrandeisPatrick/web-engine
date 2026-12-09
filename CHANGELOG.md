@@ -21,7 +21,9 @@
   - In the browser: Atlanta's heap after GC at ready 474 to 396 MB (desktop tier) and 330 to 261 MB (phone), the
     load's allocations 9.7 to 8.3 GB and 8.8 to 7.5 GB; the phone's highway drive starts with 594 MB of heap instead
     of 1,274, and its first full collection frees 405 MB instead of 1,004; the long map's heap grows 9.6 MB a km
-    instead of 12.4 (desktop), 5.5 instead of 8.0 (phone).
+    instead of 12.4 (desktop), 5.5 instead of 8.0 (phone). The bench views, base and tip back to back: the same
+    pictures, draw calls and triangles in all 26 poses, the times within noise (score 147.2 and 146.6), the heap
+    lower in every view (Atlanta 556 to 509 MB, its phone tier 341 to 301).
   - Checks: `tools/checks/world-load.mjs` (new) builds a city's world in Node and gives the load by phase, the
     collections and the old garbage, a fingerprint of everything built, and by function what was allocated, promoted
     and kept (`--sectors`: the colliders paged); `tools/checks/long-map.mjs` measures a city page too (`--page`), by
