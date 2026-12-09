@@ -22,6 +22,10 @@
     garbage. The desktop's other frames over 50 ms are the render waiting on the GPU with vsync off, before and after.
   - `played-frame.mjs` also reports where the props, street kit and freeway kit came into view, `--dist` serves a saved
     build (the before run) and `--query` adds to the page's URL. `test/far-city.mjs` checks the boxes and the far cars.
+  - Bench views (`npm run perf`): Atlanta's desktop pictures are unchanged (in its three views the far city stands
+    behind the near blocks), with 7 or 8 more draw calls and 24,000 to 36,000 more triangles and the same times as the
+    run before the far city; the phone's views draw 6 to 8 more calls, triangles 1.16 / 0.95 / 0.96 M (1.18 / 0.93 /
+    0.92), heap 341 MB (339), the same download. The other cities draw the same pictures in the same times.
 - Atlanta's stage 1 (step 5 of the plan to grow the maps past their squares; docs/cities/atlanta.md): the whole
   Downtown Connector from the I-20 crossing to the 17th Street bridge, Midtown, and Freedom Parkway with the fork round
   the park and Ponce de Leon Avenue, added to the core with `--add` (`samples/atlanta-drive/area.json`). The map is
