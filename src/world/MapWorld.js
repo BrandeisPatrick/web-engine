@@ -7,8 +7,9 @@
 //   const world = new MapWorld({ scene, renderer, data: { mapUrl, terrainUrl, farlandUrl }, plugins: [...], ... });
 //   await world.load((p, label) => ...);
 //   per frame: world.update(dt, camera.position)   (or engine.addSystem(world.system({ camera })))
-//   queries:   getGroundHeight(x, z, y?), queryColliders(x, z, r), getSpawn(), isLand(x, z), getMinimapData(),
-//              sunDirection, stats
+//   queries:   getGroundHeight(x, z, y?), queryColliders(x, z, r), getSpawn(), isLand(x, z), isCharted(x, z),
+//              getMinimapData(), sunDirection, stats
+//   the map's shape (MapData.js, city.json v2): charted (the area: has, edge, walls), parts, ends, starts, ground
 //
 // Plugins: { name, beforeBuildings?(ctx), afterBuildings?(ctx), afterProps?(ctx), clearZones?(), chunk?(world),
 //            update?(dt, cameraPos, darkness, world), instance? }. Phase hooks get
@@ -37,7 +38,7 @@
 import * as THREE from 'three';
 import { Atmosphere, TIME_PRESETS } from '../render/Atmosphere.js';
 import { makeAsphaltTexture, makePavingTexture, makeGroundTexture, makeGrassTexture } from '../render/TextureSets.js';
-import { ColliderGrid, polygonToBoxes, Raster } from '../physics/spatial.js';
+import { ColliderGrid, polygonToBoxes, PagedRaster } from '../physics/spatial.js';
 import { PhysicsWorld } from '../physics/PhysicsWorld.js';
 import { makeFacadeTextures, loadPbrTextures, PBR } from './FacadeTextures.js';
 import { BuildingBuilder, TileBuildingBuilder, BuildingHeights, createFacadeMaterials, releaseTileBuffers } from './Buildings.js';
@@ -539,12 +540,15 @@ export class MapWorld {
   }
 
   // ================================================================== data prep
-  /** Fill / shift the map data (MapData.prepareMapData) and set offset, bounds, outerBox and the spawn. */
+  /** Fill / shift the map data (MapData.prepareMapData) and set offset, bounds, outerBox, the spawn and the v2 fields. */
   _prepare(data) {
     const r = prepareMapData(data, this.opts.spawn || {});
     this.offset = r.offset;
     this.bounds = r.bounds;
     this.outerBox = r.outerBox;
+    /** @type {import('./MapData.js').Charted} the charted area (city.json `charted`, else the bounds box) */
+    this.charted = r.charted;
+    this.parts = r.parts; this.ends = r.ends; this.starts = r.starts; this.ground = r.ground; // world frame
     this._spawn = { position: new THREE.Vector3(0, 0, 0), headingRad: r.spawn.headingRad, road: r.spawn.road };
   }
 
@@ -632,15 +636,19 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
 
   // ================================================================== land / water
   _buildRaster() {
-    const b = this.bounds, m = 60;
-    this.raster = new Raster(b.minX - m, b.minZ - m, b.maxX + m, b.maxZ + m, 1);
-    const d = this.data;
+    // 1 m cells over the bounds box + 60 m, in pages of 512 m on a grid fixed to the bake centre; a v2 map allocates
+    // only the pages within 60 m of its outline
+    const b = this.bounds, m = 60, d = this.data, C = this.charted;
+    this.raster = new PagedRaster(b.minX - m, b.minZ - m, b.maxX + m, b.maxZ + m, 1, {
+      pi: Math.round(b.minX - m + this.offset.x), pk: Math.round(b.minZ - m + this.offset.z),
+      keep: d.charted ? (x0, z0, x1, z1) => C.touches(x0 - m, z0 - m, x1 + m, z1 + m) : null,
+    });
     this.landPolys = [];
     for (const L of d.land) { const r = sanitizeRing(L && L.p); if (r) this.landPolys.push(landPoly(r)); }
     this.pierPolys = [];
     for (const L of d.piers) { const r = sanitizeRing(L && L.p); if (r) this.pierPolys.push(landPoly(r)); }
     if (this.landPolys.length) {
-      this.raster.data.fill(RBIT.WATER);
+      this.raster.fill(RBIT.WATER);
       for (const L of this.landPolys) this.raster.fillPolygon([L.ring], RBIT.WATER, 'clear');
       for (const L of this.pierPolys) this.raster.fillPolygon([L.ring], RBIT.WATER, 'clear');
     }
@@ -658,6 +666,9 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
 
   /** True when (x,z) is land (incl. piers); false over the water. */
   isLand(x, z) { return landAt(x, z, this.raster, RBIT.WATER, this.landPolys, this.pierPolys); }
+
+  /** True inside the charted area (city.json `charted`, else the bounds box). */
+  isCharted(x, z) { return this.charted.has(x, z); }
 
   /** Nested ground lattice: 5 m over the detailed district, 10 m over the filler ring, 20 m to the horizon. */
   _buildSurface() {
@@ -679,11 +690,11 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
   /** Ground surface height (no road offset / decks); the water level over the water. */
   _groundAt(x, z) { return this.isLand(x, z) ? this.terrain.heightAt(x, z) : this.waterLevel; }
 
-  /** What _groundAt reads (land / pier rings, the raster, the ground lattice) as plain data a Worker can receive: groundQuery (Terrain.js) answers from it. */
+  /** What _groundAt reads (land / pier rings, the raster's pages, the ground lattice) as plain data a Worker can receive: groundQuery (Terrain.js) answers from it. */
   groundData() {
     const r = this.raster;
     return { land: this.landPolys.map((L) => L.ring), piers: this.pierPolys.map((L) => L.ring), water: this.waterLevel, waterBit: RBIT.WATER,
-      raster: r && { minX: r.minX, minZ: r.minZ, res: r.res, w: r.w, h: r.h, data: r.data }, levels: this.surface.levels, minHeight: this.surface.minHeight,
+      raster: r && { ...r }, levels: this.surface.levels, minHeight: this.surface.minHeight,
       cut: this.surface.cut ? this.surface.cut.data : null };
   }
 
@@ -1125,6 +1136,9 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     const cx = (b.minX + b.maxX) / 2, cz = (b.minZ + b.maxZ) / 2;
     const halfW = Math.max(b.maxX - b.minX, b.maxZ - b.minZ) / 2;
     const Rout = halfW + 1000;
+    // the ring: a disc round the box, a v2 map's a band round its outline (radius: halfW + the distance out of it)
+    const ch = d.charted ? this.charted : null;
+    const radius = ch ? (x, z) => halfW + (ch.has(x, z) ? 0 : ch.edge(x, z)) : (x, z) => Math.hypot(x - cx, z - cz);
     // dominant street-grid angle per quadrant from the real roads
     const acc = [[0, 0], [0, 0], [0, 0], [0, 0]];
     const quad = (x, z) => (x >= cx ? (z >= cz ? 0 : 1) : (z >= cz ? 3 : 2));
@@ -1142,7 +1156,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     const BW = 128, BH = 92, street = 9.5;
     const seen = new Set();
     let count = 0;
-    const inCity = (x, z) => x > b.minX - 25 && x < b.maxX + 25 && z > b.minZ - 25 && z < b.maxZ + 25;
+    const inCity = ch ? (x, z) => radius(x, z) < halfW + 25 : (x, z) => x > b.minX - 25 && x < b.maxX + 25 && z > b.minZ - 25 && z < b.maxZ + 25;
     // keep lots off clear zones (plugin landmark sites etc.); zones are in the bake frame
     const off = this.offset || { x: 0, z: 0 };
     const clear = this._clearZones().map((c) => ({ x: c.x - off.x, z: c.z - off.z, r: c.r }));
@@ -1150,10 +1164,10 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     const roofCols = ['#e6e6e2', '#d8d6d0', '#7d7d7b', '#5b5b5c', '#9a968e', '#b9b4aa', '#6e7466'];
     for (let q = 0; q < 4; q++) {
       const th = angles[q], ux = Math.cos(th), uz = Math.sin(th), vx = -uz, vz = ux;
-      const N = Math.ceil(Rout / Math.min(BW, BH)) + 1;
+      const N = Math.ceil((ch ? Math.hypot(b.maxX - b.minX, b.maxZ - b.minZ) / 2 + 1000 : Rout) / Math.min(BW, BH)) + 1;
       for (let i = -N; i <= N; i++) for (let k = -N; k <= N; k++) {
         const bx = cx + ux * i * BW + vx * k * BH, bz = cz + uz * i * BW + vz * k * BH;
-        if (Math.hypot(bx - cx, bz - cz) > Rout) continue;
+        if (radius(bx, bz) > Rout) continue;
         const C = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, c]) => [bx + ux * a * BW / 2 + vx * c * BH / 2, bz + uz * a * BW / 2 + vz * c * BH / 2]);
         if (C.some((p) => quad(p[0], p[1]) !== q)) continue;
         if (C.some((p) => inCity(p[0], p[1])) || inCity(bx, bz)) continue;
@@ -1166,7 +1180,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
           d.roads.push({ p: [[p0[0], p0[1]], [p1[0], p1[1]]], c: 'residential', l: 2, filler: 1 });
         }
         // lots
-        const dist = Math.hypot(bx - cx, bz - cz);
+        const dist = radius(bx, bz);
         const t = clamp((dist - halfW) / 1000, 0, 1);
         const hBase = lerp(30, 11, t);
         const iw = BW - 2 * street - 2, ih = BH - 2 * street - 2;
@@ -1191,14 +1205,15 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     }
     this.fillerCount = count;
     this._fillerGrid = { cx, cz, Rout, angles, BW, BH, street };
-    this._makeOuterLots(angles, cx, cz, Rout, BW, BH, street, inCity, blocked);
+    this._makeOuterLots(angles, cx, cz, Rout, BW, BH, street, inCity, blocked, radius);
   }
 
   /**
    * Outer land (beyond the filler ring, to the map edge): low context blocks on the same street grid,
-   * drawn as one instanced mesh by the Waterfront (Shore.js) instead of full filler buildings.
+   * drawn as one instanced mesh by the Waterfront (Shore.js) instead of full filler buildings. radius(x, z): the
+   * filler's distance (a disc's radius, or halfW + the distance out of a v2 map's outline).
    */
-  _makeOuterLots(angles, cx, cz, Rout, BW, BH, street, inCity, blocked) {
+  _makeOuterLots(angles, cx, cz, Rout, BW, BH, street, inCity, blocked, radius) {
     const OB = this.outerBox, rnd = mulberry32(4243);
     const lots = this._outerLots = [];
     const quad = (x, z) => (x >= cx ? (z >= cz ? 0 : 1) : (z >= cz ? 3 : 2));
@@ -1214,7 +1229,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
       const N = Math.ceil(maxD / Math.min(BW, BH)) + 1;
       for (let i = -N; i <= N; i++) for (let k = -N; k <= N; k++) {
         const bx = cx + ux * i * BW + vx * k * BH, bz = cz + uz * i * BW + vz * k * BH;
-        const dist = Math.hypot(bx - cx, bz - cz);
+        const dist = radius(bx, bz);
         if (dist <= Rout || !inBox(bx, bz) || quad(bx, bz) !== q || inCity(bx, bz)) continue;
         const C = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, c]) => [bx + ux * a * BW / 2 + vx * c * BH / 2, bz + uz * a * BW / 2 + vz * c * BH / 2]);
         if (C.some((p) => quad(p[0], p[1]) !== q || !inBox(p[0], p[1]))) continue;
@@ -1515,11 +1530,12 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     return { position: this._spawn.position.clone(), headingRad: this._spawn.headingRad };
   }
 
-  /** Minimap.setData's input: road polylines and their OSM classes, bounds, land (piers too), park and building rings. */
+  /** Minimap.setData's input: road polylines and their OSM classes, bounds, land (piers too), park and building rings, a v2 map's outline (`charted`). */
   getMinimapData() {
     const net = this.net;
     const parks = (this.data?.parks || []).map((p) => p.p);
     return {
+      ...(this.data?.charted ? { charted: this.charted.rings } : {}),
       roads: net ? net.minimap : [],
       roadClasses: net ? net.minimapClass : [],
       roadLanes: net ? net.minimapLanes : [], // lanes of each carriageway (a one-way road's own; defaults by class)

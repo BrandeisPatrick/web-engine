@@ -141,12 +141,12 @@ export function polylineLength(p) {
 export const landPoly = (r) => ({ ring: r, bb: ringBounds(r), idx: r.length > 48 ? new RingIndex(r) : null });
 
 /**
- * MapWorld.isLand on its data: true without land rings; else the raster where it covers (x, z) (a cell with `waterBit`
- * is water), else inside a land or a pier ring (landPoly entries).
+ * MapWorld.isLand on its data: true without land rings; else the raster (a PagedRaster) where it covers (x, z) (a cell
+ * with `waterBit` is water), else inside a land or a pier ring (landPoly entries).
  */
 export function landAt(x, z, raster, waterBit, land, piers) {
   if (!land.length) return true;
-  if (raster) { const i = raster.idx(x, z); if (i >= 0) return !(raster.data[i] & waterBit); }
+  if (raster) { const v = raster.at(x, z); if (v >= 0) return !(v & waterBit); }
   for (const L of land) { const b = L.bb; if (x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ && (L.idx ? L.idx.contains(x, z) : pointInRing(x, z, L.ring))) return true; }
   for (const L of piers) { const b = L.bb; if (x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ && (L.idx ? L.idx.contains(x, z) : pointInRing(x, z, L.ring))) return true; }
   return false;

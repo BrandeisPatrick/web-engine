@@ -696,8 +696,7 @@ export class Props {
   buildStreetFurniture() {
     const rnd = mulberry32((this.seed * 7919) ^ 0x51f3), F = this.F, net = this.net;
     const r = this.raster;
-    this._swBits = false;
-    if (r) for (let i = 0; i < r.data.length; i += 61) if (r.data[i] & RBIT.SIDEWALK) { this._swBits = true; break; }
+    this._swBits = !!r && r.has(RBIT.SIDEWALK, 61);
     const at = (R, s, lat) => {
       const [x, z, dx, dz] = samplePolyline(R.pts, R.pp, clamp(s, 0, R.pp.L));
       return { x: x - dz * lat, z: z + dx * lat, dx, dz, cx: x, cz: z };

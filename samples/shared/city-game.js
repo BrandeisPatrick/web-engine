@@ -356,11 +356,8 @@ async function boot(game, tag) {
   const spots = [...(city.props ? city.props(game) : []), ...(city.roadWorks ? roadWorksAhead(game, city.roadWorks) : []), ...(RS ? RS.spots : [])];
   const loose = game.loose = spots.length ? new LooseProps({ scene, physics, spots, types: { ...(city.propTypes || LOOSE_TYPES), ...(RS && RS.looseTypes) } }) : null;
   const msg = { reset: 'BACK ON THE STREET', ...city.messages };
-  const EDGE = 6; // a wall just inside the baked map's edge (beyond it there are no streets to drive)
-  if (msg.edge) {
-    const Bd = world.bounds, x0 = Bd.minX + EDGE, x1 = Bd.maxX - EDGE, z0 = Bd.minZ + EDGE, z1 = Bd.maxZ - EDGE;
-    for (const [mn, mx] of [[[x0 - 2, z0], [x0, z1]], [[x1, z0], [x1 + 2, z1]], [[x0, z0 - 2], [x1, z0]], [[x0, z1], [x1, z1 + 2]]]) physics.addStaticBox({ min: [mn[0], -20, mn[1]], max: [mx[0], 40, mx[1]], kind: 'edge' });
-  }
+  const EDGE = 6; // a wall just inside the charted outline (beyond it there are no streets to drive): runs of boxes along each edge
+  if (msg.edge) for (const b of world.charted.walls(EDGE)) physics.grid.add(b[0], b[1], b[2], b[3], b[4], b[5], 'edge', b[6], b[7]);
   const sc = city.streets || {}, streets = streetIndex(world.data.roads, sc.keep || ((r, st) => !r.b && !st.minor));
   const resetCar = game.resetCar = () => {
     const c = game.player.vc;
@@ -396,7 +393,7 @@ async function boot(game, tag) {
       game.sound.update(dt, p);
       if (blur) blurOn(blurKnob || c.speed > 22);
       if (!msg.edge) return; // near the wall at the map's edge: say so (R)
-      const Bd = world.bounds, m = Math.min(c.position.x - Bd.minX, Bd.maxX - c.position.x, c.position.z - Bd.minZ, Bd.maxZ - c.position.z);
+      const C = world.charted, m = C.has(c.position.x, c.position.z) ? C.edge(c.position.x, c.position.z, EDGE + 12) : 0;
       edgeT -= dt;
       if (m < EDGE + 12 && edgeT <= 0) { hud.flash.show(msg.edge); edgeT = 4; }
     },

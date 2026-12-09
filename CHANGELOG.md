@@ -5,6 +5,25 @@
   `samples/shared/cities.js` names Atlanta, so the landing page opens Atlanta instead of the picker and the pause card
   has no "Change city". The other cities still build and run at their own URLs; `FOCUS = null` brings the picker back.
   `test/browser/city-picker.mjs` checks whichever is set.
+- A map that is not a square (`city.json` v2, step 3 of the plan to grow the maps past their squares, Atlanta first):
+  the engine reads an outline instead of a square. New fields, additions only: `charted` (the outline's rings),
+  `parts`, `ends`, `starts`, `ground`, and `outer` as a box (ENGINE.md "A map that is not a square"). A map without
+  `charted` is charted over its `bounds` and builds as before: on the four cities the raster's cells and bytes, the
+  props, colliders, filler, outer lots, verge, corner map data and ground heights are identical to the last commit.
+  - `MapData.Charted` (`world.charted`, `world.isCharted(x, z)`): inside, the distance to the outline, the edge wall's
+    collider boxes; `world.starts`, `ends`, `parts`, `ground` in the world frame; `outerBake(data)`.
+  - The 1 m raster is a `PagedRaster` (physics): pages on a 512 m grid fixed to the bake centre, cut to the box at its
+    edges, allocated only within 60 m of the outline. Atlanta today: 8.53 MB either way (36 pages); a core with a
+    13 km arm 1 km wide (a 3.1 x 15.8 km box): 29.9 MB in 121 of 224 pages instead of 51.3 MB. `groundData()` posts
+    the pages.
+  - The city kit's edge wall: collider runs 6 m inside the outline with inward face normals (`charted.walls(6)`, the
+    cutting's `lineBoxes`) in place of four boxes inside `bounds`; the edge message counts the distance to the outline.
+  - The filler ring and the outer lots form a band round a v2 map's outline; the far land is built outside the outer
+    box (a box now, not only a centred square).
+  - The corner map draws a v2 map's outline and its uncharted land as paper (`Minimap` `fills.paper`, `fills.outline`;
+    `getMinimapData().charted`).
+  - `test/map-outline.mjs` (in `npm test`), the L-shaped fixture `test/fixtures/map-outline.json`, the viewer
+    `/dev/map-outline.html` and its pictures (`node test/browser/map-outline.mjs`).
 - Deck forks, ramps side by side and the last rough places of rule 1.12 (the owner: "The road is not very flat.
   Sometimes also it looks flat, but it's not very flat."). Before and after, per place:
   - Where a ramp leaves a deck (a fork, three deck pieces at one node) each branch was rounded on its own and ended

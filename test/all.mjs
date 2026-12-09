@@ -40,6 +40,8 @@ const SUITES = [
   // the freeway kit (world/Roadside.js) on the baked cities: placed where freeways are, out of every carriageway
   { file: 'roadside.mjs', shim: true },
   { file: 'verge.mjs', shim: true },
+  // a map that is not a square (city.json v2): the paged raster, the charted area and its edge wall, the v2 fields, a fixture built
+  { file: 'map-outline.mjs', shim: true },
   // the ground where the driver looks (world/Ground.js) on Atlanta and New York: car park bays, accessible bays,
   // decals off the surface, no sidewalk at kerb height over a driveway
   { file: 'ground.mjs', shim: true },

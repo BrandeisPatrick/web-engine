@@ -15,7 +15,7 @@
 // (`terrain.attachSurface`) Terrain.heightAt returns the surface; Terrain.rawHeightAt the plain DEM.
 import * as THREE from 'three';
 import { clamp, landPoly, landAt } from './geom.js';
-import { Raster } from '../physics/spatial.js';
+import { PagedRaster } from '../physics/spatial.js';
 
 const smooth01 = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
@@ -239,7 +239,7 @@ export class GroundSurface {
  */
 export function groundQuery(d) {
   const surface = Object.assign(Object.create(GroundSurface.prototype), { levels: d.levels, minHeight: d.minHeight, cut: d.cut ? new CutSurface(d.cut) : null });
-  const raster = d.raster && Object.assign(Object.create(Raster.prototype), d.raster), land = d.land.map(landPoly), piers = d.piers.map(landPoly);
+  const raster = d.raster && Object.assign(Object.create(PagedRaster.prototype), d.raster), land = d.land.map(landPoly), piers = d.piers.map(landPoly);
   const terrain = new Terrain(); terrain.attachSurface(surface);
   return (x, z) => (landAt(x, z, raster, d.waterBit, land, piers) ? terrain.heightAt(x, z) : d.water);
 }
