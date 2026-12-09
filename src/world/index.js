@@ -14,6 +14,7 @@ export { FACADE, WIN_RECTS, makeFacadeTextures, PBR, PBR_SETS, GROUND_SETS, load
 export { Props } from './Props.js';
 // the freeway kit placed by rule (median barrier, guardrail, gantries, gore barrels, lights, signs)
 export { Roadside, loadRoadsideKit, parseRoadsideKit, planRoadside, freewayRoads } from './Roadside.js';
+export { Edges } from './Edges.js';
 export { Walls, loadWallKit, wallSite } from './WallKit.js';
 export { BuildingKit, loadBuildingKit, parseBuildingKit, KitPlan, kitTint, KIT_LEVELS, KIT_FAR, KIT_STRIDE } from './BuildingKit.js';
 export { loadStreetKit, parseStreetKit } from './StreetKit.js';

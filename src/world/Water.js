@@ -211,7 +211,7 @@ function edt1d(f, n, d, v, z) {
   for (let q = 0; q < n; q++) { while (z[k + 1] < q) k++; const dq = q - v[k]; d[q] = dq * dq + f[v[k]]; }
 }
 /** Squared distance (cells) to the nearest cell where mask == target. */
-function edt2d(mask, W, H, target) {
+export function edt2d(mask, W, H, target) {
   const INF = 1e20, out = new Float32Array(W * H);
   const n = Math.max(W, H), f = new Float64Array(n), d = new Float64Array(n), v = new Int32Array(n), z = new Float64Array(n + 1);
   for (let i = 0; i < W; i++) { // columns

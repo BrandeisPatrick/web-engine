@@ -5,6 +5,22 @@
   `samples/shared/cities.js` names Atlanta, so the landing page opens Atlanta instead of the picker and the pause card
   has no "Change city". The other cities still build and run at their own URLs; `FOCUS = null` brings the picker back.
   `test/browser/city-picker.mjs` checks whichever is set.
+- The edge of a map with an outline (step 4 of the plan to grow the maps, `world/Edges.js`, MapWorld `edges`; ENGINE.md
+  "A map that is not a square"): no road runs into a bare wall. Each road end on the outline is closed on the edge
+  wall's line (road-works barriers and a ROAD CLOSED sign across a street, a concrete barrier across a freeway) and
+  drawn on, empty, a short way past it; traffic turns round before the barrier. A board fence stands on the wall's line
+  between the roads, and past the outline the land goes on as the city's outskirts out to 1400 m (700 m on a phone): a
+  tree line, houses in rows along the roads drawn on and along a street grid carrying on the map's own, shops and car
+  parks on the main roads near the outline, round tree clumps, and a tree canopy on the ground (Shore's ground,
+  `uVergeOut`) that thickens further out. Atlanta's designed ends from docs/cities/atlanta.md section 4 are in
+  `samples/atlanta-drive/edges.json`: the Connector's two work-zone tapers into exits (a drum every 6 m, arrow boards
+  where each starts and halfway, ALL TRAFFIC MUST EXIT on both shoulders 40 and 220 m before it), concrete barriers
+  under the 17th Street and Fulton Street bridges, I-20 running on into the backdrop, and the street closures. The four
+  committed maps are box maps and build as before (the edge is built only with `charted`). On the Atlanta trial bake:
+  385 k triangles (236 k on a phone); in a driver's view +11 to +31 draw calls and +0.26 ms a frame on the desktop (a
+  phone +3 to +18 and +0.1 ms), from 300 m up and higher +49 to +63 draws and up to +1 ms (a phone +0.4 ms); +17 MB of
+  heap. `?noedges` leaves it out; `?map=<url>` (dev server only) runs a city on another bake, such as a trial one.
+  `test/map-edges.mjs`.
 - A map that is not a square (`city.json` v2, step 3 of the plan to grow the maps past their squares, Atlanta first):
   the engine reads an outline instead of a square. New fields, additions only: `charted` (the outline's rings),
   `parts`, `ends`, `starts`, `ground`, and `outer` as a box (ENGINE.md "A map that is not a square"). A map without

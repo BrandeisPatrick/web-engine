@@ -151,3 +151,24 @@ export function landAt(x, z, raster, waterBit, land, piers) {
   for (const L of piers) { const b = L.bb; if (x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ && (L.idx ? L.idx.contains(x, z) : pointInRing(x, z, L.ring))) return true; }
   return false;
 }
+
+/**
+ * The street grid's dominant angle (radians, modulo 90 degrees) in each quadrant round (cx, cz), from the map's own
+ * streets (records { p, c }; paths and service ways left out): [x >= cx and z >= cz, x >= cx and z < cz, x < cx and
+ * z < cz, x < cx and z >= cz] (quadOf). MapWorld's context ring and Edges' land past an outline lie on it.
+ */
+export function gridAngles(roads, cx, cz) {
+  const acc = [[0, 0], [0, 0], [0, 0], [0, 0]];
+  for (const r of roads) {
+    if (!r || !r.p || /^(footway|path|steps|cycleway|service|pedestrian|track)$/.test(r.c)) continue;
+    for (let i = 0; i + 1 < r.p.length; i++) {
+      const a = r.p[i], c = r.p[i + 1], dx = c[0] - a[0], dz = c[1] - a[1], L = Math.hypot(dx, dz);
+      if (L < 5) continue;
+      const th = Math.atan2(dz, dx) * 4, q = quadOf((a[0] + c[0]) / 2, (a[1] + c[1]) / 2, cx, cz);
+      acc[q][0] += Math.cos(th) * L; acc[q][1] += Math.sin(th) * L;
+    }
+  }
+  return acc.map(([c, s]) => Math.atan2(s, c) / 4);
+}
+/** The quadrant of (x, z) round (cx, cz), as gridAngles counts them. */
+export const quadOf = (x, z, cx, cz) => (x >= cx ? (z >= cz ? 0 : 1) : (z >= cz ? 3 : 2));

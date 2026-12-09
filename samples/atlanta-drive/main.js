@@ -15,6 +15,7 @@ import { cityFleet, drivable } from '../shared/fleet.js';
 import { ATL, ATL_TIME, atlantaWorld, prepareAtlanta, atlantaPostFX, dressAtlanta } from './dress.js';
 import { atlantaBench } from './poses.js';
 import { HUD, applyTheme } from './hud.js';
+import EDGES from './edges.json'; // the designed road ends (world/Edges.js; a box map ignores them)
 
 const F = cityFleet('atlanta-drive'); // Atlanta's Blender cars (samples/shared/fleet.js)
 
@@ -59,7 +60,7 @@ startCity({
   map: { url: `${ATL}map/city.json`, prepare: prepareAtlanta },
   landmarks: `${ATL}landmarks/`, // the six hand-built buildings (samples/shared/city-landmarks.js)
   time: ATL_TIME,
-  world: atlantaWorld,
+  world: async (game) => ({ ...(await atlantaWorld(game)), edges: { designed: EDGES.ends } }),
   models: ({ desk }) => (desk ? F.types : F.cars.map((c) => c.type)), // phones: only the car the player drives
   traffic: ({ desk }) => ({ mix: { pickup: 0.08, bus: 0.03, police: 0.02, ...F.mix() }, area: { recycleRadius: desk ? 340 : 260, spawnRadius: desk ? 270 : 200 } }),
   postfx: atlantaPostFX,

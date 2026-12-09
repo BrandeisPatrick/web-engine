@@ -51,11 +51,13 @@ import { Roadside } from './Roadside.js';
 import { Walls, wallSite, deckCasters } from './WallKit.js';
 import { cutPiers, solidPiers } from './DeckPiers.js';
 import { buildVerge } from './Verge.js';
+import { Edges } from './Edges.js';
+import { MAX_TREES } from './Vegetation.js';
 import { BuildingKit } from './BuildingKit.js';
 import { Terrain, GroundSurface, drapePolygon } from './Terrain.js';
 import { tiles, wallRuns } from './Cutting.js';
 import { loadMapData, prepareMapData, generateProceduralCity, assetBase } from './MapData.js';
-import { mulberry32, signedArea, sanitizeRing, pointInRing, ringBounds, hashStr, clamp, lerp, landPoly, landAt, clipRing } from './geom.js';
+import { mulberry32, signedArea, sanitizeRing, pointInRing, ringBounds, hashStr, clamp, lerp, landPoly, landAt, clipRing, gridAngles, quadOf } from './geom.js';
 import { Traffic } from './Traffic.js';
 import { createWaterMaterial, makeWaterNormalMap, setWaterRefraction as setMaterialRefraction, setWaterSceneTextures, updateWaterRefraction } from './Water.js';
 import { SceneCopy } from '../render/SceneCopy.js';
@@ -166,6 +168,9 @@ export class MapWorld {
    *        near = true (false: the far levels only, phones) }; world.walls after load
    * @param {boolean} [o.verge]  the verge (Verge.js): grass or concrete by context in place of the bare base ground, kerbed
    *        islands behind the exits' gores; world.verge after load
+   * @param {object|boolean} [o.edges]  a map with an outline only (Edges.js): its edge, { inset = 6 (the edge wall's),
+   *        designed: the city's designed ends, thin: false (phones: a sparser tree line and land past the outline) };
+   *        world.edges after load (spots: the work zones' drums for LooseProps)
    * @param {object} [o.ground]  the ground where the driver looks (Ground.js, WORLD_STANDARD 7): { walk: a WALK_STYLES
    *        name or style (the sidewalks' own material: flags, kerb, band, wear; the detail tier only), lawn: true (the parks
    *        and the verge a fresh mown green), lots: true (car parks laid out in bays: lines, wheel stops, accessible bays;
@@ -227,6 +232,7 @@ export class MapWorld {
     this.terrain = null;   // heightfield: { heightAt(x,z) } (Terrain.js)
     this.traffic = null;
     this.roadside = null;  // Roadside.js (o.roadside)
+    this.edges = null;     // Edges.js (o.edges, a map with an outline)
     this.walls = null;     // WallKit.js (o.walls)
     this.verge = null;     // Verge.js (o.verge)
     this.lots = [];        // car parks laid out in bays (o.ground.lots; Ground.js layoutLot)
@@ -319,6 +325,8 @@ export class MapWorld {
       else if (this.net.cutDecks) deckCasters(this.net.solid, this.net.cutDecks); // the kit's decks cast their shadow from hidden concrete
     }
     this._buildFlatAreas();
+    // the map's edge (Edges.js, a map with an outline): closures, the roads drawn on past them, traffic cut at them
+    if (o.edges && data.charted) this.edges = new Edges(this, o.edges === true ? {} : o.edges).plan();
     this.net.trimUnder(); // one surface on each spot of road: what lies under a higher road surface is cut away
     if (o.verge) this.verge = buildVerge(this); // the ground beside the roads, the exits' islands (Verge.js)
     for (const m of this.net.meshes(this.mat.road, this.mat.concrete, this.mat.rail, this.mat.walk || this.mat.concrete)) this.group.add(m);
@@ -345,12 +353,13 @@ export class MapWorld {
     const RS = o.roadside && o.roadside.kit ? new Roadside({ exits: !!o.verge, ...o.roadside, reach: o.reach || 1, net: this.net, raster: this.raster, raised: this.raised, walls: this.walls }) : null;
     this.props = new Props({
       net: this.net, raster: this.raster, colliders: this.colliders, data, isLand: (x, z) => this.isLand(x, z), groundAt: (x, z) => this._groundAt(x, z),
-      seed: PO.seed ?? 4242, streets: PO.streets || null, signStyle: PO.signStyle || null, trees: VO,
+      seed: PO.seed ?? 4242, streets: PO.streets || null, signStyle: PO.signStyle || null, trees: this.edges ? { ...VO, max: (VO.max || MAX_TREES) + this.edges.plant.length } : VO,
       lights: LO, skipLamps: RS ? (st) => RS.lampless.has(st) : null, reach: o.reach || 1,
-      kit: o.street ? o.street.kit : null, city: o.street ? o.street.city : null, lots: this.lots, plant: this.verge && this.verge.plant,
+      kit: o.street ? o.street.kit : null, city: o.street ? o.street.city : null, lots: this.lots, plant: this.edges ? [...this.edges.plant, ...((this.verge && this.verge.plant) || [])] : this.verge && this.verge.plant, // (the tree line before the bare ground's: past the cap the last are left out)
     });
     this.group.add(this.props.build());
     if (RS) { this.roadside = RS; this.group.add(RS.build({ colliders: this.colliders, lampHeads: this.props.lampHeads })); }
+    if (this.edges) this.group.add(this.edges.build(this.colliders));
     this._buildDecals();
     await tick();
 
@@ -396,6 +405,7 @@ export class MapWorld {
       colliders: this.colliders.boxes.length,
       ...this.props.counts,
       roadside: this.roadside ? this.roadside.counts : null,
+      edges: this.edges ? this.edges.counts : null,
       buildingKit: this.buildingKit ? this.buildingKit.counts : null,
       walls: this.walls ? this.walls.counts : null,
       vehicles: this.traffic ? this.traffic.count : 0, trafficSim: this.traffic ? this.traffic.mode : 'none',
@@ -1140,18 +1150,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     const ch = d.charted ? this.charted : null;
     const radius = ch ? (x, z) => halfW + (ch.has(x, z) ? 0 : ch.edge(x, z)) : (x, z) => Math.hypot(x - cx, z - cz);
     // dominant street-grid angle per quadrant from the real roads
-    const acc = [[0, 0], [0, 0], [0, 0], [0, 0]];
-    const quad = (x, z) => (x >= cx ? (z >= cz ? 0 : 1) : (z >= cz ? 3 : 2));
-    for (const r of d.roads) {
-      if (!r || !r.p || /^(footway|path|steps|cycleway|service|pedestrian|track)$/.test(r.c)) continue;
-      for (let i = 0; i + 1 < r.p.length; i++) {
-        const a = r.p[i], c = r.p[i + 1], dx = c[0] - a[0], dz = c[1] - a[1], L = Math.hypot(dx, dz);
-        if (L < 5) continue;
-        const th = Math.atan2(dz, dx) * 4, q = quad((a[0] + c[0]) / 2, (a[1] + c[1]) / 2);
-        acc[q][0] += Math.cos(th) * L; acc[q][1] += Math.sin(th) * L;
-      }
-    }
-    const angles = acc.map(([c, s]) => Math.atan2(s, c) / 4);
+    const quad = (x, z) => quadOf(x, z, cx, cz), angles = gridAngles(d.roads, cx, cz);
     const rnd = mulberry32(777);
     const BW = 128, BH = 92, street = 9.5;
     const seen = new Set();
@@ -1216,7 +1215,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
   _makeOuterLots(angles, cx, cz, Rout, BW, BH, street, inCity, blocked, radius) {
     const OB = this.outerBox, rnd = mulberry32(4243);
     const lots = this._outerLots = [];
-    const quad = (x, z) => (x >= cx ? (z >= cz ? 0 : 1) : (z >= cz ? 3 : 2));
+    const quad = (x, z) => quadOf(x, z, cx, cz);
     const maxD = Math.max(...[[OB.minX, OB.minZ], [OB.maxX, OB.minZ], [OB.minX, OB.maxZ], [OB.maxX, OB.maxZ]].map(([x, z]) => Math.hypot(x - cx, z - cz)));
     const inBox = (x, z) => x > OB.minX + 30 && x < OB.maxX - 30 && z > OB.minZ + 30 && z < OB.maxZ - 30;
     // mainland only (the islands get their own treatment in Shore.js)
@@ -1277,10 +1276,12 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
       // whenever any of it was in view (the harbour behind the camera with the streets ahead). Not the roads: their
       // coplanar layers (patches, markings) rely on the merged mesh's draw order
       rails: C.waterfront ?? 320, seawalls: C.waterfront ?? 320, 'pier-dressing': C.waterfront ?? 320,
+      // the edge's closures and fence (Edges.js): one mesh all round the outline, of which a view sees a stretch
+      'edge-closures': C.structures ?? 320,
     };
     let tiles = 0;
     const shore = this.group.children.find((g) => g.name === 'waterfront');
-    for (const m of [...this.group.children, ...(shore ? shore.children : [])]) {
+    for (const m of [...this.group.children, ...(shore ? shore.children : []), ...(this.edges ? this.edges.group.children : [])]) {
       const c = m.isMesh && !m.userData.streamed ? plan[m.name] : 0; // streamed building tiles are tile-sized already
       if (!c || (m.geometry.boundingSphere && m.geometry.boundingSphere.radius < c)) continue; // already tile-sized
       const r = replaceWithChunks(m, { cellAt: ring(c, c * 2), minTris: 64 });
@@ -1349,6 +1350,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     else this.mat.water.userData.u.uTime.value = this.time;
     this.props.update(dt, cameraPos, this.atmo.darkness, this.time, this._viewInfo(cameraPos));
     if (this.roadside) this.roadside.update(dt, cameraPos, this.atmo.darkness);
+    if (this.edges) this.edges.update(this.atmo.darkness);
     if (this.walls) this.walls.update(dt, cameraPos, this.atmo.darkness);
     if (this.buildingKit && cameraPos) this.buildingKit.update(dt, cameraPos, this.atmo.darkness, this.atmo.windowGlow);
     for (const pl of this.plugins) {

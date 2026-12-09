@@ -48,7 +48,8 @@ export function bakeVegImpostors(models, atlasLevels, { cols = 12, cellPx = 170,
   return bakeAtlas(models, { rings: DEFAULT_RINGS, map: atlasLevels, cols, cellPx, texSize, ss, label: 'trees', name: 'vegImpostor', failNote: ', near-only vegetation' });
 }
 
-const MAX_TREES = 12000, MAX_SHRUBS = 6000, MAX_GRASS = 24000;
+export const MAX_TREES = 12000;
+const MAX_SHRUBS = 6000, MAX_GRASS = 24000;
 const TREE_F = { start: 150, end: 185 };   // fades (m) at reach 1
 const SHRUB_F = { start: 95, end: 125 };
 const GRASS_F = { start: 48, end: 68 };
