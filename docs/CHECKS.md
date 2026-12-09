@@ -35,7 +35,8 @@ system temp folder. Coordinates are the bake frame: metres from the map's centre
 | Can a car drive every ramp, bridge and main street? | `node tools/checks/drive.mjs <city> tools/checks/data/<city>-routes.json [--only=a,b]` | `all N route(s) clean` (no hits, no falls, every route done) | 1 min load, then about 30 s a route; GPU, second lane | The bridge work in Atlanta |
 | Does the traffic flow, or jam in a junction? | `node --import ./test/helpers/dom-shim.mjs tools/checks/traffic-flow.mjs <city> [--at=x,z] [--src=dir]` | measurements, no verdict: before and after a change on the same points and seeds, nothing worse | about 20 s a 10-minute run, three runs; no | "Every Midtown drive queues on Boulevard" (the divided roads' junctions) |
 | Did this change make a view slower? | `node tools/checks/perf-ab.mjs <base-ref> [view ...]` | tip within the base's own spread, picture `same` | about 1.5 min per view per run, four runs; GPU, main queue, quiet | "One run is not a measurement" (attempts 18 and 19) |
-| What does a longer map cost, and what gives out first? | `node tools/checks/long-map.mjs [--km=5,10,20] [--tiers=desktop,mobile] [--angle=deg]` | measurements, no verdict: per length and tier the load by phase, heap, raster, colliders, what goes to the traffic worker, the frame standing and driving; each per km and where heap and frame meet their budgets | about 1.5 min a length and tier; GPU, main queue, quiet | "Grow the maps past their squares" (step 1 of the plan: measure first) |
+| What does a longer map cost, and what gives out first? | `node tools/checks/long-map.mjs [--km=5,10,20] [--tiers=desktop,mobile] [--angle=deg] [--heap] [--cpu]`; a city: `--page=atlanta-drive`; a saved build: `--dist=dir` | measurements, no verdict: per length and tier the load by phase, heap, raster, colliders, what goes to the traffic worker, the frame standing and driving; each per km and where heap and frame meet their budgets; `--heap`, `--cpu`: the load's allocations and time by function | about 1.5 min a length and tier; GPU, main queue, quiet | "Grow the maps past their squares" (step 1 of the plan: measure first) |
+| What does a city's load build, allocate and keep, without a browser? | `node --import ./test/helpers/dom-shim.mjs tools/checks/world-load.mjs [--city=atlanta,...\|long-map:<km>] [--heap [--callers=fn]] [--cpu] [--sectors] [--runs=N]` | measurements, no verdict: the load by phase, the heap after GC, the collections while loading (young, full, the old garbage), a fingerprint of everything built (the same before and after a change to how, not what), by function what was allocated, promoted and kept | 6 s a city, 30 s with `--heap`; no | Sector streaming (step 7 of the plan): the load's garbage, measured on the CPU between GPU runs |
 | Is it faster than the baseline, with the same picture? | `npm run perf [view ...]` | exit 0 (2 is noise: run again) | 1 to 2 min per view; GPU | The performance ratchet ([bench/README.md](../bench/README.md)) |
 | Does play hitch or compile a shader? | `node test/browser/played-frame.mjs [page]`; `--route` for the 60 s drive at any size | no frame over 50 ms, no compile in play | minutes; GPU | Miami's freeze at 80 km/h |
 | Does the highway drive hold a steady 30, and how far up the road does the city reach? | `node test/browser/played-frame.mjs --highway [page] [--quality=mobile] [--shots=dir] [--dist=dir]` | `highway: pass` (phone: no frame over 50 ms, triangles and heap inside the phone budgets; desktop: median inside 20 ms, no frame over 50 ms) | about 8 min a tier; GPU, main queue | "Highway speed: load further ahead, traffic to the horizon, cheap far buildings" (step 6 of the plan to grow the maps) |
@@ -466,6 +467,44 @@ instead of 34, and the high-water mark while loading 10 km about half (555 MB in
 takes 4.2 s instead of 6.7. On the straight map the heap per km stays about 10.5 MB (what these structures cost there
 was garbage while loading) and the load at 20 km takes about 0.3 s (7 %) longer. What still grows with the box on a
 turned map is mostly the verge's 4 m class grids and their texture (about 100 MB at 20 km).
+
+Third reading (2026-12-09, the straight map, after the first part of the sectors: the load's buffers typed, the
+colliders paged per sector, the load's scratch let go of at the first update): the heap after GC at ready is 183, 231
+and 327 MB at 5, 10 and 20 km on the desktop tier (204, 266 and 390 before), 121, 148 and 204 on the phone (140, 179
+and 260): 9.6 MB a km instead of 12.4, and 5.5 instead of 8.0. The load takes as long; the 20 km desktop drive still
+has two frames over 50 ms in the render (the building tiles). What still grows with the length is mostly geometry no
+one has drawn yet (a mesh drops its arrays only once uploaded), the trees' and the freeway kit's instances and the
+road plan.
+
+The same tool reads a real city and a build: `--page=atlanta-drive` loads that page (standing only: phases, ready,
+the heap's high-water mark and after GC) and `--dist=<folder>` serves a built copy (for example one saved before a
+change) instead of the dev server on the sources. `--heap` adds what the load allocated, garbage included, and what is
+still live after a forced GC at ready, each by the function that allocated it (V8's sampling heap profiler; a
+built-in such as `push` or `Math.hypot` by its caller; a second page load for the live part); `--cpu` the load's self
+time by function. Top 12, `--top=N`.
+
+### `tools/checks/world-load.mjs`: a city's load, headless
+
+A city's world built in Node as its game builds it (the map prepared, the roads' options, the freeway kit, the
+verge, sidewalks, lawns and car parks, the map's edge; no renderer: no textures, no streamed tiles, no traffic, no
+wall or street kit), on the CPU only, so each step of a change to the load is measured in seconds between GPU runs. It
+prints the load by MapWorld's phases, the heap after a forced GC, the collections while loading from `v8.GCProfiler`
+(the young ones and what they freed: short-lived garbage, cheap; the full ones and what they freed of the old
+generation: garbage that lived long enough to be promoted, what makes a long collection later in a browser's drive)
+with the heap's high-water mark, and a fingerprint of everything built (every mesh's attributes, index and instances,
+FNV-1a in scene order): a change to how the world is built that must not change what it builds keeps it, in all four
+cities. `--heap` adds three profiles by function, a load each: allocated (all garbage), promoted (what lived through
+the young collections: the old garbage and what stays) and kept (live after a GC); `--callers=<name>` splits one
+function's allocations by its callers. `--cpu` gives self time by function. `--sectors` does after the load what a streamed
+world does at its first update (the placement's scratch let go of, the colliders paged per sector) and moves the focus
+along the map's two middle lines every 8 m: the live boxes, the rebuilds, the longest focus call and the heap after GC
+before and after (with `--heap`, the kept profile is the world as played). Numbers move with the machine:
+compare one machine's runs, before and after.
+
+First reading (2026-12-09, Atlanta, base of the sector-streaming branch): load 6.0 s, heap after GC 535 MB (the
+geometry is kept headless: no upload), 18 full collections that freed 1,065 MB of old garbage, high-water 1,000 MB;
+13 GB allocated in all. Most of the promoted garbage was the road, sidewalk and structure buffers' plain arrays grown
+by `push`.
 
 ## Working as a team on one machine
 

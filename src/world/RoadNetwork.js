@@ -108,30 +108,56 @@ export function createTactileMaterial() {
 }
 
 // ------------------------------------------------------------------ buffers
+// Vertex attributes are typed arrays that double when full (`n` vertices in use, `cap` room), not plain arrays grown by
+// push: at a city's load those were hundreds of MB of large arrays copied on growth, garbage that outlived the young
+// collections (heap high-water, and a long full collection later in the drive). Float64 where the build reads values
+// back (positions, normals; every attribute of the road buffer, which trimUnder mixes), so the mesh is what plain
+// arrays made, to the bit; the rest Float32, as the mesh holds them. Indices stay plain arrays (small integers).
+/** Room for `n` more vertices in buffer B (attrs: [name, size, array type]): every attribute doubled when full. */
+function room(B, attrs, n) {
+  if (B.n + n <= B.cap) return;
+  const cap = Math.max(2 * B.cap, B.n + n, 256);
+  for (const [k, d, T] of attrs) { const a = new T(cap * d); if (B[k]) a.set(B[k].subarray(0, B.n * d)); B[k] = a; }
+  B.cap = cap;
+}
+/** The first n vertices' values of attribute A (size d) as a mesh attribute: Float32, a copy of exactly what is used. */
+const attr = (A, n, d) => new THREE.BufferAttribute(A instanceof Float32Array ? (A.length === n * d ? A : A.slice(0, n * d)) : new Float32Array(A.subarray(0, n * d)), d);
+
+const ROAD_ATTRS = [['pos', 3, Float64Array], ['nor', 3, Float64Array], ['uv', 2, Float64Array], ['r', 4, Float64Array], ['r2', 4, Float64Array], ['r3', 4, Float64Array], ['int', 4, Float64Array], ['r4', 3, Float64Array]];
 class RoadBuf {
-  constructor() { this.pos = []; this.uv = []; this.r = []; this.r2 = []; this.r3 = []; this.int = []; this.r4 = []; this.nor = []; this.idx = []; this.n = 0; }
+  constructor() { this.idx = []; this.n = 0; this.cap = 0; room(this, ROAD_ATTRS, 0); }
   /**
    * x3: [eR, eL, flags] (RoadMerges.js profile, RoadMaterial.js flags; default none); sh: [left, right] shoulders;
    * x4: the marks (RoadMarkings.js codes; default none).
    * @param {number[]} [x4]
    */
   v(x, y, z, ac, s, hw, pw, lanes, ow, mode, ip, rp, inx, rn, n, x3, sh, x4) {
-    this.pos.push(x, y, z); if (n) this.nor.push(n[0], n[1], n[2]); else this.nor.push(0, 1, 0); this.uv.push(x / 8, z / 8);
-    this.r.push(ac, s, hw, pw); this.r2.push(lanes, ow, mode, x3 ? x3[0] : 0); this.r3.push(x3 ? x3[1] : 0, x3 ? x3[2] : 0, sh ? sh[0] : 0, sh ? sh[1] : 0); this.int.push(ip, rp, inx, rn);
-    this.r4.push(x4 ? x4[0] : 0, x4 ? x4[1] : 0, x4 ? x4[2] : 0);
+    if (this.n === this.cap) room(this, ROAD_ATTRS, 1);
+    const i = this.n, a = 2 * i, b = 3 * i, c = 4 * i, P = this.pos, N = this.nor;
+    P[b] = x; P[b + 1] = y; P[b + 2] = z;
+    if (n) { N[b] = n[0]; N[b + 1] = n[1]; N[b + 2] = n[2]; } else { N[b] = 0; N[b + 1] = 1; N[b + 2] = 0; }
+    this.uv[a] = x / 8; this.uv[a + 1] = z / 8;
+    const R = this.r, R2 = this.r2, R3 = this.r3, I = this.int, R4 = this.r4;
+    R[c] = ac; R[c + 1] = s; R[c + 2] = hw; R[c + 3] = pw;
+    R2[c] = lanes; R2[c + 1] = ow; R2[c + 2] = mode; R2[c + 3] = x3 ? x3[0] : 0;
+    R3[c] = x3 ? x3[1] : 0; R3[c + 1] = x3 ? x3[2] : 0; R3[c + 2] = sh ? sh[0] : 0; R3[c + 3] = sh ? sh[1] : 0;
+    I[c] = ip; I[c + 1] = rp; I[c + 2] = inx; I[c + 3] = rn;
+    R4[b] = x4 ? x4[0] : 0; R4[b + 1] = x4 ? x4[1] : 0; R4[b + 2] = x4 ? x4[2] : 0;
     return this.n++;
   }
+  /** Attribute k's values in use (a view). @param {string} k */
+  values(k) { const d = ROAD_ATTRS.find((e) => e[0] === k)[1]; return this[k].subarray(0, this.n * d); }
   build(mat) {
     if (!this.n) return null;
-    const g = new THREE.BufferGeometry(), f = (A, n) => A instanceof Float32Array ? new THREE.BufferAttribute(A, n) : new THREE.Float32BufferAttribute(A, n); // typed once trimUnder wrote them
-    g.setAttribute('position', f(this.pos, 3));
-    g.setAttribute('normal', f(this.nor, 3));
-    g.setAttribute('uv', f(this.uv, 2));
-    g.setAttribute('aRoad', f(this.r, 4));
-    g.setAttribute('aRoad2', f(this.r2, 4));
-    g.setAttribute('aRoad3', f(this.r3, 4));
-    g.setAttribute('aInt', f(this.int, 4));
-    g.setAttribute('aRoad4', f(this.r4, 3));
+    const g = new THREE.BufferGeometry(), n = this.n;
+    g.setAttribute('position', attr(this.pos, n, 3));
+    g.setAttribute('normal', attr(this.nor, n, 3));
+    g.setAttribute('uv', attr(this.uv, n, 2));
+    g.setAttribute('aRoad', attr(this.r, n, 4));
+    g.setAttribute('aRoad2', attr(this.r2, n, 4));
+    g.setAttribute('aRoad3', attr(this.r3, n, 4));
+    g.setAttribute('aInt', attr(this.int, n, 4));
+    g.setAttribute('aRoad4', attr(this.r4, n, 3));
     g.setIndex(this.n > 65535 ? new THREE.Uint32BufferAttribute(this.idx, 1) : new THREE.Uint16BufferAttribute(this.idx, 1));
     g.computeBoundingSphere();
     const m = new THREE.Mesh(g, mat);
@@ -140,20 +166,24 @@ class RoadBuf {
   }
 }
 
+const SOLID_ATTRS = [['pos', 3, Float64Array], ['nor', 3, Float64Array], ['uv', 2, Float32Array], ['col', 3, Float32Array]];
 /**
  * Generic buffer: position, normal, uv, color. Triangles added while `detail` is set (the walk's faces: tag; a car
  * park's wheel stops) are the low relief: kept apart (idxD) and built last, as MeshChunker's triangle class 1
  * (geometry.userData.triClass, classStarts), for detailWithin to draw near the camera only.
  */
 export class SolidBuf {
-  constructor(uvScale = 1) { this.pos = []; this.nor = []; this.uv = []; this.col = []; this.idx = []; this.idxD = []; this.detail = false; this.n = 0; this.uvScale = uvScale; }
+  constructor(uvScale = 1) { this.idx = []; this.idxD = []; this.detail = false; this.n = 0; this.cap = 0; this.uvScale = uvScale; room(this, this.attrs, 0); }
+  get attrs() { return SOLID_ATTRS; }
   v(x, y, z, nx, ny, nz, c, u, w) {
-    this.pos.push(x, y, z); this.nor.push(nx, ny, nz);
+    if (this.n === this.cap) room(this, this.attrs, 1);
     if (u === undefined) {
       if (Math.abs(ny) >= 0.5) { u = x / this.uvScale; w = z / this.uvScale; }
       else { u = (x * Math.abs(nz) + z * Math.abs(nx)) / this.uvScale; w = y / this.uvScale; }
     }
-    this.uv.push(u, w); this.col.push(c[0], c[1], c[2]);
+    const i = this.n, b = 3 * i, P = this.pos, N = this.nor, C = this.col;
+    P[b] = x; P[b + 1] = y; P[b + 2] = z; N[b] = nx; N[b + 1] = ny; N[b + 2] = nz;
+    this.uv[2 * i] = u; this.uv[2 * i + 1] = w; C[b] = c[0]; C[b + 1] = c[1]; C[b + 2] = c[2];
     return this.n++;
   }
   /** Triangle with automatic winding so the face normal agrees with (nx,ny,nz) of its first vertex. */
@@ -189,12 +219,12 @@ export class SolidBuf {
   tag(kind = 0) { this.detail = (kind & WALK.face) !== 0; }
   build(mat, { cast = false, receive = true } = {}) {
     if (!this.n) return null;
-    const g = new THREE.BufferGeometry(), D = this.idxD.length, I = D ? this.idx.concat(this.idxD) : this.idx;
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
-    if (this.aux) g.setAttribute('aWalk', new THREE.Float32BufferAttribute(this.aux, 3));
+    const g = new THREE.BufferGeometry(), D = this.idxD.length, I = D ? this.idx.concat(this.idxD) : this.idx, n = this.n;
+    g.setAttribute('position', attr(this.pos, n, 3));
+    g.setAttribute('normal', attr(this.nor, n, 3));
+    g.setAttribute('uv', attr(this.uv, n, 2));
+    g.setAttribute('color', attr(this.col, n, 3));
+    if (this.aux) g.setAttribute('aWalk', attr(this.aux, n, 3));
     g.setIndex(this.n > 65535 ? new THREE.Uint32BufferAttribute(I, 1) : new THREE.Uint16BufferAttribute(I, 1));
     if (D) Object.assign(g.userData, { triClass: new Uint8Array(I.length / 3).fill(1, this.idx.length / 3), classStarts: [0, this.idx.length, I.length] });
     g.computeBoundingSphere();
@@ -211,12 +241,18 @@ export class SolidBuf {
  * vertices that follow, plus WALK.main on a main street's sidewalk (its brick band).
  */
 export const WALK = { strip: 0, ramp: 1, corner: 3, face: 4, main: 8 };
+const WALK_ATTRS = [...SOLID_ATTRS, ['aux', 3, Float32Array]];
 class WalkBuf extends SolidBuf {
-  constructor() { super(6); this.aux = []; this.kind = 0; }
+  constructor() { super(6); this.kind = 0; }
+  get attrs() { return WALK_ATTRS; }
   /** @param {number} [kind] */
   tag(kind = 0) { super.tag(kind); this.kind = kind; }
   /** @param {number[]} [a] [metres to the kerb line, metres to the frontage] */
-  v(x, y, z, nx, ny, nz, c, u, w, a) { this.aux.push(a ? a[0] : 0, a ? a[1] : 0, this.kind); return super.v(x, y, z, nx, ny, nz, c, u, w); }
+  v(x, y, z, nx, ny, nz, c, u, w, a) {
+    const i = super.v(x, y, z, nx, ny, nz, c, u, w), A = this.aux;
+    A[3 * i] = a ? a[0] : 0; A[3 * i + 1] = a ? a[1] : 0; A[3 * i + 2] = this.kind;
+    return i;
+  }
 }
 
 // ------------------------------------------------------------------ polyline helpers
@@ -957,13 +993,13 @@ export class RoadNetwork {
     };
     for (let q = 0; q < ATTR_K.length; q++) {
       const A = B[ATTR_K[q]], d = ATTR_N[q], F = new Float32Array(Math.max(n0, nv) * d);
-      F.set(A); // the old corners, converted natively, then moved down over the dropped ones run by run
+      F.set(A.subarray(0, n0 * d)); // the old corners, converted natively, then moved down over the dropped ones run by run
       for (let v = 0; v < n0;) v = map[v] < 0 || map[v] === v ? v + 1 : run(F, d, v);
       for (let v = n0; v < map.length; v++) if (map[v] >= 0) mix(F, A, d, v);
       B[ATTR_K[q]] = F.length === nv * d ? F : F.subarray(0, nv * d);
     }
     for (let k = 0; k < w; k++) I[k] = map[I[k]];
-    B.n = nv;
+    B.n = B.cap = nv;
     return this.trimmed;
   }
 

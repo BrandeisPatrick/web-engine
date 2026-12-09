@@ -438,7 +438,8 @@ export function cutSurface(net, plan) {
         for (let c = 0; c < comp.length && !big; c += 2) {
           const ci = comp[c], ck = comp[c + 1];
           if (ci === 0 || ck === 0 || ci === mx - 1 || ck === mz - 1) edge = true;
-          for (const [pi, pk] of [[ci - 1, ck], [ci + 1, ck], [ci, ck - 1], [ci, ck + 1]]) {
+          for (let d = 0; d < 4; d++) { // the four neighbours, left, right, up, down (no arrays: millions of cells)
+            const pi = ci + (d === 0 ? -1 : d === 1 ? 1 : 0), pk = ck + (d === 2 ? -1 : d === 3 ? 1 : 0);
             if (pi < 0 || pk < 0 || pi >= mx || pk >= mz) continue;
             const mv = M.cell(pi, pk, -1), s = seen.cell(pi, pk);
             if (mv === -1) big = big || v === 0;

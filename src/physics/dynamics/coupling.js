@@ -617,6 +617,7 @@ export class ParticleCollider {
     this._sOut = [];                     // static query output
     this._sList = [];                    // per slot: cached static boxes (see _allocGroups)
     this._sGrid = null;                  // the grid the static caches were built on
+    this._sEpoch = 0;                    // ... and its epoch then
     const nb = world && world.bodies ? world.bodies.capacity : 64;
     this._bspd = new Float64Array(nb);   // per body: |v| + |w| boundingRadius at beginStep
     this._bmv = new Uint8Array(nb);      // per body: 0 immovable, 1 integrated this step, 2 dynamic but not integrated
@@ -757,7 +758,7 @@ export class ParticleCollider {
     const gC = this._gC, gS = this._gS, sbox = this._sbox, sOut = this._sOut, th = this.thickness;
     const grid = useStatics ? ph.grid : null, boxes = grid ? grid.boxes : null;
     const cacheable = boxes !== null && boxes !== undefined && typeof ph.queryStatic === 'function';
-    if (grid !== this._sGrid) { this._sGrid = grid; this._sqn.fill(-1); }
+    if (grid !== this._sGrid || (grid && grid.epoch !== this._sEpoch)) { this._sGrid = grid; this._sEpoch = grid && grid.epoch; this._sqn.fill(-1); } // another grid, or boxes left it
     let nc = 0, ns = 0;
     for (let s = 0; s < slots; s++) {
       gC[s * 2] = nc; gS[s * 2] = ns;

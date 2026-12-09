@@ -1,5 +1,6 @@
 // Generic spatial acceleration structures (no THREE, no DOM; runs in Node):
-//   ColliderGrid  uniform-grid hash of axis-aligned boxes {minX,minY,maxX,maxY,minZ,maxZ,kind} + DDA ray traversal
+//   ColliderGrid  uniform-grid hash of axis-aligned boxes {minX,minY,maxX,maxY,minZ,maxZ,kind} + DDA ray traversal;
+//                 page(size) keeps them per sector, packed, and focus(x, z) holds only the sectors near a point live
 //   polygonToBoxes  footprint polygon (with holes) -> merged axis-aligned strips
 //   SegmentHash   hash of 2D segments with payload (road/bridge surfaces, nearest-road queries)
 //   Raster        byte mask over a rectangle with polygon scanline fill
@@ -8,9 +9,26 @@
 //   MinHeap       binary min-heap keyed by number
 
 const KEY_OFF = 2048;
+/** Sort an array of numbers ascending in place (a scanline's crossings, most a few): Array.prototype.sort copies its array on every call. */
+function sortShort(a) {
+  if (a.length > 24) return a.sort((p, q) => p - q);
+  for (let i = 1; i < a.length; i++) { const v = a[i]; let j = i - 1; while (j >= 0 && a[j] > v) { a[j + 1] = a[j]; j--; } a[j + 1] = v; }
+  return a;
+}
 const cellKey = (i, k) => (i + KEY_OFF) * 4096 + (k + KEY_OFF);
 
-/** Uniform-grid spatial hash of axis-aligned boxes {minX,minY,maxX,maxY,minZ,maxZ,kind,nx,nz} (nx, nz: a wall piece's face normal, else 0). */
+/**
+ * Uniform-grid spatial hash of axis-aligned boxes {minX,minY,maxX,maxY,minZ,maxZ,kind,nx,nz} (nx, nz: a wall piece's
+ * face normal, else 0).
+ *
+ * Paging (a map larger than what is near the player): page(size) moves every box into the sector (size x size m
+ * squares) of its centre, packed (8 numbers and a kind each, about 70 bytes instead of about 400 as an indexed object),
+ * and empties the live grid; focus(x, z, radius, keep) then holds live the sectors whose boxes come within `radius`
+ * of (x, z), and lets go of those past radius + keep once they are as many boxes as the rest (one rebuild of the
+ * live grid in place of many small ones). A box added after page() goes to its sector, and live at once if the
+ * sector is. `boxes`, `query` and `raycast` see the live boxes only. `epoch` grows when boxes leave: an index into
+ * `boxes` kept from before is void (DynamicsWorld and its coupling re-adopt the grid then).
+ */
 export class ColliderGrid {
   constructor(cellSize = 32) {
     this.cell = cellSize;
@@ -18,12 +36,25 @@ export class ColliderGrid {
     this.cells = new Map();
     this._stamp = new Uint32Array(1024);
     this._q = 0;
+    this.epoch = 0;
+    /** @type {null|{ size: number, sectors: Map<number, any>, kinds: any[], kindOf: Map<any, number>, fx: number, fz: number, stored: number, rebuilds: number }} */
+    this.paged = null;
   }
   add(minX, minY, maxX, maxY, minZ, maxZ, kind = 0, nx = 0, nz = 0) {
     if (!(maxX > minX) || !(maxZ > minZ) || !(maxY > minY)) return -1;
-    if (![minX, minY, maxX, maxY, minZ, maxZ].every(Number.isFinite)) return -1;
-    const idx = this.boxes.length;
-    this.boxes.push({ minX, minY, maxX, maxY, minZ, maxZ, kind, nx, nz });
+    if (!(Number.isFinite(minX) && Number.isFinite(minY) && Number.isFinite(maxX) && Number.isFinite(maxY) && Number.isFinite(minZ) && Number.isFinite(maxZ))) return -1;
+    if (this.paged) { // to its sector; live too if the sector is (the index then, else -1)
+      const s = this._store(minX, minY, maxX, maxY, minZ, maxZ, kind, nx, nz);
+      return s.live ? this._index({ minX, minY, maxX, maxY, minZ, maxZ, kind, nx, nz }, s.objs) : -1;
+    }
+    return this._index({ minX, minY, maxX, maxY, minZ, maxZ, kind, nx, nz }, null);
+  }
+  /** Every box, live or paged out. */
+  get count() { return this.paged ? this.paged.stored : this.boxes.length; }
+  _index(b, objs) {
+    const idx = this.boxes.length, { minX, maxX, minZ, maxZ } = b;
+    this.boxes.push(b);
+    if (objs) objs.push(b);
     const c = this.cell;
     const i0 = Math.floor(minX / c), i1 = Math.floor(maxX / c), k0 = Math.floor(minZ / c), k1 = Math.floor(maxZ / c);
     for (let i = i0; i <= i1; i++) for (let k = k0; k <= k1; k++) {
@@ -36,6 +67,65 @@ export class ColliderGrid {
       const s = new Uint32Array(this._stamp.length * 2); s.set(this._stamp); this._stamp = s;
     }
     return idx;
+  }
+
+  /** Keep the boxes per sector of `size` m from here on (see the class); nothing is live until focus(). */
+  page(size = 256) {
+    if (this.paged) return this;
+    const old = this.boxes;
+    this.paged = { size, sectors: new Map(), kinds: [], kindOf: new Map(), fx: NaN, fz: NaN, stored: 0, rebuilds: 0 };
+    this.boxes = []; this.cells = new Map(); this.epoch++;
+    for (const b of old) this._store(b.minX, b.minY, b.maxX, b.maxY, b.minZ, b.maxZ, b.kind, b.nx, b.nz);
+    for (const s of this.paged.sectors.values()) { s.B = s.B.slice(0, s.n * 8); s.K = s.K.slice(0, s.n); } // no room left over
+    return this;
+  }
+  _store(minX, minY, maxX, maxY, minZ, maxZ, kind, nx, nz) {
+    const P = this.paged, i = Math.floor((minX + maxX) / 2 / P.size), j = Math.floor((minZ + maxZ) / 2 / P.size), key = cellKey(i, j);
+    let s = P.sectors.get(key);
+    if (!s) P.sectors.set(key, (s = { n: 0, B: new Float64Array(64 * 8), K: new Uint16Array(64), minX, maxX, minZ, maxZ, live: false, objs: null }));
+    if (s.n === s.K.length) { const B = new Float64Array(s.B.length * 2), K = new Uint16Array(s.K.length * 2); B.set(s.B); K.set(s.K); s.B = B; s.K = K; }
+    let k = P.kindOf.get(kind);
+    if (k === undefined) { k = P.kinds.length; P.kinds.push(kind); P.kindOf.set(kind, k); }
+    const B = s.B, o = s.n * 8;
+    B[o] = minX; B[o + 1] = minY; B[o + 2] = maxX; B[o + 3] = maxY; B[o + 4] = minZ; B[o + 5] = maxZ; B[o + 6] = nx; B[o + 7] = nz;
+    s.K[s.n++] = k; P.stored++;
+    if (minX < s.minX) s.minX = minX; if (maxX > s.maxX) s.maxX = maxX; if (minZ < s.minZ) s.minZ = minZ; if (maxZ > s.maxZ) s.maxZ = maxZ;
+    return s;
+  }
+  /**
+   * Hold live the sectors whose boxes come within `radius` of (x, z) (after page(); looked at again once the point
+   * moved 16 m). Returns true when the live grid changed.
+   */
+  focus(x, z, radius = 320, keep = 160) {
+    const P = this.paged;
+    if (!P || Math.abs(x - P.fx) + Math.abs(z - P.fz) < 16) return false; // (NaN at first: never less)
+    P.fx = x; P.fz = z;
+    const dist = (s) => Math.hypot(Math.max(s.minX - x, 0, x - s.maxX), Math.max(s.minZ - z, 0, z - s.maxZ));
+    let stale = 0, held = 0, changed = false;
+    for (const s of P.sectors.values()) {
+      const d = dist(s);
+      if (!s.live) {
+        if (d > radius) continue;
+        s.live = true; s.objs = []; changed = true;
+        const B = s.B;
+        for (let q = 0, o = 0; q < s.n; q++, o += 8) {
+          this._index({ minX: B[o], minY: B[o + 1], maxX: B[o + 2], maxY: B[o + 3], minZ: B[o + 4], maxZ: B[o + 5], kind: P.kinds[s.K[q]], nx: B[o + 6], nz: B[o + 7] }, s.objs);
+        }
+      }
+      s.stale = d > radius + keep;
+      if (s.stale) stale += s.n; else held += s.n;
+    }
+    if (stale > Math.max(held, 4096)) { // let go of the far sectors: the live grid again from the sectors held
+      this.boxes = []; this.cells = new Map(); this.epoch++; P.rebuilds++;
+      for (const s of P.sectors.values()) {
+        if (!s.live) continue;
+        if (s.stale) { s.live = false; s.objs = null; continue; }
+        const objs = s.objs; s.objs = [];
+        for (const b of objs) this._index(b, s.objs);
+      }
+      changed = true;
+    }
+    return changed;
   }
   /** Boxes whose XZ footprint is within `radius` of (x,z). Returned objects are shared: do not mutate. */
   query(x, z, radius, out = []) {
@@ -150,7 +240,7 @@ function scan(rings, z, xs) {
       if ((zi > z) !== (zj > z)) xs.push(r[i][0] + ((z - zi) / (zj - zi)) * (r[j][0] - r[i][0]));
     }
   }
-  xs.sort((a, b) => a - b);
+  sortShort(xs);
   const iv = [];
   for (let i = 0; i + 1 < xs.length; i += 2) if (xs[i + 1] - xs[i] > 0.05) iv.push([xs[i], xs[i + 1]]);
   return iv;
@@ -180,10 +270,14 @@ export class SegmentHash {
     if (this._stamp.length < this.segs.length) { const s = new Uint32Array(this._stamp.length * 2); s.set(this._stamp); this._stamp = s; }
     return idx;
   }
-  /** Calls fn(seg, t, lateralSigned, dist) for every segment whose ribbon (hw + pad) contains (x,z). */
+  /**
+   * Calls fn(seg, t, lateralSigned, dist) for every segment whose ribbon (hw + pad) contains (x,z). Only the arguments fn
+   * declares are passed (fn.length: a callback of (seg) or (seg, t) gets no doubles it would not read, each a new heap
+   * number when the call is not inlined: tens of millions at a city's load).
+   */
   forEachNear(x, z, pad, fn) {
     if (!Number.isFinite(x) || !Number.isFinite(z)) return;
-    const c = this.cell;
+    const c = this.cell, want = fn.length;
     const i0 = Math.floor((x - pad) / c), i1 = Math.floor((x + pad) / c);
     const k0 = Math.floor((z - pad) / c), k1 = Math.floor((z + pad) / c);
     const q = ++this._q;
@@ -202,10 +296,11 @@ export class SegmentHash {
         let t = ((x - s.ax) * dx + (z - s.az) * dz) / L2;
         const ext = (s.ext || 0) / L;
         if (t < -ext || t > 1 + ext) continue;
-        const px = s.ax + dx * t, pz = s.az + dz * t;
         const lat = ((x - s.ax) * -dz + (z - s.az) * dx) / L; // +ve to the right of a->b (x right, z down)
         if (Math.abs(lat) > s.hw + pad) continue;
-        fn(s, t < 0 ? 0 : t > 1 ? 1 : t, lat, Math.hypot(x - px, z - pz));
+        if (want < 2) fn(s);
+        else if (want === 2) fn(s, t < 0 ? 0 : t > 1 ? 1 : t);
+        else { const px = s.ax + dx * t, pz = s.az + dz * t; fn(s, t < 0 ? 0 : t > 1 ? 1 : t, lat, Math.hypot(x - px, z - pz)); }
       }
     }
   }
@@ -240,7 +335,7 @@ export class Raster {
         if ((zi > z) !== (zj > z)) xs.push(r[i][0] + ((z - zi) / (zj - zi)) * (r[j][0] - r[i][0]));
       }
       if (xs.length < 2) continue;
-      xs.sort((a, b) => a - b);
+      sortShort(xs);
       const row = k * this.w;
       for (let q = 0; q + 1 < xs.length; q += 2) {
         const i0 = Math.max(0, Math.ceil((xs[q] - this.minX) / this.res - 0.5));
@@ -346,7 +441,7 @@ export class PagedRaster {
         if ((zi > z) !== (zj > z)) xs.push(r[i][0] + ((z - zi) / (zj - zi)) * (r[j][0] - r[i][0]));
       }
       if (xs.length < 2) continue;
-      xs.sort((a, b) => a - b);
+      sortShort(xs);
       const q = ((k + this.pk) / P) | 0, row = q * this.pw, rk = k - this.cz[q];
       for (let s = 0; s + 1 < xs.length; s += 2) {
         const i0 = Math.max(0, Math.ceil((xs[s] - this.minX) / this.res - 0.5));

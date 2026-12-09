@@ -10,14 +10,22 @@
 // frame's split, the tiles streamed). Then each number per kilometre (least squares over the lengths) and where it meets
 // its limit; a length that does not load is listed with its error. Nothing is judged: rerun after each step of the
 // map-growth plan and compare.
+// --heap: what the load allocated (garbage included) and what is still live after a forced GC at ready, each by the
+// function that allocated it (V8's sampling heap profiler, the top 12 or --top=N; a second page load for the live part).
+// --cpu: where the load's time went, the self time of each function while loading (V8's CPU profiler, the top 12 or
+// --top=N; the profiler slows the load, so read the shares, not the total).
+// --page=<city page> measures a real city's load the same way (atlanta-drive: phases, ready, heap high-water, heap after
+// GC, with --heap the allocations), standing only: no drive, no length.
 //   node tools/checks/long-map.mjs [--km=5,10,20] [--tiers=desktop,mobile] [--angle=0] [--stand=5] [--drive=40] [--json=out.json]
 //     [--shots=prefix]   (a picture standing and at the end of the drive: <prefix>-<km>km-<tier>-stand.jpg, -drive.jpg)
+//   node tools/checks/long-map.mjs --page=atlanta-drive [--tiers=...] [--heap] [--cpu] [--json=out.json]
+// --dist=<folder> serves a built copy (dist/, or one saved before a change) instead of the dev server on the sources.
 // A measurement: on a shared machine run it in the main GPU queue under quiet.sh (docs/CHECKS.md, last section).
 import fs from 'node:fs';
 import path from 'node:path';
 import { isMain } from '../cli.mjs';
 import { parseArgs, repoRoot } from './lib.mjs';
-import { startVite, launchChrome, headlessArgs, watchErrors, loadSample, formatTable } from '../../test/browser/playwright.config.mjs';
+import { startVite, serveStatic, launchChrome, headlessArgs, watchErrors, loadSample, formatTable } from '../../test/browser/playwright.config.mjs';
 
 const MB = 1048576;
 const VIEWS = JSON.parse(fs.readFileSync(path.join(repoRoot, 'bench/budgets.json'), 'utf8')).views;
@@ -112,9 +120,48 @@ function pageRecord({ secs, settle, drive }) {
 
 // ------------------------------------------------------------------------------------------------- the runs
 /** One page load at `km` and `tier`: every number above. */
-async function run(browser, vite, { km, tier, angle, stand, drive, shots }) {
+let TOP = 12;
+/** A profile node's function: name file:line; a built-in (Array push, Math.hypot) by the function that called it. */
+const fnKey = (f, up) => (f.url ? `${f.functionName || '(anonymous)'} ${f.url.split('/').pop().replace(/[?#].*$/, '')}:${f.lineNumber + 1}` : `${f.functionName || `(${f.codeType || 'native'})`} in ${up}`);
+/** What a heap profile holds by the function that allocated it: the total and the top TOP (MB). */
+function byFunction(profile) {
+  const m = new Map(), walk = (n, up) => {
+    const k = fnKey(n.callFrame, up);
+    m.set(k, (m.get(k) || 0) + n.selfSize); for (const c of n.children || []) walk(c, n.callFrame.url ? k : up);
+  };
+  walk(profile.head, '(root)');
+  return { MB: +([...m.values()].reduce((a, b) => a + b, 0) / MB).toFixed(0), top: [...m].sort((a, b) => b[1] - a[1]).slice(0, TOP).map(([k, b]) => `${(b / MB).toFixed(1)} MB ${k}`) };
+}
+/** A CPU profile's self time by function: the total and the top TOP (s). */
+function cpuByFunction(p) {
+  const id = new Map(p.nodes.map((n) => [n.id, n])), up = new Map(), key = new Map(), m = new Map();
+  for (const n of p.nodes) for (const c of n.children || []) up.set(c, n.id);
+  const keyOf = (n) => { // (memoised: a built-in by its nearest caller with a script)
+    if (!key.has(n.id)) { let u = up.get(n.id); while (u !== undefined && !id.get(u).callFrame.url) u = up.get(u); key.set(n.id, fnKey(n.callFrame, u === undefined ? '(root)' : keyOf(id.get(u)))); }
+    return key.get(n.id);
+  };
+  for (let i = 0; i < p.samples.length; i++) { const k = keyOf(id.get(p.samples[i])); m.set(k, (m.get(k) || 0) + (p.timeDeltas[i] || 0)); }
+  return { s: +([...m.values()].reduce((a, b) => a + b, 0) / 1e6).toFixed(2), top: [...m].sort((a, b) => b[1] - a[1]).slice(0, TOP).map(([k, us]) => `${(us / 1e6).toFixed(2)} s ${k}`) };
+}
+const sampling = (cdp, collected) => cdp.send('HeapProfiler.startSampling', { samplingInterval: 32768, includeObjectsCollectedByMajorGC: collected, includeObjectsCollectedByMinorGC: collected });
+
+/** What is still live after a forced GC once `url` is ready, by function (its own page load: the sampler keeps no garbage). */
+async function liveAt(browser, url, w, h) {
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
+  try {
+    const page = await ctx.newPage(), errors = watchErrors(page), cdp = await ctx.newCDPSession(page);
+    await sampling(cdp, false);
+    const s = await loadSample(page, url, errors, { timeout: 600000 });
+    if (s.status !== 'ready') return null;
+    for (let i = 0; i < 2; i++) await cdp.send('HeapProfiler.collectGarbage');
+    return byFunction((await cdp.send('HeapProfiler.stopSampling')).profile);
+  } finally { await ctx.close(); }
+}
+
+async function run(browser, server, { km, tier, angle, stand, drive, shots, page: id, heap: profile, cpu }) {
   const [w, h] = TIER[tier].size.split('x').map(Number);
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
+  const url = id ? `${server.base}/${id}/?autostart=1&quality=${tier}` : `${server.base}/dev/long-map.html?km=${km}&angle=${angle}&autostart=1&quality=${tier}`;
   try {
     await ctx.addInitScript(watchLoad);
     const page = await ctx.newPage(), errors = watchErrors(page), cdp = await ctx.newCDPSession(page);
@@ -123,16 +170,21 @@ async function run(browser, vite, { km, tier, angle, stand, drive, shots }) {
       const u = await cdp.send('Runtime.getHeapUsage'), used = await page.evaluate(() => performance.memory.usedJSHeapSize);
       return { MB: +(used / MB).toFixed(0), buffersMB: +(u.backingStorageSize / MB).toFixed(0) };
     };
-    const s = await loadSample(page, `${vite.base}/dev/long-map.html?km=${km}&angle=${angle}&autostart=1&quality=${tier}`, errors, { timeout: 600000 });
-    if (s.status !== 'ready') throw new Error(`${km} km ${tier}: ${s.note} ${errors.slice(0, 3).join(' | ')}`);
+    if (profile) await sampling(cdp, true);
+    if (cpu) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 500 }); await cdp.send('Profiler.start'); }
+    const s = await loadSample(page, url, errors, { timeout: 600000 });
+    if (s.status !== 'ready') throw new Error(`${id || `${km} km`} ${tier}: ${s.note} ${errors.slice(0, 3).join(' | ')}`);
+    const alloc = profile ? byFunction((await cdp.send('HeapProfiler.stopSampling')).profile) : null;
+    const time = cpu ? cpuByFunction((await cdp.send('Profiler.stop')).profile) : null;
     const load = await page.evaluate(pageLoad), heapLoad = await heap();
     const still = await page.evaluate(pageRecord, { secs: stand, settle: 3, drive: false }), heapStand = await heap();
+    if (id) return { page: id, tier, loadSampleMs: s.loadMs, ...load, heapLoad, heapStand, still, alloc, time, live: profile ? await liveAt(browser, url, w, h) : null, errors: errors.slice(0, 3) };
     const shot = (what) => shots && page.screenshot({ path: `${shots}-${km}km-${tier}-${what}.jpg`, type: 'jpeg', quality: 80 });
     await shot('stand');
     const bench = await page.evaluate(pageBench, { repeats: 3, frames: 24 });
     const moving = await page.evaluate(pageRecord, { secs: drive, settle: 8, drive: true });
     await shot('drive');
-    return { km, tier, angle, loadSampleMs: s.loadMs, ...load, heapLoad, heapStand, bench, still, moving, errors: errors.slice(0, 3) };
+    return { km, tier, angle, loadSampleMs: s.loadMs, ...load, heapLoad, heapStand, bench, still, moving, alloc, time, live: profile ? await liveAt(browser, url, w, h) : null, errors: errors.slice(0, 3) };
   } finally { await ctx.close(); }
 }
 
@@ -172,23 +224,33 @@ function report(rows, tier) {
     + `${formatTable(lines.map(({ _L, ...l }) => l))}\n${[...notes, failed].filter(Boolean).join('\n')}`;
 }
 
-export async function measure({ kms = [5, 10, 20], tiers = ['desktop', 'mobile'], angle = 0, stand = 5, drive = 40, shots = '' } = {}) {
-  const vite = await startVite(), browser = await launchChrome({ args: [...headlessArgs, '--disable-gpu-vsync', '--disable-frame-rate-limit'] });
+/** A city's load (--page), one row per tier: the numbers, then with --heap what it allocated and what stays live. */
+function reportPage(rows) {
+  return rows.map((r) => (r.error ? `${r.page} ${r.tier}: ${r.error}` : `\n${r.page}, ${r.tier} (${TIER[r.tier].size}): ready ${(r.readyMs / 1000).toFixed(1)} s (world ${(r.worldMs / 1000).toFixed(1)} s: ${PHASES.map((p) => `${p} ${((r.phases[p] || 0) / 1000).toFixed(2)}`).join(', ')}), `
+    + `heap high-water loading ${r.peakMB.toFixed(0)} MB, at ready after GC ${r.heapLoad.MB} MB (buffers ${r.heapLoad.buffersMB}), standing ${r.heapStand.MB} MB, ${r.colliders} colliders, still frame ${r.still.median} ms`
+    + (r.time ? `\n  the load's CPU time (profiled) ${r.time.s} s:\n    ${r.time.top.join('\n    ')}` : '') + (r.alloc ? `\n  the load allocated ${r.alloc.MB} MB:\n    ${r.alloc.top.join('\n    ')}` : '') + (r.live ? `\n  live at ready ${r.live.MB} MB:\n    ${r.live.top.join('\n    ')}` : ''))).join('\n');
+}
+
+export async function measure({ kms = [5, 10, 20], tiers = ['desktop', 'mobile'], angle = 0, stand = 5, drive = 40, shots = '', page = '', heap = false, cpu = false, dist = '' } = {}) {
+  const server = dist ? await serveStatic(path.resolve(dist)) : await startVite(), browser = await launchChrome({ args: [...headlessArgs, '--disable-gpu-vsync', '--disable-frame-rate-limit'] });
   const rows = [];
   try {
-    for (const tier of tiers) for (const km of kms) {
-      const r = await run(browser, vite, { km, tier, angle, stand, drive, shots }).catch((e) => ({ km, tier, angle, error: e.message.split('\n')[0].slice(0, 300) }));
-      console.log(r.error ? `${km} km ${tier}: ${r.error}` : `${km} km ${tier}: ready in ${(r.readyMs / 1000).toFixed(1)} s, heap ${r.heapStand.MB} MB, drive ${r.moving.median} ms${r.errors.length ? `, page errors: ${r.errors.join(' | ')}` : ''}`);
+    for (const tier of tiers) for (const km of page ? [0] : kms) {
+      const r = await run(browser, server, { km, tier, angle, stand, drive, shots, page, heap, cpu }).catch((e) => ({ km, tier, angle, page, error: e.message.split('\n')[0].slice(0, 300) }));
+      console.log(r.error ? `${page || `${km} km`} ${tier}: ${r.error}` : `${page || `${km} km`} ${tier}: ready in ${(r.readyMs / 1000).toFixed(1)} s, heap ${r.heapStand.MB} MB${r.moving ? `, drive ${r.moving.median} ms` : ''}${r.errors.length ? `, page errors: ${r.errors.join(' | ')}` : ''}`);
       rows.push(r);
     }
-  } finally { await browser.close(); await vite.close(); }
+  } finally { await browser.close(); await server.close(); }
   return rows;
 }
 
 if (isMain(import.meta.url)) {
   const a = parseArgs(), list = (v, d) => (v ? String(v).split(',') : d);
-  const rows = await measure({ kms: list(a.km, [5, 10, 20]).map(Number), tiers: list(a.tiers, ['desktop', 'mobile']), angle: +a.angle || 0, stand: +a.stand || 5, drive: +a.drive || 40, shots: a.shots || '' });
+  if (a.top) TOP = +a.top;
+  const rows = await measure({ kms: list(a.km, [5, 10, 20]).map(Number), tiers: list(a.tiers, ['desktop', 'mobile']), angle: +a.angle || 0, stand: +a.stand || 5, drive: +a.drive || 40, shots: a.shots || '',
+    page: a.page || '', heap: !!a.heap, cpu: !!a.cpu, dist: a.dist || '' });
   if (a.json) fs.writeFileSync(a.json, JSON.stringify(rows, null, 1));
-  for (const t of ['desktop', 'mobile']) console.log(report(rows, t));
+  if (a.page) console.log(reportPage(rows));
+  else for (const t of ['desktop', 'mobile']) { console.log(report(rows, t)); for (const r of rows.filter((q) => q.tier === t && (q.alloc || q.time))) console.log(`\n${r.km} km ${t}:${r.time ? ` the load's CPU time (profiled) ${r.time.s} s:\n  ${r.time.top.join('\n  ')}\n` : ''}${r.alloc ? ` the load allocated ${r.alloc.MB} MB:\n  ${r.alloc.top.join('\n  ')}` : ''}${r.live ? `\n  live at ready ${r.live.MB} MB:\n  ${r.live.top.join('\n  ')}` : ''}`); }
   process.exit(0);
 }

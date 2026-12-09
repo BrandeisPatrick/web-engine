@@ -71,10 +71,9 @@
 //   node test/browser/played-frame.mjs --highway [page ...] [--quality=mobile] [--size=WxH] [--shots=dir] [--dist=dir]
 //     [--query=k=v] [--out=f.json]
 import fs from 'node:fs';
-import http from 'node:http';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
-import { repoRoot, headlessArgs, parseArgs, launchChrome, watchErrors, loadSample, withTimeout, onSignals, formatTable, pageTotals } from './playwright.config.mjs';
+import { repoRoot, headlessArgs, parseArgs, launchChrome, watchErrors, loadSample, withTimeout, onSignals, formatTable, pageTotals, serveStatic } from './playwright.config.mjs';
 
 const args = parseArgs();
 const BUDGETS = JSON.parse(fs.readFileSync(path.join(repoRoot, 'bench', 'budgets.json'), 'utf8')), cfg = BUDGETS.played;
@@ -104,18 +103,7 @@ if (args.dist) { if (!builtAt) { console.error(`[played-frame] --dist: no index.
 }
 
 // ------------------------------------------------------------------------------------------------ static server
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
-  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ktx2': 'image/ktx2', '.glb': 'model/gltf-binary',
-  '.bin': 'application/octet-stream', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.txt': 'text/plain' };
-const server = http.createServer((req, res) => {
-  let p = path.join(dist, decodeURIComponent(new URL(req.url, 'http://x').pathname));
-  if (p.startsWith(dist) && fs.existsSync(p) && fs.statSync(p).isDirectory()) p = path.join(p, 'index.html');
-  if (!p.startsWith(dist) || !fs.existsSync(p)) { res.writeHead(404); res.end(); return; }
-  res.writeHead(200, { 'content-type': TYPES[path.extname(p).toLowerCase()] || 'application/octet-stream', 'cache-control': 'no-store' });
-  fs.createReadStream(p).pipe(res);
-});
-await new Promise((r) => server.listen(0, '127.0.0.1', r));
-const base = `http://127.0.0.1:${server.address().port}`;
+const server = await serveStatic(dist), base = server.base;
 
 // ------------------------------------------------------------------------------------------------ in-page parts
 // before the page's scripts: count the synchronous WebGL calls that reach the context while __played.on, and the shader
