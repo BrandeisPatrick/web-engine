@@ -15,9 +15,9 @@
 // With --heap also what was promoted while loading (lived through the young collections: what stays and the old garbage a
 // full collection frees later; a third page load). --held: at ready, the arrays the meshes still hold on the CPU by mesh
 // and every typed array reachable from the world by where it hangs (lib.mjs heldArrays, typedArrays).
-// --arrays: the large arrays (1 MB and up: typed arrays, ArrayBuffers, canvas pixel reads) the load made, summed by where
-// (garbage and what stays alike: beside --held, what was thrown away; the constructors are wrapped, so the load is slower;
-// arrays made in a worker are not seen).
+// --arrays: the large arrays (1 MB and up: typed arrays, ArrayBuffers, canvas pixel reads) the load made, summed by where,
+// and of them what is still in memory at ready (live, or garbage no collection has freed yet: what the drive starts
+// with); the constructors are wrapped, so the load is slower; arrays made in a worker are not seen.
 // --cpu: where the load's time went, the self time of each function while loading (V8's CPU profiler, the top 12 or
 // --top=N; the profiler slows the load, so read the shares, not the total).
 // --page=<city page> measures a real city's load the same way (atlanta-drive: phases, ready, heap high-water, heap at
@@ -171,24 +171,31 @@ async function liveAt(browser, url, w, h, promoted = false) {
 }
 
 /** Init script (--arrays): every typed array, ArrayBuffer and canvas pixel read of 1 MB and up, summed by its caller's
- *  frames into window.__bigArrays (a typed array over a buffer already counted is not; instanceof still sees the originals). */
+ *  frames into window.__bigArrays [bytes, count, weak refs to the buffers] (a typed array over a buffer already counted is
+ *  not; instanceof still sees the originals). */
 function traceArrays() {
   const sites = window.__bigArrays = new Map(), AB = ArrayBuffer;
-  const note = (bytes) => {
-    if (!(bytes >= 1048576)) return;
+  const note = (buf) => {
+    if (!(buf.byteLength >= 1048576)) return;
     const at = new Error().stack.split('\n').slice(3, 7).map((l) => l.trim().replace(/^at /, '').replace(/https?:\/\/[^/]+\//, '').replace(/\?[^:)]*/, '').replace(/[()]/g, '')).join(' < ');
-    const e = sites.get(at) || [0, 0]; e[0] += bytes; e[1]++; sites.set(at, e);
+    const e = sites.get(at) || [0, 0, []]; e[0] += buf.byteLength; e[1]++; e[2].push(new WeakRef(buf)); sites.set(at, e);
   };
   for (const name of ['Float32Array', 'Float64Array', 'Uint8Array', 'Uint8ClampedArray', 'Int8Array', 'Uint16Array', 'Int16Array', 'Uint32Array', 'Int32Array']) {
     const O = window[name];
-    const T = { [name]: class extends O { constructor(...a) { super(...a); if (!(a[0] instanceof AB) && !(typeof SharedArrayBuffer !== 'undefined' && a[0] instanceof SharedArrayBuffer)) note(this.byteLength); } static [Symbol.hasInstance](x) { return x instanceof O; } } }[name];
+    const T = { [name]: class extends O { constructor(...a) { super(...a); if (!(a[0] instanceof AB) && !(typeof SharedArrayBuffer !== 'undefined' && a[0] instanceof SharedArrayBuffer)) note(this.buffer); } static [Symbol.hasInstance](x) { return x instanceof O; } } }[name];
     window[name] = T;
   }
-  window.ArrayBuffer = { ArrayBuffer: class extends AB { constructor(...a) { super(...a); note(this.byteLength); } static [Symbol.hasInstance](x) { return x instanceof AB; } } }.ArrayBuffer;
+  window.ArrayBuffer = { ArrayBuffer: class extends AB { constructor(...a) { super(...a); note(this); } static [Symbol.hasInstance](x) { return x instanceof AB; } } }.ArrayBuffer;
   for (const C of [window.CanvasRenderingContext2D, window.OffscreenCanvasRenderingContext2D]) {
     const get = C && C.prototype.getImageData;
-    if (get) C.prototype.getImageData = function (x, y, w, h, ...r) { note(w * h * 4); return get.call(this, x, y, w, h, ...r); };
+    if (get) C.prototype.getImageData = function (...a) { const d = get.apply(this, a); note(d.data.buffer); return d; };
   }
+}
+/** In the page at ready (--arrays): the sites by bytes made, each with what of it is still in memory. */
+function readArrays(top) {
+  const held = (refs) => refs.reduce((t, r) => { const b = r.deref(); return t + (b ? b.byteLength : 0); }, 0);
+  const L = [...window.__bigArrays].map(([k, [b, n, refs]]) => [k, b, n, held(refs)]).sort((a, b) => b[1] - a[1]);
+  return { MB: L.reduce((t, x) => t + x[1], 0) / 1048576, heldMB: L.reduce((t, x) => t + x[3], 0) / 1048576, top: L.slice(0, top), held: [...L].sort((a, b) => b[3] - a[3]).slice(0, top).filter((x) => x[3]) };
 }
 
 async function run(browser, server, { km, tier, angle, stand, drive, shots, page: id, heap: profile, cpu, held, query, arrays }) {
@@ -210,8 +217,9 @@ async function run(browser, server, { km, tier, angle, stand, drive, shots, page
     if (s.status !== 'ready') throw new Error(`${id || `${km} km`} ${tier}: ${s.note} ${errors.slice(0, 3).join(' | ')}`);
     const alloc = profile ? byFunction((await cdp.send('HeapProfiler.stopSampling')).profile) : null;
     const time = cpu ? cpuByFunction((await cdp.send('Profiler.stop')).profile) : null;
-    const load = await page.evaluate(pageLoad), heapReady = await heap(false), heapLoad = await heap();
-    if (arrays) load.arrays = await page.evaluate((top) => { const L = [...window.__bigArrays].sort((a, b) => b[1][0] - a[1][0]); return { MB: L.reduce((t, [, [b]]) => t + b, 0) / 1048576, top: L.slice(0, top) }; }, TOP);
+    const load = await page.evaluate(pageLoad), heapReady = await heap(false);
+    if (arrays) load.arrays = await page.evaluate(readArrays, TOP); // before the GC: what is in memory as the drive starts
+    const heapLoad = await heap();
     if (held) load.held = await page.evaluate(`({ meshes: (${heldArrays})(window.__sample.game.world.group, ${TOP}), typed: (${typedArrays})(window.__sample.game.world, { top: ${TOP} }) })`);
     if (profile) load.promoted = await liveAt(browser, url, w, h, true);
     const still = await page.evaluate(pageRecord, { secs: stand, settle: 3, drive: false }), heapStand = await heap();
@@ -266,7 +274,8 @@ function profiles(r) {
   const list = (title, top) => `\n  ${title}:\n    ${top.join('\n    ')}`, mb = (b) => (b / MB).toFixed(1);
   return (r.time ? list(`the load's CPU time (profiled) ${r.time.s} s`, r.time.top) : '') + (r.alloc ? list(`the load allocated ${r.alloc.MB} MB`, r.alloc.top) : '')
     + (r.promoted ? list(`promoted while loading (what stays and the old garbage) ${r.promoted.MB} MB`, r.promoted.top) : '') + (r.live ? list(`live at ready ${r.live.MB} MB`, r.live.top) : '')
-    + (r.arrays ? list(`large arrays the load made ${r.arrays.MB.toFixed(0)} MB, by where`, r.arrays.top.map(([k, [b, n]]) => `${mb(b)} MB (${n}) ${k}`)) : '')
+    + (r.arrays ? list(`large arrays the load made ${r.arrays.MB.toFixed(0)} MB, by where`, r.arrays.top.map(([k, b, n]) => `${mb(b)} MB (${n}) ${k}`))
+      + list(`of them still in memory at ready (live, or garbage not yet collected) ${r.arrays.heldMB.toFixed(0)} MB`, r.arrays.held.map(([k, , n, h]) => `${mb(h)} MB (of ${n}) ${k}`)) : '')
     + (r.held ? list('arrays the meshes still hold at ready (not uploaded yet, or never released), by mesh', r.held.meshes.map(([k, b, n]) => `${mb(b)} MB ${k} (${n})`))
       + list(`typed arrays reachable from the world ${mb(r.held.typed.total)} MB, by where`, r.held.typed.top.map(([k, b]) => `${mb(b)} MB ${k}`)) : '');
 }
