@@ -245,8 +245,8 @@ Rules that go with the table:
     the tracks of any `city.json`, on from one road into the next where a lane runs on (a kink where two ways meet is
     one a car feels too); `test/road-smoothness.mjs` holds the four cities to it, with the places not fixed yet listed
     with their reason and printed (two decks drawn over each other where a ramp leaves, a bend on a steep deck, kinks
-    where three deck pieces meet, a sharp turn between two deck pieces, a garage ramp held level over a crossing up to where it comes down, another deck's
-    barrier collider in a lane, the outer corner of a service drive's sharp bend) and Atlanta's cutting held to a step
+    where three deck pieces meet, a sharp turn between two deck pieces, a garage ramp held level over a crossing up to where it comes down,
+    the outer corner of a service drive's sharp bend) and Atlanta's cutting held to a step
     of 5 cm and a change of grade of 10 % (two ramps side by side at different heights, a ramp leaving the main line at
     its gore), its places printed.
 

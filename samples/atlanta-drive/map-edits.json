@@ -108,6 +108,132 @@
       "builds": "not built",
       "why": "it would lie on the Connector's exit lane and shoulder, where the cutting's wall stands (the wall stepped round it into the lanes)",
       "steps": [["drop", "service -28,-939>-20,-1170"]]
+    },
+    {
+      "says": "the I-20 interchange: a four-level stack of about 40 ramp pieces joining the Connector, I-20 and six streets (stage 1, docs/cities/atlanta.md section 3, decision 1)",
+      "builds": "I-20's two carriageways cross over the Connector with no ramp; the Connector is reached from Fulton Street",
+      "why": "every I-20 ramp leads only off the chart, and the flyovers stack three levels over a road the game holds in a cutting",
+      "steps": [["drop",
+        "motorway_link -341,1675>-306,1761", "motorway_link -355,1737>21,1861", "motorway_link -231,1619>-271,1635", "motorway_link -231,1625>-271,1635",
+        "motorway_link -271,1635>-333,1652", "motorway_link 179,1734>-68,1663", "motorway_link 9,1686>-231,1625", "motorway_link 158,1556>-231,1619",
+        "motorway_link -350,1708>-118,1708", "motorway_link 72,1705>-314,1609", "motorway_link -359,1765>-181,1862", "motorway_link -181,1862>-170,1992",
+        "motorway_link -68,1663>-170,1992", "motorway_link -170,1992>-150,2274", "motorway_link -306,1761>-126,2137", "motorway_link -126,2137>-133,2274",
+        "motorway_link -56,2072>267,1901", "motorway_link -56,2072>32,1871", "motorway_link 32,1871>9,1686", "motorway_link -79,2186>-56,2072",
+        "motorway_link -91,2264>-79,2186", "motorway_link 474,1868>350,1790", "motorway_link 350,1790>254,1733", "motorway_link 471,1885>352,1848",
+        "motorway_link 352,1848>179,1734", "motorway_link 352,1848>233,1628", "motorway_link 233,1628>254,1588", "motorway_link 282,1839>165,1759",
+        "motorway_link 165,1759>117,1730", "motorway_link 117,1730>72,1705", "motorway_link 21,1861>142,1764", "motorway_link 142,1764>179,1688",
+        "motorway_link 179,1688>224,1618", "motorway_link 224,1618>254,1588", "motorway_link 254,1588>355,1499", "motorway_link 164,1563>39,1662",
+        "motorway_link 39,1662>89,1846", "motorway_link 89,1846>267,1901", "motorway_link 267,1901>459,1932", "motorway_link 252,1946>454,1946",
+        "motorway_link 307,1442>209,1527", "motorway_link 209,1527>188,1548", "motorway_link 209,1527>184,1542", "motorway_link 188,1548>164,1563",
+        "motorway_link 184,1542>158,1556"]]
+    },
+    {
+      "says": "Fulton Street: an off-ramp from the northbound Connector south of the chart, the southbound exit's branch toward Pulliam Street and the stadium, and a southbound on-ramp from Pulliam Street",
+      "builds": "not built; the half diamond facing north stays: the southbound exit to Fulton Street and the northbound on-ramp from it, the south turn-round",
+      "why": "they serve the main line south of the chart (stage 2 brings them back)",
+      "steps": [["drop", "motorway_link -71,2259>-62,2206", "motorway_link -62,2206>-60,2164", "motorway_link -60,2164>-61,2080", "motorway_link -122,2273>-115,2118",
+        "motorway_link -115,2118>-218,1779", "motorway_link -218,1779>-238,1562", "motorway_link -132,2019>-136,2274"]]
+    },
+    {
+      "says": "the Fulton Street ramps' ends are tagged bridge on layer 3, over the I-20 ramps",
+      "builds": "on the ground; each meets Fulton Street at street level, Fulton Street crossing the Connector's cutting on its deck",
+      "why": "nothing passes under them once the I-20 ramps are not built",
+      "steps": [["ground", "motorway_link -130,1903>-148,1967", "motorway_link -148,1967>-161,2080", "motorway_link -61,2080>-58,2031"]]
+    },
+    {
+      "says": "Fulton Street's bridge spans both carriageways of the Connector and Pulliam Street beyond; the southbound exit joins it in the middle, 20 m west of the carriageway",
+      "builds": "Fulton Street on the ground, crossing the Connector's cutting at street level, with a junction at Pulliam Street",
+      "why": "the exit ends on Fulton Street at street level; a deck over its last metres would hold that end down in the cutting, and a deck rising over Pulliam Street just past it would leave the exit climbing onto a slope",
+      "steps": [["join", "secondary -61,2080>-258,2079", "secondary -191,2004>-174,2211"], ["ground", "secondary -61,2080>-258,2079"]]
+    },
+    {
+      "says": "I-20 east of the Connector: it comes down off its deck and passes under Capitol Avenue's bridge",
+      "builds": "I-20's viaduct carries on east over Capitol Avenue to the circle's edge; Capitol Avenue runs under it on the ground",
+      "why": "the viaduct clears the Fulton Street on-ramp beside the Connector; from there to Capitol Avenue there is no room to come down and go 6 m under a street (standard 2.1b: the street stays flat, the freeway rides over it)",
+      "steps": [["extend", "motorway 89,1765>162,1799", "motorway 162,1799>462,1920"], ["extend", "motorway 159,1770>103,1741", "motorway 282,1839>159,1770"],
+        ["extend", "motorway 282,1839>103,1741", "motorway 467,1903>282,1839"], ["ground", "secondary 253,1755>252,1900", "secondary 252,1900>252,1908"]]
+    },
+    {
+      "says": "Memorial Drive and Capitol Avenue: two slip roads join them on the covered deck over the Connector",
+      "builds": "not built; Capitol Avenue crosses Memorial Drive at the junction",
+      "why": "the standard's short-split rule: a slip road beside a junction on a deck",
+      "steps": [["drop", "primary_link 194,1526>254,1598", "primary_link 258,1482>218,1524"]]
+    },
+    {
+      "says": "North Avenue: the southbound exit to Williams Street (exit 249D); its last 27 m and the core's piece to Williams Street are not in the map (the core dropped that piece as a ramp from off the map)",
+      "builds": "not built; southbound traffic leaves for Williams Street by the exit beside the carriageway in the core",
+      "why": "a ramp that ends in the air; it comes back when the core's piece motorway_link -7,-1400>-12,-1283 is restored (docs/cities/atlanta.md section 3, decision 7)",
+      "steps": [["drop", "motorway_link -20,-1665>-6,-1427"]]
+    },
+    {
+      "says": "10th Street: the northbound exit (250) leaves at (-24, -1893), runs between the carriageway and Williams Street for 290 m and joins Williams Street at (-8, -2181); Williams Street, one-way north, runs beside it from 5th Street with buildings close on its east side",
+      "builds": "the exit takes Williams Street's place from 5th to 8th Street: it parts from the carriageway in the cutting, climbs the cutting's east side at 8 % and comes up in Williams Street's line at 8th Street, where Williams Street goes on north to 10th Street; Williams Street south of 8th Street and its driveway are not built, and 6th Street ends at the cutting",
+      "why": "the carriageway, the exit and the street do not fit side by side between the cutting and the buildings: on the ground the street holds the exit up, and the exit holds the northbound carriageway 6 m above the southbound one beside it in the cutting between the 5th and 10th Street bridges (standard 2.1c)",
+      "steps": [["shape", "motorway_link -24,-1893>-10,-2163", [[-23.9, -1892.7], [-12, -1955], [-6.5, -2010], [-5, -2060], [-4.8, -2111.4]]],
+        ["drop", "motorway_link -10,-2163>-8,-2180", "unclassified 10,-1811>-6,-1918", "unclassified -6,-1918>-5,-2081", "unclassified -5,-2081>-5,-2111", "service -5,-1970>3,-1970"]]
+    },
+    {
+      "says": "the Brookwood split: I-75 and I-85 part north of 14th Street, with ramps from both down to Techwood Drive and 16th Street, on-ramps from Spring and Williams Streets to I-75, an exit to the I-75 HOV lanes and a collector beside the northbound carriageway",
+      "builds": "not built: the northbound carriageway runs on as I-85 and the southbound arrives as I-85, both to the 17th Street bridge; from the northbound side the 17th Street exit is the last way off",
+      "why": "a stack of flyovers that leads only off the chart (decisions 9 to 11)",
+      "steps": [["drop", "motorway -31,-3316>-26,-3595", "motorway -207,-3578>-100,-3174", "motorway_link -90,-3597>-108,-3278",
+        "motorway_link -30,-2942>-44,-3110", "motorway_link -44,-3110>-32,-3280", "motorway_link -44,-3110>-78,-3599",
+        "motorway_link 41,-3266>-9,-3315", "motorway_link 8,-3179>-9,-3315", "motorway_link -9,-3315>-8,-3413", "motorway_link -8,-3413>-11,-3589",
+        "motorway_link -248,-3555>-156,-3335", "motorway_link -156,-3335>-109,-2477", "motorway_link -156,-3335>-145,-3225", "motorway_link -210,-3398>-145,-3225",
+        "motorway_link -210,-3398>-175,-3290", "motorway_link -175,-3290>-194,-3282", "motorway_link -194,-3282>-222,-3283", "motorway_link -222,-3283>-230,-3283",
+        "motorway_link -230,-3283>-247,-3283", "motorway_link -271,-3529>-252,-3483", "motorway_link -252,-3483>-210,-3398", "motorway_link -260,-3543>-260,-3541",
+        "motorway_link -260,-3541>-240,-3494", "motorway_link -240,-3494>-206,-3422", "motorway_link -206,-3422>-204,-3416"]]
+    },
+    {
+      "says": "17th Street: the northbound exit (251A) leaves at (-32, -2637), north of 10th Street, runs beside the carriageway between it and Williams Street, passes under 14th Street and climbs over the ramps to I-75 on a deck to the east end of the 17th Street bridge, then crosses its eastbound carriageway to the westbound one",
+      "builds": "the exit leaves where the carriageway turns west for I-85, at (-31, -3316), and climbs on the ground beside it to the 17th Street bridge's eastbound carriageway at (-6, -3475), where it turns east; two lanes; the carriageway ends there (its piece beyond, to the split, is not built: the Brookwood split edit)",
+      "why": "from 10th Street on there is no room for a cutting wall between the carriageway, the exit and Williams Street: the street would hold the exit up beside a carriageway 6 m down in the cutting, and the exit would drop under 14th Street at 10 % (standard 2.1c); with the ramps to I-75 not built it crosses nothing and needs no deck; west over the bridge leads only to the map's edge (decision 10)",
+      "steps": [["ground", "motorway_link -7,-3203>-5,-3379", "motorway_link -5,-3379>-6,-3475", "motorway -68,-3501>-111,-3587"],
+        ["shape", "motorway_link -7,-3203>-5,-3379", [[-31, -3316], [-12, -3345], [-5, -3379]]],
+        ["drop", "motorway_link -32,-2637>-11,-2863", "motorway_link -11,-2863>-8,-2983", "motorway_link -8,-2983>-7,-3203", "motorway_link -6,-3475>-9,-3485"]]
+    },
+    {
+      "says": "Freedom Parkway at Boulevard: a slip lane on each side",
+      "builds": "not built; turns are made at the junction",
+      "why": "the standard's short-split rule (decision 13)",
+      "steps": [["drop", "trunk_link 1708,-23>1652,40", "trunk_link 1659,55>1705,93"]]
+    },
+    {
+      "says": "the Freedom Park fork: the parkway rises on two short decks over a loop from the north leg to the east leg",
+      "builds": "a flat Y: eastbound the road parts at the fork, left up the north leg, right onto the east leg; the return from the east leg along the triangle's north side to Ralph McGill Boulevard",
+      "why": "the loop serves one movement Ponce de Leon Avenue now serves; without it nothing passes under the parkway (decision 15)",
+      "steps": [["drop", "trunk_link 2958,-744>3148,-445"],
+        ["ground", "trunk_link 2819,-398>2892,-427", "trunk 2819,-398>2886,-458", "trunk 2916,-505>2940,-545", "trunk 2935,-563>2912,-523", "trunk 2884,-477>2820,-413"]]
+    },
+    {
+      "says": "the Atlanta Beltline Eastside Trail crosses the Freedom Park fork at street level, under the parkway's decks",
+      "builds": "the trail ends either side of the fork, at (2858, -458) and (2858, -404), short of the cutting's walls",
+      "why": "the parkway runs in its cutting through the fork (decision 15) and the game builds no footbridge over it; on the ground the trail would run across three carriageways (rule 1.7)",
+      "steps": [["gap", "cycleway 2757,-753>2819,-265", [2858, -458], [2858, -404]]]
+    },
+    {
+      "says": "the northbound on-ramp from Fulton Street passes under I-20 at (85, 1745) and runs beside the carriageway from there to its merge at (222, 1586)",
+      "builds": "the same ramp, kept 20 m off the carriageway to (200, 1626) before it joins",
+      "why": "beside the carriageway it goes down with it into the cutting, so it was still 0.8 m down under I-20; the eastbound deck held at 5.8 m over it and climbed 0.8 m in 14 m to clear Capitol Avenue (standard 1.12). Kept apart, it is on the ground under I-20 and both decks run level at 6.6 m",
+      "steps": [["shape", "motorway_link 80,1751>222,1586", [[80, 1751], [121, 1706], [167, 1665], [200, 1626], [222, 1586]]]]
+    },
+    {
+      "says": "a roof 226 m long, 2.5 to 3.5 m up, over the parkway west of the Freedom Park fork, from (2618, -328) to (2815, -379)",
+      "builds": "no roof: the parkway runs in the open",
+      "why": "a roof at that height over a road would stop every car; held as a crossing it kept the parkway 6 m down from Highland Avenue to the fork, where it rose 6 m in 10 m (decision 15: a flat Y)",
+      "steps": [["split", [2700, -350], [2618, -315], [2810, -395], 40]]
+    },
+    {
+      "says": "Freedom Parkway at Ponce de Leon Avenue: a slip lane from Ponce de Leon Avenue onto the southbound parkway",
+      "builds": "not built; the turn is made at the junction",
+      "why": "the standard's short-split rule (decision 17)",
+      "steps": [["drop", "trunk_link 2763,-1470>2815,-1445"]]
+    },
+    {
+      "says": "a driveway off Ponce de Leon Avenue at (1485, -1320) that runs round a car park and back over its own start",
+      "builds": "no driveway: the car park stays",
+      "why": "it turns back on itself in 13 m and crosses its own line, a turn no car can follow and a step in the road surface where it folds (standard 1.12)",
+      "steps": [["drop", "service 1485,-1320>1482,-1336"]]
     }
   ]
 }

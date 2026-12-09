@@ -33,7 +33,7 @@ within 15 m of the OpenStreetMap line at that place.
 | R1 | The Connector's main line is one unbroken freeway from the I-20 overpass to the 17th Street bridge, in a cutting below the streets | [(60, 1720)](https://www.google.com/maps/@33.74515,-84.38985,17z) to [(-90, -3480)](https://www.google.com/maps/@33.79186,-84.39147,17z) | Following `motorway` ways only, a car goes from [(222, 1586)](https://www.google.com/maps/@33.74635,-84.38810,17z) to [(-32, -2637)](https://www.google.com/maps/@33.78429,-84.39085,17z) northbound and from [(-65, -2091)](https://www.google.com/maps/@33.77938,-84.39120,17z) to [(140, 1620)](https://www.google.com/maps/@33.74605,-84.38899,17z) southbound; the centre line is as mapped every 100 m |
 | R2 | I-20 crosses over the Connector | [(60, 1720)](https://www.google.com/maps/@33.74515,-84.38985,17z) | A deck of class `motorway` named for I-20 passes over both carriageways here with the standard clear height; no ramp joins it |
 | R3 | The south turn-round at Fulton Street | [(-110, 2080)](https://www.google.com/maps/@33.74192,-84.39169,17z) | Leaving SB at [(140, 1620)](https://www.google.com/maps/@33.74605,-84.38899,17z), a car reaches Fulton Street at [(-161, 2080)](https://www.google.com/maps/@33.74192,-84.39224,17z), turns left over the bridge, takes the on-ramp at [(-61, 2080)](https://www.google.com/maps/@33.74192,-84.39116,17z) and is northbound at [(222, 1586)](https://www.google.com/maps/@33.74635,-84.38810,17z), in under 1.6 km |
-| R4 | Capitol Avenue runs straight from Fulton Street to the Capitol | [(254, 2083)](https://www.google.com/maps/@33.74189,-84.38776,17z) to [(258, 1400)](https://www.google.com/maps/@33.74802,-84.38771,17z) | One street, as mapped, over I-20 at [(252, 1835)](https://www.google.com/maps/@33.74412,-84.38778,17z) and over the Connector beside Memorial Drive at [(257, 1520)](https://www.google.com/maps/@33.74695,-84.38772,17z); a car drives it both ways |
+| R4 | Capitol Avenue runs straight from Fulton Street to the Capitol | [(254, 2083)](https://www.google.com/maps/@33.74189,-84.38776,17z) to [(258, 1400)](https://www.google.com/maps/@33.74802,-84.38771,17z) | One street, as mapped, under the I-20 deck at [(252, 1835)](https://www.google.com/maps/@33.74412,-84.38778,17z) (decision 1; the map has it over I-20) and over the Connector beside Memorial Drive at [(257, 1520)](https://www.google.com/maps/@33.74695,-84.38772,17z); a car drives it both ways |
 | R5 | Fulton Street bridges the Connector | [(-115, 2080)](https://www.google.com/maps/@33.74192,-84.39174,17z) | A street deck between the two ramp ends, about 100 m apart |
 | R6 | North Avenue: SB off | [(-20, -1665)](https://www.google.com/maps/@33.77556,-84.39072,17z) to [(-12, -1283)](https://www.google.com/maps/@33.77213,-84.39063,17z) | The ramp leaves SB north of the core, runs beside it and ends on Williams Street 90 m north of North Avenue |
 | R7 | North Avenue: NB on, from Spring Street (in the core today) | [(59, -1061)](https://www.google.com/maps/@33.77013,-84.38986,17z) to [(43, -1318)](https://www.google.com/maps/@33.77244,-84.39004,17z) | Unchanged |
@@ -136,6 +136,12 @@ Names here are the real ones, to find the building; in the game every one gets a
 | Freedom Parkway east | corridor, 120 m and 500 m | The east leg from the triangle to Moreland Avenue | |
 | Ponce de Leon Avenue | corridor, 70 m and 250 m | Ponce from the core's east edge to Moreland Avenue, then Moreland Avenue south to the parkway's east end | A street, so a narrower strip: the street, its frontage and the side streets' first 50 m. Not in the proposal; section 5 says why it is here |
 
+**The ring is charted.** The core, the parkway, the fork and Ponce de Leon Avenue close a ring, and the bake fills
+the land a ring encloses (the outline has no holes). So the land inside is charted too, though no part names it:
+1.49 km² of the Old Fourth Ward and Poncey-Highland between Boulevard and the north leg (x 1410 to 2830, z -1380 to
+-90) and 0.25 km² between the east leg, Moreland Avenue and Ponce (x 2970 to 3750), with 36 km of road and 1110
+buildings. It is kept: real, connected city, and every street crossing the parkway or Ponce runs on into it.
+
 ### 2.1 Midtown's outline
 
 The ring runs 25 to 30 m outside the centre line of each bounding street, so the street, both its sidewalks and the
@@ -182,21 +188,21 @@ South to north along the Connector, then the parkway.
 
 | # | Place | Position | The real thing | Decision | Why |
 |---|---|---|---|---|---|
-| 1 | I-20 | [(60, 1720)](https://www.google.com/maps/@33.74515,-84.38985,17z) | A four-level stack: about 40 ramp pieces joining the Connector, I-20 and six streets, decks on layers 1 to 4 | **Overpass only.** I-20's two carriageways cross the Connector on their deck from the circle's west edge near (-350, 1690) to its east edge near (470, 1880). No ramp between I-20 and anything | Every I-20 ramp leads only off the chart (rule 0), and the flyovers stack three levels over a road the game holds in a cutting. The overpass keeps what a driver on the Connector sees. Fallback if the deck cannot be solved over the cutting: I-20 becomes backdrop and is not built |
-| 2 | Fulton Street | [(-110, 2080)](https://www.google.com/maps/@33.74192,-84.39169,17z) | Four ramps round a street bridge, plus ramps from I-20 | **Half diamond facing north, the south turn-round.** SB off (exit 246): (140, 1620) to (-130, 1903) to Fulton Street at (-161, 2080), two lanes. NB on: Fulton Street at (-61, 2080) to (-58, 2031) to (59, 1775) to (80, 1751), joining NB at (222, 1586). Both pass under the I-20 deck beside the carriageways. Dropped: the SB on-ramp from Pulliam Street and the NB off-ramp from the south | The two kept ramps are the pair that turns a car round; the other two serve a main line that is not charted yet. They come back with stage 2 |
+| 1 | I-20 | [(60, 1720)](https://www.google.com/maps/@33.74515,-84.38985,17z) | A four-level stack: about 40 ramp pieces joining the Connector, I-20 and six streets, decks on layers 1 to 4 | **Overpass only.** I-20's two carriageways cross the Connector on their deck from the circle's west edge near (-350, 1690) to its east edge near (470, 1880). No ramp between I-20 and anything. **Built:** the deck runs on east over Capitol Avenue, level at 6.6 m, and lands at (365, 1877); Capitol Avenue stays on the ground under it | Every I-20 ramp leads only off the chart (rule 0), and the flyovers stack three levels over a road the game holds in a cutting. The overpass keeps what a driver on the Connector sees. Fallback if the deck cannot be solved over the cutting: I-20 becomes backdrop and is not built |
+| 2 | Fulton Street | [(-110, 2080)](https://www.google.com/maps/@33.74192,-84.39169,17z) | Four ramps round a street bridge, plus ramps from I-20 | **Half diamond facing north, the south turn-round.** SB off (exit 246): (140, 1620) to (-130, 1903) to Fulton Street at (-161, 2080), two lanes. NB on: Fulton Street at (-61, 2080) to (-58, 2031) to (59, 1775) to (80, 1751), joining NB at (222, 1586). Both pass under the I-20 deck beside the carriageways. Dropped: the SB on-ramp from Pulliam Street and the NB off-ramp from the south. **Built:** Fulton Street on the ground with a junction at Pulliam Street, the SB off ending on it; the NB on-ramp kept 20 m off the carriageway to (200, 1626), so it is on the ground under I-20 | The two kept ramps are the pair that turns a car round; the other two serve a main line that is not charted yet. They come back with stage 2 |
 | 3 | Memorial Drive and Capitol Avenue | [(270, 1520)](https://www.google.com/maps/@33.74695,-84.38758,17z) | Two street bridges on one covered deck, slip roads between them, I-20 ramps under them | **Bridge only.** Capitol Avenue is kept through to Fulton Street (item R4). Memorial Drive is kept for 60 m each side of Capitol Avenue | Capitol Avenue is the surface way back from the turn-round to the Capitol. Memorial Drive leads off the chart both ways |
 | 4 | MLK Drive, Edgewood Avenue, John Wesley Dobbs, Andrew Young, Courtland and Pine, Williams and Spring | core | | **Unchanged**: the core's edit list stands, with the two changes below | |
-| 5 | Irwin Street and Freedom Parkway | [(1150, 320)](https://www.google.com/maps/@33.75773,-84.37807,17z) | The NB exit bridges Irwin Street and an on-ramp, then reaches the parkway eastbound | **Changed: the exit carries on to the parkway at street level.** The exit keeps its junction with Irwin Street at (1150, 320) and continues north as a ramp, (1146, 252), (1152, 215), to the parkway's start at (1251, 80). The Irwin Street on-ramp's start moves 25 m west along Irwin Street, to about (1130, 321), so the two do not cross | The core dropped this piece because it left the map and needed a deck with no room. The parkway is now charted, and without the piece the freeway reaches its own parkway only by 1.4 km of downtown streets (item R16). Crossing Irwin Street at a junction is the pattern the core already uses at Williams Street. Fallback: leave it as today and accept the detour |
+| 5 | Irwin Street and Freedom Parkway | [(1150, 320)](https://www.google.com/maps/@33.75773,-84.37807,17z) | The NB exit bridges Irwin Street and an on-ramp, then reaches the parkway eastbound | **Changed: the exit carries on to the parkway at street level.** The exit keeps its junction with Irwin Street at (1150, 320) and continues north as a ramp, (1146, 252), (1152, 215), to the parkway's start at (1251, 80). The Irwin Street on-ramp's start moves 25 m west along Irwin Street, to about (1130, 321), so the two do not cross | The core dropped this piece because it left the map and needed a deck with no room. The parkway is now charted, and without the piece the freeway reaches its own parkway only by 1.4 km of downtown streets (item R16). Crossing Irwin Street at a junction is the pattern the core already uses at Williams Street. Fallback: leave it as today and accept the detour. **Built: the fallback.** The three ramp pieces are no longer in the core map, which `--add` leaves as it is: restoring them is a change to the core map first |
 | 6 | Parkway westbound to the Connector SB | [(1075, 549)](https://www.google.com/maps/@33.75567,-84.37888,17z) | A two-level ramp deck | **Stays dropped.** Southbound traffic from the parkway uses the Edgewood Avenue on-ramp, 2.3 km by street | The core found 29 to 46 % at its ends; nothing in stage 1 changes that |
-| 7 | North Avenue | [(-7, -1400)](https://www.google.com/maps/@33.77318,-84.39058,17z) | SB off (exit 249D) to Williams Street; NB on from Spring Street | **Half diamond facing north.** Restore the SB off-ramp: (-20, -1665) to (-7, -1427) to (-7, -1400) to Williams Street at (-12, -1283). Its last piece is in the core and is dropped today by the edit "a ramp from the northbound I-75 beyond the map's north edge down to Williams Street" (`motorway_link -7,-1400>-12,-1283`): remove that edit | The edit's reason was that the ramp came only from off the map (it is a southbound exit, not a northbound one). It now has its whole length |
-| 8 | 10th Street | [(-65, -2331)](https://www.google.com/maps/@33.78154,-84.39120,17z) | NB off to Williams Street, SB on from Techwood Drive; ramps from the north onto Techwood Drive | **Half diamond facing south, on the frontage streets.** NB off (exit 250): (-24, -1893) to Williams Street at (-8, -2181). SB on: 10th Street and Techwood Drive at (-103, -2332) to SB at (-65, -2091). Dropped: the two ramps that arrive on Techwood Drive from I-75 and I-85 north of the split | The kept pair is real and simple, with no crossing. The dropped ones come only from off the chart |
+| 7 | North Avenue | [(-7, -1400)](https://www.google.com/maps/@33.77318,-84.39058,17z) | SB off (exit 249D) to Williams Street; NB on from Spring Street | **Half diamond facing north.** Restore the SB off-ramp: (-20, -1665) to (-7, -1427) to (-7, -1400) to Williams Street at (-12, -1283). Its last piece is in the core and is dropped today by the edit "a ramp from the northbound I-75 beyond the map's north edge down to Williams Street" (`motorway_link -7,-1400>-12,-1283`): remove that edit. **Not built yet:** the same holds; the piece from (-20, -1665) to (-6, -1427), a dead end without it, is dropped (section 6) | The edit's reason was that the ramp came only from off the map (it is a southbound exit, not a northbound one). It now has its whole length |
+| 8 | 10th Street | [(-65, -2331)](https://www.google.com/maps/@33.78154,-84.39120,17z) | NB off to Williams Street, SB on from Techwood Drive; ramps from the north onto Techwood Drive | **Half diamond facing south, on the frontage streets.** NB off (exit 250): (-24, -1893) to Williams Street at (-8, -2181). SB on: 10th Street and Techwood Drive at (-103, -2332) to SB at (-65, -2091). Dropped: the two ramps that arrive on Techwood Drive from I-75 and I-85 north of the split. **Built:** the NB off takes Williams Street's place from 5th to 8th Street: (-24, -1893), (-12, -1955), (-6, -2010) to 8th Street at (-5, -2111); Williams Street there and a driveway are not built, and 6th Street ends at the cutting | The kept pair is real and simple, with no crossing. The dropped ones come only from off the chart |
 | 9 | 14th Street | [(-90, -2891)](https://www.google.com/maps/@33.78657,-84.39147,17z) | A street bridge; its ramps all face north | **Bridge only** | Every ramp here comes from or leads to the split |
-| 10 | 17th Street | [(-6, -3475)](https://www.google.com/maps/@33.79182,-84.39056,17z) | NB off (exit 251A) rising over the ramps to I-75; exits from the north; on-ramps to the north | **Terminal exit for NB.** (-32, -2637) to (-11, -2863) to (-8, -3203) to 17th Street at (-6, -3475), built two lanes wide for its whole length (the map gives one, then two). With the ramps to I-75 not built it crosses nothing and simply climbs from the cutting to the bridge in 870 m. All other ramps dropped | It is the last real exit before the split and lands on the bridge that ends the district |
-| 11 | The Brookwood split | north of [(-90, -3480)](https://www.google.com/maps/@33.79186,-84.39147,17z) | I-75 and I-85 part on flyovers | **Not built.** Both carriageways run to the 17th Street bridge and are closed under it | The proposal's choice, kept: a stack of flyovers that leads only outward |
+| 10 | 17th Street | [(-6, -3475)](https://www.google.com/maps/@33.79182,-84.39056,17z) | NB off (exit 251A) rising over the ramps to I-75; exits from the north; on-ramps to the north | **Terminal exit for NB.** (-32, -2637) to (-11, -2863) to (-8, -3203) to 17th Street at (-6, -3475), built two lanes wide for its whole length (the map gives one, then two). With the ramps to I-75 not built it crosses nothing and simply climbs from the cutting to the bridge in 870 m. All other ramps dropped. **Built:** it leaves where the carriageway turns west, at (-31, -3316), and climbs beside it to 17th Street at (-6, -3475), turning east; the carriageway ends at the exit (section 4) | It is the last real exit before the split and lands on the bridge that ends the district |
+| 11 | The Brookwood split | north of [(-90, -3480)](https://www.google.com/maps/@33.79186,-84.39147,17z) | I-75 and I-85 part on flyovers | **Not built.** Both carriageways run to the 17th Street bridge and are closed under it. **Built:** southbound so; northbound ends at the 17th Street exit (decision 10) | The proposal's choice, kept: a stack of flyovers that leads only outward |
 | 12 | Jackson Street | [(1498, 46)](https://www.google.com/maps/@33.76019,-84.37431,17z) | A street bridge over the parkway | **Bridge only**, drivable from Highland Avenue (item R19) | The view |
 | 13 | Boulevard | [(1707, 48)](https://www.google.com/maps/@33.76017,-84.37206,17z) | A signal junction with slip lanes | **Junction.** The slip lanes are folded into it | The standard's short-split rule |
-| 14 | Randolph Street and Highland Avenue | [(2096, -29)](https://www.google.com/maps/@33.76086,-84.36785,17z), [(2180, -81)](https://www.google.com/maps/@33.76133,-84.36694,17z) | Two street bridges over the parkway | **Bridge only**, each kept for its deck and 60 m each side | They are what makes the parkway read as a road below the neighbourhood. If the parkway cannot be lowered under them (section 6), Randolph Street is cut at the park's edge on both sides and Highland Avenue alone is bridged |
-| 15 | The Freedom Park fork | [(2819, -398)](https://www.google.com/maps/@33.76418,-84.36004,17z) | The parkway rises on two short decks over a loop that takes traffic from the north leg to the east leg | **Flat Y.** Eastbound, the road parts at (2819, -398): left up the north leg, right by (2953, -440) and (3148, -445) onto the east leg. The return from the east leg runs along the triangle's north side, (3312, -904) to (3018, -877), to the junction at Ralph McGill Boulevard (2957, -852). The loop (2958, -745) to (3148, -445) is dropped, and with it both decks | The loop serves one movement (from Ponce de Leon Avenue toward Moreland Avenue) that Ponce de Leon Avenue itself now serves. Without it nothing passes under the parkway, so a deck there would cross nothing |
+| 14 | Randolph Street and Highland Avenue | [(2096, -29)](https://www.google.com/maps/@33.76086,-84.36785,17z), [(2180, -81)](https://www.google.com/maps/@33.76133,-84.36694,17z) | Two street bridges over the parkway | **Bridge only**, each kept for its deck and 60 m each side. **Built:** with the ring charted (section 2) both run on into the neighbourhood | They are what makes the parkway read as a road below the neighbourhood. If the parkway cannot be lowered under them (section 6), Randolph Street is cut at the park's edge on both sides and Highland Avenue alone is bridged |
+| 15 | The Freedom Park fork | [(2819, -398)](https://www.google.com/maps/@33.76418,-84.36004,17z) | The parkway rises on two short decks over a loop that takes traffic from the north leg to the east leg | **Flat Y.** Eastbound, the road parts at (2819, -398): left up the north leg, right by (2953, -440) and (3148, -445) onto the east leg. The return from the east leg runs along the triangle's north side, (3312, -904) to (3018, -877), to the junction at Ralph McGill Boulevard (2957, -852). The loop (2958, -745) to (3148, -445) is dropped, and with it both decks. **Built:** so, with a 226 m roof record over the parkway west of the fork taken out; the parkway goes down just east of Boulevard and runs 6.2 m below the street under Randolph Street and Highland Avenue to the fork (nothing meets it in between); the east leg's link climbs at about 5 % to street level by (2953, -440), the north leg reaches it at Ralph McGill Boulevard (2952, -852) | The loop serves one movement (from Ponce de Leon Avenue toward Moreland Avenue) that Ponce de Leon Avenue itself now serves. Without it nothing passes under the parkway, so a deck there would cross nothing |
 | 16 | Ralph McGill Boulevard and North Avenue on the north leg | [(2952, -852)](https://www.google.com/maps/@33.76825,-84.35860,17z), [(2873, -1168)](https://www.google.com/maps/@33.77109,-84.35946,17z) | Signal junctions | **Junction** | |
 | 17 | Ponce de Leon Avenue at the north leg | [(2827, -1471)](https://www.google.com/maps/@33.77381,-84.35995,17z) | A T junction with one slip lane | **Junction** | |
 | 18 | North Highland Avenue on the east leg | [(3514, -945)](https://www.google.com/maps/@33.76909,-84.35253,17z) | A signal junction | **Junction** | |
@@ -215,7 +221,7 @@ The rules are the proposal's (section 2). First the designed ends, then the rule
 
 | End | Position | Closure |
 |---|---|---|
-| NB main line, north | gore at [(-32, -2637)](https://www.google.com/maps/@33.78429,-84.39085,17z) | A work-zone taper from 10th Street (z -2330) moves all lanes right into the exit: barrels, an arrow board, "All traffic must exit". Barrels across the main line at the gore. The carriageway beyond is drawn, empty, to the 17th Street bridge and ends at a concrete barrier under it |
+| NB main line, north | gore at [(-31, -3316)](https://www.google.com/maps/@33.79039,-84.39084,17z) (built; planned at (-32, -2637)) | A work-zone taper from 14th Street (z -2900) moves all lanes right into the exit: barrels, an arrow board, "All traffic must exit". Built: the carriageway ends at the gore and the exit carries it on; nothing of it runs on to the bridge |
 | SB main line, north | under the bridge at [(-150, -3440)](https://www.google.com/maps/@33.79150,-84.39212,17z) | A concrete barrier under the 17th Street bridge. No ramp reaches the 1.3 km from here to the 10th Street on-ramp, so nothing else is needed. Whether traffic runs on it is the engine's choice; if it does, it starts under the bridge, out of sight |
 | SB main line, south | gore at [(140, 1620)](https://www.google.com/maps/@33.74605,-84.38899,17z) | The same taper, started under the Memorial Drive deck (z 1500), into exit 246. Barrels at the gore; the carriageway beyond is drawn, empty, to a barrier under the Fulton Street bridge and 120 m on |
 | NB main line, south | under the Fulton Street bridge at [(-90, 2080)](https://www.google.com/maps/@33.74192,-84.39147,17z) | A barrier under the bridge. The carriageway from there to the on-ramp's merge at (222, 1586) is drawn and empty |
@@ -232,19 +238,21 @@ The rules are the proposal's (section 2). First the designed ends, then the rule
 | 17th Street, west | [(-300, -3400)](https://www.google.com/maps/@33.79114,-84.39374,17z) | Barrier line at the bridge's west end, at its first junction. The bridge is charted to its far side, never cut in the middle |
 | Peachtree Street, north | [(415, -3495)](https://www.google.com/maps/@33.79200,-84.38602,17z) | Road-works barrier line 60 m past 17th Street. The most visible closure in Midtown; it is the first to come down when Midtown grows north |
 | West Peachtree and Spring Streets, north | [(252, -3560)](https://www.google.com/maps/@33.79258,-84.38778,17z), [(118, -3560)](https://www.google.com/maps/@33.79258,-84.38922,17z) | Barrier lines 50 m past 17th Street |
-| Piedmont Avenue, north | [(1280, -3160)](https://www.google.com/maps/@33.78899,-84.37667,17z) | Barrier line 60 m past 15th Street |
+| Piedmont Avenue, north | [(1230, -3107)](https://www.google.com/maps/@33.78851,-84.37721,17z) | Barrier line at the outline, just past 15th Street, where the map's Piedmont ends |
 | 15th Street, east | Piedmont Avenue [(1223, -3100)](https://www.google.com/maps/@33.78845,-84.37729,17z) | Ends at its junction with Piedmont Avenue |
 | 10th Street, east | [(1030, -2360)](https://www.google.com/maps/@33.78180,-84.37937,17z) | Barrier line 60 m east of Piedmont Avenue, at the park's corner |
 | 12th and 14th Streets, east | [(1100, -2650)](https://www.google.com/maps/@33.78441,-84.37861,17z), [(1145, -2884)](https://www.google.com/maps/@33.78651,-84.37813,17z) | End at Piedmont Avenue against the park: real ends, no closure |
 | 10th and 14th Streets and the 5th Street bridge, west | [(-175, -2330)](https://www.google.com/maps/@33.78153,-84.39239,17z), [(-185, -2890)](https://www.google.com/maps/@33.78656,-84.39250,17z), [(-175, -1812)](https://www.google.com/maps/@33.77688,-84.39239,17z) | Barrier lines 40 m west of Techwood Drive, at the campus edge |
 | Jackson Street, south | [(1498, 165)](https://www.google.com/maps/@33.75912,-84.37431,17z) | Barrier line 100 m south of the bridge |
-| Highland Avenue, east | [(1660, -88)](https://www.google.com/maps/@33.76139,-84.37256,17z) | Barrier line at the circle's edge, before Boulevard |
-| Boulevard, both ways | [(1707, -70)](https://www.google.com/maps/@33.76123,-84.37206,17z), [(1707, 165)](https://www.google.com/maps/@33.75912,-84.37206,17z) | Barrier lines 110 m each side of the parkway |
-| Randolph Street and Highland Avenue at their bridges | [(2096, -29)](https://www.google.com/maps/@33.76086,-84.36785,17z), [(2180, -81)](https://www.google.com/maps/@33.76133,-84.36694,17z) | Barrier lines 60 m each side of each deck |
-| Ralph McGill Boulevard, North Avenue and North Highland Avenue where they cross the parkway's legs | [(2952, -852)](https://www.google.com/maps/@33.76825,-84.35860,17z), [(2873, -1168)](https://www.google.com/maps/@33.77109,-84.35946,17z), [(3514, -945)](https://www.google.com/maps/@33.76909,-84.35253,17z) | Barrier lines at the strip's edge, 100 to 120 m each side |
+| Boulevard, south | [(1707, 165)](https://www.google.com/maps/@33.75912,-84.37206,17z) | Barrier line 110 m south of the parkway |
 | Ponce de Leon Avenue, east | [(3910, -1475)](https://www.google.com/maps/@33.77385,-84.34825,17z) | Barrier line 65 m east of Moreland Avenue |
 | Moreland Avenue, north and south | [(3844, -1540)](https://www.google.com/maps/@33.77443,-84.34896,17z), [(3838, -975)](https://www.google.com/maps/@33.76936,-84.34903,17z) | Barrier lines 65 m north of Ponce de Leon Avenue and 70 m south of the parkway's end |
-| Boulevard and Monroe Drive, North Highland Avenue at Ponce de Leon Avenue | [(1809, -1454)](https://www.google.com/maps/@33.77366,-84.37095,17z), [(3516, -1473)](https://www.google.com/maps/@33.77383,-84.35251,17z) | Barrier lines at the strip's edge, 70 m each side |
+
+Gone with the ring charted (section 2): Highland Avenue east before Boulevard, Boulevard north of the parkway,
+Randolph Street and Highland Avenue each side of their bridges, Ralph McGill Boulevard, North Avenue and North
+Highland Avenue across the parkway's legs, and Boulevard and Monroe Drive and North Highland Avenue at Ponce de Leon
+Avenue. Those streets run on inside the map, and where one leaves the chart further on, the rule below closes it at
+the outline. Ralph McGill Boulevard ends at the north leg's junction (2952, -852): a real end, no closure.
 
 ### Every other street
 
@@ -261,12 +269,12 @@ Capitol Avenue southward) the end is gone.
 | Name | Position | Heading | Why |
 |---|---|---|---|
 | Downtown | [(1155.5, 650)](https://www.google.com/maps/@33.75476,-84.37801,17z) | -0.046 | The present spawn: Fort Street at Edgewood Avenue, facing north |
-| Midtown | [(596, -2250)](https://www.google.com/maps/@33.78081,-84.38406,17z) | -0.076 | Peachtree Street just south of 10th Street, facing north, the towers of item S3 ahead |
-| Freedom Parkway | [(2300, -158)](https://www.google.com/maps/@33.76202,-84.36565,17z) | 1.966 | The westbound carriageway in the park, facing west-south-west, the skyline of item S8 ahead |
-| Capitol Avenue | [(256, 2000)](https://www.google.com/maps/@33.74263,-84.38773,17z) | 0 | Capitol Avenue just north of Fulton Street, facing north: the I-20 deck, then the Capitol, with the Fulton Street on-ramp 300 m behind for the freeway arrival of item S6 |
+| Midtown | [(594.6, -2250.2)](https://www.google.com/maps/@33.78081,-84.38406,17z) | -0.112 | Peachtree Street just south of 10th Street, facing north, the towers of item S3 ahead |
+| Freedom Parkway | [(2300.4, -157.3)](https://www.google.com/maps/@33.76202,-84.36565,17z) | 2.14 | The westbound carriageway in the park, facing west-south-west, the skyline of item S8 ahead |
+| Capitol Avenue | [(253.3, 2000)](https://www.google.com/maps/@33.74263,-84.38773,17z) | -0.01 | Capitol Avenue just north of Fulton Street, facing north: the I-20 deck, then the Capitol, with the Fulton Street on-ramp 300 m behind for the freeway arrival of item S6 |
 
-Each point is on the street's centre line or its right-hand lane; the game should snap a start to the nearest lane
-going its way.
+Each point is on the nearest lane going its way (the lanes as traffic builds them), its heading the lane's; Downtown
+stays the default spawn, 1.3 m from its lane.
 
 ## 6. What was checked, and what still needs a look
 
@@ -302,7 +310,82 @@ ramps. All four agree with OpenStreetMap.
   each way, about 2.5 %). Decision 1 has the fallback.
 - **Decision 5** changes the core's edit list and has not been built or run through the bridge gate.
 - **The terminal exits** put a whole carriageway into a two-lane ramp. If traffic queues there, thin the traffic
-  that is spawned toward a closed end.
+  that is spawned toward a closed end. **Checked:** with the edge's taper from 10th Street no queue forms (section 6).
+
+### Stage 1 as built (9 December 2026)
+
+The map is the core and the eight new parts of `samples/atlanta-drive/area.json`, baked with `--add`, and the 35 edits
+of `samples/atlanta-drive/map-edits.json` (17 new). Checked:
+
+- **`npm run map:check`**: the standard, bridges, rail, deck barriers, overlaps, merges, roadside and `smooth` pass.
+  The first build failed `smooth` on three steps no edit of the map could move; they were the engine's and are fixed
+  there (CHANGELOG), with no new exemption:
+  - 6.8 cm on the Connector at (1007, 968), at the mouth of its dip under Leonard Tate Street, and 28 cm and 15 cm at
+    the ends of Leonard Tate's deck at (1012, 927) and (1017, 932), in the core map too. The cutting's outline (1 m
+    cells) and floor (2 m lattice) were laid from the world's origin, so the steps moved with the place the world is
+    built round (the test builds Atlanta round the main road nearest the bounds' centre, the game round its spawn)
+    and with the map's size. They are now laid from the Downtown spawn in the bake frame (`ATL_ROADS.cut.at`), the
+    grid the game always had: the mouth is the same on the core map and on this one, round either origin. A deck's
+    clearance is sampled every 3 m, and a span of exactly 6 m between two cuts came out as two or three samples by
+    rounding, which left Leonard Tate's deck ends 28 cm off the street; it is two at any origin. The cutting's outline
+    now also keeps a road's paving for its margin past an end where another road goes on. The worst step there is
+    now 3.9 cm at (1010, 966), under the cutting's 5 cm limit.
+  - 6.5 cm on Ralph McGill Boulevard at (2947, -845): the north leg stayed down from the fork until its first street,
+    so its mouth ended on the junction and the street's last 6 m became a deck 8 to 10 cm under the street drawn on
+    the ground. A main line a street joins now stays up until its cutting would clear the street's paving. The same
+    rule takes out three short decks that carried Boulevard over the parkway at (1707, 48) in the game (R18: street
+    level).
+  - 1.1 cm on I-20's eastbound deck at (274, 1839): not the other carriageway's barrier but the deck's own underside
+    collider, an axis-aligned box round a diagonal piece on the 7 % descent, whose corner reached past the piece's ends
+    where the deck is lower. Its top now stays under the deck over the box's whole reach; eight of Chicago's known
+    places were the same fault and are gone from `test/road-smoothness.mjs`.
+  - Once the test built the game's cutting, `test/roadside.mjs` found a median barrier across Jackson Street's deck
+    at (1496, 46), where the median between the parkway's carriageways is at ground level under the street: the game
+    had it all along. The freeway kit now keeps a median open under a street's deck at its height.
+- **Against OpenStreetMap** (`tools/checks/area-vs-osm.mjs`, the whole stage and the edited interchanges): 10 real
+  roads left out (the dropped ramps), Williams Street narrower than its lanes in two places beside the 10th Street
+  exit, and 51 m of the Fulton Street on-ramp off the real line at (192, 1636), where it is kept apart from the
+  carriageway.
+- **Driven by script** (the production build, autopilot, traffic on): the Connector from Fulton Street to 17th Street
+  (6.6 km) and Midtown to the parkway's fork (4.6 km). The car stops only behind traffic. The jams: the core's own, at
+  the same places on the old map; the Fulton Street on-ramp, whose cars stopped at a dead end 43 m past the nose (an
+  engine fault, fixed: CHANGELOG); the northbound queue before the 17th Street exit, where six lanes went into two at
+  the gore; and the Northeast Expressway north of the 17th Street bridge, which ran to the chart's edge with nothing
+  to end it. The edge work ends both: its taper moves every lane into the exit from 10th Street, and with the traffic
+  in the page (`?noworker=1`) a 321 s drive found no car stopped on the Connector between 10th Street and the gore,
+  and at most two waiting at the exit's end on 17th Street. Driven again with the ring open and the drives ending
+  before the closures: the Connector from Fulton Street's on-ramp to the 17th Street exit in 328 s (314 s on a phone),
+  Midtown to the fork in 339 s, stopped only behind traffic; the queue on Boulevard at the parkway's junction
+  (1707, -105 to 35) is in every Midtown drive, before the edge too. Looked at, not fixed: the parkway's two
+  carriageways make Boulevard two junctions 14 m apart, (1707, 41) and (1707, 55), and both take the same signal, the
+  one at (1707, 55) (the map's four stop lines there are clustered within 22 m into the signals drawn, the north one
+  22.2 m off the east one). One green serves both crossings at once and the 14 m of Boulevard between them counts as
+  inside the junction, so nothing holds a car there: a car turning or stopped in the median holds Boulevard behind
+  it. Giving a divided junction a signal for each crossing changes the clustering that draws the signal heads in all
+  four cities, so it is left for its own change.
+- **The Beltline Eastside Trail** crosses the parkway at the fork (2860, -420). The map has the parkway on bridges
+  over it; the game holds the parkway in its cutting there and builds no footbridge, so the trail ends either side
+  of it, at (2858, -458) and (2858, -404): the edit `gap` leaves the 54 m between out of the map (before, the trail
+  stopped at the cutting's walls in the game and lay on the fork's ramp in `test/ground.mjs`, which builds no cutting).
+- **The land inside the ring.** The bake fills holes in the outline (`tools/bake-map.mjs` `outline`; the engine's
+  outline has none), and the core, the parkway, the fork and Ponce de Leon Avenue enclose two pieces that no part
+  names: 1.49 km² between x 1410 and 2830, z -1380 and -90, and 0.25 km² between the east leg, Moreland Avenue and
+  Ponce (x 2970 to 3750). They are charted and drivable: 36 km of road and 1110 buildings. Section 4's closures for
+  the strips now stand 130 to 490 m inside the map and cut through streets: Boulevard north of the parkway
+  (1707, -70), Highland Avenue (1657, -85), the north side of the Randolph Street bridge and the west side of the
+  Highland Avenue bridge, Ralph McGill Boulevard west of the north leg (2848, -807), North Avenue on both sides of
+  it, Boulevard south of Ponce (1786, -1387), and North Highland Avenue between the east leg and Ponce (3512, -1055
+  and -1403). Decided: the land is kept and those closures are out (sections 2 and 4).
+- **The designed ends** (`samples/atlanta-drive/edges.json`) on this map: both tapers place, and every barrier places
+  or is the rule's own closure. Piedmont Avenue north was 60 m past the outline (the map's Piedmont ends 4 m past
+  15th Street, at (1232, -3109)); it is now on the outline.
+
+**Left for later:** the North Avenue southbound exit (decision 7): put the core's way `motorway_link -7,-1400>-12,-1283`
+(points (-6.6, -1400), (-7.9, -1345), (-10.8, -1296.3), (-12.1, -1283.4); `l` 2, `o` 1, `w` 10.5; commit f4664d4)
+back in the core map, remove the core edit "a ramp from the northbound I-75 beyond the map's north edge down to
+Williams Street", bake `--add` again and drop the stage edit that removes the piece (-20, -1665) to (-6, -1427).
+Decision 5 the same way. A trail bridge over the parkway's cutting. The 17th Street exit's gore moved to
+(-31, -3316): the closure plan of section 4 follows it.
 
 ## 7. Where this departs from the proposal
 

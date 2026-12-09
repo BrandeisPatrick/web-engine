@@ -13,6 +13,10 @@
 //   ["lanes", n, way...] the way has n lanes (a ramp whose second lane came from a dropped one)
 //   ["snap", way, [x, z]] the way's nearer end moves onto the node at [x, z] (rounded to the metre) within 15 m: a gap the
 //                        map left where a lower level it ran through is not baked
+//   ["shape", way, [[x, z], ...]] the way runs along these points instead, each end on the vertex of another way within
+//                        2 m (a junction there): a redraw where the mapped line leaves no room beside its neighbours
+//   ["gap", way, [x, z], [x, z]] the way's part between its points nearest these is not built: two ways end there (a
+//                        trail that meets a cutting the game builds no footbridge over)
 //   ["split", name, a, b, w] every building of that name (or at [x, z]: the building standing there) loses the band
 //                        w m each side of the line a-b (a street built through it): the pieces left on either side
 //                        stay buildings of their own, none if the band covers it
@@ -91,6 +95,32 @@ export function applyMapEdits(city, edits) {
       if (Math.hypot(r.p[i][0] - at[0], r.p[i][1] - at[1]) > 15) { log.push(`skipped snap ${name}: its end is over 15 m away`); continue; }
       r.p[i] = [node[0], node[1]];
       log.push(`snap ${name} to ${at.join(',')}`);
+      continue;
+    }
+    if (op === 'gap') {
+      const [name, a, b] = args, r = find(name);
+      if (!r) { log.push(`skipped gap ${name}: not in the map`); continue; }
+      const on = (q) => r.p.slice(1).reduce((best, e, i) => { // the nearest point of the way: { k (segment i + t), p }
+        const s = r.p[i], dx = e[0] - s[0], dz = e[1] - s[1], t = Math.max(0, Math.min(1, ((q[0] - s[0]) * dx + (q[1] - s[1]) * dz) / (dx * dx + dz * dz || 1)));
+        const p = [s[0] + t * dx, s[1] + t * dz], d = Math.hypot(q[0] - p[0], q[1] - p[1]);
+        return d < best.d ? { d, k: i + t, p } : best;
+      }, { d: Infinity });
+      const [u, v] = [on(a), on(b)].sort((p, q) => p.k - q.k), i = Math.floor(u.k) + 1, j = Math.ceil(v.k);
+      const xs = (lo, hi, sh) => (r.x || []).filter((k) => k >= lo && k < hi).map((k) => k + sh);
+      const head = { ...r, p: [...r.p.slice(0, i), u.p], x: xs(0, i, 0) }, tail = { ...r, p: [v.p, ...r.p.slice(j)], x: xs(j, r.p.length, 1 - j) };
+      for (const w of [head, tail]) if (!w.x.length) delete w.x;
+      city.roads.splice(city.roads.indexOf(r), 1, head, tail);
+      log.push(`gap ${name}: ${Math.round(Math.hypot(v.p[0] - u.p[0], v.p[1] - u.p[1]))} m out`);
+      continue;
+    }
+    if (op === 'shape') {
+      const [name, pts] = args, r = find(name), node = (q) => city.roads.flatMap((w) => (w === r ? [] : w.p)).find((p) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 2);
+      const ends = [node(pts[0]), node(pts.at(-1))];
+      if (!r || !ends.every(Boolean)) { log.push(`skipped shape ${name}: ${r ? 'an end is on no other way' : 'not in the map'}`); continue; }
+      freed.push(r.p[0], r.p.at(-1));
+      r.p = [[...ends[0]], ...pts.slice(1, -1).map((p) => [...p]), [...ends[1]]];
+      r.x = [0, r.p.length - 1];
+      log.push(`shape ${name}`);
       continue;
     }
     const n = op === 'lanes' || op === 'bridge' ? args[0] : 0, names = n ? args.slice(1) : args;

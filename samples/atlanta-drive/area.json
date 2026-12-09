@@ -11,7 +11,7 @@
  ],
  "starts": [
   { "name": "Downtown", "p": [1155.5, 650], "h": -0.046 },
-  { "name": "Midtown", "p": [596, -2250], "h": -0.076 },
-  { "name": "Freedom Parkway", "p": [2300, -158], "h": 1.966 },
-  { "name": "Capitol Avenue", "p": [256, 2000], "h": 0 }
+  { "name": "Midtown", "p": [594.6, -2250.2], "h": -0.112 },
+  { "name": "Freedom Parkway", "p": [2300.4, -157.3], "h": 2.14 },
+  { "name": "Capitol Avenue", "p": [253.3, 2000], "h": -0.01 }
  ] }

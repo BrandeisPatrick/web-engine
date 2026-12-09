@@ -404,16 +404,17 @@ export const DEFAULT_DECK_HOLD = { top: 58, lowerGap: 9, anchorage: 146, minWet:
 
 export class RoadNetwork {
   /**
-   * @param {{ roads: object[], rail?: object[], buildings?: object[], raster: object, isWater: Function, surface: object, bounds?: object, deckHolds?: object[], cut?: boolean | string, bridgeRules?: boolean, bascule?: boolean, railDecks?: boolean | string, walk?: boolean, signals?: number[][], markings?: string }} o
+   * @param {{ roads: object[], rail?: object[], buildings?: object[], raster: object, isWater: Function, surface: object, bounds?: object, deckHolds?: object[], cut?: boolean | string, cutAt?: number[], bridgeRules?: boolean, bascule?: boolean, railDecks?: boolean | string, walk?: boolean, signals?: number[][], markings?: string }} o
    *   roads, rail, buildings (city.json arrays; a deck clears a building's roof), raster (Raster with RBIT bits), isWater(x, z), surface (GroundSurface), bounds (the map's box),
    *   deckHolds: [{ name: RegExp, ...DEFAULT_DECK_HOLD }] suspended decks held level over the water (none by default)
    *   cut: the freeways ride in cuttings under the streets ('kit': a wall kit draws the walls); bridgeRules: the standard's bridge rules decide the decks (cut implies it)
+   *   cutAt: [x, z] the cutting's cells are laid from ([0, 0]; MapWorld: a point fixed in the bake frame, so they stay put whatever the world is built round)
    *   bascule: the city's bridges over water are movable bridges at street level (Chicago's river): over the water a deck targets no more height than over land
    *   railDecks: the tracks cross roads, a cutting, water and lower tracks on decks (RailDecks.js, standard 2.1d; 'steel': steel girders on cross beams); else a track's bridge piece is left out
    *   walk: the sidewalks, kerbs and corners in their own buffer for the walk material (Ground.js; meshes(..., walkMat))
    *   signals: the map's traffic signals [[x, z]]; markings: the city's marking style (RoadMarkings.js MARKING_STYLES)
    */
-  constructor({ roads, rail, buildings, raster, isWater, surface, bounds, deckHolds = [], cut = false, bridgeRules = false, bascule = false, railDecks = false, walk = false, signals = [], markings = 'default' }) {
+  constructor({ roads, rail, buildings, raster, isWater, surface, bounds, deckHolds = [], cut = false, cutAt = null, bridgeRules = false, bascule = false, railDecks = false, walk = false, signals = [], markings = 'default' }) {
     this.bascule = bascule;
     this.railDecks = railDecks;     // the tracks' decks (RailDecks.js): this.railPlan, this.railDeckHash once built
     this.signals = signals || [];   // the map's traffic signals [[x, z]] and the city's marking style (RoadMarkings.js)
@@ -421,6 +422,7 @@ export class RoadNetwork {
     this.markBoxes = [];            // the junctions hatched ("don't block the box"), RoadMarkings.js
     this.rules = bridgeRules || cut; // standard 2.1-2.1b decide which bridges are built (a city that opts in)
     this.cut = cut;                 // standard 2.1c: a street's bridge over a freeway stays level, the freeway is lowered (Cutting.js)
+    this.cutAt = cutAt;
     this.cutReq = [];               // [{ w, x, z, ext }] where a street's deck crosses freeway way w (the decide probe)
     this.walls = [];                // a cutting's wall colliders [minX, minY, maxX, maxY, minZ, maxZ, nx, nz] (Cutting.lineBoxes)
     this.deckHolds = (deckHolds || []).filter((h) => h && h.name).map((h) => ({ ...DEFAULT_DECK_HOLD, ...h }));
@@ -976,15 +978,16 @@ export class RoadNetwork {
   /**
    * Traffic's polyline of a road with a profile or a merge (RoadMerges.js): the lane frame's shift applied (not at
    * the nodes where it starts), and a ramp's path along the extra lane into / out of the main road (R.tail / R.head,
-   * ending / starting on a main road vertex). -> { tpts, ths } (ths: heights for TrafficSim, decks only).
+   * ending / starting on a main road vertex, where that road's own traffic line is: shifted as it is there, so that
+   * TrafficSim joins them; an added lane's frame is still drifting back there). -> { tpts, ths } (ths: heights for
+   * TrafficSim, decks only).
    */
   trafficPath(R, pts, pp, hs) {
-    const tp = pts.map((p, i) => {
-      const f = R.prof && !this.tnodes.has(key(p)) ? profileAt(R, pp.s[i])[0] : 0;
-      return f ? [p[0] + pp.m[i][0] * f, p[1] + pp.m[i][1] * f] : p;
-    });
+    const shift = (Q, p, s, m) => { const f = Q.prof && !this.tnodes.has(key(p)) ? profileAt(Q, s)[0] : 0; return f && m ? [p[0] + m[0] * f, p[1] + m[1] * f] : p; };
+    const tp = pts.map((p, i) => shift(R, p, pp.s[i], pp.m[i]));
     const th = R.bridge ? hs.slice() : null;
-    const ext = (list, node) => list.map((q) => ({ p: q.p, h: q === node && !q.R.bridge ? 0 : this.surfaceAt(q.R, q.s, q.p[0], q.p[1]) }));
+    const joint = (q) => shift(q.R, q.p, q.s, q.R.pp0.m[q.R.pts.findIndex((p) => key(p) === key(q.p))]);
+    const ext = (list, node) => list.map((q) => ({ p: q === node ? joint(q) : q.p, h: q === node && !q.R.bridge ? 0 : this.surfaceAt(q.R, q.s, q.p[0], q.p[1]) }));
     const head = R.head ? ext(R.head, R.head[0]) : [], tail = R.tail ? ext(R.tail, R.tail[R.tail.length - 1]) : [];
     return {
       tpts: head.map((q) => q.p).concat(tp, tail.map((q) => q.p)),
@@ -1725,7 +1728,7 @@ export class RoadNetwork {
           if (L < 1e-6) continue;
           let gm = 1;
           for (const e of nodes[R.dn[i]].adj) if (e[0] === R.dn[i + 1]) gm = e[2] || 1;
-          const n = Math.max(1, Math.ceil(L / 3));
+          const n = Math.max(1, Math.ceil(L / 3 - 1e-6)); // (a whole 6 m between two crossing cuts is 2 at any origin)
           for (let k = 0; k <= n; k++) {
             const t = k / n, x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t;
             // both ends of the segment over the crossing get the full bound: the deck is level over what it crosses
@@ -2420,16 +2423,20 @@ export class RoadNetwork {
       }
       s += spacing(s);
     }
+    const hAt = (s) => { const P = samplePolyline(pts, pp, Math.max(0, Math.min(L, s))); return hs[P[4]] + (hs[P[4] + 1] - hs[P[4]]) * P[5]; };
     for (let s = 0; s < L; s += 6) {
       const s1 = Math.min(L, s + 6);
       const A = samplePolyline(pts, pp, s), Bp = samplePolyline(pts, pp, s1);
-      const ha = hs[A[4]] + (hs[A[4] + 1] - hs[A[4]]) * A[5], hb = hs[Bp[4]] + (hs[Bp[4] + 1] - hs[Bp[4]]) * Bp[5];
+      const ha = hAt(s), hb = hAt(s1);
       const ga = hg[A[4]] + (hg[A[4] + 1] - hg[A[4]]) * A[5], gb = hg[Bp[4]] + (hg[Bp[4] + 1] - hg[Bp[4]]) * Bp[5];
       const hmin = Math.min(ha, hb);
       if (Math.min(ha - ga, hb - gb) < 4.5) continue;
       const xs = [], zs = [];
       for (const P of [A, Bp]) for (const sg of [-1, 1]) { xs.push(P[0] - P[3] * hw * sg); zs.push(P[1] + P[2] * hw * sg); }
-      this.piers.push([Math.min(...xs), hmin - depth, Math.max(...xs), hmin - 0.35, Math.min(...zs), Math.max(...zs)]);
+      // its top under the deck everywhere the box reaches (a piece on the slant reaches 2 hw |dx dz| past its ends: on a
+      // grade the deck there is lower)
+      const e = 2 * hw * Math.abs(A[2] * A[3]), top = Math.min(hmin, hAt(s - e), hAt(s1 + e)) - 0.35;
+      this.piers.push([Math.min(...xs), hmin - depth, Math.max(...xs), top, Math.min(...zs), Math.max(...zs)]);
     }
   }
 

@@ -14,9 +14,11 @@ export const ATL_TIME = 18.3; // the engine's default sun model: under 4 deg up,
 /**
  * MapWorld roads: the Connector and its kin are concrete slabs, in a cutting under the streets' bridges (standard 2.1c);
  * the tracks on decks over the streets, the cutting and each other (MARTA's viaduct, standard 2.1d); worn roads;
- * Atlanta's markings (continental crosswalks on its main streets, two lines on the rest: RoadMarkings.js).
+ * Atlanta's markings (continental crosswalks on its main streets, two lines on the rest: RoadMarkings.js). The cutting's
+ * cells are laid from the Downtown spawn (cut.at, bake frame), the grid it was built and checked on, whatever the world
+ * is built round.
  */
-export const ATL_ROADS = { freeway: 'concrete', cut: true, rail: true, wear: true, markings: 'atlanta' };
+export const ATL_ROADS = { freeway: 'concrete', cut: { at: [1155.5, 650] }, rail: true, wear: true, markings: 'atlanta' };
 
 // ------------------------------------------------------------------ the map (bake frame: x east, z south)
 const key = (p) => `${Math.round(p[0])},${Math.round(p[1])}`;
