@@ -419,6 +419,14 @@ takes 4.2 s instead of 6.7. On the straight map the heap per km stays about 10.5
 was garbage while loading) and the load at 20 km takes about 0.3 s (7 %) longer. What still grows with the box on a
 turned map is mostly the verge's 4 m class grids and their texture (about 100 MB at 20 km).
 
+Third reading (2026-12-09, the straight map, after the first part of the sectors: the load's buffers typed, the
+colliders paged per sector, the load's scratch let go of at the first update): the heap after GC at ready is 183, 231
+and 327 MB at 5, 10 and 20 km on the desktop tier (204, 266 and 390 before), 121, 148 and 204 on the phone (140, 179
+and 260): 9.6 MB a km instead of 12.4, and 5.5 instead of 8.0. The load takes as long; the 20 km desktop drive still
+has two frames over 50 ms in the render (the building tiles). What still grows with the length is mostly geometry no
+one has drawn yet (a mesh drops its arrays only once uploaded), the trees' and the freeway kit's instances and the
+road plan.
+
 The same tool reads a real city and a build: `--page=atlanta-drive` loads that page (standing only: phases, ready,
 the heap's high-water mark and after GC) and `--dist=<folder>` serves a built copy (for example one saved before a
 change) instead of the dev server on the sources. `--heap` adds what the load allocated, garbage included, and what is
