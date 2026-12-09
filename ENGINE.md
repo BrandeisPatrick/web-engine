@@ -1195,6 +1195,12 @@ renderer; `streaming: false` or `?nostream=1` = the full build, kept for A/B and
     outline's tree lists, the freeway kit's plan. With the colliders paged, Atlanta's heap after the load 290 to 204 MB
     headless, the 20 km long map's 150 to 78 MB (what still grows with length: the roadside kit's and the trees'
     instances, the verge's grids, the road plan).
+  - *Measured in the browser* (`tools/checks/long-map.mjs`, `played-frame.mjs --highway`, before and after these
+    three): Atlanta's heap after GC at ready 474 to 396 MB on the desktop tier, 330 to 261 MB on the phone tier; the
+    phone's highway drive starts with 594 MB of heap instead of 1,274 and its first full collection, about 100 s in,
+    frees 405 MB instead of 1,004 (no frame over 50 ms, before or after); the long map's heap grows 9.6 MB a km on the
+    desktop tier instead of 12.4, 5.5 on the phone instead of 8.0. The desktop drive still starts with about 2 GB of
+    heap, most of it the load's garbage (textures, tiles, kits: not in the headless build), freed in one collection.
   - *Not yet:* the road build split from the plan per sector (today `RoadNetwork.build` emits every ribbon, then
     MeshChunker cuts the merged meshes into chunks), ground, verge, props and vegetation per sector with sector seeds
     (their placement is order dependent today: a point grid of what is placed), building tiles on the sector grid.
