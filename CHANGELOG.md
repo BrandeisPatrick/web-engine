@@ -33,6 +33,31 @@
     standing).
   - `test/browser/traffic-shots.mjs --run=<s>` lets the traffic run at the first shot before the pictures (a place
     away from the bench poses); a shot may be given in the bake frame (`"bake": true`).
+- Highway speed (step 6 of the plan to grow the maps past their squares): Atlanta's city reaches the horizon from the
+  Connector. Measured first with a new judged drive (`played-frame.mjs --highway`, docs/CHECKS.md "The highway drive":
+  the Connector at up to 30 m/s both ways, both tiers): the phone held the 30 cap inside its budgets, but past the
+  streamed tiles the map was empty (the farthest building in view a median 1.4 km up the road, the farthest car 0.3 to
+  0.5 km, none past 600 m); tiles came in 860 m ahead and no near level came late, so nothing needed to load earlier.
+  - The far city (MapWorld `streaming: { far }`, `world/FarBuildings.js`): every district building is also a box (its
+    footprint's smallest enclosing rectangle shrunk to its area, foot to top, in the colour its walls show from afar,
+    `BuildingBuilder.farColour`, with painted windows that light at night), one instanced draw per 1.6 km square, hidden
+    while its tile is built. Atlanta: 4,820 boxes, 48,200 triangles in all.
+  - Cars to the horizon (MapWorld `traffic: { far }`, `world/FarTraffic.js`): past the simulated fleet, cars that ride
+    the motorway lanes of the lane graph at their lane's speed, drawn from 420 m to 2.6 km in one instanced draw (24
+    triangles a car); where a road ends a car comes in again at a freeway's start, out of view. Atlanta: 692 on the
+    desktop, 348 on a phone. `?nofar` leaves both out.
+  - After, on the phone: buildings to 3.2 and 3.4 km, cars to 2.5 and 1.2 km (86 and 48 in view past 600 m), the same
+    frame (median 33.3 ms), triangles 1.24 M of 1.3, heap 333 and 343 MB of 350, download 9.4 MB. The desktop: buildings
+    to 3.1 and 3.4 km, cars to 2.6 and 1.1 km, median 15.5 and 14.6 ms of 20.
+  - Not fixed: the first leg's one long frame on the phone (64 ms; 56 before) is V8's first full collection after the
+    load, about 100 s into the drive, freeing the 1 GB the load left behind; the cure is a load that leaves less
+    garbage. The desktop's other frames over 50 ms are the render waiting on the GPU with vsync off, before and after.
+  - `played-frame.mjs` also reports where the props, street kit and freeway kit came into view, `--dist` serves a saved
+    build (the before run) and `--query` adds to the page's URL. `test/far-city.mjs` checks the boxes and the far cars.
+  - Bench views (`npm run perf`): Atlanta's desktop pictures are unchanged (in its three views the far city stands
+    behind the near blocks), with 7 or 8 more draw calls and 24,000 to 36,000 more triangles and the same times as the
+    run before the far city; the phone's views draw 6 to 8 more calls, triangles 1.16 / 0.95 / 0.96 M (1.18 / 0.93 /
+    0.92), heap 341 MB (339), the same download. The other cities draw the same pictures in the same times.
 - Atlanta's stage 1 (step 5 of the plan to grow the maps past their squares; docs/cities/atlanta.md): the whole
   Downtown Connector from the I-20 crossing to the 17th Street bridge, Midtown, and Freedom Parkway with the fork round
   the park and Ponce de Leon Avenue, added to the core with `--add` (`samples/atlanta-drive/area.json`). The map is

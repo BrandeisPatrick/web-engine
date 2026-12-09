@@ -29,9 +29,11 @@
 //   world*(game)     MapWorld look options (atmosphere, spawn, buildings, props, vegetation, water, plugins, pbrSize,
 //                    filler, verge: Verge.js's ground beside the roads, ?noverge: not; ground: Ground.js's sidewalks, lawns
 //                    and car parks, ?noground: not; edges: Edges.js's options on a map with an outline, its designed
-//                    ends, ?noedges: none); may be async. The kit sets data, terrain, physics, traffic, streaming and
-//                    lights. ?map=<url> (the dev server only): the city on another baked map, a trial bake
-//   traffic(game)    traffic options over the kit's count / seed / hd (mix, area)
+//                    ends, ?noedges: none; streaming: MapWorld streaming options over the tier's radii, e.g. far,
+//                    the far city's boxes, ?nofar: none, nor the far cars of traffic(game)'s far); may be async. The
+//                    kit sets data, terrain, physics, traffic, streaming and lights. ?map=<url> (the dev server only):
+//                    the city on another baked map, a trial bake
+//   traffic(game)    traffic options over the kit's count / seed / hd (mix, area, far: cars past the fleet)
 //   roadside         false (or ?noroadside): no freeway kit (world/Roadside.js: barriers, rails, gantries, lights, gore barrels along the
 //                    map's freeways; loaded beside the map, phones without its near level and with fewer small pieces);
 //                    a city whose world sets roads.cut also loads the retaining-wall kit (world/WallKit.js, ?nowalls: not)
@@ -245,8 +247,8 @@ async function boot(game, tag) {
     scene, renderer, terrain: false, physics: true,
     data: { ...map, farlandUrl: false },
     timeOfDay: t == null ? city.time : Number.isFinite(+t) ? +t : t,
-    traffic: flag('notraffic') || !S.world.traffic ? false : { count: S.world.traffic, seed: 11, hd: params.has('nohd') ? false : S.world.trafficHd || false, ...(city.traffic && city.traffic(game)) },
-    streaming: params.has('nostream') ? false : { radius: S.world.streamRadius, spawnRadius: S.world.streamSpawn, ...(S.world.heightReach && { heightReach: S.world.heightReach }) },
+    // ?nofar: neither the far city's boxes nor the far cars (the city's streaming.far and traffic far), for an A/B
+    traffic: flag('notraffic') || !S.world.traffic ? false : { count: S.world.traffic, seed: 11, hd: params.has('nohd') ? false : S.world.trafficHd || false, ...(city.traffic && city.traffic(game)), ...(flag('nofar') && { far: null }) },
     occlusion: S.world.occlusion && !params.has('noocclusion'),
     lights: S.lights.clustered ? { clustered: true, clusteredRange: S.lights.clusteredRange, cluster: { maxLights: 1024, zFar: 420, cutoff: S.lights.cutoff || 0 } } : undefined,
     roadside: kit ? { kit, near: game.desk, thin: !game.desk } : undefined,
@@ -256,6 +258,8 @@ async function boot(game, tag) {
     reach: S.world.reach, buildingLod: S.world.buildingLod, farCull: S.world.farCull,
     street: street ? { kit: street, city: streetCity } : undefined,
     ...look,
+    // the tier's streaming radii and the city's own streaming options (look.streaming: e.g. far, the far city's boxes)
+    streaming: params.has('nostream') ? false : { radius: S.world.streamRadius, spawnRadius: S.world.streamSpawn, ...(S.world.heightReach && { heightReach: S.world.heightReach }), ...look.streaming, ...(flag('nofar') && { far: false }) },
     verge: !!look.verge && !flag('noverge'), // grass or concrete beside the roads, kerbed exit islands (world/Verge.js)
     // a map with an outline: its roads closed at the edge wall and drawn on past it, a fence between them, the land going
     // on past the outline (world/Edges.js; a box map ignores it); ?noedges leaves it out

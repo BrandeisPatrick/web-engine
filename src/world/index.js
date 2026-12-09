@@ -15,6 +15,9 @@ export { Props } from './Props.js';
 // the freeway kit placed by rule (median barrier, guardrail, gantries, gore barrels, lights, signs)
 export { Roadside, loadRoadsideKit, parseRoadsideKit, planRoadside, freewayRoads } from './Roadside.js';
 export { Edges } from './Edges.js';
+// the far city past the streamed tiles: a box per building, cars along the motorways to the horizon
+export { FarBuildings, enclosingRect } from './FarBuildings.js';
+export { FarTraffic } from './FarTraffic.js';
 export { Walls, loadWallKit, wallSite } from './WallKit.js';
 export { BuildingKit, loadBuildingKit, parseBuildingKit, KitPlan, kitTint, KIT_LEVELS, KIT_FAR, KIT_STRIDE } from './BuildingKit.js';
 export { loadStreetKit, parseStreetKit } from './StreetKit.js';

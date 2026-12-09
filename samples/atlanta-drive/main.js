@@ -66,7 +66,11 @@ startCity({
   time: ATL_TIME,
   world: async (game) => ({ ...(await atlantaWorld(game)), edges: { designed: EDGES.ends } }),
   models: ({ desk }) => (desk ? F.types : F.cars.map((c) => c.type)), // phones: only the car the player drives
-  traffic: ({ desk }) => ({ mix: { pickup: 0.08, bus: 0.03, police: 0.02, ...F.mix() }, area: { recycleRadius: desk ? 340 : 260, spawnRadius: desk ? 270 : 200 } }),
+  // the fleet near the car, and past it cars along the freeways to the horizon (world/FarTraffic.js)
+  traffic: ({ desk }) => ({
+    mix: { pickup: 0.08, bus: 0.03, police: 0.02, ...F.mix() }, area: { recycleRadius: desk ? 340 : 260, spawnRadius: desk ? 270 : 200 },
+    far: desk ? { spacing: 70, max: 700 } : { spacing: 100, max: 360 },
+  }),
   postfx: atlantaPostFX,
   dress: dressAtlanta,
   // ---------------------------------------------------------------- the drive

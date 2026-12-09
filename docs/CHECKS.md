@@ -37,6 +37,7 @@ system temp folder. Coordinates are the bake frame: metres from the map's centre
 | What does a longer map cost, and what gives out first? | `node tools/checks/long-map.mjs [--km=5,10,20] [--tiers=desktop,mobile] [--angle=deg]` | measurements, no verdict: per length and tier the load by phase, heap, raster, colliders, what goes to the traffic worker, the frame standing and driving; each per km and where heap and frame meet their budgets | about 1.5 min a length and tier; GPU, main queue, quiet | "Grow the maps past their squares" (step 1 of the plan: measure first) |
 | Is it faster than the baseline, with the same picture? | `npm run perf [view ...]` | exit 0 (2 is noise: run again) | 1 to 2 min per view; GPU | The performance ratchet ([bench/README.md](../bench/README.md)) |
 | Does play hitch or compile a shader? | `node test/browser/played-frame.mjs [page]`; `--route` for the 60 s drive at any size | no frame over 50 ms, no compile in play | minutes; GPU | Miami's freeze at 80 km/h |
+| Does the highway drive hold a steady 30, and how far up the road does the city reach? | `node test/browser/played-frame.mjs --highway [page] [--quality=mobile] [--shots=dir] [--dist=dir]` | `highway: pass` (phone: no frame over 50 ms, triangles and heap inside the phone budgets; desktop: median inside 20 ms, no frame over 50 ms) | about 8 min a tier; GPU, main queue | "Highway speed: load further ahead, traffic to the horizon, cheap far buildings" (step 6 of the plan to grow the maps) |
 | Does it flicker? | `node test/browser/flicker.mjs`; `flicker-move.mjs` with the camera moving | within budget | minutes; GPU | The owner saw windows flash while the still test passed |
 | Where does a frame's time go? | `node test/browser/anatomy.mjs [page ...]` | measurements, no verdict | minutes; GPU | "Make it fast the hard way" |
 | Does a Blender model keep the car contract? | `check_contract()` in `tools/blender/lib/export.py`, run by every export (`tools/blender/export_game.py`); `test/vehicle-model.mjs` in `npm test` | the export finishes; the suite passes | with the export; Blender, no browser | The first Blender car in traffic |
@@ -316,6 +317,61 @@ Miami 5.4 and 5.6, 318 and 322, 2.0 and 0.4. Sample:
 {"city":"atlanta","at":"1707,48","secs":600,"seed":11,"speed":3.31,"stopped":48.6,"entries":258,"box":2,"boxS":48,"idle":0,"red":2}
 atlanta at 1707,48, 1 run(s) of 600 s: speed 3.31 m/s, stopped 48.6 %, entries 258 a minute, box 2 (48 car-s), idle 0, red 2
 ```
+
+### `test/browser/played-frame.mjs --highway`: the highway drive
+
+The test of step 6 of the plan to grow the maps ("highway speed: load further ahead, traffic to the horizon, cheap far
+buildings"), a mode of the played-frame check rather than a second harness. The route is the page's longest freeway
+carriageway (oneway motorway ways joined end to start, the straightest on) and the longest one running the other way,
+each from past the last closure or work-zone drum at its start to short of the first one ahead (Atlanta: the Connector,
+5.7 km southbound and 5.3 km northbound). The autopilot drives each leg at up to 30 m/s and changes to the lane beside
+with the most room past slower traffic; the second leg starts after a forced collection with the tiles round its start
+built, and is timed apart. The phone tier (`--quality=mobile`) runs as played: 1280x720, vsync on, the 30 cap; it fails
+on a frame over 50 ms, over 1 % of the cap's ticks missed, a frame drawing more than the phone's triangle budget or a
+heap past its budget. The desktop runs at 1920x1080 with vsync and the cap off, so a frame takes as long as its work,
+and fails on a median over 20 ms, a frame over 50 ms or a heap past its budget (`bench/budgets.json`). Per leg it also
+reports what streamed in and how far ahead (building tiles from nothing, their near levels, and the near levels that
+came after their switch: `near late`), how far up the road the farthest building (a tile, or a far box) and the
+farthest car in view stand (sampled every 0.25 s; the median), the cars in view by distance, where the props and
+street kit and the freeway kit came into view (the nearest tenth and the median: a low tenth is a near pop), draw
+calls, triangles, the heap after a forced collection and the download. `--shots=dir` saves a picture at a quarter, a
+half and three quarters of each leg, the same places every run; `--dist=dir` serves a copy of `dist/` saved before a
+change, never rebuilt (the before run); `--query=nofar=1` adds to the page's URL (an A/B on one build); `--out=f.json`
+keeps every number. About 8 minutes a tier, in the main queue. Sample (the phone, after the far city):
+
+```text
+page           leg  m          s      top m/s  lanes  resets  fps  median  p99   longest  >50  missed30 %  tick p99  calls max  tris max M  heap GC MB  dl MB  tiles (ahead m)  near late  bldg far m  car far m  cars              props m  fwy kit m  result
+atlanta-drive  0    5658/5672  206.3  30.2     4      0       30   33.3    35.2  64.3     1    0           7.6       241        1.242       333         9.4    55 (858)         0/110      3224        2544       4.5/5.2/7/86.3    156/475  166/170    FAIL
+atlanta-drive  1    5262/5276  212.7  30.2     2      2       30   33.3    35.3  43.4     0    0           7.4       244        1.247       343         9.4    49 (860)         0/103      3400        1178       6.6/6.5/5.1/47.6  158/476  166/170    pass
+```
+
+First reading (2026-12-09, Atlanta's stage 1, before the far city): the phone held the 30 cap (median 33.3 ms, no
+tick missed) inside its budgets (triangles at most 1.23 M of 1.3 M, heap 331 and 342 MB of 350, download 9.4 MB of
+10), but the city ended at the tiles' radius: the farthest building in view stood a median 1.4 km up the road, the
+farthest car 0.3 and 0.5 km, and no car stood past 600 m. Tiles came in a median 860 m ahead (none nearer than 560 m)
+and no near level came late, so loading further ahead was not needed. The desktop: median 14.9 and 14.5 ms, buildings
+to 2.0 and 2.1 km, cars to 0.4 and 0.5 km, 5 and 2 frames over 50 ms (the longest 169 ms), triangles up to 5.6 M,
+heap 485 MB, download 26 MB.
+
+Second reading (the same day, with the far city: a box per building past the tiles, `world/FarBuildings.js`, and cars
+along the freeways past the fleet, `world/FarTraffic.js`): the phone's buildings reach 3.2 and 3.4 km and its cars
+2.5 and 1.2 km (86 and 48 cars in view past 600 m on average), at the same frame (median 33.3 ms, tick p99 7.6 and 7.4
+ms instead of 7.3 and 7.2), triangles 1.24 and 1.25 M, draw calls up to 244 (237), heap 333 and 343 MB, the same download. The
+desktop: buildings to 3.1 and 3.4 km, cars to 2.6 and 1.1 km, median 15.5 and 14.6 ms, the far cars' update about 0.15
+ms a frame, 5 and 6 frames over 50 ms (the longest 204 ms). The same build without the far city (`--query=nofar=1`):
+median 14.9 and 14.4 ms, 154 and 150 frames over 33 ms a leg instead of 304 and 286, 3 and 2 over 50 ms: on the
+desktop the far city costs about half a millisecond in the median and doubles the frames over 33 ms (to 2 % of them),
+inside the 20 ms budget.
+
+The one frame over 50 ms on the phone (56 ms before, 64 after) and the longest on the desktop are V8's first full
+collection after the load, about 100 s into the first leg: it frees what the load left in the heap (1.0 GB on the
+phone, 1.2 to 1.7 GB on the desktop; the heap stands at 1.3 and 1.9 GB when the drive starts, against 0.33 and 0.49
+GB live). The second leg starts after a forced collection and has none. A page cannot ask for a collection (32 MB
+buffers dropped under the loading screen did not start one): the fix is a load that leaves less garbage, whose
+largest allocators `--route --trace` lists (array growth by `push`, the raster's cell lookups, `forEachNear`). The
+desktop's other frames over 50 ms are the render waiting on the GPU (vsync off, nothing capped; 45 to 120 ms, before
+and after) and once the streaming catching up after the autopilot put the car back on the road. The freeway kit's
+barriers and rails come into view 170 m ahead on the phone (their class's 250 m at 70 %) and 490 m on the desktop.
 
 ### `tools/checks/perf-ab.mjs`: did this change make a view slower?
 

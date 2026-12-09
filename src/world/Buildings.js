@@ -1079,6 +1079,12 @@ const PAL = {
   awning: [[0.55, 0.1, 0.1], [0.08, 0.26, 0.18], [0.12, 0.18, 0.36], [0.08, 0.08, 0.09], [0.66, 0.5, 0.2], [0.8, 0.78, 0.72], [0.42, 0.08, 0.2]],
 };
 const tb = (rgb, v = 1) => tintBytes(sRGB(rgb[0] * v, rgb[1] * v, rgb[2] * v));
+// a wall set's mean albedo (linear), by PBR index, for the far boxes (BuildingBuilder.farColour): the tintable sets are
+// normalised to 0.58 (TextureSets.js), the others keep their own colour; a curtain wall's glass, darker
+const FAR_ALBEDO = Object.assign(new Array(PBR_SETS.length).fill([0.58, 0.58, 0.58]), {
+  [PBR.BRICK_RED]: [0.3, 0.12, 0.08], [PBR.BRICK_DARK]: [0.14, 0.08, 0.06], [PBR.ROOF_SLATE]: [0.1, 0.1, 0.11], [PBR.GRASS]: [0.1, 0.2, 0.05],
+});
+const FAR_GLASS = [0.3, 0.3, 0.3];
 /** The kit's joinery colour (window frames and sashes, doors, canopies) by facade: cream or white sash on masonry, bronze,
  * black or silver on offices, painted on houses, steel on industrial sheds. */
 const FRAMES = {
@@ -1340,6 +1346,16 @@ export class BuildingBuilder {
       if (!Number.isFinite(base)) base = 0;
     }
     return { outer, holes, h, mh, area, c, base };
+  }
+
+  /**
+   * The colour a building shows from far away (linear RGB 0..1, FarBuildings.js): its wall set's mean albedo times its
+   * tint, or its curtain wall's glass. rnd: the generator add() would get (the same style is drawn).
+   */
+  farColour(b, fp, rnd) {
+    const st = pickStyle(b, fp.h, fp.area, rnd, { xb: fp.c[0] + this.offset.x, zb: fp.c[1] + this.offset.z }, this.style);
+    const t = (st.curtain && st.glassTint) || st.tint, a = st.curtain ? FAR_GLASS : FAR_ALBEDO[st.pbr] || FAR_ALBEDO[PBR.PLAIN];
+    return [a[0] * t[0] / 255, a[1] * t[1] / 255, a[2] * t[2] / 255];
   }
 
   /** b: {p, hl?, h, mh?, lv?, t?, r?, rh?, c?, m?, rc?, n?, lod?}; rnd: seeded RNG; fp: footprint(b) if already known */

@@ -103,6 +103,9 @@ export async function atlantaWorld({ camera, S }) {
     verge: true, // grass or concrete beside every road, kerbed islands behind the exits' gores (WORLD_STANDARD 6)
     // sidewalk flags with granite kerbs and a brick band on the main streets, mown lawns, car parks in bays (WORLD_STANDARD 7)
     ground: { walk: 'atlanta', lawn: true, lots: true },
+    // the city past the streamed building tiles: a box per building, so the skyline and the blocks reach the horizon
+    // at highway speed (world/FarBuildings.js)
+    streaming: { far: true },
   };
 }
 
