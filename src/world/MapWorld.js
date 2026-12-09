@@ -26,6 +26,8 @@
 // built per tile around the camera by a TileStreamer (world.streamer, world.buildingTiles); colliders stay global.
 // Phase hooks then see only the tiles built at load (within streaming.spawnRadius of the spawn, plus pinned ones):
 // a plugin that edits merged building geometry needs its tiles pinned (streaming.pin), or they are rebuilt unedited.
+// streaming.far (opt-in): every district building is also a box in the far city (FarBuildings.js, world.farBuildings),
+// shown while its tile is not built, so the city reaches the horizon past the tiles' radius.
 // Traffic simulates in a Web Worker by default (Traffic.js / TrafficSim.js / traffic.worker.js).
 // Lamp lights: the 8 nearest visible lamps are real PointLights (NearestLights pool, ENGINE.md Conventions); opt-in
 // `lights: { clustered: true }` makes every lamp within clusteredRange of the camera a render/ClusteredLights light
@@ -52,6 +54,7 @@ import { Walls, wallSite, deckCasters } from './WallKit.js';
 import { cutPiers, solidPiers } from './DeckPiers.js';
 import { buildVerge } from './Verge.js';
 import { Edges } from './Edges.js';
+import { FarBuildings } from './FarBuildings.js';
 import { MAX_TREES } from './Vegetation.js';
 import { BuildingKit } from './BuildingKit.js';
 import { Terrain, GroundSurface, drapePolygon } from './Terrain.js';
@@ -108,6 +111,7 @@ export const DEFAULT_STREAMING = {
   fillerRadius: 3000,   // m: the low context ring is cheap (~5 MB) and seen across the bay / from the hills: keep it wide
   fillerKeep: 500,
   pin: null,            // (building, data) => true: its tile is built at load and never freed (plugin-edited geometry)
+  far: false,           // true or { cell }: every district building is also a box (FarBuildings.js) shown while its tile is not built
 };
 
 /** Streaming options: o.streaming (false | true | {...}); off headless (no renderer) and with ?nostream=1. */
@@ -181,6 +185,8 @@ export class MapWorld {
    *        area (opt-in): { recycleRadius, spawnRadius } m around the camera the fleet is kept in (default 700 / 620)
    *        hd (opt-in): true | { count = 3, radius = 18, midCount = 8, midRadius = 45, parked = true } nearest cars (moving + parked) at the
    *        Vehicles.js HD / mid levels (Traffic.js); default off
+   *        far (opt-in): true | { spacing = 90, near = 420, fade = 80, far = 2600, max = 500, minRank = 6 } cars past the
+   *        simulated fleet along the motorways, drawn from near to far m (FarTraffic.js); default off
    *        worker: simulate in a Web Worker (default: browsers with Worker support unless ?noworker=1; Node: in-thread)
    * @param {object} [o.shore]  Waterfront options ({ ferryDock, islandFill, boats, farland })
    * @param {object} [o.chunk]  tile sizes (m) of the final static-mesh tiling ({ buildings: 320, structures: 320, ground: 640 })
@@ -382,7 +388,7 @@ export class MapWorld {
     const TO = this._trafficOpts();
     if (TO) {
       try {
-        this.traffic = new Traffic({ world: this, data, net: this.net, props: this.props, seed: TO.seed ?? 7, count: TO.count, busLivery: TO.busLivery || null, worker: TO.worker, mix: TO.mix || null, area: TO.area || null, hd: TO.hd || null });
+        this.traffic = new Traffic({ world: this, data, net: this.net, props: this.props, seed: TO.seed ?? 7, count: TO.count, busLivery: TO.busLivery || null, worker: TO.worker, mix: TO.mix || null, area: TO.area || null, hd: TO.hd || null, far: TO.far || null });
         const tg = this.traffic.build();
         if (tg) this.group.add(tg);
       } catch (e) { console.warn('[MapWorld] traffic failed', e); this.traffic = null; }
@@ -994,6 +1000,18 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
       },
     });
     const W2 = (b.maxX - b.minX) / probe.dnx / 2, H2 = (b.maxZ - b.minZ) / probe.dnz / 2;
+    // the far city: a box per district building, hidden while its tile is built (the tiles stand only near the camera)
+    const FB = SO.far ? (this.farBuildings = new FarBuildings(typeof SO.far === 'object' ? SO.far : {})) : null;
+    if (FB) {
+      for (const g of groups.values()) {
+        if (!g.district) continue;
+        for (const i of g.ids) {
+          const bd = list[i], seedR = mulberry32(((hashStr(String(bd.n || '')) * 1e9) ^ (i * 2654435761)) >>> 0); // as the tile's build
+          FB.add(i, fps[i], probe.farColour(bd, fps[i], seedR), `${g.i},${g.j}`);
+        }
+      }
+      this.group.add(FB.build());
+    }
     for (const g of groups.values()) {
       const t = {
         minX: g.minX, maxX: g.maxX, minZ: g.minZ, maxZ: g.maxZ, reach: Math.min(SO.maxReach, SO.heightReach * g.maxH), pinned: g.pinned,
@@ -1067,6 +1085,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     // tiles attached after load get their local origins here (load-time tiles: _chunkStatic, after the plugin hooks)
     if (this.loaded) { if (out.base) this._localizeBuildings(out.base); for (const e of out.cells) if (e.far) this._localizeBuildings(e.far); }
     if (out.base) { out.base.userData.streamed = true; this.group.add(out.base); t.objs.push(out.base); if (this.occlusion) this.occlusion.add(out.base); }
+    if (this.farBuildings) this.farBuildings.show(t.ids, false);
     for (const e of out.cells) {
       // as BuildingBuilder.build: a THREE.LOD at the detail cell centre; far level now, near level from the detail tile
       const lod = new THREE.LOD();
@@ -1081,6 +1100,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
   }
 
   _tileDispose(t) {
+    if (this.farBuildings && t.objs) this.farBuildings.show(t.ids, true);
     if (t.objs) for (const o of t.objs) { this.group.remove(o); disposeStreamed(o); if (this.occlusion) this.occlusion.remove(o); }
     t.objs = null; t.lods = null; t.detailedByCell = null;
   }
@@ -1370,6 +1390,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     this.props.update(dt, cameraPos, this.atmo.darkness, this.time, this._viewInfo(cameraPos));
     if (this.roadside) this.roadside.update(dt, cameraPos, this.atmo.darkness);
     if (this.edges) this.edges.update(this.atmo.darkness);
+    if (this.farBuildings) this.farBuildings.update(this.atmo.windowGlow);
     if (this.walls) this.walls.update(dt, cameraPos, this.atmo.darkness);
     if (this.farCuller && this.atmo.camera) this.farCuller.update(this.atmo.camera);
     if (this.buildingKit && cameraPos) this.buildingKit.update(dt, cameraPos, this.atmo.darkness, this.atmo.windowGlow);

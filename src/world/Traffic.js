@@ -27,6 +27,8 @@
 // `shadowProxy` (default) they do not cast: a LOD-0 body per ring instance does. The HD level's wheels roll with the
 // car's speed and its front wheels steer with its yaw rate (patchWheels). refreshHD(cameraPosition) re-picks
 // immediately (frozen loops, bench captures). Without the option nothing changes.
+// Opt-in far cars (`far: { spacing, near, fade, far, max, minRank }`, FarTraffic.js): past the fleet, cars that only
+// ride the motorway lanes of the main-thread lane graph, drawn from `near` m of the camera to the haze (traffic.far).
 // Contact shadows: a soft dark quad under every moving car in view within 80 m and every parked car within 50 m (one
 // instanced draw), so a car sits on the street in shade and at night as well as in the sun.
 import * as THREE from 'three';
@@ -34,6 +36,7 @@ import { makeVehicleGeometry, VEHICLE_SPECS, VEHICLE_HD_TYPES, createVehicleMate
 import { shadowCount, shadowFrustum } from './ShadowPasses.js';
 import { releaseStaticGeometry } from '../render/Memory.js';
 import { TrafficSim, TRAFFIC_TYPES, POSE_STRIDE, buildSignalInfos, playerInfoFrom, vehicleSlices } from './TrafficSim.js';
+import { FarTraffic } from './FarTraffic.js';
 
 const TYPES = TRAFFIC_TYPES;
 const MAX_SLICES = 10;
@@ -187,9 +190,14 @@ export class Traffic {
    *        and tris / midTris: the most cars and triangles each ring draws (moving and parked together); behind: how
    *        many times farther a car outside the view counts. releaseCpu: the shared ring geometry drops its CPU arrays
    *        after upload
+   * @param {object|boolean|null} [o.far] opt-in cars past the simulated fleet along the motorways, to the horizon
+   *        (FarTraffic.js): true or { spacing, near, fade, far, max, minRank } (also read from world.opts.traffic.far); null = off
    */
-  constructor({ world, data, net, props, seed = 7, count, camera, busLivery = null, worker, mix = null, area = null, hd } = {}) {
-    const wh = hd ?? (world && world.opts && world.opts.traffic && typeof world.opts.traffic === 'object' ? world.opts.traffic.hd : null);
+  constructor({ world, data, net, props, seed = 7, count, camera, busLivery = null, worker, mix = null, area = null, hd, far } = {}) {
+    const wo0 = world && world.opts && world.opts.traffic && typeof world.opts.traffic === 'object' ? world.opts.traffic : null;
+    const wh = hd ?? (wo0 ? wo0.hd : null), wf = far ?? (wo0 ? wo0.far : null);
+    this.farOpts = wf ? (wf === true ? {} : wf) : null;
+    this.far = null;
     this.hd = wh ? { count: 3, radius: 18, tris: Infinity, midCount: 8, midRadius: 45, midTris: Infinity, behind: 3, parked: true, shadowProxy: true, releaseCpu: true, ...(wh === true ? {} : wh) } : null;
     this.area = area || null; // opt-in { recycleRadius, spawnRadius } (TrafficSim), handed to the worker's sim too
     this.mix = mix || null; // opt-in fleet mix (TrafficSim typeCounts), handed to the worker's sim too
@@ -251,6 +259,7 @@ export class Traffic {
     this._buildMeshes();
     this._buildBeams();
     this._buildContact();
+    if (this.farOpts) { this.far = new FarTraffic({ sim, seed: this.seed + 1, ...this.farOpts }); this.group.add(this.far.group); }
     this._present(this.poses, 0);
     if (this.wantWorker) this.ready = this._startWorker();
     this.stats.buildMs = Math.round(performance.now() - t0);
@@ -378,6 +387,7 @@ export class Traffic {
       this._present(this.poses, 0);
     }
     this._updateBeams(darkness);
+    if (this.far) this.far.update(dt, this._cam, this._hasFrustum ? this._frustum : null, this.material.userData.u.uDark.value);
     const ms = performance.now() - t0;
     this.perf.mainMs = this.perf.mainMs * 0.95 + ms * 0.05;
     this.perf.lastMs = ms;
@@ -999,6 +1009,7 @@ export class Traffic {
     if (this.contact) { this.contact.geometry.dispose(); this.contact.material.dispose(); }
     if (this.beams) { this.beams.geometry.dispose(); this.beams.material.dispose(); this.pools.geometry.dispose(); this.pools.material.dispose(); }
     if (this.material) this.material.dispose();
+    if (this.far) this.far.dispose();
     if (this.group && this.group.parent) this.group.parent.remove(this.group);
   }
 }

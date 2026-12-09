@@ -236,7 +236,7 @@ function offsetPolyline(pts, off) {
   return [xs, zs];
 }
 /** Point (x, z), unit direction (dx, dz) and baked ground height y (when the lane has one) at arc length s. */
-function sampleLane(L, s, out) {
+export function sampleLane(L, s, out) {
   const c = L.cum, n = c.length, xs = L.x, zs = L.z;
   if (L.hy) out.y = laneY(L, s);
   if (n < 2) { out.x = xs[0]; out.z = zs[0]; return out; }
