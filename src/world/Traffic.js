@@ -232,7 +232,7 @@ export class Traffic {
     const W = this.world;
     const sim = this.sim = new TrafficSim({
       roads: TrafficSim.roadsFrom(this.net),
-      signals: buildSignalInfos({ data: this.data, net: this.net, props: this.props }),
+      signals: buildSignalInfos({ props: this.props }),
       groundAt: W && W.getGroundHeight ? (x, z, y) => W.getGroundHeight(x, z, y) : null,
       spawn: W && W.getSpawn ? W.getSpawn().position : { x: 0, z: 0 },
       seed: this.seed, count: this.target, mix: this.mix, ...(this.area || {}),
