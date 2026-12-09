@@ -1137,6 +1137,8 @@ function facadeType(st, h, r) {
  *                         escape too (brick ones have theirs); no draw of its own
  *   entrances             (opt-in, absent = false) with kit 'upper': the building kit's entrance (a stoop, a door with a
  *                         canopy) on a building without a shop front; a pre-war one up to 30 m is a walk-up (a stoop)
+ *   farTint               (opt-in) (c, style) => c: recolours a far box's linear colour (farColour) to match a facade
+ *                         look's shader recolour of the walls near
  */
 export const DEFAULT_BUILDING_STYLE = {
   oldProb: () => 0.4,
@@ -1350,12 +1352,14 @@ export class BuildingBuilder {
 
   /**
    * The colour a building shows from far away (linear RGB 0..1, FarBuildings.js): its wall set's mean albedo times its
-   * tint, or its curtain wall's glass. rnd: the generator add() would get (the same style is drawn).
+   * tint, or its curtain wall's glass. rnd: the generator add() would get (the same style is drawn). style.farTint(c, st)
+   * (opt-in) recolours it as a facade look recolours the walls near (samples/shared/building-looks.js).
    */
   farColour(b, fp, rnd) {
     const st = pickStyle(b, fp.h, fp.area, rnd, { xb: fp.c[0] + this.offset.x, zb: fp.c[1] + this.offset.z }, this.style);
     const t = (st.curtain && st.glassTint) || st.tint, a = st.curtain ? FAR_GLASS : FAR_ALBEDO[st.pbr] || FAR_ALBEDO[PBR.PLAIN];
-    return [a[0] * t[0] / 255, a[1] * t[1] / 255, a[2] * t[2] / 255];
+    const c = [a[0] * t[0] / 255, a[1] * t[1] / 255, a[2] * t[2] / 255];
+    return this.style.farTint ? this.style.farTint(c, st) : c;
   }
 
   /** b: {p, hl?, h, mh?, lv?, t?, r?, rh?, c?, m?, rc?, n?, lod?}; rnd: seeded RNG; fp: footprint(b) if already known */

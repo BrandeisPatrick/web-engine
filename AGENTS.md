@@ -80,7 +80,8 @@ expose state that changes through a function (`{ game: () => ({ mode, score }) }
   into `Atmosphere`, `postfx` into `PostFX`, and set `postfx.aoPass.enabled` / `postfx.bloomPass.enabled` from
   `passes` yourself. Add your own groups freely. The city demos raise the desktop tier with the kit's detail block
   (`CITY_DESKTOP` in `samples/shared/city-game.js`: MapWorld `reach`, the buildings' near level, shadows, AO);
-  `?set=group.key:value,...` changes any tier setting of a city for an A/B.
+  `?set=group.key:value,...` changes any tier setting of a city for an A/B. `?buildings=stylized|clean|illustrated`
+  draws a city's buildings in another look (a trial: `samples/shared/building-looks.js`, shader and colour only).
 - **Everything in PostFX is off by default**, and PostFX keeps its first size unless you set
   `engine.onResize = (w, h, pr) => postfx.setSize(w, h, pr)`. Automatic resolution lowers TAA's internal scale
   (`renderScale`, the desktop tier's `engine.renderScales`) before the pixel ratio only with
