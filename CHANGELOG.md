@@ -5,6 +5,19 @@
   `samples/shared/cities.js` names Atlanta, so the landing page opens Atlanta instead of the picker and the pause card
   has no "Change city". The other cities still build and run at their own URLs; `FOCUS = null` brings the picker back.
   `test/browser/city-picker.mjs` checks whichever is set.
+- The edge of a map with an outline (step 4 of the plan to grow the maps, `world/Edges.js`, MapWorld `edges`; ENGINE.md
+  "A map that is not a square"): no road runs into a bare wall. Each road end on the outline is closed on the edge
+  wall's line (road-works barriers and a ROAD CLOSED sign across a street, a concrete barrier across a freeway) and
+  drawn on, empty, a short way past it; traffic turns round before the barrier. A board fence stands on the wall's line
+  between the roads, and past the outline the land goes on: grass to the horizon (Shore's ground, `uVergeOut`), a tree
+  line, low blocks and copses out to 1400 m (700 m on a phone). Atlanta's designed ends from docs/cities/atlanta.md
+  section 4 are in `samples/atlanta-drive/edges.json`: the Connector's two work-zone tapers into exits (drums, an arrow
+  board, ALL TRAFFIC MUST EXIT), concrete barriers under the 17th Street and Fulton Street bridges, I-20 running on
+  into the backdrop, and the street closures. The four committed maps are box maps and build as before (the edge is
+  built only with `charted`). On the Atlanta trial bake: about 400 k triangles (240 k on a phone), +16 to +37 draw
+  calls and about +0.2 to +0.4 ms a frame in a driver's view on the desktop (a phone +3 to +20 draws), +17 MB of
+  heap. `?noedges` leaves it out; `?map=<url>` (dev server only) runs a city on another bake, such as a trial one.
+  `test/map-edges.mjs`.
 - A map that is not a square (`city.json` v2, step 3 of the plan to grow the maps past their squares, Atlanta first):
   the engine reads an outline instead of a square. New fields, additions only: `charted` (the outline's rings),
   `parts`, `ends`, `starts`, `ground`, and `outer` as a box (ENGINE.md "A map that is not a square"). A map without

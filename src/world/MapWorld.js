@@ -51,6 +51,8 @@ import { Roadside } from './Roadside.js';
 import { Walls, wallSite, deckCasters } from './WallKit.js';
 import { cutPiers, solidPiers } from './DeckPiers.js';
 import { buildVerge } from './Verge.js';
+import { Edges } from './Edges.js';
+import { MAX_TREES } from './Vegetation.js';
 import { BuildingKit } from './BuildingKit.js';
 import { Terrain, GroundSurface, drapePolygon } from './Terrain.js';
 import { tiles, wallRuns } from './Cutting.js';
@@ -166,6 +168,9 @@ export class MapWorld {
    *        near = true (false: the far levels only, phones) }; world.walls after load
    * @param {boolean} [o.verge]  the verge (Verge.js): grass or concrete by context in place of the bare base ground, kerbed
    *        islands behind the exits' gores; world.verge after load
+   * @param {object|boolean} [o.edges]  a map with an outline only (Edges.js): its edge, { inset = 6 (the edge wall's),
+   *        designed: the city's designed ends, thin: false (phones: a sparser tree line and land past the outline) };
+   *        world.edges after load (spots: the work zones' drums for LooseProps)
    * @param {object} [o.ground]  the ground where the driver looks (Ground.js, WORLD_STANDARD 7): { walk: a WALK_STYLES
    *        name or style (the sidewalks' own material: flags, kerb, band, wear; the detail tier only), lawn: true (the parks
    *        and the verge a fresh mown green), lots: true (car parks laid out in bays: lines, wheel stops, accessible bays;
@@ -227,6 +232,7 @@ export class MapWorld {
     this.terrain = null;   // heightfield: { heightAt(x,z) } (Terrain.js)
     this.traffic = null;
     this.roadside = null;  // Roadside.js (o.roadside)
+    this.edges = null;     // Edges.js (o.edges, a map with an outline)
     this.walls = null;     // WallKit.js (o.walls)
     this.verge = null;     // Verge.js (o.verge)
     this.lots = [];        // car parks laid out in bays (o.ground.lots; Ground.js layoutLot)
@@ -319,6 +325,8 @@ export class MapWorld {
       else if (this.net.cutDecks) deckCasters(this.net.solid, this.net.cutDecks); // the kit's decks cast their shadow from hidden concrete
     }
     this._buildFlatAreas();
+    // the map's edge (Edges.js, a map with an outline): closures, the roads drawn on past them, traffic cut at them
+    if (o.edges && data.charted) this.edges = new Edges(this, o.edges === true ? {} : o.edges).plan();
     this.net.trimUnder(); // one surface on each spot of road: what lies under a higher road surface is cut away
     if (o.verge) this.verge = buildVerge(this); // the ground beside the roads, the exits' islands (Verge.js)
     for (const m of this.net.meshes(this.mat.road, this.mat.concrete, this.mat.rail, this.mat.walk || this.mat.concrete)) this.group.add(m);
@@ -345,12 +353,13 @@ export class MapWorld {
     const RS = o.roadside && o.roadside.kit ? new Roadside({ exits: !!o.verge, ...o.roadside, reach: o.reach || 1, net: this.net, raster: this.raster, raised: this.raised, walls: this.walls }) : null;
     this.props = new Props({
       net: this.net, raster: this.raster, colliders: this.colliders, data, isLand: (x, z) => this.isLand(x, z), groundAt: (x, z) => this._groundAt(x, z),
-      seed: PO.seed ?? 4242, streets: PO.streets || null, signStyle: PO.signStyle || null, trees: VO,
+      seed: PO.seed ?? 4242, streets: PO.streets || null, signStyle: PO.signStyle || null, trees: this.edges ? { ...VO, max: (VO.max || MAX_TREES) + this.edges.plant.length } : VO,
       lights: LO, skipLamps: RS ? (st) => RS.lampless.has(st) : null, reach: o.reach || 1,
-      kit: o.street ? o.street.kit : null, city: o.street ? o.street.city : null, lots: this.lots, plant: this.verge && this.verge.plant,
+      kit: o.street ? o.street.kit : null, city: o.street ? o.street.city : null, lots: this.lots, plant: this.edges ? [...((this.verge && this.verge.plant) || []), ...this.edges.plant] : this.verge && this.verge.plant,
     });
     this.group.add(this.props.build());
     if (RS) { this.roadside = RS; this.group.add(RS.build({ colliders: this.colliders, lampHeads: this.props.lampHeads })); }
+    if (this.edges) this.group.add(this.edges.build(this.colliders));
     this._buildDecals();
     await tick();
 
@@ -396,6 +405,7 @@ export class MapWorld {
       colliders: this.colliders.boxes.length,
       ...this.props.counts,
       roadside: this.roadside ? this.roadside.counts : null,
+      edges: this.edges ? this.edges.counts : null,
       buildingKit: this.buildingKit ? this.buildingKit.counts : null,
       walls: this.walls ? this.walls.counts : null,
       vehicles: this.traffic ? this.traffic.count : 0, trafficSim: this.traffic ? this.traffic.mode : 'none',
@@ -1277,10 +1287,12 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
       // whenever any of it was in view (the harbour behind the camera with the streets ahead). Not the roads: their
       // coplanar layers (patches, markings) rely on the merged mesh's draw order
       rails: C.waterfront ?? 320, seawalls: C.waterfront ?? 320, 'pier-dressing': C.waterfront ?? 320,
+      // the edge's closures and fence (Edges.js): one mesh all round the outline, of which a view sees a stretch
+      'edge-closures': C.structures ?? 320,
     };
     let tiles = 0;
     const shore = this.group.children.find((g) => g.name === 'waterfront');
-    for (const m of [...this.group.children, ...(shore ? shore.children : [])]) {
+    for (const m of [...this.group.children, ...(shore ? shore.children : []), ...(this.edges ? this.edges.group.children : [])]) {
       const c = m.isMesh && !m.userData.streamed ? plan[m.name] : 0; // streamed building tiles are tile-sized already
       if (!c || (m.geometry.boundingSphere && m.geometry.boundingSphere.radius < c)) continue; // already tile-sized
       const r = replaceWithChunks(m, { cellAt: ring(c, c * 2), minTris: 64 });
@@ -1349,6 +1361,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     else this.mat.water.userData.u.uTime.value = this.time;
     this.props.update(dt, cameraPos, this.atmo.darkness, this.time, this._viewInfo(cameraPos));
     if (this.roadside) this.roadside.update(dt, cameraPos, this.atmo.darkness);
+    if (this.edges) this.edges.update(this.atmo.darkness);
     if (this.walls) this.walls.update(dt, cameraPos, this.atmo.darkness);
     if (this.buildingKit && cameraPos) this.buildingKit.update(dt, cameraPos, this.atmo.darkness, this.atmo.windowGlow);
     for (const pl of this.plugins) {

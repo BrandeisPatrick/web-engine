@@ -375,7 +375,7 @@ export class TrafficSim {
     const out = [];
     for (const R of (net && net.list) || []) {
       const st = R.st;
-      if (!st || st.minor || !DRIVABLE.has(st.base) || !R.pts || R.pts.length < 2) continue;
+      if (!st || st.minor || !DRIVABLE.has(st.base) || !R.pts || R.pts.length < 2 || (R.tpts && R.tpts.length < 2)) continue; // (tpts []: closed, Edges.js)
       // hs: a deck's profile; a ground road's own surface where a cutting lowers some (the lane graph joins by it)
       out.push({
         pts: R.tpts || R.pts, bridge: !!R.bridge, hs: R.bridge ? R.ths || R.hs || null : net.cut ? (R.tpts || R.pts).map((p) => net.gh(p[0], p[1])) : null, filler: !!R.filler, name: R.name,

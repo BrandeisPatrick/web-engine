@@ -115,6 +115,8 @@ function segBox(ax, az, bx, bz, x0, z0, x1, z1) {
  *   has(x, z)                inside
  *   edge(x, z, max?)         distance (m) to the outline, `max` when farther (stops looking past it)
  *   touches(x0, z0, x1, z1)  the area meets the box
+ *   inset(d)                 the outline `d` m inside: [{ pts, s }] per ring (s: its winding; an edge a -> b's inward
+ *                            normal is [-s (bz - az), s (bx - ax)] / length)
  *   walls(inset, y0?, y1?)   collider boxes [minX, minY, maxX, maxY, minZ, maxZ, nx, nz] of a wall `inset` m inside
  *                            the outline, face normal inward (Cutting.lineBoxes: a car slides along a slanted run)
  */
@@ -152,18 +154,23 @@ export class Charted {
     }
     return false;
   }
-  walls(inset, y0 = -20, y1 = 40) {
-    const out = [], y = () => [y0, y1];
-    for (const r of this.rings) {
+  inset(inset) {
+    return this.rings.map((r) => {
       const n = r.length, s = Math.sign(signedArea(r)) || 1, nrm = [];
       for (let i = 0; i < n; i++) { const a = r[i], b = r[(i + 1) % n], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; nrm.push([(-s * (b[1] - a[1])) / L, (s * (b[0] - a[0])) / L]); }
-      // the inset ring: each corner where the two inset edges meet (a sharp corner cut at 3 x inset)
+      // each corner where the two inset edges meet (a sharp corner cut at 3 x inset)
       const pts = [];
       for (let i = 0; i < n; i++) {
         const p = nrm[(i + n - 1) % n], q = nrm[i], c = 1 + p[0] * q[0] + p[1] * q[1], v = r[i];
         if (c > 2 / 9) pts.push([v[0] + (inset * (p[0] + q[0])) / c, v[1] + (inset * (p[1] + q[1])) / c]);
         else pts.push([v[0] + inset * p[0], v[1] + inset * p[1]], [v[0] + inset * q[0], v[1] + inset * q[1]]);
       }
+      return { pts, s };
+    });
+  }
+  walls(inset, y0 = -20, y1 = 40) {
+    const out = [], y = () => [y0, y1];
+    for (const { pts, s } of this.inset(inset)) {
       for (let i = 0; i < pts.length; i++) {
         const a = pts[i], b = pts[(i + 1) % pts.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
         if (L > 1e-6) lineBoxes(a, b, [(-s * (b[1] - a[1])) / L, (s * (b[0] - a[0])) / L], y, out);

@@ -144,6 +144,7 @@ export function createGroundMaterial(urbanMap, renderer, { lawn = false } = {}) 
     uNight: { value: 0 },
     // the verge class (Verge.js): off until MapWorld's `verge` bakes it; 1 everywhere in its box, 2 by the urban weight
     uVergeOn: { value: 0 }, uVerge: { value: null }, uVergeRect: { value: new THREE.Vector4(0, 0, 1, 1) },
+    uVergeOut: { value: 0 }, // 1: past its box too, the verge's grass (a map with an outline: Edges.js)
     uVGrass: { value: null }, uVConc: { value: null }, uVSize: { value: new THREE.Vector2(2, 1.8) },
   };
   m.userData.u = u;
@@ -156,7 +157,7 @@ export function createGroundMaterial(urbanMap, renderer, { lawn = false } = {}) 
       .replace('#include <common>', `#include <common>
 uniform sampler2D uClass; uniform vec4 uClassRect; uniform vec4 uGrid; uniform vec4 uAng; uniform vec3 uBlock; uniform vec4 uCity;
 uniform highp sampler2DArray uLand; uniform sampler2D uRock; uniform float uNight;
-uniform float uVergeOn; uniform sampler2D uVerge; uniform vec4 uVergeRect; uniform sampler2D uVGrass; uniform sampler2D uVConc; uniform vec2 uVSize;
+uniform float uVergeOn; uniform float uVergeOut; uniform sampler2D uVerge; uniform vec4 uVergeRect; uniform sampler2D uVGrass; uniform sampler2D uVConc; uniform vec2 uVSize;
 varying vec3 vGWP; varying vec3 vGWN;
 ${HASH_GLSL}${lawn ? LAWN : ''}`)
       .replace('#include <map_fragment>', /* glsl */`#include <map_fragment>
@@ -224,8 +225,14 @@ float gNat = 0.0, gDet = 0.0, gStreet = 0.0;
   if (uVergeOn > 0.5) { // the verge: mown grass, rough grass, gravel or a concrete apron by context, never the bare base (Verge.js)
     vec2 vu = (p - uVergeRect.xy) * uVergeRect.zw;
     vec4 vc = texture2D(uVerge, vu); // a: ground the map's land use says something about (natural land class or not)
+    float vin = step(0.0, vu.x) * step(vu.x, 1.0) * step(0.0, vu.y) * step(vu.y, 1.0);
+    if (uVergeOut > 0.5 && vin < 0.5) { // past the box (uVergeOut): mown grass going rough in patches away from it
+      vec2 ov = max(-vu, vu - 1.0) / uVergeRect.zw;
+      vc = vec4(0.0, 0.0, smoothstep(0.45, 0.7, shNoise(p / 170.0) * 0.75 + shNoise(p / 37.0) * 0.25) * smoothstep(40.0, 260.0, max(ov.x, ov.y)), 1.0);
+      vin = 1.0;
+    }
     // (not over the context ring's painted streets and yards past the city's box: they are its ground there)
-    float vw = (uVergeOn > 1.5 ? max(urban, smoothstep(0.3, 0.7, vc.a)) : 1.0) * (inCity ? 1.0 : 1.0 - cls.a) * step(0.0, vu.x) * step(vu.x, 1.0) * step(0.0, vu.y) * step(vu.y, 1.0);
+    float vw = (uVergeOn > 1.5 ? max(urban, smoothstep(0.3, 0.7, vc.a)) : 1.0) * (inCity ? 1.0 : 1.0 - cls.a) * vin;
     if (vw > 0.0) {
       float conc = smoothstep(0.3, 0.7, vc.r), grav = smoothstep(0.3, 0.7, vc.g), rough = smoothstep(0.3, 0.7, vc.b);
       vec3 gr = texture2D(uVGrass, p / uVSize.x).rgb;
@@ -504,7 +511,7 @@ function createRockMaterial(renderer, level) {
 }
 
 // low city blocks (instanced boxes): facade window grid, lit at night
-function createBlockMaterial({ compress = false } = {}) {
+export function createBlockMaterial({ compress = false } = {}) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, vertexColors: compress });
   const u = { uNight: { value: 0 }, uFar: { value: 6000 } };
   m.userData.u = u;
