@@ -32,6 +32,7 @@ import { planCut, cutSurface, cutMeshes, bridgeOver, isFreeway, lineBoxes, pastE
 import { CutSurface } from './Terrain.js';
 import { junctionMarks, laneUse, MARKING_STYLES } from './RoadMarkings.js';
 import { railDecks } from './RailDecks.js';
+import { releaseArray } from '../render/Memory.js';
 
 /** Kerb faces darken toward the road: grime and splash at the foot (vertex colour of the bottom edge). */
 const KERB_FOOT = [0.42, 0.41, 0.39];
@@ -113,19 +114,23 @@ export function createTactileMaterial() {
 // collections (heap high-water, and a long full collection later in the drive). Float64 where the build reads values
 // back (positions, normals; every attribute of the road buffer, which trimUnder mixes), so the mesh is what plain
 // arrays made, to the bit; the rest Float32, as the mesh holds them. Indices stay plain arrays (small integers).
-/** Room for `n` more vertices in buffer B (attrs: [name, size, array type]): every attribute doubled when full. */
+/** Room for `n` more vertices in buffer B (attrs: [name, size, array type]): every attribute doubled when full (the old
+ *  copy handed back at once: at Atlanta's load 0.5 GB of them waited for a full collection). */
 function room(B, attrs, n) {
   if (B.n + n <= B.cap) return;
   const cap = Math.max(2 * B.cap, B.n + n, 256);
-  for (const [k, d, T] of attrs) { const a = new T(cap * d); if (B[k]) a.set(B[k].subarray(0, B.n * d)); B[k] = a; }
+  for (const [k, d, T] of attrs) { const a = new T(cap * d), old = B[k]; if (old) { a.set(old.subarray(0, B.n * d)); releaseArray(old); } B[k] = a; }
   B.cap = cap;
 }
 /** The first n vertices' values of attribute A (size d) as a mesh attribute: Float32, a copy of exactly what is used. */
 const attr = (A, n, d) => new THREE.BufferAttribute(A instanceof Float32Array ? (A.length === n * d ? A : A.slice(0, n * d)) : new Float32Array(A.subarray(0, n * d)), d);
+/** A buffer builds once: after it, the arrays its mesh did not take handed back at once (Atlanta: about 0.3 GB). */
+function spent(B, g) { const kept = new Set(Object.values(g.attributes).map((a) => a.array)); for (const [k] of B.attrs) if (!kept.has(B[k])) releaseArray(B[k]); }
 
 const ROAD_ATTRS = [['pos', 3, Float64Array], ['nor', 3, Float64Array], ['uv', 2, Float64Array], ['r', 4, Float64Array], ['r2', 4, Float64Array], ['r3', 4, Float64Array], ['int', 4, Float64Array], ['r4', 3, Float64Array]];
 class RoadBuf {
   constructor() { this.idx = []; this.n = 0; this.cap = 0; room(this, ROAD_ATTRS, 0); }
+  get attrs() { return ROAD_ATTRS; }
   /**
    * x3: [eR, eL, flags] (RoadMerges.js profile, RoadMaterial.js flags; default none); sh: [left, right] shoulders;
    * x4: the marks (RoadMarkings.js codes; default none).
@@ -159,7 +164,7 @@ class RoadBuf {
     g.setAttribute('aInt', attr(this.int, n, 4));
     g.setAttribute('aRoad4', attr(this.r4, n, 3));
     g.setIndex(this.n > 65535 ? new THREE.Uint32BufferAttribute(this.idx, 1) : new THREE.Uint16BufferAttribute(this.idx, 1));
-    g.computeBoundingSphere();
+    g.computeBoundingSphere(); spent(this, g);
     const m = new THREE.Mesh(g, mat);
     m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix();
     return m;
@@ -227,7 +232,7 @@ export class SolidBuf {
     if (this.aux) g.setAttribute('aWalk', attr(this.aux, n, 3));
     g.setIndex(this.n > 65535 ? new THREE.Uint32BufferAttribute(I, 1) : new THREE.Uint16BufferAttribute(I, 1));
     if (D) Object.assign(g.userData, { triClass: new Uint8Array(I.length / 3).fill(1, this.idx.length / 3), classStarts: [0, this.idx.length, I.length] });
-    g.computeBoundingSphere();
+    g.computeBoundingSphere(); spent(this, g);
     const m = new THREE.Mesh(g, mat);
     m.castShadow = cast; m.receiveShadow = receive; m.matrixAutoUpdate = false; m.updateMatrix();
     return m;
@@ -997,6 +1002,7 @@ export class RoadNetwork {
       for (let v = 0; v < n0;) v = map[v] < 0 || map[v] === v ? v + 1 : run(F, d, v);
       for (let v = n0; v < map.length; v++) if (map[v] >= 0) mix(F, A, d, v);
       B[ATTR_K[q]] = F.length === nv * d ? F : F.subarray(0, nv * d);
+      releaseArray(A); // the grown buffer's array: handed back at once
     }
     for (let k = 0; k < w; k++) I[k] = map[I[k]];
     B.n = B.cap = nv;

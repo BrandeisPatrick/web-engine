@@ -291,14 +291,16 @@ export function sampleLevel(l, x, z, top) {
   const tx = clamp(fx - i, 0, 1), tz = clamp(fz - k, 0, 1);
   let h00, h10, h01, h11;
   if (top) {
-    const H = l.h, at = (i, k) => { const y = H.cell(i, k, NaN); return y === y ? y : Math.fround(top(l.x0 + i * l.cell, l.z0 + k * l.cell)); };
-    h00 = at(i, k); h10 = at(i + 1, k); h01 = at(i, k + 1); h11 = at(i + 1, k + 1);
+    h00 = pagedAt(l, i, k, top); h10 = pagedAt(l, i + 1, k, top); h01 = pagedAt(l, i, k + 1, top); h11 = pagedAt(l, i + 1, k + 1, top);
   } else {
     const h = l.h, r = k * l.nx + i;
     h00 = h[r]; h10 = h[r + 1]; h01 = h[r + l.nx]; h11 = h[r + l.nx + 1];
   }
   return tx >= tz ? h00 + (h10 - h00) * tx + (h11 - h10) * tz : h00 + (h11 - h01) * tx + (h01 - h00) * tz;
 }
+
+/** A paged level's point (i, k), or the ground's `top` where no page holds it (no closure per sample: millions at a city's load). */
+function pagedAt(l, i, k, top) { const y = l.h.cell(i, k, NaN); return y === y ? y : Math.fround(top(l.x0 + i * l.cell, l.z0 + k * l.cell)); }
 
 // ====================================================================== draping
 // Drape flat map polygons (land, piers, parks, plazas, parking lots, ponds) onto the GroundSurface

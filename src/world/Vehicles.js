@@ -44,6 +44,7 @@
 //                                          hd (opt-in): reads the HD / mid packed layout + the atlas (see its JSDoc)
 import * as THREE from 'three';
 import { getLiveryAtlas, liveryUniforms, LIVERY_COLS, LIVERY_ROWS, LIVERY_CELLS, LIVERY_GUTTER } from './Liveries.js';
+import { releaseArray } from '../render/Memory.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -55,11 +56,12 @@ const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t 
  * { c: [r,g,b] linear, paint 0|1, lamp, rough, metal, cc (clearcoat), emit }.
  */
 export class PartBuilder {
-  // growable Float64 buffers (doubles, so the values are those plain arrays held), read as exact-length views
+  // growable Float64 buffers (doubles, so the values are those plain arrays held), read as exact-length views; the old
+  // copy handed back at once when one grows (Atlanta's traffic: 0.4 GB of them at load)
   constructor() { this.n = 0; this._cap = 0; this._fn = [0, 0, 1]; this._grow(256); }
   _grow(cap) {
     this._cap = cap;
-    for (const [k, w] of this._widths()) { const a = new Float64Array(cap * w); if (this['_' + k]) a.set(this['_' + k]); this['_' + k] = a; }
+    for (const [k, w] of this._widths()) { const a = new Float64Array(cap * w), old = this['_' + k]; if (old) { a.set(old); releaseArray(old); } this['_' + k] = a; }
   }
   _widths() { return [['P', 3], ['N', 3], ['C', 3], ['A', 6]]; }
   get P() { return this._P.subarray(0, this.n * 3); }

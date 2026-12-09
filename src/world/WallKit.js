@@ -677,9 +677,10 @@ export class Walls {
       bm.renderOrder = k; bm.name = k ? 'wall-kit-cards' : 'wall-kit';
       if (!k) bm.customDepthMaterial = shadowMaterial();
       sections.forEach((s, i) => { s.ids = s.ids || [[], []]; s.ids[k] = geos[i].map((g) => { if (!g) return -1; const id = bm.addInstance(bm.addGeometry(g)); bm.setVisibleAt(id, false); return id; }); });
-      // a phone's walls only change visibility from here on: the culling's bounds now, the vertex arrays (25 MB in
-      // Atlanta) gone after the upload
-      if (!near) { for (const s of sections) for (const id of s.ids[k]) if (id >= 0) bm.getBoundingSphereAt(bm.getGeometryIdAt(id), _sphere); releaseGeometry(bm.geometry); }
+      // the walls only change visibility from here on (the near level is in the slots' own meshes): the vertex arrays
+      // (Atlanta: 25 MB, a long map's cutting 2 MB a km) gone after the upload; a phone's culling reads the bounds, now
+      if (!near) for (const s of sections) for (const id of s.ids[k]) if (id >= 0) bm.getBoundingSphereAt(bm.getGeometryIdAt(id), _sphere);
+      releaseGeometry(bm.geometry);
       counts.triangles = (counts.triangles || 0) + I / 3;
       this.group.add(bm);
       return bm;

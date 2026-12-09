@@ -9,9 +9,12 @@
 //                                                 Mesh under root drops its array right after its upload (three's
 //                                                 onUpload hook); bounding volumes are computed first (culling needs them)
 //   releaseGeometry(geometry)                  -> bytes: the same for one geometry (a BatchedMesh whose arrays its owner
-//                                                 knows are never rewritten: WallKit on phones)
+//                                                 knows are never rewritten: WallKit)
 //   releaseTextureData(root, renderer, { minBytes }) -> bytes: DataTextures / DataArrayTextures / CompressedTextures
 //                                                 used by materials under root drop their pixels once uploaded
+//   releaseArray(a)                            an array's memory handed back at once, not at the next full collection
+//                                                 (its buffer detached: every view of it then empty): a grown buffer's
+//                                                 old copy, decoded pixels once packed. Only for an array nothing else reads
 //   createMemoryTrim(root, { renderer, interval = 3, minBytes })  -> a system { update(dt), releasedBytes, sweep() }
 //                                                 that repeats both sweeps every `interval` seconds, for content that
 //                                                 arrives later (streamed tiles, late textures)
@@ -23,6 +26,9 @@
 import * as THREE from 'three';
 
 function dropArray() { this.array = new this.array.constructor(0); }
+
+/** An array's memory handed back at once (see the header); a no-op where ArrayBuffer.transfer is missing. */
+export function releaseArray(a) { const b = a && a.buffer; if (b && b.transfer && !b.detached) b.transfer(0); }
 
 /** One geometry's static attributes drop their arrays after their next upload (bounds computed first); bytes. */
 export function releaseGeometry(g) {
