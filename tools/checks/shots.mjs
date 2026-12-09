@@ -3,7 +3,8 @@
 // `look`, both [x, height above the ground, z] in the bake frame (x east, z south; the map's coordinates, as
 // map-check and the drives print them), with `fov` (default 62) and `far` (4000); `top: true` turns the picture north
 // up for a view straight down (from 1500 m or lower: above that the fog hides the city). Shots are JSON: [{ "name", "cam": [x, y, z], "look": [x, y, z], "fov" }, ...]
-// (tools/checks/data/<city>-shots.json). Writes <prefix>-<name>.png; --minimap also saves the whole corner-map canvas.
+// (tools/checks/data/<city>-shots.json). Writes <prefix>-<name>.png and prints each view's draw calls and triangles;
+// --minimap also saves the whole corner-map canvas.
 // Compare two runs with pictures.mjs (diff, sheet).
 //   node tools/checks/shots.mjs <page | city> <shots.json> <out-prefix> [--query="&t=13"] [--minimap]
 import fs from 'node:fs';
@@ -41,7 +42,8 @@ export async function takeShots(pageId, shots, prefix, { query = '', minimap = f
       const f = `${prefix}-${sh.name}.png`;
       await page.screenshot({ path: f });
       files.push(f);
-      console.log('shot', sh.name);
+      const i = await page.evaluate(() => window.__sample.info()); // one more frame of the same view: its counts
+      console.log('shot', sh.name, `${i.drawCalls} draws ${i.triangles} triangles`);
     }
     if (errors.length) console.log('page errors:', errors.slice(0, 5).join(' | '));
   } finally { await close(); }

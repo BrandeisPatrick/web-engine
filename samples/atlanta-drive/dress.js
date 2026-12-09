@@ -17,6 +17,9 @@ export const ATL_TIME = 18.3; // the engine's default sun model: under 4 deg up,
  * Atlanta's markings (continental crosswalks on its main streets, two lines on the rest: RoadMarkings.js).
  */
 export const ATL_ROADS = { freeway: 'concrete', cut: true, rail: true, wear: true, markings: 'atlanta' };
+/** The generated buildings' rules (Buildings.js style): downtown towers of glass and concrete with some pre-war blocks;
+ * the Old Fourth Ward east of the Connector has houses. */
+export const ATL_STYLE = { oldProb: () => 0.3, victorianProb: (xb) => (xb > 950 ? 0.4 : 0.02), storeProb: { prewar: 0.8, other: 0.5, curtain: 0.4 } };
 
 // ------------------------------------------------------------------ the map (bake frame: x east, z south)
 const key = (p) => `${Math.round(p[0])},${Math.round(p[1])}`;
@@ -85,17 +88,17 @@ export function prepareAtlanta(map) {
 const LOOKS = DEFAULT_LOOKS.map((L) => (L.el >= 3 && L.el <= 18 ? { ...L, haze: L.haze * 2.6, mist: L.mist * 1.5, mie: L.mie * 1.4, turb: L.turb * 1.35 } : L));
 
 // the trees of the South-East (willow and water oaks, magnolias, crape myrtles, dogwoods, loblolly pines) with twig
-// cards baked in Blender (tools/blender/vegetation/leaf_cards.py) and, where the tier allows, the hero level near the car
-export async function atlantaWorld({ camera, S }) {
+// cards baked in Blender (tools/blender/vegetation/leaf_cards.py) and, where the tier allows, the hero level near the car;
+// on the desktop tier the real buildings' designs (map/designs.json, Buildings.js style.designs; ?nodesign: none)
+export async function atlantaWorld({ camera, S, desk, flag }) {
   const leaves = new Image();
   leaves.src = `${ATL}trees/leaf-cards.webp`;
-  await leaves.decode();
+  const [, designs] = await Promise.all([leaves.decode(), desk && !flag('nodesign') ? fetch(`${ATL}map/designs.json`).then((r) => r.json()) : null]);
   return {
     vegetation: { species: 'southeast', leaves, hero: S.atl.treeHero, max: S.atl.trees },
     atmosphere: { camera, shadows: S.shadows, looks: LOOKS, cloudStyle: 'lit', lowSunEnv: true, maxCasterHeight: S.atl.casterHeight },
     spawn: { at: { x: 1155.5, z: 650, heading: -0.046 } }, // Fort Street at Edgewood Avenue, northbound (bake frame)
-    // downtown: towers of glass and concrete with some pre-war blocks; the Old Fourth Ward east of the Connector has houses
-    buildings: { style: { oldProb: () => 0.3, victorianProb: (xb) => (xb > 950 ? 0.4 : 0.02), storeProb: { prewar: 0.8, other: 0.5, curtain: 0.4 } } },
+    buildings: { style: { ...ATL_STYLE, designs } },
     pbrSize: S.atl.pbrSize,
     roads: ATL_ROADS,
     verge: true, // grass or concrete beside every road, kerbed islands behind the exits' gores (WORLD_STANDARD 6)

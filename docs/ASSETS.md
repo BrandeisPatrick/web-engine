@@ -2801,7 +2801,7 @@ const lut = nightLut();
 | | Asset | Where | Credit | Use |
 |---|---|---|---|---|
 | <img src="../samples/public/catalog/thumbs/chicago-map.jpg" width="120" alt=""> | **Chicago Loop map**<br>file, demo: chicago-drive<br><sub>`chicago-map`</sub> | `chicago/map/city.json` | OpenStreetMap contributors, ODbL 1.0 (attribution required: "© OpenStreetMap contributors") ([source](https://www.openstreetmap.org/copyright)) | `const map = await loadMapData(import.meta.env.BASE_URL + 'chicago/map/city.json');`<br>[full snippet](#snippet-chicago-map) |
-| <img src="../samples/public/catalog/thumbs/atlanta-map.jpg" width="120" alt=""> | **Downtown Atlanta map**<br>file, demo: atlanta-drive<br><sub>`atlanta-map`</sub> | `atlanta/map/city.json` | OpenStreetMap contributors, ODbL 1.0 (attribution required: "© OpenStreetMap contributors") ([source](https://www.openstreetmap.org/copyright)) | `const map = await loadMapData(import.meta.env.BASE_URL + 'atlanta/map/city.json');`<br>[full snippet](#snippet-atlanta-map) |
+| <img src="../samples/public/catalog/thumbs/atlanta-map.jpg" width="120" alt=""> | **Downtown Atlanta map**<br>file, demo: atlanta-drive<br><sub>`atlanta-map`</sub> | `atlanta/map/city.json`<br>`atlanta/map/designs.json` | OpenStreetMap contributors, ODbL 1.0 (attribution required: "© OpenStreetMap contributors") ([source](https://www.openstreetmap.org/copyright)) | `const map = await loadMapData(import.meta.env.BASE_URL + 'atlanta/map/city.json');`<br>[full snippet](#snippet-atlanta-map) |
 | <img src="../samples/public/catalog/thumbs/nyc-map.jpg" width="120" alt=""> | **Midtown Manhattan map**<br>file, demo: nyc-night<br><sub>`nyc-map`</sub> | `nyc/map/city.json` | OpenStreetMap contributors, ODbL 1.0 (attribution required: "© OpenStreetMap contributors") ([source](https://www.openstreetmap.org/copyright)) | `const map = await loadMapData(import.meta.env.BASE_URL + 'nyc/map/city.json');`<br>[full snippet](#snippet-nyc-map) |
 | <img src="../samples/public/catalog/thumbs/miami-map.jpg" width="120" alt=""> | **South Beach map**<br>file, demo: miami-drive<br><sub>`miami-map`</sub> | `miami/map/city.json` | OpenStreetMap contributors, ODbL 1.0 (attribution required: "© OpenStreetMap contributors") ([source](https://www.openstreetmap.org/copyright)) | `const map = await loadMapData(import.meta.env.BASE_URL + 'miami/map/city.json');`<br>[full snippet](#snippet-miami-map) |
 
@@ -2820,7 +2820,7 @@ const map = await loadMapData(import.meta.env.BASE_URL + 'chicago/map/city.json'
 
 <details id="snippet-atlanta-map"><summary><b>Downtown Atlanta map</b> <code>atlanta-map</code></summary>
 
-Baked OpenStreetMap data for the engine's MapWorld: the Atlanta drive builds downtown and the Downtown Connector, with its on-ramps and exits, from it.
+Baked OpenStreetMap data for the engine's MapWorld: the Atlanta drive builds downtown and the Downtown Connector, with its on-ramps and exits, from it. designs.json beside it, written in this repository and keyed by the map's names and positions, gives 70 real buildings of Peachtree Street and the Fairlie-Poplar district their own design (era, wall and colour, windows, ground floor, top), read by BuildingBuilder style.designs (ENGINE.md "Building designs").
 
 ```js
 import { loadMapData } from '@vibe/engine/world';

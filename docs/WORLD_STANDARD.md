@@ -444,6 +444,11 @@ A bridge is a road that passes over something. That is the whole definition, and
    under its footprint, and the wall runs down to it.
 5. **The edge of the map.** A building is in the playable city when its centre is inside the map's box or
    within 30 m of it; it is never cut in half at the edge.
+6. **A known building looks like itself.** Where the city has a design file (`map/designs.json`), a building
+   with a record takes its era, wall material and colour, windows, ground floor, top and ornament from it, and
+   every other building keeps the look drawn by chance (ENGINE.md "Building designs"). A record says how sure it
+   is (`confidence`) and where it came from (`source`: the building known, the map's tags, or inferred from its
+   size, place and neighbours); no record puts a real name, sign or logo on a building.
 
 ## 4. How it is enforced
 

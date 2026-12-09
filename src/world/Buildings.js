@@ -58,6 +58,7 @@ import { Raster } from '../physics/spatial.js';
 import { GBUFFER_CHUNK_TAILS } from '../render/GBuffer.js'; // G-buffer captures for the chunks this material replaces
 import { lineBoxes } from './Cutting.js';
 import { KitPlan, kitUse, kitWindow, kitFrontage, kitFit, kitStretch, kitTint } from './BuildingKit.js';
+import { designFor, designStyle } from './BuildingDesign.js';
 
 export const MODE = { WALL: 0, WALLONLY: 1, PANE: 2, PLAIN: 3, GRATE: 4, SIGN: 5, CLOCK: 6, CURTAIN: 7, LED: 8 };
 /** 4th component of aInfo: PBR layer + 64 * mode */
@@ -1131,6 +1132,9 @@ function facadeType(st, h, r) {
  *                         escape too (brick ones have theirs); no draw of its own
  *   entrances             (opt-in, absent = false) with kit 'upper': the building kit's entrance (a stoop, a door with a
  *                         canopy) on a building without a shop front; a pre-war one up to 30 m is a walk-up (a stoop)
+ *   designs               (opt-in, absent = none) a design file (BuildingDesign.js): a building with a record gets its
+ *                         design's look (wall, colour, windows, ground floor, top, ornament) after the same draws; one
+ *                         without keeps the style drawn by chance
  */
 export const DEFAULT_BUILDING_STYLE = {
   oldProb: () => 0.4,
@@ -1220,7 +1224,8 @@ function pickStyle(b, h, area, rnd, ctx, S = DEFAULT_BUILDING_STYLE) {
   const v = 0.93 + rnd() * 0.12;
   st.tint = st.tint.map((c) => clamp(Math.round(c * v), 0, 255));
   if (S.walkupEscapes && st.cat === 'masonry' && st.prewar && h >= 11 && h <= 30 && r3 < S.walkupEscapes) st.fireEscape = true; // no draw of its own
-  return st;
+  const d = S.designs && ctx ? designFor(S.designs, name, ctx.xb, ctx.zb) : null; // style.designs: the real building's look
+  return d ? designStyle(st, d, b, h) : st;
 }
 
 // ================================================================== builder
@@ -1353,7 +1358,7 @@ export class BuildingBuilder {
     // style.massing (opt-in) draws from its own generator: everything else is built from the same draws as without it
     const mass = this.style.massing === true, rm = mass ? mulberry32(((seed * 4294967296) >>> 0) ^ 0x9e3779b9) : null;
     // a parking deck the map names as one ("... Parking Deck", "... Garage") is built as one
-    if (mass && !st.curtain && st.cat !== 'garage' && h > 5 && /parking|\bdeck\b|\bgarage\b/i.test(String(b.n || '')) && !/^(house|apartments|residential|dormitory)$/.test(b.t || '')) {
+    if (mass && !st.design && !st.curtain && st.cat !== 'garage' && h > 5 && /parking|\bdeck\b|\bgarage\b/i.test(String(b.n || '')) && !/^(house|apartments|residential|dormitory)$/.test(b.t || '')) {
       Object.assign(st, { cat: 'garage', win: FACADE.GARAGE, pbr: PBR.CONCRETE_ROUGH, tint: tb(pick(PAL.concrete, rm())), floorH: 3.1, sill: false, depth: 0.5,
         store: false, prewar: false, cornice: false, courses: 0, fireEscape: false, balconies: false, bays: false });
     }
@@ -1580,7 +1585,7 @@ export class BuildingBuilder {
     }
     if (detailed) { this.detailed++; this.windowCount += cell.wins.n - starts.wins - ctx0.est; }
     this.colliders.push([outer, holes, mh, h, base]);
-    if (!b.lod && this.samples.length < 6000) this.samples.push({ x: +c[0].toFixed(1), z: +c[1].toFixed(1), y: +base.toFixed(1), h, cat: st.cat, pbr: st.pbr, win: st.win, detailed, fire: !!(detailed && st.fireEscape), store: st.store, n: b.n || '', ft: ft || '' });
+    if (!b.lod && this.samples.length < 6000) this.samples.push({ x: +c[0].toFixed(1), z: +c[1].toFixed(1), y: +base.toFixed(1), h, cat: st.cat, pbr: st.pbr, win: st.win, detailed, fire: !!(detailed && st.fireEscape), store: st.store, n: b.n || '', ft: ft || '', col: st.curtain ? st.glassTint : st.tint, design: !!st.design });
     this.count++;
     this.lastDetailed = detailed || nearOut; // the tile streamer builds the cell's near level for it
     return true;

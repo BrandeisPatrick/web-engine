@@ -1,6 +1,30 @@
 # Changelog
 
 ## Unreleased
+- Building designs, an experiment: a real building can carry its own design, written by someone (here an AI working from
+  what it knows of the city and the map's tags, no outside lookups) in place of the style `pickStyle` draws by chance.
+  A design file (`samples/public/<city>/map/designs.json`, ENGINE.md "Building designs") holds one small record per
+  building: year, style family, wall material and colour, trim, window type and rhythm, ground floor, top, ornament,
+  condition, how sure (`confidence`), where it came from (`source`: knowledge, the map's data, or inferred) and one line
+  on what the building is; it is keyed by the map's name and the footprint's centroid, so it survives a re-bake. New
+  `src/world/BuildingDesign.js` maps a record onto the existing grammar (facade layer, PBR set and tint, trim, base,
+  sills, lintels, cornice, string courses, shop fronts, curtain glass) after the style's draws, which stay in number and
+  order: every building without a record keeps its look exactly (`?nodesign` pictures are identical to before, 0.000 %
+  of pixels changed in five views). Opt-in as `BuildingBuilder` / MapWorld `buildings.style.designs`; Atlanta's
+  desktop tier reads its file, `?nodesign` leaves it out. The trial area is Peachtree Street from Ellis Street to Five
+  Points with the Fairlie-Poplar district beside it (about 500 m of a driven street, buildings from 1897 to 2015): 70
+  records for its 74 footprints, 24 from knowledge of the building, 2 from the map's data, 44 inferred from district,
+  height and neighbours; 5 high, 18 medium, 47 low confidence. A business's name (a hotel, a shop) is left out of its
+  record, which takes the building by position. `tools/building-designs.mjs` lists a region's buildings with their map
+  facts for whoever writes the records (`list`, `--missing`), cuts a city into batches (`cells`) and checks a file
+  against the map (`check`); `test/building-designs.mjs` holds it in `npm test`. `tools/checks/sameness.mjs` measures
+  how alike street-facing neighbours look: drawn by chance 0 of 45 pairs share window type, wall and colour family
+  (47 looks among 70 buildings), designed 2 of 45 (36 looks); the real district's rows of brick and stone are more
+  alike than the dice, and chance had drawn a building's own window, wall and colour family for 1 of the 70.
+  Draw calls and triangles in still views, no traffic (no frame times measured): the downtown bench view 380 to 381
+  draws, 2.37 to 2.41 M triangles; six street views in the area -3 to +18 draws and +1 to +15 % triangles (the
+  kit's pre-war window units and shop fronts on buildings that drew glass before; the highest, Five Points, 3.42 to
+  3.67 M). `tools/checks/shots.mjs` now prints each view's draw calls and triangles.
 - Miami's desktop heap after load is back from 760 to 295 MB (272 MB without the building kit; budget 600). The
   object that told the kit whether a tile showed its near version was a closure made inside the callback that took a
   building worker's result, so through its scope it kept that whole result alive with the tile's plan: every tile's

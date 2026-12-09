@@ -8293,7 +8293,8 @@
    "demo": "atlanta-drive",
    "where": {
     "files": [
-     "samples/public/atlanta/map/city.json"
+     "samples/public/atlanta/map/city.json",
+     "samples/public/atlanta/map/designs.json"
     ]
    },
    "usedBy": [
@@ -8309,7 +8310,7 @@
     "url": "https://www.openstreetmap.org/copyright",
     "creditsFile": "samples/public/atlanta/CREDITS.md"
    },
-   "bytes": 934573,
+   "bytes": 959481,
    "facts": {
     "area": "2.8 km square around 33.7606, -84.3905 (downtown Atlanta), outer ring 9 km",
     "bakedWith": "tools/bake-map.mjs --lat 33.7606 --lon -84.3905 --size 2800 --outer 9000 --bridge-ext 0,0 --keep-outlines 0.6"
@@ -8326,7 +8327,7 @@
    ],
    "thumb": "catalog/thumbs/atlanta-map.jpg",
    "preview3d": false,
-   "description": "Baked OpenStreetMap data for the engine's MapWorld: the Atlanta drive builds downtown and the Downtown Connector, with its on-ramps and exits, from it.",
+   "description": "Baked OpenStreetMap data for the engine's MapWorld: the Atlanta drive builds downtown and the Downtown Connector, with its on-ramps and exits, from it. designs.json beside it, written in this repository and keyed by the map's names and positions, gives 70 real buildings of Peachtree Street and the Fairlie-Poplar district their own design (era, wall and colour, windows, ground floor, top), read by BuildingBuilder style.designs (ENGINE.md \"Building designs\").",
    "snippet": "import { loadMapData } from '@vibe/engine/world';\nconst map = await loadMapData(import.meta.env.BASE_URL + 'atlanta/map/city.json');",
    "preview": {
     "mode": "card",

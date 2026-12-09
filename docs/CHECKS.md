@@ -25,6 +25,8 @@ system temp folder. Coordinates are the bake frame: metres from the map's centre
 | Does our map leave out a real road, narrow it, or build one that is not there? | `node tools/checks/map-vs-osm.mjs <city> [--png=out.png]` | only what is on purpose: Atlanta 486 m cut (its covered side streets and a few ramps), Chicago 323 m, New York and Miami 0 | 30 s first, 1 s cached; no | "Look at your map. You can use Google Maps." |
 | Do two road surfaces fight over the same ground (standard 1.7)? | `node --import ./test/helpers/dom-shim.mjs tools/road-overlaps.mjs <city.json> [--prepare=module:export] [--cut]` | 0 places in every city (Atlanta, Chicago, New York, Miami); `test/road-overlaps.mjs` in `npm test` fails on any | 6 to 11 s; no | "The asset is flashing irregularly." "Is there a way to quickly diagnose where?" |
 | Is every lane as flat as it is drawn (standard 1.12)? | `node --import ./test/helpers/dom-shim.mjs test/road-smoothness.mjs [--city=...]`; any map: `tools/road-smoothness.mjs <city.json> [--prepare=module:export] [--roads=module:export]` | every line PASS: no step over 1 cm and no change of grade over 5 % in 4.5 m outside its known list (in Atlanta's cutting none over 7 cm or 10 %, the rest printed) | 30 s; no | "The road is not very flat. Sometimes also it looks flat, but it's not very flat." |
+| Is a city's design file sound (well formed, every record on a footprint of the map)? | `node tools/building-designs.mjs check <city>`; `test/building-designs.mjs` in `npm test` also checks that a building without a record keeps its look | `N records, all well formed and on the map`; all PASS | 1 s; no | The building designs experiment |
+| Do neighbouring buildings look alike, and do the designs change that? | `node tools/checks/sameness.mjs <city> --area=<name> [--style=<module>:<export>]` (Atlanta: `--area=peachtree-fairlie-poplar` with the style `ATL_STYLE` of `samples/atlanta-drive/dress.js`) | measurements, no verdict: the street-facing neighbour pairs alike (window type, wall set, colour family), distinct looks, chance against the design | 1 s; no | The building designs experiment |
 | What does our map look like here? | `node tools/checks/draw-map.mjs <city> <out.png> [--box=x0,z0,x1,z1]` | a picture to set beside the real map | 3 s; Chrome to save a PNG (`.svg` needs none) | "Look at your map" |
 | What does our map leave as bare ground, and what does the real city have there? | `node tools/checks/ground-vs-osm.mjs <city> [--png=out.png] [--box=...]` | the bare share by real kind and land-use tag (Atlanta 28 %: 13.4 % nothing mapped, 11.9 % land use with no surface; New York 8.5 %), what our map's land use makes of it, the largest bare patches, the real buildings we lack | 50 s first, 3 s cached; Chrome for the PNG | "The map is not suitable for a game" |
 | What does this place look like from here? | `node tools/checks/shots.mjs <city> tools/checks/data/<city>-shots.json <prefix>` | the pictures | about 1 min; GPU, second lane | Every before/after of the round |
@@ -223,12 +225,13 @@ each city's list is `tools/checks/data/<city>-shots.json` (a view straight down,
 `--minimap` also saves the whole corner map; `--query` adds page flags (`&t=13` for midday). Sample:
 
 ```text
-shot top
-shot connector
+shot ellis 357 draws 3292250 triangles
+shot candler 326 draws 2946563 triangles
 ```
 
-(about 7 s for two shots, with the page load). The pictures are `<prefix>-top.png`, `<prefix>-connector.png` and,
-with `--minimap`, `<prefix>-minimap.png`. A view straight down from 1500 m shows a whole city; from higher, the fog
+(Atlanta's `atlanta-design-shots.json`, the building designs' street views; about 7 s for two shots, with the page
+load; the draw calls and triangles are the view's, not a frame time). The pictures are `<prefix>-ellis.png`,
+`<prefix>-candler.png` and, with `--minimap`, `<prefix>-minimap.png`. A view straight down from 1500 m shows a whole city; from higher, the fog
 hides it.
 
 ### `tools/checks/pictures.mjs`: before and after

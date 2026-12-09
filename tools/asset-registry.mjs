@@ -314,11 +314,11 @@ const map = await loadMapData(${B} + 'chicago/map/city.json');`,
     preview: { mode: 'card', result: 'map', label: 'Map data', note: 'OpenStreetMap, ODbL' },
   },
   {
-    id: 'atlanta-map', name: 'Downtown Atlanta map', category: 'map', usedBy: ['atlanta-drive'], files: ['samples/public/atlanta/map/city.json'],
+    id: 'atlanta-map', name: 'Downtown Atlanta map', category: 'map', usedBy: ['atlanta-drive'], files: ['samples/public/atlanta/map/city.json', 'samples/public/atlanta/map/designs.json'],
     credit: { file: 'samples/public/atlanta/CREDITS.md', row: '`map/city.json`', author: 'OpenStreetMap contributors', licence: 'ODbL 1.0 (attribution required: "© OpenStreetMap contributors")', source: 'OpenStreetMap (Overpass API), baked by tools/bake-map.mjs', url: 'https://www.openstreetmap.org/copyright' },
     tags: ['openstreetmap', 'osm', 'city', 'roads', 'buildings', 'atlanta', 'freeway', 'downtown connector'],
     facts: { area: '2.8 km square around 33.7606, -84.3905 (downtown Atlanta), outer ring 9 km', bakedWith: 'tools/bake-map.mjs --lat 33.7606 --lon -84.3905 --size 2800 --outer 9000 --bridge-ext 0,0 --keep-outlines 0.6' },
-    description: 'Baked OpenStreetMap data for the engine\'s MapWorld: the Atlanta drive builds downtown and the Downtown Connector, with its on-ramps and exits, from it.',
+    description: 'Baked OpenStreetMap data for the engine\'s MapWorld: the Atlanta drive builds downtown and the Downtown Connector, with its on-ramps and exits, from it. designs.json beside it, written in this repository and keyed by the map\'s names and positions, gives 70 real buildings of Peachtree Street and the Fairlie-Poplar district their own design (era, wall and colour, windows, ground floor, top), read by BuildingBuilder style.designs (ENGINE.md "Building designs").',
     snippet: `import { loadMapData } from '@vibe/engine/world';
 const map = await loadMapData(${B} + 'atlanta/map/city.json');`,
     preview: { mode: 'card', result: 'map', label: 'Map data', note: 'OpenStreetMap, ODbL' },

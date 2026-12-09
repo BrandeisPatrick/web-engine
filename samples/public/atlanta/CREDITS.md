@@ -28,4 +28,5 @@ on a ridge at about 320 to 328 m and the Downtown Connector 20 to 35 m lower.
 
 | File | What | Licence | Bytes |
 |---|---|---|---|
+| `map/designs.json` | One design per real building for 70 buildings of Peachtree Street from Ellis Street to Five Points and the Fairlie-Poplar district (era, wall, colour, windows, ground floor, top, ornament, condition, confidence, source and a line on the building), written for this repository from knowledge of the buildings and the map's tags (ENGINE.md "Building designs"); keyed by `map/city.json`'s names and positions | ODbL 1.0 for the keys ("© OpenStreetMap contributors"), MIT (the repository licence) for the designs | 24,908 |
 | `trees/leaf-cards.webp` | Leaf-cluster cards of willow oak, water oak, southern magnolia and loblolly pine (2 x 2 tiles of 560 px) and a bark strip (1280 x 1120, WebP with alpha), modelled and rendered in Blender by `tools/blender/vegetation/leaf_cards.py` (rebuild: `blender -b --factory-startup -P tools/blender/vegetation/leaf_cards.py`); no photographs or downloaded material; made in this repository (https://github.com/BrandeisPatrick/web-engine) | MIT (the repository licence) | 355,774 |
