@@ -976,15 +976,16 @@ export class RoadNetwork {
   /**
    * Traffic's polyline of a road with a profile or a merge (RoadMerges.js): the lane frame's shift applied (not at
    * the nodes where it starts), and a ramp's path along the extra lane into / out of the main road (R.tail / R.head,
-   * ending / starting on a main road vertex). -> { tpts, ths } (ths: heights for TrafficSim, decks only).
+   * ending / starting on a main road vertex, where that road's own traffic line is: shifted as it is there, so that
+   * TrafficSim joins them; an added lane's frame is still drifting back there). -> { tpts, ths } (ths: heights for
+   * TrafficSim, decks only).
    */
   trafficPath(R, pts, pp, hs) {
-    const tp = pts.map((p, i) => {
-      const f = R.prof && !this.tnodes.has(key(p)) ? profileAt(R, pp.s[i])[0] : 0;
-      return f ? [p[0] + pp.m[i][0] * f, p[1] + pp.m[i][1] * f] : p;
-    });
+    const shift = (Q, p, s, m) => { const f = Q.prof && !this.tnodes.has(key(p)) ? profileAt(Q, s)[0] : 0; return f && m ? [p[0] + m[0] * f, p[1] + m[1] * f] : p; };
+    const tp = pts.map((p, i) => shift(R, p, pp.s[i], pp.m[i]));
     const th = R.bridge ? hs.slice() : null;
-    const ext = (list, node) => list.map((q) => ({ p: q.p, h: q === node && !q.R.bridge ? 0 : this.surfaceAt(q.R, q.s, q.p[0], q.p[1]) }));
+    const joint = (q) => shift(q.R, q.p, q.s, q.R.pp0.m[q.R.pts.findIndex((p) => key(p) === key(q.p))]);
+    const ext = (list, node) => list.map((q) => ({ p: q === node ? joint(q) : q.p, h: q === node && !q.R.bridge ? 0 : this.surfaceAt(q.R, q.s, q.p[0], q.p[1]) }));
     const head = R.head ? ext(R.head, R.head[0]) : [], tail = R.tail ? ext(R.tail, R.tail[R.tail.length - 1]) : [];
     return {
       tpts: head.map((q) => q.p).concat(tp, tail.map((q) => q.p)),
