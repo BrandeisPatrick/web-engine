@@ -8,6 +8,8 @@
 //   releaseStaticGeometry(root)                -> bytes that will be freed: every static-draw attribute of every plain
 //                                                 Mesh under root drops its array right after its upload (three's
 //                                                 onUpload hook); bounding volumes are computed first (culling needs them)
+//   releaseGeometry(geometry)                  -> bytes: the same for one geometry (a BatchedMesh whose arrays its owner
+//                                                 knows are never rewritten: WallKit on phones)
 //   releaseTextureData(root, renderer, { minBytes }) -> bytes: DataTextures / DataArrayTextures / CompressedTextures
 //                                                 used by materials under root drop their pixels once uploaded
 //   createMemoryTrim(root, { renderer, interval = 3, minBytes })  -> a system { update(dt), releasedBytes, sweep() }
@@ -22,7 +24,8 @@ import * as THREE from 'three';
 
 function dropArray() { this.array = new this.array.constructor(0); }
 
-function releaseGeometry(g) {
+/** One geometry's static attributes drop their arrays after their next upload (bounds computed first); bytes. */
+export function releaseGeometry(g) {
   if (!g || g.userData.cpuReleased) return 0;
   if (!g.boundingSphere) g.computeBoundingSphere();
   if (!g.boundingBox) g.computeBoundingBox();

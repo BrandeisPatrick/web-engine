@@ -3,6 +3,8 @@
 // makeVehicleGeometry / makeVehicleParts, VEHICLE_SPECS.
 //
 //   await loadVehicleModel('saloon', { base: import.meta.env.BASE_URL + 'vehicles/' });   // three files, once
+//   await loadVehicleModel('saloon', { base, hero: false });   // mid and far only (a phone's traffic): 'hd' builds from mid
+//                                                              // until a later full load registers the hero level
 //   const visual = createCarVisual('saloon', { color: 0x1f3f7c });                      // as any HD type
 //   new MapWorld({ ..., traffic: { count, mix: { saloon: 0.2 } } });                      // in the traffic mix
 //
@@ -48,11 +50,13 @@ let registered = Promise.resolve(); // registrations in call order: the traffic 
  * registered in the order of the calls, not of the downloads (the traffic's type order and with it which car each
  * vehicle is would otherwise change from load to load).
  * @param {string} type  the car's folder name (e.g. 'saloon')
- * @param {{ base: string, traffic?: { amax?: number, pal?: string } }} o  base: the folder of the car folders, with a
- *   trailing slash; traffic: its record in TRAFFIC_TYPES (share 0; a fleet `mix` brings it in)
+ * @param {{ base: string, traffic?: { amax?: number, pal?: string }, hero?: boolean }} o  base: the folder of the car
+ *   folders, with a trailing slash; traffic: its record in TRAFFIC_TYPES (share 0; a fleet `mix` brings it in); hero:
+ *   false leaves hero.glb out (the mid level stands in for 'hd')
  */
-export function loadVehicleModel(type, { base, traffic } = { base: '' }) {
+export function loadVehicleModel(type, { base, traffic, hero = true } = { base: '' }) {
   const files = Promise.all(LEVELS.map(async (l) => {
+    if (l === 'hero' && !hero) return null;
     const r = await fetch(`${base}${type}/${l}.glb`);
     if (!r.ok) throw new Error(`loadVehicleModel: ${base}${type}/${l}.glb: ${r.status}`);
     return r.arrayBuffer();
@@ -63,8 +67,9 @@ export function loadVehicleModel(type, { base, traffic } = { base: '' }) {
 }
 
 /**
- * Parse a model car's files (ArrayBuffers of hero.glb, mid.glb, far.glb) and register it as vehicle type `type`.
- * @param {string} type @param {{ hero: ArrayBuffer, mid: ArrayBuffer, far: ArrayBuffer }} files
+ * Parse a model car's files (ArrayBuffers of hero.glb, mid.glb, far.glb) and register it as vehicle type `type`; without
+ * hero the mid level is the 'hd' one too.
+ * @param {string} type @param {{ hero: ArrayBuffer | null, mid: ArrayBuffer, far: ArrayBuffer }} files
  * @param {{ traffic?: { amax?: number, pal?: string } }} [o]
  * @returns {Promise<{ type: string, spec: object, tris: { hero: number, mid: number, far: number } }>}
  */
@@ -72,18 +77,19 @@ export async function registerVehicleModel(type, files, { traffic } = {}) {
   const { MeshoptDecoder } = await import('three/addons/libs/meshopt_decoder.module.js');
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const scenes = {};
-  for (const l of LEVELS) scenes[l] = (await loader.parseAsync(files[l], '')).scene;
+  for (const l of LEVELS) if (files[l]) scenes[l] = (await loader.parseAsync(files[l], '')).scene;
+  const hero = scenes.hero || scenes.mid;
   let root = null;
-  scenes.hero.traverse((n) => { if (!root && Number.isFinite(n.userData.WB)) root = n; });
+  hero.traverse((n) => { if (!root && Number.isFinite(n.userData.WB)) root = n; });
   if (!root) throw new Error(`registerVehicleModel(${type}): no root node with the measured extras (L, W, H, WB, ...)`);
   const X = root.userData, r3 = (v) => Math.round(v * 1000) / 1000;
   const spec = { L: X.L, W: X.W, H: X.H, Hc: X.H, WB: X.WB, wheelR: X.wheelR, track: X.track, ohF: X.ohF, ...(X.trackRear && { trackRear: X.trackRear }) };
   const M = new THREE.Matrix4().makeTranslation(0, 0, -r3(-X.WB / 2 - X.ohF + X.L / 2)); // file -> engine frame
   for (const s of Object.values(scenes)) s.updateMatrixWorld(true);
   const tris = {};
-  for (const l of LEVELS) { let t = 0; scenes[l].traverse((n) => { if (n.isMesh) t += (n.geometry.index ? n.geometry.index.count : n.geometry.attributes.position.count) / 3; }); tris[l] = t; }
-  registerVehicleType(type, spec, (level) => build(level === 'hd' ? scenes.hero : scenes[level], M, level));
-  if (X.livery) registerLiveryBody(type, X.livery, liveryStrips(scenes.hero));
+  for (const l of LEVELS) { let t = 0; if (scenes[l]) scenes[l].traverse((n) => { if (n.isMesh) t += (n.geometry.index ? n.geometry.index.count : n.geometry.attributes.position.count) / 3; }); tris[l] = t; }
+  registerVehicleType(type, spec, (level) => build(level === 'hd' ? hero : scenes[level], M, level));
+  if (X.livery) registerLiveryBody(type, X.livery, liveryStrips(hero));
   addTrafficType(type, traffic);
   return { type, spec, tris };
 }
