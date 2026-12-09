@@ -1,6 +1,16 @@
 # Changelog
 
 ## Unreleased
+- No road under the ground (rule 2.1c). In Atlanta the lawns, parks, car parks and plazas lay over long stretches of
+  the cutting: Freedom Parkway east of Boulevard ran up to 6 m under an unbroken lawn, and so did parts of the
+  Connector, its ramps and the Northeast Expressway. A draped layer dropped only the triangles whose centre lay inside
+  the cutting, and on flat ground a triangle is the ground's whole 500 m cell. `outsideCut` (`Cutting.js`) now cuts
+  every draped layer along the cutting's outline, as the ground already was (ponds too, and the land of a city drawn
+  from land polygons, which had no hole for a cutting at all). New check `tools/checks/buried-roads.mjs`, held by `test/buried-roads.mjs`
+  (`npm test`, `map:check`'s `buried` gate): no ground drawn over a road, none over it beside its edge without a wall or
+  bank. Atlanta read 138 places of the first and 159 of the second (car parks drawn into the cutting beside a road), now
+  none but one known (a 0.5 m wall beside the Spring Techwood Connector's deck with no collider; docs/CHECKS.md);
+  Chicago, New York and Miami none before or after.
 - Atlanta's stage 1 (step 5 of the plan to grow the maps past their squares; docs/cities/atlanta.md): the whole
   Downtown Connector from the I-20 crossing to the 17th Street bridge, Midtown, and Freedom Parkway with the fork round
   the park and Ponce de Leon Avenue, added to the core with `--add` (`samples/atlanta-drive/area.json`). The map is

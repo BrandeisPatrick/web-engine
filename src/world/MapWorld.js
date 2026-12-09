@@ -55,7 +55,7 @@ import { Edges } from './Edges.js';
 import { MAX_TREES } from './Vegetation.js';
 import { BuildingKit } from './BuildingKit.js';
 import { Terrain, GroundSurface, drapePolygon } from './Terrain.js';
-import { tiles, wallRuns } from './Cutting.js';
+import { outsideCut, tiles, wallRuns } from './Cutting.js';
 import { loadMapData, prepareMapData, generateProceduralCity, assetBase } from './MapData.js';
 import { mulberry32, signedArea, sanitizeRing, pointInRing, ringBounds, hashStr, clamp, lerp, landPoly, landAt, clipRing, gridAngles, quadOf } from './geom.js';
 import { Traffic } from './Traffic.js';
@@ -718,7 +718,8 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     const G = new SolidBuf(6);
     const white = [1, 1, 1];
     const S = this.surface;
-    const sink = (buf, c) => ({ vert: (x, y, z, n) => buf.v(x, y, z, n[0], n[1], n[2], c), tri: (a, b, d) => buf.idx.push(a, b, d) });
+    // (nothing draped inside a cutting's walls: Cutting.js outsideCut)
+    const sink = (buf, c) => { const s = { vert: (x, y, z, n) => buf.v(x, y, z, n[0], n[1], n[2], c), tri: (a, b, d) => buf.idx.push(a, b, d) }; return S.cut ? outsideCut(S.cut, s) : s; };
     let tris = 0, cutG = null;
     if (this.landPolys.length) {
       for (const L of this.landPolys) tris += drapePolygon(S, L.ring, [], 0, sink(G, white));
@@ -770,7 +771,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     // parks (grass)
     const GS = this.surface;
     // nothing is draped on a cutting's floor (Cutting.js: it is paved wall to wall)
-    const C = GS.cut, open = (s) => { if (!C) return s; const P = new Map(); return { vert: (x, y, z, n) => { const i = s.vert(x, y, z, n); P.set(i, [x, z]); return i; }, tri: (a, b, e) => { const A = P.get(a), B = P.get(b), E = P.get(e); if (!C.inside((A[0] + B[0] + E[0]) / 3, (A[1] + B[1] + E[1]) / 3)) s.tri(a, b, e); } }; };
+    const open = (s) => (GS.cut ? outsideCut(GS.cut, s) : s);
     const sink = (buf, c) => open({ vert: (x, y, z, n) => buf.v(x, y, z, n[0], n[1], n[2], c), tri: (a, b, e) => buf.idx.push(a, b, e) });
     const Pk = new SolidBuf(4), pkSink = sink(Pk, [1, 1, 1]);
     for (const pk of d.parks) {

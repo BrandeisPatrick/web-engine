@@ -25,6 +25,7 @@ system temp folder. Coordinates are the bake frame: metres from the map's centre
 | Is one city's map sound, all gates at once? | `npm run map:check -- <city \| city.json>` | `every judged gate passed`, exit 0 | about 1 min; no (network once) | "When we extend the map, these problems will come over again" |
 | Does our map leave out a real road, narrow it, or build one that is not there? | `node tools/checks/map-vs-osm.mjs <city> [--png=out.png]` | only what is on purpose: Atlanta 486 m cut (its covered side streets and a few ramps), Chicago 323 m, New York and Miami 0 | 30 s first, 1 s cached; no | "Look at your map. You can use Google Maps." |
 | Do two road surfaces fight over the same ground (standard 1.7)? | `node --import ./test/helpers/dom-shim.mjs tools/road-overlaps.mjs <city.json> [--prepare=module:export] [--cut]` | 0 places in every city (Atlanta, Chicago, New York, Miami); `test/road-overlaps.mjs` in `npm test` fails on any | 6 to 11 s; no | "The asset is flashing irregularly." "Is there a way to quickly diagnose where?" |
+| Is a road under the ground, or below the ground beside it with no wall (standard 2.1c)? | `node --import ./test/helpers/dom-shim.mjs tools/checks/buried-roads.mjs <city \| city.json>... [--list=N]` | 0 places of either kind in every city but one known `drop` in Atlanta; `test/buried-roads.mjs` in `npm test` fails on any other | 4 to 7 s a city; no | Freedom Parkway east of Boulevard ran under an unbroken lawn in the game |
 | Is every lane as flat as it is drawn (standard 1.12)? | `node --import ./test/helpers/dom-shim.mjs test/road-smoothness.mjs [--city=...]`; any map: `tools/road-smoothness.mjs <city.json> [--prepare=module:export] [--roads=module:export]` | every line PASS: no step over 1 cm and no change of grade over 5 % in 4.5 m outside its known list (in Atlanta's cutting none over 7 cm or 10 %, the rest printed) | 30 s; no | "The road is not very flat. Sometimes also it looks flat, but it's not very flat." |
 | What does our map look like here? | `node tools/checks/draw-map.mjs <city> <out.png> [--box=x0,z0,x1,z1]` | a picture to set beside the real map | 3 s; Chrome to save a PNG (`.svg` needs none) | "Look at your map" |
 | Where does a city's charted area lie on the real roads, and which roads leave it? | `node tools/checks/area-vs-osm.mjs <city> <out.png> [--box=x0,z0,x1,z1]` | a picture of the parts of `samples/<city>-drive/area.json` (core, districts, corridors, starts) over the real roads, and the list of real roads that cross the outline: the ends a design has to close ([docs/cities/atlanta.md](cities/atlanta.md)) | 40 s first, 3 s cached; Chrome to save a PNG (`.svg` needs none) | "It does not need to be exact 1:1 but important stuff needs to be kept" |
@@ -51,7 +52,8 @@ Runs every gate that needs no browser for one map, in order, and prints one repo
 `samples/public/<city>/map/city.json`; a path reads any baked map, so a larger or new area is checked before it has a
 game page. The gates are the list `GATES` in `tools/checks/map-check.mjs` (adding a gate is one entry): `standard`,
 `bridges` (with it: no road centre line with two points closer than 0.5 m), `rail` (`test/rail-crossings.mjs`: every gap in a track, rail decks at their clear height), `deck-barriers` (below), `overlaps` (`test/road-overlaps.mjs` on this map: any place where
-two road surfaces lie on each other fails, the same limit as `npm test`), `smooth` (`test/road-smoothness.mjs` on this
+two road surfaces lie on each other fails, the same limit as `npm test`), `buried` (`test/buried-roads.mjs` on this
+map: any place where ground is drawn over a road, or over it beside its edge with no wall, fails), `smooth` (`test/road-smoothness.mjs` on this
 map: a step over 1 cm or a kink over 5 % in a lane fails unless it is a known place), `merges`, `roadside`, `real-map` (`--no-osm` skips
 it). A gate that is not strict for the city yet
 prints SEEN lines and does not fail; exit 1 means a judged gate failed. The node suites take `--city=<name>` and
@@ -162,6 +164,53 @@ take the picture with `shots.mjs` from a driver's height to see that the spot no
 There was a quicker scan from centre lines (short splits, roads side by side closer than they are wide). It was
 moved here first and then dropped once this checker existed: it answered the same question less exactly. It stays in
 this branch's history.
+
+### `tools/checks/buried-roads.mjs`: no road under the ground
+
+The check of [rule 2.1c](WORLD_STANDARD.md#2-bridges): a lowered road has an opening, a road that is not lowered
+lies on the ground, and no road is ever under unbroken ground. It builds a city headless as its game does (Atlanta
+with its preparation, its cutting, lawns and car parks; each city's `cityWorld` options) and walks every drivable
+road every 2 m along and every 3 m across its paving, reading the highest ground drawn there: the ground meshes
+(`ground`, `ground-cut`), lawns and parks (`parks`), ponds, and the car parks and plazas in the road mesh. Two kinds
+of place:
+
+- **under**: ground drawn over the road's surface by more than 0.3 m (the road is under it: from above a lawn, from
+  the road a sky with no ground);
+- **drop**: the first ground drawn beside the paving's edge (0.5, 2, 3.5 or 5 m out) stands over the road by more
+  than 0.4 m with nothing between to close the side: no wall collider (a cutting's wall; under a street's deck it
+  stops at the deck) and no bank (the cutting's floor climbing to the ground's height where the ground begins). Below
+  0.4 m a cutting's wall is drawn without a collider, as a kerb.
+
+Each place is the worst sample within 10 m, with its height, the road's class and name, in the bake frame. Sample,
+Atlanta at the commit before the fix:
+
+```text
+atlanta: 138 places where ground is drawn over a road (of 919870 samples)
+    6.19 m     7 samples  motorway_link motorway_link  at (-87.6, -2150)
+    6.18 m     5 samples  motorway_link motorway_link  at (189.6, -767.9)
+atlanta: 159 places where ground beside a road stands over it with no wall or bank (of 919870 samples)
+    6.19 m     8 samples  motorway_link motorway_link  at (419.5, -619.2)
+    6.19 m     6 samples  motorway      Downtown Connector  at (-52, -1731.7)
+```
+
+(two lines of each list.) The cause was the lawns, parks, car parks and plazas: they were draped over the whole
+map and a triangle was dropped only when its centre lay inside the cutting. A lawn triangle is as large as the
+ground's lattice cell (500 m on flat ground), so most of the cutting kept its lawn or car park: Freedom Parkway east
+of Boulevard ran up to 6 m under a lawn, and so did stretches of the Connector, its ramps and the Northeast
+Expressway (the `drop` places looked at were car parks drawn into the cutting beside a road). Now `outsideCut`
+(`src/world/Cutting.js`) cuts every draped layer along the cutting's outline, into the same pieces the ground itself
+is cut into. Atlanta reads 0 `under` places and one known `drop` (below); Chicago, New York and Miami read 0 of both,
+before and after. `test/buried-roads.mjs` holds the four cities to it in `npm test`, with its known list, and
+`map:check`'s `buried` gate runs it on one map.
+
+Known, not fixed: a 0.45 m `drop` at (38.5, -569.9), the ramp up to the Spring Techwood Connector beside the end of
+the street's deck. Its 0.5 m wall is drawn, but within 1.5 m of a deck a wall's collider stops at the deck's
+underside (`cutMeshes`), 1.2 m under the street, which there is below the floor: the wall has no collider.
+
+**When it fires.** An `under` place is a layer draped over a road: find which (`roads`, `parks`, `ponds`, the car
+park's bays) and why it is not cut out there. A `drop` place is a road lower than the ground beside it: a cutting
+whose wall has no collider, a ramp that leaves its cutting without one, or a road the bridge rules lowered under a
+deck with no opening. Take the picture with `shots.mjs` from above and from the road.
 
 ### `tools/road-smoothness.mjs`: is the road as flat as it is drawn?
 

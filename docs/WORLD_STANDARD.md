@@ -295,8 +295,9 @@ A bridge is a road that passes over something. That is the whole definition, and
      main line while their pavings overlap (the gore), and up beside a street it runs along or joins until its
      cutting clears that street's paving.
    - The floor is one paved slab from wall to wall: both carriageways, their shoulders and the median barrier
-     between them, and the ramps (carriageways closer than 40 m share one cutting). No ground, lawn or plaza is
-     draped inside the walls, which stand 1.5 m past a carriageway's paving and 3 m past a ramp's (a
+     between them, and the ramps (carriageways closer than 40 m share one cutting). No ground, lawn, pond, car park
+     or plaza is draped inside the walls (`test/buried-roads.mjs`: none over a road, none over it beside its edge
+     without a wall), which stand 1.5 m past a carriageway's paving and 3 m past a ramp's (a
      shoulder a car may drift onto). A wall runs straight: the outline's 1 m raster is straightened to within 1 m,
      a step of up to 1.5 m in it taken out, the wall moved out to the farthest point it covers but never over a street,
      sidewalk or building beside the cutting (there it moves in, at most 1.5 m, where that clears it; a street across
