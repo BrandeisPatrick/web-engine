@@ -1234,13 +1234,13 @@ export function chartedEnds(data) {
 function stitch(news, list, old, key) {
   const past = list.filter((r) => r.p.some(([x, z]) => !old.inside(x, z))), P = segIndex(past.flatMap((r) => segsOf(r.p)));
   const ends = list.flatMap((r) => [r.p[0], r.p.at(-1)].filter((q) => old.edges.dist(q[0], q[1], 0.5) <= 0.5).map((q) => [q, r[key]]));
-  const n = { joined: 0, dropped: 0 };
+  const n = { joined: 0, dropped: 0, orphans: [] };
   const keep = news.filter((r) => {
     if (past.length && r.p.every(([x, z]) => P.dist(x, z, 1.5) <= 1.5)) { n.dropped++; return false; }
     for (const i of [0, r.p.length - 1]) {
       if (old.edges.dist(r.p[i][0], r.p[i][1], 0.1) > 0.1) continue;
       const m = ends.find(([e, c]) => c === r[key] && Math.hypot(e[0] - r.p[i][0], e[1] - r.p[i][1]) < 2);
-      if (!m) { n.dropped++; return false; }
+      if (!m) { n.dropped++; n.orphans.push(`${r[key]} at ${r.p[i].map(Math.round)}`); return false; }
       r.p[i] = [...m[0]]; n.joined++;
     }
     return true;
@@ -1271,6 +1271,7 @@ async function addArea(opts) {
   const own = structuredClone(d.buildings), fit = { roads: t.roads, buildings: [...t.buildings, ...own] }, f = fitRoads(fit);
   t.roads = fit.roads;
   console.log(`  stitched: ${s.joined} road and ${r.joined} track ends go on from the map's, ${s.dropped} road and ${r.dropped} track pieces dropped (the map does not carry them to its edge); standard: ${f.carPark + f.inside + f.blocked} ways dropped, ${f.narrowed + f.shoulders} narrowed, ${f.raised} buildings raised${own.some((b, i) => b.mh !== d.buildings[i].mh) ? ' (one of the map\'s own wanted raising: left as it is)' : ''}`);
+  if (s.orphans.length + r.orphans.length) console.log(`  left out at the map's edge: ${[...s.orphans, ...r.orphans].join('; ')}`);
   for (const k of Object.keys(t)) if (k !== 'uses' && k !== 'land') d[k] = [...(d[k] || []), ...t[k]];
   d.uses = [...(d.uses || []), ...(t.uses || [])].sort((a, b) => Math.abs(signedArea(b.p)) - Math.abs(signedArea(a.p)));
   Object.assign(d, { v: 2, bounds: A.bounds, size: SIZE, outer: OUTER, charted: A.charted });
