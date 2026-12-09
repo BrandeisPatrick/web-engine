@@ -15,7 +15,7 @@ audio and DOM HUD widgets. You write the game; the engine has no scene editor an
 In this repository: copy the folder to `samples/<name>/`, run `npm run dev` and open `http://localhost:5190/<name>/`.
 No registration is needed (`vite.config.js` finds every `samples/<name>/index.html`); a starter or tool gets a link on
 `samples/index.html`, a city a line in `samples/shared/cities.js` (the landing page's picker; `node tools/city-cards.mjs` writes its
-picture and download size). Each starter is one `main.js` of under 200 lines; every block says what a game would change.
+picture and download size; while `FOCUS` there names a city, the landing page opens it instead of the picker). Each starter is one `main.js` of under 200 lines; every block says what a game would change.
 [docs/HOWTO.md](docs/HOWTO.md) has the same code one task at a time.
 
 ## Commands

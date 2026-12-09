@@ -18,8 +18,8 @@ city-scale worlds come as plain JavaScript modules in one package, `@vibe/engine
 
 ## Demos
 
-Four cities to drive in, each in the browser on a computer or a phone, with nothing to install. The landing page
-is a city picker: only the city you choose is downloaded.
+Four cities to drive in, each in the browser on a computer or a phone, with nothing to install. For now the
+landing page opens Atlanta, the one city being worked on; the other three are paused and open from their links below.
 
 <table>
   <tr>

@@ -73,6 +73,7 @@ import { AudioBus, SoundBank } from '@vibe/engine/audio';
 import { MapWorld, roadStyle, LooseProps, LOOSE_TYPES, roadworks, loadRoadsideKit, loadWallKit, loadBuildingKit, loadStreetKit } from '@vibe/engine/world';
 import { CityLights } from './city-lights.js';
 import { createPlayerCar, loadCarModels } from './city-car.js';
+import { FOCUS } from './cities.js';
 
 // keyboard (W S / arrows, A D, Space or X handbrake, R back on the street, B look back), gamepad (RT / LT,
 // left stick, B / right-stick click handbrake, X reset) and touch: the engine's driving actions without the
@@ -152,9 +153,11 @@ export function startCity(city) {
     landscape: true, soundNote: 'This game has sound', ...city.shell, quality: Q, storageKey: city.name,
     defaults: { ...(assist ? { assist: true } : {}), ...(cars.length > 1 ? { car: city.car || cars[0].id } : {}) },
   });
-  const back = Object.assign(document.createElement('a'), { href: import.meta.env.BASE_URL, textContent: 'Change city' }); // the picker
-  back.style.cssText = 'display:block;margin-top:2px;padding:12px 0;font-size:13px;line-height:20px;text-align:center;color:inherit';
-  shell.pauseCard.append(back);
+  if (!FOCUS) { // back to the picker, unless one city is in focus (cities.js)
+    const back = Object.assign(document.createElement('a'), { href: import.meta.env.BASE_URL, textContent: 'Change city' });
+    back.style.cssText = 'display:block;margin-top:2px;padding:12px 0;font-size:13px;line-height:20px;text-align:center;color:inherit';
+    shell.pauseCard.append(back);
+  }
   const game = {
     city, params, flag, Q, S, shell, assist, desk, cars, held: false, street: ['', ''],
     lookName: params.get('look') === 'low' ? 'low' : 'open', // the demos' looks: 'open' (default) or ?look=low

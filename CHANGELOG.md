@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- One city in focus (the owner: "pause all other maps", "hide the map selection screen"): `FOCUS` in
+  `samples/shared/cities.js` names Atlanta, so the landing page opens Atlanta instead of the picker and the pause card
+  has no "Change city". The other cities still build and run at their own URLs; `FOCUS = null` brings the picker back.
+  `test/browser/city-picker.mjs` checks whichever is set.
 - Deck forks, ramps side by side and the last rough places of rule 1.12 (the owner: "The road is not very flat.
   Sometimes also it looks flat, but it's not very flat."). Before and after, per place:
   - Where a ramp leaves a deck (a fork, three deck pieces at one node) each branch was rounded on its own and ended
