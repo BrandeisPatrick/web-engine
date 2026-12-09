@@ -144,7 +144,7 @@ export function createGroundMaterial(urbanMap, renderer, { lawn = false } = {}) 
     uNight: { value: 0 },
     // the verge class (Verge.js): off until MapWorld's `verge` bakes it; 1 everywhere in its box, 2 by the urban weight
     uVergeOn: { value: 0 }, uVerge: { value: null }, uVergeRect: { value: new THREE.Vector4(0, 0, 1, 1) },
-    uVergeOut: { value: 0 }, // 1: past its box too, the verge's grass (a map with an outline: Edges.js)
+    uVergeOut: { value: 0 }, // 1: past a map's outline the land goes on (Edges.js marks it in the verge texture)
     uVGrass: { value: null }, uVConc: { value: null }, uVSize: { value: new THREE.Vector2(2, 1.8) },
   };
   m.userData.u = u;
@@ -226,13 +226,16 @@ float gNat = 0.0, gDet = 0.0, gStreet = 0.0;
     vec2 vu = (p - uVergeRect.xy) * uVergeRect.zw;
     vec4 vc = texture2D(uVerge, vu); // a: ground the map's land use says something about (natural land class or not)
     float vin = step(0.0, vu.x) * step(vu.x, 1.0) * step(0.0, vu.y) * step(vu.y, 1.0);
-    if (uVergeOut > 0.5 && vin < 0.5) { // past the box (uVergeOut): mown grass going rough in patches away from it
+    // past a map's outline (uVergeOut, Edges.js): the texels it marks (g = b = 1: gravel and rough grass never meet; a,
+    // the distance out / 400 m; r, a car park) and all past the box
+    float far = 0.0, fd = 1.0;
+    if (uVergeOut > 0.5) {
       vec2 ov = max(-vu, vu - 1.0) / uVergeRect.zw;
-      vc = vec4(0.0, 0.0, smoothstep(0.45, 0.7, shNoise(p / 170.0) * 0.75 + shNoise(p / 37.0) * 0.25) * smoothstep(40.0, 260.0, max(ov.x, ov.y)), 1.0);
-      vin = 1.0;
+      far = vin < 0.5 ? 1.0 : smoothstep(0.6, 0.95, min(vc.g, vc.b));
+      fd = min(1.0, vc.a + max(0.0, max(ov.x, ov.y)) / 400.0);
     }
     // (not over the context ring's painted streets and yards past the city's box: they are its ground there)
-    float vw = (uVergeOn > 1.5 ? max(urban, smoothstep(0.3, 0.7, vc.a)) : 1.0) * (inCity ? 1.0 : 1.0 - cls.a) * vin;
+    float vw = (uVergeOn > 1.5 ? max(urban, smoothstep(0.3, 0.7, vc.a)) : 1.0) * (inCity ? 1.0 : 1.0 - cls.a) * vin * (1.0 - far);
     if (vw > 0.0) {
       float conc = smoothstep(0.3, 0.7, vc.r), grav = smoothstep(0.3, 0.7, vc.g), rough = smoothstep(0.3, 0.7, vc.b);
       vec3 gr = texture2D(uVGrass, p / uVSize.x).rgb;
@@ -254,6 +257,35 @@ float gNat = 0.0, gDet = 0.0, gStreet = 0.0;
       vec3 co = vec3(dot(texture2D(uVConc, p / uVSize.y).rgb, vec3(0.333))) * vec3(0.97, 0.96, 0.94) * (0.95 + 0.25 * mac) * 1.15; // grey: the tinted map read as dirt
       diffuseColor.rgb = mix(diffuseColor.rgb, mix(mix(mix(gr, rg, rough), gv, grav), co, conc), vw);
       gNat *= 1.0 - vw; gStreet *= 1.0 - vw;
+    }
+    if (far > 0.0) { // a city's outskirts seen from above, under the houses Edges.js places on the same grid's streets
+      vec2 r = p - uGrid.xy;
+      float a = uAng[r.x >= 0.0 ? (r.y >= 0.0 ? 0 : 1) : (r.y >= 0.0 ? 3 : 2)];
+      vec2 ua = vec2(cos(a), sin(a)), gc = vec2(dot(r, ua), dot(r, vec2(-ua.y, ua.x))) / uBlock.xy;
+      vec2 e = uBlock.xy * (0.5 - abs(gc - floor(gc + 0.5)));                 // m to the streets' centre lines
+      float ed = min(e.x, e.y), aw = max(0.6, fwidth(ed)), fw = max(fwidth(p.x), fwidth(p.y));
+      float st = (1.0 - smoothstep(4.0 - aw, 4.0 + aw, ed)) * smoothstep(0.12, 0.22, fd); // 8 m wide, from past the tree line
+      // tree canopy in clumps over the lawns, more of it further out: crowns of about 8 m lit on top (the pattern fades to
+      // its mean where a pixel covers a crown)
+      float det = 1.0 - smoothstep(1.5, 5.0, fw), d1 = 1.0, hc = 0.5;
+      vec2 cp = p / 8.0, ci = floor(cp), cf = cp - ci;
+      if (det > 0.0) for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+        vec2 o = vec2(float(i), float(j)), h = vec2(shHash(ci + o), shHash(ci + o + 17.17)), dd = o + 0.15 + 0.7 * h - cf;
+        float q = dot(dd, dd);
+        if (q < d1) { d1 = q; hc = h.x; }
+      }
+      float dome = mix(0.5, 1.0 - smoothstep(0.04, 0.55, d1), det);
+      float wood = shNoise(p / 160.0) * 0.55 + shNoise(p / 53.0 + 3.7) * 0.3 + shNoise(p / 17.0 + 8.1) * 0.15 + (dome - 0.5) * 0.08;
+      float th = mix(0.47, 0.37, smoothstep(0.05, 0.8, fd)), can = smoothstep(th - 0.025, th + 0.025, wood);
+      vec3 cc = mix(vec3(0.04, 0.066, 0.022), vec3(0.085, 0.125, 0.04), dome) * mix(vec3(1.0), mix(vec3(0.85, 0.95, 1.1), vec3(1.15, 1.05, 0.8), hc), det);
+      vec3 fc = texture2D(uVGrass, p / uVSize.x).rgb * (0.85 + 0.3 * shNoise(p / 23.0));
+      ${lawn ? 'fc = gLawn(fc, p, 0.0); // the lawns, as the verge\'s' : 'fc *= vec3(0.74, 1.0, 0.52);'}
+      float lot = vin * vc.r;
+      fc = mix(fc, vec3(0.095, 0.095, 0.09) * (0.9 + 0.2 * shNoise(p / 4.0)), lot);
+      fc = mix(fc, vec3(0.042, 0.042, 0.046), st);
+      fc = mix(fc, cc, can * (1.0 - 0.6 * st) * (1.0 - lot));
+      diffuseColor.rgb = mix(diffuseColor.rgb, fc, far);
+      gNat *= 1.0 - far; gStreet = mix(gStreet, st * (1.0 - can), far);
     }
   }
 }`)

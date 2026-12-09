@@ -57,7 +57,7 @@ import { BuildingKit } from './BuildingKit.js';
 import { Terrain, GroundSurface, drapePolygon } from './Terrain.js';
 import { tiles, wallRuns } from './Cutting.js';
 import { loadMapData, prepareMapData, generateProceduralCity, assetBase } from './MapData.js';
-import { mulberry32, signedArea, sanitizeRing, pointInRing, ringBounds, hashStr, clamp, lerp, landPoly, landAt, clipRing } from './geom.js';
+import { mulberry32, signedArea, sanitizeRing, pointInRing, ringBounds, hashStr, clamp, lerp, landPoly, landAt, clipRing, gridAngles, quadOf } from './geom.js';
 import { Traffic } from './Traffic.js';
 import { createWaterMaterial, makeWaterNormalMap, setWaterRefraction as setMaterialRefraction, setWaterSceneTextures, updateWaterRefraction } from './Water.js';
 import { SceneCopy } from '../render/SceneCopy.js';
@@ -355,7 +355,7 @@ export class MapWorld {
       net: this.net, raster: this.raster, colliders: this.colliders, data, isLand: (x, z) => this.isLand(x, z), groundAt: (x, z) => this._groundAt(x, z),
       seed: PO.seed ?? 4242, streets: PO.streets || null, signStyle: PO.signStyle || null, trees: this.edges ? { ...VO, max: (VO.max || MAX_TREES) + this.edges.plant.length } : VO,
       lights: LO, skipLamps: RS ? (st) => RS.lampless.has(st) : null, reach: o.reach || 1,
-      kit: o.street ? o.street.kit : null, city: o.street ? o.street.city : null, lots: this.lots, plant: this.edges ? [...((this.verge && this.verge.plant) || []), ...this.edges.plant] : this.verge && this.verge.plant,
+      kit: o.street ? o.street.kit : null, city: o.street ? o.street.city : null, lots: this.lots, plant: this.edges ? [...this.edges.plant, ...((this.verge && this.verge.plant) || [])] : this.verge && this.verge.plant, // (the tree line before the bare ground's: past the cap the last are left out)
     });
     this.group.add(this.props.build());
     if (RS) { this.roadside = RS; this.group.add(RS.build({ colliders: this.colliders, lampHeads: this.props.lampHeads })); }
@@ -1150,18 +1150,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     const ch = d.charted ? this.charted : null;
     const radius = ch ? (x, z) => halfW + (ch.has(x, z) ? 0 : ch.edge(x, z)) : (x, z) => Math.hypot(x - cx, z - cz);
     // dominant street-grid angle per quadrant from the real roads
-    const acc = [[0, 0], [0, 0], [0, 0], [0, 0]];
-    const quad = (x, z) => (x >= cx ? (z >= cz ? 0 : 1) : (z >= cz ? 3 : 2));
-    for (const r of d.roads) {
-      if (!r || !r.p || /^(footway|path|steps|cycleway|service|pedestrian|track)$/.test(r.c)) continue;
-      for (let i = 0; i + 1 < r.p.length; i++) {
-        const a = r.p[i], c = r.p[i + 1], dx = c[0] - a[0], dz = c[1] - a[1], L = Math.hypot(dx, dz);
-        if (L < 5) continue;
-        const th = Math.atan2(dz, dx) * 4, q = quad((a[0] + c[0]) / 2, (a[1] + c[1]) / 2);
-        acc[q][0] += Math.cos(th) * L; acc[q][1] += Math.sin(th) * L;
-      }
-    }
-    const angles = acc.map(([c, s]) => Math.atan2(s, c) / 4);
+    const quad = (x, z) => quadOf(x, z, cx, cz), angles = gridAngles(d.roads, cx, cz);
     const rnd = mulberry32(777);
     const BW = 128, BH = 92, street = 9.5;
     const seen = new Set();
@@ -1226,7 +1215,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
   _makeOuterLots(angles, cx, cz, Rout, BW, BH, street, inCity, blocked, radius) {
     const OB = this.outerBox, rnd = mulberry32(4243);
     const lots = this._outerLots = [];
-    const quad = (x, z) => (x >= cx ? (z >= cz ? 0 : 1) : (z >= cz ? 3 : 2));
+    const quad = (x, z) => quadOf(x, z, cx, cz);
     const maxD = Math.max(...[[OB.minX, OB.minZ], [OB.maxX, OB.minZ], [OB.minX, OB.maxZ], [OB.maxX, OB.maxZ]].map(([x, z]) => Math.hypot(x - cx, z - cz)));
     const inBox = (x, z) => x > OB.minX + 30 && x < OB.maxX - 30 && z > OB.minZ + 30 && z < OB.maxZ - 30;
     // mainland only (the islands get their own treatment in Shore.js)

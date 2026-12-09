@@ -1,8 +1,8 @@
 // The edge of a map with an outline (world/Edges.js) on test/fixtures/map-outline.json (an L; eight road ends on its
 // outline): every drivable end closed on the wall's line with a collider, the fence everywhere else along it, designed
 // ends (a barrier mid-street, a real end, a road running on), the traffic cut before every closure, the carriageways
-// drawn on past the outline, the land past it outside the chart; a work zone into an exit on road-merges.json given an
-// outline; and a box map left alone.
+// drawn on past the outline, the land past it outside the chart (houses in rows on the streets, shops along the main
+// roads, clumps near the outline); a work zone into an exit on road-merges.json given an outline; and a box map left alone.
 // Run: node --import ./test/helpers/dom-shim.mjs test/map-edges.mjs
 import fs from 'node:fs';
 import * as THREE from 'three';
@@ -27,7 +27,7 @@ const w = await build(fixture(), { designed });
 const E = w.edges, C = w.charted, o = w.offset, I = 6;
 const at = (x, z) => [x - o.x, z - o.z]; // bake -> world
 const rule = E.closures.filter((c) => c.by === 'rule'), des = E.closures.filter((c) => c.by === 'designed');
-console.log(`fixture: ${E.closures.length} closures, ${E.pieces.length} pieces (${E.counts.fenceM.toFixed(0)} m fence, ${E.counts.barrierM.toFixed(0)} m barrier), ${E.runs.length} runs, ${E.plant.length} trees, ${E.blocks.length} blocks, ${E.clumps.length} clumps`);
+console.log(`fixture: ${E.closures.length} closures, ${E.pieces.length} pieces (${E.counts.fenceM.toFixed(0)} m fence, ${E.counts.barrierM.toFixed(0)} m barrier), ${E.runs.length} runs, ${E.plant.length} trees, ${E.houses.length} houses, ${E.shops.length} shops, ${E.clumps.length} clumps`);
 
 // ---- the rule: six ends closed (both of Long Avenue, both of Cross Street, the two residential streets' far ends)
 check('rule: a closure at each drivable end but the real end and the run (6), on the wall line', rule.length === 6 && rule.every((c) => C.has(c.x, c.z) && Math.abs(C.edge(c.x, c.z) - I - 0.35) < 0.6), rule.map((c) => `${c.road} ${C.edge(c.x, c.z).toFixed(2)}`).join(', '));
@@ -65,12 +65,21 @@ check('traffic: the run\'s traffic drives on 400 m past the outline', !!res && r
 
 // ---- the carriageways drawn on: from each closed end and the run, all outside the chart
 const runOf = (x, z) => E.runs.find((r) => r.pts.some((p) => Math.hypot(p[0] - x, p[1] - z) < 1));
-check('runs: the six closed ends drawn on 60 m, the run 400 m, outside the chart', E.runs.length === 7 && E.runs.every((r) => r.pts.every((p) => !C.has(p[0], p[1]) || C.edge(p[0], p[1]) < 0.5)) && Math.abs(E.counts.runM - (6 * 60 + 400)) < 1 && !!runOf(...runEnd), `${E.runs.length} runs, ${E.counts.runM} m`);
+check('runs: the six closed ends drawn on (the primary 200 m, the secondary 140, the streets 60), the run 400 m, outside the chart', E.runs.length === 7 && E.runs.every((r) => r.pts.every((p) => !C.has(p[0], p[1]) || C.edge(p[0], p[1]) < 0.5)) && Math.abs(E.counts.runM - (2 * 200 + 2 * 140 + 2 * 60 + 400)) < 1 && !!runOf(...runEnd), `${E.runs.length} runs, ${E.counts.runM} m`);
 
 // ---- the land past the outline
 const out = (x, z, d0) => !C.has(x, z) && C.edge(x, z) >= d0;
 const offRuns = (x, z, r) => E.runs.every((q) => q.pts.every((p) => Math.hypot(p[0] - x, p[1] - z) > r));
-check('land: the tree line 9 to 44 m out, blocks 42 m and clumps 75 m out or more, none on a run', E.plant.length > 300 && E.plant.every(([x, z]) => out(x, z, 9) && C.edge(x, z) < 44 && offRuns(x, z, 5)) && E.blocks.length > 100 && E.blocks.every(([x, z]) => out(x, z, 42) && offRuns(x, z, 20)) && E.clumps.length > 100 && E.clumps.every(([x, z]) => out(x, z, 75)), `${E.plant.length} trees, ${E.blocks.length} blocks, ${E.clumps.length} clumps`);
+check('land: the tree line 9 to 44 m out, houses 30 m and shops and clumps 18 m out or more, none on a run', E.plant.length > 300 && E.plant.every(([x, z]) => out(x, z, 9) && C.edge(x, z) < 44 && offRuns(x, z, 5)) && E.houses.length > 500 && E.houses.every(([x, z]) => out(x, z, 30) && offRuns(x, z, 10)) && E.shops.length > 4 && E.shops.every(([x, z]) => out(x, z, 18) && offRuns(x, z, 12)) && E.clumps.length > 100 && E.clumps.every(([x, z]) => out(x, z, 18)), `${E.plant.length} trees, ${E.houses.length} houses, ${E.shops.length} shops, ${E.clumps.length} clumps`);
+// rows: each house on a run's row (facing it) or on one of the two rows of its grid block (16 m in from a street)
+const G = E.grid, onRun = (x, z) => E.runs.some((r) => r.pts.some((p) => Math.hypot(p[0] - x, p[1] - z) < r.hw + 26));
+const onRow = ([x, z, , , yaw]) => {
+  const q = x >= G.cx ? (z >= G.cz ? 0 : 1) : (z >= G.cz ? 3 : 2), a = G.angles[q], c = (-(x - G.cx) * Math.sin(a) + (z - G.cz) * Math.cos(a)) / G.BH;
+  return Math.abs(Math.abs(c - Math.round(c)) * G.BH - (G.BH / 2 - 16)) < 0.6 && Math.abs(Math.sin(yaw + a)) < 0.06;
+};
+const offRow = E.houses.filter((h) => !onRow(h) && !onRun(h[0], h[1]));
+check('land: houses in rows, along the runs or along their grid block\'s long sides, the ridge along the street', offRow.length === 0, `${offRow.length} of ${E.houses.length} off`);
+check('land: shops (and their car parks) only along the main roads\' runs', E.shops.every(([x, z]) => E.runs.some((r) => /trunk|primary|secondary/.test(r.base) && r.pts.some((p) => Math.hypot(p[0] - x, p[1] - z) < r.hw + 45))) && E.lots.length === E.shops.length);
 check('land: the tree line joins the world\'s trees past their cap', w.props.counts.trees >= E.plant.length);
 
 // ---- a work zone (taper) on test/fixtures/road-merges.json given an outline: a freeway north (-z) with an exit at z -100
@@ -86,7 +95,8 @@ check('taper: drums from the far (west) edge 300 m back to the main line\'s east
 const onRamp = (p) => { const q = exit.pts; for (let i = 0; i + 1 < q.length; i++) { const dx = q[i + 1][0] - q[i][0], dz = q[i + 1][1] - q[i][1], L2 = dx * dx + dz * dz, t = Math.max(0, Math.min(1, ((p.x - q[i][0]) * dx + (p.z - q[i][1]) * dz) / L2)); if (Math.hypot(q[i][0] + dx * t - p.x, q[i][1] + dz * t - p.z) < exit.st.hw) return true; } return false; };
 check('taper: a line of drums across the main line 30 m past the gore, none on the exit', line.length >= 4 && line.every((p) => Math.abs(p.z - (-130 - ot.z)) < 1) && !line.some(onRamp), `${line.length} across`);
 check('the rule on roads that run on past the outline: the freeway closed at both its ends, on the wall\'s line', T.closures.filter((c) => c.by === 'rule' && c.road === 'Test Freeway').length === 2);
-check('taper: an arrow board where it starts and the exit sign before it, ALL TRAFFIC MUST EXIT', T.signs.some((g) => /^arrow/.test(g.face)) && T.signs.some((g) => g.face === 'exit'));
+const arrows = T.signs.filter((g) => /^arrow/.test(g.face)), exits = T.signs.filter((g) => g.face === 'exit');
+check('taper: arrow boards where it starts and halfway, ALL TRAFFIC MUST EXIT on both shoulders 40 and 220 m before it', arrows.length === 2 && arrows.some((g) => Math.abs(g.z - (212 - ot.z)) < 1) && arrows.some((g) => Math.abs(g.z - (50 - ot.z)) < 1) && exits.length === 4 && [240, 420].every((z) => exits.filter((g) => Math.abs(g.z - (z - ot.z)) < 1).map((g) => Math.sign(lat(g))).sort().join() === '-1,1'), `${arrows.length} arrow boards, exits at ${exits.map((g) => `${(g.z + ot.z).toFixed(0)}/${lat(g).toFixed(1)}`).join(' ')}`);
 const tr = TrafficSim.roadsFrom(wt.net), onMain = tr.filter((r) => r.st.base === 'motorway' && !r.st.link);
 check('taper: no traffic on the main line past the gore, the exit and the way to the gore kept', !onMain.some((r) => r.pts.some((p) => p[1] < -100 - ot.z - 1 && Math.abs(lat({ x: p[0] })) < 12)) && tr.some((r) => r.st.link && r.pts.some((p) => p[1] < -150 - ot.z)) && onMain.some((r) => r.pts.some((p) => p[1] > 0 - ot.z)));
 

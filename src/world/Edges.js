@@ -1,20 +1,25 @@
 // Edges: what a driver meets at the edge of a map with an outline (city.json v2 `charted`; ENGINE.md "A map that is
 // not a square"). Every road that leaves the chart is closed where it meets the edge wall (the city kit's, `inset` m
 // inside the outline) and drawn on, empty, a short way past it; between the roads a fence stands on the wall's line, so
-// the wall is never invisible; past the outline the land goes on: the verge's grass to the horizon (Shore.js
-// uVergeOut), a tree line just outside (the world's own trees), low blocks and tree clumps beyond. A box map (no
-// outline) gets none of it.
+// the wall is never invisible; past the outline the land goes on as a city's outskirts: a tree line just outside (the
+// world's own trees), houses in rows along the runs and along a street grid carrying on the map's own (its quadrants'
+// angles, MapWorld's context ring's), shops and car parks along the main roads near the outline, tree clumps in the
+// yards there, thinning out to canopy; the ground under it all (with the verge) painted by the ground material
+// (Shore.js uVergeOut: the grid's streets, lawns, car parks and tree canopy in clumps, more of it further out). A box
+// map (no outline) gets none of it.
 //
 //   new MapWorld({ ..., verge: true, edges: { inset: 6, designed, thin: !desktop } })      world.edges after load
 //   world.edges.spots      the work zones' drums for LooseProps (the car knocks them over)
 //   world.edges.closures   [{ x, z, dx, dz, kind, by, road }]: each closed road (dx, dz: the way out of the chart)
-//   world.edges.runs       [{ pts, hs, hw }]: the carriageways drawn on past the outline
+//   world.edges.runs       [{ pts, hs, hw, base, out }]: the carriageways drawn on past the outline (out: from the outline)
+//   world.edges.houses / shops / clumps   the land past it ([x, z, ...]; houses and shops [x, z, w, d, yaw, h, colour])
 //   world.edges.counts     what was placed (MapWorld stats.edges)
 //
 // The rule, at each end of a road on the outline (docs/cities/atlanta.md section 4): on the wall's line, plastic
 // road-works barriers across the paving with a ROAD CLOSED sign (a freeway: a concrete barrier), the carriageway drawn
-// on past the outline (a street 60 m, a freeway 260 m); a service road ends at the fence (a gate). Traffic turns round
-// just before the barrier; a one-way street out of the chart is cut back to where cars can leave it (its last junction).
+// on past the outline (a street 60 m, a main road 140 to 200 m, a freeway 260 m); a service road ends at the fence (a
+// gate). Traffic turns round just before the barrier; a one-way street out of the chart is cut back to where cars can
+// leave it (its last junction).
 // A one-way carriageway closed behind its traffic is left empty on to where traffic joins it (a merge).
 // Designed ends (`designed`, the city's own file, e.g. samples/atlanta-drive/edges.json; positions in the bake frame;
 // world.edges.designed[].result says what became of each barrier: placed, rule (the rule's closure is there), unplaced):
@@ -24,12 +29,13 @@
 //       within 30 m of a rule's closure on the same road is left to the rule
 //   { at, type: 'taper', from, c? }
 //       a work zone on the carriageway nearest `at`: drums over `from` m moving every lane into the exit that leaves there,
-//       an arrow board, ALL TRAFFIC MUST EXIT, drums across the main line past the gore; its traffic all exits
+//       arrow boards where it starts and halfway, ALL TRAFFIC MUST EXIT on both shoulders 40 and 220 m before it, drums
+//       across the main line past the gore; its traffic all exits
 //   { at, type: 'none' }        the road ends within 50 m are real ends: the fence across, nothing past
 //   { at, type: 'run', len? }   the road ends within 50 m (not ramps) run on into the backdrop: no closure, the
 //                               carriageway drawn `len` m on (1500; thin 800), its traffic with it
 // Drawing: the barriers, the fence, signs and arrow boards are one mesh on a small canvas atlas (MapWorld tiles it); the
-// blocks and the tree clumps past the outline one InstancedMesh each per 1200 m cell; the carriageways past the closures
+// houses, shops and clumps past the outline one InstancedMesh each per 1600 m cell; the carriageways past the closures
 // go into the road mesh (RoadNetwork.ribbon); the tree line joins the world's trees (Props `plant`). Colliders: the
 // barriers' (kind 6); the fence stands on the edge wall's face, which stops the car.
 import * as THREE from 'three';
@@ -37,10 +43,13 @@ import { LOOSE_TYPES } from './LooseProps.js';
 import { prep, samplePolyline, RBIT } from './RoadNetwork.js';
 import { lineBoxes } from './Cutting.js';
 import { createBlockMaterial } from './Shore.js';
-import { mulberry32, hash2 } from './geom.js';
+import { mulberry32, hash2, pnoise, smoothstep, gridAngles, quadOf } from './geom.js';
+import { edt2d } from './Water.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const MODULE = 2;                                   // m: a piece along the wall's line
-const RUN = { motorway: 260, trunk: 160 };          // m drawn past the outline (other streets 60)
+const RUN = { motorway: 260, trunk: 200, primary: 200, secondary: 140 }; // m drawn past the outline (other streets 60)
+const ARTERIAL = new Set(['trunk', 'primary', 'secondary']); // main roads: shops line their runs
 const DRIVABLE = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'living_street', 'road']);
 const GRADE = 0.04;                                 // a raised end's carriageway down to the ground
 const RANK = { fence: 0, works: 1, jersey: 2, open: 3 };
@@ -56,8 +65,8 @@ export class Edges {
     this.world = world; this.inset = inset; this.thin = thin;
     this.designed = (designed || []).map((d) => ({ ...d, x: d.at[0] - off.x, z: d.at[1] - off.z }));
     /** @type {any[]} */ this.closures = []; /** @type {any[]} */ this.runs = []; /** @type {any[]} */ this.spots = [];
-    /** @type {number[][]} */ this.plant = []; this.pieces = []; this.signs = []; this.blocks = []; this.clumps = [];
-    this.counts = { closures: 0, designed: 0, unplaced: 0, runs: 0, runM: 0, fenceM: 0, barrierM: 0, signs: 0, drums: 0, trees: 0, blocks: 0, clumps: 0, cut: 0 };
+    /** @type {number[][]} */ this.plant = []; this.pieces = []; this.signs = []; this.houses = []; this.shops = []; this.lots = []; this.clumps = [];
+    this.counts = { closures: 0, designed: 0, unplaced: 0, runs: 0, runM: 0, fenceM: 0, barrierM: 0, signs: 0, drums: 0, trees: 0, houses: 0, shops: 0, clumps: 0, cut: 0 };
     this.group = new THREE.Group(); this.group.name = 'edges';
   }
 
@@ -163,9 +172,6 @@ export class Edges {
     }
     this.counts.closures = this.closures.length;
     this.land();
-    // the ground past the verge's box: its grass (Shore.js), not the bare base
-    const u = W.mat && W.mat.ground && W.mat.ground.userData.u;
-    if (u && u.uVergeOut) u.uVergeOut.value = 1;
     return this;
   }
 
@@ -205,7 +211,7 @@ export class Edges {
     }
     // the carriageway back from the gore, through the ways that lead into e, far enough for the taper and its sign
     const from = d.from || 300, chain = [{ e, o: 0 }];
-    for (let r = e, k = 0; k < 20 && sx - chain[0].o < from + 172 && (r = T.before(r)); k++) chain.unshift({ e: r, o: chain[0].o - r.pp.L });
+    for (let r = e, k = 0; k < 20 && sx - chain[0].o < from + 240 && (r = T.before(r)); k++) chain.unshift({ e: r, o: chain[0].o - r.pp.L });
     const loc = (S) => { let c = chain[0]; for (const q of chain) if (S >= q.o) c = q; return { e: c.e, s: Math.max(0, Math.min(c.e.pp.L, S - c.o)) }; };
     const S0 = Math.max(chain[0].o, sx - from), edge = (S, sd) => { const { e: r, s } = loc(S); return r.edge ? r.edge(s, sd) : r.st.hw; };
     const at = (S, u) => { const { e: r, s } = loc(S), [x, z, tx, tz] = samplePolyline(r.pts, r.pp, s); return { x: x - tz * u, z: z + tx * u, y: heightOn(net, r, s), yaw: Math.atan2(-tx, -tz), tx, tz }; };
@@ -213,18 +219,19 @@ export class Edges {
     // from the far edge where it starts to the main line's edge at the gore (the edge of the way on past it: the exit
     // lane is not in it), then a line across that way 30 m on
     const next = T.after(e), sideN = (r, s, sd) => (r.edge ? r.edge(s, sd) : r.st.hw), uEnd = side * ((next ? sideN(next, 0, side) : edge(sx, side)) - 0.6);
-    for (let n = Math.max(1, Math.round((sx - S0) / 12)), k = 0; k <= n; k++) {
-      const S = S0 + ((sx - S0) * k) / n, f = k / n;
-      drum(S, -side * (edge(S, -side) - 0.6) * (1 - f) + uEnd * f);
-    }
+    const line = (S) => { const f = (S - S0) / (sx - S0); return -side * (edge(S, -side) - 0.6) * (1 - f) + uEnd * f; };
+    for (let n = Math.max(1, Math.round((sx - S0) / 6)), k = 0; k <= n; k++) drum(S0 + ((sx - S0) * k) / n, line(S0 + ((sx - S0) * k) / n));
     if (next) {
       const sg = Math.min(30, next.pp.L - 1), [x, z, tx, tz] = samplePolyline(next.pts, next.pp, sg);
       for (let u = -sideN(next, sg, -1) + 0.5; u <= sideN(next, sg, 1) - 0.5; u += 1.7) { this.spots.push({ type: 'drum', x: x - tz * u, z: z + tx * u, yaw: Math.atan2(-tx, -tz) }); this.counts.drums++; }
     }
-    // the arrow board in the closed lanes where the taper starts, the sign before it on the exit's side
-    const b = at(Math.max(chain[0].o, S0 - 12), -side * (edge(S0, -side) - 1.8)), g = at(Math.max(chain[0].o, S0 - 160), side * (edge(S0 - 160, side) + 1.6));
-    this.signs.push({ x: b.x, z: b.z, y: b.y, fx: -b.tx, fz: -b.tz, face: side > 0 ? 'arrowR' : 'arrowL' }, { x: g.x, z: g.z, y: g.y, fx: -g.tx, fz: -g.tz, face: 'exit' });
-    this.counts.signs += 2;
+    // arrow boards in the closed lanes where the taper starts and halfway along it; ALL TRAFFIC MUST EXIT on both
+    // shoulders 40 and 220 m before it (on the exit's side over the shoulder, on the other on the median's barrier line)
+    const sign = (q, face) => { this.signs.push({ x: q.x, z: q.z, y: q.y, fx: -q.tx, fz: -q.tz, face }); this.counts.signs++; };
+    const arrow = side > 0 ? 'arrowR' : 'arrowL', Sm = (S0 + sx) / 2;
+    sign(at(Math.max(chain[0].o, S0 - 12), -side * (edge(S0, -side) - 1.8)), arrow);
+    sign(at(Sm, line(Sm) - side * 3), arrow);
+    for (const S of [S0 - 40, S0 - 220]) if (S >= chain[0].o) for (const sd of [side, -side]) sign(at(S, sd * (edge(S, sd) + (sd === side ? -0.2 : 0.4))), 'exit');
     const q = at(sx, 0);
     this.closures.push({ x: q.x, z: q.z, dx: q.tx, dz: q.tz, kind: 'taper', by: 'designed', road: e.name || e.st.cls, e, s: sx });
     T.cut(e, sx, true); T.on(e, sx, true);
@@ -244,8 +251,10 @@ export class Edges {
     const t0 = net.roadBuf.idx.length / 3;
     net.ribbon(pts, pp, H, st, []);
     net.tiers.push({ tier: st.markings ? 2 : 1, rank: 0, hw: st.hw, t0, t1: net.roadBuf.idx.length / 3 });
-    this.runs.push({ pts, hs: H, g: last ? g : g.slice().reverse(), hw: st.hw });
-    for (const p of pts) { const k = `${Math.floor(p[0] / 64)},${Math.floor(p[1] / 64)}`; (this.runAt.get(k) || this.runAt.set(k, []).get(k)).push(p); }
+    // (the land keeps its margin off the line: shops along a main road, a freeway's verge, houses along a street)
+    const id = this.runs.length, keep = Math.min(58, st.hw + (ARTERIAL.has(st.base) ? 44 : st.base === 'motorway' ? 24 : 22));
+    this.runs.push({ pts, hs: H, g: last ? g : g.slice().reverse(), hw: st.hw, base: st.base, out });
+    for (const p of out) { const k = `${Math.floor(p[0] / 64)},${Math.floor(p[1] / 64)}`; (this.runAt.get(k) || this.runAt.set(k, []).get(k)).push([p[0], p[1], keep, id, st.hw]); }
     this.counts.runs++; this.counts.runM += (out.length - 1) * 10;
     if (n.kind === 'open' && DRIVABLE.has(st.base)) { // traffic drives on into the backdrop
       const P = e.tpts || e.pts, E = out.slice(1), HE = E.map((p, k) => (hs ? hs[k + 1] : g[k + 1]));
@@ -254,12 +263,18 @@ export class Edges {
     }
   }
 
-  /** Past the outline: the tree line (Props `plant`), low blocks and tree clumps out to `far` m. */
+  /**
+   * Past the outline, thinning out to `far` m: the tree line (Props `plant`); houses in rows along the streets, the runs'
+   * and those of a grid that carries on the map's own (gridAngles; the ground paints its streets and the canopy,
+   * Shore.js uVergeOut); shops with their car parks along the main roads' runs; tree clumps in the yards near the outline.
+   */
   land() {
-    const W = this.world, C = W.charted, rnd = mulberry32(6061), thin = this.thin;
-    const clear = (x, z, r) => { // r + 5 m of every run point (10 m apart), r <= 59
+    const W = this.world, C = W.charted, B = W.bounds, rnd = mulberry32(6061), thin = this.thin, far = thin ? 700 : 1400;
+    const D = this.out = field(C, B, far);
+    // (x, z) r m off every run's carriageway (its points 10 m apart), with keep: off its margin (r + margin <= 64), but run id's
+    const clear = (x, z, r, keep = false, id = -1) => {
       const i = Math.floor(x / 64), k = Math.floor(z / 64);
-      for (let a = i - 1; a <= i + 1; a++) for (let b = k - 1; b <= k + 1; b++) for (const p of this.runAt.get(`${a},${b}`) || []) if (Math.hypot(p[0] - x, p[1] - z) < r + 5) return false;
+      for (let a = i - 1; a <= i + 1; a++) for (let b = k - 1; b <= k + 1; b++) for (const p of this.runAt.get(`${a},${b}`) || []) if (p[3] !== id && Math.hypot(p[0] - x, p[1] - z) < r + (keep ? p[2] : p[4])) return false;
       return true;
     };
     const outside = (x, z, d) => !C.has(x, z) && C.edge(x, z, d + 1) > d && W.isLand(x, z);
@@ -274,32 +289,57 @@ export class Edges {
         const o = row + (rnd() - 0.5) * 5, px = a[0] + tx * s, pz = a[1] + tz * s;
         for (const sg of [1, -1]) {
           const x = px + tz * o * sg, z = pz - tx * o * sg;
-          if (outside(x, z, 9) && clear(x, z, 6)) { this.plant.push([x, z, 'wood']); break; }
+          if (outside(x, z, 9) && clear(x, z, 4)) { this.plant.push([x, z, 'wood']); break; }
         }
       }
     }
-    this.counts.trees = this.plant.length;
-    // blocks (from 42 m out) and tree clumps (past the tree line's reach, 90 m) on a jittered grid out to `far`
-    const far = thin ? 700 : 1400, B = W.bounds, cell = 46;
-    for (let z = B.minZ - far; z < B.maxZ + far; z += cell) for (let x = B.minX - far; x < B.maxX + far; x += cell) {
-      const px = x + (rnd() - 0.5) * cell * 0.7, pz = z + (rnd() - 0.5) * cell * 0.7;
-      if (C.has(px, pz)) continue;
-      const d = C.edge(px, pz, far + 1);
-      if (d < 42 || d > far || !W.isLand(px, pz) || !clear(px, pz, 28)) continue;
-      const n = hash2(Math.floor(px / 230), Math.floor(pz / 230)); // districts: built-up or wooded
-      if (rnd() < 0.25 + 0.45 * n) {
-        const big = rnd() < 0.15, w = big ? 24 + rnd() * 22 : 10 + rnd() * 10, dd = big ? 18 + rnd() * 14 : 8 + rnd() * 8;
-        this.blocks.push([px, pz, w, dd, (rnd() - 0.5) * 0.12, big ? 7 + rnd() * 9 : 4 + rnd() * 5, Math.floor(rnd() * 8)]);
-      } else if (d > 90 && rnd() < 0.3 && clear(px, pz, 45)) for (let k = 0, m = 3 + Math.floor(rnd() * 4); k < m; k++) {
-        // a copse: crowns overlapping within 9 m of each other
-        const cx = px + (rnd() - 0.5) * 18, cz = pz + (rnd() - 0.5) * 18;
-        if (!C.has(cx, cz)) this.clumps.push([cx, cz, 4 + rnd() * 3, rnd(), rnd()]);
+    // a house [x, z, w along its street, d, yaw, wall height, colour]; a share of the lots built: by district (dense and
+    // sparse neighbourhoods), less of it further out; a clump [x, z, size, a, b]
+    const t = (d) => smoothstep(250, far, d), near = thin ? 90 : 200;
+    const share = (x, z, d) => Math.min(1, 0.4 + pnoise(x / 480, z / 480, 1 << 16) * 0.8) * (1 - 0.8 * t(d));
+    const house = (x, z, yaw) => { const two = rnd() < 0.22; this.houses.push([x, z, 9 + rnd() * 4, 9 + rnd() * 3, yaw + (rnd() - 0.5) * 0.06, two ? 5.6 : 2.8 + rnd() * 0.5, Math.floor(rnd() * 8)]); };
+    const clump = (x, z) => { if (D(x, z) > 30 && W.isLand(x, z)) this.clumps.push([x, z, 4.5 + rnd() * 2.5, rnd(), rnd()]); };
+    // along the runs: shops on the main roads (their car parks in front), houses on the streets
+    this.runs.forEach((R, id) => {
+      const P = R.out, shops = ARTERIAL.has(R.base);
+      if (R.base === 'motorway' || P.length < 3) return;
+      const L = (P.length - 1) * 10, [ox, oz] = P[0], ux = (P[P.length - 1][0] - ox) / L, uz = (P[P.length - 1][1] - oz) / L, yaw = Math.atan2(-uz, ux);
+      const at = (a, o, sd) => [ox + ux * a - uz * o * sd, oz + uz * a + ux * o * sd];
+      for (const sd of [1, -1]) for (let s = 24; s < L; ) {
+        const w = shops ? 20 + rnd() * 16 : 10 + rnd() * 3, dd = shops ? 16 + rnd() * 12 : 10, o = R.hw + (shops ? 12 : 9) + dd / 2, a = s + w / 2, [x, z] = at(a, o, sd);
+        s += w + (shops ? 4 + rnd() * 10 : 8);
+        if (D(x, z) < (shops ? 25 : 40) || !W.isLand(x, z) || !clear(x, z, dd / 2 + 2, true, id) || rnd() > (shops ? 0.85 : share(x, z, D(x, z)))) continue;
+        if (!shops) { house(x, z, yaw); continue; }
+        this.shops.push([x, z, w, dd, yaw, 4 + rnd() * 5, Math.floor(rnd() * 8)]);
+        const lo = R.hw + 2, l1 = o + dd / 2 + 3; // the car park: from the road's edge to behind the shop
+        this.lots.push([...at(a, (lo + l1) / 2, sd), w + 8, l1 - lo, yaw]);
+      }
+    });
+    // the grid's blocks (MapWorld's context ring's: 128 x 92 m, centred on the lattice, a street between): a row of five
+    // houses facing each long side, clumps in the yards behind them and on empty lots near the outline
+    const fg = W._fillerGrid, cx = fg ? fg.cx : (B.minX + B.maxX) / 2, cz = fg ? fg.cz : (B.minZ + B.maxZ) / 2;
+    const G = this.grid = { cx, cz, angles: fg ? fg.angles : gridAngles(W.data.roads, cx, cz), BW: fg ? fg.BW : 128, BH: fg ? fg.BH : 92 };
+    const N = Math.ceil(Math.hypot(B.maxX - B.minX + 2 * far, B.maxZ - B.minZ + 2 * far) / 2 / Math.min(G.BW, G.BH)) + 1;
+    for (let q = 0; q < 4; q++) {
+      const th = G.angles[q], ux = Math.cos(th), uz = Math.sin(th), vx = -uz, vz = ux, yaw = Math.atan2(-uz, ux);
+      const P = (bx, bz, a, c) => [bx + ux * a + vx * c, bz + uz * a + vz * c];
+      for (let i = -N; i <= N; i++) for (let k = -N; k <= N; k++) {
+        const bx = cx + ux * i * G.BW + vx * k * G.BH, bz = cz + uz * i * G.BW + vz * k * G.BH, d = D(bx, bz);
+        if (d < 20 || d > far + 60 || quadOf(bx, bz, cx, cz) !== q) continue;
+        const f = share(bx, bz, d);
+        for (const c of [-1, 1]) for (let j = 0; j < 5; j++) {
+          const [x, z] = P(bx, bz, (j - 2) * 24 + (rnd() - 0.5) * 3, c * (G.BH / 2 - 16)), dx = D(x, z);
+          if (dx < 44 || !W.isLand(x, z) || quadOf(x, z, cx, cz) !== q || !clear(x, z, 7, true)) continue;
+          if (rnd() < f) house(x, z, yaw); else if (dx < near && rnd() < 0.6) clump(x, z);
+        }
+        if (d < near) for (let j = 0; j < 4; j++) if (rnd() < 0.75) clump(...P(bx, bz, (j - 1.5) * 28 + (rnd() - 0.5) * 10, (j % 2 ? 7 : -7) + (rnd() - 0.5) * 6));
       }
     }
-    this.counts.blocks = this.blocks.length; this.counts.clumps = this.clumps.length;
+    Object.assign(this.counts, { houses: this.houses.length, shops: this.shops.length, clumps: this.clumps.length });
   }
 
-  /** The meshes (the pieces, signs and runs' fill; the blocks; the clumps) and the barriers' colliders. -> the group */
+  /** The meshes (the pieces, signs and runs' fill; the houses, shops and clumps), the barriers' colliders and the ground past
+   *  the outline (after the verge). -> the group */
   build(colliders) {
     const net = this.world.net, B = new Buf(), atlas = typeof document === 'undefined' ? null : makeAtlas();
     const unitW = LOOSE_TYPES.barrier.geometry(), hw = LOOSE_TYPES.barrier.half;
@@ -319,41 +359,67 @@ export class Edges {
     for (const r of this.runs) if (r.hs) B.fill(r, net);
     const mesh = B.mesh(atlas);
     if (mesh) { mesh.castShadow = !this.thin; this.group.add(mesh); }
-    if (atlas) {
-      this.blockMesh(); this.clumpMesh();
-    }
+    if (atlas) { this.landMeshes(); this.ground(); }
+    this.out = null;
     this.counts.tris = 0;
     this.group.traverse((o) => { if (o.isMesh) this.counts.tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); });
     return this.group;
   }
 
-  /** The blocks: boxes with windows (Shore's block material), no bottom. */
-  blockMesh() {
-    const net = this.world.net, g = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
-    g.setIndex(Array.from(g.index.array).filter((_, i, a) => { const t = i - (i % 3); return ![0, 1, 2].every((k) => g.attributes.position.getY(a[t + k]) === 0); })); // no bottom
+  /** The houses (gabled, walls in the instance's colour, the roof darker), the shops (boxes with windows: Shore's block
+   *  material) and the clumps (three round crowns) on the ground. */
+  landMeshes() {
+    const net = this.world.net, box = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+    box.setIndex(Array.from(box.index.array).filter((_, i, a) => { const t = i - (i % 3); return ![0, 1, 2].every((k) => box.attributes.position.getY(a[t + k]) === 0); })); // no bottom
+    const siding = [[0.42, 0.41, 0.38], [0.4, 0.34, 0.24], [0.3, 0.31, 0.32], [0.24, 0.3, 0.35], [0.33, 0.26, 0.17], [0.3, 0.12, 0.07], [0.28, 0.33, 0.25], [0.44, 0.36, 0.18]];
     const pal = [[0.62, 0.6, 0.55], [0.55, 0.36, 0.28], [0.7, 0.68, 0.62], [0.46, 0.44, 0.4], [0.58, 0.5, 0.4], [0.38, 0.4, 0.44], [0.66, 0.62, 0.52], [0.5, 0.3, 0.24]];
-    this.cells(this.blocks, g, this.blockMat = createBlockMaterial(), ([x, z, w, d, ang, h, ci]) => {
-      _m.compose(_v.set(x, net.gh(x, z) - 0.6, z), _q.setFromAxisAngle(_up, ang), _s.set(w, h + 0.6, d));
-      const k = pal[ci % pal.length], t = 0.85 + hash2(Math.round(x), Math.round(z)) * 0.3;
+    const put = (list, geo, mat, cols, name, lift = 0) => this.cells(list, geo, mat, ([x, z, w, d, ang, h, ci]) => {
+      _m.compose(_v.set(x, net.gh(x, z) - lift, z), _q.setFromAxisAngle(_up, ang), _s.set(w, h + lift, d));
+      const k = cols[ci % cols.length], t = 0.85 + hash2(Math.round(x), Math.round(z)) * 0.3;
       _c.setRGB(k[0] * t, k[1] * t, k[2] * t);
-    }, 'edge-blocks');
-  }
-
-  /** The tree clumps: flat-shaded crowns sitting on the ground. */
-  clumpMesh() {
-    const net = this.world.net, pal = [[0.07, 0.11, 0.05], [0.05, 0.09, 0.045], [0.09, 0.12, 0.05], [0.1, 0.11, 0.06]];
-    this.cells(this.clumps, new THREE.IcosahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, flatShading: true }), ([x, z, r, a, b]) => {
-      const h = r * (1 + 0.4 * b); // 1.6 h tall
-      _m.compose(_v.set(x, net.gh(x, z) + h * 0.6, z), _q.setFromAxisAngle(_up, a * 6.28), _s.set(r, h, r * (0.8 + 0.4 * a)));
-      const k = pal[Math.floor(b * pal.length) % pal.length], t = 0.8 + a * 0.45;
+    }, name);
+    put(this.houses, houseGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 }), siding, 'edge-houses', 0.3);
+    put(this.shops, box, this.blockMat = createBlockMaterial(), pal, 'edge-shops', 0.6);
+    const green = [[0.08, 0.13, 0.05], [0.06, 0.11, 0.05], [0.1, 0.14, 0.055], [0.11, 0.13, 0.065]];
+    this.cells(this.clumps, clumpGeometry(), new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 }), ([x, z, r, a, b]) => {
+      _m.compose(_v.set(x, net.gh(x, z), z), _q.setFromAxisAngle(_up, a * 6.28), _s.set(r, r * (0.9 + 0.4 * b), r * (0.8 + 0.4 * a)));
+      const k = green[Math.floor(b * green.length) % green.length], t = 0.8 + a * 0.45;
       _c.setRGB(k[0] * t, k[1] * t, k[2] * t);
     }, 'edge-clumps');
   }
 
-  /** One InstancedMesh per 1200 m cell of list ([x, z, ...]; place(item) sets _m and _c), so a view draws the cells it sees. */
+  /**
+   * The ground past the outline: marks the verge texture's texels there for the ground material (Shore.js uVergeOut:
+   * g = b = 1, which no verge class has; a, the distance out / 400 m; r, a car park) and gives it the grid the houses
+   * stand on (MapWorld's context ring's when it has one). Without a verge the ground is left as it is.
+   */
+  ground() {
+    const W = this.world, V = W.verge, u = W.mat && W.mat.ground && W.mat.ground.userData.u;
+    if (!V || !V.texture || !u || !u.uVergeOut) return;
+    const C = W.charted, px = V.texture.image.data, { nx, nz, cell } = V, { x0, z0 } = V.rect, D = this.out;
+    for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
+      const x = x0 + (i + 0.5) * cell, z = z0 + (k + 0.5) * cell, d = D(x, z), o = (k * nx + i) * 4;
+      if (d === 0 || (d < 2 * FIELD && C.has(x, z))) continue;
+      px[o] = 0; px[o + 1] = px[o + 2] = 255; px[o + 3] = Math.min(255, Math.round((d * 255) / 400));
+    }
+    for (const [x, z, w, d, yaw] of this.lots) { // the car parks: the texels in each rectangle
+      const ux = Math.cos(yaw), uz = -Math.sin(yaw), R = Math.hypot(w, d) / 2;
+      for (let k = Math.max(0, Math.floor((z - R - z0) / cell)); k <= Math.min(nz - 1, Math.floor((z + R - z0) / cell)); k++)
+        for (let i = Math.max(0, Math.floor((x - R - x0) / cell)); i <= Math.min(nx - 1, Math.floor((x + R - x0) / cell)); i++) {
+          const dx = x0 + (i + 0.5) * cell - x, dz = z0 + (k + 0.5) * cell - z, o = (k * nx + i) * 4;
+          if (px[o + 1] === 255 && Math.abs(dx * ux + dz * uz) < w / 2 && Math.abs(-dx * uz + dz * ux) < d / 2) px[o] = 255;
+        }
+    }
+    V.texture.needsUpdate = true;
+    u.uVergeOut.value = 1;
+    const G = this.grid;
+    if (!W._fillerGrid) { u.uGrid.value.set(G.cx, G.cz, u.uGrid.value.z, 0); u.uAng.value.set(...G.angles); u.uBlock.value.x = G.BW; u.uBlock.value.y = G.BH; }
+  }
+
+  /** One InstancedMesh per 1600 m cell of list ([x, z, ...]; place(item) sets _m and _c), so a view draws the cells it sees. */
   cells(list, geo, mat, place, name) {
     const M = new Map();
-    for (const it of list) { const k = `${Math.floor(it[0] / 1200)},${Math.floor(it[1] / 1200)}`; (M.get(k) || M.set(k, []).get(k)).push(it); }
+    for (const it of list) { const k = `${Math.floor(it[0] / 1600)},${Math.floor(it[1] / 1600)}`; (M.get(k) || M.set(k, []).get(k)).push(it); }
     for (const l of M.values()) {
       const im = new THREE.InstancedMesh(geo, mat, l.length);
       l.forEach((it, i) => { place(it); im.setMatrixAt(i, _m); im.setColorAt(i, _c); });
@@ -364,6 +430,49 @@ export class Edges {
 
   /** Per frame: the blocks' windows at night. */
   update(darkness = 0) { if (this.blockMat) this.blockMat.userData.u.uNight.value = darkness; }
+}
+
+// ------------------------------------------------------------------ the land past the outline
+const FIELD = 10; // m: the distance field's cell
+/**
+ * The distance (m) out of the chart over the box and `far` m round it, from a FIELD m grid (0 inside; the nearest inside
+ * sample's distance, so up to about FIELD m short near the outline) -> (x, z) => m, bilinear (past the grid: its edge's
+ * value plus the way out to the point).
+ */
+function field(C, B, far) {
+  const G = FIELD, x0 = B.minX - far - 2 * G, z0 = B.minZ - far - 2 * G;
+  const nx = Math.ceil((B.maxX - B.minX + 2 * far) / G) + 5, nz = Math.ceil((B.maxZ - B.minZ + 2 * far) / G) + 5, m = new Uint8Array(nx * nz);
+  for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) m[k * nx + i] = C.has(x0 + i * G, z0 + k * G) ? 1 : 0;
+  const d = edt2d(m, nx, nz, 1);
+  for (let i = 0; i < d.length; i++) d[i] = Math.sqrt(d[i]) * G;
+  return (x, z) => {
+    const fx = (x - x0) / G, fz = (z - z0) / G, i = Math.max(0, Math.min(nx - 2, Math.floor(fx))), k = Math.max(0, Math.min(nz - 2, Math.floor(fz)));
+    const tx = Math.max(0, Math.min(1, fx - i)), tz = Math.max(0, Math.min(1, fz - k)), o = k * nx + i;
+    const v = (d[o] * (1 - tx) + d[o + 1] * tx) * (1 - tz) + (d[o + nx] * (1 - tx) + d[o + nx + 1] * tx) * tz;
+    return v + Math.hypot(Math.max(0, -fx, fx - nx + 1), Math.max(0, -fz, fz - nz + 1)) * G;
+  };
+}
+/** A gabled house 1 x 1 on the ground (its ridge along x): walls 1 high in white (the instance's colour), the roof 0.48 over them, dark. */
+function houseGeometry() {
+  const p = [], c = [], Wc = [1, 1, 1], Rc = [0.32, 0.32, 0.32], x = 0.5, z = 0.5, X = 0.54, Z = 0.58, e = 0.97, r = 1.48;
+  const tri = (a, b, d, col) => { p.push(...a, ...b, ...d); c.push(...col, ...col, ...col); };
+  const quad = (a, b, d, f, col) => { tri(a, b, d, col); tri(a, d, f, col); };
+  quad([-x, 0, z], [x, 0, z], [x, 1, z], [-x, 1, z], Wc); quad([x, 0, -z], [-x, 0, -z], [-x, 1, -z], [x, 1, -z], Wc);
+  for (const s of [1, -1]) { quad([s * x, 0, s * z], [s * x, 0, -s * z], [s * x, 1, -s * z], [s * x, 1, s * z], Wc); tri([s * x, 1, s * z], [s * x, 1, -s * z], [s * x, r, 0], Wc); }
+  quad([-X, e, Z], [X, e, Z], [X, r, 0], [-X, r, 0], Rc); quad([X, e, -Z], [-X, e, -Z], [-X, r, 0], [X, r, 0], Rc);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
+  g.computeVertexNormals();
+  return g;
+}
+/** Three crowns grown together, about 2.6 across and 2.1 high at scale 1, from 0.1 over the ground; each 20 faces lit
+ *  as a ball (its normals from its centre), so it reads round, not as a faceted rock. */
+function clumpGeometry() {
+  return mergeGeometries([[0, 1.1, 0, 1], [0.95, 0.9, 0.35, 0.75], [-0.6, 0.88, -0.75, 0.7]].map(([x, y, z, r]) => {
+    const g = new THREE.IcosahedronGeometry(r, 0), P = g.attributes.position, N = g.attributes.normal;
+    for (let i = 0; i < P.count; i++) N.setXYZ(i, P.getX(i) / r, P.getY(i) / r, P.getZ(i) / r);
+    return g.translate(x, y, z);
+  }));
 }
 
 // ------------------------------------------------------------------ road helpers
@@ -484,12 +593,11 @@ function makeAtlas() {
   };
   plate(0, '#f2f1ea', ['ROAD', 'CLOSED']);
   plate(256, '#f08a12', ['ALL TRAFFIC', 'MUST EXIT']);
-  // the arrow board: amber lamps on black, an arrow to the right
+  // the arrow board: a bold arrow to the right in amber lamps on black (it reads as one shape from far off)
   g.fillStyle = '#0c0c0c'; g.fillRect(0, 128, 256, 128); g.fillStyle = '#ffb21e';
-  const lamp = (x, y) => { g.beginPath(); g.arc(x, 128 + y, 6.5, 0, 6.283); g.fill(); };
-  for (let x = 30; x <= 196; x += 18) lamp(x, 64);
-  for (let k = 1; k <= 4; k++) { lamp(210 - k * 17, 64 - k * 13); lamp(210 - k * 17, 64 + k * 13); }
-  lamp(214, 64);
+  g.beginPath(); g.moveTo(24, 178); g.lineTo(150, 178); g.lineTo(150, 146); g.lineTo(232, 192); g.lineTo(150, 238); g.lineTo(150, 206); g.lineTo(24, 206); g.closePath(); g.fill();
+  g.fillStyle = 'rgba(12, 12, 12, 0.45)';
+  for (let y = 136; y < 256; y += 9) for (let x = 4; x < 256; x += 9) g.fillRect(x, y, 2, 2); // the gaps between the lamps
   // the fence: weathered vertical boards between posts at the cell's edges, a rail near the top
   g.fillStyle = '#7d6650'; g.fillRect(256, 128, 128, 128);
   for (let x = 0; x < 128; x += 11) { g.fillStyle = `rgb(${120 + ((x * 37) % 23)}, ${98 + ((x * 53) % 17)}, ${76 + ((x * 29) % 13)})`; g.fillRect(256 + x, 128, 10, 128); }
@@ -547,7 +655,7 @@ class Buf {
   /** A sign: a plate on two posts (ROAD CLOSED on a barrier, ALL TRAFFIC MUST EXIT on the shoulder), or an arrow board on its trailer. */
   sign(s) {
     const yaw = Math.atan2(s.fx, s.fz), arrow = /^arrow/.test(s.face), exit = s.face === 'exit';
-    const [w, h, y0] = arrow ? [2.4, 1.2, 2.1] : exit ? [2.2, 1.1, 1.4] : [1.2, 0.6, 1.05];
+    const [w, h, y0] = arrow ? [3.2, 1.6, 2.3] : exit ? [3.6, 1.8, 1.5] : [1.2, 0.6, 1.05]; // (the work zone's: a size that reads at 150 m)
     _m.compose(_v.set(s.x, s.y, s.z), _q.setFromAxisAngle(_up, yaw), _s.set(1, 1, 1));
     const P = (x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(_m).toArray();
     const box = (x0, x1, ya, yb, z0, z1, col) => {
@@ -582,11 +690,11 @@ class Buf {
     g.setAttribute('aGlow', new THREE.Float32BufferAttribute(this.g, 1));
     g.computeBoundingSphere();
     const m = new THREE.MeshStandardMaterial({ map: atlas, vertexColors: true, roughness: 0.8, metalness: 0 });
-    m.onBeforeCompile = (sh) => { // the arrow board's lamps glow
+    m.onBeforeCompile = (sh) => { // the arrow board's lamps glow (its black face stays black)
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aGlow;\nvarying float vGlow;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = aGlow;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vGlow;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vGlow * 2.5 * step(0.5, diffuseColor.r);');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vGlow;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vGlow * 6.0;');
     };
-    m.customProgramCacheKey = () => 'edges-1';
+    m.customProgramCacheKey = () => 'edges-2';
     const mesh = new THREE.Mesh(g, m);
     mesh.name = 'edge-closures'; mesh.receiveShadow = true;
     return mesh;
