@@ -31,6 +31,7 @@ system temp folder. Coordinates are the bake frame: metres from the map's centre
 | How much did a picture change? | `node tools/checks/pictures.mjs diff a.png b.png [change.png]`, `... sheet spec.json` | `changed` near 0 % for "nothing should change" | seconds; Chrome | The test picture that differed between loads |
 | Can a car drive every ramp, bridge and main street? | `node tools/checks/drive.mjs <city> tools/checks/data/<city>-routes.json [--only=a,b]` | `all N route(s) clean` (no hits, no falls, every route done) | 1 min load, then about 30 s a route; GPU, second lane | The bridge work in Atlanta |
 | Did this change make a view slower? | `node tools/checks/perf-ab.mjs <base-ref> [view ...]` | tip within the base's own spread, picture `same` | about 1.5 min per view per run, four runs; GPU, main queue, quiet | "One run is not a measurement" (attempts 18 and 19) |
+| What does a longer map cost, and what gives out first? | `node tools/checks/long-map.mjs [--km=5,10,20] [--tiers=desktop,mobile] [--angle=deg]` | measurements, no verdict: per length and tier the load by phase, heap, raster, colliders, what goes to the traffic worker, the frame standing and driving; each per km and where heap and frame meet their budgets | about 1.5 min a length and tier; GPU, main queue, quiet | "Grow the maps past their squares" (step 1 of the plan: measure first) |
 | Is it faster than the baseline, with the same picture? | `npm run perf [view ...]` | exit 0 (2 is noise: run again) | 1 to 2 min per view; GPU | The performance ratchet ([bench/README.md](../bench/README.md)) |
 | Does play hitch or compile a shader? | `node test/browser/played-frame.mjs [page]`; `--route` for the 60 s drive at any size | no frame over 50 ms, no compile in play | minutes; GPU | Miami's freeze at 80 km/h |
 | Does it flicker? | `node test/browser/flicker.mjs`; `flicker-move.mjs` with the camera moving | within budget | minutes; GPU | The owner saw windows flash while the still test passed |
@@ -304,6 +305,31 @@ The output is a table per pose: the base and tip runs in ms, the change of the m
 the picture. It is a measurement: run it only in the main queue under `quiet.sh`. Not run for this guide (the main
 queue stood two hours deep); its building blocks, `test/browser/perf.mjs` and the checkouts, are the ones `npm run
 perf` uses.
+
+### `tools/checks/long-map.mjs`: what a longer map costs
+
+The first step of growing the maps past their squares. `test/fixtures/long-map.mjs` writes a map of one freeway `km`
+long running north (three lanes each way, an interchange every 2 to 3 km with four ramps, a cross street on a bridge
+and a few local streets, two rows of buildings on each side, street trees); `--angle` turns it, which grows the
+bounding box and so the ground raster. `/dev/long-map.html?km=20` shows it as the city kit dressed as Atlanta,
+with Atlanta's tiers (cutting, walls, trees, traffic). The tool loads that page per length and tier in headless Chrome
+on the GPU, vsync off and render scale held at 1, and prints a table per tier: the load by MapWorld's own phases, the
+heap's high-water mark while loading (garbage included) and the heap after a forced GC (and its ArrayBuffer share), the
+raster, the colliders, what the load posts to the traffic worker, the view up the freeway GPU-synchronised (as `npm run
+perf`) with its triangles, the played frame standing with the car held and driving at up to 30 m/s for 40 s (the
+longest frame split into world and render, the tiles streamed); then each number per km and the length where the
+heap, the GPU frame, the triangles and the driven frame meet their budgets (`bench/budgets.json`, Atlanta's views; 33
+ms for the driven frame). A length that does not load is listed with its error. Nothing is judged and nothing is
+recorded: rerun it after each step and compare. It measures time: main queue, `quiet.sh`. `--json=f.json` keeps
+every number, `--shots=prefix` a picture standing and at the end of the drive.
+
+First reading (2026-12-09, before any of the plan's engine work), per km on the straight map, desktop and phone: heap
+after GC 12.7 and 10.7 MB (6 to 7 of it ArrayBuffers, the raster 1.5), load 0.15 s (the cutting's terrain surface
+0.07, the road network 0.04), colliders 3,065, the standing view's triangles 22,000, the traffic worker 0.03 MB (no
+raster goes to it); the frame does not move. The phone's heap meets 350 MB at about 24 km, first of everything. At 20
+km the building tiles (a fixed 7 by 7 grid over the bounds) are 2.9 km long and the desktop drive has two frames over
+50 ms, in the render. Turned 45 degrees, the raster and the cutting's mask grow with the square of the length: the
+phone's heap meets 350 MB at about 8 km, and at 20 km the map does not load (`Invalid array length` in Cutting.js).
 
 ## Working as a team on one machine
 
