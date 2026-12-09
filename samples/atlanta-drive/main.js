@@ -49,9 +49,9 @@ startCity({
         lights: { clustered: false },
         // a 5 km map: 400 m building tiles (not 770 m: the map's own size over a 7 x 7 grid), their towers seen as far as
         // before, no shadow from the window units and the loose props (the shells' and the ground's cover them at 1024),
-        // 350 m detail cells (the near level switches nearer its real distance), no railings past 800 m or signal lenses
-        // past 700 m (under a pixel), no edge past 1 km
-        world: { streamRadius: 450, streamSpawn: 400, buildingTile: 400, heightReach: 4, windowShadows: false, looseShadows: false, buildingCell: 350, farCull: { rails: 800, edges: 1000, lenses: 700 }, traffic: 36, trafficHd: { count: 0, midCount: 8, midRadius: 30, parked: true } },
+        // 350 m detail cells (the near level switches nearer its real distance), no railings past 800 m, signal lenses
+        // past 700 m or sidewalks and structures past 1.5 km (under a pixel), no edge past 1 km
+        world: { streamRadius: 450, streamSpawn: 400, buildingTile: 400, heightReach: 4, windowShadows: false, looseShadows: false, buildingCell: 350, farCull: { rails: 800, structures: 1500, edges: 1000, lenses: 700 }, traffic: 36, trafficHd: { count: 0, midCount: 8, midRadius: 30, parked: true } },
         // phones: trees without shadows, a shorter shadow reach (the triangle budget)
         atl: { textures: 'textures-512', pbrSize: 512, treeShadows: false, treeHero: true, casterHeight: 160 },
       },

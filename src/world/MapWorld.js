@@ -203,9 +203,10 @@ export class MapWorld {
    *        gives both water materials its textures; it needs a single-sampled scene target (PostFX gbuffer: true or
    *        aa: 'fxaa'; on the MSAA path the copy is skipped, warned once, and the water stays opaque).
    *        setWaterRefraction(on) switches it at runtime (creating the copy on first use).
-   * @param {{ rails?: number, edges?: number, lenses?: number }} [o.farCull]  a phone's: the railings' tiles and the edge's
-   *        meshes (closures, fence, the land past the outline) hidden past these distances (m; render/Culling.js
-   *        ChunkCuller, world.farCuller), and the signal lenses (Props lensReach)
+   * @param {{ rails?: number, structures?: number, edges?: number, lenses?: number }} [o.farCull]  a phone's: the
+   *        railings', the sidewalks' and structures' tiles and the edge's meshes (closures, fence, the land past the
+   *        outline) hidden past these distances (m; render/Culling.js ChunkCuller, world.farCuller), and the signal
+   *        lenses (Props lensReach)
    * @param {object|boolean} [o.occlusion]  true or OcclusionCuller options (render/Culling.js): the camera's draws of
    *        objects hidden behind the streamed buildings' walls are skipped (world.occlusion; needs streaming and
    *        world.system({ camera }), which attaches it after load). Same picture, fewer draws.
@@ -1298,13 +1299,13 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     // the camera: past DETAIL_FAR x reach a kerb face (0.17 m) is two thirds of a pixel or less (a phone at 1280x720, the
     // desktop at 2268x1473)
     for (const m of this.group.children) if (m.name === 'sidewalks+structures' || m.name === 'sidewalks') detailWithin(m, DETAIL_FAR * (o.reach || 1));
-    // farCull (a phone's map): the railings' tiles and the edge's meshes hidden past these distances (m), where they are
-    // thinner than a pixel or behind the haze ({ rails, edges })
+    // farCull (a phone's map): the railings', the sidewalks' and structures' tiles and the edge's meshes hidden past these
+    // distances (m), where they are thinner than a pixel or behind the haze ({ rails, structures, edges })
     const F = o.farCull;
     if (F) {
       const FC = this.farCuller = new ChunkCuller({ frustum: false });
       const add = (root, d) => { if (root && d) root.traverse((m) => { if (m.isMesh) FC.add(m, { maxDistance: d }); }); };
-      for (const m of this.group.children) if (m.name === 'rails') add(m, F.rails);
+      for (const m of this.group.children) add(m, m.name === 'rails' ? F.rails : m.name === 'sidewalks+structures' || m.name === 'sidewalks' ? F.structures : 0);
       if (this.edges) add(this.edges.group, F.edges);
     }
     // plugin meshes (e.g. a long bridge's steel: one 3 km mesh -> 400 m pieces, only the near ones reach the shadow maps)
