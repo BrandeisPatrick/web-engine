@@ -4,17 +4,26 @@
 // of its words is within a few letters of a denied name (Damerau-Levenshtein: none up to 5 letters, 1 up to 8, 2 up to
 // 12, else 3), is a short denied name with one vowel changed, or sounds the same (a Metaphone-like key: vowels kept for
 // a short name, any run of vowels one sound for a longer one); the category words (bank, hotel, coffee ...) and the
-// city's geography (atlanta, peachtree ...) pass on their own. Also checks the file: ids, colours, marks, sign shapes,
-// fonts, references, a mark for each brand (and on no place but its own), a national share about a third, every van
-// livery a brand, and that every place's record key names records of the city's map. The rule: docs/WORLD_STANDARD.md
-// section 9.
+// city's geography (atlanta, peachtree ...) pass on their own.
+//
+// The logos too (samples/<city>-drive/logos.js): a logo's look is its kind, its lettering (script, serif, slab or sans;
+// italic; lowercase), its plate and what its mark shows (the recipe's `look`, in the vocabulary LOOKS); it clashes
+// with a real chain's look (the deny list's `look:` lines) when the business is of that kind, the logo's colours
+// include the chain's and its look has the chain's shapes. A cross in red or green is refused on anything.
+//
+// Also checks the files: ids, colours, sign shapes, references, a logo of its own for every brand and every place
+// without a brand (its kind, typefaces and look words known; no two brands one mark, no place another brand's), a
+// brand's place in the brand's colours, about a third of the brands pure wordmarks, a national share about a third,
+// every van livery a brand, and that every place's record key names records of the city's map. The rule:
+// docs/WORLD_STANDARD.md section 9.
 //   node tools/checks/names.mjs [--city=atlanta]        (npm test runs it through test/names.mjs)
-//   export denyList(), denyTargets(list), clashes(text, targets), placeRecords(map, places), checkNames(city)
+//   export denyList(), denyLooks(), denyTargets(list), clashes(text, targets), LOOKS, lookOf(logo), hues(colours),
+//   lookClashes(kind, colours, look, looks), placeRecords(map, places), checkNames(city)
 import fs from 'node:fs';
-import { MARKS } from '../../src/world/Marks.js';
 import { LIVERIES } from '../../src/world/Liveries.js';
 import { pointInRing } from '../../src/world/geom.js';
-import { SIGNS, FONTS, brandsOf } from '../sign-atlas.mjs';
+import { FACES, faceClass } from '../logo-draw.mjs';
+import { SIGNS, readNames, brandsOf, placeLogo } from '../sign-atlas.mjs';
 import { parseArgs } from './lib.mjs';
 import { isMain } from '../cli.mjs';
 
@@ -41,9 +50,63 @@ export function words(s) {
     .split(/[^a-z0-9]+/).filter((w) => w && !STOP.has(w));
 }
 
-/** The deny list's entries, comments and blank lines left out. */
-export function denyList() {
-  return fs.readFileSync(new URL('tools/checks/data/deny-names.txt', ROOT), 'utf8').split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
+const denyLines = () => fs.readFileSync(new URL('tools/checks/data/deny-names.txt', ROOT), 'utf8').split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
+/** The deny list's names, comments, blank lines and looks left out. */
+export const denyList = () => denyLines().filter((l) => !l.startsWith('look:'));
+/** The deny list's looks: [{ entry, kinds: string[] | null (any), colours: string[], shapes: string[][] (all of; each one of) }]. */
+export function denyLooks() {
+  return denyLines().filter((l) => l.startsWith('look:')).map((l) => {
+    const [entry, kinds, colours, shapes] = l.slice(5).split(' | ').map((v) => v.trim());
+    return { entry, kinds: kinds === '*' ? null : kinds.split(' ').map((k) => KIND_WORDS[k] || k), colours: colours === '-' ? [] : colours.split(' '), shapes: shapes.split(' ').map((a) => a.split('|')) };
+  });
+}
+const KIND_WORDS = { 'auto': 'auto parts', soft: 'soft drinks', car: 'car maker', coach: 'coach line' };
+/** Groups of names.json kinds a look's kind may name. */
+const KINDS = {
+  food: ['burger', 'pizza', 'chicken', 'grill', 'diner', 'barbecue', 'soul food', 'taqueria', 'ice cream', 'donuts', 'juice bar', 'bakery'],
+  shop: ['grocer', 'discount store', 'convenience', 'hardware', 'books', 'liquor', 'pharmacy'],
+  bank: ['bank', 'insurance'], team: ['football team', 'soccer team', 'basketball team', 'stadium', 'arena'],
+};
+const COLOURS = ['red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'brown', 'black', 'white', 'grey'];
+/** What a mark may show and how a logo may be built: the words a recipe's `look` and a deny look's shapes are written in. */
+export const LOOKS = ('wordmark symbol monogram emblem script stacked serif slab sans italic lowercase plate ' + // derived by lookOf
+  'acorn animal arc arch arches arches3 arrow bar bars bell berry bird blaze bolt book bow bubbles bullseye bun check chevron coach coin column cross cross-bands ' +
+  'crown cut diamond dot dots drop fan figure flag flame flower fox gate globe grape grid hands hat heart hexagon hop horizon house key lantern leaf ' +
+  'lettercut moon needles numeral octagon outline oval petals pill pinnate pinwheel plaque portico pot quartered ring rings roof roundel rules seal ' +
+  'shadow shell shield slash sprout square squircle star3 star4 star5 starburst stripes sun sunburst swash tile tread tree triangle wave wheel wing').split(' ');
+
+/** The colour words of #rrggbb colours (teal: green and blue; gold: yellow and orange). */
+export function hues(colours) {
+  const out = new Set();
+  for (const c of colours) {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255), hi = Math.max(r, g, b), lo = Math.min(r, g, b), l = (hi + lo) / 2, d = hi - lo;
+    const s = d ? d / (1 - Math.abs(2 * l - 1)) : 0, h = !d ? 0 : ((hi === r ? (g - b) / d + 6 : hi === g ? (b - r) / d + 2 : (r - g) / d + 4) % 6) * 60;
+    if (l > 0.86 || (s < 0.16 && l > 0.7)) out.add('white'); else if (l < 0.1 || (s < 0.16 && l < 0.25)) out.add('black'); else if (s < 0.16) out.add('grey');
+    else if (h >= 8 && h < 48 && l < 0.4 && (s < 0.55 || l < 0.33)) out.add('brown');
+    else if (h < 15 || h >= 345 || (h >= 330 && l < 0.4)) out.add('red');
+    else if (h < 38) out.add('orange'); else if (h < 46) { out.add('orange'); out.add('yellow'); } else if (h < 70) out.add('yellow');
+    else if (h < 160) out.add('green'); else if (h < 195) { out.add('green'); out.add('blue'); } else if (h < 255) out.add('blue');
+    else if (h < 290 || l < 0.4) out.add('purple'); else out.add('pink');
+  }
+  return out;
+}
+
+/** A logo recipe's look: its kind, lettering and plate, its monogram's letters and its `look` words. */
+export function lookOf(logo) {
+  const l0 = logo.lines?.[0] || logo.style || {}, t = l0.t || '', out = new Set([logo.kind, ...(logo.look || [])]);
+  if (l0.type) out.add(faceClass(l0.type));
+  if (l0.slant || /Italic/.test(l0.type || '')) out.add('italic');
+  if ((t && t === t.toLowerCase()) || l0.case === 'lower') out.add('lowercase');
+  if (l0.fx?.plate) out.add('plate');
+  if (logo.kind === 'script') out.add('script');
+  return out;
+}
+
+/** The denied looks a logo clashes with: `kind` of business, its #rrggbb `colours`, its look (a Set). */
+export function lookClashes(kind, colours, look, looks) {
+  const have = hues(colours), out = looks.filter((d) => (!d.kinds || d.kinds.some((k) => k === kind || KINDS[k]?.includes(kind))) && d.colours.every((c) => have.has(c)) && d.shapes.every((alt) => alt.some((a) => look.has(a))));
+  if (look.has('cross') && (have.has('red') || have.has('green')) && !out.length) out.push({ entry: 'a protected emblem (a red or green cross)' });
+  return out;
 }
 
 /** Per denied name its spellings to compare: the whole name, and its core (category and geography words out) when 4+ letters. */
@@ -126,27 +189,24 @@ export function placeRecords(map, places) {
   return out;
 }
 
-/** Every problem with a city's names.json: { problems: string[], counts: { places, brands, own (not liveries), national (of own), records, names } }. */
-export function checkNames(city = 'atlanta', targets = denyTargets(denyList())) {
-  const names = JSON.parse(fs.readFileSync(new URL(`samples/${city}-drive/names.json`, ROOT), 'utf8'));
+/** Every problem with a city's names.json and logos.js: { problems: string[], counts: { places, brands, own (not liveries), national (of own), records, names, kinds (logo kind -> brands), looks } }. */
+export async function checkNames(city = 'atlanta', targets = denyTargets(denyList())) {
+  const { names, logos } = await readNames(city);
   const map = JSON.parse(fs.readFileSync(new URL(`samples/public/${city}/map/city.json`, ROOT), 'utf8'));
   const lmFile = new URL(`samples/public/${city}/landmarks/landmarks.json`, ROOT);
   const landmarks = fs.existsSync(lmFile) ? JSON.parse(fs.readFileSync(lmFile, 'utf8')).landmarks : {};
   const P = [], bad = (s) => P.push(s);
-  const hex = (c) => /^#[0-9a-f]{6}$/.test(c), brands = brandsOf(names), places = names.places;
-  const markOk = (m) => Array.isArray(m) && m.length >= 1 && m.length <= 2 && m.every((s) => MARKS.includes(s));
+  const hex = (c) => /^#[0-9a-f]{6}$/.test(c), brands = brandsOf(names, logos), places = names.places;
   const dupes = (list, key) => list.map(key).filter((v, i, a) => a.indexOf(v) !== i);
   for (const d of dupes(places, (p) => p.id)) bad(`place id ${d} used twice`);
   for (const d of dupes(places, (p) => p.name)) bad(`place name "${d}" used twice`);
   for (const d of dupes(brands, (b) => b.id)) bad(`brand id ${d} used twice`);
   for (const d of dupes(brands, (b) => b.word)) bad(`brand word "${d}" used twice`);
-  for (const d of dupes(brands.filter((b) => !b.livery), (b) => b.mark.join('+'))) bad(`two brands share the mark ${d}`);
   const brandIds = new Set(brands.map((b) => b.id)), placeIds = new Set(places.map((p) => p.id));
   for (const p of places) {
     const K = p.records || {};
     if (!p.id || !p.kind || !p.name || !p.short) bad(`place ${p.id}: id, kind, name and short are needed`);
-    if (!(p.colors?.length === 2 && p.colors.every(hex))) bad(`place ${p.id}: colors must be two #rrggbb`);
-    if (!markOk(p.mark)) bad(`place ${p.id}: mark must be one or two of MARKS`);
+    if (p.brand ? p.colors : !(p.colors?.length === 2 && p.colors.every(hex))) bad(`place ${p.id}: colors must be two #rrggbb, or none with a brand (it takes the brand's)`);
     if (p.brand && !brandIds.has(p.brand)) bad(`place ${p.id}: no brand ${p.brand}`);
     if (p.landmark && !landmarks[p.landmark]) bad(`place ${p.id}: no landmark ${p.landmark}`);
     if (K.ground) {
@@ -158,28 +218,62 @@ export function checkNames(city = 'atlanta', targets = denyTargets(denyList())) 
     if (!b.id || !b.kind || !b.word || !b.name) bad(`brand ${b.id}: id, kind, word and name are needed`);
     if (b.scope !== 'national' && b.scope !== 'local') bad(`brand ${b.id}: scope is national or local`);
     if (!SIGNS[b.sign]) bad(`brand ${b.id}: sign ${b.sign} is not one of ${Object.keys(SIGNS).join(', ')}`);
-    if (b.font && !FONTS[b.font]) bad(`brand ${b.id}: font ${b.font} is not one of ${Object.keys(FONTS).join(', ')}`);
     if (!(b.colors?.length >= 2 && b.colors.length <= 3 && b.colors.every(hex))) bad(`brand ${b.id}: colors must be two or three #rrggbb`);
-    if (!markOk(b.mark)) bad(`brand ${b.id}${b.livery ? ` (livery ${b.livery} not found)` : ''}: mark must be one or two of MARKS`);
     if (b.home && !placeIds.has(b.home)) bad(`brand ${b.id}: no place ${b.home}`);
   }
-  const brandMark = new Map(brands.map((b) => [b.mark.join('+'), b.id]));
-  for (const p of places) if (!p.brand && brandMark.has(p.mark.join('+'))) bad(`place ${p.id} wears brand ${brandMark.get(p.mark.join('+'))}'s mark`);
+  // the logos: one of its own for every brand and every place without a brand, well formed, like no real chain's
+  const own = brands.filter((b) => !b.livery), looks = denyLooks(), listed = new Set(denyList());
+  for (const d of looks) {
+    if (!listed.has(d.entry)) bad(`look of "${d.entry}": not a name of the deny list`);
+    for (const c of d.colours) if (!COLOURS.includes(c)) bad(`look of "${d.entry}": ${c} is not a colour word`);
+    for (const a of d.shapes.flat()) if (!LOOKS.includes(a) && !/^letter:[a-z]$/.test(a)) bad(`look of "${d.entry}": ${a} is not in LOOKS`);
+  }
+  for (const id of Object.keys(logos.BRANDS)) if (!own.some((b) => b.id === id)) bad(`logos.js: no brand ${id}`);
+  for (const id of Object.keys(logos.PLACES)) if (!places.some((p) => p.id === id && !p.brand)) bad(`logos.js: no place ${id} without a brand`);
+  const markKey = (L) => (L.mark ? JSON.stringify(L.mark.layers) : null), marks = new Map();
+  const wellFormed = (who, L, kind, colours) => {
+    if (!L) return bad(`${who}: no logo in logos.js`);
+    if (!['wordmark', 'symbol', 'monogram', 'emblem', 'script', 'stacked'].includes(L.kind)) bad(`${who}: logo kind ${L.kind}`);
+    if (!(L.lines?.length || L.style)) bad(`${who}: a logo needs lines or a style`);
+    if ((L.kind === 'wordmark' || L.kind === 'script') && L.mark) bad(`${who}: a ${L.kind} has no mark`);
+    if (['symbol', 'monogram', 'emblem'].includes(L.kind) && !L.mark) bad(`${who}: a ${L.kind} needs a mark`);
+    const lines = [...(L.lines || []), ...(L.stack || []), ...(L.style ? [L.style] : []), ...(L.mark?.layers || []).filter((l) => l.t || l.arc)];
+    for (const f of lines.flatMap((l) => [l.type, ...(l.tone || []).map((t) => t[3])])) if (f && !FACES[f]) bad(`${who}: no typeface ${f}`);
+    for (const a of L.look || []) if (!LOOKS.includes(a) && !/^letter:[a-z]$/.test(a)) bad(`${who}: look word ${a} is not in LOOKS`);
+    for (const c of lookClashes(kind, colours, lookOf(L), looks)) bad(`${who}: its logo looks like ${c.entry}'s (${[...hues(colours)].join(', ')}; ${[...lookOf(L)].join(', ')})`);
+  };
+  for (const b of own) {
+    wellFormed(`brand ${b.id}`, b.logo, b.kind, b.colors || []);
+    const k = b.logo && markKey(b.logo);
+    if (k && marks.has(k)) bad(`brands ${marks.get(k)} and ${b.id} share one mark`); else if (k) marks.set(k, b.id);
+  }
+  for (const p of places) {
+    const L = placeLogo(p, brands, logos);
+    if (p.brand) { if (L) wellFormed(`place ${p.id}`, L.crown.logo, p.kind, L.colors); continue; }
+    wellFormed(`place ${p.id}`, logos.PLACES[p.id], p.kind, p.colors || []);
+    const k = logos.PLACES[p.id] && markKey(logos.PLACES[p.id]);
+    if (k && marks.has(k)) bad(`place ${p.id} wears brand ${marks.get(k)}'s mark`);
+  }
+  const wordmarks = own.filter((b) => b.logo?.kind === 'wordmark').length;
+  if (wordmarks < own.length * 0.25 || wordmarks > own.length * 0.45) bad(`${wordmarks} of ${own.length} brands are pure wordmarks: about a third should be`);
   for (const l of LIVERIES) if (!l.plain && !brands.some((b) => b.livery === l.id)) bad(`van livery ${l.id} is not a brand`);
-  const own = brands.filter((b) => !b.livery), national = own.filter((b) => b.scope === 'national').length;
+  const national = own.filter((b) => b.scope === 'national').length;
   if (national < own.length * 0.25 || national > own.length * 0.45) bad(`${national} of ${own.length} brands are national: about a third should be`);
   const recs = placeRecords(map, places);
   for (const [id, r] of recs) if (!r.length) bad(`place ${id}: its record key matches no record of ${city}'s map`);
   const seen = new Set([...places.flatMap((p) => [p.name, p.short]), ...brands.flatMap((b) => [b.name, b.word])].filter(Boolean));
   const how = { spelling: 'is spelt close to', vowel: 'is a vowel off', sound: 'sounds like' };
   for (const s of seen) for (const c of clashes(s, targets)) bad(`"${s}" ${how[c.how]} a denied name ("${c.run}" ~ "${c.form}", entry: ${c.entry})`);
-  return { problems: P, counts: { places: places.length, brands: brands.length, own: own.length, national, records: [...recs.values()].reduce((s, r) => s + r.length, 0), names: seen.size } };
+  const kinds = {};
+  for (const b of own) if (b.logo) kinds[b.logo.kind] = (kinds[b.logo.kind] || 0) + 1;
+  return { problems: P, counts: { places: places.length, brands: brands.length, own: own.length, national, records: [...recs.values()].reduce((s, r) => s + r.length, 0), names: seen.size, kinds, looks: looks.length } };
 }
 
 if (isMain(import.meta.url)) {
   const { city = 'atlanta' } = parseArgs(process.argv.slice(2));
-  const r = checkNames(city);
+  const r = await checkNames(city);
   console.log(`${city}: ${r.counts.places} places (${r.counts.records} map records), ${r.counts.brands} brands (${r.counts.own} its own, ${r.counts.national} of them national; the rest van liveries), ${r.counts.names} lettered names against ${denyList().length} denied`);
+  console.log(`logos: ${Object.entries(r.counts.kinds).map(([k, n]) => `${n} ${k}`).join(', ')}, against ${r.counts.looks} denied looks`);
   for (const p of r.problems) console.log(`  ${p}`);
   console.log(r.problems.length ? `${r.problems.length} problems` : 'clean');
   process.exit(r.problems.length ? 1 : 0);

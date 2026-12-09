@@ -1,18 +1,20 @@
 // The invented names (docs/WORLD_STANDARD.md section 9): Atlanta's names.json passes the name check
-// (tools/checks/names.mjs), the check catches a one-letter change, a swap of two neighbouring letters and, in a short
-// name, a changed vowel of every denied name, and the deny list stays out of the game (nothing in src/ or samples/
-// reads it).
+// (tools/checks/names.mjs) with its logos (logos.js), the check catches a one-letter change, a swap of two neighbouring
+// letters and, in a short name, a changed vowel of every denied name, and a logo built to every denied look (that
+// kind of business, those colours, those shapes), and the deny list stays out of the game (nothing in src/ or
+// samples/ reads it).
 // node test/names.mjs
 import fs from 'node:fs';
 import path from 'node:path';
-import { checkNames, clashes, denyList, denyTargets } from '../tools/checks/names.mjs';
+import { checkNames, clashes, denyList, denyLooks, denyTargets, hues, lookClashes } from '../tools/checks/names.mjs';
 
 let failures = 0;
 const check = (name, ok, got = '') => { if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${got !== '' ? `  (${got})` : ''}`); };
 
 const targets = denyTargets(denyList());
-const r = checkNames('atlanta', targets);
+const r = await checkNames('atlanta', targets);
 check('atlanta: names.json passes the name check', r.problems.length === 0, r.problems.slice(0, 5).join('; '));
+check('atlanta: every kind of logo is used, about a third pure wordmarks', ['wordmark', 'symbol', 'monogram', 'emblem', 'script', 'stacked'].every((k) => r.counts.kinds[k] >= 4), JSON.stringify(r.counts.kinds));
 check('atlanta: 60 to 80 brands of its own besides the van liveries, every place matched to map records',
   r.counts.own >= 60 && r.counts.own <= 80 && r.counts.records >= r.counts.places, `${r.counts.own} own brands, ${r.counts.places} places, ${r.counts.records} records`);
 
@@ -28,6 +30,15 @@ for (const t of targets) {
   for (const v of variants) { made++; if (v !== f && !clashes(v, targets).some((c) => c.entry === t.entry)) missed.push(v); }
 }
 check('every one-letter change, neighbour swap and (short names) vowel change of a denied name is caught', missed.length === 0 && made > 1000, `${made} variants, ${missed.length} missed`);
+
+// a logo made to each denied look, so no real name is written here either
+const HEX = { red: '#d32f2f', orange: '#f57c00', yellow: '#fdd835', green: '#2e7d32', blue: '#1565c0', purple: '#6a1b9a', pink: '#e91e8c', brown: '#5d4037', black: '#111111', white: '#ffffff', grey: '#888888' };
+check('the colour words read the colours they name (teal as green and blue, gold as yellow and orange)',
+  Object.entries(HEX).every(([w, c]) => hues([c]).has(w)) && ['green', 'blue'].every((w) => hues(['#138a8a']).has(w)) && ['yellow', 'orange'].every((w) => hues(['#ffb000']).has(w)));
+const looks = denyLooks(), unseen = looks.filter((d) => !lookClashes(d.kinds ? d.kinds[0] : 'bank', d.colours.map((c) => HEX[c]), new Set(d.shapes.map((a) => a[0])), looks).includes(d));
+check('a logo of every denied look (its business, colours and shapes) is caught', unseen.length === 0 && looks.length > 80, `${looks.length} looks, ${unseen.length} missed`);
+check('the same shapes in other colours, and a red cross anywhere, are told apart',
+  looks.every((d) => !d.colours.length || !lookClashes(d.kinds ? d.kinds[0] : 'bank', ['#888888'], new Set(d.shapes.map((a) => a[0])), looks).includes(d)) && lookClashes('pharmacy', ['#d32f2f', '#ffffff'], new Set(['cross']), []).length === 1);
 
 const shipped = [];
 const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) { if (e.name !== 'public' && e.name !== 'node_modules') walk(p); } else if (/\.(m?js|json|html)$/.test(e.name) && fs.readFileSync(p, 'utf8').includes('deny-names')) shipped.push(p); } };

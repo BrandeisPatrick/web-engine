@@ -5,7 +5,8 @@
 # fails the build. This is the ONE place in the repository where real company and institution names are written, as
 # the opposite of what the game may show: it is used only by the check, never shipped in the game build (tools/checks/
 # is left out of the npm package, and nothing in samples/ or src/ imports it). Extend it whenever a near miss is
-# spotted. One entry per line; a line starting with # is a comment. Written from knowledge, not checked against any
+# spotted. One entry per line; a line starting with # is a comment; the lines starting with look: at the end are the
+# looks of some of these names' logos. Written from knowledge, not checked against any
 # register: this is a design rule, not legal advice.
 
 # ---------------------------------------------------------------- fuel and convenience
@@ -784,3 +785,109 @@ MLS
 NHL
 NCAA
 FIFA
+
+# ---------------------------------------------------------------- looks
+# What real chains' logos look like, for the names above: a logo of samples/<city>-drive/logos.js may not pair these
+# colours with these shapes on that kind of business. One per line:
+#   look: <a name above> | <kinds of business, or *> | <colours, or -> | <shapes: all of them; a|b is either>
+# Kinds are names.json's (fuel, coffee, bank, hotel ...) or a group of the check (food, shop, team). Colours: red
+# orange yellow green blue purple pink brown black white grey (teal counts as green and as blue, gold as yellow and as
+# orange). Shapes are the check's vocabulary (LOOKS in names.mjs). Written from memory of the signs, like the names.
+look: Shell | fuel | red yellow | shell
+look: BP | fuel | green yellow | sunburst|flower
+look: Chevron | fuel | red blue | chevron
+look: Texaco | fuel | red | star5
+look: Mobil | fuel | blue red | lettercut
+look: Gulf Oil | fuel | orange blue | roundel
+look: Citgo | fuel | red orange | triangle
+look: Sunoco | fuel | blue yellow | diamond|arrow
+look: Sinclair | fuel | green | animal
+look: Phillips 66 | fuel | red | shield
+look: Marathon | fuel | red blue | letter:m
+look: Valero | fuel | blue yellow | letter:v
+look: QuikTrip | fuel shop | red | square
+look: Circle K | fuel shop | red | roundel|ring
+look: 7-Eleven | shop | green orange | numeral
+look: Starbucks | coffee | green | roundel figure
+look: Dunkin | coffee food | orange pink | wordmark
+look: McDonald's | * | yellow | arches
+look: McDonald's | food | red yellow | letter:m
+look: Burger King | food | orange red | bun
+look: Wendy's | food | red | figure
+look: Chick-fil-A | food | red | script bird|animal
+look: KFC | food | red | figure|stripes
+look: Taco Bell | food | purple | bell
+look: Domino's | food | red blue | tile|dots
+look: Pizza Hut | food | red | roof
+look: Subway | food | yellow green | arrow
+look: Waffle House | food | yellow | tile
+look: In-N-Out Burger | food | red yellow | arrow
+look: Whataburger | food | orange | letter:w
+look: Krispy Kreme | food coffee | green red | script bow
+look: Baskin-Robbins | food | pink blue | numeral|letter:b
+look: Dairy Queen | food | red | oval
+look: Arby's | food | red | hat
+look: Little Caesars | food | orange | figure
+look: Checkers | food | red black | tile
+look: Target | * | red | bullseye
+look: Walmart | * | blue yellow | sunburst|starburst
+look: Kroger | shop | blue | oval
+look: Publix | shop | green | roundel letter:p
+look: Whole Foods Market | shop | green | roundel leaf
+look: Dollar Tree | shop | green | tree
+look: Home Depot | shop | orange | square|plate
+look: Lowe's | shop | blue | roof
+look: CVS | pharmacy | red | heart
+look: Walgreens | pharmacy | red | script
+look: Rite Aid | pharmacy | blue red | shield
+look: Red Cross | * | red | cross
+look: AT&T | telecom | blue | globe
+look: AT&T | telecom | blue red | stripes
+look: Verizon | telecom | red | check
+look: T-Mobile | telecom | pink | letter:t
+look: Bank of America | bank | red blue | stripes|flag
+look: Chase | bank | blue | octagon|pinwheel
+look: Wells Fargo | bank | red yellow | plate|coach
+look: Citi | bank | blue red | arc
+look: Truist | bank | purple | square letter:t
+look: SunTrust | bank | orange blue | sun|sunburst
+look: Regions Bank | bank | green | triangle
+look: PNC | bank | orange blue | triangle
+look: Capital One | bank | blue red | swash
+look: Mastercard | * | red orange | rings
+look: State Farm | bank | red | rings|oval
+look: Allstate | bank | blue | hands
+look: Marriott | hotel | red | letter:m
+look: Hilton | hotel | blue | letter:h
+look: Holiday Inn | hotel | green | letter:h
+look: Ritz-Carlton | hotel | blue | animal
+look: Motel 6 | hotel | blue red | numeral
+look: Super 8 | hotel | yellow red | numeral
+look: Days Inn | hotel | blue yellow | sun|sunburst
+look: La Quinta | hotel | green yellow | sun|sunburst
+look: Sleep Inn | hotel | yellow | moon
+look: Best Western | hotel | blue yellow | crown
+look: AutoZone | auto parts | red orange | italic stripes
+look: O'Reilly Auto Parts | auto parts | green | leaf
+look: NAPA Auto Parts | auto parts | blue yellow | hexagon
+look: Advance Auto Parts | auto parts | red yellow | stripes|tile
+look: UPS | * | brown yellow | shield
+look: FedEx | * | purple orange | wordmark
+look: Amazon | * | orange black | swash arrow
+look: Delta Air Lines | airline | red | triangle
+look: Southwest Airlines | airline | blue red yellow | heart
+look: American Airlines | airline | red blue | bird|wing
+look: United Airlines | airline | blue | globe
+look: Coca-Cola | soft drinks | red | script
+look: Pepsi | soft drinks | red blue | roundel|globe
+look: Mercedes-Benz | car maker | - | star3
+look: Volkswagen | car maker | blue | roundel letter:v
+look: BMW | car maker | blue | roundel quartered
+look: Greyhound | coach line | blue | animal
+look: MARTA | transit | blue yellow orange | stripes
+look: Falcons | team | red black | bird
+look: Hawks | team | red | bird
+look: Atlanta United | team | red black | stripes
+look: Georgia Tech | campus | yellow blue | letter:g
+look: Emory Healthcare | campus hospital | blue yellow | shield
+look: Georgia State University | campus | blue | animal

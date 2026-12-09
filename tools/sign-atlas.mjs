@@ -1,23 +1,29 @@
 #!/usr/bin/env node
-// Sign atlas: a city's invented words and marks (samples/<city>-drive/names.json) drawn at build time into one texture
-// per tier, desktop 2048 x 2048 and phones 1024 x 1024, compressed like the repository's texture sets (KTX2: Basis
-// UASTC + Zstandard, sRGB, mips; tools/compress-textures.mjs's encoder), with an index of where each sign is. Signs
-// are not placed in the world by this tool.
+// Sign atlas: a city's invented names and logos (samples/<city>-drive/names.json and logos.js) drawn at build time
+// into one texture per tier, desktop 2048 x 2048 and phones 1024 x 1024, compressed like the repository's texture sets
+// (KTX2: Basis UASTC + Zstandard, sRGB, mips; tools/compress-textures.mjs's encoder), with an index of where each sign
+// is. Signs are not placed in the world by this tool.
 //
 //   node tools/sign-atlas.mjs [--city atlanta] [--out samples/public/<city>/signs/] [--sheet <prefix>] [--rdo 1]
 //
-// Writes signs-2048.ktx2, signs-1024.ktx2 and signs.json: cells { 'brand:<id>' (its sign shape), 'crown:<place id>'
-// (the short words and mark alone, for the top of a tower), 'board:<place id>' (the full name on a board) ->
-// [u0, v0, u1, v1] }, three.js UVs (v up from the bottom of the picture), the same in both files. RGB is the sign by day;
-// A is its shape: 1 over a board, 0 outside a disc sign and around a crown's or channel letters' strokes (the field
-// colour lies under them, so filtering adds no fringe). Cells sit on an 8 px grid at 2048 (4 at 1024, one Basis
-// block) with an 8 px gutter of the cell's own colour; equal signs share a cell. --sheet writes <prefix>-<n>.png:
-// every brand and place with its name, for a person to look at once per city.
+// Writes signs-2048.ktx2, signs-1024.ktx2 and signs.json: cells { 'brand:<id>' (its logo on its sign shape),
+// 'canopy:<id>' (a fuel brand's canopy fascia), 'crown:<place id>' (the place's logo as cut-out letters, for the top of
+// a tower), 'board:<place id>' (its full name on a board) -> [u0, v0, u1, v1] }, three.js UVs (v up from the bottom of
+// the picture), the same in both files. RGB is the sign by day; A is its shape: 1 over a board, 0 outside a disc sign
+// and around a crown's or channel letters' strokes (the letters' colour lies under them, so filtering adds no fringe).
+// Cells sit on an 8 px grid at 2048 (4 at 1024, one Basis block) with an 8 px gutter of the cell's own colour; equal
+// signs share a cell. --sheet writes <prefix>-<n>.png: every brand and place with its name, for a person to look at
+// once per city.
+//
+// Each sign shape takes the lockup that suits it: side by side on a fascia band, a board, channel letters and a
+// crown; the larger of side by side and stacked on a lightbox; stacked over tenant panels (a fuel brand's prices) on a
+// pylon; the emblem or the stacked lockup on a disc; the mark over the name on a blade and a banner.
 //
 // Drawing needs a canvas with fonts: the tool opens the installed Chrome (launchChrome of the browser tests) on a blank
-// page served from memory (no server, no port) and draws there with src/world/Marks.js. Letters depend on the
-// machine's fonts (FONTS: macOS has every one); rerun it on the same kind of machine to keep the look.
-//   export SIGNS, FONTS, brandsOf(names), signCells(names), signAtlas(opts)
+// page served from memory (no server, no port) and draws there with tools/logo-draw.mjs. Letters depend on the
+// machine's fonts (logo-draw's FACES: macOS has every one); rerun it on the same kind of machine to keep the look.
+//   export SIGNS, readNames(city), brandsOf(names, logos), placeLogo(place, brands, logos), signCells(names, logos),
+//   signAtlas(opts)
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -30,44 +36,68 @@ const ROOT = fileURLToPath(new URL('../', import.meta.url));
 
 /** Sign shapes a brand may use: [width, height] of its cell in pixels at 2048 before the fit scale. */
 export const SIGNS = { band: [384, 64], box: [256, 96], pylon: [112, 256], disc: [144, 144], blade: [80, 256], letters: [384, 80], banner: [112, 256] };
-const PLACE_SIGNS = { crown: [448, 80], board: [448, 72] };
-/** Typefaces a name may be lettered in: CSS font with {s} for the size in pixels. */
-export const FONTS = {
-  sans: '700 {s}px "Helvetica Neue", Helvetica, Arial, sans-serif',
-  serif: '700 {s}px Georgia, "Times New Roman", serif',
-  condensed: '700 {s}px "DIN Condensed", "Arial Narrow", sans-serif',
-  round: '700 {s}px "Arial Rounded MT Bold", "Avenir Next", sans-serif',
-  geometric: '600 {s}px Futura, "Avenir Next", "Century Gothic", sans-serif',
-  slab: '700 {s}px Rockwell, "American Typewriter", serif',
-};
+const OTHER_SIGNS = { crown: [448, 80], board: [448, 72], canopy: [448, 44] };
 
 export const SPEC = {
-  city: { type: 'string', def: 'atlanta', help: 'the city: reads samples/<city>-drive/names.json' },
+  city: { type: 'string', def: 'atlanta', help: 'the city: reads samples/<city>-drive/names.json and logos.js' },
   out: { type: 'string', help: 'output folder (default samples/public/<city>/signs/)' },
   sheet: { type: 'string', help: 'also write picture sheets <prefix>-<n>.png of every brand and place' },
   rdo: { type: 'number', def: 1, help: 'UASTC rate-distortion lambda (0 = off; higher = smaller, softer)' },
 };
 
-/** The brands with each livery brand's word, name, mark and colours ([field, ink, mark]) taken from its livery. */
-export function brandsOf(names) {
+/** A city's names.json and its logo recipes: { names, logos: { BRANDS, PLACES } }. */
+export async function readNames(city) {
+  return { names: JSON.parse(await fs.readFile(path.join(ROOT, `samples/${city}-drive/names.json`), 'utf8')), logos: await import(new URL(`../samples/${city}-drive/logos.js`, import.meta.url).href) };
+}
+
+/**
+ * The brands, each with its logo. A van livery's brand takes the livery's word, name and colours ([field, ink, mark])
+ * and, as its logo, the livery's plain mark (src/world/Marks.js) beside its name: the sign matches the van.
+ */
+export function brandsOf(names, logos) {
   return names.brands.map((b) => {
     const l = b.livery && LIVERIES.find((v) => v.id === b.livery);
-    if (!l) return b;
-    const band = l.layout === 'band';
-    return { ...b, word: l.lines[0], name: l.name, mark: [l.mark], colors: [band ? l.panel : l.paint, l.ink, band ? l.ink : l.accent], font: l.serif ? 'serif' : 'sans' };
+    if (!l) return { ...b, logo: logos.BRANDS[b.id] };
+    const band = l.layout === 'band', cased = l.lines[0] !== l.lines[0].toUpperCase();
+    return { ...b, word: l.lines[0].toUpperCase(), name: l.name, colors: [band ? l.panel : l.paint, l.ink, band ? l.ink : l.accent],
+      logo: { kind: 'symbol', look: [l.mark], livery: true, markScale: 1.7, mark: { layers: [{ shape: l.mark, fill: 'accent' }] }, lines: [{ t: l.lines[0], type: l.serif ? 'georgiaBold' : 'helveticaNeueBold', track: cased ? 0 : 0.01 }] } };
   });
 }
 
-/** Every sign of a city: { id, style, word, mark, colors, font, size: [w, h] at 2048 }, equal ones once (ids: all of them). */
-export function signCells(names) {
+const norm = (s) => s.toLowerCase().replace(/[^a-z0-9 ]/g, '').trim();
+const title = (s) => s.toLowerCase().replace(/(^|[\s-])([a-z])/g, (m, a, c) => a + c.toUpperCase());
+const cased = (s, how) => (how === 'upper' ? s.toUpperCase() : how === 'lower' ? s.toLowerCase() : how === 'title' ? title(s) : s);
+/** `name` after its leading words `lead`, or null when it does not start with them. */
+const after = (name, lead) => (norm(name).startsWith(norm(lead) + ' ') ? name.trim().split(/\s+/).slice(norm(lead).split(' ').length).join(' ') : null);
+
+/**
+ * A place's two signs: { colors, crown: { logo }, board: { logo, tail } }. Its brand's logo when it has one (the
+ * brand's lettering as drawn when the crown says the brand's word, else the brand's mark and typeface on the place's
+ * words), or its own recipe's style set on its name; a board is the logo and, after a divider, the rest of the name.
+ */
+export function placeLogo(p, brands, logos) {
+  const b = p.brand && brands.find((x) => x.id === p.brand), R = b ? b.logo : logos.PLACES[p.id];
+  if (!R) return null;
+  const colors = b ? (p.reverse ? [b.colors[1], b.colors[0], ...b.colors.slice(2)] : b.colors) : p.colors;
+  const l0 = b ? R.lines[0] : R.style, how = b ? (l0.t === l0.t.toUpperCase() ? 'upper' : l0.t === l0.t.toLowerCase() ? 'lower' : 'title') : l0.case;
+  const plain = b ? { type: l0.type, track: l0.track, slant: l0.slant, sq: l0.sq, fill: l0.fill } : l0;
+  const set = (t) => ({ ...R, stack: undefined, lines: [{ ...plain, t: cased(t, how) }] });
+  const own = b && norm(b.word).startsWith(norm(p.short)), lead = b ? b.word : p.short, rest = after(p.name, lead);
+  return { colors, crown: { logo: own ? R : set(p.short) }, board: rest != null ? { logo: b ? R : set(p.short), tail: rest } : { logo: set(p.name), tail: '' } };
+}
+
+/** Every sign of a city: { ids, style, logo, tail, colors, tag, fuel, size: [w, h] at 2048 }, equal ones once (ids: all of them). */
+export function signCells(names, logos) {
+  const brands = brandsOf(names, logos);
   const all = [
-    ...brandsOf(names).map((b) => ({ id: `brand:${b.id}`, style: b.sign, word: b.word, mark: b.mark, colors: b.colors, font: b.font, size: SIGNS[b.sign] })),
-    ...names.places.flatMap((p) => ['crown', 'board'].map((style) => ({ id: `${style}:${p.id}`, style, word: style === 'crown' ? p.short : p.name, mark: p.mark, colors: p.colors, font: p.font, size: PLACE_SIGNS[style] }))),
+    ...brands.flatMap((b) => [{ id: `brand:${b.id}`, style: b.sign, logo: b.logo, colors: b.colors, tag: b.tag, fuel: b.kind === 'fuel' ? b.id : undefined, size: SIGNS[b.sign] },
+      ...(b.kind === 'fuel' ? [{ id: `canopy:${b.id}`, style: 'canopy', logo: b.logo, colors: b.colors, size: OTHER_SIGNS.canopy }] : [])]),
+    ...names.places.flatMap((p) => { const L = placeLogo(p, brands, logos); return ['crown', 'board'].map((style) => ({ id: `${style}:${p.id}`, style, ...L[style], colors: L.colors, size: OTHER_SIGNS[style] })); }),
   ];
   const by = new Map();
-  for (const c of all) {
-    const key = JSON.stringify([c.style, c.word, c.mark, c.colors, c.font || 'sans']);
-    if (by.has(key)) by.get(key).ids.push(c.id); else by.set(key, { ...c, font: c.font || 'sans', ids: [c.id] });
+  for (const { id, ...c } of all) {
+    const key = JSON.stringify(c);
+    if (by.has(key)) by.get(key).ids.push(id); else by.set(key, { ...c, ids: [id] });
   }
   return [...by.values()];
 }
@@ -91,96 +121,59 @@ function pack(cells, S = 2048, grid = 8) {
 
 // ------------------------------------------------------------------ drawing (runs in the page)
 /* global document, btoa */
-async function drawInPage({ cells, S, fonts, sheet, title }) {
-  const { drawMark } = await import('/src/world/Marks.js');
-  for (const f of Object.values(fonts)) await document.fonts.load(f.replace('{s}', '20'));
+async function drawInPage({ cells, S, sheet, title }) {
+  const { drawLogo, FACES } = await import('/tools/logo-draw.mjs');
+  for (const f of Object.values(FACES)) await document.fonts.load(f.replace('{s}', '20'));
   const k = S / 2048, canvas = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
   const C = canvas(S, S), A = canvas(S, S), gc = C.getContext('2d'), ga = A.getContext('2d');
   ga.fillStyle = '#000'; ga.fillRect(0, 0, S, S);
-  const font = (f, s) => fonts[f].replace('{s}', s.toFixed(2));
-  const rect = (g, col, x, y, w, h) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
-  /** The size (px) at which every one of `L` fits width w, at most h. */
-  const fit = (L, f, h, w, spacing = 0) => {
-    gc.font = font(f, h); gc.letterSpacing = '0px';
-    return Math.min(h, ...L.map((s) => h * w / (gc.measureText(s).width * (1 + spacing) || 1)));
-  };
-  /** One line at size sz centred at (cx, cy) (starting at cx with left); on the alpha canvas too when `cut`. */
-  const text = (s, f, sz, cx, cy, col, { cut = false, spacing = 0, left = false } = {}) => {
-    for (const g of cut ? [gc, ga] : [gc]) {
-      g.font = font(f, sz); g.letterSpacing = `${(sz * spacing).toFixed(2)}px`; g.fillStyle = g === ga ? '#fff' : col;
-      g.textAlign = left ? 'left' : 'center'; g.textBaseline = 'middle'; g.fillText(s, cx, cy + sz * 0.05);
-      g.letterSpacing = '0px';
-    }
-  };
-  /** `word` on one line or (n 2) two, whichever is larger, centred at (cx, cy), every line at one size (fits h and w). */
-  const block = (word, n, f, cx, cy, h, w, col) => {
-    let L = [word], sz = fit(L, f, h, w);
-    if (n > 1) { const L2 = lines(word, 2), s2 = fit(L2, f, h, w); if (s2 > sz * 1.15) { L = L2; sz = s2; } }
-    L.forEach((s, i) => text(s, f, sz, cx, cy + (i - (L.length - 1) / 2) * sz * 1.12, col));
-  };
-  const lines = (s, n) => { // up to n lines, split at the spaces nearest equal length
-    const w = s.split(' ');
-    if (n < 2 || w.length < 2) return [s];
-    let best = 1, d = Infinity;
-    for (let i = 1; i < w.length; i++) { const a = w.slice(0, i).join(' ').length, b = w.slice(i).join(' ').length; if (Math.abs(a - b) < d) { d = Math.abs(a - b); best = i; } }
-    return [w.slice(0, best).join(' '), w.slice(best).join(' ')];
-  };
-  const put = (g, shape, cx, cy, r, col, cut) => { g.save(); g.translate(cx, cy); g.scale(1, -1); drawMark(g, shape, 0, 0, r, 1, col, cut); g.restore(); };
-  /** A mark: one shape in `col`, or a badge in `col` with the symbol knocked out of it in `bg`; `cut`: on the alpha canvas too. */
-  const mark = (m, cx, cy, r, col, bg, cut = false) => {
-    const tri = m[0] === 'triangle', sr = r * (tri ? 0.44 : 0.56), sy = cy + (tri ? r * 0.22 : 0);
-    if (m.length === 1) put(gc, m[0], cx, cy, r, col, bg);
-    else { put(gc, m[0], cx, cy, r, col, bg); put(gc, m[1], cx, sy, sr, bg, col); }
-    if (cut) { put(ga, m[0], cx, cy, r, '#fff', m.length > 1 ? '#fff' : '#000'); if (m.length > 1) put(ga, m[1], cx, sy, sr, '#fff', '#fff'); }
-  };
-  const frame = (x, y, w, h, col, t) => { gc.strokeStyle = col; gc.lineWidth = t; gc.strokeRect(x + t * 1.5, y + t * 1.5, w - t * 3, h - t * 3); };
+  const label = (g, s, face, px, x, y, col, align = 'center', track = 0) => { g.font = FACES[face].replace('{s}', px.toFixed(2)); g.letterSpacing = `${(px * track).toFixed(2)}px`; g.fillStyle = col; g.textAlign = align; g.textBaseline = 'middle'; g.fillText(s, x, y + px * 0.04); g.letterSpacing = '0px'; };
+  const hash = (s) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
 
   for (const c of cells) {
-    const [x, y, w, h] = c.rect.map((v) => v * k), [field, ink, markCol = ink] = c.colors, f = c.font, word = c.word;
-    rect(gc, field, x - 4 * k, y - 4 * k, w + 8 * k, h + 8 * k); // the gutter takes the cell's colour
-    const solid = !['letters', 'crown', 'disc'].includes(c.style);
-    if (solid) rect(ga, '#fff', x, y, w, h);
-    if (c.style === 'band' || c.style === 'board') {
-      frame(x, y, w, h, ink, h * 0.035);
-      mark(c.mark, x + h * 0.62, y + h / 2, h * 0.32, markCol, field);
-      block(word, 1, f, x + (h * 1.15 + w - h * 0.35) / 2, y + h / 2, h * 0.46, w - h * 1.5, ink);
-    } else if (c.style === 'box') {
-      frame(x, y, w, h, ink, h * 0.03);
-      mark(c.mark, x + h * 0.52, y + h / 2, h * 0.3, markCol, field);
-      block(word, 2, f, x + (h * 0.98 + w - h * 0.22) / 2, y + h / 2, h * 0.36, w - h * 1.2, ink);
-    } else if (c.style === 'pylon') {
-      const split = y + h * 0.56;
-      frame(x, y, w, split - y, ink, w * 0.03);
-      mark(c.mark, x + w / 2, y + (split - y) / 2, w * 0.33, markCol, field);
-      rect(gc, ink, x, split, w, y + h - split);
-      block(word, 2, f, x + w / 2, (split + y + h) / 2, h * 0.16, w * 0.84, field);
+    const [x, y, w, h] = c.rect.map((v) => v * k), cut = c.style === 'letters' || c.style === 'crown', [c0, c1, c2] = c.colors;
+    const col = cut ? { ink: c0, field: c1, accent: c2 ?? c0 } : { field: c0, ink: c1, accent: c2 ?? c1 }, L = c.logo;
+    const layer = canvas(Math.ceil(w), Math.ceil(h)), g = layer.getContext('2d');
+    const fill = (colour, bx, by, bw, bh) => { g.fillStyle = colour; g.fillRect(bx, by, bw, bh); };
+    /** The lettering turned to read upwards in [bx, by, bw, bh], or stacked across it, whichever is larger. */
+    const tall = (bx, by, bw, bh) => {
+      const across = L.mark?.named ? 0 : drawLogo(g, { ...L, mark: null }, [bx, by, bw, bh], col, { mode: 'v', dry: true }), up = drawLogo(g, L, [0, 0, bh, bw * 0.62], col, { mode: 'type', dry: true });
+      if (across >= up) return drawLogo(g, { ...L, mark: null }, [bx, by, bw, bh], col, { mode: 'v' });
+      g.save(); g.translate(bx + bw / 2, by + bh / 2); g.rotate(-Math.PI / 2); drawLogo(g, L, [-bh / 2, -bw * 0.31, bh, bw * 0.62], col, { mode: 'type' }); g.restore();
+    };
+    if (c.style === 'band' || c.style === 'board') drawLogo(g, L, [h * 0.34, h * 0.17, w - h * 0.68, h * 0.66], col, { mode: 'h', tail: c.tail });
+    else if (c.style === 'letters' || c.style === 'crown') drawLogo(g, L, [h * 0.06, h * 0.08, w - h * 0.12, h * 0.84], col, { mode: 'h' });
+    else if (c.style === 'box') drawLogo(g, L, [w * 0.07, h * 0.12, w * 0.86, h * 0.76], col, { mode: 'auto' });
+    else if (c.style === 'canopy') { fill(col.accent, 0, h * 0.8, w, h * 0.2); drawLogo(g, L, [w * 0.3, h * 0.1, w * 0.4, h * 0.58], col, { mode: 'h' }); } else if (c.style === 'pylon') {
+      // the logo's panel, then tenant panels: a fuel brand's three prices, another brand's lines (names.json tag)
+      const top = h * 0.46;
+      drawLogo(g, L, [w * 0.08, w * 0.08, w * 0.84, top - w * 0.16], col, { mode: 'v' });
+      const rows = c.fuel ? ['REGULAR', 'PLUS', 'DIESEL'] : c.tag || [], rh = (h - top) / Math.max(rows.length, c.fuel ? 3 : 2);
+      rows.forEach((s, i) => {
+        const ry = top + i * rh, base = 289 + hash(c.fuel || '') % 30 + [0, 42, 71][i];
+        fill(c.fuel ? '#15171a' : i % 2 ? col.accent : col.ink, 0, ry + rh * 0.04, w, rh * 0.92);
+        if (!c.fuel) return label(g, s, 'helveticaNeueCondensedBold', Math.min(rh * 0.44, w * 1.5 / s.length), w / 2, ry + rh / 2, col.field, 'center', 0.04);
+        label(g, s, 'helveticaNeueCondensedBold', rh * 0.2, w * 0.08, ry + rh * 0.24, '#fff', 'left', 0.08);
+        label(g, `${Math.floor(base / 100)}.${String(base % 100).padStart(2, '0')}`, 'dINCondensedBold', rh * 0.56, w * 0.8, ry + rh * 0.64, i === 2 ? '#7be07b' : '#ffd84a', 'right', 0.04);
+        label(g, '9', 'dINCondensedBold', rh * 0.26, w * 0.82, ry + rh * 0.5, i === 2 ? '#7be07b' : '#ffd84a', 'left');
+      });
     } else if (c.style === 'disc') {
-      const R = Math.min(w, h) / 2, cx = x + w / 2, cy = y + h / 2;
-      ga.fillStyle = '#fff'; ga.beginPath(); ga.arc(cx, cy, R * 0.98, 0, Math.PI * 2); ga.fill();
-      gc.strokeStyle = ink; gc.lineWidth = R * 0.06; gc.beginPath(); gc.arc(cx, cy, R * 0.88, 0, Math.PI * 2); gc.stroke();
-      mark(c.mark, cx, cy - R * 0.2, R * 0.36, markCol, field);
-      block(word, 1, f, cx, cy + R * 0.42, R * 0.2, R * 1.3, ink);
-    } else if (c.style === 'blade' || c.style === 'banner') { // a tall sign: the mark, then the word down it
-      if (c.style === 'blade') frame(x, y, w, h, ink, w * 0.035);
-      else { rect(gc, ink, x, y, w, h * 0.04); rect(gc, ink, x, y + h * 0.92, w, h * 0.08); }
-      mark(c.mark, x + w / 2, y + w * 0.6, w * 0.32, markCol, field);
-      const t0 = y + w * 1.12, t1 = y + h - (c.style === 'blade' ? w * 0.2 : h * 0.1), chars = [...word.replace(/\s+/g, ' ')];
-      if (chars.length <= 6) { // stacked letters
-        const step = (t1 - t0) / chars.length, sz = fit(chars, f, Math.min(w * 0.6, step * 0.9), w * 0.7);
-        chars.forEach((ch, i) => ch !== ' ' && text(ch, f, sz, x + w / 2, t0 + step * (i + 0.5), ink));
-      } else { // the word turned to read upwards
-        gc.save(); gc.translate(x + w / 2, (t0 + t1) / 2); gc.rotate(-Math.PI / 2);
-        text(word, f, fit([word], f, w * 0.56, t1 - t0), 0, 0, ink);
-        gc.restore();
+      const R = Math.min(w, h) / 2;
+      if (L.mark?.named) drawLogo(g, L, [w / 2 - R * 0.93, h / 2 - R * 0.93, R * 1.86, R * 1.86], col, { mode: 'mark' });
+      else { g.strokeStyle = col.accent; g.lineWidth = R * 0.05; g.beginPath(); g.arc(w / 2, h / 2, R * 0.9, 0, Math.PI * 2); g.stroke(); drawLogo(g, { ...L, markV: 2.6 }, [w / 2 - R * 0.68, h / 2 - R * 0.6, R * 1.36, R * 1.2], col, { mode: 'v' }); }
+    } else { // blade, banner: the mark over the name
+      const m = L.mark && !L.mark.named ? w * (c.style === 'banner' ? 0.66 : 0.74) : 0, ban = c.style === 'banner', e = ban ? h * 0.035 : 0;
+      if (ban) { fill(col.accent, 0, 0, w, e); fill(col.accent, 0, h - e * 1.6, w, e * 1.6); }
+      if (L.mark?.named) { drawLogo(g, L, [w * 0.06, w * 0.1 + e, w * 0.88, w * 0.88], col, { mode: 'mark' }); tall(w * 0.1, w * 1.06 + e, w * 0.8, h - w * 1.2 - e * 2.6); } else {
+        if (m) drawLogo(g, L, [(w - m) / 2, w * 0.16 + e, m, m], col, { mode: 'mark' });
+        tall(w * 0.1, (m ? m + w * 0.3 : w * 0.16) + e, w * 0.8, h - (m ? m + w * 0.46 : w * 0.32) - e * 2.6);
       }
-    } else { // letters, crown: the strokes alone, in the field colour, the symbol in ink
-      const sp = c.style === 'crown' ? 0.06 : 0.02, sz = fit([word], f, h * 0.66, w - h * 1.15, sp), gap = h * 0.15;
-      gc.font = font(f, sz); gc.letterSpacing = `${(sz * sp).toFixed(2)}px`;
-      const tw = gc.measureText(word).width, x0 = x + (w - (h * 0.84 + gap + tw)) / 2;
-      gc.letterSpacing = '0px';
-      mark(c.mark, x0 + h * 0.42, y + h / 2, h * 0.42, field, ink, true);
-      text(word, f, sz, x0 + h * 0.84 + gap, y + h / 2, field, { cut: true, spacing: sp, left: true });
     }
+    // the cell: its colour under everything (the gutter too), the layer over it; alpha: the board, the disc or the layer's own shape
+    gc.fillStyle = cut ? col.ink : col.field; gc.fillRect(x - 4 * k, y - 4 * k, w + 8 * k, h + 8 * k);
+    gc.drawImage(layer, x, y);
+    ga.fillStyle = '#fff';
+    if (cut) { g.globalCompositeOperation = 'source-in'; g.fillStyle = '#fff'; g.fillRect(0, 0, layer.width, layer.height); ga.drawImage(layer, x, y); } else if (c.style === 'disc') { ga.beginPath(); ga.arc(x + w / 2, y + h / 2, Math.min(w, h) / 2 * 0.98, 0, Math.PI * 2); ga.fill(); } else ga.fillRect(x, y, w, h);
   }
   const rgb = gc.getImageData(0, 0, S, S).data, a = ga.getImageData(0, 0, S, S).data, out = new Uint8Array(S * S * 4);
   for (let i = 0; i < out.length; i += 4) { out[i] = rgb[i]; out[i + 1] = rgb[i + 1]; out[i + 2] = rgb[i + 2]; out[i + 3] = a[i]; }
@@ -201,7 +194,7 @@ async function drawInPage({ cells, S, fonts, sheet, title }) {
     g.fillText(`${title}: page ${p + 1} of ${Math.ceil(sheet.length / (cols * rows))}`, 16, 20);
     items.forEach((it, i) => {
       const ox = (i % cols) * TW, oy = 40 + Math.floor(i / cols) * TH, bx = ox + 10, by = oy + 8, bw = TW - 20, bh = 170;
-      for (let yy = 0; yy < bh; yy += 10) for (let xx = 0; xx < bw; xx += 10) { g.fillStyle = (xx + yy) % 20 ? '#c8c8c8' : '#9a9a9a'; g.fillRect(bx + xx, by + yy, Math.min(10, bw - xx), Math.min(10, bh - yy)); }
+      for (let yy = 0; yy < bh; yy += 10) for (let xx = 0; xx < bw; xx += 10) { g.fillStyle = it.dark ? ((xx + yy) % 20 ? '#3b4048' : '#2c3037') : (xx + yy) % 20 ? '#c8c8c8' : '#9a9a9a'; g.fillRect(bx + xx, by + yy, Math.min(10, bw - xx), Math.min(10, bh - yy)); }
       const rs = it.cells.map((id) => at.get(id)), gap = 10, sumH = rs.reduce((s, r) => s + r[3], 0) + gap * (rs.length - 1);
       const sc = Math.min(bw * 0.94 / Math.max(...rs.map((r) => r[2])), bh * 0.92 / sumH, 2.5);
       let yy = by + (bh - sumH * sc) / 2;
@@ -219,14 +212,15 @@ async function drawInPage({ cells, S, fonts, sheet, title }) {
 /** Draw, compress and write a city's atlas. opts: { city, out, sheet, rdo } -> { files: { name: bytes }, cells, scale, sheets } */
 export async function signAtlas(opts) {
   const city = opts.city;
-  const names = JSON.parse(await fs.readFile(path.join(ROOT, `samples/${city}-drive/names.json`), 'utf8'));
+  const { names, logos } = await readNames(city);
   const out = path.resolve(opts.out || path.join(ROOT, `samples/public/${city}/signs/`));
-  const cells = signCells(names), scale = pack(cells);
-  const brands = brandsOf(names);
+  const cells = signCells(names, logos), scale = pack(cells);
+  const brands = brandsOf(names, logos);
+  const light = (c) => parseInt(c.slice(1, 3), 16) * 0.3 + parseInt(c.slice(3, 5), 16) * 0.59 + parseInt(c.slice(5, 7), 16) * 0.11 > 150; // light cut-out letters: shown on a dark backdrop
   const sheet = [
-    ...brands.map((b) => ({ cells: [`brand:${b.id}`], title: b.name, note: `${b.id} · ${b.kind} · ${b.scope}${b.livery ? ' · van livery' : ''} · ${b.sign}` })),
-    ...names.places.map((p) => ({ cells: [`crown:${p.id}`, `board:${p.id}`], title: p.name, note: `${p.id} · ${p.kind}${p.brand ? ` · ${p.brand}` : ''}${p.landmark ? ` · landmark ${p.landmark}` : ''}` })),
-  ], title = `${city}: invented names and marks (${brands.length} brands, ${names.places.length} places)`;
+    ...brands.map((b) => ({ cells: [`brand:${b.id}`, ...(b.kind === 'fuel' ? [`canopy:${b.id}`] : [])], dark: b.sign === 'letters' && light(b.colors[0]), title: b.name, note: `${b.id} · ${b.kind} · ${b.scope} · ${b.livery ? 'van livery' : b.logo.kind} · ${b.sign}` })),
+    ...names.places.map((p) => ({ cells: [`crown:${p.id}`, `board:${p.id}`], dark: light(placeLogo(p, brands, logos).colors[0]), title: p.name, note: `${p.id} · ${p.kind}${p.brand ? ` · ${p.brand}` : ` · ${logos.PLACES[p.id].kind}`}${p.landmark ? ` · landmark ${p.landmark}` : ''}` })),
+  ], title = `${city}: invented names and logos (${brands.length} brands, ${names.places.length} places)`;
 
   const browser = await launchChrome();
   const result = { files: {}, cells: cells.length, scale, sheets: [] };
@@ -235,13 +229,13 @@ export async function signAtlas(opts) {
     await page.route('http://atlas.local/**', (route) => {
       const p = new URL(route.request().url()).pathname;
       if (p === '/') return route.fulfill({ contentType: 'text/html', body: '<!doctype html><meta charset="utf-8"><title>sign atlas</title>' });
-      if (p !== '/src/world/Marks.js') return route.fulfill({ status: 404, body: '' });
+      if (p !== '/src/world/Marks.js' && p !== '/tools/logo-draw.mjs') return route.fulfill({ status: 404, body: '' });
       return route.fulfill({ contentType: 'text/javascript', path: path.join(ROOT, p) });
     });
     await page.goto('http://atlas.local/');
     const index = {};
     for (const [tier, S] of [['desktop', 2048], ['phone', 1024]]) {
-      const r = await page.evaluate(drawInPage, { cells, S, fonts: FONTS, sheet: tier === 'desktop' && opts.sheet ? sheet : null, title });
+      const r = await page.evaluate(drawInPage, { cells, S, sheet: tier === 'desktop' && opts.sheet ? sheet : null, title });
       const data = new Uint8Array(Buffer.from(r.b64, 'base64'));
       const { buf, psnr } = await encodeKtx2({ data, width: S, height: S }, { codec: 'uastc', srgb: true, alpha: true, clamp: true, uastcLevel: 2, rdo: opts.rdo ?? 1 });
       const file = `signs-${S}.ktx2`;
@@ -258,7 +252,7 @@ export async function signAtlas(opts) {
     }
     const uv = ([x, y, w, h]) => [x / 2048, 1 - (y + h) / 2048, (x + w) / 2048, 1 - y / 2048].map((v) => +v.toFixed(5));
     const json = {
-      about: `Sign atlas of ${city}: the invented words and marks of samples/${city}-drive/names.json, drawn by tools/sign-atlas.mjs. Not placed in the world yet.`,
+      about: `Sign atlas of ${city}: the invented names and logos of samples/${city}-drive/names.json and logos.js, drawn by tools/sign-atlas.mjs. Not placed in the world yet.`,
       files: index,
       uv: '[u0, v0, u1, v1] in three.js UVs (v up from the bottom of the picture), the same in both files',
       alpha: 'RGB is the sign by day; A its shape: 1 over a board, 0 outside a disc and around the strokes of crowns and channel letters',

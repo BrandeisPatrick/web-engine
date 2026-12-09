@@ -1,6 +1,28 @@
 # Changelog
 
 ## Unreleased
+- Logos for Atlanta's invented brands and places (the owner: "The logo should mimic real logos"; asked to choose:
+  real-looking, but invented). Before, most brands were one template, a shared icon in a rounded box beside the name in
+  a stock font, and 25 shapes served every brand.
+  - `samples/atlanta-drive/logos.js`: a recipe per brand (67) and per place without a brand (51), each one idea drawn
+    for it: 27 pure wordmarks, 15 symbols with a wordmark, 6 monograms, 6 emblems, 6 scripts and 7 stacked lockups
+    among the brands; a brand's mark is its own vector paths, its lettering one system typeface worked on (tracking,
+    slant, small caps, two tones, a letter replaced by a shape, cuts, rules, swashes, plates). `names.json` keeps the
+    names, colours and sign shapes; a brand's place takes the brand's colours.
+  - `tools/logo-draw.mjs` draws a recipe; `tools/sign-atlas.mjs` gives each sign shape the lockup that suits it (side
+    by side on a fascia, stacked on a pylon over tenant panels or a fuel brand's prices, the emblem on a disc, the
+    mark over the name on a blade) and adds a canopy fascia per fuel brand. The atlas keeps its sizes, 2048 and 1024
+    (1,096,635 and 445,841 bytes, the index 20,225; before 1,004,993, 414,076 and 19,905).
+  - `src/world/Marks.js` is down to the eleven shapes of the van liveries, which keep their look (a livery brand's
+    sign matches its van).
+  - The name check also judges logos: the deny list has 98 looks of real chains' logos (kind of business,
+    colours, shapes: a red and yellow shell for fuel, a green roundel with a figure for coffee, yellow arches, a red
+    bullseye, a red or green cross anywhere); a logo of that business with those colours and those shapes fails. Writing
+    the looks sent five of the first drawings back, two of them stopped by the check itself: a purple and amber
+    two-tone wordmark (a parcel carrier's), a red disc monogram on a shop (a convenience chain's), a red cluster of
+    rounds for an insurer, a green and red script, and a purple inn with a moon, all recoloured or redrawn. The
+    looks a logo declares are words its author wrote, so the sheets still need a person's eye. The
+    test builds a logo to every look and fails if one gets through.
 - Invented names, lettering and marks (world standard section 9; the owner: "avoid direct naming of the brand, but we
   can use some off brand naming"). Real names stay only for geography; companies, universities, hospitals, hotels,
   stadiums and teams get invented ones.

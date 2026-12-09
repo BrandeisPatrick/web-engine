@@ -2334,7 +2334,7 @@ Snippets (sign):
 
 <details id="snippet-atlanta-signs"><summary><b>Atlanta sign atlas (invented names)</b> <code>atlanta-signs</code></summary>
 
-Atlanta's invented words and marks (docs/WORLD\_STANDARD.md section 9) drawn at build time by tools/sign-atlas.mjs from samples/atlanta-drive/names.json: each brand's sign in its shape (fascia band, lightbox, pylon, disc, blade, channel letters, banner) and each named place's crown (its short name and mark as cut-out letters) and board (its full name). RGB is the sign by day, alpha its shape; signs.json gives each cell's UVs (brand:\<id\>, crown:\<place\>, board:\<place\>). Not placed in the world yet.
+Atlanta's invented names and logos (docs/WORLD\_STANDARD.md section 9) drawn at build time by tools/sign-atlas.mjs from samples/atlanta-drive/names.json and logos.js: each brand's logo, drawn for it (wordmarks, symbols, monograms, emblems, scripts, stacked lockups), on its sign shape (fascia band, lightbox, pylon with tenant panels or fuel prices, disc, blade, channel letters, banner, a fuel brand's canopy) and each named place's crown (its logo as cut-out letters) and board (its logo and the rest of its name). RGB is the sign by day, alpha its shape; signs.json gives each cell's UVs (brand:\<id\>, canopy:\<id\>, crown:\<place\>, board:\<place\>). Not placed in the world yet.
 
 ```js
 import * as THREE from 'three';
