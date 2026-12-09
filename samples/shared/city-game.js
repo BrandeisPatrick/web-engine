@@ -25,8 +25,9 @@
 //   time             the time of day without ?t= (hours or a preset name)
 //   world*(game)     MapWorld look options (atmosphere, spawn, buildings, props, vegetation, water, plugins, pbrSize,
 //                    filler, verge: Verge.js's ground beside the roads, ?noverge: not; ground: Ground.js's sidewalks, lawns
-//                    and car parks, ?noground: not); may be async. The kit sets data,
-//                    terrain, physics, traffic, streaming and lights.
+//                    and car parks, ?noground: not; edges: Edges.js's options on a map with an outline, its designed
+//                    ends, ?noedges: none); may be async. The kit sets data, terrain, physics, traffic, streaming and
+//                    lights. ?map=<url> (the dev server only): the city on another baked map, a trial bake
 //   traffic(game)    traffic options over the kit's count / seed / hd (mix, area)
 //   roadside         false (or ?noroadside): no freeway kit (world/Roadside.js: barriers, rails, gantries, lights, gore barrels along the
 //                    map's freeways; loaded beside the map, phones without its near level and with fewer small pieces);
@@ -129,6 +130,8 @@ const STREET_KIT = { 'atlanta-drive': 'atlanta', 'nyc-night': 'new-york', 'chica
 export function startCity(city) {
   const params = new URLSearchParams(location.search);
   const flag = (k) => params.has(k) && params.get(k) !== '0';
+  // ?map=<url> (the dev server only): the city on another baked map, a trial bake (its settings and look as they are)
+  if (import.meta.env.DEV && params.get('map')) city.map = { ...city.map, url: params.get('map') };
   defineTier('desktop', CITY_DESKTOP);
   const Q = resolveQuality({ storageKey: city.quality && city.quality.storageKey, overrides: city.quality && city.quality.overrides });
   const S = Q.settings;
@@ -233,6 +236,7 @@ async function boot(game, tag) {
     city.roadside === false || flag('noroadside') ? null : loadRoadsideKit(`${import.meta.env.BASE_URL}roadside/`),
     streetCity ? loadStreetKit(`${import.meta.env.BASE_URL}street/`, streetCity) : null,
   ]);
+  const EDGE = 6; // a wall just inside the charted outline (beyond it there are no streets to drive): runs of boxes along each edge
   const world = game.world = new MapWorld({
     scene, renderer, terrain: false, physics: true,
     data: { ...map, farlandUrl: false },
@@ -249,6 +253,9 @@ async function boot(game, tag) {
     street: street ? { kit: street, city: streetCity } : undefined,
     ...look,
     verge: !!look.verge && !flag('noverge'), // grass or concrete beside the roads, kerbed exit islands (world/Verge.js)
+    // a map with an outline: its roads closed at the edge wall and drawn on past it, a fence between them, the land going
+    // on past the outline (world/Edges.js; a box map ignores it); ?noedges leaves it out
+    edges: flag('noedges') ? undefined : { inset: EDGE, thin: !game.desk, ...look.edges },
     ground: flag('noground') ? undefined : look.ground, // sidewalks, lawns, car parks (world/Ground.js)
     roads: { detail: S.world.detail >= 1, ...look.roads }, // the phone tier draws the cheaper road surface
     // the desktop tier turns on the buildings' massing (Buildings.js style.massing: crowns, lobbies, piers, attic
@@ -352,11 +359,10 @@ async function boot(game, tag) {
   if (world.traffic) world.traffic.setPlayer(() => (game.player.root.visible ? game.player.root : null));
 
   // ---------------------------------------------------------------- loose props, the map's edge, the streets
-  const RS = world.roadside; // the gore barrels of the freeway kit
-  const spots = [...(city.props ? city.props(game) : []), ...(city.roadWorks ? roadWorksAhead(game, city.roadWorks) : []), ...(RS ? RS.spots : [])];
+  const RS = world.roadside; // the gore barrels of the freeway kit (and the drums of the edge's work zones, world.edges)
+  const spots = [...(city.props ? city.props(game) : []), ...(city.roadWorks ? roadWorksAhead(game, city.roadWorks) : []), ...(RS ? RS.spots : []), ...(world.edges ? world.edges.spots : [])];
   const loose = game.loose = spots.length ? new LooseProps({ scene, physics, spots, types: { ...(city.propTypes || LOOSE_TYPES), ...(RS && RS.looseTypes) } }) : null;
   const msg = { reset: 'BACK ON THE STREET', ...city.messages };
-  const EDGE = 6; // a wall just inside the charted outline (beyond it there are no streets to drive): runs of boxes along each edge
   if (msg.edge) for (const b of world.charted.walls(EDGE)) physics.grid.add(b[0], b[1], b[2], b[3], b[4], b[5], 'edge', b[6], b[7]);
   const sc = city.streets || {}, streets = streetIndex(world.data.roads, sc.keep || ((r, st) => !r.b && !st.minor));
   const resetCar = game.resetCar = () => {

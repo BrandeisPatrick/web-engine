@@ -1035,7 +1035,7 @@ imports `building-geometry.js` only: a 0.22 MB bundle, not 1.3 MB).
 - `charted: [ring, ...]`: the outline, outer rings with no holes, counter-clockwise in x/z (`signedArea` > 0; the engine
   reads either winding). `bounds` is the box round everything charted, `outer` that box plus a margin (a box).
 - `parts: [{ name, kind: 'core' | 'district' | 'corridor', ref? }]`, `ends: [{ p: [x, z], h, c: OSM class, n: name }]`
-  (where a road leaves the outline, `h` pointing out of it; read, not yet built on), `starts: [{ name, p: [x, z], h }]`
+  (where a road leaves the outline, `h` pointing out of it; a record: the edge below finds the ends from the roads), `starts: [{ name, p: [x, z], h }]`
   (named places to begin a drive), `ground: 'land' | 'water'` (what lies where nothing is mapped; the sea plane comes
   only from `land` rings, so an inland map has none; default `water` with `land` rings, else `land`).
 - Headings (`h`) are spawn headings: radians, 0 faces -Z (north), positive turns left, as `Object3D.rotation.y`
@@ -1054,6 +1054,30 @@ imports `building-geometry.js` only: a 0.22 MB bundle, not 1.3 MB).
   outline (`charted.walls(6)`), and the corner map draws the outline and the uncharted land as paper
   (`getMinimapData().charted`, Minimap `fills.paper` / `fills.outline`). View one with `/dev/map-outline.html`
   (`test/fixtures/map-outline.json`, an L).
+- The edge (`world/Edges.js`, MapWorld `edges: { inset: 6, designed, thin }`, built only with `charted`): every road
+  end on the outline is closed on the edge wall's line (plastic road-works barriers and a ROAD CLOSED sign across a
+  street, a concrete barrier across a freeway; a service road or a real end meets the fence) and its carriageway drawn
+  on past the outline (a street 60 m, a main road 140 to 200, a freeway 260), empty: traffic turns round before the barrier, a
+  one-way street out of the chart is cut back to its last junction, a carriageway closed behind its traffic stays
+  empty to the next merge. Between the roads a 1.8 m board fence stands on the wall's line (not over a building or
+  water), so the wall is never invisible. Past the outline the land goes on as the city's outskirts, out to 1400 m
+  (700 on a phone): a tree line 14 to 38 m out (the world's own trees, placed before the bare ground's under their cap),
+  gabled houses in rows along the roads drawn on and along a street grid that carries on the map's own (MapWorld's
+  context ring's lattice and quadrant angles), shops with car parks along the main roads near the outline, round tree
+  clumps in the yards near it, and under them the ground material's far land (Shore's `uVergeOut`; Edges marks the
+  texels past the outline in the verge texture, no new sampler): the grid's streets, lawns, car parks and a tree canopy
+  in clumps of crowns that thickens further out. A city's designed ends override the rule (`designed`, from its own
+  file: `samples/atlanta-drive/edges.json`): a barrier line at a point or both ways along a road, a work-zone taper
+  into an exit (a drum every 6 m, arrow boards where it starts and halfway, ALL TRAFFIC MUST EXIT on both shoulders 40
+  and 220 m before it; the main line past the gore empty), a real end, or a road that runs on into the backdrop with
+  its traffic. `world.edges` lists the closures,
+  the runs, the drums (`spots`, for LooseProps), each designed end's `result` and the counts (`stats.edges`).
+  `?noedges` leaves it out of a city demo; `test/map-edges.mjs` checks it on the L and on `road-merges.json` given an
+  outline. On the Atlanta trial bake (22.5 km of outline, 204 closures; 14,000 houses, 160 shops, 1,270 clumps; a phone
+  7,000, 155, 410): 385 k triangles in the edge's own meshes (236 k on a phone), in a driver's view +11 to +31 draw
+  calls and +0.26 ms a frame (a phone +3 to +18 and +0.1 ms), from 300 to 520 m up, with every roof in view, +49 to +63
+  draws and +0.75 to +1.0 ms (a phone +40 to +51 and +0.4 ms; the M4's GPU, through the quiet lane), +17 MB of heap
+  (a phone +8).
 
 Bakers (`tools/`, see [tools/README.md](tools/README.md)): parameterised Node CLIs (`--lat --lon --size --outer ...`,
 `--out`, `--cache`, `--refresh`, `--dry-run`, `--help`, `--config file.json`) whose defaults are the San Francisco
@@ -1063,7 +1087,7 @@ the same options.
 ### A city (the demos' kit, `samples/shared/city-game.js`)
 The city demos are one kit plus each city's settings and look. `startCity(settings)` makes the game shell, quality
 tiers, Engine, MapWorld (traffic, streaming, clustered lamps from the tier), PostFX, the player's car, input, chase
-camera, sound, loose props and road works, the map-edge wall (collider runs 6 m inside the charted outline), street names and R, extra clustered lights, the bench
+camera, sound, loose props and road works, the map-edge wall (collider runs 6 m inside the charted outline) and, on a map with an outline, its edge (`world/Edges.js`), street names and R, extra clustered lights, the bench
 harness and the page contract. The full list of settings is in the file's header; a new city folder
 `samples/<city>/` needs:
 

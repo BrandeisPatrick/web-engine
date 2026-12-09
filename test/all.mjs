@@ -44,6 +44,8 @@ const SUITES = [
   { file: 'verge.mjs', shim: true },
   // a map that is not a square (city.json v2): the paged raster, the charted area and its edge wall, the v2 fields, a fixture built
   { file: 'map-outline.mjs', shim: true },
+  // its edge (world/Edges.js): closures on the wall's line, the fence, designed ends, traffic cut, roads drawn on, land past it
+  { file: 'map-edges.mjs', shim: true },
   // the ground where the driver looks (world/Ground.js) on Atlanta and New York: car park bays, accessible bays,
   // decals off the surface, no sidewalk at kerb height over a driveway
   { file: 'ground.mjs', shim: true },
