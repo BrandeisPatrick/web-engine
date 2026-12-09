@@ -2,17 +2,19 @@
 // Bake real OpenStreetMap data for a city district (any lat / lon; default: downtown San Francisco) into a
 // city.json (the MapWorld map contract, engine/src/world/MapData.js).
 //
-//   node engine/tools/bake-map.mjs --lat 37.792 --lon -122.3965 --size 2200 --outer 9000 --out public/map/city.json
-//   node engine/tools/bake-map.mjs --dry-run   (print the plan: bboxes, Overpass jobs, paths; no network, no files)
-//   node engine/tools/bake-map.mjs --help      (all flags; cached raw responses in --cache are reused unless --refresh)
-//   export async function bakeMap(opts)        (same options, camelCase; used by the game's tools/bake-map.mjs)
+//   node tools/bake-map.mjs --lat 37.792 --lon -122.3965 --size 2200 --outer 9000 --out public/map/city.json
+//   node tools/bake-map.mjs ... --area area.json            (bake the union of the area's parts, cut by its outline: v2)
+//   node tools/bake-map.mjs --area area.json --add city.json (stitch the area's new parts onto a baked map, in place)
+//   node tools/bake-map.mjs --dry-run   (print the plan: bboxes, Overpass jobs, paths; no network, no files)
+//   node tools/bake-map.mjs --help      (all flags; cached raw responses in --cache are reused unless --refresh)
+//   export async function bakeMap(opts)        (same options, camelCase)
 //
 // Data source: Overpass API (several mirrors, retried with exponential backoff, chunked by feature
-// type and, for buildings, spatially). If every Overpass mirror keeps failing, falls back to the OSM
+// type and, for buildings, spatially; an area is fetched in 900 m pieces). If every Overpass mirror keeps failing, a box bake falls back to the OSM
 // editing API (/api/0.6/map.json in small tiles) which returns the same primitives.
 //
 // Output coordinate frame: metres around CENTER, x = east, z = SOUTH (so Three.js -Z is north).
-// All coordinates rounded to 0.1 m. Consumer: engine/src/world/MapData.js + MapWorld.js.
+// All coordinates rounded to 0.1 m. Consumer: src/world/MapData.js + MapWorld.js; the format: docs/MAP_GUIDE.md.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -27,7 +29,8 @@ export const SPEC = {
   size: { type: 'number', def: 2200, help: 'detailed city square edge (m)' },
   box: { type: 'numbers', def: [], help: 'detailed city box minX,minZ,maxX,maxZ (m around the centre, x east, z south) instead of the square' },
   outer: { type: 'number', def: 9000, help: 'coastline / land square edge (m)' },
-  'bridge-ext': { type: 'numbers', def: [3200, 2200], help: 'extra bbox east,north of the city for motorway bridges (0,0 = none)' },
+  area: { type: 'string', def: '', help: 'an area.json (docs/MAP_GUIDE.md): bake the union of its parts (core: the box), cut by that outline (city.json v2)' },
+  add: { type: 'string', def: '', help: 'with --area: a baked city.json the area\'s new parts are stitched onto, in place (its roads, buildings and edits stay)' },
   out: { type: 'string', def: 'public/map/city.json', help: 'output city.json' },
   cache: { type: 'string', def: '.osm-cache', help: 'raw response cache dir' },
   ua: { type: 'string', def: 'roadster-flying-car-map-baker/1.0 (one-off offline bake for a three.js game)', help: 'HTTP User-Agent' },
@@ -36,25 +39,25 @@ export const SPEC = {
   update: { type: 'string', def: '', help: 'a baked city.json: re-bake its parks, car parks (with their aisles), plazas, land use, rail and bike lanes in place, from its own centre and box (roads, buildings and edits stay)' },
 };
 
-// configuration (set by configure() from the options; read by the functions below at call time)
-let ROOT, OUT, CACHE, REFRESH, CENTER, SIZE, OUTER, BRIDGE_EXT, UA, COS0, CITY, CITY_BB, OH, OUTER_BB, BRIDGE_BB;
+// configuration (set by configure() from the options; read by the functions below at call time). AREA: what is
+// charted (a box region without --area; chart() sets an outline), every feature's cut and keep test.
+let ROOT, OUT, CACHE, REFRESH, CENTER, SIZE, OUTER, UA, COS0, CITY, CITY_BB, OH, OUTER_BB, AREA;
 export function configure(o = {}) {
   const d = (k) => (o[k] !== undefined ? o[k] : SPEC[k.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase())].def);
   ROOT = process.cwd();
   OUT = path.resolve(d('out')); CACHE = path.resolve(d('cache')); REFRESH = !!d('refresh');
   CENTER = { lat: d('lat'), lon: d('lon') };
-  SIZE = d('size'); OUTER = d('outer');
-  const be = d('bridgeExt'); BRIDGE_EXT = { east: be[0] || 0, north: be[1] || 0 };
+  SIZE = d('size');
   UA = d('ua');
   COS0 = Math.cos(CENTER.lat * DEG);
   const bx = d('box'), H = SIZE / 2;
   CITY = bx.length === 4 ? { minX: bx[0], maxX: bx[2], minZ: bx[1], maxZ: bx[3] } : { minX: -H, maxX: H, minZ: -H, maxZ: H };
   SIZE = Math.max(CITY.maxX - CITY.minX, CITY.maxZ - CITY.minZ);
   CITY_BB = bboxFor(CITY.minX, CITY.minZ, CITY.maxX, CITY.maxZ);
-  OH = OUTER / 2;
-  OUTER_BB = bboxFor(-OH, -OH, OH, OH);
-  BRIDGE_BB = bboxFor(CITY.maxX - 200, -BRIDGE_EXT.north, CITY.maxX + BRIDGE_EXT.east, CITY.maxZ);
+  setOuter(d('outer'));
+  AREA = boxRegion(CITY);
 }
+const setOuter = (v) => { OUTER = v; OH = OUTER / 2; OUTER_BB = bboxFor(-OH, -OH, OH, OH); };
 
 const MIRRORS = [
   'https://overpass-api.de/api/interpreter',
@@ -73,15 +76,54 @@ function bboxFor(minX, minZ, maxX, maxZ) { // returns overpass (s,w,n,e)
   return [unprojLat(maxZ), unprojLon(minX), unprojLat(minZ), unprojLon(maxX)].map((v) => +v.toFixed(6));
 }
 const bbStr = (b) => b.join(',');
+/**
+ * What the bake asks Overpass for, by feature: its statements for one bbox (s,w,n,e). The tracks include the ones
+ * under the street (bakeRail finds the portals by them); `uses` is the land use that says what the bare ground is
+ * (bakeUses); `facilities` what the shops, offices, grounds and stations are (bakeFacilities).
+ */
+const FEATURES = {
+  buildings: (b) => `way["building"](${b});relation["building"](${b});`,
+  parts: (b) => `way["building:part"](${b});relation["building:part"](${b});`,
+  roads: (b) => `way["highway"](${b});`,
+  points: (b) => `node["highway"~"^(traffic_signals|street_lamp)$"](${b});node["natural"="tree"](${b});`,
+  water: (b) => `way["natural"="water"](${b});relation["natural"="water"](${b});way["man_made"~"^(pier|breakwater|groyne)$"](${b});relation["man_made"="pier"](${b});`,
+  coast: () => `way["natural"="coastline"](${bbStr(OUTER_BB)});`,
+  green: (b) => `way["leisure"~"^(park|garden|playground|pitch|dog_park|common)$"](${b});relation["leisure"~"^(park|garden)$"](${b});way["landuse"~"^(grass|greenery|recreation_ground|village_green|forest|flowerbed|meadow)$"](${b});way["natural"~"^(wood|scrub|grassland|shrubbery)$"](${b});`,
+  rail: (b) => `way["railway"~"^(rail|light_rail|tram|narrow_gauge|funicular|subway)$"](${b});`,
+  parking: (b) => `way["amenity"="parking"](${b});relation["amenity"="parking"](${b});way["place"="square"](${b});`,
+  uses: (b) => ['"landuse"~"^(residential|commercial|retail|office|industrial|railway|depot|garages|construction|brownfield|greenfield|institutional|religious|education)$"', '"amenity"~"^(university|college|school|kindergarten|hospital|place_of_worship)$"']
+    .map((f) => `way[${f}](${b});relation[${f}](${b});`).join(''),
+  facilities: (b) => `nwr["amenity"]["amenity"!~"^(parking|parking_space)$"](${b});${['shop', 'tourism', 'healthcare', 'office', 'advertising'].map((k) => `nwr["${k}"](${b});`).join('')}nwr["leisure"]["leisure"!~"^(park|garden|playground|pitch|dog_park|common|nature_reserve)$"](${b});node["highway"="bus_stop"](${b});nwr["railway"~"^(station|halt|platform)$"](${b});nwr["public_transport"~"^(station|platform)$"](${b});`,
+};
+/** An Overpass job [name, query] for feature(s) `fs` over bbox `bb` (default: the city's box). */
+const job = (name, fs, bb = CITY_BB) => [name, `(${[].concat(fs).map((f) => FEATURES[f](bbStr(bb))).join('')});${fs === 'points' ? 'out body;' : 'out body geom;'}`];
+/**
+ * The jobs for features `fs` over the bake's area: one a feature over the box, named after it; for an outline one job
+ * per 900 m piece (a grid from the centre) that the area touches, named `name_i_k`.
+ */
+function areaJobs(fs, name) {
+  if (AREA.box) return fs.map((f) => job(f, f));
+  const [x0, z0, x1, z1] = AREA.bb, P = 900, jobs = [];
+  for (let i = Math.floor(x0 / P); i * P < x1; i++) for (let k = Math.floor(z0 / P); k * P < z1; k++) {
+    let hit = false; // the area in the piece: sampled every 20 m
+    for (let x = i * P; x <= (i + 1) * P && !hit; x += 20) for (let z = k * P; z <= (k + 1) * P && !hit; z += 20) hit = AREA.inside(x, z);
+    if (hit) jobs.push(job(`${name}_${i}_${k}`, fs, bboxFor(i * P, k * P, (i + 1) * P, (k + 1) * P)));
+  }
+  return jobs;
+}
+/** Run Overpass jobs: their elements, each once. */
+async function fetchJobs(jobs) {
+  const out = [], seen = new Set();
+  fs.mkdirSync(CACHE, { recursive: true });
+  for (const [name, q] of jobs) {
+    const j = await overpass(name, q);
+    if (!j) throw new Error(`Overpass failed for ${name}`);
+    for (const e of j.elements) { const k = e.type[0] + e.id; if (!seen.has(k)) { seen.add(k); out.push(e); } }
+  }
+  return out;
+}
 /** The Overpass job for every road in the city's box: [name, query]. */
-export const roadsJob = () => ['roads', `(way["highway"](${bbStr(CITY_BB)}););out body geom;`];
-const greenJob = () => ['green', `(way["leisure"~"^(park|garden|playground|pitch|dog_park|common)$"](${bbStr(CITY_BB)});relation["leisure"~"^(park|garden)$"](${bbStr(CITY_BB)});way["landuse"~"^(grass|greenery|recreation_ground|village_green|forest|flowerbed|meadow)$"](${bbStr(CITY_BB)});way["natural"~"^(wood|scrub|grassland|shrubbery)$"](${bbStr(CITY_BB)}););out body geom;`];
-const parkingJob = () => ['parking', `(way["amenity"="parking"](${bbStr(CITY_BB)});relation["amenity"="parking"](${bbStr(CITY_BB)});way["place"="square"](${bbStr(CITY_BB)}););out body geom;`];
-/** The Overpass job for every track in the city's box, the ones under the street too (bakeRail finds the portals by them). */
-const railJob = () => ['rail', `(way["railway"~"^(rail|light_rail|tram|narrow_gauge|funicular|subway)$"](${bbStr(CITY_BB)}););out body geom;`];
-/** The land use that says what the bare ground is (bakeUses): its zones, campuses and sites. */
-const usesJob = () => ['uses', `(${['"landuse"~"^(residential|commercial|retail|office|industrial|railway|depot|garages|construction|brownfield|greenfield|institutional|religious|education)$"', '"amenity"~"^(university|college|school|kindergarten|hospital|place_of_worship)$"']
-  .map((f) => `way[${f}](${bbStr(CITY_BB)});relation[${f}](${bbStr(CITY_BB)});`).join('')});out body geom;`];
+export const roadsJob = () => job('roads', 'roads');
 /** The Overpass job for every area that covers ground in the city's box (buildings, land use, parking, squares, water, rail): [name, query]. */
 export const groundJob = () => ['ground', `(${['building', 'landuse', 'leisure', 'amenity', 'natural', 'place', 'area:highway', 'railway', 'man_made', 'public_transport']
   .map((k) => `way["${k}"](${bbStr(CITY_BB)});relation["${k}"](${bbStr(CITY_BB)});`).join('')});out body geom;`];
@@ -314,6 +356,136 @@ function clipPolyline(pts, flags, rc) {
   return pieces.filter((p) => p.pts.length >= 2);
 }
 
+// ---------------------------------------------------------------- the charted area (docs/MAP_GUIDE.md, "Shapes")
+const segsOf = (p) => p.slice(1).map((q, i) => [p[i], q]);
+const ringSegs = (r) => r.map((q, i) => [q, r[(i + 1) % r.length]]);
+const rectRing = (b) => [[b.minX, b.minZ], [b.maxX, b.minZ], [b.maxX, b.maxZ], [b.minX, b.maxZ]];
+/** Segments in a grid: cross(a, b) -> the ts along a-b where it crosses one; dist(x, z, r) -> the nearest within r, else Infinity. */
+function segIndex(segs, cell = 64) {
+  const grid = new Map(), cells = (x0, z0, x1, z1, f) => {
+    for (let i = Math.floor(x0 / cell); i <= Math.floor(x1 / cell); i++) for (let k = Math.floor(z0 / cell); k <= Math.floor(z1 / cell); k++) f(i * 65536 + k);
+  };
+  for (const s of segs) cells(Math.min(s[0][0], s[1][0]), Math.min(s[0][1], s[1][1]), Math.max(s[0][0], s[1][0]), Math.max(s[0][1], s[1][1]), (k) => (grid.get(k) || grid.set(k, []).get(k)).push(s));
+  const near = (x0, z0, x1, z1) => { const out = new Set(); cells(x0, z0, x1, z1, (k) => { for (const s of grid.get(k) || []) out.add(s); }); return out; };
+  return {
+    cross(a, b) {
+      const out = [], dx = b[0] - a[0], dz = b[1] - a[1];
+      for (const [p, q] of near(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1]))) {
+        const ex = q[0] - p[0], ez = q[1] - p[1], den = dx * ez - dz * ex, wx = p[0] - a[0], wz = p[1] - a[1];
+        if (!den) continue;
+        const t = (wx * ez - wz * ex) / den, u = (wx * dz - wz * dx) / den;
+        if (t >= 0 && t <= 1 && u >= 0 && u <= 1) out.push(t);
+      }
+      return out;
+    },
+    dist(x, z, r) {
+      let d = Infinity;
+      for (const [p, q] of near(x - r, z - r, x + r, z + r)) { const s = segNear(x, z, p, q); d = Math.min(d, Math.hypot(s[0] - x, s[1] - z)); }
+      return d;
+    },
+  };
+}
+/**
+ * A region of the bake frame: inside(x, z, m) (or within m of it), touches(ring) (a vertex or the centre inside: an
+ * area is kept whole), clip(pts, flags) (the pieces of a polyline inside it, as clipPolyline), edges (segIndex of its
+ * edge). A box keeps inRect and clipPolyline (a bake without --area is the bake it always was).
+ */
+const region = (o) => ({ touches: (ring) => ring.some(([x, z]) => o.inside(x, z)) || o.inside(...centroid(ring)), clip: (pts, flags) => clipBy(o.inside, o.edges, pts, flags), ...o });
+const boxRegion = (rc) => region({ box: rc, bb: [rc.minX, rc.minZ, rc.maxX, rc.maxZ], inside: (x, z, m = 0) => inRect(x, z, rc, m), clip: (pts, flags) => clipPolyline(pts, flags, rc), edges: segIndex(ringSegs(rectRing(rc))) });
+/** The charted outline's rings (no holes): inside one, or within m of one's edge. */
+export function ringRegion(rings) {
+  const edges = segIndex(rings.flatMap(ringSegs)), bbs = rings.map(bbOf);
+  const inRing = (x, z) => rings.some((r, i) => x >= bbs[i][0] && x <= bbs[i][2] && z >= bbs[i][1] && z <= bbs[i][3] && pip(x, z, r));
+  return region({ rings, edges, bb: bbs.reduce((a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]), inside: (x, z, m = 0) => inRing(x, z) || (m > 0 && edges.dist(x, z, m) <= m) });
+}
+/** What a holds and b does not (--add: the new parts, outside the map's own area b). A ring is new when it touches a and not b. */
+const minus = (a, b) => region({ bb: a.bb, inside: (x, z, m = 0) => a.inside(x, z, m) && !b.inside(x, z, m), touches: (ring) => a.touches(ring) && !b.touches(ring), edges: { cross: (p, q) => [...a.edges.cross(p, q), ...b.edges.cross(p, q)] } });
+/** clipPolyline for any region: the polyline is cut where it crosses the region's edges, the runs inside kept. */
+function clipBy(inside, edges, pts, flags) {
+  const pieces = [];
+  let cur = null;
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const a = pts[i], b = pts[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], at = (t) => (t <= 0 ? a : t >= 1 ? b : [a[0] + dx * t, a[1] + dz * t]);
+    const ts = [0, ...edges.cross(a, b).filter((t) => t > 0 && t < 1), 1].sort((p, q) => p - q);
+    for (let j = 0; j + 1 < ts.length; j++) {
+      const t0 = ts[j], t1 = ts[j + 1];
+      if (t1 - t0 < 1e-9) continue;
+      if (!inside(a[0] + dx * (t0 + t1) / 2, a[1] + dz * (t0 + t1) / 2)) { if (cur) { pieces.push(cur); cur = null; } continue; }
+      if (!cur) cur = { pts: [at(t0)], flags: [t0 > 0 ? 0 : flags[i]], startClipped: t0 > 0, endClipped: false, i0: i };
+      cur.pts.push(at(t1)); cur.flags.push(t1 < 1 ? 0 : flags[i + 1]);
+      cur.endClipped = t1 < 1; cur.i1 = i + 1;
+    }
+  }
+  if (cur) pieces.push(cur);
+  return pieces.filter((p) => p.pts.length >= 2);
+}
+
+/**
+ * The outline of a union of shapes ({ ring } a polygon; { line, r } every point within r of a polyline, a circle when
+ * it is one point) as outer rings, counter-clockwise seen from above (signedArea < 0: x east, z south), holes filled.
+ * Marching squares on a grid of nodes every c m, each crossing moved onto the shapes' exact edge (bisection), then
+ * cleaned (cleanRing: 0.25 m, 0.1 m rounding). A box edge on the grid (an even number of metres) comes out exact.
+ */
+export function outline(shapes, c = 2) {
+  for (const s of shapes) {
+    const [x0, z0, x1, z1] = bbOf(s.ring || s.line), r = s.r || 0;
+    s.bb = [x0 - r, z0 - r, x1 + r, z1 + r];
+    if (s.ring) s.inside = (x, z) => x >= x0 && x <= x1 && z >= z0 && z <= z1 && pip(x, z, s.ring);
+    else { const I = segIndex(s.line.length > 1 ? segsOf(s.line) : [[s.line[0], s.line[0]]], Math.max(32, r)); s.inside = (x, z) => I.dist(x, z, r) <= r; }
+  }
+  const bb = shapes.reduce((a, s) => [Math.min(a[0], s.bb[0]), Math.min(a[1], s.bb[1]), Math.max(a[2], s.bb[2]), Math.max(a[3], s.bb[3])], [Infinity, Infinity, -Infinity, -Infinity]);
+  const X0 = c * Math.floor(bb[0] / c) - c, Z0 = c * Math.floor(bb[1] / c) - c, NX = Math.ceil((bb[2] - X0) / c) + 2, NZ = Math.ceil((bb[3] - Z0) / c) + 2;
+  const v = new Uint8Array(NX * NZ), lo = (u, o) => Math.max(0, Math.ceil((u - o) / c)), hi = (u, o, n) => Math.min(n - 1, Math.floor((u - o) / c));
+  for (const s of shapes) {
+    if (s.ring) for (let k = lo(s.bb[1], Z0); k <= hi(s.bb[3], Z0, NZ); k++) { // a polygon by scan lines
+      const z = Z0 + k * c, xs = [];
+      for (const [[ax, az], [bx, bz]] of ringSegs(s.ring)) if ((az > z) !== (bz > z)) xs.push(ax + ((z - az) * (bx - ax)) / (bz - az));
+      xs.sort((p, q) => p - q);
+      for (let j = 0; j + 1 < xs.length; j += 2) for (let i = lo(xs[j], X0); i <= hi(xs[j + 1], X0, NX); i++) v[i + k * NX] = 1;
+    } else for (const [a, b] of s.line.length > 1 ? segsOf(s.line) : [[s.line[0], s.line[0]]]) { // a line by segments
+      for (let k = lo(Math.min(a[1], b[1]) - s.r, Z0); k <= hi(Math.max(a[1], b[1]) + s.r, Z0, NZ); k++) for (let i = lo(Math.min(a[0], b[0]) - s.r, X0); i <= hi(Math.max(a[0], b[0]) + s.r, X0, NX); i++) {
+        const x = X0 + i * c, z = Z0 + k * c, q = segNear(x, z, a, b);
+        if (Math.hypot(q[0] - x, q[1] - z) <= s.r) v[i + k * NX] = 1;
+      }
+    }
+  }
+  // holes filled: the outside is what the grid's border reaches
+  const stack = [0];
+  v[0] = 2;
+  while (stack.length) {
+    const n = stack.pop(), i = n % NX;
+    for (const m of [i > 0 ? n - 1 : -1, i < NX - 1 ? n + 1 : -1, n - NX, n + NX]) if (m >= 0 && m < v.length && !v[m]) { v[m] = 2; stack.push(m); }
+  }
+  for (let n = 0; n < v.length; n++) v[n] = v[n] === 2 ? 0 : 1;
+  // marching squares: an edge id is 2 * node (+1 for the edge down from it); its point lies on the exact boundary
+  const exact = (x, z) => shapes.some((s) => s.inside(x, z)), pts = new Map(), next = new Map();
+  const point = (id) => {
+    if (pts.has(id)) return pts.get(id);
+    const n = id >> 1, m = id & 1 ? n + NX : n + 1;
+    let a = [X0 + (n % NX) * c, Z0 + Math.floor(n / NX) * c], b = [X0 + (m % NX) * c, Z0 + Math.floor(m / NX) * c];
+    if (!v[n]) [a, b] = [b, a];
+    for (let j = 0; j < 40; j++) { const q = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; if (exact(q[0], q[1])) a = q; else b = q; }
+    pts.set(id, a);
+    return a;
+  };
+  const SEG = [[], [[3, 0]], [[0, 1]], [[3, 1]], [[1, 2]], [[3, 0], [1, 2]], [[0, 2]], [[3, 2]], [[2, 3]], [[0, 2]], [[0, 1], [2, 3]], [[1, 2]], [[1, 3]], [[0, 1]], [[0, 3]], []];
+  for (let k = 0; k + 1 < NZ; k++) for (let i = 0; i + 1 < NX; i++) {
+    const n = i + k * NX, cs = v[n] | (v[n + 1] << 1) | (v[n + 1 + NX] << 2) | (v[n + NX] << 3);
+    if (!cs || cs === 15) continue;
+    const e = [2 * n, 2 * (n + 1) + 1, 2 * (n + NX), 2 * n + 1];
+    for (const [p, q] of SEG[cs]) { (next.get(e[p]) || next.set(e[p], []).get(e[p])).push(e[q]); (next.get(e[q]) || next.set(e[q], []).get(e[q])).push(e[p]); }
+  }
+  const rings = [], done = new Set();
+  for (const id0 of next.keys()) {
+    if (done.has(id0)) continue;
+    const ring = [];
+    for (let id = id0, prev = -1; !done.has(id);) { done.add(id); ring.push(point(id)); const [p, q] = next.get(id); [prev, id] = [id, p !== prev ? p : q]; }
+    const r = cleanRing(ring, 0.25, 100);
+    if (r) rings.push(signedArea(r) > 0 ? r.reverse() : r);
+  }
+  return rings;
+}
+
 // ---------------------------------------------------------------- tag helpers
 function parseLen(v) {
   if (v == null) return NaN;
@@ -509,7 +681,6 @@ function joinOpenChains(segs) {
 }
 
 // ---------------------------------------------------------------- main
-/** Bake city.json. opts: SPEC keys in camelCase (lat, lon, size, box, outer, bridgeExt, out, cache, ua, refresh, dryRun). */
 // ---------------------------------------------------------------- roads
 const isUnder = (t) => isYes(t.tunnel) || isYes(t.covered) || parseFloat(t.layer) < 0 || t.indoor === 'yes' || (t.level && parseFloat(t.level) < 0);
 const wayLength = (w) => {
@@ -657,9 +828,9 @@ export function bakeRoads(elements, out) {
     let lanes = parseInt(t.lanes, 10); if (!(lanes > 0)) lanes = 0; lanes = Math.min(lanes, 10);
     let width = parseLen(t.width); if (!(width > 1)) width = 0;
     const layer = parseInt(t.layer, 10) || 0;
-    const isExt = !w.geometry.some((g) => { const [x, z] = proj(g.lat, g.lon); return inRect(x, z, CITY); });
-    const rect = isExt || (bridge && /^motorway/.test(cls)) ? { minX: -OH, maxX: OH, minZ: -OH, maxZ: OH } : CITY;
-    const pieces = clipPolyline(pts, flags, rect);
+    // a box bake keeps a motorway bridge, and a way with no node in the box, out to the outer square; an outline cuts every way
+    const long = AREA.box && (bridge && /^motorway/.test(cls) || !w.geometry.some((g) => { const [x, z] = proj(g.lat, g.lon); return inRect(x, z, CITY); }));
+    const pieces = long ? clipPolyline(pts, flags, { minX: -OH, maxX: OH, minZ: -OH, maxZ: OH }) : AREA.clip(pts, flags);
     for (const pc of pieces) {
       const keep = new Set(); pc.flags.forEach((f, i) => { if (f) keep.add(i); });
       const idx = dpSimplify(pc.pts, 0.35, keep);
@@ -692,12 +863,11 @@ export function bakeRoads(elements, out) {
 
 /** The areas of Overpass `elements` (water, coast, piers, parks, car parks, squares) into `out`'s lists; configure() first. */
 export function bakeAreas(elements, out) {
-  const polyOut = (e, tol, minA, rect = CITY) => {
+  const polyOut = (e, tol, minA) => {
     const res = [];
     for (const poly of elementPolygons(e)) {
       const outer = cleanRing(poly.outer, tol, minA); if (!outer) continue;
-      const c = centroid(outer);
-      if (!outer.some(([x, z]) => inRect(x, z, rect)) && !inRect(c[0], c[1], rect)) continue;
+      if (!AREA.touches(outer)) continue;
       const o = { p: outer };
       const holes = poly.holes.map((h) => cleanRing(h, tol, 4)).filter(Boolean);
       if (holes.length) o.hl = holes;
@@ -724,7 +894,7 @@ export function bakeAreas(elements, out) {
           L.push([pts[i][0] + dz * w / 2, pts[i][1] - dx * w / 2]); Rr.push([pts[i][0] - dz * w / 2, pts[i][1] + dx * w / 2]);
         }
         const ring = cleanRing(L.concat(Rr.reverse()), 0.2, 8);
-        if (ring && ring.some(([x, z]) => inRect(x, z, CITY))) out.piers.push({ p: ring });
+        if (ring && ring.some(([x, z]) => AREA.inside(x, z))) out.piers.push({ p: ring });
       }
       continue;
     }
@@ -795,8 +965,7 @@ export function bakeUses(elements, out) {
     const t = e.tags || {}, k = e.type !== 'node' && !t.building && useKind(t);
     if (!k) continue;
     for (const poly of elementPolygons(e)) {
-      const p = cleanRing(poly.outer, 0.5, 200); if (!p) continue;
-      if (!p.some(([x, z]) => inRect(x, z, CITY)) && !inRect(...centroid(p), CITY)) continue;
+      const p = cleanRing(poly.outer, 0.5, 200); if (!p || !AREA.touches(p)) continue;
       const o = { p, k }, hl = poly.holes.map((h) => cleanRing(h, 0.5, 50)).filter(Boolean);
       if (hl.length) o.hl = hl;
       out.uses.push(o);
@@ -805,6 +974,76 @@ export function bakeUses(elements, out) {
   out.uses.sort((a, b) => Math.abs(signedArea(b.p)) - Math.abs(signedArea(a.p)));
   const by = {}; for (const u of out.uses) by[u.k] = (by[u.k] || 0) + 1;
   console.log(`  land use: ${out.uses.length} areas (${Object.entries(by).map(([k, n]) => `${n} ${k}`).join(', ')})`);
+}
+
+const FAC_KEYS = ['amenity', 'shop', 'tourism', 'healthcare', 'leisure', 'office', 'advertising'];
+/** What a facility is: 'bus_stop', else the value of its first FAC_KEYS tag ('cafe', 'supermarket', 'hotel'; the key where the value is yes). */
+export const facKind = (t) => (t.highway === 'bus_stop' ? 'bus_stop' : ((k) => k && (t[k] === 'yes' ? k : t[k]))(FAC_KEYS.find((k) => t[k])));
+const MODES = ['subway', 'light_rail', 'train', 'tram', 'monorail'], mode = (t) => t.station || MODES.find((m) => t[m] === 'yes');
+
+/**
+ * What the places are (docs/MAP_GUIDE.md "Facilities"), from the `facilities` job, beside the land use: a building's
+ * `f` (the kinds of the shops, offices and services in it: its own tags' and those of the points inside it), `pois`
+ * [[x, z, kind]] (a point in no building), `grounds` [{ p, hl?, k, n? }] (a facility's own ground: a campus, a hospital,
+ * a stadium, a school), `stations` [{ p, k: 'station'|'halt', m?, n? }] (m: subway, light_rail, train, tram) and
+ * `platforms` [{ p, a?, m? }] (a line, or a ring with a: 1). `buildings`: the ones a facility may go to (--add: the new).
+ */
+export function bakeFacilities(elements, out, buildings = out.buildings) {
+  const C = 50, cells = new Map(), at = (x, z) => cells.get(`${Math.floor(x / C)},${Math.floor(z / C)}`) || [];
+  const cs = buildings.map((b) => centroid(b.p));
+  buildings.forEach((b, n) => {
+    const [x0, z0, x1, z1] = bbOf(b.p);
+    for (let i = Math.floor(x0 / C); i <= Math.floor(x1 / C); i++) for (let k = Math.floor(z0 / C); k <= Math.floor(z1 / C); k++) { const s = `${i},${k}`; if (!cells.has(s)) cells.set(s, []); cells.get(s).push(n); }
+    delete b.f;
+  });
+  const give = (b, k) => { if (!(b.f ||= []).includes(k)) b.f.push(k); };
+  Object.assign(out, { pois: [], grounds: [], stations: [], platforms: [] });
+  let inB = 0;
+  for (const e of elements) {
+    const t = e.tags || {}, polys = e.type === 'node' ? [] : elementPolygons(e);
+    const pts = e.type === 'node' ? [proj(e.lat, e.lon)] : e.type === 'way' && e.geometry ? e.geometry.filter(Boolean).map((g) => proj(g.lat, g.lon)) : polys.flatMap((q) => q.outer);
+    if (!pts.length || !pts.some(([x, z]) => AREA.inside(x, z))) continue;
+    if (/^(station|halt)$/.test(t.railway) || (t.public_transport === 'station' && mode(t))) {
+      const [x, z] = polys.length ? centroid(polys[0].outer) : pts[0];
+      if (out.stations.some((s) => s.n === t.name && Math.hypot(s.p[0] - x, s.p[1] - z) < 200)) continue; // the node and the area of one station
+      const s = { p: [r1(x), r1(z)], k: t.railway === 'halt' ? 'halt' : 'station' };
+      if (mode(t)) s.m = mode(t);
+      if (t.name) s.n = t.name;
+      out.stations.push(s);
+      continue;
+    }
+    if (t.railway === 'platform' || t.public_transport === 'platform') {
+      if (e.type === 'node' || t.highway || (t.bus === 'yes' && !mode(t))) { if (t.highway !== 'bus_stop') continue; } else {
+        const ring = polys[0] && (t.area === 'yes' || e.type === 'relation' || pts.length > 3 && Math.hypot(pts[0][0] - pts.at(-1)[0], pts[0][1] - pts.at(-1)[1]) < 0.01) && cleanRing(polys[0].outer, 0.25, 4);
+        const p = { p: ring || pts.map(([x, z]) => [r1(x), r1(z)]) };
+        if (ring) p.a = 1;
+        if (mode(t)) p.m = mode(t);
+        out.platforms.push(p);
+        continue;
+      }
+    }
+    const k = facKind(t);
+    if (!k) continue;
+    if (e.type === 'node') {
+      const [x, z] = pts[0], n = at(x, z).find((j) => pip(x, z, buildings[j].p));
+      if (n !== undefined) { give(buildings[n], k); inB++; } else out.pois.push([r1(x), r1(z), k]);
+    } else if (t.building) {
+      for (const q of polys) {
+        const [x0, z0, x1, z1] = bbOf(q.outer);
+        for (let j = 0; j < buildings.length; j++) { const [x, z] = cs[j]; if (x >= x0 && x <= x1 && z >= z0 && z <= z1 && pip(x, z, q.outer)) give(buildings[j], k); }
+      }
+    } else {
+      for (const q of polys) {
+        const p = cleanRing(q.outer, 0.5, 200); if (!p || !AREA.touches(p)) continue;
+        const g = { p, k }, hl = q.holes.map((h) => cleanRing(h, 0.5, 50)).filter(Boolean);
+        if (hl.length) g.hl = hl;
+        if (t.name) g.n = t.name;
+        out.grounds.push(g);
+      }
+    }
+  }
+  const by = {}; for (const [, , k] of out.pois) by[k] = (by[k] || 0) + 1;
+  console.log(`  facilities: ${buildings.filter((b) => b.f).length} buildings with some (${inB} points in them), ${out.pois.length} points elsewhere (${Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, n]) => `${n} ${k}`).join(', ')}), ${out.grounds.length} grounds, ${out.stations.length} stations, ${out.platforms.length} platforms`);
 }
 
 /**
@@ -822,7 +1061,7 @@ function bakeRail(elements, out) {
     const t = e.tags;
     if (!way(e) || under(t)) continue;
     const pts = e.geometry.map((g) => proj(g.lat, g.lon)), ly = Math.max(parseFloat(t.layer) || 0, parseFloat(t.level) || 0);
-    for (const pc of clipPolyline(pts, pts.map(() => 0), CITY)) {
+    for (const pc of AREA.clip(pts, pts.map(() => 0))) {
       const idx = dpSimplify(pc.pts, 0.25);
       const p = idx.map((i) => [r1(pc.pts[i][0]), r1(pc.pts[i][1])]);
       if (p.length < 2) continue;
@@ -843,26 +1082,21 @@ function bakeRail(elements, out) {
  * in place, from its own centre and box; its roads, buildings and map edits stay as they are. A road takes the bike
  * lanes of the freshly baked piece of its class that runs along its middle (within 1.5 m, the same way or, two-way,
  * the other way round), and is fitted between the buildings again (tools/fit-roads.mjs) where they widen it.
- * Its streets' sidewalks are taken out to the building line again (walkWidths).
+ * Its streets' sidewalks are taken out to the building line again (walkWidths). A v2 map is updated over its charted
+ * outline, fetched by piece.
  */
 async function updateMap(opts) {
   const file = path.resolve(opts.update), d = JSON.parse(fs.readFileSync(file, 'utf8')), B = d.bounds;
-  configure({ ...opts, lat: d.center.lat, lon: d.center.lon, box: [B.minX, B.minZ, B.maxX, B.maxZ], outer: d.outer, bridgeExt: [0, 0] });
+  configure({ ...opts, lat: d.center.lat, lon: d.center.lon, box: [B.minX, B.minZ, B.maxX, B.maxZ], outer: d.outer });
+  if (d.charted) AREA = ringRegion(d.charted);
   console.log(`Updating ${path.relative(ROOT, file)}: areas, land use, rail and bike lanes  bbox(s,w,n,e)=${bbStr(CITY_BB)}`);
-  fs.mkdirSync(CACHE, { recursive: true });
-  const elements = [], seen = new Set();
-  for (const [name, q] of [roadsJob(), greenJob(), parkingJob()]) {
-    const j = await overpass(name, q);
-    if (!j) throw new Error(`Overpass failed for ${name}`);
-    for (const e of j.elements) { const k = e.type[0] + e.id; if (!seen.has(k)) { seen.add(k); elements.push(e); } }
-  }
+  const elements = await fetchJobs(areaJobs(AREA.box ? ['roads', 'green', 'parking'] : ['roads', 'green', 'parking', 'rail'], 'update'));
   const t = { roads: [], plazas: [], parks: [], parking: [], water: [], land: [], piers: [] };
   bakeRoads(elements, t); bakeAreas(elements, t); lotAisles(t);
   for (const k of ['parks', 'parking', 'plazas']) d[k] = t[k];
-  const U = await overpass(...usesJob()), T = await overpass(...railJob());
-  if (!U || !T) throw new Error(`Overpass failed for ${U ? 'rail' : 'uses'}`);
-  bakeUses(U.elements, d);
-  d.rail = []; bakeRail(T.elements, d);
+  const X = await fetchJobs(areaJobs(['uses', 'facilities'], 'extra'));
+  bakeUses(X, d); bakeFacilities(X, d);
+  d.rail = []; bakeRail(AREA.box ? await fetchJobs([job('rail', 'rail')]) : elements, d);
   const bikes = t.roads.filter((r) => r.bk);
   let n = 0;
   for (const r of d.roads) {
@@ -906,55 +1140,197 @@ async function updateMap(opts) {
   return { out: file, parks: d.parks.length, parking: d.parking.length, plazas: d.plazas.length, uses: d.uses.length, bikes: n };
 }
 
+/** The features an area's piece is fetched with (the coast apart: once, over the outer square). */
+const AREA_FEATURES = ['buildings', 'parts', 'roads', 'points', 'water', 'green', 'rail', 'parking'];
+const newLists = () => ({ buildings: [], roads: [], water: [], land: [], piers: [], parks: [], parking: [], plazas: [], rail: [], trees: [], signals: [], lamps: [] });
+
+/**
+ * Corridor pass 1: the corridor's centre lines, its highway's own main carriageways (`ref`, several apart by `;`)
+ * where they run within `drive` of its drawn line and between the line's ends, and the drawn line where none of them
+ * runs within half the drive width of it (all of it without a ref or when none is found).
+ */
+async function corridorLines(p) {
+  const d = p.drive ?? 120, L = p.line, refs = p.ref ? p.ref.split(';').map((s) => s.trim()) : [];
+  if (!refs.length) return [L];
+  const [x0, z0, x1, z1] = bbOf(L), F = /^(motorway|trunk|primary|secondary)$/;
+  const els = await fetchJobs([[`corridor_${refs.join('_').replace(/\W+/g, '')}`, `(way["highway"~"${F.source}"]["ref"~"(^|;) *(${refs.join('|')}) *(;|$)"](${bbStr(bboxFor(x0 - d - 200, z0 - d - 200, x1 + d + 200, z1 + d + 200))}););out body geom;`]]);
+  const S = segsOf(L), along = ([x, z]) => { // within d of the line, between its ends
+    let best = Infinity, ok = false;
+    S.forEach(([a, b], i) => {
+      const ex = b[0] - a[0], ez = b[1] - a[1], t = ((x - a[0]) * ex + (z - a[1]) * ez) / (ex * ex + ez * ez || 1), q = segNear(x, z, a, b), e = Math.hypot(q[0] - x, q[1] - z);
+      if (e < best) { best = e; ok = !(i === 0 && t < 0) && !(i === S.length - 1 && t > 1); }
+    });
+    return ok && best <= d;
+  };
+  const lines = [];
+  for (const w of els) {
+    if (w.type !== 'way' || !w.geometry || !F.test(w.tags.highway) || !(w.tags.ref || '').split(';').some((r) => refs.includes(r.trim()))) continue;
+    let run = [];
+    for (const q of w.geometry.map((g) => proj(g.lat, g.lon))) if (along(q)) run.push(q); else { if (run.length > 1) lines.push(run); run = []; }
+    if (run.length > 1) lines.push(run);
+  }
+  const I = segIndex(lines.flatMap(segsOf)), n0 = lines.length; // the drawn line where none of them runs near it (Moreland Avenue on Ponce's)
+  let run = [];
+  for (const [a, b] of S) {
+    const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 10);
+    for (let i = 0; i <= n; i++) {
+      const q = [a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n];
+      if (I.dist(q[0], q[1], d / 2) > d / 2) run.push(q); else { if (run.length > 1) lines.push(run); run = []; }
+    }
+  }
+  if (run.length > 1) lines.push(run);
+  console.log(`  corridor ${p.name}: ${n0} piece(s) of ${p.ref} along its line${lines.length > n0 ? `, ${lines.length - n0} of the drawn line away from them` : ''}`);
+  return lines;
+}
+
+/**
+ * --area: the charted area of area.json (docs/MAP_GUIDE.md "Shapes"). Each part becomes outline() shapes: the core
+ * the box (or, adding to a map, nothing: the map's own area `old` is in the union already), a district its ring or
+ * circle, a corridor every point within its drive width of its centre lines (corridorLines; the drawn line on a dry
+ * run). AREA becomes the outline, or for --add the outline outside the map's own area; SIZE its box's edge; OUTER at
+ * least that box plus 1 km each way. Returns the v2 fields { charted, parts, starts, bounds }.
+ */
+async function chart(file, old, dry) {
+  const a = JSON.parse(fs.readFileSync(path.resolve(file), 'utf8')), shapes = old ? (old.rings || [rectRing(old.box)]).map((ring) => ({ ring })) : [];
+  for (const p of a.parts) {
+    if (p.kind === 'core') { if (!old) shapes.push({ ring: rectRing(CITY) }); } else if (p.ring) shapes.push({ ring: p.ring });
+    else if (p.circle) shapes.push({ line: [p.circle.slice(0, 2)], r: p.circle[2] });
+    else if (p.line) for (const line of dry ? [p.line] : await corridorLines(p)) shapes.push({ line, r: p.drive ?? 120 });
+    else throw new Error(`area part ${p.name}: no ring, circle or line`);
+  }
+  const A = ringRegion(outline(shapes)), [x0, z0, x1, z1] = A.bb;
+  AREA = old ? minus(A, old) : A;
+  SIZE = Math.max(x1 - x0, z1 - z0);
+  setOuter(Math.max(OUTER, 2 * (Math.max(-x0, -z0, x1, z1) + 1000)));
+  console.log(`Area ${path.relative(ROOT, path.resolve(file))}: ${a.parts.map((p) => p.name).join(', ')}: ${A.rings.length} ring(s), ${(A.rings.reduce((s, r) => s - signedArea(r), 0) / 1e6).toFixed(2)} km2, box x ${x0}..${x1}, z ${z0}..${z1}`);
+  return { charted: A.rings, parts: a.parts.map(({ name, kind, ref }) => (ref ? { name, kind, ref } : { name, kind })), starts: a.starts || [], bounds: { minX: x0, maxX: x1, minZ: z0, maxZ: z1 } };
+}
+
+/**
+ * Where a v2 map's drivable roads leave its charted area: [{ p, h, c, n? }], an end on the outline (within 0.5 m) or
+ * past it; h the road's heading there facing out of the area (0 faces -Z, positive turns left, as the spawn's), c its
+ * class, n its name. Exported for tools/map-edits.mjs, which drops ways.
+ */
+export function chartedEnds(data) {
+  const R = ringRegion(data.charted), ends = [];
+  for (const r of data.roads) {
+    if (!DRIVABLE.has(r.c) || !r.p || r.p.length < 2) continue;
+    for (const [q, o] of [[r.p[0], r.p[1]], [r.p.at(-1), r.p.at(-2)]]) {
+      if (R.inside(q[0], q[1]) && R.edges.dist(q[0], q[1], 0.5) > 0.5) continue;
+      const e = { p: [q[0], q[1]], h: +Math.atan2(o[0] - q[0], o[1] - q[1]).toFixed(3), c: r.c };
+      if (r.n) e.n = r.n;
+      ends.push(e);
+    }
+  }
+  return ends;
+}
+
+/**
+ * --add: the new pieces `news` (roads or rail, class in `key`) against the map's own `list` at the edge of its area
+ * `old`. A piece that lies along one of the map's ways running past that edge (a box bake's motorway bridge) is that
+ * way again: dropped. An end on the edge goes on from the map's way of its class that ends there (moved onto that end,
+ * within 2 m); with none there the piece is dropped (the map does not carry that way to its edge: an edit dropped it).
+ */
+function stitch(news, list, old, key) {
+  const past = list.filter((r) => r.p.some(([x, z]) => !old.inside(x, z))), P = segIndex(past.flatMap((r) => segsOf(r.p)));
+  const ends = list.flatMap((r) => [r.p[0], r.p.at(-1)].filter((q) => old.edges.dist(q[0], q[1], 0.5) <= 0.5).map((q) => [q, r[key]]));
+  const n = { joined: 0, dropped: 0, orphans: [] };
+  const keep = news.filter((r) => {
+    if (past.length && r.p.every(([x, z]) => P.dist(x, z, 1.5) <= 1.5)) { n.dropped++; return false; }
+    for (const i of [0, r.p.length - 1]) {
+      if (old.edges.dist(r.p[i][0], r.p[i][1], 0.1) > 0.1) continue;
+      const m = ends.find(([e, c]) => c === r[key] && Math.hypot(e[0] - r.p[i][0], e[1] - r.p[i][1]) < 2);
+      if (!m) { n.dropped++; n.orphans.push(`${r[key]} at ${r.p[i].map(Math.round)}`); return false; }
+      r.p[i] = [...m[0]]; n.joined++;
+    }
+    return true;
+  });
+  return { keep, ...n };
+}
+
+/**
+ * --area with --add: stitch the area's new parts onto the baked map `opts.add`, in place. What the map has stays as it
+ * is (its roads, buildings, edits and every coordinate); the parts are baked outside its charted area (its `charted`
+ * outline, or its box), fetched by piece; a way the map cut at its edge goes on from that cut (stitch); the new roads
+ * are fitted between the new buildings and copies of the map's own; the v2 fields are written for the whole.
+ */
+async function addArea(opts) {
+  if (!opts.area) throw new Error('--add needs --area <area.json>');
+  const file = path.resolve(opts.add), d = JSON.parse(fs.readFileSync(file, 'utf8')), B = d.bounds;
+  configure({ ...opts, lat: d.center.lat, lon: d.center.lon, box: [B.minX, B.minZ, B.maxX, B.maxZ], outer: d.outer });
+  const old = d.charted ? ringRegion(d.charted) : boxRegion(B), A = await chart(opts.area, old, opts.dryRun);
+  if (OUTER > d.outer && d.land.length) throw new Error(`the charted box needs an outer square of ${OUTER} m (the map's is ${d.outer}): re-bake its coast first`);
+  const jobs = areaJobs(AREA_FEATURES, 'area');
+  console.log(`Adding to ${path.relative(ROOT, file)}: ${jobs.length} piece(s) of 900 m`);
+  if (opts.dryRun) return { dryRun: true, jobs: jobs.map((j) => j[0]), out: file };
+  if (!jobs.length) { console.log('  nothing to add: the area is charted already'); return { out: file, buildings: 0, roads: 0, ends: d.ends.length }; }
+  const t = newLists();
+  bakeFeatures(await fetchJobs(jobs), await fetchJobs(areaJobs(['uses', 'facilities'], 'extra')), t);
+  const s = stitch(t.roads, d.roads, old, 'c'), r = stitch(t.rail, d.rail, old, 'k');
+  t.roads = s.keep; t.rail = r.keep;
+  const own = structuredClone(d.buildings), fit = { roads: t.roads, buildings: [...t.buildings, ...own] }, f = fitRoads(fit);
+  t.roads = fit.roads;
+  console.log(`  stitched: ${s.joined} road and ${r.joined} track ends go on from the map's, ${s.dropped} road and ${r.dropped} track pieces dropped (the map does not carry them to its edge); standard: ${f.carPark + f.inside + f.blocked} ways dropped, ${f.narrowed + f.shoulders} narrowed, ${f.raised} buildings raised${own.some((b, i) => b.mh !== d.buildings[i].mh) ? ' (one of the map\'s own wanted raising: left as it is)' : ''}`);
+  if (s.orphans.length + r.orphans.length) console.log(`  left out at the map's edge: ${[...s.orphans, ...r.orphans].join('; ')}`);
+  for (const k of Object.keys(t)) if (k !== 'uses' && k !== 'land') d[k] = [...(d[k] || []), ...t[k]];
+  d.uses = [...(d.uses || []), ...(t.uses || [])].sort((a, b) => Math.abs(signedArea(b.p)) - Math.abs(signedArea(a.p)));
+  Object.assign(d, { v: 2, bounds: A.bounds, size: SIZE, outer: OUTER, charted: A.charted });
+  d.parts = [...(d.parts || []), ...A.parts.filter((p) => !(d.parts || []).some((q) => q.name === p.name))];
+  d.starts = [...(d.starts || []).filter((s0) => !A.starts.some((q) => q.name === s0.name)), ...A.starts];
+  d.ground = d.ground || (d.land.length ? 'water' : 'land');
+  d.ends = chartedEnds(d);
+  fs.writeFileSync(file, JSON.stringify(d));
+  console.log(`Wrote ${path.relative(ROOT, file)}: +${t.buildings.length} buildings, +${t.roads.length} roads, ${d.ends.length} ends`);
+  return { out: file, buildings: t.buildings.length, roads: t.roads.length, ends: d.ends.length };
+}
+
+/** Bake city.json. opts: SPEC keys in camelCase (lat, lon, size, box, outer, area, add, out, cache, ua, refresh, dryRun, update). */
 export async function bakeMap(opts = {}) {
   if (opts.update) return updateMap(opts);
+  if (opts.add) return addArea(opts);
   configure(opts);
+  const A = opts.area ? await chart(opts.area, null, opts.dryRun) : null;
   console.log(`Baking ${CITY.maxX - CITY.minX} x ${CITY.maxZ - CITY.minZ} m around ${CENTER.lat},${CENTER.lon}  bbox(s,w,n,e)=${bbStr(CITY_BB)}`);
   const pieces = [], W = CITY.maxX - CITY.minX, D = CITY.maxZ - CITY.minZ, NI = Math.max(2, Math.ceil(W / 900)), NK = Math.max(2, Math.ceil(D / 900));
   for (let i = 0; i < NI; i++) for (let k = 0; k < NK; k++) pieces.push(bboxFor(CITY.minX + W * i / NI, CITY.minZ + D * k / NK, CITY.minX + W * (i + 1) / NI, CITY.minZ + D * (k + 1) / NK)); // buildings in pieces of 900 m or less
-  const jobs = [
-    ...pieces.map((bb, i) => [`buildings_${i}`, `(way["building"](${bbStr(bb)});relation["building"](${bbStr(bb)}););out body geom;`]),
-    ['parts', `(way["building:part"](${bbStr(CITY_BB)});relation["building:part"](${bbStr(CITY_BB)}););out body geom;`],
-    roadsJob(),
-    ...(BRIDGE_EXT.east > 0 || BRIDGE_EXT.north > 0 ? [['bridge_ext', `(way["highway"~"^motorway"]["bridge"](${bbStr(BRIDGE_BB)}););out body geom;`]] : []),
-    ['points', `(node["highway"~"^(traffic_signals|street_lamp)$"](${bbStr(CITY_BB)});node["natural"="tree"](${bbStr(CITY_BB)}););out body;`],
-    ['water', `(way["natural"="water"](${bbStr(CITY_BB)});relation["natural"="water"](${bbStr(CITY_BB)});way["man_made"~"^(pier|breakwater|groyne)$"](${bbStr(CITY_BB)});relation["man_made"="pier"](${bbStr(CITY_BB)}););out body geom;`],
-    ['coast', `(way["natural"="coastline"](${bbStr(OUTER_BB)}););out body geom;`],
-    greenJob(),
-    railJob(),
-    parkingJob(),
-  ];
+  const jobs = A ? [...areaJobs(AREA_FEATURES, 'area'), job('coast', 'coast')]
+    : [...pieces.map((bb, i) => job(`buildings_${i}`, 'buildings', bb)), ...['parts', 'roads', 'points', 'water', 'coast', 'green', 'rail', 'parking'].map((f) => job(f, f))];
   if (opts.dryRun) {
-    console.log(`  centre ${CENTER.lat}, ${CENTER.lon}  city ${SIZE} m  outer ${OUTER} m  bridge ext east ${BRIDGE_EXT.east} north ${BRIDGE_EXT.north} m`);
-    console.log(`  bbox(s,w,n,e) city ${bbStr(CITY_BB)} | outer ${bbStr(OUTER_BB)}${BRIDGE_EXT.east > 0 || BRIDGE_EXT.north > 0 ? ` | bridge ${bbStr(BRIDGE_BB)}` : ''}`);
+    console.log(`  centre ${CENTER.lat}, ${CENTER.lon}  city ${SIZE} m  outer ${OUTER} m`);
+    console.log(`  bbox(s,w,n,e) city ${bbStr(CITY_BB)} | outer ${bbStr(OUTER_BB)}`);
     console.log(`  Overpass jobs (${jobs.length}): ${jobs.map((j) => j[0]).join(', ')}`);
     console.log(`  out ${OUT}\n  cache ${CACHE}${REFRESH ? ' (refresh)' : ''}\n  user agent ${UA}\n  dry run: no requests made, nothing written`);
     return { dryRun: true, jobs: jobs.map((j) => j[0]), out: OUT, cache: CACHE };
   }
-  fs.mkdirSync(CACHE, { recursive: true });
-  let elements = [];
-  let failed = false;
-  for (const [name, q] of jobs) {
-    const j = await overpass(name, q);
-    if (!j) { failed = true; console.log(`Overpass failed for ${name}`); break; }
-    elements.push(...j.elements);
-  }
-  let source = 'overpass';
-  if (failed) { elements = await osmApiFallback(); source = 'osm-api'; }
-
-  // de-duplicate (building chunks overlap at the seams)
-  const seen = new Set();
-  elements = elements.filter((e) => { const k = e.type[0] + e.id; if (seen.has(k)) return false; seen.add(k); return true; });
+  let elements, source = 'overpass';
+  try { elements = await fetchJobs(jobs); } catch (e) { if (A) throw e; console.log(e.message); elements = await osmApiFallback(); source = 'osm-api'; }
   console.log(`Processing ${elements.length} unique elements (${source})`);
+  let X = null; // land use and facilities, apart from `elements`: bakeAreas would take a land use for a park
+  try { X = await fetchJobs(areaJobs(['uses', 'facilities'], 'extra')); } catch { console.log('Overpass failed for uses: the map has no land use or facilities'); }
 
   const out = {
-    v: 1, source, generated: new Date().toISOString(),
+    v: A ? 2 : 1, source, generated: new Date().toISOString(),
     center: CENTER, size: SIZE, outer: OUTER,
-    bounds: { ...CITY },
-    buildings: [], roads: [], water: [], land: [], piers: [], parks: [], parking: [], plazas: [], rail: [],
-    trees: [], signals: [], lamps: [],
+    bounds: A ? A.bounds : { ...CITY },
+    ...newLists(),
   };
+  bakeFeatures(elements, X, out);
 
+  const fit = fitRoads(out); // the world standard: car-park lanes out, roads narrowed to fit between buildings
+  console.log(`  standard: ${fit.carPark} car-park lanes and ${fit.inside + fit.blocked} ways inside or between buildings dropped, ${fit.trimmed} trimmed at a wall, ${fit.narrowed + fit.shoulders} narrowed, ${fit.raised} buildings over streets raised, ${fit.walks} sidewalks out to the building line`);
+  if (A) Object.assign(out, { charted: A.charted, parts: A.parts, ends: chartedEnds({ ...out, charted: A.charted }), starts: A.starts, ground: out.land.length ? 'water' : 'land' });
+
+  if (out.buildings.length < 500) console.warn(`WARNING: only ${out.buildings.length} buildings - data looks incomplete`);
+  fs.mkdirSync(path.dirname(OUT), { recursive: true });
+  // compact JSON: one feature per line keeps the file diff-able yet small
+  const json = JSON.stringify(out);
+  fs.writeFileSync(OUT, json);
+  console.log(`Wrote ${path.relative(ROOT, OUT)}  (${(json.length / 1048576).toFixed(2)} MB)`);
+  return { out: OUT, buildings: out.buildings.length, roads: out.roads.length };
+}
+
+/** The features of Overpass `elements` (and of `X`: land use and facilities) into `out`'s lists: buildings and parts, roads, points, areas, land use, rail, facilities. */
+function bakeFeatures(elements, X, out) {
   // ---------- buildings & parts
   const bOutlines = [], bParts = [];
   for (const e of elements) {
@@ -969,7 +1345,7 @@ export async function bakeMap(opts = {}) {
       if (!outer) continue;
       const area = Math.abs(signedArea(outer));
       const c = centroid(outer);
-      if (!inRect(c[0], c[1], CITY, 30)) continue; // centre in the box or within 30 m of it: a tower on the edge stays
+      if (!AREA.inside(c[0], c[1], 30)) continue; // centre in the area or within 30 m of it: a tower on the edge stays
       const holes = poly.holes.map((h) => cleanRing(h, 0.25, 4)).filter(Boolean);
       (isPart ? bParts : bOutlines).push({ e, t, outer, holes, area, c });
     }
@@ -1039,7 +1415,7 @@ export async function bakeMap(opts = {}) {
   for (const e of elements) {
     if (e.type !== 'node' || !e.tags) continue;
     const [x, z] = proj(e.lat, e.lon);
-    if (!inRect(x, z, CITY)) continue;
+    if (!AREA.inside(x, z)) continue;
     if (e.tags.highway === 'traffic_signals') out.signals.push([r1(x), r1(z)]);
     else if (e.tags.highway === 'street_lamp') out.lamps.push([r1(x), r1(z)]);
     else if (e.tags.natural === 'tree') out.trees.push([r1(x), r1(z)]);
@@ -1048,21 +1424,9 @@ export async function bakeMap(opts = {}) {
 
   bakeAreas(elements, out);
   lotAisles(out);
-  const U = await overpass(...usesJob()); // apart from `elements`: bakeAreas would take a land use for a park
-  if (U) bakeUses(U.elements, out); else console.log('Overpass failed for uses: the map has no land use');
-
+  if (X) bakeUses(X, out);
   bakeRail(elements, out);
-
-  const fit = fitRoads(out); // the world standard: car-park lanes out, roads narrowed to fit between buildings
-  console.log(`  standard: ${fit.carPark} car-park lanes and ${fit.inside + fit.blocked} ways inside or between buildings dropped, ${fit.trimmed} trimmed at a wall, ${fit.narrowed + fit.shoulders} narrowed, ${fit.raised} buildings over streets raised, ${fit.walks} sidewalks out to the building line`);
-
-  if (out.buildings.length < 500) console.warn(`WARNING: only ${out.buildings.length} buildings - data looks incomplete`);
-  fs.mkdirSync(path.dirname(OUT), { recursive: true });
-  // compact JSON: one feature per line keeps the file diff-able yet small
-  const json = JSON.stringify(out);
-  fs.writeFileSync(OUT, json);
-  console.log(`Wrote ${path.relative(ROOT, OUT)}  (${(json.length / 1048576).toFixed(2)} MB)`);
-  return { out: OUT, buildings: out.buildings.length, roads: out.roads.length };
+  if (X) bakeFacilities(X, out);
 }
 
 runCli(import.meta.url, 'engine/tools/bake-map.mjs', 'bake OpenStreetMap data (Overpass) into a city.json', SPEC, bakeMap);

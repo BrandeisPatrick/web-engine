@@ -7,6 +7,7 @@
 import { roadStyle } from '../src/world/RoadNetwork.js';
 import { BRIDGE, BUILDING, FREEWAY, LINK, MIN_PAVED, MIN_PAVED_TWO_WAY, NOT_A_ROAD, ROAD } from '../src/world/standard.js';
 import { roadOverlaps, besideOverlaps, fitRoads, lanesWidth } from '../tools/fit-roads.mjs';
+import { ringRegion } from '../tools/bake-map.mjs';
 import { mapCities } from './helpers/cities.mjs';
 
 let failures = 0;
@@ -38,8 +39,9 @@ for (const { city, map: data } of mapCities(['atlanta', 'nyc', 'miami', 'chicago
   const fw = roads.filter((r) => FREEWAY.test(r.c)), thin = fw.filter((r) => 2 * roadStyle(r).hw < lanesWidth(r) - 1e-6);
   check(`${city}: no freeway-class way paved narrower than its lanes`, !thin.length, thin.length ? `${thin.length}: ${where(thin[0])}` : `${fw.length} ways`);
   // a motorway's end meets another way's end: a freeway way, or the street it becomes; or it lies within BUILDING.edge
-  // of the map's box (New York's Lincoln Tunnel Expressway dives into its tunnel 10 m inside the box)
-  const B = data.bounds, m = BUILDING.edge, edge = (q) => q[0] < B.minX + m || q[0] > B.maxX - m || q[1] < B.minZ + m || q[1] > B.maxZ - m;
+  // of the map's box or its charted outline (New York's Lincoln Tunnel Expressway dives into its tunnel 10 m inside the box)
+  const B = data.bounds, m = BUILDING.edge, C = data.charted && ringRegion(data.charted);
+  const edge = (q) => (C ? !C.inside(q[0], q[1]) || C.edges.dist(q[0], q[1], m) <= m : q[0] < B.minX + m || q[0] > B.maxX - m || q[1] < B.minZ + m || q[1] > B.maxZ - m);
   const ends = roads.filter((r) => !roadStyle(r).minor).flatMap((r) => [r.p[0], r.p[r.p.length - 1]]);
   const open = fw.filter((r) => r.c === 'motorway').flatMap((r) => [r.p[0], r.p[r.p.length - 1]])
     .filter((q) => !edge(q) && ends.filter((e) => Math.hypot(e[0] - q[0], e[1] - q[1]) <= 1).length < 2);

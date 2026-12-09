@@ -2,12 +2,13 @@
 // roads of OpenStreetMap, before anything is baked: fetch the real roads of the box round every part (Overpass, through
 // tools/bake-map.mjs, cached), draw the baked core as the game builds it, the real roads beyond it, each part's
 // outline, each corridor's drive and backdrop widths and the named starts, and list every real road that leaves the
-// charted area (class, name, place): the ends a design has to close. Look at the picture beside the real map.
+// charted area (class, name, place): the ends a design has to close. Look at the picture beside the real map. A map
+// baked with --area (city.json v2) is drawn as built over its whole charted outline, the real roads beyond it.
 //   node tools/checks/area-vs-osm.mjs <city> <out.png | out.svg> [--area=area.json] [--box=x0,z0,x1,z1] [--px=1600]
 //        [--marks=marks.json  ([{ at: [x, z], t }])] [--refresh]
 import fs from 'node:fs';
 import path from 'node:path';
-import { configure, overpass } from '../bake-map.mjs';
+import { configure, overpass, ringRegion } from '../bake-map.mjs';
 import { isMain } from '../cli.mjs';
 import { drawMap } from './draw-map.mjs';
 import { CITY_PAGE, cityMap, outDir, parseArgs, repoRoot, saveSvg, segDist } from './lib.mjs';
@@ -36,7 +37,8 @@ export async function areaVsOsm({ name, data: c }, area, { refresh = false } = {
   if (!res) throw new Error('no Overpass mirror answered');
   const proj = (g) => [(g.lon - c.center.lon) * DEG * R * COS, -(g.lat - c.center.lat) * DEG * R];
   const real = res.elements.filter((w) => w.geometry && (w.tags || {}).area !== 'yes').map((w) => ({ c: w.tags.highway, n: w.tags.name || '', p: w.geometry.map(proj) }));
-  const inCore = (q) => q[0] > B.minX && q[0] < B.maxX && q[1] > B.minZ && q[1] < B.maxZ;
+  const C = c.charted && ringRegion(c.charted); // a map baked with --area: its charted outline is drawn as built
+  const inCore = (q) => (C ? C.inside(q[0], q[1]) : q[0] > B.minX && q[0] < B.maxX && q[1] > B.minZ && q[1] < B.maxZ);
   const lines = [], ends = [];
   for (const p of area.parts) if (p.line) lines.push({ p: p.line, w: 2 * p.backdrop, color: '#7a4fd0', op: 0.08 }, { p: p.line, w: 2 * p.drive, color: '#7a4fd0', op: 0.25 });
   for (const r of real) { // the real roads beyond the core (the core is drawn as baked), and where each leaves the charted area
@@ -45,11 +47,13 @@ export async function areaVsOsm({ name, data: c }, area, { refresh = false } = {
     for (const q of r.p) { if (inCore(q)) { if (run.length > 1) lines.push({ p: run, w, color }); run = []; } else run.push(q); }
     if (run.length > 1) lines.push({ p: run, w, color });
     for (let i = 1; i < r.p.length; i++) {
-      const a = r.p[i - 1], b = r.p[i], ia = charted(area, B, a[0], a[1]), ib = charted(area, B, b[0], b[1]);
+      const a = r.p[i - 1], b = r.p[i], ia = C ? inCore(a) : charted(area, B, a[0], a[1]), ib = C ? inCore(b) : charted(area, B, b[0], b[1]);
       if (ia !== ib) ends.push({ c: r.c, n: r.n, at: [Math.round((a[0] + b[0]) / 2), Math.round((a[1] + b[1]) / 2)], out: ia ? [b[0] - a[0], b[1] - a[1]] : [a[0] - b[0], a[1] - b[1]] });
     }
   }
+  if (C) for (const q of C.rings) lines.push({ p: [...q, q[0]], w: 12, color: '#222', op: 0.85 });
   for (const p of area.parts) {
+    if (C && p.kind === 'core') continue;
     const q = p.kind === 'core' ? [[B.minX, B.minZ], [B.maxX, B.minZ], [B.maxX, B.maxZ], [B.minX, B.maxZ], [B.minX, B.minZ]] : p.ring ? [...p.ring, p.ring[0]] : p.circle ? circle(p.circle) : null;
     if (q) lines.push({ p: q, w: 12, color: p.kind === 'core' ? '#222' : '#c0178c', op: 0.85 });
     else lines.push({ p: p.line, w: 5, color: '#4b1fa8', op: 0.9 });
@@ -62,7 +66,7 @@ export async function areaVsOsm({ name, data: c }, area, { refresh = false } = {
     const m = r.p[r.p.length >> 1], k = r.n + Math.round(m[0] / 500) + Math.round(m[1] / 500);
     if (!inCore(m) && !seen.has(k)) { seen.add(k); labels.push({ at: m, t: r.n.replace(/ (North|South)(east|west)$/, ''), color: '#333', size: 11 }); }
   }
-  const legend = [['#222', 'the core (baked map, drawn as built)', 0.85], ['#c0178c', 'district outline', 0.85], ['#7a4fd0', 'corridor: drive width, backdrop width (pale)', 0.35],
+  const legend = [['#222', C ? 'the charted outline (baked map, drawn as built)' : 'the core (baked map, drawn as built)', 0.85], ['#c0178c', 'district outline', 0.85], ['#7a4fd0', 'corridor: drive width, backdrop width (pale)', 0.35],
     ['#e8743b', 'real freeway', 1], ['#d9a13a', 'real ramp', 1], ['#6b6b6b', 'real main road', 1], ['#b9b4aa', 'real local street', 1], ['#111', 'named start', 1]];
   return { box, real, ends, labels, overlay: { lines, marks: (area.starts || []).map((s) => ({ at: s.p, t: `start: ${s.name}` })), legend } };
 }
