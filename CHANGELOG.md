@@ -7,13 +7,15 @@
   charted over 14.0 km² (the core's square: 7.8), with 344 km of road (192), 24 km of freeway (14), 4942 buildings
   (2028) and 274 ends; 1.9 MB, 532 KB compressed (0.9 MB, 265 KB). The Downtown spawn is unchanged; the other three
   starts are moved onto the lane going their way.
-  - 16 new edits in `samples/atlanta-drive/map-edits.json` (34): I-20 on its deck over the cutting and over Capitol
+  - 17 new edits in `samples/atlanta-drive/map-edits.json` (35): I-20 on its deck over the cutting and over Capitol
     Avenue with no ramps; Fulton Street the south turn-round (the southbound exit onto it, the northbound on-ramp kept
     20 m off the carriageway so it stays under the deck); 10th Street's northbound exit in Williams Street's place from
     5th to 8th Street; the 17th Street exit leaving where the carriageway turns west, where the northbound Connector
     ends; the fork's loop gone; a 226 m roof record over the parkway removed (a building at that height over a road
-    stops every car); slip roads, a ramp ending in the air and a driveway that loops back on itself dropped.
-  - `tools/map-edits.mjs` step `shape`: a way redrawn along new points between two junctions. `--add` moves the map's
+    stops every car); the Beltline Eastside Trail left out for 54 m across the fork, where the parkway runs in its
+    cutting; slip roads, a ramp ending in the air and a driveway that loops back on itself dropped.
+  - `tools/map-edits.mjs` steps `shape`, a way redrawn along new points between two junctions, and `gap`, a way's
+    part between two points left out. `--add` moves the map's
     end onto a junction its edge missed by under 0.5 m (Brownstones Circle had a 0.4 m stub there; `test/bake-area.mjs`
     has the case).
   - Traffic joins an on-ramp whose lane carries on as an added lane (`RoadNetwork.trafficPath`): the ramp's path now
@@ -23,14 +25,15 @@
     unchanged.
   - The bake fills the land the parts enclose: the core, the parkway, the fork and Ponce de Leon Avenue make a ring,
     so the 1.7 km² inside it (two pieces round Boulevard, North Avenue and North Highland Avenue: 36 km of road, 1110
-    buildings) is charted though no part names it. Section 4's street closures for the strips now stand inside the
-    map (docs/cities/atlanta.md section 6).
+    buildings) is charted though no part names it. It is kept, and the nine designed closures it put inside the map
+    are out of `samples/atlanta-drive/edges.json` (Boulevard, Highland Avenue, Randolph Street, Ralph McGill Boulevard,
+    North Avenue, Monroe Drive and North Highland Avenue run on); Piedmont Avenue north's is on the outline.
   - What it costs, with the edge (`npm run perf`, the same three views): desktop 13.5 to 15.7 ms of 20, heap 580 MB
     (372; budget 600); phone 3.7 to 4.3 ms of 5 (2.7 to 3.0), triangles up to 1.86 M (1.12 M; budget 1.3 M), heap
     400 MB (261; budget 350), download 10.15 MB (10): the phone is over budget on all three. Load 9.6 s desktop,
     6.8 s phone (6.4 and 4.4 s on the old map). The played frame passes (median 15.2 ms, longest 40 ms). Scripted
-    drives the length of the Connector and from Midtown to the parkway's fork stop only behind traffic and at the
-    designed closures (docs/cities/atlanta.md section 6).
+    drives the length of the Connector (Fulton Street's on-ramp to the 17th Street exit) and from Midtown to the
+    parkway's fork stop only behind traffic (docs/cities/atlanta.md section 6).
 - One city in focus (the owner: "pause all other maps", "hide the map selection screen"): `FOCUS` in
   `samples/shared/cities.js` names Atlanta, so the landing page opens Atlanta instead of the picker and the pause card
   has no "Change city". The other cities still build and run at their own URLs; `FOCUS = null` brings the picker back.

@@ -20,7 +20,7 @@
     { "at": [415, -3495], "type": "barrier", "road": "Peachtree Street", "note": "Peachtree Street north, 60 m past 17th Street" },
     { "at": [252, -3560], "type": "barrier", "road": "West Peachtree", "note": "West Peachtree Street north" },
     { "at": [118, -3560], "type": "barrier", "road": "Spring", "note": "Spring Street north" },
-    { "at": [1280, -3160], "type": "barrier", "road": "Piedmont", "note": "Piedmont Avenue north, 60 m past 15th Street" },
+    { "at": [1230, -3107], "type": "barrier", "road": "Piedmont", "note": "Piedmont Avenue north, past 15th Street at the outline" },
     { "at": [1223, -3100], "type": "none", "note": "15th Street east ends at Piedmont Avenue" },
     { "at": [1030, -2360], "type": "barrier", "road": "10th", "note": "10th Street east, at the park's corner" },
     { "at": [1100, -2650], "type": "none", "note": "12th Street east ends at Piedmont Avenue against the park" },
@@ -29,18 +29,9 @@
     { "at": [-185, -2890], "type": "barrier", "road": "14th", "note": "14th Street west of Techwood Drive" },
     { "at": [-175, -1812], "type": "barrier", "road": "Fifth", "note": "5th Street bridge west" },
     { "at": [1498, 165], "type": "barrier", "road": "Jackson", "note": "Jackson Street south of the bridge" },
-    { "at": [1660, -88], "type": "barrier", "road": "Highland", "note": "Highland Avenue east, before Boulevard" },
-    { "at": [1707, -70], "type": "barrier", "road": "Boulevard", "note": "Boulevard north of the parkway" },
     { "at": [1707, 165], "type": "barrier", "road": "Boulevard", "note": "Boulevard south of the parkway" },
-    { "at": [2096, -29], "type": "barrier", "road": "Randolph", "each": 60, "note": "Randolph Street, each side of its bridge" },
-    { "at": [2180, -81], "type": "barrier", "road": "Highland", "each": 60, "note": "Highland Avenue, each side of its bridge" },
-    { "at": [2952, -852], "type": "barrier", "road": "Ralph McGill", "each": 110, "note": "Ralph McGill Boulevard across the parkway's strip" },
-    { "at": [2873, -1168], "type": "barrier", "road": "North Avenue", "each": 110, "note": "North Avenue across the parkway's strip" },
-    { "at": [3514, -945], "type": "barrier", "road": "North Highland", "each": 110, "note": "North Highland Avenue across the parkway's strip" },
     { "at": [3910, -1475], "type": "barrier", "road": "Ponce", "note": "Ponce de Leon Avenue east of Moreland Avenue" },
     { "at": [3844, -1540], "type": "barrier", "road": "Briarcliff", "note": "Moreland Avenue north of Ponce de Leon Avenue" },
-    { "at": [3838, -975], "type": "barrier", "road": "Moreland", "note": "Moreland Avenue south of the parkway's end" },
-    { "at": [1809, -1454], "type": "barrier", "road": "Monroe", "each": 70, "note": "Boulevard and Monroe Drive across the strip" },
-    { "at": [3516, -1473], "type": "barrier", "road": "North Highland", "each": 70, "note": "North Highland Avenue at Ponce de Leon Avenue" }
+    { "at": [3838, -975], "type": "barrier", "road": "Moreland", "note": "Moreland Avenue south of the parkway's end" }
   ]
 }

@@ -206,6 +206,12 @@
         ["ground", "trunk_link 2819,-398>2892,-427", "trunk 2819,-398>2886,-458", "trunk 2916,-505>2940,-545", "trunk 2935,-563>2912,-523", "trunk 2884,-477>2820,-413"]]
     },
     {
+      "says": "the Atlanta Beltline Eastside Trail crosses the Freedom Park fork at street level, under the parkway's decks",
+      "builds": "the trail ends either side of the fork, at (2858, -458) and (2858, -404), short of the cutting's walls",
+      "why": "the parkway runs in its cutting through the fork (decision 15) and the game builds no footbridge over it; on the ground the trail would run across three carriageways (rule 1.7)",
+      "steps": [["gap", "cycleway 2757,-753>2819,-265", [2858, -458], [2858, -404]]]
+    },
+    {
       "says": "the northbound on-ramp from Fulton Street passes under I-20 at (85, 1745) and runs beside the carriageway from there to its merge at (222, 1586)",
       "builds": "the same ramp, kept 20 m off the carriageway to (200, 1626) before it joins",
       "why": "beside the carriageway it goes down with it into the cutting, so it was still 0.8 m down under I-20; the eastbound deck held at 5.8 m over it and climbed 0.8 m in 14 m to clear Capitol Avenue (standard 1.12). Kept apart, it is on the ground under I-20 and both decks run level at 6.6 m",
