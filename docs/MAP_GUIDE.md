@@ -91,8 +91,9 @@ node tools/bake-map.mjs --area samples/<city>-drive/area.json --add samples/publ
 
 `--area` bakes the union of the parts: its outline (`charted`), and only the 900 m pieces it touches are fetched. Roads
 and tracks are cut where they leave it, areas touching it are kept whole, buildings whose centre is within 30 m of it
-kept. `--add` is how a map grows: its roads, buildings, edits and every coordinate stay as they are, byte for byte;
-the parts are baked outside its charted area (its outline, or its box for a map baked without `--area`); a way the
+kept. `--add` is how a map grows: its roads, buildings, edits and every coordinate stay as they are, byte for byte
+(but one: where its edge cut a way under 0.5 m short of a junction, that end moves onto the junction, so no piece is
+left shorter than a road's mitre); the parts are baked outside its charted area (its outline, or its box for a map baked without `--area`); a way the
 map cut at its edge goes on from that cut point (a new piece whose end on the edge meets no way of its class there,
 because an edit dropped it, is left out); the new roads are fitted between the new buildings and the map's own (the
 map's own are not raised). Run it again with more parts to grow further; with nothing new it changes nothing. A map
@@ -156,7 +157,8 @@ Where a piece cannot be built so that it makes sense, decide in this order:
    covered freeway leaves): only for what is true of that city's data alone.
 3. **A per-place edit** in the city's `samples/<city>-drive/map-edits.json`, applied by
    `node tools/map-edits.mjs <city.json> <edits.json>`: drop a way, build a bridge way on the ground, join two crossing
-   ways, end a way at a junction, set a ramp's lanes. Each edit says what the map says, what the game builds and why.
+   ways, end a way at a junction, set a ramp's lanes, redraw a way along new points between two junctions (`shape`:
+   an exit the mapped line leaves no room for). Each edit says what the map says, what the game builds and why.
    Atlanta keeps 14 of its map's 29 ramps this way.
 
 An edit names a way by its class and its two ends rounded to the metre (`motorway_link 1150,346>1146,252`). It

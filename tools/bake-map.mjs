@@ -1230,18 +1230,26 @@ export function chartedEnds(data) {
  * `old`. A piece that lies along one of the map's ways running past that edge (a box bake's motorway bridge) is that
  * way again: dropped. An end on the edge goes on from the map's way of its class that ends there (moved onto that end,
  * within 2 m); with none there the piece is dropped (the map does not carry that way to its edge: an edit dropped it).
+ * Where the edge cut the map's way under 0.5 m before a junction, the map's ends there move onto that junction (the
+ * one change to the map's own ways: no step under 0.5 m, where a road's mitre doubles).
  */
 function stitch(news, list, old, key) {
   const past = list.filter((r) => r.p.some(([x, z]) => !old.inside(x, z))), P = segIndex(past.flatMap((r) => segsOf(r.p)));
-  const ends = list.flatMap((r) => [r.p[0], r.p.at(-1)].filter((q) => old.edges.dist(q[0], q[1], 0.5) <= 0.5).map((q) => [q, r[key]]));
+  const ends = list.flatMap((r) => [0, r.p.length - 1].filter((i) => old.edges.dist(r.p[i][0], r.p[i][1], 0.5) <= 0.5).map((i) => [r.p[i], r[key], r, i]));
   const n = { joined: 0, dropped: 0, orphans: [] };
   const keep = news.filter((r) => {
     if (past.length && r.p.every(([x, z]) => P.dist(x, z, 1.5) <= 1.5)) { n.dropped++; return false; }
-    for (const i of [0, r.p.length - 1]) {
+    for (const i of [r.p.length - 1, 0]) {
       if (old.edges.dist(r.p[i][0], r.p[i][1], 0.1) > 0.1) continue;
       const m = ends.find(([e, c]) => c === r[key] && Math.hypot(e[0] - r.p[i][0], e[1] - r.p[i][1]) < 2);
       if (!m) { n.dropped++; n.orphans.push(`${r[key]} at ${r.p[i].map(Math.round)}`); return false; }
       r.p[i] = [...m[0]]; n.joined++;
+      const q = r.p[i ? i - 1 : 1];
+      if (r.p.length > 2 && Math.hypot(q[0] - m[0][0], q[1] - m[0][1]) < 0.5) {
+        for (const [e, , w, k] of ends) if (Math.hypot(e[0] - q[0], e[1] - q[1]) < 1.5) { e[0] = q[0]; e[1] = q[1]; w.x = [...new Set([...(w.x || []), k])].sort((a, b) => a - b); }
+        r.p.splice(i, 1);
+        if (!i && r.x) r.x = r.x.map((k) => k - 1).filter((k) => k >= 0);
+      }
     }
     return true;
   });

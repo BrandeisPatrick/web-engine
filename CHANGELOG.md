@@ -1,6 +1,31 @@
 # Changelog
 
 ## Unreleased
+- Atlanta's stage 1 (step 5 of the plan to grow the maps past their squares; docs/cities/atlanta.md): the whole
+  Downtown Connector from the I-20 crossing to the 17th Street bridge, Midtown, and Freedom Parkway with the fork round
+  the park and Ponce de Leon Avenue, added to the core with `--add` (`samples/atlanta-drive/area.json`). The map is
+  charted over 14.0 km² (the core's square: 7.8), with 344 km of road (192), 24 km of freeway (14), 4942 buildings
+  (2028) and 274 ends; 1.9 MB, 532 KB compressed (0.9 MB, 265 KB). The Downtown spawn is unchanged; the other three
+  starts are moved onto the lane going their way.
+  - 16 new edits in `samples/atlanta-drive/map-edits.json` (34): I-20 on its deck over the cutting and over Capitol
+    Avenue with no ramps; Fulton Street the south turn-round (the southbound exit onto it, the northbound on-ramp kept
+    20 m off the carriageway so it stays under the deck); 10th Street's northbound exit in Williams Street's place from
+    5th to 8th Street; the 17th Street exit leaving where the carriageway turns west, where the northbound Connector
+    ends; the fork's loop gone; a 226 m roof record over the parkway removed (a building at that height over a road
+    stops every car); slip roads, a ramp ending in the air and a driveway that loops back on itself dropped.
+  - `tools/map-edits.mjs` step `shape`: a way redrawn along new points between two junctions. `--add` moves the map's
+    end onto a junction its edge missed by under 0.5 m (Brownstones Circle had a 0.4 m stub there; `test/bake-area.mjs`
+    has the case).
+  - Traffic joins an on-ramp whose lane carries on as an added lane (`RoadNetwork.trafficPath`): the ramp's path now
+    ends where the main road's own traffic line is, which is still drifting back to the centre line there. Before, the
+    two missed each other by 2.5 m, and every car from the ramp stopped 43 m past the nose for good (Atlanta's Fulton
+    Street on-ramp; Miami's one such ramp, at (-499, 442), joins now too). Chicago's and New York's lane graphs are
+    unchanged.
+  - What it costs (`npm run perf`, the same three views): desktop 13.3 to 15.4 ms of 20, heap 565 MB (372; budget
+    600); phone 3.5 to 4.1 ms of 5 (2.7 to 3.0), triangles up to 1.74 M (1.12 M; budget 1.3 M), heap 394 MB (261;
+    budget 350): the phone's triangles and heap are over budget. Load 9.5 s desktop, 6.7 s phone (6.4 and 4.4 s on the
+    old map). The played frame passes (median 13.7 ms, longest 37 ms). Scripted drives the length of the Connector and
+    from Midtown to the parkway's fork stop only behind traffic (docs/cities/atlanta.md section 6).
 - One city in focus (the owner: "pause all other maps", "hide the map selection screen"): `FOCUS` in
   `samples/shared/cities.js` names Atlanta, so the landing page opens Atlanta instead of the picker and the pause card
   has no "Change city". The other cities still build and run at their own URLs; `FOCUS = null` brings the picker back.

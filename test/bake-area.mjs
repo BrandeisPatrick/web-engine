@@ -22,6 +22,9 @@ const POOL = [
   way(line([0, 600], [0, -2000], 100), { highway: 'motorway', ref: 'X 1', oneway: 'yes', lanes: '2' }), // through the core, north up the corridor
   way(line([-700, 0], [900, 0], 50), { highway: 'residential', name: 'Main Street' }), // the core's cut at x 500 goes on into the circle
   way(line([-300, -1000], [300, -1000], 50), { highway: 'tertiary', name: 'Cross Street' }), // across the corridor: two ends
+  // the core's edge (x 500) cuts Brook Street 0.3 m short of its junction with Short Street, in the circle
+  { ...way([[300, 120], [400, 120], [500.3, 120], [600, 120], [700, 120]], { highway: 'residential', name: 'Brook Street' }), nodes: [9001, 9002, 9003, 9004, 9005] },
+  { ...way([[500.3, 60], [500.3, 120]], { highway: 'residential', name: 'Short Street' }), nodes: [9006, 9003] },
   way(box(-200, -200, 10), { building: 'yes' }), way(box(200, 250, 12), { building: 'yes' }),
   way(box(650, 100, 10), { building: 'yes' }), // in the circle, with a cafe in it
   way(box(30, -1200, 8), { building: 'yes' }), // in the corridor
@@ -89,12 +92,15 @@ try {
   fs.copyFileSync(F('core.json'), F('add.json'));
   await quiet(() => bakeMap({ ...base, area: F('area.json'), add: F('add.json') }));
   const add = read('add.json');
+  const bi = core.roads.findIndex((r) => r.n === 'Brook Street'); // its cut end moves onto the junction (checked below)
   const same = ['buildings', 'roads', 'water', 'land', 'piers', 'parks', 'parking', 'plazas', 'rail', 'trees', 'signals', 'lamps']
-    .every((k) => core[k].every((f, i) => JSON.stringify(f) === JSON.stringify(add[k][i])));
+    .every((k) => core[k].every((f, i) => (k === 'roads' && i === bi) || JSON.stringify(f) === JSON.stringify(add[k][i])));
   check('--add: every feature of the map is as it was, in its place, and its centre and generated time', same && JSON.stringify(core.center) === JSON.stringify(add.center) && core.generated === add.generated);
   const coreMain = core.roads.find((r) => r.n === 'Main Street'), cut = coreMain.p.at(-1)[0] > 0 ? coreMain.p.at(-1) : coreMain.p[0];
   const goes = add.roads.slice(core.roads.length).find((r) => r.n === 'Main Street');
   check('--add: Main Street goes on from the old cut point exactly', goes && [goes.p[0], goes.p.at(-1)].some((p) => p[0] === cut[0] && p[1] === cut[1]), `cut ${cut}, new ${goes && [goes.p[0], goes.p.at(-1)]}`);
+  const cb = add.roads[bi], nb = add.roads.slice(core.roads.length).find((r) => r.n === 'Brook Street'), onJ = (p) => p[0] === 500.3 && p[1] === 120;
+  check('--add: a way cut 0.3 m short of a junction now ends on it, the new piece starts there, both mark it', bi >= 0 && cb.p.length === core.roads[bi].p.length && onJ(cb.p.at(-1)) && (cb.x || []).includes(cb.p.length - 1) && nb && onJ(nb.p[0]) && (nb.x || []).every((k) => onJ(nb.p[k])) && (nb.x || []).includes(0), JSON.stringify([cb && cb.p.at(-1), cb && cb.x, nb && nb.p, nb && nb.x]));
   const mw = add.roads.slice(core.roads.length).filter((r) => r.c === 'motorway');
   check('--add: the motorway goes on from the core\'s edge to the corridor\'s end', mw.length === 1 && mw[0].p.some((p) => p[1] === -500) && Math.abs(Math.min(...mw[0].p.map((p) => p[1])) + 1560) < 1);
   check('--add: no end where the map\'s cut ways go on; the same ends as the fresh bake', !add.ends.some((q) => Math.hypot(q.p[0] - 500, q.p[1]) < 1.5 || Math.hypot(q.p[0], q.p[1] + 500) < 1.5) && add.ends.length === full.ends.length, `${add.ends.length} ends`);
