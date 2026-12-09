@@ -3,7 +3,8 @@
 //   polygonToBoxes  footprint polygon (with holes) -> merged axis-aligned strips
 //   SegmentHash   hash of 2D segments with payload (road/bridge surfaces, nearest-road queries)
 //   Raster        byte mask over a rectangle with polygon scanline fill
-//   PagedRaster   the same cells kept in 512-cell pages, allocated only where asked (a long thin map's box)
+//   PagedRaster   the same cells (bytes, or heights) kept in square pages, allocated only where asked or written (a
+//                 long thin map's box)
 //   MinHeap       binary min-heap keyed by number
 
 const KEY_OFF = 2048;
@@ -266,12 +267,14 @@ export class Raster {
  * where `keep(x0, z0, x1, z1)` (a page's box) says (all without it): a long thin map's box is mostly empty. Cell i is in
  * page column floor((i + pi) / page) (row likewise with pk): with pi = the box's left edge in cells from a fixed origin,
  * the pages lie on a fixed grid whatever the box; the pages at the box's edges are cut to it (every page allocated:
- * Raster's bytes). An unallocated page reads 0 and drops writes. Plain fields (pages: Uint8Array or null; cx / cz the
- * first cell of each page column / row, sw each column's width): a copy sent to a Worker works again with
+ * Raster's bytes). An unallocated page reads 0 and drops writes; set(i, k, v) makes the page first; rect() copies a
+ * rectangle of cells out at array speed. `type`: the pages' array (Uint8Array; Float32Array for heights), `init`: what
+ * a new page holds. Plain fields (pages: arrays or null; cx / cz the first cell of each page column / row, sw each
+ * column's width; kind an empty array of the pages' type): a copy sent to a Worker works again with
  * Object.assign(Object.create(PagedRaster.prototype), copy).
  */
 export class PagedRaster {
-  constructor(minX, minZ, maxX, maxZ, res, { page = 512, pi = 0, pk = 0, keep = null } = {}) {
+  constructor(minX, minZ, maxX, maxZ, res, { page = 512, pi = 0, pk = 0, keep = null, type = Uint8Array, init = 0 } = {}) {
     this.minX = minX; this.minZ = minZ; this.res = res; this.page = page;
     this.w = Math.max(1, Math.ceil((maxX - minX) / res));
     this.h = Math.max(1, Math.ceil((maxZ - minZ) / res));
@@ -280,15 +283,25 @@ export class PagedRaster {
     const first = (n, ph) => Array.from({ length: n }, (_, p) => Math.max(0, p * page - ph));
     this.cx = first(this.pw, this.pi); this.cz = first(this.ph, this.pk);
     this.sw = this.cx.map((c, p) => (p + 1 < this.pw ? this.cx[p + 1] : this.w) - c);
+    this.kind = new type(0); this.init = init;
     this.pages = [];
     for (let q = 0; q < this.ph; q++) for (let p = 0; p < this.pw; p++) {
-      const ph = (q + 1 < this.ph ? this.cz[q + 1] : this.h) - this.cz[q], x0 = minX + this.cx[p] * res, z0 = minZ + this.cz[q] * res;
-      this.pages.push(!keep || keep(x0, z0, x0 + this.sw[p] * res, z0 + ph * res) ? new Uint8Array(this.sw[p] * ph) : null);
+      const x0 = minX + this.cx[p] * res, z0 = minZ + this.cz[q] * res;
+      this.pages.push(!keep || keep(x0, z0, x0 + this.sw[p] * res, z0 + this.rows(q) * res) ? this.make(p, q) : null);
     }
   }
+  /** Rows of page row q. */
+  rows(q) { return (q + 1 < this.ph ? this.cz[q + 1] : this.h) - this.cz[q]; }
+  /** A new page for column p, row q. */
+  make(p, q) { const a = new this.kind.constructor(this.sw[p] * this.rows(q)); return this.init ? a.fill(this.init) : a; }
   /** Bytes allocated. */
-  get bytes() { let n = 0; for (const p of this.pages) if (p) n += p.length; return n; }
-  /** The byte of cell (i, k) of the box (integers inside it), `none` on an unallocated page. */
+  get bytes() { let n = 0; for (const p of this.pages) if (p) n += p.byteLength; return n; }
+  /** Cell (i, k) of the box (integers inside it) set to v, its page made if it has none. */
+  set(i, k, v) {
+    const p = ((i + this.pi) / this.page) | 0, q = ((k + this.pk) / this.page) | 0, j = q * this.pw + p;
+    (this.pages[j] || (this.pages[j] = this.make(p, q)))[(k - this.cz[q]) * this.sw[p] + i - this.cx[p]] = v;
+  }
+  /** The value of cell (i, k) of the box (integers inside it), `none` on an unallocated page. */
   cell(i, k, none = 0) {
     const p = ((i + this.pi) / this.page) | 0, q = ((k + this.pk) / this.page) | 0, pg = this.pages[q * this.pw + p];
     return pg ? pg[(k - this.cz[q]) * this.sw[p] + i - this.cx[p]] : none;
@@ -303,11 +316,15 @@ export class PagedRaster {
     return i < 0 || k < 0 || i >= this.w || k >= this.h ? 0 : this.cell(i, k);
   }
   /** Row k of the box into `out` (w bytes; 0 on unallocated pages): a scan of the whole box at array speed. */
-  row(k, out) {
-    const q = ((k + this.pk) / this.page) | 0, rk = k - this.cz[q];
-    for (let p = 0; p < this.pw; p++) {
-      const pg = this.pages[q * this.pw + p], w = this.sw[p], c = this.cx[p];
-      if (pg) out.set(pg.subarray(rk * w, rk * w + w), c); else out.fill(0, c, c + w);
+  row(k, out) { return this.rect(0, k, this.w, 1, out); }
+  /** Cells i0 .. i0 + w - 1 of rows k0 .. k0 + h - 1 (inside the box) into `out`, row by row (0 on unallocated pages). */
+  rect(i0, k0, w, h, out) {
+    for (let k = k0; k < k0 + h; k++) {
+      const q = ((k + this.pk) / this.page) | 0, rk = k - this.cz[q], o = (k - k0) * w - i0;
+      for (let p = ((i0 + this.pi) / this.page) | 0; p < this.pw && this.cx[p] < i0 + w; p++) {
+        const pg = this.pages[q * this.pw + p], c = this.cx[p], a = Math.max(i0, c), b = Math.min(i0 + w, c + this.sw[p]), r = rk * this.sw[p] - c;
+        if (pg) out.set(pg.subarray(r + a, r + b), o + a); else out.fill(0, o + a, o + b);
+      }
     }
     return out;
   }

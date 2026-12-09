@@ -13,6 +13,9 @@
 // cross-slope, gentle intersections). It is sampled with the SAME two-triangles-per-cell interpolation
 // the ground mesh uses, so heightAt() is exactly the rendered ground. Once attached
 // (`terrain.attachSurface`) Terrain.heightAt returns the surface; Terrain.rawHeightAt the plain DEM.
+// `CutSurface` is a cutting's open ground (Cutting.js) the surface answers inside: its outline and its floor lattice,
+// paged (a PagedRaster of heights, pages only along the lowered freeway). `sampleLevel(level, x, z, top?)` samples a
+// lattice level (a paged one with `top`); `groundQuery(world.groundData())` answers the world's ground in a Worker.
 import * as THREE from 'three';
 import { clamp, landPoly, landAt } from './geom.js';
 import { PagedRaster } from '../physics/spatial.js';
@@ -219,7 +222,7 @@ export class GroundSurface {
   cellAt(x, z) { return this.cut && this.cut.inside(x, z) ? this.cut.level.cell : this.levelAt(x, z).cell; }
 
   /** Height of the ground mesh at (x,z) (triangle interpolation identical to the mesh): a cutting's floor inside one. */
-  heightAt(x, z) { return this.cut && this.cut.inside(x, z) ? sampleLevel(this.cut.level, x, z) : sampleLevel(this.levelAt(x, z), x, z); }
+  heightAt(x, z) { return this.cut && this.cut.inside(x, z) ? this.cut.floorAt(x, z) : sampleLevel(this.levelAt(x, z), x, z); }
 
   /** Smooth normal (central differences over one lattice cell). */
   normalAt(x, z, out = [0, 1, 0]) {
@@ -238,7 +241,8 @@ export class GroundSurface {
  * @returns {(x: number, z: number) => number}
  */
 export function groundQuery(d) {
-  const surface = Object.assign(Object.create(GroundSurface.prototype), { levels: d.levels, minHeight: d.minHeight, cut: d.cut ? new CutSurface(d.cut) : null });
+  const surface = Object.assign(Object.create(GroundSurface.prototype), { levels: d.levels, minHeight: d.minHeight, cut: null });
+  if (d.cut) surface.cut = new CutSurface(d.cut, (x, z) => surface.topAt(x, z));
   const raster = d.raster && Object.assign(Object.create(PagedRaster.prototype), d.raster), land = d.land.map(landPoly), piers = d.piers.map(landPoly);
   const terrain = new Terrain(); terrain.attachSurface(surface);
   return (x, z) => (landAt(x, z, raster, d.waterBit, land, piers) ? terrain.heightAt(x, z) : d.water);
@@ -246,11 +250,16 @@ export function groundQuery(d) {
 
 /**
  * Where the ground is open over a cutting (Cutting.js) and the height of its floor, as plain data a Worker can
- * receive: level ({x0, z0, cell, nx, nz, h}: the floor lattice, sampled like the ground's), strips (the outline cut
- * into horizontal bands: z bounds, and per band the x of each crossing edge at its top and bottom, sorted).
+ * receive: level ({x0, z0, cell, nx, nz, h}: the floor lattice, sampled like the ground's; h a PagedRaster of heights
+ * with pages only near the lowered ways), strips (the outline cut into horizontal bands: z bounds, and per band the x of
+ * each crossing edge at its top and bottom, sorted). top(x, z): the ground's height, what a lattice point on no page
+ * holds (GroundSurface.topAt).
  */
 export class CutSurface {
-  constructor(d) { this.data = d; this.level = d.level; this.z = d.z; this.xa = d.xa; this.xb = d.xb; this.at = d.at; }
+  constructor(d, top) {
+    this.data = d; this.level = { ...d.level, h: Object.assign(Object.create(PagedRaster.prototype), d.level.h) };
+    this.z = d.z; this.xa = d.xa; this.xb = d.xb; this.at = d.at; this.top = top;
+  }
   /** Band index of z, or -1 outside every band. */
   band(z) {
     const Z = this.z;
@@ -269,15 +278,25 @@ export class CutSurface {
     return (n & 1) === 1;
   }
   /** The floor's height at (x, z) (also just outside the outline, where the wall's foot is drawn). */
-  floorAt(x, z) { return sampleLevel(this.level, x, z); }
+  floorAt(x, z) { return sampleLevel(this.level, x, z, this.top); }
 }
 
-export function sampleLevel(l, x, z) {
+/**
+ * Height of lattice level l at (x, z), its two triangles per cell as the mesh. l.h: the heights, a Float32Array row by
+ * row; with `top`, a PagedRaster of them (a point on a page never made holds top(x, z) as a float32).
+ */
+export function sampleLevel(l, x, z, top) {
   const fx = (x - l.x0) / l.cell, fz = (z - l.z0) / l.cell;
   const i = clamp(Math.floor(fx), 0, l.nx - 2), k = clamp(Math.floor(fz), 0, l.nz - 2);
   const tx = clamp(fx - i, 0, 1), tz = clamp(fz - k, 0, 1);
-  const h = l.h, r = k * l.nx + i;
-  const h00 = h[r], h10 = h[r + 1], h01 = h[r + l.nx], h11 = h[r + l.nx + 1];
+  let h00, h10, h01, h11;
+  if (top) {
+    const H = l.h, at = (i, k) => { const y = H.cell(i, k, NaN); return y === y ? y : Math.fround(top(l.x0 + i * l.cell, l.z0 + k * l.cell)); };
+    h00 = at(i, k); h10 = at(i + 1, k); h01 = at(i, k + 1); h11 = at(i + 1, k + 1);
+  } else {
+    const h = l.h, r = k * l.nx + i;
+    h00 = h[r]; h10 = h[r + 1]; h01 = h[r + l.nx]; h11 = h[r + l.nx + 1];
+  }
   return tx >= tz ? h00 + (h10 - h00) * tx + (h11 - h10) * tz : h00 + (h11 - h01) * tx + (h01 - h00) * tz;
 }
 

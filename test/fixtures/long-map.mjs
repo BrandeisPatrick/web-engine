@@ -3,8 +3,9 @@
 // running north, three lanes each way, with a diamond interchange every 2 to 3 km (the cross street on a bridge, four
 // ramps meeting it at signals, a small grid of local streets either side), two rows of buildings along both sides of
 // the whole freeway, woods on its verges and vacant land under them. Deterministic: the same `km` and `angle` give the
-// same map. `angle` (degrees) turns the whole map about its centre, so the bounding box grows as an arm at an angle
-// would. `starts[0]` is the drive's start: the northbound carriageway's left lane near the south end, heading north.
+// same map. A v2 map whose outline (`charted`) is its strip, 1.44 km wide. `angle` (degrees) turns the whole map about
+// its centre, so the bounding box grows as an arm at an angle would while the outline keeps its area. `starts[0]` is
+// the drive's start: the northbound carriageway's left lane near the south end, heading north.
 //   import { longMap } from '../../test/fixtures/long-map.mjs'; const map = longMap({ km: 20 });
 //   node test/fixtures/long-map.mjs <km> [angle] > map.json      (any tool that reads a city.json: npm run map:check)
 const X0 = 10;          // m: each carriageway's centre line from the median's
@@ -52,8 +53,8 @@ export function longMap({ km = 20, angle = 0 } = {}) {
     uses.push({ p: [[sd * 24, -half], [sd * 168, -half], [sd * 168, half], [sd * 24, half]], k: 'vacant' });
     for (let z = -half + 10; z < half - 10; z += 14) if (!xs.some((zi) => Math.abs(z - zi) < 520)) trees.push([sd * (X0 + 15 + 16 * rnd()), z]);
   }
-  const map = { v: 1, source: 'synthetic', comment: `Synthetic long map, ${km} km (test/fixtures/long-map.mjs)`, center: { lat: 33.7606, lon: -84.3905 },
-    size: 2 * W, outer: 2 * half + 6000, bounds: { minX: -W, maxX: W, minZ: -half, maxZ: half },
+  const map = { v: 2, source: 'synthetic', comment: `Synthetic long map, ${km} km (test/fixtures/long-map.mjs)`, center: { lat: 33.7606, lon: -84.3905 },
+    size: 2 * W, outer: 2 * half + 6000, bounds: { minX: -W, maxX: W, minZ: -half, maxZ: half }, charted: [[[-W, -half], [-W, half], [W, half], [W, -half]]],
     buildings, roads, uses, trees, signals, starts: [{ name: 'South end', x: X0 - 4.6, z: half - 250, h: 0 }] };
   if (angle) turn(map, angle);
   return map;
@@ -65,7 +66,7 @@ function turn(map, deg) {
   const t = (p) => { const x = p[0], z = p[1]; p[0] = Math.round((x * c + z * s) * 10) / 10; p[1] = Math.round((z * c - x * s) * 10) / 10; };
   const B = map.bounds;
   for (const p of [[B.minX, B.minZ], [B.maxX, B.minZ], [B.maxX, B.maxZ], [B.minX, B.maxZ]]) { t(p); b.minX = Math.min(b.minX, p[0]); b.maxX = Math.max(b.maxX, p[0]); b.minZ = Math.min(b.minZ, p[1]); b.maxZ = Math.max(b.maxZ, p[1]); }
-  for (const o of [...map.buildings, ...map.roads, ...map.uses]) o.p.forEach(t);
+  for (const o of [...map.buildings, ...map.roads, ...map.uses, ...map.charted.map((p) => ({ p }))]) o.p.forEach(t);
   map.trees.forEach(t); map.signals.forEach(t);
   for (const st of map.starts) { const p = [st.x, st.z]; t(p); [st.x, st.z] = p; st.h += a; }
   map.bounds = b; map.outer = Math.ceil(Math.max(b.maxX - b.minX, b.maxZ - b.minZ)) + 6000;

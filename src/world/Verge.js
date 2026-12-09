@@ -7,7 +7,9 @@
 //     the context ring's painted streets and yards alone (they are the ground there).
 //   - the bare ground (section 8, standard.js LAND): by the map's land use (`uses`), concrete aprons, gravel, and on
 //     vacant land (greenfield, or unmapped and no building near) rough grass past a mown strip along the roads; the
-//     trees for its open ground (yards, campuses, grounds, woods in clumps on vacant land) as `plant` for Props.
+//     trees for its open ground (yards, campuses, grounds, woods in clumps on vacant land) as `plant` for Props. Only on
+//     charted land (world.isCharted): a map's outline, not its box (an arm at an angle). Building density and road
+//     clearance are read from the raster through sum tables kept as a band of rows (memory with the box's width).
 //   - islands: past each gore's painted wedge (RoadMerges.js, RoadNetwork.gores), the land between the ramp and the
 //     main carriageway: a kerb along both edges and round the nose, grass inside (at street level) or a raised
 //     concrete slab (in a cutting); none of it under a deck (the bridge's piers stand there) or on a deck.
@@ -19,19 +21,33 @@ import { RBIT } from './RoadNetwork.js';
 import { VERGE as V, LAND } from './standard.js';
 import { pointInRing, mulberry32 } from './geom.js';
 
-/** A sum table of the raster's bits b (1 m cells; a PagedRaster): count(x0, z0, x1, z1) of cells set in the box. */
+/**
+ * The raster's cells with bits b (1 m cells; a PagedRaster) counted in a box: count(x0, z0, x1, z1), a box under
+ * BAND m tall. A sum table whose rows are kept as a band of BAND rows that moves down with the boxes (made again
+ * from the top for a box above it): the whole table's counts, in memory that follows the map's width, not its area.
+ */
+const BAND = 64;
 function sumTable(r, b) {
-  const W = r.w + 1, T = new Uint32Array(W * (r.h + 1)), line = new Uint8Array(r.w);
-  for (let k = 0; k < r.h; k++) {
-    let row = 0;
-    r.row(k, line);
-    for (let i = 0; i < r.w; i++) { row += line[i] & b ? 1 : 0; T[(k + 1) * W + i + 1] = T[k * W + i + 1] + row; }
-  }
+  const W = r.w + 1, T = new Uint32Array(W * BAND), line = new Uint8Array(r.w);
+  let n = 0; // rows 0 .. n - 1 of the table made (row k: the cells above row k of the raster), the last BAND of them kept
+  const row = (k) => {
+    if (k < n - BAND) n = 0;
+    for (; n <= k; n++) {
+      const o = (n % BAND) * W, p = ((n + BAND - 1) % BAND) * W;
+      if (!n) { T.fill(0, o, o + W); continue; }
+      let s = 0;
+      r.row(n - 1, line);
+      for (let i = 0; i < r.w; i++) { s += line[i] & b ? 1 : 0; T[o + i + 1] = T[p + i + 1] + s; }
+    }
+    return (k % BAND) * W;
+  };
   const cl = (v, n) => Math.max(0, Math.min(n, v));
   return (x0, z0, x1, z1) => {
     const i0 = cl(Math.floor((x0 - r.minX) / r.res), r.w), i1 = cl(Math.floor((x1 - r.minX) / r.res), r.w);
     const k0 = cl(Math.floor((z0 - r.minZ) / r.res), r.h), k1 = cl(Math.floor((z1 - r.minZ) / r.res), r.h);
-    return T[k1 * W + i1] - T[k0 * W + i1] - T[k1 * W + i0] + T[k0 * W + i0];
+    if (k1 - k0 >= BAND) throw new Error(`sumTable: a box ${k1 - k0} rows tall (at most ${BAND - 1})`);
+    const a = row(k0), c = row(k1);
+    return T[c + i1] - T[a + i1] - T[c + i0] + T[a + i0];
   };
 }
 
@@ -77,7 +93,7 @@ function bareGround(world, data, grav, rough, own, nx, nz, x0, z0, C, built) {
   const roads = r ? sumTable(r, RBIT.ROAD | RBIT.SERVICE) : () => 0, near = (S, x, z, m) => S(x - m, z - m, x + m, z + m) > 0;
   for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
     const c = k * nx + i, x = x0 + (i + 0.5) * C, z = z0 + (k + 0.5) * C;
-    if (use[c] === 255 || x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ) continue;
+    if (use[c] === 255 || x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ || (d.charted && !world.charted.has(x, z))) continue;
     const kind = use[c] ? kinds[use[c] - 1] : near(built, x, z, VA.clear) ? null : 'vacant';
     if (!kind) continue;
     const L = LAND[kind];
