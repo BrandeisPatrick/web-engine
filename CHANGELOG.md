@@ -1,6 +1,28 @@
 # Changelog
 
 ## Unreleased
+- Invented names, lettering and marks (world standard section 9; the owner: "avoid direct naming of the brand, but we
+  can use some off brand naming"). Real names stay only for geography; companies, universities, hospitals, hotels,
+  stadiums and teams get invented ones.
+  - `samples/atlanta-drive/names.json`: 78 named places of Atlanta's map (its six landmarks, every building over
+    100 m, each campus, hospital, hotel, arena and station), each with a name, a crown's short form, two colours and a
+    mark, keyed to its map records like a landmark (names near a point, or a campus area); 67 brand families of its own
+    (22 national) plus the 22 van liveries as brands.
+  - `src/world/Marks.js`: the 25 plain shapes marks are built from (the liveries' eleven and fourteen more); the
+    liveries draw with it. Three livery names the check caught are renamed: Fresh Basket to Green Crate (a grocer's
+    name two letters from a real one), Easy Lift to Easy Carry (sounds like a ride-hailing brand), and Crumb Street's
+    ring-and-dot mark is now a sun.
+  - `tools/checks/names.mjs` (in `npm test`: `test/names.mjs`): every name against `tools/checks/data/deny-names.txt`
+    (755 real companies, institutions, teams and venues; the only real brand names in the repository, read by the check
+    alone, never shipped) by spelling distance, a changed vowel and sound; the file's ids, colours, marks, references,
+    no brand's mark on another's place, a third national, every place matched to map records. The test also makes
+    1,382 one-letter, swapped-letter and vowel variants of the denied names and fails if one gets through.
+  - `tools/sign-atlas.mjs`: draws a city's words and marks into one sign atlas per tier at build time
+    (`samples/public/atlanta/signs/`: 2048 square, 1.0 MB, and 1024, 0.4 MB, KTX2 UASTC with alpha, and the index
+    `signs.json`), and `--sheet` writes a picture sheet of every sign for a person to look at. Not placed in the world
+    yet. `compress-textures.mjs` exports its encoder for a picture a tool draws (`encodeKtx2`).
+  - The landmark sets' "no logos or lettering" wording now says the models stay unlettered and signs come from the
+    invented names.
 - Deck forks, ramps side by side and the last rough places of rule 1.12 (the owner: "The road is not very flat.
   Sometimes also it looks flat, but it's not very flat."). Before and after, per place:
   - Where a ramp leaves a deck (a fork, three deck pieces at one node) each branch was rounded on its own and ended

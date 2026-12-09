@@ -50,6 +50,9 @@ const SUITES = [
   { file: 'street-kit.mjs', shim: true },
   // Atlanta's landmark models against its map: names, origins, files, no generated block left inside one
   { file: 'landmarks.mjs' },
+  // world standard 9: Atlanta's invented names against the deny list (spelling and sound), keyed to its map; the deny
+  // list read by no game file
+  { file: 'names.mjs' },
   // alone: 1e6 event emits in 21 ms idle, limit 150 (44 under load)
   { file: 'core.mjs', alone: true },
   // the Engine's start-up and failure paths: warmUp (dt 0, no fixed step, GPU fence polled), lost context, frame errors

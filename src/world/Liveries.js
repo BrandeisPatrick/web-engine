@@ -23,6 +23,7 @@
 // Cost: no draw call, attribute or instance value more (the cell rides in the instance colour); the atlas is
 // 2048 x 4096 RGBA with mips, 42.7 MiB on the GPU (1024 x 2048: 10.7 MiB), 55 of its 56 cells used.
 import * as THREE from 'three';
+import { drawMark } from './Marks.js';
 
 export const LIVERY_COLS = 4, LIVERY_ROWS = 14, LIVERY_CELLS = LIVERY_COLS * LIVERY_ROWS;
 /** Gutters, as a share of a cell's width (u) and of a band's height (v); the shader insets by the same. */
@@ -37,7 +38,7 @@ const PLAIN_WEIGHT = 2;
 
 // layouts: plain (paint only, a small door text), stripes (two along the bottom), skirt (a lower block), band (a
 // panel-coloured band holding the name), swoosh (a wedge rising to the front), split (the rear part in the accent)
-// marks: arrow, chevron, leaf, bolt, drop, wave, key, ring, sun, bubble, house
+// marks: arrow, chevron, leaf, bolt, drop, wave, key, ring, sun, bubble, house (drawn by Marks.js)
 const L = (id, name, kind, o) => ({ id, name, kind, accent2: o.accent, panel: o.paint, ink: '#ffffff', lines: [], plain: false, ...o });
 /** @type {{ id: string, name: string, kind: string, paint: string, accent: string, accent2: string, panel: string, ink: string, layout: string, mark: string|null, lines: string[], fits: string[], plain: boolean, serif?: boolean }[]} */
 export const LIVERIES = [
@@ -62,15 +63,15 @@ export const LIVERIES = [
   L('northside', 'Northside Plumbing', 'plumber', { paint: '#ffffff', accent: '#1d4e89', accent2: '#3fa7d6', ink: '#1d4e89', layout: 'split', mark: 'drop', lines: ['NORTHSIDE', 'Plumbing & heating  555-0147'], fits: CARGO }),
   L('bright-volt', 'Bright Volt Electric', 'electrician', { paint: '#24262a', accent: '#f2c230', ink: '#f2c230', layout: 'stripes', mark: 'bolt', lines: ['BRIGHT VOLT', 'Electricians  555-0163'], fits: CARGO }),
   // tall cargo vans
-  L('fresh-basket', 'Fresh Basket', 'grocery delivery', { paint: '#2e7d32', accent: '#f6c945', panel: '#f7f5ec', ink: '#2e7d32', layout: 'band', mark: 'leaf', lines: ['FRESH BASKET', 'Groceries to your door'], fits: [HIGH, STEP] }),
-  L('easy-lift', 'Easy Lift Movers', 'movers', { paint: '#f08a24', accent: '#263a5c', ink: '#263a5c', layout: 'split', mark: 'house', lines: ['EASY LIFT', 'Movers  -  local & long distance'], fits: [HIGH] }),
+  L('green-crate', 'Green Crate', 'grocery delivery', { paint: '#2e7d32', accent: '#f6c945', panel: '#f7f5ec', ink: '#2e7d32', layout: 'band', mark: 'leaf', lines: ['GREEN CRATE', 'Groceries to your door'], fits: [HIGH, STEP] }),
+  L('easy-carry', 'Easy Carry Movers', 'movers', { paint: '#f08a24', accent: '#263a5c', ink: '#263a5c', layout: 'split', mark: 'house', lines: ['EASY CARRY', 'Movers  -  local & long distance'], fits: [HIGH] }),
   L('metro-utility', 'Metro Utility', 'utility crew', { paint: '#f4f4f0', accent: '#ff6a13', accent2: '#3a3d42', ink: '#3a3d42', layout: 'stripes', mark: 'bolt', lines: ['METRO UTILITY', 'Field crew 12'], fits: [HIGH] }),
   L('harbor-foods', 'Harbor Foods', 'food supplier', { paint: '#ffffff', accent: '#0f5c8c', panel: '#0f5c8c', ink: '#ffffff', layout: 'band', mark: 'wave', lines: ['HARBOR FOODS', 'Restaurant supply'], fits: [HIGH, STEP] }),
   L('citrus-grove', 'Citrus Grove', 'juice wholesaler', { paint: '#f6a21a', accent: '#3a7d2c', panel: '#fff6e0', ink: '#3a7d2c', layout: 'band', mark: 'sun', lines: ['CITRUS GROVE', 'Fresh juice wholesale'], fits: [HIGH, STEP] }),
   L('clearview', 'Clearview Glass', 'glaziers', { paint: '#2f6f9f', accent: '#dbe9f3', accent2: '#173a55', ink: '#ffffff', layout: 'skirt', mark: 'house', lines: ['CLEARVIEW', 'Windows & glass'], fits: [HIGH] }),
   // short cargo vans
   L('petal-stem', 'Petal & Stem', 'florist', { paint: '#f3d6dc', accent: '#5a8f4e', accent2: '#b0456b', ink: '#5a8f4e', layout: 'swoosh', mark: 'leaf', lines: ['Petal & Stem', 'Florist'], fits: [LOW], serif: true }),
-  L('crumb-street', 'Crumb Street Bakery', 'bakery', { paint: '#f2e6cf', accent: '#8a2d3b', panel: '#8a2d3b', ink: '#f2e6cf', layout: 'band', mark: 'ring', lines: ['CRUMB STREET', 'Bakery  -  baked at dawn'], fits: [LOW, STEP], serif: true }),
+  L('crumb-street', 'Crumb Street Bakery', 'bakery', { paint: '#f2e6cf', accent: '#8a2d3b', panel: '#8a2d3b', ink: '#f2e6cf', layout: 'band', mark: 'sun', lines: ['CRUMB STREET', 'Bakery  -  baked at dawn'], fits: [LOW, STEP], serif: true }),
   L('bubble-wash', 'Bubble Wash', 'laundry', { paint: '#dff1fb', accent: '#2a7fc1', accent2: '#8fd0f2', ink: '#2a7fc1', layout: 'skirt', mark: 'bubble', lines: ['BUBBLE WASH', 'Laundry pickup & delivery'], fits: [LOW, STEP] }),
   L('keystone', 'Keystone Locksmiths', 'locksmith', { paint: '#7d1d1d', accent: '#f0f0f0', ink: '#f0f0f0', layout: 'stripes', mark: 'key', lines: ['KEYSTONE', 'Locksmiths  -  24 h'], fits: [LOW] }),
   L('pixel-fix', 'Pixel Fix', 'repairs', { paint: '#20406a', accent: '#39c0c8', accent2: '#e8eef4', ink: '#e8eef4', layout: 'swoosh', mark: 'ring', lines: ['PIXEL FIX', 'Phone & laptop repair'], fits: [LOW] }),
@@ -271,7 +272,7 @@ function drawPanel(g, lv, side, W, H, strips) {
   const total = d + gap + tw, xl = cx - total / 2, yc = (a0 + a1) / 2;
   // mark toward the front: left side mark first (front at the left), right side mark last
   const markX = dir < 0 || rear ? xl + d / 2 : xl + tw + gap + d / 2, textX = dir < 0 || rear ? xl + d + gap : xl;
-  if (lv.mark) drawMark(g, lv.mark, markX, yc, d / 2, rear ? 1 : dir, lv.layout === 'band' ? lv.ink : lv.accent, lv);
+  if (lv.mark) drawMark(g, lv.mark, markX, yc, d / 2, rear ? 1 : dir, lv.layout === 'band' ? lv.ink : lv.accent, lv.layout === 'band' ? lv.panel : lv.paint);
   const bh = blockH(fN), top = yc + bh / 2;
   text(g, lv, lv.lines[0], textX, top - fN * 0.74, fN, 'left', Infinity, true);
   if (tag) text(g, lv, tag, textX, top - bh, fN * 0.4, 'left', Infinity, false);
@@ -292,33 +293,5 @@ function text(g, lv, s, x, y, f, align, maxW, bold) {
   g.translate(x, y); g.scale(1, -1);
   g.fillStyle = lv.ink; g.textAlign = /** @type {CanvasTextAlign} */ (align); g.textBaseline = 'alphabetic';
   g.fillText(s, 0, 0);
-  g.restore();
-}
-
-/** A geometric mark of radius r at (x, y), pointing to `dir` (+1 / -1 in x) where it has a direction. */
-function drawMark(g, name, x, y, r, dir, c, lv) {
-  g.save();
-  g.translate(x, y); g.scale(r * dir, r);
-  g.fillStyle = c; g.strokeStyle = c; g.lineCap = 'round'; g.lineJoin = 'round';
-  const poly = (pts) => { g.beginPath(); pts.forEach(([a, b], i) => (i ? g.lineTo(a, b) : g.moveTo(a, b))); g.closePath(); g.fill(); };
-  const disc = (a, b, rr) => { g.beginPath(); g.arc(a, b, rr, 0, Math.PI * 2); g.fill(); };
-  const ring = (a, b, rr, lw) => { g.lineWidth = lw; g.beginPath(); g.arc(a, b, rr, 0, Math.PI * 2); g.stroke(); };
-  if (name === 'arrow') poly([[-0.85, -0.2], [0.15, -0.2], [0.15, -0.6], [0.9, 0], [0.15, 0.6], [0.15, 0.2], [-0.85, 0.2]]);
-  else if (name === 'chevron') for (const o of [-0.55, 0.15]) poly([[o - 0.3, -0.75], [o, -0.75], [o + 0.45, 0], [o, 0.75], [o - 0.3, 0.75], [o + 0.15, 0]]);
-  else if (name === 'leaf') {
-    g.beginPath(); g.moveTo(-0.75, -0.75); g.quadraticCurveTo(-0.85, 0.7, 0.8, 0.8); g.quadraticCurveTo(0.7, -0.85, -0.75, -0.75); g.fill();
-    g.strokeStyle = lv.panel === lv.paint || lv.layout !== 'band' ? lv.paint : lv.panel; g.lineWidth = 0.09;
-    g.beginPath(); g.moveTo(-0.6, -0.6); g.lineTo(0.55, 0.55); g.stroke();
-  } else if (name === 'bolt') poly([[0.25, 1], [-0.55, -0.12], [-0.05, -0.12], [-0.3, -1], [0.6, 0.2], [0.08, 0.2], [0.35, 1]]);
-  else if (name === 'drop') { disc(0, -0.32, 0.6); poly([[-0.56, -0.12], [0.56, -0.12], [0, 0.98]]); }
-  else if (name === 'wave') { g.lineWidth = 0.17; for (const o of [-0.45, 0, 0.45]) { g.beginPath(); for (let k = 0; k <= 24; k++) { const a = -0.85 + 1.7 * k / 24, b = o + 0.16 * Math.sin(a * Math.PI * 1.6); if (k) g.lineTo(a, b); else g.moveTo(a, b); } g.stroke(); } }
-  else if (name === 'key') { ring(-0.48, 0, 0.32, 0.17); g.fillRect(-0.16, -0.085, 1.06, 0.17); g.fillRect(0.5, -0.4, 0.14, 0.33); g.fillRect(0.74, -0.32, 0.14, 0.25); }
-  else if (name === 'ring') { ring(0, 0, 0.68, 0.26); disc(0, 0, 0.2); }
-  else if (name === 'sun') { disc(0, 0, 0.44); g.lineWidth = 0.13; for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; g.beginPath(); g.moveTo(Math.cos(a) * 0.62, Math.sin(a) * 0.62); g.lineTo(Math.cos(a) * 0.92, Math.sin(a) * 0.92); g.stroke(); } }
-  else if (name === 'bubble') { ring(-0.25, -0.2, 0.5, 0.13); ring(0.5, 0.35, 0.3, 0.11); ring(0.15, 0.78, 0.15, 0.09); }
-  else if (name === 'house') {
-    poly([[-0.75, -0.85], [-0.75, 0.15], [0, 0.85], [0.75, 0.15], [0.75, -0.85]]);
-    g.fillStyle = lv.layout === 'band' ? lv.panel : lv.paint; g.fillRect(-0.18, -0.85, 0.36, 0.6);
-  }
   g.restore();
 }

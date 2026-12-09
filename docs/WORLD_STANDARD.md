@@ -1,4 +1,4 @@
-# World standard: roads, highways, bridges, buildings
+# World standard: roads, highways, bridges, buildings, names
 
 One definition of how wide, how high and how steep things are, for every city the engine builds from map data.
 The figures live in code in one table, [`src/world/standard.js`](../src/world/standard.js); this page explains them.
@@ -679,3 +679,38 @@ Miami until their update) keeps the verge as it was.
    12,000 and so has none of the bare ground's trees.
 8. **Where it is not.** Nothing is painted or planted on a park, car park, plaza or water, or within 4 m of a track;
    the trees keep their own distance from roads (above) and 2 m from a building (`test/ground.mjs`).
+
+## 9. Names, lettering and marks
+
+Every word and mark the game shows on a building, a sign, a van or a banner is invented. Real names stay only for
+geography: streets, highways, neighbourhoods, parks, rivers, the city, and the transit stations named after them.
+Companies get off-brand names; universities, hospitals, hotels, stadiums, arenas and teams get invented names too.
+
+1. **The test.** Nobody could take a name or a mark for one real company or institution. Echoing a category is
+   fine (a bank called a trust, a coffee shop with a cup); echoing one company is not: no name a letter or a sound
+   away from a real one, no real mark's outline, no real pairing of colour and shape (a star in a red disc on a fuel
+   pylon, yellow arches, a red cross on white).
+2. **One file per city.** `samples/<city>-drive/names.json` holds the city's named places (its landmarks, every
+   building over about 100 m, each campus, hospital, hotel, stadium, arena and station) and its brand families
+   (about a third national, shared with the other cities; the van liveries of `src/world/Liveries.js` are brands
+   too). A place is keyed by the map records it names, the way `landmarks.json` keys a landmark, so it survives a
+   re-bake: the records' names within a radius of a point, or the campus land-use area round a point. Nothing else
+   letters a building.
+3. **Marks are plain geometry.** A mark is one shape, or a badge with a symbol knocked out of it, from the small set
+   in `src/world/Marks.js` (disc, square, diamond, hexagon, shield, arch, triangle; leaf, drop, flame, sun, star,
+   gear, key and the rest). No letters inside a mark. No two brands of a city share a mark, and a place wears a
+   brand's mark only when it is that brand's (a family of places, one campus or one hospital, shares one).
+4. **Landmark models stay unlettered.** The Blender landmarks carry no lettering, logos or numerals; a landmark's
+   crown or board comes from its place in `names.json`, drawn into the city's sign atlas.
+5. **The sign atlas.** `tools/sign-atlas.mjs` draws a city's words and marks at build time into one texture per tier
+   (`samples/public/<city>/signs/`: 2048 square for desktops, 1024 for phones, KTX2) and an index of where each sign
+   is. A sign is one of a few shapes: a fascia band, a lightbox, a roadside pylon, a disc, a projecting blade,
+   channel letters on a wall, a lamp-post banner; every place also has a crown (its short name and mark as cut-out
+   letters) and a board (its full name).
+6. **The check.** `tools/checks/names.mjs` (in `npm test` through `test/names.mjs`) compares every name with the deny
+   list `tools/checks/data/deny-names.txt` by spelling and by sound, and fails on a clash. The deny list is the only
+   file in the repository with real brand names; it is read by the check alone and never shipped in a game build.
+   Its sheet of every sign (`node tools/sign-atlas.mjs --sheet <prefix>`) is looked at once by a person before a
+   city's names are merged.
+
+Built for Atlanta (78 places, 67 brands of its own); the signs are not yet placed in the world.

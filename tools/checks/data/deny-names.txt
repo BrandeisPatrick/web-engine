@@ -1,0 +1,786 @@
+# Deny list for the name check (tools/checks/names.mjs, run by test/names.mjs in npm test).
+#
+# Real companies, brands, universities, hospitals, hotels, teams and venues, national and in the cities we build.
+# An invented name in samples/<city>-drive/names.json that is too close to one of these, by spelling or by sound,
+# fails the build. This is the ONE place in the repository where real company and institution names are written, as
+# the opposite of what the game may show: it is used only by the check, never shipped in the game build (tools/checks/
+# is left out of the npm package, and nothing in samples/ or src/ imports it). Extend it whenever a near miss is
+# spotted. One entry per line; a line starting with # is a comment. Written from knowledge, not checked against any
+# register: this is a design rule, not legal advice.
+
+# ---------------------------------------------------------------- fuel and convenience
+Shell
+BP
+Amoco
+Chevron
+Texaco
+Exxon
+Mobil
+ExxonMobil
+Esso
+Citgo
+Sunoco
+Marathon
+Speedway
+Valero
+Gulf Oil
+Sinclair
+Phillips 66
+Conoco
+ConocoPhillips
+Arco
+Hess
+QuikTrip
+RaceTrac
+Circle K
+Wawa
+Sheetz
+Love's Travel Stops
+Pilot Flying J
+Flying J
+Casey's
+Murphy USA
+Thorntons
+Kangaroo Express
+The Pantry
+Petro
+TravelCenters of America
+Buc-ee's
+7-Eleven
+Kwik Trip
+Kwik Fill
+Stewart's Shops
+Cumberland Farms
+Huck's
+GetGo
+Spinx
+Kroger Fuel
+
+# ---------------------------------------------------------------- grocers and big stores
+Kroger
+Publix
+Walmart
+Target
+Costco
+Sam's Club
+BJ's Wholesale
+Aldi
+Lidl
+Whole Foods Market
+Trader Joe's
+Sprouts Farmers Market
+The Fresh Market
+Food Lion
+Ingles
+Piggly Wiggly
+Harris Teeter
+Winn-Dixie
+Safeway
+Albertsons
+Wegmans
+H-E-B
+Meijer
+Giant Eagle
+Stop & Shop
+ShopRite
+Food Depot
+Save-A-Lot
+Dollar General
+Family Dollar
+Dollar Tree
+Five Below
+Big Lots
+Home Depot
+Lowe's
+Ace Hardware
+True Value
+Menards
+Best Buy
+Macy's
+Kohl's
+JCPenney
+Nordstrom
+Marshalls
+TJ Maxx
+Ross Dress for Less
+HomeGoods
+Bed Bath & Beyond
+IKEA
+PetSmart
+Petco
+Staples
+Office Depot
+Barnes & Noble
+GameStop
+Dick's Sporting Goods
+Academy Sports
+Bass Pro Shops
+Tractor Supply
+Floor & Decor
+Mattress Firm
+Ulta Beauty
+Sephora
+Bath & Body Works
+Victoria's Secret
+Old Navy
+Gap
+Foot Locker
+Amazon
+Instacart
+Shipt
+
+# ---------------------------------------------------------------- pharmacy and health
+CVS
+CVS Pharmacy
+Walgreens
+Rite Aid
+Duane Reade
+Kaiser Permanente
+Blue Cross Blue Shield
+Anthem
+Aetna
+Cigna
+Humana
+UnitedHealthcare
+MinuteClinic
+Piedmont Healthcare
+Piedmont Hospital
+Piedmont Atlanta Hospital
+Piedmont Medical Center
+Northside Hospital
+Grady Memorial Hospital
+Grady Health System
+Emory Healthcare
+Emory University Hospital
+Emory Midtown
+Winship Cancer Institute
+Children's Healthcare of Atlanta
+Hughes Spalding
+Scottish Rite
+Egleston
+Wellstar
+Shepherd Center
+Atlanta Medical Center
+Saint Joseph's Hospital
+Mayo Clinic
+Cleveland Clinic
+Johns Hopkins
+American Cancer Society
+Red Cross
+Planned Parenthood
+LabCorp
+Quest Diagnostics
+Proton Therapy Center
+
+# ---------------------------------------------------------------- banks, insurance and finance
+Bank of America
+Chase
+JPMorgan Chase
+Wells Fargo
+Citibank
+Citi
+Truist
+SunTrust
+BB&T
+Regions Bank
+PNC
+Fifth Third
+US Bank
+TD Bank
+Capital One
+Synovus
+Ameris Bank
+Renasant
+Cadence Bank
+Citizens Trust Bank
+Citizens Bank
+KeyBank
+Huntington Bank
+M&T Bank
+Santander
+HSBC
+Barclays
+Goldman Sachs
+Morgan Stanley
+Charles Schwab
+Fidelity
+Vanguard
+American Express
+Visa
+Mastercard
+Discover
+PayPal
+Delta Community Credit Union
+Georgia's Own Credit Union
+Atlanta Postal Credit Union
+Navy Federal
+State Farm
+Allstate
+Geico
+Progressive
+Liberty Mutual
+Nationwide
+Farmers Insurance
+Aflac
+MetLife
+Prudential
+New York Life
+Northwestern Mutual
+Primerica
+Equifax
+Global Payments
+Intercontinental Exchange
+Invesco
+Fiserv
+H&R Block
+Jackson Hewitt
+Western Union
+MoneyGram
+Rent-A-Center
+Aaron's
+
+# ---------------------------------------------------------------- coffee, food and drink
+Starbucks
+Dunkin
+Dunkin' Donuts
+Caribou Coffee
+Peet's Coffee
+Tim Hortons
+Dutch Bros
+Krispy Kreme
+Baskin-Robbins
+Dairy Queen
+Cold Stone Creamery
+McDonald's
+Burger King
+Wendy's
+Five Guys
+Sonic Drive-In
+Whataburger
+In-N-Out Burger
+Shake Shack
+Checkers
+Rally's
+Krystal
+White Castle
+Jack in the Box
+Carl's Jr
+Hardee's
+Culver's
+Steak 'n Shake
+Smashburger
+Chick-fil-A
+Popeyes
+KFC
+Kentucky Fried Chicken
+Church's Chicken
+Zaxby's
+Bojangles
+Raising Cane's
+Wingstop
+Wing Zone
+Taco Bell
+Chipotle
+Qdoba
+Moe's Southwest Grill
+Taco Mac
+Subway
+Jimmy John's
+Jersey Mike's
+Firehouse Subs
+Panera Bread
+Arby's
+Inspire Brands
+Domino's
+Pizza Hut
+Papa John's
+Little Caesars
+Marco's Pizza
+Mellow Mushroom
+Waffle House
+IHOP
+Denny's
+Cracker Barrel
+Applebee's
+Chili's
+Olive Garden
+Red Lobster
+Outback Steakhouse
+Texas Roadhouse
+LongHorn Steakhouse
+The Varsity
+Fox Bros Bar-B-Q
+Fat Matt's Rib Shack
+Mary Mac's Tea Room
+Paschal's
+Dave & Buster's
+Coca-Cola
+Coke
+Pepsi
+PepsiCo
+Dr Pepper
+Sprite
+Fanta
+Mountain Dew
+Dasani
+Minute Maid
+Powerade
+Gatorade
+Red Bull
+Monster Energy
+Budweiser
+Anheuser-Busch
+Miller
+Coors
+SweetWater Brewing
+Monday Night Brewing
+Jack Daniel's
+ABC Fine Wine & Spirits
+Total Wine
+Green's Beverages
+
+# ---------------------------------------------------------------- hotels
+Marriott
+Atlanta Marriott Marquis
+Marriott Marquis
+Courtyard by Marriott
+Residence Inn
+SpringHill Suites
+Fairfield Inn
+TownePlace Suites
+Moxy
+Aloft
+Westin
+Westin Peachtree Plaza
+Sheraton
+W Hotels
+St. Regis
+Ritz-Carlton
+JW Marriott
+Autograph Collection
+Tribute Portfolio
+Le Meridien
+Renaissance Hotels
+Four Points
+Element Hotels
+Hilton
+Hilton Atlanta
+Hampton Inn
+Embassy Suites
+DoubleTree
+Homewood Suites
+Home2 Suites
+Tru by Hilton
+Canopy by Hilton
+Curio Collection
+Tapestry Collection
+Waldorf Astoria
+Conrad
+Hyatt
+Hyatt Regency
+Grand Hyatt
+Hyatt Place
+Hyatt House
+Park Hyatt
+Andaz
+Holiday Inn
+Holiday Inn Express
+Crowne Plaza
+InterContinental
+Kimpton
+Hotel Indigo
+Candlewood Suites
+Staybridge Suites
+Omni Hotels
+Omni Atlanta
+Four Seasons
+Loews
+Fairmont
+Sofitel
+Novotel
+Best Western
+Wyndham
+Days Inn
+Super 8
+Ramada
+La Quinta
+Motel 6
+Red Roof Inn
+Comfort Inn
+Quality Inn
+Clarion
+Sleep Inn
+Econo Lodge
+Ascend Collection
+Choice Hotels
+Extended Stay America
+Drury Inn
+Sonesta
+Margaritaville
+Georgian Terrace
+The Georgian Terrace Hotel
+Glenn Hotel
+Ellis Hotel
+Candler Hotel
+Hotel Clermont
+Twelve Hotel
+Origin Hotel
+Barclay Hotel
+Courtland Grand
+American Hotel
+Airbnb
+Expedia
+
+# ---------------------------------------------------------------- parcels, transport and travel
+UPS
+United Parcel Service
+FedEx
+DHL
+USPS
+United States Postal Service
+OnTrac
+LaserShip
+Amazon Logistics
+Greyhound
+Megabus
+FlixBus
+Peter Pan Bus
+Trailways
+Amtrak
+MARTA
+Metropolitan Atlanta Rapid Transit Authority
+Metro Transit
+CityRail
+Brightline
+Delta Air Lines
+Delta
+AirTran
+Southwest Airlines
+American Airlines
+United Airlines
+JetBlue
+Spirit Airlines
+Frontier Airlines
+Alaska Airlines
+Uber
+Lyft
+Hertz
+Avis
+Enterprise Rent-A-Car
+Budget
+U-Haul
+Penske
+Ryder
+Two Men and a Truck
+Norfolk Southern
+CSX
+Union Pacific
+LAZ Parking
+SP Plus
+Lanier Parking
+ParkMobile
+Impark
+Swift Transportation
+J.B. Hunt
+Old Dominion Freight
+
+# ---------------------------------------------------------------- telecom, media and technology
+AT&T
+Verizon
+T-Mobile
+Sprint
+Comcast
+Xfinity
+Spectrum
+Charter
+Cox Communications
+Cox
+Cricket Wireless
+Boost Mobile
+Metro by T-Mobile
+Windstream
+Frontier Communications
+Lumen
+CenturyLink
+Google
+Apple
+Microsoft
+Meta
+Facebook
+Samsung
+Sony
+Netflix
+Disney
+Warner Bros
+Turner Broadcasting
+CNN
+TBS
+The Weather Channel
+Cartoon Network
+Tyler Perry Studios
+Mailchimp
+NCR
+Honeywell
+IBM
+Intel
+Oracle
+Salesforce
+Dell
+HP
+Lenovo
+Nintendo
+
+# ---------------------------------------------------------------- Atlanta and Georgia companies
+Home Depot
+Coca-Cola Company
+Georgia-Pacific
+Georgia Power
+Southern Company
+Delta
+Genuine Parts
+NAPA Auto Parts
+Newell Brands
+Rollins
+Orkin
+Carter's
+Spanx
+Interface
+Graphic Packaging
+PulteGroup
+Mohawk Industries
+Aaron's
+Asbury Automotive
+Assurant
+AGCO
+BlueLinx
+Veritiv
+Gray Television
+Cox Enterprises
+Manheim
+AutoTrader
+Kelley Blue Book
+Mercedes-Benz
+Porsche
+Kia
+Hyundai
+Toyota
+Ford
+Chevrolet
+General Motors
+Honda
+Nissan
+Volkswagen
+BMW
+Audi
+Tesla
+Subaru
+Mazda
+Renault
+Citroen
+Ferrari
+Lamborghini
+Goodyear
+Firestone
+Michelin
+Bridgestone
+Pirelli
+Discount Tire
+AutoZone
+O'Reilly Auto Parts
+Advance Auto Parts
+Pep Boys
+Jiffy Lube
+Valvoline
+Midas
+Meineke
+Mister Car Wash
+Planet Fitness
+LA Fitness
+Gold's Gym
+Anytime Fitness
+Orangetheory
+Equinox
+Supercuts
+Great Clips
+Sport Clips
+Dry Cleaning Station
+Ponce City Market
+Krog Street Market
+Lenox Square
+Phipps Plaza
+Atlantic Station
+Underground Atlanta
+Colony Square
+CNN Center
+Peachtree Center
+AmericasMart
+Hurt Building
+Equitable Building
+Candler Building
+Westin Peachtree Plaza
+Bank of America Plaza
+Truist Plaza
+One Atlantic Center
+Tower Square
+Georgia-Pacific Tower
+Centennial Tower
+Marquis One
+Marquis Two
+Peachtree Summit
+Coastal States
+Museum Tower
+Altitude
+Corey Tower
+
+# ---------------------------------------------------------------- universities, colleges and schools
+Georgia Tech
+Georgia Institute of Technology
+Georgia State University
+Georgia State
+Emory University
+Emory
+Morehouse College
+Morehouse School of Medicine
+Spelman College
+Clark Atlanta University
+Morris Brown College
+Interdenominational Theological Center
+SCAD
+Savannah College of Art and Design
+Agnes Scott College
+Oglethorpe University
+Kennesaw State University
+Mercer University
+University of Georgia
+Georgia Southern
+Valdosta State
+Georgia Gwinnett College
+Atlanta Technical College
+Atlanta Metropolitan State College
+Columbia Theological Seminary
+Massachusetts Institute of Technology
+MIT
+Caltech
+Harvard
+Yale
+Princeton
+Stanford
+Columbia University
+Cornell
+Duke
+Vanderbilt
+Auburn University
+Clemson
+Virginia Tech
+Texas Tech
+Louisiana Tech
+Rensselaer Polytechnic Institute
+Worcester Polytechnic Institute
+Illinois Institute of Technology
+Rice University
+Tulane
+Howard University
+Hampton University
+Tuskegee University
+Haverford College
+Hollins University
+Drexel
+Purdue
+Notre Dame
+Alabama
+Ole Miss
+Florida State
+University of Miami
+Northwestern University
+University of Chicago
+DePaul
+Loyola
+New York University
+NYU
+Fordham
+Juilliard
+
+# ---------------------------------------------------------------- teams and venues
+Atlanta Falcons
+Falcons
+Atlanta Braves
+Braves
+Atlanta Hawks
+Hawks
+Atlanta United
+Atlanta Dream
+Atlanta Gladiators
+Atlanta Thrashers
+Atlanta Flames
+Atlanta Vibe
+Yellow Jackets
+Ramblin' Wreck
+Georgia Bulldogs
+Panthers
+Miami Dolphins
+Miami Heat
+Miami Marlins
+Inter Miami
+Florida Panthers
+New York Yankees
+New York Mets
+New York Knicks
+Brooklyn Nets
+New York Giants
+New York Jets
+New York Rangers
+New York Islanders
+New York Liberty
+Chicago Bears
+Chicago Bulls
+Chicago Cubs
+Chicago White Sox
+Chicago Blackhawks
+Chicago Fire
+Chicago Sky
+Denver Broncos
+Phoenix Suns
+Phoenix Rising
+Houston Comets
+Iowa State Cyclones
+Seattle Sounders
+Sentinels
+Mercedes-Benz Stadium
+State Farm Arena
+Philips Arena
+Truist Park
+Turner Field
+Georgia Dome
+Bobby Dodd Stadium
+Center Parc Stadium
+Gateway Center Arena
+Georgia World Congress Center
+Fox Theatre
+The Tabernacle
+Coca-Cola Roxy
+Center Stage
+Variety Playhouse
+Georgia Aquarium
+World of Coca-Cola
+College Football Hall of Fame
+Centennial Olympic Park
+Olympic
+Olympics
+Peach Bowl
+Six Flags
+Madison Square Garden
+Yankee Stadium
+Wrigley Field
+Soldier Field
+United Center
+Hard Rock Stadium
+Kaseya Center
+FTX Arena
+loanDepot park
+NFL
+NBA
+MLB
+MLS
+NHL
+NCAA
+FIFA

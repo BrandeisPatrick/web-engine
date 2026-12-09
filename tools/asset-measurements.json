@@ -18,6 +18,14 @@
  "atlanta-map": {
   "ran": true
  },
+ "atlanta-signs": {
+  "triangles": 2,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
  "building-kit": {
   "triangles": 1640,
   "meshes": 22,
