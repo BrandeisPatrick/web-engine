@@ -114,6 +114,7 @@ function areaJobs(fs, name) {
 /** Run Overpass jobs: their elements, each once. */
 async function fetchJobs(jobs) {
   const out = [], seen = new Set();
+  fs.mkdirSync(CACHE, { recursive: true });
   for (const [name, q] of jobs) {
     const j = await overpass(name, q);
     if (!j) throw new Error(`Overpass failed for ${name}`);
@@ -1089,7 +1090,6 @@ async function updateMap(opts) {
   configure({ ...opts, lat: d.center.lat, lon: d.center.lon, box: [B.minX, B.minZ, B.maxX, B.maxZ], outer: d.outer });
   if (d.charted) AREA = ringRegion(d.charted);
   console.log(`Updating ${path.relative(ROOT, file)}: areas, land use, rail and bike lanes  bbox(s,w,n,e)=${bbStr(CITY_BB)}`);
-  fs.mkdirSync(CACHE, { recursive: true });
   const elements = await fetchJobs(areaJobs(AREA.box ? ['roads', 'green', 'parking'] : ['roads', 'green', 'parking', 'rail'], 'update'));
   const t = { roads: [], plazas: [], parks: [], parking: [], water: [], land: [], piers: [] };
   bakeRoads(elements, t); bakeAreas(elements, t); lotAisles(t);
@@ -1264,7 +1264,6 @@ async function addArea(opts) {
   console.log(`Adding to ${path.relative(ROOT, file)}: ${jobs.length} piece(s) of 900 m`);
   if (opts.dryRun) return { dryRun: true, jobs: jobs.map((j) => j[0]), out: file };
   if (!jobs.length) { console.log('  nothing to add: the area is charted already'); return { out: file, buildings: 0, roads: 0, ends: d.ends.length }; }
-  fs.mkdirSync(CACHE, { recursive: true });
   const t = newLists();
   bakeFeatures(await fetchJobs(jobs), await fetchJobs(areaJobs(['uses', 'facilities'], 'extra')), t);
   const s = stitch(t.roads, d.roads, old, 'c'), r = stitch(t.rail, d.rail, old, 'k');
@@ -1302,7 +1301,6 @@ export async function bakeMap(opts = {}) {
     console.log(`  out ${OUT}\n  cache ${CACHE}${REFRESH ? ' (refresh)' : ''}\n  user agent ${UA}\n  dry run: no requests made, nothing written`);
     return { dryRun: true, jobs: jobs.map((j) => j[0]), out: OUT, cache: CACHE };
   }
-  fs.mkdirSync(CACHE, { recursive: true });
   let elements, source = 'overpass';
   try { elements = await fetchJobs(jobs); } catch (e) { if (A) throw e; console.log(e.message); elements = await osmApiFallback(); source = 'osm-api'; }
   console.log(`Processing ${elements.length} unique elements (${source})`);
