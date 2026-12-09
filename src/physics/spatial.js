@@ -8,6 +8,12 @@
 //   MinHeap       binary min-heap keyed by number
 
 const KEY_OFF = 2048;
+/** Sort an array of numbers ascending in place (a scanline's crossings, most a few): Array.prototype.sort copies its array on every call. */
+function sortShort(a) {
+  if (a.length > 24) return a.sort((p, q) => p - q);
+  for (let i = 1; i < a.length; i++) { const v = a[i]; let j = i - 1; while (j >= 0 && a[j] > v) { a[j + 1] = a[j]; j--; } a[j + 1] = v; }
+  return a;
+}
 const cellKey = (i, k) => (i + KEY_OFF) * 4096 + (k + KEY_OFF);
 
 /** Uniform-grid spatial hash of axis-aligned boxes {minX,minY,maxX,maxY,minZ,maxZ,kind,nx,nz} (nx, nz: a wall piece's face normal, else 0). */
@@ -21,7 +27,7 @@ export class ColliderGrid {
   }
   add(minX, minY, maxX, maxY, minZ, maxZ, kind = 0, nx = 0, nz = 0) {
     if (!(maxX > minX) || !(maxZ > minZ) || !(maxY > minY)) return -1;
-    if (![minX, minY, maxX, maxY, minZ, maxZ].every(Number.isFinite)) return -1;
+    if (!(Number.isFinite(minX) && Number.isFinite(minY) && Number.isFinite(maxX) && Number.isFinite(maxY) && Number.isFinite(minZ) && Number.isFinite(maxZ))) return -1;
     const idx = this.boxes.length;
     this.boxes.push({ minX, minY, maxX, maxY, minZ, maxZ, kind, nx, nz });
     const c = this.cell;
@@ -150,7 +156,7 @@ function scan(rings, z, xs) {
       if ((zi > z) !== (zj > z)) xs.push(r[i][0] + ((z - zi) / (zj - zi)) * (r[j][0] - r[i][0]));
     }
   }
-  xs.sort((a, b) => a - b);
+  sortShort(xs);
   const iv = [];
   for (let i = 0; i + 1 < xs.length; i += 2) if (xs[i + 1] - xs[i] > 0.05) iv.push([xs[i], xs[i + 1]]);
   return iv;
@@ -180,10 +186,14 @@ export class SegmentHash {
     if (this._stamp.length < this.segs.length) { const s = new Uint32Array(this._stamp.length * 2); s.set(this._stamp); this._stamp = s; }
     return idx;
   }
-  /** Calls fn(seg, t, lateralSigned, dist) for every segment whose ribbon (hw + pad) contains (x,z). */
+  /**
+   * Calls fn(seg, t, lateralSigned, dist) for every segment whose ribbon (hw + pad) contains (x,z). Only the arguments fn
+   * declares are passed (fn.length: a callback of (seg) or (seg, t) gets no doubles it would not read, each a new heap
+   * number when the call is not inlined: tens of millions at a city's load).
+   */
   forEachNear(x, z, pad, fn) {
     if (!Number.isFinite(x) || !Number.isFinite(z)) return;
-    const c = this.cell;
+    const c = this.cell, want = fn.length;
     const i0 = Math.floor((x - pad) / c), i1 = Math.floor((x + pad) / c);
     const k0 = Math.floor((z - pad) / c), k1 = Math.floor((z + pad) / c);
     const q = ++this._q;
@@ -202,10 +212,11 @@ export class SegmentHash {
         let t = ((x - s.ax) * dx + (z - s.az) * dz) / L2;
         const ext = (s.ext || 0) / L;
         if (t < -ext || t > 1 + ext) continue;
-        const px = s.ax + dx * t, pz = s.az + dz * t;
         const lat = ((x - s.ax) * -dz + (z - s.az) * dx) / L; // +ve to the right of a->b (x right, z down)
         if (Math.abs(lat) > s.hw + pad) continue;
-        fn(s, t < 0 ? 0 : t > 1 ? 1 : t, lat, Math.hypot(x - px, z - pz));
+        if (want < 2) fn(s);
+        else if (want === 2) fn(s, t < 0 ? 0 : t > 1 ? 1 : t);
+        else { const px = s.ax + dx * t, pz = s.az + dz * t; fn(s, t < 0 ? 0 : t > 1 ? 1 : t, lat, Math.hypot(x - px, z - pz)); }
       }
     }
   }
@@ -240,7 +251,7 @@ export class Raster {
         if ((zi > z) !== (zj > z)) xs.push(r[i][0] + ((z - zi) / (zj - zi)) * (r[j][0] - r[i][0]));
       }
       if (xs.length < 2) continue;
-      xs.sort((a, b) => a - b);
+      sortShort(xs);
       const row = k * this.w;
       for (let q = 0; q + 1 < xs.length; q += 2) {
         const i0 = Math.max(0, Math.ceil((xs[q] - this.minX) / this.res - 0.5));
@@ -346,7 +357,7 @@ export class PagedRaster {
         if ((zi > z) !== (zj > z)) xs.push(r[i][0] + ((z - zi) / (zj - zi)) * (r[j][0] - r[i][0]));
       }
       if (xs.length < 2) continue;
-      xs.sort((a, b) => a - b);
+      sortShort(xs);
       const q = ((k + this.pk) / P) | 0, row = q * this.pw, rk = k - this.cz[q];
       for (let s = 0; s + 1 < xs.length; s += 2) {
         const i0 = Math.max(0, Math.ceil((xs[s] - this.minX) / this.res - 0.5));

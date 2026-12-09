@@ -745,7 +745,6 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
       tris += drapePolygon(S, [[l.x0, l.z0], [l.x1, l.z0], [l.x1, l.z1], [l.x0, l.z1]], [], 0, sink(G, white));
     }
     this._groundTris = tris;
-    this._seawall = null; // seawalls / pier edges are built by the Waterfront (own material)
     const gm = G.build(this.mat.ground); if (gm) { gm.name = 'ground'; this.group.add(gm); }
     const cm = cutG && cutG.build(this.mat.ground); if (cm) { cm.name = 'ground-cut'; this.group.add(cm); }
     // open water, seawalls, piers, rip-rap, boats, distant land (Shore.js / Water.js / Boats.js)
@@ -835,17 +834,6 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
       this.net.solid.detail = true;
       lotDetail(this.lots, this.net.solid, this._decals, (x, z) => GS.heightAt(x, z) + 0.045);
       this.net.solid.detail = false;
-    }
-    // seawalls go with the concrete structures
-    const S = this.net.solid, W = this._seawall;
-    if (W && W.n) {
-      const base = S.n;
-      for (let i = 0; i < W.n; i++) {
-        S.pos.push(W.pos[i * 3], W.pos[i * 3 + 1], W.pos[i * 3 + 2]); S.nor.push(W.nor[i * 3], W.nor[i * 3 + 1], W.nor[i * 3 + 2]);
-        S.uv.push(W.uv[i * 2], W.uv[i * 2 + 1]); S.col.push(W.col[i * 3], W.col[i * 3 + 1], W.col[i * 3 + 2]);
-      }
-      S.n += W.n;
-      for (const k of W.idx) S.idx.push(base + k);
     }
   }
 
