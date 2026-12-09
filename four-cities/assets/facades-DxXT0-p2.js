@@ -1,4 +1,4 @@
-import{g as k}from"./Buildings-CZjO01LH.js";import{a as v,C as y,V as g}from"./three.core-BG5Iv3B7.js";import"./FacadeTextures-Byzl5oZr.js";import"./TextureSets-DRmU2B6s.js";import"./three.module-Dt1S_jJM.js";import"./noise-g5kHFeMn.js";import"./geom-CukmRfsG.js";import"./spatial-C5Xcn98a.js";import"./GBuffer-aJtQ9qTC.js";import"./Cutting-C8lhmn2i.js";import"./preload-helper-DOQpaWYt.js";import"./GLTFLoader-kVTtTAdt.js";import"./BufferGeometryUtils-Cm1sGGAi.js";const L=`
+import{g as k}from"./Buildings-BMorq3IL.js";import{a as v,C as y,V as g}from"./three.core-BG5Iv3B7.js";import"./FacadeTextures-Byzl5oZr.js";import"./TextureSets-DRmU2B6s.js";import"./three.module-Dt1S_jJM.js";import"./noise-g5kHFeMn.js";import"./geom-CukmRfsG.js";import"./spatial-C5Xcn98a.js";import"./GBuffer-aJtQ9qTC.js";import"./Cutting-DgkTXV7O.js";import"./preload-helper-DOQpaWYt.js";import"./GLTFLoader-kVTtTAdt.js";import"./BufferGeometryUtils-Cm1sGGAi.js";const L=`
 uniform vec4 uNycLamps[NYC_LAMPS];
 uniform vec3 uNycLampCol;
 uniform float uNycGround;
