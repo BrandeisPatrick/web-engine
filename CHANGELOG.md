@@ -1,6 +1,27 @@
 # Changelog
 
 ## Unreleased
+- Sectors, first part (step 7 of growing the maps; ENGINE.md "Streaming", "Sectors"): the static colliders are kept
+  per 256 m sector and live only near the camera, and the load makes much less long-lived garbage.
+  - `ColliderGrid.page(size)` packs every box into the sector of its centre (about 70 bytes a box instead of about
+    400 with the dynamics' copy); `focus(x, z, radius, keep)` holds live the sectors whose boxes come within `radius`,
+    lets go of the far ones in one rebuild when they are as many as the rest, and bumps `epoch` (the dynamics and their
+    coupling re-adopt the grid). `count` is every box. A streamed `MapWorld` pages its colliders at its first
+    `update()` (`streaming.sector`, `colliderRadius`, `colliderKeep`; `sector: 0` keeps them all live). Atlanta,
+    headless: 164,615 boxes, about 10,000 live on a drive across, the longest focus 4 ms, 41 MB less heap.
+  - At its first `update()` a `MapWorld` lets go of what only the load and the game's dressing read: Props' placement
+    grids, kerb and rail hashes, furniture, panel and decal lists (`Props.dropPlacement`), the bare ground's and the
+    outline's tree lists, the freeway kit's plan. With the colliders paged, the heap after the load as played,
+    headless: Atlanta 290 to 204 MB, the 20 km long map 150 to 78 MB.
+  - The road, sidewalk and structure buffers grow typed arrays instead of plain arrays by `push` (every mesh the
+    same to the bit: the four cities' builds fingerprint the same); `SegmentHash.forEachNear` computes the lateral
+    offset and distance only for a callback that takes them; a scanline's crossings sort in place; the cutting's flood
+    fill builds no arrays. Atlanta, headless: the old garbage freed by full collections while loading 1,065 to 354 MB,
+    the heap's high-water mark 1,000 to 439 MB.
+  - Checks: `tools/checks/world-load.mjs` (new) builds a city's world in Node and gives the load by phase, the
+    collections and the old garbage, a fingerprint of everything built, and by function what was allocated, promoted
+    and kept (`--sectors`: the colliders paged); `tools/checks/long-map.mjs` measures a city page too (`--page`), by
+    function (`--heap`, `--cpu`), and serves a saved build (`--dist`).
 - A divided road's junction works as one junction, in all four cities (Atlanta's Boulevard queued at Freedom Parkway
   in every Midtown drive; docs/cities/atlanta.md). A road built as two one-way carriageways makes a street it crosses
   two junctions a median apart; the signal stood on one of them, and the traffic took in whatever lay within 20 m of

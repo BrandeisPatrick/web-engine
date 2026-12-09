@@ -984,9 +984,10 @@ const world = new MapWorld({
                                                            worker: default = module Workers available and no
                                                            ?noworker=1 (Node: in-thread); far: cars along the motorways
                                                            past the fleet (FarTraffic.js) */,
-  streaming: { radius: 900, keep: 250, budgetMs: 3, spawnRadius: 500, pin(building, data) {}, far: false } /* DEFAULT_STREAMING;
+  streaming: { radius: 900, keep: 250, budgetMs: 3, spawnRadius: 500, pin(building, data) {}, far: false, sector: 256 } /* DEFAULT_STREAMING;
                                                            false or ?nostream=1 = build everything at load; far: a box
-                                                           per building past the tiles (FarBuildings.js) */,
+                                                           per building past the tiles (FarBuildings.js); sector: the
+                                                           colliders kept per sector, live near the camera (0: all) */,
   shore: { ferryDock: { x, z, dir }, islandFill(landPoly) {}, boats: { ferryRoute, shipRoute, sailZones, avoidRoads },
            farland: { natural(bx, bz) {}, urbanMax(bx, bz) {}, clusters, cranes: { region, max, spacing }, blockAngle(bx, bz) {} } },
   ground: { walk: 'atlanta', lawn: true, lots: true },  // Ground.js: flags and kerbs (a WALK_STYLES name), lawns, car
@@ -1127,7 +1128,8 @@ map's edge is a wall). Add the page to `bench/budgets.json` and `test/browser/sm
 renderer; `streaming: false` or `?nostream=1` = the full build, kept for A/B and used headless).
 - **Global at load** (unchanged): map data, terrain + ground, road network + lane graph, water / far land, props +
   vegetation, landmark / bridge plugins, traffic, and every building's footprint + colliders (`BuildingBuilder.footprint`
-  gives exactly what `add()` builds on; the collider boxes are identical to the full build).
+  gives exactly what `add()` builds on; the collider boxes are identical to the full build; after the load the
+  colliders are kept per sector and live only near the camera: "Sectors" below).
 - **Tiles.** District tiles = the full build's 7 x 7 base chunks (same buildings, same order, same per-building seeds:
   a built tile is byte-identical to its chunk; `buildings.tileSize` (m) sizes them by the map instead: Atlanta's phone
   tier, 400 m, as a 7 x 7 grid made its 5 km map's tiles 770 m and every pass drew the shells of a whole one),
@@ -1162,6 +1164,40 @@ renderer; `streaming: false` or `?nostream=1` = the full build, kept for A/B and
   their own levels.
 - **Scratch buffers** of tile builds are pooled (`TileBuildingBuilder`, up to 4) while tiles stream and handed back to the
   GC after 5 s without streaming work.
+- **Sectors** (step 7 of growing the maps: roads, ground, props and colliders built per sector as the car comes,
+  not for the whole map at load). The design, and how far it has gone:
+  - *The grid.* Square sectors of `streaming.sector` m (256) in the bake frame, keyed (i, j) as the tiles are; a thing
+    belongs to the sector of its centre (a box, a prop, a ribbon piece), and a sector's reach is the bounds of what it
+    holds, so a long wall or deck is live as soon as any of it is near.
+  - *Global, kept for the drive:* the map data, the plan (junctions, heights, decks, the cutting, the lane graph and
+    the segment hash), the raster and the terrain's height functions, the far city and the far traffic: what a sector
+    build and the traffic read, which is small per km.
+  - *Per sector:* what the plan places, built from it: ribbons, markings, sidewalks, barriers, ground, verge, props,
+    trees, the roadside kit, and their colliders. A sector's random numbers come from its own seed (from (i, j) and
+    the map), so a sector builds the same whatever was built before it (order independent: a sector dropped and built
+    again is identical). Built by the `TileStreamer` (its own layer: radius, keep, a generator spread over frames
+    within `budgetMs`, so no frame passes 50 ms at 30 m/s), or in a worker where a layer pays for the transfer;
+    dropped past `keep` (its meshes disposed, its colliders let go of).
+  - *Done: the colliders* (`ColliderGrid.page`, `focus`; MapWorld from the first `update()` on, after the game's own
+    additions, which read every box): every static box is kept packed in its sector (8 numbers and a kind, about 70
+    bytes, instead of an indexed object about 400 bytes with the dynamics' copy), and only the sectors whose boxes come
+    within `colliderRadius` 320 m of the camera are in the live grid; those past 480 m are let go of when they are as
+    many boxes as the rest, in one rebuild (the grid's `epoch` grows: the dynamics and their coupling re-adopt it). A
+    box added later goes to its sector. Atlanta: 164,615 boxes, about 10,000 live on a drive across the map, the
+    longest focus call 4 ms (headless; `tools/checks/world-load.mjs --sectors`). The bench's live frames hold it with
+    the streamer.
+  - *Done: the load's garbage* (the brief of the step, first part): the road, sidewalk and structure buffers grow
+    typed arrays instead of plain arrays by `push` (the same meshes to the bit), and the hottest helpers allocate
+    nothing (`forEachNear` by the callback's arity, the scanline sort, the cutting's fill): Atlanta's old garbage at
+    load, the part a full collection later pays for, about a third of what it was.
+  - *Done: the load's scratch let go of* at the first `update()` (`MapWorld._dropLoadScratch`; the game's dressing
+    still reads it): Props' placement grids, kerb and rail hashes and lists (`dropPlacement`), the bare ground's and the
+    outline's tree lists, the freeway kit's plan. With the colliders paged, Atlanta's heap after the load 290 to 204 MB
+    headless, the 20 km long map's 150 to 78 MB (what still grows with length: the roadside kit's and the trees'
+    instances, the verge's grids, the road plan).
+  - *Not yet:* the road build split from the plan per sector (today `RoadNetwork.build` emits every ribbon, then
+    MeshChunker cuts the merged meshes into chunks), ground, verge, props and vegetation per sector with sector seeds
+    (their placement is order dependent today: a point grid of what is placed), building tiles on the sector grid.
 - Not streamed, by measurement: street furniture / parked cars (placement registers colliders and is order dependent;
   the batched meshes hold 4.9 MB and are already culled per instance), vegetation (near models are already a
   camera-partitioned instanced subset of 4k trees; 0.6 s of the 0.7 s "Street furniture" phase is the atlas + impostor

@@ -23,7 +23,8 @@
 // A plugin may build in Web Workers while the load goes on (core loadJob: warmUp waits for it); world.groundData() and
 // groundQuery(data) (Terrain.js) give such a worker the world's _groundAt.
 // Streaming (default with a renderer; `streaming: false` / ?nostream=1 = everything at load): building geometry is
-// built per tile around the camera by a TileStreamer (world.streamer, world.buildingTiles); colliders stay global.
+// built per tile around the camera by a TileStreamer (world.streamer, world.buildingTiles); the static colliders are
+// kept per sector from the first update on and live only near the camera (streaming.sector, ColliderGrid.page).
 // Phase hooks then see only the tiles built at load (within streaming.spawnRadius of the spawn, plus pinned ones):
 // a plugin that edits merged building geometry needs its tiles pinned (streaming.pin), or they are rebuilt unedited.
 // streaming.far (opt-in): every district building is also a box in the far city (FarBuildings.js, world.farBuildings),
@@ -112,6 +113,9 @@ export const DEFAULT_STREAMING = {
   fillerKeep: 500,
   pin: null,            // (building, data) => true: its tile is built at load and never freed (plugin-edited geometry)
   far: false,           // true or { cell }: every district building is also a box (FarBuildings.js) shown while its tile is not built
+  sector: 256,          // m: the sector grid. The static colliders are kept per sector, packed, from the first update on,
+  colliderRadius: 320,  // and live only where their sector's boxes come within this of the camera (ColliderGrid.page,
+  colliderKeep: 160,    // focus), let go of past this much more. 0: every collider stays live
 };
 
 /** Streaming options: o.streaming (false | true | {...}); off headless (no renderer) and with ?nostream=1. */
@@ -414,7 +418,7 @@ export class MapWorld {
       source: this.source,
       buildings: this.buildingCount, fillerBuildings: this.fillerCount || 0,
       roads: this.net.list.length, bridges: this.net.bridgeCount,
-      colliders: this.colliders.boxes.length,
+      colliders: this.colliders.count,
       ...this.props.counts,
       roadside: this.roadside ? this.roadside.counts : null,
       edges: this.edges ? this.edges.counts : null,
@@ -922,7 +926,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
   }
 
   /**
-   * Streaming: footprints + colliders of every building now (colliders stay global), geometry per tile on demand
+   * Streaming: footprints + colliders of every building now (the colliders paged per sector later), geometry per tile on demand
    * (TileStreamer): district tiles = the base chunks of the full build (same buildings, same order, same per-building
    * seeds, so a built tile is identical to its chunk), filler-ring tiles = fillerCell squares: shells + far-LOD shells.
    * Detail tiles (one per detail cell of a district tile) add that cell's near-LOD detail (real openings + window units)
@@ -1357,16 +1361,33 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
   }
   get timeOfDay() { return this.atmo ? this.atmo.hours : null; }
 
+  /**
+   * At the first update, what only the load and the game's dressing read (after which a drive never does): the
+   * placement's scratch (Props.dropPlacement), the trees of the bare ground and past the outline (Props has them), the
+   * freeway kit's plan (its meshes and colliders hold what it placed). Atlanta: about 35 MB.
+   */
+  _dropLoadScratch() {
+    this._played = true;
+    this.props.dropPlacement();
+    if (this.verge) this.verge.plant = null;
+    if (this.edges) this.edges.plant = null;
+    if (this.roadside) this.roadside.plan = null;
+  }
+
   update(dt, cameraPos) {
     if (!this.loaded) return;
+    if (!this._played) this._dropLoadScratch();
     dt = Number.isFinite(dt) ? clamp(dt, 0, 0.25) : 0;
     this.time += dt;
     if (this.streamer && cameraPos) {
       const v = this._streamView || (this._streamView = { x: 0, y: 0, z: 0, h: 0 });
       v.x = cameraPos.x; v.y = cameraPos.y; v.z = cameraPos.z; v.h = cameraPos.y - this.getGroundHeight(cameraPos.x, cameraPos.z);
       v.extra = this.isLand(cameraPos.x, cameraPos.z) ? 0 : this.streamOpts.openRadius;
-      const S = this.streamer;
+      const S = this.streamer, SO = this.streamOpts, C = this.colliders;
       S.update(v, dt);
+      // the colliders near the camera live, the rest packed per sector (paged after the load and the game's own
+      // additions, which read every box; a box added later goes to its sector)
+      if (SO.sector > 0) { if (!C.paged) C.page(SO.sector); C.focus(v.x, v.z, SO.colliderRadius, SO.colliderKeep); }
       // tile builds reuse pooled scratch buffers; give them back to the GC after 5 s without streaming work
       this._streamIdle = S.stats.pending || S.stats.building ? 0 : (this._streamIdle || 0) + dt;
       if (this._streamIdle > 5 && !this._poolFreed) { releaseTileBuffers(); this._poolFreed = true; } else if (!this._streamIdle) this._poolFreed = false;

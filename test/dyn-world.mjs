@@ -1,7 +1,7 @@
 // Headless checks for the XPBD DynamicsWorld (src/physics/dynamics): resting, stacking, a 600-box pit with a
 // determinism hash, restitution, friction, kinematic pushing, sleeping / waking, removal, contact events, a
-// serialize / from round trip, the PhysicsWorld collider records, the bridge and the delegating queries, and allocation
-// in step(). No browser, no WebGL.
+// serialize / from round trip, the PhysicsWorld collider records, the bridge and the delegating queries, allocation
+// in step(), and static colliders paged per sector. No browser, no WebGL.
 // Run: npm test  (node test/dyn-world.mjs). Skips (exit 0) while the dynamics modules it needs are not all present.
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -517,6 +517,42 @@ for (const mu of [0.6, 0.2]) {
   check('capsule pivoting on a box edge: cylinder contacts seen', seen, 1, Infinity);
   check('capsule pivoting on a box edge: axial drift of a contact anchor over a step', drift, 0, 1e-6, 'm');
   note(`capsule pivoting on a box edge: wz after 0.5 s ${wc.bodies.angVel[cap * 3 + 2].toFixed(3)} rad/s (previous re-seat: -4.9)`);
+}
+
+// --- 16. paged colliders (ColliderGrid.page / focus, a large map's sectors): the live grid holds the boxes near the
+// focus, the same answers as an unpaged grid there; after a rebuild that lets go of most boxes and moves the rest to
+// lower indices (the grid's epoch), a body still rests on its pad and a box added then holds it ----------------------
+{
+  const physics = new PhysicsWorld({ groundLevel: -50 }), whole = new PhysicsWorld({ groundLevel: -50 }), rnd = mulberry32(16);
+  for (let i = 0; i < 9000; i++) { // boxes over 4 x 4 km, a few long walls among them, two thirds in a block 1.5 km away
+    const S = i % 3 ? 800 : 4000, c = i % 3 ? 1500 : 0, x = c + (rnd() - 0.5) * S, z = c + (rnd() - 0.5) * S, w = i % 50 ? 1 + rnd() * 20 : 300, d = 1 + rnd() * 10;
+    if (x < 20 && x + w > -20 && z < 20 && z + d > -20) continue; // the pad's corner stays clear
+    for (const p of [physics, whole]) p.addStaticBox(x, 0, x + w, 3 + (i % 7), z, z + d, i % 5);
+  }
+  physics.addStaticBox(-1, 0, 1, 1, -1, 1, 'pad'); whole.addStaticBox(-1, 0, 1, 1, -1, 1, 'pad'); // the pad at the origin
+  const G = physics.grid.page(256), key = (b) => [b.minX, b.minY, b.maxX, b.maxY, b.minZ, b.maxZ, b.kind].join();
+  const same = (x, z, r) => { const a = physics.queryStatic(x, z, r).map(key).sort(), b = whole.queryStatic(x, z, r).map(key).sort(); return a.length === b.length && a.every((k, i) => k === b[i]); };
+  check('paged colliders: nothing live before focus, every box kept', G.boxes.length === 0 && G.count === whole.grid.boxes.length ? 1 : 0, 1, 1);
+  G.focus(1500, 1500, 320, 160);
+  let agree = 0;
+  for (let i = 0; i < 200; i++) { const a = rnd() * 2 * Math.PI, d = rnd() * 300; agree += same(1500 + d * Math.cos(a), 1500 + d * Math.sin(a), rnd() * 20) ? 1 : 0; }
+  check('paged colliders: the live boxes answer as the whole grid within the radius (of 200 queries)', agree, 200, 200);
+  check('paged colliders: a part of the boxes live', G.boxes.length / G.count, 0.3, 0.8);
+  G.focus(0, 0, 2500, 160); // the pad's sectors come live too, the block held (a wide radius): appended, no rebuild
+  const w = new DynamicsWorld({ physics, sleep: false });
+  const id = w.addBody({ shape: box(0.25, 0.25, 0.25), position: [0, 1.6, 0] });
+  run(w, 1);
+  check('paged colliders: a box rests on the pad', P(w, id).y, 1.25 - 1e-3, 1.25 + 1e-3, 'm');
+  const e0 = G.epoch, n0 = G.boxes.length;
+  G.focus(20, 0, 320, 160); // the block let go of: a rebuild, the pad at a lower index
+  check('paged colliders: the far sectors let go of (a rebuild, a new epoch)', G.epoch > e0 && G.boxes.length < n0 / 4 && physics.queryStatic(0, 0, 2).length === 1 ? 1 : 0, 1, 1);
+  run(w, 0.5);
+  check('paged colliders: the box still rests on the pad after its index moved', P(w, id).y, 1.25 - 1e-3, 1.25 + 1e-3, 'm');
+  physics.addStaticBox(-1, 0, 1, 2, -1, 1, 'step'); // added while paged, at an index the dynamics had before the rebuild
+  check('paged colliders: a box added after page() is live in a live sector', physics.queryStatic(0, 0, 0.1).length === 2 ? 1 : 0, 1, 1);
+  w.setPose(id, 0, 3, 0, 0, 0, 0, 1); w.setVelocity(id, 0, 0, 0, 0, 0, 0);
+  run(w, 1);
+  check('paged colliders: the box rests on the box added after the rebuild', P(w, id).y, 2.25 - 1e-3, 2.25 + 1e-3, 'm');
 }
 
 console.log(results.join('\n'));

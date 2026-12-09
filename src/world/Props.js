@@ -237,6 +237,16 @@ export class Props {
     return this.group;
   }
 
+  /**
+   * Let go of what only placement reads: the point grids, the kerb and rail hashes, the crossings kept clear, the
+   * furniture, panel and decal lists (their meshes hold them), the bare ground's trees. build() and a game's dressing
+   * read them (night New York's street kit); MapWorld calls this at its first update (Atlanta: about 25 MB).
+   */
+  dropPlacement() {
+    this.grid = this.treeGrid = this.poleGrid = this.kerbHash = this.elHash = this.keep = this.F = this._sigPolePts = null;
+    this.panels = this.decals = this.plant = null;
+  }
+
   rasterFree(x, z, r, bits) { return !this.raster || !this.raster.any(x, z, r, bits); }
 
   /**
