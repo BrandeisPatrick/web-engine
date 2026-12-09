@@ -64,6 +64,8 @@ export class PartBuilder {
     for (const [k, w] of this._widths()) { const a = new Float64Array(cap * w), old = this['_' + k]; if (old) { a.set(old); releaseArray(old); } this['_' + k] = a; }
   }
   _widths() { return [['P', 3], ['N', 3], ['C', 3], ['A', 6]]; }
+  /** Its arrays handed back at once (packed: nothing reads the builder again). */
+  release() { for (const [k] of this._widths()) releaseArray(this['_' + k]); }
   get P() { return this._P.subarray(0, this.n * 3); }
   get N() { return this._N.subarray(0, this.n * 3); }
   get C() { return this._C.subarray(0, this.n * 3); }
@@ -1945,6 +1947,7 @@ function hdGeometry(type, level = 'hd') {
   if (r.wheels) for (const k of ['FL', 'FR', 'RL', 'RR']) opaque.push({ B: r.wheels[k], t: r.pivots[k], w: wc(k, false) }, { B: r.calipers[k], t: r.pivots[k], w: wc(k, true) });
   let nO = 0; for (const { B } of opaque) nO += B.P.length / 3;
   g = packGeometry([...opaque, { B: r.G }]);
+  for (const { B } of [...opaque, { B: r.G }]) B.release(); // (Atlanta's desktop traffic: 0.3 GB at ready otherwise)
   if (level !== 'mid') { g.addGroup(0, nO, 0); g.addGroup(nO, g.index.count - nO, 1); }
   g.userData.spec = spec; g.userData.type = type; g.userData.lod = level;
   g.userData.glassTris = r.G.triCount; g.userData.shared = true;
