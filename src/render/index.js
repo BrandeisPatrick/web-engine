@@ -62,7 +62,7 @@ export {
 } from './MaterialPatches.js';
 export { InstancedPool } from './InstancedPool.js';
 // CPU copies of GPU data (opt-in, one-way): static geometry arrays and data / compressed texture pixels after upload
-export { releaseStaticGeometry, releaseTextureData, createMemoryTrim } from './Memory.js';
+export { releaseStaticGeometry, releaseGeometry, releaseTextureData, createMemoryTrim } from './Memory.js';
 export { LODGroup } from './LODGroup.js';
 export { ChunkCuller, OcclusionCuller } from './Culling.js';
 export { DecalTrail } from './Decals.js';

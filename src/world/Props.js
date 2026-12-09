@@ -24,6 +24,7 @@
 //   signStyle                       Furniture.js buildSignAtlas style (posters, manhole text, blade colours)
 //   trees                           buildTreeMeshes options (Vegetation.js: rules, mix, species, leaves, hero)
 //   reach                           (default 1) the furniture's, signs', decals' and parked cars' near distances x this
+//   lensReach                       m (a phone's): only the signal lenses within it drawn (`bulbs` keeps them all, hidden)
 //   lights                          { clustered: ClusteredLights, clusteredRange = 220, clusteredFade = 30 } lamp lights
 //                                   in a cluster list (NearestLights mode 'clustered'); default: the 8-PointLight pool
 //   skipLamps(st)                   true: no lamp poles on that road (MapWorld: the freeways, lit by Roadside.js)
@@ -136,6 +137,16 @@ function farLenses(mesh) {
     uLensPx.value = cam.isPerspectiveCamera ? 2 * Math.tan((cam.fov * Math.PI) / 360) / (t ? t.height : r.getDrawingBufferSize(size).y) : 0;
   };
 }
+/** lensReach (a phone): a drawn copy of the lenses, filled with the near ones by updateCulling; bulbs stays, hidden. */
+function lensReach(P, bulbs) {
+  if (!P.lensReach || !bulbs.instanceColor) return false;
+  const N = P.lensNear = new THREE.InstancedMesh(bulbs.geometry, bulbs.material, bulbs.count);
+  N.instanceColor = bulbs.instanceColor.clone(); N.count = 0; N.frustumCulled = false; N.name = 'signal-lenses';
+  N.onBeforeRender = bulbs.onBeforeRender; // the kit's far lenses (farLenses)
+  P._lensAt = new Int32Array(bulbs.count).fill(-1); bulbs.visible = false;
+  return true;
+}
+
 /** A kit piece's draw distance: its type's (CULL x reach), less where its second-largest size falls under 1.5 px; a sign post and a mast arm go as far as what they carry. */
 function kitCull(type, meta, reach = 1) {
   const c = (CULL[type] || 300) * reach, e = meta.max.map((v, i) => v - meta.min[i]).sort((a, b) => b - a);
@@ -162,7 +173,7 @@ class FurnitureSet {
 const roadRule = (v, dflt) => (typeof v === 'function' ? v : v instanceof RegExp ? (name) => v.test(name) : () => dflt);
 
 export class Props {
-  constructor({ net, raster, colliders, data, isLand, groundAt, seed = 7, streets = null, signStyle = null, trees = null, lights = null, skipLamps = null, reach = 1, kit = null, city = null, lots = null, plant = null }) {
+  constructor({ net, raster, colliders, data, isLand, groundAt, seed = 7, streets = null, signStyle = null, trees = null, lights = null, skipLamps = null, reach = 1, lensReach = 0, kit = null, city = null, lots = null, plant = null }) {
     this.kit = kit; this.city = city; this.look = kit ? streetLook(city) : {}; // the city's look with the kit (StreetKit.js LOOKS)
     this.lots = lots || []; // car parks laid out in bays (MapWorld world.lots, Ground.js layoutLot): the kit's lot pieces keep off them
     this.net = net; this.raster = raster; this.colliders = colliders; this.data = data; this.isLand = isLand;
@@ -176,6 +187,7 @@ export class Props {
     };
     this.signStyle = signStyle; this.treeOpts = { ...trees, reach }; this.plant = plant || [];
     this.reach = reach; // furniture, sign, decal and parked-car near distances times this (MapWorld `reach`)
+    this.lensReach = lensReach;
     this.lightOpts = lights && lights.clustered ? lights : null;
     this.skipLamps = skipLamps || (() => false);
     this.rnd = mulberry32(seed);
@@ -472,6 +484,7 @@ export class Props {
     bulbs.instanceMatrix.needsUpdate = true; bulbs.computeBoundingSphere(); bulbs.castShadow = false;
     if (bulbs.instanceColor) bulbs.instanceColor.needsUpdate = true;
     this.group.add(bulbs);
+    if (lensReach(this, bulbs)) this.group.add(this.lensNear);
     this.counts.signalHeads = heads.length; this.counts.pedHeads = peds.length;
     this._colors = {
       off: new THREE.Color(0.025, 0.025, 0.025),
@@ -495,9 +508,9 @@ export class Props {
           let light; // 0 red 1 yellow 2 green
           if (st === 0) light = a ? 2 : 0; else if (st === 1) light = a ? 1 : 0; else if (st === 3) light = a ? 0 : 2;
           else if (st === 4) light = a ? 0 : 1; else light = 0;
-          this.bulbs.setColorAt(h.idx[0], light === 0 ? C.red : C.off);
-          this.bulbs.setColorAt(h.idx[1], light === 1 ? C.yellow : C.off);
-          this.bulbs.setColorAt(h.idx[2], light === 2 ? C.green : C.off);
+          this._lens(h.idx[0], light === 0 ? C.red : C.off);
+          this._lens(h.idx[1], light === 1 ? C.yellow : C.off);
+          this._lens(h.idx[2], light === 2 ? C.green : C.off);
         }
       }
       // pedestrians walk with their parallel traffic: WALK, then flashing hand until the green ends
@@ -506,10 +519,17 @@ export class Props {
       const key = pa * 3 + pb;
       if (key !== s.ped && s.peds.length) {
         s.ped = key; dirty = true;
-        for (const p of s.peds) { const v = p.group === 0 ? pa : pb; this.bulbs.setColorAt(p.idx, v === 0 ? C.walk : v === 1 ? C.dont : C.off); }
+        for (const p of s.peds) { const v = p.group === 0 ? pa : pb; this._lens(p.idx, v === 0 ? C.walk : v === 1 ? C.dont : C.off); }
       }
     }
     if (dirty && this.bulbs.instanceColor) this.bulbs.instanceColor.needsUpdate = true;
+    if (dirty && this.lensNear) this.lensNear.instanceColor.needsUpdate = true;
+  }
+
+  /** Lens i's colour, in the drawn copy too while it is near (lensReach). */
+  _lens(i, c) {
+    this.bulbs.setColorAt(i, c);
+    if (this.lensNear && this._lensAt[i] >= 0) this.lensNear.setColorAt(this._lensAt[i], c);
   }
 
   // -------------------------------------------------------------- trees
@@ -1131,6 +1151,7 @@ export class Props {
       const c = geo.boundingSphere.center;
       entries.push({ type: 'wire:' + key, geo: [geo], clear: [], list: [{ x: c.x, y: c.y, z: c.z, yaw: 0, o: { identity: true } }], cull: 700 + geo.boundingSphere.radius });
     }
+    this.wireChunks.clear(); // their growable Float64 buffers (28 MB on Atlanta): the batch below copies the wires
     // the kit's geometries are indexed: the procedural ones beside them get an index too (BatchedMesh: all or none)
     const indexed = (g) => { if (!K || !g || g.index) return g; const h = g.clone(); h.setIndex([...Array(g.attributes.position.count).keys()]); h.userData = g.userData; return h; };
     for (const e of entries) e.geo = e.geo.map(indexed);
@@ -1259,6 +1280,17 @@ export class Props {
         if (v >= 0 && (o < 0 || L.g[v] !== L.g[o])) mesh.setGeometryIdAt(ids[i], L.g[v]);
         if (cid[i] >= 0) { const c = v < 0 ? -1 : L.c[v]; glass.setVisibleAt(cid[i], c >= 0); if (c >= 0) glass.setGeometryIdAt(cid[i], c); }
       }
+    }
+    const N = this.lensNear;
+    if (N) { // the lenses within lensReach into the drawn copy
+      const B = this.bulbs, M = B.instanceMatrix.array, C = B.instanceColor.array, at = this._lensAt, r2 = this.lensReach ** 2;
+      let k = 0;
+      for (let i = 0; i < B.count; i++) {
+        if ((M[i * 16 + 12] - cam.x) ** 2 + (M[i * 16 + 14] - cam.z) ** 2 > r2) { at[i] = -1; continue; }
+        N.instanceMatrix.array.set(M.subarray(i * 16, i * 16 + 16), k * 16); N.instanceColor.array.set(C.subarray(i * 3, i * 3 + 3), k * 3);
+        at[i] = k++;
+      }
+      N.count = k; N.instanceMatrix.needsUpdate = true; N.instanceColor.needsUpdate = true;
     }
     const P = this.parked, near2 = (42 * this.reach) ** 2;
     if (P) {

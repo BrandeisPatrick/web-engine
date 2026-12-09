@@ -61,7 +61,7 @@ import { mulberry32, signedArea, sanitizeRing, pointInRing, ringBounds, hashStr,
 import { Traffic } from './Traffic.js';
 import { createWaterMaterial, makeWaterNormalMap, setWaterRefraction as setMaterialRefraction, setWaterSceneTextures, updateWaterRefraction } from './Water.js';
 import { SceneCopy } from '../render/SceneCopy.js';
-import { OcclusionCuller } from '../render/Culling.js';
+import { OcclusionCuller, ChunkCuller } from '../render/Culling.js';
 import { createMemoryTrim } from '../render/Memory.js';
 import { Waterfront, createGroundMaterial } from './Shore.js';
 import { replaceWithChunks, localizeMeshOrigin, detailWithin } from './MeshChunker.js';
@@ -153,7 +153,7 @@ export class MapWorld {
    * @param {object} [o.roads]  RoadNetwork options ({ deckHolds, cut, bridgeRules, bascule }, rail: the tracks' decks, RailDecks.js: true, or 'steel' for steel girders) and the road surface's (RoadMaterial.js: detail = false
    *   for a phone's cheaper surface, freeway: 'concrete' for concrete motorways, wear: true for worn roads, markings:
    *   the city's marking style, 'nyc' or 'atlanta' (RoadMarkings.js MARKING_STYLES: crosswalks, bus lanes, box hatching))
-   * @param {object} [o.buildings]  BuildingBuilder options ({ style, baseGrid, detailGrid, lodDist, detailFloors, maxWindows,
+   * @param {object} [o.buildings]  BuildingBuilder options ({ style, baseGrid (or tileSize: m), detailGrid (or cellSize: m), lodDist, detailFloors, maxWindows, windowShadows,
    *        kit: loadBuildingKit's, with style.massing (or style.kit 'upper': above the ground floor only): the facade kit on the street walls near the car, world.buildingKit })
    * @param {object} [o.props]  Props options ({ seed, streets, signStyle })
    * @param {object} [o.vegetation]  Vegetation options (buildTreeMeshes: { rules, mix, species, leaves, hero })
@@ -203,6 +203,9 @@ export class MapWorld {
    *        gives both water materials its textures; it needs a single-sampled scene target (PostFX gbuffer: true or
    *        aa: 'fxaa'; on the MSAA path the copy is skipped, warned once, and the water stays opaque).
    *        setWaterRefraction(on) switches it at runtime (creating the copy on first use).
+   * @param {{ rails?: number, edges?: number, lenses?: number }} [o.farCull]  a phone's: the railings' tiles and the edge's
+   *        meshes (closures, fence, the land past the outline) hidden past these distances (m; render/Culling.js
+   *        ChunkCuller, world.farCuller), and the signal lenses (Props lensReach)
    * @param {object|boolean} [o.occlusion]  true or OcclusionCuller options (render/Culling.js): the camera's draws of
    *        objects hidden behind the streamed buildings' walls are skipped (world.occlusion; needs streaming and
    *        world.system({ camera }), which attaches it after load). Same picture, fewer draws.
@@ -354,7 +357,7 @@ export class MapWorld {
     this.props = new Props({
       net: this.net, raster: this.raster, colliders: this.colliders, data, isLand: (x, z) => this.isLand(x, z), groundAt: (x, z) => this._groundAt(x, z),
       seed: PO.seed ?? 4242, streets: PO.streets || null, signStyle: PO.signStyle || null, trees: this.edges ? { ...VO, max: (VO.max || MAX_TREES) + this.edges.plant.length } : VO,
-      lights: LO, skipLamps: RS ? (st) => RS.lampless.has(st) : null, reach: o.reach || 1,
+      lights: LO, skipLamps: RS ? (st) => RS.lampless.has(st) : null, reach: o.reach || 1, lensReach: (o.farCull && o.farCull.lenses) || 0,
       kit: o.street ? o.street.kit : null, city: o.street ? o.street.city : null, lots: this.lots, plant: this.edges ? [...this.edges.plant, ...((this.verge && this.verge.plant) || [])] : this.verge && this.verge.plant, // (the tree line before the bare ground's: past the cap the last are left out)
     });
     this.group.add(this.props.build());
@@ -902,7 +905,8 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
   // ================================================================== buildings, streamed per tile
   /** BuildingBuilder options (shared by the full build and the tile builders). */
   _buildingOpts() {
-    const o = this.opts, BO = o.buildings || {}, raster = this.raster;
+    const o = this.opts, BO = o.buildings || {}, raster = this.raster, b = this.bounds;
+    const fit = (m, grid) => (m ? [b.maxX - b.minX, b.maxZ - b.minZ].map((w) => Math.max(1, Math.round(w / m))) : grid);
     return {
       // a building stands at street level, also over a cutting (Cutting.js)
       groundAt: (x, z) => (this.isLand(x, z) ? this.surface.topAt(x, z) : this.waterLevel),
@@ -912,8 +916,11 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
       streetAt: raster ? (x, z) => raster.any(x, z, 1.6, RBIT.ROAD | RBIT.SIDEWALK) : null,
       roadAt: raster ? (x, z) => raster.any(x, z, 0.3, RBIT.ROAD) : null,
       offset: this.offset, kit: BO.kit || null,
-      baseGrid: BO.baseGrid || o.baseGrid || [7, 7], detailGrid: BO.detailGrid || o.detailGrid || [8, 8], lodDist: BO.lodDist || o.buildingLod || 300,
-      detailFloors: BO.detailFloors ?? 4, maxWindows: BO.maxWindows ?? 120000, style: BO.style || null,
+      // tileSize / cellSize (m): the district tiles' and the detail cells' size whatever the map's (a fixed 7 x 7 made a
+      // 5 km map's tiles 770 m)
+      baseGrid: BO.baseGrid || o.baseGrid || fit(BO.tileSize, [7, 7]), detailGrid: BO.detailGrid || o.detailGrid || fit(BO.cellSize, [8, 8]),
+      lodDist: BO.lodDist || o.buildingLod || 300,
+      detailFloors: BO.detailFloors ?? 4, maxWindows: BO.maxWindows ?? 120000, style: BO.style || null, windowShadows: BO.windowShadows,
     };
   }
 
@@ -1291,6 +1298,15 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     // the camera: past DETAIL_FAR x reach a kerb face (0.17 m) is two thirds of a pixel or less (a phone at 1280x720, the
     // desktop at 2268x1473)
     for (const m of this.group.children) if (m.name === 'sidewalks+structures' || m.name === 'sidewalks') detailWithin(m, DETAIL_FAR * (o.reach || 1));
+    // farCull (a phone's map): the railings' tiles and the edge's meshes hidden past these distances (m), where they are
+    // thinner than a pixel or behind the haze ({ rails, edges })
+    const F = o.farCull;
+    if (F) {
+      const FC = this.farCuller = new ChunkCuller({ frustum: false });
+      const add = (root, d) => { if (root && d) root.traverse((m) => { if (m.isMesh) FC.add(m, { maxDistance: d }); }); };
+      for (const m of this.group.children) if (m.name === 'rails') add(m, F.rails);
+      if (this.edges) add(this.edges.group, F.edges);
+    }
     // plugin meshes (e.g. a long bridge's steel: one 3 km mesh -> 400 m pieces, only the near ones reach the shadow maps)
     for (const pl of this.plugins) {
       if (typeof pl.chunk !== 'function' || this._failed.has(pl) || (pl.name && !this[pl.name])) continue;
@@ -1352,6 +1368,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     if (this.roadside) this.roadside.update(dt, cameraPos, this.atmo.darkness);
     if (this.edges) this.edges.update(this.atmo.darkness);
     if (this.walls) this.walls.update(dt, cameraPos, this.atmo.darkness);
+    if (this.farCuller && this.atmo.camera) this.farCuller.update(this.atmo.camera);
     if (this.buildingKit && cameraPos) this.buildingKit.update(dt, cameraPos, this.atmo.darkness, this.atmo.windowGlow);
     for (const pl of this.plugins) {
       if (typeof pl.update !== 'function' || this._failed.has(pl) || (pl.name && !this[pl.name])) continue;

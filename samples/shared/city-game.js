@@ -16,7 +16,10 @@
 //   shell*           { title, subtitle, controls, touchHelp, loading }: the GameShell's cards and the first loading label
 //   theme()          the HUD palette as the engine theme (before the shell, so its cards use it)
 //   quality          { storageKey, overrides: { desktop, mobile } }: resolveQuality's; `world.streamSpawn` is the
-//                    streaming spawn radius; a city adds its own groups (S.nyc, S.car, ...)
+//                    streaming spawn radius, `world.heightReach` its height reach, `world.buildingTile` / `buildingCell`
+//                    the building tiles' / detail cells' size (m, MapWorld buildings.tileSize / cellSize),
+//                    `world.windowShadows` / `world.looseShadows` false: no shadow from the window units / the loose
+//                    props, `world.farCull` MapWorld's; a city adds its own groups (S.nyc, S.car, ...)
 //   engine           Engine options over the kit's ({ far, fov })
 //   textures(game)   TextureSets.configure options (the city's texture folder)
 //   map*             { url, prepare?(json) }: the baked city.json; prepare: fetched first and changed before MapWorld
@@ -73,7 +76,7 @@ import { GameShell, injectStyle, UIDom } from '@vibe/engine/ui';
 import { AudioBus, SoundBank } from '@vibe/engine/audio';
 import { MapWorld, roadStyle, LooseProps, LOOSE_TYPES, roadworks, loadRoadsideKit, loadWallKit, loadBuildingKit, loadStreetKit } from '@vibe/engine/world';
 import { CityLights } from './city-lights.js';
-import { createPlayerCar, loadCarModels } from './city-car.js';
+import { createPlayerCar, loadCarModels, heroLoad } from './city-car.js';
 import { FOCUS } from './cities.js';
 
 // keyboard (W S / arrows, A D, Space or X handbrake, R back on the street, B look back), gamepad (RT / LT,
@@ -204,6 +207,7 @@ const _cam = new Vector3();
 
 async function boot(game, tag) {
   const { city, params, flag, S, shell, assist } = game;
+  const carDef = (id) => game.cars.find((c) => c.id === id) || game.cars.find((c) => c.id === city.car) || game.cars[0];
   const t0 = performance.now();
   shell.setProgress(0, city.shell.loading || 'Loading…');
   const engine = game.engine = new Engine({
@@ -232,7 +236,7 @@ async function boot(game, tag) {
     city.map.prepare ? fetch(city.map.url).then((r) => { if (!r.ok) throw new Error(`city.json ${r.status}`); return r.json(); }).then((m) => ({ map: city.map.prepare(m) })) : { mapUrl: city.map.url },
     Promise.resolve(city.world(game)).then((l) => Promise.all([l, l.roads && l.roads.cut && !flag('nowalls') ? loadWallKit(`${import.meta.env.BASE_URL}roadside/`) : null,
       game.desk && (((l.buildings || {}).style || {}).massing !== false || ((l.buildings || {}).style || {}).kit) && !flag('nobuildingkit') ? loadBuildingKit(`${import.meta.env.BASE_URL}buildings/`) : null])),
-    loadCarModels(city.models && city.models(game)),
+    loadCarModels(city.models && city.models(game), game.desk ? null : carDef(shell.settings.get('car')).type), // phones: the others' hero levels when picked
     city.roadside === false || flag('noroadside') ? null : loadRoadsideKit(`${import.meta.env.BASE_URL}roadside/`),
     streetCity ? loadStreetKit(`${import.meta.env.BASE_URL}street/`, streetCity) : null,
   ]);
@@ -242,14 +246,14 @@ async function boot(game, tag) {
     data: { ...map, farlandUrl: false },
     timeOfDay: t == null ? city.time : Number.isFinite(+t) ? +t : t,
     traffic: flag('notraffic') || !S.world.traffic ? false : { count: S.world.traffic, seed: 11, hd: params.has('nohd') ? false : S.world.trafficHd || false, ...(city.traffic && city.traffic(game)) },
-    streaming: params.has('nostream') ? false : { radius: S.world.streamRadius, spawnRadius: S.world.streamSpawn },
+    streaming: params.has('nostream') ? false : { radius: S.world.streamRadius, spawnRadius: S.world.streamSpawn, ...(S.world.heightReach && { heightReach: S.world.heightReach }) },
     occlusion: S.world.occlusion && !params.has('noocclusion'),
     lights: S.lights.clustered ? { clustered: true, clusteredRange: S.lights.clusteredRange, cluster: { maxLights: 1024, zFar: 420, cutoff: S.lights.cutoff || 0 } } : undefined,
     roadside: kit ? { kit, near: game.desk, thin: !game.desk } : undefined,
     walls: walls ? { kit: walls, near: game.desk } : undefined,
     // the tier's detail: how far the near levels reach (furniture, parked cars, trees, the freeway kit), the buildings'
     // near level (its distance, the floors with real openings)
-    reach: S.world.reach, buildingLod: S.world.buildingLod,
+    reach: S.world.reach, buildingLod: S.world.buildingLod, farCull: S.world.farCull,
     street: street ? { kit: street, city: streetCity } : undefined,
     ...look,
     verge: !!look.verge && !flag('noverge'), // grass or concrete beside the roads, kerbed exit islands (world/Verge.js)
@@ -260,7 +264,7 @@ async function boot(game, tag) {
     roads: { detail: S.world.detail >= 1, ...look.roads }, // the phone tier draws the cheaper road surface
     // the desktop tier turns on the buildings' massing (Buildings.js style.massing: crowns, lobbies, piers, attic
     // parapets, base courses, entrances, mechanical floors, the street-canyon light); a city's own style can say false
-    buildings: { detailFloors: S.world.detailFloors, ...look.buildings, kit: bkit, style: { massing: game.desk, ...(look.buildings && look.buildings.style) } },
+    buildings: { detailFloors: S.world.detailFloors, tileSize: S.world.buildingTile, cellSize: S.world.buildingCell, windowShadows: S.world.windowShadows, ...look.buildings, kit: bkit, style: { massing: game.desk, ...(look.buildings && look.buildings.style) } },
   });
   engine.addSystem(world.system({ camera, loadWeight: 6 }), 'world');
   if (city.load) city.load(game);
@@ -339,7 +343,7 @@ async function boot(game, tag) {
   // the car (city-car.js), swapped from the cards: the new one at the old one's place, standing
   const cars = game.cars;
   game.setCar = (id) => {
-    const def = cars.find((c) => c.id === id) || cars.find((c) => c.id === city.car) || cars[0], old = game.player;
+    const def = carDef(id), old = game.player;
     if (old && def.id === old.def.id) return;
     const at = old ? { x: old.vc.position.x, z: old.vc.position.z, h: old.vc.heading } : game.start;
     if (old) old.dispose();
@@ -353,7 +357,12 @@ async function boot(game, tag) {
   rig.activate(); rig.snap();
   if (cars.length > 1) {
     carCards(shell, cars);
-    shell.settings.on('car', (id) => { if (id !== game.player.def.id) { game.setCar(id); hud.flash.show(game.player.def.name.toUpperCase()); } });
+    shell.settings.on('car', (id) => {
+      if (id === game.player.def.id) return;
+      const swap = () => { if (shell.settings.get('car') === id) { game.setCar(id); hud.flash.show(game.player.def.name.toUpperCase()); } };
+      const hero = heroLoad(carDef(id).type); // a phone loads the car's hero level first
+      if (hero) hero.then(swap, (e) => console.warn(`${tag} car`, e)); else swap();
+    });
   }
   // the traffic brakes for the player's car and never drives into it (TrafficSim)
   if (world.traffic) world.traffic.setPlayer(() => (game.player.root.visible ? game.player.root : null));
@@ -361,7 +370,7 @@ async function boot(game, tag) {
   // ---------------------------------------------------------------- loose props, the map's edge, the streets
   const RS = world.roadside; // the gore barrels of the freeway kit (and the drums of the edge's work zones, world.edges)
   const spots = [...(city.props ? city.props(game) : []), ...(city.roadWorks ? roadWorksAhead(game, city.roadWorks) : []), ...(RS ? RS.spots : []), ...(world.edges ? world.edges.spots : [])];
-  const loose = game.loose = spots.length ? new LooseProps({ scene, physics, spots, types: { ...(city.propTypes || LOOSE_TYPES), ...(RS && RS.looseTypes) } }) : null;
+  const loose = game.loose = spots.length ? new LooseProps({ scene, physics, spots, types: { ...(city.propTypes || LOOSE_TYPES), ...(RS && RS.looseTypes) }, castShadow: S.world.looseShadows !== false }) : null;
   const msg = { reset: 'BACK ON THE STREET', ...city.messages };
   if (msg.edge) for (const b of world.charted.walls(EDGE)) physics.grid.add(b[0], b[1], b[2], b[3], b[4], b[5], 'edge', b[6], b[7]);
   const sc = city.streets || {}, streets = streetIndex(world.data.roads, sc.keep || ((r, st) => !r.b && !st.minor));

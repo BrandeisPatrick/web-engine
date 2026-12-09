@@ -17,8 +17,18 @@ import { TyreFx } from '@vibe/engine/render';
 import { EngineAudio } from '@vibe/engine/audio';
 import { createCarVisual, loadVehicleModel } from '@vibe/engine/world';
 
-/** Register the Blender cars among these vehicle types (their files in samples/public/vehicles/<type>/). */
-export const loadCarModels = (types = []) => Promise.all(types.map((type) => loadVehicleModel(type, { base: `${import.meta.env.BASE_URL}vehicles/` })));
+const later = new Set(); // Blender cars registered without their hero level (a phone's cars nobody drives yet)
+/**
+ * Register the Blender cars among these vehicle types (their files in samples/public/vehicles/<type>/). hero: the one
+ * type whose hero level loads now (a phone: the car it starts in; the traffic draws the others' mid and far levels),
+ * the others' when picked (heroLoad).
+ */
+export const loadCarModels = (types = [], hero = null) => Promise.all(types.map((type) => {
+  if (hero && hero !== type) later.add(type); else later.delete(type);
+  return loadVehicleModel(type, { base: `${import.meta.env.BASE_URL}vehicles/`, hero: !later.has(type) });
+}));
+/** The load of a car's hero level when loadCarModels left it out, else null (nothing to wait for). */
+export const heroLoad = (type) => (later.has(type) ? loadCarModels([type]) : null);
 
 /** The car a def describes, made for this game (synchronous: a car can be swapped from a settings change). */
 export function createPlayerCar(def, game) {

@@ -978,7 +978,7 @@ class WinBuf {
     this.I.set([layer, flags, seed, trimW], i * 4); this.T.set(tint, i * 3);
   }
   lift(start, dy) { if (!dy) return; for (let i = start; i < this.n; i++) this.P[i * 4 + 1] += dy; }
-  build(mats, unit) {
+  build(mats, unit, shadow = true) {
     if (!this.n) return null;
     const g = new THREE.InstancedBufferGeometry();
     for (const k of ['position', 'normal', 'aOff', 'aPart']) g.setAttribute(k, unit.getAttribute(k));
@@ -1000,7 +1000,7 @@ class WinBuf {
     g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
     const m = new THREE.Mesh(g, mats.windows);
     m.customDepthMaterial = mats.winDepth;
-    m.castShadow = true; m.receiveShadow = true;
+    m.castShadow = shadow; m.receiveShadow = true;
     m.matrixAutoUpdate = false; m.updateMatrix();
     m.name = 'building-windows';
     return m;
@@ -1231,7 +1231,8 @@ export class BuildingBuilder {
    *   baseGrid [nx,nz]=[2,2], detailGrid [nx,nz]=[4,4], lodDist=700, maxWindows (instances) = 70000,
    *   style: overrides of DEFAULT_BUILDING_STYLE (era / Victorian district rules, historic-name hints),
    *   nearDetail (true): false = skip the near-LOD outputs (real openings, window units, fire escapes, balconies) - the
-   *   base and far-LOD geometry is identical either way; grid: false = no global base / detail buffers (tile builders)
+   *   base and far-LOD geometry is identical either way; grid: false = no global base / detail buffers (tile builders);
+   *   windowShadows (true): false = the window units cast no shadow (the shell's covers theirs at a phone's shadow size)
    */
   constructor(region, opts = {}) {
     this.region = region;
@@ -1248,6 +1249,7 @@ export class BuildingBuilder {
     this.maxWindows = opts.maxWindows ?? 70000;
     this.detailFloors = opts.detailFloors ?? 6; // real openings on the lowest N floors (street level); texture windows above
     this.nearDetail = opts.nearDetail !== false;
+    this.winShadows = opts.windowShadows !== false;
     this.heights = opts.heights || null; // BuildingHeights (style.massing: party walls, the sky occlusion)
     this.roofKit = opts.roofKit || null; // style.massing: { [piece name]: (buf, x, z, y, sx, sz, sy, ang) => void } (rooftopPiece)
     this.kit = (this.style.massing === true || this.style.kit === 'upper') && opts.kit ? opts.kit : null; // the building kit (loadBuildingKit; with style.massing, or style.kit 'upper': all but the ground-floor frontages and the window add-ons, a city that dresses those itself): a KitPlan per detail cell
@@ -2756,7 +2758,7 @@ export class BuildingBuilder {
       lod.position.set(c.cx, 40, c.cz);
       const near = new THREE.Group(); near.name = 'buildings-near';
       const mn = (rn ? RelBuf.merge(c.near, c.rel) : c.near).build(mats, 'buildings-near-walls'); if (mn) near.add(mn);
-      const mw = c.wins.build(mats, unit); if (mw) near.add(mw);
+      const mw = c.wins.build(mats, unit, this.winShadows); if (mw) near.add(mw);
       for (const m of near.children) { m.position.set(-c.cx, -40, -c.cz); m.updateMatrix(); }
       const far = c.far.build(mats, 'buildings-far') || new THREE.Object3D();
       far.position.set(-c.cx, -40, -c.cz); far.updateMatrix();
@@ -2849,7 +2851,7 @@ export class TileBuildingBuilder extends BuildingBuilder {
         const near = new THREE.Group(); near.name = 'buildings-near';
         const mn = (rn ? RelBuf.merge(c.near, c.rel) : c.near).build(mats, 'buildings-near-walls'); if (mn) { near.add(mn); bytes(mn); out.tris += c.near.tris + (rn ? c.rel.tris : 0); }
         yield;
-        const mw = c.wins.build(mats, unit); if (mw) { near.add(mw); bytes(mw); out.tris += c.wins.n * UNIT_WINDOW_TRIS; out.windows = (out.windows || 0) + c.wins.n; }
+        const mw = c.wins.build(mats, unit, this.winShadows); if (mw) { near.add(mw); bytes(mw); out.tris += c.wins.n * UNIT_WINDOW_TRIS; out.windows = (out.windows || 0) + c.wins.n; }
         for (const m of near.children) { m.position.set(-c.cx, -40, -c.cz); m.updateMatrix(); }
         e.near = near;
         yield;
