@@ -25,7 +25,7 @@
 // Streaming (default with a renderer; `streaming: false` / ?nostream=1 = everything at load): building geometry is
 // built per tile around the camera by a TileStreamer (world.streamer, world.buildingTiles); the static colliders are
 // kept per sector as they are added and, from the first update on, live only near the camera (streaming.sector,
-// ColliderGrid.page).
+// ColliderGrid.page); the ground raster's far pages are kept packed (streaming.rasterRadius, PagedRaster.pack).
 // Phase hooks then see only the tiles built at load (within streaming.spawnRadius of the spawn, plus pinned ones):
 // a plugin that edits merged building geometry needs its tiles pinned (streaming.pin), or they are rebuilt unedited.
 // streaming.far (opt-in): every district building is also a box in the far city (FarBuildings.js, world.farBuildings),
@@ -117,6 +117,8 @@ export const DEFAULT_STREAMING = {
   sector: 256,          // m: the sector grid. The static colliders are kept per sector, packed, as they are added, and
   colliderRadius: 320,  // from the first update on live only where their sector's boxes come within this of the camera
   colliderKeep: 160,    // (ColliderGrid.page, focus), let go of past this much more. 0: every collider stays live
+  rasterRadius: 1500,   // m: the ground raster's 512 m pages farther than this from the camera kept packed (PagedRaster.pack,
+                        // one a frame; a tile build or query there opens one again). 0: none packed
 };
 
 /** Streaming options: o.streaming (false | true | {...}); off headless (no renderer) and with ?nostream=1. */
@@ -1391,6 +1393,9 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
       // the colliders near the camera live, the rest packed per sector (each kept so as it was added; all of them live
       // until this first focus: the load and the game's own additions read every box)
       if (C.paged) C.focus(v.x, v.z, SO.colliderRadius, SO.colliderKeep);
+      // the raster's far pages packed, one a frame, looked at again once the camera moved 64 m
+      const R = this.raster, P = this._rasterAt || (this._rasterAt = { x: Infinity, z: 0, busy: false });
+      if (R && SO.rasterRadius > 0 && (P.busy || Math.abs(v.x - P.x) + Math.abs(v.z - P.z) > 64)) { P.x = v.x; P.z = v.z; P.busy = R.pack(v.x, v.z, SO.rasterRadius, 1) > 0; }
       // tile builds reuse pooled scratch buffers; give them back to the GC after 5 s without streaming work
       this._streamIdle = S.stats.pending || S.stats.building ? 0 : (this._streamIdle || 0) + dt;
       if (this._streamIdle > 5 && !this._poolFreed) { releaseTileBuffers(); this._poolFreed = true; } else if (!this._streamIdle) this._poolFreed = false;

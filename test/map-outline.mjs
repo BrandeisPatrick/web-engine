@@ -14,7 +14,7 @@ const fixture = () => JSON.parse(fs.readFileSync(new URL('./fixtures/map-outline
 
 // ---- the paged raster: Raster's cells, page by page (random polygons, every fill mode, a box not on whole metres)
 {
-  let seed = 7, bad = 0, n = 0;
+  let seed = 7, bad = 0, n = 0, packs = 0, open = 0;
   const rnd = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296);
   for (let t = 0; t < 12; t++) {
     const minX = -1460.5 + rnd() * 30, minZ = -900 + rnd() * 30, maxX = minX + 300 + rnd() * 1200, maxZ = minZ + 300 + rnd() * 900;
@@ -26,6 +26,7 @@ const fixture = () => JSON.parse(fs.readFileSync(new URL('./fixtures/map-outline
       const bits = 1 << Math.floor(rnd() * 7), mode = ['or', 'clear', 'max', 'set'][Math.floor(rnd() * 4)];
       A.fillPolygon([ring], bits, mode); B.fillPolygon([ring], bits, mode);
     }
+    if (t % 3 === 1) { const x = minX + rnd() * (maxX - minX), z = minZ + rnd() * (maxZ - minZ); packs += B.pack(x, z, 150); open += B.pages.filter(Boolean).length; } // the far pages packed, opened again as they are read below
     const line = new Uint8Array(A.w);
     for (let k = 0; k < A.h; k++) { B.row(k, line); for (let i = 0; i < A.w; i++) { n++; if (A.data[k * A.w + i] !== B.cell(i, k) || line[i] !== B.cell(i, k)) bad++; } }
     for (let q = 0; q < 1000; q++) {
@@ -33,7 +34,14 @@ const fixture = () => JSON.parse(fs.readFileSync(new URL('./fixtures/map-outline
       if (A.get(x, z) !== B.get(x, z) || (i < 0 ? -1 : A.data[i]) !== B.at(x, z) || A.any(x, z, 3, 5) !== B.any(x, z, 3, 5)) bad++;
     }
   }
-  check('PagedRaster: the same cells, rows and reads as Raster (12 boxes, 480 polygons, every fill mode)', bad === 0, `${bad} of ${n} cells and 12000 reads differ`);
+  check('PagedRaster: the same cells, rows and reads as Raster (12 boxes, 480 polygons, every fill mode, four with their far pages packed)', bad === 0 && packs > 0, `${bad} of ${n} cells and 12000 reads differ, ${packs} pages packed, ${open} left open`);
+  const Q = new PagedRaster(0, 0, 2048, 2048, 1);
+  Q.fillPolygon([[[100, 100], [1900, 300], [1000, 1900]]], 5);
+  const raw = Q.bytes, sum = (R) => { let v = 0; for (let k = 0; k < R.h; k += 7) for (let i = 0; i < R.w; i += 3) v += R.cell(i, k) * ((i + k) % 13); return v; }, s0 = sum(Q);
+  const one = Q.pack(0, 0, 100, 1), all = one + Q.pack(0, 0, 100), small = Q.bytes;
+  Q.set(2000, 2000, 9); // a write opens its page
+  check('PagedRaster.pack: the far pages packed (one at a time with max), the same cells read, a write reopens its page', one === 1 && all === 15 && small < raw / 10 && Q.pages.filter(Boolean).length === 2 && Q.cell(2000, 2000) === 9 && (Q.set(2000, 2000, 0), sum(Q) === s0),
+    `${one} + ${all - one} pages packed, ${raw} -> ${small} bytes`);
   const P = new PagedRaster(0, 0, 2048, 2048, 1, { keep: (x0, z0) => x0 < 512 && z0 < 512 });
   P.fillPolygon([[[-10, -10], [2100, -10], [2100, 2100], [-10, 2100]]], 3);
   check('PagedRaster: only the kept pages are allocated', P.pages.filter(Boolean).length === 1 && P.bytes === 512 * 512, `${P.pages.filter(Boolean).length} of ${P.pages.length} pages`);
