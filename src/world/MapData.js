@@ -13,10 +13,20 @@
 //     rail: [{ p, k, b?, e? }], trees / signals / lamps: [[x, z]],
 //     el?: [{ p: polyline, m? }] an elevated railway the game builds (one polyline per track; Props keeps trees and
 //          lamp poles out from under it) }
+// Version 2 (v: 2) adds a map that is not a square; a city.json without `charted` is charted over its `bounds` box:
+//   charted: [ring, ...] the outline: outer rings, counter-clockwise in x/z (signedArea > 0; read either way), no holes
+//   parts: [{ name, kind: 'core' | 'district' | 'corridor', ref? }]   what the outline is made of (map screen, checks)
+//   ends: [{ p: [x, z], h, c, n }]   where a road leaves the outline: heading out of it, OSM class, name (read only)
+//   starts: [{ name, p: [x, z], h }]   named places to begin a drive
+//   ground: 'land' | 'water'   what lies where nothing is mapped (the sea is drawn only from `land` rings, so an inland
+//           map, no `land` rings, has none); bounds: the box round everything charted; outer: that box plus a margin,
+//           { minX, maxX, minZ, maxZ } (v1: a number, the edge of a square round the bake centre)
+// Headings (h) are spawn headings: radians, 0 faces -Z (north), positive turns left (Object3D.rotation.y).
 // prepareMapData() shifts everything by the spawn point (world origin = spawn) and returns the world-frame
 // bounds / outer box; the offset (bake = world + offset) is what Terrain.setOffset and plugins use.
-import { mulberry32, pointInRing } from './geom.js';
+import { mulberry32, pointInRing, RingIndex, ringBounds, sanitizeRing, signedArea } from './geom.js';
 import { roadStyle } from './RoadNetwork.js';
+import { lineBoxes } from './Cutting.js';
 import { SPLIT, SIDE, RANK, FREEWAY, MIN_PAVED, MIN_MAP_LANE } from './standard.js';
 
 /** Array keys of the city.json contract (missing ones are filled with []). */
@@ -38,12 +48,20 @@ export async function loadMapData(url = `${assetBase()}map/city.json`, opts) {
   return validateMapData(await res.json(), opts);
 }
 
+/** The map's outer box in the bake frame: city.json `outer` as a box, or a number (the edge of a centred square; 9000). */
+export function outerBake(data) {
+  const o = data && data.outer;
+  if (o && typeof o === 'object') return { minX: o.minX, maxX: o.maxX, minZ: o.minZ, maxZ: o.maxZ };
+  const h = (o || 9000) / 2;
+  return { minX: -h, maxX: h, minZ: -h, maxZ: h };
+}
+
 /**
  * Fill missing arrays, merge the short splits (mergeShortSplits), narrow ways that overlap one beside them
- * (fitSideBySide), find the spawn and shift the whole map so the spawn is the world origin (in place).
+ * (fitSideBySide), find the spawn and shift the whole map so the spawn is the world origin (in place; the v2 fields too).
  * @param {object} data city.json
  * @param {object} [spawnOpts] see findSpawn
- * @returns {{ offset: {x, z}, bounds, outerBox, spawn: { headingRad, road } }}
+ * @returns {{ offset: {x, z}, bounds, outerBox, spawn: { headingRad, road }, charted: Charted, parts: object[], ends: object[], starts: object[], ground: string }}
  */
 export function prepareMapData(data, spawnOpts = {}) {
   for (const k of MAP_KEYS) if (!Array.isArray(data[k])) data[k] = [];
@@ -65,13 +83,94 @@ export function prepareMapData(data, spawnOpts = {}) {
   if (Array.isArray(data.uses)) data.uses.forEach(shPoly); // (kept absent in a map baked before its land use: Verge.js)
   data.roads.forEach((r) => shRing(r && r.p)); data.rail.forEach((r) => shRing(r && r.p)); data.el.forEach((r) => shRing(r && r.p));
   data.trees.forEach(sh); data.signals.forEach(sh); data.lamps.forEach(sh);
-  const outer = (data.outer || 9000) / 2;
+  if (Array.isArray(data.charted)) { data.charted = data.charted.map((r) => sanitizeRing(r)).filter(Boolean); data.charted.forEach(shRing); }
+  for (const k of ['ends', 'starts']) if (Array.isArray(data[k])) data[k].forEach((e) => sh(e && e.p));
+  const ob = outerBake(data);
+  const bounds = { minX: b.minX - ox, maxX: b.maxX - ox, minZ: b.minZ - oz, maxZ: b.maxZ - oz };
   return {
     offset: { x: ox, z: oz },
-    bounds: { minX: b.minX - ox, maxX: b.maxX - ox, minZ: b.minZ - oz, maxZ: b.maxZ - oz },
-    outerBox: { minX: -outer - ox, maxX: outer - ox, minZ: -outer - oz, maxZ: outer - oz },
+    bounds,
+    outerBox: { minX: ob.minX - ox, maxX: ob.maxX - ox, minZ: ob.minZ - oz, maxZ: ob.maxZ - oz },
     spawn: { headingRad: sp.heading, road: sp.name },
+    charted: new Charted(data.charted && data.charted.length ? data.charted : [[[bounds.minX, bounds.minZ], [bounds.maxX, bounds.minZ], [bounds.maxX, bounds.maxZ], [bounds.minX, bounds.maxZ]]]),
+    parts: Array.isArray(data.parts) ? data.parts : [], ends: Array.isArray(data.ends) ? data.ends : [], starts: Array.isArray(data.starts) ? data.starts : [],
+    ground: data.ground || (data.land.length ? 'water' : 'land'),
   };
+}
+
+/** True when segment a-b crosses the box [x0, x1] x [z0, z1] (Liang-Barsky). */
+function segBox(ax, az, bx, bz, x0, z0, x1, z1) {
+  let t0 = 0, t1 = 1;
+  const dx = bx - ax, dz = bz - az;
+  for (const [p, q] of [[-dx, ax - x0], [dx, x1 - ax], [-dz, az - z0], [dz, z1 - az]]) {
+    if (p === 0) { if (q < 0) return false; continue; }
+    const r = q / p;
+    if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; } else { if (r < t0) return false; if (r < t1) t1 = r; }
+  }
+  return true;
+}
+
+/**
+ * The charted area (world frame): the outline's rings (city.json `charted`, else the `bounds` box). MapWorld.charted.
+ *   has(x, z)                inside
+ *   edge(x, z, max?)         distance (m) to the outline, `max` when farther (stops looking past it)
+ *   touches(x0, z0, x1, z1)  the area meets the box
+ *   walls(inset, y0?, y1?)   collider boxes [minX, minY, maxX, maxY, minZ, maxZ, nx, nz] of a wall `inset` m inside
+ *                            the outline, face normal inward (Cutting.lineBoxes: a car slides along a slanted run)
+ */
+export class Charted {
+  /** @param {number[][][]} rings */
+  constructor(rings) {
+    this.rings = rings;
+    this.index = rings.map((r) => new RingIndex(r));
+    this.bb = rings.map(ringBounds);
+  }
+  has(x, z) {
+    for (let j = 0; j < this.rings.length; j++) { const b = this.bb[j]; if (x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ && this.index[j].contains(x, z)) return true; }
+    return false;
+  }
+  edge(x, z, max = Infinity) {
+    let d2 = max * max;
+    for (let j = 0; j < this.rings.length; j++) {
+      const b = this.bb[j], ox = Math.max(b.minX - x, 0, x - b.maxX), oz = Math.max(b.minZ - z, 0, z - b.maxZ);
+      if (ox * ox + oz * oz >= d2) continue;
+      const r = this.rings[j];
+      for (let i = 0, k = r.length - 1; i < r.length; k = i++) {
+        const ax = r[k][0], az = r[k][1], ex = r[i][0] - ax, ez = r[i][1] - az, L2 = ex * ex + ez * ez;
+        const t = L2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / L2)) : 0, px = ax + ex * t - x, pz = az + ez * t - z;
+        if (px * px + pz * pz < d2) d2 = px * px + pz * pz;
+      }
+    }
+    return Math.sqrt(d2);
+  }
+  touches(x0, z0, x1, z1) {
+    for (let j = 0; j < this.rings.length; j++) {
+      const b = this.bb[j], r = this.rings[j];
+      if (b.maxX < x0 || b.minX > x1 || b.maxZ < z0 || b.minZ > z1) continue;
+      if (this.index[j].contains(x0, z0)) return true; // the box inside the ring
+      for (let i = 0, k = r.length - 1; i < r.length; k = i++) if (segBox(r[k][0], r[k][1], r[i][0], r[i][1], x0, z0, x1, z1)) return true;
+    }
+    return false;
+  }
+  walls(inset, y0 = -20, y1 = 40) {
+    const out = [], y = () => [y0, y1];
+    for (const r of this.rings) {
+      const n = r.length, s = Math.sign(signedArea(r)) || 1, nrm = [];
+      for (let i = 0; i < n; i++) { const a = r[i], b = r[(i + 1) % n], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; nrm.push([(-s * (b[1] - a[1])) / L, (s * (b[0] - a[0])) / L]); }
+      // the inset ring: each corner where the two inset edges meet (a sharp corner cut at 3 x inset)
+      const pts = [];
+      for (let i = 0; i < n; i++) {
+        const p = nrm[(i + n - 1) % n], q = nrm[i], c = 1 + p[0] * q[0] + p[1] * q[1], v = r[i];
+        if (c > 2 / 9) pts.push([v[0] + (inset * (p[0] + q[0])) / c, v[1] + (inset * (p[1] + q[1])) / c]);
+        else pts.push([v[0] + inset * p[0], v[1] + inset * p[1]], [v[0] + inset * q[0], v[1] + inset * q[1]]);
+      }
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[i], b = pts[(i + 1) % pts.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (L > 1e-6) lineBoxes(a, b, [(-s * (b[1] - a[1])) / L, (s * (b[0] - a[0])) / L], y, out);
+      }
+    }
+    return out;
+  }
 }
 
 /**

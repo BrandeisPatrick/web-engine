@@ -19,12 +19,13 @@ import { RBIT } from './RoadNetwork.js';
 import { VERGE as V, LAND } from './standard.js';
 import { pointInRing, mulberry32 } from './geom.js';
 
-/** A sum table of the raster's bits b (1 m cells): count(x0, z0, x1, z1) of cells set in the box. */
+/** A sum table of the raster's bits b (1 m cells; a PagedRaster): count(x0, z0, x1, z1) of cells set in the box. */
 function sumTable(r, b) {
-  const W = r.w + 1, T = new Uint32Array(W * (r.h + 1));
+  const W = r.w + 1, T = new Uint32Array(W * (r.h + 1)), line = new Uint8Array(r.w);
   for (let k = 0; k < r.h; k++) {
     let row = 0;
-    for (let i = 0; i < r.w; i++) { row += r.data[k * r.w + i] & b ? 1 : 0; T[(k + 1) * W + i + 1] = T[k * W + i + 1] + row; }
+    r.row(k, line);
+    for (let i = 0; i < r.w; i++) { row += line[i] & b ? 1 : 0; T[(k + 1) * W + i + 1] = T[k * W + i + 1] + row; }
   }
   const cl = (v, n) => Math.max(0, Math.min(n, v));
   return (x0, z0, x1, z1) => {

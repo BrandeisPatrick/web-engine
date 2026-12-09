@@ -34,6 +34,7 @@ import { buildShoreField, createWaterMaterial, makeNoiseTexture, Water } from '.
 import { textureBase, sharedTextureManifest, manifestListsSet } from '../render/TextureSets.js';
 import { Boats, createBoatMaterial, fishingBoatGeometry, sailboatGeometry, launchGeometry } from './Boats.js';
 import { roadStyle } from './RoadNetwork.js';
+import { outerBake } from './MapData.js';
 import { LAWN } from './Ground.js';
 
 /** (x, z) => true where a street leaves the bank for a bridge deck (an end of a drivable bridge, its carriageway and
@@ -1151,8 +1152,8 @@ export class Waterfront {
 
 // ====================================================================== far land
 /**
- * Mesh of farland.json outside the map square: terrain (sea cells dropped, coast cells kept with the sea
- * vertices pushed under the water), a crack-filling curtain along the square's edge, city blocks on the flats
+ * Mesh of farland.json outside the map's outer box (MapData outerBake): terrain (sea cells dropped, coast cells kept with
+ * the sea vertices pushed under the water), a crack-filling curtain along the box's edge, city blocks on the flats
  * (denser / taller in `clusters`) and container cranes along the `cranes.region` waterfront. Triangles are
  * emitted far -> near from the map centre (painter order for the depth-compressed part).
  * F (bake frame): natural(bx, bz) -> no city (e.g. a national park headland), urbanMax(bx, bz) -> height (m) above
@@ -1161,14 +1162,15 @@ export class Waterfront {
  */
 export function buildFarLand(j, world, level, F = {}) {
   const off = world.offset || { x: 0, z: 0 };
-  const HALF = (world.data && world.data.outer ? world.data.outer : 9000) / 2;
+  const ob = outerBake(world.data); // the map's outer box (bake frame): the far land lies outside it
   const n = j.nx, cell = j.cell, x0 = j.origin[0], z0 = j.origin[1];
   const H = j.h;
   const S = world.surface;
   const OB = world.outerBox;
   const hAt = (i, k) => H[clamp(k, 0, n - 1) * n + clamp(i, 0, n - 1)];
-  const inBox = (bx, bz) => bx > -HALF + 1 && bx < HALF - 1 && bz > -HALF + 1 && bz < HALF - 1;
-  const onBoxEdge = (bx, bz) => Math.abs(Math.abs(bx) - HALF) < 1 && Math.abs(bz) <= HALF + 1 || Math.abs(Math.abs(bz) - HALF) < 1 && Math.abs(bx) <= HALF + 1;
+  const inBox = (bx, bz) => bx > ob.minX + 1 && bx < ob.maxX - 1 && bz > ob.minZ + 1 && bz < ob.maxZ - 1;
+  const onBoxEdge = (bx, bz) => (Math.abs(bx - ob.minX) < 1 || Math.abs(bx - ob.maxX) < 1) && bz >= ob.minZ - 1 && bz <= ob.maxZ + 1
+    || (Math.abs(bz - ob.minZ) < 1 || Math.abs(bz - ob.maxZ) < 1) && bx >= ob.minX - 1 && bx <= ob.maxX + 1;
   const SEA_Y = level - 14;
   // ---- vertex heights (world y)
   const Y = new Float32Array(n * n), U = new Float32Array(n * n);
@@ -1218,7 +1220,7 @@ export function buildFarLand(j, world, level, F = {}) {
   // terrain cells outside the square
   for (let k = 0; k < n - 1; k++) for (let i = 0; i < n - 1; i++) {
     const bx0 = x0 + i * cell, bz0 = z0 + k * cell, bx1 = bx0 + cell, bz1 = bz0 + cell;
-    if (bx0 >= -HALF - 1 && bx1 <= HALF + 1 && bz0 >= -HALF - 1 && bz1 <= HALF + 1) continue;
+    if (bx0 >= ob.minX - 1 && bx1 <= ob.maxX + 1 && bz0 >= ob.minZ - 1 && bz1 <= ob.maxZ + 1) continue;
     const hs = [hAt(i, k), hAt(i + 1, k), hAt(i, k + 1), hAt(i + 1, k + 1)];
     if (hs.every((h) => h <= 0.5)) continue;
     const d = Math.hypot((bx0 + cell / 2) - off.x - cxm, (bz0 + cell / 2) - off.z - czm);
@@ -1253,7 +1255,7 @@ export function buildFarLand(j, world, level, F = {}) {
   const G = 230;
   let blocks = 0;
   outer: for (let bz = z0 + G; bz < -z0 - G; bz += G) for (let bx = x0 + G; bx < -x0 - G; bx += G) {
-    if (Math.abs(bx) < HALF + 150 && Math.abs(bz) < HALF + 150) continue;
+    if (bx > ob.minX - 150 && bx < ob.maxX + 150 && bz > ob.minZ - 150 && bz < ob.maxZ + 150) continue;
     const px = bx + (rnd() - 0.5) * G * 0.7, pz = bz + (rnd() - 0.5) * G * 0.7;
     const h = sampleH(px, pz);
     if (h < 1.5 || natural(px, pz)) continue;
