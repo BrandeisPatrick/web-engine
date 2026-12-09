@@ -312,8 +312,9 @@ perf` uses.
 
 The first step of growing the maps past their squares. `test/fixtures/long-map.mjs` writes a map of one freeway `km`
 long running north (three lanes each way, an interchange every 2 to 3 km with four ramps, a cross street on a bridge
-and a few local streets, two rows of buildings on each side, street trees); `--angle` turns it, which grows the
-bounding box and so the ground raster. `/dev/long-map.html?km=20` shows it as the city kit dressed as Atlanta,
+and a few local streets, two rows of buildings on each side, street trees), a v2 map whose outline (`charted`) is
+its strip, 1.44 km wide; `--angle` turns it, which grows the bounding box but not the outline, so whatever still
+grows with the box shows. `/dev/long-map.html?km=20` shows it as the city kit dressed as Atlanta,
 with Atlanta's tiers (cutting, walls, trees, traffic). The tool loads that page per length and tier in headless Chrome
 on the GPU, vsync off and render scale held at 1, and prints a table per tier: the load by MapWorld's own phases, the
 heap's high-water mark while loading (garbage included) and the heap after a forced GC (and its ArrayBuffer share), the
@@ -332,6 +333,14 @@ raster goes to it); the frame does not move. The phone's heap meets 350 MB at ab
 km the building tiles (a fixed 7 by 7 grid over the bounds) are 2.9 km long and the desktop drive has two frames over
 50 ms, in the render. Turned 45 degrees, the raster and the cutting's mask grow with the square of the length: the
 phone's heap meets 350 MB at about 8 km, and at 20 km the map does not load (`Invalid array length` in Cutting.js).
+
+Second reading (2026-12-09, the fixture now with its outline, after the cutting's lattice and mask were paged, the
+verge's sum tables became a band and its land use kept to the outline): turned 45 degrees, the phone's heap after GC
+is 195, 280 and 477 MB at 5, 10 and 20 km (the commit before: 227 and 398, and 20 km did not load), 17 to 20 MB a km
+instead of 34, and the high-water mark while loading 10 km about half (555 MB instead of 1,157); the load at 10 km
+takes 4.2 s instead of 6.7. On the straight map the heap per km stays about 10.5 MB (what these structures cost there
+was garbage while loading) and the load at 20 km takes about 0.3 s (7 %) longer. What still grows with the box on a
+turned map is mostly the verge's 4 m class grids and their texture (about 100 MB at 20 km).
 
 ## Working as a team on one machine
 

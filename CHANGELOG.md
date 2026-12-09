@@ -33,6 +33,27 @@
   cutting's mask grow with the square of the length); the frame barely moves; the traffic worker gets 0.03 MB a km and
   no raster. Turned 45 degrees, 20 km does not load: the cutting's 1 m mask over the lowered freeway's bounding box
   overflows an array.
+- The buffers that still grew with a map's box now follow its outline (the plan to grow the maps past their
+  squares): a long arm at an angle costs its length, not its box. On the four cities nothing changes: the raster,
+  verge (classes, texture, trees, islands), colliders, corner map data, ground heights, the worker's ground query and
+  Atlanta's cutting (outline, floor heights, normals) are identical to the last commit, and the 26 bench pictures are
+  within perf's limits of their goldens (19 the same picture, Miami's other seven off by the load-to-load noise the
+  last commit shows too).
+  - The cutting's floor lattice (2 m) and the 1 m mask its outline is traced from are `PagedRaster`s in 128 m pages
+    made only where a lowered way writes (`PagedRaster` gains `set`, `rect`, `type`, `init`); the mask's distances are
+    worked out over 512 m blocks of those pages with a 42 m margin (exact where they are read), its specks removed by
+    a flood that stops at 40 cells. `CutSurface(data, top)` and `sampleLevel(level, x, z, top)` read a lattice point on
+    no page as the ground's height.
+  - The verge's two sum tables (building and road counts, over the box: 125 MB each on a 20 km straight map) are a
+    band of 64 rows that moves down with the queries, the same counts; its land use (woods, rough grass, aprons) covers
+    charted land only, so the tree budget goes inside the outline (a map without an outline: as before).
+  - The long-map fixture is a v2 map with its strip as the outline, so a turned map shows what still grows with the
+    box.
+  On the long map (`tools/checks/long-map.mjs`, phone tier, heap after GC; the commit before, same fixture, in
+  brackets): turned 45 degrees 195 MB at 5 km (227), 280 at 10 km (398) and 477 at 20 km (did not load), 17 to 20 MB
+  a km instead of 34; at 10 km the high-water mark while loading about half (555 MB, 1,157) and the load 4.2 s (6.7).
+  Straight, the heap per km is unchanged (about 10.5 MB) and the high-water mark at 20 km a little lower (630 MB, 669),
+  but the load takes about 0.3 s (7 %) longer at 20 km (the paged cutting and the third pass of the sum band).
 - Deck forks, ramps side by side and the last rough places of rule 1.12 (the owner: "The road is not very flat.
   Sometimes also it looks flat, but it's not very flat."). Before and after, per place:
   - Where a ramp leaves a deck (a fork, three deck pieces at one node) each branch was rounded on its own and ended

@@ -497,7 +497,7 @@ export class RoadNetwork {
       this.cutPlan = planCut(this);
       const d = cutSurface(this, this.cutPlan);
       if (d) {
-        this.surface.cut = new CutSurface(d);
+        this.surface.cut = new CutSurface(d, (x, z) => this.surface.topAt(x, z));
         this.lowKeys = new Set([...this.cutPlan.lowered.values()].flatMap((l) => l.pts.map((p) => this.nodeKey(p))));
         if (this.raster) this.raster.fillPolygon(d.rings, RBIT.ROAD);
         // every other road over it goes across on a deck
