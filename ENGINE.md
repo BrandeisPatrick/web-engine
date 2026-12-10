@@ -779,12 +779,12 @@ texel of an integer render target, every mip level, read back once) and each tex
   sparkle: night New York) and night New York's shop interiors (a room's photo seen up close shows the 4 x 4 blocks).
   The console line's `left:` names any marked texture it could not take (a size not a multiple of 4, not RGBA8).
 - What it buys, measured on an Apple M4 in headless Chrome at the bench views' sizes: the desktop tier's textures
-  1,345 to 546 MB (Atlanta) and 1,356 to 548 MB (night New York), the phone tier's 302 to 114 and 266 to 112 MB; the
-  load 0.3 to 0.6 s longer, under the loading screen; the GPU frame 2 to 4 % cheaper (less to fetch). Each
+  1,345 to 559 MB (Atlanta) and 1,356 to 584 MB (night New York), the phone tier's 302 to 117 and 266 to 123 MB; the
+  load 0.25 to 0.55 s longer, under the loading screen; the GPU frame 2 to 4 % cheaper (less to fetch). Each
   texture's error as the GPU decodes it is about 41 dB (median; BC) and 40 dB (ETC2), the bench views' pictures
-  differ from the uncompressed ones in under 1.5 % of their pixels by more than 8 of 255 (mostly the leaves'
-  alpha-tested edges). Phones keep their 512 photo sets: compressed, the 1024 sets would fit their memory (142 MB)
-  but double their download (19.5 MB against the budget's 10).
+  differ from the uncompressed ones in under 1.5 % of their pixels by more than 8 of 255 (ETC2: 2.6 %; mostly the
+  leaves' alpha-tested edges). Phones keep their 512 photo sets: compressed, the 1024 sets would fit their memory
+  (about 145 MB) but double their download (19.5 MB against the budget's 10).
 
 ## Animation, input and camera
 

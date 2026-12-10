@@ -14,19 +14,20 @@
     BuildingKit, the landmarks, night New York's signs and street kit.
   - The tiers' `textures.compress` (on for both); `?set=textures.compress:false` is the A/B, `:etc` the phone
     formats on a desktop that lists them, `?texpsnr` logs each texture's error.
-  - Apple M4, headless Chrome, the bench views: GPU textures on the desktop tier 1,345 to 546 MB (Atlanta) and
-    1,356 to 548 MB (night New York), on the phone tier 302 to 114 MB and 266 to 112 MB; the heap 5 MB lower. Each
-    texture's error as the GPU decodes it: median 41 dB (BC, both tiers), 40 dB (ETC2, phone tier), the lowest a
-    kit's normal sheet at 27 dB. The bench views' pictures against the uncompressed ones: 0.03 to 1.4 % of pixels
-    off by more than 8 of 255 (Atlanta), mostly the leaves' alpha-tested edges; no 4 x 4 blocks in the close shots of
-    facades and signs. The load: 0.4 to 0.6 s longer on the desktop tier (the encoding 1.1 to 1.2 s), 0.3 to
-    0.6 s on the phone tier (ETC2 the slower), all under the loading screen; no long frame after it; the played
+  - Apple M4, headless Chrome, the bench views: GPU textures on the desktop tier 1,345 to 559 MB (Atlanta) and
+    1,356 to 584 MB (night New York), on the phone tier 302 to 117 MB and 266 to 123 MB; the heap 5 MB lower, the
+    download the same. Each texture's error as the GPU decodes it: median 41 dB (BC, both tiers), 40 dB (ETC2, phone
+    tier), the lowest a kit's normal sheet at 27 dB. The bench views' pictures against the uncompressed ones: 0.03
+    to 1.4 % of pixels off by more than 8 of 255 (BC; ETC2 up to 2.6 %), mostly the leaves' alpha-tested edges and
+    sign outlines; no 4 x 4 blocks in the close shots of facades and signs. The load: 0.3 to 0.55 s longer on the
+    desktop tier (the encoding 1.0 to 1.2 s), 0.25 to 0.5 s on the phone tier (ETC2 the slower), all under the
+    loading screen; no long frame after it; the played
     frame as before (night New York median 12.6 ms, Atlanta 14.7, no shader compiled after ready). The GPU frame
     is cheaper in every bench pose (`perf-ab`, base and tip alternated twice): 0.38 to 0.65 ms on Atlanta's desktop
     tier (3 to 4 %), 0.19 to 0.27 ms on night New York's, 0.06 to 0.08 ms on the phone tiers (2 %).
   - Left as they were, from the pictures: the ground sets' normal maps (BC1's coarse normals sparkle on night New
     York's wet road) and the shop interiors (a room's photo seen up close shows the blocks).
-  - The phone tier keeps its 512 photo sets. Compressed, the 1024 sets would fit its memory (142 MB for Atlanta,
+  - The phone tier keeps its 512 photo sets. Compressed, the 1024 sets would fit its memory (about 145 MB for Atlanta,
     against 302 today and 458 uncompressed) and sharpen facades seen at a grazing angle, but they double the
     download (19.5 MB against the phone budget of 10); KTX2 twins (Miami's are 61 % of their JPGs) would still be
     about 15 MB. `?set=atl.textures:textures,atl.pbrSize:1024` shows it.
