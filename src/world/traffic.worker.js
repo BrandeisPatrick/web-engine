@@ -1,7 +1,7 @@
 // Traffic simulation Web Worker (module worker; created by Traffic.js with
 //   new Worker(new URL('./traffic.worker.js', import.meta.url), { type: 'module' })  -> bundled by Vite).
 // Runs the same TrafficSim core as the main thread; never sees the terrain (ground heights arrive baked).
-//   in : { type: 'init', roads, signals, heights, index, spawn, seed, count, mix, types (TRAFFIC_TYPES) }            -> { type: 'ready', buf, t, buildMs, lanes }
+//   in : { type: 'init', roads, signals, heights, index, spawn, seed, count, density, mix, types (TRAFFIC_TYPES) }            -> { type: 'ready', buf, t, buildMs, lanes }
 //        { type: 'step', dt, seq, view: f32[3 + 16], hasPv, player: f32[9], hasPlayer, sig: u8[], bufs: [ArrayBuffer] }
 //   out: { type: 'poses', buf (transferred), t, seq, stepMs, summary }  - one answer per step
 // Pose buffers (POSE_STRIDE floats per vehicle) are double-buffered: the main thread returns the snapshot it no longer
@@ -37,7 +37,7 @@ self.onmessage = (ev) => {
     try {
       const t0 = performance.now();
       for (const T of m.types || []) addTrafficType(T.name, T); // the model cars the page registered
-      sim = new TrafficSim({ roads: m.roads, signals: m.signals, baked: { heights: m.heights, index: m.index }, spawn: m.spawn, seed: m.seed, count: m.count, mix: m.mix || null, ...(m.area || {}) });
+      sim = new TrafficSim({ roads: m.roads, signals: m.signals, baked: { heights: m.heights, index: m.index }, spawn: m.spawn, seed: m.seed, count: m.count, density: m.density || null, mix: m.mix || null, ...(m.area || {}) });
       sim.build();
       n = sim.vehicles.length * POSE_STRIDE;
       free.push(new Float32Array(n));

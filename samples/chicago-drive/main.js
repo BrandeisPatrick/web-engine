@@ -55,7 +55,7 @@ startCity({
   time: MORNING,
   world: chicagoWorld,
   models: ({ desk }) => (desk ? F.types : F.cars.map((c) => c.type)), // phones: only the drivable cars
-  traffic: ({ desk }) => ({ mix: { taxi: 0.08, bus: 0.05, pickup: 0.03, ...F.mix() }, area: { recycleRadius: desk ? 320 : 260, spawnRadius: desk ? 250 : 200 } }),
+  traffic: ({ desk }) => ({ mix: F.mix({ taxi: 0.08, bus: 0.05, pickup: 0.03 }), area: { recycleRadius: desk ? 320 : 260, spawnRadius: desk ? 250 : 200 } }),
   postfx: chicagoPostFX,
   start: chicagoStart,
   dress: dressChicago,

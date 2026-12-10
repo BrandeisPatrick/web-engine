@@ -6,7 +6,7 @@
 // knocked about by the car, a beach ramp: props.js). This file is the city's settings; its look is dress.js (the
 // grade, the sand, the sky, the roadside, the palms: see there) on world.js (MapWorld's options and the `miami`
 // plugin: neon, beach, wet asphalt) and buildings.js, its bench views poses.js, its HUD hud.js.
-// Keys beyond the kit's: 1-4 time of day, M mute, H the help card. R puts the car back on the Dune Road or the nearest
+// Keys beyond the kit's: 1-4 time of day, N mute (M is the kit's map), H the help card. R puts the car back on the Dune Road or the nearest
 // street.
 // Query: ?quality=desktop|mobile, ?t=dusk|night|noon|golden|<hours>, ?autostart=1, ?bench=1&size=WxH (window.__sample:
 // poses chase / strip / beach / car), ?look=low (the earlier low-key grade), ?exposure=<k>, ?car=concept|sedan,
@@ -33,7 +33,7 @@ const ACTIONS = {
   ...A, throttle: { ...A.throttle, smoothing: PEDAL }, brake: { ...A.brake, smoothing: PEDAL }, steer: { ...A.steer, smoothing: STEER },
   handbrake: { type: 'button', bindings: ['Space', { padButton: B.B }, { padButton: B.RB }, { virtual: 'hb' }] },
   toggleHelp: { type: 'button', bindings: ['KeyH', { padButton: B.BACK }] },
-  mute: { type: 'button', alwaysOn: true, bindings: ['KeyM'] },
+  mute: { type: 'button', alwaysOn: true, bindings: ['KeyN'] },
 };
 TIME_KEYS.forEach((name, i) => { ACTIONS[`time.${name}`] = { type: 'button', alwaysOn: true, bindings: [`Digit${i + 1}`] }; });
 

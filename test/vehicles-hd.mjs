@@ -130,7 +130,7 @@ for (const t of HD) {
 {
   const { MapWorld } = await import('../src/world/MapWorld.js');
   for (const hdOpt of [null, { count: 5, radius: 400, midCount: 12, midRadius: 900 }]) {
-    const world = new MapWorld({ scene: new THREE.Scene(), renderer: null, forceProcedural: true, streaming: false, traffic: { count: 80, worker: false, hd: hdOpt } });
+    const world = new MapWorld({ scene: new THREE.Scene(), renderer: null, forceProcedural: true, streaming: false, traffic: { count: 80, worker: false, hd: hdOpt, area: { spawnRadius: 150 } } }); // 150 m: moving cars among the parked ones near the spawn (new cars go evenly over the area)
     await world.load();
     const T = world.traffic, sp = world.getSpawn().position;
     if (hdOpt) {
@@ -147,7 +147,7 @@ for (const t of HD) {
     const lod0 = T.meshes.reduce((a, m) => a + (m ? m.userData.nFar : 0), 0);
     if (!hdOpt) { check('traffic without hd: no ring meshes, every active vehicle in a LOD-0 slot', !T.hdMeshes && !T.midMeshes && lod0 === active, `${lod0} / ${active}`); continue; }
     const st = T.hdStats();
-    check('traffic: nearest 5 HD + next 12 mid, the rest LOD 0 (sum = active fleet)', st.hd === 5 && st.mid === 12 && lod0 + st.hd + st.mid === active, JSON.stringify(st) + ` lod0 ${lod0} active ${active}`);
+    check('traffic: nearest 5 HD + next 12 mid (moving and parked in one list), the rest LOD 0 (sum = active fleet)', st.hd + st.parkedHd === 5 && st.mid + st.parkedMid === 12 && lod0 + st.hd + st.mid === active, JSON.stringify(st) + ` lod0 ${lod0} active ${active}`);
     const P = T.pp, dAt = (i, c) => Math.hypot(P[i * 6] - c.x, P[i * 6 + 1] - c.y, P[i * 6 + 2] - c.z);
     let maxHd = 0, minRest = Infinity;
     for (let i = 0; i < T.act.length; i++) {
@@ -198,7 +198,7 @@ for (const t of HD) {
   const { MapWorld } = await import('../src/world/MapWorld.js');
   const hdT = V.makeVehicleGeometry('sedan', { lod: 'hd' }).userData.tris;
   const world = new MapWorld({ scene: new THREE.Scene(), renderer: null, forceProcedural: true, streaming: false,
-    traffic: { count: 80, worker: false, hd: { count: 8, radius: 400, tris: 2.5 * hdT, midCount: 12, midRadius: 900, midTris: 6 * 9500 } } });
+    traffic: { count: 80, worker: false, area: { spawnRadius: 150 }, hd: { count: 8, radius: 400, tris: 2.5 * hdT, midCount: 12, midRadius: 900, midTris: 6 * 9500 } } });
   await world.load();
   const T = world.traffic, sp = world.getSpawn().position;
   T.prepareHD();

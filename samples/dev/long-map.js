@@ -5,7 +5,7 @@
 // URL: ?km=20 (length) &angle=0 (degrees: the map turned, its bounding box grown) and the kit's own (?quality=mobile,
 // ?autostart=1, ?notraffic, ...). Bench pose `stand`: the chase camera's view up the freeway from the start.
 import { startCity } from '../shared/city-game.js';
-import { cityFleet, drivable } from '../shared/fleet.js';
+import { cityFleet, drivable, CITY_TRAFFIC } from '../shared/fleet.js';
 import { ATL_TIME, atlantaWorld, atlantaPostFX, dressAtlanta } from '../atlanta-drive/dress.js';
 import { HUD, applyTheme } from '../atlanta-drive/hud.js';
 import { longMap } from '../../test/fixtures/long-map.mjs';
@@ -13,6 +13,7 @@ import { longMap } from '../../test/fixtures/long-map.mjs';
 const q = new URLSearchParams(location.search);
 const map = longMap({ km: +(q.get('km') || 20), angle: +(q.get('angle') || 0) }), st = map.starts[0];
 const F = cityFleet('atlanta-drive');
+CITY_TRAFFIC['long-map'] = CITY_TRAFFIC['atlanta-drive']; // Atlanta's traffic (the kit reads it by page name)
 
 startCity({
   name: 'long-map', tag: 'long-map',
@@ -20,20 +21,20 @@ startCity({
   theme: applyTheme,
   quality: {
     storageKey: 'vibe.quality.long-map',
-    overrides: { // atlanta-drive's (traffic: its 110 and the kit's 50 freeway cars, which the kit gives Atlanta by name)
+    overrides: { // atlanta-drive's
       desktop: {
         engine: { maxPixelRatio: 1.5, adaptiveResolution: true },
         shadows: { cascades: 2, kernel: 'fast', farInterval: 4 },
         postfx: { ssr: false, volumetric: { scale: 0.25, steps: 10, maxDistance: 260, intensity: 0.45, density: 1 } },
         lights: { clustered: false },
-        world: { streamRadius: 900, streamSpawn: 600, traffic: 160, trafficHd: { count: 8, radius: 40, tris: 320000, midCount: 24, midRadius: 90, midTris: 230000, parked: true }, occlusion: false },
+        world: { streamRadius: 900, streamSpawn: 600, trafficHd: { count: 10, radius: 50, tris: 450000, midCount: 32, midRadius: 120, midTris: 440000, parked: true }, occlusion: false },
         atl: { textures: 'textures', pbrSize: 2048, treeShadows: true, treeHero: true, casterHeight: 320, trees: 16000 },
       },
       mobile: {
         engine: { maxPixelRatio: 1.25, adaptiveResolution: true },
         shadows: { cascades: 1, kernel: 'fast', singleMapSize: 1024, single: 100 },
         lights: { clustered: false },
-        world: { streamRadius: 450, streamSpawn: 400, traffic: 36, trafficHd: { count: 0, midCount: 8, midRadius: 30, parked: true } },
+        world: { streamRadius: 450, streamSpawn: 400, trafficHd: { count: 0, midCount: 12, midRadius: 45, parked: true } },
         atl: { textures: 'textures-512', pbrSize: 512, treeShadows: false, treeHero: true, casterHeight: 160 },
       },
     },
@@ -44,7 +45,7 @@ startCity({
   time: ATL_TIME,
   world: async (game) => ({ ...await atlantaWorld(game), spawn: { at: { x: st.x, z: st.z, heading: st.h } } }),
   models: ({ desk }) => (desk ? F.types : F.cars.map((c) => c.type)),
-  traffic: ({ desk }) => ({ mix: { pickup: 0.08, bus: 0.03, police: 0.02, ...F.mix() }, area: { recycleRadius: desk ? 340 : 260, spawnRadius: desk ? 270 : 200 } }),
+  traffic: () => ({ mix: F.mix() }),
   postfx: atlantaPostFX,
   dress: dressAtlanta,
   cars: F.cars.map(drivable),

@@ -179,6 +179,7 @@ export class Traffic {
    * @param {import('./Props.js').Props} o.props  traffic signal phases (props.signals[].state)
    * @param {number} [o.seed]
    * @param {number} [o.count] vehicles (default world.opts.traffic ?? 250 - a number, or { count }; 0/false disables)
+   * @param {{freeway: number, street: number}|null} [o.density] cars per lane-km round the camera in place of count (TrafficSim)
    * @param {THREE.Camera} [o.camera] for out-of-view respawns (also: setCamera, world.camera)
    * @param {{lower?: object, stripe?: object}} [o.busLivery] bus colours (Vehicles.js DEFAULT_BUS_LIVERY)
    * @param {boolean} [o.worker] simulate in a Web Worker (default trafficWorkerDefault())
@@ -193,7 +194,7 @@ export class Traffic {
    * @param {object|boolean|null} [o.far] opt-in cars past the simulated fleet along the motorways, to the horizon
    *        (FarTraffic.js): true or { spacing, near, fade, far, max, minRank } (also read from world.opts.traffic.far); null = off
    */
-  constructor({ world, data, net, props, seed = 7, count, camera, busLivery = null, worker, mix = null, area = null, hd, far } = {}) {
+  constructor({ world, data, net, props, seed = 7, count, density = null, camera, busLivery = null, worker, mix = null, area = null, hd, far } = {}) {
     const wo0 = world && world.opts && world.opts.traffic && typeof world.opts.traffic === 'object' ? world.opts.traffic : null;
     const wh = hd ?? (wo0 ? wo0.hd : null), wf = far ?? (wo0 ? wo0.far : null);
     this.farOpts = wf ? (wf === true ? {} : wf) : null;
@@ -201,6 +202,7 @@ export class Traffic {
     this.hd = wh ? { count: 3, radius: 18, tris: Infinity, midCount: 8, midRadius: 45, midTris: Infinity, behind: 3, parked: true, shadowProxy: true, releaseCpu: true, ...(wh === true ? {} : wh) } : null;
     this.area = area || null; // opt-in { recycleRadius, spawnRadius } (TrafficSim), handed to the worker's sim too
     this.mix = mix || null; // opt-in fleet mix (TrafficSim typeCounts), handed to the worker's sim too
+    this.density = density || null; // opt-in cars per lane-km (TrafficSim), handed to the worker's sim too
     this.world = world; this.data = data; this.net = net; this.props = props; this.seed = seed;
     this.busLivery = busLivery;
     const wo = world && world.opts ? world.opts.traffic : undefined;
@@ -243,7 +245,7 @@ export class Traffic {
       signals: buildSignalInfos({ props: this.props }),
       groundAt: W && W.getGroundHeight ? (x, z, y) => W.getGroundHeight(x, z, y) : null,
       spawn: W && W.getSpawn ? W.getSpawn().position : { x: 0, z: 0 },
-      seed: this.seed, count: this.target, mix: this.mix, ...(this.area || {}),
+      seed: this.seed, count: this.target, density: this.density, mix: this.mix, ...(this.area || {}),
     });
     if (!sim.build()) { this.sim = null; return null; }
     this.count = sim.count;
@@ -307,7 +309,7 @@ export class Traffic {
       const bk = sim.baked;
       // the worker gets its own copy of the baked heights (the main-thread sim keeps its graph as the fallback)
       const heights = bk.heights.slice(), index = bk.index.slice();
-      worker.postMessage({ type: 'init', roads: sim.roads, signals: sim.sigInfos, heights, index, spawn: { x: sim.spawn.x, z: sim.spawn.z }, seed: sim.seed, count: sim.target, mix: sim.mix, types: TYPES, area: this.area, n: N },
+      worker.postMessage({ type: 'init', roads: sim.roads, signals: sim.sigInfos, heights, index, spawn: { x: sim.spawn.x, z: sim.spawn.z }, seed: sim.seed, count: sim.target, density: sim.density, mix: sim.mix, types: TYPES, area: this.area, n: N },
         [heights.buffer, index.buffer]);
     });
   }

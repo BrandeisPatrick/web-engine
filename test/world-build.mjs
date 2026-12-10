@@ -28,7 +28,7 @@ check('source is the procedural city', s.source, 'procedural');
 check('buildings', s.buildings, 1775);
 check('roads', s.roads, 41);
 check('bridges', s.bridges, 1);
-check('colliders (buildings, piers, furniture, trees)', s.colliders, 11457); // 8275 before every deck barrier had its collider (standard 2.5); 7986 before trees kept out of decks (the tree draw shifts) and piers off sidewalks
+check('colliders (buildings, piers, furniture, trees)', s.colliders, 11175); // 11457 before parked cars filled 25-55 % of a kerb (was 45-85 %); 8275 before every deck barrier had its collider (standard 2.5); 7986 before trees kept out of decks (the tree draw shifts) and piers off sidewalks
 check('traffic vehicles', s.vehicles, 250);
 check('traffic runs in-thread headless', s.trafficSim, 'main');
 check('static mesh tiles', s.chunkTiles, 81); // 55 before the rails, seawalls and pier dressing were cut into tiles
@@ -56,8 +56,8 @@ const sim = world.traffic.sim;
 for (let i = 0; i < 600; i++) sim.update(1 / 60);
 const sum = sim.summary();
 check('traffic: vehicles after 10 s', sum.count, 250);
-check('traffic: moving after 10 s', sum.moving, 204);
-check('traffic: mean speed (m/s), deterministic', sum.avgSpeed, 4.648989387833288, 4.648989387833288, 'm/s');
+check('traffic: moving after 10 s', sum.moving, 220); // 204 before new cars went evenly over the lanes of the area
+check('traffic: mean speed (m/s), deterministic', sum.avgSpeed, 5.650703012850445, 5.650703012850445, 'm/s');
 check('traffic: signal entries on red', sum.redEntries, 0);
 
 // --- per-frame update at the spawn --------------------------------------------------------------------------
