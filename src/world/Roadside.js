@@ -34,6 +34,7 @@ import { clamp, pointInRing } from './geom.js';
 import { planExits, mirrorPiece } from './Exits.js';
 import { markCompressible } from '../render/TextureCompress.js';
 import { LevelClock } from '../render/LODGroup.js';
+import { CulledBatchedMesh } from '../render/CulledBatch.js';
 import { newCanvas, shrinkText } from './SignText.js';
 
 const GLOW = { Roadside: 0, Reflector: 1, Lamp: 2 };
@@ -642,10 +643,8 @@ export class Roadside {
     for (const p of used) for (const g of K[p].geo) if (g) { V += g.attributes.position.count; I += g.index.count; }
     const mat = patchMaterial(this.kit.material);
     const [bm, shade] = [false, true].map((cast) => {
-      const m = new THREE.BatchedMesh(n, V, I, mat);
-      // the near mesh is not culled per piece: three's BatchedMesh then rebuilds and re-uploads its draw list only
-      // when a piece changes, not in every pass (each shadow pass re-uploading it cost ~0.4 ms a frame)
-      m.perObjectFrustumCulled = !cast; m.sortObjects = false; m.frustumCulled = false;
+      const m = new CulledBatchedMesh(n, V, I, mat);
+      m.frustumCulled = false;
       m.castShadow = cast; m.receiveShadow = true; m.name = cast ? 'roadside-kit-near' : 'roadside-kit';
       this.group.add(m);
       return m;
@@ -678,11 +677,11 @@ export class Roadside {
       let V2 = 0, I2 = 0;
       for (const [k, p] of plan.faces) { const g = faceGeometry(K[p].face, atlas.uv.get(k)); geo.set(k, g); V2 += g.attributes.position.count; I2 += g.index.count; }
       const smat = new THREE.MeshStandardMaterial({ name: 'roadside-signs', map: atlas.texture, emissiveMap: atlas.texture, emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.45, metalness: 0 });
-      const sm = new THREE.BatchedMesh(signed.length, V2, I2, smat), gid = new Map();
+      const sm = new CulledBatchedMesh(signed.length, V2, I2, smat), gid = new Map();
       for (const [k, g] of geo) gid.set(k, sm.addGeometry(g));
       this.signIds = new Int32Array(signed.length); this.signOf = new Int32Array(signed.length);
       signed.forEach((it, j) => { const id = sm.addInstance(gid.get(it.face)); sm.setMatrixAt(id, it.m); sm.setVisibleAt(id, false); this.signIds[j] = id; this.signOf[j] = signOf[j]; });
-      sm.perObjectFrustumCulled = true; sm.sortObjects = false; sm.frustumCulled = false; sm.castShadow = false; sm.receiveShadow = true; sm.name = 'roadside-signs';
+      sm.frustumCulled = false; sm.castShadow = false; sm.receiveShadow = true; sm.name = 'roadside-signs';
       this.signs = sm; this.signMat = smat; this.atlas = atlas;
       this.group.add(sm);
     }
