@@ -32,7 +32,7 @@ export class CulledBatchedMesh extends THREE.BatchedMesh {
     this.sortObjects = false;
     this._sizeArrays(maxInstanceCount);
     this._on = new Int32Array(0); this._vis = this._on; this._onN = 0; this._onVer = 0; this._geoVer = 0;
-    /** For a subclass: (ids, n, camera) => void reorders a pass's draws in place; _cap[id] caps an instance's index count (bump _geoVer on a change). */
+    /** For a subclass: (ids, n, camera) => n reorders (or drops) a pass's draws in place; _cap[id] caps an instance's index count (bump _geoVer on a change). */
     this._arrange = null; /** @type {Int32Array|null} */ this._cap = null;
     /** @type {Map<THREE.Camera|null, { tex: THREE.DataTexture, starts: Int32Array, counts: Int32Array, n: number, onVer: number, geoVer: number }>} */
     this._lists = new Map();
@@ -127,7 +127,7 @@ export class CulledBatchedMesh extends THREE.BatchedMesh {
           if (inside) vis[n++] = id;
         }
       } else { vis.set(on.subarray(0, onN)); n = onN; }
-      if (this._arrange) this._arrange(vis, n, camera);
+      if (this._arrange) n = this._arrange(vis, n, camera);
       if (n !== L.n) changed = true;
       for (let k = 0; k < n; k++) if (ids[k] !== vis[k]) { ids[k] = vis[k]; changed = true; }
     } else if (L.onVer !== this._onVer) {

@@ -1326,6 +1326,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     // the camera: past DETAIL_FAR x reach a kerb face (0.17 m) is two thirds of a pixel or less (a phone at 1280x720, the
     // desktop at 2268x1473)
     for (const m of this.group.children) if (m.isTileBatch && (m.name === 'sidewalks+structures' || m.name === 'sidewalks')) m.detailFar = DETAIL_FAR * (o.reach || 1);
+    if (this.occlusion) this.group.traverse((m) => { if (m.isTileBatch) m.occlusion = this.occlusion; }); // their tiles behind walls skipped, as tile meshes were
     // farCull (a phone's map): the railings', the sidewalks' and structures' tiles and the edge's meshes hidden past these
     // distances (m), where they are thinner than a pixel or behind the haze ({ rails, structures, edges })
     const F = o.farCull;

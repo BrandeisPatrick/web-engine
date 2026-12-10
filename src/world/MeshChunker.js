@@ -191,7 +191,7 @@ export function chunkMesh(mesh, o = {}) {
   return g;
 }
 
-const _eye = new THREE.Vector3(), _c = new THREE.Vector4(), _pv = new THREE.Matrix4();
+const _eye = new THREE.Vector3(), _c = new THREE.Vector4(), _pv = new THREE.Matrix4(), _b = new THREE.Box3();
 const ALL = 0x7fffffff;
 /**
  * A tiled static mesh as one multi-draw (chunkMesh's batch). Per pass it draws the tiles in the camera's frustum: the
@@ -199,7 +199,8 @@ const ALL = 0x7fffffff;
  * centre, then tile order; far to near for a transparent material), a shadow pass's in tile order (three draws shadow casters in scene
  * order). detailFar (m): a tile's triangles past class 0 (geometry.userData.classStarts) are drawn only while the view
  * camera is within it of the tile's bounds, in every pass (a shadow pass judges by the view's camera, not the light's).
- * tileProxy(i): an object whose `visible` shows or hides tile i, for render/Culling.js ChunkCuller.
+ * tileProxy(i): an object whose `visible` shows or hides tile i, for render/Culling.js ChunkCuller. occlusion: an
+ * OcclusionCuller (render/Culling.js) that skips the view's tiles hidden behind its walls, as it skipped tile meshes.
  */
 export class TileBatch extends CulledBatchedMesh {
   /**
@@ -231,6 +232,8 @@ export class TileBatch extends CulledBatchedMesh {
     this.geometry.boundingBox = box; this.geometry.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
     this.geometry.userData.ownArrays = true; // (render/Memory.js hands the batch's arrays back at their upload)
     this._shadow = false; this._view = null;
+    /** @type {import('../render/Culling.js').OcclusionCuller|null} */
+    this.occlusion = null;
     this._arrange = (ids, n, cam) => this._order(ids, n, cam);
   }
 
@@ -251,9 +254,11 @@ export class TileBatch extends CulledBatchedMesh {
     super.onBeforeRender(renderer, scene, camera, geometry, material, group);
   }
 
-  /** A pass's tiles in three's order, and each tile's detail by the view camera's distance. */
+  /** A pass's tiles in three's order (those the occlusion culler hides dropped), each tile's detail by the view camera's distance. */
   _order(ids, n, cam) {
     if (!this._shadow) {
+      const occ = this.occlusion;
+      if (occ && this.perObjectFrustumCulled && this.material.depthTest) { let m = 0; for (let k = 0; k < n; k++) if (!occ.hiddenBox(cam, _b.copy(this.boxes[ids[k]]).applyMatrix4(this.matrixWorld))) ids[m++] = ids[k]; n = m; }
       const K = this._key, C = this._centre;
       _pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
       for (let k = 0; k < n; k++) { const id = ids[k]; K[id] = _c.set(C[id * 3], C[id * 3 + 1], C[id * 3 + 2], 1).applyMatrix4(this.matrixWorld).applyMatrix4(_pv).z; }
@@ -268,6 +273,7 @@ export class TileBatch extends CulledBatchedMesh {
       const c = far !== Infinity && this.boxes[id].distanceToPoint(_eye) > far ? cs1[id] : ALL;
       if (cap[id] !== c) { cap[id] = c; this._geoVer++; }
     }
+    return n;
   }
 }
 

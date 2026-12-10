@@ -873,7 +873,9 @@ camera whose texture is uploaded only when that camera's list changed, as many r
 (same instances, same order: `test/culled-batch.mjs`). Users: Props (street furniture, its glass, parked cars),
 Roadside, WallKit (culled per section on the desktop now, too), NYC's street kit, and `TileBatch`
 (`world/MeshChunker.js`): a tiled static mesh as one multi-draw, its tiles ordered in the view as three orders
-separate opaque meshes (clip-space depth of each tile's sphere centre) and in tile order in shadow passes. On Chrome
+separate opaque meshes (clip-space depth of each tile's sphere centre) and in tile order in shadow passes, the view's
+tiles hidden behind building walls dropped (`TileBatch.occlusion`: `OcclusionCuller.hiddenBox`, as it skipped tile
+meshes; MapWorld sets it with `occlusion`). On Chrome
 over Metal a multi-draw is a loop of draws in the GPU process, cheap there; the saving is the main thread's: three's
 submission costs 4-7 us per draw call (program, uniforms, buffers) and 0.7-0.9 us per object in the scene walk.
 

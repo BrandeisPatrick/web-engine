@@ -125,6 +125,7 @@ const _cp = new THREE.Vector3(), _box = new THREE.Box3();
 //
 //   const occ = new OcclusionCuller();  occ.attach(renderer, camera);  occ.add(mesh) / occ.remove(mesh)
 //   occ.stats -> { occluders, walls, tested, hidden, ms }   (this frame; ms: main-thread time, build and tests)
+//   occ.hiddenBox(camera, box)  a world box hidden in this render (a batch's own pieces: world/MeshChunker.js TileBatch)
 //   occ.enabled = false (A/B)
 export class OcclusionCuller {
   /**
@@ -164,9 +165,19 @@ export class OcclusionCuller {
   add(mesh) { if (mesh.userData.occluders) this.meshes.add(mesh); }
   remove(mesh) { this.meshes.delete(mesh); this._world.delete(mesh); }
 
+  /** Whether a world-space box is hidden behind the occluders for the camera's draws in this render (false for another camera). */
+  hiddenBox(cam, box) {
+    if (!this._renderer || !this.enabled || cam !== this.camera || !cam.isPerspectiveCamera) return false;
+    this._frameOf(cam);
+    const t0 = performance.now(), h = this._testBox(cam, _box.copy(box).expandByScalar(this.margin));
+    this.stats.ms += performance.now() - t0;
+    return h;
+  }
+
+  _frameOf(cam) { const f = this._renderer.info.render.frame; if (f !== this._frame) { this._frame = f; this._build(cam); } }
+
   _hidden(cam, obj) {
-    const f = this._renderer.info.render.frame;
-    if (f !== this._frame) { this._frame = f; this._build(cam); }
+    this._frameOf(cam);
     let h = this._memo.get(obj);
     if (h === undefined) { const t0 = performance.now(); h = this._test(cam, obj); this._memo.set(obj, h); this.stats.ms += performance.now() - t0; }
     return h;
@@ -261,12 +272,16 @@ export class OcclusionCuller {
     if (Array.isArray(mat)) { for (const x of mat) if (!x.depthTest) return false; } else if (!mat || !mat.depthTest) return false;
     const box = boundsOf(obj);
     if (!box) return false;
+    return this._testBox(cam, _box.copy(box).expandByScalar(this.margin).applyMatrix4(obj.matrixWorld));
+  }
+
+  /** b: a world box (margin added): hidden when every grid tile its screen rectangle touches has a wall nearer than it. */
+  _testBox(cam, b) {
     this.stats.tested++;
-    _box.copy(box).expandByScalar(this.margin).applyMatrix4(obj.matrixWorld);
     const V = cam.matrixWorldInverse.elements, P = cam.projectionMatrix.elements, cols = this.cols, rows = this._rows, occ = this._occ;
     let minD = Infinity, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     for (let c = 0; c < 8; c++) {
-      const x = c & 1 ? _box.max.x : _box.min.x, y = c & 2 ? _box.max.y : _box.min.y, z = c & 4 ? _box.max.z : _box.min.z;
+      const x = c & 1 ? b.max.x : b.min.x, y = c & 2 ? b.max.y : b.min.y, z = c & 4 ? b.max.z : b.min.z;
       const vx = V[0] * x + V[4] * y + V[8] * z + V[12], vy = V[1] * x + V[5] * y + V[9] * z + V[13], vz = V[2] * x + V[6] * y + V[10] * z + V[14];
       if (-vz < cam.near) return false; // reaches the near plane
       if (-vz < minD) minD = -vz;
