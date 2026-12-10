@@ -50,6 +50,7 @@ import {
   createFurnitureMaterial, createPanelMaterial, createShelterGlassMaterial, buildSignAtlas,
 } from './Furniture.js';
 import { dressStreets, crossingZones, pieceColliders, pieceBoxes, streetLook } from './StreetKit.js';
+import { LevelClock } from '../render/LODGroup.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _e = new THREE.Euler();
 const _q2 = new THREE.Quaternion(), _n = new THREE.Vector3();
@@ -197,8 +198,7 @@ export class Props {
     this.lampHeads = [];      // [x,y,z]
     this.signals = [];        // {heads:[{idx:[r,y,g], group}], peds:[{idx, group}], offset, state}
     this.pointLights = [];
-    this._cullCam = new THREE.Vector3(1e9, 0, 0);
-    this._cullTimer = 0;
+    this._cull = new LevelClock(kit ? 0.25 : 0.5, kit ? 4 : 6); // throttles updateCulling to camera movement
     this.counts = {};
     this.F = new FurnitureSet();
     this.panels = [];         // sign faces: {x,y,z,yaw,w,h,a,b,glow,pitch}
@@ -1292,10 +1292,7 @@ export class Props {
 
   /** Distance culling and the kit's levels of the furniture instances + parked-car LOD (throttled to camera movement). */
   updateCulling(dt, cam) {
-    const [T, D2] = this.kit ? [0.25, 16] : [0.5, 36];
-    this._cullTimer -= dt;
-    if (this._cullTimer > 0 && this._cullCam.distanceToSquared(cam) < D2) return;
-    this._cullTimer = T; this._cullCam.copy(cam);
+    if (!this._cull.due(dt, cam)) return;
     const F = this.furniture;
     if (F) {
       const { mesh, ids, cx, cy, cz, r2, vis, n, ty, lv, glass, cid } = F, n1 = LOD.near ** 2, n2 = LOD.mid ** 2;
