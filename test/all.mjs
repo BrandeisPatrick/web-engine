@@ -82,7 +82,8 @@ const SUITES = [
   { file: 'frame-rate.mjs' },
   { file: 'look-stats.mjs' },
   { file: 'memory.mjs' },
-  // render/CulledBatch.js: the same draws as three's BatchedMesh in every pass, a draw list uploaded only when it changed
+  // render/CulledBatch.js: the same draws as three's BatchedMesh in every pass, a draw list uploaded only when it changed;
+  // MeshChunker's TileBatch: the same draws, order and detail as separate tile meshes
   { file: 'culled-batch.mjs' },
   // the allocation gates' helper (test/helpers/alloc.mjs): a window below its floor is retried, and fails when it stays
   { file: 'alloc-helper.mjs' },

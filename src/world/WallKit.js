@@ -112,7 +112,6 @@ function join(B) {
   for (const b of B) { for (let i = 0; i < b.idx.length; i++) idx[o++] = b.idx[i] + v; v += b.pos.length / 3; }
   return g.setIndex(new THREE.BufferAttribute(idx, 1));
 }
-const _sphere = new THREE.Sphere();
 const EMPTY = () => { const b = new Buf(); b.v(0, 0, 0, 0, 1, 0, 0, 0, WHITE, 0); b.idx.push(0, 0, 0); return b.build(); }; // a slot's placeholder
 
 // ------------------------------------------------------------------ the rules
@@ -668,7 +667,8 @@ export class Walls {
     this.meshes = mats.map((mat, k) => {
       const geos = sections.map((s) => { const [b, f, m] = s.bufs[k]; return [join([b, f, m]), m.idx.length ? join([b, f]) : null]; });
       let V = 0, I = 0, n = 0;
-      for (const g of geos.flat()) if (g) { V += g.attributes.position.count; I += g.index.count; n++; }
+      // (each piece's bounds from its own arrays: the batch keeps them for its culling once its arrays are gone)
+      for (const g of geos.flat()) if (g) { V += g.attributes.position.count; I += g.index.count; n++; g.computeBoundingSphere(); }
       if (!n) return null;
       const bm = new CulledBatchedMesh(n, V, I, mat);
       bm.frustumCulled = false;
@@ -679,8 +679,7 @@ export class Walls {
       if (!k) bm.customDepthMaterial = shadowMaterial();
       sections.forEach((s, i) => { s.ids = s.ids || [[], []]; s.ids[k] = geos[i].map((g) => { if (!g) return -1; const id = bm.addInstance(bm.addGeometry(g)); bm.setVisibleAt(id, false); return id; }); });
       // the walls only change visibility from here on (the near level is in the slots' own meshes): the vertex arrays
-      // (Atlanta: 25 MB, a long map's cutting 2 MB a km) gone after the upload; the culling reads the bounds, now
-      for (const s of sections) for (const id of s.ids[k]) if (id >= 0) bm.getBoundingSphereAt(bm.getGeometryIdAt(id), _sphere);
+      // (Atlanta: 25 MB, a long map's cutting 2 MB a km) gone after the upload
       bm.geometry.userData.ownArrays = true; releaseGeometry(bm.geometry);
       counts.triangles = (counts.triangles || 0) + I / 3;
       this.group.add(bm);

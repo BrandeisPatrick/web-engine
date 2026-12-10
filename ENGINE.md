@@ -23,7 +23,7 @@ Order: core < physics < render < anim / input / camera / audio / ui < world. Low
 |---|---|---|
 | core | `@vibe/engine/core` | `Engine` (renderer, scene, camera, fixed-step loop, systems, resize, adaptive resolution: internal scale, then pixel ratio), `shadowPixelStore`, `Profiler`, `ProfilerOverlay`, `Events`, `Clock`, `Entity` / `EntitySystem`, `Assets`, `MathDet` and the `det*` functions, `PoseInterpolator` (render interpolation), quality tiers (`resolveQuality`, `QUALITY_TIERS`, `defineTier`), the bench harness (`createBenchHarness`, `readBenchParams`) |
 | physics | `@vibe/engine/physics` | `PhysicsWorld` (query hub), `VehicleController` + `ROAD_CAR_SPEC` / `ROADSTER_SPEC`, `Gearbox` (revs, gear, shifts, torque cut), `CharacterController`, `DynamicsWorld` (XPBD rigid bodies, joints, particles), `Cloth`, `Rope`, `SoftBody`, `Buoyancy`, `FracturedBody`, `DynamicsClient` (worker), the shape builders (`boxShape`, `sphereShape`, `capsuleShape`, ...) |
-| render | `@vibe/engine/render` | `Atmosphere` (and its `ShadowCache`, `movingCaster`), `PostFX` and its passes, `GBuffer`, `ClusteredLights`, `NearestLights`, `GpuParticleSystem`, `ParticleSystem`, `TextureSets` / `loadTextureSet`, `registerRenderLoaders`, `InstancedPool`, `LODGroup`, impostors (`bakeImpostors`, `ImpostorBatch`), cluster LOD (`ClusterLODBatch`, `readClusterLOD`), `DecalTrail`, `TyreFx`, `ChunkCuller`, `OcclusionCuller`, `PhysicsDebug`, `ClothMesh` / `RopeMesh` / `SoftBodyMesh`, `FractureMesh`, LUT helpers |
+| render | `@vibe/engine/render` | `Atmosphere` (and its `ShadowCache`, `movingCaster`), `PostFX` and its passes, `GBuffer`, `ClusteredLights`, `NearestLights`, `GpuParticleSystem`, `ParticleSystem`, `TextureSets` / `loadTextureSet`, `registerRenderLoaders`, `InstancedPool`, `LODGroup`, impostors (`bakeImpostors`, `ImpostorBatch`), cluster LOD (`ClusterLODBatch`, `readClusterLOD`), `DecalTrail`, `TyreFx`, `ChunkCuller`, `OcclusionCuller`, `CulledBatchedMesh`, `PhysicsDebug`, `ClothMesh` / `RopeMesh` / `SoftBodyMesh`, `FractureMesh`, LUT helpers |
 | anim | `@vibe/engine/anim` | `AnimationController`, `TwoBoneIK`, `CCDIK`, `Ragdoll` |
 | input | `@vibe/engine/input` | `InputMap`, `CharacterInput`, `VehicleInput`, `SteeringAssist`, `VehicleHaptics`, `TouchControls`, `PointerLock`, `GamepadState`, the action presets (`CHARACTER_ACTIONS`, `VEHICLE_ACTIONS`) |
 | camera | `@vibe/engine/camera` | `CameraRig`, `CameraCollision`, `ChaseRig`, `OrbitRig`, `FreeFlyRig`, `ThirdPersonRig`, `FirstPersonRig`, `ROAD_FEEL`, `LandingSpring`, `SprintFov` |
@@ -863,6 +863,20 @@ coarser clusters; no level switch pops, because neighbouring cuts differ by unde
   the file reads back as built, culling, hysteresis) and `tools/checks/cluster-ab.mjs` compares it with the
   hand-made levels on the GPU (docs/CHECKS.md).
 
+### Batches that cull per pass (`src/render/CulledBatch.js`)
+
+`CulledBatchedMesh` is a drop-in `THREE.BatchedMesh` (sortObjects off) for batches drawn in several passes a frame.
+three's batch walks every instance in every pass (the view and each shadow cascade), recomputes each visible one's
+world sphere, frustum-tests it and re-uploads the whole draw-list texture; this one keeps the instances on in a list
+rebuilt only after a visibility change, each sphere until its matrix or geometry changes, and one draw list per
+camera whose texture is uploaded only when that camera's list changed, as many rows as it uses. The draws are three's
+(same instances, same order: `test/culled-batch.mjs`). Users: Props (street furniture, its glass, parked cars),
+Roadside, WallKit (culled per section on the desktop now, too), NYC's street kit, and `TileBatch`
+(`world/MeshChunker.js`): a tiled static mesh as one multi-draw, its tiles ordered in the view as three orders
+separate opaque meshes (clip-space depth of each tile's sphere centre) and in tile order in shadow passes. On Chrome
+over Metal a multi-draw is a loop of draws in the GPU process, cheap there; the saving is the main thread's: three's
+submission costs 4-7 us per draw call (program, uniforms, buffers) and 0.7-0.9 us per object in the scene walk.
+
 ## Animation, input and camera
 
 - `CharacterController` (`physics/CharacterController.js`): a kinematic capsule over the `PhysicsWorld` query API
@@ -1081,7 +1095,7 @@ meshes and `PhysicsWorld.setSurfaceProvider` instead.
 | `Vegetation.js` (+ `VegModels.js`, `VegTextures.js`, `VegMaterials.js`) | `buildTreeMeshes(placements, { groundAt, colliders, seed, rules, mix, foliageLight, species, leaves, hero })`, `bakeVegImpostors`, `SPECIES`, `SPECIES_SE`, `makeVegAtlas(seed, leaves)`, `createVegMaterial`, `createVegImpostorMaterial`, `applyFoliageLighting`, `applyFoliageLightingTo`, `DEFAULT_FOLIAGE_LIGHT` |
 | `Water.js` / `Shore.js` / `Boats.js` | `Water`, `createWaterMaterial({ ..., refraction })` (0.8.0: `setWaterRefraction`, `setWaterSceneTextures`, `updateWaterRefraction`, `WATER_REFRACTION_DEFAULTS`), `buildShoreField`, Gerstner `waveHeight` / `waveSlope`; `Waterfront({ world, renderer, level, waterMat, pondMat, groundMat, ferryDock, islandFill, boats, farland })`, `createGroundMaterial`, `bakeLandClass`, `buildFarLand(json, world, level, opts)`; `Boats({ ..., ferryDock, ferryRoute, ferries, shipRoute, sailZones, sailCount, bridge })` |
 | `geom.js` | `hashStr`, `signedArea`, `pointInRing`, `RingIndex` (exact row-bucketed pointInRing for big rings), `pointInPoly`, `ringBounds`, `centroid`, `sanitizeRing`, `clipRing` (a ring clipped to a convex polygon), `polylineLength` (+ re-exports of `render/noise.js`) |
-| `MeshChunker.js`, `ShadowPasses.js` | tiled static meshes (`detailWithin(obj, far)`: a tile's triangles past class 0, `geometry.userData.classStarts`, drawn only while the camera is within `far` m of the tile, in every pass), per-cascade shadow casters (see Conventions); `NearestLights.js` re-exports the render layer's class |
+| `MeshChunker.js`, `ShadowPasses.js` | tiled static meshes (`chunkMesh(mesh, { batch: true })` -> `TileBatch`: every tile in one multi-draw, culled and ordered per pass as separate tile meshes were; `detailFar`: a tile's triangles past class 0, `geometry.userData.classStarts`, drawn only while the view camera is within it of the tile, in every pass; `tileProxy(i)` for a `ChunkCuller`), per-cascade shadow casters (see Conventions); `NearestLights.js` re-exports the render layer's class |
 
 ```js
 const world = new MapWorld({
@@ -1441,9 +1455,11 @@ Measurements: [design notes, "From Streaming"](docs/DESIGN-NOTES.md#from-streami
   XZ tiles at the end of `MapWorld.load` (`src/world/MeshChunker.js`, `MapWorld._chunkStatic`): sidewalks /
   structures 320 m tiles in the district (x2 in the filler ring, x8 beyond), ground 640 m, plugin meshes via their
   `chunk()` hook (Bay Bridge steel 400 m), the four filler-ring building sectors 640 m (district buildings are
-  already built in a 7 x 7 grid of ~315 m chunks). The concrete's low relief (the walk's kerb faces, arrises, back
+  already built in a 7 x 7 grid of ~315 m chunks). The ground, the walk, the structures, the rails and the edge's
+  closures are each one `TileBatch` (one draw call a pass for all their tiles; the buildings and the waterfront keep
+  tile meshes). The concrete's low relief (the walk's kerb faces, arrises, back
   faces and corner faces, the car parks' wheel stops: `SolidBuf.detail`, triangle class 1) is drawn only on the
-  sidewalks / structures tiles within 160 m x `reach` of the camera (`DETAIL_FAR`, `detailWithin`), where a kerb face
+  sidewalks / structures tiles within 160 m x `reach` of the camera (`DETAIL_FAR`, `TileBatch.detailFar`), where a kerb face
   is still two thirds of a pixel or more. Code that edits merged geometry in place (plugins: bridge,
   landmarks) must run before the tiling step. With streaming (default) buildings are not chunked: they are built per
   tile (district 7 x 7 chunks, 640 m squares in the filler ring) and marked `userData.streamed`.

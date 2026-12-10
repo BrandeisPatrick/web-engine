@@ -31,7 +31,9 @@ export class CulledBatchedMesh extends THREE.BatchedMesh {
     super(maxInstanceCount, maxVertexCount, maxIndexCount, material);
     this.sortObjects = false;
     this._sizeArrays(maxInstanceCount);
-    this._on = new Int32Array(0); this._onN = 0; this._onVer = 0; this._geoVer = 0;
+    this._on = new Int32Array(0); this._vis = this._on; this._onN = 0; this._onVer = 0; this._geoVer = 0;
+    /** For a subclass: (ids, n, camera) => void reorders a pass's draws in place; _cap[id] caps an instance's index count (bump _geoVer on a change). */
+    this._arrange = null; /** @type {Int32Array|null} */ this._cap = null;
     /** @type {Map<THREE.Camera|null, { tex: THREE.DataTexture, starts: Int32Array, counts: Int32Array, n: number, onVer: number, geoVer: number }>} */
     this._lists = new Map();
     this._ownIndirect = this._indirectTexture;
@@ -104,35 +106,38 @@ export class CulledBatchedMesh extends THREE.BatchedMesh {
     this._fit(L, onN);
     const ids = L.tex.image.data;
     let n = 0, changed = false;
-    if (cull) {
-      // the frustum in the batch's frame, and each instance's world sphere as three computes it (matrix x geometry sphere)
-      _m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(this.matrixWorld);
-      _frustum.setFromProjectionMatrix(_m, camera.coordinateSystem, camera.reversedDepth);
-      const P = _frustum.planes, S = this._sph, stale = this._stale, info = this._instanceInfo;
-      for (let k = 0; k < onN; k++) {
-        const id = on[k], o = id * 4;
-        if (stale[id]) {
-          this.getMatrixAt(id, _m);
-          this.getBoundingSphereAt(info[id].geometryIndex, _s).applyMatrix4(_m);
-          S[o] = _s.center.x; S[o + 1] = _s.center.y; S[o + 2] = _s.center.z; S[o + 3] = _s.radius;
-          stale[id] = 0;
+    if (cull || this._arrange) {
+      const vis = this._vis.length >= onN ? this._vis : (this._vis = new Int32Array(this._on.length));
+      if (cull) {
+        // the frustum in the batch's frame, and each instance's world sphere as three computes it (matrix x geometry sphere)
+        _m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(this.matrixWorld);
+        _frustum.setFromProjectionMatrix(_m, camera.coordinateSystem, camera.reversedDepth);
+        const P = _frustum.planes, S = this._sph, stale = this._stale, info = this._instanceInfo;
+        for (let k = 0; k < onN; k++) {
+          const id = on[k], o = id * 4;
+          if (stale[id]) {
+            this.getMatrixAt(id, _m);
+            this.getBoundingSphereAt(info[id].geometryIndex, _s).applyMatrix4(_m);
+            S[o] = _s.center.x; S[o + 1] = _s.center.y; S[o + 2] = _s.center.z; S[o + 3] = _s.radius;
+            stale[id] = 0;
+          }
+          const x = S[o], y = S[o + 1], z = S[o + 2], r = -S[o + 3];
+          let inside = true;
+          for (let p = 0; p < 6; p++) { const pl = P[p], nn = pl.normal; if (nn.x * x + nn.y * y + nn.z * z + pl.constant < r) { inside = false; break; } }
+          if (inside) vis[n++] = id;
         }
-        const x = S[o], y = S[o + 1], z = S[o + 2], r = -S[o + 3];
-        let inside = true;
-        for (let p = 0; p < 6; p++) { const pl = P[p], nn = pl.normal; if (nn.x * x + nn.y * y + nn.z * z + pl.constant < r) { inside = false; break; } }
-        if (!inside) continue;
-        if (n >= L.n || ids[n] !== id) { ids[n] = id; changed = true; }
-        n++;
-      }
+      } else { vis.set(on.subarray(0, onN)); n = onN; }
+      if (this._arrange) this._arrange(vis, n, camera);
       if (n !== L.n) changed = true;
+      for (let k = 0; k < n; k++) if (ids[k] !== vis[k]) { ids[k] = vis[k]; changed = true; }
     } else if (L.onVer !== this._onVer) {
       ids.set(on.subarray(0, onN)); n = onN; changed = true;
     } else n = L.n;
     L.onVer = this._onVer;
     if (changed) L.tex.needsUpdate = true;
     if (changed || L.geoVer !== this._geoVer) {
-      const index = geometry.getIndex(), bpe = index === null ? 1 : index.array.BYTES_PER_ELEMENT, info = this._instanceInfo, G = this._geometryInfo;
-      for (let k = 0; k < n; k++) { const g = G[info[ids[k]].geometryIndex]; L.starts[k] = g.start * bpe; L.counts[k] = g.count; }
+      const index = geometry.getIndex(), bpe = index === null ? 1 : index.array.BYTES_PER_ELEMENT, info = this._instanceInfo, G = this._geometryInfo, cap = this._cap;
+      for (let k = 0; k < n; k++) { const id = ids[k], g = G[info[id].geometryIndex]; L.starts[k] = g.start * bpe; L.counts[k] = cap && cap[id] < g.count ? cap[id] : g.count; }
       L.geoVer = this._geoVer;
     }
     L.n = n;
