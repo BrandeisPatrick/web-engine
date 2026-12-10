@@ -1458,8 +1458,9 @@ Measurements: [design notes, "From Streaming"](docs/DESIGN-NOTES.md#from-streami
   structures 320 m tiles in the district (x2 in the filler ring, x8 beyond), ground 640 m, plugin meshes via their
   `chunk()` hook (Bay Bridge steel 400 m), the four filler-ring building sectors 640 m (district buildings are
   already built in a 7 x 7 grid of ~315 m chunks). The ground, the walk, the structures, the rails and the edge's
-  closures are each one `TileBatch` (one draw call a pass for all their tiles; the buildings and the waterfront keep
-  tile meshes). The concrete's low relief (the walk's kerb faces, arrises, back
+  closures are each one `TileBatch` (one draw call a pass for all their tiles, in world-space vertices: against tile
+  meshes the bench pictures differ by float rounding, about one level of 255 in under 1 % of the pixels; the buildings
+  and the waterfront keep tile meshes). The concrete's low relief (the walk's kerb faces, arrises, back
   faces and corner faces, the car parks' wheel stops: `SolidBuf.detail`, triangle class 1) is drawn only on the
   sidewalks / structures tiles within 160 m x `reach` of the camera (`DETAIL_FAR`, `TileBatch.detailFar`), where a kerb face
   is still two thirds of a pixel or more. Code that edits merged geometry in place (plugins: bridge,

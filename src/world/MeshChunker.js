@@ -8,7 +8,8 @@
 // culls, orders and draws the tiles as the separate meshes were, for one draw call per pass instead of one per tile
 // (Atlanta's sidewalks, structures, rails and edge: 150-200 draws a frame in the view; each draw costs the main thread
 // 4-7 us in three's submission). Its tiles keep world-space vertices at an identity matrix, so a material patch that
-// reads modelMatrix * transformed still gets world positions.
+// reads modelMatrix * transformed still gets world positions (float32: 0.1 mm at 2 km from the origin; against tile
+// meshes with local origins the picture differs by that rounding, about one level in under 1 % of the pixels).
 //
 //   import { chunkMesh } from '../engine/src/world/MeshChunker.js';
 //   const group = chunkMesh(mesh, { cell: 320 });                 // Group of tile meshes (same name/material/flags)
