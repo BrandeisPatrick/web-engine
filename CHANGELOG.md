@@ -19,10 +19,10 @@
     download the same. Each texture's error as the GPU decodes it: median 41 dB (BC, both tiers), 40 dB (ETC2, phone
     tier), the lowest a kit's normal sheet at 27 dB. The bench views' pictures against the uncompressed ones: 0.03
     to 1.4 % of pixels off by more than 8 of 255 (BC; ETC2 up to 2.6 %), mostly the leaves' alpha-tested edges and
-    sign outlines; no 4 x 4 blocks in the close shots of facades, signs and van liveries. The load: 0.3 to 0.55 s longer on the
-    desktop tier (the encoding 1.0 to 1.2 s), 0.25 to 0.5 s on the phone tier (ETC2 the slower), all under the
-    loading screen; no long frame after it; the played
-    frame as before (night New York median 12.6 ms, Atlanta 14.7, no shader compiled after ready). The GPU frame
+    sign outlines; no 4 x 4 blocks in the close shots of facades, signs and van liveries. The load: 0.3 to 0.55 s
+    longer on the desktop tier (the encoding 1.0 to 1.2 s), 0.25 to 0.5 s on the phone tier (ETC2 the slower), all
+    under the loading screen; no long frame after it; the played frame as before (night New York median 12.6 ms,
+    Atlanta 14.7, no shader compiled after ready). The GPU frame
     is cheaper in every bench pose (`perf-ab`, base and tip alternated twice): 0.38 to 0.65 ms on Atlanta's desktop
     tier (3 to 4 %), 0.19 to 0.27 ms on night New York's, 0.06 to 0.08 ms on the phone tiers (2 %).
   - Left as they were, from the pictures: the ground sets' normal maps (BC1's coarse normals sparkle on night New
