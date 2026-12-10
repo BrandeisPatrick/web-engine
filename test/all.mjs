@@ -60,6 +60,9 @@ const SUITES = [
   { file: 'street-kit.mjs', shim: true },
   // Atlanta's landmark models against its map: names, origins, files, no generated block left inside one
   { file: 'landmarks.mjs' },
+  // cluster LOD (tools/cluster-lod.mjs, render/ClusterLOD.js): errors monotone up the hierarchy, the finest cut is the
+  // model, every cut sealed (no crack at a group border), the file reads back as built, culling and hysteresis
+  { file: 'cluster-lod.mjs' },
   // alone: 1e6 event emits in 21 ms idle, limit 150 (44 under load)
   { file: 'core.mjs', alone: true },
   // the Engine's start-up and failure paths: warmUp (dt 0, no fixed step, GPU fence polled), lost context, frame errors

@@ -56,6 +56,8 @@ export { NearestLights } from './NearestLights.js';
 // GPU-simulated particles (0.7.0): the CPU ParticleSystem's API over GPUComputationRenderer ping-pong textures
 export { GpuParticleSystem, GpuParticleStaging } from './GpuParticles.js';
 export { DEFAULT_RINGS, impostorViews, bakeImpostors, createImpostorMaterial, ImpostorBatch } from './Impostors.js';
+// cluster LOD: models built as a cluster hierarchy (tools/cluster-lod.mjs) drawn at the cut under a pixel error
+export { ClusterLODBatch, readClusterLOD } from './ClusterLOD.js';
 export {
   createTimeUniforms, updateTimeUniforms, windSway, ditherFade, applyPatches, makeDepthMaterial, GLSL_IGN, GLSL_HASH,
   weathering, weatheringUniforms, weatheringAt, bakeWeathering, GLSL_WEATHERING, WEATHERING_DEFAULTS,

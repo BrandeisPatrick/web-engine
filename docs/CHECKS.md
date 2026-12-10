@@ -35,6 +35,7 @@ system temp folder. Coordinates are the bake frame: metres from the map's centre
 | Can a car drive every ramp, bridge and main street? | `node tools/checks/drive.mjs <city> tools/checks/data/<city>-routes.json [--only=a,b]` | `all N route(s) clean` (no hits, no falls, every route done) | 1 min load, then about 30 s a route; GPU, second lane | The bridge work in Atlanta |
 | Does the traffic flow, or jam in a junction? | `node --import ./test/helpers/dom-shim.mjs tools/checks/traffic-flow.mjs <city> [--at=x,z] [--src=dir]` | measurements, no verdict: before and after a change on the same points and seeds, nothing worse | about 20 s a 10-minute run, three runs; no | "Every Midtown drive queues on Boulevard" (the divided roads' junctions) |
 | Did this change make a view slower? | `node tools/checks/perf-ab.mjs <base-ref> [view ...]` | tip within the base's own spread, picture `same` | about 1.5 min per view per run, four runs; GPU, main queue, quiet | "One run is not a measurement" (attempts 18 and 19) |
+| Is cluster LOD as good as the hand-made levels, and no slower? | `node tools/checks/cluster-ab.mjs [--tiers=desktop,mobile] [--variants=clod:,levels:noclod] [--only=text]`; a slow pass: `--pass=<landmark> [--shots]` | per view the variants' ms within each other's spread, picture change near 0 % at the bench poses; the pass: no step where the change of detail alone changes more than a few tenths of a percent of the pixels | about 15 min both tiers; GPU, main queue, quiet | The cluster LOD lab (render/ClusterLOD.js) |
 | What does a longer map cost, and what gives out first? | `node tools/checks/long-map.mjs [--km=5,10,20] [--tiers=desktop,mobile] [--angle=deg] [--heap] [--cpu]`; a city: `--page=atlanta-drive`; a saved build: `--dist=dir` | measurements, no verdict: per length and tier the load by phase, heap, raster, colliders, what goes to the traffic worker, the frame standing and driving; each per km and where heap and frame meet their budgets; `--heap`, `--cpu`: the load's allocations and time by function | about 1.5 min a length and tier; GPU, main queue, quiet | "Grow the maps past their squares" (step 1 of the plan: measure first) |
 | What does a city's load build, allocate and keep, without a browser? | `node --import ./test/helpers/dom-shim.mjs tools/checks/world-load.mjs [--city=atlanta,...\|long-map:<km>] [--heap [--callers=fn]] [--cpu] [--sectors] [--runs=N]` | measurements, no verdict: the load by phase, the heap after GC, the collections while loading (young, full, the old garbage), a fingerprint of everything built (the same before and after a change to how, not what), by function what was allocated, promoted and kept | 6 s a city, 30 s with `--heap`; no | Sector streaming (step 7 of the plan): the load's garbage, measured on the CPU between GPU runs |
 | Is it faster than the baseline, with the same picture? | `npm run perf [view ...]` | exit 0 (2 is noise: run again) | 1 to 2 min per view; GPU | The performance ratchet ([bench/README.md](../bench/README.md)) |
@@ -433,6 +434,21 @@ The output is a table per pose: the base and tip runs in ms, the change of the m
 the picture. It is a measurement: run it only in the main queue under `quiet.sh`. Not run for this guide (the main
 queue stood two hours deep); its building blocks, `test/browser/perf.mjs` and the checkouts, are the ones `npm run
 perf` uses.
+
+### `tools/checks/cluster-ab.mjs`: cluster LOD against the hand-made levels
+
+Loads a city page with landmarks (Atlanta) once per variant (`clod`: as it loads; `levels`: `?noclod`, the three
+hand-made levels; `?nodense` leaves out the desktop's dense hierarchies), round after round, per tier, and measures
+the page's bench poses and two views of each landmark (its foot as a car sees it, and 500 m off) as `npm run perf`
+does: the frame's ms (the median of `--repeats` GPU-synchronised runs), draw calls and triangles, the draws the GPU
+gets (WebGL calls, and sub-draws: a multi-draw call counts each of its draws), the cluster cut,
+the CPU ms of the cut's update while the view turns, the landmarks' buffer bytes, and a picture per view, with its
+change against the first variant's (`pictures.mjs`). `--pass=<landmark>` moves the camera at eye height past the
+landmark instead, a step every `--step` metres; at each step the picture with the last step's choice of detail held
+is compared with the one after the choice is made again: the share of pixels that changes is what the change of
+detail alone does there (a pop or a crack is a spike; the motion's own change is not counted). `--shots` saves
+pictures every 25 steps and at every step over 0.5 %. Results in `ab-<tiers>.json` or `pass-<landmark>-<tiers>.json`
+under the output folder (default `$CHECKS_OUT/cluster-ab`). A measurement: the main queue under `quiet.sh`.
 
 ### `tools/checks/long-map.mjs`: what a longer map costs
 

@@ -53,7 +53,8 @@ export const BOOT_MARKER_MAX_AGE = 600;
  * The presets. Groups: `engine` (Engine options), `shadows` (Atmosphere `shadows`), `postfx` (PostFX options),
  * `passes` (set on the built PostFX: `postfx.aoPass.enabled`, `postfx.bloomPass.enabled`),
  * `lights` (MapWorld `lights` / NearestLights), `world` (MapWorld streaming / traffic / detail scale), `textures`
- * (largest texture edge a sample should load), `effects` (sample-side particle / decal budgets, 0..1).
+ * (largest texture edge a sample should load), `effects` (sample-side particle / decal budgets, 0..1), `lod` (cluster
+ * LOD, render/ClusterLOD.js: `error`, the pixels of geometric error a cut may show).
  */
 export const QUALITY_TIERS = {
   desktop: {
@@ -66,6 +67,7 @@ export const QUALITY_TIERS = {
     world: { streamRadius: 900, traffic: 150, pedestrians: 60, detail: 1, occlusion: true },
     textures: { maxSize: 2048, anisotropy: 8 },
     effects: { particles: 1, decals: 1 },
+    lod: { error: 1 },
   },
   mobile: {
     label: 'Phone / tablet', blurb: 'Lighter: fewer lit lamps, simpler shadows, no screen-space reflections. Saves battery.',
@@ -77,6 +79,7 @@ export const QUALITY_TIERS = {
     world: { streamRadius: 450, traffic: 40, pedestrians: 16, detail: 0.5, occlusion: false },
     textures: { maxSize: 1024, anisotropy: 2 },
     effects: { particles: 0.4, decals: 0.5 },
+    lod: { error: 1.5 }, // no TAA on phones to hide a step, and a smaller screen
   },
 };
 
@@ -220,12 +223,14 @@ export function bootHealthy() {
  *   world: { streamRadius: number, traffic: number, pedestrians: number, detail: number, occlusion: boolean },
  *   textures: { maxSize: number, anisotropy: number },
  *   effects: { particles: number, decals: number },
+ *   lod: { error: number },
  *   [group: string]: any,
  * }} TierSettings
  *   One tier's settings (QUALITY_TIERS.desktop / .mobile, plus overrides). Spread the groups into the classes:
  *   Engine({ ...s.engine }), Atmosphere({ shadows: s.shadows }), PostFX(..., { ...s.postfx }); `passes` is applied by
  *   the game (postfx.aoPass.enabled = s.passes.ao; postfx.bloomPass.enabled = s.passes.bloom); `lights.clustered`
- *   says whether to use ClusteredLights; `textures` / `effects` are budgets a game reads. A game adds its own groups
+ *   says whether to use ClusteredLights; `textures` / `effects` are budgets a game reads; `lod.error` is
+ *   ClusterLODBatch's `threshold`. A game adds its own groups
  *   through `overrides` (e.g. `{ desktop: { walk: { lamps: 6 } } }` -> s.walk.lamps).
  */
 /**
