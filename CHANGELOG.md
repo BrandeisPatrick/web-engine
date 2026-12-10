@@ -7,19 +7,20 @@
   mesh of its own (Atlanta downtown: 340 draw calls, 3.1 ms to send a frame).
   - `CulledBatchedMesh` (`render/CulledBatch.js`) for Props, Roadside, WallKit and NYC's street kit: the instances on,
     each world sphere and a draw list per camera kept until they change (the draws are three's, checked by
-    `test/culled-batch.mjs`).
+    `test/culled-batch.mjs`). WallKit culls per pass on phones only, as before: culled on the desktop too, Atlanta's
+    Connector at the 30 cap had a 43-66 ms frame in a cutting in four drives of five (none in three without).
   - `TileBatch` (`world/MeshChunker.js`): a static map layer's tiles as one multi-draw, culled, ordered, detailed and
     hidden behind walls (`OcclusionCuller.hiddenBox`) per pass as the tile meshes were. Its vertices are world space:
     about one level of 255 in under 1 % of the pixels moves (float32 rounding, the far edges).
   - The memory trim releases a finished batch's vertex arrays once uploaded (`geometry.userData.ownArrays`: TileBatch,
     WallKit); without it the TileBatches held 148 MB of Atlanta's desktop heap.
-  - Base 536b9e7 against the tip, M4 Mac mini, two runs each: `render(scene)` per bench pose 9-57 % less (Atlanta
-    3.1 to 1.3-1.6 ms desktop, 1.2 to 0.5-0.7 ms phone); draw calls 3-8 % fewer in New York, up to 48 % in Atlanta;
-    played routes' render submit on the desktop tier 0.3 ms less in New York, 0.5 in Chicago, 1.4-1.6 in Atlanta
-    (Miami within its run-to-run spread), on phones 0.1-0.8 ms less with tick p99 0.1-0.7 ms lower; bench GPU ms the
-    same within 0.25 ms except Atlanta's desktop (0.1-0.45 ms less) and New York's desktop (0.6-0.75 ms more, the
-    per-camera draw-list textures: header of `render/CulledBatch.js`); visible triangles per GPU ms 1-3 % up in
-    Atlanta, 4-5 % down in New York's desktop views, the rest within 2 %.
+  - Base 536b9e7 against the tip, M4 Mac mini, two or three runs each: `render(scene)` per bench pose 8-55 % less
+    (Atlanta 3.1 to 1.6-1.8 ms desktop, 1.2 to 0.5-0.7 ms phone); draw calls 3-8 % fewer in New York, up to 48 % in
+    Atlanta; played routes' render submit on the desktop tier 0.3-0.45 ms less in New York, about 0.5 in Chicago,
+    1.4-1.6 in Atlanta (Miami within its run-to-run spread), on phones 0.1-0.8 ms less with tick p99 0.1-0.7 ms lower;
+    bench GPU ms the same within 0.25 ms except New York's desktop (0.6-0.85 ms more, the per-camera draw-list
+    textures: header of `render/CulledBatch.js`); visible triangles per GPU ms 4-5 % down in New York's desktop views,
+    the rest within 2.5 %.
 - Roads curve as they are driven (standard 1.13; docs/stories/14-roads-that-zigzag.md). The owner found many of
   Atlanta's roads zigzag where the real ones curve: the bake kept OpenStreetMap's straight pieces and the engine drew
   them as given, and ended each way square to itself where a street goes on as another way.

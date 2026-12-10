@@ -671,7 +671,11 @@ export class Walls {
       for (const g of geos.flat()) if (g) { V += g.attributes.position.count; I += g.index.count; n++; g.computeBoundingSphere(); }
       if (!n) return null;
       const bm = new CulledBatchedMesh(n, V, I, mat);
-      bm.frustumCulled = false;
+      // no per-pass culling on the desktop: its draw list changes only with a section's level (culled, every pass's list
+      // changed as the car drove a cutting: Atlanta's Connector at the 30 cap had a 43-66 ms frame there); a phone (near:
+      // false, the far levels of every wall in the map) culls, or each pass drew the whole map's walls (Atlanta: 225 k
+      // triangles a frame, shadow map included)
+      bm.frustumCulled = false; bm.perObjectFrustumCulled = !near;
       // the opaque one casts the walls' shadow into the cutting (its face and near level: shadowMaterial); both take the
       // decks', the buildings' and the trees' (a street deck's own comes from hidden slabs: deckCasters)
       bm.castShadow = k === 0; bm.receiveShadow = true;
