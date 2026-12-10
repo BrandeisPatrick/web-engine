@@ -61,7 +61,7 @@ const CONCRETE = [0.62, 0.61, 0.58], GREY = [0.42, 0.42, 0.42], DARK = [0.12, 0.
 const kindOf = (st) => (st.base === 'service' ? 'fence' : st.base === 'motorway' ? 'jersey' : 'works');
 
 export class Edges {
-  /** @param {any} world MapWorld (net built, before trimUnder) @param {{ inset?: number, designed?: any[], thin?: boolean }} [o] */
+  /** @param {any} world MapWorld (net built, before its road surface is built) @param {{ inset?: number, designed?: any[], thin?: boolean }} [o] */
   constructor(world, { inset = 6, designed = [], thin = false } = {}) {
     const off = world.offset || { x: 0, z: 0 };
     this.world = world; this.inset = inset; this.thin = thin;
@@ -72,7 +72,7 @@ export class Edges {
     this.group = new THREE.Group(); this.group.name = 'edges';
   }
 
-  /** Plan everything and draw the carriageways past the outline into the road buffer (after net.build, before trimUnder). */
+  /** Plan everything and add the carriageways past the outline to the road surface (net.paving; after net.build). */
   plan() {
     const W = this.world, net = W.net, C = W.charted, I = this.inset, T = this.traffic = new Cuts(net);
     // ---- the ends: each end of a road on the outline, its way out of the chart
@@ -148,7 +148,7 @@ export class Edges {
         if (this.taper(d)) this.counts.designed++; else this.counts.unplaced++;
       }
     }
-    // ---- the carriageways drawn on past the outline (into the road buffer, so trimUnder sees them)
+    // ---- the carriageways drawn on past the outline (pieces of the road surface, so its trim sees them)
     this.runAt = new Map(); // the runs' points by 64 m cell (the land past the outline keeps off them)
     for (const n of ends) if (n.kind !== 'fence' && !n.e.st.link) this.run(n);
     this.counts.cut = T.n;
@@ -250,9 +250,7 @@ export class Edges {
     const raised = h0 != null && h0 - g[0] > 0.3, hs = raised ? out.map((p, k) => Math.max(g[k], h0 - k * 10 * GRADE)) : null;
     const pts = last ? out : out.slice().reverse(), H = hs && (last ? hs : hs.slice().reverse()), pp = prep(pts);
     const s0 = last ? e.pp.L : -pp.L; pp.s = pp.s.map((v) => v + s0); // the markings' dashes carry on
-    const t0 = net.roadBuf.idx.length / 3;
-    net.ribbon(pts, pp, H, st, []);
-    net.tiers.push({ tier: st.markings ? 2 : 1, rank: 0, hw: st.hw, t0, t1: net.roadBuf.idx.length / 3 });
+    net.ribbonPart(st.markings ? 2 : 1, 0, pts, pp, H, st, []);
     // (the land keeps its margin off the line: shops along a main road, a freeway's verge, houses along a street)
     const id = this.runs.length, keep = Math.min(58, st.hw + (ARTERIAL.has(st.base) ? 44 : st.base === 'motorway' ? 24 : 22));
     this.runs.push({ pts, hs: H, g: last ? g : g.slice().reverse(), hw: st.hw, base: st.base, out });

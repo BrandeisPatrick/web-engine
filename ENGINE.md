@@ -1102,10 +1102,14 @@ const world = new MapWorld({
                                                            ?noworker=1 (Node: in-thread); far: cars along the motorways
                                                            past the fleet (FarTraffic.js) */,
   streaming: { radius: 900, keep: 250, budgetMs: 3, spawnRadius: 500, pin(building, data) {}, far: false, sector: 256,
-               rasterRadius: 1500 } /* DEFAULT_STREAMING; false or ?nostream=1 = build everything at load; far: a box
+               rasterRadius: 1500, roadTile: 2048, roadRadius: 0, roadKeep: 256 }
+                                                        /* DEFAULT_STREAMING; false or ?nostream=1 = build everything at load; far: a box
                                                            per building past the tiles (FarBuildings.js); sector: the
                                                            colliders kept per sector, live near the camera (0: all);
-                                                           rasterRadius: the ground raster's pages past it packed */,
+                                                           rasterRadius: the ground raster's pages past it packed;
+                                                           roadTile: the road surface's tiles (m), built within
+                                                           roadRadius of the camera (0: roadReach(camera), all it can
+                                                           see) and freed past roadKeep more (RoadPaving.js) */,
   shore: { ferryDock: { x, z, dir }, islandFill(landPoly) {}, boats: { ferryRoute, shipRoute, sailZones, avoidRoads },
            farland: { natural(bx, bz) {}, urbanMax(bx, bz) {}, clusters, cranes: { region, max, spacing }, blockAngle(bx, bz) {} } },
   ground: { walk: 'atlanta', lawn: true, lots: true },  // Ground.js: flags and kerbs (a WALK_STYLES name), lawns, car
@@ -1173,8 +1177,8 @@ imports `building-geometry.js` only: a 0.22 MB bundle, not 1.3 MB).
   (a lattice point on no page holds the ground's height: `new CutSurface(data, top)`, `sampleLevel(level, x, z,
   top)`). The verge's land use (woods, rough grass, aprons) covers charted land only, and its building and road counts
   read the raster through a band of 64 sum-table rows instead of a table over the box. Still over the box: the
-  verge's 4 m class grids and their texture, the 8 m grid `trimUnder` lays over the road surfaces while loading, and,
-  with a terrain, the ground's coarser levels. The filler ring and the outer lots form a band round the outline
+  verge's 4 m class grids and their texture and, with a terrain, the ground's coarser levels (the road trim's 8 m grid
+  covers one road tile's parts, RoadPaving.js). The filler ring and the outer lots form a band round the outline
   (still only with `land` rings), the far land lies outside the outer box, the city kit's edge wall runs along the
   outline (`charted.walls(6)`), and the corner map draws the outline and the uncharted land as paper
   (`getMinimapData().charted`, Minimap `fills.paper` / `fills.outline`). View one with `/dev/map-outline.html`
@@ -1268,8 +1272,11 @@ renderer; `streaming: false` or `?nostream=1` = the full build, kept for A/B and
   building (<= 900 m: skylines are seen from far) + `altitudeScale` 6 m per metre of camera height above the ground
   (300 m up = +1.8 km: the whole district) + `openRadius` 1.2 km over open water; filler ring within 3 km (cheap, seen
   across the bay); detail cells within `lodDist` x 1.05 + `detailMargin` 150 m of their LOD point (3D, as THREE.LOD
-  measures). Freed beyond those + `keep` / `fillerKeep` / `detailKeep`. Far tiles never build near detail.
-- **Load.** Only tiles within `spawnRadius` 500 m of the spawn (plus pinned ones) are built before `load()` resolves;
+  measures). Freed beyond those + `keep` / `fillerKeep` / `detailKeep`. Far tiles never build near detail. The road
+  surface is a layer of the same streamer ('roads', `world.roadLayer`): `roadTile` 2,048 m squares within the camera's
+  reach (`roadReach(camera)`, or `roadRadius`), freed `roadKeep` 256 m past it ("Sectors" below).
+- **Load.** Only tiles within `spawnRadius` 500 m of the spawn (plus pinned ones), and the road tiles within the
+  road reach of it, are built before `load()` resolves;
   the rest streams in during the first seconds of play. Plugin hooks see only those tiles: pin the tiles a plugin
   edits with `streaming.pin`.
 - **The far city** (`streaming: { far: true }` or `{ far: { cell } }`, opt-in; Atlanta's look sets it). Past the
@@ -1321,14 +1328,14 @@ renderer; `streaming: false` or `?nostream=1` = the full build, kept for A/B and
     drive). A city's desktop load made about 2.7 GB of arrays of 1 MB and up (`long-map.mjs --arrays`): each texture
     map decoded for the PBR arrays (16 MB at 2,048 px, 44 in Atlanta) is handed back once packed, the two RGBA8 arrays
     (240 MB each) once uploaded; a grown buffer's old copy (the road, sidewalk and structure buffers, the vehicles'
-    part builders, the map edge's pieces) at once; a road buffer's arrays once its mesh is built, and those
-    `trimUnder` replaces. The wall kit's batched meshes drop their arrays after the upload on the desktop tier too.
+    part builders, the map edge's pieces) at once; a road buffer's arrays once its mesh is built, and a road tile's
+    build buffer once its trim has written the tile's arrays (RoadPaving.js). The wall kit's batched meshes drop their arrays after the upload on the desktop tier too.
     The static vertex arrays that `trimMemory` drops after their upload were garbage until a full collection as well:
     a geometry whose arrays nothing else views (`userData.ownArrays`: every MeshChunker tile, the wall kit's batches)
     now hands them back at its upload, and `_chunkStatic` hands back each merged mesh's arrays once its tiles are cut
-    (`chunkMesh(..., { release: true })`; not a full build's buildings, whose buffers may be pooled). Not marked yet,
-    so still left to the collector: the streamed building tiles (a tile's array can be its pooled build buffer itself,
-    `GeoBuf.geometry`'s `cut`) and the roads' merged mesh.
+    (`chunkMesh(..., { release: true })`; not a full build's buildings, whose buffers may be pooled), and so does each
+    road tile. Not marked yet, so still left to the collector: the streamed building tiles (a tile's array can be its
+    pooled build buffer itself, `GeoBuf.geometry`'s `cut`).
   - *Done: the load's scratch let go of* at the first `update()` (`MapWorld._dropLoadScratch`; the game's dressing
     still reads it): Props' placement grids, kerb and rail hashes and lists (`dropPlacement`), the bare ground's and the
     outline's tree lists, the freeway kit's plan. With the colliders paged, Atlanta's heap after the load 290 to 204 MB
@@ -1346,12 +1353,30 @@ renderer; `streaming: false` or `?nostream=1` = the full build, kept for A/B and
     instead of 1.4; after GC at ready 399 to 370 MB on the desktop, 260 to 256 on the phone; ready in the same time,
     the same frames on both tiers. The phone's drive starts with the same heap as before (about 620 MB: the base's
     load went high enough for a full collection before ready, the tip's does not).
+  - *Done: the road surface per tile, near the camera only* (RoadPaving.js). What the road shader draws (the
+    carriageways' ribbons with their markings and the decks' tops, the gores, a cutting's floor, the car parks with
+    their bays, the plazas, the carriageways past the outline) was one buffer for the whole map, cut by `trimUnder`
+    and kept as one mesh. Now each piece registers a part (what it draws into a buffer) and the boxes it covers while
+    the plan is solved, and a 'roads' layer of the tile streamer builds a `roadTile` (2,048 m, 8 x 8 sectors) when it
+    comes within the camera's reach and frees it, GPU buffers and all, past `roadKeep` more. A tile draws its parts and
+    the parts over them, cuts what lies under a higher surface in one global order and keeps the triangles whose centre
+    is in it, so tiles meet without a seam: the four cities' road triangles are the whole-map build's to the bit, and
+    21 of the 26 bench views are identical to the bit (Miami's five differ as two runs of the base do). The reach,
+    `roadReach(camera)`: the far plane's corner (far x hypot(1, tan(fov/2), aspect x tan(fov/2))) plus 64 m, 5.1 km
+    for Atlanta's camera at 16:9, so no road that can be seen goes (from Atlanta's freeway merge roads are seen 2.5 km
+    off, down New York's avenues to the far plane). 2,048 m and not one sector: 1,024 m tiles cost up to 7 % more draw
+    calls, 2,048 m at most 3 % (Atlanta 13 tiles, Chicago 10, New York 4, Miami 9). A tile takes 3 to 114 ms, built
+    in steps of 0.5 ms. Measured, base and tip: the load's peak (headless, `tools/checks/map-scale.mjs`) 1,576 to 1,548
+    MB in Atlanta, 1,463 to 1,332 on the 15 km2 metro map, 846 to 820 on the 20 km long map; the road surface's vertex
+    arrays (what the GPU holds) the same in Atlanta and the metro map (41 and 31 MB: every tile is within the reach of
+    the middle) and 17.2 to 5.1 MB on the long map (0.60 to 0.18 MB a km2). On a larger map they stop growing at a
+    reach's worth of tiles (about 30, 128 km2: some 270 MB at the metro map's density, so a cheaper far level is the
+    next step there). In the browser the frames are the same (perf, the route, the highway on both tiers, within the
+    runs' noise) and the heap at ready is 8 MB more in Atlanta (479 to 488 MB desktop, 299 to 308 phone: the parts and
+    their index, which the base did not keep). Still whole: the plan the parts read (the graph, junctions, heights,
+    decks) and the parts themselves; and the tiles stay in world space (`localOrigin` moves vertices, so the pictures
+    would change: it waits for the floating origin, below).
   - *Not yet*, and what each needs:
-    - the road build per sector: `RoadNetwork.build` emits every ribbon into one buffer, `trimUnder` then cuts what
-      lies under a higher surface across all the roads at once, and the roads stay one merged mesh (their coplanar
-      layers draw in buffer order). A sector build needs the ribbons cut at the sector lines on the same arc-length
-      stations, `trimUnder` per sector with its neighbours' surfaces, and the layers' order kept by a render order per
-      layer instead of the buffer's;
     - ground, verge, props, the street and roadside kits and the vegetation per sector: their placement draws from one
       random stream in road order and checks its spacing against one point grid of everything placed (Props' passes,
       StreetKit, the verge's trees), so what a sector gets depends on every sector placed before it. A sector's own
@@ -1361,8 +1386,12 @@ renderer; `streaming: false` or `?nostream=1` = the full build, kept for A/B and
       about 14 MB of Atlanta's heap and the load's "Colliders" phase is 0.03 s, so this pays only on a far longer map,
       and the placement that adds most of them (props, kits) must be order independent first (the item above);
     - the building tiles on the sector grid (they keep their 7 x 7 grid while the buildings' looks are being chosen);
-    - and for all of them: a mesh built per sector sits at its sector's centre, its vertices relative to it (as
-      MeshChunker's tiles do with `localOrigin`), so that a floating origin later moves objects, never vertices.
+    - the road plan per sector: the parts the road tiles draw from (and the graph, heights and decks they read) stay
+      whole for the map; paging them needs each sector's parts registered when the sector comes near, with the
+      junctions and decks across its lines settled once for both sides;
+    - and for all of them, the road tiles too: a mesh built per sector sits at its sector's centre, its vertices
+      relative to it (as MeshChunker's tiles do with `localOrigin`), so that a floating origin later moves objects,
+      never vertices.
 - Not streamed, by measurement: street furniture / parked cars (placement registers colliders and is order dependent;
   the batched meshes hold 4.9 MB and are already culled per instance), vegetation (near models are already a
   camera-partitioned instanced subset of 4k trees; 0.6 s of the 0.7 s "Street furniture" phase is the atlas + impostor

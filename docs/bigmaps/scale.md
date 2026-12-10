@@ -94,13 +94,21 @@ today lives for the whole drive.
   because the vegetation has a fixed cap (12,000 trees, 16,000 on Atlanta's desktop tier): a larger map gets the same
   trees spread wider. Per-sector vegetation with its own budget fixes the look and adds its cost back.
 - **GPU memory grows as fast as the heap.** The road and ground vertex arrays a browser drops from the heap stay on
-  the GPU for the whole map: 7 to 9 MB a km2, which on a phone is the same memory.
+  the GPU for the whole map: 7 to 9 MB a km2, which on a phone is the same memory. (The road surface's part, 2 to 3
+  MB a km2, is now held only within the camera's reach: below.)
 - **Colliders** are paged already: 0.2 to 0.8 MB a km2 as played.
 
 ## What to page first
 
 The road network. It is the largest global structure (the plan, 4 to 6 MB a km2) and the largest part of the load's
-peak (its build buffers and meshes, 20 MB and more a km2); ENGINE.md lists the road build split from the plan per
-sector under "Not yet". Build each sector's ribbons when the sector comes near and page the plan with them. Then the
-lane graph per sector (2.3 MB a km2; the simulated traffic runs near the car), and the raster in tiles (1 MB a km2). The map data itself is small enough to keep whole up to about
+peak (its build buffers and meshes, 20 MB and more a km2). Its surface is paged now (2026-12-10, ENGINE.md "Sectors":
+done): the road shader's meshes are built per 2,048 m tile within the camera's reach (`roadReach`, 5.1 km for
+Atlanta's camera) and freed past it, each tile's triangles the whole-map build's to the bit. Read again with this
+tool, base and tip: the load's peak 1,463 to 1,332 MB at 15 km2, 846 to 820 on the 20 km long map, 1,576 to 1,548 in
+Atlanta; the road surface's vertex arrays the same in Atlanta (41 MB) and at 15 km2 (31 MB), whose tiles all lie
+within the reach of the middle, and 17.2 to 5.1 MB on the long map (0.60 to 0.18 MB a km2). On a map past about 130
+km2 the surface's GPU memory stops growing at a reach's worth of tiles (about 270 MB at the metro map's density: a
+cheaper far level would cut it). Its plan is not paged: the parts the tiles draw from add about 8 MB to Atlanta's
+heap at ready (the road plan row above counts their objects, not what their closures hold). Next: page the plan with
+the tiles (each sector's parts registered when it comes near). Then the lane graph per sector (2.3 MB a km2; the simulated traffic runs near the car), and the raster in tiles (1 MB a km2). The map data itself is small enough to keep whole up to about
 150 km2 (0.5 MB a km2), though its download is not (docs/bigmaps/budget.md).

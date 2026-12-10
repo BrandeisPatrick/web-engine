@@ -41,7 +41,7 @@ const B = net.markBoxes[0];
 check('the box sits on the junction, inside both streets\' paving', B && B.x === 0 && B.z === 0 && B.hu > 0 && B.hu < cross.st.hw && B.hv > 0 && B.hv < main.st.hw, B && `${B.hu.toFixed(2)} x ${B.hv.toFixed(2)}`);
 check('New York: a bus lane on the two-way primary of 4 lanes only; ladder crosswalks', main.use === 3 && cross.use === 2 && side.use === 2 && one.use === 2, `uses ${[main, cross, side, one].map((R) => R.use)}`);
 // the codes reach the ribbon: aRoad4 holds the next junction's a, the previous one's b and the use
-const codes = new Set(), seen = new Set(), uses = new Set(), r4 = net.roadBuf.values('r4');
+const codes = new Set(), seen = new Set(), uses = new Set(), r4 = net.paving.drain(-Infinity, -Infinity, Infinity, Infinity).values('r4');
 for (const R of net.roads) for (const q of R.ints) { codes.add(q.a); codes.add(q.b); }
 for (let i = 0; i < r4.length; i += 3) { seen.add(r4[i]); seen.add(r4[i + 1]); uses.add(r4[i + 2]); }
 check('the ribbon carries every junction code and the street uses', [...codes].every((c) => seen.has(c)) && uses.has(3) && uses.has(2), `${seen.size} codes, uses ${[...uses]}`);

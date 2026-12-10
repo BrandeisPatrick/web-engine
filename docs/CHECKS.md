@@ -142,11 +142,11 @@ off its line, as a test, read `151 m motorway Downtown Connector at 795,636` und
 The road-overlap check of [standard 1.7](WORLD_STANDARD.md#1-roads). The rule: every spot of paving has one owner. A
 short split round a small island becomes one two-way road (`mergeShortSplits`), ways side by side are narrowed to
 meet edge to edge (`fitSideBySide`), and whatever still lies on another surface is cut out of the lower one as the
-roads are built (`RoadNetwork.trimUnder`). Who keeps the ground: a marked road over a gore, a gore over an unmarked
+roads are built (`RoadPaving`'s trim, per tile of the road surface). Who keeps the ground: a marked road over a gore, a gore over an unmarked
 road, an unmarked road over a car park or a cutting's floor; between two of one kind the higher class (`RANK`), then
 the wider, then the one built first.
 
-The checker builds a city's roads as the game does (in Node, with the canvas shim) and samples the road mesh every
+The checker builds a city's roads as the game does (in Node, with the canvas shim) and samples the road tiles' meshes every
 0.25 m for two surfaces within 3 cm of height, which the GPU cannot order: the spot flashes as the camera moves. A
 place is "visible" when one of the two draws markings or wear there, "shared" when both are plain asphalt (the
 junction box several roads share by design). Each place comes with its area and centre in the bake frame. Atlanta
@@ -166,7 +166,7 @@ street; [the first story](stories/01-flashing-road.md) tells how that went to ze
 in the bake frame. Draw the place (`tools/checks/draw-map.mjs <city> out.png --box=...` round it) and find the two
 ways. Most are a case the rule does not cover yet: two ways the bake kept that are one road on the ground (drop or
 merge one in the city's `map-edits.json` or its prepare step, [MAP_GUIDE step 4](MAP_GUIDE.md)), or a new kind of
-surface that `trimUnder` does not rank. Fix it by the rule's order, never with a depth offset, and run the gate again;
+surface that the trim (`RoadPaving.js`) does not rank. Fix it by the rule's order, never with a depth offset, and run the gate again;
 take the picture with `shots.mjs` from a driver's height to see that the spot no longer flashes.
 
 There was a quicker scan from centre lines (short splits, roads side by side closer than they are wide). It was

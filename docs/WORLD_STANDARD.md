@@ -186,7 +186,7 @@ Rules that go with the table:
    under 2.7 m a lane or 4.5 m paved. Freeways and ramps are left to the merge code. What still lies on another surface
    at the same height after that (a car park under a street, a service road on the street it leaves, a filler street
    across a mapped one, a ramp's edge on the freeway, a cutting's floor under its road) is cut out of the lower-ranked
-   surface as the roads are built, so exactly one surface is left on each spot (`RoadNetwork.trimUnder`): a marked
+   surface as the roads are built, so exactly one surface is left on each spot (`RoadPaving`'s trim): a marked
    road keeps its ground over a gore, that over an unmarked road, that over a car park or a cutting's floor; between
    two of one kind the higher class keeps it (`RANK`; a ramp ranks half a class below its road), then the wider, then
    the one built first. Surfaces more than 4 cm apart are left alone (a cutting's floor under the road above it).

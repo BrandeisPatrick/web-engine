@@ -1,6 +1,18 @@
 # Changelog
 
 ## Unreleased
+- The road surface is built per tile near the camera only (`src/world/RoadPaving.js`; ENGINE.md "Sectors"). It was
+  one buffer for the whole map, cut by `RoadNetwork.trimUnder` and kept as one mesh: now every piece of it (ribbons,
+  gores, a cutting's floor, car parks, plazas, the roads past the outline) registers a part and the boxes it covers,
+  and a 'roads' layer of the tile streamer builds each 2,048 m tile within `roadReach(camera)` (the far plane's corner
+  plus 64 m: every road that can be seen) in steps of 0.5 ms and frees it, GPU buffers and all, 256 m past that
+  (streaming `roadTile`, `roadRadius`, `roadKeep`). A tile's triangles are the whole-map build's to the bit, so the
+  pictures are the same (21 of the 26 bench views to the bit, Miami's five within two base runs' difference); draw
+  calls up to 3 % more. The load's peak (headless) 1,463 to 1,332 MB on the 15 km2 metro map, 846 to 820 on the 20 km
+  long map, 1,576 to 1,548 in Atlanta; the long map's road surface on the GPU 17.2 to 5.1 MB (Atlanta's and the metro
+  map's tiles are all within reach of the middle); the frames the same; Atlanta's heap at ready 8 MB more (the parts).
+  `trimUnder`, `roadBuf` and the whole-map path are gone; `roadGeometry(world)` in `tools/road-overlaps.mjs` merges
+  the tiles for the road checks.
 - Roads curve as they are driven (standard 1.13; docs/stories/14-roads-that-zigzag.md). The owner found many of
   Atlanta's roads zigzag where the real ones curve: the bake kept OpenStreetMap's straight pieces and the engine drew
   them as given, and ended each way square to itself where a street goes on as another way.
