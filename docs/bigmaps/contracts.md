@@ -38,7 +38,7 @@ node test/map-contracts.mjs                                               # ever
 | A split map's index | `regions-index.schema.json` | 1 | `<map>/index.json` | split (`tools/split-map.mjs`) | `src/world/MapRegions.js`; the inspector (`?regions=`) | feat/map-regions; never committed (regions.md) |
 | A region file | `region.schema.json` | the index's | `<map>/regions/<i>_<j>.json` | split | `MapRegions.js` | feat/map-regions; never committed |
 | What a design must keep | `must-keep.schema.json` | 1 | `samples/<page>/must-keep.json` | by hand, from the city's design document | check (`tools/checks/must-keep.mjs`); the inspector | feat/map-inspect (Atlanta's) |
-| A city's manifest | `manifest.schema.json` | 1 | `samples/<page>/city.manifest.json` | by hand; `map new` | `tools/map/cities.mjs`; the city's game (`world`) | provisional: the plan's example; feat/map-pipeline |
+| A city's manifest | `manifest.schema.json` | 1 | `samples/<page>/city.manifest.json` | by hand; `map new` | `tools/map/cities.mjs`; the city's game (`world`) | the four manifests of feat/map-pipeline |
 | What a map costs | `map-costs.schema.json` | 1 | `bench/map-costs.json` | budget (`map-budget.mjs --fit`) and readings by hand | budget | provisional: feat/map-scale, not committed there yet |
 | Shared shapes | `common.schema.json` | | | | every schema: point, polyline, ring, box, road class, start | |
 

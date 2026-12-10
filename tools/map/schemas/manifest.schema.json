@@ -1,7 +1,7 @@
 {
   "title": "city.manifest.json: one city's facts, read by the game, the toolchain and the tests",
   "v": 1,
-  "provisional": "from the plan's section 2 example; the four manifests are written on feat/map-pipeline (tools/map/cities.mjs reads them)",
+  "about": "the four city manifests as tools/map/cities.mjs reads them; gates: judged fails the check, printed shows findings without failing (map-check SEEN), counted is a number only",
   "file": "samples/<page>/city.manifest.json",
   "writer": "by hand; npm run map -- new scaffolds one",
   "readers": "tools/map/cities.mjs (the toolchain and the tests: city facts only through it), the city's game (world)",
@@ -35,12 +35,12 @@
       "type": "object", "additionalProperties": false,
       "properties": {
         "mustKeep": { "type": "string" }, "routes": { "type": "string" }, "shots": { "type": "string" },
-        "gates": { "type": "object", "additionalProperties": { "enum": ["judged", "counted", "seen"] } }
+        "gates": { "type": "object", "additionalProperties": { "enum": ["judged", "printed", "counted"] } }
       }
     },
     "budget": {
       "type": "object", "additionalProperties": false,
-      "properties": { "views": { "type": "array", "items": { "type": "string" }, "minItems": 1 }, "costs": { "type": "string" } }
+      "properties": { "views": { "type": "array", "items": { "type": "string" }, "minItems": 1 }, "poses": { "type": "array", "items": { "type": "string" } }, "costs": { "type": "string" } }
     },
     "doc": { "type": "string" }
   }
