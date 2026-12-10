@@ -680,7 +680,7 @@ export class Walls {
       // the walls only change visibility from here on (the near level is in the slots' own meshes): the vertex arrays
       // (Atlanta: 25 MB, a long map's cutting 2 MB a km) gone after the upload; a phone's culling reads the bounds, now
       if (!near) for (const s of sections) for (const id of s.ids[k]) if (id >= 0) bm.getBoundingSphereAt(bm.getGeometryIdAt(id), _sphere);
-      releaseGeometry(bm.geometry);
+      bm.geometry.userData.ownArrays = true; releaseGeometry(bm.geometry);
       counts.triangles = (counts.triangles || 0) + I / 3;
       this.group.add(bm);
       return bm;

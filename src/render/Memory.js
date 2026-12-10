@@ -7,7 +7,9 @@
 //
 //   releaseStaticGeometry(root)                -> bytes that will be freed: every static-draw attribute of every plain
 //                                                 Mesh under root drops its array right after its upload (three's
-//                                                 onUpload hook); bounding volumes are computed first (culling needs them)
+//                                                 onUpload hook); bounding volumes are computed first (culling needs them).
+//                                                 A geometry with userData.ownArrays (nothing else holds a view of its
+//                                                 arrays: MeshChunker's tiles, WallKit's batches) hands them back at once
 //   releaseGeometry(geometry)                  -> bytes: the same for one geometry (a BatchedMesh whose arrays its owner
 //                                                 knows are never rewritten: WallKit)
 //   releaseTextureData(root, renderer, { minBytes }) -> bytes: DataTextures / DataArrayTextures / CompressedTextures
@@ -26,6 +28,7 @@
 import * as THREE from 'three';
 
 function dropArray() { this.array = new this.array.constructor(0); }
+function dropOwnArray() { const a = this.array; this.array = new a.constructor(0); releaseArray(a); }
 
 /** An array's memory handed back at once (see the header); a no-op where ArrayBuffer.transfer is missing. */
 export function releaseArray(a) { const b = a && a.buffer; if (b && b.transfer && !b.detached) b.transfer(0); }
@@ -37,10 +40,11 @@ export function releaseGeometry(g) {
   if (!g.boundingBox) g.computeBoundingBox();
   g.userData.cpuReleased = true;
   let bytes = 0;
+  const drop = g.userData.ownArrays ? dropOwnArray : dropArray;
   const one = (a) => {
     if (!a || a.isInterleavedBufferAttribute || a.isInstancedBufferAttribute || a.usage !== THREE.StaticDrawUsage || !a.array || !a.array.byteLength) return;
     bytes += a.array.byteLength;
-    a.onUpload(dropArray);
+    a.onUpload(drop);
   };
   for (const k in g.attributes) one(g.attributes[k]);
   one(g.index);
