@@ -10,8 +10,9 @@
 //     on every side at the same texel size. Then the light itself draws only the moving casters: the main camera's
 //     layers are MOVING_SHADOW_LAYER alone for that pass, so three's own per-object layer test skips everything else.
 //   - light.shadow.updateMatrices, which three calls after binding and clearing the map and before drawing into it,
-//     copies the cache into the map (blitFramebuffer: the depth, and the packed colour while the kernel reads it, i.e.
-//     'pcf' / 'pcss'; 'fast' samples only the depth) from the texel offset of the cascade's box within the cache's.
+//     copies the cache into the map (blitFramebuffer: the depth, and the packed colour while anything reads it: the
+//     'pcf' / 'pcss' kernels, or under 'fast' a receiver in the cache's volume whose material lacks the kernel's define,
+//     readsPackedShadow) from the texel offset of the cascade's box within the cache's.
 // Atmosphere keeps the cascade on the cache's frame: while a cache is valid the box still follows the camera in whole
 // texels, but at the cache's sun direction (direction()) and light-space depth (place()), so the copy is exact and a
 // held camera draws the same picture as without the cache. The cache is redrawn (`rebuilds`, counted by reason) when:
@@ -30,6 +31,7 @@
 //   const cache = new ShadowCache(renderer, { margin: 0.15 }); cache.add(light);   (Atmosphere does this)
 //   cache.enabled = false: every light renders as before (an A/B at runtime); cache.rebuilds; cache.dispose()
 import * as THREE from 'three';
+import { readsPackedShadow } from './shadowKernel.js';
 
 /** Layer of the shadow casters that move (traffic, cars, loose props, trees in the wind): drawn every frame. */
 export const MOVING_SHADOW_LAYER = 2;
@@ -67,7 +69,7 @@ export class ShadowCache {
     this.renderer = renderer;
     this.margin = Math.max(0, o.margin ?? DEFAULT_SHADOW_CACHE.margin);
     this.cosAngle = Math.cos((o.sunAngle ?? DEFAULT_SHADOW_CACHE.sunAngle) * Math.PI / 180);
-    /** Copy the packed colour too (the 'pcf' / 'pcss' kernels read it; Atmosphere.setShadowKernel sets it). */
+    /** The kernel reads the packed colour ('pcf' / 'pcss'; Atmosphere.setShadowKernel sets it): always copy it too. */
     this.colour = true;
     /** Rebuilds of the caches, by reason (header). */
     this.rebuilds = {};
@@ -96,7 +98,7 @@ export class ShadowCache {
     proxy.name = `${light.name}.shadowCache`;
     const e = {
       light, proxy, rt: null, dirty: 'first', copy: false, frustum: new THREE.Frustum(), dir: new THREE.Vector3(),
-      x: 0, y: 0, z: 0, d: 0, half: 0, size: 0, k: 0, near: 0, far: 0, colour: true, scene: null, children: null, ox: 0, oy: 0,
+      x: 0, y: 0, z: 0, d: 0, half: 0, size: 0, k: 0, near: 0, far: 0, need: true, colour: true, scene: null, children: null, ox: 0, oy: 0,
     };
     this._entries.set(light, e);
     const cache = this, s = light.shadow, own = Object.getPrototypeOf(s).updateMatrices;
@@ -171,7 +173,7 @@ export class ShadowCache {
     const l = e.light, c = l.shadow.camera, S = l.shadow.mapSize.x, half = (c.right - c.left) / 2, texel = (2 * half) / S;
     if (e.dirty) return;
     if (scene !== e.scene || scene.children !== e.children) { e.dirty = 'first'; return; }
-    if (half !== e.half || S !== e.size || c.near !== e.near || c.far !== e.far || this.colour !== e.colour) { e.dirty = 'size'; return; }
+    if (half !== e.half || S !== e.size || c.near !== e.near || c.far !== e.far || this.colour !== e.need) { e.dirty = 'size'; return; }
     _p.setFromMatrixPosition(l.matrixWorld); _t.setFromMatrixPosition(l.target.matrixWorld);
     if (_d.subVectors(_p, _t).normalize().dot(e.dir) < 1 - 1e-12) { e.dirty = 'sun'; return; }
     lightAxes(e.dir, _f, _r, _u);
@@ -186,31 +188,36 @@ export class ShadowCache {
   _rebuild(e, scene, camera) {
     const l = e.light, s = l.shadow, c = s.camera, S = s.mapSize.x, half = (c.right - c.left) / 2, texel = (2 * half) / S;
     const k = Math.min(Math.round((this.margin * S) / 2), Math.max(0, (this.renderer.capabilities.maxTextureSize - S) >> 1));
-    const N = S + 2 * k, colour = this.colour;
-    if (!e.rt || e.rt.width !== N || e.colour !== colour) {
-      if (e.rt) e.rt.dispose();
-      // the packed colour only while the kernel reads it (an R8 target takes the depth material's writes otherwise)
-      e.rt = new THREE.WebGLRenderTarget(N, N, { format: colour ? THREE.RGBAFormat : THREE.RedFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false });
-      e.rt.texture.name = `${l.name}.shadowCache`;
-    }
-    const P = e.proxy, pc = P.shadow.camera, w = half + k * texel;
+    const N = S + 2 * k, P = e.proxy, pc = P.shadow.camera, w = half + k * texel;
     Object.assign(pc, { left: -w, right: w, top: w, bottom: -w, near: c.near, far: c.far });
     pc.up.copy(c.up);
     pc.updateProjectionMatrix();
     P.shadow.mapSize.set(N, N);
-    P.shadow.map = e.rt;
     P.matrixWorld.copy(l.matrixWorld);
     P.target.matrixWorld.copy(l.target.matrixWorld);
-    // every caster but the moving ones
-    const moving = _moving;
-    scene.traverse((o) => { if (o.castShadow && (o.layers.mask & MOVING)) { o.castShadow = false; moving.push(o); } });
-    try { this._draw(P, scene, camera); } finally { for (const o of moving) o.castShadow = true; moving.length = 0; }
+    P.shadow.updateMatrices(P);
     e.frustum.copy(P.shadow.getFrustum());
+    // every caster but the moving ones; the packed colour too if the kernel or a receiver in the volume reads it
+    const moving = _moving, fr = e.frustum;
+    let colour = this.colour;
+    scene.traverse((o) => {
+      if (o.castShadow && (o.layers.mask & MOVING)) { o.castShadow = false; moving.push(o); }
+      const m = !colour && o.receiveShadow && o.material;
+      if (m && (Array.isArray(m) ? m.some(readsPackedShadow) : readsPackedShadow(m)) && (!o.geometry || fr.intersectsObject(o))) colour = true;
+    });
+    if (!e.rt || e.rt.width !== N || e.colour !== colour) {
+      if (e.rt) e.rt.dispose();
+      // an R8 target takes the depth material's packed writes when nothing reads them
+      e.rt = new THREE.WebGLRenderTarget(N, N, { format: colour ? THREE.RGBAFormat : THREE.RedFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false });
+      e.rt.texture.name = `${l.name}.shadowCache`;
+    }
+    P.shadow.map = e.rt;
+    try { this._draw(P, scene, camera); } finally { for (const o of moving) o.castShadow = true; moving.length = 0; }
     _p.setFromMatrixPosition(l.matrixWorld); _t.setFromMatrixPosition(l.target.matrixWorld);
     e.dir.subVectors(_p, _t).normalize();
     lightAxes(e.dir, _f, _r, _u);
     e.x = _t.dot(_r); e.y = _t.dot(_u); e.z = _t.dot(_f); e.d = _p.dot(_f); e.ox = 0; e.oy = 0;
-    Object.assign(e, { half, size: S, k, near: c.near, far: c.far, colour, scene, children: scene.children });
+    Object.assign(e, { half, size: S, k, near: c.near, far: c.far, need: this.colour, colour, scene, children: scene.children });
     this.rebuilds[e.dirty] = (this.rebuilds[e.dirty] || 0) + 1;
     e.dirty = null;
   }

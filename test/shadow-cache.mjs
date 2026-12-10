@@ -7,6 +7,7 @@
 //   - the sun turning less than sunAngle keeps the cache and the cascade keeps the cache's direction; more: 'sun';
 //   - invalidate(reason, box) rebuilds only a cache whose volume the box touches; a streamed tile freed by MapWorld
 //     ('tiles') leaves the next cache without its casters;
+//   - under 'fast', the packed colour is copied too while a receiver in the cache's volume reads it (no kernel define);
 //   - Engine.warmUp's stand-ins (another children array) and back: 'first' each; enabled = false: one pass with every
 //     caster, as three alone; back on: 'first'.
 // The pictures and the milliseconds are measured in the browser (docs/CHECKS.md, ENGINE.md "Shadows").
@@ -92,6 +93,16 @@ cache.colour = false; // 'fast'
 frame(0, 0);
 b = blits.at(-1);
 check("kernel change: a 'size' rebuild; 'fast' copies the depth only", cache.rebuilds.size === 1 && b[8] === gl.DEPTH_BUFFER_BIT && p[0].map !== passes.at(-2).map, JSON.stringify(rebuilds()));
+// under 'fast', a receiver whose material still samples the packed colour (no kernel define) needs the colour copied
+const lawn = new THREE.Mesh(new THREE.PlaneGeometry(40, 40).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial());
+lawn.receiveShadow = true; scene.add(lawn);
+const copied = () => { cache.invalidate('receiver'); scene.updateMatrixWorld(); frame(0, 0); return blits.at(-1)[8]; };
+check("'fast' with a receiver in the volume that reads the packed colour: colour and depth copied", copied() === (gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT));
+lawn.material.defines = { ENGINE_SHADOW_FAST: '' };
+check("the receiver on the 'fast' kernel: depth only again", copied() === gl.DEPTH_BUFFER_BIT);
+delete lawn.material.defines; lawn.position.set(5000, 0, 5000);
+check('a colour-reading receiver outside the volume: depth only', copied() === gl.DEPTH_BUFFER_BIT);
+scene.remove(lawn);
 
 // ---------------------------------------------------------------- the camera moves within the margin
 const before = rebuilds();

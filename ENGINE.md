@@ -514,16 +514,17 @@ surface above.
 - **Cached shadow map** (`shadows.cache`, `src/render/ShadowCache.js`; off in the engine, on in the city kit on both
   tiers, `?set=shadows.cache:false` for the A/B). The near cascade (the single map on phones) keeps a cache of its
   static casters: buildings, walls, kits, props, bridges, ground. Every frame the map starts as a copy of the cache
-  (`blitFramebuffer`, depth only under 'fast', depth and packed colour under 'pcf' / 'pcss') and only the moving
+  (`blitFramebuffer`: the depth, and the packed colour too under 'pcf' / 'pcss' or, under 'fast', while a receiver
+  in the cache's volume has a lit material without the kernel's define, `readsPackedShadow`) and only the moving
   casters are drawn on top: the traffic and its shadow proxies, the player's car, loose props, trees (their shadow
   sways and fades with the camera), pedestrians, fracture pieces and soft meshes. A moving caster says so with
   `movingCaster(object)` (render), which puts it and what is under it on `MOVING_SHADOW_LAYER` (2); one left off is
   drawn into the cache where it stood until the next rebuild.
   - What is cached: the cascade's box widened by `margin` (0.15) of its half size on every side, at the same texel
-    size (the desktop's 4096 map: a 4710 cache, about 110 MB of depth and colour). The box itself still follows the
-    camera in whole texels, so the map is the same as without the cache; while the cache holds, the cascade keeps
-    the cache's sun direction and light-space depth (`direction()`, `place()` in `Atmosphere._fitCascade`), and the
-    copy is taken at the box's texel offset inside the cache.
+    size (the desktop's 4096 map: a 4710 cache, about 110 MB with the depth alone, 180 MB with the colour). The box
+    itself still follows the camera in whole texels, so the map is the same as without the cache; while the cache
+    holds, the cascade keeps the cache's sun direction and light-space depth (`direction()`, `place()` in
+    `Atmosphere._fitCascade`), and the copy is taken at the box's texel offset inside the cache.
   - When it is redrawn (`atmo.shadowCache.rebuilds`, counted by reason): `first` (none yet, another scene, switched
     back on); `box` (the box moved more than the margin, or the light's distance changed); `sun` (the light turned
     more than `sunAngle`, 0.25 degrees: until then the near cascade keeps the cache's direction, well inside the
@@ -531,6 +532,8 @@ surface above.
     `tiles` (MapWorld attached or freed a streamed building tile or detail level whose volume the cache's frustum
     touches: `invalidate('tiles', box)`); any reason a game passes to `atmo.shadowCache.invalidate(reason, box)` when
     a static caster changes (Miami's night casters: `caster`).
+  - The city kit leaves the cache out while the near map renders only every n-th frame under a low sun
+    (`shadows.nearEvery` > 1, night New York and Miami): a copy every frame costs more there than it saves.
   - How it hooks into three r180 without touching a shader: it wraps `renderer.shadowMap.render`. When the cache is
     stale a proxy light draws every caster but the moving ones (castShadow off on them for that pass) into the cache;
     then three draws the light itself with the main camera's layers set to `MOVING_SHADOW_LAYER` alone, so three's own

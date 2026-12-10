@@ -564,7 +564,7 @@ export class Atmosphere {
     if (!SHADOW_KERNELS.includes(kernel)) { console.warn(`[Atmosphere] unknown shadow kernel '${kernel}' ('pcf' | 'fast' | 'pcss')`); return 0; }
     if (kernel !== 'pcf' && !this._fastShadowsOk(kernel)) kernel = 'pcf';
     this.shadowKernel = kernel;
-    if (this.shadowCache) this.shadowCache.colour = kernel !== 'fast'; // 'fast' reads only the depth
+    if (this.shadowCache) this.shadowCache.colour = kernel !== 'fast'; // the kernel's need; a receiver without its define adds the colour
     const s = this.scene;
     if (kernel !== 'pcf') {
       this._syncFastShadows(); // depth textures on the maps + the sampler array, before any material compiles the kernel

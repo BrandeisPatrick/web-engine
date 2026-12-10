@@ -302,13 +302,15 @@ async function boot(game, tag) {
   game.postfx = postfx;
   const autoExposure = postfx ? postfx.autoExposure : false;
   // the near shadow map: under a sun below the horizon its caster is the moon, faint, so it renders every n-th frame
-  // (three refreshes a shadow matrix only when it renders the map, so the pair stays consistent)
+  // (three refreshes a shadow matrix only when it renders the map, so the pair stays consistent); the shadow cache is
+  // left out then (a map drawn every other frame costs less than the cache's copy every frame: measured on nyc-night)
   const nearShadow = atmo.sun.shadow, every = (city.shadows && city.shadows.nearEvery) || 1;
-  let shadowFrame = 0;
+  let shadowFrame = 0, cacheOn = !!S.shadows.cache;
   engine.renderFn = (sc, cam, dt) => {
     const low = atmo.sunDir.y < 0;
     nearShadow.autoUpdate = !low;
     if (low && (shadowFrame++ % every) === 0) nearShadow.needsUpdate = true;
+    if (atmo.shadowCache) atmo.shadowCache.enabled = cacheOn && !(low && every > 1);
     if (D.beforeRender) D.beforeRender();
     if (game.held && postfx && postfx.taaPass) postfx.taaPass._reset = true; // bench captures: a fresh TAA history each frame
     if (postfx) postfx.render(dt); else { renderer.render(sc, cam); atmo.renderFlare(renderer, cam); }
@@ -540,7 +542,7 @@ async function boot(game, tag) {
       'postfx.aa': { get: () => (postfx ? postfx.aa : null), set: (v) => fx((f) => f.set('aa', v)) },
       'postfx.lut': { get: () => (postfx && postfx.lut ? postfx.lut.strength : 0), set: (v) => fx((f) => { if (f.lut) f.set('lut.strength', +v); }) },
       'shadows.kernel': { get: () => atmo.shadowKernel, set: (v) => atmo.setShadowKernel(v) },
-      'shadows.cache': { get: () => !!(atmo.shadowCache && atmo.shadowCache.enabled), set: (v) => { if (atmo.shadowCache) atmo.shadowCache.enabled = !!v; } },
+      'shadows.cache': { get: () => cacheOn, set: (v) => { cacheOn = !!v; } },
       'lights.mode': { get: () => (world.props && world.props.lightPool ? world.props.lightPool.mode : null), set: (v) => world.setLightMode(v) },
       'time': { get: () => atmo.timeOfDay, set: (v) => { atmo.setTimeOfDay(v); if (postfx) postfx.setTimeOfDay(atmo.darkness); } },
       ...Bn.settings,
