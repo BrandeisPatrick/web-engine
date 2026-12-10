@@ -28,7 +28,9 @@ const context = (city, t, force = false) => ({
 const commands = (t, c) => [[...(t.shim ? ['--import', './test/helpers/dom-shim.mjs'] : []), t.script, ...t.args(c)], ...(t.then && t.then(c) ? [t.then(c)] : [])];
 const filesOf = (city, t) => [...new Set([...t.inputs, ...t.outputs].map((n) => city.files[n]).filter(Boolean))];
 const keyOf = (city, t) => { const c = context(city, t); return stageKey(t.v || 1, scriptsOf(t, c), commands(t, c)); };
-const skipNote = (t, o) => (t.pending ? `pending: ${t.pending}` : t.gpu && !o.gpu ? 'needs the GPU (--gpu)' : t.network && !o.network ? 'needs the network (--network)' : '');
+// why a tool is skipped, or ''; a gate, report or view also when it reads a file the manifest does not name (a must-keep list: only Atlanta's manifest names one)
+const skipNote = (t, o, city, none = t.kind !== 'stage' && t.inputs.find((n) => !city.files[n])) =>
+  (t.pending ? `pending: ${t.pending}` : none ? `the manifest names no ${none}` : t.gpu && !o.gpu ? 'needs the GPU (--gpu)' : t.network && !o.network ? 'needs the network (--network)' : '');
 const row = (id, state, note = '') => console.log(`  ${id.padEnd(9)} ${state.padEnd(10)} ${note}`.trimEnd());
 
 /** A manifest's stage blocks name stages and their options only. */
@@ -113,7 +115,7 @@ async function check(city, o) {
   const rows = [];
   for (const t of gates) {
     if (only && !only.includes(t.id)) continue;
-    const note = skipNote(t, o);
+    const note = skipNote(t, o, city);
     if (note) { console.log(`\n[skip] ${t.id}: ${note}`); continue; }
     const t0 = Date.now();
     let g;
@@ -138,7 +140,7 @@ async function check(city, o) {
 /** One tool by its id: a report or a view runs; a gate is `check --only`; a stage runs in a build. */
 async function one(city, t, o) {
   if (t.kind === 'gate') return check(city, { ...o, only: t.id });
-  const note = skipNote(t, o);
+  const note = skipNote(t, o, city);
   if (note) { console.log(`${t.id}: ${note}`); return 0; }
   if (t.kind === 'stage') { console.log(`${t.id} is a stage: build --from=${t.id}`); return 2; }
   const ok = await runTool(city, t, context(city, t));

@@ -24,7 +24,7 @@ const ran = (out) => [...out.matchAll(/^ {2}(\S+)\s+runs /gm)].map((m) => m[1]).
 const json = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
 const write = (f, j) => fs.writeFileSync(f, JSON.stringify(j, null, 1));
 
-// ---- the fixture city: its map, one edit (Short Street gets 3 lanes), a manifest with bake (opt-in) and split (pending)
+// ---- the fixture city: its map, one edit (Short Street gets 3 lanes), a manifest with bake (opt-in) and align (pending)
 fs.mkdirSync(path.join(tmp, 'map'));
 const cityFile = path.join(tmp, 'map', 'city.json'), editsFile = path.join(tmp, 'map-edits.json'), manifest = path.join(tmp, 'city.manifest.json');
 fs.copyFileSync(new URL('./fixtures/map-outline.json', import.meta.url), cityFile);
@@ -32,13 +32,13 @@ const edit = (n, way, why) => ({ says: 'two lanes', builds: `${n} lanes`, why, s
 const edits = { about: 'test/map-pipeline.mjs', edits: [edit(3, 'residential -800,450>-100,450', 'a test')] };
 write(editsFile, edits);
 write(manifest, { v: 1, id: 'fixture', page: 'fixture', name: 'Fixture', frame: { lat: 0, lon: 0 }, map: path.join(tmp, 'map'),
-  stages: { bake: { size: 1600 }, edits: { file: 'map-edits.json' }, fit: {}, split: {} } });
+  stages: { bake: { size: 1600 }, edits: { file: 'map-edits.json' }, fit: {}, align: {} } });
 const road = (name) => json(cityFile).roads.find((r) => r.n === name);
 
 try {
   let r = map(manifest, 'status');
-  check('status before a build: edits and fit never built, fetch and bake opt-in, split pending', r.code === 0 && /edits\s+stale\s+never built/.test(r.out)
-    && /fit\s+stale\s+never built/.test(r.out) && /fetch\s+opt-in/.test(r.out) && /bake\s+opt-in/.test(r.out) && /split\s+pending/.test(r.out), r.out);
+  check('status before a build: edits and fit never built, fetch and bake opt-in, align pending', r.code === 0 && /edits\s+stale\s+never built/.test(r.out)
+    && /fit\s+stale\s+never built/.test(r.out) && /fetch\s+opt-in/.test(r.out) && /bake\s+opt-in/.test(r.out) && /align\s+pending/.test(r.out), r.out);
 
   const before = fs.readFileSync(cityFile, 'utf8');
   r = map(manifest, 'build', '--dry-run');
