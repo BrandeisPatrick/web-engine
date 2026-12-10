@@ -24,7 +24,8 @@
 // groundQuery(data) (Terrain.js) give such a worker the world's _groundAt.
 // Streaming (default with a renderer; `streaming: false` / ?nostream=1 = everything at load): building geometry is
 // built per tile around the camera by a TileStreamer (world.streamer, world.buildingTiles); the static colliders are
-// kept per sector from the first update on and live only near the camera (streaming.sector, ColliderGrid.page).
+// kept per sector as they are added and, from the first update on, live only near the camera (streaming.sector,
+// ColliderGrid.page); the ground raster's far pages are kept packed (streaming.rasterRadius, PagedRaster.pack).
 // Phase hooks then see only the tiles built at load (within streaming.spawnRadius of the spawn, plus pinned ones):
 // a plugin that edits merged building geometry needs its tiles pinned (streaming.pin), or they are rebuilt unedited.
 // streaming.far (opt-in): every district building is also a box in the far city (FarBuildings.js, world.farBuildings),
@@ -113,9 +114,11 @@ export const DEFAULT_STREAMING = {
   fillerKeep: 500,
   pin: null,            // (building, data) => true: its tile is built at load and never freed (plugin-edited geometry)
   far: false,           // true or { cell }: every district building is also a box (FarBuildings.js) shown while its tile is not built
-  sector: 256,          // m: the sector grid. The static colliders are kept per sector, packed, from the first update on,
-  colliderRadius: 320,  // and live only where their sector's boxes come within this of the camera (ColliderGrid.page,
-  colliderKeep: 160,    // focus), let go of past this much more. 0: every collider stays live
+  sector: 256,          // m: the sector grid. The static colliders are kept per sector, packed, as they are added, and
+  colliderRadius: 320,  // from the first update on live only where their sector's boxes come within this of the camera
+  colliderKeep: 160,    // (ColliderGrid.page, focus), let go of past this much more. 0: every collider stays live
+  rasterRadius: 1500,   // m: the ground raster's 512 m pages farther than this from the camera kept packed (PagedRaster.pack,
+                        // one a frame; a tile build or query there opens one again). 0: none packed
 };
 
 /** Streaming options: o.streaming (false | true | {...}); off headless (no renderer) and with ?nostream=1. */
@@ -257,6 +260,7 @@ export class MapWorld {
     this._failed = new Set();
     this.loaded = false;
     this.streamOpts = streamingOptions(o);
+    if (this.streamOpts && this.streamOpts.sector > 0) this.colliders.page(this.streamOpts.sector, true); // every sector live until the first update's focus
     this.streamer = null;
     this.occlusion = o.occlusion && this.streamOpts ? new OcclusionCuller(typeof o.occlusion === 'object' ? o.occlusion : {}) : null;
     this.clustered = null;   // render/ClusteredLights.js instance (o.lights.clustered), null = PointLight pool
@@ -927,7 +931,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
   }
 
   /**
-   * Streaming: footprints + colliders of every building now (the colliders paged per sector later), geometry per tile on demand
+   * Streaming: footprints + colliders of every building now (the colliders kept per sector), geometry per tile on demand
    * (TileStreamer): district tiles = the base chunks of the full build (same buildings, same order, same per-building
    * seeds, so a built tile is identical to its chunk), filler-ring tiles = fillerCell squares: shells + far-LOD shells.
    * Detail tiles (one per detail cell of a district tile) add that cell's near-LOD detail (real openings + window units)
@@ -1307,7 +1311,8 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     for (const m of [...this.group.children, ...(shore ? shore.children : []), ...(this.edges ? this.edges.group.children : [])]) {
       const c = m.isMesh && !m.userData.streamed ? plan[m.name] : 0; // streamed building tiles are tile-sized already
       if (!c || (m.geometry.boundingSphere && m.geometry.boundingSphere.radius < c)) continue; // already tile-sized
-      const r = replaceWithChunks(m, { cellAt: ring(c, c * 2), minTris: 64 });
+      // the merged arrays handed back at once (Atlanta's phone: about 0.1 GB), but a full build's buildings (pooled buffers)
+      const r = replaceWithChunks(m, { cellAt: ring(c, c * 2), minTris: 64, release: m.name !== 'buildings' });
       tiles += r === m ? 1 : r.children.length;
     }
     // the walk's faces (kerb, arris, back, a corner's) and the wheel stops, the concrete's detail, only on the tiles near
@@ -1386,9 +1391,12 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
       v.extra = this.isLand(cameraPos.x, cameraPos.z) ? 0 : this.streamOpts.openRadius;
       const S = this.streamer, SO = this.streamOpts, C = this.colliders;
       S.update(v, dt);
-      // the colliders near the camera live, the rest packed per sector (paged after the load and the game's own
-      // additions, which read every box; a box added later goes to its sector)
-      if (SO.sector > 0) { if (!C.paged) C.page(SO.sector); C.focus(v.x, v.z, SO.colliderRadius, SO.colliderKeep); }
+      // the colliders near the camera live, the rest packed per sector (each kept so as it was added; all of them live
+      // until this first focus: the load and the game's own additions read every box)
+      if (C.paged) C.focus(v.x, v.z, SO.colliderRadius, SO.colliderKeep);
+      // the raster's far pages packed, one a frame, looked at again once the camera moved 64 m
+      const R = this.raster, P = this._rasterAt || (this._rasterAt = { x: Infinity, z: 0, busy: false });
+      if (R && SO.rasterRadius > 0 && (P.busy || Math.abs(v.x - P.x) + Math.abs(v.z - P.z) > 64)) { P.x = v.x; P.z = v.z; P.busy = R.pack(v.x, v.z, SO.rasterRadius, 1) > 0; }
       // tile builds reuse pooled scratch buffers; give them back to the GC after 5 s without streaming work
       this._streamIdle = S.stats.pending || S.stats.building ? 0 : (this._streamIdle || 0) + dt;
       if (this._streamIdle > 5 && !this._poolFreed) { releaseTileBuffers(); this._poolFreed = true; } else if (!this._streamIdle) this._poolFreed = false;

@@ -521,7 +521,7 @@ for (const mu of [0.6, 0.2]) {
 
 // --- 16. paged colliders (ColliderGrid.page / focus, a large map's sectors): the live grid holds the boxes near the
 // focus, the same answers as an unpaged grid there; after a rebuild that lets go of most boxes and moves the rest to
-// lower indices (the grid's epoch), a body still rests on its pad and a box added then holds it ----------------------
+// lower indices (the grid's epoch), a body still rests on its pad and a box added then holds it; paged while loading --
 {
   const physics = new PhysicsWorld({ groundLevel: -50 }), whole = new PhysicsWorld({ groundLevel: -50 }), rnd = mulberry32(16);
   for (let i = 0; i < 9000; i++) { // boxes over 4 x 4 km, a few long walls among them, two thirds in a block 1.5 km away
@@ -553,6 +553,18 @@ for (const mu of [0.6, 0.2]) {
   w.setPose(id, 0, 3, 0, 0, 0, 0, 1); w.setVelocity(id, 0, 0, 0, 0, 0, 0);
   run(w, 1);
   check('paged colliders: the box rests on the box added after the rebuild', P(w, id).y, 2.25 - 1e-3, 2.25 + 1e-3, 'm');
+}
+{ // paged while a world loads (page(size, true), a box already there): every box live as it is added, in that order,
+  // until the first focus lets go of the far sectors and trims their arrays
+  const physics = new PhysicsWorld({ groundLevel: -50 }), rnd = mulberry32(17), xs = [1500];
+  physics.addStaticBox(1500, 0, 1502, 2, 1500, 1502, 0);
+  const G = physics.grid.page(256, true);
+  for (let i = 1; i < 9000; i++) { const x = (rnd() - 0.5) * 4000, z = (rnd() - 0.5) * 4000; G.add(x, 0, x + 2, 2, z, z + 2, i % 3); xs.push(x); }
+  check('paged while loading: every box live, in the order added', G.boxes.length === 9000 && G.boxes.every((b, i) => b.minX === xs[i]) ? 1 : 0, 1, 1);
+  const e0 = G.epoch;
+  G.focus(0, 0, 320, 160);
+  const trimmed = [...G.paged.sectors.values()].every((s) => s.K.length === s.n && s.B.length === s.n * 8);
+  check('paged while loading: the first focus lets go of the far sectors (a new epoch), every box kept, no room left over', G.epoch > e0 && G.boxes.length < 900 && G.count === 9000 && trimmed ? 1 : 0, 1, 1);
 }
 
 console.log(results.join('\n'));

@@ -12,19 +12,27 @@
 // map-growth plan and compare.
 // --heap: what the load allocated (garbage included) and what is still live after a forced GC at ready, each by the
 // function that allocated it (V8's sampling heap profiler, the top 12 or --top=N; a second page load for the live part).
+// With --heap also what was promoted while loading (lived through the young collections: what stays and the old garbage a
+// full collection frees later; a third page load). --held: at ready, the arrays the meshes still hold on the CPU by mesh
+// and every typed array reachable from the world by where it hangs (lib.mjs heldArrays, typedArrays).
+// --arrays: the large arrays (1 MB and up: typed arrays, ArrayBuffers, canvas pixel reads) the load made, summed by where,
+// and of them what is still in memory at ready (live, or garbage no collection has freed yet: what the drive starts
+// with); the constructors are wrapped, so the load is slower; arrays made in a worker are not seen.
 // --cpu: where the load's time went, the self time of each function while loading (V8's CPU profiler, the top 12 or
 // --top=N; the profiler slows the load, so read the shares, not the total).
-// --page=<city page> measures a real city's load the same way (atlanta-drive: phases, ready, heap high-water, heap after
-// GC, with --heap the allocations), standing only: no drive, no length.
-//   node tools/checks/long-map.mjs [--km=5,10,20] [--tiers=desktop,mobile] [--angle=0] [--stand=5] [--drive=40] [--json=out.json]
+// --page=<city page> measures a real city's load the same way (atlanta-drive: phases, ready, heap high-water, heap at
+// ready before and after a GC with the ArrayBuffers' share, with --heap the allocations), standing only: no drive, no
+// length.
+//   node tools/checks/long-map.mjs [--km=5,10,20] [--tiers=desktop,mobile] [--angle=0] [--stand=5] [--drive=40] [--held] [--json=out.json]
 //     [--shots=prefix]   (a picture standing and at the end of the drive: <prefix>-<km>km-<tier>-stand.jpg, -drive.jpg)
-//   node tools/checks/long-map.mjs --page=atlanta-drive [--tiers=...] [--heap] [--cpu] [--json=out.json]
+//   node tools/checks/long-map.mjs --page=atlanta-drive [--tiers=...] [--heap] [--cpu] [--held] [--arrays] [--json=out.json]
+// --query=<a&b=c> adds to every page's URL (a city's switches: nowalls, nostreetkit, ...: what a part of it costs).
 // --dist=<folder> serves a built copy (dist/, or one saved before a change) instead of the dev server on the sources.
 // A measurement: on a shared machine run it in the main GPU queue under quiet.sh (docs/CHECKS.md, last section).
 import fs from 'node:fs';
 import path from 'node:path';
 import { isMain } from '../cli.mjs';
-import { parseArgs, repoRoot } from './lib.mjs';
+import { parseArgs, repoRoot, heldArrays, typedArrays } from './lib.mjs';
 import { startVite, serveStatic, launchChrome, headlessArgs, watchErrors, loadSample, formatTable } from '../../test/browser/playwright.config.mjs';
 
 const MB = 1048576;
@@ -143,14 +151,18 @@ function cpuByFunction(p) {
   for (let i = 0; i < p.samples.length; i++) { const k = keyOf(id.get(p.samples[i])); m.set(k, (m.get(k) || 0) + (p.timeDeltas[i] || 0)); }
   return { s: +([...m.values()].reduce((a, b) => a + b, 0) / 1e6).toFixed(2), top: [...m].sort((a, b) => b[1] - a[1]).slice(0, TOP).map(([k, us]) => `${(us / 1e6).toFixed(2)} s ${k}`) };
 }
-const sampling = (cdp, collected) => cdp.send('HeapProfiler.startSampling', { samplingInterval: 32768, includeObjectsCollectedByMajorGC: collected, includeObjectsCollectedByMinorGC: collected });
+const sampling = (cdp, major, minor = major) => cdp.send('HeapProfiler.startSampling', { samplingInterval: 32768, includeObjectsCollectedByMajorGC: major, includeObjectsCollectedByMinorGC: minor });
 
-/** What is still live after a forced GC once `url` is ready, by function (its own page load: the sampler keeps no garbage). */
-async function liveAt(browser, url, w, h) {
+/**
+ * What is still live after a forced GC once `url` is ready, by function (its own page load: the sampler keeps no
+ * garbage); `promoted`: what lived through the young collections instead (what stays and the old garbage: what a
+ * full collection has to free later).
+ */
+async function liveAt(browser, url, w, h, promoted = false) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
   try {
     const page = await ctx.newPage(), errors = watchErrors(page), cdp = await ctx.newCDPSession(page);
-    await sampling(cdp, false);
+    await sampling(cdp, promoted, false);
     const s = await loadSample(page, url, errors, { timeout: 600000 });
     if (s.status !== 'ready') return null;
     for (let i = 0; i < 2; i++) await cdp.send('HeapProfiler.collectGarbage');
@@ -158,15 +170,44 @@ async function liveAt(browser, url, w, h) {
   } finally { await ctx.close(); }
 }
 
-async function run(browser, server, { km, tier, angle, stand, drive, shots, page: id, heap: profile, cpu }) {
+/** Init script (--arrays): every typed array, ArrayBuffer and canvas pixel read of 1 MB and up, summed by its caller's
+ *  frames into window.__bigArrays [bytes, count, weak refs to the buffers] (a typed array over a buffer already counted is
+ *  not; instanceof still sees the originals). */
+function traceArrays() {
+  const sites = window.__bigArrays = new Map(), AB = ArrayBuffer;
+  const note = (buf) => {
+    if (!(buf.byteLength >= 1048576)) return;
+    const at = new Error().stack.split('\n').slice(3, 7).map((l) => l.trim().replace(/^at /, '').replace(/https?:\/\/[^/]+\//, '').replace(/\?[^:)]*/, '').replace(/[()]/g, '')).join(' < ');
+    const e = sites.get(at) || [0, 0, []]; e[0] += buf.byteLength; e[1]++; e[2].push(new WeakRef(buf)); sites.set(at, e);
+  };
+  for (const name of ['Float32Array', 'Float64Array', 'Uint8Array', 'Uint8ClampedArray', 'Int8Array', 'Uint16Array', 'Int16Array', 'Uint32Array', 'Int32Array']) {
+    const O = window[name];
+    const T = { [name]: class extends O { constructor(...a) { super(...a); if (!(a[0] instanceof AB) && !(typeof SharedArrayBuffer !== 'undefined' && a[0] instanceof SharedArrayBuffer)) note(this.buffer); } static [Symbol.hasInstance](x) { return x instanceof O; } } }[name];
+    window[name] = T;
+  }
+  window.ArrayBuffer = { ArrayBuffer: class extends AB { constructor(...a) { super(...a); note(this); } static [Symbol.hasInstance](x) { return x instanceof AB; } } }.ArrayBuffer;
+  for (const C of [window.CanvasRenderingContext2D, window.OffscreenCanvasRenderingContext2D]) {
+    const get = C && C.prototype.getImageData;
+    if (get) C.prototype.getImageData = function (...a) { const d = get.apply(this, a); note(d.data.buffer); return d; };
+  }
+}
+/** In the page at ready (--arrays): the sites by bytes made, each with what of it is still in memory. */
+function readArrays(top) {
+  const held = (refs) => refs.reduce((t, r) => { const b = r.deref(); return t + (b ? b.byteLength : 0); }, 0);
+  const L = [...window.__bigArrays].map(([k, [b, n, refs]]) => [k, b, n, held(refs)]).sort((a, b) => b[1] - a[1]);
+  return { MB: L.reduce((t, x) => t + x[1], 0) / 1048576, heldMB: L.reduce((t, x) => t + x[3], 0) / 1048576, top: L.slice(0, top), held: [...L].sort((a, b) => b[3] - a[3]).slice(0, top).filter((x) => x[3]) };
+}
+
+async function run(browser, server, { km, tier, angle, stand, drive, shots, page: id, heap: profile, cpu, held, query, arrays }) {
   const [w, h] = TIER[tier].size.split('x').map(Number);
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
-  const url = id ? `${server.base}/${id}/?autostart=1&quality=${tier}` : `${server.base}/dev/long-map.html?km=${km}&angle=${angle}&autostart=1&quality=${tier}`;
+  const url = `${id ? `${server.base}/${id}/?autostart=1&quality=${tier}` : `${server.base}/dev/long-map.html?km=${km}&angle=${angle}&autostart=1&quality=${tier}`}${query ? `&${query}` : ''}`;
   try {
     await ctx.addInitScript(watchLoad);
+    if (arrays) await ctx.addInitScript(traceArrays);
     const page = await ctx.newPage(), errors = watchErrors(page), cdp = await ctx.newCDPSession(page);
-    const heap = async () => {
-      for (let i = 0; i < 2; i++) await cdp.send('HeapProfiler.collectGarbage');
+    const heap = async (collect = true) => {
+      for (let i = 0; i < (collect ? 2 : 0); i++) await cdp.send('HeapProfiler.collectGarbage');
       const u = await cdp.send('Runtime.getHeapUsage'), used = await page.evaluate(() => performance.memory.usedJSHeapSize);
       return { MB: +(used / MB).toFixed(0), buffersMB: +(u.backingStorageSize / MB).toFixed(0) };
     };
@@ -176,9 +217,13 @@ async function run(browser, server, { km, tier, angle, stand, drive, shots, page
     if (s.status !== 'ready') throw new Error(`${id || `${km} km`} ${tier}: ${s.note} ${errors.slice(0, 3).join(' | ')}`);
     const alloc = profile ? byFunction((await cdp.send('HeapProfiler.stopSampling')).profile) : null;
     const time = cpu ? cpuByFunction((await cdp.send('Profiler.stop')).profile) : null;
-    const load = await page.evaluate(pageLoad), heapLoad = await heap();
+    const load = await page.evaluate(pageLoad), heapReady = await heap(false);
+    if (arrays) load.arrays = await page.evaluate(readArrays, TOP); // before the GC: what is in memory as the drive starts
+    const heapLoad = await heap();
+    if (held) load.held = await page.evaluate(`({ meshes: (${heldArrays})(window.__sample.game.world.group, ${TOP}), typed: (${typedArrays})(window.__sample.game.world, { top: ${TOP} }) })`);
+    if (profile) load.promoted = await liveAt(browser, url, w, h, true);
     const still = await page.evaluate(pageRecord, { secs: stand, settle: 3, drive: false }), heapStand = await heap();
-    if (id) return { page: id, tier, loadSampleMs: s.loadMs, ...load, heapLoad, heapStand, still, alloc, time, live: profile ? await liveAt(browser, url, w, h) : null, errors: errors.slice(0, 3) };
+    if (id) return { page: id, tier, loadSampleMs: s.loadMs, ...load, heapReady, heapLoad, heapStand, still, alloc, time, live: profile ? await liveAt(browser, url, w, h) : null, errors: errors.slice(0, 3) };
     const shot = (what) => shots && page.screenshot({ path: `${shots}-${km}km-${tier}-${what}.jpg`, type: 'jpeg', quality: 80 });
     await shot('stand');
     const bench = await page.evaluate(pageBench, { repeats: 3, frames: 24 });
@@ -224,19 +269,30 @@ function report(rows, tier) {
     + `${formatTable(lines.map(({ _L, ...l }) => l))}\n${[...notes, failed].filter(Boolean).join('\n')}`;
 }
 
+/** The profiles of one run (--cpu, --heap, --held), a list each. */
+function profiles(r) {
+  const list = (title, top) => `\n  ${title}:\n    ${top.join('\n    ')}`, mb = (b) => (b / MB).toFixed(1);
+  return (r.time ? list(`the load's CPU time (profiled) ${r.time.s} s`, r.time.top) : '') + (r.alloc ? list(`the load allocated ${r.alloc.MB} MB`, r.alloc.top) : '')
+    + (r.promoted ? list(`promoted while loading (what stays and the old garbage) ${r.promoted.MB} MB`, r.promoted.top) : '') + (r.live ? list(`live at ready ${r.live.MB} MB`, r.live.top) : '')
+    + (r.arrays ? list(`large arrays the load made ${r.arrays.MB.toFixed(0)} MB, by where`, r.arrays.top.map(([k, b, n]) => `${mb(b)} MB (${n}) ${k}`))
+      + list(`of them still in memory at ready (live, or garbage not yet collected) ${r.arrays.heldMB.toFixed(0)} MB`, r.arrays.held.map(([k, , n, h]) => `${mb(h)} MB (of ${n}) ${k}`)) : '')
+    + (r.held ? list('arrays the meshes still hold at ready (not uploaded yet, or never released), by mesh', r.held.meshes.map(([k, b, n]) => `${mb(b)} MB ${k} (${n})`))
+      + list(`typed arrays reachable from the world ${mb(r.held.typed.total)} MB, by where`, r.held.typed.top.map(([k, b]) => `${mb(b)} MB ${k}`)) : '');
+}
+
 /** A city's load (--page), one row per tier: the numbers, then with --heap what it allocated and what stays live. */
 function reportPage(rows) {
   return rows.map((r) => (r.error ? `${r.page} ${r.tier}: ${r.error}` : `\n${r.page}, ${r.tier} (${TIER[r.tier].size}): ready ${(r.readyMs / 1000).toFixed(1)} s (world ${(r.worldMs / 1000).toFixed(1)} s: ${PHASES.map((p) => `${p} ${((r.phases[p] || 0) / 1000).toFixed(2)}`).join(', ')}), `
-    + `heap high-water loading ${r.peakMB.toFixed(0)} MB, at ready after GC ${r.heapLoad.MB} MB (buffers ${r.heapLoad.buffersMB}), standing ${r.heapStand.MB} MB, ${r.colliders} colliders, still frame ${r.still.median} ms`
-    + (r.time ? `\n  the load's CPU time (profiled) ${r.time.s} s:\n    ${r.time.top.join('\n    ')}` : '') + (r.alloc ? `\n  the load allocated ${r.alloc.MB} MB:\n    ${r.alloc.top.join('\n    ')}` : '') + (r.live ? `\n  live at ready ${r.live.MB} MB:\n    ${r.live.top.join('\n    ')}` : ''))).join('\n');
+    + `heap high-water loading ${r.peakMB.toFixed(0)} MB, at ready ${r.heapReady.MB} MB (buffers ${r.heapReady.buffersMB}), after GC ${r.heapLoad.MB} MB (buffers ${r.heapLoad.buffersMB}), standing ${r.heapStand.MB} MB, ${r.colliders} colliders, still frame ${r.still.median} ms`
+    + profiles(r))).join('\n');
 }
 
-export async function measure({ kms = [5, 10, 20], tiers = ['desktop', 'mobile'], angle = 0, stand = 5, drive = 40, shots = '', page = '', heap = false, cpu = false, dist = '' } = {}) {
+export async function measure({ kms = [5, 10, 20], tiers = ['desktop', 'mobile'], angle = 0, stand = 5, drive = 40, shots = '', page = '', heap = false, cpu = false, held = false, arrays = false, query = '', dist = '' } = {}) {
   const server = dist ? await serveStatic(path.resolve(dist)) : await startVite(), browser = await launchChrome({ args: [...headlessArgs, '--disable-gpu-vsync', '--disable-frame-rate-limit'] });
   const rows = [];
   try {
     for (const tier of tiers) for (const km of page ? [0] : kms) {
-      const r = await run(browser, server, { km, tier, angle, stand, drive, shots, page, heap, cpu }).catch((e) => ({ km, tier, angle, page, error: e.message.split('\n')[0].slice(0, 300) }));
+      const r = await run(browser, server, { km, tier, angle, stand, drive, shots, page, heap, cpu, held, query, arrays }).catch((e) => ({ km, tier, angle, page, error: e.message.split('\n')[0].slice(0, 300) }));
       console.log(r.error ? `${page || `${km} km`} ${tier}: ${r.error}` : `${page || `${km} km`} ${tier}: ready in ${(r.readyMs / 1000).toFixed(1)} s, heap ${r.heapStand.MB} MB${r.moving ? `, drive ${r.moving.median} ms` : ''}${r.errors.length ? `, page errors: ${r.errors.join(' | ')}` : ''}`);
       rows.push(r);
     }
@@ -248,9 +304,9 @@ if (isMain(import.meta.url)) {
   const a = parseArgs(), list = (v, d) => (v ? String(v).split(',') : d);
   if (a.top) TOP = +a.top;
   const rows = await measure({ kms: list(a.km, [5, 10, 20]).map(Number), tiers: list(a.tiers, ['desktop', 'mobile']), angle: +a.angle || 0, stand: +a.stand || 5, drive: +a.drive || 40, shots: a.shots || '',
-    page: a.page || '', heap: !!a.heap, cpu: !!a.cpu, dist: a.dist || '' });
+    page: a.page || '', heap: !!a.heap, cpu: !!a.cpu, held: !!a.held, arrays: !!a.arrays, query: a.query || '', dist: a.dist || '' });
   if (a.json) fs.writeFileSync(a.json, JSON.stringify(rows, null, 1));
   if (a.page) console.log(reportPage(rows));
-  else for (const t of ['desktop', 'mobile']) { console.log(report(rows, t)); for (const r of rows.filter((q) => q.tier === t && (q.alloc || q.time))) console.log(`\n${r.km} km ${t}:${r.time ? ` the load's CPU time (profiled) ${r.time.s} s:\n  ${r.time.top.join('\n  ')}\n` : ''}${r.alloc ? ` the load allocated ${r.alloc.MB} MB:\n  ${r.alloc.top.join('\n  ')}` : ''}${r.live ? `\n  live at ready ${r.live.MB} MB:\n  ${r.live.top.join('\n  ')}` : ''}`); }
+  else for (const t of ['desktop', 'mobile']) { console.log(report(rows, t)); for (const r of rows.filter((q) => q.tier === t && (q.alloc || q.time || q.held || q.arrays))) console.log(`\n${r.km} km ${t}:${profiles(r)}`); }
   process.exit(0);
 }

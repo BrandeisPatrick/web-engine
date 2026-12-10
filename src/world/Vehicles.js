@@ -44,6 +44,7 @@
 //                                          hd (opt-in): reads the HD / mid packed layout + the atlas (see its JSDoc)
 import * as THREE from 'three';
 import { getLiveryAtlas, liveryUniforms, LIVERY_COLS, LIVERY_ROWS, LIVERY_CELLS, LIVERY_GUTTER } from './Liveries.js';
+import { releaseArray } from '../render/Memory.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -55,13 +56,16 @@ const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t 
  * { c: [r,g,b] linear, paint 0|1, lamp, rough, metal, cc (clearcoat), emit }.
  */
 export class PartBuilder {
-  // growable Float64 buffers (doubles, so the values are those plain arrays held), read as exact-length views
+  // growable Float64 buffers (doubles, so the values are those plain arrays held), read as exact-length views; the old
+  // copy handed back at once when one grows (Atlanta's traffic: 0.4 GB of them at load)
   constructor() { this.n = 0; this._cap = 0; this._fn = [0, 0, 1]; this._grow(256); }
   _grow(cap) {
     this._cap = cap;
-    for (const [k, w] of this._widths()) { const a = new Float64Array(cap * w); if (this['_' + k]) a.set(this['_' + k]); this['_' + k] = a; }
+    for (const [k, w] of this._widths()) { const a = new Float64Array(cap * w), old = this['_' + k]; if (old) { a.set(old); releaseArray(old); } this['_' + k] = a; }
   }
   _widths() { return [['P', 3], ['N', 3], ['C', 3], ['A', 6]]; }
+  /** Its arrays handed back at once (packed: nothing reads the builder again). */
+  release() { for (const [k] of this._widths()) releaseArray(this['_' + k]); }
   get P() { return this._P.subarray(0, this.n * 3); }
   get N() { return this._N.subarray(0, this.n * 3); }
   get C() { return this._C.subarray(0, this.n * 3); }
@@ -1943,6 +1947,7 @@ function hdGeometry(type, level = 'hd') {
   if (r.wheels) for (const k of ['FL', 'FR', 'RL', 'RR']) opaque.push({ B: r.wheels[k], t: r.pivots[k], w: wc(k, false) }, { B: r.calipers[k], t: r.pivots[k], w: wc(k, true) });
   let nO = 0; for (const { B } of opaque) nO += B.P.length / 3;
   g = packGeometry([...opaque, { B: r.G }]);
+  for (const { B } of [...opaque, { B: r.G }]) B.release(); // (Atlanta's desktop traffic: 0.3 GB at ready otherwise)
   if (level !== 'mid') { g.addGroup(0, nO, 0); g.addGroup(nO, g.index.count - nO, 1); }
   g.userData.spec = spec; g.userData.type = type; g.userData.lod = level;
   g.userData.glassTris = r.G.triCount; g.userData.shared = true;

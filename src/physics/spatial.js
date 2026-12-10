@@ -5,7 +5,7 @@
 //   SegmentHash   hash of 2D segments with payload (road/bridge surfaces, nearest-road queries)
 //   Raster        byte mask over a rectangle with polygon scanline fill
 //   PagedRaster   the same cells (bytes, or heights) kept in square pages, allocated only where asked or written (a
-//                 long thin map's box)
+//                 long thin map's box); pack() keeps the far byte pages run-length packed
 //   MinHeap       binary min-heap keyed by number
 
 const KEY_OFF = 2048;
@@ -21,13 +21,15 @@ const cellKey = (i, k) => (i + KEY_OFF) * 4096 + (k + KEY_OFF);
  * Uniform-grid spatial hash of axis-aligned boxes {minX,minY,maxX,maxY,minZ,maxZ,kind,nx,nz} (nx, nz: a wall piece's
  * face normal, else 0).
  *
- * Paging (a map larger than what is near the player): page(size) moves every box into the sector (size x size m
+ * Paging (a map larger than what is near the player): page(size) keeps every box in the sector (size x size m
  * squares) of its centre, packed (8 numbers and a kind each, about 70 bytes instead of about 400 as an indexed object),
  * and empties the live grid; focus(x, z, radius, keep) then holds live the sectors whose boxes come within `radius`
  * of (x, z), and lets go of those past radius + keep once they are as many boxes as the rest (one rebuild of the
  * live grid in place of many small ones). A box added after page() goes to its sector, and live at once if the
- * sector is. `boxes`, `query` and `raycast` see the live boxes only. `epoch` grows when boxes leave: an index into
- * `boxes` kept from before is void (DynamicsWorld and its coupling re-adopt the grid then).
+ * sector is. page(size, true) (a world about to load): every sector live until the first focus, so
+ * the load's queries and its readers of `boxes` (in the order added) see every box, and the first focus only lets go
+ * of the far ones. `boxes`, `query` and `raycast` see the live boxes only. `epoch` grows when boxes leave: an index
+ * into `boxes` kept from before is void (DynamicsWorld and its coupling re-adopt the grid then).
  */
 export class ColliderGrid {
   constructor(cellSize = 32) {
@@ -69,20 +71,25 @@ export class ColliderGrid {
     return idx;
   }
 
-  /** Keep the boxes per sector of `size` m from here on (see the class); nothing is live until focus(). */
-  page(size = 256) {
+  /**
+   * Keep the boxes per sector of `size` m from here on (see the class); nothing is live until focus(), or with
+   * `loading` every sector until the first focus (the boxes already there stay as they are).
+   */
+  page(size = 256, loading = false) {
     if (this.paged) return this;
     const old = this.boxes;
-    this.paged = { size, sectors: new Map(), kinds: [], kindOf: new Map(), fx: NaN, fz: NaN, stored: 0, rebuilds: 0 };
-    this.boxes = []; this.cells = new Map(); this.epoch++;
-    for (const b of old) this._store(b.minX, b.minY, b.maxX, b.maxY, b.minZ, b.maxZ, b.kind, b.nx, b.nz);
-    for (const s of this.paged.sectors.values()) { s.B = s.B.slice(0, s.n * 8); s.K = s.K.slice(0, s.n); } // no room left over
+    this.paged = { size, sectors: new Map(), kinds: [], kindOf: new Map(), fx: NaN, fz: NaN, stored: 0, rebuilds: 0, loading };
+    if (!loading) { this.boxes = []; this.cells = new Map(); this.epoch++; }
+    for (const b of old) { const s = this._store(b.minX, b.minY, b.maxX, b.maxY, b.minZ, b.maxZ, b.kind, b.nx, b.nz); if (loading) s.objs.push(b); }
+    if (!loading) this._trim();
     return this;
   }
+  /** No room left over in the sectors' arrays. */
+  _trim() { for (const s of this.paged.sectors.values()) if (s.n < s.K.length) { s.B = s.B.slice(0, s.n * 8); s.K = s.K.slice(0, s.n); } }
   _store(minX, minY, maxX, maxY, minZ, maxZ, kind, nx, nz) {
     const P = this.paged, i = Math.floor((minX + maxX) / 2 / P.size), j = Math.floor((minZ + maxZ) / 2 / P.size), key = cellKey(i, j);
     let s = P.sectors.get(key);
-    if (!s) P.sectors.set(key, (s = { n: 0, B: new Float64Array(64 * 8), K: new Uint16Array(64), minX, maxX, minZ, maxZ, live: false, objs: null }));
+    if (!s) P.sectors.set(key, (s = { n: 0, B: new Float64Array(64 * 8), K: new Uint16Array(64), minX, maxX, minZ, maxZ, live: P.loading, objs: P.loading ? [] : null }));
     if (s.n === s.K.length) { const B = new Float64Array(s.B.length * 2), K = new Uint16Array(s.K.length * 2); B.set(s.B); K.set(s.K); s.B = B; s.K = K; }
     let k = P.kindOf.get(kind);
     if (k === undefined) { k = P.kinds.length; P.kinds.push(kind); P.kindOf.set(kind, k); }
@@ -100,6 +107,7 @@ export class ColliderGrid {
     const P = this.paged;
     if (!P || Math.abs(x - P.fx) + Math.abs(z - P.fz) < 16) return false; // (NaN at first: never less)
     P.fx = x; P.fz = z;
+    if (P.loading) { P.loading = false; this._trim(); }
     const dist = (s) => Math.hypot(Math.max(s.minX - x, 0, x - s.maxX), Math.max(s.minZ - z, 0, z - s.maxZ));
     let stale = 0, held = 0, changed = false;
     for (const s of P.sectors.values()) {
@@ -364,9 +372,11 @@ export class Raster {
  * the pages lie on a fixed grid whatever the box; the pages at the box's edges are cut to it (every page allocated:
  * Raster's bytes). An unallocated page reads 0 and drops writes; set(i, k, v) makes the page first; rect() copies a
  * rectangle of cells out at array speed. `type`: the pages' array (Uint8Array; Float32Array for heights), `init`: what
- * a new page holds. Plain fields (pages: arrays or null; cx / cz the first cell of each page column / row, sw each
- * column's width; kind an empty array of the pages' type): a copy sent to a Worker works again with
- * Object.assign(Object.create(PagedRaster.prototype), copy).
+ * a new page holds. pack(x, z, radius): the byte pages farther than radius from (x, z) kept run-length packed (a
+ * value and its run of up to 255 per pair: a city's raster about 13 times smaller, a long map's about 50), opened again
+ * when a cell of theirs is read or written. Plain fields (pages: arrays or null; packed: null or, per page, its runs;
+ * cx / cz the first cell of each page column / row, sw each column's width; kind an empty array of the pages' type): a
+ * copy sent to a Worker works again with Object.assign(Object.create(PagedRaster.prototype), copy).
  */
 export class PagedRaster {
   constructor(minX, minZ, maxX, maxZ, res, { page = 512, pi = 0, pk = 0, keep = null, type = Uint8Array, init = 0 } = {}) {
@@ -379,7 +389,7 @@ export class PagedRaster {
     this.cx = first(this.pw, this.pi); this.cz = first(this.ph, this.pk);
     this.sw = this.cx.map((c, p) => (p + 1 < this.pw ? this.cx[p + 1] : this.w) - c);
     this.kind = new type(0); this.init = init;
-    this.pages = [];
+    this.pages = []; this.packed = null;
     for (let q = 0; q < this.ph; q++) for (let p = 0; p < this.pw; p++) {
       const x0 = minX + this.cx[p] * res, z0 = minZ + this.cz[q] * res;
       this.pages.push(!keep || keep(x0, z0, x0 + this.sw[p] * res, z0 + this.rows(q) * res) ? this.make(p, q) : null);
@@ -389,16 +399,44 @@ export class PagedRaster {
   rows(q) { return (q + 1 < this.ph ? this.cz[q + 1] : this.h) - this.cz[q]; }
   /** A new page for column p, row q. */
   make(p, q) { const a = new this.kind.constructor(this.sw[p] * this.rows(q)); return this.init ? a.fill(this.init) : a; }
-  /** Bytes allocated. */
-  get bytes() { let n = 0; for (const p of this.pages) if (p) n += p.byteLength; return n; }
+  /** Bytes allocated (packed pages by their runs). */
+  get bytes() { let n = 0; for (const p of this.pages) if (p) n += p.byteLength; for (const r of this.packed || []) if (r) n += r.byteLength; return n; }
+  /** Page j opened if it is packed (null if it has none). */
+  open(j) {
+    const r = this.packed && this.packed[j];
+    if (!r) return null;
+    const p = j % this.pw, q = (j - p) / this.pw, pg = this.pages[j] = this.make(p, q);
+    for (let a = 0, o = 0; a < r.length; a += 2) { pg.fill(r[a], o, o + r[a + 1]); o += r[a + 1]; }
+    this.packed[j] = null;
+    return pg;
+  }
+  /**
+   * Byte pages whose box lies farther than `radius` from (x, z) packed (see the class), at most `max`; the pages packed.
+   * A packed page opens again when a cell of it is read or written.
+   */
+  pack(x, z, radius, max = Infinity) {
+    let n = 0;
+    for (let j = 0; j < this.pages.length && n < max; j++) {
+      const pg = this.pages[j];
+      if (!pg || !(pg instanceof Uint8Array)) continue;
+      const p = j % this.pw, q = (j - p) / this.pw, x0 = this.minX + this.cx[p] * this.res, z0 = this.minZ + this.cz[q] * this.res;
+      if (Math.hypot(Math.max(x0 - x, 0, x - x0 - this.sw[p] * this.res), Math.max(z0 - z, 0, z - z0 - this.rows(q) * this.res)) <= radius) continue;
+      let runs = 0;
+      for (let i = 0; i < pg.length; runs++) { const v = pg[i++]; for (let e = i + 254; i < pg.length && i < e && pg[i] === v;) i++; }
+      const r = new Uint8Array(2 * runs);
+      for (let i = 0, a = 0; i < pg.length; a += 2) { const v = pg[i], i0 = i++; for (let e = i0 + 255; i < pg.length && i < e && pg[i] === v;) i++; r[a] = v; r[a + 1] = i - i0; }
+      (this.packed || (this.packed = []))[j] = r; this.pages[j] = null; n++;
+    }
+    return n;
+  }
   /** Cell (i, k) of the box (integers inside it) set to v, its page made if it has none. */
   set(i, k, v) {
     const p = ((i + this.pi) / this.page) | 0, q = ((k + this.pk) / this.page) | 0, j = q * this.pw + p;
-    (this.pages[j] || (this.pages[j] = this.make(p, q)))[(k - this.cz[q]) * this.sw[p] + i - this.cx[p]] = v;
+    (this.pages[j] || this.open(j) || (this.pages[j] = this.make(p, q)))[(k - this.cz[q]) * this.sw[p] + i - this.cx[p]] = v;
   }
   /** The value of cell (i, k) of the box (integers inside it), `none` on an unallocated page. */
   cell(i, k, none = 0) {
-    const p = ((i + this.pi) / this.page) | 0, q = ((k + this.pk) / this.page) | 0, pg = this.pages[q * this.pw + p];
+    const p = ((i + this.pi) / this.page) | 0, q = ((k + this.pk) / this.page) | 0, j = q * this.pw + p, pg = this.pages[j] || (this.packed && this.open(j));
     return pg ? pg[(k - this.cz[q]) * this.sw[p] + i - this.cx[p]] : none;
   }
   /** The byte at (x, z), -1 outside the box or on an unallocated page. */
@@ -417,16 +455,16 @@ export class PagedRaster {
     for (let k = k0; k < k0 + h; k++) {
       const q = ((k + this.pk) / this.page) | 0, rk = k - this.cz[q], o = (k - k0) * w - i0;
       for (let p = ((i0 + this.pi) / this.page) | 0; p < this.pw && this.cx[p] < i0 + w; p++) {
-        const pg = this.pages[q * this.pw + p], c = this.cx[p], a = Math.max(i0, c), b = Math.min(i0 + w, c + this.sw[p]), r = rk * this.sw[p] - c;
+        const pg = this.pages[q * this.pw + p] || this.open(q * this.pw + p), c = this.cx[p], a = Math.max(i0, c), b = Math.min(i0 + w, c + this.sw[p]), r = rk * this.sw[p] - c;
         if (pg) out.set(pg.subarray(r + a, r + b), o + a); else out.fill(0, o + a, o + b);
       }
     }
     return out;
   }
   /** Every allocated cell set to v. */
-  fill(v) { for (const p of this.pages) if (p) p.fill(v); }
+  fill(v) { for (let j = 0; j < this.pages.length; j++) { const p = this.pages[j] || this.open(j); if (p) p.fill(v); } }
   /** True if any cell has any of `bits`, every `step`th of each page read. */
-  has(bits, step = 1) { for (const p of this.pages) if (p) for (let i = 0; i < p.length; i += step) if (p[i] & bits) return true; return false; }
+  has(bits, step = 1) { for (let j = 0; j < this.pages.length; j++) { const p = this.pages[j] || this.open(j); if (p) for (let i = 0; i < p.length; i += step) if (p[i] & bits) return true; } return false; }
   /** Raster.fillPolygon on the allocated pages. */
   fillPolygon(rings, bits, mode = 'or') {
     let minZ = Infinity, maxZ = -Infinity;
@@ -447,7 +485,7 @@ export class PagedRaster {
         const i0 = Math.max(0, Math.ceil((xs[s] - this.minX) / this.res - 0.5));
         const i1 = Math.min(this.w - 1, Math.floor((xs[s + 1] - this.minX) / this.res - 0.5));
         for (let i = i0; i <= i1;) { // the span page by page
-          const p = ((i + this.pi) / P) | 0, end = Math.min(i1, this.cx[p] + this.sw[p] - 1), pg = this.pages[row + p], o = rk * this.sw[p] - this.cx[p];
+          const p = ((i + this.pi) / P) | 0, end = Math.min(i1, this.cx[p] + this.sw[p] - 1), pg = this.pages[row + p] || this.open(row + p), o = rk * this.sw[p] - this.cx[p];
           if (pg) {
             if (mode === 'or') for (let j = i; j <= end; j++) pg[o + j] |= bits;
             else if (mode === 'clear') for (let j = i; j <= end; j++) pg[o + j] &= ~bits;

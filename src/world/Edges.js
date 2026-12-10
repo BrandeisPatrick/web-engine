@@ -46,6 +46,7 @@ import { createBlockMaterial } from './Shore.js';
 import { mulberry32, hash2, pnoise, smoothstep, gridAngles, quadOf } from './geom.js';
 import { edt2d } from './Water.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { releaseArray } from '../render/Memory.js';
 
 const MODULE = 2;                                   // m: a piece along the wall's line
 const RUN = { motorway: 260, trunk: 200, primary: 200, secondary: 140 }; // m drawn past the outline (other streets 60)
@@ -609,10 +610,20 @@ function makeAtlas() {
   return t;
 }
 
-/** Non-indexed position / normal / colour / uv / glow arrays, built piece by piece. */
+/**
+ * Non-indexed position / normal / colour / uv / glow arrays, built piece by piece: float32 arrays that double when full
+ * (plain arrays grown by push lived through the load's young collections and left it as old garbage: Atlanta about 90 MB;
+ * the old copy is handed back at once).
+ */
 class Buf {
-  constructor() { this.p = []; this.n = []; this.c = []; this.u = []; this.g = []; }
-  vert(x, y, z, n, c, u, v, glow = 0) { this.p.push(x, y, z); this.n.push(n[0], n[1], n[2]); this.c.push(c[0], c[1], c[2]); this.u.push(u, v); this.g.push(glow); }
+  constructor() { this.nv = 0; this.p = new Float32Array(3072); this.n = new Float32Array(3072); this.c = new Float32Array(3072); this.u = new Float32Array(2048); this.g = new Float32Array(1024); }
+  vert(x, y, z, n, c, u, v, glow = 0) {
+    const i = this.nv++;
+    if (i === this.g.length) for (const k of ['p', 'n', 'c', 'u', 'g']) { const A = new Float32Array(this[k].length * 2); A.set(this[k]); releaseArray(this[k]); this[k] = A; }
+    const P = this.p, N = this.n, C = this.c;
+    P[3 * i] = x; P[3 * i + 1] = y; P[3 * i + 2] = z; N[3 * i] = n[0]; N[3 * i + 1] = n[1]; N[3 * i + 2] = n[2]; C[3 * i] = c[0]; C[3 * i + 1] = c[1]; C[3 * i + 2] = c[2];
+    this.u[2 * i] = u; this.u[2 * i + 1] = v; this.g[i] = glow;
+  }
   /** A quad a b c d (counter-clockwise seen from its face) with uv corners from cell r. */
   quad(a, b, c, d, col, r = CELL.white, glow = 0) {
     const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [d[0] - a[0], d[1] - a[1], d[2] - a[2]];
@@ -683,11 +694,12 @@ class Buf {
   }
   /** One mesh of it all (null when empty; in Node: geometry only). */
   mesh(atlas) {
-    if (!this.p.length) return null;
+    const n = this.nv;
+    if (!n) return null;
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(this.u, 2));
-    g.setAttribute('aGlow', new THREE.Float32BufferAttribute(this.g, 1));
+    g.setAttribute('position', new THREE.BufferAttribute(this.p.subarray(0, 3 * n), 3)); g.setAttribute('normal', new THREE.BufferAttribute(this.n.subarray(0, 3 * n), 3));
+    g.setAttribute('color', new THREE.BufferAttribute(this.c.subarray(0, 3 * n), 3)); g.setAttribute('uv', new THREE.BufferAttribute(this.u.subarray(0, 2 * n), 2));
+    g.setAttribute('aGlow', new THREE.BufferAttribute(this.g.subarray(0, n), 1));
     g.computeBoundingSphere();
     const m = new THREE.MeshStandardMaterial({ map: atlas, vertexColors: true, roughness: 0.8, metalness: 0 });
     m.onBeforeCompile = (sh) => { // the arrow board's lamps glow (its black face stays black)

@@ -10,6 +10,7 @@
 //   const group = chunkMesh(mesh, { cellAt: (x, z) => Math.hypot(x, z) < 1500 ? 320 : 1280 });
 //   parent.remove(mesh); parent.add(group);                       // or replaceWithChunks(mesh, opts)
 import * as THREE from 'three';
+import { releaseArray } from '../render/Memory.js';
 
 /**
  * Split a BufferGeometry into tiles. Non-indexed geometry is treated as a triangle soup; geometry groups and
@@ -120,7 +121,7 @@ export function chunkGeometry(geo, o = {}) {
     g.setIndex(new THREE.BufferAttribute(nv > 65535 ? idx : Uint16Array.from(idx), 1));
     g.computeBoundingBox(); g.computeBoundingSphere();
     const { triClass, ...ud } = geo.userData || {}; void triClass;
-    g.userData = ud;
+    g.userData = ud; ud.ownArrays = true; // (fresh arrays: render/Memory.js hands them back at their upload)
     if (local) g.userData.localOrigin = [cx, 0, cz];
     if (cls) { // first index of each class in this tile
       const cs = new Array(nCls + 1).fill(0);
@@ -141,7 +142,8 @@ export function chunkGeometry(geo, o = {}) {
  * front-to-back sort of opaque objects then orders the tiles by distance); localOrigin: false keeps world-space
  * tiles at the group origin.
  * @param {THREE.Mesh} mesh
- * @param {object} [o] chunkGeometry options + dispose (default true: dispose the source geometry)
+ * @param {object} [o] chunkGeometry options + dispose (default true: dispose the source geometry) + release (the
+ *        source's arrays handed back at once, render/Memory.js releaseArray: only when nothing else reads them)
  */
 export function chunkMesh(mesh, o = {}) {
   if (!mesh || !mesh.isMesh || mesh.isInstancedMesh || mesh.isBatchedMesh || mesh.isSkinnedMesh) return mesh;
@@ -165,7 +167,9 @@ export function chunkMesh(mesh, o = {}) {
     m.matrixAutoUpdate = false; m.updateMatrix();
     g.add(m);
   }
-  if (o.dispose !== false) mesh.geometry.dispose();
+  const src = mesh.geometry;
+  if (o.dispose !== false) src.dispose();
+  if (o.release) { for (const k in src.attributes) releaseArray(src.attributes[k].array); if (src.index) releaseArray(src.index.array); }
   return g;
 }
 

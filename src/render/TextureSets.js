@@ -57,6 +57,7 @@
 import * as THREE from 'three';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { mulberry32, pfbm, hash2 } from './noise.js';
+import { releaseArray } from './Memory.js';
 import { proceduralPbr, proceduralTexels, tileTexels } from './proceduralPbr.js';
 
 // ------------------------------------------------------------------ low-level helpers
@@ -102,8 +103,12 @@ export function paintCanvas(c, fn) {
   return g;
 }
 
-/** Release the CPU copy of a DataTexture / DataArrayTexture once it is on the GPU. */
-export function freeAfterUpload(t) { t.onUpdate = () => { t.image.data = null; t.onUpdate = null; }; return t; }
+/**
+ * Release the CPU copy of a DataTexture / DataArrayTexture once it is on the GPU. own: nothing else holds its pixels,
+ * so their memory is handed back at once (the buffer detached) instead of at the next full collection, which may come
+ * a minute into the drive (a desktop's two PBR arrays: about 440 MB).
+ */
+export function freeAfterUpload(t, own = false) { t.onUpdate = () => { const d = t.image.data; t.image.data = null; t.onUpdate = null; if (own) releaseArray(d); }; return t; }
 
 /**
  * Anisotropy of the PBR families (texture arrays, loadTextureSet maps): the GPU maximum, capped by
@@ -116,8 +121,8 @@ function pbrAnisotropy(renderer) {
   return cap > 0 ? Math.min(cap, max) : max;
 }
 
-/** RGBA8 DataArrayTexture (size x size x layers), repeat-wrapped, mipmapped, max anisotropy (see pbrAnisotropy). */
-export function makeDataArrayTexture(data, size, layers, srgb, renderer, { free = true } = {}) {
+/** RGBA8 DataArrayTexture (size x size x layers), repeat-wrapped, mipmapped, max anisotropy (see pbrAnisotropy); free, own: freeAfterUpload. */
+export function makeDataArrayTexture(data, size, layers, srgb, renderer, { free = true, own = false } = {}) {
   const t = new THREE.DataArrayTexture(data, size, size, layers);
   t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -126,7 +131,7 @@ export function makeDataArrayTexture(data, size, layers, srgb, renderer, { free 
   t.anisotropy = pbrAnisotropy(renderer);
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   t.needsUpdate = true;
-  return free ? freeAfterUpload(t) : t;
+  return free ? freeAfterUpload(t, own) : t;
 }
 
 // ------------------------------------------------------------------ procedural tileable painters
@@ -958,6 +963,7 @@ export async function makeTextureArray(renderer, sets, { size = 1024, base = tex
         }
       }
       for (const b of imgs) if (b && b.bmp && b.bmp.close) b.bmp.close();
+      for (const p of [dif, ao, nor, rough]) if (p) releaseArray(p.d); // each map's decoded pixels (16 MB at 2048): back now, not at a full collection
       if (stats[l]) stats[l].packMs += performance.now() - t; // canvas readback + packing
       loaded++;
     } else {
@@ -976,7 +982,7 @@ export async function makeTextureArray(renderer, sets, { size = 1024, base = tex
     }
     endStat(stats[l], isPhoto(imgs) ? undefined : 'procedural');
   }
-  const albedo = makeDataArrayTexture(A, S, L, true, renderer, { free }), normal = makeDataArrayTexture(N, S, L, false, renderer, { free });
+  const albedo = makeDataArrayTexture(A, S, L, true, renderer, { free, own: true }), normal = makeDataArrayTexture(N, S, L, false, renderer, { free, own: true });
   // GPU memory of the two RGBA8 arrays (+ mips), credited to the wave's totals
   TextureSets.stats.totals.gpuBytes += 2 * S * S * 4 * L * MIP;
   return { albedo, normal, sizes: sets.map((s) => s.size), tintable: sets.map((s) => (s.tint ? 1 : 0)), layers: L, loaded, wanted: want };
