@@ -9,7 +9,9 @@
 //                                                 Mesh under root drops its array right after its upload (three's
 //                                                 onUpload hook); bounding volumes are computed first (culling needs them).
 //                                                 A geometry with userData.ownArrays (nothing else holds a view of its
-//                                                 arrays: MeshChunker's tiles, WallKit's batches) hands them back at once
+//                                                 arrays and nothing rewrites them: MeshChunker's tiles and TileBatch,
+//                                                 WallKit's batches) hands them back at once; a BatchedMesh is released
+//                                                 only with it
 //   releaseGeometry(geometry)                  -> bytes: the same for one geometry (a BatchedMesh whose arrays its owner
 //                                                 knows are never rewritten: WallKit)
 //   releaseTextureData(root, renderer, { minBytes }) -> bytes: DataTextures / DataArrayTextures / CompressedTextures
@@ -20,10 +22,10 @@
 //   createMemoryTrim(root, { renderer, interval = 3, minBytes })  -> a system { update(dt), releasedBytes, sweep() }
 //                                                 that repeats both sweeps every `interval` seconds, for content that
 //                                                 arrives later (streamed tiles, late textures)
-// Skipped on purpose: BatchedMesh / SkinnedMesh / morph targets (their attributes are read or rewritten at run time),
-// every per-instance attribute (InstancedBufferAttribute: instance matrices, colours, a game's own per-instance data),
-// dynamic-usage attributes, interleaved buffers, canvas / image / video textures (the browser owns those), textures
-// under `minBytes` (default 1 MB: not worth the risk). An InstancedMesh keeps its instance data and drops only the
+// Skipped on purpose: a BatchedMesh without ownArrays, SkinnedMesh, morph targets (their attributes are read or
+// rewritten at run time), every per-instance attribute (InstancedBufferAttribute: instance matrices, colours, a game's
+// own per-instance data), dynamic-usage attributes, interleaved buffers, canvas / image / video textures (the browser
+// owns those), textures under `minBytes` (default 1 MB: not worth the risk). An InstancedMesh keeps its instance data and drops only the
 // per-vertex arrays of the shape it instances (a 40 k-triangle vehicle drawn eight times holds its vertices once).
 import * as THREE from 'three';
 
@@ -60,7 +62,7 @@ export function releaseGeometry(g) {
 export function releaseStaticGeometry(root, { filter = null } = {}) {
   let bytes = 0;
   root.traverse((o) => {
-    if (!o.isMesh || o.isBatchedMesh || o.isSkinnedMesh || o.morphTargetInfluences) return;
+    if (!o.isMesh || (o.isBatchedMesh && !o.geometry.userData.ownArrays) || o.isSkinnedMesh || o.morphTargetInfluences) return;
     if (!o.geometry || o.userData.keepCpu) return;
     if (filter && filter(o) === false) return;
     bytes += releaseGeometry(o.geometry);

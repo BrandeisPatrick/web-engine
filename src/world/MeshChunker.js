@@ -231,7 +231,7 @@ export class TileBatch extends CulledBatchedMesh {
       releaseArray(geo.index.array);
     }
     this.geometry.boundingBox = box; this.geometry.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
-    this.geometry.userData.ownArrays = true; // (render/Memory.js hands the batch's arrays back at their upload)
+    this.geometry.userData.ownArrays = true; // finished: a world's trimMemory (render/Memory.js) hands its arrays back after the upload
     this._shadow = false; this._view = null;
     /** @type {import('../render/Culling.js').OcclusionCuller|null} */
     this.occlusion = null;
