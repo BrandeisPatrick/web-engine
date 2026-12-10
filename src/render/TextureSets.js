@@ -821,12 +821,15 @@ export async function loadTextureSet(id, { renderer = null, base = textureBase()
   }
   const st = beginStat('set', id);
   const kx = m && m.ktx2Maps && ktx2Wanted(ktx2) ? ktx2Support(renderer) : null;
-  const finish = (t, srgb) => {
+  const finish = (t, srgb, k) => {
     t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = pbrAnisotropy(renderer);
     t.needsUpdate = true;
-    return markCompressible(t, 'rgb'); // a JPG's (a .ktx2 is compressed already)
+    // a JPG's (a .ktx2 is compressed already), but not the normal map: these sets are the ground and the road, and a
+    // wet road's gloss turns BC1's coarse normals into sparkle (nyc-night, TextureCompress.js)
+    t.name = `${id}.${k}`;
+    return k === 'normalMap' ? t : markCompressible(t, 'rgb');
   };
   const one = async (k) => {
     const [jpg, srgb, key] = MAP_FILES[k];
@@ -837,7 +840,7 @@ export async function loadTextureSet(id, { renderer = null, base = textureBase()
     if (bufP) bufP.catch(() => {});
     let t = bufP ? await loadKtx2Texture(kx, bufP, url, st, k, shared) : null;
     if (!t) t = await loadJpgTexture(`${base}${id}/${jpg}`, srgb, st, k);
-    return t ? finish(t, srgb) : null;
+    return t ? finish(t, srgb, k) : null;
   };
   const got = await Promise.all(maps.map(one));
   const out = {};

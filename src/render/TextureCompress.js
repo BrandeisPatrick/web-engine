@@ -83,8 +83,10 @@ export const TextureCompress = {
  * @property {number} beforeMB
  * @property {number} afterMB
  * @property {number} ms
+ * @property {number} fences  GPU readbacks (one gl.fenceSync each, three's readRenderTargetPixelsAsync)
  */
 
+let fences = 0; // readbacks issued, for CompressStats.fences
 const KINDS = ['rgb', 'rgba', 'rg', 'r'];
 // per family and kind: three's format (a constant, or a WebGL constant's name three resolves on the context), bytes a
 // block, the extension it needs, its name
@@ -537,6 +539,7 @@ function encodeLevels(renderer, k, mat, src, w, h, levels, bytes, srgb, rt) {
     renderer.render(k.scene, k.camera);
   }
   const promise = renderer.readRenderTargetPixelsAsync(T, 0, 0, W, H, new Uint32Array(W * H * 4));
+  fences++;
   return { promise, rows, width: W };
 }
 
@@ -560,6 +563,7 @@ async function measure(renderer, k, src, data, w, h, format, colorSpace, mask) {
   k.mesh.material = k.err;
   renderer.setRenderTarget(T);
   renderer.render(k.scene, k.camera);
+  fences++;
   const e = await renderer.readRenderTargetPixelsAsync(T, 0, 0, bw, bh, new Float32Array(bw * bh * 4));
   T.dispose(); dec.dispose();
   const s = [0, 0, 0, 0];
@@ -682,11 +686,11 @@ function becomeCompressed(tex, format, mips, depth) {
  * @returns {Promise<CompressStats>}
  */
 export async function compressTextures(renderer) {
-  const o = TextureCompress.options, t0 = performance.now();
+  const o = TextureCompress.options, t0 = performance.now(), f0 = fences;
   if (typeof location !== 'undefined' && /[?&]texpsnr\b/.test(location.search)) o.measure = true;
   const { family, exposed, reason } = renderer ? compressFormats(renderer) : { family: null, exposed: [], reason: 'no renderer' };
   /** @type {CompressStats} */
-  const st = TextureCompress.stats = { family, exposed, textures: [], skipped: [], beforeMB: 0, afterMB: 0, ms: 0 };
+  const st = TextureCompress.stats = { family, exposed, textures: [], skipped: [], beforeMB: 0, afterMB: 0, ms: 0, fences: 0 };
   // one entry per source: textures that share one (clone()) are converted together, as the first one's kind
   const bySource = new Map();
   for (const [tex, kind] of pending) { const g = bySource.get(tex.source); if (g) g.shared.push(tex); else bySource.set(tex.source, { tex, kind, shared: [] }); }
@@ -701,7 +705,7 @@ export async function compressTextures(renderer) {
       else { st.textures.push(r); st.beforeMB += r.beforeMB; st.afterMB += r.afterMB; }
     } catch (e) { st.skipped.push({ texture: name, why: e && e.message ? e.message : String(e) }); }
   }
-  st.beforeMB = mb(st.beforeMB * 1048576); st.afterMB = mb(st.afterMB * 1048576); st.ms = Math.round(performance.now() - t0);
+  st.beforeMB = mb(st.beforeMB * 1048576); st.afterMB = mb(st.afterMB * 1048576); st.ms = Math.round(performance.now() - t0); st.fences = fences - f0;
   if (o.log && (st.textures.length || st.skipped.length)) {
     console.info(`[TextureCompress] ${st.textures.length} textures ${family ? `to ${family.toUpperCase()}` : ''}: ${st.beforeMB} -> ${st.afterMB} MB in ${st.ms} ms${st.skipped.length ? `; left: ${st.skipped.map((s) => `${s.texture} (${s.why})`).join(', ')}` : ''}`);
     if (o.measure) for (const e of st.textures) console.info(`[TextureCompress] ${JSON.stringify(e)}`); // one line each: tools read them

@@ -554,7 +554,7 @@ async function boot(game, tag) {
   // the programs, pipelines and uploads of the first frames, drawn under the loading bar (shell.ready: Engine warmUp,
   // dt 0, nothing moves) and finished on the GPU, so the first live frame does not stall; then the loop starts and the
   // start card shows. Bench: renderFn only, 12 frames, and the loop held until the poses (the city as loaded)
-  if (TextureCompress.options.enabled) { await loadJobsSettled(); await compressTextures(renderer); }
+  if (TextureCompress.options.enabled) { await loadJobsSettled(); game.textureCompress = await compressTextures(renderer); }
   if (D && D.memTrim) D.memTrim.sweep();
   if (bp.enabled) engine.start = () => engine;
   // warm-up states: motion blur on; the sun's lens flare on screen (its programs draw only when the sun is in view:

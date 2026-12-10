@@ -260,7 +260,7 @@ export function buildInteriorAtlas(images) {
   const g = c.getContext('2d');
   images.forEach((im, i) => g.drawImage(im, 0, i * 256, 512, 256));
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.wrapS = THREE.ClampToEdgeWrapping;
-  return { texture: markCompressible(t, 'rgb'), count: images.length };
+  return { texture: t, count: images.length }; // not compressed: a room's photo seen up close shows BC1's blocks
 }
 
 export function buildShopAtlas() {
@@ -270,7 +270,7 @@ export function buildShopAtlas() {
   SHOPS.forEach((S, i) => { const x = (i % 4) * 512, y = Math.floor(i / 4) * 256; g.save(); g.beginPath(); g.rect(x, y, 512, 256); g.clip(); g.translate(x, y); drawShop(g, 512, 256, S, R); g.restore(); rects.push([x / 2048, 1 - (y + 256) / 1024, 512 / 2048, 256 / 1024]); });
   // shops atlas rect in the sign rect units: the sign shader adds vRect.xy, scales by vRect.zw
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
-  return { texture: markCompressible(t, 'rgb'), rects, canvas: c };
+  return { texture: t, rects, canvas: c };
 }
 
 function signMaterial(atlas, U) {

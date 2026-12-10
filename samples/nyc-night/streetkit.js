@@ -66,10 +66,10 @@ export async function buildStreetKit(o) {
   const R = rng(o.seed ?? 20261111);
   const dir = `${o.base}street/`, tdir = desk ? dir : `${dir}atlas512/`;
   const tl = new THREE.TextureLoader();
-  const tex = (f, srgb) => new Promise((res) => tl.load(tdir + f, (t) => { t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = desk ? 8 : 4; t.generateMipmaps = true; t.needsUpdate = true; res(markCompressible(t, 'rgb')); }, undefined, () => res(null)));
+  const tex = (f, srgb) => new Promise((res) => tl.load(tdir + f, (t) => { t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = desk ? 8 : 4; t.generateMipmaps = true; t.needsUpdate = true; res(t); }, undefined, () => res(null)));
   const [gltf, diff, nor, arm] = await Promise.all([
     new GLTFLoader().loadAsync(`${dir}street.gltf`).catch((e) => { console.warn('[street] kit failed to load', e); return null; }),
-    tex('atlas_diff.jpg', true), tex('atlas_nor.jpg', false), tex('atlas_arm.jpg', false),
+    tex('atlas_diff.jpg', true).then((t) => t && markCompressible(t, 'rgb')), tex('atlas_nor.jpg', false), tex('atlas_arm.jpg', false).then((t) => t && markCompressible(t, 'rgb')), // the normals stay RGBA8: they lie in the wet road
   ]);
   if (!gltf || !diff) return null;
   const AT = gltf.parser.json.asset.extras.atlas; // name -> [u, v, w, h] (image space, v down)
