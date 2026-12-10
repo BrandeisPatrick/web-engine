@@ -918,13 +918,7 @@ export class RoadNetwork {
         const y = (p) => (deck && m ? this.surfaceAt(m.R, m.s, p[0], p[1]) : this.gh(p[0], p[1])) + 0.05;
         return { a, b, ya: y(a), yb: y(b), w: Math.hypot(b[0] - a[0], b[1] - a[1]), s: G.merge ? g.x : -g.x };
       });
-      const g = V.part(pc, (B) => {
-        const v = (p, y, ac, o) => B.v(p[0], y, p[1], ac, o.s, o.w / 2, 0, 0, 0, 3, 0, 0, 0, 0, deck ? null : this.gn(p[0], p[1]));
-        for (let k = 0; k + 1 < row.length; k++) {
-          const q = row[k], r = row[k + 1], a0 = v(q.a, q.ya, -q.w / 2, q), b0 = v(q.b, q.yb, q.w / 2, q), a1 = v(r.a, r.ya, -r.w / 2, r), b1 = v(r.b, r.yb, r.w / 2, r);
-          upTri(B, a0, a1, b0); upTri(B, b0, a1, b1);
-        }
-      });
+      const g = V.part(pc, this.goreEmit(row, deck));
       for (let k = 0; k + 1 < row.length; k++) { const Q = [row[k].a, row[k].b, row[k + 1].a, row[k + 1].b]; V.cover(g, ...boxOf(Q)); }
       for (let k = 0; k + 1 < row.length; k++) {
         const q = row[k], r = row[k + 1];
@@ -948,6 +942,22 @@ export class RoadNetwork {
       }
       this.goreCount++;
     }
+  }
+
+  /**
+   * A gore's paving part: its rows ({ a, b, ya, yb, w, s }) as quads. The part keeps them packed, 8 numbers a row
+   * (Atlanta's 18 gores held 1.5 MB of heap as row objects and the plan's scratch around them).
+   */
+  goreEmit(row, deck) {
+    const F = new Float64Array(8 * row.length);
+    row.forEach((o, k) => F.set([o.a[0], o.a[1], o.b[0], o.b[1], o.ya, o.yb, o.w, o.s], 8 * k));
+    return (B) => {
+      const v = (k, e) => { // row k's left (e 0) or right (e 1) corner
+        const o = 8 * k, x = F[o + 2 * e], z = F[o + 2 * e + 1], w = F[o + 6];
+        return B.v(x, F[o + 4 + e], z, e ? w / 2 : -w / 2, F[o + 7], w / 2, 0, 0, 0, 3, 0, 0, 0, 0, deck ? null : this.gn(x, z));
+      };
+      for (let k = 0; k + 1 < F.length / 8; k++) { const a0 = v(k, 0), b0 = v(k, 1), a1 = v(k + 1, 0), b1 = v(k + 1, 1); upTri(B, a0, a1, b0); upTri(B, b0, a1, b1); }
+    };
   }
 
   // ---------------------------------------------------------------- carriageway ribbon

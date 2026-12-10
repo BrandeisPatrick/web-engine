@@ -1102,10 +1102,14 @@ const world = new MapWorld({
                                                            ?noworker=1 (Node: in-thread); far: cars along the motorways
                                                            past the fleet (FarTraffic.js) */,
   streaming: { radius: 900, keep: 250, budgetMs: 3, spawnRadius: 500, pin(building, data) {}, far: false, sector: 256,
-               rasterRadius: 1500 } /* DEFAULT_STREAMING; false or ?nostream=1 = build everything at load; far: a box
+               rasterRadius: 1500, roadTile: 2048, roadRadius: 0, roadKeep: 256 }
+                                                        /* DEFAULT_STREAMING; false or ?nostream=1 = build everything at load; far: a box
                                                            per building past the tiles (FarBuildings.js); sector: the
                                                            colliders kept per sector, live near the camera (0: all);
-                                                           rasterRadius: the ground raster's pages past it packed */,
+                                                           rasterRadius: the ground raster's pages past it packed;
+                                                           roadTile: the road surface's tiles (m), built within
+                                                           roadRadius of the camera (0: roadReach(camera), all it can
+                                                           see) and freed past roadKeep more (RoadPaving.js) */,
   shore: { ferryDock: { x, z, dir }, islandFill(landPoly) {}, boats: { ferryRoute, shipRoute, sailZones, avoidRoads },
            farland: { natural(bx, bz) {}, urbanMax(bx, bz) {}, clusters, cranes: { region, max, spacing }, blockAngle(bx, bz) {} } },
   ground: { walk: 'atlanta', lawn: true, lots: true },  // Ground.js: flags and kerbs (a WALK_STYLES name), lawns, car
@@ -1173,8 +1177,8 @@ imports `building-geometry.js` only: a 0.22 MB bundle, not 1.3 MB).
   (a lattice point on no page holds the ground's height: `new CutSurface(data, top)`, `sampleLevel(level, x, z,
   top)`). The verge's land use (woods, rough grass, aprons) covers charted land only, and its building and road counts
   read the raster through a band of 64 sum-table rows instead of a table over the box. Still over the box: the
-  verge's 4 m class grids and their texture, the 8 m grid `trimUnder` lays over the road surfaces while loading, and,
-  with a terrain, the ground's coarser levels. The filler ring and the outer lots form a band round the outline
+  verge's 4 m class grids and their texture and, with a terrain, the ground's coarser levels (the road trim's 8 m grid
+  covers one road tile's parts, RoadPaving.js). The filler ring and the outer lots form a band round the outline
   (still only with `land` rings), the far land lies outside the outer box, the city kit's edge wall runs along the
   outline (`charted.walls(6)`), and the corner map draws the outline and the uncharted land as paper
   (`getMinimapData().charted`, Minimap `fills.paper` / `fills.outline`). View one with `/dev/map-outline.html`
@@ -1268,8 +1272,11 @@ renderer; `streaming: false` or `?nostream=1` = the full build, kept for A/B and
   building (<= 900 m: skylines are seen from far) + `altitudeScale` 6 m per metre of camera height above the ground
   (300 m up = +1.8 km: the whole district) + `openRadius` 1.2 km over open water; filler ring within 3 km (cheap, seen
   across the bay); detail cells within `lodDist` x 1.05 + `detailMargin` 150 m of their LOD point (3D, as THREE.LOD
-  measures). Freed beyond those + `keep` / `fillerKeep` / `detailKeep`. Far tiles never build near detail.
-- **Load.** Only tiles within `spawnRadius` 500 m of the spawn (plus pinned ones) are built before `load()` resolves;
+  measures). Freed beyond those + `keep` / `fillerKeep` / `detailKeep`. Far tiles never build near detail. The road
+  surface is a layer of the same streamer ('roads', `world.roadLayer`): `roadTile` 2,048 m squares within the camera's
+  reach (`roadReach(camera)`, or `roadRadius`), freed `roadKeep` 256 m past it ("Sectors" below).
+- **Load.** Only tiles within `spawnRadius` 500 m of the spawn (plus pinned ones), and the road tiles within the
+  road reach of it, are built before `load()` resolves;
   the rest streams in during the first seconds of play. Plugin hooks see only those tiles: pin the tiles a plugin
   edits with `streaming.pin`.
 - **The far city** (`streaming: { far: true }` or `{ far: { cell } }`, opt-in; Atlanta's look sets it). Past the
@@ -1321,14 +1328,14 @@ renderer; `streaming: false` or `?nostream=1` = the full build, kept for A/B and
     drive). A city's desktop load made about 2.7 GB of arrays of 1 MB and up (`long-map.mjs --arrays`): each texture
     map decoded for the PBR arrays (16 MB at 2,048 px, 44 in Atlanta) is handed back once packed, the two RGBA8 arrays
     (240 MB each) once uploaded; a grown buffer's old copy (the road, sidewalk and structure buffers, the vehicles'
-    part builders, the map edge's pieces) at once; a road buffer's arrays once its mesh is built, and those
-    `trimUnder` replaces. The wall kit's batched meshes drop their arrays after the upload on the desktop tier too.
+    part builders, the map edge's pieces) at once; a road buffer's arrays once its mesh is built, and a road tile's
+    build buffer once its trim has written the tile's arrays (RoadPaving.js). The wall kit's batched meshes drop their arrays after the upload on the desktop tier too.
     The static vertex arrays that `trimMemory` drops after their upload were garbage until a full collection as well:
     a geometry whose arrays nothing else views (`userData.ownArrays`: every MeshChunker tile, the wall kit's batches)
     now hands them back at its upload, and `_chunkStatic` hands back each merged mesh's arrays once its tiles are cut
-    (`chunkMesh(..., { release: true })`; not a full build's buildings, whose buffers may be pooled). Not marked yet,
-    so still left to the collector: the streamed building tiles (a tile's array can be its pooled build buffer itself,
-    `GeoBuf.geometry`'s `cut`) and the roads' merged mesh.
+    (`chunkMesh(..., { release: true })`; not a full build's buildings, whose buffers may be pooled), and so does each
+    road tile. Not marked yet, so still left to the collector: the streamed building tiles (a tile's array can be its
+    pooled build buffer itself, `GeoBuf.geometry`'s `cut`).
   - *Done: the load's scratch let go of* at the first `update()` (`MapWorld._dropLoadScratch`; the game's dressing
     still reads it): Props' placement grids, kerb and rail hashes and lists (`dropPlacement`), the bare ground's and the
     outline's tree lists, the freeway kit's plan. With the colliders paged, Atlanta's heap after the load 290 to 204 MB

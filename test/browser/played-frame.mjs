@@ -394,9 +394,9 @@ function routeSetup({ sec, scale, highway }) {
   const NC = cols.length, cap = sec * (highway ? 200 : 400), buf = new Float32Array(cap * NC), occ = W.occlusion, Sx = W.streamer, Ss = Sx && Sx.stats;
   let n = 0, t0m = 0, gn = 0, commits = 0;
 
-  // what streams in and how far ahead: each tile commit (s, layer 0 district / 1 filler / 2 near level, from, distance
+  // what streams in and how far ahead: each tile commit (s, layer 0 district / 1 filler / 2 near level / 3 road, from, distance
   // to the tile, its centre's distance along the car's heading, a near level's distance to its LOD point)
-  const LAYER = { district: 0, filler: 1, detail: 2 }, lodDist = W._bopts ? W._bopts.lodDist : 0, events = [];
+  const LAYER = { district: 0, filler: 1, detail: 2, roads: 3 }, lodDist = W._bopts ? W._bopts.lodDist : 0, events = [];
   if (Sx) {
     const oc = Sx.onCommit;
     Sx.onCommit = function (t, level, view, from) {
@@ -436,7 +436,7 @@ function routeSetup({ sec, scale, highway }) {
     };
     let tile = 0;
     if (Sx) for (const t of Sx.tiles) {
-      if (t.level < 1 || t.parent) continue;
+      if (t.level < 1 || t.parent || t.layer.name === 'roads') continue; // (a road tile is no building)
       const mx = (t.minX + t.maxX) / 2, mz = (t.minZ + t.maxZ) / 2, r = Math.hypot(t.maxX - t.minX, t.maxZ - t.minZ) / 2;
       if (!ins(mx, 30, mz, r + 30)) continue;
       const d = Math.hypot(Math.max(Math.abs(t.minX - cx), Math.abs(t.maxX - cx)), Math.max(Math.abs(t.minZ - cz), Math.abs(t.maxZ - cz))); // its far corner

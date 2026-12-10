@@ -120,7 +120,7 @@ export const DEFAULT_STREAMING = {
   colliderKeep: 160,    // (ColliderGrid.page, focus), let go of past this much more. 0: every collider stays live
   rasterRadius: 1500,   // m: the ground raster's 512 m pages farther than this from the camera kept packed (PagedRaster.pack,
                         // one a frame; a tile build or query there opens one again). 0: none packed
-  roadTile: 1024,       // m: the road surface's tiles (RoadPaving.js; a whole number of sectors), built where they come
+  roadTile: 2048,       // m: the road surface's tiles (RoadPaving.js; a whole number of sectors), built where they come
   roadRadius: 0,        // within this of the camera (0: roadReach(camera), every road that can be seen),
   roadKeep: 256,        // freed past this much more
 };
@@ -817,9 +817,12 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     // frame (ac across the rows, s along them; hw their depth, pw their length; ow the lot's tone); aisles keep the
     // ground over a neighbour's bays, bays over the bare lot (RoadPaving's trim)
     const V = this.net.paving, lotsOn = !!(this.opts.ground && this.opts.ground.lots);
-    // a polygon draped on the ground as a piece of the road surface of this tier; vert(B, x, y, z, n): its corner
+    // a polygon draped on the ground as a piece of the road surface of this tier; vert(B, x, y, z, n): its corner. Its
+    // rings are kept packed (x, z pairs) until a tile draws it: as [x, z] arrays Atlanta's lots held 2 MB of heap
+    const pack = (q) => Float64Array.from(q.flat()), unpack = (F) => { const o = []; for (let i = 0; i < F.length; i += 2) o.push([F[i], F[i + 1]]); return o; };
     const drape = (tier, r, holes, yOff, vert) => {
-      const g = V.part(V.piece(tier), (B) => drapePolygon(GS, r, holes, yOff, open({ vert: (x, y, z, n) => vert(B, x, y, z, n), tri: (a, b, e) => B.idx.push(a, b, e) })));
+      const R = pack(r), H = holes.map(pack);
+      const g = V.part(V.piece(tier), (B) => drapePolygon(GS, unpack(R), H.map(unpack), yOff, open({ vert: (x, y, z, n) => vert(B, x, y, z, n), tri: (a, b, e) => B.idx.push(a, b, e) })));
       V.cover(g, ...boxOf(r));
     };
     const free = (x, z) => !(this.raster.get(x, z) & (RBIT.ROAD | RBIT.SERVICE | RBIT.BUILDING | RBIT.SIDEWALK | RBIT.WATER));
