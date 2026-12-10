@@ -401,7 +401,6 @@ function segEdges(R, pp) {
   return out;
 }
 const plainEdges = (hw) => [-hw, hw, 0, -hw, hw, 0];
-/** The box of points [[x, z]...] as x0, z0, x1, z1 (a paving part's cover). */
 /**
  * A ribbon part's inputs (ribbon()'s arguments after B) packed into one Float64Array, so that the road surface's plan
  * holds no road objects (RoadPaving: what a tile draws is read back from it, the same numbers): a header, then the
@@ -440,6 +439,7 @@ function unpackRibbon(F) {
   return [pts, { s, m }, hs, st, ints, zone, E, white, !!(f & 8), F[11], F[12]];
 }
 
+/** The box of points [[x, z]...] as x0, z0, x1, z1 (a paving part's cover). */
 export function boxOf(Q) {
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
   for (const [x, z] of Q) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
