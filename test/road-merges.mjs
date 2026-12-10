@@ -58,7 +58,7 @@ check('no junction box at the merge / exit nodes (no intersection on the main ro
   ri(G.M1) + ri(M2) + ri(M3) === 0 && !net.junctions.some((J) => Math.hypot(J.x, J.z - 400) < 20 || Math.hypot(J.x, J.z + 100) < 20));
 
 // ---- gores: between the two ribbons, from a point to GORE_W
-const B = net.roadBuf, gv = [];
+const B = net.paving.drain(-Infinity, -Infinity, Infinity, Infinity), gv = [];
 for (let v = 0; v < B.n; v++) if (B.r2[v * 4 + 2] === 3) gv.push([B.pos[v * 3], B.pos[v * 3 + 2]]);
 const minOff = (P, x, z) => { let d = Infinity; for (let i = 0; i + 1 < P.length; i++) { const a = P[i], b = P[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], L2s = dx * dx + dz * dz, t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / L2s)); d = Math.min(d, Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z)); } return d; };
 const outside = gv.every(([x, z]) => x >= hw - 0.01 && minOff(on.pts, x, z) >= on.st.hw - 0.01 && minOff(off.pts, x, z) >= off.st.hw - 0.01);

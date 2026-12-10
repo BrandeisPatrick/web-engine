@@ -12,16 +12,16 @@
 import { samplePolyline } from '../src/world/RoadNetwork.js';
 import { ALIGN } from '../src/world/standard.js';
 import { alignGroup } from './align-roads.mjs';
+import { roadGeometry } from './road-overlaps.mjs';
 
 /** Sample spacing along a lane (m), a car's length for the grade change (m), the deck step the physics uses (m), half the track (m). */
 export const SMOOTH = { ds: 0.5, car: 4.5, deckStep: 0.35, track: 0.85 };
 
 /** Road mesh height lookup: (x, z, near) -> the height of the road triangle over (x, z) closest to `near`, or null. */
 function meshHeights(world) {
-  let mesh = null;
-  world.group.traverse((m) => { if (m.isMesh && m.name === 'roads') mesh = m; });
-  if (!mesh) return () => null;
-  const g = mesh.geometry, P = g.attributes.position.array, idx = g.index ? g.index.array : Uint32Array.from({ length: P.length / 3 }, (_, i) => i);
+  const g = roadGeometry(world);
+  if (!g) return () => null;
+  const P = g.attributes.position.array, idx = g.index ? g.index.array : Uint32Array.from({ length: P.length / 3 }, (_, i) => i);
   const C = 8, cells = new Map();
   for (let t = 0; t < idx.length / 3; t++) {
     const a = idx[3 * t], b = idx[3 * t + 1], c = idx[3 * t + 2];

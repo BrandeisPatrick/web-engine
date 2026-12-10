@@ -10,7 +10,8 @@
 // must read alike). world-load.mjs is imported, not changed: its measure() builds only a named city or the long map,
 // so the load is copied here.
 // Per size: the load by MapWorld's phases, the heap after a forced GC as loaded and as played (world-load --sectors:
-// the load's scratch let go of, the colliders paged per sector), the buffers, the process's peak memory, the colliders;
+// the load's scratch let go of, the colliders paged per sector, the road surface's tiles past a browser's road reach
+// of the spawn let go of), the buffers, the process's peak memory, the colliders;
 // then what each structure holds, walked from the world in the order below (an object reached from an earlier one
 // counts there): its JS objects (estimated at V8's sizes), the typed arrays it keeps, and the vertex arrays a browser
 // drops once they are uploaded (render/Memory.js, MapWorld.trimMemory); each per km2 of charted area. The lane graph
@@ -32,12 +33,15 @@ import { parseArgs, repoRoot } from './lib.mjs';
 import { measure } from './world-load.mjs';
 import { formatTable } from '../../test/browser/playwright.config.mjs';
 import { MapWorld, parseRoadsideKit, BuildingBuilder, FarBuildings, TrafficSim, buildSignalInfos } from '../../src/world/index.js';
+import { roadReach } from '../../src/world/MapWorld.js';
+import { TileStreamer } from '../../src/world/TileStreamer.js';
 import { signedArea } from '../../src/world/geom.js';
 import { prepareAtlanta, ATL_ROADS } from '../../samples/atlanta-drive/dress.js';
 import { metroMap } from '../../test/fixtures/metro-map.mjs';
 import { longMap } from '../../test/fixtures/long-map.mjs';
 
 const MB = 1048576;
+const ROAD_REACH = roadReach({ far: 3200, fov: 62, aspect: 16 / 9 }); // m: a browser's road tiles round the camera (Atlanta's, the metro and long maps')
 const COSTS = JSON.parse(fs.readFileSync(`${repoRoot}bench/map-costs.json`, 'utf8'));
 const json = (p) => JSON.parse(fs.readFileSync(`${repoRoot}${p}`, 'utf8'));
 const file = (p) => { const b = fs.readFileSync(`${repoRoot}samples/public/${p}`); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
@@ -54,7 +58,7 @@ const STRUCTURES = [
   ['map data', 'global', (w) => [w.data]],
   ['raster', 'global', (w) => [w.raster]],
   ['terrain surface, cutting', 'global', (w) => [w.surface, w.terrain]],
-  ['road build buffers', 'load', (w) => (w.net ? [w.net.roadBuf, w.net.solid, w.net.walk, w.net.railBuf, w.net.tactile] : [])],
+  ['road build buffers', 'load', (w) => (w.net ? [w.net.solid, w.net.walk, w.net.railBuf, w.net.tactile] : [])],
   ['road plan', 'global', (w) => [w.net, w.deckHash, w.raised]],
   ['lane graph', 'global', (w, x) => [x.lanes]],
   ['colliders (paged)', 'global', (w) => [w.colliders, w.physics]],
@@ -141,6 +145,9 @@ async function build(what, { seed, backdrop }) {
   await world.load();
   const ms = performance.now() - t0, loaded = heap();
   world._dropLoadScratch(); world.colliders.page(256); // as played (world-load.mjs --sectors)
+  // the road surface's tiles a browser keeps at the spawn (the world's origin): within the road reach of its camera
+  // (MapWorld roadReach); headless builds every tile at load
+  for (const m of world.group.children.filter((o) => o.name === 'roads' && TileStreamer.rectDist(o.userData.tile, 0, 0) > ROAD_REACH)) { world.group.remove(m); m.geometry.dispose(); }
   const played = heap();
   // what a browser's load also builds: the lane graph, every building's footprint (the streamed tiles' and the far
   // city's input) and the far city's boxes

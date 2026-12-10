@@ -614,7 +614,7 @@ export function deckAt(net, top, x, z) {
 }
 
 /**
- * Floor, walls and parapets into net.solid; wall colliders [minX, minY, maxX, maxY, minZ, maxZ, nx, nz] (lineBoxes) -> returned.
+ * Floor (a piece of the road surface: net.paving), walls and parapets into net.solid; wall colliders [minX, minY, maxX, maxY, minZ, maxZ, nx, nz] (lineBoxes) -> returned.
  * cut: the CutSurface; top(x, z): the ground's height outside it.
  */
 export function cutMeshes(net, cut, top) {
@@ -622,16 +622,31 @@ export function cutMeshes(net, cut, top) {
   const boxes = [];
   // the floor is a concrete apron (the concrete, WORLD_STANDARD 6.1: not the dark asphalt of a car park it was), far
   // enough under the carriageways not to show through them at a distance
-  // (the road buffer, so RoadNetwork.trimUnder cuts it away under the carriageways; mode -1: RoadMaterial's apron)
-  const RB = net.roadBuf;
+  // (the road surface, so RoadPaving cuts it away under the carriageways; mode -1: RoadMaterial's apron): one piece of
+  // tier 0, a part per block of the paving's grid, each holding its tiles' polygons ([n, x, z, ...] runs)
+  const V = net.paving, pc = V.piece(0), blocks = new Map();
   tiles(cut, cut.level, (poly, inside) => {
     if (!inside) return;
-    const ids = poly.map(([x, z]) => RB.v(x, cut.floorAt(x, z) - 0.06, z, 0, 0, 1, 0, 0, 0, -1, -1e5, 0, 1e5, 0, [0, 1, 0]));
-    for (let i = 1; i + 1 < ids.length; i++) {
-      const [ax, az] = poly[0], [bx, bz] = poly[i], [cx, cz] = poly[i + 1];
-      if ((bz - az) * (cx - ax) - (bx - ax) * (cz - az) > 0) RB.idx.push(ids[0], ids[i], ids[i + 1]); else RB.idx.push(ids[0], ids[i + 1], ids[i]);
-    }
+    const k = `${Math.floor(poly[0][0] / V.cell)},${Math.floor(poly[0][1] / V.cell)}`;
+    let b = blocks.get(k); if (!b) blocks.set(k, (b = []));
+    b.push(poly.length); for (const [x, z] of poly) b.push(x, z);
   }, PIECE);
+  for (const b of blocks.values()) {
+    const F = Float64Array.from(b), g = V.part(pc, (RB) => {
+      for (let o = 0; o < F.length; o += 1 + 2 * F[o]) {
+        const n = F[o], X = (i) => F[o + 1 + 2 * i], Z = (i) => F[o + 2 + 2 * i], ids = [];
+        for (let i = 0; i < n; i++) ids.push(RB.v(X(i), cut.floorAt(X(i), Z(i)) - 0.06, Z(i), 0, 0, 1, 0, 0, 0, -1, -1e5, 0, 1e5, 0, [0, 1, 0]));
+        for (let i = 1; i + 1 < n; i++) {
+          if ((Z(i) - Z(0)) * (X(i + 1) - X(0)) - (X(i) - X(0)) * (Z(i + 1) - Z(0)) > 0) RB.idx.push(ids[0], ids[i], ids[i + 1]); else RB.idx.push(ids[0], ids[i + 1], ids[i]);
+        }
+      }
+    });
+    for (let o = 0; o < F.length; o += 1 + 2 * F[o]) {
+      let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+      for (let i = 0; i < F[o]; i++) { const x = F[o + 1 + 2 * i], z = F[o + 2 + 2 * i]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+      V.cover(g, x0, z0, x1, z1);
+    }
+  }
   const [pw, ph] = CUT.parapet;
   const decked = (x, z) => deckAt(net, top, x, z);
   // a street's deck over the cutting: a collider behind each barrier; one at its ground height has no structure from

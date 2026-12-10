@@ -1,5 +1,5 @@
-// Road surfaces drawn on top of each other: every place where two triangles of the road mesh (carriageway ribbons,
-// gores, car parks, a cutting's floor; RoadNetwork.js / MapWorld.js) cover the same ground within `tol` m of height,
+// Road surfaces drawn on top of each other: every place where two triangles of the road surface (carriageway ribbons,
+// gores, car parks, a cutting's floor; RoadPaving.js, its tiles' meshes merged) cover the same ground within `tol` m of height,
 // which the depth test cannot order: the two fight for the pixels and the spot flashes as the camera (or TAA's jitter)
 // moves. Two kinds:
 //   visible  at least one of the two draws something of its own there (lane lines, wear, crosswalks, chevrons,
@@ -12,13 +12,21 @@
 //     [--list=N] [--json=f]
 // test/road-overlaps.mjs holds the four cities to it.
 
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { smoothstep } from '../src/world/geom.js';
+
+/** A loaded MapWorld's road surface as one geometry (its tiles' meshes, 'roads', world space, merged), or null. */
+export function roadGeometry(world) {
+  const list = [];
+  world.group.traverse((m) => { if (m.isMesh && m.name === 'roads') list.push(m.geometry); });
+  return list.length ? mergeGeometries(list) : null;
+}
 
 /** Lattice step (m), height tolerance (m), smallest place reported (m2). */
 export const OVERLAP = { cell: 0.25, tol: 0.03, minArea: 0.5 };
 
 /**
- * Overlaps in a loaded MapWorld's road mesh.
+ * Overlaps in a loaded MapWorld's road surface.
  * @param {object} world  MapWorld after load()
  * @param {{ cell?: number, tol?: number, minArea?: number, cells?: boolean }} [o]  cells: also return the lattice's hits (res.cells)
  * @returns {{ visible: object[], shared: object[], area: { visible: number, shared: number } }} places: { x, z (bake
@@ -29,10 +37,9 @@ export const OVERLAP = { cell: 0.25, tol: 0.03, minArea: 0.5 };
  */
 export function roadOverlaps(world, o = {}) {
   const { cell, tol, minArea } = { ...OVERLAP, ...o };
-  let mesh = null;
-  world.group.traverse((m) => { if (m.isMesh && m.name === 'roads') mesh = m; });
-  if (!mesh) return { visible: [], shared: [], area: { visible: 0, shared: 0 } };
-  const g = mesh.geometry, P = g.attributes.position.array, R = g.attributes.aRoad.array, R2 = g.attributes.aRoad2.array, I = g.attributes.aInt.array;
+  const g = roadGeometry(world);
+  if (!g) return { visible: [], shared: [], area: { visible: 0, shared: 0 } };
+  const P = g.attributes.position.array, R = g.attributes.aRoad.array, R2 = g.attributes.aRoad2.array, I = g.attributes.aInt.array;
   const idx = g.index ? g.index.array : Uint32Array.from({ length: P.length / 3 }, (_, i) => i);
   const nT = idx.length / 3;
   // tiles of T m: triangles by bounding box
