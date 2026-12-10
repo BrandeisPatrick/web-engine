@@ -666,6 +666,9 @@ const texName = (tex) => tex.name || (tex.image && tex.image.src ? String(tex.im
 function becomeCompressed(tex, format, mips, depth) {
   const t = /** @type {any} */ (tex), img = t.image;
   if (img && typeof img.close === 'function') img.close(); // an ImageBitmap
+  // an array was encoded from its CPU pixels, never uploaded: its owner's "free the CPU copy" hook (freeAfterUpload:
+  // releaseArray when it owns them) runs now, on the RGBA image it was set for
+  if (depth && t.onUpdate) t.onUpdate(t);
   Object.setPrototypeOf(t, depth ? THREE.CompressedArrayTexture.prototype : THREE.CompressedTexture.prototype);
   t.isCompressedTexture = true;
   if (depth) { t.isCompressedArrayTexture = true; t.layerUpdates = t.layerUpdates || new Set(); t.layerUpdates.clear(); }
@@ -674,7 +677,7 @@ function becomeCompressed(tex, format, mips, depth) {
   t.mipmaps = mips;
   t.format = format; t.type = THREE.UnsignedByteType; t.internalFormat = null;
   t.generateMipmaps = false; t.flipY = false; t.premultiplyAlpha = false; t.unpackAlignment = 4;
-  t.onUpdate = null; // an owner's "free the CPU copy" hook: compressTexture frees the blocks itself
+  t.onUpdate = null; // compressTexture frees the blocks itself
   t.needsUpdate = true;
 }
 

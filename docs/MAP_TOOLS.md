@@ -23,7 +23,7 @@ node tools/map/run.mjs <city> <command> [flags]      (<city>: an id, or the path
   check [--only=<id,...>] [--gpu] [--network]
                                           the gates in order, one report each; exit 1 when a judged gate fails
                                           (the gates of npm run map:check give its verdict; real-map needs --network)
-  <tool> [--gpu] [--network]              run one report or view (draw, ground, ...); inspect, budget and split are pending
+  <tool> [--gpu] [--network]              run one report or view (draw, ground, budget, inspect, ...)
 node tools/map/run.mjs tools              list the registry
 node tools/map/run.mjs docs [--check]     write docs/MAP_TOOLS.md (--check: write nothing, exit 1 when it differs)
 ```
@@ -43,7 +43,7 @@ first, through its `GATES`), then the reports and views. A pending tool is regis
 | `align` (tools/align-roads.mjs) | stage, pending | road centre lines a driver can follow: corners eased into curves, junctions and way ends kept (standard 1.13). Pending: tools/align-roads.mjs is in flight on branch feat/road-geometry | city | city | test/road-smoothness.mjs | docs/WORLD_STANDARD.md#1-roads |
 | `terrain` (`tools/bake-terrain.mjs`) | stage, network | real ground heights (Terrarium elevation tiles) into terrain.json | city | terrain | - | [README.md](../tools/README.md#tools-data-bakers) |
 | `farland` (`tools/bake-farland.mjs`) | stage, network | the distant relief round the map into farland.json | city | farland | - | [README.md](../tools/README.md#tools-data-bakers) |
-| `split` (tools/split-map.mjs) | stage, pending | city.json split into a small index and 1,024 m region files (not committed). Pending: tools/split-map.mjs is on branch feat/map-regions | city | regions | test/map-regions.mjs | docs/bigmaps/regions.md |
+| `split` (`tools/split-map.mjs`) | stage | city.json split into a small index and 1,024 m region files (not committed) | city | regions | `test/map-regions.mjs` | [regions.md](bigmaps/regions.md) |
 | `standard` (`test/world-standard.mjs`) | gate | road widths, ramps, freeway lanes, motorway ends, car-park lanes, buildings off the paved width | city | report | `test/world-standard.mjs` | [MAP_GUIDE.md](MAP_GUIDE.md#3-fit-the-roads-to-the-standard) |
 | `bridges` (`test/world-bridges.mjs`) | gate | bridges and cuttings (standard 2), no centre-line points under 0.5 m apart | city | report | `test/world-bridges.mjs` | [MAP_GUIDE.md](MAP_GUIDE.md#5-the-gates-that-need-no-browser) |
 | `rail` (`test/rail-crossings.mjs`) | gate | rail crossings (standard 2.1d): gaps in a track, rail decks at their clear height | city | report | `test/rail-crossings.mjs` | [MAP_GUIDE.md](MAP_GUIDE.md#5-the-gates-that-need-no-browser) |
@@ -54,16 +54,16 @@ first, through its `GATES`), then the reports and views. A pending tool is regis
 | `merges` (`test/road-merges.mjs`) | gate | freeway merges, exits and lane tapers (the synthetic freeway, the same for every city) | city | report | `test/road-merges.mjs` | [MAP_GUIDE.md](MAP_GUIDE.md#5-the-gates-that-need-no-browser) |
 | `roadside` (`test/roadside.mjs`) | gate | the freeway kit: where freeways are, nothing in a carriageway, no barrier on a deck | city | report | `test/roadside.mjs` | [MAP_GUIDE.md](MAP_GUIDE.md#5-the-gates-that-need-no-browser) |
 | `real-map` (`tools/checks/map-vs-osm.mjs`) | gate, network | our map against OpenStreetMap: roads left out, narrowed, streets built as expressways, freeways where no road is (counted, not judged) | city | report | - | [CHECKS.md](CHECKS.md#toolschecksmap-vs-osmmjs-our-map-against-the-real-roads) |
-| `must-keep` (tools/checks/must-keep.mjs) | gate, pending | the city's must-keep list judged on its map: named roads, connections, places. Pending: tools/checks/must-keep.mjs is on branch feat/map-inspect | city, mustKeep | report | test/must-keep.mjs | docs/bigmaps/inspector.md |
-| `schema` (tools/map/schema.mjs) | gate, pending | the city's files against their data contracts (city.json, manifest, edits, area, edges, routes, shots). Pending: tools/map/schema.mjs is on branch feat/map-contracts | city, manifest | report | test/map-contracts.mjs | docs/MAP_TOOLS.md |
+| `must-keep` (`tools/checks/must-keep.mjs`) | gate | the city's must-keep list judged on its map: named roads, connections, places | city, mustKeep | report | `test/must-keep.mjs` | [inspector.md](bigmaps/inspector.md) |
+| `schema` (`test/map-contracts.mjs`) | gate | every committed map file against its data contract (city.json, manifests, edits, area, edges, routes, shots; all the cities at once) | city, manifest | report | `test/map-contracts.mjs` | [contracts.md](bigmaps/contracts.md) |
 | `page` (`test/browser/check-page.mjs`) | gate, GPU | the city's page loads clean and drives (headless Chrome) | city | report | `test/browser/check-page.mjs` | [MAP_GUIDE.md](MAP_GUIDE.md#6-the-gates-that-need-a-browser) |
 | `drive` (`tools/checks/drive.mjs`) | gate, GPU | the scripted drives: no hits, no falls, every route done | city, routes | report | - | [CHECKS.md](CHECKS.md#toolschecksdrivemjs-can-a-car-drive-it) |
 | `shots` (`tools/checks/shots.mjs`) | view, GPU | pictures at the fixed poses of the shot list | city, shots | report | - | [CHECKS.md](CHECKS.md#toolschecksshotsmjs-pictures-at-fixed-camera-poses) |
 | `draw` (`tools/checks/draw-map.mjs`) | view | the map drawn from above as the game builds its roads (.cache/map/<city>/draw.svg) | city | report | - | [CHECKS.md](CHECKS.md#toolschecksdraw-mapmjs-our-map-drawn) |
 | `ground` (`tools/checks/ground-vs-osm.mjs`) | report, network | the bare ground between the roads by what the real map has there | city | report | - | [CHECKS.md](CHECKS.md#toolschecksground-vs-osmmjs-the-ground-between-the-roads) |
-| `budget` (tools/checks/map-budget.mjs) | report, pending | what the map costs against bench/budgets.json: file, download, heap, colliders. Pending: tools/checks/map-budget.mjs is in flight on branch feat/map-scale | city | report | - | docs/bigmaps/budget.md |
-| `map-scale` (tools/checks/map-scale.mjs) | report, pending | what a map's area costs the engine, headless, on a synthetic metro map at the city's densities. Pending: tools/checks/map-scale.mjs is in flight on branch feat/map-scale | city | report | test/metro-map.mjs | docs/bigmaps/scale.md |
-| `inspect` (samples/dev/map-inspect.js) | view, pending | the whole map on a 2D canvas with its regions, must-keep items and the reports' issues. Pending: the inspector (samples/dev/map-inspect.html) is on branch feat/map-inspect | city | report | test/browser/map-inspect.mjs | docs/bigmaps/inspector.md |
+| `budget` (`tools/checks/map-budget.mjs`) | report | what the map costs against bench/budgets.json: file, download, heap, colliders | city | report | - | [budget.md](bigmaps/budget.md) |
+| `map-scale` (tools/checks/map-scale.mjs) | report, pending | what a map's area costs the engine, headless, on a synthetic metro map at the city's densities. Pending: not per city: tools/checks/map-scale.mjs measures rows (atlanta, metro:<km2>) in processes of up to 3 GB; run it by hand | city | report | test/metro-map.mjs | docs/bigmaps/scale.md |
+| `inspect` (`test/browser/map-inspect.mjs`) | view, GPU | the whole map on a 2D canvas with its regions, must-keep items and the reports' issues | city | report | `test/browser/map-inspect.mjs` | [inspector.md](bigmaps/inspector.md) |
 
 Inputs and outputs are the city's named files:
 
@@ -77,7 +77,7 @@ Inputs and outputs are the city's named files:
 | tiles | elevation tiles, `.cache/map/<city>/tiles/` |
 | terrain | `<map>/terrain.json` |
 | farland | `<map>/farland.json` |
-| regions | the region index and files, `<map>/regions/` |
+| regions | the region index and files (never committed), `.cache/map/<city>/regions/` |
 | edges | the designed road ends at the map's edge (`world.edges`) |
 | mustKeep | what the design must keep (`check.mustKeep`) |
 | routes | the scripted drives (`check.routes`) |

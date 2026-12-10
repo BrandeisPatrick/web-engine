@@ -22,7 +22,7 @@ export const FILES = {
   tiles: 'elevation tiles, `.cache/map/<city>/tiles/`',
   terrain: '`<map>/terrain.json`',
   farland: '`<map>/farland.json`',
-  regions: 'the region index and files, `<map>/regions/`',
+  regions: 'the region index and files (never committed), `.cache/map/<city>/regions/`',
   edges: "the designed road ends at the map's edge (`world.edges`)",
   mustKeep: "what the design must keep (`check.mustKeep`)",
   routes: "the scripted drives (`check.routes`)",
@@ -53,7 +53,7 @@ export function loadCity(arg) {
   const cache = path.join(process.env.MAP_CACHE ? path.resolve(process.env.MAP_CACHE) : path.join(root, '.cache/map'), m.id);
   const files = {
     manifest: file, city: path.join(map, 'city.json'), terrain: path.join(map, 'terrain.json'), farland: path.join(map, 'farland.json'),
-    regions: path.join(map, 'regions'), osm: path.join(cache, 'osm'), tiles: path.join(cache, 'tiles'),
+    regions: path.join(cache, 'regions'), osm: path.join(cache, 'osm'), tiles: path.join(cache, 'tiles'),
     edits: at(S.edits && S.edits.file), area: at(S.bake && S.bake.area), edges: at(m.world && m.world.edges),
     mustKeep: at(C.mustKeep), routes: at(C.routes), shots: at(C.shots),
   };

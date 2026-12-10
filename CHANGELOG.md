@@ -1,6 +1,16 @@
 # Changelog
 
 ## Unreleased
+- Lean pass (refactor; the bench pictures the same to the bit, Miami's within its own load-to-load noise):
+  one `smoothstep` / `clamp` / `lerp` (render/noise.js, through world/geom.js) in place of the copies in eleven world,
+  render and tool modules; one level clock for the kits placed by distance (`LevelClock`, render/LODGroup.js:
+  BuildingKit, WallKit, Roadside); one sign-text core
+  (world/SignText.js: the font, a canvas maker, text shrunk to a width) for Roadside, Edges, Furniture and Liveries.
+  TextureCompress hands an owned array texture's RGBA source back (`releaseArray`) when it compresses it, instead of
+  leaving it to the GC. The world entry exports `MapRegions`. The package leaves out `tools/map/` (it runs
+  `tools/checks/`, which it does not ship). The map pipeline runs split (into `.cache/map/<city>/regions/`, never
+  `samples/public/`), must-keep (Atlanta's manifest names its list; a city without one skips it), schema
+  (`test/map-contracts.mjs`), budget and inspect (`--gpu`); map-scale stays out of it (not a per-city tool).
 - Cached shadow map (ENGINE.md "Cached shadow map"; `new Atmosphere({ shadows: { cache: true } })`, on in the city
   kit's desktop tier, `?set=shadows.cache:false` or `:true` for the A/B): the near cascade draws its static casters into
   a cache 15 % wider on every side only when they change, and every frame starts from a copy of it

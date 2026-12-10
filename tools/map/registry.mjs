@@ -15,7 +15,7 @@
 //   proof           the test that proves the tool;  docs: where it is explained (path#anchor)
 //   gpu, network    it needs the GPU (headless Chrome) / the network (past its cache); skipped unless asked for
 //   v               the stage's version: bump it when its output changes for a reason its script's hash cannot see
-//   pending         why it is not run yet (a tool on another branch): registered, skipped with this note
+//   pending         why it is not run yet (a tool on another branch, or not one to run per city): registered, skipped with this note
 //   gate            a gate's id in GATES of tools/checks/map-check.mjs, which runs it, so `check` gives map:check's verdict
 import path from 'node:path';
 
@@ -29,7 +29,7 @@ export const USAGE = `node tools/map/run.mjs <city> <command> [flags]      (<cit
   check [--only=<id,...>] [--gpu] [--network]
                                           the gates in order, one report each; exit 1 when a judged gate fails
                                           (the gates of npm run map:check give its verdict; real-map needs --network)
-  <tool> [--gpu] [--network]              run one report or view (draw, ground, ...); inspect, budget and split are pending
+  <tool> [--gpu] [--network]              run one report or view (draw, ground, budget, inspect, ...)
 node tools/map/run.mjs tools              list the registry
 node tools/map/run.mjs docs [--check]     write docs/MAP_TOOLS.md (--check: write nothing, exit 1 when it differs)`;
 
@@ -94,7 +94,6 @@ export const TOOLS = [
     args: (c) => ['--city', c.f('city'), '--out', c.f('farland'), '--cache', c.f('tiles'), ...flags(c.stage)],
     proof: null, docs: 'tools/README.md#tools-data-bakers' },
   { id: 'split', kind: 'stage', what: 'city.json split into a small index and 1,024 m region files (not committed)',
-    pending: 'tools/split-map.mjs is on branch feat/map-regions',
     inputs: ['city'], outputs: ['regions'], options: {}, script: 'tools/split-map.mjs', args: (c) => ['--map', c.f('city'), '--out', c.f('regions')],
     proof: 'test/map-regions.mjs', docs: 'docs/bigmaps/regions.md' },
   // ---------------------------------------------------------------- gates (the map:check ones: GATES' order)
@@ -111,12 +110,10 @@ export const TOOLS = [
     script: 'tools/checks/map-vs-osm.mjs', args: (c) => [c.f('city')], gate: 'real-map', inputs: ['city'], outputs: [],
     proof: null, docs: 'docs/CHECKS.md#toolschecksmap-vs-osmmjs-our-map-against-the-real-roads' },
   { id: 'must-keep', kind: 'gate', what: "the city's must-keep list judged on its map: named roads, connections, places",
-    pending: 'tools/checks/must-keep.mjs is on branch feat/map-inspect', inputs: ['city', 'mustKeep'], outputs: [],
-    script: 'tools/checks/must-keep.mjs', args: (c) => [c.f('city'), `--list=${c.f('mustKeep')}`, `--json=${c.report}`],
+    inputs: ['city', 'mustKeep'], outputs: [], script: 'tools/checks/must-keep.mjs', args: (c) => [c.f('city'), `--list=${c.f('mustKeep')}`],
     proof: 'test/must-keep.mjs', docs: 'docs/bigmaps/inspector.md' },
-  { id: 'schema', kind: 'gate', what: "the city's files against their data contracts (city.json, manifest, edits, area, edges, routes, shots)",
-    pending: 'tools/map/schema.mjs is on branch feat/map-contracts', inputs: ['city', 'manifest'], outputs: [],
-    script: 'tools/map/schema.mjs', args: (c) => [c.f('manifest')], proof: 'test/map-contracts.mjs', docs: 'docs/MAP_TOOLS.md' },
+  { id: 'schema', kind: 'gate', what: "every committed map file against its data contract (city.json, manifests, edits, area, edges, routes, shots; all the cities at once)",
+    inputs: ['city', 'manifest'], outputs: [], script: 'test/map-contracts.mjs', args: () => [], proof: 'test/map-contracts.mjs', docs: 'docs/bigmaps/contracts.md' },
   { id: 'page', kind: 'gate', gpu: true, what: "the city's page loads clean and drives (headless Chrome)", inputs: ['city'], outputs: [],
     script: 'test/browser/check-page.mjs', args: (c) => [c.page], proof: 'test/browser/check-page.mjs', docs: 'docs/MAP_GUIDE.md#6-the-gates-that-need-a-browser' },
   { id: 'drive', kind: 'gate', gpu: true, what: 'the scripted drives: no hits, no falls, every route done', inputs: ['city', 'routes'], outputs: [],
@@ -129,14 +126,12 @@ export const TOOLS = [
   { id: 'ground', kind: 'report', network: true, what: "the bare ground between the roads by what the real map has there", inputs: ['city'], outputs: [],
     script: 'tools/checks/ground-vs-osm.mjs', args: (c) => [c.f('city')], proof: null, docs: 'docs/CHECKS.md#toolschecksground-vs-osmmjs-the-ground-between-the-roads' },
   { id: 'budget', kind: 'report', what: 'what the map costs against bench/budgets.json: file, download, heap, colliders',
-    pending: 'tools/checks/map-budget.mjs is in flight on branch feat/map-scale', inputs: ['city'], outputs: [],
-    script: 'tools/checks/map-budget.mjs', args: (c) => [`--city=${c.f('city')}`], proof: null, docs: 'docs/bigmaps/budget.md' },
+    inputs: ['city'], outputs: [], script: 'tools/checks/map-budget.mjs', args: (c) => [`--city=${c.f('city')}`], proof: null, docs: 'docs/bigmaps/budget.md' },
   { id: 'map-scale', kind: 'report', what: "what a map's area costs the engine, headless, on a synthetic metro map at the city's densities",
-    pending: 'tools/checks/map-scale.mjs is in flight on branch feat/map-scale', inputs: ['city'], outputs: [],
+    pending: 'not per city: tools/checks/map-scale.mjs measures rows (atlanta, metro:<km2>) in processes of up to 3 GB; run it by hand', inputs: ['city'], outputs: [],
     script: 'tools/checks/map-scale.mjs', args: () => [], proof: 'test/metro-map.mjs', docs: 'docs/bigmaps/scale.md' },
-  { id: 'inspect', kind: 'view', what: 'the whole map on a 2D canvas with its regions, must-keep items and the reports\' issues',
-    pending: 'the inspector (samples/dev/map-inspect.html) is on branch feat/map-inspect', inputs: ['city'], outputs: [],
-    script: 'samples/dev/map-inspect.js', args: () => [], proof: 'test/browser/map-inspect.mjs', docs: 'docs/bigmaps/inspector.md' },
+  { id: 'inspect', kind: 'view', what: 'the whole map on a 2D canvas with its regions, must-keep items and the reports\' issues', gpu: true,
+    inputs: ['city'], outputs: [], script: 'test/browser/map-inspect.mjs', args: (c) => [`--city=${c.id}`, `--out=${c.out('inspect.png')}`], proof: 'test/browser/map-inspect.mjs', docs: 'docs/bigmaps/inspector.md' },
 ];
 
 export const tool = (id) => TOOLS.find((t) => t.id === id);

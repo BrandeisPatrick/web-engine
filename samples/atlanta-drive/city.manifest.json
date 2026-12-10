@@ -20,6 +20,7 @@
     "freewayCars": 50
   },
   "check": {
+    "mustKeep": "must-keep.json",
     "routes": "tools/checks/data/atlanta-routes.json",
     "shots": "tools/checks/data/atlanta-shots.json",
     "gates": { "bridges": "judged", "rail": "judged", "roadside": "judged", "real-map": "counted" }

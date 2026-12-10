@@ -31,7 +31,7 @@ import { SegmentHash, MinHeap } from '../physics/spatial.js';
 import { BRIDGE, RAIL } from './standard.js';
 import { RBIT, prep, subdivide, samplePolyline } from './RoadNetwork.js';
 import { lineBoxes, pastEnd } from './Cutting.js';
-import { pointInRing } from './geom.js';
+import { pointInRing, lerp } from './geom.js';
 
 const RISE = 0.3;   // a sample this far over the ground rides a deck (m)
 const JOIN = 2;     // a track's end this near another track joins it (m)
@@ -48,7 +48,6 @@ const FLOOR = 0.45, BEAM = 2.4, STIFF = 1.8; // the floor's depth, the cross bea
 
 /** A track's deck depth (RAIL.depth by kind). */
 export const railDepth = (r) => RAIL.depth[r.k === 'subway' ? 'subway' : 'rail'];
-const lerp = (a, b, t) => a + (b - a) * t;
 
 /** The tracks' profiles over net (RoadNetwork, built up to its rails): { tracks: [{ r, pts, pp, ids, T, g, depth }], nodes }. */
 export function railPlan(net) {

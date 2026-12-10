@@ -13,6 +13,7 @@
 import * as THREE from 'three';
 import { PartBuilder } from './Vehicles.js';
 import { markCompressible } from '../render/TextureCompress.js';
+import { SIGN_FONT, newCanvas } from './SignText.js';
 
 // ------------------------------------------------------------------ vertex materials
 export const FM = {
@@ -487,12 +488,7 @@ export function buildSignAtlas(names = [], style = {}) {
     nameUV: (n) => (slots.has(n) ? toUV(slots.get(n), 2) : toUV(ICON.back)),
     hasName: (n) => slots.has(n),
   };
-  let canvas = null;
-  try {
-    if (typeof document !== 'undefined') { canvas = document.createElement('canvas'); canvas.width = AW; canvas.height = AH; }
-    else if (typeof OffscreenCanvas !== 'undefined') canvas = new OffscreenCanvas(AW, AH);
-  } catch { canvas = null; }
-  const ctx = canvas && canvas.getContext('2d');
+  const canvas = newCanvas(AW, AH), ctx = canvas && canvas.getContext('2d');
   if (!ctx) return out;
   drawIcons(ctx, ST);
   for (const [n, r] of slots) drawBlade(ctx, n, r, ST.blade);
@@ -505,9 +501,8 @@ export function buildSignAtlas(names = [], style = {}) {
   return out;
 }
 
-const FONT = '"Helvetica Neue", Helvetica, Arial, sans-serif';
 function fitText(ctx, text, x, y, maxW, size, weight = 'bold') {
-  ctx.font = `${weight} ${size}px ${FONT}`;
+  ctx.font = `${weight} ${size}px ${SIGN_FONT}`;
   const w = ctx.measureText(text).width;
   if (w > maxW) { ctx.save(); ctx.translate(x, y); ctx.scale(maxW / w, 1); ctx.fillText(text, 0, 0); ctx.restore(); }
   else ctx.fillText(text, x, y);
@@ -519,7 +514,7 @@ function drawBlade(ctx, name, [x, y, w, h], C = DEFAULT_SIGN_STYLE.blade) {
   ctx.fillStyle = C.text; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
   const sufW = suf ? 34 : 0;
   fitText(ctx, base, x + (w - sufW) / 2 + 2, y + h / 2 + 1, w - 22 - sufW, 30);
-  if (suf) { ctx.font = `bold 15px ${FONT}`; ctx.textAlign = 'left'; ctx.fillText(suf, x + w - 12 - sufW + 4, y + h / 2 - 5); }
+  if (suf) { ctx.font = `bold 15px ${SIGN_FONT}`; ctx.textAlign = 'left'; ctx.fillText(suf, x + w - 12 - sufW + 4, y + h / 2 - 5); }
 }
 function drawIcons(ctx, ST = DEFAULT_SIGN_STYLE) {
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -568,7 +563,7 @@ function drawIcons(ctx, ST = DEFAULT_SIGN_STYLE) {
     ctx.fillStyle = '#fff'; fitText(ctx, 'BUS', cx, r[1] + 40, r[2] - 24, 40);
     ctx.fillStyle = '#111'; ctx.fillRect(cx - 34, r[1] + 92, 68, 52); ctx.fillStyle = '#f4f4f0'; ctx.fillRect(cx - 28, r[1] + 98, 56, 22);
     ctx.beginPath(); ctx.arc(cx - 20, r[1] + 148, 8, 0, 7); ctx.arc(cx + 20, r[1] + 148, 8, 0, 7); ctx.fillStyle = '#111'; ctx.fill();
-    fitText(ctx, 'STOP', cx, r[1] + 192, r[2] - 24, 34); ctx.font = `bold 15px ${FONT}`; ctx.fillText('NO PARKING', cx, r[1] + 222);
+    fitText(ctx, 'STOP', cx, r[1] + 192, r[2] - 24, 34); ctx.font = `bold 15px ${SIGN_FONT}`; ctx.fillText('NO PARKING', cx, r[1] + 222);
   }
   { const [x, y, w, h] = ICON.back; const g = ctx.createLinearGradient(x, y, x + w, y + h); g.addColorStop(0, '#9a9da1'); g.addColorStop(1, '#7c7f83'); ctx.fillStyle = g; ctx.fillRect(x, y, w, h); }
   {

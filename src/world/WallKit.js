@@ -49,6 +49,7 @@ import { deckAt, isFreeway, lineBoxes, tiles } from './Cutting.js';
 import { BRIDGE, PIER } from './standard.js';
 import { releaseGeometry } from '../render/Memory.js';
 import { markMaterialMaps } from '../render/TextureCompress.js';
+import { LevelClock } from '../render/LODGroup.js';
 
 const PANEL = 6, LIFT = 3, POUR = 0.813;  // the face tile (m); POUR: the foot barrier's top, the tile's v = 0
 const SECTION = 30, NEAR = 60, MID = 200, DECK_NEAR = 35; // section length, near level within (a deck's: DECK_NEAR, its girders flicker farther off), far levels of the small pieces within (m)
@@ -699,7 +700,7 @@ export class Walls {
     for (const s of sections) { s.box.expandByScalar(1); if (!planned || !s.plan.length) delete s.base; delete s.bufs; delete s.map; s.state = -1; s.slot = null; }
     counts.wallM = Math.round(counts.wallM); counts.sections = sections.length;
     this.sections = sections; this.near = near; this.counts = counts;
-    this._cam = new THREE.Vector3(1e9, 0, 0); this._t = 0; this._fill = []; // sections waiting for their near level
+    this._clock = new LevelClock(); this._fill = []; // sections waiting for their near level
   }
 
   /** A foot barrier's line within r of (x, z) (Roadside leaves its guardrail out there). */
@@ -737,16 +738,13 @@ export class Walls {
   update(dt, cam, darkness = 0) {
     this.material.userData.u.uLamp.value = darkness > 0.05 ? darkness * 8 : 0;
     for (let s; (s = this._fill.shift());) if (s.want === 0 && s.state === 1) { if (this._toSlot(s, true)) this._show(s, 0); break; }
-    this._t -= dt;
-    const jump = this._cam.distanceToSquared(cam);
-    if (this._t > 0 && jump < 16) return;
-    this._t = 0.25; this._cam.copy(cam);
+    if (!this._clock.due(dt, cam)) return;
     // leaving the near level first, so its slots are free for the sections coming near
     for (const s of this.sections) { const d = s.box.distanceToPoint(cam); s.want = this.near && d < (s.near || NEAR) && s.plan.length ? 0 : d < MID ? 1 : 2; }
     for (const pass of [0, 1]) for (const s of this.sections) {
       if (s.want === s.state || (pass === 0) !== (s.state === 0)) continue;
       if (s.state === 0) this._toSlot(s, false);
-      const now = s.want === 0 && jump > 2500 && this._toSlot(s, true);
+      const now = s.want === 0 && this._clock.moved > 2500 && this._toSlot(s, true);
       if (s.want === 0 && !now && !this._fill.includes(s)) this._fill.push(s);
       this._show(s, now ? 0 : s.want || 1);
     }

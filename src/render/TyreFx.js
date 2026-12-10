@@ -27,6 +27,7 @@
 import * as THREE from 'three';
 import { DecalTrail } from './Decals.js';
 import { ParticleSystem } from './Particles.js';
+import { smoothstep } from './noise.js';
 
 const _p = new THREE.Vector3(), _side = new THREE.Vector3(), _q = new THREE.Quaternion();
 // Allocation: V8 boxes every double passed to a call it does not inline (16 B each). So the mark intensity goes to
@@ -35,7 +36,6 @@ const _p = new THREE.Vector3(), _side = new THREE.Vector3(), _q = new THREE.Quat
 // spawn()'s 18 double arguments.
 const boxed = (xs) => { const a = [null, ...xs]; a.shift(); return a; };
 const LEVELS = boxed(Array.from({ length: 65 }, (_, k) => k / 64));
-const ss = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
 let _wisp;
 /**
@@ -157,8 +157,8 @@ export class TyreFx {
       const raw = car.grounded !== false && w.contact !== false ? w.slideHeat || 0 : 0;
       const heat = this._heat[i] += (raw - this._heat[i]) * k;
       // smoothstep over the heat ranges; a tyre that grips again (raw 0) ends its mark at once
-      const mark = raw > 0 ? ss((heat - mh[0]) / (mh[1] - mh[0])) : 0;
-      const puff = raw > 0 ? ss((heat - sh[0]) / (sh[1] - sh[0])) : 0;
+      const mark = raw > 0 ? smoothstep(mh[0], mh[1], heat) : 0;
+      const puff = raw > 0 ? smoothstep(sh[0], sh[1], heat) : 0;
       const level = Math.round(mark * 64);
       this.markLevel[i] = level / 64; this.smokeLevel[i] = puff;
       if (level <= 1 && puff <= 0) { this.marks.feed(i, _p, _side, 0, 0); this._acc[i] = 0; continue; }

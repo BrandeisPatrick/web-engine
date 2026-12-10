@@ -64,6 +64,7 @@
     "tools",
     "!tools/checks",
     "!tools/team",
+    "!tools/map",
     "README.md",
     "LICENSE",
     "CHANGELOG.md",

@@ -3,6 +3,8 @@
 export { MapWorld, DEFAULT_WATER_LEVEL, DEFAULT_STREAMING, ROAD_LIFT, SIDEWALK_LIFT, SURFACES } from './MapWorld.js';
 export { TileStreamer } from './TileStreamer.js';
 export { MAP_KEYS, assetBase, validateMapData, loadMapData, prepareMapData, findSpawn, generateProceduralCity, outerBake, Charted } from './MapData.js';
+// a large map as an index plus region files, loaded by region as the car comes (docs/bigmaps/regions.md)
+export { MapRegions } from './MapRegions.js';
 export { Terrain, GroundSurface, sampleLevel, drapePolygon, clipConvex, latticeSplit, groundQuery } from './Terrain.js';
 export { RoadNetwork, RBIT, roadStyle, createRoadMaterial, createTactileMaterial, SolidBuf, samplePolyline, quadUp, DEFAULT_DECK_HOLD, WALK } from './RoadNetwork.js';
 // the ground where the driver looks: the sidewalks' walk material and its city styles, mown lawns, car parks in bays

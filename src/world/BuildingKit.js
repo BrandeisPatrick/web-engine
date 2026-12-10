@@ -41,6 +41,7 @@ import { FACADE } from './FacadeTextures.js';
 import { clamp } from './geom.js';
 import { GBUFFER_CHUNK_TAILS } from '../render/GBuffer.js';
 import { markCompressible } from '../render/TextureCompress.js';
+import { LevelClock } from '../render/LODGroup.js';
 
 /**
  * Level distances (m, horizontal from the camera): the near level within the first, then the mid level with the parts
@@ -324,7 +325,7 @@ export class BuildingKit {
     // Atlanta at 3440x1440 linked it in play at the first caster, 67 ms)
     for (const [name, P] of Object.entries(kit.pieces)) P.levels.forEach((g, l) => { if (g && !this.meshes.has(g)) this._mesh(name, l); });
     this.counts = { plans: 0, placements: 0, instances: 0, meshes: 0, triangles: 0 };
-    this._cam = new THREE.Vector3(1e9, 0, 0); this._t = 0; this._dirty = true; this._frame = 0; this._shown = -3; this._sending = false;
+    this._clock = new LevelClock(); this._dirty = true; this._frame = 0; this._shown = -3; this._sending = false;
     uniforms.uKitMid.value = KIT_FAR; uniforms.uKitUnit.value = KIT_FAR_FROM;
   }
 
@@ -367,10 +368,10 @@ export class BuildingKit {
     const u = this.material.userData.u;
     u.uLamp.value = darkness > 0.05 ? darkness * 6 : 0; u.uNight.value = glow;
     for (const e of this.plans.values()) { const lv = !e.lod ? 0 : e.lod.isLOD ? e.lod.getCurrentLevel() : +!e.lod.visible; if (lv !== e.lv) { e.lv = lv; this._dirty = true; } }
-    this._t -= dt; this._frame++;
+    this._clock.t -= dt; this._frame++; // counted down while an upload holds the choice back
     if (this._sending) { if (this._send(dt > 0 ? KIT_UPLOAD : Infinity)) return; this._show(); }
-    if ((!this._dirty && this._t > 0 && this._cam.distanceToSquared(cam) < 16) || this._frame - this._shown < 3) return;
-    this._t = 0.25; this._cam.copy(cam); this._dirty = false;
+    if (this._frame - this._shown < 3 || !this._clock.due(0, cam, this._dirty)) return;
+    this._dirty = false;
     for (const m of this.meshes.values()) { m.n = 0; m.diff = false; }
     const { pieces, names } = this.kit, R2 = KIT_LEVELS.map((d) => d * d), U2 = KIT_FAR_FROM * KIT_FAR_FROM, LAST = KIT_LEVELS.length - 1;
     let placements = 0;
@@ -411,7 +412,7 @@ export class BuildingKit {
   // the sent choice drawn: every mesh that changed shows its written set
   _show() {
     this._sending = false; this._shown = this._frame;
-    this.U.uKitEye.value.copy(this._cam);
+    this.U.uKitEye.value.copy(this._clock.cam);
     let inst = 0, meshes = 0, tris = 0;
     for (const m of this.meshes.values()) {
       if (m.diff || m.n !== m.count) { m.front ^= 1; attach(m); m.count = m.n; }
