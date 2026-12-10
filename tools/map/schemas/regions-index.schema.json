@@ -24,7 +24,7 @@
         "v": { "type": "integer", "min": 1 }, "comment": { "$ref": "#/definitions/text" },
         "source": { "type": "string" }, "generated": { "type": "string" },
         "center": { "$ref": "city#/properties/center" }, "size": { "$ref": "city#/properties/size" }, "outer": { "$ref": "city#/properties/outer" },
-        "bounds": { "$ref": "#/definitions/box" }, "charted": { "$ref": "city#/properties/charted" }, "parts": { "$ref": "city#/properties/parts" },
+        "bounds": { "$ref": "#/definitions/box" }, "aligned": { "$ref": "city#/properties/aligned" }, "charted": { "$ref": "city#/properties/charted" }, "parts": { "$ref": "city#/properties/parts" },
         "ends": { "$ref": "city#/properties/ends" }, "starts": { "$ref": "city#/properties/starts" }, "ground": { "$ref": "city#/properties/ground" }
       }
     },

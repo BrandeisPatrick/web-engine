@@ -23,9 +23,9 @@
     "way": { "type": "string", "pattern": "^[a-z_]+ -?\\d+,-?\\d+>-?\\d+,-?\\d+$" },
     "step": {
       "type": "array", "minItems": 2,
-      "prefixItems": [{ "enum": ["drop", "ground", "bridge", "lanes", "extend", "join", "end", "snap", "shape", "gap", "split"] }],
+      "prefixItems": [{ "enum": ["drop", "ground", "mapped", "bridge", "lanes", "extend", "join", "end", "snap", "shape", "gap", "split"] }],
       "anyOf": [
-        { "type": "array", "prefixItems": [{ "enum": ["drop", "ground"] }], "items": { "$ref": "#/definitions/way" } },
+        { "type": "array", "prefixItems": [{ "enum": ["drop", "ground", "mapped"] }], "items": { "$ref": "#/definitions/way" } },
         { "type": "array", "prefixItems": [{ "enum": ["bridge", "lanes"] }, { "type": "integer", "min": 1 }], "items": { "$ref": "#/definitions/way" }, "minItems": 3 },
         { "type": "array", "prefixItems": [{ "enum": ["extend", "join", "end"] }, { "$ref": "#/definitions/way" }, { "$ref": "#/definitions/way" }], "minItems": 3, "maxItems": 3 },
         { "type": "array", "prefixItems": [{ "const": "snap" }, { "$ref": "#/definitions/way" }, { "$ref": "#/definitions/point" }], "minItems": 3, "maxItems": 3 },

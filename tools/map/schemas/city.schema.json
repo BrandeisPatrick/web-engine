@@ -16,6 +16,7 @@
     "size": { "type": "number", "min": 0, "description": "the longer side of the charted box, m" },
     "outer": { "anyOf": [{ "type": "number", "min": 0 }, { "$ref": "#/definitions/box" }], "description": "the land square's edge round the centre (m), or a box (MapData.outerBake)" },
     "bounds": { "$ref": "#/definitions/box" },
+    "aligned": { "type": "number", "description": "1 once tools/align-roads.mjs has eased the road corners (standard 1.13); a second run leaves the map alone" },
     "buildings": { "type": "array", "items": { "$ref": "#/definitions/building" } },
     "roads": { "type": "array", "items": { "$ref": "#/definitions/road" } },
     "water": { "type": "array", "items": { "$ref": "#/definitions/area" } },
