@@ -111,7 +111,7 @@ const far = map.far();              // { n, id, x, z, w, d, yaw, y0, h, t, m, ty
   Atlanta's index part by part instead (the far boxes, main roads and wide areas by area, the outline by its length)
   gives 760 KB gzipped, the upper bound. The first download at 150 km2, the index and the 14 regions within 1.5 km of
   the start, is about 0.95 MB gzipped (905 KB tiled 2 x 5, 1,026 KB tiled 3 x 4), under Stage A's 1.5 MB; each region
-  after it is at most 60 KB gzipped at Atlanta's densities (Chicago's densest, in the Loop, 75 KB), against the
+  after it is at most 60 KB gzipped at Atlanta's densities (Chicago's largest, 75 KB), against the
   plan's 150 KB.
 - What grows with the area in the index is the far boxes (about 2.9 KB gzipped a km2) and the main roads (0.7 KB a
   km2). At 700 km2 the index would be near 3 MB gzipped: Stage B needs the far boxes per region too (a far region's
