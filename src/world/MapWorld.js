@@ -187,7 +187,7 @@ export class MapWorld {
    *        name or style (the sidewalks' own material: flags, kerb, band, wear; the detail tier only), lawn: true (the parks
    *        and the verge a fresh mown green), lots: true (car parks laid out in bays: lines, wheel stops, accessible bays;
    *        world.lots after load) }
-   * @param {object|number|false} [o.traffic]  Traffic options ({ count, seed, busLivery, worker, mix }) or a vehicle count; false = none.
+   * @param {object|number|false} [o.traffic]  Traffic options ({ count, density, seed, busLivery, worker, mix }) or a vehicle count; false = none.
    *        mix (opt-in): { typeName: share } fleet shares (TrafficSim typeCounts, e.g. { taxi: 0.3 }); default unchanged
    *        area (opt-in): { recycleRadius, spawnRadius } m around the camera the fleet is kept in (default 700 / 620)
    *        hd (opt-in): true | { count = 3, radius = 18, midCount = 8, midRadius = 45, parked = true } nearest cars (moving + parked) at the
@@ -396,7 +396,7 @@ export class MapWorld {
     const TO = this._trafficOpts();
     if (TO) {
       try {
-        this.traffic = new Traffic({ world: this, data, net: this.net, props: this.props, seed: TO.seed ?? 7, count: TO.count, busLivery: TO.busLivery || null, worker: TO.worker, mix: TO.mix || null, area: TO.area || null, hd: TO.hd || null, far: TO.far || null });
+        this.traffic = new Traffic({ world: this, data, net: this.net, props: this.props, seed: TO.seed ?? 7, count: TO.count, density: TO.density || null, busLivery: TO.busLivery || null, worker: TO.worker, mix: TO.mix || null, area: TO.area || null, hd: TO.hd || null, far: TO.far || null });
         const tg = this.traffic.build();
         if (tg) this.group.add(tg);
       } catch (e) { console.warn('[MapWorld] traffic failed', e); this.traffic = null; }

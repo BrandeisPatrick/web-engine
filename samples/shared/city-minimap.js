@@ -5,7 +5,8 @@
 //
 //   const mm = cityMinimap({ layer, world, palette: { roads: { motorway: '#38e1ff' } }, corner: touch ? 'tl' : 'bl' });
 //   per frame: mm.update(dt, x, z, bearingDeg, kmh);   // bearing: clockwise from north (-yaw in degrees)
-//   mm.map is the Minimap (addMarker({ kind: 'goal', x, z }), setRoute(points)); mm.panel the corner Panel.
+//   mm.map is the Minimap (addMarker({ kind: 'goal', x, z }), setRoute(points)); mm.panel the corner Panel; mm.data
+//   the map data with each road's width (city-map.js, the full map on M, draws from the same picture and lines).
 import { Panel, Minimap, injectStyle } from '@vibe/engine/ui';
 
 /** The default look; a demo passes the keys it changes (`roads` merges per class). */
@@ -48,13 +49,14 @@ export function cityMinimap({ layer, world, data = world.getMinimapData && world
     fills: { water: P.water, land: P.land, parks: P.parks, buildings: P.buildings, paper: P.paper, outline: P.outline }, classStrokes,
   });
   layer.onScale((s) => map.setScale(s));
-  if (data) map.setData({ ...data, roadWidths: data.roadLanes && data.roadLanes.map((l, i) => roadWidth(l, data.roadClasses[i])) });
+  const D = data && { ...data, roadWidths: data.roadLanes && data.roadLanes.map((l, i) => roadWidth(l, data.roadClasses[i])) };
+  if (D) map.setData(D);
   // one car blip per traffic slot, moved every frame (hidden while the slot is inactive)
   const T = traffic && world.traffic && world.traffic.pp ? world.traffic : null;
   const cars = T ? Array.from({ length: T.pp.length / 6 }, () => map.addMarker({ kind: 'car', color: P.car, radius: 3, clamp: false })) : [];
   const pose = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, brake: 0, active: false };
   return {
-    map, panel,
+    map, panel, data: D, // data: what the map was drawn from (the full map, city-map.js, draws its roads from it too)
     /** x, z: the player (m); bearingDeg: clockwise from north; kmh: speed, widens the view */
     update(dt, x, z, bearingDeg, kmh) {
       for (let i = 0; i < cars.length; i++) {

@@ -34,6 +34,7 @@ system temp folder. Coordinates are the bake frame: metres from the map's centre
 | How much did a picture change? | `node tools/checks/pictures.mjs diff a.png b.png [change.png]`, `... sheet spec.json` | `changed` near 0 % for "nothing should change" | seconds; Chrome | The test picture that differed between loads |
 | Can a car drive every ramp, bridge and main street? | `node tools/checks/drive.mjs <city> tools/checks/data/<city>-routes.json [--only=a,b]` | `all N route(s) clean` (no hits, no falls, every route done) | 1 min load, then about 30 s a route; GPU, second lane | The bridge work in Atlanta |
 | Does the traffic flow, or jam in a junction? | `node --import ./test/helpers/dom-shim.mjs tools/checks/traffic-flow.mjs <city> [--at=x,z] [--src=dir]` | measurements, no verdict: before and after a change on the same points and seeds, nothing worse | about 20 s a 10-minute run, three runs; no | "Every Midtown drive queues on Boulevard" (the divided roads' junctions) |
+| How many cars does the driver see, and from where? | `node --import ./test/helpers/dom-shim.mjs tools/checks/traffic-count.mjs <city> [--tier=mobile] [--route=a,b] [--src=dir --count=n --far=s,m]` | measurements, no verdict: cars seen at the start and on a drive at 27 m/s, by source (the fleet, the far cars, the parked cars) and distance, the cars per lane-km within 200 m and the share standing; before and after a change to the traffic | about 1 min a tier; no | "Way too many cars" (Atlanta) |
 | Did this change make a view slower? | `node tools/checks/perf-ab.mjs <base-ref> [view ...]` | tip within the base's own spread, picture `same` | about 1.5 min per view per run, four runs; GPU, main queue, quiet | "One run is not a measurement" (attempts 18 and 19) |
 | Is cluster LOD as good as the hand-made levels, and no slower? | `node tools/checks/cluster-ab.mjs [--tiers=desktop,mobile] [--variants=clod:,levels:noclod] [--only=text]`; a slow pass: `--pass=<landmark> [--shots]` | per view the variants' ms within each other's spread, picture change near 0 % at the bench poses; the pass: no step where the change of detail alone changes more than a few tenths of a percent of the pixels | about 15 min both tiers; GPU, main queue, quiet | The cluster LOD lab (render/ClusterLOD.js) |
 | What does a longer map cost, and what gives out first? | `node tools/checks/long-map.mjs [--km=5,10,20] [--tiers=desktop,mobile] [--angle=deg] [--heap] [--cpu] [--arrays] [--held]`; a city: `--page=atlanta-drive [--query=noverge]`; a saved build: `--dist=dir` | measurements, no verdict: per length and tier the load by phase, heap (at ready and after GC), raster, colliders, what goes to the traffic worker, the frame standing and driving; each per km and where heap and frame meet their budgets; `--heap`, `--cpu`: the load's allocations and time by function; `--arrays`, `--held`: the large arrays made and those still held | about 1.5 min a length and tier; GPU, main queue, quiet | "Grow the maps past their squares" (step 1 of the plan: measure first) |
@@ -370,6 +371,26 @@ Miami 5.4 and 5.6, 318 and 322, 2.0 and 0.4. Sample:
 {"city":"atlanta","at":"1707,48","secs":600,"seed":11,"speed":3.31,"stopped":48.6,"entries":258,"box":2,"boxS":48,"idle":0,"red":2}
 atlanta at 1707,48, 1 run(s) of 600 s: speed 3.31 m/s, stopped 48.6 %, entries 258 a minute, box 2 (48 car-s), idle 0, red 2
 ```
+
+### `tools/checks/traffic-count.mjs`: how many cars does the driver see?
+
+The cars a player sees, in Node, no browser: the city's world as its game builds it (`cityWorld` in `lib.mjs`), its
+traffic on a tier (`--tier`, `CITY_TRAFFIC` in `samples/shared/fleet.js`), the player's car and the chase camera
+behind it (ChaseRig's distance, height and field of view by speed) at two places: standing at the map's first named
+start (Atlanta: Downtown, Fort Street at Edgewood) and driving a route of `tools/checks/data/<city>-routes.json` at
+27 m/s (Atlanta: the northbound Connector, `connector-nb-1,2`; `--route`). Counted each second (the drive: each half
+second) after 30 s standing: the cars inside the view's frustum, and of them the ones with no building footprint
+between the camera and them (`seen`), by source (the simulated fleet, the far cars past it, the parked cars) and by
+distance band (0-50, 50-150, 150-300, 300-600, 600+ m); within 200 m of the car, the moving cars per lane-km of
+freeway and of street and the share standing (a queue shows there). The before of a change: another commit's engine
+(`--src=<dir>/src` from `git archive`) with the fleet it had (`--count`, `--far=spacing,max`). Atlanta when the owner
+found "way too many cars" (160 cars, far cars 70 m apart, up to 700, 901 parked cars filled in map order) and after
+(cars per lane-km by road class, fewer far cars, parked cars capped per 256 m square), cars seen:
+
+| Place | Desktop before | Desktop after | Phone before | Phone after |
+|---|---|---|---|---|
+| Downtown start | 96 (fleet 48, far 31, parked 18) | 37 (19, 8, 10) | 41 (9, 14, 18) | 20 (5, 5, 10) |
+| Connector at 27 m/s | 81 (49, 26, 7) | 29 (15, 6, 8) | 35 (15, 13, 7) | 16 (5, 3, 8) |
 
 ### `test/browser/played-frame.mjs --highway`: the highway drive
 

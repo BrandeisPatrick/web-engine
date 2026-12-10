@@ -1,5 +1,5 @@
 // How a city's traffic flows, in Node (no browser): the lane graph and the signals built as the game builds them
-// (MapWorld headless, the city's road options), the traffic run for a while with a game's camera 70 m south of a point,
+// (MapWorld headless, the city's road options: tools/checks/lib.mjs cityWorld), the traffic run for a while with a game's camera 70 m south of a point,
 // 25 m up and looking at it (so cars stuck out of view are taken away and set down again, as in the game), and per run
 //   speed     the cars' mean speed, m/s (after the first minute)
 //   stopped   the share of cars standing, %
@@ -15,39 +15,26 @@
 // --at is the bake frame (the spawn when left out). From the divided-road junctions (Atlanta's Boulevard at Freedom
 // Parkway, the CHANGELOG): Atlanta at 1707,48, Chicago at -590,482 (Wacker Drive) and 457,1196 (Michigan Avenue),
 // New York at 657,714 (Park Avenue), Miami at 343,-117 (Washington Avenue) and 54,450 (5th Street).
-import fs from 'node:fs';
 import * as THREE from 'three';
-import { prepareAtlanta, ATL_ROADS } from '../../samples/atlanta-drive/dress.js';
-import { CHI_ROADS } from '../../samples/chicago-drive/dress.js';
+import { cityWorld, CITY_PAGE } from './lib.mjs';
 
 const a = Object.fromEntries(process.argv.slice(3).map((s) => s.replace(/^--/, '').split('=')));
 const city = process.argv[2], secs = +(a.secs || 600), seeds = (a.seeds || '11,12,13').split(',').map(Number);
-const root = new URL('../../', import.meta.url).pathname, json = (p) => JSON.parse(fs.readFileSync(root + p, 'utf8'));
-const src = a.src ? fs.realpathSync(a.src) : root + 'src';
-const { MapWorld } = await import(src + '/world/index.js');
-const { TrafficSim, buildSignalInfos } = await import(src + '/world/TrafficSim.js');
-// the game's road options (samples/<city>-drive) and desktop traffic; Miami's Ocean Drive two-way as its world.js has it
-const CITY = {
-  atlanta: { prep: prepareAtlanta, roads: ATL_ROADS, edges: { inset: 6, designed: json('samples/atlanta-drive/edges.json').ends }, traffic: [110, 340, 270] },
-  chicago: { roads: CHI_ROADS, traffic: [90, 320, 250] },
-  nyc: { roads: { bridgeRules: true, markings: 'nyc' }, traffic: [110, 320, 250] },
-  miami: { prep: (m) => { for (const r of m.roads) if (r.n === 'Ocean Drive' && r.c !== 'footway' && r.o) { delete r.o; r.l = Math.max(2, r.l || 2); } return m; }, roads: { bridgeRules: true }, traffic: [70, 700, 620] },
-};
-const C = CITY[city];
-if (!C) { console.error(`usage: traffic-flow.mjs <${Object.keys(CITY).join(' | ')}> [--at=x,z] [--secs=600] [--seeds=11,12,13] [--count=n] [--src=dir]`); process.exit(1); }
+if (!CITY_PAGE[city]) { console.error(`usage: traffic-flow.mjs <${Object.keys(CITY_PAGE).join(' | ')}> [--at=x,z] [--secs=600] [--seeds=11,12,13] [--count=n] [--src=dir]`); process.exit(1); }
 const log = console.log; for (const k of ['info', 'log', 'warn']) console[k] = () => {};
-let map = json(`samples/public/${city}/map/city.json`);
-if (C.prep) map = C.prep(map);
-const world = new MapWorld({ scene: new THREE.Scene(), renderer: null, terrain: false, data: { map, farlandUrl: false }, traffic: false, streaming: false, physics: false, roads: C.roads, verge: true, ...(C.edges ? { edges: C.edges } : {}) });
-await world.load(() => {});
+// the game's world (lib.mjs) and desktop traffic: the city's density (fleet.js CITY_TRAFFIC), else the fleet its main.js
+// sets (count, recycle and spawn radius); --count: a fixed fleet of that many
+const { world, engine: { TrafficSim, buildSignalInfos }, traffic } = await cityWorld(city, a.src);
+const FLEET = { chicago: [90, 320, 250], nyc: [110, 320, 250], miami: [70, 700, 620] };
+const T = traffic ? traffic.desktop : { count: FLEET[city][0], area: { recycleRadius: FLEET[city][1], spawnRadius: FLEET[city][2] } };
+const fleet = a.count ? { count: +a.count } : T.density ? { density: T.density } : { count: T.count };
 const o = world.offset, [ax, az] = a.at ? a.at.split(',').map(Number) : [o.x, o.z], at = { x: ax - o.x, z: az - o.z };
 const cam = new THREE.PerspectiveCamera(60, 16 / 9, 0.5, 3000), pos = { x: at.x, y: 25, z: at.z + 70 };
 cam.position.set(pos.x, pos.y, pos.z); cam.lookAt(at.x, 0, at.z); cam.updateMatrixWorld();
 const pv = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).elements;
 const runs = [];
 for (const seed of seeds) {
-  const [count, recycleRadius, spawnRadius] = C.traffic;
-  const sim = new TrafficSim({ roads: TrafficSim.roadsFrom(world.net), signals: buildSignalInfos({ data: world.data, net: world.net, props: world.props }) /* data, net: an older engine's */, groundAt: null, spawn: at, seed, count: +(a.count || count), recycleRadius, spawnRadius });
+  const sim = new TrafficSim({ roads: TrafficSim.roadsFrom(world.net), signals: buildSignalInfos({ data: world.data, net: world.net, props: world.props }) /* data, net: an older engine's */, groundAt: null, spawn: at, seed, ...fleet, ...T.area });
   sim.build();
   const inBox = (v) => { const L = sim.lanes[v.lane]; return L.conn ? !!L.node.sig : !!(L.from.sig && L.from.sig === L.to.sig); };
   const boxT = new Map(), enter = sim._enter.bind(sim), DT = 1 / 30;

@@ -81,7 +81,7 @@ startCity({
   }),
   // cabs; a walking game's fleet: kept within ~300 m of the camera (denser streets, same fleet)
   models: ({ desk }) => (desk ? NYC_FLEET.types : NYC_FLEET.cars.map((c) => c.type)), // New York's Blender cars (the saloon is the default car); phones: only the drivable ones
-  traffic: ({ desk }) => ({ mix: { taxi: 0.3, police: 0.02, bus: 0.04, pickup: 0.02, ...NYC_FLEET.mix() }, area: { recycleRadius: desk ? 320 : 260, spawnRadius: desk ? 250 : 200 } }),
+  traffic: ({ desk }) => ({ mix: NYC_FLEET.mix({ taxi: 0.3, police: 0.02, bus: 0.04, pickup: 0.02 }), area: { recycleRadius: desk ? 320 : 260, spawnRadius: desk ? 250 : 200 } }),
   lights: ({ S }) => ({ signals: true, cars: S.nyc.cars, signRange: S.nyc.signRange }),
   load: loadNyc,
   postfx: ({ desk, lookName }) => {

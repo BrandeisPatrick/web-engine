@@ -80,7 +80,7 @@ export class HUD {
     this.help = new HelpOverlay({
       parent: layer, title: 'NEON COAST <b>·</b> CONTROLS', subtitle: 'Miami Beach at dusk',
       rows: [['W / ↑', 'Throttle'], ['S / ↓', 'Brake, reverse when stopped'], ['A D / ← →', 'Steer'], ['Space', 'Handbrake'], ['B', 'Look back'],
-        ['R', 'Back on the road'], ['M', 'Mute'], ['1 - 4', 'Dusk / night / golden / noon'], ['H', 'This card'], ['F3', 'Profiler']],
+        ['R', 'Back on the road'], ['M', 'Map'], ['N', 'Mute'], ['1 - 4', 'Dusk / night / golden / noon'], ['H', 'This card'], ['F3', 'Profiler']],
       footnote: 'Gamepad: RT / LT throttle and brake (analog), left stick steer, B handbrake, X reset, ↓ look back. Rumble on impacts. Knock the cones, bins and café chairs around; the beach has a ramp.',
       hint: 'PRESS <kbd>H</kbd> TO HIDE',
     });

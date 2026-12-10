@@ -155,6 +155,7 @@ function kitCull(type, meta, reach = 1) {
 const CHAIR_COLS = [0x1d4d3a, 0x161616, 0x8a1c1c, 0x2a3f6b, 0x7a7d80, 0x4b3621];
 const BOARD_COLS = [0x1b1b1b, 0x5a3a22, 0x24452f, 0x7a1f1f, 0x1f3354];
 const RANK = { motorway: 6, trunk: 5, primary: 4, secondary: 3, tertiary: 2, unclassified: 1, residential: 1, road: 1, living_street: 0 };
+const PARK_CAP = 10;        // parked cars at most in a 256 m square (a cap per map filled the map's first roads only)
 const PARKED = [['sedan', 0.34], ['hatchback', 0.18], ['suv', 0.27], ['pickup', 0.08], ['minivan', 0.08], ['taxi', 0.01], ['police_sedan', 0.004]];
 const HYDRANT_TOPS = [[0xf2f2ee, 0.35], [0x1f4fa8, 0.25], [0xc62026, 0.18], [0x161616, 0.12], [0xe8b81e, 0.1]];
 const NEWS_COLS = [0xc62026, 0x1f4fa8, 0xe8b81e, 0xf2f2ee, 0x1d6b3a, 0x161616, 0x2c8fc9];
@@ -617,7 +618,7 @@ export class Props {
 
   // -------------------------------------------------------------- parked cars
   buildParkedCars() {
-    const C = [];
+    const C = [], per = new Map(); // per: the cars in each 256 m square
     const rnd = this.rnd;
     for (const R of this.net.list) {
       const st = R.st;
@@ -627,9 +628,8 @@ export class Props {
       for (const side of [-1, 1]) {
         if (side < 0 && narrow) continue;
         if (rnd() < 0.12) continue;
-        const occ = 0.45 + rnd() * 0.4;
+        const occ = 0.25 + rnd() * 0.3;
         for (let s = 6 + rnd() * 4; s < R.pp.L - 5; s += 6.3) {
-          if (C.length > 900) break;
           if (rnd() > occ) continue;
           const [di, ri] = distToInt(R.ints, s);
           if (di < ri + 7.5) continue;
@@ -639,8 +639,15 @@ export class Props {
           // inside its parking lane: its middle and both ends 1 m or more from the lane's inner edge and from the kerb
           // (on the inside of a bend the next segment comes nearer; on the outside its ends run out to the kerb)
           if ([-2.2, 0, 2.2].some((e) => { const d = lineDist(R.pts, px + dx * e, pz + dz * e); return d < st.hw - st.parkW + 1 || d > st.hw - 0.9; })) continue;
+          // and off every other way's driving lanes (where two ways meet with no junction between them)
+          let cross = false;
+          for (const e of [-2.2, 0, 2.2]) this.net.segHash.forEachNear(px + dx * e, pz + dz * e, 1, (sg, t, lat) => { const Q = sg.road; if (Q && Q !== R && !sg.zone && Math.abs(lat) < sg.hw - (Q.st.parkW || 0) + 1) cross = true; });
+          if (cross) continue;
           if (this.raster && this.raster.any(px, pz, 1.2, RBIT.SERVICE | RBIT.BUILDING | RBIT.WATER)) continue;
           if (this.grid.near(px, pz, 2.5)) continue;
+          const sq = Math.floor(px / 256) * 65536 + Math.floor(pz / 256), m = per.get(sq) || 0;
+          if (m >= PARK_CAP) continue;
+          per.set(sq, m + 1);
           const fwd = st.oneway || side > 0 ? 1 : -1;
           C.push([px, pz, dx * fwd, dz * fwd]);
         }

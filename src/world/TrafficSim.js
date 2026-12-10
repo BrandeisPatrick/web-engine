@@ -23,9 +23,14 @@
 // positions between updates, seen along the planned path as far as a comfortable stop needs) and never moving into it
 // (setPlayer: info object or getter), far vehicles recycled out of the camera frustum (setView). Braking: 2.6 m/s^2 for
 // ordinary stops (B_COMF), at most 9 (B_HARD); test/traffic-brakes.mjs holds the stops to test/fixtures/drive-targets.json.
+// How many: `count` cars, or a `density` per lane-km of freeway (motorway, trunk) and of street within the recycle
+// radius of the camera (the fleet is then as large as the busiest place of the map asks; the cars a place does not
+// need wait unused). Each class is kept to its share (count: by its lane-km there), new cars placed evenly over its
+// lanes in the area, out of view.
 //
-//   const sim = new TrafficSim({ roads, signals, groundAt, spawn, seed, count, mix, recycleRadius, spawnRadius });  sim.build();
-//   (mix: typeCounts; recycleRadius 700 / spawnRadius 620 m: the area the fleet is kept in around the camera)
+//   const sim = new TrafficSim({ roads, signals, groundAt, spawn, seed, count, density, mix, recycleRadius, spawnRadius });  sim.build();
+//   (density: { freeway, street } cars per lane-km; mix: typeCounts; recycleRadius 700 / spawnRadius 620 m: the area
+//   the fleet is kept in around the camera)
 //   per frame: sim.readSignals(props.signals); sim.setView(x, y, z, pvMatrixElements); sim.setPlayer(info); sim.update(dt);
 //   sim.writePoses(f32) -> POSE_STRIDE floats per vehicle; sim.queryColliders(x, z, r, out); sim.summary()
 import * as THREE from 'three';
@@ -98,7 +103,7 @@ export function typeCounts(n, mix = null) {
   let sh = TRAFFIC_TYPES.map((t) => t.share);
   if (mix) { sh = TRAFFIC_TYPES.map((t) => (Number.isFinite(mix[t.name]) ? Math.max(0, mix[t.name]) : t.share)); const k = 1 / (sh.reduce((a, b) => a + b, 0) || 1); sh = sh.map((v) => v * k); }
   const counts = TRAFFIC_TYPES.map((t, i) => Math.round(sh[i] * n));
-  counts[0] += n - counts.reduce((a, b) => a + b, 0);
+  counts[sh.indexOf(Math.max(...sh))] += n - counts.reduce((a, b) => a + b, 0); // the rounding to the largest share
   return counts.map((c) => Math.max(0, c));
 }
 
@@ -279,14 +284,17 @@ export class TrafficSim {
    * @param {{x, z}} [o.spawn]  initial vehicles spread around this point
    * @param {number} [o.seed=7]
    * @param {number} [o.count=250]
+   * @param {{freeway: number, street: number}|null} [o.density]  cars per lane-km within recycleRadius of the camera,
+   *        in place of count
    * @param {Object<string, number>|null} [o.mix]  fleet share per vehicle type, renormalised (null: the default split)
    * @param {number} [o.recycleRadius]  a vehicle farther than this from the view is recycled (m; default 700)
    * @param {number} [o.spawnRadius=620]  recycled vehicles reappear within this distance of the view (m)
    */
-  constructor({ roads = [], signals = [], groundAt = null, baked = null, spawn = null, seed = 7, count = 250, mix = null, recycleRadius = RECYCLE_R, spawnRadius = 620 } = {}) {
+  constructor({ roads = [], signals = [], groundAt = null, baked = null, spawn = null, seed = 7, count = 250, density = null, mix = null, recycleRadius = RECYCLE_R, spawnRadius = 620 } = {}) {
     // opt-in area (a walking game keeps the fleet close): vehicles beyond recycleRadius (m from the camera) respawn
     // 110..spawnRadius m away; the initial spread is 14..spawnRadius around the spawn. Defaults: 700 / 620 as before
     this.recycleR = recycleRadius; this.spawnR = spawnRadius;
+    this.density = density || null;
     this.mix = mix || null; // opt-in fleet mix ({ taxi: 0.3, ... }, see typeCounts); null = TRAFFIC_TYPES shares
     this.roads = roads; this.sigInfos = signals; this.groundAt = groundAt; this.baked = baked;
     this.spawn = spawn || { x: 0, z: 0 };
@@ -308,6 +316,8 @@ export class TrafficSim {
     this._frustum = new THREE.Frustum();
     this._hasFrustum = false;
     this._cam = new THREE.Vector3(0, 30, 0);
+    this._lk = [0, 0]; this._have = [0, 0]; this._wantN = [0, 0, Infinity, Infinity]; this._grow = false;
+    this._ringC = { x: 0, z: 0, r0: -1, r1: -1, ids: [[], []] };
     this.stats = {};
   }
 
@@ -350,6 +360,7 @@ export class TrafficSim {
     const t1 = performance.now();
     this._buildControls();
     this._buildSpawnPoints();
+    this._buildArea();
     const t2 = performance.now();
     if (this.baked) this._attachHeights(this.baked); else this._bakeHeights();
     const t3 = performance.now();
@@ -788,21 +799,78 @@ export class TrafficSim {
     return this._frustum.intersectsSphere(_sph.set(_p.set(x, y + 1.5, z), 9));
   }
 
-  _pickSpawn(cx, cz, rmin, rmax, hidden) {
-    const sp = this.spawnPts;
-    if (!sp.length) return null;
-    for (let t = 0; t < 36; t++) {
-      let p;
-      if (t < 30) {
-        const r = rmin + this.rnd() * (rmax - rmin), th = this.rnd() * Math.PI * 2;
-        const a = this._spGrid.get(ckey(Math.floor((cx + r * Math.cos(th)) / 64), Math.floor((cz + r * Math.sin(th)) / 64)));
-        if (!a) continue;
-        p = sp[a[Math.floor(this.rnd() * a.length)]];
-      } else {
-        p = sp[Math.floor(this.rnd() * sp.length)];
-        const d2 = (p.x - cx) ** 2 + (p.z - cz) ** 2;
-        if (d2 > rmax * rmax || d2 < rmin * rmin) continue;
+  /**
+   * The lane metres of each 64 m cell, freeway (rank >= 5) and street (the classes' shares, _want), and the freeway
+   * lanes every 4 m in 16 m cells (_onFreeway). With a density the fleet is as large as the busiest place asks (every
+   * cell with lanes taken as the camera's), a few spare for the freeway cars in view kept past the radius.
+   */
+  _buildArea() {
+    const G = this._laneM = new Map(), F = this._fwy = new Map();
+    for (const L of this.lanes) {
+      if (L.off) continue;
+      const c = L.rank >= 5 ? 0 : 1;
+      for (let s = 2; s < L.len; s += 4) {
+        sampleLane(L, s, P0);
+        if (!c) { const k = ckey(Math.floor(P0.x / 16), Math.floor(P0.z / 16)); let a = F.get(k); if (!a) F.set(k, (a = [])); a.push(P0.x, P0.z, P0.dx, P0.dz, L.id, s); }
+        if (L.conn) continue;
+        const k = ckey(Math.floor(P0.x / 64), Math.floor(P0.z / 64)); let a = G.get(k); if (!a) G.set(k, (a = [0, 0])); a[c] += 4;
       }
+    }
+    const R = this.recycleR, r = Math.ceil(R / 64), O = this._areaOff = [];
+    for (let i = -r; i <= r; i++) for (let k = -r; k <= r; k++) if ((i * 64) ** 2 + (k * 64) ** 2 <= R * R) O.push(i, k);
+    const d = this.density;
+    if (!d) return;
+    let most = 0;
+    for (const key of G.keys()) { const lk = this._laneKm(Math.floor(key / 8192) - KEY_OFF, (key % 8192) - KEY_OFF); most = Math.max(most, d.freeway * lk[0] + d.street * lk[1]); }
+    this.target = Math.ceil(most * 1.15) + 8;
+  }
+
+  /** Lane-km of freeway and street within the recycle radius of 64 m cell (ci, ck): [freeway, street], reused. */
+  _laneKm(ci, ck) {
+    const G = this._laneM, O = this._areaOff, out = this._lk;
+    out[0] = out[1] = 0;
+    for (let j = 0; j < O.length; j += 2) { const a = G.get(ckey(ci + O[j], ck + O[j + 1])); if (a) { out[0] += a[0] / 1000; out[1] += a[1] / 1000; } }
+    return out;
+  }
+
+  /**
+   * The cars each class [freeway, street] should have now: the density by the lane-km round the camera, or the count
+   * shared by lane-km; never more than the fleet. Recomputed when the camera moved 16 m.
+   */
+  _want() {
+    const c = this._cam, W = this._wantN;
+    if ((c.x - W[2]) ** 2 + (c.z - W[3]) ** 2 < 256) return W;
+    const lk = this._laneKm(Math.floor(c.x / 64), Math.floor(c.z / 64)), N = this.vehicles.length, d = this.density;
+    const f = d ? d.freeway * lk[0] : lk[0] + lk[1] > 0 ? (N * lk[0]) / (lk[0] + lk[1]) : 0, s = d ? d.street * lk[1] : N - f;
+    const k = Math.min(1, N / (f + s || 1));
+    W[0] = f * k; W[1] = s * k; W[2] = c.x; W[3] = c.z;
+    return W;
+  }
+
+  /** The spawn point ids rmin..rmax m from (cx, cz), per class [freeway, street]; kept while the point moves under 16 m. */
+  _ring(cx, cz, rmin, rmax) {
+    const R = this._ringC;
+    if (R.r0 === rmin && R.r1 === rmax && (cx - R.x) ** 2 + (cz - R.z) ** 2 < 256) return R.ids;
+    const ids = R.ids, sp = this.spawnPts, a0 = rmin * rmin, a1 = rmax * rmax;
+    ids[0].length = ids[1].length = 0;
+    for (let i = Math.floor((cx - rmax) / 64); i <= Math.floor((cx + rmax) / 64); i++) for (let k = Math.floor((cz - rmax) / 64); k <= Math.floor((cz + rmax) / 64); k++) {
+      const a = this._spGrid.get(ckey(i, k)); if (!a) continue;
+      for (const id of a) { const p = sp[id], d2 = (p.x - cx) ** 2 + (p.z - cz) ** 2; if (d2 >= a0 && d2 <= a1) ids[this.lanes[p.lane].rank >= 5 ? 0 : 1].push(id); }
+    }
+    Object.assign(R, { x: cx, z: cz, r0: rmin, r1: rmax });
+    return ids;
+  }
+
+  /**
+   * A free spawn point rmin..rmax m from (cx, cz) of class cls (0 freeway, 1 street, -1 either), every point of the
+   * ring alike: evenly over the lanes of the area, not evenly in distance (which crowded the cars round the camera);
+   * hidden: out of view. null when 36 tries find none.
+   */
+  _pickSpawn(cx, cz, rmin, rmax, hidden, cls = -1) {
+    const ids = this._ring(cx, cz, rmin, rmax), n0 = ids[0].length, sp = this.spawnPts;
+    const n = cls < 0 ? n0 + ids[1].length : ids[cls].length;
+    for (let t = 0; t < 36 && n; t++) {
+      const j = Math.floor(this.rnd() * n), p = sp[cls >= 0 ? ids[cls][j] : j < n0 ? ids[0][j] : ids[1][j - n0]];
       if (hidden && this._visible(p.x, laneY(this.lanes[p.lane], p.s), p.z)) continue;
       if (!this._laneFree(p.lane, p.s, 16) || this._anyNear(p.x, p.z, 25)) continue;
       return p;
@@ -833,12 +901,19 @@ export class TrafficSim {
     return null;
   }
 
-  /** Whether the camera is over a freeway lane (a spawn point on one within 40 m). */
-  _onFast(cx, cz) {
-    const sp = this.spawnPts;
-    for (let i = Math.floor((cx - 40) / 64); i <= Math.floor((cx + 40) / 64); i++) for (let k = Math.floor((cz - 40) / 64); k <= Math.floor((cz + 40) / 64); k++) {
-      const a = this._fastGrid.get(ckey(i, k)); if (!a) continue;
-      for (const id of a) if ((sp[id].x - cx) ** 2 + (sp[id].z - cz) ** 2 < 1600) return true;
+  /**
+   * Whether the player (without one: the camera) drives a freeway lane: within 2.4 m of one across it and 2.5 m of its
+   * height (not a street beside or under it), heading along it either way.
+   */
+  _onFreeway() {
+    const pl = this._pl, p = pl || this._cam, i0 = Math.floor(p.x / 16), k0 = Math.floor(p.z / 16);
+    for (let i = i0 - 1; i <= i0 + 1; i++) for (let k = k0 - 1; k <= k0 + 1; k++) {
+      const a = this._fwy.get(ckey(i, k)); if (!a) continue;
+      for (let j = 0; j < a.length; j += 6) {
+        const dx = p.x - a[j], dz = p.z - a[j + 1], ux = a[j + 2], uz = a[j + 3];
+        if (Math.abs(dx * ux + dz * uz) > 2.1 || Math.abs(dz * ux - dx * uz) > 2.4) continue;
+        if (!pl || (Math.abs(pl.fx * ux + pl.fz * uz) > 0.7 && Math.abs(pl.y - laneY(this.lanes[a[j + 4]], a[j + 5])) < 2.5)) return true;
+      }
     }
     return false;
   }
@@ -1008,17 +1083,17 @@ export class TrafficSim {
   }
 
   _spawnInitial() {
-    // spread around the spawn (camera unknown during load): uniform in radius => denser near the player
-    const sp = this.spawn;
+    // over the lanes round the spawn (camera unknown during load), each class to its share; a count places every car
+    const sp = this.spawn, all = !this.density;
     this._cam.set(sp.x, 30, sp.z);
+    const left = this._want().slice(0, 2);
     let n = 0;
     for (const v of this.vehicles) {
-      let p = null;
-      for (let t = 0; t < 6 && !p; t++) {
-        p = this._pickSpawn(sp.x, sp.z, 14, this.spawnR, false);
-        if (p && (p.x - sp.x) ** 2 + (p.z - sp.z) ** 2 < 16 * 16) p = null;
-      }
-      if (!p) continue;
+      const k = left[0] >= left[1] ? 0 : 1;
+      if (left[k] < 0.5 && !all) break;
+      const p = this._pickSpawn(sp.x, sp.z, 16, this.spawnR, false, left[k] < 0.5 ? -1 : k) || (all ? this._pickSpawn(sp.x, sp.z, 16, this.spawnR, false, -1) : null);
+      if (!p) { left[k] = 0; continue; }
+      left[this.lanes[p.lane].rank >= 5 ? 0 : 1]--;
       this._place(v, p);
       v.active = true; n++;
     }
@@ -1346,29 +1421,64 @@ export class TrafficSim {
   }
 
   _recycle() {
-    const c = this._cam, R2 = this.recycleR * this.recycleR;
-    let budget = 8, fast = -1; // -1: no frustum or no freeway (no freeway spawns), else whether the camera is on one
-    if (this._hasFrustum && this._fastGrid.size) fast = this._onFast(c.x, c.z) ? 1 : 0;
-    for (const v of this.vehicles) {
+    const c = this._cam, R2 = this.recycleR * this.recycleR, V = this.vehicles, lanes = this.lanes, have = this._have;
+    let budget = 8, fast = -1; // -1: no frustum or no freeway (no freeway spawns in view), else whether the player drives one
+    if (this._hasFrustum && this._fwy.size) fast = this._onFreeway() ? 1 : 0;
+    const want = this._want();
+    have[0] = have[1] = 0;
+    for (const v of V) if (v.active) have[lanes[v.lane].rank >= 5 ? 0 : 1]++;
+    for (const v of V) {
       if (!v.active || budget <= 0) continue;
       const d2 = (v.x - c.x) ** 2 + (v.z - c.z) ** 2;
-      const far = d2 > R2 && !(d2 < AHEAD_KEEP * AHEAD_KEEP && this.lanes[v.lane].rank >= 5 && this._visible(v.x, v.y, v.z));
+      const far = d2 > R2 && !(d2 < AHEAD_KEEP * AHEAD_KEEP && lanes[v.lane].rank >= 5 && this._visible(v.x, v.y, v.z));
       // geometric deadlock: blocked by a vehicle that is (transitively) blocked by us - nobody can move without overlap
       let cyc = false;
       if (v.hardT > 4) { let u = v.hardBy; for (let k = 0; k < 6 && u; k++) { if (u === v) { cyc = true; break; } u = u.hardT > 2 ? u.hardBy : null; } }
       const stuck = v.deadT > 1.5 || v.idleT > 90 || cyc;
       if (!far && !stuck) continue;
       if (!far && this._visible(v.x, v.y, v.z) && v.deadT < 25 && v.idleT < 240 && !(cyc && v.hardT > 15)) continue;
-      // a freeway in view gets a share of the respawns far ahead; on a freeway, more, and a share just behind
-      const u = fast < 0 ? 1 : this.rnd();
-      const pa = u < (fast ? 0.6 : 0.2) ? this._pickFast(c.x, c.z, true) : null;
-      const p = pa || (fast > 0 && u < 0.9 && this._pickFast(c.x, c.z, false)) || this._pickSpawn(c.x, c.z, 110, this.spawnR, true);
-      if (!p) { budget--; continue; }
-      this.lanes[v.lane].veh = this.lanes[v.lane].veh.filter((u) => u !== v);
-      this._place(v, p);
-      v.fadeIn = !!pa; // it appears in view: the presenter grows it in
-      budget--;
+      const k = lanes[v.lane].rank >= 5 ? 0 : 1;
+      have[k]--; budget--;
+      const p = this._spawnFor(want, have, fast);
+      if (p) this._move(v, p);
+      else if (this.density && far) { this._releaseAll(v); lanes[v.lane].veh = lanes[v.lane].veh.filter((u) => u !== v); v.active = false; } // waits unused
+      else have[k]++; // stays where it is
     }
+    // a density: the cars a class lacks, from those waiting
+    if (this.density) for (const v of V) {
+      if (budget <= 0 || (want[0] - have[0] < 1 && want[1] - have[1] < 1)) break;
+      if (v.active) continue;
+      budget--;
+      const p = this._spawnFor(want, have, fast);
+      if (p) { v.active = true; this._move(v, p); }
+    }
+  }
+
+  /**
+   * Where a new car goes: in the class furthest short of its share (none short: null); a freeway car far ahead in view
+   * for a share of them (most with the player on a freeway, then most of the rest just behind it out of view), else
+   * out of view anywhere over the class's lanes in the area (a count: any class's when its own has no room). Sets
+   * _grow when it appears in view.
+   */
+  _spawnFor(want, have, fast) {
+    const c = this._cam, k = want[0] - have[0] >= want[1] - have[1] ? 0 : 1;
+    this._grow = false;
+    if (want[k] - have[k] < 0.5) return null;
+    if (!k && fast >= 0) {
+      const u = this.rnd(), pa = u < (fast ? 0.6 : 0.2) && this._pickFast(c.x, c.z, true);
+      if (pa) { this._grow = true; return pa; }
+      const pb = fast > 0 && u < 0.9 && this._pickFast(c.x, c.z, false);
+      if (pb) return pb;
+    }
+    return this._pickSpawn(c.x, c.z, 110, this.spawnR, true, k) || (this.density ? null : this._pickSpawn(c.x, c.z, 110, this.spawnR, true, -1));
+  }
+
+  /** Put v at spawn point p (from wherever it was), counted in its class. */
+  _move(v, p) {
+    if (v.lane >= 0) this.lanes[v.lane].veh = this.lanes[v.lane].veh.filter((u) => u !== v);
+    this._place(v, p);
+    v.fadeIn = this._grow; // it appears in view: the presenter grows it in
+    this._have[this.lanes[p.lane].rank >= 5 ? 0 : 1]++;
   }
 
   _ahead(v, d, out) {

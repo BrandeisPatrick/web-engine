@@ -2,12 +2,12 @@
 // per car, so a new car is one entry here. Each: `type` (the vehicle type loadVehicleModel registers), `share` (its
 // share of the traffic, in a city's `mix` beside the city's own: cabs, buses), `car` (if the player can drive it, its
 // def: city-car.js EngineCar, with its sound and gearbox; tune: physics over the body's spec, carSpec below).
-// Each city carries its own set (CITY_FLEETS): cityFleet(name or [types]) -> { types, cars, mix() }: `types` for the
-// kit's `models` (the city downloads only these), mix() into its traffic `mix`, `cars` among its `cars` (drivable(c)
+// Each city carries its own set (CITY_FLEETS): cityFleet(name or [types]) -> { types, cars, mix(own) }: `types` for the
+// kit's `models` (the city downloads only these), mix(own) its traffic `mix`, `cars` among its `cars` (drivable(c)
 // adds the spec the kit builds the controller from). On phones a city loads only the cars the player drives (the
 // traffic-only models cost downloads; a mix skips a type that is not loaded).
 // The whole-fleet exports (FLEET_TYPES, FLEET_CARS, fleetMix) are every car, for a city without a set of its own.
-import { carSpecFor } from '@vibe/engine/world';
+import { carSpecFor, TRAFFIC_TYPES } from '@vibe/engine/world';
 
 // ?vans=n: n times the vans' share of the traffic (the livery pictures)
 const VANS = +(globalThis.location && new URLSearchParams(location.search).get('vans')) || 1;
@@ -71,6 +71,20 @@ export const FLEET = [
   { type: 'step-van', share: 0.03 * VANS },
 ];
 
+/**
+ * Each city's traffic per tier, read by the kit (city-game.js) and the checks (tools/checks/traffic-count.mjs,
+ * traffic-flow.mjs): `density` cars per lane-km of freeway and of street within the recycle radius of the camera
+ * (TrafficSim), `area` that radius and the one new cars are placed within, `far` the cars past the fleet along the
+ * freeways (FarTraffic). Atlanta's were set by the cars in view at its start and on the Connector (25 to 35 on the
+ * desktop, 15 to 20 on a phone); the other cities' keep about the fleet each had at its start before.
+ */
+export const CITY_TRAFFIC = {
+  'atlanta-drive': {
+    desktop: { density: { freeway: 4, street: 2.5 }, area: { recycleRadius: 340, spawnRadius: 270 }, far: { spacing: 280, max: 180 } },
+    mobile: { density: { freeway: 2, street: 1.2 }, area: { recycleRadius: 260, spawnRadius: 200 }, far: { spacing: 300, max: 100 } },
+  },
+};
+
 /** Each city's Blender cars (its code-built cabs, police and buses are its own `mix`). */
 export const CITY_FLEETS = {
   'nyc-night': ['saloon', 'crossover', 'van-cargo-high', 'van-cargo-low', 'step-van'],
@@ -80,21 +94,27 @@ export const CITY_FLEETS = {
 };
 
 /**
- * A city's set: `name` (a key of CITY_FLEETS) or a list of types.
+ * A city's set: `name` (a key of CITY_FLEETS) or a list of types. mix(own): the traffic's shares, the set's cars and
+ * `own`, the city's code-built types (cabs, buses, police), every other type at 0 once one of the set is loaded (a type
+ * a mix does not name keeps its default share: 70 % of Atlanta's traffic was the code-built cars it never named).
  * @param {string | string[]} name
- * @returns {{ types: string[], cars: object[], mix: () => Record<string, number> }}
+ * @returns {{ types: string[], cars: object[], mix: (own?: Record<string, number>) => Record<string, number> }}
  */
 export function cityFleet(name) {
   const types = Array.isArray(name) ? name : CITY_FLEETS[name];
   if (!types) throw new Error(`cityFleet: no set '${name}' (${Object.keys(CITY_FLEETS).join(', ')})`);
   const set = types.map((t) => FLEET.find((f) => f.type === t) || (() => { throw new Error(`cityFleet: no Blender car '${t}'`); })());
-  return { types, cars: set.filter((f) => f.car).map((f) => f.car), mix: () => Object.fromEntries(set.map((f) => [f.type, f.share])) };
+  const mix = (own = {}) => ({
+    ...(TRAFFIC_TYPES.some((t) => types.includes(t.name)) && Object.fromEntries(TRAFFIC_TYPES.map((t) => [t.name, 0]))),
+    ...own, ...Object.fromEntries(set.map((f) => [f.type, f.share])),
+  });
+  return { types, cars: set.filter((f) => f.car).map((f) => f.car), mix };
 }
 
 const ALL = cityFleet(FLEET.map((f) => f.type));
 export const FLEET_TYPES = ALL.types;
 export const FLEET_CARS = ALL.cars;
-/** The whole fleet's traffic shares, { type: share }, to spread into a city's `mix`. */
+/** The whole fleet's traffic shares, { type: share } (mix(own) as a city's). */
 export const fleetMix = ALL.mix;
 
 /** The VehicleController spec of a car def: its body's spec with the def's tune over it (massAdd: kg on the body). */

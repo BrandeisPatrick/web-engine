@@ -1,6 +1,36 @@
 # Changelog
 
 ## Unreleased
+- Fewer cars in Atlanta, more detail on the ones near, and a full map on M (the owner drove Atlanta: "way too many
+  cars", the traffic cars lacked detail, and asked for a map on M).
+  - Traffic as busy as the roads around the player: `TrafficSim` / `Traffic` / MapWorld `traffic` take
+    `density: { freeway, street }`, cars per lane-km of freeway (motorway, trunk) and of street within the recycle
+    radius, in place of `count`; the pool is what the busiest place of the map asks, the cars a place does not need
+    wait unused. New cars go evenly over the lanes of the area (they bunched near the camera, placed evenly in
+    distance), each class kept to its share (a `count` is shared by lane-km too). "On a freeway" is the player's own
+    lane, not a freeway within 40 m of the camera (which sent 90 % of the respawns onto the Downtown Connector beside
+    the start and queued it). The kit's `FREEWAY_CARS` is gone; a city's density, area and far cars per tier are
+    `CITY_TRAFFIC` in `samples/shared/fleet.js` (Atlanta; the other cities keep their counts, `world.traffic`).
+    Atlanta: desktop 4 freeway / 2.5 street, far cars 280 m apart up to 180 (were 160 cars, 70 m, 700); phone 2 / 1.2,
+    300 m, 100 (were 36 cars, 100 m, 360). Cars seen (`tools/checks/traffic-count.mjs`): desktop 96 to 37 at the
+    Downtown start and 81 to 29 on the Connector, phone 41 to 20 and 35 to 16.
+  - Parked cars: 25 to 55 % of a kerb's spots (was 45 to 85 %), at most 10 in a 256 m square (was 901 a map, filled
+    in map order: some districts full, the rest bare), and none on another way's driving lanes (with the whole map
+    filled, three stood across Ted Turner Drive and Pratt Street, where two ways meet with no junction between them).
+  - Blender cars only in Atlanta's traffic: a city's `cityFleet(name).mix(own)` sets every type it does not name to 0
+    once its Blender cars are loaded (a type a mix left out kept its default share: about 70 % of Atlanta's traffic
+    was code-built bodies); New York and Chicago pass their cabs, buses and police as `own`, Miami's desktop has its
+    Blender cars only (its phones load none and keep the code-built ones). `typeCounts` gives the rounding to the largest share, not
+    the sedan. The box truck and bus have no close-up model (none is drawn in Atlanta now).
+  - Atlanta's detail rings, with the cars fewer: desktop HD up to 10 cars / 450,000 triangles within 50 m (was 8 /
+    320,000 / 40 m), mid 32 / 440,000 within 120 m (24 / 230,000 / 90 m); phone mid 12 within 45 m (8 / 30 m).
+  - The full map (`samples/shared/city-map.js`, every city): M, or the MAP button at the top of a touch screen, opens
+    the corner map's picture north up over the screen, the roads redrawn sharp when zoomed past it; drag or the
+    arrow keys pan, the wheel, a pinch or + and - zoom; the streets' names, the player's arrow and the map's starts.
+    The game pauses as under the pause card; M, Esc or the close button resume. Nothing of it runs while closed.
+    Miami's mute moved from M to N.
+  - Checks: `tools/checks/traffic-count.mjs` (new; docs/CHECKS.md) counts the cars a driver sees by source and
+    distance; `traffic-flow.mjs` reads a city's density; both build the world through `cityWorld` in `lib.mjs`.
 - Lean pass (refactor; the bench pictures the same to the bit, Miami's within its own load-to-load noise):
   one `smoothstep` / `clamp` / `lerp` (render/noise.js, through world/geom.js) in place of the copies in eleven world,
   render and tool modules; one level clock for the kits placed by distance (`LevelClock`, render/LODGroup.js:
