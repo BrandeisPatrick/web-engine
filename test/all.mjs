@@ -50,6 +50,7 @@ const SUITES = [
   { file: 'map-edges.mjs', shim: true },
   // the far city past the streamed tiles: a box per building hidden while its tile is built, far cars along the motorways
   { file: 'far-city.mjs' },
+  { file: 'map-regions.mjs' }, // the map as an index plus region files (tools/split-map.mjs, world/MapRegions.js): the four cities split and assembled again
   // the ground where the driver looks (world/Ground.js) on Atlanta and New York: car park bays, accessible bays,
   // decals off the surface, no sidewalk at kerb height over a driveway
   { file: 'ground.mjs', shim: true },
