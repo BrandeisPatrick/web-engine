@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs, startVite, launchChrome, resolvePage, watchErrors, loadSample } from '../../test/browser/playwright.config.mjs';
 import { CITY_PAGE, mapEdits } from '../map-edits.mjs';
 
-export { parseArgs, CITY_PAGE, mapEdits }; // (a city's designed-map edits: tools/map-edits.mjs)
+export { parseArgs, launchChrome, CITY_PAGE, mapEdits }; // (a city's designed-map edits: tools/map-edits.mjs)
 export const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
 
 /** The output folder (and a sub-folder of it), created. */

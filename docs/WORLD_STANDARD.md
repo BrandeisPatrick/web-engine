@@ -1,4 +1,4 @@
-# World standard: roads, highways, bridges, buildings
+# World standard: roads, highways, bridges, buildings, names
 
 One definition of how wide, how high and how steep things are, for every city the engine builds from map data.
 The figures live in code in one table, [`src/world/standard.js`](../src/world/standard.js); this page explains them.
@@ -718,3 +718,61 @@ Miami until their update) keeps the verge as it was.
    12,000 and so has none of the bare ground's trees.
 8. **Where it is not.** Nothing is painted or planted on a park, car park, plaza or water, or within 4 m of a track;
    the trees keep their own distance from roads (above) and 2 m from a building (`test/ground.mjs`).
+
+## 9. Names, lettering and logos
+
+Every word and logo the game shows on a building, a sign, a van or a banner is invented. Real names stay only for
+geography: streets, highways, neighbourhoods, parks, rivers, the city, and the transit stations named after them.
+Companies get off-brand names; universities, hospitals, hotels, stadiums, arenas and teams get invented names too.
+The logos are made the way real chains' logos are made (the owner: "The logo should mimic real logos", and, asked
+to choose, real-looking but invented), and none copies or parodies a real one.
+
+1. **The test.** Nobody could take a name or a logo for one real company or institution. Following a category's
+   conventions is fine (a bank in a serif with a monogram, a coffee shop with a roundel); echoing one company is
+   not: no name a letter or a sound away from a real one, no real mark's outline, no real pairing of colours and
+   shape (a red and yellow shell on a fuel pylon, a green roundel with a figure for coffee, yellow arches, a red
+   bullseye, a red or green cross on anything).
+2. **One file per city.** `samples/<city>-drive/names.json` holds the city's named places (its landmarks, every
+   building over about 100 m, each campus, hospital, hotel, stadium, arena and station) and its brand families
+   (about a third national, shared with the other cities; the van liveries of `src/world/Liveries.js` are brands
+   too), each with its colours and sign shape. A place is keyed by the map records it names, the way
+   `landmarks.json` keys a landmark, so it survives a re-bake: the records' names within a radius of a point, or
+   the campus land-use area round a point. Nothing else letters a building.
+3. **One logo per brand, drawn for it.** `samples/<city>-drive/logos.js` holds a recipe for every brand and every
+   place without a brand; `tools/logo-draw.mjs` draws it. No shared icon library: a brand with a mark has its own
+   vector paths. The kinds a real street has, mixed: pure wordmarks (about a third), a symbol with a wordmark,
+   monograms, emblems and badges (coffee, beer, teams, old firms), scripts (diners, grocers), stacked lockups.
+   - **Lettering is worked on, not typed.** A typeface is picked per brand for its trade and age (the machine's
+     system fonts; no font file is added), then changed: tracking, case, slant, squeeze, small caps, two tones or
+     two weights, a letter replaced by a shape, a shape over a dotless i, kerned pairs, an outline, a block shadow,
+     a cut through the letters, rules and swashes, a plate.
+   - **Category conventions, never one chain's.** Fuel: bold sans, two strong colours, a canopy band and a price
+     pylon. Fast food: heavy or playful type, warm colours. Banks and insurers: a serif or a sober sans, a monogram
+     or an emblem, deep colours. Pharmacies: clean sans, never a cross. Grocers: script or rounded type. Hotels: an
+     elegant serif or a crest for the upscale, plain bold sans for an inn. Telecom: lowercase geometric sans with an
+     abstract mark. Auto parts: heavy italic condensed. Coffee: a roundel or a badge. Hospitals, universities and
+     government: a seal or a sober wordmark with a simple emblem.
+   - **Colour.** One or two brand colours and a white or a black, flat, high contrast, readable from a moving car;
+     the same on every sign of the brand (a brand's place takes the brand's colours, never its own).
+   - **A place wears a brand's mark only when it is that brand's**; a family of places (one campus, one hospital
+     group) shares one recipe. A van livery's brand keeps the livery's plain mark (`src/world/Marks.js`) beside its
+     name, so its sign matches its van.
+4. **Landmark models stay unlettered.** The Blender landmarks carry no lettering, logos or numerals; a landmark's
+   crown or board comes from its place in `names.json`, drawn into the city's sign atlas.
+5. **The sign atlas.** `tools/sign-atlas.mjs` draws a city's logos at build time into one texture per tier
+   (`samples/public/<city>/signs/`: 2048 square for desktops, 1024 for phones, KTX2) and an index of where each sign
+   is. A sign is one of a few shapes, and each takes the lockup that suits it: side by side on a fascia band and on
+   channel letters; the larger of side by side and stacked on a lightbox; stacked over tenant panels on a roadside
+   pylon (a fuel brand's three prices; a fuel brand also has a canopy fascia); the emblem or the stacked lockup on a
+   disc; the mark over the name on a projecting blade and a lamp-post banner. Every place also has a crown (its
+   logo as cut-out letters) and a board (its logo and, after a divider, the rest of its name).
+6. **The check.** `tools/checks/names.mjs` (in `npm test` through `test/names.mjs`) compares every name with the deny
+   list `tools/checks/data/deny-names.txt` by spelling and by sound, and every logo with the list's looks: what
+   some of those names' logos look like, as a kind of business, colours and shapes. A logo fails when its business
+   is of that kind, its colours include those colours and its look (its kind, its lettering, what its recipe says
+   its mark shows) has those shapes. The deny list is the only file in the repository with real brand names; it is
+   read by the check alone and never shipped in a game build. A recipe's `look` is written by whoever draws the
+   mark, so the sheet of every sign (`node tools/sign-atlas.mjs --sheet <prefix>`) is looked at by a person before
+   a city's names are merged: what reads as clip art, what looks like its neighbour, what echoes a real company.
+
+Built for Atlanta (78 places, 67 brands of its own); the signs are not yet placed in the world.

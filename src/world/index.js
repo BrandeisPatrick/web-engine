@@ -33,6 +33,7 @@ export { createCarVisual, carSpecFor } from './CarVisual.js';
 export { loadVehicleModel, registerVehicleModel } from './VehicleModel.js';
 // van liveries: made-up companies' colours, names and marks, drawn into one atlas (traffic picks one per van)
 export { LIVERIES, LIVERY_BODIES, pickLivery, liveryHash, liveryColor, liveryById, setLiveryAtlasWidth, getLiveryAtlas } from './Liveries.js';
+export { MARKS, drawMark, circ, ring, poly, star, rrect, arcBand } from './Marks.js';
 /** @typedef {import('./CarVisual.js').CarVisual} CarVisual  what createCarVisual returns */
 /** @typedef {import('./CarVisual.js').CarVisualOptions} CarVisualOptions */
 /** @typedef {import('./CarVisual.js').CarVisualUpdateOptions} CarVisualUpdateOptions */

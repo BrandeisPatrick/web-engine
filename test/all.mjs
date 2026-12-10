@@ -70,6 +70,9 @@ const SUITES = [
   // cluster LOD (tools/cluster-lod.mjs, render/ClusterLOD.js): errors monotone up the hierarchy, the finest cut is the
   // model, every cut sealed (no crack at a group border), the file reads back as built, culling and hysteresis
   { file: 'cluster-lod.mjs' },
+  // world standard 9: Atlanta's invented names against the deny list (spelling and sound), keyed to its map; the deny
+  // list read by no game file
+  { file: 'names.mjs' },
   // alone: 1e6 event emits in 21 ms idle, limit 150 (44 under load)
   { file: 'core.mjs', alone: true },
   // the Engine's start-up and failure paths: warmUp (dt 0, no fixed step, GPU fence polled), lost context, frame errors
