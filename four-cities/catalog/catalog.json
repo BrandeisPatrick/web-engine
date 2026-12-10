@@ -25,7 +25,7 @@
   "sound": "Sound"
  },
  "counts": {
-  "total": 177,
+  "total": 178,
   "byCategory": {
    "vehicle": 21,
    "character": 3,
@@ -33,7 +33,7 @@
    "prop": 48,
    "vegetation": 9,
    "boat": 5,
-   "sign": 5,
+   "sign": 6,
    "road": 3,
    "water": 1,
    "texture-set": 25,
@@ -46,12 +46,12 @@
    "sound": 3
   },
   "byKind": {
-   "file": 69,
+   "file": 70,
    "code": 108
   },
   "byScope": {
    "engine": 74,
-   "demo": 103
+   "demo": 104
   },
   "notReusable": 10
  },
@@ -1429,7 +1429,7 @@
    ],
    "thumb": "catalog/thumbs/atlanta-landmarks.jpg",
    "preview3d": true,
-   "description": "Six of downtown Atlanta's landmark buildings modelled in Blender from code (tools/blender/landmarks/), each on its footprint in atlanta/map/city.json at its real height: a granite tower with an open gilded pyramid and obelisk, a stepped granite tower, a twin-shafted tower with columned crowns, a round glass hotel with a lift tube, the domed state capitol and a faceted stadium with a pinwheel roof. No logos or lettering. Each file holds three levels (nodes <name>, <name>.mid, <name>.far) in the bake frame with no rotation; landmarks.json gives each origin and the map records it stands in for. The near level has real depth (piers proud of the glass, colonnades, cornices, columns with capitals, the pyramid's open girders), the lower levels keep the same masses and leave the rest to small repeating tiles (wrap in u and v). A level is one material and one draw call for each tile it uses (two to five): each material's tint and a baked shade are in the vertex colours; landmarks.json also gives the distances the levels were built for. Beside each file, <id>.clod.glb is its near level built into a cluster hierarchy (tools/cluster-lod.mjs; capitol-dense.clod.glb the capitol tessellated once, for the desktop): the Atlanta drive draws those (render/ClusterLOD.js: one batch over all six, the cut chosen by the error on screen, one draw call per tile, colliders from the outlines; ?noclod the three levels by distance); samples/dev/landmarks.html shows them under its sky.",
+   "description": "Six of downtown Atlanta's landmark buildings modelled in Blender from code (tools/blender/landmarks/), each on its footprint in atlanta/map/city.json at its real height: a granite tower with an open gilded pyramid and obelisk, a stepped granite tower, a twin-shafted tower with columned crowns, a round glass hotel with a lift tube, the domed state capitol and a faceted stadium with a pinwheel roof. The models carry no lettering or marks: their crowns and boards come from the invented names in samples/atlanta-drive/names.json (docs/WORLD_STANDARD.md section 9). Each file holds three levels (nodes <name>, <name>.mid, <name>.far) in the bake frame with no rotation; landmarks.json gives each origin and the map records it stands in for. The near level has real depth (piers proud of the glass, colonnades, cornices, columns with capitals, the pyramid's open girders), the lower levels keep the same masses and leave the rest to small repeating tiles (wrap in u and v). A level is one material and one draw call for each tile it uses (two to five): each material's tint and a baked shade are in the vertex colours; landmarks.json also gives the distances the levels were built for. Beside each file, <id>.clod.glb is its near level built into a cluster hierarchy (tools/cluster-lod.mjs; capitol-dense.clod.glb the capitol tessellated once, for the desktop): the Atlanta drive draws those (render/ClusterLOD.js: one batch over all six, the cut chosen by the error on screen, one draw call per tile, colliders from the outlines; ?noclod the three levels by distance); samples/dev/landmarks.html shows them under its sky.",
    "snippet": "import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';\nimport { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';\nconst loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);\nconst names = ['capitol', 'tower-twin', 'tower-spire', 'tower-stepped', 'tower-cylinder'];   // and 'stadium'\nfor (const [i, n] of names.entries()) {\n  const gltf = await loader.loadAsync(import.meta.env.BASE_URL + 'atlanta/landmarks/' + n + '.glb');\n  const near = gltf.scene.getObjectByName(n);           // n + '.mid', n + '.far': the other levels\n  near.position.x = i * 90 - 180;\n  scene.add(near);\n}",
    "preview": {
     "az": 20,
@@ -1570,7 +1570,7 @@
    ],
    "thumb": "catalog/thumbs/chicago-landmarks.jpg",
    "preview3d": true,
-   "description": "Six of the Loop's landmark buildings modelled in Blender from code (tools/blender/landmarks/chicago.py on the shared helpers), each on its footprints in chicago/map/city.json at its real height: nine black tubes bundled three by three that stop at four heights under two white masts, a glass tower that steps back three times to a spire, a pair of round towers with scalloped balconies over a spiral garage, a stone tower with a steep metal pyramid and a figure on top, a white terracotta clock tower with a domed top (and the block north of it, joined by two bridges) and a tower whose top is one steep plane cut into a diamond with a cleft. Detailed for the street and the skyline: fins and piers with real depth, louvred plant bands, railings on the balconies and cars on the open garage decks, clock dials with tick marks and hands, balustrades, a ribbed dome, standing-seam roofs, canopies and plaza walls at the feet; every level keeps the outline of the level above it and stays on the map outlines the game uses as colliders. No logos, lettering or numerals. Each file holds three levels (nodes <name>, <name>.mid, <name>.far) in the bake frame with no rotation; landmarks.json gives each origin and the map records it stands in for (the round twins replace two names). A level is one material and one draw call for each tile it uses (six tiles for the set): each material's tint and a baked shade are in the vertex colours. The Chicago drive places them in place of the generated blocks (samples/shared/city-landmarks.js); samples/dev/landmarks.html?city=chicago shows them under its sky.",
+   "description": "Six of the Loop's landmark buildings modelled in Blender from code (tools/blender/landmarks/chicago.py on the shared helpers), each on its footprints in chicago/map/city.json at its real height: nine black tubes bundled three by three that stop at four heights under two white masts, a glass tower that steps back three times to a spire, a pair of round towers with scalloped balconies over a spiral garage, a stone tower with a steep metal pyramid and a figure on top, a white terracotta clock tower with a domed top (and the block north of it, joined by two bridges) and a tower whose top is one steep plane cut into a diamond with a cleft. Detailed for the street and the skyline: fins and piers with real depth, louvred plant bands, railings on the balconies and cars on the open garage decks, clock dials with tick marks and hands, balustrades, a ribbed dome, standing-seam roofs, canopies and plaza walls at the feet; every level keeps the outline of the level above it and stays on the map outlines the game uses as colliders. No lettering, marks or numerals on the models: signs come from invented names (docs/WORLD_STANDARD.md section 9). Each file holds three levels (nodes <name>, <name>.mid, <name>.far) in the bake frame with no rotation; landmarks.json gives each origin and the map records it stands in for (the round twins replace two names). A level is one material and one draw call for each tile it uses (six tiles for the set): each material's tint and a baked shade are in the vertex colours. The Chicago drive places them in place of the generated blocks (samples/shared/city-landmarks.js); samples/dev/landmarks.html?city=chicago shows them under its sky.",
    "snippet": "import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';\nimport { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';\nconst loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);\nconst names = ['tower-clock', 'tower-round-twins', 'tower-diamond', 'tower-deco-pyramid'];   // and 'tower-setback-spire', 'tower-antennas'\nfor (const [i, n] of names.entries()) {\n  const gltf = await loader.loadAsync(import.meta.env.BASE_URL + 'chicago/landmarks/' + n + '.glb');\n  const near = gltf.scene.getObjectByName(n);           // n + '.mid', n + '.far': the other levels\n  near.position.x = i * 110 - 165;\n  scene.add(near);\n}",
    "preview": {
     "az": 20,
@@ -1648,7 +1648,7 @@
    ],
    "thumb": "catalog/thumbs/miami-landmarks.jpg",
    "preview3d": true,
-   "description": "Six of South Beach's landmark buildings modelled in Blender from code (tools/blender/landmarks/miami.py on the shared helpers), each on its footprint in miami/map/city.json at its real height: a sand tower of three wings under a loggia, a tiled roof and a lit lantern on columns, a white tower of balconies round its curves under an open ring on columns, a bent slab of glass-railed balconies between two white end walls that carry a curved roof plane, three bayfront slabs over open parking decks round a taller tower, the old hall with round-headed windows, tiled roofs and a tower that steps in twice to a lit cupola, and a deco hotel with a porch behind pylons, eyebrows round two rounded corners and a blue fin with neon edge lines. Detailed for the street and the skyline: on the near level the balconies have real slab edges, railings and soffits in front of a glass wall set back, windows sit in reveals, arches are open; every level keeps the outline of the level above it (the towers one outline at all three) and walls stay on the map outlines the game uses as colliders. No logos, lettering or signs. Each file holds three levels (nodes <name>, <name>.mid, <name>.far) in the bake frame with no rotation; landmarks.json gives each origin and the map records it stands in for. A level is one material and one draw call for each tile it uses: each material's tint and a baked shade are in the vertex colours. Beside each tile with windows a night mask (tile_<t>_lit.png: window glass, a number per window, the light; on the condo towers a home's windows light together and a quarter of the homes stay dark) that samples/shared/city-landmarks.js (lightLandmarks) turns into lit windows that come on with the city's generated buildings; lobbies, the loggia, the lantern, the ring, the cupola, porch lights and neon glow in their own colour. The drive places them in place of the generated blocks; samples/dev/landmarks.html?city=miami shows them under its sky.",
+   "description": "Six of South Beach's landmark buildings modelled in Blender from code (tools/blender/landmarks/miami.py on the shared helpers), each on its footprint in miami/map/city.json at its real height: a sand tower of three wings under a loggia, a tiled roof and a lit lantern on columns, a white tower of balconies round its curves under an open ring on columns, a bent slab of glass-railed balconies between two white end walls that carry a curved roof plane, three bayfront slabs over open parking decks round a taller tower, the old hall with round-headed windows, tiled roofs and a tower that steps in twice to a lit cupola, and a deco hotel with a porch behind pylons, eyebrows round two rounded corners and a blue fin with neon edge lines. Detailed for the street and the skyline: on the near level the balconies have real slab edges, railings and soffits in front of a glass wall set back, windows sit in reveals, arches are open; every level keeps the outline of the level above it (the towers one outline at all three) and walls stay on the map outlines the game uses as colliders. No lettering, marks or signs on the models: signs come from invented names (docs/WORLD_STANDARD.md section 9). Each file holds three levels (nodes <name>, <name>.mid, <name>.far) in the bake frame with no rotation; landmarks.json gives each origin and the map records it stands in for. A level is one material and one draw call for each tile it uses: each material's tint and a baked shade are in the vertex colours. Beside each tile with windows a night mask (tile_<t>_lit.png: window glass, a number per window, the light; on the condo towers a home's windows light together and a quarter of the homes stay dark) that samples/shared/city-landmarks.js (lightLandmarks) turns into lit windows that come on with the city's generated buildings; lobbies, the loggia, the lantern, the ring, the cupola, porch lights and neon glow in their own colour. The drive places them in place of the generated blocks; samples/dev/landmarks.html?city=miami shows them under its sky.",
    "snippet": "import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';\nimport { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';\nconst loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);\nconst names = ['low-deco-fin', 'tower-deco-hall', 'slab-trio', 'tower-tiered-crown'];\nfor (const [i, n] of names.entries()) {\n  const gltf = await loader.loadAsync(import.meta.env.BASE_URL + 'miami/landmarks/' + n + '.glb');\n  const near = gltf.scene.getObjectByName(n);           // n + '.mid', n + '.far': the other levels\n  near.position.x = i * 110 - 165;\n  scene.add(near);\n}",
    "preview": {
     "az": 20,
@@ -1721,7 +1721,7 @@
    ],
    "thumb": "catalog/thumbs/nyc-landmarks.jpg",
    "preview3d": true,
-   "description": "Six of Midtown's landmark towers round Times Square modelled in Blender from code (tools/blender/landmarks/newyork.py on the shared helpers), each on its footprints in nyc/map/city.json at its real height: a glass tower whose faces lean in to a crown of lines of light and a spire, a faceted glass tower on the park with a line of light on every top edge and a spire, a square tower with masonry piers, a crown of steel sign frames, a lattice mast and a drum of screens on its corner, the narrow wedge with a grid of screens on steel rails and a ball on its mast, a glass tower behind bands of pale rods that stand off the glass, and a limestone slab with real piers, a line of light under every setback and a lit loggia. Detailed for the street at night: lit lobbies behind posts with mullions, doorways under canopies, copings and steel fins with depth, plant bands; the massing, setbacks and tapers are the map's parts. No logos, lettering or screen content: a screen is a field of colour with bars, blocks or stripes of a second. Each file holds three levels (nodes <name>, <name>.mid, <name>.far) in the bake frame with no rotation; landmarks.json gives each origin and the map records it stands in for. A level is one material and one draw call for each tile it uses: each material's tint and a baked shade are in the vertex colours. Beside each tile with windows a night mask (tile_<t>_lit.png: window glass, a number per window, the light) that samples/shared/city-landmarks.js (lightLandmarks) turns into lit windows that come on with the city's generated buildings; crown lights, beacons, screens and neon glow in their own colour. The drive places them in place of the generated blocks; samples/dev/landmarks.html?city=nyc shows them under its sky.",
+   "description": "Six of Midtown's landmark towers round Times Square modelled in Blender from code (tools/blender/landmarks/newyork.py on the shared helpers), each on its footprints in nyc/map/city.json at its real height: a glass tower whose faces lean in to a crown of lines of light and a spire, a faceted glass tower on the park with a line of light on every top edge and a spire, a square tower with masonry piers, a crown of steel sign frames, a lattice mast and a drum of screens on its corner, the narrow wedge with a grid of screens on steel rails and a ball on its mast, a glass tower behind bands of pale rods that stand off the glass, and a limestone slab with real piers, a line of light under every setback and a lit loggia. Detailed for the street at night: lit lobbies behind posts with mullions, doorways under canopies, copings and steel fins with depth, plant bands; the massing, setbacks and tapers are the map's parts. No lettering, marks or screen content on the models (signs come from invented names, docs/WORLD_STANDARD.md section 9): a screen is a field of colour with bars, blocks or stripes of a second. Each file holds three levels (nodes <name>, <name>.mid, <name>.far) in the bake frame with no rotation; landmarks.json gives each origin and the map records it stands in for. A level is one material and one draw call for each tile it uses: each material's tint and a baked shade are in the vertex colours. Beside each tile with windows a night mask (tile_<t>_lit.png: window glass, a number per window, the light) that samples/shared/city-landmarks.js (lightLandmarks) turns into lit windows that come on with the city's generated buildings; crown lights, beacons, screens and neon glow in their own colour. The drive places them in place of the generated blocks; samples/dev/landmarks.html?city=nyc shows them under its sky.",
    "snippet": "import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';\nimport { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';\nconst loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);\nconst names = ['tower-wedge-screens', 'tower-deco-slab', 'tower-rod-mast', 'tower-lattice-mast'];\nfor (const [i, n] of names.entries()) {\n  const gltf = await loader.loadAsync(import.meta.env.BASE_URL + 'nyc/landmarks/' + n + '.glb');\n  const near = gltf.scene.getObjectByName(n);           // n + '.mid', n + '.far': the other levels\n  near.position.x = i * 110 - 165;\n  scene.add(near);\n}",
    "preview": {
     "az": 20,
@@ -4828,6 +4828,83 @@
    }
   },
   {
+   "id": "atlanta-signs",
+   "name": "City sign atlases (invented names)",
+   "category": "sign",
+   "categoryLabel": "Sign",
+   "kind": "file",
+   "scope": "demo",
+   "demo": null,
+   "where": {
+    "files": [
+     "samples/public/atlanta/signs/signs-2048.webp",
+     "samples/public/atlanta/signs/signs-2048-a.webp",
+     "samples/public/atlanta/signs/signs-1024.webp",
+     "samples/public/atlanta/signs/signs-1024-a.webp",
+     "samples/public/atlanta/signs/signs.json",
+     "samples/public/nyc/signs/signs-2048.webp",
+     "samples/public/nyc/signs/signs-2048-a.webp",
+     "samples/public/nyc/signs/signs-1024.webp",
+     "samples/public/nyc/signs/signs-1024-a.webp",
+     "samples/public/nyc/signs/signs.json",
+     "samples/public/chicago/signs/signs-2048.webp",
+     "samples/public/chicago/signs/signs-2048-a.webp",
+     "samples/public/chicago/signs/signs-1024.webp",
+     "samples/public/chicago/signs/signs-1024-a.webp",
+     "samples/public/chicago/signs/signs.json",
+     "samples/public/miami/signs/signs-2048.ktx2",
+     "samples/public/miami/signs/signs-1024.ktx2",
+     "samples/public/miami/signs/signs.json"
+    ]
+   },
+   "usedBy": [
+    "atlanta-drive",
+    "nyc-night",
+    "chicago-drive",
+    "miami-drive"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": {
+    "source": "made for this repository",
+    "author": "the repository",
+    "licence": "MIT (the repository licence)",
+    "url": "https://github.com/BrandeisPatrick/web-engine",
+    "creditsFile": "samples/public/atlanta/CREDITS.md"
+   },
+   "bytes": 3248168,
+   "facts": {
+    "size": "2048 x 2048 (desktop) and 1024 x 1024 (phones) per city: WebP colour (lossy, quality 0.8; Chicago 0.6) and alpha (lossless), sRGB, joined and mipmapped at load (Atlanta, New York, Chicago); KTX2 UASTC + Zstd, sRGB, alpha, mips (Miami, whose page loads the Basis transcoder)",
+    "cells": "every brand's sign, band, blade flag and neon tubes, every place's crown and board of the city's names.json, indexed in signs.json",
+    "madeWith": "node tools/sign-atlas.mjs --city <atlanta|nyc|chicago|miami>"
+   },
+   "tags": [
+    "signs",
+    "lettering",
+    "logos",
+    "atlas",
+    "webp",
+    "ktx2",
+    "names",
+    "brands",
+    "neon",
+    "shop signs",
+    "atlanta",
+    "new york",
+    "chicago",
+    "miami"
+   ],
+   "thumb": "catalog/thumbs/atlanta-signs.jpg",
+   "preview3d": false,
+   "description": "Each city's invented names and logos (docs/WORLD_STANDARD.md section 9) drawn at build time by tools/sign-atlas.mjs from samples/<city>/names.json and logos.js and the shared chains (samples/shared/brands/): each brand's logo, drawn for it (wordmarks, symbols, monograms, emblems, scripts, stacked lockups), on its sign shape (fascia band, lightbox, pylon with tenant panels or fuel prices, disc, blade, channel letters, banner, a fuel brand's canopy), a blade or disc brand's band and square blade panel, a neon brand's logo traced as tubes (and a neon blade brand's word in tubes, a letter a row), and each named place's crown (its logo as cut-out letters) and board. RGB is the sign by day, alpha its shape (a tube's cross-section in a neon cell); signs.json gives each cell's UVs (brand:, front:, flag:, neon:, neonv:, canopy:, crown:, board:), each brand's kind, shape, colours and shop, neon and ad flags, each place's map records and the tube letters' spans. Signs.js (world) puts them on the shop fronts of the facade kit, the towers and the LED screens of the four cities (ENGINE.md \"Signs\").",
+   "snippet": "import * as THREE from 'three';\nimport { TextureSets } from '@vibe/engine/render';\nimport { loadSigns } from '@vibe/engine/world';\nTextureSets.configure({ basisPath: import.meta.env.BASE_URL + 'miami/basis/' }); // miami/'s atlas is KTX2\nconst { texture: map } = await loadSigns(import.meta.env.BASE_URL + 'atlanta/signs/', { renderer, tier: 'desktop' }); // or nyc/, chicago/, miami/\nconst sheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map, transparent: true }));\nscene.add(sheet);",
+   "preview": {
+    "mode": "flat",
+    "studio": false
+   }
+  },
+  {
    "id": "miami-hotel-signs",
    "name": "Hotel lettering atlas",
    "category": "sign",
@@ -4901,7 +4978,7 @@
    ],
    "thumb": "catalog/thumbs/nyc-signage.jpg",
    "preview3d": true,
-   "description": "Times Square signage built in code: giant LED screen stacks, corner wraps, rooftop screens, theatre marquees, neon shop fascias, blade signs and a news ticker, all animated in one shader from a painted atlas (every brand and show invented). It places them on the street-facing walls of the buildings it is given.",
+   "description": "Times Square signage built in code: giant LED screen stacks, corner wraps, rooftop screens, theatre marquees and a news ticker, all animated in one shader from a painted atlas (every brand and show invented). It places them on the street-facing walls of the buildings it is given, with the shop signs and blades whose brands, from the city's sign atlas, Signs.js (world) draws.",
    "snippet": "import { buildSignage, updateSignage } from '../nyc-night/signage.js';\nconst world = {                      // the bits of a MapWorld this builder reads\n  data: { buildings: [{ p: [[-12, -8], [12, -8], [12, 8], [-12, 8]], h: 48 }] },\n  raster: { any: () => true }, getGroundHeight: () => 0, colliders: { add() {} },\n};\nconst signs = buildSignage({ world, square: { x: 0, z: 0 }, squareRadius: 60, shopRadius: 60 });\nscene.add(signs.group);\n// every frame: updateSignage(signs, t);",
    "preview": {
     "frames": 4,
@@ -5021,8 +5098,8 @@
    "credit": null,
    "bytes": null,
    "facts": {
-    "size": "2048 x 2048 canvas",
-    "content": "12 LED ads, 4 theatre marquees, 16 shop fascias, 16 blade signs"
+    "size": "2048 x 1024 canvas",
+    "content": "12 LED ads, 4 theatre marquees"
    },
    "tags": [
     "neon",
@@ -5033,7 +5110,7 @@
    ],
    "thumb": "catalog/thumbs/nyc-sign-atlas.jpg",
    "preview3d": false,
-   "description": "The painted atlas behind the Night NYC drive's signs: LED ads, theatre marquees, neon shop fascias and vertical blades (all names invented).",
+   "description": "The painted atlas behind the Night NYC drive's signs: LED ads and theatre marquees (all names invented; the shop signs come from the city's sign atlas).",
    "snippet": "import * as THREE from 'three';\nimport { buildSignAtlas } from '../nyc-night/signage.js';\nconst atlas = buildSignAtlas();\nconst map = new THREE.CanvasTexture(atlas.canvas);\nmap.colorSpace = THREE.SRGBColorSpace;\nconst sheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map }));\nscene.add(sheet);",
    "preview": {
     "mode": "flat",
