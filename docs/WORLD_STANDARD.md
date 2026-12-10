@@ -780,7 +780,9 @@ to choose, real-looking but invented), and none copies or parodies a real one.
    the city's own brands do not repeat within a few blocks; a few bands stay plain. A brand with a projecting sign
    goes where the shop has a blade. Bars, diners, pizzerias and late shops with `neon` light their band as tubes.
    Sign faces sit 1.6 cm proud of the facade kit's face plane (rule 1.7). The tallest record of each place carries
-   its crown near the top on its two widest walls; LED screens show only the city's `ad` brands. Lettering in game
+   its crown near the top on its two widest walls; LED screens show only the city's `ad` brands, on walls drivers see
+   from the road 25 to 60 m off with nothing in the way, large enough that the logo reads there. At night a sign
+   keeps its colour and its letters: no face lit past what the grade clips to white. Lettering in game
    code outside the atlas (Miami's neon names, New York's screen ads and marquees) passes the same check
    (`test/names.mjs`).
 

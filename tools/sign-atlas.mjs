@@ -10,7 +10,8 @@
 // Writes signs-2048.ktx2, signs-1024.ktx2 and signs.json: cells { 'brand:<id>' (its logo on its sign shape),
 // 'canopy:<id>' (a fuel brand's canopy fascia), 'flag:<id>' (a blade brand's lockup on a square projecting sign),
 // 'front:<id>' (a blade, disc or pylon brand's sign band over its shop),
-// 'neon:<id>' (a neon brand's logo traced as tubes: wide, a flag or round, by its sign), 'crown:<place id>' (the
+// 'neon:<id>' (a neon brand's logo traced as tubes: wide, a flag or round, by its sign), 'neonv:<id>' (a neon blade
+// brand's word in tubes, a letter a row, in its accent colour inside a border of its field's: a tall blade), 'crown:<place id>' (the
 // place's logo as cut-out letters, for the top of a tower), 'board:<place id>' (its full name on a board) -> [u0, v0,
 // u1, v1] }, a wide neon cell's letter spans (`neon`), and what the game reads of each brand and place (`brands`,
 // `places`: src/world/Signs.js places the signs), three.js UVs (v up from the bottom of
@@ -44,7 +45,7 @@ const ROOT = fileURLToPath(new URL('../', import.meta.url));
 export const SIGNS = { band: [384, 64], box: [256, 96], pylon: [112, 256], disc: [144, 144], blade: [80, 256], letters: [384, 80], banner: [112, 256] };
 const OTHER_SIGNS = { crown: [448, 80], board: [448, 72], canopy: [448, 44], flag: [160, 192] };
 /** A neon brand's tube sign, by the shape of its own sign: wide over a shop front, a flag on a blade, round on a disc. */
-const NEON = { wide: [448, 96], flag: [176, 208], disc: [176, 176] };
+const NEON = { wide: [448, 96], flag: [176, 208], disc: [176, 176], tall: [96, 384] };
 const neonShape = (sign) => (sign === 'blade' ? 'flag' : sign === 'disc' ? 'disc' : 'wide');
 /** Sign shapes that go on a shop front's sign band and on a projecting sign (src/world/Signs.js). */
 const OFF_FRONT = new Set(['blade', 'disc', 'pylon']); // sign shapes that are not a band: their brand's band is a cell of its own
@@ -119,7 +120,8 @@ export function signCells(names, logos) {
       ...(b.kind === 'fuel' ? [{ id: `canopy:${b.id}`, style: 'canopy', logo: b.logo, colors: b.colors, size: OTHER_SIGNS.canopy }] : []),
       ...(b.sign === 'blade' ? [{ id: `flag:${b.id}`, style: 'flag', logo: b.logo, colors: b.colors, size: OTHER_SIGNS.flag }] : []),
       ...(OFF_FRONT.has(b.sign) ? [{ id: `front:${b.id}`, style: 'band', logo: b.logo, colors: b.colors, size: SIGNS.band }] : []), // its sign band over the shop
-      ...(b.neon ? [{ id: `neon:${b.id}`, style: 'neon', shape: neonShape(b.sign), logo: b.logo, colors: b.colors, size: NEON[neonShape(b.sign)] }] : [])]),
+      ...(b.neon ? [{ id: `neon:${b.id}`, style: 'neon', shape: neonShape(b.sign), logo: b.logo, colors: b.colors, size: NEON[neonShape(b.sign)] }] : []),
+      ...(b.neon && b.sign === 'blade' ? [{ id: `neonv:${b.id}`, style: 'neon', shape: 'tall', word: b.word, logo: b.logo, colors: b.colors, size: NEON.tall }] : [])]),
     ...names.places.flatMap((p) => { const L = placeLogo(p, brands, logos); return ['crown', 'board'].map((style) => ({ id: `${style}:${p.id}`, style, ...L[style], colors: L.colors, size: OTHER_SIGNS[style] })); }),
   ];
   const by = new Map();
@@ -167,7 +169,12 @@ async function drawInPage({ cells, S, sheet, title }) {
    */
   const neon = (c, x, y, w, h, col, L) => {
     const layer = canvas(w, h), g = layer.getContext('2d');
-    if (c.shape === 'wide') drawLogo(g, L, [h * 0.22, h * 0.14, w - h * 0.44, h * 0.72], col, { mode: 'h' });
+    if (c.shape === 'tall') { // a blade's word, a letter a row (a long one: its first word), thin strokes: one tube each
+      const full = (hex) => { const v = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)), m = Math.max(...v, 1); return `rgb(${v.map((x) => Math.round(x * 255 / m)).join(',')})`; };
+      const word = c.word.replace(/\s+/g, '').length > 9 ? c.word.split(/\s+/)[0] : c.word, rows = [...word], step = (h - w * 0.4) / rows.length;
+      g.strokeStyle = full(col.field); g.lineWidth = w * 0.025; g.beginPath(); g.roundRect(w * 0.07, w * 0.07, w * 0.86, h - w * 0.14, w * 0.14); g.stroke();
+      rows.forEach((ch, i) => label(g, ch, 'helveticaNeueMedium', Math.min(w * 0.6, step * 0.9), w / 2, w * 0.2 + step * (i + 0.5), full(col.accent)));
+    } else if (c.shape === 'wide') drawLogo(g, L, [h * 0.22, h * 0.14, w - h * 0.44, h * 0.72], col, { mode: 'h' });
     else if (c.shape === 'disc' && !L.mark?.named) { const R = Math.min(w, h) / 2; g.strokeStyle = col.accent; g.lineWidth = R * 0.07; g.beginPath(); g.arc(w / 2, h / 2, R * 0.86, 0, Math.PI * 2); g.stroke(); drawLogo(g, { ...L, markV: 2.6 }, [w / 2 - R * 0.64, h / 2 - R * 0.56, R * 1.28, R * 1.12], col, { mode: 'v' }); }
     else drawLogo(g, L, [w * 0.1, h * 0.1, w * 0.8, h * 0.8], col, { mode: L.mark?.named ? 'mark' : 'v' });
     const src = g.getImageData(0, 0, w, h).data, N = w * h, ins = new Uint8Array(N);
@@ -179,7 +186,7 @@ async function drawInPage({ cells, S, sheet, title }) {
       const m = Math.max(r, gg, b, 1), lo = Math.min(r, gg, b) / m;
       return lo > 0.82 ? [255, 244, 226] : [r, gg, b].map((v) => Math.round(255 * Math.max(0, (v / m - lo * 0.15) / (1 - lo * 0.15))));
     };
-    const hw = Math.max(1.1, h * (c.shape === 'wide' ? 0.021 : 0.016)), R = Math.ceil(hw + 1.5), out = new ImageData(w, h), alpha = new ImageData(w, h);
+    const hw = Math.max(1.1, c.shape === 'tall' ? w * 0.028 : h * (c.shape === 'wide' ? 0.021 : 0.016)), R = Math.ceil(hw + 1.5), out = new ImageData(w, h), alpha = new ImageData(w, h);
     let sr = 0, sg = 0, sb = 0, sn = 0;
     const colMax = new Float32Array(w);
     for (let py = 0; py < h; py++) for (let px = 0; px < w; px++) {
@@ -303,7 +310,7 @@ export async function signAtlas(opts) {
   const brands = brandsOf(names, logos);
   const light = (c) => parseInt(c.slice(1, 3), 16) * 0.3 + parseInt(c.slice(3, 5), 16) * 0.59 + parseInt(c.slice(5, 7), 16) * 0.11 > 150; // light cut-out letters: shown on a dark backdrop
   const sheet = [
-    ...brands.map((b) => ({ cells: [`brand:${b.id}`, ...(b.kind === 'fuel' ? [`canopy:${b.id}`] : []), ...(b.sign === 'blade' ? [`flag:${b.id}`] : []), ...(OFF_FRONT.has(b.sign) ? [`front:${b.id}`] : []), ...(b.neon ? [`neon:${b.id}`] : [])], dark: b.sign === 'letters' && light(b.colors[0]), title: b.name, note: `${b.id} · ${b.kind} · ${b.scope} · ${b.livery ? 'van livery' : b.logo.kind} · ${b.sign}` })),
+    ...brands.map((b) => ({ cells: [`brand:${b.id}`, ...(b.kind === 'fuel' ? [`canopy:${b.id}`] : []), ...(b.sign === 'blade' ? [`flag:${b.id}`] : []), ...(OFF_FRONT.has(b.sign) ? [`front:${b.id}`] : []), ...(b.neon ? [`neon:${b.id}`] : []), ...(b.neon && b.sign === 'blade' ? [`neonv:${b.id}`] : [])], dark: b.sign === 'letters' && light(b.colors[0]), title: b.name, note: `${b.id} · ${b.kind} · ${b.scope} · ${b.livery ? 'van livery' : b.logo.kind} · ${b.sign}` })),
     ...names.places.map((p) => ({ cells: [`crown:${p.id}`, `board:${p.id}`], dark: light(placeLogo(p, brands, logos).colors[0]), title: p.name, note: `${p.id} · ${p.kind}${p.brand ? ` · ${p.brand}` : ` · ${logos.PLACES[p.id].kind}`}${p.landmark ? ` · landmark ${p.landmark}` : ''}` })),
   ], title = `${city}: invented names and logos (${brands.length} brands, ${names.places.length} places)`;
 

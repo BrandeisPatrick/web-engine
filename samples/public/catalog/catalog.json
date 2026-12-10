@@ -4867,7 +4867,7 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/atlanta/CREDITS.md"
    },
-   "bytes": 5745875,
+   "bytes": 5647923,
    "facts": {
     "size": "2048 x 2048 (desktop) and 1024 x 1024 (phones) per city, KTX2 UASTC + Zstd, sRGB, alpha, mips",
     "cells": "every brand's sign, band, blade flag and neon tubes, every place's crown and board of the city's names.json, indexed in signs.json",
@@ -4890,7 +4890,7 @@
    ],
    "thumb": "catalog/thumbs/atlanta-signs.jpg",
    "preview3d": false,
-   "description": "Each city's invented names and logos (docs/WORLD_STANDARD.md section 9) drawn at build time by tools/sign-atlas.mjs from samples/<city>/names.json and logos.js and the shared chains (samples/shared/brands/): each brand's logo, drawn for it (wordmarks, symbols, monograms, emblems, scripts, stacked lockups), on its sign shape (fascia band, lightbox, pylon with tenant panels or fuel prices, disc, blade, channel letters, banner, a fuel brand's canopy), a blade or disc brand's band and square blade panel, a neon brand's logo traced as tubes, and each named place's crown (its logo as cut-out letters) and board. RGB is the sign by day, alpha its shape (a tube's cross-section in a neon cell); signs.json gives each cell's UVs (brand:, front:, flag:, neon:, canopy:, crown:, board:), each brand's kind, shape, colours and shop, neon and ad flags, each place's map records and the tube letters' spans. Signs.js (world) puts them on the shop fronts of the facade kit, the towers and the LED screens of the four cities (ENGINE.md \"Signs\").",
+   "description": "Each city's invented names and logos (docs/WORLD_STANDARD.md section 9) drawn at build time by tools/sign-atlas.mjs from samples/<city>/names.json and logos.js and the shared chains (samples/shared/brands/): each brand's logo, drawn for it (wordmarks, symbols, monograms, emblems, scripts, stacked lockups), on its sign shape (fascia band, lightbox, pylon with tenant panels or fuel prices, disc, blade, channel letters, banner, a fuel brand's canopy), a blade or disc brand's band and square blade panel, a neon brand's logo traced as tubes (and a neon blade brand's word in tubes, a letter a row), and each named place's crown (its logo as cut-out letters) and board. RGB is the sign by day, alpha its shape (a tube's cross-section in a neon cell); signs.json gives each cell's UVs (brand:, front:, flag:, neon:, neonv:, canopy:, crown:, board:), each brand's kind, shape, colours and shop, neon and ad flags, each place's map records and the tube letters' spans. Signs.js (world) puts them on the shop fronts of the facade kit, the towers and the LED screens of the four cities (ENGINE.md \"Signs\").",
    "snippet": "import * as THREE from 'three';\nimport { TextureSets, ktx2Support } from '@vibe/engine/render';\nTextureSets.options.basisPath = import.meta.env.BASE_URL + 'miami/basis/';\nconst kx = ktx2Support(renderer); await kx.ready;\nconst map = await kx.loader.loadAsync(import.meta.env.BASE_URL + 'atlanta/signs/signs-2048.ktx2'); // or nyc/, chicago/, miami/\nmap.colorSpace = THREE.SRGBColorSpace;\nconst sheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map, transparent: true }));\nscene.add(sheet);",
    "preview": {
     "mode": "flat",

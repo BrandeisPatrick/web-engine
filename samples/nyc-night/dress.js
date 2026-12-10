@@ -116,7 +116,7 @@ export async function dressNyc(game) {
   if (world.mat.facade.userData.uniforms) world.mat.facade.userData.uniforms.uWinGain.value = DESK ? 0.5 : 0.42;
   const signs = buildSignage({ world, square: SQUARE, squareRadius: 210, shopRadius: DESK ? 560 : 380, maxScreens: NY.maxScreens, lightScale: 0.6, interiors, signs: game.signs });
   // LED screens on the 7th Avenue corner ahead of the start (world/Signs.js: the brands' ads; the square has its own)
-  if (game.signs) { const st = nycStart(game); game.signs.screens(screenSpots(world, { road: /^7th Avenue$/, cross: /^West \d+\w* Street$/, at: { x: st.x - Math.sin(st.h) * 140, z: st.z - Math.cos(st.h) * 140 }, radius: 160, count: 4, gap: 14 })); }
+  if (game.signs) { const st = nycStart(game); game.signs.screens(screenSpots(world, { road: /^7th Avenue$/, cross: /^West \d+\w* Street$/, at: { x: st.x - Math.sin(st.h) * 140, z: st.z - Math.cos(st.h) * 140 }, radius: 200, count: 4, gap: 30 })); }
   scene.add(signs.group);
   // mobile (no TAA, no SSR to darken the glossy street): the signs a little dimmer, so highlights keep their colour
   signs.uniforms.uSignGain.value = DESK ? 1 : 0.8;

@@ -4,7 +4,9 @@
 // picture. A shot is { "name", "car": [x, z, heading] } (bake frame, as map-check and the drives print it; heading in
 // degrees, 0 = north (-z), 90 = east), { "name", "start": true } (the city's start) or { "name", "shops": k }: the k-th street (0 = the best) with the most shop
 // fronts (the building builder's samples with a store) within 30 m of a 40 m stretch, the stretches at least 150 m apart;
-// the place each shop shot used is printed, to be pinned as `car` for the after pictures. Writes <prefix>-<name>.png.
+// the place each shop shot used is printed, to be pinned as `car` for the after pictures. `"road": true` moves the car
+// onto the nearest street (as the game's reset does: on its centre line, along it) and `"look": [x, z]` (bake frame)
+// then turns it toward a point; the pose used is printed, to pin. Writes <prefix>-<name>.png.
 //   node tools/checks/street-shots.mjs <page | city> <shots.json> <out-prefix> [--query="&t=dusk"] [--quality=mobile]
 //     [--size=1280x800] [--wait=3000]
 import fs from 'node:fs';
@@ -46,6 +48,12 @@ export async function streetShots(pageId, shots, prefix, { query = '', quality =
         }
         const h = at[2] * Math.PI / 180; // heading: forward (sin h, -cos h); the kit's h: forward (-sin, -cos)
         game.placeCar(at[0] - o.x, at[1] - o.z, -h);
+        if (sh.road || sh.look) {
+          if (sh.road) game.resetCar();
+          const p = game.player.vc.position, k = sh.look ? Math.atan2(-(sh.look[0] - o.x - p.x), -(sh.look[1] - o.z - p.z)) : game.player.vc.heading;
+          game.placeCar(p.x, p.z, k);
+          at = [+(p.x + o.x).toFixed(1), +(p.z + o.z).toFixed(1), +(-k * 180 / Math.PI).toFixed(1), ...at.slice(3)];
+        }
         game.rig.snap();
         return at;
       }, sh);

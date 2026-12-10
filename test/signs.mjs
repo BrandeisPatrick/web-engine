@@ -61,10 +61,11 @@ check("the neon brands' bands are tube signs", neon > 0 && neonOK === neon, `${n
 check('only shop brands on the shop fronts (no fuel, airline or team)', [...per.keys()].every((id) => brands.get(id).shop && brands.get(id).kind !== 'hotel'));
 
 // a city's own boards (New York's): a brand each, and with a neon share that many as tubes
-const boards = Array.from({ length: 40 }, (_, i) => ({ x: i * 6, y: 4, z: 0, nx: 0, nz: 1, w: 4, h: 1, kind: i % 5 ? 'front' : 'blade', seed: i }));
+const boards = Array.from({ length: 40 }, (_, i) => ({ x: i * 6, y: 4, z: 0, nx: 0, nz: 1, w: i % 5 ? 4 : 1, h: i % 5 ? 1 : 4, kind: i % 5 ? 'front' : 'blade', seed: i }));
 const lit = signs.add('test', boards.map((b) => ({ ...b })), { neon: 0.6 }), drawn = signs.sets.get('test');
-const tubes = drawn.filter((f) => f.mode === M.NEON).length / drawn.length;
-check("a city's own boards: a brand on each, about the neon share as tubes", lit.every((b) => b.brand && b.light) && tubes > 0.4 && tubes < 0.8, `${(100 * tubes).toFixed(0)} % tubes`);
+const fronts = drawn.filter((f) => f.h < f.w), tubes = fronts.filter((f) => f.mode === M.NEON).length / fronts.length;
+const tall = drawn.filter((f) => f.h > f.w), words = tall.filter((f) => f.mode === M.NEON && f.rect === signs.cells[`neonv:${f.brand}`]).length;
+check("a city's own boards: a brand on each, about the neon share of the fronts as tubes, a neon blade brand's word on a tall blade", lit.every((b) => b.brand && b.light) && tubes > 0.4 && tubes < 0.8 && words > 0 && tall.every((f) => f.mode !== M.NEON || f.rect === signs.cells[`neonv:${f.brand}`]), `${(100 * tubes).toFixed(0)} % of the fronts tubes, ${words} of ${tall.length} blade faces in tube letters`);
 signs.remove('test');
 
 // every city's atlas: a cell for every sign its brands need

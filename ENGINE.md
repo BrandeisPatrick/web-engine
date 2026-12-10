@@ -1218,7 +1218,8 @@ one atlas per tier (`node tools/sign-atlas.mjs --city <id>`: `samples/public/<ci
 `signs-1024.ktx2`, KTX2 UASTC with mips, and `signs.json`: each cell's UVs, each brand's kind, scope, sign shape,
 colours and `shop`, `neon`, `ad` flags, each place's map records, the neon cells' letter spans). Cells: `brand:<id>` (its
 sign shape), `front:<id>` (a blade, disc or pylon brand's band), `flag:<id>` (a blade brand on a square panel),
-`neon:<id>` (its logo traced as tubes: A is the tube's cross-section), `canopy:<id>`, `crown:<place>`, `board:<place>`.
+`neon:<id>` (its logo traced as tubes: A is the tube's cross-section), `neonv:<id>` (a neon blade brand's word in
+tubes, a letter a row, for a tall blade), `canopy:<id>`, `crown:<place>`, `board:<place>`.
 
 `Signs` draws them as one instanced quad per face, one draw call, a MeshStandardMaterial through the G-buffer:
 
@@ -1229,14 +1230,25 @@ sign shape), `front:<id>` (a blade, disc or pylon brand's band), `flag:<id>` (a 
   takes a brand with a projecting sign. Faces sit 1.6 cm proud of the kit's face plane with a polygon offset (standard
   rule 1.7) and fade by dither over the last 40 m of `range` (260 m in the cities).
 - **At night** (`atmo.windowGlow`): a lightbox glows whole, a band on a dark field lights its letters, channel letters
-  glow or, dark ones, halo the band behind them; about one shop in eight is closed and dark.
-- **Neon** (brands with `neon`): the tube cells, glass by day, bright at night with a soft glow on the backer (PostFX
-  bloom does the rest), a rare stutter, now and then a dead letter (the cell's letter spans).
+  glow or, dark ones, halo the band behind them; about one shop in eight is closed and dark. Every face's light is held
+  under what a night grade clips to white (a pale colour to 0.45, a saturated one up to 1.6, keeping its hue), and a lit
+  panel reflects little of the street's light. A coloured lightbox glows its colour and bloom spreads it; a pale one
+  (white, cream) is lit as a routed face, its letters and marks glowing through a dark face (dark ones in the brand's
+  most saturated colour, or warm white where it has none; coloured ones their own colour): a white field glowing whole
+  read as a blank white box at any level New York's night grade still shows.
+- **Neon** (brands with `neon`): the tube cells, glass by day, bright at night in the gas's colour (deeper than the drawn
+  tube; a pale tube takes the backer's hue) with a soft glow on the backer (PostFX bloom does the rest), a rare stutter,
+  now and then a dead letter (the cell's letter spans). A tall blade of a city's own takes the brand's `neonv` cell.
 - **Crowns** (`crowns(world)`): each place's crown letters near the top of its tallest record (30 m and up), on its
   two widest walls that face apart, lit at night.
-- **LED screens** (`screens(spots)`, `screenSpots(world, { road, cross, at, radius, count, gap })`: walls 10 m and up
-  facing a named road, at a corner with `cross`): the `ad` brands in turn, composed in the shader (the brand's field, a
-  sweep, its logo sliding in, a dip between ads), an LED dot grid that fades to flat where a dot is under a pixel.
+- **LED screens** (`screens(spots)`, `screenSpots(world, { road, cross, at, radius, count, gap, minW, maxW, base,
+  avoid })`): walls 10 m and up that drivers on a named road see, from its centre lines 25 to 60 m off and within 72
+  degrees of the wall's normal, with no other building, street tree crown, sign face or `avoid` item (a city's own
+  signs) in the way from two places or more; at a corner with `cross`. A screen sits at the wall's end nearer the road,
+  8 to 14 m wide (its logo reads at 60 m), its bottom `base` m up (5; Miami 7, over its marquees); each spot says the
+  place that sees it best (`view`). The `ad` brands in turn, composed in the shader: the brand's strongest colour that
+  is not pale as the ground (none: near black), a sweep, its logo sliding in (its own colours where strong and unlike
+  the ground, white elsewhere), a dip between ads, an LED dot grid that fades to flat where a dot is under a pixel.
 - **A city's own boards** (`add(key, faces)`): New York's sign boards and blades (signage.js places them, Signs picks
   the brand and returns its light colour).
 
@@ -1245,7 +1257,9 @@ sign shape), `front:<id>` (a blade, disc or pylon brand's band), `flag:<id>` (a 
 setting `signs: '<folder>/'` (`?nosigns` leaves it out); `game.signs`; a city's dress adds its
 screens (New York on the 7th Avenue corner ahead of the start, Miami on Collins Avenue). Phones load the 1024 atlas and
 draw the crowns and screens only (no facade kit). A day city after sunset: `?time=dusk` (or `night`, or hours; `?t=`
-too) turns its lamps on (the desktop tier's clustered lights); it is not a default.
+too) turns its lamps on (the desktop tier's clustered lights, as at night in New York and Chicago); it is not a
+default. A day city's `dusk` is New York's late dusk, 19.25 h (the sun 8.5 degrees down: a deep blue sky, the lamps,
+windows and signs reading), not the engine's 18.95 h (Miami's lit-by-day dusk).
 
 ### A city (the demos' kit, `samples/shared/city-game.js`)
 The city demos are one kit plus each city's settings and look. `startCity(settings)` makes the game shell, quality

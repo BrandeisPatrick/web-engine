@@ -15,13 +15,17 @@
 //                blades over its span), dealt per detail cell from shuffled decks seeded by the cell's place: a national
 //                chain on a quarter of the shops (a chain a few times, not on every block), the city's own on most of the
 //                rest, a few bands left plain; a shop with a blade takes a brand with a projecting sign (blade or disc)
-//   lit at night (atmo.windowGlow): a lightbox glows whole, a band on a dark field lights its letters, channel letters
-//                glow (or, dark letters, their halo on the band behind), some shops closed and dark
+//   lit at night (atmo.windowGlow): a lightbox glows whole (a pale one as a routed face: its letters glow through a
+//                dark face), a band on a dark field lights its letters, channel letters glow (or, dark letters, their
+//                halo on the band behind), some shops closed and dark; every face's light held under what the night
+//                grade clips to white (sgCap: it keeps its colour and its letters)
 //   neon         the neon brands (names.json `neon`): their logos traced as tubes (the atlas's neon cells), glass by day,
-//                bright at night with a soft glow on the backer (PostFX bloom does the rest), a rare stutter, now and then
-//                a dead letter (signs.json `neon` spans)
-//   LED screens  `screens(spots)`: the ad brands (`ad`) in turn, composed in the shader (the brand's field, a sweep, its
-//                logo sliding in, a wipe), an LED dot grid that fades to flat where a dot is under a pixel (no moiré)
+//                bright at night in the gas's colour with a soft glow on the backer (PostFX bloom does the rest), a rare
+//                stutter, now and then a dead letter (signs.json `neon` spans); a tall blade: the word a letter a row
+//                (neonv cells)
+//   LED screens  `screens(spots)` (screenSpots: walls the road sees): the ad brands (`ad`) in turn, composed in the
+//                shader (the brand's strongest colour, a sweep, its logo sliding in, a dip), an LED dot grid that fades
+//                to flat where a dot is under a pixel (no moiré)
 //   crowns       `crowns(world)`: each place's name (crown:<id>, cut-out letters) near the top of its tallest record, on
 //                its two widest walls, lit at night
 // Faces sit 1.6 cm proud of what they are on, with a polygon offset (standard rule 1.7); shop faces fade by dither over
@@ -52,8 +56,9 @@ export async function loadSigns(base, { renderer, size = 2048, anisotropy = 8 })
   return { index, texture };
 }
 
-const lin = (hex) => new THREE.Color(hex).convertSRGBToLinear();
+const lin = (hex) => new THREE.Color(hex); // three reads a hex as sRGB: the colour is linear (as the atlas samples)
 const lum = (c) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+const sat = (c) => 1 - Math.min(c.r, c.g, c.b) / Math.max(c.r, c.g, c.b, 1e-4);
 const tint = (t) => new THREE.Color((t >> 16 & 255) / 255, (t >> 8 & 255) / 255, (t & 255) / 255).convertSRGBToLinear();
 
 /** Shuffled copy (seeded). */
@@ -84,7 +89,7 @@ export class Signs {
     this._planFaces = new WeakMap(); this._kitV = -1; this._at = new THREE.Vector3(Infinity, 0, 0); this._dirty = true;
     this.time = 0;
     this.counts = { faces: 0, neon: 0, screens: 0, crowns: 0 };
-    this.material = signMaterial(texture, this.deck.ad.slice(0, 8).map((b) => ({ rect: this.cells[`brand:${b.id}`], field: lin(b.colors[0]), cut: b.sign === 'letters', ink: lin(b.colors[b.sign === 'letters' ? 0 : 1]) })));
+    this.material = signMaterial(texture, this.deck.ad.slice(0, 8).map((b) => ({ rect: this.cells[`brand:${b.id}`], colors: b.colors.map(lin), field: lin(b.colors[b.sign === 'letters' ? 1 : 0]), cut: b.sign === 'letters' })));
     this.mesh = null; this._grow(256);
     this.name = 'signs';
   }
@@ -98,18 +103,21 @@ export class Signs {
     const id = b.id, C = this.cells, c = b.colors.map(lin), cut = b.sign === 'letters';
     const field = cut ? c[1] : c[0], ink = cut ? c[0] : c[1];
     const light = [...c].sort((p, q) => (q.getHSL({}).s * 0.6 + lum(q)) - (p.getHSL({}).s * 0.6 + lum(p)))[0];
-    const out = (cell, mode, back = field) => (C[cell] ? { id, cell, mode, back, light } : null);
-    const dark = lum(field) < 0.08;
+    // a pale box's dark letters glow at night in the brand's most saturated colour (none: warm white)
+    const glow = c.filter((q) => sat(q) > 0.6 && lum(q) > 0.02).sort((p, q) => sat(q) - sat(p))[0] || null;
+    const out = (cell, mode, back = field) => (C[cell] ? { id, cell, mode, back, light, glow } : null);
+    const dark = lum(field) < 0.25; // darker than a mid grey
     if (slot === 'front') {
       if (b.neon && !PROJECTING.has(b.sign) && C[`neon:${id}`]) return out(`neon:${id}`, M.NEON, field.clone().multiplyScalar(0.25));
-      if (cut) return out(`brand:${id}`, lum(ink) < 0.03 ? M.HALO : M.LETTERS);
+      if (cut) return out(`brand:${id}`, lum(ink) < 0.15 ? M.HALO : M.LETTERS);
       return out(C[`front:${id}`] ? `front:${id}` : `brand:${id}`, b.sign === 'box' ? M.PANEL : dark ? M.LIT : M.PANEL);
     }
     if (slot === 'flag') {
       if (b.neon && PROJECTING.has(b.sign) && C[`neon:${id}`]) return out(`neon:${id}`, M.NEON, field.clone().multiplyScalar(0.2));
       return b.sign === 'blade' ? out(`flag:${id}`, dark ? M.LIT : M.PANEL) : b.sign === 'disc' ? out(`brand:${id}`, M.PANEL, new THREE.Color(0.02, 0.02, 0.022)) : null;
     }
-    return b.sign === 'blade' ? out(`brand:${id}`, dark ? M.LIT : M.PANEL) : null;
+    if (b.sign !== 'blade') return null;
+    return b.neon && C[`neonv:${id}`] ? out(`neonv:${id}`, M.NEON, field.clone().multiplyScalar(0.2)) : out(`brand:${id}`, dark ? M.LIT : M.PANEL);
   }
 
   /** A deal of brands seeded by `seed`: next(projecting) -> a brand (or null: a plain band). */
@@ -135,11 +143,12 @@ export class Signs {
     const rect = this.cells[s.cell], [u0, v0, u1, v1] = rect, ca = ((u1 - u0) / (v1 - v0)), fa = w / h;
     // the cell fitted inside the face, centred (outside it: its edge, a board's field; letters' backer)
     const map = fa >= ca ? [fa / ca, 0.5 - fa / ca / 2, 1, 0] : [1, 0, ca / fa, 0.5 - ca / fa / 2];
-    let dead = [2, 2];
+    // aux: a panel's glow (r * 255 + g, b), a neon face's dead letter (its span); [2, 2]: none
+    let ax = s.mode === M.PANEL && s.glow ? [Math.round(s.glow.r * 255) + Math.min(s.glow.g, 0.999), s.glow.b] : [2, 2];
     const segs = s.mode === M.NEON && this.index.neon && this.index.neon[s.cell];
-    if (segs && segs.length > 2 && hash2(seed, 77) < 0.18) dead = segs[Math.floor(hash2(seed, 78) * segs.length)];
+    if (segs && segs.length > 2 && hash2(seed, 77) < 0.18) ax = segs[Math.floor(hash2(seed, 78) * segs.length)];
     const closed = s.mode !== M.LED && s.mode !== M.CROWN && hash2(seed, 79) < 0.12 ? 0 : 1;
-    return { x, y, z, rx, rz, w, h, rect, map, mode: s.mode, seed: hash2(seed, 80), gain: gain * closed, back: s.back, range, aux: aux || dead, light: s.light, brand: s.id };
+    return { x, y, z, rx, rz, w, h, rect, map, mode: s.mode, seed: hash2(seed, 80), gain: gain * closed, back: s.back, range, aux: aux || ax, light: s.light, brand: s.id };
   }
 
   /**
@@ -152,9 +161,9 @@ export class Signs {
     const deal = this.dealer(hashKey(key) ^ this.seed), out = [], D = this.deck, pick = (d) => d[Math.floor(deal.rnd() * d.length)];
     for (const f of faces) {
       let b = null, s = null;
-      const tube = deal.rnd() < neon, blade = f.kind === 'blade';
-      if (tube && (blade ? D.neonP : D.neon).length) { b = pick(blade ? D.neonP : D.neon); s = this.signOf(b, blade ? 'flag' : 'front'); }
-      for (let k = 0; k < 6 && !s; k++) { b = blade ? pick(D.tall) : deal.next(false); s = b && this.signOf(b, blade ? 'tall' : 'front'); }
+      const tube = deal.rnd() < neon, blade = f.kind === 'blade', slot = blade ? 'tall' : 'front';
+      if (tube && (blade ? D.neonP : D.neon).length) { b = pick(blade ? D.neonP : D.neon); s = this.signOf(b, slot); }
+      for (let k = 0; k < 6 && !s; k++) { b = blade ? pick(D.tall) : deal.next(false); s = b && this.signOf(b, slot); }
       if (!s) { f.brand = null; continue; }
       const sd = f.seed ?? Math.floor(deal.rnd() * 1e9);
       if (f.kind === 'blade') for (const g of [1, -1]) out.push(this._face(f.x + f.nx * 0.012 * g, f.y, f.z + f.nz * 0.012 * g, f.nz * g, -f.nx * g, f.w, f.h, s, sd, range, 1.2));
@@ -261,7 +270,7 @@ export class Signs {
 
   /** LED screens at spots ([{ x, y, z, nx, nz, w, h }], screenSpots'): the ad brands in turn. */
   screens(spots, { range = 1200 } = {}) {
-    const faces = spots.map((p, i) => this._face(p.x + p.nx * 0.03, p.y, p.z + p.nz * 0.03, p.nz, -p.nx, p.w, p.h, { cell: Object.keys(this.cells)[0], mode: M.LED, back: new THREE.Color(0.01, 0.01, 0.012), light: lin('#ffffff') }, i * 7919 + 13, range, 1, [p.w / p.h, i * 3 + (p.x * 0.01 % 1)]));
+    const faces = spots.map((p, i) => Object.assign(this._face(p.x + p.nx * 0.03, p.y, p.z + p.nz * 0.03, p.nz, -p.nx, p.w, p.h, { cell: Object.keys(this.cells)[0], mode: M.LED, back: new THREE.Color(0.01, 0.01, 0.012), light: lin('#ffffff') }, i * 7919 + 13, range, 1, [p.w / p.h, i * 3 + (p.x * 0.01 % 1)]), { view: p.view }));
     this.sets.set('screens', faces); this._dirty = true; this.counts.screens = faces.length;
     return faces;
   }
@@ -325,14 +334,18 @@ const ccw = (p) => { let a = 0; for (let i = 0; i < p.length; i++) { const q = p
 const hashKey = (s) => [...String(s)].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 2166136261);
 
 /**
- * Where LED screens go: building walls (world.data.buildings, 10 m and taller) that face a road whose name matches
- * `road`, within 16 m of it, nearest `at` first (with `cross`: only walls within 40 m of where such a road crosses one
- * matching `cross`, a corner), at least `gap` m apart, `count` of them: [{ x, y, z (centre, on the wall), nx, nz, w, h }],
- * 16 x 9, up to `maxW` m wide, the bottom 5 m above the street. `keep(record)`: the records a screen may go on (by default
- * none a landmark model claimed, `_lm`).
+ * Where LED screens go: walls of buildings (world.data.buildings, 10 m and taller) that drivers on a road whose name
+ * matches `road` see: from its centre lines 25 to 60 m off, within 72 degrees of the wall's normal, with nothing in the
+ * way (another building, a street tree's crown, a sign of world.signs, `avoid`) from two places or more. With `cross`:
+ * only walls within 40 m of where such a road crosses one matching `cross` (a corner). The screen goes at the wall's end
+ * nearer the road, 16 x 9, `minW` to `maxW` m wide (its logo reads at 60 m), the bottom `base` m above the street, nothing
+ * of `avoid` on that stretch of wall; nearest `at` first, at least `gap` m apart, `count` of them: [{ x, y, z (centre,
+ * on the wall), nx, nz, w, h, view: [x, z] (the place on the road that sees it most squarely) }]. `keep(record)`: the
+ * records a screen may go on (by default none a landmark model claimed, `_lm`); `avoid`: [{ x, z, r, y0, y1 }] more
+ * things in the way or on the walls (a city's own signs), heights in world units.
  */
-export function screenSpots(world, { road, cross = null, at = { x: 0, z: 0 }, radius = 900, count = 4, gap = 30, maxW = 12, keep = (b) => !b._lm }) {
-  const near = (r) => r.p.some(([x, z]) => Math.hypot(x - at.x, z - at.z) < radius);
+export function screenSpots(world, { road, cross = null, at = { x: 0, z: 0 }, radius = 900, count = 4, gap = 30, minW = 8, maxW = 14, base = 5, keep = (b) => !b._lm, avoid = [] }) {
+  const near = (r, d = radius) => r.p.some(([x, z]) => Math.hypot(x - at.x, z - at.z) < d);
   const lines = (world.data.roads || []).filter((r) => r.n && road.test(r.n) && r.p && near(r)).map((r) => r.p);
   if (!lines.length) return [];
   let corners = null;
@@ -341,22 +354,51 @@ export function screenSpots(world, { road, cross = null, at = { x: 0, z: 0 }, ra
     const others = (world.data.roads || []).filter((r) => r.n && cross.test(r.n) && !road.test(r.n) && r.p && near(r)).map((r) => r.p);
     for (const a of lines) for (const b of others) for (let i = 0; i < a.length - 1; i++) for (let j = 0; j < b.length - 1; j++) { const q = segX(a[i], a[i + 1], b[j], b[j + 1]); if (q) corners.push(q); }
   }
+  const gy = (x, z) => world.getGroundHeight(x, z) ?? 0;
+  const eyes = []; // where drivers see from: every 5 m along the road, 2.5 m up
+  for (const P of lines) for (let i = 0; i < P.length - 1; i++) {
+    const [ax, az] = P[i], [bx, bz] = P[i + 1], L = Math.hypot(bx - ax, bz - az);
+    for (let s = 0; s < L; s += 5) { const x = ax + (bx - ax) * s / L, z = az + (bz - az) * s / L; if (Math.hypot(x - at.x, z - at.z) < radius + 60) eyes.push([x, gy(x, z) + 2.5, z]); }
+  }
   const dist = (x, z) => { let best = Infinity; for (const P of lines) for (let i = 0; i < P.length - 1; i++) best = Math.min(best, segD(x, z, P[i], P[i + 1])); return best; };
+  const B = (world.data.buildings || []).filter((b) => b && b.p && b.p.length > 2 && near(b, radius + 120)).map((b) => {
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    for (const [x, z] of b.p) { x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); }
+    return { b, box: [x0, z0, x1, z1] };
+  });
+  // in the way: the street trees' crowns, the signs' faces (a blade across the view), `avoid`
+  const T = (world.props && world.props.trees && world.props.trees.placements) || [];
+  const faces = world.signs ? [...world.signs.sets.values()].flat().filter((f) => f.mode !== M.LED && f.mode !== M.CROWN) : [];
+  const blocks = [
+    ...T.filter((t) => Math.hypot(t.x - at.x, t.z - at.z) < radius + 80).map((t) => { const g = gy(t.x, t.z); return { x: t.x, z: t.z, r: 3.2 * t.s, y0: g + 2.5, y1: g + 12 * t.s }; }),
+    ...faces.map((f) => ({ x: f.x, z: f.z, r: f.w / 2, y0: f.y - f.h / 2, y1: f.y + f.h / 2 })), ...avoid];
+  const clear = (e, p, own) => {
+    const dx = p[0] - e[0], dz = p[2] - e[2], L2 = dx * dx + dz * dz;
+    for (const k of blocks) {
+      const t = Math.max(0, Math.min(1, ((k.x - e[0]) * dx + (k.z - e[2]) * dz) / L2)), y = e[1] + (p[1] - e[1]) * t;
+      if (Math.hypot(e[0] + dx * t - k.x, e[2] + dz * t - k.z) < k.r && y > k.y0 && y < k.y1) return false;
+    }
+    const x0 = Math.min(e[0], p[0]), x1 = Math.max(e[0], p[0]), z0 = Math.min(e[2], p[2]), z1 = Math.max(e[2], p[2]);
+    for (const { b, box } of B) {
+      if (b === own || box[0] > x1 || box[2] < x0 || box[1] > z1 || box[3] < z0) continue;
+      for (let i = 0; i < b.p.length; i++) if (segX([e[0], e[2]], [p[0], p[2]], b.p[i], b.p[(i + 1) % b.p.length])) return false;
+    }
+    return true;
+  };
   const cand = [];
-  for (const b of world.data.buildings || []) {
-    if (!b || !b.p || b.p.length < 3 || !(b.h >= 10) || !keep(b)) continue;
+  for (const { b } of B) {
+    if (!(b.h >= 10) || !keep(b)) continue;
     const p = b.p, cw = ccw(p) ? 1 : -1;
-    if (Math.hypot(p[0][0] - at.x, p[0][1] - at.z) > radius) continue;
     for (let i = 0; i < p.length; i++) {
-      const a = p[i], c = p[(i + 1) % p.length], L = Math.hypot(c[0] - a[0], c[1] - a[1]);
-      if (L < 8) continue;
-      const nx = (c[1] - a[1]) / L * cw, nz = -(c[0] - a[0]) / L * cw, mx = (a[0] + c[0]) / 2, mz = (a[1] + c[1]) / 2;
-      const d = dist(mx, mz);
-      if (d > 16 || dist(mx + nx * 6, mz + nz * 6) > d - 3) continue; // faces the road
-      if (corners && !corners.some(([x, z]) => Math.hypot(x - mx, z - mz) < 40)) continue;
-      const w = Math.min(L * 0.75, maxW, (b.h - 6) * 16 / 9), h = w * 9 / 16;
-      if (w < 4) continue;
-      cand.push({ x: mx, z: mz, nx, nz, w, h, d: Math.hypot(mx - at.x, mz - at.z), top: b.h });
+      let a = p[i], c = p[(i + 1) % p.length];
+      const L = Math.hypot(c[0] - a[0], c[1] - a[1]), w = Math.min(maxW, L - 2, (b.h - base - 1) * 16 / 9);
+      if (w < minW) continue;
+      const nx = (c[1] - a[1]) / L * cw, nz = -(c[0] - a[0]) / L * cw;
+      if (dist(a[0], a[1]) > dist(c[0], c[1])) [a, c] = [c, a]; // from the end nearer the road
+      const u = (w / 2 + 1) / L, x = a[0] + (c[0] - a[0]) * u, z = a[1] + (c[1] - a[1]) * u;
+      if (Math.hypot(x - at.x, z - at.z) > radius || dist(x, z) > 45) continue;
+      if (corners && !corners.some(([qx, qz]) => Math.hypot(qx - x, qz - z) < 40)) continue;
+      cand.push({ b, x, z, nx, nz, w, h: w * 9 / 16, tx: (c[0] - a[0]) / L, tz: (c[1] - a[1]) / L, d: Math.hypot(x - at.x, z - at.z) });
     }
   }
   cand.sort((a, b) => a.d - b.d);
@@ -364,8 +406,16 @@ export function screenSpots(world, { road, cross = null, at = { x: 0, z: 0 }, ra
   for (const c of cand) {
     if (out.length >= count) break;
     if (out.some((o) => Math.hypot(o.x - c.x, o.z - c.z) < gap)) continue;
-    const gy = world.getGroundHeight(c.x + c.nx * 3, c.z + c.nz * 3) ?? 0;
-    out.push({ x: c.x, y: gy + 5 + c.h / 2, z: c.z, nx: c.nx, nz: c.nz, w: c.w, h: c.h });
+    const y = gy(c.x + c.nx * 3, c.z + c.nz * 3) + base + c.h / 2;
+    // nothing of `avoid` on this stretch of wall (a city's own sign in front of the screen)
+    if (avoid.some((k) => Math.abs((k.x - c.x) * c.tx + (k.z - c.z) * c.tz) < c.w / 2 + k.r && Math.abs((k.x - c.x) * c.nx + (k.z - c.z) * c.nz) < 2 + k.r && k.y1 > y - c.h / 2 && k.y0 < y + c.h / 2)) continue;
+    const pts = [-0.4, 0, 0.4].map((s) => [c.x + c.tx * c.w * s + c.nx * 0.5, y, c.z + c.tz * c.w * s + c.nz * 0.5]);
+    const seen = eyes.map((e) => { const dx = e[0] - c.x, dz = e[2] - c.z, d = Math.hypot(dx, dz); return { e, d, cos: (dx * c.nx + dz * c.nz) / d }; })
+      .filter((o) => o.d >= 25 && o.d <= 60 && o.cos > 0.3).sort((p, q) => q.cos - p.cos);
+    const ok = [];
+    for (const o of seen) { if (pts.every((p) => clear(o.e, p, c.b))) ok.push(o); if (ok.length >= 2) break; }
+    if (ok.length < 2) continue;
+    out.push({ x: c.x, y, z: c.z, nx: c.nx, nz: c.nz, w: c.w, h: c.h, view: [ok[0].e[0], ok[0].e[2]] });
   }
   return out;
 }
@@ -386,15 +436,15 @@ function signMaterial(map, ads) {
   const u = {
     uTime: { value: 0 }, uNight: { value: 0 }, uEye: { value: new THREE.Vector3() },
     uAds: { value: Array.from({ length: 8 }, (_, i) => new THREE.Vector4(...(ads[i % n] ? ads[i % n].rect : [0, 0, 1, 1]))) },
-    // a screen's ground: the brand's field (its ink where the field is pale: a white screen glares), its hue at a
-    // screen's brightness (a navy field is all but black)
+    // a screen's ground: the most saturated of the brand's colours that is not pale (a pale screen washes out), at a
+    // screen's level (a navy field is all but black); none: near black. w: 1 for cut-out letters
     uAdField: { value: Array.from({ length: 8 }, (_, i) => {
       const a = ads[i % n]; if (!a) return new THREE.Vector4();
-      const f = (lum(a.field) > 0.45 ? a.ink : a.field).clone(), m = Math.max(f.r, f.g, f.b);
-      f.multiplyScalar(0.55 / Math.max(m, 0.02));
+      const g = a.colors.filter((c) => sat(c) > 0.25 && lum(c) < 0.55).sort((p, q) => sat(q) - sat(p))[0];
+      const f = g ? g.clone().multiplyScalar(0.45 / Math.max(g.r, g.g, g.b, 0.02)) : new THREE.Color(0.012, 0.014, 0.02);
       return new THREE.Vector4(f.r, f.g, f.b, a.cut ? 1 : 0);
     }) },
-    uAdInk: { value: Array.from({ length: 8 }, (_, i) => { const a = ads[i % n]; return a ? new THREE.Vector3(a.ink.r, a.ink.g, a.ink.b) : new THREE.Vector3(1, 1, 1); }) },
+    uAdCell: { value: Array.from({ length: 8 }, (_, i) => { const a = ads[i % n]; return a ? new THREE.Vector3(a.field.r, a.field.g, a.field.b) : new THREE.Vector3(); }) }, // the logo cell's own field
   };
   const m = new THREE.MeshStandardMaterial({ name: 'signs', roughness: 0.42, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
   m.map = map; // for the map's uv transform and colour space decode: sampled below by the face's own coordinates
@@ -410,9 +460,12 @@ vF = uv; vRect = aRect; vMapC = aMap; vLook = aLook; vBack = aBack; vAux = aAux;
   vFade = 1.0 - smoothstep(aLook.w - 40.0, aLook.w, d);
   if (vFade <= 0.0) transformed = vec3(0.0); }`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-uniform float uTime, uNight; uniform vec4 uAds[8]; uniform vec4 uAdField[8]; uniform vec3 uAdInk[8];
+uniform float uTime, uNight; uniform vec4 uAds[8]; uniform vec4 uAdField[8]; uniform vec3 uAdCell[8];
 varying vec2 vF; varying vec4 vRect; varying vec4 vMapC; varying vec4 vLook; varying vec3 vBack; varying vec2 vAux; varying float vFade;
-float sgHash(float n) { return fract(sin(n) * 43758.5453); }`)
+float sgHash(float n) { return fract(sin(n) * 43758.5453); }
+// a face's light held under what the night grade clips to white: a pale colour to 0.45, a saturated one up to 1.6 (bloom
+// then spreads its own colour), so a lightbox keeps its colour and its letters
+vec3 sgCap(vec3 e) { float m = max(e.r, max(e.g, e.b)), s = 1.0 - min(e.r, min(e.g, e.b)) / max(m, 1e-4); return e * min(1.0, mix(0.45, 1.6, s * s) / max(m, 1e-4)); }`)
       .replace('#include <map_pars_fragment>', `#include <map_pars_fragment>
 vec4 sgCell(vec4 R, vec2 c, float bias) { vec2 h = vec2(0.5 / 2048.0) / max(R.zw - R.xy, vec2(1e-4)); return texture2D(map, mix(R.xy, R.zw, clamp(c, h, 1.0 - h)), bias); }`)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
@@ -428,7 +481,18 @@ vec3 sgE = vec3(0.0);`)
 {
   float lit = smoothstep(0.08, 0.75, uNight) * vLook.z;
   vec3 col = mix(vBack, sgT.rgb, sgT.a);
-  if (sgM == 0) sgE = mix(vBack, sgT.rgb, sgT.a) * lit * 2.0;                                // lightbox: all of it
+  if (sgM <= 1) col *= 1.0 - 0.85 * min(lit, 1.0); // a lit panel is translucent: at night its light, not the street's on it
+  if (sgM == 0) {
+    // a lightbox glows whole; a pale one (white, cream) is lit as a routed face: its letters and marks glow through (dark
+    // ones in the brand's most saturated colour or warm white, coloured ones their own) on a dark face (a white field
+    // glowing whole blew out, its letters lost)
+    float bm = max(vBack.r, max(vBack.g, vBack.b)), pale = smoothstep(0.35, 0.6, bm) * (1.0 - smoothstep(0.3, 0.5, 1.0 - min(vBack.r, min(vBack.g, vBack.b)) / max(bm, 1e-4)));
+    float ink = sgT.a * smoothstep(0.06, 0.25, distance(sgT.rgb, vBack));
+    vec3 th = sgT.rgb / max(max(sgT.r, max(sgT.g, sgT.b)), 1e-3);
+    vec3 gw = vAux.y < 1.5 ? vec3(floor(vAux.x) / 255.0, fract(vAux.x), vAux.y) : vec3(1.0, 0.86, 0.66); // dark letters' glow
+    vec3 glyph = mix(gw / max(max(gw.r, max(gw.g, gw.b)), 1e-3), th, smoothstep(0.35, 0.6, 1.0 - min(th.r, min(th.g, th.b))));
+    sgE = mix(mix(vBack, sgT.rgb, sgT.a) * 2.0, mix(vBack * 0.015, glyph * 1.4, ink), pale) * lit;
+  }
   else if (sgM == 1) sgE = sgT.rgb * smoothstep(0.12, 0.45, dot(sgT.rgb, vec3(0.2126, 0.7152, 0.0722))) * lit * 2.6; // the letters on a dark field
   else if (sgM == 2 || sgM == 6) sgE = sgT.rgb * sgT.a * lit * 2.4;                          // channel letters, a crown
   else if (sgM == 3) { float b = sgCell(vRect, sgC, 3.0).a; sgE = vec3(1.0, 0.82, 0.6) * max(0.0, b * 1.6 - sgT.a) * lit * 1.6; } // halo behind dark letters
@@ -437,33 +501,41 @@ vec3 sgE = vec3(0.0);`)
     float on = (0.95 + 0.05 * sin(t * 47.0 + s * 20.0)) * (1.0 - 0.85 * step(0.988, sgHash(floor(t * 11.0) + s * 53.0)) * step(0.82, s));
     if (sgC.x > vAux.x && sgC.x < vAux.y) on *= 0.04 + 0.9 * step(0.97, sgHash(floor(t * 7.0) + s * 7.0));   // a dead letter, now and then a spark
     float halo = sgCell(vRect, sgC, 2.5).a;
-    vec3 hue = sgT.rgb / max(max(sgT.r, max(sgT.g, sgT.b)), 1e-3); hue *= hue;                // the gas's colour, deeper than the drawn tube
+    // the gas's colour: deeper than the drawn tube; a pale tube takes the backer's hue where it has one
+    vec3 hue = sgT.rgb / max(max(sgT.r, max(sgT.g, sgT.b)), 1e-3), fh = vBack / max(max(vBack.r, max(vBack.g, vBack.b)), 1e-4);
+    hue = mix(hue * hue, fh, (1.0 - smoothstep(0.25, 0.45, 1.0 - min(hue.r, min(hue.g, hue.b)))) * smoothstep(0.35, 0.6, 1.0 - min(fh.r, min(fh.g, fh.b))));
     col = mix(vBack, mix(sgT.rgb * 0.55 + 0.25, sgT.rgb, uNight), sgT.a);                    // glass tubes by day
-    sgE = (mix(hue, vec3(1.0), 0.35) * sgT.a * 3.0 + hue * max(0.0, halo - sgT.a) * 0.45) * on * max(lit, 0.04 * vLook.z);
+    sgE = (mix(hue, vec3(1.0), 0.12) * sgT.a * 1.8 + hue * max(0.0, halo - sgT.a) * 0.5) * on * max(lit, 0.04 * vLook.z);
   } else if (sgM == 5) {                                                                        // LED screen
     float T = uTime + vAux.y * 9.0, P = 7.0, k = floor(T / P), ph = fract(T / P);
     int i = int(mod(k + vAux.y, 8.0));
-    vec4 R = uAds[i]; vec4 F = uAdField[i]; vec3 ink = uAdInk[i];
+    vec4 R = uAds[i]; vec4 F = uAdField[i]; vec3 cf = uAdCell[i];
     vec2 f = vF;
-    vec3 bg = F.rgb * (0.35 + 0.65 * (1.0 - f.y * 0.6)) + ink * 0.25 * smoothstep(0.9, 1.0, sin((f.x + f.y * 0.4) * 5.0 - T * 1.3));
+    vec3 bg = F.rgb * (0.55 + 0.45 * (1.0 - f.y * 0.7)) + 0.08 * smoothstep(0.9, 1.0, sin((f.x + f.y * 0.4) * 5.0 - T * 1.3));
     float ca = (R.z - R.x) / max(R.w - R.y, 1e-4), fa = vAux.x, hL = min(0.42, 0.7 * fa / ca), wL = hL * ca / fa;
-    float slide = (1.0 - smoothstep(0.0, 0.12, ph)) * 1.2 - smoothstep(0.9, 1.0, ph) * 1.2;
+    float slide = (1.0 - smoothstep(0.0, 0.07, ph)) * 1.2 - smoothstep(0.94, 1.0, ph) * 1.2;
     vec2 lc = vec2((f.x - 0.5 - slide) / wL + 0.5, (f.y - 0.5) / hL + 0.5);
     vec4 L = sgCell(R, lc, 0.0);
     float inL = step(0.0, lc.x) * step(lc.x, 1.0) * step(0.0, lc.y) * step(lc.y, 1.0);
-    vec3 c = mix(bg, mix(L.rgb, vec3(1.0), F.w), inL * L.a);                                  // letters-only brands lit white
+    // the logo on the screen's ground: its own field gone (cut-out letters: their shape), a colour of its own where it is
+    // strong and unlike the ground, white elsewhere
+    float lk = inL * L.a * (F.w > 0.5 ? 1.0 : smoothstep(0.03, 0.12, distance(L.rgb, cf)));
+    vec3 lh = L.rgb / max(max(L.r, max(L.g, L.b)), 1e-3);
+    float own = step(0.45, 1.0 - min(lh.r, min(lh.g, lh.b))) * step(0.35, distance(normalize(lh), normalize(F.rgb + 1e-4)));
+    vec3 c = mix(bg, mix(vec3(1.0), lh, own), lk);
     c *= mix(0.15, 1.0, smoothstep(0.0, 0.03, ph) * (1.0 - smoothstep(0.97, 1.0, ph)));          // a dip between ads
     vec2 g = f * vec2(fa, 1.0) * 72.0, px = fwidth(g);                                         // the dot grid, flat where a dot is under a pixel
-    float dots = smoothstep(0.48, 0.3, length(fract(g) - 0.5));
+    float dots = (1.0 - smoothstep(0.3, 0.48, length(fract(g) - 0.5)));
     c *= mix(0.25 + 1.1 * dots, 1.0, smoothstep(0.3, 0.75, max(px.x, px.y)));
     col = vec3(0.012);
-    sgE = min(c, vec3(0.9)) * mix(1.0, 0.4, uNight);                                            // bright, not blinding: dimmed at night
+    sgE = c * 0.85;
   }
+  sgE = sgCap(sgE);
   diffuseColor.rgb *= col;
 }`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += sgE;');
   };
-  m.customProgramCacheKey = () => 'signs-1';
+  m.customProgramCacheKey = () => 'signs-2';
   m.userData.u = u;
   return m;
 }

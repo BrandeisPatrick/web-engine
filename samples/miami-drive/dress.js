@@ -131,8 +131,10 @@ export async function dressMiami(game) {
     return world.surfaceAt(x, z, out);
   });
   addRamps(scene, ramps);
-  // LED screens on the strip (world/Signs.js: the brands' ads), on Collins Avenue nearest the start
-  if (game.signs) game.signs.screens(screenSpots(world, { road: /^Collins Avenue$/, at: game.start, radius: 1500, count: 4, gap: 90, keep: (b) => !b._lm || b._lm.startsWith('miami-') })); // Miami's own blocks, not a landmark
+  // LED screens on the strip (world/Signs.js: the brands' ads), on Collins Avenue nearest the start: on Miami's own blocks
+  // (not a landmark), above and clear of their own blade signs and marquees
+  const own = (world.miami ? world.miami.signs : []).map((s) => ({ x: s.x, z: s.z, r: s.w / 2 + 0.3, y0: s.y - s.h / 2, y1: s.y + s.h / 2 }));
+  if (game.signs) game.signs.screens(screenSpots(world, { road: /^Collins Avenue$/, at: game.start, radius: 1500, count: 4, gap: 90, base: 7, avoid: own, keep: (b) => !b._lm || b._lm.startsWith('miami-') }));
   // the photographic dusk sky (sky.js), its glow at the Dune Road's vanishing point
   const dir = game.start.dir;
   const sky = await new DuskSky({ scene, renderer, atmo, glowAzimuth: dir ? Math.atan2(dir[0], -dir[1]) : 0, exposure: 0.84 }).load()
