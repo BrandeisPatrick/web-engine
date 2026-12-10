@@ -18,6 +18,20 @@
       }
     },
     {
+      "id": "detail_per_ms",
+      "name": "Detail per millisecond",
+      "why": "The headline number of the rendering work: the triangles that own a pixel of the main pass for each GPU millisecond, geometric mean over every bench pose of every city on both tiers (test/browser/detail-metric.mjs, docs/CHECKS.md). A new rendering algorithm raises it by showing more detail in the same time or the same detail in less.",
+      "role": "move",
+      "better": "higher",
+      "unit": "triangles/ms",
+      "noise": 30,
+      "run": "node test/browser/detail-metric.mjs --all --out=test/browser/out/detail-metric.json",
+      "read": {
+        "file": "test/browser/out/detail-metric.json",
+        "path": "score"
+      }
+    },
+    {
       "id": "played_longest_ms",
       "name": "Longest frame in play",
       "why": "The hitch a player feels: the longest single frame from ready to the end of a scripted drive past 80 km/h, in the slowest city, production build, 1080p. It replaced the p95 frame (attempts 0 to 8), which with vsync off measured frame pacing, not heavy frames. The same check fails on any frame over 50 ms and on any shader compiled in play.",
