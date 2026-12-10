@@ -1,7 +1,6 @@
 // CulledBatchedMesh (render/CulledBatch.js) draws what three's BatchedMesh draws: the same instances in the same order
 // in every pass, through visibility changes, level swaps, moves, adds and deletes, for the view and shadow cameras,
-// culled per instance or not, through three's one draw-list texture; and a pass whose list is the one the texture holds
-// uploads nothing. TileBatch (world/MeshChunker.js)
+// culled per instance or not; and a camera whose list did not change uploads nothing. TileBatch (world/MeshChunker.js)
 // draws what the same tiles as separate meshes drew (below).
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
@@ -11,7 +10,7 @@ let seed = 7;
 const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 const geos = [new THREE.BoxGeometry(1, 2, 1), new THREE.SphereGeometry(1.5, 8, 6), new THREE.CylinderGeometry(0.3, 0.3, 4, 6), new THREE.BoxGeometry(6, 0.5, 6)];
 const N = 600, V = geos.reduce((s, g) => s + g.attributes.position.count, 0), I = geos.reduce((s, g) => s + g.index.count, 0);
-const ref = new THREE.BatchedMesh(N, V, I), ours = new CulledBatchedMesh(N, V, I), own = ours._indirectTexture;
+const ref = new THREE.BatchedMesh(N, V, I), ours = new CulledBatchedMesh(N, V, I);
 ref.sortObjects = false;
 const gref = geos.map((g) => ref.addGeometry(g)), gours = geos.map((g) => ours.addGeometry(g));
 assert.deepEqual(gref, gours);
@@ -26,7 +25,7 @@ sun.position.set(100, 200, 50); sun.lookAt(0, 0, 0); sun.updateMatrixWorld(); su
 const geo = ref.geometry;
 const pass = (cam, label) => {
   ref.onBeforeRender(null, null, cam, geo, ref.material);
-  const v0 = ours._indirectTexture.version;
+  const before = ours._lists.get(ours.perObjectFrustumCulled ? cam : null), v0 = before && before.tex ? before.tex.version : -1;
   ours.onBeforeRender(null, null, cam, ours.geometry, ours.material);
   const n = ref._multiDrawCount;
   assert.equal(ours._multiDrawCount, n, `${label}: draw count`);
@@ -35,7 +34,7 @@ const pass = (cam, label) => {
     assert.equal(ours._multiDrawStarts[k], ref._multiDrawStarts[k], `${label}: start ${k}`);
     assert.equal(ours._multiDrawCounts[k], ref._multiDrawCounts[k], `${label}: count ${k}`);
   }
-  return ours._indirectTexture.version - v0;
+  return before && before.tex === ours._indirectTexture ? ours._indirectTexture.version - v0 : null;
 };
 
 let phases = 0, still = 0;
@@ -54,15 +53,17 @@ for (const culled of [true, false]) {
     }
     if (r > 0.95) { const id = ref._instanceInfo.findIndex((x) => x.active); both((x) => x.deleteInstance(id)); }
     if (r > 0.9 && r <= 0.95 && ref.instanceCount < N) { const [a] = both((x) => x.addInstance(0)); place(a); }
-    const sw = pass(view, `step ${step} view`), again = pass(view, `step ${step} view again`); // the list it holds: no upload
-    const sunSw = pass(sun, `step ${step} sun`), sunAgain = pass(sun, `step ${step} sun again`);
-    assert.ok(culled ? sunSw === 1 && (step === 0 || sw === 1) : sunSw === 0, 'a pass after another camera uploads its own list once');
+    pass(view, `step ${step} view`); pass(sun, `step ${step} sun`);
+    const again = pass(view, `step ${step} view again`), sunAgain = pass(sun, `step ${step} sun again`); // nothing changed since: no upload
     assert.equal(again, 0, 'an unchanged view list uploads nothing'); assert.equal(sunAgain, 0, 'an unchanged shadow list uploads nothing');
     still += 2;
   }
   phases++;
 }
-assert.equal(ours._indirectTexture, own, "three's one draw-list texture throughout");
+// the draw-list texture is as many rows as the list needs (a power of two), of three's width
+const L = ours._lists.get(null);
+assert.equal(L.tex.image.width, ours._ownIndirect.image.width);
+assert.ok(L.tex.image.height <= ours._ownIndirect.image.height);
 ours.dispose(); ref.dispose();
 console.log(`culled-batch: ok (${phases * 120 * 4} passes against three's BatchedMesh, ${still} repeated passes uploaded nothing)`);
 

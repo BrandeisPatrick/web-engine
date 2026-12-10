@@ -6,11 +6,12 @@
 //   - the instances on (visible and active), in id order, rebuilt only after a visibility change, an add or a delete;
 //   - each instance's world bounding sphere, recomputed only after its matrix or geometry changed (addInstance,
 //     setMatrixAt, setGeometryIdAt, setGeometryAt);
-//   - one draw list per camera (the view, each shadow camera; one shared list when perObjectFrustumCulled is off),
-//     rewritten only when that camera's draws changed;
-//   - three's one draw-list texture, uploaded only when the pass's list changed or is not the one it holds (a texture
-//     per camera cost 0.7 ms a frame of GPU throughput in New York on an M4 Mac mini; the one texture costs nothing
-//     measurable).
+//   - one draw list per camera (the view, each shadow camera; one shared list when perObjectFrustumCulled is off), with
+//     its own draw-list texture, uploaded only when that camera's list changed, and only as many rows as it uses.
+//     Measured on an M4 Mac mini (Chrome over Metal), against three's one texture re-uploaded at each camera switch
+//     (the view's upload lands in the middle of its pass): phones' New York views 0.05-0.5 ms a frame faster and
+//     Atlanta's desktop view 0.35 ms, New York's desktop views 0.5 ms slower (its parked cars and street furniture
+//     together; a texture per pass kind, view and shadows, measured the same as one per camera; cause not found).
 // The draws are the ones three makes: the same instances (same sphere arithmetic, same frustum), in the same order
 // (sortObjects off: by id). Use it where three's BatchedMesh is used with sortObjects off; with sortObjects on (or an
 // ArrayCamera) it falls back to three's own pass. Its users: Props (street furniture, its glass, parked cars),
@@ -37,9 +38,9 @@ export class CulledBatchedMesh extends THREE.BatchedMesh {
     this._on = new Int32Array(0); this._vis = this._on; this._onN = 0; this._onVer = 0; this._geoVer = 0;
     /** For a subclass: (ids, n, camera) => n reorders (or drops) a pass's draws in place; _cap[id] caps an instance's index count (bump _geoVer on a change). */
     this._arrange = null; /** @type {Int32Array|null} */ this._cap = null;
-    /** @type {Map<THREE.Camera|null, { ids: Int32Array, starts: Int32Array, counts: Int32Array, n: number, onVer: number, geoVer: number }>} */
+    /** @type {Map<THREE.Camera|null, { tex: THREE.DataTexture, starts: Int32Array, counts: Int32Array, n: number, onVer: number, geoVer: number }>} */
     this._lists = new Map();
-    this._held = null; // the list the draw-list texture holds
+    this._ownIndirect = this._indirectTexture;
   }
 
   _sizeArrays(n) {
@@ -63,11 +64,11 @@ export class CulledBatchedMesh extends THREE.BatchedMesh {
 
   optimize() { this._geoVer++; return super.optimize(); }
 
-  setInstanceCount(n) { super.setInstanceCount(n); this._sizeArrays(n); this._dropLists(); return this; }
+  setInstanceCount(n) { super.setInstanceCount(n); this._sizeArrays(n); this._dropLists(); this._ownIndirect = this._indirectTexture; return this; }
 
-  dispose() { this._dropLists(); super.dispose(); return this; }
+  dispose() { this._dropLists(); this._indirectTexture = this._ownIndirect; super.dispose(); return this; }
 
-  _dropLists() { this._lists.clear(); this._held = null; }
+  _dropLists() { for (const L of this._lists.values()) L.tex.dispose(); this._lists.clear(); }
 
   /** The instances on, in id order (after a visibility change, an add or a delete). */
   _collect() {
@@ -80,9 +81,20 @@ export class CulledBatchedMesh extends THREE.BatchedMesh {
     this._visibilityChanged = false;
   }
 
+  /** A list's draw-list texture holding at least n ids: three's width, as few rows as n needs (a power of two). */
+  _fit(L, n) {
+    const w = this._ownIndirect.image.width;
+    let rows = 1; while (rows * w < n) rows *= 2;
+    if (L.tex && L.tex.image.height >= rows) return;
+    const tex = new THREE.DataTexture(new Uint32Array(w * rows), w, rows, THREE.RedIntegerFormat, THREE.UnsignedIntType);
+    if (L.tex) { tex.image.data.set(L.tex.image.data); L.tex.dispose(); }
+    tex.needsUpdate = true;
+    L.tex = tex;
+  }
+
   onBeforeRender(renderer, scene, camera, geometry, material, group) {
     if (this.sortObjects || camera.isArrayCamera) {
-      this._dropLists();
+      this._dropLists(); this._indirectTexture = this._ownIndirect;
       return super.onBeforeRender(renderer, scene, camera, geometry, material, group);
     }
     if (this._visibilityChanged) this._collect();
@@ -91,10 +103,12 @@ export class CulledBatchedMesh extends THREE.BatchedMesh {
     if (!L) {
       if (this._lists.size >= MAX_LISTS) this._dropLists();
       const max = this._maxInstanceCount;
-      L = { ids: new Int32Array(max), starts: new Int32Array(max), counts: new Int32Array(max), n: -1, onVer: -1, geoVer: -1 };
+      L = { tex: null, starts: new Int32Array(max), counts: new Int32Array(max), n: -1, onVer: -1, geoVer: -1 };
       this._lists.set(key, L);
     }
-    const on = this._on, onN = this._onN, ids = L.ids;
+    const on = this._on, onN = this._onN;
+    this._fit(L, onN);
+    const ids = L.tex.image.data;
     let n = 0, changed = false;
     if (cull || this._arrange) {
       const vis = this._vis.length >= onN ? this._vis : (this._vis = new Int32Array(this._on.length));
@@ -124,13 +138,13 @@ export class CulledBatchedMesh extends THREE.BatchedMesh {
       ids.set(on.subarray(0, onN)); n = onN; changed = true;
     } else n = L.n;
     L.onVer = this._onVer;
-    if (changed || this._held !== L) { const t = this._indirectTexture; t.image.data.set(ids.subarray(0, n)); t.needsUpdate = true; this._held = L; }
+    if (changed) L.tex.needsUpdate = true;
     if (changed || L.geoVer !== this._geoVer) {
       const index = geometry.getIndex(), bpe = index === null ? 1 : index.array.BYTES_PER_ELEMENT, info = this._instanceInfo, G = this._geometryInfo, cap = this._cap;
       for (let k = 0; k < n; k++) { const id = ids[k], g = G[info[id].geometryIndex]; L.starts[k] = g.start * bpe; L.counts[k] = cap && cap[id] < g.count ? cap[id] : g.count; }
       L.geoVer = this._geoVer;
     }
     L.n = n;
-    this._multiDrawStarts = L.starts; this._multiDrawCounts = L.counts; this._multiDrawCount = n;
+    this._indirectTexture = L.tex; this._multiDrawStarts = L.starts; this._multiDrawCounts = L.counts; this._multiDrawCount = n;
   }
 }
