@@ -1,8 +1,8 @@
 # Deny list for the name check (tools/checks/names.mjs, run by test/names.mjs in npm test).
 #
 # Real companies, brands, universities, hospitals, hotels, teams and venues, national and in the cities we build.
-# An invented name in samples/<city>-drive/names.json that is too close to one of these, by spelling or by sound,
-# fails the build. This is the ONE place in the repository where real company and institution names are written, as
+# An invented name in a city's names.json or samples/shared/brands/names.json that is too close to one of these, by
+# spelling or by sound, fails the build. This is the ONE place in the repository where real company and institution names are written, as
 # the opposite of what the game may show: it is used only by the check, never shipped in the game build (tools/checks/
 # is left out of the npm package, and nothing in samples/ or src/ imports it). Extend it whenever a near miss is
 # spotted. One entry per line; a line starting with # is a comment; the lines starting with look: at the end are the
@@ -786,8 +786,1046 @@ NHL
 NCAA
 FIFA
 
+# ---------------------------------------------------------------- New York: Midtown and the rest of Manhattan
+Katz's Delicatessen
+Katz's
+Carnegie Deli
+Stage Deli
+2nd Ave Deli
+Second Avenue Deli
+Pastrami Queen
+Ben's Kosher Deli
+Sarge's Deli
+Russ & Daughters
+Zabar's
+Barney Greengrass
+Eisenberg's Sandwich Shop
+Ess-a-Bagel
+Murray's Bagels
+H&H Bagels
+Absolute Bagels
+Tompkins Square Bagels
+Liberty Bagels
+Einstein Bros Bagels
+Bruegger's Bagels
+Manhattan Bagel
+Joe's Pizza
+2 Bros. Pizza
+99 Cent Fresh Pizza
+Ray's Pizza
+Famous Original Ray's Pizza
+Patsy's Pizzeria
+John's of Times Square
+John's of Bleecker Street
+Lombardi's
+Prince Street Pizza
+Joe & Pat's
+Di Fara Pizza
+Grimaldi's
+Juliana's
+Scarr's Pizza
+L'industrie Pizzeria
+Sbarro
+Artichoke Basille's Pizza
+Ellen's Stardust Diner
+Tick Tock Diner
+Westway Diner
+Cosmic Diner
+Moonstruck Diner
+Malibu Diner
+Empire Diner
+Lexington Candy Shop
+Junior's
+Junior's Restaurant
+Gallagher's Steakhouse
+Keens Steakhouse
+Smith & Wollensky
+Peter Luger
+Wolfgang's Steakhouse
+Del Frisco's
+Morton's The Steakhouse
+Ruth's Chris Steak House
+The Capital Grille
+Strip House
+Sparks Steak House
+Benjamin Steakhouse
+Quality Meats
+Old Homestead
+Delmonico's
+Ben & Jack's
+Bobby Van's
+Frankie & Johnnie's
+Gramercy Tavern
+McSorley's Old Ale House
+Pete's Tavern
+P.J. Clarke's
+The Dead Rabbit
+Connolly's Pub
+Playwright Tavern
+Rosie O'Grady's
+Langan's
+Jimmy's Corner
+Rudy's Bar & Grill
+Joe Allen
+Sardi's
+Carmine's
+Guinness
+King Cole Bar
+Bemelmans Bar
+The Campbell
+Raines Law Room
+Please Don't Tell
+Employees Only
+Death & Co
+Attaboy
+Russian Tea Room
+Rainbow Room
+The Lambs Club
+Birdland
+Blue Note
+Village Vanguard
+Smalls Jazz Club
+Dizzy's Club
+Iridium
+Jazz Standard
+Smoke Jazz & Supper Club
+Minton's Playhouse
+Cotton Club
+Apollo Theater
+Half Note
+Sing Sing Karaoke
+Karaoke Boho
+Gagopa Karaoke
+Duet35
+Nobu
+Sushi Nakazawa
+Sushi of Gari
+Masa
+Sushi Seki
+Kura Sushi
+Blue Ribbon Sushi
+Haru Sushi
+Sugarfish
+Cote
+Jongro BBQ
+Kang Ho Dong Baekjeong
+Baekjeong
+Her Name Is Han
+Miss Korea BBQ
+Gaonnuri
+Kunjip
+Woorijip
+Don's Bogam
+Ippudo
+Ichiran
+Totto Ramen
+Momofuku
+Xi'an Famous Foods
+Joe's Shanghai
+Shun Lee
+The Halal Guys
+Gray's Papaya
+Papaya King
+Nathan's Famous
+Sabrett
+Levain Bakery
+Dean & DeLuca
+Eataly
+Zaro's Bakery
+Pret A Manger
+Le Pain Quotidien
+Joe Coffee
+Blue Bottle Coffee
+Gregorys Coffee
+Bluestone Lane
+La Colombe
+Think Coffee
+Birch Coffee
+Stumptown Coffee
+Irving Farm
+Fairway Market
+Gristedes
+D'Agostino
+Morton Williams
+Key Food
+Westside Market
+B&H Photo Video
+Adorama
+J&R Music World
+RadioShack
+Circuit City
+FAO Schwarz
+M&M's World
+Hershey's Chocolate World
+Toys R Us
+I Love New York
+Hudson News
+C.O. Bigelow
+Zitomer
+Boots
+Emigrant Savings Bank
+Apple Bank
+Ridgewood Savings Bank
+Dime Savings Bank
+Bowery Savings Bank
+Greenwich Savings Bank
+Signature Bank
+Amalgamated Bank
+Carver Federal Savings
+Banco Popular
+Chemical Bank
+Manufacturers Hanover
+Bankers Trust
+Brown Brothers Harriman
+Bank of New York Mellon
+Sterling National Bank
+Israel Discount Bank
+Lincoln Savings Bank
+Seamen's Bank for Savings
+Williamsburgh Savings Bank
+Astoria Federal
+New York Community Bank
+Knickerbocker Trust
+Guardian Life
+Mutual of New York
+AIG
+Chubb
+Travelers
+TIAA
+The Plaza Hotel
+The Peninsula
+The Langham
+Park Lane Hotel
+Essex House
+Mandarin Oriental
+The Algonquin
+The Iroquois
+Royalton
+Paramount Hotel
+Hotel Edison
+Row NYC
+The Lexington Hotel
+The Roosevelt Hotel
+The New Yorker
+Hotel Pennsylvania
+Edition Hotels
+The Knickerbocker
+Lotte New York Palace
+The Pierre
+Sherry-Netherland
+Plaza Athenee
+The Carlyle
+Warwick Hotel
+The Michelangelo
+The Benjamin
+The Kitano
+Library Hotel
+The Chatwal
+citizenM
+Pod Hotels
+YOTEL
+Arlo Hotels
+Hudson Hotel
+Ace Hotel
+The NoMad
+Baccarat Hotel
+Aman
+Hotel Wolcott
+Hotel Chelsea
+Gansevoort
+The Standard
+Gramercy Park Hotel
+Dream Hotel
+Casablanca Hotel
+Icon Parking
+Edison ParkFast
+Champion Parking
+Quik Park
+GMC Parking
+Manhattan Parking Group
+Central Parking
+Rapid Park
+Kinney System
+Meyers Parking
+Imperial Parking
+Paintbox
+Vanity Projects
+Tenoverten
+Olive & June
+Regal Nails
+Madame Paulette
+Hallak Cleaners
+Meurice Garment Care
+Jeeves
+Tide Cleaners
+Martinizing
+Majestic Theatre
+Shubert Theatre
+Booth Theatre
+Broadhurst Theatre
+Imperial Theatre
+Gershwin Theatre
+Winter Garden Theatre
+Palace Theatre
+Lyceum Theatre
+Belasco Theatre
+Hudson Theatre
+Lunt-Fontanne Theatre
+Al Hirschfeld Theatre
+August Wilson Theatre
+Ethel Barrymore Theatre
+Eugene O'Neill Theatre
+Walter Kerr Theatre
+Neil Simon Theatre
+Richard Rodgers Theatre
+Minskoff Theatre
+Marquis Theatre
+Nederlander
+New Amsterdam Theatre
+Lyric Theatre
+St. James Theatre
+Music Box Theatre
+Longacre Theatre
+Ambassador Theatre
+John Golden Theatre
+Studio 54
+Radio City Music Hall
+Carnegie Hall
+Ed Sullivan Theater
+Beacon Theatre
+Lincoln Center
+Metropolitan Opera
+City Center
+Shubert Organization
+Jujamcyn
+Playbill
+TKTS
+Rockefeller Center
+Chrysler Building
+Empire State Building
+MoMA
+Museum of Modern Art
+Metropolitan Museum of Art
+Guggenheim
+New York Public Library
+Grand Central Terminal
+Penn Station
+Port Authority
+Port Authority Bus Terminal
+Saks Fifth Avenue
+Bloomingdale's
+Bergdorf Goodman
+Barneys New York
+Lord & Taylor
+Century 21
+Tiffany & Co.
+Henri Bendel
+Hard Rock Cafe
+Planet Hollywood
+Bubba Gump Shrimp
+TGI Fridays
+Lucky Strike
+Bowlmor Lanes
+Bowlero
+Carolines on Broadway
+Gotham Comedy Club
+Comedy Cellar
+NewYork-Presbyterian
+Bellevue Hospital
+NYU Langone
+Lenox Hill Hospital
+Memorial Sloan Kettering
+Hospital for Special Surgery
+Metropolitan Transportation Authority
+MTA
+Con Edison
+New York Times
+Daily News
+New York Post
+Wall Street Journal
+NBC
+CBS
+ABC
+Fox News
+Bloomberg
+Hearst
+Conde Nast
+Viacom
+Optimum
+Citi Bike
+Yellow Cab
+Fox's U-bet
+Dr. Brown's
+Manhattan Special
+Canada Dry
+Polar Seltzer
+Vintage Seltzer
+Brooklyn Seltzer Boys
+Snapple
+Arizona Iced Tea
+Kobo
+One Vanderbilt
+Bank of America Tower
+4 Times Square
+One Times Square
+
+# ---------------------------------------------------------------- Chicago: the Loop and around it
+Portillo's
+Gold Coast Dogs
+Superdawg
+The Wiener's Circle
+Byron's Hot Dogs
+Jim's Original
+Maxwell Street Depot
+Fatso's Last Stand
+Gene & Jude's
+Jimmy's Red Hots
+Devil Dawgs
+Vienna Beef
+Wolfy's
+Murphy's Red Hots
+Hot Doug's
+Al's #1 Italian Beef
+Al's Beef
+Mr. Beef
+Johnnie's Beef
+Buona Beef
+Jay's Beef
+Pop's Italian Beef
+Lou Malnati's
+Giordano's
+Gino's East
+Pizzeria Uno
+Uno Pizzeria & Grill
+Pizzeria Due
+Pequod's Pizza
+Connie's Pizza
+Home Run Inn
+Vito & Nick's
+Pat's Pizza
+Aurelio's Pizza
+Rosati's
+Barnaby's
+Exchequer Restaurant & Pub
+Nancy's Pizza
+Edwardo's Natural Pizza
+Bacino's
+Pizano's
+Beggars Pizza
+Gibsons Bar & Steakhouse
+Gene & Georgetti
+Chicago Cut Steakhouse
+Harry Caray's
+Joe's Seafood, Prime Steak & Stone Crab
+RPM Steak
+Bavette's
+Swift & Sons
+Mastro's
+Keefer's
+Chicago Chop House
+Ditka's
+Erie Cafe
+Rosebud
+Hugo's Frog Bar
+Maple & Ash
+Kinzie Chophouse
+Fogo de Chao
+Buddy Guy's Legends
+Kingston Mines
+B.L.U.E.S.
+Rosa's Lounge
+Green Mill
+Jazz Showcase
+Andy's Jazz Club
+Winter's Jazz Club
+House of Blues
+Checkerboard Lounge
+Billy Goat Tavern
+The Berghoff
+Miller's Pub
+Monk's Pub
+Emmit's Pub
+Old Town Ale House
+Rossi's
+Kitty O'Shea's
+Brehon Pub
+Fado Irish Pub
+Goose Island
+Revolution Brewing
+Half Acre
+Lagunitas
+Old Style
+Schlitz
+Pabst Blue Ribbon
+Hamm's
+Malort
+Lake Effect Brewing
+Binny's Beverage Depot
+Marshall Field's
+Carson Pirie Scott
+Carson's
+Sears
+Sears Roebuck
+Montgomery Ward
+Wieboldt's
+Goldblatt's
+Mandel Brothers
+Neiman Marcus
+Kasia's Deli
+Andy's Deli
+Bobak's
+Wawel
+Podhalanka
+Greek Islands
+Athena Restaurant
+Artopolis
+Santorini
+Kronos
+Parthenon
+Manny's Deli
+Eleven City Diner
+Ed Debevic's
+Lou Mitchell's
+Valois
+White Palace Grill
+Golden Nugget
+The Original Pancake House
+Walker Bros
+Wildberry
+Intelligentsia
+Metric Coffee
+Dark Matter Coffee
+Sawada Coffee
+Bow Truss
+Big Shoulders Coffee
+Gaslight Coffee
+Ipsento
+Continental Illinois
+First National Bank of Chicago
+Harris Bank
+BMO Harris
+BMO
+Northern Trust
+LaSalle Bank
+Bank One
+American National Bank
+Exchange National Bank
+Corn Exchange Bank
+Wintrust
+Byline Bank
+MB Financial
+Old Second
+PrivateBank
+CIBC
+Prairie State Bank
+Calumet Federal Savings
+Fort Dearborn
+Chicago Title & Trust
+CNA
+Kemper
+Aon
+Combined Insurance
+Zurich
+Bankers Life
+Federal Reserve Bank of Chicago
+Chicago Board of Trade
+CME Group
+Chicago Mercantile Exchange
+Cboe
+Rookery
+Monadnock
+Marquette Building
+Reliance Building
+Carbide & Carbon Building
+Mather Tower
+Jewelers Building
+Inland Steel
+Leo Burnett
+Peoples Gas
+Commonwealth Edison
+ComEd
+Nicor Gas
+Illinois Bell
+Ameritech
+Motorola
+Zenith
+Sears Tower
+Willis Tower
+Kraft
+Mondelez
+Wrigley
+Quaker Oats
+Sara Lee
+Abbott
+Archer Daniels Midland
+Boeing
+Chicago Tribune
+Chicago Sun-Times
+WGN
+Crain's
+Playboy
+Encyclopaedia Britannica
+Rand McNally
+Palmer House
+The Drake Hotel
+Blackstone Hotel
+Congress Plaza Hotel
+Chicago Athletic Association
+Hotel Monaco
+Hard Rock Hotel
+Hotel Burnham
+Silversmith
+Hotel Allegro
+Hotel Julian
+Pendry
+LondonHouse
+Virgin Hotels
+The Hoxton
+Hotel EMC2
+Viceroy
+Thompson Hotels
+Swissotel
+Wyndham Grand
+Hotel Lincoln
+Freehand
+The Robey
+The Gwen
+The Talbott
+Radisson
+Radisson Blu Aqua Hotel
+Aqua Tower
+Tenenbaum's
+Cotter & Company
+Handy Andy
+Murphy's Bleachers
+Cubby Bear
+Sluggers
+Hi-Tops
+Kincade's
+Rockit Bar & Grill
+Chicago Theatre
+Oriental Theatre
+Cadillac Palace Theatre
+CIBC Theatre
+Goodman Theatre
+Auditorium Theatre
+Lyric Opera
+Civic Opera House
+Second City
+Steppenwolf
+Harris Theater
+Symphony Center
+Chicago Symphony Orchestra
+Arie Crown
+Lookingglass
+Art Institute of Chicago
+Field Museum
+Shedd Aquarium
+Adler Planetarium
+Museum of Science and Industry
+Navy Pier
+Merchandise Mart
+Chicago Transit Authority
+CTA
+Metra
+Pace
+Divvy
+South Shore Line
+Roosevelt University
+Columbia College Chicago
+School of the Art Institute
+University of Illinois Chicago
+UIC
+Robert Morris University
+Northwestern Memorial
+Rush University Medical Center
+Lurie Children's
+Stroger Hospital
+Cook County Hospital
+Jewel-Osco
+Dominick's
+Mariano's
+Treasure Island Foods
+Pete's Fresh Market
+Fox & Obel
+Potbelly Sandwich Shop
+Corner Bakery
+Protein Bar
+Big Star
+Xoco
+Frontera Grill
+Topolobampo
+Girl & the Goat
+Alinea
+The Purple Pig
+Quartino
+Rainforest Cafe
+Dick's Last Resort
+Garrett Popcorn
+Fannie May
+Frango
+Vosges
+Eli's Cheesecake
+Stan's Donuts
+Dinkel's
+Weber Grill
+Tootsie Roll
+Ferrara Candy
+Brach's
+Morton Salt
+Oscar Mayer
+LaCroix
+Midway Airlines
+ATA Airlines
+Chicago Red Stars
+Chicago Wolves
+Chicago Dogs
+Lake Point Tower
+Aon Center
+Franklin Center
+311 South Wacker
+Prudential Plaza
+Chase Tower
+Salesforce Tower
+Legacy at Millennium Park
+NEMA Chicago
+St. Regis Chicago
+Vista Tower
+River Point
+Citadel Center
+Daley Center
+Kluczynski Federal Building
+Mid-Continental Plaza
+Madison Plaza
+UBS Tower
+Trump International Hotel & Tower
+Marina City
+
+# ---------------------------------------------------------------- Miami Beach and Miami
+Cardozo Hotel
+The Colony Hotel
+Leslie Hotel
+Hotel Breakwater
+The Breakwater
+Clevelander
+Avalon Hotel
+Majestic Hotel
+Park Central Hotel
+Waldorf Towers
+Beacon Hotel
+The Pelican Hotel
+Hotel Victor
+The Tides
+Netherland
+Congress Hotel
+Winter Haven Hotel
+Crescent Resort
+Starlite Hotel
+Hotel Astor
+Delano
+The National Hotel
+The Raleigh
+The Sagamore
+Shelborne
+Fontainebleau
+Eden Roc
+The Kent
+The Webster
+Tiffany Hotel
+The Marlin
+Cavalier Hotel
+The Shepley
+Sherbrooke
+Casa Grande
+Casa Grande Suite Hotel
+The Betsy
+Lord Balfour
+Penguin Hotel
+Chesterfield Hotel
+Kenmore Hotel
+Taft Hotel
+Surfcomber
+Lafayette Hotel
+Dorchester Hotel
+The Gale
+Plymouth Hotel
+The Albion
+Hotel Croydon
+Royal Palm
+Nash Hotel
+Catalina Hotel
+Riviera
+Mondrian
+Mondrian South Beach
+Whitelaw Hotel
+The Julia
+Prince Michael
+Cadet Hotel
+Clinton Hotel
+Tropics Hotel
+Casa Casuarina
+Versace Mansion
+Cadillac Hotel
+The Nautilus
+Faena
+The Setai
+Shore Club
+SLS
+1 Hotel
+Soho Beach House
+Hotel Greenview
+President Hotel
+Ocean Five Hotel
+Boulevard Hotel
+Kimpton Angler's
+The Confidante
+Old City Hall
+News Cafe
+Mango's Tropical Cafe
+Mango's
+Wet Willie's
+Fat Tuesday
+Larios on the Beach
+Joe's Stone Crab
+Prime 112
+Big Pink
+Puerto Sagua
+David's Cafe
+Versailles
+La Carreta
+Havana 1957
+Sergio's
+El Rey de las Fritas
+Islas Canarias
+Latin Cafe 2000
+Pollo Tropical
+Cafe Bustelo
+Cafe Pilon
+La Llave
+Goya
+Malta Goya
+Materva
+Jupina
+Iron Beer
+El Palacio de los Jugos
+Jamba Juice
+Jamba
+Smoothie King
+Tropical Smoothie Cafe
+Robeks
+Pressed Juicery
+Jugofresh
+Joe & the Juice
+Juice Press
+Carrot Express
+Amorino
+Milani Gelateria
+Grom
+Venchi
+Azucar Ice Cream
+Frieze Ice Cream
+Dasher & Crank
+The Salty Donut
+Panther Coffee
+Under the Mango Tree
+Nikki Beach
+LIV
+Story Miami
+Mynt
+Basement Miami
+Twist
+Palace Bar
+Club Space
+E11even
+Mokai
+Mac's Club Deuce
+Ball & Chain
+Hoy Como Ayer
+Cafe La Trova
+Broken Shaker
+Sweet Liberty
+Juvia
+Sugar Rooftop
+Area 31
+Lost Weekend
+Garcia's Seafood
+Monty's
+Rusty Pelican
+Billy's Stone Crab
+Truluck's
+Red Fish Grill
+Ocean Prime
+Island Water Sports
+Ron Jon Surf Shop
+Billabong
+Quiksilver
+Roxy
+Rip Curl
+O'Neill
+Hurley
+Volcom
+Speedo
+Vilebrequin
+Orlebar Brown
+Everything But Water
+Ray-Ban
+Oakley
+Sunglass Hut
+Solstice Sunglasses
+Persol
+Maui Jim
+Costa del Mar
+Warby Parker
+Cuba Tobacco Cigar Co.
+El Credito
+La Gloria Cubana
+Cohiba
+Montecristo
+Partagas
+Padron
+Arturo Fuente
+Davidoff
+Romeo y Julieta
+Macanudo
+Miami Ink
+Love Hate Tattoo
+Tattoos by Lou
+Bang Bang
+ABC Stores
+Navarro
+Sedano's
+Presidente Supermarkets
+Dryclean USA
+BankUnited
+City National Bank of Florida
+Ocean Bank
+TotalBank
+Amerant
+Banesco
+Sabadell
+Coconut Grove Bank
+U.S. Century Bank
+Baptist Health
+Jackson Memorial
+Florida Power & Light
+FPL
+Carnival Cruise Line
+Royal Caribbean
+Norwegian Cruise Line
+Bacardi
+Univision
+Telemundo
+Lennar
+Miami Herald
+El Nuevo Herald
+LATAM
+Avianca
+Copa Airlines
+Aeromexico
+Silver Airways
+Eastern Air Lines
+Pan Am
+Pan American World Airways
+Chalk's Ocean Airways
+Rolls-Royce
+Bentley
+Maserati
+Lexus
+Cadillac
+Bass Museum
+The Wolfsonian
+New World Symphony
+Fillmore Miami Beach
+Jackie Gleason Theater
+Colony Theatre
+Byron Carlyle Theater
+Miami Beach Convention Center
+Art Basel
+Bal Harbour Shops
+Bayside Marketplace
+Florida International University
+FIU
+Miami Dade College
+Barry University
+Miami Hurricanes
+Continuum
+Continuum on South Beach
+Murano
+Murano Grande
+Portofino Tower
+ICON South Beach
+The Floridian
+The Yacht Club
+The Yacht Club at Portofino
+South Pointe Tower
+Apogee
+Bentley Bay
+Flamingo Point
+
+# ---------------------------------------------------------------- more national chains (delis, steakhouses, bars, cinemas, drinks, cars)
+Wienerschnitzel
+Jason's Deli
+McAlister's Deli
+Schlotzsky's
+Quiznos
+Blimpie
+Noah's Bagels
+Fleming's
+Bonefish Grill
+Joe's Crab Shack
+Legal Sea Foods
+McCormick & Schmick's
+Landry's
+Benihana
+Haagen-Dazs
+Ben & Jerry's
+Carvel
+Friendly's
+AMC Theatres
+Regal Cinemas
+Cinemark
+Alamo Drafthouse
+Brookstone
+Dillard's
+Belk
+Burlington
+Graduate Hotels
+Sonder
+Selina
+Philz Coffee
+Coffee Bean & Tea Leaf
+Gloria Jean's
+Heineken
+Corona
+Stella Artois
+Modelo
+Blue Moon
+Samuel Adams
+Schweppes
+7 Up
+Sunkist
+A&W
+Vitaminwater
+Topo Chico
+Perrier
+San Pellegrino
+Mint Mobile
+Visible
+Jeep
+Dodge
+Buick
+Jaguar
+Land Rover
+Volvo
+Alfa Romeo
+Fiat
+Acura
+Infiniti
+Mitsubishi
+Rivian
+
 # ---------------------------------------------------------------- looks
-# What real chains' logos look like, for the names above: a logo of samples/<city>-drive/logos.js may not pair these
+# What real chains' logos look like, for the names above: a logo of a city's or the national logos.js may not pair these
 # colours with these shapes on that kind of business. One per line:
 #   look: <a name above> | <kinds of business, or *> | <colours, or -> | <shapes: all of them; a|b is either>
 # Kinds are names.json's (fuel, coffee, bank, hotel ...) or a group of the check (food, shop, team). Colours: red
@@ -891,3 +1929,24 @@ look: Atlanta United | team | red black | stripes
 look: Georgia Tech | campus | yellow blue | letter:g
 look: Emory Healthcare | campus hospital | blue yellow | shield
 look: Georgia State University | campus | blue | animal
+look: Macy's | shop | red | star5
+look: Saks Fifth Avenue | shop | black | script
+look: Marshall Field's | shop | green | script
+look: Pan Am | airline | blue | globe|roundel
+look: Birdland | jazz | - | bird
+look: Playbill | theatre | yellow black | wordmark
+look: I Love New York | souvenir | red | heart
+look: Cafe Bustelo | coffee | yellow red | wordmark|figure
+look: Metropolitan Transportation Authority | transit | blue | roundel|ring
+look: Yellow Cab | * | yellow black | tile
+look: Ray-Ban | sunglasses | red | script
+look: Heineken | beer | green red | star5
+look: Corona | beer | blue yellow | crown
+look: Goose Island | beer | - | bird
+look: Guinness | * | - | harp
+look: Bacardi | * | - | bat
+look: Chicago Cubs | team | blue red | letter:c
+look: Chicago Bears | team | blue orange | letter:c
+look: Chicago Bulls | team | red black | animal
+look: Miami Dolphins | team | green orange | animal
+look: Miami Heat | team | red black | flame

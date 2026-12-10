@@ -26,8 +26,9 @@
 //   signAtlas(opts)
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { LIVERIES } from '../src/world/Liveries.js';
+import { loadCity } from './map/cities.mjs';
 import { encodeKtx2 } from './compress-textures.mjs';
 import { launchChrome } from './checks/lib.mjs';
 import { runCli } from './cli.mjs';
@@ -39,15 +40,24 @@ export const SIGNS = { band: [384, 64], box: [256, 96], pylon: [112, 256], disc:
 const OTHER_SIGNS = { crown: [448, 80], board: [448, 72], canopy: [448, 44] };
 
 export const SPEC = {
-  city: { type: 'string', def: 'atlanta', help: 'the city: reads samples/<city>-drive/names.json and logos.js' },
+  city: { type: 'string', def: 'atlanta', help: "the city's map id: reads names.json and logos.js in its folder (samples/<page>/) and the national brands' in samples/shared/brands/" },
   out: { type: 'string', help: 'output folder (default samples/public/<city>/signs/)' },
   sheet: { type: 'string', help: 'also write picture sheets <prefix>-<n>.png of every brand and place' },
   rdo: { type: 'number', def: 1, help: 'UASTC rate-distortion lambda (0 = off; higher = smaller, softer)' },
 };
 
-/** A city's names.json and its logo recipes: { names, logos: { BRANDS, PLACES } }. */
+const SHARED = path.join(ROOT, 'samples/shared/brands/');
+const readFolder = async (dir) => ({ names: JSON.parse(await fs.readFile(path.join(dir, 'names.json'), 'utf8')), logos: await import(pathToFileURL(path.join(dir, 'logos.js')).href) });
+/**
+ * A city's names.json and logo recipes, the national brands of samples/shared/brands/ (the same chains in every city)
+ * merged in: { names, logos: { BRANDS, PLACES }, shared: Set of the national brands' ids }. `city` is a map city's id
+ * (its folder comes from its city.manifest.json); 'shared' reads the national brands alone.
+ */
 export async function readNames(city) {
-  return { names: JSON.parse(await fs.readFile(path.join(ROOT, `samples/${city}-drive/names.json`), 'utf8')), logos: await import(new URL(`../samples/${city}-drive/logos.js`, import.meta.url).href) };
+  const nat = await readFolder(SHARED), shared = new Set(nat.names.brands.map((b) => b.id));
+  if (city === 'shared') return { names: { ...nat.names, places: [] }, logos: { BRANDS: nat.logos.BRANDS, PLACES: {} }, shared };
+  const own = await readFolder(loadCity(city).dir), all = nat.names.brands;
+  return { names: { ...own.names, brands: [...all.filter((b) => !b.livery), ...own.names.brands, ...all.filter((b) => b.livery)] }, logos: { BRANDS: { ...nat.logos.BRANDS, ...own.logos.BRANDS }, PLACES: own.logos.PLACES }, shared };
 }
 
 /**

@@ -1,5 +1,5 @@
-// The invented names (docs/WORLD_STANDARD.md section 9): Atlanta's names.json passes the name check
-// (tools/checks/names.mjs) with its logos (logos.js), the check catches a one-letter change, a swap of two neighbouring
+// The invented names (docs/WORLD_STANDARD.md section 9): the national brands (samples/shared/brands/) and every city's
+// names.json pass the name check (tools/checks/names.mjs) with their logos (logos.js), the check catches a one-letter change, a swap of two neighbouring
 // letters and, in a short name, a changed vowel of every denied name, and a logo built to every denied look (that
 // kind of business, those colours, those shapes), and the deny list stays out of the game (nothing in src/ or
 // samples/ reads it).
@@ -7,16 +7,30 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { checkNames, clashes, denyList, denyLooks, denyTargets, hues, lookClashes } from '../tools/checks/names.mjs';
+import { manifests } from '../tools/map/cities.mjs';
 
 let failures = 0;
 const check = (name, ok, got = '') => { if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${got !== '' ? `  (${got})` : ''}`); };
 
-const targets = denyTargets(denyList());
+const targets = denyTargets(denyList()), KINDS = ['wordmark', 'symbol', 'monogram', 'emblem', 'script', 'stacked'];
+const nat = await checkNames('shared', targets);
+check('the national brands pass the name check, every van livery a brand', nat.problems.length === 0, nat.problems.slice(0, 5).join('; '));
+check('15 to 30 national chains besides the van liveries', nat.counts.own >= 15 && nat.counts.own <= 30, `${nat.counts.own} chains, ${nat.counts.brands - nat.counts.own} livery brands`);
 const r = await checkNames('atlanta', targets);
 check('atlanta: names.json passes the name check', r.problems.length === 0, r.problems.slice(0, 5).join('; '));
-check('atlanta: every kind of logo is used, about a third pure wordmarks', ['wordmark', 'symbol', 'monogram', 'emblem', 'script', 'stacked'].every((k) => r.counts.kinds[k] >= 4), JSON.stringify(r.counts.kinds));
+check('atlanta: every kind of logo is used, about a third pure wordmarks', KINDS.every((k) => r.counts.kinds[k] >= 4), JSON.stringify(r.counts.kinds));
 check('atlanta: 60 to 80 brands of its own besides the van liveries, every place matched to map records',
   r.counts.own >= 60 && r.counts.own <= 80 && r.counts.records >= r.counts.places, `${r.counts.own} own brands, ${r.counts.places} places, ${r.counts.records} records`);
+
+// every other city with a names.json beside its manifest: its own local brands, the national ones merged in
+const others = Object.entries(manifests()).filter(([id, f]) => id !== 'atlanta' && fs.existsSync(path.join(path.dirname(f), 'names.json')));
+for (const [id] of others) {
+  const c = await checkNames(id, targets), n = c.counts;
+  check(`${id}: names.json passes the name check (neon, LED-screen ads and sign shapes in their shares)`, c.problems.length === 0, c.problems.slice(0, 5).join('; '));
+  check(`${id}: 30 to 45 local brands, every kind of logo used, every place matched to map records`,
+    n.local >= 30 && n.local <= 45 && KINDS.every((k) => n.kinds[k] >= 2) && n.records >= n.places, `${n.local} local, ${JSON.stringify(n.kinds)}, ${n.places} places, ${n.records} records`);
+}
+check('every city with a names.json is checked', others.length >= 3, others.map(([id]) => id).join(', '));
 
 // variants of every denied name made here, so no real name is written in this file
 const next = (c) => (c === 'z' ? 'b' : String.fromCharCode(c.charCodeAt(0) + (/[aeiou]/.test(String.fromCharCode(c.charCodeAt(0) + 1)) ? 2 : 1)));
