@@ -24,6 +24,15 @@
 //               green, a bicycle), car-park stall lines (mode 4), worn where tyres run, a hair raised;
 //               (wear) each 12 m of line worn by its own amount
 // Everything thin is box-filtered by its pixel footprint (rThin) or fades to its mean tone with distance.
+// The cache (RoadCache.js, opt-in: the define ROAD_CACHE): the layers above are drawn once into world-XZ texture levels
+// around the camera by the program roadCacheParts() makes (the same shader, their results written instead of lit, the
+// highest road where two lie one over the other, with its height), and a road pixel reads them: the level from its
+// footprint as the anisotropic filter takes it and its distance from the camera, textureGrad so a level's second mip
+// blends into the next, divided by the filtered coverage (the road's edge). The photo is in the cache too, at the
+// cache's resolution: laying its finer grain back on (its full sample over one at the cache's) doubled the aggregate's
+// speckle near the camera. A pixel more than 0.5 m from the cached height (a street under a deck, a freeway under a
+// street that crosses it), past the last level or over no cached road computes the layers as before, and so does the
+// rest of its 2 x 2 quad.
 // Freeway concrete (`freeway: 'concrete'`): pale slabs with sawn joints every 4.5 m instead of asphalt on motorways;
 // (wear) slab-to-slab tone, a replaced slab now and then (paler, unworn), tar over some joints, fine tining.
 // Names other patches read (samples/nyc-night/streetsurface.js, wet.js, samples/miami-drive/world.js): rPaint,
@@ -34,6 +43,7 @@ import { BIKE, GROUND } from './standard.js';
 import { markUniforms, MARK_VARYINGS, MARK_VERTEX, MARK_FUNCS, MARK_DECODE, MARK_SURFACE, MARK_LANES, MARK_CROSSING, MARK_AFTER } from './RoadMarkings.js';
 
 const F = (v) => v.toFixed(3); // a figure into GLSL
+const CACHE = new WeakMap(); // road material -> the cache's read uniforms (roadCacheParts)
 
 /**
  * asphalt: procedural canvas texture (8 m tile); pbr (optional): {map, normalMap, roughnessMap, size} photo set tiled at
@@ -48,6 +58,10 @@ const F = (v) => v.toFixed(3); // a figure into GLSL
 export function createRoadMaterial(asphalt, pbr = null, { detail = true, freeway = 'asphalt', wear = false } = {}) {
   const m = new THREE.MeshStandardMaterial({ map: pbr ? pbr.map : asphalt, roughness: 0.92, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
   const macro = { uMacro: { value: asphalt }, uMacroK: { value: 1 } }, marks = markUniforms();
+  // the cache's read path (ROAD_CACHE; RoadCache.js fills them): the two texture arrays, (camera x, -z from the origin,
+  // level 0's texel, level 0's reach), the origin (x, z), (levels, texels a side, 1 / anisotropy^2)
+  const cacheU = { uRcA: { value: null }, uRcB: { value: null }, uRcC: { value: new THREE.Vector4() }, uRcO: { value: new THREE.Vector2() }, uRcL: { value: new THREE.Vector4() } };
+  CACHE.set(m, cacheU);
   m.userData.markBoxes = marks.set; // RoadNetwork.meshes: the junctions hatched (RoadMarkings.js)
   if (pbr) {
     const r = 8 / (pbr.size || 3); // ribbon uv = metres / 8
@@ -58,7 +72,7 @@ export function createRoadMaterial(asphalt, pbr = null, { detail = true, freeway
   }
   m.defines = { ...(detail ? { ROAD_DETAIL: '' } : {}), ...(freeway === 'concrete' ? { ROAD_CONCRETE: '' } : {}), ...(detail && wear ? { ROAD_WEAR: '' } : {}) };
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, macro, marks.U);
+    Object.assign(sh.uniforms, macro, marks.U, cacheU);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
 attribute vec4 aRoad; attribute vec4 aRoad2; attribute vec4 aInt; attribute vec4 aRoad3; ${MARK_VERTEX[0]}
@@ -94,8 +108,46 @@ vec3 rBumpN(vec3 p, vec3 n, vec2 dH, float faceDir) { // three's perturbNormalAr
   return normalize(abs(det) * n - sign(det) * (dH.x * R1 + dH.y * R2));
 }
 ${MARK_FUNCS}
-uniform sampler2D uMacro; uniform float uMacroK;`)
+uniform sampler2D uMacro; uniform float uMacroK;
+#ifdef ROAD_CACHE
+uniform highp sampler2DArray uRcA; uniform highp sampler2DArray uRcB; uniform vec4 uRcC; uniform vec2 uRcO; uniform vec4 uRcL;
+#endif
+#ifdef ROAD_CACHE_WRITE
+layout(location = 1) out highp vec4 rcOut1;
+vec4 rcOutA, rcOutB;
+#endif`)
       .replace('#include <map_fragment>', `#include <map_fragment>
+float rPaint = 0.0; vec3 rPaintCol = vec3(0.86); float rTrack = 0.0; float rPatchK = 0.0;
+float rH = 0.0, rRough = 1.0, rMetal = 0.0; // relief (mm), roughness factor, metalness of deck joints
+#if defined(ROAD_CACHE) || defined(ROAD_CACHE_WRITE)
+float rcWy = cameraPosition.y + (vec4(-vViewPosition, 0.0) * viewMatrix).y; // the world height (the cache's check)
+#endif
+#ifdef ROAD_CACHE
+// ---- the cached layers (RoadCache.js): rcE, the level (fraction: toward the level's second mip), from the footprint
+// as the anisotropic filter takes it (rcLod) and the distance from the camera (the last 30 % of a level's reach blends
+// into the next)
+vec2 rcP = (vRoadP - uRcO) * vec2(1.0, -1.0), rcX = dFdx(rcP), rcY = dFdy(rcP);
+float rcXX = dot(rcX, rcX), rcYY = dot(rcY, rcY);
+float rcLod = 0.5 * log2(max(min(rcXX, rcYY), max(rcXX, rcYY) * uRcL.z)) - log2(uRcC.z);
+vec2 rcD = abs(rcP - uRcC.xy);
+float rcC = log2(max(max(rcD.x, rcD.y), 1e-3) / uRcC.w), rcCk = ceil(rcC);
+float rcE = max(rcLod, max(rcCk + max(0.0, (rcC - rcCk + 0.3) / 0.3), 0.0)), rcK = floor(rcE);
+// each derivative stretched to at least level rcE's texel (rcT, m), the longer one kept: the filter's mip is rcE's and
+// its anisotropy the pixel's own
+float rcS = exp2(-rcK) / (uRcC.z * uRcL.y), rcT = exp2(rcE) * uRcC.z;
+float rcFx = max(1.0, rcT * inversesqrt(max(rcXX, 1e-14))), rcFy = max(1.0, rcT * inversesqrt(max(rcYY, 1e-14)));
+vec4 rcA = textureGrad(uRcA, vec3(rcP * rcS, rcK), rcX * rcS * rcFx, rcY * rcS * rcFy), rcB = textureGrad(uRcB, vec3(rcP * rcS, rcK), rcX * rcS * rcFx, rcY * rcS * rcFy);
+vec4 rcN = rcB / max(rcA.a, 1e-3); // (roughness factor / 2, relief mm / 8 + 0.5, height / 16 m (fraction), 0.5 + (paint - metal) / 2)
+float rcUse = rcK < uRcL.x && rcA.a > 0.02 && abs(fract(rcN.b - rcWy / 16.0 + 0.5) - 0.5) < 0.5 / 16.0 ? 1.0 : 0.0;
+// one path for a whole 2x2 quad (the computed layers take derivatives, undefined where a quad's pixels part ways)
+rcUse -= abs(dFdx(rcUse)) + abs(dFdy(rcUse));
+rcUse -= abs(dFdx(rcUse)) + abs(dFdy(rcUse));
+if (rcUse > 0.5) {
+  rRough = 2.0 * rcN.r; rH = 8.0 * rcN.g - 4.0; rPaint = clamp(2.0 * rcN.a - 1.0, 0.0, 1.0); rMetal = clamp(1.0 - 2.0 * rcN.a, 0.0, 1.0);
+  diffuseColor.rgb = rcA.rgb / rcA.a;
+} else
+#endif
+{ // the layers, computed
 ${pbr ? `{ // the photo's own cracks, tiled every few metres, lined up into one endless crack down a lane: lift every texel
   // much darker than its neighbourhood (a blurred mip) back toward it, so the photo gives grain and tone only
   diffuseColor.rgb = max(diffuseColor.rgb, diffuse * texture2D(map, vMapUv, 4.5).rgb * 0.8);
@@ -111,8 +163,6 @@ ${pbr ? `{ // the photo's own cracks, tiled every few metres, lined up into one 
 // scale (a 32-texel mip against the canvas's mean) is taken out, the grain kept
 diffuseColor.rgb *= mix(1.0, texture2D(map, vMapUv, 10.0).g / max(texture2D(map, vMapUv, 5.0).g, 1e-3), 0.7);
 #endif`}
-float rPaint = 0.0; vec3 rPaintCol = vec3(0.86); float rTrack = 0.0; float rPatchK = 0.0;
-float rH = 0.0, rRough = 1.0, rMetal = 0.0; // relief (mm), roughness factor, metalness of deck joints
 {
   float sL = vRoad3.z, sR = vRoad3.w;  // shoulders: paved, outside the lane frame and its edge lines
   float ac = vRoad.x - 0.5 * (sL - sR), s = vRoad.y, hw = vRoad.z, pw = vRoad.w;
@@ -445,7 +495,11 @@ ${MARK_CROSSING}      paintWear *= 1.0 - rBand(dI, cw0 - 0.5, st1 + 0.5, aaS) * 
   rPaintCol = yellow > white ? vec3(0.86, 0.6, 0.08) : vec3(0.9, 0.9, 0.88);
   diffuseColor.rgb = mix(diffuseColor.rgb, rPaintCol, rPaint);
   ${MARK_AFTER}
-}`)
+}
+}
+#ifdef ROAD_CACHE_WRITE
+rcOutA = vec4(diffuseColor.rgb, 1.0); rcOutB = vec4(0.5 * rRough, clamp(0.125 * rH + 0.5, 0.0, 1.0), fract(rcWy / 16.0), 0.5 + 0.5 * (rPaint - rMetal));
+#endif`)
       .replace('#include <roughnessmap_fragment>', `${pbr ? '#include <roughnessmap_fragment>\nroughnessFactor *= rRough;' : 'float roughnessFactor = roughness * rRough;'}
 roughnessFactor = mix(roughnessFactor, 0.6, rPaint);
 #ifdef ENGINE_GBUFFER
@@ -463,7 +517,27 @@ engineGbRoughness = roughnessFactor;
 }
 #endif`);
   };
-  m.customProgramCacheKey = () => `roadster-road${pbr ? '-pbr' : ''}-9${detail ? 'd' : ''}${freeway === 'concrete' ? 'c' : ''}${'ROAD_WEAR' in m.defines ? 'w' : ''}`;
+  m.customProgramCacheKey = () => `roadster-road${pbr ? '-pbr' : ''}-9${detail ? 'd' : ''}${freeway === 'concrete' ? 'c' : ''}${'ROAD_WEAR' in m.defines ? 'w' : ''}${'ROAD_CACHE' in m.defines ? 'r' : ''}`;
   return m;
+}
+
+/**
+ * The road cache's side of a road material (RoadCache.js): the read path's uniforms (read under the define ROAD_CACHE,
+ * which the cache sets) and the material of the program that writes the cache: the road's own shader and the patches
+ * chained on it (its onBeforeCompile as it is when that program compiles), the layers' results written instead of lit
+ * to two targets (albedo, coverage 1; roughness factor / 2, relief mm / 8 + 0.5, height / 16 m (fraction: 6 cm steps),
+ * 0.5 + (paint - metalness) / 2: a manhole's lid is not painted).
+ * @param {THREE.MeshStandardMaterial} m  a material from createRoadMaterial
+ */
+export function roadCacheParts(m) {
+  const w = new THREE.MeshStandardMaterial({ map: m.map, side: THREE.DoubleSide, blending: THREE.NoBlending, fog: false });
+  w.color = m.color; // shared: a city's tint of the asphalt (Chicago) reaches the cache
+  w.defines = { ...Object.fromEntries(Object.entries(m.defines).filter(([k]) => k.startsWith('ROAD_') && k !== 'ROAD_CACHE')), ROAD_CACHE_WRITE: '' };
+  w.onBeforeCompile = (sh, r) => {
+    m.onBeforeCompile(sh, r);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor = rcOutA; rcOut1 = rcOutB;');
+  };
+  w.customProgramCacheKey = () => `${m.customProgramCacheKey()}|cache-write`;
+  return { uniforms: CACHE.get(m), writer: w };
 }
 

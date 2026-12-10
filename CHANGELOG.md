@@ -1,6 +1,40 @@
 # Changelog
 
 ## Unreleased
+- Cached road surface (ENGINE.md "Cached road surface"; `new MapWorld({ roads: { cache: true } })`, off in both of the
+  city kit's tiers, `?set=world.roadCache:true` for the A/B): the road material's layers (paint, cracks, patches,
+  wear, relief, roughness) are drawn once into textures around the camera and every road pixel reads two texels
+  instead of computing them (runtime virtual texturing on a clipmap, `src/world/RoadCache.js`).
+  - The cache: world XZ from above, 6 levels of 1024 x 1024 texels from 7.8 mm to 25 cm a texel (out to 3.5 m ...
+  112 m from the camera; past that the road computes), two mips a level so a level blends into the next through the
+  trilinear filter, toroidal updates (a camera that moved 32 texels of a level redraws only the strips that came in,
+  through the road's own program and only the 32 m cells under them), a level the camera jumped out of filled whole
+  one a frame. 62 MiB of GPU memory (two RGBA8 arrays, 60 MiB, and a 16-bit depth buffer) and 3.7 MB of JS heap.
+  - Stacked roads: the writes are depth tested from above, so the cache holds the highest road with its height; a
+  pixel more than 0.5 m from it (a street under a deck, Atlanta's lowered freeway under a crossing street) computes
+  its layers, with the rest of its 2 x 2 quad. Miami's wet look applies on top as before; night New York keeps
+  computing (`roads.cache: false`: its wet street changes the layers themselves).
+  - Measured (M4, `npm run perf`, cache off to on, desktop tier): Atlanta downtown 12.56 to 12.20 ms, merge 11.47 to
+  11.05, skyline 11.13 to 10.65; Chicago el 13.50 to 12.78, bridge 12.66 to 12.07, lake 12.27 to 11.99; Miami chase
+  14.69 to 14.58, strip 12.86 to 12.58, beach and car the same; night New York the same. An interleaved A/B on
+  Atlanta (2 rounds x 5 runs) agrees: -0.36, -0.48, -0.45 ms. The phone tier (`detail: false`, the cheaper layers):
+  -0.06 to +0.08 ms, no gain, so it stays off there.
+  - Detail per millisecond (`detail-metric.mjs`, Atlanta, cache off to on): desktop downtown +2.5 %, merge +3.6 %,
+  skyline +5.1 % (the same visible triangles in less time); the phone tier +2.5, -1.1 and -0.7 %. Its render targets
+  +62.0 MiB (the cache), the magnified share up (downtown 4.7 to 11.2 %: the near road now reads a texture coarser
+  than its pixels, where the layers were computed at every pixel).
+  - The drive (`played-frame.mjs --route`, 60 s, 1920x1080, vsync on, one run each): Atlanta median 19.9 to 19.6 ms,
+  p99 22.4 to 22.1, longest 25.2 to 24.7, frames over 25 ms 1 to 0 (none over 50 either way), the GPU timer 27.9 to
+  26.9 ms; Chicago's median, p99 and longest the same (16.7, 17.8, 18.6), its GPU timer 30.5 to 28.4 ms. The strips
+  redrawn as the car moves add 0.2 to 0.3 ms to the main thread's tick.
+  - Pictures: the near road a little softer (each level's texel is 2.7 to 5.5 desktop pixels across the view within
+  its reach, at 2268x1473 and a 62 degree view): 2 to 7 % of a view's pixels change by more than 8 of 255 on
+  Atlanta's bench views and close shots of paint, wear, a freeway and a deck, Chicago's views 3.5 to 4.3 %, Miami's
+  0 to 1.9 % (the mean change at most 2.4 of 255); night New York the same to the bit. Moving shimmer
+  (`flicker-move.mjs`, Atlanta) the same or lower (drive 0.714 to 0.697, turn 0.544 to 0.494); `flicker.mjs` passes.
+  - `npm run perf` and `detail-metric.mjs` take `--query=` (added to every page's URL) for an option's A/B.
+  - Checks: `test/road-cache.mjs` (the toroidal update against a full redraw, strips, the origin's tiling, the cell
+  index).
 - Cached shadow map (ENGINE.md "Cached shadow map"; `new Atmosphere({ shadows: { cache: true } })`, on in the city
   kit's desktop tier, `?set=shadows.cache:false` or `:true` for the A/B): the near cascade draws its static casters into
   a cache 15 % wider on every side only when they change, and every frame starts from a copy of it

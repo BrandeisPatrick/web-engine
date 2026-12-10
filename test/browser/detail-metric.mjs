@@ -22,7 +22,8 @@
  * Options: --out=f.json (every number), --compare=old.json (the change against an earlier --out; with --to=new.json
  * between two saved runs, no browser), --from=perf.json
  * (perf's times instead of measuring), --repeats (5), --frames (24), --groups=N (the N groups wasting the most
- * triangles per pose, by scene path; 5), --headed.
+ * triangles per pose, by scene path; 5), --headed, --query='set=world.roadCache:true' (added to the page's URL: an
+ * option's A/B).
  * Every run first draws the known scene of detail-metric-page.js (a grid half hidden, instanced, batched, skinned, a
  * custom vertex shader, cut-outs, a zero-alpha blend, a magnified and a minified texture) and stops if a count is off.
  * It measures time: run it in the main GPU queue under quiet.sh (docs/CHECKS.md). Exit code 0, or 1 on any failure.
@@ -157,7 +158,7 @@ async function measureView(id) {
   await context.addInitScript(trackTextures);
   const page = await context.newPage(), errors = watchErrors(page);
   try {
-    const s = await loadSample(page, `${vite.base}${pagePath}?bench=1&size=${size.w}x${size.h}&quality=${v.tier}`, errors);
+    const s = await loadSample(page, `${vite.base}${pagePath}?bench=1&size=${size.w}x${size.h}&quality=${v.tier}${args.query ? `&${args.query}` : ''}`, errors);
     if (s.status !== 'ready') throw new Error(`${id}: ${s.note}${errors.length ? `\n  ${errors.join('\n  ')}` : ''}`);
     if (!await evalStep(page, errors, s, pageSetup, `${vite.base}${MODULE}`, { what: 'setup' })) throw new Error(`${id}: the measuring module loaded another three.js than the page's`);
     const poses = await evalStep(page, errors, s, () => window.__sample.poses.slice(), undefined, { what: 'poses' });

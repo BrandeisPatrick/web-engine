@@ -31,6 +31,8 @@ const SUITES = [
   { file: 'road-merges.mjs' },
   // road markings read from the map (world/RoadMarkings.js, standard 1.6): turns, stop bars, yield lines, box, bus lane
   { file: 'road-markings.mjs' },
+  // the road cache's addressing (world/RoadCache.js): every texel of a level its own cell after any move, the cell index's strips
+  { file: 'road-cache.mjs' },
   // the map builder's outlines (tools/bake-map.mjs --area, --add): the cut, the ends, the facilities, an add that moves nothing
   { file: 'bake-area.mjs' },
   // the synthetic metro map of tools/checks/map-scale.mjs: the same seed the same map, Atlanta's densities

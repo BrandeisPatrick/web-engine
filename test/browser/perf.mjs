@@ -19,7 +19,8 @@
 //   node test/browser/perf.mjs --update --log="what changed"      ratchet: accept improvements as the new baseline
 //   node test/browser/perf.mjs --update --accept="why"            accept a regression or an image change on purpose
 //   node test/browser/perf.mjs --dropped="what was tried, why it lost"   record a dropped experiment in bench/LOG.md
-// Options: --repeats (5), --frames (24), --headed, --config (another vite config), --json (print the result as JSON).
+// Options: --repeats (5), --frames (24), --headed, --config (another vite config), --json (print the result as JSON),
+// --query='set=world.roadCache:true' (added to every page's URL: an option's A/B against the baseline; not with --update).
 // Exit code: 0 no regression, 1 a regression / guard failure / error, 2 inconclusive (noise).
 // Files: bench/budgets.json (goals), bench/baseline/<machine>.json (committed: the last accepted numbers; its git
 // history is the performance history), bench/LOG.md (committed: one row per accepted or dropped change),
@@ -35,6 +36,8 @@ import {
 const args = parseArgs();
 const REPEATS = Math.max(3, Number(args.repeats) || 5), FRAMES = Math.max(4, Number(args.frames) || 24);
 const UPDATE = !!args.update, COSTS = !!args.costs, ACCEPT = typeof args.accept === 'string' ? args.accept : args.accept ? 'accepted' : '';
+const QUERY = typeof args.query === 'string' && args.query ? `&${args.query}` : '';
+if (QUERY && (args.update || args.dropped)) throw new Error('--query measures a variant: it cannot update the baseline or the log');
 const NOTE = typeof args.log === 'string' ? args.log : '', DROPPED = typeof args.dropped === 'string' ? args.dropped : '';
 const TOL = { ms: [0.04, 0.15], drawCalls: 0.05, triangles: 0.05, heapMB: 0.10, assetMB: 0.03, spread: 0.06, imgMean: 0.35, imgOver8: 1.0 };
 const benchDir = path.join(repoRoot, 'bench');
@@ -122,7 +125,7 @@ async function measureView(id, { costs = false } = {}) {
   await context.addInitScript(() => { try { performance.setResourceTimingBufferSize(20000); } catch { /* not supported */ } });
   const page = await context.newPage(), errors = watchErrors(page);
   try {
-    const url = `${vite.base}${pagePath}?bench=1&size=${size.w}x${size.h}&quality=${v.tier}`;
+    const url = `${vite.base}${pagePath}?bench=1&size=${size.w}x${size.h}&quality=${v.tier}${QUERY}`;
     const s = await loadSample(page, url, errors);
     if (s.status === 'skipped') return { id, skipped: 'the page has no bench harness (window.__sample)' };
     if (s.status !== 'ready') throw new Error(`${id}: ${s.note}${errors.length ? `\n  ${errors.join('\n  ')}` : ''}`);

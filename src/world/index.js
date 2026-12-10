@@ -5,6 +5,7 @@ export { TileStreamer } from './TileStreamer.js';
 export { MAP_KEYS, assetBase, validateMapData, loadMapData, prepareMapData, findSpawn, generateProceduralCity, outerBake, Charted } from './MapData.js';
 export { Terrain, GroundSurface, sampleLevel, drapePolygon, clipConvex, latticeSplit, groundQuery } from './Terrain.js';
 export { RoadNetwork, RBIT, roadStyle, createRoadMaterial, createTactileMaterial, SolidBuf, samplePolyline, quadUp, DEFAULT_DECK_HOLD, WALK } from './RoadNetwork.js';
+export { RoadCache } from './RoadCache.js'; // the road's layers read from textures around the camera (MapWorld roads.cache)
 // the ground where the driver looks: the sidewalks' walk material and its city styles, mown lawns, car parks in bays
 export { createWalkMaterial, walkStyle, WALK_STYLES, LAWN, layoutLot } from './Ground.js';
 export {

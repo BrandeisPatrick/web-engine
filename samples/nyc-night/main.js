@@ -70,7 +70,9 @@ startCity({
     spawn: { road: /^7th Avenue$/ },
     // decks by the world standard (section 2; the map's designed places: map-edits.json); ladder crosswalks, red bus
     // lanes, "don't block the box" (RoadMarkings.js)
-    roads: { bridgeRules: true, markings: 'nyc' },
+    // cache false: the wet street (wet.js, streetsurface.js) changes the road's layers themselves, so they are computed
+    // per pixel here even where the tier caches them (world/RoadCache.js)
+    roads: { bridgeRules: true, markings: 'nyc', cache: false },
     // Midtown: shop fronts on nearly every street-facing ground floor (Buildings.js storeProb, opt-in; shop fronts: groundfloors.js)
     // massing off: crowns.js, rooftops.js and groundfloors.js dress the towers, and the engine's massing cost 0.2 ms a
     // bench pose on a page already at the edge of 60 frames a second at 3440x1440

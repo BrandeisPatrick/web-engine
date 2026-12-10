@@ -48,6 +48,7 @@ import { makeFacadeTextures, loadPbrTextures, PBR } from './FacadeTextures.js';
 import { BuildingBuilder, TileBuildingBuilder, BuildingHeights, createFacadeMaterials, releaseTileBuffers } from './Buildings.js';
 import { TileStreamer } from './TileStreamer.js';
 import { RoadNetwork, createRoadMaterial, RBIT, SolidBuf, deckTop } from './RoadNetwork.js';
+import { RoadCache } from './RoadCache.js';
 import { createWalkMaterial, walkStyle, LAWN, layoutLot, lotDetail, GroundDecals, treePits } from './Ground.js';
 import { GROUND } from './standard.js';
 import { Props } from './Props.js';
@@ -405,6 +406,9 @@ export class MapWorld {
 
     P(0.96, 'Finalising');
     this._chunkStatic();
+    // roads.cache: the road's layers drawn into textures around the camera, read instead of computed (RoadCache.js)
+    const roadMesh = o.roads && o.roads.cache && this.renderer && this.group.children.find((m) => m.name === 'roads');
+    if (roadMesh) this.roadCache = new RoadCache(this.renderer, this.mat.road, roadMesh);
     if (this.traffic) await this.traffic.ready; // the traffic worker builds its sim while the static meshes are tiled
     // the detail ring's programs, compiled by the warm-up under the loading screen, not when the first car comes near in
     // play (6 compiles in nyc-night)
@@ -1405,6 +1409,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     }
     if (this.atmo.version !== this._timeVersion) this._applyTime();
     if (cameraPos) this.atmo.update(cameraPos);
+    if (this.roadCache && cameraPos) this.roadCache.update(cameraPos);
     if (this.waterfront) this.waterfront.update(dt, cameraPos, this.time, this.atmo);
     else this.mat.water.userData.u.uTime.value = this.time;
     this.props.update(dt, cameraPos, this.atmo.darkness, this.time, this._viewInfo(cameraPos));

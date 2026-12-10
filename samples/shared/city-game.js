@@ -269,7 +269,7 @@ async function boot(game, tag) {
     // on past the outline (world/Edges.js; a box map ignores it); ?noedges leaves it out
     edges: flag('noedges') ? undefined : { inset: EDGE, thin: !game.desk, ...look.edges },
     ground: flag('noground') ? undefined : look.ground, // sidewalks, lawns, car parks (world/Ground.js)
-    roads: { detail: S.world.detail >= 1, ...look.roads }, // the phone tier draws the cheaper road surface
+    roads: { detail: S.world.detail >= 1, cache: !!S.world.roadCache, ...look.roads }, // the phone tier draws the cheaper road surface; roadCache: world/RoadCache.js
     // the desktop tier turns on the buildings' massing (Buildings.js style.massing: crowns, lobbies, piers, attic
     // parapets, base courses, entrances, mechanical floors, the street-canyon light); a city's own style can say false
     buildings: { detailFloors: S.world.detailFloors, tileSize: S.world.buildingTile, cellSize: S.world.buildingCell, windowShadows: S.world.windowShadows, ...look.buildings, kit: bkit, style: { massing: game.desk, ...(look.buildings && look.buildings.style) } },
