@@ -1,6 +1,46 @@
 # Changelog
 
 ## Unreleased
+- Sectors, second part (step 7 of growing the maps; ENGINE.md "Sectors"): the colliders are kept per sector from the
+  load on, the ground raster's far pages packed, and the load's large arrays handed back at once instead of at a full
+  collection a minute into the drive.
+  - `ColliderGrid.page(size, true)` keeps every box in its sector as it is added and every sector live until the first
+    `focus`, which lets go of the far ones; a streamed `MapWorld` pages its grid when it is made, so its first
+    `update()` no longer packs every box (98 ms headless in Atlanta; the first focus takes 5 ms).
+  - `PagedRaster.pack(x, z, radius, max)` keeps the byte pages past `radius` run-length packed (a city's about 13
+    times smaller, the long map's about 50) and a read or write opens one again; a streamed `MapWorld` packs one a frame
+    past `streaming.rasterRadius` (1,500 m).
+  - `releaseArray(a)` (render/Memory.js) detaches an array nothing else reads, handing its memory back at once. Used
+    for each texture map decoded into the PBR arrays and for the two arrays once uploaded (`freeAfterUpload(t, own)`,
+    `makeDataArrayTexture(..., { own })`), a grown buffer's old copy (roads, sidewalks and structures, the vehicles'
+    part builders, the map edge's pieces) and a road buffer's arrays once its mesh is built. The map edge's pieces
+    grow float32 arrays instead of plain arrays, a paged terrain level samples without a closure per point, and the
+    wall kit's batched meshes drop their arrays after the upload on the desktop tier too.
+  - The static vertex arrays dropped after their upload no longer wait for a full collection: a geometry whose arrays
+    nothing else views (`userData.ownArrays`: every MeshChunker tile, the wall kit's batches) hands them back at its
+    upload, and `chunkMesh(mesh, { release: true })` (MapWorld's chunking; not a full build's buildings) hands back
+    the merged mesh's arrays once its tiles are cut. The four cities build the same meshes to the bit.
+  - In the browser, Atlanta (built copies of the base, 72f514e, and the tip; two pairs alternated): the phone's heap
+    high-water mark while loading 1,181 and 1,173 MB to 718 and 773, the desktop's 1,933 and 1,751 to 1,414 and 1,402;
+    the desktop heap at ready, as the drive starts with it, 1,943 and 1,748 MB to 839 and 803 (its ArrayBuffers 1,494
+    and 1,445 to 471 and 463); after GC 399 to 371 and 366 MB on the desktop, 260 to 255 and 257 on the phone;
+    standing 383 to 347 and 255 to 246. Ready in the same time (11.1 and 8.3 s): the world's phases take 0.1 to 0.3 s
+    longer (handing memory back is paid at once) and the warm-up as much less. The phone's heap at ready is 585 and 644
+    MB against 477 and 483: the base's load went high enough for a full collection before ready, the tip's does not, so
+    its highway drive starts with the same heap (626 MB against 622) and the first full collection, about 100 s in,
+    frees 444 MB against 411 (no frame over 50 ms in either; the longest 37.2 and 35.5 ms against 45.8 and 35.9).
+    The desktop's highway drive starts with 871 MB of heap instead of 1,804 (at most 1,247 instead of 2,074) and its
+    first full collection frees 512 MB instead of 1,404; median 13.4 and 13.3 ms (13.4 and 13.4), triangles at most
+    5.3 and 5.8 M (the same), and it fails as the base does: one frame over 50 ms in the first leg as that collection
+    runs (60.5 ms, 73.2 before) and two render stalls in the second (102.2 and 83.4 ms; 106.9 and 53.7, the longest at
+    the same place). `npm run perf`'s 25 views draw the same pictures (the same hashes, draw calls and triangles) at
+    the same frame times; Atlanta's bench heap 509 to 474 MB, its phone's 301 to 290.
+  - Checks: `tools/checks/long-map.mjs` reads the heap at ready before a GC beside after it, `--arrays` sums every
+    array of 1 MB and up the load made by where and what of it is still in memory at ready, `--held` lists the
+    arrays the meshes hold and every typed array the world reaches, `--query` adds a city's switches to the URL;
+    `world-load.mjs --sectors` loads as a streamed world does and `--held` lists the meshes' arrays.
+  - Not done in this part: the road build per sector, the placement of ground, verge, props, kits and trees with
+    sector seeds, and the colliders made per sector (ENGINE.md "Sectors", "Not yet", says what each needs).
 - Sectors, first part (step 7 of growing the maps; ENGINE.md "Streaming", "Sectors"): the static colliders are kept
   per 256 m sector and live only near the camera, and the load makes much less long-lived garbage.
   - `ColliderGrid.page(size)` packs every box into the sector of its centre (about 70 bytes a box instead of about
