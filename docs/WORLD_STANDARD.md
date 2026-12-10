@@ -32,7 +32,8 @@ girder decks. Rule 1.6's
 junction marks are in all four cities (`test/road-markings.mjs`); New York and Atlanta paint them in their own style,
 Chicago and Miami in the default one. Rule 1.12 (a road as flat as it is drawn) and rule 2.4's vertical curves hold
 in all four cities (`test/road-smoothness.mjs`), with the places not fixed yet listed; Atlanta's cutting is held to
-5 cm and 10 % until its ramps' overlaps and gores are rounded.
+5 cm and 10 % until its ramps' overlaps and gores are rounded. Rule 1.13 (a road curves as it is driven) is in the
+four maps (eased by `tools/align-roads.mjs` on 9 December 2026); banking is not built.
 
 Figures are metres. They are United States practice (AASHTO "Green Book", the Interstate standards, NACTO's
 urban street guide) rounded to a decimetre. Where the game departs from the real figure it says so.
@@ -249,6 +250,41 @@ Rules that go with the table:
     the outer corner of a service drive's sharp bend) and Atlanta's cutting held to a step
     of 5 cm and a change of grade of 10 % (two ramps side by side at different heights, a ramp leaving the main line at
     its gore), its places printed.
+13. **A road curves as it is driven, not in straight pieces.** OpenStreetMap draws a curve as a few straight pieces
+    and the bake's simplification keeps their corners: drawn as given, a street zigzags and a ramp is a polygon. The
+    bake lays each road's centre line out again (`tools/align-roads.mjs`, `ALIGN` in standard.js), as road design
+    does: ways are chained into through routes where one goes on as another (two way ends meet and nothing else), and
+    each corner is spread along the route as an easing curve (curvature rising and falling linearly: a clothoid in and
+    out) over at most 120 m on a motorway, 100 m on a trunk road, 60 m on a ramp, primary or secondary road, 50 m on a
+    tertiary road and 40 m on the rest, short enough that the line moves at most 1 m off the mapped one (2 m on
+    motorways and trunk roads). The line is then pulled back exactly onto every junction node and way end, so
+    crossings, the map's ends and the edit list's way names (a class and two ends) stay where the map has them; the
+    pull eases in and out between two such nodes (no kink at a node, the line tilted at most 2 degrees). Kept as
+    corners: a junction's of 30 degrees or more, and one whose curve would be tighter than half the road's width plus
+    1 m (its inner edge would fold). A turn under 2.5 degrees is left as drawn. A route that the curve brings nearer a
+    building or the carriageway beside it than the mapped line (rule 5's measures), or nearer the other way of a gore
+    where their pavings overlap (a ramp and the carriageway it leaves or joins, running the same way: in Atlanta's
+    cutting the ramp climbs beside the main line, and a ramp eased up to 0.9 m nearer put its paving over the
+    Connector's lanes: steps of 43 cm), or nearer a road at another level that a deck runs along above or below it, is
+    laid again with a smaller shift (1 m, then 0.5 m), and left as mapped if that is not enough. A route with a way
+    the city's edit list names in a `mapped` step keeps its mapped line: where the easing breaks a gate no rule here
+    foresees (Atlanta: Spring Street and the northbound Connector beside the cutting, each moved under 0.3 m, moved
+    the heights the cutting solves by up to 20 cm; an on-ramp eased by 0.46 m lost the roadside kit's guidance along
+    40 m of its edge). The two carriageways of a divided road are eased each on its own; the gap between them changes
+    by under 0.2 m at the median and at most 1.4 m (Miami's trunk road). Service ways (driveways, alleys, car-park
+    roads) keep their mapped lines: driven slowly, and easing them would add half again to a map's road vertices. So
+    do decks: the bridge rules (section 2) solve a deck's heights, barriers and openings from its line, and an eased
+    deck on Chicago's Lake Shore Drive left a drop beside its edge without a barrier. Where one way goes on as another
+    on the ground turning under 45 degrees, the two ends are mitred to each other (`RoadNetwork.joinEnds`), as decks
+    are (rule 12): square ends left a notch of open ground on the outside of the turn and paving drawn twice inside.
+    Service ways keep square ends (a driveway's short pieces round a sharp bend folded when mitred: a 1.4 cm step in
+    Atlanta). **Gate**: `bends` in `tools/road-smoothness.mjs` reads every drawn centre line each metre outside the
+    junctions' boxes; a bend is a metre turning more than 5 degrees (`ALIGN.bend`; a corner kept by the rule counts),
+    a notch a join of two ways whose end lines differ by more than 5 degrees. `test/road-smoothness.mjs` fails a map
+    whose main roads (motorway to tertiary, each class with 1 km or more) have more than 3 bends per km, and prints
+    the rest by class and the notches. Not built: banking (a curve's superelevation), and the notches on service ways,
+    where a deck's end meets a ground road (the deck solver sets that end) and where two ways meet turning 45 degrees
+    or more.
 
 ## 2. Bridges
 
@@ -486,7 +522,9 @@ A bridge is a road that passes over something. That is the whole definition, and
 - `test/road-smoothness.mjs` holds rule 1.12 in the four cities: it walks both wheel tracks of every lane every
   0.5 m as the car's physics reads them, on into the next road where the lane runs on, and fails on a step over 1 cm or a change of grade over 5 % in 4.5 m that is
   not in its list of known places (each with its reason); in Atlanta's cutting it fails over 5 cm or 10 % and prints
-  the places under that; it prints the places where a wheel reads over 5 cm off the road drawn, not judged.
+  the places under that; it prints the places where a wheel reads over 5 cm off the road drawn, not judged. It holds
+  rule 1.13 too: more than 3 bends per km on a main road's centre line fails; the other classes and the notches are
+  printed.
 - `test/deck-barriers.mjs` holds rule 2.5's barriers in every city: it walks every edge of every deck and fails on
   any metre with a drop beside it and neither a barrier collider (1.1 m) nor another road at the deck's height, and
   drives the city car into a sample of them at 20 and 40 m/s, 10 to 45 degrees, failing if it leaves the deck.

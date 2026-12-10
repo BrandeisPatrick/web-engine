@@ -26,6 +26,7 @@ system temp folder. Coordinates are the bake frame: metres from the map's centre
 | Does our map leave out a real road, narrow it, or build one that is not there? | `node tools/checks/map-vs-osm.mjs <city> [--png=out.png]` | only what is on purpose: Atlanta 486 m cut (its covered side streets and a few ramps), Chicago 323 m, New York and Miami 0 | 30 s first, 1 s cached; no | "Look at your map. You can use Google Maps." |
 | Do two road surfaces fight over the same ground (standard 1.7)? | `node --import ./test/helpers/dom-shim.mjs tools/road-overlaps.mjs <city.json> [--prepare=module:export] [--cut]` | 0 places in every city (Atlanta, Chicago, New York, Miami); `test/road-overlaps.mjs` in `npm test` fails on any | 6 to 11 s; no | "The asset is flashing irregularly." "Is there a way to quickly diagnose where?" |
 | Is a road under the ground, or below the ground beside it with no wall (standard 2.1c)? | `node --import ./test/helpers/dom-shim.mjs tools/checks/buried-roads.mjs <city \| city.json>... [--list=N]` | 0 places of either kind in every city but one known `drop` in Atlanta; `test/buried-roads.mjs` in `npm test` fails on any other | 4 to 7 s a city; no | Freedom Parkway east of Boulevard ran under an unbroken lawn in the game |
+| Does every road curve as it is driven, with no zigzag and no notch where one way goes on as another (standard 1.13)? | the same suite: its bends lines; any map: `bends(world)` in `tools/road-smoothness.mjs` (the tool's CLI prints the worst) | `PASS  <city>: main roads under 3 bends over 5 deg in a metre per km` in every city; the other classes and the notches printed | with the line below; no | The owner, after driving Atlanta: many roads zigzag instead of curving |
 | Is every lane as flat as it is drawn (standard 1.12)? | `node --import ./test/helpers/dom-shim.mjs test/road-smoothness.mjs [--city=...]`; any map: `tools/road-smoothness.mjs <city.json> [--prepare=module:export] [--roads=module:export]` | every line PASS: no step over 1 cm and no change of grade over 5 % in 4.5 m outside its known list (in Atlanta's cutting none over 7 cm or 10 %, the rest printed) | 30 s; no | "The road is not very flat. Sometimes also it looks flat, but it's not very flat." |
 | What does our map look like here? | `node tools/checks/draw-map.mjs <city> <out.png> [--box=x0,z0,x1,z1]` | a picture to set beside the real map | 3 s; Chrome to save a PNG (`.svg` needs none) | "Look at your map" |
 | Where does a city's charted area lie on the real roads, and which roads leave it? | `node tools/checks/area-vs-osm.mjs <city> <out.png> [--box=x0,z0,x1,z1]` | a picture of the parts of `samples/<city>-drive/area.json` (core, districts, corridors, starts) over the real roads, and the list of real roads that cross the outline: the ends a design has to close ([docs/cities/atlanta.md](cities/atlanta.md)) | 40 s first, 3 s cached; Chrome to save a PNG (`.svg` needs none) | "It does not need to be exact 1:1 but important stuff needs to be kept" |
@@ -244,6 +245,23 @@ causeway 11 cm to none, the Connector in Atlanta 5.6 to 4.1 cm (Chicago's Taylor
 mitred, the wider deck's end stood open and `deck-barriers` failed); in the cutting 17 places to 13, the worst 6.1 to
 4.7 cm (the test now fails it over 5 cm); Park Avenue and West Kinzie Street are built on the ground (rule 0), their
 steepest places gone.
+
+**Seen from above (standard 1.13).** `bends(world)` reads each drawn centre line every metre outside the junctions'
+boxes and counts a bend where a metre turns over 5 degrees (a way going on as another counts its turn at the joint),
+per km by class, and a notch where two ways meet end to end and their end lines differ by over 5 degrees. The test
+fails a main road class (motorway to tertiary, 1 km or more of it) over 3 bends a km and prints the rest. Before the
+easing (`tools/align-roads.mjs`) and the mitred joins: Atlanta's trunk roads 4.1 a km, tertiary 3.7, primary 2.8,
+ramps 20.6, streets 11.0, 313 notches; Chicago's tertiary roads 5.5, 106 notches; Miami's trunk roads 4.9, 40 notches;
+New York 9 notches. After: Atlanta trunk 0.4, tertiary 0.8, primary 1.3, ramps 11.3, streets 6.4, 235 notches; Chicago
+tertiary 1.2, 57 notches; Miami trunk 1.6, 28 notches; New York 2. A bend that is left is a corner the rule keeps (a
+junction's of 30 degrees or more, one too tight for the road's width, a route that would crowd a building, a
+carriageway beside it, a gore or a road under a deck, a route the edit list keeps `mapped`); service ways are neither
+eased nor mitred, and decks are not eased. **When it fails:** run the tool on the map (`--list=30` prints the sharpest
+bends), check that `aligned` is set in the city.json (a map baked before the easing: `node tools/align-roads.mjs
+<city.json>`), then look at the place from above with `shots.mjs` (`top: true`). **When the easing breaks another
+gate** (a step in the flatness test where no line moved much): put the eased ways near the place back one at a time to
+find the one that moved the heights, then keep its route with a `mapped` step in the city's edit list, saying why, and
+ease the map again from its baked lines.
 
 **When it reports a step or a kink.** Run the tool on the city with `--list=30`, take the place's road and kind
 (`deck`, `ground`, `box`: a collider's top carries the wheel), and look at it from a driver's height with `shots.mjs`.

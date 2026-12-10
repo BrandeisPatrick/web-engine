@@ -1,6 +1,35 @@
 # Changelog
 
 ## Unreleased
+- Roads curve as they are driven (standard 1.13; docs/stories/14-roads-that-zigzag.md). The owner found many of
+  Atlanta's roads zigzag where the real ones curve: the bake kept OpenStreetMap's straight pieces and the engine drew
+  them as given, and ended each way square to itself where a street goes on as another way.
+  - `tools/align-roads.mjs` (run by the bake after the fit; on a baked map: `node tools/align-roads.mjs <city.json>`)
+    chains ways into through routes and spreads each corner along the road as an easing curve (clothoid in and out)
+    over up to 40 to 120 m by class (`ALIGN` in `src/world/standard.js`), the line moved at most 1 m (2 m on motorways
+    and trunk roads) and pulled back exactly onto every junction node and way end (crossings and the edit lists' way
+    names stay put), the pull easing in and out between them. Kept as corners: a junction's of 30 degrees or more, and
+    one too tight for its road's width. A route the curve brings nearer a building, the carriageway beside it, the
+    other way of a gore where their pavings overlap, or a road a deck runs along above or below it is laid with less
+    room, or left as mapped. Service ways and decks keep their mapped lines (an eased deck in Chicago left a drop
+    without a barrier). The map is marked `aligned`; `--add` eases only the new roads.
+  - A `mapped` step in a city's edit list keeps a route on the line the map draws; `tools/align-roads.mjs` and the
+    bake read it. Atlanta's list keeps Spring Street NW and the northbound Downtown Connector beside the cutting
+    (eased, each moved under 0.3 m and the heights the cutting solves moved by up to 20 cm) and an on-ramp to the
+    Connector at (699, -298) (eased, 40 m of its edge had no rail or delineator). `CITY_PAGE` and `mapEdits` moved
+    from `tools/checks/lib.mjs` (which re-exports them) to `tools/map-edits.mjs`.
+  - `RoadNetwork.joinEnds`: where a ground road goes on as another turning under 45 degrees, both ends are mitred to
+    the joint (the outside of the bend was a wedge of open ground, the inside paved twice), as decks were.
+  - The gate: `bends()` in `tools/road-smoothness.mjs` counts a bend wherever a drawn centre line turns over 5 degrees
+    in a metre outside a junction, per km by class, and the notches; `test/road-smoothness.mjs` (`npm test`,
+    `map:check`'s `smooth`) fails a main road class (motorway to tertiary) over 3 bends a km. Bends per km before and
+    after: Atlanta trunk 4.1 to 0.4, tertiary 3.7 to 0.8, primary 2.8 to 1.3, secondary 2.7 to 0.6, motorway 0.8 to
+    0.6, ramps 20.6 to 11.3, streets 11.0 to 6.4; Chicago tertiary 5.5 to 1.2, secondary 1.7 to 0.3, trunk 2.0 to 1.3,
+    ramps 28.6 to 17.6, streets 23.4 to 12.1; Miami trunk 4.9 to 1.6, tertiary 3.6 to 0; New York's main roads 0.9 to
+    0, ramps 13.3 to 8.0; Miami's ramps (35.9 to 26.3) are mostly kept as mapped by the gore guard. Notches: 313 to
+    235, 106 to 57, 9 to 2, 40 to 28 (left: service ways, deck ends, turns of 45 degrees or more). The four maps
+    eased: Atlanta 570 routes (102 km), Chicago 188, New York 33, Miami 81; the line moved at most 1.03 m. Gzipped
+    size: Atlanta +43 KB (8.3 %), Chicago +12 KB, New York +1 KB, Miami +5 KB. Not done: banking.
 - Sectors, first part (step 7 of growing the maps; ENGINE.md "Streaming", "Sectors"): the static colliders are kept
   per 256 m sector and live only near the camera, and the load makes much less long-lived garbage.
   - `ColliderGrid.page(size)` packs every box into the sector of its centre (about 70 bytes a box instead of about
