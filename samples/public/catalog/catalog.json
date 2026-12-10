@@ -1346,11 +1346,18 @@
    "where": {
     "files": [
      "samples/public/atlanta/landmarks/tower-spire.glb",
+     "samples/public/atlanta/landmarks/tower-spire.clod.glb",
      "samples/public/atlanta/landmarks/tower-stepped.glb",
+     "samples/public/atlanta/landmarks/tower-stepped.clod.glb",
      "samples/public/atlanta/landmarks/tower-twin.glb",
+     "samples/public/atlanta/landmarks/tower-twin.clod.glb",
      "samples/public/atlanta/landmarks/tower-cylinder.glb",
+     "samples/public/atlanta/landmarks/tower-cylinder.clod.glb",
      "samples/public/atlanta/landmarks/capitol.glb",
+     "samples/public/atlanta/landmarks/capitol.clod.glb",
      "samples/public/atlanta/landmarks/stadium.glb",
+     "samples/public/atlanta/landmarks/stadium.clod.glb",
+     "samples/public/atlanta/landmarks/capitol-dense.clod.glb",
      "samples/public/atlanta/landmarks/tile_piers_diff.jpg",
      "samples/public/atlanta/landmarks/tile_piers_nor.jpg",
      "samples/public/atlanta/landmarks/tile_piers_arm.jpg",
@@ -1400,11 +1407,12 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/atlanta/landmarks/CREDITS.md"
    },
-   "bytes": 1212533,
+   "bytes": 2726468,
    "facts": {
     "models": 6,
-    "levels": "tower-spire.glb: 4276 triangles; tower-stepped.glb: 7116 triangles; tower-twin.glb: 5570 triangles; tower-cylinder.glb: 4702 triangles; capitol.glb: 10552 triangles; stadium.glb: 3810 triangles",
-    "bakedWith": "blender -b --factory-startup -P tools/blender/landmarks/landmarks.py",
+    "levels": "tower-spire.glb: 4276 triangles; tower-spire.clod.glb: 6133 triangles; tower-stepped.glb: 7116 triangles; tower-stepped.clod.glb: 12079 triangles; tower-twin.glb: 5570 triangles; tower-twin.clod.glb: 9679 triangles; tower-cylinder.glb: 4702 triangles; tower-cylinder.clod.glb: 7157 triangles; capitol.glb: 10552 triangles; capitol.clod.glb: 17802 triangles; stadium.glb: 3810 triangles; stadium.clod.glb: 4982 triangles; capitol-dense.clod.glb: 70665 triangles",
+    "clusterLod": "<id>.clod.glb: the near level as a cluster hierarchy (4 to 8 levels, 41 to 144 clusters of <= 128 triangles); capitol-dense.clod.glb: the capitol tessellated once (4x the triangles)",
+    "bakedWith": "blender -b --factory-startup -P tools/blender/landmarks/landmarks.py; npm run landmarks:clusters",
     "triangles": 26408
    },
    "tags": [
@@ -1421,7 +1429,7 @@
    ],
    "thumb": "catalog/thumbs/atlanta-landmarks.jpg",
    "preview3d": true,
-   "description": "Six of downtown Atlanta's landmark buildings modelled in Blender from code (tools/blender/landmarks/), each on its footprint in atlanta/map/city.json at its real height: a granite tower with an open gilded pyramid and obelisk, a stepped granite tower, a twin-shafted tower with columned crowns, a round glass hotel with a lift tube, the domed state capitol and a faceted stadium with a pinwheel roof. No logos or lettering. Each file holds three levels (nodes <name>, <name>.mid, <name>.far) in the bake frame with no rotation; landmarks.json gives each origin and the map records it stands in for. The near level has real depth (piers proud of the glass, colonnades, cornices, columns with capitals, the pyramid's open girders), the lower levels keep the same masses and leave the rest to small repeating tiles (wrap in u and v). A level is one material and one draw call for each tile it uses (two to five): each material's tint and a baked shade are in the vertex colours; landmarks.json also gives the distances the levels were built for. The Atlanta drive places them in place of the generated blocks (samples/shared/city-landmarks.js: one batch per tile, the level by distance, colliders from the outlines); samples/dev/landmarks.html shows them under its sky.",
+   "description": "Six of downtown Atlanta's landmark buildings modelled in Blender from code (tools/blender/landmarks/), each on its footprint in atlanta/map/city.json at its real height: a granite tower with an open gilded pyramid and obelisk, a stepped granite tower, a twin-shafted tower with columned crowns, a round glass hotel with a lift tube, the domed state capitol and a faceted stadium with a pinwheel roof. No logos or lettering. Each file holds three levels (nodes <name>, <name>.mid, <name>.far) in the bake frame with no rotation; landmarks.json gives each origin and the map records it stands in for. The near level has real depth (piers proud of the glass, colonnades, cornices, columns with capitals, the pyramid's open girders), the lower levels keep the same masses and leave the rest to small repeating tiles (wrap in u and v). A level is one material and one draw call for each tile it uses (two to five): each material's tint and a baked shade are in the vertex colours; landmarks.json also gives the distances the levels were built for. Beside each file, <id>.clod.glb is its near level built into a cluster hierarchy (tools/cluster-lod.mjs; capitol-dense.clod.glb the capitol tessellated once, for the desktop): the Atlanta drive draws those (render/ClusterLOD.js: one batch over all six, the cut chosen by the error on screen, one draw call per tile, colliders from the outlines; ?noclod the three levels by distance); samples/dev/landmarks.html shows them under its sky.",
    "snippet": "import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';\nimport { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';\nconst loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);\nconst names = ['capitol', 'tower-twin', 'tower-spire', 'tower-stepped', 'tower-cylinder'];   // and 'stadium'\nfor (const [i, n] of names.entries()) {\n  const gltf = await loader.loadAsync(import.meta.env.BASE_URL + 'atlanta/landmarks/' + n + '.glb');\n  const near = gltf.scene.getObjectByName(n);           // n + '.mid', n + '.far': the other levels\n  near.position.x = i * 90 - 180;\n  scene.add(near);\n}",
    "preview": {
     "az": 20,

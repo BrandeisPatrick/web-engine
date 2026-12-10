@@ -92,6 +92,44 @@
     browser lists, decoded by reference decoders in the test, error bounds, every mip level at its byte size);
     `tools/checks/texture-budget.mjs` (new: GPU memory, heap, download, load time and pictures with and without);
     phone-start leaves the compressor's readbacks out of its one-warm-up fence count.
+- Cluster LOD (ENGINE.md "Cluster LOD"): a model's levels of detail built as a hierarchy of clusters and drawn at the
+  cut where every part's error stays under a pixel threshold, in place of hand-made levels switched by distance.
+  Atlanta's six landmarks are drawn with it (`?noclod`: the three levels).
+  - `tools/cluster-lod.mjs` on meshoptimizer 0.22 (now a dev dependency): clusters of up to 128 triangles, groups of
+    4 to 8 simplified to half with their borders locked, up to a few root clusters; each group's sphere and error
+    grow up the hierarchy. `npm run landmarks:clusters` builds Atlanta's set: 39 to 138 ms a landmark (544 ms the
+    capitol tessellated once), 4 to 8 levels, 41 to 144 clusters, 931 KB for the six `<id>.clod.glb` against 697 KB
+    for the three-level files (which the game no longer downloads); the desktop's capitol tessellated once (4x its
+    triangles) adds 298 KB.
+  - `render/ClusterLOD.js` (`ClusterLODBatch`, `readClusterLOD`): one mesh per material over every landmark (one draw
+    call each, as before; no multi-draw, so no hidden sub-draws), its index rewritten from the first changed cluster
+    when the cut changes; frustum culling per cluster; hysteresis; the shadow from a cut of its own, 4 times coarser.
+    The tier's `lod.error`: 2 px desktop, 1.5 px phones.
+  - Fixed on the way: the three levels' shadow caster (`samples/shared/city-landmarks.js`) matched no mesh, so no
+    city's landmarks cast a shadow on the desktop (the sun came through the stadium onto its own canopy). It casts
+    now, in all four cities, and the numbers below compare both paths casting.
+  - Atlanta, M4, the same build with and without `?noclod` (both casting), 2 rounds of 3 runs over the 3 bench poses
+    and a foot and a 500 m view of each landmark (15 views; `tools/checks/cluster-ab.mjs`):
+    - Desktop (2268x1473): at 2 px the same GPU time as the three levels (+0.02 ms mean, -0.03 median, 7 views of 15
+      slower; the spread between rounds is 0.13 ms); at 1 px +0.07 ms mean for pictures within 0.3 % of 2 px's, so
+      the tier takes 2. Draw calls the same within 2, triangles within 0.4 %, no multi-draw sub-draws added (the
+      frame's 4,300 to 5,800 come from other systems, equal in both). Pictures: 0 to 0.05 % of pixels differ at the
+      bench poses, under 1 % at the landmarks (the stadium's foot 7.9 %: a faint difference in its wall's shading).
+    - Phones (1280x720, 1.5 px): the same (+0.00 ms mean over four repeats of the 15 views); they now draw a
+      landmark's finest cut near it where they drew the middle level (7 to 31 % of pixels at the foot views: the
+      stepped tower's granite base and piers instead of a flat texture).
+    - Pops: walking the camera past the capitol from 900 m before to 150 m past, every 6 m, the change of detail
+      alone changes at most 0.48 % of the full-size picture on the desktop (0.20 % at 1 px) and 0.37 % on phones;
+      no step over 0.5 %. `?set=lod.error:1` buys the smaller steps for about 0.05 ms.
+    - Density: the capitol tessellated once (4x its triangles, 35,232) costs +0.01 ms over the 15 views against the
+      plain one (at 1 px; +0.13 ms at its foot, where the cut holds 1.7 times the triangles).
+    - CPU: the update takes 0.01 to 0.04 ms a frame (at most 0.7 ms); copies of the six driven past at 120 m/s:
+      890 clusters 0.03 ms, 3,560 0.07, 14,240 0.26, 56,960 1.4 ms (p99 2.2 ms, one update of 17 ms).
+    - Memory: the landmarks' buffers are 5.3 MB on the desktop with the dense capitol (3.3 MB without; the levels:
+      5.1 MB with their caster), 2.4 MB on phones (0.7 MB: phones never loaded the near level).
+  - Checks: `test/cluster-lod.mjs` in `npm test` (monotone errors, the finest cut is the model, every cut sealed at
+    group borders, the file reads back as built, culling, hysteresis, the shadow's cut);
+    `tools/checks/cluster-ab.mjs` (docs/CHECKS.md) for the numbers above.
 - Sectors, first part (step 7 of growing the maps; ENGINE.md "Streaming", "Sectors"): the static colliders are kept
   per 256 m sector and live only near the camera, and the load makes much less long-lived garbage.
   - `ColliderGrid.page(size)` packs every box into the sector of its centre (about 70 bytes a box instead of about

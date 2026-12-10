@@ -23,7 +23,7 @@ Order: core < physics < render < anim / input / camera / audio / ui < world. Low
 |---|---|---|
 | core | `@vibe/engine/core` | `Engine` (renderer, scene, camera, fixed-step loop, systems, resize, adaptive resolution: internal scale, then pixel ratio), `shadowPixelStore`, `Profiler`, `ProfilerOverlay`, `Events`, `Clock`, `Entity` / `EntitySystem`, `Assets`, `MathDet` and the `det*` functions, `PoseInterpolator` (render interpolation), quality tiers (`resolveQuality`, `QUALITY_TIERS`, `defineTier`), the bench harness (`createBenchHarness`, `readBenchParams`) |
 | physics | `@vibe/engine/physics` | `PhysicsWorld` (query hub), `VehicleController` + `ROAD_CAR_SPEC` / `ROADSTER_SPEC`, `Gearbox` (revs, gear, shifts, torque cut), `CharacterController`, `DynamicsWorld` (XPBD rigid bodies, joints, particles), `Cloth`, `Rope`, `SoftBody`, `Buoyancy`, `FracturedBody`, `DynamicsClient` (worker), the shape builders (`boxShape`, `sphereShape`, `capsuleShape`, ...) |
-| render | `@vibe/engine/render` | `Atmosphere`, `PostFX` and its passes, `GBuffer`, `ClusteredLights`, `NearestLights`, `GpuParticleSystem`, `ParticleSystem`, `TextureSets` / `loadTextureSet`, `registerRenderLoaders`, `InstancedPool`, `LODGroup`, impostors (`bakeImpostors`, `ImpostorBatch`), `DecalTrail`, `TyreFx`, `ChunkCuller`, `OcclusionCuller`, `PhysicsDebug`, `ClothMesh` / `RopeMesh` / `SoftBodyMesh`, `FractureMesh`, LUT helpers |
+| render | `@vibe/engine/render` | `Atmosphere`, `PostFX` and its passes, `GBuffer`, `ClusteredLights`, `NearestLights`, `GpuParticleSystem`, `ParticleSystem`, `TextureSets` / `loadTextureSet`, `registerRenderLoaders`, `InstancedPool`, `LODGroup`, impostors (`bakeImpostors`, `ImpostorBatch`), cluster LOD (`ClusterLODBatch`, `readClusterLOD`), `DecalTrail`, `TyreFx`, `ChunkCuller`, `OcclusionCuller`, `PhysicsDebug`, `ClothMesh` / `RopeMesh` / `SoftBodyMesh`, `FractureMesh`, LUT helpers |
 | anim | `@vibe/engine/anim` | `AnimationController`, `TwoBoneIK`, `CCDIK`, `Ragdoll` |
 | input | `@vibe/engine/input` | `InputMap`, `CharacterInput`, `VehicleInput`, `SteeringAssist`, `VehicleHaptics`, `TouchControls`, `PointerLock`, `GamepadState`, the action presets (`CHARACTER_ACTIONS`, `VEHICLE_ACTIONS`) |
 | camera | `@vibe/engine/camera` | `CameraRig`, `CameraCollision`, `ChaseRig`, `OrbitRig`, `FreeFlyRig`, `ThirdPersonRig`, `FirstPersonRig`, `ROAD_FEEL`, `LandingSpring`, `SprintFov` |
@@ -225,6 +225,7 @@ What each tier sets (`QUALITY_TIERS` in `src/core/Quality.js`; `test/docs.mjs` f
 | `world.traffic` | `150` | `40` | MapWorld: cars |
 | `world.pedestrians` | `60` | `16` | MapWorld: pedestrians |
 | `world.detail` | `1` | `0.5` | MapWorld: detail scale |
+| `lod.error` | `2` | `1.5` | cluster LOD: error allowed on screen (px of the drawing buffer's height; "Cluster LOD") |
 | `textures.maxSize` | `2048` | `1024` | largest texture edge to load (px) |
 | `textures.anisotropy` | `8` | `2` | anisotropic filtering |
 | `textures.compress` | `true` | `true` | the textures made at load to GPU block formats (BC / ETC2), "Textures compressed at load" |
@@ -785,6 +786,48 @@ texel of an integer render target, every mip level, read back once) and each tex
   differ from the uncompressed ones in under 1.5 % of their pixels by more than 8 of 255 (ETC2: 2.6 %; mostly the
   leaves' alpha-tested edges). Phones keep their 512 photo sets: compressed, the 1024 sets would fit their memory
   (about 145 MB) but double their download (19.5 MB against the budget's 10).
+
+### Cluster LOD (`src/render/ClusterLOD.js`, `tools/cluster-lod.mjs`)
+
+A model's levels of detail built as a hierarchy of small clusters instead of a few hand-made levels, drawn at the cut
+where every part is as coarse as it can be while its error stays under a threshold in pixels (Nanite's rule, on
+WebGL2). Near parts of a building keep their detail while its far side and its crown, seen from the street, take
+coarser clusters; no level switch pops, because neighbouring cuts differ by under a pixel.
+
+- **Build** (Node, at build time): `node tools/cluster-lod.mjs <file.glb> [--node=name] [--out=file]
+  [--tessellate=N]` reads one mesh node (every primitive, one material each) and writes `<file>.clod.glb`. Clusters
+  of at most 128 triangles; groups of 4 neighbouring clusters (up to 8) are simplified to about half with the
+  meshoptimizer library (`simplifyWithAttributes`, absolute error), their outer border locked so a group never opens a
+  crack against its neighbours, and split into clusters again, level after level up to a few root clusters. Each
+  group keeps a bounding sphere and an error that never shrink up the hierarchy (the children's spheres inside it,
+  their errors under it), which makes every cut the runtime picks consistent. Vertices are welded by position,
+  material and texture cell first, so flat shading's split normals and a tile's uv seams do not freeze the
+  simplifier; the kept corners take the attributes (normal, uv, colour) of the source triangle they came from.
+  `--tessellate=N` splits every triangle into four N times first, with Phong smoothing on smooth-shaded parts (a
+  denser model to prove the cut's cost). The file is glTF with meshopt compression (positions and uvs as floats with
+  14- and 12-bit mantissas, normals octahedral 8-bit, colours 8-bit), one primitive per material holding every level,
+  cluster after cluster, and a table (mesh `extras.clusterLod`: groups, cluster spheres, links, index offsets).
+  `--manifest=landmarks.json [--dense=id:N]` builds a whole landmark set and writes each `clusters` entry
+  (`npm run landmarks:clusters` for Atlanta; run it again after a Blender bake of the set).
+- **Draw**: `readClusterLOD(gltf)` -> `[{ name, prims, lod }]`; `new ClusterLODBatch({ threshold, hysteresis,
+  shadow, shadowError, cull })`, `add(model, matrix)` per placed model, `scene.add(batch.build())`, then every frame
+  after the camera moved `batch.update(camera, drawingBufferHeight)`. One mesh per material over every model (one
+  draw call each, as before; attributes in their loaded 8-bit types, 16-bit indices under 65,536 vertices), its index
+  buffer rewritten from the first cluster that changed (one call per cluster would be hundreds of draw calls: Chrome
+  on Metal has no real multi-draw). One positions-only mesh (corners welded) casts the shadow of a cut of its own,
+  `shadowError` (4) times coarser: a shadow map's texel covers several pixels, and every shadow cascade draws it.
+  Groups refine at once and coarsen only under `threshold x (1 - hysteresis)` (0.25), so a still camera uploads
+  nothing. `batch.stats`: clusters and triangles drawn, the shadow's triangles, indices written, the update's ms.
+- **Threshold**: the tier's `lod.error` (core/Quality.js): 2 pixels of the drawing buffer's height on the desktop,
+  1.5 on phones (a smaller screen, no TAA to hide a change). On Atlanta's views 1 px cost about 0.05 ms more than
+  2 px for pictures within 0.3 % of each other; 2 px is as fast as the three hand-made levels, and a change of the
+  cut moves at most 0.48 % of the pixels (0.20 % at 1 px).
+- **Give any mesh this**: export it as one node with one material per tile or texture, run the tool on it, load the
+  `.clod.glb` with a GLTFLoader that has the meshopt decoder, `add` it to a batch. The Atlanta landmarks
+  (`samples/shared/city-landmarks.js`, `?noclod` for their three levels) and `samples/dev/landmarks.html` use it;
+  `node test/cluster-lod.mjs` checks the rules (monotone errors, the finest cut is the model, every cut sealed,
+  the file reads back as built, culling, hysteresis) and `tools/checks/cluster-ab.mjs` compares it with the
+  hand-made levels on the GPU (docs/CHECKS.md).
 
 ## Animation, input and camera
 

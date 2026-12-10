@@ -76,18 +76,31 @@
     -1142.2
    ],
    "origin_is": "centre of the footprint's bounding box",
-   "height": 312.0,
+   "height": 312,
    "replaces": {
     "name": "Bank of America Plaza",
     "records": 1
    },
-   "footprint_radius": 27.0,
+   "footprint_radius": 27,
    "triangles": {
     "near": 3286,
     "mid": 924,
     "far": 146
    },
-   "bytes": 93244
+   "bytes": 93244,
+   "clusters": {
+    "file": "tower-spire.clod.glb",
+    "levels": 4,
+    "clusters": 50,
+    "triangles": {
+     "finest": 3286,
+     "all": 6133,
+     "roots": 404
+    },
+    "rootError": 10.408,
+    "bytes": 104720,
+    "ms": 86
+   }
   },
   "tower-stepped": {
    "file": "tower-stepped.glb",
@@ -101,7 +114,7 @@
     -233.6
    ],
    "origin_is": "centre of the bounding box of the parts over 100 m (the shaft)",
-   "height": 275.0,
+   "height": 275,
    "replaces": {
     "name": "Truist Plaza Building",
     "records": 104
@@ -112,7 +125,20 @@
     "mid": 954,
     "far": 208
    },
-   "bytes": 154732
+   "bytes": 154732,
+   "clusters": {
+    "file": "tower-stepped.clod.glb",
+    "levels": 8,
+    "clusters": 98,
+    "triangles": {
+     "finest": 5954,
+     "all": 12079,
+     "roots": 143
+    },
+    "rootError": 53.603,
+    "bytes": 206772,
+    "ms": 107
+   }
   },
   "tower-twin": {
    "file": "tower-twin.glb",
@@ -122,7 +148,7 @@
     "far": "tower-twin.far"
    },
    "origin": [
-    348.0,
+    348,
     177.8
    ],
    "origin_is": "centre of the bounding box of the parts over 200 m",
@@ -137,7 +163,20 @@
     "mid": 706,
     "far": 180
    },
-   "bytes": 106232
+   "bytes": 106232,
+   "clusters": {
+    "file": "tower-twin.clod.glb",
+    "levels": 6,
+    "clusters": 79,
+    "triangles": {
+     "finest": 4684,
+     "all": 9679,
+     "roots": 359
+    },
+    "rootError": 47.225,
+    "bytes": 145760,
+    "ms": 78
+   }
   },
   "tower-cylinder": {
    "file": "tower-cylinder.glb",
@@ -148,21 +187,34 @@
    },
    "origin": [
     176.8,
-    131.0
+    131
    ],
    "origin_is": "centre of the round tower (fitted to its outline, the lift tube left out)",
-   "height": 269.0,
+   "height": 269,
    "replaces": {
     "name": "The Westin Peachtree Plaza, Atlanta",
     "records": 2
    },
-   "footprint_radius": 88.0,
+   "footprint_radius": 88,
    "triangles": {
     "near": 3676,
     "mid": 792,
     "far": 234
    },
-   "bytes": 84568
+   "bytes": 84568,
+   "clusters": {
+    "file": "tower-cylinder.clod.glb",
+    "levels": 5,
+    "clusters": 59,
+    "triangles": {
+     "finest": 3676,
+     "all": 7157,
+     "roots": 240
+    },
+    "rootError": 56.311,
+    "bytes": 108584,
+    "ms": 54
+   }
   },
   "capitol": {
    "file": "capitol.glb",
@@ -176,7 +228,7 @@
     1285.9
    ],
    "origin_is": "centre of the dome (the map's dome part)",
-   "height": 83.0,
+   "height": 83,
    "replaces": {
     "name": "The Georgia State Capitol",
     "records": 2
@@ -187,7 +239,34 @@
     "mid": 1472,
     "far": 272
    },
-   "bytes": 180392
+   "bytes": 180392,
+   "clusters": {
+    "file": "capitol.clod.glb",
+    "levels": 7,
+    "clusters": 144,
+    "triangles": {
+     "finest": 8808,
+     "all": 17802,
+     "roots": 306
+    },
+    "rootError": 11.749,
+    "bytes": 282660,
+    "ms": 138
+   },
+   "dense": {
+    "file": "capitol-dense.clod.glb",
+    "tessellate": 1,
+    "levels": 8,
+    "clusters": 563,
+    "triangles": {
+     "finest": 35232,
+     "all": 70665,
+     "roots": 756
+    },
+    "rootError": 13.141,
+    "bytes": 581172,
+    "ms": 544
+   }
   },
   "stadium": {
    "file": "stadium.glb",
@@ -197,11 +276,11 @@
     "far": "stadium.far"
    },
    "origin": [
-    -958.0,
+    -958,
     577.1
    ],
    "origin_is": "centre of the footprint's bounding box",
-   "height": 93.0,
+   "height": 93,
    "replaces": {
     "name": "Mercedes-Benz Stadium",
     "records": 1
@@ -212,7 +291,20 @@
     "mid": 784,
     "far": 290
    },
-   "bytes": 77792
+   "bytes": 77792,
+   "clusters": {
+    "file": "stadium.clod.glb",
+    "levels": 4,
+    "clusters": 41,
+    "triangles": {
+     "finest": 2736,
+     "all": 4982,
+     "roots": 343
+    },
+    "rootError": 76,
+    "bytes": 82600,
+    "ms": 39
+   }
   }
  }
 }
