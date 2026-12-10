@@ -20,6 +20,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { runCli } from './cli.mjs';
 import { fitRoads, walkWidths } from './fit-roads.mjs';
+import { alignRoads, mappedWays } from './align-roads.mjs';
 import { COVERED_RUN, UNDER_KEPT } from '../src/world/standard.js';
 
 /** CLI flags / bakeMap options (defaults: the Roadster San Francisco bake). */
@@ -1280,7 +1281,9 @@ async function addArea(opts) {
   t.roads = fit.roads;
   console.log(`  stitched: ${s.joined} road and ${r.joined} track ends go on from the map's, ${s.dropped} road and ${r.dropped} track pieces dropped (the map does not carry them to its edge); standard: ${f.carPark + f.inside + f.blocked} ways dropped, ${f.narrowed + f.shoulders} narrowed, ${f.raised} buildings raised${own.some((b, i) => b.mh !== d.buildings[i].mh) ? ' (one of the map\'s own wanted raising: left as it is)' : ''}`);
   if (s.orphans.length + r.orphans.length) console.log(`  left out at the map's edge: ${[...s.orphans, ...r.orphans].join('; ')}`);
+  const mapped = new Set(d.roads);
   for (const k of Object.keys(t)) if (k !== 'uses' && k !== 'land') d[k] = [...(d[k] || []), ...t[k]];
+  if (d.aligned) alignRoads(d, mapped, mappedWays(file)); // the new roads' corners eased (rule 1.13), the map's own lines kept
   d.uses = [...(d.uses || []), ...(t.uses || [])].sort((a, b) => Math.abs(signedArea(b.p)) - Math.abs(signedArea(a.p)));
   Object.assign(d, { v: 2, bounds: A.bounds, size: SIZE, outer: OUTER, charted: A.charted });
   d.parts = [...(d.parts || []), ...A.parts.filter((p) => !(d.parts || []).some((q) => q.name === p.name))];
@@ -1326,6 +1329,8 @@ export async function bakeMap(opts = {}) {
 
   const fit = fitRoads(out); // the world standard: car-park lanes out, roads narrowed to fit between buildings
   console.log(`  standard: ${fit.carPark} car-park lanes and ${fit.inside + fit.blocked} ways inside or between buildings dropped, ${fit.trimmed} trimmed at a wall, ${fit.narrowed + fit.shoulders} narrowed, ${fit.raised} buildings over streets raised, ${fit.walks} sidewalks out to the building line`);
+  const al = alignRoads(out, null, mappedWays(OUT)); // the world standard: corners eased into curves (rule 1.13)
+  console.log(`  curves: ${al.eased} of ${al.routes} routes eased, the line moved at most ${al.shift} m, ${al.kept} left as mapped beside a building or carriageway`);
   if (A) Object.assign(out, { charted: A.charted, parts: A.parts, ends: chartedEnds({ ...out, charted: A.charted }), starts: A.starts, ground: out.land.length ? 'water' : 'land' });
 
   if (out.buildings.length < 500) console.warn(`WARNING: only ${out.buildings.length} buildings - data looks incomplete`);

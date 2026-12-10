@@ -7,8 +7,9 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, startVite, launchChrome, resolvePage, watchErrors, loadSample } from '../../test/browser/playwright.config.mjs';
+import { CITY_PAGE, mapEdits } from '../map-edits.mjs';
 
-export { parseArgs };
+export { parseArgs, CITY_PAGE, mapEdits }; // (a city's designed-map edits: tools/map-edits.mjs)
 export const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
 
 /** The output folder (and a sub-folder of it), created. */
@@ -18,8 +19,6 @@ export function outDir(...sub) {
   return d;
 }
 
-/** The game page of each baked city. */
-export const CITY_PAGE = { atlanta: 'atlanta-drive', chicago: 'chicago-drive', miami: 'miami-drive', nyc: 'nyc-night' };
 
 /**
  * A baked map: a city name (samples/public/<city>/map/city.json) or a path to any city.json.
@@ -31,12 +30,6 @@ export function cityMap(arg) {
   if (!fs.existsSync(file)) throw new Error(`no map at ${file}`);
   const name = /\.json$/.test(arg) ? path.basename(path.dirname(path.dirname(file))) : arg;
   return { name, file, data: JSON.parse(fs.readFileSync(file, 'utf8')) };
-}
-
-/** A city's designed-map edits (samples/<page>/map-edits.json, tools/map-edits.mjs), or none. */
-export function mapEdits(name) {
-  const f = path.join(repoRoot, 'samples', CITY_PAGE[name] || `${name}-drive`, 'map-edits.json');
-  return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')).edits : [];
 }
 
 /**

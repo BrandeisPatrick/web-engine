@@ -543,7 +543,34 @@ export class RoadNetwork {
         if (over) { this.input = over; this.parse(ground, raise); }
       }
     }
+    this.joinEnds(this.roads);
     this.groundProfiles(this.roads);
+  }
+
+  /**
+   * Where one ground road goes on as another (their two ends meet, no other road there) turning under 45 degrees, each
+   * end is mitred to the joint (R.a0 / R.a1, prep's), not square to itself: square ends at a bend leave a wedge of
+   * ground open on its outside (standard 1.13). A sharper turn keeps square ends, as decks do, and so do service ways
+   * (a driveway's short pieces round a sharp bend folded: a 1.4 cm step in Atlanta).
+   */
+  joinEnds(roads) {
+    const ends = new Map(), inner = new Set();
+    for (const R of roads) {
+      if (R.st.minor || R.filler) continue;
+      const P = R.pts, n = P.length;
+      for (let i = 1; i + 1 < n; i++) inner.add(key(P[i]));
+      if (R.st.cls === 'service') continue;
+      for (const e of [0, 1]) { const k = key(P[e ? n - 1 : 0]); (ends.get(k) || ends.set(k, []).get(k)).push([R, e]); }
+    }
+    for (const [k, l] of ends) {
+      if (l.length !== 2 || inner.has(k) || l.some(([R]) => R.bridge)) continue;
+      const out = l.map(([R, e]) => { // each road's direction out of it at the joint
+        const P = R.pts, n = P.length, a = P[e ? n - 2 : 1], b = P[e ? n - 1 : 0], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+        return [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
+      });
+      if (out[0][0] * out[1][0] + out[0][1] * out[1][1] > -Math.SQRT1_2) continue;
+      l.forEach(([R, e], j) => { const d = out[1 - j]; if (e) R.a1 = [-d[0], -d[1]]; else R.a0 = d; });
+    }
   }
 
   /**
@@ -792,7 +819,7 @@ export class RoadNetwork {
         mints = ints.concat(R.xints.map((q) => ({ s: q.s, r: -q.r }))).sort((a, b) => a.s - b.s);
         pts = insertVertices(pts, prep(pts), R.xints.map((q) => q.s));
       }
-      const pp = R.bridge ? R.dpp : prep(pts), E = segEdges(R, pp);
+      const pp = R.bridge ? R.dpp : prep(pts, R.a0, R.a1, st.hw), E = segEdges(R, pp);
       const t0 = this.roadBuf.idx.length / 3;
       const apron = st.base === 'service' && !R.bridge ? Math.max(0, ...R.ints.map((q) => q.w || 0)) : 0;
       this.ribbon(pts, pp, R.bridge ? R.hs : null, st, mints, R.bridge ? R.dzone : null, R.prof ? E : null, R.whiteEdge, !R.bridge && !R.filler && st.sidewalk > 0, apron, R.use);
