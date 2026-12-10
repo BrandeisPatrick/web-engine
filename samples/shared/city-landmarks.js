@@ -19,7 +19,7 @@
 //     to `switch.far`, far beyond, 2.5 % hysteresis; one distance per landmark per world update, as a MapWorld plugin
 //     `landmarks`, so bench poses switch too)
 //   - a set whose landmarks all have `clusters` (Atlanta): cluster LOD instead of the three levels (render/ClusterLOD.js:
-//     one mesh per tile, the cut where every piece's error is under the tier's `lod.error` pixels, 1 desktop, 1.5
+//     one mesh per tile, the cut where every piece's error is under the tier's `lod.error` pixels, 2 desktop, 1.5
 //     phones, frustum-culled per cluster, chosen every world update); phones load the whole hierarchy and draw its cut,
 //     the desktop a landmark's `dense` hierarchy where it has one; `?noclod`: the three levels, `?nodense`: no dense one
 //   - the claimed records' outlines as static colliders (kind 1, as the generated buildings had)
@@ -193,7 +193,7 @@ export async function cityLandmarks(base, game) {
       const ground = marks.map((m) => world.getGroundHeight(m.x - o.x, m.z - o.z));
       const at = marks.map(({ id, x, z }) => ({ id, x, z })); // the parsed files are let go
       if (set.clustered) { // cluster LOD: one batch over every landmark, its cut chosen every world update
-        const batch = new ClusterLODBatch({ threshold: (game.S.lod && game.S.lod.error) || (desk ? 1 : 1.5), shadow: desk });
+        const batch = new ClusterLODBatch({ threshold: (game.S.lod && game.S.lod.error) || (desk ? 2 : 1.5), shadow: desk });
         marks.forEach((m, i) => batch.add(m.lod, new THREE.Matrix4().makeTranslation(m.x - o.x, ground[i], m.z - o.z)));
         const group = batch.build(), size = new THREE.Vector2();
         group.name = 'landmarks';
@@ -221,8 +221,8 @@ export async function cityLandmarks(base, game) {
       // call per instance where WEBGL_multi_draw is missing, as in Chrome on Metal). The tile meshes cast no shadow:
       // one more mesh (positions only, every tile) casts for all of them and draws nothing in camera passes
       const meshes = [];
-      const tile = (mat, name) => {
-        const parts = marks.flatMap((m, i) => lods.map((lod) => [i, lod, levelGeometry(m.levels[lod], mat)]).filter(([, , g]) => g));
+      const tile = (mat, name, cast = false) => { // cast: every tile's positions (levelGeometry with no material)
+        const parts = marks.flatMap((m, i) => lods.map((lod) => [i, lod, levelGeometry(m.levels[lod], cast ? null : mat)]).filter(([, , g]) => g));
         if (!parts.length) return null;
         const geo = mergeGeometries(parts.map(([i, , g]) => g.translate(marks[i].x - o.x, ground[i], marks[i].z - o.z)));
         let start = 0;
@@ -247,7 +247,7 @@ export async function cityLandmarks(base, game) {
         return mesh;
       };
       for (const mat of Object.values(set.materials)) tile(mat, `landmarks-${mat.name}`);
-      const caster = desk && tile(new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), 'landmarks-shadow');
+      const caster = desk && tile(new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), 'landmarks-shadow', true);
       if (caster) {
         caster.castShadow = true; caster.receiveShadow = false;
         // onBeforeRender runs in camera passes only (a shadow pass calls onBeforeShadow): there it draws nothing

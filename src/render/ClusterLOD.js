@@ -21,7 +21,7 @@
 // outside the view still cast into it), and draws nothing in camera passes.
 //
 //   const lods = await readClusterLOD(gltf);                          // per mesh with extras.clusterLod: { name, prims, lod }
-//   const batch = new ClusterLODBatch({ threshold: 1, shadow: true }); // tier: 1 px desktop, 1.5 px phones; shadowError 4
+//   const batch = new ClusterLODBatch({ threshold: 2, shadow: true }); // tier: 2 px desktop, 1.5 px phones; shadowError 4
 //   batch.add(lods[0], matrix); ...; scene.add(batch.build());
 //   per frame, after the camera moved: batch.update(camera, heightInPixels)   -> stats
 //   batch.stats: { clusters, triangles (drawn in view), casterTriangles (the shadow's cut), uploads (indices written),

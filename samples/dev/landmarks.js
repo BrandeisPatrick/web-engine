@@ -7,7 +7,7 @@
 //      its top through a long lens, the stadium's east window)
 //      &lod=auto|near|mid|far (auto: the manifest's switch distances) &t=hours &boxes=near|all|none &shot=1 (no UI)
 //      &w=&h= (canvas size at pixel ratio 1). Drag to orbit.
-//      A set with cluster LOD files (Atlanta) draws them (render/ClusterLOD.js, the desktop tier's 1 px, the dense
+//      A set with cluster LOD files (Atlanta) draws them (render/ClusterLOD.js, the desktop tier's 2 px, the dense
 //      hierarchies); &noclod: its three levels, &nodense: no dense ones, &error=px: another threshold. `lod` then only
 //      reads 'clusters'.
 // window.__lm = { ready, views, set({ view, lod, t }, frames) -> Promise (after the picture settles), info() }

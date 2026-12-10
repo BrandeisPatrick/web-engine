@@ -21,7 +21,7 @@ import { diffPictures } from './pictures.mjs';
 import { outDir, parseArgs, repoRoot } from './lib.mjs';
 
 const a = parseArgs(), page = a.page || 'atlanta-drive', tiers = (a.tiers || 'desktop,mobile').split(',');
-const variants = (a.variants || 'clod:,levels:noclod').split(',').map((v) => v.split(':'));
+const variants = (a.variants || 'clod:,levels:noclod').split(',').map((v) => [v.slice(0, v.indexOf(':')), v.slice(v.indexOf(':') + 1)]);
 const ROUNDS = +a.rounds || 2, REPEATS = +a.repeats || 5, OUT = a.out || outDir('cluster-ab');
 const SIZE = { desktop: [2268, 1473], mobile: [1280, 720] };
 const city = page.replace(/-drive$/, ''), man = JSON.parse(fs.readFileSync(path.join(repoRoot, `samples/public/${city}/landmarks/landmarks.json`), 'utf8'));

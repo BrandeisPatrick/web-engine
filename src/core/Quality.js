@@ -67,7 +67,7 @@ export const QUALITY_TIERS = {
     world: { streamRadius: 900, traffic: 150, pedestrians: 60, detail: 1, occlusion: true },
     textures: { maxSize: 2048, anisotropy: 8 },
     effects: { particles: 1, decals: 1 },
-    lod: { error: 1 },
+    lod: { error: 2 }, // 1 px measured 0.05 ms slower than the three levels over Atlanta's views, 2 px the same
   },
   mobile: {
     label: 'Phone / tablet', blurb: 'Lighter: fewer lit lamps, simpler shadows, no screen-space reflections. Saves battery.',

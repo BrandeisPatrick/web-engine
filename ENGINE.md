@@ -225,7 +225,7 @@ What each tier sets (`QUALITY_TIERS` in `src/core/Quality.js`; `test/docs.mjs` f
 | `world.traffic` | `150` | `40` | MapWorld: cars |
 | `world.pedestrians` | `60` | `16` | MapWorld: pedestrians |
 | `world.detail` | `1` | `0.5` | MapWorld: detail scale |
-| `lod.error` | `1` | `1.5` | cluster LOD: error allowed on screen (px of the drawing buffer's height; "Cluster LOD") |
+| `lod.error` | `2` | `1.5` | cluster LOD: error allowed on screen (px of the drawing buffer's height; "Cluster LOD") |
 | `textures.maxSize` | `2048` | `1024` | largest texture edge to load (px) |
 | `textures.anisotropy` | `8` | `2` | anisotropic filtering |
 | `effects.particles` | `1` | `0.4` | particle budget (0..1) |
@@ -781,8 +781,10 @@ coarser clusters; no level switch pops, because neighbouring cuts differ by unde
   `shadowError` (4) times coarser: a shadow map's texel covers several pixels, and every shadow cascade draws it.
   Groups refine at once and coarsen only under `threshold x (1 - hysteresis)` (0.25), so a still camera uploads
   nothing. `batch.stats`: clusters and triangles drawn, the shadow's triangles, indices written, the update's ms.
-- **Threshold**: the tier's `lod.error` (core/Quality.js): 1 pixel of the drawing buffer's height on the desktop,
-  1.5 on phones (smaller screens, no TAA to hide a sub-pixel change).
+- **Threshold**: the tier's `lod.error` (core/Quality.js): 2 pixels of the drawing buffer's height on the desktop,
+  1.5 on phones (a smaller screen, no TAA to hide a change). On Atlanta's views 1 px cost about 0.05 ms more than
+  2 px for pictures within 0.3 % of each other; 2 px is as fast as the three hand-made levels, and a change of the
+  cut moves at most 0.48 % of the pixels (0.20 % at 1 px).
 - **Give any mesh this**: export it as one node with one material per tile or texture, run the tool on it, load the
   `.clod.glb` with a GLTFLoader that has the meshopt decoder, `add` it to a batch. The Atlanta landmarks
   (`samples/shared/city-landmarks.js`, `?noclod` for their three levels) and `samples/dev/landmarks.html` use it;

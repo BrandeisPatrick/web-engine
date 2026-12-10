@@ -446,7 +446,8 @@ the CPU ms of the cut's update while the view turns, the landmarks' buffer bytes
 change against the first variant's (`pictures.mjs`). `--pass=<landmark>` moves the camera at eye height past the
 landmark instead, a step every `--step` metres; at each step the picture with the last step's choice of detail held
 is compared with the one after the choice is made again: the share of pixels that changes is what the change of
-detail alone does there (a pop or a crack is a spike; the motion's own change is not counted). `--shots` saves
+detail alone does there (a pop or a crack is a spike; the motion's own change is not counted), at full size
+(`--scale=4` compares quarter-size pictures, where a level's pop averages away). `--shots` saves
 pictures every 25 steps and at every step over 0.5 %. Results in `ab-<tiers>.json` or `pass-<landmark>-<tiers>.json`
 under the output folder (default `$CHECKS_OUT/cluster-ab`). A measurement: the main queue under `quiet.sh`.
 
