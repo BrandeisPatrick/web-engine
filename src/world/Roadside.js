@@ -612,7 +612,7 @@ export class Roadside {
    */
   constructor({ kit, net, raster = null, raised = null, near = true, thin = false, walls = null, exits = true, reach = 1 }) {
     this.kit = kit; this.net = net; this.raster = raster; this.raised = raised; this.near = near; this.thin = thin; this.walls = walls; this.exits = exits; this.reach = reach;
-    /** The freeway roads (MapWorld gives Props `skipLamps` from it: the kit lights them). */
+    /** The freeway roads (MapWorld gives Props `skipLamps` from it: the kit lights them; let go of at its first update). */
     this.freeway = freewayRoads(net);
     this.lampless = new Set([...this.freeway].map((R) => R.st));
     this.spots = []; this.counts = {}; this.group = new THREE.Group(); this.group.name = 'roadside';
