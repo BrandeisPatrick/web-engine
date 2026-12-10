@@ -1455,6 +1455,8 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
   _dropLoadScratch() {
     this._played = true;
     this.props.dropPlacement();
+    if (this.net) this.net.dropPlan(); // the road plan but what play reads (RoadNetwork.dropPlan)
+    this.raised = null;
     if (this.verge) this.verge.plant = null;
     if (this.edges) this.edges.plant = null;
     if (this.roadside) this.roadside.plan = null;

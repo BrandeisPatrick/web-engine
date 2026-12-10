@@ -144,20 +144,23 @@ async function build(what, { seed, backdrop }) {
   });
   await world.load();
   const ms = performance.now() - t0, loaded = heap();
+  // the lane graph, which a browser's load builds from the road plan before its first update lets the plan go (Traffic;
+  // counted with the extras below, not as played)
+  const lanes = new TrafficSim({ roads: TrafficSim.roadsFrom(world.net), signals: buildSignalInfos({ props: world.props }), groundAt: (x, z, y) => world.getGroundHeight(x, z, y), spawn: world.getSpawn().position, count: 1 });
+  lanes.build();
+  const laneMB = heap().MB - loaded.MB;
   world._dropLoadScratch(); world.colliders.page(256); // as played (world-load.mjs --sectors)
   // the road surface's tiles a browser keeps at the spawn (the world's origin): within the road reach of its camera
   // (MapWorld roadReach); headless builds every tile at load
   for (const m of world.group.children.filter((o) => o.name === 'roads' && TileStreamer.rectDist(o.userData.tile, 0, 0) > ROAD_REACH)) { world.group.remove(m); m.geometry.dispose(); }
-  const played = heap();
-  // what a browser's load also builds: the lane graph, every building's footprint (the streamed tiles' and the far
-  // city's input) and the far city's boxes
+  const played = heap(); played.MB -= laneMB;
+  // what a browser's load also builds: every building's footprint (the streamed tiles' and the far city's input) and
+  // the far city's boxes
   const probe = new BuildingBuilder(world.bounds, { ...world._buildingOpts(), grid: false });
   const footprints = world.data.buildings.map((b) => { try { return b && probe.footprint(b); } catch { return null; } });
   const far = new FarBuildings();
   footprints.forEach((fp, i) => fp && far.add(i, fp, [0.5, 0.5, 0.5], `${i & 7},${(i >> 3) & 7}`));
   far.build();
-  const lanes = new TrafficSim({ roads: TrafficSim.roadsFrom(world.net), signals: buildSignalInfos({ props: world.props }), groundAt: (x, z, y) => world.getGroundHeight(x, z, y), spawn: world.getSpawn().position, count: 1 });
-  lanes.build();
   const extras = heap(), x = { lanes, footprints, far };
   const walk = walker(dropped(world.group), [world, world.scene]), structures = [];
   for (const [name, scope, roots] of STRUCTURES) structures.push({ name, scope, ...walk(roots(world, x).filter(Boolean)) });
