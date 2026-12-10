@@ -1,6 +1,23 @@
 # Changelog
 
 ## Unreleased
+- Detail per millisecond, the headline number of the rendering work (`test/browser/detail-metric.mjs`, docs/CHECKS.md
+  "detail per millisecond"): per bench pose, the triangles that own a pixel of the main pass for each GPU millisecond,
+  from an ID pass that keeps every material's shaders and replays indexed draws de-indexed from the GPU buffers; with
+  the waste (submitted / visible, per group), the texture memory the page allocated and the share of magnified pixels.
+  A known scene is counted first and must come out exact. A measurement: the budgets and the picture guard are the
+  gates, as before.
+  - First reading (2026-12-10, M4, the game at 72f514e): visible triangles per GPU ms (waste in brackets) per pose.
+    Atlanta desktop: downtown 1,117 (151), merge 693 (231), skyline 1,271 (110); textures 1,020 MB, render targets
+    388 MB. Atlanta phone: 2,587 (114), 1,951 (146), 2,441 (108); 274 and 33 MB. New York at night: avenue 1,023
+    (120), square 1,728 (69), sidewalk 651 (188); 1,025 and 406 MB. Miami: chase 4,433 (29), strip 2,010 (78), beach
+    1,219 (73), car 3,604 (34); 536 and 478 MB. Chicago: el 316 (322), bridge 852 (126), lake 951 (118); 437 and 400
+    MB. The geometric mean of the 16 poses: 1,362. Magnified pixels: under 3 % on the phone, 1 to 32 % on the desktop.
+  - Where the triangles go unseen: every view submits 0.8 to 2.6 million triangles and shows 4,600 to 65,000 of them.
+    Whole-map meshes drawn in one call show almost nothing: Atlanta's roads 97 to 822 visible of 202,000, the
+    sidewalks, waterfronts and Chicago's el deck 0 to 10 of 86,000 to 160,000 in some poses. The props are the
+    largest load (Atlanta downtown on the desktop: 10,300 visible of 652,000), then the buildings' near detail (1,300
+    of 617,000). Miami, whose near car and palms are detailed and on screen, shows the most per millisecond.
 - Sectors, first part (step 7 of growing the maps; ENGINE.md "Streaming", "Sectors"): the static colliders are kept
   per 256 m sector and live only near the camera, and the load makes much less long-lived garbage.
   - `ColliderGrid.page(size)` packs every box into the sector of its centre (about 70 bytes a box instead of about

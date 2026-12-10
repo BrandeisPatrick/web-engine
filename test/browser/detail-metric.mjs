@@ -19,7 +19,8 @@
  *   node test/browser/detail-metric.mjs --all                every view in bench/budgets.json
  *   node test/browser/detail-metric.mjs nyc-night miami-drive    these views
  *   node test/browser/detail-metric.mjs --selftest           only the known scene (no city)
- * Options: --out=f.json (every number), --compare=old.json (the change against an earlier --out), --from=perf.json
+ * Options: --out=f.json (every number), --compare=old.json (the change against an earlier --out; with --to=new.json
+ * between two saved runs, no browser), --from=perf.json
  * (perf's times instead of measuring), --repeats (5), --frames (24), --groups=N (the N groups wasting the most
  * triangles per pose, by scene path; 5), --headed.
  * Every run first draws the known scene of detail-metric-page.js (a grid half hidden, instanced, batched, skinned, a
@@ -183,7 +184,24 @@ async function measureView(id) {
 
 const fmt = (n) => (n === null || n === undefined ? '-' : Math.round(n).toLocaleString('en-US'));
 const pct = (a, b) => (a && b ? `${b >= a ? '+' : ''}${r1(100 * (b - a) / a)}%` : '-');
+// the change per pose against an earlier run; DETAIL over the poses both runs measured
+function compare(old, cur, name) {
+  const cmp = [], a = [], b = [];
+  for (const v of cur.views) for (const [pose, p] of Object.entries(v.poses)) {
+    const ov = old.views.find((x) => x.id === v.id), o = ov && ov.poses[pose];
+    if (!o) continue;
+    if (o.perMs > 0 && p.perMs > 0) { a.push(o.perMs); b.push(p.perMs); }
+    cmp.push({ view: v.id, pose, 'visible/ms': `${fmt(o.perMs)} -> ${fmt(p.perMs)}`, change: pct(o.perMs, p.perMs), visible: pct(o.visible, p.visible), ms: pct(o.ms, p.ms),
+      waste: `${o.waste} -> ${p.waste}`, 'tex MB': `${o.texMB} -> ${p.texMB}`, 'magnified %': `${o.magnifiedPct} -> ${p.magnifiedPct}` });
+  }
+  const ga = geomean(a), gb = geomean(b);
+  console.log(`\nagainst ${name} (${old.commit || '?'}, ${old.date || '?'})\n${formatTable(cmp)}\nDETAIL ${fmt(ga)} -> ${fmt(gb)} ${pct(ga, gb)} (the ${a.length} poses both runs measured)`);
+}
 let code = 0;
+if (typeof args.to === 'string') { // two saved runs, no browser
+  compare(readJson(args.compare), readJson(args.to), args.compare);
+  process.exit(0);
+}
 try {
   vite = await startVite();
   const headless = !args.headed;
@@ -214,16 +232,7 @@ try {
   }
   const result = { date: new Date().toISOString(), commit: git('rev-parse --short HEAD'), dirty: !!git('status --porcelain --untracked-files=no'), renderer: views[0] ? views[0].renderer : '',
     chrome: browser.version(), repeats: REPEATS, frames: FRAMES, from: FROM ? args.from : null, selftest: st, score: score && Math.round(score), views };
-  if (typeof args.compare === 'string') {
-    const old = readJson(args.compare), cmp = [];
-    for (const v of views) for (const [pose, p] of Object.entries(v.poses)) {
-      const ov = old.views.find((x) => x.id === v.id), o = ov && ov.poses[pose];
-      if (!o) continue;
-      cmp.push({ view: v.id, pose, 'visible/ms': `${fmt(o.perMs)} -> ${fmt(p.perMs)}`, change: pct(o.perMs, p.perMs), visible: pct(o.visible, p.visible), ms: pct(o.ms, p.ms),
-        waste: `${o.waste} -> ${p.waste}`, 'tex MB': `${o.texMB} -> ${p.texMB}`, 'magnified %': `${o.magnifiedPct} -> ${p.magnifiedPct}` });
-    }
-    console.log(`\nagainst ${args.compare} (${old.commit || '?'}, ${old.date || '?'})\n${formatTable(cmp)}\nDETAIL ${fmt(old.score)} -> ${fmt(result.score)} ${pct(old.score, result.score)}`);
-  }
+  if (typeof args.compare === 'string') compare(readJson(args.compare), result, args.compare);
   if (typeof args.out === 'string') { fs.writeFileSync(path.resolve(args.out), `${JSON.stringify(result, null, 2)}\n`); console.log(`[detail] wrote ${args.out}`); }
 } catch (e) {
   code = 1;
