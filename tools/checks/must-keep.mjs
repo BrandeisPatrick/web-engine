@@ -50,7 +50,7 @@ export function roadGraph(map) {
 
 /**
  * A connection's end as seeds: [{ node, cost }] a car leaves from (from) or arrives by (to), with the part of the
- * segment between the node and the place; `on` the segments at the place. Null with a reason when none is near.
+ * segment between the node and the place; `on` the segments at the place. { why } when none is near.
  */
 function seeds(G, end, pass, arrive) {
   const e = typeof end === 'string' ? { road: end } : Array.isArray(end) ? { at: end } : end;
@@ -77,7 +77,7 @@ function seeds(G, end, pass, arrive) {
 /** The shortest drive from one end to the other: { L, path } or { why }. */
 function drive(G, from, to, pass) {
   const A = seeds(G, from, pass, false), B = seeds(G, to, pass, true);
-  if (A.why || B.why) return { why: A.why || B.why, at: A.at || B.at };
+  if (A.why || B.why) return { why: A.why || B.why };
   const n = G.xy.length, dist = new Float64Array(n).fill(Infinity), prev = new Int32Array(n).fill(-1), heap = new MinHeap();
   for (const { node, cost } of A.list) if (cost < dist[node]) { dist[node] = cost; prev[node] = -1; heap.push(cost, node); }
   while (heap.size) {
