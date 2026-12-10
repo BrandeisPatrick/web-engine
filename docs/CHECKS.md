@@ -42,6 +42,7 @@ system temp folder. Coordinates are the bake frame: metres from the map's centre
 | Does the highway drive hold a steady 30, and how far up the road does the city reach? | `node test/browser/played-frame.mjs --highway [page] [--quality=mobile] [--shots=dir] [--dist=dir]` | `highway: pass` (phone: no frame over 50 ms, triangles and heap inside the phone budgets; desktop: median inside 20 ms, no frame over 50 ms) | about 8 min a tier; GPU, main queue | "Highway speed: load further ahead, traffic to the horizon, cheap far buildings" (step 6 of the plan to grow the maps) |
 | Does it flicker? | `node test/browser/flicker.mjs`; `flicker-move.mjs` with the camera moving | within budget | minutes; GPU | The owner saw windows flash while the still test passed |
 | Where does a frame's time go? | `node test/browser/anatomy.mjs [page ...]` | measurements, no verdict | minutes; GPU | "Make it fast the hard way" |
+| How much detail does a frame show per millisecond? | `node test/browser/detail-metric.mjs [view ...] [--all] [--out=f.json] [--compare=old.json] [--from=perf.json]` (`--from`: the times of an `npm run perf` result instead of measuring); `--selftest` for the known scene alone | `self-test (known scene): pass`, then measurements, no verdict: visible triangles per GPU ms per pose, waste, texture MB, magnified pixels | about 3 min a view; GPU, main queue, quiet | "Draw far more detail per millisecond, and progress must be a number" (the rendering programme) |
 | Does a Blender model keep the car contract? | `check_contract()` in `tools/blender/lib/export.py`, run by every export (`tools/blender/export_game.py`); `test/vehicle-model.mjs` in `npm test` | the export finishes; the suite passes | with the export; Blender, no browser | The first Blender car in traffic |
 | How much did the team do? | `node tools/team/agent-usage.mjs <folder of agent-*.jsonl>` | per agent: model, tool calls, output tokens, active minutes | 1 s; no | The build story's team table |
 | Did a merged change move the numbers that matter? | `python3 metric/metric.py measure` (the merger alone runs `record`) | the table in [metric/README.md](../metric/README.md) | about 20 min; GPU | The metric loop |
@@ -505,6 +506,40 @@ First reading (2026-12-09, Atlanta, base of the sector-streaming branch): load 6
 geometry is kept headless: no upload), 18 full collections that freed 1,065 MB of old garbage, high-water 1,000 MB;
 13 GB allocated in all. Most of the promoted garbage was the road, sidewalk and structure buffers' plain arrays grown
 by `push`.
+
+### `test/browser/detail-metric.mjs`: detail per millisecond
+
+The headline number of the rendering work: how many triangles a frame shows for each millisecond of GPU time, per
+bench pose, at the bench view's fixed size and tier (`bench/budgets.json`). Higher is more detail for the time. It is a
+measurement, no verdict: the 20 ms and 5 ms budgets and the picture guard of `npm run perf` stay the gates. Run it in
+the main queue under `quiet.sh`.
+
+- **Visible triangles.** The main pass drawn once more into a float target, every material it drew swapped for a
+  clone that keeps its own shaders (so wind, skinning, instancing, batching and cut-outs land where they do in the
+  frame) and writes (draw call, instance, triangle) per pixel. WebGL2 has no primitive id, so every indexed draw is
+  replayed de-indexed from its GPU buffers, which makes the vertex index over 3 the triangle. The distinct triples
+  are the visible triangles: those that own at least one pixel centre of the main pass at its internal size, the pose
+  held and the jitter off. Transparent surfaces own the pixels they cover (the triangle behind loses them), a
+  fragment that adds nothing is dropped, the sky counts.
+- **Submitted and waste.** The main pass's triangles from `renderer.info` (shadow maps apart, as `shadow`) and waste =
+  submitted / visible, in all and per group (an object's first two named ancestors, `--groups`).
+- **ms.** The GPU-synchronised frame as `npm run perf` measures it (median of 5 runs of 24 live frames), on the same
+  page load; `--from` takes perf's times instead.
+- **Texture MB.** Every texture the page allocated through WebGL, by size, format and mip levels (RGB counted as 4
+  channels, compressed formats as their blocks, a generated chain as a third more), deleted ones out; render targets
+  and renderbuffers apart (`RT MB`). What the page asked for: a driver may pad.
+- **Magnified %.** Every `texture()` call of a fragment shader on a mipmapped texture also computes the mip level the
+  GPU picks (anisotropy included). A pixel is magnified when every mipmapped texture it samples is sampled below level
+  0: no texture there has detail as fine as the pixel. A surface that samples none (analytic shading) counts as not
+  magnified; `textured %` is the share that samples at least one.
+
+Accuracy: the run first draws a known scene (a grid half hidden by a non-indexed quad, instanced, batched with a
+multi-draw, skinned, a custom vertex shader, a cut-out, a blend of alpha 0, a magnified and a minified texture) and
+stops unless every count is exact: 282 visible of 550 triangles, 4,096 magnified and 5,120 textured pixels. Left out:
+points and lines, meshes with morph targets and materials it cannot patch (a raw shader); their triangles are printed
+as not drawn (none in the four cities). Textures sampled through a function parameter or `texelFetch` are not seen by
+the magnified share. Numbers move with the machine and Chrome: compare one machine's runs, before and after
+(`--compare`).
 
 ## Working as a team on one machine
 
