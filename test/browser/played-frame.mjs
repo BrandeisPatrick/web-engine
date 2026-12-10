@@ -73,8 +73,7 @@
 //     [--query=k=v] [--out=f.json]
 import fs from 'node:fs';
 import path from 'node:path';
-import { execSync } from 'node:child_process';
-import { repoRoot, headlessArgs, parseArgs, launchChrome, watchErrors, loadSample, withTimeout, onSignals, formatTable, pageTotals, serveStatic } from './playwright.config.mjs';
+import { repoRoot, headlessArgs, parseArgs, launchChrome, watchErrors, loadSample, withTimeout, onSignals, formatTable, pageTotals, serveStatic, builtDist } from './playwright.config.mjs';
 
 const args = parseArgs();
 const BUDGETS = JSON.parse(fs.readFileSync(path.join(repoRoot, 'bench', 'budgets.json'), 'utf8')), cfg = BUDGETS.played;
@@ -84,24 +83,8 @@ const pages = args._.length ? args._ : HWY ? ['atlanta-drive'] : Object.keys(cfg
 for (const p of pages) if (!cfg.pages[p]) { console.error(`[played-frame] unknown page '${p}' (bench/budgets.json played: ${Object.keys(cfg.pages).join(', ')})`); process.exit(1); }
 const PHONE = args.quality === 'mobile';
 const [W, H] = ((args.route && args.size) || (HWY && PHONE ? '1280x720' : cfg.size)).split('x').map(Number); // --route --size=WxH: another screen
-const dist = args.dist ? path.resolve(String(args.dist)) : path.join(repoRoot, 'dist');
-
-// ------------------------------------------------------------------------------------------- production build
-/** Newest modification time (ms) of a file under `dir`, skipping folders named in `skip`. */
-function newest(dir, skip) {
-  let t = 0;
-  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-    const p = path.join(dir, e.name);
-    if (e.isDirectory()) { if (!skip.has(p)) t = Math.max(t, newest(p, skip)); } else t = Math.max(t, fs.statSync(p).mtimeMs);
-  }
-  return t;
-}
-const builtAt = fs.existsSync(path.join(dist, 'index.html')) ? fs.statSync(path.join(dist, 'index.html')).mtimeMs : 0;
-const sourceAt = Math.max(newest(path.join(repoRoot, 'src'), new Set()), newest(path.join(repoRoot, 'samples'), new Set([path.join(repoRoot, 'samples', 'public')])));
-if (args.dist) { if (!builtAt) { console.error(`[played-frame] --dist: no index.html in ${dist}`); process.exit(1); } } else if (builtAt < sourceAt) {
-  console.log(`[played-frame] ${builtAt ? 'dist/ is older than the sources' : 'no dist/'}: npm run build`);
-  execSync('npm run build', { cwd: repoRoot, stdio: 'inherit' });
-}
+// the production build (dist/, built first when it is missing or older than the sources), or --dist as it is
+const dist = await builtDist(args.dist && String(args.dist)).catch((e) => { console.error(`[played-frame] --dist: ${e.message}`); process.exit(1); });
 
 // ------------------------------------------------------------------------------------------------ static server
 const server = await serveStatic(dist), base = server.base;

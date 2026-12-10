@@ -40,6 +40,8 @@ system temp folder. Coordinates are the bake frame: metres from the map's centre
 | Is cluster LOD as good as the hand-made levels, and no slower? | `node tools/checks/cluster-ab.mjs [--tiers=desktop,mobile] [--variants=clod:,levels:noclod] [--only=text]`; a slow pass: `--pass=<landmark> [--shots]` | per view the variants' ms within each other's spread, picture change near 0 % at the bench poses; the pass: no step where the change of detail alone changes more than a few tenths of a percent of the pixels | about 15 min both tiers; GPU, main queue, quiet | The cluster LOD lab (render/ClusterLOD.js) |
 | What does a longer map cost, and what gives out first? | `node tools/checks/long-map.mjs [--km=5,10,20] [--tiers=desktop,mobile] [--angle=deg] [--heap] [--cpu] [--arrays] [--held]`; a city: `--page=atlanta-drive [--query=noverge]`; a saved build: `--dist=dir` | measurements, no verdict: per length and tier the load by phase, heap (at ready and after GC), raster, colliders, what goes to the traffic worker, the frame standing and driving; each per km and where heap and frame meet their budgets; `--heap`, `--cpu`: the load's allocations and time by function; `--arrays`, `--held`: the large arrays made and those still held | about 1.5 min a length and tier; GPU, main queue, quiet | "Grow the maps past their squares" (step 1 of the plan: measure first) |
 | What does a city's load build, allocate and keep, without a browser? | `node --import ./test/helpers/dom-shim.mjs tools/checks/world-load.mjs [--city=atlanta,...\|long-map:<km>] [--heap [--callers=fn]] [--cpu] [--sectors] [--held] [--runs=N]` | measurements, no verdict: the load by phase, the heap after GC, the collections while loading (young, full, the old garbage), a fingerprint of everything built (the same before and after a change to how, not what), by function what was allocated, promoted and kept | 6 s a city, 30 s with `--heap`; no | Sector streaming (step 7 of the plan): the load's garbage, measured on the CPU between GPU runs |
+| What does a city page's heap still hold as played, and what keeps a kind of object alive? | `node tools/checks/heap-held.mjs [page] [--tier=desktop] [--shapes=name:p,q;...] [--keep]`; a saved snapshot: `--read=<file.heapsnapshot>` | measurements, no verdict: as played no road of the road plan alive, its segments only in the decks' hash | about 1.5 min (and a build when dist/ is older than the sources); GPU, second lane (`--read`: no) | The road plan's paging: the browser saved less than headless, and a snapshot found who still held it |
+| What does a road tile cost to build, in all and per step? | `node --import ./test/helpers/dom-shim.mjs tools/checks/road-tiles.mjs [city ...] [--drop] [--src=dir]` | measurements, no verdict: a change to the road surface's parts costs what the base did, the longest step a few ms | 5 s a city; no | The road plan's paging: a tile's parts now decode their packed numbers |
 | Is it faster than the baseline, with the same picture? | `npm run perf [view ...]` | exit 0 (2 is noise: run again) | 1 to 2 min per view; GPU | The performance ratchet ([bench/README.md](../bench/README.md)) |
 | Does play hitch or compile a shader? | `node test/browser/played-frame.mjs [page]`; `--route` for the 60 s drive at any size | no frame over 50 ms, no compile in play | minutes; GPU | Miami's freeze at 80 km/h |
 | Does the highway drive hold a steady 30, and how far up the road does the city reach? | `node test/browser/played-frame.mjs --highway [page] [--quality=mobile] [--shots=dir] [--dist=dir]` | `highway: pass` (phone: no frame over 50 ms, triangles and heap inside the phone budgets; desktop: median inside 20 ms, no frame over 50 ms) | about 8 min a tier; GPU, main queue | "Highway speed: load further ahead, traffic to the horizon, cheap far buildings" (step 6 of the plan to grow the maps) |
@@ -585,6 +587,62 @@ First reading (2026-12-09, Atlanta, base of the sector-streaming branch): load 6
 geometry is kept headless: no upload), 18 full collections that freed 1,065 MB of old garbage, high-water 1,000 MB;
 13 GB allocated in all. Most of the promoted garbage was the road, sidewalk and structure buffers' plain arrays grown
 by `push`.
+
+### `tools/checks/heap-held.mjs`: what the heap holds as played, and who holds it
+
+A city page from the production build (`builtDist`: dist/, built first when it is older than the sources) loaded in
+headless Chrome to ready with `?autostart=1`, so its warm-up has run the world's first update and the load's scratch
+and the road plan are let go of; then a forced collection and a V8 heap snapshot (the DevTools protocol), read in
+Node: the heap after GC as `performance.memory` reads it (`npm run perf`'s number), the largest kinds by their
+objects' own size, and per shape (an object with every property named) how many are alive, grouped by the shortest
+path from the window to each, with the bytes held under them along those paths. It answers "is this structure really
+gone in the browser, and if not, what keeps it": the headless walk (`map-scale.mjs`, `world-load.mjs`) does not see
+the game's own references. The default shapes are the road plan's roads (`pts, pp, st`) and hash segments
+(`ax, bz, ha, road`); `--shapes=name:p,q;name:p` asks for others. A build minifies class names (`world(Get)`), the
+property names stay. `--tier=desktop` reads the desktop tier, `--dist=<folder>` a saved build, `--keep` keeps the
+snapshot (about 260 MB for Atlanta's phone tier, in `$CHECKS_OUT/heap/`; deleted after the read otherwise) and
+`--read=<file>` reads one without a browser, also one saved from DevTools' Memory panel. Reading takes about 2 GB.
+
+Atlanta's phone tier after the road plan's paging (2026-12-10):
+
+```
+atlanta-drive (mobile tier): heap after GC 225.2 MB (performance.memory), snapshot 230.0 MB in 4,191,048 objects
+MB      count    kind
+------  -------  -----------------------------------
+119.55  18061    native: system / JSArrayBufferData
+38.72   654914   array: (object elements)
+...
+road (pts, pp, st): 2 alive
+        2     0.00 MB  V8's inline caches (feedback cells)
+
+segment (ax, bz, ha, road): 868 alive
+      866     0.30 MB  window > __atlanta > world(Get) > deckHash(ao) > segs > []
+        2     0.00 MB  V8's inline caches (feedback cells)
+```
+
+Before the last step of that work the same reading found 1,964 roads still held by `world > edges > traffic > roads`
+and `edges > closures[] > e` (the edge's lists, now let go of with the plan). A V8 inline cache keeps one example
+object of a shape it has seen: one or two there is not a leak.
+
+### `tools/checks/road-tiles.mjs`: what a road tile costs to build
+
+A city's world in Node as its game builds the roads (`lib.mjs` `cityWorld`; `--src=<folder>` another commit's `src`),
+then every road tile of the surface built again through RoadPaving's own steps (`build()`, the generator a
+TileStreamer runs over frames, 0.5 ms a step), three times, the fastest kept: per city the tiles, their time in all,
+the slowest tile, the steps, the longest step and the steps past 2 ms (a step runs inside one frame, so a long one is
+a frame's hitch). `--drop` builds them as play does, after the first update has let the road plan go. On the CPU only,
+a few seconds a city. Numbers move with the machine and with other work on it: run base and tip in turn, twice.
+
+```
+road tiles after the drop, src
+city     tiles  ms in all  slowest tile ms  steps  longest step ms  steps > 2 ms
+-------  -----  ---------  ---------------  -----  ---------------  ------------
+atlanta  13     279        78.7             512    3.15             1
+chicago  10     144        42.6             267    3.59             1
+```
+
+Without `--drop` (the plan still whole) the same machine read 277 and 144 ms: a tile's parts decoding their packed
+numbers cost nothing measurable (2026-12-10).
 
 ### `test/browser/detail-metric.mjs`: detail per millisecond
 

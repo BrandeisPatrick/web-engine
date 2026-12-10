@@ -4,7 +4,8 @@
 //
 // Constants: channel, vitePort, defaultSize, benchSize, readyTimeoutMs, headlessArgs, headedArgs, legacyGlobals,
 // ignoreConsole.
-// Helpers: repoRoot, pageTotals, parseArgs(argv), parseSize('WxH'), startVite({ port, configFile }), resolvePage(vite, id),
+// Helpers: repoRoot, pageTotals, parseArgs(argv), parseSize('WxH'), startVite({ port, configFile }), serveStatic(dir),
+// builtDist(dir), resolvePage(vite, id),
 // launchChrome({ headless, args }), watchErrors(page), loadSample(page, url, errors) -> session, waitReady,
 // ensureReady, evalStep(page, errors, session, fn, arg, { ms, what }), withTimeout(promise, ms, what),
 // onSignals(cleanup), threeAddonImports(), formatTable(rows, cols), today(), stamp().
@@ -178,6 +179,32 @@ export async function serveStatic(dir) {
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   return { base: `http://127.0.0.1:${server.address().port}`, close: () => server.close() };
+}
+
+/** Newest modification time (ms) of a file under `dir`, skipping the folders in `skip`. */
+function newest(dir, skip) {
+  let t = 0;
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) { if (!skip.has(p)) t = Math.max(t, newest(p, skip)); } else t = Math.max(t, fs.statSync(p).mtimeMs);
+  }
+  return t;
+}
+/**
+ * The production build to serve with serveStatic: `dir` as it is (a copy of dist/ saved before a change; it must hold
+ * index.html), or with no `dir` the repository's dist/, built first (npm run build) when it is missing or older than
+ * src/ and samples/ (samples/public apart). -> the folder
+ * @param {string} [dir]
+ */
+export async function builtDist(dir) {
+  if (dir) { dir = path.resolve(dir); if (!fs.existsSync(path.join(dir, 'index.html'))) throw new Error(`no index.html in ${dir}`); return dir; }
+  const dist = path.join(repoRoot, 'dist'), index = path.join(dist, 'index.html');
+  const builtAt = fs.existsSync(index) ? fs.statSync(index).mtimeMs : 0;
+  if (builtAt < Math.max(newest(path.join(repoRoot, 'src'), new Set()), newest(path.join(repoRoot, 'samples'), new Set([path.join(repoRoot, 'samples', 'public')])))) {
+    console.log(`${builtAt ? 'dist/ is older than the sources' : 'no dist/'}: npm run build`);
+    (await import('node:child_process')).execSync('npm run build', { cwd: repoRoot, stdio: 'inherit' });
+  }
+  return dist;
 }
 
 async function fetchHtml(url) {
