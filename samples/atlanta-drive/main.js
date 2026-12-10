@@ -63,6 +63,7 @@ startCity({
   // ---------------------------------------------------------------- the city
   map: { url: `${ATL}map/city.json`, prepare: prepareAtlanta },
   landmarks: `${ATL}landmarks/`, // the six hand-built buildings (samples/shared/city-landmarks.js)
+  signs: `${ATL}signs/`, // its brands and places (names.json; world/Signs.js): the shop fronts, the towers' names
   time: ATL_TIME,
   world: async (game) => ({ ...(await atlantaWorld(game)), edges: { designed: EDGES.ends } }),
   models: ({ desk }) => (desk ? F.types : F.cars.map((c) => c.type)), // phones: only the car the player drives

@@ -59,6 +59,7 @@ startCity({
   // ---------------------------------------------------------------- the city
   map: { url: `${NYC}map/city.json` },
   landmarks: `${NYC}landmarks/`, // the six hand-built towers, windows lit with the city's (samples/shared/city-landmarks.js)
+  signs: `${NYC}signs/`, // its brands (names.json; world/Signs.js) on the shop boards signage.js hangs, LED screens on an avenue corner
   time: DUSK_HOURS, // late dusk (the afterglow down the cross streets); ?t=night = 1 a.m.
   world: ({ camera, S, desk, lookName, params }) => ({
     filler: !params.has('nofiller'), // the low context ring beyond the baked square (A/B: ?nofiller)

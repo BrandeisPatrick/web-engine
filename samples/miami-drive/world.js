@@ -32,10 +32,10 @@ const PASTEL = ['#f6b8c8', '#a9e5d0', '#9ed6e6', '#f7e39a', '#f7c39c', '#cdb7ee'
 const WHITE = ['#f6f1e6', '#efe8da', '#f9f6f0', '#e9e3d6', '#f2ece0'];
 export const DECO_ROADS = /^(Ocean Drive|Collins Avenue|Washington Avenue|Española Way|Espanola Way)$/;
 
-/** Hotel / diner names on the neon (invented). */
+/** Hotel / diner names on the neon (invented; tools/checks/names.mjs passes each). */
 export const NEON_NAMES = [
-  'AZURINE', 'CORALINE', 'MOONGLOW', 'SUNDIAL', 'VELVET TIDE', 'MARISOL', 'LA SIRENA', 'ORCHID', 'NEPTUNE', 'SEAGLASS',
-  'PALOMA', 'LUNA AZUL', 'STARFISH', 'TIDEWATER', 'BAHIA', 'SOLANA', 'MANGO', 'CABANA', 'HIBISCUS', 'MIRAMAR',
+  'AZURINE', 'CORALINE', 'MOONGLOW', 'SUNDIAL', 'VELVET HOUR', 'MARISOL', 'LA SIRENA', 'ORCHID', 'NEPTUNE', 'SEAGLASS',
+  'PALOMA', 'LUNA AZUL', 'SEA STAR', 'TIDEWATER', 'BAHIA', 'SOLEADO', 'GUAVA', 'CABANA', 'HIBISCUS', 'MIRAMAR',
 ];
 // the reference's palette: warm white, red and amber, with one accent (a rose pink) used sparingly
 const NEON_COLORS = [[1, 0.8, 0.58], [1, 0.16, 0.08], [1, 0.48, 0.12], [1, 0.8, 0.58], [1, 0.62, 0.3], [1, 0.16, 0.08], [1, 0.24, 0.42]];

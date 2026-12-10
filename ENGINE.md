@@ -1079,7 +1079,9 @@ meshes and `PhysicsWorld.setSurfaceProvider` instead.
 | `Props.js` + `Furniture.js` + `Vehicles.js` | `Props({ net, raster, colliders, data, isLand, groundAt, seed, streets, signStyle, treeRules, treeMix, kit, city })` (`kit`, `city`: the street kit below, from `MapWorld({ street })`); `props.hideFurniture(k)` hides one instance for good (a game's own piece in its place); furniture library (`makeFurnitureGeometry`, `FURNITURE_META`, `buildSignAtlas(names, style)`, `DEFAULT_SIGN_STYLE`, materials); vehicle library (`makeVehicleGeometry(type, { lod, livery })`, `VEHICLE_SPECS`, `pickVehicleColor`, `createVehicleMaterial`, `DEFAULT_BUS_LIVERY`, `PartBuilder`) |
 | `CarVisual.js` | `createCarVisual(type, { color, livery, castShadow, contactShadow, shadowOpacity })` -> `{ root, wheels, spinners, spec, lamps, update(dt, car, { darkness, lights, brake, reverse }), setColor, dispose }`, `carSpecFor(type)` |
 | `VehicleModel.js` | a car modelled in Blender (`tools/blender/export_game.py`: `<type>/hero.glb`, `mid.glb`, `far.glb`) as a vehicle type: `loadVehicleModel(type, { base, traffic, hero })` (fetch; `hero: false` leaves `hero.glb` out and builds 'hd' from the mid level until a full load re-registers it: a phone's cars nobody drives yet, `samples/shared/city-car.js` `loadCarModels` / `heroLoad`) / `registerVehicleModel(type, { hero, mid, far }, { traffic })` (ArrayBuffers, also in Node) -> `{ type, spec, tris }` (`loadVehicleModel` registers in call order, whatever order the downloads finish in, so the traffic's types are the same every load); from then on `createCarVisual(type)`, `makeVehicleGeometry` / `makeVehicleParts`, `VEHICLE_SPECS` and the traffic (`TRAFFIC_TYPES` at share 0, a `mix` brings it in) use it like a code-built type. Origin moved to mid-length (the engine's); materials by name (`Paint 1`, `Headlight*`, `Brakelight*`, `Signallight*`, `License`, glass, `Tyre Tread` / `Tyre Wall` / `Brake Disc` on the atlas tread, sidewall and disc by their own UVs, `Reverselight*` as the reverse lamps (a model without: the inner third of each tail lamp), `Livery` kept with its UVs and mark at every level; with the root extras `livery: { left, right, rear }` (panel sizes, m) the body registers its livery cells, Liveries.js). The files are meshopt-compressed (three's `MeshoptDecoder`, imported on first use) |
-| `Liveries.js` | van liveries: `LIVERIES` (27 invented companies and plain fleet vans: paint, accents, a layout of six, a geometric mark of eleven, text lines, the bodies each fits), `LIVERY_BODIES`, `pickLivery(type, h)` (weighted: plain vans common, no company dominates), `liveryHash(seed, id)` (the traffic's stable pick), `liveryColor(type, livery)` (the instance colour: paint, red + 2 x (atlas cell + 1)), `setLiveryAtlasWidth(px)`, `getLiveryAtlas()`. One canvas atlas drawn at load from the data, 4 x 11 cells, one per (body, livery that fits), each laid out like the van's `Livery` UV contract (left, right, rear bands) at the panels' real sizes from the model's extras, text in the strips the Livery faces cover; hero and mid levels sample it, the far level paints the cell's average colour. No extra attribute or draw; 2048 x 4096 RGBA with mips, 42.7 MiB (1024 wide: 10.7 MiB), made only once a van body registers |
+| `Liveries.js` | van liveries: `LIVERIES` (27 invented companies and plain fleet vans: paint, accents, a layout of six, a geometric mark of eleven (drawn by `Marks.js`), text lines, the bodies each fits), `LIVERY_BODIES`, `pickLivery(type, h)` (weighted: plain vans common, no company dominates), `liveryHash(seed, id)` (the traffic's stable pick), `liveryColor(type, livery)` (the instance colour: paint, red + 2 x (atlas cell + 1)), `setLiveryAtlasWidth(px)`, `getLiveryAtlas()`. One canvas atlas drawn at load from the data, 4 x 11 cells, one per (body, livery that fits), each laid out like the van's `Livery` UV contract (left, right, rear bands) at the panels' real sizes from the model's extras, text in the strips the Livery faces cover; hero and mid levels sample it, the far level paints the cell's average colour. No extra attribute or draw; 2048 x 4096 RGBA with mips, 42.7 MiB (1024 wide: 10.7 MiB), made only once a van body registers |
+| `Marks.js` | the van liveries' plain marks: `MARKS` (11 names: arrow, chevron, leaf, bolt, drop, wave, key, ring, sun, bubble, house), `drawMark(g, name, x, y, r, dir, colour, cut)` on a 2D canvas in a y-up space. The liveries draw with it at load; a city's sign atlas draws a livery brand's sign with the same shape (`tools/logo-draw.mjs`), every other brand has a logo of its own (world standard 9). Also the shape helpers the cities' logos draw with (`circ`, `ring`, `poly`, `star`, `rrect`, `arcBand`) |
+| `Signs.js` | a city's invented brands on its streets from its sign atlas: `loadSigns(base, { renderer, tier })`, `new Signs({ index, texture, kit, range })` (a MapWorld plugin), `crowns(world)`, `screens(screenSpots(world, { road, cross, at, count }))`, `add(key, faces)` for a city's own boards: section "Signs" below |
 | `Scenery.js` | small places to start a game in (the starters use them): `countryRoad({ physics, width, from, to, layby, trackName, seed })` (two-lane road along -Z, lay-by, paint, verges, fence, poles and wires, a named side track, trees; also `surfaces` for texturing) and `parkCorner({ physics, lamp, path, seed })` (gravel path, bench under the lamp, fence, boulders, trees) -> `{ group, update(dt, cameraPos, darkness), paths, counts }`; `groundCover({ paths, scale, seed, amount, dry, lush, earth, path })` (material patch for `applyPatches` on a flat grass ground: broad lush / dry / bare patches and gravel paths; up to `COVER_MAX_SEGMENTS` path segments; not with `weathering()` on the same material); `paintedLines(lines, { y, color })` (road paint as one mesh) |
 | `standard.js` | the world standard, the one table of road, bridge and building dimensions the engine assumes when the map does not say: `ROAD` (lane width, default lanes, shoulders, parking lane and sidewalk by map class; a class's `oneway` overrides them for a one-way carriageway the map calls an expressway, `ex`), `LINK`, `MIN_PAVED`, `FREEWAY`, `THROUGH`, `UNDER_KEPT` and `COVERED_RUN` (through roads keep their lanes; short runs under a deck or building are kept), `MARKING`, `BRIDGE` (clear heights, deck depth, grade, barrier and its collider's height, the drop beside a deck's edge that needs one, piers), `CUT` (a cutting's depth, margin, gap, parapet and its floor's vertical curve, `curve`: rule 2.1c, `Cutting.js`), `RAIL` (rail decks: depth by kind, grade, girder, parapet, pier spacing, portal, rule 2.1d, `RailDecks.js`), `BUILDING` (floor heights, tallest, map edge), `BIKE` (bike-lane widths: a street's map `bk` adds them as shoulders), `FRONTAGE` (a street lined with buildings: its sidewalk out to the building line, the map's `sw`), `PARK_CLEAR` (rule 1.10: a side parks cars only where 3.3 m is left to drive), `VERGE` (section 6), `GROUND` (section 7: flags, kerb, a car park's bays, tree pits) and `LAND` (section 8: the bare ground by its land use: trees, aprons, gravel, vacant land). Explained in [docs/WORLD_STANDARD.md](docs/WORLD_STANDARD.md); `roadStyle` reads the road figures, `tools/fit-roads.mjs` fits a baked city's roads between its buildings (and `walkWidths` their sidewalks to them), `test/world-standard.mjs` checks the four cities |
 | `LooseProps.js` | light objects a car knocks over, on their own main-thread `DynamicsWorld`: `LooseProps({ scene, physics, spots: [{ type, x, z, y, yaw }], types = LOOSE_TYPES, castShadow })` (`step(dt)` after `couple(car)` in the fixed step: a `VehicleController` against the props, returns the strongest hit's closing speed in m/s with `hitPosition` / `hitType`; `render(alpha)` through `PoseInterpolator`, only the props that moved; `reset`, `awake`, `dispose`); `LOOSE_TYPES` (`cone`, `drum`, `barrier`: `{ mass, half, e, geometry }`, spread it to add a game's own); `roadworks({ x, z, heading, width, length, side })` -> spots (a lane closure: a taper of cones, barriers, drums across the end). The props do not stop the car: each hit takes J / M from its velocity |
@@ -1144,6 +1146,7 @@ world.isCharted(x, z); world.charted; world.starts; world.ends; world.parts; wor
 world.getMinimapData(); world.sunDirection; world.setTimeOfDay('night'); world.stats; world.createPhysics();
 world.streamer.stats; world.buildingTiles; world.streamLog;  // streaming: scheduler stats, resident tiles, pop-in log
 world.farBuildings.counts; world.traffic.far.drawn;          // the far city's boxes, the far cars drawn this frame
+world.facadeGrid(i);                                      // data.buildings[i] as drawn: { fp, bayW, fh, windows, curtain, relief } or null
 world.traffic.mode; world.traffic.perf;                   // 'worker' | 'main'; main-thread ms, worker step ms, bytes
 ```
 
@@ -1231,6 +1234,73 @@ Bakers (`tools/`, see [tools/README.md](tools/README.md)): parameterised Node CL
 bake of the retired Roadster game (pass `--lat` / `--lon` for a new bake); each also exports an async function with
 the same options.
 
+### Signs (`src/world/Signs.js`, `tools/sign-atlas.mjs`)
+A city's invented brands and places (`names.json` and `logos.js` in its page folder; the national chains in
+`samples/shared/brands/`; every name passes `tools/checks/names.mjs`, world standard 9) are drawn at build time into
+one atlas per tier (`node tools/sign-atlas.mjs --city <id>`: `samples/public/<city>/signs/signs-2048.webp` and
+`signs-1024.webp` with their alphas `signs-<n>-a.webp`, or `signs-2048.ktx2` and `signs-1024.ktx2` (UASTC with mips:
+Miami; a rebuild keeps a city's format and quality), and `signs.json`: the files per tier, each cell's UVs, each
+brand's kind, scope, sign shape, colours and `shop`, `neon`, `ad` flags, each place's map records, the neon cells'
+letter spans). Cells: `brand:<id>` (its sign shape), `front:<id>` (a blade, disc or pylon brand's band), `flag:<id>`
+(a blade brand on a square panel), `neon:<id>` (its logo traced as tubes: A is the tube's cross-section), `neonv:<id>`
+(a neon blade brand's word in tubes, a letter a row, for a tall blade), `canopy:<id>`, `crown:<place>`,
+`board:<place>`.
+
+`Signs` draws them as one instanced quad per face, one draw call, a MeshStandardMaterial through the G-buffer:
+
+- **Shop fronts** on the facade kit's sign bands and blade signs (desktop; BuildingKit draws the frame, exposes each
+  piece's `signFace` box and counts its plan changes in `kit.version`). One brand per shop (the band and the blades over
+  its span), dealt per detail cell from shuffled decks seeded by the cell's place: a national chain on about a quarter
+  of the shops, the city's own on most of the rest (none twice in a cell), a few bands left plain; a shop with a blade
+  takes a brand with a projecting sign. Faces sit 1.6 cm proud of the kit's face plane with a polygon offset (standard
+  rule 1.7) and fade by dither over the last 40 m of `range` (260 m in the cities).
+- **At night** (`atmo.windowGlow`): a lightbox glows whole, a band on a dark field lights its letters, channel letters
+  glow or, dark ones, halo the band behind them; about one shop in eight is closed and dark. Every face's light is held
+  under what a night grade clips to white (a pale colour to 0.45, a saturated one up to 1.6, keeping its hue), and a lit
+  panel reflects little of the street's light. A coloured lightbox glows its colour and bloom spreads it; a pale one
+  (white, cream) is lit as a routed face, its letters and marks glowing through a dark face (dark ones in the brand's
+  most saturated colour, or warm white where it has none; coloured ones their own colour): a white field glowing whole
+  read as a blank white box at any level New York's night grade still shows.
+- **Neon** (brands with `neon`): the tube cells, glass by day, bright at night in the gas's colour (deeper than the drawn
+  tube; a pale tube takes the backer's hue) with a soft glow on the backer (PostFX bloom does the rest), a rare stutter,
+  now and then a dead letter (the cell's letter spans). A tall blade of a city's own takes the brand's `neonv` cell.
+- **Crowns** (`crowns(world)`): each place's crown letters near the top of its tallest record (30 m and up), on its
+  two widest walls that face apart, lit at night.
+- **LED screens** (`screens(spots)`, `screenSpots(world, { road, cross, at, radius, count, gap, minW, maxW, base,
+  avoid, facade })`): walls 10 m and up that drivers on a named road see, from its centre lines 25 to 60 m off and
+  within 72 degrees of the wall's normal, with nothing in the way from two places or more (a building taller than the
+  line of sight, its own other wings too, a street tree's crown, a sign face, an `avoid` item: a city's own signs); at
+  a corner with `cross`. A screen fills a rectangle of one wall and never turns its corner: one bay in from the wall's
+  end nearer the road, its sides on the facade's bay lines and its top and bottom on floor lines (`facade(record,
+  index, engine)`: the engine's buildings by default, `MapWorld.facadeGrid(i)`, the bays and floors `Buildings.js`
+  draws; none on a building with fire escapes or balconies), above the roofs of the neighbours against the wall, at
+  most 14 m wide (its logo reads at 60 m; narrower where the wall has no room), about 16 x 9, its bottom on the first
+  floor line `base` m or more up (5; Miami 7, over its marquees). A plain wall (no windows; Miami's own blocks leave
+  their party walls plain, and there only those take one) is taken before a windowed one up to 100 m further, a glass
+  curtain wall last. Each is a dark cabinet 0.35 m deep on the wall with its face inside a 0.16 m frame, and says the
+  place that sees it best (`view`). The `ad` brands in turn, composed in the shader: the brand's strongest colour that
+  is not pale as the ground (none: near black), a sweep, its logo sliding in (its own colours where strong and unlike
+  the ground, white elsewhere), a dip between ads, an LED dot grid that fades to flat where a dot is under a pixel.
+- **A city's own boards** (`add(key, faces)`): New York's blades (signage.js places them, Signs picks the brand and
+  returns its light colour). New York's painted neon fascias (signage.js's own atlas: diner, deli, sushi and the rest,
+  with their hum and stutter) stay as they are, and Miami's lettered hotel neon: the brands go only where a city has
+  no lit board of its own.
+
+`loadSigns(base, { renderer, tier })` loads the file `signs.json` names for the tier. A page that loads the Basis
+transcoder anyway (Miami: its texture sets are KTX2) has a KTX2 atlas, read with the shared KTX2 loader. The others
+(Atlanta, New York, Chicago) have two WebPs the browser decodes itself, the colour (lossy, quality 0.8; Chicago 0.6,
+within its page's download) and the alpha (lossless; a canvas keeps no colour under alpha 0, so the alpha cannot ride
+in the colour's file), joined at load into one RGBA texture, mipmapped on the GPU and turned into GPU blocks with the
+other textures painted at load (render/TextureCompress: BC3 on desktops, ETC2 + EAC on phones). The transcoder (0.56
+MB) and the KTX2 cost those pages more than the atlas itself; the WebPs are 0.35 to 0.5 MB on desktops and 0.13 to 0.2
+MB on phones. In the city kit: the setting `signs: '<folder>/'` (`?nosigns` leaves it out); `game.signs`; a city's
+dress adds its screens (New York on the 7th Avenue corner ahead of the start, Miami on Collins Avenue). Phones load
+the 1024 atlas (a 512 one saves 0.1 MB and loses the screens' logos at 40 m) and draw the crowns and screens only (no
+facade kit). A day city after sunset: `?time=dusk` (or `night`, or hours; `?t=` too) turns its lamps on (the desktop
+tier's clustered lights, as at night in New York and Chicago); it is not a default. A day city's `dusk` is New York's
+late dusk, 19.25 h (the sun 8.5 degrees down: a deep blue sky, the lamps, windows and signs reading), not the engine's
+18.95 h (Miami's lit-by-day dusk).
+
 ### A city (the demos' kit, `samples/shared/city-game.js`)
 The city demos are one kit plus each city's settings and look. `startCity(settings)` makes the game shell, quality
 tiers, Engine, MapWorld (traffic, streaming, clustered lamps from the tier), PostFX, the player's car, input, chase
@@ -1247,7 +1317,8 @@ harness and the page contract. The full list of settings is in the file's header
 | `hud.js` | `hud(game)` -> `{ update(dt, game), flash, minimap }` and `theme()` (the palette); `minimap` (cityMinimap): the kit's full map on M draws from it |
 | `samples/public/<city>/map/city.json` | the baked map (`tools/bake-map.mjs`) |
 
-The settings that shape a city: `map` (`url`, `prepare(json)`), `time`, `world(game)` (MapWorld's look options:
+The settings that shape a city: `map` (`url`, `prepare(json)`), `time` (`?time=` over it), `signs` (its sign atlas
+folder: section "Signs"), `world(game)` (MapWorld's look options:
 `atmosphere`, `spawn`, `buildings`, `props`, `vegetation`, `water`, `plugins`), `traffic(game)` (`mix`, `area`; how many:
 a tier's `world.traffic`, a count, or the city's `CITY_TRAFFIC` in `samples/shared/fleet.js`: density, area and far
 cars per tier), `quality.overrides` (per-tier budgets, over the kit's desktop detail `CITY_DESKTOP`:

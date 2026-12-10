@@ -88,6 +88,8 @@ export const SURFACES = Object.freeze({
   water: { mu: 0.12, crr: 30, tag: 'water' },
 });
 const tick = () => new Promise((r) => setTimeout(r, 0));
+/** The generator a building's build draws from (record bd, its index i in data.buildings): its style and every detail. */
+const buildingRnd = (bd, i) => mulberry32(((hashStr(String(bd.n || '')) * 1e9) ^ (i * 2654435761)) >>> 0);
 
 /**
  * Streaming defaults (MapWorld `streaming` option). Building tiles = the district's base chunks (baseGrid cells) +
@@ -902,7 +904,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
         let sx = 0, sz = 0; for (const q of bd.p) { sx += q[0]; sz += q[1]; }
         if (!this.isLand(sx / bd.p.length, sz / bd.p.length)) bd.water = 1; // bridge towers etc.
       }
-      const seedR = mulberry32(((hashStr(String(bd.n || '')) * 1e9) ^ (i * 2654435761)) >>> 0);
+      const seedR = buildingRnd(bd, i);
       try { if (builder.add(bd, seedR)) n++; } catch (e) { builder.skipped++; }
       if (i % 600 === 599) { P(0.55 + 0.25 * (i / list.length), 'Buildings'); await tick(); }
     }
@@ -921,6 +923,18 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
       for (const bx of polygonToBoxes(outer, holes)) this.colliders.add(bx[0], y0, bx[2], base + h, bx[1], bx[3], 1);
     }
     this.buildingSkipped = builder.skipped;
+  }
+
+  /**
+   * Building i's (data.buildings) footprint and facade grid as Buildings.js draws them: { fp (BuildingBuilder.footprint:
+   * outer ring, base, h), bayW, fh, windows, curtain, relief } (BuildingBuilder.grid), null for one it does not draw.
+   */
+  facadeGrid(i) {
+    const bd = this.data.buildings[i];
+    if (!bd || bd._lm) return null;
+    const B = (this._gridProbe ||= new BuildingBuilder(this.bounds, { ...this._buildingOpts(), grid: false }));
+    const fp = (this._footprints && this._footprints[i]) || B.footprint(bd);
+    return fp ? { fp, ...B.grid(bd, fp, buildingRnd(bd, i)) } : null;
   }
 
   // ================================================================== buildings, streamed per tile
@@ -1015,7 +1029,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
       for (const g of groups.values()) {
         if (!g.district) continue;
         for (const i of g.ids) {
-          const bd = list[i], seedR = mulberry32(((hashStr(String(bd.n || '')) * 1e9) ^ (i * 2654435761)) >>> 0); // as the tile's build
+          const bd = list[i], seedR = buildingRnd(bd, i); // as the tile's build
           FB.add(i, fps[i], probe.farColour(bd, fps[i], seedR), `${g.i},${g.j}`);
         }
       }
@@ -1135,7 +1149,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     const list = this.data.buildings, fps = this._footprints, byCell = new Map();
     for (const i of t.ids) {
       const bd = list[i];
-      const seedR = mulberry32(((hashStr(String(bd.n || '')) * 1e9) ^ (i * 2654435761)) >>> 0); // as the full build
+      const seedR = buildingRnd(bd, i); // as the full build
       try {
         if (bld.add(bd, seedR, fps[i]) && bld.lastDetailed) {
           const k = bld.cellIndex(fps[i].c[0], fps[i].c[1]);
@@ -1189,7 +1203,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     const list = this.data.buildings, fps = this._footprints;
     for (const i of ids) {
       const bd = list[i];
-      const seedR = mulberry32(((hashStr(String(bd.n || '')) * 1e9) ^ (i * 2654435761)) >>> 0);
+      const seedR = buildingRnd(bd, i);
       try { bld.add(bd, seedR, fps[i]); } catch (e) { bld.skipped++; }
       yield;
     }

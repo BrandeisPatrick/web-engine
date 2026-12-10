@@ -15,6 +15,8 @@ exports an async function with the same options in camelCase, for a game's own s
 | `bake-farland.mjs` | farland.json (distant relief ring) | `--city ... [--lat --lon] --half 24000 --cell 250 --zoom 11 --sea -5` | `bakeFarland(opts)` |
 | `fetch-textures.mjs` | PBR texture sets + manifest.json + CREDITS.md | `--sets textures.default.json --out public/textures --res 1k [--ktx2]` | `fetchTextures(opts)` |
 | `compress-textures.mjs` | `<id>/*.ktx2` (Basis Universal: ETC1S albedo / rough / AO, UASTC + Zstd normals, mips, Y-flipped) + manifest `ktx2Maps`; copies three's Basis transcoder | `--dir public/textures --sets a,b --quality 160 --effort 2 --uastc-level 2 --rdo 0 --uastc id/map --etc1s map --jobs 8 --basis public/basis --basis-only --force` (Node >= 20.6; npm: `ktx2-encoder`, `jpeg-js`, `ktx-parse`) | `compressTextures(opts)`, `copyTranscoder(dest)` |
+| `sign-atlas.mjs` | a city's sign atlas from `samples/<city>-drive/names.json` and `logos.js` (its invented names and logos, drawn by `logo-draw.mjs`): `signs-2048.webp`, `signs-1024.webp` and their alphas `signs-<n>-a.webp` (lossy colour, lossless alpha), or `signs-2048.ktx2`, `signs-1024.ktx2` (UASTC + Zstd, sRGB, alpha, mips: Miami, whose page loads the Basis transcoder; a rebuild keeps the city's format and quality unless a flag says otherwise), and the index `signs.json`; drawn in the installed Chrome (repository only: it uses the browser tests' launcher and the machine's fonts) | `--city atlanta --out samples/public/<city>/signs/ --format webp --quality 0.8 --phone 1024 --sheet <prefix> --rdo 1` | `signAtlas(opts)`, `signCells(names, logos)`, `brandsOf(names, logos)`, `placeLogo(place, brands, logos)`, `readNames(city)` |
+| `logo-draw.mjs` | draws a logo recipe on a 2D canvas (world standard 9): a mark of its own vector paths, letters and lettering on a circle, and lettering in one of 80 system typefaces worked on (tracking, slant, small caps, two tones, a letter replaced by a shape, outlines, cuts, rules, swashes, plates), side by side or stacked; path helpers for the recipes | (a module, no command) | `drawLogo(g, logo, box, colours, opts)`, `FACES`, `faceClass(key)`, `circ`, `ring`, `poly`, `star`, `rrect`, `arcBand` |
 | `fetch-models.mjs` | the CC0 RobotExpressive.glb (three.js r180 examples) + CREDITS.md. Its default `--out` is the removed character sample's folder (historical): pass `--out` | `--out <dir> [--refresh] [--dry-run]` | `fetchModels(opts)` |
 
 ```bash
@@ -44,8 +46,9 @@ npm package.
 `checks/` holds the programs that answer "is this wrong, and where?" for a map or a city page without anyone
 driving: `map-check.mjs` (`npm run map:check -- <city | city.json>`, every map gate that needs no browser),
 `map-vs-osm.mjs` (our map against the real roads), `draw-map.mjs`, `shots.mjs` (pictures at fixed camera poses),
-`pictures.mjs` (before/after), `drive.mjs` (scripted drives) and `perf-ab.mjs` (the bench at a base commit and the
-tip, alternated); their route and shot lists are in `checks/data/`. `road-overlaps.mjs` (in `tools/`) is the road-overlap
+`pictures.mjs` (before/after), `drive.mjs` (scripted drives), `perf-ab.mjs` (the bench at a base commit and the
+tip, alternated) and `names.mjs` (the invented names and logos against the deny list, world standard 9); their route and shot
+lists and the deny list (`deny-names.txt`, the repository's only real brand names and the looks of their logos, never shipped) are in `checks/data/`. `road-overlaps.mjs` (in `tools/`) is the road-overlap
 check. `team/` holds the scripts that let several agents share one machine (`gpu-run.sh`, `gpu-share.sh`, `quiet.sh`, `cpu-run.sh`,
 `wait-idle.sh`, `accept.sh`, `agent-usage.mjs`). `map/` runs a city's tools and checks from its manifest
 (`npm run map`, [docs/MAP_TOOLS.md](../docs/MAP_TOOLS.md)). None of the three folders ships in the npm package. Every check, with its

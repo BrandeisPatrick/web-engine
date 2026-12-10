@@ -6,7 +6,7 @@
 // (props.js: cones, café sets, bins, the beach stack) and the car's sound (audio.js).
 import { lutFromFunction, DEFAULT_GRADE, loadTextureSet, loadTextureManifest } from '@vibe/engine';
 import { createMemoryTrim } from '@vibe/engine/render';
-import { applyFoliageLightingTo, vegUV } from '@vibe/engine/world';
+import { applyFoliageLightingTo, vegUV, screenSpots } from '@vibe/engine/world';
 import { miamiPlugin } from './world.js';
 import { miamiBuildingsPlugin } from './buildings.js';
 import { buildCarModel } from './car-model.js';
@@ -131,6 +131,17 @@ export async function dressMiami(game) {
     return world.surfaceAt(x, z, out);
   });
   addRamps(scene, ramps);
+  // LED screens on the strip (world/Signs.js: the brands' ads), on Collins Avenue nearest the start, above and clear of
+  // the city's own blade signs and marquees: on the walls Miami's own builder leaves plain (its party walls, the plan's
+  // edges, buildings.js), above the neighbour's roof, or on the engine's buildings (a hut, a landmark: none)
+  const own = (world.miami ? world.miami.signs : []).map((s) => ({ x: s.x, z: s.z, r: s.w / 2 + 0.3, y0: s.y - s.h / 2, y1: s.y + s.h / 2 }));
+  const plans = new Map((world.plugins.find((p) => p.name === 'miamiBuildings')?.list || []).map((B) => [B.i, B]));
+  const facade = (b, i, engine) => {
+    if (b._lm !== 'miami-bld') return engine(b, i);
+    const B = plans.get(i);
+    return B ? { fp: B.fp, plain: (party, k) => B.edges[k]?.kind === 'party', any: false } : null;
+  };
+  if (game.signs) game.signs.screens(screenSpots(world, { road: /^Collins Avenue$/, at: game.start, radius: 1500, count: 4, gap: 90, base: 7, avoid: own, facade }));
   // the photographic dusk sky (sky.js), its glow at the Dune Road's vanishing point
   const dir = game.start.dir;
   const sky = await new DuskSky({ scene, renderer, atmo, glowAzimuth: dir ? Math.atan2(dir[0], -dir[1]) : 0, exposure: 0.84 }).load()

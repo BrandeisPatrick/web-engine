@@ -51,6 +51,7 @@ startCity({
   // ---------------------------------------------------------------- the city
   map: { url: MAP_URL },
   landmarks: `${import.meta.env.BASE_URL}chicago/landmarks/`, // the six hand-built buildings (samples/shared/city-landmarks.js)
+  signs: `${import.meta.env.BASE_URL}chicago/signs/`, // its brands and places (names.json; world/Signs.js): the shop fronts, the towers' names
   textures: () => ({ base: `${import.meta.env.BASE_URL}miami/textures-lite/` }), // no photo sets: every facade and ground layer procedural, nothing to download
   time: MORNING,
   world: chicagoWorld,
