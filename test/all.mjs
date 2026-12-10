@@ -33,6 +33,8 @@ const SUITES = [
   { file: 'road-markings.mjs' },
   // the map builder's outlines (tools/bake-map.mjs --area, --add): the cut, the ends, the facilities, an add that moves nothing
   { file: 'bake-area.mjs' },
+  // the synthetic metro map of tools/checks/map-scale.mjs: the same seed the same map, Atlanta's densities
+  { file: 'metro-map.mjs' },
   // the world standard on the four baked cities: road widths, ramps, car-park lanes, buildings off the paved width
   { file: 'world-standard.mjs' },
   // one surface on each spot of road (standard 1.7) on the four baked cities, as their games build them
