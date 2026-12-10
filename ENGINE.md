@@ -1373,9 +1373,40 @@ renderer; `streaming: false` or `?nostream=1` = the full build, kept for A/B and
     reach's worth of tiles (about 30, 128 km2: some 270 MB at the metro map's density, so a cheaper far level is the
     next step there). In the browser the frames are the same (perf, the route, the highway on both tiers, within the
     runs' noise) and the heap at ready is 8 MB more in Atlanta (479 to 488 MB desktop, 299 to 308 phone: the parts and
-    their index, which the base did not keep). Still whole: the plan the parts read (the graph, junctions, heights,
-    decks) and the parts themselves; and the tiles stay in world space (`localOrigin` moves vertices, so the pictures
-    would change: it waits for the floating origin, below).
+    their index, which the base did not keep). The plan the parts read is let go of after the load (the next item);
+    the parts stay whole for the map, packed; and the tiles stay in world space (`localOrigin` moves vertices, so the
+    pictures would change: it waits for the floating origin, below).
+  - *Done: the road plan let go of after the load, all but what play reads* (`RoadNetwork.dropPlan`, at MapWorld's
+    first update). The plan (the graph, junctions, heights, decks, gores, the cutting's solve, the roads and their
+    segments as objects) is still solved whole at load: its junctions, decks and cuts cross any tile line, so a
+    tile's share cannot be solved apart from its neighbours', and solving it again each time a tile comes near would
+    repeat part of the load's road build (2.1 s in Atlanta). It is kept packed instead and read in place:
+    - each part of the road surface keeps its own numbers in one Float64Array (`packRibbon`: the points, arc lengths,
+      heights, the junctions' cuts, the markings), decoded inside the tile's build steps of 0.5 ms;
+    - the ground under the wheels (getGroundHeight, carriagewayAt, surfaceAt) reads `PackedSegments` (physics): 8
+      numbers a segment and the cells as sorted keys, walked in the order and with the arithmetic of `SegmentHash`;
+    - kept as they are: the parts' index, the decks' hash (865 segments in Atlanta), the minimap's lines (the corner
+      and full maps draw the whole map), the surface tags, the raster and the bounds. The lane graph is built from
+      the plan during the load and kept for the traffic (paging it is its own step: docs/bigmaps/scale.md); the map
+      data stays whole. The edge's and the freeway kit's lists of roads go with the plan.
+    Exact: every tile drawn again after the drop is the same to the bit and 627,578 ground reads give the same answers
+    in the four cities (`test/road-overlaps.mjs`); the bench views' pictures are the base's (21 of the 26 to the bit,
+    Miami's five differing as two runs of the base do; the same draw calls and triangles in all 26). A tile's build
+    costs what it did (Atlanta's 13 tiles 322 ms in all, the longest 89 ms, the longest step 3.3 ms, headless).
+    Measured (headless, `tools/checks/map-scale.mjs`), the heap as played 185 to 55 MB in Atlanta, 146 to 47 on the
+    15 km2 metro map, 62.5 to 38.2 on the 20 km long map (the road plan 6.15 to 1.06 MB a km2, 4.42 to 0.82, 0.67 to
+    0.12; the road build's buffers 1.93 to 0); the load's peak the same within the runs' spread (Atlanta 1,550 and
+    1,650 MB before, 1,460 to 1,540 after; the metro map 1,330 and 1,390, then 1,380 to 1,390; the long map 800 and
+    820, then 810 to 815), as the plan is still solved whole. In the browser (`npm run perf`, heap after GC) Atlanta
+    488 to 439 MB on the desktop tier and 308 to 259 on the phone, Chicago 353 to 322 and 252 to 220, New York 373 to
+    361 and 234 to 221, Miami 275 to 263 and 152 to 139: less than headless because Chrome's objects are about half
+    Node's size and its heap counts the packed numbers' typed arrays (a heap snapshot at ready finds no road of the
+    plan still held). The highway drive's heap after GC 404 to 363 MB on the desktop, 276 to 233 on the phone (before
+    the edge's and the kit's road lists went too, 7 MB more). The frames are the same: no frame over 50 ms on the
+    route in any city or on the phone's highway, before or after; the desktop's highway had a few before and after,
+    none in the road surface (a building tile's geometry, a GPU wait, a collection). Still growing with the map: the
+    packed parts (0.5 MB a km2 in Atlanta), the packed segments (0.4), the minimap's lines (0.4), the lane graph, the
+    map data, the raster, and the load's peak.
   - *Not yet*, and what each needs:
     - ground, verge, props, the street and roadside kits and the vegetation per sector: their placement draws from one
       random stream in road order and checks its spacing against one point grid of everything placed (Props' passes,
@@ -1386,9 +1417,10 @@ renderer; `streaming: false` or `?nostream=1` = the full build, kept for A/B and
       about 14 MB of Atlanta's heap and the load's "Colliders" phase is 0.03 s, so this pays only on a far longer map,
       and the placement that adds most of them (props, kits) must be order independent first (the item above);
     - the building tiles on the sector grid (they keep their 7 x 7 grid while the buildings' looks are being chosen);
-    - the road plan per sector: the parts the road tiles draw from (and the graph, heights and decks they read) stay
-      whole for the map; paging them needs each sector's parts registered when the sector comes near, with the
-      junctions and decks across its lines settled once for both sides;
+    - the road plan per sector at load: the plan is still solved whole (the load's peak, above), and the packed parts,
+      segments and minimap lines still grow with the map (about 1 MB a km2). Solving a sector's share at load needs
+      the junctions, decks and cuts across its lines settled once for both sides; the parts could then be packed per
+      sector and read from the map data's own sector when it comes near;
     - and for all of them, the road tiles too: a mesh built per sector sits at its sector's centre, its vertices
       relative to it (as MeshChunker's tiles do with `localOrigin`), so that a floating origin later moves objects,
       never vertices.
