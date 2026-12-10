@@ -180,7 +180,7 @@ const SOLID_ATTRS = [['pos', 3, Float64Array], ['nor', 3, Float64Array], ['uv', 
 /**
  * Generic buffer: position, normal, uv, color. Triangles added while `detail` is set (the walk's faces: tag; a car
  * park's wheel stops) are the low relief: kept apart (idxD) and built last, as MeshChunker's triangle class 1
- * (geometry.userData.triClass, classStarts), for detailWithin to draw near the camera only.
+ * (geometry.userData.triClass, classStarts), for a TileBatch (MeshChunker.js detailFar) to draw near the camera only.
  */
 export class SolidBuf {
   constructor(uvScale = 1) { this.idx = []; this.idxD = []; this.detail = false; this.n = 0; this.cap = 0; this.uvScale = uvScale; room(this, this.attrs, 0); }

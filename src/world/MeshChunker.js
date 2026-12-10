@@ -4,13 +4,23 @@
 // real vertices, so culling stays exact), giving three.js per-tile frustum culling in every pass for the price
 // of one draw call per visible tile. Optional per-location tile size (small tiles where the camera usually is,
 // large ones toward the horizon). Pure geometry: no material, shader or behaviour changes.
+// With `batch: true` the tiles go into one TileBatch instead of a Group: a multi-draw (render/CulledBatch.js) that
+// culls, orders and draws the tiles as the separate meshes were, for one draw call per pass instead of one per tile
+// (Atlanta's sidewalks, structures, rails and edge: 150-200 draws a frame in the view; each draw costs the main thread
+// 4-7 us in three's submission). Its tiles keep world-space vertices at an identity matrix, so a material patch that
+// reads modelMatrix * transformed still gets world positions (float32: 0.1 mm at 2 km from the origin; against tile
+// meshes with local origins the picture differs by that rounding, about one level in under 1 % of the pixels).
 //
 //   import { chunkMesh } from '../engine/src/world/MeshChunker.js';
 //   const group = chunkMesh(mesh, { cell: 320 });                 // Group of tile meshes (same name/material/flags)
 //   const group = chunkMesh(mesh, { cellAt: (x, z) => Math.hypot(x, z) < 1500 ? 320 : 1280 });
 //   parent.remove(mesh); parent.add(group);                       // or replaceWithChunks(mesh, opts)
+//   const batch = chunkMesh(mesh, { cell: 320, batch: true });     // TileBatch: one draw per pass
+//   batch.detailFar = 160;                                         // a tile's triangles past class 0 only within 160 m
+//   culler.add(batch.tileProxy(i), { center, radius, maxDistance }) // a tile hidden by a ChunkCuller (render/Culling.js)
 import * as THREE from 'three';
 import { releaseArray } from '../render/Memory.js';
+import { CulledBatchedMesh } from '../render/CulledBatch.js';
 
 /**
  * Split a BufferGeometry into tiles. Non-indexed geometry is treated as a triangle soup; geometry groups and
@@ -140,26 +150,35 @@ export function chunkGeometry(geo, o = {}) {
  * when it cannot be split (or would yield a single tile). Each tile mesh sits at its own XZ centre with local
  * vertices (chunkGeometry localOrigin, default on here: the world result is identical and the renderer's
  * front-to-back sort of opaque objects then orders the tiles by distance); localOrigin: false keeps world-space
- * tiles at the group origin.
+ * tiles at the group origin. With `batch: true`, a TileBatch of the tiles instead (one tile is enough), or the mesh
+ * when it cannot be split or carries render hooks of its own.
  * @param {THREE.Mesh} mesh
  * @param {object} [o] chunkGeometry options + dispose (default true: dispose the source geometry) + release (the
  *        source's arrays handed back at once, render/Memory.js releaseArray: only when nothing else reads them)
+ *        + batch
+ * @returns {THREE.Object3D}
  */
 export function chunkMesh(mesh, o = {}) {
   if (!mesh || !mesh.isMesh || mesh.isInstancedMesh || mesh.isBatchedMesh || mesh.isSkinnedMesh) return mesh;
-  const tiles = chunkGeometry(mesh.geometry, { localOrigin: true, ...o });
-  if (!tiles || tiles.length < 2) return mesh;
-  const g = new THREE.Group();
+  const P = THREE.Object3D.prototype, batch = !!o.batch && !Array.isArray(mesh.material)
+    && [mesh.onBeforeRender, mesh.onAfterRender, mesh.onBeforeShadow, mesh.onAfterShadow].every((f, i) => f === P[['onBeforeRender', 'onAfterRender', 'onBeforeShadow', 'onAfterShadow'][i]]);
+  const tiles = chunkGeometry(mesh.geometry, { localOrigin: !batch, ...o });
+  if (!tiles || tiles.length < (batch ? 1 : 2)) return mesh;
+  mesh.updateMatrix();
+  const g = batch ? new TileBatch(tiles, mesh.material) : new THREE.Group();
   g.name = mesh.name;
   g.userData = { ...mesh.userData, chunked: tiles.length };
-  mesh.updateMatrix();
   g.matrix.copy(mesh.matrix); g.matrix.decompose(g.position, g.quaternion, g.scale);
   g.matrixAutoUpdate = mesh.matrixAutoUpdate;
-  for (const t of tiles) {
+  const flags = (m) => {
+    for (const k of ['customDepthMaterial', 'customDistanceMaterial', 'castShadow', 'receiveShadow', 'renderOrder', 'visible']) m[k] = mesh[k];
+    m.layers.mask = mesh.layers.mask;
+  };
+  if (batch) { flags(g); g.perObjectFrustumCulled = mesh.frustumCulled; }
+  else for (const t of tiles) {
     const m = new THREE.Mesh(t.geometry, mesh.material);
     m.name = mesh.name;
-    for (const k of ['customDepthMaterial', 'customDistanceMaterial', 'castShadow', 'receiveShadow', 'renderOrder', 'frustumCulled', 'visible']) m[k] = mesh[k];
-    m.layers.mask = mesh.layers.mask;
+    flags(m); m.frustumCulled = mesh.frustumCulled;
     m.onBeforeRender = mesh.onBeforeRender; m.onAfterRender = mesh.onAfterRender;
     m.onBeforeShadow = mesh.onBeforeShadow; m.onAfterShadow = mesh.onAfterShadow;
     m.userData = mesh.userData;
@@ -171,6 +190,92 @@ export function chunkMesh(mesh, o = {}) {
   if (o.dispose !== false) src.dispose();
   if (o.release) { for (const k in src.attributes) releaseArray(src.attributes[k].array); if (src.index) releaseArray(src.index.array); }
   return g;
+}
+
+const _eye = new THREE.Vector3(), _c = new THREE.Vector4(), _pv = new THREE.Matrix4(), _b = new THREE.Box3();
+const ALL = 0x7fffffff;
+/**
+ * A tiled static mesh as one multi-draw (chunkMesh's batch). Per pass it draws the tiles in the camera's frustum: the
+ * view's near to far, as three.js orders separate opaque meshes (the clip-space depth of the tile's bounding-sphere
+ * centre, then tile order; far to near for a transparent material), a shadow pass's in tile order (three draws shadow casters in scene
+ * order). detailFar (m): a tile's triangles past class 0 (geometry.userData.classStarts) are drawn only while the view
+ * camera is within it of the tile's bounds, in every pass (a shadow pass judges by the view's camera, not the light's).
+ * tileProxy(i): an object whose `visible` shows or hides tile i, for render/Culling.js ChunkCuller. occlusion: an
+ * OcclusionCuller (render/Culling.js) that skips the view's tiles hidden behind its walls, as it skipped tile meshes.
+ */
+export class TileBatch extends CulledBatchedMesh {
+  /**
+   * @param {{ geometry: THREE.BufferGeometry }[]} tiles  chunkGeometry's, world-space (their arrays are copied and handed back)
+   * @param {THREE.Material} material
+   */
+  constructor(tiles, material) {
+    let V = 0, I = 0;
+    for (const t of tiles) { V += t.geometry.attributes.position.count; I += t.geometry.index.count; }
+    super(tiles.length, V, I, material);
+    this.isTileBatch = true;
+    this.frustumCulled = false;
+    /** @type {number} m; Infinity: every tile's detail at every distance */
+    this.detailFar = Infinity;
+    const n = tiles.length, box = new THREE.Box3();
+    /** @type {THREE.Box3[]} */
+    this.boxes = [];
+    this._key = new Float64Array(n); this._cs1 = new Int32Array(n).fill(-1); this._cap = new Int32Array(n).fill(ALL);
+    this._centre = new Float64Array(n * 3);
+    for (const t of tiles) {
+      const geo = t.geometry, id = this.addInstance(this.addGeometry(geo)), b = geo.boundingBox, cs = geo.userData.classStarts;
+      this.boxes.push(b.clone()); box.union(b);
+      const c = geo.boundingSphere.center; this._centre[id * 3] = c.x; this._centre[id * 3 + 1] = c.y; this._centre[id * 3 + 2] = c.z;
+      if (cs && cs.length > 2) this._cs1[id] = cs[1];
+      geo.dispose();
+      for (const k in geo.attributes) releaseArray(geo.attributes[k].array);
+      releaseArray(geo.index.array);
+    }
+    this.geometry.boundingBox = box; this.geometry.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+    this.geometry.userData.ownArrays = true; // finished: a world's trimMemory (render/Memory.js) hands its arrays back after the upload
+    this._shadow = false; this._view = null;
+    /** @type {import('../render/Culling.js').OcclusionCuller|null} */
+    this.occlusion = null;
+    this._arrange = (ids, n, cam) => this._order(ids, n, cam);
+  }
+
+  /** @param {number} i @returns {{ visible: boolean, updateWorldMatrix: () => void }} */
+  tileProxy(i) {
+    const b = this;
+    return { get visible() { return b._instanceInfo[i].visible; }, set visible(v) { b.setVisibleAt(i, v); }, updateWorldMatrix() {} };
+  }
+
+  onBeforeShadow(renderer, object, camera, shadowCamera, geometry, depthMaterial, group) {
+    this._shadow = true; this._view = camera;
+    this.onBeforeRender(renderer, null, shadowCamera, geometry, depthMaterial, group);
+    this._shadow = false;
+  }
+
+  onBeforeRender(renderer, scene, camera, geometry, material, group) {
+    if (!this._shadow) this._view = camera;
+    super.onBeforeRender(renderer, scene, camera, geometry, material, group);
+  }
+
+  /** A pass's tiles in three's order (those the occlusion culler hides dropped), each tile's detail by the view camera's distance. */
+  _order(ids, n, cam) {
+    if (!this._shadow) {
+      const occ = this.occlusion;
+      if (occ && this.perObjectFrustumCulled && this.material.depthTest) { let m = 0; for (let k = 0; k < n; k++) if (!occ.hiddenBox(cam, _b.copy(this.boxes[ids[k]]).applyMatrix4(this.matrixWorld))) ids[m++] = ids[k]; n = m; }
+      const K = this._key, C = this._centre;
+      _pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+      for (let k = 0; k < n; k++) { const id = ids[k]; K[id] = _c.set(C[id * 3], C[id * 3 + 1], C[id * 3 + 2], 1).applyMatrix4(this.matrixWorld).applyMatrix4(_pv).z; }
+      const s = this.material.transparent ? -1 : 1;
+      ids.subarray(0, n).sort((a, b) => s * (K[a] - K[b]) || a - b);
+    }
+    const cs1 = this._cs1, cap = this._cap, far = this.detailFar;
+    _eye.setFromMatrixPosition(this._view.matrixWorld);
+    for (let k = 0; k < n; k++) {
+      const id = ids[k];
+      if (cs1[id] < 0) continue;
+      const c = far !== Infinity && this.boxes[id].distanceToPoint(_eye) > far ? cs1[id] : ALL;
+      if (cap[id] !== c) { cap[id] = c; this._geoVer++; }
+    }
+    return n;
+  }
 }
 
 /**
@@ -215,34 +320,11 @@ export function replaceWithChunks(mesh, o = {}) {
   return r;
 }
 
-const _cam = new THREE.Vector3();
-/**
- * Draw the triangles past class 0 (geometry.userData.classStarts: a tile's, or a merged mesh's built in class order)
- * only while the camera is within `far` m of the mesh's bounds, in every pass (main view, shadow maps): low relief that
- * is thinner than a pixel farther off. Every mesh under obj that has classStarts; returns obj.
- * @param {THREE.Object3D} obj
- * @param {number} far
- */
-export function detailWithin(obj, far) {
-  obj.traverse((m) => {
-    const g = m.isMesh && m.geometry, cs = g && g.userData.classStarts;
-    if (!cs || cs.length < 3) return;
-    if (!g.boundingBox) g.computeBoundingBox();
-    let box = null; // world bounds, on the first draw (the matrices are set by then)
-    const pick = (cam) => {
-      if (!box) box = g.boundingBox.clone().applyMatrix4(m.matrixWorld);
-      g.drawRange.count = box.distanceToPoint(_cam.setFromMatrixPosition(cam.matrixWorld)) > far ? cs[1] : Infinity;
-    };
-    const rb = m.onBeforeRender, sb = m.onBeforeShadow;
-    m.onBeforeRender = function (r, s, cam) { pick(cam); rb.apply(this, arguments); };
-    m.onBeforeShadow = function (r, o, cam) { pick(cam); sb.apply(this, arguments); }; // the view's camera, not the light's
-  });
-  return obj;
-}
-
 /** Sum of triangles / tiles of a chunked group (debug). */
 export function chunkStats(obj) {
   let tiles = 0, tris = 0;
-  obj.traverse((m) => { if (m.isMesh && m.geometry) { tiles++; tris += (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3; } });
+  obj.traverse((m) => {
+    if (m.isTileBatch) { tiles += m.instanceCount; tris += m._nextIndexStart / 3; } else if (m.isMesh && m.geometry) { tiles++; tris += (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3; }
+  });
   return { tiles, tris };
 }

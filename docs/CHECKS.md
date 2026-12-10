@@ -37,6 +37,7 @@ system temp folder. Coordinates are the bake frame: metres from the map's centre
 | Does the traffic flow, or jam in a junction? | `node --import ./test/helpers/dom-shim.mjs tools/checks/traffic-flow.mjs <city> [--at=x,z] [--src=dir]` | measurements, no verdict: before and after a change on the same points and seeds, nothing worse | about 20 s a 10-minute run, three runs; no | "Every Midtown drive queues on Boulevard" (the divided roads' junctions) |
 | How many cars does the driver see, and from where? | `node --import ./test/helpers/dom-shim.mjs tools/checks/traffic-count.mjs <city> [--tier=mobile] [--route=a,b] [--src=dir --count=n --far=s,m]` | measurements, no verdict: cars seen at the start and on a drive at 27 m/s, by source (the fleet, the far cars, the parked cars) and distance, the cars per lane-km within 200 m and the share standing; before and after a change to the traffic | about 1 min a tier; no | "Way too many cars" (Atlanta) |
 | Did this change make a view slower? | `node tools/checks/perf-ab.mjs <base-ref> [view ...]` | tip within the base's own spread, picture `same` | about 1.5 min per view per run, four runs; GPU, main queue, quiet | "One run is not a measurement" (attempts 18 and 19) |
+| Which systems make a frame's draws, and what does sending them cost the main thread? | `node tools/checks/draw-census.mjs [view ...] [--poses=a,b] [--query=k=v] [--out=f.json]` | measurements, no verdict: per pose the WebGL calls, sub-draws and triangles per pass and system, render(scene) and shadow ms, the hottest functions | about 4 min for the eight bench views; GPU, main queue, quiet | "The frame sends far more than it shows" (the batch culling lab) |
 | Is cluster LOD as good as the hand-made levels, and no slower? | `node tools/checks/cluster-ab.mjs [--tiers=desktop,mobile] [--variants=clod:,levels:noclod] [--only=text]`; a slow pass: `--pass=<landmark> [--shots]` | per view the variants' ms within each other's spread, picture change near 0 % at the bench poses; the pass: no step where the change of detail alone changes more than a few tenths of a percent of the pixels | about 15 min both tiers; GPU, main queue, quiet | The cluster LOD lab (render/ClusterLOD.js) |
 | What does a longer map cost, and what gives out first? | `node tools/checks/long-map.mjs [--km=5,10,20] [--tiers=desktop,mobile] [--angle=deg] [--heap] [--cpu] [--arrays] [--held]`; a city: `--page=atlanta-drive [--query=noverge]`; a saved build: `--dist=dir` | measurements, no verdict: per length and tier the load by phase, heap (at ready and after GC), raster, colliders, what goes to the traffic worker, the frame standing and driving; each per km and where heap and frame meet their budgets; `--heap`, `--cpu`: the load's allocations and time by function; `--arrays`, `--held`: the large arrays made and those still held | about 1.5 min a length and tier; GPU, main queue, quiet | "Grow the maps past their squares" (step 1 of the plan: measure first) |
 | What does a city's load build, allocate and keep, without a browser? | `node --import ./test/helpers/dom-shim.mjs tools/checks/world-load.mjs [--city=atlanta,...\|long-map:<km>] [--heap [--callers=fn]] [--cpu] [--sectors] [--held] [--runs=N]` | measurements, no verdict: the load by phase, the heap after GC, the collections while loading (young, full, the old garbage), a fingerprint of everything built (the same before and after a change to how, not what), by function what was allocated, promoted and kept | 6 s a city, 30 s with `--heap`; no | Sector streaming (step 7 of the plan): the load's garbage, measured on the CPU between GPU runs |
@@ -485,6 +486,28 @@ The output is a table per pose: the base and tip runs in ms, the change of the m
 the picture. It is a measurement: run it only in the main queue under `quiet.sh`. Not run for this guide (the main
 queue stood two hours deep); its building blocks, `test/browser/perf.mjs` and the checkouts, are the ones `npm run
 perf` uses.
+
+### `tools/checks/draw-census.mjs`: which systems make the draws, and what do they cost?
+
+Per bench view (`bench/budgets.json`) at its bench size and tier, per pose: a census of the scene graph (objects,
+meshes, batches, instances), the draws per pass (the view, the shadow passes, post-processing) and per system (WebGL
+calls, sub-draws, where one multi-draw counts each of its draws, and triangles, through a `renderBufferDirect` hook),
+the main thread's ms per render(scene) and per shadow pass, and a V8 profile of bench frames (the hottest functions,
+inclusive and self ms per frame). A system is the first `RULES` pattern matching the object's path of names in the
+scene (anything else shows as `other:<names>`): add a pattern when a new system lands in `other`. Measurements, no
+verdict. For an A/B, run it in a copy of the base and in the tip, one after the other in one queue job, each under
+`quiet.sh`; `--query=noocclusion=1` compares a page option instead. The JSON (`--out`, default under `$CHECKS_OUT`)
+has the per-system rows and the profile.
+
+Sample (the batch culling lab, base then tip, one job; calls/sub-draws/triangles):
+
+```text
+atlanta-drive/downtown: bench 12.63 ms, render(scene) 3.085 ms, shadow 0.334 ms; meshes 1016 (712 visible); calls/sub-draws/triangles: scene 307/4296/2486994, shadow 33/397/331554, post 21/21/22
+atlanta-drive/downtown: bench 12.19 ms, render(scene) 1.323 ms, shadow 0.157 ms; meshes 584 (280 visible); calls/sub-draws/triangles: scene 180/2304/2370489, shadow 26/302/322398, post 21/21/22
+```
+
+The bench ms is the GPU-synchronised frame and barely moves; render(scene) is what the main thread spends handing
+the frame to WebGL, which is what batching saves.
 
 ### `tools/checks/cluster-ab.mjs`: cluster LOD against the hand-made levels
 

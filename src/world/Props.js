@@ -51,6 +51,7 @@ import {
 } from './Furniture.js';
 import { dressStreets, crossingZones, pieceColliders, pieceBoxes, streetLook } from './StreetKit.js';
 import { LevelClock } from '../render/LODGroup.js';
+import { CulledBatchedMesh } from '../render/CulledBatch.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _e = new THREE.Euler();
 const _q2 = new THREE.Quaternion(), _n = new THREE.Vector3();
@@ -663,7 +664,7 @@ export class Props {
     let maxV = 0; for (const pair of geos) for (const g of pair) maxV += g.attributes.position.count;
     const mat = patchParkedMaterial(createVehicleMaterial({ brake: false, lamps: false }));
     this.parkedMat = mat;
-    const cars = new THREE.BatchedMesh(n, maxV, maxV, mat);
+    const cars = new CulledBatchedMesh(n, maxV, maxV, mat);
     cars.name = 'parked-cars';
     const gids = geos.map(([a, b]) => [cars.addGeometry(a), cars.addGeometry(b)]);
     const col = new THREE.Color();
@@ -697,7 +698,7 @@ export class Props {
         this.colliders.add(cx - sx, y - dy, cx + sx, y + spec.H + dy, cz - sz, cz + sz, 4);
       }
     });
-    cars.perObjectFrustumCulled = true; cars.sortObjects = false; cars.frustumCulled = false;
+    cars.frustumCulled = false;
     cars.castShadow = true; cars.receiveShadow = true;
     this.group.add(cars);
   }
@@ -1187,9 +1188,9 @@ export class Props {
     const make = (geos, n, mat, name) => {
       const ids = new Map(); let V = 0, I = 0;
       for (const g of geos) if (g && !ids.has(g)) { ids.set(g, -1); V += g.attributes.position.count; I += g.index ? g.index.count : 0; }
-      const bm = new THREE.BatchedMesh(n, V, I || V, mat);
+      const bm = new CulledBatchedMesh(n, V, I || V, mat);
       for (const g of ids.keys()) ids.set(g, bm.addGeometry(g));
-      bm.name = name; bm.perObjectFrustumCulled = true; bm.sortObjects = false; bm.frustumCulled = false;
+      bm.name = name; bm.frustumCulled = false;
       this.group.add(bm);
       return { bm, gid: (g) => (g ? ids.get(g) : -1) };
     };

@@ -21,7 +21,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RBIT, samplePolyline } from '@vibe/engine/world';
-import { markCompressible } from '@vibe/engine/render';
+import { markCompressible, CulledBatchedMesh } from '@vibe/engine/render';
 
 function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
@@ -423,7 +423,7 @@ export async function buildStreetKit(o) {
   for (const n of need) { for (const g of [geo[n], geo[`${n}_lod1`]]) if (g) { maxV += g.attributes.position.count; maxI += g.index.count; } }
   for (const c of chunkList) { maxV += c.g.attributes.position.count; maxI += c.g.index.count; }
   const nInst = inst.length + chunkList.length;
-  const bm = new THREE.BatchedMesh(nInst, maxV, maxI, mat);
+  const bm = new CulledBatchedMesh(nInst, maxV, maxI, mat);
   bm.name = 'nyc-street-kit';
   const gid = (n) => { if (!geoms.has(n)) geoms.set(n, geo[n] ? bm.addGeometry(geo[n]) : -1); return geoms.get(n); };
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), P = new THREE.Vector3(), Sc = new THREE.Vector3(), col = new THREE.Color();
@@ -454,7 +454,7 @@ export async function buildStreetKit(o) {
   for (const c of chunkList) c.g.dispose();
   for (const g of Object.values(geo)) g.dispose();
   chunkList.length = 0; soups.clear();
-  bm.perObjectFrustumCulled = true; bm.sortObjects = false; bm.frustumCulled = false;
+  bm.frustumCulled = false;
   bm.castShadow = false; bm.receiveShadow = true;
   scene.add(bm);
   counts.instances = inst.length; counts.chunks = n - inst.length; counts.trisAll = Math.round(tris); inst.length = 0;

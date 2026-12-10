@@ -50,6 +50,7 @@ import { BRIDGE, PIER } from './standard.js';
 import { releaseGeometry } from '../render/Memory.js';
 import { markMaterialMaps } from '../render/TextureCompress.js';
 import { LevelClock } from '../render/LODGroup.js';
+import { CulledBatchedMesh } from '../render/CulledBatch.js';
 
 const PANEL = 6, LIFT = 3, POUR = 0.813;  // the face tile (m); POUR: the foot barrier's top, the tile's v = 0
 const SECTION = 30, NEAR = 60, MID = 200, DECK_NEAR = 35; // section length, near level within (a deck's: DECK_NEAR, its girders flicker farther off), far levels of the small pieces within (m)
@@ -111,7 +112,6 @@ function join(B) {
   for (const b of B) { for (let i = 0; i < b.idx.length; i++) idx[o++] = b.idx[i] + v; v += b.pos.length / 3; }
   return g.setIndex(new THREE.BufferAttribute(idx, 1));
 }
-const _sphere = new THREE.Sphere();
 const EMPTY = () => { const b = new Buf(); b.v(0, 0, 0, 0, 1, 0, 0, 0, WHITE, 0); b.idx.push(0, 0, 0); return b.build(); }; // a slot's placeholder
 
 // ------------------------------------------------------------------ the rules
@@ -667,13 +667,15 @@ export class Walls {
     this.meshes = mats.map((mat, k) => {
       const geos = sections.map((s) => { const [b, f, m] = s.bufs[k]; return [join([b, f, m]), m.idx.length ? join([b, f]) : null]; });
       let V = 0, I = 0, n = 0;
-      for (const g of geos.flat()) if (g) { V += g.attributes.position.count; I += g.index.count; n++; }
+      // (each piece's bounds from its own arrays: the batch keeps them for its culling once its arrays are gone)
+      for (const g of geos.flat()) if (g) { V += g.attributes.position.count; I += g.index.count; n++; g.computeBoundingSphere(); }
       if (!n) return null;
-      const bm = new THREE.BatchedMesh(n, V, I, mat);
-      // no per-pass culling on the desktop: three re-uploads the draw list's texture every pass it culls; a phone (near:
+      const bm = new CulledBatchedMesh(n, V, I, mat);
+      // no per-pass culling on the desktop: its draw list changes only with a section's level (culled, every pass's list
+      // changed as the car drove a cutting: Atlanta's Connector at the 30 cap had a 43-66 ms frame there); a phone (near:
       // false, the far levels of every wall in the map) culls, or each pass drew the whole map's walls (Atlanta: 225 k
       // triangles a frame, shadow map included)
-      bm.sortObjects = bm.frustumCulled = false; bm.perObjectFrustumCulled = !near;
+      bm.frustumCulled = false; bm.perObjectFrustumCulled = !near;
       // the opaque one casts the walls' shadow into the cutting (its face and near level: shadowMaterial); both take the
       // decks', the buildings' and the trees' (a street deck's own comes from hidden slabs: deckCasters)
       bm.castShadow = k === 0; bm.receiveShadow = true;
@@ -681,8 +683,7 @@ export class Walls {
       if (!k) bm.customDepthMaterial = shadowMaterial();
       sections.forEach((s, i) => { s.ids = s.ids || [[], []]; s.ids[k] = geos[i].map((g) => { if (!g) return -1; const id = bm.addInstance(bm.addGeometry(g)); bm.setVisibleAt(id, false); return id; }); });
       // the walls only change visibility from here on (the near level is in the slots' own meshes): the vertex arrays
-      // (Atlanta: 25 MB, a long map's cutting 2 MB a km) gone after the upload; a phone's culling reads the bounds, now
-      if (!near) for (const s of sections) for (const id of s.ids[k]) if (id >= 0) bm.getBoundingSphereAt(bm.getGeometryIdAt(id), _sphere);
+      // (Atlanta: 25 MB, a long map's cutting 2 MB a km) gone after the upload
       bm.geometry.userData.ownArrays = true; releaseGeometry(bm.geometry);
       counts.triangles = (counts.triangles || 0) + I / 3;
       this.group.add(bm);

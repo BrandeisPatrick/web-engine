@@ -70,7 +70,7 @@ import { SceneCopy } from '../render/SceneCopy.js';
 import { OcclusionCuller, ChunkCuller } from '../render/Culling.js';
 import { createMemoryTrim } from '../render/Memory.js';
 import { Waterfront, createGroundMaterial } from './Shore.js';
-import { replaceWithChunks, localizeMeshOrigin, detailWithin } from './MeshChunker.js';
+import { replaceWithChunks, localizeMeshOrigin } from './MeshChunker.js';
 
 export const DEFAULT_WATER_LEVEL = -0.6;
 /** Asphalt ribbons are drawn this far above the ground mesh (RoadNetwork yBase); the physics ground follows. */
@@ -854,7 +854,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
       drape(0.3, r, (pz.hl || []).map((h) => sanitizeRing(h)).filter(Boolean), 0.08, (B, x, y, z, n) => B.v(x, y, z, z * u[0] - x * u[1], x * u[0] + z * u[1], 0, 0, 0, 0, 5, -1e5, 0, 1e5, 0, [n[0], n[1], n[2]]));
     });
     this._decals = this.lots.length || this.mat.walk ? new GroundDecals() : null; // built after the trees (_buildPits)
-    if (this.lots.length) { // wheel stops with the concrete, as its detail (drawn near the camera only: detailWithin)
+    if (this.lots.length) { // wheel stops with the concrete, as its detail (drawn near the camera only: TileBatch detailFar)
       this.net.solid.detail = true;
       lotDetail(this.lots, this.net.solid, this._decals, (x, z) => GS.heightAt(x, z) + 0.045);
       this.net.solid.detail = false;
@@ -1386,25 +1386,39 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
       // the edge's closures and fence (Edges.js): one mesh all round the outline, of which a view sees a stretch
       'edge-closures': C.structures ?? 320,
     };
+    // the ground, the walk, the structures, the rails and the edge go into one multi-draw each (MeshChunker TileBatch:
+    // Atlanta's view drew 150-200 of their tiles a frame, one draw call each); the buildings keep tile meshes (their
+    // shadow draw range and the shell's local origin below), the waterfront's too (Shore.js hides pier tiles itself)
+    const BATCH = new Set(['sidewalks+structures', 'sidewalks', 'ground', 'rails', 'edge-closures']);
     let tiles = 0;
     const shore = this.group.children.find((g) => g.name === 'waterfront');
     for (const m of [...this.group.children, ...(shore ? shore.children : []), ...(this.edges ? this.edges.group.children : [])]) {
       const c = m.isMesh && !m.userData.streamed ? plan[m.name] : 0; // streamed building tiles are tile-sized already
-      if (!c || (m.geometry.boundingSphere && m.geometry.boundingSphere.radius < c)) continue; // already tile-sized
+      const batch = BATCH.has(m.name);
+      if (!c || (!batch && m.geometry.boundingSphere && m.geometry.boundingSphere.radius < c)) continue; // already tile-sized
       // the merged arrays handed back at once (Atlanta's phone: about 0.1 GB), but a full build's buildings (pooled buffers)
-      const r = replaceWithChunks(m, { cellAt: ring(c, c * 2), minTris: 64, release: m.name !== 'buildings' });
-      tiles += r === m ? 1 : r.children.length;
+      const r = replaceWithChunks(m, { cellAt: ring(c, c * 2), minTris: 64, release: m.name !== 'buildings', batch });
+      tiles += r === m ? 1 : r.userData.chunked;
     }
     // the walk's faces (kerb, arris, back, a corner's) and the wheel stops, the concrete's detail, only on the tiles near
     // the camera: past DETAIL_FAR x reach a kerb face (0.17 m) is two thirds of a pixel or less (a phone at 1280x720, the
     // desktop at 2268x1473)
-    for (const m of this.group.children) if (m.name === 'sidewalks+structures' || m.name === 'sidewalks') detailWithin(m, DETAIL_FAR * (o.reach || 1));
+    for (const m of this.group.children) if (m.isTileBatch && (m.name === 'sidewalks+structures' || m.name === 'sidewalks')) m.detailFar = DETAIL_FAR * (o.reach || 1);
+    if (this.occlusion) this.group.traverse((m) => { if (m.isTileBatch) m.occlusion = this.occlusion; }); // their tiles behind walls skipped, as tile meshes were
     // farCull (a phone's map): the railings', the sidewalks' and structures' tiles and the edge's meshes hidden past these
     // distances (m), where they are thinner than a pixel or behind the haze ({ rails, structures, edges })
     const F = o.farCull;
     if (F) {
       const FC = this.farCuller = new ChunkCuller({ frustum: false });
-      const add = (root, d) => { if (root && d) root.traverse((m) => { if (m.isMesh) FC.add(m, { maxDistance: d }); }); };
+      const add = (root, d) => {
+        if (root && d) root.traverse((m) => {
+          if (m.isTileBatch) {
+            m.updateWorldMatrix(true, false);
+            for (let i = 0; i < m.instanceCount; i++) { const s = m.getBoundingSphereAt(i, new THREE.Sphere()).applyMatrix4(m.matrixWorld); FC.add(m.tileProxy(i), { maxDistance: d, center: s.center, radius: s.radius }); }
+          }
+          else if (m.isMesh) FC.add(m, { maxDistance: d });
+        });
+      };
       for (const m of this.group.children) add(m, m.name === 'rails' ? F.rails : m.name === 'sidewalks+structures' || m.name === 'sidewalks' ? F.structures : 0);
       if (this.edges) add(this.edges.group, F.edges);
     }
