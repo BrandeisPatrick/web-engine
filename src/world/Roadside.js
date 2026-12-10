@@ -33,6 +33,7 @@ import { BRIDGE, ROADSIDE as RS } from './standard.js';
 import { clamp, pointInRing } from './geom.js';
 import { planExits, mirrorPiece } from './Exits.js';
 import { markCompressible } from '../render/TextureCompress.js';
+import { LevelClock } from '../render/LODGroup.js';
 
 const GLOW = { Roadside: 0, Reflector: 1, Lamp: 2 };
 const CLASS = (p) => (/^(gantry|light)/.test(p) ? 'big' : /^sign/.test(p) ? 'sign' : /^(guardrail|median)/.test(p) ? 'run' : 'small');
@@ -619,7 +620,7 @@ export class Roadside {
     this.freeway = freewayRoads(net);
     this.lampless = new Set([...this.freeway].map((R) => R.st));
     this.spots = []; this.counts = {}; this.group = new THREE.Group(); this.group.name = 'roadside';
-    this._cam = new THREE.Vector3(1e9, 0, 0); this._t = 0;
+    this._clock = new LevelClock();
   }
 
   /**
@@ -700,9 +701,7 @@ export class Roadside {
     u.uLamp.value = darkness > 0.05 ? darkness * 8 : 0;
     u.uRefl.value = 0.04 + darkness * 0.9;
     if (this.signMat) this.signMat.emissiveIntensity = darkness * 0.35;
-    this._t -= dt;
-    if (this._t > 0 && this._cam.distanceToSquared(cam) < 16) return;
-    this._t = 0.25; this._cam.copy(cam);
+    if (!this._clock.due(dt, cam)) return;
     // state: -1 hidden, else level * 2 + 1 in the shadow-casting mesh, level * 2 in the other
     const { ids, state, pos, r2, s2, gid, mesh, shade } = this, n1 = (RS.lod.near * this.reach) ** 2, n2 = (RS.lod.mid * this.reach) ** 2;
     for (let i = 0; i < ids.length; i++) {
