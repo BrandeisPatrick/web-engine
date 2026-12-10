@@ -774,6 +774,16 @@ texel of an integer render target, every mip level, read back once) and each tex
 - Checks: `node test/browser/texture-compress.mjs` (in `npm run check`: known pictures through every format, decoded
   by reference decoders in the test, error bounds, every mip level) and `node tools/checks/texture-budget.mjs`
   (GPU memory, heap, load time and pictures of a city with and without; docs/CHECKS.md).
+- Left as they are: render targets, data textures (the window data layers, lookup tables), the ground sets' normal
+  maps from `loadTextureSet` (BC1 keeps a normal map's direction coarsely, and a wet road's gloss turns that into
+  sparkle: night New York) and night New York's shop interiors (a room's photo seen up close shows the 4 x 4 blocks).
+  The console line's `left:` names any marked texture it could not take (a size not a multiple of 4, not RGBA8).
+- What it buys, measured on an Apple M4 in headless Chrome at the bench views' sizes: the desktop tier's textures
+  1,345 to 546 MB (Atlanta) and 1,356 to 548 MB (night New York), the phone tier's 302 to 114 and 266 to 112 MB; the
+  load 0.3 to 0.6 s longer, under the loading screen. Each texture's error as the GPU decodes it is about 41 dB
+  (median; BC) and 40 dB (ETC2), the bench views' pictures differ from the uncompressed ones in under 1.5 % of their
+  pixels by more than 8 of 255 (mostly the leaves' alpha-tested edges). Phones keep their 512 photo sets: compressed,
+  the 1024 sets would fit their memory (142 MB) but double their download (19.5 MB against the budget's 10).
 
 ## Animation, input and camera
 
