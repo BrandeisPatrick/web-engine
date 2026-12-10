@@ -39,7 +39,7 @@ node test/map-contracts.mjs                                               # ever
 | A region file | `region.schema.json` | the index's | `<map>/regions/<i>_<j>.json` | split | `MapRegions.js` | feat/map-regions; never committed |
 | What a design must keep | `must-keep.schema.json` | 1 | `samples/<page>/must-keep.json` | by hand, from the city's design document | check (`tools/checks/must-keep.mjs`); the inspector | feat/map-inspect (Atlanta's) |
 | A city's manifest | `manifest.schema.json` | 1 | `samples/<page>/city.manifest.json` | by hand; `map new` | `tools/map/cities.mjs`; the city's game (`world`) | the four manifests of feat/map-pipeline |
-| What a map costs | `map-costs.schema.json` | 1 | `bench/map-costs.json` | budget (`map-budget.mjs --fit`) and readings by hand | budget | provisional: feat/map-scale, not committed there yet |
+| What a map costs | `map-costs.schema.json` | 1 | `bench/map-costs.json` | budget (`map-budget.mjs --fit`) and readings by hand | budget | the file of feat/map-scale |
 | Shared shapes | `common.schema.json` | | | | every schema: point, polyline, ring, box, road class, start | |
 
 Not under a contract yet: `terrain.json` and `farland.json` (the terrain stage's outputs; none is committed) and the

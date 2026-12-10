@@ -1,11 +1,11 @@
 {
   "title": "bench/map-costs.json: what a map costs, by its city.json",
   "v": 1,
-  "provisional": "from the file being written on feat/map-scale (not committed yet when this was written)",
+  "about": "bench/map-costs.json as tools/checks/map-budget.mjs writes it (refs: node references per kind, counted by Overpass)",
   "file": "bench/map-costs.json",
   "writer": "tools/checks/map-budget.mjs --fit (cities' counts, file coefficients); the readings by hand",
   "readers": "tools/checks/map-budget.mjs (the budget stage)",
-  "description": "cities: the maps fitted on; atlanta, heap, download: the readings everything else is scaled from; bake: seconds an Overpass request; fit (each city's OpenStreetMap node counts and city.json bytes, by kind) and file (bytes a node by kind, the rest's share, the gzip ratio) are written by --fit.",
+  "description": "cities: the maps fitted on; atlanta, heap, download: the readings everything else is scaled from; bake: seconds an Overpass request; fit (each city's OpenStreetMap node references and city.json bytes, by kind) and file (bytes a node reference by kind, the rest's share, the gzip ratio) are written by --fit.",
   "type": "object",
   "required": ["cities", "atlanta", "heap", "download", "bake"],
   "additionalProperties": false,
@@ -25,13 +25,13 @@
     "fit": {
       "type": "object",
       "additionalProperties": {
-        "type": "object", "required": ["km2", "nodes", "bytes"], "additionalProperties": false,
-        "properties": { "km2": { "type": "number", "min": 0 }, "nodes": { "$ref": "#/definitions/byKind" }, "bytes": { "$ref": "#/definitions/byKind" } }
+        "type": "object", "required": ["km2", "refs", "bytes"], "additionalProperties": false,
+        "properties": { "km2": { "type": "number", "min": 0 }, "refs": { "$ref": "#/definitions/byKind" }, "bytes": { "$ref": "#/definitions/byKind" } }
       }
     },
     "file": {
-      "type": "object", "required": ["bytesPerNode", "restShare", "gzip"], "additionalProperties": false,
-      "properties": { "bytesPerNode": { "$ref": "#/definitions/byKind" }, "restShare": { "type": "number", "min": 0 }, "gzip": { "type": "number", "min": 0, "max": 1 } }
+      "type": "object", "required": ["bytesPerRef", "restShare", "gzip"], "additionalProperties": false,
+      "properties": { "bytesPerRef": { "$ref": "#/definitions/byKind" }, "restShare": { "type": "number", "min": 0 }, "gzip": { "type": "number", "min": 0, "max": 1 } }
     }
   },
   "definitions": {
