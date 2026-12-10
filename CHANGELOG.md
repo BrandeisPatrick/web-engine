@@ -1,6 +1,18 @@
 # Changelog
 
 ## Unreleased
+- Shop signs with the cities' invented brands (`src/world/Signs.js`, ENGINE.md "Signs", standard 9.7). Each city's
+  sign atlas (`tools/sign-atlas.mjs`, now for Atlanta, New York, Chicago and Miami, with a band and a blade panel for
+  every brand with a projecting sign, a neon brand's logo traced as tubes and each brand's kind and flags in
+  `signs.json`) goes on the facade kit's sign bands and blades (BuildingKit exposes `signFace` and `version`): one brand
+  per shop, a chain on about a quarter of the shops, none twice in a few blocks, a few bands plain. Lit at night as
+  lightboxes, lit letters on dark bands and halo-lit letters; bars, diners and late shops as neon tubes with a glow, a
+  rare stutter and now and then a dead letter. Each place's name on its tower. LED screens with invented ads composed
+  in the shader (no video) on New York's 7th Avenue corner and Miami's Collins Avenue. New York's own sign boards and
+  blades show the city's brands (its painted fascias and blades are gone). `?time=dusk` (or `night`, or hours) shows a
+  day city after sunset with its lamps on; `?nosigns` leaves the signs out. Names lettered in game code (Miami's neon,
+  New York's screen ads and marquees) pass the name check (`test/names.mjs`; nine renamed). `test/signs.mjs`;
+  `tools/checks/street-shots.mjs` takes street pictures from the chase camera.
 - Roads curve as they are driven (standard 1.13; docs/stories/14-roads-that-zigzag.md). The owner found many of
   Atlanta's roads zigzag where the real ones curve: the bake kept OpenStreetMap's straight pieces and the engine drew
   them as given, and ended each way square to itself where a street goes on as another way.

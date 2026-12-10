@@ -1,0 +1,1906 @@
+{
+ "about": "Sign atlas of chicago: the invented names and logos of the city's names.json and logos.js and the national brands' (samples/shared/brands/), drawn by tools/sign-atlas.mjs; src/world/Signs.js places them.",
+ "files": {
+  "desktop": "signs-2048.ktx2",
+  "phone": "signs-1024.ktx2"
+ },
+ "uv": "[u0, v0, u1, v1] in three.js UVs (v up from the bottom of the picture), the same in both files",
+ "alpha": "RGB is the sign by day; A its shape: 1 over a board, 0 outside a disc and around the strokes of crowns and channel letters; a neon cell's A is its tubes' cross-section",
+ "cells": {
+  "board:bellwether-plaza-one": [
+   0.20313,
+   0.34766,
+   0.39844,
+   0.37891
+  ],
+  "board:bellwether-plaza-two": [
+   0.40234,
+   0.34766,
+   0.59766,
+   0.37891
+  ],
+  "board:confluence-tower": [
+   0.80078,
+   0.34766,
+   0.99609,
+   0.37891
+  ],
+  "board:coronet-tower": [
+   0.00391,
+   0.34766,
+   0.19922,
+   0.37891
+  ],
+  "board:dunmore-center": [
+   0.71875,
+   0.38672,
+   0.91406,
+   0.41797
+  ],
+  "board:plumbline-tower": [
+   0.51953,
+   0.38672,
+   0.71484,
+   0.41797
+  ],
+  "board:undine-hotel": [
+   0.00391,
+   0.3125,
+   0.19922,
+   0.34375
+  ],
+  "board:wheatley-tower": [
+   0.60156,
+   0.34766,
+   0.79688,
+   0.37891
+  ],
+  "brand:amberway": [
+   0.05859,
+   0.88281,
+   0.10938,
+   0.99609
+  ],
+  "brand:ashby-kerr": [
+   0.00391,
+   0.13672,
+   0.17188,
+   0.16797
+  ],
+  "brand:basilio": [
+   0.38672,
+   0.88281,
+   0.42188,
+   0.99609
+  ],
+  "brand:bellwether": [
+   0.51953,
+   0.42188,
+   0.6875,
+   0.45703
+  ],
+  "brand:bocian": [
+   0.51953,
+   0.20703,
+   0.6875,
+   0.23828
+  ],
+  "brand:bootjack": [
+   0.62109,
+   0.88281,
+   0.65625,
+   0.99609
+  ],
+  "brand:box-score": [
+   0.12109,
+   0.625,
+   0.23438,
+   0.66797
+  ],
+  "brand:brackett-doyle": [
+   0.69141,
+   0.46094,
+   0.85938,
+   0.49609
+  ],
+  "brand:bramble-mutual": [
+   0.87109,
+   0.67188,
+   0.98438,
+   0.71484
+  ],
+  "brand:bright-volt": [
+   0.12109,
+   0.57813,
+   0.23438,
+   0.62109
+  ],
+  "brand:bubble-wash": [
+   0.47266,
+   0.57813,
+   0.58594,
+   0.62109
+  ],
+  "brand:calverton": [
+   0.71875,
+   0.3125,
+   0.88672,
+   0.34375
+  ],
+  "brand:campus-loop": [
+   0.20313,
+   0.71875,
+   0.26563,
+   0.78125
+  ],
+  "brand:citrus-grove": [
+   0.23828,
+   0.57813,
+   0.35156,
+   0.62109
+  ],
+  "brand:clearview": [
+   0.35547,
+   0.57813,
+   0.46875,
+   0.62109
+  ],
+  "brand:corvino": [
+   0.51953,
+   0.46094,
+   0.6875,
+   0.49609
+  ],
+  "brand:corwin": [
+   0.34766,
+   0.42188,
+   0.51563,
+   0.45703
+  ],
+  "brand:crumb-street": [
+   0.69922,
+   0.88281,
+   0.73438,
+   0.99609
+  ],
+  "brand:daybreak": [
+   0.00391,
+   0.71875,
+   0.06641,
+   0.78125
+  ],
+  "brand:dimewise": [
+   0.69141,
+   0.27734,
+   0.85938,
+   0.30859
+  ],
+  "brand:dog-ear": [
+   0.58203,
+   0.88281,
+   0.61719,
+   0.99609
+  ],
+  "brand:easy-carry": [
+   0.00391,
+   0.06641,
+   0.17188,
+   0.09766
+  ],
+  "brand:elmstead": [
+   0.20313,
+   0.5,
+   0.37109,
+   0.53516
+  ],
+  "brand:ferrante": [
+   0.42578,
+   0.88281,
+   0.46094,
+   0.99609
+  ],
+  "brand:fretwork": [
+   0.47266,
+   0.625,
+   0.58594,
+   0.66797
+  ],
+  "brand:gearhaus": [
+   0.51953,
+   0.27734,
+   0.6875,
+   0.30859
+  ],
+  "brand:grand-palms": [
+   0.17578,
+   0.38281,
+   0.34375,
+   0.41797
+  ],
+  "brand:green-crate": [
+   0.69141,
+   0.10156,
+   0.85938,
+   0.13281
+  ],
+  "brand:gristmill": [
+   0.13672,
+   0.71875,
+   0.19922,
+   0.78125
+  ],
+  "brand:halvorsen": [
+   0.69141,
+   0.17188,
+   0.85938,
+   0.20313
+  ],
+  "brand:harbor-foods": [
+   0.34766,
+   0.06641,
+   0.51563,
+   0.09766
+  ],
+  "brand:harborview": [
+   0.34766,
+   0.38281,
+   0.51563,
+   0.41797
+  ],
+  "brand:harwood": [
+   0.69141,
+   0.42188,
+   0.85938,
+   0.45703
+  ],
+  "brand:kalimera": [
+   0.69141,
+   0.20703,
+   0.85938,
+   0.23828
+  ],
+  "brand:keystone": [
+   0.73828,
+   0.88281,
+   0.77344,
+   0.99609
+  ],
+  "brand:kip": [
+   0.17578,
+   0.46094,
+   0.34375,
+   0.49609
+  ],
+  "brand:la-veleta": [
+   0.58984,
+   0.625,
+   0.70313,
+   0.66797
+  ],
+  "brand:lanterna": [
+   0.00391,
+   0.46094,
+   0.17188,
+   0.49609
+  ],
+  "brand:level-best": [
+   0.22266,
+   0.88281,
+   0.27344,
+   0.99609
+  ],
+  "brand:lingerwood": [
+   0.54688,
+   0.5,
+   0.71484,
+   0.53516
+  ],
+  "brand:lodestar": [
+   0.00391,
+   0.88281,
+   0.05469,
+   0.99609
+  ],
+  "brand:lumacell": [
+   0.63672,
+   0.67188,
+   0.75,
+   0.71484
+  ],
+  "brand:mascaro": [
+   0.17578,
+   0.24219,
+   0.34375,
+   0.27344
+  ],
+  "brand:metro-utility": [
+   0.17578,
+   0.06641,
+   0.34375,
+   0.09766
+  ],
+  "brand:mortar-leaf": [
+   0.54688,
+   0.3125,
+   0.71484,
+   0.34375
+  ],
+  "brand:nightcap": [
+   0.50391,
+   0.88281,
+   0.53906,
+   0.99609
+  ],
+  "brand:northbound-inn": [
+   0.16797,
+   0.88281,
+   0.21875,
+   0.99609
+  ],
+  "brand:northerly": [
+   0.07031,
+   0.71875,
+   0.13281,
+   0.78125
+  ],
+  "brand:northside": [
+   0.00391,
+   0.57813,
+   0.11719,
+   0.62109
+  ],
+  "brand:northwind": [
+   0.35547,
+   0.625,
+   0.46875,
+   0.66797
+  ],
+  "brand:oakroast": [
+   0.40234,
+   0.67188,
+   0.51563,
+   0.71484
+  ],
+  "brand:ostrander": [
+   0.00391,
+   0.42188,
+   0.17188,
+   0.45703
+  ],
+  "brand:parcelhop": [
+   0.51953,
+   0.10156,
+   0.6875,
+   0.13281
+  ],
+  "brand:park-ride": [
+   0.33203,
+   0.88281,
+   0.38281,
+   0.99609
+  ],
+  "brand:petal-stem": [
+   0.66016,
+   0.88281,
+   0.69531,
+   0.99609
+  ],
+  "brand:pixel-fix": [
+   0.58984,
+   0.57813,
+   0.70313,
+   0.62109
+  ],
+  "brand:poppyseed": [
+   0.00391,
+   0.625,
+   0.11719,
+   0.66797
+  ],
+  "brand:prairie-air": [
+   0.00391,
+   0.38281,
+   0.17188,
+   0.41797
+  ],
+  "brand:roadly": [
+   0.27734,
+   0.88281,
+   0.32813,
+   0.99609
+  ],
+  "brand:roamwell": [
+   0.11328,
+   0.88281,
+   0.16406,
+   0.99609
+  ],
+  "brand:short-order": [
+   0.23828,
+   0.625,
+   0.35156,
+   0.66797
+  ],
+  "brand:skyport": [
+   0.70703,
+   0.625,
+   0.82031,
+   0.66797
+  ],
+  "brand:slow-burn": [
+   0.46484,
+   0.88281,
+   0.5,
+   0.99609
+  ],
+  "brand:stackhouse": [
+   0.51953,
+   0.67188,
+   0.63281,
+   0.71484
+  ],
+  "brand:stayward": [
+   0.375,
+   0.5,
+   0.54297,
+   0.53516
+  ],
+  "brand:stockman": [
+   0.51953,
+   0.24219,
+   0.6875,
+   0.27344
+  ],
+  "brand:sunrise": [
+   0.82422,
+   0.625,
+   0.9375,
+   0.66797
+  ],
+  "brand:swiftline": [
+   0.34766,
+   0.10156,
+   0.51563,
+   0.13281
+  ],
+  "brand:tenpenny": [
+   0.17578,
+   0.17188,
+   0.34375,
+   0.20313
+  ],
+  "brand:tessline": [
+   0.75391,
+   0.67188,
+   0.86719,
+   0.71484
+  ],
+  "brand:varenne": [
+   0.34766,
+   0.46094,
+   0.51563,
+   0.49609
+  ],
+  "brand:verandah": [
+   0.71875,
+   0.5,
+   0.88672,
+   0.53516
+  ],
+  "brand:ward-heeler": [
+   0.17578,
+   0.20703,
+   0.34375,
+   0.23828
+  ],
+  "brand:wayline": [
+   0.00391,
+   0.24219,
+   0.17188,
+   0.27344
+  ],
+  "brand:wheatley": [
+   0.17578,
+   0.42188,
+   0.34375,
+   0.45703
+  ],
+  "brand:windchill": [
+   0.54297,
+   0.88281,
+   0.57813,
+   0.99609
+  ],
+  "canopy:amberway": [
+   0.375,
+   0.04297,
+   0.57031,
+   0.0625
+  ],
+  "canopy:lodestar": [
+   0.17578,
+   0.04297,
+   0.37109,
+   0.0625
+  ],
+  "crown:bellwether-plaza-one": [
+   0.40234,
+   0.53906,
+   0.59766,
+   0.57422
+  ],
+  "crown:bellwether-plaza-two": [
+   0.40234,
+   0.53906,
+   0.59766,
+   0.57422
+  ],
+  "crown:confluence-tower": [
+   0.80078,
+   0.53906,
+   0.99609,
+   0.57422
+  ],
+  "crown:coronet-tower": [
+   0.20313,
+   0.53906,
+   0.39844,
+   0.57422
+  ],
+  "crown:dunmore-center": [
+   0.00391,
+   0.53906,
+   0.19922,
+   0.57422
+  ],
+  "crown:plumbline-tower": [
+   0.70703,
+   0.58594,
+   0.90234,
+   0.62109
+  ],
+  "crown:undine-hotel": [
+   0.00391,
+   0.5,
+   0.19922,
+   0.53516
+  ],
+  "crown:wheatley-tower": [
+   0.60156,
+   0.53906,
+   0.79688,
+   0.57422
+  ],
+  "flag:basilio": [
+   0.25,
+   0.79297,
+   0.32031,
+   0.87891
+  ],
+  "flag:bootjack": [
+   0.69531,
+   0.79297,
+   0.76563,
+   0.87891
+  ],
+  "flag:crumb-street": [
+   0.84375,
+   0.79297,
+   0.91406,
+   0.87891
+  ],
+  "flag:dog-ear": [
+   0.62109,
+   0.79297,
+   0.69141,
+   0.87891
+  ],
+  "flag:ferrante": [
+   0.32422,
+   0.79297,
+   0.39453,
+   0.87891
+  ],
+  "flag:keystone": [
+   0.91797,
+   0.79297,
+   0.98828,
+   0.87891
+  ],
+  "flag:nightcap": [
+   0.47266,
+   0.79297,
+   0.54297,
+   0.87891
+  ],
+  "flag:petal-stem": [
+   0.76953,
+   0.79297,
+   0.83984,
+   0.87891
+  ],
+  "flag:slow-burn": [
+   0.39844,
+   0.79297,
+   0.46875,
+   0.87891
+  ],
+  "flag:windchill": [
+   0.54688,
+   0.79297,
+   0.61719,
+   0.87891
+  ],
+  "front:amberway": [
+   0.375,
+   0.3125,
+   0.54297,
+   0.34375
+  ],
+  "front:basilio": [
+   0.17578,
+   0.27734,
+   0.34375,
+   0.30859
+  ],
+  "front:bootjack": [
+   0.34766,
+   0.13672,
+   0.51563,
+   0.16797
+  ],
+  "front:campus-loop": [
+   0.17578,
+   0.10156,
+   0.34375,
+   0.13281
+  ],
+  "front:crumb-street": [
+   0.69141,
+   0.06641,
+   0.85938,
+   0.09766
+  ],
+  "front:daybreak": [
+   0.00391,
+   0.27734,
+   0.17188,
+   0.30859
+  ],
+  "front:dog-ear": [
+   0.51953,
+   0.17188,
+   0.6875,
+   0.20313
+  ],
+  "front:ferrante": [
+   0.34766,
+   0.24219,
+   0.51563,
+   0.27344
+  ],
+  "front:gristmill": [
+   0.51953,
+   0.13672,
+   0.6875,
+   0.16797
+  ],
+  "front:keystone": [
+   0.00391,
+   0.03125,
+   0.17188,
+   0.0625
+  ],
+  "front:level-best": [
+   0.17578,
+   0.13672,
+   0.34375,
+   0.16797
+  ],
+  "front:lodestar": [
+   0.20313,
+   0.3125,
+   0.37109,
+   0.34375
+  ],
+  "front:nightcap": [
+   0.00391,
+   0.20703,
+   0.17188,
+   0.23828
+  ],
+  "front:northbound-inn": [
+   0.34766,
+   0.17188,
+   0.51563,
+   0.20313
+  ],
+  "front:northerly": [
+   0.00391,
+   0.17188,
+   0.17188,
+   0.20313
+  ],
+  "front:park-ride": [
+   0.00391,
+   0.10156,
+   0.17188,
+   0.13281
+  ],
+  "front:petal-stem": [
+   0.51953,
+   0.06641,
+   0.6875,
+   0.09766
+  ],
+  "front:roadly": [
+   0.69141,
+   0.13672,
+   0.85938,
+   0.16797
+  ],
+  "front:roamwell": [
+   0.34766,
+   0.27734,
+   0.51563,
+   0.30859
+  ],
+  "front:slow-burn": [
+   0.69141,
+   0.24219,
+   0.85938,
+   0.27344
+  ],
+  "front:windchill": [
+   0.34766,
+   0.20703,
+   0.51563,
+   0.23828
+  ],
+  "neon:basilio": [
+   0.77734,
+   0.90234,
+   0.85547,
+   0.99609
+  ],
+  "neon:box-score": [
+   0.20313,
+   0.67188,
+   0.39844,
+   0.71484
+  ],
+  "neon:corvino": [
+   0.66797,
+   0.73828,
+   0.86328,
+   0.78125
+  ],
+  "neon:ferrante": [
+   0.85938,
+   0.90234,
+   0.9375,
+   0.99609
+  ],
+  "neon:mascaro": [
+   0.46875,
+   0.73828,
+   0.66406,
+   0.78125
+  ],
+  "neon:nightcap": [
+   0.08594,
+   0.78516,
+   0.16406,
+   0.87891
+  ],
+  "neon:poppyseed": [
+   0.26953,
+   0.73828,
+   0.46484,
+   0.78125
+  ],
+  "neon:slow-burn": [
+   0.00391,
+   0.78516,
+   0.08203,
+   0.87891
+  ],
+  "neon:ward-heeler": [
+   0.00391,
+   0.67188,
+   0.19922,
+   0.71484
+  ],
+  "neon:windchill": [
+   0.16797,
+   0.78516,
+   0.24609,
+   0.87891
+  ]
+ },
+ "neon": {
+  "neon:poppyseed": [
+   [
+    0.3125,
+    0.7
+   ]
+  ],
+  "neon:mascaro": [
+   [
+    0.0475,
+    0.9575
+   ]
+  ],
+  "neon:corvino": [
+   [
+    0.16,
+    0.8425
+   ]
+  ],
+  "neon:ward-heeler": [
+   [
+    0.04,
+    0.405
+   ],
+   [
+    0.45,
+    0.9575
+   ]
+  ],
+  "neon:box-score": [
+   [
+    0.0425,
+    0.1875
+   ],
+   [
+    0.2025,
+    0.2675
+   ],
+   [
+    0.315,
+    0.3825
+   ],
+   [
+    0.39,
+    0.5375
+   ],
+   [
+    0.5725,
+    0.645
+   ],
+   [
+    0.6525,
+    0.7975
+   ],
+   [
+    0.81,
+    0.8825
+   ],
+   [
+    0.89,
+    0.955
+   ]
+  ]
+ },
+ "brands": [
+  {
+   "id": "lodestar",
+   "kind": "fuel",
+   "scope": "national",
+   "sign": "pylon",
+   "colors": [
+    "#0b2545",
+    "#ffffff",
+    "#29d3c2"
+   ]
+  },
+  {
+   "id": "amberway",
+   "kind": "fuel",
+   "scope": "national",
+   "sign": "pylon",
+   "colors": [
+    "#1a1a1a",
+    "#ffffff",
+    "#ffb000"
+   ]
+  },
+  {
+   "id": "mortar-leaf",
+   "kind": "pharmacy",
+   "scope": "national",
+   "sign": "band",
+   "colors": [
+    "#0f7c82",
+    "#ffffff",
+    "#b9e769"
+   ],
+   "shop": true
+  },
+  {
+   "id": "elmstead",
+   "kind": "bank",
+   "scope": "national",
+   "sign": "letters",
+   "colors": [
+    "#1f4d3a",
+    "#f4efe1",
+    "#c9a24a"
+   ],
+   "shop": true,
+   "ad": true
+  },
+  {
+   "id": "calverton",
+   "kind": "bank",
+   "scope": "national",
+   "sign": "band",
+   "colors": [
+    "#14284b",
+    "#e8e4d8",
+    "#b08d57"
+   ],
+   "shop": true
+  },
+  {
+   "id": "daybreak",
+   "kind": "coffee",
+   "scope": "national",
+   "sign": "disc",
+   "colors": [
+    "#4a2c20",
+    "#f6e7cf",
+    "#f2a23a"
+   ],
+   "shop": true,
+   "ad": true
+  },
+  {
+   "id": "oakroast",
+   "kind": "coffee",
+   "scope": "national",
+   "sign": "box",
+   "colors": [
+    "#123f4a",
+    "#ecd9b0",
+    "#d98e32"
+   ],
+   "shop": true
+  },
+  {
+   "id": "stackhouse",
+   "kind": "burger",
+   "scope": "national",
+   "sign": "box",
+   "colors": [
+    "#c8321f",
+    "#fff3dc",
+    "#ffc533"
+   ],
+   "shop": true
+  },
+  {
+   "id": "basilio",
+   "kind": "pizza",
+   "scope": "national",
+   "sign": "blade",
+   "colors": [
+    "#1f5c3a",
+    "#fbf4e2",
+    "#e23d28"
+   ],
+   "shop": true,
+   "neon": true
+  },
+  {
+   "id": "stayward",
+   "kind": "hotel",
+   "scope": "national",
+   "sign": "letters",
+   "colors": [
+    "#27477a",
+    "#ffffff",
+    "#f08a24"
+   ],
+   "shop": true
+  },
+  {
+   "id": "lingerwood",
+   "kind": "hotel",
+   "scope": "national",
+   "sign": "letters",
+   "colors": [
+    "#1e6f6b",
+    "#f6efdf",
+    "#d9a441"
+   ],
+   "shop": true
+  },
+  {
+   "id": "roamwell",
+   "kind": "hotel",
+   "scope": "national",
+   "sign": "pylon",
+   "colors": [
+    "#1f5a46",
+    "#fff6dc",
+    "#f4b942"
+   ],
+   "shop": true
+  },
+  {
+   "id": "verandah",
+   "kind": "hotel",
+   "scope": "national",
+   "sign": "letters",
+   "colors": [
+    "#2f5d50",
+    "#f1e8d2",
+    "#c58b4e"
+   ],
+   "shop": true
+  },
+  {
+   "id": "lanterna",
+   "kind": "hotel",
+   "scope": "national",
+   "sign": "letters",
+   "colors": [
+    "#22222b",
+    "#e9dfc8",
+    "#c19a4b"
+   ],
+   "shop": true
+  },
+  {
+   "id": "kip",
+   "kind": "hotel",
+   "scope": "national",
+   "sign": "letters",
+   "colors": [
+    "#35b89c",
+    "#16211f",
+    "#ffffff"
+   ],
+   "shop": true
+  },
+  {
+   "id": "lumacell",
+   "kind": "telecom",
+   "scope": "national",
+   "sign": "box",
+   "colors": [
+    "#1c2742",
+    "#ffffff",
+    "#ff6b57"
+   ],
+   "shop": true,
+   "ad": true
+  },
+  {
+   "id": "tessline",
+   "kind": "telecom",
+   "scope": "national",
+   "sign": "box",
+   "colors": [
+    "#00695f",
+    "#ffffff",
+    "#d6f06a"
+   ],
+   "shop": true,
+   "ad": true
+  },
+  {
+   "id": "gearhaus",
+   "kind": "auto parts",
+   "scope": "national",
+   "sign": "band",
+   "colors": [
+    "#161616",
+    "#ffffff",
+    "#19c9b8"
+   ],
+   "shop": true
+  },
+  {
+   "id": "dimewise",
+   "kind": "discount store",
+   "scope": "national",
+   "sign": "band",
+   "colors": [
+    "#0a6e6a",
+    "#ffffff",
+    "#ffd23f"
+   ],
+   "shop": true
+  },
+  {
+   "id": "bramble-mutual",
+   "kind": "insurance",
+   "scope": "national",
+   "sign": "box",
+   "colors": [
+    "#3b1f4a",
+    "#f5ece4",
+    "#9bc46a"
+   ]
+  },
+  {
+   "id": "wayline",
+   "kind": "coach line",
+   "scope": "national",
+   "sign": "band",
+   "colors": [
+    "#6a1f2b",
+    "#e6e9ee",
+    "#f0b63a"
+   ]
+  },
+  {
+   "id": "varenne",
+   "kind": "car maker",
+   "scope": "national",
+   "sign": "letters",
+   "colors": [
+    "#aab4bd",
+    "#1e2a36"
+   ],
+   "ad": true
+  },
+  {
+   "id": "poppyseed",
+   "kind": "hot dogs",
+   "scope": "local",
+   "sign": "box",
+   "colors": [
+    "#ffd23f",
+    "#c8102e",
+    "#1f6b3a"
+   ],
+   "shop": true,
+   "neon": true
+  },
+  {
+   "id": "mascaro",
+   "kind": "italian beef",
+   "scope": "local",
+   "sign": "band",
+   "colors": [
+    "#f4ecd8",
+    "#1f5a2f",
+    "#c8312a"
+   ],
+   "shop": true,
+   "neon": true
+  },
+  {
+   "id": "corvino",
+   "kind": "pizza",
+   "scope": "local",
+   "sign": "letters",
+   "colors": [
+    "#2b1d16",
+    "#f2c14e",
+    "#d9532b"
+   ],
+   "shop": true,
+   "neon": true
+  },
+  {
+   "id": "ferrante",
+   "kind": "pizza",
+   "scope": "local",
+   "sign": "blade",
+   "colors": [
+    "#1f3d2b",
+    "#fbf3e4",
+    "#e0412c"
+   ],
+   "shop": true,
+   "neon": true
+  },
+  {
+   "id": "brackett-doyle",
+   "kind": "steakhouse",
+   "scope": "local",
+   "sign": "letters",
+   "colors": [
+    "#1c1c1c",
+    "#e6d5ac",
+    "#8a1f1f"
+   ],
+   "shop": true
+  },
+  {
+   "id": "stockman",
+   "kind": "grill",
+   "scope": "local",
+   "sign": "band",
+   "colors": [
+    "#3a2414",
+    "#f1e3c6",
+    "#b5462b"
+   ],
+   "shop": true
+  },
+  {
+   "id": "slow-burn",
+   "kind": "blues club",
+   "scope": "local",
+   "sign": "blade",
+   "colors": [
+    "#0e1a3a",
+    "#4fb3ff",
+    "#ff5a36"
+   ],
+   "shop": true,
+   "neon": true
+  },
+  {
+   "id": "nightcap",
+   "kind": "jazz club",
+   "scope": "local",
+   "sign": "blade",
+   "colors": [
+    "#170f25",
+    "#f3d9a4",
+    "#c74bd6"
+   ],
+   "shop": true,
+   "neon": true
+  },
+  {
+   "id": "ward-heeler",
+   "kind": "tavern",
+   "scope": "local",
+   "sign": "band",
+   "colors": [
+    "#142a1f",
+    "#f0e2c0",
+    "#d6a64b"
+   ],
+   "shop": true,
+   "neon": true
+  },
+  {
+   "id": "windchill",
+   "kind": "tavern",
+   "scope": "local",
+   "sign": "blade",
+   "colors": [
+    "#0f2233",
+    "#e8f4fa",
+    "#7cc6e8"
+   ],
+   "shop": true,
+   "neon": true
+  },
+  {
+   "id": "ostrander",
+   "kind": "department store",
+   "scope": "local",
+   "sign": "letters",
+   "colors": [
+    "#3d1f3a",
+    "#e8d3a1",
+    "#b38a3c"
+   ],
+   "shop": true
+  },
+  {
+   "id": "bocian",
+   "kind": "deli",
+   "scope": "local",
+   "sign": "band",
+   "colors": [
+    "#f5efe3",
+    "#c8102e",
+    "#1b5e20"
+   ],
+   "shop": true
+  },
+  {
+   "id": "kalimera",
+   "kind": "greek",
+   "scope": "local",
+   "sign": "band",
+   "colors": [
+    "#ffffff",
+    "#0d5eaf",
+    "#f2c14e"
+   ],
+   "shop": true
+  },
+  {
+   "id": "northerly",
+   "kind": "coffee",
+   "scope": "local",
+   "sign": "disc",
+   "colors": [
+    "#1e2a3a",
+    "#f2ead8",
+    "#e07b39"
+   ],
+   "shop": true
+  },
+  {
+   "id": "wheatley",
+   "kind": "bank",
+   "scope": "local",
+   "sign": "letters",
+   "colors": [
+    "#13294b",
+    "#e9d8a6",
+    "#c59b3d"
+   ],
+   "shop": true,
+   "ad": true
+  },
+  {
+   "id": "corwin",
+   "kind": "bank",
+   "scope": "local",
+   "sign": "letters",
+   "colors": [
+    "#1b1b1b",
+    "#d8c9a3",
+    "#6e7f5a"
+   ],
+   "shop": true
+  },
+  {
+   "id": "bellwether",
+   "kind": "insurance",
+   "scope": "local",
+   "sign": "letters",
+   "colors": [
+    "#0f3a4a",
+    "#ffffff",
+    "#e2b33c"
+   ]
+  },
+  {
+   "id": "tenpenny",
+   "kind": "hardware",
+   "scope": "local",
+   "sign": "band",
+   "colors": [
+    "#1f4d2b",
+    "#ffffff",
+    "#111111"
+   ],
+   "shop": true
+  },
+  {
+   "id": "box-score",
+   "kind": "sports bar",
+   "scope": "local",
+   "sign": "box",
+   "colors": [
+    "#0b1f3a",
+    "#ffffff",
+    "#e03a3e"
+   ],
+   "shop": true,
+   "neon": true
+  },
+  {
+   "id": "harwood",
+   "kind": "hotel",
+   "scope": "local",
+   "sign": "letters",
+   "colors": [
+    "#2a2a2a",
+    "#e8e0cc",
+    "#a84b2f"
+   ],
+   "shop": true
+  },
+  {
+   "id": "northbound-inn",
+   "kind": "hotel",
+   "scope": "local",
+   "sign": "pylon",
+   "colors": [
+    "#ffffff",
+    "#24477a",
+    "#f2a900"
+   ],
+   "shop": true
+  },
+  {
+   "id": "short-order",
+   "kind": "diner",
+   "scope": "local",
+   "sign": "box",
+   "colors": [
+    "#e8f1ee",
+    "#c8362d",
+    "#2a7f78"
+   ],
+   "shop": true
+  },
+  {
+   "id": "northwind",
+   "kind": "beer",
+   "scope": "local",
+   "sign": "box",
+   "colors": [
+    "#0c2340",
+    "#ffffff",
+    "#41b6e6"
+   ],
+   "ad": true
+  },
+  {
+   "id": "prairie-air",
+   "kind": "airline",
+   "scope": "local",
+   "sign": "letters",
+   "colors": [
+    "#ffffff",
+    "#2f5d3a",
+    "#e0a526"
+   ],
+   "ad": true
+  },
+  {
+   "id": "dog-ear",
+   "kind": "books",
+   "scope": "local",
+   "sign": "blade",
+   "colors": [
+    "#f3ead7",
+    "#2c2c54",
+    "#d1495b"
+   ],
+   "shop": true
+  },
+  {
+   "id": "halvorsen",
+   "kind": "pharmacy",
+   "scope": "local",
+   "sign": "band",
+   "colors": [
+    "#ffffff",
+    "#1f3f6e",
+    "#4fa36b"
+   ],
+   "shop": true
+  },
+  {
+   "id": "ashby-kerr",
+   "kind": "menswear",
+   "scope": "local",
+   "sign": "band",
+   "colors": [
+    "#1b2430",
+    "#e6dcc8",
+    "#9c7a3c"
+   ],
+   "shop": true
+  },
+  {
+   "id": "fretwork",
+   "kind": "music store",
+   "scope": "local",
+   "sign": "box",
+   "colors": [
+    "#111111",
+    "#f5f0e6",
+    "#d94f30"
+   ],
+   "shop": true
+  },
+  {
+   "id": "level-best",
+   "kind": "parking",
+   "scope": "local",
+   "sign": "pylon",
+   "colors": [
+    "#0a5c36",
+    "#ffffff",
+    "#f4c542"
+   ],
+   "shop": true
+  },
+  {
+   "id": "la-veleta",
+   "kind": "taqueria",
+   "scope": "local",
+   "sign": "box",
+   "colors": [
+    "#f6e7c8",
+    "#8e2c48",
+    "#1d7874"
+   ],
+   "shop": true
+  },
+  {
+   "id": "bootjack",
+   "kind": "shoe repair",
+   "scope": "local",
+   "sign": "blade",
+   "colors": [
+    "#3b2a1e",
+    "#f2e6cf",
+    "#c46a2b"
+   ],
+   "shop": true
+  },
+  {
+   "id": "gristmill",
+   "kind": "bakery",
+   "scope": "local",
+   "sign": "disc",
+   "colors": [
+    "#f1e4c8",
+    "#6b3e26",
+    "#c9a227"
+   ],
+   "shop": true
+  },
+  {
+   "id": "roadly",
+   "kind": "van rental",
+   "scope": "national",
+   "sign": "pylon",
+   "colors": [
+    "#f2f2ee",
+    "#1d3557",
+    "#2f9e5b"
+   ],
+   "livery": "roadly"
+  },
+  {
+   "id": "skyport",
+   "kind": "airport shuttle",
+   "scope": "national",
+   "sign": "box",
+   "colors": [
+    "#f4f4f0",
+    "#1b5fa8",
+    "#1b5fa8"
+   ],
+   "livery": "skyport"
+  },
+  {
+   "id": "grand-palms",
+   "kind": "hotel",
+   "scope": "national",
+   "sign": "letters",
+   "colors": [
+    "#1f4d3b",
+    "#f3e7c4",
+    "#c9a85a"
+   ],
+   "livery": "grand-palms"
+  },
+  {
+   "id": "harborview",
+   "kind": "hotel",
+   "scope": "national",
+   "sign": "letters",
+   "colors": [
+    "#dfe6ee",
+    "#1c2b4a",
+    "#1c2b4a"
+   ],
+   "livery": "harborview"
+  },
+  {
+   "id": "park-ride",
+   "kind": "parking",
+   "scope": "national",
+   "sign": "pylon",
+   "colors": [
+    "#e9e9e4",
+    "#3a3d42",
+    "#e2742b"
+   ],
+   "livery": "park-ride"
+  },
+  {
+   "id": "campus-loop",
+   "kind": "campus shuttle",
+   "scope": "national",
+   "sign": "disc",
+   "colors": [
+    "#7a1f2b",
+    "#f0ece4",
+    "#f0ece4"
+   ],
+   "livery": "campus-loop"
+  },
+  {
+   "id": "sunrise",
+   "kind": "community rides",
+   "scope": "national",
+   "sign": "box",
+   "colors": [
+    "#f6efe2",
+    "#7a3b22",
+    "#e39b3a"
+   ],
+   "livery": "sunrise"
+  },
+  {
+   "id": "swiftline",
+   "kind": "courier",
+   "scope": "national",
+   "sign": "band",
+   "colors": [
+    "#13807a",
+    "#ffffff",
+    "#f4d35e"
+   ],
+   "livery": "swiftline"
+  },
+  {
+   "id": "parcelhop",
+   "kind": "parcel delivery",
+   "scope": "national",
+   "sign": "band",
+   "colors": [
+    "#ecece8",
+    "#2b2d31",
+    "#7bbf3a"
+   ],
+   "livery": "parcelhop"
+  },
+  {
+   "id": "northside",
+   "kind": "plumber",
+   "scope": "national",
+   "sign": "box",
+   "colors": [
+    "#ffffff",
+    "#1d4e89",
+    "#1d4e89"
+   ],
+   "livery": "northside"
+  },
+  {
+   "id": "bright-volt",
+   "kind": "electrician",
+   "scope": "national",
+   "sign": "box",
+   "colors": [
+    "#24262a",
+    "#f2c230",
+    "#f2c230"
+   ],
+   "livery": "bright-volt"
+  },
+  {
+   "id": "green-crate",
+   "kind": "grocer",
+   "scope": "national",
+   "sign": "band",
+   "colors": [
+    "#f7f5ec",
+    "#2e7d32",
+    "#2e7d32"
+   ],
+   "livery": "green-crate"
+  },
+  {
+   "id": "easy-carry",
+   "kind": "movers",
+   "scope": "national",
+   "sign": "band",
+   "colors": [
+    "#f08a24",
+    "#263a5c",
+    "#263a5c"
+   ],
+   "livery": "easy-carry"
+  },
+  {
+   "id": "metro-utility",
+   "kind": "utility crew",
+   "scope": "national",
+   "sign": "band",
+   "colors": [
+    "#f4f4f0",
+    "#3a3d42",
+    "#ff6a13"
+   ],
+   "livery": "metro-utility"
+  },
+  {
+   "id": "harbor-foods",
+   "kind": "food supplier",
+   "scope": "national",
+   "sign": "band",
+   "colors": [
+    "#0f5c8c",
+    "#ffffff",
+    "#ffffff"
+   ],
+   "livery": "harbor-foods"
+  },
+  {
+   "id": "citrus-grove",
+   "kind": "juice bar",
+   "scope": "national",
+   "sign": "box",
+   "colors": [
+    "#fff6e0",
+    "#3a7d2c",
+    "#3a7d2c"
+   ],
+   "livery": "citrus-grove"
+  },
+  {
+   "id": "clearview",
+   "kind": "glaziers",
+   "scope": "national",
+   "sign": "box",
+   "colors": [
+    "#2f6f9f",
+    "#ffffff",
+    "#dbe9f3"
+   ],
+   "livery": "clearview"
+  },
+  {
+   "id": "petal-stem",
+   "kind": "florist",
+   "scope": "national",
+   "sign": "blade",
+   "colors": [
+    "#f3d6dc",
+    "#5a8f4e",
+    "#5a8f4e"
+   ],
+   "livery": "petal-stem"
+  },
+  {
+   "id": "crumb-street",
+   "kind": "bakery",
+   "scope": "national",
+   "sign": "blade",
+   "colors": [
+    "#8a2d3b",
+    "#f2e6cf",
+    "#f2e6cf"
+   ],
+   "livery": "crumb-street"
+  },
+  {
+   "id": "bubble-wash",
+   "kind": "laundry",
+   "scope": "national",
+   "sign": "box",
+   "colors": [
+    "#dff1fb",
+    "#2a7fc1",
+    "#2a7fc1"
+   ],
+   "livery": "bubble-wash"
+  },
+  {
+   "id": "keystone",
+   "kind": "locksmith",
+   "scope": "national",
+   "sign": "blade",
+   "colors": [
+    "#7d1d1d",
+    "#f0f0f0",
+    "#f0f0f0"
+   ],
+   "livery": "keystone"
+  },
+  {
+   "id": "pixel-fix",
+   "kind": "phone repair",
+   "scope": "national",
+   "sign": "box",
+   "colors": [
+    "#20406a",
+    "#e8eef4",
+    "#39c0c8"
+   ],
+   "livery": "pixel-fix"
+  }
+ ],
+ "places": [
+  {
+   "id": "plumbline-tower",
+   "kind": "office",
+   "records": {
+    "name": "Aon Center",
+    "at": [
+     676,
+     -310
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "dunmore-center",
+   "kind": "office",
+   "records": {
+    "name": "Franklin Center North Tower",
+    "at": [
+     -417,
+     252
+    ],
+    "r": 30
+   }
+  },
+  {
+   "id": "coronet-tower",
+   "kind": "office",
+   "records": {
+    "name": "311 South Wacker Drive",
+    "at": [
+     -489,
+     561
+    ],
+    "r": 45
+   }
+  },
+  {
+   "id": "bellwether-plaza-one",
+   "kind": "office",
+   "records": {
+    "name": "One Prudential Plaza",
+    "at": [
+     543,
+     -269
+    ],
+    "r": 40
+   }
+  },
+  {
+   "id": "bellwether-plaza-two",
+   "kind": "office",
+   "records": {
+    "name": "Two Prudential Plaza",
+    "at": [
+     579,
+     -325
+    ],
+    "r": 15
+   }
+  },
+  {
+   "id": "wheatley-tower",
+   "kind": "office",
+   "records": {
+    "name": "Chase Tower",
+    "at": [
+     -38,
+     104
+    ],
+    "r": 30
+   }
+  },
+  {
+   "id": "confluence-tower",
+   "kind": "office",
+   "records": {
+    "name": "Salesforce Tower",
+    "at": [
+     -661,
+     -536
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "undine-hotel",
+   "kind": "hotel",
+   "records": {
+    "name": "Radisson Blu Aqua Hotel, Chicago",
+    "at": [
+     792,
+     -446
+    ],
+    "r": 20
+   }
+  }
+ ]
+}

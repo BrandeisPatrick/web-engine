@@ -775,4 +775,14 @@ to choose, real-looking but invented), and none copies or parodies a real one.
    mark, so the sheet of every sign (`node tools/sign-atlas.mjs --sheet <prefix>`) is looked at by a person before
    a city's names are merged: what reads as clip art, what looks like its neighbour, what echoes a real company.
 
-Built for Atlanta (78 places, 67 brands of its own); the signs are not yet placed in the world.
+7. **On the street** (`src/world/Signs.js`, ENGINE.md "Signs"). One brand per shop: its band and its blades show
+   the same brand. A national chain is on about a quarter of the shops and no brand on more than one shop in twenty;
+   the city's own brands do not repeat within a few blocks; a few bands stay plain. A brand with a projecting sign
+   goes where the shop has a blade. Bars, diners, pizzerias and late shops with `neon` light their band as tubes.
+   Sign faces sit 1.6 cm proud of the facade kit's face plane (rule 1.7). The tallest record of each place carries
+   its crown near the top on its two widest walls; LED screens show only the city's `ad` brands. Lettering in game
+   code outside the atlas (Miami's neon names, New York's screen ads and marquees) passes the same check
+   (`test/names.mjs`).
+
+Built for the four cities (Atlanta 78 places and 67 brands of its own; New York, Chicago and Miami their own names
+and logos beside the shared chains); placed on the shop fronts of the facade kit, the towers and the LED screens.

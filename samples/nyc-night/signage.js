@@ -1,25 +1,25 @@
 // Signage for the night walk: every sign is ORIGINAL (invented names, drawn in code; no real brand, logo or
-// trademark). One 2048 x 2048 canvas atlas holds
+// trademark; tools/checks/names.mjs passes every name). One 2048 x 1024 canvas atlas holds
 //   rows 0-2   12 LED-screen ads (512 x 256), cycled 4 to a row by the shader (three playlists);
-//   row 3      4 theatre marquees (changeable letters under a bulb border);
-//   rows 4-5   16 shop fascias (512 x 128: diner, deli, pizza, noodles, pharmacy, ...);
-//   rows 6-7   16 vertical blade signs (128 x 512: HOTEL, BAR, PARKING, ...).
+//   row 3      4 theatre marquees (changeable letters under a bulb border).
+// The shops' sign boards and blades are the city's brands (names.json, the sign atlas): placed here, drawn by
+// world/Signs.js (o.signs, the kit's game.signs), each lit by a light of its sign's colour.
 // One InstancedMesh draws every sign (plane per instance; per-instance atlas rect, playlist, phase, brightness),
 // a second mesh the scrolling news ticker. The material is a MeshStandardMaterial (dark, glossy face: lamps glint on
-// it) whose emissive comes from the atlas (LED dot grid up close, a slow sheen, flicker for neon), so it goes through
-// the G-buffer / TAA / bloom like everything else.
+// it) whose emissive comes from the atlas (LED dot grid up close, a slow sheen), so it goes through the G-buffer / TAA /
+// bloom like everything else.
 // Placement (`buildSignage`): building edges that face a street (MapWorld raster: road or sidewalk 3.5 m out), giant
 // screens stacked up the facades within `squareRadius` of the square centre, a ticker band on a few of them,
-// theatre marquees on buildings OSM names as theatres, shop fascias and blades on street fronts within `shopRadius`.
+// theatre marquees on buildings OSM names as theatres, shop sign boards and blades on street fronts within `shopRadius`.
 // Shop bays and entrance canopies are only PLACED here (`shops`, `canopies`, same random draws as before): their
 // geometry (stall risers, glazing, doorways, fascias, shutters, canopies, lobby doors) is groundfloors.js.
 // Light: every sign is also a light source (`lights`: position 2-6 m in front of its face, colour = the mean colour
-// of the frame it shows, range by size) that the sample pushes into the ClusteredLights list after the lamps.
+// of the frame it shows or its brand's colour, range by size) that the sample pushes into the ClusteredLights list after the lamps.
 import * as THREE from 'three';
 import { RBIT } from '@vibe/engine/world';
 import { markCompressible } from '@vibe/engine/render';
 
-const AW = 2048, AH = 2048;
+const AW = 2048, AH = 1024;
 
 // ------------------------------------------------------------------ drawing helpers
 function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -61,16 +61,16 @@ const ADS = [
     txt(g, 'ZEPHYR 12', w * 0.34, h * 0.4, w * 0.6, 76, '#e8eef8', { weight: '300' });
     txt(g, 'brighter than the city', w * 0.34, h * 0.68, w * 0.6, 28, '#8fa6c8', { weight: '400' });
   },
-  (g, w, h) => { // LUMEN musical
+  (g, w, h) => { // LANTERN musical
     g.fillStyle = '#050302'; g.fillRect(0, 0, w, h);
     g.fillStyle = rad(g, w * 0.5, h * 0.55, w * 0.45, [[0, 'rgba(255,170,60,0.55)'], [0.4, 'rgba(120,40,10,0.25)'], [1, 'rgba(0,0,0,0)']]); g.fillRect(0, 0, w, h);
-    txt(g, 'LUMEN', w * 0.5, h * 0.42, w * 0.85, 130, '#ffe6b8', { family: SERIF, weight: '700', glow: 18, glowColor: '#ff9a30' });
+    txt(g, 'LANTERN', w * 0.5, h * 0.42, w * 0.85, 130, '#ffe6b8', { family: SERIF, weight: '700', glow: 18, glowColor: '#ff9a30' });
     txt(g, 'THE MUSICAL  ·  NOW ON BROADWAY', w * 0.5, h * 0.78, w * 0.85, 26, '#d8a050', { weight: '600' });
   },
-  (g, w, h) => { // KITE airlines
+  (g, w, h) => { // KESTREL airlines
     g.fillStyle = lin(g, 0, 0, 0, h, [[0, '#2a0c04'], [0.6, '#5a1a08'], [1, '#120402']]); g.fillRect(0, 0, w, h);
     g.fillStyle = '#ffb060'; g.beginPath(); g.moveTo(w * 0.78, h * 0.22); g.lineTo(w * 0.9, h * 0.5); g.lineTo(w * 0.78, h * 0.78); g.lineTo(w * 0.66, h * 0.5); g.closePath(); g.fill();
-    txt(g, 'KITE AIR', w * 0.34, h * 0.4, w * 0.6, 80, '#fff0e0', { weight: '900' });
+    txt(g, 'KESTREL AIR', w * 0.34, h * 0.4, w * 0.6, 80, '#fff0e0', { weight: '900' });
     txt(g, 'fly everywhere tonight', w * 0.34, h * 0.68, w * 0.6, 28, '#e09060', { weight: '400' });
   },
   (g, w, h) => { // ORBIT sneakers
@@ -86,10 +86,10 @@ const ADS = [
     txt(g, 'HALCYON', w * 0.36, h * 0.44, w * 0.62, 70, '#f0dcae', { family: SERIF, weight: '400' });
     txt(g, 'GENÈVE · SINCE 1921', w * 0.36, h * 0.7, w * 0.6, 22, '#b89450', { weight: '500' });
   },
-  (g, w, h) => { // MANGO+ streaming
+  (g, w, h) => { // QUINCE+ streaming
     g.fillStyle = '#0a0602'; g.fillRect(0, 0, w, h);
     g.fillStyle = rad(g, w * 0.5, h * 0.3, 260, [[0, 'rgba(255,150,30,0.35)'], [1, 'rgba(0,0,0,0)']]); g.fillRect(0, 0, w, h);
-    txt(g, 'mango+', w * 0.5, h * 0.38, w * 0.8, 110, '#ffa832', { weight: '900' });
+    txt(g, 'quince+', w * 0.5, h * 0.38, w * 0.8, 110, '#ffa832', { weight: '900' });
     txt(g, 'NEW SEASON STREAMING FRIDAY', w * 0.5, h * 0.8, w * 0.86, 26, '#d8c8b0', { weight: '700' });
   },
   (g, w, h) => { // AURORA energy (amber, not green)
@@ -117,10 +117,10 @@ const ADS = [
     txt(g, 'QUILL', w * 0.62, h * 0.4, w * 0.6, 90, '#f2e6cc', { family: SERIF, weight: '700' });
     txt(g, 'BANK  ·  write your next chapter', w * 0.62, h * 0.72, w * 0.66, 22, '#b8a078', { weight: '500' });
   },
-  (g, w, h) => { // SKYLINE NEWS
+  (g, w, h) => { // SKYLINE 88
     g.fillStyle = '#0a0404'; g.fillRect(0, 0, w, h);
     g.fillStyle = '#a01810'; g.fillRect(0, 0, w, h * 0.12);
-    txt(g, 'SKYLINE NEWS', w * 0.5, h * 0.4, w * 0.86, 62, '#f2e8e0', { weight: '900' });
+    txt(g, 'SKYLINE 88', w * 0.5, h * 0.4, w * 0.86, 62, '#f2e8e0', { weight: '900' });
     txt(g, 'RAIN CLEARS · 52°F · WIND NW 8', w * 0.5, h * 0.76, w * 0.86, 28, '#e05030', { weight: '800' });
   },
 ];
@@ -129,25 +129,7 @@ const MARQUEES = [
   ['THE MERIDIAN', 'GLASS HARBOR', 'A NEW PLAY · TONIGHT 8PM'],
   ['THE BELVEDERE', 'SIX CROWS', 'THE HIT MUSICAL · SOLD OUT'],
   ['THE ALDEN', "THE CLOCKMAKER'S DAUGHTER", 'PREVIEWS BEGIN DEC 3'],
-  ['THE HOLLIS', 'ROOFTOP ROMEO', '"DAZZLING" — THE DAILY LEDGER'],
-];
-
-// [text, sub, neon colour, background]
-const FASCIAS = [
-  ['MOONLIGHT DINER', 'OPEN 24 HOURS', '#ff4a30', '#100302'], ['LUCKY 7 DELI', 'SANDWICHES · COFFEE', '#ffc040', '#0c0802'],
-  ["NICO'S PIZZA", 'BY THE SLICE', '#ff7a20', '#100500'], ['NOODLE BAR', 'RAMEN · DUMPLINGS', '#ff3a28', '#100202'],
-  ['PHARMACY 24', 'PRESCRIPTIONS', '#f2efe6', '#060606'], ['NEWS & LOTTO', 'MAGAZINES · SNACKS', '#ffd890', '#0a0802'],
-  ['GRAMERCY GRILL', 'STEAKS · CHOPS', '#ffb060', '#0e0702'], ['KARAOKE', 'PRIVATE ROOMS', '#ff5040', '#0e0303'],
-  ['CAFÉ AUGUSTE', 'ESPRESSO · PASTRY', '#ffe0b0', '#080604'], ['SUSHI KOBO', 'OMAKASE', '#ff6048', '#0e0303'],
-  ['GOLDEN WOK', 'CHINESE KITCHEN', '#ffc030', '#100302'], ['THE TIPSY OWL', 'COCKTAILS', '#7ac8ff', '#02060a'],
-  ['FIFTH LANE BOWL', 'LANES · BAR', '#ff9048', '#0a0402'], ['BAGEL BROS', 'FRESH DAILY', '#ffa040', '#100602'],
-  ['SOUVENIRS', 'I ♥ THE CITY', '#ff4030', '#0e0202'], ['ELECTRONICS', 'CAMERAS · PHONES', '#f0ece4', '#060606'],
-];
-// [text, neon colour]
-const BLADES = [
-  ['HOTEL', '#ff4030'], ['BAR', '#ffb050'], ['PARKING', '#ffd040'], ['CAFE', '#ff9a3c'], ['DELI', '#ffe0a0'], ['PIZZA', '#ff5a2a'],
-  ['LIQUORS', '#ff6040'], ['OPEN', '#ff2f2f'], ['DINER', '#78c8ff'], ['HOTEL', '#ffe9b0'], ['TICKETS', '#ffb000'], ['KARAOKE', '#ff7050'],
-  ['SUSHI', '#ff6b5a'], ['JAZZ', '#ffc070'], ['GRILL', '#ffa040'], ['24 HR', '#fff0d0'],
+  ['THE ASHCROFT', 'ROOFTOP ROMEO', '"DAZZLING" — THE DAILY LEDGER'],
 ];
 
 function drawMarquee(g, w, h, [house, show, line]) {
@@ -161,38 +143,18 @@ function drawMarquee(g, w, h, [house, show, line]) {
   txt(g, show, w / 2, 112, w - 70, 50, '#111', { weight: '900', family: COND });
   txt(g, line, w / 2, 182, w - 70, 30, '#7a0000', { weight: '800', family: COND });
 }
-function drawFascia(g, w, h, [name, sub, neon, bg]) {
-  g.fillStyle = bg; g.fillRect(0, 0, w, h);
-  g.strokeStyle = neon; g.globalAlpha = 0.55; g.lineWidth = 3; g.strokeRect(6, 6, w - 12, h - 12); g.globalAlpha = 1;
-  txt(g, name, w / 2, h * 0.42, w - 36, 64, '#fff', { weight: '800', glow: 16, glowColor: neon });
-  txt(g, name, w / 2, h * 0.42, w - 36, 64, neon, { weight: '800' });
-  g.globalAlpha = 0.85; txt(g, sub, w / 2, h * 0.8, w - 60, 20, '#e8e8e8', { weight: '600' }); g.globalAlpha = 1;
-}
-function drawBlade(g, w, h, [word, neon]) {
-  g.fillStyle = '#0b0a0c'; g.fillRect(0, 0, w, h);
-  g.strokeStyle = neon; g.lineWidth = 4; g.globalAlpha = 0.6; g.strokeRect(5, 5, w - 10, h - 10); g.globalAlpha = 1;
-  const n = word.length, step = (h - 30) / n, size = Math.min(w * 0.72, step * 0.92);
-  for (let i = 0; i < n; i++) {
-    const y = 15 + step * (i + 0.5);
-    txt(g, word[i], w / 2, y, w - 16, size, '#fff', { weight: '900', glow: 14, glowColor: neon });
-    txt(g, word[i], w / 2, y, w - 16, size, neon, { weight: '900' });
-  }
-}
-
-/** Draws the atlas; returns { canvas, rects: { ads[12], marquees[4], fascias[16], blades[16] }, colours (same keys) } */
+/** Draws the atlas; returns { canvas, rects: { ads[12], marquees[4] }, colours (same keys) } */
 export function buildSignAtlas() {
   const c = document.createElement('canvas'); c.width = AW; c.height = AH;
   const g = c.getContext('2d');
   g.fillStyle = '#000'; g.fillRect(0, 0, AW, AH);
-  const rects = { ads: [], marquees: [], fascias: [], blades: [] };
+  const rects = { ads: [], marquees: [] };
   const cell = (key, x, y, w, h, draw) => {
     g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.translate(x, y); draw(g, w, h); g.restore();
     rects[key].push({ x, y, w, h });
   };
   ADS.forEach((d, i) => cell('ads', (i % 4) * 512, Math.floor(i / 4) * 256, 512, 256, d));
   MARQUEES.forEach((m, i) => cell('marquees', i * 512, 768, 512, 256, (gg, w, h) => drawMarquee(gg, w, h, m)));
-  FASCIAS.forEach((f, i) => cell('fascias', (i % 4) * 512, 1024 + Math.floor(i / 4) * 128, 512, 128, (gg, w, h) => drawFascia(gg, w, h, f)));
-  BLADES.forEach((b, i) => cell('blades', i * 128, 1536, 128, 512, (gg, w, h) => drawBlade(gg, w, h, b)));
   // mean colour of every rect (light colour of a sign showing it), from a 1/16 downsample
   const sw = AW / 16, sh = AH / 16, s = document.createElement('canvas'); s.width = sw; s.height = sh;
   const sg = s.getContext('2d'); sg.drawImage(c, 0, 0, sw, sh);
@@ -212,7 +174,7 @@ export function buildSignAtlas() {
 }
 
 // ------------------------------------------------------------------ the sign material
-const KIND = { LED: 0, MARQUEE: 1, NEON: 2, SHOP: 3 };
+const KIND = { LED: 0, MARQUEE: 1, SHOP: 3 };
 
 // ------------------------------------------------------------------ shop interiors (2048 x 1024: 4 x 2 of 512 x 256,
 // each ~6 x 3 m of shop seen through the glass): deli, cafe, clothes, pharmacy, electronics, bar, pizza, lobby
@@ -304,7 +266,7 @@ engineGbRoughness = roughnessFactor;
 if (vAnim.w > 2.5) { float sM = max(reflectedLight.directSpecular.r, max(reflectedLight.directSpecular.g, reflectedLight.directSpecular.b)); reflectedLight.directSpecular *= sM / (sM + 0.6) / (1.0 + sM / 0.8); }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 {
-  // vAnim: x frames (1 = static), y phase s, z s per frame, w kind (0 LED, 1 marquee, 2 neon); vLook: x gain, y seed
+  // vAnim: x frames (1 = static), y phase s, z s per frame, w kind (0 LED, 1 marquee, 3 shop glass); vLook: x gain, y seed
   vec2 suv = vSUv;
   if (!gl_FrontFacing) suv.x = 1.0 - suv.x;  // blades read the right way round from both sides
   float t = uTime + vAnim.y;
@@ -377,22 +339,17 @@ if (vAnim.w > 2.5) { float sM = max(reflectedLight.directSpecular.r, max(reflect
     float px = max(fwidth(suv.x * vRect.z * ${AW / 2}.0), fwidth(suv.y * vRect.w * ${AH / 2}.0));
     float dots = smoothstep(0.5, 0.25, length(cell - 0.5));
     c *= mix(0.35 + 0.9 * dots, 1.0, smoothstep(0.25, 0.6, px));
-  } else if (vAnim.w < 1.5) {
+  } else {
     // marquee: chaser bulbs along the border (bright warm texels), slowly running
     float lum = dot(c, vec3(0.3, 0.55, 0.15));
     float edge = step(suv.y, 0.07) + step(0.93, suv.y) + step(suv.x, 0.035) + step(0.965, suv.x);
     float chase = 0.55 + 0.45 * step(0.5, fract((suv.x + suv.y) * 14.0 - t * 1.6));
     c *= mix(1.0, chase * 1.6, step(0.5, edge) * step(0.55, lum));
-  } else {
-    // neon: a little hum, now and then a stutter on a few signs
-    float s = vLook.y;
-    float stutter = step(0.985, sHash(floor(t * 9.0) + s * 91.0)) * step(0.75, s);
-    c *= (0.94 + 0.06 * sin(t * 50.0 + s * 20.0)) * (1.0 - 0.8 * stutter);
   }
   totalEmissiveRadiance = c * gain * uSignGain;
 }`);
   };
-  m.customProgramCacheKey = () => 'nyc-sign-6';
+  m.customProgramCacheKey = () => 'nyc-sign-7';
   return m;
 }
 
@@ -444,6 +401,7 @@ export function buildSignage(o) {
   const boxes = [];
   const box = (x, y, z, yaw, w, h, d, glow = 0) => boxes.push({ x, y, z, yaw, w, h, d, glow });
   const shops = [], canopies = [], fasciaAt = []; // shop bays and entrance canopies: placed here (same draws), built by groundfloors.js
+  const boards = []; // the shops' sign boards and blades: faces for o.signs (world/Signs.js), lit by a light each
   counts.wraps = 0; counts.roof = 0; counts.canopies = 0; counts.wash = 0;
   /** An LED screen w x h on a dark cabinet `depth` deep, its face `out` m off the wall at (s along the edge). */
   const screen = (f, s, yc, w, h, out, list, phase, period, yaw, lightOut = null) => {
@@ -598,31 +556,33 @@ export function buildSignage(o) {
       counts.marquees++;
       continue;
     }
-    // ---- shops: fascias every ~9 m of street front, blades now and then
+    // ---- shops: a sign board every ~9 m of street front, blades now and then: the city's brands (o.signs, world/Signs.js
+    // draws them and picks the brand; the same random draws as when they were drawn here, so nothing else moves)
     if (f.d < shopR && H > 5) {
       for (let s = 2.5; s + 3 < f.len; s += rr(7.5, 12)) {
         if (R() < 0.42) {
           const w = Math.min(rr(3.6, 5.6), f.len - s), h = w / 4;
-          const i = Math.floor(R() * 16), r4 = rect4(atlasData.rects.fascias[i]);
-          const [x, z] = at(s + w / 2, 0.42);
-          add(x, gy + rr(3.3, 3.8) + h / 2, z, yaw, w, h, r4, [1, rr(0, 50), 1, KIND.NEON], [rr(1.1, 1.5), R(), 0, 0]);
-          const c = atlasData.colours.fascias[i], [lx, lz] = at(s + w / 2, 1.8);
-          lights.push({ kind: 'fascia', sx: x, sy: gy + 3.6, sz: z, nx: f.nx, nz: f.nz, x: lx, y: gy + 3.2, z: lz, range: 9, k: 0.55 * L, anim: null, ...boost(c, 1.2) });
-          counts.fascias++; fasciaAt.push({ f, s0: s, s1: s + w });
+          R();
+          const [x, z] = at(s + w / 2, 0.42), y = gy + rr(3.3, 3.8) + h / 2;
+          rr(0, 50); rr(1.1, 1.5);
+          const [lx, lz] = at(s + w / 2, 1.8);
+          boards.push({ x, y, z, nx: f.nx, nz: f.nz, w, h, kind: 'front', seed: Math.floor(R() * 1e9), lamp: { kind: 'fascia', sx: x, sy: gy + 3.6, sz: z, nx: f.nx, nz: f.nz, x: lx, y: gy + 3.2, z: lz, range: 9, k: 0.55 * L, anim: null } });
+          fasciaAt.push({ f, s0: s, s1: s + w });
         }
         if (H > 9 && R() < 0.1) {
           const h = rr(3, 5.5), w = h / 4;
-          const i = Math.floor(R() * 16), r4 = rect4(atlasData.rects.blades[i]);
-          const [x, z] = at(s, 0.15 + w / 2); // perpendicular to the wall, sticking out
-          add(x, gy + rr(5, 8) + h / 2, z, yaw + Math.PI / 2, w, h, r4, [1, rr(0, 50), 1, KIND.NEON], [rr(1.2, 1.6), R(), 0, 0]);
-          const c = atlasData.colours.blades[i], [lx, lz] = at(s, 2.2);
-          lights.push({ kind: 'blade', sx: x, sy: gy + 6.5, sz: z, nx: f.nx, nz: f.nz, x: lx, y: gy + 6.5, z: lz, range: 11, k: 0.6 * L, anim: null, ...boost(c, 1.2) });
-          counts.blades++;
+          R();
+          const [x, z] = at(s, 0.15 + w / 2), y = gy + rr(5, 8) + h / 2; // perpendicular to the wall, sticking out
+          rr(0, 50); rr(1.2, 1.6);
+          const [lx, lz] = at(s, 2.2);
+          boards.push({ x, y, z, nx: f.nz, nz: -f.nx, w, h, kind: 'blade', seed: Math.floor(R() * 1e9), lamp: { kind: 'blade', sx: x, sy: gy + 6.5, sz: z, nx: f.nx, nz: f.nz, x: lx, y: gy + 6.5, z: lz, range: 11, k: 0.6 * L, anim: null } });
         }
       }
     }
   }
 
+  // the boards' brands (their light the sign's colour); without o.signs (?nosigns) none
+  if (o.signs) for (const b of o.signs.add('nyc-boards', boards, { neon: 0.6 })) if (b.brand) { lights.push({ ...b.lamp, ...boost([b.light.r, b.light.g, b.light.b], 1.2) }); counts[b.kind === 'blade' ? 'blades' : 'fascias']++; }
   // ---- the instanced signs
   const n = inst.length;
   const geo = new THREE.PlaneGeometry(1, 1);
@@ -665,7 +625,7 @@ export function buildSignage(o) {
     const tc = document.createElement('canvas'); tc.width = 4096; tc.height = 128;
     const g = tc.getContext('2d');
     g.fillStyle = '#020202'; g.fillRect(0, 0, 4096, 128);
-    const items = ['RAIN CLEARS OVER MIDTOWN · 52°F', 'NOVA +2.4%  ZEPHYR −0.8%  QUILL +0.3%', 'SUBWAY SERVICE RESUMES ON ALL LINES', 'TONIGHT: CITY LIGHTS FESTIVAL ON 7TH AVE', 'MANGO+ NEW SEASON FRIDAY', 'SIX CROWS EXTENDS RUN THROUGH SPRING'];
+    const items = ['RAIN CLEARS OVER MIDTOWN · 52°F', 'NOVA +2.4%  ZEPHYR −0.8%  QUILL +0.3%', 'TRAIN SERVICE RESUMES ON ALL LINES', 'TONIGHT: CITY LIGHTS FESTIVAL ON 7TH AVE', 'QUINCE+ NEW SEASON FRIDAY', 'SIX CROWS EXTENDS RUN THROUGH SPRING'];
     g.font = `800 84px ${SANS}`; g.textBaseline = 'middle'; g.shadowColor = '#ffb020'; g.shadowBlur = 12;
     let x = 20; let k = 0;
     while (x < 4096) { const s = `${items[k++ % items.length]}   ◆   `; g.fillStyle = k % 2 ? '#ffd040' : '#ff8030'; g.fillText(s, x, 66); x += g.measureText(s).width; }
@@ -706,7 +666,7 @@ export function buildSignage(o) {
     m.r += l.r; m.g += l.g; m.b += l.b; m.range = Math.max(m.range, l.range + 2);
   }
   counts.lightsRaw = lights.length; counts.lights = merged.length;
-  return { group, mesh, ticker, uniforms: U, lights: merged, signLights: lights, counts, atlas, material: mat, facades, shops, canopies, shopCount: shopsAtlas.count, fasciaAt, fasciaRects: atlasData.rects.fascias.map(rect4) };
+  return { group, mesh, ticker, uniforms: U, lights: merged, signLights: lights, counts, atlas, material: mat, facades, shops, canopies, shopCount: shopsAtlas.count, fasciaAt, brandSigns: o.signs || null };
 }
 
 /** Saturated light colour from a sign's mean colour (the dark backing pulls the mean down). */

@@ -1,0 +1,2051 @@
+{
+ "about": "Sign atlas of miami: the invented names and logos of the city's names.json and logos.js and the national brands' (samples/shared/brands/), drawn by tools/sign-atlas.mjs; src/world/Signs.js places them.",
+ "files": {
+  "desktop": "signs-2048.ktx2",
+  "phone": "signs-1024.ktx2"
+ },
+ "uv": "[u0, v0, u1, v1] in three.js UVs (v up from the bottom of the picture), the same in both files",
+ "alpha": "RGB is the sign by day; A its shape: 1 over a board, 0 outside a disc and around the strokes of crowns and channel letters; a neon cell's A is its tubes' cross-section",
+ "cells": {
+  "board:azurine-hotel": [
+   0.19141,
+   0.28125,
+   0.375,
+   0.3125
+  ],
+  "board:bellamar-residences": [
+   0.00391,
+   0.31641,
+   0.1875,
+   0.34766
+  ],
+  "board:calypso-tower": [
+   0.19141,
+   0.31641,
+   0.375,
+   0.34766
+  ],
+  "board:palmyra-residences": [
+   0.56641,
+   0.31641,
+   0.75,
+   0.34766
+  ],
+  "board:sanderling-tower": [
+   0.64453,
+   0.35547,
+   0.82813,
+   0.38672
+  ],
+  "board:southwind-tower": [
+   0.00391,
+   0.28125,
+   0.1875,
+   0.3125
+  ],
+  "board:spinnaker": [
+   0.75391,
+   0.31641,
+   0.9375,
+   0.34766
+  ],
+  "board:the-marquesa": [
+   0.37891,
+   0.31641,
+   0.5625,
+   0.34766
+  ],
+  "brand:afterglow": [
+   0.80469,
+   0.39063,
+   0.96094,
+   0.42578
+  ],
+  "brand:amberway": [
+   0.05469,
+   0.89063,
+   0.10156,
+   0.99609
+  ],
+  "brand:azurine": [
+   0.29688,
+   0.89063,
+   0.33203,
+   0.99609
+  ],
+  "brand:bahia": [
+   0.00391,
+   0.1875,
+   0.16016,
+   0.21484
+  ],
+  "brand:basilio": [
+   0.25781,
+   0.89063,
+   0.29297,
+   0.99609
+  ],
+  "brand:bramble-mutual": [
+   0.81641,
+   0.63281,
+   0.92188,
+   0.67188
+  ],
+  "brand:bright-volt": [
+   0.11328,
+   0.54688,
+   0.21875,
+   0.58594
+  ],
+  "brand:bubble-wash": [
+   0.44141,
+   0.54688,
+   0.54688,
+   0.58594
+  ],
+  "brand:cabana": [
+   0.11328,
+   0.58984,
+   0.21875,
+   0.62891
+  ],
+  "brand:calverton": [
+   0.00391,
+   0.25,
+   0.16016,
+   0.27734
+  ],
+  "brand:campus-loop": [
+   0.41016,
+   0.73828,
+   0.46875,
+   0.79688
+  ],
+  "brand:cielito": [
+   0.66016,
+   0.58984,
+   0.76563,
+   0.62891
+  ],
+  "brand:citrus-grove": [
+   0.22266,
+   0.54688,
+   0.32813,
+   0.58594
+  ],
+  "brand:clearview": [
+   0.33203,
+   0.54688,
+   0.4375,
+   0.58594
+  ],
+  "brand:coquina": [
+   0.00391,
+   0.35156,
+   0.16016,
+   0.38672
+  ],
+  "brand:coraline": [
+   0.64453,
+   0.42969,
+   0.80078,
+   0.46484
+  ],
+  "brand:crumb-street": [
+   0.60938,
+   0.89063,
+   0.64453,
+   0.99609
+  ],
+  "brand:daybreak": [
+   0.22266,
+   0.73828,
+   0.28125,
+   0.79688
+  ],
+  "brand:dimewise": [
+   0.80469,
+   0.25,
+   0.96094,
+   0.27734
+  ],
+  "brand:easy-carry": [
+   0.64453,
+   0.125,
+   0.80078,
+   0.15234
+  ],
+  "brand:el-colibri": [
+   0.49219,
+   0.89063,
+   0.52734,
+   0.99609
+  ],
+  "brand:elmstead": [
+   0.37891,
+   0.46875,
+   0.53516,
+   0.50391
+  ],
+  "brand:farmacia-luz": [
+   0.48438,
+   0.15625,
+   0.64063,
+   0.18359
+  ],
+  "brand:gearhaus": [
+   0.64453,
+   0.25,
+   0.80078,
+   0.27734
+  ],
+  "brand:grand-palms": [
+   0.32422,
+   0.35156,
+   0.48047,
+   0.38672
+  ],
+  "brand:green-crate": [
+   0.48438,
+   0.125,
+   0.64063,
+   0.15234
+  ],
+  "brand:grouper-house": [
+   0.80469,
+   0.1875,
+   0.96094,
+   0.21484
+  ],
+  "brand:harbor-foods": [
+   0.00391,
+   0.09375,
+   0.16016,
+   0.12109
+  ],
+  "brand:harborview": [
+   0.48438,
+   0.35156,
+   0.64063,
+   0.38672
+  ],
+  "brand:hibiscus": [
+   0.32422,
+   0.39063,
+   0.48047,
+   0.42578
+  ],
+  "brand:keystone": [
+   0.64844,
+   0.89063,
+   0.68359,
+   0.99609
+  ],
+  "brand:kip": [
+   0.32422,
+   0.42969,
+   0.48047,
+   0.46484
+  ],
+  "brand:la-habanera": [
+   0.48438,
+   0.1875,
+   0.64063,
+   0.21484
+  ],
+  "brand:la-palmita": [
+   0.22266,
+   0.58984,
+   0.32813,
+   0.62891
+  ],
+  "brand:la-sirena": [
+   0.80469,
+   0.42969,
+   0.96094,
+   0.46484
+  ],
+  "brand:lanterna": [
+   0.16406,
+   0.42969,
+   0.32031,
+   0.46484
+  ],
+  "brand:lingerwood": [
+   0.69922,
+   0.46875,
+   0.85547,
+   0.50391
+  ],
+  "brand:lodestar": [
+   0.00391,
+   0.89063,
+   0.05078,
+   0.99609
+  ],
+  "brand:lumacell": [
+   0.59766,
+   0.63281,
+   0.70313,
+   0.67188
+  ],
+  "brand:luna-azul": [
+   0.64453,
+   0.39063,
+   0.80078,
+   0.42578
+  ],
+  "brand:marisol": [
+   0.33594,
+   0.89063,
+   0.37109,
+   0.99609
+  ],
+  "brand:metro-utility": [
+   0.80469,
+   0.125,
+   0.96094,
+   0.15234
+  ],
+  "brand:miramar": [
+   0.45313,
+   0.89063,
+   0.48828,
+   0.99609
+  ],
+  "brand:moonglow": [
+   0.48438,
+   0.39063,
+   0.64063,
+   0.42578
+  ],
+  "brand:mortar-leaf": [
+   0.69922,
+   0.28516,
+   0.85547,
+   0.3125
+  ],
+  "brand:needlepoint": [
+   0.53125,
+   0.89063,
+   0.56641,
+   0.99609
+  ],
+  "brand:neptune": [
+   0.00391,
+   0.39063,
+   0.16016,
+   0.42578
+  ],
+  "brand:northside": [
+   0.00391,
+   0.54688,
+   0.10938,
+   0.58594
+  ],
+  "brand:oakroast": [
+   0.37891,
+   0.63281,
+   0.48438,
+   0.67188
+  ],
+  "brand:onda": [
+   0.34766,
+   0.73828,
+   0.40625,
+   0.79688
+  ],
+  "brand:orchid": [
+   0.375,
+   0.89063,
+   0.41016,
+   0.99609
+  ],
+  "brand:paloma": [
+   0.16406,
+   0.39063,
+   0.32031,
+   0.42578
+  ],
+  "brand:parcelhop": [
+   0.32422,
+   0.125,
+   0.48047,
+   0.15234
+  ],
+  "brand:park-ride": [
+   0.20703,
+   0.89063,
+   0.25391,
+   0.99609
+  ],
+  "brand:petal-stem": [
+   0.57031,
+   0.89063,
+   0.60547,
+   0.99609
+  ],
+  "brand:pink-palm": [
+   0.55078,
+   0.58984,
+   0.65625,
+   0.62891
+  ],
+  "brand:pixel-fix": [
+   0.55078,
+   0.54688,
+   0.65625,
+   0.58594
+  ],
+  "brand:pulpa": [
+   0.33203,
+   0.58984,
+   0.4375,
+   0.62891
+  ],
+  "brand:roadly": [
+   0.15625,
+   0.89063,
+   0.20313,
+   0.99609
+  ],
+  "brand:roamwell": [
+   0.10547,
+   0.89063,
+   0.15234,
+   0.99609
+  ],
+  "brand:saltline": [
+   0.00391,
+   0.15625,
+   0.16016,
+   0.18359
+  ],
+  "brand:sargasso": [
+   0.16406,
+   0.35156,
+   0.32031,
+   0.38672
+  ],
+  "brand:seaglass": [
+   0.00391,
+   0.58984,
+   0.10938,
+   0.62891
+  ],
+  "brand:skyport": [
+   0.76953,
+   0.58984,
+   0.875,
+   0.62891
+  ],
+  "brand:squint": [
+   0.44141,
+   0.58984,
+   0.54688,
+   0.62891
+  ],
+  "brand:stackhouse": [
+   0.48828,
+   0.63281,
+   0.59375,
+   0.67188
+  ],
+  "brand:stayward": [
+   0.53906,
+   0.46875,
+   0.69531,
+   0.50391
+  ],
+  "brand:sundial": [
+   0.28516,
+   0.73828,
+   0.34375,
+   0.79688
+  ],
+  "brand:sunrise": [
+   0.87891,
+   0.58984,
+   0.98438,
+   0.62891
+  ],
+  "brand:swiftline": [
+   0.16406,
+   0.125,
+   0.32031,
+   0.15234
+  ],
+  "brand:tessline": [
+   0.70703,
+   0.63281,
+   0.8125,
+   0.67188
+  ],
+  "brand:tidewater": [
+   0.41406,
+   0.89063,
+   0.44922,
+   0.99609
+  ],
+  "brand:torcedor": [
+   0.16406,
+   0.15625,
+   0.32031,
+   0.18359
+  ],
+  "brand:varenne": [
+   0.48438,
+   0.42969,
+   0.64063,
+   0.46484
+  ],
+  "brand:verandah": [
+   0.00391,
+   0.42969,
+   0.16016,
+   0.46484
+  ],
+  "brand:wayline": [
+   0.00391,
+   0.21875,
+   0.16016,
+   0.24609
+  ],
+  "canopy:amberway": [
+   0.00391,
+   0.07031,
+   0.1875,
+   0.08984
+  ],
+  "canopy:lodestar": [
+   0.64453,
+   0.10156,
+   0.82813,
+   0.12109
+  ],
+  "crown:azurine-hotel": [
+   0.19141,
+   0.46875,
+   0.375,
+   0.50391
+  ],
+  "crown:bellamar-residences": [
+   0.00391,
+   0.50781,
+   0.1875,
+   0.54297
+  ],
+  "crown:calypso-tower": [
+   0.19141,
+   0.50781,
+   0.375,
+   0.54297
+  ],
+  "crown:palmyra-residences": [
+   0.56641,
+   0.50781,
+   0.75,
+   0.54297
+  ],
+  "crown:sanderling-tower": [
+   0.66016,
+   0.55078,
+   0.84375,
+   0.58594
+  ],
+  "crown:southwind-tower": [
+   0.00391,
+   0.46875,
+   0.1875,
+   0.50391
+  ],
+  "crown:spinnaker": [
+   0.75391,
+   0.50781,
+   0.9375,
+   0.54297
+  ],
+  "crown:the-marquesa": [
+   0.37891,
+   0.50781,
+   0.5625,
+   0.54297
+  ],
+  "flag:azurine": [
+   0.38672,
+   0.80859,
+   0.45313,
+   0.88672
+  ],
+  "flag:basilio": [
+   0.31641,
+   0.80859,
+   0.38281,
+   0.88672
+  ],
+  "flag:crumb-street": [
+   0.00391,
+   0.71875,
+   0.07031,
+   0.79688
+  ],
+  "flag:el-colibri": [
+   0.73828,
+   0.80859,
+   0.80469,
+   0.88672
+  ],
+  "flag:keystone": [
+   0.07422,
+   0.71875,
+   0.14063,
+   0.79688
+  ],
+  "flag:marisol": [
+   0.45703,
+   0.80859,
+   0.52344,
+   0.88672
+  ],
+  "flag:miramar": [
+   0.66797,
+   0.80859,
+   0.73438,
+   0.88672
+  ],
+  "flag:needlepoint": [
+   0.80859,
+   0.80859,
+   0.875,
+   0.88672
+  ],
+  "flag:orchid": [
+   0.52734,
+   0.80859,
+   0.59375,
+   0.88672
+  ],
+  "flag:petal-stem": [
+   0.87891,
+   0.80859,
+   0.94531,
+   0.88672
+  ],
+  "flag:tidewater": [
+   0.59766,
+   0.80859,
+   0.66406,
+   0.88672
+  ],
+  "front:amberway": [
+   0.53906,
+   0.28516,
+   0.69531,
+   0.3125
+  ],
+  "front:azurine": [
+   0.16406,
+   0.21875,
+   0.32031,
+   0.24609
+  ],
+  "front:basilio": [
+   0.32422,
+   0.25,
+   0.48047,
+   0.27734
+  ],
+  "front:campus-loop": [
+   0.00391,
+   0.125,
+   0.16016,
+   0.15234
+  ],
+  "front:crumb-street": [
+   0.32422,
+   0.09375,
+   0.48047,
+   0.12109
+  ],
+  "front:daybreak": [
+   0.16406,
+   0.25,
+   0.32031,
+   0.27734
+  ],
+  "front:el-colibri": [
+   0.32422,
+   0.1875,
+   0.48047,
+   0.21484
+  ],
+  "front:keystone": [
+   0.48438,
+   0.09375,
+   0.64063,
+   0.12109
+  ],
+  "front:lodestar": [
+   0.37891,
+   0.28516,
+   0.53516,
+   0.3125
+  ],
+  "front:marisol": [
+   0.32422,
+   0.21875,
+   0.48047,
+   0.24609
+  ],
+  "front:miramar": [
+   0.80469,
+   0.21875,
+   0.96094,
+   0.24609
+  ],
+  "front:needlepoint": [
+   0.32422,
+   0.15625,
+   0.48047,
+   0.18359
+  ],
+  "front:onda": [
+   0.64453,
+   0.1875,
+   0.80078,
+   0.21484
+  ],
+  "front:orchid": [
+   0.48438,
+   0.21875,
+   0.64063,
+   0.24609
+  ],
+  "front:park-ride": [
+   0.80469,
+   0.15625,
+   0.96094,
+   0.18359
+  ],
+  "front:petal-stem": [
+   0.16406,
+   0.09375,
+   0.32031,
+   0.12109
+  ],
+  "front:roadly": [
+   0.64453,
+   0.15625,
+   0.80078,
+   0.18359
+  ],
+  "front:roamwell": [
+   0.48438,
+   0.25,
+   0.64063,
+   0.27734
+  ],
+  "front:sundial": [
+   0.16406,
+   0.1875,
+   0.32031,
+   0.21484
+  ],
+  "front:tidewater": [
+   0.64453,
+   0.21875,
+   0.80078,
+   0.24609
+  ],
+  "neon:afterglow": [
+   0.19141,
+   0.63281,
+   0.375,
+   0.67188
+  ],
+  "neon:azurine": [
+   0.76563,
+   0.91016,
+   0.83984,
+   0.99609
+  ],
+  "neon:basilio": [
+   0.6875,
+   0.91016,
+   0.76172,
+   0.99609
+  ],
+  "neon:cabana": [
+   0.00391,
+   0.63281,
+   0.1875,
+   0.67188
+  ],
+  "neon:coraline": [
+   0.47266,
+   0.75781,
+   0.65625,
+   0.79688
+  ],
+  "neon:el-colibri": [
+   0.16016,
+   0.80078,
+   0.23438,
+   0.88672
+  ],
+  "neon:hibiscus": [
+   0.37891,
+   0.67578,
+   0.5625,
+   0.71484
+  ],
+  "neon:la-sirena": [
+   0.66016,
+   0.75781,
+   0.84375,
+   0.79688
+  ],
+  "neon:luna-azul": [
+   0.75391,
+   0.67578,
+   0.9375,
+   0.71484
+  ],
+  "neon:marisol": [
+   0.84375,
+   0.91016,
+   0.91797,
+   0.99609
+  ],
+  "neon:miramar": [
+   0.08203,
+   0.80078,
+   0.15625,
+   0.88672
+  ],
+  "neon:moonglow": [
+   0.56641,
+   0.67578,
+   0.75,
+   0.71484
+  ],
+  "neon:needlepoint": [
+   0.23828,
+   0.80078,
+   0.3125,
+   0.88672
+  ],
+  "neon:neptune": [
+   0.00391,
+   0.67578,
+   0.1875,
+   0.71484
+  ],
+  "neon:orchid": [
+   0.92188,
+   0.91016,
+   0.99609,
+   0.99609
+  ],
+  "neon:paloma": [
+   0.19141,
+   0.67578,
+   0.375,
+   0.71484
+  ],
+  "neon:sundial": [
+   0.14453,
+   0.72266,
+   0.21875,
+   0.79688
+  ],
+  "neon:tidewater": [
+   0.00391,
+   0.80078,
+   0.07813,
+   0.88672
+  ]
+ },
+ "neon": {
+  "neon:coraline": [
+   [
+    0.2739,
+    0.75
+   ]
+  ],
+  "neon:la-sirena": [
+   [
+    0.0718,
+    0.3457
+   ],
+   [
+    0.3936,
+    0.9122
+   ]
+  ],
+  "neon:neptune": [
+   [
+    0.1436,
+    0.2367
+   ],
+   [
+    0.2686,
+    0.3324
+   ],
+   [
+    0.3617,
+    0.4415
+   ],
+   [
+    0.4495,
+    0.5266
+   ],
+   [
+    0.5346,
+    0.6383
+   ],
+   [
+    0.6702,
+    0.7633
+   ],
+   [
+    0.7979,
+    0.8617
+   ]
+  ],
+  "neon:paloma": [
+   [
+    0.1356,
+    0.2846
+   ],
+   [
+    0.3085,
+    0.3644
+   ],
+   [
+    0.383,
+    0.4574
+   ],
+   [
+    0.4867,
+    0.6702
+   ],
+   [
+    0.6809,
+    0.7739
+   ],
+   [
+    0.8005,
+    0.875
+   ]
+  ],
+  "neon:hibiscus": [
+   [
+    0.1144,
+    0.258
+   ],
+   [
+    0.2846,
+    0.3537
+   ],
+   [
+    0.4335,
+    0.4973
+   ],
+   [
+    0.508,
+    0.7234
+   ],
+   [
+    0.742,
+    0.8112
+   ],
+   [
+    0.8324,
+    0.8936
+   ]
+  ],
+  "neon:moonglow": [
+   [
+    0.3165,
+    0.6888
+   ]
+  ],
+  "neon:luna-azul": [
+   [
+    0.2021,
+    0.8032
+   ]
+  ],
+  "neon:cabana": [
+   [
+    0.1463,
+    0.2979
+   ],
+   [
+    0.3218,
+    0.8617
+   ]
+  ],
+  "neon:afterglow": [
+   [
+    0.125,
+    0.1915
+   ],
+   [
+    0.2128,
+    0.3218
+   ],
+   [
+    0.3404,
+    0.4176
+   ],
+   [
+    0.4468,
+    0.4894
+   ],
+   [
+    0.5053,
+    0.5878
+   ],
+   [
+    0.6676,
+    0.7527
+   ],
+   [
+    0.7739,
+    0.8803
+   ]
+  ]
+ },
+ "brands": [
+  {
+   "id": "lodestar",
+   "kind": "fuel",
+   "scope": "national",
+   "sign": "pylon",
+   "colors": [
+    "#0b2545",
+    "#ffffff",
+    "#29d3c2"
+   ]
+  },
+  {
+   "id": "amberway",
+   "kind": "fuel",
+   "scope": "national",
+   "sign": "pylon",
+   "colors": [
+    "#1a1a1a",
+    "#ffffff",
+    "#ffb000"
+   ]
+  },
+  {
+   "id": "mortar-leaf",
+   "kind": "pharmacy",
+   "scope": "national",
+   "sign": "band",
+   "colors": [
+    "#0f7c82",
+    "#ffffff",
+    "#b9e769"
+   ],
+   "shop": true
+  },
+  {
+   "id": "elmstead",
+   "kind": "bank",
+   "scope": "national",
+   "sign": "letters",
+   "colors": [
+    "#1f4d3a",
+    "#f4efe1",
+    "#c9a24a"
+   ],
+   "shop": true,
+   "ad": true
+  },
+  {
+   "id": "calverton",
+   "kind": "bank",
+   "scope": "national",
+   "sign": "band",
+   "colors": [
+    "#14284b",
+    "#e8e4d8",
+    "#b08d57"
+   ],
+   "shop": true
+  },
+  {
+   "id": "daybreak",
+   "kind": "coffee",
+   "scope": "national",
+   "sign": "disc",
+   "colors": [
+    "#4a2c20",
+    "#f6e7cf",
+    "#f2a23a"
+   ],
+   "shop": true,
+   "ad": true
+  },
+  {
+   "id": "oakroast",
+   "kind": "coffee",
+   "scope": "national",
+   "sign": "box",
+   "colors": [
+    "#123f4a",
+    "#ecd9b0",
+    "#d98e32"
+   ],
+   "shop": true
+  },
+  {
+   "id": "stackhouse",
+   "kind": "burger",
+   "scope": "national",
+   "sign": "box",
+   "colors": [
+    "#c8321f",
+    "#fff3dc",
+    "#ffc533"
+   ],
+   "shop": true
+  },
+  {
+   "id": "basilio",
+   "kind": "pizza",
+   "scope": "national",
+   "sign": "blade",
+   "colors": [
+    "#1f5c3a",
+    "#fbf4e2",
+    "#e23d28"
+   ],
+   "shop": true,
+   "neon": true
+  },
+  {
+   "id": "stayward",
+   "kind": "hotel",
+   "scope": "national",
+   "sign": "letters",
+   "colors": [
+    "#27477a",
+    "#ffffff",
+    "#f08a24"
+   ],
+   "shop": true
+  },
+  {
+   "id": "lingerwood",
+   "kind": "hotel",
+   "scope": "national",
+   "sign": "letters",
+   "colors": [
+    "#1e6f6b",
+    "#f6efdf",
+    "#d9a441"
+   ],
+   "shop": true
+  },
+  {
+   "id": "roamwell",
+   "kind": "hotel",
+   "scope": "national",
+   "sign": "pylon",
+   "colors": [
+    "#1f5a46",
+    "#fff6dc",
+    "#f4b942"
+   ],
+   "shop": true
+  },
+  {
+   "id": "verandah",
+   "kind": "hotel",
+   "scope": "national",
+   "sign": "letters",
+   "colors": [
+    "#2f5d50",
+    "#f1e8d2",
+    "#c58b4e"
+   ],
+   "shop": true
+  },
+  {
+   "id": "lanterna",
+   "kind": "hotel",
+   "scope": "national",
+   "sign": "letters",
+   "colors": [
+    "#22222b",
+    "#e9dfc8",
+    "#c19a4b"
+   ],
+   "shop": true
+  },
+  {
+   "id": "kip",
+   "kind": "hotel",
+   "scope": "national",
+   "sign": "letters",
+   "colors": [
+    "#35b89c",
+    "#16211f",
+    "#ffffff"
+   ],
+   "shop": true
+  },
+  {
+   "id": "lumacell",
+   "kind": "telecom",
+   "scope": "national",
+   "sign": "box",
+   "colors": [
+    "#1c2742",
+    "#ffffff",
+    "#ff6b57"
+   ],
+   "shop": true,
+   "ad": true
+  },
+  {
+   "id": "tessline",
+   "kind": "telecom",
+   "scope": "national",
+   "sign": "box",
+   "colors": [
+    "#00695f",
+    "#ffffff",
+    "#d6f06a"
+   ],
+   "shop": true,
+   "ad": true
+  },
+  {
+   "id": "gearhaus",
+   "kind": "auto parts",
+   "scope": "national",
+   "sign": "band",
+   "colors": [
+    "#161616",
+    "#ffffff",
+    "#19c9b8"
+   ],
+   "shop": true
+  },
+  {
+   "id": "dimewise",
+   "kind": "discount store",
+   "scope": "national",
+   "sign": "band",
+   "colors": [
+    "#0a6e6a",
+    "#ffffff",
+    "#ffd23f"
+   ],
+   "shop": true
+  },
+  {
+   "id": "bramble-mutual",
+   "kind": "insurance",
+   "scope": "national",
+   "sign": "box",
+   "colors": [
+    "#3b1f4a",
+    "#f5ece4",
+    "#9bc46a"
+   ]
+  },
+  {
+   "id": "wayline",
+   "kind": "coach line",
+   "scope": "national",
+   "sign": "band",
+   "colors": [
+    "#6a1f2b",
+    "#e6e9ee",
+    "#f0b63a"
+   ]
+  },
+  {
+   "id": "varenne",
+   "kind": "car maker",
+   "scope": "national",
+   "sign": "letters",
+   "colors": [
+    "#aab4bd",
+    "#1e2a36"
+   ],
+   "ad": true
+  },
+  {
+   "id": "azurine",
+   "kind": "hotel",
+   "scope": "local",
+   "sign": "blade",
+   "colors": [
+    "#1a9aab",
+    "#fff5e8",
+    "#f6a6c4"
+   ],
+   "shop": true,
+   "neon": true
+  },
+  {
+   "id": "coraline",
+   "kind": "hotel",
+   "scope": "local",
+   "sign": "letters",
+   "colors": [
+    "#ffe3d3",
+    "#ff6f61",
+    "#2ec4b6"
+   ],
+   "shop": true,
+   "neon": true
+  },
+  {
+   "id": "marisol",
+   "kind": "hotel",
+   "scope": "local",
+   "sign": "blade",
+   "colors": [
+    "#fbe7ef",
+    "#b0245e",
+    "#1f9e89"
+   ],
+   "shop": true,
+   "neon": true
+  },
+  {
+   "id": "la-sirena",
+   "kind": "hotel",
+   "scope": "local",
+   "sign": "letters",
+   "colors": [
+    "#e7f6f2",
+    "#127c78",
+    "#f2a7c3"
+   ],
+   "shop": true,
+   "neon": true
+  },
+  {
+   "id": "orchid",
+   "kind": "hotel",
+   "scope": "local",
+   "sign": "blade",
+   "colors": [
+    "#f6e9f5",
+    "#8e3b8a",
+    "#6cc4a1"
+   ],
+   "shop": true,
+   "neon": true
+  },
+  {
+   "id": "neptune",
+   "kind": "hotel",
+   "scope": "local",
+   "sign": "letters",
+   "colors": [
+    "#0e2a47",
+    "#7fe3e0",
+    "#f6c1d0"
+   ],
+   "shop": true,
+   "neon": true
+  },
+  {
+   "id": "seaglass",
+   "kind": "hotel",
+   "scope": "local",
+   "sign": "box",
+   "colors": [
+    "#d7f0e8",
+    "#2f6f62",
+    "#f5b38a"
+   ],
+   "shop": true
+  },
+  {
+   "id": "paloma",
+   "kind": "hotel",
+   "scope": "local",
+   "sign": "letters",
+   "colors": [
+    "#fff6e9",
+    "#e86a92",
+    "#3a7ca5"
+   ],
+   "shop": true,
+   "neon": true
+  },
+  {
+   "id": "tidewater",
+   "kind": "hotel",
+   "scope": "local",
+   "sign": "blade",
+   "colors": [
+    "#f2efe4",
+    "#1d6fa3",
+    "#f4a259"
+   ],
+   "shop": true,
+   "neon": true
+  },
+  {
+   "id": "hibiscus",
+   "kind": "hotel",
+   "scope": "local",
+   "sign": "letters",
+   "colors": [
+    "#fff0f3",
+    "#d7263d",
+    "#2e8b57"
+   ],
+   "shop": true,
+   "neon": true
+  },
+  {
+   "id": "miramar",
+   "kind": "hotel",
+   "scope": "local",
+   "sign": "blade",
+   "colors": [
+    "#fde2e4",
+    "#6a4c93",
+    "#62d2a2"
+   ],
+   "shop": true,
+   "neon": true
+  },
+  {
+   "id": "bahia",
+   "kind": "hotel",
+   "scope": "local",
+   "sign": "band",
+   "colors": [
+    "#e9f5f9",
+    "#00798c",
+    "#edae49"
+   ],
+   "shop": true
+  },
+  {
+   "id": "moonglow",
+   "kind": "diner",
+   "scope": "local",
+   "sign": "letters",
+   "colors": [
+    "#1e1b3a",
+    "#a0e7ff",
+    "#ffd166"
+   ],
+   "shop": true,
+   "neon": true
+  },
+  {
+   "id": "sundial",
+   "kind": "cafe",
+   "scope": "local",
+   "sign": "disc",
+   "colors": [
+    "#fff3d6",
+    "#e07a5f",
+    "#3d405b"
+   ],
+   "shop": true,
+   "neon": true
+  },
+  {
+   "id": "luna-azul",
+   "kind": "rooftop bar",
+   "scope": "local",
+   "sign": "letters",
+   "colors": [
+    "#0b1d3a",
+    "#5bc0eb",
+    "#f7b2d9"
+   ],
+   "shop": true,
+   "neon": true
+  },
+  {
+   "id": "cabana",
+   "kind": "beach club",
+   "scope": "local",
+   "sign": "box",
+   "colors": [
+    "#fff7e6",
+    "#f25f5c",
+    "#247ba0"
+   ],
+   "shop": true,
+   "neon": true
+  },
+  {
+   "id": "la-palmita",
+   "kind": "cafe",
+   "scope": "local",
+   "sign": "box",
+   "colors": [
+    "#fff4e0",
+    "#2a7f3e",
+    "#e76f51"
+   ],
+   "shop": true
+  },
+  {
+   "id": "el-colibri",
+   "kind": "cafe",
+   "scope": "local",
+   "sign": "blade",
+   "colors": [
+    "#13315c",
+    "#f5d7a1",
+    "#e63973"
+   ],
+   "shop": true,
+   "neon": true
+  },
+  {
+   "id": "la-habanera",
+   "kind": "cuban",
+   "scope": "local",
+   "sign": "band",
+   "colors": [
+    "#f4e3c1",
+    "#1f4e5f",
+    "#c1121f"
+   ],
+   "shop": true
+  },
+  {
+   "id": "pulpa",
+   "kind": "juice bar",
+   "scope": "local",
+   "sign": "box",
+   "colors": [
+    "#ff9f1c",
+    "#ffffff",
+    "#2ec4b6"
+   ],
+   "shop": true
+  },
+  {
+   "id": "onda",
+   "kind": "gelato",
+   "scope": "local",
+   "sign": "disc",
+   "colors": [
+    "#fde4ec",
+    "#3d5a80",
+    "#98c1d9"
+   ],
+   "shop": true
+  },
+  {
+   "id": "grouper-house",
+   "kind": "seafood",
+   "scope": "local",
+   "sign": "band",
+   "colors": [
+    "#e0f2f1",
+    "#0b3c5d",
+    "#f26b38"
+   ],
+   "shop": true
+  },
+  {
+   "id": "afterglow",
+   "kind": "nightclub",
+   "scope": "local",
+   "sign": "letters",
+   "colors": [
+    "#120a2a",
+    "#ff4ecd",
+    "#53f3ff"
+   ],
+   "shop": true,
+   "neon": true
+  },
+  {
+   "id": "saltline",
+   "kind": "surf shop",
+   "scope": "local",
+   "sign": "band",
+   "colors": [
+    "#ffffff",
+    "#0f4c81",
+    "#ffb400"
+   ],
+   "shop": true
+  },
+  {
+   "id": "squint",
+   "kind": "sunglasses",
+   "scope": "local",
+   "sign": "box",
+   "colors": [
+    "#111111",
+    "#ffffff",
+    "#ff6b6b"
+   ],
+   "shop": true
+  },
+  {
+   "id": "torcedor",
+   "kind": "cigars",
+   "scope": "local",
+   "sign": "band",
+   "colors": [
+    "#3b2414",
+    "#f3ead2",
+    "#8c1c24"
+   ],
+   "shop": true
+  },
+  {
+   "id": "needlepoint",
+   "kind": "tattoo",
+   "scope": "local",
+   "sign": "blade",
+   "colors": [
+    "#0d0d0d",
+    "#e63946",
+    "#f1c40f"
+   ],
+   "shop": true,
+   "neon": true
+  },
+  {
+   "id": "pink-palm",
+   "kind": "souvenir",
+   "scope": "local",
+   "sign": "box",
+   "colors": [
+    "#ff8fab",
+    "#ffffff",
+    "#2ec4b6"
+   ],
+   "shop": true
+  },
+  {
+   "id": "farmacia-luz",
+   "kind": "pharmacy",
+   "scope": "local",
+   "sign": "band",
+   "colors": [
+    "#1b998b",
+    "#ffffff",
+    "#ffd166"
+   ],
+   "shop": true
+  },
+  {
+   "id": "coquina",
+   "kind": "bank",
+   "scope": "local",
+   "sign": "letters",
+   "colors": [
+    "#f3e9dc",
+    "#5e548e",
+    "#e0b1cb"
+   ],
+   "shop": true,
+   "ad": true
+  },
+  {
+   "id": "sargasso",
+   "kind": "airline",
+   "scope": "local",
+   "sign": "letters",
+   "colors": [
+    "#ffffff",
+    "#006d77",
+    "#ffb703"
+   ],
+   "ad": true
+  },
+  {
+   "id": "cielito",
+   "kind": "soft drinks",
+   "scope": "local",
+   "sign": "box",
+   "colors": [
+    "#8ecae6",
+    "#ffffff",
+    "#fb8500"
+   ],
+   "ad": true
+  },
+  {
+   "id": "roadly",
+   "kind": "van rental",
+   "scope": "national",
+   "sign": "pylon",
+   "colors": [
+    "#f2f2ee",
+    "#1d3557",
+    "#2f9e5b"
+   ],
+   "livery": "roadly"
+  },
+  {
+   "id": "skyport",
+   "kind": "airport shuttle",
+   "scope": "national",
+   "sign": "box",
+   "colors": [
+    "#f4f4f0",
+    "#1b5fa8",
+    "#1b5fa8"
+   ],
+   "livery": "skyport"
+  },
+  {
+   "id": "grand-palms",
+   "kind": "hotel",
+   "scope": "national",
+   "sign": "letters",
+   "colors": [
+    "#1f4d3b",
+    "#f3e7c4",
+    "#c9a85a"
+   ],
+   "livery": "grand-palms"
+  },
+  {
+   "id": "harborview",
+   "kind": "hotel",
+   "scope": "national",
+   "sign": "letters",
+   "colors": [
+    "#dfe6ee",
+    "#1c2b4a",
+    "#1c2b4a"
+   ],
+   "livery": "harborview"
+  },
+  {
+   "id": "park-ride",
+   "kind": "parking",
+   "scope": "national",
+   "sign": "pylon",
+   "colors": [
+    "#e9e9e4",
+    "#3a3d42",
+    "#e2742b"
+   ],
+   "livery": "park-ride"
+  },
+  {
+   "id": "campus-loop",
+   "kind": "campus shuttle",
+   "scope": "national",
+   "sign": "disc",
+   "colors": [
+    "#7a1f2b",
+    "#f0ece4",
+    "#f0ece4"
+   ],
+   "livery": "campus-loop"
+  },
+  {
+   "id": "sunrise",
+   "kind": "community rides",
+   "scope": "national",
+   "sign": "box",
+   "colors": [
+    "#f6efe2",
+    "#7a3b22",
+    "#e39b3a"
+   ],
+   "livery": "sunrise"
+  },
+  {
+   "id": "swiftline",
+   "kind": "courier",
+   "scope": "national",
+   "sign": "band",
+   "colors": [
+    "#13807a",
+    "#ffffff",
+    "#f4d35e"
+   ],
+   "livery": "swiftline"
+  },
+  {
+   "id": "parcelhop",
+   "kind": "parcel delivery",
+   "scope": "national",
+   "sign": "band",
+   "colors": [
+    "#ecece8",
+    "#2b2d31",
+    "#7bbf3a"
+   ],
+   "livery": "parcelhop"
+  },
+  {
+   "id": "northside",
+   "kind": "plumber",
+   "scope": "national",
+   "sign": "box",
+   "colors": [
+    "#ffffff",
+    "#1d4e89",
+    "#1d4e89"
+   ],
+   "livery": "northside"
+  },
+  {
+   "id": "bright-volt",
+   "kind": "electrician",
+   "scope": "national",
+   "sign": "box",
+   "colors": [
+    "#24262a",
+    "#f2c230",
+    "#f2c230"
+   ],
+   "livery": "bright-volt"
+  },
+  {
+   "id": "green-crate",
+   "kind": "grocer",
+   "scope": "national",
+   "sign": "band",
+   "colors": [
+    "#f7f5ec",
+    "#2e7d32",
+    "#2e7d32"
+   ],
+   "livery": "green-crate"
+  },
+  {
+   "id": "easy-carry",
+   "kind": "movers",
+   "scope": "national",
+   "sign": "band",
+   "colors": [
+    "#f08a24",
+    "#263a5c",
+    "#263a5c"
+   ],
+   "livery": "easy-carry"
+  },
+  {
+   "id": "metro-utility",
+   "kind": "utility crew",
+   "scope": "national",
+   "sign": "band",
+   "colors": [
+    "#f4f4f0",
+    "#3a3d42",
+    "#ff6a13"
+   ],
+   "livery": "metro-utility"
+  },
+  {
+   "id": "harbor-foods",
+   "kind": "food supplier",
+   "scope": "national",
+   "sign": "band",
+   "colors": [
+    "#0f5c8c",
+    "#ffffff",
+    "#ffffff"
+   ],
+   "livery": "harbor-foods"
+  },
+  {
+   "id": "citrus-grove",
+   "kind": "juice bar",
+   "scope": "national",
+   "sign": "box",
+   "colors": [
+    "#fff6e0",
+    "#3a7d2c",
+    "#3a7d2c"
+   ],
+   "livery": "citrus-grove"
+  },
+  {
+   "id": "clearview",
+   "kind": "glaziers",
+   "scope": "national",
+   "sign": "box",
+   "colors": [
+    "#2f6f9f",
+    "#ffffff",
+    "#dbe9f3"
+   ],
+   "livery": "clearview"
+  },
+  {
+   "id": "petal-stem",
+   "kind": "florist",
+   "scope": "national",
+   "sign": "blade",
+   "colors": [
+    "#f3d6dc",
+    "#5a8f4e",
+    "#5a8f4e"
+   ],
+   "livery": "petal-stem"
+  },
+  {
+   "id": "crumb-street",
+   "kind": "bakery",
+   "scope": "national",
+   "sign": "blade",
+   "colors": [
+    "#8a2d3b",
+    "#f2e6cf",
+    "#f2e6cf"
+   ],
+   "livery": "crumb-street"
+  },
+  {
+   "id": "bubble-wash",
+   "kind": "laundry",
+   "scope": "national",
+   "sign": "box",
+   "colors": [
+    "#dff1fb",
+    "#2a7fc1",
+    "#2a7fc1"
+   ],
+   "livery": "bubble-wash"
+  },
+  {
+   "id": "keystone",
+   "kind": "locksmith",
+   "scope": "national",
+   "sign": "blade",
+   "colors": [
+    "#7d1d1d",
+    "#f0f0f0",
+    "#f0f0f0"
+   ],
+   "livery": "keystone"
+  },
+  {
+   "id": "pixel-fix",
+   "kind": "phone repair",
+   "scope": "national",
+   "sign": "box",
+   "colors": [
+    "#20406a",
+    "#e8eef4",
+    "#39c0c8"
+   ],
+   "livery": "pixel-fix"
+  }
+ ],
+ "places": [
+  {
+   "id": "sanderling-tower",
+   "kind": "residential",
+   "records": {
+    "name": "Continuum at South Beach II",
+    "at": [
+     368,
+     1183
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "bellamar-residences",
+   "kind": "residential",
+   "records": {
+    "name": "Murano Grande at Portofino",
+    "at": [
+     -389,
+     630
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "calypso-tower",
+   "kind": "residential",
+   "records": {
+    "name": "Murano",
+    "at": [
+     -106,
+     1105
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "the-marquesa",
+   "kind": "residential",
+   "records": {
+    "name": "The Waverly",
+    "at": [
+     -694,
+     -696
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "palmyra-residences",
+   "kind": "residential",
+   "records": {
+    "name": "The Floridian Apartments",
+    "at": [
+     -584,
+     189
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "spinnaker",
+   "kind": "residential",
+   "records": {
+    "name": "The Yacht Club",
+    "at": [
+     -171,
+     958
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "southwind-tower",
+   "kind": "residential",
+   "records": {
+    "name": "South Pointe Tower",
+    "at": [
+     236,
+     1253
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "azurine-hotel",
+   "kind": "hotel",
+   "records": {
+    "name": "Casa Grande Suite Hotel",
+    "at": [
+     519,
+     -27
+    ],
+    "r": 20
+   }
+  }
+ ]
+}

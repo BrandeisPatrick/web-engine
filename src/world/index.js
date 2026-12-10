@@ -34,6 +34,8 @@ export { loadVehicleModel, registerVehicleModel } from './VehicleModel.js';
 // van liveries: made-up companies' colours, names and marks, drawn into one atlas (traffic picks one per van)
 export { LIVERIES, LIVERY_BODIES, pickLivery, liveryHash, liveryColor, liveryById, setLiveryAtlasWidth, getLiveryAtlas } from './Liveries.js';
 export { MARKS, drawMark, circ, ring, poly, star, rrect, arcBand } from './Marks.js';
+// a city's invented brands on its shop fronts, towers and LED screens, from its sign atlas (tools/sign-atlas.mjs)
+export { loadSigns, Signs, screenSpots, SIGN_MODES } from './Signs.js';
 /** @typedef {import('./CarVisual.js').CarVisual} CarVisual  what createCarVisual returns */
 /** @typedef {import('./CarVisual.js').CarVisualOptions} CarVisualOptions */
 /** @typedef {import('./CarVisual.js').CarVisualUpdateOptions} CarVisualUpdateOptions */

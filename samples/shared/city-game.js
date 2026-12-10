@@ -26,7 +26,11 @@
 //   map*             { url, prepare?(json) }: the baked city.json; prepare: fetched first and changed before MapWorld
 //   landmarks        folder URL of hand-built landmarks (city-landmarks.js, imported only then; ?nolandmarks: none):
 //                    the map records they replace are claimed in prepare, the models placed after the world loaded
-//   time             the time of day without ?t= (hours or a preset name)
+//   time             the time of day without ?time= (or ?t=: hours or a preset name; a day city after sunset, e.g.
+//                    ?time=dusk, has its lamps on, the desktop tier's clustered lights)
+//   signs            folder URL of the city's sign atlas (tools/sign-atlas.mjs; world/Signs.js, ?nosigns: none): its
+//                    brands on the facade kit's shop fronts, its places' names on their towers (game.signs; the city's
+//                    dress adds LED screens or its own boards)
 //   world*(game)     MapWorld look options (atmosphere, spawn, buildings, props, vegetation, water, plugins, pbrSize,
 //                    filler, verge: Verge.js's ground beside the roads, ?noverge: not; ground: Ground.js's sidewalks, lawns
 //                    and car parks, ?noground: not; edges: Edges.js's options on a map with an outline, its designed
@@ -74,12 +78,12 @@
 // params, flag, held, street).
 import { Vector3 } from 'three';
 import { Engine, createBenchHarness, readBenchParams, resolveQuality, defineTier, loadJobsSettled } from '@vibe/engine/core';
-import { PostFX, TextureSets, TextureCompress, compressTextures } from '@vibe/engine/render';
+import { PostFX, TextureSets, TextureCompress, compressTextures, TIME_PRESETS } from '@vibe/engine/render';
 import { VehicleInput, VEHICLE_ACTIONS, PAD_BUTTONS as B } from '@vibe/engine/input';
 import { ChaseRig } from '@vibe/engine/camera';
 import { GameShell, injectStyle, UIDom } from '@vibe/engine/ui';
 import { AudioBus, SoundBank } from '@vibe/engine/audio';
-import { MapWorld, roadStyle, LooseProps, LOOSE_TYPES, roadworks, loadRoadsideKit, loadWallKit, loadBuildingKit, loadStreetKit } from '@vibe/engine/world';
+import { MapWorld, roadStyle, LooseProps, LOOSE_TYPES, roadworks, loadRoadsideKit, loadWallKit, loadBuildingKit, loadStreetKit, loadSigns, Signs } from '@vibe/engine/world';
 import { CityLights } from './city-lights.js';
 import { createPlayerCar, loadCarModels, heroLoad } from './city-car.js';
 import { CITY_TRAFFIC } from './fleet.js';
@@ -159,6 +163,9 @@ export function startCity(city) {
   }
   // ?traffic=<cars>: a fixed fleet of that many in place of the density (?set=world.traffic.street:2 changes one)
   if (params.has('traffic')) S.world.traffic = Math.max(0, +params.get('traffic') || 0);
+  // ?time= after sunset in a city lit by day: its lamps on (the desktop tier's clustered lights), unless ?set= says
+  const T = params.get('time') ?? params.get('t'), hours = T == null ? null : Number.isFinite(+T) ? +T : TIME_PRESETS[T];
+  if (Q.tier === 'desktop' && hours != null && (hours >= 18.6 || hours < 6.4) && !S.lights.clustered && !/lights\.clustered/.test(params.get('set') || '')) S.lights.clustered = true;
   if (city.theme) city.theme();
   const desk = Q.tier === 'desktop';
   const cars = typeof city.cars === 'function' ? city.cars({ desk, Q, S, params }) : city.cars, assist = !city.input || city.input.assist !== false;
@@ -225,6 +232,8 @@ async function boot(game, tag) {
   });
   const { scene, camera, renderer } = Object.assign(game, { scene: engine.scene, camera: engine.camera, renderer: engine.renderer });
   if (city.textures) TextureSets.configure(city.textures(game));
+  // the repository's one Basis transcoder (Miami's folder), for a city that names none: its sign atlas is KTX2
+  if (!TextureSets.options.basisPath) TextureSets.configure({ basisPath: `${import.meta.env.BASE_URL}miami/basis/` });
   // desktop: the tier's anisotropy (CITY_DESKTOP above); mobile keeps the GPU's
   if (game.desk) TextureSets.configure({ maxAnisotropy: S.textures.anisotropy });
   // the textures painted at load into GPU blocks before the first frame (?set=textures.compress:false for the A/B; 'etc' or
@@ -236,7 +245,7 @@ async function boot(game, tag) {
   game.lights = S.lights.clustered ? new CityLights({ slots: city.lightSlots || 0 }) : null;
 
   // ---------------------------------------------------------------- the world
-  const t = params.get('t');
+  const t = params.get('time') ?? params.get('t');
   const marks = city.landmarks && !flag('nolandmarks') ? await (await import('./city-landmarks.js')).cityLandmarks(city.landmarks, game) : null;
   if (marks) city.map = { ...city.map, prepare: marks.prepare(city.map.prepare) };
   // the map (prepare: fetched here and changed first), the city's world options (they may load) and its Blender cars
@@ -294,6 +303,13 @@ async function boot(game, tag) {
   await nextFrame();
   const physics = game.physics = world.physics, atmo = game.atmo = world.atmo;
   if (marks) game.landmarks = await marks.place(game);
+  // the brands' signs (world/Signs.js): the shop fronts on the facade kit (the desktop's), the places' names on their towers
+  const SG = city.signs && !flag('nosigns') ? await loadSigns(city.signs, { renderer, size: game.desk ? 2048 : 1024, anisotropy: game.desk ? 8 : 4 }).catch((e) => console.warn(`${tag} no signs`, e)) : null;
+  if (SG) {
+    const signs = game.signs = world.signs = new Signs({ ...SG, kit: world.buildingKit, range: 260 });
+    signs.crowns(world);
+    scene.add(signs.group); world.plugins.push(signs);
+  }
   // the road network's build buffers go, and the static world meshes drop their CPU arrays (?keepcpu: an A/B)
   const trim = params.has('keepcpu') ? null : world.trimMemory(renderer);
   if (game.lights && world.clustered) game.lights.attach(world, city.lights && city.lights(game)); else game.lights = null;

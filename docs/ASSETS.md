@@ -2323,7 +2323,7 @@ scene.add(water.build());
 
 | | Asset | Where | Credit | Use |
 |---|---|---|---|---|
-| <img src="../samples/public/catalog/thumbs/atlanta-signs.jpg" width="120" alt=""> | **Atlanta sign atlas (invented names)**<br>file, demo: <br><sub>`atlanta-signs`</sub> | `atlanta/signs/signs-2048.ktx2`<br>`atlanta/signs/signs-1024.ktx2`<br>`atlanta/signs/signs.json` | the repository, MIT (the repository licence) ([source](https://github.com/BrandeisPatrick/web-engine)) | `const map = await kx.loader.loadAsync(import.meta.env.BASE_URL + 'atlanta/signs/signs-2048.ktx2');`<br>[full snippet](#snippet-atlanta-signs) |
+| <img src="../samples/public/catalog/thumbs/atlanta-signs.jpg" width="120" alt=""> | **City sign atlases (invented names)**<br>file, demo: atlanta-drive, nyc-night, chicago-drive, miami-drive<br><sub>`atlanta-signs`</sub> | `atlanta/signs/signs-2048.ktx2`<br>`atlanta/signs/signs-1024.ktx2`<br>`atlanta/signs/signs.json`<br>+9 more | the repository, MIT (the repository licence) ([source](https://github.com/BrandeisPatrick/web-engine)) | `const map = await kx.loader.loadAsync(import.meta.env.BASE_URL + 'atlanta/signs/signs-2048.ktx2');`<br>[full snippet](#snippet-atlanta-signs) |
 | <img src="../samples/public/catalog/thumbs/miami-hotel-signs.jpg" width="120" alt=""> | **Hotel lettering atlas**<br>code, demo: miami-drive<br><sub>`miami-hotel-signs`</sub> | `samples/miami-drive/building-materials.js`<br>`signAtlas` | made in code | `const atlas = signAtlas();`<br>[full snippet](#snippet-miami-hotel-signs) |
 | <img src="../samples/public/catalog/thumbs/nyc-signage.jpg" width="120" alt=""> | **Neon and LED signs**<br>code, demo: nyc-night<br><sub>`nyc-signage`</sub> | `samples/nyc-night/signage.js`<br>`buildSignage` | made in code | `const signs = buildSignage({ world, square: { x: 0, z: 0 }, squareRadius: 60, shopRadius: 60 });`<br>[full snippet](#snippet-nyc-signage) |
 | <img src="../samples/public/catalog/thumbs/engine-furniture-signPost.jpg" width="120" alt=""> | **Sign post**<br>code, engine<br><sub>`engine-furniture-signPost`</sub> | `src/world/Furniture.js`<br>`makeFurnitureGeometry` | made in code | `const geometry = makeFurnitureGeometry('signPost');`<br>[full snippet](#snippet-engine-furniture-signPost) |
@@ -2332,16 +2332,16 @@ scene.add(water.build());
 
 Snippets (sign):
 
-<details id="snippet-atlanta-signs"><summary><b>Atlanta sign atlas (invented names)</b> <code>atlanta-signs</code></summary>
+<details id="snippet-atlanta-signs"><summary><b>City sign atlases (invented names)</b> <code>atlanta-signs</code></summary>
 
-Atlanta's invented names and logos (docs/WORLD\_STANDARD.md section 9) drawn at build time by tools/sign-atlas.mjs from samples/atlanta-drive/names.json and logos.js: each brand's logo, drawn for it (wordmarks, symbols, monograms, emblems, scripts, stacked lockups), on its sign shape (fascia band, lightbox, pylon with tenant panels or fuel prices, disc, blade, channel letters, banner, a fuel brand's canopy) and each named place's crown (its logo as cut-out letters) and board (its logo and the rest of its name). RGB is the sign by day, alpha its shape; signs.json gives each cell's UVs (brand:\<id\>, canopy:\<id\>, crown:\<place\>, board:\<place\>). Not placed in the world yet.
+Each city's invented names and logos (docs/WORLD\_STANDARD.md section 9) drawn at build time by tools/sign-atlas.mjs from samples/\<city\>/names.json and logos.js and the shared chains (samples/shared/brands/): each brand's logo, drawn for it (wordmarks, symbols, monograms, emblems, scripts, stacked lockups), on its sign shape (fascia band, lightbox, pylon with tenant panels or fuel prices, disc, blade, channel letters, banner, a fuel brand's canopy), a blade or disc brand's band and square blade panel, a neon brand's logo traced as tubes, and each named place's crown (its logo as cut-out letters) and board. RGB is the sign by day, alpha its shape (a tube's cross-section in a neon cell); signs.json gives each cell's UVs (brand:, front:, flag:, neon:, canopy:, crown:, board:), each brand's kind, shape, colours and shop, neon and ad flags, each place's map records and the tube letters' spans. Signs.js (world) puts them on the shop fronts of the facade kit, the towers and the LED screens of the four cities (ENGINE.md "Signs").
 
 ```js
 import * as THREE from 'three';
 import { TextureSets, ktx2Support } from '@vibe/engine/render';
 TextureSets.options.basisPath = import.meta.env.BASE_URL + 'miami/basis/';
 const kx = ktx2Support(renderer); await kx.ready;
-const map = await kx.loader.loadAsync(import.meta.env.BASE_URL + 'atlanta/signs/signs-2048.ktx2');
+const map = await kx.loader.loadAsync(import.meta.env.BASE_URL + 'atlanta/signs/signs-2048.ktx2'); // or nyc/, chicago/, miami/
 map.colorSpace = THREE.SRGBColorSpace;
 const sheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map, transparent: true }));
 scene.add(sheet);
@@ -2365,7 +2365,7 @@ scene.add(sheet);
 
 <details id="snippet-nyc-signage"><summary><b>Neon and LED signs</b> <code>nyc-signage</code></summary>
 
-Times Square signage built in code: giant LED screen stacks, corner wraps, rooftop screens, theatre marquees, neon shop fascias, blade signs and a news ticker, all animated in one shader from a painted atlas (every brand and show invented). It places them on the street-facing walls of the buildings it is given.
+Times Square signage built in code: giant LED screen stacks, corner wraps, rooftop screens, theatre marquees and a news ticker, all animated in one shader from a painted atlas (every brand and show invented). It places them on the street-facing walls of the buildings it is given, with the shop signs and blades whose brands, from the city's sign atlas, Signs.js (world) draws.
 
 ```js
 import { buildSignage, updateSignage } from '../nyc-night/signage.js';
@@ -2412,7 +2412,7 @@ scene.add(sheet);
 
 <details id="snippet-nyc-sign-atlas"><summary><b>Times Square sign atlas</b> <code>nyc-sign-atlas</code></summary>
 
-The painted atlas behind the Night NYC drive's signs: LED ads, theatre marquees, neon shop fascias and vertical blades (all names invented).
+The painted atlas behind the Night NYC drive's signs: LED ads and theatre marquees (all names invented; the shop signs come from the city's sign atlas).
 
 ```js
 import * as THREE from 'three';

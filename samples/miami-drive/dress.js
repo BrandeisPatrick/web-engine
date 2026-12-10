@@ -6,7 +6,7 @@
 // (props.js: cones, café sets, bins, the beach stack) and the car's sound (audio.js).
 import { lutFromFunction, DEFAULT_GRADE, loadTextureSet, loadTextureManifest } from '@vibe/engine';
 import { createMemoryTrim } from '@vibe/engine/render';
-import { applyFoliageLightingTo, vegUV } from '@vibe/engine/world';
+import { applyFoliageLightingTo, vegUV, screenSpots } from '@vibe/engine/world';
 import { miamiPlugin } from './world.js';
 import { miamiBuildingsPlugin } from './buildings.js';
 import { buildCarModel } from './car-model.js';
@@ -131,6 +131,8 @@ export async function dressMiami(game) {
     return world.surfaceAt(x, z, out);
   });
   addRamps(scene, ramps);
+  // LED screens on the strip (world/Signs.js: the brands' ads), on Collins Avenue nearest the start
+  if (game.signs) game.signs.screens(screenSpots(world, { road: /^Collins Avenue$/, at: game.start, radius: 1500, count: 4, gap: 90, keep: (b) => !b._lm || b._lm.startsWith('miami-') })); // Miami's own blocks, not a landmark
   // the photographic dusk sky (sky.js), its glow at the Dune Road's vanishing point
   const dir = game.start.dir;
   const sky = await new DuskSky({ scene, renderer, atmo, glowAzimuth: dir ? Math.atan2(dir[0], -dir[1]) : 0, exposure: 0.84 }).load()

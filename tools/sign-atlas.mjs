@@ -1,14 +1,19 @@
 #!/usr/bin/env node
-// Sign atlas: a city's invented names and logos (samples/<city>-drive/names.json and logos.js) drawn at build time
+// Sign atlas: a city's invented names and logos (names.json and logos.js in its page folder, the national brands' in
+// samples/shared/brands/) drawn at build time
 // into one texture per tier, desktop 2048 x 2048 and phones 1024 x 1024, compressed like the repository's texture sets
 // (KTX2: Basis UASTC + Zstandard, sRGB, mips; tools/compress-textures.mjs's encoder), with an index of where each sign
-// is. Signs are not placed in the world by this tool.
+// is. The game places them (src/world/Signs.js).
 //
 //   node tools/sign-atlas.mjs [--city atlanta] [--out samples/public/<city>/signs/] [--sheet <prefix>] [--rdo 1]
 //
 // Writes signs-2048.ktx2, signs-1024.ktx2 and signs.json: cells { 'brand:<id>' (its logo on its sign shape),
-// 'canopy:<id>' (a fuel brand's canopy fascia), 'crown:<place id>' (the place's logo as cut-out letters, for the top of
-// a tower), 'board:<place id>' (its full name on a board) -> [u0, v0, u1, v1] }, three.js UVs (v up from the bottom of
+// 'canopy:<id>' (a fuel brand's canopy fascia), 'flag:<id>' (a blade brand's lockup on a square projecting sign),
+// 'front:<id>' (a blade, disc or pylon brand's sign band over its shop),
+// 'neon:<id>' (a neon brand's logo traced as tubes: wide, a flag or round, by its sign), 'crown:<place id>' (the
+// place's logo as cut-out letters, for the top of a tower), 'board:<place id>' (its full name on a board) -> [u0, v0,
+// u1, v1] }, a wide neon cell's letter spans (`neon`), and what the game reads of each brand and place (`brands`,
+// `places`: src/world/Signs.js places the signs), three.js UVs (v up from the bottom of
 // the picture), the same in both files. RGB is the sign by day; A is its shape: 1 over a board, 0 outside a disc sign
 // and around a crown's or channel letters' strokes (the letters' colour lies under them, so filtering adds no fringe).
 // Cells sit on an 8 px grid at 2048 (4 at 1024, one Basis block) with an 8 px gutter of the cell's own colour; equal
@@ -22,7 +27,7 @@
 // Drawing needs a canvas with fonts: the tool opens the installed Chrome (launchChrome of the browser tests) on a blank
 // page served from memory (no server, no port) and draws there with tools/logo-draw.mjs. Letters depend on the
 // machine's fonts (logo-draw's FACES: macOS has every one); rerun it on the same kind of machine to keep the look.
-//   export SIGNS, readNames(city), brandsOf(names, logos), placeLogo(place, brands, logos), signCells(names, logos),
+//   export SIGNS, NO_SHOP, isShop(brand), readNames(city), brandsOf(names, logos), placeLogo(place, brands, logos), signCells(names, logos),
 //   signAtlas(opts)
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -37,7 +42,17 @@ const ROOT = fileURLToPath(new URL('../', import.meta.url));
 
 /** Sign shapes a brand may use: [width, height] of its cell in pixels at 2048 before the fit scale. */
 export const SIGNS = { band: [384, 64], box: [256, 96], pylon: [112, 256], disc: [144, 144], blade: [80, 256], letters: [384, 80], banner: [112, 256] };
-const OTHER_SIGNS = { crown: [448, 80], board: [448, 72], canopy: [448, 44] };
+const OTHER_SIGNS = { crown: [448, 80], board: [448, 72], canopy: [448, 44], flag: [160, 192] };
+/** A neon brand's tube sign, by the shape of its own sign: wide over a shop front, a flag on a blade, round on a disc. */
+const NEON = { wide: [448, 96], flag: [176, 208], disc: [176, 176] };
+const neonShape = (sign) => (sign === 'blade' ? 'flag' : sign === 'disc' ? 'disc' : 'wide');
+/** Sign shapes that go on a shop front's sign band and on a projecting sign (src/world/Signs.js). */
+const OFF_FRONT = new Set(['blade', 'disc', 'pylon']); // sign shapes that are not a band: their brand's band is a cell of its own
+/** Kinds with no shop front of their own: their signs are on towers, stadiums, stations, screens and vans. */
+export const NO_SHOP = new Set(['fuel', 'car maker', 'airline', 'soft drinks', 'beer', 'power company', 'paper company', 'cable and internet', 'transit',
+  'coach line', 'insurance', 'football team', 'soccer team', 'basketball team', 'stadium', 'arena']);
+/** A brand with a shop front of its own (not a van livery, not a hanging banner): what the game deals to the shops. */
+export const isShop = (b) => !b.livery && !NO_SHOP.has(b.kind) && b.sign !== 'banner';
 
 export const SPEC = {
   city: { type: 'string', def: 'atlanta', help: "the city's map id: reads names.json and logos.js in its folder (samples/<page>/) and the national brands' in samples/shared/brands/" },
@@ -101,7 +116,10 @@ export function signCells(names, logos) {
   const brands = brandsOf(names, logos);
   const all = [
     ...brands.flatMap((b) => [{ id: `brand:${b.id}`, style: b.sign, logo: b.logo, colors: b.colors, tag: b.tag, fuel: b.kind === 'fuel' ? b.id : undefined, size: SIGNS[b.sign] },
-      ...(b.kind === 'fuel' ? [{ id: `canopy:${b.id}`, style: 'canopy', logo: b.logo, colors: b.colors, size: OTHER_SIGNS.canopy }] : [])]),
+      ...(b.kind === 'fuel' ? [{ id: `canopy:${b.id}`, style: 'canopy', logo: b.logo, colors: b.colors, size: OTHER_SIGNS.canopy }] : []),
+      ...(b.sign === 'blade' ? [{ id: `flag:${b.id}`, style: 'flag', logo: b.logo, colors: b.colors, size: OTHER_SIGNS.flag }] : []),
+      ...(OFF_FRONT.has(b.sign) ? [{ id: `front:${b.id}`, style: 'band', logo: b.logo, colors: b.colors, size: SIGNS.band }] : []), // its sign band over the shop
+      ...(b.neon ? [{ id: `neon:${b.id}`, style: 'neon', shape: neonShape(b.sign), logo: b.logo, colors: b.colors, size: NEON[neonShape(b.sign)] }] : [])]),
     ...names.places.flatMap((p) => { const L = placeLogo(p, brands, logos); return ['crown', 'board'].map((style) => ({ id: `${style}:${p.id}`, style, ...L[style], colors: L.colors, size: OTHER_SIGNS[style] })); }),
   ];
   const by = new Map();
@@ -139,10 +157,66 @@ async function drawInPage({ cells, S, sheet, title }) {
   ga.fillStyle = '#000'; ga.fillRect(0, 0, S, S);
   const label = (g, s, face, px, x, y, col, align = 'center', track = 0) => { g.font = FACES[face].replace('{s}', px.toFixed(2)); g.letterSpacing = `${(px * track).toFixed(2)}px`; g.fillStyle = col; g.textAlign = align; g.textBaseline = 'middle'; g.fillText(s, x, y + px * 0.04); g.letterSpacing = '0px'; };
   const hash = (s) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+  const segs = {};
+  /**
+   * A neon cell: the logo laid out for its shape, then every edge of its shapes traced as a tube (a stroke thinner than
+   * a tube becomes one tube along it). RGB: the tube's colour (each tube the colour of the shape it outlines, made a
+   * light's: full value; a dark ink takes the brand's field colour or a warm white), spread past the tubes so filtering
+   * adds no fringe; A: the tube, its cross-section (1 on the axis, about 0.55 at the wall, 0 beside it). A wide cell
+   * records its letters' spans (columns with no tube between them) for a dead letter.
+   */
+  const neon = (c, x, y, w, h, col, L) => {
+    const layer = canvas(w, h), g = layer.getContext('2d');
+    if (c.shape === 'wide') drawLogo(g, L, [h * 0.22, h * 0.14, w - h * 0.44, h * 0.72], col, { mode: 'h' });
+    else if (c.shape === 'disc' && !L.mark?.named) { const R = Math.min(w, h) / 2; g.strokeStyle = col.accent; g.lineWidth = R * 0.07; g.beginPath(); g.arc(w / 2, h / 2, R * 0.86, 0, Math.PI * 2); g.stroke(); drawLogo(g, { ...L, markV: 2.6 }, [w / 2 - R * 0.64, h / 2 - R * 0.56, R * 1.28, R * 1.12], col, { mode: 'v' }); }
+    else drawLogo(g, L, [w * 0.1, h * 0.1, w * 0.8, h * 0.8], col, { mode: L.mark?.named ? 'mark' : 'v' });
+    const src = g.getImageData(0, 0, w, h).data, N = w * h, ins = new Uint8Array(N);
+    for (let i = 0; i < N; i++) ins[i] = src[i * 4 + 3] > 127 ? 1 : 0;
+    const hex = (v) => [1, 3, 5].map((i) => parseInt(v.slice(i, i + 2), 16));
+    const lum = (r, gg, b) => (0.3 * r + 0.59 * gg + 0.11 * b) / 255, field = hex(col.field);
+    const light = (r, gg, b) => { // a tube's colour: full value, a little more saturation; dark ink -> the field colour or warm white
+      if (lum(r, gg, b) < 0.22) [r, gg, b] = Math.max(...field) - Math.min(...field) > 60 && lum(...field) > 0.2 ? field : [255, 236, 205];
+      const m = Math.max(r, gg, b, 1), lo = Math.min(r, gg, b) / m;
+      return lo > 0.82 ? [255, 244, 226] : [r, gg, b].map((v) => Math.round(255 * Math.max(0, (v / m - lo * 0.15) / (1 - lo * 0.15))));
+    };
+    const hw = Math.max(1.1, h * (c.shape === 'wide' ? 0.021 : 0.016)), R = Math.ceil(hw + 1.5), out = new ImageData(w, h), alpha = new ImageData(w, h);
+    let sr = 0, sg = 0, sb = 0, sn = 0;
+    const colMax = new Float32Array(w);
+    for (let py = 0; py < h; py++) for (let px = 0; px < w; px++) {
+      const i = py * w + px, me = ins[i];
+      let best = R * R + 1, q = -1;
+      for (let dy = -R; dy <= R; dy++) {
+        const yy = py + dy; if (yy < 0 || yy >= h) continue;
+        for (let dx = -R; dx <= R; dx++) {
+          const xx = px + dx, d2 = dx * dx + dy * dy; if (xx < 0 || xx >= w || d2 >= best) continue;
+          if (ins[yy * w + xx] !== me) { best = d2; q = yy * w + xx; }
+        }
+      }
+      const d = q < 0 ? R + 1 : Math.sqrt(best) - 0.5, cov = Math.min(1, Math.max(0, hw + 0.5 - d)), prof = Math.max(0, 1 - (d / hw) ** 2);
+      const from = me ? i : q;
+      const [r, gg, b] = from >= 0 ? light(src[from * 4], src[from * 4 + 1], src[from * 4 + 2]) : [0, 0, 0];
+      const a = cov * (0.55 + 0.45 * prof);
+      out.data.set([r, gg, b, 255], i * 4); alpha.data.set([a * 255, a * 255, a * 255, 255], i * 4);
+      if (a > 0.3) { sr += r; sg += gg; sb += b; sn++; }
+      colMax[px] = Math.max(colMax[px], a);
+    }
+    const avg = sn ? [sr / sn, sg / sn, sb / sn].map(Math.round) : [255, 236, 205];
+    for (let i = 0; i < N; i++) if (out.data[i * 4] + out.data[i * 4 + 1] + out.data[i * 4 + 2] === 0) out.data.set([...avg, 255], i * 4);
+    gc.fillStyle = `rgb(${avg.join(',')})`; gc.fillRect(x - 4 * k, y - 4 * k, w + 8 * k, h + 8 * k);
+    gc.putImageData(out, x, y); ga.putImageData(alpha, x, y);
+    if (c.shape !== 'wide') return;
+    const runs = [];
+    for (let px = 0, s0 = -1; px <= w; px++) {
+      const on = px < w && colMax[px] > 0.08;
+      if (on && s0 < 0) s0 = px; else if (!on && s0 >= 0) { if (runs.length && s0 - runs[runs.length - 1][1] < h * 0.03) runs[runs.length - 1][1] = px; else runs.push([s0, px]); s0 = -1; }
+    }
+    segs[c.ids[0]] = runs.filter(([a, b]) => b - a > h * 0.12).map(([a, b]) => [+(a / w).toFixed(4), +(b / w).toFixed(4)]);
+  };
 
   for (const c of cells) {
     const [x, y, w, h] = c.rect.map((v) => v * k), cut = c.style === 'letters' || c.style === 'crown', [c0, c1, c2] = c.colors;
     const col = cut ? { ink: c0, field: c1, accent: c2 ?? c0 } : { field: c0, ink: c1, accent: c2 ?? c1 }, L = c.logo;
+    if (c.style === 'neon') { neon(c, x, y, w, h, col, L); continue; }
     const layer = canvas(Math.ceil(w), Math.ceil(h)), g = layer.getContext('2d');
     const fill = (colour, bx, by, bw, bh) => { g.fillStyle = colour; g.fillRect(bx, by, bw, bh); };
     /** The lettering turned to read upwards in [bx, by, bw, bh], or stacked across it, whichever is larger. */
@@ -171,7 +245,8 @@ async function drawInPage({ cells, S, sheet, title }) {
       const R = Math.min(w, h) / 2;
       if (L.mark?.named) drawLogo(g, L, [w / 2 - R * 0.93, h / 2 - R * 0.93, R * 1.86, R * 1.86], col, { mode: 'mark' });
       else { g.strokeStyle = col.accent; g.lineWidth = R * 0.05; g.beginPath(); g.arc(w / 2, h / 2, R * 0.9, 0, Math.PI * 2); g.stroke(); drawLogo(g, { ...L, markV: 2.6 }, [w / 2 - R * 0.68, h / 2 - R * 0.6, R * 1.36, R * 1.2], col, { mode: 'v' }); }
-    } else { // blade, banner: the mark over the name
+    } else if (c.style === 'flag') drawLogo(g, L, [w * 0.1, h * 0.1, w * 0.8, h * 0.8], col, { mode: L.mark?.named ? 'mark' : 'v' }); // a blade brand on a square projecting sign
+    else { // blade, banner: the mark over the name
       const m = L.mark && !L.mark.named ? w * (c.style === 'banner' ? 0.66 : 0.74) : 0, ban = c.style === 'banner', e = ban ? h * 0.035 : 0;
       if (ban) { fill(col.accent, 0, 0, w, e); fill(col.accent, 0, h - e * 1.6, w, e * 1.6); }
       if (L.mark?.named) { drawLogo(g, L, [w * 0.06, w * 0.1 + e, w * 0.88, w * 0.88], col, { mode: 'mark' }); tall(w * 0.1, w * 1.06 + e, w * 0.8, h - w * 1.2 - e * 2.6); } else {
@@ -190,7 +265,7 @@ async function drawInPage({ cells, S, sheet, title }) {
   let b64 = '';
   for (let i = 0; i < out.length; i += 0x8000) b64 += String.fromCharCode.apply(null, out.subarray(i, i + 0x8000));
   b64 = btoa(b64);
-  if (!sheet) return { b64 };
+  if (!sheet) return { b64, segs };
 
   // the picture sheets: 5 x 6 tiles a page, each sign over a checkerboard (its alpha shows), the name and what it is under it
   const P = canvas(S, S);
@@ -215,7 +290,7 @@ async function drawInPage({ cells, S, sheet, title }) {
     });
     pages.push(pc.toDataURL('image/png'));
   }
-  return { b64, pages };
+  return { b64, pages, segs };
 }
 
 // ------------------------------------------------------------------ main
@@ -228,7 +303,7 @@ export async function signAtlas(opts) {
   const brands = brandsOf(names, logos);
   const light = (c) => parseInt(c.slice(1, 3), 16) * 0.3 + parseInt(c.slice(3, 5), 16) * 0.59 + parseInt(c.slice(5, 7), 16) * 0.11 > 150; // light cut-out letters: shown on a dark backdrop
   const sheet = [
-    ...brands.map((b) => ({ cells: [`brand:${b.id}`, ...(b.kind === 'fuel' ? [`canopy:${b.id}`] : [])], dark: b.sign === 'letters' && light(b.colors[0]), title: b.name, note: `${b.id} · ${b.kind} · ${b.scope} · ${b.livery ? 'van livery' : b.logo.kind} · ${b.sign}` })),
+    ...brands.map((b) => ({ cells: [`brand:${b.id}`, ...(b.kind === 'fuel' ? [`canopy:${b.id}`] : []), ...(b.sign === 'blade' ? [`flag:${b.id}`] : []), ...(OFF_FRONT.has(b.sign) ? [`front:${b.id}`] : []), ...(b.neon ? [`neon:${b.id}`] : [])], dark: b.sign === 'letters' && light(b.colors[0]), title: b.name, note: `${b.id} · ${b.kind} · ${b.scope} · ${b.livery ? 'van livery' : b.logo.kind} · ${b.sign}` })),
     ...names.places.map((p) => ({ cells: [`crown:${p.id}`, `board:${p.id}`], dark: light(placeLogo(p, brands, logos).colors[0]), title: p.name, note: `${p.id} · ${p.kind}${p.brand ? ` · ${p.brand}` : ` · ${logos.PLACES[p.id].kind}`}${p.landmark ? ` · landmark ${p.landmark}` : ''}` })),
   ], title = `${city}: invented names and logos (${brands.length} brands, ${names.places.length} places)`;
 
@@ -244,8 +319,10 @@ export async function signAtlas(opts) {
     });
     await page.goto('http://atlas.local/');
     const index = {};
+    let segs = {};
     for (const [tier, S] of [['desktop', 2048], ['phone', 1024]]) {
       const r = await page.evaluate(drawInPage, { cells, S, sheet: tier === 'desktop' && opts.sheet ? sheet : null, title });
+      if (tier === 'desktop') segs = r.segs;
       const data = new Uint8Array(Buffer.from(r.b64, 'base64'));
       const { buf, psnr } = await encodeKtx2({ data, width: S, height: S }, { codec: 'uastc', srgb: true, alpha: true, clamp: true, uastcLevel: 2, rdo: opts.rdo ?? 1 });
       const file = `signs-${S}.ktx2`;
@@ -262,11 +339,15 @@ export async function signAtlas(opts) {
     }
     const uv = ([x, y, w, h]) => [x / 2048, 1 - (y + h) / 2048, (x + w) / 2048, 1 - y / 2048].map((v) => +v.toFixed(5));
     const json = {
-      about: `Sign atlas of ${city}: the invented names and logos of samples/${city}-drive/names.json and logos.js, drawn by tools/sign-atlas.mjs. Not placed in the world yet.`,
+      about: `Sign atlas of ${city}: the invented names and logos of the city's names.json and logos.js and the national brands' (samples/shared/brands/), drawn by tools/sign-atlas.mjs; src/world/Signs.js places them.`,
       files: index,
       uv: '[u0, v0, u1, v1] in three.js UVs (v up from the bottom of the picture), the same in both files',
-      alpha: 'RGB is the sign by day; A its shape: 1 over a board, 0 outside a disc and around the strokes of crowns and channel letters',
+      alpha: "RGB is the sign by day; A its shape: 1 over a board, 0 outside a disc and around the strokes of crowns and channel letters; a neon cell's A is its tubes' cross-section",
       cells: Object.fromEntries(cells.flatMap((c) => c.ids.map((id) => [id, uv(c.rect)])).sort(([a], [b]) => a.localeCompare(b))),
+      neon: segs, // a wide neon cell's letters: [u0, u1] spans of the cell's width
+      // what the game reads: each brand's kind, scope, sign shape, colours, shop, neon and ad flags; each place's map records
+      brands: brands.map((b) => ({ id: b.id, kind: b.kind, scope: b.scope, sign: b.sign, colors: b.colors, ...(isShop(b) && { shop: true }), ...(b.neon && { neon: true }), ...(b.ad && { ad: true }), ...(b.livery && { livery: b.livery }) })),
+      places: names.places.map((p) => ({ id: p.id, kind: p.kind, records: p.records, ...(p.landmark && { landmark: p.landmark }) })),
     };
     await fs.writeFile(path.join(out, 'signs.json'), JSON.stringify(json, null, 1) + '\n');
   } finally { await browser.close(); }

@@ -27,7 +27,7 @@ import fs from 'node:fs';
 import { LIVERIES } from '../../src/world/Liveries.js';
 import { pointInRing } from '../../src/world/geom.js';
 import { FACES, faceClass } from '../logo-draw.mjs';
-import { SIGNS, readNames, brandsOf, placeLogo } from '../sign-atlas.mjs';
+import { SIGNS, isShop, readNames, brandsOf, placeLogo } from '../sign-atlas.mjs';
 import { parseArgs } from './lib.mjs';
 import { isMain } from '../cli.mjs';
 
@@ -82,9 +82,6 @@ const KINDS = {
     'menswear', 'music store', 'surf shop', 'sunglasses', 'cigars'],
   bank: ['bank', 'insurance'], team: ['football team', 'soccer team', 'basketball team', 'stadium', 'arena'],
 };
-/** Kinds with no shop front of their own: their signs are on towers, stadiums, stations, screens and vans. */
-const NO_SHOP = new Set(['fuel', 'car maker', 'airline', 'soft drinks', 'beer', 'power company', 'paper company', 'cable and internet', 'transit',
-  'coach line', 'insurance', ...KINDS.team]);
 /** Kinds whose sign may be a roadside pylon. */
 const ROADSIDE = new Set(['fuel', 'car wash', 'parking', 'convenience', 'burger', 'chicken', 'hotel', 'van rental', 'tyres', 'auto parts']);
 const COLOURS = ['red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'brown', 'black', 'white', 'grey'];
@@ -284,7 +281,7 @@ export async function checkNames(city = 'atlanta', targets = denyTargets(denyLis
   }
   // the city's whole set, the national brands in
   const national = own.filter((b) => b.scope === 'national').length, ad = own.filter((b) => b.ad).length;
-  const shops = own.filter((b) => !NO_SHOP.has(b.kind) && b.sign !== 'banner'), neon = shops.filter((b) => b.neon).length;
+  const shops = own.filter(isShop), neon = shops.filter((b) => b.neon).length;
   const localShops = shops.filter((b) => !shared.has(b.id)), signed = (s) => localShops.filter((b) => s.includes(b.sign)).length;
   const front = signed(['band', 'box', 'letters']), projecting = signed(['blade', 'disc']);
   if (alone) for (const l of LIVERIES) { if (!l.plain && !brands.some((b) => b.livery === l.id)) bad(`van livery ${l.id} is not a brand`); }
