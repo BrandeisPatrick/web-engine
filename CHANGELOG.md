@@ -21,7 +21,9 @@
     off by more than 8 of 255 (Atlanta), mostly the leaves' alpha-tested edges; no 4 x 4 blocks in the close shots of
     facades and signs. The load: 0.4 to 0.6 s longer on the desktop tier (the encoding 1.1 to 1.2 s), 0.3 to
     0.6 s on the phone tier (ETC2 the slower), all under the loading screen; no long frame after it; the played
-    frame as before (night New York median 12.6 ms, Atlanta 14.7, no shader compiled after ready).
+    frame as before (night New York median 12.6 ms, Atlanta 14.7, no shader compiled after ready). The GPU frame
+    is cheaper in every bench pose (`perf-ab`, base and tip alternated twice): 0.38 to 0.65 ms on Atlanta's desktop
+    tier (3 to 4 %), 0.19 to 0.27 ms on night New York's, 0.06 to 0.08 ms on the phone tiers (2 %).
   - Left as they were, from the pictures: the ground sets' normal maps (BC1's coarse normals sparkle on night New
     York's wet road) and the shop interiors (a room's photo seen up close shows the blocks).
   - The phone tier keeps its 512 photo sets. Compressed, the 1024 sets would fit its memory (142 MB for Atlanta,
