@@ -24,6 +24,7 @@
 // 2048 x 4096 RGBA with mips, 42.7 MiB on the GPU (1024 x 2048: 10.7 MiB), 55 of its 56 cells used.
 import * as THREE from 'three';
 import { markCompressible } from '../render/TextureCompress.js';
+import { newCanvas } from './SignText.js';
 
 export const LIVERY_COLS = 4, LIVERY_ROWS = 14, LIVERY_CELLS = LIVERY_COLS * LIVERY_ROWS;
 /** Gutters, as a share of a cell's width (u) and of a band's height (v); the shader insets by the same. */
@@ -144,11 +145,6 @@ export function setLiveryAtlasWidth(px) {
   _width = px;
   if (_atlas) drawAtlas();
 }
-
-const newCanvas = (w, h) => {
-  if (typeof document !== 'undefined') { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
-  return typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : null;
-};
 
 /**
  * The livery atlas: a mip-mapped CanvasTexture, drawn when a material first asks for it after a van body registered

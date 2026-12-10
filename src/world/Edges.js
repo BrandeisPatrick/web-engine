@@ -47,6 +47,7 @@ import { mulberry32, hash2, pnoise, smoothstep, gridAngles, quadOf } from './geo
 import { edt2d } from './Water.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { releaseArray } from '../render/Memory.js';
+import { newCanvas, shrinkText } from './SignText.js';
 
 const MODULE = 2;                                   // m: a piece along the wall's line
 const RUN = { motorway: 260, trunk: 200, primary: 200, secondary: 140 }; // m drawn past the outline (other streets 60)
@@ -585,12 +586,11 @@ const WU = [(CELL.white[0] + CELL.white[2]) / 2, (CELL.white[1] + CELL.white[3])
 
 /** The sign faces, the arrow board's lamps and the fence's boards on one canvas (generic text, no marks). */
 function makeAtlas() {
-  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 256;
-  const g = cv.getContext('2d'), F = '"Helvetica Neue", Helvetica, Arial, sans-serif';
+  const cv = newCanvas(512, 256), g = cv.getContext('2d');
   g.textAlign = 'center'; g.textBaseline = 'middle';
   const plate = (x, bg, lines) => {
     g.fillStyle = bg; g.fillRect(x, 0, 256, 128); g.strokeStyle = '#111'; g.lineWidth = 7; g.strokeRect(x + 8, 8, 240, 112);
-    g.fillStyle = '#111'; lines.forEach((t, i) => { let s = 46; do { g.font = `bold ${s}px ${F}`; s -= 2; } while (g.measureText(t).width > 216); g.fillText(t, x + 128, 64 + (i - (lines.length - 1) / 2) * 44); });
+    g.fillStyle = '#111'; lines.forEach((t, i) => shrinkText(g, t, x + 128, 64 + (i - (lines.length - 1) / 2) * 44, 216, 46));
   };
   plate(0, '#f2f1ea', ['ROAD', 'CLOSED']);
   plate(256, '#f08a12', ['ALL TRAFFIC', 'MUST EXIT']);

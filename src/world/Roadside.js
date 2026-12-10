@@ -34,6 +34,7 @@ import { clamp, pointInRing } from './geom.js';
 import { planExits, mirrorPiece } from './Exits.js';
 import { markCompressible } from '../render/TextureCompress.js';
 import { LevelClock } from '../render/LODGroup.js';
+import { newCanvas, shrinkText } from './SignText.js';
 
 const GLOW = { Roadside: 0, Reflector: 1, Lamp: 2 };
 const CLASS = (p) => (/^(gantry|light)/.test(p) ? 'big' : /^sign/.test(p) ? 'sign' : /^(guardrail|median)/.test(p) ? 'run' : 'small');
@@ -523,13 +524,8 @@ function destination(net, Rr, freeway, of) {
 }
 
 // ------------------------------------------------------------------ sign faces (a canvas atlas)
-const FONT = '"Helvetica Neue", Helvetica, Arial, sans-serif';
 const GREEN = '#0b6b3c', ABBR = { Street: 'St', Avenue: 'Ave', Boulevard: 'Blvd', Drive: 'Dr', Road: 'Rd', Parkway: 'Pkwy', Place: 'Pl', Expressway: 'Expy', Northeast: 'NE', Northwest: 'NW', Southeast: 'SE', Southwest: 'SW' };
 const shortName = (n) => String(n || '').split(/\s+/).map((w, i, a) => (ABBR[w] || (i > 0 && i === a.length - 1 && /^(North|South|East|West)$/.test(w) ? w[0] : w))).join(' ');
-function fit(ctx, text, x, y, maxW, size, weight = 'bold') {
-  let s = size; do { ctx.font = `${weight} ${s}px ${FONT}`; s -= 2; } while (ctx.measureText(text).width > maxW && s > 8);
-  ctx.fillText(text, x, y);
-}
 function arrow(ctx, x, y, s, ang) { // a thick arrow pointing at angle ang (0 up, + clockwise)
   ctx.save(); ctx.translate(x, y); ctx.rotate(ang); ctx.beginPath();
   ctx.moveTo(0, -s); ctx.lineTo(s * 0.6, -s * 0.25); ctx.lineTo(s * 0.2, -s * 0.25); ctx.lineTo(s * 0.2, s); ctx.lineTo(-s * 0.2, s); ctx.lineTo(-s * 0.2, -s * 0.25); ctx.lineTo(-s * 0.6, -s * 0.25);
@@ -540,7 +536,7 @@ function drawFace(ctx, k, w, h) {
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   if (kind === 'speed') {
     ctx.fillStyle = '#f2f2ee'; ctx.fillRect(0, 0, w, h); ctx.strokeStyle = '#111'; ctx.lineWidth = w * 0.04; ctx.strokeRect(w * 0.06, w * 0.06, w * 0.88, h - w * 0.12);
-    ctx.fillStyle = '#111'; fit(ctx, 'SPEED', w / 2, h * 0.2, w * 0.8, h * 0.15); fit(ctx, 'LIMIT', w / 2, h * 0.38, w * 0.8, h * 0.15); fit(ctx, a, w / 2, h * 0.68, w * 0.8, h * 0.36);
+    ctx.fillStyle = '#111'; shrinkText(ctx, 'SPEED', w / 2, h * 0.2, w * 0.8, h * 0.15); shrinkText(ctx, 'LIMIT', w / 2, h * 0.38, w * 0.8, h * 0.15); shrinkText(ctx, a, w / 2, h * 0.68, w * 0.8, h * 0.36);
     return;
   }
   if (kind === 'merge') { // yellow diamond with a merging lane symbol
@@ -560,17 +556,17 @@ function drawFace(ctx, k, w, h) {
   ctx.fillStyle = GREEN; ctx.fillRect(0, 0, w, h);
   ctx.strokeStyle = '#f4f4f0'; ctx.lineWidth = Math.max(3, h * 0.025); const m = h * 0.045; ctx.strokeRect(m, m, w - 2 * m, h - 2 * m);
   ctx.fillStyle = '#f4f4f0';
-  if (kind === 'gore') { fit(ctx, 'EXIT', w / 2, h * 0.36, w * 0.8, h * 0.36); arrow(ctx, w / 2, h * 0.72, h * 0.17, (+a > 0 ? 1 : -1) * Math.PI / 4); return; }
+  if (kind === 'gore') { shrinkText(ctx, 'EXIT', w / 2, h * 0.36, w * 0.8, h * 0.36); arrow(ctx, w / 2, h * 0.72, h * 0.17, (+a > 0 ? 1 : -1) * Math.PI / 4); return; }
   if (kind === 'exit') {
     const name = shortName(a) || 'Exit', words = name.split(' ');
     const lines = words.length > 2 && name.length > 14 ? [words.slice(0, Math.ceil(words.length / 2)).join(' '), words.slice(Math.ceil(words.length / 2)).join(' ')] : [name];
-    lines.forEach((l, i) => fit(ctx, l, w / 2, h * (lines.length > 1 ? 0.25 + i * 0.22 : 0.33), w * 0.86, h * 0.2, '600'));
-    fit(ctx, 'EXIT', w * 0.36, h * 0.77, w * 0.5, h * 0.2);
+    lines.forEach((l, i) => shrinkText(ctx, l, w / 2, h * (lines.length > 1 ? 0.25 + i * 0.22 : 0.33), w * 0.86, h * 0.2, '600'));
+    shrinkText(ctx, 'EXIT', w * 0.36, h * 0.77, w * 0.5, h * 0.2);
     arrow(ctx, w * 0.74, h * 0.76, h * 0.13, (+b > 0 ? 1 : -1) * Math.PI / 4);
     return;
   }
-  fit(ctx, shortName(a), w / 2, h * 0.36, w * 0.86, h * 0.22, '600'); // thru: the freeway's name and direction
-  fit(ctx, b, w / 2, h * 0.68, w * 0.7, h * 0.17);
+  shrinkText(ctx, shortName(a), w / 2, h * 0.36, w * 0.86, h * 0.22, '600'); // thru: the freeway's name and direction
+  shrinkText(ctx, b, w / 2, h * 0.68, w * 0.7, h * 0.17);
   arrow(ctx, w * 0.12, h * 0.68, h * 0.1, 0); arrow(ctx, w * 0.88, h * 0.68, h * 0.1, 0);
 }
 
@@ -585,7 +581,7 @@ function buildAtlas(faces, pieces) {
     cells.push([k, x, y, w, h]); x += w + 4; row = Math.max(row, h);
   }
   const H = THREE.MathUtils.ceilPowerOfTwo(Math.max(64, y + row));
-  const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
+  const canvas = newCanvas(W, H);
   const ctx = canvas.getContext('2d'), uv = new Map();
   for (const [k, cx, cy, w, h] of cells) { ctx.save(); ctx.translate(cx, cy); drawFace(ctx, k, w, h); ctx.restore(); uv.set(k, [cx / W, cy / H, (cx + w) / W, (cy + h) / H]); }
   const texture = new THREE.CanvasTexture(canvas);
