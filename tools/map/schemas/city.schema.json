@@ -1,0 +1,130 @@
+{
+  "title": "city.json: a baked city map",
+  "v": 2,
+  "file": "samples/public/<city>/map/city.json; test/fixtures/map-outline.json, road-merges.json, long-map.mjs's output",
+  "writer": "tools/bake-map.mjs (bake, --update, --add), tools/map-edits.mjs (edits), tools/fit-roads.mjs (fit), samples/chicago-drive/tools/bake-lake-el.mjs (Chicago: land, el)",
+  "readers": "src/world/MapData.js (loadMapData, prepareMapData) and MapWorld; tools/checks/*, tools/split-map.mjs, every map test",
+  "description": "v 2 adds a map that is not a square (charted, parts, ends, starts, ground); a v 1 map is charted over its bounds. The engine needs only buildings and roads (MapData.validateMapData); the bake always writes v, source, generated, center, size, outer, bounds and every list of newLists(). A field the bake does not write but a file carries is listed with its origin.",
+  "type": "object",
+  "required": ["buildings", "roads"],
+  "additionalProperties": false,
+  "properties": {
+    "comment": { "$ref": "#/definitions/text" },
+    "source": { "type": "string", "description": "overpass, osm-api (the bake's fallback), synthetic, fixture" },
+    "generated": { "type": "string", "description": "ISO time of the bake" },
+    "center": { "$ref": "#/definitions/latlon" },
+    "size": { "type": "number", "min": 0, "description": "the longer side of the charted box, m" },
+    "outer": { "anyOf": [{ "type": "number", "min": 0 }, { "$ref": "#/definitions/box" }], "description": "the land square's edge round the centre (m), or a box (MapData.outerBake)" },
+    "bounds": { "$ref": "#/definitions/box" },
+    "buildings": { "type": "array", "items": { "$ref": "#/definitions/building" } },
+    "roads": { "type": "array", "items": { "$ref": "#/definitions/road" } },
+    "water": { "type": "array", "items": { "$ref": "#/definitions/area" } },
+    "land": { "type": "array", "items": { "$ref": "#/definitions/area" } },
+    "piers": { "type": "array", "items": { "$ref": "#/definitions/area" } },
+    "plazas": { "type": "array", "items": { "$ref": "#/definitions/area" } },
+    "parks": { "type": "array", "items": { "$ref": "#/definitions/park" } },
+    "parking": { "type": "array", "items": { "$ref": "#/definitions/parking" } },
+    "rail": { "type": "array", "items": { "$ref": "#/definitions/track" } },
+    "el": { "type": "array", "items": { "$ref": "#/definitions/elevated" } },
+    "trees": { "$ref": "#/definitions/points" },
+    "signals": { "$ref": "#/definitions/points" },
+    "lamps": { "$ref": "#/definitions/points" },
+    "uses": { "type": "array", "items": { "$ref": "#/definitions/use" } },
+    "pois": { "type": "array", "items": { "$ref": "#/definitions/poi" } },
+    "grounds": { "type": "array", "items": { "$ref": "#/definitions/ground" } },
+    "stations": { "type": "array", "items": { "$ref": "#/definitions/station" } },
+    "platforms": { "type": "array", "items": { "$ref": "#/definitions/platform" } },
+    "charted": { "type": "array", "items": { "$ref": "#/definitions/ring" }, "description": "v 2: the outline's outer rings, no holes" },
+    "parts": { "type": "array", "items": { "$ref": "#/definitions/part" }, "description": "v 2: what the outline is made of (area.json's parts without their shapes)" },
+    "ends": { "type": "array", "items": { "$ref": "#/definitions/end" }, "description": "v 2: where a drivable road leaves the outline" },
+    "starts": { "type": "array", "items": { "$ref": "#/definitions/start" }, "description": "v 2: from area.json" },
+    "ground": { "enum": ["land", "water"], "description": "v 2: what lies where nothing is mapped" }
+  },
+  "definitions": {
+    "flag": { "const": 1 },
+    "building": {
+      "type": "object", "required": ["p", "h"], "additionalProperties": false,
+      "properties": {
+        "p": { "$ref": "#/definitions/ring" }, "hl": { "$ref": "#/definitions/holes" },
+        "h": { "type": "number", "min": 0, "description": "top, m" }, "mh": { "type": "number", "min": 0, "description": "foot (min height), m" },
+        "lv": { "type": "number", "min": 0, "description": "levels" }, "t": { "type": "string", "description": "building type" },
+        "r": { "type": "string", "description": "roof shape" }, "rh": { "type": "number", "min": 0, "description": "roof height" },
+        "c": { "type": "string", "description": "colour" }, "m": { "type": "string", "description": "material" }, "rc": { "type": "string", "description": "roof colour" },
+        "n": { "type": "string" }, "part": { "$ref": "#/definitions/flag" },
+        "f": { "type": "array", "items": { "type": "string" }, "minItems": 1, "description": "facility kinds in it" },
+        "sd": { "type": "integer", "description": "start date (year): Atlanta's first bake only; nothing writes or reads it now" }
+      }
+    },
+    "road": {
+      "type": "object", "required": ["p", "c"], "additionalProperties": false,
+      "properties": {
+        "p": { "$ref": "#/definitions/polyline" }, "c": { "$ref": "#/definitions/roadClass" },
+        "l": { "type": "integer", "min": 1, "max": 10, "description": "lanes" }, "o": { "$ref": "#/definitions/flag", "description": "one-way, along p" },
+        "w": { "type": "number", "min": 0, "description": "paved width, m" }, "n": { "type": "string" },
+        "b": { "$ref": "#/definitions/flag", "description": "a bridge" },
+        "g": { "type": "array", "items": { "enum": [0, 1] }, "minItems": 2, "maxItems": 2, "description": "a bridge's ends on the ground [start, end]" },
+        "ly": { "type": "number", "min": 0, "description": "layer" },
+        "x": { "type": "array", "items": { "type": "integer", "min": 0 }, "description": "indices of p that are junctions" },
+        "sv": { "type": "string", "description": "OpenStreetMap service value" },
+        "bk": { "type": "array", "items": { "enum": [0, 1, 2] }, "minItems": 2, "maxItems": 2, "description": "bike lanes [left, right]: 1 painted, 2 a track" },
+        "sw": { "type": "number", "min": 0, "description": "sidewalk each side, m (fit-roads walkWidths)" },
+        "u": { "$ref": "#/definitions/flag", "description": "kept under a deck, railway or building" },
+        "ex": { "$ref": "#/definitions/flag", "description": "a trunk that is an expressway" }
+      }
+    },
+    "area": {
+      "type": "object", "required": ["p"], "additionalProperties": false,
+      "properties": { "p": { "$ref": "#/definitions/ring" }, "hl": { "$ref": "#/definitions/holes" } }
+    },
+    "park": {
+      "type": "object", "required": ["p", "k"], "additionalProperties": false,
+      "properties": { "p": { "$ref": "#/definitions/ring" }, "hl": { "$ref": "#/definitions/holes" }, "k": { "type": "string", "description": "leisure, landuse or natural value" } }
+    },
+    "parking": {
+      "type": "object", "required": ["p"], "additionalProperties": false,
+      "properties": {
+        "p": { "$ref": "#/definitions/ring" }, "hl": { "$ref": "#/definitions/holes" },
+        "a": { "type": "array", "items": { "$ref": "#/definitions/polyline" }, "description": "aisles (bake-map lotAisles)" }
+      }
+    },
+    "track": {
+      "type": "object", "required": ["p", "k"], "additionalProperties": false,
+      "properties": {
+        "p": { "$ref": "#/definitions/polyline" }, "k": { "enum": ["rail", "light_rail", "tram", "narrow_gauge", "funicular", "subway"] },
+        "b": { "$ref": "#/definitions/flag" }, "e": { "$ref": "#/definitions/flag", "description": "in the street" },
+        "ly": { "type": "number", "min": 0 },
+        "pt": { "type": "array", "items": { "enum": [0, 1] }, "minItems": 2, "maxItems": 2, "description": "[start, end]: 1 where it goes under (a portal)" }
+      }
+    },
+    "elevated": {
+      "description": "an elevated railway the game builds, one polyline per track (Chicago's L)",
+      "type": "object", "required": ["p"], "additionalProperties": false,
+      "properties": { "p": { "$ref": "#/definitions/polyline" }, "m": { "$ref": "#/definitions/flag", "description": "a movable span" } }
+    },
+    "use": {
+      "type": "object", "required": ["p", "k"], "additionalProperties": false,
+      "properties": { "p": { "$ref": "#/definitions/ring" }, "hl": { "$ref": "#/definitions/holes" }, "k": { "enum": ["yard", "campus", "grounds", "works", "site", "vacant"], "description": "LAND in src/world/standard.js" } }
+    },
+    "poi": { "type": "array", "prefixItems": [{ "type": "number" }, { "type": "number" }, { "type": "string" }], "minItems": 3, "maxItems": 3, "description": "[x, z, kind]" },
+    "ground": {
+      "type": "object", "required": ["p", "k"], "additionalProperties": false,
+      "properties": { "p": { "$ref": "#/definitions/ring" }, "hl": { "$ref": "#/definitions/holes" }, "k": { "type": "string" }, "n": { "type": "string" } }
+    },
+    "station": {
+      "type": "object", "required": ["p", "k"], "additionalProperties": false,
+      "properties": { "p": { "$ref": "#/definitions/point" }, "k": { "enum": ["station", "halt"] }, "m": { "type": "string", "description": "subway, light_rail, train, tram" }, "n": { "type": "string" } }
+    },
+    "platform": {
+      "type": "object", "required": ["p"], "additionalProperties": false,
+      "properties": { "p": { "$ref": "#/definitions/polyline" }, "a": { "$ref": "#/definitions/flag", "description": "p is a ring" }, "m": { "type": "string" } }
+    },
+    "part": {
+      "type": "object", "required": ["name", "kind"], "additionalProperties": false,
+      "properties": { "name": { "type": "string" }, "kind": { "enum": ["core", "district", "corridor"] }, "ref": { "type": "string" } }
+    },
+    "end": {
+      "type": "object", "required": ["p", "h", "c"], "additionalProperties": false,
+      "properties": { "p": { "$ref": "#/definitions/point" }, "h": { "type": "number", "description": "the road's heading there, facing out" }, "c": { "$ref": "#/definitions/roadClass" }, "n": { "type": "string" } }
+    }
+  }
+}
