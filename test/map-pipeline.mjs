@@ -3,8 +3,9 @@
 // before a build; a dry run that writes nothing; a build that runs the edits and fit stages (the edit applied, stamps
 // and reports written); a second build that runs none; the edits file changed in its text only (edits runs again, fit
 // does not: city.json came out the same); a new edit (edits, then fit, which reads what edits wrote; a step on a way
-// not in the map reported with its place); --force; a manifest with an option no stage has; the generated docs up to
-// date; and status and a dry run on the four cities' manifests (read only).
+// not in the map reported with its place); --force; --adopt (a city never built stamped as it is, its map untouched); a
+// manifest with an option no stage has; the generated docs up to date; and status and a dry run on the four cities'
+// manifests (read only).
 //   node test/map-pipeline.mjs
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -74,6 +75,13 @@ try {
   check('a step on a way not in the map is in the report with its place', rep2.counts.skipped === 1 && rep2.issues.length === 1 && String(rep2.issues[0].at) === '1,2', JSON.stringify(rep2.issues));
   check('and the build after it runs none', ran(map(manifest, 'build').out) === '');
   check('--force runs every stage', ran(map(manifest, 'build', '--force').out) === 'edits,fit');
+
+  fs.rmSync(cache, { recursive: true });
+  const kept = fs.readFileSync(cityFile, 'utf8');
+  r = map(manifest, 'build', '--adopt');
+  check('--adopt on a city never built stamps its stages as they are: nothing runs, the map is not rewritten', r.code === 0 && ran(r.out) === ''
+    && /edits\s+adopted/.test(r.out) && /fit\s+adopted/.test(r.out) && fs.readFileSync(cityFile, 'utf8') === kept, r.out);
+  check('and the build after it runs none', ran(map(manifest, 'build').out) === '' && /fit\s+fresh/.test(map(manifest, 'status').out));
 
   const bad = path.join(tmp, 'bad.manifest.json');
   write(bad, { ...json(manifest), stages: { fit: { width: 3 } } });

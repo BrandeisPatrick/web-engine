@@ -15,7 +15,7 @@ import { TOOLS, USAGE, cityStages, scriptsOf, tool } from './registry.mjs';
 const FROM = 'edits';
 const STAGES = TOOLS.filter((t) => t.kind === 'stage');
 const SPEC = {
-  from: { type: 'string', def: FROM }, force: { type: 'bool' }, 'dry-run': { type: 'bool' }, only: { type: 'string' },
+  from: { type: 'string', def: FROM }, force: { type: 'bool' }, adopt: { type: 'bool' }, 'dry-run': { type: 'bool' }, only: { type: 'string' },
   gpu: { type: 'bool' }, network: { type: 'bool' }, check: { type: 'bool' },
 };
 
@@ -85,6 +85,8 @@ async function build(city, o) {
     const c = context(city, t, o.force), key = keyOf(city, t), files = filesOf(city, t);
     const why = o.force ? 'forced' : staleReason(city, t.id, key, files, dirty);
     if (!why) { row(t.id, 'fresh'); settled.push([t, key, files]); continue; }
+    // --adopt: the files as they are taken as this stage's output (a committed map is not rewritten by the stages)
+    if (o.adopt) { row(t.id, o.dryRun ? 'would adopt' : 'adopted', `${why}: stamped as it is, not run`); settled.push([t, key, files]); continue; }
     if (o.dryRun) {
       row(t.id, 'would run', `${why}: ${commands(t, c).map((a) => `node ${a.join(' ')}`).join(' && ')}`);
       for (const n of t.outputs) if (city.files[n]) dirty.add(city.files[n]);

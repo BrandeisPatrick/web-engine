@@ -34,7 +34,9 @@ edit it by hand (\`node tools/map/run.mjs docs --check\` fails when it differs).
 The toolchain that makes a city's map sits beside the engine, under the games: one command runs a city's stages in
 order, its gates, and its reports and views. A stage is skipped while its inputs, its options and its script (with
 every local module the script imports) are unchanged and its outputs are there; a build starts from the committed
-\`city.json\` (the stages from \`edits\` on) until a full re-bake is shown to reproduce a city's map. Every fact about
+\`city.json\` (the stages from \`edits\` on) until a full re-bake is shown to reproduce a city's map. Running those
+stages over a committed map changes it wherever the tools changed since it was made; \`build --adopt\` instead stamps
+them as they are, so a city is tracked from its committed map and only a later change runs them. Every fact about
 a city comes from its manifest, \`samples/<page>/city.manifest.json\` (in it a bare file name is in the city's folder,
 any other path is from the repository root). Stamps and reports go to \`.cache/map/<city>/\`, not committed: a tool's
 report is \`reports/<tool>.json\`, \`{ stage, city, ok, counts, issues: [{ t, at: [x, z] }], ms }\`.

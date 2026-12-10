@@ -22,9 +22,10 @@ import path from 'node:path';
 /** The command line (tools/map/run.mjs prints it; docs/MAP_TOOLS.md shows it). */
 export const USAGE = `node tools/map/run.mjs <city> <command> [flags]      (<city>: an id, or the path of a city.manifest.json)
   status                                  each stage: fresh, stale (and why), pending or opt-in
-  build [--from=<stage>] [--force] [--dry-run] [--network]
+  build [--from=<stage>] [--force] [--adopt] [--dry-run] [--network]
                                           run the stale stages in order, from the committed city.json (--from=edits);
-                                          --from=fetch re-bakes from OpenStreetMap (network); --dry-run runs nothing
+                                          --from=fetch re-bakes from OpenStreetMap (network); --adopt stamps them as
+                                          they are instead (the committed map taken as built); --dry-run runs nothing
   check [--only=<id,...>] [--gpu] [--network]
                                           the gates in order, one report each; exit 1 when a judged gate fails
                                           (the gates of npm run map:check give its verdict; real-map needs --network)
