@@ -32,6 +32,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { polygonToBoxes } from '@vibe/engine/physics';
 import { pointInRing } from '@vibe/engine/world';
+import { markMaterialMaps } from '@vibe/engine/render';
 
 const LODS = ['near', 'mid', 'far'];
 const centre = (p) => { let x = 0, z = 0; for (const q of p) { x += q[0]; z += q[1]; } return [x / p.length, z / p.length]; };
@@ -76,6 +77,7 @@ export async function loadLandmarks(base, { anisotropy = 1 } = {}) {
     const gltf = await loader.loadAsync(base + L.file), levels = {};
     for (const [lod, node] of Object.entries(L.nodes)) levels[lod] = gltf.scene.getObjectByName(THREE.PropertyBinding.sanitizeNodeName(node));
     gltf.scene.traverse((o) => { if (o.isMesh) o.material = materials[o.material.name] ||= o.material; }); // one per tile
+    markMaterialMaps(gltf.scene);
     return { id, x: L.origin[0], z: L.origin[1], h: L.height, r: L.footprint_radius, scene: gltf.scene, levels, triangles: L.triangles };
   }));
   return { manifest, marks, materials };

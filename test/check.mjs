@@ -1,6 +1,7 @@
 // The two test levels (AGENTS.md "Commands"):
 //   npm run check        quick, for every change: the Node suites, the type check, the build, and the quick browser
-//                        scripts (two starters, Chicago and Atlanta loaded, the Night NYC drive, the city picker, the sound kit, the game shell, the HOWTO recipes)
+//                        scripts (two starters, Chicago and Atlanta loaded, the Night NYC drive, the city picker, the sound kit, the game shell, the HOWTO recipes,
+//                        the texture block encoder)
 //   npm run check:full   before `npm run deploy` or a release: the quick level, then smoke, the feature matrix,
 //                        the played frame, phone-start, drive-feel, car-camera, flicker and perf
 // Runs the steps in order with their output as it comes, stops at the first failing step and ends with a table:
@@ -25,6 +26,7 @@ const QUICK = [
   'node test/browser/sound-check.mjs',
   'node test/browser/shell.mjs --out=test/browser/out/shell',
   'node test/browser/howto.mjs',
+  'node test/browser/texture-compress.mjs',
 ];
 const FULL = [
   ...QUICK,

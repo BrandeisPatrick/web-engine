@@ -12,6 +12,7 @@
 //   bench / shelter / meter / newsBox / mailbox: front faces -Z  ·  utility pole: crossarm along X
 import * as THREE from 'three';
 import { PartBuilder } from './Vehicles.js';
+import { markCompressible } from '../render/TextureCompress.js';
 
 // ------------------------------------------------------------------ vertex materials
 export const FM = {
@@ -500,7 +501,7 @@ export function buildSignAtlas(names = [], style = {}) {
   tex.anisotropy = 8;
   tex.generateMipmaps = true;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
-  out.texture = tex;
+  out.texture = markCompressible(tex, 'rgba'); // alpha-tested sign blades
   return out;
 }
 

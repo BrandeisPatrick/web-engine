@@ -28,7 +28,7 @@ before `npm run deploy` or a release** (about 9 minutes). Both need Chrome and t
 |---|---|
 | `npm ci` | Install (Node 20.19 or newer) |
 | `npm run dev` | Dev server at http://localhost:5190 (port is strict: stop it when done) |
-| `npm run check` | The quick level: `npm test`, `npm run types:check`, `npm run build`, then in headless Chrome `check-page` on both starters, `nyc-drive`, `city-picker`, `sound-check`, `shell` and `howto` |
+| `npm run check` | The quick level: `npm test`, `npm run types:check`, `npm run build`, then in headless Chrome `check-page` on both starters, `nyc-drive`, `city-picker`, `sound-check`, `shell`, `howto` and `texture-compress` |
 | `npm run check:full` | The quick level, then `npm run smoke`, `feature-matrix`, `played-frame`, `phone-start`, `drive-feel`, `car-camera`, `flicker` and `npm run perf` (exit code 2: perf's noise, run it again) |
 | `npm test` | Every Node suite in `test/all.mjs`, no browser (includes the docs and recipe checks); in parallel, one process per CPU but one (`npm test -- --jobs=1` runs them one at a time) |
 | `npm run types && npm run types:check` | Emit `types/` from the JSDoc, then compile a strict TypeScript consumer |

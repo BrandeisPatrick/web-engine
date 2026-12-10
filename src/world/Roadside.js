@@ -32,6 +32,7 @@ import { profileAt } from './RoadMerges.js';
 import { BRIDGE, ROADSIDE as RS } from './standard.js';
 import { clamp, pointInRing } from './geom.js';
 import { planExits, mirrorPiece } from './Exits.js';
+import { markCompressible } from '../render/TextureCompress.js';
 
 const GLOW = { Roadside: 0, Reflector: 1, Lamp: 2 };
 const CLASS = (p) => (/^(gantry|light)/.test(p) ? 'big' : /^sign/.test(p) ? 'sign' : /^(guardrail|median)/.test(p) ? 'run' : 'small');
@@ -88,7 +89,7 @@ export async function parseRoadsideKit(files, { base = '' } = {}) {
   if (base) {
     const L = new THREE.TextureLoader();
     const [map, normalMap, arm] = await Promise.all(['sheet_diff', 'sheet_nor', 'sheet_arm'].map((f) => L.loadAsync(`${base}${f}.jpg`)));
-    for (const t of [map, normalMap, arm]) { t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; }
+    for (const t of [map, normalMap, arm]) { t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; markCompressible(t, 'rgb'); }
     map.colorSpace = THREE.SRGBColorSpace;
     Object.assign(material, { map, normalMap, aoMap: arm, roughnessMap: arm, metalnessMap: arm });
   } else { material.roughness = 0.7; material.metalness = 0.2; }
@@ -588,7 +589,7 @@ function buildAtlas(faces, pieces) {
   for (const [k, cx, cy, w, h] of cells) { ctx.save(); ctx.translate(cx, cy); drawFace(ctx, k, w, h); ctx.restore(); uv.set(k, [cx / W, cy / H, (cx + w) / W, (cy + h) / H]); }
   const texture = new THREE.CanvasTexture(canvas);
   texture.flipY = false; texture.colorSpace = THREE.SRGBColorSpace; texture.anisotropy = 4;
-  return { texture, uv };
+  return { texture: markCompressible(texture, 'rgb'), uv }; // opaque sign faces
 }
 /** A sign face plate with its uv (0..1 over the face) moved into the atlas cell r, top of the face at the cell's top. */
 function faceGeometry(f, r) {

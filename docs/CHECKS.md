@@ -41,6 +41,7 @@ system temp folder. Coordinates are the bake frame: metres from the map's centre
 | Does play hitch or compile a shader? | `node test/browser/played-frame.mjs [page]`; `--route` for the 60 s drive at any size | no frame over 50 ms, no compile in play | minutes; GPU | Miami's freeze at 80 km/h |
 | Does the highway drive hold a steady 30, and how far up the road does the city reach? | `node test/browser/played-frame.mjs --highway [page] [--quality=mobile] [--shots=dir] [--dist=dir]` | `highway: pass` (phone: no frame over 50 ms, triangles and heap inside the phone budgets; desktop: median inside 20 ms, no frame over 50 ms) | about 8 min a tier; GPU, main queue | "Highway speed: load further ahead, traffic to the horizon, cheap far buildings" (step 6 of the plan to grow the maps) |
 | Does it flicker? | `node test/browser/flicker.mjs`; `flicker-move.mjs` with the camera moving | within budget | minutes; GPU | The owner saw windows flash while the still test passed |
+| What do a city's textures cost on the GPU, and do they hold compressed? | `node tools/checks/texture-budget.mjs [view ...] [--psnr] [--shots=dir]`; the encoder alone: `node test/browser/texture-compress.mjs` (in `npm run check`) | measurements and pictures, no verdict; the encoder test passes | about 2 min a view; GPU | The texel budget: 1.35 GB of desktop texture memory, none of it compressed |
 | Where does a frame's time go? | `node test/browser/anatomy.mjs [page ...]` | measurements, no verdict | minutes; GPU | "Make it fast the hard way" |
 | Does a Blender model keep the car contract? | `check_contract()` in `tools/blender/lib/export.py`, run by every export (`tools/blender/export_game.py`); `test/vehicle-model.mjs` in `npm test` | the export finishes; the suite passes | with the export; Blender, no browser | The first Blender car in traffic |
 | How much did the team do? | `node tools/team/agent-usage.mjs <folder of agent-*.jsonl>` | per agent: model, tool calls, output tokens, active minutes | 1 s; no | The build story's team table |
@@ -505,6 +506,22 @@ First reading (2026-12-09, Atlanta, base of the sector-streaming branch): load 6
 geometry is kept headless: no upload), 18 full collections that freed 1,065 MB of old garbage, high-water 1,000 MB;
 13 GB allocated in all. Most of the promoted garbage was the road, sidewalk and structure buffers' plain arrays grown
 by `push`.
+
+### `tools/checks/texture-budget.mjs`: what textures cost on the GPU
+
+Opens a city page at bench views' tiers and sizes, once with the tier's `textures.compress` (the textures made at
+load encoded to GPU block formats, ENGINE.md "Textures compressed at load") and once without, and counts every
+texture and renderbuffer the page allocates through WebGL from before it loads (a wrapper on `texStorage*`,
+`texImage*`, `compressed*`, minus deletions). Per run: the textures' MB and how much of it is block-compressed, the
+largest textures (size, GL format), the JS heap after a GC, the download, the load time and the compressor's console
+line. `--psnr` adds each compressed texture's error as the GPU decodes it (dB per channel); `--shots=<dir>` saves every
+bench pose and a wall near it (the nearest building face ahead, from 7 m) per run, with the change between the runs
+(pixels over 8 of 255 and the mean; `pictures.mjs sheet` lays them side by side). `--runs=on,off,etc` (`etc`: the
+phone formats on a machine that lists them) and `--set=group.key:value,...` (more tier settings, for example a
+larger texture size on the phone tier) shape the comparison; `--dist` serves a saved build for load times as shipped.
+The encoder itself is `test/browser/texture-compress.mjs`: known pictures through every format of each family the
+browser lists, decoded by reference decoders in the test, the error under a bound per picture, the reference agreeing
+with the hardware (a wrong bit is tens of dB) and every mip level at its exact byte size.
 
 ## Working as a team on one machine
 

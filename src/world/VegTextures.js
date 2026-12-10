@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { mulberry32 } from './geom.js';
 import { fillTransparent, buildMipChain, dataTextureFromMips } from '../render/MipChain.js';
+import { markCompressible } from '../render/TextureCompress.js';
 
 export const VEG_ATLAS_SIZE = 2048;
 // Pixel rects (canvas space: y down). DataTexture is uploaded unflipped, so v = y / size (v = 0 is the top row).
@@ -448,5 +449,6 @@ export function makeVegAtlas(seed = 7, leaves = null) {
   const texture = dataTextureFromMips(levels, THREE.SRGBColorSpace);
   texture.anisotropy = 4;
   texture.name = 'vegAtlas';
+  markCompressible(texture, 'rgba'); // alpha-tested leaves
   return { texture, levels };
 }

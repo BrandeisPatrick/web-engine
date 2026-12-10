@@ -413,9 +413,9 @@ the CPU, neither of which can be done to compressed blocks, and a `CompressedArr
 (including the procedural plain / fabric facade layers) in one transcoded format. So it transcodes `.ktx2` to RGBA8 in
 a small worker pool of its own (layer order first, workers retire after 10 s idle) and packs exactly as before; per map
 it takes whichever of `.ktx2` / `.jpg` is smaller (`TextureSets.options.arrayKtx2: 'auto'`; normals mostly stay JPG,
-since UASTC is usually larger and both end up RGBA8). Output differs from the JPG path only by the codec error. A future
-`CompressedArrayTexture` path would need pre-packed per-layer KTX2 (albedo+AO, normal+roughness, baked tint
-normalisation) from the compressor and compressed procedural layers.
+since UASTC is usually larger and both end up RGBA8). Output differs from the JPG path only by the codec error. Since the
+texel-budget work the packed arrays are block-compressed after packing, on the GPU at load (`render/TextureCompress.js`,
+ENGINE.md "Textures compressed at load"), so the arrays end compressed whichever file each map came from.
 
 **Measured** (main game, M4 / Chrome 152, 1K sets, localhost so network time ~0):
 

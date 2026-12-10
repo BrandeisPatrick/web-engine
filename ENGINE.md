@@ -227,6 +227,7 @@ What each tier sets (`QUALITY_TIERS` in `src/core/Quality.js`; `test/docs.mjs` f
 | `world.detail` | `1` | `0.5` | MapWorld: detail scale |
 | `textures.maxSize` | `2048` | `1024` | largest texture edge to load (px) |
 | `textures.anisotropy` | `8` | `2` | anisotropic filtering |
+| `textures.compress` | `true` | `true` | the textures made at load to GPU block formats (BC / ETC2), "Textures compressed at load" |
 | `effects.particles` | `1` | `0.4` | particle budget (0..1) |
 | `effects.decals` | `1` | `0.5` | decal budget (0..1) |
 
@@ -748,6 +749,31 @@ a game. In this repository the sets live per demo: `samples/public/miami/texture
 `tools/fetch-textures.mjs` downloads Poly Haven sets and writes a manifest; `tools/compress-textures.mjs` writes the
 `.ktx2` twins and copies three's transcoder ([tools/README.md](tools/README.md)). The codec choices and their measured
 cost are in [the design notes](docs/DESIGN-NOTES.md#textures-pbr-sets-ktx2).
+
+### Textures compressed at load (`render/TextureCompress.js`)
+
+Most of a city's texture memory is made in the page: the facade arrays packed from the photo sets, the window
+layers, the tree and impostor atlases, the livery and sign atlases, the kits' JPG sheets. No tool can ship those
+compressed, so a fragment shader encodes them into GPU block formats under the loading screen (one 4 x 4 block per
+texel of an integer render target, every mip level, read back once) and each texture becomes a
+`THREE.CompressedTexture` in place: the materials and uniforms that hold it keep working.
+
+- Formats per device (`compressFormats(renderer)`): **BC** where `WEBGL_compressed_texture_s3tc` and its sRGB twin
+  are exposed (desktops, Apple silicon Macs): BC1 for colour (4 bits a texel), BC3 with an alpha (8), BC5 and BC4 for
+  one or two data channels (with `EXT_texture_compression_rgtc`). **ETC2 / EAC** where only
+  `WEBGL_compressed_texture_etc` is (phones: core in OpenGL ES 3.0): ETC2 RGB (4), ETC2 + EAC alpha (8), EAC RG11 and
+  R11. BC wins where both are listed: ANGLE on a desktop GPU lists ETC2 but decompresses it to RGBA8. ASTC is not
+  written (every device with ASTC has ETC2 too).
+- The owner of a texture marks it with what its channels mean, `markCompressible(texture, 'rgb' | 'rgba' | 'rg' |
+  'r')` (or `markMaterialMaps(root)` for a loaded model's materials), and the game calls `await
+  compressTextures(renderer)` once before its first frame; nothing is queued while `TextureCompress.options.enabled`
+  is false. Sizes must be multiples of 4; a texture cannot be redrawn after it is compressed.
+- The city demos: the tiers' `textures.compress` (on for both); `?set=textures.compress:false` is the A/B,
+  `?set=textures.compress:etc` the phone formats on a desktop that lists them, `?texpsnr` logs each texture's error
+  as the GPU decodes it. One `[TextureCompress]` console line per load: textures, MB before and after, time.
+- Checks: `node test/browser/texture-compress.mjs` (in `npm run check`: known pictures through every format, decoded
+  by reference decoders in the test, error bounds, every mip level) and `node tools/checks/texture-budget.mjs`
+  (GPU memory, heap, load time and pictures of a city with and without; docs/CHECKS.md).
 
 ## Animation, input and camera
 

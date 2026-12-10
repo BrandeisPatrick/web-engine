@@ -33,6 +33,8 @@ export {
   makeCanvas, paintCanvas, finishTexture, makeDataArrayTexture, freeAfterUpload,
 } from './TextureSets.js';
 export { buildMipChain, dataTextureFromMips, fillTransparent, dilateRGB } from './MipChain.js';
+// textures painted in the browser encoded into GPU blocks at load (BC on desktops, ETC2 / EAC on phones)
+export { TextureCompress, markCompressible, markMaterialMaps, compressTextures, compressTexture, compressFormats } from './TextureCompress.js';
 // asset loaders for the core Assets registry (glTF + KTX2 / Draco / meshopt, textures, HDR, .cube LUTs)
 export { registerRenderLoaders, parseCubeLUT, disposeInstance } from './loaders.js';
 /** @typedef {import('./loaders.js').GltfAsset} GltfAsset  the value of a 'gltf' asset (assets.get) */

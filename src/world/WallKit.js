@@ -48,6 +48,7 @@ import { RBIT } from './RoadNetwork.js';
 import { deckAt, isFreeway, lineBoxes, tiles } from './Cutting.js';
 import { BRIDGE, PIER } from './standard.js';
 import { releaseGeometry } from '../render/Memory.js';
+import { markMaterialMaps } from '../render/TextureCompress.js';
 
 const PANEL = 6, LIFT = 3, POUR = 0.813;  // the face tile (m); POUR: the foot barrier's top, the tile's v = 0
 const SECTION = 30, NEAR = 60, MID = 200, DECK_NEAR = 35; // section length, near level within (a deck's: DECK_NEAR, its girders flicker farther off), far levels of the small pieces within (m)
@@ -73,6 +74,7 @@ export async function loadWallKit(base) {
     (pieces[name] ||= { meta: node.userData })[far ? 'far' : 'near'] = level;
   }
   for (const m of Object.values(mats)) for (const k of ['map', 'normalMap', 'aoMap']) if (m[k]) m[k].anisotropy = 8; // seen along the wall
+  markMaterialMaps(gltf.scene);
   return { pieces, mats };
 }
 

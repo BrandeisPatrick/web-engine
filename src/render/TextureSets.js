@@ -58,6 +58,7 @@ import * as THREE from 'three';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { mulberry32, pfbm, hash2 } from './noise.js';
 import { proceduralPbr, proceduralTexels, tileTexels } from './proceduralPbr.js';
+import { markCompressible } from './TextureCompress.js';
 
 // ------------------------------------------------------------------ low-level helpers
 /** Canvas element of w x h. */
@@ -825,7 +826,7 @@ export async function loadTextureSet(id, { renderer = null, base = textureBase()
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = pbrAnisotropy(renderer);
     t.needsUpdate = true;
-    return t;
+    return markCompressible(t, 'rgb'); // a JPG's (a .ktx2 is compressed already)
   };
   const one = async (k) => {
     const [jpg, srgb, key] = MAP_FILES[k];
@@ -976,7 +977,8 @@ export async function makeTextureArray(renderer, sets, { size = 1024, base = tex
     }
     endStat(stats[l], isPhoto(imgs) ? undefined : 'procedural');
   }
-  const albedo = makeDataArrayTexture(A, S, L, true, renderer, { free }), normal = makeDataArrayTexture(N, S, L, false, renderer, { free });
+  // block-compressed at load where the game turns it on (TextureCompress): albedo + AO 'rgba', normal xy + roughness 'rgb'
+  const albedo = markCompressible(makeDataArrayTexture(A, S, L, true, renderer, { free }), 'rgba'), normal = markCompressible(makeDataArrayTexture(N, S, L, false, renderer, { free }), 'rgb');
   // GPU memory of the two RGBA8 arrays (+ mips), credited to the wave's totals
   TextureSets.stats.totals.gpuBytes += 2 * S * S * 4 * L * MIP;
   return { albedo, normal, sizes: sets.map((s) => s.size), tintable: sets.map((s) => (s.tint ? 1 : 0)), layers: L, loaded, wanted: want };
