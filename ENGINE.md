@@ -1353,12 +1353,30 @@ renderer; `streaming: false` or `?nostream=1` = the full build, kept for A/B and
     instead of 1.4; after GC at ready 399 to 370 MB on the desktop, 260 to 256 on the phone; ready in the same time,
     the same frames on both tiers. The phone's drive starts with the same heap as before (about 620 MB: the base's
     load went high enough for a full collection before ready, the tip's does not).
+  - *Done: the road surface per tile, near the camera only* (RoadPaving.js). What the road shader draws (the
+    carriageways' ribbons with their markings and the decks' tops, the gores, a cutting's floor, the car parks with
+    their bays, the plazas, the carriageways past the outline) was one buffer for the whole map, cut by `trimUnder`
+    and kept as one mesh. Now each piece registers a part (what it draws into a buffer) and the boxes it covers while
+    the plan is solved, and a 'roads' layer of the tile streamer builds a `roadTile` (2,048 m, 8 x 8 sectors) when it
+    comes within the camera's reach and frees it, GPU buffers and all, past `roadKeep` more. A tile draws its parts and
+    the parts over them, cuts what lies under a higher surface in one global order and keeps the triangles whose centre
+    is in it, so tiles meet without a seam: the four cities' road triangles are the whole-map build's to the bit, and
+    21 of the 26 bench views are identical to the bit (Miami's five differ as two runs of the base do). The reach,
+    `roadReach(camera)`: the far plane's corner (far x hypot(1, tan(fov/2), aspect x tan(fov/2))) plus 64 m, 5.1 km
+    for Atlanta's camera at 16:9, so no road that can be seen goes (from Atlanta's freeway merge roads are seen 2.5 km
+    off, down New York's avenues to the far plane). 2,048 m and not one sector: 1,024 m tiles cost up to 7 % more draw
+    calls, 2,048 m at most 3 % (Atlanta 13 tiles, Chicago 10, New York 4, Miami 9). A tile takes 3 to 114 ms, built
+    in steps of 0.5 ms. Measured, base and tip: the load's peak (headless, `tools/checks/map-scale.mjs`) 1,576 to 1,548
+    MB in Atlanta, 1,463 to 1,332 on the 15 km2 metro map, 846 to 820 on the 20 km long map; the road surface's vertex
+    arrays (what the GPU holds) the same in Atlanta and the metro map (41 and 31 MB: every tile is within the reach of
+    the middle) and 17.2 to 5.1 MB on the long map (0.60 to 0.18 MB a km2). On a larger map they stop growing at a
+    reach's worth of tiles (about 30, 128 km2: some 270 MB at the metro map's density, so a cheaper far level is the
+    next step there). In the browser the frames are the same (perf, the route, the highway on both tiers, within the
+    runs' noise) and the heap at ready is 8 MB more in Atlanta (479 to 488 MB desktop, 299 to 308 phone: the parts and
+    their index, which the base did not keep). Still whole: the plan the parts read (the graph, junctions, heights,
+    decks) and the parts themselves; and the tiles stay in world space (`localOrigin` moves vertices, so the pictures
+    would change: it waits for the floating origin, below).
   - *Not yet*, and what each needs:
-    - the road build per sector: `RoadNetwork.build` emits every ribbon into one buffer, `trimUnder` then cuts what
-      lies under a higher surface across all the roads at once, and the roads stay one merged mesh (their coplanar
-      layers draw in buffer order). A sector build needs the ribbons cut at the sector lines on the same arc-length
-      stations, `trimUnder` per sector with its neighbours' surfaces, and the layers' order kept by a render order per
-      layer instead of the buffer's;
     - ground, verge, props, the street and roadside kits and the vegetation per sector: their placement draws from one
       random stream in road order and checks its spacing against one point grid of everything placed (Props' passes,
       StreetKit, the verge's trees), so what a sector gets depends on every sector placed before it. A sector's own
@@ -1368,8 +1386,12 @@ renderer; `streaming: false` or `?nostream=1` = the full build, kept for A/B and
       about 14 MB of Atlanta's heap and the load's "Colliders" phase is 0.03 s, so this pays only on a far longer map,
       and the placement that adds most of them (props, kits) must be order independent first (the item above);
     - the building tiles on the sector grid (they keep their 7 x 7 grid while the buildings' looks are being chosen);
-    - and for all of them: a mesh built per sector sits at its sector's centre, its vertices relative to it (as
-      MeshChunker's tiles do with `localOrigin`), so that a floating origin later moves objects, never vertices.
+    - the road plan per sector: the parts the road tiles draw from (and the graph, heights and decks they read) stay
+      whole for the map; paging them needs each sector's parts registered when the sector comes near, with the
+      junctions and decks across its lines settled once for both sides;
+    - and for all of them, the road tiles too: a mesh built per sector sits at its sector's centre, its vertices
+      relative to it (as MeshChunker's tiles do with `localOrigin`), so that a floating origin later moves objects,
+      never vertices.
 - Not streamed, by measurement: street furniture / parked cars (placement registers colliders and is order dependent;
   the batched meshes hold 4.9 MB and are already culled per instance), vegetation (near models are already a
   camera-partitioned instanced subset of 4k trees; 0.6 s of the 0.7 s "Street furniture" phase is the atlas + impostor
