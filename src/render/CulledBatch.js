@@ -62,7 +62,7 @@ export class CulledBatchedMesh extends THREE.BatchedMesh {
 
   setInstanceCount(n) { super.setInstanceCount(n); this._sizeArrays(n); this._dropLists(); this._ownIndirect = this._indirectTexture; return this; }
 
-  dispose() { this._dropLists(); this._indirectTexture = this._ownIndirect; super.dispose(); }
+  dispose() { this._dropLists(); this._indirectTexture = this._ownIndirect; super.dispose(); return this; }
 
   _dropLists() { for (const L of this._lists.values()) L.tex.dispose(); this._lists.clear(); }
 
