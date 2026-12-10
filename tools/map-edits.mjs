@@ -177,7 +177,9 @@ if (isMain(import.meta.url)) {
   const [file, list] = process.argv.slice(2);
   const city = JSON.parse(fs.readFileSync(file, 'utf8')), edits = JSON.parse(fs.readFileSync(list, 'utf8')).edits;
   const log = applyMapEdits(city, edits);
-  if (city.charted) city.ends = (await import('./bake-map.mjs')).chartedEnds(city); // a v2 map's ends, for the ways dropped
-  fs.writeFileSync(file, JSON.stringify(city));
-  console.log(`${file}: ${edits.length} edits\n  ${log.join('\n  ')}`);
+  // not awaited at the top level: bake-map imports align-roads, which imports this module, and a top-level await here
+  // would wait on itself (Node exits 13)
+  const done = () => { fs.writeFileSync(file, JSON.stringify(city)); console.log(`${file}: ${edits.length} edits\n  ${log.join('\n  ')}`); };
+  if (city.charted) import('./bake-map.mjs').then((m) => { city.ends = m.chartedEnds(city); done(); }); // a v2 map's ends, for the ways dropped
+  else done();
 }
