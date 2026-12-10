@@ -45,6 +45,7 @@
 // world (DynamicsClient worker mode has no particle store).
 import * as THREE from 'three';
 import { InstancedPool } from './InstancedPool.js';
+import { movingCaster } from './ShadowCache.js';
 import { SoftBody } from '../physics/dynamics/softbody.js';
 
 const _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3();
@@ -131,7 +132,7 @@ class SurfaceMesh {
     geo.boundingSphere = new THREE.Sphere();
     this.mesh = new THREE.Mesh(geo, material);
     this.mesh.name = name;
-    this.mesh.castShadow = true; this.mesh.receiveShadow = true;
+    this.mesh.castShadow = true; this.mesh.receiveShadow = true; movingCaster(this.mesh);
     this.update(1);
   }
   /** After each fixed step: previous <- current, current <- the store (the first call sets both). */

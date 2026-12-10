@@ -144,6 +144,7 @@ export function startCity(city) {
   if (params.has('cascades')) S.shadows.cascades = +params.get('cascades') || 1;
   if (params.has('shadowkernel')) S.shadows.kernel = params.get('shadowkernel');
   if (params.has('shadownear')) S.shadows.near = +params.get('shadownear');
+  if (S.shadows.cache === undefined) S.shadows.cache = true; // the near map's static casters cached (the kit's moving ones are marked)
   // ?set=group.key:value,...: any tier setting (number, true / false or text), e.g. ?set=world.reach:1.2,shadows.nearMapSize:2048
   for (const kv of (params.get('set') || '').split(',').filter(Boolean)) {
     const [path, v] = kv.split(':'), keys = path.split('.'), last = keys.pop();
@@ -539,6 +540,7 @@ async function boot(game, tag) {
       'postfx.aa': { get: () => (postfx ? postfx.aa : null), set: (v) => fx((f) => f.set('aa', v)) },
       'postfx.lut': { get: () => (postfx && postfx.lut ? postfx.lut.strength : 0), set: (v) => fx((f) => { if (f.lut) f.set('lut.strength', +v); }) },
       'shadows.kernel': { get: () => atmo.shadowKernel, set: (v) => atmo.setShadowKernel(v) },
+      'shadows.cache': { get: () => !!(atmo.shadowCache && atmo.shadowCache.enabled), set: (v) => { if (atmo.shadowCache) atmo.shadowCache.enabled = !!v; } },
       'lights.mode': { get: () => (world.props && world.props.lightPool ? world.props.lightPool.mode : null), set: (v) => world.setLightMode(v) },
       'time': { get: () => atmo.timeOfDay, set: (v) => { atmo.setTimeOfDay(v); if (postfx) postfx.setTimeOfDay(atmo.darkness); } },
       ...Bn.settings,

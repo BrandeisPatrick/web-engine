@@ -12,7 +12,7 @@
 //   const car = new HeroCar({ game, model, lod, effects });   // game: the city kit's (scene, physics, lights, ...)
 //   car.drive(input) · fixedUpdate: car.fixedUpdate(dt) · update: car.update(dt, alpha, darkness) · car.reset(x, y, z, heading)
 import * as THREE from 'three';
-import { VehicleController, Gearbox, DecalTrail, ParticleSystem, clusteredUniforms } from '@vibe/engine';
+import { VehicleController, Gearbox, DecalTrail, ParticleSystem, clusteredUniforms, movingCaster } from '@vibe/engine';
 import { CAR_SPEC, GEARBOX } from './spec.js';
 import { makeCarEnvironment } from './car-model.js';
 
@@ -52,7 +52,7 @@ export class HeroCar {
     const A = this.model.anchors || {};
     this.anchors = { rearZ: A.rearZ ?? 2.43, frontZ: A.frontZ ?? -2.43, lampX: A.tail ? Math.abs(A.tail[1][0]) : 0.63, lampY: A.tail ? A.tail[1][1] : 0.77, exhaust: A.exhaust || [[0.55, 0.215, 2.5]], halfWidth: A.halfWidth ?? 0.9, tailZ: A.tail ? A.tail[1][2] : (A.rearZ ?? 2.43), head: A.head || [[-0.58, 0.6, -2.5], [0.58, 0.6, -2.5]] };
     for (const w of this.model.wheels) root.add(w.root);
-    o.scene.add(root);
+    o.scene.add(movingCaster(root)); // over the cached shadow map every frame
     this.droop = new Float32Array(4);
     // contact shadow / ambient occlusion under the car: a soft dark blob (multiplied), plus a tighter one per wheel
     const blob = radialTexture([[0, 'rgba(0,0,0,0.97)'], [0.5, 'rgba(0,0,0,0.82)'], [0.8, 'rgba(0,0,0,0.35)'], [1, 'rgba(0,0,0,0)']]);

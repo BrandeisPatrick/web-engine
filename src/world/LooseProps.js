@@ -34,6 +34,7 @@ import * as THREE from 'three';
 import { DynamicsWorld } from '../physics/dynamics/DynamicsWorld.js';
 import { box as boxShape } from '../physics/dynamics/shapes.js';
 import { PoseInterpolator } from '../core/PoseInterpolator.js';
+import { movingCaster } from '../render/ShadowCache.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const ORANGE = [1.0, 0.28, 0.03], WHITE = [0.9, 0.9, 0.9], BLACK = [0.1, 0.1, 0.1];
@@ -122,7 +123,7 @@ export class LooseProps {
     this.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.05, side: THREE.DoubleSide, name: 'loose-props' });
     for (const t in counts) {
       const mesh = new THREE.InstancedMesh(types[t].geometry(), this.material, counts[t]);
-      mesh.castShadow = castShadow; mesh.receiveShadow = true; mesh.name = `loose-${t}`;
+      mesh.castShadow = castShadow; mesh.receiveShadow = true; mesh.name = `loose-${t}`; movingCaster(mesh);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.frustumCulled = false;
       mesh.count = 0;

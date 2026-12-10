@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { roadStyle } from '@vibe/engine/world';
+import { movingCaster } from '@vibe/engine/render';
 
 function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
@@ -78,7 +79,7 @@ export function cloneCharacter(gltf, height, recolour, tint) {
   mergeSkinnedParts(model, recolour || {});
   model.traverse((o) => {
     if (!o.isMesh) return;
-    o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
+    o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; movingCaster(o);
     if (Array.isArray(o.material) && o.material.length > 1) bakeVertexColours(o, recolour || {});
     else if (o.material.name !== 'baked') { o.material = (Array.isArray(o.material) ? o.material[0] : o.material).clone(); if (tint) o.material.color.multiply(tint); }
   });

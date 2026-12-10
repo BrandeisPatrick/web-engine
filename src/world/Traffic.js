@@ -35,6 +35,7 @@ import * as THREE from 'three';
 import { makeVehicleGeometry, VEHICLE_SPECS, VEHICLE_HD_TYPES, createVehicleMaterial } from './Vehicles.js';
 import { shadowCount, shadowFrustum } from './ShadowPasses.js';
 import { releaseStaticGeometry } from '../render/Memory.js';
+import { movingCaster } from '../render/ShadowCache.js';
 import { TrafficSim, TRAFFIC_TYPES, POSE_STRIDE, buildSignalInfos, playerInfoFrom, vehicleSlices } from './TrafficSim.js';
 import { FarTraffic } from './FarTraffic.js';
 
@@ -421,7 +422,7 @@ export class Traffic {
       mesh.name = `traffic-${T.name}`;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.frustumCulled = false;
-      mesh.castShadow = true; mesh.receiveShadow = true;
+      mesh.castShadow = true; mesh.receiveShadow = true; movingCaster(mesh);
       const col = new THREE.Color();
       for (const v of this.sim.vehicles) if (v.type === ti) { col.setRGB(v.rgb[0], v.rgb[1], v.rgb[2]); mesh.setColorAt(v.ii, col); }
       for (let i = 0; i < n; i++) { _m.makeScale(0, 0, 0); mesh.setMatrixAt(i, _m); }
@@ -501,7 +502,7 @@ export class Traffic {
     if (brake) { const b = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); b.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aBrakeW', b); }
     if (velocity) { const p = new THREE.InstancedBufferAttribute(new Float32Array(cap * 16), 16); p.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('instancePrevMatrix', p); }
     const mesh = new THREE.InstancedMesh(geo, mats, cap);
-    mesh.name = label; mesh.count = 0; mesh.frustumCulled = false; mesh.castShadow = !H.shadowProxy; mesh.receiveShadow = true;
+    mesh.name = label; mesh.count = 0; mesh.frustumCulled = false; mesh.castShadow = !H.shadowProxy; mesh.receiveShadow = true; movingCaster(mesh);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     if (!brake) { mesh.setColorAt(0, new THREE.Color(1, 1, 1)); mesh.instanceColor.setUsage(THREE.DynamicDrawUsage); } // moving: colour in aBrakeW
     mesh.userData.tris = shared.userData.tris;
@@ -514,7 +515,7 @@ export class Traffic {
         pm.colorWrite = false; pm.depthWrite = false; pm.shadowSide = THREE.DoubleSide;
       }
       const px = new THREE.InstancedMesh(makeVehicleGeometry(name), this.proxyMat, 2 * (H.count + H.midCount));
-      px.name = `traffic-hd-shadow-${name}`; px.count = 0; px.frustumCulled = false; px.castShadow = true; px.receiveShadow = false;
+      px.name = `traffic-hd-shadow-${name}`; px.count = 0; px.frustumCulled = false; px.castShadow = true; px.receiveShadow = false; movingCaster(px);
       px.instanceMatrix.setUsage(THREE.DynamicDrawUsage); px.renderOrder = -1;
       this._proxies.set(name, px); this.group.add(px);
     }
