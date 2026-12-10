@@ -99,7 +99,7 @@ export function prepareMapData(data, spawnOpts = {}) {
 }
 
 /** True when segment a-b crosses the box [x0, x1] x [z0, z1] (Liang-Barsky). */
-function segBox(ax, az, bx, bz, x0, z0, x1, z1) {
+export function segBox(ax, az, bx, bz, x0, z0, x1, z1) {
   let t0 = 0, t1 = 1;
   const dx = bx - ax, dz = bz - az;
   for (const [p, q] of [[-dx, ax - x0], [dx, x1 - ax], [-dz, az - z0], [dz, z1 - az]]) {
