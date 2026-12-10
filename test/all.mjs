@@ -129,6 +129,8 @@ const SUITES = [
   { file: 'tyre-fx.mjs', shim: true },
   { file: 'clustered.mjs' },
   { file: 'shadows.mjs' },
+  // cached shadow maps (shadows.cache): rebuilds by reason, the copy offset, moving casters, a freed tile's casters gone
+  { file: 'shadow-cache.mjs' },
   // directional lights black at the pixel skip their BRDF (shadows.skipUnlit)
   { file: 'skip-unlit.mjs' },
   { file: 'postfx-options.mjs' },

@@ -20,6 +20,8 @@ export { ExposurePass } from './passes/ExposurePass.js';
 export { installCascadeShadowChunk, cascadeShadowChunkText, installedCascades, MAX_CASCADES } from './shadowCascade.js';
 // directional lights black at the pixel (cascade lights, full shadow) skip their BRDF: Atmosphere shadows.skipUnlit
 export { installSkipUnlitChunk, skipUnlitInstalled, SKIP_UNLIT_CALL } from './shadowSkipUnlit.js';
+// cached shadow maps (Atmosphere shadows.cache): static casters drawn when they change, moving ones every frame
+export { ShadowCache, DEFAULT_SHADOW_CACHE, MOVING_SHADOW_LAYER, movingCaster } from './ShadowCache.js';
 // directional shadow kernels: 'pcf' (three's), 'fast' (5 hardware-compare taps), 'pcss' (blocker search + penumbra disc);
 // Atmosphere.setShadowKernel wires them for the sun cascades (2-4, shadowCascade.js)
 export {

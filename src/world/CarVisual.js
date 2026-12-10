@@ -39,6 +39,7 @@ import * as THREE from 'three';
 import { makeVehicleParts, createVehicleMaterial, VEHICLE_SPECS, VEHICLE_HD_TYPES } from './Vehicles.js';
 import { ROAD_CAR_SPEC } from '../physics/VehicleController.js';
 import { LIVERIES, liveryById, liveryCell } from './Liveries.js';
+import { movingCaster } from '../render/ShadowCache.js';
 
 const ORDER = ['FL', 'FR', 'RL', 'RR'];   // VehicleController's wheel order
 const REF = ROAD_CAR_SPEC;
@@ -237,6 +238,7 @@ export function createCarVisual(type = 'hatchback', opts = {}) {
   const wr = spec.wheelRadius;
   const setDark = (u) => { matBody.userData.u.uDark.value = u; matPlain.userData.u.uDark.value = u; matGlass.userData.u.uDark.value = u; };
 
+  movingCaster(root); // drawn over a cached shadow map every frame (render/ShadowCache.js)
   /** @type {CarVisual} */
   const visual = {
     root, body, glass, interior, wheels, spinners, shadow, reverseLamps, spec, type,

@@ -1,6 +1,37 @@
 # Changelog
 
 ## Unreleased
+- Cached shadow map (ENGINE.md "Cached shadow map"; `new Atmosphere({ shadows: { cache: true } })`, on in the city
+  kit's desktop tier, `?set=shadows.cache:false` or `:true` for the A/B): the near cascade draws its static casters into
+  a cache 15 % wider on every side only when they change, and every frame starts from a copy of it
+  (`blitFramebuffer`) with only the moving casters drawn on top (traffic, the player's car, loose props, trees,
+  pedestrians: `movingCaster(object)`, layer 2). Redrawn when the texel-snapped box moves past the margin, the sun
+  turns more than 0.25 degrees, a streamed tile with casters comes or goes, or a game invalidates a changed caster.
+  - Before (the per-pass study at 72f514e, Atlanta, desktop 2268x1473): the shadow maps 5.4 ms on their own, 2.4 ms
+    on top of the scene, 1.05 M shadow triangles a frame, trees about a third of them.
+  - After, the bench views on the desktop tier (M4), cache off to on: Atlanta (golden sun) downtown 15.63 to 13.45 ms,
+    merge 14.24 to 11.87, skyline 13.57 to 11.64 (1.9 to 2.4 ms saved); the near map's triangles a frame 662k to 157k,
+    817k to 429k, 653k to 185k. The trees stay in the moving pass (116k to 392k triangles, 0.1 to 0.3 ms of it): the
+    cache takes out the static share, not the trees'. Chicago ('pcf', the colour copied) 1.05, 0.28 and 0.00 ms saved;
+    nyc-night by day (`&t=16`) -0.17 to +0.10 ms; night New York and Miami unchanged (the cache is left out, below).
+    A frame that rebuilds the cache costs about what a frame without it does (+1.9 to 2.6 ms).
+  - The drive (Atlanta, desktop, render scale pinned at 1, vsync off, 60 s, two runs each): median 15.25 to 15.0 ms,
+    p99 39.8 to 31.4 ms, frames over 33 ms 117 to 27 a run; 44 to 68 rebuilds a minute (box about 50, tiles about 9).
+  - The pictures: every bench view of the four cities the same to the bit with the cache on and off (Chicago's second
+    view at most 0.67 of 255 on any pixel); Atlanta's day and night on both tiers; a 600 m fly-through on the desktop
+    tier and 400 m on the phone, every third frame drawn with and without the cache, the same to the bit. nyc-night by
+    day over 400 m: 9 of 200 frames differ, at most 0.44 % of the pixels over 8 (the image guard allows 1 %), where a
+    caster that changes with distance (a fire escape's level near the car) reaches the cache about 12 m late.
+  - Under the 'fast' kernel the street kit's pieces and the pedestrians still read three's packed colour map (no
+    kernel define): a rebuild checks the receivers in the cache's volume (`readsPackedShadow`, shadowKernel.js) and
+    copies the colour too while one does. A 4096 map's cache is about 110 MB with the depth alone, 180 MB with the
+    colour.
+  - Not on the phone tier: its one 1024 map costs 0.23 ms in all; the bench views gained 0.15 to 0.20 ms, but
+    Atlanta's drive (1280x720, scale 1, vsync off, two runs each) ran slower with it, median 4.9 to 5.45 ms, the p99
+    the same. Not under a night schedule either (`shadows.nearEvery` > 1, night New York and Miami): with the near
+    map drawn every other frame the copy every frame cost 0.1 to 0.5 ms more than it saved.
+  - Checks: `test/shadow-cache.mjs` (rebuilds by reason, a freed tile leaving the cache without its casters, the
+    colour rule); `played-frame --route` reports the cache's rebuilds a minute by reason.
 - Sectors, second part (step 7 of growing the maps; ENGINE.md "Sectors"): the colliders are kept per sector from the
   load on, the ground raster's far pages packed, and the load's large arrays handed back at once instead of at a full
   collection a minute into the drive.

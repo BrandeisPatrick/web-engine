@@ -34,7 +34,8 @@
 // (drops over 1 MB: garbage collections) and the GPU timer where the profiler has one (on ANGLE over Metal it brackets
 // submission, not GPU work: approximate). Per page: median, p95, p99, longest, frames over 25, 33 and 50 ms (over25PerMin;
 // over50: the hitches of the 30 standard), missed30Pct (intervals over 41.7 ms, 1.25 x 33.3: a tick of the 30 cap missed),
-// the mean split, the split of the worst 1 %, and the ten worst frames with what ran in them. --trace adds a Chrome
+// the mean split, the split of the worst 1 %, the ten worst frames with what ran in them, and the cached near shadow
+// map's rebuilds over the drive by reason and per minute (Atmosphere shadows.cache; shadowRebuilds). --trace adds a Chrome
 // trace of the drive (V8's CPU samples, GC, long tasks) and heap allocation sampling: the functions in each worst
 // frame and what the drive allocated (tracing costs time: use its numbers for causes, not for the table).
 // --quality=mobile drives the phone tier; --out=<file> writes the JSON (per frame intervals included). --size=WxH
@@ -475,6 +476,8 @@ function routeSetup({ sec, scale, highway }) {
     if (a - t0m >= nextSeen) { nextSeen = a - t0m + 250; sample(); }
   };
   window.__played.late = { compileShader: 0, linkProgram: 0, at: [] }; // compiles and links from here on (countSyncCalls), each link's time and caller
+  const shadowCache = W.atmo && W.atmo.shadowCache && W.atmo.shadowCache.enabled ? W.atmo.shadowCache : null;
+  let shadow0 = {}; // the cached shadow map's rebuilds by reason at go()
   window.__route = {
     legs: legs.length,
     leg(k) { useLeg(k); st.si = 0; st.lane = highway ? Math.max(0, NL[0] - 2) : 0; st.done = false; place(0, st.lane); return { routeM: Math.round(S.at(-1)), start: [Math.round(X[0]), Math.round(Z[0])] }; },
@@ -482,6 +485,7 @@ function routeSetup({ sec, scale, highway }) {
       place(st.si, st.lane); t0m = performance.now(); performance.mark('route'); commits = Ss ? Ss.builds + Ss.upgrades : 0;
       n = 0; nextSeen = 0; events.length = 0; seen.length = 0; prime = true; appeared[0].length = 0; appeared[1].length = 0; Object.assign(st, { T: 0, top: 0, track: [], resetAt: [], resets: 0, laneChanges: 0, stuck: 0, done: false });
       window.__played.late = { compileShader: 0, linkProgram: 0, at: [] }; progs.clear(); for (const p of info.programs) progs.add(p);
+      if (shadowCache) shadow0 = { ...shadowCache.rebuilds };
       st.go = true;
     },
     state() { return { done: st.done, driven: Math.round(S[st.si]), routeM: Math.round(S.at(-1)), T: +st.T.toFixed(1), n }; },
@@ -491,6 +495,7 @@ function routeSetup({ sec, scale, highway }) {
       const rows = []; for (let i = 0; i < n; i++) rows.push(Array.from(buf.subarray(i * NC, i * NC + NC)));
       return { cols, rows, resets: st.resets, resetAt: st.resetAt, track: st.track, routeM: Math.round(S.at(-1)), driven: Math.round(S[st.si]), turns, top: st.top, gpuApprox: P.gpuApprox, tier: G.Q.tier, frameRate: E.frameRate, fixedDt: E.fixedDt,
         leg: legN, laneChanges: st.laneChanges, events: events.slice(), seen: seen.slice(), lodDist, appeared: appeared.map((a) => a.slice()),
+        shadowRebuilds: shadowCache ? Object.fromEntries(Object.entries(shadowCache.rebuilds).map(([k, v]) => [k, v - (shadow0[k] || 0)]).filter(([, v]) => v)) : null,
         late: { ...window.__played.late, programs: info.programs.filter((p) => !progs.has(p)).map((p) => p.name || p.cacheKey.slice(0, 100)), at: window.__played.late.at.map(([t, w]) => [+((t - t0m) / 1000).toFixed(2), w]) } };
     },
   };
@@ -565,6 +570,8 @@ function routeSummary(id, r) {
       return [k, { pieces: a.length, p10M: a.length ? a[Math.floor(a.length * 0.1)] : null, medianM: med(a) }];
     })) : undefined,
     laneChanges: r.laneChanges, leg: r.leg,
+    // the cached near shadow map (Atmosphere shadows.cache): its rebuilds over the drive by reason, and per minute
+    shadowRebuilds: r.shadowRebuilds ? { ...r.shadowRebuilds, perMin: +(Object.values(r.shadowRebuilds).reduce((a, b) => a + b, 0) / dur * 60).toFixed(1) } : null,
     intervals: iv.map((x) => Math.round(x * 10) / 10), tileCommits: col('tileCommits').reduce((a, b) => a + b, 0), programsAdded: rows[N][C.programs] - rows[0][C.programs], worst,
   };
 }
@@ -714,7 +721,8 @@ try {
         } else {
           rows.push({ page: id, frames: sum.frames, fps: F.mode, 'late %': F.latePct, 'even %': F.evenPct, 'sim/s': F.simPerS, 'missed %': sum.missedPct, scale: `${sum.adaptive.start}>${sum.adaptive.end} (${sum.adaptive.steps.length})`, median: sum.medianMs, p95: sum.p95Ms, p99: sum.p99Ms, longest: sum.longestMs, '>25': sum.over25, '>33': sum.over33, '>50': sum.over50, '>25/min': sum.over25PerMin, 'missed30 %': sum.missed30Pct,
             tick: m.tick.toFixed(1), 'tick p99': sum.tickMs.p99, sim: m.sim.toFixed(1), render: m.render.toFixed(1), outside: sum.outsideMeanMs, gpu: sum.gpuMs ? sum.gpuMs.mean : '-', calls: sum.calls.mean,
-            'heap MB': `${sum.heapMB.start.toFixed(0)}>${sum.heapMB.end.toFixed(0)}`, gc: sum.gc.count, m: sum.drivenM, turns: sum.turns, resets: sum.resets, compiles: r.late.compileShader });
+            'heap MB': `${sum.heapMB.start.toFixed(0)}>${sum.heapMB.end.toFixed(0)}`, gc: sum.gc.count, m: sum.drivenM, turns: sum.turns, resets: sum.resets, compiles: r.late.compileShader,
+            'shadow rebuilds/min': sum.shadowRebuilds ? sum.shadowRebuilds.perMin : '-' });
         }
       }
       await ctx.close();

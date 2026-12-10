@@ -170,7 +170,14 @@ export async function dressMiami(game) {
     const low = atmo.sunDir.y < 0;
     if (!force && low === caster.low) return;
     caster.low = low;
-    scene.traverse((o) => { if ((o.isMesh || o.isInstancedMesh || o.isBatchedMesh) && casterRe.test(o.name)) { if (o.userData.cast0 === undefined) o.userData.cast0 = o.castShadow; o.castShadow = low ? false : o.userData.cast0; } });
+    let changed = false;
+    scene.traverse((o) => {
+      if (!(o.isMesh || o.isInstancedMesh || o.isBatchedMesh) || !casterRe.test(o.name)) return;
+      if (o.userData.cast0 === undefined) o.userData.cast0 = o.castShadow;
+      const v = low ? false : o.userData.cast0;
+      if (o.castShadow !== v) { o.castShadow = v; changed = true; }
+    });
+    if (changed && atmo.shadowCache) atmo.shadowCache.invalidate('caster'); // static casters the cache holds
     if (force) litFoliage();
   };
   // water refraction (the scene copy costs ~0.6-1 ms whenever the sea draws) only near the beach, with hysteresis; the

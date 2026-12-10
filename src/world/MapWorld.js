@@ -1094,9 +1094,11 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
       this.group.add(lod); t.objs.push(lod);
       t.lods.set(e.key, { lod, far });
     }
+    shadowTile(this.atmo, t);
   }
 
   _tileDispose(t) {
+    if (t.objs) shadowTile(this.atmo, t);
     if (this.farBuildings && t.objs) this.farBuildings.show(t.ids, true);
     if (t.objs) for (const o of t.objs) { this.group.remove(o); disposeStreamed(o); if (this.occlusion) this.occlusion.remove(o); }
     t.objs = null; t.lods = null; t.detailedByCell = null;
@@ -1123,7 +1125,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
         if (!e) return;
         if (!L) { disposeStreamed(e.near); return; }
         this._localizeBuildings(e.near);
-        L.lod.addLevel(e.near, 0); c.near = e.near; c.lod = L;
+        L.lod.addLevel(e.near, 0); c.near = e.near; c.lod = L; shadowTile(this.atmo, c);
         this._kitPlan(c, e.kit, L.lod); // keyed by the detail tile: a cell shared by two district tiles has a plan from each
       },
       discard: () => { if (e) disposeStreamed(e.near); },
@@ -1149,7 +1151,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     L.lod.remove(c.near);
     disposeStreamed(c.near);
     L.far.visible = true; L.lod._currentLevel = 0;
-    c.near = null; c.lod = null;
+    c.near = null; c.lod = null; shadowTile(this.atmo, c);
   }
 
   /** Building stats of the resident tiles (streaming) or of the full build. */
@@ -1612,4 +1614,13 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     if (!this.atmo) return this._sunOut.set(0, 1, 0);
     return this._sunOut.copy(this.atmo.sunDir);
   }
+}
+
+// a streamed tile's shadow casters came or went: a cached shadow map over its ground redraws (render/ShadowCache.js)
+const _tileBox = new THREE.Box3();
+function shadowTile(atmo, t) {
+  const C = atmo && atmo.shadowCache;
+  if (!C) return;
+  _tileBox.min.set(t.minX, -50, t.minZ); _tileBox.max.set(t.maxX, (t.maxH || (t.parent && t.parent.maxH) || 500) + 10, t.maxZ);
+  C.invalidate('tiles', _tileBox);
 }

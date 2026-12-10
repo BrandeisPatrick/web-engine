@@ -23,7 +23,7 @@ Order: core < physics < render < anim / input / camera / audio / ui < world. Low
 |---|---|---|
 | core | `@vibe/engine/core` | `Engine` (renderer, scene, camera, fixed-step loop, systems, resize, adaptive resolution: internal scale, then pixel ratio), `shadowPixelStore`, `Profiler`, `ProfilerOverlay`, `Events`, `Clock`, `Entity` / `EntitySystem`, `Assets`, `MathDet` and the `det*` functions, `PoseInterpolator` (render interpolation), quality tiers (`resolveQuality`, `QUALITY_TIERS`, `defineTier`), the bench harness (`createBenchHarness`, `readBenchParams`) |
 | physics | `@vibe/engine/physics` | `PhysicsWorld` (query hub), `VehicleController` + `ROAD_CAR_SPEC` / `ROADSTER_SPEC`, `Gearbox` (revs, gear, shifts, torque cut), `CharacterController`, `DynamicsWorld` (XPBD rigid bodies, joints, particles), `Cloth`, `Rope`, `SoftBody`, `Buoyancy`, `FracturedBody`, `DynamicsClient` (worker), the shape builders (`boxShape`, `sphereShape`, `capsuleShape`, ...) |
-| render | `@vibe/engine/render` | `Atmosphere`, `PostFX` and its passes, `GBuffer`, `ClusteredLights`, `NearestLights`, `GpuParticleSystem`, `ParticleSystem`, `TextureSets` / `loadTextureSet`, `registerRenderLoaders`, `InstancedPool`, `LODGroup`, impostors (`bakeImpostors`, `ImpostorBatch`), cluster LOD (`ClusterLODBatch`, `readClusterLOD`), `DecalTrail`, `TyreFx`, `ChunkCuller`, `OcclusionCuller`, `PhysicsDebug`, `ClothMesh` / `RopeMesh` / `SoftBodyMesh`, `FractureMesh`, LUT helpers |
+| render | `@vibe/engine/render` | `Atmosphere` (and its `ShadowCache`, `movingCaster`), `PostFX` and its passes, `GBuffer`, `ClusteredLights`, `NearestLights`, `GpuParticleSystem`, `ParticleSystem`, `TextureSets` / `loadTextureSet`, `registerRenderLoaders`, `InstancedPool`, `LODGroup`, impostors (`bakeImpostors`, `ImpostorBatch`), cluster LOD (`ClusterLODBatch`, `readClusterLOD`), `DecalTrail`, `TyreFx`, `ChunkCuller`, `OcclusionCuller`, `PhysicsDebug`, `ClothMesh` / `RopeMesh` / `SoftBodyMesh`, `FractureMesh`, LUT helpers |
 | anim | `@vibe/engine/anim` | `AnimationController`, `TwoBoneIK`, `CCDIK`, `Ragdoll` |
 | input | `@vibe/engine/input` | `InputMap`, `CharacterInput`, `VehicleInput`, `SteeringAssist`, `VehicleHaptics`, `TouchControls`, `PointerLock`, `GamepadState`, the action presets (`CHARACTER_ACTIONS`, `VEHICLE_ACTIONS`) |
 | camera | `@vibe/engine/camera` | `CameraRig`, `CameraCollision`, `ChaseRig`, `OrbitRig`, `FreeFlyRig`, `ThirdPersonRig`, `FirstPersonRig`, `ROAD_FEEL`, `LandingSpring`, `SprintFov` |
@@ -513,6 +513,40 @@ surface above.
 - Shadows: camera-following cascaded shadow maps (2 by default, up to 4: `shadows.cascades`), texel snapping to
   stop shimmer, per-light bias; kernels `'pcf'` (three's), `'fast'` (5 hardware-compare taps) and `'pcss'`
   (blocker search + contact-hardening penumbra), switchable at runtime (`atmo.setShadowKernel`).
+- **Cached shadow map** (`shadows.cache`, `src/render/ShadowCache.js`; off in the engine, on in the city kit's desktop
+  tier, `?set=shadows.cache:false` / `:true` for the A/B). The near cascade (or the single map) keeps a cache of its
+  static casters: buildings, walls, kits, props, bridges, ground. Every frame the map starts as a copy of the cache
+  (`blitFramebuffer`: the depth, and the packed colour too under 'pcf' / 'pcss' or, under 'fast', while a receiver
+  in the cache's volume has a lit material without the kernel's define, `readsPackedShadow`) and only the moving
+  casters are drawn on top: the traffic and its shadow proxies, the player's car, loose props, trees (their shadow
+  sways and fades with the camera), pedestrians, fracture pieces and soft meshes. A moving caster says so with
+  `movingCaster(object)` (render), which puts it and what is under it on `MOVING_SHADOW_LAYER` (2); one left off is
+  drawn into the cache where it stood until the next rebuild.
+  - What is cached: the cascade's box widened by `margin` (0.15) of its half size on every side, at the same texel
+    size (the desktop's 4096 map: a 4710 cache, about 110 MB with the depth alone, 180 MB with the colour). The box
+    itself still follows the camera in whole texels, so the map is the same as without the cache; while the cache
+    holds, the cascade keeps the cache's sun direction and light-space depth (`direction()`, `place()` in
+    `Atmosphere._fitCascade`), and the copy is taken at the box's texel offset inside the cache.
+  - When it is redrawn (`atmo.shadowCache.rebuilds`, counted by reason): `first` (none yet, another scene, switched
+    back on); `box` (the box moved more than the margin, or the light's distance changed); `sun` (the light turned
+    more than `sunAngle`, 0.25 degrees: until then the near cascade keeps the cache's direction, well inside the
+    cascade blend's 0.8 degree test); `size` (box, map size, depth range or the kernel's need for colour changed);
+    `tiles` (MapWorld attached or freed a streamed building tile or detail level whose volume the cache's frustum
+    touches: `invalidate('tiles', box)`); any reason a game passes to `atmo.shadowCache.invalidate(reason, box)` when
+    a static caster changes (Miami's night casters: `caster`).
+  - The city kit leaves the cache out while the near map renders only every n-th frame under a low sun
+    (`shadows.nearEvery` > 1, night New York and Miami): a copy every frame costs more there than it saves. Not on
+    the phone tier either: its single 1024 map costs 0.23 ms in all, and Atlanta's drive ran 0.5 ms slower with it.
+  - Measured (M4, desktop tier): Atlanta's bench views 1.9 to 2.4 ms faster, Chicago's 0 to 1.05, nyc-night by day
+    within 0.17; Atlanta's drive the median 15.25 to 15.0 ms and the frames over 33 ms 117 to 27 a minute (CHANGELOG).
+  - How it hooks into three r180 without touching a shader: it wraps `renderer.shadowMap.render`. When the cache is
+    stale a proxy light draws every caster but the moving ones (castShadow off on them for that pass) into the cache;
+    then three draws the light itself with the main camera's layers set to `MOVING_SHADOW_LAYER` alone, so three's own
+    per-object layer test skips the static casters, and the light's `shadow.updateMatrices` (which three calls after
+    binding and clearing the map, before the casters) copies the cache in.
+  - Changes that follow the camera reach the cache at its next rebuild, at most one margin of travel late: a static
+    caster's level of detail (buildings, the building kit's pieces, Props' instances by distance) and anything a
+    distance cull shows or hides.
 - Post: GTAO (half-res + denoise), bloom (threshold per time of day), FXAA or 4x MSAA by day (forward path) or TAA
   over the G-buffer path (0.7.0), filmic grade, vignette, height fog pass. Everything resolution-aware.
 - Local lights: `NearestLights` (`src/render/NearestLights.js`; also re-exported from world) keeps a pool of real point lights
@@ -1395,6 +1429,9 @@ Measurements: [design notes, "From Streaming"](docs/DESIGN-NOTES.md#from-streami
   - **Layer 1 (`NEAR_SHADOW_LAYER`) = "near-shadow-only casters"**: `skipShadowPasses(mesh, isFarCascade)` tags the
     mesh with layer 1 (in addition to layer 0). A render layer that filters casters per cascade natively should skip
     layer-1 objects in every cascade except the near one. (No world mesh uses it at the moment.)
+  - **Layer 2 (`MOVING_SHADOW_LAYER`) = moving casters**: `movingCaster(object)` (render) tags an object and its
+    children; a cached shadow map (`shadows.cache`) draws only these every frame. Tag anything that moves, animates or
+    whose shadow depends on the camera (a dither fade) when the cache is on.
 - **Static geometry is merged, then tiled.** World meshes are merged per material while building and split into
   XZ tiles at the end of `MapWorld.load` (`src/world/MeshChunker.js`, `MapWorld._chunkStatic`): sidewalks /
   structures 320 m tiles in the district (x2 in the filler ring, x8 beyond), ground 640 m, plugin meshes via their
