@@ -70,8 +70,8 @@
 // placeCar, hideCar, setCar, input, rig, hud, sound, audio, sfx, loose, shell, harness, dress, Q, S, desk, lookName,
 // params, flag, held, street).
 import { Vector3 } from 'three';
-import { Engine, createBenchHarness, readBenchParams, resolveQuality, defineTier } from '@vibe/engine/core';
-import { PostFX, TextureSets } from '@vibe/engine/render';
+import { Engine, createBenchHarness, readBenchParams, resolveQuality, defineTier, loadJobsSettled } from '@vibe/engine/core';
+import { PostFX, TextureSets, TextureCompress, compressTextures } from '@vibe/engine/render';
 import { VehicleInput, VEHICLE_ACTIONS, PAD_BUTTONS as B } from '@vibe/engine/input';
 import { ChaseRig } from '@vibe/engine/camera';
 import { GameShell, injectStyle, UIDom } from '@vibe/engine/ui';
@@ -221,6 +221,10 @@ async function boot(game, tag) {
   if (city.textures) TextureSets.configure(city.textures(game));
   // desktop: the tier's anisotropy (CITY_DESKTOP above); mobile keeps the GPU's
   if (game.desk) TextureSets.configure({ maxAnisotropy: S.textures.anisotropy });
+  // the textures painted at load into GPU blocks before the first frame (?set=textures.compress:false for the A/B; 'etc' or
+  // 'bc' forces a family where exposed)
+  const cz = S.textures.compress;
+  TextureCompress.configure({ enabled: !!cz, family: cz === 'etc' || cz === 'bc' ? cz : 'auto' });
   game.sound = city.sound ? city.sound(game) : driveSound(game);
   game.audio = game.sound.bus;
   game.lights = S.lights.clustered ? new CityLights({ slots: city.lightSlots || 0 }) : null;
@@ -550,6 +554,7 @@ async function boot(game, tag) {
   // the programs, pipelines and uploads of the first frames, drawn under the loading bar (shell.ready: Engine warmUp,
   // dt 0, nothing moves) and finished on the GPU, so the first live frame does not stall; then the loop starts and the
   // start card shows. Bench: renderFn only, 12 frames, and the loop held until the poses (the city as loaded)
+  if (TextureCompress.options.enabled) { await loadJobsSettled(); game.textureCompress = await compressTextures(renderer); }
   if (D && D.memTrim) D.memTrim.sweep();
   if (bp.enabled) engine.start = () => engine;
   // warm-up states: motion blur on; the sun's lens flare on screen (its programs draw only when the sun is in view:

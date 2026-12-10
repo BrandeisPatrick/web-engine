@@ -58,6 +58,40 @@
     sidewalks, waterfronts and Chicago's el deck 0 to 10 of 86,000 to 160,000 in some poses. The props are the
     largest load (Atlanta downtown on the desktop: 10,300 visible of 652,000), then the buildings' near detail (1,300
     of 617,000). Miami, whose near car and palms are detailed and on screen, shows the most per millisecond.
+- Textures compressed at load (the texel budget; ENGINE.md "Textures compressed at load"): the textures a city makes
+  in the page (the facade arrays, the window layers, the tree and impostor atlases, the livery and sign atlases, the
+  kits' sheets) are encoded on the GPU into block formats under the loading screen, BC on desktops and Macs, ETC2 /
+  EAC on phones, and become compressed textures in place.
+  - `render/TextureCompress.js` (new): fragment-shader encoders into an integer render target, one 4 x 4 block a
+    texel, every mip level, one readback a texture (arrays layer by layer, four in flight): BC1 (principal axis,
+    then a least-squares refinement of the end points), BC3, BC4 and BC5; ETC2 RGB (individual, differential and
+    planar modes, both flips), ETC2 + EAC, EAC R11 and RG11. `markCompressible(texture, kind)`,
+    `markMaterialMaps(root)`, `compressTextures(renderer)`, `compressFormats(renderer)`. The owners mark their
+    textures: TextureSets, FacadeTextures, VegTextures, Impostors, Liveries, Furniture, Roadside, WallKit,
+    BuildingKit, the landmarks, night New York's signs and street kit.
+  - The tiers' `textures.compress` (on for both); `?set=textures.compress:false` is the A/B, `:etc` the phone
+    formats on a desktop that lists them, `?texpsnr` logs each texture's error.
+  - Apple M4, headless Chrome, the bench views: GPU textures on the desktop tier 1,345 to 559 MB (Atlanta) and
+    1,356 to 584 MB (night New York), on the phone tier 302 to 117 MB and 266 to 123 MB; the heap 5 MB lower, the
+    download the same. Each texture's error as the GPU decodes it: median 41 dB (BC, both tiers), 40 dB (ETC2, phone
+    tier), the lowest a kit's normal sheet at 27 dB. The bench views' pictures against the uncompressed ones: 0.03
+    to 1.4 % of pixels off by more than 8 of 255 (BC; ETC2 up to 2.6 %), mostly the leaves' alpha-tested edges and
+    sign outlines; no 4 x 4 blocks in the close shots of facades, signs and van liveries. The load: 0.3 to 0.55 s
+    longer on the desktop tier (the encoding 1.0 to 1.2 s), 0.25 to 0.5 s on the phone tier (ETC2 the slower), all
+    under the loading screen; no long frame after it; the played frame as before (night New York median 12.6 ms,
+    Atlanta 14.7, no shader compiled after ready). The GPU frame
+    is cheaper in every bench pose (`perf-ab`, base and tip alternated twice): 0.38 to 0.65 ms on Atlanta's desktop
+    tier (3 to 4 %), 0.19 to 0.27 ms on night New York's, 0.06 to 0.08 ms on the phone tiers (2 %).
+  - Left as they were, from the pictures: the ground sets' normal maps (BC1's coarse normals sparkle on night New
+    York's wet road) and the shop interiors (a room's photo seen up close shows the blocks).
+  - The phone tier keeps its 512 photo sets. Compressed, the 1024 sets would fit its memory (about 145 MB for Atlanta,
+    against 302 today and 458 uncompressed) and sharpen facades seen at a grazing angle, but they double the
+    download (19.5 MB against the phone budget of 10); KTX2 twins (Miami's are 61 % of their JPGs) would still be
+    about 15 MB. `?set=atl.textures:textures,atl.pbrSize:1024` shows it.
+  - Checks: `test/browser/texture-compress.mjs` (in `npm run check`: known pictures through every format the
+    browser lists, decoded by reference decoders in the test, error bounds, every mip level at its byte size);
+    `tools/checks/texture-budget.mjs` (new: GPU memory, heap, download, load time and pictures with and without);
+    phone-start leaves the compressor's readbacks out of its one-warm-up fence count.
 - Sectors, first part (step 7 of growing the maps; ENGINE.md "Streaming", "Sectors"): the static colliders are kept
   per 256 m sector and live only near the camera, and the load makes much less long-lived garbage.
   - `ColliderGrid.page(size)` packs every box into the sector of its centre (about 70 bytes a box instead of about

@@ -227,6 +227,7 @@ What each tier sets (`QUALITY_TIERS` in `src/core/Quality.js`; `test/docs.mjs` f
 | `world.detail` | `1` | `0.5` | MapWorld: detail scale |
 | `textures.maxSize` | `2048` | `1024` | largest texture edge to load (px) |
 | `textures.anisotropy` | `8` | `2` | anisotropic filtering |
+| `textures.compress` | `true` | `true` | the textures made at load to GPU block formats (BC / ETC2), "Textures compressed at load" |
 | `effects.particles` | `1` | `0.4` | particle budget (0..1) |
 | `effects.decals` | `1` | `0.5` | decal budget (0..1) |
 
@@ -748,6 +749,42 @@ a game. In this repository the sets live per demo: `samples/public/miami/texture
 `tools/fetch-textures.mjs` downloads Poly Haven sets and writes a manifest; `tools/compress-textures.mjs` writes the
 `.ktx2` twins and copies three's transcoder ([tools/README.md](tools/README.md)). The codec choices and their measured
 cost are in [the design notes](docs/DESIGN-NOTES.md#textures-pbr-sets-ktx2).
+
+### Textures compressed at load (`render/TextureCompress.js`)
+
+Most of a city's texture memory is made in the page: the facade arrays packed from the photo sets, the window
+layers, the tree and impostor atlases, the livery and sign atlases, the kits' JPG sheets. No tool can ship those
+compressed, so a fragment shader encodes them into GPU block formats under the loading screen (one 4 x 4 block per
+texel of an integer render target, every mip level, read back once) and each texture becomes a
+`THREE.CompressedTexture` in place: the materials and uniforms that hold it keep working.
+
+- Formats per device (`compressFormats(renderer)`): **BC** where `WEBGL_compressed_texture_s3tc` and its sRGB twin
+  are exposed (desktops, Apple silicon Macs): BC1 for colour (4 bits a texel), BC3 with an alpha (8), BC5 and BC4 for
+  one or two data channels (with `EXT_texture_compression_rgtc`). **ETC2 / EAC** where only
+  `WEBGL_compressed_texture_etc` is (phones: core in OpenGL ES 3.0): ETC2 RGB (4), ETC2 + EAC alpha (8), EAC RG11 and
+  R11. BC wins where both are listed: ANGLE on a desktop GPU lists ETC2 but decompresses it to RGBA8. ASTC is not
+  written (every device with ASTC has ETC2 too).
+- The owner of a texture marks it with what its channels mean, `markCompressible(texture, 'rgb' | 'rgba' | 'rg' |
+  'r')` (or `markMaterialMaps(root)` for a loaded model's materials), and the game calls `await
+  compressTextures(renderer)` once before its first frame; nothing is queued while `TextureCompress.options.enabled`
+  is false. Sizes must be multiples of 4; a texture cannot be redrawn after it is compressed.
+- The city demos: the tiers' `textures.compress` (on for both); `?set=textures.compress:false` is the A/B,
+  `?set=textures.compress:etc` the phone formats on a desktop that lists them, `?texpsnr` logs each texture's error
+  as the GPU decodes it. One `[TextureCompress]` console line per load: textures, MB before and after, time.
+- Checks: `node test/browser/texture-compress.mjs` (in `npm run check`: known pictures through every format, decoded
+  by reference decoders in the test, error bounds, every mip level) and `node tools/checks/texture-budget.mjs`
+  (GPU memory, heap, load time and pictures of a city with and without; docs/CHECKS.md).
+- Left as they are: render targets, data textures (the window data layers, lookup tables), the ground sets' normal
+  maps from `loadTextureSet` (BC1 keeps a normal map's direction coarsely, and a wet road's gloss turns that into
+  sparkle: night New York) and night New York's shop interiors (a room's photo seen up close shows the 4 x 4 blocks).
+  The console line's `left:` names any marked texture it could not take (a size not a multiple of 4, not RGBA8).
+- What it buys, measured on an Apple M4 in headless Chrome at the bench views' sizes: the desktop tier's textures
+  1,345 to 559 MB (Atlanta) and 1,356 to 584 MB (night New York), the phone tier's 302 to 117 and 266 to 123 MB; the
+  load 0.25 to 0.55 s longer, under the loading screen; the GPU frame 2 to 4 % cheaper (less to fetch). Each
+  texture's error as the GPU decodes it is about 41 dB (median; BC) and 40 dB (ETC2), the bench views' pictures
+  differ from the uncompressed ones in under 1.5 % of their pixels by more than 8 of 255 (ETC2: 2.6 %; mostly the
+  leaves' alpha-tested edges). Phones keep their 512 photo sets: compressed, the 1024 sets would fit their memory
+  (about 145 MB) but double their download (19.5 MB against the budget's 10).
 
 ## Animation, input and camera
 

@@ -23,6 +23,7 @@
 // Cost: no draw call, attribute or instance value more (the cell rides in the instance colour); the atlas is
 // 2048 x 4096 RGBA with mips, 42.7 MiB on the GPU (1024 x 2048: 10.7 MiB), 55 of its 56 cells used.
 import * as THREE from 'three';
+import { markCompressible } from '../render/TextureCompress.js';
 
 export const LIVERY_COLS = 4, LIVERY_ROWS = 14, LIVERY_CELLS = LIVERY_COLS * LIVERY_ROWS;
 /** Gutters, as a share of a cell's width (u) and of a band's height (v); the shader insets by the same. */
@@ -160,6 +161,7 @@ export function getLiveryAtlas() {
     _atlas.onUpdate = () => { const c = _atlas.image; c.width = c.height = 1; }; // the GPU copy is all that is needed
     liveryUniforms.tLivery.value = _atlas;
     drawAtlas();
+    markCompressible(_atlas, 'rgb'); // Vehicles.js reads .rgb
   }
   return _atlas;
 }

@@ -5,8 +5,8 @@
 //       Engine.warmUp), no rAF callback after the overlay is removed runs longer than LONG_MS and no gap between two
 //       callbacks exceeds LONG_MS, and the page is not black right after the removal (a screenshot's mean luma over
 //       MIN_LUMA). Pages with a GameShell (window.__sample.shell: the starters) also: exactly one loading screen and one
-//       warm-up (one GPU fence, gl.fenceSync, before the fade), and the start card shows only after a frame of the
-//       loop (a draw inside a rAF callback) reached the canvas;
+//       warm-up (one GPU fence, gl.fenceSync, before the fade; the texture compressor's readbacks are not counted), and
+//       the start card shows only after a frame of the loop (a draw inside a rAF callback) reached the canvas;
 //   (b) after WEBGL_lose_context.loseContext() on the engine's canvas the engine's notice with a Reload button appears
 //       and is on top (document.elementFromPoint at the button's centre is the button: above the shell's cards and
 //       veil), the loop stops (engine.contextLost), and no page error or console error arrives in the SETTLE_MS after
@@ -194,13 +194,15 @@ try {
       if (row.long_ms > LONG_MS) fail(`a rAF callback of ${row.long_ms} ms after the loading screen went (limit ${LONG_MS})`);
       if (row.gap_ms > LONG_MS) fail(`a ${row.gap_ms} ms gap between frames after the loading screen went (limit ${LONG_MS})`);
       if (!(st.gaps.length > 10)) fail(`the loop did not run after the loading screen went (${st.gaps.length} frames)`);
-      row.screens = st.screens; row.fences = st.fencesAtHide;
+      // the texture compressor's readbacks (a fence each, before the warm-up: render/TextureCompress.js) are not warm-ups
+      const tcFences = await page.evaluate(() => { const g = window.__sample && window.__sample.game; return (g && g.textureCompress && g.textureCompress.fences) || 0; });
+      row.screens = st.screens; row.fences = st.fencesAtHide - tcFences;
       const shelled = await page.evaluate(() => !!(window.__sample && window.__sample.shell));
       if (shelled) {
         // GameShell: one loading screen, one warm-up, the start card over a frame the loop drew
         row.card = st.cardAt ? `after ${st.rafDrawsAtCard} loop draws` : 'none';
         if (st.screens !== 1) fail(`${st.screens} loading screens (the GameShell's should be the only one)`);
-        if (st.fencesAtHide !== 1) fail(`${st.fencesAtHide} GPU fences before the loading screen hid (one warm-up expected)`);
+        if (row.fences !== 1) fail(`${row.fences} GPU fences before the loading screen hid (one warm-up expected${tcFences ? `; ${tcFences} texture readbacks not counted` : ''})`);
         if (!st.cardAt) fail('the start card never showed (play mode)');
         else if (!(st.rafDrawsAtCard > 0)) fail(`the start card showed before a frame of the loop was drawn (draws then: ${st.drawsAtCard}, none in the loop)`);
       }

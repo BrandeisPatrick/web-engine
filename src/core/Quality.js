@@ -53,7 +53,8 @@ export const BOOT_MARKER_MAX_AGE = 600;
  * The presets. Groups: `engine` (Engine options), `shadows` (Atmosphere `shadows`), `postfx` (PostFX options),
  * `passes` (set on the built PostFX: `postfx.aoPass.enabled`, `postfx.bloomPass.enabled`),
  * `lights` (MapWorld `lights` / NearestLights), `world` (MapWorld streaming / traffic / detail scale), `textures`
- * (largest texture edge a sample should load), `effects` (sample-side particle / decal budgets, 0..1).
+ * (largest texture edge a sample should load; `compress`: the textures painted at load go to GPU block formats,
+ * TextureCompress in render), `effects` (sample-side particle / decal budgets, 0..1).
  */
 export const QUALITY_TIERS = {
   desktop: {
@@ -64,7 +65,7 @@ export const QUALITY_TIERS = {
     passes: { ao: true, bloom: true },
     lights: { clustered: true, clusteredRange: 220 },
     world: { streamRadius: 900, traffic: 150, pedestrians: 60, detail: 1, occlusion: true },
-    textures: { maxSize: 2048, anisotropy: 8 },
+    textures: { maxSize: 2048, anisotropy: 8, compress: true }, // compress: render/TextureCompress.js (BC here)
     effects: { particles: 1, decals: 1 },
   },
   mobile: {
@@ -75,7 +76,7 @@ export const QUALITY_TIERS = {
     passes: { ao: false, bloom: true },
     lights: { clustered: false, clusteredRange: 90 },
     world: { streamRadius: 450, traffic: 40, pedestrians: 16, detail: 0.5, occlusion: false },
-    textures: { maxSize: 1024, anisotropy: 2 },
+    textures: { maxSize: 1024, anisotropy: 2, compress: true }, // ETC2 / EAC on phones
     effects: { particles: 0.4, decals: 0.5 },
   },
 };
@@ -218,7 +219,7 @@ export function bootHealthy() {
  *   passes: { ao: boolean, bloom: boolean },
  *   lights: { clustered: boolean, clusteredRange: number },
  *   world: { streamRadius: number, traffic: number, pedestrians: number, detail: number, occlusion: boolean },
- *   textures: { maxSize: number, anisotropy: number },
+ *   textures: { maxSize: number, anisotropy: number, compress?: boolean },
  *   effects: { particles: number, decals: number },
  *   [group: string]: any,
  * }} TierSettings

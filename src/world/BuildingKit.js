@@ -40,6 +40,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FACADE } from './FacadeTextures.js';
 import { clamp } from './geom.js';
 import { GBUFFER_CHUNK_TAILS } from '../render/GBuffer.js';
+import { markCompressible } from '../render/TextureCompress.js';
 
 /**
  * Level distances (m, horizontal from the camera): the near level within the first, then the mid level with the parts
@@ -73,7 +74,7 @@ export async function loadBuildingKit(base) {
   if (!r.ok) throw new Error(`loadBuildingKit: ${base}building-kit.glb: ${r.status}`);
   const L = new THREE.TextureLoader();
   const [kit, ...sheet] = await Promise.all([r.arrayBuffer().then(parseBuildingKit), ...['sheet_diff', 'sheet_nor', 'sheet_arm'].map((f) => L.loadAsync(`${base}${f}.jpg`))]);
-  for (const t of sheet) { t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; } // mipmapped, as the roadside kit's sheet
+  for (const t of sheet) { t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; markCompressible(t, 'rgb'); } // mipmapped, as the roadside kit's sheet
   sheet[0].colorSpace = THREE.SRGBColorSpace;
   kit.sheet = { map: sheet[0], normalMap: sheet[1], arm: sheet[2] };
   return kit;

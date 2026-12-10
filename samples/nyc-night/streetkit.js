@@ -21,6 +21,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RBIT, samplePolyline } from '@vibe/engine/world';
+import { markCompressible } from '@vibe/engine/render';
 
 function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
@@ -68,7 +69,7 @@ export async function buildStreetKit(o) {
   const tex = (f, srgb) => new Promise((res) => tl.load(tdir + f, (t) => { t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = desk ? 8 : 4; t.generateMipmaps = true; t.needsUpdate = true; res(t); }, undefined, () => res(null)));
   const [gltf, diff, nor, arm] = await Promise.all([
     new GLTFLoader().loadAsync(`${dir}street.gltf`).catch((e) => { console.warn('[street] kit failed to load', e); return null; }),
-    tex('atlas_diff.jpg', true), tex('atlas_nor.jpg', false), tex('atlas_arm.jpg', false),
+    tex('atlas_diff.jpg', true).then((t) => t && markCompressible(t, 'rgb')), tex('atlas_nor.jpg', false), tex('atlas_arm.jpg', false).then((t) => t && markCompressible(t, 'rgb')), // the normals stay RGBA8: they lie in the wet road
   ]);
   if (!gltf || !diff) return null;
   const AT = gltf.parser.json.asset.extras.atlas; // name -> [u, v, w, h] (image space, v down)

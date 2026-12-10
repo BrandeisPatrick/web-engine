@@ -17,6 +17,7 @@
 // of the frame it shows, range by size) that the sample pushes into the ClusteredLights list after the lamps.
 import * as THREE from 'three';
 import { RBIT } from '@vibe/engine/world';
+import { markCompressible } from '@vibe/engine/render';
 
 const AW = 2048, AH = 2048;
 
@@ -259,7 +260,7 @@ export function buildInteriorAtlas(images) {
   const g = c.getContext('2d');
   images.forEach((im, i) => g.drawImage(im, 0, i * 256, 512, 256));
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.wrapS = THREE.ClampToEdgeWrapping;
-  return { texture: t, count: images.length };
+  return { texture: t, count: images.length }; // not compressed: a room's photo seen up close shows BC1's blocks
 }
 
 export function buildShopAtlas() {
@@ -424,7 +425,7 @@ export function buildSignage(o) {
   const { world } = o;
   const R = rng(o.seed ?? 20251111);
   const atlasData = buildSignAtlas();
-  const atlas = new THREE.CanvasTexture(atlasData.canvas);
+  const atlas = markCompressible(new THREE.CanvasTexture(atlasData.canvas), 'rgb'); // drawn once: compressed at load
   atlas.colorSpace = THREE.SRGBColorSpace; atlas.anisotropy = 8;
   atlas.generateMipmaps = true; atlas.minFilter = THREE.LinearMipmapLinearFilter;
   const shopsAtlas = buildInteriorAtlas(o.interiors || []);
@@ -668,7 +669,7 @@ export function buildSignage(o) {
     g.font = `800 84px ${SANS}`; g.textBaseline = 'middle'; g.shadowColor = '#ffb020'; g.shadowBlur = 12;
     let x = 20; let k = 0;
     while (x < 4096) { const s = `${items[k++ % items.length]}   ◆   `; g.fillStyle = k % 2 ? '#ffd040' : '#ff8030'; g.fillText(s, x, 66); x += g.measureText(s).width; }
-    const tt = new THREE.CanvasTexture(tc); tt.colorSpace = THREE.SRGBColorSpace; tt.wrapS = THREE.RepeatWrapping; tt.anisotropy = 8;
+    const tt = markCompressible(new THREE.CanvasTexture(tc), 'rgb'); tt.colorSpace = THREE.SRGBColorSpace; tt.wrapS = THREE.RepeatWrapping; tt.anisotropy = 8;
     const tm = new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 0.4, emissive: 0xffffff, emissiveMap: tt, emissiveIntensity: 1.3 });
     const pos = [], uvs = [], idx = [];
     for (const t of tickers) {

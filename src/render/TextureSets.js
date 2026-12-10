@@ -59,6 +59,7 @@ import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { mulberry32, pfbm, hash2 } from './noise.js';
 import { releaseArray } from './Memory.js';
 import { proceduralPbr, proceduralTexels, tileTexels } from './proceduralPbr.js';
+import { markCompressible } from './TextureCompress.js';
 
 // ------------------------------------------------------------------ low-level helpers
 /** Canvas element of w x h. */
@@ -825,12 +826,15 @@ export async function loadTextureSet(id, { renderer = null, base = textureBase()
   }
   const st = beginStat('set', id);
   const kx = m && m.ktx2Maps && ktx2Wanted(ktx2) ? ktx2Support(renderer) : null;
-  const finish = (t, srgb) => {
+  const finish = (t, srgb, k) => {
     t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = pbrAnisotropy(renderer);
     t.needsUpdate = true;
-    return t;
+    // a JPG's (a .ktx2 is compressed already), but not the normal map: these sets are the ground and the road, and a
+    // wet road's gloss turns BC1's coarse normals into sparkle (nyc-night, TextureCompress.js)
+    t.name = `${id}.${k}`;
+    return k === 'normalMap' ? t : markCompressible(t, 'rgb');
   };
   const one = async (k) => {
     const [jpg, srgb, key] = MAP_FILES[k];
@@ -841,7 +845,7 @@ export async function loadTextureSet(id, { renderer = null, base = textureBase()
     if (bufP) bufP.catch(() => {});
     let t = bufP ? await loadKtx2Texture(kx, bufP, url, st, k, shared) : null;
     if (!t) t = await loadJpgTexture(`${base}${id}/${jpg}`, srgb, st, k);
-    return t ? finish(t, srgb) : null;
+    return t ? finish(t, srgb, k) : null;
   };
   const got = await Promise.all(maps.map(one));
   const out = {};
@@ -982,7 +986,8 @@ export async function makeTextureArray(renderer, sets, { size = 1024, base = tex
     }
     endStat(stats[l], isPhoto(imgs) ? undefined : 'procedural');
   }
-  const albedo = makeDataArrayTexture(A, S, L, true, renderer, { free, own: true }), normal = makeDataArrayTexture(N, S, L, false, renderer, { free, own: true });
+  // block-compressed at load where the game turns it on (TextureCompress): albedo + AO 'rgba', normal xy + roughness 'rgb'
+  const albedo = markCompressible(makeDataArrayTexture(A, S, L, true, renderer, { free, own: true }), 'rgba'), normal = markCompressible(makeDataArrayTexture(N, S, L, false, renderer, { free, own: true }), 'rgb');
   // GPU memory of the two RGBA8 arrays (+ mips), credited to the wave's totals
   TextureSets.stats.totals.gpuBytes += 2 * S * S * 4 * L * MIP;
   return { albedo, normal, sizes: sets.map((s) => s.size), tintable: sets.map((s) => (s.tint ? 1 : 0)), layers: L, loaded, wanted: want };
