@@ -511,8 +511,8 @@ surface above.
 - Shadows: camera-following cascaded shadow maps (2 by default, up to 4: `shadows.cascades`), texel snapping to
   stop shimmer, per-light bias; kernels `'pcf'` (three's), `'fast'` (5 hardware-compare taps) and `'pcss'`
   (blocker search + contact-hardening penumbra), switchable at runtime (`atmo.setShadowKernel`).
-- **Cached shadow map** (`shadows.cache`, `src/render/ShadowCache.js`; off in the engine, on in the city kit on both
-  tiers, `?set=shadows.cache:false` for the A/B). The near cascade (the single map on phones) keeps a cache of its
+- **Cached shadow map** (`shadows.cache`, `src/render/ShadowCache.js`; off in the engine, on in the city kit's desktop
+  tier, `?set=shadows.cache:false` / `:true` for the A/B). The near cascade (or the single map) keeps a cache of its
   static casters: buildings, walls, kits, props, bridges, ground. Every frame the map starts as a copy of the cache
   (`blitFramebuffer`: the depth, and the packed colour too under 'pcf' / 'pcss' or, under 'fast', while a receiver
   in the cache's volume has a lit material without the kernel's define, `readsPackedShadow`) and only the moving
@@ -533,7 +533,10 @@ surface above.
     touches: `invalidate('tiles', box)`); any reason a game passes to `atmo.shadowCache.invalidate(reason, box)` when
     a static caster changes (Miami's night casters: `caster`).
   - The city kit leaves the cache out while the near map renders only every n-th frame under a low sun
-    (`shadows.nearEvery` > 1, night New York and Miami): a copy every frame costs more there than it saves.
+    (`shadows.nearEvery` > 1, night New York and Miami): a copy every frame costs more there than it saves. Not on
+    the phone tier either: its single 1024 map costs 0.23 ms in all, and Atlanta's drive ran 0.5 ms slower with it.
+  - Measured (M4, desktop tier): Atlanta's bench views 1.9 to 2.4 ms faster, Chicago's 0 to 1.05, nyc-night by day
+    within 0.17; Atlanta's drive the median 15.25 to 15.0 ms and the frames over 33 ms 117 to 27 a minute (CHANGELOG).
   - How it hooks into three r180 without touching a shader: it wraps `renderer.shadowMap.render`. When the cache is
     stale a proxy light draws every caster but the moving ones (castShadow off on them for that pass) into the cache;
     then three draws the light itself with the main camera's layers set to `MOVING_SHADOW_LAYER` alone, so three's own

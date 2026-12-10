@@ -123,7 +123,7 @@ const FREEWAY_CARS = { 'atlanta-drive': 50 };
 // sharper textures at grazing angles
 const CITY_DESKTOP = {
   world: { reach: 2, buildingLod: 600, detailFloors: 12 },
-  shadows: { nearMapSize: 4096, near: 60 },
+  shadows: { nearMapSize: 4096, near: 60, cache: true }, // cache: the near map's static casters (not on phones: ENGINE.md)
   postfx: { ao: { samples: 10, maxPixels: 0.6e6 }, taa: { ao: true } },
   textures: { anisotropy: 16 },
 };
@@ -144,7 +144,6 @@ export function startCity(city) {
   if (params.has('cascades')) S.shadows.cascades = +params.get('cascades') || 1;
   if (params.has('shadowkernel')) S.shadows.kernel = params.get('shadowkernel');
   if (params.has('shadownear')) S.shadows.near = +params.get('shadownear');
-  if (S.shadows.cache === undefined) S.shadows.cache = true; // the near map's static casters cached (the kit's moving ones are marked)
   // ?set=group.key:value,...: any tier setting (number, true / false or text), e.g. ?set=world.reach:1.2,shadows.nearMapSize:2048
   for (const kv of (params.get('set') || '').split(',').filter(Boolean)) {
     const [path, v] = kv.split(':'), keys = path.split('.'), last = keys.pop();

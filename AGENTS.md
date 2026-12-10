@@ -81,10 +81,11 @@ expose state that changes through a function (`{ game: () => ({ mode, score }) }
   `passes` yourself. Add your own groups freely. The city demos raise the desktop tier with the kit's detail block
   (`CITY_DESKTOP` in `samples/shared/city-game.js`: MapWorld `reach`, the buildings' near level, shadows, AO);
   `?set=group.key:value,...` changes any tier setting of a city for an A/B.
-- **Cached shadows need moving casters tagged.** With `shadows: { cache: true }` (`Atmosphere`; the city kit turns it
-  on, `?set=shadows.cache:false` turns it off) the near shadow map draws its static casters only when they change. A
-  mesh of yours that moves, animates or fades must be tagged `movingCaster(mesh)` (render), or its shadow stays where
-  it was until the next refresh. The engine's cars, traffic, loose props and trees already are (ENGINE.md "Cached shadow map").
+- **Cached shadows need moving casters tagged.** With `shadows: { cache: true }` (`Atmosphere`; the city kit's
+  desktop tier turns it on, `?set=shadows.cache:false` turns it off) the near shadow map draws its static casters only
+  when they change. A mesh of yours that moves, animates or fades must be tagged `movingCaster(mesh)` (render), or its
+  shadow stays where it was until the next refresh. The engine's cars, traffic, loose props and trees already are
+  (ENGINE.md "Cached shadow map").
 - **Everything in PostFX is off by default**, and PostFX keeps its first size unless you set
   `engine.onResize = (w, h, pr) => postfx.setSize(w, h, pr)`. Automatic resolution lowers TAA's internal scale
   (`renderScale`, the desktop tier's `engine.renderScales`) before the pixel ratio only with
