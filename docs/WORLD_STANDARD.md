@@ -760,12 +760,13 @@ to choose, real-looking but invented), and none copies or parodies a real one.
 4. **Landmark models stay unlettered.** The Blender landmarks carry no lettering, logos or numerals; a landmark's
    crown or board comes from its place in `names.json`, drawn into the city's sign atlas.
 5. **The sign atlas.** `tools/sign-atlas.mjs` draws a city's logos at build time into one texture per tier
-   (`samples/public/<city>/signs/`: 2048 square for desktops, 1024 for phones, KTX2) and an index of where each sign
-   is. A sign is one of a few shapes, and each takes the lockup that suits it: side by side on a fascia band and on
-   channel letters; the larger of side by side and stacked on a lightbox; stacked over tenant panels on a roadside
-   pylon (a fuel brand's three prices; a fuel brand also has a canopy fascia); the emblem or the stacked lockup on a
-   disc; the mark over the name on a projecting blade and a lamp-post banner. Every place also has a crown (its
-   logo as cut-out letters) and a board (its logo and, after a divider, the rest of its name).
+   (`samples/public/<city>/signs/`: 2048 square for desktops, 1024 for phones; two WebPs, the colour and its alpha,
+   or a KTX2 where the page loads the Basis transcoder anyway) and an index of where each sign is. A sign is one of a
+   few shapes, and each takes the lockup that suits it: side by side on a fascia band and on channel letters; the
+   larger of side by side and stacked on a lightbox; stacked over tenant panels on a roadside pylon (a fuel brand's
+   three prices; a fuel brand also has a canopy fascia); the emblem or the stacked lockup on a disc; the mark over
+   the name on a projecting blade and a lamp-post banner. Every place also has a crown (its logo as cut-out letters)
+   and a board (its logo and, after a divider, the rest of its name).
 6. **The check.** `tools/checks/names.mjs` (in `npm test` through `test/names.mjs`) compares every name with the deny
    list `tools/checks/data/deny-names.txt` by spelling and by sound, and every logo with the list's looks: what
    some of those names' logos look like, as a kind of business, colours and shapes. A logo fails when its business
@@ -781,10 +782,12 @@ to choose, real-looking but invented), and none copies or parodies a real one.
    goes where the shop has a blade. Bars, diners, pizzerias and late shops with `neon` light their band as tubes.
    Sign faces sit 1.6 cm proud of the facade kit's face plane (rule 1.7). The tallest record of each place carries
    its crown near the top on its two widest walls; LED screens show only the city's `ad` brands, on walls drivers see
-   from the road 25 to 60 m off with nothing in the way, large enough that the logo reads there. At night a sign
-   keeps its colour and its letters: no face lit past what the grade clips to white. Lettering in game
-   code outside the atlas (Miami's neon names, New York's screen ads and marquees) passes the same check
-   (`test/names.mjs`).
+   from the road 25 to 60 m off with nothing in the way, large enough that the logo reads there: a dark framed
+   cabinet hung in one rectangle of a wall, between its bay and floor lines and a bay in from the corner, on a plain
+   wall where one is near. A city's own lit boards (New York's painted neon, Miami's hotel neon) stay; the brands go
+   where a shop has none. At night a sign keeps its colour and its letters: no face lit past what the grade clips to
+   white. Lettering in game code outside the atlas (Miami's neon names, New York's screen ads, marquees and fascias)
+   passes the same check (`test/names.mjs`).
 
 Built for the four cities (Atlanta 78 places and 67 brands of its own; New York, Chicago and Miami their own names
 and logos beside the shared chains); placed on the shop fronts of the facade kit, the towers and the LED screens.

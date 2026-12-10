@@ -2323,7 +2323,7 @@ scene.add(water.build());
 
 | | Asset | Where | Credit | Use |
 |---|---|---|---|---|
-| <img src="../samples/public/catalog/thumbs/atlanta-signs.jpg" width="120" alt=""> | **City sign atlases (invented names)**<br>file, demo: atlanta-drive, nyc-night, chicago-drive, miami-drive<br><sub>`atlanta-signs`</sub> | `atlanta/signs/signs-2048.ktx2`<br>`atlanta/signs/signs-1024.ktx2`<br>`atlanta/signs/signs.json`<br>+9 more | the repository, MIT (the repository licence) ([source](https://github.com/BrandeisPatrick/web-engine)) | `const map = await kx.loader.loadAsync(import.meta.env.BASE_URL + 'atlanta/signs/signs-2048.ktx2');`<br>[full snippet](#snippet-atlanta-signs) |
+| <img src="../samples/public/catalog/thumbs/atlanta-signs.jpg" width="120" alt=""> | **City sign atlases (invented names)**<br>file, demo: atlanta-drive, nyc-night, chicago-drive, miami-drive<br><sub>`atlanta-signs`</sub> | `atlanta/signs/signs-2048.webp`<br>`atlanta/signs/signs-2048-a.webp`<br>`atlanta/signs/signs-1024.webp`<br>+15 more | the repository, MIT (the repository licence) ([source](https://github.com/BrandeisPatrick/web-engine)) | `TextureSets.configure({ basisPath: import.meta.env.BASE_URL + 'miami/basis/' });`<br>[full snippet](#snippet-atlanta-signs) |
 | <img src="../samples/public/catalog/thumbs/miami-hotel-signs.jpg" width="120" alt=""> | **Hotel lettering atlas**<br>code, demo: miami-drive<br><sub>`miami-hotel-signs`</sub> | `samples/miami-drive/building-materials.js`<br>`signAtlas` | made in code | `const atlas = signAtlas();`<br>[full snippet](#snippet-miami-hotel-signs) |
 | <img src="../samples/public/catalog/thumbs/nyc-signage.jpg" width="120" alt=""> | **Neon and LED signs**<br>code, demo: nyc-night<br><sub>`nyc-signage`</sub> | `samples/nyc-night/signage.js`<br>`buildSignage` | made in code | `const signs = buildSignage({ world, square: { x: 0, z: 0 }, squareRadius: 60, shopRadius: 60 });`<br>[full snippet](#snippet-nyc-signage) |
 | <img src="../samples/public/catalog/thumbs/engine-furniture-signPost.jpg" width="120" alt=""> | **Sign post**<br>code, engine<br><sub>`engine-furniture-signPost`</sub> | `src/world/Furniture.js`<br>`makeFurnitureGeometry` | made in code | `const geometry = makeFurnitureGeometry('signPost');`<br>[full snippet](#snippet-engine-furniture-signPost) |
@@ -2338,11 +2338,10 @@ Each city's invented names and logos (docs/WORLD\_STANDARD.md section 9) drawn a
 
 ```js
 import * as THREE from 'three';
-import { TextureSets, ktx2Support } from '@vibe/engine/render';
-TextureSets.options.basisPath = import.meta.env.BASE_URL + 'miami/basis/';
-const kx = ktx2Support(renderer); await kx.ready;
-const map = await kx.loader.loadAsync(import.meta.env.BASE_URL + 'atlanta/signs/signs-2048.ktx2'); // or nyc/, chicago/, miami/
-map.colorSpace = THREE.SRGBColorSpace;
+import { TextureSets } from '@vibe/engine/render';
+import { loadSigns } from '@vibe/engine/world';
+TextureSets.configure({ basisPath: import.meta.env.BASE_URL + 'miami/basis/' }); // miami/'s atlas is KTX2
+const { texture: map } = await loadSigns(import.meta.env.BASE_URL + 'atlanta/signs/', { renderer, tier: 'desktop' }); // or nyc/, chicago/, miami/
 const sheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map, transparent: true }));
 scene.add(sheet);
 ```

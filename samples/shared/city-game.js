@@ -236,8 +236,6 @@ async function boot(game, tag) {
   });
   const { scene, camera, renderer } = Object.assign(game, { scene: engine.scene, camera: engine.camera, renderer: engine.renderer });
   if (city.textures) TextureSets.configure(city.textures(game));
-  // the repository's one Basis transcoder (Miami's folder), for a city that names none: its sign atlas is KTX2
-  if (!TextureSets.options.basisPath) TextureSets.configure({ basisPath: `${import.meta.env.BASE_URL}miami/basis/` });
   // desktop: the tier's anisotropy (CITY_DESKTOP above); mobile keeps the GPU's
   if (game.desk) TextureSets.configure({ maxAnisotropy: S.textures.anisotropy });
   // the textures painted at load into GPU blocks before the first frame (?set=textures.compress:false for the A/B; 'etc' or
@@ -307,7 +305,7 @@ async function boot(game, tag) {
   const physics = game.physics = world.physics, atmo = game.atmo = world.atmo;
   if (marks) game.landmarks = await marks.place(game);
   // the brands' signs (world/Signs.js): the shop fronts on the facade kit (the desktop's), the places' names on their towers
-  const SG = city.signs && !flag('nosigns') ? await loadSigns(city.signs, { renderer, size: game.desk ? 2048 : 1024, anisotropy: game.desk ? 8 : 4 }).catch((e) => console.warn(`${tag} no signs`, e)) : null;
+  const SG = city.signs && !flag('nosigns') ? await loadSigns(city.signs, { renderer, tier: game.desk ? 'desktop' : 'phone', anisotropy: game.desk ? 8 : 4 }).catch((e) => console.warn(`${tag} no signs`, e)) : null;
   if (SG) {
     const signs = game.signs = world.signs = new Signs({ ...SG, kit: world.buildingKit, range: 260 });
     signs.crowns(world);

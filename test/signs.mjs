@@ -88,8 +88,22 @@ const world = { data: { buildings: [tower], roads: [{ n: 'Main Avenue', p: [[-50
 const s2 = new Signs({ index: { ...index, places: [{ id: index.places[0].id, records: { name: 'Test Tower', at: [15, 10], r: 20 } }] }, texture: new THREE.Texture() });
 const n = s2.crowns(world), cr = s2.sets.get('crowns') || [];
 check("a place's name on its tower: its two widest walls, facing apart, near the top", n === 2 && cr.every((f) => f.y > 100 && f.y < 120 && f.mode === M.CROWN) && cr[0].rx * cr[1].rx + cr[0].rz * cr[1].rz < -0.9, cr.map((f) => `y ${f.y.toFixed(1)} right (${f.rx.toFixed(2)}, ${f.rz.toFixed(2)})`).join('; '));
-const spots = screenSpots(world, { road: /^Main Avenue$/, at: { x: 15, z: 25 }, count: 2 });
-check('LED screens on the wall that faces their road, above the street', spots.length === 1 && spots[0].nz === 1 && spots[0].nx === 0 && spots[0].y - spots[0].h / 2 >= 5 - 1e-6, spots.map((p) => `(${p.x}, ${p.z}) facing (${p.nx}, ${p.nz}) ${p.w.toFixed(1)} x ${p.h.toFixed(1)}`).join('; '));
+// the tower's facade: 3 m bays, 3.5 m floors (MapWorld.facadeGrid)
+world.facadeGrid = () => ({ fp: { outer: tower.p, base: 0, h: 120 }, bayW: 3, fh: 3.5, windows: true });
+const spots = screenSpots(world, { road: /^Main Avenue$/, at: { x: 15, z: 25 }, count: 2 }), sp = spots[0] || {};
+const on = (v, k) => Math.abs(v / k - Math.round(v / k)) < 1e-6;
+check('LED screens on the wall that faces their road: a bay in from its corner, sides on bay lines, top and bottom on floor lines over the street',
+  spots.length === 1 && sp.nz === 1 && sp.nx === 0 && on(sp.x - sp.w / 2, 3) && on(sp.x + sp.w / 2, 3) && sp.x + sp.w / 2 <= 27 + 1e-6 && on(sp.y - sp.h / 2, 3.5) && on(sp.y + sp.h / 2, 3.5) && sp.y - sp.h / 2 >= 5 - 0.8 && sp.w >= 8 && sp.w <= 14,
+  spots.map((p) => `(${p.x}, ${p.z}) facing (${p.nx}, ${p.nz}) ${p.w.toFixed(1)} x ${p.h.toFixed(1)} at ${(p.y - p.h / 2).toFixed(1)} m`).join('; '));
+const lit2 = s2.screens(spots);
+check('a screen: a dark cabinet on the wall, its face in a frame', s2.cabinets.count === 1 && Math.abs(lit2[0].w - (sp.w - 0.32)) < 1e-6 && lit2[0].mode === M.LED);
+// a plain wall (a party wall the city's builder leaves bare): the screen keeps to its floor lines only
+const bare = screenSpots(world, { road: /^Main Avenue$/, at: { x: 15, z: 25 }, count: 1, facade: (b) => ({ fp: { outer: b.p, base: 0, h: 120 }, bayW: 3, fh: 3.5, plain: () => true }) });
+check('a plain wall: no bays to keep to, still between floor lines', bare.length === 1 && bare[0].plain && on(bare[0].y - bare[0].h / 2, 3.5));
+// a wall in a slot of its own building (the builder's party wall: its other wing 4 m off): that wing hides it
+const slot = { p: [[0, 0], [30, 0], [30, 20], [0, 20], [0, 12], [20, 12], [20, 8], [0, 8]], h: 30 };
+const slotted = screenSpots({ ...world, data: { ...world.data, buildings: [slot] } }, { road: /^Main Avenue$/, at: { x: 15, z: 25 }, facade: (b) => ({ fp: { outer: b.p, base: 0, h: 30 }, plain: (party, k) => k === 6, any: false }) });
+check('a wall its own building hides from the road: no screen', slotted.length === 0, slotted.map((q) => `(${q.x.toFixed(1)}, ${q.z.toFixed(1)})`).join(' '));
 const corner = screenSpots(world, { road: /^Main Avenue$/, cross: /^Side Street$/, at: { x: 15, z: 25 } });
 check('with a cross street: only at the corner', corner.length === 1 && screenSpots(world, { road: /^Main Avenue$/, cross: /^Nowhere$/, at: { x: 15, z: 25 } }).length === 0);
 process.exit(failures ? 1 : 0);

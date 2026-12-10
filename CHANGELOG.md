@@ -4,19 +4,26 @@
 - Shop signs with the cities' invented brands (`src/world/Signs.js`, ENGINE.md "Signs", standard 9.7). Each city's
   sign atlas (`tools/sign-atlas.mjs`, now for Atlanta, New York, Chicago and Miami, with a band and a blade panel for
   every brand with a projecting sign, a neon brand's logo traced as tubes and each brand's kind and flags in
-  `signs.json`) goes on the facade kit's sign bands and blades (BuildingKit exposes `signFace` and `version`): one brand
-  per shop, a chain on about a quarter of the shops, none twice in a few blocks, a few bands plain. Lit at night as
-  lightboxes (a white or cream one as a routed face: its letters glow through a dark face), lit letters on dark bands
-  and halo-lit letters, each face's light held under what the night grade clips to white (a lightbox keeps its colour
-  and letters); bars, diners and late shops as neon tubes in saturated colours with a glow, a rare stutter and now and
-  then a dead letter, New York's tall blades as the brand's word in tubes, a letter a row. Each place's name on its
-  tower. LED screens with invented ads composed in the shader (no video) on New York's 7th Avenue corner and Miami's
-  Collins Avenue, on walls drivers see from the road 25 to 60 m off (no building, street tree or sign in the way), 8
-  to 14 m wide. New York's own sign boards and blades show the city's brands (its painted fascias and blades are
-  gone). `?time=dusk` (or `night`, or hours) shows a day city after sunset with its lamps on (its dusk is New York's,
-  19.25 h); `?nosigns` leaves the signs out. Names lettered in game code (Miami's neon, New York's screen ads and
-  marquees) pass the name check (`test/names.mjs`; nine renamed). `test/signs.mjs`; `tools/checks/street-shots.mjs`
-  takes street pictures from the chase camera (`road`: the car on the street).
+  `signs.json`) goes on the facade kit's sign bands and blades (BuildingKit exposes `signFace` and `version`): one
+  brand per shop, a chain on about a quarter of the shops, none twice in a few blocks, a few bands plain. Lit at night
+  as lightboxes (a white or cream one as a routed face: its letters glow through a dark face), lit letters on dark
+  bands and halo-lit letters, each face's light held under what the night grade clips to white (a lightbox keeps its
+  colour and letters); bars, diners and late shops as neon tubes in saturated colours with a glow, a rare stutter and
+  now and then a dead letter, New York's tall blades as the brand's word in tubes, a letter a row. Each place's name
+  on its tower. LED screens with invented ads composed in the shader (no video) on New York's 7th Avenue corner and
+  Miami's Collins Avenue, on walls drivers see from the road 25 to 60 m off (no building taller than the line of
+  sight, street tree or sign in the way): each a dark cabinet with a thin frame filling one rectangle of a wall
+  between its bay and floor lines, a bay in from the corner, over its neighbours' roofs, up to 14 m wide, a plain wall
+  first (Miami's on the party walls its blocks leave plain; `MapWorld.facadeGrid` gives the engine's bays and floors).
+  New York keeps its painted neon fascias as they were (three renamed for the name check); its blades show the city's
+  brands; the brands go only where a city has no lit board of its own. `?time=dusk` (or `night`, or hours) shows a day
+  city after sunset with its lamps on (its dusk is New York's, 19.25 h); `?nosigns` leaves the signs out. Names
+  lettered in game code (Miami's neon, New York's screen ads and marquees, New York's fascias) pass the name check
+  (`test/names.mjs`; twelve renamed). Atlanta, New York and Chicago ship their atlas as two WebPs the browser decodes
+  (colour lossy, Chicago's at quality 0.6 for its download budget; alpha lossless), joined at load into one texture,
+  mipmapped on the GPU and compressed with the textures painted at load: those pages load no Basis transcoder for it
+  (Miami's page loads one anyway and keeps a KTX2 atlas; `tools/sign-atlas.mjs --format`). `test/signs.mjs`;
+  `tools/checks/street-shots.mjs` takes street pictures from the chase camera (`road`: the car on the street).
 - Roads curve as they are driven (standard 1.13; docs/stories/14-roads-that-zigzag.md). The owner found many of
   Atlanta's roads zigzag where the real ones curve: the bake kept OpenStreetMap's straight pieces and the engine drew
   them as given, and ended each way square to itself where a street goes on as another way.

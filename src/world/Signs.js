@@ -2,7 +2,7 @@
 // logos.js, the national brands' in samples/shared/brands/; signs.json says where each sign is and what each brand
 // is). No real brand, logo or trade dress: every name passes tools/checks/names.mjs (docs/WORLD_STANDARD.md section 9).
 //
-//   const S = await loadSigns(BASE + 'atlanta/signs/', { renderer, size: 2048 });   // { index, texture } or null
+//   const S = await loadSigns(BASE + 'atlanta/signs/', { renderer, tier: 'desktop' }); // { index, texture } or null
 //   const signs = new Signs({ ...S, kit: world.buildingKit, range: 260 });
 //   scene.add(signs.group); world.signs = signs; world.plugins.push(signs);       // update(dt, cam, darkness, world)
 //   signs.crowns(world);                                       // the places' names on their towers
@@ -23,9 +23,10 @@
 //                bright at night in the gas's colour with a soft glow on the backer (PostFX bloom does the rest), a rare
 //                stutter, now and then a dead letter (signs.json `neon` spans); a tall blade: the word a letter a row
 //                (neonv cells)
-//   LED screens  `screens(spots)` (screenSpots: walls the road sees): the ad brands (`ad`) in turn, composed in the
-//                shader (the brand's strongest colour, a sweep, its logo sliding in, a dip), an LED dot grid that fades
-//                to flat where a dot is under a pixel (no moiré)
+//   LED screens  `screens(spots)` (screenSpots: walls the road sees, a rectangle of one wall between bay and floor
+//                lines, plain walls first): a dark cabinet on the wall, its face in a thin frame, the ad brands (`ad`)
+//                in turn, composed in the shader (the brand's strongest colour, a sweep, its logo sliding in, a dip),
+//                an LED dot grid that fades to flat where a dot is under a pixel (no moiré)
 //   crowns       `crowns(world)`: each place's name (crown:<id>, cut-out letters) near the top of its tallest record, on
 //                its two widest walls, lit at night
 // Faces sit 1.6 cm proud of what they are on, with a polygon offset (standard rule 1.7); shop faces fade by dither over
@@ -33,26 +34,48 @@
 //   export loadSigns, Signs, screenSpots, SIGN_MODES
 import * as THREE from 'three';
 import { ktx2Support } from '../render/TextureSets.js';
+import { markCompressible } from '../render/TextureCompress.js';
 import { kitStretch } from './BuildingKit.js';
-import { hash2, mulberry32 } from './geom.js';
+import { hash2, mulberry32, pointInRing } from './geom.js';
 
 /** How a face shows its cell and lights at night. */
 export const SIGN_MODES = { PANEL: 0, LIT: 1, LETTERS: 2, HALO: 3, NEON: 4, LED: 5, CROWN: 6 };
 const M = SIGN_MODES, PROUD = 0.016, FAR = 1e5;
+const CABINET = [0.35, 0.16]; // an LED screen's cabinet: depth off the wall, the frame round its face (m)
 const NO_FRONT = new Set(['hotel']); // shop brands whose sign is not a band over a shop door
 const PROJECTING = new Set(['blade', 'disc']);
 
 /**
- * Fetch a city's sign atlas: signs.json and its picture (signs-<size>.ktx2, 2048 for the desktop, 1024 for phones).
- * Null (with a warning) where the GPU has no KTX2 transcode.
+ * Fetch a city's sign atlas: signs.json and its picture for the tier (signs.json `files`, tools/sign-atlas.mjs): a KTX2
+ * (for a page that loads the Basis transcoder anyway, Miami; null with a warning where the GPU has no KTX2 transcode),
+ * or its colour and alpha WebPs, which the browser decodes, joined into one RGBA texture mipmapped on the GPU and
+ * marked for render/TextureCompress (GPU blocks at load where the game turns that on).
  * @param {string} base folder URL with a trailing slash
- * @param {{ renderer: THREE.WebGLRenderer, size?: number, anisotropy?: number }} o
+ * @param {{ renderer: THREE.WebGLRenderer, tier?: 'desktop' | 'phone', anisotropy?: number }} o
  */
-export async function loadSigns(base, { renderer, size = 2048, anisotropy = 8 }) {
-  const kx = ktx2Support(renderer);
-  if (!kx || !(await kx.ready)) { console.warn('[Signs] no KTX2 transcoder: no signs'); return null; }
-  const [index, texture] = await Promise.all([fetch(`${base}signs.json`).then((r) => { if (!r.ok) throw new Error(`signs.json ${r.status}`); return r.json(); }), kx.loader.loadAsync(`${base}signs-${size}.ktx2`)]);
-  texture.anisotropy = anisotropy; texture.colorSpace = THREE.SRGBColorSpace;
+export async function loadSigns(base, { renderer, tier = 'desktop', anisotropy = 8 }) {
+  const get = (f) => fetch(base + f).then((r) => { if (!r.ok) throw new Error(`${f} ${r.status}`); return r; });
+  const index = await get('signs.json').then((r) => r.json()), file = index.files[tier];
+  let texture;
+  if (typeof file === 'string') {
+    const kx = ktx2Support(renderer);
+    if (!kx || !(await kx.ready)) { console.warn('[Signs] no KTX2 transcoder: no signs'); return null; }
+    texture = await kx.loader.loadAsync(base + file);
+  } else {
+    const [rgb, a] = await Promise.all(file.map((f) => get(f).then((r) => r.blob()).then((b) => createImageBitmap(b))));
+    const W = rgb.width, H = rgb.height, row = W * 4, g = Object.assign(document.createElement('canvas'), { width: W, height: H }).getContext('2d', { willReadFrequently: true });
+    g.drawImage(rgb, 0, 0); const c = g.getImageData(0, 0, W, H).data;
+    g.drawImage(a, 0, 0); const al = g.getImageData(0, 0, W, H).data;
+    rgb.close(); a.close();
+    const px = new Uint8Array(c.length);
+    for (let y = 0; y < H; y++) { // rows bottom first (v up, as the KTX2's), the alpha from the grey picture
+      const i0 = y * row, o = (H - 1 - y) * row;
+      px.set(c.subarray(i0, i0 + row), o);
+      for (let i = 3; i < row; i += 4) px[o + i] = al[i0 + i - 3];
+    }
+    texture = markCompressible(Object.assign(new THREE.DataTexture(px, W, H), { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, needsUpdate: true }), 'rgba');
+  }
+  texture.anisotropy = anisotropy; texture.colorSpace = THREE.SRGBColorSpace; texture.name = 'signs';
   return { index, texture };
 }
 
@@ -91,6 +114,7 @@ export class Signs {
     this.counts = { faces: 0, neon: 0, screens: 0, crowns: 0 };
     this.material = signMaterial(texture, this.deck.ad.slice(0, 8).map((b) => ({ rect: this.cells[`brand:${b.id}`], colors: b.colors.map(lin), field: lin(b.colors[b.sign === 'letters' ? 1 : 0]), cut: b.sign === 'letters' })));
     this.mesh = null; this._grow(256);
+    this.cabinets = null; this.cabinetMat = new THREE.MeshStandardMaterial({ name: 'screen-cabinet', color: 0x16171a, roughness: 0.5, metalness: 0.35 }); // screens(): the screens' cabinets
     this.name = 'signs';
   }
 
@@ -268,10 +292,21 @@ export class Signs {
     return faces.length;
   }
 
-  /** LED screens at spots ([{ x, y, z, nx, nz, w, h }], screenSpots'): the ad brands in turn. */
+  /**
+   * LED screens at spots ([{ x, y, z, nx, nz, w, h }], screenSpots': a rectangle of a wall): each a dark cabinet
+   * CABINET[0] m deep that fills it, its face inside a frame CABINET[1] m wide, the ad brands in turn.
+   */
   screens(spots, { range = 1200 } = {}) {
-    const faces = spots.map((p, i) => Object.assign(this._face(p.x + p.nx * 0.03, p.y, p.z + p.nz * 0.03, p.nz, -p.nx, p.w, p.h, { cell: Object.keys(this.cells)[0], mode: M.LED, back: new THREE.Color(0.01, 0.01, 0.012), light: lin('#ffffff') }, i * 7919 + 13, range, 1, [p.w / p.h, i * 3 + (p.x * 0.01 % 1)]), { view: p.view }));
+    const [D, F] = CABINET, back = new THREE.Color(0.01, 0.01, 0.012), light = lin('#ffffff');
+    const faces = spots.map((p, i) => Object.assign(this._face(p.x + p.nx * (D + PROUD), p.y, p.z + p.nz * (D + PROUD), p.nz, -p.nx, p.w - 2 * F, p.h - 2 * F, { cell: Object.keys(this.cells)[0], mode: M.LED, back, light }, i * 7919 + 13, range, 1, [(p.w - 2 * F) / (p.h - 2 * F), i * 3 + (p.x * 0.01 % 1)]), { view: p.view }));
     this.sets.set('screens', faces); this._dirty = true; this.counts.screens = faces.length;
+    if (this.cabinets) { this.group.remove(this.cabinets); this.cabinets.geometry.dispose(); this.cabinets = null; }
+    if (spots.length) {
+      const m = (this.cabinets = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), this.cabinetMat, spots.length)), T = new THREE.Matrix4();
+      spots.forEach((p, i) => m.setMatrixAt(i, T.set(p.nz * p.w, 0, p.nx * D, p.x + p.nx * D / 2, 0, p.h, 0, p.y, -p.nx * p.w, 0, p.nz * D, p.z + p.nz * D / 2, 0, 0, 0, 1)));
+      m.name = 'screen-cabinets'; m.castShadow = true; m.receiveShadow = true;
+      this.group.add(m);
+    }
     return faces;
   }
 
@@ -326,7 +361,7 @@ export class Signs {
     this.group.add(m); this.mesh = m; this._cap = n; this._dirty = true;
   }
 
-  dispose() { this.mesh.geometry.dispose(); this.material.dispose(); }
+  dispose() { this.mesh.geometry.dispose(); this.material.dispose(); if (this.cabinets) this.cabinets.geometry.dispose(); this.cabinetMat.dispose(); }
 }
 
 const mid = (p) => [p.reduce((s, q) => s + q[0], 0) / p.length, p.reduce((s, q) => s + q[1], 0) / p.length];
@@ -336,15 +371,25 @@ const hashKey = (s) => [...String(s)].reduce((h, c) => (Math.imul(h, 31) + c.cha
 /**
  * Where LED screens go: walls of buildings (world.data.buildings, 10 m and taller) that drivers on a road whose name
  * matches `road` see: from its centre lines 25 to 60 m off, within 72 degrees of the wall's normal, with nothing in the
- * way (another building, a street tree's crown, a sign of world.signs, `avoid`) from two places or more. With `cross`:
- * only walls within 40 m of where such a road crosses one matching `cross` (a corner). The screen goes at the wall's end
- * nearer the road, 16 x 9, `minW` to `maxW` m wide (its logo reads at 60 m), the bottom `base` m above the street, nothing
- * of `avoid` on that stretch of wall; nearest `at` first, at least `gap` m apart, `count` of them: [{ x, y, z (centre,
- * on the wall), nx, nz, w, h, view: [x, z] (the place on the road that sees it most squarely) }]. `keep(record)`: the
- * records a screen may go on (by default none a landmark model claimed, `_lm`); `avoid`: [{ x, z, r, y0, y1 }] more
- * things in the way or on the walls (a city's own signs), heights in world units.
+ * way (a building taller than the line of sight, its own other wings too, a street tree's crown, a sign of
+ * world.signs, `avoid`) from two places or more. With `cross`: only walls within 40 m of where such a road crosses one
+ * matching `cross` (a corner).
+ * A screen fills a rectangle of one wall, never round its corner: one bay in from the wall's end nearer the road, its
+ * sides on the facade's bay lines and its top and bottom on floor lines (`facade`), above the roofs of the neighbours
+ * against the wall and under the building's top, about 16 x 9, at most `maxW` m wide (its logo reads at 60 m; narrower
+ * where the wall has no room, down to `minW`), its bottom `base` m or more above the street (the first floor line
+ * there). A plain wall (no windows: the city's builder says which) is taken before a windowed one up to 100 m further,
+ * a glass curtain wall last. Nothing of `avoid` on that stretch of wall; nearest `at` first, at least `gap` m apart,
+ * `count` of them: [{ x, y, z (centre, on the wall), nx, nz, w, h, plain, view: [x, z] (the place on the road that
+ * sees it most squarely) }].
+ * `facade(record, index, engine)`: the record's walls { fp ({ outer (ring), base, h }: the record's own when left
+ * out), bayW (0: no bays), fh (0: no floors), gH (the first floor line, default fh), plain(party, k) (wall k, ring[k]
+ * to ring[k + 1], has no windows; party: a neighbour stands against it), any (false: plain walls only), curtain, relief (fire escapes or
+ * balconies on its walls: none) } or null (no screen on it); `engine(record, index)` is the default: the engine's
+ * buildings (MapWorld.facadeGrid), none on a record a city's own builder claimed (`_lm`).
+ * `avoid`: [{ x, z, r, y0, y1 }] more things in the way or on the walls (a city's own signs), heights in world units.
  */
-export function screenSpots(world, { road, cross = null, at = { x: 0, z: 0 }, radius = 900, count = 4, gap = 30, minW = 8, maxW = 14, base = 5, keep = (b) => !b._lm, avoid = [] }) {
+export function screenSpots(world, { road, cross = null, at = { x: 0, z: 0 }, radius = 900, count = 4, gap = 30, minW = 4, maxW = 14, base = 5, avoid = [], facade = null }) {
   const near = (r, d = radius) => r.p.some(([x, z]) => Math.hypot(x - at.x, z - at.z) < d);
   const lines = (world.data.roads || []).filter((r) => r.n && road.test(r.n) && r.p && near(r)).map((r) => r.p);
   if (!lines.length) return [];
@@ -361,64 +406,99 @@ export function screenSpots(world, { road, cross = null, at = { x: 0, z: 0 }, ra
     for (let s = 0; s < L; s += 5) { const x = ax + (bx - ax) * s / L, z = az + (bz - az) * s / L; if (Math.hypot(x - at.x, z - at.z) < radius + 60) eyes.push([x, gy(x, z) + 2.5, z]); }
   }
   const dist = (x, z) => { let best = Infinity; for (const P of lines) for (let i = 0; i < P.length - 1; i++) best = Math.min(best, segD(x, z, P[i], P[i + 1])); return best; };
-  const B = (world.data.buildings || []).filter((b) => b && b.p && b.p.length > 2 && near(b, radius + 120)).map((b) => {
+  const B = [];
+  (world.data.buildings || []).forEach((b, i) => {
+    if (!b || !b.p || b.p.length < 3 || !near(b, radius + 120)) return;
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
     for (const [x, z] of b.p) { x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); }
-    return { b, box: [x0, z0, x1, z1] };
+    B.push({ b, i, box: [x0, z0, x1, z1], top: (x, z) => gy(x, z) + (Number(b.h) > 0 ? Number(b.h) : 10) });
   });
+  // the top of what stands at (x, z) besides `own` (-Infinity: nothing)
+  const standing = (x, z, own) => { let t = -Infinity; for (const q of B) if (q.b !== own && x >= q.box[0] && x <= q.box[2] && z >= q.box[1] && z <= q.box[3] && pointInRing(x, z, q.b.p)) t = Math.max(t, q.top(x, z)); return t; };
   // in the way: the street trees' crowns, the signs' faces (a blade across the view), `avoid`
   const T = (world.props && world.props.trees && world.props.trees.placements) || [];
   const faces = world.signs ? [...world.signs.sets.values()].flat().filter((f) => f.mode !== M.LED && f.mode !== M.CROWN) : [];
   const blocks = [
     ...T.filter((t) => Math.hypot(t.x - at.x, t.z - at.z) < radius + 80).map((t) => { const g = gy(t.x, t.z); return { x: t.x, z: t.z, r: 3.2 * t.s, y0: g + 2.5, y1: g + 12 * t.s }; }),
     ...faces.map((f) => ({ x: f.x, z: f.z, r: f.w / 2, y0: f.y - f.h / 2, y1: f.y + f.h / 2 })), ...avoid];
-  const clear = (e, p, own) => {
+  const clear = (e, p) => {
     const dx = p[0] - e[0], dz = p[2] - e[2], L2 = dx * dx + dz * dz;
     for (const k of blocks) {
       const t = Math.max(0, Math.min(1, ((k.x - e[0]) * dx + (k.z - e[2]) * dz) / L2)), y = e[1] + (p[1] - e[1]) * t;
       if (Math.hypot(e[0] + dx * t - k.x, e[2] + dz * t - k.z) < k.r && y > k.y0 && y < k.y1) return false;
     }
     const x0 = Math.min(e[0], p[0]), x1 = Math.max(e[0], p[0]), z0 = Math.min(e[2], p[2]), z1 = Math.max(e[2], p[2]);
-    for (const { b, box } of B) {
-      if (b === own || box[0] > x1 || box[2] < x0 || box[1] > z1 || box[3] < z0) continue;
-      for (let i = 0; i < b.p.length; i++) if (segX([e[0], e[2]], [p[0], p[2]], b.p[i], b.p[(i + 1) % b.p.length])) return false;
+    for (const { b, box, top } of B) {
+      if (box[0] > x1 || box[2] < x0 || box[1] > z1 || box[3] < z0) continue;
+      for (let i = 0; i < b.p.length; i++) {
+        const q = segX([e[0], e[2]], [p[0], p[2]], b.p[i], b.p[(i + 1) % b.p.length]);
+        if (q && e[1] + (p[1] - e[1]) * Math.sqrt(((q[0] - e[0]) ** 2 + (q[1] - e[2]) ** 2) / L2) < top(q[0], q[1])) return false; // under its roof
+      }
     }
     return true;
   };
-  const cand = [];
-  for (const { b } of B) {
-    if (!(b.h >= 10) || !keep(b)) continue;
-    const p = b.p, cw = ccw(p) ? 1 : -1;
-    for (let i = 0; i < p.length; i++) {
-      let a = p[i], c = p[(i + 1) % p.length];
-      const L = Math.hypot(c[0] - a[0], c[1] - a[1]), w = Math.min(maxW, L - 2, (b.h - base - 1) * 16 / 9);
-      if (w < minW) continue;
-      const nx = (c[1] - a[1]) / L * cw, nz = -(c[0] - a[0]) / L * cw;
-      if (dist(a[0], a[1]) > dist(c[0], c[1])) [a, c] = [c, a]; // from the end nearer the road
-      const u = (w / 2 + 1) / L, x = a[0] + (c[0] - a[0]) * u, z = a[1] + (c[1] - a[1]) * u;
-      if (Math.hypot(x - at.x, z - at.z) > radius || dist(x, z) > 45) continue;
+  const cand = [], engine = engineFacade(world);
+  for (const { b, i } of B) {
+    if (!(b.h >= 10)) continue;
+    const g = (facade || engine)(b, i, engine);
+    if (!g || g.relief) continue;
+    const fp = g.fp || { outer: b.p, base: null, h: Number(b.h) }, ring = fp.outer, cw = ccw(ring) ? 1 : -1;
+    const bw0 = g.bayW || 0, fh = g.fh || 0, gH = g.gH ?? fh;
+    for (let k = 0; k < ring.length; k++) {
+      const a = ring[k], c = ring[(k + 1) % ring.length], L = Math.hypot(c[0] - a[0], c[1] - a[1]);
+      if (L < minW + 2) continue;
+      const tx = (c[0] - a[0]) / L, tz = (c[1] - a[1]) / L, nx = tz * cw, nz = -tx * cw;
+      const mx = (a[0] + c[0]) / 2, mz = (a[1] + c[1]) / 2;
+      if (Math.hypot(mx - at.x, mz - at.z) > radius + L || dist(mx, mz) > 45 + L / 2) continue;
+      // the neighbours against the wall: a party wall where two of three places meet one; the screen above their roofs
+      const tops = [0.2, 0.5, 0.8].map((q) => standing(a[0] + tx * L * q + nx * 0.6, a[1] + tz * L * q + nz * 0.6, b));
+      const party = tops.filter((t) => t > -Infinity).length >= 2, plain = !!(g.plain && g.plain(party, k));
+      if (!plain && g.any === false) continue;
+      // along the wall: one bay in from the end nearer the road (1.5 m on a plain wall), whole bays
+      const fromA = dist(a[0], a[1]) <= dist(c[0], c[1]);
+      const nb = bw0 > 0 && !plain ? Math.max(1, Math.round(L / bw0)) : 0, bw = nb ? L / nb : 0, s0 = bw || 1.5;
+      let w = bw ? Math.min(Math.floor(maxW / bw + 1e-6), nb - 1) * bw : Math.min(maxW, L - 3);
+      // up the wall: the bottom on the first floor line `base` m or more over the street and over the neighbours' roofs,
+      // the top on a floor line 1.5 m or more under the building's top, about 16 x 9 (2.4 : 1 at the widest)
+      const y0 = fp.base ?? gy(mx, mz), lo = Math.max(gy(mx + nx * 3, mz + nz * 3) + base - 0.8, Math.max(...tops) + 0.5), hi = y0 + fp.h - 1.5;
+      let yb = lo, h = w * 9 / 16;
+      if (fh > 0) {
+        yb = y0 + gH + Math.max(0, Math.ceil((lo - y0 - gH) / fh - 1e-6)) * fh;
+        let m = Math.max(1, Math.round(h / fh));
+        while (m > 1 && yb + m * fh > hi) m--;
+        h = m * fh;
+      } else h = Math.min(h, hi - yb);
+      if (w / h > 2.4) w = bw ? Math.floor(h * 2.4 / bw) * bw : h * 2.4;
+      if (w < minW || yb + h > hi + 1e-6) continue;
+      const sc = fromA ? s0 + w / 2 : L - s0 - w / 2, x = a[0] + tx * sc, z = a[1] + tz * sc, d = Math.hypot(x - at.x, z - at.z);
+      if (d > radius || dist(x, z) > 45) continue;
       if (corners && !corners.some(([qx, qz]) => Math.hypot(qx - x, qz - z) < 40)) continue;
-      cand.push({ b, x, z, nx, nz, w, h: w * 9 / 16, tx: (c[0] - a[0]) / L, tz: (c[1] - a[1]) / L, d: Math.hypot(x - at.x, z - at.z) });
+      cand.push({ b, x, z, y: yb + h / 2, nx, nz, w, h, tx, tz, plain, rank: d + (plain ? 0 : 100) + (g.curtain ? 100 : 0) });
     }
   }
-  cand.sort((a, b) => a.d - b.d);
+  cand.sort((a, b) => a.rank - b.rank);
   const out = [];
   for (const c of cand) {
     if (out.length >= count) break;
     if (out.some((o) => Math.hypot(o.x - c.x, o.z - c.z) < gap)) continue;
-    const y = gy(c.x + c.nx * 3, c.z + c.nz * 3) + base + c.h / 2;
+    const y = c.y;
     // nothing of `avoid` on this stretch of wall (a city's own sign in front of the screen)
     if (avoid.some((k) => Math.abs((k.x - c.x) * c.tx + (k.z - c.z) * c.tz) < c.w / 2 + k.r && Math.abs((k.x - c.x) * c.nx + (k.z - c.z) * c.nz) < 2 + k.r && k.y1 > y - c.h / 2 && k.y0 < y + c.h / 2)) continue;
     const pts = [-0.4, 0, 0.4].map((s) => [c.x + c.tx * c.w * s + c.nx * 0.5, y, c.z + c.tz * c.w * s + c.nz * 0.5]);
     const seen = eyes.map((e) => { const dx = e[0] - c.x, dz = e[2] - c.z, d = Math.hypot(dx, dz); return { e, d, cos: (dx * c.nx + dz * c.nz) / d }; })
       .filter((o) => o.d >= 25 && o.d <= 60 && o.cos > 0.3).sort((p, q) => q.cos - p.cos);
     const ok = [];
-    for (const o of seen) { if (pts.every((p) => clear(o.e, p, c.b))) ok.push(o); if (ok.length >= 2) break; }
+    for (const o of seen) { if (pts.every((p) => clear(o.e, p))) ok.push(o); if (ok.length >= 2) break; }
     if (ok.length < 2) continue;
-    out.push({ x: c.x, y, z: c.z, nx: c.nx, nz: c.nz, w: c.w, h: c.h, view: [ok[0].e[0], ok[0].e[2]] });
+    out.push({ x: c.x, y, z: c.z, nx: c.nx, nz: c.nz, w: c.w, h: c.h, plain: c.plain, view: [ok[0].e[0], ok[0].e[2]] });
   }
   return out;
 }
+/** screenSpots' default facade: the engine's buildings (MapWorld.facadeGrid: bays, floors, plain or windowed walls). */
+const engineFacade = (world) => (b, i) => {
+  const g = !b._lm && world.facadeGrid ? world.facadeGrid(i) : null;
+  return g && { ...g, plain: () => !g.windows, any: true };
+};
 function segD(x, z, a, b) {
   const dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / L2));
   return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t);

@@ -187,7 +187,6 @@ export function buildGroundFloors(o) {
   const K = o.kit || new Kit(), counts = { shops: 0, closed: 0, simple: 0, awnings: 0, service: 0, docks: 0, lobbies: 0, lights: 0, standpipes: 0, drains: 0, cameras: 0, vents: 0 };
   const closed = []; // closed shutters: { p: [x, y, z] mid-shutter, n: [nx, 0, nz], w } (look-review poses)
   const glass = []; // interior planes: { x, y, z, yaw, w, h, rect, anim, look }
-  const boards = []; // the shops' signs on their fascia boards: faces for world/Signs.js (signs.brandSigns)
   const gyAt = (x, z) => world.getGroundHeight(x, z);
   const near = (x, z) => (x - C.x) ** 2 + (z - C.z) ** 2 < R2;
   const clutter = o.clutter ?? 1;
@@ -259,12 +258,10 @@ export function buildGroundFloors(o) {
       box(K, F, ds, ds + 0.06, g, g + 2.2, 0.02, 0.07, fasc, MAT.metal, 'fr'); box(K, F, de - 0.06, de, g, g + 2.2, 0.02, 0.07, fasc, MAT.metal, 'fl');
       box(K, F, ds + 0.06, de - 0.06, g, g + 0.14, 0.02, 0.07, lin('#7a6a4a'), MAT.bronze, 'ft'); // kick plate
       box(K, F, ds + 0.2, de - 0.2, g + 1.0, g + 1.04, 0.07, 0.11, lin('#b8b4ac'), MAT.steel, 'ftb'); // push bar
-      // the shop's own sign on the fascia board (a brand of the city's, world/Signs.js), where signage.js hung none over
-      // this bay (the same random draws as when it was drawn here)
-      if (!(signs.fasciaAt || []).some((q) => q.f === f && q.s1 > s0 && q.s0 < s1)) {
-        R();
-        const sw = Math.min(s1 - s0 - 0.9, (yF - yG - 0.16) * 4);
-        if (sw > 1) { const sm = (s0 + s1) / 2, [x, y, z] = F.P(sm, (yG + yF) / 2 + 0.02, oF + 0.006); R(); R(); boards.push({ x, y, z, nx: F.N[0], nz: F.N[2], w: sw, h: sw / 4, kind: 'front', seed: Math.floor(R() * 1e9) }); }
+      // the shop's own sign on the fascia board (signage.js's neon fascias where it already hung one over this bay)
+      if (!(signs.fasciaAt || []).some((q) => q.f === f && q.s1 > s0 && q.s0 < s1) && signs.fasciaRects) {
+        const fr = signs.fasciaRects[Math.floor(R() * signs.fasciaRects.length)], sw = Math.min(s1 - s0 - 0.9, (yF - yG - 0.16) * 4);
+        if (sw > 1) { const sm = (s0 + s1) / 2, [x, y, z] = F.P(sm, (yG + yF) / 2 + 0.02, oF + 0.006); glass.push({ x, y, z, yaw: Math.atan2(F.N[0], F.N[2]), w: sw, h: sw / 4, rect: fr, anim: [1, R() * 50, 1, 2], look: [0.45 + R() * 0.45, R(), 0, 0] }); counts.signs = (counts.signs || 0) + 1; }
       }
       // two downlights in the fascia soffit
       for (const u of [0.25, 0.75]) { const sm = s0 + (s1 - s0) * u; K.quad(F.P(sm - 0.07, yG - 0.005, 0.12), F.P(sm + 0.07, yG - 0.005, 0.12), F.P(sm + 0.07, yG - 0.005, 0.26), F.P(sm - 0.07, yG - 0.005, 0.26), F.mU, lin('#ffd9a8'), glow(1.6)); }
@@ -471,7 +468,6 @@ export function buildGroundFloors(o) {
     counts.glass = n;
   }
   counts.tris = K.tris;
-  if (signs.brandSigns && boards.length) counts.signs = signs.brandSigns.add('nyc-fascias', boards, { neon: 0.35 }).filter((b) => b.brand).length;
   o.scene.add(group);
   return { group, mesh, counts, material: mat, closed };
 }

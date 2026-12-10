@@ -1,10 +1,17 @@
 {
  "about": "Sign atlas of nyc: the invented names and logos of the city's names.json and logos.js and the national brands' (samples/shared/brands/), drawn by tools/sign-atlas.mjs; src/world/Signs.js places them.",
  "files": {
-  "desktop": "signs-2048.ktx2",
-  "phone": "signs-1024.ktx2"
+  "desktop": [
+   "signs-2048.webp",
+   "signs-2048-a.webp"
+  ],
+  "phone": [
+   "signs-1024.webp",
+   "signs-1024-a.webp"
+  ]
  },
- "uv": "[u0, v0, u1, v1] in three.js UVs (v up from the bottom of the picture), the same in both files",
+ "quality": 0.8,
+ "uv": "[u0, v0, u1, v1] in three.js UVs (v up from the bottom of the picture), the same in every file",
  "alpha": "RGB is the sign by day; A its shape: 1 over a board, 0 outside a disc and around the strokes of crowns and channel letters; a neon cell's A is its tubes' cross-section",
  "cells": {
   "brand:aldridge": [

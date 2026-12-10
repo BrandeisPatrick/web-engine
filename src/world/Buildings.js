@@ -1358,6 +1358,16 @@ export class BuildingBuilder {
     return [a[0] * t[0] / 255, a[1] * t[1] / 255, a[2] * t[2] / 255];
   }
 
+  /**
+   * A building's facade grid as add() draws it (rnd: the generator add() would get): { bayW (an edge of fp.outer L long
+   * has max(1, round(L / bayW)) equal bays from its first corner), fh (floor lines every fh up from fp.base), windows
+   * (false: plain walls), curtain, relief (fire escapes or balconies stand off its street walls) }.
+   */
+  grid(b, fp, rnd) {
+    const st = pickStyle(b, fp.h, fp.area, rnd, { xb: fp.c[0] + this.offset.x, zb: fp.c[1] + this.offset.z }, this.style);
+    return { bayW: st.bayW, fh: fp.h / Math.max(1, Math.round(fp.h / st.floorH)), windows: st.win >= 0 || st.curtain, curtain: st.curtain, relief: !!(st.fireEscape || st.balconies) };
+  }
+
   /** b: {p, hl?, h, mh?, lv?, t?, r?, rh?, c?, m?, rc?, n?, lod?}; rnd: seeded RNG; fp: footprint(b) if already known */
   add(b, rnd, fp = null) {
     this.lastDetailed = false;

@@ -4837,14 +4837,20 @@
    "demo": null,
    "where": {
     "files": [
-     "samples/public/atlanta/signs/signs-2048.ktx2",
-     "samples/public/atlanta/signs/signs-1024.ktx2",
+     "samples/public/atlanta/signs/signs-2048.webp",
+     "samples/public/atlanta/signs/signs-2048-a.webp",
+     "samples/public/atlanta/signs/signs-1024.webp",
+     "samples/public/atlanta/signs/signs-1024-a.webp",
      "samples/public/atlanta/signs/signs.json",
-     "samples/public/nyc/signs/signs-2048.ktx2",
-     "samples/public/nyc/signs/signs-1024.ktx2",
+     "samples/public/nyc/signs/signs-2048.webp",
+     "samples/public/nyc/signs/signs-2048-a.webp",
+     "samples/public/nyc/signs/signs-1024.webp",
+     "samples/public/nyc/signs/signs-1024-a.webp",
      "samples/public/nyc/signs/signs.json",
-     "samples/public/chicago/signs/signs-2048.ktx2",
-     "samples/public/chicago/signs/signs-1024.ktx2",
+     "samples/public/chicago/signs/signs-2048.webp",
+     "samples/public/chicago/signs/signs-2048-a.webp",
+     "samples/public/chicago/signs/signs-1024.webp",
+     "samples/public/chicago/signs/signs-1024-a.webp",
      "samples/public/chicago/signs/signs.json",
      "samples/public/miami/signs/signs-2048.ktx2",
      "samples/public/miami/signs/signs-1024.ktx2",
@@ -4867,9 +4873,9 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/atlanta/CREDITS.md"
    },
-   "bytes": 5647923,
+   "bytes": 3248168,
    "facts": {
-    "size": "2048 x 2048 (desktop) and 1024 x 1024 (phones) per city, KTX2 UASTC + Zstd, sRGB, alpha, mips",
+    "size": "2048 x 2048 (desktop) and 1024 x 1024 (phones) per city: WebP colour (lossy, quality 0.8; Chicago 0.6) and alpha (lossless), sRGB, joined and mipmapped at load (Atlanta, New York, Chicago); KTX2 UASTC + Zstd, sRGB, alpha, mips (Miami, whose page loads the Basis transcoder)",
     "cells": "every brand's sign, band, blade flag and neon tubes, every place's crown and board of the city's names.json, indexed in signs.json",
     "madeWith": "node tools/sign-atlas.mjs --city <atlanta|nyc|chicago|miami>"
    },
@@ -4878,6 +4884,7 @@
     "lettering",
     "logos",
     "atlas",
+    "webp",
     "ktx2",
     "names",
     "brands",
@@ -4891,7 +4898,7 @@
    "thumb": "catalog/thumbs/atlanta-signs.jpg",
    "preview3d": false,
    "description": "Each city's invented names and logos (docs/WORLD_STANDARD.md section 9) drawn at build time by tools/sign-atlas.mjs from samples/<city>/names.json and logos.js and the shared chains (samples/shared/brands/): each brand's logo, drawn for it (wordmarks, symbols, monograms, emblems, scripts, stacked lockups), on its sign shape (fascia band, lightbox, pylon with tenant panels or fuel prices, disc, blade, channel letters, banner, a fuel brand's canopy), a blade or disc brand's band and square blade panel, a neon brand's logo traced as tubes (and a neon blade brand's word in tubes, a letter a row), and each named place's crown (its logo as cut-out letters) and board. RGB is the sign by day, alpha its shape (a tube's cross-section in a neon cell); signs.json gives each cell's UVs (brand:, front:, flag:, neon:, neonv:, canopy:, crown:, board:), each brand's kind, shape, colours and shop, neon and ad flags, each place's map records and the tube letters' spans. Signs.js (world) puts them on the shop fronts of the facade kit, the towers and the LED screens of the four cities (ENGINE.md \"Signs\").",
-   "snippet": "import * as THREE from 'three';\nimport { TextureSets, ktx2Support } from '@vibe/engine/render';\nTextureSets.options.basisPath = import.meta.env.BASE_URL + 'miami/basis/';\nconst kx = ktx2Support(renderer); await kx.ready;\nconst map = await kx.loader.loadAsync(import.meta.env.BASE_URL + 'atlanta/signs/signs-2048.ktx2'); // or nyc/, chicago/, miami/\nmap.colorSpace = THREE.SRGBColorSpace;\nconst sheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map, transparent: true }));\nscene.add(sheet);",
+   "snippet": "import * as THREE from 'three';\nimport { TextureSets } from '@vibe/engine/render';\nimport { loadSigns } from '@vibe/engine/world';\nTextureSets.configure({ basisPath: import.meta.env.BASE_URL + 'miami/basis/' }); // miami/'s atlas is KTX2\nconst { texture: map } = await loadSigns(import.meta.env.BASE_URL + 'atlanta/signs/', { renderer, tier: 'desktop' }); // or nyc/, chicago/, miami/\nconst sheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map, transparent: true }));\nscene.add(sheet);",
    "preview": {
     "mode": "flat",
     "studio": false

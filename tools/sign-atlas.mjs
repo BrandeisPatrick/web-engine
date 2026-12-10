@@ -1,13 +1,17 @@
 #!/usr/bin/env node
 // Sign atlas: a city's invented names and logos (names.json and logos.js in its page folder, the national brands' in
 // samples/shared/brands/) drawn at build time
-// into one texture per tier, desktop 2048 x 2048 and phones 1024 x 1024, compressed like the repository's texture sets
-// (KTX2: Basis UASTC + Zstandard, sRGB, mips; tools/compress-textures.mjs's encoder), with an index of where each sign
-// is. The game places them (src/world/Signs.js).
+// into one picture per tier, desktop 2048 x 2048 and phones 1024 x 1024 (--phone), with an index of where each sign
+// is. The game places them (src/world/Signs.js). --format webp (the default): the colour as a lossy WebP (--quality)
+// and the alpha as a lossless one (a canvas keeps no colour under alpha 0, so they are two opaque pictures), which the
+// browser decodes itself; --format ktx2: Basis UASTC + Zstandard, sRGB, mips (tools/compress-textures.mjs's encoder),
+// for a page that loads the Basis transcoder anyway (Miami). A rebuild keeps the city's present format and quality.
 //
-//   node tools/sign-atlas.mjs [--city atlanta] [--out samples/public/<city>/signs/] [--sheet <prefix>] [--rdo 1]
+//   node tools/sign-atlas.mjs [--city atlanta] [--out samples/public/<city>/signs/] [--format webp] [--quality 0.8]
+//     [--phone 1024] [--sheet <prefix>] [--rdo 1]
 //
-// Writes signs-2048.ktx2, signs-1024.ktx2 and signs.json: cells { 'brand:<id>' (its logo on its sign shape),
+// Writes signs-2048.webp, signs-2048-a.webp, signs-1024.webp, signs-1024-a.webp (or signs-2048.ktx2, signs-1024.ktx2;
+// the other format's files go) and signs.json: files { desktop, phone } (a KTX2, or [colour, alpha]), cells { 'brand:<id>' (its logo on its sign shape),
 // 'canopy:<id>' (a fuel brand's canopy fascia), 'flag:<id>' (a blade brand's lockup on a square projecting sign),
 // 'front:<id>' (a blade, disc or pylon brand's sign band over its shop),
 // 'neon:<id>' (a neon brand's logo traced as tubes: wide, a flag or round, by its sign), 'neonv:<id>' (a neon blade
@@ -15,7 +19,7 @@
 // place's logo as cut-out letters, for the top of a tower), 'board:<place id>' (its full name on a board) -> [u0, v0,
 // u1, v1] }, a wide neon cell's letter spans (`neon`), and what the game reads of each brand and place (`brands`,
 // `places`: src/world/Signs.js places the signs), three.js UVs (v up from the bottom of
-// the picture), the same in both files. RGB is the sign by day; A is its shape: 1 over a board, 0 outside a disc sign
+// the picture), the same in every file. RGB is the sign by day; A is its shape: 1 over a board, 0 outside a disc sign
 // and around a crown's or channel letters' strokes (the letters' colour lies under them, so filtering adds no fringe).
 // Cells sit on an 8 px grid at 2048 (4 at 1024, one Basis block) with an 8 px gutter of the cell's own colour; equal
 // signs share a cell. --sheet writes <prefix>-<n>.png: every brand and place with its name, for a person to look at
@@ -59,6 +63,9 @@ export const SPEC = {
   city: { type: 'string', def: 'atlanta', help: "the city's map id: reads names.json and logos.js in its folder (samples/<page>/) and the national brands' in samples/shared/brands/" },
   out: { type: 'string', help: 'output folder (default samples/public/<city>/signs/)' },
   sheet: { type: 'string', help: 'also write picture sheets <prefix>-<n>.png of every brand and place' },
+  format: { type: 'string', help: "'webp': the colour (lossy) and the alpha (lossless) as WebPs the browser decodes; 'ktx2': Basis UASTC, for a page that loads the Basis transcoder anyway (default: the city's present atlas's, else webp)" },
+  quality: { type: 'number', help: "the WebP colour's quality (0 to 1; default: the city's present atlas's, else 0.8)" },
+  phone: { type: 'number', def: 1024, help: "the phones' atlas size (px; the desktop's is 2048)" },
   rdo: { type: 'number', def: 1, help: 'UASTC rate-distortion lambda (0 = off; higher = smaller, softer)' },
 };
 
@@ -150,13 +157,13 @@ function pack(cells, S = 2048, grid = 8) {
 }
 
 // ------------------------------------------------------------------ drawing (runs in the page)
-/* global document, btoa */
-async function drawInPage({ cells, S, sheet, title }) {
+/* global document, btoa, createImageBitmap, fetch */
+async function drawInPage({ cells, S, sheet, title, webp }) {
   const { drawLogo, FACES } = await import('/tools/logo-draw.mjs');
   for (const f of Object.values(FACES)) await document.fonts.load(f.replace('{s}', '20'));
   const k = S / 2048, canvas = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
   const C = canvas(S, S), A = canvas(S, S), gc = C.getContext('2d'), ga = A.getContext('2d');
-  ga.fillStyle = '#000'; ga.fillRect(0, 0, S, S);
+  gc.fillStyle = ga.fillStyle = '#000'; gc.fillRect(0, 0, S, S); ga.fillRect(0, 0, S, S); // both opaque (a WebP keeps them exact)
   const label = (g, s, face, px, x, y, col, align = 'center', track = 0) => { g.font = FACES[face].replace('{s}', px.toFixed(2)); g.letterSpacing = `${(px * track).toFixed(2)}px`; g.fillStyle = col; g.textAlign = align; g.textBaseline = 'middle'; g.fillText(s, x, y + px * 0.04); g.letterSpacing = '0px'; };
   const hash = (s) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
   const segs = {};
@@ -269,10 +276,22 @@ async function drawInPage({ cells, S, sheet, title }) {
   }
   const rgb = gc.getImageData(0, 0, S, S).data, a = ga.getImageData(0, 0, S, S).data, out = new Uint8Array(S * S * 4);
   for (let i = 0; i < out.length; i += 4) { out[i] = rgb[i]; out[i + 1] = rgb[i + 1]; out[i + 2] = rgb[i + 2]; out[i + 3] = a[i]; }
-  let b64 = '';
-  for (let i = 0; i < out.length; i += 0x8000) b64 += String.fromCharCode.apply(null, out.subarray(i, i + 0x8000));
-  b64 = btoa(b64);
-  if (!sheet) return { b64, segs };
+  let res = { segs };
+  if (webp) {
+    // the colour and the alpha as two opaque WebPs (a canvas keeps no colour under alpha 0), the colour's PSNR as the
+    // browser decodes it
+    const files = [C.toDataURL('image/webp', webp), A.toDataURL('image/webp', 1)], got = canvas(S, S).getContext('2d');
+    got.drawImage(await createImageBitmap(await (await fetch(files[0])).blob()), 0, 0);
+    const d = got.getImageData(0, 0, S, S).data;
+    let e = 0;
+    for (let i = 0; i < d.length; i += 4) for (let c = 0; c < 3; c++) e += (d[i + c] - rgb[i + c]) ** 2;
+    res = { segs, webp: files.map((u) => u.split(',')[1]), psnr: +(10 * Math.log10(255 * 255 / (e / (S * S * 3)))).toFixed(1) };
+  } else {
+    let b64 = '';
+    for (let i = 0; i < out.length; i += 0x8000) b64 += String.fromCharCode.apply(null, out.subarray(i, i + 0x8000));
+    res.b64 = btoa(b64);
+  }
+  if (!sheet) return res;
 
   // the picture sheets: 5 x 6 tiles a page, each sign over a checkerboard (its alpha shows), the name and what it is under it
   const P = canvas(S, S);
@@ -297,7 +316,7 @@ async function drawInPage({ cells, S, sheet, title }) {
     });
     pages.push(pc.toDataURL('image/png'));
   }
-  return { b64, pages, segs };
+  return { ...res, pages };
 }
 
 // ------------------------------------------------------------------ main
@@ -327,16 +346,21 @@ export async function signAtlas(opts) {
     await page.goto('http://atlas.local/');
     const index = {};
     let segs = {};
-    for (const [tier, S] of [['desktop', 2048], ['phone', 1024]]) {
-      const r = await page.evaluate(drawInPage, { cells, S, sheet: tier === 'desktop' && opts.sheet ? sheet : null, title });
+    // a rebuild keeps the city's present format and quality (Miami: KTX2, its page loads the Basis transcoder anyway;
+    // Chicago: 0.6, its page's download budget) unless a flag says otherwise
+    const now = await fs.readFile(path.join(out, 'signs.json'), 'utf8').then(JSON.parse, () => null);
+    const webp = (opts.format ?? (typeof now?.files?.desktop === 'string' ? 'ktx2' : 'webp')) === 'webp', quality = opts.quality ?? now?.quality ?? 0.8;
+    await fs.mkdir(out, { recursive: true });
+    for (const name of await fs.readdir(out)) if (/^signs-\d+(-a)?\.(ktx2|webp)$/.test(name)) await fs.rm(path.join(out, name)); // the other format's
+    for (const [tier, S] of [['desktop', 2048], ['phone', opts.phone ?? 1024]]) {
+      const r = await page.evaluate(drawInPage, { cells, S, sheet: tier === 'desktop' && opts.sheet ? sheet : null, title, webp: webp ? quality : 0 });
       if (tier === 'desktop') segs = r.segs;
-      const data = new Uint8Array(Buffer.from(r.b64, 'base64'));
-      const { buf, psnr } = await encodeKtx2({ data, width: S, height: S }, { codec: 'uastc', srgb: true, alpha: true, clamp: true, uastcLevel: 2, rdo: opts.rdo ?? 1 });
-      const file = `signs-${S}.ktx2`;
-      await fs.mkdir(out, { recursive: true });
-      await fs.writeFile(path.join(out, file), buf);
-      result.files[file] = { bytes: buf.length, psnr };
-      index[tier] = file;
+      const write = async (file, buf, psnr) => { await fs.writeFile(path.join(out, file), buf); result.files[file] = { bytes: buf.length, psnr }; return file; };
+      if (webp) index[tier] = [await write(`signs-${S}.webp`, Buffer.from(r.webp[0], 'base64'), r.psnr), await write(`signs-${S}-a.webp`, Buffer.from(r.webp[1], 'base64'), 'lossless')];
+      else {
+        const { buf, psnr } = await encodeKtx2({ data: new Uint8Array(Buffer.from(r.b64, 'base64')), width: S, height: S }, { codec: 'uastc', srgb: true, alpha: true, clamp: true, uastcLevel: 2, rdo: opts.rdo ?? 1 });
+        index[tier] = await write(`signs-${S}.ktx2`, buf, psnr);
+      }
       for (const [i, url] of (r.pages || []).entries()) {
         const f = `${opts.sheet}-${i + 1}.png`;
         await fs.mkdir(path.dirname(path.resolve(f)), { recursive: true });
@@ -347,8 +371,9 @@ export async function signAtlas(opts) {
     const uv = ([x, y, w, h]) => [x / 2048, 1 - (y + h) / 2048, (x + w) / 2048, 1 - y / 2048].map((v) => +v.toFixed(5));
     const json = {
       about: `Sign atlas of ${city}: the invented names and logos of the city's names.json and logos.js and the national brands' (samples/shared/brands/), drawn by tools/sign-atlas.mjs; src/world/Signs.js places them.`,
-      files: index,
-      uv: '[u0, v0, u1, v1] in three.js UVs (v up from the bottom of the picture), the same in both files',
+      files: index, // per tier: a KTX2 (RGBA), or [colour, alpha] WebPs
+      ...(webp && { quality }), // the colour WebP's
+      uv: '[u0, v0, u1, v1] in three.js UVs (v up from the bottom of the picture), the same in every file',
       alpha: "RGB is the sign by day; A its shape: 1 over a board, 0 outside a disc and around the strokes of crowns and channel letters; a neon cell's A is its tubes' cross-section",
       cells: Object.fromEntries(cells.flatMap((c) => c.ids.map((id) => [id, uv(c.rect)])).sort(([a], [b]) => a.localeCompare(b))),
       neon: segs, // a wide neon cell's letters: [u0, u1] spans of the cell's width

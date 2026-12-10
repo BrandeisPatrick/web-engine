@@ -433,17 +433,16 @@ scene.add(sheet);`,
     preview: { mode: 'flat', studio: false },
   },
   {
-    id: 'atlanta-signs', name: 'City sign atlases (invented names)', category: 'sign', usedBy: ['atlanta-drive', 'nyc-night', 'chicago-drive', 'miami-drive'], files: ['atlanta', 'nyc', 'chicago', 'miami'].flatMap((c) => [`samples/public/${c}/signs/signs-2048.ktx2`, `samples/public/${c}/signs/signs-1024.ktx2`, `samples/public/${c}/signs/signs.json`]),
+    id: 'atlanta-signs', name: 'City sign atlases (invented names)', category: 'sign', usedBy: ['atlanta-drive', 'nyc-night', 'chicago-drive', 'miami-drive'], files: [...['atlanta', 'nyc', 'chicago'].flatMap((c) => ['2048.webp', '2048-a.webp', '1024.webp', '1024-a.webp', 'json'].map((f) => `samples/public/${c}/signs/signs${f === 'json' ? '.json' : `-${f}`}`)), ...['signs-2048.ktx2', 'signs-1024.ktx2', 'signs.json'].map((f) => `samples/public/miami/signs/${f}`)],
     credit: { file: 'samples/public/atlanta/CREDITS.md', row: '`signs/`', author: 'the repository', licence: 'MIT (the repository licence)', source: 'made for this repository', url: 'https://github.com/BrandeisPatrick/web-engine' },
-    tags: ['signs', 'lettering', 'logos', 'atlas', 'ktx2', 'names', 'brands', 'neon', 'shop signs', 'atlanta', 'new york', 'chicago', 'miami'],
-    facts: { size: '2048 x 2048 (desktop) and 1024 x 1024 (phones) per city, KTX2 UASTC + Zstd, sRGB, alpha, mips', cells: 'every brand\'s sign, band, blade flag and neon tubes, every place\'s crown and board of the city\'s names.json, indexed in signs.json', madeWith: 'node tools/sign-atlas.mjs --city <atlanta|nyc|chicago|miami>' },
+    tags: ['signs', 'lettering', 'logos', 'atlas', 'webp', 'ktx2', 'names', 'brands', 'neon', 'shop signs', 'atlanta', 'new york', 'chicago', 'miami'],
+    facts: { size: '2048 x 2048 (desktop) and 1024 x 1024 (phones) per city: WebP colour (lossy, quality 0.8; Chicago 0.6) and alpha (lossless), sRGB, joined and mipmapped at load (Atlanta, New York, Chicago); KTX2 UASTC + Zstd, sRGB, alpha, mips (Miami, whose page loads the Basis transcoder)', cells: 'every brand\'s sign, band, blade flag and neon tubes, every place\'s crown and board of the city\'s names.json, indexed in signs.json', madeWith: 'node tools/sign-atlas.mjs --city <atlanta|nyc|chicago|miami>' },
     description: 'Each city\'s invented names and logos (docs/WORLD_STANDARD.md section 9) drawn at build time by tools/sign-atlas.mjs from samples/<city>/names.json and logos.js and the shared chains (samples/shared/brands/): each brand\'s logo, drawn for it (wordmarks, symbols, monograms, emblems, scripts, stacked lockups), on its sign shape (fascia band, lightbox, pylon with tenant panels or fuel prices, disc, blade, channel letters, banner, a fuel brand\'s canopy), a blade or disc brand\'s band and square blade panel, a neon brand\'s logo traced as tubes (and a neon blade brand\'s word in tubes, a letter a row), and each named place\'s crown (its logo as cut-out letters) and board. RGB is the sign by day, alpha its shape (a tube\'s cross-section in a neon cell); signs.json gives each cell\'s UVs (brand:, front:, flag:, neon:, neonv:, canopy:, crown:, board:), each brand\'s kind, shape, colours and shop, neon and ad flags, each place\'s map records and the tube letters\' spans. Signs.js (world) puts them on the shop fronts of the facade kit, the towers and the LED screens of the four cities (ENGINE.md "Signs").',
     snippet: `import * as THREE from 'three';
-import { TextureSets, ktx2Support } from '@vibe/engine/render';
-TextureSets.options.basisPath = ${B} + 'miami/basis/';
-const kx = ktx2Support(renderer); await kx.ready;
-const map = await kx.loader.loadAsync(${B} + 'atlanta/signs/signs-2048.ktx2'); // or nyc/, chicago/, miami/
-map.colorSpace = THREE.SRGBColorSpace;
+import { TextureSets } from '@vibe/engine/render';
+import { loadSigns } from '@vibe/engine/world';
+TextureSets.configure({ basisPath: ${B} + 'miami/basis/' }); // miami/'s atlas is KTX2
+const { texture: map } = await loadSigns(${B} + 'atlanta/signs/', { renderer, tier: 'desktop' }); // or nyc/, chicago/, miami/
 const sheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map, transparent: true }));
 scene.add(sheet);`,
     preview: { mode: 'flat', studio: false },

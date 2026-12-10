@@ -54,14 +54,16 @@ check('a logo of every denied look (its business, colours and shapes) is caught'
 check('the same shapes in other colours, and a red cross anywhere, are told apart',
   looks.every((d) => !d.colours.length || !lookClashes(d.kinds ? d.kinds[0] : 'bank', ['#888888'], new Set(d.shapes.map((a) => a[0])), looks).includes(d)) && lookClashes('pharmacy', ['#d32f2f', '#ffffff'], new Set(['cross']), []).length === 1);
 
-// the names lettered in game code besides names.json: Miami's hotel neon, New York's screen ads and theatre marquees
+// the names lettered in game code besides names.json: Miami's hotel neon, New York's screen ads, theatre marquees and
+// shop fascias
 const code = (f) => fs.readFileSync(new URL(`../samples/${f}`, import.meta.url), 'utf8');
 const listed = (src, from) => { const i = src.indexOf(from); return src.slice(i, src.indexOf('];', i)); };
 const lettered = [...listed(code('miami-drive/world.js'), 'export const NEON_NAMES').matchAll(/'([^']+)'/g)].map((m) => m[1]);
 const nyc = code('nyc-night/signage.js');
-lettered.push(...[...nyc.matchAll(/\(g, w, h\) => \{ \/\/ ([A-Z][A-Z0-9+ ]*[A-Z0-9+])/g)].map((m) => m[1]), ...[...listed(nyc, 'const MARQUEES').matchAll(/\['([^']+)', '([^']+)'/g)].flatMap((m) => [m[1], m[2]]));
+lettered.push(...[...nyc.matchAll(/\(g, w, h\) => \{ \/\/ ([A-Z][A-Z0-9+ ]*[A-Z0-9+])/g)].map((m) => m[1]), ...[...listed(nyc, 'const MARQUEES').matchAll(/\['([^']+)', '([^']+)'/g)].flatMap((m) => [m[1], m[2]]),
+  ...[...listed(nyc, 'const FASCIAS').matchAll(/\[["']([^"']+)["'], '/g)].map((m) => m[1]));
 const lettClash = lettered.filter((n) => clashes(n, targets).length);
-check("the names lettered in game code (Miami's neon, New York's screen ads and marquees) pass the name check", lettered.length >= 36 && !lettClash.length, `${lettered.length} names${lettClash.length ? `; ${lettClash.join(', ')}` : ''}`);
+check("the names lettered in game code (Miami's neon, New York's screen ads, marquees and fascias) pass the name check", lettered.length >= 52 && !lettClash.length, `${lettered.length} names${lettClash.length ? `; ${lettClash.join(', ')}` : ''}`);
 
 const shipped = [];
 const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) { if (e.name !== 'public' && e.name !== 'node_modules') walk(p); } else if (/\.(m?js|json|html)$/.test(e.name) && fs.readFileSync(p, 'utf8').includes('deny-names')) shipped.push(p); } };
