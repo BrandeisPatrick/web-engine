@@ -48,6 +48,7 @@ const SUITES = [
   { file: 'map-outline.mjs', shim: true },
   // its edge (world/Edges.js): closures on the wall's line, the fence, designed ends, traffic cut, roads drawn on, land past it
   { file: 'map-edges.mjs', shim: true },
+  { file: 'must-keep.mjs' }, // a city's must-keep list on its map (tools/checks/must-keep.mjs): Atlanta's holds, a road taken out fails, one-way and length on the road graph
   // the far city past the streamed tiles: a box per building hidden while its tile is built, far cars along the motorways
   { file: 'far-city.mjs' },
   // the ground where the driver looks (world/Ground.js) on Atlanta and New York: car park bays, accessible bays,
