@@ -4,7 +4,9 @@
 // than LIMIT m2. The places a city keeps on purpose are listed in KEPT with the reason and printed, not judged; so is the
 // plain asphalt that ribbons share in a junction box (the same colour both ways: the fight cannot be seen).
 // One map with --city=<name> [--map=<city.json>] (npm run map:check). Also the short-split rule (MapData.mergeShortSplits)
-// on a small map. Run: node --import ./test/helpers/dom-shim.mjs test/road-overlaps.mjs
+// on a small map. And on each city the road plan let go of at the first update (RoadNetwork.dropPlan): every tile drawn
+// again from what it keeps is the same to the bit, and the ground under the wheels reads the same.
+// Run: node --import ./test/helpers/dom-shim.mjs test/road-overlaps.mjs
 import { checkMapOverlaps, formatOverlaps } from '../tools/road-overlaps.mjs';
 import { mergeShortSplits } from '../src/world/MapData.js';
 import { mapCities } from './helpers/cities.mjs';
@@ -34,11 +36,37 @@ const check = (name, ok, detail = '') => { if (!ok) failures++; console.log(`${o
   check('a split around an island wider than SPLIT.minIsland keeps both carriageways', n2 === 0 && wide.length === 2);
 }
 
+/** The plan let go of (MapWorld._dropLoadScratch): -> [tiles differing, of; ground reads differing, of]. */
+function planDropped(world) {
+  const tiles = [], P = [];
+  world.group.traverse((m) => { if (m.isMesh && m.name === 'roads') tiles.push(m); });
+  let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (const e of world.net.list) for (let i = 0; i + 1 < e.pts.length; i++) { // on each road segment: its middle, its edge, past it
+    const a = e.pts[i], b = e.pts[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1, y = (e.hs ? e.hs[i] : 0) + 0.5;
+    for (const off of [0, e.st.hw * 0.9, -e.st.hw - 1.5]) { const u = rnd(); P.push([a[0] + dx * u - (dz / L) * off, a[1] + dz * u + (dx / L) * off, y]); }
+  }
+  const B = world.bounds, out = { mu: 0, crr: 0, tag: '' };
+  for (let i = 0; i < 20000; i++) P.push([B.minX + rnd() * (B.maxX - B.minX), B.minZ + rnd() * (B.maxZ - B.minZ), rnd() * 30]);
+  const read = () => P.map(([x, z, y]) => [world.getGroundHeight(x, z), world.getGroundHeight(x, z, y, 0.35), world.carriagewayAt(x, z), world.surfaceAt(x, z, out).tag].join());
+  const before = read();
+  world._dropLoadScratch();
+  const after = read(), same = (a, b) => a && b && a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
+  const bad = tiles.filter((m) => {
+    const t = m.userData.tile, Bf = world.net.paving.drain(t.minX, t.minZ, t.maxX, t.maxZ), g = Bf && world._roadMesh(Bf, t).geometry, h = m.geometry;
+    return !g || !same(g.index.array, h.index.array) || Object.keys(h.attributes).some((k) => !same(g.attributes[k] && g.attributes[k].array, h.attributes[k].array));
+  });
+  return [bad.length, tiles.length, after.filter((v, i) => v !== before[i]).length, P.length];
+}
+
 for (const k of ['info', 'log', 'warn']) if (k !== 'log') console[k] = () => {};
 const log = console.log;
 console.log = () => {};
 for (const { city, file } of mapCities(Object.keys(CITIES))) {
-  const r = await checkMapOverlaps(file, CITIES[city] || {});
+  let dropped;
+  const r = await checkMapOverlaps(file, { ...CITIES[city], after: (w) => { dropped = planDropped(w); } });
+  const [bt, nt, bg, ng] = dropped;
+  failures += bt || bg ? 1 : 0;
+  log(`${bt || bg ? 'FAIL' : 'PASS'}  ${city}: the road plan let go of, ${nt - bt} of ${nt} tiles drawn again the same, ${ng - bg} of ${ng} ground reads the same`);
   const kept = KEPT[city] || [], keptBy = (p) => kept.find(([x, z]) => Math.hypot(p.x - x, p.z - z) < 3);
   const big = r.visible.filter((p) => p.area > LIMIT);
   const bad = big.filter((p) => !keptBy(p));

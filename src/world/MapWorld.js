@@ -1450,14 +1450,17 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
   /**
    * At the first update, what only the load and the game's dressing read (after which a drive never does): the
    * placement's scratch (Props.dropPlacement), the trees of the bare ground and past the outline (Props has them), the
-   * freeway kit's plan (its meshes and colliders hold what it placed). Atlanta: about 35 MB.
+   * freeway kit's plan (its meshes and colliders hold what it placed), the lists of roads the edge and the freeway kit
+   * planned with, and the road plan but what play reads (RoadNetwork.dropPlan). Atlanta: about 165 MB headless.
    */
   _dropLoadScratch() {
     this._played = true;
     this.props.dropPlacement();
+    if (this.net) this.net.dropPlan(); // the road plan but what play reads (RoadNetwork.dropPlan)
+    this.raised = null;
     if (this.verge) this.verge.plant = null;
-    if (this.edges) this.edges.plant = null;
-    if (this.roadside) this.roadside.plan = null;
+    if (this.edges) { this.edges.plant = this.edges.traffic = null; for (const c of this.edges.closures) c.e = null; } // (their roads)
+    if (this.roadside) this.roadside.plan = this.roadside.freeway = null;
   }
 
   update(dt, cameraPos) {

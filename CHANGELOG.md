@@ -1,6 +1,17 @@
 # Changelog
 
 ## Unreleased
+- The road plan is let go of after the load, all but what play reads (`RoadNetwork.dropPlan`, at MapWorld's first
+  update; ENGINE.md "Sectors"). It is still solved whole at load (its junctions, decks and cuts cross any tile line);
+  then each part of the road surface keeps its own numbers in one Float64Array, decoded inside the tile's build steps,
+  and the roads under the wheels are read from `PackedSegments` (physics: 8 numbers a segment, the cells as sorted
+  keys, the same answers as `SegmentHash`); the parts' index, the decks' hash and the minimap's lines stay. The edge's
+  and the freeway kit's lists of roads go too. Every tile drawn again after the drop is the same to the bit and the
+  ground reads give the same answers in the four cities (`test/road-overlaps.mjs`); the pictures, the frames and a
+  tile's build time are the base's. The heap as played (headless) 185 to 55 MB in Atlanta, 146 to 47 on the 15 km2
+  metro map, 62.5 to 38.2 on the 20 km long map; in the browser Atlanta's heap at ready 488 to 439 MB on the desktop
+  tier, 308 to 259 on the phone (the other cities 12 to 32 MB less); the load's peak the same, as the plan is still
+  solved whole. `tools/checks/map-scale.mjs` builds the lane graph before the drop, as a browser's load does.
 - The road surface is built per tile near the camera only (`src/world/RoadPaving.js`; ENGINE.md "Sectors"). It was
   one buffer for the whole map, cut by `RoadNetwork.trimUnder` and kept as one mesh: now every piece of it (ribbons,
   gores, a cutting's floor, car parks, plazas, the roads past the outline) registers a part and the boxes it covers,

@@ -2,7 +2,8 @@
 //   ColliderGrid  uniform-grid hash of axis-aligned boxes {minX,minY,maxX,maxY,minZ,maxZ,kind} + DDA ray traversal;
 //                 page(size) keeps them per sector, packed, and focus(x, z) holds only the sectors near a point live
 //   polygonToBoxes  footprint polygon (with holes) -> merged axis-aligned strips
-//   SegmentHash   hash of 2D segments with payload (road/bridge surfaces, nearest-road queries)
+//   SegmentHash   hash of 2D segments with payload (road/bridge surfaces, nearest-road queries); pack() -> the same
+//                 hash for reading only, as numbers (PackedSegments: the ground roads under the wheels once loaded)
 //   Raster        byte mask over a rectangle with polygon scanline fill
 //   PagedRaster   the same cells (bytes, or heights) kept in square pages, allocated only where asked or written (a
 //                 long thin map's box); pack() keeps the far byte pages run-length packed
@@ -309,6 +310,70 @@ export class SegmentHash {
         if (want < 2) fn(s);
         else if (want === 2) fn(s, t < 0 ? 0 : t > 1 ? 1 : t);
         else { const px = s.ax + dx * t, pz = s.az + dz * t; fn(s, t < 0 ? 0 : t > 1 ? 1 : t, lat, Math.hypot(x - px, z - pz)); }
+      }
+    }
+  }
+  /**
+   * The hash for reading only, as numbers (PackedSegments): each segment's ax, az, bx, bz, ha, hb, hw, ext, the cells
+   * as sorted keys and their segments, in this hash's order (forEachNear visits the same segments in the same order).
+   */
+  pack() { return new PackedSegments(this); }
+}
+
+/**
+ * A SegmentHash packed for reading (SegmentHash.pack): 8 numbers a segment (ax, az, bx, bz, ha, hb, hw, ext; about
+ * 70 bytes and 4 a cell it lies in, where an object and its cells' arrays take about 250). forEachNear as
+ * SegmentHash's, fn given a view of the segment with those 8 fields: the same object every call, read it, do not keep it.
+ */
+export class PackedSegments {
+  /** @param {SegmentHash} H */
+  constructor(H) {
+    const n = H.segs.length, S = this.S = new Float64Array(8 * n);
+    H.segs.forEach((s, i) => S.set([s.ax, s.az, s.bx, s.bz, s.ha, s.hb, s.hw, s.ext || 0], 8 * i));
+    const keys = [...H.cells.keys()].sort((a, b) => a - b), at = this.at = new Int32Array(keys.length + 1);
+    let m = 0; for (const k of keys) m += H.cells.get(k).length;
+    const ids = this.ids = new Int32Array(m);
+    m = 0; keys.forEach((k, j) => { at[j] = m; for (const i of H.cells.get(k)) ids[m++] = i; });
+    at[keys.length] = m;
+    this.keys = Int32Array.from(keys);
+    this.cell = H.cell; this.count = n;
+    this._stamp = new Uint32Array(n); this._q = 0;
+    this._v = { ax: 0, az: 0, bx: 0, bz: 0, ha: 0, hb: 0, hw: 0, ext: 0 };
+  }
+  /** The keys' index of cell key k, or -1. */
+  _find(k) {
+    const K = this.keys; let lo = 0, hi = K.length - 1;
+    while (lo <= hi) { const mid = (lo + hi) >> 1, v = K[mid]; if (v < k) lo = mid + 1; else if (v > k) hi = mid - 1; else return mid; }
+    return -1;
+  }
+  /** SegmentHash.forEachNear's, on the packed segments (fn's seg: a view, see the class). */
+  forEachNear(x, z, pad, fn) {
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return;
+    const c = this.cell, want = fn.length, S = this.S, v = this._v;
+    const i0 = Math.floor((x - pad) / c), i1 = Math.floor((x + pad) / c);
+    const k0 = Math.floor((z - pad) / c), k1 = Math.floor((z + pad) / c);
+    const q = ++this._q;
+    if (q === 0xffffffff) { this._stamp.fill(0); this._q = 1; }
+    for (let i = i0; i <= i1; i++) for (let k = k0; k <= k1; k++) {
+      const j = this._find(cellKey(i, k));
+      if (j < 0) continue;
+      for (let e = this.at[j], e1 = this.at[j + 1]; e < e1; e++) {
+        const si = this.ids[e];
+        if (this._stamp[si] === this._q) continue;
+        this._stamp[si] = this._q;
+        const o = 8 * si, ax = S[o], az = S[o + 1], bx = S[o + 2], bz = S[o + 3], hw = S[o + 6];
+        const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz;
+        if (L2 < 1e-6) continue;
+        const L = Math.sqrt(L2);
+        let t = ((x - ax) * dx + (z - az) * dz) / L2;
+        const ext = S[o + 7] / L;
+        if (t < -ext || t > 1 + ext) continue;
+        const lat = ((x - ax) * -dz + (z - az) * dx) / L;
+        if (Math.abs(lat) > hw + pad) continue;
+        v.ax = ax; v.az = az; v.bx = bx; v.bz = bz; v.ha = S[o + 4]; v.hb = S[o + 5]; v.hw = hw; v.ext = S[o + 7];
+        if (want < 2) fn(v);
+        else if (want === 2) fn(v, t < 0 ? 0 : t > 1 ? 1 : t);
+        else { const px = ax + dx * t, pz = az + dz * t; fn(v, t < 0 ? 0 : t > 1 ? 1 : t, lat, Math.hypot(x - px, z - pz)); }
       }
     }
   }

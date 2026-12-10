@@ -65,7 +65,8 @@ is let go of after the load; *tiles* streams in a browser (headless builds every
 
 **The three largest global structures** are the road plan (4.3 MB a km2 at 15 km2, 5.6 in Atlanta), the lane graph
 (2.3) and the raster (1.0); the map data comes next (0.6). Together about 8 MB a km2: at 150 km2, about 1.1 GB that
-today lives for the whole drive.
+today lives for the whole drive. (Since 2026-12-10 the road plan is let go of after the load, all but what play reads:
+about 1 MB a km2. Below.)
 
 ## How the numbers are read
 
@@ -75,8 +76,9 @@ today lives for the whole drive.
   earlier one reached counts there): JS objects at V8's sizes, typed arrays by their length (a view into a shared pool
   counts its part). It reaches about 80 % of the heap as played (116 of 146 MB at 15 km2, 143 of 177 in Atlanta); a
   closure's captures are not followed.
-- **The lane graph, footprints and far city** are not in a headless build: the tool builds them after the reading
-  as a browser's load does, so they appear in the walk but not in the heap rows.
+- **The lane graph, footprints and far city** are not in a headless build: the tool builds them as a browser's load
+  does (the lane graph from the road plan before the first update lets the plan go, its heap taken off the rows; the
+  others after the reading), so they appear in the walk but not in the heap rows.
 - **The browser estimate** for a tier: each row's walk of what a browser keeps (not the load's buffers, not the
   buildings, which stream), per km2, scaled by Atlanta's browser reading over its own walk (396 MB desktop, 261 MB
   phone at ready, less the fixed 135 and 94 MB a map of no size costs; `bench/map-costs.json`). Atlanta reads 18.6
@@ -108,7 +110,11 @@ tool, base and tip: the load's peak 1,463 to 1,332 MB at 15 km2, 846 to 820 on t
 Atlanta; the road surface's vertex arrays the same in Atlanta (41 MB) and at 15 km2 (31 MB), whose tiles all lie
 within the reach of the middle, and 17.2 to 5.1 MB on the long map (0.60 to 0.18 MB a km2). On a map past about 130
 km2 the surface's GPU memory stops growing at a reach's worth of tiles (about 270 MB at the metro map's density: a
-cheaper far level would cut it). Its plan is not paged: the parts the tiles draw from add about 8 MB to Atlanta's
-heap at ready (the road plan row above counts their objects, not what their closures hold). Next: page the plan with
-the tiles (each sector's parts registered when it comes near). Then the lane graph per sector (2.3 MB a km2; the simulated traffic runs near the car), and the raster in tiles (1 MB a km2). The map data itself is small enough to keep whole up to about
+cheaper far level would cut it). Its plan is let go of after the load now (2026-12-10, ENGINE.md "Sectors": done),
+all but what play reads: the surface's parts and the roads under the wheels packed into typed arrays and read in
+place, the decks' hash and the minimap's lines kept. Read again, base and tip: the heap as played 185 to 55 MB in
+Atlanta, 146 to 47 at 15 km2, 62.5 to 38.2 on the long map (the road plan 6.15 to 1.06 MB a km2, 4.42 to 0.82, 0.67
+to 0.12); in the browser Atlanta's heap at ready 488 to 439 MB on the desktop tier, 308 to 259 on the phone. The
+load's peak is the same: the plan is still solved whole at load, and solving it per sector (with what crosses a
+sector line settled once for both sides) is what is left of the road network. Next: the lane graph per sector (2.3 MB a km2; the simulated traffic runs near the car), and the raster in tiles (1 MB a km2). The map data itself is small enough to keep whole up to about
 150 km2 (0.5 MB a km2), though its download is not (docs/bigmaps/budget.md).

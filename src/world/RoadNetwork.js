@@ -15,8 +15,9 @@
 // Freeway merges, exits and lane-count changes (RoadMerges.js, run in prepare()): no junction box where a ramp joins;
 // the carriageway widens / narrows along the road (segEdges, carriageway) and a chevron gore fills the wedge (gores()).
 // The road surface is not drawn here: build() registers each piece of it (a ribbon, a gore, the cutting's floor) with
-// `paving` (RoadPaving.js), which draws and trims it per tile near the camera (MapWorld _buildRoads); meshes() makes
-// the rest (sidewalks, structures, rails, tactile pads).
+// `paving` (RoadPaving.js), which draws and trims it per tile near the camera (MapWorld _buildRoads), each piece from
+// its own packed numbers (packRibbon); meshes() makes the rest (sidewalks, structures, rails, tactile pads). Once the
+// world is loaded, dropPlan() lets go of the plan but what play reads (MapWorld's first update).
 // Road vertex buffer (RoadBuf.v), read by the road shader: aRoad = (ac across, s along, hw, pw), aRoad2 = (lanes,
 // oneway, mode, eR), aRoad3 = (eL, flags: 1 white left edge + 2 kerbed + 4 deck + 8 x a driveway's apron in dm, left /
 // right shoulder), aInt = junction data, aRoad4 = the marks (RoadMarkings.js: the next junction's code for traffic
@@ -26,7 +27,7 @@
 // them, so the edge lines stay continuous through a taper. Traffic follows list[].tpts (the lane frame's shift and a
 // ramp's run along its extra lane; TrafficSim.roadsFrom).
 import * as THREE from 'three';
-import { SegmentHash, MinHeap } from '../physics/spatial.js';
+import { SegmentHash, PackedSegments, MinHeap } from '../physics/spatial.js';
 import { clamp, signedArea, pointInPoly } from './geom.js';
 import { shapeMerges, profileAt, GORE_W } from './RoadMerges.js';
 import { ROAD, LINK, MIN_PAVED, MIN_PAVED_TWO_WAY, MIN_MAP_LANE, MAX_MAP_WIDTH, BRIDGE, RANK, BIKE, GROUND, CUT } from './standard.js';
@@ -401,6 +402,44 @@ function segEdges(R, pp) {
 }
 const plainEdges = (hw) => [-hw, hw, 0, -hw, hw, 0];
 /** The box of points [[x, z]...] as x0, z0, x1, z1 (a paving part's cover). */
+/**
+ * A ribbon part's inputs (ribbon()'s arguments after B) packed into one Float64Array, so that the road surface's plan
+ * holds no road objects (RoadPaving: what a tile draws is read back from it, the same numbers): a header, then the
+ * points, their arc lengths and mitres, the heights, the deck's foot zone, the edges, the junctions and the white edge.
+ */
+const RB_HEAD = 14;
+/** What dropPlan keeps (with every number, text and function). */
+const PLAN_KEPT = new Set(['paving', 'segHash', 'deckHash', 'minimap', 'minimapClass', 'minimapLanes', 'surface', 'raster', 'bounds', 'markStyle']);
+function packRibbon(pts, pp, hs, st, ints, zone, E, white, kerb, apron, use) {
+  const n = pts.length, nI = ints.length, nW = white ? white.length : -1;
+  const F = new Float64Array(RB_HEAD + 5 * n + (hs ? n : 0) + (zone ? n : 0) + (E ? 6 * (n - 1) : 0) + 4 * nI + 2 * Math.max(nW, 0));
+  F.set([n, nI, (hs ? 1 : 0) + (zone ? 2 : 0) + (E ? 4 : 0) + (kerb ? 8 : 0), nW, st.hw, st.lanes, st.oneway ? 1 : 0, st.markings, st.parkW, st.sh[0], st.sh[1], apron, use, 0]);
+  let o = RB_HEAD;
+  for (let i = 0; i < n; i++) { F[o++] = pts[i][0]; F[o++] = pts[i][1]; F[o++] = pp.s[i]; F[o++] = pp.m[i][0]; F[o++] = pp.m[i][1]; }
+  if (hs) for (let i = 0; i < n; i++) F[o++] = hs[i];
+  if (zone) for (let i = 0; i < n; i++) F[o++] = zone[i] ? 1 : 0;
+  if (E) for (let i = 0; i + 1 < n; i++) for (let k = 0; k < 6; k++) F[o++] = E[i][k];
+  for (const q of ints) { F[o++] = q.s; F[o++] = q.r ?? NaN; F[o++] = q.a || 0; F[o++] = q.b || 0; }
+  for (let k = 0; k < nW; k++) { F[o++] = white[k][0]; F[o++] = white[k][1]; }
+  return F;
+}
+/** packRibbon's arguments back: [pts, pp, hs, st, ints, zone, E, white, kerb, apron, use]. */
+function unpackRibbon(F) {
+  const n = F[0], nI = F[1], f = F[2], nW = F[3];
+  const pts = new Array(n), s = new Array(n), m = new Array(n);
+  let o = RB_HEAD;
+  for (let i = 0; i < n; i++) { pts[i] = [F[o], F[o + 1]]; s[i] = F[o + 2]; m[i] = [F[o + 3], F[o + 4]]; o += 5; }
+  const hs = f & 1 ? Array.from(F.subarray(o, (o += n))) : null, zone = f & 2 ? Array.from(F.subarray(o, (o += n)), Boolean) : null;
+  let E = null;
+  if (f & 4) { E = new Array(n - 1); for (let i = 0; i + 1 < n; i++, o += 6) E[i] = Array.from(F.subarray(o, o + 6)); }
+  const ints = new Array(nI);
+  for (let k = 0; k < nI; k++, o += 4) ints[k] = { s: F[o], r: F[o + 1], a: F[o + 2], b: F[o + 3] };
+  let white = null;
+  if (nW >= 0) { white = new Array(nW); for (let k = 0; k < nW; k++, o += 2) white[k] = [F[o], F[o + 1]]; }
+  const st = { hw: F[4], lanes: F[5], oneway: F[6] === 1, markings: F[7], parkW: F[8], sh: [F[9], F[10]] };
+  return [pts, { s, m }, hs, st, ints, zone, E, white, !!(f & 8), F[11], F[12]];
+}
+
 export function boxOf(Q) {
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
   for (const [x, z] of Q) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
@@ -867,7 +906,8 @@ export class RoadNetwork {
    * after B as ribbon() takes them.
    */
   ribbonPart(tier, rank, pts, pp, hs, st, ints, zone = null, E = null, white = null, kerb = false, apron = 0, use = 0) {
-    const V = this.paving, g = V.part(V.piece(tier, rank, st.hw), (B) => this.ribbon(B, pts, pp, hs, st, ints, zone, E, white, kerb, apron, use));
+    const V = this.paving, F = packRibbon(pts, pp, hs, st, ints, zone, E, white, kerb, apron, use);
+    const g = V.part(V.piece(tier, rank, st.hw), (B) => this.ribbon(B, ...unpackRibbon(F)));
     for (let i = 0; i + 1 < pts.length; i++) V.cover(g, ...boxOf(segQuad(pts, pp, E, i, st.hw)));
     return g;
   }
@@ -2410,6 +2450,19 @@ export class RoadNetwork {
         }
       }
     }
+  }
+
+  /**
+   * After the load (MapWorld's first update): the plan let go of but what a game reads while it is played. Kept: the
+   * road surface's parts (`paving`: each draws from its own packed numbers, a tile at a time), the ground roads and
+   * the decks under the wheels (`segHash` packed for reading, PackedSegments; `deckHash`'s segments the fields a
+   * wheel reads), the corner map's lines (`minimap`) and the ground (`surface`, `raster`). Every other object
+   * (the roads, their junctions, the hashes and plans the load placed things by) goes.
+   */
+  dropPlan() {
+    if (this.segHash && !(this.segHash instanceof PackedSegments)) this.segHash = this.segHash.pack();
+    for (const s of this.deckHash.segs) s.road = null;
+    for (const k of Object.keys(this)) if (!PLAN_KEPT.has(k) && this[k] && typeof this[k] === 'object') this[k] = null;
   }
 
   /**

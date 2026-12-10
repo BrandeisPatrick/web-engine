@@ -137,9 +137,9 @@ export function roadOverlaps(world, o = {}) {
  * Check any baked map: build its world headless as a city's game does (MapWorld, flat ground) and list its overlaps.
  * Needs the DOM shim (test/helpers/dom-shim.mjs) loaded first.
  * @param {string} path  a city.json
- * @param {{ prepare?: (map: object) => object | void, roads?: object, cell?: number, tol?: number, minArea?: number }} [o]
+ * @param {{ prepare?: (map: object) => object | void, roads?: object, cell?: number, tol?: number, minArea?: number, after?: (world: any) => any }} [o]
  *   prepare: the city's own map step before the world is built (Atlanta: prepareAtlanta); roads: the MapWorld `roads`
- *   options its game passes (Atlanta: { cut: true })
+ *   options its game passes (Atlanta: { cut: true }); after: run on the world once its overlaps are read
  * @returns {Promise<ReturnType<typeof roadOverlaps>>}
  */
 export async function checkMapOverlaps(path, o = {}) {
@@ -150,7 +150,9 @@ export async function checkMapOverlaps(path, o = {}) {
   if (o.prepare) map = o.prepare(map) || map;
   const world = new MapWorld({ scene: new THREE.Scene(), renderer: null, terrain: false, data: { map, farlandUrl: false }, traffic: false, streaming: false, physics: false, roads: o.roads });
   await world.load(() => {});
-  return roadOverlaps(world, o);
+  const r = roadOverlaps(world, o);
+  if (o.after) await o.after(world);
+  return r;
 }
 
 /** One line of counts, then the largest visible places. */
