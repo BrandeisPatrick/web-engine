@@ -1,0 +1,26 @@
+{
+  "title": "edges.json: a city's designed road ends at its outline",
+  "v": 1,
+  "file": "samples/<page>/edges.json",
+  "writer": "by hand (the city's design document)",
+  "readers": "src/world/Edges.js (MapWorld edges.designed): samples/atlanta-drive/main.js imports it; tools/checks/world-load.mjs, traffic-flow.mjs",
+  "description": "barrier: a barrier line across the road nearest at (of class c, its name starting with road; each: m both ways along it); taper: a work zone moving every lane into the exit at at, from m long; none: a real end, the fence across; run: no closure, the carriageway drawn len m on. Every other road end on the outline follows the rule by class.",
+  "type": "object",
+  "required": ["ends"],
+  "additionalProperties": false,
+  "properties": {
+    "about": { "$ref": "#/definitions/text" },
+    "ends": { "type": "array", "items": { "$ref": "#/definitions/end" } }
+  },
+  "definitions": {
+    "end": {
+      "type": "object", "required": ["at", "type"], "additionalProperties": false,
+      "properties": {
+        "at": { "$ref": "#/definitions/point" }, "type": { "enum": ["barrier", "taper", "none", "run"] },
+        "c": { "$ref": "#/definitions/roadClass" }, "road": { "type": "string" },
+        "each": { "type": "number", "min": 0 }, "from": { "type": "number", "min": 0 }, "len": { "type": "number", "min": 0 },
+        "note": { "type": "string" }
+      }
+    }
+  }
+}

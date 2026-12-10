@@ -1,0 +1,47 @@
+{
+  "title": "city.manifest.json: one city's facts, read by the game, the toolchain and the tests",
+  "v": 1,
+  "provisional": "from the plan's section 2 example; the four manifests are written on feat/map-pipeline (tools/map/cities.mjs reads them)",
+  "file": "samples/<page>/city.manifest.json",
+  "writer": "by hand; npm run map -- new scaffolds one",
+  "readers": "tools/map/cities.mjs (the toolchain and the tests: city facts only through it), the city's game (world)",
+  "description": "Stage blocks are each stage's options (open while the runner is built). Paths are relative to the repository (map) or to the city's folder (the stage files, edges, must-keep, routes, shots, doc). world is the game's MapWorld settings for the city; the toolchain and the tests read the same block, so the map is built as the game builds it.",
+  "type": "object",
+  "required": ["id", "page", "name", "frame", "map"],
+  "additionalProperties": false,
+  "properties": {
+    "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+    "page": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+    "name": { "type": "string" },
+    "frame": { "$ref": "#/definitions/latlon" },
+    "map": { "type": "string", "description": "the folder of the baked map (city.json, and its regions once split)" },
+    "stages": {
+      "type": "object", "propertyNames": { "enum": ["fetch", "bake", "edits", "design", "fit", "align", "terrain", "split", "check", "budget"] },
+      "additionalProperties": { "type": "object" },
+      "properties": {
+        "bake": { "type": "object", "properties": { "area": { "type": "string" } } },
+        "edits": { "type": "object", "properties": { "file": { "type": "string" } } },
+        "design": { "type": "object", "properties": { "module": { "type": "string" } } },
+        "split": { "type": "object", "properties": { "region": { "type": "integer", "min": 1 } } }
+      }
+    },
+    "world": {
+      "type": "object",
+      "properties": {
+        "roads": { "type": "object" }, "edges": { "type": "string" }, "streetKit": { "type": "string" }
+      }
+    },
+    "check": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "mustKeep": { "type": "string" }, "routes": { "type": "string" }, "shots": { "type": "string" },
+        "gates": { "type": "object", "additionalProperties": { "enum": ["judged", "counted", "seen"] } }
+      }
+    },
+    "budget": {
+      "type": "object", "additionalProperties": false,
+      "properties": { "views": { "type": "array", "items": { "type": "string" }, "minItems": 1 }, "costs": { "type": "string" } }
+    },
+    "doc": { "type": "string" }
+  }
+}

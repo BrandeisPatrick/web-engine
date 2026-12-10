@@ -1,0 +1,43 @@
+{
+  "title": "bench/budgets.json: the performance budgets of the bench views",
+  "v": 1,
+  "file": "bench/budgets.json",
+  "writer": "by hand, by a decision of the owner (never to make a run pass)",
+  "readers": "test/browser/perf.mjs (views), test/browser/played-frame.mjs (played, and the mobile views), tools/checks/long-map.mjs, tools/checks/map-budget.mjs (feat/map-scale)",
+  "type": "object",
+  "required": ["views"],
+  "additionalProperties": false,
+  "properties": {
+    "comment": { "$ref": "#/definitions/text" },
+    "reference": { "type": "string", "description": "the machine class the ms budgets are for" },
+    "views": { "type": "object", "propertyNames": { "pattern": "^[a-z0-9][a-z0-9-]*$" }, "additionalProperties": { "$ref": "#/definitions/view" } },
+    "played": {
+      "type": "object", "required": ["size", "warm", "window", "pages"], "additionalProperties": false,
+      "properties": {
+        "comment": { "$ref": "#/definitions/text" },
+        "size": { "$ref": "#/definitions/size" },
+        "warm": { "type": "number", "min": 0, "description": "ms of play before the window" },
+        "window": { "type": "number", "min": 0, "description": "ms measured" },
+        "pages": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object", "required": ["median", "longest"], "additionalProperties": false,
+            "properties": { "median": { "type": "number", "min": 0 }, "longest": { "type": "number", "min": 0 } }
+          }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "size": { "type": "string", "pattern": "^\\d+x\\d+$" },
+    "view": {
+      "description": "one page at one tier and size: ms the frame budget, the rest ceilings",
+      "type": "object", "required": ["page", "tier", "size", "ms", "drawCalls", "triangles", "heapMB", "assetMB"], "additionalProperties": false,
+      "properties": {
+        "page": { "type": "string" }, "tier": { "enum": ["desktop", "mobile"] }, "size": { "$ref": "#/definitions/size" },
+        "ms": { "type": "number", "min": 0 }, "drawCalls": { "type": "integer", "min": 0 }, "triangles": { "type": "integer", "min": 0 },
+        "heapMB": { "type": "number", "min": 0 }, "assetMB": { "type": "number", "min": 0 }
+      }
+    }
+  }
+}
