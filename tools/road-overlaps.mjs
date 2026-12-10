@@ -12,10 +12,10 @@
 //     [--list=N] [--json=f]
 // test/road-overlaps.mjs holds the four cities to it.
 
+import { smoothstep } from '../src/world/geom.js';
+
 /** Lattice step (m), height tolerance (m), smallest place reported (m2). */
 export const OVERLAP = { cell: 0.25, tol: 0.03, minArea: 0.5 };
-
-const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 /**
  * Overlaps in a loaded MapWorld's road mesh.
@@ -76,7 +76,7 @@ export function roadOverlaps(world, o = {}) {
         else if (!(hw > 0.5)) box = 0;
         else {
           const dP = s - ip, dN = inx - s, dI = dP < dN ? dP : dN, rA = Math.abs(dP < dN ? rp : rn);
-          box = rA >= 0.01 ? smooth(rA - 0.4, rA + 1.0, dI) : 1;
+          box = rA >= 0.01 ? smoothstep(rA - 0.4, rA + 1.0, dI) : 1;
         }
         tri[c * K + n] = t; ys[c * K + n] = w0 * Y[0] + w1 * Y[1] + w2 * Y[2]; boxv[c * K + n] = box; cnt[c] = n + 1;
       }

@@ -5,7 +5,7 @@
 // fringes), mipmaps are built in linear space with alpha-weighted colour and *coverage-preserving* alpha
 // (per region) so alpha-tested foliage does not thin out / vanish with distance.
 import * as THREE from 'three';
-import { mulberry32 } from './geom.js';
+import { mulberry32, lerp } from './geom.js';
 import { fillTransparent, buildMipChain, dataTextureFromMips } from '../render/MipChain.js';
 import { markCompressible } from '../render/TextureCompress.js';
 
@@ -31,7 +31,6 @@ export function vegUV(name) {
 }
 
 const hsl = (h, s, l, a = 1) => `hsla(${h.toFixed(1)},${Math.max(0, s).toFixed(1)}%,${Math.max(0, Math.min(100, l)).toFixed(1)}%,${a})`;
-const lerp = (a, b, t) => a + (b - a) * t;
 
 // ------------------------------------------------------------------ leaf shapes (local: petiole at 0,0, tip at 0,-L)
 function palmatePath(ctx, L, rnd) {
