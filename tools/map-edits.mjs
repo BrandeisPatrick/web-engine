@@ -17,6 +17,8 @@
 //                        2 m (a junction there): a redraw where the mapped line leaves no room beside its neighbours
 //   ["gap", way, [x, z], [x, z]] the way's part between its points nearest these is not built: two ways end there (a
 //                        trail that meets a cutting the game builds no footbridge over)
+//   ["mapped", way...]   the way keeps the line the map draws: tools/align-roads.mjs reads these and does not ease its
+//                        route (rule 1.13); nothing to do here
 //   ["split", name, a, b, w] every building of that name (or at [x, z]: the building standing there) loses the band
 //                        w m each side of the line a-b (a street built through it): the pieces left on either side
 //                        stay buildings of their own, none if the band covers it
@@ -24,7 +26,18 @@
 // run it again after a re-bake, after tools/fit-roads.mjs.
 //   node tools/map-edits.mjs samples/public/atlanta/map/city.json samples/atlanta-drive/map-edits.json
 import fs from 'node:fs';
+import path from 'node:path';
 import { isMain } from './cli.mjs';
+
+/** The game page of each baked city. */
+export const CITY_PAGE = { atlanta: 'atlanta-drive', chicago: 'chicago-drive', miami: 'miami-drive', nyc: 'nyc-night' };
+
+/** A city's edit list (samples/<page>/map-edits.json) or none: the city's name or its city.json (public/<city>/map/). */
+export function mapEdits(city) {
+  const name = /\.json$/.test(city) ? path.basename(path.dirname(path.dirname(path.resolve(city)))) : city;
+  const f = new URL(`../samples/${CITY_PAGE[name] || `${name}-drive`}/map-edits.json`, import.meta.url);
+  return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')).edits : [];
+}
 
 const r0 = (v) => Math.round(v);
 export const wayName = (r) => `${r.c} ${r0(r.p[0][0])},${r0(r.p[0][1])}>${r0(r.p.at(-1)[0])},${r0(r.p.at(-1)[1])}`;
@@ -113,6 +126,7 @@ export function applyMapEdits(city, edits) {
       log.push(`gap ${name}: ${Math.round(Math.hypot(v.p[0] - u.p[0], v.p[1] - u.p[1]))} m out`);
       continue;
     }
+    if (op === 'mapped') { log.push(`mapped ${args.join(', ')}: kept by tools/align-roads.mjs`); continue; }
     if (op === 'shape') {
       const [name, pts] = args, r = find(name), node = (q) => city.roads.flatMap((w) => (w === r ? [] : w.p)).find((p) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 2);
       const ends = [node(pts[0]), node(pts.at(-1))];

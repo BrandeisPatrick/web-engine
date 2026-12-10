@@ -145,6 +145,21 @@ lanes: the building over it is raised instead. Widths come from `roadStyle()` an
 narrower than its section, no freeway narrower than its lanes, every motorway end meets a road or the map's edge,
 no car-park lane, no building more than 1.5 m into a paved width.
 
+Then `tools/align-roads.mjs` (run by the bake after the fit; run it alone on a map baked before it: `node
+tools/align-roads.mjs <city.json>`) eases the map's corners into curves ([standard 1.13](WORLD_STANDARD.md#1-roads)):
+each corner spread along its road over up to 40 to 120 m by class, the line moved at most 1 m (2 m on freeways),
+junction nodes and way ends kept exactly, so the edit list still finds its ways (service ways and decks keep their
+lines). It marks the map `aligned` and runs once; adding an area (`--add`) eases the new roads only. Run it before the
+gates below: the road lines it draws are what the bridges, the cutting, the overlaps and the rail crossings are built
+from. Where easing a road breaks a gate that no rule of the tool foresees (in Atlanta, a street and a carriageway
+beside the cutting moved the heights it solves, and a ramp's eased edge lost its rails over 40 m), a `mapped` step in
+the city's edit list keeps that road's route on the mapped line; the tool and the bake read the list themselves
+(section 4). Gzipped, it added 8.3 % to Atlanta's map (43 KB), 3 to 4 % to Chicago's and Miami's and under 1 % to New
+York's.
+
+**Gate:** the `smooth` gate's bends (`test/road-smoothness.mjs`): no main road (motorway to tertiary) with more than
+3 bends of 5 degrees in a metre per km; links, streets and the notches are printed.
+
 ### 4. Design by logic: a rule first, an edit only where no rule fits
 
 The real map is the reference, not a list of ways that must each be built ([standard, rule 0](WORLD_STANDARD.md)).
@@ -159,7 +174,8 @@ Where a piece cannot be built so that it makes sense, decide in this order:
    `node tools/map-edits.mjs <city.json> <edits.json>`: drop a way, build a bridge way on the ground, join two crossing
    ways, end a way at a junction, set a ramp's lanes, redraw a way along new points between two junctions (`shape`:
    an exit the mapped line leaves no room for), leave out the part of a way between two points (`gap`: a trail where
-   it meets a cutting). Each edit says what the map says, what the game builds and why.
+   it meets a cutting), keep a way's route on the line the map draws (`mapped`: read by `tools/align-roads.mjs`, so
+   it holds through a re-bake). Each edit says what the map says, what the game builds and why.
    Atlanta keeps 14 of its map's 29 ramps this way.
 
 An edit names a way by its class and its two ends rounded to the metre (`motorway_link 1150,346>1146,252`). It
@@ -249,6 +265,7 @@ machine").
 | A wall across the freeway | Pictures of the second bridge rule | Lifting the freeway over streets it really runs under | `bridges`: walls in a driving line, freeways under the streets' decks; `drive.mjs`: hits |
 | A bridge deck flared to twice its width | Pictures of a deck end | A repeated centre-line point (a zero-length step doubles the mitre) | `bridges` (`test/world-bridges.mjs`: no centre-line points closer than 0.5 m, in every city) |
 | Two road strips on the same ground flash as the camera moves | The owner, driving North Avenue at Piedmont | The road builder assumed strips touch only at junctions | Standard 1.7: one owner per spot of paving (a marked road over a gore, over an unmarked road, over a car park or cutting floor; then class, width, first built); `overlaps` (`tools/road-overlaps.mjs`): zero places |
+| Streets that zigzag instead of curving, a notch where one way goes on as another | The owner, driving Atlanta | The bake keeps OpenStreetMap's straight pieces, and the road builder ended each way square to itself | Standard 1.13 (`tools/align-roads.mjs`, `RoadNetwork.joinEnds`); `smooth`: bends per km on main roads |
 | Gaps in a deck's barrier at its ends, a car can drive off | Pictures of the street decks over the cutting | Barrier runs stopped at the deck's end instead of running on to the wall | On branch `fix/atlanta-deck-ends` (`world-bridges`); in this branch no gate |
 | Street trees and lamp poles under Chicago's elevated line | Pictures | Props kept clear of road decks, not of the elevated line | No gate yet |
 | Car-park lanes drawn as streets | The map audit | The bake kept every service way | `standard`: no car-park lane |
