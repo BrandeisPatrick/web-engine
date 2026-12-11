@@ -26,6 +26,7 @@ import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { buildMipChain, dataTextureFromMips, fillTransparent, dilateRGB } from './MipChain.js';
 import { markCompressible } from './TextureCompress.js';
+import { makeCanvas } from './TextureSets.js';
 import { GLSL_IGN } from './MaterialPatches.js';
 import { GBUFFER_VERTEX_TAIL } from './GBuffer.js'; // G-buffer velocity varyings (the bake shaders replace project_vertex)
 
@@ -127,8 +128,7 @@ export function bakeImpostors(models, o = {}) {
   const t0 = performance.now();
   const T = o.timing || {}, tm = (k, t) => { T[k] = (T[k] || 0) + (performance.now() - t); }; // phase times (ms), always collected: a few clock reads
   try {
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 8;
+    const canvas = makeCanvas(8);
     r = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true, powerPreference: 'high-performance' });
     r.setPixelRatio(1);
     tm('context', t0);

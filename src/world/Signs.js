@@ -33,7 +33,7 @@
 // the last 40 m of `range`. Phones: no kit, so only the crowns and screens, which cost a few instances.
 //   export loadSigns, Signs, screenSpots, SIGN_MODES
 import * as THREE from 'three';
-import { ktx2Support } from '../render/TextureSets.js';
+import { ktx2Support, makeCanvas, ctx2d } from '../render/TextureSets.js';
 import { markCompressible } from '../render/TextureCompress.js';
 import { kitStretch } from './BuildingKit.js';
 import { hash2, mulberry32, pointInRing, signedArea } from './geom.js';
@@ -63,7 +63,7 @@ export async function loadSigns(base, { renderer, tier = 'desktop', anisotropy =
     texture = await kx.loader.loadAsync(base + file);
   } else {
     const [rgb, a] = await Promise.all(file.map((f) => get(f).then((r) => r.blob()).then((b) => createImageBitmap(b))));
-    const W = rgb.width, H = rgb.height, row = W * 4, g = Object.assign(document.createElement('canvas'), { width: W, height: H }).getContext('2d', { willReadFrequently: true });
+    const W = rgb.width, H = rgb.height, row = W * 4, g = ctx2d(makeCanvas(W, H));
     g.drawImage(rgb, 0, 0); const c = g.getImageData(0, 0, W, H).data;
     g.drawImage(a, 0, 0); const al = g.getImageData(0, 0, W, H).data;
     rgb.close(); a.close();

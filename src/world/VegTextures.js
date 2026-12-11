@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { mulberry32, lerp } from './geom.js';
 import { fillTransparent, buildMipChain, dataTextureFromMips } from '../render/MipChain.js';
 import { markCompressible } from '../render/TextureCompress.js';
+import { makeCanvas, ctx2d } from '../render/TextureSets.js';
 
 export const VEG_ATLAS_SIZE = 2048;
 // Pixel rects (canvas space: y down). DataTexture is uploaded unflipped, so v = y / size (v = 0 is the top row).
@@ -393,9 +394,7 @@ const LEAF_TILES = [['plane', 0, 0], ['small', 1, 0], ['cypress', 0, 1], ['pine'
 export function makeVegAtlas(seed = 7, leaves = null) {
   if (typeof document === 'undefined') return null;
   const S = VEG_ATLAS_SIZE, R = VEG_REGIONS;
-  const cv = document.createElement('canvas');
-  cv.width = cv.height = S;
-  const ctx = cv.getContext('2d', { willReadFrequently: true });
+  const cv = makeCanvas(S), ctx = ctx2d(cv);
   const rnd = mulberry32(seed);
   // London plane: big palmate leaves, mid green
   paintLeafCluster(ctx, R.plane, rnd, { shape: 'palmate', count: 720, size: 66, hue: [78, 98], sat: [34, 48], light: [30, 43], twigW: 7, erx: 0.48, ery: 0.47 });

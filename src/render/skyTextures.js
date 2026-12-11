@@ -2,6 +2,7 @@
 // small lens-flare sprites drawn on canvases. Used by Atmosphere; no external assets.
 import * as THREE from 'three';
 import { mulberry32 } from '../core/mathDet.js';
+import { makeCanvas } from './TextureSets.js';
 
 function makePerm(seed) {
   const r = mulberry32(seed), p = new Uint8Array(256);
@@ -94,8 +95,7 @@ export function sampleCloud(atlas, u, v, ch = 0) {
 }
 
 function canvasTex(size, draw) {
-  const c = document.createElement('canvas');
-  c.width = c.height = size;
+  const c = makeCanvas(size);
   const g = c.getContext('2d');
   draw(g, size);
   const t = new THREE.CanvasTexture(c);
