@@ -59,6 +59,7 @@ import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { mulberry32, pfbm, hash2 } from './noise.js';
 import { releaseArray } from './Memory.js';
 import { proceduralPbr, proceduralTexels, tileTexels } from './proceduralPbr.js';
+import { synthLayer, disposeSynth } from './MaterialSynth.js';
 import { markCompressible } from './TextureCompress.js';
 
 // ------------------------------------------------------------------ low-level helpers
@@ -375,6 +376,8 @@ export const TextureSets = {
     manifestIds: false,    // opt-in: texture arrays take a role's set folder from the manifest's `id` (a game's own scans
                            // for an engine role) instead of the role's default id; false = as before
     workers: 3,            // RGBA transcode workers for the array path (KTX2Loader keeps its own pool of 4)
+    synth: false,          // lab: texture-array layers with no photo set drawn on the GPU at the array's size
+                           // (MaterialSynth.js) instead of painted at 256 px; the city pages' ?synth=1
     proceduralWorkers: true, // texture arrays: procedural layers generated in module workers (see header), true = up
                            // to 4 (hardwareConcurrency - 1), a number = at most that many, false = on the main thread
                            // as before. On by default although it is new behaviour, because only *where* the noise
@@ -881,7 +884,9 @@ export async function makeTextureArray(renderer, sets, { size = 1024, base = tex
   // main-thread cost of dispatching it }; the seed depends only on the layer index, the texels on kind / seed / tint
   const L = sets.length, proc = new Array(L).fill(null);
   const procSeed = (l) => 97 + l * 13;
+  const synth = !!(TextureSets.options.synth && renderer); // lab: the layers with no photo set drawn on the GPU (MaterialSynth.js)
   const dispatch = (l) => {
+    if (synth) return { job: null, ms: 0 };
     if (!proc[l]) { const t = performance.now(), s = sets[l], job = procJob(s.proc, procSeed(l), !!s.tint, l); proc[l] = { job, ms: performance.now() - t }; }
     return proc[l];
   };
@@ -973,7 +978,13 @@ export async function makeTextureArray(renderer, sets, { size = 1024, base = tex
     } else {
       // procedural fallback at 256 px, nearest-tiled up to S: the worker's texels (dispatched earlier, normally done by
       // now), else generated here; only the tiling (and the dispatch) is main-thread time on the worker path
-      const d = dispatch(l);
+      const d = dispatch(l), t0 = performance.now();
+      if (synth && synthLayer(renderer, s, S, procSeed(l), A, N, o)) {
+        const st = stats[l] || (stats[l] = beginStat('array', `(${s.role})`));
+        st.packMs += performance.now() - t0; st.procIn = 'gpu';
+        endStat(st, 'procedural');
+        continue;
+      }
       let r = null;
       if (d.job) { try { r = await d.job; } catch (e) { warnProc(e && e.message ? e.message : e); } }
       if (r && !(r.pa && r.pa.length === PROC_PX * PROC_PX * 4 && r.pn && r.pn.length === PROC_PX * PROC_PX * 4)) r = null;
@@ -986,6 +997,7 @@ export async function makeTextureArray(renderer, sets, { size = 1024, base = tex
     }
     endStat(stats[l], isPhoto(imgs) ? undefined : 'procedural');
   }
+  if (synth) disposeSynth(renderer);
   // block-compressed at load where the game turns it on (TextureCompress): albedo + AO 'rgba', normal xy + roughness 'rgb'
   const albedo = markCompressible(makeDataArrayTexture(A, S, L, true, renderer, { free, own: true }), 'rgba'), normal = markCompressible(makeDataArrayTexture(N, S, L, false, renderer, { free, own: true }), 'rgb');
   // GPU memory of the two RGBA8 arrays (+ mips), credited to the wave's totals

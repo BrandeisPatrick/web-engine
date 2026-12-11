@@ -122,7 +122,7 @@ async function measureView(id, { costs = false } = {}) {
   await context.addInitScript(() => { try { performance.setResourceTimingBufferSize(20000); } catch { /* not supported */ } });
   const page = await context.newPage(), errors = watchErrors(page);
   try {
-    const url = `${vite.base}${pagePath}?bench=1&size=${size.w}x${size.h}&quality=${v.tier}`;
+    const url = `${vite.base}${pagePath}?bench=1&size=${size.w}x${size.h}&quality=${v.tier}${typeof args.query === 'string' ? `&${args.query}` : ''}`;
     const s = await loadSample(page, url, errors);
     if (s.status === 'skipped') return { id, skipped: 'the page has no bench harness (window.__sample)' };
     if (s.status !== 'ready') throw new Error(`${id}: ${s.note}${errors.length ? `\n  ${errors.join('\n  ')}` : ''}`);
