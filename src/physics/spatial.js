@@ -262,7 +262,7 @@ export class SegmentHash {
     this.segs = []; // {ax,az,bx,bz,ha,hb,hw,road}
     this.cells = new Map();
     this._stamp = new Uint32Array(1024);
-    this._q = 0;
+    this._q = this._j0 = this._j1 = 0; // the query's stamp; _ids' range
   }
   add(seg) {
     const idx = this.segs.length;
@@ -286,33 +286,26 @@ export class SegmentHash {
    */
   forEachNear(x, z, pad, fn) {
     if (!Number.isFinite(x) || !Number.isFinite(z)) return;
-    const c = this.cell, want = fn.length;
+    const c = this.cell, S = this.S; // S: PackedSegments' numbers
     const i0 = Math.floor((x - pad) / c), i1 = Math.floor((x + pad) / c);
     const k0 = Math.floor((z - pad) / c), k1 = Math.floor((z + pad) / c);
     const q = ++this._q;
     if (q === 0xffffffff) { this._stamp.fill(0); this._q = 1; }
     for (let i = i0; i <= i1; i++) for (let k = k0; k <= k1; k++) {
-      const a = this.cells.get(cellKey(i, k));
-      if (!a) continue;
-      for (let j = 0; j < a.length; j++) {
+      const a = this._ids(cellKey(i, k));
+      if (a) for (let j = this._j0, j1 = this._j1; j < j1; j++) {
         const si = a[j];
         if (this._stamp[si] === this._q) continue;
         this._stamp[si] = this._q;
-        const s = this.segs[si];
-        const dx = s.bx - s.ax, dz = s.bz - s.az, L2 = dx * dx + dz * dz;
-        if (L2 < 1e-6) continue;
-        const L = Math.sqrt(L2);
-        let t = ((x - s.ax) * dx + (z - s.az) * dz) / L2;
-        const ext = (s.ext || 0) / L;
-        if (t < -ext || t > 1 + ext) continue;
-        const lat = ((x - s.ax) * -dz + (z - s.az) * dx) / L; // +ve to the right of a->b (x right, z down)
-        if (Math.abs(lat) > s.hw + pad) continue;
-        if (want < 2) fn(s);
-        else if (want === 2) fn(s, t < 0 ? 0 : t > 1 ? 1 : t);
-        else { const px = s.ax + dx * t, pz = s.az + dz * t; fn(s, t < 0 ? 0 : t > 1 ? 1 : t, lat, Math.hypot(x - px, z - pz)); }
+        if (S) { const o = 8 * si; nearSeg(this, si, S[o], S[o + 1], S[o + 2], S[o + 3], S[o + 6], S[o + 7], x, z, pad, fn); }
+        else { const s = this.segs[si]; nearSeg(this, si, s.ax, s.az, s.bx, s.bz, s.hw, s.ext || 0, x, z, pad, fn); }
       }
     }
   }
+  /** forEachNear's cell: the ids of the segments in cell key k (from this._j0 to this._j1), or null. */
+  _ids(k) { const a = this.cells.get(k); this._j0 = 0; this._j1 = a ? a.length : 0; return a; }
+  /** forEachNear's segment si, as fn is given it. */
+  _seg(si) { return this.segs[si]; }
   /**
    * The hash for reading only, as numbers (PackedSegments): each segment's ax, az, bx, bz, ha, hb, hw, ext, the cells
    * as sorted keys and their segments, in this hash's order (forEachNear visits the same segments in the same order).
@@ -337,46 +330,42 @@ export class PackedSegments {
     at[keys.length] = m;
     this.keys = Int32Array.from(keys);
     this.cell = H.cell; this.count = n;
-    this._stamp = new Uint32Array(n); this._q = 0;
+    this._stamp = new Uint32Array(n); this._q = this._j0 = this._j1 = 0;
     this._v = { ax: 0, az: 0, bx: 0, bz: 0, ha: 0, hb: 0, hw: 0, ext: 0 };
   }
-  /** The keys' index of cell key k, or -1. */
-  _find(k) {
+  /** SegmentHash's _ids: a binary search of the sorted keys. */
+  _ids(k) {
     const K = this.keys; let lo = 0, hi = K.length - 1;
-    while (lo <= hi) { const mid = (lo + hi) >> 1, v = K[mid]; if (v < k) lo = mid + 1; else if (v > k) hi = mid - 1; else return mid; }
-    return -1;
+    while (lo <= hi) { const mid = (lo + hi) >> 1, v = K[mid]; if (v < k) lo = mid + 1; else if (v > k) hi = mid - 1; else { this._j0 = this.at[mid]; this._j1 = this.at[mid + 1]; return this.ids; } }
+    return null;
   }
-  /** SegmentHash.forEachNear's, on the packed segments (fn's seg: a view, see the class). */
-  forEachNear(x, z, pad, fn) {
-    if (!Number.isFinite(x) || !Number.isFinite(z)) return;
-    const c = this.cell, want = fn.length, S = this.S, v = this._v;
-    const i0 = Math.floor((x - pad) / c), i1 = Math.floor((x + pad) / c);
-    const k0 = Math.floor((z - pad) / c), k1 = Math.floor((z + pad) / c);
-    const q = ++this._q;
-    if (q === 0xffffffff) { this._stamp.fill(0); this._q = 1; }
-    for (let i = i0; i <= i1; i++) for (let k = k0; k <= k1; k++) {
-      const j = this._find(cellKey(i, k));
-      if (j < 0) continue;
-      for (let e = this.at[j], e1 = this.at[j + 1]; e < e1; e++) {
-        const si = this.ids[e];
-        if (this._stamp[si] === this._q) continue;
-        this._stamp[si] = this._q;
-        const o = 8 * si, ax = S[o], az = S[o + 1], bx = S[o + 2], bz = S[o + 3], hw = S[o + 6];
-        const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz;
-        if (L2 < 1e-6) continue;
-        const L = Math.sqrt(L2);
-        let t = ((x - ax) * dx + (z - az) * dz) / L2;
-        const ext = S[o + 7] / L;
-        if (t < -ext || t > 1 + ext) continue;
-        const lat = ((x - ax) * -dz + (z - az) * dx) / L;
-        if (Math.abs(lat) > hw + pad) continue;
-        v.ax = ax; v.az = az; v.bx = bx; v.bz = bz; v.ha = S[o + 4]; v.hb = S[o + 5]; v.hw = hw; v.ext = S[o + 7];
-        if (want < 2) fn(v);
-        else if (want === 2) fn(v, t < 0 ? 0 : t > 1 ? 1 : t);
-        else { const px = ax + dx * t, pz = az + dz * t; fn(v, t < 0 ? 0 : t > 1 ? 1 : t, lat, Math.hypot(x - px, z - pz)); }
-      }
-    }
+  /** SegmentHash's _seg: the view, filled with segment si. */
+  _seg(si) {
+    const S = this.S, o = 8 * si, v = this._v;
+    v.ax = S[o]; v.az = S[o + 1]; v.bx = S[o + 2]; v.bz = S[o + 3]; v.ha = S[o + 4]; v.hb = S[o + 5]; v.hw = S[o + 6]; v.ext = S[o + 7];
+    return v;
   }
+  /** SegmentHash.forEachNear (the same code), on the packed segments (fn's seg: a view, see the class). */
+  forEachNear(x, z, pad, fn) { SegmentHash.prototype.forEachNear.call(this, x, z, pad, fn); }
+}
+
+/**
+ * forEachNear's test of one segment, si of H (a SegmentHash or PackedSegments): from (ax, az) to (bx, bz), half width
+ * hw, its ribbon run on e m past each end. When (x, z) lies on that ribbon widened by pad, calls fn(H._seg(si), t,
+ * lateralSigned, dist), only the arguments fn declares (SegmentHash.forEachNear).
+ */
+function nearSeg(H, si, ax, az, bx, bz, hw, e, x, z, pad, fn) {
+  const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz;
+  if (L2 < 1e-6) return;
+  const L = Math.sqrt(L2);
+  const t = ((x - ax) * dx + (z - az) * dz) / L2, ext = e / L;
+  if (t < -ext || t > 1 + ext) return;
+  const lat = ((x - ax) * -dz + (z - az) * dx) / L; // +ve to the right of a->b (x right, z down)
+  if (Math.abs(lat) > hw + pad) return;
+  const want = fn.length, s = H._seg(si);
+  if (want < 2) fn(s);
+  else if (want === 2) fn(s, t < 0 ? 0 : t > 1 ? 1 : t);
+  else { const px = ax + dx * t, pz = az + dz * t; fn(s, t < 0 ? 0 : t > 1 ? 1 : t, lat, Math.hypot(x - px, z - pz)); }
 }
 
 /** Byte raster over a rectangle with polygon scanline fill (cell-centre sampling). */
