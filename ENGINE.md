@@ -798,6 +798,33 @@ cost are unchanged and nothing is downloaded. Tintable sets are scaled to the ph
 both tiers; the city pages' `?synth=0` paints the layers in JS instead, `?synth=1` turns it on elsewhere. Checked by
 `test/browser/texture-compress.mjs` (two layers drawn, sized, not blank, the tinted one at the neutral mean).
 
+### Micro detail near the camera (`render/MicroDetail.js`)
+
+A texture made for a surface at driving distance runs out up close: a sidewalk is a smooth grey a metre from the
+camera, a lawn a green blur, a trunk's bark a painted picture. MapWorld's `micro` option adds the millimetres within a
+few metres, with nothing downloaded: one 4-layer texture array (512 px a layer, about a millimetre a texel) is drawn on
+the GPU at load by MaterialSynth.js (`synthMicro`; kinds `grain`, `blades`, `bark`, `wood`) and read by the surfaces'
+own shaders:
+
+- **grain** (sand, aggregate stones, bug holes; 0.5 m a repeat): the walk (`vWalkUv`), the concrete (the world
+  position along the normal's main axis), the facades (`vWuv`; corrugated metal at 0.3), the building kit's stone,
+  brick and concrete (world metres, since a stretched piece's sheet is stretched; painted and dark metal weaker);
+- **grass** (a mown lawn's blades from above, a few dry ones tinted straw): the park lawns and the verge's grass (the
+  ground shader's `gGrass` share);
+- **bark** (fibres along the trunk, fine cracks, a few flakes): the trees' trunks and limbs (`vLeaf < 0.5`), across a
+  tenth of the way round each bark strip of the vegetation atlas;
+- **wood** (late-wood lines, pores): the facades' lap siding and the kit's timber, along the grain.
+
+Each pixel fades it by its footprint (`uMicroF`: full up to 5 mm a pixel, none from 12 mm, the geometric mean of the
+pixel's two sides), so a far pixel reads nothing (a few derivatives) and draws as before; the layers hold nothing
+coarser than about a centimetre, so nothing repeats where the fade ends. Inside the fade: one `textureGrad` read, the
+albedo times the layer's factor (a mean of 1), roughness by its second value, the normal bent in a tangent frame made
+from screen derivatives (no tangents; the G-buffer's normal follows). `microDetail(micro, { layer, uv, strength })`
+is the same as a patch for `applyPatches` on any standard material; `GLSL_MICRO` (`microAt`, `microBend`) for a shader
+of its own. The city demos turn it on on the desktop tier; `?micro=0` leaves it out (the picture as before, bit for
+bit), `?micro=1` adds it on the phone tier. `tools/checks/micro-layers.mjs` draws the layers;
+`tools/checks/street-shots.mjs --aim` takes the near pictures (docs/CHECKS.md). Cost: MICRO_COST.
+
 ### Textures compressed at load (`render/TextureCompress.js`)
 
 Most of a city's texture memory is made in the page: the facade arrays packed from the photo sets, the window
@@ -1147,6 +1174,8 @@ const world = new MapWorld({
            farland: { natural(bx, bz) {}, urbanMax(bx, bz) {}, clusters, cranes: { region, max, spacing }, blockAngle(bx, bz) {} } },
   ground: { walk: 'atlanta', lawn: true, lots: true },  // Ground.js: flags and kerbs (a WALK_STYLES name), lawns, car
                                                            parks laid out (world.lots); left out: plain concrete, as before
+  micro: true,                                          // sand, lawn blades, bark and grain within a few metres
+                                                           (render/MicroDetail.js; world.micro); default off
   chunk: { buildings: 320, structures: 320, ground: 640 }, filler: true, clearZones: [{ x, z, r }],
   occlusion: true /* or { cols, range, margin }: OcclusionCuller over the streamed building tiles' outer walls; the
                                                            main camera skips objects wholly behind them (streaming only) */,

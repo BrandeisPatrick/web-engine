@@ -2,8 +2,9 @@
 //   diff   the share of pixels that differ by more than 8 of 255 in any channel and the mean difference; with an output
 //          file, a picture of the change (changed pixels red over a darkened copy of the first)
 //   sheet  panels side by side under a title, each with a label and an optional crop ([x, y, w, h] as fractions of
-//          the picture); the spec is JSON { "out", "title", "size" (px per panel, 640), "panels": [{ "label", "src",
-//          "crop" }] }, paths relative to the spec's folder
+//          the picture); the spec is JSON { "out", "title", "size" (px per panel, 640), "cols" (panels a row, all),
+//          "aspect" (true: a panel the crop's own shape, else square), "panels": [{ "label", "src", "crop" }] }, paths
+//          relative to the spec's folder
 //   node tools/checks/pictures.mjs diff <a.png> <b.png> [change.png]
 //   node tools/checks/pictures.mjs sheet <spec.json>
 import fs from 'node:fs';
@@ -44,24 +45,25 @@ export async function diffPictures(a, b, out) {
 /** Write a labelled sheet of panels (see the header). */
 export async function sheet(specFile) {
   const spec = JSON.parse(fs.readFileSync(specFile, 'utf8')), dir = path.dirname(path.resolve(specFile)), S = spec.size || 640;
+  const cols = Math.min(spec.cols || spec.panels.length, spec.panels.length); // panels a row (all in one by default)
   const panels = spec.panels.map((p) => ({ ...p, url: dataUrl(path.resolve(dir, p.src)) }));
   const browser = await launchChrome();
   try {
-    const page = await browser.newPage({ viewport: { width: S * panels.length + 20 * (panels.length + 1), height: S + 90 }, deviceScaleFactor: 1 });
-    await page.setContent('<body style="margin:0;background:#111;color:#eee;font:16px sans-serif"><div id=t style="padding:8px 20px;font-size:18px"></div><div id=row style="display:flex;gap:20px;padding:0 20px"></div></body>');
-    await page.evaluate(async ([panels, S, title]) => {
+    const page = await browser.newPage({ viewport: { width: S * cols + 20 * (cols + 1), height: S + 90 }, deviceScaleFactor: 1 });
+    await page.setContent('<body style="margin:0;background:#111;color:#eee;font:16px sans-serif"><div id=t style="padding:8px 20px;font-size:18px"></div><div id=row style="display:flex;flex-wrap:wrap;gap:20px;padding:0 20px 20px"></div></body>');
+    await page.evaluate(async ([panels, S, title, keep]) => {
       const load = (src) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
       document.getElementById('t').textContent = title || '';
       for (const p of panels) {
         const box = document.createElement('div'), cv = document.createElement('canvas'), l = document.createElement('div'), im = await load(p.url), [x, y, w, h] = p.crop || [0, 0, 1, 1];
-        cv.width = cv.height = S;
+        cv.width = S; cv.height = keep ? Math.round(S * (h * im.height) / (w * im.width)) : S; // keep: the crop's own shape
         cv.getContext('2d').drawImage(im, x * im.width, y * im.height, w * im.width, h * im.height, 0, 0, S, S);
         l.textContent = p.label || ''; l.style.cssText = `padding:4px 0 6px;max-width:${S}px`;
         box.append(l, cv); document.getElementById('row').append(box);
       }
-    }, [panels, S, spec.title]);
+    }, [panels, S, spec.title, !!spec.aspect]);
     const out = path.resolve(dir, spec.out);
-    await page.screenshot({ path: out });
+    await page.screenshot({ path: out, fullPage: true });
     return out;
   } finally { await browser.close(); }
 }

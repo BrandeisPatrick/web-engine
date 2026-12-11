@@ -7,6 +7,7 @@
 //   weathering  surface breakup in world space for MeshStandardMaterial walls and props: macro value / hue / roughness
 //               variation, dirt rising from the ground, rain streaks, dust on ledges, sun fading, paint chips
 //               (GLSL_WEATHERING: the same as a GLSL library for custom shaders; bakeWeathering: into vertex colours)
+//   microDetail (MicroDetail.js) sand, lawn blades, bark and grain within a few metres
 //   time / view uniforms shared by any number of materials (createTimeUniforms / updateTimeUniforms)
 //
 //   applyPatches(wallMaterial, [weathering({ grime: 0.4, streaks: 0.35 })]);   // non-flat walls in one line
@@ -21,7 +22,8 @@
 //
 // Displacements are applied after the instance matrix and before the model matrix (InstancedMesh-friendly;
 // world space for meshes at the scene root). `mpInstancePos` (world position of the instance / object origin)
-// is available to every patch for per-instance phase and distance.
+// is available to every patch for per-instance phase and distance. A set of fragment-only patches leaves the vertex
+// shader as it is (its includes stay for the patches chained after: night New York's wet streets anchor on them).
 import * as THREE from 'three';
 import { smoothstep } from './noise.js';
 
@@ -402,7 +404,8 @@ function patchFragment(fs, patches) {
 const SURFACE_ANCHOR = '#include <normal_fragment_maps>';
 
 /**
- * Install patches on a material (chains an existing onBeforeCompile). Returns the material; the merged uniforms
+ * Install patches on a material (chains an existing onBeforeCompile; the vertex shader is changed only when a patch
+ * has a vertex part or wants the world position). Returns the material; the merged uniforms
  * are on material.userData.patchUniforms and the patch list on material.userData.patches.
  * @param {import('three').Material} material
  * @param {object[]} patches
@@ -414,7 +417,8 @@ export function applyPatches(material, patches, { cacheKey } = {}) {
   material.onBeforeCompile = (sh, r) => {
     if (prev && prev !== THREE.Material.prototype.onBeforeCompile) prev.call(material, sh, r);
     Object.assign(sh.uniforms, uniforms);
-    sh.vertexShader = patchVertex(sh.vertexShader, patches);
+    // (fragment-only patches leave the vertex shader as it is: a later patch's anchors there, e.g. project_vertex, stay)
+    if (patches.some((p) => p.vertexPars || p.vertexBegin || p.worldPosition)) sh.vertexShader = patchVertex(sh.vertexShader, patches);
     sh.fragmentShader = patchFragment(sh.fragmentShader, patches);
   };
   const key = cacheKey || `mp:${patches.map((p) => p.key).join('|')}`;

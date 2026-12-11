@@ -159,7 +159,7 @@ uniform float uVergeOn; uniform float uVergeOut; uniform sampler2D uVerge; unifo
 varying vec3 vGWP; varying vec3 vGWN;
 ${HASH_GLSL}${lawn ? LAWN : ''}`)
       .replace('#include <map_fragment>', /* glsl */`#include <map_fragment>
-float gNat = 0.0, gDet = 0.0, gStreet = 0.0;
+float gNat = 0.0, gDet = 0.0, gStreet = 0.0, gGrass = 0.0; // gGrass: the verge's grass (micro: MapWorld's patch)
 {
   vec2 p = vGWP.xz;
   float dist = distance(cameraPosition, vGWP);
@@ -254,6 +254,7 @@ float gNat = 0.0, gDet = 0.0, gStreet = 0.0;
       ${lawn ? 'gr = gLawn(gr, p, 0.0); // a fresh mown green (Ground.js)' : 'gr *= vec3(0.74, 1.0, 0.52); // mown: greener than the map\'s leaf litter'}
       vec3 co = vec3(dot(texture2D(uVConc, p / uVSize.y).rgb, vec3(0.333))) * vec3(0.97, 0.96, 0.94) * (0.95 + 0.25 * mac) * 1.15; // grey: the tinted map read as dirt
       diffuseColor.rgb = mix(diffuseColor.rgb, mix(mix(mix(gr, rg, rough), gv, grav), co, conc), vw);
+      gGrass = vw * (1.0 - grav) * (1.0 - conc);
       gNat *= 1.0 - vw; gStreet *= 1.0 - vw;
     }
     if (far > 0.0) { // a city's outskirts seen from above, under the houses Edges.js places on the same grid's streets

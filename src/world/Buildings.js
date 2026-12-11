@@ -56,6 +56,7 @@ import { FACADE, WIN_RECTS, PBR, PBR_SETS } from './FacadeTextures.js';
 import { signedArea, sanitizeRing, pointInPoly, ringBounds, centroid, clamp, hashStr, mulberry32 } from './geom.js';
 import { Raster } from '../physics/spatial.js';
 import { GBUFFER_CHUNK_TAILS } from '../render/GBuffer.js'; // G-buffer captures for the chunks this material replaces
+import { GLSL_MICRO } from '../render/MicroDetail.js';
 import { lineBoxes } from './Cutting.js';
 import { KitPlan, kitUse, kitWindow, kitFrontage, kitFit, kitStretch, kitTint } from './BuildingKit.js';
 
@@ -184,6 +185,12 @@ float fRough = fPN.b;
 float fMetal = 0.0;
 float fAO = fPA.a;
 vec2 fNxy = fPN.rg * 2.0 - 1.0;
+#ifdef FACADE_MICRO
+{ // micro detail near the camera (render/MicroDetail.js): grain, the siding's wood; the trim and the glass below replace it
+  vec4 m = microAt(fPi == ${PBR.WOOD_SIDING} ? MICRO_WOOD : MICRO_GRAIN, vWuv, fPi == ${PBR.METAL} ? 0.3 : 0.7);
+  m.xyw *= microGloss(fRough); fCol *= m.z; fNxy += m.xy; fRough = clamp(fRough + 0.15 * m.w, 0.04, 1.0);
+}
+#endif
 float fNStr = 1.0;
 vec3 fEmis = vec3(0.0);
 float fGlass = 0.0;
@@ -665,6 +672,8 @@ const DEPTH_DISCARD = /* glsl */`
  * louvred crown bands the massing geometry marks (aInfo.y = 1 on a curtain wall): the FACADE_MASSING define (a separate
  * program; without it the shader is as before). o.relief (or o.massing): a relief material too, for the near level's
  * relief mesh (folds by distance, hides what the building kit draws in its place; style.kit 'upper' needs it).
+ * o.micro (createMicroDetail's, render/MicroDetail.js): the walls' grain (the siding's wood) within a few metres, the
+ * FACADE_MICRO define; its uniforms join the shared set, so the building kit drawn with them takes it too.
  * Returns { facade, windows, depth, winDepth, relief?, reliefDepth? } sharing one uniform set (facade.userData.uniforms).
  */
 export function createFacadeMaterials(tex, pbr, o = {}) {
@@ -679,17 +688,18 @@ export function createFacadeMaterials(tex, pbr, o = {}) {
     uFd: { value: new THREE.Vector4(0, 0, 0, 0) }, uFd2: { value: new THREE.Vector4(0, 0, 0, 0) },
     uEye: { value: new THREE.Vector3() },
     uKitEye: { value: new THREE.Vector3(1e9, 0, 0) }, uKitMid: { value: 0 }, uKitUnit: { value: 0 }, // the building kit's (BuildingKit.js; 0: none)
+    ...(o.micro && o.micro.uniforms),
   };
   const make = (inst, rel = false) => {
     const m = new THREE.MeshPhysicalMaterial({ roughness: 1, metalness: 0, ior: 1.5, specularIntensity: 1, envMapIntensity: 1 });
-    if (o.massing || rel) m.defines = { ...(o.massing ? { FACADE_MASSING: '' } : {}), ...(rel ? { FACADE_RELIEF: '' } : {}) };
+    if (o.massing || rel || o.micro) m.defines = { ...(o.massing ? { FACADE_MASSING: '' } : {}), ...(rel ? { FACADE_RELIEF: '' } : {}), ...(o.micro ? { FACADE_MICRO: '' } : {}) };
     // the relief folds by the distance to the view camera (the shadow passes keep it: the eye of the last view)
     if (rel) m.onBeforeRender = (r, sc, cam) => { if (cam.isPerspectiveCamera) uniforms.uEye.value.setFromMatrixPosition(cam.matrixWorld); };
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, uniforms);
       sh.vertexShader = patchVertex(sh.vertexShader, inst);
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', `#include <common>\n${GLSL_COMMON}`)
+        .replace('#include <common>', `#include <common>\n${o.micro ? GLSL_MICRO : ''}${GLSL_COMMON}`)
         .replace('#include <map_fragment>', FRAG_MAIN)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = fRough;' + GBUFFER_CHUNK_TAILS.roughnessmap_fragment)
         .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = fMetal;' + GBUFFER_CHUNK_TAILS.metalnessmap_fragment)

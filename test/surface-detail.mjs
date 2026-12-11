@@ -6,11 +6,16 @@
 //   - zero amounts are the identity, defaults stay within a restrained range, grime darkens near the ground;
 //   - an unpatched material is unchanged (no onBeforeCompile, no cache key change), and the other patches compile
 //     exactly as before (no world varyings unless a patch asks for them).
-// The picture is checked in the browser (miami-drive captures, npm run perf).
+// And the micro detail (src/render/MicroDetail.js microDetail, createFacadeMaterials' micro): the patch reads the layer
+// after the normal maps and bends the normal (the G-buffer's too), grass tints instead of changing roughness, the
+// facades take it only with the option (the same shader without it).
+// The picture is checked in the browser (miami-drive captures, npm run perf; tools/checks/street-shots.mjs --aim).
 import * as THREE from 'three';
 import {
   applyPatches, weathering, weatheringAt, bakeWeathering, windSway, createTimeUniforms, makeDepthMaterial, WEATHERING_DEFAULTS,
 } from '../src/render/MaterialPatches.js';
+import { microDetail, MICRO, MICRO_TILES } from '../src/render/MicroDetail.js';
+import { createFacadeMaterials } from '../src/world/Buildings.js';
 
 let failures = 0;
 const results = [];
@@ -78,6 +83,20 @@ const sway = compile(applyPatches(new THREE.MeshStandardMaterial(), [windSway(U,
 check('windSway alone: no world varyings, fragment untouched', !sway.vertexShader.includes('vMpWorld') && sway.fragmentShader === THREE.ShaderLib.standard.fragmentShader);
 const both = compile(applyPatches(new THREE.MeshStandardMaterial(), [windSway(U), weathering()]));
 check('composes with windSway', both.vertexShader.includes('uWind') && both.vertexShader.includes('vMpWorld =') && both.fragmentShader.includes('wxWeather('));
+
+// ---- micro detail
+const micro = { uniforms: { uMicro: { value: null }, uMicroF: { value: new THREE.Vector4(0.006, 0.018, 1, 0) }, uMicroT: { value: new THREE.Vector4(...MICRO_TILES) } } };
+const mg = applyPatches(new THREE.MeshStandardMaterial(), [microDetail(micro, { layer: 'grain' })]), msh = compile(mg);
+const iM = msh.fragmentShader.indexOf('microAt( MICRO_GRAIN, mcUv');
+check('micro: the layer read after the normal maps, before lighting', iM > msh.fragmentShader.indexOf('#include <normal_fragment_maps>') && iM < msh.fragmentShader.indexOf('#include <lights_fragment_begin>'));
+check('micro: normal bent, G-buffer normal and roughness follow', /normal = microBend\( normal/.test(msh.fragmentShader) && msh.fragmentShader.includes('engineGbN = normal;') && msh.fragmentShader.includes('engineGbRoughness = roughnessFactor;'));
+check('micro: world uv by the normal\'s main axis, the vertex shader untouched (later patches anchor there), shared uniforms', msh.vertexShader === THREE.ShaderLib.standard.vertexShader && msh.fragmentShader.includes('vec2 mcW =') && msh.uniforms.uMicroF === micro.uniforms.uMicroF);
+const mgr = compile(applyPatches(new THREE.MeshStandardMaterial(), [microDetail(micro, { layer: 'grass', uv: 'vMapUv * 2.0' })]));
+check('micro grass: a dry tint, roughness kept', mgr.fragmentShader.includes('microAt( MICRO_GRASS, mcUv') && !mgr.fragmentShader.includes('roughnessFactor = clamp( roughnessFactor + mcM.w'));
+check('micro: layers and tiles agree', Object.keys(MICRO).length === MICRO_TILES.length && mg.customProgramCacheKey().includes('micro(grain'));
+const fsh = (o) => { const f = createFacadeMaterials({}, { sizes: [] }, o).facade, s = compile(f, 'physical'); return [f.defines || {}, s.fragmentShader]; };
+const [d0, f0] = fsh({}), [d1, f1] = fsh({ micro });
+check('facades: micro only with the option', !('FACADE_MICRO' in d0) && !f0.includes('uniform highp sampler2DArray uMicro') && 'FACADE_MICRO' in d1 && f1.includes('microAt(fPi'));
 
 console.log(results.join('\n'));
 console.log(failures ? `\n${failures} check(s) FAILED` : `\nsurface detail: all ${results.length} checks passed`);

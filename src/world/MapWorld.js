@@ -42,6 +42,8 @@
 // Coordinates: world = bake frame - world.offset (the spawn point is the origin).
 import * as THREE from 'three';
 import { Atmosphere, TIME_PRESETS } from '../render/Atmosphere.js';
+import { applyPatches } from '../render/MaterialPatches.js';
+import { createMicroDetail, microDetail } from '../render/MicroDetail.js';
 import { makeAsphaltTexture, makePavingTexture, makeGroundTexture, makeGrassTexture } from '../render/TextureSets.js';
 import { ColliderGrid, polygonToBoxes, PagedRaster } from '../physics/spatial.js';
 import { PhysicsWorld } from '../physics/PhysicsWorld.js';
@@ -206,6 +208,9 @@ export class MapWorld {
    *        name or style (the sidewalks' own material: flags, kerb, band, wear; the detail tier only), lawn: true (the parks
    *        and the verge a fresh mown green), lots: true (car parks laid out in bays: lines, wheel stops, accessible bays;
    *        world.lots after load) }
+   * @param {boolean} [o.micro]  micro detail near the camera (render/MicroDetail.js): the sidewalks' and concrete's sand
+   *        and bug holes, the lawns' blades, the trees' bark, the facades' and the building kit's grain within a few metres,
+   *        from a small array drawn on the GPU at load (world.micro: its texture and shared uniforms); default off
    * @param {object|number|false} [o.traffic]  Traffic options ({ count, density, seed, busLivery, worker, mix }) or a vehicle count; false = none.
    *        mix (opt-in): { typeName: share } fleet shares (TrafficSim typeCounts, e.g. { taxi: 0.3 }); default unchanged
    *        area (opt-in): { recycleRadius, spawnRadius } m around the camera the fleet is kept in (default 700 / 620)
@@ -274,6 +279,8 @@ export class MapWorld {
     this.verge = null;     // Verge.js (o.verge)
     this.lots = [];        // car parks laid out in bays (o.ground.lots; Ground.js layoutLot)
     this.buildingKit = null; // BuildingKit.js (o.buildings.kit)
+    /** @type {{ texture: THREE.DataArrayTexture, uniforms: object } | null} micro detail near the camera (o.micro; render/MicroDetail.js) */
+    this.micro = null;
     this.physics = null;
     for (const p of this.plugins) if (p.name && !(p.name in this)) this[p.name] = null;
     this._failed = new Set();
@@ -394,7 +401,7 @@ export class MapWorld {
     const RS = o.roadside && o.roadside.kit ? new Roadside({ exits: !!o.verge, ...o.roadside, reach: o.reach || 1, net: this.net, raster: this.raster, raised: this.raised, walls: this.walls }) : null;
     this.props = new Props({
       net: this.net, raster: this.raster, colliders: this.colliders, data, isLand: (x, z) => this.isLand(x, z), groundAt: (x, z) => this._groundAt(x, z),
-      seed: PO.seed ?? 4242, streets: PO.streets || null, signStyle: PO.signStyle || null, trees: this.edges ? { ...VO, max: (VO.max || MAX_TREES) + this.edges.plant.length } : VO,
+      seed: PO.seed ?? 4242, streets: PO.streets || null, signStyle: PO.signStyle || null, trees: { ...VO, micro: this.micro, ...(this.edges && { max: (VO.max || MAX_TREES) + this.edges.plant.length }) },
       lights: LO, skipLamps: RS ? (st) => RS.lampless.has(st) : null, reach: o.reach || 1, lensReach: (o.farCull && o.farCull.lenses) || 0,
       kit: o.street ? o.street.kit : null, city: o.street ? o.street.city : null, lots: this.lots, plant: this.edges ? [...this.edges.plant, ...((this.verge && this.verge.plant) || [])] : this.verge && this.verge.plant, // (the tree line before the bare ground's: past the cap the last are left out)
     });
@@ -609,22 +616,26 @@ export class MapWorld {
     // land: urban ground in the district, built-up / street-grid context outside, natural blend (grass, scrub,
     // rock by slope + land class) on the islands and hills - see Shore.js createGroundMaterial
     const GO = this.opts.ground || {};
-    const ground = createGroundMaterial(T.ground, this.renderer, { lawn: !!GO.lawn });
+    // micro detail near the camera (render/MicroDetail.js) on the verge's grass, the walk, the concrete, the lawns, the
+    // facades (and so the building kit, which shares their uniforms) and the trees' bark (Props)
+    const micro = this.micro = this.opts.micro && this.renderer ? createMicroDetail(this.renderer) : null;
+    const mic = (m, o) => (micro ? applyPatches(m, [microDetail(micro, o)]) : m);
+    const ground = mic(createGroundMaterial(T.ground, this.renderer, { lawn: !!GO.lawn }), { layer: 'grass', uv: 'vGWP.xz', strength: 'gGrass' });
     // open water + ponds: Water.js (shore field / noise uniforms are filled in by the Waterfront)
     const refraction = (this.opts.water && this.opts.water.refraction) || false; // see setWaterRefraction
     const water = createWaterMaterial({ normalMap: T.water, noiseMap: null, refraction });
     const pond = createWaterMaterial({ normalMap: T.water, noiseMap: null, pond: true, refraction });
     const G = (T.pbr && T.pbr.ground) || {};
     const bst = (this.opts.buildings || {}).style || {};
-    const fac = createFacadeMaterials(T.facade, T.pbr, { massing: !!bst.massing, relief: bst.kit === 'upper' }); // relief: what the kit replaces hides where it draws
+    const fac = createFacadeMaterials(T.facade, T.pbr, { massing: !!bst.massing, relief: bst.kit === 'upper', micro }); // relief: what the kit replaces hides where it draws
     const R = this.opts.roads || {};
     this.mat = {
       ground, water, pond,
       road: createRoadMaterial(T.asphalt, G.asphalt || null, { detail: R.detail !== false, freeway: R.freeway, wear: !!R.wear }),
-      concrete: this._makeConcreteMaterial(T, G.sidewalk),
+      concrete: mic(this._makeConcreteMaterial(T, G.sidewalk), { layer: 'grain' }),
       // the sidewalks' own material (Ground.js; the detail tier), else they share the concrete
-      walk: GO.walk && R.detail !== false ? createWalkMaterial(T.pbr, GO.walk === true ? 'default' : GO.walk) : null,
-      grass: this._makeGrassMaterial(T, G.grass, !!GO.lawn),
+      walk: GO.walk && R.detail !== false ? mic(createWalkMaterial(T.pbr, GO.walk === true ? 'default' : GO.walk), { layer: 'grain', uv: 'vWalkUv' }) : null,
+      grass: mic(this._makeGrassMaterial(T, G.grass, !!GO.lawn), { layer: 'grass', uv: 'mcP.xz' }),
       rail: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.9 }),
       facade: fac.facade, facadeWin: fac.windows, facadeSet: fac,
     };

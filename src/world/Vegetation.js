@@ -16,6 +16,7 @@
 //          season tints, the leaf's luminance x rgb x 2.4 mixed in by weight (a city's climate or light: Miami's dusk)
 //   reach (optional, default 1): every fade distance (trees, hero level, shrubs, grass) times this (MapWorld `reach`)
 //   max (optional, default 12000): the most trees drawn; the placements past it are left out
+//   micro (optional): createMicroDetail's (render/MicroDetail.js, MapWorld `micro`): bark's fibres and fine cracks within a few metres
 //   returns { group: THREE.Object3D|null, count, update(dt, camPos, darkness, time) }
 //
 // Species (all procedural, see VegModels.js): London plane (2 variants), ficus/Brisbane-box-like round tree,
@@ -28,12 +29,14 @@
 // whose crown reaches its box across the sun (the near set ordered by it, shadowCount); impostors don't.
 import * as THREE from 'three';
 import { mulberry32, hashStr } from './geom.js';
-import { makeVegAtlas } from './VegTextures.js';
+import { makeVegAtlas, VEG_REGIONS, VEG_ATLAS_SIZE } from './VegTextures.js';
 import { getVegModels, SPECIES as SPECIES_DEFAULT, SPECIES_SE } from './VegModels.js';
 import { createVegMaterial, createImpostorMaterial, applyFoliageLighting } from './VegMaterials.js';
 import { bakeImpostors as bakeAtlas, impostorViews, DEFAULT_RINGS } from '../render/Impostors.js';
 import { shadowCount } from './ShadowPasses.js';
 import { movingCaster } from '../render/ShadowCache.js';
+import { applyPatches } from '../render/MaterialPatches.js';
+import { microDetail } from '../render/MicroDetail.js';
 
 // Tree impostor bake: the engine's generic baker (render/Impostors.js). Every species is rendered from 20
 // directions (8 azimuths at 10 and 45 deg elevation, 4 at 80 deg) into an albedo atlas (sRGB, AO baked, alpha)
@@ -55,6 +58,13 @@ const TREE_F = { start: 150, end: 185 };   // fades (m) at reach 1
 const SHRUB_F = { start: 95, end: 125 };
 const GRASS_F = { start: 48, end: 68 };
 const HERO_F = { start: 30, end: 42 };
+// the micro detail's bark (render/MicroDetail.js): across, the strip's share of the way round (VegModels.js tube: once round
+// a trunk, 0.6 and 0.3 round a limb and a twig) x 2.5 m, whole tiles of 0.25 m in each; along, the strip's 1000 px = 9 m
+const BARK_UV = (() => {
+  const S = VEG_ATLAS_SIZE, [a, b, c] = ['barkPlane', 'barkDark', 'barkPalm'].map((k) => VEG_REGIONS[k]), x = `vMapUv.x * ${S}.0`;
+  const pick = (f) => `(${x} < ${a.x + a.w + 8}.0 ? ${f(a)}.0 : ${x} < ${b.x + b.w + 8}.0 ? ${f(b)}.0 : ${f(c)}.0)`;
+  return `vec2((${x} - ${pick((r) => r.x)}) * 2.5 / ${pick((r) => r.w)}, (vMapUv.y * ${S}.0 - ${a.y}.0) * ${(9 / a.h).toFixed(4)})`;
+})();
 const MARGIN = 35;          // near-set radius = fade end + margin (camera may move this far before a re-partition lands)
 const REPART_DIST = 20;     // metres of camera travel that trigger a re-partition
 const HERO_MARGIN = 10;     // with a hero level: its set reaches HERO_FADE.end + this, re-partitioned every this many metres
@@ -126,12 +136,12 @@ const ruleTest = (r, name) => (typeof r.road === 'function' ? !!r.road(name) : r
 /**
  * Plant procedural trees (see the header for the placement fields, rules and mix).
  * @param {Array<{ x: number, z: number, s?: number, hue?: number, kind?: string, ctx?: object }>} placements
- * @param {{ groundAt?: (x: number, z: number) => number, colliders?: any, seed?: number, rules?: any[], mix?: object, foliageLight?: boolean|object, species?: 'default'|'southeast', leaves?: CanvasImageSource|null, hero?: boolean, leafTint?: Object<string, number[]>, reach?: number, max?: number }} [opts]
+ * @param {{ groundAt?: (x: number, z: number) => number, colliders?: any, seed?: number, rules?: any[], mix?: object, foliageLight?: boolean|object, species?: 'default'|'southeast', leaves?: CanvasImageSource|null, hero?: boolean, leafTint?: Object<string, number[]>, reach?: number, max?: number, micro?: { uniforms: object } | null }} [opts]
  *   groundAt(x, z): the ground height under a tree (default 0). foliageLight (default false): applyFoliageLighting
  *   (VegMaterials.js) on the leaves and impostors: true or its options
  * @returns {TreeMeshes}
  */
-export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = null, seed = 1, rules = [], mix = null, foliageLight = false, species = 'default', leaves = null, hero = false, leafTint = {}, reach = 1, max = MAX_TREES } = {}) {
+export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = null, seed = 1, rules = [], mix = null, foliageLight = false, species = 'default', leaves = null, hero = false, leafTint = {}, reach = 1, max = MAX_TREES, micro = null } = {}) {
   const n = Math.min(placements.length, max); // past it the last placed are left out (the bare ground's, then parks')
   const far = (f) => ({ start: f.start * reach, end: f.end * reach });
   const TREE_FADE = far(TREE_F), SHRUB_FADE = far(SHRUB_F), GRASS_FADE = far(GRASS_F), HERO_FADE = far(HERO_F);
@@ -288,6 +298,7 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
   const shrubMat = createVegMaterial(atlas.texture, U, { ...SHRUB_FADE, wind: 1, drop: 0.12 });
   const grassMat = createVegMaterial(atlas.texture, U, { ...GRASS_FADE, wind: 1, drop: 0 });
   for (const m of [treeMat, heroMat, shrubMat, grassMat]) if (m) applyFoliageLighting(m, foliageLight);
+  if (micro) for (const m of [treeMat, heroMat, shrubMat]) if (m) applyPatches(m, [microDetail(micro, { layer: 'bark', uv: BARK_UV, strength: 'vLeaf < 0.5 ? 1.0 : 0.0' })]);
   const group = new THREE.Group(); group.name = 'trees';
 
   const mkNear = (name, mat, cap, shadow, src = models[name].geo) => {
