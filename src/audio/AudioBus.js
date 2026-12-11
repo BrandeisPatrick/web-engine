@@ -32,8 +32,7 @@
 // make-up gain -> soft clipper (linear to 0.6, then 0.6 + 0.4 tanh((x - 0.6) / 0.4)) -> volume -> destination. In
 // 'safe' mode the context is also suspended while the tab is hidden. In the default mode setMuffle() inserts its
 // low-pass on first use; setPaused() and duck() work on the bus gains in both modes.
-
-function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+import { clamp } from '../core/mathDet.js';
 
 export const DEFAULT_BUSES = ['engine', 'effects', 'ambience', 'ui'];
 

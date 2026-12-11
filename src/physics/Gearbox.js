@@ -14,8 +14,7 @@
 //   per frame: gb.update(dt, car, input.throttle); controls.throttle = input.throttle * (1 - gb.cut);
 //   read: gb.rpm, gb.gear (-1 reverse, 1..n), gb.load (0..1, the sound's engine load), gb.cut (0..1), gb.shifted
 //   (+1 an upshift, -1 a downshift in this update, else 0)
-
-const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+import { clamp } from '../core/mathDet.js';
 
 /**
  * @typedef {object} GearboxOptions

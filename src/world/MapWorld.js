@@ -7,8 +7,9 @@
 //   const world = new MapWorld({ scene, renderer, data: { mapUrl, terrainUrl, farlandUrl }, plugins: [...], ... });
 //   await world.load((p, label) => ...);
 //   per frame: world.update(dt, camera.position)   (or engine.addSystem(world.system({ camera })))
-//   queries:   getGroundHeight(x, z, y?), queryColliders(x, z, r), getSpawn(), isLand(x, z), getMinimapData(),
-//              sunDirection, stats
+//   queries:   getGroundHeight(x, z, y?), queryColliders(x, z, r), getSpawn(), isLand(x, z), isCharted(x, z),
+//              getMinimapData(), sunDirection, stats
+//   the map's shape (MapData.js, city.json v2): charted (the area: has, edge, walls), parts, ends, starts, ground
 //
 // Plugins: { name, beforeBuildings?(ctx), afterBuildings?(ctx), afterProps?(ctx), clearZones?(), chunk?(world),
 //            update?(dt, cameraPos, darkness, world), instance? }. Phase hooks get
@@ -19,10 +20,17 @@
 // registered right after: edit merged geometry here), afterProps (street furniture exists, traffic comes next).
 // clearZones() -> [{ x, z, r }] (bake frame) keeps the low-detail filler lots off those sites; chunk(world) ->
 // [{ mesh, cell }] extra meshes tiled by the final MeshChunker pass. update runs after the props, before traffic.
+// A plugin may build in Web Workers while the load goes on (core loadJob: warmUp waits for it); world.groundData() and
+// groundQuery(data) (Terrain.js) give such a worker the world's _groundAt.
 // Streaming (default with a renderer; `streaming: false` / ?nostream=1 = everything at load): building geometry is
-// built per tile around the camera by a TileStreamer (world.streamer, world.buildingTiles); colliders stay global.
+// built per tile around the camera by a TileStreamer (world.streamer, world.buildingTiles), and so is the road surface
+// (RoadPaving.js; streaming.roadTile squares within the camera's far plane: world.roadLayer); the static colliders are
+// kept per sector as they are added and, from the first update on, live only near the camera (streaming.sector,
+// ColliderGrid.page); the ground raster's far pages are kept packed (streaming.rasterRadius, PagedRaster.pack).
 // Phase hooks then see only the tiles built at load (within streaming.spawnRadius of the spawn, plus pinned ones):
 // a plugin that edits merged building geometry needs its tiles pinned (streaming.pin), or they are rebuilt unedited.
+// streaming.far (opt-in): every district building is also a box in the far city (FarBuildings.js, world.farBuildings),
+// shown while its tile is not built, so the city reaches the horizon past the tiles' radius.
 // Traffic simulates in a Web Worker by default (Traffic.js / TrafficSim.js / traffic.worker.js).
 // Lamp lights: the 8 nearest visible lamps are real PointLights (NearestLights pool, ENGINE.md Conventions); opt-in
 // `lights: { clustered: true }` makes every lamp within clusteredRange of the camera a render/ClusteredLights light
@@ -35,19 +43,31 @@
 import * as THREE from 'three';
 import { Atmosphere, TIME_PRESETS } from '../render/Atmosphere.js';
 import { makeAsphaltTexture, makePavingTexture, makeGroundTexture, makeGrassTexture } from '../render/TextureSets.js';
-import { ColliderGrid, polygonToBoxes, Raster } from '../physics/spatial.js';
+import { ColliderGrid, polygonToBoxes, PagedRaster } from '../physics/spatial.js';
 import { PhysicsWorld } from '../physics/PhysicsWorld.js';
 import { makeFacadeTextures, loadPbrTextures, PBR } from './FacadeTextures.js';
-import { BuildingBuilder, TileBuildingBuilder, createFacadeMaterials, releaseTileBuffers } from './Buildings.js';
+import { BuildingBuilder, TileBuildingBuilder, BuildingHeights, createFacadeMaterials, releaseTileBuffers } from './Buildings.js';
 import { TileStreamer } from './TileStreamer.js';
-import { RoadNetwork, createRoadMaterial, RBIT, SolidBuf } from './RoadNetwork.js';
+import { RoadNetwork, createRoadMaterial, RBIT, SolidBuf, deckTop, boxOf } from './RoadNetwork.js';
+import { createWalkMaterial, walkStyle, LAWN, layoutLot, lotDetail, GroundDecals, treePits } from './Ground.js';
+import { GROUND } from './standard.js';
 import { Props } from './Props.js';
+import { Roadside } from './Roadside.js';
+import { Walls, wallSite, deckCasters } from './WallKit.js';
+import { cutPiers, solidPiers } from './DeckPiers.js';
+import { buildVerge } from './Verge.js';
+import { Edges } from './Edges.js';
+import { FarBuildings } from './FarBuildings.js';
+import { MAX_TREES } from './Vegetation.js';
+import { BuildingKit } from './BuildingKit.js';
 import { Terrain, GroundSurface, drapePolygon } from './Terrain.js';
+import { outsideCut, tiles, wallRuns } from './Cutting.js';
 import { loadMapData, prepareMapData, generateProceduralCity, assetBase } from './MapData.js';
-import { mulberry32, signedArea, sanitizeRing, pointInRing, ringBounds, hashStr, clamp, lerp, RingIndex } from './geom.js';
+import { mulberry32, signedArea, sanitizeRing, pointInRing, ringBounds, hashStr, clamp, lerp, landPoly, landAt, clipRing, gridAngles, quadOf } from './geom.js';
 import { Traffic } from './Traffic.js';
 import { createWaterMaterial, makeWaterNormalMap, setWaterRefraction as setMaterialRefraction, setWaterSceneTextures, updateWaterRefraction } from './Water.js';
 import { SceneCopy } from '../render/SceneCopy.js';
+import { OcclusionCuller, ChunkCuller } from '../render/Culling.js';
 import { createMemoryTrim } from '../render/Memory.js';
 import { Waterfront, createGroundMaterial } from './Shore.js';
 import { replaceWithChunks, localizeMeshOrigin } from './MeshChunker.js';
@@ -55,9 +75,10 @@ import { replaceWithChunks, localizeMeshOrigin } from './MeshChunker.js';
 export const DEFAULT_WATER_LEVEL = -0.6;
 /** Asphalt ribbons are drawn this far above the ground mesh (RoadNetwork yBase); the physics ground follows. */
 export const ROAD_LIFT = 0.05;
-/** Sidewalk slabs / kerb tops above the ground mesh (RoadNetwork sidewalkStrip yTop). */
-export const SIDEWALK_LIFT = 0.17;
+/** Sidewalk slabs / kerb tops above the ground mesh (RoadNetwork sidewalkStrip yTop: the standard's kerb height). */
+export const SIDEWALK_LIFT = GROUND.kerb.h;
 const ROAD_EDGE_RAMP = 0.35; // m outside a ribbon edge over which the asphalt lift fades to the ground
+const DECK_EDGE = 0.5; // m beside a deck hash entry's half width read as the deck (getGroundHeight: out to its barrier)
 /** Tyre surfaces by ground class: grip multiplier, rolling-resistance multiplier, tag (see surfaceAt). */
 export const SURFACES = Object.freeze({
   asphalt: { mu: 1, crr: 1, tag: 'asphalt' },
@@ -67,6 +88,8 @@ export const SURFACES = Object.freeze({
   water: { mu: 0.12, crr: 30, tag: 'water' },
 });
 const tick = () => new Promise((r) => setTimeout(r, 0));
+/** The generator a building's build draws from (record bd, its index i in data.buildings): its style and every detail. */
+const buildingRnd = (bd, i) => mulberry32(((hashStr(String(bd.n || '')) * 1e9) ^ (i * 2654435761)) >>> 0);
 
 /**
  * Streaming defaults (MapWorld `streaming` option). Building tiles = the district's base chunks (baseGrid cells) +
@@ -93,7 +116,29 @@ export const DEFAULT_STREAMING = {
   fillerRadius: 3000,   // m: the low context ring is cheap (~5 MB) and seen across the bay / from the hills: keep it wide
   fillerKeep: 500,
   pin: null,            // (building, data) => true: its tile is built at load and never freed (plugin-edited geometry)
+  far: false,           // true or { cell }: every district building is also a box (FarBuildings.js) shown while its tile is not built
+  sector: 256,          // m: the sector grid. The static colliders are kept per sector, packed, as they are added, and
+  colliderRadius: 320,  // from the first update on live only where their sector's boxes come within this of the camera
+  colliderKeep: 160,    // (ColliderGrid.page, focus), let go of past this much more. 0: every collider stays live
+  rasterRadius: 1500,   // m: the ground raster's 512 m pages farther than this from the camera kept packed (PagedRaster.pack,
+                        // one a frame; a tile build or query there opens one again). 0: none packed
+  roadTile: 2048,       // m: the road surface's tiles (RoadPaving.js; a whole number of sectors), built where they come
+  roadRadius: 0,        // within this of the camera (0: roadReach(camera), every road that can be seen),
+  roadKeep: 256,        // freed past this much more
 };
+/** m: how far a tile's road surface reaches out of its square (a triangle belongs to the tile its centre is in). */
+const ROAD_OVERHANG = 64;
+/**
+ * How far (m, along the ground) a perspective camera can see a road: to its far plane's corners (far x |(1, tan(fov /
+ * 2) x aspect, tan(fov / 2))|: at the edge of the screen the far plane stands well past `far`), + ROAD_OVERHANG.
+ * Atlanta's (far 3200, fov 62) at 16:9: 5.1 km. Infinity for a camera without a field of view.
+ * @param {{ far: number, fov?: number, aspect?: number }} cam
+ */
+export function roadReach(cam) {
+  if (!cam || !(cam.fov > 0)) return Infinity;
+  const v = Math.tan((cam.fov * Math.PI) / 360);
+  return cam.far * Math.hypot(1, v, v * Math.max(1, cam.aspect || 1)) + ROAD_OVERHANG;
+}
 
 /** Streaming options: o.streaming (false | true | {...}); off headless (no renderer) and with ?nostream=1. */
 function streamingOptions(o) {
@@ -103,6 +148,7 @@ function streamingOptions(o) {
 }
 /** Building shell meshes that get a local origin at the tiling step (Buildings.js GeoBuf.build names). */
 const BUILDING_SHELL_NAMES = new Set(['buildings', 'buildings-far', 'buildings-near-walls']);
+const DETAIL_FAR = 160; // m at reach 1: the concrete's detail (SolidBuf.detail) is drawn on the tiles within this of the camera
 
 const geoBytes = (g) => { let b = 0; if (!g) return 0; for (const k in g.attributes) b += g.attributes[k].array.byteLength; if (g.index) b += g.index.array.byteLength; return b; };
 /** Free the GPU buffers of a streamed object tree (materials are shared; window units share their unit attributes). */
@@ -134,15 +180,39 @@ export class MapWorld {
    * @param {object} [o.spawn]  MapData.findSpawn options ({ road, at })
    * @param {boolean} [o.filler=true]  low-detail context ring (filler buildings + outer lots) around the district
    * @param {Array<{x,z,r}>} [o.clearZones]  extra bake-frame circles kept free of filler lots
-   * @param {object} [o.roads]  RoadNetwork options ({ deckHolds })
-   * @param {object} [o.buildings]  BuildingBuilder options ({ style, baseGrid, detailGrid, lodDist, detailFloors, maxWindows })
+   * @param {object} [o.roads]  RoadNetwork options ({ deckHolds, cut, bridgeRules, bascule }, rail: the tracks' decks, RailDecks.js: true, or 'steel' for steel girders) and the road surface's (RoadMaterial.js: detail = false
+   *   for a phone's cheaper surface, freeway: 'concrete' for concrete motorways, wear: true for worn roads, markings:
+   *   the city's marking style, 'nyc' or 'atlanta' (RoadMarkings.js MARKING_STYLES: crosswalks, bus lanes, box hatching);
+   *   cut: true, or { at: [x, z] }: the bake-frame point the cutting's cells are laid from (the bake centre by default))
+   * @param {object} [o.buildings]  BuildingBuilder options ({ style, baseGrid (or tileSize: m), detailGrid (or cellSize: m), lodDist, detailFloors, maxWindows, windowShadows,
+   *        kit: loadBuildingKit's, with style.massing (or style.kit 'upper': above the ground floor only): the facade kit on the street walls near the car, world.buildingKit })
    * @param {object} [o.props]  Props options ({ seed, streets, signStyle })
-   * @param {object} [o.vegetation]  Vegetation options ({ rules, mix })
-   * @param {object|number|false} [o.traffic]  Traffic options ({ count, seed, busLivery, worker, mix }) or a vehicle count; false = none.
+   * @param {object} [o.vegetation]  Vegetation options (buildTreeMeshes: { rules, mix, species, leaves, hero })
+   * @param {number} [o.reach=1]  how far the near levels reach: street furniture, signs, decals, parked cars' near
+   *        level, trees (and their hero level), shrubs, grass, the freeway kit and the sidewalks' kerb faces and the
+   *        car parks' wheel stops (DETAIL_FAR), every distance x this
+   * @param {object} [o.roadside]  the freeway kit (Roadside.js): { kit: loadRoadsideKit's, near = true, thin = false };
+   *        world.roadside after load (spots / looseTypes: the gore barrels for LooseProps)
+   * @param {object} [o.street]  the street furniture kit (StreetKit.js): { kit: loadStreetKit's, city: 'atlanta' | 'new-york' |
+   *        'chicago' | 'miami' }: Props draws its pieces at three levels and dresses the streets by rule (dressStreets)
+   * @param {object} [o.walls]  the retaining-wall kit on a cutting's walls (WallKit.js; with roads.cut): { kit: loadWallKit's,
+   *        near = true (false: the far levels only, phones) }; world.walls after load
+   * @param {boolean} [o.verge]  the verge (Verge.js): grass or concrete by context in place of the bare base ground, kerbed
+   *        islands behind the exits' gores; world.verge after load
+   * @param {object|boolean} [o.edges]  a map with an outline only (Edges.js): its edge, { inset = 6 (the edge wall's),
+   *        designed: the city's designed ends, thin: false (phones: a sparser tree line and land past the outline) };
+   *        world.edges after load (spots: the work zones' drums for LooseProps)
+   * @param {object} [o.ground]  the ground where the driver looks (Ground.js, WORLD_STANDARD 7): { walk: a WALK_STYLES
+   *        name or style (the sidewalks' own material: flags, kerb, band, wear; the detail tier only), lawn: true (the parks
+   *        and the verge a fresh mown green), lots: true (car parks laid out in bays: lines, wheel stops, accessible bays;
+   *        world.lots after load) }
+   * @param {object|number|false} [o.traffic]  Traffic options ({ count, density, seed, busLivery, worker, mix }) or a vehicle count; false = none.
    *        mix (opt-in): { typeName: share } fleet shares (TrafficSim typeCounts, e.g. { taxi: 0.3 }); default unchanged
    *        area (opt-in): { recycleRadius, spawnRadius } m around the camera the fleet is kept in (default 700 / 620)
    *        hd (opt-in): true | { count = 3, radius = 18, midCount = 8, midRadius = 45, parked = true } nearest cars (moving + parked) at the
    *        Vehicles.js HD / mid levels (Traffic.js); default off
+   *        far (opt-in): true | { spacing = 90, near = 420, fade = 80, far = 2600, max = 500, minRank = 6 } cars past the
+   *        simulated fleet along the motorways, drawn from near to far m (FarTraffic.js); default off
    *        worker: simulate in a Web Worker (default: browsers with Worker support unless ?noworker=1; Node: in-thread)
    * @param {object} [o.shore]  Waterfront options ({ ferryDock, islandFill, boats, farland })
    * @param {object} [o.chunk]  tile sizes (m) of the final static-mesh tiling ({ buildings: 320, structures: 320, ground: 640 })
@@ -166,6 +236,13 @@ export class MapWorld {
    *        gives both water materials its textures; it needs a single-sampled scene target (PostFX gbuffer: true or
    *        aa: 'fxaa'; on the MSAA path the copy is skipped, warned once, and the water stays opaque).
    *        setWaterRefraction(on) switches it at runtime (creating the copy on first use).
+   * @param {{ rails?: number, structures?: number, edges?: number, lenses?: number }} [o.farCull]  a phone's: the
+   *        railings', the sidewalks' and structures' tiles and the edge's meshes (closures, fence, the land past the
+   *        outline) hidden past these distances (m; render/Culling.js ChunkCuller, world.farCuller), and the signal
+   *        lenses (Props lensReach)
+   * @param {object|boolean} [o.occlusion]  true or OcclusionCuller options (render/Culling.js): the camera's draws of
+   *        objects hidden behind the streamed buildings' walls are skipped (world.occlusion; needs streaming and
+   *        world.system({ camera }), which attaches it after load). Same picture, fewer draws.
    */
   constructor(o = {}) {
     this.scene = o.scene;
@@ -191,12 +268,22 @@ export class MapWorld {
     this.landPolys = [];
     this.terrain = null;   // heightfield: { heightAt(x,z) } (Terrain.js)
     this.traffic = null;
+    this.roadside = null;  // Roadside.js (o.roadside)
+    this.edges = null;     // Edges.js (o.edges, a map with an outline)
+    this.walls = null;     // WallKit.js (o.walls)
+    this.verge = null;     // Verge.js (o.verge)
+    this.lots = [];        // car parks laid out in bays (o.ground.lots; Ground.js layoutLot)
+    this.buildingKit = null; // BuildingKit.js (o.buildings.kit)
     this.physics = null;
     for (const p of this.plugins) if (p.name && !(p.name in this)) this[p.name] = null;
     this._failed = new Set();
     this.loaded = false;
     this.streamOpts = streamingOptions(o);
+    if (this.streamOpts && this.streamOpts.sector > 0) this.colliders.page(this.streamOpts.sector, true); // every sector live until the first update's focus
     this.streamer = null;
+    this.roadLayer = null;          // the streamer's 'roads' layer (_buildRoads); roadLoad: its tiles built at load
+    this._camera = null;            // the camera the world is drawn with (system()): the road surface's reach
+    this.occlusion = o.occlusion && this.streamOpts ? new OcclusionCuller(typeof o.occlusion === 'object' ? o.occlusion : {}) : null;
     this.clustered = null;   // render/ClusteredLights.js instance (o.lights.clustered), null = PointLight pool
     this._CL = null; this._clusterOn = false; this._clusterNoCam = false;
     /** @type {SceneCopy|null} render/SceneCopy.js instance once water refraction was on (o.water.refraction) */
@@ -260,7 +347,8 @@ export class MapWorld {
 
     P(0.24, 'Terrain surface');
     this._buildSurface();
-    this.net = new RoadNetwork({ roads: data.roads, rail: data.rail, raster: this.raster, isWater: (x, z) => !this.isLand(x, z), surface: this.surface, deckHolds: (o.roads && o.roads.deckHolds) || [] });
+    const ca = (o.roads && o.roads.cut && o.roads.cut.at) || [0, 0]; // (the bake point a cutting's cells are laid from)
+    this.net = new RoadNetwork({ sector: (this.streamOpts && this.streamOpts.sector) || DEFAULT_STREAMING.sector, roads: data.roads, rail: data.rail, buildings: data.buildings, raster: this.raster, isWater: (x, z) => !this.isLand(x, z), surface: this.surface, bounds: this.bounds, deckHolds: (o.roads && o.roads.deckHolds) || [], cut: !!(o.roads && o.roads.cut) && (o.walls && o.walls.kit ? 'kit' : true), cutAt: [ca[0] - this.offset.x, ca[1] - this.offset.z], bridgeRules: !!(o.roads && o.roads.bridgeRules), bascule: !!(o.roads && o.roads.bascule), railDecks: (o.roads && o.roads.rail) || false, walk: !!this.mat.walk, signals: data.signals, markings: o.roads && o.roads.markings });
     this.net.prepare();                              // road profiles from the terrain
     this.surface.applyCorridors(this.net.corridors); // flatten ground under ground-level roads
     this.surface.finalize();
@@ -271,25 +359,49 @@ export class MapWorld {
 
     P(0.34, 'Road network');
     this.net.build();
+    if (this.surface.cut) { // piers under the street decks over the cutting (DeckPiers.js): drawn by the wall kit, else as plain concrete
+      this.net.cutPierPlan = cutPiers(this.net, this.surface.cut);
+      this.net.piers.push(...this.net.cutPierPlan.boxes);
+      if (this.net.cut !== 'kit') solidPiers(this.net.solid, this.net.cutPierPlan);
+      else if (this.net.cutDecks) deckCasters(this.net.solid, this.net.cutDecks); // the kit's decks cast their shadow from hidden concrete
+    }
     this._buildFlatAreas();
-    for (const m of this.net.meshes(this.mat.road, this.mat.concrete, this.mat.rail)) this.group.add(m);
-    for (const b of this.net.piers) this.colliders.add(b[0], b[1], b[2], b[3], b[4], b[5], 5);
+    // the map's edge (Edges.js, a map with an outline): closures, the roads drawn on past them, traffic cut at them
+    if (o.edges && data.charted) this.edges = new Edges(this, o.edges === true ? {} : o.edges).plan();
+    await this._buildRoads(); // the road surface, per tile (RoadPaving.js: one surface on each spot of road)
+    if (o.verge) this.verge = buildVerge(this); // the ground beside the roads, the exits' islands (Verge.js)
+    for (const m of this.net.meshes(this.mat.road, this.mat.concrete, this.mat.rail, this.mat.walk || this.mat.concrete)) this.group.add(m);
+    for (const b of [...this.net.piers, ...this.net.walls, ...this.net.barriers]) this.colliders.add(b[0], b[1], b[2], b[3], b[4], b[5], 5, b[6], b[7]); // (a wall piece's face normal, Cutting.lineBoxes)
+    if (this.net.cut === 'kit' && this.surface.cut) { // the wall kit on the cutting's walls (Roadside leaves its rail out at their barriers)
+      const top = (x, z) => this.net.top(x, z);
+      this.walls = new Walls({ kit: o.walls.kit, near: o.walls.near !== false, ...wallSite(this.net, this.surface.cut, top, wallRuns(this.surface.cut, top)) });
+      this.group.add(this.walls.group);
+      for (const b of this.walls.boxes) this.colliders.add(b[0], b[1], b[2], b[3], b[4], b[5], 5, b[6], b[7]);
+    }
     this.deckHash = this.net.deckHash;
     await tick();
 
     P(0.55, 'Buildings');
+    const BO = o.buildings || {};
+    if (BO.kit && ((BO.style || {}).massing || (BO.style || {}).kit === 'upper')) { this.buildingKit = new BuildingKit({ kit: BO.kit, uniforms: this.mat.facade.userData.uniforms }); this.group.add(this.buildingKit.group); }
     await this._buildBuildings(P);
     await tick();
 
     P(0.86, 'Street furniture');
     const PO = o.props || {}, VO = o.vegetation || {};
     const LO = await this._initClustered(); // null unless o.lights.clustered
+    // the freeway kit (Roadside.js): its roads get no engine lamp poles, its own lights join the lamp pool
+    const RS = o.roadside && o.roadside.kit ? new Roadside({ exits: !!o.verge, ...o.roadside, reach: o.reach || 1, net: this.net, raster: this.raster, raised: this.raised, walls: this.walls }) : null;
     this.props = new Props({
       net: this.net, raster: this.raster, colliders: this.colliders, data, isLand: (x, z) => this.isLand(x, z), groundAt: (x, z) => this._groundAt(x, z),
-      seed: PO.seed ?? 4242, streets: PO.streets || null, signStyle: PO.signStyle || null, treeRules: VO.rules || null, treeMix: VO.mix || null,
-      lights: LO,
+      seed: PO.seed ?? 4242, streets: PO.streets || null, signStyle: PO.signStyle || null, trees: this.edges ? { ...VO, max: (VO.max || MAX_TREES) + this.edges.plant.length } : VO,
+      lights: LO, skipLamps: RS ? (st) => RS.lampless.has(st) : null, reach: o.reach || 1, lensReach: (o.farCull && o.farCull.lenses) || 0,
+      kit: o.street ? o.street.kit : null, city: o.street ? o.street.city : null, lots: this.lots, plant: this.edges ? [...this.edges.plant, ...((this.verge && this.verge.plant) || [])] : this.verge && this.verge.plant, // (the tree line before the bare ground's: past the cap the last are left out)
     });
     this.group.add(this.props.build());
+    if (RS) { this.roadside = RS; this.group.add(RS.build({ colliders: this.colliders, lampHeads: this.props.lampHeads })); }
+    if (this.edges) this.group.add(this.edges.build(this.colliders));
+    this._buildDecals();
     await tick();
 
     // ---- plugins: after the street furniture (e.g. a bridge superstructure that hangs deck lamps)
@@ -305,7 +417,7 @@ export class MapWorld {
     const TO = this._trafficOpts();
     if (TO) {
       try {
-        this.traffic = new Traffic({ world: this, data, net: this.net, props: this.props, seed: TO.seed ?? 7, count: TO.count, busLivery: TO.busLivery || null, worker: TO.worker, mix: TO.mix || null, area: TO.area || null, hd: TO.hd || null });
+        this.traffic = new Traffic({ world: this, data, net: this.net, props: this.props, seed: TO.seed ?? 7, count: TO.count, density: TO.density || null, busLivery: TO.busLivery || null, worker: TO.worker, mix: TO.mix || null, area: TO.area || null, hd: TO.hd || null, far: TO.far || null });
         const tg = this.traffic.build();
         if (tg) this.group.add(tg);
       } catch (e) { console.warn('[MapWorld] traffic failed', e); this.traffic = null; }
@@ -315,6 +427,9 @@ export class MapWorld {
     P(0.96, 'Finalising');
     this._chunkStatic();
     if (this.traffic) await this.traffic.ready; // the traffic worker builds its sim while the static meshes are tiled
+    // the detail ring's programs, compiled by the warm-up under the loading screen, not when the first car comes near in
+    // play (6 compiles in nyc-night)
+    if (this.traffic) this.traffic.warmHD();
     { // spawn on the road surface (ignoring any deck overhead)
       const sp = this._spawn.position;
       sp.y = this.getGroundHeight(sp.x, sp.z, this._groundAt(sp.x, sp.z));
@@ -328,14 +443,18 @@ export class MapWorld {
       source: this.source,
       buildings: this.buildingCount, fillerBuildings: this.fillerCount || 0,
       roads: this.net.list.length, bridges: this.net.bridgeCount,
-      colliders: this.colliders.boxes.length,
+      colliders: this.colliders.count,
       ...this.props.counts,
+      roadside: this.roadside ? this.roadside.counts : null,
+      edges: this.edges ? this.edges.counts : null,
+      buildingKit: this.buildingKit ? this.buildingKit.counts : null,
+      walls: this.walls ? this.walls.counts : null,
       vehicles: this.traffic ? this.traffic.count : 0, trafficSim: this.traffic ? this.traffic.mode : 'none',
       meshes: this.group.children.length,
       terrain: this.terrain.ready ? (this.terrain.info && this.terrain.info.source) || 'terrain.json' : 'flat',
       groundTris: this._groundTris || 0,
       chunkTiles: this._chunkTiles || 0, chunkMs: this._chunkMs || 0,
-      streaming: this.streamer ? { ...this.streamLoad, ...this.buildingTiles } : false,
+      streaming: this.streamer ? { ...this.streamLoad, ...this.buildingTiles, ...(this.roadLoad && { roads: this.roadLoad }) } : false,
       loadMs: Math.round(performance.now() - t0),
       loadPhases: phases,
     };
@@ -472,12 +591,15 @@ export class MapWorld {
   }
 
   // ================================================================== data prep
-  /** Fill / shift the map data (MapData.prepareMapData) and set offset, bounds, outerBox and the spawn. */
+  /** Fill / shift the map data (MapData.prepareMapData) and set offset, bounds, outerBox, the spawn and the v2 fields. */
   _prepare(data) {
     const r = prepareMapData(data, this.opts.spawn || {});
     this.offset = r.offset;
     this.bounds = r.bounds;
     this.outerBox = r.outerBox;
+    /** @type {import('./MapData.js').Charted} the charted area (city.json `charted`, else the bounds box) */
+    this.charted = r.charted;
+    this.parts = r.parts; this.ends = r.ends; this.starts = r.starts; this.ground = r.ground; // world frame
     this._spawn = { position: new THREE.Vector3(0, 0, 0), headingRad: r.spawn.headingRad, road: r.spawn.road };
   }
 
@@ -486,18 +608,23 @@ export class MapWorld {
     const T = this.tex;
     // land: urban ground in the district, built-up / street-grid context outside, natural blend (grass, scrub,
     // rock by slope + land class) on the islands and hills - see Shore.js createGroundMaterial
-    const ground = createGroundMaterial(T.ground, this.renderer);
+    const GO = this.opts.ground || {};
+    const ground = createGroundMaterial(T.ground, this.renderer, { lawn: !!GO.lawn });
     // open water + ponds: Water.js (shore field / noise uniforms are filled in by the Waterfront)
     const refraction = (this.opts.water && this.opts.water.refraction) || false; // see setWaterRefraction
     const water = createWaterMaterial({ normalMap: T.water, noiseMap: null, refraction });
     const pond = createWaterMaterial({ normalMap: T.water, noiseMap: null, pond: true, refraction });
     const G = (T.pbr && T.pbr.ground) || {};
-    const fac = createFacadeMaterials(T.facade, T.pbr);
+    const bst = (this.opts.buildings || {}).style || {};
+    const fac = createFacadeMaterials(T.facade, T.pbr, { massing: !!bst.massing, relief: bst.kit === 'upper' }); // relief: what the kit replaces hides where it draws
+    const R = this.opts.roads || {};
     this.mat = {
       ground, water, pond,
-      road: createRoadMaterial(T.asphalt, G.asphalt || null),
+      road: createRoadMaterial(T.asphalt, G.asphalt || null, { detail: R.detail !== false, freeway: R.freeway, wear: !!R.wear }),
       concrete: this._makeConcreteMaterial(T, G.sidewalk),
-      grass: this._makeGrassMaterial(T, G.grass),
+      // the sidewalks' own material (Ground.js; the detail tier), else they share the concrete
+      walk: GO.walk && R.detail !== false ? createWalkMaterial(T.pbr, GO.walk === true ? 'default' : GO.walk) : null,
+      grass: this._makeGrassMaterial(T, G.grass, !!GO.lawn),
       rail: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.9 }),
       facade: fac.facade, facadeWin: fac.windows, facadeSet: fac,
     };
@@ -537,8 +664,8 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
     return m;
   }
 
-  /** Parks: photo grass with a large-scale tone variation that hides the tiling. */
-  _makeGrassMaterial(T, gs) {
+  /** Parks: photo grass with a large-scale tone variation that hides the tiling; lawn: a fresh mown green (Ground.js). */
+  _makeGrassMaterial(T, gs, lawn = false) {
     const opts = { roughness: 0.96, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 };
     if (!gs) return new THREE.MeshStandardMaterial({ map: T.grass, ...opts });
     const rep = 4 / (gs.size || 2); // SolidBuf(4)
@@ -550,32 +677,37 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
   float mac = texture2D(map, vMapUv * 0.061 + 0.27).g;
   float mac2 = texture2D(map, vMapUv * 0.013 + 0.61).r;
   diffuseColor.rgb *= (0.75 + 0.6 * mac) * mix(vec3(1.0), vec3(1.08, 1.0, 0.82), smoothstep(0.1, 0.3, mac2));
+${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2).toFixed(2)}, 1.0);` : ''}
 }`);
+      if (lawn) sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${LAWN}`);
     };
-    m.customProgramCacheKey = () => 'roadster-grass-pbr-1';
+    m.customProgramCacheKey = () => `roadster-grass-pbr-1${lawn ? 'l' : ''}`;
     return m;
   }
 
   // ================================================================== land / water
   _buildRaster() {
-    const b = this.bounds, m = 60;
-    this.raster = new Raster(b.minX - m, b.minZ - m, b.maxX + m, b.maxZ + m, 1);
-    const d = this.data;
+    // 1 m cells over the bounds box + 60 m, in pages of 512 m on a grid fixed to the bake centre; a v2 map allocates
+    // only the pages within 60 m of its outline
+    const b = this.bounds, m = 60, d = this.data, C = this.charted;
+    this.raster = new PagedRaster(b.minX - m, b.minZ - m, b.maxX + m, b.maxZ + m, 1, {
+      pi: Math.round(b.minX - m + this.offset.x), pk: Math.round(b.minZ - m + this.offset.z),
+      keep: d.charted ? (x0, z0, x1, z1) => C.touches(x0 - m, z0 - m, x1 + m, z1 + m) : null,
+    });
     this.landPolys = [];
-    // big rings (coastlines) get an exact row index: isLand() outside the raster (filler ring, outer land) is hot at load
-    const poly = (r) => ({ ring: r, bb: ringBounds(r), idx: r.length > 48 ? new RingIndex(r) : null });
-    for (const L of d.land) { const r = sanitizeRing(L && L.p); if (r) this.landPolys.push(poly(r)); }
+    for (const L of d.land) { const r = sanitizeRing(L && L.p); if (r) this.landPolys.push(landPoly(r)); }
     this.pierPolys = [];
-    for (const L of d.piers) { const r = sanitizeRing(L && L.p); if (r) this.pierPolys.push(poly(r)); }
+    for (const L of d.piers) { const r = sanitizeRing(L && L.p); if (r) this.pierPolys.push(landPoly(r)); }
     if (this.landPolys.length) {
-      this.raster.data.fill(RBIT.WATER);
+      this.raster.fill(RBIT.WATER);
       for (const L of this.landPolys) this.raster.fillPolygon([L.ring], RBIT.WATER, 'clear');
       for (const L of this.pierPolys) this.raster.fillPolygon([L.ring], RBIT.WATER, 'clear');
     }
     let maxH = 30;
+    this.raised = []; // raised parts: { ring, mh, minX, maxX, minZ, maxZ } (Roadside keeps gantries from under them)
     for (const bd of d.buildings) {
       const r = sanitizeRing(bd && bd.p); if (!r) continue;
-      if ((bd.mh || 0) > 2.2) continue; // raised parts (skybridges, canopies) do not block the street
+      if ((bd.mh || 0) > 2.2) { this.raised.push({ ring: r, mh: bd.mh, ...ringBounds(r) }); continue; } // raised parts (skybridges, canopies) do not block the street
       this.raster.fillPolygon([r, ...((bd.hl || []).map((h) => sanitizeRing(h)).filter(Boolean))], RBIT.BUILDING);
       maxH = Math.max(maxH, Math.min(400, bd.h || 0));
     }
@@ -584,14 +716,10 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
   }
 
   /** True when (x,z) is land (incl. piers); false over the water. */
-  isLand(x, z) {
-    if (!this.landPolys.length) return true;
-    const r = this.raster;
-    if (r) { const i = r.idx(x, z); if (i >= 0) return !(r.data[i] & RBIT.WATER); }
-    for (const L of this.landPolys) { const b = L.bb; if (x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ && (L.idx ? L.idx.contains(x, z) : pointInRing(x, z, L.ring))) return true; }
-    for (const L of this.pierPolys) { const b = L.bb; if (x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ && (L.idx ? L.idx.contains(x, z) : pointInRing(x, z, L.ring))) return true; }
-    return false;
-  }
+  isLand(x, z) { return landAt(x, z, this.raster, RBIT.WATER, this.landPolys, this.pierPolys); }
+
+  /** True inside the charted area (city.json `charted`, else the bounds box). */
+  isCharted(x, z) { return this.charted.has(x, z); }
 
   /** Nested ground lattice: 5 m over the detailed district, 10 m over the filler ring, 20 m to the horizon. */
   _buildSurface() {
@@ -613,22 +741,42 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
   /** Ground surface height (no road offset / decks); the water level over the water. */
   _groundAt(x, z) { return this.isLand(x, z) ? this.terrain.heightAt(x, z) : this.waterLevel; }
 
+  /** What _groundAt reads (land / pier rings, the raster's pages, the ground lattice) as plain data a Worker can receive: groundQuery (Terrain.js) answers from it. */
+  groundData() {
+    const r = this.raster;
+    return { land: this.landPolys.map((L) => L.ring), piers: this.pierPolys.map((L) => L.ring), water: this.waterLevel, waterBit: RBIT.WATER,
+      raster: r && { ...r }, levels: this.surface.levels, minHeight: this.surface.minHeight,
+      cut: this.surface.cut ? this.surface.cut.data : null };
+  }
+
   _buildGroundAndWater() {
     const G = new SolidBuf(6);
     const white = [1, 1, 1];
     const S = this.surface;
-    const sink = (buf, c) => ({ vert: (x, y, z, n) => buf.v(x, y, z, n[0], n[1], n[2], c), tri: (a, b, d) => buf.idx.push(a, b, d) });
-    let tris = 0;
+    // (nothing draped inside a cutting's walls: Cutting.js outsideCut)
+    const sink = (buf, c) => { const s = { vert: (x, y, z, n) => buf.v(x, y, z, n[0], n[1], n[2], c), tri: (a, b, d) => buf.idx.push(a, b, d) }; return S.cut ? outsideCut(S.cut, s) : s; };
+    let tris = 0, cutG = null;
     if (this.landPolys.length) {
       for (const L of this.landPolys) tris += drapePolygon(S, L.ring, [], 0, sink(G, white));
       for (const L of this.pierPolys) tris += drapePolygon(S, L.ring, [], 0, sink(G, white));
+    } else if (S.cut) {
+      // flat ground with a cutting (Cutting.js): the lattice's cells, split along the outline where it crosses one. The
+      // split cells are one mesh of their own, left whole (tiling it would add draw calls for a few thousand triangles)
+      const l = S.levels[S.levels.length - 1];
+      cutG = new SolidBuf(6);
+      const poly = (P) => {
+        const B = P.length === 4 && Math.abs(P[1][0] - P[0][0] - l.cell) < 1e-6 && Math.abs(P[2][1] - P[1][1] - l.cell) < 1e-6 ? G : cutG;
+        const ids = P.map(([x, z]) => B.v(x, S.topAt(x, z), z, 0, 1, 0, white));
+        for (let i = 1; i + 1 < ids.length; i++) { B.tri(ids[0], ids[i], ids[i + 1]); tris++; }
+      };
+      tiles(S.cut, { x0: l.x0, z0: l.z0, x1: l.x0 + (l.nx - 1) * l.cell, z1: l.z0 + (l.nz - 1) * l.cell }, (P, inside) => { if (!inside) poly(P); }, l.cell);
     } else {
       const l = S.levels[S.levels.length - 1];
       tris += drapePolygon(S, [[l.x0, l.z0], [l.x1, l.z0], [l.x1, l.z1], [l.x0, l.z1]], [], 0, sink(G, white));
     }
     this._groundTris = tris;
-    this._seawall = null; // seawalls / pier edges are built by the Waterfront (own material)
     const gm = G.build(this.mat.ground); if (gm) { gm.name = 'ground'; this.group.add(gm); }
+    const cm = cutG && cutG.build(this.mat.ground); if (cm) { cm.name = 'ground-cut'; this.group.add(cm); }
     // open water, seawalls, piers, rip-rap, boats, distant land (Shore.js / Water.js / Boats.js)
     if (this.landPolys.length) {
       try {
@@ -656,36 +804,85 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
     const d = this.data;
     // parks (grass)
     const GS = this.surface;
-    const sink = (buf, c) => ({ vert: (x, y, z, n) => buf.v(x, y, z, n[0], n[1], n[2], c), tri: (a, b, e) => buf.idx.push(a, b, e) });
+    // nothing is draped on a cutting's floor (Cutting.js: it is paved wall to wall)
+    const open = (s) => (GS.cut ? outsideCut(GS.cut, s) : s);
+    const sink = (buf, c) => open({ vert: (x, y, z, n) => buf.v(x, y, z, n[0], n[1], n[2], c), tri: (a, b, e) => buf.idx.push(a, b, e) });
     const Pk = new SolidBuf(4), pkSink = sink(Pk, [1, 1, 1]);
     for (const pk of d.parks) {
       const r = sanitizeRing(pk && pk.p); if (!r) continue;
       drapePolygon(GS, r, (pk.hl || []).map((h) => sanitizeRing(h)).filter(Boolean), 0.03, pkSink);
     }
     const pm = Pk.build(this.mat.grass); if (pm) { pm.name = 'parks'; this.group.add(pm); }
-    // plazas -> concrete
-    for (const pz of d.plazas) {
-      const r = sanitizeRing(pz && pz.p); if (!r) continue;
-      drapePolygon(GS, r, (pz.hl || []).map((h) => sanitizeRing(h)).filter(Boolean), 0.08, sink(this.net.solid, [0.8, 0.77, 0.72]));
-    }
-    // parking lots -> asphalt without markings (into the road buffer)
-    const RB = this.net.roadBuf;
-    const rbSink = { vert: (x, y, z, n) => RB.v(x, y, z, 0, 0, 1, 0, 0, 0, 0, -1e5, 0, 1e5, 0, [n[0], n[1], n[2]]), tri: (a, b, e) => RB.idx.push(a, b, e) };
-    for (const pl of d.parking) {
-      const r = sanitizeRing(pl && pl.p); if (!r) continue;
-      drapePolygon(GS, r, (pl.hl || []).map((h) => sanitizeRing(h)).filter(Boolean), 0.045, rbSink);
-    }
-    // seawalls go with the concrete structures
-    const S = this.net.solid, W = this._seawall;
-    if (W && W.n) {
-      const base = S.n;
-      for (let i = 0; i < W.n; i++) {
-        S.pos.push(W.pos[i * 3], W.pos[i * 3 + 1], W.pos[i * 3 + 2]); S.nor.push(W.nor[i * 3], W.nor[i * 3 + 1], W.nor[i * 3 + 2]);
-        S.uv.push(W.uv[i * 2], W.uv[i * 2 + 1]); S.col.push(W.col[i * 3], W.col[i * 3 + 1], W.col[i * 3 + 2]);
+    // parking lots -> asphalt (pieces of the road surface, net.paving). ground.lots: laid out in bays (Ground.js
+    // layoutLot: along the lot's mapped aisles, lot.a, else rows in its minimum-area rectangle), each layout's strips
+    // (rows of bays, aisles) the lot clipped to them, drawn by the road shader's car park (mode 4) from the layout's
+    // frame (ac across the rows, s along them; hw their depth, pw their length; ow the lot's tone); aisles keep the
+    // ground over a neighbour's bays, bays over the bare lot (RoadPaving's trim)
+    const V = this.net.paving, lotsOn = !!(this.opts.ground && this.opts.ground.lots);
+    // a polygon draped on the ground as a piece of the road surface of this tier; vert(B, x, y, z, n): its corner. Its
+    // rings are kept packed (x, z pairs) until a tile draws it: as [x, z] arrays Atlanta's lots held 2 MB of heap
+    const pack = (q) => Float64Array.from(q.flat()), unpack = (F) => { const o = []; for (let i = 0; i < F.length; i += 2) o.push([F[i], F[i + 1]]); return o; };
+    const drape = (tier, r, holes, yOff, vert) => {
+      const R = pack(r), H = holes.map(pack);
+      const g = V.part(V.piece(tier), (B) => drapePolygon(GS, unpack(R), H.map(unpack), yOff, open({ vert: (x, y, z, n) => vert(B, x, y, z, n), tri: (a, b, e) => B.idx.push(a, b, e) })));
+      V.cover(g, ...boxOf(r));
+    };
+    const free = (x, z) => !(this.raster.get(x, z) & (RBIT.ROAD | RBIT.SERVICE | RBIT.BUILDING | RBIT.SIDEWALK | RBIT.WATER));
+    const lotVert = (L, tone) => (B, x, y, z, n) => (!lotsOn ? B.v(x, y, z, 0, 0, 1, 0, 0, 0, 0, -1e5, 0, 1e5, 0, [n[0], n[1], n[2]])
+      : B.v(x, y, z, L ? x * L.v[0] + z * L.v[1] - L.v0 : 0, L ? x * L.u[0] + z * L.u[1] - L.u0 : 0, L ? L.used : -1, L ? L.len : 0, 1, tone, 4, -1e5, 0, 1e5, 0, [n[0], n[1], n[2]]));
+    d.parking.forEach((pl, i) => {
+      const r = sanitizeRing(pl && pl.p); if (!r) return;
+      const holes = (pl.hl || []).map((h) => sanitizeRing(h)).filter(Boolean), tone = mulberry32(i * 7919 + 17)();
+      drape(0, r, holes, 0.045, lotVert(null, tone)); // cut away under the roads, the bays and an earlier lot
+      if (!lotsOn) return;
+      for (const L of layoutLot(r, holes, free, pl.a)) {
+        L.lot = i; this.lots.push(L);
+        const at = (pu, pv) => [L.u[0] * pu + L.v[0] * pv, L.u[1] * pu + L.v[1] * pv];
+        for (const [a0, a1, tier] of L.strips) {
+          const box = [at(L.ext[0], L.v0 + a0), at(L.ext[1], L.v0 + a0), at(L.ext[1], L.v0 + a1), at(L.ext[0], L.v0 + a1)];
+          const outer = clipRing(r, box); if (!outer) continue;
+          drape(tier, outer, holes.map((h) => clipRing(h, box)).filter(Boolean), 0.045, lotVert(L, tone));
+        }
       }
-      S.n += W.n;
-      for (const k of W.idx) S.idx.push(base + k);
+    });
+    // plazas -> pavers (the road material's mode 5) in the road surface, so a road keeps the ground where a plaza
+    // overlaps it (tier 0.3, under the roads and a car park's bays and aisles; WORLD_STANDARD rule 7.6: a square whose
+    // outline takes in its streets, as Times Square's does, paves only the ground between them); 8 cm up, over the
+    // footpaths' ribbons that cross it (minorPath, 6.5 and 7.5 cm); the pavers run along the plaza's longest side
+    d.plazas.forEach((pz) => {
+      const r = sanitizeRing(pz && pz.p); if (!r) return;
+      let u = [1, 0], L = 0;
+      r.forEach((a, i) => { const b = r[(i + 1) % r.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l > L) { L = l; u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; } });
+      drape(0.3, r, (pz.hl || []).map((h) => sanitizeRing(h)).filter(Boolean), 0.08, (B, x, y, z, n) => B.v(x, y, z, z * u[0] - x * u[1], x * u[0] + z * u[1], 0, 0, 0, 0, 5, -1e5, 0, 1e5, 0, [n[0], n[1], n[2]]));
+    });
+    this._decals = this.lots.length || this.mat.walk ? new GroundDecals() : null; // built after the trees (_buildPits)
+    if (this.lots.length) { // wheel stops with the concrete, as its detail (drawn near the camera only: TileBatch detailFar)
+      this.net.solid.detail = true;
+      lotDetail(this.lots, this.net.solid, this._decals, (x, z) => GS.heightAt(x, z) + 0.045);
+      this.net.solid.detail = false;
     }
+  }
+
+  /** The ground decals (Ground.js): the accessible bays' marks and, with the walk's `pits`, tree pits under the street trees. */
+  _buildDecals() {
+    const D = this._decals; this._decals = null;
+    if (!D) return;
+    if (this.mat.walk && walkStyle(this.opts.ground.walk === true ? 'default' : this.opts.ground.walk).pits && this.props.trees && this.props.trees.placements) {
+      const net = this.net, R = this.raster, bad = RBIT.ROAD | RBIT.SERVICE | RBIT.PARK | RBIT.BUILDING | RBIT.WATER;
+      this.pitCount = treePits(this.props.trees.placements, D, {
+        onWalk: (x, z) => { const v = R.get(x, z); return (v & RBIT.SIDEWALK) && !(v & bad); },
+        height: (x, z) => net.gh(x, z) + GROUND.kerb.h,
+        dirAt: (x, z) => {
+          let best = null, bd = 12;
+          net.segHash.forEachNear(x, z, 12, (sg, t, lat, d) => { if (d < bd) { bd = d; best = sg; } });
+          if (!best) return null;
+          const ex = best.bx - best.ax, ez = best.bz - best.az, l = Math.hypot(ex, ez) || 1;
+          return [ex / l, ez / l];
+        },
+      });
+    }
+    const m = D.build();
+    if (m) this.group.add(m);
   }
 
   // ================================================================== buildings
@@ -707,12 +904,13 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
         let sx = 0, sz = 0; for (const q of bd.p) { sx += q[0]; sz += q[1]; }
         if (!this.isLand(sx / bd.p.length, sz / bd.p.length)) bd.water = 1; // bridge towers etc.
       }
-      const seedR = mulberry32(((hashStr(String(bd.n || '')) * 1e9) ^ (i * 2654435761)) >>> 0);
+      const seedR = buildingRnd(bd, i);
       try { if (builder.add(bd, seedR)) n++; } catch (e) { builder.skipped++; }
       if (i % 600 === 599) { P(0.55 + 0.25 * (i / list.length), 'Buildings'); await tick(); }
     }
     this.buildingCount = n - (this.fillerCount || 0);
     for (const m of builder.build(this.mat.facadeSet)) this.group.add(m);
+    builder.cells.forEach((c, k) => this._kitPlan(k, c.kit, c.lod));
     this.buildingStats = builder.stats;
     this.buildingSamples = builder.samples;
     console.info('[MapWorld] buildings', builder.stats);
@@ -727,22 +925,42 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
     this.buildingSkipped = builder.skipped;
   }
 
+  /**
+   * Building i's (data.buildings) footprint and facade grid as Buildings.js draws them: { fp (BuildingBuilder.footprint:
+   * outer ring, base, h), bayW, fh, windows, curtain, relief } (BuildingBuilder.grid), null for one it does not draw.
+   */
+  facadeGrid(i) {
+    const bd = this.data.buildings[i];
+    if (!bd || bd._lm) return null;
+    const B = (this._gridProbe ||= new BuildingBuilder(this.bounds, { ...this._buildingOpts(), grid: false }));
+    const fp = (this._footprints && this._footprints[i]) || B.footprint(bd);
+    return fp ? { fp, ...B.grid(bd, fp, buildingRnd(bd, i)) } : null;
+  }
+
   // ================================================================== buildings, streamed per tile
   /** BuildingBuilder options (shared by the full build and the tile builders). */
   _buildingOpts() {
-    const o = this.opts, BO = o.buildings || {}, raster = this.raster;
+    const o = this.opts, BO = o.buildings || {}, raster = this.raster, b = this.bounds;
+    const fit = (m, grid) => (m ? [b.maxX - b.minX, b.maxZ - b.minZ].map((w) => Math.max(1, Math.round(w / m))) : grid);
     return {
-      groundAt: (x, z) => this._groundAt(x, z),
+      // a building stands at street level, also over a cutting (Cutting.js)
+      groundAt: (x, z) => (this.isLand(x, z) ? this.surface.topAt(x, z) : this.waterLevel),
+      // and a building raised over a road the cutting lowers sits at street level
+      lowered: this.surface.cut ? (x, z) => this.surface.cut.inside(x, z) && this.surface.topAt(x, z) - this.surface.cut.floorAt(x, z) > 1 : null,
       // street-facing wall test: road / sidewalk just outside the wall
       streetAt: raster ? (x, z) => raster.any(x, z, 1.6, RBIT.ROAD | RBIT.SIDEWALK) : null,
-      offset: this.offset,
-      baseGrid: BO.baseGrid || o.baseGrid || [7, 7], detailGrid: BO.detailGrid || o.detailGrid || [8, 8], lodDist: BO.lodDist || o.buildingLod || 300,
-      detailFloors: BO.detailFloors ?? 4, maxWindows: BO.maxWindows ?? 120000, style: BO.style || null,
+      roadAt: raster ? (x, z) => raster.any(x, z, 0.3, RBIT.ROAD) : null,
+      offset: this.offset, kit: BO.kit || null,
+      // tileSize / cellSize (m): the district tiles' and the detail cells' size whatever the map's (a fixed 7 x 7 made a
+      // 5 km map's tiles 770 m)
+      baseGrid: BO.baseGrid || o.baseGrid || fit(BO.tileSize, [7, 7]), detailGrid: BO.detailGrid || o.detailGrid || fit(BO.cellSize, [8, 8]),
+      lodDist: BO.lodDist || o.buildingLod || 300,
+      detailFloors: BO.detailFloors ?? 4, maxWindows: BO.maxWindows ?? 120000, style: BO.style || null, windowShadows: BO.windowShadows,
     };
   }
 
   /**
-   * Streaming: footprints + colliders of every building now (colliders stay global), geometry per tile on demand
+   * Streaming: footprints + colliders of every building now (the colliders kept per sector), geometry per tile on demand
    * (TileStreamer): district tiles = the base chunks of the full build (same buildings, same order, same per-building
    * seeds, so a built tile is identical to its chunk), filler-ring tiles = fillerCell squares: shells + far-LOD shells.
    * Detail tiles (one per detail cell of a district tile) add that cell's near-LOD detail (real openings + window units)
@@ -784,13 +1002,12 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
     }
     this.buildingCount = n - (this.fillerCount || 0);
     this.buildingSkipped = skipped;
+    // style.massing: the buildings' tops for the party walls and the sky occlusion (every footprint is known now)
+    if (bopts.style && bopts.style.massing === true) bopts.heights = new BuildingHeights(fps);
     this.buildingSamples = [];
     // ---- the streamer: building tiles (level 1: shells + far-LOD shells) and, per detail cell of a district tile, a
     // child tile with the near-LOD detail (real openings + window units) that attaches to its parent's THREE.LOD
-    const S = this.streamer = new TileStreamer({
-      budgetMs: SO.budgetMs, maxConcurrent: SO.maxConcurrent, uploadBytesPerFrame: SO.uploadBytesPerFrame,
-      lookAhead: SO.lookAhead, urgentRadius: SO.urgentRadius, altitudeScale: SO.altitudeScale,
-    });
+    const S = this._streamerOf(SO);
     const lodDist = bopts.lodDist, detailR = lodDist * 1.05 + SO.detailMargin;
     // THREE.LOD's metric: camera distance to the detail cell's reference point (cell centre, y = 40)
     const cellDist = (t, x, y, z) => Math.hypot(x - t.cx, y - 40, z - t.cz);
@@ -806,6 +1023,18 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
       },
     });
     const W2 = (b.maxX - b.minX) / probe.dnx / 2, H2 = (b.maxZ - b.minZ) / probe.dnz / 2;
+    // the far city: a box per district building, hidden while its tile is built (the tiles stand only near the camera)
+    const FB = SO.far ? (this.farBuildings = new FarBuildings(typeof SO.far === 'object' ? SO.far : {})) : null;
+    if (FB) {
+      for (const g of groups.values()) {
+        if (!g.district) continue;
+        for (const i of g.ids) {
+          const bd = list[i], seedR = buildingRnd(bd, i); // as the tile's build
+          FB.add(i, fps[i], probe.farColour(bd, fps[i], seedR), `${g.i},${g.j}`);
+        }
+      }
+      this.group.add(FB.build());
+    }
     for (const g of groups.values()) {
       const t = {
         minX: g.minX, maxX: g.maxX, minZ: g.minZ, maxZ: g.maxZ, reach: Math.min(SO.maxReach, SO.heightReach * g.maxH), pinned: g.pinned,
@@ -848,13 +1077,79 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
     }
   }
 
+  /** The streamer of the tiles (roads, buildings), made by the first that needs it. */
+  _streamerOf(SO) {
+    return this.streamer || (this.streamer = new TileStreamer({
+      budgetMs: SO.budgetMs, maxConcurrent: SO.maxConcurrent, uploadBytesPerFrame: SO.uploadBytesPerFrame,
+      lookAhead: SO.lookAhead, urgentRadius: SO.urgentRadius, altitudeScale: SO.altitudeScale,
+    }));
+  }
+
+  // ================================================================== the road surface
+  /**
+   * The road surface (RoadPaving.js) in square tiles of streaming.roadTile m that hold some of it, each one mesh
+   * ('roads', world space, the road material). With streaming: a 'roads' layer of the streamer, a tile built when it
+   * comes within the road reach of the camera (roadRadius, else roadReach(camera): every road that can be seen) and
+   * freed past roadKeep more; the tiles within reach of the spawn built now. Without (headless,
+   * ?nostream): every tile now.
+   */
+  async _buildRoads() {
+    const V = this.net.paving, SO = this.streamOpts, T = (SO && SO.roadTile) || DEFAULT_STREAMING.roadTile, k = Math.max(1, Math.round(T / V.cell)), size = k * V.cell;
+    const at = new Map();
+    for (const [i, j] of V.cellList()) { const ti = Math.floor(i / k), tj = Math.floor(j / k); at.set(`${ti},${tj}`, [ti, tj]); }
+    const tiles = [...at.values()].map(([i, j]) => ({ i, j, minX: i * size, maxX: (i + 1) * size, minZ: j * size, maxZ: (j + 1) * size, mesh: null }));
+    if (!SO) {
+      for (const t of tiles) { const B = V.drain(t.minX, t.minZ, t.maxX, t.maxZ); if (B) this.group.add(t.mesh = this._roadMesh(B, t)); }
+      return;
+    }
+    const S = this._streamerOf(SO), keep = SO.roadKeep;
+    const L = this.roadLayer = S.addLayer({
+      name: 'roads', radius: 0, keep,
+      want: (t, view, _s, px, pz) => {
+        const R = this._roadReach(), d = Math.min(TileStreamer.rectDist(t, view.x, view.z), TileStreamer.rectDist(t, px, pz));
+        t.d = d; t.prio = d - R;
+        return d <= R || (t.level >= 1 && d <= R + keep) ? 1 : 0;
+      },
+    });
+    for (const t of tiles) {
+      t.build = () => this._roadBuild(t);
+      t.dispose = () => { if (t.mesh) { this.group.remove(t.mesh); t.mesh.geometry.dispose(); t.mesh = null; } };
+      S.addTile(L, t.i, t.j, t);
+    }
+    const sp = this._spawn.position, t0 = performance.now();
+    const n = await S.prewarm({ x: sp.x, y: this.getGroundHeight(sp.x, sp.z) + 3, z: sp.z, h: 3 }, { radius: this._roadReach() });
+    this.roadLoad = { eagerTiles: n, tiles: tiles.length, ms: Math.round(performance.now() - t0) };
+  }
+
+  /** m: how far from the camera the road surface's tiles are built (see _buildRoads); Infinity without a camera. */
+  _roadReach() {
+    const SO = this.streamOpts;
+    return SO && SO.roadRadius ? SO.roadRadius : roadReach(this._camera || (this.atmo && this.atmo.camera));
+  }
+
+  /** A road tile's build (generator; RoadPaving.build): its mesh, added on commit. */
+  * _roadBuild(t) {
+    const B = yield* this.net.paving.build(t.minX, t.minZ, t.maxX, t.maxZ);
+    if (!B) return { bytes: 0 };
+    const m = this._roadMesh(B, t), g = m.geometry;
+    let bytes = g.index.array.byteLength; for (const k in g.attributes) bytes += g.attributes[k].array.byteLength;
+    return { bytes, attach: () => { t.mesh = m; this.group.add(m); }, discard: () => g.dispose() };
+  }
+
+  /** Road tile t's mesh from its RoadBuf (its arrays its own: render/Memory.js hands them back at the upload). */
+  _roadMesh(B, t) {
+    const m = B.build(this.mat.road);
+    m.name = 'roads'; m.geometry.userData.ownArrays = true; m.userData.tile = { minX: t.minX, maxX: t.maxX, minZ: t.minZ, maxZ: t.maxZ };
+    return m;
+  }
+
   /** Building tile build (level 1): generator, one building / one geometry per slice; nothing touches the scene. */
   * _tileBuild(t) {
     const bld = new TileBuildingBuilder(this.bounds, this._bopts, 'low');
     const list = this.data.buildings, fps = this._footprints, byCell = new Map();
     for (const i of t.ids) {
       const bd = list[i];
-      const seedR = mulberry32(((hashStr(String(bd.n || '')) * 1e9) ^ (i * 2654435761)) >>> 0); // as the full build
+      const seedR = buildingRnd(bd, i); // as the full build
       try {
         if (bld.add(bd, seedR, fps[i]) && bld.lastDetailed) {
           const k = bld.cellIndex(fps[i].c[0], fps[i].c[1]);
@@ -878,7 +1173,8 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
     t.objs = []; t.lods = new Map(); t.detailedByCell = byCell;
     // tiles attached after load get their local origins here (load-time tiles: _chunkStatic, after the plugin hooks)
     if (this.loaded) { if (out.base) this._localizeBuildings(out.base); for (const e of out.cells) if (e.far) this._localizeBuildings(e.far); }
-    if (out.base) { out.base.userData.streamed = true; this.group.add(out.base); t.objs.push(out.base); }
+    if (out.base) { out.base.userData.streamed = true; this.group.add(out.base); t.objs.push(out.base); if (this.occlusion) this.occlusion.add(out.base); }
+    if (this.farBuildings) this.farBuildings.show(t.ids, false);
     for (const e of out.cells) {
       // as BuildingBuilder.build: a THREE.LOD at the detail cell centre; far level now, near level from the detail tile
       const lod = new THREE.LOD();
@@ -890,10 +1186,13 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
       this.group.add(lod); t.objs.push(lod);
       t.lods.set(e.key, { lod, far });
     }
+    shadowTile(this.atmo, t);
   }
 
   _tileDispose(t) {
-    if (t.objs) for (const o of t.objs) { this.group.remove(o); disposeStreamed(o); }
+    if (t.objs) shadowTile(this.atmo, t);
+    if (this.farBuildings && t.objs) this.farBuildings.show(t.ids, true);
+    if (t.objs) for (const o of t.objs) { this.group.remove(o); disposeStreamed(o); if (this.occlusion) this.occlusion.remove(o); }
     t.objs = null; t.lods = null; t.detailedByCell = null;
   }
 
@@ -904,7 +1203,7 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
     const list = this.data.buildings, fps = this._footprints;
     for (const i of ids) {
       const bd = list[i];
-      const seedR = mulberry32(((hashStr(String(bd.n || '')) * 1e9) ^ (i * 2654435761)) >>> 0);
+      const seedR = buildingRnd(bd, i);
       try { bld.add(bd, seedR, fps[i]); } catch (e) { bld.skipped++; }
       yield;
     }
@@ -918,28 +1217,40 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
         if (!e) return;
         if (!L) { disposeStreamed(e.near); return; }
         this._localizeBuildings(e.near);
-        L.lod.addLevel(e.near, 0); c.near = e.near; c.lod = L;
+        L.lod.addLevel(e.near, 0); c.near = e.near; c.lod = L; shadowTile(this.atmo, c);
+        this._kitPlan(c, e.kit, L.lod); // keyed by the detail tile: a cell shared by two district tiles has a plan from each
       },
       discard: () => { if (e) disposeStreamed(e.near); },
     };
   }
 
+  /** A detail tile's building-kit plan to draw (key: the load-time cell or the streamed detail tile), and its colliders (stoops on the sidewalk) once per key. */
+  _kitPlan(key, plan, lod) {
+    if (!this.buildingKit || !plan) return;
+    this.buildingKit.add(key, plan, lod);
+    const done = this._kitColliders || (this._kitColliders = new Set());
+    if (done.has(key)) return;
+    done.add(key);
+    for (const b of plan.boxes) this.colliders.add(b[0], b[1], b[2], b[3], b[4], b[5], 1, b[6], b[7]);
+  }
+
   /** Detail tile -> 0: take the near level out of the parent's LOD (far shells stay) and free it. */
   _detailDispose(c) {
     if (!c.near) return;
+    if (this.buildingKit) this.buildingKit.remove(c);
     const L = c.lod, lv = L.lod.levels, i = lv.findIndex((l) => l.object === c.near);
     if (i >= 0) lv.splice(i, 1);
     L.lod.remove(c.near);
     disposeStreamed(c.near);
     L.far.visible = true; L.lod._currentLevel = 0;
-    c.near = null; c.lod = null;
+    c.near = null; c.lod = null; shadowTile(this.atmo, c);
   }
 
   /** Building stats of the resident tiles (streaming) or of the full build. */
   get buildingTiles() {
     if (!this.streamer) return null;
     const S = this.streamer, by = { district: [0, 0], filler: [0, 0], detail: [0, 0] };
-    for (const t of S.tiles) by[t.layer.name][t.level ? 1 : 0]++;
+    for (const t of S.tiles) if (by[t.layer.name]) by[t.layer.name][t.level ? 1 : 0]++;
     return { district: { built: by.district[1], of: by.district[0] + by.district[1] }, detail: { built: by.detail[1], of: by.detail[0] + by.detail[1] }, filler: { built: by.filler[1], of: by.filler[0] + by.filler[1] }, residentMB: +(S.stats.residentBytes / 1e6).toFixed(1) };
   }
 
@@ -956,24 +1267,16 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
     const cx = (b.minX + b.maxX) / 2, cz = (b.minZ + b.maxZ) / 2;
     const halfW = Math.max(b.maxX - b.minX, b.maxZ - b.minZ) / 2;
     const Rout = halfW + 1000;
+    // the ring: a disc round the box, a v2 map's a band round its outline (radius: halfW + the distance out of it)
+    const ch = d.charted ? this.charted : null;
+    const radius = ch ? (x, z) => halfW + (ch.has(x, z) ? 0 : ch.edge(x, z)) : (x, z) => Math.hypot(x - cx, z - cz);
     // dominant street-grid angle per quadrant from the real roads
-    const acc = [[0, 0], [0, 0], [0, 0], [0, 0]];
-    const quad = (x, z) => (x >= cx ? (z >= cz ? 0 : 1) : (z >= cz ? 3 : 2));
-    for (const r of d.roads) {
-      if (!r || !r.p || /^(footway|path|steps|cycleway|service|pedestrian|track)$/.test(r.c)) continue;
-      for (let i = 0; i + 1 < r.p.length; i++) {
-        const a = r.p[i], c = r.p[i + 1], dx = c[0] - a[0], dz = c[1] - a[1], L = Math.hypot(dx, dz);
-        if (L < 5) continue;
-        const th = Math.atan2(dz, dx) * 4, q = quad((a[0] + c[0]) / 2, (a[1] + c[1]) / 2);
-        acc[q][0] += Math.cos(th) * L; acc[q][1] += Math.sin(th) * L;
-      }
-    }
-    const angles = acc.map(([c, s]) => Math.atan2(s, c) / 4);
+    const quad = (x, z) => quadOf(x, z, cx, cz), angles = gridAngles(d.roads, cx, cz);
     const rnd = mulberry32(777);
     const BW = 128, BH = 92, street = 9.5;
     const seen = new Set();
     let count = 0;
-    const inCity = (x, z) => x > b.minX - 25 && x < b.maxX + 25 && z > b.minZ - 25 && z < b.maxZ + 25;
+    const inCity = ch ? (x, z) => radius(x, z) < halfW + 25 : (x, z) => x > b.minX - 25 && x < b.maxX + 25 && z > b.minZ - 25 && z < b.maxZ + 25;
     // keep lots off clear zones (plugin landmark sites etc.); zones are in the bake frame
     const off = this.offset || { x: 0, z: 0 };
     const clear = this._clearZones().map((c) => ({ x: c.x - off.x, z: c.z - off.z, r: c.r }));
@@ -981,10 +1284,10 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
     const roofCols = ['#e6e6e2', '#d8d6d0', '#7d7d7b', '#5b5b5c', '#9a968e', '#b9b4aa', '#6e7466'];
     for (let q = 0; q < 4; q++) {
       const th = angles[q], ux = Math.cos(th), uz = Math.sin(th), vx = -uz, vz = ux;
-      const N = Math.ceil(Rout / Math.min(BW, BH)) + 1;
+      const N = Math.ceil((ch ? Math.hypot(b.maxX - b.minX, b.maxZ - b.minZ) / 2 + 1000 : Rout) / Math.min(BW, BH)) + 1;
       for (let i = -N; i <= N; i++) for (let k = -N; k <= N; k++) {
         const bx = cx + ux * i * BW + vx * k * BH, bz = cz + uz * i * BW + vz * k * BH;
-        if (Math.hypot(bx - cx, bz - cz) > Rout) continue;
+        if (radius(bx, bz) > Rout) continue;
         const C = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, c]) => [bx + ux * a * BW / 2 + vx * c * BH / 2, bz + uz * a * BW / 2 + vz * c * BH / 2]);
         if (C.some((p) => quad(p[0], p[1]) !== q)) continue;
         if (C.some((p) => inCity(p[0], p[1])) || inCity(bx, bz)) continue;
@@ -997,7 +1300,7 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
           d.roads.push({ p: [[p0[0], p0[1]], [p1[0], p1[1]]], c: 'residential', l: 2, filler: 1 });
         }
         // lots
-        const dist = Math.hypot(bx - cx, bz - cz);
+        const dist = radius(bx, bz);
         const t = clamp((dist - halfW) / 1000, 0, 1);
         const hBase = lerp(30, 11, t);
         const iw = BW - 2 * street - 2, ih = BH - 2 * street - 2;
@@ -1022,17 +1325,18 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
     }
     this.fillerCount = count;
     this._fillerGrid = { cx, cz, Rout, angles, BW, BH, street };
-    this._makeOuterLots(angles, cx, cz, Rout, BW, BH, street, inCity, blocked);
+    this._makeOuterLots(angles, cx, cz, Rout, BW, BH, street, inCity, blocked, radius);
   }
 
   /**
    * Outer land (beyond the filler ring, to the map edge): low context blocks on the same street grid,
-   * drawn as one instanced mesh by the Waterfront (Shore.js) instead of full filler buildings.
+   * drawn as one instanced mesh by the Waterfront (Shore.js) instead of full filler buildings. radius(x, z): the
+   * filler's distance (a disc's radius, or halfW + the distance out of a v2 map's outline).
    */
-  _makeOuterLots(angles, cx, cz, Rout, BW, BH, street, inCity, blocked) {
+  _makeOuterLots(angles, cx, cz, Rout, BW, BH, street, inCity, blocked, radius) {
     const OB = this.outerBox, rnd = mulberry32(4243);
     const lots = this._outerLots = [];
-    const quad = (x, z) => (x >= cx ? (z >= cz ? 0 : 1) : (z >= cz ? 3 : 2));
+    const quad = (x, z) => quadOf(x, z, cx, cz);
     const maxD = Math.max(...[[OB.minX, OB.minZ], [OB.maxX, OB.minZ], [OB.minX, OB.maxZ], [OB.maxX, OB.maxZ]].map(([x, z]) => Math.hypot(x - cx, z - cz)));
     const inBox = (x, z) => x > OB.minX + 30 && x < OB.maxX - 30 && z > OB.minZ + 30 && z < OB.maxZ - 30;
     // mainland only (the islands get their own treatment in Shore.js)
@@ -1045,7 +1349,7 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
       const N = Math.ceil(maxD / Math.min(BW, BH)) + 1;
       for (let i = -N; i <= N; i++) for (let k = -N; k <= N; k++) {
         const bx = cx + ux * i * BW + vx * k * BH, bz = cz + uz * i * BW + vz * k * BH;
-        const dist = Math.hypot(bx - cx, bz - cz);
+        const dist = radius(bx, bz);
         if (dist <= Rout || !inBox(bx, bz) || quad(bx, bz) !== q || inCity(bx, bz)) continue;
         const C = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, c]) => [bx + ux * a * BW / 2 + vx * c * BH / 2, bz + uz * a * BW / 2 + vz * c * BH / 2]);
         if (C.some((p) => quad(p[0], p[1]) !== q || !inBox(p[0], p[1]))) continue;
@@ -1086,14 +1390,51 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
     const plan = {
       buildings: C.buildings ?? o.chunkBuildings ?? 320,
       'sidewalks+structures': C.structures ?? o.chunkStructures ?? 320,
+      sidewalks: C.structures ?? o.chunkStructures ?? 320,
       ground: C.ground ?? o.chunkGround ?? 640,
+      // not the ground decals (Ground.js): one draw for the whole map, a few tens of thousands of triangles
+      // the rails and the waterfront (Shore's group): one mesh each across the whole map, so all of it was drawn
+      // whenever any of it was in view (the harbour behind the camera with the streets ahead). Not the roads: built
+      // in tiles already (_buildRoads)
+      rails: C.waterfront ?? 320, seawalls: C.waterfront ?? 320, 'pier-dressing': C.waterfront ?? 320,
+      // the edge's closures and fence (Edges.js): one mesh all round the outline, of which a view sees a stretch
+      'edge-closures': C.structures ?? 320,
     };
+    // the ground, the walk, the structures, the rails and the edge go into one multi-draw each (MeshChunker TileBatch:
+    // Atlanta's view drew 150-200 of their tiles a frame, one draw call each); the buildings keep tile meshes (their
+    // shadow draw range and the shell's local origin below), the waterfront's too (Shore.js hides pier tiles itself)
+    const BATCH = new Set(['sidewalks+structures', 'sidewalks', 'ground', 'rails', 'edge-closures']);
     let tiles = 0;
-    for (const m of this.group.children.slice()) {
+    const shore = this.group.children.find((g) => g.name === 'waterfront');
+    for (const m of [...this.group.children, ...(shore ? shore.children : []), ...(this.edges ? this.edges.group.children : [])]) {
       const c = m.isMesh && !m.userData.streamed ? plan[m.name] : 0; // streamed building tiles are tile-sized already
-      if (!c || (m.geometry.boundingSphere && m.geometry.boundingSphere.radius < c)) continue; // already tile-sized
-      const r = replaceWithChunks(m, { cellAt: ring(c, c * 2), minTris: 64 });
-      tiles += r === m ? 1 : r.children.length;
+      const batch = BATCH.has(m.name);
+      if (!c || (!batch && m.geometry.boundingSphere && m.geometry.boundingSphere.radius < c)) continue; // already tile-sized
+      // the merged arrays handed back at once (Atlanta's phone: about 0.1 GB), but a full build's buildings (pooled buffers)
+      const r = replaceWithChunks(m, { cellAt: ring(c, c * 2), minTris: 64, release: m.name !== 'buildings', batch });
+      tiles += r === m ? 1 : r.userData.chunked;
+    }
+    // the walk's faces (kerb, arris, back, a corner's) and the wheel stops, the concrete's detail, only on the tiles near
+    // the camera: past DETAIL_FAR x reach a kerb face (0.17 m) is two thirds of a pixel or less (a phone at 1280x720, the
+    // desktop at 2268x1473)
+    for (const m of this.group.children) if (m.isTileBatch && (m.name === 'sidewalks+structures' || m.name === 'sidewalks')) m.detailFar = DETAIL_FAR * (o.reach || 1);
+    if (this.occlusion) this.group.traverse((m) => { if (m.isTileBatch) m.occlusion = this.occlusion; }); // their tiles behind walls skipped, as tile meshes were
+    // farCull (a phone's map): the railings', the sidewalks' and structures' tiles and the edge's meshes hidden past these
+    // distances (m), where they are thinner than a pixel or behind the haze ({ rails, structures, edges })
+    const F = o.farCull;
+    if (F) {
+      const FC = this.farCuller = new ChunkCuller({ frustum: false });
+      const add = (root, d) => {
+        if (root && d) root.traverse((m) => {
+          if (m.isTileBatch) {
+            m.updateWorldMatrix(true, false);
+            for (let i = 0; i < m.instanceCount; i++) { const s = m.getBoundingSphereAt(i, new THREE.Sphere()).applyMatrix4(m.matrixWorld); FC.add(m.tileProxy(i), { maxDistance: d, center: s.center, radius: s.radius }); }
+          }
+          else if (m.isMesh) FC.add(m, { maxDistance: d });
+        });
+      };
+      for (const m of this.group.children) add(m, m.name === 'rails' ? F.rails : m.name === 'sidewalks+structures' || m.name === 'sidewalks' ? F.structures : 0);
+      if (this.edges) add(this.edges.group, F.edges);
     }
     // plugin meshes (e.g. a long bridge's steel: one 3 km mesh -> 400 m pieces, only the near ones reach the shadow maps)
     for (const pl of this.plugins) {
@@ -1134,16 +1475,39 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
   }
   get timeOfDay() { return this.atmo ? this.atmo.hours : null; }
 
+  /**
+   * At the first update, what only the load and the game's dressing read (after which a drive never does): the
+   * placement's scratch (Props.dropPlacement), the trees of the bare ground and past the outline (Props has them), the
+   * freeway kit's plan (its meshes and colliders hold what it placed), the lists of roads the edge and the freeway kit
+   * planned with, and the road plan but what play reads (RoadNetwork.dropPlan). Atlanta: about 165 MB headless.
+   */
+  _dropLoadScratch() {
+    this._played = true;
+    this.props.dropPlacement();
+    if (this.net) this.net.dropPlan(); // the road plan but what play reads (RoadNetwork.dropPlan)
+    this.raised = null;
+    if (this.verge) this.verge.plant = null;
+    if (this.edges) { this.edges.plant = this.edges.traffic = null; for (const c of this.edges.closures) c.e = null; } // (their roads)
+    if (this.roadside) this.roadside.plan = this.roadside.freeway = null;
+  }
+
   update(dt, cameraPos) {
     if (!this.loaded) return;
+    if (!this._played) this._dropLoadScratch();
     dt = Number.isFinite(dt) ? clamp(dt, 0, 0.25) : 0;
     this.time += dt;
     if (this.streamer && cameraPos) {
       const v = this._streamView || (this._streamView = { x: 0, y: 0, z: 0, h: 0 });
       v.x = cameraPos.x; v.y = cameraPos.y; v.z = cameraPos.z; v.h = cameraPos.y - this.getGroundHeight(cameraPos.x, cameraPos.z);
       v.extra = this.isLand(cameraPos.x, cameraPos.z) ? 0 : this.streamOpts.openRadius;
-      const S = this.streamer;
+      const S = this.streamer, SO = this.streamOpts, C = this.colliders;
       S.update(v, dt);
+      // the colliders near the camera live, the rest packed per sector (each kept so as it was added; all of them live
+      // until this first focus: the load and the game's own additions read every box)
+      if (C.paged) C.focus(v.x, v.z, SO.colliderRadius, SO.colliderKeep);
+      // the raster's far pages packed, one a frame, looked at again once the camera moved 64 m
+      const R = this.raster, P = this._rasterAt || (this._rasterAt = { x: Infinity, z: 0, busy: false });
+      if (R && SO.rasterRadius > 0 && (P.busy || Math.abs(v.x - P.x) + Math.abs(v.z - P.z) > 64)) { P.x = v.x; P.z = v.z; P.busy = R.pack(v.x, v.z, SO.rasterRadius, 1) > 0; }
       // tile builds reuse pooled scratch buffers; give them back to the GC after 5 s without streaming work
       this._streamIdle = S.stats.pending || S.stats.building ? 0 : (this._streamIdle || 0) + dt;
       if (this._streamIdle > 5 && !this._poolFreed) { releaseTileBuffers(); this._poolFreed = true; } else if (!this._streamIdle) this._poolFreed = false;
@@ -1153,6 +1517,12 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
     if (this.waterfront) this.waterfront.update(dt, cameraPos, this.time, this.atmo);
     else this.mat.water.userData.u.uTime.value = this.time;
     this.props.update(dt, cameraPos, this.atmo.darkness, this.time, this._viewInfo(cameraPos));
+    if (this.roadside) this.roadside.update(dt, cameraPos, this.atmo.darkness);
+    if (this.edges) this.edges.update(this.atmo.darkness);
+    if (this.farBuildings) this.farBuildings.update(this.atmo.windowGlow);
+    if (this.walls) this.walls.update(dt, cameraPos, this.atmo.darkness);
+    if (this.farCuller && this.atmo.camera) this.farCuller.update(this.atmo.camera);
+    if (this.buildingKit && cameraPos) this.buildingKit.update(dt, cameraPos, this.atmo.darkness, this.atmo.windowGlow);
     for (const pl of this.plugins) {
       if (typeof pl.update !== 'function' || this._failed.has(pl) || (pl.name && !this[pl.name])) continue;
       pl.update(dt, cameraPos, this.atmo.darkness, this);
@@ -1173,9 +1543,15 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
    */
   system({ camera = null, loadWeight = 1, onLoad = null } = {}) {
     const pos = new THREE.Vector3();
+    this._camera = camera;
     return {
       loadWeight,
-      load: async (progress) => { await this.load(progress); if (camera && this.atmo) this.atmo.camera = camera; if (onLoad) await onLoad(this); },
+      load: async (progress) => {
+        await this.load(progress);
+        if (camera && this.atmo) this.atmo.camera = camera;
+        if (camera && this.occlusion) this.occlusion.attach(this.renderer, camera);
+        if (onLoad) await onLoad(this);
+      },
       lateUpdate: (dt) => this.update(dt, camera ? pos.copy(camera.position) : null),
     };
   }
@@ -1189,7 +1565,7 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
    * @param {{ interval?: number, minBytes?: number, filter?: (mesh: THREE.Mesh) => boolean }} [o]
    */
   trimMemory(renderer = null, o = {}) {
-    if (this.net) { this.net.roadBuf = null; this.net.solid = null; this.net.railBuf = null; this.net.tactile = null; } // build buffers: only read while load() builds the meshes
+    if (this.net) { this.net.solid = null; this.net.walk = null; this.net.railBuf = null; this.net.tactile = null; } // build buffers: only read while load() builds the meshes
     return createMemoryTrim(this.group, { renderer: renderer || this.renderer || null, ...o });
   }
 
@@ -1221,7 +1597,8 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
 
   /**
    * Height of the drivable surface at (x,z): the terrain ground surface on land (MSL metres; +0.05 on
-   * asphalt), the water level over the water, or the deck height of an elevated road. Optional `y`
+   * asphalt), the water level over the water (a ground road's paving over it is solid: a shoreline drawn into a road),
+   * or the deck height of an elevated road. Optional `y`
    * (current height of the querying object): decks more than `step` m above `y` (default 1.6, the traffic lane
    * bake walks lanes with it) are ignored, so cars can drive UNDER bridges; and where the terrain is far above
    * `y` but a deck is below it (a deck running into a hill, e.g. a tunnel portal) the deck wins. Without `y` the
@@ -1231,19 +1608,33 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
    */
   getGroundHeight(x, z, y, step = 1.6) {
     if (!Number.isFinite(x) || !Number.isFinite(z)) return 0;
-    let g = this.waterLevel;
+    let g = this.waterLevel, bare = -Infinity;
     if (this.isLand(x, z)) {
-      g = this.terrain ? this.terrain.heightAt(x, z) : 0;
+      g = bare = this.terrain ? this.terrain.heightAt(x, z) : 0;
       g += this.pavingLift(x, z);
+    } else if (this.net && this.net.segHash) { // a ground road's paving where the map's shoreline runs into it is solid, as drawn
+      this.net.segHash.forEachNear(x, z, 0, (s, t, lat, d) => { if (d <= Math.abs(lat) + 1e-3) g = Math.max(g, s.ha + (s.hb - s.ha) * t); }); // (not past a road's end)
     }
     if (this.deckHash) {
-      const lim = Number.isFinite(y) ? y + step : Infinity;
+      // a deck is read where it is drawn (deckTop); past a segment's end (a short reach that bridges the wedges between
+      // two decks' ends) and beside it out to its barrier (DECK_EDGE past the hash's half width: the barrier follows the
+      // paved edge, a little outside the drawn quad where a lane opens) only where no drawn deck lies at about that
+      // height: a plateau over a crest was a step
+      const lim = Number.isFinite(y) ? y + step : Infinity, on = this._deckOn || (this._deckOn = []), past = this._deckPast || (this._deckPast = []);
+      on.length = past.length = 0;
       let deck = -Infinity;
-      this.deckHash.forEachNear(x, z, 0, (s, t) => {
-        const h = s.ha + (s.hb - s.ha) * t;
-        if (h > deck && h <= lim) deck = h;
+      this.deckHash.forEachNear(x, z, DECK_EDGE, (s, t, lat, d) => {
+        const h = s.q ? deckTop(s, x, z) : NaN;
+        if (h === h) on.push(h); else if (Math.abs(lat) <= s.hw || d <= Math.abs(lat) + 1e-3) past.push(s.ha + (s.hb - s.ha) * t);
       });
-      if (deck > g || (deck > -Infinity && g > lim)) g = deck;
+      for (const h of on) if (h > deck && h <= lim) deck = h;
+      const drawn = deck > -Infinity && deck >= bare; // a deck drawn here on the ground is the road, not the sidewalk the raster has under it
+      next: for (const h of past) {
+        if (!(h > deck && h <= lim)) continue;
+        for (const d of on) if (Math.abs(d - h) < 0.5) continue next;
+        deck = h;
+      }
+      if (drawn || deck > g || (deck > -Infinity && g > lim)) g = deck;
     }
     return g;
   }
@@ -1286,7 +1677,12 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
   surfaceAt(x, z, out) {
     out.mu = 1; out.crr = 1; out.tag = 'asphalt';
     if (!Number.isFinite(x) || !Number.isFinite(z)) return out;
-    if (!this.isLand(x, z)) { out.mu = SURFACES.water.mu; out.crr = SURFACES.water.crr; out.tag = 'water'; return out; }
+    if (!this.isLand(x, z)) {
+      let deck = false; // a bridge deck over the water is a road
+      if (this.deckHash) this.deckHash.forEachNear(x, z, 0, () => { deck = true; });
+      if (deck) return out;
+      out.mu = SURFACES.water.mu; out.crr = SURFACES.water.crr; out.tag = 'water'; return out;
+    }
     if (this.carriagewayAt(x, z) >= 1) return out;
     const bits = this.raster ? this.raster.get(x, z) : 0;
     if (bits & (RBIT.ROAD | RBIT.SERVICE)) return out;       // junction fills the ribbon test misses
@@ -1307,15 +1703,18 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
     return { position: this._spawn.position.clone(), headingRad: this._spawn.headingRad };
   }
 
+  /** Minimap.setData's input: road polylines and their OSM classes, bounds, land (piers too), park and building rings, a v2 map's outline (`charted`). */
   getMinimapData() {
     const net = this.net;
     const parks = (this.data?.parks || []).map((p) => p.p);
     return {
+      ...(this.data?.charted ? { charted: this.charted.rings } : {}),
       roads: net ? net.minimap : [],
       roadClasses: net ? net.minimapClass : [],
+      roadLanes: net ? net.minimapLanes : [], // lanes of each carriageway (a one-way road's own; defaults by class)
       bounds: { ...this.bounds },
       buildings: (this.data?.buildings || []).filter((b) => !b.lod && b.p).map((b) => b.p),
-      land: this.landPolys.map((l) => l.ring),
+      land: this.landPolys.concat(this.pierPolys || []).map((l) => l.ring), // piers are land (isLand)
       parks,
       spawn: [0, 0],
     };
@@ -1325,4 +1724,13 @@ diffuseColor.rgb *= (0.85 + 0.3 * texture2D(map, vMapUv * 0.071 + 0.13).g) * mix
     if (!this.atmo) return this._sunOut.set(0, 1, 0);
     return this._sunOut.copy(this.atmo.sunDir);
   }
+}
+
+// a streamed tile's shadow casters came or went: a cached shadow map over its ground redraws (render/ShadowCache.js)
+const _tileBox = new THREE.Box3();
+function shadowTile(atmo, t) {
+  const C = atmo && atmo.shadowCache;
+  if (!C) return;
+  _tileBox.min.set(t.minX, -50, t.minZ); _tileBox.max.set(t.maxX, (t.maxH || (t.parent && t.parent.maxH) || 500) + 10, t.maxZ);
+  C.invalidate('tiles', _tileBox);
 }

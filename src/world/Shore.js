@@ -31,8 +31,24 @@ import { Raster, polygonToBoxes } from '../physics/spatial.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32, hash2, clamp, smoothstep, signedArea } from './geom.js';
 import { buildShoreField, createWaterMaterial, makeNoiseTexture, Water } from './Water.js';
-import { textureBase, sharedTextureManifest, manifestListsSet } from '../render/TextureSets.js';
+import { textureBase, sharedTextureManifest, manifestListsSet, makeCanvas, ctx2d } from '../render/TextureSets.js';
 import { Boats, createBoatMaterial, fishingBoatGeometry, sailboatGeometry, launchGeometry } from './Boats.js';
+import { roadStyle } from './RoadNetwork.js';
+import { outerBake } from './MapData.js';
+import { LAWN } from './Ground.js';
+
+/** (x, z) => true where a street leaves the bank for a bridge deck (an end of a drivable bridge, its carriageway and
+ *  sidewalks): the seawall's coping, bollards and railing stop there instead of running across the street. */
+function deckEnds(world) {
+  const ends = [];
+  for (const r of (world.data && world.data.roads) || []) {
+    if (!r || !r.b || !r.p || r.p.length < 2) continue;
+    const st = roadStyle(r); if (st.minor) continue;
+    const rr = st.hw + (st.sidewalk || 0) + 3;
+    for (const p of [r.p[0], r.p[r.p.length - 1]]) ends.push([p[0], p[1], rr * rr]);
+  }
+  return (x, z) => ends.some(([ex, ez, r2]) => (x - ex) * (x - ex) + (z - ez) * (z - ez) < r2);
+}
 
 // ====================================================================== textures (Poly Haven CC0, fetch-textures.mjs)
 // Read from the texture root everything else uses (render/TextureSets.js textureBase(): TextureSets.options.base when
@@ -41,22 +57,22 @@ import { Boats, createBoatMaterial, fishingBoatGeometry, sailboatGeometry, launc
 // used at once; without a manifest the maps are tried as before and fall back when they fail.
 const _loader = new THREE.ImageLoader();
 let _tex = null;
+// a set's map: the photo, else (offline / not shipped) its procedural stand-in
+function mapImage(id, file, fb) {
+  const base = textureBase(), fallback = () => fallbackImage(file, fb);
+  return sharedTextureManifest(base).then((manifest) => (!manifestListsSet(manifest, id) ? fallback()
+    : new Promise((done) => _loader.load(`${base}${id}/${file}.jpg`, done, undefined, () => done(fallback())))));
+}
 function loadMap(renderer, id, file, srgb, fb) {
   const t = new THREE.Texture();
-  const fallback = () => { t.image = fallbackImage(file, fb); t.needsUpdate = true; }; // offline / not shipped: procedural stand-in
-  const base = textureBase();
-  sharedTextureManifest(base).then((manifest) => {
-    if (!manifestListsSet(manifest, id)) { fallback(); return; }
-    _loader.load(`${base}${id}/${file}.jpg`, (image) => { t.image = image; t.needsUpdate = true; }, undefined, fallback);
-  });
+  mapImage(id, file, fb).then((image) => { t.image = image; t.needsUpdate = true; });
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = renderer ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 4;
   return t;
 }
 function fallbackImage(file, rgb) {
-  const S = 64, c = document.createElement('canvas');
-  c.width = c.height = S;
+  const S = 64, c = makeCanvas(S);
   const g = c.getContext('2d'), img = g.createImageData(S, S);
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
     const o = (y * S + x) * 4, n = 0.8 + 0.4 * hash2(x * 7 + 3, y * 13 + 1);
@@ -68,16 +84,34 @@ function fallbackImage(file, rgb) {
   g.putImageData(img, 0, 0);
   return c;
 }
+// several sets' colour maps as the layers of one array texture (one texture unit), each drawn at the largest one's size
+// and flipped as three flips an image texture, so a layer reads exactly as its own texture would
+function loadLayers(renderer, sets) {
+  const t = new THREE.DataArrayTexture(null, 1, 1, sets.length);
+  Promise.all(sets.map(([id, fb]) => mapImage(id, 'diff', fb))).then((imgs) => {
+    const S = Math.max(...imgs.map((im) => im.width)), c = makeCanvas(S), g = ctx2d(c);
+    g.setTransform(1, 0, 0, -1, 0, S);
+    const data = new Uint8Array(S * S * 4 * imgs.length);
+    imgs.forEach((im, k) => { g.drawImage(im, 0, 0, S, S); data.set(g.getImageData(0, 0, S, S).data, k * S * S * 4); });
+    t.image = { data, width: S, height: S, depth: imgs.length };
+    t.needsUpdate = true;
+  });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = renderer ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 4;
+  return t;
+}
 /** Shared texture set (loaded once, async; materials pick them up when they arrive). */
 export function shoreTextures(renderer) {
   if (_tex) return _tex;
   _tex = {
     rock: loadMap(renderer, 'rock_boulder_dry', 'diff', true, [150, 145, 135]),
     rockN: loadMap(renderer, 'rock_boulder_dry', 'nor_gl', false),
-    dry: loadMap(renderer, 'withered_grass', 'diff', true, [150, 125, 80]),
-    dryN: loadMap(renderer, 'withered_grass', 'nor_gl', false),
-    aer: loadMap(renderer, 'aerial_grass_rock', 'diff', true, [120, 110, 60]),
-    ter: loadMap(renderer, 'rocky_terrain_02', 'diff', true, [80, 95, 50]),
+    // the ground's own photos (createGroundMaterial; layers 0 dry grass, 1 aerial grass, 2 terrain): one texture unit,
+    // so the ground, with the verge's, the land class's, clustered lights' and the environment's, leaves PCSS its 2 units
+    // a cascade at 3 cascades (Atmosphere PCSS_MATERIAL_UNITS)
+    land: loadLayers(renderer, [['withered_grass', [150, 125, 80]], ['aerial_grass_rock', [120, 110, 60]], ['rocky_terrain_02', [80, 95, 50]]]),
     conc: loadMap(renderer, 'concrete_wall_008', 'diff', true, [160, 158, 150]),
     concN: loadMap(renderer, 'concrete_wall_008', 'nor_gl', false),
   };
@@ -86,6 +120,7 @@ export function shoreTextures(renderer) {
 
 const HASH_GLSL = /* glsl */`
 float shHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float shNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(shHash(i), shHash(i + vec2(1.0, 0.0)), f.x), mix(shHash(i + vec2(0.0, 1.0)), shHash(i + vec2(1.0, 1.0)), f.x), f.y); }
 `;
 
 // ====================================================================== ground (land) material
@@ -96,15 +131,19 @@ float shHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453
  * noise (15 m and 90 m aerial photo textures + 2 m detail with normal map near the camera).
  * Land class + grid uniforms are filled in later by Waterfront.build (bakeLandClass).
  */
-export function createGroundMaterial(urbanMap, renderer) {
+export function createGroundMaterial(urbanMap, renderer, { lawn = false } = {}) {
   const tx = shoreTextures(renderer);
   const m = new THREE.MeshStandardMaterial({ map: urbanMap, roughness: 0.95, metalness: 0 });
   const u = {
     uClass: { value: null }, uClassRect: { value: new THREE.Vector4(0, 0, 1, 1) },
     uGrid: { value: new THREE.Vector4(0, 0, 1e6, 0) }, uAng: { value: new THREE.Vector4() },
     uBlock: { value: new THREE.Vector3(128, 92, 9.5) }, uCity: { value: new THREE.Vector4(-1e6, -1e6, 1e6, 1e6) },
-    uDry: { value: tx.dry }, uAer: { value: tx.aer }, uTer: { value: tx.ter }, uRock: { value: tx.rock },
+    uLand: { value: tx.land }, uRock: { value: tx.rock },
     uNight: { value: 0 },
+    // the verge class (Verge.js): off until MapWorld's `verge` bakes it; 1 everywhere in its box, 2 by the urban weight
+    uVergeOn: { value: 0 }, uVerge: { value: null }, uVergeRect: { value: new THREE.Vector4(0, 0, 1, 1) },
+    uVergeOut: { value: 0 }, // 1: past a map's outline the land goes on (Edges.js marks it in the verge texture)
+    uVGrass: { value: null }, uVConc: { value: null }, uVSize: { value: new THREE.Vector2(2, 1.8) },
   };
   m.userData.u = u;
   m.onBeforeCompile = (sh) => {
@@ -115,9 +154,10 @@ export function createGroundMaterial(urbanMap, renderer) {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
 uniform sampler2D uClass; uniform vec4 uClassRect; uniform vec4 uGrid; uniform vec4 uAng; uniform vec3 uBlock; uniform vec4 uCity;
-uniform sampler2D uDry; uniform sampler2D uAer; uniform sampler2D uTer; uniform sampler2D uRock; uniform float uNight;
+uniform highp sampler2DArray uLand; uniform sampler2D uRock; uniform float uNight;
+uniform float uVergeOn; uniform float uVergeOut; uniform sampler2D uVerge; uniform vec4 uVergeRect; uniform sampler2D uVGrass; uniform sampler2D uVConc; uniform vec2 uVSize;
 varying vec3 vGWP; varying vec3 vGWN;
-${HASH_GLSL}`)
+${HASH_GLSL}${lawn ? LAWN : ''}`)
       .replace('#include <map_fragment>', /* glsl */`#include <map_fragment>
 float gNat = 0.0, gDet = 0.0, gStreet = 0.0;
 {
@@ -143,7 +183,7 @@ float gNat = 0.0, gDet = 0.0, gStreet = 0.0;
     float street = 1.0 - smoothstep(uBlock.z - 2.5 - aaw, uBlock.z - 2.5 + aaw, ed);
     float kerb = (1.0 - smoothstep(uBlock.z - aaw, uBlock.z + 0.5 + aaw, ed)) - street;
     float yard = shHash(id * 1.37 + floor((f.x / uBlock.x + 0.5) * 4.0) * 3.1);
-    float tn = texture2D(uTer, p / 41.0).g;
+    float tn = texture(uLand, vec3(p / 41.0, 2.0)).g;
     vec3 lot = mix(vec3(0.10, 0.10, 0.095), vec3(0.06, 0.075, 0.04), smoothstep(0.35, 0.75, tn * 0.7 + yard * 0.5));
     vec3 pat = mix(lot, vec3(0.2, 0.195, 0.185), clamp(kerb, 0.0, 1.0));
     pat = mix(pat, vec3(0.035, 0.035, 0.038) * (0.85 + 0.3 * tn), street);
@@ -153,13 +193,13 @@ float gNat = 0.0, gDet = 0.0, gStreet = 0.0;
   vec3 nat = built;
   if (urban < 0.995) {
     vec2 dx = dFdx(p), dy = dFdy(p);
-    vec3 ter = textureGrad(uTer, p / 90.0, dx / 90.0, dy / 90.0).rgb;
-    float big = textureGrad(uTer, p / 733.0 + 0.37, dx / 733.0, dy / 733.0).g;
-    vec3 aer = textureGrad(uAer, p / 15.0, dx / 15.0, dy / 15.0).rgb;
+    vec3 ter = textureGrad(uLand, vec3(p / 90.0, 2.0), dx / 90.0, dy / 90.0).rgb;
+    float big = textureGrad(uLand, vec3(p / 733.0 + 0.37, 2.0), dx / 733.0, dy / 733.0).g;
+    vec3 aer = textureGrad(uLand, vec3(p / 15.0, 1.0), dx / 15.0, dy / 15.0).rgb;
     float det = 1.0 - smoothstep(45.0, 200.0, dist);
     vec3 grass = aer * vec3(1.2, 1.02, 0.66);
     if (det > 0.0) {
-      vec3 dry = textureGrad(uDry, p / 2.0, dx / 2.0, dy / 2.0).rgb;
+      vec3 dry = textureGrad(uLand, vec3(p / 2.0, 0.0), dx / 2.0, dy / 2.0).rgb;
       grass = mix(grass, dry * vec3(0.95, 0.9, 0.78), det * 0.7);
       grass *= 0.86 + 0.28 * dry.g / max(0.05, dot(dry, vec3(0.333))) * det; // fake micro relief
     }
@@ -180,10 +220,76 @@ float gNat = 0.0, gDet = 0.0, gStreet = 0.0;
     gNat = 1.0 - urban; gDet = det;
   }
   diffuseColor.rgb = mix(nat, built, urban);
+  if (uVergeOn > 0.5) { // the verge: mown grass, rough grass, gravel or a concrete apron by context, never the bare base (Verge.js)
+    vec2 vu = (p - uVergeRect.xy) * uVergeRect.zw;
+    vec4 vc = texture2D(uVerge, vu); // a: ground the map's land use says something about (natural land class or not)
+    float vin = step(0.0, vu.x) * step(vu.x, 1.0) * step(0.0, vu.y) * step(vu.y, 1.0);
+    // past a map's outline (uVergeOut, Edges.js): the texels it marks (g = b = 1: gravel and rough grass never meet; a,
+    // the distance out / 400 m; r, a car park) and all past the box
+    float far = 0.0, fd = 1.0;
+    if (uVergeOut > 0.5) {
+      vec2 ov = max(-vu, vu - 1.0) / uVergeRect.zw;
+      far = vin < 0.5 ? 1.0 : smoothstep(0.6, 0.95, min(vc.g, vc.b));
+      fd = min(1.0, vc.a + max(0.0, max(ov.x, ov.y)) / 400.0);
+    }
+    // (not over the context ring's painted streets and yards past the city's box: they are its ground there)
+    float vw = (uVergeOn > 1.5 ? max(urban, smoothstep(0.3, 0.7, vc.a)) : 1.0) * (inCity ? 1.0 : 1.0 - cls.a) * vin * (1.0 - far);
+    if (vw > 0.0) {
+      float conc = smoothstep(0.3, 0.7, vc.r), grav = smoothstep(0.3, 0.7, vc.g), rough = smoothstep(0.3, 0.7, vc.b);
+      vec3 gr = texture2D(uVGrass, p / uVSize.x).rgb;
+      float mac = texture2D(uVGrass, p * (0.061 / uVSize.x) + 0.27).g, mac2 = texture2D(uVGrass, p * (0.013 / uVSize.x) + 0.61).r;
+      gr *= (0.75 + 0.6 * mac) * mix(vec3(1.0), vec3(1.08, 1.0, 0.82), smoothstep(0.1, 0.3, mac2));
+      // rough: unmown grass gone to straw in patches, earth showing through; gravel: grey stone, worn to earth in tracks
+      vec3 rg = gr * mix(vec3(0.62, 0.78, 0.36), vec3(1.05, 0.92, 0.55), smoothstep(0.35, 0.65, mac2)) * (0.8 + 0.4 * texture2D(uVGrass, p * (0.23 / uVSize.x) + 0.5).g);
+      vec3 earth = mix(vec3(dot(urb, vec3(0.333))), urb, 0.5) * vec3(1.2, 1.08, 0.9);
+      float n1 = shNoise(p / 9.0) * 0.65 + shNoise(p / 2.3 + 5.1) * 0.35, n2 = shNoise(p / 31.0 + 1.7); // patches of metres, tens of metres
+      rg *= 0.8 + 0.4 * n2;
+      rg = mix(rg, earth, smoothstep(0.62, 0.8, n1) * 0.6);
+      vec3 rk = texture2D(uRock, p / 1.3).rgb; // the rock photo at a small scale: crushed stone
+      vec3 gv = vec3(dot(rk, vec3(0.333))) * vec3(0.98, 0.95, 0.88) * (0.7 + 0.5 * n2) * (0.85 + 0.3 * n1); // mottled: tipped loads
+      vec3 dirt = vec3(0.30, 0.205, 0.14) * (0.75 + 0.5 * shNoise(p / 1.7)) * (0.85 + 0.3 * dot(rk, vec3(0.333)));
+      vec2 pr = mat2(0.8, -0.6, 0.6, 0.8) * p; // (turned: no grid in the patches)
+      gv = mix(gv, dirt, smoothstep(0.45, 0.8, shNoise(pr / 14.0 + 3.3) * 0.7 + n1 * 0.3) * 0.8); // bare earth between the stone
+      gv *= 1.0 - 0.25 * smoothstep(0.55, 0.85, shNoise(pr / 5.0 + 9.1));                        // damp, rutted patches
+      ${lawn ? 'gr = gLawn(gr, p, 0.0); // a fresh mown green (Ground.js)' : 'gr *= vec3(0.74, 1.0, 0.52); // mown: greener than the map\'s leaf litter'}
+      vec3 co = vec3(dot(texture2D(uVConc, p / uVSize.y).rgb, vec3(0.333))) * vec3(0.97, 0.96, 0.94) * (0.95 + 0.25 * mac) * 1.15; // grey: the tinted map read as dirt
+      diffuseColor.rgb = mix(diffuseColor.rgb, mix(mix(mix(gr, rg, rough), gv, grav), co, conc), vw);
+      gNat *= 1.0 - vw; gStreet *= 1.0 - vw;
+    }
+    if (far > 0.0) { // a city's outskirts seen from above, under the houses Edges.js places on the same grid's streets
+      vec2 r = p - uGrid.xy;
+      float a = uAng[r.x >= 0.0 ? (r.y >= 0.0 ? 0 : 1) : (r.y >= 0.0 ? 3 : 2)];
+      vec2 ua = vec2(cos(a), sin(a)), gc = vec2(dot(r, ua), dot(r, vec2(-ua.y, ua.x))) / uBlock.xy;
+      vec2 e = uBlock.xy * (0.5 - abs(gc - floor(gc + 0.5)));                 // m to the streets' centre lines
+      float ed = min(e.x, e.y), aw = max(0.6, fwidth(ed)), fw = max(fwidth(p.x), fwidth(p.y));
+      float st = (1.0 - smoothstep(4.0 - aw, 4.0 + aw, ed)) * smoothstep(0.12, 0.22, fd); // 8 m wide, from past the tree line
+      // tree canopy in clumps over the lawns, more of it further out: crowns of about 8 m lit on top (the pattern fades to
+      // its mean where a pixel covers a crown)
+      float det = 1.0 - smoothstep(1.5, 5.0, fw), d1 = 1.0, hc = 0.5;
+      vec2 cp = p / 8.0, ci = floor(cp), cf = cp - ci;
+      if (det > 0.0) for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+        vec2 o = vec2(float(i), float(j)), h = vec2(shHash(ci + o), shHash(ci + o + 17.17)), dd = o + 0.15 + 0.7 * h - cf;
+        float q = dot(dd, dd);
+        if (q < d1) { d1 = q; hc = h.x; }
+      }
+      float dome = mix(0.5, 1.0 - smoothstep(0.04, 0.55, d1), det);
+      float wood = shNoise(p / 160.0) * 0.55 + shNoise(p / 53.0 + 3.7) * 0.3 + shNoise(p / 17.0 + 8.1) * 0.15 + (dome - 0.5) * 0.08;
+      float th = mix(0.47, 0.37, smoothstep(0.05, 0.8, fd)), can = smoothstep(th - 0.025, th + 0.025, wood);
+      vec3 cc = mix(vec3(0.04, 0.066, 0.022), vec3(0.085, 0.125, 0.04), dome) * mix(vec3(1.0), mix(vec3(0.85, 0.95, 1.1), vec3(1.15, 1.05, 0.8), hc), det);
+      vec3 fc = texture2D(uVGrass, p / uVSize.x).rgb * (0.85 + 0.3 * shNoise(p / 23.0));
+      ${lawn ? 'fc = gLawn(fc, p, 0.0); // the lawns, as the verge\'s' : 'fc *= vec3(0.74, 1.0, 0.52);'}
+      float lot = vin * vc.r;
+      fc = mix(fc, vec3(0.095, 0.095, 0.09) * (0.9 + 0.2 * shNoise(p / 4.0)), lot);
+      fc = mix(fc, vec3(0.042, 0.042, 0.046), st);
+      fc = mix(fc, cc, can * (1.0 - 0.6 * st) * (1.0 - lot));
+      diffuseColor.rgb = mix(diffuseColor.rgb, fc, far);
+      gNat *= 1.0 - far; gStreet = mix(gStreet, st * (1.0 - can), far);
+    }
+  }
 }`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.0, 0.62, 0.32) * (0.05 * uNight * gStreet);');
   };
-  m.customProgramCacheKey = () => 'roadster-ground-3';
+  m.customProgramCacheKey = () => `roadster-ground-9${lawn ? 'l' : ''}`;
   return m;
 }
 
@@ -435,7 +541,7 @@ function createRockMaterial(renderer, level) {
 }
 
 // low city blocks (instanced boxes): facade window grid, lit at night
-function createBlockMaterial({ compress = false } = {}) {
+export function createBlockMaterial({ compress = false } = {}) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, vertexColors: compress });
   const u = { uNight: { value: 0 }, uFar: { value: 6000 } };
   m.userData.u = u;
@@ -580,6 +686,7 @@ export class Waterfront {
     const edges = [];
     const rnd = mulberry32(4401);
     const DEPTH = { city: 1.2, pier: 1.8 };
+    const atDeck = this.atDeck = deckEnds(world);
     const polys = [...world.landPolys.map((L) => ({ ring: L.ring, pier: false })), ...(world.pierPolys || []).map((L) => ({ ring: L.ring, pier: true }))];
     let tris0 = 0;
     for (const P of polys) {
@@ -618,7 +725,7 @@ export class Waterfront {
             const yU = minTop - fas;
             buf.quad([p[0], yU, p[1]], [q[0], yU, q[1]], [q[0], hq, q[1]], [p[0], hp, p[1]], N, [kc, 0, tint], [[up, yU], [uq, yU], [uq, hq], [up, hp]]);
           }
-          if (kind !== 'natural') { // coping: lip + top strip
+          if (kind !== 'natural' && !atDeck((p[0] + q[0]) / 2, (p[1] + q[1]) / 2)) { // coping: lip + top strip
             const lo = 0.07, li = 0.38, yc = 0.09;
             buf.quad([p[0] + ox * lo, hp - 0.2, p[1] + oz * lo], [q[0] + ox * lo, hq - 0.2, q[1] + oz * lo], [q[0] + ox * lo, hq + yc, q[1] + oz * lo], [p[0] + ox * lo, hp + yc, p[1] + oz * lo], N, [kc, 1, tint], [[up, hp - 0.2], [uq, hq - 0.2], [uq, hq + yc], [up, hp + yc]]);
             buf.quad([p[0] + ox * lo, hp + yc, p[1] + oz * lo], [q[0] + ox * lo, hq + yc, q[1] + oz * lo], [q[0] - ox * li, hq + yc, q[1] - oz * li], [p[0] - ox * li, hp + yc, p[1] - oz * li], [0, 1, 0], [kc, 1, tint], [[up, 0], [uq, 0], [uq, 0.45], [up, 0.45]]);
@@ -689,6 +796,7 @@ export class Waterfront {
         const [x, z] = along(s);
         if (!outsideWater(x, z, E.ox, E.oz)) continue;
         const bx = x - E.ox * 0.6, bz = z - E.oz * 0.6, y = S.heightAt(bx, bz) + 0.08;
+        if (this.atDeck(bx, bz)) continue;
         if (rnd() < 0.65) {
           buf.cyl(bx, bz, y, y + 0.42, 0.16, 5, iron, iron, -99);
           buf.cyl(bx, bz, y + 0.42, y + 0.5, 0.23, 5, iron, iron, -99, true);
@@ -705,7 +813,7 @@ export class Waterfront {
         let prev = null;
         for (let s = 0.6; s < E.L - 0.3; s += 4.0) {
           const [x, z] = along(s);
-          if (!outsideWater(x, z, E.ox, E.oz)) { prev = null; continue; }
+          if (!outsideWater(x, z, E.ox, E.oz) || this.atDeck(x, z)) { prev = null; continue; }
           const px = x - E.ox * 0.2, pz = z - E.oz * 0.2, y = S.heightAt(px, pz) + 0.1;
           buf.cyl(px, pz, y, y + 1.05, 0.035, 3, rail, rail, -99);
           posts++;
@@ -756,7 +864,6 @@ export class Waterfront {
     mesh.name = 'pier-dressing'; mesh.receiveShadow = true; mesh.castShadow = false;
     mesh.matrixAutoUpdate = false; mesh.updateMatrix();
     mesh.geometry.computeBoundingBox();
-    this.dressMesh = mesh;
     this.group.add(mesh);
     Object.assign(this.stats, { piles, fenders, bollards, railPosts: posts, moored, dressTris: buf.idx.length / 3 });
   }
@@ -1055,10 +1162,11 @@ export class Waterfront {
     if (this.water) this.water.update(time, night);
     if (this.o.world.loaded) this._updatePiers(cam);
     if (cam) { // detail LOD: sub-pixel from high up / far away, and they are always-drawn merged meshes
-      if (this.dressMesh) {
-        const bb = this.dressMesh.geometry.boundingBox;
-        const dx = Math.max(bb.min.x - cam.x, 0, cam.x - bb.max.x), dz = Math.max(bb.min.z - cam.z, 0, cam.z - bb.max.z);
-        this.dressMesh.visible = cam.y < 320 && Math.hypot(dx, dz) < 1600;
+      const dress = this.group.getObjectByName('pier-dressing'); // the mesh, or MapWorld's tiles of it
+      if (dress) for (const m of dress.isMesh ? [dress] : dress.children) {
+        const g = m.geometry, bb = g.boundingBox || (g.computeBoundingBox(), g.boundingBox), x = cam.x - m.position.x, z = cam.z - m.position.z; // tiles sit at their centre
+        const dx = Math.max(bb.min.x - x, 0, x - bb.max.x), dz = Math.max(bb.min.z - z, 0, z - bb.max.z);
+        m.visible = cam.y < 320 && Math.hypot(dx, dz) < 1600;
       }
       if (this.rockMesh) this.rockMesh.visible = cam.y < 250;
     }
@@ -1081,8 +1189,8 @@ export class Waterfront {
 
 // ====================================================================== far land
 /**
- * Mesh of farland.json outside the map square: terrain (sea cells dropped, coast cells kept with the sea
- * vertices pushed under the water), a crack-filling curtain along the square's edge, city blocks on the flats
+ * Mesh of farland.json outside the map's outer box (MapData outerBake): terrain (sea cells dropped, coast cells kept with
+ * the sea vertices pushed under the water), a crack-filling curtain along the box's edge, city blocks on the flats
  * (denser / taller in `clusters`) and container cranes along the `cranes.region` waterfront. Triangles are
  * emitted far -> near from the map centre (painter order for the depth-compressed part).
  * F (bake frame): natural(bx, bz) -> no city (e.g. a national park headland), urbanMax(bx, bz) -> height (m) above
@@ -1091,14 +1199,15 @@ export class Waterfront {
  */
 export function buildFarLand(j, world, level, F = {}) {
   const off = world.offset || { x: 0, z: 0 };
-  const HALF = (world.data && world.data.outer ? world.data.outer : 9000) / 2;
+  const ob = outerBake(world.data); // the map's outer box (bake frame): the far land lies outside it
   const n = j.nx, cell = j.cell, x0 = j.origin[0], z0 = j.origin[1];
   const H = j.h;
   const S = world.surface;
   const OB = world.outerBox;
   const hAt = (i, k) => H[clamp(k, 0, n - 1) * n + clamp(i, 0, n - 1)];
-  const inBox = (bx, bz) => bx > -HALF + 1 && bx < HALF - 1 && bz > -HALF + 1 && bz < HALF - 1;
-  const onBoxEdge = (bx, bz) => Math.abs(Math.abs(bx) - HALF) < 1 && Math.abs(bz) <= HALF + 1 || Math.abs(Math.abs(bz) - HALF) < 1 && Math.abs(bx) <= HALF + 1;
+  const inBox = (bx, bz) => bx > ob.minX + 1 && bx < ob.maxX - 1 && bz > ob.minZ + 1 && bz < ob.maxZ - 1;
+  const onBoxEdge = (bx, bz) => (Math.abs(bx - ob.minX) < 1 || Math.abs(bx - ob.maxX) < 1) && bz >= ob.minZ - 1 && bz <= ob.maxZ + 1
+    || (Math.abs(bz - ob.minZ) < 1 || Math.abs(bz - ob.maxZ) < 1) && bx >= ob.minX - 1 && bx <= ob.maxX + 1;
   const SEA_Y = level - 14;
   // ---- vertex heights (world y)
   const Y = new Float32Array(n * n), U = new Float32Array(n * n);
@@ -1148,7 +1257,7 @@ export function buildFarLand(j, world, level, F = {}) {
   // terrain cells outside the square
   for (let k = 0; k < n - 1; k++) for (let i = 0; i < n - 1; i++) {
     const bx0 = x0 + i * cell, bz0 = z0 + k * cell, bx1 = bx0 + cell, bz1 = bz0 + cell;
-    if (bx0 >= -HALF - 1 && bx1 <= HALF + 1 && bz0 >= -HALF - 1 && bz1 <= HALF + 1) continue;
+    if (bx0 >= ob.minX - 1 && bx1 <= ob.maxX + 1 && bz0 >= ob.minZ - 1 && bz1 <= ob.maxZ + 1) continue;
     const hs = [hAt(i, k), hAt(i + 1, k), hAt(i, k + 1), hAt(i + 1, k + 1)];
     if (hs.every((h) => h <= 0.5)) continue;
     const d = Math.hypot((bx0 + cell / 2) - off.x - cxm, (bz0 + cell / 2) - off.z - czm);
@@ -1183,7 +1292,7 @@ export function buildFarLand(j, world, level, F = {}) {
   const G = 230;
   let blocks = 0;
   outer: for (let bz = z0 + G; bz < -z0 - G; bz += G) for (let bx = x0 + G; bx < -x0 - G; bx += G) {
-    if (Math.abs(bx) < HALF + 150 && Math.abs(bz) < HALF + 150) continue;
+    if (bx > ob.minX - 150 && bx < ob.maxX + 150 && bz > ob.minZ - 150 && bz < ob.maxZ + 150) continue;
     const px = bx + (rnd() - 0.5) * G * 0.7, pz = bz + (rnd() - 0.5) * G * 0.7;
     const h = sampleH(px, pz);
     if (h < 1.5 || natural(px, pz)) continue;

@@ -24,6 +24,7 @@
 //   const i = pool.add(); pool.setTRS(i, x, 0, z, yaw, 1.2); pool.setColor(i, 1, 0.5, 0.2);
 import * as THREE from 'three';
 import { touchRange, newRange } from './bufferRanges.js';
+import { movingCaster } from './ShadowCache.js';
 
 const INSTANCE_PREV_DEFINE = 'ENGINE_GBUFFER_INSTANCE_PREV';
 
@@ -77,7 +78,7 @@ export class InstancedPool {
     this.mesh = new THREE.InstancedMesh(geometry, material, this.capacity);
     this.mesh.count = 0;
     this.mesh.name = o.name || 'instancedPool';
-    if (o.castShadow) this.mesh.castShadow = true;
+    if (o.castShadow) { this.mesh.castShadow = true; movingCaster(this.mesh); } // instances move: never in a shadow cache
     if (o.receiveShadow !== false) this.mesh.receiveShadow = true;
     if (this.dynamic) this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     if (o.colors) {

@@ -30,19 +30,29 @@
 // No allocation per update.
 //
 // The spec: ROAD_CAR_SPEC with length / width / height, axleFront / axleRear, halfTrack and wheelRadius from the body
-// (VEHICLE_SPECS), mass scaled by the body's volume against ROAD_CAR_SPEC's 4.3 x 1.8 x 1.45 m, yaw inertia by mass
-// and plan size, cgHeight by height. Everything else (power, grip, suspension) is ROAD_CAR_SPEC's: spread to tune,
+// (VEHICLE_SPECS), mass scaled by the body's volume against ROAD_CAR_SPEC's 4.3 x 1.8 x 1.45 m (at most 2,600 kg), yaw inertia by mass
+// and plan size, cgHeight by height; a body 2 m tall or more is a van on light-truck tyres (VAN_TYRES: less grip, so
+// it stops from 100 km/h in ~41 m, a step van of 2.7 m or more in ~44 m, against ~37 m for a car). Everything else
+// (power, suspension) is ROAD_CAR_SPEC's: spread to tune,
 // `new VehicleController({ ...visual.spec, motorPower: 200e3 })`, keeping the geometry fields.
 import * as THREE from 'three';
 import { makeVehicleParts, createVehicleMaterial, VEHICLE_SPECS, VEHICLE_HD_TYPES } from './Vehicles.js';
 import { ROAD_CAR_SPEC } from '../physics/VehicleController.js';
+import { LIVERIES, liveryById, liveryCell } from './Liveries.js';
+import { movingCaster } from '../render/ShadowCache.js';
 
 const ORDER = ['FL', 'FR', 'RL', 'RR'];   // VehicleController's wheel order
 const REF = ROAD_CAR_SPEC;
+// a big van's kerb mass: the box volume overstates a tall, hollow body (a high-roof van came to 3.8 t and barely moved)
+const MAX_MASS = 2600;
+// light-truck tyres by body height (m): [from height, mu]; brakeDecel stays above the grip, so full pedal is ABS-limited
+const VAN_TYRES = [[2.7, 0.84], [2.0, 0.9]];
 
 /**
  * @typedef {object} CarVisualOptions
- * @property {THREE.ColorRepresentation} [color=0xb81e1e]  body paint (sRGB hex / CSS string / THREE.Color)
+ * @property {THREE.ColorRepresentation} [color=0xb81e1e]  body paint (sRGB hex / CSS string / THREE.Color); with a livery,
+ *                                            its paint by default
+ * @property {string|null} [livery=null]       a van's livery: an id from LIVERIES (Liveries.js) that fits the type
  * @property {boolean} [castShadow=true]       body, glass and wheels cast sun shadows
  * @property {boolean} [contactShadow=true]    the soft shadow quad under the body
  * @property {number} [shadowOpacity=0.75]     contact shadow strength
@@ -86,14 +96,16 @@ export function carSpecFor(type) {
   if (!V) throw new Error(`carSpecFor: unknown vehicle type '${type}' (VEHICLE_HD_TYPES: ${VEHICLE_HD_TYPES.join(', ')})`);
   const zF = -V.L / 2 + V.ohF, zR = zF + V.WB;
   const vol = (V.L * V.W * V.H) / (REF.length * REF.width * REF.height);
-  const mass = Math.round(REF.mass * vol / 5) * 5;
+  const mass = Math.min(MAX_MASS, Math.round(REF.mass * vol / 5) * 5);
   const plan = (V.L * V.L + V.W * V.W) / (REF.length * REF.length + REF.width * REF.width);
   const r3 = (x) => Math.round(x * 1000) / 1000;
+  const van = VAN_TYRES.find(([h]) => V.H >= h);
   return {
     ...REF,
+    ...(van && { mu: van[1] }),
     mass,
     length: V.L, width: V.W, height: V.H,
-    axleFront: r3(zF), axleRear: r3(zR), halfTrack: r3(V.track / 2),
+    axleFront: r3(zF), axleRear: r3(zR), halfTrack: r3(V.track / 2), ...(V.trackRear && { halfTrackRear: r3(V.trackRear / 2) }),
     wheelRadius: V.wheelR,
     cgHeight: r3(REF.cgHeight * V.H / REF.height),
     yawInertia: Math.round(REF.yawInertia * (mass / REF.mass) * plan),
@@ -151,7 +163,11 @@ export function createCarVisual(type = 'hatchback', opts = {}) {
   if (!VEHICLE_HD_TYPES.includes(type)) {
     throw new Error(`createCarVisual: '${type}' has no HD build with separate wheels (use one of ${VEHICLE_HD_TYPES.join(', ')})`);
   }
-  const { color = 0xb81e1e, castShadow = true, contactShadow = true, shadowOpacity = 0.75 } = opts;
+  const { livery = null, castShadow = true, contactShadow = true, shadowOpacity = 0.75 } = opts;
+  const lv = livery ? liveryById(livery) : null;
+  if (livery && !(lv && lv.fits.includes(type))) throw new Error(`createCarVisual: livery '${livery}' does not fit '${type}' (fits: ${LIVERIES.filter((l) => l.fits.includes(type)).map((l) => l.id).join(', ') || 'none'})`);
+  const paint = (c) => { const col = new THREE.Color(c); const k = lv ? liveryCell(type, lv) : -1; if (k >= 0) col.r += 2 * (k + 1); return col; }; // liveryColor
+  const color = opts.color ?? (lv ? lv.paint : 0xb81e1e);
   const parts = makeVehicleParts(type, { lod: 'hd' });
   const spec = carSpecFor(type);
   const V = VEHICLE_SPECS[type];
@@ -174,7 +190,7 @@ export function createCarVisual(type = 'hatchback', opts = {}) {
     return m;
   };
   const body = one(parts.body, matBody, 'body');
-  body.setColorAt(0, new THREE.Color(color));
+  body.setColorAt(0, paint(color));
   const glass = one(parts.glass, matGlass, 'glass');
   glass.castShadow = false;
   const interior = new THREE.Mesh(parts.interior, matPlain);
@@ -198,7 +214,7 @@ export function createCarVisual(type = 'hatchback', opts = {}) {
   // constant colour, switched by visibility: PostFX.track() gives a shared material a per-mesh copy, so a colour set on
   // revMat later would not reach the quads
   const revMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 0.96, 0.88).multiplyScalar(2.6) });
-  const reverseLamps = findReverseLamps(parts.body).map((b) => {
+  const reverseLamps = (parts.reverse || findReverseLamps(parts.body)).map((b) => {
     const q = new THREE.Mesh(new THREE.PlaneGeometry(b[2] - b[0], b[3] - b[1]), revMat);
     q.position.set((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, b[4] + 0.002); // the plane faces +Z (backward): no turn
     q.name = 'reverseLamp'; q.visible = false;
@@ -222,6 +238,7 @@ export function createCarVisual(type = 'hatchback', opts = {}) {
   const wr = spec.wheelRadius;
   const setDark = (u) => { matBody.userData.u.uDark.value = u; matPlain.userData.u.uDark.value = u; matGlass.userData.u.uDark.value = u; };
 
+  movingCaster(root); // drawn over a cached shadow map every frame (render/ShadowCache.js)
   /** @type {CarVisual} */
   const visual = {
     root, body, glass, interior, wheels, spinners, shadow, reverseLamps, spec, type,
@@ -277,7 +294,7 @@ export function createCarVisual(type = 'hatchback', opts = {}) {
         shadow.matrixWorldNeedsUpdate = true;
       }
     },
-    setColor(c) { body.setColorAt(0, new THREE.Color(c)); body.instanceColor.needsUpdate = true; },
+    setColor(c) { body.setColorAt(0, paint(c)); body.instanceColor.needsUpdate = true; },
     dispose() {
       for (const g of [parts.body, parts.glass, parts.interior, ...Object.values(parts.wheels), ...Object.values(parts.calipers)]) g.dispose();
       for (const q of reverseLamps) q.geometry.dispose();

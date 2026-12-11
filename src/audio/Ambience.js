@@ -7,8 +7,7 @@
 //   amb.update(dt, { speedN, altitude });                              // per frame (cheap: a few setTargetAtTime)
 //   amb.gull(1);                                                       // trigger a call by hand
 import { noiseBuffer, NoiseVoice, LFO, makeGain, playTone } from './Synth.js';
-
-function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+import { clamp } from '../core/mathDet.js';
 
 export class CityAmbience {
   /**

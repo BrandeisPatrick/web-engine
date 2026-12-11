@@ -99,6 +99,7 @@ import { Vector3, Quaternion, Matrix4 } from 'three';
 import { capsule } from '../physics/dynamics/shapes.js';
 import { jointAtan2 } from '../physics/dynamics/joints.js';
 import { layerOf } from '../physics/PhysicsWorld.js';
+import { clamp } from '../core/mathDet.js';
 
 /** Joint limits by joint name (the child segment's joint): { swing, twist } -> BALL, [lo, hi] -> HINGE (flexion). */
 export const DEFAULT_LIMITS = Object.freeze({
@@ -244,7 +245,6 @@ const _qc = new Quaternion(), _qb = new Quaternion(), _q = new Quaternion(), _qt
 const _sc = new Float64Array(2);
 const _W = new Matrix4(), _inv = new Matrix4();
 const Y = new Vector3(0, 1, 0);
-const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 
 export class Ragdoll {
   /**

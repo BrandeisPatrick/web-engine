@@ -74,6 +74,19 @@ export function skipStartCard(search) {
 }
 
 /**
+ * The frame-rate cap the page must run (Engine.setFrameRate) over the tier's: `?fps=30|0`, else 0 (uncapped) in an
+ * automated browser (navigator.webdriver: every measuring script runs uncapped), else null (the tier's).
+ * @param {string} [search]
+ * @returns {number | null}
+ */
+export function forcedFrameRate(search) {
+  const s = search ?? (typeof location !== 'undefined' ? location.search : '');
+  const v = new URLSearchParams(s).get('fps');
+  if (v !== null && v !== '' && +v >= 0) return +v;
+  return typeof navigator !== 'undefined' && navigator.webdriver ? 0 : null;
+}
+
+/**
  * True when the URL runs the perf bench (`?bench=1`): the shell then never pauses by itself.
  * @param {string} [search]
  * @returns {boolean}

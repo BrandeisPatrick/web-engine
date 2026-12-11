@@ -21,6 +21,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RBIT, samplePolyline } from '@vibe/engine/world';
+import { markCompressible, CulledBatchedMesh } from '@vibe/engine/render';
 
 function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
@@ -68,7 +69,7 @@ export async function buildStreetKit(o) {
   const tex = (f, srgb) => new Promise((res) => tl.load(tdir + f, (t) => { t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = desk ? 8 : 4; t.generateMipmaps = true; t.needsUpdate = true; res(t); }, undefined, () => res(null)));
   const [gltf, diff, nor, arm] = await Promise.all([
     new GLTFLoader().loadAsync(`${dir}street.gltf`).catch((e) => { console.warn('[street] kit failed to load', e); return null; }),
-    tex('atlas_diff.jpg', true), tex('atlas_nor.jpg', false), tex('atlas_arm.jpg', false),
+    tex('atlas_diff.jpg', true).then((t) => t && markCompressible(t, 'rgb')), tex('atlas_nor.jpg', false), tex('atlas_arm.jpg', false).then((t) => t && markCompressible(t, 'rgb')), // the normals stay RGBA8: they lie in the wet road
   ]);
   if (!gltf || !diff) return null;
   const AT = gltf.parser.json.asset.extras.atlas; // name -> [u, v, w, h] (image space, v down)
@@ -80,8 +81,8 @@ export async function buildStreetKit(o) {
   const sw = (x, z) => !!(raster && raster.get(x, z) & RBIT.SIDEWALK);
   const isRoad = (x, z) => !!(raster && raster.get(x, z) & RBIT.ROAD);
   const isBld = (x, z) => !!(raster && raster.get(x, z) & RBIT.BUILDING);
-  const gy = (x, z) => world.getGroundHeight(x, z);
   const base = (x, z) => (world._groundAt ? world._groundAt(x, z) : 0);
+  const gy = (x, z) => world.getGroundHeight(x, z, base(x, z)); // the street's surface, not a deck over it (a pile under the bus ramps stood on them)
   const C = o.center || { x: 0, z: 0 }, RAD2 = (o.radius || 1e9) ** 2;
   const inArea = (x, z) => (x - C.x) ** 2 + (z - C.z) ** 2 < RAD2;
   const mine = new Grid(4); // everything this kit placed above the ground
@@ -126,7 +127,7 @@ export async function buildStreetKit(o) {
       for (let i = 0; i < list.length; i++, k++) {
         const hide = type === 'hydrant' || type === 'trashCan' || type === 'meter';
         if (!hide) continue;
-        F.r2[k] = -1; F.vis[k] = 0; F.mesh.setVisibleAt(F.ids[k], false);
+        props.hideFurniture(k);
         if (type === 'meter') { list[i]._hidden = true; counts.metersHidden++; }
       }
     }
@@ -345,25 +346,32 @@ export async function buildStreetKit(o) {
   }
 
   // ---------------------------------------------------------------- Jersey barriers across the pedestrian plaza ends
+  // (a plaza's line often ends on the cross street's centre line: the row stands where the plaza leaves the carriageway,
+  // and no barrier stands on any carriageway, read from the road surface)
+  const onRoad = (x, z, pad) => !!raster && raster.any(x, z, pad, RBIT.ROAD | RBIT.SERVICE);
   for (const Rd of net.list) {
     if (!Rd || Rd.filler || Rd.st.cls !== 'pedestrian' || !Rd.pp || Rd.pp.L < 6) continue;
-    for (const s of [1.6, Rd.pp.L - 1.6]) {
-      const p = along(Rd, s, 0);
+    for (const end of [0, 1]) {
+      const sAt = (d) => (end ? Rd.pp.L - d : d), p = along(Rd, sAt(1.6), 0);
       if (!inArea(p.x, p.z)) continue;
       let traffic = false;
       net.segHash.forEachNear(p.x, p.z, 7, (sg) => { if (sg.road && sg.road !== Rd && !sg.road.st.minor && sg.road.st.drivable && sg.road.st.base !== 'service') traffic = true; });
       if (!traffic) continue;
-      const W = Math.min(Rd.st.hw, 9), n = Math.max(2, Math.round((W * 2) / 2.4));
+      const clear = (d) => { const q = along(Rd, sAt(d), 0); return !onRoad(q.x, q.z, 1.2); };
+      let d = 1.6;
+      while (d < Rd.pp.L / 2 && !clear(d)) d += 0.5;
+      if (d >= Rd.pp.L / 2) continue;
+      const s = sAt(d), W = Math.min(Rd.st.hw, 9), n = Math.max(2, Math.round((W * 2) / 2.4));
       for (let i = 0; i < n; i++) {
         if (R() < 0.15) continue; // a gap here and there
         const lat = (i + 0.5 - n / 2) * 2.4, q = along(Rd, s, lat);
-        if (busy(q.x, q.z, 0.9)) continue;
+        if (busy(q.x, q.z, 0.9) || onRoad(q.x, q.z, 1.2)) continue;
         const yaw = Math.atan2(-q.dz, q.dx) + Math.PI / 2 + (R() - 0.5) * 0.12;
         put('barrier', q.x, gy(q.x, q.z), q.z, yaw, 1);
         blobs.push([q.x, gy(q.x, q.z), q.z, yaw, 2.1, 0.75, 1]);
         const y = gy(q.x, q.z), ex = Math.abs(Math.cos(yaw)) * 0.8 + 0.25, ez = Math.abs(Math.sin(yaw)) * 0.8 + 0.25;
         world.colliders.add(q.x - ex, y - 0.2, q.x + ex, y + 1.1, q.z - ez, q.z + ez, 3);
-        mine.add(q.x, q.z); counts.barriers++;
+        mine.add(q.x, q.z); counts.barriers++; spots.barriers.push([q.x, q.z]);
       }
     }
   }
@@ -415,7 +423,7 @@ export async function buildStreetKit(o) {
   for (const n of need) { for (const g of [geo[n], geo[`${n}_lod1`]]) if (g) { maxV += g.attributes.position.count; maxI += g.index.count; } }
   for (const c of chunkList) { maxV += c.g.attributes.position.count; maxI += c.g.index.count; }
   const nInst = inst.length + chunkList.length;
-  const bm = new THREE.BatchedMesh(nInst, maxV, maxI, mat);
+  const bm = new CulledBatchedMesh(nInst, maxV, maxI, mat);
   bm.name = 'nyc-street-kit';
   const gid = (n) => { if (!geoms.has(n)) geoms.set(n, geo[n] ? bm.addGeometry(geo[n]) : -1); return geoms.get(n); };
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), P = new THREE.Vector3(), Sc = new THREE.Vector3(), col = new THREE.Color();
@@ -446,7 +454,7 @@ export async function buildStreetKit(o) {
   for (const c of chunkList) c.g.dispose();
   for (const g of Object.values(geo)) g.dispose();
   chunkList.length = 0; soups.clear();
-  bm.perObjectFrustumCulled = true; bm.sortObjects = false; bm.frustumCulled = false;
+  bm.frustumCulled = false;
   bm.castShadow = false; bm.receiveShadow = true;
   scene.add(bm);
   counts.instances = inst.length; counts.chunks = n - inst.length; counts.trisAll = Math.round(tris); inst.length = 0;

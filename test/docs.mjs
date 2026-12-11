@@ -1,5 +1,5 @@
 // Docs drift check: the agent and reader docs must name only things that exist. Fails when, in README.md, ENGINE.md,
-// AGENTS.md or docs/HOWTO.md (a file that does not exist yet is skipped):
+// AGENTS.md, docs/HOWTO.md, docs/CHECKS.md or docs/MAP_GUIDE.md (a file that does not exist yet is skipped):
 //   - a relative Markdown link points at a missing file, or at a heading anchor the target does not have
 //     (docs/DESIGN-NOTES.md is link-checked too);
 //   - a repository path in inline code (`src/...`, `samples/...`, `test/...`, `tools/...`, `bench/...`, `docs/...`,
@@ -20,7 +20,7 @@ import { dirname, join, normalize } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const DOCS = ['README.md', 'ENGINE.md', 'AGENTS.md', 'docs/HOWTO.md'];
+const DOCS = ['README.md', 'ENGINE.md', 'AGENTS.md', 'docs/HOWTO.md', 'docs/CHECKS.md', 'docs/MAP_GUIDE.md'];
 const LINK_ONLY = ['docs/DESIGN-NOTES.md'];
 const LAYERS = ['core', 'physics', 'render', 'anim', 'input', 'camera', 'audio', 'ui', 'world'];
 const TOP = ['src', 'samples', 'test', 'tools', 'bench', 'docs', '.github'];

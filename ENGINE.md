@@ -23,13 +23,13 @@ Order: core < physics < render < anim / input / camera / audio / ui < world. Low
 |---|---|---|
 | core | `@vibe/engine/core` | `Engine` (renderer, scene, camera, fixed-step loop, systems, resize, adaptive resolution: internal scale, then pixel ratio), `shadowPixelStore`, `Profiler`, `ProfilerOverlay`, `Events`, `Clock`, `Entity` / `EntitySystem`, `Assets`, `MathDet` and the `det*` functions, `PoseInterpolator` (render interpolation), quality tiers (`resolveQuality`, `QUALITY_TIERS`, `defineTier`), the bench harness (`createBenchHarness`, `readBenchParams`) |
 | physics | `@vibe/engine/physics` | `PhysicsWorld` (query hub), `VehicleController` + `ROAD_CAR_SPEC` / `ROADSTER_SPEC`, `Gearbox` (revs, gear, shifts, torque cut), `CharacterController`, `DynamicsWorld` (XPBD rigid bodies, joints, particles), `Cloth`, `Rope`, `SoftBody`, `Buoyancy`, `FracturedBody`, `DynamicsClient` (worker), the shape builders (`boxShape`, `sphereShape`, `capsuleShape`, ...) |
-| render | `@vibe/engine/render` | `Atmosphere`, `PostFX` and its passes, `GBuffer`, `ClusteredLights`, `NearestLights`, `GpuParticleSystem`, `ParticleSystem`, `TextureSets` / `loadTextureSet`, `registerRenderLoaders`, `InstancedPool`, `LODGroup`, impostors (`bakeImpostors`, `ImpostorBatch`), `DecalTrail`, `TyreFx`, `ChunkCuller`, `PhysicsDebug`, `ClothMesh` / `RopeMesh` / `SoftBodyMesh`, `FractureMesh`, LUT helpers |
+| render | `@vibe/engine/render` | `Atmosphere` (and its `ShadowCache`, `movingCaster`), `PostFX` and its passes, `GBuffer`, `ClusteredLights`, `NearestLights`, `GpuParticleSystem`, `ParticleSystem`, `TextureSets` / `loadTextureSet`, `registerRenderLoaders`, `InstancedPool`, `LODGroup`, impostors (`bakeImpostors`, `ImpostorBatch`), cluster LOD (`ClusterLODBatch`, `readClusterLOD`), `DecalTrail`, `TyreFx`, `ChunkCuller`, `OcclusionCuller`, `CulledBatchedMesh`, `PhysicsDebug`, `ClothMesh` / `RopeMesh` / `SoftBodyMesh`, `FractureMesh`, LUT helpers |
 | anim | `@vibe/engine/anim` | `AnimationController`, `TwoBoneIK`, `CCDIK`, `Ragdoll` |
 | input | `@vibe/engine/input` | `InputMap`, `CharacterInput`, `VehicleInput`, `SteeringAssist`, `VehicleHaptics`, `TouchControls`, `PointerLock`, `GamepadState`, the action presets (`CHARACTER_ACTIONS`, `VEHICLE_ACTIONS`) |
 | camera | `@vibe/engine/camera` | `CameraRig`, `CameraCollision`, `ChaseRig`, `OrbitRig`, `FreeFlyRig`, `ThirdPersonRig`, `FirstPersonRig`, `ROAD_FEEL`, `LandingSpring`, `SprintFov` |
 | audio | `@vibe/engine/audio` | `AudioBus`, the synth voices (`playTone`, `playNoiseBurst`, `OscStack`, `NoiseVoice`, ...), `PositionalAudio`, `SamplePlayer`, `registerAudioLoader`, `EngineAudio` (a combustion engine), `VehicleAudio` (an electric car with thrusters), `CityAmbience`, the sound kit: `SoundBank` (named sounds, voice policy), `SOUND_PRESETS` (18), `Footsteps`, `VoicePool`, `audioSelfTest` / `analyseMix` / `MIX_LIMITS`, `encodeWav`, the `dsp` namespace; `AudioBus({ master: 'safe' })`, `SAFE_MASTER` |
 | ui | `@vibe/engine/ui` | `UILayer`, `Panel`, `Readout`, `Gauge`, `Bar`, `Badge`, `Segments`, `Minimap`, `Flash`, `GMeter`, `AttitudeIndicator`, `HelpOverlay`, `LoadingScreen`, `QualityMenu`, `GameShell`, `createSettings`, the theme (`setTheme`, `theme`) |
-| world | `@vibe/engine/world` | `MapWorld` and its systems (terrain, roads, buildings, props, vegetation, water, traffic), `TileStreamer`, `createCarVisual` / `carSpecFor`, `countryRoad` / `parkCorner` / `groundCover` (Scenery); `NearestLights` is re-exported from render |
+| world | `@vibe/engine/world` | `MapWorld` and its systems (terrain, roads, buildings, props, vegetation, water, traffic), `TileStreamer`, `createCarVisual` / `carSpecFor`, `loadVehicleModel` (Blender cars as vehicle types), `countryRoad` / `parkCorner` / `groundCover` (Scenery), `LooseProps` / `roadworks` (props a car knocks over); `NearestLights` is re-exported from render |
 
 ## Conventions to know first
 
@@ -93,21 +93,42 @@ engine.start();
 
 ### Start-up, lost context, frame errors
 
-- `await engine.warmUp({ frames = 4, systems = true, timeout = 15000, compile = true })` before `engine.start()`,
+- `await engine.warmUp({ frames = 4, systems = true, timeout = 15000, compile = true, states = [] })` before `engine.start()`,
   while a loading screen still covers the page. The first draw of a material compiles its program (and on ANGLE's Metal
   backend, which every iOS browser uses, builds its pipeline), and textures and geometry upload on first use: without
   it the first live frame stalls (seconds on a phone) after the loading screen is gone, and the player sees a black
-  canvas under the HUD. warmUp waits one paint (a label set just before shows), runs `renderer.compileAsync(scene,
-  camera)` (non-blocking linking where `KHR_parallel_shader_compile` exists), draws `frames` warm frames with a task
+  canvas under the HUD. warmUp waits one paint (a label set just before shows), waits for the registered load jobs,
+  precompiles, draws `frames` warm frames with a task
   between them, then waits for a GPU fence by polling `clientWaitSync(sync, 0, 0)` on a timer (the page stays
   responsive). A warm frame is a frame on a paused clock: every enabled system's `earlyUpdate(0)`, `update(0, alpha)`,
   `lateUpdate(0, alpha)`, no fixed step, then `renderFn(scene, camera, 0)`; so the camera rig has placed the camera and
   a light pool has switched its lights on before the draw (a different light count is a different program for every
   lit material). `systems: false` draws `renderFn` only: the demos use it under `?bench=1`, where the poses' state must
-  stay as loaded. Resolves `{ frames, ms, compileMs, fence: 'signaled' | 'timeout' | 'none' | 'lost', lost }`; a lost
+  stay as loaded. The precompile compiles every program the frames will use at once, so the driver links them in
+  parallel off the main thread (`KHR_parallel_shader_compile`): 12 dry frames record each draw (material, object, the
+  bound target, the shadow and post passes) without issuing it, then one `renderer.compileAsync` per target, plus the
+  whole scene under each target a scene pass draws into, so objects off screen or hidden (every level of a model)
+  compile too; once all are linked, each program's first use (three's info-log check, which would otherwise block a
+  frame in play for a program no warm frame drew) happens there too. Then every mesh, line and points object of each
+  scene a scene pass draws, hidden or off screen too, is drawn once as a stand-in (a new object of its class: shown, not
+  culled, no hooks, no instances; a BatchedMesh draws itself; not `Object.create(object)`, which gives every object a
+  V8 map of its own and made three's per-frame reads 1.2-2 ms slower) with the scene's own lights into a 1x1 viewport of each target the scene is drawn into and every shadow
+  map: its geometry, instance buffers and textures upload there, each target's pipelines are built (ANGLE over Metal
+  builds one per program and target at its first draw), and a caster's shadow program (three picks one per material with a map or an alpha test) is
+  made there, not where it first comes into view (a reset, a turn: up to 99 ms at 3440x1440, a buffer waiting on a
+  busy GPU, and 68 ms for a depth program). Content that arrives later (streamed tiles, a kit's instances) uploads
+  when it is drawn: keep each frame's share small (`BuildingKit`'s `KIT_UPLOAD`, `TileStreamer`'s
+  `uploadBytesPerFrame`). `states`: functions that switch on a state play reaches whose programs the default frame does not draw
+  (a pass that comes on at speed), each returning its undo, e.g. `() => { pass.enabled = true; return () => {
+  pass.enabled = false; }; }`; the dry frames cycle through them. Toggle such a state, do not dispose what it made: a
+  disposed material frees its program and the next use compiles it again. Resolves `{ frames, ms, compileMs, fence: 'signaled' | 'timeout' | 'none' | 'lost', lost }`; a lost
   context resolves (`lost: true`), an error thrown by a frame rejects. The usual end of `boot()`:
   `loading.setLabel('Compiling shaders…'); await engine.warmUp(); engine.start(); loading.hide();`; with a `GameShell`
   (ui; the starters) `await shell.ready()` does all of it under the shell's loading bar (see "Core services").
+- Load work in Web Workers (`core/LoadJobs.js`): a module that starts work the first frame needs off the main thread
+  (Miami's building tiles) registers its promise with `loadJob(promise)` and lets the load go on; `warmUp` waits for
+  `loadJobsSettled()` before it compiles, so the work overlaps the rest of the load and still lands under the loading
+  screen. A job that rejects is logged and dropped.
 - Lost WebGL context (phones drop it when GPU memory runs short): on `webglcontextlost` the loop stops,
   `engine.contextLost` is true, the loss is recorded for the browser session (`recordContextLoss`, see "Quality
   tiers") and `engine.onContextLost(event)` runs. The default, `engine.showContextLost()`, shows "The graphics were
@@ -133,6 +154,11 @@ unchanged).
 - `Clock` (`core/Clock.js`, `engine.clock`): `timeScale`, `paused`, `step(n)` (n fixed steps while paused),
   `time` / `unscaledTime` / `frame`. `Engine.tick` scales the frame dt for every system and the fixed accumulator;
   the profiler, overlay and adaptive resolution keep the wall dt. `engine.clock.pause()` keeps rendering.
+- Frame rate (`Engine`, `frameRate` option or `engine.setFrameRate(fps)`): a cap on ticks per second (`targetFps`;
+  `maxSubsteps` is raised so the simulation keeps real time), or 0, uncapped (the default). The standard is a steady
+  30, as a console game runs: both tiers set `frameRate: 30` and the player does not choose. `?fps=30|0` overrides it
+  (read by `GameShell`), and an automated browser (`navigator.webdriver`) runs uncapped unless `?fps=` says
+  otherwise, so every measuring script measures what a frame costs.
 - `Entity` / `EntitySystem` (`core/Entity.js`): a thin component layer over `Object3D` — `entity.addComponent(c)`,
   components with `onAttach / onDetach / fixedUpdate(dt) / update(dt, alpha) / lateUpdate(dt, alpha)`, one
   `EntitySystem` registered with `engine.addSystem`, dense per-phase arrays (no per-frame `if (c.update)` probing),
@@ -179,6 +205,7 @@ What each tier sets (`QUALITY_TIERS` in `src/core/Quality.js`; `test/docs.mjs` f
 | `engine.maxPixelRatio` | `2` | `1.5` | device pixel ratio cap |
 | `engine.adaptiveResolution` | `true` | `true` | lowers the resolution when frames run long |
 | `engine.renderScales` | `[1, 0.87, 0.75]` | - | adaptive resolution lowers TAA's internal scale through these before the pixel ratio (with `engine.onRenderScale` set) |
+| `engine.frameRate` | `30` | `30` | frame-rate cap: the standard, a steady 30 frames a second |
 | `shadows.cascades` | `3` | `1` | sun shadow cascades |
 | `shadows.kernel` | `'pcss'` | `'fast'` | shadow filter: 'pcss' soft, contact-hardening; 'fast' hardware PCF taps, cheaper |
 | `shadows.nearMapSize` | `2048` | - | near cascade map (px) |
@@ -194,11 +221,14 @@ What each tier sets (`QUALITY_TIERS` in `src/core/Quality.js`; `test/docs.mjs` f
 | `lights.clustered` | `true` | `false` | every lamp lit (ClusteredLights) or a NearestLights pool |
 | `lights.clusteredRange` | `220` | `90` | MapWorld: metres of lamps listed around the camera |
 | `world.streamRadius` | `900` | `450` | MapWorld: building tiles loaded within (m) |
+| `world.occlusion` | `true` | `false` | MapWorld: skip draws hidden behind building walls (OcclusionCuller; `?noocclusion=1` off). Off on phones: its 1 ms of main thread is about 4 ms at a 4x slower CPU, for 0.1-0.2 ms of GPU |
 | `world.traffic` | `150` | `40` | MapWorld: cars |
 | `world.pedestrians` | `60` | `16` | MapWorld: pedestrians |
 | `world.detail` | `1` | `0.5` | MapWorld: detail scale |
+| `lod.error` | `2` | `1.5` | cluster LOD: error allowed on screen (px of the drawing buffer's height; "Cluster LOD") |
 | `textures.maxSize` | `2048` | `1024` | largest texture edge to load (px) |
 | `textures.anisotropy` | `8` | `2` | anisotropic filtering |
+| `textures.compress` | `true` | `true` | the textures made at load to GPU block formats (BC / ETC2), "Textures compressed at load" |
 | `effects.particles` | `1` | `0.4` | particle budget (0..1) |
 | `effects.decals` | `1` | `0.5` | decal budget (0..1) |
 
@@ -385,6 +415,18 @@ limit and a held steer key can spin it; `rearGrip` (default 1) scales the rear's
 first while throttle, a lift or the handbrake still bring the tail out (the Miami car). Steering lock at speed is
 `steerBase + steerGain * atan(L mu g / u^2) + steerSlipGain * |sideslip|`: `steerBase` is the floor at high speed (the
 Miami car 0.02 rad: about the grip limit, so full key does not dart), the slip term adds lock while sliding.
+Brakes: full pedal asks for `brakeDecel` (m/s^2), split over the axles by their loads, and ABS holds each axle at
+`gripCap` of its longitudinal grip, `muLong` x the lateral one (a road tyre brakes and drives about 15 % harder than it
+corners: `ROAD_CAR_SPEC` 1.15, the Roadster 1). Keep `brakeDecel` above `mu x muLong x g` so the top of the pedal is
+ABS-limited, not brake-limited: `ROAD_CAR_SPEC` stops from 100 km/h in about 36 m (12.5 m/s^2 against ~11 of grip).
+`rearBrakeRelief` (default 0.7) is cornering brake control: the rear brake limit falls by that fraction of the rear
+tyres' lateral use, so full braking in a bend keeps the tail behind the car (0 turns it off, and a car braking hard in
+a 0.3 g bend then swaps ends). The handbrake locks the rear wheels: they slide with `handbrakeForce` (0.8) x their grip
+against the contact patches' velocity, so straight on it brakes at about 0.4 g and with steer the tail comes round.
+A body from `carSpecFor` 2 m tall or more (the vans) gets light-truck tyres (`mu` 0.9, 0.84 from 2.7 m). The targets
+every drivable car is held to (stopping distance from 50 and 100 km/h, the delay to full braking, straightness,
+braking in a bend, cornering grip, 0-100, the handbrake) are data in `test/fixtures/drive-targets.json`, checked by
+`test/drive-targets.mjs`.
 Tyre outputs, written by each grounded step and 0 in the air (they change nothing in the simulation): `steerLimit`
 (rad, the speed-sensitive lock the step allowed: `|steerAngle|` at full input), `slipFront` / `slipRear` (rad, the
 axle's signed slip angle), `slipPeakFront` / `slipPeakRear` (rad, the slip angle of peak grip, `tan(pi / 2C) / B`,
@@ -411,7 +453,14 @@ The suspension and contact model:
   wheel-level step reference: a surface more than `stepHeight` above the wheels is an obstacle, never a floor.
 - Boxes low enough to be driven onto (top within `stepHeight` of the reference) are supports, not walls, for the body
   OBB. Traffic boxes carry `vx / vz`; the contact response runs in the box's frame so a moving car shoves with its
-  momentum.
+  momentum. A piece of a straight wall (`Cutting.lineBoxes`: deck barriers, a cutting's walls, the wall kit's foot
+  barrier) carries the wall's face normal `nx / nz` (`ColliderGrid.add(..., kind, nx, nz)`), and `obbVsAabb` pushes
+  the body off along it unless that is more than 0.3 m longer than the shortest push (a hit on the wall's end): a
+  slanted wall is a staircase of axis-aligned boxes, and pushed off along their own faces a car glancing at 5 degrees
+  caught on their corners and stopped (New York's deck barriers: 9 % of its speed kept; now 92 %). A wall hit's yaw
+  kick (off-centre impulse, `wallYawKick`) turns the car no faster than to the wall's line in 0.25 s (`GLANCE_T`: the
+  angle between its heading and the wall over that time), so a glance leaves it about parallel to the wall (5 degrees
+  at 20 m/s: 0.35 rad/s, it spun at 1.0 to 1.3 and up to 2) and a hit of 30 degrees or more keeps its full kick.
 - Flight is armed by a lift input (`flightArmThrust`) and disarmed by touchdown: airborne without it is ballistic
   with auto-level only (`mode` stays `'ground'`, no hover assist); a lift tap in the air arms at once.
 - `reset()` and `hold` fit the body to the plane through the supports with the wheels at static compression (no
@@ -464,6 +513,40 @@ surface above.
 - Shadows: camera-following cascaded shadow maps (2 by default, up to 4: `shadows.cascades`), texel snapping to
   stop shimmer, per-light bias; kernels `'pcf'` (three's), `'fast'` (5 hardware-compare taps) and `'pcss'`
   (blocker search + contact-hardening penumbra), switchable at runtime (`atmo.setShadowKernel`).
+- **Cached shadow map** (`shadows.cache`, `src/render/ShadowCache.js`; off in the engine, on in the city kit's desktop
+  tier, `?set=shadows.cache:false` / `:true` for the A/B). The near cascade (or the single map) keeps a cache of its
+  static casters: buildings, walls, kits, props, bridges, ground. Every frame the map starts as a copy of the cache
+  (`blitFramebuffer`: the depth, and the packed colour too under 'pcf' / 'pcss' or, under 'fast', while a receiver
+  in the cache's volume has a lit material without the kernel's define, `readsPackedShadow`) and only the moving
+  casters are drawn on top: the traffic and its shadow proxies, the player's car, loose props, trees (their shadow
+  sways and fades with the camera), pedestrians, fracture pieces and soft meshes. A moving caster says so with
+  `movingCaster(object)` (render), which puts it and what is under it on `MOVING_SHADOW_LAYER` (2); one left off is
+  drawn into the cache where it stood until the next rebuild.
+  - What is cached: the cascade's box widened by `margin` (0.15) of its half size on every side, at the same texel
+    size (the desktop's 4096 map: a 4710 cache, about 110 MB with the depth alone, 180 MB with the colour). The box
+    itself still follows the camera in whole texels, so the map is the same as without the cache; while the cache
+    holds, the cascade keeps the cache's sun direction and light-space depth (`direction()`, `place()` in
+    `Atmosphere._fitCascade`), and the copy is taken at the box's texel offset inside the cache.
+  - When it is redrawn (`atmo.shadowCache.rebuilds`, counted by reason): `first` (none yet, another scene, switched
+    back on); `box` (the box moved more than the margin, or the light's distance changed); `sun` (the light turned
+    more than `sunAngle`, 0.25 degrees: until then the near cascade keeps the cache's direction, well inside the
+    cascade blend's 0.8 degree test); `size` (box, map size, depth range or the kernel's need for colour changed);
+    `tiles` (MapWorld attached or freed a streamed building tile or detail level whose volume the cache's frustum
+    touches: `invalidate('tiles', box)`); any reason a game passes to `atmo.shadowCache.invalidate(reason, box)` when
+    a static caster changes (Miami's night casters: `caster`).
+  - The city kit leaves the cache out while the near map renders only every n-th frame under a low sun
+    (`shadows.nearEvery` > 1, night New York and Miami): a copy every frame costs more there than it saves. Not on
+    the phone tier either: its single 1024 map costs 0.23 ms in all, and Atlanta's drive ran 0.5 ms slower with it.
+  - Measured (M4, desktop tier): Atlanta's bench views 1.9 to 2.4 ms faster, Chicago's 0 to 1.05, nyc-night by day
+    within 0.17; Atlanta's drive the median 15.25 to 15.0 ms and the frames over 33 ms 117 to 27 a minute (CHANGELOG).
+  - How it hooks into three r180 without touching a shader: it wraps `renderer.shadowMap.render`. When the cache is
+    stale a proxy light draws every caster but the moving ones (castShadow off on them for that pass) into the cache;
+    then three draws the light itself with the main camera's layers set to `MOVING_SHADOW_LAYER` alone, so three's own
+    per-object layer test skips the static casters, and the light's `shadow.updateMatrices` (which three calls after
+    binding and clearing the map, before the casters) copies the cache in.
+  - Changes that follow the camera reach the cache at its next rebuild, at most one margin of travel late: a static
+    caster's level of detail (buildings, the building kit's pieces, Props' instances by distance) and anything a
+    distance cull shows or hides.
 - Post: GTAO (half-res + denoise), bloom (threshold per time of day), FXAA or 4x MSAA by day (forward path) or TAA
   over the G-buffer path (0.7.0), filmic grade, vignette, height fog pass. Everything resolution-aware.
 - Local lights: `NearestLights` (`src/render/NearestLights.js`; also re-exported from world) keeps a pool of real point lights
@@ -497,9 +580,49 @@ surface above.
     `GLSL_WEATHERING` is the same as a library for custom shaders, `bakeWeathering` bakes it into vertex colours and
     `weatheringAt` is the CPU twin. Recipe: [docs/HOWTO.md, "Weathered walls and props"](docs/HOWTO.md#weathered-walls-and-props).
   - World: `applyFoliageLighting(material, opts)` / `applyFoliageLightingTo(root, opts, filter)` and
-    `buildTreeMeshes(..., { foliageLight })` light leaves as foliage (wrap, light through the leaves, rim, more sky);
+    `buildTreeMeshes(..., { foliageLight })` light leaves as foliage (wrap, light through the leaves, rim, more sky),
+    `buildTreeMeshes(..., { leafTint: { round: [r, g, b, weight] } })` gives a species its own leaf colour (Miami's
+    broadleaf trees a muted dusk green);
+    `buildTreeMeshes(..., { species: 'southeast', leaves, hero: true })` (MapWorld `vegetation`) plants the trees of
+    the American South-East (willow and water oak, southern magnolia, crape myrtle, dogwood, loblolly pine, with
+    their own mixes), draws the leaf regions and the dark bark from an image of baked twig cards and bark (Atlanta's
+    `atlanta/trees/leaf-cards.webp`, `tools/blender/vegetation/leaf_cards.py`) and adds a hero level within 42 m:
+    three times the cards at 0.62 of the size and three times the twigs, cross-faded with the regular level between 30 and 42 m
+    by complementary dither (both cast shadows). Opt-in: without these options every city's trees are as before;
     `enableFacadeDetail(createFacadeMaterials(...), opts)` gives facade windows dim rooms, street spill, panes that
-    differ, roller shades and weathered curtain walls.
+    differ, roller shades and weathered curtain walls; `grime` ages the walls (soot at the foot, the ground floor a shade
+    darker, rain streaks under the cornices, dirt washed down from the sills, more on some buildings than others) and
+    `variety` gives each building its own shade (lighter or darker, warmer or cooler), both 0 unless asked (Atlanta 1,
+    night New York variety 0.6).
+    `buildings: { style: { massing: true } }` (MapWorld; the city kit sets it on the desktop tier, New York and Miami
+    opt out) gives the generic
+    buildings their massing in the merged base chunks: a glass tower's louvred crown band (and from 60 m a crown screen
+    over the roof), its louvred plant room and recessed lobby (glass line 1.8 m in, columns, soffit), corner piers on
+    towers, attic parapets under a coping that grows with them, a stone base course and, without shop fronts, glass
+    doors under a canopy; MapWorld then creates the facade material with `massing` (the `FACADE_MASSING` define), which adds a louvred mechanical
+    floor every 12-24 floors up a glass tower, sky occlusion baked per wall end from the neighbours' heights
+    (`BuildingHeights`, MapWorld builds it; walls hidden by a neighbour as tall are not built) and rain streaks under
+    sills and ledges. Near the car (the detail cells' near level, appended to the near walls mesh with the
+    `FACADE_RELIEF` define; the shadow passes draw only the walls) every street front has depth as geometry by facade type: fins, sunshades, spandrel bands, egg-crate grids, precast
+    piers and ledges, brick piers, balconies, steel columns; buildings named parking, deck or garage are open decks
+    with parked cars; houses get porches. A relief box folds into its wall before it is a pixel and a half thin.
+    Roofs over 15 m carry a plant screen, a bulkhead and cooling towers (`opts.roofKit` can replace each by name),
+    houses a gable or hip roof and a chimney. With the building kit the roof plant is its models (HVAC, lift
+    overruns, bulkheads, hatches, water tanks, antenna masts, skylights) and `roofLine` breaks a low or mid-rise's roof
+    line seen from the street: a stair bulkhead from 3 floors and a lift overrun from 5 just behind the longest street
+    wall, a water tank on some pre-war roofs, a mast on some 45-85 m towers, and on masonry walls the parapet raised
+    over the middle (a panel, sometimes stepped) or at the two ends, with its coping (seeded by hash: the building's
+    other draws keep their values; its pieces never stand in each other). Bulkheads and lift overruns are the
+    building's masonry, a shade darker than its walls (its brick on brick buildings, the kit's '-brick' pieces, else
+    its walls' colour), with a coping, a steel door under a hood and louvred vents; air handlers and cooling towers
+    are galvanised grey with darker grilles. Style `walkupEscapes` gives pre-war stone and stucco walk-ups fire escapes too,
+    `entrances` (with kit 'upper') the kit's stoop or door on a building without a shop front. The base course, a tower's base band and entrances are near-level relief.
+  - Facade windows are band-limited for TAA: a window's edges, a blind's hem and a curtain wall's mullions,
+    spandrels and floor lines are box-filtered over the pixel (`fPulse`, `fAbove` in `Buildings.js`'s GLSL), the
+    room's light is weighted by the glass's share of the pixel (the data texture's mip-mapped alpha), and windows under
+    a few pixels glow with their building's mean (lit share, colour) instead of one room picked per pixel. A
+    patcher that changes how rooms are lit (nyc-night's `facades.js`) replaces the means too.
+    `test/browser/flicker-move.mjs` measures the flashing with the camera moving (investigation, not in a check).
 - The demos turn these on in their default look, the open look (nyc-night, miami-drive; the owner's choice on
   2026-11-17): a brighter, two-temperature grade (more exposure, cooler shade against warm lamps, a small lifted
   black) that stays inside the look gate in `test/browser/smoke.mjs` (neither dark nor blown out, warm lamps against
@@ -536,7 +659,10 @@ Two paths, chosen per `PostFX` instance; the forward path is the default and ren
   objects through `InstancedPool({ velocity: true })` (previous-matrix attribute), moving meshes through
   `postfx.track(mesh)` (a unique material + previous model-view uniform; `postfx.trackPool(pool)` for pools), both
   kept by PostFX and replayed whenever the G-buffer is rebuilt, everything else camera-only; skinned meshes get
-  model-matrix velocity.
+  model-matrix velocity. The trees' wind (`VegMaterials.js`) writes its own motion: the sway and flutter at this
+  frame's wind time and at the time of the last frame drawn (`uTimePrev`, rolled on the first tree draw of each
+  G-buffer pass, so a frame drawn again at dt 0 has none), so TAA follows a swaying leaf instead of clipping its
+  history every frame.
 - **Clustered lights** (`render/ClusteredLights.js`): a CPU froxel grid (16 x 9 x 24 exponential slices) assigns
   point / spot lights (`maxLights`, default 1024) to cells, uploaded as one RGBA32F light texture and one RGBA32UI cells + index
   texture (+2 texture units); a global `lights_pars_begin` / `lights_fragment_begin` patch under `ENGINE_CLUSTERED`
@@ -549,7 +675,9 @@ Two paths, chosen per `PostFX` instance; the forward path is the default and ren
 - **Cascades and PCSS** (`shadowCascade.js`, `shadowKernel.js`, `Atmosphere`): `shadows.cascades` 1-4 (middle
   cascades `sunMid` / `sunMid2` between the near `sun` and the far `sunFar`, round-robin map updates), `kernel:
   'pcss'` (8-tap blocker search on the packed map, penumbra from receiver - blocker, 12-tap rotated compare disc),
-  `atmo.shadowCascadeInfo(out)` for later passes (volumetrics in 0.8.0).
+  `atmo.shadowCascadeInfo(out)` for later passes (volumetrics in 0.8.0). 'pcss' binds two texture units a cascade, so
+  a material keeps 16 - 2 x cascades for its own maps, the environment and clustered lights (10 at 3 cascades; at 4
+  'pcss' falls back to 'pcf'): the city ground (`Shore.js`) reads its three land photos from one array texture.
 - **GPU particles** (`render/GpuParticles.js`): the `ParticleSystem` API (same `spawn` / `emit` / `update`) over
   `GPUComputationRenderer` ping-pong textures, 65k particles, deterministic slot assignment, optional depth-buffer
   collision.
@@ -590,6 +718,13 @@ All knobs are live through `postfx.set(path, value)` / `postfx.get(path)`
 - **GTAO on G-buffer normals** (`AOPass({ normals: 'gbuffer' })`, `ao.normals`): one normal fetch replaces the
   nine-tap depth reconstruction and normal maps feed the AO; the image changes (and can show dark fringes on
   normal-mapped grazing surfaces), so it stays opt-in.
+- **AO before the TAA resolve** (`taa: { ao: true }`, `postfx.set('taa.ao', v)`; off by default, the city demos'
+  desktop tier turns it on): the resolve multiplies every current-frame tap by the AO, with the final pass's rules
+  (bright pixels keep their energy, `look.aoLit`, `aoTint`, the depth-aware upsample), and the final pass skips its
+  own, so the AO of each jittered frame accumulates with the colour. Laid on the resolved frame from this frame's
+  jittered depth it alternated with the jitter at every silhouette (leaves, kerbs, poles): nyc-night standing still
+  at scale 1, avenue 0.391 -> 0.318 mean second difference and 43.2 -> 33.0 flashes, square 0.374 -> 0.319 and
+  46.5 -> 40.9. The default resolve text is unchanged (`TAA_AO_FRAGMENT`, `TAA_UPSCALE_AO_FRAGMENT` are derived).
 - **Volumetric sun light** (`passes/VolumetricPass.js`, `volumetric: { scale 0.25, maxPixels, steps 16, maxDistance
   400, g 0.55, density 1, temporal true, blend 0.9, jitter true, intensity 1 }`): a quarter-resolution march through
   THE SAME medium the final pass fogs with (the atmosphere's haze + mist exponential layers, `density` scales it),
@@ -650,6 +785,115 @@ a game. In this repository the sets live per demo: `samples/public/miami/texture
 `.ktx2` twins and copies three's transcoder ([tools/README.md](tools/README.md)). The codec choices and their measured
 cost are in [the design notes](docs/DESIGN-NOTES.md#textures-pbr-sets-ktx2).
 
+### Materials synthesised at load (`render/MaterialSynth.js`)
+
+A texture-array layer with no photo set is otherwise painted in JS at 256 px and nearest-tiled up to the array's size:
+bricks half a metre long, concrete in visible squares. With `TextureSets.configure({ synth: true })` a fragment shader
+draws each such layer at the array's own size instead, from the tile's size in metres: modular bricks with their
+joints, precast panels with reveals and tie holes, granite slabs, board-formed concrete, a felt roof, stucco, lap
+siding, corrugated sheet, slate, each with the normal its height implies, roughness and AO (the kind by the set's role,
+else its painter's kind). The texels are read back into the same arrays, so the materials, the compressor and the frame
+cost are unchanged and nothing is downloaded. Tintable sets are scaled to the photo sets' neutral mean (sRGB 200) by a
+128 px pass drawn with the full size's texel widths. Chicago, which downloads no photo sets, has it on by default on
+both tiers; the city pages' `?synth=0` paints the layers in JS instead, `?synth=1` turns it on elsewhere. Checked by
+`test/browser/texture-compress.mjs` (two layers drawn, sized, not blank, the tinted one at the neutral mean).
+
+### Textures compressed at load (`render/TextureCompress.js`)
+
+Most of a city's texture memory is made in the page: the facade arrays packed from the photo sets, the window
+layers, the tree and impostor atlases, the livery and sign atlases, the kits' JPG sheets. No tool can ship those
+compressed, so a fragment shader encodes them into GPU block formats under the loading screen (one 4 x 4 block per
+texel of an integer render target, every mip level, read back once) and each texture becomes a
+`THREE.CompressedTexture` in place: the materials and uniforms that hold it keep working.
+
+- Formats per device (`compressFormats(renderer)`): **BC** where `WEBGL_compressed_texture_s3tc` and its sRGB twin
+  are exposed (desktops, Apple silicon Macs): BC1 for colour (4 bits a texel), BC3 with an alpha (8), BC5 and BC4 for
+  one or two data channels (with `EXT_texture_compression_rgtc`). **ETC2 / EAC** where only
+  `WEBGL_compressed_texture_etc` is (phones: core in OpenGL ES 3.0): ETC2 RGB (4), ETC2 + EAC alpha (8), EAC RG11 and
+  R11. BC wins where both are listed: ANGLE on a desktop GPU lists ETC2 but decompresses it to RGBA8. ASTC is not
+  written (every device with ASTC has ETC2 too).
+- The owner of a texture marks it with what its channels mean, `markCompressible(texture, 'rgb' | 'rgba' | 'rg' |
+  'r')` (or `markMaterialMaps(root)` for a loaded model's materials), and the game calls `await
+  compressTextures(renderer)` once before its first frame; nothing is queued while `TextureCompress.options.enabled`
+  is false. Sizes must be multiples of 4; a texture cannot be redrawn after it is compressed.
+- The city demos: the tiers' `textures.compress` (on for both); `?set=textures.compress:false` is the A/B,
+  `?set=textures.compress:etc` the phone formats on a desktop that lists them, `?texpsnr` logs each texture's error
+  as the GPU decodes it. One `[TextureCompress]` console line per load: textures, MB before and after, time.
+- Checks: `node test/browser/texture-compress.mjs` (in `npm run check`: known pictures through every format, decoded
+  by reference decoders in the test, error bounds, every mip level) and `node tools/checks/texture-budget.mjs`
+  (GPU memory, heap, load time and pictures of a city with and without; docs/CHECKS.md).
+- Left as they are: render targets, data textures (the window data layers, lookup tables), the ground sets' normal
+  maps from `loadTextureSet` (BC1 keeps a normal map's direction coarsely, and a wet road's gloss turns that into
+  sparkle: night New York) and night New York's shop interiors (a room's photo seen up close shows the 4 x 4 blocks).
+  The console line's `left:` names any marked texture it could not take (a size not a multiple of 4, not RGBA8).
+- What it buys, measured on an Apple M4 in headless Chrome at the bench views' sizes: the desktop tier's textures
+  1,345 to 559 MB (Atlanta) and 1,356 to 584 MB (night New York), the phone tier's 302 to 117 and 266 to 123 MB; the
+  load 0.25 to 0.55 s longer, under the loading screen; the GPU frame 2 to 4 % cheaper (less to fetch). Each
+  texture's error as the GPU decodes it is about 41 dB (median; BC) and 40 dB (ETC2), the bench views' pictures
+  differ from the uncompressed ones in under 1.5 % of their pixels by more than 8 of 255 (ETC2: 2.6 %; mostly the
+  leaves' alpha-tested edges). Phones keep their 512 photo sets: compressed, the 1024 sets would fit their memory
+  (about 145 MB) but double their download (19.5 MB against the budget's 10).
+
+### Cluster LOD (`src/render/ClusterLOD.js`, `tools/cluster-lod.mjs`)
+
+A model's levels of detail built as a hierarchy of small clusters instead of a few hand-made levels, drawn at the cut
+where every part is as coarse as it can be while its error stays under a threshold in pixels (Nanite's rule, on
+WebGL2). Near parts of a building keep their detail while its far side and its crown, seen from the street, take
+coarser clusters; no level switch pops, because neighbouring cuts differ by under a pixel.
+
+- **Build** (Node, at build time): `node tools/cluster-lod.mjs <file.glb> [--node=name] [--out=file]
+  [--tessellate=N]` reads one mesh node (every primitive, one material each) and writes `<file>.clod.glb`. Clusters
+  of at most 128 triangles; groups of 4 neighbouring clusters (up to 8) are simplified to about half with the
+  meshoptimizer library (`simplifyWithAttributes`, absolute error), their outer border locked so a group never opens a
+  crack against its neighbours, and split into clusters again, level after level up to a few root clusters. Each
+  group keeps a bounding sphere and an error that never shrink up the hierarchy (the children's spheres inside it,
+  their errors under it), which makes every cut the runtime picks consistent. Vertices are welded by position,
+  material and texture cell first, so flat shading's split normals and a tile's uv seams do not freeze the
+  simplifier; the kept corners take the attributes (normal, uv, colour) of the source triangle they came from.
+  `--tessellate=N` splits every triangle into four N times first, with Phong smoothing on smooth-shaded parts (a
+  denser model to prove the cut's cost). The file is glTF with meshopt compression (positions and uvs as floats with
+  14- and 12-bit mantissas, normals octahedral 8-bit, colours 8-bit), one primitive per material holding every level,
+  cluster after cluster, and a table (mesh `extras.clusterLod`: groups, cluster spheres, links, index offsets).
+  `--manifest=landmarks.json [--dense=id:N]` builds a whole landmark set and writes each `clusters` entry
+  (`npm run landmarks:clusters` for Atlanta; run it again after a Blender bake of the set).
+- **Draw**: `readClusterLOD(gltf)` -> `[{ name, prims, lod }]`; `new ClusterLODBatch({ threshold, hysteresis,
+  shadow, shadowError, cull })`, `add(model, matrix)` per placed model, `scene.add(batch.build())`, then every frame
+  after the camera moved `batch.update(camera, drawingBufferHeight)`. One mesh per material over every model (one
+  draw call each, as before; attributes in their loaded 8-bit types, 16-bit indices under 65,536 vertices), its index
+  buffer rewritten from the first cluster that changed (one call per cluster would be hundreds of draw calls: Chrome
+  on Metal has no real multi-draw). One positions-only mesh (corners welded) casts the shadow of a cut of its own,
+  `shadowError` (4) times coarser: a shadow map's texel covers several pixels, and every shadow cascade draws it.
+  Groups refine at once and coarsen only under `threshold x (1 - hysteresis)` (0.25), so a still camera uploads
+  nothing. `batch.stats`: clusters and triangles drawn, the shadow's triangles, indices written, the update's ms.
+- **Threshold**: the tier's `lod.error` (core/Quality.js): 2 pixels of the drawing buffer's height on the desktop,
+  1.5 on phones (a smaller screen, no TAA to hide a change). On Atlanta's views 1 px cost about 0.05 ms more than
+  2 px for pictures within 0.3 % of each other; 2 px is as fast as the three hand-made levels, and a change of the
+  cut moves at most 0.48 % of the pixels (0.20 % at 1 px).
+- **Give any mesh this**: export it as one node with one material per tile or texture, run the tool on it, load the
+  `.clod.glb` with a GLTFLoader that has the meshopt decoder, `add` it to a batch. The Atlanta landmarks
+  (`samples/shared/city-landmarks.js`, `?noclod` for their three levels) and `samples/dev/landmarks.html` use it;
+  `node test/cluster-lod.mjs` checks the rules (monotone errors, the finest cut is the model, every cut sealed,
+  the file reads back as built, culling, hysteresis) and `tools/checks/cluster-ab.mjs` compares it with the
+  hand-made levels on the GPU (docs/CHECKS.md).
+
+### Batches that cull per pass (`src/render/CulledBatch.js`)
+
+`CulledBatchedMesh` is a drop-in `THREE.BatchedMesh` (sortObjects off) for batches drawn in several passes a frame.
+three's batch walks every instance in every pass (the view and each shadow cascade), recomputes each visible one's
+world sphere, frustum-tests it and re-uploads the whole draw-list texture; this one keeps the instances on in a list
+rebuilt only after a visibility change, each sphere until its matrix or geometry changes, and one draw list per
+camera whose texture is uploaded only when that camera's list changed, as many rows as it uses (against three's one
+texture re-uploaded at each camera switch: phones' New York views up to 0.5 ms a frame faster, Atlanta's desktop view
+0.35 ms while the desktop walls were culled, New York's desktop views 0.5 ms slower; the header has the measurement). The draws are three's
+(same instances, same order: `test/culled-batch.mjs`). Users: Props (street furniture, its glass, parked cars),
+Roadside, WallKit (culled per pass on phones only), NYC's street kit, and `TileBatch`
+(`world/MeshChunker.js`): a tiled static mesh as one multi-draw, its tiles ordered in the view as three orders
+separate opaque meshes (clip-space depth of each tile's sphere centre) and in tile order in shadow passes, the view's
+tiles hidden behind building walls dropped (`TileBatch.occlusion`: `OcclusionCuller.hiddenBox`, as it skipped tile
+meshes; MapWorld sets it with `occlusion`). On Chrome
+over Metal a multi-draw is a loop of draws in the GPU process, cheap there; the saving is the main thread's: three's
+submission costs 4-7 us per draw call (program, uniforms, buffers) and 0.7-0.9 us per object in the scene walk.
+
 ## Animation, input and camera
 
 - `CharacterController` (`physics/CharacterController.js`): a kinematic capsule over the `PhysicsWorld` query API
@@ -670,7 +914,9 @@ cost are in [the design notes](docs/DESIGN-NOTES.md#textures-pbr-sets-ktx2).
   `env(safe-area-inset-*)`), per-entry `portrait` overrides re-applied on rotation, `floating` sticks (the base follows
   the thumb inside a zone), `TouchControls.setProgress(id, p)` cooldown rings, button `hitSlop` (an invisible hit
   ring around a button), touchpad `slop` (a drag counts from that many px), `touchReveal` (controls on the first
-  touch, hidden on a key press) and `isTouchDevice({ multiTouch: true })` (iPads with a keyboard). The cooldown rings
+  touch, hidden on a key press) and `isTouchDevice({ multiTouch: true })` (iPads with a keyboard). Once the controls
+  show, the page cannot zoom: iPhone Safari ignores `user-scalable=no`, so its pinch and same-spot double-tap zoom
+  are cancelled (see the header of `TouchControls.js`). The cooldown rings
   and `multiTouch` were used only by the retired Halloween game (branch `archive/halloween`); the floating stick is in
   the driving pages' layouts (`samples/miami-drive/`, `samples/nyc-night/`).
 - `anim` layer: `AnimationController` (states, 1D blend trees, transition table, markers, root motion with the
@@ -683,7 +929,9 @@ cost are in [the design notes](docs/DESIGN-NOTES.md#textures-pbr-sets-ktx2).
 - `ChaseRig` (`src/camera/ChaseRig.js`) follows a vehicle: `rig.setTarget(object3d, () => state)` (`CameraRig`), where
   the state getter returns what the rig reads (`velocity`, `speedKmh`, `mode`, `grounded`, ...; the list is in the
   ChaseRig source; type `ChaseTargetState`). `VehicleInput` (`src/input/VehicleInput.js`) reads keyboard, gamepad and touch into
-  `throttle`, `brake`, `steer`, `handbrake`, ... fields, the values `VehicleController.step` takes.
+  `throttle`, `brake`, `steer`, `handbrake`, ... fields, the values `VehicleController.step` takes. Its
+  `touchOptions` go to `TouchControls` as `CharacterInput`'s do (the city games pass `{ safeArea: true }`: the
+  controls clear a notched phone's sides and home indicator).
 - Steering assist (opt-in): `new VehicleInput(el, { assist: true })` and `input.update(dt, car)` with the car being
   driven: `steer` comes out of a `SteeringAssist` and `rawSteer` keeps the player's value; `input.assist.enabled`
   switches it live (a pause-menu toggle). Full input asks for the wheel angle that holds the front tyre at 0.97 x its
@@ -712,7 +960,9 @@ cost are in [the design notes](docs/DESIGN-NOTES.md#textures-pbr-sets-ktx2).
   - `VehicleInput`: W / S or ↑ / ↓ throttle / brake (brake from a standstill reverses), A / D or ← / → steer,
     X handbrake, C camera, R reset, H help, B look back; for the flying Roadster Space thrust, Shift boost, Q / E yaw,
     I / K pitch. Gamepad: RT / LT throttle / brake, left stick steer, A thrust, B boost, Y camera, X reset, right-stick
-    click handbrake, D-pad down look back. Touch: stick, GAS / BRK / LIFT / BST, CAM / RST / ?.
+    click handbrake, D-pad down look back. Touch: stick, GAS / BRK / LIFT / BST, CAM / RST / ?. The city games
+    (`DRIVE_TOUCH` in `samples/shared/city-game.js`): a floating stick, GAS / BRK / HB, and RST high on the right under
+    the pause button, clear of a thumb on GAS.
 
 ## Audio and UI
 
@@ -770,7 +1020,24 @@ cost are in [the design notes](docs/DESIGN-NOTES.md#textures-pbr-sets-ktx2).
 - UI (`src/ui/`): DOM widgets on a CSS-variable theme. `new UILayer()` is the overlay, `new Panel({ parent, corner })`
   a box in a corner, `panel.add(new Readout({ label, unit }))` a value with `set()`; gauges, bars, badges, a
   minimap, a loading screen, a help overlay and `QualityMenu`. Call `setTheme()` before building widgets that bake
-  the accent colour (see the header of `src/ui/index.js`).
+  the accent colour (see the header of `src/ui/index.js`). The layer scales with the window (`autoScale`), but never
+  below `autoScale.touchMin` (0.8) on a touch-first screen: the desktop formula put a phone's HUD at 0.45, its text at
+  4 px. A corner panel sits `--ui-gutter` from the edges, or at the safe-area inset where that is larger (a notched
+  phone held sideways, on a page with `viewport-fit=cover`).
+- `Minimap` (`src/ui/Minimap.js`): a heading-up corner map. `setData(world.getMinimapData())` draws the map once
+  into an offscreen canvas; per frame `map.update(dt, x, z, bearingDeg, viewM)` (bearing clockwise from north, view
+  width in metres; positional, allocates nothing). Without options it is the old look (uniform road strokes over a
+  flat background). The look is opt-in: `frame: 'rounded' | 'circle'` clips the map and holds blips at the frame's
+  edge, `fills: { water, land, parks, buildings }` fills the data's rings, `classStrokes: { [roadClass]: [[metres,
+  colour], ...] }` draws the roads by OSM class (the class, then without `_link`, then `default`; every casing, then
+  every core, classes in key order; a stroke's third entry `[on, off]` in metres dashes it); `data.roadWidths` (m,
+  one per road) widens each road's strokes by its own width (`getMinimapData()` gives each road's `roadLanes`).
+  Blips: `addMarker({ kind: 'dot' | 'car' | 'goal', x, z, yaw, color, clamp })` returns an object to move by
+  writing its fields (`visible = false` hides it); `setRoute([[x, z], ...])` draws a route above the roads and
+  under the blips. The city demos mount it through `samples/shared/city-minimap.js`
+  (a palette, road widths from the lanes, a view that widens with speed, the traffic as car blips), and the kit's
+  full map (M, or the MAP button on a touch screen: `samples/shared/city-map.js`) draws from the same picture, north
+  up over the whole screen: pan, zoom, the streets' names, the player's arrow, the map's starts; open, the game pauses.
 - `GameShell` (`src/ui/GameShell.js`): a game's front door in one object. `new GameShell({ title, controls, quality,
   storageKey })` shows a loading bar that keeps moving (`setProgress(p, label)`); `shell.use({ engine, audio, inputs })`
   once they exist; `await shell.ready()` runs `engine.warmUp()` under the loading bar ("Compiling shaders…"; with
@@ -781,7 +1048,17 @@ cost are in [the design notes](docs/DESIGN-NOTES.md#textures-pbr-sets-ktx2).
   So a game with a shell ends `boot()` with `await shell.ready()` and does not start the engine itself;
   `shell.error(text)` shows a boot error on the loading screen. After a lost WebGL context the shell steps aside for
   the engine's Reload notice (cards, pause button and loading screen go, the inputs stay off, the bus is paused,
-  `shell.lost` is true) and start / pause / resume do nothing; it never calls `engine.stop()`. The start click
+  `shell.lost` is true) and start / pause / resume do nothing; it never calls `engine.stop()`. `landscape: true`
+  (the four city games): a touch screen held upright gets a "turn your phone sideways" notice over everything, play
+  pauses under it and resumes by itself once the phone is turned (a game the player paused stays paused; never with
+  `?bench=1`; `test/browser/shell.mjs` part 6); the start and Resume taps then also ask for fullscreen and a landscape
+  lock where the browser has both (Android Chrome; iPhone Safari has neither; feature-tested, failures ignored). On a
+  phone held sideways (landscape, at most 500 px tall) a card with an element of class `ui-shell-side` (the pause
+  card's settings; the city kit's car cards on the start card) turns into two columns, the title and its button on
+  the left, the side on the right scrolling by itself, so Play and Resume show without scrolling; the shell keeps
+  clear of the safe-area insets, and on a touch screen the pause card's rows, slider and switches are 44 px targets
+  (part 7 checks a city at four phone sizes). `soundNote: 'This game has sound'` puts that line with a speaker on the
+  loading screen and under the start button (the city games), so a player can turn the volume down first. The start click
   calls `audio.start()` (the audio gesture), clears the blur in 1 s and turns the inputs back on (`enabled`). Esc, P,
   the pad's Start or the round pause button (top right while playing, on every device; `pauseButton: 'auto'` keeps it
   to touch screens) pause: `engine.clock.pause()`, `audio.setPaused(true)` when the bus has
@@ -805,19 +1082,39 @@ meshes and `PhysicsWorld.setSurfaceProvider` instead.
 |---|---|
 | `MapWorld.js` | `MapWorld` (below), `DEFAULT_WATER_LEVEL`, `DEFAULT_STREAMING` |
 | `TileStreamer.js` | `TileStreamer({ budgetMs, maxConcurrent, uploadBytesPerFrame, lookAhead, urgentRadius, altitudeScale })` (`addLayer`, `addTile`, `update(view, dt)`, `prewarm(view, { radius })`, `stats`), see "Streaming" |
-| `MapData.js` | `loadMapData(url)`, `validateMapData(data)`, `prepareMapData(data, spawnOpts)` -> `{ offset, bounds, outerBox, spawn }`, `findSpawn(data, bounds, { road, at })`, `generateProceduralCity(seed, { waterfrontName, center })`, `MAP_KEYS`, `assetBase()` |
+| `MapData.js` | `loadMapData(url)`, `validateMapData(data)`, `prepareMapData(data, spawnOpts)` -> `{ offset, bounds, outerBox, spawn, charted, parts, ends, starts, ground }`, `findSpawn(data, bounds, { road, at })`, `generateProceduralCity(seed, { waterfrontName, center })`, `MAP_KEYS`, `assetBase()`, `outerBake(data)` (the outer box, bake frame), `Charted` (the charted area: `has(x, z)`, `edge(x, z, max)` the distance to the outline, `touches(box)`, `walls(inset)` the edge wall's collider boxes) |
 | `Terrain.js` | `Terrain` (`load(url)`, `setData(json)`, `setOffset`, `heightAt`, `rawHeightAt`, `normalAt`, `attachSurface`), `GroundSurface` (nested lattice; `applyCorridors`, `finalize`, `heightAt`, `normalAt`), `sampleLevel`, `drapePolygon`, `clipConvex`, `latticeSplit` |
-| `RoadNetwork.js` | `RoadNetwork({ roads, rail, raster, isWater, surface, deckHolds })` (`prepare`, `build`, `meshes`, `list`, `deckHash`, `segHash`, `corridors`, `heldDecks`), `roadStyle`, `RBIT`, `createRoadMaterial`, `createTactileMaterial`, `SolidBuf`, `samplePolyline`, `quadUp`, `DEFAULT_DECK_HOLD` |
-| `Buildings.js` + `FacadeTextures.js` | `BuildingBuilder(region, { groundAt, streetAt, offset, baseGrid, detailGrid, lodDist, detailFloors, maxWindows, style, nearDetail, grid })` (`add(b, rnd, footprint?)`, `footprint(b)`, `build`), `TileBuildingBuilder(region, opts, 'low' \| 'full' \| 'near')` (`meshes(mats)` generator), `NullBuf`, `DEFAULT_BUILDING_STYLE` (`oldProb(xb, zb)`, `victorianProb(xb, zb)`, `namedRe`), `createFacadeMaterials`, `enableFacadeDetail(mats, { dimRooms, spill, paneVariation, shades, weathering })`, `GeoBuf`, `MODE`, `enc`, `tintOf`, `insetRing`, `offsetRing`; `FACADE`, `WIN_RECTS`, `makeFacadeTextures`, `PBR`, `PBR_SETS`, `GROUND_SETS`, `loadPbrTextures` |
-| `Props.js` + `Furniture.js` + `Vehicles.js` | `Props({ net, raster, colliders, data, isLand, groundAt, seed, streets, signStyle, treeRules, treeMix })`; furniture library (`makeFurnitureGeometry`, `FURNITURE_META`, `buildSignAtlas(names, style)`, `DEFAULT_SIGN_STYLE`, materials); vehicle library (`makeVehicleGeometry(type, { lod, livery })`, `VEHICLE_SPECS`, `pickVehicleColor`, `createVehicleMaterial`, `DEFAULT_BUS_LIVERY`, `PartBuilder`) |
-| `CarVisual.js` | `createCarVisual(type, { color, castShadow, contactShadow, shadowOpacity })` -> `{ root, wheels, spinners, spec, lamps, update(dt, car, { darkness, lights, brake, reverse }), setColor, dispose }`, `carSpecFor(type)` |
+| `RoadNetwork.js` | `RoadNetwork({ roads, rail, buildings, raster, isWater, surface, deckHolds, cut, bridgeRules, railDecks })` (with `railDecks` (MapWorld `roads: { rail: true }`, or `'steel'` for steel girders) the tracks ride decks, `RailDecks.js`, else a track's bridge piece is left out; `railDrawn`: the tracks as drawn; with `bridgeRules` (or `cut`; MapWorld `roads: { bridgeRules: true }`) a deck rises only over a street, ramp, lower deck, service road, track, low roof or water, and a bridge way left on the ground is built as an ordinary road, and each chain of deck pieces has its kinks rounded by vertical curves, `DeckProfile.js`, standard 2.4 (at a fork the two pieces that run on most nearly straight are one chain, mitred to each other; the other branch starts on their mitre line and rides the trunk's surface, square to it, where their pavings overlap); without it every mapped bridge is a deck at its layer height; `prepare`, `build`, `meshes`, `list`, `deckHash` (each deck segment with `q`, its drawn quad; `deckTop(seg, x, z)`: the deck's height there as drawn, NaN off it), `segHash`, `corridors`, `heldDecks`, `barriers`: every deck barrier's collider boxes, standard 2.5, which MapWorld adds to its colliders; `barrierRuns(R, a, b, ya, yb, n, open)`: where along a deck's edge one stands, never on another road's paving at its height), `roadStyle(road)` (the section by `standard.js`: `{ lanes, laneW, sh: [left, right] shoulders (a street's bike lanes among them), parkW, hw: half the paved width, sidewalk, ... }`; a map or fitted `w` wins), `RBIT`, `createRoadMaterial`, `createTactileMaterial`, `SolidBuf`, `samplePolyline`, `quadUp`, `deckTop(seg, x, z)` (a deck segment's drawn height there, NaN off it), `DEFAULT_DECK_HOLD` |
+| `RoadMaterial.js` | `createRoadMaterial(asphalt, pbr, { detail, freeway, wear })` (re-exported by RoadNetwork.js): the road surface, one material drawn from the ribbon's attributes: photo asphalt with its tiled cracks lifted out, resurfaced sections and lane strips, polished tyre tracks, patches that differ in roughness and relief, sealed cracks and paving joints, a concrete gutter pan on kerbed streets, lighter shoulders with rumble strips and raised markers on freeways, deck finger joints, a ragged verge, worn raised paint, a street's bike lanes (lines, a hatched buffer, green paint, a bicycle); `wear: true` (define `ROAD_WEAR`, detail tier only, nothing compiled when off; MapWorld passes its `roads.wear`; on in Atlanta and Chicago) adds the wear read from the driver's seat: tracks that vary along the lane, a paler crown, an oil-drip stripe, rubber before stop lines, a tar-sealed lane seam on streets, paint worn per dash, a band of road dust and a dark contact band along freeway edges and kerbs, roughness in 10 m patches (the low sun's streak breaks up) and, on concrete, slab-to-slab tone, replaced slabs, tar-sealed joints and tining; `detail: false` (MapWorld `roads.detail`, the kit's phone tier) drops all of that, the cracks, rumble strips, markers, deck joints and the relief; `freeway: 'concrete'` (MapWorld `roads.freeway`, Atlanta) lays motorways in concrete slabs; with MapWorld's `ground.lots` a car park (mode 4) is drawn from its layouts' frames (bay lines, oil per bay, polished aisles); the map's plazas (mode 5, every city and tier) are square pavers 0.75 m along each plaza's longest side, drawn as the lowest road surface (over the footpaths crossing it) so a road keeps the ground where a plaza overlaps it (New York's street surface lays its dark granite on them); in every city a service road crossing a sidewalk carries a concrete driveway apron (flags 8 and up: the sidewalk's width in decimetres) where the sidewalk stops |
+| `RoadMarkings.js` | the road markings read from the map (docs/WORLD_STANDARD.md rule 1.6, figures in `standard.js` `MARKING`), drawn by the road material from one more ribbon attribute (`aRoad4`: the next junction's code for traffic arriving, the previous one's for traffic leaving, the road's own): `RoadNetwork({ signals, markings })` (MapWorld passes the map's signals and `roads.markings`) runs `junctionMarks(roads, nodes, key, signals, style)` (per approach the turns its lanes may take from the roads leaving and their one-way rules, a stop bar, a yield line or nothing, by signals and rank as TrafficSim decides who stops; the hatched boxes) and `laneUse(roads, style)` (a bus lane by the street's class, lanes and one-way share; the crosswalk style); `MARKING_STYLES` (`default`: continental crosswalks; `atlanta`: two lines across minor streets; `nyc`: ladder crosswalks, red bus lanes, "don't block the box" hatching at up to `MARKING.boxes` junctions, `net.markBoxes`, uniforms from `markUniforms`). The shader paints the crosswalk, stop bar or yield line, turn arrows (4 m, symbols only), lane lines ending at the bar, bus lanes, the hatching (from world position, so every ribbon in a box draws it alike) and, on the detail tier, valve boxes and manholes, trench cuts and tar-sealed cracks. No extra draw call or triangle |
+| `RoadMerges.js` | `shapeMerges(roads)` (RoadNetwork.prepare runs it: ramps onto / off oneway motorways and trunk roads get an extra lane, a taper and a gore instead of a junction; lane-count changes taper) -> `{ merges, exits, laneChanges, skipped, alias, tnodes }`, `profileAt(R, s)` -> `[shift, extraLeft, extraRight]` (the extra width sits outside the main road's right shoulder; ramp traffic drifts over it), `MERGE_AUX`, `MERGE_TAPER`, `EXIT_AUX`, `EXIT_TAPER`, `LANE_TAPER`, `DRIFT`, `GORE_W` (metres) |
+| `Buildings.js` + `FacadeTextures.js` | `BuildingBuilder(region, { groundAt, streetAt, offset, baseGrid, detailGrid, lodDist, detailFloors, maxWindows, style, nearDetail, grid, heights, roofKit, windowShadows })` (`add(b, rnd, footprint?)`, `footprint(b)`, `build`), `TileBuildingBuilder(region, opts, 'low' \| 'full' \| 'near')` (`meshes(mats)` generator), `NullBuf`, `DEFAULT_BUILDING_STYLE` (`oldProb(xb, zb)`, `victorianProb(xb, zb)`, `namedRe`; opt-in `storeProb`, `storeDressing`, `massing`), `createFacadeMaterials(tex, pbr, { massing })`, `enableFacadeDetail(mats, { dimRooms, spill, paneVariation, shades, weathering })`, `GeoBuf`, `RelBuf`, `BuildingHeights(footprints)` (`top(x, z)`, `exactTop(x, z)`), `MODE`, `enc`, `tintOf`, `insetRing`, `offsetRing`; `FACADE`, `WIN_RECTS`, `makeFacadeTextures`, `PBR`, `PBR_SETS`, `GROUND_SETS`, `loadPbrTextures` |
+| `Props.js` + `Furniture.js` + `Vehicles.js` | `Props({ net, raster, colliders, data, isLand, groundAt, seed, streets, signStyle, treeRules, treeMix, kit, city })` (`kit`, `city`: the street kit below, from `MapWorld({ street })`); `props.hideFurniture(k)` hides one instance for good (a game's own piece in its place); furniture library (`makeFurnitureGeometry`, `FURNITURE_META`, `buildSignAtlas(names, style)`, `DEFAULT_SIGN_STYLE`, materials); vehicle library (`makeVehicleGeometry(type, { lod, livery })`, `VEHICLE_SPECS`, `pickVehicleColor`, `createVehicleMaterial`, `DEFAULT_BUS_LIVERY`, `PartBuilder`) |
+| `CarVisual.js` | `createCarVisual(type, { color, livery, castShadow, contactShadow, shadowOpacity })` -> `{ root, wheels, spinners, spec, lamps, update(dt, car, { darkness, lights, brake, reverse }), setColor, dispose }`, `carSpecFor(type)` |
+| `VehicleModel.js` | a car modelled in Blender (`tools/blender/export_game.py`: `<type>/hero.glb`, `mid.glb`, `far.glb`) as a vehicle type: `loadVehicleModel(type, { base, traffic, hero })` (fetch; `hero: false` leaves `hero.glb` out and builds 'hd' from the mid level until a full load re-registers it: a phone's cars nobody drives yet, `samples/shared/city-car.js` `loadCarModels` / `heroLoad`) / `registerVehicleModel(type, { hero, mid, far }, { traffic })` (ArrayBuffers, also in Node) -> `{ type, spec, tris }` (`loadVehicleModel` registers in call order, whatever order the downloads finish in, so the traffic's types are the same every load); from then on `createCarVisual(type)`, `makeVehicleGeometry` / `makeVehicleParts`, `VEHICLE_SPECS` and the traffic (`TRAFFIC_TYPES` at share 0, a `mix` brings it in) use it like a code-built type. Origin moved to mid-length (the engine's); materials by name (`Paint 1`, `Headlight*`, `Brakelight*`, `Signallight*`, `License`, glass, `Tyre Tread` / `Tyre Wall` / `Brake Disc` on the atlas tread, sidewall and disc by their own UVs, `Reverselight*` as the reverse lamps (a model without: the inner third of each tail lamp), `Livery` kept with its UVs and mark at every level; with the root extras `livery: { left, right, rear }` (panel sizes, m) the body registers its livery cells, Liveries.js). The files are meshopt-compressed (three's `MeshoptDecoder`, imported on first use) |
+| `Liveries.js` | van liveries: `LIVERIES` (27 invented companies and plain fleet vans: paint, accents, a layout of six, a geometric mark of eleven (drawn by `Marks.js`), text lines, the bodies each fits), `LIVERY_BODIES`, `pickLivery(type, h)` (weighted: plain vans common, no company dominates), `liveryHash(seed, id)` (the traffic's stable pick), `liveryColor(type, livery)` (the instance colour: paint, red + 2 x (atlas cell + 1)), `setLiveryAtlasWidth(px)`, `getLiveryAtlas()`. One canvas atlas drawn at load from the data, 4 x 11 cells, one per (body, livery that fits), each laid out like the van's `Livery` UV contract (left, right, rear bands) at the panels' real sizes from the model's extras, text in the strips the Livery faces cover; hero and mid levels sample it, the far level paints the cell's average colour. No extra attribute or draw; 2048 x 4096 RGBA with mips, 42.7 MiB (1024 wide: 10.7 MiB), made only once a van body registers |
+| `Marks.js` | the van liveries' plain marks: `MARKS` (11 names: arrow, chevron, leaf, bolt, drop, wave, key, ring, sun, bubble, house), `drawMark(g, name, x, y, r, dir, colour, cut)` on a 2D canvas in a y-up space. The liveries draw with it at load; a city's sign atlas draws a livery brand's sign with the same shape (`tools/logo-draw.mjs`), every other brand has a logo of its own (world standard 9). Also the shape helpers the cities' logos draw with (`circ`, `ring`, `poly`, `star`, `rrect`, `arcBand`) |
+| `Signs.js` | a city's invented brands on its streets from its sign atlas: `loadSigns(base, { renderer, tier })`, `new Signs({ index, texture, kit, range })` (a MapWorld plugin), `crowns(world)`, `screens(screenSpots(world, { road, cross, at, count }))`, `add(key, faces)` for a city's own boards: section "Signs" below |
 | `Scenery.js` | small places to start a game in (the starters use them): `countryRoad({ physics, width, from, to, layby, trackName, seed })` (two-lane road along -Z, lay-by, paint, verges, fence, poles and wires, a named side track, trees; also `surfaces` for texturing) and `parkCorner({ physics, lamp, path, seed })` (gravel path, bench under the lamp, fence, boulders, trees) -> `{ group, update(dt, cameraPos, darkness), paths, counts }`; `groundCover({ paths, scale, seed, amount, dry, lush, earth, path })` (material patch for `applyPatches` on a flat grass ground: broad lush / dry / bare patches and gravel paths; up to `COVER_MAX_SEGMENTS` path segments; not with `weathering()` on the same material); `paintedLines(lines, { y, color })` (road paint as one mesh) |
-| `Traffic.js` | presenter: `Traffic({ world, data, net, props, seed, count, camera, busLivery, worker })` (`build`, `ready`, `update`, `queryColliders`, `setPlayer`, `setCamera`, `summary`, `pose(i)`, `mode`, `perf`, `sim`) |
-| `TrafficSim.js` + `traffic.worker.js` | simulation core (no scene objects): `TrafficSim({ roads, signals, groundAt \| baked, spawn, seed, count })` (`build`, `update(dt)`, `setView`, `setPlayer`, `readSignals`, `writePoses`, `queryColliders`, `summary`, `bakeError`, `lanes`, `vehicles`), `TrafficSim.roadsFrom(net)`, `buildSignalInfos({ data, net, props })`, `playerInfoFrom(src)`, `TRAFFIC_TYPES`, `POSE_STRIDE`, `typeCounts`; the module worker that runs it |
-| `Vegetation.js` (+ `VegModels.js`, `VegTextures.js`, `VegMaterials.js`) | `buildTreeMeshes(placements, { groundAt, colliders, seed, rules, mix, foliageLight })`, `bakeVegImpostors`, `SPECIES`, `makeVegAtlas`, `createVegMaterial`, `createVegImpostorMaterial`, `applyFoliageLighting`, `applyFoliageLightingTo`, `DEFAULT_FOLIAGE_LIGHT` |
+| `standard.js` | the world standard, the one table of road, bridge and building dimensions the engine assumes when the map does not say: `ROAD` (lane width, default lanes, shoulders, parking lane and sidewalk by map class; a class's `oneway` overrides them for a one-way carriageway the map calls an expressway, `ex`), `LINK`, `MIN_PAVED`, `FREEWAY`, `THROUGH`, `UNDER_KEPT` and `COVERED_RUN` (through roads keep their lanes; short runs under a deck or building are kept), `MARKING`, `BRIDGE` (clear heights, deck depth, grade, barrier and its collider's height, the drop beside a deck's edge that needs one, piers), `CUT` (a cutting's depth, margin, gap, parapet and its floor's vertical curve, `curve`: rule 2.1c, `Cutting.js`), `RAIL` (rail decks: depth by kind, grade, girder, parapet, pier spacing, portal, rule 2.1d, `RailDecks.js`), `BUILDING` (floor heights, tallest, map edge), `BIKE` (bike-lane widths: a street's map `bk` adds them as shoulders), `FRONTAGE` (a street lined with buildings: its sidewalk out to the building line, the map's `sw`), `PARK_CLEAR` (rule 1.10: a side parks cars only where 3.3 m is left to drive), `VERGE` (section 6), `GROUND` (section 7: flags, kerb, a car park's bays, tree pits) and `LAND` (section 8: the bare ground by its land use: trees, aprons, gravel, vacant land). Explained in [docs/WORLD_STANDARD.md](docs/WORLD_STANDARD.md); `roadStyle` reads the road figures, `tools/fit-roads.mjs` fits a baked city's roads between its buildings (and `walkWidths` their sidewalks to them), `test/world-standard.mjs` checks the four cities |
+| `LooseProps.js` | light objects a car knocks over, on their own main-thread `DynamicsWorld`: `LooseProps({ scene, physics, spots: [{ type, x, z, y, yaw }], types = LOOSE_TYPES, castShadow })` (`step(dt)` after `couple(car)` in the fixed step: a `VehicleController` against the props, returns the strongest hit's closing speed in m/s with `hitPosition` / `hitType`; `render(alpha)` through `PoseInterpolator`, only the props that moved; `reset`, `awake`, `dispose`); `LOOSE_TYPES` (`cone`, `drum`, `barrier`: `{ mass, half, e, geometry }`, spread it to add a game's own); `roadworks({ x, z, heading, width, length, side })` -> spots (a lane closure: a taper of cones, barriers, drums across the end). The props do not stop the car: each hit takes J / M from its velocity |
+| `Roadside.js` | the freeway roadside kit (`samples/public/roadside/`, Blender) placed by rule along a baked city's freeways (docs/WORLD_STANDARD.md section 5, figures in `standard.js` `ROADSIDE`): `loadRoadsideKit(base)` -> kit, `MapWorld({ roadside: { kit, near, thin } })` -> `world.roadside` (`counts`, `plan`, `spots` + `looseTypes`: the gore's impact barrels for `LooseProps`, `update(dt, cam, darkness)` run by MapWorld); `planRoadside(net, { meta })` the placement as data, `freewayRoads(net)`. Median barrier, guardrail with terminals (none along the strip where a ramp runs beside another carriageway's paving, a one-lane ramp's further out), gantries and cantilevers with guide panels painted in code (plain text), gore sign and barrels, lights (heads in the lamp pool; the engine's lamp poles stay off these roads), speed and merge signs, delineators. Three BatchedMeshes (three draw calls: pieces near the car that cast shadows, the rest, sign faces), three levels by distance (`near: false` skips the near level, `thin: true` drops delineators and shortens distances); colliders in the static grid (kind 6 runs, kind 3 poles; a guardrail's boxes stand back so their road side is the rail's). Reads deck heights through `RoadNetwork.deckClearance(R, s)`: nothing of it on a deck but lights and signs |
+| `Ground.js` | the ground where the driver looks (docs/WORLD_STANDARD.md section 7, figures in `standard.js` `GROUND`), turned on by `MapWorld({ ground: { walk, lawn, lots } })`: `createWalkMaterial(pbr, style)` the sidewalks, kerbs and corners in one shader from the walk buffer's `aWalk` attribute (`RoadNetwork({ walk: true })`, kind `WALK`: strip, ramp, corner, face, + main street): concrete flags from the kerb with tooled joints and pour tones, replaced, cracked and asphalt-patched flags, broom finish, a walking line, grime, gum, utility covers, a brick band on main streets, granite or concrete kerbs with a rounded arris; `walkStyle(name)` / `WALK_STYLES` (`default`, `atlanta`, `nyc`: flag size, band, kerb, covers, pits, tones); `LAWN` (GLSL `gLawn`: a fresh green that varies over tens of metres, the photo's detail kept, mowing stripes; MapWorld's park grass and the ground's verge); `layoutLot(ring, holes, free, aisles)` a car park's bays (a row of 90 degree bays either side of each mapped aisle, the map's `parking[].a`, else rows on two-way aisles in its minimum-area rectangle) -> `world.lots` (one entry per layout, `lot` its car park's index); `lotDetail`, `treePits`, `GroundDecals` (wheel stops, accessible bays, tree pit grates and soil: one alpha-tested decal mesh on a canvas atlas drawn at load). No texture is downloaded; the walk material is the detail tier only |
+| `Verge.js` | the ground beside the roads and between the mapped surfaces (docs/WORLD_STANDARD.md sections 6 and 8, `standard.js` `VERGE` and `LAND`), turned on by `MapWorld({ verge: true })`: `buildVerge(world)` -> `world.verge` `{ kindAt, data, grav, rough, plant, islands, ... }`: a class every 4 m (concrete in built-up blocks, round a building's foot, under decks and the map's aprons; gravel on works and sites; rough grass on vacant land, charted land only) the ground material draws, smoothed 1-2-1; the trees of the bare ground's open land (`plant`, placed by Props); the kerbed islands behind the exits' gores |
+| `StreetKit.js` | the street furniture kit (`samples/public/street/`, Blender; its README is the contract) drawn by Props in place of Furniture.js's pieces: `loadStreetKit(base, city)` -> kit (`kit.glb` mid and far, `kit-near.glb` when the folder has it, else the mid level near too; `city` repaints the pieces its look names), `parseStreetKit({ mid, near, city })` the same from buffers, `MapWorld({ street: { kit, city } })` (`city` `'atlanta'`, `'new-york'`, `'chicago'`, `'miami'`). Every Furniture.js type the kit has is drawn from it at three levels by distance (near within 53 m, mid to 177 m, far beyond; a piece stops at its type's distance times MapWorld `reach`, or where it would be thinner than 1.5 px), its glass and chain-link in a second, blended BatchedMesh (`street-furniture-glass`, one more draw call; the shelter's own glass mesh goes); the bin, news box, A-frame, café chairs, wheeled bin and pastel bench take the instance colour on their main paint (the faces of its hue) times the kit's baked wear; the levels carry the near level's colours as built (`tools/blender/street/levels.py` matches and checks them), so they are drawn as they are. With the kit on, nothing of the furniture stands in a crossing (`crossingZones(net)`, every junction arm kerb to building line), on a driveway or in a bus boarding strip (`props.keep`), lamps keep 4.6 m from a junction and off driveways, and `dressStreets(props)` adds what a real street has, seeded: hydrants every 90 to 150 m of each block face, pay stations on busy streets with a parking lane, bins, U racks and café umbrellas on shop frontage, standpipes on towers, a telecom cabinet at each signalled junction, pedestals on residential streets, a bus stop flag with bench and bin between shelters, bollards on plaza edges facing a road, fences or walls on half the parking lots' street edges (just outside the outline, out of every bay) and lights in big lots (in a lot laid out in bays, Props `lots` = `world.lots`: on the head lines between back-to-back rows), a grate under every sidewalk tree (a guard on it in New York and Chicago, a concrete ring round it in Miami where the walk is 3 m or wider), loading-zone poles on block faces with a parking lane, bike-share rows and kiosks on busy streets with a wide walk, wheeled bins at house kerbs, dumpsters and wheeled bins against a wall in half the parking lots (off a laid-out lot's bays and aisles), barricades along building sites; New York: every street a shopping street, sidewalk sheds, newsstands and subway stairs where the walk is wide, bags out against the walls; Atlanta: brick planter walls, the rapid-bus shelter (`transitShelter`, Props.tryShelter) on main streets where the walk has room; Chicago: concrete planters down the median between a one-way pair, an iron railing where a street's walk meets the river; Miami: pastel benches, coral walls. Each city's look is data, `LOOKS[city]` (`streetLook(city)`): the paint of its poles and signal heads (repainted at parse, the kit's wear kept: Chicago dark, Miami pale with yellow heads), `signals: 'post'` (Chicago: the heads on the corner poles, a second one facing the far side, no mast arms), `utilityPoles: false` (Chicago), its bench and colours, bins, lot fence, tree guards and pieces. Colliders (kind 3) round every pole, hydrant, bollard, cabinet, mailbox, pay station, bin, dumpster, barricade, shelter and module run; `props.counts.streetKit` the pieces added. `test/street-kit.mjs` checks the rules, each city's own pieces and its paint on all four cities |
+| `WallKit.js` | the retaining-wall kit (`samples/public/roadside/wall-kit.glb`, Blender) on every retaining wall of a city's cuttings: `loadWallKit(base)` -> kit, `MapWorld({ roads: { cut: true }, walls: { kit, near } })` -> `world.walls` (`counts`, `barrierAt(x, z, r)`, `update(dt, cam, darkness)` run by MapWorld); `wallSite(net, cut, top, runs)` the site's questions (heights, a carriageway at the foot, a street behind the top, a deck over it), `wallLegs(run)` a run as straight legs (one per outline edge: `Cutting.js` straightens the outline), `Walls({ kit, runs, at, decks, concrete, near, piers, cut })` the placing, `walls.boxes` the foot barriers' colliders (MapWorld adds them; the walls' own are `Cutting.js`'s, behind the face). Face strip cut to the wall's height (panels of about 6 m, tones and mirrors per panel and lift), pilasters at panel joints, coping, the foot barrier beside a carriageway, a parapet with rail within about 10 m of a street or the chain-link fence elsewhere (nothing under a deck: there the abutment's seat, the coping upside down, under the girders), drains, streaks, grime, patches, vines and lights every 35 m or so on walls 5 m or taller; each street deck over the cutting at ground height dressed from `Cutting.js`'s `net.cutDecks` (`planDeck`): along each barrier, exactly where its collider stands, the fascia beam in 3 m modules (joints, anchor plates under the rail posts, a drain's outlet and a streak here and there, its end closed where the barrier stops; only a face in shade where another deck stands over it or within 1.3 m), the parapet with its rail and road spray, the chain-link fence on it and an end post where the barrier stops; under it precast girders 2.0 to 2.4 m apart from abutment to abutment (an end block on a bearing where one lands on the wall; stopped at a wider deck's edge girder, so no two decks' girders cross; near level only, a deck's within 35 m and in sections no bigger than a wall's; beyond, the underside at their bottoms), the slab's underside and the abutment's wall over the seat. What is under a deck is drawn in its shade (normals straight down and the pieces' own vertex colours, so no sun reaches it at any hour); raised buildings' undersides over the cutting in plain shaded concrete (flat grey, no face tile). Seeded from position. Two BatchedMeshes (opaque, cards), one instance per 30 m section: within 60 m the near level, built from the section's plan into one of 28 slots (a pair of plain meshes with buffers of their own, the one freed longest ago: a fill into a reserved range of the BatchedMesh wrote the reserved size into buffers the GPU was drawing, 57-86 ms at 3440x1440) when the camera comes near, one section per frame (a camera jump fills all at once); beyond, the far level (barrier, grime, a one-quad pilaster; the rest to 200 m). The opaque mesh casts the walls' shadow into the cutting from the face and the near level (`shadowMaterial`: the far level's vertices leave the map; the cards cast none); the decks cast theirs from hidden concrete inside each slab and parapet in RoadNetwork's already-casting structures mesh (`deckCasters(solid, decks)`, no draw call of its own), and both meshes receive the sun's shadows (the decks', buildings', trees'). Under and beside each deck its shade (`deckShade`: the deck's footprint out to its fascias, blurred to a penumbra about 3 m each side of the edge): the walls' face, the kit's pieces and the roadside kit's pieces there keep `walls.shadeAt(x, z)` of their light (down to 0.45 under a wide deck, in their vertex or instance colours), and over the cutting's floor a dark blended quad per floor cell (cards, aKit 3: no light of its own) does the same for the paving; free at run time but those quads' fill. Piers from `DeckPiers.js` (`Walls({ piers })`, `planPier`): cap beam, columns and crash wall or plinth (`deck-pier-cap`, `deck-pier-column`, `deck-pier-wall`), each pier its own section, near level within 35 m, every level drawn at every distance (`CulledBatchedMesh`). No per-pass culling on the desktop: culled, its draw lists changed in every pass as the car drove a cutting, and Atlanta's Connector at the 30 cap had a 43-66 ms frame in the cutting in four drives of five (none in three without). `near: false` (phones) is the far level everywhere (a deck without its fence, streaks and spray), culled per section in every pass (the map's walls were 225 k triangles a frame in Atlanta), its vertex arrays released after the upload (`releaseGeometry`, render/Memory.js). Roadside's guardrail stays off where a wall's barrier stands |
+| `DeckPiers.js` | piers under the street decks over a city's cutting (docs/WORLD_STANDARD.md rule 2.6b): `cutPiers(net, cut)` -> `{ piers, spans, boxes }`, run by MapWorld after the road network is built (`net.cutPierPlan`; the boxes join `net.piers`, so the colliders and the bridge test see them). A pier line on the freeway's median (on its barrier's line) first, then on an island between carriageways running the same way wherever a span is still over 36 m (`PIER.span`); never on a lane, a shoulder or a ramp (its base 0.3 m off every paved edge under the deck, its cap over no paving), along the ground's line from fascia to fascia, two to four round columns, a crash wall (the median barrier's line, or within 3 m of a paved edge) or a low plinth. `spans` lists each deck's spans wall to wall (`long`: over the span with no ground for a pier). With the wall kit the kit draws them; without it `solidPiers(solid, plan)` puts plain concrete boxes in the structures mesh |
+| `DeckProfile.js` | `easeProfile(s, P, pin, lb, len)`: a deck's vertical curves (docs/WORLD_STANDARD.md rule 2.4): the smoothest heights along samples `s` that pass through the pinned ones, stay above the bounds `lb` and near the solved `P` over about `len` m; `RoadNetwork.easeChains` runs it on every chain of deck pieces |
+| `RailDecks.js` | the tracks' decks (docs/WORLD_STANDARD.md rule 2.1d; `RoadNetwork({ railDecks })`, MapWorld `roads.rail`: Atlanta, and Chicago with `'steel'`): `railPlan(net)` the heights (every track sampled every 5 m into one graph; clear height and deck depth over a road where the map puts the track over it (`b`, `ly`, a road's `u`), over a cutting's street level, water and a lower track; a cone at 3.5 %, no sag the way a train runs on (not back through a switch), held to a portal, the map's edge or a dead end still in the air at its nearest high point, a terminus's throat level across (a track at least at the height of a raised track of its kind beside it); a level crossing under a raised track becomes a need), `railDecks(net)` the plan built in the structures mesh: a railway's slab and through plate girders, a metro's box girder, slab and parapets, decks shared by tracks side by side, walls to the ground where low, piers on free ground (a railway's wall pier, a metro's column and cap moved along to free ground), portal blocks clear of roads and buildings with a mouth per track, a canopy the map raises over a raised track lifted onto its deck, a roof just past a terminus's buffer stops made its head house (a station building up to the platforms' roof line, `plan.heads`); the look concrete, or in `'steel'` a railway's girders black steel with stiffeners and its floor a steel plate on cross beams; colliders in `net.piers` and `net.barriers`, `net.railDeckHash` (props and roadside kit keep out from under), `net.railPlan` (`draw`, `portals`, `long`: spans over 48 m with no ground for a pier). Checked by `test/rail-crossings.mjs` |
+| `BuildingKit.js` | the building facade kit (`samples/public/buildings/building-kit.glb`, Blender, contract in `tools/blender/buildings/README.md`) on the street walls near the car: `loadBuildingKit(base)` -> kit (the .glb and its texture sheet, `sheet_diff/nor/arm.jpg`: on every material but glass, lamps and sign faces, mipmapped with anisotropy 4), `MapWorld({ buildings: { kit, style: { massing: true } } })` -> `world.buildingKit` (`counts`, `update(dt, cam, darkness, glow)` run by MapWorld); `?nobuildingkit` leaves it out of a city demo (the desktop tier loads it, phones do not; Miami's style sets `kit: 'miami'`: the engine's buildings take none of it and its own `buildings.js` places the kit's Miami pieces with a `BuildingKit` of its own, `add(key, plan, lod, far)` with lod the tile's near mesh (a plan is drawn while its `THREE.LOD` shows the near level or, for any other Object3D, while that is visible; not a closure, which keeps the scope it was made in alive with the plan: Miami's kept every building worker's result, 450 MB) and far `Infinity`, as the tile's near version carries none of what they replace (past `KIT_FAR` the last level); night New York sets `style.kit: 'upper'` (the near walls then take the relief material, so what the kit replaces hides where it draws): with massing off, the kit's windows, trim, runs and fire escapes but no ground-floor frontages or window add-ons, which its own groundfloors.js and windowkit.js draw). `BuildingBuilder` (opts.kit, with style.massing) records a `KitPlan` per detail cell while it builds the cell's near level: a frontage piece per street-facing ground-floor bay where one fits on level ground (`kitFrontage`: shops by hash, roller shutter or service door now and then; the entrance bay on a building's longest street wall a lobby under a tower, a double door with canopy under offices, a stoop on residential blocks where the steps stay off the carriageway, a dock or garage door on industrial ones; garage doors on some industrial bays, a blank bay on some office ones), the window unit of the facade style in every opening the wall cuts (`kitWindow`; modules side by side past its width; shutters, an air conditioner or a flower box by hash), the shop fronts' sign band (a frame round the engine's sign face), awning (striped as the engine's: canvas takes tint C in 0.42 m stripes), blade sign and lamps over pre-war signs; the cornice, string courses, coping and water table along each wall whose corners are square or straight (`kitRun`: 1 m modules, a corner piece on each square convex corner), fire escapes, balconies and bay windows; trim that adds to a wall (`kitTrim`: quoins up a square pre-war masonry corner, a downpipe with hopper and shoe in a window margin, lamps beside the entrance); the roof plant's stair bulkhead and cooling towers (`rooftopPiece`: the model scaled by its rule, its box kept for beyond `KIT_FAR` where it stands 2.5 m or more; roof pieces start at their mid level, never seen from within reach). Window frames, doors and canopies take a joinery colour by facade (cream or white on masonry, bronze, black or silver on offices, painted on houses), seeded per building. One InstancedMesh per piece and level, all made with the kit (hidden while empty) so `engine.warmUp()` uploads them and links their programs, the shadow program too (made where a caster first came into range it was a 67 ms frame in Atlanta; a draw call each with a piece in range), the levels chosen every 0.25 s or 4 m of travel; each mesh draws one of two sets of instance buffers while a new choice is written into the other and sent `KIT_UPLOAD` (1 MB) a frame, only the instances that changed, then drawn by every mesh that changed in one frame with `uKitEye` (a frame that sent a choice's 3-7 MB at once, into buffers the GPU was reading, waited 10-30 ms a buffer: 79-108 ms frames in New York); `KIT_LEVELS` (35 to 300 m): the near level, then the mid level without the parts thinner than 1.5 px at each ring's far end, from `KIT_FAR_FROM` (50 m) the far level where a piece has one (runs, cornices, coping, fire escapes, balconies, awnings) and none for window units and frontage bays (the engine's window unit draws there: the facade shaders hide flags 4 and 8 only within `uKitUnit`; both sides measure the distance foreshortened, over the cosine between the view and the wall, so a wall seen edge-on hands over nearer: there the kit's jambs and reveals cut the engine's lit pane into slits under a pixel that flashed with the jitter), beyond `KIT_FAR` (300 m, the cells' near-level distance) nothing: what a piece replaces stays in the engine's near level and the facade shaders hide it within `KIT_FAR` of the same camera point (`uKitEye`, `uKitMid`; window unit flags 4 and 8, `RelBuf.kh`), pieces with nothing behind them dither out over the last 15 m. A streamed detail cell shared by two district tiles keeps a plan from each (keyed by the detail tile). A stoop's steps get colliders (one box on a square wall, `lineBoxes` along the front and sides on a turned one). Kit off builds exactly as before (`test/building-kit.mjs`) |
+| `Traffic.js` | presenter: `Traffic({ world, data, net, props, seed, count, density, camera, busLivery, worker, mix, area, hd, far })` (`build`, `ready`, `update`, `queryColliders`, `setPlayer`, `setCamera`, `summary`, `pose(i)`, `mode`, `perf`, `sim`, `refreshHD`, `prepareHD`, `hdStats`, `far`); `hd`: the detail rings near the camera, `far`: the cars past the fleet, below |
+| `FarBuildings.js` | the far city (MapWorld `streaming: { far }`, below): `FarBuildings({ cell })` (`add(id, footprint, rgb, tile)`, `build()` -> group, `show(ids, on)`, `farthest(test, x, z)`, `update(glow)`, `counts`), `enclosingRect(ring)` -> `[cx, cz, w, d, yaw]` |
+| `FarTraffic.js` | the cars past the fleet (MapWorld `traffic: { far }`, below): `FarTraffic({ sim, spacing, near, fade, far, max, minRank, seed })` (`update(dt, cameraPos, frustum, dark)`, `inView(test, x, z)`, `count`, `drawn`, `group`) |
+| `TrafficSim.js` + `traffic.worker.js` | simulation core (no scene objects): `TrafficSim({ roads, signals, groundAt \| baked, spawn, seed, count \| density })` (`build`, `update(dt)`, `setView`, `setPlayer`, `readSignals`, `writePoses`, `queryColliders`, `summary`, `bakeError`, `lanes`, `vehicles`), `TrafficSim.roadsFrom(net)`, `buildSignalInfos({ props })` (Props' signals: one box over a junction, both crossings of a divided road; a node in a box or a lane under 8 m from it takes its signal, a way through the median is one movement, trunk roads and ramps stop at it), `playerInfoFrom(src)`, `TRAFFIC_TYPES`, `POSE_STRIDE`, `typeCounts`; the module worker that runs it. Car following is IDM (comfortable 2.6 m/s^2, at most 9, a 1.6 s gap); the player is followed like a car ahead, at its speed (from its positions between updates), seen along the planned path as far as a comfortable stop needs (up to 130 m); `test/traffic-brakes.mjs` holds the stops to the targets in `test/fixtures/drive-targets.json`. How many: `count` cars, or `density: { freeway, street }` cars per lane-km of freeway (motorway, trunk) and of street within the recycle radius of the camera (the pool is as large as the busiest place of the map asks; the cars a place does not need wait unused); each class is kept to its share (a count: by its lane-km there). New cars go out of view (the frustum from `setView`; `Traffic` passes its camera, `setCamera`, or MapWorld's), placed evenly over the lanes of their class in the area; freeway ones partly far ahead in view on a motorway or trunk lane (pose flag 4: `Traffic` grows the car in), more of them while the player's car is on a freeway lane (its own lane, not a freeway near the camera) |
+| `Vegetation.js` (+ `VegModels.js`, `VegTextures.js`, `VegMaterials.js`) | `buildTreeMeshes(placements, { groundAt, colliders, seed, rules, mix, foliageLight, species, leaves, hero })`, `bakeVegImpostors`, `SPECIES`, `SPECIES_SE`, `makeVegAtlas(seed, leaves)`, `createVegMaterial`, `createVegImpostorMaterial`, `applyFoliageLighting`, `applyFoliageLightingTo`, `DEFAULT_FOLIAGE_LIGHT` |
 | `Water.js` / `Shore.js` / `Boats.js` | `Water`, `createWaterMaterial({ ..., refraction })` (0.8.0: `setWaterRefraction`, `setWaterSceneTextures`, `updateWaterRefraction`, `WATER_REFRACTION_DEFAULTS`), `buildShoreField`, Gerstner `waveHeight` / `waveSlope`; `Waterfront({ world, renderer, level, waterMat, pondMat, groundMat, ferryDock, islandFill, boats, farland })`, `createGroundMaterial`, `bakeLandClass`, `buildFarLand(json, world, level, opts)`; `Boats({ ..., ferryDock, ferryRoute, ferries, shipRoute, sailZones, sailCount, bridge })` |
-| `geom.js` | `hashStr`, `signedArea`, `pointInRing`, `RingIndex` (exact row-bucketed pointInRing for big rings), `pointInPoly`, `ringBounds`, `centroid`, `sanitizeRing`, `polylineLength` (+ re-exports of `render/noise.js`) |
-| `MeshChunker.js`, `ShadowPasses.js` | tiled static meshes, per-cascade shadow casters (see Conventions); `NearestLights.js` re-exports the render layer's class |
+| `geom.js` | `hashStr`, `signedArea`, `pointInRing`, `RingIndex` (exact row-bucketed pointInRing for big rings), `pointInPoly`, `ringBounds`, `centroid`, `sanitizeRing`, `clipRing` (a ring clipped to a convex polygon), `polylineLength` (+ re-exports of `render/noise.js`) |
+| `MeshChunker.js`, `ShadowPasses.js` | tiled static meshes (`chunkMesh(mesh, { batch: true })` -> `TileBatch`: every tile in one multi-draw, culled and ordered per pass as separate tile meshes were; `detailFar`: a tile's triangles past class 0, `geometry.userData.classStarts`, drawn only while the view camera is within it of the tile, in every pass; `tileProxy(i)` for a `ChunkCuller`), per-cascade shadow casters (see Conventions); `NearestLights.js` re-exports the render layer's class |
 
 ```js
 const world = new MapWorld({
@@ -830,20 +1127,39 @@ const world = new MapWorld({
   props: { seed, streets: { lampStyle(name) {}, featureLamps: [{ road, style, step }], boulevard, promenade, utilityPoles },
            signStyle: { posters, manholeText, blade } },
   vegetation: { rules: [{ road: /harbor/i, species: 'palm', share: 1, radius: 30 }], mix },
-  traffic: { count: 250, seed: 7, busLivery, worker: true } /* or a count, or false; worker: default = module Workers
-                                                           available and no ?noworker=1 (Node: in-thread) */,
-  streaming: { radius: 900, keep: 250, budgetMs: 3, spawnRadius: 500, pin(building, data) {} } /* DEFAULT_STREAMING;
-                                                           false or ?nostream=1 = build everything at load */,
+  reach: 1,                                              // the near levels' distances x this: furniture, signs, decals,
+                                                         // parked cars' near level, trees, shrubs, grass, the freeway kit
+  traffic: { count: 250, seed: 7, busLivery, worker: true, far: { spacing: 90, max: 500 } } /* or a count, or false;
+                                                           density: { freeway, street } cars per lane-km in place of
+                                                           count (TrafficSim); worker: default = module Workers available and no
+                                                           ?noworker=1 (Node: in-thread); far: cars along the motorways
+                                                           past the fleet (FarTraffic.js) */,
+  streaming: { radius: 900, keep: 250, budgetMs: 3, spawnRadius: 500, pin(building, data) {}, far: false, sector: 256,
+               rasterRadius: 1500, roadTile: 2048, roadRadius: 0, roadKeep: 256 }
+                                                        /* DEFAULT_STREAMING; false or ?nostream=1 = build everything at load; far: a box
+                                                           per building past the tiles (FarBuildings.js); sector: the
+                                                           colliders kept per sector, live near the camera (0: all);
+                                                           rasterRadius: the ground raster's pages past it packed;
+                                                           roadTile: the road surface's tiles (m), built within
+                                                           roadRadius of the camera (0: roadReach(camera), all it can
+                                                           see) and freed past roadKeep more (RoadPaving.js) */,
   shore: { ferryDock: { x, z, dir }, islandFill(landPoly) {}, boats: { ferryRoute, shipRoute, sailZones, avoidRoads },
            farland: { natural(bx, bz) {}, urbanMax(bx, bz) {}, clusters, cranes: { region, max, spacing }, blockAngle(bx, bz) {} } },
+  ground: { walk: 'atlanta', lawn: true, lots: true },  // Ground.js: flags and kerbs (a WALK_STYLES name), lawns, car
+                                                           parks laid out (world.lots); left out: plain concrete, as before
   chunk: { buildings: 320, structures: 320, ground: 640 }, filler: true, clearZones: [{ x, z, r }],
+  occlusion: true /* or { cols, range, margin }: OcclusionCuller over the streamed building tiles' outer walls; the
+                                                           main camera skips objects wholly behind them (streaming only) */,
   plugins: [myBridgePlugin(), myLandmarksPlugin()], physics: false,
 });
 await world.load((p, label) => {});                      // or engine.addSystem(world.system({ camera }))
 world.update(dt, camera.position);                       // per frame, after the camera moved
-world.getGroundHeight(x, z, y?); world.queryColliders(x, z, r); world.getSpawn(); world.isLand(x, z);
+world.getGroundHeight(x, z, y?); world.queryColliders(x, z, r); world.getSpawn(); world.isLand(x, z); // (a ground road's paving over water is ground; a deck reads as drawn, and beside its drawn edge out to its barrier)
+world.isCharted(x, z); world.charted; world.starts; world.ends; world.parts; world.ground; // the map's shape (city.json v2, world frame)
 world.getMinimapData(); world.sunDirection; world.setTimeOfDay('night'); world.stats; world.createPhysics();
 world.streamer.stats; world.buildingTiles; world.streamLog;  // streaming: scheduler stats, resident tiles, pop-in log
+world.farBuildings.counts; world.traffic.far.drawn;          // the far city's boxes, the far cars drawn this frame
+world.facadeGrid(i);                                      // data.buildings[i] as drawn: { fp, bayW, fh, windows, curtain, relief } or null
 world.traffic.mode; world.traffic.perf;                   // 'worker' | 'main'; main-thread ms, worker step ms, bytes
 ```
 
@@ -860,30 +1176,190 @@ edit merged geometry here - with streaming only the tiles built at load exist: p
 `streaming.pin`, or they come back unedited when they are rebuilt), `afterProps` (street furniture exists, e.g. add deck lamps to `world.props.lampHeads`;
 traffic is built next). `clearZones()` -> bake-frame circles kept free of filler lots; `chunk(world)` ->
 `[{ mesh, cell }]` tiled in the final MeshChunker pass; `update` runs after the props and before traffic.
+A plugin may build its geometry in Web Workers while the load goes on (Miami's buildings, `samples/miami-drive/
+buildings.js`): `world.groundData()` is what `_groundAt` reads as plain data (land / pier rings, the raster, the ground
+lattice) and `groundQuery(data)` (Terrain.js) in the worker answers the same heights from it; `GeoBuf.pack()` /
+`GeoBuf.from(packed)` carry a filled buffer across (`pack()`'s arrays are transferable); register the promise with
+`loadJob` (core) so `warmUp` waits for it. Keep the worker's module free of MapWorld and materials (Miami's worker
+imports `building-geometry.js` only: a 0.22 MB bundle, not 1.3 MB).
 
 **Data contracts** (bake frame = metres around `center`, x east, z SOUTH; MapWorld shifts everything by
 `world.offset` so the spawn is the origin):
 
 | File | Shape | Baker |
 |---|---|---|
-| `city.json` | `{ v, source, center: {lat, lon}, size, outer, bounds: {minX, maxX, minZ, maxZ}, buildings: [{ p: ring, hl?, h, mh?, lv?, t?, r?, rh?, c?, m?, rc?, n? }], roads: [{ p: polyline, c: class, l?, o?, w?, n?, b?, ly?, x?: junction indices, g?: [grounded ends], sv? }], water / land / piers / parks (k) / parking / plazas: [{ p, hl? }], rail: [{ p, k, b?, e? }], trees / signals / lamps: [[x, z]] }` (rings `[[x, z], ...]`, 0.1 m) | `tools/bake-map.mjs` (Overpass) |
+| `city.json` | `{ v, source, center: {lat, lon}, size, outer: a number (the edge of a square round the centre) or, v2, the box { minX, maxX, minZ, maxZ }, bounds: {minX, maxX, minZ, maxZ}, buildings: [{ p: ring, hl?, h, mh?, lv?, t?, r?, rh?, c?, m?, rc?, n? }], roads: [{ p: polyline, c: class, l?, o?, w?, n?, b?, ly?, x?: junction indices, g?: [grounded ends], sv?, u?: a piece under a deck, railway or building, ex?: a trunk the map calls an expressway }], water / land / piers / parks (k) / parking (a?: its mapped aisles) / plazas: [{ p, hl? }], uses?: [{ p, hl?, k: yard | campus | grounds | works | site | vacant }] (the land use under the bare ground, largest first), rail: [{ p, k, b?, e?, ly?: above the ground (layer or level), pt?: [start, end] 1 where it goes under }], trees / signals / lamps: [[x, z]], el?: [{ p, m? }]: an elevated railway the game builds, kept clear of trees and lamp poles }` (rings `[[x, z], ...]`, 0.1 m) | `tools/bake-map.mjs` (Overpass) |
 | `terrain.json` | `{ origin: [x0, z0], cell, nx, nz, h: Int16 decimetres row-major (z rows, then x), outer?: { origin, cell, nx, nz, h }, center, source, datum, frame }` | `tools/bake-terrain.mjs` (Terrarium) |
 | `farland.json` | `{ origin: [x0, z0], cell, nx, nz, h: integer metres (water clamped to sea), sea, center, units, frame }` | `tools/bake-farland.mjs` |
 | texture `manifest.json` | `{ source, resolution, sets: { role: { id, name, size: [w, h] m, maps, ktx2?, ktx2Maps?: { Diffuse\|nor_gl\|Rough\|AO: { file, bytes, codec, srgb, width, height, levels, src, srcBytes, psnr, params } } } }, ktx2? }` + `<id>/{diff,nor_gl,rough,ao}.jpg` (+ `.ktx2`) | `tools/fetch-textures.mjs` (+ `compress-textures.mjs`) |
+
+**A map that is not a square** (`city.json` `v: 2`, additions only; a map without `charted` is charted over its
+`bounds` box and builds as before):
+- `charted: [ring, ...]`: the outline, outer rings with no holes, counter-clockwise in x/z (`signedArea` > 0; the engine
+  reads either winding). `bounds` is the box round everything charted, `outer` that box plus a margin (a box).
+- `parts: [{ name, kind: 'core' | 'district' | 'corridor', ref? }]`, `ends: [{ p: [x, z], h, c: OSM class, n: name }]`
+  (where a road leaves the outline, `h` pointing out of it; a record: the edge below finds the ends from the roads), `starts: [{ name, p: [x, z], h }]`
+  (named places to begin a drive), `ground: 'land' | 'water'` (what lies where nothing is mapped; the sea plane comes
+  only from `land` rings, so an inland map has none; default `water` with `land` rings, else `land`).
+- Headings (`h`) are spawn headings: radians, 0 faces -Z (north), positive turns left, as `Object3D.rotation.y`
+  (a road from a to b: `Math.atan2(-dx, -dz)`; east is -PI/2, south PI).
+- The engine reads the outline (`world.charted`, `world.isCharted(x, z)`): the 1 m raster (`physics/spatial.js`
+  `PagedRaster`, `world.raster`) lives in pages on a 512 m grid fixed to the bake centre and allocates only the pages
+  within 60 m of the outline (a v1 map: every page, the same bytes and cells as before); `groundData()` posts the
+  pages. A cutting's floor lattice (2 m) and the 1 m mask its outline is traced from are `PagedRaster`s too, in 128 m
+  pages on the same grid made only where a lowered way writes, so a freeway at an angle costs its length, not its box
+  (a lattice point on no page holds the ground's height: `new CutSurface(data, top)`, `sampleLevel(level, x, z,
+  top)`). The verge's land use (woods, rough grass, aprons) covers charted land only, and its building and road counts
+  read the raster through a band of 64 sum-table rows instead of a table over the box. Still over the box: the
+  verge's 4 m class grids and their texture and, with a terrain, the ground's coarser levels (the road trim's 8 m grid
+  covers one road tile's parts, RoadPaving.js). The filler ring and the outer lots form a band round the outline
+  (still only with `land` rings), the far land lies outside the outer box, the city kit's edge wall runs along the
+  outline (`charted.walls(6)`), and the corner map draws the outline and the uncharted land as paper
+  (`getMinimapData().charted`, Minimap `fills.paper` / `fills.outline`). View one with `/dev/map-outline.html`
+  (`test/fixtures/map-outline.json`, an L).
+- The edge (`world/Edges.js`, MapWorld `edges: { inset: 6, designed, thin }`, built only with `charted`): every road
+  end on the outline is closed on the edge wall's line (plastic road-works barriers and a ROAD CLOSED sign across a
+  street, a concrete barrier across a freeway; a service road or a real end meets the fence) and its carriageway drawn
+  on past the outline (a street 60 m, a main road 140 to 200, a freeway 260), empty: traffic turns round before the barrier, a
+  one-way street out of the chart is cut back to its last junction, a carriageway closed behind its traffic stays
+  empty to the next merge. Between the roads a 1.8 m board fence stands on the wall's line (not over a building or
+  water), so the wall is never invisible. Past the outline the land goes on as the city's outskirts, out to 1400 m
+  (700 on a phone): a tree line 14 to 38 m out (the world's own trees, placed before the bare ground's under their cap),
+  gabled houses in rows along the roads drawn on and along a street grid that carries on the map's own (MapWorld's
+  context ring's lattice and quadrant angles), shops with car parks along the main roads near the outline, round tree
+  clumps in the yards near it, and under them the ground material's far land (Shore's `uVergeOut`; Edges marks the
+  texels past the outline in the verge texture, no new sampler): the grid's streets, lawns, car parks and a tree canopy
+  in clumps of crowns that thickens further out. A city's designed ends override the rule (`designed`, from its own
+  file: `samples/atlanta-drive/edges.json`): a barrier line at a point or both ways along a road, a work-zone taper
+  into an exit (a drum every 6 m, arrow boards where it starts and halfway, ALL TRAFFIC MUST EXIT on both shoulders 40
+  and 220 m before it; the main line past the gore empty), a real end, or a road that runs on into the backdrop with
+  its traffic. `world.edges` lists the closures,
+  the runs, the drums (`spots`, for LooseProps), each designed end's `result` and the counts (`stats.edges`).
+  `?noedges` leaves it out of a city demo; `test/map-edges.mjs` checks it on the L and on `road-merges.json` given an
+  outline. On the Atlanta trial bake (22.5 km of outline, 204 closures; 14,000 houses, 160 shops, 1,270 clumps; a phone
+  7,000, 155, 410): 385 k triangles in the edge's own meshes (236 k on a phone), in a driver's view +11 to +31 draw
+  calls and +0.26 ms a frame (a phone +3 to +18 and +0.1 ms), from 300 to 520 m up, with every roof in view, +49 to +63
+  draws and +0.75 to +1.0 ms (a phone +40 to +51 and +0.4 ms; the M4's GPU, through the quiet lane), +17 MB of heap
+  (a phone +8).
 
 Bakers (`tools/`, see [tools/README.md](tools/README.md)): parameterised Node CLIs (`--lat --lon --size --outer ...`,
 `--out`, `--cache`, `--refresh`, `--dry-run`, `--help`, `--config file.json`) whose defaults are the San Francisco
 bake of the retired Roadster game (pass `--lat` / `--lon` for a new bake); each also exports an async function with
 the same options.
 
+### Signs (`src/world/Signs.js`, `tools/sign-atlas.mjs`)
+A city's invented brands and places (`names.json` and `logos.js` in its page folder; the national chains in
+`samples/shared/brands/`; every name passes `tools/checks/names.mjs`, world standard 9) are drawn at build time into
+one atlas per tier (`node tools/sign-atlas.mjs --city <id>`: `samples/public/<city>/signs/signs-2048.webp` and
+`signs-1024.webp` with their alphas `signs-<n>-a.webp`, or `signs-2048.ktx2` and `signs-1024.ktx2` (UASTC with mips:
+Miami; a rebuild keeps a city's format and quality), and `signs.json`: the files per tier, each cell's UVs, each
+brand's kind, scope, sign shape, colours and `shop`, `neon`, `ad` flags, each place's map records, the neon cells'
+letter spans). Cells: `brand:<id>` (its sign shape), `front:<id>` (a blade, disc or pylon brand's band), `flag:<id>`
+(a blade brand on a square panel), `neon:<id>` (its logo traced as tubes: A is the tube's cross-section), `neonv:<id>`
+(a neon blade brand's word in tubes, a letter a row, for a tall blade), `canopy:<id>`, `crown:<place>`,
+`board:<place>`.
+
+`Signs` draws them as one instanced quad per face, one draw call, a MeshStandardMaterial through the G-buffer:
+
+- **Shop fronts** on the facade kit's sign bands and blade signs (desktop; BuildingKit draws the frame, exposes each
+  piece's `signFace` box and counts its plan changes in `kit.version`). One brand per shop (the band and the blades over
+  its span), dealt per detail cell from shuffled decks seeded by the cell's place: a national chain on about a quarter
+  of the shops, the city's own on most of the rest (none twice in a cell), a few bands left plain; a shop with a blade
+  takes a brand with a projecting sign. Faces sit 1.6 cm proud of the kit's face plane with a polygon offset (standard
+  rule 1.7) and fade by dither over the last 40 m of `range` (260 m in the cities).
+- **At night** (`atmo.windowGlow`): a lightbox glows whole, a band on a dark field lights its letters, channel letters
+  glow or, dark ones, halo the band behind them; about one shop in eight is closed and dark. Every face's light is held
+  under what a night grade clips to white (a pale colour to 0.45, a saturated one up to 1.6, keeping its hue), and a lit
+  panel reflects little of the street's light. A coloured lightbox glows its colour and bloom spreads it; a pale one
+  (white, cream) is lit as a routed face, its letters and marks glowing through a dark face (dark ones in the brand's
+  most saturated colour, or warm white where it has none; coloured ones their own colour): a white field glowing whole
+  read as a blank white box at any level New York's night grade still shows.
+- **Neon** (brands with `neon`): the tube cells, glass by day, bright at night in the gas's colour (deeper than the drawn
+  tube; a pale tube takes the backer's hue) with a soft glow on the backer (PostFX bloom does the rest), a rare stutter,
+  now and then a dead letter (the cell's letter spans). A tall blade of a city's own takes the brand's `neonv` cell.
+- **Crowns** (`crowns(world)`): each place's crown letters near the top of its tallest record (30 m and up), on its
+  two widest walls that face apart, lit at night.
+- **LED screens** (`screens(spots)`, `screenSpots(world, { road, cross, at, radius, count, gap, minW, maxW, base,
+  avoid, facade })`): walls 10 m and up that drivers on a named road see, from its centre lines 25 to 60 m off and
+  within 72 degrees of the wall's normal, with nothing in the way from two places or more (a building taller than the
+  line of sight, its own other wings too, a street tree's crown, a sign face, an `avoid` item: a city's own signs); at
+  a corner with `cross`. A screen fills a rectangle of one wall and never turns its corner: one bay in from the wall's
+  end nearer the road, its sides on the facade's bay lines and its top and bottom on floor lines (`facade(record,
+  index, engine)`: the engine's buildings by default, `MapWorld.facadeGrid(i)`, the bays and floors `Buildings.js`
+  draws; none on a building with fire escapes or balconies), above the roofs of the neighbours against the wall, at
+  most 14 m wide (its logo reads at 60 m; narrower where the wall has no room), about 16 x 9, its bottom on the first
+  floor line `base` m or more up (5; Miami 7, over its marquees). A plain wall (no windows; Miami's own blocks leave
+  their party walls plain, and there only those take one) is taken before a windowed one up to 100 m further, a glass
+  curtain wall last. Each is a dark cabinet 0.35 m deep on the wall with its face inside a 0.16 m frame, and says the
+  place that sees it best (`view`). The `ad` brands in turn, composed in the shader: the brand's strongest colour that
+  is not pale as the ground (none: near black), a sweep, its logo sliding in (its own colours where strong and unlike
+  the ground, white elsewhere), a dip between ads, an LED dot grid that fades to flat where a dot is under a pixel.
+- **A city's own boards** (`add(key, faces)`): New York's blades (signage.js places them, Signs picks the brand and
+  returns its light colour). New York's painted neon fascias (signage.js's own atlas: diner, deli, sushi and the rest,
+  with their hum and stutter) stay as they are, and Miami's lettered hotel neon: the brands go only where a city has
+  no lit board of its own.
+
+`loadSigns(base, { renderer, tier })` loads the file `signs.json` names for the tier. A page that loads the Basis
+transcoder anyway (Miami: its texture sets are KTX2) has a KTX2 atlas, read with the shared KTX2 loader. The others
+(Atlanta, New York, Chicago) have two WebPs the browser decodes itself, the colour (lossy, quality 0.8; Chicago 0.6,
+within its page's download) and the alpha (lossless; a canvas keeps no colour under alpha 0, so the alpha cannot ride
+in the colour's file), joined at load into one RGBA texture, mipmapped on the GPU and turned into GPU blocks with the
+other textures painted at load (render/TextureCompress: BC3 on desktops, ETC2 + EAC on phones). The transcoder (0.56
+MB) and the KTX2 cost those pages more than the atlas itself; the WebPs are 0.35 to 0.5 MB on desktops and 0.13 to 0.2
+MB on phones. In the city kit: the setting `signs: '<folder>/'` (`?nosigns` leaves it out); `game.signs`; a city's
+dress adds its screens (New York on the 7th Avenue corner ahead of the start, Miami on Collins Avenue). Phones load
+the 1024 atlas (a 512 one saves 0.1 MB and loses the screens' logos at 40 m) and draw the crowns and screens only (no
+facade kit). A day city after sunset: `?time=dusk` (or `night`, or hours; `?t=` too) turns its lamps on (the desktop
+tier's clustered lights, as at night in New York and Chicago); it is not a default. A day city's `dusk` is New York's
+late dusk, 19.25 h (the sun 8.5 degrees down: a deep blue sky, the lamps, windows and signs reading), not the engine's
+18.95 h (Miami's lit-by-day dusk).
+
+### A city (the demos' kit, `samples/shared/city-game.js`)
+The city demos are one kit plus each city's settings and look. `startCity(settings)` makes the game shell, quality
+tiers, Engine, MapWorld (traffic, streaming, clustered lamps from the tier), PostFX, the player's car, input, chase
+camera, sound, loose props and road works, the map-edge wall (collider runs 6 m inside the charted outline) and, on a map with an outline, its edge (`world/Edges.js`), street names and R, extra clustered lights, the bench
+harness and the page contract. The full list of settings is in the file's header; a new city folder
+`samples/<city>/` needs:
+
+| File | What it holds |
+|---|---|
+| `index.html` | the page (copy one; it loads `main.js`) |
+| `main.js` | `startCity({ ... })`: the settings, nothing else (nyc-night 104 lines, miami-drive 111, atlanta-drive 68) |
+| `dress.js` | `dress(game)` -> `{ update(dt), beforeRender(), info(), warm }`: the look added after the world loads (sky, signs, trees, people); `warm`: `engine.warmUp` states of its own (Miami: the other water refraction state); `load(game)` for assets behind the loading bar |
+| `poses.js` | `bench(game)` -> `{ poses, after, quiet, live: { begin, frame, end }, settings }`: the bench views, what the captures hold still and the live frames move |
+| `hud.js` | `hud(game)` -> `{ update(dt, game), flash, minimap }` and `theme()` (the palette); `minimap` (cityMinimap): the kit's full map on M draws from it |
+| `samples/public/<city>/map/city.json` | the baked map (`tools/bake-map.mjs`) |
+
+The settings that shape a city: `map` (`url`, `prepare(json)`), `time` (`?time=` over it), `signs` (its sign atlas
+folder: section "Signs"), `world(game)` (MapWorld's look options:
+`atmosphere`, `spawn`, `buildings`, `props`, `vegetation`, `water`, `plugins`), `traffic(game)` (`mix`, `area`; how many:
+a tier's `world.traffic`, a count, or the city's `CITY_TRAFFIC` in `samples/shared/fleet.js`: density, area and far
+cars per tier), `quality.overrides` (per-tier budgets, over the kit's desktop detail `CITY_DESKTOP`:
+`world.reach` (MapWorld `reach`), `world.buildingLod`, `world.detailFloors`, the near shadow map and reach, the AO
+quality and anisotropy; a big map's phone tier also `world.buildingTile` / `world.buildingCell` (m), `world.heightReach`,
+`world.windowShadows` / `world.looseShadows` (false: no shadow) and `world.farCull` (MapWorld's: Atlanta); `?set=group.key:value,...`
+changes any of them for an A/B), `postfx(game)` (the grade), `shadows`
+(`nearEvery`, `betweenFar`), `cars` (`{ id, name, type, color, spec, gearbox, engine }` for an engine car, or
+`{ create(game) }` for a car of the city's own: `samples/shared/city-car.js` is the one place a car is made; or
+`({ desk }) => [...]` for a tier's own list; more than one gets the kit's car cards), `models(game)` (Blender cars to
+load first; a phone loads the hero level of the car it drives only, another's when it is picked). Each city carries its own Blender cars, a set in `samples/shared/fleet.js` (`CITY_FLEETS`):
+`const F = cityFleet('<city>')`, then `models: () => F.types`, `F.mix()` in the traffic `mix`, `F.cars.map(drivable)`
+among `cars` (a city downloads only its set; `FLEET_TYPES`, `fleetMix()`, `FLEET_CARS` are the whole fleet),
+`rig`, `sound`, `props` / `roadWorks` (a road name), `streets` (`keep`, `name`, `reset`), `messages` (`edge`: the
+map's edge is a wall). Add the page to `bench/budgets.json` and `test/browser/smoke.mjs` like the others.
+
 ### Streaming (building tiles, `src/world/TileStreamer.js`)
 `MapWorld` builds the city's building geometry per tile around the camera instead of all at load (default with a
 renderer; `streaming: false` or `?nostream=1` = the full build, kept for A/B and used headless).
 - **Global at load** (unchanged): map data, terrain + ground, road network + lane graph, water / far land, props +
   vegetation, landmark / bridge plugins, traffic, and every building's footprint + colliders (`BuildingBuilder.footprint`
-  gives exactly what `add()` builds on; the collider boxes are identical to the full build).
+  gives exactly what `add()` builds on; the collider boxes are identical to the full build; after the load the
+  colliders are kept per sector as they are added and live only near the camera from the first update on: "Sectors"
+  below).
 - **Tiles.** District tiles = the full build's 7 x 7 base chunks (same buildings, same order, same per-building seeds:
-  a built tile is byte-identical to its chunk), filler-ring tiles = 640 m squares. A tile holds the building shells
+  a built tile is byte-identical to its chunk; `buildings.tileSize` (m) sizes them by the map instead: Atlanta's phone
+  tier, 400 m, as a 7 x 7 grid made its 5 km map's tiles 770 m and every pass drew the shells of a whole one),
+  filler-ring tiles = 640 m squares. A tile holds the building shells
   plus, per detail cell, a `THREE.LOD` with the far level (flat shells). Each detail cell of a district tile is a child
   tile that adds the near level (real window openings + instanced window units) to its parent's LOD, so near detail
   exists only around the camera. LOD positions / distances are those of the full build, so switching is unchanged.
@@ -898,12 +1374,158 @@ renderer; `streaming: false` or `?nostream=1` = the full build, kept for A/B and
   building (<= 900 m: skylines are seen from far) + `altitudeScale` 6 m per metre of camera height above the ground
   (300 m up = +1.8 km: the whole district) + `openRadius` 1.2 km over open water; filler ring within 3 km (cheap, seen
   across the bay); detail cells within `lodDist` x 1.05 + `detailMargin` 150 m of their LOD point (3D, as THREE.LOD
-  measures). Freed beyond those + `keep` / `fillerKeep` / `detailKeep`. Far tiles never build near detail.
-- **Load.** Only tiles within `spawnRadius` 500 m of the spawn (plus pinned ones) are built before `load()` resolves;
+  measures). Freed beyond those + `keep` / `fillerKeep` / `detailKeep`. Far tiles never build near detail. The road
+  surface is a layer of the same streamer ('roads', `world.roadLayer`): `roadTile` 2,048 m squares within the camera's
+  reach (`roadReach(camera)`, or `roadRadius`), freed `roadKeep` 256 m past it ("Sectors" below).
+- **Load.** Only tiles within `spawnRadius` 500 m of the spawn (plus pinned ones), and the road tiles within the
+  road reach of it, are built before `load()` resolves;
   the rest streams in during the first seconds of play. Plugin hooks see only those tiles: pin the tiles a plugin
   edits with `streaming.pin`.
+- **The far city** (`streaming: { far: true }` or `{ far: { cell } }`, opt-in; Atlanta's look sets it). Past the
+  tiles' radius the map had no buildings: a phone built the low ones within 450 m, and at highway speed whole blocks
+  appeared ahead. With `far`, every district building is also a box (`FarBuildings.js`, `world.farBuildings`): its
+  footprint's smallest enclosing rectangle, shrunk to keep the footprint's area, from its foot to its top, in the
+  colour it shows from afar (`BuildingBuilder.farColour`: its wall set's mean albedo times its tint, a curtain wall's
+  glass), drawn with the block material of the land past the outline (Shore.js: painted windows, darker roofs, lit
+  windows at night). A tile's attach hides its buildings' boxes (their instance matrices zeroed, one upload range per
+  mesh) and its dispose shows them again, so a building is either its tile or its box, never both. One InstancedMesh
+  per `cell` (1,600 m) square, instances in tile order; about 10 triangles a building, no shadow. Landmarks keep
+  their own levels.
 - **Scratch buffers** of tile builds are pooled (`TileBuildingBuilder`, up to 4) while tiles stream and handed back to the
   GC after 5 s without streaming work.
+- **Sectors** (step 7 of growing the maps: roads, ground, props and colliders built per sector as the car comes,
+  not for the whole map at load). The design, and how far it has gone:
+  - *The grid.* Square sectors of `streaming.sector` m (256) in the bake frame, keyed (i, j) as the tiles are; a thing
+    belongs to the sector of its centre (a box, a prop, a ribbon piece), and a sector's reach is the bounds of what it
+    holds, so a long wall or deck is live as soon as any of it is near.
+  - *Global, kept for the drive:* the map data, the plan (junctions, heights, decks, the cutting, the lane graph and
+    the segment hash), the raster and the terrain's height functions, the far city and the far traffic: what a sector
+    build and the traffic read, which is small per km.
+  - *Per sector:* what the plan places, built from it: ribbons, markings, sidewalks, barriers, ground, verge, props,
+    trees, the roadside kit, and their colliders. A sector's random numbers come from its own seed (from (i, j) and
+    the map), so a sector builds the same whatever was built before it (order independent: a sector dropped and built
+    again is identical). Built by the `TileStreamer` (its own layer: radius, keep, a generator spread over frames
+    within `budgetMs`, so no frame passes 50 ms at 30 m/s), or in a worker where a layer pays for the transfer;
+    dropped past `keep` (its meshes disposed, its colliders let go of).
+  - *Done: the colliders* (`ColliderGrid.page`, `focus`): every static box is kept packed in its sector as it is
+    added (8 numbers and a kind, about 70 bytes, instead of an indexed object about 400 bytes with the dynamics' copy).
+    MapWorld pages its grid when it is made, with `page(size, true)`: every sector stays live until the first
+    `update()`, so the load's queries and the game's own additions read every box, in the order added, and that
+    update's first focus only lets go of the far ones (no packing pass: the first update's 98 ms page call, headless
+    in Atlanta, became a 5 ms focus). From then on only the sectors whose boxes come within `colliderRadius` 320 m of
+    the camera are in the live grid; those past 480 m are let go of when they are as many boxes as the rest, in one
+    rebuild (the grid's `epoch` grows: the dynamics and their coupling re-adopt it). A box added later goes to its
+    sector. Atlanta: 164,615 boxes, about 10,000 live on a drive across the map, the longest focus call 4 ms
+    (headless; `tools/checks/world-load.mjs --sectors`). The bench's live frames hold it with the streamer.
+  - *Done: the ground raster's far pages packed* (`PagedRaster.pack(x, z, radius)`; MapWorld one page a frame farther
+    than `streaming.rasterRadius` 1,500 m from the camera, looked at again each 64 m): run-length packed (a value and
+    its run of up to 255), a city's pages about 13 times smaller, the long map's about 50; a read or a write opens one
+    again (a tile build, a query far off).
+  - *Done: the load's garbage* (the brief of the step, first part): the road, sidewalk and structure buffers grow
+    typed arrays instead of plain arrays by `push` (the same meshes to the bit), and the hottest helpers allocate
+    nothing (`forEachNear` by the callback's arity, the scanline sort, the cutting's fill): Atlanta's old garbage at
+    load, the part a full collection later pays for, about a third of what it was.
+  - *Done: the load's large arrays handed back at once* (`releaseArray`, render/Memory.js: the array's buffer
+    detached, so its memory goes back now instead of at a full collection, which on the desktop came a minute into the
+    drive). A city's desktop load made about 2.7 GB of arrays of 1 MB and up (`long-map.mjs --arrays`): each texture
+    map decoded for the PBR arrays (16 MB at 2,048 px, 44 in Atlanta) is handed back once packed, the two RGBA8 arrays
+    (240 MB each) once uploaded; a grown buffer's old copy (the road, sidewalk and structure buffers, the vehicles'
+    part builders, the map edge's pieces) at once; a road buffer's arrays once its mesh is built, and a road tile's
+    build buffer once its trim has written the tile's arrays (RoadPaving.js). The wall kit's batched meshes drop their arrays after the upload on the desktop tier too.
+    The static vertex arrays that `trimMemory` drops after their upload were garbage until a full collection as well:
+    a geometry whose arrays nothing else views (`userData.ownArrays`: every MeshChunker tile, the wall kit's batches)
+    now hands them back at its upload, and `_chunkStatic` hands back each merged mesh's arrays once its tiles are cut
+    (`chunkMesh(..., { release: true })`; not a full build's buildings, whose buffers may be pooled), and so does each
+    road tile. Not marked yet, so still left to the collector: the streamed building tiles (a tile's array can be its
+    pooled build buffer itself, `GeoBuf.geometry`'s `cut`).
+  - *Done: the load's scratch let go of* at the first `update()` (`MapWorld._dropLoadScratch`; the game's dressing
+    still reads it): Props' placement grids, kerb and rail hashes and lists (`dropPlacement`), the bare ground's and the
+    outline's tree lists, the freeway kit's plan. With the colliders paged, Atlanta's heap after the load 290 to 204 MB
+    headless, the 20 km long map's 150 to 78 MB (what still grows with length: the roadside kit's and the trees'
+    instances, the verge's grids, the road plan).
+  - *Measured in the browser* (`tools/checks/long-map.mjs`, `played-frame.mjs --highway`, before and after these
+    three): Atlanta's heap after GC at ready 474 to 396 MB on the desktop tier, 330 to 261 MB on the phone tier; the
+    phone's highway drive starts with 594 MB of heap instead of 1,274 and its first full collection, about 100 s in,
+    frees 405 MB instead of 1,004 (no frame over 50 ms, before or after); the long map's heap grows 9.6 MB a km on the
+    desktop tier instead of 12.4, 5.5 on the phone instead of 8.0. The desktop drive still starts with about 2 GB of
+    heap, most of it the load's garbage (textures, tiles, kits: not in the headless build), freed in one collection.
+  - *Measured, second part* (the same tools; Atlanta, built copies of the base and the tip, two pairs): the phone's
+    heap high-water mark while loading 1,180 MB to 720 and 770, the desktop's 1,750 and 1,930 to 1,400 and 1,410; the
+    desktop's highway drive starts with 870 MB of heap instead of 1,800 and its first full collection frees 0.5 GB
+    instead of 1.4; after GC at ready 399 to 370 MB on the desktop, 260 to 256 on the phone; ready in the same time,
+    the same frames on both tiers. The phone's drive starts with the same heap as before (about 620 MB: the base's
+    load went high enough for a full collection before ready, the tip's does not).
+  - *Done: the road surface per tile, near the camera only* (RoadPaving.js). What the road shader draws (the
+    carriageways' ribbons with their markings and the decks' tops, the gores, a cutting's floor, the car parks with
+    their bays, the plazas, the carriageways past the outline) was one buffer for the whole map, cut by `trimUnder`
+    and kept as one mesh. Now each piece registers a part (what it draws into a buffer) and the boxes it covers while
+    the plan is solved, and a 'roads' layer of the tile streamer builds a `roadTile` (2,048 m, 8 x 8 sectors) when it
+    comes within the camera's reach and frees it, GPU buffers and all, past `roadKeep` more. A tile draws its parts and
+    the parts over them, cuts what lies under a higher surface in one global order and keeps the triangles whose centre
+    is in it, so tiles meet without a seam: the four cities' road triangles are the whole-map build's to the bit, and
+    21 of the 26 bench views are identical to the bit (Miami's five differ as two runs of the base do). The reach,
+    `roadReach(camera)`: the far plane's corner (far x hypot(1, tan(fov/2), aspect x tan(fov/2))) plus 64 m, 5.1 km
+    for Atlanta's camera at 16:9, so no road that can be seen goes (from Atlanta's freeway merge roads are seen 2.5 km
+    off, down New York's avenues to the far plane). 2,048 m and not one sector: 1,024 m tiles cost up to 7 % more draw
+    calls, 2,048 m at most 3 % (Atlanta 13 tiles, Chicago 10, New York 4, Miami 9). A tile takes 3 to 114 ms, built
+    in steps of 0.5 ms. Measured, base and tip: the load's peak (headless, `tools/checks/map-scale.mjs`) 1,576 to 1,548
+    MB in Atlanta, 1,463 to 1,332 on the 15 km2 metro map, 846 to 820 on the 20 km long map; the road surface's vertex
+    arrays (what the GPU holds) the same in Atlanta and the metro map (41 and 31 MB: every tile is within the reach of
+    the middle) and 17.2 to 5.1 MB on the long map (0.60 to 0.18 MB a km2). On a larger map they stop growing at a
+    reach's worth of tiles (about 30, 128 km2: some 270 MB at the metro map's density, so a cheaper far level is the
+    next step there). In the browser the frames are the same (perf, the route, the highway on both tiers, within the
+    runs' noise) and the heap at ready is 8 MB more in Atlanta (479 to 488 MB desktop, 299 to 308 phone: the parts and
+    their index, which the base did not keep). The plan the parts read is let go of after the load (the next item);
+    the parts stay whole for the map, packed; and the tiles stay in world space (`localOrigin` moves vertices, so the
+    pictures would change: it waits for the floating origin, below).
+  - *Done: the road plan let go of after the load, all but what play reads* (`RoadNetwork.dropPlan`, at MapWorld's
+    first update). The plan (the graph, junctions, heights, decks, gores, the cutting's solve, the roads and their
+    segments as objects) is still solved whole at load: its junctions, decks and cuts cross any tile line, so a
+    tile's share cannot be solved apart from its neighbours', and solving it again each time a tile comes near would
+    repeat part of the load's road build (2.1 s in Atlanta). It is kept packed instead and read in place:
+    - each part of the road surface keeps its own numbers in one Float64Array (`packRibbon`: the points, arc lengths,
+      heights, the junctions' cuts, the markings), decoded inside the tile's build steps of 0.5 ms;
+    - the ground under the wheels (getGroundHeight, carriagewayAt, surfaceAt) reads `PackedSegments` (physics): 8
+      numbers a segment and the cells as sorted keys, walked in the order and with the arithmetic of `SegmentHash`;
+    - kept as they are: the parts' index, the decks' hash (865 segments in Atlanta), the minimap's lines (the corner
+      and full maps draw the whole map), the surface tags, the raster and the bounds. The lane graph is built from
+      the plan during the load and kept for the traffic (paging it is its own step: docs/bigmaps/scale.md); the map
+      data stays whole. The edge's and the freeway kit's lists of roads go with the plan.
+    Exact: every tile drawn again after the drop is the same to the bit and 627,578 ground reads give the same answers
+    in the four cities (`test/road-overlaps.mjs`); the bench views' pictures are the base's (21 of the 26 to the bit,
+    Miami's five differing as two runs of the base do; the same draw calls and triangles in all 26). A tile's build
+    costs what it did (Atlanta's 13 tiles 322 ms in all, the longest 89 ms, the longest step 3.3 ms, headless).
+    Measured (headless, `tools/checks/map-scale.mjs`), the heap as played 185 to 55 MB in Atlanta, 146 to 47 on the
+    15 km2 metro map, 62.5 to 38.2 on the 20 km long map (the road plan 6.15 to 1.06 MB a km2, 4.42 to 0.82, 0.67 to
+    0.12; the road build's buffers 1.93 to 0); the load's peak the same within the runs' spread (Atlanta 1,550 and
+    1,650 MB before, 1,460 to 1,540 after; the metro map 1,330 and 1,390, then 1,380 to 1,390; the long map 800 and
+    820, then 810 to 815), as the plan is still solved whole. In the browser (`npm run perf`, heap after GC) Atlanta
+    488 to 439 MB on the desktop tier and 308 to 259 on the phone, Chicago 353 to 322 and 252 to 220, New York 373 to
+    361 and 234 to 221, Miami 275 to 263 and 152 to 139: less than headless because Chrome's objects are about half
+    Node's size and its heap counts the packed numbers' typed arrays (a heap snapshot at ready finds no road of the
+    plan still held). The highway drive's heap after GC 404 to 363 MB on the desktop, 276 to 233 on the phone (before
+    the edge's and the kit's road lists went too, 7 MB more). The frames are the same: no frame over 50 ms on the
+    route in any city or on the phone's highway, before or after; the desktop's highway had a few before and after,
+    none in the road surface (a building tile's geometry, a GPU wait, a collection). Still growing with the map: the
+    packed parts (0.5 MB a km2 in Atlanta), the packed segments (0.4), the minimap's lines (0.4), the lane graph, the
+    map data, the raster, and the load's peak.
+  - *Not yet*, and what each needs:
+    - ground, verge, props, the street and roadside kits and the vegetation per sector: their placement draws from one
+      random stream in road order and checks its spacing against one point grid of everything placed (Props' passes,
+      StreetKit, the verge's trees), so what a sector gets depends on every sector placed before it. A sector's own
+      stream (seeded by (i, j) and the map) and spacing across a sector line settled by a hash of the two points make
+      it order independent; every placed piece moves once (one commit, with its pictures);
+    - the colliders made per sector when it first comes near, not at load: kept per sector from the load on they are
+      about 14 MB of Atlanta's heap and the load's "Colliders" phase is 0.03 s, so this pays only on a far longer map,
+      and the placement that adds most of them (props, kits) must be order independent first (the item above);
+    - the building tiles on the sector grid (they keep their 7 x 7 grid while the buildings' looks are being chosen);
+    - the road plan per sector at load: the plan is still solved whole (the load's peak, above), and the packed parts,
+      segments and minimap lines still grow with the map (about 1 MB a km2). Solving a sector's share at load needs
+      the junctions, decks and cuts across its lines settled once for both sides; the parts could then be packed per
+      sector and read from the map data's own sector when it comes near;
+    - and for all of them, the road tiles too: a mesh built per sector sits at its sector's centre, its vertices
+      relative to it (as MeshChunker's tiles do with `localOrigin`), so that a floating origin later moves objects,
+      never vertices.
 - Not streamed, by measurement: street furniture / parked cars (placement registers colliders and is order dependent;
   the batched meshes hold 4.9 MB and are already culled per instance), vegetation (near models are already a
   camera-partitioned instanced subset of 4k trees; 0.6 s of the 0.7 s "Street furniture" phase is the atlas + impostor
@@ -933,6 +1555,30 @@ Measurements: [design notes, "From Streaming"](docs/DESIGN-NOTES.md#from-streami
   the pose of the frame the step belongs to, exactly as in-thread. If the worker fails to start / answer within 5 s
   the in-thread sim takes over (logged once). Vite bundles the worker (`new Worker(new URL('./traffic.worker.js',
   import.meta.url), { type: 'module' })`).
+- **Detail near the camera** (`traffic: { hd: { count, radius, tris, midCount, midRadius, midTris, behind, parked } }`;
+  the city kit's `trafficHd`). The cars nearest the camera are drawn at the HD level (Blender `hero.glb`, or the
+  code-built HD build), the next at the mid level, the rest at LOD 0 / `far.glb`. Moving cars and Props' parked cars
+  are one list, nearest first; a car outside the view counts `behind` (3) times as far, so the detail goes to the cars
+  in front. Each ring stops at whichever comes first: its radius, its car count or its triangle allowance (`tris`,
+  `midTris`, the triangles of the level's models), so a richer model means fewer cars at that level, not a slower
+  frame. A car already in a ring keeps it to 1.15 x (1.1 x) the radius and wins ties (no flicker). The HD level's
+  wheels roll with the car's speed and its front wheels steer with its yaw rate (the HD geometry's `aWheel`: hub and
+  part per vertex; the ring's per-instance `aBrakeW`: brake, roll angle, steer). Every moving car in view within
+  80 m and every parked car within 50 m has a soft contact shadow under it (one instanced draw). The city demos'
+  desktop tier: HD up to 8 cars / 320,000 triangles within 40 m, mid up to 24 / 230,000 within 90 m (Atlanta, with
+  fewer cars about: 10 / 450,000 within 50 m and 32 / 440,000 within 120 m); phones mid only (Atlanta 12 within 45 m).
+- **Cars to the horizon** (`traffic: { far: { spacing, near, fade, far, max, minRank } }`, opt-in; Atlanta's
+  `CITY_TRAFFIC` sets it). The fleet lives within a few hundred metres of the camera (the recycle radius; a freeway
+  car in view is kept to 640 m), and past that the freeway was empty. `FarTraffic.js` (`traffic.far`) adds cars that
+  are not simulated: each rides the main thread's lane graph along the motorway carriageways (`minRank` 6; 5 adds
+  trunk roads, which in a city are often avenues with signals) at its lane's speed (a share of the road's by the
+  lane's place across it, the same for every car on it, so they keep their gaps), on through the straight-on
+  connector, and where its road ends comes in again, out of view, at the start of a freeway (a lane no freeway lane
+  runs into), one car at a time per start, so the starts stay busy (put back anywhere, the first kilometre of each
+  carriageway held a quarter of the average after a minute; now about two thirds, the first 3 km 85 %). They are drawn only from `near` (420 m) to `far` (2.6 km) of the
+  camera, grown in over `fade` (80 m), so none stands where the fleet drives: one InstancedMesh packed each frame
+  with the cars in view (a body and a cabin, 24 triangles, the fleet's paint colours, head and tail lamps lit with
+  the darkness, no shadow). `max` caps the cars (the spacing widens to fit).
 
 ## Engineering conventions
 
@@ -944,15 +1590,27 @@ Measurements: [design notes, "From Streaming"](docs/DESIGN-NOTES.md#from-streami
     its instances `[near-cascade casters | rest of the view | off-screen casters whose shadow can reach the view]`
     every frame and draws a different prefix in the main pass and each cascade (membership = sphere vs. that pass's
     frustum via `shadowFrustum`, which reads the light without touching its shadow camera).
+    The trees (`Vegetation.js`) order each species' near set by how close across the sun a crown comes to the camera
+    and draw in each shadow map only the prefix that can reach its box (the near cascade's 120 m box drew the whole
+    800 m disc of the desktop tier's near set); the order is redone when the sun turns more than a degree.
   - `shadowDrawRange(mesh, (shadowCamera) => indexCount)` / `skipShadowPasses(mesh, (shadowCamera) => bool)`.
   - **Layer 1 (`NEAR_SHADOW_LAYER`) = "near-shadow-only casters"**: `skipShadowPasses(mesh, isFarCascade)` tags the
     mesh with layer 1 (in addition to layer 0). A render layer that filters casters per cascade natively should skip
     layer-1 objects in every cascade except the near one. (No world mesh uses it at the moment.)
+  - **Layer 2 (`MOVING_SHADOW_LAYER`) = moving casters**: `movingCaster(object)` (render) tags an object and its
+    children; a cached shadow map (`shadows.cache`) draws only these every frame. Tag anything that moves, animates or
+    whose shadow depends on the camera (a dither fade) when the cache is on.
 - **Static geometry is merged, then tiled.** World meshes are merged per material while building and split into
   XZ tiles at the end of `MapWorld.load` (`src/world/MeshChunker.js`, `MapWorld._chunkStatic`): sidewalks /
   structures 320 m tiles in the district (x2 in the filler ring, x8 beyond), ground 640 m, plugin meshes via their
   `chunk()` hook (Bay Bridge steel 400 m), the four filler-ring building sectors 640 m (district buildings are
-  already built in a 7 x 7 grid of ~315 m chunks). Code that edits merged geometry in place (plugins: bridge,
+  already built in a 7 x 7 grid of ~315 m chunks). The ground, the walk, the structures, the rails and the edge's
+  closures are each one `TileBatch` (one draw call a pass for all their tiles, in world-space vertices: against tile
+  meshes the bench pictures differ by float rounding, about one level of 255 in under 1 % of the pixels; the buildings
+  and the waterfront keep tile meshes). The concrete's low relief (the walk's kerb faces, arrises, back
+  faces and corner faces, the car parks' wheel stops: `SolidBuf.detail`, triangle class 1) is drawn only on the
+  sidewalks / structures tiles within 160 m x `reach` of the camera (`DETAIL_FAR`, `TileBatch.detailFar`), where a kerb face
+  is still two thirds of a pixel or more. Code that edits merged geometry in place (plugins: bridge,
   landmarks) must run before the tiling step. With streaming (default) buildings are not chunked: they are built per
   tile (district 7 x 7 chunks, 640 m squares in the filler ring) and marked `userData.streamed`.
 - **Real point lights: at most 8** (`src/render/NearestLights.js`): forward-lit materials loop over every light

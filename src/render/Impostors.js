@@ -25,6 +25,8 @@
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { buildMipChain, dataTextureFromMips, fillTransparent, dilateRGB } from './MipChain.js';
+import { markCompressible } from './TextureCompress.js';
+import { makeCanvas } from './TextureSets.js';
 import { GLSL_IGN } from './MaterialPatches.js';
 import { GBUFFER_VERTEX_TAIL } from './GBuffer.js'; // G-buffer velocity varyings (the bake shaders replace project_vertex)
 
@@ -126,8 +128,7 @@ export function bakeImpostors(models, o = {}) {
   const t0 = performance.now();
   const T = o.timing || {}, tm = (k, t) => { T[k] = (T[k] || 0) + (performance.now() - t); }; // phase times (ms), always collected: a few clock reads
   try {
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 8;
+    const canvas = makeCanvas(8);
     r = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true, powerPreference: 'high-performance' });
     r.setPixelRatio(1);
     tm('context', t0);
@@ -229,6 +230,7 @@ export function bakeImpostors(models, o = {}) {
     const albedoTex = dataTextureFromMips(buildMipChain(albedo, W, H, regA, true), THREE.SRGBColorSpace);
     const normalTex = withNormals ? dataTextureFromMips(buildMipChain(normal, NW, NH, regN, false), THREE.NoColorSpace) : null;
     albedoTex.name = `${name}Albedo`; if (normalTex) normalTex.name = `${name}Normal`;
+    markCompressible(albedoTex, 'rgba'); if (normalTex) markCompressible(normalTex, 'rgb');
     tm('post', tp);
     rt.dispose(); lowA.dispose(); if (lowN) lowN.dispose(); downA.dispose(); if (downN) downN.dispose(); quad.dispose();
     for (const p of matCache.values()) p.forEach((m) => m.dispose()); geos.forEach((g) => g.dispose()); own.forEach((t) => t.dispose());

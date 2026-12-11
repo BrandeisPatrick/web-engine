@@ -1,0 +1,255 @@
+// The world standard: every road, bridge and building dimension the engine assumes when the map does not say.
+// Metres. docs/WORLD_STANDARD.md explains each figure; test/world-standard.mjs checks the baked cities against it.
+
+/**
+ * Roads by map class (a `_link` class not listed here uses LINK).
+ * lane: lane width; solo: lane width when the road has one lane (ramps); lanes: [two-way, one-way] when the map
+ * gives no count; shoulder: [left, right] of a one-way carriageway (both sides get the right figure when two-way);
+ * park: parking lane each side; walk: sidewalk each side; oneway: figures that replace these on a one-way carriageway
+ * the map marks an expressway (`ex`).
+ */
+export const ROAD = {
+  motorway:      { lane: 3.7, lanes: [4, 3], shoulder: [1.2, 3.0], park: 0, walk: 0 },
+  motorway_link: { lane: 3.7, solo: 4.6, lanes: [1, 1], shoulder: [1.2, 2.4], park: 0, walk: 0 },
+  trunk:         { lane: 3.6, lanes: [4, 2], shoulder: [0, 0], park: 0, walk: 3.4, oneway: { shoulder: [0.6, 2.4], walk: 0 } }, // one-way and `ex` (map: expressway / motorroad): an expressway
+  primary:       { lane: 3.5, lanes: [4, 2], shoulder: [0, 0], park: 0, walk: 3.4 },
+  secondary:     { lane: 3.4, lanes: [2, 2], shoulder: [0, 0], park: 2.4, walk: 3.4 },
+  tertiary:      { lane: 3.3, lanes: [2, 2], shoulder: [0, 0], park: 2.4, walk: 2.7 },
+  residential:   { lane: 3.2, lanes: [2, 1], shoulder: [0, 0], park: 2.4, walk: 2.7 },
+  unclassified:  { lane: 3.2, lanes: [2, 1], shoulder: [0, 0], park: 2.4, walk: 2.7 },
+  road:          { lane: 3.2, lanes: [2, 1], shoulder: [0, 0], park: 2.4, walk: 2.7 },
+  living_street: { lane: 3.0, lanes: [2, 1], shoulder: [0, 0], park: 0, walk: 2.7 },
+  busway:        { lane: 3.5, lanes: [2, 1], shoulder: [0.5, 0.5], park: 0, walk: 0 },
+  service:       { lane: 3.0, lanes: [2, 1], shoulder: [0, 0], park: 0, walk: 0 },
+  alley:         { lane: 2.5, lanes: [2, 1], shoulder: [0, 0], park: 0, walk: 0 }, // service, kind alley
+  driveway:      { lane: 2.5, lanes: [2, 1], shoulder: [0, 0], park: 0, walk: 0 }, // service, kind driveway
+};
+/** Main-road ramps and slip lanes: trunk_link, primary_link, secondary_link, tertiary_link. */
+export const LINK = { lane: 3.4, solo: 4.3, lanes: [1, 1], shoulder: [0.6, 0.6], park: 0, walk: 0 };
+
+/**
+ * Bike lanes on a street's paving (map: cycleway, the bake's `bk` [left, right]: 1 a painted lane, 2 a track), added to
+ * the street's shoulders outside its lanes (a parking lane lies beyond, at the kerb): lane, the painted lane's width;
+ * track, a lane behind a hatched buffer (buffer of it); min, the narrowest the road draws as a bike lane (a street's
+ * shoulder this wide or wider is one; ramps and busways have narrower ones). Not on decks, freeways or shared streets.
+ */
+export const BIKE = { lane: 1.8, track: 3.0, buffer: 0.9, min: 1.4 };
+/**
+ * Sidewalks out to the building line (tools/fit-roads.mjs walkWidths, the map's `sw`): a side of a street is lined
+ * when a building stands within `reach` m of its paved edge at `lined` of its points or more; the street's sidewalk is
+ * then the gap from paved edge to building that `low` of those points fall under, between its class's figure and `max`.
+ */
+export const FRONTAGE = { max: 6.0, reach: 8, lined: 0.6, low: 0.25 };
+/** Parked cars leave a lane: a side's parking lane takes cars only where the travelled way beside it is at least this wide (WORLD_STANDARD 1 rule 10). */
+export const PARK_CLEAR = 3.3;
+/** Nothing the car can drive on is narrower than this, paved; a two-way service road, alley or driveway than the second. */
+export const MIN_PAVED = 4.5, MIN_PAVED_TWO_WAY = 5.0;
+/** A map width wins over lanes x lane width when it gives at least this per lane and is under MAX_MAP_WIDTH. */
+export const MIN_MAP_LANE = 2.7, MAX_MAP_WIDTH = 60;
+/** Freeway-class map classes: they never lose lanes to a building (tools/fit-roads.mjs) and keep short covered runs. */
+export const FREEWAY = /^(motorway|trunk)(_link)?$/;
+/** Through roads: a building whose footprint crosses one's centre line stands over it (tools/fit-roads.mjs). */
+export const THROUGH = /^(motorway|trunk|primary|secondary|tertiary)(_link)?$/;
+/** Classes whose runs tagged covered, tunnel or below ground the bake keeps (`u: 1`) when short (COVERED_RUN m in all), met by a road under nothing at every end and not a lower deck: a road under a deck, a railway or a building, not a real tunnel. */
+export const UNDER_KEPT = /^((motorway|trunk|primary|secondary|tertiary)(_link)?|unclassified|residential)$/;
+export const COVERED_RUN = 300;
+/** Service kinds that are not roads (dropped by the bake). */
+export const NOT_A_ROAD = /^(parking_aisle|drive-through)$/;
+
+/**
+ * A short split (standard 1.7): a road that parts into two one-way carriageways around a small island and joins again
+ * (both ends shared, nothing joining in between). When each is at most `maxLen` m long and the island between their
+ * paved edges is nowhere `minIsland` m wide, the two are one two-way road on the line between them, their lanes added
+ * up (MapData.mergeShortSplits): their pavings would otherwise lie on top of each other and fight for the pixels.
+ */
+export const SPLIT = { maxLen: 150, minIsland: 4 };
+/**
+ * Side by side (standard 1.7): two ways at one level running beside each other (directions within `cos` of each other)
+ * for `run` m or more, farther than `ends` m from either end of the narrowed way, whose paved widths overlap there. The
+ * lower class gives the higher one room; two of one class (a street's two carriageways) share it by their widths
+ * (MapData.fitSideBySide).
+ */
+export const SIDE = { cos: 0.95, run: 8, ends: 25 };
+/**
+ * Road curvature (rule 1.13; tools/align-roads.mjs): each corner of a mapped centre line (service ways apart) is
+ * spread along the road as an easing curve (clothoid in and out) over at most `reach` m by class (`link`: every ramp
+ * class), short enough that the line moves at most `shift` m off the mapped one (`wide` on motorways and trunk roads).
+ * A junction's corner of `hard` degrees or more stays a corner, and so does a corner whose curve would be tighter than
+ * half the road's width + `room` m (its inner edge would fold). A turn under `kink` degrees is left as drawn. The new
+ * line gets a vertex every `step` degrees of turn or `sag` m off the chord, at `precision` m. `bend`: what the gate
+ * counts as a bend (degrees turned in a metre).
+ */
+export const ALIGN = {
+  reach: { motorway: 120, trunk: 100, link: 60, primary: 60, secondary: 60, tertiary: 50, residential: 40, unclassified: 40 },
+  shift: 1, wide: 2, hard: 30, room: 1, kink: 2.5, step: 2, sag: 0.05, precision: 0.01, bend: 5,
+};
+/** Class rank (a map class's base, without `_link`): where two roads claim the same ground the higher keeps it. */
+export const RANK = { motorway: 9, trunk: 8, primary: 7, secondary: 6, tertiary: 5, unclassified: 4, residential: 4, road: 4, living_street: 3, busway: 3, service: 1 };
+
+/**
+ * Markings (rule 1.6; RoadMarkings.js): line width, lane line dash and gap; signal: a junction with a traffic
+ * signal this near (m) has a stop bar on every approach; bus: where a city's style has bus lanes, the outer lane of a
+ * one-way main street whose street averages this many lanes or more, and of a two-way primary road of the second
+ * figure; boxes: at most this many junctions hatched ("don't block the box"), square: how far from square (radians).
+ */
+export const MARKING = { line: 0.15, dash: 3, gap: 9, signal: 20, bus: [3, 4], boxes: 8, square: 0.06 };
+
+/**
+ * Bridges. clear: surface below to the deck's underside, by what passes under (roof: over a building's roof, where
+ * the map puts one under a deck; only a building up to `lowRoof` m tall: a taller footprint under a deck is an
+ * overlap in the map, not something to climb over); depth: road surface to underside;
+ * grade: steepest climb; hardGrade: nothing a car drives on is steeper (a ramp: CUT.rampGrade); maxGrade: steepest climb a deck takes over a street or track (steeper: the bridge is built on
+ * the ground, and a freeway it crossed is raised over it instead, standard 2.1b); raiseReach: how far along the freeway
+ * beyond the crossing it is raised with it (m); barrier: [width, height, its collider's top], outside the paved width
+ * (the collider stands higher than the drawn barrier so a car pressed against it is never lifted over); drop: a deck's
+ * edge with more than this beside it carries a barrier (standard 2.5); walk: sidewalk each side of a street's bridge;
+ * pier: [nearest, farthest] spacing; ease: the vertical curves that round a deck's kinks (standard 2.4, DeckProfile.js):
+ * the profile sampled every `step` m and rounded over about `len` m (a shorter rounding where a longer one would climb
+ * steeper than the solve allows).
+ */
+export const BRIDGE = {
+  clear: { road: 5.0, service: 4.3, rail: 7.0, roof: 0.5 },
+  lowRoof: 12,
+  depth: { freeway: 1.6, other: 1.2 },
+  grade: 0.06,
+  maxGrade: 0.10,
+  hardGrade: 0.12,
+  raiseReach: 400,
+  barrier: [0.45, 0.9, 1.1],
+  drop: 0.5,
+  walk: 1.8,
+  pier: [25, 35],
+  ease: { step: 1, len: 6 },
+};
+
+/**
+ * Rail decks (standard 2.1d, a city that opts in: MapWorld `roads.rail`): a track crosses a road, a cutting, water or a
+ * lower track on a deck. depth: the deck's top (the ballast's bed) to its underside, by kind: a railway's through
+ * girders stand beside its track, so its floor is shallow; a subway rides a box girder; grade: the steepest a track
+ * climbs; deck: half the width of a track's deck; girder: a through girder's [thickness, height over the deck]; parapet: a
+ * viaduct's [thickness, height]; pier: the longest span over open ground; margin: a pier's clearance from a paved
+ * edge; portal: a portal's [length, height over the deck]; low: a deck's underside nearer the ground than this has its
+ * sides down to the ground (an embankment's walls); step: the profile's sample spacing (m).
+ */
+export const RAIL = {
+  depth: { rail: 1.2, subway: 1.8 },
+  grade: 0.035,
+  deck: 2.2,
+  girder: [0.4, 1.6],
+  parapet: [0.25, 1.0],
+  pier: 24,
+  margin: 1.0,
+  portal: [12, 5.6],
+  low: 2.6,
+  step: 5,
+};
+
+/**
+ * Cuttings (standard 2.1c, a city that opts in: MapWorld `roads.cut`). Where a street's bridge crosses a freeway, the
+ * street stays level and the freeway goes down under it: its surface `depth` m below the street's (the road clear
+ * height plus a street deck's depth), level between crossings closer than the grade allows, back to the ground at
+ * BRIDGE.grade (a ramp at rampGrade: it meets its street at street level). Every other road over the cutting is
+ * carried across on a deck at its own ground height (raised by what a crossing left short of `depth`, at the street's
+ * grade). margin: open ground beyond the paved width to the wall; gap: carriageways of the cutting closer than this
+ * share one floor; shoulder: a ramp's margin instead (its walls stand back from a lane a car may drift in);
+ * parapet: [width, height] on the wall top; cell: the floor lattice (m); over: a deck over the cutting reaches this
+ * far past its edge; curve: the vertical curve where two of its grades meet (m: the profile averaged over this length).
+ */
+/**
+ * Piers under a street's deck over a cutting (standard 2.6b, DeckPiers.js): col: a round column's diameter; cap:
+ * [width, depth] of the cap beam the girders sit on; wall: [width, crash wall height, plinth height] of the base (a
+ * crash wall within 3 m of a paved edge, a plinth farther off); wallOver: the base past the outer columns; margin: the
+ * base's faces at least this far off any paved edge under the deck; span: a span longer than this gets a pier on an
+ * island if there is one; skew: no pier under a deck that crosses the ground's line flatter than this (radians); gap: a
+ * median this wide or narrower has the median barrier (ROADSIDE.median.gap), the pier on its line.
+ */
+export const PIER = { col: 0.9, cap: [1.3, 1.0], wall: [1.1, 1.07, 0.35], wallOver: 0.8, margin: 0.3, span: 36, skew: 0.35, gap: 12 };
+
+export const CUT = { depth: BRIDGE.clear.road + BRIDGE.depth.other, rampGrade: 0.08, margin: 1.5, shoulder: 3, gap: 40, parapet: [0.4, 1.07], cell: 2, over: 3, curve: 20 };
+
+/**
+ * Buildings. floor: metres a floor (first eight floors of anything, and every floor of a home or hotel);
+ * upper: metres a floor from the ninth up in a non-residential building; roof: roof edge added on top;
+ * max: tallest building; sliver: an overlap with a road narrower than this pulls the wall back, a wider one
+ * narrows or drops the road; edge: a building whose centre is within this of the map's box is kept whole; span: a
+ * building no taller than this reaching into a through road's lanes from a side is a structure over the street (an
+ * elevated station) and is raised over it, a taller one narrows the street.
+ */
+export const BUILDING = { floor: 3.2, upper: 4.05, upperFrom: 8, roof: 1, max: 450, sliver: 1.5, edge: 30, span: 30 };
+
+/**
+ * Roadside (Roadside.js, docs/WORLD_STANDARD.md section 5): what stands beside a freeway and where. trunkJunction: a
+ * named one-way trunk is a freeway (expressway) when its carriageways run at least this far per junction on average;
+ * median: opposite carriageways whose edges are at most `gap` apart share one barrier on the line between them;
+ * rail: guardrail face beyond the paved edge (a ramp's: ramp), shortest run, clearance around a junction, and from another
+ * freeway's paving beside it (gore: the strip where a ramp splits from or joins a carriageway is painted, not railed); gantry: metres before an
+ * exit's gore, tower clearance beyond the paved edge, road with no building on or over it each side of the span; light: spacing, set back; speed: first sign and spacing, mph by
+ * class; merge: warning sign before an on-ramp's gore; delineator: spacing, sharpest radius that gets none;
+ * deck: a road this far above the ground is on a deck (its own barriers); lod: near / mid ranges and the farthest
+ * distance per size class (m), and the distance per size class within which a piece casts a shadow (m; the near
+ * shadow cascade reaches about 65 m ahead).
+ */
+export const ROADSIDE = {
+  trunkJunction: 150,
+  median: { gap: 12, minRun: 24 },
+  rail: { face: 0.5, ramp: 1.2, minRun: 30, junction: 8, gore: 6 },
+  gantry: { before: 200, clear: 1.6, sky: 40 },
+  light: { spacing: 60, setback: 2.0 },
+  speed: { first: 150, spacing: 1000, mph: { motorway: 55, trunk: 45 } },
+  merge: { before: 60 },
+  delineator: { spacing: 12, radius: 300 },
+  deck: 0.25,
+  lod: { near: 30, mid: 120, far: { small: 200, run: 250, sign: 350, big: 700 }, shadow: { small: 45, run: 45, sign: 150, big: 250 } },
+};
+
+/**
+ * Section 6 of the standard (exits, entrances and the verge; Verge.js, Exits.js, tools/verge-check.mjs).
+ * cell / margin: the verge class's texel (m) and its reach past the map's box; block: a built-up block is concrete where
+ * buildings cover `density` of the square `radius` m round a point; foot: concrete round a building's foot (m); deckOver /
+ * deckBeside: a deck more than this over the ground has concrete under it and this far beside its edges; island: behind
+ * a gore's nose, sampled every `step` m for at most `length` m while the main road's paving is within `wide` m of the
+ * ramp's edge and the island at least `min` m wide, its kerb `kerbOff` m off the paving, `kerb` wide, `kerbH` tall;
+ * exit: guardrail on the island side for `rail` m behind the nose (`clear`: no other paving that near the rail), on the
+ * outside of ramp curves sharper than `railRadius`, chevron boards every `chevron` m outside curves sharper than
+ * `chevronRadius` (`chevronSet` m beyond the edge), delineators every `post` m along both edges where nothing else guides.
+ */
+export const VERGE = {
+  cell: 4, margin: 80,
+  block: { radius: 20, density: 0.25 }, foot: 3,
+  deckOver: 1.0, deckBeside: 4,
+  island: { step: 3, length: 150, wide: 30, min: 1.5, kerbOff: 0.3, kerb: 0.3, kerbH: 0.15 },
+  exit: { rail: 60, clear: 2.5, railRadius: 250, chevron: 20, chevronRadius: 120, chevronSet: 1.6, post: 24 },
+};
+
+/**
+ * Ground surfaces where the driver looks (section 7; Ground.js, RoadNetwork's sidewalks, MapWorld's car parks).
+ * flag: the concrete flag module along and across a sidewalk (5 ft); kerb: the kerb stone's width on top, its height
+ * over the road's edge (MapWorld's SIDEWALK_LIFT, the height the physics gives a sidewalk) and its rounded arris;
+ * stall: a car park's bay (w x d, US 9 x 18 ft), its aisle (24 ft, two-way, 90 degree bays), the cross aisle kept free
+ * at both ends of a row, the line width, the wheel stop (length, depth, height) and how far in from the bay's head it
+ * lies, the shortest row that gets bays; pit: a tree pit, along the kerb x across it.
+ */
+export const GROUND = {
+  flag: 1.5,
+  kerb: { w: 0.3, h: 0.17, arris: 0.03 },
+  stall: { w: 2.7, d: 5.5, aisle: 7.3, end: 6.0, line: 0.1, stop: [1.8, 0.15, 0.12], stopIn: 0.75, minRow: 4 },
+  pit: [1.5, 1.2],
+};
+
+/**
+ * Section 8 of the standard: the bare ground left between roads, sidewalks, buildings, parks, car parks, plazas and
+ * water, by the map's land use (the bake's `uses`, kind k; Verge.js paints it, Props plants it). Per kind: trees per m2
+ * of open ground (`tree`, of species mix `mix`), concrete out to `apron` m from a building's foot (forecourts, loading
+ * yards), `gravel` for the ground (with bare earth worn into it). vacant: greenfield, and unmapped ground with no
+ * building within `clear` m; mown `mown` m along a road and rough beyond, woods in clumps (`tree` where the clump noise,
+ * `clump` m across, is over `share`), no trunk within `road` m of a road. Every planted tree keeps `road` m off roads
+ * (yards 4).
+ */
+export const LAND = {
+  yard: { tree: 1 / 300, mix: 'garden', road: 4 },
+  campus: { tree: 1 / 450, mix: 'park', road: 5 },
+  grounds: { tree: 1 / 900, mix: 'park', apron: 12, road: 5 },
+  works: { gravel: true, apron: 6 },
+  site: { gravel: true },
+  vacant: { tree: 1 / 100, mix: 'wood', clear: 30, mown: 6, clump: 60, share: 0.55, road: 8 },
+};

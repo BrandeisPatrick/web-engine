@@ -22,8 +22,8 @@
 import { noiseBuffer, makeFilter, makeGain, makeShaper, chain, playNoiseBurst } from './Synth.js';
 import { AudioBus } from './AudioBus.js';
 import { rng } from './dsp.js';
+import { clamp } from '../core/mathDet.js';
 
-const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 // a crossplane V8's exhaust pulses as one listener hears them: the banks alternate unevenly (the burble)
 const V8_BANKS = [1, 0.72, 1, 0.95, 0.7, 1, 0.74, 0.78];
 

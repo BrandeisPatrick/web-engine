@@ -22,13 +22,16 @@
 //     InputMap all have it). A key that started the game re-enables them only once it is released (no jump on start).
 //   - engine: ready() runs engine.warmUp() under the loading bar, labelled 'Compiling shaders…' (core Engine,
 //     "Start-up": the first frames drawn at dt 0 and finished on the GPU, so the first live frame does not stall on a
-//     phone; ?bench=1 warms up as the demos' bench pages do, { systems: false, frames: 12 }), then engine.start(), and
+//     phone; ?bench=1 warms up as the demos' bench pages do, { systems: false, frames: 12 }; use({ states }) passes
+//     warmUp's `states` on), then engine.start(), and
 //     shows the card once the loop has drawn a frame. So a game ends boot() with `await shell.ready()` and does not call
 //     engine.start() itself (an engine already started is fine: start() returns early). An engine without warmUp gets
 //     renderer.compileAsync(scene, camera) instead. engine.clock.pause() / resume() while paused (the loop keeps
 //     rendering, systems get dt 0); the canvas, engine.renderer.domElement, is blurred behind the cards. The shell
 //     never calls engine.stop(), and start() only that once.
 //   - quality: from resolveQuality(); its tier rows sit in the pause card (a pick stores it and reloads, as QualityMenu).
+//     The frame rate is the tier's (engine.frameRate, 30); `?fps=30|0` replaces it, and an automated browser runs
+//     uncapped (shellState.forcedFrameRate), so every measuring script measures as before.
 // Lost WebGL context (the canvas's webglcontextlost, or engine.contextLost after the warm-up): the engine stops and shows
 // its Reload notice (Engine showContextLost; it sits above every shell element). The shell steps aside: the cards, the
 // pause button and a loading screen still up go away, the canvas stays veiled, the inputs stay off and the audio is
@@ -41,19 +44,31 @@
 // URL: ?autostart=1 and ?bench=1 skip the card (the shell goes straight to playing at ready()); with ?bench=1 the shell
 // never pauses by itself. window.__sample.ready never waits on the card: set it after `await shell.ready()`.
 // prefers-reduced-motion: the blur and the cards switch without a transition.
+// landscape: true (opt-in): a touch screen held upright gets a "turn your phone sideways" notice over everything, the
+// loading screen included. Play pauses under it and resumes by itself once the phone is turned; a game the player
+// paused stays paused. Never with ?bench=1. The start tap and the Resume tap also ask for fullscreen and lock the
+// screen to landscape where the browser has both (Android Chrome: the address bar no longer takes the screen; iPhone
+// Safari has neither): feature-tested, failures ignored.
+// A phone held sideways (landscape, at most 500 px tall): the cards turn into two columns, the title and the main button
+// on the left, an element of class `ui-shell-side` on the right (the pause card's settings are one; it scrolls by
+// itself), so Play and Resume show without scrolling. The shell keeps clear of the safe-area insets (a notch), and on a
+// touch screen the pause card's sliders, switches and rows are at least 44 px tall.
+// soundNote: 'This game has sound' (opt-in): a line with a speaker on the loading screen and under the start button, so
+// a player can turn the volume down before the sound starts.
 // Settings are saved under `${storageKey}.settings` (Settings.js); `volume` is always there (default 0.7).
 import { injectTheme, injectStyle } from './theme.js';
 import { LoadingScreen } from './LoadingScreen.js';
 import { buildTierRows, chooseTier, injectQualityStyle } from './QualityMenu.js';
 import { createSettings } from './Settings.js';
-import { ShellState, skipStartCard, isBenchRun } from './shellState.js';
+import { ShellState, skipStartCard, isBenchRun, forcedFrameRate } from './shellState.js';
 
 const CSS = `
-.ui-shell{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:16px;box-sizing:border-box;
-  color:var(--ui-text);font-family:var(--ui-font);pointer-events:none;-webkit-font-smoothing:antialiased}
+.ui-shell{position:fixed;inset:0;z-index:60;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;
+  padding:max(16px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));
+  box-sizing:border-box;color:var(--ui-text);font-family:var(--ui-font);pointer-events:none;-webkit-font-smoothing:antialiased}
 .ui-shell *{box-sizing:border-box}
 .ui-shell.open{pointer-events:auto}
-.ui-shell-card{grid-area:1/1;width:min(400px,100%);max-height:calc(100dvh - 32px);overflow:auto;padding:28px 28px 24px;
+.ui-shell-card{grid-area:1/1;width:min(400px,100%);max-height:100%;overflow:auto;padding:28px 28px 24px;
   text-align:center;opacity:0;visibility:hidden;transform:translateY(6px);
   transition:opacity .45s ease,transform .45s ease,visibility 0s linear .45s}
 .ui-shell-card.show{opacity:1;visibility:visible;transform:none;transition:opacity .45s ease,transform .45s ease}
@@ -71,12 +86,14 @@ const CSS = `
   border:1px solid rgba(var(--ui-accent-rgb),.9);background:rgba(var(--ui-accent-rgb),.82);color:#fff;
   font:inherit;font-size:15px;font-weight:500;letter-spacing:.12em;text-transform:uppercase}
 .ui-shell-btn:hover{background:rgba(var(--ui-accent-rgb),.95)}
-.ui-shell button:focus-visible,.ui-shell input:focus-visible{outline:2px solid #fff;outline-offset:3px}
+.ui-shell button:focus-visible,.ui-shell input:focus-visible,.ui-shell a:focus-visible{outline:2px solid #fff;outline-offset:3px}
 .ui-shell-rows{margin:18px 0 0;text-align:left}
 .ui-shell-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:10px 0;
   border-top:1px solid rgba(255,255,255,.08);font-size:14px;font-weight:400}
 .ui-shell-row label{flex:0 0 auto}
 .ui-shell-row .val{min-width:3ch;text-align:right;color:var(--ui-mute);font-variant-numeric:tabular-nums;font-size:13px}
+.ui-shell-row select{font:inherit;font-size:13px;color:inherit;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);border-radius:8px;padding:4px 8px}
+.ui-shell button:focus-visible,.ui-shell select:focus-visible{outline:2px solid #fff;outline-offset:3px}
 .ui-shell-row input[type=range]{flex:1 1 auto;min-width:0;max-width:170px;accent-color:var(--ui-accent);height:28px;margin:0}
 .ui-shell-sw{position:relative;width:42px;height:24px;flex:0 0 auto;border-radius:999px;cursor:pointer;padding:0;
   border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.08);transition:background .2s}
@@ -99,11 +116,40 @@ body.ui-shell-carded .ui-touch{display:none}
 canvas.ui-shell-canvas{transition:filter 1s ease,transform 1s ease}
 canvas.ui-shell-veil{filter:blur(1vmax) brightness(.5);transform:scale(1.06)}
 canvas.ui-shell-veil.paused{filter:blur(.6vmax) brightness(.55);transform:scale(1.03)}
+.ui-shell-rotate{position:fixed;inset:0;z-index:110;display:none;flex-direction:column;align-items:center;justify-content:center;
+  gap:14px;padding:24px;background:#06080c;color:var(--ui-text);font-family:var(--ui-font);text-align:center;touch-action:none}
+.ui-shell-rotate svg{width:56px;height:56px;animation:ui-shell-turn 2.4s ease-in-out infinite}
+.ui-shell-rotate h2{margin:0;font-size:17px;font-weight:500;letter-spacing:.06em;color:#fff}
+.ui-shell-rotate p{margin:0;font-size:14px;font-weight:300;color:var(--ui-mute)}
+@keyframes ui-shell-turn{0%,30%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
+@media (orientation:portrait) and (pointer:coarse){.ui-shell-rotate{display:flex}}
 @media (prefers-reduced-motion:reduce){
+  .ui-shell-rotate svg{animation:none;transform:rotate(-90deg)}
   canvas.ui-shell-canvas,.ui-shell-card,.ui-shell-card.show,.ui-shell-sw,.ui-shell-sw::after{transition:none}
 }
 @media (max-width:420px){.ui-shell-card{padding:22px 18px 18px}.ui-shell-card h1{font-size:22px}}
+.ui-shell-snd{display:flex;align-items:center;justify-content:center;gap:7px;margin:14px 0 0;font-size:12px;font-weight:300;
+  letter-spacing:.04em;color:var(--ui-mute)}
+.ui-shell-snd svg{width:15px;height:15px;flex:0 0 auto}
+@media (pointer:coarse){
+  .ui-shell-row{min-height:44px}
+  .ui-shell-row input[type=range]{height:44px}
+  .ui-shell-sw::before{content:"";position:absolute;inset:-11px -6px}
+}
+@media (orientation:landscape) and (max-height:500px){
+  .ui-shell-card{padding:18px 22px}
+  .ui-shell-card h1{font-size:22px}
+  .ui-shell-help{margin-top:12px}
+  .ui-shell-btn{margin-top:16px;padding:12px 18px}
+  .ui-shell-card:has(>.ui-shell-side){width:min(760px,100%);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.45fr);
+    grid-template-rows:repeat(7,auto) minmax(0,1fr);column-gap:26px;align-content:start}
+  .ui-shell-card:has(>.ui-shell-side)>*{grid-column:1}
+  .ui-shell-card>.ui-shell-side{grid-column:2;grid-row:1/-1;min-height:0;overflow:auto;margin:0;padding-right:2px}
+  .ui-shell-side>.ui-shell-rows{margin-top:0}
+}
 `;
+const PHONE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.2"/><path d="M11 18.6h2"/></svg>';
+const SOUND_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M15.5 9.5a3.5 3.5 0 0 1 0 5M18 7a7 7 0 0 1 0 10"/></svg>';
 const PAUSE_ICON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>';
 
 /**
@@ -129,6 +175,11 @@ const PAUSE_ICON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="tr
  *   the visible way into the pause card and its settings, also with ?autostart=1), 'auto' only on touch screens, false never
  * @property {'tr' | 'tl' | 'tc'} [pauseCorner='tr']  where it sits (top right, top left, top centre); QualityMenu's gear
  *   also defaults to top right: drop the gear (the tiers are in the pause card) or move one of them
+ * @property {boolean} [landscape=false]  on a touch screen held upright: a "turn your phone sideways" notice over
+ *   everything, play paused under it and resumed once the phone is turned; the start and Resume taps ask for
+ *   fullscreen and a landscape lock where the browser has them (see header; never with ?bench=1)
+ * @property {string} [soundNote]  a line with a speaker on the loading screen and under the start button, e.g.
+ *   'This game has sound' (see header)
  * @property {HTMLElement} [parent=document.body]
  * @property {import('./Settings.js').SettingsStorage | null} [storage]  settings storage (default localStorage)
  */
@@ -138,6 +189,7 @@ const PAUSE_ICON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="tr
  * @property {any} [engine]
  * @property {any} [audio]
  * @property {Array<{ enabled: boolean }>} [inputs]  added to the inputs already known
+ * @property {Array<() => (void | (() => void))>} [states]  engine.warmUp's `states`: game states compiled under the bar too
  */
 
 const isTyping = (t) => !!t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || '') && t.type !== 'range');
@@ -182,6 +234,7 @@ export class GameShell {
     this._lossCanvas = null;
 
     this.loading = o.loading === false ? null : new LoadingScreen({ title: o.title || '', label: 'Loading…', compositor: true, parent: o.parent });
+    if (this.loading && o.soundNote) this.loading.el.append(this._soundNote(o.soundNote));
     this._build(o);
     this.use(o);
     this._listen();
@@ -197,9 +250,10 @@ export class GameShell {
    * @returns {this}
    */
   use(parts = {}) {
-    if (parts.engine) { this.engine = parts.engine; this._watchLoss(); }
+    if (parts.engine) { this.engine = parts.engine; this._watchLoss(); const f = forcedFrameRate(); if (f !== null && this.engine.setFrameRate) this.engine.setFrameRate(f); }
     if (parts.audio) { this.audio = parts.audio; this._applyVolume(); }
     if (parts.inputs) for (const i of parts.inputs) if (i && !this.inputs.includes(i)) this.inputs.push(i);
+    if (parts.states) this.states = parts.states;
     if (this.state !== 'playing') this._setInputs(false);
     return this;
   }
@@ -245,16 +299,17 @@ export class GameShell {
         ? nextFrame().then(nextTask).then(nextTask).then(() => a.prepare()).catch(() => {}) : null;
       if (e && typeof e.warmUp === 'function') {
         // bench: renderFn only, 12 frames (the page's state as loaded; every-2nd / 3rd / 4th-frame counters in phase)
-        this.warm = await e.warmUp(this.bench ? { systems: false, frames: 12 } : {});
+        const states = this.states || [];
+        this.warm = await e.warmUp(this.bench ? { systems: false, frames: 12, states } : { states });
       } else if (r && typeof r.compileAsync === 'function' && e.scene && e.camera) {
         try { await r.compileAsync(e.scene, e.camera); } catch { /* compile on first draw instead */ }
       }
       if (e && typeof e.start === 'function') e.start(); // does nothing once running, or after a lost context
       // the card over a frame the loop drew: two paints at least, then until the loop has drawn twice (1.5 s at most:
-      // a hidden tab runs no rAF)
+      // a hidden tab runs no rAF). Not on a bench run: the page holds the loop until its poses (no card either)
       const f0 = e && typeof e.frameCount === 'number' ? e.frameCount : NaN, tw = performance.now();
       await nextFrame(); await nextFrame();
-      while (e && !this.lost && !e.contextLost && e.frameCount < f0 + 2 && performance.now() - tw < 1500) await nextFrame();
+      while (e && !this.bench && !this.lost && !e.contextLost && e.frameCount < f0 + 2 && performance.now() - tw < 1500) await nextFrame();
       if (this.lost || (e && e.contextLost)) { this._onLost(); return; }
       if (audioP) await audioP;
       if (this.lost || (e && e.contextLost)) { this._onLost(); return; }
@@ -356,6 +411,7 @@ export class GameShell {
     if (this._canvas) this._canvas.classList.remove('ui-shell-canvas', 'ui-shell-veil', 'paused');
     this._setInputs(true);
     this.root.remove(); this.pauseButton.remove();
+    if (this.rotateNotice) this.rotateNotice.remove();
     if (typeof document !== 'undefined') document.body.classList.remove('ui-shell-carded');
   }
 
@@ -371,12 +427,14 @@ export class GameShell {
     card.append(this._help(o));
     this.startButton = this._button(o.startLabel || 'Play', () => this.start('click'));
     card.append(this.startButton);
+    if (o.soundNote) card.append(this._soundNote(o.soundNote));
     // pause card: Resume, settings rows, quality tiers, the help line
     const pc = this.pauseCard = this._card('Paused');
     const h2 = document.createElement('h2'); h2.textContent = 'Paused';
     this.resumeButton = this._button('Resume', () => this.resume('click'));
     this.rows = document.createElement('div'); this.rows.className = 'ui-shell-rows';
-    pc.append(h2, this.resumeButton, this.rows);
+    const side = document.createElement('div'); side.className = 'ui-shell-side'; side.append(this.rows); // the right column held sideways
+    pc.append(h2, this.resumeButton, side);
     this.addSlider('volume', 'Volume', { min: 0, max: 1, step: 0.05 });
     if (this.quality) {
       injectQualityStyle();
@@ -384,7 +442,7 @@ export class GameShell {
       const t = document.createElement('p'); t.className = 'ui-q-title'; t.textContent = 'Graphics quality';
       const { group } = buildTierRows(this.quality, (tier) => chooseTier(/** @type {any} */ (this.quality), tier, o.onQualityChange || null));
       const note = document.createElement('p'); note.className = 'ui-q-note'; note.textContent = 'Changing quality reloads the page.';
-      q.append(t, group, note); pc.append(q);
+      q.append(t, group, note); side.append(q);
     }
     pc.append(this._help(o));
     root.append(card, pc);
@@ -396,6 +454,14 @@ export class GameShell {
     pb.addEventListener('pointerdown', (e) => e.stopPropagation());
     const parent = o.parent || document.body;
     parent.append(root, pb);
+    // the landscape notice (CSS shows it only on a touch screen held upright)
+    this.rotateNotice = null;
+    if (o.landscape && !this.bench) {
+      const r = this.rotateNotice = document.createElement('div');
+      r.className = 'ui-shell-rotate'; r.setAttribute('role', 'alert');
+      r.innerHTML = `${PHONE_ICON}<h2>Turn your phone sideways</h2><p>The game is played in landscape.</p>`;
+      parent.append(r);
+    }
   }
 
   _card(label) {
@@ -422,6 +488,12 @@ export class GameShell {
       kbd.textContent = k; s.append(kbd, document.createTextNode(v)); p.append(s);
     }
     if (!list.length) p.hidden = true;
+    return p;
+  }
+
+  _soundNote(text) {
+    const p = document.createElement('p'); p.className = 'ui-shell-snd'; p.innerHTML = SOUND_ICON;
+    p.append(text);
     return p;
   }
 
@@ -510,6 +582,25 @@ export class GameShell {
     // callbacks
     if (playing && from !== 'paused') for (const fn of this._startCbs.splice(0)) fn();
     if (paused || from === 'paused') for (const fn of this._pauseCbs) fn(paused);
+    if (playing && this._portrait) queueMicrotask(() => this._rotate()); // a game started (or resumed) upright
+    if (playing && reason === 'click') this._fullscreen();
+  }
+
+  // options.landscape on a touch screen, inside the start or Resume tap: fullscreen, then the landscape lock (Android
+  // Chrome locks only in fullscreen). Each feature-tested; a refusal or a missing API is ignored
+  _fullscreen() {
+    if (!this.options.landscape || !this._touch || this.bench || typeof document === 'undefined') return;
+    const d = document.documentElement, so = typeof screen !== 'undefined' ? screen.orientation : null;
+    const lock = () => { try { if (so && typeof so.lock === 'function') so.lock('landscape').catch(() => {}); } catch { /* no lock */ } };
+    if (document.fullscreenElement || typeof d.requestFullscreen !== 'function') { lock(); return; }
+    try { Promise.resolve(d.requestFullscreen({ navigationUI: 'hide' })).then(lock, () => {}); } catch { /* not allowed */ }
+  }
+
+  // options.landscape: held upright, play pauses under the notice; turned sideways, it resumes if that was the pause
+  _rotate() {
+    if (this.lost) return;
+    if (this._portrait.matches) { if (this.state === 'playing' && this.pause('rotate')) this._rotatePaused = true; }
+    else if (this._rotatePaused) { this._rotatePaused = false; if (this.state === 'paused') this.resume('rotate'); }
   }
 
   _listen() {
@@ -531,6 +622,11 @@ export class GameShell {
       }
       if (e.code === 'Tab' && (st === 'title' || st === 'paused')) this._trapTab(e);
     });
+    this._portrait = null; this._rotatePaused = false;
+    if (this.rotateNotice && typeof matchMedia === 'function') {
+      this._portrait = matchMedia('(orientation: portrait) and (pointer: coarse)');
+      on(this._portrait, 'change', () => this._rotate());
+    }
     on(document, 'visibilitychange', () => { if (document.hidden && this.autoPause && this.state === 'playing') this.pause('hidden'); });
     on(document, 'pointerlockchange', () => {
       const locked = !!document.pointerLockElement, was = this._locked; this._locked = locked;
@@ -568,7 +664,7 @@ export class GameShell {
 
   _trapTab(e) {
     const card = this.state === 'title' ? this.startCard : this.pauseCard;
-    const f = /** @type {HTMLElement[]} */ ([...card.querySelectorAll('button,input')]).filter((x) => !x.hidden && x.offsetParent !== null);
+    const f = /** @type {HTMLElement[]} */ ([...card.querySelectorAll('button,input,a[href]')]).filter((x) => !x.hidden && x.offsetParent !== null);
     if (!f.length) return;
     const first = f[0], last = f[f.length - 1], at = document.activeElement;
     if (e.shiftKey && (at === first || !card.contains(at))) { e.preventDefault(); last.focus(); }

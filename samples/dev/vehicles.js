@@ -1,11 +1,21 @@
 // Dev-only vehicle viewer (not in the build; served by the dev server as /dev/vehicles.html): the HD level of
-// src/world/Vehicles.js on a turntable under the engine's Atmosphere + PostFX, LOD 0 beside it for comparison.
+// src/world/Vehicles.js on a turntable under the engine's Atmosphere + PostFX, LOD 0 beside it for comparison (and the
+// mid level). Every Blender car in the catalogue (VehicleModel.js, entries with facts.type) is loaded first and listed.
 // URL: ?type=sedan&time=dusk|noon|night|golden&view=rear34|front34|side|tail|wheel|rearwin|front&cmp=1&paint=hex
-//      &brake=1&gb=1 (G-buffer + TAA path) &shot=1 (hide the UI). window.__veh.set({...}) -> Promise (after frames).
+//      &brake=1&spin=1&gb=1 (G-buffer + TAA path) &shot=1 (hide the UI). window.__veh.set({...}) -> Promise (after frames).
+// Line-up of the van liveries (Liveries.js): ?lineup=1 every van body in a row of different liveries, the vans turned
+// left side / right side / rear to the camera in turn; &body=<type> one body with all its liveries, &face=left|right|rear
+// all turned the same way, &lod=mid|far the lower levels (far: each livery's average colour), &cols=n per row.
+// ?lineup=cars: one row of every Blender car, painted, turned front three-quarter (&face, &lod, &paint as above).
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Atmosphere, PostFX } from '@vibe/engine/render';
-import { makeVehicleGeometry, makeVehicleParts, createVehicleMaterial, pickVehicleColor, VEHICLE_SPECS, VEHICLE_TYPES } from '@vibe/engine/world';
+import { makeVehicleGeometry, makeVehicleParts, createVehicleMaterial, pickVehicleColor, loadVehicleModel, VEHICLE_SPECS, VEHICLE_TYPES, LIVERIES, LIVERY_BODIES, liveryColor } from '@vibe/engine/world';
+
+const BASE = import.meta.env.BASE_URL;
+const catalog = await fetch(`${BASE}catalog/catalog.json`).then((r) => r.json()).catch(() => ({ entries: [] }));
+const MODELS = catalog.entries.filter((e) => e.category === 'vehicle' && e.facts && e.facts.type).map((e) => e.facts.type);
+await Promise.all(MODELS.map((t) => loadVehicleModel(t, { base: `${BASE}vehicles/` })));
 
 const q = new URLSearchParams(location.search);
 if (q.get('shot')) document.body.classList.add('shot');
@@ -52,7 +62,7 @@ const mat = createVehicleMaterial({ brake: true, hd: true });
 mat.shadowSide = THREE.DoubleSide; // the HD body is an open shell: cast from both sides (solid shadows)
 const matLow = createVehicleMaterial({ brake: true });
 const glassMat = createVehicleMaterial({ brake: true, glass: true, hd: true });
-const state = { type: q.get('type') || 'sedan', time: q.get('time') || 'dusk', view: q.get('view') || '', cmp: q.get('cmp') === '1', paint: q.get('paint') || '', brake: q.get('brake') === '1', spin: false };
+const state = { type: q.get('type') || 'sedan', time: q.get('time') || 'dusk', view: q.get('view') || '', cmp: q.get('cmp') === '1', paint: q.get('paint') || '', brake: q.get('brake') === '1', spin: q.get('spin') === '1' };
 let car = null, low = null, mid = null, cs = [], parts = null;
 const rnd = (() => { let s = 7; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
 function paintColor(type) {
@@ -108,7 +118,7 @@ function setTime() {
 }
 let frames = 0;
 window.__veh = {
-  info: null, renderer, scene, camera, postfx, atmo, get parts() { return parts; },
+  info: null, renderer, scene, camera, controls, postfx, atmo, get parts() { return parts; },
   /** Apply { type, time, view, cmp, paint, brake } and resolve after `n` rendered frames. */
   set(o = {}, n = 30) {
     const rebuild = ['type', 'cmp', 'paint', 'brake'].some((k) => k in o && o[k] !== state[k]);
@@ -125,7 +135,7 @@ window.__veh = {
 // UI
 const $ = (id) => document.getElementById(id);
 for (const t of VEHICLE_TYPES) { const o = document.createElement('option'); o.textContent = t; $('type').appendChild(o); }
-function syncUI() { $('type').value = state.type; $('time').value = state.time; $('view').value = state.view; $('cmp').checked = state.cmp; $('brake').checked = state.brake; $('paint').value = state.paint; }
+function syncUI() { $('spin').checked = state.spin; $('type').value = state.type; $('time').value = state.time; $('view').value = state.view; $('cmp').checked = state.cmp; $('brake').checked = state.brake; $('paint').value = state.paint; }
 $('type').onchange = (e) => window.__veh.set({ type: e.target.value });
 $('time').onchange = (e) => window.__veh.set({ time: e.target.value });
 $('view').onchange = (e) => window.__veh.set({ view: e.target.value });
@@ -134,7 +144,29 @@ $('brake').onchange = (e) => window.__veh.set({ brake: e.target.checked });
 $('paint').onchange = (e) => window.__veh.set({ paint: e.target.value });
 $('spin').onchange = (e) => { state.spin = e.target.checked; };
 
-build(); setTime(); applyView(); syncUI();
+function lineup() { // rows of vans, one livery each, or one row of every Blender car (see the header)
+  const bodies = q.get('body') ? [q.get('body')] : LIVERY_BODIES.filter((t) => VEHICLE_SPECS[t]);
+  const face = q.get('face'), lod = q.get('lod') || 'hd', cols = +q.get('cols') || (q.get('body') ? 4 : 6);
+  const YAW = { left: Math.PI / 2, right: -Math.PI / 2, rear: 0, front34: Math.PI * 0.8 }, items = [];
+  if (q.get('lineup') === 'cars') MODELS.forEach((t, i) => items.push({ t, l: null, f: face || 'front34', row: 0, col: i }));
+  else for (const t of bodies) {
+    const fits = LIVERIES.filter((l) => l.fits.includes(t) && (q.get('body') || !l.plain)).slice(0, q.get('body') ? 99 : cols); // (the overview: companies)
+    fits.forEach((l, i) => items.push({ t, l, f: face || ['left', 'right', 'rear'][i % 3], row: q.get('body') ? Math.floor(i / cols) : bodies.indexOf(t), col: q.get('body') ? i % cols : i }));
+  }
+  const DX = q.get('lineup') === 'cars' ? 5.6 : 6.9, DZ = 11;
+  let maxCol = 0, maxRow = 0;
+  for (const it of items) {
+    const g = lod === 'far' ? makeVehicleGeometry(it.t) : makeVehicleGeometry(it.t, { lod });
+    const m = instanced(g, lod === 'hd' ? [mat, glassMat] : lod === 'mid' ? mat : matLow, it.l ? liveryColor(it.t, it.l) : paintColor(it.t));
+    m.position.set(it.col * DX, 0, -it.row * DZ); m.rotation.y = YAW[it.f];
+    group.add(m); maxCol = Math.max(maxCol, it.col); maxRow = Math.max(maxRow, it.row);
+  }
+  const w = maxCol * DX + 7, cx = maxCol * DX / 2, d = Math.max(w / 2 / Math.tan(camera.fov * Math.PI / 360) / camera.aspect, 12) * 1.08;
+  camera.position.set(cx, 2.2 + d * 0.32 + maxRow * 3.4, d + 3); controls.target.set(cx, 1.1 + maxRow * 1.6, -maxRow * DZ * 0.5);
+  window.__veh.info = { lineup: items.map((it) => `${it.t}:${it.l ? it.l.id : 'paint'}:${it.f}`) };
+}
+if (q.get('lineup')) lineup(); else build();
+setTime(); applyView(); syncUI();
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight); postfx.setSize(innerWidth, innerHeight, renderer.getPixelRatio());
@@ -151,7 +183,7 @@ renderer.setAnimationLoop(() => {
   postfx.render(dt);
   frames++;
   if (frames === 20) window.__veh.ready = true;
-  if (frames % 20 === 0 && window.__veh.info) {
+  if (frames % 20 === 0 && window.__veh.info && window.__veh.info.type) { // (not in the line-up)
     const i = window.__veh.info;
     $('stats').textContent = `${i.type}: HD ${i.tris} tris (glass ${i.glassTris}), built in ${i.buildMs.toFixed(1)} ms; LOD 0 ${i.lod0} tris\ndarkness ${atmo.darkness.toFixed(2)}  draw calls ${renderer.info.render.calls}`;
   }

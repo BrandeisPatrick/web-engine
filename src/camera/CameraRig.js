@@ -21,9 +21,9 @@
 // trauma 0 the rig's pose is exactly what it was without it. LandingSpring is the dip the character rigs use
 // (landingDip): a kick of min(0.36 * fall speed, 3.2) m/s into a spring of stiffness 150 and damping 17.
 import * as THREE from 'three';
+import { clamp, smoothstep as smooth01 } from '../core/mathDet.js';
 
-export function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
-export function smooth01(e0, e1, x) { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); }
+export { clamp, smooth01 };
 /** Frame-rate independent exponential smoothing factor (lerp weight for this frame). */
 export function damp(rate, dt) { return 1 - Math.exp(-rate * dt); }
 export function wrapPi(a) { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; }

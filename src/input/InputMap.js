@@ -29,6 +29,7 @@
 // bindings (OR-ed per direction, like the action). E.g. mouse-look keeps pixel deltas unclamped while sticks ramp.
 // Safe to import in Node; DOM listeners are only attached when `window` exists.
 import { GamepadState } from './Gamepad.js';
+import { clamp } from '../core/mathDet.js';
 
 /** Move `cur` toward `target`; rate `up` when moving away from zero, `center` otherwise (units/s). */
 export function approach(cur, target, dt, up, center) {
@@ -48,7 +49,6 @@ function isTypingTarget(el) {
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable === true;
 }
 
-const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const MOUSE_AXES = ['x', 'y', 'wheel'];
 const MODIFIER_CODES = new Set(['ShiftLeft', 'ShiftRight', 'AltLeft', 'AltRight', 'ControlLeft', 'ControlRight', 'MetaLeft', 'MetaRight']);
 

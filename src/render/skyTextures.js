@@ -1,20 +1,11 @@
 // Procedural textures for the sky: a tileable cloud-noise atlas (generated once in JS, no assets) and
 // small lens-flare sprites drawn on canvases. Used by Atmosphere; no external assets.
 import * as THREE from 'three';
-
-function mulberry(seed) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+import { mulberry32 } from '../core/mathDet.js';
+import { makeCanvas } from './TextureSets.js';
 
 function makePerm(seed) {
-  const r = mulberry(seed), p = new Uint8Array(256);
+  const r = mulberry32(seed), p = new Uint8Array(256);
   for (let i = 0; i < 256; i++) p[i] = i;
   for (let i = 255; i > 0; i--) { const j = Math.floor(r() * (i + 1)); const t = p[i]; p[i] = p[j]; p[j] = t; }
   const pp = new Uint8Array(512);
@@ -104,8 +95,7 @@ export function sampleCloud(atlas, u, v, ch = 0) {
 }
 
 function canvasTex(size, draw) {
-  const c = document.createElement('canvas');
-  c.width = c.height = size;
+  const c = makeCanvas(size);
   const g = c.getContext('2d');
   draw(g, size);
   const t = new THREE.CanvasTexture(c);

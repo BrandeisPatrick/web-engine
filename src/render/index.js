@@ -20,6 +20,8 @@ export { ExposurePass } from './passes/ExposurePass.js';
 export { installCascadeShadowChunk, cascadeShadowChunkText, installedCascades, MAX_CASCADES } from './shadowCascade.js';
 // directional lights black at the pixel (cascade lights, full shadow) skip their BRDF: Atmosphere shadows.skipUnlit
 export { installSkipUnlitChunk, skipUnlitInstalled, SKIP_UNLIT_CALL } from './shadowSkipUnlit.js';
+// cached shadow maps (Atmosphere shadows.cache): static casters drawn when they change, moving ones every frame
+export { ShadowCache, DEFAULT_SHADOW_CACHE, MOVING_SHADOW_LAYER, movingCaster } from './ShadowCache.js';
 // directional shadow kernels: 'pcf' (three's), 'fast' (5 hardware-compare taps), 'pcss' (blocker search + penumbra disc);
 // Atmosphere.setShadowKernel wires them for the sun cascades (2-4, shadowCascade.js)
 export {
@@ -33,6 +35,8 @@ export {
   makeCanvas, paintCanvas, finishTexture, makeDataArrayTexture, freeAfterUpload,
 } from './TextureSets.js';
 export { buildMipChain, dataTextureFromMips, fillTransparent, dilateRGB } from './MipChain.js';
+// textures painted in the browser encoded into GPU blocks at load (BC on desktops, ETC2 / EAC on phones)
+export { TextureCompress, markCompressible, markMaterialMaps, compressTextures, compressTexture, compressFormats } from './TextureCompress.js';
 // asset loaders for the core Assets registry (glTF + KTX2 / Draco / meshopt, textures, HDR, .cube LUTs)
 export { registerRenderLoaders, parseCubeLUT, disposeInstance } from './loaders.js';
 /** @typedef {import('./loaders.js').GltfAsset} GltfAsset  the value of a 'gltf' asset (assets.get) */
@@ -56,15 +60,18 @@ export { NearestLights } from './NearestLights.js';
 // GPU-simulated particles (0.7.0): the CPU ParticleSystem's API over GPUComputationRenderer ping-pong textures
 export { GpuParticleSystem, GpuParticleStaging } from './GpuParticles.js';
 export { DEFAULT_RINGS, impostorViews, bakeImpostors, createImpostorMaterial, ImpostorBatch } from './Impostors.js';
+// cluster LOD: models built as a cluster hierarchy (tools/cluster-lod.mjs) drawn at the cut under a pixel error
+export { ClusterLODBatch, readClusterLOD } from './ClusterLOD.js';
 export {
   createTimeUniforms, updateTimeUniforms, windSway, ditherFade, applyPatches, makeDepthMaterial, GLSL_IGN, GLSL_HASH,
   weathering, weatheringUniforms, weatheringAt, bakeWeathering, GLSL_WEATHERING, WEATHERING_DEFAULTS,
 } from './MaterialPatches.js';
 export { InstancedPool } from './InstancedPool.js';
 // CPU copies of GPU data (opt-in, one-way): static geometry arrays and data / compressed texture pixels after upload
-export { releaseStaticGeometry, releaseTextureData, createMemoryTrim } from './Memory.js';
+export { releaseStaticGeometry, releaseGeometry, releaseTextureData, createMemoryTrim } from './Memory.js';
 export { LODGroup } from './LODGroup.js';
-export { ChunkCuller } from './Culling.js';
+export { ChunkCuller, OcclusionCuller } from './Culling.js';
+export { CulledBatchedMesh } from './CulledBatch.js';
 export { DecalTrail } from './Decals.js';
 // skid marks and tyre smoke from VehicleController's wheels[i].slideHeat (one DecalTrail + one ParticleSystem)
 export { TyreFx } from './TyreFx.js';

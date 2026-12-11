@@ -1,0 +1,19 @@
+{
+  "title": "<city>-shots.json: fixed camera views of a city",
+  "v": 1,
+  "file": "tools/checks/data/<city>-shots.json (the plan moves them to samples/<page>/shots.json)",
+  "writer": "by hand (docs/MAP_GUIDE.md step 6)",
+  "readers": "tools/checks/shots.mjs",
+  "description": "A list of shots; cam and look are [x, y, z]: x, z in the bake frame, y metres over the ground there. The file is a bare list, so it cannot carry v (it reads as 1); a v 2 would wrap it: { v: 2, shots: [...] }.",
+  "type": "array",
+  "items": {
+    "type": "object", "required": ["name", "cam", "look"], "additionalProperties": false,
+    "properties": {
+      "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+      "cam": { "$ref": "#/definitions/point3" }, "look": { "$ref": "#/definitions/point3" },
+      "fov": { "type": "number", "min": 1, "max": 179, "description": "degrees, 62 when missing" },
+      "far": { "type": "number", "min": 1, "description": "m, 4000 when missing" },
+      "top": { "type": "boolean", "description": "a view straight down: north up" }
+    }
+  }
+}

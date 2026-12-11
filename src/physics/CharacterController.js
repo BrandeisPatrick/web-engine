@@ -93,6 +93,7 @@
 
 import { Vector3 } from 'three';
 import { BODY, DYN_RECORD } from './dynamics/state.js';
+import { clamp } from '../core/mathDet.js';
 
 const DEG = Math.PI / 180;
 const EPS = 1e-4;        // box tops within this of the feet are floors, not walls
@@ -102,7 +103,6 @@ const EMPTY = [];
 
 const num = (x) => (typeof x === 'number' && Number.isFinite(x) ? x : 0);
 const opt = (x, d) => (typeof x === 'number' && x >= 0 && x < Infinity ? x : d); // non-negative finite option or default
-const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 
 // ---- scratch (no per-step allocation) ---------------------------------------------------------------------
 // push slots of a move (attachDynamics): id, J, nx, nz, px, py, pz (contact point), bvx, bvz (body velocity after J),

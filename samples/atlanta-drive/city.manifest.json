@@ -1,0 +1,30 @@
+{
+  "v": 1, "id": "atlanta", "page": "atlanta-drive", "name": "Atlanta",
+  "frame": { "lat": 33.7606, "lon": -84.3905 },
+  "map": "samples/public/atlanta/map",
+  "stages": {
+    "bake": { "size": 2800, "outer": 9000, "area": "area.json" },
+    "edits": { "file": "map-edits.json" },
+    "design": {},
+    "fit": {},
+    "align": {},
+    "split": {}
+  },
+  "world": {
+    "prepare": "dress.js#prepareAtlanta",
+    "roads": { "freeway": "concrete", "cut": { "at": [1155.5, 650] }, "rail": true, "wear": true, "markings": "atlanta" },
+    "verge": true,
+    "ground": { "walk": "atlanta", "lawn": true, "lots": true },
+    "edges": "edges.json",
+    "streetKit": "atlanta",
+    "freewayCars": 50
+  },
+  "check": {
+    "mustKeep": "must-keep.json",
+    "routes": "tools/checks/data/atlanta-routes.json",
+    "shots": "tools/checks/data/atlanta-shots.json",
+    "gates": { "bridges": "judged", "rail": "judged", "roadside": "judged", "real-map": "counted" }
+  },
+  "budget": { "views": ["atlanta-drive", "atlanta-drive-mobile"], "poses": ["downtown", "merge", "skyline"] },
+  "doc": "docs/cities/atlanta.md"
+}

@@ -29,7 +29,7 @@ import path from 'node:path';
 import { execSync } from 'node:child_process';
 import {
   repoRoot, headedArgs, headlessArgs, parseArgs, parseSize, startVite, resolvePage, launchChrome,
-  watchErrors, loadSample, evalStep, withTimeout, onSignals, formatTable, today,
+  watchErrors, loadSample, evalStep, withTimeout, onSignals, formatTable, today, pageTotals,
 } from './playwright.config.mjs';
 
 const args = parseArgs();
@@ -67,13 +67,6 @@ function pageMeasure({ pose, repeats, frames }) {
     return { ms, drawCalls: info.drawCalls, triangles: info.triangles, textures: info.memory.textures, geometries: info.memory.geometries,
       programs: info.memory.programs, renderer: info.renderer, size: info.size, look, hash: cap.hash, cap: { w: cap.w, h: cap.h, scale: cap.scale, b64: btoa(bin) } };
   });
-}
-function pageTotals() {
-  if (typeof window.gc === 'function') { window.gc(); window.gc(); }
-  const pm = performance.memory, re = /\.(jpe?g|png|webp|avif|ktx2|hdr|exr|glb|gltf|bin|json|cube|mp3|ogg|wav|wasm)(\?|$)/i;
-  let bytes = 0;
-  for (const e of performance.getEntriesByType('resource')) if (re.test(e.name) && !/node_modules|@vite|@fs/.test(e.name)) bytes += e.encodedBodySize || e.decodedBodySize || 0;
-  return { heapMB: pm ? pm.usedJSHeapSize / 1048576 : null, assetMB: bytes / 1048576 };
 }
 async function pageCosts({ frames }) {
   const s = window.__sample, knobs = s.settings.filter((p) => { try { return s.get(p) === true; } catch { return false; } });
@@ -129,7 +122,7 @@ async function measureView(id, { costs = false } = {}) {
   await context.addInitScript(() => { try { performance.setResourceTimingBufferSize(20000); } catch { /* not supported */ } });
   const page = await context.newPage(), errors = watchErrors(page);
   try {
-    const url = `${vite.base}${pagePath}?bench=1&size=${size.w}x${size.h}&quality=${v.tier}`;
+    const url = `${vite.base}${pagePath}?bench=1&size=${size.w}x${size.h}&quality=${v.tier}${typeof args.query === 'string' ? `&${args.query}` : ''}`;
     const s = await loadSample(page, url, errors);
     if (s.status === 'skipped') return { id, skipped: 'the page has no bench harness (window.__sample)' };
     if (s.status !== 'ready') throw new Error(`${id}: ${s.note}${errors.length ? `\n  ${errors.join('\n  ')}` : ''}`);

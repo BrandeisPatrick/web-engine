@@ -2,14 +2,27 @@
 // with game options and plugins; the systems are usable on their own too. Nothing here imports src/ (game code).
 export { MapWorld, DEFAULT_WATER_LEVEL, DEFAULT_STREAMING, ROAD_LIFT, SIDEWALK_LIFT, SURFACES } from './MapWorld.js';
 export { TileStreamer } from './TileStreamer.js';
-export { MAP_KEYS, assetBase, validateMapData, loadMapData, prepareMapData, findSpawn, generateProceduralCity } from './MapData.js';
-export { Terrain, GroundSurface, sampleLevel, drapePolygon, clipConvex, latticeSplit } from './Terrain.js';
-export { RoadNetwork, RBIT, roadStyle, createRoadMaterial, createTactileMaterial, SolidBuf, samplePolyline, quadUp, DEFAULT_DECK_HOLD } from './RoadNetwork.js';
+export { MAP_KEYS, assetBase, validateMapData, loadMapData, prepareMapData, findSpawn, generateProceduralCity, outerBake, Charted } from './MapData.js';
+// a large map as an index plus region files, loaded by region as the car comes (docs/bigmaps/regions.md)
+export { MapRegions } from './MapRegions.js';
+export { Terrain, GroundSurface, sampleLevel, drapePolygon, clipConvex, latticeSplit, groundQuery } from './Terrain.js';
+export { RoadNetwork, RBIT, roadStyle, createRoadMaterial, createTactileMaterial, SolidBuf, samplePolyline, quadUp, DEFAULT_DECK_HOLD, WALK } from './RoadNetwork.js';
+// the ground where the driver looks: the sidewalks' walk material and its city styles, mown lawns, car parks in bays
+export { createWalkMaterial, walkStyle, WALK_STYLES, LAWN, layoutLot } from './Ground.js';
 export {
   BuildingBuilder, TileBuildingBuilder, NullBuf, GeoBuf, createFacadeMaterials, enableFacadeDetail, MODE, enc, tintBytes, tintOf, insetRing, offsetRing, longAxis, UNIT_WINDOW_TRIS, DEFAULT_BUILDING_STYLE, buildingStyle,
 } from './Buildings.js';
 export { FACADE, WIN_RECTS, makeFacadeTextures, PBR, PBR_SETS, GROUND_SETS, loadPbrTextures } from './FacadeTextures.js';
 export { Props } from './Props.js';
+// the freeway kit placed by rule (median barrier, guardrail, gantries, gore barrels, lights, signs)
+export { Roadside, loadRoadsideKit, parseRoadsideKit, planRoadside, freewayRoads } from './Roadside.js';
+export { Edges } from './Edges.js';
+// the far city past the streamed tiles: a box per building, cars along the motorways to the horizon
+export { FarBuildings, enclosingRect } from './FarBuildings.js';
+export { FarTraffic } from './FarTraffic.js';
+export { Walls, loadWallKit, wallSite } from './WallKit.js';
+export { BuildingKit, loadBuildingKit, parseBuildingKit, KitPlan, kitTint, KIT_LEVELS, KIT_FAR, KIT_STRIDE } from './BuildingKit.js';
+export { loadStreetKit, parseStreetKit } from './StreetKit.js';
 export {
   FM, FURNITURE_META, FURNITURE_TYPES, makeFurnitureGeometry, makeShelterGlassGeometry, makePanelGeometry, makeDecalGeometry,
   createFurnitureMaterial, createPanelMaterial, createShelterGlassMaterial, formatStreetName, buildSignAtlas, DEFAULT_SIGN_STYLE,
@@ -17,6 +30,12 @@ export {
 export { PartBuilder, VM, VEHICLE_SPECS, VEHICLE_TYPES, VEHICLE_HD_TYPES, DEFAULT_BUS_LIVERY, makeVehicleGeometry, makeVehicleParts, getVehicleAtlas, geometryBytes, pickVehicleColor, createVehicleMaterial } from './Vehicles.js';
 // a drivable HD car matched to its VehicleController spec (wheels, lamps, contact shadow)
 export { createCarVisual, carSpecFor } from './CarVisual.js';
+export { loadVehicleModel, registerVehicleModel } from './VehicleModel.js';
+// van liveries: made-up companies' colours, names and marks, drawn into one atlas (traffic picks one per van)
+export { LIVERIES, LIVERY_BODIES, pickLivery, liveryHash, liveryColor, liveryById, setLiveryAtlasWidth, getLiveryAtlas } from './Liveries.js';
+export { MARKS, drawMark, circ, ring, poly, star, rrect, arcBand } from './Marks.js';
+// a city's invented brands on its shop fronts, towers and LED screens, from its sign atlas (tools/sign-atlas.mjs)
+export { loadSigns, Signs, screenSpots, SIGN_MODES } from './Signs.js';
 /** @typedef {import('./CarVisual.js').CarVisual} CarVisual  what createCarVisual returns */
 /** @typedef {import('./CarVisual.js').CarVisualOptions} CarVisualOptions */
 /** @typedef {import('./CarVisual.js').CarVisualUpdateOptions} CarVisualUpdateOptions */
@@ -24,6 +43,10 @@ export { createCarVisual, carSpecFor } from './CarVisual.js';
 export { countryRoad, parkCorner, groundCover, paintedLines, COVER_MAX_SEGMENTS } from './Scenery.js';
 /** @typedef {import('./Scenery.js').SceneryResult} SceneryResult */
 /** @typedef {import('./Scenery.js').CoverPath} CoverPath */
+// light objects a car knocks over (cones, drums, barriers) and a road-works lane closure of them
+export { LooseProps, LOOSE_TYPES, roadworks } from './LooseProps.js';
+/** @typedef {import('./LooseProps.js').LooseType} LooseType */
+/** @typedef {import('./LooseProps.js').LooseSpot} LooseSpot */
 export { Traffic } from './Traffic.js';
 export { TrafficSim, TRAFFIC_TYPES, POSE_STRIDE, buildSignalInfos, playerInfoFrom, typeCounts } from './TrafficSim.js';
 export { buildTreeMeshes, bakeVegImpostors, IMP_VIEWS, impostorView } from './Vegetation.js';

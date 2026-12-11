@@ -1,0 +1,159 @@
+{
+  "project": "web-engine",
+  "goal": "City driving demos (Atlanta, New York, Miami, Chicago) that run faster and look more detailed: realistic cars, detailed roads, richer graphics, without the frame rate or the load time paying for it.",
+  "not_measured": "How good a scene or a model looks. That is judged from side-by-side pictures (docs/BEFORE-AFTER.md) and by driving it; the image guard in `npm run perf` and the look limits in `npm run smoke` only stop a picture from changing unnoticed.",
+  "metrics": [
+    {
+      "id": "perf_score",
+      "name": "Speed score",
+      "why": "GPU frame cost over every benchmark view of every city, against its frame budget. 100 is on budget, higher is faster. The number the perf loop already ratchets (bench/README.md).",
+      "role": "move",
+      "better": "higher",
+      "unit": "points",
+      "noise": 1.0,
+      "run": "npm run perf",
+      "read": {
+        "file": "bench/last.json",
+        "path": "score"
+      }
+    },
+    {
+      "id": "detail_per_ms",
+      "name": "Detail per millisecond",
+      "why": "The headline number of the rendering work: the triangles that own a pixel of the main pass for each GPU millisecond, geometric mean over every bench pose of every city on both tiers (test/browser/detail-metric.mjs, docs/CHECKS.md). A new rendering algorithm raises it by showing more detail in the same time or the same detail in less.",
+      "role": "move",
+      "better": "higher",
+      "unit": "triangles/ms",
+      "noise": 30,
+      "run": "node test/browser/detail-metric.mjs --all --out=test/browser/out/detail-metric.json",
+      "read": {
+        "file": "test/browser/out/detail-metric.json",
+        "path": "score"
+      }
+    },
+    {
+      "id": "played_longest_ms",
+      "name": "Longest frame in play",
+      "why": "The hitch a player feels: the longest single frame from ready to the end of a scripted drive past 80 km/h, in the slowest city, production build, 1080p. It replaced the p95 frame (attempts 0 to 8), which with vsync off measured frame pacing, not heavy frames. The same check fails on any frame over 50 ms and on any shader compiled in play.",
+      "role": "move",
+      "better": "lower",
+      "unit": "ms",
+      "noise": 8,
+      "run": "npm run build && node test/browser/played-frame.mjs --json",
+      "read": {
+        "regex": "\"longestMs\": ([0-9.]+)",
+        "agg": "max"
+      }
+    },
+    {
+      "id": "route_hitches",
+      "name": "Hitches on the route drive (frames over 50 ms)",
+      "why": "Frames over 50 ms (a tick and a half of the 30 frames-a-second standard: the stutter a player feels) summed over the four cities, each a 60 s autopilot drive through its streets at 1080p with vsync on. Counts uploads that wait on a busy GPU, tile builds, garbage collection and shaders linked in play.",
+      "role": "move",
+      "better": "lower",
+      "unit": "frames",
+      "noise": 1,
+      "run": "node test/browser/played-frame.mjs --route --out=test/browser/out/route.json",
+      "read": {
+        "file": "test/browser/out/route.json",
+        "path": "*.over50",
+        "agg": "sum"
+      }
+    },
+    {
+      "id": "route_tick_p99_ms",
+      "name": "Main-thread tick p99 on the route drive",
+      "why": "The 99th percentile of the engine tick (simulation and render submission on the main thread) in the slowest city, same drive. What it leaves of the 33.3 ms frame of the 30 standard (the desktop budget is 20 ms of it).",
+      "role": "move",
+      "better": "lower",
+      "unit": "ms",
+      "noise": 0.4,
+      "run": "node test/browser/played-frame.mjs --route --out=test/browser/out/route.json",
+      "read": {
+        "file": "test/browser/out/route.json",
+        "path": "*.tickMs.p99",
+        "agg": "max"
+      }
+    },
+    {
+      "id": "route_wide_missed_pct",
+      "name": "Missed 30 fps ticks at 3440x1440",
+      "why": "Share of frames longer than 41.7 ms (1.25 x 33.3 ms: a tick of the 30 frames-a-second standard missed) on the same drive at the owner's display size, 3440x1440 at pixel ratio 1, in the slowest city. Where the GPU, not the main thread, sets the pace.",
+      "role": "move",
+      "better": "lower",
+      "unit": "%",
+      "noise": 0.5,
+      "run": "node test/browser/played-frame.mjs --route --size=3440x1440 --out=test/browser/out/route-wide.json",
+      "read": {
+        "file": "test/browser/out/route-wide.json",
+        "path": "*.missed30Pct",
+        "agg": "max"
+      }
+    },
+    {
+      "id": "load_ms",
+      "name": "Slowest city load",
+      "why": "How long the slowest view takes from opening the page to ready. More detailed assets push this up first. Cold caches inflate it: after a fresh checkout or `npm ci`, run `npm run perf` once before trusting this number.",
+      "role": "move",
+      "better": "lower",
+      "unit": "ms",
+      "noise": 300,
+      "run": "npm run perf",
+      "read": {
+        "file": "bench/last.json",
+        "path": "views.*.loadMs",
+        "agg": "max"
+      }
+    },
+    {
+      "id": "modelled_assets",
+      "name": "Modelled 3D assets",
+      "why": "Detail: vehicles, props, characters, buildings and plants that are real models (files), not shapes built in code. The asset catalogue counts them.",
+      "role": "move",
+      "better": "higher",
+      "unit": "models",
+      "noise": 0,
+      "run": "node -e \"const c=require('./samples/public/catalog/catalog.json');console.log(c.entries.filter(e=>e.kind==='file'&&['vehicle','prop','character','building','vegetation','boat','road'].includes(e.category)).length)\"",
+      "read": {}
+    },
+    {
+      "id": "cities",
+      "name": "Cities playable",
+      "why": "The end goal is four: Atlanta, New York, Miami, Chicago.",
+      "role": "move",
+      "better": "higher",
+      "unit": "of 4",
+      "noise": 0,
+      "run": "ls samples | grep -cE '^(atlanta|nyc|miami|chicago)'",
+      "read": {}
+    },
+    {
+      "id": "download_mb",
+      "name": "Largest city download",
+      "why": "Guard: megabytes a player downloads for the heaviest view. Detail must not turn into a slow first visit (budget 40 MB desktop).",
+      "role": "guard",
+      "better": "lower",
+      "unit": "MB",
+      "noise": 0.1,
+      "run": "npm run perf",
+      "read": {
+        "file": "bench/last.json",
+        "path": "views.*.assetMB",
+        "agg": "max"
+      }
+    },
+    {
+      "id": "tests_passed",
+      "name": "Test suites passing",
+      "why": "Guard: the engine's own suites (physics determinism, pinned shaders, allocation gates).",
+      "role": "guard",
+      "better": "higher",
+      "unit": "suites",
+      "noise": 0,
+      "run": "npm test",
+      "read": {
+        "regex": "([0-9]+)/[0-9]+ suites passed"
+      }
+    }
+  ]
+}

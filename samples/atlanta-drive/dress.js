@@ -1,0 +1,141 @@
+// Atlanta's look on the city kit (samples/shared/city-game.js): late afternoon, golden hour. A low warm sun in the
+// west-south-west (the engine's solar model at ATL_TIME: under 4 deg up), long shadows across the streets, warmer and
+// hazier air near the horizon (the Atmosphere's looks with more haze and Mie scatter at low sun), a warm environment
+// toward the sun (lowSunEnv) so the glass towers catch it, a warm grade with eye adaptation for the shaded canyons,
+// and "the city in a forest": street trees on every street with a sidewalk and woods on the Connector's verges, added
+// to the map as tree points (prepareAtlanta) and drawn by the engine's instanced trees and impostors, lit as leaves.
+// Also the map fix: the bake skips covered ways, so the Connector stopped short on both sides of the Baker Street /
+// Piedmont Avenue overpasses; prepareAtlanta joins each such gap with a straight piece.
+import { DEFAULT_GRADE, DEFAULT_LOOKS } from '@vibe/engine/render';
+import { roadStyle, applyFoliageLightingTo, enableFacadeDetail } from '@vibe/engine/world';
+
+export const ATL = `${(import.meta.env && import.meta.env.BASE_URL) || "/"}atlanta/`; // Node (test/world-bridges.mjs): no env
+export const ATL_TIME = 18.3; // the engine's default sun model: under 4 deg up, azimuth 253 (west-south-west)
+/**
+ * MapWorld roads: the Connector and its kin are concrete slabs, in a cutting under the streets' bridges (standard 2.1c);
+ * the tracks on decks over the streets, the cutting and each other (MARTA's viaduct, standard 2.1d); worn roads;
+ * Atlanta's markings (continental crosswalks on its main streets, two lines on the rest: RoadMarkings.js). The cutting's
+ * cells are laid from the Downtown spawn (cut.at, bake frame), the grid it was built and checked on, whatever the world
+ * is built round.
+ */
+export const ATL_ROADS = { freeway: 'concrete', cut: { at: [1155.5, 650] }, rail: true, wear: true, markings: 'atlanta' };
+
+// ------------------------------------------------------------------ the map (bake frame: x east, z south)
+const key = (p) => `${Math.round(p[0])},${Math.round(p[1])}`;
+const dir = (a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l, l]; };
+
+/** city.json before MapWorld: the Connector's covered gaps joined, then the street trees and the verge woods. */
+export function prepareAtlanta(map) {
+  const roads = map.roads, free = roads.filter((r) => r.c === 'motorway' && r.o && !r.b);
+  // a oneway carriageway that ends where nothing goes on, met within 200 m straight ahead by one that starts from
+  // nothing: joined to the nearest such start
+  const starts = new Set(roads.map((r) => key(r.p[0]))), ends = new Set(roads.map((r) => key(r.p[r.p.length - 1])));
+  let joined = 0;
+  for (const A of free) {
+    const a = A.p[A.p.length - 1], da = dir(A.p[A.p.length - 2], a);
+    if (starts.has(key(a))) continue;
+    let best = null, bd = 200;
+    for (const B of free) {
+      const b = B.p[0], gap = dir(a, b), db = dir(b, B.p[1]);
+      if (ends.has(key(b)) || gap[2] >= bd || da[0] * gap[0] + da[1] * gap[1] < 0.9 || db[0] * gap[0] + db[1] * gap[1] < 0.9) continue;
+      best = b; bd = gap[2];
+    }
+    if (!best) continue;
+    // copies: prepareMapData shifts every road's points in place, so a point shared with A or B would move twice
+    roads.push({ p: [[...a], [...best]], c: 'motorway', n: A.n, o: 1, l: A.l }); ends.add(key(best)); starts.add(key(a)); joined++;
+  }
+  // street trees every ~9 m on both sides of every street with a sidewalk (clear of its junctions: the engine drops
+  // any that land on a road, a building or within 2.5 m of another tree), woods 7-16 m off the Connector's edges:
+  // only on the outside of a oneway carriageway (its right: the median stays clear for its barrier) and 4 m clear of
+  // every freeway or ramp's paved width (an interchange's ramps run close), marked 'wood' (pine woods, VegModels.js)
+  const fast = [];
+  for (const r of roads) if (/^(motorway|trunk)/.test(r.c) && !r.b) { const hw = roadStyle(r).hw + 4; for (let i = 0; i < r.p.length - 1; i++) fast.push([r.p[i], r.p[i + 1], hw]); }
+  const clear = (x, z) => fast.every(([a, b, hw]) => {
+    const ex = b[0] - a[0], ez = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * ex + (z - a[1]) * ez) / (ex * ex + ez * ez || 1)));
+    return Math.hypot(x - a[0] - ex * t, z - a[1] - ez * t) > hw;
+  });
+  let s = 977;
+  const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+  const deg = new Map();
+  for (const r of roads) for (const p of r.p) deg.set(key(p), (deg.get(key(p)) || 0) + 1);
+  const trees = map.trees || (map.trees = []), n0 = trees.length;
+  for (const r of roads) {
+    if (r.b || !r.p || r.p.length < 2) continue;
+    const st = roadStyle(r), verge = r.c === 'motorway';
+    if (!verge && (st.minor || st.sidewalk < 2.5)) continue;
+    const step = verge ? 13 : 9;
+    for (let i = 0; i < r.p.length - 1; i++) {
+      const a = r.p[i], b = r.p[i + 1], [dx, dz, L] = dir(a, b);
+      const j0 = (deg.get(key(a)) || 0) > 1 ? 12 : 0, j1 = (deg.get(key(b)) || 0) > 1 ? 12 : 0;
+      for (let t = j0 + rnd() * step; t < L - j1; t += step * (0.8 + 0.4 * rnd())) {
+        for (const side of [-1, 1]) {
+          const off = verge ? st.hw + 7 + rnd() * 9 : st.hw + 1;
+          const x = +(a[0] + dx * t - dz * off * side).toFixed(1), z = +(a[1] + dz * t + dx * off * side).toFixed(1);
+          if (!verge) trees.push([x, z]);
+          else if ((!r.o || side > 0) && clear(x, z)) trees.push([x, z, 'wood']);
+        }
+      }
+    }
+  }
+  console.info(`[atlanta] map: ${joined} Connector gaps joined, ${trees.length - n0} tree points added`);
+  return map;
+}
+
+// ------------------------------------------------------------------ the world's look (MapWorld options)
+// warmer, hazier air at low sun: more haze and Mie scatter between 3 and 18 deg (the hazy horizon of a southern
+// afternoon); the rest of the engine's day as it is
+const LOOKS = DEFAULT_LOOKS.map((L) => (L.el >= 3 && L.el <= 18 ? { ...L, haze: L.haze * 2.6, mist: L.mist * 1.5, mie: L.mie * 1.4, turb: L.turb * 1.35 } : L));
+
+// the trees of the South-East (willow and water oaks, magnolias, crape myrtles, dogwoods, loblolly pines) with twig
+// cards baked in Blender (tools/blender/vegetation/leaf_cards.py) and, where the tier allows, the hero level near the car
+export async function atlantaWorld({ camera, S }) {
+  const leaves = new Image();
+  leaves.src = `${ATL}trees/leaf-cards.webp`;
+  await leaves.decode();
+  return {
+    vegetation: { species: 'southeast', leaves, hero: S.atl.treeHero, max: S.atl.trees },
+    atmosphere: { camera, shadows: S.shadows, looks: LOOKS, cloudStyle: 'lit', lowSunEnv: true, maxCasterHeight: S.atl.casterHeight },
+    spawn: { at: { x: 1155.5, z: 650, heading: -0.046 } }, // Fort Street at Edgewood Avenue, northbound (bake frame)
+    // downtown: towers of glass and concrete with some pre-war blocks; the Old Fourth Ward east of the Connector has houses
+    buildings: { style: { oldProb: () => 0.3, victorianProb: (xb) => (xb > 950 ? 0.4 : 0.02), storeProb: { prewar: 0.8, other: 0.5, curtain: 0.4 } } },
+    pbrSize: S.atl.pbrSize,
+    roads: ATL_ROADS,
+    verge: true, // grass or concrete beside every road, kerbed islands behind the exits' gores (WORLD_STANDARD 6)
+    // sidewalk flags with granite kerbs and a brick band on the main streets, mown lawns, car parks in bays (WORLD_STANDARD 7)
+    ground: { walk: 'atlanta', lawn: true, lots: true },
+    // the city past the streamed building tiles: a box per building, so the skyline and the blocks reach the horizon
+    // at highway speed (world/FarBuildings.js)
+    streaming: { far: true },
+  };
+}
+
+// ------------------------------------------------------------------ the grade
+// the engine's day grade at low sun, warmer: white balance toward gold, warm highlights over cool shadows, a firmer
+// curve, and eye adaptation that lifts a street in the towers' shade without flattening the sunlit faces
+const GRADE = DEFAULT_GRADE.map((g) => (g.el >= 0 && g.el <= 25 ? {
+  ...g, wb: [g.wb[0] * 1.03, g.wb[1], g.wb[2] * 0.95], aeS: 0.7, aeMax: 2.6, con: 0.2, sat: g.sat * 1.04,
+  sh: [-0.008, 0.002, 0.016], hi: [0.034, 0.014, -0.016], bT: g.bT * 0.9,
+} : g));
+
+export const atlantaPostFX = () => ({ grade: GRADE, ao: { radius: 1.3, thickness: 1.2, samples: 6, maxPixels: 0.3e6 }, look: { aoLit: 0.8 } });
+
+// ------------------------------------------------------------------ after the world loads
+export function dressAtlanta({ world, S }) {
+  // the trees lit as leaves (wrap, the low sun through the crowns, a rim against the bright sky); on phones they cast
+  // no shadow (their shadow pass is a third of the triangles)
+  const isTree = (m, o) => /^veg-/.test(o.name);
+  applyFoliageLightingTo(world.group, { wrap: 0.45, translucency: 0.6, rim: 0.8, ambient: 0.3, tint: [1.0, 0.82, 0.55] }, isTree);
+  if (!S.atl.treeShadows) world.group.traverse((o) => { if (/^veg-/.test(o.name)) o.castShadow = false; });
+  // the open ground (lawns, the freeway verges): the engine's natural ground mix (earth, dry grass, scrub) greener,
+  // a multiplier patched into its shader (no land classes here: all of it is natural ground)
+  const G = world.mat.ground, ob = G.onBeforeCompile;
+  G.onBeforeCompile = (sh, r) => { ob.call(G, sh, r); sh.fragmentShader = sh.fragmentShader.replace('diffuseColor.rgb = mix(nat, built, urban);', 'diffuseColor.rgb = mix(nat * vec3(0.72, 1.0, 0.5), built, urban);'); };
+  const ok = G.customProgramCacheKey;
+  G.customProgramCacheKey = () => `${ok.call(G)}-atl-green`;
+  G.needsUpdate = true;
+  // facades: panes that differ, shades, dim rooms behind the glass (no lit rooms by day); walls with their age (grime
+  // at the foot, under the cornices and the sills) and each building its own shade
+  if (world.mat.facadeSet) enableFacadeDetail(world.mat.facadeSet, { dimRooms: 0.3, shades: 0.45, grime: 1, variety: 1 });
+  const v = world.stats || {};
+  return { info: () => `${v.trees ?? '?'} trees` };
+}

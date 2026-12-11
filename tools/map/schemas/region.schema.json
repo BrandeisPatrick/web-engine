@@ -1,0 +1,27 @@
+{
+  "title": "A region file of a split map: regions/<i>_<j>.json",
+  "v": 1,
+  "file": "<map dir>/regions/<i>_<j>.json (written by the split stage; not committed)",
+  "writer": "tools/split-map.mjs splitMap (feat/map-regions, 8061a10)",
+  "readers": "src/world/MapRegions.js (need, get, assemble)",
+  "description": "A piece of city.json: i, j, the layers it holds under their city.json names, and ids: each layer's ids (the item's index in the whole map's layer) in the same order, stored as differences. A region file carries no v of its own: it is read with its index, whose v it shares.",
+  "allOf": [{ "$ref": "#/definitions/content" }, { "required": ["i", "j"] }],
+  "definitions": {
+    "key": { "type": "string", "pattern": "^-?\\d+_-?\\d+$" },
+    "content": {
+      "type": "object", "required": ["ids"], "additionalProperties": false,
+      "properties": {
+        "i": { "type": "integer" }, "j": { "type": "integer" },
+        "ids": { "type": "object", "additionalProperties": { "type": "array", "items": { "type": "integer", "min": 0 } }, "description": "the first id, then the step to each next (they ascend)" },
+        "buildings": { "$ref": "city#/properties/buildings" }, "roads": { "$ref": "city#/properties/roads" },
+        "water": { "$ref": "city#/properties/water" }, "land": { "$ref": "city#/properties/land" },
+        "piers": { "$ref": "city#/properties/piers" }, "plazas": { "$ref": "city#/properties/plazas" },
+        "parks": { "$ref": "city#/properties/parks" }, "parking": { "$ref": "city#/properties/parking" },
+        "rail": { "$ref": "city#/properties/rail" }, "el": { "$ref": "city#/properties/el" },
+        "trees": { "$ref": "city#/properties/trees" }, "signals": { "$ref": "city#/properties/signals" }, "lamps": { "$ref": "city#/properties/lamps" },
+        "uses": { "$ref": "city#/properties/uses" }, "pois": { "$ref": "city#/properties/pois" }, "grounds": { "$ref": "city#/properties/grounds" },
+        "stations": { "$ref": "city#/properties/stations" }, "platforms": { "$ref": "city#/properties/platforms" }
+      }
+    }
+  }
+}

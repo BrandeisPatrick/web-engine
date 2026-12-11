@@ -1,0 +1,291 @@
+// Hand-built landmarks in a city: a folder of .glb models made in Blender (tools/blender/landmarks/ makes Atlanta's
+// and Chicago's) standing in for the generated buildings of the map records they replace. The folder holds
+// landmarks.json (per landmark: its file, the node of each level, its origin [x, z] in the map's bake frame, height,
+// footprint_radius and the map record name it `replaces`, or a list of names for a model of several buildings;
+// `switch`: where the mid and far levels take over; `tiles`: the repeating pictures; `clusters`: its cluster LOD file),
+// the models (meshopt, three named nodes each: <name> near, <name>.mid, <name>.far, each with its children; or a
+// landmark's <name>.clod.glb: the near level as a cluster hierarchy, tools/cluster-lod.mjs) and the tile pictures (one
+// glTF material per tile, its tints and baked shade in the vertex colour).
+//
+// A city turns it on with the kit setting `landmarks: '<folder URL>/'` (samples/shared/city-game.js; ?nolandmarks:
+// not). The kit imports this file only then, so a city without landmarks loads none of it. What it does:
+//   - the map data first (claimLandmarks, in the city's `map.prepare`): every record with the `replaces` name whose
+//     centre is within footprint_radius of the origin, and every other record whose centre lies inside one of those
+//     records' outlines, is claimed (`_lm`: the building builder skips it, so no generated block and no collider
+//     stays inside a model; the records stay in the data, so the corner map, trees and props still see a building)
+//   - the models at their origins on the ground, no rotation: one mesh per tile with every level of every landmark
+//     (one material per tile across all files and levels: textures loaded once), its index buffer rewritten to the
+//     levels shown when one changes; the level follows the camera's distance to the origin (near to `switch.mid`, mid
+//     to `switch.far`, far beyond, 2.5 % hysteresis; one distance per landmark per world update, as a MapWorld plugin
+//     `landmarks`, so bench poses switch too)
+//   - a set whose landmarks all have `clusters` (Atlanta): cluster LOD instead of the three levels (render/ClusterLOD.js:
+//     one mesh per tile, the cut where every piece's error is under the tier's `lod.error` pixels, 2 desktop, 1.5
+//     phones, frustum-culled per cluster, chosen every world update); phones load the whole hierarchy and draw its cut,
+//     the desktop a landmark's `dense` hierarchy where it has one; `?noclod`: the three levels, `?nodense`: no dense one
+//   - the claimed records' outlines as static colliders (kind 1, as the generated buildings had)
+//   - phones (game.desk false): never the near level of the three (not even loaded into the meshes), no shadow casting
+//   - shadows: the tile meshes cast none; one positions-only mesh of every tile casts for all (desktop)
+//   - a set with a night layer (landmarks.json `night`, tiles.<t>.lit: New York, Miami): lit windows, crowns and
+//     screens that follow the generated buildings' night uniforms (lightLandmarks); a set without one is unchanged
+//
+//   const set = await loadLandmarks(url, { anisotropy });   // manifest now, set.marks: Promise of the parsed models
+//   claimLandmarks(map, set.manifest)                        // pure, on city.json in the bake frame (Node: the test)
+//   const lm = await cityLandmarks(url, game);  city.map.prepare = lm.prepare(city.map.prepare);  ...  await lm.place(game)
+//   game.landmarks.levels() -> { id: 'near' | 'mid' | 'far' | 'clusters' };  game.landmarks.clusters: the
+//   ClusterLODBatch of a clustered set (its .stats: clusters, triangles, uploads and ms of the last update), else null
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { polygonToBoxes } from '@vibe/engine/physics';
+import { ClusterLODBatch, markMaterialMaps, readClusterLOD } from '@vibe/engine/render';
+import { pointInRing } from '@vibe/engine/world';
+
+const LODS = ['near', 'mid', 'far'];
+const centre = (p) => { let x = 0, z = 0; for (const q of p) { x += q[0]; z += q[1]; } return [x / p.length, z / p.length]; };
+
+/**
+ * Claim the map records each landmark stands for (bake frame, before MapWorld): `_lm = <landmark id>` on every record
+ * with its `replaces` name (or one of its names) within footprint_radius of its origin and on every other record
+ * whose centre lies inside one of those. Returns { <id>: number of records claimed }.
+ */
+export function claimLandmarks(map, manifest) {
+  const B = map.buildings.filter((b) => b && b.p && b.p.length > 2), out = {};
+  for (const [id, L] of Object.entries(manifest.landmarks)) {
+    const [ox, oz] = L.origin;
+    const names = [].concat(L.replaces.name);
+    const own = B.filter((b) => { if (!names.includes(b.n)) return false; const [x, z] = centre(b.p); return Math.hypot(x - ox, z - oz) <= L.footprint_radius; });
+    for (const b of B) if (!b._lm && (own.includes(b) || own.some((o) => pointInRing(...centre(b.p), o.p)))) b._lm = id;
+    out[id] = B.filter((b) => b._lm === id).length;
+  }
+  return out;
+}
+
+/**
+ * Fetch the manifest; set.marks resolves to the parsed models: [{ id, x, z, h, r, scene (the file's), levels: { near, mid, far } (the level
+ * nodes with their children), triangles, lod (a clustered file's: readClusterLOD's model, else null) }], their materials
+ * shared per tile across the files (one texture each). `clusters` (default true): load the cluster LOD files of a set
+ * whose landmarks all have them (set.clustered); `dense` too: a landmark's denser hierarchy where it has one (`dense`
+ * in landmarks.json: tessellated, for the desktop).
+ */
+export async function loadLandmarks(base, { anisotropy = 1, clusters = true, dense = false } = {}) {
+  const r = await fetch(`${base}landmarks.json`);
+  if (!r.ok) throw new Error(`landmarks: ${base}landmarks.json ${r.status}`);
+  const manifest = await r.json();
+  const { MeshoptDecoder } = await import('three/addons/libs/meshopt_decoder.module.js');
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), textures = new Map(), materials = {};
+  // every file names the same tile pictures: each loads once, for whichever file asks first
+  loader.register((parser) => ({
+    name: 'landmark-tiles',
+    loadTexture(i) {
+      const uri = parser.json.images[parser.json.textures[i].source].uri;
+      if (!textures.has(uri)) textures.set(uri, parser.loadTexture(i).then((t) => { t.anisotropy = anisotropy; return t; }));
+      return textures.get(uri);
+    },
+  }));
+  const clustered = clusters && Object.values(manifest.landmarks).every((L) => L.clusters);
+  const marks = Promise.all(Object.entries(manifest.landmarks).map(async ([id, L]) => {
+    const gltf = await loader.loadAsync(base + (!clustered ? L.file : dense && L.dense ? L.dense.file : L.clusters.file)), levels = {};
+    if (!clustered) for (const [lod, node] of Object.entries(L.nodes)) levels[lod] = gltf.scene.getObjectByName(THREE.PropertyBinding.sanitizeNodeName(node));
+    gltf.scene.traverse((o) => { if (o.isMesh) o.material = materials[o.material.name] ||= o.material; }); // one per tile
+    markMaterialMaps(gltf.scene);
+    const lod = clustered ? (await readClusterLOD(gltf))[0] : null;
+    return { id, x: L.origin[0], z: L.origin[1], h: L.height, r: L.footprint_radius, scene: gltf.scene, levels, lod, triangles: L.triangles };
+  }));
+  return { manifest, marks, materials, clustered };
+}
+
+// the night layer's shader: an emissive term from the tile's mask (tiles.<t>.lit, tools/blender/landmarks/materials.py
+// LIT): R window glass, G a number per window added to a hash of the tile repeat and the wall's facing (so the on /
+// off pattern neither repeats with the tile nor matches face to face), B the light (warm, cool, or 1: always on in the
+// vertex colour: crowns, beacons, screens). The share lit and the strength follow the generated buildings' uniforms
+// (MapWorld: uNight = the atmosphere's windowGlow, uLitFrac, uWinGain); a window smaller than a pixel takes the
+// average. One texture read.
+const LIT_VERT = ['#include <common>', '#include <common>\nvarying float vLmS;', '#include <beginnormal_vertex>',
+  '#include <beginnormal_vertex>\nvLmS = dot(floor(objectNormal.xz * 2.0 + 0.5), vec2(3.7, 11.3));'];
+const LIT_FRAG = `{
+  vec4 lmM = texture2D(uLmLit, vMapUv);
+  vec2 lmId = floor(vMapUv) + vec2(vLmS, vLmS * 0.61);
+  float lmH = fract(lmM.g + fract(sin(dot(lmId, vec2(12.9898, 78.233))) * 43758.5453));
+  vec2 lmW = fwidth(vMapUv);
+  float lmFar = clamp(max(lmW.x, lmW.y) * 3.0 - 0.5, 0.0, 1.0), lmP = uLitFrac * uLmFrac;
+  float lmOn = mix(step(lmH, lmP), lmP, lmFar);
+  vec3 lmC = mix(mix(vec3(1.0, 0.7, 0.4), vec3(0.78, 0.86, 1.0), step(0.5, lmM.b)) * (0.5 + 0.9 * fract(lmH * 7.31)), vec3(0.85, 0.68, 0.45), lmFar);
+  vec3 lmE = mix(lmC * lmOn * uNight * uWinGain * uLmGain, vColor.rgb * (0.3 + 1.2 * uNight), step(0.9, lmM.b));
+  totalEmissiveRadiance += lmE * lmM.r;
+}`;
+
+/**
+ * The night layer of a set whose landmarks.json has one (`night`, tiles.<t>.lit: New York's and Miami's): every tile
+ * material with a mask gets the emissive term above. U: the generated buildings' uniforms to follow ({ uNight,
+ * uLitFrac, uWinGain }: world.mat.facade.userData.uniforms), shared, so the landmarks' windows come on with the
+ * city's; missing ones are made (set uNight yourself). Call after set.marks resolved. Returns the uniforms, or null
+ * for a set without the layer (its materials and shaders stay as loaded).
+ */
+export async function lightLandmarks(set, base, U = {}) {
+  const night = set.manifest.night;
+  if (!night) return null;
+  const u = { uNight: U.uNight || { value: 0 }, uLitFrac: U.uLitFrac || { value: 0.3 }, uWinGain: U.uWinGain || { value: 1.3 },
+    uLmFrac: { value: night.frac ?? 1.3 }, uLmGain: { value: night.gain ?? 0.9 } };
+  const loader = new THREE.TextureLoader();
+  await Promise.all(Object.entries(set.manifest.tiles).filter(([name, t]) => t.lit && set.materials[name]).map(async ([name, t]) => {
+    const mat = set.materials[name], tex = await loader.loadAsync(base + t.lit);
+    tex.flipY = false; tex.colorSpace = THREE.NoColorSpace; tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    const lit = { value: tex };
+    mat.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, u, { uLmLit: lit });
+      sh.vertexShader = sh.vertexShader.replace(LIT_VERT[0], LIT_VERT[1]).replace(LIT_VERT[2], LIT_VERT[3]);
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying float vLmS;\nuniform sampler2D uLmLit;\nuniform float uNight, uLitFrac, uWinGain, uLmFrac, uLmGain;')
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${LIT_FRAG}`);
+    };
+    mat.customProgramCacheKey = () => 'landmark-lit-1';
+    mat.needsUpdate = true;
+  }));
+  return u;
+}
+
+/** The claimed records' outlines as colliders, from 1 m under the ground to their height. */
+function addColliders(world, marks, ground) {
+  const P = world.physics;
+  for (const b of world.data.buildings) {
+    if (!b || !b._lm || !b.p) continue;
+    const i = marks.findIndex((m) => m.id === b._lm);
+    for (const bx of polygonToBoxes(b.p, b.hl)) P.addStaticBox(bx[0], ground[i] - 1, bx[2], ground[i] + (b.h || 10), bx[1], bx[3], 1);
+  }
+}
+
+/** A level's meshes (of one material; null: all, positions only) as one float geometry (the files are quantized). */
+function levelGeometry(node, material) {
+  const parts = [], keys = material ? ['position', 'normal', 'uv', 'color'] : ['position'];
+  node.updateMatrixWorld(true);
+  node.traverse((o) => {
+    if (!o.isMesh || (material && o.material !== material)) return;
+    const g = new THREE.BufferGeometry();
+    for (const k of keys) {
+      const a = o.geometry.attributes[k], n = a.itemSize, f = new Float32Array(a.count * n);
+      for (let i = 0; i < a.count; i++) for (let c = 0; c < n; c++) f[i * n + c] = a.getComponent(i, c); // denormalized
+      g.setAttribute(k, new THREE.BufferAttribute(f, n));
+    }
+    g.setIndex(Array.from(o.geometry.index.array));
+    parts.push(g.applyMatrix4(o.matrixWorld));
+  });
+  return parts.length ? mergeGeometries(parts) : null;
+}
+
+/**
+ * For the city kit: the manifest now (its map step), the models loading beside the map. prepare(prev) wraps the
+ * city's own map.prepare; place(game) after the world loaded: the batches, the colliders, the level switch.
+ */
+export async function cityLandmarks(base, game) {
+  const q = new URLSearchParams(location.search);
+  const set = await loadLandmarks(base, { anisotropy: game.S.textures.anisotropy, clusters: !q.has('noclod'), dense: game.desk && !q.has('nodense') });
+  const { manifest } = set, SW = manifest.switch || { mid: 400, far: 1200 }, HYST = 0.025;
+  return {
+    manifest,
+    prepare: (prev) => (map) => {
+      const m = prev ? prev(map) : map;
+      console.info(`[landmarks] records claimed: ${Object.entries(claimLandmarks(m, manifest)).map(([k, n]) => `${k} ${n}`).join(', ')}`);
+      return m;
+    },
+    async place({ world, scene, desk }) {
+      const marks = await set.marks, o = world.offset, lods = desk ? LODS : LODS.slice(1);
+      const facade = world.mat && world.mat.facade && world.mat.facade.userData.uniforms;
+      const lit = await lightLandmarks(set, base, facade || {}); // New York, Miami: windows lit with the city's
+      const ground = marks.map((m) => world.getGroundHeight(m.x - o.x, m.z - o.z));
+      const at = marks.map(({ id, x, z }) => ({ id, x, z })); // the parsed files are let go
+      if (set.clustered) { // cluster LOD: one batch over every landmark, its cut chosen every world update
+        const batch = new ClusterLODBatch({ threshold: (game.S.lod && game.S.lod.error) || (desk ? 2 : 1.5), shadow: desk });
+        marks.forEach((m, i) => batch.add(m.lod, new THREE.Matrix4().makeTranslation(m.x - o.x, ground[i], m.z - o.z)));
+        const group = batch.build(), size = new THREE.Vector2();
+        group.name = 'landmarks';
+        scene.add(group);
+        addColliders(world, marks, ground);
+        set.marks = null;
+        const plugin = world.landmarks = {
+          name: 'landmarks', group, marks: at, clusters: batch,
+          update() {
+            const cam = world.atmo.camera;
+            if (lit && !facade) lit.uNight.value = world.atmo.windowGlow;
+            if (!cam) return;
+            cam.updateMatrixWorld();
+            batch.update(cam, world.renderer.getDrawingBufferSize(size).y);
+          },
+          levels: () => Object.fromEntries(at.map((m) => [m.id, 'clusters'])),
+        };
+        world.plugins.push(plugin);
+        return plugin;
+      }
+      const group = new THREE.Group();
+      group.name = 'landmarks';
+      // one mesh per tile holding every level of every landmark that uses it, in world coordinates; the index buffer
+      // holds only the levels shown (rewritten when one changes), so a tile is one draw call (three's BatchedMesh is one
+      // call per instance where WEBGL_multi_draw is missing, as in Chrome on Metal). The tile meshes cast no shadow:
+      // one more mesh (positions only, every tile) casts for all of them and draws nothing in camera passes
+      const meshes = [];
+      const tile = (mat, name, cast = false) => { // cast: every tile's positions (levelGeometry with no material)
+        const parts = marks.flatMap((m, i) => lods.map((lod) => [i, lod, levelGeometry(m.levels[lod], cast ? null : mat)]).filter(([, , g]) => g));
+        if (!parts.length) return null;
+        const geo = mergeGeometries(parts.map(([i, , g]) => g.translate(marks[i].x - o.x, ground[i], marks[i].z - o.z)));
+        let start = 0;
+        const ranges = parts.map(([i, lod, g]) => {
+          g.computeBoundingSphere();
+          const r = { i, lod, start, count: g.index.count, sphere: g.boundingSphere };
+          start += r.count; g.dispose();
+          return r;
+        });
+        // the index is rewritten at run time: dynamic, so a heap trim of the scene (render/Memory.js) keeps its array
+        geo.index.setUsage(THREE.DynamicDrawUsage);
+        const src = geo.index.array.slice(), mesh = new THREE.Mesh(geo, mat);
+        mesh.name = name; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false;
+        mesh.userData.show = (level) => { // write the shown levels' triangles to the front of the index, bound them
+          const dst = geo.index.array, sp = geo.boundingSphere || (geo.boundingSphere = new THREE.Sphere());
+          let n = 0; sp.makeEmpty();
+          for (const r of ranges) if (level[r.i] === r.lod) { dst.set(src.subarray(r.start, r.start + r.count), n); n += r.count; sp.union(r.sphere); }
+          geo.setDrawRange(0, n); geo.index.clearUpdateRanges(); geo.index.addUpdateRange(0, n); geo.index.needsUpdate = true;
+          mesh.visible = n > 0;
+        };
+        meshes.push(mesh); group.add(mesh);
+        return mesh;
+      };
+      for (const mat of Object.values(set.materials)) tile(mat, `landmarks-${mat.name}`);
+      const caster = desk && tile(new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), 'landmarks-shadow', true);
+      if (caster) {
+        caster.castShadow = true; caster.receiveShadow = false;
+        // onBeforeRender runs in camera passes only (a shadow pass calls onBeforeShadow): there it draws nothing
+        let keep = 0;
+        caster.onBeforeRender = (r, sc, cam, geo) => { keep = geo.drawRange.count; geo.drawRange.count = 0; };
+        caster.onAfterRender = (r, sc, cam, geo) => { geo.drawRange.count = keep; };
+      }
+      scene.add(group);
+      addColliders(world, marks, ground);
+      // the level switch: six distances per update
+      const level = marks.map(() => null);
+      for (const m of meshes) m.userData.show(level); // nothing shown before the first update
+      const show = (i, lod) => {
+        if (lod === 'near' && !desk) lod = 'mid';
+        if (level[i] === lod) return false;
+        level[i] = lod;
+        return true;
+      };
+      const pick = (cur, d) => {
+        const up = (t) => t * (1 + HYST), down = (t) => t * (1 - HYST);
+        if (cur === 'near') return d > up(SW.mid) ? (d > up(SW.far) ? 'far' : 'mid') : 'near';
+        if (cur === 'mid') return d < down(SW.mid) ? 'near' : d > up(SW.far) ? 'far' : 'mid';
+        return d < down(SW.far) ? (d < down(SW.mid) ? 'near' : 'mid') : 'far';
+      };
+      set.marks = null;
+      const plugin = world.landmarks = {
+        name: 'landmarks', group, marks: at, clusters: null,
+        update(dt, cam) {
+          if (lit && !facade) lit.uNight.value = world.atmo.windowGlow;
+          let changed = false;
+          for (let i = 0; i < at.length; i++) changed = show(i, pick(level[i], Math.hypot(cam.x - (at[i].x - o.x), cam.z - (at[i].z - o.z)))) || changed;
+          if (changed) for (const m of meshes) m.userData.show(level);
+        },
+        levels: () => Object.fromEntries(at.map((m, i) => [m.id, level[i]])),
+      };
+      world.plugins.push(plugin);
+      return plugin;
+    },
+  };
+}

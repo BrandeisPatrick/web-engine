@@ -7,31 +7,46 @@
 //
 //   releaseStaticGeometry(root)                -> bytes that will be freed: every static-draw attribute of every plain
 //                                                 Mesh under root drops its array right after its upload (three's
-//                                                 onUpload hook); bounding volumes are computed first (culling needs them)
+//                                                 onUpload hook); bounding volumes are computed first (culling needs them).
+//                                                 A geometry with userData.ownArrays (nothing else holds a view of its
+//                                                 arrays and nothing rewrites them: MeshChunker's tiles and TileBatch,
+//                                                 WallKit's batches) hands them back at once; a BatchedMesh is released
+//                                                 only with it
+//   releaseGeometry(geometry)                  -> bytes: the same for one geometry (a BatchedMesh whose arrays its owner
+//                                                 knows are never rewritten: WallKit)
 //   releaseTextureData(root, renderer, { minBytes }) -> bytes: DataTextures / DataArrayTextures / CompressedTextures
 //                                                 used by materials under root drop their pixels once uploaded
+//   releaseArray(a)                            an array's memory handed back at once, not at the next full collection
+//                                                 (its buffer detached: every view of it then empty): a grown buffer's
+//                                                 old copy, decoded pixels once packed. Only for an array nothing else reads
 //   createMemoryTrim(root, { renderer, interval = 3, minBytes })  -> a system { update(dt), releasedBytes, sweep() }
 //                                                 that repeats both sweeps every `interval` seconds, for content that
 //                                                 arrives later (streamed tiles, late textures)
-// Skipped on purpose: BatchedMesh / SkinnedMesh / morph targets (their attributes are read or rewritten at run time),
-// every per-instance attribute (InstancedBufferAttribute: instance matrices, colours, a game's own per-instance data),
-// dynamic-usage attributes, interleaved buffers, canvas / image / video textures (the browser owns those), textures
-// under `minBytes` (default 1 MB: not worth the risk). An InstancedMesh keeps its instance data and drops only the
+// Skipped on purpose: a BatchedMesh without ownArrays, SkinnedMesh, morph targets (their attributes are read or
+// rewritten at run time), every per-instance attribute (InstancedBufferAttribute: instance matrices, colours, a game's
+// own per-instance data), dynamic-usage attributes, interleaved buffers, canvas / image / video textures (the browser
+// owns those), textures under `minBytes` (default 1 MB: not worth the risk). An InstancedMesh keeps its instance data and drops only the
 // per-vertex arrays of the shape it instances (a 40 k-triangle vehicle drawn eight times holds its vertices once).
 import * as THREE from 'three';
 
 function dropArray() { this.array = new this.array.constructor(0); }
+function dropOwnArray() { const a = this.array; this.array = new a.constructor(0); releaseArray(a); }
 
-function releaseGeometry(g) {
+/** An array's memory handed back at once (see the header); a no-op where ArrayBuffer.transfer is missing. */
+export function releaseArray(a) { const b = a && a.buffer; if (b && b.transfer && !b.detached) b.transfer(0); }
+
+/** One geometry's static attributes drop their arrays after their next upload (bounds computed first); bytes. */
+export function releaseGeometry(g) {
   if (!g || g.userData.cpuReleased) return 0;
   if (!g.boundingSphere) g.computeBoundingSphere();
   if (!g.boundingBox) g.computeBoundingBox();
   g.userData.cpuReleased = true;
   let bytes = 0;
+  const drop = g.userData.ownArrays ? dropOwnArray : dropArray;
   const one = (a) => {
     if (!a || a.isInterleavedBufferAttribute || a.isInstancedBufferAttribute || a.usage !== THREE.StaticDrawUsage || !a.array || !a.array.byteLength) return;
     bytes += a.array.byteLength;
-    a.onUpload(dropArray);
+    a.onUpload(drop);
   };
   for (const k in g.attributes) one(g.attributes[k]);
   one(g.index);
@@ -47,7 +62,7 @@ function releaseGeometry(g) {
 export function releaseStaticGeometry(root, { filter = null } = {}) {
   let bytes = 0;
   root.traverse((o) => {
-    if (!o.isMesh || o.isBatchedMesh || o.isSkinnedMesh || o.morphTargetInfluences) return;
+    if (!o.isMesh || (o.isBatchedMesh && !o.geometry.userData.ownArrays) || o.isSkinnedMesh || o.morphTargetInfluences) return;
     if (!o.geometry || o.userData.keepCpu) return;
     if (filter && filter(o) === false) return;
     bytes += releaseGeometry(o.geometry);

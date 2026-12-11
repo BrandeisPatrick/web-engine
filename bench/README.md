@@ -14,8 +14,9 @@ score = 100 x geometric mean, over every pose of every view, of (frame budget of
 ```
 
 - A **view** is a sample on a quality tier at a fixed drawing-buffer size (`budgets.json`): the desktop tier at the
-  size it renders on a 14-inch MacBook Pro with a 12 ms budget (the two city demos cap their pixel ratio at 1.5,
-  2268x1473), the mobile tier at 1280x720 with 5 ms.
+  size it renders on a 14-inch MacBook Pro with a 20 ms budget (the city demos cap their pixel ratio at 1.5,
+  2268x1473), the mobile tier at 1280x720 with 5 ms. The standard is a steady 30 frames a second on both tiers: 20 ms
+  of the 33 ms frame is the GPU's, the rest the main thread's, the browser's and headroom.
 - A **pose** is a fixed camera position the sample registered with its bench harness (`src/core/Bench.js`).
 - **ms** is the median of 5 GPU-synchronised runs of 24 frames in headless Chrome on the real GPU. A measured frame
   is a frame as played, not the held frame the captures use: the sample's `live` hook (`src/core/Bench.js`) turns
@@ -43,13 +44,20 @@ A faster frame that breaks a guard is not an improvement, and the tool refuses t
 | look | tone and palette limits per pose (the demos' default open look: neither dark nor blown out, warm lamps against cool shade, no colour cast) | `npm run smoke` |
 | stability | two captures of a pose are bit-identical | `npm run smoke` |
 | correctness | the engine suites, including the pinned shader hashes and the determinism of the physics | `npm test` |
-| played frame | the city demos' frame intervals as played (production build, vsync off, 1920x1080): median and p95 against `budgets.json` "played", no `getParameter` round trip for the unpack pixel-store state in the frame, and no shader compiled or program linked after the page is ready (a stutter `engine.warmUp()` should have prevented) | `node test/browser/played-frame.mjs` (in `npm run check:full`) |
+| played frame | the city demos' frame intervals as played (production build, vsync off, 1920x1080): both driven (Miami past 22 m/s), median and the longest frame against `budgets.json` "played" (no frame over 50 ms; the p95 is printed, not judged), no `getParameter` round trip for the unpack pixel-store state in the frame, and no shader compiled or program linked after the page is ready (a stutter `engine.warmUp()` should have prevented) | `node test/browser/played-frame.mjs` (in `npm run check:full`) |
 
 The score times GPU-synchronised renders: it measures the GPU's work and the CPU's submission, but not a main thread
 that stops in the middle of a frame to wait for the GPU (a synchronous `gl.getParameter`, `readPixels`, `getError`).
 Such a wait makes CPU and GPU take turns instead of overlapping: three's partial texture uploads did it 11 times a
 frame until the pixel-store shadow (`src/core/PixelStoreShadow.js`), and nyc-night played at 16 ms a frame while its
 GPU work took 9. The played-frame check is the guard for that, and for a shader first compiled in play.
+
+Deeper than the cost table: `node test/browser/anatomy.mjs [page ...]` (through the GPU lock, about 3 minutes per
+city) measures, without gating anything, the draws of a frame by pass and category (materials, programs, instancing),
+what the main view draws that is hidden, off-screen or under a pixel (an ID-buffer render and a per-triangle pass on
+the CPU), overdraw, each pass's cost by knocking its draws out, the frame against resolution and TAA render scale, the
+load (requests, main-thread profile by file, uploads, compiles, GPU memory by allocation) and a played drive (frame
+intervals, per-system CPU, hitches attributed to functions). Results go to `test/browser/out/anatomy-<page>.json`.
 
 ## The ratchet
 

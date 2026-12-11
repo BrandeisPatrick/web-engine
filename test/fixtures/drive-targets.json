@@ -1,0 +1,57 @@
+{
+  "about": "How every car must brake, turn and pull, as data (test/drive-targets.mjs drives them; test/traffic-brakes.mjs the traffic part). The player's numbers are from a flat dry road, full pedal through the keyboard's 0.12 s ramp (VehicleInput PEDAL), from a settled speed. A modern car stops from 100 km/h in about 36 to 40 m (about 1 g); the game sits a little shorter so the brakes feel sharp, and a heavier vehicle stops longer but never more than about 46 m.",
+  "player": {
+    "classes": {
+      "sports": {
+        "why": "Performance tyres and big brakes: the shortest stops and the most grip, as a real sports car (33 to 35 m).",
+        "cars": ["coupe", "nyc:interceptor"],
+        "stop100": [31, 35], "stop50": [7.5, 9.5], "corner": [0.95, 1.15], "t100": [4, 6]
+      },
+      "car": {
+        "why": "An ordinary modern saloon on good road tyres: a little shorter than a real one's 36 to 38 m, so a stop feels sharp.",
+        "cars": ["saloon", "nyc:sedan", "miami:hero"],
+        "stop100": [33.5, 37.5], "stop50": [8, 10], "corner": [0.85, 1.0], "t100": [5, 9]
+      },
+      "crossover": {
+        "why": "Taller and heavier than the saloon on all-season tyres: a couple of metres longer, still well inside a real car's range.",
+        "cars": ["crossover"],
+        "stop100": [36, 39], "stop50": [9, 10.5], "corner": [0.8, 0.95], "t100": [6.5, 9.5]
+      },
+      "taxi": {
+        "why": "A worn fleet sedan on hard all-season tyres: the longest of the cars, but no longer the 47 m that felt broken.",
+        "cars": ["nyc:taxi"],
+        "stop100": [38, 41], "stop50": [9.5, 11], "corner": [0.75, 0.9], "t100": [10, 15]
+      },
+      "pickup": {
+        "why": "2.6 t on all-terrain tyres: you brake earlier than in a car, as with a real full-size pickup (about 40 m).",
+        "cars": ["pickup-crew"],
+        "stop100": [38.5, 41.5], "stop50": [9.5, 11], "corner": [0.72, 0.88], "t100": [6, 8.5]
+      },
+      "van": {
+        "why": "A loaded panel van on light-truck tyres: a real one stops in 40 to 45 m; it leans and lets go earlier than a car.",
+        "cars": ["van-cargo-high", "van-cargo-low", "van-shuttle"],
+        "stop100": [40, 43], "stop50": [10, 11.5], "corner": [0.72, 0.88], "t100": [12, 17]
+      },
+      "step-van": {
+        "why": "The tallest and heaviest body on the softest tyres: the longest stop of all, about 45 m, still a sure stop and not a slide.",
+        "cars": ["step-van"],
+        "stop100": [43, 46], "stop50": [10.5, 12], "corner": [0.65, 0.82], "t100": [12, 17]
+      }
+    },
+    "all": {
+      "response90": { "max": 0.15, "why": "From the key press to 90 % of the full deceleration (the pedal ramp and the nose dive): a stop must bite at once." },
+      "straight": { "lateral": 0.1, "yawDeg": 1, "why": "Full braking on a straight keeps the car in its lane and pointing the same way." },
+      "bendSlipDeg": { "max": 8, "why": "Full braking in a bend at 80 km/h with the steer held (gentle 0.3 g and at the grip limit): the car slows on its line and the tail stays behind it." },
+      "handbrake": { "decelG": [0.3, 0.55], "turnDeg": 60, "why": "Locked rear wheels brake a straight car at about 0.4 g (it was 0.17 g, so Space barely slowed it) and, with full steer, turn it at least 60 degrees in 1 s from 50 km/h." }
+    }
+  },
+  "traffic": {
+    "comfort": { "value": 2.6, "why": "IDM's comfortable deceleration (TrafficSim B_COMF): ordinary stops for a red light, a queue or a stopped car stay near it." },
+    "hard": { "value": 9, "why": "The hardest a traffic car brakes (B_HARD, ~0.9 g): an emergency, asked for only when a gap closes fast." },
+    "headway": { "value": 1.6, "why": "The following gap in seconds (each driver 0.85 to 1.2 times it), plus 3 m at standstill and 5 m behind the player." },
+    "ordinaryPeak": { "max": 3.0, "why": "Peak deceleration for an ordinary stop (red light, stopped car, the player stopped ahead) from 50 or 72 km/h." },
+    "emergencyPeak": { "max": 9.0, "why": "Peak deceleration when the player brakes hard right in front." },
+    "minGap": { "min": 1.0, "why": "Never touches what stops ahead of it from city speed: at least 1 m of bumper gap at the end." },
+    "follow": { "spread": 0.05, "hardSeconds": 0.2, "why": "Behind the player at a steady 50 km/h a traffic car holds its speed within 5 % and does not brake hard." }
+  }
+}

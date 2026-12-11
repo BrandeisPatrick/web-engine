@@ -5,8 +5,10 @@
 // fringes), mipmaps are built in linear space with alpha-weighted colour and *coverage-preserving* alpha
 // (per region) so alpha-tested foliage does not thin out / vanish with distance.
 import * as THREE from 'three';
-import { mulberry32 } from './geom.js';
+import { mulberry32, lerp } from './geom.js';
 import { fillTransparent, buildMipChain, dataTextureFromMips } from '../render/MipChain.js';
+import { markCompressible } from '../render/TextureCompress.js';
+import { makeCanvas, ctx2d } from '../render/TextureSets.js';
 
 export const VEG_ATLAS_SIZE = 2048;
 // Pixel rects (canvas space: y down). DataTexture is uploaded unflipped, so v = y / size (v = 0 is the top row).
@@ -30,7 +32,6 @@ export function vegUV(name) {
 }
 
 const hsl = (h, s, l, a = 1) => `hsla(${h.toFixed(1)},${Math.max(0, s).toFixed(1)}%,${Math.max(0, Math.min(100, l)).toFixed(1)}%,${a})`;
-const lerp = (a, b, t) => a + (b - a) * t;
 
 // ------------------------------------------------------------------ leaf shapes (local: petiole at 0,0, tip at 0,-L)
 function palmatePath(ctx, L, rnd) {
@@ -379,13 +380,21 @@ function paintBarkPalm(ctx, R, rnd) {
 
 // CPU post-processing + mip chain: engine render/MipChain.js (fillTransparent, buildMipChain, dataTextureFromMips)
 
-/** Paint + post-process the atlas. Returns { texture, levels } or null without a DOM (headless builds). */
-export function makeVegAtlas(seed = 7) {
+// Baked twig cards (tools/blender/vegetation/leaf_cards.py): 2 x 2 square tiles that replace these leaf regions, and a
+// bark strip to their right (if the image is wider) that replaces 'barkDark'
+const LEAF_TILES = [['plane', 0, 0], ['small', 1, 0], ['cypress', 0, 1], ['pine', 1, 1]];
+
+/**
+ * Paint + post-process the atlas. Returns { texture, levels } or null without a DOM (headless builds).
+ * leaves (optional): an image of 2 x 2 baked twig cards drawn over the 'plane', 'small', 'cypress' and 'pine' regions
+ * (top-left, top-right, bottom-left, bottom-right), and a bark strip to their right drawn over 'barkDark'.
+ * @param {number} [seed]
+ * @param {CanvasImageSource|null} [leaves]
+ */
+export function makeVegAtlas(seed = 7, leaves = null) {
   if (typeof document === 'undefined') return null;
   const S = VEG_ATLAS_SIZE, R = VEG_REGIONS;
-  const cv = document.createElement('canvas');
-  cv.width = cv.height = S;
-  const ctx = cv.getContext('2d', { willReadFrequently: true });
+  const cv = makeCanvas(S), ctx = ctx2d(cv);
   const rnd = mulberry32(seed);
   // London plane: big palmate leaves, mid green
   paintLeafCluster(ctx, R.plane, rnd, { shape: 'palmate', count: 720, size: 66, hue: [78, 98], sat: [34, 48], light: [30, 43], twigW: 7, erx: 0.48, ery: 0.47 });
@@ -399,6 +408,11 @@ export function makeVegAtlas(seed = 7) {
   paintBarkPlane(ctx, R.barkPlane, rnd);
   paintBarkDark(ctx, R.barkDark, rnd);
   paintBarkPalm(ctx, R.barkPalm, rnd);
+  if (leaves) {
+    const t = leaves.height / 2, b = R.barkDark;
+    for (const [k, i, j] of LEAF_TILES) { const r = R[k]; ctx.clearRect(r.x, r.y, r.w, r.h); ctx.drawImage(leaves, i * t, j * t, t, t, r.x, r.y, r.w, r.h); }
+    if (leaves.width > 2 * t) ctx.drawImage(leaves, 2 * t, 0, leaves.width - 2 * t, leaves.height, b.x, b.y, b.w, b.h);
+  }
 
   const img = ctx.getImageData(0, 0, S, S);
   const d = new Uint8Array(img.data.buffer);
@@ -433,5 +447,6 @@ export function makeVegAtlas(seed = 7) {
   const texture = dataTextureFromMips(levels, THREE.SRGBColorSpace);
   texture.anisotropy = 4;
   texture.name = 'vegAtlas';
+  markCompressible(texture, 'rgba'); // alpha-tested leaves
   return { texture, levels };
 }

@@ -4,7 +4,7 @@
 export { PhysicsWorld, LAYER, layerOf, namedLayers, setNamedLayers } from './PhysicsWorld.js';
 export { VehicleController, ROADSTER_SPEC, ROAD_CAR_SPEC, resolveVehicleSpec, G, WHEEL_LOCAL, THRUSTER } from './VehicleController.js';
 export { obbVsAabb, obbFromPose, sweepToContact, bounceVelocity, rayAabb, sphereCastAabb, closestPointOnAabb, aabbOverlap } from './collision.js';
-export { ColliderGrid, polygonToBoxes, SegmentHash, Raster, MinHeap } from './spatial.js';
+export { ColliderGrid, polygonToBoxes, SegmentHash, PackedSegments, Raster, PagedRaster, MinHeap } from './spatial.js';
 export { CharacterController } from './CharacterController.js';
 export { Gearbox, GEARBOX_DEFAULTS } from './Gearbox.js';
 // ---- dynamics (0.6.0): unified XPBD rigid bodies, joints, queries, worker ----------------------------------------

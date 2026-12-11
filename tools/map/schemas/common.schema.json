@@ -1,0 +1,32 @@
+{
+  "title": "Shared shapes of the map contracts",
+  "description": "Places are metres in the bake frame (x east, z south, from the map's centre: tools/bake-map.mjs). Headings are radians, 0 faces -Z (north), positive turns left. Referenced as #/definitions/<name> from every schema.",
+  "definitions": {
+    "point": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2, "description": "[x, z]" },
+    "point3": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3, "description": "[x, y, z], y up from the ground" },
+    "points": { "type": "array", "items": { "$ref": "#/definitions/point" } },
+    "polyline": { "type": "array", "items": { "$ref": "#/definitions/point" }, "minItems": 2 },
+    "ring": { "type": "array", "items": { "$ref": "#/definitions/point" }, "minItems": 3, "description": "a closed outline, its last point not repeated" },
+    "holes": { "type": "array", "items": { "$ref": "#/definitions/ring" } },
+    "box": {
+      "type": "object", "required": ["minX", "maxX", "minZ", "maxZ"], "additionalProperties": false,
+      "properties": { "minX": { "type": "number" }, "maxX": { "type": "number" }, "minZ": { "type": "number" }, "maxZ": { "type": "number" } }
+    },
+    "latlon": {
+      "type": "object", "required": ["lat", "lon"], "additionalProperties": false,
+      "properties": { "lat": { "type": "number", "min": -90, "max": 90 }, "lon": { "type": "number", "min": -180, "max": 180 } }
+    },
+    "roadClass": {
+      "description": "an OpenStreetMap highway value the bake keeps: DRIVABLE and MINOR_KEEP in tools/bake-map.mjs",
+      "enum": ["motorway", "trunk", "primary", "secondary", "tertiary", "unclassified", "residential", "living_street",
+               "motorway_link", "trunk_link", "primary_link", "secondary_link", "tertiary_link", "service", "road", "busway",
+               "pedestrian", "footway", "path", "cycleway", "track", "steps"]
+    },
+    "start": {
+      "description": "a named place to begin a drive: p, and h the spawn heading",
+      "type": "object", "required": ["name", "p", "h"], "additionalProperties": false,
+      "properties": { "name": { "type": "string" }, "p": { "$ref": "#/definitions/point" }, "h": { "type": "number" } }
+    },
+    "text": { "type": "string", "description": "a note for people (about, comment): read by nothing" }
+  }
+}

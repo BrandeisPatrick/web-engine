@@ -54,10 +54,15 @@
 // load / errored / did not answer within 10 s (one console warning, then in-thread for the rest of the page).
 // stats: packMs of a procedural layer = its main-thread cost (whole generation in-thread, or dispatch + tiling),
 // procIn = 'worker' | 'main', workerMs = generation time in the worker; totals.procMs / workerMs / procWorker.
+// With TextureSets.options.synth (Chicago's default) no worker runs: such a layer is drawn on the GPU at the array's
+// size instead (MaterialSynth.js; procIn 'gpu', packMs = its draw and readback).
 import * as THREE from 'three';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { mulberry32, pfbm, hash2 } from './noise.js';
+import { releaseArray } from './Memory.js';
 import { proceduralPbr, proceduralTexels, tileTexels } from './proceduralPbr.js';
+import { synthLayer, disposeSynth } from './MaterialSynth.js';
+import { markCompressible } from './TextureCompress.js';
 
 // ------------------------------------------------------------------ low-level helpers
 /** Canvas element of w x h. */
@@ -102,8 +107,12 @@ export function paintCanvas(c, fn) {
   return g;
 }
 
-/** Release the CPU copy of a DataTexture / DataArrayTexture once it is on the GPU. */
-export function freeAfterUpload(t) { t.onUpdate = () => { t.image.data = null; t.onUpdate = null; }; return t; }
+/**
+ * Release the CPU copy of a DataTexture / DataArrayTexture once it is on the GPU. own: nothing else holds its pixels,
+ * so their memory is handed back at once (the buffer detached) instead of at the next full collection, which may come
+ * a minute into the drive (a desktop's two PBR arrays: about 440 MB).
+ */
+export function freeAfterUpload(t, own = false) { t.onUpdate = () => { const d = t.image.data; t.image.data = null; t.onUpdate = null; if (own) releaseArray(d); }; return t; }
 
 /**
  * Anisotropy of the PBR families (texture arrays, loadTextureSet maps): the GPU maximum, capped by
@@ -116,8 +125,8 @@ function pbrAnisotropy(renderer) {
   return cap > 0 ? Math.min(cap, max) : max;
 }
 
-/** RGBA8 DataArrayTexture (size x size x layers), repeat-wrapped, mipmapped, max anisotropy (see pbrAnisotropy). */
-export function makeDataArrayTexture(data, size, layers, srgb, renderer, { free = true } = {}) {
+/** RGBA8 DataArrayTexture (size x size x layers), repeat-wrapped, mipmapped, max anisotropy (see pbrAnisotropy); free, own: freeAfterUpload. */
+export function makeDataArrayTexture(data, size, layers, srgb, renderer, { free = true, own = false } = {}) {
   const t = new THREE.DataArrayTexture(data, size, size, layers);
   t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -126,7 +135,7 @@ export function makeDataArrayTexture(data, size, layers, srgb, renderer, { free 
   t.anisotropy = pbrAnisotropy(renderer);
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   t.needsUpdate = true;
-  return free ? freeAfterUpload(t) : t;
+  return free ? freeAfterUpload(t, own) : t;
 }
 
 // ------------------------------------------------------------------ procedural tileable painters
@@ -369,6 +378,8 @@ export const TextureSets = {
     manifestIds: false,    // opt-in: texture arrays take a role's set folder from the manifest's `id` (a game's own scans
                            // for an engine role) instead of the role's default id; false = as before
     workers: 3,            // RGBA transcode workers for the array path (KTX2Loader keeps its own pool of 4)
+    synth: false,          // texture-array layers with no photo set drawn on the GPU at the array's size
+                           // (MaterialSynth.js) instead of painted in JS at 256 px; Chicago's default
     proceduralWorkers: true, // texture arrays: procedural layers generated in module workers (see header), true = up
                            // to 4 (hardwareConcurrency - 1), a number = at most that many, false = on the main thread
                            // as before. On by default although it is new behaviour, because only *where* the noise
@@ -820,12 +831,15 @@ export async function loadTextureSet(id, { renderer = null, base = textureBase()
   }
   const st = beginStat('set', id);
   const kx = m && m.ktx2Maps && ktx2Wanted(ktx2) ? ktx2Support(renderer) : null;
-  const finish = (t, srgb) => {
+  const finish = (t, srgb, k) => {
     t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = pbrAnisotropy(renderer);
     t.needsUpdate = true;
-    return t;
+    // a JPG's (a .ktx2 is compressed already), but not the normal map: these sets are the ground and the road, and a
+    // wet road's gloss turns BC1's coarse normals into sparkle (nyc-night, TextureCompress.js)
+    t.name = `${id}.${k}`;
+    return k === 'normalMap' ? t : markCompressible(t, 'rgb');
   };
   const one = async (k) => {
     const [jpg, srgb, key] = MAP_FILES[k];
@@ -836,7 +850,7 @@ export async function loadTextureSet(id, { renderer = null, base = textureBase()
     if (bufP) bufP.catch(() => {});
     let t = bufP ? await loadKtx2Texture(kx, bufP, url, st, k, shared) : null;
     if (!t) t = await loadJpgTexture(`${base}${id}/${jpg}`, srgb, st, k);
-    return t ? finish(t, srgb) : null;
+    return t ? finish(t, srgb, k) : null;
   };
   const got = await Promise.all(maps.map(one));
   const out = {};
@@ -872,7 +886,9 @@ export async function makeTextureArray(renderer, sets, { size = 1024, base = tex
   // main-thread cost of dispatching it }; the seed depends only on the layer index, the texels on kind / seed / tint
   const L = sets.length, proc = new Array(L).fill(null);
   const procSeed = (l) => 97 + l * 13;
+  const synth = !!(TextureSets.options.synth && renderer); // the layers with no photo set drawn on the GPU (MaterialSynth.js)
   const dispatch = (l) => {
+    if (synth) return { job: null, ms: 0 };
     if (!proc[l]) { const t = performance.now(), s = sets[l], job = procJob(s.proc, procSeed(l), !!s.tint, l); proc[l] = { job, ms: performance.now() - t }; }
     return proc[l];
   };
@@ -958,8 +974,13 @@ export async function makeTextureArray(renderer, sets, { size = 1024, base = tex
         }
       }
       for (const b of imgs) if (b && b.bmp && b.bmp.close) b.bmp.close();
+      for (const p of [dif, ao, nor, rough]) if (p) releaseArray(p.d); // each map's decoded pixels (16 MB at 2048): back now, not at a full collection
       if (stats[l]) stats[l].packMs += performance.now() - t; // canvas readback + packing
       loaded++;
+    } else if (synth) { // drawn on the GPU at S (MaterialSynth.js)
+      const t = performance.now(), st = stats[l] || (stats[l] = beginStat('array', `(${s.role})`));
+      synthLayer(renderer, s, S, procSeed(l), A, N, o);
+      st.packMs += performance.now() - t; st.procIn = 'gpu';
     } else {
       // procedural fallback at 256 px, nearest-tiled up to S: the worker's texels (dispatched earlier, normally done by
       // now), else generated here; only the tiling (and the dispatch) is main-thread time on the worker path
@@ -976,7 +997,9 @@ export async function makeTextureArray(renderer, sets, { size = 1024, base = tex
     }
     endStat(stats[l], isPhoto(imgs) ? undefined : 'procedural');
   }
-  const albedo = makeDataArrayTexture(A, S, L, true, renderer, { free }), normal = makeDataArrayTexture(N, S, L, false, renderer, { free });
+  if (synth) disposeSynth(renderer);
+  // block-compressed at load where the game turns it on (TextureCompress): albedo + AO 'rgba', normal xy + roughness 'rgb'
+  const albedo = markCompressible(makeDataArrayTexture(A, S, L, true, renderer, { free, own: true }), 'rgba'), normal = markCompressible(makeDataArrayTexture(N, S, L, false, renderer, { free, own: true }), 'rgb');
   // GPU memory of the two RGBA8 arrays (+ mips), credited to the wave's totals
   TextureSets.stats.totals.gpuBytes += 2 * S * S * 4 * L * MIP;
   return { albedo, normal, sizes: sets.map((s) => s.size), tintable: sets.map((s) => (s.tint ? 1 : 0)), layers: L, loaded, wanted: want };

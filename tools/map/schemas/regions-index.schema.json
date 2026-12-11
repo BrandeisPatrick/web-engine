@@ -1,0 +1,59 @@
+{
+  "title": "index.json of a split map: the small part loaded first",
+  "v": 1,
+  "file": "<map dir>/index.json (written by the split stage; not committed)",
+  "writer": "tools/split-map.mjs splitMap (feat/map-regions, 8061a10)",
+  "readers": "src/world/MapRegions.js (MapRegions.open), the map inspector (?regions=)",
+  "description": "docs/bigmaps/regions.md (feat/map-regions). Regions are squares of region m in the bake frame keyed i_j (i = floor(x / region), j = floor(z / region)). map: city.json's fields that are not layers, as they are; layers: each layer's item count; global: shaped as a region, the main roads and the features wider than 3 x 3 regions; regions: every region that has a file; far: a box per building for the far city, in integer columns.",
+  "type": "object",
+  "required": ["format", "region", "frame", "map", "layers", "global", "regions", "far"],
+  "additionalProperties": false,
+  "properties": {
+    "format": { "const": "map-regions" },
+    "region": { "type": "integer", "min": 1 },
+    "frame": {
+      "type": "object", "required": ["center", "x", "z", "unit"], "additionalProperties": false,
+      "properties": {
+        "center": { "$ref": "#/definitions/latlon" }, "x": { "const": "east" }, "z": { "const": "south" }, "unit": { "const": "m" },
+        "R": { "type": "number", "min": 0 }, "projection": { "type": "string" }
+      }
+    },
+    "map": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "v": { "type": "integer", "min": 1 }, "comment": { "$ref": "#/definitions/text" },
+        "source": { "type": "string" }, "generated": { "type": "string" },
+        "center": { "$ref": "city#/properties/center" }, "size": { "$ref": "city#/properties/size" }, "outer": { "$ref": "city#/properties/outer" },
+        "bounds": { "$ref": "#/definitions/box" }, "aligned": { "$ref": "city#/properties/aligned" }, "charted": { "$ref": "city#/properties/charted" }, "parts": { "$ref": "city#/properties/parts" },
+        "ends": { "$ref": "city#/properties/ends" }, "starts": { "$ref": "city#/properties/starts" }, "ground": { "$ref": "city#/properties/ground" }
+      }
+    },
+    "layers": { "type": "object", "additionalProperties": { "type": "integer", "min": 0 } },
+    "global": { "$ref": "region#/definitions/content" },
+    "regions": {
+      "type": "object", "propertyNames": { "$ref": "region#/definitions/key" },
+      "additionalProperties": {
+        "type": "object", "required": ["n", "b", "gz"], "additionalProperties": false,
+        "properties": {
+          "n": { "type": "object", "additionalProperties": { "type": "integer", "min": 0 }, "description": "items by layer" },
+          "b": { "type": "integer", "min": 0, "description": "bytes" }, "gz": { "type": "integer", "min": 0, "description": "gzipped bytes" }
+        }
+      }
+    },
+    "far": {
+      "description": "columns over all the map's boxes, region by region: i the building's id (as differences), x, z whole metres from the region's corner, w, d, h, y whole metres, a yaw in FAR_YAW steps, t and m indices into types and materials (0: none)",
+      "type": "object", "required": ["types", "materials", "cells", "i", "x", "z", "w", "d", "a", "y", "h", "t", "m"], "additionalProperties": false,
+      "properties": {
+        "types": { "type": "array", "items": { "type": "string" } }, "materials": { "type": "array", "items": { "type": "string" } },
+        "cells": { "type": "object", "propertyNames": { "$ref": "region#/definitions/key" }, "additionalProperties": { "type": "integer", "min": 0 } },
+        "i": { "$ref": "#/definitions/column" }, "x": { "$ref": "#/definitions/column" }, "z": { "$ref": "#/definitions/column" },
+        "w": { "$ref": "#/definitions/column" }, "d": { "$ref": "#/definitions/column" }, "a": { "$ref": "#/definitions/column" },
+        "y": { "$ref": "#/definitions/column" }, "h": { "$ref": "#/definitions/column" }, "t": { "$ref": "#/definitions/column" },
+        "m": { "$ref": "#/definitions/column" }
+      }
+    }
+  },
+  "definitions": {
+    "column": { "type": "array", "items": { "type": "integer" } }
+  }
+}

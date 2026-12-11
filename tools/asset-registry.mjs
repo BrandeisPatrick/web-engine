@@ -21,6 +21,7 @@ import { makeFurnitureGeometry } from '../src/world/Furniture.js';
 export const DEMOS = {
   'nyc-night': 'Night NYC drive',
   'miami-drive': 'Miami drive',
+  'chicago-drive': 'Chicago drive',
 };
 
 export const CATEGORIES = {
@@ -32,6 +33,7 @@ export const CATEGORIES = {
 /** Files under samples/public that are not catalogue entries, with the reason. A path ending in / covers a folder. */
 export const IGNORE = [
   { path: 'samples/public/catalog/', reason: 'the catalogue itself (catalog.json and the thumbnails)' },
+  { path: 'samples/public/cities/', reason: 'the landing page\'s city card pictures, screenshots of the city pages written by tools/city-cards.mjs: not assets' },
   { path: 'samples/public/miami/basis/', reason: 'Basis Universal transcoder (from three/examples/jsm/libs/basis, Apache-2.0): a runtime library for the KTX2 textures, not an asset' },
   { path: 'samples/public/miami/textures-lite/manifest.json', reason: 'phone-tier texture manifest of the Miami drive: it lists no sets (procedural layers)' },
 ];
@@ -131,7 +133,91 @@ const lut = parseCubeLUT(await (await fetch(${B} + 'luts/${name}.cube')).text())
   preview: { mode: 'lut', result: 'lut' },
 });
 
+// ------------------------------------------------------------------------------------------------ Blender cars
+// One line per car type that tools/blender/export_game.py wrote to samples/public/vehicles/<type>/ (its CREDITS.md
+// covers every car there): [type, name, demos that use it].
+const MODEL_CARS = [
+  ['saloon', 'Saloon (four-door, Blender)', ['nyc-night', 'miami-drive']],
+  ['van-cargo-high', 'Panel van, high roof (Blender; liveries)', ['nyc-night', 'miami-drive']],
+  ['van-cargo-low', 'Panel van, low roof (Blender; liveries)', ['nyc-night', 'miami-drive']],
+  ['van-shuttle', 'Shuttle van with side windows (Blender; liveries)', ['nyc-night', 'miami-drive']],
+  ['coupe', 'Coupe (two-door fastback, Blender)', []],
+  ['crossover', 'Crossover (compact, tall, Blender)', []],
+  ['pickup-crew', 'Pickup (full-size crew cab, open bed, Blender)', []],
+  ['step-van', 'Step van, walk-in delivery (Blender; liveries)', ['nyc-night']],
+];
+const modelCar = ([type, name, usedBy]) => ({
+  id: `vehicle-model-${type}`, name, category: 'vehicle', usedBy,
+  files: ['hero', 'mid', 'far'].map((l) => `samples/public/vehicles/${type}/${l}.glb`),
+  credit: { file: 'samples/public/vehicles/CREDITS.md', row: 'Every car in this folder', author: 'the repository', licence: 'MIT (the repository licence)', source: 'made for this repository', url: 'https://github.com/BrandeisPatrick/web-engine' },
+  tags: ['car', 'glb', 'blender', 'drivable', 'traffic', 'lod', 'player'],
+  facts: { type, levels: 'hero (as modelled), mid (<= 16,000 triangles: round spoked wheels, shut lines, seats as boxes), far (<= 1,500, one mesh)' },
+  description: `A car modelled in Blender from code (tools/blender/cars/), registered as vehicle type '${type}' by loadVehicleModel (src/world/VehicleModel.js): from then on createCarVisual('${type}') drives it as the player's car (wheels that steer and roll, head / tail / brake / reverse lamps, setColor, visual.spec for VehicleController) and a traffic mix ({ ${type}: share }) draws its far level instanced and its mid and hero levels in the near rings. Faces -Z, origin on the ground at the middle of the body's length, like every engine vehicle. samples/dev/vehicles.html shows it on a turntable.${/van-/.test(type) ? ` A van: its side panels and rear doors (material \`Livery\`) wear one of the invented liveries in src/world/Liveries.js that fit it (traffic picks one per van; createCarVisual('${type}', { livery: id })); vehicles.html?lineup=1 lines them up.` : ''}`,
+  snippet: `import { loadVehicleModel, createCarVisual } from '@vibe/engine/world';
+await loadVehicleModel('${type}', { base: ${B} + 'vehicles/' });   // hero.glb, mid.glb, far.glb
+const visual = createCarVisual('${type}', { color: 0x1f3f7c });
+scene.add(visual.root);
+visual.update(0, null, { darkness: 0 });`,
+  preview: { az: 140, el: 16 },
+});
+
 export const FILE_ENTRIES = [
+  ...MODEL_CARS.map(modelCar),
+  {
+    id: 'roadside-kit', name: 'Freeway roadside kit (Blender)', category: 'prop', usedBy: ['miami-drive', 'chicago-drive'], via: 'MapWorld',
+    files: ['kit-hero.glb', 'kit.glb', 'sheet_diff.jpg', 'sheet_nor.jpg', 'sheet_arm.jpg', 'wall-kit.glb', 'wall-face_diff.jpg', 'wall-face_nor.jpg', 'wall-face_arm.jpg',
+      'wall-trim_diff.jpg', 'wall-trim_nor.jpg', 'wall-trim_arm.jpg', 'wall-paving_diff.jpg', 'wall-paving_nor.jpg', 'wall-paving_arm.jpg', 'wall-cards.webp', 'chainlink.png'].map((f) => `samples/public/roadside/${f}`),
+    credit: { file: 'samples/public/roadside/CREDITS.md', row: 'Every file in this folder', author: 'the repository', licence: 'MIT (the repository licence)', source: 'made for this repository', url: 'https://github.com/BrandeisPatrick/web-engine' },
+    tags: ['freeway', 'barrier', 'guardrail', 'gantry', 'sign', 'light', 'glb', 'blender', 'lod', 'roadside'],
+    facts: { pieces: 22, levels: 'near (kit-hero.glb), mid and far (kit.glb), one texture sheet', wallPieces: 30 },
+    description: 'Concrete median barrier, guardrail with terminals, sign gantry (towers, truss, panels, cantilever), light poles, signs, impact barrel, delineator and street pieces, modelled in Blender from code (tools/blender/roadside/). Roadside.js (world) loads it once and places it by rule along every freeway of a baked city (docs/WORLD_STANDARD.md section 5): the city demos pass it to MapWorld (atlanta-drive, chicago-drive, miami-drive; ?noroadside leaves it out). Guide panels and signs are painted in code, plain text only. Beside it, the retaining-wall kit for freeway cuttings (wall-kit.glb, placed by WallKit.js (world) on every retaining wall of a city that turns cuttings on, atlanta-drive; tools/blender/roadside/wall_kit.py; samples/dev/wall-kit.js assembles a wall by its placing rules): a ribbed cast-concrete face tile that repeats both ways, pilaster, cap, coping, foot barrier, chain-link fence, parapet with rail, drain outlet, wall light, kudzu and ivy cards, an abutment slope with its paving and wing wall, the fascia beam of a street deck with its end and drain outlet, its precast girder and the end of the girder on a bearing, a pier\'s cap beam, round column and crash wall (placed by DeckPiers.js on the median or an island under a deck; the bridges over the cutting; what stands under a deck carries its shade in normals and vertex colours), and blended marks that code scatters so no two panels match (water streaks, rust weeps, patches, road spray); near and far levels, its own trim sheet.',
+    snippet: `import * as THREE from 'three';
+import { loadRoadsideKit } from '@vibe/engine/world';
+const kit = await loadRoadsideKit(${B} + 'roadside/');   // { pieces: { name: { meta, geo: [near, mid, far], face } }, material }
+['median-barrier', 'guardrail-terminal', 'guardrail', 'light-single', 'sign-rect', 'impact-barrel', 'delineator', 'sign-diamond'].forEach((p, i) => {
+  const m = new THREE.Mesh(kit.pieces[p].geo[0], kit.material);
+  m.position.x = i * 2.6 - 9;
+  scene.add(m);
+});`,
+    preview: { az: 20, el: 12 },
+  },
+  {
+    id: 'street-kit', name: 'Street kit (Blender)', category: 'prop', usedBy: ['atlanta-drive', 'nyc-night', 'chicago-drive', 'miami-drive'], via: 'MapWorld',
+    files: ['samples/public/street/kit-near.glb', 'samples/public/street/kit.glb'],
+    credit: { file: 'samples/public/street/CREDITS.md', row: 'Every file in this folder', author: 'the repository', licence: 'MIT (the repository licence)', source: 'made for this repository', url: 'https://github.com/BrandeisPatrick/web-engine' },
+    tags: ['street furniture', 'lamp', 'signal', 'sign', 'hydrant', 'bench', 'bus shelter', 'fence', 'parking', 'glb', 'blender', 'lod'],
+    facts: { levels: 'near (kit-near.glb, nodes <piece>), mid and far (kit.glb, nodes <piece>_mid, <piece>_far)', bakedWith: 'blender -b --factory-startup -P tools/blender/street/street_kit.py' },
+    description: 'The first models of a modelled street kit, built in Blender from code (tools/blender/street/; the contract with every piece\'s frame, size, origin, triangles and placement is its README.md): every furniture type of src/world/Furniture.js remade in the same frame and size (the five lamp styles, signal mast, arm, pedestal pole, signal and pedestrian heads, sign post and plates, hydrant, bollard, bin, bench, bike rack, news box, collection box, meter, bus shelter, planter, pot, A-frame, cafe set, utility poles) and what a North American block has besides (push button, sign brackets, bus-stop and loading-zone poles, telecom and electric cabinets, standpipe connection, pay station, cafe umbrella, newsstand, bike-share dock, tree grate and guard, dumpster, wheeled bin, bags, pallet, crates, barricades, fences and gate, low wall, hedge, a parking-lot set, and New York, Chicago, Miami and Atlanta pieces). Twelve plain materials by surface family, colour and baked wear (occlusion, cavity dirt, edge wear, ground dirt) in the vertex colours, no texture sheet, blank sign plates for the engine to paint, no marks. A detailed near level for the first 30 m (kit-near.glb: bolted base plates, handholes, fluted cast shafts, LED heads with optics, sectioned signal heads with visors and louvred backplates, ...); the mid and far levels keep the near level\'s colours and outline (checked when the kit is built), so no piece changes when its level switches. MapWorld({ street: { kit } }) draws it in place of Furniture.js\'s pieces and dresses the streets by rule (src/world/StreetKit.js).',
+    snippet: `import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(${B} + 'street/kit.glb');
+['cobra', 'hydrant', 'trashCan', 'bench', 'newsBox', 'mailbox', 'shelter', 'dumpster', 'newsstand'].forEach((n, i) => {
+  const m = gltf.scene.getObjectByName(n + '_mid');       // n + '_far': the far level
+  m.position.x = i * 3.2 - 13;
+  scene.add(m);
+});`,
+    preview: { az: 20, el: 12 },
+  },
+  {
+    id: 'building-kit', name: 'Building facade kit (Blender)', category: 'building', usedBy: ['atlanta-drive', 'chicago-drive', 'nyc-night', 'miami-drive'], via: 'MapWorld',
+    files: ['building-kit.glb', 'sheet_diff.jpg', 'sheet_nor.jpg', 'sheet_arm.jpg'].map((f) => `samples/public/buildings/${f}`),
+    credit: { file: 'samples/public/buildings/CREDITS.md', row: 'Every file in this folder', author: 'the repository', licence: 'MIT (the repository licence)', source: 'made for this repository', url: 'https://github.com/BrandeisPatrick/web-engine' },
+    tags: ['facade', 'shopfront', 'window', 'cornice', 'balcony', 'fire escape', 'rooftop', 'glb', 'blender', 'lod', 'kit'],
+    facts: { levels: 'near (<piece>), mid (<piece>.mid), far (<piece>.far, absent where the shader facade carries it)', sheet: '2048 x 2048, 256 px a metre (colour, normal, occlusion / roughness / metalness)', bakedWith: 'blender -b --factory-startup -P tools/blender/buildings/building_kit.py' },
+    description: 'A facade kit for the buildings Buildings.js generates, modelled in Blender from code (tools/blender/buildings/, the contract in its README.md): ground-floor bays (shop with a recessed door, display window, double door with canopy, office lobby, stoop, garage, loading dock, roller shutter, service door, blank bay, restaurant, corner entrance), sign fascia, blade sign, awnings, canopy, lamp; window units for every facade style with shutters, air conditioner, flower box and Juliet rail; balconies and fire-escape floors that stack; cornices, string course, coping, water table and their corners, quoins, pilaster, wall clutter; roof plant (air handler, condenser, cooling tower, water tank, bulkhead and lift overrun in plain or brick masonry, vents, duct, dish, mast, skylight, hatch, solar rack, billboard frame, plant screen); and pieces for New York, Chicago, Miami and Atlanta. Wall pieces sit on the wall face z = 0 looking +Z, +X to the right seen from the street, origin at their left end; bays and windows stretch by a stated rule. Each piece has a near level (chamfered edges, hardware and mouldings), a mid and a far one; plain named materials unwrapped on one painted texture sheet (sheet_*.jpg beside it; awning canvas has stripe-able UVs). The engine places it on the street walls near the car (world/BuildingKit.js, loadBuildingKit); Miami places its own pieces on its own buildings (samples/miami-drive/building-geometry.js). Sign faces are blank (SignFace, uv 0..1), glass a separate material for the engine to replace.',
+    snippet: `import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(${B} + 'buildings/building-kit.glb');
+const piece = (n) => gltf.scene.children.find((o) => o.userData.name === n);   // '<piece>' near, '<piece>.mid', '<piece>.far'
+let x = -5;
+for (const n of ['shop-bay-door', 'display-bay', 'stoop-door', 'double-door-canopy']) {
+  const m = piece(n).clone();
+  m.position.x = x;
+  x += m.userData.W + 0.3;
+  scene.add(m);
+}`,
+    preview: { az: 0, el: 10 },
+  },
   {
     id: 'miami-coral_gravel', name: 'Coral Gravel', category: 'texture-set', usedBy: ['miami-drive'],
     files: ['diff', 'nor_gl', 'rough'].map((m) => `samples/public/miami/roadside/coral_gravel_${m}.jpg`),
@@ -217,6 +303,150 @@ const map = await loadMapData(${B} + 'nyc/map/city.json');
 const map = await loadMapData(${B} + 'miami/map/city.json');`,
     preview: { mode: 'card', result: 'map', label: 'Map data', note: 'OpenStreetMap, ODbL' },
   },
+  {
+    id: 'chicago-map', name: 'Chicago Loop map', category: 'map', usedBy: ['chicago-drive'], files: ['samples/public/chicago/map/city.json'],
+    credit: { file: 'samples/public/chicago/CREDITS.md', row: '`map/city.json`', author: 'OpenStreetMap contributors', licence: 'ODbL 1.0 (attribution required: "© OpenStreetMap contributors")', source: 'OpenStreetMap (Overpass API), baked by tools/bake-map.mjs and samples/chicago-drive/tools/bake-lake-el.mjs', url: 'https://www.openstreetmap.org/copyright' },
+    tags: ['openstreetmap', 'osm', 'city', 'roads', 'buildings', 'chicago', 'loop', 'river', 'lake', 'elevated railway'],
+    facts: { area: '1.6 km square around 41.8825, -87.6297 (the Loop), outer ring 5 km', bakedWith: 'tools/bake-map.mjs --lat 41.8825 --lon -87.6297 --size 1600 --outer 5000 --bridge-ext 0,0, then samples/chicago-drive/tools/bake-lake-el.mjs' },
+    description: 'Baked OpenStreetMap data for the engine\'s MapWorld, with the river and Lake Michigan as land polygons and the elevated railway tracks (`el`): the Chicago drive builds the Loop from it.',
+    snippet: `import { loadMapData } from '@vibe/engine/world';
+const map = await loadMapData(${B} + 'chicago/map/city.json');`,
+    preview: { mode: 'card', result: 'map', label: 'Map data', note: 'OpenStreetMap, ODbL' },
+  },
+  {
+    id: 'atlanta-map', name: 'Downtown Atlanta map', category: 'map', usedBy: ['atlanta-drive'], files: ['samples/public/atlanta/map/city.json'],
+    credit: { file: 'samples/public/atlanta/CREDITS.md', row: '`map/city.json`', author: 'OpenStreetMap contributors', licence: 'ODbL 1.0 (attribution required: "© OpenStreetMap contributors")', source: 'OpenStreetMap (Overpass API), baked by tools/bake-map.mjs', url: 'https://www.openstreetmap.org/copyright' },
+    tags: ['openstreetmap', 'osm', 'city', 'roads', 'buildings', 'atlanta', 'freeway', 'downtown connector'],
+    facts: { area: '2.8 km square around 33.7606, -84.3905 (downtown Atlanta), outer ring 9 km', bakedWith: 'tools/bake-map.mjs --lat 33.7606 --lon -84.3905 --size 2800 --outer 9000 --bridge-ext 0,0 --keep-outlines 0.6' },
+    description: 'Baked OpenStreetMap data for the engine\'s MapWorld: the Atlanta drive builds downtown and the Downtown Connector, with its on-ramps and exits, from it.',
+    snippet: `import { loadMapData } from '@vibe/engine/world';
+const map = await loadMapData(${B} + 'atlanta/map/city.json');`,
+    preview: { mode: 'card', result: 'map', label: 'Map data', note: 'OpenStreetMap, ODbL' },
+  },
+  {
+    id: 'atlanta-landmarks', name: 'Atlanta landmark buildings (Blender)', category: 'building', usedBy: ['atlanta-drive'],
+    files: [
+      ...['tower-spire', 'tower-stepped', 'tower-twin', 'tower-cylinder', 'capitol', 'stadium'].flatMap((n) => [`samples/public/atlanta/landmarks/${n}.glb`, `samples/public/atlanta/landmarks/${n}.clod.glb`]),
+      'samples/public/atlanta/landmarks/capitol-dense.clod.glb',
+      ...['piers', 'punched', 'mirror', 'curtain', 'stone', 'limestone', 'gold', 'panel', 'cushion', 'ribbed', 'plain'].flatMap((t) => ['diff', 'nor', 'arm'].map((m) => `samples/public/atlanta/landmarks/tile_${t}_${m}.jpg`)),
+      'samples/public/atlanta/landmarks/landmarks.json',
+    ],
+    credit: { file: 'samples/public/atlanta/landmarks/CREDITS.md', row: 'Every file in this folder', author: 'the repository', licence: 'MIT (the repository licence)', source: 'made for this repository', url: 'https://github.com/BrandeisPatrick/web-engine' },
+    tags: ['skyscraper', 'tower', 'landmark', 'capitol', 'dome', 'stadium', 'glb', 'blender', 'lod', 'atlanta'],
+    facts: { models: 6, levels: 'near (towers <= 6,000 triangles, capitol and stadium <= 12,000), mid (~1,500), far (~300), three nodes per file', clusterLod: '<id>.clod.glb: the near level as a cluster hierarchy (4 to 8 levels, 41 to 144 clusters of <= 128 triangles); capitol-dense.clod.glb: the capitol tessellated once (4x the triangles)', bakedWith: 'blender -b --factory-startup -P tools/blender/landmarks/landmarks.py; npm run landmarks:clusters' },
+    description: 'Six of downtown Atlanta\'s landmark buildings modelled in Blender from code (tools/blender/landmarks/), each on its footprint in atlanta/map/city.json at its real height: a granite tower with an open gilded pyramid and obelisk, a stepped granite tower, a twin-shafted tower with columned crowns, a round glass hotel with a lift tube, the domed state capitol and a faceted stadium with a pinwheel roof. The models carry no lettering or marks: their crowns and boards come from the invented names in samples/atlanta-drive/names.json (docs/WORLD_STANDARD.md section 9). Each file holds three levels (nodes <name>, <name>.mid, <name>.far) in the bake frame with no rotation; landmarks.json gives each origin and the map records it stands in for. The near level has real depth (piers proud of the glass, colonnades, cornices, columns with capitals, the pyramid\'s open girders), the lower levels keep the same masses and leave the rest to small repeating tiles (wrap in u and v). A level is one material and one draw call for each tile it uses (two to five): each material\'s tint and a baked shade are in the vertex colours; landmarks.json also gives the distances the levels were built for. Beside each file, <id>.clod.glb is its near level built into a cluster hierarchy (tools/cluster-lod.mjs; capitol-dense.clod.glb the capitol tessellated once, for the desktop): the Atlanta drive draws those (render/ClusterLOD.js: one batch over all six, the cut chosen by the error on screen, one draw call per tile, colliders from the outlines; ?noclod the three levels by distance); samples/dev/landmarks.html shows them under its sky.',
+    snippet: `import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const names = ['capitol', 'tower-twin', 'tower-spire', 'tower-stepped', 'tower-cylinder'];   // and 'stadium'
+for (const [i, n] of names.entries()) {
+  const gltf = await loader.loadAsync(${B} + 'atlanta/landmarks/' + n + '.glb');
+  const near = gltf.scene.getObjectByName(n);           // n + '.mid', n + '.far': the other levels
+  near.position.x = i * 90 - 180;
+  scene.add(near);
+}`,
+    preview: { az: 20, el: 10 },
+  },
+  {
+    id: 'chicago-landmarks', name: 'Chicago landmark buildings (Blender)', category: 'building', usedBy: ['chicago-drive'],
+    files: [
+      ...['tower-antennas', 'tower-setback-spire', 'tower-round-twins', 'tower-deco-pyramid', 'tower-clock', 'tower-diamond'].map((n) => `samples/public/chicago/landmarks/${n}.glb`),
+      ...['piers', 'punched', 'curtain', 'ribbed', 'decks', 'plain'].flatMap((t) => ['diff', 'nor', 'arm'].map((m) => `samples/public/chicago/landmarks/tile_${t}_${m}.jpg`)),
+      'samples/public/chicago/landmarks/landmarks.json',
+    ],
+    credit: { file: 'samples/public/chicago/landmarks/CREDITS.md', row: 'Every file in this folder', author: 'the repository', licence: 'MIT (the repository licence)', source: 'made for this repository', url: 'https://github.com/BrandeisPatrick/web-engine' },
+    tags: ['skyscraper', 'tower', 'landmark', 'clock tower', 'pyramid', 'glb', 'blender', 'lod', 'chicago'],
+    facts: { models: 6, levels: 'near (<= 6,000 triangles; the round twins 9,000), mid (<= 1,200), far (<= 300), three nodes per file', bakedWith: 'blender -b --factory-startup -P tools/blender/landmarks/landmarks.py -- --city chicago' },
+    description: 'Six of the Loop\'s landmark buildings modelled in Blender from code (tools/blender/landmarks/chicago.py on the shared helpers), each on its footprints in chicago/map/city.json at its real height: nine black tubes bundled three by three that stop at four heights under two white masts, a glass tower that steps back three times to a spire, a pair of round towers with scalloped balconies over a spiral garage, a stone tower with a steep metal pyramid and a figure on top, a white terracotta clock tower with a domed top (and the block north of it, joined by two bridges) and a tower whose top is one steep plane cut into a diamond with a cleft. Detailed for the street and the skyline: fins and piers with real depth, louvred plant bands, railings on the balconies and cars on the open garage decks, clock dials with tick marks and hands, balustrades, a ribbed dome, standing-seam roofs, canopies and plaza walls at the feet; every level keeps the outline of the level above it and stays on the map outlines the game uses as colliders. No lettering, marks or numerals on the models: signs come from invented names (docs/WORLD_STANDARD.md section 9). Each file holds three levels (nodes <name>, <name>.mid, <name>.far) in the bake frame with no rotation; landmarks.json gives each origin and the map records it stands in for (the round twins replace two names). A level is one material and one draw call for each tile it uses (six tiles for the set): each material\'s tint and a baked shade are in the vertex colours. The Chicago drive places them in place of the generated blocks (samples/shared/city-landmarks.js); samples/dev/landmarks.html?city=chicago shows them under its sky.',
+    snippet: `import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const names = ['tower-clock', 'tower-round-twins', 'tower-diamond', 'tower-deco-pyramid'];   // and 'tower-setback-spire', 'tower-antennas'
+for (const [i, n] of names.entries()) {
+  const gltf = await loader.loadAsync(${B} + 'chicago/landmarks/' + n + '.glb');
+  const near = gltf.scene.getObjectByName(n);           // n + '.mid', n + '.far': the other levels
+  near.position.x = i * 110 - 165;
+  scene.add(near);
+}`,
+    preview: { az: 20, el: 10 },
+  },
+  {
+    id: 'nyc-landmarks', name: 'New York landmark buildings (Blender)', category: 'building', usedBy: ['nyc-night'],
+    files: [
+      ...['tower-tapered-spire', 'tower-crystal-spire', 'tower-lattice-mast', 'tower-wedge-screens', 'tower-rod-mast', 'tower-deco-slab'].map((n) => `samples/public/nyc/landmarks/${n}.glb`),
+      ...['office', 'fluted', 'plain'].flatMap((t) => ['diff', 'nor', 'arm'].map((m) => `samples/public/nyc/landmarks/tile_${t}_${m}.jpg`)),
+      ...['office', 'fluted', 'plain'].map((t) => `samples/public/nyc/landmarks/tile_${t}_lit.png`),
+      'samples/public/nyc/landmarks/landmarks.json',
+    ],
+    credit: { file: 'samples/public/nyc/landmarks/CREDITS.md', row: 'Every file in this folder', author: 'the repository', licence: 'MIT (the repository licence)', source: 'made for this repository', url: 'https://github.com/BrandeisPatrick/web-engine' },
+    tags: ['skyscraper', 'tower', 'landmark', 'spire', 'night', 'lit windows', 'glb', 'blender', 'lod', 'new york'],
+    facts: { models: 6, levels: 'near (<= 6,000 triangles), mid (<= 1,500), far (<= 300), three nodes per file', nightLayer: 'tile_<t>_lit.png per tile with windows', bakedWith: 'blender -b --factory-startup -P tools/blender/landmarks/landmarks.py -- --city nyc' },
+    description: 'Six of Midtown\'s landmark towers round Times Square modelled in Blender from code (tools/blender/landmarks/newyork.py on the shared helpers), each on its footprints in nyc/map/city.json at its real height: a glass tower whose faces lean in to a crown of lines of light and a spire, a faceted glass tower on the park with a line of light on every top edge and a spire, a square tower with masonry piers, a crown of steel sign frames, a lattice mast and a drum of screens on its corner, the narrow wedge with a grid of screens on steel rails and a ball on its mast, a glass tower behind bands of pale rods that stand off the glass, and a limestone slab with real piers, a line of light under every setback and a lit loggia. Detailed for the street at night: lit lobbies behind posts with mullions, doorways under canopies, copings and steel fins with depth, plant bands; the massing, setbacks and tapers are the map\'s parts. No lettering, marks or screen content on the models (signs come from invented names, docs/WORLD_STANDARD.md section 9): a screen is a field of colour with bars, blocks or stripes of a second. Each file holds three levels (nodes <name>, <name>.mid, <name>.far) in the bake frame with no rotation; landmarks.json gives each origin and the map records it stands in for. A level is one material and one draw call for each tile it uses: each material\'s tint and a baked shade are in the vertex colours. Beside each tile with windows a night mask (tile_<t>_lit.png: window glass, a number per window, the light) that samples/shared/city-landmarks.js (lightLandmarks) turns into lit windows that come on with the city\'s generated buildings; crown lights, beacons, screens and neon glow in their own colour. The drive places them in place of the generated blocks; samples/dev/landmarks.html?city=nyc shows them under its sky.',
+    snippet: `import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const names = ['tower-wedge-screens', 'tower-deco-slab', 'tower-rod-mast', 'tower-lattice-mast'];
+for (const [i, n] of names.entries()) {
+  const gltf = await loader.loadAsync(${B} + 'nyc/landmarks/' + n + '.glb');
+  const near = gltf.scene.getObjectByName(n);           // n + '.mid', n + '.far': the other levels
+  near.position.x = i * 110 - 165;
+  scene.add(near);
+}`,
+    preview: { az: 20, el: 10 },
+  },
+  {
+    id: 'miami-landmarks', name: 'Miami landmark buildings (Blender)', category: 'building', usedBy: ['miami-drive'],
+    files: [
+      ...['tower-tiered-crown', 'tower-oval-glass', 'tower-curved-glass', 'slab-trio', 'tower-deco-hall', 'low-deco-fin'].map((n) => `samples/public/miami/landmarks/${n}.glb`),
+      ...['balconies', 'glazing', 'stucco', 'plain'].flatMap((t) => ['diff', 'nor', 'arm'].map((m) => `samples/public/miami/landmarks/tile_${t}_${m}.jpg`)),
+      ...['balconies', 'glazing', 'stucco', 'plain'].map((t) => `samples/public/miami/landmarks/tile_${t}_lit.png`),
+      'samples/public/miami/landmarks/landmarks.json',
+    ],
+    credit: { file: 'samples/public/miami/landmarks/CREDITS.md', row: 'Every file in this folder', author: 'the repository', licence: 'MIT (the repository licence)', source: 'made for this repository', url: 'https://github.com/BrandeisPatrick/web-engine' },
+    tags: ['tower', 'condo', 'landmark', 'art deco', 'neon', 'night', 'lit windows', 'glb', 'blender', 'lod', 'miami'],
+    facts: { models: 6, levels: 'near (<= 6,000 triangles), mid (<= 1,500), far (<= 300), three nodes per file', nightLayer: 'tile_<t>_lit.png per tile with windows', bakedWith: 'blender -b --factory-startup -P tools/blender/landmarks/landmarks.py -- --city miami' },
+    description: 'Six of South Beach\'s landmark buildings modelled in Blender from code (tools/blender/landmarks/miami.py on the shared helpers), each on its footprint in miami/map/city.json at its real height: a sand tower of three wings under a loggia, a tiled roof and a lit lantern on columns, a white tower of balconies round its curves under an open ring on columns, a bent slab of glass-railed balconies between two white end walls that carry a curved roof plane, three bayfront slabs over open parking decks round a taller tower, the old hall with round-headed windows, tiled roofs and a tower that steps in twice to a lit cupola, and a deco hotel with a porch behind pylons, eyebrows round two rounded corners and a blue fin with neon edge lines. Detailed for the street and the skyline: on the near level the balconies have real slab edges, railings and soffits in front of a glass wall set back, windows sit in reveals, arches are open; every level keeps the outline of the level above it (the towers one outline at all three) and walls stay on the map outlines the game uses as colliders. No lettering, marks or signs on the models: signs come from invented names (docs/WORLD_STANDARD.md section 9). Each file holds three levels (nodes <name>, <name>.mid, <name>.far) in the bake frame with no rotation; landmarks.json gives each origin and the map records it stands in for. A level is one material and one draw call for each tile it uses: each material\'s tint and a baked shade are in the vertex colours. Beside each tile with windows a night mask (tile_<t>_lit.png: window glass, a number per window, the light; on the condo towers a home\'s windows light together and a quarter of the homes stay dark) that samples/shared/city-landmarks.js (lightLandmarks) turns into lit windows that come on with the city\'s generated buildings; lobbies, the loggia, the lantern, the ring, the cupola, porch lights and neon glow in their own colour. The drive places them in place of the generated blocks; samples/dev/landmarks.html?city=miami shows them under its sky.',
+    snippet: `import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const names = ['low-deco-fin', 'tower-deco-hall', 'slab-trio', 'tower-tiered-crown'];
+for (const [i, n] of names.entries()) {
+  const gltf = await loader.loadAsync(${B} + 'miami/landmarks/' + n + '.glb');
+  const near = gltf.scene.getObjectByName(n);           // n + '.mid', n + '.far': the other levels
+  near.position.x = i * 110 - 165;
+  scene.add(near);
+}`,
+    preview: { az: 20, el: 10 },
+  },
+  {
+    id: 'atlanta-leaf-cards', name: 'South-Eastern leaf cards (Blender)', category: 'texture', usedBy: ['atlanta-drive'], files: ['samples/public/atlanta/trees/leaf-cards.webp'],
+    credit: { file: 'samples/public/atlanta/CREDITS.md', row: '`trees/leaf-cards.webp`', author: 'the repository', licence: 'MIT (the repository licence)', source: 'made for this repository', url: 'https://github.com/BrandeisPatrick/web-engine' },
+    tags: ['leaves', 'twigs', 'atlas', 'blender', 'trees', 'oak', 'magnolia', 'pine', 'atlanta'],
+    facts: { size: '1280 x 1120: 2 x 2 tiles of 560 px and a 160 px bark strip', tiles: 'willow oak, water oak, southern magnolia, loblolly pine, furrowed bark', bakedWith: 'blender -b --factory-startup -P tools/blender/vegetation/leaf_cards.py' },
+    description: 'Twig clusters modelled leaf by leaf in Blender and rendered from above (EEVEE, transparent): makeVegAtlas draws them over the vegetation atlas\'s leaf regions, so the trees of buildTreeMeshes({ species: \'southeast\', leaves }) and their impostors wear them. The Atlanta drive loads it in dress.js.',
+    snippet: `import * as THREE from 'three';
+import { makeVegAtlas } from '@vibe/engine/world';
+const leaves = new Image(); leaves.src = ${B} + 'atlanta/trees/leaf-cards.webp'; await leaves.decode();
+const atlas = makeVegAtlas(1, leaves);
+const sheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map: atlas.texture, transparent: true }));
+scene.add(sheet);`,
+    preview: { mode: 'flat', studio: false },
+  },
+  {
+    id: 'atlanta-signs', name: 'City sign atlases (invented names)', category: 'sign', usedBy: ['atlanta-drive', 'nyc-night', 'chicago-drive', 'miami-drive'], files: [...['atlanta', 'nyc', 'chicago'].flatMap((c) => ['2048.webp', '2048-a.webp', '1024.webp', '1024-a.webp', 'json'].map((f) => `samples/public/${c}/signs/signs${f === 'json' ? '.json' : `-${f}`}`)), ...['signs-2048.ktx2', 'signs-1024.ktx2', 'signs.json'].map((f) => `samples/public/miami/signs/${f}`)],
+    credit: { file: 'samples/public/atlanta/CREDITS.md', row: '`signs/`', author: 'the repository', licence: 'MIT (the repository licence)', source: 'made for this repository', url: 'https://github.com/BrandeisPatrick/web-engine' },
+    tags: ['signs', 'lettering', 'logos', 'atlas', 'webp', 'ktx2', 'names', 'brands', 'neon', 'shop signs', 'atlanta', 'new york', 'chicago', 'miami'],
+    facts: { size: '2048 x 2048 (desktop) and 1024 x 1024 (phones) per city: WebP colour (lossy, quality 0.8; Chicago 0.6) and alpha (lossless), sRGB, joined and mipmapped at load (Atlanta, New York, Chicago); KTX2 UASTC + Zstd, sRGB, alpha, mips (Miami, whose page loads the Basis transcoder)', cells: 'every brand\'s sign, band, blade flag and neon tubes, every place\'s crown and board of the city\'s names.json, indexed in signs.json', madeWith: 'node tools/sign-atlas.mjs --city <atlanta|nyc|chicago|miami>' },
+    description: 'Each city\'s invented names and logos (docs/WORLD_STANDARD.md section 9) drawn at build time by tools/sign-atlas.mjs from samples/<city>/names.json and logos.js and the shared chains (samples/shared/brands/): each brand\'s logo, drawn for it (wordmarks, symbols, monograms, emblems, scripts, stacked lockups), on its sign shape (fascia band, lightbox, pylon with tenant panels or fuel prices, disc, blade, channel letters, banner, a fuel brand\'s canopy), a blade or disc brand\'s band and square blade panel, a neon brand\'s logo traced as tubes (and a neon blade brand\'s word in tubes, a letter a row), and each named place\'s crown (its logo as cut-out letters) and board. RGB is the sign by day, alpha its shape (a tube\'s cross-section in a neon cell); signs.json gives each cell\'s UVs (brand:, front:, flag:, neon:, neonv:, canopy:, crown:, board:), each brand\'s kind, shape, colours and shop, neon and ad flags, each place\'s map records and the tube letters\' spans. Signs.js (world) puts them on the shop fronts of the facade kit, the towers and the LED screens of the four cities (ENGINE.md "Signs").',
+    snippet: `import * as THREE from 'three';
+import { TextureSets } from '@vibe/engine/render';
+import { loadSigns } from '@vibe/engine/world';
+TextureSets.configure({ basisPath: ${B} + 'miami/basis/' }); // miami/'s atlas is KTX2
+const { texture: map } = await loadSigns(${B} + 'atlanta/signs/', { renderer, tier: 'desktop' }); // or nyc/, chicago/, miami/
+const sheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map, transparent: true }));
+scene.add(sheet);`,
+    preview: { mode: 'flat', studio: false },
+  },
 ];
 
 // ------------------------------------------------------------------------------------------------ engine: vehicles
@@ -270,7 +500,7 @@ const FURN = {
   bench: ['Bench', 'street item', ''],
   bikeRack: ['Bike rack', 'street item', ''],
   newsBox: ['Newspaper box', 'street item', ''],
-  mailbox: ['Mailbox', 'street item', 'USPS-style blue'],
+  mailbox: ['Mailbox', 'street item', 'neutral dark paint, no marks'],
   meter: ['Parking meter', 'street item', ''],
   shelter: ['Bus shelter', 'street item', 'frame only; the glass is makeShelterGlassGeometry + createShelterGlassMaterial'],
   utilityPole: ['Utility pole', 'street item', 'wire attachment points in FURNITURE_META'],
@@ -587,18 +817,33 @@ audio.bus.unlockOnGesture();                 // starts on the first click / key
   },
 );
 
-const MIAMI_PROPS = { cone: 'Traffic cone', bin: 'Litter bin', crate: 'Wooden crate', box: 'Cardboard box', chair: 'Cafe chair', table: 'Cafe table with parasol', lounger: 'Beach lounger', parasol: 'Beach umbrella' };
+const LOOSE = { cone: ['Traffic cone', '0.34 x 0.72 x 0.34 m, 3.5 kg: flies when hit'], drum: ['Channelizer drum', '0.6 x 1.0 x 0.6 m, 9 kg: tumbles when hit'], barrier: ['Plastic road barrier', '0.5 x 0.9 x 2.0 m (long along Z), 32 kg empty: slides and tips when hit'] };
+for (const [type, [name, note]] of Object.entries(LOOSE)) {
+  CODE_ENTRIES.push({
+    id: `engine-loose-${type}`, name, category: 'prop', module: 'src/world/LooseProps.js', export: 'LooseProps', usedBy: ['nyc-night', 'miami-drive'],
+    tags: ['physics', 'dynamic', 'knock over', 'road works', 'procedural', type],
+    description: `${name} built in code by the engine (src/world/LooseProps.js, LOOSE_TYPES.${type}): ${note}. Vertex coloured, orange with white reflective bands, origin at the centre of its box. LooseProps puts such props on their own DynamicsWorld (one instanced mesh per type, drawn through PoseInterpolator) and couple(car) lets a VehicleController knock them over; roadworks() lays out a lane closure of cones, barriers and drums.`,
+    snippet: `import { PhysicsWorld } from '@vibe/engine/physics';
+import { LooseProps } from '@vibe/engine/world';
+const physics = new PhysicsWorld({ groundLevel: 0 });
+const loose = new LooseProps({ scene, physics, spots: [{ type: '${type}', x: 0, z: 0, yaw: 0.5 }] });
+// fixed step: const hit = loose.couple(car); loose.step(dt);  every frame: loose.render(alpha);`,
+    preview: { az: type === 'barrier' ? 95 : 35, el: 20 },
+  });
+}
+
+const MIAMI_PROPS = { bin: 'Litter bin', crate: 'Wooden crate', box: 'Cardboard box', chair: 'Cafe chair', table: 'Cafe table with parasol', lounger: 'Beach lounger', parasol: 'Beach umbrella' };
 for (const [type, name] of Object.entries(MIAMI_PROPS)) {
   CODE_ENTRIES.push({
-    id: `miami-prop-${type}`, name, category: 'prop', module: 'samples/miami-drive/props.js', export: 'Props', usedBy: ['miami-drive'],
+    id: `miami-prop-${type}`, name, category: 'prop', module: 'samples/miami-drive/props.js', export: 'MIAMI_TYPES', usedBy: ['miami-drive'],
     tags: ['physics', 'dynamic', 'knock over', 'beach', type],
-    description: `${name}: a physics prop of the Miami drive (built in code, vertex coloured, one instanced mesh per type) that the car can knock over. Props needs the engine's PhysicsWorld for ground height and runs its own DynamicsWorld.`,
+    description: `${name}: a physics prop of the Miami drive (built in code, vertex coloured), one of Miami's extra types for the engine's LooseProps, which the car can knock over. LooseProps needs the engine's PhysicsWorld for ground height and runs its own DynamicsWorld.`,
     snippet: `import { PhysicsWorld } from '@vibe/engine/physics';
-import { Props } from '../miami-drive/props.js';
+import { LooseProps } from '@vibe/engine/world';
+import { MIAMI_TYPES } from '../miami-drive/props.js';
 const physics = new PhysicsWorld({ groundLevel: 0 });
-const props = new Props({ scene, physics, spots: [{ type: '${type}', x: 0, z: 0, yaw: 0.5 }], lod: 'high' });
-props.render();
-// every frame: props.step(dt); props.render();`,
+const props = new LooseProps({ scene, physics, spots: [{ type: '${type}', x: 0, z: 0, yaw: 0.5 }], types: MIAMI_TYPES });
+// fixed step: props.couple(car); props.step(dt);  every frame: props.render(alpha);`,
     preview: { az: 35, el: 20 },
   });
 }
@@ -622,7 +867,7 @@ steam.preroll(4, camera);
   {
     id: 'nyc-signage', name: 'Neon and LED signs', category: 'sign', module: 'samples/nyc-night/signage.js', export: 'buildSignage', usedBy: ['nyc-night'],
     tags: ['neon', 'led screen', 'billboard', 'marquee', 'shop sign', 'animated', 'times square'],
-    description: 'Times Square signage built in code: giant LED screen stacks, corner wraps, rooftop screens, theatre marquees, neon shop fascias, blade signs and a news ticker, all animated in one shader from a painted atlas (every brand and show invented). It places them on the street-facing walls of the buildings it is given.',
+    description: 'Times Square signage built in code: giant LED screen stacks, corner wraps, rooftop screens, theatre marquees and a news ticker, all animated in one shader from a painted atlas (every brand and show invented). It places them on the street-facing walls of the buildings it is given, with the shop signs and blades whose brands, from the city\'s sign atlas, Signs.js (world) draws.',
     snippet: `import { buildSignage, updateSignage } from '../nyc-night/signage.js';
 ${NYC_STUB}
 const signs = buildSignage({ world, square: { x: 0, z: 0 }, squareRadius: 60, shopRadius: 60 });
@@ -633,8 +878,8 @@ scene.add(signs.group);
   {
     id: 'nyc-sign-atlas', name: 'Times Square sign atlas', category: 'sign', module: 'samples/nyc-night/signage.js', export: 'buildSignAtlas', usedBy: ['nyc-night'],
     tags: ['neon', 'led', 'marquee', 'atlas', 'canvas'],
-    facts: { size: '2048 x 2048 canvas', content: '12 LED ads, 4 theatre marquees, 16 shop fascias, 16 blade signs' },
-    description: 'The painted atlas behind the Night NYC drive\'s signs: LED ads, theatre marquees, neon shop fascias and vertical blades (all names invented).',
+    facts: { size: '2048 x 1024 canvas', content: '12 LED ads, 4 theatre marquees' },
+    description: 'The painted atlas behind the Night NYC drive\'s signs: LED ads and theatre marquees (all names invented; the shop signs come from the city\'s sign atlas).',
     snippet: `import * as THREE from 'three';
 import { buildSignAtlas } from '../nyc-night/signage.js';
 const atlas = buildSignAtlas();
@@ -723,8 +968,9 @@ CODE_ENTRIES.push(
   notReusable({ id: 'nyc-facade-grade', name: 'Facade grade and wall dressing', category: 'building', module: 'samples/nyc-night/facades.js', export: 'gradeFacades', usedBy: ['nyc-night'], tags: ['facade', 'weathering', 'shader patch'], reason: 'string-patches the engine\'s facade shader of a loaded MapWorld (gradeFacades, dressWalls in walls.js, quietBuildingSigns in signage.js)', description: 'Canyon ambient grade, lamp wash, sparse lit windows, rain streaks, soot and sill stains on the engine\'s building facades.' }),
   notReusable({ id: 'nyc-street-surface', name: 'Street surface wear and wet streets', category: 'road', module: 'samples/nyc-night/streetsurface.js', export: 'makeStreetSurface', usedBy: ['nyc-night'], tags: ['asphalt', 'cracks', 'puddles', 'sidewalk flags'], reason: 'patches the engine road and sidewalk materials of a loaded MapWorld and reads its road network (makeStreetSurface, wearTactile; makeStreetsWet in wet.js)', description: 'Cracks, tar seal, oil drips, gutter grime, worn paint, sidewalk flags, and damp asphalt with puddles.' }),
   notReusable({ id: 'nyc-street-kit-placement', name: 'Street kit placement', category: 'prop', module: 'samples/nyc-night/streetkit.js', export: 'buildStreetKit', usedBy: ['nyc-night'], tags: ['manholes', 'kerbs', 'grates', 'garbage piles'], reason: 'places the street-kit models and flat insets (manholes, grates, vault doors, kerb stones, garbage piles) along a loaded MapWorld\'s road network; the models themselves are catalogued as files (nyc-street-*)', description: 'Dresses the streets with the scanned street kit and atlas insets.' }),
+  notReusable({ id: 'chicago-el', name: 'Elevated railway (the L)', category: 'building', module: 'samples/chicago-drive/el.js', export: 'buildEl', usedBy: ['chicago-drive'], tags: ['elevated railway', 'steel', 'rivets', 'columns', 'girders'], reason: 'built along the `el` tracks of a loaded MapWorld\'s city.json and its road network (the bents stand at the kerbs of the street under the tracks)', description: 'Riveted steel columns at the kerb lines, cross and plate girders, ties and rails over the street, in two draws, with column colliders.' }),
   notReusable({ id: 'miami-buildings', name: 'Miami Beach buildings', category: 'building', module: 'samples/miami-drive/buildings.js', export: 'miamiBuildingsPlugin', usedBy: ['miami-drive'], tags: ['art deco', 'mid-century', 'condo tower', 'hotel'], reason: 'a MapWorld plugin: needs the world context, city.json and the world\'s facade texture arrays', description: 'Art Deco hotels, MiMo slabs, condo towers, shops and Mediterranean houses with windows, balconies, railings, lobbies and lettered signs.' }),
   notReusable({ id: 'miami-beach-dressing', name: 'Beach, huts and neon (Miami plugin)', category: 'prop', module: 'samples/miami-drive/world.js', export: 'miamiPlugin', usedBy: ['miami-drive'], tags: ['lifeguard hut', 'neon', 'sand', 'surf', 'palms'], reason: 'built inside the miamiPlugin MapWorld plugin from internal functions (hut, neonCanvas, coconutPalms, decoFrontage, sandMaterial); world.js also reads import.meta.env at load', description: 'Lifeguard huts, neon blade signs and marquees, deco frontage trim, beach sand with a wet band, surf foam, dune grass and the cheaper far coconut palms.' }),
-  notReusable({ id: 'miami-dusk-grade', name: 'Miami dusk grade', category: 'grade', module: 'samples/miami-drive/main.js', symbol: 'duskLut', usedBy: ['miami-drive'], tags: ['lut', 'dusk', 'grade'], reason: 'defined inside main.js, which starts the demo when imported; about 25 lines to copy (lutFromFunction + DEFAULT_GRADE)', description: 'The Miami drive\'s dusk LUT and PostFX grade keyframes.' }),
+  notReusable({ id: 'miami-dusk-grade', name: 'Miami dusk grade', category: 'grade', module: 'samples/miami-drive/dress.js', symbol: 'duskLut', usedBy: ['miami-drive'], tags: ['lut', 'dusk', 'grade'], reason: 'a private function of the demo\'s dress.js (miamiPostFX), which reads import.meta.env at load; about 25 lines to copy (lutFromFunction + DEFAULT_GRADE)', description: 'The Miami drive\'s dusk LUT and PostFX grade keyframes.' }),
   notReusable({ id: 'miami-car-effects', name: 'Car effects (skids, smoke, sparks, backfire)', category: 'effect', module: 'samples/miami-drive/car.js', export: 'HeroCar', usedBy: ['miami-drive'], tags: ['skid marks', 'tyre smoke', 'sparks', 'exhaust', 'backfire'], reason: 'part of the HeroCar rig, which needs a driven car (engine VehicleController + PhysicsWorld); the particle presets are a few lines in car.js to copy', description: 'Skid marks (DecalTrail), tyre smoke, sparks, exhaust and backfire flames (ParticleSystem), light pools and a tail glow.' }),
 );

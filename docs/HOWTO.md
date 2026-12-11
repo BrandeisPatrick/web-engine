@@ -89,7 +89,10 @@ Without a shell, create a `LoadingScreen` (ui) at the top of the module (`const 
 engine.warmUp(); engine.start(); loading.hide();`. A page with bench poses passes `{ systems: false, frames: 12 }`
 under `?bench=1`, as the demos do: the poses keep their loaded state, and 12 frames leave a renderFn's every-2nd, 3rd
 and 4th-frame counters in phase. Set `engine.onRenderScale` before the warm-up: its last frame is drawn at the first
-smaller internal scale, so adaptive resolution's first step in play compiles no shader.
+smaller internal scale, so adaptive resolution's first step in play compiles no shader. A state that play reaches later
+(a pass switched on at speed, an effect on a key) goes in `states`, switched on and back off while the shaders compile:
+`engine.warmUp({ states: [() => { pass.enabled = true; return () => { pass.enabled = false; }; }] })` (the city kit's
+motion blur, `samples/shared/city-game.js`; with a `GameShell`, `shell.ready({ states })`). Switch it with `enabled` in play too: removing and re-creating a pass compiles its shaders again.
 
 If the device drops the WebGL context later (phones do when GPU memory runs short), the engine stops the loop, shows
 a message with a Reload button (`engine.onContextLost` replaces it) and the next `resolveQuality()` in that tab comes up
@@ -225,6 +228,21 @@ const visual = createCarVisual('hatchback', { color: 0x8a1418, shadowOpacity: 0.
 const SPEC = visual.spec; // ROAD_CAR_SPEC with this body's size, axles, track and wheel radius
 ```
 
+A car modelled in Blender (`tools/blender/`, written to `samples/public/vehicles/<type>/` by
+`tools/blender/export_game.py`) is a vehicle type once `await loadVehicleModel('saloon', { base:
+import.meta.env.BASE_URL + 'vehicles/' })` (world) has run: `createCarVisual('saloon')` then works as above, and a
+traffic `mix: { saloon: 0.2 }` puts it in the fleet (load it before `MapWorld` builds the traffic).
+The vans (`van-cargo-high`, `van-cargo-low`, `van-shuttle`, `step-van`) carry liveries: in the traffic each van gets one of the
+`LIVERIES` that fits its body by a stable hash, and a player's van takes one by id,
+`createCarVisual('van-cargo-high', { livery: 'swiftline' })`.
+
+Traffic cars near the player at their best level: `traffic: { count, hd: { count: 8, radius: 40, tris: 320000,
+midCount: 24, midRadius: 90, midTris: 230000 } }` (MapWorld; a city's `trafficHd`) draws the cars nearest the camera,
+the ones in front first, at the model's hero level until 8 cars or 320,000 triangles, the next at its mid level, the
+rest at the far level; parked cars share the same rings. Set the allowance from your frame budget, not the count:
+richer models then simply fill it with fewer cars. The HD cars' wheels roll and steer, and every car in view has a
+contact shadow. Pay for it with the `count`: fewer cars in the city.
+
 A van: heavier, less power, a lower top speed. `length`, `width` and `height` can be spread in too; the wheel
 positions and the pitch / roll inertia are derived from them:
 
@@ -232,6 +250,13 @@ positions and the pitch / roll inertia are derived from them:
 ```js
 const van = new VehicleController({ ...ROAD_CAR_SPEC, mass: 2200, motorPower: 90e3, vMax: 42 }); // kg, W, m/s (151 km/h)
 ```
+
+How it stops: `ROAD_CAR_SPEC` brakes from 100 km/h in about 36 m (50 km/h: about 9 m), at full deceleration 0.1 s
+after the key goes down, and stays straight; braking hard in a bend it keeps its line (`rearBrakeRelief`), and the
+handbrake alone slows it at about 0.4 g. For a heavier vehicle that stops longer, lower its tyre grip rather than its
+brakes (`mu: 0.9` is a van on light-truck tyres, about 41 m; `createCarVisual`'s vans get it from their height), and
+keep `brakeDecel` above the grip (`mu x muLong x 9.81`) so full pedal stays ABS-limited. ENGINE.md "Vehicle model" has
+the fields; `test/fixtures/drive-targets.json` the targets every city car is held to.
 
 <!-- from: samples/starter-drive/main.js#drive-car -->
 ```js

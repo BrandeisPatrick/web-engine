@@ -8,8 +8,7 @@
 //                                     filter: { type: 'lowpass', frequency: 900, Q: 2.5 }, out });
 //   motor.setFrequency(220);
 //   Envelope.perc(gainNode.gain, ctx.currentTime, { peak: 0.8, attack: 0.01, decay: 0.3 });
-
-function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+import { clamp } from '../core/mathDet.js';
 
 /**
  * Looping noise buffer. type: 'white' | 'pink' | 'brown'. The loop seam is crossfaded.

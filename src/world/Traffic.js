@@ -15,23 +15,34 @@
 // head/tail/brake lamps scaled by darkness). Instances are re-packed every frame (_present): near-cascade casters
 // first, then the rest of the view, then far-cascade-only casters, so the main pass and each shadow cascade draw only
 // a prefix (engine ShadowPasses.shadowCount) instead of all vehicles in every pass. Headlight beams at night.
-// Opt-in detail rings (`hd: { count, radius, midCount, midRadius, parked, shadowProxy }`, Vehicles.js lod 'hd' / 'mid'):
-// the nearest `count` cars within `radius` m are drawn from one HD InstancedMesh per type (two draws: opaque + blended
-// glass), the next nearest `midCount` within `midRadius` from one mid mesh per type (one draw), the rest from their
-// LOD-0 slot; picks use a hysteresis band (a car already in a ring keeps it to radius x 1.15 / 1.1 and wins ties), so
-// the swap never flickers. With `parked` (default true) Props' parked cars get the same two rings: hidden in its
-// BatchedMesh, drawn here with its parked look. Ring meshes write G-buffer velocity (per-vehicle previous matrices,
-// ENGINE_GBUFFER_INSTANCE_PREV); with `shadowProxy` (default) they do not cast: a LOD-0 body per ring instance does.
-// refreshHD(cameraPosition) re-picks immediately (frozen loops, bench captures). Without the option nothing changes.
+// Opt-in detail rings (`hd: { count, radius, tris, midCount, midRadius, midTris, behind, parked, shadowProxy }`,
+// Vehicles.js lod 'hd' / 'mid'): the cars nearest the camera are drawn from one HD InstancedMesh per type (two draws:
+// opaque + blended glass), the next from one mid mesh per type (one draw), the rest from their LOD-0 slot. A ring takes
+// cars nearest first (moving and, with `parked` (default true), Props' parked cars, in one list: a parked car is hidden
+// in Props' BatchedMesh and drawn here with its parked look) within its radius, up to `count` / `midCount` cars and
+// `tris` / `midTris` triangles of that level: the allowance, not the count, decides how many richer models fit. A car
+// outside the view counts `behind` (default 3) times as far, so the cars in front get the detail. Picks use a
+// hysteresis band (a car already in a ring keeps it to radius x 1.15 / 1.1 and wins ties), so the swap never
+// flickers. Ring meshes write G-buffer velocity (per-vehicle previous matrices, ENGINE_GBUFFER_INSTANCE_PREV); with
+// `shadowProxy` (default) they do not cast: a LOD-0 body per ring instance does. The HD level's wheels roll with the
+// car's speed and its front wheels steer with its yaw rate (patchWheels). refreshHD(cameraPosition) re-picks
+// immediately (frozen loops, bench captures). Without the option nothing changes.
+// Opt-in far cars (`far: { spacing, near, fade, far, max, minRank }`, FarTraffic.js): past the fleet, cars that only
+// ride the motorway lanes of the main-thread lane graph, drawn from `near` m of the camera to the haze (traffic.far).
+// Contact shadows: a soft dark quad under every moving car in view within 80 m and every parked car within 50 m (one
+// instanced draw), so a car sits on the street in shade and at night as well as in the sun.
 import * as THREE from 'three';
 import { makeVehicleGeometry, VEHICLE_SPECS, VEHICLE_HD_TYPES, createVehicleMaterial } from './Vehicles.js';
 import { shadowCount, shadowFrustum } from './ShadowPasses.js';
 import { releaseStaticGeometry } from '../render/Memory.js';
+import { movingCaster } from '../render/ShadowCache.js';
 import { TrafficSim, TRAFFIC_TYPES, POSE_STRIDE, buildSignalInfos, playerInfoFrom, vehicleSlices } from './TrafficSim.js';
+import { FarTraffic } from './FarTraffic.js';
 
 const TYPES = TRAFFIC_TYPES;
 const MAX_SLICES = 10;
 const READY_TIMEOUT = 5000; // ms for the worker to build its sim before the in-thread sim takes over
+const GROW = 0.6;           // s: a vehicle respawned in view (far ahead on a freeway) grows from nothing, no pop
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _e = new THREE.Euler(0, 0, 0, 'YXZ');
 const _one = new THREE.Vector3(1, 1, 1), _sph = new THREE.Sphere(), _pm = new THREE.Matrix4();
 const _bm = new THREE.Matrix4(), _bm2 = new THREE.Matrix4(), _bp = new THREE.Vector3(), _bq = new THREE.Quaternion(), _bs = new THREE.Vector3();
@@ -119,6 +130,46 @@ else if ( aLamp > 4.5 ) {
   return m;
 }
 
+/**
+ * Moving ring cars: one per-instance vec4 aBrakeW in place of aBrake and the instance colour (a vertex attribute fewer:
+ * the HD draw with velocity is at WebGL's 16): x packs brake (8 bits), front steer angle (10 bits, -0.5..0.5 rad) and
+ * wheel roll angle (6 bits) as an integer below 2^24 (packBrakeW), yzw the paint colour. The HD level's wheel parts
+ * (aWheel: hub in cm, code 2 front wheel / 3 rear wheel / 4 front caliper; a level without the attribute reads its
+ * default w = 1: nothing turns) turn about their hub: steer about Y, roll about X.
+ */
+function patchWheels(m) {
+  const prev = m.onBeforeCompile;
+  m.onBeforeCompile = (sh, r) => {
+    prev(sh, r);
+    sh.vertexShader = sh.vertexShader
+      .replace('attribute float aBrake;', `attribute vec4 aBrakeW; attribute vec4 aWheel;
+#define aBrake ( floor( aBrakeW.x / 65536.0 ) / 255.0 )`)
+      .replace('vec3 tintC = vec3( 1.0 );', 'vec3 tintC = aBrakeW.yzw;')
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+mat3 vehWR = mat3( 1.0 ); vec3 vehWP = aWheel.xyz * 0.01;
+if ( aWheel.w > 1.5 ) {
+  float vq = mod( aBrakeW.x, 65536.0 ), stq = floor( vq / 64.0 );
+  float sa = aWheel.w < 3.5 ? -( vq - stq * 64.0 ) * ( 6.2831853 / 64.0 ) : 0.0, st = abs( aWheel.w - 3.0 ) > 0.5 ? stq / 1023.0 - 0.5 : 0.0;
+  float cs = cos( sa ), ss = sin( sa ), ct = cos( st ), stt = sin( st );
+  vehWR = mat3( ct, 0.0, -stt, 0.0, 1.0, 0.0, stt, 0.0, ct ) * mat3( 1.0, 0.0, 0.0, 0.0, cs, ss, 0.0, -ss, cs );
+  objectNormal = vehWR * objectNormal;
+}`)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nif ( aWheel.w > 1.5 ) transformed = vehWR * ( transformed - vehWP ) + vehWP;');
+  };
+  const key = m.customProgramCacheKey;
+  m.customProgramCacheKey = () => key() + '-wheels';
+  return m;
+}
+
+/** aBrakeW.x (patchWheels): brake 0..1, steer -0.5..0.5 rad, roll angle (rad) as one integer below 2^24. */
+export function packBrakeW(brake, steer, roll) {
+  const b = Math.round(Math.min(1, Math.max(0, brake)) * 255), s = Math.round((Math.min(0.5, Math.max(-0.5, steer)) + 0.5) * 1023);
+  const r = ((Math.round(roll / (2 * Math.PI) * 64) % 64) + 64) % 64;
+  return b * 65536 + s * 64 + r;
+}
+
+const SHADOW_R = 80, SHADOW_PARKED_R = 50, SHADOW_MAX = 192;
+
 // ------------------------------------------------------------------ Traffic
 export class Traffic {
   /**
@@ -129,20 +180,30 @@ export class Traffic {
    * @param {import('./Props.js').Props} o.props  traffic signal phases (props.signals[].state)
    * @param {number} [o.seed]
    * @param {number} [o.count] vehicles (default world.opts.traffic ?? 250 - a number, or { count }; 0/false disables)
+   * @param {{freeway: number, street: number}|null} [o.density] cars per lane-km round the camera in place of count (TrafficSim)
    * @param {THREE.Camera} [o.camera] for out-of-view respawns (also: setCamera, world.camera)
    * @param {{lower?: object, stripe?: object}} [o.busLivery] bus colours (Vehicles.js DEFAULT_BUS_LIVERY)
    * @param {boolean} [o.worker] simulate in a Web Worker (default trafficWorkerDefault())
    * @param {object|null} [o.mix] opt-in fleet shares { typeName: share } (TrafficSim typeCounts); null = the default fleet
    * @param {object|null} [o.area] opt-in { recycleRadius, spawnRadius } (m, TrafficSim); null = 700 / 620
    * @param {object|boolean|null} [o.hd] opt-in detailed cars near the camera: true or { count = 3, radius = 18,
-   *        midCount = 8, midRadius = 45, parked = true, shadowProxy = true, releaseCpu = true } (also read from
-   *        world.opts.traffic.hd); null = off. releaseCpu: the shared ring geometry drops its CPU arrays after upload
+   *        tris = Infinity, midCount = 8, midRadius = 45, midTris = Infinity, behind = 3, parked = true,
+   *        shadowProxy = true, releaseCpu = true } (also read from world.opts.traffic.hd); null = off. count / midCount
+   *        and tris / midTris: the most cars and triangles each ring draws (moving and parked together); behind: how
+   *        many times farther a car outside the view counts. releaseCpu: the shared ring geometry drops its CPU arrays
+   *        after upload
+   * @param {object|boolean|null} [o.far] opt-in cars past the simulated fleet along the motorways, to the horizon
+   *        (FarTraffic.js): true or { spacing, near, fade, far, max, minRank } (also read from world.opts.traffic.far); null = off
    */
-  constructor({ world, data, net, props, seed = 7, count, camera, busLivery = null, worker, mix = null, area = null, hd } = {}) {
-    const wh = hd ?? (world && world.opts && world.opts.traffic && typeof world.opts.traffic === 'object' ? world.opts.traffic.hd : null);
-    this.hd = wh ? { count: 3, radius: 18, midCount: 8, midRadius: 45, parked: true, shadowProxy: true, releaseCpu: true, ...(wh === true ? {} : wh) } : null;
+  constructor({ world, data, net, props, seed = 7, count, density = null, camera, busLivery = null, worker, mix = null, area = null, hd, far } = {}) {
+    const wo0 = world && world.opts && world.opts.traffic && typeof world.opts.traffic === 'object' ? world.opts.traffic : null;
+    const wh = hd ?? (wo0 ? wo0.hd : null), wf = far ?? (wo0 ? wo0.far : null);
+    this.farOpts = wf ? (wf === true ? {} : wf) : null;
+    this.far = null;
+    this.hd = wh ? { count: 3, radius: 18, tris: Infinity, midCount: 8, midRadius: 45, midTris: Infinity, behind: 3, parked: true, shadowProxy: true, releaseCpu: true, ...(wh === true ? {} : wh) } : null;
     this.area = area || null; // opt-in { recycleRadius, spawnRadius } (TrafficSim), handed to the worker's sim too
     this.mix = mix || null; // opt-in fleet mix (TrafficSim typeCounts), handed to the worker's sim too
+    this.density = density || null; // opt-in cars per lane-km (TrafficSim), handed to the worker's sim too
     this.world = world; this.data = data; this.net = net; this.props = props; this.seed = seed;
     this.busLivery = busLivery;
     const wo = world && world.opts ? world.opts.traffic : undefined;
@@ -160,6 +221,7 @@ export class Traffic {
     this._frustum = new THREE.Frustum(); this._hasFrustum = false;
     this.stats = {};
     // measurements (dev pages / profiling): main-thread ms per update (EMA), worker step ms, message bytes
+    this._lightT = 0;            // s of traffic time (lamp flashes, grow-in)
     this.perf = { mainMs: 0, workerMs: 0, postBytes: 0, snapBytes: 0, latency: 0, snapshots: 0, late: 0 };
   }
 
@@ -181,10 +243,10 @@ export class Traffic {
     const W = this.world;
     const sim = this.sim = new TrafficSim({
       roads: TrafficSim.roadsFrom(this.net),
-      signals: buildSignalInfos({ data: this.data, net: this.net, props: this.props }),
+      signals: buildSignalInfos({ props: this.props }),
       groundAt: W && W.getGroundHeight ? (x, z, y) => W.getGroundHeight(x, z, y) : null,
       spawn: W && W.getSpawn ? W.getSpawn().position : { x: 0, z: 0 },
-      seed: this.seed, count: this.target, mix: this.mix, ...(this.area || {}),
+      seed: this.seed, count: this.target, density: this.density, mix: this.mix, ...(this.area || {}),
     });
     if (!sim.build()) { this.sim = null; return null; }
     this.count = sim.count;
@@ -193,8 +255,14 @@ export class Traffic {
     this.poses = sim.writePoses(new Float32Array(N * POSE_STRIDE));
     this.pp = new Float32Array(N * 6);     // presented pose per vehicle: x, y, z, yaw, pitch, brake
     this.act = new Uint8Array(N);
+    this.born = new Float32Array(N).fill(-1e9); // when a vehicle that appeared in view (pose flag 4) did: grown in over GROW s
+    this.vel = new Float32Array(N * 2);    // presented speed (m/s), yaw rate (rad/s)
+    this.spin = new Float32Array(N); this._spinT = 0; // wheel roll angle (rad, wrapped), the traffic time it is at
+    this._spec = TYPES.map((T) => VEHICLE_SPECS[T.name] || VEHICLE_SPECS.sedan); // per type (Blender types register late)
     this._buildMeshes();
     this._buildBeams();
+    this._buildContact();
+    if (this.farOpts) { this.far = new FarTraffic({ sim, seed: this.seed + 1, ...this.farOpts }); this.group.add(this.far.group); }
     this._present(this.poses, 0);
     if (this.wantWorker) this.ready = this._startWorker();
     this.stats.buildMs = Math.round(performance.now() - t0);
@@ -242,7 +310,7 @@ export class Traffic {
       const bk = sim.baked;
       // the worker gets its own copy of the baked heights (the main-thread sim keeps its graph as the fallback)
       const heights = bk.heights.slice(), index = bk.index.slice();
-      worker.postMessage({ type: 'init', roads: sim.roads, signals: sim.sigInfos, heights, index, spawn: { x: sim.spawn.x, z: sim.spawn.z }, seed: sim.seed, count: sim.target, mix: sim.mix, area: this.area, n: N },
+      worker.postMessage({ type: 'init', roads: sim.roads, signals: sim.sigInfos, heights, index, spawn: { x: sim.spawn.x, z: sim.spawn.z }, seed: sim.seed, count: sim.target, density: sim.density, mix: sim.mix, types: TYPES, area: this.area, n: N },
         [heights.buffer, index.buffer]);
     });
   }
@@ -289,7 +357,9 @@ export class Traffic {
     const t0 = performance.now();
     dt = Number.isFinite(dt) ? Math.min(Math.max(dt, 0), 0.1) : 0;
     if (cameraPos) this._cam.copy(cameraPos);
-    const cam = this.camera || (this.world && this.world.camera) || null;
+    // the view frustum keeps respawns out of sight; without it a respawn must be 340 m out, beyond a small `area`'s
+    // spawn radius, so the fleet was never recycled and stayed where it spawned (MapWorld.system sets atmo.camera)
+    const W = this.world, cam = this.camera || (W && (W.camera || (W.atmo && W.atmo.camera))) || null;
     let pv = null;
     if (cam && cam.projectionMatrix) {
       _pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
@@ -298,7 +368,7 @@ export class Traffic {
       if (!cameraPos) this._cam.copy(cam.position);
     }
     this.material.userData.u.uDark.value = Math.min(1, Math.max(0, (darkness - 0.12) / 0.45));
-    this._lightT = (this._lightT || 0) + dt; this.material.userData.tu.uTimeT.value = this._lightT;
+    this._lightT += dt; this.material.userData.tu.uTimeT.value = this._lightT;
     if (this.materialHD) for (const m of [this.materialHD, this.glassHD]) { m.userData.u.uDark.value = this.material.userData.u.uDark.value; m.userData.tu.uTimeT.value = this._lightT; }
     if (this.parkedMatHD) { // follow Props' parked glint / idle flash uniforms
       const src = this.props && this.props.parkedMat && this.props.parkedMat.userData.pu;
@@ -320,6 +390,7 @@ export class Traffic {
       this._present(this.poses, 0);
     }
     this._updateBeams(darkness);
+    if (this.far) this.far.update(dt, this._cam, this._hasFrustum ? this._frustum : null, this.material.userData.u.uDark.value);
     const ms = performance.now() - t0;
     this.perf.mainMs = this.perf.mainMs * 0.95 + ms * 0.05;
     this.perf.lastMs = ms;
@@ -353,7 +424,7 @@ export class Traffic {
       mesh.name = `traffic-${T.name}`;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.frustumCulled = false;
-      mesh.castShadow = true; mesh.receiveShadow = true;
+      mesh.castShadow = true; mesh.receiveShadow = true; movingCaster(mesh);
       const col = new THREE.Color();
       for (const v of this.sim.vehicles) if (v.type === ti) { col.setRGB(v.rgb[0], v.rgb[1], v.rgb[2]); mesh.setColorAt(v.ii, col); }
       for (let i = 0; i < n; i++) { _m.makeScale(0, 0, 0); mesh.setMatrixAt(i, _m); }
@@ -371,8 +442,8 @@ export class Traffic {
     const H = this.hd, hdTypes = new Set(VEHICLE_HD_TYPES), N = this.sim.vehicles.length;
     // G-buffer velocity from the previous instance matrices (slots are repacked, so prev is kept per vehicle)
     const vel = (m) => { m.defines = { ...(m.defines || {}), ENGINE_GBUFFER_INSTANCE_PREV: '' }; return m; };
-    this.materialHD = vel(patchTrafficMaterial(createVehicleMaterial({ brake: true, hd: true }), 'roadster-vehicle-traffic-hd-1'));
-    this.glassHD = vel(patchTrafficMaterial(createVehicleMaterial({ brake: true, glass: true, hd: true }), 'roadster-vehicle-traffic-hdg-1'));
+    this.materialHD = vel(patchWheels(patchTrafficMaterial(createVehicleMaterial({ brake: true, hd: true }), 'roadster-vehicle-traffic-hd-1')));
+    this.glassHD = vel(patchWheels(patchTrafficMaterial(createVehicleMaterial({ brake: true, glass: true, hd: true }), 'roadster-vehicle-traffic-hdg-1')));
     if (!H.shadowProxy) this.materialHD.shadowSide = THREE.DoubleSide; // open shells: cast from both faces
     // ring meshes are built lazily, the first time a car of their type is about to enter the ring (one build per frame);
     // a type that never comes near costs nothing. _ringOk: types that may get rings; capacities per type.
@@ -381,9 +452,7 @@ export class Traffic {
     this.hdMeshes = TYPES.map(() => null); this.midMeshes = TYPES.map(() => null);
     this._proxies = new Map(); // type -> LOD-0 shadow caster (moving + parked)
     this._geos = new Map(); // `${type}:${lod}` -> the shared packed geometry (one copy for moving and parked meshes)
-    this._hdSel = new Uint8Array(N); this._hdPrev = new Uint8Array(N); this._hdDist = new Float64Array(N);
-    const K = Math.max(H.count, H.midCount, 1);
-    this._rkD = new Float64Array(K); this._rkI = new Int32Array(K);
+    this._hdSel = new Uint8Array(N); this._hdPrev = new Uint8Array(N);
     this._pm16 = new Float32Array(N * 16); this._pmOK = new Uint8Array(N);
     this._builds = 0;
     // parked cars (Props' BatchedMesh): the nearest swapped for HD / mid copies drawn here, with Props' parked look
@@ -393,8 +462,24 @@ export class Traffic {
       this.parkedGlassHD = patchParkedHD(createVehicleMaterial({ brake: false, lamps: false, glass: true, hd: true }), 'roadster-vehicle-parked-hdg-1');
       if (!H.shadowProxy) this.parkedMatHD.shadowSide = THREE.DoubleSide;
       const n0 = PP.ids.length;
-      this._pk = { P: PP, ok: PP.typeNames.map((nm) => hdTypes.has(nm)), sel: new Uint8Array(n0), prev: new Uint8Array(n0), dist: new Float64Array(n0), hd: new Map(), mid: new Map(), m: new THREE.Matrix4(), c: new THREE.Color() };
+      this._pk = { P: PP, ok: PP.typeNames.map((nm) => hdTypes.has(nm)), sel: new Uint8Array(n0), prev: new Uint8Array(n0), hd: new Map(), mid: new Map(), m: new THREE.Matrix4(), c: new THREE.Color() };
     }
+    const nc = N + (this._pk ? this._pk.P.ids.length : 0); // ring candidates: moving 0..N-1, parked N..
+    this._ringTris = [0, 0]; // triangles each ring took this frame (of its allowance)
+    const sk = new Float64Array(nc);
+    this._cand = { id: new Int32Array(nc), d: new Float64Array(nc), key: new Float64Array(nc), sk, ord: new Int32Array(nc), cmp: (a, b) => sk[a] - sk[b], tris: new Map() };
+  }
+
+  /** Triangles of a type's ring level (its built geometry, else a typical car's). */
+  _trisOf(name, lod) {
+    const k = `${name}:${lod}`, T = this._cand.tris;
+    let t = T.get(k);
+    if (t === undefined) {
+      const g = this._geos.get(k) || (this._pre && this._pre.get(k));
+      t = g ? g.userData.tris : lod === 'hd' ? 40000 : 9500;
+      if (g) T.set(k, t);
+    }
+    return t;
   }
 
   /** Ring mesh for (type, lod) on demand: null while this frame's build budget is spent. */
@@ -411,17 +496,17 @@ export class Traffic {
   _hdMesh(name, lod, cap, mats, label, brake, velocity) {
     const H = this.hd, gk = `${name}:${lod}`;
     let shared = this._geos.get(gk);
-    if (!shared) { shared = makeVehicleGeometry(name, { lod }); this._geos.set(gk, shared); }
+    if (!shared) { shared = (this._pre && this._pre.get(gk)) || makeVehicleGeometry(name, { lod }); this._geos.set(gk, shared); }
     // a view: the shared vertex / index buffers (one GPU copy) + this mesh's own per-instance attributes
     const geo = new THREE.BufferGeometry();
     geo.index = shared.index; for (const k in shared.attributes) geo.attributes[k] = shared.attributes[k];
     geo.groups = shared.groups; geo.boundingBox = shared.boundingBox; geo.boundingSphere = shared.boundingSphere; geo.userData = shared.userData;
-    if (brake) { const b = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1); b.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aBrake', b); }
+    if (brake) { const b = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); b.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aBrakeW', b); }
     if (velocity) { const p = new THREE.InstancedBufferAttribute(new Float32Array(cap * 16), 16); p.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('instancePrevMatrix', p); }
     const mesh = new THREE.InstancedMesh(geo, mats, cap);
-    mesh.name = label; mesh.count = 0; mesh.frustumCulled = false; mesh.castShadow = !H.shadowProxy; mesh.receiveShadow = true;
+    mesh.name = label; mesh.count = 0; mesh.frustumCulled = false; mesh.castShadow = !H.shadowProxy; mesh.receiveShadow = true; movingCaster(mesh);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    mesh.setColorAt(0, new THREE.Color(1, 1, 1)); mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
+    if (!brake) { mesh.setColorAt(0, new THREE.Color(1, 1, 1)); mesh.instanceColor.setUsage(THREE.DynamicDrawUsage); } // moving: colour in aBrakeW
     mesh.userData.tris = shared.userData.tris;
     this.group.add(mesh);
     // the shared vertex arrays leave the JS heap after their upload (render/Memory.js; per-instance data stays)
@@ -432,7 +517,7 @@ export class Traffic {
         pm.colorWrite = false; pm.depthWrite = false; pm.shadowSide = THREE.DoubleSide;
       }
       const px = new THREE.InstancedMesh(makeVehicleGeometry(name), this.proxyMat, 2 * (H.count + H.midCount));
-      px.name = `traffic-hd-shadow-${name}`; px.count = 0; px.frustumCulled = false; px.castShadow = true; px.receiveShadow = false;
+      px.name = `traffic-hd-shadow-${name}`; px.count = 0; px.frustumCulled = false; px.castShadow = true; px.receiveShadow = false; movingCaster(px);
       px.instanceMatrix.setUsage(THREE.DynamicDrawUsage); px.renderOrder = -1;
       this._proxies.set(name, px); this.group.add(px);
     }
@@ -456,41 +541,82 @@ export class Traffic {
     this._builds = b;
   }
 
-  /** Nearest `K` of the candidates (dist < Infinity, not taken by a nearer ring) within R into sel (= id); hysteresis. */
-  _ring(dist, prev, sel, id, K, R, rk, kk) {
-    const D = this._rkD, I = this._rkI;
-    let n = 0;
-    for (let i = 0; i < dist.length; i++) {
-      const d = dist[i];
-      if (sel[i] || !(d < Infinity)) continue;
-      const was = prev[i] && prev[i] <= id; // in this ring (or a nearer one) last time: a wider radius, a nearer key
-      if (d > (was ? R * rk : R)) continue;
-      const key = was ? d * kk : d;
-      if (n < K) { D[n] = key; I[n] = i; n++; } else {
-        let w = 0; for (let k = 1; k < n; k++) if (D[k] > D[w]) w = k;
-        if (key < D[w]) { D[w] = key; I[w] = i; }
-      }
-    }
-    for (let k = 0; k < n; k++) sel[I[k]] = id;
+  /**
+   * The ring programs without the ring meshes (MapWorld.load, before the warm-up): two empty one-car meshes of the
+   * first ring type, moving (HD + glass, with its shadow proxy) and parked. Every type shares those materials and the
+   * attribute layout (the Blender cars too), so the warm-up compiles every ring program and the first car to come
+   * near in play compiles none; the ring meshes themselves stay lazy. Each ring type's shared geometry is built here
+   * too (_pre), a 21-54 ms build each: built in play it was a missed frame (Atlanta, Chicago). A ring mesh still
+   * appears in the frame it did before (one per frame, _ensure), it just takes no build.
+   */
+  warmHD() {
+    if (!this.hd || !this.sim || this._warm) return;
+    const H = this.hd, pre = this._pre = new Map(), want = [];
+    TYPES.forEach((T, ti) => { if (this._ringOk[ti]) want.push([T.name, 'hd', this._cap[ti][0]], [T.name, 'mid', this._cap[ti][1]]); });
+    if (this._pk) for (const nm of new Set(this._pk.P.typeNames)) if (VEHICLE_HD_TYPES.includes(nm)) want.push([nm, 'hd', H.count], [nm, 'mid', H.midCount]);
+    for (const [nm, lod, cap] of want) if (cap && !pre.has(`${nm}:${lod}`)) pre.set(`${nm}:${lod}`, makeVehicleGeometry(nm, { lod }));
+    const ti = this._ringOk.findIndex(Boolean), name = ti < 0 ? null : TYPES[ti].name;
+    if (!name) return;
+    const had = this._geos.has(`${name}:hd`);
+    this._warm = [this._hdMesh(name, 'hd', 1, [this.materialHD, this.glassHD], 'traffic-warm-hd', true, true)];
+    if (this._pk) this._warm.push(this._hdMesh(name, 'hd', 1, [this.parkedMatHD, this.parkedGlassHD], 'parked-warm-hd', false, false));
+    if (!had) this._geos.delete(`${name}:hd`); // (still a lazy build when a car of this type first comes near)
   }
 
-  /** Rings for the moving fleet from the last presented poses: 1 = HD, 2 = mid, 0 = LOD 0 (_hdSel). */
-  _pickHD() {
-    const H = this.hd, V = this.sim.vehicles, P = this.pp, A = this.act, cam = this._cam, dist = this._hdDist;
-    this._hdPrev.set(this._hdSel); this._hdSel.fill(0);
-    for (let i = 0; i < V.length; i++) {
-      const q = i * 6;
-      dist[i] = A[i] && this._ringOk[V[i].type] ? Math.hypot(P[q] - cam.x, P[q + 1] - cam.y, P[q + 2] - cam.z) : Infinity;
+  /**
+   * The rings for this frame from the last presented poses, moving (_hdSel) and parked (_pk.sel) cars in one list:
+   * 1 = HD, 2 = mid, 0 = LOD 0. Per ring, nearest key first (distance; x `behind` out of view; a car already in this
+   * ring or a nearer one: its radius x rk, its key x kk), up to the ring's count and triangle allowance. `view`: the
+   * view planes are loaded (FP 24).
+   */
+  _pickHD(view) {
+    const H = this.hd, V = this.sim.vehicles, P = this.pp, A = this.act, cam = this._cam, N = V.length, K = this._pk, C = this._cand, FP = this._fp;
+    const sel = this._hdSel, prev = this._hdPrev;
+    prev.set(sel); sel.fill(0);
+    if (K) { K.prev.set(K.sel); K.sel.fill(0); }
+    const reach = Math.max(H.radius * 1.15, H.midRadius * 1.1);
+    let n = 0;
+    const nq = N + (K ? K.P.ids.length : 0);
+    for (let k = 0; k < nq; k++) { // candidates within reach: moving cars, then parked
+      let x, y, z, r;
+      if (k < N) { if (!A[k] || !this._ringOk[V[k].type]) continue; const q = k * 6; x = P[q]; y = P[q + 1] + V[k].Hc * 0.5; z = P[q + 2]; r = V[k].L * 0.5 + 0.6; }
+      else { const Q = K.P, j = k - N; if (!K.ok[Q.type[j]]) continue; x = Q.x[j]; y = Q.y[j] + 0.8; z = Q.z[j]; r = 3; }
+      const d = Math.hypot(x - cam.x, y - cam.y, z - cam.z);
+      if (d > reach) continue;
+      C.id[n] = k; C.d[n] = d; C.key[n] = !view || inPlanes(FP, 24, x, y, z, r) ? d : d * H.behind; n++;
     }
-    const sel = this._hdSel;
-    this._ring(dist, this._hdPrev, sel, 1, H.count, H.radius, 1.15, 0.87);
-    this._ring(dist, this._hdPrev, sel, 2, H.midCount, H.midRadius, 1.1, 0.9);
-    for (let i = 0; i < V.length; i++) { // the ring's mesh for this type (built now, or next frame: then LOD 0 meanwhile)
+    const ord = C.ord, sk = C.sk;
+    for (let id = 1; id <= 2; id++) {
+      const hd = id === 1, R = hd ? H.radius : H.midRadius, max = hd ? H.count : H.midCount, budget = hd ? H.tris : H.midTris;
+      const rk = hd ? 1.15 : 1.1, kk = hd ? 0.87 : 0.9, lod = hd ? 'hd' : 'mid';
+      let m = 0;
+      for (let c = 0; c < n; c++) {
+        const k = C.id[c], pk = k < N ? prev[k] : K.prev[k - N], was = pk && pk <= id;
+        if ((k < N ? sel[k] : K.sel[k - N]) || C.d[c] > (was ? R * rk : R)) continue;
+        ord[m++] = c; sk[c] = was ? C.key[c] * kk : C.key[c];
+      }
+      const o = ord.subarray(0, m).sort(C.cmp);
+      let cars = 0, tris = 0;
+      for (let j = 0; j < m && cars < max; j++) {
+        const k = C.id[o[j]], name = k < N ? TYPES[V[k].type].name : K.P.typeNames[K.P.type[k - N]], t = this._trisOf(name, lod);
+        if (tris + t > budget) continue;
+        tris += t; cars++;
+        if (k < N) sel[k] = id; else K.sel[k - N] = id;
+      }
+      this._ringTris[id - 1] = tris;
+    }
+    for (let i = 0; i < N; i++) { // the ring's mesh for this type (built now, or next frame: then LOD 0 meanwhile)
       if (!sel[i]) continue;
       const ti = V[i].type, nm = TYPES[ti].name;
       const m = sel[i] === 1 ? this._ensure(this.hdMeshes, ti, nm, 'hd', this._cap[ti][0], [this.materialHD, this.glassHD], `traffic-hd-${nm}`, true, true)
         : this._ensure(this.midMeshes, ti, nm, 'mid', this._cap[ti][1], this.materialHD, `traffic-mid-${nm}`, true, true);
       if (!m) sel[i] = 0;
+    }
+    if (K) for (let j = 0; j < K.sel.length; j++) if (K.sel[j]) {
+      const nm = K.P.typeNames[K.P.type[j]];
+      const m = K.sel[j] === 1 ? this._ensure(K.hd, nm, nm, 'hd', H.count, [this.parkedMatHD, this.parkedGlassHD], `parked-hd-${nm}`, false, false)
+        : this._ensure(K.mid, nm, nm, 'mid', H.midCount, this.parkedMatHD, `parked-mid-${nm}`, false, false);
+      if (!m) K.sel[j] = 0;
     }
   }
 
@@ -511,32 +637,24 @@ export class Traffic {
       const pv = mesh.geometry.attributes.instancePrevMatrix.array;
       for (let j = 0; j < 16; j++) { pv[e + j] = OK[i] ? PM[i * 16 + j] : E[e + j]; PM[i * 16 + j] = E[e + j]; }
       OK[i] = 1;
-      mesh.geometry.attributes.aBrake.array[k] = P[q + 5];
-      const c = mesh.instanceColor.array; c[k * 3] = v.rgb[0]; c[k * 3 + 1] = v.rgb[1]; c[k * 3 + 2] = v.rgb[2];
+      // brake, wheel roll, front steer (Ackermann from the yaw rate at this speed, held at walking pace)
+      const bw = mesh.geometry.attributes.aBrakeW.array, sp = this._spec[v.type], vs = this.vel[i * 2];
+      bw[k * 4] = packBrakeW(P[q + 5], Math.atan(sp.WB * this.vel[i * 2 + 1] / Math.max(Math.abs(vs), 2)), this.spin[i]);
+      bw[k * 4 + 1] = v.rgb[0]; bw[k * 4 + 2] = v.rgb[1]; bw[k * 4 + 3] = v.rgb[2];
       const px = this._proxies.get(TYPES[v.type].name);
       if (px) { const pe = px.count++ * 16, PE = px.instanceMatrix.array; for (let j = 0; j < 16; j++) PE[pe + j] = E[e + j]; }
     }
     for (const m of [...this.hdMeshes, ...this.midMeshes]) if (m && m.count) {
-      m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true;
-      m.geometry.attributes.aBrake.needsUpdate = true; m.geometry.attributes.instancePrevMatrix.needsUpdate = true;
+      m.instanceMatrix.needsUpdate = true;
+      m.geometry.attributes.aBrakeW.needsUpdate = true; m.geometry.attributes.instancePrevMatrix.needsUpdate = true;
     }
   }
 
-  /** Parked cars: the nearest (hysteresis) are hidden in Props' batch and drawn from the HD / mid meshes here. */
+  /** Parked cars in a ring (_pickHD) are hidden in Props' batch and drawn from the HD / mid meshes here. */
   _parkedHD() {
     const K = this._pk;
     if (K) {
-      const H = this.hd, { P, sel, prev, dist } = K, cam = this._cam, n0 = P.ids.length, names = P.typeNames;
-      prev.set(sel); sel.fill(0);
-      for (let i = 0; i < n0; i++) dist[i] = K.ok[P.type[i]] ? Math.hypot(P.x[i] - cam.x, P.y[i] - cam.y, P.z[i] - cam.z) : Infinity;
-      this._ring(dist, prev, sel, 1, H.count, H.radius, 1.15, 0.87);
-      this._ring(dist, prev, sel, 2, H.midCount, H.midRadius, 1.1, 0.9);
-      for (let i = 0; i < n0; i++) if (sel[i]) {
-        const nm = names[P.type[i]];
-        const m = sel[i] === 1 ? this._ensure(K.hd, nm, nm, 'hd', H.count, [this.parkedMatHD, this.parkedGlassHD], `parked-hd-${nm}`, false, false)
-          : this._ensure(K.mid, nm, nm, 'mid', H.midCount, this.parkedMatHD, `parked-mid-${nm}`, false, false);
-        if (!m) sel[i] = 0;
-      }
+      const { P, sel, prev } = K, n0 = P.ids.length, names = P.typeNames;
       for (const m of K.hd.values()) m.count = 0;
       for (const m of K.mid.values()) m.count = 0;
       for (let i = 0; i < n0; i++) {
@@ -674,6 +792,63 @@ export class Traffic {
     this.beams.instanceMatrix.needsUpdate = true; this.pools.instanceMatrix.needsUpdate = true;
   }
 
+  // ================================================================ contact shadows
+  /** One instanced soft quad per car under its body: darker toward the middle, faded out by 80 m (no fog: it only darkens). */
+  _buildContact() {
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { uK: { value: 0.7 }, uFar: { value: SHADOW_R } },
+      vertexShader: `uniform float uFar; varying vec2 vU; varying float vF;
+        void main() { vU = uv; vec4 mv = modelViewMatrix * instanceMatrix * vec4( position, 1.0 );
+          vF = 1.0 - smoothstep( uFar * 0.7, uFar, -mv.z ); gl_Position = projectionMatrix * mv; }`,
+      fragmentShader: `uniform float uK; varying vec2 vU; varying float vF;
+        void main() { vec2 q = abs( vU - 0.5 ) * 2.0; vec2 e = max( q - vec2( 0.55, 0.72 ), 0.0 ) / vec2( 0.45, 0.28 );
+          float a = uK * vF * ( 1.0 - smoothstep( 0.0, 1.0, length( e ) ) ) * ( 0.7 + 0.3 * ( 1.0 - q.x ) );
+          gl_FragColor = vec4( 0.0, 0.0, 0.0, a ); }`,
+      transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8,
+    });
+    const m = this.contact = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), mat, SHADOW_MAX);
+    m.name = 'traffic-contact-shadows'; m.frustumCulled = false; m.count = 0; m.renderOrder = 1;
+    m.castShadow = false; m.receiveShadow = false;
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.group.add(m);
+  }
+
+  /** Contact shadows of the moving cars in view within SHADOW_R and the parked cars Props or a ring draws within SHADOW_PARKED_R. */
+  _updateContact(view) {
+    const M = this.contact, E = M.instanceMatrix.array, V = this.sim.vehicles, P = this.pp, A = this.act, cam = this._cam, FP = this._fp;
+    M.material.uniforms.uK.value = 0.7 + 0.2 * this.material.userData.u.uDark.value;
+    let n = 0;
+    const R2 = SHADOW_R * SHADOW_R;
+    for (let i = 0; i < V.length && n < SHADOW_MAX; i++) {
+      if (!A[i]) continue;
+      const q = i * 6, x = P[q], y = P[q + 1], z = P[q + 2], v = V[i];
+      if ((x - cam.x) ** 2 + (y - cam.y) ** 2 + (z - cam.z) ** 2 > R2 || (view && !inPlanes(FP, 24, x, y, z, v.L * 0.6 + 0.5))) continue;
+      const gs = Math.min(1, (this._lightT - this.born[i]) / GROW), sp = this._spec[v.type];
+      const yaw = P[q + 3], pitch = P[q + 4], ca = Math.cos(pitch), sa = Math.sin(pitch), cy = Math.cos(yaw), sy = Math.sin(yaw);
+      const sx = sp.W * 1.15 * gs, sz = sp.L * 1.08 * gs, e = n++ * 16;
+      E[e] = cy * sx; E[e + 1] = 0; E[e + 2] = -sy * sx; E[e + 3] = 0;
+      E[e + 4] = sy * sa; E[e + 5] = ca; E[e + 6] = cy * sa; E[e + 7] = 0;
+      E[e + 8] = ca * sy * sz; E[e + 9] = -sa * sz; E[e + 10] = ca * cy * sz; E[e + 11] = 0;
+      E[e + 12] = x + sy * sa * 0.03; E[e + 13] = y + ca * 0.03; E[e + 14] = z + cy * sa * 0.03; E[e + 15] = 1;
+    }
+    const Q = this.props && this.props.parked;
+    if (Q) {
+      const K = this._pk, m4 = this._cm || (this._cm = new THREE.Matrix4()), PR2 = SHADOW_PARKED_R * SHADOW_PARKED_R;
+      const sz = this._pkSize || (this._pkSize = Q.typeNames.map((nm) => VEHICLE_SPECS[nm] || VEHICLE_SPECS.sedan));
+      for (let j = 0; j < Q.ids.length && n < SHADOW_MAX; j++) {
+        if (Q.st[j] < 0 && !(K && K.sel[j])) continue;
+        const x = Q.x[j], y = Q.y[j], z = Q.z[j];
+        if ((x - cam.x) ** 2 + (y - cam.y) ** 2 + (z - cam.z) ** 2 > PR2 || (view && !inPlanes(FP, 24, x, y, z, 3))) continue;
+        Q.mesh.getMatrixAt(Q.ids[j], m4);
+        const S = m4.elements, sp = sz[Q.type[j]], sx = sp.W * 1.15, sl = sp.L * 1.08, e = n++ * 16;
+        for (let k = 0; k < 4; k++) { E[e + k] = S[k] * sx; E[e + 4 + k] = S[4 + k]; E[e + 8 + k] = S[8 + k] * sl; }
+        E[e + 12] = S[12] + S[4] * 0.03; E[e + 13] = S[13] + S[5] * 0.03; E[e + 14] = S[14] + S[6] * 0.03; E[e + 15] = 1;
+      }
+    }
+    M.count = n;
+    if (n) { M.instanceMatrix.clearUpdateRanges(); M.instanceMatrix.addUpdateRange(0, n * 16); M.instanceMatrix.needsUpdate = true; }
+  }
+
   /**
    * Draw the poses in `src` (POSE_STRIDE floats per vehicle), extrapolated by `ext` seconds (worker snapshots are one
    * frame old), packed into their type's instance slots per type in three tiers:
@@ -703,13 +878,14 @@ export class Traffic {
     const V = this.sim.vehicles, P = this.pp, act = this.act, TN = this._tierN, TI = this._tierIdx;
     TN.fill(0);
     this._builds = 0;
-    if (this.hd) this._pickHD(); // from the last presented poses: the same set is skipped below and drawn HD after
-    const hdSel = this.hd ? this._hdSel : null;
     // frustum planes as flat arrays (0: near cascade, 24: view, 48: far cascade): inlined sphere tests
     const FP = this._fp || (this._fp = new Float64Array(72));
     if (fN) loadPlanes(fN, FP, 0);
     if (fV) loadPlanes(fV, FP, 24);
     if (fF) loadPlanes(fF, FP, 48);
+    if (this.hd) this._pickHD(!!fV); // from the last presented poses: the same set is skipped below and drawn HD after
+    const hdSel = this.hd ? this._hdSel : null;
+    const dS = Math.max(0, this._lightT - this._spinT); this._spinT = this._lightT; // wheel roll since the last present
     for (let i = 0; i < V.length; i++) {
       const o = i * POSE_STRIDE;
       if (!(src[o + 8] & 1)) { act[i] = 0; continue; }
@@ -720,8 +896,11 @@ export class Traffic {
         const sp = src[o + 6], yr = src[o + 7], d = sp * ext, ym = yaw + yr * ext * 0.5;
         x -= Math.sin(ym) * d; z -= Math.cos(ym) * d; y += Math.tan(pitch) * d; yaw += yr * ext;
       }
+      if (src[o + 8] & 4 && this._lightT - this.born[i] > GROW) this.born[i] = this._lightT;
       const q = i * 6;
       P[q] = x; P[q + 1] = y; P[q + 2] = z; P[q + 3] = yaw; P[q + 4] = pitch; P[q + 5] = src[o + 5];
+      this.vel[i * 2] = src[o + 6]; this.vel[i * 2 + 1] = src[o + 7];
+      if (dS > 0) this.spin[i] = (this.spin[i] + src[o + 6] * dS / this._spec[v.type].wheelR) % (2 * Math.PI);
       act[i] = 1;
       if (!this.meshes[v.type]) continue;
       if (hdSel && hdSel[i]) continue; // drawn by the HD mesh (selection of the previous frame's poses)
@@ -748,9 +927,9 @@ export class Traffic {
         const cnt = TN[ti * 3 + g];
         for (let j = 0; j < cnt; j++) {
           const i = idx[g * stride + j], q = i * 6, v = V[i];
-          const yaw = P[q + 3], pitch = P[q + 4];
-          const ca = Math.cos(pitch), sa = Math.sin(pitch), cy = Math.cos(yaw), sy = Math.sin(yaw), e = k * 16;
-          E[e] = cy; E[e + 1] = 0; E[e + 2] = -sy; E[e + 3] = 0;
+          const yaw = P[q + 3], pitch = P[q + 4], gs = Math.min(1, (this._lightT - this.born[i]) / GROW);
+          const ca = Math.cos(pitch) * gs, sa = Math.sin(pitch) * gs, cy = Math.cos(yaw), sy = Math.sin(yaw), e = k * 16;
+          E[e] = cy * gs; E[e + 1] = 0; E[e + 2] = -sy * gs; E[e + 3] = 0;
           E[e + 4] = sy * sa; E[e + 5] = ca; E[e + 6] = cy * sa; E[e + 7] = 0;
           E[e + 8] = ca * sy; E[e + 9] = -sa; E[e + 10] = ca * cy; E[e + 11] = 0;
           E[e + 12] = P[q]; E[e + 13] = P[q + 1]; E[e + 14] = P[q + 2]; E[e + 15] = 1;
@@ -770,6 +949,7 @@ export class Traffic {
       if (col) { mesh.instanceColor.clearUpdateRanges(); mesh.instanceColor.addUpdateRange(0, n * 3); mesh.instanceColor.needsUpdate = true; }
     }
     if (this.hd) { this._presentHD(); this._parkedHD(); }
+    this._updateContact(!!fV);
   }
 
   // ================================================================ colliders
@@ -825,12 +1005,14 @@ export class Traffic {
     if (this.worker) { this.worker.terminate(); this.worker = null; }
     this.mode = 'main';
     for (const m of this.meshes) if (m) { m.geometry.dispose(); m.dispose && m.dispose(); }
-    const extra = [...(this.hdMeshes || []), ...(this.midMeshes || []), ...(this._proxies ? this._proxies.values() : []), ...(this._pk ? [...this._pk.hd.values(), ...this._pk.mid.values()] : [])];
+    const extra = [...(this.hdMeshes || []), ...(this.midMeshes || []), ...(this._warm || []), ...(this._proxies ? this._proxies.values() : []), ...(this._pk ? [...this._pk.hd.values(), ...this._pk.mid.values()] : [])];
     for (const m of extra) if (m) { m.geometry.dispose(); m.dispose && m.dispose(); }
     if (this._pk) { const P = this._pk.P; for (let i = 0; i < this._pk.sel.length; i++) if (this._pk.sel[i] && P.st[i] >= 0) P.mesh.setVisibleAt(P.ids[i], true); }
     for (const m of [this.materialHD, this.glassHD, this.parkedMatHD, this.parkedGlassHD, this.proxyMat]) if (m) m.dispose();
+    if (this.contact) { this.contact.geometry.dispose(); this.contact.material.dispose(); }
     if (this.beams) { this.beams.geometry.dispose(); this.beams.material.dispose(); this.pools.geometry.dispose(); this.pools.material.dispose(); }
     if (this.material) this.material.dispose();
+    if (this.far) this.far.dispose();
     if (this.group && this.group.parent) this.group.parent.remove(this.group);
   }
 }

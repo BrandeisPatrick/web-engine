@@ -1,4 +1,50 @@
 {
+ "atlanta-landmarks": {
+  "triangles": 26408,
+  "meshes": 22,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "atlanta-leaf-cards": {
+  "triangles": 2,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "atlanta-map": {
+  "ran": true
+ },
+ "atlanta-signs": {
+  "triangles": 2,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "building-kit": {
+  "triangles": 1640,
+  "meshes": 22,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "chicago-landmarks": {
+  "triangles": 18440,
+  "meshes": 15,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "chicago-map": {
+  "ran": true
+ },
  "engine-boat-ferry": {
   "triangles": 212,
   "meshes": 1,
@@ -271,6 +317,30 @@
  },
  "engine-furniture-utilityPoleTx": {
   "triangles": 218,
+  "meshes": 1,
+  "instanced": 1,
+  "instances": 1,
+  "skinned": 0,
+  "points": 0
+ },
+ "engine-loose-barrier": {
+  "triangles": 44,
+  "meshes": 1,
+  "instanced": 1,
+  "instances": 1,
+  "skinned": 0,
+  "points": 0
+ },
+ "engine-loose-cone": {
+  "triangles": 172,
+  "meshes": 1,
+  "instanced": 1,
+  "instances": 1,
+  "skinned": 0,
+  "points": 0
+ },
+ "engine-loose-drum": {
+  "triangles": 272,
   "meshes": 1,
   "instanced": 1,
   "instances": 1,
@@ -691,6 +761,14 @@
   "skinned": 0,
   "points": 0
  },
+ "miami-landmarks": {
+  "triangles": 15588,
+  "meshes": 11,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
  "miami-leafy_grass": {
   "triangles": 3968,
   "meshes": 1,
@@ -728,14 +806,6 @@
  },
  "miami-prop-chair": {
   "triangles": 120,
-  "meshes": 1,
-  "instanced": 1,
-  "instances": 1,
-  "skinned": 0,
-  "points": 0
- },
- "miami-prop-cone": {
-  "triangles": 44,
   "meshes": 1,
   "instanced": 1,
   "instances": 1,
@@ -1017,6 +1087,14 @@
   "skinned": 0,
   "points": 0
  },
+ "nyc-landmarks": {
+  "triangles": 14866,
+  "meshes": 9,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
  "nyc-leafy_grass": {
   "triangles": 3968,
   "meshes": 1,
@@ -1193,6 +1271,86 @@
   "meshes": 1,
   "instanced": 0,
   "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "roadside-kit": {
+  "triangles": 2950,
+  "meshes": 8,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "street-kit": {
+  "triangles": 1447,
+  "meshes": 22,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "vehicle-model-coupe": {
+  "triangles": 51974,
+  "meshes": 12,
+  "instanced": 2,
+  "instances": 2,
+  "skinned": 0,
+  "points": 0
+ },
+ "vehicle-model-crossover": {
+  "triangles": 49981,
+  "meshes": 12,
+  "instanced": 2,
+  "instances": 2,
+  "skinned": 0,
+  "points": 0
+ },
+ "vehicle-model-pickup-crew": {
+  "triangles": 56151,
+  "meshes": 12,
+  "instanced": 2,
+  "instances": 2,
+  "skinned": 0,
+  "points": 0
+ },
+ "vehicle-model-saloon": {
+  "triangles": 54342,
+  "meshes": 12,
+  "instanced": 2,
+  "instances": 2,
+  "skinned": 0,
+  "points": 0
+ },
+ "vehicle-model-step-van": {
+  "triangles": 37381,
+  "meshes": 12,
+  "instanced": 2,
+  "instances": 2,
+  "skinned": 0,
+  "points": 0
+ },
+ "vehicle-model-van-cargo-high": {
+  "triangles": 47680,
+  "meshes": 12,
+  "instanced": 2,
+  "instances": 2,
+  "skinned": 0,
+  "points": 0
+ },
+ "vehicle-model-van-cargo-low": {
+  "triangles": 44811,
+  "meshes": 12,
+  "instanced": 2,
+  "instances": 2,
+  "skinned": 0,
+  "points": 0
+ },
+ "vehicle-model-van-shuttle": {
+  "triangles": 50968,
+  "meshes": 12,
+  "instanced": 2,
+  "instances": 2,
   "skinned": 0,
   "points": 0
  }

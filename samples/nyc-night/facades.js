@@ -44,6 +44,11 @@ float nycLit(vec2 uv, vec2 id, float seed) {
   float single = step(1.0 - uLitFrac * 0.16 * occ, fHash(id + 3.7));
   return max(rowLit, single);
 }
+// nycLit's mean over a wall: the share of lit rooms a far facade glows with (Buildings.js band limits)
+float nycLitM(float seed) {
+  float occ = 0.3 + 1.4 * fract(seed * 7.13);
+  return 1.0 - (1.0 - 0.6 * clamp(uLitFrac * 0.42 * occ, 0.0, 1.0)) * (1.0 - clamp(uLitFrac * 0.16 * occ, 0.0, 1.0));
+}
 `;
 
 const GLASS_SKY = /* glsl */`
@@ -87,12 +92,16 @@ if (fGlass > 0.5 && uNycGrade.z > 0.0) {
       opp *= step(0.0, hg); // the street itself: dark (its own lamps below)
       sky = mix(sky, opp, wall);
     }
-    // the lamp heads, mirrored: a tight core and a soft halo (a pane is not optically flat)
+    // the lamp heads, mirrored: a tight core and a soft halo (a pane is not optically flat). Each lobe is widened by the
+    // spread of the reflected ray over the pixel, keeping its energy: a core narrower than the pixel's footprint (far
+    // panes, a pane's edge where the bow and the per-pane normal jump) glinted on and off as the camera moved
+    float rv = dot(fwidth(R), fwidth(R)) * 0.5;
+    float kC = 6000.0 / (1.0 + 6000.0 * rv), kH = 260.0 / (1.0 + 260.0 * rv);
     for (int i = 0; i < NYC_LAMPS; i++) {
       vec4 L = uNycLamps[i];
       vec3 d = L.xyz - vWPos; float dl = length(d);
       float c = max(dot(d / max(dl, 1e-3), R), 0.0);
-      sky += uNycLampCol * L.w * (exp(-(1.0 - c) * 6000.0) * 6.0 + exp(-(1.0 - c) * 260.0) * 0.12) * (1.0 - smoothstep(30.0, 90.0, dl));
+      sky += uNycLampCol * L.w * (exp(-(1.0 - c) * kC) * kC * 1e-3 + exp(-(1.0 - c) * kH) * kH * 4.6e-4) * (1.0 - smoothstep(30.0, 90.0, dl));
     }
   }
   totalEmissiveRadiance += sky * F * uNycGrade.z * fEnv;
@@ -168,7 +177,7 @@ export function gradeFacades(o) {
   setSky();
   // the engine's opt-in facade detail (Buildings.js): dim rooms, room spill, pane variation, shades, curtain-wall weathering
   if (o.detail !== false && world.mat.facadeSet) enableFacadeDetail(world.mat.facadeSet, o.detail || {});
-  for (const m of [world.mat.facade, world.mat.facadeWin]) {
+  for (const m of [world.mat.facade, world.mat.facadeWin, world.mat.facadeSet && world.mat.facadeSet.relief]) {
     if (!m) continue;
     const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey.bind(m);
     m.onBeforeCompile = (sh, r) => {
@@ -177,12 +186,18 @@ export function gradeFacades(o) {
       let f = sh.fragmentShader;
       f = rep(f, 'return fract(p.x * p.y); }\n', `return fract(p.x * p.y); }\n#define NYC_LAMPS ${NL}\n${GLSL_UNIFORMS}`, 'uniforms');
       // sparse, irregular lit windows (punched / texture windows), a warm or cool cast per building
-      f = rep(f, 'float lit = step(1.0 - litP, hp);', 'float lit = store > 0.5 ? step(1.0 - litP, hp) : nycLit(uv, id, vInfo.z);', 'lit');
+      f = rep(f, 'lit = step(1.0 - litP, hp);', 'lit = store > 0.5 ? step(1.0 - litP, hp) : nycLit(uv, id, vInfo.z);', 'lit');
       f = rep(f, 'step(0.72, fHash(id + 9.1))', 'step(0.7, mix(fHash(id + 9.1), fract(vInfo.z * 3.91), 0.8))', 'cast');
       f = rep(f, 'lc * lit * 0.62)', 'lc * lit * 0.62 * (0.3 + 1.2 * f.y * f.y))', 'far rooms');
+      // the same rooms' means for windows under a few pixels (lit share, the building's cast, the lit ceiling's 0.7)
+      f = rep(f, 'float litM = fAbove(1.0 - litP, 0.45);', 'float litM = store > 0.5 ? fAbove(1.0 - litP, 0.45) : nycLitM(vInfo.z);', 'lit mean');
+      f = rep(f, 'float coolM = 0.28;', 'float coolM = clamp((0.8 * fract(vInfo.z * 3.91) - 0.5) / 0.2, 0.0, 1.0);', 'cast mean');
+      f = rep(f, 'glowM * 0.62)', 'glowM * 0.62 * 0.7)', 'far rooms mean');
       // curtain walls
       f = rep(f, 'float lit = step(1.0 - uLitFrac * (0.6 + 0.9 * fract(vInfo.z * 5.7)), hp);', 'float lit = nycLit(vec2(g.x * 0.5, g.y), id, vInfo.z);', 'curtain lit');
       f = rep(f, 'lc * lit * 0.55)', 'lc * lit * 0.55 * (0.3 + 1.2 * fv * fv))', 'curtain far');
+      f = rep(f, 'float litM = fAbove(1.0 - uLitFrac * (0.6 + 0.9 * fract(vInfo.z * 5.7)), 0.25);', 'float litM = nycLitM(vInfo.z);', 'curtain lit mean');
+      f = rep(f, 'lcM * litM * 0.55)', 'lcM * litM * 0.55 * 0.7)', 'curtain far mean');
       // ceiling fixtures: not the same bright panel in every room
       f = rep(f, 'room += lc * glow * 1.4;', 'room += lc * glow * 1.4 * (0.15 + 1.1 * fHash(id + 11.3));', 'fixtures');
       f = rep(f, '+ lc * glow * 1.2;', '+ lc * glow * 1.2 * (0.15 + 1.1 * fHash(id + 11.3));', 'curtain fixtures');

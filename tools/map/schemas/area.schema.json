@@ -1,0 +1,30 @@
+{
+  "title": "area.json: the parts a map is baked from, and its starts",
+  "v": 1,
+  "file": "samples/<page>/area.json",
+  "writer": "by hand (docs/MAP_GUIDE.md, Shapes: growing a map past its box)",
+  "readers": "tools/bake-map.mjs --area (bake: charted, parts, starts of city.json v 2), tools/checks/area-vs-osm.mjs, the map inspector",
+  "type": "object",
+  "required": ["parts"],
+  "additionalProperties": false,
+  "properties": {
+    "about": { "$ref": "#/definitions/text" },
+    "parts": { "type": "array", "items": { "$ref": "#/definitions/part" }, "minItems": 1 },
+    "starts": { "type": "array", "items": { "$ref": "#/definitions/start" } }
+  },
+  "definitions": {
+    "part": {
+      "description": "core: the bake's box; a district is a ring or a circle [x, z, r]; a corridor every point within drive m of its line (ref: the highway's refs, several apart by ;)",
+      "type": "object", "required": ["name", "kind"], "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" }, "kind": { "enum": ["core", "district", "corridor"] },
+        "ring": { "$ref": "#/definitions/ring" },
+        "circle": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+        "line": { "$ref": "#/definitions/polyline" },
+        "ref": { "type": "string" },
+        "drive": { "type": "number", "min": 0 },
+        "backdrop": { "type": "number", "min": 0, "description": "read by nothing yet" }
+      }
+    }
+  }
+}

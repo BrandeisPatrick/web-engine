@@ -23,9 +23,7 @@
 // Reads from the car: velocity, quaternion, angularVelocity.y, steerLimit, slipPeakFront / slipPeakRear (outputs of
 // VehicleController; a car without steerLimit gets the raw input back), spec.axleFront / axleRear / tyreLowSpeed.
 // Deterministic (no randomness, no clock), no allocation per call, safe in Node.
-
-const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
-const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+import { clamp, smoothstep } from '../core/mathDet.js';
 
 /**
  * @typedef {object} SteeringAssistOptions

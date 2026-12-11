@@ -1,0 +1,11 @@
+{
+  "title": "<city>-routes.json: scripted drives, each the waypoints of one drive",
+  "v": 1,
+  "file": "tools/checks/data/<city>-routes.json (the plan moves them to samples/<page>/routes.json)",
+  "writer": "by hand, from the map (docs/MAP_GUIDE.md step 6)",
+  "readers": "tools/checks/drive.mjs (every key is a route)",
+  "description": "{ name: [[x, z], ...] }. drive.mjs reads every key as a route, so a v key would be driven: the file carries no v until drive.mjs skips it.",
+  "type": "object",
+  "propertyNames": { "pattern": "^[a-z0-9][a-z0-9-]*$" },
+  "additionalProperties": { "$ref": "#/definitions/polyline" }
+}
