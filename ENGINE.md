@@ -785,16 +785,18 @@ a game. In this repository the sets live per demo: `samples/public/miami/texture
 `.ktx2` twins and copies three's transcoder ([tools/README.md](tools/README.md)). The codec choices and their measured
 cost are in [the design notes](docs/DESIGN-NOTES.md#textures-pbr-sets-ktx2).
 
-### Materials synthesised at load (lab, `render/MaterialSynth.js`)
+### Materials synthesised at load (`render/MaterialSynth.js`)
 
-A texture-array layer with no photo set (every facade, roof and concrete layer of Chicago, which downloads none) is
-painted in JS at 256 px and nearest-tiled up to the array's size. With `TextureSets.configure({ synth: true })` (the
-city pages' `?synth=1`; off by default) a fragment shader draws each such layer at the array's own size instead, from
-the tile's size in metres: modular bricks with their joints, precast panels with reveals and tie holes, granite slabs,
-board-formed concrete, a felt roof, stucco, lap siding, corrugated sheet, slate, each with the normal its height
-implies, roughness and AO (`SYNTH_KINDS`: by the set's role, else its painter's kind). The texels are read back into
-the same arrays, so the materials, the compressor and the frame are unchanged and nothing is downloaded. Tintable
-sets are scaled to the photo sets' neutral mean from a 64 px pass. Numbers and pictures: docs/labs/detail-up-close.md.
+A texture-array layer with no photo set is otherwise painted in JS at 256 px and nearest-tiled up to the array's size:
+bricks half a metre long, concrete in visible squares. With `TextureSets.configure({ synth: true })` a fragment shader
+draws each such layer at the array's own size instead, from the tile's size in metres: modular bricks with their
+joints, precast panels with reveals and tie holes, granite slabs, board-formed concrete, a felt roof, stucco, lap
+siding, corrugated sheet, slate, each with the normal its height implies, roughness and AO (the kind by the set's role,
+else its painter's kind). The texels are read back into the same arrays, so the materials, the compressor and the frame
+cost are unchanged and nothing is downloaded. Tintable sets are scaled to the photo sets' neutral mean (sRGB 200) by a
+128 px pass drawn with the full size's texel widths. Chicago, which downloads no photo sets, has it on by default on
+both tiers; the city pages' `?synth=0` paints the layers in JS instead, `?synth=1` turns it on elsewhere. Checked by
+`test/browser/texture-compress.mjs` (two layers drawn, sized, not blank, the tinted one at the neutral mean).
 
 ### Textures compressed at load (`render/TextureCompress.js`)
 

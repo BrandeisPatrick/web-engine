@@ -54,6 +54,8 @@
 // load / errored / did not answer within 10 s (one console warning, then in-thread for the rest of the page).
 // stats: packMs of a procedural layer = its main-thread cost (whole generation in-thread, or dispatch + tiling),
 // procIn = 'worker' | 'main', workerMs = generation time in the worker; totals.procMs / workerMs / procWorker.
+// With TextureSets.options.synth (Chicago's default) no worker runs: such a layer is drawn on the GPU at the array's
+// size instead (MaterialSynth.js; procIn 'gpu', packMs = its draw and readback).
 import * as THREE from 'three';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { mulberry32, pfbm, hash2 } from './noise.js';
@@ -376,8 +378,8 @@ export const TextureSets = {
     manifestIds: false,    // opt-in: texture arrays take a role's set folder from the manifest's `id` (a game's own scans
                            // for an engine role) instead of the role's default id; false = as before
     workers: 3,            // RGBA transcode workers for the array path (KTX2Loader keeps its own pool of 4)
-    synth: false,          // lab: texture-array layers with no photo set drawn on the GPU at the array's size
-                           // (MaterialSynth.js) instead of painted at 256 px; the city pages' ?synth=1
+    synth: false,          // texture-array layers with no photo set drawn on the GPU at the array's size
+                           // (MaterialSynth.js) instead of painted in JS at 256 px; Chicago's default
     proceduralWorkers: true, // texture arrays: procedural layers generated in module workers (see header), true = up
                            // to 4 (hardwareConcurrency - 1), a number = at most that many, false = on the main thread
                            // as before. On by default although it is new behaviour, because only *where* the noise
@@ -884,7 +886,7 @@ export async function makeTextureArray(renderer, sets, { size = 1024, base = tex
   // main-thread cost of dispatching it }; the seed depends only on the layer index, the texels on kind / seed / tint
   const L = sets.length, proc = new Array(L).fill(null);
   const procSeed = (l) => 97 + l * 13;
-  const synth = !!(TextureSets.options.synth && renderer); // lab: the layers with no photo set drawn on the GPU (MaterialSynth.js)
+  const synth = !!(TextureSets.options.synth && renderer); // the layers with no photo set drawn on the GPU (MaterialSynth.js)
   const dispatch = (l) => {
     if (synth) return { job: null, ms: 0 };
     if (!proc[l]) { const t = performance.now(), s = sets[l], job = procJob(s.proc, procSeed(l), !!s.tint, l); proc[l] = { job, ms: performance.now() - t }; }
@@ -975,16 +977,14 @@ export async function makeTextureArray(renderer, sets, { size = 1024, base = tex
       for (const p of [dif, ao, nor, rough]) if (p) releaseArray(p.d); // each map's decoded pixels (16 MB at 2048): back now, not at a full collection
       if (stats[l]) stats[l].packMs += performance.now() - t; // canvas readback + packing
       loaded++;
+    } else if (synth) { // drawn on the GPU at S (MaterialSynth.js)
+      const t = performance.now(), st = stats[l] || (stats[l] = beginStat('array', `(${s.role})`));
+      synthLayer(renderer, s, S, procSeed(l), A, N, o);
+      st.packMs += performance.now() - t; st.procIn = 'gpu';
     } else {
       // procedural fallback at 256 px, nearest-tiled up to S: the worker's texels (dispatched earlier, normally done by
       // now), else generated here; only the tiling (and the dispatch) is main-thread time on the worker path
-      const d = dispatch(l), t0 = performance.now();
-      if (synth && synthLayer(renderer, s, S, procSeed(l), A, N, o)) {
-        const st = stats[l] || (stats[l] = beginStat('array', `(${s.role})`));
-        st.packMs += performance.now() - t0; st.procIn = 'gpu';
-        endStat(st, 'procedural');
-        continue;
-      }
+      const d = dispatch(l);
       let r = null;
       if (d.job) { try { r = await d.job; } catch (e) { warnProc(e && e.message ? e.message : e); } }
       if (r && !(r.pa && r.pa.length === PROC_PX * PROC_PX * 4 && r.pn && r.pn.length === PROC_PX * PROC_PX * 4)) r = null;

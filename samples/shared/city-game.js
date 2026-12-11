@@ -236,7 +236,8 @@ async function boot(game, tag) {
   });
   const { scene, camera, renderer } = Object.assign(game, { scene: engine.scene, camera: engine.camera, renderer: engine.renderer });
   if (city.textures) TextureSets.configure(city.textures(game));
-  if (flag('synth')) TextureSets.configure({ synth: true }); // lab A/B: materials synthesised on the GPU (render/MaterialSynth.js)
+  // ?synth=0|1: the layers with no photo set drawn on the GPU at load or painted in JS (render/MaterialSynth.js), for an A/B
+  if (params.has('synth')) TextureSets.configure({ synth: flag('synth') });
   // desktop: the tier's anisotropy (CITY_DESKTOP above); mobile keeps the GPU's
   if (game.desk) TextureSets.configure({ maxAnisotropy: S.textures.anisotropy });
   // the textures painted at load into GPU blocks before the first frame (?set=textures.compress:false for the A/B; 'etc' or

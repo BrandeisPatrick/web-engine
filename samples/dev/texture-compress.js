@@ -1,9 +1,11 @@
 // The GPU block encoder (src/render/TextureCompress.js) on known 256 px images, every kind, each family this browser
 // exposes (?family=bc|etc to pick one): window.__tc = { ready, exposed, results }, one result per (image, kind,
 // family) with the GPU-decoded PSNR, the mip levels' byte lengths and, base64, the source pixels and level 0's blocks
-// (test/browser/texture-compress.mjs decodes them in its reference decoders and compares).
+// (test/browser/texture-compress.mjs decodes them in its reference decoders and compares). window.__tc.synth: two
+// layers drawn by the material synthesiser (render/MaterialSynth.js), a brick and a tintable concrete, per layer where
+// it was made ('gpu'), the albedo's mean and spread and the normal map's spread.
 import * as THREE from 'three';
-import { compressTexture, compressFormats } from '@vibe/engine/render';
+import { compressTexture, compressFormats, makeTextureArray, TextureSets } from '@vibe/engine/render';
 
 const S = 256;
 const renderer = new THREE.WebGLRenderer();
@@ -77,8 +79,14 @@ async function run() {
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map: arr.isCompressedArrayTexture ? null : arr }));
     const sc = new THREE.Scene(); sc.add(mesh); renderer.render(sc, new THREE.Camera());
   }
+  TextureSets.configure({ synth: true });
+  const sets = [{ role: 'brick_red', size: 2.5, proc: 'brick' }, { role: 'concrete_rough', size: 2.71, tint: true, proc: 'concrete' }];
+  const syn = await makeTextureArray(renderer, sets, { size: S, manifest: null, free: false });
+  const { width, height, depth } = syn.albedo.image, layer = (d, l) => d.subarray(l * S * S * 4, (l + 1) * S * S * 4);
+  const spread = (d, c) => { let m = 0, q = 0; for (let i = c; i < d.length; i += 4) { m += d[i]; q += d[i] * d[i]; } m /= d.length / 4; return [Math.round(m), Math.round(Math.sqrt(q / (d.length / 4) - m * m))]; };
+  const synth = { size: [width, height, depth], layers: [0, 1].map((l) => { const a = layer(syn.albedo.image.data, l), n = layer(syn.normal.image.data, l); return { by: TextureSets.stats.sets[`array:(${sets[l].role})`].procIn, mean: [0, 1, 2].map((c) => spread(a, c)[0]), sd: spread(a, 1)[1], nsd: spread(n, 0)[1] }; }) };
   const gl = renderer.getContext();
-  window.__tc = { ready: true, exposed: compressFormats(renderer).exposed, families: fams, glError: gl.getError(), renderer: gl.getParameter(gl.RENDERER), results: out };
+  window.__tc = { ready: true, exposed: compressFormats(renderer).exposed, families: fams, glError: gl.getError(), renderer: gl.getParameter(gl.RENDERER), results: out, synth };
   document.getElementById('out').textContent = out.map((r) => `${r.family} ${r.img}.${r.kind} ${r.format || ''} ${r.error || `${r.psnr} dB ${r.ms} ms`}`).join('\n');
 }
 run().catch((e) => { window.__tc = { ready: true, fatal: String(e && e.stack || e) }; document.getElementById('out').textContent = String(e && e.stack || e); });
