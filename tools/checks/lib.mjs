@@ -5,14 +5,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { fileURLToPath } from 'node:url';
-import { parseArgs, startVite, serveStatic, builtDist, launchChrome, headlessArgs, resolvePage, watchErrors, loadSample, pageTotals, formatTable } from '../../test/browser/playwright.config.mjs';
+import { repoRoot, parseArgs, startVite, serveStatic, builtDist, launchChrome, headlessArgs, resolvePage, watchErrors, loadSample, pageTotals, formatTable } from '../../test/browser/playwright.config.mjs';
 import { CITY_PAGE, mapEdits } from '../map-edits.mjs';
 
 export { parseArgs, CITY_PAGE, mapEdits }; // (a city's designed-map edits: tools/map-edits.mjs)
 // the browser harness's helpers, for the checks (tools/ reaches test/browser through this file only: docs/bigmaps/layers.md)
-export { serveStatic, builtDist, launchChrome, headlessArgs, watchErrors, loadSample, pageTotals, formatTable };
-export const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
+export { repoRoot, serveStatic, builtDist, launchChrome, headlessArgs, watchErrors, loadSample, pageTotals, formatTable };
 
 /** The output folder (and a sub-folder of it), created. */
 export function outDir(...sub) {

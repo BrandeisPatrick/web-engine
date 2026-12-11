@@ -36,7 +36,7 @@ import * as THREE from 'three';
 import { ktx2Support } from '../render/TextureSets.js';
 import { markCompressible } from '../render/TextureCompress.js';
 import { kitStretch } from './BuildingKit.js';
-import { hash2, mulberry32, pointInRing } from './geom.js';
+import { hash2, mulberry32, pointInRing, signedArea } from './geom.js';
 
 /** How a face shows its cell and lights at night. */
 export const SIGN_MODES = { PANEL: 0, LIT: 1, LETTERS: 2, HALO: 3, NEON: 4, LED: 5, CROWN: 6 };
@@ -82,7 +82,6 @@ export async function loadSigns(base, { renderer, tier = 'desktop', anisotropy =
 const lin = (hex) => new THREE.Color(hex); // three reads a hex as sRGB: the colour is linear (as the atlas samples)
 const lum = (c) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
 const sat = (c) => 1 - Math.min(c.r, c.g, c.b) / Math.max(c.r, c.g, c.b, 1e-4);
-const tint = (t) => new THREE.Color((t >> 16 & 255) / 255, (t >> 8 & 255) / 255, (t & 255) / 255).convertSRGBToLinear();
 
 /** Shuffled copy (seeded). */
 function shuffle(a, rnd) { const b = a.slice(); for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; }
@@ -231,7 +230,7 @@ export class Signs {
           const x0 = kitStretch(meta, F[0], F[1], W, H)[0], x1 = kitStretch(meta, F[3], F[4], W, H)[0];
           const ox = A[o + 4], oz = A[o + 5], rx = oz, rz = -ox, xc = (x0 + x1) / 2 * kx, yc = (F[1] + F[4]) / 2 * ky, zc = F[5] * kz + PROUD;
           const f = this._face(A[o + 1] + rx * xc + ox * zc, A[o + 2] + yc, A[o + 3] + rz * xc + oz * zc, rx, rz, (x1 - x0) * Math.abs(kx), (F[4] - F[1]) * ky, s, seed, this.range);
-          if (s.mode === M.LETTERS || s.mode === M.HALO) f.back = tint(A[o + 14]).multiplyScalar(0.7); // channel letters on the band's own paint
+          if (s.mode === M.LETTERS || s.mode === M.HALO) f.back = lin(A[o + 14]).multiplyScalar(0.7); // channel letters on the band's own paint
           out.push(f);
         }
       }
@@ -270,7 +269,7 @@ export class Signs {
       }
       if (!top) continue;
       taken.add(top);
-      const p = top.p, n = p.length, cw = ccw(p) ? 1 : -1, edges = [];
+      const p = top.p, n = p.length, cw = signedArea(p) > 0 ? 1 : -1, edges = [];
       for (let i = 0; i < n; i++) {
         const a = p[i], c = p[(i + 1) % n], L = Math.hypot(c[0] - a[0], c[1] - a[1]);
         if (L > 12) edges.push({ a, c, L, nx: (c[1] - a[1]) / L * cw, nz: -(c[0] - a[0]) / L * cw });
@@ -365,7 +364,6 @@ export class Signs {
 }
 
 const mid = (p) => [p.reduce((s, q) => s + q[0], 0) / p.length, p.reduce((s, q) => s + q[1], 0) / p.length];
-const ccw = (p) => { let a = 0; for (let i = 0; i < p.length; i++) { const q = p[i], r = p[(i + 1) % p.length]; a += q[0] * r[1] - r[0] * q[1]; } return a > 0; };
 const hashKey = (s) => [...String(s)].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 2166136261);
 
 /**
@@ -442,7 +440,7 @@ export function screenSpots(world, { road, cross = null, at = { x: 0, z: 0 }, ra
     if (!(b.h >= 10)) continue;
     const g = (facade || engine)(b, i, engine);
     if (!g || g.relief) continue;
-    const fp = g.fp || { outer: b.p, base: null, h: Number(b.h) }, ring = fp.outer, cw = ccw(ring) ? 1 : -1;
+    const fp = g.fp || { outer: b.p, base: null, h: Number(b.h) }, ring = fp.outer, cw = signedArea(ring) > 0 ? 1 : -1;
     const bw0 = g.bayW || 0, fh = g.fh || 0, gH = g.gH ?? fh;
     for (let k = 0; k < ring.length; k++) {
       const a = ring[k], c = ring[(k + 1) % ring.length], L = Math.hypot(c[0] - a[0], c[1] - a[1]);
