@@ -402,9 +402,9 @@ function segEdges(R, pp) {
 }
 const plainEdges = (hw) => [-hw, hw, 0, -hw, hw, 0];
 /**
- * A ribbon part's inputs (ribbon()'s arguments after B) packed into one Float64Array, so that the road surface's plan
- * holds no road objects (RoadPaving: what a tile draws is read back from it, the same numbers): a header, then the
- * points, their arc lengths and mitres, the heights, the deck's foot zone, the edges, the junctions and the white edge.
+ * A ribbon part's inputs (ribbonPart's arguments after rank) packed into one Float64Array, so that the road surface's
+ * plan holds no road objects (RoadPaving: ribbon() draws a tile's part from these numbers): a header, then the points,
+ * their arc lengths and mitres, the heights, the deck's foot zone, the edges, the junctions and the white edge.
  */
 const RB_HEAD = 14;
 /** What dropPlan keeps (with every number, text and function). */
@@ -422,23 +422,6 @@ function packRibbon(pts, pp, hs, st, ints, zone, E, white, kerb, apron, use) {
   for (let k = 0; k < nW; k++) { F[o++] = white[k][0]; F[o++] = white[k][1]; }
   return F;
 }
-/** packRibbon's arguments back: [pts, pp, hs, st, ints, zone, E, white, kerb, apron, use]. */
-function unpackRibbon(F) {
-  const n = F[0], nI = F[1], f = F[2], nW = F[3];
-  const pts = new Array(n), s = new Array(n), m = new Array(n);
-  let o = RB_HEAD;
-  for (let i = 0; i < n; i++) { pts[i] = [F[o], F[o + 1]]; s[i] = F[o + 2]; m[i] = [F[o + 3], F[o + 4]]; o += 5; }
-  const hs = f & 1 ? Array.from(F.subarray(o, (o += n))) : null, zone = f & 2 ? Array.from(F.subarray(o, (o += n)), Boolean) : null;
-  let E = null;
-  if (f & 4) { E = new Array(n - 1); for (let i = 0; i + 1 < n; i++, o += 6) E[i] = Array.from(F.subarray(o, o + 6)); }
-  const ints = new Array(nI);
-  for (let k = 0; k < nI; k++, o += 4) ints[k] = { s: F[o], r: F[o + 1], a: F[o + 2], b: F[o + 3] };
-  let white = null;
-  if (nW >= 0) { white = new Array(nW); for (let k = 0; k < nW; k++, o += 2) white[k] = [F[o], F[o + 1]]; }
-  const st = { hw: F[4], lanes: F[5], oneway: F[6] === 1, markings: F[7], parkW: F[8], sh: [F[9], F[10]] };
-  return [pts, { s, m }, hs, st, ints, zone, E, white, !!(f & 8), F[11], F[12]];
-}
-
 /** The box of points [[x, z]...] as x0, z0, x1, z1 (a paving part's cover). */
 export function boxOf(Q) {
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
@@ -902,12 +885,12 @@ export class RoadNetwork {
 
   /**
    * The road surface's piece for a ribbon (paving: who keeps the ground, then a part that draws it), covered segment
-   * by segment. tier: 2 a road with markings, 1 without; rank: its class (a ramp half a class below); the arguments
-   * after B as ribbon() takes them.
+   * by segment. tier: 2 a road with markings, 1 without; rank: its class (a ramp half a class below); the rest:
+   * ribbon()'s inputs, packed (packRibbon).
    */
   ribbonPart(tier, rank, pts, pp, hs, st, ints, zone = null, E = null, white = null, kerb = false, apron = 0, use = 0) {
     const V = this.paving, F = packRibbon(pts, pp, hs, st, ints, zone, E, white, kerb, apron, use);
-    const g = V.part(V.piece(tier, rank, st.hw), (B) => this.ribbon(B, ...unpackRibbon(F)));
+    const g = V.part(V.piece(tier, rank, st.hw), (B) => this.ribbon(B, F));
     for (let i = 0; i + 1 < pts.length; i++) V.cover(g, ...boxOf(segQuad(pts, pp, E, i, st.hw)));
     return g;
   }
@@ -1002,40 +985,42 @@ export class RoadNetwork {
 
   // ---------------------------------------------------------------- carriageway ribbon
   /**
-   * E: segEdges (null: +-hw); white: [[s0, s1]] where the left edge line is white (a gore beside it); kerb: a kerbed
-   * street (its gutter pan); apron: a driveway's concrete apron this deep past each junction's edge (m, its sidewalk);
-   * use: the road's own marks (RoadMarkings.js laneUse).
+   * A carriageway's ribbon from its packed numbers F (packRibbon of ribbonPart's arguments): E: segEdges (none: +-hw);
+   * white: [[s0, s1]] where the left edge line is white (a gore beside it); kerb: a kerbed street (its gutter pan);
+   * apron: a driveway's concrete apron this deep past each junction's edge (m, its sidewalk); use: the road's own marks
+   * (RoadMarkings.js laneUse).
    */
-  ribbon(B, pts, pp, hs, st, ints, zone = null, E = null, white = null, kerb = false, apron = 0, use = 0) {
-    const n = pts.length;
-    const lanes = st.lanes, ow = st.oneway ? 1 : 0, mode = st.markings, hw = st.hw, pw = st.parkW, sh = st.sh;
+  ribbon(B, F) {
+    const n = F[0], nI = F[1], f = F[2], nW = F[3], hw = F[4], lanes = F[5], ow = F[6], mode = F[7], pw = F[8], sh = [F[9], F[10]];
+    const hs = f & 1, zone = f & 2, kerb = f & 8, apron = F[11], use = F[12];
+    // offsets: the heights, the foot zone, the edges (6 a segment), the junctions (s, r, a, b), the white edge (s0, s1)
+    const H = RB_HEAD + 5 * n, Z = H + (hs ? n : 0), E = Z + (zone ? n : 0), I = E + (f & 4 ? 6 * (n - 1) : 0), W = I + 4 * nI;
     const yBase = 0.05;
-    let ip = 0;
     for (let i = 0; i < n - 1; i++) {
-      const s0 = pp.s[i], s1 = pp.s[i + 1];
-      while (ip < ints.length && ints[ip].s < s0 - 1e-6) ip++;
-      // previous intersection: last with s <= s0; next: first with s >= s1
-      let prev = null, next = null;
-      for (let q = ints.length - 1; q >= 0; q--) if (ints[q].s <= s0 + 1e-6) { prev = ints[q]; break; }
-      for (let q = 0; q < ints.length; q++) if (ints[q].s >= s1 - 1e-6) { next = ints[q]; break; }
-      const sp = prev ? prev.s : -1e5, rp = prev ? prev.r : 0, sn = next ? next.s : 1e5, rn = next ? next.r : 0;
-      const a = pts[i], b = pts[i + 1], ma = pp.m[i], mb = pp.m[i + 1], e = E ? E[i] : null;
-      const lA = e ? e[0] : -hw, rA = e ? e[1] : hw, lB = e ? e[3] : -hw, rB = e ? e[4] : hw;
-      const P0 = [a[0] + ma[0] * lA, a[1] + ma[1] * lA], P1 = [a[0] + ma[0] * rA, a[1] + ma[1] * rA];
-      const P2 = [b[0] + mb[0] * lB, b[1] + mb[1] * lB], P3 = [b[0] + mb[0] * rB, b[1] + mb[1] * rB];
+      const o = RB_HEAD + 5 * i, s0 = F[o + 2], s1 = F[o + 7]; // a point: x, z, s, mitre x, mitre z
+      // previous intersection: last with s <= s0; next: first with s >= s1 (their offsets)
+      let prev = -1, next = -1;
+      for (let q = nI - 1; q >= 0; q--) if (F[I + 4 * q] <= s0 + 1e-6) { prev = I + 4 * q; break; }
+      for (let q = 0; q < nI; q++) if (F[I + 4 * q] >= s1 - 1e-6) { next = I + 4 * q; break; }
+      const sp = prev >= 0 ? F[prev] : -1e5, rp = prev >= 0 ? F[prev + 1] : 0, sn = next >= 0 ? F[next] : 1e5, rn = next >= 0 ? F[next + 1] : 0;
+      const e = f & 4 ? E + 6 * i : -1;
+      const lA = e >= 0 ? F[e] : -hw, rA = e >= 0 ? F[e + 1] : hw, lB = e >= 0 ? F[e + 3] : -hw, rB = e >= 0 ? F[e + 4] : hw;
+      const P0 = [F[o] + F[o + 3] * lA, F[o + 1] + F[o + 4] * lA], P1 = [F[o] + F[o + 3] * rA, F[o + 1] + F[o + 4] * rA];
+      const P2 = [F[o + 5] + F[o + 8] * lB, F[o + 6] + F[o + 9] * lB], P3 = [F[o + 5] + F[o + 8] * rB, F[o + 6] + F[o + 9] * rB];
       // profile: ac runs over the lane frame (its shift removed); [eR, eL, white]: the carriageway beyond the frame
       // flags (RoadMaterial.js): 1 white left edge, 2 kerbed street (gutter pan, drains), 4 bridge deck (joints), 8 x a
       // driveway's apron depth in decimetres
-      const wh = white && white.some(([w0, w1]) => (s0 + s1) / 2 > w0 && (s0 + s1) / 2 < w1) ? 1 : 0;
-      const flags = wh + (kerb ? 2 : 0) + (hs && !(zone && (zone[i] || zone[i + 1])) ? 4 : 0) + 8 * Math.round(apron * 10);
-      const fA = e ? e[2] : 0, fB = e ? e[5] : 0;
-      const xA = [e ? rA - fA - hw : 0, e ? fA - lA - hw : 0, flags], xB = [e ? rB - fB - hw : 0, e ? fB - lB - hw : 0, flags];
-      const x4 = [(next && next.a) || 0, (prev && prev.b) || 0, use]; // the marks (RoadMarkings.js)
+      let wh = 0;
+      for (let k = 0; k < nW; k++) if ((s0 + s1) / 2 > F[W + 2 * k] && (s0 + s1) / 2 < F[W + 2 * k + 1]) { wh = 1; break; }
+      const flags = wh + (kerb ? 2 : 0) + (hs && !(zone && (F[Z + i] || F[Z + i + 1])) ? 4 : 0) + 8 * Math.round(apron * 10);
+      const fA = e >= 0 ? F[e + 2] : 0, fB = e >= 0 ? F[e + 5] : 0;
+      const xA = [e >= 0 ? rA - fA - hw : 0, e >= 0 ? fA - lA - hw : 0, flags], xB = [e >= 0 ? rB - fB - hw : 0, e >= 0 ? fB - lB - hw : 0, flags];
+      const x4 = [next >= 0 ? F[next + 2] : 0, prev >= 0 ? F[prev + 3] : 0, use]; // the marks (RoadMarkings.js)
       // decks: flat cross-section at the solved deck height; ground roads: sampled from the ground
       // surface (whose road corridors are flattened to the centre-line profile) so it never pokes through;
       // a deck's ramp-foot zone (zone[k]) is ground too, ZONE_LIFT above the street it runs over
-      const flat = (k) => hs && !(zone && zone[k]);
-      const yv = (P, k) => (flat(k) ? hs[k] : hs ? this.top(P[0], P[1]) + ZONE_LIFT : this.gh(P[0], P[1])) + yBase;
+      const flat = (k) => hs && !(zone && F[Z + k]);
+      const yv = (P, k) => (flat(k) ? F[H + k] : hs ? this.top(P[0], P[1]) + ZONE_LIFT : this.gh(P[0], P[1])) + yBase;
       const nv = (P, k) => (flat(k) ? null : this.gn(P[0], P[1]));
       const v0 = B.v(P0[0], yv(P0, i), P0[1], lA - fA, s0, hw, pw, lanes, ow, mode, sp, rp, sn, rn, nv(P0, i), xA, sh, x4);
       const v1 = B.v(P1[0], yv(P1, i), P1[1], rA - fA, s0, hw, pw, lanes, ow, mode, sp, rp, sn, rn, nv(P1, i), xA, sh, x4);
