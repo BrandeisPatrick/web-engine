@@ -89,6 +89,8 @@ varying vec3 vWall; // street height, overhang (AO) height, 1 = wall vertex
 varying vec2 vSk;   // the sky occlusion (BuildingBuilder.skyAt): the neighbours' height over the street (0.5 m), their distance (m)
 #endif
 float fHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+// value noise on fHash's lattice: as fHash on average, but smooth (no cell edges up close)
+float fVn(vec2 p) { vec2 i = floor(p), f = fract(p); f *= f * (3.0 - 2.0 * f); return mix(mix(fHash(i), fHash(i + vec2(1.0, 0.0)), f.x), mix(fHash(i + vec2(0.0, 1.0)), fHash(i + 1.0), f.x), f.y); }
 // Band limits (what a mip-mapped texture gives for free): a term that changes within a pixel's footprint is filtered
 // to it, keeping its mean, so a far facade shows the near one's average instead of sparkling under TAA's jitter.
 // fPulse: the share of [x - fw, x + fw] covered by bars of half-width w round every integer (a hard edge near, 2w far)
@@ -506,9 +508,8 @@ if (fMode == 0 || fMode == 2) {
 }
 if (vWall.z > 0.5) {
   float hs = vWPos.y - vWall.x;                                   // height above the street
-  float streak = fHash(vec2(floor(vWuv.x * 2.3), 7.0));
-  float gr = 1.0 - smoothstep(0.03, 0.55 + 1.1 * streak, hs);     // splash / dirt band, ragged top
-  gr *= 0.8 + 0.4 * fHash(floor(vWuv * vec2(5.0, 9.0)));
+  // splash / dirt band to 1.65 m: a ragged top and a mottle, smooth noise (hash cells read as 20 x 11 cm blocks up close)
+  float gr = hs < 1.65 ? (1.0 - smoothstep(0.03, 0.55 + 1.1 * fVn(vec2(vWuv.x * 2.3, 7.0)), hs)) * (0.8 + 0.4 * fVn(vWuv * vec2(5.0, 9.0))) : 0.0;
   float ao = vWall.y > -1e3 ? smoothstep(vWall.y - 1.6, vWall.y, vWPos.y) * (1.0 - smoothstep(vWall.y, vWall.y + 0.08, vWPos.y)) : 0.0;
   if (fGlass < 0.5) {
     fCol *= (1.0 - 0.34 * gr) * mix(vec3(1.0), vec3(0.94, 0.9, 0.84), gr) * (1.0 - 0.36 * ao);
@@ -522,7 +523,7 @@ if (vWall.z > 0.5) {
     if (fGlass < 0.5) {
       float gB = uFd2.y * (0.45 + 0.8 * fract(vInfo.z * 4.31)); // this building's dirt: neighbours differ
       float col = mix(fHash(vec2(floor(gx), vInfo.z * 7.0)), 0.5, far);
-      float foot = 1.0 - smoothstep(0.2, 1.0 + 1.6 * col, hs);  // splash and soot at the foot, a ragged top
+      float foot = 1.0 - smoothstep(0.2, 1.0 + 1.6 * mix(fVn(vec2(gx, vInfo.z * 7.0)), 0.5, far), hs); // splash and soot at the foot, a ragged top
       float gf = 1.0 - smoothstep(3.0, 5.0, hs);                 // the ground floor a shade darker
       // rain runs down from the cornice (the overhang line) in streaks, 2 to 7 m
       float uc = vWall.y > -1e3 ? (1.0 - smoothstep(0.0, 2.0 + 5.0 * col, vWall.y - vWPos.y)) * step(vWPos.y, vWall.y) : 0.0;

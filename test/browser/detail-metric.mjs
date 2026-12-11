@@ -157,7 +157,7 @@ async function measureView(id) {
   await context.addInitScript(trackTextures);
   const page = await context.newPage(), errors = watchErrors(page);
   try {
-    const s = await loadSample(page, `${vite.base}${pagePath}?bench=1&size=${size.w}x${size.h}&quality=${v.tier}`, errors);
+    const s = await loadSample(page, `${vite.base}${pagePath}?bench=1&size=${size.w}x${size.h}&quality=${v.tier}${typeof args.query === 'string' ? `&${args.query}` : ''}`, errors);
     if (s.status !== 'ready') throw new Error(`${id}: ${s.note}${errors.length ? `\n  ${errors.join('\n  ')}` : ''}`);
     if (!await evalStep(page, errors, s, pageSetup, `${vite.base}${MODULE}`, { what: 'setup' })) throw new Error(`${id}: the measuring module loaded another three.js than the page's`);
     const poses = await evalStep(page, errors, s, () => window.__sample.poses.slice(), undefined, { what: 'poses' });

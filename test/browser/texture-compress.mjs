@@ -3,7 +3,9 @@
 // family this Chrome exposes (BC1 / BC3 / BC5 / BC4, ETC2 / ETC2+EAC / EAC RG11 / R11) plus a two-layer array, and
 // reports each one's error as the GPU decodes it. Here small reference decoders (this file) decode the same blocks:
 // the picture's error must stay under its bound, the reference must agree with the hardware (the block layout is
-// right), and every mip level must be there with its exact byte length. Prints a table. Needs Chrome and the GPU.
+// right), and every mip level must be there with its exact byte length. The material synthesiser (MaterialSynth.js):
+// a brick and a tintable concrete layer drawn on the GPU, sized, not blank (albedo and normal map vary), the concrete
+// at the neutral mean (sRGB 200). Prints a table. Needs Chrome and the GPU.
 //   node test/browser/texture-compress.mjs [--family=bc|etc]
 import { startVite, launchChrome, watchErrors, parseArgs, formatTable } from './playwright.config.mjs';
 import { clamp } from '../../src/core/mathDet.js';
@@ -140,6 +142,10 @@ try {
     rows.push(row);
   }
   console.log(formatTable(rows));
+  const sy = tc.synth, bad = sy.size.join() !== '256,256,2' ? `size ${sy.size.join(' x ')}` : sy.layers.map((l, i) => (l.by !== 'gpu' ? `layer ${i} made by '${l.by}', not the GPU` : l.sd < 6 ? `layer ${i} blank (albedo spread ${l.sd})`
+    : l.nsd < 1 ? `layer ${i} flat (normal spread ${l.nsd})` : i === 1 && l.mean.some((m) => Math.abs(m - 200) > 10) ? `tinted layer's mean ${l.mean.join('/')} (want 200)` : '')).filter(Boolean).join(', ');
+  console.log(`\nsynthesised layers: ${sy.layers.map((l) => `mean ${l.mean.join('/')} spread ${l.sd}, normal spread ${l.nsd}`).join('; ')}`);
+  if (bad) { console.log(`FAIL: synthesiser: ${bad}`); failed++; }
   if (errors.length) { console.log(`FAIL: page errors: ${errors.join(' | ')}`); failed++; }
 } catch (e) {
   console.log(`FAIL: ${e.message}`); failed++;

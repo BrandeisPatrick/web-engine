@@ -1,6 +1,24 @@
 # Changelog
 
 ## Unreleased
+- Chicago's materials are drawn on the GPU at load (`render/MaterialSynth.js`; ENGINE.md "Materials synthesised at
+  load"). Chicago downloads no photo sets, so every facade, roof and ground layer of its texture arrays was painted in
+  JS at 256 px and nearest-tiled up to 1024: bricks half a metre long, concrete in visible squares. Now each layer is
+  drawn at the array's size from the tile's real size in metres (modular bricks with their joints, precast panels,
+  granite, board-formed concrete, felt, stucco, lap siding, corrugated sheet, slate), with the normal its height
+  implies, roughness and AO, and read back into the same arrays. On by default in Chicago on both tiers; `?synth=0`
+  paints the layers in JS as before, `?synth=1` turns it on in another city. The tintable concretes are held to the
+  photo sets' neutral mean (the lab version measured it at a size whose texel widths differed and came out up to a
+  fifth too bright), and the concrete's board grain is toned down to read as cast concrete. Measured on the M4 Mac
+  mini, base 291d6565 against the tip, alternated: the GPU ms of Chicago's six bench poses the same (within 0.03 ms
+  in the quiet pair of runs), the texture memory the same (the same arrays: 72 MB desktop, 55 MB phone after
+  compression), nothing more downloaded; the arrays are ready about 90 ms later (main thread 14 to about 130 ms, the
+  painters' 200 ms in workers gone) and the page's ready time within load-to-load noise on both tiers. A 2,048 px
+  desktop array was tried and not kept: 0.7 s more to ready, 90 MB more GPU memory and 300 MB more heap at ready, for
+  texels finer than the screen's pixels past about 5 m. `test/browser/texture-compress.mjs` checks the synthesiser
+  (two layers drawn on the GPU, sized, not blank, the tinted one at the neutral mean).
+- The dirt band at the foot of every wall (all cities) is smooth noise of the same mean darkness instead of hash cells
+  that read as 20 x 11 cm blocks up close (`src/world/Buildings.js`, the facade shader and the massing's foot).
 - The road plan is let go of after the load, all but what play reads (`RoadNetwork.dropPlan`, at MapWorld's first
   update; ENGINE.md "Sectors"). It is still solved whole at load (its junctions, decks and cuts cross any tile line);
   then each part of the road surface keeps its own numbers in one Float64Array, decoded inside the tile's build steps,
