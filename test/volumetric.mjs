@@ -14,6 +14,7 @@ import { VolumetricPass, VOLUMETRIC_DEFAULTS } from '../src/render/passes/Volume
 import { CameraHistory } from '../src/render/CameraHistory.js';
 import { Atmosphere } from '../src/render/Atmosphere.js';
 import { cascadeShadowChunkText } from '../src/render/shadowCascade.js';
+import { clamp } from '../src/core/mathDet.js';
 
 let failures = 0, passed = 0;
 const results = [];
@@ -25,7 +26,6 @@ function check(name, ok, detail = '') {
 const throws = (fn, re) => { try { fn(); return false; } catch (e) { return re ? re.test(e.message) : true; } };
 const rel = (a, b) => Math.abs(a - b) / Math.max(Math.abs(b), 1e-30);
 const fmt = (x) => (Math.abs(x) < 1e-3 && x !== 0 ? x.toExponential(2) : x.toFixed(5));
-const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const DEG = Math.PI / 180;
 
 // allocation gates (test/helpers/alloc.mjs: exact bytes per call of TurboFan code, with a control) report through these

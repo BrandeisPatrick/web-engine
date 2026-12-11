@@ -45,7 +45,7 @@
 import * as THREE from 'three';
 import { getLiveryAtlas, liveryUniforms, LIVERY_COLS, LIVERY_ROWS, LIVERY_CELLS, LIVERY_GUTTER } from './Liveries.js';
 import { releaseArray } from '../render/Memory.js';
-import { clamp, lerp, smoothstep } from './geom.js';
+import { clamp, lerp, smoothstep, mulberry32 } from './geom.js';
 
 // ------------------------------------------------------------------ part builder (shared with furniture.js)
 /**
@@ -803,8 +803,7 @@ let _atlas = null;
 export function getVehicleAtlas() {
   if (_atlas) return _atlas;
   const N = 512, T = 128, D = new Uint8Array(N * N * 4);
-  let seed = 0x9e3779b9;
-  const rnd = () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const rnd = mulberry32(0x9e3779b9);
   const tileNoise = (P) => { const g = Array.from({ length: P * P }, rnd); return (u, v) => { // tileable smooth value noise, period 1
     const x = u * P, y = v * P, i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j, sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
     const G = (a, b) => g[((b % P + P) % P) * P + ((a % P + P) % P)];

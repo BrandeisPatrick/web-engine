@@ -40,6 +40,7 @@
 
 import { Vector3, Quaternion } from 'three';
 import { obbVsAabb, obbFromPose, sweepToContact, bounceVelocity } from './collision.js';
+import { clamp } from '../core/mathDet.js';
 
 export const G = 9.81;
 const RHO = 1.225;
@@ -257,7 +258,6 @@ const _ca = new Vector3();
 const EMPTY = [];
 const Y_AXIS = new Vector3(0, 1, 0);
 
-const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 // a wall hit turns the car at most to the wall's line in this time (s): a glance off a barrier leaves it about
 // parallel to the barrier, as a real car scraping a wall, instead of spinning it
 const GLANCE_T = 0.25;

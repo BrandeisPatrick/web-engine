@@ -21,11 +21,11 @@ import { pastEnd } from '../src/world/Cutting.js';
 import { prepareAtlanta, ATL_ROADS } from '../samples/atlanta-drive/dress.js';
 import { CHI_ROADS } from '../samples/chicago-drive/dress.js';
 import { mapCities } from './helpers/cities.mjs';
+import { lerp } from '../src/core/mathDet.js';
 
 let failures = 0, judged = true;
 const check = (name, n, detail = '') => { if (n && judged) failures++; console.error(`${n ? (judged ? 'FAIL' : 'SEEN') : 'PASS'}  ${name.padEnd(58)} ${String(n).padStart(4)}${detail ? `  ${detail}` : ''}`); };
 const show = (l) => (l.length ? l.slice(0, 6).join('; ') + (l.length > 6 ? ` (+${l.length - 6})` : '') : '');
-const lerp = (a, b, t) => a + (b - a) * t;
 const inside = ([x, z], r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const a = r[i], b = r[j]; if ((a[1] > z) !== (b[1] > z) && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
 const CITIES = { atlanta: [prepareAtlanta, { cut: ATL_ROADS.cut, rail: ATL_ROADS.rail }], nyc: [null, { bridgeRules: true }], chicago: [null, { bridgeRules: CHI_ROADS.bridgeRules, bascule: CHI_ROADS.bascule, rail: CHI_ROADS.rail }], miami: [null, { bridgeRules: true }] };
 const UP = 0.5, TOL = 0.15; // a track this far over the ground is raised; heights judged to this (m)

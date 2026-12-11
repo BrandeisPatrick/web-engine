@@ -6,6 +6,7 @@
 // right), and every mip level must be there with its exact byte length. Prints a table. Needs Chrome and the GPU.
 //   node test/browser/texture-compress.mjs [--family=bc|etc]
 import { startVite, launchChrome, watchErrors, parseArgs, formatTable } from './playwright.config.mjs';
+import { clamp } from '../../src/core/mathDet.js';
 
 const args = parseArgs();
 // lowest PSNR (dB, of the mean squared error over the kind's channels) each picture may have, per family: about 1.5 dB
@@ -19,7 +20,6 @@ const BOUND = {
 
 // ------------------------------------------------------------------ reference decoders: 16 texels [r, g, b, a] per block
 const x5 = (v) => (v << 3) | (v >> 2), x6 = (v) => (v << 2) | (v >> 4), x4 = (v) => (v << 4) | v, x7 = (v) => (v << 1) | (v >> 6);
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 function bc1(b, o, four) {
   const c0 = b[o] | (b[o + 1] << 8), c1 = b[o + 2] | (b[o + 3] << 8), idx = (b[o + 4] | (b[o + 5] << 8) | (b[o + 6] << 16) | (b[o + 7] << 24)) >>> 0;
   const e = (c) => [x5(c >> 11), x6((c >> 5) & 63), x5(c & 31), 255], a = e(c0), z = e(c1);

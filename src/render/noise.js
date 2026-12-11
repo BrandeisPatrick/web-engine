@@ -5,16 +5,10 @@
 //   const n = new Simplex(seed);  n.noise(x, y); n.noise3(x, y, z); n.fbm(x, y, 4); n.ridged(x, y, 4);
 //   simplex2(x, y, seed); simplex3(x, y, z, seed);   // same, with a per-seed instance cached internally
 
-/** Seeded PRNG (mulberry32): returns () => [0, 1). */
-export function mulberry32(seed) {
-  let a = seed >>> 0;
-  return function () {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+import { mulberry32, clamp, lerp, smoothstep } from '../core/mathDet.js';
+
+/** Seeded PRNG (mulberry32), clamp, lerp and smoothstep: core's (core/mathDet.js), here with the noise. */
+export { mulberry32, clamp, lerp, smoothstep };
 
 /** Integer lattice hash -> [0, 1). */
 export function hash2(x, y) {
@@ -47,10 +41,6 @@ export function pfbm(x, y, basePeriod, octaves, seed = 0, gain = 0.5) {
   }
   return sum / norm;
 }
-
-export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
-export const lerp = (a, b, t) => a + (b - a) * t;
-export const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 // ------------------------------------------------------------------ simplex noise (non-repeating, seeded)
 const F2 = 0.5 * (Math.sqrt(3) - 1), G2 = (3 - Math.sqrt(3)) / 6;

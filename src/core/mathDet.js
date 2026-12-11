@@ -7,12 +7,13 @@
 // hardware square root (SSE2 sqrtsd, ARM fsqrt), which IEEE-754 requires to be correctly rounded, so in practice it
 // is exact and identical everywhere (the usual assumption of deterministic JS simulations).
 //
-//   mulberry32(seed) -> () => [0, 1)      seeded PRNG, same algorithm as render/noise.js (core cannot import render)
+//   mulberry32(seed) -> () => [0, 1)      seeded PRNG
 //   hashU32(h, v) -> uint32               mix a uint32 v into running hash h (murmur3_32 block step)
 //   hashF64(h, x) -> uint32               mix a float64 by its bit pattern (low then high uint32 word)
 //   hashF64Array(arr, h = 2166136261, start = 0, end = arr.length) -> uint32   (any array-like of numbers)
 //   detAtan(x), detAtan2(y, x), detAsin(x), detAcos(x)
-//   detSqrt (= Math.sqrt, correctly rounded by IEEE-754), clamp(v, a, b)
+//   detSqrt (= Math.sqrt, correctly rounded by IEEE-754), clamp(v, a, b), lerp(a, b, t), smoothstep(a, b, x)
+//   (the engine's one copy of mulberry32, clamp, lerp and smoothstep: render/noise.js re-exports them)
 //
 // Hashing. A state hash (positions, velocities, ...) compared across runs or machines is how determinism is
 // checked: h = hashF64(h, v) per value, or hashF64Array over a Float64Array / Float32Array. Bit patterns are hashed,
@@ -31,7 +32,7 @@
 // 1e-300 to 1e300): max absolute error detAtan2 4.4e-16, detAcos 4.4e-16 (1 ulp near pi), detAsin 2.2e-16, detAtan
 // 2.2e-16. The required bound is 1e-9.
 
-/** Seeded PRNG (mulberry32): returns () => [0, 1). Identical sequence to render/noise.js mulberry32. */
+/** Seeded PRNG (mulberry32): returns () => [0, 1). @param {number} seed @returns {() => number} */
 export function mulberry32(seed) {
   let a = seed >>> 0;
   return function () {
@@ -138,3 +139,7 @@ export const detSqrt = Math.sqrt;
 
 /** v clamped to [a, b]. */
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+/** a + (b - a) t. */
+export const lerp = (a, b, t) => a + (b - a) * t;
+/** 0 below a, 1 above b, the cubic Hermite step between. */
+export const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
