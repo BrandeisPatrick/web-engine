@@ -46,7 +46,14 @@
 // uncapped): the cap, late ticks (over 1.2 x the cap's period), even ticks
 // (within 2 ms of it) and simulated seconds per second (1: the simulation keeps real time).
 //   node test/browser/played-frame.mjs --route [page ...] [--trace] [--quality=mobile] [--size=WxH] [--scale=s]
-//     [--novsync] [--shots=dir] [--fps=30|0] [--out=file.json]
+//     [--novsync] [--shots=dir] [--fps=30|0] [--probe] [--out=file.json]
+// --probe (a route's or the highway's; alone it drives --route): what each frame sends the GPU, as x. columns: KB
+// uploaded to buffers and textures, textures and buffers made, the batches' calls, draw lists made (a pass a
+// CulledBatchedMesh or TileBatch had no list for) and sub-draws, the shadow passes' triangles and calls, the cached
+// shadow map's rebuilds, the first draws of a program into a render target (ANGLE over Metal builds a pipeline state
+// for each pair, lazily) and the camera's x, z. Printed per page (leg): each one's mean and most per frame; the worst
+// frames carry theirs, and --out every frame's and each list and pair made, with its time. With --trace the GPU
+// process is traced too (its tasks over 3 ms in each worst frame). The hooks cost time: compare probe runs with probe runs.
 //
 // --highway[=m/s] (a route mode, judged: the highway drive): the page's freeway at highway speed, both ways. The route
 // is the map's longest freeway carriageway (oneway motorway ways joined end to start, the straightest on) and the
@@ -70,7 +77,7 @@
 // --dist=<dir> serves another build as it is (a copy of dist/ made before a change), never rebuilt: the before run.
 // --query=<k=v&...> adds to the page's URL (an A/B on one build: --query=nofar=1, the city without its far city).
 //   node test/browser/played-frame.mjs --highway [page ...] [--quality=mobile] [--size=WxH] [--shots=dir] [--dist=dir]
-//     [--query=k=v] [--out=f.json]
+//     [--query=k=v] [--probe] [--out=f.json]
 import fs from 'node:fs';
 import path from 'node:path';
 import { repoRoot, headlessArgs, parseArgs, launchChrome, watchErrors, loadSample, withTimeout, onSignals, formatTable, pageTotals, serveStatic, builtDist } from './playwright.config.mjs';
@@ -78,7 +85,7 @@ import { repoRoot, headlessArgs, parseArgs, launchChrome, watchErrors, loadSampl
 const args = parseArgs();
 const BUDGETS = JSON.parse(fs.readFileSync(path.join(repoRoot, 'bench', 'budgets.json'), 'utf8')), cfg = BUDGETS.played;
 const HWY = args.highway ? (args.highway === true ? 30 : +args.highway) : 0; // --highway[=m/s]: the freeway drive
-if (HWY) args.route = args.route || true;
+if (HWY || args.probe) args.route = args.route || true; // (--probe: a route mode's option)
 const pages = args._.length ? args._ : HWY ? ['atlanta-drive'] : Object.keys(cfg.pages);
 for (const p of pages) if (!cfg.pages[p]) { console.error(`[played-frame] unknown page '${p}' (bench/budgets.json played: ${Object.keys(cfg.pages).join(', ')})`); process.exit(1); }
 const PHONE = args.quality === 'mobile';
@@ -163,7 +170,7 @@ function playWindow(ms) {
 // highway ({ speed }): the legs are the freeway's (header, --highway) and the autopilot keeps a lane, changing to the
 // one beside with the most room past a slower car. Each leg is a record of its own: leg(k) puts the car at its start,
 // go() starts the record, stop() returns it.
-function routeSetup({ sec, scale, highway }) {
+function routeSetup({ sec, scale, highway, probe }) {
   const SM = window.__sample, E = SM.engine, G = SM.game, W = G.world, P = E.profiler, B = W.bounds;
   const K = (x, z) => `${Math.round(x)},${Math.round(z)}`;
   const unit = (a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l, l]; };
@@ -371,7 +378,8 @@ function routeSetup({ sec, scale, highway }) {
   wrap(W.traffic, 'update', 'world.traffic'); wrap(W.clustered, 'update', 'world.clusteredLights');
   wrap(G.dress, 'update', 'fx.dress'); wrap(G.postfx, 'render', 'render.postfx');
   const sys = E.systems.map((s) => s.__name), info = E.renderer.info, gq = () => P.gpu.get('frame');
-  const cols = ['t', 'tick', 'sim', ...sys.map((s) => `sys.${s}`), 'render', 'render.occlusion', ...parts, 'calls', 'tris', 'heapMB', 'gpu', 'speed', 'steps', 'streamMB', 'tileCommits', 'programs', 'renderScale', 'pixelRatio', 'fps', 'held'];
+  const cols = ['t', 'tick', 'sim', ...sys.map((s) => `sys.${s}`), 'render', 'render.occlusion', ...parts, 'calls', 'tris', 'heapMB', 'gpu', 'speed', 'steps', 'streamMB', 'tileCommits', 'programs', 'renderScale', 'pixelRatio', 'fps', 'held',
+    ...(probe ? ['x.upKB', 'x.newTex', 'x.newBuf', 'x.lists', 'x.bCalls', 'x.subDraws', 'x.shTris', 'x.shCalls', 'x.rebuilds', 'x.newPairs', 'x.cx', 'x.cz'] : [])];
   if (scale) { E.adaptive = false; E.setRenderScale(scale); } // --scale: held, adaptive resolution off
   // one preallocated buffer (the record makes no garbage of its own)
   const NC = cols.length, cap = sec * (highway ? 200 : 400), buf = new Float32Array(cap * NC), occ = W.occlusion, Sx = W.streamer, Ss = Sx && Sx.stats;
@@ -438,6 +446,55 @@ function routeSetup({ sec, scale, highway }) {
     seen.push([+((performance.now() - t0m) / 1000).toFixed(2), Math.round(tile), Math.round(car), ...band]);
   };
 
+  // --probe: what each frame sends the GPU (the x. columns): bytes uploaded to buffers and textures, textures and buffers
+  // made, the batches' draws (CulledBatchedMesh, TileBatch: calls, draw lists made for a new pass, sub-draws), the shadow
+  // passes' triangles and calls, the cached shadow map's rebuilds, the first draws of a program into a render target
+  // (ANGLE over Metal makes a pipeline state for each pair, lazily) and the camera's x, z; XP.lists and XP.pairs: when
+  // each list and pair came, and whose
+  const XP = { up: 0, tex: 0, bufs: 0, lists: 0, bc: 0, sd: 0, sht: 0, shc: 0, np: 0, rb: 0, ev: [], pairs: [] };
+  const xclear = () => { XP.up = XP.tex = XP.bufs = XP.lists = XP.bc = XP.sd = XP.sht = XP.shc = XP.np = 0; };
+  const xrb = () => (W.atmo && W.atmo.shadowCache ? Object.values(W.atmo.shadowCache.rebuilds).reduce((x, y) => x + y, 0) : 0); // the shadow cache's rebuilds so far
+  if (probe) {
+    const gl = E.renderer.getContext(), by = (d) => (d && d.byteLength !== undefined ? d.byteLength : 0), seenP = new WeakMap(), rtId = new WeakMap();
+    const w = (o, m, f) => { const g = o && o[m]; if (typeof g === 'function') o[m] = function (...a) { f(a); return g.apply(this, a); }; };
+    const now = () => +((performance.now() - t0m) / 1000).toFixed(2), pname = (p) => { const q = info.programs.find((x) => x.program === p); return q ? `${q.name || '?'}#${q.id}` : '?'; };
+    let prog = null, nrt = 0;
+    const drew = () => {
+      if (!prog) return;
+      const rt = E.renderer.getRenderTarget(), key = rt || 'screen';
+      let s = seenP.get(prog); if (!s) seenP.set(prog, (s = new Set()));
+      if (s.has(key)) return; s.add(key);
+      if (!st.go) return; // pairs first drawn before the drive (load, warm-up, the start's tiles) are not logged
+      XP.np++;
+      if (XP.pairs.length < 4000) { if (rt && !rtId.has(rt)) rtId.set(rt, nrt++); XP.pairs.push([now(), pname(prog), rt ? `${(rt.texture && rt.texture.name) || 'rt'}#${rtId.get(rt)} ${rt.width}x${rt.height}` : 'screen']); }
+    };
+    w(gl, 'useProgram', (a) => { prog = a[0]; });
+    for (const m of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced', 'drawRangeElements']) w(gl, m, drew);
+    const md = gl.getExtension('WEBGL_multi_draw');
+    w(md, 'multiDrawElementsWEBGL', (a) => { drew(); XP.sd += a[6]; }); w(md, 'multiDrawArraysWEBGL', (a) => { drew(); XP.sd += a[5]; });
+    w(md, 'multiDrawElementsInstancedWEBGL', drew); w(md, 'multiDrawArraysInstancedWEBGL', drew);
+    w(gl, 'bufferData', (a) => { XP.up += typeof a[1] === 'number' ? a[1] : by(a[1]); });
+    w(gl, 'bufferSubData', (a) => { XP.up += a[4] !== undefined ? a[4] * ((a[2] && a[2].BYTES_PER_ELEMENT) || 1) : by(a[2]); });
+    w(gl, 'texImage2D', (a) => { XP.up += a.length >= 9 ? a[3] * a[4] * 4 : 0; });
+    w(gl, 'texSubImage2D', (a) => { XP.up += a.length >= 9 ? a[4] * a[5] * 4 : 0; });
+    w(gl, 'texImage3D', (a) => { XP.up += a.length >= 10 ? a[3] * a[4] * a[5] * 4 : 0; });
+    w(gl, 'texSubImage3D', (a) => { XP.up += a.length >= 11 ? a[5] * a[6] * a[7] * 4 : 0; });
+    w(gl, 'compressedTexImage2D', (a) => { XP.up += by(a[6]); }); w(gl, 'compressedTexSubImage2D', (a) => { XP.up += by(a[7]); });
+    w(gl, 'createTexture', () => { XP.tex++; }); w(gl, 'createBuffer', () => { XP.bufs++; });
+    const sm = E.renderer.shadowMap, sr = sm.render;
+    sm.render = function (...a) { const t = info.render.triangles, c = info.render.calls; try { return sr.apply(this, a); } finally { XP.sht += info.render.triangles - t; XP.shc += info.render.calls - c; } };
+    let bp = null; E.scene.traverse((o) => { if (!bp && o._lists) bp = o; }); // the batches' prototype (CulledBatchedMesh)
+    let pt = bp && Object.getPrototypeOf(bp); while (pt && !Object.prototype.hasOwnProperty.call(pt, '_collect')) pt = Object.getPrototypeOf(pt);
+    if (pt) {
+      const ob = pt.onBeforeRender;
+      pt.onBeforeRender = function (r, sc, cam, ...a) {
+        const n0 = this._lists.size, out = ob.call(this, r, sc, cam, ...a);
+        XP.bc++;
+        if (this._lists.size > n0) { XP.lists++; if (XP.ev.length < 2000) XP.ev.push([now(), this.name || (this.isTileBatch ? 'tile' : '?'), cam.isPerspectiveCamera ? 'persp' : 'ortho', sc ? 'view' : 'shadow', this._multiDrawCount, this._maxInstanceCount]); }
+        return out;
+      };
+    }
+  }
   const progs = new Set(info.programs); // programs made from here on (the settle at the route's start included)
   const tick = E.tick;
   E.tick = function (dt) {
@@ -455,6 +512,12 @@ function routeSetup({ sec, scale, highway }) {
     buf[o++] = g && g.n !== gn ? g.last : -1; if (g) gn = g.n;
     buf[o++] = Math.abs(G.player.vc.speed); buf[o++] = E.substeps; buf[o++] = Ss ? Ss.bytesThisFrame / 1048576 : 0; buf[o++] = c - commits; buf[o++] = info.programs.length; buf[o++] = E.renderScale; buf[o++] = E.pixelRatio; buf[o++] = E.targetFps;
     buf[o++] = st.hold;
+    if (probe) {
+      const rb = xrb();
+      buf[o++] = XP.up / 1024; buf[o++] = XP.tex; buf[o++] = XP.bufs; buf[o++] = XP.lists; buf[o++] = XP.bc; buf[o++] = XP.sd; buf[o++] = XP.sht; buf[o++] = XP.shc; buf[o++] = rb - XP.rb; buf[o++] = XP.np;
+      buf[o++] = E.camera.position.x; buf[o++] = E.camera.position.z;
+      xclear(); XP.rb = rb;
+    }
     commits = c;
     if (a - t0m >= nextSeen) { nextSeen = a - t0m + 250; sample(); }
   };
@@ -469,6 +532,7 @@ function routeSetup({ sec, scale, highway }) {
       n = 0; nextSeen = 0; events.length = 0; seen.length = 0; prime = true; appeared[0].length = 0; appeared[1].length = 0; Object.assign(st, { T: 0, top: 0, track: [], resetAt: [], resets: 0, laneChanges: 0, stuck: 0, done: false });
       window.__played.late = { compileShader: 0, linkProgram: 0, at: [] }; progs.clear(); for (const p of info.programs) progs.add(p);
       if (shadowCache) shadow0 = { ...shadowCache.rebuilds };
+      xclear(); XP.ev.length = XP.pairs.length = 0; XP.rb = xrb();
       st.go = true;
     },
     state() { return { done: st.done, driven: Math.round(S[st.si]), routeM: Math.round(S.at(-1)), T: +st.T.toFixed(1), n }; },
@@ -477,7 +541,7 @@ function routeSetup({ sec, scale, highway }) {
       st.go = false;
       const rows = []; for (let i = 0; i < n; i++) rows.push(Array.from(buf.subarray(i * NC, i * NC + NC)));
       return { cols, rows, resets: st.resets, resetAt: st.resetAt, track: st.track, routeM: Math.round(S.at(-1)), driven: Math.round(S[st.si]), turns, top: st.top, gpuApprox: P.gpuApprox, tier: G.Q.tier, frameRate: E.frameRate, fixedDt: E.fixedDt,
-        leg: legN, laneChanges: st.laneChanges, events: events.slice(), seen: seen.slice(), lodDist, appeared: appeared.map((a) => a.slice()),
+        leg: legN, laneChanges: st.laneChanges, probe: probe ? { lists: XP.ev.slice(), pairs: XP.pairs.slice() } : undefined, events: events.slice(), seen: seen.slice(), lodDist, appeared: appeared.map((a) => a.slice()),
         shadowRebuilds: shadowCache ? Object.fromEntries(Object.entries(shadowCache.rebuilds).map(([k, v]) => [k, v - (shadow0[k] || 0)]).filter(([, v]) => v)) : null,
         late: { ...window.__played.late, programs: info.programs.filter((p) => !progs.has(p)).map((p) => p.name || p.cacheKey.slice(0, 100)), at: window.__played.late.at.map(([t, w]) => [+((t - t0m) / 1000).toFixed(2), w]) } };
     },
@@ -497,6 +561,7 @@ function routeSummary(id, r) {
   const iv = rows.slice(0, N).map((x, k) => rows[k + 1][0] - x[0]), ivK = K.map((k) => iv[k]), s = [...ivK].sort((a, b) => a - b), q = (p) => s[Math.min(n - 1, Math.floor(p * n))];
   const mean = (a) => a.reduce((x, y) => x + y, 0) / (a.length || 1), wall = (rows[N][0] - rows[0][0]) / 1000, dur = ivK.reduce((a, b) => a + b, 0) / 1000;
   const timing = r.cols.filter((c) => c === 'tick' || c === 'sim' || c === 'render' || /^(sys|car|world|fx|render)\./.test(c));
+  const XC = r.cols.filter((c) => c.startsWith('x.')), xs = (x) => Object.fromEntries(XC.map((c) => [c.slice(2), +x[C[c]].toFixed(1)])); // --probe
   const heap = rows.slice(0, N).map((x) => x[C.heapMB]), gc = [];
   for (let k = 1; k < N; k++) if (heap[k] < heap[k - 1] - 1) gc.push({ at: +(rows[k][0] / 1000).toFixed(2), freedMB: +(heap[k - 1] - heap[k]).toFixed(1), frameMs: +iv[k - 1].toFixed(1) });
   const gpu = col('gpu').filter((x) => x >= 0);
@@ -504,7 +569,7 @@ function routeSummary(id, r) {
   const worst = order.slice(0, 10).map((k) => {
     const x = rows[k], parts = timing.filter((c) => c !== 'tick').map((c) => [c, x[C[c]]]).filter(([, v]) => v >= 0.5).sort((a, b) => b[1] - a[1]).slice(0, 6);
     return { k, at: +(x[0] / 1000).toFixed(2), ms: +iv[k].toFixed(1), tick: +x[C.tick].toFixed(1), outside: +(iv[k] - x[C.tick]).toFixed(1), parts: Object.fromEntries(parts.map(([c, v]) => [c, +v.toFixed(1)])),
-      streamMB: +x[C.streamMB].toFixed(1), tileCommits: x[C.tileCommits], gcMB: k > 0 && heap[k] < heap[k - 1] - 1 ? +(heap[k - 1] - heap[k]).toFixed(1) : 0, calls: x[C.calls], speed: +x[C.speed].toFixed(0), steps: x[C.steps] };
+      streamMB: +x[C.streamMB].toFixed(1), tileCommits: x[C.tileCommits], gcMB: k > 0 && heap[k] < heap[k - 1] - 1 ? +(heap[k - 1] - heap[k]).toFixed(1) : 0, calls: x[C.calls], speed: +x[C.speed].toFixed(0), steps: x[C.steps], probe: XC.length ? xs(x) : undefined };
   });
   const p99set = order.slice(0, Math.max(1, Math.round(n / 100)));
   const med = (a) => (a.length ? [...a].sort((x, y) => x - y)[a.length >> 1] : null);
@@ -553,6 +618,9 @@ function routeSummary(id, r) {
       return [k, { pieces: a.length, p10M: a.length ? a[Math.floor(a.length * 0.1)] : null, medianM: med(a) }];
     })) : undefined,
     laneChanges: r.laneChanges, leg: r.leg,
+    // --probe: the x. columns per frame (mean and most) and every frame's, the draw lists made and the program-target pairs
+    probe: XC.length ? { mean: Object.fromEntries(XC.map((c) => [c.slice(2), +mean(col(c)).toFixed(2)])), max: Object.fromEntries(XC.map((c) => [c.slice(2), +Math.max(...col(c)).toFixed(1)])),
+      cols: XC.map((c) => c.slice(2)), frames: K.map((k) => XC.map((c) => +rows[k][C[c]].toFixed(1))), ...r.probe } : undefined,
     // the cached near shadow map (Atmosphere shadows.cache): its rebuilds over the drive by reason, and per minute
     shadowRebuilds: r.shadowRebuilds ? { ...r.shadowRebuilds, perMin: +(Object.values(r.shadowRebuilds).reduce((a, b) => a + b, 0) / dur * 60).toFixed(1) } : null,
     intervals: iv.map((x) => Math.round(x * 10) / 10), tileCommits: col('tileCommits').reduce((a, b) => a + b, 0), programsAdded: rows[N][C.programs] - rows[0][C.programs], worst,
@@ -573,7 +641,7 @@ async function traceStart(cdp) {
     }
   });
   await cdp.send('Tracing.start', { transferMode: 'ReportEvents', traceConfig: { recordMode: 'recordAsMuchAsPossible',
-    includedCategories: ['devtools.timeline', 'v8', 'blink.user_timing', 'disabled-by-default-v8.cpu_profiler'] } });
+    includedCategories: ['devtools.timeline', 'v8', 'blink.user_timing', 'disabled-by-default-v8.cpu_profiler', ...(args.probe ? ['gpu', 'gpu.angle', 'gpu.service', 'disabled-by-default-gpu.decoder', 'viz', 'cc'] : [])] } });
   return ev;
 }
 async function traceEnd(cdp, ev, worst, rows, loadHeap) {
@@ -619,7 +687,9 @@ async function traceEnd(cdp, ev, worst, rows, loadHeap) {
       samples: [...self].sort((x, y) => y[1] - x[1]).slice(0, 6).map(([k, ms]) => `${ms.toFixed(1)} ms ${k}`),
       gc: ev.filter((e) => e.ph === 'X' && /GC|Scavenge|MarkCompact/.test(e.name) && e.pid === mark.pid && over(e)).map((e) => `${e.name} ${(e.dur / 1000).toFixed(1)} ms${e.tid === tid ? '' : ' (other thread)'}`),
       longTasks: ev.filter((e) => e.ph === 'X' && e.dur >= 3000 && !/GC|Scavenge|MarkCompact/.test(e.name) && over(e) && e.pid === mark.pid && e.tid === tid).map((e) => `${e.name} ${(e.dur / 1000).toFixed(1)} ms`).slice(0, 4),
-      otherProcess: ev.filter((e) => e.ph === 'X' && e.dur >= 8000 && e.pid !== mark.pid && over(e)).map((e) => `${e.name} ${(e.dur / 1000).toFixed(1)} ms (pid ${e.pid})`).slice(0, 3) };
+      // the other processes' tasks over 8 ms (--probe: over 3 ms, the 25 longest, with the GPU process's categories traced)
+      otherProcess: ev.filter((e) => e.ph === 'X' && e.dur >= (args.probe ? 3000 : 8000) && e.pid !== mark.pid && over(e)).sort((x, y) => (args.probe ? y.dur - x.dur : 0))
+        .map((e) => `${e.name} ${(e.dur / 1000).toFixed(1)} ms (pid ${e.pid}${args.probe ? ` tid ${e.tid}` : ''})`).slice(0, args.probe ? 25 : 3) };
   });
   return { allocMB, frames };
 }
@@ -648,7 +718,7 @@ try {
     const session = await loadSample(page, `${base}/${id}/?autostart=1&quality=${TIER}${ROUTE && FPS !== undefined ? `&fps=${FPS}` : ''}${args.query ? `&${args.query}` : ''}`, errors);
     if (session.status !== 'ready') { problems.push(`${id}: not ready (${session.note})`); rows.push({ page: id, result: 'FAIL', note: session.note }); await ctx.close(); continue; }
     if (ROUTE) {
-      const info = await page.evaluate(routeSetup, { sec: ROUTE, scale: args.scale ? +args.scale : 0, highway: HWY ? { speed: HWY } : null });
+      const info = await page.evaluate(routeSetup, { sec: ROUTE, scale: args.scale ? +args.scale : 0, highway: HWY ? { speed: HWY } : null, probe: !!args.probe });
       if (HWY) console.log(`[played-frame] ${id}: ${info.legs.map((L, k) => `leg ${k} ${L.m} m from ${L.from} to ${L.to}`).join('; ')}`);
       const shot = async (what) => {
         if (!args.shots) return;
@@ -753,6 +823,7 @@ if (ROUTE) {
   console.log(HWY ? `\nhighway, ${W}x${H} at DPR 1, ${TIER} tier, vsync ${VSYNC ? 'on' : 'off'}, cap ${FPS || 'off'}, up to ${HWY} m/s, each way (ms per frame; tiles: building tiles streamed in, median m ahead; near late: near levels that came after their LOD switch; bldg / car far: the farthest building tile and car in view, median m; cars: in view at 0-150, 150-300, 300-600, 600+ m; props / fwy kit m: where the props and street kit / the freeway kit came into view, nearest tenth / median m)\n`
     : `\nroute, ${W}x${H} at DPR 1, ${TIER} tier, vsync ${VSYNC ? 'on' : 'off'}${args.scale ? `, render scale held at ${args.scale}` : ''}, ${ROUTE} s driven by the autopilot (ms per frame; mean ms of the tick, fixed steps, render, outside the tick and GPU)\n`);
   console.log(formatTable(rows));
+  for (const o of out) if (o.probe) console.log(`${o.page}${HWY ? ` leg ${o.leg}` : ''} probe, per frame mean (most): ${o.probe.cols.filter((k) => k !== 'cx' && k !== 'cz').map((k) => `${k} ${o.probe.mean[k]} (${o.probe.max[k]})`).join(', ')}; ${o.probe.lists.length} draw lists, ${o.probe.pairs.length} program-target pairs (--out: each, and every frame's)`);
   if (problems.length) { console.log(`\n${problems.join('\n')}`); process.exitCode = 1; } else if (HWY) console.log('\nhighway: pass');
   process.exit();
 }

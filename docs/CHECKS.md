@@ -48,6 +48,7 @@ system temp folder. Coordinates are the bake frame: metres from the map's centre
 | Is it faster than the baseline, with the same picture? | `npm run perf [view ...]` | exit 0 (2 is noise: run again) | 1 to 2 min per view; GPU | The performance ratchet ([bench/README.md](../bench/README.md)) |
 | Does play hitch or compile a shader? | `node test/browser/played-frame.mjs [page]`; `--route` for the 60 s drive at any size | no frame over 50 ms, no compile in play | minutes; GPU | Miami's freeze at 80 km/h |
 | Does the highway drive hold a steady 30, and how far up the road does the city reach? | `node test/browser/played-frame.mjs --highway [page] [--quality=mobile] [--shots=dir] [--dist=dir]` | `highway: pass` (phone: no frame over 50 ms, triangles and heap inside the phone budgets; desktop: median inside 20 ms, no frame over 50 ms) | about 8 min a tier; GPU, main queue | "Highway speed: load further ahead, traffic to the horizon, cheap far buildings" (step 6 of the plan to grow the maps) |
+| What does each frame send the GPU: uploads, new buffers and textures, draw lists, first program-target draws? | `node test/browser/played-frame.mjs --highway --probe [page] [--trace] [--out=f.json]` (or `--route --probe`) | measurements, no verdict: per frame mean and most, the worst frames' own, every frame's in `--out`; with `--trace` the GPU process's long tasks | as the drive; GPU, main queue | The capped highway's long frame in Atlanta (2026-12-10) |
 | Does it flicker? | `node test/browser/flicker.mjs`; `flicker-move.mjs` with the camera moving | within budget | minutes; GPU | The owner saw windows flash while the still test passed |
 | What do a city's textures cost on the GPU, and do they hold compressed? | `node tools/checks/texture-budget.mjs [view ...] [--psnr] [--shots=dir]`; the encoder alone: `node test/browser/texture-compress.mjs` (in `npm run check`) | measurements and pictures, no verdict; the encoder test passes | about 2 min a view; GPU | The texel budget: 1.35 GB of desktop texture memory, none of it compressed |
 | Where does a frame's time go? | `node test/browser/anatomy.mjs [page ...]` | measurements, no verdict | minutes; GPU | "Make it fast the hard way" |
@@ -434,7 +435,8 @@ street kit and the freeway kit came into view (the nearest tenth and the median:
 calls, triangles, the heap after a forced collection and the download. `--shots=dir` saves a picture at a quarter, a
 half and three quarters of each leg, the same places every run; `--dist=dir` serves a copy of `dist/` saved before a
 change, never rebuilt (the before run); `--query=nofar=1` adds to the page's URL (an A/B on one build); `--out=f.json`
-keeps every number. About 8 minutes a tier, in the main queue. Sample (the phone, after the far city):
+keeps every number; `--probe` adds what each frame sends the GPU (the table above). About 8 minutes a tier, in the main
+queue. Sample (the phone, after the far city):
 
 ```text
 page           leg  m          s      top m/s  lanes  resets  fps  median  p99   longest  >50  missed30 %  tick p99  calls max  tris max M  heap GC MB  dl MB  tiles (ahead m)  near late  bldg far m  car far m  cars              props m  fwy kit m  result
