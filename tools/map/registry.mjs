@@ -82,7 +82,6 @@ export const TOOLS = [
     },
     proof: 'test/world-standard.mjs', docs: 'docs/MAP_GUIDE.md#3-fit-the-roads-to-the-standard' },
   { id: 'align', kind: 'stage', what: 'road centre lines a driver can follow: corners eased into curves, junctions and way ends kept (standard 1.13)',
-    pending: 'tools/align-roads.mjs is in flight on branch feat/road-geometry',
     inputs: ['city'], outputs: ['city'], options: {}, script: 'tools/align-roads.mjs', args: (c) => [c.f('city')],
     proof: 'test/road-smoothness.mjs', docs: 'docs/WORLD_STANDARD.md#1-roads' },
   { id: 'terrain', kind: 'stage', network: true, what: 'real ground heights (Terrarium elevation tiles) into terrain.json',
