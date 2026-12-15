@@ -234,6 +234,18 @@
       "builds": "no driveway: the car park stays",
       "why": "it turns back on itself in 13 m and crosses its own line, a turn no car can follow and a step in the road surface where it folds (standard 1.12)",
       "steps": [["drop", "service 1485,-1320>1482,-1336"]]
+    },
+    {
+      "says": "Spring Street NW running north to the Spring-Techwood Connector's deck beside the Downtown Connector's cutting at (145, -828), and the northbound Connector past the service drives at (-24, -921)",
+      "builds": "both on the lines the map draws, their corners not eased",
+      "why": "eased (standard 1.13), each moved under 0.3 m and the heights the cutting solves around them moved: 20 cm steps on the Connector below the ramp to Spring Street and a 15 cm step on a service deck beside it (standard 1.12)",
+      "steps": [["mapped", "primary 147,-876>144,-828", "motorway -6,-958>43,-834"]]
+    },
+    {
+      "says": "the on-ramp that joins the northbound Downtown Connector at (699, -298)",
+      "builds": "on the line the map draws, its corners not eased",
+      "why": "eased (standard 1.13), it moved 0.46 m and the roadside kit left 40 m of its right edge without a rail or delineator (standard section 6: no unguided stretch over 30 m)",
+      "steps": [["mapped", "motorway_link 762,-253>699,-298"]]
     }
   ]
 }

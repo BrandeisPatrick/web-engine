@@ -1,4 +1,4 @@
-# World standard: roads, highways, bridges, buildings
+# World standard: roads, highways, bridges, buildings, names
 
 One definition of how wide, how high and how steep things are, for every city the engine builds from map data.
 The figures live in code in one table, [`src/world/standard.js`](../src/world/standard.js); this page explains them.
@@ -32,7 +32,8 @@ girder decks. Rule 1.6's
 junction marks are in all four cities (`test/road-markings.mjs`); New York and Atlanta paint them in their own style,
 Chicago and Miami in the default one. Rule 1.12 (a road as flat as it is drawn) and rule 2.4's vertical curves hold
 in all four cities (`test/road-smoothness.mjs`), with the places not fixed yet listed; Atlanta's cutting is held to
-5 cm and 10 % until its ramps' overlaps and gores are rounded.
+5 cm and 10 % until its ramps' overlaps and gores are rounded. Rule 1.13 (a road curves as it is driven) is in the
+four maps (eased by `tools/align-roads.mjs` on 9 December 2026); banking is not built.
 
 Figures are metres. They are United States practice (AASHTO "Green Book", the Interstate standards, NACTO's
 urban street guide) rounded to a decimetre. Where the game departs from the real figure it says so.
@@ -185,7 +186,7 @@ Rules that go with the table:
    under 2.7 m a lane or 4.5 m paved. Freeways and ramps are left to the merge code. What still lies on another surface
    at the same height after that (a car park under a street, a service road on the street it leaves, a filler street
    across a mapped one, a ramp's edge on the freeway, a cutting's floor under its road) is cut out of the lower-ranked
-   surface as the roads are built, so exactly one surface is left on each spot (`RoadNetwork.trimUnder`): a marked
+   surface as the roads are built, so exactly one surface is left on each spot (`RoadPaving`'s trim): a marked
    road keeps its ground over a gore, that over an unmarked road, that over a car park or a cutting's floor; between
    two of one kind the higher class keeps it (`RANK`; a ramp ranks half a class below its road), then the wider, then
    the one built first. Surfaces more than 4 cm apart are left alone (a cutting's floor under the road above it).
@@ -249,6 +250,41 @@ Rules that go with the table:
     the outer corner of a service drive's sharp bend) and Atlanta's cutting held to a step
     of 5 cm and a change of grade of 10 % (two ramps side by side at different heights, a ramp leaving the main line at
     its gore), its places printed.
+13. **A road curves as it is driven, not in straight pieces.** OpenStreetMap draws a curve as a few straight pieces
+    and the bake's simplification keeps their corners: drawn as given, a street zigzags and a ramp is a polygon. The
+    bake lays each road's centre line out again (`tools/align-roads.mjs`, `ALIGN` in standard.js), as road design
+    does: ways are chained into through routes where one goes on as another (two way ends meet and nothing else), and
+    each corner is spread along the route as an easing curve (curvature rising and falling linearly: a clothoid in and
+    out) over at most 120 m on a motorway, 100 m on a trunk road, 60 m on a ramp, primary or secondary road, 50 m on a
+    tertiary road and 40 m on the rest, short enough that the line moves at most 1 m off the mapped one (2 m on
+    motorways and trunk roads). The line is then pulled back exactly onto every junction node and way end, so
+    crossings, the map's ends and the edit list's way names (a class and two ends) stay where the map has them; the
+    pull eases in and out between two such nodes (no kink at a node, the line tilted at most 2 degrees). Kept as
+    corners: a junction's of 30 degrees or more, and one whose curve would be tighter than half the road's width plus
+    1 m (its inner edge would fold). A turn under 2.5 degrees is left as drawn. A route that the curve brings nearer a
+    building or the carriageway beside it than the mapped line (rule 5's measures), or nearer the other way of a gore
+    where their pavings overlap (a ramp and the carriageway it leaves or joins, running the same way: in Atlanta's
+    cutting the ramp climbs beside the main line, and a ramp eased up to 0.9 m nearer put its paving over the
+    Connector's lanes: steps of 43 cm), or nearer a road at another level that a deck runs along above or below it, is
+    laid again with a smaller shift (1 m, then 0.5 m), and left as mapped if that is not enough. A route with a way
+    the city's edit list names in a `mapped` step keeps its mapped line: where the easing breaks a gate no rule here
+    foresees (Atlanta: Spring Street and the northbound Connector beside the cutting, each moved under 0.3 m, moved
+    the heights the cutting solves by up to 20 cm; an on-ramp eased by 0.46 m lost the roadside kit's guidance along
+    40 m of its edge). The two carriageways of a divided road are eased each on its own; the gap between them changes
+    by under 0.2 m at the median and at most 1.4 m (Miami's trunk road). Service ways (driveways, alleys, car-park
+    roads) keep their mapped lines: driven slowly, and easing them would add half again to a map's road vertices. So
+    do decks: the bridge rules (section 2) solve a deck's heights, barriers and openings from its line, and an eased
+    deck on Chicago's Lake Shore Drive left a drop beside its edge without a barrier. Where one way goes on as another
+    on the ground turning under 45 degrees, the two ends are mitred to each other (`RoadNetwork.joinEnds`), as decks
+    are (rule 12): square ends left a notch of open ground on the outside of the turn and paving drawn twice inside.
+    Service ways keep square ends (a driveway's short pieces round a sharp bend folded when mitred: a 1.4 cm step in
+    Atlanta). **Gate**: `bends` in `tools/road-smoothness.mjs` reads every drawn centre line each metre outside the
+    junctions' boxes; a bend is a metre turning more than 5 degrees (`ALIGN.bend`; a corner kept by the rule counts),
+    a notch a join of two ways whose end lines differ by more than 5 degrees. `test/road-smoothness.mjs` fails a map
+    whose main roads (motorway to tertiary, each class with 1 km or more) have more than 3 bends per km, and prints
+    the rest by class and the notches. Not built: banking (a curve's superelevation), and the notches on service ways,
+    where a deck's end meets a ground road (the deck solver sets that end) and where two ways meet turning 45 degrees
+    or more.
 
 ## 2. Bridges
 
@@ -295,8 +331,9 @@ A bridge is a road that passes over something. That is the whole definition, and
      main line while their pavings overlap (the gore), and up beside a street it runs along or joins until its
      cutting clears that street's paving.
    - The floor is one paved slab from wall to wall: both carriageways, their shoulders and the median barrier
-     between them, and the ramps (carriageways closer than 40 m share one cutting). No ground, lawn or plaza is
-     draped inside the walls, which stand 1.5 m past a carriageway's paving and 3 m past a ramp's (a
+     between them, and the ramps (carriageways closer than 40 m share one cutting). No ground, lawn, pond, car park
+     or plaza is draped inside the walls (`test/buried-roads.mjs`: none over a road, none over it beside its edge
+     without a wall), which stand 1.5 m past a carriageway's paving and 3 m past a ramp's (a
      shoulder a car may drift onto). A wall runs straight: the outline's 1 m raster is straightened to within 1 m,
      a step of up to 1.5 m in it taken out, the wall moved out to the farthest point it covers but never over a street,
      sidewalk or building beside the cutting (there it moves in, at most 1.5 m, where that clears it; a street across
@@ -485,7 +522,9 @@ A bridge is a road that passes over something. That is the whole definition, and
 - `test/road-smoothness.mjs` holds rule 1.12 in the four cities: it walks both wheel tracks of every lane every
   0.5 m as the car's physics reads them, on into the next road where the lane runs on, and fails on a step over 1 cm or a change of grade over 5 % in 4.5 m that is
   not in its list of known places (each with its reason); in Atlanta's cutting it fails over 5 cm or 10 % and prints
-  the places under that; it prints the places where a wheel reads over 5 cm off the road drawn, not judged.
+  the places under that; it prints the places where a wheel reads over 5 cm off the road drawn, not judged. It holds
+  rule 1.13 too: more than 3 bends per km on a main road's centre line fails; the other classes and the notches are
+  printed.
 - `test/deck-barriers.mjs` holds rule 2.5's barriers in every city: it walks every edge of every deck and fails on
   any metre with a drop beside it and neither a barrier collider (1.1 m) nor another road at the deck's height, and
   drives the city car into a sample of them at 20 and 40 m/s, 10 to 45 degrees, failing if it leaves the deck.
@@ -679,3 +718,76 @@ Miami until their update) keeps the verge as it was.
    12,000 and so has none of the bare ground's trees.
 8. **Where it is not.** Nothing is painted or planted on a park, car park, plaza or water, or within 4 m of a track;
    the trees keep their own distance from roads (above) and 2 m from a building (`test/ground.mjs`).
+
+## 9. Names, lettering and logos
+
+Every word and logo the game shows on a building, a sign, a van or a banner is invented. Real names stay only for
+geography: streets, highways, neighbourhoods, parks, rivers, the city, and the transit stations named after them.
+Companies get off-brand names; universities, hospitals, hotels, stadiums, arenas and teams get invented names too.
+The logos are made the way real chains' logos are made (the owner: "The logo should mimic real logos", and, asked
+to choose, real-looking but invented), and none copies or parodies a real one.
+
+1. **The test.** Nobody could take a name or a logo for one real company or institution. Following a category's
+   conventions is fine (a bank in a serif with a monogram, a coffee shop with a roundel); echoing one company is
+   not: no name a letter or a sound away from a real one, no real mark's outline, no real pairing of colours and
+   shape (a red and yellow shell on a fuel pylon, a green roundel with a figure for coffee, yellow arches, a red
+   bullseye, a red or green cross on anything).
+2. **One file per city.** `samples/<city>-drive/names.json` holds the city's named places (its landmarks, every
+   building over about 100 m, each campus, hospital, hotel, stadium, arena and station) and its brand families
+   (about a third national, shared with the other cities; the van liveries of `src/world/Liveries.js` are brands
+   too), each with its colours and sign shape. A place is keyed by the map records it names, the way
+   `landmarks.json` keys a landmark, so it survives a re-bake: the records' names within a radius of a point, or
+   the campus land-use area round a point. Nothing else letters a building.
+3. **One logo per brand, drawn for it.** `samples/<city>-drive/logos.js` holds a recipe for every brand and every
+   place without a brand; `tools/logo-draw.mjs` draws it. No shared icon library: a brand with a mark has its own
+   vector paths. The kinds a real street has, mixed: pure wordmarks (about a third), a symbol with a wordmark,
+   monograms, emblems and badges (coffee, beer, teams, old firms), scripts (diners, grocers), stacked lockups.
+   - **Lettering is worked on, not typed.** A typeface is picked per brand for its trade and age (the machine's
+     system fonts; no font file is added), then changed: tracking, case, slant, squeeze, small caps, two tones or
+     two weights, a letter replaced by a shape, a shape over a dotless i, kerned pairs, an outline, a block shadow,
+     a cut through the letters, rules and swashes, a plate.
+   - **Category conventions, never one chain's.** Fuel: bold sans, two strong colours, a canopy band and a price
+     pylon. Fast food: heavy or playful type, warm colours. Banks and insurers: a serif or a sober sans, a monogram
+     or an emblem, deep colours. Pharmacies: clean sans, never a cross. Grocers: script or rounded type. Hotels: an
+     elegant serif or a crest for the upscale, plain bold sans for an inn. Telecom: lowercase geometric sans with an
+     abstract mark. Auto parts: heavy italic condensed. Coffee: a roundel or a badge. Hospitals, universities and
+     government: a seal or a sober wordmark with a simple emblem.
+   - **Colour.** One or two brand colours and a white or a black, flat, high contrast, readable from a moving car;
+     the same on every sign of the brand (a brand's place takes the brand's colours, never its own).
+   - **A place wears a brand's mark only when it is that brand's**; a family of places (one campus, one hospital
+     group) shares one recipe. A van livery's brand keeps the livery's plain mark (`src/world/Marks.js`) beside its
+     name, so its sign matches its van.
+4. **Landmark models stay unlettered.** The Blender landmarks carry no lettering, logos or numerals; a landmark's
+   crown or board comes from its place in `names.json`, drawn into the city's sign atlas.
+5. **The sign atlas.** `tools/sign-atlas.mjs` draws a city's logos at build time into one texture per tier
+   (`samples/public/<city>/signs/`: 2048 square for desktops, 1024 for phones; two WebPs, the colour and its alpha,
+   or a KTX2 where the page loads the Basis transcoder anyway) and an index of where each sign is. A sign is one of a
+   few shapes, and each takes the lockup that suits it: side by side on a fascia band and on channel letters; the
+   larger of side by side and stacked on a lightbox; stacked over tenant panels on a roadside pylon (a fuel brand's
+   three prices; a fuel brand also has a canopy fascia); the emblem or the stacked lockup on a disc; the mark over
+   the name on a projecting blade and a lamp-post banner. Every place also has a crown (its logo as cut-out letters)
+   and a board (its logo and, after a divider, the rest of its name).
+6. **The check.** `tools/checks/names.mjs` (in `npm test` through `test/names.mjs`) compares every name with the deny
+   list `tools/checks/data/deny-names.txt` by spelling and by sound, and every logo with the list's looks: what
+   some of those names' logos look like, as a kind of business, colours and shapes. A logo fails when its business
+   is of that kind, its colours include those colours and its look (its kind, its lettering, what its recipe says
+   its mark shows) has those shapes. The deny list is the only file in the repository with real brand names; it is
+   read by the check alone and never shipped in a game build. A recipe's `look` is written by whoever draws the
+   mark, so the sheet of every sign (`node tools/sign-atlas.mjs --sheet <prefix>`) is looked at by a person before
+   a city's names are merged: what reads as clip art, what looks like its neighbour, what echoes a real company.
+
+7. **On the street** (`src/world/Signs.js`, ENGINE.md "Signs"). One brand per shop: its band and its blades show
+   the same brand. A national chain is on about a quarter of the shops and no brand on more than one shop in twenty;
+   the city's own brands do not repeat within a few blocks; a few bands stay plain. A brand with a projecting sign
+   goes where the shop has a blade. Bars, diners, pizzerias and late shops with `neon` light their band as tubes.
+   Sign faces sit 1.6 cm proud of the facade kit's face plane (rule 1.7). The tallest record of each place carries
+   its crown near the top on its two widest walls; LED screens show only the city's `ad` brands, on walls drivers see
+   from the road 25 to 60 m off with nothing in the way, large enough that the logo reads there: a dark framed
+   cabinet hung in one rectangle of a wall, between its bay and floor lines and a bay in from the corner, on a plain
+   wall where one is near. A city's own lit boards (New York's painted neon, Miami's hotel neon) stay; the brands go
+   where a shop has none. At night a sign keeps its colour and its letters: no face lit past what the grade clips to
+   white. Lettering in game code outside the atlas (Miami's neon names, New York's screen ads, marquees and fascias)
+   passes the same check (`test/names.mjs`).
+
+Built for the four cities (Atlanta 78 places and 67 brands of its own; New York, Chicago and Miami their own names
+and logos beside the shared chains); placed on the shop fronts of the facade kit, the towers and the LED screens.

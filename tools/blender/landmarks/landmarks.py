@@ -9,7 +9,9 @@ models are the module named after the city, atlanta.py (the default) or chicago.
     tile_<t>_{diff,nor,arm}.jpg   the repeating tiles the files point at (materials.py), beside them: the ones the
                               city's models use
     landmarks.json            per landmark: file, origin, the map records it stands for, height, triangles, bytes;
-                              and the distances at which the levels take over
+                              and the distances at which the levels take over. Atlanta's game draws cluster LOD files
+                              built from the near levels (tools/cluster-lod.mjs): after a bake run
+                              `npm run landmarks:clusters`, which adds their entries again (until then, the three levels)
     tile_<t>_lit.png          a city whose module sets LIT (New York, Miami): the night mask of each used tile with
                               windows (materials.paint_lit; landmarks.json names it in tiles.<t>.lit and gives `night`)
   <out> (default tools/blender/out/landmarks/ for Atlanta, tools/blender/out/landmarks-<city>/ for another city)

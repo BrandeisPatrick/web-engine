@@ -17,7 +17,8 @@
 // and underside (`net.cutDecks`: where its barriers' colliders stand), and the concrete's downward faces over the
 // cutting (raised decks' undersides) go to `net.cutConcrete` for it to draw in the kit's plain concrete. deckAt(): a
 // deck over a point. pastEnd(seg, x, z): how far a point lies past a hashed road segment's ends (a road's paving stops
-// at its last point; the hashes' round ends reach past it).
+// at its last point; the hashes' round ends reach past it). outsideCut(cut, sink): a drape's sink that keeps only what
+// lies outside the outline (MapWorld's land, ponds, parks, car parks and plazas: nothing draped inside the walls).
 import { MinHeap, PagedRaster } from '../physics/spatial.js';
 import { RBIT, prep } from './RoadNetwork.js';
 import { profileAt } from './RoadMerges.js';
@@ -437,7 +438,8 @@ export function cutSurface(net, plan) {
         for (let c = 0; c < comp.length && !big; c += 2) {
           const ci = comp[c], ck = comp[c + 1];
           if (ci === 0 || ck === 0 || ci === mx - 1 || ck === mz - 1) edge = true;
-          for (const [pi, pk] of [[ci - 1, ck], [ci + 1, ck], [ci, ck - 1], [ci, ck + 1]]) {
+          for (let d = 0; d < 4; d++) { // the four neighbours, left, right, up, down (no arrays: millions of cells)
+            const pi = ci + (d === 0 ? -1 : d === 1 ? 1 : 0), pk = ck + (d === 2 ? -1 : d === 3 ? 1 : 0);
             if (pi < 0 || pk < 0 || pi >= mx || pk >= mz) continue;
             const mv = M.cell(pi, pk, -1), s = seen.cell(pi, pk);
             if (mv === -1) big = big || v === 0;
@@ -612,7 +614,7 @@ export function deckAt(net, top, x, z) {
 }
 
 /**
- * Floor, walls and parapets into net.solid; wall colliders [minX, minY, maxX, maxY, minZ, maxZ, nx, nz] (lineBoxes) -> returned.
+ * Floor (a piece of the road surface: net.paving), walls and parapets into net.solid; wall colliders [minX, minY, maxX, maxY, minZ, maxZ, nx, nz] (lineBoxes) -> returned.
  * cut: the CutSurface; top(x, z): the ground's height outside it.
  */
 export function cutMeshes(net, cut, top) {
@@ -620,16 +622,31 @@ export function cutMeshes(net, cut, top) {
   const boxes = [];
   // the floor is a concrete apron (the concrete, WORLD_STANDARD 6.1: not the dark asphalt of a car park it was), far
   // enough under the carriageways not to show through them at a distance
-  // (the road buffer, so RoadNetwork.trimUnder cuts it away under the carriageways; mode -1: RoadMaterial's apron)
-  const RB = net.roadBuf;
+  // (the road surface, so RoadPaving cuts it away under the carriageways; mode -1: RoadMaterial's apron): one piece of
+  // tier 0, a part per block of the paving's grid, each holding its tiles' polygons ([n, x, z, ...] runs)
+  const V = net.paving, pc = V.piece(0), blocks = new Map();
   tiles(cut, cut.level, (poly, inside) => {
     if (!inside) return;
-    const ids = poly.map(([x, z]) => RB.v(x, cut.floorAt(x, z) - 0.06, z, 0, 0, 1, 0, 0, 0, -1, -1e5, 0, 1e5, 0, [0, 1, 0]));
-    for (let i = 1; i + 1 < ids.length; i++) {
-      const [ax, az] = poly[0], [bx, bz] = poly[i], [cx, cz] = poly[i + 1];
-      if ((bz - az) * (cx - ax) - (bx - ax) * (cz - az) > 0) RB.idx.push(ids[0], ids[i], ids[i + 1]); else RB.idx.push(ids[0], ids[i + 1], ids[i]);
-    }
+    const k = `${Math.floor(poly[0][0] / V.cell)},${Math.floor(poly[0][1] / V.cell)}`;
+    let b = blocks.get(k); if (!b) blocks.set(k, (b = []));
+    b.push(poly.length); for (const [x, z] of poly) b.push(x, z);
   }, PIECE);
+  for (const b of blocks.values()) {
+    const F = Float64Array.from(b), g = V.part(pc, (RB) => {
+      for (let o = 0; o < F.length; o += 1 + 2 * F[o]) {
+        const n = F[o], X = (i) => F[o + 1 + 2 * i], Z = (i) => F[o + 2 + 2 * i], ids = [];
+        for (let i = 0; i < n; i++) ids.push(RB.v(X(i), cut.floorAt(X(i), Z(i)) - 0.06, Z(i), 0, 0, 1, 0, 0, 0, -1, -1e5, 0, 1e5, 0, [0, 1, 0]));
+        for (let i = 1; i + 1 < n; i++) {
+          if ((Z(i) - Z(0)) * (X(i + 1) - X(0)) - (X(i) - X(0)) * (Z(i + 1) - Z(0)) > 0) RB.idx.push(ids[0], ids[i], ids[i + 1]); else RB.idx.push(ids[0], ids[i + 1], ids[i]);
+        }
+      }
+    });
+    for (let o = 0; o < F.length; o += 1 + 2 * F[o]) {
+      let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+      for (let i = 0; i < F[o]; i++) { const x = F[o + 1 + 2 * i], z = F[o + 2 + 2 * i]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+      V.cover(g, x0, z0, x1, z1);
+    }
+  }
   const [pw, ph] = CUT.parapet;
   const decked = (x, z) => deckAt(net, top, x, z);
   // a street's deck over the cutting: a collider behind each barrier; one at its ground height has no structure from
@@ -820,4 +837,44 @@ export function tiles(cut, box, fn, size, piece = size) {
       }
     }
   }
+}
+
+/**
+ * A drape's sink (Terrain.js drapePolygon: vert(x, y, z, n) -> id, tri(a, b, c)) that passes on to `s` only what lies
+ * outside the outline (rule 2.1c: no ground, lawn or plaza inside the walls). A draped triangle is as large as the
+ * ground lattice's cell (500 m on flat ground), so one the outline crosses is cut along it (tiles) and its pieces outside
+ * are drawn, their corners on its plane; one wholly inside is dropped.
+ */
+export function outsideCut(cut, s) {
+  const V = new Map(), Z = cut.z;
+  const crosses = (x0, z0, x1, z1) => { // an edge of the outline in the box (its bands: each crossing's x over the box's z)
+    if (!(z1 >= Z[0] && z0 < Z[Z.length - 1])) return false;
+    for (let k = Math.max(0, cut.band(z0)); k + 1 < Z.length && Z[k] <= z1; k++) {
+      const H = Z[k + 1] - Z[k], ta = (Math.max(z0, Z[k]) - Z[k]) / H, tb = (Math.min(z1, Z[k + 1]) - Z[k]) / H;
+      for (let j = cut.at[k]; j < cut.at[k + 1]; j++) {
+        const a = cut.xa[j] + (cut.xb[j] - cut.xa[j]) * ta, b = cut.xa[j] + (cut.xb[j] - cut.xa[j]) * tb;
+        if (Math.max(a, b) >= x0 && Math.min(a, b) <= x1) return true;
+      }
+    }
+    return false;
+  };
+  return {
+    vert: (x, y, z, n) => { const i = s.vert(x, y, z, n); V.set(i, [x, y, z, n[0], n[1], n[2]]); return i; },
+    tri: (a, b, c) => {
+      const A = V.get(a), B = V.get(b), C = V.get(c), den = (B[2] - C[2]) * (A[0] - C[0]) + (C[0] - B[0]) * (A[2] - C[2]);
+      const x0 = Math.min(A[0], B[0], C[0]), z0 = Math.min(A[2], B[2], C[2]), size = Math.max(Math.max(A[0], B[0], C[0]) - x0, Math.max(A[2], B[2], C[2]) - z0);
+      if (!crosses(x0, z0, x0 + size, z0 + size)) { if (!cut.inside((A[0] + B[0] + C[0]) / 3, (A[2] + B[2] + C[2]) / 3)) s.tri(a, b, c); return; }
+      if (Math.abs(den) < 1e-12) return;
+      const at = ([x, z]) => { // a point of the triangle, its corners' height and normal mixed
+        const u = ((B[2] - C[2]) * (x - C[0]) + (C[0] - B[0]) * (z - C[2])) / den, v = ((C[2] - A[2]) * (x - C[0]) + (A[0] - C[0]) * (z - C[2])) / den;
+        const m = (i) => u * A[i] + v * B[i] + (1 - u - v) * C[i], n = [m(3), m(4), m(5)], l = Math.hypot(...n) || 1;
+        return s.vert(x, m(1), z, n.map((q) => q / l));
+      };
+      const T = [[A[0], A[2]], [B[0], B[2]], [C[0], C[2]]];
+      tiles(cut, { x0, z0, x1: x0 + size, z1: z0 + size }, (P, inside) => {
+        const Q = inside ? [] : clipConvex(T, P), id = Q.map(at); // (the triangle's own winding: clipConvex keeps it)
+        for (let k = 1; k + 1 < id.length; k++) s.tri(id[0], id[k], id[k + 1]);
+      }, size);
+    },
+  };
 }

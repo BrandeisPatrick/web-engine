@@ -697,6 +697,7 @@ export class DynamicsWorld {
     this._sqIdx = new Int32Array(maxBodies * SQ_CAP); // ... and their grid indices (ascending)
     this._sIdx = new Int32Array(64);               // candidate grid indices of the current body (grows on overflow)
     this._staticGrid = null;
+    this._staticEpoch = 0;
     this._inStaticPass = false;
     this._heightAt = (x, z, y) => this.physics.groundHeight(x, z, y);
     // events
@@ -1395,8 +1396,8 @@ export class DynamicsWorld {
   _adoptGrid() {
     const grid = this.physics.grid, boxes = grid && grid.boxes;
     if (!boxes) return;
-    if (grid !== this._staticGrid) {
-      this._sqn.fill(-1); this._staticGrid = grid; this._staticIdx.clear(); this._staticIndexed = 0; this._staticTagged.length = 0;
+    if (grid !== this._staticGrid || grid.epoch !== this._staticEpoch) { // another grid, or boxes left this one (paging)
+      this._sqn.fill(-1); this._staticGrid = grid; this._staticEpoch = grid.epoch; this._staticIdx.clear(); this._staticIndexed = 0; this._staticTagged.length = 0;
     }
     for (let i = this._staticIndexed; i < boxes.length; i++) {
       const q = boxes[i];
@@ -1422,7 +1423,7 @@ export class DynamicsWorld {
     const minX = A[o6], minY = A[o6 + 1], minZ = A[o6 + 2], maxX = A[o6 + 3], maxY = A[o6 + 4], maxZ = A[o6 + 5];
     const grid = ph.grid, boxes = grid && grid.boxes;
     if (boxes && typeof ph.queryStatic === 'function') {
-      if (grid !== this._staticGrid || boxes.length > this._staticIndexed) this._adoptGrid(); // adopt / index
+      if (grid !== this._staticGrid || grid.epoch !== this._staticEpoch || boxes.length > this._staticIndexed) this._adoptGrid(); // adopt / index
       let idx = this._sIdx, n = 0;
       const dqx = x - this._sqx[a], dqz = z - this._sqz[a], c0 = a * SQ_CAP, room = this._sqr[a] - r;
       // reusable while the circle (x, z, r) lies inside the cached query circle and no box was added

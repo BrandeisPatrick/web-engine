@@ -32,6 +32,10 @@ import { profileAt } from './RoadMerges.js';
 import { BRIDGE, ROADSIDE as RS } from './standard.js';
 import { clamp, pointInRing } from './geom.js';
 import { planExits, mirrorPiece } from './Exits.js';
+import { markCompressible } from '../render/TextureCompress.js';
+import { LevelClock } from '../render/LODGroup.js';
+import { CulledBatchedMesh } from '../render/CulledBatch.js';
+import { newCanvas, shrinkText } from './SignText.js';
 
 const GLOW = { Roadside: 0, Reflector: 1, Lamp: 2 };
 const CLASS = (p) => (/^(gantry|light)/.test(p) ? 'big' : /^sign/.test(p) ? 'sign' : /^(guardrail|median)/.test(p) ? 'run' : 'small');
@@ -88,7 +92,7 @@ export async function parseRoadsideKit(files, { base = '' } = {}) {
   if (base) {
     const L = new THREE.TextureLoader();
     const [map, normalMap, arm] = await Promise.all(['sheet_diff', 'sheet_nor', 'sheet_arm'].map((f) => L.loadAsync(`${base}${f}.jpg`)));
-    for (const t of [map, normalMap, arm]) { t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; }
+    for (const t of [map, normalMap, arm]) { t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; markCompressible(t, 'rgb'); }
     map.colorSpace = THREE.SRGBColorSpace;
     Object.assign(material, { map, normalMap, aoMap: arm, roughnessMap: arm, metalnessMap: arm });
   } else { material.roughness = 0.7; material.metalness = 0.2; }
@@ -521,13 +525,8 @@ function destination(net, Rr, freeway, of) {
 }
 
 // ------------------------------------------------------------------ sign faces (a canvas atlas)
-const FONT = '"Helvetica Neue", Helvetica, Arial, sans-serif';
 const GREEN = '#0b6b3c', ABBR = { Street: 'St', Avenue: 'Ave', Boulevard: 'Blvd', Drive: 'Dr', Road: 'Rd', Parkway: 'Pkwy', Place: 'Pl', Expressway: 'Expy', Northeast: 'NE', Northwest: 'NW', Southeast: 'SE', Southwest: 'SW' };
 const shortName = (n) => String(n || '').split(/\s+/).map((w, i, a) => (ABBR[w] || (i > 0 && i === a.length - 1 && /^(North|South|East|West)$/.test(w) ? w[0] : w))).join(' ');
-function fit(ctx, text, x, y, maxW, size, weight = 'bold') {
-  let s = size; do { ctx.font = `${weight} ${s}px ${FONT}`; s -= 2; } while (ctx.measureText(text).width > maxW && s > 8);
-  ctx.fillText(text, x, y);
-}
 function arrow(ctx, x, y, s, ang) { // a thick arrow pointing at angle ang (0 up, + clockwise)
   ctx.save(); ctx.translate(x, y); ctx.rotate(ang); ctx.beginPath();
   ctx.moveTo(0, -s); ctx.lineTo(s * 0.6, -s * 0.25); ctx.lineTo(s * 0.2, -s * 0.25); ctx.lineTo(s * 0.2, s); ctx.lineTo(-s * 0.2, s); ctx.lineTo(-s * 0.2, -s * 0.25); ctx.lineTo(-s * 0.6, -s * 0.25);
@@ -538,7 +537,7 @@ function drawFace(ctx, k, w, h) {
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   if (kind === 'speed') {
     ctx.fillStyle = '#f2f2ee'; ctx.fillRect(0, 0, w, h); ctx.strokeStyle = '#111'; ctx.lineWidth = w * 0.04; ctx.strokeRect(w * 0.06, w * 0.06, w * 0.88, h - w * 0.12);
-    ctx.fillStyle = '#111'; fit(ctx, 'SPEED', w / 2, h * 0.2, w * 0.8, h * 0.15); fit(ctx, 'LIMIT', w / 2, h * 0.38, w * 0.8, h * 0.15); fit(ctx, a, w / 2, h * 0.68, w * 0.8, h * 0.36);
+    ctx.fillStyle = '#111'; shrinkText(ctx, 'SPEED', w / 2, h * 0.2, w * 0.8, h * 0.15); shrinkText(ctx, 'LIMIT', w / 2, h * 0.38, w * 0.8, h * 0.15); shrinkText(ctx, a, w / 2, h * 0.68, w * 0.8, h * 0.36);
     return;
   }
   if (kind === 'merge') { // yellow diamond with a merging lane symbol
@@ -558,17 +557,17 @@ function drawFace(ctx, k, w, h) {
   ctx.fillStyle = GREEN; ctx.fillRect(0, 0, w, h);
   ctx.strokeStyle = '#f4f4f0'; ctx.lineWidth = Math.max(3, h * 0.025); const m = h * 0.045; ctx.strokeRect(m, m, w - 2 * m, h - 2 * m);
   ctx.fillStyle = '#f4f4f0';
-  if (kind === 'gore') { fit(ctx, 'EXIT', w / 2, h * 0.36, w * 0.8, h * 0.36); arrow(ctx, w / 2, h * 0.72, h * 0.17, (+a > 0 ? 1 : -1) * Math.PI / 4); return; }
+  if (kind === 'gore') { shrinkText(ctx, 'EXIT', w / 2, h * 0.36, w * 0.8, h * 0.36); arrow(ctx, w / 2, h * 0.72, h * 0.17, (+a > 0 ? 1 : -1) * Math.PI / 4); return; }
   if (kind === 'exit') {
     const name = shortName(a) || 'Exit', words = name.split(' ');
     const lines = words.length > 2 && name.length > 14 ? [words.slice(0, Math.ceil(words.length / 2)).join(' '), words.slice(Math.ceil(words.length / 2)).join(' ')] : [name];
-    lines.forEach((l, i) => fit(ctx, l, w / 2, h * (lines.length > 1 ? 0.25 + i * 0.22 : 0.33), w * 0.86, h * 0.2, '600'));
-    fit(ctx, 'EXIT', w * 0.36, h * 0.77, w * 0.5, h * 0.2);
+    lines.forEach((l, i) => shrinkText(ctx, l, w / 2, h * (lines.length > 1 ? 0.25 + i * 0.22 : 0.33), w * 0.86, h * 0.2, '600'));
+    shrinkText(ctx, 'EXIT', w * 0.36, h * 0.77, w * 0.5, h * 0.2);
     arrow(ctx, w * 0.74, h * 0.76, h * 0.13, (+b > 0 ? 1 : -1) * Math.PI / 4);
     return;
   }
-  fit(ctx, shortName(a), w / 2, h * 0.36, w * 0.86, h * 0.22, '600'); // thru: the freeway's name and direction
-  fit(ctx, b, w / 2, h * 0.68, w * 0.7, h * 0.17);
+  shrinkText(ctx, shortName(a), w / 2, h * 0.36, w * 0.86, h * 0.22, '600'); // thru: the freeway's name and direction
+  shrinkText(ctx, b, w / 2, h * 0.68, w * 0.7, h * 0.17);
   arrow(ctx, w * 0.12, h * 0.68, h * 0.1, 0); arrow(ctx, w * 0.88, h * 0.68, h * 0.1, 0);
 }
 
@@ -583,12 +582,12 @@ function buildAtlas(faces, pieces) {
     cells.push([k, x, y, w, h]); x += w + 4; row = Math.max(row, h);
   }
   const H = THREE.MathUtils.ceilPowerOfTwo(Math.max(64, y + row));
-  const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
+  const canvas = newCanvas(W, H);
   const ctx = canvas.getContext('2d'), uv = new Map();
   for (const [k, cx, cy, w, h] of cells) { ctx.save(); ctx.translate(cx, cy); drawFace(ctx, k, w, h); ctx.restore(); uv.set(k, [cx / W, cy / H, (cx + w) / W, (cy + h) / H]); }
   const texture = new THREE.CanvasTexture(canvas);
   texture.flipY = false; texture.colorSpace = THREE.SRGBColorSpace; texture.anisotropy = 4;
-  return { texture, uv };
+  return { texture: markCompressible(texture, 'rgb'), uv }; // opaque sign faces
 }
 /** A sign face plate with its uv (0..1 over the face) moved into the atlas cell r, top of the face at the cell's top. */
 function faceGeometry(f, r) {
@@ -614,11 +613,11 @@ export class Roadside {
    */
   constructor({ kit, net, raster = null, raised = null, near = true, thin = false, walls = null, exits = true, reach = 1 }) {
     this.kit = kit; this.net = net; this.raster = raster; this.raised = raised; this.near = near; this.thin = thin; this.walls = walls; this.exits = exits; this.reach = reach;
-    /** The freeway roads (MapWorld gives Props `skipLamps` from it: the kit lights them). */
+    /** The freeway roads (MapWorld gives Props `skipLamps` from it: the kit lights them; let go of at its first update). */
     this.freeway = freewayRoads(net);
     this.lampless = new Set([...this.freeway].map((R) => R.st));
     this.spots = []; this.counts = {}; this.group = new THREE.Group(); this.group.name = 'roadside';
-    this._cam = new THREE.Vector3(1e9, 0, 0); this._t = 0;
+    this._clock = new LevelClock();
   }
 
   /**
@@ -644,10 +643,8 @@ export class Roadside {
     for (const p of used) for (const g of K[p].geo) if (g) { V += g.attributes.position.count; I += g.index.count; }
     const mat = patchMaterial(this.kit.material);
     const [bm, shade] = [false, true].map((cast) => {
-      const m = new THREE.BatchedMesh(n, V, I, mat);
-      // the near mesh is not culled per piece: three's BatchedMesh then rebuilds and re-uploads its draw list only
-      // when a piece changes, not in every pass (each shadow pass re-uploading it cost ~0.4 ms a frame)
-      m.perObjectFrustumCulled = !cast; m.sortObjects = false; m.frustumCulled = false;
+      const m = new CulledBatchedMesh(n, V, I, mat);
+      m.frustumCulled = false;
       m.castShadow = cast; m.receiveShadow = true; m.name = cast ? 'roadside-kit-near' : 'roadside-kit';
       this.group.add(m);
       return m;
@@ -680,11 +677,11 @@ export class Roadside {
       let V2 = 0, I2 = 0;
       for (const [k, p] of plan.faces) { const g = faceGeometry(K[p].face, atlas.uv.get(k)); geo.set(k, g); V2 += g.attributes.position.count; I2 += g.index.count; }
       const smat = new THREE.MeshStandardMaterial({ name: 'roadside-signs', map: atlas.texture, emissiveMap: atlas.texture, emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.45, metalness: 0 });
-      const sm = new THREE.BatchedMesh(signed.length, V2, I2, smat), gid = new Map();
+      const sm = new CulledBatchedMesh(signed.length, V2, I2, smat), gid = new Map();
       for (const [k, g] of geo) gid.set(k, sm.addGeometry(g));
       this.signIds = new Int32Array(signed.length); this.signOf = new Int32Array(signed.length);
       signed.forEach((it, j) => { const id = sm.addInstance(gid.get(it.face)); sm.setMatrixAt(id, it.m); sm.setVisibleAt(id, false); this.signIds[j] = id; this.signOf[j] = signOf[j]; });
-      sm.perObjectFrustumCulled = true; sm.sortObjects = false; sm.frustumCulled = false; sm.castShadow = false; sm.receiveShadow = true; sm.name = 'roadside-signs';
+      sm.frustumCulled = false; sm.castShadow = false; sm.receiveShadow = true; sm.name = 'roadside-signs';
       this.signs = sm; this.signMat = smat; this.atlas = atlas;
       this.group.add(sm);
     }
@@ -699,9 +696,7 @@ export class Roadside {
     u.uLamp.value = darkness > 0.05 ? darkness * 8 : 0;
     u.uRefl.value = 0.04 + darkness * 0.9;
     if (this.signMat) this.signMat.emissiveIntensity = darkness * 0.35;
-    this._t -= dt;
-    if (this._t > 0 && this._cam.distanceToSquared(cam) < 16) return;
-    this._t = 0.25; this._cam.copy(cam);
+    if (!this._clock.due(dt, cam)) return;
     // state: -1 hidden, else level * 2 + 1 in the shadow-casting mesh, level * 2 in the other
     const { ids, state, pos, r2, s2, gid, mesh, shade } = this, n1 = (RS.lod.near * this.reach) ** 2, n2 = (RS.lod.mid * this.reach) ** 2;
     for (let i = 0; i < ids.length; i++) {

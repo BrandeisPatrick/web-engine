@@ -20,6 +20,8 @@
 //   atmo.setFogMode('scene' | 'post'), atmo.renderFlare(renderer, camera), atmo.setFlareScale(bufferHeight)
 //   atmo.setShadowKernel('pcf' | 'fast' | 'pcss', root?)  sun shadow filter, switchable at runtime; atmo.shadowKernel
 //   atmo.shadowCascadeInfo(out)    cascade lights, cameras, shadow matrices, half sizes and maps (sampling passes)
+//   atmo.shadowCache               the near (or single) map's cache of its static casters (ShadowCache.js; shadows.cache):
+//                                  .enabled (A/B at runtime), .rebuilds (by reason), .invalidate(reason, box)
 // Tunings (constructor options; defaults are the Roadster values): sun (solar model), looks (keyframes),
 // skyGain, sunIntensity, moon, cloudWind, fog, maxCasterHeight, flare, timePresets.
 // moonScatter (opt-in, default 0 = off): at night (the moon is the shadow-casting light: lightDir = moonDir) the post
@@ -33,6 +35,7 @@ import { clamp, smoothstep } from './noise.js';
 import { makeCloudTexture, sampleCloud, makeFlareTextures } from './skyTextures.js';
 import { installCascadeShadowChunk, MAX_CASCADES } from './shadowCascade.js';
 import { installSkipUnlitChunk } from './shadowSkipUnlit.js';
+import { ShadowCache, lightAxes } from './ShadowCache.js';
 import {
   SHADOW_KERNELS, installFastShadowChunk, installPcssShadowChunk, createShadowDepthTexture, attachShadowDepth, setFastShadowMaps,
   setPcssShadowParams, applyShadowKernel,
@@ -340,6 +343,9 @@ const DEFAULT_SHADOWS = {
   temporalNoise: false,   // 'pcss': re-seed the per-pixel sample rotation every frame (with dt > 0), for TAA to average
   skipUnlit: false,       // skip the BRDF of a directional light that is black at the pixel (cascade lights, full
                           // shadow): the same picture, less shading (global chunk patch, shadowSkipUnlit.js)
+  cache: false,           // the near (or single) map draws its static casters only when they or its box changed, copies
+                          // them in every frame and draws the moving casters on top (ShadowCache.js): every moving
+                          // caster must be marked (movingCaster); true, false or { margin, sunAngle } (DEFAULT_SHADOW_CACHE)
 };
 
 /**
@@ -478,6 +484,11 @@ export class Atmosphere {
     scene.add(this.sun, this.sun.target);
     this.cascadeLights.length = 0;
     this.cascadeLights.push(this.sun);
+    if (renderer && renderer.shadowMap) {
+      this.shadowCache = new ShadowCache(renderer, typeof sh.cache === 'object' ? sh.cache : {});
+      this.shadowCache.enabled = !!sh.cache;
+      this.shadowCache.add(this.sun);
+    }
     // middle + far cascades: shadow-only (black) lights that the patched lighting chunk reads beyond the near box,
     // added in cascade order (three numbers directional shadows in scene order: near 0 ... far N-1)
     if (this.cascaded) {
@@ -553,6 +564,7 @@ export class Atmosphere {
     if (!SHADOW_KERNELS.includes(kernel)) { console.warn(`[Atmosphere] unknown shadow kernel '${kernel}' ('pcf' | 'fast' | 'pcss')`); return 0; }
     if (kernel !== 'pcf' && !this._fastShadowsOk(kernel)) kernel = 'pcf';
     this.shadowKernel = kernel;
+    if (this.shadowCache) this.shadowCache.colour = kernel !== 'fast'; // the kernel's need; a receiver without its define adds the colour
     const s = this.scene;
     if (kernel !== 'pcf') {
       this._syncFastShadows(); // depth textures on the maps + the sampler array, before any material compiles the kernel
@@ -1023,16 +1035,17 @@ export class Atmosphere {
   }
 
   _fitCascade(light, x, y, z, half) {
-    // shadow box follows the focus point, snapped to shadow texels to avoid shimmering
-    const L = this.lightDir;
+    // shadow box follows the focus point, snapped to shadow texels to avoid shimmering; a cached map keeps its cache's
+    // light direction and depth while they hold (ShadowCache: direction(), place())
+    const cache = this.shadowCache && this.shadowCache.has(light) ? this.shadowCache : null;
+    const L = cache ? cache.direction(light, this.lightDir) : this.lightDir;
     const texel = (2 * half) / light.shadow.mapSize.x;
-    const fwd = _f.copy(L).negate();
-    const right = _r.crossVectors(fwd, Math.abs(fwd.y) > 0.99 ? _x : _up).normalize();
-    const up = _u.crossVectors(right, fwd).normalize();
+    const fwd = lightAxes(L, _f, _r, _u), right = _r, up = _u;
     let px = x * right.x + y * right.y + z * right.z;
     let py = x * up.x + y * up.y + z * up.z;
-    const pz = x * fwd.x + y * fwd.y + z * fwd.z;
+    let pz = x * fwd.x + y * fwd.y + z * fwd.z;
     px = Math.round(px / texel) * texel; py = Math.round(py / texel) * texel;
+    if (cache) pz = cache.place(light, px, py, pz, half);
     const c = _c.set(0, 0, 0).addScaledVector(right, px).addScaledVector(up, py).addScaledVector(fwd, pz);
     // distance toward the light so tall casters far up-sun still cast into the box
     const el = Math.max(0.05, Math.asin(clamp(L.y, -1, 1)));
@@ -1071,6 +1084,7 @@ export class Atmosphere {
     if (s && this.envRT && s.environment === this.envRT.texture) s.environment = null;
     for (const o of [this.sky, this.envSky]) if (o) o.material.dispose();
     for (const l of this.cascadeLights) l.dispose();
+    if (this.shadowCache) this.shadowCache.dispose();
     if (this.envRT) this.envRT.dispose();
     if (this.skyCubeRT) this.skyCubeRT.dispose();
     if (this.pmrem) this.pmrem.dispose();
@@ -1080,5 +1094,4 @@ export class Atmosphere {
 }
 const _f = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3(), _c = new THREE.Vector3(), _v = new THREE.Vector3();
 const _focus = new THREE.Vector3();
-const _up = new THREE.Vector3(0, 1, 0), _x = new THREE.Vector3(1, 0, 0);
 const _white = new THREE.Color(1, 1, 1);

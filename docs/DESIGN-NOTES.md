@@ -413,9 +413,9 @@ the CPU, neither of which can be done to compressed blocks, and a `CompressedArr
 (including the procedural plain / fabric facade layers) in one transcoded format. So it transcodes `.ktx2` to RGBA8 in
 a small worker pool of its own (layer order first, workers retire after 10 s idle) and packs exactly as before; per map
 it takes whichever of `.ktx2` / `.jpg` is smaller (`TextureSets.options.arrayKtx2: 'auto'`; normals mostly stay JPG,
-since UASTC is usually larger and both end up RGBA8). Output differs from the JPG path only by the codec error. A future
-`CompressedArrayTexture` path would need pre-packed per-layer KTX2 (albedo+AO, normal+roughness, baked tint
-normalisation) from the compressor and compressed procedural layers.
+since UASTC is usually larger and both end up RGBA8). Output differs from the JPG path only by the codec error. Since the
+texel-budget work the packed arrays are block-compressed after packing, on the GPU at load (`render/TextureCompress.js`,
+ENGINE.md "Textures compressed at load"), so the arrays end compressed whichever file each map came from.
 
 **Measured** (main game, M4 / Chrome 152, 1K sets, localhost so network time ~0):
 
@@ -830,3 +830,14 @@ once):
 | destructible | 5.31 / 4.68 | 13.47 / 8.40 | 5.56 / 5.29 | 13.66 / 8.99 | 1.006 | 183 | 0.00 M |
 
 Files: `2026-10-30-0016-canyon-run-2560x1440-p6-canyon.json`, `2026-10-30-0016-canyon-run-3024x1964-p6-canyon.json`, `2026-10-30-0017-canyon-run-2560x1440-p6-canyon-night.json`, `2026-10-30-0017-canyon-run-3024x1964-p6-canyon-night.json`, `2026-10-30-0017-city-3024x1964-p6-city.json`, `2026-10-30-0018-character-2560x1440-p6-character.json`, `2026-10-30-0018-character-3024x1964-p6-character.json`, `2026-10-30-0018-city-2560x1440-p6-city.json`, `2026-10-30-0019-sandbox-3024x1964-p6-sandbox-bench1000.json`, `2026-10-30-0019-sandbox-3024x1964-p6-sandbox-buoyancy.json`, `2026-10-30-0019-sandbox-3024x1964-p6-sandbox-cloth.json`, `2026-10-30-0019-sandbox-3024x1964-p6-sandbox-rope.json`, `2026-10-30-0019-sandbox-3024x1964-p6-sandbox-soft.json`, `2026-10-30-0019-sandbox-3024x1964-p6-sandbox-stack.json`, `2026-10-30-0020-sandbox-2560x1440-p6-sandbox-bench1000.json`, `2026-10-30-0020-sandbox-2560x1440-p6-sandbox-buoyancy.json`, `2026-10-30-0020-sandbox-2560x1440-p6-sandbox-cloth.json`, `2026-10-30-0020-sandbox-2560x1440-p6-sandbox-rope.json`, `2026-10-30-0020-sandbox-2560x1440-p6-sandbox-soft.json`, `2026-10-30-0020-sandbox-2560x1440-p6-sandbox-stack.json`, `2026-10-30-0020-sandbox-3024x1964-p6-sandbox-destructible.json`, `2026-10-30-0021-sandbox-2560x1440-p6-sandbox-destructible.json`.
+
+## Cached road surface (2026-12-10): built, measured, not shipped
+The road's shader recomputes its layers (asphalt, wear, cracks, paint) for every pixel, every frame. A clipmap seen
+from above (6 levels of 1024 x 1024, 7.8 mm to 25 cm a texel, out to 112 m, refreshed in strips as the camera moves,
+the highest road and its height kept so decks fall back to the computed path) drew it once and reused it. On the
+desktop tier it saved 0.36 to 0.48 ms a view in Atlanta, 0.28 to 0.72 in Chicago and 0 to 0.28 in Miami (visible
+triangles per GPU ms +2.5 to 5 %); on the phone tier nothing (-0.06 to +0.08 ms). It cost 62 MB of GPU memory and
+0.2 to 0.3 ms of main-thread work, and the near road came out softer: a cache texel is 2.7 to 5.5 desktop pixels wide
+where the chase camera looks, and adding back the fine grain doubled the speckle. Not shipped, because the owner asked
+for more detail up close and the saving is under 4 % of the desktop frame. To make the cache sharp near the car it
+would need finer levels, which cost back what it saves. The code is on branch lab/road-cache (9fcef03).

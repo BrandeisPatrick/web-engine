@@ -22,24 +22,37 @@ system temp folder. Coordinates are the bake frame: metres from the map's centre
 | Is the freeway kit out of the lanes and off the decks? | `node --import ./test/helpers/dom-shim.mjs test/roadside.mjs [--city=...]` | all PASS | 7 s; no | The freeway kit track |
 | Is the ground where the driver looks laid out right (car park bays, accessible bays, no sidewalk at kerb height over a driveway, no plaza or footpath over a road)? | `node --import ./test/helpers/dom-shim.mjs test/ground.mjs` | `all passed` | 8 s; no | "The map or the buildings need way more detail" (the ground pass, standard section 7) |
 | Do the landmarks sit on their map records? | `node test/landmarks.mjs` | all PASS | 1 s; no | The landmark track |
+| Is every name invented, nowhere near a real company's, and keyed to the map; does no logo pair a real chain's colours with its kind of shape (standard 9)? | `node tools/checks/names.mjs [--city=atlanta]` (in `npm test`: `test/names.mjs`); the sheet of every sign: `node tools/sign-atlas.mjs --sheet <prefix>` | `clean` (a clash names the brand, the chain, the colour words and the look words it was judged on); the sheet looked at by a person: the look words are written by whoever drew the mark | 3 s; no (the sheet: Chrome) | "Avoid direct naming of the brand, but we can use some off brand naming"; "The logo should mimic real logos" |
 | Is one city's map sound, all gates at once? | `npm run map:check -- <city \| city.json>` | `every judged gate passed`, exit 0 | about 1 min; no (network once) | "When we extend the map, these problems will come over again" |
 | Does our map leave out a real road, narrow it, or build one that is not there? | `node tools/checks/map-vs-osm.mjs <city> [--png=out.png]` | only what is on purpose: Atlanta 486 m cut (its covered side streets and a few ramps), Chicago 323 m, New York and Miami 0 | 30 s first, 1 s cached; no | "Look at your map. You can use Google Maps." |
 | Do two road surfaces fight over the same ground (standard 1.7)? | `node --import ./test/helpers/dom-shim.mjs tools/road-overlaps.mjs <city.json> [--prepare=module:export] [--cut]` | 0 places in every city (Atlanta, Chicago, New York, Miami); `test/road-overlaps.mjs` in `npm test` fails on any | 6 to 11 s; no | "The asset is flashing irregularly." "Is there a way to quickly diagnose where?" |
+| Is a road under the ground, or below the ground beside it with no wall (standard 2.1c)? | `node --import ./test/helpers/dom-shim.mjs tools/checks/buried-roads.mjs <city \| city.json>... [--list=N]` | 0 places of either kind in every city but one known `drop` in Atlanta; `test/buried-roads.mjs` in `npm test` fails on any other | 4 to 7 s a city; no | Freedom Parkway east of Boulevard ran under an unbroken lawn in the game |
+| Does every road curve as it is driven, with no zigzag and no notch where one way goes on as another (standard 1.13)? | the same suite: its bends lines; any map: `bends(world)` in `tools/road-smoothness.mjs` (the tool's CLI prints the worst) | `PASS  <city>: main roads under 3 bends over 5 deg in a metre per km` in every city; the other classes and the notches printed | with the line below; no | The owner, after driving Atlanta: many roads zigzag instead of curving |
 | Is every lane as flat as it is drawn (standard 1.12)? | `node --import ./test/helpers/dom-shim.mjs test/road-smoothness.mjs [--city=...]`; any map: `tools/road-smoothness.mjs <city.json> [--prepare=module:export] [--roads=module:export]` | every line PASS: no step over 1 cm and no change of grade over 5 % in 4.5 m outside its known list (in Atlanta's cutting none over 7 cm or 10 %, the rest printed) | 30 s; no | "The road is not very flat. Sometimes also it looks flat, but it's not very flat." |
 | What does our map look like here? | `node tools/checks/draw-map.mjs <city> <out.png> [--box=x0,z0,x1,z1]` | a picture to set beside the real map | 3 s; Chrome to save a PNG (`.svg` needs none) | "Look at your map" |
 | Where does a city's charted area lie on the real roads, and which roads leave it? | `node tools/checks/area-vs-osm.mjs <city> <out.png> [--box=x0,z0,x1,z1]` | a picture of the parts of `samples/<city>-drive/area.json` (core, districts, corridors, starts) over the real roads, and the list of real roads that cross the outline: the ends a design has to close ([docs/cities/atlanta.md](cities/atlanta.md)) | 40 s first, 3 s cached; Chrome to save a PNG (`.svg` needs none) | "It does not need to be exact 1:1 but important stuff needs to be kept" |
 | What does our map leave as bare ground, and what does the real city have there? | `node tools/checks/ground-vs-osm.mjs <city> [--png=out.png] [--box=...]` | the bare share by real kind and land-use tag (Atlanta 28 %: 13.4 % nothing mapped, 11.9 % land use with no surface; New York 8.5 %), what our map's land use makes of it, the largest bare patches, the real buildings we lack | 50 s first, 3 s cached; Chrome for the PNG | "The map is not suitable for a game" |
 | What does this place look like from here? | `node tools/checks/shots.mjs <city> tools/checks/data/<city>-shots.json <prefix>` | the pictures | about 1 min; GPU, second lane | Every before/after of the round |
+| What does a driver see on this street (signs, shop fronts, lights), from the game's own chase camera? | `node tools/checks/street-shots.mjs <page \| city> <shots.json> <prefix> [--query="&time=dusk"] [--quality=mobile] [--close] [--traffic]` (`--close`: four more pictures per shot from 2 to 20 m, the kerb, the wall beside the car, the road surface and the driver's eye; `--traffic`: the moving cars and the near car models stay; a shot: `{ "name", "car": [x, z, heading] }`, `{ "name", "start": true }` or `{ "name", "shops": k }`, the k-th street with the most shop fronts; `"road": true` puts the car on the nearest street's centre line, `"look": [x, z]` turns it toward a point; the place used is printed, to pin for the after pictures) | the pictures, the same places before and after | about 1 min a page; GPU | The shop signs: New York at night and Atlanta at dusk |
 | How much did a picture change? | `node tools/checks/pictures.mjs diff a.png b.png [change.png]`, `... sheet spec.json` | `changed` near 0 % for "nothing should change" | seconds; Chrome | The test picture that differed between loads |
 | Can a car drive every ramp, bridge and main street? | `node tools/checks/drive.mjs <city> tools/checks/data/<city>-routes.json [--only=a,b]` | `all N route(s) clean` (no hits, no falls, every route done) | 1 min load, then about 30 s a route; GPU, second lane | The bridge work in Atlanta |
 | Does the traffic flow, or jam in a junction? | `node --import ./test/helpers/dom-shim.mjs tools/checks/traffic-flow.mjs <city> [--at=x,z] [--src=dir]` | measurements, no verdict: before and after a change on the same points and seeds, nothing worse | about 20 s a 10-minute run, three runs; no | "Every Midtown drive queues on Boulevard" (the divided roads' junctions) |
+| How many cars does the driver see, and from where? | `node --import ./test/helpers/dom-shim.mjs tools/checks/traffic-count.mjs <city> [--tier=mobile] [--route=a,b] [--src=dir --count=n --far=s,m]` | measurements, no verdict: cars seen at the start and on a drive at 27 m/s, by source (the fleet, the far cars, the parked cars) and distance, the cars per lane-km within 200 m and the share standing; before and after a change to the traffic | about 1 min a tier; no | "Way too many cars" (Atlanta) |
 | Did this change make a view slower? | `node tools/checks/perf-ab.mjs <base-ref> [view ...]` | tip within the base's own spread, picture `same` | about 1.5 min per view per run, four runs; GPU, main queue, quiet | "One run is not a measurement" (attempts 18 and 19) |
-| What does a longer map cost, and what gives out first? | `node tools/checks/long-map.mjs [--km=5,10,20] [--tiers=desktop,mobile] [--angle=deg]` | measurements, no verdict: per length and tier the load by phase, heap, raster, colliders, what goes to the traffic worker, the frame standing and driving; each per km and where heap and frame meet their budgets | about 1.5 min a length and tier; GPU, main queue, quiet | "Grow the maps past their squares" (step 1 of the plan: measure first) |
-| Is it faster than the baseline, with the same picture? | `npm run perf [view ...]` | exit 0 (2 is noise: run again) | 1 to 2 min per view; GPU | The performance ratchet ([bench/README.md](../bench/README.md)) |
+| Which systems make a frame's draws, and what does sending them cost the main thread? | `node tools/checks/draw-census.mjs [view ...] [--poses=a,b] [--query=k=v] [--out=f.json]` | measurements, no verdict: per pose the WebGL calls, sub-draws and triangles per pass and system, render(scene) and shadow ms, the hottest functions | about 4 min for the eight bench views; GPU, main queue, quiet | "The frame sends far more than it shows" (the batch culling lab) |
+| Is cluster LOD as good as the hand-made levels, and no slower? | `node tools/checks/cluster-ab.mjs [--tiers=desktop,mobile] [--variants=clod:,levels:noclod] [--only=text]`; a slow pass: `--pass=<landmark> [--shots]` | per view the variants' ms within each other's spread, picture change near 0 % at the bench poses; the pass: no step where the change of detail alone changes more than a few tenths of a percent of the pixels | about 15 min both tiers; GPU, main queue, quiet | The cluster LOD lab (render/ClusterLOD.js) |
+| What does a longer map cost, and what gives out first? | `node tools/checks/long-map.mjs [--km=5,10,20] [--tiers=desktop,mobile] [--angle=deg] [--heap] [--cpu] [--arrays] [--held]`; a city: `--page=atlanta-drive [--query=noverge]`; a saved build: `--dist=dir` | measurements, no verdict: per length and tier the load by phase, heap (at ready and after GC), raster, colliders, what goes to the traffic worker, the frame standing and driving; each per km and where heap and frame meet their budgets; `--heap`, `--cpu`: the load's allocations and time by function; `--arrays`, `--held`: the large arrays made and those still held | about 1.5 min a length and tier; GPU, main queue, quiet | "Grow the maps past their squares" (step 1 of the plan: measure first) |
+| What does a city's load build, allocate and keep, without a browser? | `node --import ./test/helpers/dom-shim.mjs tools/checks/world-load.mjs [--city=atlanta,...\|long-map:<km>] [--heap [--callers=fn]] [--cpu] [--sectors] [--held] [--runs=N]` | measurements, no verdict: the load by phase, the heap after GC, the collections while loading (young, full, the old garbage), a fingerprint of everything built (the same before and after a change to how, not what), by function what was allocated, promoted and kept | 6 s a city, 30 s with `--heap`; no | Sector streaming (step 7 of the plan): the load's garbage, measured on the CPU between GPU runs |
+| What does a city page's heap still hold as played, and what keeps a kind of object alive? | `node tools/checks/heap-held.mjs [page] [--tier=desktop] [--shapes=name:p,q;...] [--keep]`; a saved snapshot: `--read=<file.heapsnapshot>` | measurements, no verdict: as played no road of the road plan alive, its segments only in the decks' hash | about 1.5 min (and a build when dist/ is older than the sources); GPU, second lane (`--read`: no) | The road plan's paging: the browser saved less than headless, and a snapshot found who still held it |
+| What does a road tile cost to build, in all and per step? | `node --import ./test/helpers/dom-shim.mjs tools/checks/road-tiles.mjs [city ...] [--drop] [--src=dir]` | measurements, no verdict: a change to the road surface's parts costs what the base did, the longest step a few ms | 5 s a city; no | The road plan's paging: a tile's parts now decode their packed numbers |
+| Is it faster than the baseline, with the same picture? | `npm run perf [view ...]` (`-- --query=k=v`: a page flag on every view, for an A/B of an option; never with `--update`) | exit 0 (2 is noise: run again) | 1 to 2 min per view; GPU | The performance ratchet ([bench/README.md](../bench/README.md)) |
 | Does play hitch or compile a shader? | `node test/browser/played-frame.mjs [page]`; `--route` for the 60 s drive at any size | no frame over 50 ms, no compile in play | minutes; GPU | Miami's freeze at 80 km/h |
 | Does the highway drive hold a steady 30, and how far up the road does the city reach? | `node test/browser/played-frame.mjs --highway [page] [--quality=mobile] [--shots=dir] [--dist=dir]` | `highway: pass` (phone: no frame over 50 ms, triangles and heap inside the phone budgets; desktop: median inside 20 ms, no frame over 50 ms) | about 8 min a tier; GPU, main queue | "Highway speed: load further ahead, traffic to the horizon, cheap far buildings" (step 6 of the plan to grow the maps) |
+| What does each frame send the GPU: uploads, new buffers and textures, draw lists, first program-target draws? | `node test/browser/played-frame.mjs --highway --probe [page] [--trace] [--out=f.json]` (or `--route --probe`) | measurements, no verdict: per frame mean and most, the worst frames' own, every frame's in `--out`; with `--trace` the GPU process's long tasks | as the drive; GPU, main queue | The capped highway's long frame in Atlanta (2026-12-10) |
 | Does it flicker? | `node test/browser/flicker.mjs`; `flicker-move.mjs` with the camera moving | within budget | minutes; GPU | The owner saw windows flash while the still test passed |
+| What do a city's textures cost on the GPU, and do they hold compressed? | `node tools/checks/texture-budget.mjs [view ...] [--psnr] [--shots=dir]`; the encoder alone: `node test/browser/texture-compress.mjs` (in `npm run check`) | measurements and pictures, no verdict; the encoder test passes | about 2 min a view; GPU | The texel budget: 1.35 GB of desktop texture memory, none of it compressed |
 | Where does a frame's time go? | `node test/browser/anatomy.mjs [page ...]` | measurements, no verdict | minutes; GPU | "Make it fast the hard way" |
+| How much detail does a frame show per millisecond? | `node test/browser/detail-metric.mjs [view ...] [--all] [--out=f.json] [--compare=old.json] [--from=perf.json] [--query=k=v]` (`--from`: the times of an `npm run perf` result instead of measuring; `--compare=old.json --to=new.json`: two saved runs, no browser); `--selftest` for the known scene alone | `self-test (known scene): pass`, then measurements, no verdict: visible triangles per GPU ms per pose, waste, texture MB, magnified pixels | about 3 min a view; GPU, main queue, quiet | "Draw far more detail per millisecond, and progress must be a number" (the rendering programme) |
 | Does a Blender model keep the car contract? | `check_contract()` in `tools/blender/lib/export.py`, run by every export (`tools/blender/export_game.py`); `test/vehicle-model.mjs` in `npm test` | the export finishes; the suite passes | with the export; Blender, no browser | The first Blender car in traffic |
 | How much did the team do? | `node tools/team/agent-usage.mjs <folder of agent-*.jsonl>` | per agent: model, tool calls, output tokens, active minutes | 1 s; no | The build story's team table |
 | Did a merged change move the numbers that matter? | `python3 metric/metric.py measure` (the merger alone runs `record`) | the table in [metric/README.md](../metric/README.md) | about 20 min; GPU | The metric loop |
@@ -53,7 +66,8 @@ Runs every gate that needs no browser for one map, in order, and prints one repo
 `samples/public/<city>/map/city.json`; a path reads any baked map, so a larger or new area is checked before it has a
 game page. The gates are the list `GATES` in `tools/checks/map-check.mjs` (adding a gate is one entry): `standard`,
 `bridges` (with it: no road centre line with two points closer than 0.5 m), `rail` (`test/rail-crossings.mjs`: every gap in a track, rail decks at their clear height), `deck-barriers` (below), `overlaps` (`test/road-overlaps.mjs` on this map: any place where
-two road surfaces lie on each other fails, the same limit as `npm test`), `smooth` (`test/road-smoothness.mjs` on this
+two road surfaces lie on each other fails, the same limit as `npm test`), `buried` (`test/buried-roads.mjs` on this
+map: any place where ground is drawn over a road, or over it beside its edge with no wall, fails), `smooth` (`test/road-smoothness.mjs` on this
 map: a step over 1 cm or a kink over 5 % in a lane fails unless it is a known place), `merges`, `roadside`, `real-map` (`--no-osm` skips
 it). A gate that is not strict for the city yet
 prints SEEN lines and does not fail; exit 1 means a judged gate failed. The node suites take `--city=<name>` and
@@ -134,11 +148,11 @@ off its line, as a test, read `151 m motorway Downtown Connector at 795,636` und
 The road-overlap check of [standard 1.7](WORLD_STANDARD.md#1-roads). The rule: every spot of paving has one owner. A
 short split round a small island becomes one two-way road (`mergeShortSplits`), ways side by side are narrowed to
 meet edge to edge (`fitSideBySide`), and whatever still lies on another surface is cut out of the lower one as the
-roads are built (`RoadNetwork.trimUnder`). Who keeps the ground: a marked road over a gore, a gore over an unmarked
+roads are built (`RoadPaving`'s trim, per tile of the road surface). Who keeps the ground: a marked road over a gore, a gore over an unmarked
 road, an unmarked road over a car park or a cutting's floor; between two of one kind the higher class (`RANK`), then
 the wider, then the one built first.
 
-The checker builds a city's roads as the game does (in Node, with the canvas shim) and samples the road mesh every
+The checker builds a city's roads as the game does (in Node, with the canvas shim) and samples the road tiles' meshes every
 0.25 m for two surfaces within 3 cm of height, which the GPU cannot order: the spot flashes as the camera moves. A
 place is "visible" when one of the two draws markings or wear there, "shared" when both are plain asphalt (the
 junction box several roads share by design). Each place comes with its area and centre in the bake frame. Atlanta
@@ -158,12 +172,59 @@ street; [the first story](stories/01-flashing-road.md) tells how that went to ze
 in the bake frame. Draw the place (`tools/checks/draw-map.mjs <city> out.png --box=...` round it) and find the two
 ways. Most are a case the rule does not cover yet: two ways the bake kept that are one road on the ground (drop or
 merge one in the city's `map-edits.json` or its prepare step, [MAP_GUIDE step 4](MAP_GUIDE.md)), or a new kind of
-surface that `trimUnder` does not rank. Fix it by the rule's order, never with a depth offset, and run the gate again;
+surface that the trim (`RoadPaving.js`) does not rank. Fix it by the rule's order, never with a depth offset, and run the gate again;
 take the picture with `shots.mjs` from a driver's height to see that the spot no longer flashes.
 
 There was a quicker scan from centre lines (short splits, roads side by side closer than they are wide). It was
 moved here first and then dropped once this checker existed: it answered the same question less exactly. It stays in
 this branch's history.
+
+### `tools/checks/buried-roads.mjs`: no road under the ground
+
+The check of [rule 2.1c](WORLD_STANDARD.md#2-bridges): a lowered road has an opening, a road that is not lowered
+lies on the ground, and no road is ever under unbroken ground. It builds a city headless as its game does (Atlanta
+with its preparation, its cutting, lawns and car parks; each city's `cityWorld` options) and walks every drivable
+road every 2 m along and every 3 m across its paving, reading the highest ground drawn there: the ground meshes
+(`ground`, `ground-cut`), lawns and parks (`parks`), ponds, and the car parks and plazas in the road mesh. Two kinds
+of place:
+
+- **under**: ground drawn over the road's surface by more than 0.3 m (the road is under it: from above a lawn, from
+  the road a sky with no ground);
+- **drop**: the first ground drawn beside the paving's edge (0.5, 2, 3.5 or 5 m out) stands over the road by more
+  than 0.4 m with nothing between to close the side: no wall collider (a cutting's wall; under a street's deck it
+  stops at the deck) and no bank (the cutting's floor climbing to the ground's height where the ground begins). Below
+  0.4 m a cutting's wall is drawn without a collider, as a kerb.
+
+Each place is the worst sample within 10 m, with its height, the road's class and name, in the bake frame. Sample,
+Atlanta at the commit before the fix:
+
+```text
+atlanta: 138 places where ground is drawn over a road (of 919870 samples)
+    6.19 m     7 samples  motorway_link motorway_link  at (-87.6, -2150)
+    6.18 m     5 samples  motorway_link motorway_link  at (189.6, -767.9)
+atlanta: 159 places where ground beside a road stands over it with no wall or bank (of 919870 samples)
+    6.19 m     8 samples  motorway_link motorway_link  at (419.5, -619.2)
+    6.19 m     6 samples  motorway      Downtown Connector  at (-52, -1731.7)
+```
+
+(two lines of each list.) The cause was the lawns, parks, car parks and plazas: they were draped over the whole
+map and a triangle was dropped only when its centre lay inside the cutting. A lawn triangle is as large as the
+ground's lattice cell (500 m on flat ground), so most of the cutting kept its lawn or car park: Freedom Parkway east
+of Boulevard ran up to 6 m under a lawn, and so did stretches of the Connector, its ramps and the Northeast
+Expressway (the `drop` places looked at were car parks drawn into the cutting beside a road). Now `outsideCut`
+(`src/world/Cutting.js`) cuts every draped layer along the cutting's outline, into the same pieces the ground itself
+is cut into. Atlanta reads 0 `under` places and one known `drop` (below); Chicago, New York and Miami read 0 of both,
+before and after. `test/buried-roads.mjs` holds the four cities to it in `npm test`, with its known list, and
+`map:check`'s `buried` gate runs it on one map.
+
+Known, not fixed: a 0.45 m `drop` at (38.5, -569.9), the ramp up to the Spring Techwood Connector beside the end of
+the street's deck. Its 0.5 m wall is drawn, but within 1.5 m of a deck a wall's collider stops at the deck's
+underside (`cutMeshes`), 1.2 m under the street, which there is below the floor: the wall has no collider.
+
+**When it fires.** An `under` place is a layer draped over a road: find which (`roads`, `parks`, `ponds`, the car
+park's bays) and why it is not cut out there. A `drop` place is a road lower than the ground beside it: a cutting
+whose wall has no collider, a ramp that leaves its cutting without one, or a road the bridge rules lowered under a
+deck with no opening. Take the picture with `shots.mjs` from above and from the road.
 
 ### `tools/road-smoothness.mjs`: is the road as flat as it is drawn?
 
@@ -194,6 +255,23 @@ causeway 11 cm to none, the Connector in Atlanta 5.6 to 4.1 cm (Chicago's Taylor
 mitred, the wider deck's end stood open and `deck-barriers` failed); in the cutting 17 places to 13, the worst 6.1 to
 4.7 cm (the test now fails it over 5 cm); Park Avenue and West Kinzie Street are built on the ground (rule 0), their
 steepest places gone.
+
+**Seen from above (standard 1.13).** `bends(world)` reads each drawn centre line every metre outside the junctions'
+boxes and counts a bend where a metre turns over 5 degrees (a way going on as another counts its turn at the joint),
+per km by class, and a notch where two ways meet end to end and their end lines differ by over 5 degrees. The test
+fails a main road class (motorway to tertiary, 1 km or more of it) over 3 bends a km and prints the rest. Before the
+easing (`tools/align-roads.mjs`) and the mitred joins: Atlanta's trunk roads 4.1 a km, tertiary 3.7, primary 2.8,
+ramps 20.6, streets 11.0, 313 notches; Chicago's tertiary roads 5.5, 106 notches; Miami's trunk roads 4.9, 40 notches;
+New York 9 notches. After: Atlanta trunk 0.4, tertiary 0.8, primary 1.3, ramps 11.3, streets 6.4, 235 notches; Chicago
+tertiary 1.2, 57 notches; Miami trunk 1.6, 28 notches; New York 2. A bend that is left is a corner the rule keeps (a
+junction's of 30 degrees or more, one too tight for the road's width, a route that would crowd a building, a
+carriageway beside it, a gore or a road under a deck, a route the edit list keeps `mapped`); service ways are neither
+eased nor mitred, and decks are not eased. **When it fails:** run the tool on the map (`--list=30` prints the sharpest
+bends), check that `aligned` is set in the city.json (a map baked before the easing: `node tools/align-roads.mjs
+<city.json>`), then look at the place from above with `shots.mjs` (`top: true`). **When the easing breaks another
+gate** (a step in the flatness test where no line moved much): put the eased ways near the place back one at a time to
+find the one that moved the heights, then keep its route with a `mapped` step in the city's edit list, saying why, and
+ease the map again from its baked lines.
 
 **When it reports a step or a kink.** Run the tool on the city with `--list=30`, take the place's road and kind
 (`deck`, `ground`, `box`: a collider's top carries the wheel), and look at it from a driver's height with `shots.mjs`.
@@ -318,6 +396,26 @@ Miami 5.4 and 5.6, 318 and 322, 2.0 and 0.4. Sample:
 atlanta at 1707,48, 1 run(s) of 600 s: speed 3.31 m/s, stopped 48.6 %, entries 258 a minute, box 2 (48 car-s), idle 0, red 2
 ```
 
+### `tools/checks/traffic-count.mjs`: how many cars does the driver see?
+
+The cars a player sees, in Node, no browser: the city's world as its game builds it (`cityWorld` in `lib.mjs`), its
+traffic on a tier (`--tier`, `CITY_TRAFFIC` in `samples/shared/fleet.js`), the player's car and the chase camera
+behind it (ChaseRig's distance, height and field of view by speed) at two places: standing at the map's first named
+start (Atlanta: Downtown, Fort Street at Edgewood) and driving a route of `tools/checks/data/<city>-routes.json` at
+27 m/s (Atlanta: the northbound Connector, `connector-nb-1,2`; `--route`). Counted each second (the drive: each half
+second) after 30 s standing: the cars inside the view's frustum, and of them the ones with no building footprint
+between the camera and them (`seen`), by source (the simulated fleet, the far cars past it, the parked cars) and by
+distance band (0-50, 50-150, 150-300, 300-600, 600+ m); within 200 m of the car, the moving cars per lane-km of
+freeway and of street and the share standing (a queue shows there). The before of a change: another commit's engine
+(`--src=<dir>/src` from `git archive`) with the fleet it had (`--count`, `--far=spacing,max`). Atlanta when the owner
+found "way too many cars" (160 cars, far cars 70 m apart, up to 700, 901 parked cars filled in map order) and after
+(cars per lane-km by road class, fewer far cars, parked cars capped per 256 m square), cars seen:
+
+| Place | Desktop before | Desktop after | Phone before | Phone after |
+|---|---|---|---|---|
+| Downtown start | 96 (fleet 48, far 31, parked 18) | 37 (19, 8, 10) | 41 (9, 14, 18) | 20 (5, 5, 10) |
+| Connector at 27 m/s | 81 (49, 26, 7) | 29 (15, 6, 8) | 35 (15, 13, 7) | 16 (5, 3, 8) |
+
 ### `test/browser/played-frame.mjs --highway`: the highway drive
 
 The test of step 6 of the plan to grow the maps ("highway speed: load further ahead, traffic to the horizon, cheap far
@@ -337,7 +435,8 @@ street kit and the freeway kit came into view (the nearest tenth and the median:
 calls, triangles, the heap after a forced collection and the download. `--shots=dir` saves a picture at a quarter, a
 half and three quarters of each leg, the same places every run; `--dist=dir` serves a copy of `dist/` saved before a
 change, never rebuilt (the before run); `--query=nofar=1` adds to the page's URL (an A/B on one build); `--out=f.json`
-keeps every number. About 8 minutes a tier, in the main queue. Sample (the phone, after the far city):
+keeps every number; `--probe` adds what each frame sends the GPU (the table above). About 8 minutes a tier, in the main
+queue. Sample (the phone, after the far city):
 
 ```text
 page           leg  m          s      top m/s  lanes  resets  fps  median  p99   longest  >50  missed30 %  tick p99  calls max  tris max M  heap GC MB  dl MB  tiles (ahead m)  near late  bldg far m  car far m  cars              props m  fwy kit m  result
@@ -373,6 +472,14 @@ desktop's other frames over 50 ms are the render waiting on the GPU (vsync off, 
 and after) and once the streaming catching up after the autopilot put the car back on the road. The freeway kit's
 barriers and rails come into view 170 m ahead on the phone (their class's 250 m at 70 %) and 490 m on the desktop.
 
+Third reading (2026-12-09, after the sectors' second part, a built copy of 72f514e against the tip): the desktop's
+drive starts with 871 MB of heap instead of 1,804 and its first full collection frees 512 MB instead of 1,404, but
+still lands in a frame over 50 ms (60.5 ms, 73.2 before); its two others are the render stalls of the second leg (102
+and 83 ms; 107 and 54), so the desktop fails as before, at the same median (13.4 and 13.3 ms) and triangles (5.3 and
+5.8 M, the desktop tier's own). The phone passes as before (the longest frame 37.2 and 35.5 ms against 45.8 and
+35.9); its load's high-water mark is 718 MB instead of 1,181, but its drive starts with the same heap (626 MB against
+622: the base's load reached a full collection before ready).
+
 ### `tools/checks/perf-ab.mjs`: did this change make a view slower?
 
 Runs `npm run perf` on the chosen views at a base commit and at the branch tip, alternated (base, tip, base, tip) in
@@ -383,6 +490,44 @@ The output is a table per pose: the base and tip runs in ms, the change of the m
 the picture. It is a measurement: run it only in the main queue under `quiet.sh`. Not run for this guide (the main
 queue stood two hours deep); its building blocks, `test/browser/perf.mjs` and the checkouts, are the ones `npm run
 perf` uses.
+
+### `tools/checks/draw-census.mjs`: which systems make the draws, and what do they cost?
+
+Per bench view (`bench/budgets.json`) at its bench size and tier, per pose: a census of the scene graph (objects,
+meshes, batches, instances), the draws per pass (the view, the shadow passes, post-processing) and per system (WebGL
+calls, sub-draws, where one multi-draw counts each of its draws, and triangles, through a `renderBufferDirect` hook),
+the main thread's ms per render(scene) and per shadow pass, and a V8 profile of bench frames (the hottest functions,
+inclusive and self ms per frame). A system is the first `RULES` pattern matching the object's path of names in the
+scene (anything else shows as `other:<names>`): add a pattern when a new system lands in `other`. Measurements, no
+verdict. For an A/B, run it in a copy of the base and in the tip, one after the other in one queue job, each under
+`quiet.sh`; `--query=noocclusion=1` compares a page option instead. The JSON (`--out`, default under `$CHECKS_OUT`)
+has the per-system rows and the profile.
+
+Sample (the batch culling lab, base then tip, one job; calls/sub-draws/triangles):
+
+```text
+atlanta-drive/downtown: bench 12.63 ms, render(scene) 3.085 ms, shadow 0.334 ms; meshes 1016 (712 visible); calls/sub-draws/triangles: scene 307/4296/2486994, shadow 33/397/331554, post 21/21/22
+atlanta-drive/downtown: bench 12.19 ms, render(scene) 1.323 ms, shadow 0.157 ms; meshes 584 (280 visible); calls/sub-draws/triangles: scene 180/2304/2370489, shadow 26/302/322398, post 21/21/22
+```
+
+The bench ms is the GPU-synchronised frame and barely moves; render(scene) is what the main thread spends handing
+the frame to WebGL, which is what batching saves.
+
+### `tools/checks/cluster-ab.mjs`: cluster LOD against the hand-made levels
+
+Loads a city page with landmarks (Atlanta) once per variant (`clod`: as it loads; `levels`: `?noclod`, the three
+hand-made levels; `?nodense` leaves out the desktop's dense hierarchies), round after round, per tier, and measures
+the page's bench poses and two views of each landmark (its foot as a car sees it, and 500 m off) as `npm run perf`
+does: the frame's ms (the median of `--repeats` GPU-synchronised runs), draw calls and triangles, the draws the GPU
+gets (WebGL calls, and sub-draws: a multi-draw call counts each of its draws), the cluster cut,
+the CPU ms of the cut's update while the view turns, the landmarks' buffer bytes, and a picture per view, with its
+change against the first variant's (`pictures.mjs`). `--pass=<landmark>` moves the camera at eye height past the
+landmark instead, a step every `--step` metres; at each step the picture with the last step's choice of detail held
+is compared with the one after the choice is made again: the share of pixels that changes is what the change of
+detail alone does there (a pop or a crack is a spike; the motion's own change is not counted), at full size
+(`--scale=4` compares quarter-size pictures, where a level's pop averages away). `--shots` saves
+pictures every 25 steps and at every step over 0.5 %. Results in `ab-<tiers>.json` or `pass-<landmark>-<tiers>.json`
+under the output folder (default `$CHECKS_OUT/cluster-ab`). A measurement: the main queue under `quiet.sh`.
 
 ### `tools/checks/long-map.mjs`: what a longer map costs
 
@@ -417,6 +562,164 @@ instead of 34, and the high-water mark while loading 10 km about half (555 MB in
 takes 4.2 s instead of 6.7. On the straight map the heap per km stays about 10.5 MB (what these structures cost there
 was garbage while loading) and the load at 20 km takes about 0.3 s (7 %) longer. What still grows with the box on a
 turned map is mostly the verge's 4 m class grids and their texture (about 100 MB at 20 km).
+
+Third reading (2026-12-09, the straight map, after the first part of the sectors: the load's buffers typed, the
+colliders paged per sector, the load's scratch let go of at the first update): the heap after GC at ready is 183, 231
+and 327 MB at 5, 10 and 20 km on the desktop tier (204, 266 and 390 before), 121, 148 and 204 on the phone (140, 179
+and 260): 9.6 MB a km instead of 12.4, and 5.5 instead of 8.0. The load takes as long; the 20 km desktop drive still
+has two frames over 50 ms in the render (the building tiles). What still grows with the length is mostly geometry no
+one has drawn yet (a mesh drops its arrays only once uploaded), the trees' and the freeway kit's instances and the
+road plan.
+
+Fourth reading (2026-12-09, after the second part of the sectors: the colliders kept per sector from the load on,
+the raster's far pages packed, the load's large arrays handed back at once): the heap standing after the load grows
+6.1 MB a km on the desktop tier instead of 9.6 (168, 198 and 260 MB at 5, 10 and 20 km), 3.9 on the phone instead of
+5.4 (117, 136 and 175); after GC at ready, before the far raster pages are packed, 7.6 and 4.8 MB a km. The 20 km
+desktop drive still has two frames over 50 ms in the render.
+
+The same tool reads a real city and a build: `--page=atlanta-drive` loads that page (standing only: phases, ready,
+the heap's high-water mark, the heap at ready as the drive starts with it, garbage included, and after a forced GC,
+each with its ArrayBuffers' share) and `--dist=<folder>` serves a built copy (for example one saved before a change)
+instead of the dev server on the sources; `--query=<a&b>` adds to the page's URL (a city's switches, `nowalls`,
+`noverge`, ...: what one part of it costs). `--heap` adds what the load allocated, garbage included, what was promoted
+while loading (lived through the young collections: what stays and the old garbage a full collection frees later)
+and what is still live after a forced GC at ready, each by the function that allocated it (V8's sampling heap
+profiler; a built-in such as `push` or `Math.hypot` by its caller; a page load each); `--cpu` the load's self time by
+function. The sampling profiler does not see the memory of typed arrays and ArrayBuffers, most of a city's garbage:
+`--arrays` sums every array of 1 MB and up the load made (typed arrays, ArrayBuffers, canvas pixel reads; not those
+made in a worker) by the four frames that made it, and `--held` lists at ready the arrays the meshes still hold, by
+mesh, and every typed array reachable from the world, by where it hangs (`lib.mjs` `heldArrays`, `typedArrays`): what
+the load threw away is the first list less the second. Top 12, `--top=N`.
+
+### `tools/checks/world-load.mjs`: a city's load, headless
+
+A city's world built in Node as its game builds it (the map prepared, the roads' options, the freeway kit, the
+verge, sidewalks, lawns and car parks, the map's edge; no renderer: no textures, no streamed tiles, no traffic, no
+wall or street kit), on the CPU only, so each step of a change to the load is measured in seconds between GPU runs. It
+prints the load by MapWorld's phases, the heap after a forced GC, the collections while loading from `v8.GCProfiler`
+(the young ones and what they freed: short-lived garbage, cheap; the full ones and what they freed of the old
+generation: garbage that lived long enough to be promoted, what makes a long collection later in a browser's drive)
+with the heap's high-water mark, and a fingerprint of everything built (every mesh's attributes, index and instances,
+FNV-1a in scene order): a change to how the world is built that must not change what it builds keeps it, in all four
+cities. `--heap` adds three profiles by function, a load each: allocated (all garbage), promoted (what lived through
+the young collections: the old garbage and what stays) and kept (live after a GC); `--callers=<name>` splits one
+function's allocations by its callers. `--cpu` gives self time by function. `--sectors` loads as a streamed world does
+(the colliders kept per sector as they are added), does after the load what it does at its first update (the
+placement's scratch let go of, the colliders' first focus) and moves the focus along the map's two middle lines every
+8 m: the live boxes, the rebuilds, the first and the longest focus call and the heap after GC before and after (with
+`--heap`, the kept profile is the world as played). `--held` lists the arrays the meshes hold, by mesh (headless
+nothing is uploaded: all of them). Numbers move with the machine: compare one machine's runs, before and after.
+
+First reading (2026-12-09, Atlanta, base of the sector-streaming branch): load 6.0 s, heap after GC 535 MB (the
+geometry is kept headless: no upload), 18 full collections that freed 1,065 MB of old garbage, high-water 1,000 MB;
+13 GB allocated in all. Most of the promoted garbage was the road, sidewalk and structure buffers' plain arrays grown
+by `push`.
+
+### `tools/checks/heap-held.mjs`: what the heap holds as played, and who holds it
+
+A city page from the production build (`builtDist`: dist/, built first when it is older than the sources) loaded in
+headless Chrome to ready with `?autostart=1`, so its warm-up has run the world's first update and the load's scratch
+and the road plan are let go of; then a forced collection and a V8 heap snapshot (the DevTools protocol), read in
+Node: the heap after GC as `performance.memory` reads it (`npm run perf`'s number), the largest kinds by their
+objects' own size, and per shape (an object with every property named) how many are alive, grouped by the shortest
+path from the window to each, with the bytes held under them along those paths. It answers "is this structure really
+gone in the browser, and if not, what keeps it": the headless walk (`map-scale.mjs`, `world-load.mjs`) does not see
+the game's own references. The default shapes are the road plan's roads (`pts, pp, st`) and hash segments
+(`ax, bz, ha, road`); `--shapes=name:p,q;name:p` asks for others. A build minifies class names (`world(Get)`), the
+property names stay. `--tier=desktop` reads the desktop tier, `--dist=<folder>` a saved build, `--keep` keeps the
+snapshot (about 260 MB for Atlanta's phone tier, in `$CHECKS_OUT/heap/`; deleted after the read otherwise) and
+`--read=<file>` reads one without a browser, also one saved from DevTools' Memory panel. Reading takes about 2 GB.
+
+Atlanta's phone tier after the road plan's paging (2026-12-10):
+
+```
+atlanta-drive (mobile tier): heap after GC 225.2 MB (performance.memory), snapshot 230.0 MB in 4,191,048 objects
+MB      count    kind
+------  -------  -----------------------------------
+119.55  18061    native: system / JSArrayBufferData
+38.72   654914   array: (object elements)
+...
+road (pts, pp, st): 2 alive
+        2     0.00 MB  V8's inline caches (feedback cells)
+
+segment (ax, bz, ha, road): 868 alive
+      866     0.30 MB  window > __atlanta > world(Get) > deckHash(ao) > segs > []
+        2     0.00 MB  V8's inline caches (feedback cells)
+```
+
+Before the last step of that work the same reading found 1,964 roads still held by `world > edges > traffic > roads`
+and `edges > closures[] > e` (the edge's lists, now let go of with the plan). A V8 inline cache keeps one example
+object of a shape it has seen: one or two there is not a leak.
+
+### `tools/checks/road-tiles.mjs`: what a road tile costs to build
+
+A city's world in Node as its game builds the roads (`lib.mjs` `cityWorld`; `--src=<folder>` another commit's `src`),
+then every road tile of the surface built again through RoadPaving's own steps (`build()`, the generator a
+TileStreamer runs over frames, 0.5 ms a step), three times, the fastest kept: per city the tiles, their time in all,
+the slowest tile, the steps, the longest step and the steps past 2 ms (a step runs inside one frame, so a long one is
+a frame's hitch). `--drop` builds them as play does, after the first update has let the road plan go. On the CPU only,
+a few seconds a city. Numbers move with the machine and with other work on it: run base and tip in turn, twice.
+
+```
+road tiles after the drop, src
+city     tiles  ms in all  slowest tile ms  steps  longest step ms  steps > 2 ms
+-------  -----  ---------  ---------------  -----  ---------------  ------------
+atlanta  13     279        78.7             512    3.15             1
+chicago  10     144        42.6             267    3.59             1
+```
+
+Without `--drop` (the plan still whole) the same machine read 277 and 144 ms: a tile's parts decoding their packed
+numbers cost nothing measurable (2026-12-10).
+
+### `test/browser/detail-metric.mjs`: detail per millisecond
+
+The headline number of the rendering work: how many triangles a frame shows for each millisecond of GPU time, per
+bench pose, at the bench view's fixed size and tier (`bench/budgets.json`). Higher is more detail for the time. It is a
+measurement, no verdict: the 20 ms and 5 ms budgets and the picture guard of `npm run perf` stay the gates. Run it in
+the main queue under `quiet.sh`.
+
+- **Visible triangles.** The main pass drawn once more into a float target, every material it drew swapped for a
+  clone that keeps its own shaders (so wind, skinning, instancing, batching and cut-outs land where they do in the
+  frame) and writes (draw call, instance, triangle) per pixel. WebGL2 has no primitive id, so every indexed draw is
+  replayed de-indexed from its GPU buffers, which makes the vertex index over 3 the triangle. The distinct triples
+  are the visible triangles: those that own at least one pixel centre of the main pass at its internal size, the pose
+  held and the jitter off. Transparent surfaces own the pixels they cover (the triangle behind loses them), a
+  fragment that adds nothing is dropped, the sky counts.
+- **Submitted and waste.** The main pass's triangles from `renderer.info` (shadow maps apart, as `shadow`) and waste =
+  submitted / visible, in all and per group (an object's first two named ancestors, `--groups`).
+- **ms.** The GPU-synchronised frame as `npm run perf` measures it (median of 5 runs of 24 live frames), on the same
+  page load; `--from` takes perf's times instead.
+- **Texture MB.** Every texture the page allocated through WebGL, by size, format and mip levels (RGB counted as 4
+  channels, compressed formats as their blocks, a generated chain as a third more), deleted ones out; render targets
+  and renderbuffers apart (`RT MB`). What the page asked for: a driver may pad.
+- **Magnified %.** Every `texture()` call of a fragment shader on a mipmapped texture also computes the mip level the
+  GPU picks (anisotropy included). A pixel is magnified when every mipmapped texture it samples is sampled below level
+  0: no texture there has detail as fine as the pixel. A surface that samples none (analytic shading) counts as not
+  magnified; `textured %` is the share that samples at least one.
+
+Accuracy: the run first draws a known scene (a grid half hidden by a non-indexed quad, instanced, batched with a
+multi-draw, skinned, a custom vertex shader, a cut-out, a blend of alpha 0, a magnified and a minified texture) and
+stops unless every count is exact: 282 visible of 550 triangles, 4,096 magnified and 5,120 textured pixels. Left out:
+points and lines, meshes with morph targets and materials it cannot patch (a raw shader); their triangles are printed
+as not drawn (none in the four cities). Textures sampled through a function parameter or `texelFetch` are not seen by
+the magnified share. Two runs an hour apart counted the same visible triangles in every pose, with times within 1 %.
+Numbers move with the machine and Chrome: compare one machine's runs, before and after (`--compare`).
+
+### `tools/checks/texture-budget.mjs`: what textures cost on the GPU
+
+Opens a city page at bench views' tiers and sizes, once with the tier's `textures.compress` (the textures made at
+load encoded to GPU block formats, ENGINE.md "Textures compressed at load") and once without, and counts every
+texture and renderbuffer the page allocates through WebGL from before it loads (a wrapper on `texStorage*`,
+`texImage*`, `compressed*`, minus deletions). Per run: the textures' MB and how much of it is block-compressed, the
+largest textures (size, GL format), the JS heap after a GC, the download, the load time and the compressor's console
+line. `--psnr` adds each compressed texture's error as the GPU decodes it (dB per channel); `--shots=<dir>` saves every
+bench pose and a wall near it (the nearest building face ahead, from 7 m) per run, with the change between the runs
+(pixels over 8 of 255 and the mean; `pictures.mjs sheet` lays them side by side). `--runs=on,off,etc` (`etc`: the
+phone formats on a machine that lists them) and `--set=group.key:value,...` (more tier settings, for example a
+larger texture size on the phone tier) shape the comparison; `--dist` serves a saved build for load times as shipped.
+The encoder itself is `test/browser/texture-compress.mjs`: known pictures through every format of each family the
+browser lists, decoded by reference decoders in the test, the error under a bound per picture, the reference agreeing
+with the hardware (a wrong bit is tens of dB) and every mip level at its exact byte size.
 
 ## Working as a team on one machine
 

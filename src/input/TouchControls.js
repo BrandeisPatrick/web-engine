@@ -33,6 +33,7 @@
 // shown TouchControls cancels Safari's gesture events, touchmoves with more than one finger, and a touchend within
 // 350 ms and 40 px of the one before (the controls run on pointer events, which still arrive; only that second tap's
 // click is lost). The listeners stay for the life of the page.
+import { clamp } from '../core/mathDet.js';
 
 const CSS = `
 .ui-touch{position:fixed;inset:0;pointer-events:none;z-index:30;user-select:none;-webkit-user-select:none;touch-action:none}
@@ -69,7 +70,6 @@ function injectCSS() {
 }
 
 function capture(node, id) { try { node.setPointerCapture(id); } catch { /* synthetic / already released pointer */ } }
-const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 let PCT = null; // '0.00' .. '1.00': the cooldown ring's CSS values, built once
 const pct = (q) => { if (!PCT) { PCT = []; for (let i = 0; i <= 100; i++) PCT.push((i / 100).toFixed(2)); } return PCT[q]; };
 

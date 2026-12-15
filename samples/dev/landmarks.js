@@ -7,12 +7,15 @@
 //      its top through a long lens, the stadium's east window)
 //      &lod=auto|near|mid|far (auto: the manifest's switch distances) &t=hours &boxes=near|all|none &shot=1 (no UI)
 //      &w=&h= (canvas size at pixel ratio 1). Drag to orbit.
+//      A set with cluster LOD files (Atlanta) draws them (render/ClusterLOD.js, the desktop tier's 2 px, the dense
+//      hierarchies); &noclod: its three levels, &nodense: no dense ones, &error=px: another threshold. `lod` then only
+//      reads 'clusters'.
 // window.__lm = { ready, views, set({ view, lod, t }, frames) -> Promise (after the picture settles), info() }
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { tierSettings } from '@vibe/engine/core';
-import { Atmosphere, PostFX } from '@vibe/engine/render';
+import { Atmosphere, ClusterLODBatch, PostFX } from '@vibe/engine/render';
 import { lightLandmarks, loadLandmarks } from '../shared/city-landmarks.js';
 
 const q = new URLSearchParams(location.search);
@@ -63,18 +66,21 @@ postfx.aoPass.enabled = !!S.passes.ao; postfx.bloomPass.enabled = S.passes.bloom
 postfx.setTimeOfDay(atmo.darkness);
 
 // ------------------------------------------------------------------ the models: three levels each, switched by distance
-const set = await loadLandmarks(`${city.base}landmarks/`, { anisotropy: S.textures.anisotropy });
+const set = await loadLandmarks(`${city.base}landmarks/`, { anisotropy: S.textures.anisotropy, clusters: !q.has('noclod'), dense: !q.has('nodense') });
 const { manifest, marks: loaded } = set;
 const SWITCH = manifest.switch || { mid: 400, far: 1200 };
 const marks = await loaded;
 const lit = await lightLandmarks(set, `${city.base}landmarks/`); // New York, Miami: the windows at night
+const batch = set.clustered ? new ClusterLODBatch({ threshold: +(q.get('error') || S.lod.error), shadow: true }) : null;
 for (const m of marks) {
+  m.replaces = [].concat(manifest.landmarks[m.id].replaces.name);
+  if (batch) { batch.add(m.lod, new THREE.Matrix4().makeTranslation(m.x, 0, m.z)); continue; }
   const root = m.scene; // in the bake frame, no turn
   root.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
   root.position.set(m.x, 0, m.z);
   scene.add(root);
-  m.replaces = [].concat(manifest.landmarks[m.id].replaces.name);
 }
+if (batch) scene.add(batch.build());
 
 // ------------------------------------------------------------------ the views, on the sunlit side and the shaded one
 // foot: from the street at its foot, the ground at the bottom of the picture, as a car's camera sees it; 500: the
@@ -134,6 +140,7 @@ function look(name) {
   if (postfx.history) postfx.history.reset();
 }
 function level(m) {
+  if (batch) return 'clusters';
   if (state.lod !== 'auto') return state.lod;
   const d = Math.hypot(camera.position.x - m.x, camera.position.z - m.z);
   return d < SWITCH.mid ? 'near' : d < SWITCH.far ? 'mid' : 'far';
@@ -148,7 +155,7 @@ L0.set = (o = {}, frames = 40) => {
   const until = L0.frames + frames;
   return new Promise((res) => { const wait = () => (L0.frames >= until ? res(L0.info()) : requestAnimationFrame(wait)); wait(); });
 };
-L0.info = () => ({ ...state, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, levels: Object.fromEntries(marks.map((m) => [m.id, level(m)])) });
+L0.info = () => ({ ...state, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, levels: Object.fromEntries(marks.map((m) => [m.id, level(m)])), ...(batch && { clusters: { ...batch.stats } }) });
 look(state.view);
 const ui = { view: document.getElementById('view'), lod: document.getElementById('lod'), stats: document.getElementById('stats') };
 for (const n of L0.views) ui.view.add(new Option(n, n, false, n === state.view));
@@ -156,18 +163,21 @@ ui.lod.value = state.lod;
 ui.view.onchange = () => L0.set({ view: ui.view.value });
 ui.lod.onchange = () => L0.set({ lod: ui.lod.value });
 let last = performance.now();
+const size = new THREE.Vector2();
 renderer.setAnimationLoop(() => {
   const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); last = now;
   renderer.info.reset();
   controls.update(); camera.updateMatrixWorld();
-  for (const m of marks) { const on = level(m); for (const k in m.levels) m.levels[k].visible = k === on; }
+  if (batch) batch.update(camera, renderer.getDrawingBufferSize(size).y);
+  else for (const m of marks) { const on = level(m); for (const k in m.levels) m.levels[k].visible = k === on; }
   atmo.update(camera.position, dt);
   if (lit) lit.uNight.value = atmo.windowGlow;
   postfx.render(dt);
   if (++L0.frames === 60) L0.ready = true;
   if (L0.frames % 30 === 0) {
     const i = L0.info();
-    ui.stats.textContent = `${i.calls} draw calls, ${i.triangles.toLocaleString()} triangles · ` + marks.map((m) => `${m.id} ${i.levels[m.id]} (${m.triangles[i.levels[m.id]]})`).join(', ');
+    ui.stats.textContent = `${i.calls} draw calls, ${i.triangles.toLocaleString()} triangles · ` + (batch ? `cluster LOD: ${i.clusters.clusters} clusters, ${i.clusters.triangles} triangles, ${i.clusters.ms.toFixed(3)} ms`
+      : marks.map((m) => `${m.id} ${i.levels[m.id]} (${m.triangles[i.levels[m.id]]})`).join(', '));
   }
 });
 addEventListener('resize', () => {

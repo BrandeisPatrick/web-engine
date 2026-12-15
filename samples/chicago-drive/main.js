@@ -51,11 +51,13 @@ startCity({
   // ---------------------------------------------------------------- the city
   map: { url: MAP_URL },
   landmarks: `${import.meta.env.BASE_URL}chicago/landmarks/`, // the six hand-built buildings (samples/shared/city-landmarks.js)
-  textures: () => ({ base: `${import.meta.env.BASE_URL}miami/textures-lite/` }), // no photo sets: every facade and ground layer procedural, nothing to download
+  signs: `${import.meta.env.BASE_URL}chicago/signs/`, // its brands and places (names.json; world/Signs.js): the shop fronts, the towers' names
+  // no photo sets, nothing to download: every facade and ground layer drawn on the GPU at load (render/MaterialSynth.js)
+  textures: () => ({ base: `${import.meta.env.BASE_URL}miami/textures-lite/`, synth: true }),
   time: MORNING,
   world: chicagoWorld,
   models: ({ desk }) => (desk ? F.types : F.cars.map((c) => c.type)), // phones: only the drivable cars
-  traffic: ({ desk }) => ({ mix: { taxi: 0.08, bus: 0.05, pickup: 0.03, ...F.mix() }, area: { recycleRadius: desk ? 320 : 260, spawnRadius: desk ? 250 : 200 } }),
+  traffic: ({ desk }) => ({ mix: F.mix({ taxi: 0.08, bus: 0.05, pickup: 0.03 }), area: { recycleRadius: desk ? 320 : 260, spawnRadius: desk ? 250 : 200 } }),
   postfx: chicagoPostFX,
   start: chicagoStart,
   dress: dressChicago,

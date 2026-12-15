@@ -20,6 +20,7 @@
 // are allocation-free; the constructor allocates. dispose() frees the geometries and detaches the group; the materials
 // belong to the caller.
 import * as THREE from 'three';
+import { movingCaster } from './ShadowCache.js';
 
 const _p = new Float64Array(3), _q = new Float64Array(4);
 
@@ -93,7 +94,7 @@ export class FractureMesh {
     for (let i = 0; i < fb.pieces.length; i++) {
       const mesh = new THREE.Mesh(pieceGeometry(fb.pieces[i], split), mat);
       mesh.name = `fracturePiece${i}`;
-      mesh.castShadow = castShadow; mesh.receiveShadow = receiveShadow;
+      mesh.castShadow = castShadow; mesh.receiveShadow = receiveShadow; movingCaster(mesh);
       this.group.add(mesh);
       this.meshes.push(mesh);
       this._p0.push(new THREE.Vector3()); this._q0.push(new THREE.Quaternion());

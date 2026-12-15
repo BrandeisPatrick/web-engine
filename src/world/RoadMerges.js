@@ -19,14 +19,13 @@
 // traffic path along the extra lane, then MERGE_GAP m on to a vertex of the main road: TrafficSim joins them there
 // and its connector is the move across). Returns { alias: Map(key -> key) (deck graph: ramp vertices pinned to main
 // road vertices), tnodes (main road vertices traffic must not shift), merges, exits, laneChanges, skipped }. Only roads without a sidewalk take part (motorways, links, trunk roads on decks).
-import { clamp } from './geom.js';
+import { clamp, smoothstep } from './geom.js';
 
 export const MERGE_AUX = 180, MERGE_TAPER = 90, EXIT_AUX = 120, EXIT_TAPER = 75; // m: acceleration / deceleration lanes
 export const LANE_TAPER = 90, DRIFT = 250;  // m: lane added / dropped, lane frame back on the centre line
 export const GORE_W = 4.5;                  // m: the painted gore ends where the two ribbons are this far apart
 const MERGE_GAP = 20, SHIFT = 40, WEAVE = 450, RESHAPE_MIN = 30, RESHAPE_MAX = 250, STEP = 5, MAX_ANGLE = 0.7, CHAIN = 700;
 const key = (p) => `${Math.round(p[0] * 10)},${Math.round(p[1] * 10)}`;
-const smooth = (t) => t * t * (3 - 2 * t);
 const FREEWAY = /^(motorway|trunk)$/;
 
 /**
@@ -38,7 +37,7 @@ export function profileAt(R, s, bias = 1) {
   for (const c of R.prof || []) {
     const x = s + c.off + bias * 1e-6;
     if (x < c.c0 || x >= c.c1) continue;
-    const t = (x - c.c0) / (c.c1 - c.c0), v = c.v0 + (c.v1 - c.v0) * (c.smooth ? smooth(t) : t);
+    const t = (x - c.c0) / (c.c1 - c.c0), v = c.v0 + (c.v1 - c.v0) * (c.smooth ? smoothstep(0, 1, t) : t);
     if (c.f) { if (c.side > 0) fR = Math.max(fR, v); else fL = Math.max(fL, v); }
     else if (c.side > 0) eR += v; else eL += v;
   }
@@ -185,7 +184,7 @@ export function shapeMerges(roads) {
     }
     if (!Dg && last && last.lat > cS + 1) Dg = last.x;
     if (!Dg || Dg > L - 1) { out.skipped++; continue; }
-    const lat = (x) => { const [px, pz] = rampAt(x), pr = chain.project(px, pz); return { c: pr.c, L: cS + smooth(clamp(x / Dg, 0, 1)) * Math.max(0, pr.u * side - cS) }; };
+    const lat = (x) => { const [px, pz] = rampAt(x), pr = chain.project(px, pz); return { c: pr.c, L: cS + smoothstep(0, Dg, x) * Math.max(0, pr.u * side - cS) }; };
     // gore end: where the gap between the ribbons reaches GORE_W (bisection on the bent ramp)
     let xg = Dg;
     if (lat(Dg).L - cS > GORE_W) { let a = 0, b = Dg; for (let i = 0; i < 24; i++) { const m = (a + b) / 2; if (lat(m).L - cS > GORE_W) b = m; else a = m; } xg = (a + b) / 2; }
@@ -231,7 +230,7 @@ export function shapeMerges(roads) {
     // ramp's lane back at that acute node to where it still runs in the extra lane, so the move across into the outer
     // lane is its connector: ramp cars wait there for a gap (connector conflicts) instead of squeezing alongside.
     // past the nose the extra lane's middle is the main road's shoulder nearer (uA): drift there over SHIFT m
-    const path = [], uA = cS - near.st.sh[1], u = (c) => cS + (uA - cS) * smooth(clamp(c / SHIFT, 0, 1));
+    const path = [], uA = cS - near.st.sh[1], u = (c) => cS + (uA - cS) * smoothstep(0, SHIFT, c);
     for (let c = 0; c < run; c += 10) path.push([c, u(c)]);
     path.push([run, u(run)]);
     const cEnd = run + (added ? 8 : MERGE_GAP);

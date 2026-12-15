@@ -46,6 +46,7 @@ import { InputMap, approach, ramp } from './InputMap.js';
 import { TouchControls, isTouchDevice, isPortrait, resolveTouchEntry, touchEdge } from './TouchControls.js';
 import { PAD_BUTTONS as B, PAD_AXES as AX } from './Gamepad.js';
 import { PointerLock } from './PointerLock.js';
+import { clamp } from '../core/mathDet.js';
 
 const MOVE = ramp(0.1, 0.06);   // full speed in ~0.1 s, stop a little faster
 const LOOK = ramp(0.1, 0.05);   // right-stick turn rate in / out (mouse deltas are never ramped)
@@ -85,7 +86,6 @@ export const CHARACTER_TOUCH_LAYOUT = [
 const val = (A, name) => { const a = A.get(name); return a ? a.value : 0; };
 const held = (A, name) => { const a = A.get(name); return !!(a && a.down); };
 const pressed = (A, name) => { const a = A.get(name); return !!(a && a.justPressed); };
-const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const BUTTON_BIT = [1, 4, 2, 8, 16];   // MouseEvent.button index -> MouseEvent.buttons bit
 const LOOK_ACTIONS = ['lookX', 'lookY'];
 const MODIFIER_KEYS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'Fn', 'OS', 'AltGraph', 'Unidentified']);

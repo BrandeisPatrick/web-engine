@@ -46,6 +46,8 @@ import { createBlockMaterial } from './Shore.js';
 import { mulberry32, hash2, pnoise, smoothstep, gridAngles, quadOf } from './geom.js';
 import { edt2d } from './Water.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { releaseArray } from '../render/Memory.js';
+import { newCanvas, shrinkText } from './SignText.js';
 
 const MODULE = 2;                                   // m: a piece along the wall's line
 const RUN = { motorway: 260, trunk: 200, primary: 200, secondary: 140 }; // m drawn past the outline (other streets 60)
@@ -59,7 +61,7 @@ const CONCRETE = [0.62, 0.61, 0.58], GREY = [0.42, 0.42, 0.42], DARK = [0.12, 0.
 const kindOf = (st) => (st.base === 'service' ? 'fence' : st.base === 'motorway' ? 'jersey' : 'works');
 
 export class Edges {
-  /** @param {any} world MapWorld (net built, before trimUnder) @param {{ inset?: number, designed?: any[], thin?: boolean }} [o] */
+  /** @param {any} world MapWorld (net built, before its road surface is built) @param {{ inset?: number, designed?: any[], thin?: boolean }} [o] */
   constructor(world, { inset = 6, designed = [], thin = false } = {}) {
     const off = world.offset || { x: 0, z: 0 };
     this.world = world; this.inset = inset; this.thin = thin;
@@ -70,7 +72,7 @@ export class Edges {
     this.group = new THREE.Group(); this.group.name = 'edges';
   }
 
-  /** Plan everything and draw the carriageways past the outline into the road buffer (after net.build, before trimUnder). */
+  /** Plan everything and add the carriageways past the outline to the road surface (net.paving; after net.build). */
   plan() {
     const W = this.world, net = W.net, C = W.charted, I = this.inset, T = this.traffic = new Cuts(net);
     // ---- the ends: each end of a road on the outline, its way out of the chart
@@ -146,7 +148,7 @@ export class Edges {
         if (this.taper(d)) this.counts.designed++; else this.counts.unplaced++;
       }
     }
-    // ---- the carriageways drawn on past the outline (into the road buffer, so trimUnder sees them)
+    // ---- the carriageways drawn on past the outline (pieces of the road surface, so its trim sees them)
     this.runAt = new Map(); // the runs' points by 64 m cell (the land past the outline keeps off them)
     for (const n of ends) if (n.kind !== 'fence' && !n.e.st.link) this.run(n);
     this.counts.cut = T.n;
@@ -248,9 +250,7 @@ export class Edges {
     const raised = h0 != null && h0 - g[0] > 0.3, hs = raised ? out.map((p, k) => Math.max(g[k], h0 - k * 10 * GRADE)) : null;
     const pts = last ? out : out.slice().reverse(), H = hs && (last ? hs : hs.slice().reverse()), pp = prep(pts);
     const s0 = last ? e.pp.L : -pp.L; pp.s = pp.s.map((v) => v + s0); // the markings' dashes carry on
-    const t0 = net.roadBuf.idx.length / 3;
-    net.ribbon(pts, pp, H, st, []);
-    net.tiers.push({ tier: st.markings ? 2 : 1, rank: 0, hw: st.hw, t0, t1: net.roadBuf.idx.length / 3 });
+    net.ribbonPart(st.markings ? 2 : 1, 0, pts, pp, H, st, []);
     // (the land keeps its margin off the line: shops along a main road, a freeway's verge, houses along a street)
     const id = this.runs.length, keep = Math.min(58, st.hw + (ARTERIAL.has(st.base) ? 44 : st.base === 'motorway' ? 24 : 22));
     this.runs.push({ pts, hs: H, g: last ? g : g.slice().reverse(), hw: st.hw, base: st.base, out });
@@ -584,12 +584,11 @@ const WU = [(CELL.white[0] + CELL.white[2]) / 2, (CELL.white[1] + CELL.white[3])
 
 /** The sign faces, the arrow board's lamps and the fence's boards on one canvas (generic text, no marks). */
 function makeAtlas() {
-  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 256;
-  const g = cv.getContext('2d'), F = '"Helvetica Neue", Helvetica, Arial, sans-serif';
+  const cv = newCanvas(512, 256), g = cv.getContext('2d');
   g.textAlign = 'center'; g.textBaseline = 'middle';
   const plate = (x, bg, lines) => {
     g.fillStyle = bg; g.fillRect(x, 0, 256, 128); g.strokeStyle = '#111'; g.lineWidth = 7; g.strokeRect(x + 8, 8, 240, 112);
-    g.fillStyle = '#111'; lines.forEach((t, i) => { let s = 46; do { g.font = `bold ${s}px ${F}`; s -= 2; } while (g.measureText(t).width > 216); g.fillText(t, x + 128, 64 + (i - (lines.length - 1) / 2) * 44); });
+    g.fillStyle = '#111'; lines.forEach((t, i) => shrinkText(g, t, x + 128, 64 + (i - (lines.length - 1) / 2) * 44, 216, 46));
   };
   plate(0, '#f2f1ea', ['ROAD', 'CLOSED']);
   plate(256, '#f08a12', ['ALL TRAFFIC', 'MUST EXIT']);
@@ -609,10 +608,20 @@ function makeAtlas() {
   return t;
 }
 
-/** Non-indexed position / normal / colour / uv / glow arrays, built piece by piece. */
+/**
+ * Non-indexed position / normal / colour / uv / glow arrays, built piece by piece: float32 arrays that double when full
+ * (plain arrays grown by push lived through the load's young collections and left it as old garbage: Atlanta about 90 MB;
+ * the old copy is handed back at once).
+ */
 class Buf {
-  constructor() { this.p = []; this.n = []; this.c = []; this.u = []; this.g = []; }
-  vert(x, y, z, n, c, u, v, glow = 0) { this.p.push(x, y, z); this.n.push(n[0], n[1], n[2]); this.c.push(c[0], c[1], c[2]); this.u.push(u, v); this.g.push(glow); }
+  constructor() { this.nv = 0; this.p = new Float32Array(3072); this.n = new Float32Array(3072); this.c = new Float32Array(3072); this.u = new Float32Array(2048); this.g = new Float32Array(1024); }
+  vert(x, y, z, n, c, u, v, glow = 0) {
+    const i = this.nv++;
+    if (i === this.g.length) for (const k of ['p', 'n', 'c', 'u', 'g']) { const A = new Float32Array(this[k].length * 2); A.set(this[k]); releaseArray(this[k]); this[k] = A; }
+    const P = this.p, N = this.n, C = this.c;
+    P[3 * i] = x; P[3 * i + 1] = y; P[3 * i + 2] = z; N[3 * i] = n[0]; N[3 * i + 1] = n[1]; N[3 * i + 2] = n[2]; C[3 * i] = c[0]; C[3 * i + 1] = c[1]; C[3 * i + 2] = c[2];
+    this.u[2 * i] = u; this.u[2 * i + 1] = v; this.g[i] = glow;
+  }
   /** A quad a b c d (counter-clockwise seen from its face) with uv corners from cell r. */
   quad(a, b, c, d, col, r = CELL.white, glow = 0) {
     const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [d[0] - a[0], d[1] - a[1], d[2] - a[2]];
@@ -683,11 +692,12 @@ class Buf {
   }
   /** One mesh of it all (null when empty; in Node: geometry only). */
   mesh(atlas) {
-    if (!this.p.length) return null;
+    const n = this.nv;
+    if (!n) return null;
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(this.u, 2));
-    g.setAttribute('aGlow', new THREE.Float32BufferAttribute(this.g, 1));
+    g.setAttribute('position', new THREE.BufferAttribute(this.p.subarray(0, 3 * n), 3)); g.setAttribute('normal', new THREE.BufferAttribute(this.n.subarray(0, 3 * n), 3));
+    g.setAttribute('color', new THREE.BufferAttribute(this.c.subarray(0, 3 * n), 3)); g.setAttribute('uv', new THREE.BufferAttribute(this.u.subarray(0, 2 * n), 2));
+    g.setAttribute('aGlow', new THREE.BufferAttribute(this.g.subarray(0, n), 1));
     g.computeBoundingSphere();
     const m = new THREE.MeshStandardMaterial({ map: atlas, vertexColors: true, roughness: 0.8, metalness: 0 });
     m.onBeforeCompile = (sh) => { // the arrow board's lamps glow (its black face stays black)

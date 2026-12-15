@@ -44,10 +44,8 @@
 //                                          hd (opt-in): reads the HD / mid packed layout + the atlas (see its JSDoc)
 import * as THREE from 'three';
 import { getLiveryAtlas, liveryUniforms, LIVERY_COLS, LIVERY_ROWS, LIVERY_CELLS, LIVERY_GUTTER } from './Liveries.js';
-
-const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
-const lerp = (a, b, t) => a + (b - a) * t;
-const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+import { releaseArray } from '../render/Memory.js';
+import { clamp, lerp, smoothstep, mulberry32 } from './geom.js';
 
 // ------------------------------------------------------------------ part builder (shared with furniture.js)
 /**
@@ -55,13 +53,16 @@ const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t 
  * { c: [r,g,b] linear, paint 0|1, lamp, rough, metal, cc (clearcoat), emit }.
  */
 export class PartBuilder {
-  // growable Float64 buffers (doubles, so the values are those plain arrays held), read as exact-length views
+  // growable Float64 buffers (doubles, so the values are those plain arrays held), read as exact-length views; the old
+  // copy handed back at once when one grows (Atlanta's traffic: 0.4 GB of them at load)
   constructor() { this.n = 0; this._cap = 0; this._fn = [0, 0, 1]; this._grow(256); }
   _grow(cap) {
     this._cap = cap;
-    for (const [k, w] of this._widths()) { const a = new Float64Array(cap * w); if (this['_' + k]) a.set(this['_' + k]); this['_' + k] = a; }
+    for (const [k, w] of this._widths()) { const a = new Float64Array(cap * w), old = this['_' + k]; if (old) { a.set(old); releaseArray(old); } this['_' + k] = a; }
   }
   _widths() { return [['P', 3], ['N', 3], ['C', 3], ['A', 6]]; }
+  /** Its arrays handed back at once (packed: nothing reads the builder again). */
+  release() { for (const [k] of this._widths()) releaseArray(this['_' + k]); }
   get P() { return this._P.subarray(0, this.n * 3); }
   get N() { return this._N.subarray(0, this.n * 3); }
   get C() { return this._C.subarray(0, this.n * 3); }
@@ -456,7 +457,7 @@ function buildCar(B, s, lod) {
     const yb = Math.max(botF(f), archY(z));
     let ym = Math.min(top, belt), yt = Math.max(top, ym);
     if (f < Z.cowl - 0.005 || f > Z.deck + 0.003) { ym = top; yt = top; }
-    const k = sstep(0.015, 0.28, yt - ym);
+    const k = smoothstep(0.015, 0.28, yt - ym);
     const hw = planF(f) * hwMax, hwT = hw * s.roofW, H = Math.max(0.02, ym - yb);
     const p = [[hw * 0.93, yb], [hw * 0.995, yb + 0.34 * H], [hw, yb + 0.74 * H], [hw * 0.955, ym - 0.012 * Math.min(1, H / 0.1)]];
     if (s.bed && f >= s.bed - 1e-4) {
@@ -607,7 +608,7 @@ function buildBoxTruck(B, s, lod) {
     const yb = Math.max(botF(g), archY(z));
     let ym = Math.min(top, belt), yt = Math.max(top, ym);
     if (g < Z.cowl - 0.005) { ym = top; yt = top; }
-    const k = sstep(0.015, 0.3, yt - ym);
+    const k = smoothstep(0.015, 0.3, yt - ym);
     const hw = planF(g) * hwc, hwT = hw * s.roofW, H = Math.max(0.02, ym - yb);
     const p = [[hw * 0.96, yb], [hw * 0.995, yb + 0.34 * H], [hw, yb + 0.74 * H], [hw * 0.985, ym - 0.01]];
     const wbX = lerp(hw * 0.75, lerp(hw * 0.97, hwT, 0.3), k), wbY = lerp(ym + 0.01, ym + 0.02, k);
@@ -802,8 +803,7 @@ let _atlas = null;
 export function getVehicleAtlas() {
   if (_atlas) return _atlas;
   const N = 512, T = 128, D = new Uint8Array(N * N * 4);
-  let seed = 0x9e3779b9;
-  const rnd = () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const rnd = mulberry32(0x9e3779b9);
   const tileNoise = (P) => { const g = Array.from({ length: P * P }, rnd); return (u, v) => { // tileable smooth value noise, period 1
     const x = u * P, y = v * P, i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j, sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
     const G = (a, b) => g[((b % P + P) % P) * P + ((a % P + P) % P)];
@@ -997,10 +997,10 @@ function carFrame(s) {
     const f = fr(z), top = topF(f), belt = beltF(f), ybs = botF(f), yb = Math.max(ybs, archY(z));
     let ym = Math.min(top, belt), yt = Math.max(top, ym);
     if (f < Z.cowl - 0.005 || f > Z.deck + 0.003) { ym = top; yt = top; }
-    const k = sstep(0.015, 0.28, yt - ym);
+    const k = smoothstep(0.015, 0.28, yt - ym);
     // HD: the glass reaches its full width sooner where the greenhouse meets the hood / deck (broad windscreen and
     // rear window bases instead of LOD 0's wedge); heights (and so every silhouette) are buildCar's
-    const kx = sstep(0, 0.1, yt - ym);
+    const kx = smoothstep(0, 0.1, yt - ym);
     const hw = planF(f) * hwMax, hwT = hw * s.roofW, H = Math.max(0.02, ym - yb), Hn = Math.max(0.02, ym - ybs);
     const p = [[hw * 0.93, yb], [hw * 0.995, yb + 0.34 * H], [hw, yb + 0.74 * H], [hw * 0.955, ym - 0.012 * Math.min(1, H / 0.1)]];
     const bed = !!(s.bed && f >= s.bed - 1e-4);
@@ -1050,8 +1050,8 @@ function hdSection(K, s, lay, lo = false) {
     c[1] = Math.max(yRs, c[0] + fw[0] + fw[1] + gap); c[2] = Math.max(yBt, c[1] + fw[1] + fw[2] + gap);
     c[2] = Math.min(c[2], top - fw[2] - gap); c[1] = Math.min(c[1], c[2] - fw[2] - fw[1] - gap); c[0] = Math.min(c[0], c[1] - fw[1] - fw[0] - gap);
     const door = f > lay.door0 && f < lay.door1 ? 1 : 0, bump = f < lay.bumpF || f > lay.bumpR ? 1 : 0;
-    const rsOn = sstep(yQ + 0.006, yQ + 0.02, c[1] - fw[1]);
-    const dDb = 0.0032 * door * sstep(yQ + 0.002, yQ + 0.01, c[0] - fw[0]);
+    const rsOn = smoothstep(yQ + 0.006, yQ + 0.02, c[1] - fw[1]);
+    const dDb = 0.0032 * door * smoothstep(yQ + 0.002, yQ + 0.01, c[0] - fw[0]);
     // over an arch the side points spread evenly over the band left above the lip (w: how far the lip has risen)
     let yPrev = yQ, rank = 0;
     const wA = clamp((yQ - yQn) / 0.1, 0, 1);
@@ -1095,8 +1095,8 @@ function hdSection(K, s, lay, lo = false) {
     add(P7, '-');
     // arch flares: the side below the character line bulges out around the arches
     let fl = 0;
-    for (const za of [zF, zR]) fl = Math.max(fl, sstep(rA + 0.22, rA - 0.02, Math.abs(st.zq - za)));
-    if (fl > 0 && !bed) for (let j = 0; j < idx.P2; j++) P[j][0] += 0.004 * fl * sstep(y2 + 0.005, y2 - 0.2, P[j][1]);
+    for (const za of [zF, zR]) fl = Math.max(fl, smoothstep(rA + 0.22, rA - 0.02, Math.abs(st.zq - za)));
+    if (fl > 0 && !bed) for (let j = 0; j < idx.P2; j++) P[j][0] += 0.004 * fl * smoothstep(y2 + 0.005, y2 - 0.2, P[j][1]);
     // where the character line lifts over an arch (eyebrow) its crease softens to a smooth normal: no lumps at the lip
     const soft = clamp((y2 - a.y2n) / 0.03, 0, 1);
     // offsets along the section normal: features, the station's V-groove, the rolled-end inset
@@ -1399,7 +1399,7 @@ function buildCarHD(s, lo = false) {
   const c3 = Math.cos(3 * Math.PI / 180), c9 = Math.cos(9 * Math.PI / 180);
   for (let i = 0; i < S; i++) for (const j of dups) for (const [ka, kb] of [[j, j + 1], [NR - 1 - j, NR - 2 - j]]) {
     const na = NN[i][ka], nb = NN[i][kb], d = na[0] * nb[0] + na[1] * nb[1] + na[2] * nb[2];
-    const t = sstep(c3, c9, d) * (j === idx.P2 ? 1 - secs[i].soft : 1); // 0 = blend fully, 1 = keep hard
+    const t = smoothstep(c3, c9, d) * (j === idx.P2 ? 1 - secs[i].soft : 1); // 0 = blend fully, 1 = keep hard
     if (t >= 1) continue;
     const avg = [na[0] + nb[0], na[1] + nb[1], na[2] + nb[2]];
     const al = Math.hypot(...avg) || 1;
@@ -1943,6 +1943,7 @@ function hdGeometry(type, level = 'hd') {
   if (r.wheels) for (const k of ['FL', 'FR', 'RL', 'RR']) opaque.push({ B: r.wheels[k], t: r.pivots[k], w: wc(k, false) }, { B: r.calipers[k], t: r.pivots[k], w: wc(k, true) });
   let nO = 0; for (const { B } of opaque) nO += B.P.length / 3;
   g = packGeometry([...opaque, { B: r.G }]);
+  for (const { B } of [...opaque, { B: r.G }]) B.release(); // (Atlanta's desktop traffic: 0.3 GB at ready otherwise)
   if (level !== 'mid') { g.addGroup(0, nO, 0); g.addGroup(nO, g.index.count - nO, 1); }
   g.userData.spec = spec; g.userData.type = type; g.userData.lod = level;
   g.userData.glassTris = r.G.triCount; g.userData.shared = true;

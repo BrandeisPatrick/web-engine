@@ -48,6 +48,9 @@ import { RBIT } from './RoadNetwork.js';
 import { deckAt, isFreeway, lineBoxes, tiles } from './Cutting.js';
 import { BRIDGE, PIER } from './standard.js';
 import { releaseGeometry } from '../render/Memory.js';
+import { markMaterialMaps } from '../render/TextureCompress.js';
+import { LevelClock } from '../render/LODGroup.js';
+import { CulledBatchedMesh } from '../render/CulledBatch.js';
 
 const PANEL = 6, LIFT = 3, POUR = 0.813;  // the face tile (m); POUR: the foot barrier's top, the tile's v = 0
 const SECTION = 30, NEAR = 60, MID = 200, DECK_NEAR = 35; // section length, near level within (a deck's: DECK_NEAR, its girders flicker farther off), far levels of the small pieces within (m)
@@ -73,6 +76,7 @@ export async function loadWallKit(base) {
     (pieces[name] ||= { meta: node.userData })[far ? 'far' : 'near'] = level;
   }
   for (const m of Object.values(mats)) for (const k of ['map', 'normalMap', 'aoMap']) if (m[k]) m[k].anisotropy = 8; // seen along the wall
+  markMaterialMaps(gltf.scene);
   return { pieces, mats };
 }
 
@@ -108,7 +112,6 @@ function join(B) {
   for (const b of B) { for (let i = 0; i < b.idx.length; i++) idx[o++] = b.idx[i] + v; v += b.pos.length / 3; }
   return g.setIndex(new THREE.BufferAttribute(idx, 1));
 }
-const _sphere = new THREE.Sphere();
 const EMPTY = () => { const b = new Buf(); b.v(0, 0, 0, 0, 1, 0, 0, 0, WHITE, 0); b.idx.push(0, 0, 0); return b.build(); }; // a slot's placeholder
 
 // ------------------------------------------------------------------ the rules
@@ -664,22 +667,24 @@ export class Walls {
     this.meshes = mats.map((mat, k) => {
       const geos = sections.map((s) => { const [b, f, m] = s.bufs[k]; return [join([b, f, m]), m.idx.length ? join([b, f]) : null]; });
       let V = 0, I = 0, n = 0;
-      for (const g of geos.flat()) if (g) { V += g.attributes.position.count; I += g.index.count; n++; }
+      // (each piece's bounds from its own arrays: the batch keeps them for its culling once its arrays are gone)
+      for (const g of geos.flat()) if (g) { V += g.attributes.position.count; I += g.index.count; n++; g.computeBoundingSphere(); }
       if (!n) return null;
-      const bm = new THREE.BatchedMesh(n, V, I, mat);
-      // no per-pass culling on the desktop: three re-uploads the draw list's texture every pass it culls; a phone (near:
+      const bm = new CulledBatchedMesh(n, V, I, mat);
+      // no per-pass culling on the desktop: its draw list changes only with a section's level (culled, every pass's list
+      // changed as the car drove a cutting: Atlanta's Connector at the 30 cap had a 43-66 ms frame there); a phone (near:
       // false, the far levels of every wall in the map) culls, or each pass drew the whole map's walls (Atlanta: 225 k
       // triangles a frame, shadow map included)
-      bm.sortObjects = bm.frustumCulled = false; bm.perObjectFrustumCulled = !near;
+      bm.frustumCulled = false; bm.perObjectFrustumCulled = !near;
       // the opaque one casts the walls' shadow into the cutting (its face and near level: shadowMaterial); both take the
       // decks', the buildings' and the trees' (a street deck's own comes from hidden slabs: deckCasters)
       bm.castShadow = k === 0; bm.receiveShadow = true;
       bm.renderOrder = k; bm.name = k ? 'wall-kit-cards' : 'wall-kit';
       if (!k) bm.customDepthMaterial = shadowMaterial();
       sections.forEach((s, i) => { s.ids = s.ids || [[], []]; s.ids[k] = geos[i].map((g) => { if (!g) return -1; const id = bm.addInstance(bm.addGeometry(g)); bm.setVisibleAt(id, false); return id; }); });
-      // a phone's walls only change visibility from here on: the culling's bounds now, the vertex arrays (25 MB in
-      // Atlanta) gone after the upload
-      if (!near) { for (const s of sections) for (const id of s.ids[k]) if (id >= 0) bm.getBoundingSphereAt(bm.getGeometryIdAt(id), _sphere); releaseGeometry(bm.geometry); }
+      // the walls only change visibility from here on (the near level is in the slots' own meshes): the vertex arrays
+      // (Atlanta: 25 MB, a long map's cutting 2 MB a km) gone after the upload
+      bm.geometry.userData.ownArrays = true; releaseGeometry(bm.geometry);
       counts.triangles = (counts.triangles || 0) + I / 3;
       this.group.add(bm);
       return bm;
@@ -696,7 +701,7 @@ export class Walls {
     for (const s of sections) { s.box.expandByScalar(1); if (!planned || !s.plan.length) delete s.base; delete s.bufs; delete s.map; s.state = -1; s.slot = null; }
     counts.wallM = Math.round(counts.wallM); counts.sections = sections.length;
     this.sections = sections; this.near = near; this.counts = counts;
-    this._cam = new THREE.Vector3(1e9, 0, 0); this._t = 0; this._fill = []; // sections waiting for their near level
+    this._clock = new LevelClock(); this._fill = []; // sections waiting for their near level
   }
 
   /** A foot barrier's line within r of (x, z) (Roadside leaves its guardrail out there). */
@@ -734,16 +739,13 @@ export class Walls {
   update(dt, cam, darkness = 0) {
     this.material.userData.u.uLamp.value = darkness > 0.05 ? darkness * 8 : 0;
     for (let s; (s = this._fill.shift());) if (s.want === 0 && s.state === 1) { if (this._toSlot(s, true)) this._show(s, 0); break; }
-    this._t -= dt;
-    const jump = this._cam.distanceToSquared(cam);
-    if (this._t > 0 && jump < 16) return;
-    this._t = 0.25; this._cam.copy(cam);
+    if (!this._clock.due(dt, cam)) return;
     // leaving the near level first, so its slots are free for the sections coming near
     for (const s of this.sections) { const d = s.box.distanceToPoint(cam); s.want = this.near && d < (s.near || NEAR) && s.plan.length ? 0 : d < MID ? 1 : 2; }
     for (const pass of [0, 1]) for (const s of this.sections) {
       if (s.want === s.state || (pass === 0) !== (s.state === 0)) continue;
       if (s.state === 0) this._toSlot(s, false);
-      const now = s.want === 0 && jump > 2500 && this._toSlot(s, true);
+      const now = s.want === 0 && this._clock.moved > 2500 && this._toSlot(s, true);
       if (s.want === 0 && !now && !this._fill.includes(s)) this._fill.push(s);
       this._show(s, now ? 0 : s.want || 1);
     }

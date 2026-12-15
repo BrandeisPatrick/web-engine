@@ -13,9 +13,9 @@
 //
 // Reads from the car (VehicleController outputs): grounded, speed, slipFront / slipRear and their peaks,
 // wheels[i].slideHeat, landedThisStep / landingImpact, impact. Allocation-free after the first send.
+import { clamp } from '../core/mathDet.js';
 
 const noop = () => {};
-const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const ss = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
 /**

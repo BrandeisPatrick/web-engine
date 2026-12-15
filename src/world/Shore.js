@@ -31,7 +31,7 @@ import { Raster, polygonToBoxes } from '../physics/spatial.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32, hash2, clamp, smoothstep, signedArea } from './geom.js';
 import { buildShoreField, createWaterMaterial, makeNoiseTexture, Water } from './Water.js';
-import { textureBase, sharedTextureManifest, manifestListsSet } from '../render/TextureSets.js';
+import { textureBase, sharedTextureManifest, manifestListsSet, makeCanvas, ctx2d } from '../render/TextureSets.js';
 import { Boats, createBoatMaterial, fishingBoatGeometry, sailboatGeometry, launchGeometry } from './Boats.js';
 import { roadStyle } from './RoadNetwork.js';
 import { outerBake } from './MapData.js';
@@ -72,8 +72,7 @@ function loadMap(renderer, id, file, srgb, fb) {
   return t;
 }
 function fallbackImage(file, rgb) {
-  const S = 64, c = document.createElement('canvas');
-  c.width = c.height = S;
+  const S = 64, c = makeCanvas(S);
   const g = c.getContext('2d'), img = g.createImageData(S, S);
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
     const o = (y * S + x) * 4, n = 0.8 + 0.4 * hash2(x * 7 + 3, y * 13 + 1);
@@ -90,8 +89,7 @@ function fallbackImage(file, rgb) {
 function loadLayers(renderer, sets) {
   const t = new THREE.DataArrayTexture(null, 1, 1, sets.length);
   Promise.all(sets.map(([id, fb]) => mapImage(id, 'diff', fb))).then((imgs) => {
-    const S = Math.max(...imgs.map((im) => im.width)), c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true });
-    c.width = c.height = S;
+    const S = Math.max(...imgs.map((im) => im.width)), c = makeCanvas(S), g = ctx2d(c);
     g.setTransform(1, 0, 0, -1, 0, S);
     const data = new Uint8Array(S * S * 4 * imgs.length);
     imgs.forEach((im, k) => { g.drawImage(im, 0, 0, S, S); data.set(g.getImageData(0, 0, S, S).data, k * S * S * 4); });

@@ -46,7 +46,7 @@
 //   frame, e.g. on the MSAA path) renders the opaque 0.7.0 look without a recompile.
 // Per frame: uTime / uNight uniforms only (World.update -> Water.update).
 import * as THREE from 'three';
-import { pfbm, mulberry32, clamp } from './geom.js';
+import { pfbm, mulberry32, clamp, smoothstep } from './geom.js';
 import { Raster } from '../physics/spatial.js';
 import { GBUFFER_CHUNK_TAILS } from '../render/GBuffer.js'; // G-buffer captures for the chunks this material replaces
 
@@ -77,7 +77,7 @@ export function waveHeight(x, z, t, cx, cz) {
   let y = 0;
   for (const W of WAVES) {
     if (d >= W.fade1) continue;
-    const f = d <= W.fade0 ? 1 : 1 - smooth((d - W.fade0) / (W.fade1 - W.fade0));
+    const f = d <= W.fade0 ? 1 : 1 - smoothstep(W.fade0, W.fade1, d);
     y += W.a * f * Math.sin(W.k * (W.dx * x + W.dz * z) - W.w * t + W.ph);
   }
   return y;
@@ -88,14 +88,13 @@ export function waveSlope(x, z, t, cx, cz, out = [0, 0]) {
   let sx = 0, sz = 0;
   for (const W of WAVES) {
     if (d >= W.fade1) continue;
-    const f = d <= W.fade0 ? 1 : 1 - smooth((d - W.fade0) / (W.fade1 - W.fade0));
+    const f = d <= W.fade0 ? 1 : 1 - smoothstep(W.fade0, W.fade1, d);
     const c = W.a * f * W.k * Math.cos(W.k * (W.dx * x + W.dz * z) - W.w * t + W.ph);
     sx += c * W.dx; sz += c * W.dz;
   }
   out[0] = sx; out[1] = sz;
   return out;
 }
-const smooth = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
 /** Uniforms + GLSL for the swell, shared with the boat wakes (boats.js). */
 export function waveUniforms() {

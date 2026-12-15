@@ -13,3 +13,6 @@ bench/last.json
 # Blender build output (tools/blender/README.md)
 tools/blender/out/
 tools/blender/**/__pycache__/
+
+# the map pipeline's stamps, reports and download caches (tools/map/cache.mjs)
+.cache/

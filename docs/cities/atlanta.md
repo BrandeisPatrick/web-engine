@@ -377,6 +377,14 @@ of `samples/atlanta-drive/map-edits.json` (17 new). Checked:
   Highland Avenue bridge, Ralph McGill Boulevard west of the north leg (2848, -807), North Avenue on both sides of
   it, Boulevard south of Ponce (1786, -1387), and North Highland Avenue between the east leg and Ponce (3512, -1055
   and -1403). Decided: the land is kept and those closures are out (sections 2 and 4).
+- **Freedom Parkway east of Boulevard under a lawn.** In the game the parkway's carriageways went down into their
+  cutting from Boulevard (decision 15) under an unbroken lawn: the lawn, the parks, car parks and plazas were draped
+  over the cutting and only a triangle whose centre lay inside it was dropped, and a lawn triangle is a 500 m cell.
+  OpenStreetMap has the parkway below the streets there, so it stays lowered; every draped layer is now cut along the
+  cutting's outline (`Cutting.js` `outsideCut`) and the cutting is open with its walls from Boulevard east.
+  `tools/checks/buried-roads.mjs` found the same over the Connector, its ramps and the Northeast Expressway (138
+  places of road under ground, 159 of car parks drawn into the cutting beside a road); none is left but a 0.5 m wall
+  without a collider beside the Spring Techwood Connector's deck at (38.5, -569.9) (docs/CHECKS.md).
 - **The designed ends** (`samples/atlanta-drive/edges.json`) on this map: both tapers place, and every barrier places
   or is the rule's own closure. Piedmont Avenue north was 60 m past the outline (the map's Piedmont ends 4 m past
   15th Street, at (1232, -3109)); it is now on the outline.

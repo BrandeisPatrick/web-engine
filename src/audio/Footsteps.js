@@ -9,8 +9,7 @@
 // the defaults give about 2.1 steps a second at a 2 m/s walk and 2.6 at a 5.5 m/s run, CharacterController's
 // defaults). Footfalls get louder with speed. A landing at under 2.5 m/s plays a footfall, under 6 m/s `land.soft`,
 // faster `land.hard`, and restarts the stride. Surfaces: 'concrete', 'grass', 'gravel', 'wood' (the step.* sounds).
-
-function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+import { clamp } from '../core/mathDet.js';
 
 /**
  * @typedef {object} FootstepState

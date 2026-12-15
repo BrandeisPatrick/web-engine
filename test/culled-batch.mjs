@@ -1,0 +1,122 @@
+// CulledBatchedMesh (render/CulledBatch.js) draws what three's BatchedMesh draws: the same instances in the same order
+// in every pass, through visibility changes, level swaps, moves, adds and deletes, for the view and shadow cameras,
+// culled per instance or not; and a camera whose list did not change uploads nothing. TileBatch (world/MeshChunker.js)
+// draws what the same tiles as separate meshes drew (below).
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { CulledBatchedMesh } from '../src/render/CulledBatch.js';
+
+let seed = 7;
+const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+const geos = [new THREE.BoxGeometry(1, 2, 1), new THREE.SphereGeometry(1.5, 8, 6), new THREE.CylinderGeometry(0.3, 0.3, 4, 6), new THREE.BoxGeometry(6, 0.5, 6)];
+const N = 600, V = geos.reduce((s, g) => s + g.attributes.position.count, 0), I = geos.reduce((s, g) => s + g.index.count, 0);
+const ref = new THREE.BatchedMesh(N, V, I), ours = new CulledBatchedMesh(N, V, I);
+ref.sortObjects = false;
+const gref = geos.map((g) => ref.addGeometry(g)), gours = geos.map((g) => ours.addGeometry(g));
+assert.deepEqual(gref, gours);
+const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3();
+const place = (id) => { m.compose(p.set((rnd() - 0.5) * 400, rnd() * 20, (rnd() - 0.5) * 400), q.setFromEuler(e.set(0, rnd() * 6, 0)), s.setScalar(0.5 + rnd() * 2)); ref.setMatrixAt(id, m); ours.setMatrixAt(id, m); };
+const both = (f) => [f(ref), f(ours)];
+for (let i = 0; i < N - 50; i++) { const g = Math.floor(rnd() * geos.length), [a, b] = both((x) => x.addInstance(g)); assert.equal(a, b); place(a); }
+
+const view = new THREE.PerspectiveCamera(60, 16 / 9, 0.5, 300);
+const sun = new THREE.OrthographicCamera(-80, 80, 80, -80, 1, 600);
+sun.position.set(100, 200, 50); sun.lookAt(0, 0, 0); sun.updateMatrixWorld(); sun.updateProjectionMatrix();
+const geo = ref.geometry;
+const pass = (cam, label) => {
+  ref.onBeforeRender(null, null, cam, geo, ref.material);
+  const before = ours._lists.get(ours.perObjectFrustumCulled ? cam : null), v0 = before && before.tex ? before.tex.version : -1;
+  ours.onBeforeRender(null, null, cam, ours.geometry, ours.material);
+  const n = ref._multiDrawCount;
+  assert.equal(ours._multiDrawCount, n, `${label}: draw count`);
+  for (let k = 0; k < n; k++) {
+    assert.equal(ours._indirectTexture.image.data[k], ref._indirectTexture.image.data[k], `${label}: instance ${k}`);
+    assert.equal(ours._multiDrawStarts[k], ref._multiDrawStarts[k], `${label}: start ${k}`);
+    assert.equal(ours._multiDrawCounts[k], ref._multiDrawCounts[k], `${label}: count ${k}`);
+  }
+  return before && before.tex === ours._indirectTexture ? ours._indirectTexture.version - v0 : null;
+};
+
+let phases = 0, still = 0;
+for (const culled of [true, false]) {
+  ref.perObjectFrustumCulled = ours.perObjectFrustumCulled = culled;
+  ref._visibilityChanged = true;
+  for (let step = 0; step < 120; step++) {
+    view.position.set((rnd() - 0.5) * 300, 2 + rnd() * 30, (rnd() - 0.5) * 300); view.lookAt((rnd() - 0.5) * 300, 0, (rnd() - 0.5) * 300); view.updateMatrixWorld();
+    const r = rnd();
+    for (let c = 0; c < 20; c++) {
+      const id = Math.floor(rnd() * ref._instanceInfo.length);
+      if (!ref._instanceInfo[id].active) continue;
+      if (r < 0.4) { const on = rnd() < 0.6; both((x) => x.setVisibleAt(id, on)); }
+      else if (r < 0.6) { const g = Math.floor(rnd() * geos.length); both((x) => x.setGeometryIdAt(id, g)); ref._visibilityChanged = true; } // (three's unculled list keeps the old level until a visibility change; ours does not)
+      else if (r < 0.7) place(id);
+    }
+    if (r > 0.95) { const id = ref._instanceInfo.findIndex((x) => x.active); both((x) => x.deleteInstance(id)); }
+    if (r > 0.9 && r <= 0.95 && ref.instanceCount < N) { const [a] = both((x) => x.addInstance(0)); place(a); }
+    pass(view, `step ${step} view`); pass(sun, `step ${step} sun`);
+    const again = pass(view, `step ${step} view again`), sunAgain = pass(sun, `step ${step} sun again`); // nothing changed since: no upload
+    assert.equal(again, 0, 'an unchanged view list uploads nothing'); assert.equal(sunAgain, 0, 'an unchanged shadow list uploads nothing');
+    still += 2;
+  }
+  phases++;
+}
+// the draw-list texture is as many rows as the list needs (a power of two), of three's width
+const L = ours._lists.get(null);
+assert.equal(L.tex.image.width, ours._ownIndirect.image.width);
+assert.ok(L.tex.image.height <= ours._ownIndirect.image.height);
+ours.dispose(); ref.dispose();
+console.log(`culled-batch: ok (${phases * 120 * 4} passes against three's BatchedMesh, ${still} repeated passes uploaded nothing)`);
+
+// TileBatch (world/MeshChunker.js chunkMesh batch): the tiles three would draw as separate tile meshes, in three's order
+// (painterSortStable: clip-space depth of the sphere centre, then creation order), detail past class 0 only within
+// detailFar of the view camera, tile order and the view's detail in a shadow pass, a tile hidden through its proxy, the
+// view's tiles the occlusion culler hides behind its walls dropped as it skipped the tile meshes
+const { chunkMesh } = await import('../src/world/MeshChunker.js');
+const { OcclusionCuller } = await import('../src/render/Culling.js');
+const merged = () => {
+  const parts = [];
+  for (let i = 0; i < 400; i++) { const g = new THREE.BoxGeometry(2 + rnd() * 6, 0.3 + rnd() * 3, 2 + rnd() * 6).toNonIndexed(); g.translate((rnd() - 0.5) * 1600, rnd() * 4, (rnd() - 0.5) * 1600); parts.push(g); }
+  const P = parts.flatMap((g) => [...g.attributes.position.array]), N = parts.flatMap((g) => [...g.attributes.normal.array]);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+  g.setIndex([...Array(P.length / 3).keys()]);
+  g.userData.triClass = Uint8Array.from({ length: P.length / 9 }, (_, t) => (t % 3 === 0 ? 1 : 0)); // a third of the triangles: detail
+  return g;
+};
+const geoA = merged(), geoB = geoA.clone(); geoB.userData.triClass = geoA.userData.triClass;
+const mat = new THREE.MeshStandardMaterial();
+const tilesMesh = chunkMesh(new THREE.Mesh(geoA, mat), { cell: 200 }), batch = chunkMesh(new THREE.Mesh(geoB, mat), { cell: 200, batch: true });
+assert.ok(batch.isTileBatch && tilesMesh.isGroup && batch.instanceCount === tilesMesh.children.length, 'the same tiles');
+batch.detailFar = 160;
+const scene = new THREE.Scene(); scene.add(tilesMesh);
+const walls = new THREE.Mesh(new THREE.BufferGeometry(), mat), W = [];
+for (let i = 0; i < 80; i++) { const x = (rnd() - 0.5) * 1400, z = (rnd() - 0.5) * 1400, a = rnd() * 6.3, l = 40 + rnd() * 200; W.push(x, z, x + Math.cos(a) * l, z + Math.sin(a) * l, 0, 20 + rnd() * 60); }
+walls.userData.occluders = new Float32Array(W); scene.add(walls); scene.updateMatrixWorld(true);
+const occ = new OcclusionCuller(), fakeRenderer = { info: { render: { frame: 0 } }, renderBufferDirect() {} };
+occ.attach(fakeRenderer, view); occ.add(walls); batch.occlusion = occ;
+let occluded = 0;
+const fr = new THREE.Frustum(), pv = new THREE.Matrix4(), v4 = new THREE.Vector4(), eye = new THREE.Vector3();
+for (let step = 0; step < 60; step++) {
+  view.position.set((rnd() - 0.5) * 1200, 2 + rnd() * 80, (rnd() - 0.5) * 1200); view.far = 2000; view.updateProjectionMatrix();
+  view.lookAt((rnd() - 0.5) * 1200, 0, (rnd() - 0.5) * 1200); view.updateMatrixWorld();
+  const hide = Math.floor(rnd() * batch.instanceCount); batch.tileProxy(hide).visible = false;
+  pv.multiplyMatrices(view.projectionMatrix, view.matrixWorldInverse); fr.setFromProjectionMatrix(pv);
+  eye.setFromMatrixPosition(view.matrixWorld);
+  fakeRenderer.info.render.frame++;
+  const want = tilesMesh.children.map((m, i) => ({ m, i })).filter(({ m, i }) => i !== hide && fr.intersectsObject(m) && !(occ._hidden(view, m) && ++occluded))
+    .map(({ m, i }) => ({ i, z: v4.copy(m.geometry.boundingSphere.center).applyMatrix4(m.matrixWorld).applyMatrix4(pv).z, cs: m.geometry.userData.classStarts, box: m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld), n: m.geometry.index.count }))
+    .sort((a, b) => a.z - b.z || a.i - b.i);
+  const count = (w) => (w.box.distanceToPoint(eye) > 160 ? w.cs[1] : w.n);
+  batch.onBeforeRender(null, scene, view, batch.geometry, mat);
+  assert.deepEqual([...batch._indirectTexture.image.data.slice(0, batch._multiDrawCount)], want.map((w) => w.i), `step ${step}: the view's tiles in three's order`);
+  assert.deepEqual([...batch._multiDrawCounts.slice(0, batch._multiDrawCount)], want.map(count), `step ${step}: detail by distance`);
+  batch.onBeforeShadow(null, batch, view, sun, batch.geometry, mat);
+  pv.multiplyMatrices(sun.projectionMatrix, sun.matrixWorldInverse); fr.setFromProjectionMatrix(pv);
+  const lit = tilesMesh.children.map((m, i) => ({ m, i })).filter(({ m, i }) => i !== hide && fr.intersectsObject(m))
+    .map(({ m, i }) => ({ i, cs: m.geometry.userData.classStarts, box: m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld), n: m.geometry.index.count }));
+  assert.deepEqual([...batch._indirectTexture.image.data.slice(0, batch._multiDrawCount)], lit.map((w) => w.i), `step ${step}: the shadow's tiles in tile order`);
+  assert.deepEqual([...batch._multiDrawCounts.slice(0, batch._multiDrawCount)], lit.map(count), `step ${step}: the shadow's detail by the view's distance`);
+  batch.tileProxy(hide).visible = true;
+}
+assert.ok(occluded > 20, `the walls hid tiles (${occluded})`);
+console.log(`culled-batch: TileBatch ok (${batch.instanceCount} tiles, 60 views and shadow passes as separate tile meshes, ${occluded} hidden behind walls)`);
