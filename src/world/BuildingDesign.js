@@ -1,5 +1,5 @@
-// BuildingDesign: a building's own design, written by someone (or an AI) who knows the real building, in place of the
-// style Buildings.js draws by chance. Opt-in: BuildingBuilder style.designs (MapWorld buildings.style.designs) is a
+// BuildingDesign: a building's own design, written by someone (or an AI) who has looked the real building up, in place of
+// the style Buildings.js draws by chance. Opt-in: BuildingBuilder style.designs (MapWorld buildings.style.designs) is a
 // design file, { city, center: { lat, lon }, areas: { <name>: [[x, z], ...] }, records: [record, ...] }
 // (samples/public/<city>/map/designs.json; written with tools/building-designs.mjs; ENGINE.md "Building designs").
 // A record:
@@ -15,8 +15,9 @@
 //               double-hung); bay: the window rhythm (m), or left out
 //   ground      'shops' | 'lobby' | 'blank'; top: 'cornice' | 'parapet' | 'crown' (a cornice and bands);
 //               ornament 0 (none) to 3 (rich): reveal depth, lintels, string courses; condition 'fine' | 'worn' | 'vacant'
-//   confidence  'high' | 'medium' | 'low'; source 'knowledge' (the real building, known), 'data' (the map's tags),
-//               'inferred' (district, neighbours, use, height, footprint); why: one line
+//   source      'lookup' (the pages of url, one address or a list, say so), 'data' (the map's tags) or 'inferred' (a
+//               plain guess from district, neighbours, height); confidence 'high' (a source for the year and for the
+//               look), 'medium' (for one of the two) or 'low' (for neither); why: one line, what is not known included
 // designStyle consumes no random draws: the style's draws stay in number and order with or without a record.
 import * as THREE from 'three';
 import { FACADE, PBR } from './FacadeTextures.js';
@@ -39,7 +40,7 @@ export const WINDOWS = {
 };
 export const DESIGN_ENUMS = {
   style: STYLES, wall: Object.keys(WALLS), windows: Object.keys(WINDOWS), ground: ['shops', 'lobby', 'blank'], top: ['cornice', 'parapet', 'crown'],
-  condition: ['fine', 'worn', 'vacant'], confidence: ['high', 'medium', 'low'], source: ['knowledge', 'data', 'inferred'],
+  condition: ['fine', 'worn', 'vacant'], confidence: ['high', 'medium', 'low'], source: ['lookup', 'data', 'inferred'],
 };
 
 const index = new WeakMap();

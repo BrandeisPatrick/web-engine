@@ -9,8 +9,8 @@
 //          hotel, a shop): no brand names in a design file; such a record takes its building by position
 //   cells  the map in squares of --size m (default 300), the batches of a whole-city pass: buildings, named
 //          buildings and records in each
-//   check  every record well formed (DESIGN_ENUMS) and taking at least one footprint of the map, the file's centre
-//          the map's (exit 1 otherwise)
+//   check  every record well formed (DESIGN_ENUMS; a looked-up one with its url, a guess with low confidence) and
+//          taking at least one footprint of the map, the file's centre the map's (exit 1 otherwise)
 //   node tools/building-designs.mjs list <city> [--area=<name> | --poly="..." | --box=...] [--missing]
 //   node tools/building-designs.mjs cells <city> [--size=300]
 //   node tools/building-designs.mjs check <city>
@@ -84,6 +84,9 @@ export function checkDesigns(map, designs) {
     for (const [k, list] of Object.entries(DESIGN_ENUMS)) if (!list.includes(r[k])) bad.push(`${id}: ${k} '${r[k]}' is not one of ${list.join(' ')}`);
     if (!hex.test(r.colour) || (r.trim !== undefined && !hex.test(r.trim))) bad.push(`${id}: colour or trim is not #rrggbb`);
     if (!(r.year > 1800 && r.year < 2030) || !(r.ornament >= 0 && r.ornament <= 3) || !r.why) bad.push(`${id}: year, ornament (0-3) or why missing`);
+    const urls = [].concat(r.url || []);
+    if ((r.source === 'lookup') !== urls.length > 0 || !urls.every((u) => /^https:\/\/\S+$/.test(u))) bad.push(`${id}: a looked-up record names its page (url), no other does`);
+    if (r.source === 'inferred' && r.confidence !== 'low') bad.push(`${id}: an inferred record is of low confidence`);
     if (!taken.get(r)) bad.push(`${id}: takes no footprint of the map (renamed, moved or gone in a re-bake?)`);
   }
   return bad;

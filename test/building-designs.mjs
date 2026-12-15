@@ -1,5 +1,6 @@
 // Building designs (src/world/BuildingDesign.js): every city's design file is well formed and each record takes a
-// footprint of its map (tools/building-designs.mjs check: a re-bake that renames or moves a building fails here); a
+// footprint of its map (tools/building-designs.mjs check: a re-bake that renames or moves a building fails here), none
+// that a landmark model (samples/shared/city-landmarks.js) stands in for; a
 // record changes only its own building's style and the style's random draws stay in number and order; a building
 // without a record keeps exactly the style it drew; a record's look reaches the style.
 // node test/building-designs.mjs
@@ -9,6 +10,7 @@ import { designFor } from '../src/world/BuildingDesign.js';
 import { FACADE, PBR } from '../src/world/FacadeTextures.js';
 import { hashStr, mulberry32 } from '../src/world/geom.js';
 import { checkDesigns, cityDesigns, footprints } from '../tools/building-designs.mjs';
+import { claimLandmarks } from '../samples/shared/city-landmarks.js';
 
 let failures = 0;
 const check = (name, ok, got = '') => { if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${got !== '' ? `  (${got})` : ''}`); };
@@ -18,6 +20,11 @@ check('Atlanta has a design file', cities.includes('atlanta'), cities.join(', ')
 for (const city of cities) {
   const { map, designs } = cityDesigns(city), bad = checkDesigns(map, designs);
   check(`${city}: ${designs.records.length} records well formed, each on the map`, bad.length === 0, bad.slice(0, 3).join('; '));
+  const models = new URL(`${city}/landmarks/landmarks.json`, pub);
+  if (!fs.existsSync(models)) continue;
+  claimLandmarks(map, JSON.parse(fs.readFileSync(models)));
+  const both = footprints(map).filter((f) => f.b._lm && designFor(designs, f.n, f.c[0], f.c[1]));
+  check(`${city}: no record on a building a landmark model stands in for`, both.length === 0, both.map((f) => f.n).join(', '));
 }
 
 // the style with and without the designs, for every Atlanta footprint, from MapWorld's seed (a downtown's rules)
