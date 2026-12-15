@@ -1,7 +1,7 @@
 // The building looks (samples/shared/building-looks.js, ?buildings=<name>): shader patches found by their text in the
 // engine's facade materials, the building kit's, New York's facade patches and a plugin's own set (Miami's). A patch
-// point that moves in an engine change would leave a look half drawn without a word; here every one must be found, on
-// both tiers' materials, and 'current' must put each set's own numbers back.
+// point that moves in an engine change would leave a look half drawn without a word; here every one must be found, in
+// every look, and 'current' must put each set's own numbers back.
 // Run: node test/building-looks.mjs
 import * as THREE from 'three';
 import { createFacadeMaterials, BuildingKit } from '../src/world/index.js';
@@ -38,10 +38,11 @@ for (const [city, make] of Object.entries(CITIES)) {
   const mats = sets.flatMap((s) => [s.facade, s.windows, s.relief]).concat(w.buildingKit.material).filter(Boolean);
   const before = mats.map((m) => m.customProgramCacheKey());
   const look = applyBuildingLook({ world: w }, 'clean');
-  for (const m of mats) compile(m);
+  for (const n of look.names) { look.set(n); for (const m of mats) compile(m); }
+  look.set('clean');
   check(`${city}: every patch point found in ${mats.length} materials`, look.missing.size === 0, [...look.missing].join(', '));
   check(`${city}: programs of their own`, mats.every((m, i) => m.customProgramCacheKey() !== before[i]));
-  const u = mats.map((m) => compile(m).uniforms.uLk).find(Boolean);
+  const u = compile(mats[0]).uniforms.uLk;
   const bad = look.names.filter((n) => { look.set(n); return !u.value.every((v) => Number.isInteger(v.x)) || !sets.every((s) => s.uniforms.uPbrSize.value.every((v) => typeof v === 'number' && v > 0)); });
   check(`${city}: every look has a set and a size for each wall`, !bad.length, bad.join(', '));
   look.set('current');
