@@ -1,6 +1,33 @@
 # Changelog
 
 ## Unreleased
+- Building designs: a real building can carry its own design, looked up and written by someone (here an AI) in place of
+  the style `pickStyle` draws by chance. A design file (`samples/public/<city>/map/designs.json`, ENGINE.md "Building
+  designs") holds one small record per building: year, style family, wall material and colour, trim, window type and
+  rhythm, ground floor, top, ornament, condition, where it came from (`source`; `url`, the pages that say so), how sure
+  (`confidence`) and one line in our own words, what is not known included; it is keyed by the map's name and the
+  footprint's centroid, so it survives a re-bake. New `src/world/BuildingDesign.js` maps a record onto the existing
+  grammar (facade layer, PBR set and tint, trim, base, sills, lintels, cornice, string courses, shop fronts, curtain
+  glass) after the style's draws, which stay in number and order: every building without a record keeps its look
+  exactly. Opt-in as `BuildingBuilder` / MapWorld `buildings.style.designs`; Atlanta's desktop tier reads its file,
+  `?nodesign` leaves it out. The first area is Peachtree Street from Ellis Street to Five Points with the
+  Fairlie-Poplar district beside it (buildings from 1890 to 2015): 70 records for 73 footprints. 59 were looked up
+  (National Register nominations and the district's dated map, encyclopedias, openly licensed photos from the street),
+  2 come from the map's tags, 9 stay plain guesses; 43 high (a source for the year and for the look), 18 medium (for one
+  of the two), 9 low. The first version, written from memory, had 5 high, and the lookups turned a brick office block
+  into limestone, a 1970s concrete front into an Art Deco one of 1939 and a "dark metal" hall into pale marble. A name
+  that is only a company's is left out of its record, which takes the building by position.
+  `tools/building-designs.mjs` lists a region's buildings with their map facts for whoever writes the records (`list`,
+  `--missing`), cuts a city into batches (`cells`) and checks a file against the map (`check`); `test/building-designs.mjs`
+  holds it in `npm test`, with no record on a building a landmark model stands in for. `tools/checks/sameness.mjs`
+  measures how alike street-facing neighbours look: drawn by chance none of 45 pairs share window type, wall and
+  colour family (47 looks among 70 buildings), designed 1 of 45 (44 looks); the real district's
+  rows of brick and stone are more alike than the dice, and chance had drawn a building's own window, wall and colour
+  family for 1 of the 70. Cost at 2268x1473, off and on alternating, six page loads each: the downtown view 13.06 to
+  13.15 ms, a view up Peachtree between the designed fronts 16.40 to 16.70 ms (the wanted 0.1 ms is kept at the first,
+  not at the second): the kit's window units, spread over all the pre-war fronts, so a pre-war bay is 4 m unless its
+  record says otherwise (with 3 m bays the second view took 0.47 ms more). `tools/checks/shots.mjs` now prints each
+  view's draw calls and triangles.
 - Chicago's materials are drawn on the GPU at load (`render/MaterialSynth.js`; ENGINE.md "Materials synthesised at
   load"). Chicago downloads no photo sets, so every facade, roof and ground layer of its texture arrays was painted in
   JS at 256 px and nearest-tiled up to 1024: bricks half a metre long, concrete in visible squares. Now each layer is

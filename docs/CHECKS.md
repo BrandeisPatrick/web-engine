@@ -29,6 +29,8 @@ system temp folder. Coordinates are the bake frame: metres from the map's centre
 | Is a road under the ground, or below the ground beside it with no wall (standard 2.1c)? | `node --import ./test/helpers/dom-shim.mjs tools/checks/buried-roads.mjs <city \| city.json>... [--list=N]` | 0 places of either kind in every city but one known `drop` in Atlanta; `test/buried-roads.mjs` in `npm test` fails on any other | 4 to 7 s a city; no | Freedom Parkway east of Boulevard ran under an unbroken lawn in the game |
 | Does every road curve as it is driven, with no zigzag and no notch where one way goes on as another (standard 1.13)? | the same suite: its bends lines; any map: `bends(world)` in `tools/road-smoothness.mjs` (the tool's CLI prints the worst) | `PASS  <city>: main roads under 3 bends over 5 deg in a metre per km` in every city; the other classes and the notches printed | with the line below; no | The owner, after driving Atlanta: many roads zigzag instead of curving |
 | Is every lane as flat as it is drawn (standard 1.12)? | `node --import ./test/helpers/dom-shim.mjs test/road-smoothness.mjs [--city=...]`; any map: `tools/road-smoothness.mjs <city.json> [--prepare=module:export] [--roads=module:export]` | every line PASS: no step over 1 cm and no change of grade over 5 % in 4.5 m outside its known list (in Atlanta's cutting none over 7 cm or 10 %, the rest printed) | 30 s; no | "The road is not very flat. Sometimes also it looks flat, but it's not very flat." |
+| Is a city's design file sound (well formed, every record on a footprint of the map)? | `node tools/building-designs.mjs check <city>`; `test/building-designs.mjs` in `npm test` also checks that a building without a record keeps its look | `N records, all well formed and on the map`; all PASS | 1 s; no | The building designs experiment |
+| Do neighbouring buildings look alike, and do the designs change that? | `node tools/checks/sameness.mjs <city> --area=<name> [--style=<module>:<export>]` (Atlanta: `--area=peachtree-fairlie-poplar` with the style `ATL_STYLE` of `samples/atlanta-drive/dress.js`) | measurements, no verdict: the street-facing neighbour pairs alike (window type, wall set, colour family), distinct looks, chance against the design | 1 s; no | The building designs experiment |
 | What does our map look like here? | `node tools/checks/draw-map.mjs <city> <out.png> [--box=x0,z0,x1,z1]` | a picture to set beside the real map | 3 s; Chrome to save a PNG (`.svg` needs none) | "Look at your map" |
 | Where does a city's charted area lie on the real roads, and which roads leave it? | `node tools/checks/area-vs-osm.mjs <city> <out.png> [--box=x0,z0,x1,z1]` | a picture of the parts of `samples/<city>-drive/area.json` (core, districts, corridors, starts) over the real roads, and the list of real roads that cross the outline: the ends a design has to close ([docs/cities/atlanta.md](cities/atlanta.md)) | 40 s first, 3 s cached; Chrome to save a PNG (`.svg` needs none) | "It does not need to be exact 1:1 but important stuff needs to be kept" |
 | What does our map leave as bare ground, and what does the real city have there? | `node tools/checks/ground-vs-osm.mjs <city> [--png=out.png] [--box=...]` | the bare share by real kind and land-use tag (Atlanta 28 %: 13.4 % nothing mapped, 11.9 % land use with no surface; New York 8.5 %), what our map's land use makes of it, the largest bare patches, the real buildings we lack | 50 s first, 3 s cached; Chrome for the PNG | "The map is not suitable for a game" |
@@ -311,12 +313,13 @@ each city's list is `tools/checks/data/<city>-shots.json` (a view straight down,
 `--minimap` also saves the whole corner map; `--query` adds page flags (`&t=13` for midday). Sample:
 
 ```text
-shot top
-shot connector
+shot ellis 243 draws 2829735 triangles
+shot candler 232 draws 2505440 triangles
 ```
 
-(about 7 s for two shots, with the page load). The pictures are `<prefix>-top.png`, `<prefix>-connector.png` and,
-with `--minimap`, `<prefix>-minimap.png`. A view straight down from 1500 m shows a whole city; from higher, the fog
+(Atlanta's `atlanta-design-shots.json`, the building designs' street views; about 7 s for two shots, with the page
+load; the draw calls and triangles are the view's, not a frame time). The pictures are `<prefix>-ellis.png`,
+`<prefix>-candler.png` and, with `--minimap`, `<prefix>-minimap.png`. A view straight down from 1500 m shows a whole city; from higher, the fog
 hides it.
 
 ### `tools/checks/pictures.mjs`: before and after

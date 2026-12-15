@@ -76,6 +76,7 @@ const SUITES = [
   // the brands' signs (world/Signs.js): kit sign faces proud of the frame, one brand per shop, chains a few times,
   // neon bands, every city's atlas complete, tower names and LED screens placed
   { file: 'signs.mjs' },
+  { file: 'building-designs.mjs' },
   // alone: 1e6 event emits in 21 ms idle, limit 150 (44 under load)
   { file: 'core.mjs', alone: true },
   // the Engine's start-up and failure paths: warmUp (dt 0, no fixed step, GPU fence polled), lost context, frame errors
