@@ -26,14 +26,14 @@ const compile = (m) => {
   return sh;
 };
 
-const CITIES = {
-  'the engine (Atlanta)': () => makeWorld(true),
+const worlds = {
+  'the engine\'s materials (Atlanta)': () => makeWorld(true),
   'no photo sets (Chicago)': () => makeWorld(true, 0),
   'the phone tier': () => makeWorld(false),
-  'New York': () => { const w = makeWorld(false); dressWalls({ world: w }); gradeFacades({ world: w, west: { x: -1, z: 0 } }); return w; },
-  Miami: () => { const w = makeWorld(true); w.plugins.push({ name: 'miamiBuildings', mats: createFacadeMaterials(w.tex.facade, w.tex.pbr), kit: w.buildingKit }); return w; },
+  'facade patches on top (New York)': () => { const w = makeWorld(false); dressWalls({ world: w }); gradeFacades({ world: w, west: { x: -1, z: 0 } }); return w; },
+  'a set of its own (Miami)': () => { const w = makeWorld(true); w.plugins.push({ name: 'miamiBuildings', mats: createFacadeMaterials(w.tex.facade, w.tex.pbr), kit: w.buildingKit }); return w; },
 };
-for (const [city, make] of Object.entries(CITIES)) {
+for (const [city, make] of Object.entries(worlds)) {
   const w = make(), sets = [w.mat.facadeSet, ...w.plugins.map((p) => p.mats)], sizes = JSON.stringify(sets.map((s) => s.uniforms.uPbrSize.value));
   const mats = sets.flatMap((s) => [s.facade, s.windows, s.relief]).concat(w.buildingKit.material).filter(Boolean);
   const before = mats.map((m) => m.customProgramCacheKey()), text = (m) => { const c = compile(m); return c.vertexShader + c.fragmentShader; }, own = mats.map(text);
