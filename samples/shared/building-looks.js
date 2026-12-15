@@ -32,7 +32,7 @@ export const BUILDING_LOOKS = {
   stylized: {
     label: 'A. Clean stylized',
     palette: ['#f3efe6', '#e9dcc3', '#d8c8a8', '#c4b08e', '#cdd1d4', '#a7afb6', '#7f878f', '#565d66', '#a56a59', '#7f5347',
-      '#c48a69', '#75503f', '#9fbaa3', '#e3b596', '#e8d08c', '#90b2c8', '#d09b87', '#3b4047', '#bfc2c4', '#dcd8cf'],
+      '#c48a69', '#75503f', '#7bb08f', '#e3b596', '#e8d08c', '#90b2c8', '#d09b87', '#3b4047', '#bfc2c4', '#dcd8cf'],
     cities: { miami: ['#f5f0e6', '#f3e2bd', '#f1bdb6', '#ec9a82', '#f5cba8', '#f4b68c', '#a8d8c0', '#8ecdcd', '#a8c8e6', '#dcc6ee', '#f2dc8c'], // its own pastels (the ledges, darker than any wall, fall on the mint)
       nyc: ['#e6dcc8', '#cfc0a4', '#a99878', '#8c9198', '#636a72', '#3d424a', '#8d5547', '#6b433a', '#7c5c4a', '#b38d69', '#c8cbcf'] }, // limestone, brownstone, brick, soot
     boost: 1.35, lift: 1.3, detail: 0, age: [0, 0, 0.3, 0], wall: [-0.16, 0.8, 0.14, 0], ink: ['#2c3138', 0], trimHi: '#bab5aa',
