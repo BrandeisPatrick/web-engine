@@ -1250,8 +1250,8 @@ the same options.
 
 ### Building designs (`src/world/BuildingDesign.js`)
 A generated building draws its look by chance from rules (`pickStyle` in Buildings.js: era, cladding, windows, ground
-floor). A design file gives real buildings their own look instead, each written by someone, or an AI, who knows the
-building: `samples/public/<city>/map/designs.json`, read by `BuildingBuilder({ style: { designs } })` (MapWorld
+floor). A design file gives real buildings their own look instead, each written by someone, or an AI, who has looked
+the building up: `samples/public/<city>/map/designs.json`, read by `BuildingBuilder({ style: { designs } })` (MapWorld
 `buildings.style.designs`; Atlanta's desktop tier, `?nodesign` leaves it out). It is
 `{ city, center: { lat, lon }, areas: { <name>: [[x, z], ...] }, records: [record, ...] }`, one record per building:
 
@@ -1262,12 +1262,13 @@ building: `samples/public/<city>/map/designs.json`, read by `BuildingBuilder({ s
 | `wall`, `colour`, `trim` | the wall material (`WALLS`: `brick`, `brick-brown`, `brick-buff`, `brick-painted`, `stone`, `terracotta`, `stucco`, `concrete`, `precast`, `metal`, `glass`, `wood`), its colour and the trim's (`#rrggbb`; a red or brown brick keeps its own) |
 | `windows`, `bay` | the window type (`WINDOWS`: `punched`, `pairs`, `arched`, `small`, `sash`, `slots`, `ribbon`, `grid`, `storey`, `industrial`, `garage`, `glass` for a curtain wall coloured `colour`, `none`) and, optional, the bay width in m |
 | `ground`, `top`, `ornament`, `condition` | `shops`, `lobby` or `blank`; `cornice`, `parapet` or `crown`; 0 to 3 (lintels, string courses, a deeper reveal); `fine`, `worn` or `vacant` (darker, no shops) |
-| `confidence`, `source`, `why` | `high`, `medium` or `low`; `knowledge` (the building itself is known), `data` (read from the map's tags) or `inferred` (from its size, place and neighbours); one line saying what the building is |
+| `source`, `url`, `confidence`, `why` | `lookup` (the pages in `url`, one address or a list, say so), `data` (the map's tags) or `inferred` (a plain guess from its size, place and neighbours); `high` (a source for the year and one for the look), `medium` (for one of the two) or `low` (for neither: every guess); one line in our own words saying what the building is and what is not known |
 
 `designStyle` maps a record onto the existing grammar (facade layer, PBR set and tint, trim, base, sill, lintel,
 cornice, courses, storefront) after `pickStyle`'s draws, which stay in number and order, so every building without a
-record keeps its style exactly (`test/building-designs.mjs`). No brand names: a record describes the building, never
-a sign. `node tools/building-designs.mjs list <city> --area=<name>` lists an area's buildings with their map facts and
+record keeps its style exactly (`test/building-designs.mjs`). No brand names: a record describes the building (by its
+street address where the map's name is a company's), never a sign. A building that a hand-built landmark model stands
+in for has no record (the suite checks it). `node tools/building-designs.mjs list <city> --area=<name>` lists an area's buildings with their map facts and
 records (`--missing`: those without one), `cells <city>` cuts the whole map into batches, `check <city>` checks the
 file against the map (well formed, every record takes a footprint); `tools/checks/sameness.mjs` measures how alike
 the neighbours look with and without the designs (docs/CHECKS.md).

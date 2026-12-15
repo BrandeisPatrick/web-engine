@@ -4,5 +4,8 @@
  {"name": "flatiron", "cam": [200, 2, 455], "look": [150, 18, 540], "fov": 62},
  {"name": "peachtree-north", "cam": [112, 2, 632], "look": [170, 22, 520], "fov": 62},
  {"name": "forsyth", "cam": [126, 2, 424], "look": [55, 18, 490], "fov": 62},
- {"name": "five-points", "cam": [50, 2, 724], "look": [105, 20, 640], "fov": 62}
+ {"name": "five-points", "cam": [50, 2, 724], "look": [105, 20, 640], "fov": 62},
+ {"name": "broad", "cam": [110, 2, 528], "look": [60, 16, 575], "fov": 62},
+ {"name": "above-south", "cam": [120, 150, 900], "look": [120, 20, 560], "fov": 55},
+ {"name": "above-park", "cam": [420, 130, 600], "look": [120, 25, 500], "fov": 55}
 ]
