@@ -145,6 +145,7 @@ if (vWall.z > 0.5 && fMode <= 1) {
   ${inkA ? `float od = vWall.y - vWPos.y; // under the cornice (an overhang)
   fCol = mix(fCol, ${v3(ink)}, ${fl(inkA)} * min(1.0, (1.0 - smoothstep(0.1, 0.3, hs)) + (vWall.y > -1e3 && od > -0.02 ? 1.0 - smoothstep(0.08, 0.25, od) : 0.0)));` : ''}
 }
+vec3 lkWall = fCol; // before the micro grain, which would tip single pixels over the frames' light or dark
 vec3 lkGlassC = mix(vec3(0.025), mix(${v3(g.lo)}, ${v3(g.hi)}, smoothstep(-0.3, 0.5, dot(reflect(-fRd, fNg), fUpV))), ${fl(g.mix)} * (1.0 - uNight));
 `;
 };
@@ -164,7 +165,7 @@ function patchFacade(sh, L, shaded, miss) {
   f = rep(f, 'float fHash(vec2 p)', `${head(L)}float fHash(vec2 p)`, 'head', miss);
   f = rep(f, SAMPLE, sample(L), 'sets', miss);
   f = rep(f, 'float fNStr = 1.0;', `float fNStr = 1.0;${wall(L, shaded)}`, 'wall', miss);
-  if (L.trimHi) f = rep(f, 'fRough = d0.g; fMetal = d0.b; fNStr = 0.25;', `fCol = dot(fCol0, vec3(0.2126, 0.7152, 0.0722)) < 0.2 ? ${v3(L.trimHi)} : ${v3(L.ink[0])}; fMetal = 0.0; fRough = 0.5; fNStr = 0.25;`, 'frames', miss);
+  if (L.trimHi) f = rep(f, 'fRough = d0.g; fMetal = d0.b; fNStr = 0.25;', `fCol = dot(lkWall, vec3(0.2126, 0.7152, 0.0722)) < 0.2 ? ${v3(L.trimHi)} : ${v3(L.ink[0])}; fMetal = 0.0; fRough = 0.5; fNStr = 0.25;`, 'frames', miss);
   f = rep(f, 'fCol = vec3(0.025);', 'fCol = lkGlassC;', 'glass', miss);
   f = rep(f, 'fEnv = 1.5;', `fEnv = ${fl(1.5 * g.env)};${g.streak ? ` fCol *= 1.0 + ${fl(g.streak)} * lkStreak(f, px);` : ''}`, 'glass reflection', miss);
   f = rep(f, 'mix(fCol0, vec3(0.025), cov)', 'mix(fCol0, lkGlassC, cov)', 'far glass', miss);

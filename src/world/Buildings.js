@@ -186,6 +186,7 @@ float fRough = fPN.b;
 float fMetal = 0.0;
 float fAO = fPA.a;
 vec2 fNxy = fPN.rg * 2.0 - 1.0;
+float fNStr = 1.0; // (a building look sets the wall's colour here, before the grain: samples/shared/building-looks.js)
 #ifdef FACADE_MICRO
 { // micro detail near the camera (render/MicroDetail.js): grain, the siding's wood; the trim and the glass below replace it
   float px = microPx(dFdx(-vViewPosition), dFdy(-vViewPosition)), k = microFade(px);
@@ -195,7 +196,6 @@ vec2 fNxy = fPN.rg * 2.0 - 1.0;
   }
 }
 #endif
-float fNStr = 1.0;
 vec3 fEmis = vec3(0.0);
 float fGlass = 0.0;
 vec3 fSpec = vec3(0.04);

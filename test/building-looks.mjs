@@ -14,7 +14,7 @@ const check = (name, ok, detail = '') => { if (!ok) failures++; console.log(`${o
 
 function makeWorld(massing, loaded = 9) {
   const pbr = { albedo: null, normal: null, sizes: Array.from({ length: 16 }, (_, i) => 1 + i * 0.1), loaded };
-  const set = createFacadeMaterials({ albedo: null, data: null }, pbr, { massing, relief: true });
+  const set = createFacadeMaterials({ albedo: null, data: null }, pbr, { massing, relief: true, micro: { uniforms: {} } });
   const kit = new BuildingKit({ kit: { pieces: {}, names: [], sheet: { map: null, normalMap: null, arm: null } }, uniforms: set.uniforms });
   const col = () => ({ value: new THREE.Color() });
   return { mat: { facadeSet: set, facade: set.facade, facadeWin: set.windows }, tex: { facade: { albedo: null, data: null }, pbr }, plugins: [], buildingKit: kit,
@@ -50,6 +50,8 @@ for (const [city, make] of Object.entries(worlds)) {
   // (the uniforms stay bound: three.js keeps one list for all programs of a material, so a look set again would find no table)
   check(`${city}: 'current' is the city's own shader`, mats.every((m, i) => text(m) === own[i] && 'uLkSnap' in compile(m).uniforms));
   look.set('stylized');
+  const f = compile(mats[0]).fragmentShader; // a colour snapped after the grain would turn it into specks of other palette colours
+  check(`${city}: the wall's palette colour comes before the micro grain`, f.indexOf('lkNear(fCol, 0)') > 0 && f.indexOf('lkNear(fCol, 0)') < f.indexOf('microAt(fPi'));
   const { data, width } = compile(mats[0]).uniforms.uLkSnap.value.image, z = 18, o = (((z >> 3) * 64 + 21) * width + (z & 7) * 64 + 21) * 4;
   check(`${city}: the palette table keeps a grey wall grey`, Math.max(...data.slice(o, o + 3)) - Math.min(...data.slice(o, o + 3)) < 20, data.slice(o, o + 3).join(' '));
 }
