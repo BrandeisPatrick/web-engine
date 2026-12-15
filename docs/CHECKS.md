@@ -743,6 +743,8 @@ scripts in `tools/team/` that carry them (each says in its header which lost hou
   running second-lane jobs, Blender runs and test suites to end. `QUIET_IDLE=1` also waits until the owner is not
   using the GPU (`wait-idle.sh`, exit 97 if so). Start every `npm test` and Blender run with
   `tools/team/cpu-run.sh <command>`, which waits while a quiet lock is held.
+- **The picture lane gets its turn.** A second-lane job that has waited ten minutes starts before the next measurement
+  (`gpu-run.sh`): a line of timing jobs back to back once kept the lane shut for an hour.
 - **Keep timing jobs rare.** Every measurement holds the machine quiet for its whole wait and run, and the second
   lane stands still meanwhile. When a dozen agents each queued a before-and-after timing for their branch, 18
   pictures waited up to an hour on a machine that was mostly idle. Time a branch only when speed is what it changes;

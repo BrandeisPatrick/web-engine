@@ -33,6 +33,16 @@ done
 echo $$ > "$LOCK/pid"
 rm -f "$T"
 trap release EXIT
+# The picture lane's turn (gpu-share.sh): no job starts there while a measurement runs, so a line of them back to back
+# once kept it shut for an hour. Its jobs that have waited LANE_AGE seconds (600) start first, for at most 10 minutes.
+starved() {
+  for f in "$D"/gpu.share/q/*; do
+    [ -e "$f" ] || continue; n=${f##*/}
+    [ $(($(date +%s) - ${n:0:10})) -ge "${LANE_AGE:-600}" ] && kill -0 "${n##*-}" 2>/dev/null && return 0
+  done
+  return 1
+}
+SECONDS=0; while [ "$SECONDS" -lt 600 ] && starved; do sleep 2; done
 tree() { for c in $(pgrep -P "$1"); do tree "$c"; echo "$c"; done; }
 stop() { kids=$(tree "$child"); kill -TERM "$child" 2>/dev/null; sleep 5; for p in $kids $child; do kill -KILL "$p" 2>/dev/null; done; }
 SECONDS=0 # the limit counts the job's own time, not the wait in the queue

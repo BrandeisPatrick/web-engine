@@ -8,8 +8,9 @@
 D=${TEAM_DIR:-${TMPDIR:-/tmp}/web-engine-team}; mkdir -p "$D"; L=$D/quiet.lock
 # Jobs in the second GPU lane (gpu-share.sh: pictures, drives, page checks) count as load too: no new one starts while
 # this lock is held, and the ones already running are waited for like a Blender run.
+# (The programs themselves: a watcher whose command line only named the test runner once cost every timing ten minutes.)
 busy() {
-  pgrep -f "MacOS/Blender|blender -b|blender --background|test/run\.mjs|test/all\.mjs" > /dev/null && return 0
+  pgrep -f '^[^ ]*([Bb]lender( |$)|node .*test/(run|all)\.mjs)' > /dev/null && return 0
   for f in "$D"/gpu.share/slot*/pid; do [ -e "$f" ] && kill -0 "$(cat "$f" 2>/dev/null)" 2>/dev/null && return 0; done
   return 1
 }
