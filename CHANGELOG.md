@@ -26,7 +26,9 @@
   and colour work on the facade materials, a city's own set of them (Miami's) and the building kit's pieces; New York
   and Miami have palettes of their own. Same geometry, tiles and textures, nothing more downloaded. The engine's part
   is one opt-in style hook, `farTint` (`src/world/Buildings.js`), so the far city's boxes take the same colours.
-  `test/building-looks.mjs` checks that every shader patch point is still there. COST
+  `test/building-looks.mjs` checks that every shader patch point is still there. No look is slower than today's
+  buildings (GPU time, alternating runs, against the default): Atlanta 12.17 ms, the looks 0.02 to 0.06 ms less; night New York
+  16.10 ms, stylized and illustrated 0.4 to 0.5 ms less; Atlanta and Miami on the phone tier within 0.04 ms.
 - `tools/checks/shots.mjs` takes `--quality=mobile`, `--size=WxH` and `--stream` (tiles streamed as in play).
 - The road plan is let go of after the load, all but what play reads (`RoadNetwork.dropPlan`, at MapWorld's first
   update; ENGINE.md "Sectors"). It is still solved whole at load (its junctions, decks and cuts cross any tile line);
