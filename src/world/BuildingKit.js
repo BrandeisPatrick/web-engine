@@ -34,6 +34,7 @@
 // building's trim colour, brick trim its wall colour; paint, aluminium, timber, canvas and sign faces are the piece's own colour,
 // canvas striped with tint C every 0.42 m), the sheet
 // as its map once the file carries one; Glass a dark reflective pane lit at night by seed, Emissive the lamps.
+// With the facades' micro uniforms (MapWorld `micro`, render/MicroDetail.js): grain and timber's wood near the camera.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -42,6 +43,8 @@ import { clamp } from './geom.js';
 import { GBUFFER_CHUNK_TAILS } from '../render/GBuffer.js';
 import { markCompressible } from '../render/TextureCompress.js';
 import { LevelClock } from '../render/LODGroup.js';
+import { applyPatches } from '../render/MaterialPatches.js';
+import { microDetail } from '../render/MicroDetail.js';
 
 /**
  * Level distances (m, horizontal from the camera): the near level within the first, then the mid level with the parts
@@ -305,6 +308,9 @@ if (kM == 7) totalEmissiveRadiance += vec3(1.0, 0.74, 0.46) * uNight * 0.6 * ste
   };
   m.customProgramCacheKey = () => 'building-kit';
   m.userData.u = u;
+  // micro detail near the camera with the facades' uniforms (createFacadeMaterials o.micro): stone, brick and concrete
+  // grain and timber's wood in world metres (a stretched piece's sheet is stretched), a little on painted and dark metal
+  if (U.uMicro && sheet) applyPatches(m, [microDetail({ uniforms: U }, { layer: 'kM == 6 ? MICRO_WOOD : MICRO_GRAIN', strength: 'kM <= 2 || kM == 6 ? 0.8 : kM == 3 ? 0.35 : kM == 4 ? 0.25 : 0.0' })]);
   return m;
 }
 function kitDepth(U) {

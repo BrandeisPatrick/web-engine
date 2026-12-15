@@ -128,9 +128,10 @@ export function driveSound(game) {
 // `reach`: furniture, signs, parked cars, trees, the freeway kit; Miami's building rings and palms), the buildings' near
 // level (its distance, the floors with real openings), sharper near shadows over a longer reach, finer ambient
 // occlusion applied before the TAA resolve (taa.ao: it accumulates with the colour instead of following the jitter),
-// sharper textures at grazing angles
+// sharper textures at grazing angles, the micro detail within a few metres (MapWorld `micro`: sand and bug holes, lawn
+// blades, bark, grain; ?micro=0 leaves it out, ?micro=1 adds it on the phone tier)
 const CITY_DESKTOP = {
-  world: { reach: 2, buildingLod: 600, detailFloors: 12 },
+  world: { reach: 2, buildingLod: 600, detailFloors: 12, micro: true },
   shadows: { nearMapSize: 4096, near: 60, cache: true }, // cache: the near map's static casters (not on phones: ENGINE.md)
   postfx: { ao: { samples: 10, maxPixels: 0.6e6 }, taa: { ao: true } },
   textures: { anisotropy: 16 },
@@ -236,8 +237,9 @@ async function boot(game, tag) {
   });
   const { scene, camera, renderer } = Object.assign(game, { scene: engine.scene, camera: engine.camera, renderer: engine.renderer });
   if (city.textures) TextureSets.configure(city.textures(game));
-  // ?synth=0|1: the layers with no photo set drawn on the GPU at load or painted in JS (render/MaterialSynth.js), for an A/B
-  if (params.has('synth')) TextureSets.configure({ synth: flag('synth') });
+  // ?synth=0|1|all: the layers with no photo set (all: every layer, no photo set fetched) drawn on the GPU at load or
+  // painted in JS (render/MaterialSynth.js), for an A/B
+  if (params.has('synth')) TextureSets.configure({ synth: params.get('synth') === 'all' ? 'all' : flag('synth') });
   // desktop: the tier's anisotropy (CITY_DESKTOP above); mobile keeps the GPU's
   if (game.desk) TextureSets.configure({ maxAnisotropy: S.textures.anisotropy });
   // the textures painted at load into GPU blocks before the first frame (?set=textures.compress:false for the A/B; 'etc' or
@@ -281,6 +283,7 @@ async function boot(game, tag) {
     // the tier's detail: how far the near levels reach (furniture, parked cars, trees, the freeway kit), the buildings'
     // near level (its distance, the floors with real openings)
     reach: S.world.reach, buildingLod: S.world.buildingLod, farCull: S.world.farCull,
+    micro: params.has('micro') ? flag('micro') : !!S.world.micro, // the micro detail near the camera (render/MicroDetail.js)
     street: street ? { kit: street, city: streetCity } : undefined,
     ...look,
     // the tier's streaming radii and the city's own streaming options (look.streaming: e.g. far, the far city's boxes)

@@ -28,6 +28,22 @@
   not at the second): the kit's window units, spread over all the pre-war fronts, so a pre-war bay is 4 m unless its
   record says otherwise (with 3 m bays the second view took 0.47 ms more). `tools/checks/shots.mjs` now prints each
   view's draw calls and triangles.
+- Micro detail near the camera (`render/MicroDetail.js`; ENGINE.md "Micro detail near the camera"): within a few
+  metres the sidewalks and concrete show sand, aggregate and bug holes, the lawns their blades (a few dry), the trees'
+  bark fibres and fine cracks, the facades and the building kit's stone, brick and concrete their grain and the timber
+  its wood. One 4-layer array (512 px a layer, about a millimetre a texel) is drawn on the GPU at load
+  (MaterialSynth.js `synthMicro`), nothing downloaded; each pixel fades it out by its footprint (full up to 4 mm a
+  pixel, none from 9 mm), and a glossy pixel keeps less of its relief (a wet street's water film). MapWorld's `micro`
+  option; on the city demos' desktop tier, `?micro=0` leaves it out, `?micro=1` adds it on phones. At most 0.15 ms a
+  desktop bench view (New York's avenue; the others 0 to 0.13), 5.3 MB of GPU texture, 30 to 50 ms at load.
+- `applyPatches` (render/MaterialPatches.js) leaves the vertex shader alone when no patch has a vertex part or asks
+  for the world position. It expanded `#include <project_vertex>` for every patch set, so a patch chained after one
+  (night New York's wet streets and street surface anchor there) lost its world-position varying without a word: the
+  sidewalks' stains and puddles drew as one flat tone.
+- Checks: `tools/checks/street-shots.mjs --aim` (pictures on foot of the sidewalk, a wall, a tree's bark and a lawn
+  nearest each shot, from 3 and 8 m), `tools/checks/micro-layers.mjs` (the micro layers as a picture),
+  `texture-budget.mjs --query` (more page parameters per run), `pictures.mjs sheet` `cols` and `aspect`;
+  `?synth=all` (every texture-array layer drawn on the GPU, no photo set fetched) for the phone-layer A/B.
 - Chicago's materials are drawn on the GPU at load (`render/MaterialSynth.js`; ENGINE.md "Materials synthesised at
   load"). Chicago downloads no photo sets, so every facade, roof and ground layer of its texture arrays was painted in
   JS at 256 px and nearest-tiled up to 1024: bricks half a metre long, concrete in visible squares. Now each layer is

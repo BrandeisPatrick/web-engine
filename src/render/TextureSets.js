@@ -379,7 +379,8 @@ export const TextureSets = {
                            // for an engine role) instead of the role's default id; false = as before
     workers: 3,            // RGBA transcode workers for the array path (KTX2Loader keeps its own pool of 4)
     synth: false,          // texture-array layers with no photo set drawn on the GPU at the array's size
-                           // (MaterialSynth.js) instead of painted in JS at 256 px; Chicago's default
+                           // (MaterialSynth.js) instead of painted in JS at 256 px; Chicago's default; 'all': every
+                           // layer drawn so, no photo set fetched (the ground sets still are)
     proceduralWorkers: true, // texture arrays: procedural layers generated in module workers (see header), true = up
                            // to 4 (hardwareConcurrency - 1), a number = at most that many, false = on the main thread
                            // as before. On by default although it is new behaviour, because only *where* the noise
@@ -900,7 +901,7 @@ export async function makeTextureArray(renderer, sets, { size = 1024, base = tex
   }
   sets = sets.map((s) => {
     const m = manifest && manifest.sets && manifest.sets[s.role];
-    const id = TextureSets.options.manifestIds && m && m.id ? m.id : s.id;
+    const id = TextureSets.options.synth === 'all' && synth ? null : TextureSets.options.manifestIds && m && m.id ? m.id : s.id;
     return { ...s, id, size: m && m.size ? m.size[0] : s.size, maps: m ? m.maps || {} : null, kx: m && m.ktx2Maps ? m.ktx2Maps : null };
   });
   const S = size;

@@ -8,9 +8,11 @@
 // onto the nearest street (as the game's reset does: on its centre line, along it) and `"look": [x, z]` (bake frame)
 // then turns it toward a point; the pose used is printed, to pin. Writes <prefix>-<name>.png. --close adds four pictures
 // from 2 to 20 m at each shot (CLOSE below: the kerb and sidewalk, the wall beside the car, the road surface, the
-// driver's eye), as <prefix>-<name>-<view>.png: what the surfaces look like when the player is next to them.
+// driver's eye), as <prefix>-<name>-<view>.png: what the surfaces look like when the player is next to them. --aim adds
+// pictures a person on foot takes of the surfaces nearest the car at 3 and 8 m (AIM below: the sidewalk, the nearest
+// wall, the nearest tree's bark, the nearest lawn; a surface not found within 60 m is left out), for near detail.
 //   node tools/checks/street-shots.mjs <page | city> <shots.json> <out-prefix> [--query="&t=dusk"] [--quality=mobile]
-//     [--size=1280x800] [--wait=3000] [--close] [--traffic]   (--traffic: the moving cars and the near car models stay)
+//     [--size=1280x800] [--wait=3000] [--close] [--aim] [--traffic]   (--traffic: the moving cars and the near car models stay)
 import fs from 'node:fs';
 import path from 'node:path';
 import { isMain } from '../cli.mjs';
@@ -24,8 +26,52 @@ export const CLOSE = {
   eye: { cam: [0.8, 1.3, 4.5], look: [2.5, 1.3, 40], fov: 62 },
 };
 
+/** The aimed views: what, and the camera's distance from it (m). The camera stands 1.6 m above the ground (the bark
+ *  views 1.4 m, level with the trunk); on the sidewalk and the lawn it looks down at a point that far along the street. */
+export const AIM = { walk: [3, 8], wall: [3, 8], bark: [3, 8], lawn: [3, 8] };
+
+/** In the page: the aimed views around the car ([{ name, pos, at }], world frame) for the surfaces found near it. */
+function aimViews(aim) {
+  const g = window.__sample.game, w = g.world, p = g.player.vc.position, k = g.player.vc.heading;
+  const fwd = [-Math.sin(k), -Math.cos(k)], top = (x, z) => (w.surface && w.surface.topAt ? w.surface.topAt(x, z) : w._groundAt(x, z));
+  const views = [], near = (list) => list.reduce((b, q) => (q && (!b || q.d < b.d) ? q : b), null);
+  const along = (q, what, h, dir) => { for (const d of aim[what]) { // stand d m from q, back along dir
+    const cx = q[0] - dir[0] * d, cz = q[1] - dir[1] * d;
+    views.push({ name: `${what}${d}`, pos: [cx, top(cx, cz) + h, cz], at: [q[0], top(q[0], q[1]) + (what === 'bark' ? 1.2 : what === 'wall' ? 1.8 : 0), q[1]] });
+  } };
+  const R = w.raster, ring = (bit) => { // the nearest raster cell with bit, on rings out to 60 m
+    if (!R) return null;
+    for (let r = 2; r <= 60; r += 1) for (let a = 0; a < 64; a++) {
+      const x = p.x + r * Math.cos(a * Math.PI / 32), z = p.z + r * Math.sin(a * Math.PI / 32);
+      if (R.any(x, z, 0.4, bit) && !R.any(x, z, 1.2, 1 | 2)) return [x, z]; // clear of road and buildings
+    }
+    return null;
+  };
+  const s = ring(32);
+  if (s) along(s, 'walk', 1.6, fwd);
+  const L = ring(8);
+  if (L) along(L, 'lawn', 1.6, fwd);
+  const t = near(((w.props && w.props.trees && w.props.trees.placements) || []).map((q) => ({ q: [q.x, q.z], d: Math.hypot(q.x - p.x, q.z - p.z) })).filter((q) => q.d < 60));
+  if (t) { const d = Math.max(0.1, t.d); along(t.q, 'bark', 1.4, [(t.q[0] - p.x) / d, (t.q[1] - p.z) / d]); }
+  const walls = [];
+  for (const b of w._footprints || w.data.buildings || []) {
+    const o = b && (b.outer || (!b.lod && b.p)); // (a streamed world's footprints, else the map's rings)
+    if (!o) continue;
+    for (let i = 0; i < o.length; i++) {
+      const a = o[i], b = o[(i + 1) % o.length], ex = b[0] - a[0], ez = b[1] - a[1], L2 = ex * ex + ez * ez;
+      if (L2 < 16) continue; // a wall at least 4 m long
+      const u = Math.min(0.8, Math.max(0.2, ((p.x - a[0]) * ex + (p.z - a[1]) * ez) / L2)), q = [a[0] + ex * u, a[1] + ez * u];
+      const d = Math.hypot(q[0] - p.x, q[1] - p.z), n = [ez / Math.sqrt(L2), -ex / Math.sqrt(L2)], side = Math.sign((p.x - q[0]) * n[0] + (p.z - q[1]) * n[1]);
+      if (d < 60 && side) walls.push({ q, d, n: [-n[0] * side, -n[1] * side] }); // n: into the wall, the car's side out
+    }
+  }
+  const W = near(walls);
+  if (W) along(W.q, 'wall', 1.6, W.n);
+  return views;
+}
+
 /** Take the shots; resolves [{ file, car }] (car: the place used, bake frame). */
-export async function streetShots(pageId, shots, prefix, { query = '', quality = 'desktop', size = [1280, 800], wait = 3000, close: closeViews = false, traffic = false } = {}) {
+export async function streetShots(pageId, shots, prefix, { query = '', quality = 'desktop', size = [1280, 800], wait = 3000, close: closeViews = false, aim = false, traffic = false } = {}) {
   fs.mkdirSync(path.dirname(path.resolve(prefix)), { recursive: true });
   const { page, errors, close } = await openPage(pageId, `autostart=1&quality=${quality}&nostream=1${traffic ? '' : '&notraffic'}${query}`, { size });
   const out = [];
@@ -85,7 +131,15 @@ export async function streetShots(pageId, shots, prefix, { query = '', quality =
         await page.waitForTimeout(1200);
         await page.screenshot({ path: `${prefix}-${sh.name}-${view}.png` });
       }
-      if (closeViews) await page.evaluate(() => { delete window.__sample.engine.camera.lookAt; });
+      for (const v of aim ? await page.evaluate(aimViews, AIM) : []) {
+        await page.evaluate((v) => {
+          const cam = window.__sample.engine.camera;
+          cam.lookAt = function () { cam.position.set(...v.pos); cam.fov = 55; cam.updateProjectionMatrix(); Object.getPrototypeOf(cam).lookAt.call(cam, ...v.at); };
+        }, v);
+        await page.waitForTimeout(1200);
+        await page.screenshot({ path: `${prefix}-${sh.name}-${v.name}.png` });
+      }
+      if (closeViews || aim) await page.evaluate(() => { delete window.__sample.engine.camera.lookAt; });
     }
     if (errors.length) console.log('page errors:', errors.slice(0, 5).join(' | '));
   } finally { await close(); }
@@ -94,8 +148,8 @@ export async function streetShots(pageId, shots, prefix, { query = '', quality =
 
 if (isMain(import.meta.url)) {
   const a = parseArgs(), [pageId, shotsFile, prefix] = a._;
-  if (!prefix) { console.log('usage: node tools/checks/street-shots.mjs <page | city> <shots.json> <out-prefix> [--query=&t=dusk] [--quality=mobile] [--size=WxH] [--wait=ms] [--close]'); process.exit(1); }
+  if (!prefix) { console.log('usage: node tools/checks/street-shots.mjs <page | city> <shots.json> <out-prefix> [--query=&t=dusk] [--quality=mobile] [--size=WxH] [--wait=ms] [--close] [--aim]'); process.exit(1); }
   const size = typeof a.size === 'string' ? a.size.split('x').map(Number) : [1280, 800];
-  await streetShots(pageId, JSON.parse(fs.readFileSync(shotsFile, 'utf8')), prefix, { query: typeof a.query === 'string' ? a.query : '', quality: a.quality || 'desktop', size, wait: +a.wait || 3000, close: !!a.close, traffic: !!a.traffic });
+  await streetShots(pageId, JSON.parse(fs.readFileSync(shotsFile, 'utf8')), prefix, { query: typeof a.query === 'string' ? a.query : '', quality: a.quality || 'desktop', size, wait: +a.wait || 3000, close: !!a.close, aim: !!a.aim, traffic: !!a.traffic });
   process.exit(0);
 }

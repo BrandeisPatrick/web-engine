@@ -223,7 +223,7 @@ float mbN(vec2 p) { return texture2D(uMbNoise, (p + 0.5) / 64.0).r; }
  */
 export function miamiFacadeMaterials(world, { weather = true } = {}) {
   const T = world.tex;
-  const set = createFacadeMaterials(T.facade, T.pbr);
+  const set = createFacadeMaterials(T.facade, T.pbr, { micro: world.micro }); // the world's micro detail near the camera
   const eng = world.mat.facadeSet.uniforms;
   for (const k of ['uNight', 'uLitFrac', 'uWinGain', 'uTime', 'uClock']) if (eng[k]) set.uniforms[k] = eng[k];
   set.uniforms.uMbWeather = { value: weather ? 1 : 0 }; // phones: the far windows, glass block and trim only

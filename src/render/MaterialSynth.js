@@ -9,13 +9,18 @@
 //       set: { role, proc, size (m per tile), tint }; A: sRGB albedo + AO, N: tangent normal xy + roughness (RGBA8,
 //       row 0 at the bottom), as proceduralTexels + tileTexels fill them. Tintable sets are scaled to the photo sets'
 //       neutral mean (sRGB 200), measured by a 128 px pass that keeps the full size's texel widths.
+//   synthMicro(renderer, S, layers)   the micro detail's layers (MicroDetail.js), [{ kind, size }] with kind 'grain'
+//       (sand, aggregate and bug holes of concrete and stone), 'blades' (a lawn's blades from above), 'bark' (fibres,
+//       fine cracks, flakes), 'wood' (grain and pores): one RGBA8 array, S x S a layer, texel = (tangent normal xy,
+//       albedo factor / 2 around its layer's mean, 0.5 + the second value / 2: roughness around its mean, a lawn's dry
+//       blades)
 //   disposeSynth(renderer)   free the render targets once the arrays are built
 import * as THREE from 'three';
 
-// a set's material by its role, else by its fallback painter's kind (proceduralPbr's names)
+// a set's material by its role, else by its fallback painter's kind (proceduralPbr's names); 14 on: micro layers
 const KINDS = {
   brick: 0, brick_painted: 1, brick_dark: 2, panel: 3, granite: 4, concrete: 5, roof_tar: 6, stucco: 7, siding: 8,
-  corrugated: 9, slate: 10, grass: 11, plain: 12, fabric: 13,
+  corrugated: 9, slate: 10, grass: 11, plain: 12, fabric: 13, grain: 14, blades: 15, bark: 16, wood: 17,
 };
 
 const VERT = /* glsl */`
@@ -25,7 +30,7 @@ void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 const FRAG = /* glsl */`
 precision highp float; precision highp int;
 uniform float uTile, uPx, uSeed, uRes; // metres per tile, metres per texel of the layer, the layer's seed, texels drawn per tile
-uniform int uKind, uOut;               // uOut 0: albedo + AO, 1: normal + roughness
+uniform int uKind, uOut;               // uOut 0: albedo + AO, 1: normal + roughness, 2: a micro texel (normal, luminance x AO, roughness)
 uniform vec3 uNorm;                    // sRGB scale of the albedo (tintable sets: to the neutral mean)
 out vec4 o;
 
@@ -168,8 +173,62 @@ M fabric(vec2 uv) { // a plain weave, 160 threads a tile
   return M(vec3(0.58) * (0.82 + 0.26 * th) * (0.96 + 0.08 * cloud), 0.9, 0.8 + 0.2 * th, th * 0.0005);
 }
 
+// ---- micro layers (MicroDetail.js): a hand's width of a surface at about a millimetre a texel, albedo near 0.5 (it is
+// read as a factor around the layer's mean)
+M grain(vec2 uv) { // concrete and stone: sand grains, exposed aggregate (pale quartz, dark basalt), bug holes, a mottle
+  float P1 = floor(uTile / 0.0025), P2 = floor(uTile / 0.009);
+  vec2 s = cells(uv * P1, vec2(P1), 21.0), c = cells(uv * P2, vec2(P2), 22.0);
+  float sand = (1.0 - smoothstep(0.2, 0.8, s.x)) * (0.4 + 0.6 * s.y), rs = 0.24 + 0.14 * fract(c.y * 5.3);
+  float stone = (1.0 - smoothstep(rs, rs + 0.06, c.x)) * step(0.7, c.y);
+  float pit = voids(uv, 0.02, 0.1, 23.0), mot = fbm(uv, vec2(32.0), 2, 24.0); // (a fine mottle: nothing coarse to repeat)
+  float a = (0.95 + 0.1 * mot) * (0.9 + 0.2 * s.y) * mix(1.0, fract(c.y * 13.7) < 0.4 ? 0.74 : 1.18, 0.85 * stone);
+  return M(vec3(0.5 * a), 0.86 - 0.18 * stone + 0.1 * pit, 1.0 - 0.55 * pit,
+           sand * 0.0003 + stone * 0.0005 - pit * 0.001 + (mot - 0.5) * 0.0006);
+}
+M blades(vec2 uv) { // a mown lawn from above: six blades a 2.5 cm cell, 2 to 4 mm wide, 1.5 to 3.5 cm long, leaning every
+  // way, the highest on top, thatch in the gaps; the roughness slot carries 1 on a dry blade
+  float C = floor(uTile / 0.025 + 0.5), top = -1.0, tone = 0.0, dry = 0.0, along = 0.0;
+  vec2 p = uv * C, i = floor(p);
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec2 g = i + vec2(float(x), float(y)), c = mod(g, vec2(C));
+    for (int b = 0; b < 6; b++) {
+      float kb = 64.0 * float(b);
+      vec2 q = p - g - vec2(hsh(c + vec2(kb, 64.0)), hsh(c + vec2(kb, 128.0)));
+      float an = hsh(c + vec2(kb, 192.0)) * 6.2831853, len = 0.6 + 0.8 * hsh(c + vec2(kb, 256.0));
+      vec2 d = vec2(cos(an), sin(an)) * len;
+      float t = clamp(dot(q, d) / (len * len), 0.0, 1.0), dist = length(q - d * t) * uTile / C;
+      float w = (0.0011 + 0.0009 * hsh(c + vec2(kb, 320.0))) * (1.0 - 0.8 * t * t);
+      float h = 0.002 + 0.008 * hsh(c + vec2(kb, 384.0)) + 0.005 * t + 0.0008 * (1.0 - dist / w);
+      if (dist < w && h > top) { top = h; tone = hsh(c + vec2(kb, 448.0)); dry = step(0.88, hsh(c + vec2(kb, 512.0))); along = t; }
+    }
+  }
+  if (top < 0.0) return M(vec3(0.24 + 0.08 * g1), 0.0, 0.7, 0.0);
+  return M(vec3(0.45 + 0.25 * tone) * (0.8 + 0.3 * along), dry, 0.75 + 0.25 * smoothstep(0.002, 0.014, top), top);
+}
+M bark(vec2 uv) { // bark close up, under the texture's own plates and furrows: fibres along the trunk, fine cracks
+  // between them, flakes lifting at their edges (x: a fifth of the way round a trunk, y: uTile along it)
+  float fib = fbm(uv, vec2(96.0, 8.0), 4, 31.0);
+  float cx = uv.x * 28.0 + 3.0 * fbm(uv, vec2(8.0, 4.0), 3, 32.0); // (lines along the trunk that wander and break off)
+  float crack = (1.0 - smoothstep(0.02, 0.14, abs(fract(cx) - 0.5))) * smoothstep(0.4, 0.7, vn(uv * vec2(28.0, 7.0), vec2(28.0, 7.0), 34.0));
+  float flake = smoothstep(0.62, 0.8, fbm(uv, vec2(16.0, 4.0), 3, 33.0));
+  float a = (0.86 + 0.28 * fib) * (1.0 - 0.25 * crack) * (1.0 + 0.18 * flake * (1.0 - crack));
+  return M(vec3(0.5 * a), 0.88 + 0.08 * crack, 1.0 - 0.3 * crack,
+           (fib - 0.5) * 0.0012 - crack * 0.0012 + flake * 0.0006);
+}
+M wood(vec2 uv) { // timber: the grain along x (late-wood lines that wander), pores in short dashes along it
+  float wv = fbm(uv, vec2(2.0, 4.0), 3, 41.0), late = smoothstep(0.55, 0.95, abs(fract(uv.y * 24.0 + wv * 4.0) - 0.5) * 2.0);
+  float P = floor(uTile / 0.004), Q = floor(uTile / 0.0015);
+  float pore = smoothstep(0.75, 0.9, vn(uv * vec2(P, Q), vec2(P, Q), 42.0));
+  float a = (1.0 - 0.18 * late - 0.3 * pore) * (0.94 + 0.12 * fbm(uv, vec2(3.0, 12.0), 3, 43.0));
+  return M(vec3(0.5 * a), 0.7 + 0.15 * pore - 0.08 * late, 1.0 - 0.3 * pore, -0.0003 * late - 0.0004 * pore + (wv - 0.5) * 0.0004);
+}
+
 M mat(vec2 uv) { // the material at uv (0..1 over the tile)
   G = floor(uTile / max(0.004, 2.0 * uPx)); g1 = vn(uv * G, vec2(G), 1.0); cloud = fbm(uv, vec2(3.0), 5, 2.0); aa = max(0.0015, 1.5 * uPx);
+  if (uKind == 14) return grain(uv);
+  if (uKind == 15) return blades(uv);
+  if (uKind == 16) return bark(uv);
+  if (uKind == 17) return wood(uv);
   if (uKind <= 2) return brick(uv);
   if (uKind == 3) return panel(uv);
   if (uKind == 4) return granite(uv);
@@ -189,7 +248,8 @@ void main() {
   M m = mat(uv);
   if (uOut == 0) { o = vec4(pow(max(m.a, 0.0), vec3(1.0 / 2.2)) * uNorm, m.o); return; }
   vec2 e = vec2(0.75 / uRes, 0.0);
-  o = vec4(normalize(vec3(mat(uv - e.xy).h - mat(uv + e.xy).h, mat(uv - e.yx).h - mat(uv + e.yx).h, 1.5 * uPx)).xy * 0.5 + 0.5, m.r, 1.0);
+  vec2 n = normalize(vec3(mat(uv - e.xy).h - mat(uv + e.xy).h, mat(uv - e.yx).h - mat(uv + e.yx).h, 1.5 * uPx)).xy * 0.5 + 0.5;
+  o = uOut == 1 ? vec4(n, m.r, 1.0) : vec4(n, dot(m.a, vec3(0.2126, 0.7152, 0.0722)) * m.o, clamp(m.r, 0.0, 1.0));
 }`;
 
 const kits = new WeakMap();
@@ -222,7 +282,50 @@ function kit(renderer) {
  * @param {number} o
  */
 export function synthLayer(renderer, set, S, seed, A, N, o) {
-  const k = kit(renderer), u = k.u, tile = set.size || 2;
+  synthDraw(renderer, set.size || 2, S, seed, KINDS[set.role] ?? KINDS[set.proc] ?? KINDS.concrete, (draw, u) => {
+    if (set.tint) { // the photo sets' neutral mean: sRGB 200 in every channel
+      const P = 128, px = new Uint8Array(P * P * 4), m = [0, 0, 0];
+      draw(P, 0, px);
+      for (let i = 0; i < px.length; i += 4) { m[0] += px[i]; m[1] += px[i + 1]; m[2] += px[i + 2]; }
+      u.uNorm.value.set(...m.map((v) => 200 / Math.max(8, v / (P * P))));
+    }
+    draw(S, 0, A.subarray(o, o + S * S * 4));
+    draw(S, 1, N.subarray(o, o + S * S * 4));
+  });
+}
+
+/**
+ * The micro detail's layers (MicroDetail.js), drawn on the GPU: one RGBA8 array of S x S texels a layer, texel =
+ * (tangent normal xy, albedo factor / 2, 0.5 + half the second value), the factor and the second value (roughness, a
+ * lawn's dry blades) around the layer's (local) mean, so the detail darkens and lightens without shifting a surface's tone.
+ * @param {THREE.WebGLRenderer} renderer
+ * @param {number} S
+ * @param {{ kind: 'grain'|'blades'|'bark'|'wood', size: number }[]} layers  size: metres a tile
+ * @returns {Uint8Array}
+ */
+export function synthMicro(renderer, S, layers) {
+  const n = S * S * 4, D = new Uint8Array(n * layers.length);
+  layers.forEach((L, l) => {
+    const d = D.subarray(l * n, (l + 1) * n);
+    synthDraw(renderer, L.size, S, 300 + l, KINDS[L.kind], (draw) => draw(S, 2, d));
+    // the albedo around its local mean (a 16 x 16 grid of means, interpolated): no darker clump left to show the repeat
+    const G = 16, c = S / G, mean = new Float32Array(G * G);
+    let a = 0;
+    for (let i = 0; i < n / 4; i++) { mean[Math.floor(i / S / c) * G + Math.floor((i % S) / c)] += d[i * 4 + 2] / (c * c); a += d[i * 4 + 3] / (S * S); }
+    const at = (x, y) => Math.max(1, mean[((y + G) % G) * G + (x + G) % G]);
+    for (let i = 0; i < n / 4; i++) {
+      const x = ((i % S) + 0.5) / c - 0.5, y = (Math.floor(i / S) + 0.5) / c - 0.5, X = Math.floor(x), Y = Math.floor(y), u = x - X, v = y - Y;
+      const b = (at(X, Y) * (1 - u) + at(X + 1, Y) * u) * (1 - v) + (at(X, Y + 1) * (1 - u) + at(X + 1, Y + 1) * u) * v;
+      d[i * 4 + 2] = Math.min(255, Math.round(d[i * 4 + 2] * 127.5 / b));
+      d[i * 4 + 3] = Math.max(0, Math.min(255, Math.round(127.5 + (d[i * 4 + 3] - a) / 2)));
+    }
+  });
+  return D;
+}
+
+/** Bind the synthesiser for one layer (tile metres, S texels, seed, kind) and run fn(draw, uniforms) on it. */
+function synthDraw(renderer, tile, S, seed, kind, fn) {
+  const k = kit(renderer), u = k.u;
   const target = (n) => {
     if (!k.targets.has(n)) k.targets.set(n, new THREE.WebGLRenderTarget(n, n, { depthBuffer: false, generateMipmaps: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, colorSpace: THREE.NoColorSpace }));
     return k.targets.get(n);
@@ -235,16 +338,8 @@ export function synthLayer(renderer, set, S, seed, A, N, o) {
     renderer.render(k.scene, k.camera);
     renderer.readRenderTargetPixels(target(n), 0, 0, n, n, into);
   };
-  u.uTile.value = tile; u.uPx.value = tile / S; u.uSeed.value = seed; u.uNorm.value.set(1, 1, 1);
-  u.uKind.value = KINDS[set.role] ?? KINDS[set.proc] ?? KINDS.concrete;
-  if (set.tint) { // the photo sets' neutral mean: sRGB 200 in every channel
-    const P = 128, px = new Uint8Array(P * P * 4), m = [0, 0, 0];
-    draw(P, 0, px);
-    for (let i = 0; i < px.length; i += 4) { m[0] += px[i]; m[1] += px[i + 1]; m[2] += px[i + 2]; }
-    u.uNorm.value.set(...m.map((v) => 200 / Math.max(8, v / (P * P))));
-  }
-  draw(S, 0, A.subarray(o, o + S * S * 4));
-  draw(S, 1, N.subarray(o, o + S * S * 4));
+  u.uTile.value = tile; u.uPx.value = tile / S; u.uSeed.value = seed; u.uNorm.value.set(1, 1, 1); u.uKind.value = kind;
+  fn(draw, u);
   renderer.setRenderTarget(prevTarget); renderer.autoClear = prevClear;
 }
 

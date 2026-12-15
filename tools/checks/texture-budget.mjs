@@ -7,7 +7,8 @@
 // of every bench pose and of a wall near it (the nearest building face in front, from 7 m), and per picture the
 // change between the first run and each other (pixels over 8 of 255, mean; pictures.mjs makes sheets of them).
 // Needs the GPU: on a shared machine run it as one queue job (tools/team/gpu-run.sh).
-//   node tools/checks/texture-budget.mjs [view ...] [--runs=on,off] [--set=group.key:value,...] [--psnr] [--shots=dir] [--dist=dir]
+//   node tools/checks/texture-budget.mjs [view ...] [--runs=on,off] [--set=group.key:value,...] [--query=k=v&...] [--psnr]
+//     [--shots=dir] [--dist=dir]   (--query: more page parameters, every run, e.g. synth=all)
 //   (views: bench/budgets.json ids, default atlanta-drive and atlanta-drive-mobile; a run is on, off, or any
 //   ?set value for textures.compress, e.g. etc: the phone formats on this machine; --set: more tier settings, every run)
 import fs from 'node:fs';
@@ -85,7 +86,7 @@ async function poseShot([p, wall]) {
 }
 
 /** Measure every view in every run; resolves { views: [{ id, runs: [{ run, ...numbers }] }] }. */
-export async function textureBudget(views, { runs = ['on', 'off'], psnr = false, shots = null, dist = null, set = '' } = {}) {
+export async function textureBudget(views, { runs = ['on', 'off'], psnr = false, shots = null, dist = null, set = '', query = '' } = {}) {
   const server = dist ? await serveStatic(path.resolve(dist)) : await startVite();
   const browser = await launchChrome({ args: [...headlessArgs, '--js-flags=--expose-gc'] });
   const out = [];
@@ -102,7 +103,7 @@ export async function textureBudget(views, { runs = ['on', 'off'], psnr = false,
         page.on('console', (m) => { if (/^\[TextureCompress\]/.test(m.text())) lines.push(m.text()); });
         const sets = [set, run === 'on' ? '' : `textures.compress:${run === 'off' ? 'false' : run}`].filter(Boolean).join(',');
         try {
-          const s = await loadSample(page, `${server.base}${at}?bench=1&size=${w}x${h}&quality=${v.tier}${sets ? `&set=${sets}` : ''}${psnr ? '&texpsnr' : ''}`, errors, { timeout: 300000 });
+          const s = await loadSample(page, `${server.base}${at}?bench=1&size=${w}x${h}&quality=${v.tier}${sets ? `&set=${sets}` : ''}${psnr ? '&texpsnr' : ''}${query ? `&${query}` : ''}`, errors, { timeout: 300000 });
           if (s.status !== 'ready') throw new Error(`${id} ${run}: ${s.status} ${s.note} ${errors.slice(0, 3).join(' | ')}`);
           const loadMs = await page.evaluate(() => window.__sample.game && window.__sample.game.loadMs);
           const alloc = await page.evaluate(allocTotals), tot = await page.evaluate(pageTotals);
@@ -137,7 +138,7 @@ export async function textureBudget(views, { runs = ['on', 'off'], psnr = false,
 
 if (isMain(import.meta.url)) {
   const a = parseArgs(), views = a._.length ? a._ : ['atlanta-drive', 'atlanta-drive-mobile'];
-  const r = await textureBudget(views, { runs: typeof a.runs === 'string' ? a.runs.split(',') : undefined, psnr: !!a.psnr, shots: typeof a.shots === 'string' ? path.resolve(a.shots) : null, dist: typeof a.dist === 'string' ? a.dist : null, set: typeof a.set === 'string' ? a.set : '' });
+  const r = await textureBudget(views, { runs: typeof a.runs === 'string' ? a.runs.split(',') : undefined, psnr: !!a.psnr, shots: typeof a.shots === 'string' ? path.resolve(a.shots) : null, dist: typeof a.dist === 'string' ? a.dist : null, set: typeof a.set === 'string' ? a.set : '', query: typeof a.query === 'string' ? a.query : '' });
   for (const v of r.views) {
     console.log(`\n${v.id}`);
     console.log(formatTable(v.runs.map((x) => ({ run: x.run, 'textures MB': x.texMB, 'block MB': x.blockMB, 'renderbuffers MB': x.rbMB, 'heap MB': x.heapMB, 'download MB': x.assetMB, 'load ms': x.loadMs }))));
