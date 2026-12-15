@@ -534,12 +534,16 @@ const SOFT_GOLDEN = 0x18bfdba3; // positions after 300 steps of detScene (+ - * 
   // the step, every dynamics function it enters is forced into TurboFan with the loop
   const force = await functionsOfDir(new URL('../src/physics/dynamics/', import.meta.url));
   gate(check, note, 'step() of a 6x6x6 cube', bytesPerCall((n) => { for (let f = 0; f < n; f++) w.step(DT); }, 300, { warm: 300, budget: 64, force }), { budget: 64, unit: 'step' });
-  if (gc) gc();
-  const r0 = process.memoryUsage().heapUsed;
-  for (let f = 0; f < 500; f++) w.step(DT);
-  if (gc) gc();
-  const retained = process.memoryUsage().heapUsed - r0;
-  check('alloc: retained heap over 500 steps (gc before / after)', retained / 1024, -Infinity, 1, 'KB');
+  // the least of three runs: a leak grows every run, GC bookkeeping noise (about 1 run in 3 over 1 KB) does not
+  let retained = Infinity;
+  for (let k = 0; k < 3; k++) {
+    if (gc) gc();
+    const r0 = process.memoryUsage().heapUsed;
+    for (let f = 0; f < 500; f++) w.step(DT);
+    if (gc) gc();
+    retained = Math.min(retained, process.memoryUsage().heapUsed - r0);
+  }
+  check('alloc: retained heap over 500 steps (gc before / after, least of 3 runs)', retained / 1024, -Infinity, 1, 'KB');
   // what the soft body adds to a step: the same world with the soft solver unregistered (edges only) as the control,
   // since DynamicsWorld.step itself boxes a few doubles per step (short-lived, never retained)
   // the solver alone: position passes straight into it, and the per-frame helpers

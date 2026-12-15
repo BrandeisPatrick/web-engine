@@ -27,6 +27,10 @@
 // still bounded by maxSubsteps). `refreshRate` (Hz, 0 until known) is the display rate from the raw callback
 // interval, ticked or not (estimator in _frame); until it is known (~5 callbacks after start(), 10 at most) the
 // callbacks only measure, because a heavy first frame would show the frame rate instead of the screen's.
+// Frame rate (`frameRate` option, setFrameRate(fps)): a cap in ticks per second (the quality tiers set 30, a console
+// game's steady 30) with maxSubsteps raised to two fixed steps' slack over a tick (8 at 30 and 120 Hz: the simulation
+// keeps real time), or 0, uncapped (the default; every measuring script runs so). Under the pacing rule above, 30
+// ticks at 30 on a 60 or 120 Hz screen, 25 at 100 Hz, 28.8 at 144 Hz (tickPeriod).
 // Adaptive resolution (every 2 s, steps of 0.25): budget = 1000 / 60 ms while uncapped (the original 18.5 / 11.5 ms
 // thresholds: the pixel ratio drops when the tick-interval EMA exceeds 1.11 x budget and rises under 0.69 x budget),
 // so a 120 Hz screen keeps full resolution at 60 fps as before; with targetFps the budget is 1000 / min(targetFps,
@@ -39,8 +43,9 @@
 // failing. A step up that put the EMA over 1.11 x budget is undone, and no step up follows for 30 s, doubling the same
 // way. Climbing: under 0.69 x budget; where the loop's shortest interval (the display's period, or 1000 / targetFps)
 // is not below 0.69 x budget, the interval cannot show room (vsync: 16.7 ms on a 60 Hz screen however light the
-// frame), so frames that fit (EMA within 3 % of that period and of the budget) climb as a probe, kept or undone at the
-// next check.
+// frame), so frames that fit (EMA within 3 % of that period and of the budget) climb as a probe, kept at the next
+// check only if they still fit, else undone and held for 60 s first (New York at 3440 x 1440 kept probes that sat
+// between the period and 1.11 x budget, and its ladder stepped 5-7 times a minute).
 // Internal scale first (`renderScales`, e.g. the desktop tier's [1, 0.87, 0.75], with `onRenderScale` set, e.g.
 // `engine.onRenderScale = (s) => postfx.set('renderScale', s)`, TAA's temporal upscaling): the ladder is then every
 // scale at the full ratio, then the ratio's steps at the lowest scale; a step down takes the next scale before any
@@ -60,10 +65,25 @@
 // renderer compiles the scene's programs at their first draw (ANGLE's Metal backend, which every iOS browser and Chrome
 // on a Mac use, builds the pipeline state there too), and textures and geometry upload then, so without it the first
 // live frame stalls for seconds on a phone with the loading screen already gone (a black canvas under the HUD).
-// warmUp({ frames = 4, systems = true, timeout = 15000, compile = true }): one paint first (a label set just before
-// shows), then renderer.compileAsync(scene, camera) (non-blocking linking where KHR_parallel_shader_compile exists;
-// programs the game compiled itself are cached), then `frames` warm frames with a task between them, then a GPU fence
+// warmUp({ frames = 4, systems = true, timeout = 15000, compile = true, states = [] }): one paint first (a label set
+// just before shows), then the precompile, then `frames` warm frames with a task between them, then a GPU fence
 // (fenceSync, polled with clientWaitSync(sync, 0, 0) on a timer, so the main thread stays free while the GPU finishes).
+// The precompile compiles every program the frame will use, all at once (renderer.compileAsync: with
+// KHR_parallel_shader_compile the driver links them in parallel off the main thread; a program first used before it is
+// linked blocks the main thread, 0.7-1.2 s of the city demos' load before): 12 dry frames (warm frames whose draws are
+// recorded, not issued; whole 12s, so the schedules below stay in phase) give each draw's program inputs (material,
+// object, the render() scene and camera, the bound target: a program differs by target, lights, shadow pass), then one
+// compileAsync per group of them, and of the whole scene under each target a scene pass draws into (objects off screen
+// or hidden, e.g. every level of a model, compile too), then, once all are linked, each program's first use (three's
+// info-log check, which blocks until the link is done: 114 ms in play for a program no warm frame drew), then the upload
+// (uploadScene below): every object of such a scene, hidden ones too, drawn once with no instances into a 1x1 viewport
+// of each of those targets and every shadow map, so each buffer and texture is on the GPU, each target's pipelines are
+// built and each caster's shadow program is linked before play (a mesh or caster first seen in play: 34-99 ms frames
+// at 3440x1440). The dry frames cycle through the adaptive scale below (see
+// below) and `states`: functions that switch on a state play can reach whose programs the default frame does not draw
+// (a pass that comes on at speed), each returning the function that switches it off again, e.g.
+// `() => { pass.enabled = true; return () => { pass.enabled = false; }; }`. A state must keep what it creates (toggle
+// `enabled`, do not dispose): a disposed material frees its program, and the next use compiles it again.
 // A warm frame is what a frame on a paused clock does: every enabled system's earlyUpdate(0), update(0, alpha) and
 // lateUpdate(0, alpha), no fixed step (the simulation does not move, time does not advance), then
 // renderFn(scene, camera, 0). The update phases let the first frame's per-frame state settle before it is drawn: a
@@ -101,9 +121,62 @@ import { Profiler, ProfilerOverlay } from './Profiler.js';
 import { Clock } from './Clock.js';
 import { recordContextLoss, bootHealthy, BOOT_HEALTHY_SECONDS } from './Quality.js';
 import { shadowPixelStore } from './PixelStoreShadow.js';
+import { loadJobsSettled } from './LoadJobs.js';
 
 const noop = () => {};
 const now = () => performance.now();
+/**
+ * Upload ahead (header "Start-up"): every mesh, line and points object of `sc`, shown or not (hidden, off screen, a level
+ * not shown), drawn once with `cam` and the scene's own lights, fog and environment (its render state, so the programs
+ * are the ones the precompile linked) into a 1x1 viewport of each target a pass draws the scene into (`targets`, null:
+ * the canvas; the next frame draws over that pixel) and, the first time, every shadow map. Its geometry, instance
+ * buffers and textures reach the GPU under the loading screen, each target's pipelines are built (ANGLE over Metal
+ * builds one per program and target at its first draw), and a caster's shadow program (three picks it per material: a
+ * map, an alpha test) is made. Without it a mesh first seen in play uploaded there, a call per buffer, each waiting on
+ * a busy GPU (Chicago at 3440x1440: 99 ms, three of the rails' buffers after a reset), and a caster first casting
+ * linked its depth program (Atlanta: 34 ms at 1080p, 68 ms at 3440x1440). Each object draws as a stand-in of its own
+ * class (standIn: shown, not culled, no children, no hooks, no instances); a BatchedMesh, whose draw list is its own,
+ * draws itself, shown for the pass. Not Object.create(object): an object made a prototype gets a map of its own in V8,
+ * and three's property reads on every object, every frame, went megamorphic (+1.2-2 ms of render submission a frame).
+ */
+function uploadScene(R, sc, cam, targets) {
+  const list = [], inst = [], own = [], sm = R.shadowMap, prev = R.getRenderTarget(), vp = new THREE.Vector4();
+  const keep = [sc.children, R.autoClear, sm.needsUpdate];
+  sc.traverseVisible((o) => { if (o.isLight && o.layers.test(cam.layers)) list.push(o); });
+  sc.traverse((o) => {
+    if (!(o.isMesh || o.isLine || o.isPoints) || !o.material || (o.isSkinnedMesh && !o.skeleton)) return;
+    if (o.isBatchedMesh) { own.push([o, o.visible, o.frustumCulled, o.layers]); o.visible = true; o.frustumCulled = false; o.layers = cam.layers; list.push(o); return; }
+    const p = standIn(o);
+    p.frustumCulled = false; p.layers = cam.layers; p.renderOrder = o.renderOrder; p.castShadow = o.castShadow; p.receiveShadow = o.receiveShadow;
+    p.customDepthMaterial = o.customDepthMaterial; p.customDistanceMaterial = o.customDistanceMaterial;
+    if (o.isInstancedMesh) inst.push([p, o]);
+    list.push(p);
+  });
+  sc.children = list; R.autoClear = false; sm.needsUpdate = true;
+  try {
+    for (const rt of targets) {
+      if (rt) { vp.copy(rt.viewport); rt.viewport.set(0, 0, 1, 1); R.setRenderTarget(rt); } else { R.setRenderTarget(null); R.getViewport(vp); R.setViewport(0, 0, 1, 1); }
+      try { R.render(sc, cam); sm.needsUpdate = false; } finally { if (rt) rt.viewport.copy(vp); else R.setViewport(vp); }
+    }
+  } finally {
+    [sc.children, R.autoClear, sm.needsUpdate] = keep;
+    for (const [o, v, f, l] of own) { o.visible = v; o.frustumCulled = f; o.layers = l; }
+    // the renderer's dispose listener (frees the instance buffer) on the object itself
+    for (const [p, o] of inst) for (const f of (p._listeners && p._listeners.dispose) || []) o.addEventListener('dispose', f);
+    R.setRenderTarget(prev);
+  }
+}
+/** A new object of o's class drawing o's geometry, material and instance buffers with no instances. */
+function standIn(o) {
+  const { geometry: g, material: m } = o;
+  if (o.isInstancedMesh) return Object.assign(new THREE.InstancedMesh(g, m, 0), { instanceMatrix: o.instanceMatrix, instanceColor: o.instanceColor, morphTexture: o.morphTexture });
+  if (o.isSkinnedMesh) { const p = new THREE.SkinnedMesh(g, m); p.bind(o.skeleton, o.bindMatrix); p.bindMode = o.bindMode; return p; }
+  if (o.isMesh) return new THREE.Mesh(g, m);
+  if (o.isPoints) return new THREE.Points(g, m);
+  return new (o.isLineSegments ? THREE.LineSegments : o.isLineLoop ? THREE.LineLoop : THREE.Line)(g, m);
+}
+/** Seconds between ticks under a cap of `fps` on a `hz` display (the pacing rule, header): whole refresh periods. */
+export const tickPeriod = (hz, fps) => (hz > 0 ? Math.max(1, Math.ceil((1 / fps - 0.001) * hz - 1e-6)) / hz : 1 / fps);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** One rendering opportunity (rAF, then a task after it), or 100 ms where rAF does not run (a hidden tab). */
 const nextPaint = () => new Promise((r) => {
@@ -135,6 +208,8 @@ export class Engine {
    * @param {number} [o.targetFps=0]  cap on ticks per second, 0 = every rAF callback (live: engine.targetFps = 60;
    *   see header). At or below fixedHz / maxSubsteps (30 by default) a tick needs every substep and jitter makes the
    *   simulation drop time (slow motion): raise maxSubsteps for caps that low.
+   * @param {number} [o.frameRate]  frame-rate cap (header "Frame rate"; sets targetFps and maxSubsteps): ticks per
+   *   second, e.g. 30, or 0 (uncapped, the default)
    * @param {boolean} [o.adaptiveResolution=true]  scale the internal scale / pixel ratio to hold the frame budget (see header)
    * @param {number} [o.maxPixelRatio=2]
    * @param {number[]} [o.renderScales=[]]  internal scales adaptive resolution steps through first, from 1 down, when
@@ -186,6 +261,10 @@ export class Engine {
     this.pixelRatio = this.maxPR; this._resetAdaptive();
     /** Cap on ticks per second, 0 = every rAF callback (default). Live: read on every callback. */
     this.targetFps = o.targetFps > 0 ? +o.targetFps : 0;
+    this._subBase = this.maxSubsteps; // maxSubsteps outside a 30 cap (setFrameRate)
+    /** Frame-rate cap (header "Frame rate"): ticks per second, 0 uncapped. Set with setFrameRate(). */
+    this.frameRate = 0;
+    if (o.frameRate !== undefined) this.setFrameRate(o.frameRate);
     /** Display refresh rate (Hz) estimated from rAF timestamps; 0 until known. */
     this.refreshRate = 0;
     this._rafT = 0; this._rafMs = 0; this._rafN = 0; this._rafLong = 0; this._calib = 0; // refresh estimator (_frame)
@@ -271,6 +350,23 @@ export class Engine {
     this.renderer.setSize(width, height);
     this.onResize(width, height, pr);
   }
+  /**
+   * Frame-rate cap (header "Frame rate"): ticks per second (targetFps, and the substeps a tick that long needs), or 0
+   * (uncapped).
+   * @param {number|string} fps
+   */
+  setFrameRate(fps) {
+    this.frameRate = +fps > 0 ? +fps : 0;
+    this._capFps(this.frameRate);
+  }
+
+  // targetFps, and substeps for two fixed steps' slack over a tick at that rate (30: 8 at 120 Hz, so jitter never
+  // drops simulation time)
+  _capFps(fps) {
+    this.targetFps = fps;
+    this.maxSubsteps = Math.max(this._subBase, fps > 0 ? Math.ceil(2 / (this.fixedDt * fps)) : 0);
+  }
+
   /** The internal scale (adaptive resolution's, header): renderScale and onRenderScale(s). */
   setRenderScale(s) {
     this.renderScale = s;
@@ -290,13 +386,14 @@ export class Engine {
    * Draw frames and let the GPU finish them before the loop starts (see "Start-up" in the header). Call it after the
    * scene, the camera and renderFn are set up and the canvas has its final size, while a loading screen covers the
    * page; then start() and hide the loading screen.
-   * @param {{ frames?: number, systems?: boolean, timeout?: number, compile?: boolean }} [o]
+   * @param {{ frames?: number, systems?: boolean, timeout?: number, compile?: boolean, states?: Array<() => (void | (() => void))> }} [o]
    *   frames: warm frames (default 4); systems: run the systems' per-frame phases at dt 0 before each render (default
    *   true; false: renderFn only); timeout: ms for each wait (compile, GPU fence; default 15000); compile:
-   *   renderer.compileAsync first (default true)
+   *   the precompile first (default true); states: functions that switch on a state play reaches and return its undo,
+   *   compiled under the loading screen too (header "Start-up")
    * @returns {Promise<{ frames: number, ms: number, compileMs: number, fence: 'signaled' | 'timeout' | 'none' | 'lost', lost: boolean }>}
    */
-  async warmUp({ frames = 4, systems = true, timeout = 15000, compile = true } = {}) {
+  async warmUp({ frames = 4, systems = true, timeout = 15000, compile = true, states = [] } = {}) {
     const R = this.renderer, gl = R.getContext(), t0 = now();
     const out = { frames: 0, ms: 0, compileMs: 0, fence: 'none', lost: false };
     const lost = () => {
@@ -306,23 +403,28 @@ export class Engine {
       return true;
     };
     await nextPaint();
+    await loadJobsSettled(); // work still running in workers (core/LoadJobs.js) lands first
     if (lost()) return out;
+    // the last warm frame at the first scale below the current one adaptive resolution can step to (header "Start-up"):
+    // the upscaling variants compile here, not at that step in play
+    const s0 = this.renderScale, up = this.onRenderScale ? this.renderScales.find((s) => s < s0) : undefined;
     if (compile && typeof R.compileAsync === 'function') {
       const tc = now();
       let timer = 0;
       try {
-        await Promise.race([R.compileAsync(this.scene, this.camera), new Promise((r) => { timer = setTimeout(r, timeout); })]);
+        await Promise.race([this._precompile(systems, states, up), new Promise((r) => { timer = setTimeout(r, timeout); })]);
       } catch (e) { if (!lost()) throw e; } finally { clearTimeout(timer); }
       out.compileMs = Math.round(now() - tc);
       if (lost()) return out;
     }
-    // the last warm frame at the first scale below the current one adaptive resolution can step to (header "Start-up"):
-    // the upscaling variants compile here, not at that step in play
-    const s0 = this.renderScale, up = this.onRenderScale ? this.renderScales.find((s) => s < s0) : undefined;
+    // the last frame at the scale below with every state on: compileAsync compiles a material as it is when it runs
+    // (after the dry frames, at s0), so a state's pass never had its upscaling variant (Miami's motion blur linked it
+    // in play, 52 ms, the first time the car passed 22 m/s after a step down)
+    const all = states.length ? () => { const u = states.map((f) => f()); return () => { for (let k = u.length - 1; k >= 0; k--) if (typeof u[k] === 'function') u[k](); }; } : undefined;
     for (let i = 0; i < frames; i++) {
       const u = i === frames - 1 && up !== undefined;
       if (u) this.setRenderScale(up);
-      try { this._warmFrame(systems); } catch (e) { if (lost()) return out; throw e; } finally { if (u) this.setRenderScale(s0); }
+      try { this._warmFrame(systems, u ? all : undefined); } catch (e) { if (lost()) return out; throw e; } finally { if (u) this.setRenderScale(s0); }
       out.frames++;
       await sleep(0);
       if (lost()) return out;
@@ -345,8 +447,60 @@ export class Engine {
     return out;
   }
 
-  // a warm frame (header): the per-frame phases at dt 0, no fixed step, then the render
-  _warmFrame(systems) {
+  // the precompile (header "Start-up"): dry frames record every draw (renderBufferDirect swallowed) with the render()
+  // call around it and the bound target; then per (render scene, camera, target) one compileAsync of the drawn
+  // material / object pairs (a shadow pass's depth materials included), and of the whole scene for a scene pass (the
+  // objects not drawn: off screen, hidden), every program at once
+  async _precompile(systems, states, up) {
+    const R = this.renderer, s0 = this.renderScale, render = R.render, rbd = R.renderBufferDirect, outer = [];
+    const groups = new Map(), hook = THREE.Material.prototype.onBeforeRender;
+    R.render = function (scene, camera) { outer.push(scene, camera); try { render.call(this, scene, camera); } finally { outer.length -= 2; } };
+    R.renderBufferDirect = (camera, scene, geometry, material, object) => {
+      const sc = outer.at(-2), cam = outer.at(-1), rt = R.getRenderTarget();
+      if (sc === undefined) return;
+      const key = `${sc.id}:${cam.id}:${rt ? rt.texture.uuid : ''}`;
+      let g = groups.get(key);
+      if (!g) groups.set(key, g = { sc, cam, rt, pairs: new Map(), scene: false });
+      g.pairs.set(`${material.id}:${object.id}`, Object.create(object, { material: { value: material } }));
+      if (scene !== null && scene === sc && sc.isScene) g.scene = true;
+    };
+    const variants = [() => {}, ...states], scales = up === undefined ? [s0] : [s0, up];
+    const n = variants.length * scales.length, dry = 12 * Math.ceil(n / 12); // whole 12s: the schedules stay in phase
+    try {
+      for (let i = 0; i < dry; i++) {
+        const s = scales[i % scales.length];
+        if (s !== s0) this.setRenderScale(s);
+        try { this._warmFrame(systems, variants[Math.floor(i / scales.length) % variants.length]); } finally { if (s !== s0) this.setRenderScale(s0); }
+      }
+    } finally { R.render = render; R.renderBufferDirect = rbd; }
+    const cur = R.getRenderTarget(), jobs = [];
+    for (const g of groups.values()) {
+      R.setRenderTarget(g.rt);
+      const proxies = [...g.pairs.values()], root = { traverse: (f) => { for (const p of proxies) f(p); }, traverseVisible() {} };
+      jobs.push(R.compileAsync(root, g.cam, g.sc));
+      if (!g.scene) continue;
+      g.sc.traverse((o) => { // classify as a draw would (GBuffer's autoSync hook), then compile
+        const m = o.material;
+        if (m) for (const x of Array.isArray(m) ? m : [m]) if (x.onBeforeRender === hook) hook.call(x, R, g.sc, g.cam, o.geometry, o, null);
+      });
+      jobs.push(R.compileAsync(g.sc, g.cam));
+    }
+    R.setRenderTarget(cur);
+    await Promise.all(jobs);
+    // first use of every program now (three's getUniforms: the info-log check and the uniform list): one not drawn in
+    // the warm frames (a state, a hidden or off-screen object) blocked its first frame in play on it (114 ms, Miami's
+    // motion blur at 22 m/s); first all linked (polled, the main thread free), then each use is cheap
+    const progs = R.info.programs || [];
+    while (!progs.every((p) => p.isReady())) await sleep(10);
+    for (const p of progs) p.getUniforms();
+    const scenes = new Map(); // each scene a pass draws: a camera and the targets it draws into
+    for (const g of groups.values()) if (g.scene) { const e = scenes.get(g.sc) || { cam: g.cam, rts: new Set() }; e.rts.add(g.rt); scenes.set(g.sc, e); }
+    for (const [sc, e] of scenes) uploadScene(R, sc, e.cam, [...e.rts]);
+  }
+
+  // a warm frame (header): the per-frame phases at dt 0, no fixed step, then the render (with `state` on: after the
+  // phases, which may switch it back)
+  _warmFrame(systems, state) {
     const S = this.systems, a = this.alpha;
     if (systems) {
       for (let i = 0; i < S.length; i++) { const s = S[i]; if (s.earlyUpdate && s.__on !== false) s.earlyUpdate(0); }
@@ -354,7 +508,8 @@ export class Engine {
       for (let i = 0; i < S.length; i++) { const s = S[i]; if (s.lateUpdate && s.__on !== false) s.lateUpdate(0, a); }
     }
     this.renderer.info.reset();
-    this.renderFn(this.scene, this.camera, 0);
+    const undo = state ? state() : null;
+    try { this.renderFn(this.scene, this.camera, 0); } finally { if (typeof undo === 'function') undo(); }
   }
 
   // the canvas lost its WebGL context (event), or a frame found it lost before the event came (null): once
@@ -491,7 +646,7 @@ export class Engine {
   // adaptive resolution (header): the state, at start-up
   _resetAdaptive() {
     this._frameEMA = 1 / 60; this._prTimer = 0;
-    this._prDir = 0; this._prFrom = 0; this._sFrom = 1; this._prEma = 0; // the last step (-1 / +1), ratio, scale and EMA before it
+    this._prDir = 0; this._prFrom = 0; this._sFrom = 1; this._prEma = 0; this._prProbe = false; // the last step (-1 / +1), ratio, scale and EMA before it
     this._prDownHold = 0; this._prDownBack = 0; this._prFloor = 0; // no step down from ratio x scale <= floor while held (s)
     this._prUpHold = 0; this._prUpBack = 0; // no step up while held (s)
   }
@@ -509,8 +664,13 @@ export class Engine {
     const ema = this._frameEMA, pr = this.pixelRatio, dir = this._prDir;
     const S = this.onRenderScale ? this.renderScales : [], s = this.renderScale, i = S.indexOf(s), low = S.length - 1;
     this._prDir = 0;
-    // the last step first: a step down that did not make the frame faster, or a step up that put it over the budget,
-    // is undone and not tried again for 30 s, doubling while it keeps failing (up to 240 s)
+    // room to climb: under 0.69 x budget; where the loop's shortest interval (the display's period, or targetFps's) is
+    // not below that, the interval cannot show room, so frames that fit (within 3 % of it) climb as a probe
+    const period = Math.max(this.refreshRate > 0 ? 1 / this.refreshRate : 0, fps > 0 ? 1 / fps : 0);
+    const room = Math.min(budget * 1.03, Math.max(budget * 0.69, period * 1.03));
+    // the last step first: a step down that did not make the frame faster, or a step up that put it over the budget
+    // (a probe: that no longer fits), is undone and not tried again for 30 s (a probe: 60 s), doubling while it keeps
+    // failing (up to 240 s)
     if (dir < 0) {
       if (ema > this._prEma * 0.95) {
         this._prDownBack = Math.min(240, this._prDownBack * 2 || 30); this._prDownHold = this._prDownBack; this._prFloor = this._prFrom * this._sFrom;
@@ -518,16 +678,12 @@ export class Engine {
       }
       this._prDownBack = 0;
     } else if (dir > 0) {
-      if (ema > budget * 1.11) {
-        this._prUpBack = Math.min(240, this._prUpBack * 2 || 30); this._prUpHold = this._prUpBack;
+      if (ema > (this._prProbe ? room : budget * 1.11)) {
+        this._prUpBack = Math.min(240, this._prUpBack * 2 || (this._prProbe ? 60 : 30)); this._prUpHold = this._prUpBack;
         this._undo(); return;
       }
       this._prUpBack = 0;
     }
-    // room to climb: under 0.69 x budget; where the loop's shortest interval (the display's period, or targetFps's) is
-    // not below that, the interval cannot show room, so frames that fit (within 3 % of it) climb as a probe
-    const period = Math.max(this.refreshRate > 0 ? 1 / this.refreshRate : 0, fps > 0 ? 1 / fps : 0);
-    const room = Math.min(budget * 1.03, Math.max(budget * 0.69, period * 1.03));
     // the ladder (header): the scales at the full ratio (i < low: a scale step down), then the ratio at the lowest
     // scale; without scales (S empty, i -1) the ratio only
     const scaleDown = i >= 0 && i < low, scaleUp = i > 0 && pr >= this.maxPR;
@@ -535,7 +691,7 @@ export class Engine {
       this._prDir = -1; this._prFrom = pr; this._sFrom = s; this._prEma = ema;
       if (scaleDown) this.setRenderScale(S[i + 1]); else this.setPixelRatio(Math.max(1, pr - 0.25));
     } else if (ema < room && (scaleUp || pr < this.maxPR) && !(this._prUpHold > 0)) {
-      this._prDir = 1; this._prFrom = pr; this._sFrom = s; this._prEma = ema;
+      this._prDir = 1; this._prFrom = pr; this._sFrom = s; this._prEma = ema; this._prProbe = room > budget * 0.69;
       if (scaleUp) this.setRenderScale(S[i - 1]); else this.setPixelRatio(Math.min(this.maxPR, pr + 0.25));
     }
   }

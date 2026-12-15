@@ -280,7 +280,8 @@ float dRough = 0.88;
   float aspK = 0.0;
   if (roadK > 0.0) {
     // the asphalt's edge crumbles into the shoulder: a ragged boundary 0.2-0.6 m inside the geometric edge
-    float rag = dn(vec2(zRd * 1.7, dRd * 3.0)) * 0.4 + dn(vec2(zRd * 6.0, dRd)) * 0.2;
+    // (rag is at most 0.6: inside 2.4 m it cannot reach the edge, and its two noises are skipped)
+    float rag = ad < 2.4 ? 0.0 : dn(vec2(zRd * 1.7, dRd * 3.0)) * 0.4 + dn(vec2(zRd * 6.0, dRd)) * 0.2;
     aspK = roadK * (1.0 - smoothstep(3.0 - rag, 3.15 - rag, ad));
   }
   // ---- asphalt (asp / rAsp / cPaint only ever count multiplied by aspK)
@@ -307,7 +308,7 @@ float dRough = 0.88;
   float patchR = step(0.82, dh(pi + 3.7)) * step(0.12, pf.x) * step(pf.x, 0.88) * step(0.1, pf.y) * step(pf.y, 0.8);
   asp = mix(asp, asp * 0.6, patchR);
   float crack = 1.0 - smoothstep(0.0, 0.025, abs(dn(vec2(dRd * 1.3, zRd * 0.35)) - 0.5) - 0.002);
-  asp *= 1.0 - 0.35 * crack * smoothstep(0.4, 0.7, dfbm(vec2(dRd, zRd) * 0.5));
+  if (crack > 0.0) asp *= 1.0 - 0.35 * crack * smoothstep(0.4, 0.7, dfbm(vec2(dRd, zRd) * 0.5)); // (its fbm only on a crack)
   float seamX = abs(abs(dRd + 0.15 * sin(zRd * 0.07)) - 1.75) , seamZ = abs(fract(zRd / 11.0 + 0.1 * dn(vec2(dRd, 3.0))) - 0.5) * 11.0;
   float seam = max(1.0 - smoothstep(0.03, 0.03 + aa * 2.0, seamX), (1.0 - smoothstep(0.025, 0.025 + aa * 2.0, seamZ)) * step(ad, 3.2)) * step(0.35, dn(vec2(zRd * 0.05, dRd * 0.2)));
   asp = mix(asp, vec3(0.025, 0.022, 0.02), seam * 0.85);
@@ -318,12 +319,15 @@ float dRough = 0.88;
   rAsp = mix(mix(0.82, 0.95, ar), 0.42, track * 0.85);
   rAsp = mix(rAsp, 0.66, patchR); rAsp = mix(rAsp, 0.35, seam);
   // the double yellow: thick paint, worn through to the aggregate in places, broken into lengths with gaps
+  float yl = 1.0 - smoothstep(0.05 - aa, 0.05 + aa, abs(ad - 0.11));
+  if (yl > 0.0) { // (its wear and breaks only on the line)
   float wear = smoothstep(0.25, 0.7, dfbm(vec2(dRd * 4.0, zRd * 0.9)));
 #ifdef ROADSCAN
   wear *= smoothstep(0.15, 0.4, dot(a1, vec3(0.333)));   // the paint sits on the aggregate's high points
 #endif
   float broken = smoothstep(0.3, 0.42, dn(vec2(zRd * 0.09, dRd > 0.0 ? 1.0 : 7.0)));
-  float yl = (1.0 - smoothstep(0.05 - aa, 0.05 + aa, abs(ad - 0.11))) * (0.3 + 0.65 * wear) * broken;
+  yl = yl * (0.3 + 0.65 * wear) * broken;
+  }
   asp = mix(asp, vec3(0.5, 0.35, 0.08), yl); rAsp = mix(rAsp, 0.6, yl); cPaint = yl;
   }
   // ---- gravel shoulder (and where the asphalt has crumbled)

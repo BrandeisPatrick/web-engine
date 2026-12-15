@@ -14,7 +14,7 @@ export function svgEl(tag, attrs, parent) {
   if (parent) parent.appendChild(e);
   return e;
 }
-export function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+export { clamp } from '../core/mathDet.js';
 /** Point on a circle; deg measured clockwise from 12 o'clock. */
 export function polar(cx, cy, r, deg) {
   const a = (deg - 90) * Math.PI / 180;

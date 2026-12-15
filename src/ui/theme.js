@@ -2,7 +2,8 @@
 //   setTheme({ accent: '#00c2ff' })   // updates the CSS variables and the JS values canvas/SVG widgets read
 // Variables: --ui-accent --ui-accent-rgb --ui-regen --ui-ok --ui-warn --ui-text --ui-dim --ui-mute
 //            --ui-font --ui-glass --ui-glass-border --ui-radius --ui-gutter --ui-scale
-// Base classes: ui-root (overlay layer), ui-glass, ui-corner + ui-br/bl/tl/tr, ui-label, ui-num, ui-row.
+// Base classes: ui-root (overlay layer), ui-glass, ui-corner + ui-br/bl/tl/tr (--ui-gutter from the edges, or the
+// safe-area inset where it is larger: a notched phone's sides with viewport-fit=cover), ui-label, ui-num, ui-row.
 
 /** JS-side theme values (canvas / SVG attributes can't read CSS variables). */
 export const theme = {
@@ -29,10 +30,10 @@ export const THEME_CSS = `
   box-shadow:0 10px 40px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.05);
   -webkit-backdrop-filter:blur(14px) saturate(130%);backdrop-filter:blur(14px) saturate(130%)}
 .ui-corner{position:absolute;transform:scale(var(--ui-scale))}
-.ui-br{right:var(--ui-gutter);bottom:var(--ui-gutter);transform-origin:100% 100%}
-.ui-bl{left:var(--ui-gutter);bottom:var(--ui-gutter);transform-origin:0 100%}
-.ui-tl{left:var(--ui-gutter);top:var(--ui-gutter);transform-origin:0 0}
-.ui-tr{right:var(--ui-gutter);top:var(--ui-gutter);transform-origin:100% 0}
+.ui-br{right:max(var(--ui-gutter),env(safe-area-inset-right,0px));bottom:max(var(--ui-gutter),env(safe-area-inset-bottom,0px));transform-origin:100% 100%}
+.ui-bl{left:max(var(--ui-gutter),env(safe-area-inset-left,0px));bottom:max(var(--ui-gutter),env(safe-area-inset-bottom,0px));transform-origin:0 100%}
+.ui-tl{left:max(var(--ui-gutter),env(safe-area-inset-left,0px));top:max(var(--ui-gutter),env(safe-area-inset-top,0px));transform-origin:0 0}
+.ui-tr{right:max(var(--ui-gutter),env(safe-area-inset-right,0px));top:max(var(--ui-gutter),env(safe-area-inset-top,0px));transform-origin:100% 0}
 .ui-label{font-size:10px;letter-spacing:.22em;text-transform:uppercase;color:var(--ui-dim);font-weight:500}
 .ui-num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
 .ui-row{display:flex;justify-content:space-between;align-items:baseline;width:100%;margin-bottom:6px}

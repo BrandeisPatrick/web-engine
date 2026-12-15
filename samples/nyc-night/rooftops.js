@@ -30,9 +30,9 @@ export function buildRooftops(o) {
   const C = o.center, R2 = (o.radius ?? 700) ** 2;
   const grey = (v, w = 0) => [v + w * 0.02, v, v - w * 0.015];
 
-  // nearest the centre first (the cap keeps the walker's blocks)
+  // nearest the centre first (the cap keeps the walker's blocks); not a hand-built landmark's records (_lm)
   const cand = [];
-  for (const b of world.data.buildings) { const p = b && b.p; if (!p || p.length < 4) continue; cand.push([(p[0][0] - o.center.x) ** 2 + (p[0][1] - o.center.z) ** 2, b]); }
+  for (const b of world.data.buildings) { const p = b && b.p; if (!p || p.length < 4 || b._lm) continue; cand.push([(p[0][0] - o.center.x) ** 2 + (p[0][1] - o.center.z) ** 2, b]); }
   cand.sort((a, b) => a[0] - b[0]);
   for (const [, b] of cand) {
     if (counts.roofs >= (o.max ?? 420)) break;

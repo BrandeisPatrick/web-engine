@@ -1,0 +1,38 @@
+{
+  "title": "map-edits.json: a city's designed map, edits to its baked ways",
+  "v": 1,
+  "file": "samples/<page>/map-edits.json",
+  "writer": "by hand (a level designer's edits: docs/MAP_GUIDE.md step 4)",
+  "readers": "tools/map-edits.mjs (applyMapEdits; the edits stage), tools/checks/lib.mjs (editsOf: map-vs-osm leaves the dropped ways out)",
+  "description": "Each edit says what the map says, what the game builds and why, and its steps. A way is named by its class and its two ends rounded to the metre: 'motorway_link 1150,346>1146,252'. The steps are applyMapEdits' (tools/map-edits.mjs header).",
+  "type": "object",
+  "required": ["edits"],
+  "additionalProperties": false,
+  "properties": {
+    "about": { "$ref": "#/definitions/text" },
+    "edits": { "type": "array", "items": { "$ref": "#/definitions/edit" } }
+  },
+  "definitions": {
+    "edit": {
+      "type": "object", "required": ["says", "builds", "why", "steps"], "additionalProperties": false,
+      "properties": {
+        "says": { "type": "string" }, "builds": { "type": "string" }, "why": { "type": "string" },
+        "steps": { "type": "array", "items": { "$ref": "#/definitions/step" }, "minItems": 1 }
+      }
+    },
+    "way": { "type": "string", "pattern": "^[a-z_]+ -?\\d+,-?\\d+>-?\\d+,-?\\d+$" },
+    "step": {
+      "type": "array", "minItems": 2,
+      "prefixItems": [{ "enum": ["drop", "ground", "mapped", "bridge", "lanes", "extend", "join", "end", "snap", "shape", "gap", "split"] }],
+      "anyOf": [
+        { "type": "array", "prefixItems": [{ "enum": ["drop", "ground", "mapped"] }], "items": { "$ref": "#/definitions/way" } },
+        { "type": "array", "prefixItems": [{ "enum": ["bridge", "lanes"] }, { "type": "integer", "min": 1 }], "items": { "$ref": "#/definitions/way" }, "minItems": 3 },
+        { "type": "array", "prefixItems": [{ "enum": ["extend", "join", "end"] }, { "$ref": "#/definitions/way" }, { "$ref": "#/definitions/way" }], "minItems": 3, "maxItems": 3 },
+        { "type": "array", "prefixItems": [{ "const": "snap" }, { "$ref": "#/definitions/way" }, { "$ref": "#/definitions/point" }], "minItems": 3, "maxItems": 3 },
+        { "type": "array", "prefixItems": [{ "const": "shape" }, { "$ref": "#/definitions/way" }, { "$ref": "#/definitions/polyline" }], "minItems": 3, "maxItems": 3 },
+        { "type": "array", "prefixItems": [{ "const": "gap" }, { "$ref": "#/definitions/way" }, { "$ref": "#/definitions/point" }, { "$ref": "#/definitions/point" }], "minItems": 4, "maxItems": 4 },
+        { "type": "array", "prefixItems": [{ "const": "split" }, { "anyOf": [{ "type": "string" }, { "$ref": "#/definitions/point" }], "description": "a building's name, or a place inside it" }, { "$ref": "#/definitions/point" }, { "$ref": "#/definitions/point" }, { "type": "number", "min": 0 }], "minItems": 5, "maxItems": 5 }
+      ]
+    }
+  }
+}

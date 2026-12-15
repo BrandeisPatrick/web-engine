@@ -91,7 +91,9 @@
 //                                   of a CPU reference for camera, tracked-mesh and instance motion), and offsets
 //                                   that patches add to mvPosition between the instance and the model-view transform
 //                                   (MaterialPatches windSway, VegMaterials vegWind) are part of both positions
-//                                   instead of reading as motion (a still frame measures |velocity| < 1e-5).
+//                                   instead of reading as motion (a still frame measures |velocity| < 1e-5); a shader
+//                                   that knows its offset's motion adds it after the tail (VegMaterials: vEngineClipPrev
+//                                   += engineViewToPrevClip * vec4(view-space change since the last frame, 0)).
 //                                   Skinned / morphed meshes: `transformed` is this frame's pose, so velocity is the
 //                                   model-matrix motion only. Shaders that replace project_vertex append
 //                                   GBUFFER_VERTEX_TAIL after setting mvPosition / gl_Position.

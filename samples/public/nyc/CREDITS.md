@@ -7,7 +7,7 @@ and tower crowns (groundfloors.js, windowkit.js, crowns.js). Every sign, brand a
 ## Map data
 | File | Source | Licence | Bytes |
 |---|---|---|---|
-| `map/city.json` | © OpenStreetMap contributors, baked by `tools/bake-map.mjs --lat 40.7565 --lon -73.9865 --size 1500 --outer 4000 --bridge-ext 0,0` from the Overpass API (2026-11-11) | ODbL 1.0 (<https://www.openstreetmap.org/copyright>) | 648,777 |
+| `map/city.json` | © OpenStreetMap contributors, baked by `tools/bake-map.mjs --lat 40.7565 --lon -73.9865 --size 1500 --outer 4000 --bridge-ext 0,0` from the Overpass API (2026-11-11; on 2026-12-06 West 41st Street under the bus terminal (`u: 1`) was added and one ramp's lanes restored, from the bake's own road step (`bakeRoads`) on the Overpass roads of the same box fetched that day) | ODbL 1.0 (<https://www.openstreetmap.org/copyright>) | 647,961 |
 
 ## Characters (walker and pedestrians)
 | File | Author | Licence | Source | Bytes |

@@ -53,30 +53,34 @@ export const BOOT_MARKER_MAX_AGE = 600;
  * The presets. Groups: `engine` (Engine options), `shadows` (Atmosphere `shadows`), `postfx` (PostFX options),
  * `passes` (set on the built PostFX: `postfx.aoPass.enabled`, `postfx.bloomPass.enabled`),
  * `lights` (MapWorld `lights` / NearestLights), `world` (MapWorld streaming / traffic / detail scale), `textures`
- * (largest texture edge a sample should load), `effects` (sample-side particle / decal budgets, 0..1).
+ * (largest texture edge a sample should load; `compress`: the textures painted at load go to GPU block formats,
+ * TextureCompress in render), `effects` (sample-side particle / decal budgets, 0..1), `lod` (cluster LOD,
+ * render/ClusterLOD.js: `error`, the pixels of geometric error a cut may show).
  */
 export const QUALITY_TIERS = {
   desktop: {
-    label: 'Mac / desktop', blurb: 'Full lighting: reflections, light shafts, soft shadows, every street lamp lit.',
-    engine: { maxPixelRatio: 2, adaptiveResolution: true, renderScales: [1, 0.87, 0.75] }, // scales: TAA upscaling (Engine)
+    label: 'Mac / desktop', blurb: 'Full detail and lighting at a steady 30 frames a second: reflections, light shafts, soft shadows.',
+    engine: { maxPixelRatio: 2, adaptiveResolution: true, renderScales: [1, 0.87, 0.75], frameRate: 30 }, // scales: TAA upscaling; frameRate: the standard, a steady 30 (Engine "Frame rate")
     shadows: { cascades: 3, kernel: 'pcss', nearMapSize: 2048, skipUnlit: true },
     postfx: { gbuffer: true, aa: 'taa', ssr: true, volumetric: true, motionBlur: 0 },
     passes: { ao: true, bloom: true },
     lights: { clustered: true, clusteredRange: 220 },
-    world: { streamRadius: 900, traffic: 150, pedestrians: 60, detail: 1 },
-    textures: { maxSize: 2048, anisotropy: 8 },
+    world: { streamRadius: 900, traffic: 150, pedestrians: 60, detail: 1, occlusion: true },
+    textures: { maxSize: 2048, anisotropy: 8, compress: true }, // compress: render/TextureCompress.js (BC here)
     effects: { particles: 1, decals: 1 },
+    lod: { error: 2 }, // 1 px measured 0.05 ms slower than the three levels over Atlanta's views, 2 px the same
   },
   mobile: {
     label: 'Phone / tablet', blurb: 'Lighter: fewer lit lamps, simpler shadows, no screen-space reflections. Saves battery.',
-    engine: { maxPixelRatio: 1.5, adaptiveResolution: true },
+    engine: { maxPixelRatio: 1.5, adaptiveResolution: true, frameRate: 30 }, // the standard 30, as desktop
     shadows: { cascades: 1, kernel: 'fast', singleMapSize: 1024, skipUnlit: true },
     postfx: { gbuffer: false, aa: 'fxaa', ssr: false, volumetric: false, motionBlur: 0 },
     passes: { ao: false, bloom: true },
     lights: { clustered: false, clusteredRange: 90 },
-    world: { streamRadius: 450, traffic: 40, pedestrians: 16, detail: 0.5 },
-    textures: { maxSize: 1024, anisotropy: 2 },
+    world: { streamRadius: 450, traffic: 40, pedestrians: 16, detail: 0.5, occlusion: false },
+    textures: { maxSize: 1024, anisotropy: 2, compress: true }, // ETC2 / EAC on phones
     effects: { particles: 0.4, decals: 0.5 },
+    lod: { error: 1.5 }, // no TAA on phones to hide a step, and a smaller screen
   },
 };
 
@@ -217,15 +221,17 @@ export function bootHealthy() {
  *   postfx: { gbuffer: boolean, aa: string, ssr: boolean | object, volumetric: boolean | object, motionBlur: number, [key: string]: any },
  *   passes: { ao: boolean, bloom: boolean },
  *   lights: { clustered: boolean, clusteredRange: number },
- *   world: { streamRadius: number, traffic: number, pedestrians: number, detail: number },
- *   textures: { maxSize: number, anisotropy: number },
+ *   world: { streamRadius: number, traffic: number, pedestrians: number, detail: number, occlusion: boolean },
+ *   textures: { maxSize: number, anisotropy: number, compress?: boolean },
  *   effects: { particles: number, decals: number },
+ *   lod: { error: number },
  *   [group: string]: any,
  * }} TierSettings
  *   One tier's settings (QUALITY_TIERS.desktop / .mobile, plus overrides). Spread the groups into the classes:
  *   Engine({ ...s.engine }), Atmosphere({ shadows: s.shadows }), PostFX(..., { ...s.postfx }); `passes` is applied by
  *   the game (postfx.aoPass.enabled = s.passes.ao; postfx.bloomPass.enabled = s.passes.bloom); `lights.clustered`
- *   says whether to use ClusteredLights; `textures` / `effects` are budgets a game reads. A game adds its own groups
+ *   says whether to use ClusteredLights; `textures` / `effects` are budgets a game reads; `lod.error` is
+ *   ClusterLODBatch's `threshold`. A game adds its own groups
  *   through `overrides` (e.g. `{ desktop: { walk: { lamps: 6 } } }` -> s.walk.lamps).
  */
 /**

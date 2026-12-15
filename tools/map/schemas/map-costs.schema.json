@@ -1,0 +1,48 @@
+{
+  "title": "bench/map-costs.json: what a map costs, by its city.json",
+  "v": 1,
+  "about": "bench/map-costs.json as tools/checks/map-budget.mjs writes it (refs: node references per kind, counted by Overpass)",
+  "file": "bench/map-costs.json",
+  "writer": "tools/checks/map-budget.mjs --fit (cities' counts, file coefficients); the readings by hand",
+  "readers": "tools/checks/map-budget.mjs (the budget stage)",
+  "description": "cities: the maps fitted on; atlanta, heap, download: the readings everything else is scaled from; bake: seconds an Overpass request; fit (each city's OpenStreetMap node references and city.json bytes, by kind) and file (bytes a node reference by kind, the rest's share, the gzip ratio) are written by --fit.",
+  "type": "object",
+  "required": ["cities", "atlanta", "heap", "download", "bake"],
+  "additionalProperties": false,
+  "properties": {
+    "about": { "$ref": "#/definitions/text" },
+    "cities": { "type": "object", "additionalProperties": { "type": "string" } },
+    "atlanta": {
+      "type": "object", "required": ["km2", "mapMB", "gzMB", "colliders"], "additionalProperties": false,
+      "properties": { "km2": { "type": "number", "min": 0 }, "mapMB": { "type": "number", "min": 0 }, "gzMB": { "type": "number", "min": 0 }, "colliders": { "type": "integer", "min": 0 } }
+    },
+    "heap": { "$ref": "#/definitions/tiers", "description": "MB after GC at ready: Atlanta's, and the part a map of no length has" },
+    "download": { "$ref": "#/definitions/tiers" },
+    "bake": {
+      "type": "object", "required": ["secondsPerRequest"], "additionalProperties": false,
+      "properties": { "secondsPerRequest": { "type": "number", "min": 0 } }
+    },
+    "fit": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object", "required": ["km2", "refs", "bytes"], "additionalProperties": false,
+        "properties": { "km2": { "type": "number", "min": 0 }, "refs": { "$ref": "#/definitions/byKind" }, "bytes": { "$ref": "#/definitions/byKind" } }
+      }
+    },
+    "file": {
+      "type": "object", "required": ["bytesPerRef", "restShare", "gzip"], "additionalProperties": false,
+      "properties": { "bytesPerRef": { "$ref": "#/definitions/byKind" }, "restShare": { "type": "number", "min": 0 }, "gzip": { "type": "number", "min": 0, "max": 1 } }
+    }
+  },
+  "definitions": {
+    "byKind": { "type": "object", "additionalProperties": { "type": "number", "min": 0 } },
+    "tiers": {
+      "type": "object", "required": ["desktop", "phone"], "additionalProperties": false,
+      "properties": { "desktop": { "$ref": "#/definitions/tier" }, "phone": { "$ref": "#/definitions/tier" } }
+    },
+    "tier": {
+      "type": "object", "required": ["atlantaMB"], "additionalProperties": false,
+      "properties": { "atlantaMB": { "type": "number", "min": 0 }, "fixedMB": { "type": "number", "min": 0 } }
+    }
+  }
+}

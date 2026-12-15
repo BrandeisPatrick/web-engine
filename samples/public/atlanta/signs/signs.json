@@ -1,0 +1,3986 @@
+{
+ "about": "Sign atlas of atlanta: the invented names and logos of the city's names.json and logos.js and the national brands' (samples/shared/brands/), drawn by tools/sign-atlas.mjs; src/world/Signs.js places them.",
+ "files": {
+  "desktop": [
+   "signs-2048.webp",
+   "signs-2048-a.webp"
+  ],
+  "phone": [
+   "signs-1024.webp",
+   "signs-1024-a.webp"
+  ]
+ },
+ "quality": 0.8,
+ "uv": "[u0, v0, u1, v1] in three.js UVs (v up from the bottom of the picture), the same in every file",
+ "alpha": "RGB is the sign by day; A its shape: 1 over a board, 0 outside a disc and around the strokes of crowns and channel letters; a neon cell's A is its tubes' cross-section",
+ "cells": {
+  "board:arcade-center": [
+   0.75391,
+   0.375,
+   0.875,
+   0.39453
+  ],
+  "board:ardmore-hotel": [
+   0.50391,
+   0.23438,
+   0.625,
+   0.25391
+  ],
+  "board:ashcombe-tower": [
+   0.50391,
+   0.39844,
+   0.625,
+   0.41797
+  ],
+  "board:ashgrove-cancer": [
+   0.00391,
+   0.21094,
+   0.125,
+   0.23047
+  ],
+  "board:ashgrove-medical": [
+   0.37891,
+   0.21094,
+   0.5,
+   0.23047
+  ],
+  "board:ashgrove-proton": [
+   0.12891,
+   0.21094,
+   0.25,
+   0.23047
+  ],
+  "board:ashgrove-research": [
+   0.25391,
+   0.21094,
+   0.375,
+   0.23047
+  ],
+  "board:ashlar-building": [
+   0.62891,
+   0.39844,
+   0.75,
+   0.41797
+  ],
+  "board:aurelian-plaza": [
+   0.22266,
+   0.42578,
+   0.34375,
+   0.44531
+  ],
+  "board:avonmere-grand": [
+   0.37891,
+   0.39844,
+   0.5,
+   0.41797
+  ],
+  "board:baxendale-hotel": [
+   0.00391,
+   0.25781,
+   0.125,
+   0.27734
+  ],
+  "board:blakemore-building": [
+   0.12891,
+   0.30469,
+   0.25,
+   0.32422
+  ],
+  "board:bramble-arena": [
+   0.12891,
+   0.1875,
+   0.25,
+   0.20703
+  ],
+  "board:brambling-hotel": [
+   0.25391,
+   0.32813,
+   0.375,
+   0.34766
+  ],
+  "board:brennard-building": [
+   0.37891,
+   0.35156,
+   0.5,
+   0.37109
+  ],
+  "board:corinthian-hotel": [
+   0.25391,
+   0.30469,
+   0.375,
+   0.32422
+  ],
+  "board:cresthill-building": [
+   0.00391,
+   0.35156,
+   0.125,
+   0.37109
+  ],
+  "board:exposition-center": [
+   0.25391,
+   0.1875,
+   0.375,
+   0.20703
+  ],
+  "board:federal-center": [
+   0.37891,
+   0.375,
+   0.5,
+   0.39453
+  ],
+  "board:federal-courthouse": [
+   0.50391,
+   0.375,
+   0.625,
+   0.39453
+  ],
+  "board:fenimore-hotel": [
+   0.12891,
+   0.25781,
+   0.25,
+   0.27734
+  ],
+  "board:fizzwell-plaza": [
+   0.12891,
+   0.375,
+   0.25,
+   0.39453
+  ],
+  "board:foundry-tower": [
+   0.75391,
+   0.39844,
+   0.875,
+   0.41797
+  ],
+  "board:granite-trust-tower": [
+   0.34766,
+   0.42578,
+   0.46875,
+   0.44531
+  ],
+  "board:halcourt-hotel": [
+   0.37891,
+   0.32813,
+   0.5,
+   0.34766
+  ],
+  "board:harrowgate-memorial": [
+   0.75391,
+   0.23438,
+   0.875,
+   0.25391
+  ],
+  "board:haverly-one": [
+   0.12891,
+   0.35156,
+   0.25,
+   0.37109
+  ],
+  "board:haverly-two": [
+   0.25391,
+   0.35156,
+   0.375,
+   0.37109
+  ],
+  "board:kellerman-tower": [
+   0.62891,
+   0.35156,
+   0.75,
+   0.37109
+  ],
+  "board:kessler-tech": [
+   0.00391,
+   0.1875,
+   0.125,
+   0.20703
+  ],
+  "board:kingsbury-center": [
+   0.75391,
+   0.35156,
+   0.875,
+   0.37109
+  ],
+  "board:kip-downtown": [
+   0.00391,
+   0.28125,
+   0.125,
+   0.30078
+  ],
+  "board:larchmont-residences": [
+   0.00391,
+   0.375,
+   0.125,
+   0.39453
+  ],
+  "board:larimer-education": [
+   0.62891,
+   0.21094,
+   0.75,
+   0.23047
+  ],
+  "board:larimer-state": [
+   0.50391,
+   0.21094,
+   0.625,
+   0.23047
+  ],
+  "board:larimer-studios": [
+   0.75391,
+   0.21094,
+   0.875,
+   0.23047
+  ],
+  "board:lingerwood-castleberry": [
+   0.50391,
+   0.30469,
+   0.625,
+   0.32422
+  ],
+  "board:lingerwood-centennial": [
+   0.37891,
+   0.28125,
+   0.5,
+   0.30078
+  ],
+  "board:lingerwood-luckie": [
+   0.75391,
+   0.25781,
+   0.875,
+   0.27734
+  ],
+  "board:lintel-tower": [
+   0.12891,
+   0.39844,
+   0.25,
+   0.41797
+  ],
+  "board:longleaf-tower": [
+   0.00391,
+   0.39844,
+   0.125,
+   0.41797
+  ],
+  "board:nightingale-castleberry": [
+   0.25391,
+   0.23438,
+   0.375,
+   0.25391
+  ],
+  "board:ormond-tower": [
+   0.00391,
+   0.32813,
+   0.125,
+   0.34766
+  ],
+  "board:ostler-hotel": [
+   0.37891,
+   0.25781,
+   0.5,
+   0.27734
+  ],
+  "board:pennington-tower": [
+   0.00391,
+   0.30469,
+   0.125,
+   0.32422
+  ],
+  "board:ravenna-grand": [
+   0.12891,
+   0.32813,
+   0.25,
+   0.34766
+  ],
+  "board:redbud-power-center": [
+   0.25391,
+   0.375,
+   0.375,
+   0.39453
+  ],
+  "board:roamwell-fairlie": [
+   0.50391,
+   0.25781,
+   0.625,
+   0.27734
+  ],
+  "board:roamwell-five-points": [
+   0.12891,
+   0.23438,
+   0.25,
+   0.25391
+  ],
+  "board:roamwell-north-avenue": [
+   0.00391,
+   0.23438,
+   0.125,
+   0.25391
+  ],
+  "board:roamwell-peachtree": [
+   0.25391,
+   0.28125,
+   0.375,
+   0.30078
+  ],
+  "board:rondelle-hotel": [
+   0.59766,
+   0.42578,
+   0.71875,
+   0.44531
+  ],
+  "board:saplings-childrens": [
+   0.62891,
+   0.23438,
+   0.75,
+   0.25391
+  ],
+  "board:state-capitol": [
+   0.72266,
+   0.42578,
+   0.84375,
+   0.44531
+  ],
+  "board:state-office-tower": [
+   0.25391,
+   0.39844,
+   0.375,
+   0.41797
+  ],
+  "board:station-decatur-street": [
+   0.75391,
+   0.1875,
+   0.875,
+   0.20703
+  ],
+  "board:station-garnett": [
+   0.50391,
+   0.1875,
+   0.625,
+   0.20703
+  ],
+  "board:station-north-avenue": [
+   0.00391,
+   0.16406,
+   0.125,
+   0.18359
+  ],
+  "board:station-pine-street": [
+   0.62891,
+   0.1875,
+   0.75,
+   0.20703
+  ],
+  "board:station-vine-city": [
+   0.37891,
+   0.1875,
+   0.5,
+   0.20703
+  ],
+  "board:stayward-baker": [
+   0.25391,
+   0.25781,
+   0.375,
+   0.27734
+  ],
+  "board:stayward-centennial": [
+   0.75391,
+   0.30469,
+   0.875,
+   0.32422
+  ],
+  "board:stayward-fairlie": [
+   0.75391,
+   0.28125,
+   0.875,
+   0.30078
+  ],
+  "board:stayward-midtown": [
+   0.37891,
+   0.30469,
+   0.5,
+   0.32422
+  ],
+  "board:tallis-residences": [
+   0.50391,
+   0.32813,
+   0.625,
+   0.34766
+  ],
+  "board:tamsin-hotel": [
+   0.62891,
+   0.28125,
+   0.75,
+   0.30078
+  ],
+  "board:thornbury-hotel": [
+   0.62891,
+   0.375,
+   0.75,
+   0.39453
+  ],
+  "board:tolliver-hotel": [
+   0.62891,
+   0.30469,
+   0.75,
+   0.32422
+  ],
+  "board:tradehall-mart": [
+   0.62891,
+   0.32813,
+   0.75,
+   0.34766
+  ],
+  "board:updraft-apartments": [
+   0.75391,
+   0.32813,
+   0.875,
+   0.34766
+  ],
+  "board:varenne-stadium": [
+   0.84766,
+   0.42578,
+   0.96875,
+   0.44531
+  ],
+  "board:verandah-centennial": [
+   0.62891,
+   0.25781,
+   0.75,
+   0.27734
+  ],
+  "board:wayfern-hotel": [
+   0.12891,
+   0.28125,
+   0.25,
+   0.30078
+  ],
+  "board:wayline-terminal": [
+   0.12891,
+   0.16406,
+   0.25,
+   0.18359
+  ],
+  "board:whitcombe-building": [
+   0.50391,
+   0.35156,
+   0.625,
+   0.37109
+  ],
+  "board:whitlock-tower": [
+   0.47266,
+   0.42578,
+   0.59375,
+   0.44531
+  ],
+  "board:wisteria-inn": [
+   0.37891,
+   0.23438,
+   0.5,
+   0.25391
+  ],
+  "board:wrenfield-hotel": [
+   0.50391,
+   0.28125,
+   0.625,
+   0.30078
+  ],
+  "brand:amberway": [
+   0.19531,
+   0.92578,
+   0.22656,
+   0.99609
+  ],
+  "brand:aurelian-bank": [
+   0.33203,
+   0.44922,
+   0.4375,
+   0.47266
+  ],
+  "brand:barrel-bottle": [
+   0.59766,
+   0.75391,
+   0.66797,
+   0.78125
+  ],
+  "brand:basilio": [
+   0.65234,
+   0.92578,
+   0.67578,
+   0.99609
+  ],
+  "brand:bramble-mutual": [
+   0.15234,
+   0.75391,
+   0.22266,
+   0.78125
+  ],
+  "brand:bright-volt": [
+   0.07813,
+   0.72266,
+   0.14844,
+   0.75
+  ],
+  "brand:bubble-wash": [
+   0.30078,
+   0.72266,
+   0.37109,
+   0.75
+  ],
+  "brand:calverton": [
+   0.58203,
+   0.16406,
+   0.6875,
+   0.18359
+  ],
+  "brand:campus-loop": [
+   0.00391,
+   0.78516,
+   0.04297,
+   0.82422
+  ],
+  "brand:citrus-grove": [
+   0.15234,
+   0.72266,
+   0.22266,
+   0.75
+  ],
+  "brand:clearview": [
+   0.22656,
+   0.72266,
+   0.29688,
+   0.75
+  ],
+  "brand:collard-co": [
+   0.87891,
+   0.11719,
+   0.98438,
+   0.13672
+  ],
+  "brand:copperpot": [
+   0.82031,
+   0.84766,
+   0.85938,
+   0.88672
+  ],
+  "brand:crossline": [
+   0.94922,
+   0.84766,
+   0.98828,
+   0.88672
+  ],
+  "brand:crumb-street": [
+   0.87109,
+   0.92578,
+   0.89453,
+   0.99609
+  ],
+  "brand:daybreak": [
+   0.77734,
+   0.84766,
+   0.81641,
+   0.88672
+  ],
+  "brand:deckhand": [
+   0.40625,
+   0.92578,
+   0.4375,
+   0.99609
+  ],
+  "brand:dimewise": [
+   0.22266,
+   0.14063,
+   0.32813,
+   0.16016
+  ],
+  "brand:dogwood-savings": [
+   0.00391,
+   0.11719,
+   0.10938,
+   0.13672
+  ],
+  "brand:easy-carry": [
+   0.22266,
+   0.04688,
+   0.32813,
+   0.06641
+  ],
+  "brand:elmstead": [
+   0.50391,
+   0.47656,
+   0.60938,
+   0.5
+  ],
+  "brand:featherstone": [
+   0.44141,
+   0.11719,
+   0.54688,
+   0.13672
+  ],
+  "brand:fizzwell": [
+   0.55078,
+   0.44922,
+   0.65625,
+   0.47266
+  ],
+  "brand:folio-fern": [
+   0.81641,
+   0.92578,
+   0.83984,
+   0.99609
+  ],
+  "brand:foxfire": [
+   0.54688,
+   0.92578,
+   0.57813,
+   0.99609
+  ],
+  "brand:gearhaus": [
+   0.11328,
+   0.14063,
+   0.21875,
+   0.16016
+  ],
+  "brand:glazeworks": [
+   0.90625,
+   0.84766,
+   0.94531,
+   0.88672
+  ],
+  "brand:glow-nails": [
+   0.52344,
+   0.75391,
+   0.59375,
+   0.78125
+  ],
+  "brand:grand-palms": [
+   0.00391,
+   0.42188,
+   0.10938,
+   0.44531
+  ],
+  "brand:granite-trust": [
+   0.44141,
+   0.44922,
+   0.54688,
+   0.47266
+  ],
+  "brand:green-crate": [
+   0.11328,
+   0.04688,
+   0.21875,
+   0.06641
+  ],
+  "brand:harbor-foods": [
+   0.44141,
+   0.04688,
+   0.54688,
+   0.06641
+  ],
+  "brand:harborview": [
+   0.11328,
+   0.42188,
+   0.21875,
+   0.44531
+  ],
+  "brand:hickory-pit": [
+   0.76953,
+   0.11719,
+   0.875,
+   0.13672
+  ],
+  "brand:hopvine": [
+   0.73438,
+   0.92578,
+   0.75781,
+   0.99609
+  ],
+  "brand:hot-hen": [
+   0.375,
+   0.75391,
+   0.44531,
+   0.78125
+  ],
+  "brand:ironhorses": [
+   0.47656,
+   0.92578,
+   0.50781,
+   0.99609
+  ],
+  "brand:ironmonger": [
+   0.76953,
+   0.09375,
+   0.875,
+   0.11328
+  ],
+  "brand:keystone": [
+   0.89844,
+   0.92578,
+   0.92188,
+   0.99609
+  ],
+  "brand:kip": [
+   0.11328,
+   0.44922,
+   0.21875,
+   0.47266
+  ],
+  "brand:kudzu": [
+   0.74609,
+   0.75391,
+   0.81641,
+   0.78125
+  ],
+  "brand:lanterna": [
+   0.00391,
+   0.44922,
+   0.10938,
+   0.47266
+  ],
+  "brand:liftyard": [
+   0.66016,
+   0.09375,
+   0.76563,
+   0.11328
+  ],
+  "brand:lingerwood": [
+   0.72266,
+   0.47656,
+   0.82813,
+   0.5
+  ],
+  "brand:lodestar": [
+   0.16016,
+   0.92578,
+   0.19141,
+   0.99609
+  ],
+  "brand:longleaf": [
+   0.76953,
+   0.44922,
+   0.875,
+   0.47266
+  ],
+  "brand:lucero": [
+   0.44922,
+   0.75391,
+   0.51953,
+   0.78125
+  ],
+  "brand:lumacell": [
+   0.00391,
+   0.75391,
+   0.07422,
+   0.78125
+  ],
+  "brand:magnolia-air": [
+   0.87891,
+   0.44922,
+   0.98438,
+   0.47266
+  ],
+  "brand:metro-utility": [
+   0.33203,
+   0.04688,
+   0.4375,
+   0.06641
+  ],
+  "brand:mortar-leaf": [
+   0.47266,
+   0.16406,
+   0.57813,
+   0.18359
+  ],
+  "brand:muscadine": [
+   0.76953,
+   0.14063,
+   0.875,
+   0.16016
+  ],
+  "brand:night-heron": [
+   0.76172,
+   0.92578,
+   0.78516,
+   0.99609
+  ],
+  "brand:nightingale": [
+   0.67188,
+   0.75391,
+   0.74219,
+   0.78125
+  ],
+  "brand:northside": [
+   0.00391,
+   0.72266,
+   0.07422,
+   0.75
+  ],
+  "brand:oakroast": [
+   0.79688,
+   0.79688,
+   0.86719,
+   0.82422
+  ],
+  "brand:parcelhop": [
+   0.00391,
+   0.04688,
+   0.10938,
+   0.06641
+  ],
+  "brand:park-ride": [
+   0.61719,
+   0.92578,
+   0.64844,
+   0.99609
+  ],
+  "brand:pecan-pine": [
+   0.87891,
+   0.14063,
+   0.98438,
+   0.16016
+  ],
+  "brand:petal-stem": [
+   0.84375,
+   0.92578,
+   0.86719,
+   0.99609
+  ],
+  "brand:pixel-fix": [
+   0.375,
+   0.72266,
+   0.44531,
+   0.75
+  ],
+  "brand:porchlight": [
+   0.67969,
+   0.92578,
+   0.70313,
+   0.99609
+  ],
+  "brand:pressline": [
+   0.55078,
+   0.09375,
+   0.65625,
+   0.11328
+  ],
+  "brand:red-clay": [
+   0.26563,
+   0.92578,
+   0.29688,
+   0.99609
+  ],
+  "brand:redbud-power": [
+   0.66016,
+   0.44922,
+   0.76563,
+   0.47266
+  ],
+  "brand:roadly": [
+   0.58203,
+   0.92578,
+   0.61328,
+   0.99609
+  ],
+  "brand:roamwell": [
+   0.23047,
+   0.92578,
+   0.26172,
+   0.99609
+  ],
+  "brand:sagebrook": [
+   0.22656,
+   0.75391,
+   0.29688,
+   0.78125
+  ],
+  "brand:scoop-street": [
+   0.86328,
+   0.84766,
+   0.90234,
+   0.88672
+  ],
+  "brand:sharp-lines": [
+   0.78906,
+   0.92578,
+   0.8125,
+   0.99609
+  ],
+  "brand:sidewalk-slice": [
+   0.55078,
+   0.11719,
+   0.65625,
+   0.13672
+  ],
+  "brand:skillet-house": [
+   0.70703,
+   0.92578,
+   0.73047,
+   0.99609
+  ],
+  "brand:skyport": [
+   0.82031,
+   0.75391,
+   0.89063,
+   0.78125
+  ],
+  "brand:smashline": [
+   0.33594,
+   0.92578,
+   0.36719,
+   0.99609
+  ],
+  "brand:smoky-hollow": [
+   0.30078,
+   0.75391,
+   0.37109,
+   0.78125
+  ],
+  "brand:stackhouse": [
+   0.87109,
+   0.79688,
+   0.94141,
+   0.82422
+  ],
+  "brand:stayward": [
+   0.61328,
+   0.47656,
+   0.71875,
+   0.5
+  ],
+  "brand:stopwell": [
+   0.44141,
+   0.92578,
+   0.47266,
+   0.99609
+  ],
+  "brand:suds-city": [
+   0.37109,
+   0.92578,
+   0.40234,
+   0.99609
+  ],
+  "brand:sunrise": [
+   0.89453,
+   0.75391,
+   0.96484,
+   0.78125
+  ],
+  "brand:sweetgum": [
+   0.66016,
+   0.14063,
+   0.76563,
+   0.16016
+  ],
+  "brand:swiftline": [
+   0.87891,
+   0.07031,
+   0.98438,
+   0.08984
+  ],
+  "brand:terminus-fc": [
+   0.51172,
+   0.92578,
+   0.54297,
+   0.99609
+  ],
+  "brand:tessline": [
+   0.07813,
+   0.75391,
+   0.14844,
+   0.78125
+  ],
+  "brand:trailhead": [
+   0.30078,
+   0.92578,
+   0.33203,
+   0.99609
+  ],
+  "brand:treadwell": [
+   0.00391,
+   0.07031,
+   0.10938,
+   0.08984
+  ],
+  "brand:varenne": [
+   0.22266,
+   0.44922,
+   0.32813,
+   0.47266
+  ],
+  "brand:verandah": [
+   0.83203,
+   0.47656,
+   0.9375,
+   0.5
+  ],
+  "brand:wayline": [
+   0.33203,
+   0.14063,
+   0.4375,
+   0.16016
+  ],
+  "canopy:amberway": [
+   0.12891,
+   0.03125,
+   0.25,
+   0.04297
+  ],
+  "canopy:lodestar": [
+   0.00391,
+   0.03125,
+   0.125,
+   0.04297
+  ],
+  "canopy:red-clay": [
+   0.25391,
+   0.03125,
+   0.375,
+   0.04297
+  ],
+  "canopy:trailhead": [
+   0.37891,
+   0.03125,
+   0.5,
+   0.04297
+  ],
+  "crown:arcade-center": [
+   0.12891,
+   0.64063,
+   0.25,
+   0.66406
+  ],
+  "crown:ardmore-hotel": [
+   0.50391,
+   0.53125,
+   0.625,
+   0.55469
+  ],
+  "crown:ashcombe-tower": [
+   0.75391,
+   0.69531,
+   0.875,
+   0.71875
+  ],
+  "crown:ashgrove-cancer": [
+   0.00391,
+   0.50391,
+   0.125,
+   0.52734
+  ],
+  "crown:ashgrove-medical": [
+   0.00391,
+   0.50391,
+   0.125,
+   0.52734
+  ],
+  "crown:ashgrove-proton": [
+   0.00391,
+   0.50391,
+   0.125,
+   0.52734
+  ],
+  "crown:ashgrove-research": [
+   0.00391,
+   0.50391,
+   0.125,
+   0.52734
+  ],
+  "crown:ashlar-building": [
+   0.00391,
+   0.66797,
+   0.125,
+   0.69141
+  ],
+  "crown:aurelian-plaza": [
+   0.44922,
+   0.72656,
+   0.57031,
+   0.75
+  ],
+  "crown:avonmere-grand": [
+   0.62891,
+   0.69531,
+   0.75,
+   0.71875
+  ],
+  "crown:baxendale-hotel": [
+   0.62891,
+   0.55859,
+   0.75,
+   0.58203
+  ],
+  "crown:blakemore-building": [
+   0.25391,
+   0.58594,
+   0.375,
+   0.60938
+  ],
+  "crown:bramble-arena": [
+   0.37891,
+   0.50391,
+   0.5,
+   0.52734
+  ],
+  "crown:brambling-hotel": [
+   0.37891,
+   0.61328,
+   0.5,
+   0.63672
+  ],
+  "crown:brennard-building": [
+   0.50391,
+   0.64063,
+   0.625,
+   0.66406
+  ],
+  "crown:corinthian-hotel": [
+   0.37891,
+   0.58594,
+   0.5,
+   0.60938
+  ],
+  "crown:cresthill-building": [
+   0.25391,
+   0.64063,
+   0.375,
+   0.66406
+  ],
+  "crown:exposition-center": [
+   0.50391,
+   0.50391,
+   0.625,
+   0.52734
+  ],
+  "crown:federal-center": [
+   0.62891,
+   0.66797,
+   0.75,
+   0.69141
+  ],
+  "crown:federal-courthouse": [
+   0.75391,
+   0.66797,
+   0.875,
+   0.69141
+  ],
+  "crown:fenimore-hotel": [
+   0.75391,
+   0.55859,
+   0.875,
+   0.58203
+  ],
+  "crown:fizzwell-plaza": [
+   0.37891,
+   0.66797,
+   0.5,
+   0.69141
+  ],
+  "crown:foundry-tower": [
+   0.12891,
+   0.66797,
+   0.25,
+   0.69141
+  ],
+  "crown:granite-trust-tower": [
+   0.57422,
+   0.72656,
+   0.69531,
+   0.75
+  ],
+  "crown:halcourt-hotel": [
+   0.50391,
+   0.61328,
+   0.625,
+   0.63672
+  ],
+  "crown:harrowgate-memorial": [
+   0.75391,
+   0.53125,
+   0.875,
+   0.55469
+  ],
+  "crown:haverly-one": [
+   0.37891,
+   0.64063,
+   0.5,
+   0.66406
+  ],
+  "crown:haverly-two": [
+   0.37891,
+   0.64063,
+   0.5,
+   0.66406
+  ],
+  "crown:kellerman-tower": [
+   0.75391,
+   0.64063,
+   0.875,
+   0.66406
+  ],
+  "crown:kessler-tech": [
+   0.25391,
+   0.50391,
+   0.375,
+   0.52734
+  ],
+  "crown:kingsbury-center": [
+   0.00391,
+   0.61328,
+   0.125,
+   0.63672
+  ],
+  "crown:kip-downtown": [
+   0.00391,
+   0.55859,
+   0.125,
+   0.58203
+  ],
+  "crown:larchmont-residences": [
+   0.25391,
+   0.66797,
+   0.375,
+   0.69141
+  ],
+  "crown:larimer-education": [
+   0.12891,
+   0.50391,
+   0.25,
+   0.52734
+  ],
+  "crown:larimer-state": [
+   0.12891,
+   0.50391,
+   0.25,
+   0.52734
+  ],
+  "crown:larimer-studios": [
+   0.12891,
+   0.50391,
+   0.25,
+   0.52734
+  ],
+  "crown:lingerwood-castleberry": [
+   0.62891,
+   0.58594,
+   0.75,
+   0.60938
+  ],
+  "crown:lingerwood-centennial": [
+   0.62891,
+   0.58594,
+   0.75,
+   0.60938
+  ],
+  "crown:lingerwood-luckie": [
+   0.62891,
+   0.58594,
+   0.75,
+   0.60938
+  ],
+  "crown:lintel-tower": [
+   0.37891,
+   0.69531,
+   0.5,
+   0.71875
+  ],
+  "crown:longleaf-tower": [
+   0.25391,
+   0.69531,
+   0.375,
+   0.71875
+  ],
+  "crown:nightingale-castleberry": [
+   0.25391,
+   0.53125,
+   0.375,
+   0.55469
+  ],
+  "crown:ormond-tower": [
+   0.12891,
+   0.61328,
+   0.25,
+   0.63672
+  ],
+  "crown:ostler-hotel": [
+   0.00391,
+   0.53125,
+   0.125,
+   0.55469
+  ],
+  "crown:pennington-tower": [
+   0.12891,
+   0.58594,
+   0.25,
+   0.60938
+  ],
+  "crown:ravenna-grand": [
+   0.25391,
+   0.61328,
+   0.375,
+   0.63672
+  ],
+  "crown:redbud-power-center": [
+   0.50391,
+   0.66797,
+   0.625,
+   0.69141
+  ],
+  "crown:roamwell-fairlie": [
+   0.25391,
+   0.55859,
+   0.375,
+   0.58203
+  ],
+  "crown:roamwell-five-points": [
+   0.25391,
+   0.55859,
+   0.375,
+   0.58203
+  ],
+  "crown:roamwell-north-avenue": [
+   0.25391,
+   0.55859,
+   0.375,
+   0.58203
+  ],
+  "crown:roamwell-peachtree": [
+   0.25391,
+   0.55859,
+   0.375,
+   0.58203
+  ],
+  "crown:rondelle-hotel": [
+   0.82422,
+   0.72656,
+   0.94531,
+   0.75
+  ],
+  "crown:saplings-childrens": [
+   0.62891,
+   0.53125,
+   0.75,
+   0.55469
+  ],
+  "crown:state-capitol": [
+   0.00391,
+   0.69531,
+   0.125,
+   0.71875
+  ],
+  "crown:state-office-tower": [
+   0.50391,
+   0.69531,
+   0.625,
+   0.71875
+  ],
+  "crown:station-decatur-street": [
+   0.12891,
+   0.47656,
+   0.25,
+   0.5
+  ],
+  "crown:station-garnett": [
+   0.75391,
+   0.50391,
+   0.875,
+   0.52734
+  ],
+  "crown:station-north-avenue": [
+   0.25391,
+   0.47656,
+   0.375,
+   0.5
+  ],
+  "crown:station-pine-street": [
+   0.00391,
+   0.47656,
+   0.125,
+   0.5
+  ],
+  "crown:station-vine-city": [
+   0.62891,
+   0.50391,
+   0.75,
+   0.52734
+  ],
+  "crown:stayward-baker": [
+   0.50391,
+   0.58594,
+   0.625,
+   0.60938
+  ],
+  "crown:stayward-centennial": [
+   0.50391,
+   0.58594,
+   0.625,
+   0.60938
+  ],
+  "crown:stayward-fairlie": [
+   0.50391,
+   0.58594,
+   0.625,
+   0.60938
+  ],
+  "crown:stayward-midtown": [
+   0.50391,
+   0.58594,
+   0.625,
+   0.60938
+  ],
+  "crown:tallis-residences": [
+   0.62891,
+   0.61328,
+   0.75,
+   0.63672
+  ],
+  "crown:tamsin-hotel": [
+   0.50391,
+   0.55859,
+   0.625,
+   0.58203
+  ],
+  "crown:thornbury-hotel": [
+   0.00391,
+   0.64063,
+   0.125,
+   0.66406
+  ],
+  "crown:tolliver-hotel": [
+   0.75391,
+   0.58594,
+   0.875,
+   0.60938
+  ],
+  "crown:tradehall-mart": [
+   0.75391,
+   0.61328,
+   0.875,
+   0.63672
+  ],
+  "crown:updraft-apartments": [
+   0.00391,
+   0.58594,
+   0.125,
+   0.60938
+  ],
+  "crown:varenne-stadium": [
+   0.12891,
+   0.69531,
+   0.25,
+   0.71875
+  ],
+  "crown:verandah-centennial": [
+   0.12891,
+   0.53125,
+   0.25,
+   0.55469
+  ],
+  "crown:wayfern-hotel": [
+   0.12891,
+   0.55859,
+   0.25,
+   0.58203
+  ],
+  "crown:wayline-terminal": [
+   0.37891,
+   0.47656,
+   0.5,
+   0.5
+  ],
+  "crown:whitcombe-building": [
+   0.62891,
+   0.64063,
+   0.75,
+   0.66406
+  ],
+  "crown:whitlock-tower": [
+   0.69922,
+   0.72656,
+   0.82031,
+   0.75
+  ],
+  "crown:wisteria-inn": [
+   0.37891,
+   0.53125,
+   0.5,
+   0.55469
+  ],
+  "crown:wrenfield-hotel": [
+   0.37891,
+   0.55859,
+   0.5,
+   0.58203
+  ],
+  "flag:basilio": [
+   0.20703,
+   0.83203,
+   0.25,
+   0.88672
+  ],
+  "flag:crumb-street": [
+   0.58203,
+   0.83203,
+   0.625,
+   0.88672
+  ],
+  "flag:folio-fern": [
+   0.48828,
+   0.83203,
+   0.53125,
+   0.88672
+  ],
+  "flag:hopvine": [
+   0.34766,
+   0.83203,
+   0.39063,
+   0.88672
+  ],
+  "flag:keystone": [
+   0.62891,
+   0.83203,
+   0.67188,
+   0.88672
+  ],
+  "flag:night-heron": [
+   0.39453,
+   0.83203,
+   0.4375,
+   0.88672
+  ],
+  "flag:petal-stem": [
+   0.53516,
+   0.83203,
+   0.57813,
+   0.88672
+  ],
+  "flag:porchlight": [
+   0.25391,
+   0.83203,
+   0.29688,
+   0.88672
+  ],
+  "flag:sharp-lines": [
+   0.44141,
+   0.83203,
+   0.48438,
+   0.88672
+  ],
+  "flag:skillet-house": [
+   0.30078,
+   0.83203,
+   0.34375,
+   0.88672
+  ],
+  "front:amberway": [
+   0.36328,
+   0.16406,
+   0.46875,
+   0.18359
+  ],
+  "front:basilio": [
+   0.80078,
+   0.16406,
+   0.90625,
+   0.18359
+  ],
+  "front:campus-loop": [
+   0.76953,
+   0.07031,
+   0.875,
+   0.08984
+  ],
+  "front:copperpot": [
+   0.22266,
+   0.11719,
+   0.32813,
+   0.13672
+  ],
+  "front:crossline": [
+   0.44141,
+   0.07031,
+   0.54688,
+   0.08984
+  ],
+  "front:crumb-street": [
+   0.66016,
+   0.04688,
+   0.76563,
+   0.06641
+  ],
+  "front:daybreak": [
+   0.69141,
+   0.16406,
+   0.79688,
+   0.18359
+  ],
+  "front:deckhand": [
+   0.11328,
+   0.07031,
+   0.21875,
+   0.08984
+  ],
+  "front:folio-fern": [
+   0.22266,
+   0.07031,
+   0.32813,
+   0.08984
+  ],
+  "front:glazeworks": [
+   0.11328,
+   0.09375,
+   0.21875,
+   0.11328
+  ],
+  "front:hopvine": [
+   0.22266,
+   0.09375,
+   0.32813,
+   0.11328
+  ],
+  "front:keystone": [
+   0.76953,
+   0.04688,
+   0.875,
+   0.06641
+  ],
+  "front:lodestar": [
+   0.25391,
+   0.16406,
+   0.35938,
+   0.18359
+  ],
+  "front:night-heron": [
+   0.33203,
+   0.09375,
+   0.4375,
+   0.11328
+  ],
+  "front:park-ride": [
+   0.66016,
+   0.07031,
+   0.76563,
+   0.08984
+  ],
+  "front:petal-stem": [
+   0.55078,
+   0.04688,
+   0.65625,
+   0.06641
+  ],
+  "front:porchlight": [
+   0.11328,
+   0.11719,
+   0.21875,
+   0.13672
+  ],
+  "front:red-clay": [
+   0.44141,
+   0.14063,
+   0.54688,
+   0.16016
+  ],
+  "front:roadly": [
+   0.55078,
+   0.07031,
+   0.65625,
+   0.08984
+  ],
+  "front:roamwell": [
+   0.00391,
+   0.14063,
+   0.10938,
+   0.16016
+  ],
+  "front:scoop-street": [
+   0.00391,
+   0.09375,
+   0.10938,
+   0.11328
+  ],
+  "front:sharp-lines": [
+   0.44141,
+   0.09375,
+   0.54688,
+   0.11328
+  ],
+  "front:skillet-house": [
+   0.66016,
+   0.11719,
+   0.76563,
+   0.13672
+  ],
+  "front:smashline": [
+   0.33203,
+   0.11719,
+   0.4375,
+   0.13672
+  ],
+  "front:stopwell": [
+   0.33203,
+   0.07031,
+   0.4375,
+   0.08984
+  ],
+  "front:suds-city": [
+   0.87891,
+   0.09375,
+   0.98438,
+   0.11328
+  ],
+  "front:trailhead": [
+   0.55078,
+   0.14063,
+   0.65625,
+   0.16016
+  ],
+  "neon:barrel-bottle": [
+   0.54688,
+   0.79688,
+   0.66797,
+   0.82422
+  ],
+  "neon:basilio": [
+   0.92578,
+   0.9375,
+   0.97266,
+   0.99609
+  ],
+  "neon:glazeworks": [
+   0.72656,
+   0.83984,
+   0.77344,
+   0.88672
+  ],
+  "neon:glow-nails": [
+   0.42188,
+   0.79688,
+   0.54297,
+   0.82422
+  ],
+  "neon:hickory-pit": [
+   0.17188,
+   0.79688,
+   0.29297,
+   0.82422
+  ],
+  "neon:hopvine": [
+   0.05469,
+   0.82813,
+   0.10156,
+   0.88672
+  ],
+  "neon:lucero": [
+   0.29688,
+   0.79688,
+   0.41797,
+   0.82422
+  ],
+  "neon:night-heron": [
+   0.10547,
+   0.82813,
+   0.15234,
+   0.88672
+  ],
+  "neon:scoop-street": [
+   0.67578,
+   0.83984,
+   0.72266,
+   0.88672
+  ],
+  "neon:sharp-lines": [
+   0.15625,
+   0.82813,
+   0.20313,
+   0.88672
+  ],
+  "neon:sidewalk-slice": [
+   0.04688,
+   0.79688,
+   0.16797,
+   0.82422
+  ],
+  "neon:skillet-house": [
+   0.00391,
+   0.82813,
+   0.05078,
+   0.88672
+  ],
+  "neon:stopwell": [
+   0.67188,
+   0.79688,
+   0.79297,
+   0.82422
+  ],
+  "neonv:basilio": [
+   0.00391,
+   0.89063,
+   0.03125,
+   0.99609
+  ],
+  "neonv:hopvine": [
+   0.06641,
+   0.89063,
+   0.09375,
+   0.99609
+  ],
+  "neonv:night-heron": [
+   0.09766,
+   0.89063,
+   0.125,
+   0.99609
+  ],
+  "neonv:sharp-lines": [
+   0.12891,
+   0.89063,
+   0.15625,
+   0.99609
+  ],
+  "neonv:skillet-house": [
+   0.03516,
+   0.89063,
+   0.0625,
+   0.99609
+  ]
+ },
+ "neon": {
+  "neon:sidewalk-slice": [
+   [
+    0.0403,
+    0.6331
+   ],
+   [
+    0.6411,
+    0.9556
+   ]
+  ],
+  "neon:hickory-pit": [
+   [
+    0.0403,
+    0.2137
+   ],
+   [
+    0.2218,
+    0.746
+   ],
+   [
+    0.7621,
+    0.9556
+   ]
+  ],
+  "neon:lucero": [
+   [
+    0.0565,
+    0.1653
+   ],
+   [
+    0.1734,
+    0.3266
+   ],
+   [
+    0.3468,
+    0.4839
+   ],
+   [
+    0.5,
+    0.6089
+   ],
+   [
+    0.629,
+    0.9516
+   ]
+  ],
+  "neon:glow-nails": [
+   [
+    0.3589,
+    0.6371
+   ]
+  ],
+  "neon:barrel-bottle": [
+   [
+    0.2823,
+    0.7177
+   ]
+  ],
+  "neon:stopwell": [
+   [
+    0.0403,
+    0.9597
+   ]
+  ]
+ },
+ "brands": [
+  {
+   "id": "lodestar",
+   "kind": "fuel",
+   "scope": "national",
+   "sign": "pylon",
+   "colors": [
+    "#0b2545",
+    "#ffffff",
+    "#29d3c2"
+   ]
+  },
+  {
+   "id": "amberway",
+   "kind": "fuel",
+   "scope": "national",
+   "sign": "pylon",
+   "colors": [
+    "#1a1a1a",
+    "#ffffff",
+    "#ffb000"
+   ]
+  },
+  {
+   "id": "mortar-leaf",
+   "kind": "pharmacy",
+   "scope": "national",
+   "sign": "band",
+   "colors": [
+    "#0f7c82",
+    "#ffffff",
+    "#b9e769"
+   ],
+   "shop": true
+  },
+  {
+   "id": "elmstead",
+   "kind": "bank",
+   "scope": "national",
+   "sign": "letters",
+   "colors": [
+    "#1f4d3a",
+    "#f4efe1",
+    "#c9a24a"
+   ],
+   "shop": true,
+   "ad": true
+  },
+  {
+   "id": "calverton",
+   "kind": "bank",
+   "scope": "national",
+   "sign": "band",
+   "colors": [
+    "#14284b",
+    "#e8e4d8",
+    "#b08d57"
+   ],
+   "shop": true
+  },
+  {
+   "id": "daybreak",
+   "kind": "coffee",
+   "scope": "national",
+   "sign": "disc",
+   "colors": [
+    "#4a2c20",
+    "#f6e7cf",
+    "#f2a23a"
+   ],
+   "shop": true,
+   "ad": true
+  },
+  {
+   "id": "oakroast",
+   "kind": "coffee",
+   "scope": "national",
+   "sign": "box",
+   "colors": [
+    "#123f4a",
+    "#ecd9b0",
+    "#d98e32"
+   ],
+   "shop": true
+  },
+  {
+   "id": "stackhouse",
+   "kind": "burger",
+   "scope": "national",
+   "sign": "box",
+   "colors": [
+    "#c8321f",
+    "#fff3dc",
+    "#ffc533"
+   ],
+   "shop": true
+  },
+  {
+   "id": "basilio",
+   "kind": "pizza",
+   "scope": "national",
+   "sign": "blade",
+   "colors": [
+    "#1f5c3a",
+    "#fbf4e2",
+    "#e23d28"
+   ],
+   "shop": true,
+   "neon": true
+  },
+  {
+   "id": "stayward",
+   "kind": "hotel",
+   "scope": "national",
+   "sign": "letters",
+   "colors": [
+    "#27477a",
+    "#ffffff",
+    "#f08a24"
+   ],
+   "shop": true
+  },
+  {
+   "id": "lingerwood",
+   "kind": "hotel",
+   "scope": "national",
+   "sign": "letters",
+   "colors": [
+    "#1e6f6b",
+    "#f6efdf",
+    "#d9a441"
+   ],
+   "shop": true
+  },
+  {
+   "id": "roamwell",
+   "kind": "hotel",
+   "scope": "national",
+   "sign": "pylon",
+   "colors": [
+    "#1f5a46",
+    "#fff6dc",
+    "#f4b942"
+   ],
+   "shop": true
+  },
+  {
+   "id": "verandah",
+   "kind": "hotel",
+   "scope": "national",
+   "sign": "letters",
+   "colors": [
+    "#2f5d50",
+    "#f1e8d2",
+    "#c58b4e"
+   ],
+   "shop": true
+  },
+  {
+   "id": "lanterna",
+   "kind": "hotel",
+   "scope": "national",
+   "sign": "letters",
+   "colors": [
+    "#22222b",
+    "#e9dfc8",
+    "#c19a4b"
+   ],
+   "shop": true
+  },
+  {
+   "id": "kip",
+   "kind": "hotel",
+   "scope": "national",
+   "sign": "letters",
+   "colors": [
+    "#35b89c",
+    "#16211f",
+    "#ffffff"
+   ],
+   "shop": true
+  },
+  {
+   "id": "lumacell",
+   "kind": "telecom",
+   "scope": "national",
+   "sign": "box",
+   "colors": [
+    "#1c2742",
+    "#ffffff",
+    "#ff6b57"
+   ],
+   "shop": true,
+   "ad": true
+  },
+  {
+   "id": "tessline",
+   "kind": "telecom",
+   "scope": "national",
+   "sign": "box",
+   "colors": [
+    "#00695f",
+    "#ffffff",
+    "#d6f06a"
+   ],
+   "shop": true,
+   "ad": true
+  },
+  {
+   "id": "gearhaus",
+   "kind": "auto parts",
+   "scope": "national",
+   "sign": "band",
+   "colors": [
+    "#161616",
+    "#ffffff",
+    "#19c9b8"
+   ],
+   "shop": true
+  },
+  {
+   "id": "dimewise",
+   "kind": "discount store",
+   "scope": "national",
+   "sign": "band",
+   "colors": [
+    "#0a6e6a",
+    "#ffffff",
+    "#ffd23f"
+   ],
+   "shop": true
+  },
+  {
+   "id": "bramble-mutual",
+   "kind": "insurance",
+   "scope": "national",
+   "sign": "box",
+   "colors": [
+    "#3b1f4a",
+    "#f5ece4",
+    "#9bc46a"
+   ]
+  },
+  {
+   "id": "wayline",
+   "kind": "coach line",
+   "scope": "national",
+   "sign": "band",
+   "colors": [
+    "#6a1f2b",
+    "#e6e9ee",
+    "#f0b63a"
+   ]
+  },
+  {
+   "id": "varenne",
+   "kind": "car maker",
+   "scope": "national",
+   "sign": "letters",
+   "colors": [
+    "#aab4bd",
+    "#1e2a36"
+   ],
+   "ad": true
+  },
+  {
+   "id": "red-clay",
+   "kind": "fuel",
+   "scope": "local",
+   "sign": "pylon",
+   "colors": [
+    "#b5452a",
+    "#f6e9d2",
+    "#3a1c14"
+   ]
+  },
+  {
+   "id": "trailhead",
+   "kind": "fuel",
+   "scope": "local",
+   "sign": "pylon",
+   "colors": [
+    "#1f4a2c",
+    "#f6f1e1",
+    "#f58a1f"
+   ]
+  },
+  {
+   "id": "sweetgum",
+   "kind": "grocer",
+   "scope": "local",
+   "sign": "band",
+   "colors": [
+    "#5c2a4a",
+    "#f7ecd6",
+    "#f2a541"
+   ],
+   "shop": true
+  },
+  {
+   "id": "muscadine",
+   "kind": "grocer",
+   "scope": "local",
+   "sign": "band",
+   "colors": [
+    "#4b2a5e",
+    "#f4ecd8",
+    "#b9d36a"
+   ],
+   "shop": true
+  },
+  {
+   "id": "pecan-pine",
+   "kind": "grocer",
+   "scope": "local",
+   "sign": "band",
+   "colors": [
+    "#5b3a21",
+    "#f1e4c8",
+    "#e7a33c"
+   ],
+   "shop": true
+  },
+  {
+   "id": "sagebrook",
+   "kind": "pharmacy",
+   "scope": "local",
+   "sign": "box",
+   "colors": [
+    "#5d8a6a",
+    "#ffffff",
+    "#f3d27a"
+   ],
+   "shop": true
+  },
+  {
+   "id": "aurelian-bank",
+   "kind": "bank",
+   "scope": "local",
+   "sign": "letters",
+   "colors": [
+    "#1c2541",
+    "#c9a227"
+   ],
+   "shop": true
+  },
+  {
+   "id": "granite-trust",
+   "kind": "bank",
+   "scope": "local",
+   "sign": "letters",
+   "colors": [
+    "#3c444b",
+    "#f1ece3",
+    "#d9a066"
+   ],
+   "shop": true
+  },
+  {
+   "id": "dogwood-savings",
+   "kind": "bank",
+   "scope": "local",
+   "sign": "band",
+   "colors": [
+    "#8c2f4f",
+    "#f8efe6",
+    "#e9b44c"
+   ],
+   "shop": true
+  },
+  {
+   "id": "porchlight",
+   "kind": "coffee",
+   "scope": "local",
+   "sign": "blade",
+   "colors": [
+    "#1b2f52",
+    "#f7f0de",
+    "#f6c445"
+   ],
+   "shop": true
+  },
+  {
+   "id": "copperpot",
+   "kind": "coffee",
+   "scope": "local",
+   "sign": "disc",
+   "colors": [
+    "#b4612f",
+    "#fff3e2",
+    "#3b1f12"
+   ],
+   "shop": true
+  },
+  {
+   "id": "smashline",
+   "kind": "burger",
+   "scope": "local",
+   "sign": "pylon",
+   "colors": [
+    "#ffb400",
+    "#1b1b1b",
+    "#d7261e"
+   ],
+   "shop": true
+  },
+  {
+   "id": "smoky-hollow",
+   "kind": "grill",
+   "scope": "local",
+   "sign": "box",
+   "colors": [
+    "#26221f",
+    "#f3e6cf",
+    "#e8742a"
+   ],
+   "shop": true
+  },
+  {
+   "id": "featherstone",
+   "kind": "chicken",
+   "scope": "local",
+   "sign": "band",
+   "colors": [
+    "#5b2a4f",
+    "#fbefd5",
+    "#f0a832"
+   ],
+   "shop": true
+  },
+  {
+   "id": "hot-hen",
+   "kind": "chicken",
+   "scope": "local",
+   "sign": "box",
+   "colors": [
+    "#ffcb1f",
+    "#231a14",
+    "#e0301e"
+   ],
+   "shop": true
+  },
+  {
+   "id": "sidewalk-slice",
+   "kind": "pizza",
+   "scope": "local",
+   "sign": "band",
+   "colors": [
+    "#e8552f",
+    "#fff6e5",
+    "#ffd166"
+   ],
+   "shop": true,
+   "neon": true
+  },
+  {
+   "id": "skillet-house",
+   "kind": "diner",
+   "scope": "local",
+   "sign": "blade",
+   "colors": [
+    "#b8322a",
+    "#fff5e1",
+    "#2a1a16"
+   ],
+   "shop": true,
+   "neon": true
+  },
+  {
+   "id": "hickory-pit",
+   "kind": "barbecue",
+   "scope": "local",
+   "sign": "band",
+   "colors": [
+    "#4e2f1b",
+    "#f6e3c1",
+    "#f0913a"
+   ],
+   "shop": true,
+   "neon": true
+  },
+  {
+   "id": "collard-co",
+   "kind": "soul food",
+   "scope": "local",
+   "sign": "band",
+   "colors": [
+    "#2f5d2e",
+    "#fbf2d5",
+    "#f2c94c"
+   ],
+   "shop": true
+  },
+  {
+   "id": "lucero",
+   "kind": "taqueria",
+   "scope": "local",
+   "sign": "box",
+   "colors": [
+    "#14968c",
+    "#fff3da",
+    "#ff9a2e"
+   ],
+   "shop": true,
+   "neon": true
+  },
+  {
+   "id": "scoop-street",
+   "kind": "ice cream",
+   "scope": "local",
+   "sign": "disc",
+   "colors": [
+    "#f6a5c0",
+    "#4a2c22",
+    "#ffffff"
+   ],
+   "shop": true,
+   "neon": true
+  },
+  {
+   "id": "glazeworks",
+   "kind": "donuts",
+   "scope": "local",
+   "sign": "disc",
+   "colors": [
+    "#cdb4e6",
+    "#3f2622",
+    "#ff7fa8"
+   ],
+   "shop": true,
+   "neon": true
+  },
+  {
+   "id": "hopvine",
+   "kind": "taproom",
+   "scope": "local",
+   "sign": "blade",
+   "colors": [
+    "#20201c",
+    "#f1e2b8",
+    "#d8a02c"
+   ],
+   "shop": true,
+   "neon": true
+  },
+  {
+   "id": "night-heron",
+   "kind": "lounge",
+   "scope": "local",
+   "sign": "blade",
+   "colors": [
+    "#1d1f47",
+    "#efe6cf",
+    "#d8b75a"
+   ],
+   "shop": true,
+   "neon": true
+  },
+  {
+   "id": "sharp-lines",
+   "kind": "barber",
+   "scope": "local",
+   "sign": "blade",
+   "colors": [
+    "#16305c",
+    "#ffffff",
+    "#e03a3a"
+   ],
+   "shop": true,
+   "neon": true
+  },
+  {
+   "id": "glow-nails",
+   "kind": "nail salon",
+   "scope": "local",
+   "sign": "box",
+   "colors": [
+    "#fbe3e8",
+    "#4b2142",
+    "#e7799a"
+   ],
+   "shop": true,
+   "neon": true
+  },
+  {
+   "id": "pressline",
+   "kind": "dry cleaner",
+   "scope": "local",
+   "sign": "band",
+   "colors": [
+    "#2f6db0",
+    "#ffffff"
+   ],
+   "shop": true
+  },
+  {
+   "id": "barrel-bottle",
+   "kind": "liquor",
+   "scope": "local",
+   "sign": "box",
+   "colors": [
+    "#1f3b2c",
+    "#f0dfbd",
+    "#d8b25a"
+   ],
+   "shop": true,
+   "neon": true
+  },
+  {
+   "id": "liftyard",
+   "kind": "gym",
+   "scope": "local",
+   "sign": "band",
+   "colors": [
+    "#141414",
+    "#ffffff",
+    "#b7e04a"
+   ],
+   "shop": true
+  },
+  {
+   "id": "ironmonger",
+   "kind": "hardware",
+   "scope": "local",
+   "sign": "band",
+   "colors": [
+    "#34424f",
+    "#ffffff",
+    "#c8dc3c"
+   ],
+   "shop": true
+  },
+  {
+   "id": "suds-city",
+   "kind": "car wash",
+   "scope": "local",
+   "sign": "pylon",
+   "colors": [
+    "#18a7b8",
+    "#ffffff",
+    "#0e2f4a"
+   ],
+   "shop": true
+  },
+  {
+   "id": "treadwell",
+   "kind": "tyres",
+   "scope": "local",
+   "sign": "band",
+   "colors": [
+    "#1c1c1c",
+    "#ffffff",
+    "#f5881f"
+   ],
+   "shop": true
+  },
+  {
+   "id": "deckhand",
+   "kind": "parking",
+   "scope": "local",
+   "sign": "pylon",
+   "colors": [
+    "#1e7a4d",
+    "#ffffff",
+    "#ffd84a"
+   ],
+   "shop": true
+  },
+  {
+   "id": "folio-fern",
+   "kind": "books",
+   "scope": "local",
+   "sign": "blade",
+   "colors": [
+    "#255f5b",
+    "#f5ecd7",
+    "#e3b34f"
+   ],
+   "shop": true
+  },
+  {
+   "id": "stopwell",
+   "kind": "convenience",
+   "scope": "local",
+   "sign": "pylon",
+   "colors": [
+    "#7b1e22",
+    "#fff1d6",
+    "#ffb52e"
+   ],
+   "shop": true,
+   "neon": true
+  },
+  {
+   "id": "nightingale",
+   "kind": "hotel",
+   "scope": "local",
+   "sign": "box",
+   "colors": [
+    "#1b2350",
+    "#f7efd8",
+    "#f0c75e"
+   ],
+   "shop": true
+  },
+  {
+   "id": "fizzwell",
+   "kind": "soft drinks",
+   "scope": "local",
+   "sign": "letters",
+   "colors": [
+    "#0f6d74",
+    "#f2ead8"
+   ],
+   "ad": true
+  },
+  {
+   "id": "redbud-power",
+   "kind": "power company",
+   "scope": "local",
+   "sign": "letters",
+   "colors": [
+    "#9c2f66",
+    "#ffffff"
+   ]
+  },
+  {
+   "id": "longleaf",
+   "kind": "paper company",
+   "scope": "local",
+   "sign": "letters",
+   "colors": [
+    "#2f4a3a",
+    "#e9dcc0",
+    "#b7823f"
+   ]
+  },
+  {
+   "id": "magnolia-air",
+   "kind": "airline",
+   "scope": "local",
+   "sign": "letters",
+   "colors": [
+    "#1b2a5c",
+    "#f5eedd",
+    "#d9a441"
+   ],
+   "ad": true
+  },
+  {
+   "id": "kudzu",
+   "kind": "cable and internet",
+   "scope": "local",
+   "sign": "box",
+   "colors": [
+    "#2f7d32",
+    "#f6f3e4",
+    "#c6e05a"
+   ],
+   "ad": true
+  },
+  {
+   "id": "crossline",
+   "kind": "transit",
+   "scope": "local",
+   "sign": "disc",
+   "colors": [
+    "#234a84",
+    "#ffffff",
+    "#35c2b8"
+   ]
+  },
+  {
+   "id": "ironhorses",
+   "kind": "football team",
+   "scope": "local",
+   "sign": "banner",
+   "colors": [
+    "#2b323b",
+    "#e8edf2",
+    "#8fb0cf"
+   ]
+  },
+  {
+   "id": "terminus-fc",
+   "kind": "soccer team",
+   "scope": "local",
+   "sign": "banner",
+   "colors": [
+    "#17553f",
+    "#f5edd0",
+    "#e4c35a"
+   ]
+  },
+  {
+   "id": "foxfire",
+   "kind": "basketball team",
+   "scope": "local",
+   "sign": "banner",
+   "colors": [
+    "#1f1a17",
+    "#fff4e6",
+    "#f26a21"
+   ]
+  },
+  {
+   "id": "roadly",
+   "kind": "van rental",
+   "scope": "national",
+   "sign": "pylon",
+   "colors": [
+    "#f2f2ee",
+    "#1d3557",
+    "#2f9e5b"
+   ],
+   "livery": "roadly"
+  },
+  {
+   "id": "skyport",
+   "kind": "airport shuttle",
+   "scope": "national",
+   "sign": "box",
+   "colors": [
+    "#f4f4f0",
+    "#1b5fa8",
+    "#1b5fa8"
+   ],
+   "livery": "skyport"
+  },
+  {
+   "id": "grand-palms",
+   "kind": "hotel",
+   "scope": "national",
+   "sign": "letters",
+   "colors": [
+    "#1f4d3b",
+    "#f3e7c4",
+    "#c9a85a"
+   ],
+   "livery": "grand-palms"
+  },
+  {
+   "id": "harborview",
+   "kind": "hotel",
+   "scope": "national",
+   "sign": "letters",
+   "colors": [
+    "#dfe6ee",
+    "#1c2b4a",
+    "#1c2b4a"
+   ],
+   "livery": "harborview"
+  },
+  {
+   "id": "park-ride",
+   "kind": "parking",
+   "scope": "national",
+   "sign": "pylon",
+   "colors": [
+    "#e9e9e4",
+    "#3a3d42",
+    "#e2742b"
+   ],
+   "livery": "park-ride"
+  },
+  {
+   "id": "campus-loop",
+   "kind": "campus shuttle",
+   "scope": "national",
+   "sign": "disc",
+   "colors": [
+    "#7a1f2b",
+    "#f0ece4",
+    "#f0ece4"
+   ],
+   "livery": "campus-loop"
+  },
+  {
+   "id": "sunrise",
+   "kind": "community rides",
+   "scope": "national",
+   "sign": "box",
+   "colors": [
+    "#f6efe2",
+    "#7a3b22",
+    "#e39b3a"
+   ],
+   "livery": "sunrise"
+  },
+  {
+   "id": "swiftline",
+   "kind": "courier",
+   "scope": "national",
+   "sign": "band",
+   "colors": [
+    "#13807a",
+    "#ffffff",
+    "#f4d35e"
+   ],
+   "livery": "swiftline"
+  },
+  {
+   "id": "parcelhop",
+   "kind": "parcel delivery",
+   "scope": "national",
+   "sign": "band",
+   "colors": [
+    "#ecece8",
+    "#2b2d31",
+    "#7bbf3a"
+   ],
+   "livery": "parcelhop"
+  },
+  {
+   "id": "northside",
+   "kind": "plumber",
+   "scope": "national",
+   "sign": "box",
+   "colors": [
+    "#ffffff",
+    "#1d4e89",
+    "#1d4e89"
+   ],
+   "livery": "northside"
+  },
+  {
+   "id": "bright-volt",
+   "kind": "electrician",
+   "scope": "national",
+   "sign": "box",
+   "colors": [
+    "#24262a",
+    "#f2c230",
+    "#f2c230"
+   ],
+   "livery": "bright-volt"
+  },
+  {
+   "id": "green-crate",
+   "kind": "grocer",
+   "scope": "national",
+   "sign": "band",
+   "colors": [
+    "#f7f5ec",
+    "#2e7d32",
+    "#2e7d32"
+   ],
+   "livery": "green-crate"
+  },
+  {
+   "id": "easy-carry",
+   "kind": "movers",
+   "scope": "national",
+   "sign": "band",
+   "colors": [
+    "#f08a24",
+    "#263a5c",
+    "#263a5c"
+   ],
+   "livery": "easy-carry"
+  },
+  {
+   "id": "metro-utility",
+   "kind": "utility crew",
+   "scope": "national",
+   "sign": "band",
+   "colors": [
+    "#f4f4f0",
+    "#3a3d42",
+    "#ff6a13"
+   ],
+   "livery": "metro-utility"
+  },
+  {
+   "id": "harbor-foods",
+   "kind": "food supplier",
+   "scope": "national",
+   "sign": "band",
+   "colors": [
+    "#0f5c8c",
+    "#ffffff",
+    "#ffffff"
+   ],
+   "livery": "harbor-foods"
+  },
+  {
+   "id": "citrus-grove",
+   "kind": "juice bar",
+   "scope": "national",
+   "sign": "box",
+   "colors": [
+    "#fff6e0",
+    "#3a7d2c",
+    "#3a7d2c"
+   ],
+   "livery": "citrus-grove"
+  },
+  {
+   "id": "clearview",
+   "kind": "glaziers",
+   "scope": "national",
+   "sign": "box",
+   "colors": [
+    "#2f6f9f",
+    "#ffffff",
+    "#dbe9f3"
+   ],
+   "livery": "clearview"
+  },
+  {
+   "id": "petal-stem",
+   "kind": "florist",
+   "scope": "national",
+   "sign": "blade",
+   "colors": [
+    "#f3d6dc",
+    "#5a8f4e",
+    "#5a8f4e"
+   ],
+   "livery": "petal-stem"
+  },
+  {
+   "id": "crumb-street",
+   "kind": "bakery",
+   "scope": "national",
+   "sign": "blade",
+   "colors": [
+    "#8a2d3b",
+    "#f2e6cf",
+    "#f2e6cf"
+   ],
+   "livery": "crumb-street"
+  },
+  {
+   "id": "bubble-wash",
+   "kind": "laundry",
+   "scope": "national",
+   "sign": "box",
+   "colors": [
+    "#dff1fb",
+    "#2a7fc1",
+    "#2a7fc1"
+   ],
+   "livery": "bubble-wash"
+  },
+  {
+   "id": "keystone",
+   "kind": "locksmith",
+   "scope": "national",
+   "sign": "blade",
+   "colors": [
+    "#7d1d1d",
+    "#f0f0f0",
+    "#f0f0f0"
+   ],
+   "livery": "keystone"
+  },
+  {
+   "id": "pixel-fix",
+   "kind": "phone repair",
+   "scope": "national",
+   "sign": "box",
+   "colors": [
+    "#20406a",
+    "#e8eef4",
+    "#39c0c8"
+   ],
+   "livery": "pixel-fix"
+  }
+ ],
+ "places": [
+  {
+   "id": "aurelian-plaza",
+   "kind": "office",
+   "records": {
+    "name": "Bank of America Plaza",
+    "at": [
+     404,
+     -1143
+    ],
+    "r": 30
+   },
+   "landmark": "tower-spire"
+  },
+  {
+   "id": "granite-trust-tower",
+   "kind": "office",
+   "records": {
+    "name": "Truist Plaza Building",
+    "at": [
+     365,
+     -234
+    ],
+    "r": 50
+   },
+   "landmark": "tower-stepped"
+  },
+  {
+   "id": "whitlock-tower",
+   "kind": "office",
+   "records": {
+    "name": "191 Peachtree Tower",
+    "at": [
+     347,
+     178
+    ],
+    "r": 60
+   },
+   "landmark": "tower-twin"
+  },
+  {
+   "id": "rondelle-hotel",
+   "kind": "hotel",
+   "records": {
+    "name": "The Westin Peachtree Plaza, Atlanta",
+    "at": [
+     189,
+     129
+    ],
+    "r": 25
+   },
+   "landmark": "tower-cylinder"
+  },
+  {
+   "id": "state-capitol",
+   "kind": "government",
+   "records": {
+    "name": "The Georgia State Capitol",
+    "at": [
+     217,
+     1288
+    ],
+    "r": 20
+   },
+   "landmark": "capitol"
+  },
+  {
+   "id": "varenne-stadium",
+   "kind": "stadium",
+   "records": {
+    "name": "Mercedes-Benz Stadium",
+    "at": [
+     -961,
+     573
+    ],
+    "r": 20
+   },
+   "landmark": "stadium"
+  },
+  {
+   "id": "longleaf-tower",
+   "kind": "office",
+   "records": {
+    "name": [
+     "Georgia Pacific Tower",
+     "Georgia-Pacific Tower"
+    ],
+    "at": [
+     318,
+     351
+    ],
+    "r": 30
+   }
+  },
+  {
+   "id": "lintel-tower",
+   "kind": "office",
+   "records": {
+    "name": "Tower Square",
+    "at": [
+     364,
+     -1352
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "state-office-tower",
+   "kind": "government",
+   "records": {
+    "name": "State of Georgia Building",
+    "at": [
+     -3,
+     719
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "avonmere-grand",
+   "kind": "hotel",
+   "records": {
+    "name": [
+     "Marriott",
+     "Atlanta Marriott Marquis"
+    ],
+    "at": [
+     487,
+     -111
+    ],
+    "r": 50
+   }
+  },
+  {
+   "id": "ashcombe-tower",
+   "kind": "office",
+   "records": {
+    "name": "Centennial Tower",
+    "at": [
+     -154,
+     413
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "ashlar-building",
+   "kind": "office",
+   "records": {
+    "name": "Equitable Building",
+    "at": [
+     175,
+     416
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "foundry-tower",
+   "kind": "office",
+   "records": {
+    "name": "34 Peachtree",
+    "at": [
+     78,
+     628
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "larchmont-residences",
+   "kind": "residential",
+   "records": {
+    "name": "Twelve Centennial Park Tower I",
+    "at": [
+     231,
+     -489
+    ],
+    "r": 40
+   }
+  },
+  {
+   "id": "fizzwell-plaza",
+   "kind": "office",
+   "records": {
+    "name": [
+     "One Coca-Cola Plaza",
+     "Coca-Cola USA Building"
+    ],
+    "at": [
+     -627,
+     -1100
+    ],
+    "r": 95
+   }
+  },
+  {
+   "id": "redbud-power-center",
+   "kind": "office",
+   "records": {
+    "name": "Georgia Power Company Corporate Headquarters",
+    "at": [
+     845,
+     -296
+    ],
+    "r": 40
+   }
+  },
+  {
+   "id": "federal-center",
+   "kind": "government",
+   "records": {
+    "name": "Sam Nunn Atlanta Federal Center",
+    "at": [
+     -256,
+     806
+    ],
+    "r": 95
+   }
+  },
+  {
+   "id": "federal-courthouse",
+   "kind": "government",
+   "records": {
+    "name": "Richard B. Russell Federal Building & US Courthouse",
+    "at": [
+     -471,
+     818
+    ],
+    "r": 75
+   }
+  },
+  {
+   "id": "thornbury-hotel",
+   "kind": "hotel",
+   "records": {
+    "name": "Hilton Atlanta",
+    "at": [
+     648,
+     -102
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "arcade-center",
+   "kind": "office",
+   "records": {
+    "name": [
+     "Peachtree Center Harris Tower",
+     "Peachtree Center International Tower",
+     "Peachtree Center North Tower",
+     "Peachtree Center South Tower",
+     "The Hub at Peachtree Center"
+    ],
+    "at": [
+     354,
+     28
+    ],
+    "r": 70
+   }
+  },
+  {
+   "id": "cresthill-building",
+   "kind": "office",
+   "records": {
+    "name": "Peachtree Summit Building",
+    "at": [
+     300,
+     -546
+    ],
+    "r": 30
+   }
+  },
+  {
+   "id": "haverly-one",
+   "kind": "office",
+   "records": {
+    "name": "Marquis One Tower",
+    "at": [
+     451,
+     -66
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "haverly-two",
+   "kind": "office",
+   "records": {
+    "name": "Marquis Two Tower",
+    "at": [
+     452,
+     -157
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "brennard-building",
+   "kind": "office",
+   "records": {
+    "name": "Coastal States Building",
+    "at": [
+     241,
+     -100
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "whitcombe-building",
+   "kind": "office",
+   "records": {
+    "name": "230 Peachtree Building",
+    "at": [
+     218,
+     49
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "kellerman-tower",
+   "kind": "office",
+   "records": {
+    "name": null,
+    "at": [
+     124,
+     -509
+    ],
+    "r": 30
+   }
+  },
+  {
+   "id": "kingsbury-center",
+   "kind": "office",
+   "records": {
+    "name": null,
+    "at": [
+     240,
+     -1137
+    ],
+    "r": 15
+   }
+  },
+  {
+   "id": "ormond-tower",
+   "kind": "office",
+   "records": {
+    "name": null,
+    "at": [
+     214,
+     -1067
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "ravenna-grand",
+   "kind": "hotel",
+   "records": {
+    "name": [
+     "Hyatt Regency Atlanta",
+     "Atrium",
+     "International Tower",
+     "Radius Tower"
+    ],
+    "at": [
+     336,
+     -90
+    ],
+    "r": 60
+   }
+  },
+  {
+   "id": "brambling-hotel",
+   "kind": "hotel",
+   "records": {
+    "name": "Omni Atlanta Hotel at Centennial Park",
+    "at": [
+     -396,
+     171
+    ],
+    "r": 50
+   }
+  },
+  {
+   "id": "halcourt-hotel",
+   "kind": "hotel",
+   "records": {
+    "name": "The Ritz-Carlton, Atlanta",
+    "at": [
+     307,
+     214
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "tallis-residences",
+   "kind": "residential",
+   "records": {
+    "name": "Museum Tower at Centennial Hill",
+    "at": [
+     -112,
+     -222
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "tradehall-mart",
+   "kind": "commercial",
+   "records": {
+    "name": "AmericasMart Building 1",
+    "at": [
+     198,
+     35
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "updraft-apartments",
+   "kind": "residential",
+   "records": {
+    "name": "Altitude Apartments",
+    "at": [
+     744,
+     -102
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "pennington-tower",
+   "kind": "residential",
+   "records": {
+    "name": "Corey Tower",
+    "at": [
+     685,
+     1370
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "blakemore-building",
+   "kind": "office",
+   "records": {
+    "name": "55 Marietta",
+    "at": [
+     -53,
+     524
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "corinthian-hotel",
+   "kind": "hotel",
+   "records": {
+    "name": "The Georgian Terrace Hotel",
+    "at": [
+     564,
+     -1349
+    ],
+    "r": 50
+   }
+  },
+  {
+   "id": "stayward-midtown",
+   "kind": "hotel",
+   "records": {
+    "name": null,
+    "type": "hotel",
+    "at": [
+     474,
+     -1258
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "lingerwood-castleberry",
+   "kind": "hotel",
+   "records": {
+    "name": "Hyatt House Atlanta/Downtown",
+    "at": [
+     -603,
+     -466
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "tolliver-hotel",
+   "kind": "hotel",
+   "records": {
+    "name": "Twelve Downtown, Autograph Collection",
+    "at": [
+     236,
+     -533
+    ],
+    "r": 35
+   }
+  },
+  {
+   "id": "stayward-centennial",
+   "kind": "hotel",
+   "records": {
+    "name": "SpringHill Suites Atlanta Downtown",
+    "at": [
+     -412,
+     -486
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "kip-downtown",
+   "kind": "hotel",
+   "records": {
+    "name": "Moxy Atlanta Downtown",
+    "at": [
+     -542,
+     -194
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "wayfern-hotel",
+   "kind": "hotel",
+   "records": {
+    "name": "Origin Hotel Atlanta",
+    "at": [
+     -113,
+     1183
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "roamwell-peachtree",
+   "kind": "hotel",
+   "records": {
+    "name": "Inn At The Peachtrees, Ascend Hotel Collection",
+    "at": [
+     242,
+     -327
+    ],
+    "r": 45
+   }
+  },
+  {
+   "id": "lingerwood-centennial",
+   "kind": "hotel",
+   "records": {
+    "name": "Residence Inn Atlanta Downtown",
+    "at": [
+     213,
+     375
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "wrenfield-hotel",
+   "kind": "hotel",
+   "records": {
+    "name": "Ellis Hotel, Atlanta, a Tribute Portfolio Hotel",
+    "at": [
+     245,
+     259
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "tamsin-hotel",
+   "kind": "hotel",
+   "records": {
+    "name": "Glenn Hotel, Autograph Collection",
+    "at": [
+     -237,
+     400
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "stayward-fairlie",
+   "kind": "hotel",
+   "records": {
+    "name": "Courtyard Atlanta Downtown",
+    "at": [
+     218,
+     266
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "baxendale-hotel",
+   "kind": "hotel",
+   "records": {
+    "name": "Courtland Grand Hotel",
+    "at": [
+     663,
+     180
+    ],
+    "r": 65
+   }
+  },
+  {
+   "id": "fenimore-hotel",
+   "kind": "hotel",
+   "records": {
+    "name": "Barclay Hotel Atlanta Downtown",
+    "at": [
+     110,
+     357
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "stayward-baker",
+   "kind": "hotel",
+   "records": {
+    "name": "Hyatt Place Atlanta/Downtown",
+    "at": [
+     329,
+     -326
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "ostler-hotel",
+   "kind": "hotel",
+   "records": {
+    "name": "The American Hotel Atlanta Downtown, Tapestry Collection by Hilton",
+    "at": [
+     45,
+     142
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "roamwell-fairlie",
+   "kind": "hotel",
+   "records": {
+    "name": "Holiday Inn Express & Suites Atlanta Downtown",
+    "at": [
+     75,
+     293
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "verandah-centennial",
+   "kind": "hotel",
+   "records": {
+    "name": "Embassy Suites",
+    "at": [
+     -385,
+     -7
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "lingerwood-luckie",
+   "kind": "hotel",
+   "records": {
+    "name": "Home2 Suites",
+    "at": [
+     -43,
+     400
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "roamwell-north-avenue",
+   "kind": "hotel",
+   "records": {
+    "name": "Hampton Inn Atlanta-Georgia Tech Downtown",
+    "at": [
+     -485,
+     -1174
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "roamwell-five-points",
+   "kind": "hotel",
+   "records": {
+    "name": "Hampton Inn and Suites Atlanta Downtown",
+    "at": [
+     72,
+     205
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "nightingale-castleberry",
+   "kind": "hotel",
+   "records": {
+    "name": "Clarion Inn & Suites Atlanta Downtown",
+    "at": [
+     -1183,
+     1287
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "wisteria-inn",
+   "kind": "hotel",
+   "records": {
+    "name": "Midtown Village Atlanta",
+    "type": "hotel",
+    "at": [
+     691,
+     -795
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "ardmore-hotel",
+   "kind": "hotel",
+   "records": {
+    "name": "Candler Building",
+    "at": [
+     244,
+     423
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "saplings-childrens",
+   "kind": "hospital",
+   "records": {
+    "name": "Hughs Spalding Hospital",
+    "at": [
+     800,
+     756
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "harrowgate-memorial",
+   "kind": "hospital",
+   "records": {
+    "ground": "campus",
+    "at": [
+     [
+      767,
+      999
+     ],
+     [
+      880,
+      860
+     ],
+     [
+      700,
+      860
+     ],
+     [
+      740,
+      770
+     ],
+     [
+      950,
+      810
+     ]
+    ]
+   }
+  },
+  {
+   "id": "ashgrove-cancer",
+   "kind": "hospital",
+   "records": {
+    "name": "Winship Cancer Institute at Emory Midtown",
+    "at": [
+     420,
+     -1069
+    ],
+    "r": 65
+   }
+  },
+  {
+   "id": "ashgrove-proton",
+   "kind": "hospital",
+   "records": {
+    "name": [
+     "Emory Proton Therapy Center",
+     "Emory Proton Therapy Center Parking"
+    ],
+    "at": [
+     589,
+     -1260
+    ],
+    "r": 45
+   }
+  },
+  {
+   "id": "ashgrove-research",
+   "kind": "campus",
+   "records": {
+    "name": [
+     "Emory Faculty Office Building",
+     "Woodruff Memorial Research Building"
+    ],
+    "at": [
+     772,
+     821
+    ],
+    "r": 30
+   }
+  },
+  {
+   "id": "ashgrove-medical",
+   "kind": "hospital",
+   "records": {
+    "ground": "campus",
+    "at": [
+     [
+      380,
+      -890
+     ]
+    ]
+   }
+  },
+  {
+   "id": "larimer-state",
+   "kind": "campus",
+   "records": {
+    "ground": "campus",
+    "at": [
+     [
+      400,
+      800
+     ],
+     [
+      800,
+      300
+     ]
+    ]
+   }
+  },
+  {
+   "id": "larimer-education",
+   "kind": "campus",
+   "records": {
+    "name": "College of Education",
+    "at": [
+     141,
+     787
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "larimer-studios",
+   "kind": "campus",
+   "records": {
+    "name": "GSU Sculpture Studio",
+    "at": [
+     1006,
+     659
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "kessler-tech",
+   "kind": "campus",
+   "records": {
+    "ground": "campus",
+    "at": [
+     [
+      -350,
+      -1330
+     ],
+     [
+      -1100,
+      -1100
+     ]
+    ]
+   }
+  },
+  {
+   "id": "bramble-arena",
+   "kind": "arena",
+   "records": {
+    "name": "State Farm Arena",
+    "at": [
+     -540,
+     382
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "exposition-center",
+   "kind": "convention",
+   "records": {
+    "name": [
+     "Georgia World Congress Center",
+     "Georgia World Congress Center A",
+     "Georgia World Congress Center B",
+     "Georgia World Congress Center C"
+    ],
+    "at": [
+     -801,
+     41
+    ],
+    "r": 250
+   }
+  },
+  {
+   "id": "station-vine-city",
+   "kind": "station",
+   "records": {
+    "name": "Vine City Station",
+    "at": [
+     -1255,
+     448
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "station-garnett",
+   "kind": "station",
+   "records": {
+    "name": null,
+    "type": "train_station",
+    "at": [
+     -500,
+     1348
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "station-pine-street",
+   "kind": "station",
+   "records": {
+    "name": null,
+    "type": "train_station",
+    "at": [
+     277,
+     -638
+    ],
+    "r": 30
+   }
+  },
+  {
+   "id": "station-decatur-street",
+   "kind": "station",
+   "records": {
+    "name": null,
+    "type": "train_station",
+    "at": [
+     1375,
+     1175
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "station-north-avenue",
+   "kind": "station",
+   "records": {
+    "name": "North Avenue Train Station",
+    "at": [
+     320,
+     -1233
+    ],
+    "r": 20
+   }
+  },
+  {
+   "id": "wayline-terminal",
+   "kind": "station",
+   "records": {
+    "name": "Atlanta Greyhound Bus Station",
+    "at": [
+     -528,
+     1310
+    ],
+    "r": 20
+   }
+  }
+ ]
+}

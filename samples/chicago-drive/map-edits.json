@@ -1,0 +1,525 @@
+{
+  "about": "Chicago's designed map (docs/WORLD_STANDARD.md rule 0): where the map's bridges, viaducts and levels cannot be built so that they make sense on one street level, what the game builds instead. The game has one street level: the map's lower levels (Lower Wacker, Lower Michigan, Lower Lake Shore Drive) are not baked, so the upper levels that stand over them are the streets. Applied to samples/public/chicago/map/city.json by node tools/map-edits.mjs <city.json> <this file>; run it again after a re-bake.",
+  "edits": [
+    {
+      "says": "Illinois Center, Lakeshore East and Cityfront Center: Upper Wacker Drive, Upper Columbus Drive, Stetson Avenue, South Water Street, Randolph Street, Cityfront Plaza Drive, North Water Street, Illinois Street and Field Boulevard are bridges over the lower levels (the map gives them level 0: they are the street)",
+      "builds": "every one on the ground at street level, as the streets around them; the Columbus Drive and Michigan Avenue river bridges stay bridges; a garage's upper-level driveways that would cross Upper Wacker Drive on the ground are not built, and two driveways across Upper Columbus Drive meet it at a junction; a piece of Lower Wacker Drive left on its own beside it is not built, and Columbus Drive, whose bridge ended 7 m short of Upper Wacker Drive where the map ran it through the lower level, meets it",
+      "why": "the lower levels are not built, so nothing passes under them: as decks they stood 6 m up on the water rule of the Columbus Drive bridge they join, with 28 % and 59 % climbs where they met the ground",
+      "steps": [
+        [
+          "ground",
+          "secondary 771,-787>777,-837",
+          "secondary 771,-787>755,-734",
+          "tertiary 671,-850>668,-940",
+          "unclassified 840,-784>839,-794",
+          "tertiary 753,-357>752,-433",
+          "tertiary 1012,-226>894,-223",
+          "residential 1020,-227>1156,-239",
+          "tertiary 773,-588>1016,-565",
+          "tertiary 639,-940>641,-813",
+          "tertiary 671,-798>641,-797",
+          "tertiary 771,-787>672,-791",
+          "secondary 842,-597>755,-609",
+          "tertiary 668,-201>670,-223",
+          "secondary 739,-611>739,-593",
+          "secondary 771,-732>771,-787",
+          "unclassified 668,-940>667,-948",
+          "tertiary 610,-475>686,-475",
+          "tertiary 751,-485>739,-485",
+          "secondary 501,-634>720,-596",
+          "secondary 752,-591>755,-609",
+          "tertiary 739,-593>739,-494",
+          "tertiary 563,-200>701,-202",
+          "tertiary 998,-211>1020,-227",
+          "tertiary 659,-224>613,-224",
+          "secondary 446,-633>501,-634",
+          "secondary 520,-648>446,-647",
+          "tertiary 739,-485>621,-483",
+          "tertiary 957,-210>994,-211",
+          "tertiary 894,-223>795,-222",
+          "tertiary 739,-476>741,-316",
+          "tertiary 752,-433>751,-468",
+          "tertiary 739,-485>739,-476",
+          "tertiary 751,-485>751,-494",
+          "secondary 752,-591>773,-588",
+          "secondary 755,-609>739,-611",
+          "secondary 739,-593>752,-591",
+          "tertiary 861,-783>771,-787",
+          "tertiary 639,-944>481,-941",
+          "tertiary 756,-202>912,-208",
+          "tertiary 735,-202>742,-202",
+          "tertiary 742,-223>742,-202",
+          "tertiary 741,-316>741,-278",
+          "secondary 613,-637>520,-648",
+          "secondary 672,-623>613,-637",
+          "tertiary 750,-542>752,-591",
+          "secondary 696,-619>672,-623",
+          "tertiary 701,-202>735,-202",
+          "tertiary 751,-476>751,-485",
+          "tertiary 751,-494>750,-542",
+          "tertiary 751,-468>751,-476",
+          "tertiary 739,-494>739,-485",
+          "tertiary 739,-494>610,-491",
+          "tertiary 756,-202>755,-223",
+          "tertiary 742,-223>699,-222",
+          "tertiary 742,-238>742,-223",
+          "tertiary 755,-238>754,-265",
+          "tertiary 754,-265>753,-357",
+          "secondary 720,-596>739,-593",
+          "tertiary 613,-224>563,-224",
+          "tertiary 741,-278>742,-251",
+          "secondary 739,-611>696,-619",
+          "secondary_link 474,-633>474,-648",
+          "unclassified 1016,-553>1016,-565",
+          "tertiary 641,-791>672,-791",
+          "tertiary 672,-791>671,-798",
+          "tertiary 639,-940>668,-940",
+          "tertiary 641,-797>641,-791",
+          "tertiary 912,-208>932,-209",
+          "tertiary 994,-211>998,-211",
+          "tertiary 795,-222>755,-223",
+          "tertiary 755,-223>742,-223",
+          "secondary 768,-711>769,-720",
+          "tertiary 742,-202>756,-202",
+          "tertiary 742,-251>742,-238",
+          "tertiary 755,-223>755,-238",
+          "tertiary 932,-209>957,-210",
+          "tertiary 1020,-227>1012,-226",
+          "residential 1020,-239>1020,-227",
+          "tertiary 613,-637>611,-378",
+          "service 836,-567>838,-576",
+          "service 763,-368>740,-368",
+          "service 752,-433>731,-433",
+          "service 729,-432>729,-435",
+          "tertiary 613,-224>613,-237",
+          "tertiary 699,-222>659,-224",
+          "tertiary 898,-780>861,-783",
+          "service 898,-780>898,-780",
+          "tertiary 641,-813>641,-797",
+          "tertiary 671,-798>671,-850",
+          "secondary 755,-734>753,-713",
+          "secondary 769,-720>771,-732",
+          "tertiary 639,-944>639,-940",
+          "tertiary 661,-955>646,-955",
+          "tertiary 668,-940>661,-955",
+          "tertiary 646,-955>639,-944",
+          "secondary 777,-837>785,-912",
+          "tertiary 1016,-581>842,-597",
+          "tertiary 1016,-565>1016,-581",
+          "tertiary 686,-475>739,-476"
+        ],
+        [
+          "drop",
+          "service 671,-587>671,-608",
+          "service 671,-579>671,-587",
+          "service 608,-577>626,-578",
+          "service 626,-578>671,-579"
+        ],
+        [
+          "join",
+          "service 763,-368>740,-368",
+          "tertiary 753,-357>752,-433"
+        ],
+        [
+          "join",
+          "service 752,-433>731,-433",
+          "tertiary 739,-476>741,-316"
+        ],
+        [
+          "drop",
+          "trunk_link 732,-623>569,-652"
+        ],
+        [
+          "snap",
+          "secondary 744,-639>741,-618",
+          [
+            739,
+            -611
+          ]
+        ],
+        [
+          "snap",
+          "secondary 757,-616>759,-637",
+          [
+            755,
+            -609
+          ]
+        ]
+      ]
+    },
+    {
+      "says": "ramps and driveways from the upper streets down to Lower Wacker Drive and Lower Lake Shore Drive, and loading driveways off the upper streets",
+      "builds": "not built",
+      "why": "the lower levels they lead to are not built: each ended in the air",
+      "steps": [
+        [
+          "drop",
+          "trunk_link 1151,-552>1215,-542",
+          "trunk_link 1210,-573>915,-602",
+          "trunk_link 1151,-552>1211,-551",
+          "trunk_link 773,-588>984,-575",
+          "service 622,-444>610,-443",
+          "service 1110,-239>1110,-229",
+          "service 1076,-229>1076,-239",
+          "service 954,-223>953,-238",
+          "service 941,-238>941,-223",
+          "service 932,-223>931,-238",
+          "service 859,-238>860,-223",
+          "trunk_link 915,-602>842,-597",
+          "service 1052,-549>1016,-581",
+          "service 751,-468>763,-468",
+          "service 887,-562>887,-572",
+          "service 813,-580>814,-570",
+          "service 1016,-565>1034,-551",
+          "service 740,-368>730,-368",
+          "service 811,-785>816,-775",
+          "service 843,-774>845,-783",
+          "service 868,-782>872,-772",
+          "service 900,-770>898,-780"
+        ]
+      ]
+    },
+    {
+      "says": "East Randolph Drive runs between Randolph Street's two carriageways from Michigan Avenue east, as two one-way carriageways that end where they went down to the lower level; a short link between Randolph Street's carriageways joins neither",
+      "builds": "not built: Randolph Street is the street",
+      "why": "with Randolph Street on the ground the two lay side by side, four carriageways in 24 m with their paving overlapping, and the Drive's parked cars stood in the Street's lanes",
+      "steps": [
+        [
+          "drop",
+          "secondary 521,-208>563,-209",
+          "secondary 563,-209>664,-208",
+          "secondary 559,-216>519,-221",
+          "secondary 664,-218>559,-216",
+          "tertiary 668,-201>670,-223"
+        ]
+      ]
+    },
+    {
+      "says": "Lake Shore Drive between Grand Avenue and Randolph Street is the upper deck (layer 2) of a double-deck viaduct and bridge, over Lower Lake Shore Drive",
+      "builds": "one deck (layer 1): over Grand Avenue, Illinois Street, the Ogden Slip, the river, Wacker Drive and Randolph Drive at its clear height; from Grand Avenue to the map's north edge it stays up (Grand Avenue passes under it, as in the city), south of Randolph Drive it comes down to the ground in the park, as far as the grade needs; with its exits to Illinois Street (northbound) and Randolph Street (southbound)",
+      "why": "the lower deck is not built, so the upper one stood 13 m up for a deck under it that is not there; its north end came down in the 20 m between Grand Avenue and the map's edge at 10 % and its ramps at 23 to 50 %",
+      "steps": [
+        [
+          "bridge",
+          1,
+          "trunk 1284,-1066>1285,-712",
+          "trunk 1285,-712>1287,-607",
+          "trunk 1287,-607>1292,-460",
+          "trunk 1292,-460>1279,-225",
+          "trunk 1279,-225>1248,-172",
+          "trunk 1284,-150>1320,-433",
+          "trunk 1320,-433>1303,-607",
+          "trunk 1303,-607>1301,-712",
+          "trunk 1301,-712>1301,-734",
+          "trunk 1301,-734>1305,-1067",
+          "trunk_link 1301,-734>1390,-935",
+          "trunk_link 1292,-460>1273,-301",
+          "trunk 1305,-1067>1305,-1088",
+          "trunk 1305,-1088>1305,-1100",
+          "trunk 1285,-1100>1284,-1066",
+          "trunk 1248,-172>1121,-77",
+          "trunk 1112,-42>1284,-150"
+        ]
+      ]
+    },
+    {
+      "says": "the short link between Randolph Drive's carriageways beside Lake Shore Drive is tagged layer 1",
+      "builds": "on the ground, part of the junction",
+      "why": "as decks they stood 2 m over the junction they belong to",
+      "steps": [
+        [
+          "ground",
+          "trunk_link 1298,-212>1302,-225"
+        ]
+      ]
+    },
+    {
+      "says": "Lake Shore Drive's ramps to Lower Lake Shore Drive and Lower Wacker Drive (south of Grand Avenue, north of Randolph Street)",
+      "builds": "not built",
+      "why": "the lower levels they lead to are not built: each ended in the air or at a stub",
+      "steps": [
+        [
+          "drop",
+          "trunk_link 1294,-850>1299,-1067",
+          "trunk_link 1299,-1067>1305,-1088",
+          "trunk_link 1300,-520>1308,-326",
+          "trunk_link 1308,-326>1279,-225",
+          "trunk_link 1348,-372>1331,-516",
+          "trunk_link 1346,-225>1348,-372"
+        ]
+      ]
+    },
+    {
+      "says": "the two Bridge Powerhouses (4 m) stand under Lake Shore Drive on either bank of the river, between its carriageways and the lower deck; the bridge's four bridgehouses and the towers beside them stand at its corners, reaching up to 4 m into the drive's paving (its shoulders and the Illinois Street exit's deceleration lane)",
+      "builds": "the powerhouses are not built; the bridgehouses and towers are cut back to the edge of the paving (the two at the north-east corner, which would be left 1 m thin, are not built)",
+      "why": "the drive's deck is 8 m up there: a car on the exit's deceleration lane ran into the north-east bridgehouse at deck height",
+      "steps": [
+        [
+          "split",
+          "Bridge Powerhouse",
+          [
+            1293,
+            -760
+          ],
+          [
+            1293,
+            -580
+          ],
+          20
+        ],
+        [
+          "split",
+          [
+            1313,
+            -703
+          ],
+          [
+            1295.5,
+            -760
+          ],
+          [
+            1295.5,
+            -560
+          ],
+          22
+        ],
+        [
+          "split",
+          [
+            1312,
+            -710
+          ],
+          [
+            1295.5,
+            -760
+          ],
+          [
+            1295.5,
+            -560
+          ],
+          22
+        ],
+        [
+          "split",
+          [
+            1318,
+            -715
+          ],
+          [
+            1295.5,
+            -760
+          ],
+          [
+            1295.5,
+            -560
+          ],
+          20.5
+        ],
+        [
+          "split",
+          [
+            1315,
+            -616
+          ],
+          [
+            1295.5,
+            -760
+          ],
+          [
+            1295.5,
+            -560
+          ],
+          20.5
+        ],
+        [
+          "split",
+          [
+            1315,
+            -609
+          ],
+          [
+            1295.5,
+            -760
+          ],
+          [
+            1295.5,
+            -560
+          ],
+          20.5
+        ],
+        [
+          "split",
+          [
+            1274,
+            -615
+          ],
+          [
+            1295.5,
+            -760
+          ],
+          [
+            1295.5,
+            -560
+          ],
+          20.5
+        ],
+        [
+          "split",
+          [
+            1273,
+            -608
+          ],
+          [
+            1295.5,
+            -760
+          ],
+          [
+            1295.5,
+            -560
+          ],
+          20.5
+        ],
+        [
+          "split",
+          [
+            1272,
+            -702
+          ],
+          [
+            1295.5,
+            -760
+          ],
+          [
+            1295.5,
+            -560
+          ],
+          20.5
+        ],
+        [
+          "split",
+          [
+            1271,
+            -710
+          ],
+          [
+            1295.5,
+            -760
+          ],
+          [
+            1295.5,
+            -560
+          ],
+          20.5
+        ]
+      ]
+    },
+    {
+      "says": "the on-ramps from Randolph Drive run beside Lake Shore Drive and become its merge lanes while it is on its viaduct: northbound 25 m after the ramp leaves the street, southbound where the drive is still coming down its ramp (3 m up)",
+      "builds": "not built (with the southbound ramp's link from Randolph Drive's north carriageway); traffic joins Lake Shore Drive south of the park",
+      "why": "a merge lane runs at its road's height: the northbound ramp would climb 8 m in 25 m, the southbound one would climb 6 m and come down again beside the drive, or stay on the ground under the edge of its deck",
+      "steps": [
+        [
+          "drop",
+          "trunk_link 1302,-225>1315,-264",
+          "trunk_link 1315,-264>1320,-433",
+          "trunk_link 1298,-212>1121,-77",
+          "trunk_link 1264,-210>1282,-183"
+        ]
+      ]
+    },
+    {
+      "says": "the Eisenhower Expressway west of the map's edge (past Canal Street) is on a viaduct over the streets there",
+      "builds": "not built: the expressway ends at the map's west edge, inside the Old Post Office it runs through",
+      "why": "outside the map nothing is built under it: as a deck it climbed 6.6 m at 13 % just past the edge wall, in sight of the driver; on the ground there it would run into a building beyond the edge",
+      "steps": [
+        [
+          "drop",
+          "motorway -794,762>-967,763",
+          "motorway -1012,782>-794,776"
+        ]
+      ]
+    },
+    {
+      "says": "the Old Post Office's truck ramps and roof driveways over the Eisenhower Expressway, tagged bridge",
+      "builds": "not built",
+      "why": "they serve the inside and the roof of the building: decks that ended in the air or climbed 21 % into it",
+      "steps": [
+        [
+          "drop",
+          "service -685,899>-688,783",
+          "service -679,659>-687,635",
+          "service -669,682>-679,659",
+          "service -688,652>-689,744",
+          "service -659,759>-659,773",
+          "service -692,818>-679,818",
+          "service -688,783>-692,783",
+          "service -689,744>-689,726",
+          "service -689,751>-689,744",
+          "service -691,635>-688,652"
+        ]
+      ]
+    },
+    {
+      "says": "Roosevelt Road west of the river is a viaduct over the rail yard south of Union Station, over Lumber Street and the yard's Inspection Building, coming down to Canal Street",
+      "builds": "on the ground with a level crossing, the rails flush in the street (standard rule 2.1b); the river bridge stays; the Inspection Building, a long shed across the road, is cut back to either side of it; Lumber Street, which passed under it, meets it at a junction (its bridge piece is not built)",
+      "why": "the yard's tracks reach to within 30 m of Canal Street and the map's west edge: a deck over them at the tracks' clear height cannot come down to Canal Street (it climbed and fell at 38 to 44 %)",
+      "steps": [
+        [
+          "split",
+          "Inspection Building",
+          [
+            -800,
+            1690.5
+          ],
+          [
+            -300,
+            1690.5
+          ],
+          15
+        ],
+        [
+          "drop",
+          "service -466,1685>-465,1696",
+          "service -465,1696>-458,1750",
+          "service -694,1689>-695,1679"
+        ],
+        [
+          "join",
+          "service -614,1430>-466,1750",
+          "secondary -457,1685>-707,1689"
+        ],
+        [
+          "join",
+          "service -614,1430>-466,1750",
+          "secondary -704,1700>-457,1696"
+        ]
+      ]
+    },
+    {
+      "says": "service ways tagged bridge that end in the air: two down to the Ogden Slip's docks beside Lake Shore Drive, a 6 m stub west of the Loop",
+      "builds": "not built",
+      "why": "they end with nothing to drive on beyond them (a car would leave the deck 3.5 to 5.5 m up)",
+      "steps": [
+        [
+          "drop",
+          "service 1268,-826>1271,-882",
+          "service 1322,-884>1323,-824",
+          "service 1322,-884>1318,-883",
+          "service -392,559>-398,559"
+        ]
+      ]
+    },
+    {
+      "says": "West Kinzie Street's two carriageways start up the Kinzie Street bridge over the river's North Branch 8 m before the map's west edge",
+      "builds": "both on the ground to the edge",
+      "why": "the river and the bridge are past the map's edge and the edge wall stands 6 m in: the 8 m of deck crossed nothing on the map and only climbed 0.5 m into the wall, too short to round its foot",
+      "steps": [
+        [
+          "ground",
+          "secondary -800,-731>-792,-732",
+          "secondary -792,-737>-800,-736"
+        ]
+      ]
+    }
+  ]
+}
