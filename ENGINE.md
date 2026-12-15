@@ -806,24 +806,33 @@ few metres, with nothing downloaded: one 4-layer texture array (512 px a layer, 
 the GPU at load by MaterialSynth.js (`synthMicro`; kinds `grain`, `blades`, `bark`, `wood`) and read by the surfaces'
 own shaders:
 
-- **grain** (sand, aggregate stones, bug holes; 0.5 m a repeat): the walk (`vWalkUv`), the concrete (the world
-  position along the normal's main axis), the facades (`vWuv`; corrugated metal at 0.3), the building kit's stone,
-  brick and concrete (world metres, since a stretched piece's sheet is stretched; painted and dark metal weaker);
+- **grain** (sand, aggregate stones, bug holes; 0.5 m a repeat): the walk, the concrete and the building kit's
+  stone, brick and concrete (painted and dark metal weaker), all by the world position seen along the normal's main
+  axis (a stretched kit piece's own sheet is stretched), and the facades (`vWuv`; corrugated metal at 0.3);
 - **grass** (a mown lawn's blades from above, a few dry ones tinted straw): the park lawns and the verge's grass (the
   ground shader's `gGrass` share);
 - **bark** (fibres along the trunk, fine cracks, a few flakes): the trees' trunks and limbs (`vLeaf < 0.5`), across a
-  tenth of the way round each bark strip of the vegetation atlas;
-- **wood** (late-wood lines, pores): the facades' lap siding and the kit's timber, along the grain.
+  fifth of the way round each bark strip of the vegetation atlas;
+- **wood** (late-wood lines, pores): the facades' lap siding, along the boards, and the kit's timber.
 
-Each pixel fades it by its footprint (`uMicroF`: full up to 5 mm a pixel, none from 12 mm, the geometric mean of the
-pixel's two sides), so a far pixel reads nothing (a few derivatives) and draws as before; the layers hold nothing
-coarser than about a centimetre, so nothing repeats where the fade ends. Inside the fade: one `textureGrad` read, the
-albedo times the layer's factor (a mean of 1), roughness by its second value, the normal bent in a tangent frame made
-from screen derivatives (no tangents; the G-buffer's normal follows). `microDetail(micro, { layer, uv, strength })`
-is the same as a patch for `applyPatches` on any standard material; `GLSL_MICRO` (`microAt`, `microBend`) for a shader
-of its own. The city demos turn it on on the desktop tier; `?micro=0` leaves it out (the picture as before, bit for
-bit), `?micro=1` adds it on the phone tier. `tools/checks/micro-layers.mjs` draws the layers;
-`tools/checks/street-shots.mjs --aim` takes the near pictures (docs/CHECKS.md). Cost: MICRO_COST.
+Each pixel fades it by its footprint (`uMicroF`: full up to 4 mm a pixel, none from 9 mm, the geometric mean of the
+pixel's two sides, from the view position's screen derivatives), so a far pixel reads nothing and draws as before.
+Each layer's albedo is divided by its local mean, so no dark patch repeats and the far colour stays. Everything else
+is inside the branch on that fade: the world plane the surface faces (from the view position; the camera's place
+within its metre, so kilometres from the origin nothing is lost to float precision), one `textureLod` read with the
+mip level from the same footprint, the albedo factor, roughness by the second value, the normal bent along the plane's
+axes (a material with a uv of its own: in a frame made from screen derivatives, no tangents; the G-buffer's normal
+follows). Work left outside the branch is paid by every pixel of the city: the first version, which had most of it
+there, cost New York's avenue about 0.3 ms more. `microDetail(micro, { layer, uv, strength })` is the same as a patch
+for `applyPatches` on any standard material; `GLSL_MICRO` (`microPx`, `microFade`, `microAt`, `microGloss`,
+`microPlane`, `microBend`) for a shader of its own. The city demos turn it on on the desktop tier; `?micro=0` leaves
+it out (nothing made, the shaders as before), `?micro=1` adds it on the phone tier. `tools/checks/micro-layers.mjs`
+draws the layers; `tools/checks/street-shots.mjs --aim` takes the near pictures (docs/CHECKS.md).
+
+Cost, on against off in one page with the order alternating (an M4 at the bench size, two runs a view): New York's
+avenue 0.10 to 0.15 ms of 13.8, every other desktop bench view between 0 and 0.13 ms; 5.3 MB of GPU texture, 30 to 50
+ms at load, no download; the phone tier's JS heap read the same with and without. The lawns' hard edge and the size of
+the bark's own plates are not this layer's: it adds to a surface, it does not reshape one.
 
 ### Textures compressed at load (`render/TextureCompress.js`)
 

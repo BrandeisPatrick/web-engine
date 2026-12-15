@@ -5,9 +5,10 @@
   metres the sidewalks and concrete show sand, aggregate and bug holes, the lawns their blades (a few dry), the trees'
   bark fibres and fine cracks, the facades and the building kit's stone, brick and concrete their grain and the timber
   its wood. One 4-layer array (512 px a layer, about a millimetre a texel) is drawn on the GPU at load
-  (MaterialSynth.js `synthMicro`), nothing downloaded; each pixel fades it out by its footprint (full up to 5 mm a
-  pixel, none from 12 mm), and a glossy pixel keeps less of its relief (a wet street's water film). MapWorld's `micro`
-  option; on the city demos' desktop tier, `?micro=0` leaves it out, `?micro=1` adds it on phones. MICRO_NUMBERS
+  (MaterialSynth.js `synthMicro`), nothing downloaded; each pixel fades it out by its footprint (full up to 4 mm a
+  pixel, none from 9 mm), and a glossy pixel keeps less of its relief (a wet street's water film). MapWorld's `micro`
+  option; on the city demos' desktop tier, `?micro=0` leaves it out, `?micro=1` adds it on phones. At most 0.15 ms a
+  desktop bench view (New York's avenue; the others 0 to 0.13), 5.3 MB of GPU texture, 30 to 50 ms at load.
 - `applyPatches` (render/MaterialPatches.js) leaves the vertex shader alone when no patch has a vertex part or asks
   for the world position. It expanded `#include <project_vertex>` for every patch set, so a patch chained after one
   (night New York's wet streets and street surface anchor there) lost its world-position varying without a word: the
