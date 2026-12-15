@@ -1,6 +1,8 @@
 // Building looks: a trial of other art styles for the generated buildings, on any city with ?buildings=<name>
-// (without it nothing here runs and the buildings look as before). Shader and colour work on the facade materials
-// (world/Buildings.js createFacadeMaterials) only: the same geometry, tiles and textures, no new download.
+// (without it nothing here runs and the buildings look as before). Shader and colour work only, on the facade materials
+// (world/Buildings.js createFacadeMaterials, and a city's own set of them: Miami's), chained after a city's own facade
+// patches, and on the building kit's pieces (world/BuildingKit.js: trim, frames, doors and awnings take the same palette as their
+// wall): the same geometry, tiles and textures, no new download. Shop signs, screens, landmarks, roads and cars stay.
 //   stylized     A. clean colours from one small palette (each wall's own colour snapped to its nearest entry), no
 //                photo texture, floor lines, a darker ground floor, a soft gradient up the wall, crisp frames, glass
 //                that shows the sky, almost no grime
@@ -12,8 +14,9 @@
 //                streak, a cool shade side and a warm sun side
 //   current      the city's own look (the knobs neutral), for an A/B in one page load
 // game.buildingLook.set(name) switches the walls near the camera at once (uniforms only); the far city's boxes keep
-// the look the page loaded with (style.farTint, Buildings.js farColour). A trial: delete a look's entry, or this file
-// and its three lines in city-game.js, after the pick.
+// the look the page loaded with (style.farTint, Buildings.js farColour). The patches find their place by the shaders'
+// text: test/building-looks.mjs fails when an engine change moves one. A trial: delete a look's entry, or this file,
+// its test and its three lines in city-game.js, after the pick.
 import { Vector3, Vector4, Color } from 'three';
 
 const HEX = (h) => new Color(h); // sRGB hex -> linear
@@ -24,6 +27,8 @@ export const BUILDING_LOOKS = {
     label: 'A. Clean stylized',
     palette: ['#f3efe6', '#e9dcc3', '#d8c8a8', '#c4b08e', '#cdd1d4', '#a7afb6', '#7f878f', '#565d66', '#b9583f', '#9a4733',
       '#c97b57', '#7b4b3c', '#9fbaa3', '#e3b596', '#e8d08c', '#90b2c8', '#d7917b', '#3b4047', '#bfc2c4', '#dcd8cf'],
+    cities: { miami: ['#f5f0e6', '#f3e2bd', '#f1bdb6', '#ec9a82', '#f5cba8', '#a8d8c0', '#8ecdcd', '#a8c8e6', '#d6c9ee', '#f2dc8c'], // its own pastels (the ledges, darker than any wall, fall on the mint)
+      nyc: ['#e6dcc8', '#cfc0a4', '#a99878', '#8c9198', '#636a72', '#3d424a', '#93503f', '#713c32', '#7c5c4a', '#b38d69', '#c8cbcf'] }, // limestone, brownstone, brick, soot
     boost: 1.6, lift: 1.3, detail: 0.05, age: [0, 0, 0.3, 0.15], wall: [-0.16, 0.8, 0.14, 0], ink: ['#2c3138', 0], trimHi: '#f2efe8',
     glass: { mix: 1, env: 0.6, streak: 0, day: 0.4, hi: '#6d98bf', lo: '#26313b' }, facade: [0, 1, 0.25],
   },
@@ -39,6 +44,7 @@ export const BUILDING_LOOKS = {
     label: 'C. Illustrated',
     palette: ['#f4ebdc', '#f1c25f', '#ea8463', '#d0513c', '#8f3a2e', '#5aa59b', '#7aae73', '#6a8dc8', '#a58ac2', '#efa3ae',
       '#cdb592', '#9aa4ae', '#7d8594', '#4b5263', '#46403f'],
+    cities: { miami: ['#fff3e0', '#ffd873', '#ff9d8a', '#ff9db2', '#ffbf94', '#62cdb0', '#4fbcc8', '#6fb4ee', '#c0a8f4'] },
     boost: 2.4, lift: 1.2, detail: 0, age: [0, 0, 0, 0], wall: [-0.6, 0.85, 0.2, 0], ink: ['#1b2030', 0.85], trimHi: '#1b2030',
     glass: { mix: 1, env: 0.35, streak: 0.9, day: 0.15, hi: '#8cc4f0', lo: '#38557d' },
     shade: [0.8, 0.88, 1.18], sun: [1.12, 1.04, 0.92], facade: [0, 0, 0],
@@ -47,8 +53,8 @@ export const BUILDING_LOOKS = {
 
 // ------------------------------------------------------------------ the palette snap (vertex shader, and the far boxes)
 const LUM = [0.2126, 0.7152, 0.0722];
-function palette(L) {
-  const lin = L.palette.map(HEX);
+function palette(L, city) {
+  const lin = ((L.cities && L.cities[city]) || L.palette).map(HEX);
   return { lin, q: lin.map((c) => [Math.sqrt(c.r), Math.sqrt(c.g), Math.sqrt(c.b)]) };
 }
 /** c (linear) times lift, its chroma times boost, snapped to the nearest palette entry in sqrt space: what the shader does. */
@@ -61,21 +67,21 @@ function snap(c, P, boost, lift) {
   return [o.r, o.g, o.b];
 }
 
-/** The building style additions of a look, before the world is built: the far boxes in its palette. */
-export function lookStyle(name) {
+/** The building style additions of a look in a city (its tag), before the world is built: the far boxes in its palette. */
+export function lookStyle(name, city) {
   const L = BUILDING_LOOKS[name];
   if (!L || !L.palette) return {};
-  const P = palette(L);
+  const P = palette(L, city);
   return { farTint: (c, st) => (st.curtain ? c : snap(c, P, L.boost, L.lift)) };
 }
 
 // ------------------------------------------------------------------ shader patches
 const V_SNAP = /* glsl */`
 uniform vec3 uLkPal[${PAL_MAX}]; uniform vec3 uLkPalQ[${PAL_MAX}]; uniform vec4 uLkSnap;
-vec3 lkNear(vec3 c) { // the palette's entry nearest c x uLkSnap.w, its chroma x uLkSnap.y
-  c *= uLkSnap.w;
+vec3 lkNear(vec3 c, float lift, float boost) { // the palette's entry nearest c x lift, its chroma x boost
+  c *= lift;
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  vec3 q = sqrt(max(vec3(0.0), l + (c - l) * uLkSnap.y));
+  vec3 q = sqrt(max(vec3(0.0), l + (c - l) * boost));
   float bd = 1e9; vec3 best = c;
   for (int i = 0; i < ${PAL_MAX}; i++) {
     if (float(i) >= uLkSnap.z) break;
@@ -83,6 +89,10 @@ vec3 lkNear(vec3 c) { // the palette's entry nearest c x uLkSnap.w, its chroma x
     if (e < bd) { bd = e; best = uLkPal[i]; }
   }
   return best;
+}
+vec3 lkShaded(vec3 c) { // Miami bakes the shade under its ledges into the tint: the entry of the lit colour, the shade kept
+  float s = max(0.02, max(c.r, max(c.g, c.b))) / 0.9;
+  return lkNear(c / s, 1.0, uLkSnap.y * 1.4) * min(1.0, s * uLkSnap.w);
 }
 `;
 const V_HEAD = /* glsl */`
@@ -93,7 +103,12 @@ ${V_SNAP}
 vec4 lkSnap(float w, vec3 tint) {
   float m = floor(w / 64.0 + 0.001), p = w - 64.0 * m;
   if (uLkSnap.x < 0.5 || abs(m - 2.0) < 0.5 || m > 3.5 || abs(p - 12.0) < 0.5 || abs(p - 14.0) < 0.5) return vec4(0.0);
-  return vec4(lkNear(textureLod(uPA, vec3(0.5, 0.5, p), 16.0).rgb * tint), 1.0);
+  vec3 c = textureLod(uPA, vec3(0.5, 0.5, p), 16.0).rgb * tint;
+#ifdef LK_SHADED
+  return vec4(lkShaded(c), 1.0);
+#else
+  return vec4(lkNear(c, uLkSnap.w, uLkSnap.y), 1.0);
+#endif
 }
 `;
 const F_HEAD = /* glsl */`
@@ -155,13 +170,14 @@ const F_CITY = 'fRough = mix(fRough, 0.9, 0.4 * stk);\n  }\n#endif\n}\n';
 const F_CITY_END = 'if (fGlass < 0.5 && !(fMode == 3 && vInfo.x > 3.5 && vInfo.x < 5.5)) fCol = mix(lkCol, fCol, uLkAge.w);\n';
 const F_LIGHT = 'reflectedLight.indirectDiffuse *= uLkShade; reflectedLight.directDiffuse *= uLkSun;';
 const F_KIT_HEAD = 'uniform vec4 uLk[16]; uniform vec4 uLkSnap; uniform vec4 uLkGlass; uniform vec3 uLkGlassHi; uniform vec3 uLkGlassLo; uniform vec3 uLkShade; uniform vec3 uLkSun; uniform float uLkNight;\n';
-// the building kit's pieces (world/BuildingKit.js): trim, frames, doors and awnings to the palette, the sheet's wear as
-// the walls' photo, shop glass as the panes
-function patchKit(sh, miss) {
+// the building kit's pieces (world/BuildingKit.js): trim, frames, doors and awnings to the palette (only brick, which
+// must match its wall, with the walls' boost: a brown door on a red wall stays brown), the sheet's wear as the walls'
+// photo, shop glass as the panes
+function patchKit(sh, shaded, miss) {
   let v = sh.vertexShader, f = sh.fragmentShader;
   v = rep(v, 'attribute vec2 aSt;', `${V_SNAP}attribute vec2 aSt;`, 'kit head', miss);
   v = rep(v, 'vColor.rgb = iB * (k == 6 ? 0.85 : 1.0); }', `vColor.rgb = iB * (k == 6 ? 0.85 : 1.0);
-  if (uLkSnap.x > 0.5 && k != 4 && k != 7 && k < 9) vColor.rgb = lkNear(vColor.rgb); }`, 'kit tint', miss);
+  if (uLkSnap.x > 0.5 && k != 4 && k != 7 && k < 9) vColor.rgb = ${shaded ? 'k > 2 ? lkShaded(vColor.rgb) : ' : ''}lkNear(vColor.rgb, k < 3 ? uLkSnap.w : 1.0, k == 1 ? uLkSnap.y : 1.0); }`, 'kit tint', miss);
   f = rep(f, 'uniform float uLamp, uNight;', `${F_KIT_HEAD}uniform float uLamp, uNight;`, 'kit fragment head', miss);
   f = rep(f, '#include <map_fragment>', `#ifdef USE_MAP
 { vec3 mn = textureLod(map, vec2(0.5), 16.0).rgb; diffuseColor.rgb *= mix(mn, texture2D(map, vMapUv).rgb, uLk[0].y) / (uLkSnap.x > 0.5 ? mn : vec3(1.0)); }
@@ -171,9 +187,9 @@ function patchKit(sh, miss) {
   f = rep(f, '#include <aomap_fragment>\n}', `#include <aomap_fragment>\n}\n${F_LIGHT}`, 'kit light', miss);
   sh.vertexShader = v; sh.fragmentShader = f;
 }
-function patchShader(sh, inst, miss) {
+function patchShader(sh, inst, shaded, miss) {
   let v = sh.vertexShader, f = sh.fragmentShader;
-  v = rep(v, 'varying vec2 vFuv; varying vec2 vWuv;', `${V_HEAD}varying vec2 vFuv; varying vec2 vWuv;`, 'vertex head', miss);
+  v = rep(v, 'varying vec2 vFuv; varying vec2 vWuv;', `${shaded ? '#define LK_SHADED\n' : ''}${V_HEAD}varying vec2 vFuv; varying vec2 vWuv;`, 'vertex head', miss);
   v = inst ? rep(v, 'vTint = iTint;', 'vTint = iTint; vLk = aPart > 0.5 ? lkSnap(iInfo.w, iTint) : vec4(0.0);', 'unit tint', miss)
     : rep(v, 'vTint = aTint;', 'vTint = aTint; vLk = lkSnap(aInfo.w, aTint);', 'tint', miss);
   f = rep(f, 'float fHash(vec2 p)', `${F_HEAD}float fHash(vec2 p)`, 'head', miss);
@@ -212,8 +228,8 @@ export function applyBuildingLook(game, name) {
   };
   U.uLkNight = W.mat.facadeSet.uniforms.uNight;
   const miss = new Set();
-  for (const [m, patch] of [...sets.flatMap((s) => [[s.facade, (sh) => patchShader(sh, false, miss)], [s.windows, (sh) => patchShader(sh, true, miss)], [s.relief, (sh) => patchShader(sh, false, miss)]]),
-    ...kits.map((k) => [k.material, (sh) => patchKit(sh, miss)])]) {
+  for (const [m, patch] of [...sets.flatMap((s) => [s.facade, s.windows, s.relief].map((m, i) => [m, (sh) => patchShader(sh, i === 1, s !== W.mat.facadeSet, miss)])),
+    ...kits.map((k) => [k.material, (sh) => patchKit(sh, k !== W.buildingKit, miss)])]) {
     if (!m) continue;
     const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey.bind(m);
     m.onBeforeCompile = (sh, r) => {
@@ -235,13 +251,14 @@ export function applyBuildingLook(game, name) {
     set(n) {
       const L = BUILDING_LOOKS[n];
       if (!L) throw new Error(`no building look '${n}' (${look.names.join(', ')})`);
-      const P = L.palette ? palette(L) : null;
+      const P = L.palette ? palette(L, game.city && game.city.tag) : null;
       U.uLkSnap.value.set(P ? 1 : 0, L.boost ?? 1, P ? P.lin.length : 0, L.lift ?? 1);
       if (P) P.lin.forEach((c, i) => { U.uLkPal.value[i].set(c.r, c.g, c.b); U.uLkPalQ.value[i].set(...P.q[i]); });
+      const { layers = {}, sizes = {} } = photo ? L : {};
       for (let i = 0; i < 16; i++) {
         const d = typeof L.detail === 'object' ? L.detail[i] : L.detail;
-        U.uLk.value[i].set((photo && L.layers && L.layers[i]) ?? i, d ?? 1, 0, 0);
-        for (const s of sets) s.uniforms.uPbrSize.value[i] = (photo && L.sizes && L.sizes[i]) ?? s.lk.sizes[i];
+        U.uLk.value[i].set(layers[i] ?? i, d ?? 1, 0, 0);
+        for (const s of sets) s.uniforms.uPbrSize.value[i] = sizes[i] ?? s.lk.sizes[i];
       }
       U.uLkAge.value.set(...(L.age || [1, 1, 1, 1]));
       U.uLkWall.value.set(...(L.wall || [0, 1, 0, 0]));

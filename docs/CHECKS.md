@@ -305,7 +305,8 @@ paints. Sample: `== atlanta: bare ground ... 219.4 ha, 28.0 % of the box`.
 
 ### `tools/checks/shots.mjs`: pictures at fixed camera poses
 
-Loads a city page once (desktop tier, 1280 x 800, no traffic, every tile loaded) and takes one picture per shot. A
+Loads a city page once (desktop tier, 1280 x 800, no traffic, every tile loaded; `--quality=mobile`, `--size=WxH`,
+`--stream`: the tiles streamed round the camera as in play, with the far city's boxes) and takes one picture per shot. A
 shot is `{ "name", "cam": [x, height, z], "look": [x, height, z], "fov", "far", "top" }`, heights above the ground;
 each city's list is `tools/checks/data/<city>-shots.json` (a view straight down, an oblique, a few street views).
 `--minimap` also saves the whole corner map; `--query` adds page flags (`&t=13` for midday). Sample:

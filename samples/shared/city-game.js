@@ -293,7 +293,7 @@ async function boot(game, tag) {
     roads: { detail: S.world.detail >= 1, ...look.roads }, // the phone tier draws the cheaper road surface
     // the desktop tier turns on the buildings' massing (Buildings.js style.massing: crowns, lobbies, piers, attic
     // parapets, base courses, entrances, mechanical floors, the street-canyon light); a city's own style can say false
-    buildings: { detailFloors: S.world.detailFloors, tileSize: S.world.buildingTile, cellSize: S.world.buildingCell, windowShadows: S.world.windowShadows, ...look.buildings, kit: bkit, style: { massing: game.desk, ...(look.buildings && look.buildings.style), ...(bLooks && bLooks.lookStyle(params.get('buildings'))) } },
+    buildings: { detailFloors: S.world.detailFloors, tileSize: S.world.buildingTile, cellSize: S.world.buildingCell, windowShadows: S.world.windowShadows, ...look.buildings, kit: bkit, style: { massing: game.desk, ...(look.buildings && look.buildings.style), ...(bLooks && bLooks.lookStyle(params.get('buildings'), city.tag)) } },
   });
   engine.addSystem(world.system({ camera, loadWeight: 6 }), 'world');
   if (city.load) city.load(game);

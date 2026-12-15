@@ -12,8 +12,8 @@ import { gradeFacades } from '../samples/nyc-night/facades.js';
 let failures = 0;
 const check = (name, ok, detail = '') => { if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); };
 
-function makeWorld(massing) {
-  const pbr = { albedo: null, normal: null, sizes: Array.from({ length: 15 }, (_, i) => 1 + i * 0.1), loaded: 9 };
+function makeWorld(massing, loaded = 9) {
+  const pbr = { albedo: null, normal: null, sizes: Array.from({ length: 16 }, (_, i) => 1 + i * 0.1), loaded };
   const set = createFacadeMaterials({ albedo: null, data: null }, pbr, { massing, relief: true });
   const kit = new BuildingKit({ kit: { pieces: {}, names: [], sheet: { map: null, normalMap: null, arm: null } }, uniforms: set.uniforms });
   const col = () => ({ value: new THREE.Color() });
@@ -27,7 +27,8 @@ const compile = (m) => {
 };
 
 const CITIES = {
-  'the engine (Atlanta, Chicago)': () => makeWorld(true),
+  'the engine (Atlanta)': () => makeWorld(true),
+  'no photo sets (Chicago)': () => makeWorld(true, 0),
   'the phone tier': () => makeWorld(false),
   'New York': () => { const w = makeWorld(false); dressWalls({ world: w }); gradeFacades({ world: w, west: { x: -1, z: 0 } }); return w; },
   Miami: () => { const w = makeWorld(true); w.plugins.push({ name: 'miamiBuildings', mats: createFacadeMaterials(w.tex.facade, w.tex.pbr), kit: w.buildingKit }); return w; },
@@ -40,7 +41,9 @@ for (const [city, make] of Object.entries(CITIES)) {
   for (const m of mats) compile(m);
   check(`${city}: every patch point found in ${mats.length} materials`, look.missing.size === 0, [...look.missing].join(', '));
   check(`${city}: programs of their own`, mats.every((m, i) => m.customProgramCacheKey() !== before[i]));
-  for (const n of look.names) look.set(n);
+  const u = mats.map((m) => compile(m).uniforms.uLk).find(Boolean);
+  const bad = look.names.filter((n) => { look.set(n); return !u.value.every((v) => Number.isInteger(v.x)) || !sets.every((s) => s.uniforms.uPbrSize.value.every((v) => typeof v === 'number' && v > 0)); });
+  check(`${city}: every look has a set and a size for each wall`, !bad.length, bad.join(', '));
   look.set('current');
   check(`${city}: 'current' puts the sets' sizes back`, JSON.stringify(sets.map((s) => s.uniforms.uPbrSize.value)) === sizes);
 }

@@ -19,6 +19,15 @@
   (two layers drawn on the GPU, sized, not blank, the tinted one at the neutral mean).
 - The dirt band at the foot of every wall (all cities) is smooth noise of the same mean darkness instead of hash cells
   that read as 20 x 11 cm blocks up close (`src/world/Buildings.js`, the facade shader and the massing's foot).
+- A trial of three other looks for the generated buildings, off unless asked for: `?buildings=stylized`, `clean` or
+  `illustrated` on any city (`samples/shared/building-looks.js`; `game.buildingLook.set(name)` switches them in the
+  page). Stylized snaps each wall's own colour to a small palette with no photo texture, clean keeps the real materials
+  and takes the patches and stains out of them, illustrated is a bold palette with ink lines and painted glass. Shader
+  and colour work on the facade materials, a city's own set of them (Miami's) and the building kit's pieces; New York
+  and Miami have palettes of their own. Same geometry, tiles and textures, nothing more downloaded. The engine's part
+  is one opt-in style hook, `farTint` (`src/world/Buildings.js`), so the far city's boxes take the same colours.
+  `test/building-looks.mjs` checks that every shader patch point is still there. COST
+- `tools/checks/shots.mjs` takes `--quality=mobile`, `--size=WxH` and `--stream` (tiles streamed as in play).
 - The road plan is let go of after the load, all but what play reads (`RoadNetwork.dropPlan`, at MapWorld's first
   update; ENGINE.md "Sectors"). It is still solved whole at load (its junctions, decks and cuts cross any tile line);
   then each part of the road surface keeps its own numbers in one Float64Array, decoded inside the tile's build steps,
