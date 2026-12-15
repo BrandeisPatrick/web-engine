@@ -12,7 +12,8 @@
 //   wall        WALLS; colour '#rrggbb' the wall as seen (for 'glass' the glass's tint); trim '#rrggbb' (cornice,
 //               courses, sills, the base) or left out
 //   windows     WINDOWS (near the car with the building kit 'arched' is round-headed, 'punched' and 'pairs' pre-war
-//               double-hung); bay: the window rhythm (m), or left out
+//               double-hung); bay: the window rhythm (m), or left out: 4 m before 1940 (each bay is a window
+//               unit of the kit, and those units are what the designs cost), else WINDOWS' own
 //   ground      'shops' | 'lobby' | 'blank'; top: 'cornice' | 'parapet' | 'crown' (a cornice and bands);
 //               ornament 0 (none) to 3 (rich): reveal depth, lintels, string courses; condition 'fine' | 'worn' | 'vacant'
 //   source      'lookup' (the pages of url, one address or a list, say so), 'data' (the map's tags) or 'inferred' (a
@@ -82,7 +83,7 @@ export function designStyle(st, d, b, h) {
   }
   const res = /^(apartments|residential|house|detached|terrace|dormitory|hotel)$/.test(b.t || '');
   st.cat = d.windows === 'garage' ? 'garage' : d.wall === 'wood' ? 'victorian' : pre && d.wall !== 'concrete' && d.wall !== 'metal' ? 'masonry' : res || d.windows === 'storey' ? 'res' : 'office';
-  st.curtain = false; st.win = win; st.bayW = d.bay || bayW; st.pbr = WALLS[d.wall] ?? PBR.CONCRETE_PANEL;
+  st.curtain = false; st.win = win; st.bayW = d.bay || (pre ? Math.max(4, bayW) : bayW); st.pbr = WALLS[d.wall] ?? PBR.CONCRETE_PANEL;
   st.floorH = { masonry: 3.7, victorian: 3.3, res: 3.1, garage: 3.1 }[st.cat] || 3.8;
   if (b.lv > 0 && h / b.lv > 2.6 && h / b.lv < 6) st.floorH = h / b.lv;
   // brick red and brown keep their own colour (their sets are not neutral): a near-white tint, darkened by wear

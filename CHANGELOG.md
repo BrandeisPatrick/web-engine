@@ -21,9 +21,13 @@
   `--missing`), cuts a city into batches (`cells`) and checks a file against the map (`check`); `test/building-designs.mjs`
   holds it in `npm test`, with no record on a building a landmark model stands in for. `tools/checks/sameness.mjs`
   measures how alike street-facing neighbours look: drawn by chance none of 45 pairs share window type, wall and
-  colour family (47 looks among 70 buildings), designed 2 of 45 (43 looks); the real district's
+  colour family (47 looks among 70 buildings), designed 1 of 45 (44 looks); the real district's
   rows of brick and stone are more alike than the dice, and chance had drawn a building's own window, wall and colour
-  family for 1 of the 70. COSTLINE `tools/checks/shots.mjs` now prints each view's draw calls and triangles.
+  family for 1 of the 70. Cost at 2268x1473, off and on alternating, six page loads each: the downtown view 13.06 to
+  13.15 ms, a view up Peachtree between the designed fronts 16.40 to 16.70 ms (the wanted 0.1 ms is kept at the first,
+  not at the second): the kit's window units, spread over all the pre-war fronts, so a pre-war bay is 4 m unless its
+  record says otherwise (with 3 m bays the second view took 0.47 ms more). `tools/checks/shots.mjs` now prints each
+  view's draw calls and triangles.
 - Chicago's materials are drawn on the GPU at load (`render/MaterialSynth.js`; ENGINE.md "Materials synthesised at
   load"). Chicago downloads no photo sets, so every facade, roof and ground layer of its texture arrays was painted in
   JS at 256 px and nearest-tiled up to 1024: bricks half a metre long, concrete in visible squares. Now each layer is

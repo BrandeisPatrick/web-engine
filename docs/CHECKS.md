@@ -313,8 +313,8 @@ each city's list is `tools/checks/data/<city>-shots.json` (a view straight down,
 `--minimap` also saves the whole corner map; `--query` adds page flags (`&t=13` for midday). Sample:
 
 ```text
-shot ellis 357 draws 3292250 triangles
-shot candler 326 draws 2946563 triangles
+shot ellis 243 draws 2829735 triangles
+shot candler 232 draws 2505440 triangles
 ```
 
 (Atlanta's `atlanta-design-shots.json`, the building designs' street views; about 7 s for two shots, with the page
