@@ -31,10 +31,10 @@ export const BUILDING_LOOKS = {
   current: { label: 'Current' },
   stylized: {
     label: 'A. Clean stylized',
-    palette: ['#f3efe6', '#e9dcc3', '#d8c8a8', '#c4b08e', '#cdd1d4', '#a7afb6', '#7f878f', '#565d66', '#ad6350', '#8c4f41',
+    palette: ['#f3efe6', '#e9dcc3', '#d8c8a8', '#c4b08e', '#cdd1d4', '#a7afb6', '#7f878f', '#565d66', '#a56a59', '#7f5347',
       '#c48a69', '#75503f', '#9fbaa3', '#e3b596', '#e8d08c', '#90b2c8', '#d09b87', '#3b4047', '#bfc2c4', '#dcd8cf'],
     cities: { miami: ['#f5f0e6', '#f3e2bd', '#f1bdb6', '#ec9a82', '#f5cba8', '#f4b68c', '#a8d8c0', '#8ecdcd', '#a8c8e6', '#dcc6ee', '#f2dc8c'], // its own pastels (the ledges, darker than any wall, fall on the mint)
-      nyc: ['#e6dcc8', '#cfc0a4', '#a99878', '#8c9198', '#636a72', '#3d424a', '#93503f', '#713c32', '#7c5c4a', '#b38d69', '#c8cbcf'] }, // limestone, brownstone, brick, soot
+      nyc: ['#e6dcc8', '#cfc0a4', '#a99878', '#8c9198', '#636a72', '#3d424a', '#8d5547', '#6b433a', '#7c5c4a', '#b38d69', '#c8cbcf'] }, // limestone, brownstone, brick, soot
     boost: 1.35, lift: 1.3, detail: 0, age: [0, 0, 0.3, 0], wall: [-0.16, 0.8, 0.14, 0], ink: ['#2c3138', 0], trimHi: '#bab5aa',
     glass: { mix: 1, env: 0.6, streak: 0, day: 0.4, hi: '#6d98bf', lo: '#26313b' }, facade: [0, 1, 0.25],
   },
@@ -48,12 +48,12 @@ export const BUILDING_LOOKS = {
   },
   illustrated: {
     label: 'C. Illustrated',
-    palette: ['#f4ebdc', '#f1c25f', '#ea8463', '#d0513c', '#8f3a2e', '#5aa59b', '#7aae73', '#6a8dc8', '#a58ac2', '#efa3ae',
+    palette: ['#f4ebdc', '#f1c25f', '#ea8463', '#d0513c', '#8f3a2e', '#5aa59b', '#6a8dc8', '#a58ac2', '#efa3ae',
       '#e3d3b6', '#cdb592', '#9aa4ae', '#7d8594', '#4b5263', '#46403f'],
     cities: { miami: ['#fff3e0', '#ffe3b3', '#ffd45e', '#ff9d8a', '#ff9db2', '#ffb07a', '#ffc793', '#62cdb0', '#4fbcc8', '#84bdf0', '#cba8f2'] },
     boost: 2.1, lift: 1.2, detail: 0, age: [0, 0, 0, 0], wall: [-0.6, 0.85, 0.2, 0], ink: ['#1b2030', 0.85], trimHi: '#1b2030',
-    glass: { mix: 1, env: 0.35, streak: 0.9, day: 0.15, hi: '#8cc4f0', lo: '#38557d' },
-    shade: [0.8, 0.88, 1.18], sun: [1.12, 1.04, 0.92], facade: [0, 0, 0],
+    glass: { mix: 1, env: 0.35, streak: 0.9, day: 0.15, hi: '#a0c6e2', lo: '#46586e' },
+    shade: [0.86, 0.92, 1.1], sun: [1.12, 1.04, 0.92], facade: [0, 0, 0],
   },
 };
 
