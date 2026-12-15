@@ -6,7 +6,7 @@
 # Every GPU step goes through gpu-run.sh at priority 1 with its own time limit; inside the lock each measurement
 # waits until the owner is not using the GPU (wait-idle.sh: if he is, the lock is given back and the check repeats
 # 90 s later, for about an hour) and no Blender or test run loads the machine (quiet.sh). npm run perf's exit code 2
-# (noise) is retried up to three times. Logs go to $TEAM_DIR/accept-<attempt>/. With PLAY_SITE=<folder> the build
+# (noise), or an update it refused for noise, is retried up to three times. Logs go to $TEAM_DIR/accept-<attempt>/. With PLAY_SITE=<folder> the build
 # is copied there afterwards (a local copy to play).
 set -uo pipefail
 N=$1; MODEL=$2; SUBJ=$3; NOTES=$4
@@ -30,7 +30,7 @@ held() { # held <command string> <log>: the command's exit code, 97 when the GPU
 for i in 1 2 3; do
   held 'timeout 1300 npm run perf -- --update --accept="$WHY"' "$LOGS/perf.log"; code=$?
   echo "perf accept run $i exit $code"
-  [ "$code" != 2 ] && break
+  [ "$code" != 2 ] && ! grep -q "refused: the run is noisy" "$LOGS/perf.log" && break # (noise next to a real problem exits 1)
 done
 [ "$code" = 97 ] && { echo "not measured: the GPU never got quiet"; exit 1; }
 [ "$code" -ge 126 ] && { echo "not measured: the run did not start"; tail -n 3 "$LOGS/perf.log"; exit 1; }
