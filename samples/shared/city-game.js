@@ -256,6 +256,8 @@ async function boot(game, tag) {
   // (a city with cuttings, roads.cut, also loads the retaining-wall kit, world/WallKit.js; ?nowalls leaves it out; the
   // desktop tier's massing, or a style's kit: 'upper', the building facade kit, world/BuildingKit.js; ?nobuildingkit leaves it out)
   const streetCity = game.desk && !flag('nostreetkit') ? STREET_KIT[city.name] : null;
+  // ?buildings=<look>: a trial of other building looks (building-looks.js; game.buildingLook.set(name) switches them)
+  const bLooks = params.get('buildings') ? await import('./building-looks.js') : null;
   const [map, [look, walls, bkit], , kit, street] = await Promise.all([
     city.map.prepare ? fetch(city.map.url).then((r) => { if (!r.ok) throw new Error(`city.json ${r.status}`); return r.json(); }).then((m) => ({ map: city.map.prepare(m) })) : { mapUrl: city.map.url },
     Promise.resolve(city.world(game)).then((l) => Promise.all([l, l.roads && l.roads.cut && !flag('nowalls') ? loadWallKit(`${import.meta.env.BASE_URL}roadside/`) : null,
@@ -291,7 +293,7 @@ async function boot(game, tag) {
     roads: { detail: S.world.detail >= 1, ...look.roads }, // the phone tier draws the cheaper road surface
     // the desktop tier turns on the buildings' massing (Buildings.js style.massing: crowns, lobbies, piers, attic
     // parapets, base courses, entrances, mechanical floors, the street-canyon light); a city's own style can say false
-    buildings: { detailFloors: S.world.detailFloors, tileSize: S.world.buildingTile, cellSize: S.world.buildingCell, windowShadows: S.world.windowShadows, ...look.buildings, kit: bkit, style: { massing: game.desk, ...(look.buildings && look.buildings.style) } },
+    buildings: { detailFloors: S.world.detailFloors, tileSize: S.world.buildingTile, cellSize: S.world.buildingCell, windowShadows: S.world.windowShadows, ...look.buildings, kit: bkit, style: { massing: game.desk, ...(look.buildings && look.buildings.style), ...(bLooks && bLooks.lookStyle(params.get('buildings'), city.tag)) } },
   });
   engine.addSystem(world.system({ camera, loadWeight: 6 }), 'world');
   if (city.load) city.load(game);
@@ -366,6 +368,7 @@ async function boot(game, tag) {
   const sp = world.getSpawn();
   game.start = city.start ? city.start(game) : { x: sp.position.x, z: sp.position.z, h: sp.headingRad };
   const D = game.dress = (city.dress && await city.dress(game)) || {};
+  if (bLooks && world.mat.facadeSet) game.buildingLook = bLooks.applyBuildingLook(game, params.get('buildings'));
   game.placeCar = (x, z, h) => game.player.reset(x, physics.getGroundHeight(x, z, 50), z, h);
   game.hideCar = () => { if (game.player.hide) game.player.hide(); else game.player.root.visible = false; };
   const canvas = renderer.domElement;

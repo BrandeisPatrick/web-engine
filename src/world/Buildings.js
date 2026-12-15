@@ -1142,6 +1142,8 @@ function facadeType(st, h, r) {
  *   designs               (opt-in, absent = none) a design file (BuildingDesign.js): a building with a record gets its
  *                         design's look (wall, colour, windows, ground floor, top, ornament) after the same draws; one
  *                         without keeps the style drawn by chance
+ *   farTint               (opt-in) (c, style) => c: recolours a far box's linear colour (farColour) to match a facade
+ *                         look's shader recolour of the walls near
  */
 export const DEFAULT_BUILDING_STYLE = {
   oldProb: () => 0.4,
@@ -1356,12 +1358,14 @@ export class BuildingBuilder {
 
   /**
    * The colour a building shows from far away (linear RGB 0..1, FarBuildings.js): its wall set's mean albedo times its
-   * tint, or its curtain wall's glass. rnd: the generator add() would get (the same style is drawn).
+   * tint, or its curtain wall's glass. rnd: the generator add() would get (the same style is drawn). style.farTint(c, st)
+   * (opt-in) recolours it as a facade look recolours the walls near (samples/shared/building-looks.js).
    */
   farColour(b, fp, rnd) {
     const st = pickStyle(b, fp.h, fp.area, rnd, { xb: fp.c[0] + this.offset.x, zb: fp.c[1] + this.offset.z }, this.style);
     const t = (st.curtain && st.glassTint) || st.tint, a = st.curtain ? FAR_GLASS : FAR_ALBEDO[st.pbr] || FAR_ALBEDO[PBR.PLAIN];
-    return [a[0] * t[0] / 255, a[1] * t[1] / 255, a[2] * t[2] / 255];
+    const c = [a[0] * t[0] / 255, a[1] * t[1] / 255, a[2] * t[2] / 255];
+    return this.style.farTint ? this.style.farTint(c, st) : c;
   }
 
   /**
