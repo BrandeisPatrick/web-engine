@@ -36,7 +36,7 @@ const CITIES = {
 for (const [city, make] of Object.entries(CITIES)) {
   const w = make(), sets = [w.mat.facadeSet, ...w.plugins.map((p) => p.mats)], sizes = JSON.stringify(sets.map((s) => s.uniforms.uPbrSize.value));
   const mats = sets.flatMap((s) => [s.facade, s.windows, s.relief]).concat(w.buildingKit.material).filter(Boolean);
-  const before = mats.map((m) => m.customProgramCacheKey());
+  const before = mats.map((m) => m.customProgramCacheKey()), text = (m) => { const c = compile(m); return c.vertexShader + c.fragmentShader; }, own = mats.map(text);
   const look = applyBuildingLook({ world: w }, 'clean');
   for (const n of look.names) { look.set(n); for (const m of mats) compile(m); }
   look.set('clean');
@@ -47,6 +47,11 @@ for (const [city, make] of Object.entries(CITIES)) {
   check(`${city}: every look has a set and a size for each wall`, !bad.length, bad.join(', '));
   look.set('current');
   check(`${city}: 'current' puts the sets' sizes back`, JSON.stringify(sets.map((s) => s.uniforms.uPbrSize.value)) === sizes);
+  // (the uniforms stay bound: three.js keeps one list for all programs of a material, so a look set again would find no table)
+  check(`${city}: 'current' is the city's own shader`, mats.every((m, i) => text(m) === own[i] && 'uLkSnap' in compile(m).uniforms));
+  look.set('stylized');
+  const { data, width } = compile(mats[0]).uniforms.uLkSnap.value.image, z = 18, o = (((z >> 3) * 64 + 21) * width + (z & 7) * 64 + 21) * 4;
+  check(`${city}: the palette table keeps a grey wall grey`, Math.max(...data.slice(o, o + 3)) - Math.min(...data.slice(o, o + 3)) < 20, data.slice(o, o + 3).join(' '));
 }
 // the far city's boxes take the palette of a look that has one, and nothing without
 {

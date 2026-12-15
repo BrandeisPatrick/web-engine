@@ -35,7 +35,7 @@ export const BUILDING_LOOKS = {
       '#c48a69', '#75503f', '#9fbaa3', '#e3b596', '#e8d08c', '#90b2c8', '#d09b87', '#3b4047', '#bfc2c4', '#dcd8cf'],
     cities: { miami: ['#f5f0e6', '#f3e2bd', '#f1bdb6', '#ec9a82', '#f5cba8', '#f4b68c', '#a8d8c0', '#8ecdcd', '#a8c8e6', '#dcc6ee', '#f2dc8c'], // its own pastels (the ledges, darker than any wall, fall on the mint)
       nyc: ['#e6dcc8', '#cfc0a4', '#a99878', '#8c9198', '#636a72', '#3d424a', '#93503f', '#713c32', '#7c5c4a', '#b38d69', '#c8cbcf'] }, // limestone, brownstone, brick, soot
-    boost: 1.6, lift: 1.3, detail: 0, age: [0, 0, 0.3, 0], wall: [-0.16, 0.8, 0.14, 0], ink: ['#2c3138', 0], trimHi: '#bab5aa',
+    boost: 1.35, lift: 1.3, detail: 0, age: [0, 0, 0.3, 0], wall: [-0.16, 0.8, 0.14, 0], ink: ['#2c3138', 0], trimHi: '#bab5aa',
     glass: { mix: 1, env: 0.6, streak: 0, day: 0.4, hi: '#6d98bf', lo: '#26313b' }, facade: [0, 1, 0.25],
   },
   clean: {
@@ -51,7 +51,7 @@ export const BUILDING_LOOKS = {
     palette: ['#f4ebdc', '#f1c25f', '#ea8463', '#d0513c', '#8f3a2e', '#5aa59b', '#7aae73', '#6a8dc8', '#a58ac2', '#efa3ae',
       '#e3d3b6', '#cdb592', '#9aa4ae', '#7d8594', '#4b5263', '#46403f'],
     cities: { miami: ['#fff3e0', '#ffe3b3', '#ffd45e', '#ff9d8a', '#ff9db2', '#ffb07a', '#ffc793', '#62cdb0', '#4fbcc8', '#84bdf0', '#cba8f2'] },
-    boost: 2.4, lift: 1.2, detail: 0, age: [0, 0, 0, 0], wall: [-0.6, 0.85, 0.2, 0], ink: ['#1b2030', 0.85], trimHi: '#1b2030',
+    boost: 2.1, lift: 1.2, detail: 0, age: [0, 0, 0, 0], wall: [-0.6, 0.85, 0.2, 0], ink: ['#1b2030', 0.85], trimHi: '#1b2030',
     glass: { mix: 1, env: 0.35, streak: 0.9, day: 0.15, hi: '#8cc4f0', lo: '#38557d' },
     shade: [0.8, 0.88, 1.18], sun: [1.12, 1.04, 0.92], facade: [0, 0, 0],
   },
@@ -77,27 +77,29 @@ export function lookStyle(name, city) {
   return { farTint: (c, st) => (st.curtain ? c : snap(...c, P, L.boost, L.lift).toArray()) };
 }
 
-// The snap as a table for the shaders: 32 x 32 x 32 colours (square roots), blue in tiles of 8 x 4, four tables below
-// each other: 0 walls, 1 a colour with its shade taken out (lkShaded), 2 the kit's trim, 3 its paint (not boosted: a
-// brown door on a red wall stays brown).
-const LUT = 32;
+// The snap as a table for the shaders, by red's and blue's share of the colour (64 steps each, so a grey stays a grey) and
+// its brightness (32 steps, in tiles of 8 x 4); four tables below each other: 0 walls, 1 a colour with its shade taken
+// out (lkShaded), 2 the kit's trim, 3 its paint (not boosted: a brown door on a red wall stays brown).
 function snapTable(L, city) {
-  const P = palette(L, city), d = new Uint8Array(256 * 512 * 4), v = (i) => (i / (LUT - 1)) ** 2;
-  [[L.boost, L.lift], [L.boost * 1.2, 1], [1, L.lift], [1, 1]].forEach(([boost, lift], t) => {
-    for (let b = 0; b < LUT; b++) for (let g = 0; g < LUT; g++) for (let r = 0; r < LUT; r++) {
-      const c = snap(v(r), v(g), v(b), P, boost, lift), o = (((t * 4 + (b >> 3)) * LUT + g) * 256 + (b & 7) * LUT + r) * 4;
-      d[o] = c.q[0] * 255 + 0.5; d[o + 1] = c.q[1] * 255 + 0.5; d[o + 2] = c.q[2] * 255 + 0.5; d[o + 3] = 255;
+  const P = palette(L, city), d = new Uint8Array(512 * 1024 * 4);
+  [[L.boost, L.lift], [L.boost * 1.4, 1], [1, L.lift], [1, 1]].forEach(([boost, lift], t) => {
+    for (let z = 0; z < 32; z++) for (let y = 0; y < 64; y++) for (let x = 0; x + y < 64; x++) {
+      const s = 3 * (z / 31) ** 2, o = (((t * 4 + (z >> 3)) * 64 + y) * 512 + (z & 7) * 64 + x) * 4;
+      const { q } = snap(s * x / 63, s * (63 - x - y) / 63, s * y / 63, P, boost, lift);
+      d[o] = q[0] * 255 + 0.5; d[o + 1] = q[1] * 255 + 0.5; d[o + 2] = q[2] * 255 + 0.5; d[o + 3] = 255;
     }
   });
-  const t = new DataTexture(d, 256, 512); // RGBA8, nearest, no mips
+  const t = new DataTexture(d, 512, 1024); // RGBA8 (square roots), nearest, no mips
   t.needsUpdate = true;
   return t;
 }
 const snapGlsl = (L) => /* glsl */`
 uniform highp sampler2D uLkSnap;
 vec3 lkNear(vec3 c, int table) {
-  ivec3 i = ivec3(sqrt(clamp(c, 0.0, 1.0)) * ${(LUT - 1).toFixed(1)} + 0.5);
-  vec3 p = texelFetch(uLkSnap, ivec2((i.z & 7) * ${LUT} + i.x, (table * 4 + (i.z >> 3)) * ${LUT} + i.y), 0).rgb;
+  float s = max(1e-4, c.r + c.g + c.b);
+  ivec3 i = ivec3(vec3(c.rb / s * 63.0, min(1.0, sqrt(s / 3.0)) * 31.0) + 0.5);
+  i.y = min(i.y, 63 - i.x);
+  vec3 p = texelFetch(uLkSnap, ivec2((i.z & 7) * 64 + i.x, (table * 4 + (i.z >> 3)) * 64 + i.y), 0).rgb;
   return p * p;
 }
 vec3 lkShaded(vec3 c) { // Miami bakes the shade under its ledges into the tint: the entry of the lit colour, the shade kept
@@ -193,6 +195,7 @@ function patchKit(sh, L, shaded, miss) {
     v = rep(v, 'vColor.rgb = iB * (k == 6 ? 0.85 : 1.0); }', `vColor.rgb = iB * (k == 6 ? 0.85 : 1.0);
   if (k != 4 && k != 7 && k < 9) vColor.rgb = ${shaded ? 'k > 2 ? lkShaded(vColor.rgb) : ' : ''}lkNear(vColor.rgb, k == 1 ? 0 : k < 3 ? 2 : 3); }`, 'kit tint', miss);
   }
+  if (L.palette) v = rep(v, 'vStripe = iC;', 'vStripe = aMat > 7.5 && aMat < 8.5 ? lkNear(iC, 3) : iC;', 'kit stripes', miss);
   f = rep(f, 'uniform float uLamp, uNight;', 'uniform float uLkNight; uniform float uLamp, uNight;', 'kit fragment head', miss);
   f = rep(f, '#include <map_fragment>', d ? `#ifdef USE_MAP\ndiffuseColor.rgb *= mix(textureLod(map, vec2(0.5), 16.0).rgb, texture2D(map, vMapUv).rgb, ${fl(d)});\n#endif` : '', 'kit sheet', miss);
   f = rep(f, '#include <normal_fragment_maps>', d ? `#include <normal_fragment_maps>\nnormal = normalize(mix(nonPerturbedNormal, normal, ${fl(d)}));` : '', 'kit relief', miss);
@@ -241,8 +244,8 @@ export function applyBuildingLook(game, name) {
     const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey.bind(m);
     m.onBeforeCompile = (sh, r) => {
       prev.call(m, sh, r);
+      Object.assign(sh.uniforms, U); // for 'current' too: three.js keeps one list of uniforms for all of a material's programs
       if (look.current === 'current') return;
-      Object.assign(sh.uniforms, U);
       patch(sh, BUILDING_LOOKS[look.current], shaded, miss);
       if (miss.size) console.warn(`[building-looks] patch points missing: ${[...miss].join(', ')}`);
     };
