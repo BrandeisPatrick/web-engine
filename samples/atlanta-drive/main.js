@@ -16,6 +16,7 @@ import { cityFleet, drivable } from '../shared/fleet.js';
 import { ATL, ATL_TIME, atlantaWorld, prepareAtlanta, atlantaPostFX, dressAtlanta } from './dress.js';
 import { atlantaBench } from './poses.js';
 import { HUD, applyTheme } from './hud.js';
+import EDGES from './edges.json'; // the designed road ends (world/Edges.js; a box map ignores them)
 
 const F = cityFleet('atlanta-drive'); // Atlanta's Blender cars (samples/shared/fleet.js)
 
@@ -39,7 +40,7 @@ startCity({
         postfx: { ssr: false, volumetric: { scale: 0.25, steps: 10, maxDistance: 260, intensity: 0.45, density: 1 } },
         lights: { clustered: false }, // the lamps are off at this hour: the headlights' one spot light
         // occlusion off: measured, it saves nothing here (open streets and a freeway hide little) and costs main-thread time
-        world: { streamRadius: 900, streamSpawn: 600, traffic: 110, trafficHd: { count: 8, radius: 40, tris: 320000, midCount: 24, midRadius: 90, midTris: 230000, parked: true }, occlusion: false },
+        world: { streamRadius: 900, streamSpawn: 600, trafficHd: { count: 10, radius: 50, tris: 450000, midCount: 32, midRadius: 120, midTris: 440000, parked: true }, occlusion: false },
         // trees: the most drawn (the vegetation's default 12,000 left the parks' last and the bare ground's woods out)
         atl: { textures: 'textures', pbrSize: 2048, treeShadows: true, treeHero: true, casterHeight: 320, trees: 16000 },
       },
@@ -47,7 +48,11 @@ startCity({
         engine: { maxPixelRatio: 1.25, adaptiveResolution: true },
         shadows: { cascades: 1, kernel: 'fast', singleMapSize: 1024, single: 100 },
         lights: { clustered: false },
-        world: { streamRadius: 450, streamSpawn: 400, traffic: 36, trafficHd: { count: 0, midCount: 8, midRadius: 30, parked: true } },
+        // a 5 km map: 400 m building tiles (not 770 m: the map's own size over a 7 x 7 grid), their towers seen as far as
+        // before, no shadow from the window units and the loose props (the shells' and the ground's cover them at 1024),
+        // 350 m detail cells (the near level switches nearer its real distance), no railings past 800 m, signal lenses
+        // past 700 m or sidewalks and structures past 1.5 km (under a pixel), no edge past 1 km
+        world: { streamRadius: 450, streamSpawn: 400, buildingTile: 400, heightReach: 4, windowShadows: false, looseShadows: false, buildingCell: 350, farCull: { rails: 800, structures: 1500, edges: 1000, lenses: 700 }, trafficHd: { count: 0, midCount: 12, midRadius: 45, parked: true } },
         // phones: trees without shadows, a shorter shadow reach (the triangle budget)
         atl: { textures: 'textures-512', pbrSize: 512, treeShadows: false, treeHero: true, casterHeight: 160 },
       },
@@ -59,10 +64,13 @@ startCity({
   // ---------------------------------------------------------------- the city
   map: { url: `${ATL}map/city.json`, prepare: prepareAtlanta },
   landmarks: `${ATL}landmarks/`, // the six hand-built buildings (samples/shared/city-landmarks.js)
+  signs: `${ATL}signs/`, // its brands and places (names.json; world/Signs.js): the shop fronts, the towers' names
   time: ATL_TIME,
-  world: atlantaWorld,
+  world: async (game) => ({ ...(await atlantaWorld(game)), edges: { designed: EDGES.ends } }),
   models: ({ desk }) => (desk ? F.types : F.cars.map((c) => c.type)), // phones: only the car the player drives
-  traffic: ({ desk }) => ({ mix: { pickup: 0.08, bus: 0.03, police: 0.02, ...F.mix() }, area: { recycleRadius: desk ? 340 : 260, spawnRadius: desk ? 270 : 200 } }),
+  // the Blender cars only (the box truck and bus have no close-up model); how many, and the far cars along the freeways
+  // to the horizon (world/FarTraffic.js), per tier: CITY_TRAFFIC in samples/shared/fleet.js
+  traffic: () => ({ mix: F.mix() }),
   postfx: atlantaPostFX,
   dress: dressAtlanta,
   // ---------------------------------------------------------------- the drive

@@ -3,10 +3,15 @@
 // no step a wheel meets over LIMIT.step and no change of grade over a car length over LIMIT.grade. The places found and
 // not fixed yet are listed in KNOWN with the reason and printed, not judged; in Atlanta's cutting a place is judged
 // against CUT_LIMIT instead (two ramps' pavings side by side at different heights, a ramp leaving the main line at its
-// gore: printed). Where a wheel reads another height than the road drawn under it is printed (counts), not judged. One map with --city=<name> [--map=<city.json>] (npm run map:check).
+// gore: printed). Where a wheel reads another height than the road drawn under it is printed (counts), not judged.
+// Rule 1.13 too (bends in tools/road-smoothness.mjs): a main road's centre line (motorway to tertiary, a class with
+// BENDS.km or more) bends over ALIGN.bend degrees in a metre at most BENDS.main times a km; the other classes and the
+// notches (two ways' ends meeting on different lines) are printed. One map with --city=<name> [--map=<city.json>]
+// (npm run map:check).
 // Run: node --import ./test/helpers/dom-shim.mjs test/road-smoothness.mjs
-import { checkMapSmoothness, places, SMOOTH } from '../tools/road-smoothness.mjs';
+import { checkMapSmoothness, places, SMOOTH, bends } from '../tools/road-smoothness.mjs';
 import { mapCities } from './helpers/cities.mjs';
+import { ALIGN } from '../src/world/standard.js';
 import { prepareAtlanta, ATL_ROADS } from '../samples/atlanta-drive/dress.js';
 import { CHI_ROADS } from '../samples/chicago-drive/dress.js';
 
@@ -18,35 +23,39 @@ const CITIES = { // each with its game's road options: the decks' heights and th
 };
 /** Largest step a wheel meets (m) and change of grade over SMOOTH.car m (standard 1.12). */
 const LIMIT = { step: 0.01, grade: 0.05 };
-/** Atlanta's cutting until its ramps' overlaps and gores are rounded (was not judged: 216 cm steps, 138 % changes of grade). */
-const CUT_LIMIT = { step: 0.07, grade: 0.1 };
+/**
+ * Bends per km of a main road's centre line (rule 1.13): before the easing Chicago's tertiary roads had 5.5, Miami's
+ * trunk roads 4.9, Atlanta's trunk and tertiary roads 4.1 and 3.7; after it at most 1.6 (Miami's trunk roads: corners
+ * left as mapped beside a building).
+ */
+const BENDS = { main: 3, km: 1, classes: /^(motorway|trunk|primary|secondary|tertiary)$/ };
+/** Atlanta's cutting until its ramps' overlaps and gores are rounded (was not judged: 216 cm steps, 138 % changes of grade; then 7 cm, 10 %). */
+const CUT_LIMIT = { step: 0.05, grade: 0.1 };
 /**
  * Places found and not fixed yet: { city: { step|grade: [[x, z, reason]] } } in the bake frame (a place within 6 m is
- * matched). Two decks drawn over each other at different heights where a ramp leaves, or where two pieces meet on a bend
- * (the wheel rides the higher one, then drops off its edge); a kink where three deck pieces meet (each piece's curve
- * ends there); a climb held between its foot and a crossing at its top (no room to round it further); another deck's
- * barrier collider standing in a lane; the outer corner of a service drive's sharp bend (drawn past the paving the
- * physics reads, which ends round).
+ * matched). Two decks drawn over each other at different heights where a ramp leaves (the wheel rides the higher one,
+ * then drops off its edge); a bend on a steep deck (the segments either side part off the centre); a kink where three
+ * deck pieces meet (each piece's curve ends there); a sharp turn between two deck pieces; the outer corner of a service
+ * drive's sharp bend (drawn past the paving the physics reads, which ends round).
  */
 const OVER = 'two decks drawn over each other where a ramp leaves', MEET = 'a kink where three deck pieces meet';
-const JOINT = 'two deck pieces meeting on a bend, each end square to its own piece', BOX = 'a lower deck\'s barrier collider in the lane';
+const STEEP = 'a bend on a 7 % deck: the segments either side part off the centre';
 const BEND = 'the outer corner of a service drive\'s sharp bend, drawn past the paving the physics reads';
-const PARK = 'Park Avenue: 6.2 m up in 58 m to the crossing at its top, rounded only part of the way';
+const TURN = 'a street deck turning 78 degrees into a narrower service deck: their square ends overlap at two heights (mitred, the wider end stood open beside the narrower)';
 const KNOWN = {
   nyc: {
-    step: [[-664.3, -163.4, OVER], [-658.2, -161.8, OVER], [697, 566.8, PARK], [668.6, 617.9, PARK]],
-    grade: [[700.2, 568.3, PARK], [670.1, 618.5, PARK], [-560.2, -119.1, MEET], [-563.3, -112.3, MEET], [-570.3, -101.1, MEET], [-653.2, -163.4, MEET]],
+    step: [[-669.2, -161.7, STEEP], [-687, -157.2, OVER]],
+    grade: [[-560.2, -119.1, MEET], [-563.3, -112.3, MEET], [-570.3, -101.1, MEET]],
   },
   chicago: {
-    step: [[-700.9, 1420.8, OVER], [1209.2, -130.6, BOX], [1213.9, -134.4, BOX], [1195.1, -119.4, BOX], [1199.9, -123, BOX], [1186.3, -111.8, BOX], [1219.7, -139.1, BOX], [1226.2, -144.5, BOX], [1294.2, -170.5, BOX], [1290.3, -164.7, OVER], [1221.2, -149.7, OVER], [1278.2, -154.9, JOINT]],
-    grade: [[-703.9, 1422.5, OVER], [-794.3, -735.8, 'West Kinzie Street: a short deck already at its steepest grade, its foot rounded only part of the way']],
+    step: [[-700.9, 1420.8, TURN]],
+    grade: [[-703.9, 1422.5, TURN]],
   },
   miami: {
-    step: [[-607.8, 474.7, OVER], [-600.6, 470.9, OVER], [-615.9, 479, OVER], [-623.6, 483, OVER], [-590.7, 450.6, JOINT], [-587.9, 459.3, JOINT]],
     grade: [[-454, 448.3, MEET]],
   },
   atlanta: {
-    step: [[1148.7, 550.7, OVER], [1141.1, 550.7, OVER], [1125.4, 547.7, OVER], [1108.8, 711.5, JOINT], [-292.1, 541.8, 'a garage ramp held level over a crossing up to where it comes down'], [1132.3, 695.8, JOINT], [1112.4, 692, JOINT],
+    step: [[1145.7, 548.6, OVER], [-292.1, 541.8, 'a garage ramp held level over a crossing up to where it comes down'],
       [-541.5, 1358.5, BEND], [-548.1, 1324.9, BEND], [-1177, -348, BEND], [-575.2, 1129, BEND]],
     grade: [[-293.7, 544.5, 'a garage ramp held level over a crossing up to where it comes down']],
   },
@@ -75,6 +84,11 @@ for (const { city, file } of mapCities(Object.keys(CITIES))) {
     const what = kind === 'step' ? `no step over ${LIMIT.step * 100} cm` : `no change of grade over ${LIMIT.grade * 100} % in ${SMOOTH.car} m`;
     log(`${bad.length ? 'FAIL' : 'PASS'}  ${city}: ${what} (${bad.length} places${bad.length ? ': ' + bad.slice(0, 8).map((p) => `${unit(p)} ${p.bridge ? 'deck' : 'ground'} ${p.name} at (${p.x}, ${p.z})`).join('; ') : ''})`);
   }
+  const b = bends(r.world), per = ([g, G]) => `${g} ${(G.bends / G.km).toFixed(2)} (${G.km.toFixed(0)} km)`;
+  const judged = ([g, G]) => BENDS.classes.test(g) && G.km >= BENDS.km, main = Object.entries(b.groups).filter(judged), over = main.filter(([, G]) => G.bends / G.km > BENDS.main);
+  failures += over.length ? 1 : 0;
+  log(`${over.length ? 'FAIL' : 'PASS'}  ${city}: main roads under ${BENDS.main} bends over ${ALIGN.bend} deg in a metre per km (${main.map(per).join(', ')})`);
+  log(`      ${city}: the other classes: ${Object.entries(b.groups).filter((e) => !judged(e)).map(per).join(', ')}; ${b.notches.length} notches (not judged)`);
   const off = places(r.bumps.drawn).filter((p) => p.v !== null && Math.abs(p.v) > 0.05);
   log(`      ${city}: ${off.length} places where a wheel reads over 5 cm off the road drawn (not judged): ${off.slice(0, 4).map((p) => `${p.v.toFixed(2)} m at (${p.x}, ${p.z})`).join('; ')}`);
 }

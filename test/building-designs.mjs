@@ -9,7 +9,6 @@ import { designFor } from '../src/world/BuildingDesign.js';
 import { FACADE, PBR } from '../src/world/FacadeTextures.js';
 import { hashStr, mulberry32 } from '../src/world/geom.js';
 import { checkDesigns, cityDesigns, footprints } from '../tools/building-designs.mjs';
-import { ATL_STYLE } from '../samples/atlanta-drive/dress.js';
 
 let failures = 0;
 const check = (name, ok, got = '') => { if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${got !== '' ? `  (${got})` : ''}`); };
@@ -21,12 +20,13 @@ for (const city of cities) {
   check(`${city}: ${designs.records.length} records well formed, each on the map`, bad.length === 0, bad.slice(0, 3).join('; '));
 }
 
-// the style with and without the designs, for every Atlanta footprint, from MapWorld's seed
+// the style with and without the designs, for every Atlanta footprint, from MapWorld's seed (a downtown's rules)
+const RULES = { oldProb: () => 0.3, victorianProb: () => 0.02, storeProb: { prewar: 0.8, other: 0.5, curtain: 0.4 } };
 const { map, designs } = cityDesigns('atlanta');
 let same = 0, kept = 0, designed = 0, draws = 0;
 for (const f of footprints(map)) {
   const seed = () => mulberry32(((hashStr(f.n) * 1e9) ^ (f.i * 2654435761)) >>> 0), ctx = { xb: f.c[0], zb: f.c[1] };
-  const r0 = seed(), r1 = seed(), s0 = buildingStyle(f.b, f.h, f.area, r0, ctx, ATL_STYLE), s1 = buildingStyle(f.b, f.h, f.area, r1, ctx, { ...ATL_STYLE, designs });
+  const r0 = seed(), r1 = seed(), s0 = buildingStyle(f.b, f.h, f.area, r0, ctx, RULES), s1 = buildingStyle(f.b, f.h, f.area, r1, ctx, { ...RULES, designs });
   if (r0() === r1()) draws++;
   if (designFor(designs, f.n, f.c[0], f.c[1])) designed++;
   else { kept++; if (JSON.stringify(s0) === JSON.stringify(s1)) same++; }
@@ -34,7 +34,7 @@ for (const f of footprints(map)) {
 check('the style draws the same number of random values with or without a record', draws === footprints(map).length, `${draws} of ${footprints(map).length}`);
 check('every building without a record keeps exactly its style', same === kept && kept > 1500, `${same} of ${kept}; ${designed} designed`);
 
-const style = (name) => { const f = footprints(map).find((q) => q.n === name); return buildingStyle(f.b, f.h, f.area, mulberry32(1), { xb: f.c[0], zb: f.c[1] }, { ...ATL_STYLE, designs }); };
+const style = (name) => { const f = footprints(map).find((q) => q.n === name); return buildingStyle(f.b, f.h, f.area, mulberry32(1), { xb: f.c[0], zb: f.c[1] }, { ...RULES, designs }); };
 const candler = style('Candler Building'), equitable = style('Equitable Building'), library = style('Atlanta Central Library');
 check('the Candler Building: pre-war stone, paired windows, shops, a cornice', candler.prewar && candler.pbr === PBR.GRANITE && candler.win === FACADE.PAIR && candler.store && candler.cornice);
 check('the Equitable Building: a dark curtain wall of its era (spandrel panels)', equitable.curtain && equitable.glassVariant === 2 && Math.max(...equitable.glassTint) < 40, equitable.glassTint);

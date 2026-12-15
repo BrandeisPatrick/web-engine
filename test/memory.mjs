@@ -28,6 +28,10 @@ const upload = (g) => { for (const k in g.attributes) g.attributes[k].onUploadCa
   inst.geometry.setAttribute('aBrake', new THREE.InstancedBufferAttribute(new Float32Array(4), 1)); upload(inst.geometry);
   check('instanced mesh: per-vertex arrays dropped after upload, instance matrices and per-instance attributes kept', inst.geometry.attributes.position.array.byteLength === 0 && inst.instanceMatrix.array.byteLength === 64 * 4 && inst.geometry.attributes.aBrake.array.byteLength === 16);
   check('a second sweep finds nothing new', releaseStaticGeometry(root) === 0);
+  const bm = () => { const b = new THREE.BatchedMesh(1, 24, 36, new THREE.MeshBasicMaterial()); b.addInstance(b.addGeometry(new THREE.BoxGeometry(1, 1, 1))); return b; };
+  const batch = bm(), done = bm(); done.geometry.userData.ownArrays = true; const rb = new THREE.Group(); rb.add(batch, done);
+  releaseStaticGeometry(rb); upload(batch.geometry); upload(done.geometry);
+  check('a BatchedMesh keeps its arrays unless finished (ownArrays: TileBatch, WallKit), which hands them back', batch.geometry.attributes.position.array.byteLength > 0 && done.geometry.attributes.position.array.byteLength === 0 && done.geometry.index.array.byteLength === 0);
   check('filter can keep a mesh', (() => { const r = new THREE.Group(); const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial()); r.add(m); return releaseStaticGeometry(r, { filter: () => false }) === 0 && !m.geometry.userData.cpuReleased; })());
 }
 {

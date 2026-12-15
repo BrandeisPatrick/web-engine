@@ -8,10 +8,10 @@
       "steps": [["ground", "residential -735,33>-714,45", "residential -728,-57>-750,-69"]]
     },
     {
-      "says": "the Park Avenue Viaduct's ramp climbs from East 40th Street on a fill and bridges East 41st Street, the one-storey shop at 90 East 42nd Street and East 42nd Street",
-      "builds": "one deck from East 40th Street: it climbs over East 41st Street, clears the shop's roof and East 42nd Street",
-      "why": "the map's bridge starts on the ground 16 m before East 41st Street, where no deck can clear the street or the shop behind it",
-      "steps": [["extend", "primary 696,575>749,479", "primary 671,619>696,575"]]
+      "says": "the Park Avenue Viaduct's ramp climbs from East 40th Street on a fill and bridges East 41st Street, the one-storey shop at 90 East 42nd Street and East 42nd Street, carrying Park Avenue round Grand Central Terminal; the ground falls toward the terminal, which gives the climb its room",
+      "builds": "Park Avenue's centre lanes on the ground from East 40th Street to East 41st Street, where they end at a junction; north of it the plaza and the shop at street level, as in the city; no deck",
+      "why": "on flat ground the deck has to rise 6.2 m (a street's clear height and the deck's depth) in the 58 m from East 40th Street to the edge of East 41st Street: 11.7 % at least to round its foot and its top within rule 1.12, at the 12 % ceiling and past rule 2.1b's 10 %; with no terminal on the map it only led to the map's edge just past East 42nd Street",
+      "steps": [["extend", "primary 696,575>749,479", "primary 671,619>696,575"], ["ground", "primary 671,619>749,479"], ["end", "primary 671,619>749,479", "residential 622,515>750,587"], ["drop", "primary 750,474>749,479"]]
     },
     {
       "says": "the viaduct's west leg comes in at the map's north-east edge, runs round the west side of the terminal and leaves again at the east edge",

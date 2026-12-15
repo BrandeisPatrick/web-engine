@@ -22,7 +22,7 @@ import * as THREE from 'three';
 import { FACADE, PBR } from './FacadeTextures.js';
 import { clamp } from './geom.js';
 
-export const STYLES = ['victorian', 'romanesque-revival', 'chicago-school', 'beaux-arts', 'renaissance-revival', 'gothic-revival',
+export const STYLES = ['victorian', 'romanesque-revival', 'early-skyscraper', 'beaux-arts', 'renaissance-revival', 'gothic-revival',
   'georgian-revival', 'commercial', 'art-deco', 'moderne', 'mid-century-modern', 'brutalist', 'postmodern', 'contemporary',
   'contemporary-glass', 'industrial', 'craftsman'];
 /** wall -> the PBR set (designStyle picks the facade's category from the era, use and windows) */

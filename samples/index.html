@@ -34,7 +34,7 @@
   </style>
 </head>
 <body>
-  <main>
+  <main hidden>
     <h1>Pick a city to drive</h1>
     <p>Only the city you pick is downloaded; the browser keeps it for next time.</p>
     <div id="cities"></div>
@@ -47,7 +47,9 @@
     </div>
   </main>
   <script type="module">
-    import { CITIES } from './shared/cities.js'; // plain data: no engine on this page
+    import { CITIES, FOCUS } from './shared/cities.js'; // plain data: no engine on this page
+    if (FOCUS) location.replace(`./${FOCUS}/${location.search}`); // one city in focus: no picker
+    else document.querySelector('main').hidden = false;
     const list = document.getElementById('cities');
     for (const c of CITIES) {
       const live = c.mb !== null, el = document.createElement(live ? 'a' : 'div');

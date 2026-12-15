@@ -27,7 +27,7 @@ function makeSim(signal = false) {
   const st = { base: 'primary', hw: 4, parkW: 0, lanes: 2, oneway: true, markings: 1 };
   const roads = [{ pts: [[0, 0], [0, -800], [0, -1600]], st }];
   if (signal) roads.push({ pts: [[-400, -800], [0, -800], [400, -800]], st: { ...st, base: 'secondary' } });
-  const sim = new TrafficSim({ roads, signals: signal ? [{ x: 0, z: -800, a: [0, -1], b: [1, 0], si: 0, offset: 0 }] : [], groundAt: () => 0, seed: 3, count: 4, recycleRadius: 1e5, spawnRadius: 50 });
+  const sim = new TrafficSim({ roads, signals: signal ? [{ x: 0, z: -800, a: [0, -1], b: [1, 0], ha: 4, hb: 4, si: 0, offset: 0 }] : [], groundAt: () => 0, seed: 3, count: 4, recycleRadius: 1e5, spawnRadius: 50 });
   sim.build();
   for (const v of sim.vehicles) { v.active = false; if (sim.lanes[v.lane]) sim.lanes[v.lane].veh = sim.lanes[v.lane].veh.filter((u) => u !== v); }
   sim._touched.length = 0;

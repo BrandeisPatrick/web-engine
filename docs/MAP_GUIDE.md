@@ -36,7 +36,7 @@ judged gate fails.
 ### 2. Bake from OpenStreetMap
 
 ```bash
-node tools/bake-map.mjs --lat 33.7606 --lon -84.3905 --box -1400,-1400,1400,1400 --bridge-ext 0,0 \
+node tools/bake-map.mjs --lat 33.7606 --lon -84.3905 --box -1400,-1400,1400,1400 \
   --out samples/public/<city>/map/city.json --dry-run      # the plan; drop --dry-run to bake
 ```
 
@@ -63,6 +63,72 @@ again and takes the streets' sidewalks out to the building line (standard rule 1
 edits stay. Atlanta and New York were updated this way on 7 December 2026 (their land use on 8 December, Atlanta's tracks too); run
 `map:check` after it, as after a bake.
 
+#### Shapes: growing a map past its box
+
+A map grows by **parts** drawn round what a driver needs, not by a bigger box. They live in
+`samples/<city>-drive/area.json` (Atlanta's: [docs/cities/atlanta.md](cities/atlanta.md) section 2), in bake-frame
+metres:
+
+```json
+{ "parts": [ { "name": "Core", "kind": "core" },
+             { "name": "Midtown", "kind": "district", "ring": [[60, -1385], [843, -1385], [40, -1700]] },
+             { "name": "Downtown Connector", "kind": "corridor", "ref": "I 75;I 85", "line": [[436, 1400], [22, -1190]], "drive": 120, "backdrop": 500 },
+             { "name": "I-20 interchange", "kind": "district", "circle": [60, 1800, 420] } ],
+  "starts": [ { "name": "Downtown", "p": [1155.5, 650], "h": -0.046 } ] }
+```
+
+- `core`: the map's box (`--box` / `--size`). A `district` is a `ring` or a `circle` `[x, z, r]`.
+- A `corridor` is every point within `drive` m of its centre lines, fetched in two passes: first the highway's own main
+  carriageways (`ref`, several apart by `;`; motorway to secondary, no ramps) that run along the drawn `line` between its
+  ends, then the 900 m pieces along them. Where none of them runs near the drawn line (a corridor that turns down
+  another street), the drawn line is the centre. `backdrop` is read by nothing yet.
+- `starts`: named places to start, `h` the spawn heading (0 faces -Z, positive turns left).
+
+```bash
+node tools/bake-map.mjs --lat ... --lon ... --box ... --area samples/<city>-drive/area.json --out <city.json>  # a fresh bake of the whole
+node tools/bake-map.mjs --area samples/<city>-drive/area.json --add samples/public/<city>/map/city.json         # stitch the new parts onto a baked map
+```
+
+`--area` bakes the union of the parts: its outline (`charted`), and only the 900 m pieces it touches are fetched. Roads
+and tracks are cut where they leave it, areas touching it are kept whole, buildings whose centre is within 30 m of it
+kept. `--add` is how a map grows: its roads, buildings, edits and every coordinate stay as they are, byte for byte
+(but one: where its edge cut a way under 0.5 m short of a junction, that end moves onto the junction, so no piece is
+left shorter than a road's mitre); the parts are baked outside its charted area (its outline, or its box for a map baked without `--area`); a way the
+map cut at its edge goes on from that cut point (a new piece whose end on the edge meets no way of its class there,
+because an edit dropped it, is left out); the new roads are fitted between the new buildings and the map's own (the
+map's own are not raised). Run it again with more parts to grow further; with nothing new it changes nothing. A map
+with a coast whose outer square must grow is refused: re-bake its coast first. Then run its `map-edits.json` again
+(`tools/map-edits.mjs`) for the new parts' edits, and the gates.
+
+A map baked with `--area` is `city.json` v2, these fields added:
+
+| Field | What it is |
+|---|---|
+| `bounds`, `size` | the box round everything charted, its longer side |
+| `outer` | at least that box plus 1 km each way |
+| `charted` | the outline: outer rings `[[x, z], ...]`, counter-clockwise seen from above (signed area < 0 in x, z), no holes. A map without it is charted to its `bounds` |
+| `parts` | `[{ name, kind, ref? }]` |
+| `ends` | where a drivable road leaves the charted area: `[{ p, h, c, n? }]`, `h` the road's heading there facing out, `c` its class, `n` its name (`tools/map-edits.mjs` writes them again after it drops ways) |
+| `starts` | `[{ name, p, h }]` from `area.json` |
+| `ground` | `land`, or `water` where the map has coast |
+
+#### Facilities
+
+Every bake (and `--update`, `--add`) keeps what the places are, beside `uses`, from the `facilities` job (OpenStreetMap
+`amenity`, `shop`, `tourism`, `healthcare`, `leisure` apart from parks, `office`, `advertising`, bus stops, stations and
+platforms). A kind is the tag's value (`cafe`, `supermarket`, `hotel`, `bus_stop`), the key where the value is `yes`.
+
+| Field | What it is |
+|---|---|
+| a building's `f` | the kinds in it: its own tags' and those of the points inside its footprint, `["cafe", "pharmacy"]` |
+| `pois` | `[[x, z, kind]]`: a point in no building (benches, bus stops, kiosks). No names: shops are brands |
+| `grounds` | `[{ p, hl?, k, n? }]`: a facility's own ground of 200 m2 or more, not a building (a campus, hospital, stadium, school) |
+| `stations` | `[{ p, k, m?, n? }]`: `k` `station` or `halt`, `m` the mode (`subway`, `light_rail`, `train`, `tram`) |
+| `platforms` | `[{ p, a?, m? }]`: a line, or a ring with `a: 1`; bus platforms are bus stops |
+
+A real name in `n` is data, as a building's: what a sign or the corner map shows is the game's choice, and
+universities, hospitals, hotels and companies get invented names there.
+
 **Gate:** `npm run map:check -- <city.json> --only=real-map` reads the real roads of the same box and walks each one
 every 4 m. Nothing should be cut or narrowed that is not on purpose, and no freeway piece of ours should lie where
 the real map has no road.
@@ -79,6 +145,21 @@ lanes: the building over it is raised instead. Widths come from `roadStyle()` an
 narrower than its section, no freeway narrower than its lanes, every motorway end meets a road or the map's edge,
 no car-park lane, no building more than 1.5 m into a paved width.
 
+Then `tools/align-roads.mjs` (run by the bake after the fit; run it alone on a map baked before it: `node
+tools/align-roads.mjs <city.json>`) eases the map's corners into curves ([standard 1.13](WORLD_STANDARD.md#1-roads)):
+each corner spread along its road over up to 40 to 120 m by class, the line moved at most 1 m (2 m on freeways),
+junction nodes and way ends kept exactly, so the edit list still finds its ways (service ways and decks keep their
+lines). It marks the map `aligned` and runs once; adding an area (`--add`) eases the new roads only. Run it before the
+gates below: the road lines it draws are what the bridges, the cutting, the overlaps and the rail crossings are built
+from. Where easing a road breaks a gate that no rule of the tool foresees (in Atlanta, a street and a carriageway
+beside the cutting moved the heights it solves, and a ramp's eased edge lost its rails over 40 m), a `mapped` step in
+the city's edit list keeps that road's route on the mapped line; the tool and the bake read the list themselves
+(section 4). Gzipped, it added 8.3 % to Atlanta's map (43 KB), 3 to 4 % to Chicago's and Miami's and under 1 % to New
+York's.
+
+**Gate:** the `smooth` gate's bends (`test/road-smoothness.mjs`): no main road (motorway to tertiary) with more than
+3 bends of 5 degrees in a metre per km; links, streets and the notches are printed.
+
 ### 4. Design by logic: a rule first, an edit only where no rule fits
 
 The real map is the reference, not a list of ways that must each be built ([standard, rule 0](WORLD_STANDARD.md)).
@@ -91,7 +172,10 @@ Where a piece cannot be built so that it makes sense, decide in this order:
    covered freeway leaves): only for what is true of that city's data alone.
 3. **A per-place edit** in the city's `samples/<city>-drive/map-edits.json`, applied by
    `node tools/map-edits.mjs <city.json> <edits.json>`: drop a way, build a bridge way on the ground, join two crossing
-   ways, end a way at a junction, set a ramp's lanes. Each edit says what the map says, what the game builds and why.
+   ways, end a way at a junction, set a ramp's lanes, redraw a way along new points between two junctions (`shape`:
+   an exit the mapped line leaves no room for), leave out the part of a way between two points (`gap`: a trail where
+   it meets a cutting), keep a way's route on the line the map draws (`mapped`: read by `tools/align-roads.mjs`, so
+   it holds through a re-bake). Each edit says what the map says, what the game builds and why.
    Atlanta keeps 14 of its map's 29 ramps this way.
 
 An edit names a way by its class and its two ends rounded to the metre (`motorway_link 1150,346>1146,252`). It
@@ -113,6 +197,7 @@ gate is one entry):
 | `bridges` | Bridges and cuttings ([standard, section 2](WORLD_STANDARD.md#2-bridges)): a deck with nothing under it, too low, sagging, through a building, too steep; in a city with cuttings the freeway under the streets' decks, open ground over it, piers and walls out of the lanes; ramp grades | the cities in `RULE_CITIES` of `test/world-bridges.mjs` (all four); a city not in it prints what it finds |
 | `rail` | Rail crossings ([standard 2.1d](WORLD_STANDARD.md#2-bridges)): every gap in a track over a road, a cutting or water (with its length), a track on the ground where the map puts it over, a rail deck under its clear height, a road deck and a raised track not clear of each other | a city whose tracks ride decks (`roads.rail`: Atlanta and Chicago); the others print their gaps |
 | `overlaps` | One surface on each spot of road ([standard 1.7](WORLD_STANDARD.md#1-roads)): `tools/road-overlaps.mjs` builds the roads and lists every place where two surfaces fight | every map: any place where two surfaces lie on each other fails (the limit of `test/road-overlaps.mjs`, zero); what to do when it fires: [CHECKS.md](CHECKS.md#toolsroad-overlapsmjs-one-surface-on-each-spot-of-road) |
+| `buried` | No road under the ground ([standard 2.1c](WORLD_STANDARD.md#2-bridges)): `tools/checks/buried-roads.mjs` builds the city as its game does and lists every place where ground, lawn, a car park or a plaza is drawn over a road, or stands over it beside its edge with no wall | every map: any place fails (`test/buried-roads.mjs`, zero); what to do when it fires: [CHECKS.md](CHECKS.md#toolschecksburied-roadsmjs-no-road-under-the-ground) |
 | `merges` | Freeway merges, exits and lane tapers (synthetic freeway, the same for every city) | every map |
 | `roadside` | The freeway kit: placed where freeways are, nothing in a carriageway, no barrier on a deck | Atlanta, Chicago, Miami |
 | `real-map` | Our map against OpenStreetMap (network, cached) | not judged (counted) |
@@ -180,6 +265,7 @@ machine").
 | A wall across the freeway | Pictures of the second bridge rule | Lifting the freeway over streets it really runs under | `bridges`: walls in a driving line, freeways under the streets' decks; `drive.mjs`: hits |
 | A bridge deck flared to twice its width | Pictures of a deck end | A repeated centre-line point (a zero-length step doubles the mitre) | `bridges` (`test/world-bridges.mjs`: no centre-line points closer than 0.5 m, in every city) |
 | Two road strips on the same ground flash as the camera moves | The owner, driving North Avenue at Piedmont | The road builder assumed strips touch only at junctions | Standard 1.7: one owner per spot of paving (a marked road over a gore, over an unmarked road, over a car park or cutting floor; then class, width, first built); `overlaps` (`tools/road-overlaps.mjs`): zero places |
+| Streets that zigzag instead of curving, a notch where one way goes on as another | The owner, driving Atlanta | The bake keeps OpenStreetMap's straight pieces, and the road builder ended each way square to itself | Standard 1.13 (`tools/align-roads.mjs`, `RoadNetwork.joinEnds`); `smooth`: bends per km on main roads |
 | Gaps in a deck's barrier at its ends, a car can drive off | Pictures of the street decks over the cutting | Barrier runs stopped at the deck's end instead of running on to the wall | On branch `fix/atlanta-deck-ends` (`world-bridges`); in this branch no gate |
 | Street trees and lamp poles under Chicago's elevated line | Pictures | Props kept clear of road decks, not of the elevated line | No gate yet |
 | Car-park lanes drawn as streets | The map audit | The bake kept every service way | `standard`: no car-park lane |

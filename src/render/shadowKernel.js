@@ -306,6 +306,12 @@ export function setMaterialShadowKernel(m, kernel) {
   return true;
 }
 
+/** Whether a material samples three's packed (RGBA) directional shadow map: a lit material without the 'fast' kernel. */
+export function readsPackedShadow(m) {
+  return !!m && !!(m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial || m.isMeshToonMaterial || m.isShadowMaterial
+    || (m.isShaderMaterial && m.lights === true)) && !(m.defines && FAST_SHADOW_DEFINE in m.defines);
+}
+
 const _apply = { kernel: 'pcf', n: 0 };
 function applyTo(o) {
   const m = o.material;

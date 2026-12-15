@@ -135,11 +135,9 @@ import { DoFPass, DOF_DEFAULTS } from './passes/DoFPass.js';
 import { LUT_GLSL } from './Lut.js';
 import { CameraHistory } from './CameraHistory.js';
 import { GBuffer, installGBufferChunks } from './GBuffer.js';
+import { clamp, lerp, smoothstep } from './noise.js';
 
 const DEG = Math.PI / 180;
-const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
-const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-const mix = (a, b, t) => a + (b - a) * t;
 
 /** @internal The final pass's shader (test/postfx-options.mjs pins its text without the FINAL_* blocks). */
 export const FINAL_SHADER = {
@@ -691,8 +689,8 @@ export const DEFAULT_GRADE = [
 export function gradeAt(keys, elDeg) {
   let i = 0;
   while (i < keys.length - 2 && elDeg > keys[i + 1].el) i++;
-  const a = keys[i], b = keys[i + 1], t = sstep(a.el, b.el, elDeg), o = {};
-  for (const k in a) o[k] = Array.isArray(a[k]) ? a[k].map((v, j) => mix(v, b[k][j], t)) : mix(a[k], b[k], t);
+  const a = keys[i], b = keys[i + 1], t = smoothstep(a.el, b.el, elDeg), o = {};
+  for (const k in a) o[k] = Array.isArray(a[k]) ? a[k].map((v, j) => lerp(v, b[k][j], t)) : lerp(a[k], b[k], t);
   return o;
 }
 
@@ -905,7 +903,7 @@ export class PostFX {
 
   /** Per-time look: exposure, bloom threshold/strength, grading. `darkness` 0 (day) .. 1 (night). */
   setTimeOfDay(darkness = 0) {
-    const elDeg = this.atmo && Number.isFinite(this.atmo.sunEl) ? this.atmo.sunEl / DEG : mix(20, -20, clamp(darkness, 0, 1));
+    const elDeg = this.atmo && Number.isFinite(this.atmo.sunEl) ? this.atmo.sunEl / DEG : lerp(20, -20, clamp(darkness, 0, 1));
     const g = this.grade = gradeAt(this.gradeKeys, elDeg);
     const u = this.uniforms;
     this.baseExposure = (this.renderer.toneMappingExposure || 0.9) / 0.9 * g.exp;

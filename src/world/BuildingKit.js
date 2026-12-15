@@ -40,6 +40,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FACADE } from './FacadeTextures.js';
 import { clamp } from './geom.js';
 import { GBUFFER_CHUNK_TAILS } from '../render/GBuffer.js';
+import { markCompressible } from '../render/TextureCompress.js';
+import { LevelClock } from '../render/LODGroup.js';
 
 /**
  * Level distances (m, horizontal from the camera): the near level within the first, then the mid level with the parts
@@ -73,16 +75,17 @@ export async function loadBuildingKit(base) {
   if (!r.ok) throw new Error(`loadBuildingKit: ${base}building-kit.glb: ${r.status}`);
   const L = new THREE.TextureLoader();
   const [kit, ...sheet] = await Promise.all([r.arrayBuffer().then(parseBuildingKit), ...['sheet_diff', 'sheet_nor', 'sheet_arm'].map((f) => L.loadAsync(`${base}${f}.jpg`))]);
-  for (const t of sheet) { t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; } // mipmapped, as the roadside kit's sheet
+  for (const t of sheet) { t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; markCompressible(t, 'rgb'); } // mipmapped, as the roadside kit's sheet
   sheet[0].colorSpace = THREE.SRGBColorSpace;
   kit.sheet = { map: sheet[0], normalMap: sheet[1], arm: sheet[2] };
   return kit;
 }
 
 /**
- * The kit's pieces: { pieces: { [name]: { meta, near, mid, far, pane, levels } } (geometries or null; near null where
- * the file's near node is mid's mesh; pane: its glass left out, the engine's pane behind it: window units and the bays
- * whose opening is shallow; levels: the geometry drawn in each of KIT_LEVELS' rings, the same object where a ring leaves
+ * The kit's pieces: { pieces: { [name]: { meta, near, mid, far, pane, signFace, levels } } (geometries or null; near null
+ * where the file's near node is mid's mesh; pane: its glass left out, the engine's pane behind it: window units and the
+ * bays whose opening is shallow; signFace: where its sign face is, [x0, y0, z0, x1, y1, z1] in the piece's nominal
+ * frame (the box of its SignFace parts; null without one), for what draws on it (world/Signs.js); levels: the geometry drawn in each of KIT_LEVELS' rings, the same object where a ring leaves
  * nothing more out, null where nothing is left), names, index (name -> number), map (the sheet, once the file has one) }.
  * @param {ArrayBuffer} buf
  */
@@ -97,8 +100,9 @@ export async function parseBuildingKit(buf) {
     const src = [];
     let z0 = 0;
     node.traverse((m) => { if (m.isMesh) { src.push(m); map = map || m.material.map || null; m.geometry.computeBoundingBox(); z0 = Math.min(z0, m.geometry.boundingBox.min.z); } });
-    const P = (pieces[name] ||= { meta: node.userData, near: null, mid: null, far: null, pane: false });
+    const P = (pieces[name] ||= { meta: node.userData, near: null, mid: null, far: null, pane: false, signFace: null });
     if (lv === 'mid') P.pane = PANE.test(name) || (!!node.userData.opening && z0 > DEEP);
+    if (lv === 'near' || !P.signFace) for (const m of src) if (m.material.name === 'SignFace') P.signFace = signBox(m, lv === 'near' ? P.signFace : null);
     P.face = FACE.test(name);
     P[lv] = src;
   }
@@ -114,6 +118,11 @@ export async function parseBuildingKit(buf) {
   return { pieces, names, index: Object.fromEntries(names.map((n, i) => [n, i])), sheet: null }; // sheet: loadBuildingKit's (colour, normal, arm)
 }
 
+/** The box [x0, y0, z0, x1, y1, z1] (the piece's nominal frame) of a SignFace mesh, grown by `b`'s. */
+function signBox(m, b) {
+  const q = m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld), [a, c] = [q.min.toArray(), q.max.toArray()];
+  return b ? [...a.map((v, i) => Math.min(v, b[i])), ...c.map((v, i) => Math.max(v, b[i + 3]))] : [...a, ...c];
+}
 const weight = (v, s, L) => (Array.isArray(s) && L - s[0] - s[1] > 1e-3 ? clamp((v - s[0]) / (L - s[0] - s[1]), 0, 1) : 0);
 /** A level's meshes as one geometry: position, normal, uv, color (the material's), aMat (its index in MATS), aSt (stretch weights). */
 function levelGeometry(src, meta, pane, face) {
@@ -323,7 +332,8 @@ export class BuildingKit {
     // Atlanta at 3440x1440 linked it in play at the first caster, 67 ms)
     for (const [name, P] of Object.entries(kit.pieces)) P.levels.forEach((g, l) => { if (g && !this.meshes.has(g)) this._mesh(name, l); });
     this.counts = { plans: 0, placements: 0, instances: 0, meshes: 0, triangles: 0 };
-    this._cam = new THREE.Vector3(1e9, 0, 0); this._t = 0; this._dirty = true; this._frame = 0; this._shown = -3; this._sending = false;
+    this.version = 0; // counts the plans' changes (add, remove): what draws on the kit's pieces (world/Signs.js) rebuilds by it
+    this._clock = new LevelClock(); this._dirty = true; this._frame = 0; this._shown = -3; this._sending = false;
     uniforms.uKitMid.value = KIT_FAR; uniforms.uKitUnit.value = KIT_FAR_FROM;
   }
 
@@ -338,9 +348,9 @@ export class BuildingKit {
   add(key, plan, lod = null, far = KIT_FAR) {
     if (!plan || !plan.n) return;
     if (plan.a.length > plan.n * S) plan.a = plan.a.slice(0, plan.n * S);
-    this.plans.set(key, { plan, lod, lv: 0, far }); this._dirty = true;
+    this.plans.set(key, { plan, lod, lv: 0, far }); this._dirty = true; this.version++;
   }
-  remove(key) { if (this.plans.delete(key)) this._dirty = true; }
+  remove(key) { if (this.plans.delete(key)) { this._dirty = true; this.version++; } }
 
   _mesh(name, l) {
     const P = this.kit.pieces[name], g = P.levels[l], m = new THREE.InstancedMesh(g, this.material, 0);
@@ -366,10 +376,10 @@ export class BuildingKit {
     const u = this.material.userData.u;
     u.uLamp.value = darkness > 0.05 ? darkness * 6 : 0; u.uNight.value = glow;
     for (const e of this.plans.values()) { const lv = !e.lod ? 0 : e.lod.isLOD ? e.lod.getCurrentLevel() : +!e.lod.visible; if (lv !== e.lv) { e.lv = lv; this._dirty = true; } }
-    this._t -= dt; this._frame++;
+    this._clock.t -= dt; this._frame++; // counted down while an upload holds the choice back
     if (this._sending) { if (this._send(dt > 0 ? KIT_UPLOAD : Infinity)) return; this._show(); }
-    if ((!this._dirty && this._t > 0 && this._cam.distanceToSquared(cam) < 16) || this._frame - this._shown < 3) return;
-    this._t = 0.25; this._cam.copy(cam); this._dirty = false;
+    if (this._frame - this._shown < 3 || !this._clock.due(0, cam, this._dirty)) return;
+    this._dirty = false;
     for (const m of this.meshes.values()) { m.n = 0; m.diff = false; }
     const { pieces, names } = this.kit, R2 = KIT_LEVELS.map((d) => d * d), U2 = KIT_FAR_FROM * KIT_FAR_FROM, LAST = KIT_LEVELS.length - 1;
     let placements = 0;
@@ -410,7 +420,7 @@ export class BuildingKit {
   // the sent choice drawn: every mesh that changed shows its written set
   _show() {
     this._sending = false; this._shown = this._frame;
-    this.U.uKitEye.value.copy(this._cam);
+    this.U.uKitEye.value.copy(this._clock.cam);
     let inst = 0, meshes = 0, tris = 0;
     for (const m of this.meshes.values()) {
       if (m.diff || m.n !== m.count) { m.front ^= 1; attach(m); m.count = m.n; }

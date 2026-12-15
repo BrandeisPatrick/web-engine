@@ -31,15 +31,32 @@ const SUITES = [
   { file: 'road-merges.mjs' },
   // road markings read from the map (world/RoadMarkings.js, standard 1.6): turns, stop bars, yield lines, box, bus lane
   { file: 'road-markings.mjs' },
+  // the map builder's outlines (tools/bake-map.mjs --area, --add): the cut, the ends, the facilities, an add that moves nothing
+  { file: 'bake-area.mjs' },
+  // the synthetic metro map of tools/checks/map-scale.mjs: the same seed the same map, Atlanta's densities
+  { file: 'metro-map.mjs' },
   // the world standard on the four baked cities: road widths, ramps, car-park lanes, buildings off the paved width
   { file: 'world-standard.mjs' },
   // one surface on each spot of road (standard 1.7) on the four baked cities, as their games build them
   { file: 'road-overlaps.mjs', shim: true, slow: true },
+  // no road under the ground (standard 2.1c): no ground, lawn, car park or plaza drawn over a road or over it beside its edge without a wall
+  { file: 'buried-roads.mjs', shim: true, slow: true },
   // every lane as flat as it is drawn (standard 1.12): steps and kinks along the wheel tracks of the four baked cities
   { file: 'road-smoothness.mjs', shim: true, slow: true },
   // the freeway kit (world/Roadside.js) on the baked cities: placed where freeways are, out of every carriageway
   { file: 'roadside.mjs', shim: true },
   { file: 'verge.mjs', shim: true },
+  // a map that is not a square (city.json v2): the paged raster, the charted area and its edge wall, the v2 fields, a fixture built
+  { file: 'map-outline.mjs', shim: true },
+  // its edge (world/Edges.js): closures on the wall's line, the fence, designed ends, traffic cut, roads drawn on, land past it
+  { file: 'map-edges.mjs', shim: true },
+  { file: 'must-keep.mjs' }, // a city's must-keep list on its map (tools/checks/must-keep.mjs): Atlanta's holds, a road taken out fails, one-way and length on the road graph
+  // the far city past the streamed tiles: a box per building hidden while its tile is built, far cars along the motorways
+  { file: 'far-city.mjs' },
+  { file: 'map-regions.mjs' }, // the map as an index plus region files (tools/split-map.mjs, world/MapRegions.js): the four cities split and assembled again
+  { file: 'layers.mjs' }, // engine, toolchain and game kept apart (docs/bigmaps/layers.md): no layer crossing past test/fixtures/layer-baseline.json
+  { file: 'map-contracts.mjs' }, // every file between the map stages and the engine against its versioned schema (tools/map/schemas/), a broken copy of each fails naming the field
+  { file: 'map-pipeline.mjs' }, // the map toolchain (tools/map/run.mjs): status, dry run, cached stages that re-run only on a changed input, the generated tool docs
   // the ground where the driver looks (world/Ground.js) on Atlanta and New York: car park bays, accessible bays,
   // decals off the surface, no sidewalk at kerb height over a driveway
   { file: 'ground.mjs', shim: true },
@@ -50,6 +67,15 @@ const SUITES = [
   { file: 'street-kit.mjs', shim: true },
   // Atlanta's landmark models against its map: names, origins, files, no generated block left inside one
   { file: 'landmarks.mjs' },
+  // cluster LOD (tools/cluster-lod.mjs, render/ClusterLOD.js): errors monotone up the hierarchy, the finest cut is the
+  // model, every cut sealed (no crack at a group border), the file reads back as built, culling and hysteresis
+  { file: 'cluster-lod.mjs' },
+  // world standard 9: Atlanta's invented names against the deny list (spelling and sound), keyed to its map; the deny
+  // list read by no game file
+  { file: 'names.mjs' },
+  // the brands' signs (world/Signs.js): kit sign faces proud of the frame, one brand per shop, chains a few times,
+  // neon bands, every city's atlas complete, tower names and LED screens placed
+  { file: 'signs.mjs' },
   { file: 'building-designs.mjs' },
   // alone: 1e6 event emits in 21 ms idle, limit 150 (44 under load)
   { file: 'core.mjs', alone: true },
@@ -63,6 +89,9 @@ const SUITES = [
   { file: 'frame-rate.mjs' },
   { file: 'look-stats.mjs' },
   { file: 'memory.mjs' },
+  // render/CulledBatch.js: the same draws as three's BatchedMesh in every pass, a draw list uploaded only when it changed;
+  // MeshChunker's TileBatch: the same draws, order and detail as separate tile meshes
+  { file: 'culled-batch.mjs' },
   // the allocation gates' helper (test/helpers/alloc.mjs): a window below its floor is retried, and fails when it stays
   { file: 'alloc-helper.mjs' },
   { file: 'texture-manifest.mjs' },
@@ -111,6 +140,8 @@ const SUITES = [
   { file: 'tyre-fx.mjs', shim: true },
   { file: 'clustered.mjs' },
   { file: 'shadows.mjs' },
+  // cached shadow maps (shadows.cache): rebuilds by reason, the copy offset, moving casters, a freed tile's casters gone
+  { file: 'shadow-cache.mjs' },
   // directional lights black at the pixel skip their BRDF (shadows.skipUnlit)
   { file: 'skip-unlit.mjs' },
   { file: 'postfx-options.mjs' },

@@ -1,16 +1,19 @@
 // The city demos' corner map: the engine's Minimap, framed and heading-up, mounted in a corner (bottom-left by
-// default) from world.getMinimapData(): water, land, parks, building blocks and the roads by class (motorways
+// default) from world.getMinimapData(): water, land (outside a map's outline: paper), parks, building blocks and the roads by class (motorways
 // brightest, on top) at a width from their lanes, an elevated railway (class 'rail', no lanes) as a dashed line, in a
 // palette, a view that widens with speed, and the traffic as blips.
 //
 //   const mm = cityMinimap({ layer, world, palette: { roads: { motorway: '#38e1ff' } }, corner: touch ? 'tl' : 'bl' });
 //   per frame: mm.update(dt, x, z, bearingDeg, kmh);   // bearing: clockwise from north (-yaw in degrees)
-//   mm.map is the Minimap (addMarker({ kind: 'goal', x, z }), setRoute(points)); mm.panel the corner Panel.
+//   mm.map is the Minimap (addMarker({ kind: 'goal', x, z }), setRoute(points)); mm.panel the corner Panel; mm.data
+//   the map data with each road's width (city-map.js, the full map on M, draws from the same picture and lines).
 import { Panel, Minimap, injectStyle } from '@vibe/engine/ui';
 
 /** The default look; a demo passes the keys it changes (`roads` merges per class). */
 export const PALETTE = {
   water: '#0f2130', land: '#1b1e24', parks: '#1e3427', buildings: '#323843', casing: 'rgba(8,10,14,.7)',
+  // a map with an outline (city.json `charted`): the land outside it as pale paper, the outline drawn over it
+  paper: '#5a564c', outline: 'rgba(236,228,210,.55)',
   // road colours by class, drawn in this order (the last on top)
   roads: { default: '#5f6672', tertiary: '#7d8592', secondary: '#9ca4b0', primary: '#cfd4dc', trunk: '#ecc77e', motorway: '#f2b24c' },
   rail: '#b48cff', car: 'rgba(235,240,248,.6)', frame: 'rgba(255,255,255,.28)', route: null,
@@ -43,16 +46,17 @@ export function cityMinimap({ layer, world, data = world.getMinimapData && world
   const panel = new Panel({ parent: layer, corner, className: 'cm-wrap', glass: false });
   const map = new Minimap({
     parent: panel, size, foot: false, frame: 'rounded', frameColor: P.frame, background: P.water, routeColor: P.route,
-    fills: { water: P.water, land: P.land, parks: P.parks, buildings: P.buildings }, classStrokes,
+    fills: { water: P.water, land: P.land, parks: P.parks, buildings: P.buildings, paper: P.paper, outline: P.outline }, classStrokes,
   });
   layer.onScale((s) => map.setScale(s));
-  if (data) map.setData({ ...data, roadWidths: data.roadLanes && data.roadLanes.map((l, i) => roadWidth(l, data.roadClasses[i])) });
+  const D = data && { ...data, roadWidths: data.roadLanes && data.roadLanes.map((l, i) => roadWidth(l, data.roadClasses[i])) };
+  if (D) map.setData(D);
   // one car blip per traffic slot, moved every frame (hidden while the slot is inactive)
   const T = traffic && world.traffic && world.traffic.pp ? world.traffic : null;
   const cars = T ? Array.from({ length: T.pp.length / 6 }, () => map.addMarker({ kind: 'car', color: P.car, radius: 3, clamp: false })) : [];
   const pose = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, brake: 0, active: false };
   return {
-    map, panel,
+    map, panel, data: D, // data: what the map was drawn from (the full map, city-map.js, draws its roads from it too)
     /** x, z: the player (m); bearingDeg: clockwise from north; kmh: speed, widens the view */
     update(dt, x, z, bearingDeg, kmh) {
       for (let i = 0; i < cars.length; i++) {

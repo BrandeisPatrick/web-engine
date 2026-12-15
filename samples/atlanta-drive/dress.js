@@ -14,9 +14,11 @@ export const ATL_TIME = 18.3; // the engine's default sun model: under 4 deg up,
 /**
  * MapWorld roads: the Connector and its kin are concrete slabs, in a cutting under the streets' bridges (standard 2.1c);
  * the tracks on decks over the streets, the cutting and each other (MARTA's viaduct, standard 2.1d); worn roads;
- * Atlanta's markings (continental crosswalks on its main streets, two lines on the rest: RoadMarkings.js).
+ * Atlanta's markings (continental crosswalks on its main streets, two lines on the rest: RoadMarkings.js). The cutting's
+ * cells are laid from the Downtown spawn (cut.at, bake frame), the grid it was built and checked on, whatever the world
+ * is built round.
  */
-export const ATL_ROADS = { freeway: 'concrete', cut: true, rail: true, wear: true, markings: 'atlanta' };
+export const ATL_ROADS = { freeway: 'concrete', cut: { at: [1155.5, 650] }, rail: true, wear: true, markings: 'atlanta' };
 /** The generated buildings' rules (Buildings.js style): downtown towers of glass and concrete with some pre-war blocks;
  * the Old Fourth Ward east of the Connector has houses. */
 export const ATL_STYLE = { oldProb: () => 0.3, victorianProb: (xb) => (xb > 950 ? 0.4 : 0.02), storeProb: { prewar: 0.8, other: 0.5, curtain: 0.4 } };
@@ -104,6 +106,9 @@ export async function atlantaWorld({ camera, S, desk, flag }) {
     verge: true, // grass or concrete beside every road, kerbed islands behind the exits' gores (WORLD_STANDARD 6)
     // sidewalk flags with granite kerbs and a brick band on the main streets, mown lawns, car parks in bays (WORLD_STANDARD 7)
     ground: { walk: 'atlanta', lawn: true, lots: true },
+    // the city past the streamed building tiles: a box per building, so the skyline and the blocks reach the horizon
+    // at highway speed (world/FarBuildings.js)
+    streaming: { far: true },
   };
 }
 

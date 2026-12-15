@@ -70,6 +70,19 @@ export const SPLIT = { maxLen: 150, minIsland: 4 };
  * (MapData.fitSideBySide).
  */
 export const SIDE = { cos: 0.95, run: 8, ends: 25 };
+/**
+ * Road curvature (rule 1.13; tools/align-roads.mjs): each corner of a mapped centre line (service ways apart) is
+ * spread along the road as an easing curve (clothoid in and out) over at most `reach` m by class (`link`: every ramp
+ * class), short enough that the line moves at most `shift` m off the mapped one (`wide` on motorways and trunk roads).
+ * A junction's corner of `hard` degrees or more stays a corner, and so does a corner whose curve would be tighter than
+ * half the road's width + `room` m (its inner edge would fold). A turn under `kink` degrees is left as drawn. The new
+ * line gets a vertex every `step` degrees of turn or `sag` m off the chord, at `precision` m. `bend`: what the gate
+ * counts as a bend (degrees turned in a metre).
+ */
+export const ALIGN = {
+  reach: { motorway: 120, trunk: 100, link: 60, primary: 60, secondary: 60, tertiary: 50, residential: 40, unclassified: 40 },
+  shift: 1, wide: 2, hard: 30, room: 1, kink: 2.5, step: 2, sag: 0.05, precision: 0.01, bend: 5,
+};
 /** Class rank (a map class's base, without `_link`): where two roads claim the same ground the higher keeps it. */
 export const RANK = { motorway: 9, trunk: 8, primary: 7, secondary: 6, tertiary: 5, unclassified: 4, residential: 4, road: 4, living_street: 3, busway: 3, service: 1 };
 

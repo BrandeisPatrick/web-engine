@@ -15,6 +15,7 @@
 // The look, all opt-in (without these options the map is the uniform `strokes` over `background`):
 //   new Minimap({ frame: 'rounded' | 'circle',                        // map clipped to the frame, blips clamped to it
 //     fills: { water, land, parks, buildings },                       // setData's land / parks / buildings rings
+//            + paper, outline: with data.charted (a map's outline), the land outside it as paper, the outline stroked
 //     classStrokes: { residential: [[12, casing], [6, c]], ..., motorway: [[24, casing], [18, c]], default: [...] } })
 //   classStrokes picks by data.roadClasses (the class, then without '_link', then `default`; no entry: not drawn) and
 //   draws layer by layer (every class's first stroke, then every second), classes in key order (the last on top).
@@ -37,7 +38,7 @@ export class Minimap extends Widget {
    * @param {object} [o]  size=220 (css px), background='#0d1117', accent, foot=true,
    *   strokes=[[14, casingColor], [8, roadColor]] (metres, colour) drawn in order, pad=60 (m), maxDim=2560, maxPpm=1.5,
    *   zoomRate=2.5 (1/s smoothing of the view width); the look (see the header): frame ('rounded' | 'circle'),
-   *   frameColor, fills { water, land, parks, buildings }, classStrokes { [roadClass]: [[metres, colour], ...] },
+   *   frameColor, fills { water, land, parks, buildings, paper, outline }, classStrokes { [roadClass]: [[metres, colour], ...] },
    *   routeColor (default the accent)
    */
   constructor(o = {}) {
@@ -87,7 +88,8 @@ export class Minimap extends Widget {
   /**
    * data: { roads: [[ [x,z], ... ], ...], bounds?: {minX,maxX,minZ,maxZ}, roadClasses?: string[] (one per road),
    * roadWidths?: number[] (m, one per road, added to the strokes' widths),
-   * land?, parks?, buildings?: [[ [x,z], ... ], ...] rings } (null clears -> grid fallback). MapWorld.getMinimapData()
+   * land?, parks?, buildings?, charted? (the outline: the land outside it is drawn as fills.paper): [[ [x,z], ... ], ...]
+   * rings } (null clears -> grid fallback). MapWorld.getMinimapData()
    * returns this shape. The polygons are drawn only with the `fills` option, the classes only with `classStrokes`.
    */
   setData(data) {
@@ -128,6 +130,13 @@ export class Minimap extends Widget {
         if (!rings || !color) continue;
         g.fillStyle = color; path(rings, true); g.fill();
       }
+      if (data.charted && f.paper) { // uncharted land: paper outside the outline (the water stays water)
+        g.save();
+        path(data.charted, true); g.rect(0, 0, cw, ch); g.clip('evenodd');
+        if (land) { path(land, true); g.clip(); }
+        g.fillStyle = f.paper; g.fillRect(0, 0, cw, ch);
+        g.restore();
+      }
     }
     const roadW = (m) => Math.max(1.2, m * ppm);
     const cs = this.classStrokes, cls = data.roadClasses, wd = data.roadWidths;
@@ -158,6 +167,7 @@ export class Minimap extends Widget {
         }
       }
     }
+    if (data.charted && f && f.outline) { g.strokeStyle = f.outline; g.lineWidth = roadW(4); g.setLineDash([]); path(data.charted, true); g.stroke(); }
     this.map = { canvas: c, ppm, minX, minZ, maxX: minX + wM, maxZ: minZ + hM };
   }
 

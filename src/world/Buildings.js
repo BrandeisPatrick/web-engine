@@ -90,6 +90,8 @@ varying vec3 vWall; // street height, overhang (AO) height, 1 = wall vertex
 varying vec2 vSk;   // the sky occlusion (BuildingBuilder.skyAt): the neighbours' height over the street (0.5 m), their distance (m)
 #endif
 float fHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+// value noise on fHash's lattice: as fHash on average, but smooth (no cell edges up close)
+float fVn(vec2 p) { vec2 i = floor(p), f = fract(p); f *= f * (3.0 - 2.0 * f); return mix(mix(fHash(i), fHash(i + vec2(1.0, 0.0)), f.x), mix(fHash(i + vec2(0.0, 1.0)), fHash(i + 1.0), f.x), f.y); }
 // Band limits (what a mip-mapped texture gives for free): a term that changes within a pixel's footprint is filtered
 // to it, keeping its mean, so a far facade shows the near one's average instead of sparkling under TAA's jitter.
 // fPulse: the share of [x - fw, x + fw] covered by bars of half-width w round every integer (a hard edge near, 2w far)
@@ -507,9 +509,8 @@ if (fMode == 0 || fMode == 2) {
 }
 if (vWall.z > 0.5) {
   float hs = vWPos.y - vWall.x;                                   // height above the street
-  float streak = fHash(vec2(floor(vWuv.x * 2.3), 7.0));
-  float gr = 1.0 - smoothstep(0.03, 0.55 + 1.1 * streak, hs);     // splash / dirt band, ragged top
-  gr *= 0.8 + 0.4 * fHash(floor(vWuv * vec2(5.0, 9.0)));
+  // splash / dirt band to 1.65 m: a ragged top and a mottle, smooth noise (hash cells read as 20 x 11 cm blocks up close)
+  float gr = hs < 1.65 ? (1.0 - smoothstep(0.03, 0.55 + 1.1 * fVn(vec2(vWuv.x * 2.3, 7.0)), hs)) * (0.8 + 0.4 * fVn(vWuv * vec2(5.0, 9.0))) : 0.0;
   float ao = vWall.y > -1e3 ? smoothstep(vWall.y - 1.6, vWall.y, vWPos.y) * (1.0 - smoothstep(vWall.y, vWall.y + 0.08, vWPos.y)) : 0.0;
   if (fGlass < 0.5) {
     fCol *= (1.0 - 0.34 * gr) * mix(vec3(1.0), vec3(0.94, 0.9, 0.84), gr) * (1.0 - 0.36 * ao);
@@ -523,7 +524,7 @@ if (vWall.z > 0.5) {
     if (fGlass < 0.5) {
       float gB = uFd2.y * (0.45 + 0.8 * fract(vInfo.z * 4.31)); // this building's dirt: neighbours differ
       float col = mix(fHash(vec2(floor(gx), vInfo.z * 7.0)), 0.5, far);
-      float foot = 1.0 - smoothstep(0.2, 1.0 + 1.6 * col, hs);  // splash and soot at the foot, a ragged top
+      float foot = 1.0 - smoothstep(0.2, 1.0 + 1.6 * mix(fVn(vec2(gx, vInfo.z * 7.0)), 0.5, far), hs); // splash and soot at the foot, a ragged top
       float gf = 1.0 - smoothstep(3.0, 5.0, hs);                 // the ground floor a shade darker
       // rain runs down from the cornice (the overhang line) in streaks, 2 to 7 m
       float uc = vWall.y > -1e3 ? (1.0 - smoothstep(0.0, 2.0 + 5.0 * col, vWall.y - vWPos.y)) * step(vWPos.y, vWall.y) : 0.0;
@@ -979,7 +980,7 @@ class WinBuf {
     this.I.set([layer, flags, seed, trimW], i * 4); this.T.set(tint, i * 3);
   }
   lift(start, dy) { if (!dy) return; for (let i = start; i < this.n; i++) this.P[i * 4 + 1] += dy; }
-  build(mats, unit) {
+  build(mats, unit, shadow = true) {
     if (!this.n) return null;
     const g = new THREE.InstancedBufferGeometry();
     for (const k of ['position', 'normal', 'aOff', 'aPart']) g.setAttribute(k, unit.getAttribute(k));
@@ -1001,7 +1002,7 @@ class WinBuf {
     g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
     const m = new THREE.Mesh(g, mats.windows);
     m.customDepthMaterial = mats.winDepth;
-    m.castShadow = true; m.receiveShadow = true;
+    m.castShadow = shadow; m.receiveShadow = true;
     m.matrixAutoUpdate = false; m.updateMatrix();
     m.name = 'building-windows';
     return m;
@@ -1080,6 +1081,12 @@ const PAL = {
   awning: [[0.55, 0.1, 0.1], [0.08, 0.26, 0.18], [0.12, 0.18, 0.36], [0.08, 0.08, 0.09], [0.66, 0.5, 0.2], [0.8, 0.78, 0.72], [0.42, 0.08, 0.2]],
 };
 const tb = (rgb, v = 1) => tintBytes(sRGB(rgb[0] * v, rgb[1] * v, rgb[2] * v));
+// a wall set's mean albedo (linear), by PBR index, for the far boxes (BuildingBuilder.farColour): the tintable sets are
+// normalised to 0.58 (TextureSets.js), the others keep their own colour; a curtain wall's glass, darker
+const FAR_ALBEDO = Object.assign(new Array(PBR_SETS.length).fill([0.58, 0.58, 0.58]), {
+  [PBR.BRICK_RED]: [0.3, 0.12, 0.08], [PBR.BRICK_DARK]: [0.14, 0.08, 0.06], [PBR.ROOF_SLATE]: [0.1, 0.1, 0.11], [PBR.GRASS]: [0.1, 0.2, 0.05],
+});
+const FAR_GLASS = [0.3, 0.3, 0.3];
 /** The kit's joinery colour (window frames and sashes, doors, canopies) by facade: cream or white sash on masonry, bronze,
  * black or silver on offices, painted on houses, steel on industrial sheds. */
 const FRAMES = {
@@ -1236,7 +1243,8 @@ export class BuildingBuilder {
    *   baseGrid [nx,nz]=[2,2], detailGrid [nx,nz]=[4,4], lodDist=700, maxWindows (instances) = 70000,
    *   style: overrides of DEFAULT_BUILDING_STYLE (era / Victorian district rules, historic-name hints),
    *   nearDetail (true): false = skip the near-LOD outputs (real openings, window units, fire escapes, balconies) - the
-   *   base and far-LOD geometry is identical either way; grid: false = no global base / detail buffers (tile builders)
+   *   base and far-LOD geometry is identical either way; grid: false = no global base / detail buffers (tile builders);
+   *   windowShadows (true): false = the window units cast no shadow (the shell's covers theirs at a phone's shadow size)
    */
   constructor(region, opts = {}) {
     this.region = region;
@@ -1253,6 +1261,7 @@ export class BuildingBuilder {
     this.maxWindows = opts.maxWindows ?? 70000;
     this.detailFloors = opts.detailFloors ?? 6; // real openings on the lowest N floors (street level); texture windows above
     this.nearDetail = opts.nearDetail !== false;
+    this.winShadows = opts.windowShadows !== false;
     this.heights = opts.heights || null; // BuildingHeights (style.massing: party walls, the sky occlusion)
     this.roofKit = opts.roofKit || null; // style.massing: { [piece name]: (buf, x, z, y, sx, sz, sy, ang) => void } (rooftopPiece)
     this.kit = (this.style.massing === true || this.style.kit === 'upper') && opts.kit ? opts.kit : null; // the building kit (loadBuildingKit; with style.massing, or style.kit 'upper': all but the ground-floor frontages and the window add-ons, a city that dresses those itself): a KitPlan per detail cell
@@ -1343,6 +1352,26 @@ export class BuildingBuilder {
       if (!Number.isFinite(base)) base = 0;
     }
     return { outer, holes, h, mh, area, c, base };
+  }
+
+  /**
+   * The colour a building shows from far away (linear RGB 0..1, FarBuildings.js): its wall set's mean albedo times its
+   * tint, or its curtain wall's glass. rnd: the generator add() would get (the same style is drawn).
+   */
+  farColour(b, fp, rnd) {
+    const st = pickStyle(b, fp.h, fp.area, rnd, { xb: fp.c[0] + this.offset.x, zb: fp.c[1] + this.offset.z }, this.style);
+    const t = (st.curtain && st.glassTint) || st.tint, a = st.curtain ? FAR_GLASS : FAR_ALBEDO[st.pbr] || FAR_ALBEDO[PBR.PLAIN];
+    return [a[0] * t[0] / 255, a[1] * t[1] / 255, a[2] * t[2] / 255];
+  }
+
+  /**
+   * A building's facade grid as add() draws it (rnd: the generator add() would get): { bayW (an edge of fp.outer L long
+   * has max(1, round(L / bayW)) equal bays from its first corner), fh (floor lines every fh up from fp.base), windows
+   * (false: plain walls), curtain, relief (fire escapes or balconies stand off its street walls) }.
+   */
+  grid(b, fp, rnd) {
+    const st = pickStyle(b, fp.h, fp.area, rnd, { xb: fp.c[0] + this.offset.x, zb: fp.c[1] + this.offset.z }, this.style);
+    return { bayW: st.bayW, fh: fp.h / Math.max(1, Math.round(fp.h / st.floorH)), windows: st.win >= 0 || st.curtain, curtain: st.curtain, relief: !!(st.fireEscape || st.balconies) };
   }
 
   /** b: {p, hl?, h, mh?, lv?, t?, r?, rh?, c?, m?, rc?, n?, lod?}; rnd: seeded RNG; fp: footprint(b) if already known */
@@ -2761,7 +2790,7 @@ export class BuildingBuilder {
       lod.position.set(c.cx, 40, c.cz);
       const near = new THREE.Group(); near.name = 'buildings-near';
       const mn = (rn ? RelBuf.merge(c.near, c.rel) : c.near).build(mats, 'buildings-near-walls'); if (mn) near.add(mn);
-      const mw = c.wins.build(mats, unit); if (mw) near.add(mw);
+      const mw = c.wins.build(mats, unit, this.winShadows); if (mw) near.add(mw);
       for (const m of near.children) { m.position.set(-c.cx, -40, -c.cz); m.updateMatrix(); }
       const far = c.far.build(mats, 'buildings-far') || new THREE.Object3D();
       far.position.set(-c.cx, -40, -c.cz); far.updateMatrix();
@@ -2854,7 +2883,7 @@ export class TileBuildingBuilder extends BuildingBuilder {
         const near = new THREE.Group(); near.name = 'buildings-near';
         const mn = (rn ? RelBuf.merge(c.near, c.rel) : c.near).build(mats, 'buildings-near-walls'); if (mn) { near.add(mn); bytes(mn); out.tris += c.near.tris + (rn ? c.rel.tris : 0); }
         yield;
-        const mw = c.wins.build(mats, unit); if (mw) { near.add(mw); bytes(mw); out.tris += c.wins.n * UNIT_WINDOW_TRIS; out.windows = (out.windows || 0) + c.wins.n; }
+        const mw = c.wins.build(mats, unit, this.winShadows); if (mw) { near.add(mw); bytes(mw); out.tris += c.wins.n * UNIT_WINDOW_TRIS; out.windows = (out.windows || 0) + c.wins.n; }
         for (const m of near.children) { m.position.set(-c.cx, -40, -c.cz); m.updateMatrix(); }
         e.near = near;
         yield;

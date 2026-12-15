@@ -13,6 +13,12 @@
 //   ["lanes", n, way...] the way has n lanes (a ramp whose second lane came from a dropped one)
 //   ["snap", way, [x, z]] the way's nearer end moves onto the node at [x, z] (rounded to the metre) within 15 m: a gap the
 //                        map left where a lower level it ran through is not baked
+//   ["shape", way, [[x, z], ...]] the way runs along these points instead, each end on the vertex of another way within
+//                        2 m (a junction there): a redraw where the mapped line leaves no room beside its neighbours
+//   ["gap", way, [x, z], [x, z]] the way's part between its points nearest these is not built: two ways end there (a
+//                        trail that meets a cutting the game builds no footbridge over)
+//   ["mapped", way...]   the way keeps the line the map draws: tools/align-roads.mjs reads these and does not ease its
+//                        route (rule 1.13); nothing to do here
 //   ["split", name, a, b, w] every building of that name (or at [x, z]: the building standing there) loses the band
 //                        w m each side of the line a-b (a street built through it): the pieces left on either side
 //                        stay buildings of their own, none if the band covers it
@@ -20,7 +26,18 @@
 // run it again after a re-bake, after tools/fit-roads.mjs.
 //   node tools/map-edits.mjs samples/public/atlanta/map/city.json samples/atlanta-drive/map-edits.json
 import fs from 'node:fs';
+import path from 'node:path';
 import { isMain } from './cli.mjs';
+
+/** The game page of each baked city. */
+export const CITY_PAGE = { atlanta: 'atlanta-drive', chicago: 'chicago-drive', miami: 'miami-drive', nyc: 'nyc-night' };
+
+/** A city's edit list (samples/<page>/map-edits.json) or none: the city's name or its city.json (public/<city>/map/). */
+export function mapEdits(city) {
+  const name = /\.json$/.test(city) ? path.basename(path.dirname(path.dirname(path.resolve(city)))) : city;
+  const f = new URL(`../samples/${CITY_PAGE[name] || `${name}-drive`}/map-edits.json`, import.meta.url);
+  return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')).edits : [];
+}
 
 const r0 = (v) => Math.round(v);
 export const wayName = (r) => `${r.c} ${r0(r.p[0][0])},${r0(r.p[0][1])}>${r0(r.p.at(-1)[0])},${r0(r.p.at(-1)[1])}`;
@@ -93,6 +110,33 @@ export function applyMapEdits(city, edits) {
       log.push(`snap ${name} to ${at.join(',')}`);
       continue;
     }
+    if (op === 'gap') {
+      const [name, a, b] = args, r = find(name);
+      if (!r) { log.push(`skipped gap ${name}: not in the map`); continue; }
+      const on = (q) => r.p.slice(1).reduce((best, e, i) => { // the nearest point of the way: { k (segment i + t), p }
+        const s = r.p[i], dx = e[0] - s[0], dz = e[1] - s[1], t = Math.max(0, Math.min(1, ((q[0] - s[0]) * dx + (q[1] - s[1]) * dz) / (dx * dx + dz * dz || 1)));
+        const p = [s[0] + t * dx, s[1] + t * dz], d = Math.hypot(q[0] - p[0], q[1] - p[1]);
+        return d < best.d ? { d, k: i + t, p } : best;
+      }, { d: Infinity });
+      const [u, v] = [on(a), on(b)].sort((p, q) => p.k - q.k), i = Math.floor(u.k) + 1, j = Math.ceil(v.k);
+      const xs = (lo, hi, sh) => (r.x || []).filter((k) => k >= lo && k < hi).map((k) => k + sh);
+      const head = { ...r, p: [...r.p.slice(0, i), u.p], x: xs(0, i, 0) }, tail = { ...r, p: [v.p, ...r.p.slice(j)], x: xs(j, r.p.length, 1 - j) };
+      for (const w of [head, tail]) if (!w.x.length) delete w.x;
+      city.roads.splice(city.roads.indexOf(r), 1, head, tail);
+      log.push(`gap ${name}: ${Math.round(Math.hypot(v.p[0] - u.p[0], v.p[1] - u.p[1]))} m out`);
+      continue;
+    }
+    if (op === 'mapped') { log.push(`mapped ${args.join(', ')}: kept by tools/align-roads.mjs`); continue; }
+    if (op === 'shape') {
+      const [name, pts] = args, r = find(name), node = (q) => city.roads.flatMap((w) => (w === r ? [] : w.p)).find((p) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 2);
+      const ends = [node(pts[0]), node(pts.at(-1))];
+      if (!r || !ends.every(Boolean)) { log.push(`skipped shape ${name}: ${r ? 'an end is on no other way' : 'not in the map'}`); continue; }
+      freed.push(r.p[0], r.p.at(-1));
+      r.p = [[...ends[0]], ...pts.slice(1, -1).map((p) => [...p]), [...ends[1]]];
+      r.x = [0, r.p.length - 1];
+      log.push(`shape ${name}`);
+      continue;
+    }
     const n = op === 'lanes' || op === 'bridge' ? args[0] : 0, names = n ? args.slice(1) : args;
     const ways = names.map(find), missing = names.filter((n, i) => !ways[i]);
     if (missing.length) { log.push(`skipped ${op} ${missing.join(', ')}: not in the map`); continue; }
@@ -133,6 +177,9 @@ if (isMain(import.meta.url)) {
   const [file, list] = process.argv.slice(2);
   const city = JSON.parse(fs.readFileSync(file, 'utf8')), edits = JSON.parse(fs.readFileSync(list, 'utf8')).edits;
   const log = applyMapEdits(city, edits);
-  fs.writeFileSync(file, JSON.stringify(city));
-  console.log(`${file}: ${edits.length} edits\n  ${log.join('\n  ')}`);
+  // not awaited at the top level: bake-map imports align-roads, which imports this module, and a top-level await here
+  // would wait on itself (Node exits 13)
+  const done = () => { fs.writeFileSync(file, JSON.stringify(city)); console.log(`${file}: ${edits.length} edits\n  ${log.join('\n  ')}`); };
+  if (city.charted) import('./bake-map.mjs').then((m) => { city.ends = m.chartedEnds(city); done(); }); // a v2 map's ends, for the ways dropped
+  else done();
 }

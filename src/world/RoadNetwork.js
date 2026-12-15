@@ -14,6 +14,10 @@
 // option, e.g. a bay crossing's upper / lower decks).
 // Freeway merges, exits and lane-count changes (RoadMerges.js, run in prepare()): no junction box where a ramp joins;
 // the carriageway widens / narrows along the road (segEdges, carriageway) and a chevron gore fills the wedge (gores()).
+// The road surface is not drawn here: build() registers each piece of it (a ribbon, a gore, the cutting's floor) with
+// `paving` (RoadPaving.js), which draws and trims it per tile near the camera (MapWorld _buildRoads), each piece from
+// its own packed numbers (packRibbon); meshes() makes the rest (sidewalks, structures, rails, tactile pads). Once the
+// world is loaded, dropPlan() lets go of the plan but what play reads (MapWorld's first update).
 // Road vertex buffer (RoadBuf.v), read by the road shader: aRoad = (ac across, s along, hw, pw), aRoad2 = (lanes,
 // oneway, mode, eR), aRoad3 = (eL, flags: 1 white left edge + 2 kerbed + 4 deck + 8 x a driveway's apron in dm, left /
 // right shoulder), aInt = junction data, aRoad4 = the marks (RoadMarkings.js: the next junction's code for traffic
@@ -23,7 +27,7 @@
 // them, so the edge lines stay continuous through a taper. Traffic follows list[].tpts (the lane frame's shift and a
 // ramp's run along its extra lane; TrafficSim.roadsFrom).
 import * as THREE from 'three';
-import { SegmentHash, MinHeap } from '../physics/spatial.js';
+import { SegmentHash, PackedSegments, MinHeap } from '../physics/spatial.js';
 import { clamp, signedArea, pointInPoly } from './geom.js';
 import { shapeMerges, profileAt, GORE_W } from './RoadMerges.js';
 import { ROAD, LINK, MIN_PAVED, MIN_PAVED_TWO_WAY, MIN_MAP_LANE, MAX_MAP_WIDTH, BRIDGE, RANK, BIKE, GROUND, CUT } from './standard.js';
@@ -32,6 +36,8 @@ import { planCut, cutSurface, cutMeshes, bridgeOver, isFreeway, lineBoxes, pastE
 import { CutSurface } from './Terrain.js';
 import { junctionMarks, laneUse, MARKING_STYLES } from './RoadMarkings.js';
 import { railDecks } from './RailDecks.js';
+import { releaseArray } from '../render/Memory.js';
+import { RoadPaving } from './RoadPaving.js';
 
 /** Kerb faces darken toward the road: grime and splash at the foot (vertex colour of the bottom edge). */
 const KERB_FOOT = [0.42, 0.41, 0.39];
@@ -108,52 +114,86 @@ export function createTactileMaterial() {
 }
 
 // ------------------------------------------------------------------ buffers
+// Vertex attributes are typed arrays that double when full (`n` vertices in use, `cap` room), not plain arrays grown by
+// push: at a city's load those were hundreds of MB of large arrays copied on growth, garbage that outlived the young
+// collections (heap high-water, and a long full collection later in the drive). Float64 where the build reads values
+// back (positions, normals; every attribute of the road buffer, which RoadPaving's trim mixes), so the mesh is what plain
+// arrays made, to the bit; the rest Float32, as the mesh holds them. Indices stay plain arrays (small integers).
+/** Room for `n` more vertices in buffer B (attrs: [name, size, array type]): every attribute doubled when full (the old
+ *  copy handed back at once: at Atlanta's load 0.5 GB of them waited for a full collection). */
+function room(B, attrs, n) {
+  if (B.n + n <= B.cap) return;
+  const cap = Math.max(2 * B.cap, B.n + n, 256);
+  for (const [k, d, T] of attrs) { const a = new T(cap * d), old = B[k]; if (old) { a.set(old.subarray(0, B.n * d)); releaseArray(old); } B[k] = a; }
+  B.cap = cap;
+}
+/** The first n vertices' values of attribute A (size d) as a mesh attribute: Float32, a copy of exactly what is used. */
+const attr = (A, n, d) => new THREE.BufferAttribute(A instanceof Float32Array ? (A.length === n * d ? A : A.slice(0, n * d)) : new Float32Array(A.subarray(0, n * d)), d);
+/** A buffer builds once: after it, the arrays its mesh did not take handed back at once (Atlanta: about 0.3 GB). */
+function spent(B, g) { const kept = new Set(Object.values(g.attributes).map((a) => a.array)); for (const [k] of B.attrs) if (!kept.has(B[k])) releaseArray(B[k]); }
+
+const ROAD_ATTRS = [['pos', 3, Float64Array], ['nor', 3, Float64Array], ['uv', 2, Float64Array], ['r', 4, Float64Array], ['r2', 4, Float64Array], ['r3', 4, Float64Array], ['int', 4, Float64Array], ['r4', 3, Float64Array]];
 class RoadBuf {
-  constructor() { this.pos = []; this.uv = []; this.r = []; this.r2 = []; this.r3 = []; this.int = []; this.r4 = []; this.nor = []; this.idx = []; this.n = 0; }
+  constructor() { this.idx = []; this.n = 0; this.cap = 0; room(this, ROAD_ATTRS, 0); }
+  get attrs() { return ROAD_ATTRS; }
   /**
    * x3: [eR, eL, flags] (RoadMerges.js profile, RoadMaterial.js flags; default none); sh: [left, right] shoulders;
    * x4: the marks (RoadMarkings.js codes; default none).
    * @param {number[]} [x4]
    */
   v(x, y, z, ac, s, hw, pw, lanes, ow, mode, ip, rp, inx, rn, n, x3, sh, x4) {
-    this.pos.push(x, y, z); if (n) this.nor.push(n[0], n[1], n[2]); else this.nor.push(0, 1, 0); this.uv.push(x / 8, z / 8);
-    this.r.push(ac, s, hw, pw); this.r2.push(lanes, ow, mode, x3 ? x3[0] : 0); this.r3.push(x3 ? x3[1] : 0, x3 ? x3[2] : 0, sh ? sh[0] : 0, sh ? sh[1] : 0); this.int.push(ip, rp, inx, rn);
-    this.r4.push(x4 ? x4[0] : 0, x4 ? x4[1] : 0, x4 ? x4[2] : 0);
+    if (this.n === this.cap) room(this, ROAD_ATTRS, 1);
+    const i = this.n, a = 2 * i, b = 3 * i, c = 4 * i, P = this.pos, N = this.nor;
+    P[b] = x; P[b + 1] = y; P[b + 2] = z;
+    if (n) { N[b] = n[0]; N[b + 1] = n[1]; N[b + 2] = n[2]; } else { N[b] = 0; N[b + 1] = 1; N[b + 2] = 0; }
+    this.uv[a] = x / 8; this.uv[a + 1] = z / 8;
+    const R = this.r, R2 = this.r2, R3 = this.r3, I = this.int, R4 = this.r4;
+    R[c] = ac; R[c + 1] = s; R[c + 2] = hw; R[c + 3] = pw;
+    R2[c] = lanes; R2[c + 1] = ow; R2[c + 2] = mode; R2[c + 3] = x3 ? x3[0] : 0;
+    R3[c] = x3 ? x3[1] : 0; R3[c + 1] = x3 ? x3[2] : 0; R3[c + 2] = sh ? sh[0] : 0; R3[c + 3] = sh ? sh[1] : 0;
+    I[c] = ip; I[c + 1] = rp; I[c + 2] = inx; I[c + 3] = rn;
+    R4[b] = x4 ? x4[0] : 0; R4[b + 1] = x4 ? x4[1] : 0; R4[b + 2] = x4 ? x4[2] : 0;
     return this.n++;
   }
+  /** Attribute k's values in use (a view). @param {string} k */
+  values(k) { const d = ROAD_ATTRS.find((e) => e[0] === k)[1]; return this[k].subarray(0, this.n * d); }
   build(mat) {
     if (!this.n) return null;
-    const g = new THREE.BufferGeometry(), f = (A, n) => A instanceof Float32Array ? new THREE.BufferAttribute(A, n) : new THREE.Float32BufferAttribute(A, n); // typed once trimUnder wrote them
-    g.setAttribute('position', f(this.pos, 3));
-    g.setAttribute('normal', f(this.nor, 3));
-    g.setAttribute('uv', f(this.uv, 2));
-    g.setAttribute('aRoad', f(this.r, 4));
-    g.setAttribute('aRoad2', f(this.r2, 4));
-    g.setAttribute('aRoad3', f(this.r3, 4));
-    g.setAttribute('aInt', f(this.int, 4));
-    g.setAttribute('aRoad4', f(this.r4, 3));
+    const g = new THREE.BufferGeometry(), n = this.n;
+    g.setAttribute('position', attr(this.pos, n, 3));
+    g.setAttribute('normal', attr(this.nor, n, 3));
+    g.setAttribute('uv', attr(this.uv, n, 2));
+    g.setAttribute('aRoad', attr(this.r, n, 4));
+    g.setAttribute('aRoad2', attr(this.r2, n, 4));
+    g.setAttribute('aRoad3', attr(this.r3, n, 4));
+    g.setAttribute('aInt', attr(this.int, n, 4));
+    g.setAttribute('aRoad4', attr(this.r4, n, 3));
     g.setIndex(this.n > 65535 ? new THREE.Uint32BufferAttribute(this.idx, 1) : new THREE.Uint16BufferAttribute(this.idx, 1));
-    g.computeBoundingSphere();
+    g.computeBoundingSphere(); spent(this, g);
     const m = new THREE.Mesh(g, mat);
     m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix();
     return m;
   }
 }
 
+const SOLID_ATTRS = [['pos', 3, Float64Array], ['nor', 3, Float64Array], ['uv', 2, Float32Array], ['col', 3, Float32Array]];
 /**
  * Generic buffer: position, normal, uv, color. Triangles added while `detail` is set (the walk's faces: tag; a car
  * park's wheel stops) are the low relief: kept apart (idxD) and built last, as MeshChunker's triangle class 1
- * (geometry.userData.triClass, classStarts), for detailWithin to draw near the camera only.
+ * (geometry.userData.triClass, classStarts), for a TileBatch (MeshChunker.js detailFar) to draw near the camera only.
  */
 export class SolidBuf {
-  constructor(uvScale = 1) { this.pos = []; this.nor = []; this.uv = []; this.col = []; this.idx = []; this.idxD = []; this.detail = false; this.n = 0; this.uvScale = uvScale; }
+  constructor(uvScale = 1) { this.idx = []; this.idxD = []; this.detail = false; this.n = 0; this.cap = 0; this.uvScale = uvScale; room(this, this.attrs, 0); }
+  get attrs() { return SOLID_ATTRS; }
   v(x, y, z, nx, ny, nz, c, u, w) {
-    this.pos.push(x, y, z); this.nor.push(nx, ny, nz);
+    if (this.n === this.cap) room(this, this.attrs, 1);
     if (u === undefined) {
       if (Math.abs(ny) >= 0.5) { u = x / this.uvScale; w = z / this.uvScale; }
       else { u = (x * Math.abs(nz) + z * Math.abs(nx)) / this.uvScale; w = y / this.uvScale; }
     }
-    this.uv.push(u, w); this.col.push(c[0], c[1], c[2]);
+    const i = this.n, b = 3 * i, P = this.pos, N = this.nor, C = this.col;
+    P[b] = x; P[b + 1] = y; P[b + 2] = z; N[b] = nx; N[b + 1] = ny; N[b + 2] = nz;
+    this.uv[2 * i] = u; this.uv[2 * i + 1] = w; C[b] = c[0]; C[b + 1] = c[1]; C[b + 2] = c[2];
     return this.n++;
   }
   /** Triangle with automatic winding so the face normal agrees with (nx,ny,nz) of its first vertex. */
@@ -189,15 +229,15 @@ export class SolidBuf {
   tag(kind = 0) { this.detail = (kind & WALK.face) !== 0; }
   build(mat, { cast = false, receive = true } = {}) {
     if (!this.n) return null;
-    const g = new THREE.BufferGeometry(), D = this.idxD.length, I = D ? this.idx.concat(this.idxD) : this.idx;
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
-    if (this.aux) g.setAttribute('aWalk', new THREE.Float32BufferAttribute(this.aux, 3));
+    const g = new THREE.BufferGeometry(), D = this.idxD.length, I = D ? this.idx.concat(this.idxD) : this.idx, n = this.n;
+    g.setAttribute('position', attr(this.pos, n, 3));
+    g.setAttribute('normal', attr(this.nor, n, 3));
+    g.setAttribute('uv', attr(this.uv, n, 2));
+    g.setAttribute('color', attr(this.col, n, 3));
+    if (this.aux) g.setAttribute('aWalk', attr(this.aux, n, 3));
     g.setIndex(this.n > 65535 ? new THREE.Uint32BufferAttribute(I, 1) : new THREE.Uint16BufferAttribute(I, 1));
     if (D) Object.assign(g.userData, { triClass: new Uint8Array(I.length / 3).fill(1, this.idx.length / 3), classStarts: [0, this.idx.length, I.length] });
-    g.computeBoundingSphere();
+    g.computeBoundingSphere(); spent(this, g);
     const m = new THREE.Mesh(g, mat);
     m.castShadow = cast; m.receiveShadow = receive; m.matrixAutoUpdate = false; m.updateMatrix();
     return m;
@@ -211,16 +251,27 @@ export class SolidBuf {
  * vertices that follow, plus WALK.main on a main street's sidewalk (its brick band).
  */
 export const WALK = { strip: 0, ramp: 1, corner: 3, face: 4, main: 8 };
+const WALK_ATTRS = [...SOLID_ATTRS, ['aux', 3, Float32Array]];
 class WalkBuf extends SolidBuf {
-  constructor() { super(6); this.aux = []; this.kind = 0; }
+  constructor() { super(6); this.kind = 0; }
+  get attrs() { return WALK_ATTRS; }
   /** @param {number} [kind] */
   tag(kind = 0) { super.tag(kind); this.kind = kind; }
   /** @param {number[]} [a] [metres to the kerb line, metres to the frontage] */
-  v(x, y, z, nx, ny, nz, c, u, w, a) { this.aux.push(a ? a[0] : 0, a ? a[1] : 0, this.kind); return super.v(x, y, z, nx, ny, nz, c, u, w); }
+  v(x, y, z, nx, ny, nz, c, u, w, a) {
+    const i = super.v(x, y, z, nx, ny, nz, c, u, w), A = this.aux;
+    A[3 * i] = a ? a[0] : 0; A[3 * i + 1] = a ? a[1] : 0; A[3 * i + 2] = this.kind;
+    return i;
+  }
 }
 
 // ------------------------------------------------------------------ polyline helpers
-export function prep(pts) {
+/**
+ * Arc lengths, segment directions and the mitre per vertex of a polyline. a0 / a1: the direction ([dx, dz], unit) of
+ * the road that goes on before its first / after its last vertex (a deck piece joined to the next: its end mitred to
+ * the joint; w its half width); without, an end is square to its own segment.
+ */
+export function prep(pts, a0 = null, a1 = null, w = 0, M = null) {
   const n = pts.length;
   const d = [], s = [0];
   for (let i = 0; i < n - 1; i++) {
@@ -232,13 +283,30 @@ export function prep(pts) {
   // miter (right-pointing) per vertex
   const m = [];
   for (let i = 0; i < n; i++) {
-    const a = d[Math.max(0, i - 1)], b = d[Math.min(n - 2, i)];
+    const a = i === 0 && a0 ? a0 : d[Math.max(0, i - 1)], b = i === n - 1 && a1 ? a1 : d[Math.min(n - 2, i)];
     const na = [-a[1], a[0]], nb = [-b[1], b[0]];
     let mx = na[0] + nb[0], mz = na[1] + nb[1];
     const l = Math.hypot(mx, mz);
     if (l < 1e-3) { mx = nb[0]; mz = nb[1]; } else { mx /= l; mz /= l; }
     const k = 1 / Math.max(0.5, mx * nb[0] + mz * nb[1]);
     m.push([mx * k, mz * k]);
+  }
+  // M: a cross-section's own line at a vertex (a branch over the deck it leaves takes that deck's: their cross-sections
+  // are one there), where the road runs within 45 degrees of that deck
+  if (M) for (let i = 0; i < n; i++) if (M[i]) {
+    const b = d[Math.min(n - 2, i)], c = M[i][0] * -b[1] + M[i][1] * b[0];
+    if (Math.abs(c) > 0.7) m[i] = [M[i][0] / c, M[i][1] / c]; else M[i] = null;
+  }
+  // past a mitred end (and the lines M gives from it) the cross-sections turn back to the road's own over twice the
+  // mitre's reach at the edge (a short segment after a sharp joint is not crossed by the joint's own mitre)
+  for (const [j0, a, sg] of [[0, a0, 1], [n - 1, a1, -1]]) {
+    let j = j0;
+    while (M && M[j + sg] && j + sg > 0 && j + sg < n - 1) j += sg;
+    const dj = d[sg > 0 ? j : j - 1], F = a ? 2 * w * Math.abs(m[j][0] * dj[0] + m[j][1] * dj[1]) : 0;
+    for (let i = j + sg; i > 0 && i < n - 1 && Math.abs(s[i] - s[j]) < F; i += sg) {
+      const u = Math.abs(s[i] - s[j]) / F;
+      m[i] = [m[j][0] * (1 - u) + m[i][0] * u, m[j][1] * (1 - u) + m[i][1] * u];
+    }
   }
   return { d, s, m, L: s[n - 1] };
 }
@@ -333,6 +401,33 @@ function segEdges(R, pp) {
   return out;
 }
 const plainEdges = (hw) => [-hw, hw, 0, -hw, hw, 0];
+/**
+ * A ribbon part's inputs (ribbonPart's arguments after rank) packed into one Float64Array, so that the road surface's
+ * plan holds no road objects (RoadPaving: ribbon() draws a tile's part from these numbers): a header, then the points,
+ * their arc lengths and mitres, the heights, the deck's foot zone, the edges, the junctions and the white edge.
+ */
+const RB_HEAD = 14;
+/** What dropPlan keeps (with every number, text and function). */
+const PLAN_KEPT = new Set(['paving', 'segHash', 'deckHash', 'minimap', 'minimapClass', 'minimapLanes', 'surface', 'raster', 'bounds', 'markStyle']);
+function packRibbon(pts, pp, hs, st, ints, zone, E, white, kerb, apron, use) {
+  const n = pts.length, nI = ints.length, nW = white ? white.length : -1;
+  const F = new Float64Array(RB_HEAD + 5 * n + (hs ? n : 0) + (zone ? n : 0) + (E ? 6 * (n - 1) : 0) + 4 * nI + 2 * Math.max(nW, 0));
+  F.set([n, nI, (hs ? 1 : 0) + (zone ? 2 : 0) + (E ? 4 : 0) + (kerb ? 8 : 0), nW, st.hw, st.lanes, st.oneway ? 1 : 0, st.markings, st.parkW, st.sh[0], st.sh[1], apron, use, 0]);
+  let o = RB_HEAD;
+  for (let i = 0; i < n; i++) { F[o++] = pts[i][0]; F[o++] = pts[i][1]; F[o++] = pp.s[i]; F[o++] = pp.m[i][0]; F[o++] = pp.m[i][1]; }
+  if (hs) for (let i = 0; i < n; i++) F[o++] = hs[i];
+  if (zone) for (let i = 0; i < n; i++) F[o++] = zone[i] ? 1 : 0;
+  if (E) for (let i = 0; i + 1 < n; i++) for (let k = 0; k < 6; k++) F[o++] = E[i][k];
+  for (const q of ints) { F[o++] = q.s; F[o++] = q.r ?? NaN; F[o++] = q.a || 0; F[o++] = q.b || 0; }
+  for (let k = 0; k < nW; k++) { F[o++] = white[k][0]; F[o++] = white[k][1]; }
+  return F;
+}
+/** The box of points [[x, z]...] as x0, z0, x1, z1 (a paving part's cover). */
+export function boxOf(Q) {
+  let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+  for (const [x, z] of Q) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+  return [x0, z0, x1, z1];
+}
 /** The drawn quad of segment i (as ribbon() draws it): its left and right corners at the start, then at the end. */
 function segQuad(pts, pp, E, i, hw) {
   const a = pts[i], b = pts[i + 1], ma = pp.m[i], mb = pp.m[i + 1], e = E ? E[i] : plainEdges(hw);
@@ -367,7 +462,6 @@ function carriageway(pts, pp, E, i, hw) {
 // instead of z-fighting)
 // what a pier may not stand on
 const PIER_BLOCK = RBIT.ROAD | RBIT.SERVICE | RBIT.SIDEWALK | RBIT.BUILDING;
-const TRIM_DY = 0.04; // trimUnder: two road surfaces closer than this (m) are at one height
 const FOOT_STEP = 0.5, FOOT_GAP = 15, FOOT_GAP_SERVICE = 30, FOOT_MAX = 60, ZONE_LIFT = 0.02;
 
 // ------------------------------------------------------------------ network
@@ -382,16 +476,18 @@ export const DEFAULT_DECK_HOLD = { top: 58, lowerGap: 9, anchorage: 146, minWet:
 
 export class RoadNetwork {
   /**
-   * @param {{ roads: object[], rail?: object[], buildings?: object[], raster: object, isWater: Function, surface: object, bounds?: object, deckHolds?: object[], cut?: boolean | string, bridgeRules?: boolean, bascule?: boolean, railDecks?: boolean | string, walk?: boolean, signals?: number[][], markings?: string }} o
+   * @param {{ roads: object[], rail?: object[], buildings?: object[], raster: object, isWater: Function, surface: object, bounds?: object, deckHolds?: object[], cut?: boolean | string, cutAt?: number[], bridgeRules?: boolean, bascule?: boolean, railDecks?: boolean | string, walk?: boolean, signals?: number[][], markings?: string, sector?: number }} o
    *   roads, rail, buildings (city.json arrays; a deck clears a building's roof), raster (Raster with RBIT bits), isWater(x, z), surface (GroundSurface), bounds (the map's box),
    *   deckHolds: [{ name: RegExp, ...DEFAULT_DECK_HOLD }] suspended decks held level over the water (none by default)
    *   cut: the freeways ride in cuttings under the streets ('kit': a wall kit draws the walls); bridgeRules: the standard's bridge rules decide the decks (cut implies it)
+   *   cutAt: [x, z] the cutting's cells are laid from ([0, 0]; MapWorld: a point fixed in the bake frame, so they stay put whatever the world is built round)
    *   bascule: the city's bridges over water are movable bridges at street level (Chicago's river): over the water a deck targets no more height than over land
    *   railDecks: the tracks cross roads, a cutting, water and lower tracks on decks (RailDecks.js, standard 2.1d; 'steel': steel girders on cross beams); else a track's bridge piece is left out
    *   walk: the sidewalks, kerbs and corners in their own buffer for the walk material (Ground.js; meshes(..., walkMat))
    *   signals: the map's traffic signals [[x, z]]; markings: the city's marking style (RoadMarkings.js MARKING_STYLES)
+   *   sector: the grid (m) the road surface's pieces are indexed on (`paving`, RoadPaving.js; MapWorld: streaming.sector)
    */
-  constructor({ roads, rail, buildings, raster, isWater, surface, bounds, deckHolds = [], cut = false, bridgeRules = false, bascule = false, railDecks = false, walk = false, signals = [], markings = 'default' }) {
+  constructor({ roads, rail, buildings, raster, isWater, surface, bounds, deckHolds = [], cut = false, cutAt = null, bridgeRules = false, bascule = false, railDecks = false, walk = false, signals = [], markings = 'default', sector = 256 }) {
     this.bascule = bascule;
     this.railDecks = railDecks;     // the tracks' decks (RailDecks.js): this.railPlan, this.railDeckHash once built
     this.signals = signals || [];   // the map's traffic signals [[x, z]] and the city's marking style (RoadMarkings.js)
@@ -399,6 +495,7 @@ export class RoadNetwork {
     this.markBoxes = [];            // the junctions hatched ("don't block the box"), RoadMarkings.js
     this.rules = bridgeRules || cut; // standard 2.1-2.1b decide which bridges are built (a city that opts in)
     this.cut = cut;                 // standard 2.1c: a street's bridge over a freeway stays level, the freeway is lowered (Cutting.js)
+    this.cutAt = cutAt;
     this.cutReq = [];               // [{ w, x, z, ext }] where a street's deck crosses freeway way w (the decide probe)
     this.walls = [];                // a cutting's wall colliders [minX, minY, maxX, maxY, minZ, maxZ, nx, nz] (Cutting.lineBoxes)
     this.deckHolds = (deckHolds || []).filter((h) => h && h.name).map((h) => ({ ...DEFAULT_DECK_HOLD, ...h }));
@@ -411,7 +508,7 @@ export class RoadNetwork {
     this.raster = raster;           // Raster with RBIT bits (city area)
     this.bounds = bounds || null;   // the map's box {minX, maxX, minZ, maxZ}: a deck cut off there keeps its height
     this.isWater = isWater || (() => false);
-    this.roadBuf = new RoadBuf();
+    this.paving = new RoadPaving({ cell: sector, newBuf: () => new RoadBuf() }); // the road surface, built per tile (RoadPaving.js)
     this.solid = new SolidBuf(6);   // paths, bridge structure, piers (concrete); the sidewalks too without `walk`
     this.walk = walk ? new WalkBuf() : this.solid; // sidewalks, kerbs, corners (Ground.js's walk material)
     this.railBuf = new SolidBuf(1);
@@ -423,7 +520,6 @@ export class RoadNetwork {
     this.minimap = [];
     this.minimapClass = [];
     this.minimapLanes = [];
-    this.tiers = [];                // ground road surfaces by tier, as triangle ranges of the road buffer (trimUnder)
     this.minors = [];               // minor paths [st, pts, pp], drawn once every carriageway is in segHash (minorRibbons)
   }
 
@@ -475,7 +571,7 @@ export class RoadNetwork {
       this.cutPlan = planCut(this);
       const d = cutSurface(this, this.cutPlan);
       if (d) {
-        this.surface.cut = new CutSurface(d);
+        this.surface.cut = new CutSurface(d, (x, z) => this.surface.topAt(x, z));
         this.lowKeys = new Set([...this.cutPlan.lowered.values()].flatMap((l) => l.pts.map((p) => this.nodeKey(p))));
         if (this.raster) this.raster.fillPolygon(d.rings, RBIT.ROAD);
         // every other road over it goes across on a deck
@@ -483,7 +579,34 @@ export class RoadNetwork {
         if (over) { this.input = over; this.parse(ground, raise); }
       }
     }
+    this.joinEnds(this.roads);
     this.groundProfiles(this.roads);
+  }
+
+  /**
+   * Where one ground road goes on as another (their two ends meet, no other road there) turning under 45 degrees, each
+   * end is mitred to the joint (R.a0 / R.a1, prep's), not square to itself: square ends at a bend leave a wedge of
+   * ground open on its outside (standard 1.13). A sharper turn keeps square ends, as decks do, and so do service ways
+   * (a driveway's short pieces round a sharp bend folded: a 1.4 cm step in Atlanta).
+   */
+  joinEnds(roads) {
+    const ends = new Map(), inner = new Set();
+    for (const R of roads) {
+      if (R.st.minor || R.filler) continue;
+      const P = R.pts, n = P.length;
+      for (let i = 1; i + 1 < n; i++) inner.add(key(P[i]));
+      if (R.st.cls === 'service') continue;
+      for (const e of [0, 1]) { const k = key(P[e ? n - 1 : 0]); (ends.get(k) || ends.set(k, []).get(k)).push([R, e]); }
+    }
+    for (const [k, l] of ends) {
+      if (l.length !== 2 || inner.has(k) || l.some(([R]) => R.bridge)) continue;
+      const out = l.map(([R, e]) => { // each road's direction out of it at the joint
+        const P = R.pts, n = P.length, a = P[e ? n - 2 : 1], b = P[e ? n - 1 : 0], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+        return [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
+      });
+      if (out[0][0] * out[1][0] + out[0][1] * out[1][1] > -Math.SQRT1_2) continue;
+      l.forEach(([R, e], j) => { const d = out[1 - j]; if (e) R.a1 = [-d[0], -d[1]]; else R.a0 = d; });
+    }
   }
 
   /**
@@ -732,11 +855,9 @@ export class RoadNetwork {
         mints = ints.concat(R.xints.map((q) => ({ s: q.s, r: -q.r }))).sort((a, b) => a.s - b.s);
         pts = insertVertices(pts, prep(pts), R.xints.map((q) => q.s));
       }
-      const pp = prep(pts), E = segEdges(R, pp);
-      const t0 = this.roadBuf.idx.length / 3;
+      const pp = R.bridge ? R.dpp : prep(pts, R.a0, R.a1, st.hw), E = segEdges(R, pp);
       const apron = st.base === 'service' && !R.bridge ? Math.max(0, ...R.ints.map((q) => q.w || 0)) : 0;
-      this.ribbon(pts, pp, R.bridge ? R.hs : null, st, mints, R.bridge ? R.dzone : null, R.prof ? E : null, R.whiteEdge, !R.bridge && !R.filler && st.sidewalk > 0, apron, R.use);
-      this.tiers.push({ tier: st.markings ? 2 : 1, rank: (RANK[st.base] || 0) + (st.link ? -0.5 : 0), hw: st.hw, t0, t1: this.roadBuf.idx.length / 3 });
+      this.ribbonPart(st.markings ? 2 : 1, (RANK[st.base] || 0) + (st.link ? -0.5 : 0), pts, pp, R.bridge ? R.hs : null, st, mints, R.bridge ? R.dzone : null, R.prof ? E : null, R.whiteEdge, !R.bridge && !R.filler && st.sidewalk > 0, apron, R.use);
       if (R.bridge) decks.push([R, pts, pp, E]);
       else if (!R.filler) this.sidewalks(R, pts, pp);
       // hs: per-point height such that the drivable surface is hs + 0.05 (decks AND ground roads)
@@ -757,192 +878,22 @@ export class RoadNetwork {
     }
     this.minorRibbons();
     for (const d of decks) this.deckStructure(...d);
-    const tc = this.roadBuf.idx.length / 3;
-    if (this.surface && this.surface.cut) this.walls = cutMeshes(this, this.surface.cut, (x, z) => this.top(x, z));
-    this.tiers.push({ tier: 0, t0: tc, t1: this.roadBuf.idx.length / 3 }); // a cutting's floor: under its roads
-    const tg = this.roadBuf.idx.length / 3;
-    this.gores();
-    this.tiers.push({ tier: 1.5, t0: tg, t1: this.roadBuf.idx.length / 3 }); // gores: in the wedge the two roads leave
+    if (this.surface && this.surface.cut) this.walls = cutMeshes(this, this.surface.cut, (x, z) => this.top(x, z)); // (its floor: tier 0, under its roads)
+    this.gores(); // tier 1.5: in the wedge the two roads leave
     this.rails();
   }
 
   /**
-   * One surface on each spot of road (docs/WORLD_STANDARD.md 1.7): where two ground road surfaces lie on each other
-   * at the same height, the one that keeps the ground draws there and the other is cut away under it (exactly, along
-   * the keeper's triangles), so the two never fight for the pixels: a side street stops at the main road's edge, a
-   * ramp at the freeway's, a driveway at the street's, a car park under all of them. The keeper: the higher tier
-   * (this.tiers: 2 a road with markings, 1.5 a gore, 1 a road without markings: service road, alley, driveway, shared
-   * street; 0 a car park, added by MapWorld, or a cutting's floor), then the higher class (RANK; a ramp below its class), then the wider, then the first drawn.
-   * Same height: within TRIM_DY at a corner of either (a deck's foot on a street, decks meeting at a junction on a
-   * bridge; a cutting's floor 6 cm under its freeway is left as it is). Run once everything is in the road buffer.
-   * How, at load (Atlanta about 0.1 s): the keepers' triangles (a ribbon segment's two as one quad) in a grid, each
-   * cell highest first, so a triangle stops looking at the first lower one; a cheap test drops a keeper that is apart
-   * or not at its height; what is left of a cut triangle is welded into its outline and ear-clipped (as few
-   * triangles as the outline needs, TrimScratch); then the triangles and the corners still used are written into
-   * the typed arrays the mesh is built from, the new corners mixed from their triangle's. Returns the triangles cut.
+   * The road surface's piece for a ribbon (paving: who keeps the ground, then a part that draws it), covered segment
+   * by segment. tier: 2 a road with markings, 1 without; rank: its class (a ramp half a class below); the rest:
+   * ribbon()'s inputs, packed (packRibbon).
    */
-  trimUnder() {
-    const B = this.roadBuf, T = this.tiers, I = B.idx, P = B.pos, N = I.length / 3;
-    this.trimmed = 0;
-    if (!T.length || !N) return 0;
-    // who keeps the ground: the higher tier, then the higher class (a ramp below its class), the wider, the first drawn
-    const pri = new Float64Array(N).fill(NaN);
-    T.forEach((S, i) => pri.fill(S.tier * 1e12 + (S.rank || 0) * 1e10 + Math.round((S.hw || 0) * 100) * 1e5 + (1e5 - i), S.t0, S.t1));
-    // (helpers return booleans or write into typed arrays: a double returned from a call V8 does not inline is a new
-    // heap object, millions of them here)
-    const PL = new Float64Array(6); // triangle planes y = PL[o] + PL[o + 1] x + PL[o + 2] z
-    const plane = (t, o) => {
-      const a = I[3 * t], b = I[3 * t + 1], c = I[3 * t + 2], ax = P[3 * a], az = P[3 * a + 2], bx = P[3 * b] - ax, bz = P[3 * b + 2] - az, cx = P[3 * c] - ax, cz = P[3 * c + 2] - az;
-      const d = bx * cz - bz * cx, ya = P[3 * a + 1];
-      if (Math.abs(d) < 1e-9) { PL[o] = ya; PL[o + 1] = PL[o + 2] = 0; return; }
-      const dyb = P[3 * b + 1] - ya, dyc = P[3 * c + 1] - ya, gx = (cz * dyb - bz * dyc) / d, gz = (bx * dyc - cx * dyb) / d;
-      PL[o] = ya - gx * ax - gz * az; PL[o + 1] = gx; PL[o + 2] = gz;
-    };
-    // two triangles at one height: within TRIM_DY at a corner of either, or crossing between them (a cutting's floor
-    // 6 cm under its road is not)
-    const near = (t, u) => {
-      plane(t, 0); plane(u, 3);
-      let lo = Infinity, hi = -Infinity;
-      for (let j = 0; j < 3; j++) {
-        let v = I[3 * t + j], d = P[3 * v + 1] - (PL[3] + PL[4] * P[3 * v] + PL[5] * P[3 * v + 2]); if (d < lo) lo = d; if (d > hi) hi = d;
-        v = I[3 * u + j]; d = PL[0] + PL[1] * P[3 * v] + PL[2] * P[3 * v + 2] - P[3 * v + 1]; if (d < lo) lo = d; if (d > hi) hi = d;
-      }
-      return lo < TRIM_DY && hi > -TRIM_DY;
-    };
-    // cutters: a ribbon's two triangles of one segment as one convex quad where they make one (fewer pieces), else
-    // each triangle; quad[t] = 1 + 3 * (A's shared edge) + (t + 1's other corner)
-    const same = (v, w) => v === w || Math.abs(P[3 * v] - P[3 * w]) < 1e-6 && Math.abs(P[3 * v + 2] - P[3 * w + 2]) < 1e-6;
-    const quadCode = (t) => {
-      let oi = -1, n = 0;
-      for (let j = 0; j < 3; j++) { const v = I[3 * t + 3 + j]; if (!same(v, I[3 * t]) && !same(v, I[3 * t + 1]) && !same(v, I[3 * t + 2])) { oi = j; n++; } }
-      if (n !== 1) return 0;
-      for (let e = 0; e < 3; e++) {
-        let m = 0; for (let j = 0; j < 3; j++) if (j !== oi && (same(I[3 * t + 3 + j], I[3 * t + e]) || same(I[3 * t + 3 + j], I[3 * t + (e + 1) % 3]))) m++;
-        if (m < 2) continue;
-        const q = [I[3 * t + e], I[3 * t + 3 + oi], I[3 * t + (e + 1) % 3], I[3 * t + (e + 2) % 3]];
-        let sg = 0;
-        for (let i = 0; i < 4; i++) {
-          const a = q[i], b = q[(i + 1) % 4], c = q[(i + 2) % 4];
-          const x = (P[3 * b] - P[3 * a]) * (P[3 * c + 2] - P[3 * b + 2]) - (P[3 * b + 2] - P[3 * a + 2]) * (P[3 * c] - P[3 * b]);
-          if (Math.abs(x) < 1e-9) continue; if (sg && Math.sign(x) !== sg) return 0; sg = Math.sign(x);
-        }
-        return 1 + 3 * e + oi;
-      }
-      return 0;
-    };
-    const quad = new Uint8Array(N), cut0 = new Int32Array(N); let nc = 0;
-    let gx0 = Infinity, gz0 = Infinity, gx1 = -Infinity, gz1 = -Infinity;
-    // (each loop's body is a function: V8 optimises a function called often, not the inner loop of a long one)
-    const addCutter = (S, t) => {
-      if (S.tier && t + 1 < S.t1) quad[t] = quadCode(t);
-      cut0[nc++] = t;
-      for (let j = 0; j < 3 + (quad[t] ? 3 : 0); j++) { const v = I[3 * t + j]; const x = P[3 * v], z = P[3 * v + 2]; if (x < gx0) gx0 = x; if (x > gx1) gx1 = x; if (z < gz0) gz0 = z; if (z > gz1) gz1 = z; }
-      return quad[t] ? t + 1 : t;
-    };
-    for (const S of T) for (let t = S.t0; t < S.t1; t++) t = addCutter(S, t);
-    // the cutters' boxes in a grid of C m cells (counted, then filled); per cell the highest priority in it
-    const C = 8, NX = Math.floor((gx1 - gx0) / C) + 1, NZ = Math.floor((gz1 - gz0) / C) + 1;
-    const box = new Float64Array(4 * nc), start = new Int32Array(NX * NZ + 1), top = new Float64Array(NX * NZ).fill(-Infinity);
-    const count = (k) => {
-      const t = cut0[k]; let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
-      for (let j = 0; j < 3 + (quad[t] ? 3 : 0); j++) { const v = I[3 * t + j]; const x = P[3 * v], z = P[3 * v + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
-      box[4 * k] = x0; box[4 * k + 1] = z0; box[4 * k + 2] = x1; box[4 * k + 3] = z1;
-      for (let i = Math.floor((x0 - gx0) / C); i <= Math.floor((x1 - gx0) / C); i++) for (let j = Math.floor((z0 - gz0) / C); j <= Math.floor((z1 - gz0) / C); j++) { const g = i * NZ + j; start[g + 1]++; if (pri[t] > top[g]) top[g] = pri[t]; }
-    };
-    for (let k = 0; k < nc; k++) count(k);
-    for (let g = 0; g < NX * NZ; g++) start[g + 1] += start[g];
-    const cell = new Int32Array(start[NX * NZ]), fill = start.slice(0, NX * NZ);
-    const place = (k) => { for (let i = Math.floor((box[4 * k] - gx0) / C); i <= Math.floor((box[4 * k + 2] - gx0) / C); i++) for (let j = Math.floor((box[4 * k + 1] - gz0) / C); j <= Math.floor((box[4 * k + 3] - gz0) / C); j++) cell[fill[i * NZ + j]++] = k; };
-    for (let k = 0; k < nc; k++) place(k);
-    const sortCell = (g) => { // highest priority first (insertion: a cell holds few)
-      for (let h = start[g] + 1; h < start[g + 1]; h++) { const k = cell[h], q = pri[cut0[k]]; let m = h; while (m > start[g] && pri[cut0[cell[m - 1]]] < q) { cell[m] = cell[m - 1]; m--; } cell[m] = k; }
-    };
-    for (let g = 0; g < NX * NZ; g++) if (start[g + 1] - start[g] > 1) sortCell(g);
-    const cq = new Float64Array(8); // a cutter's corners (x, z), up to four
-    const cutterPoly = (k) => {
-      const t = cut0[k], q = quad[t];
-      if (!q) { for (let j = 0; j < 3; j++) { const v = I[3 * t + j]; cq[2 * j] = P[3 * v]; cq[2 * j + 1] = P[3 * v + 2]; } return 3; }
-      const e = ((q - 1) / 3) | 0, oi = (q - 1) % 3;
-      for (let j = 0; j < 4; j++) { const v = j === 1 ? I[3 * t + 3 + oi] : I[3 * t + (e + (j ? j - 1 : 0)) % 3]; cq[2 * j] = P[3 * v]; cq[2 * j + 1] = P[3 * v + 2]; }
-      return 4;
-    };
-    // triangle (a, b, c) and the polygon in cq do not overlap: a line along an edge of one has the other on its far
-    // side (within EPS_P: a neighbour sharing an edge is apart)
-    const apart = (a, b, c, qn) => {
-      const xa = P[3 * a], za = P[3 * a + 2], xb = P[3 * b], zb = P[3 * b + 2], xc = P[3 * c], zc = P[3 * c + 2];
-      let o = 0; for (let i = 0; i < qn; i++) { const j = (i + 1) % qn; o += cq[2 * i] * cq[2 * j + 1] - cq[2 * j] * cq[2 * i + 1]; }
-      o = Math.sign(o) || 1;
-      for (let i = 0; i < qn; i++) { // the triangle outside an edge of the polygon
-        const j = (i + 1) % qn, ax = cq[2 * i], az = cq[2 * i + 1], ex = cq[2 * j] - ax, ez = cq[2 * j + 1] - az, lim = EPS_P * Math.sqrt(ex * ex + ez * ez);
-        if (o * (ex * (za - az) - ez * (xa - ax)) <= lim && o * (ex * (zb - az) - ez * (xb - ax)) <= lim && o * (ex * (zc - az) - ez * (xc - ax)) <= lim) return true;
-      }
-      const ot = Math.sign((xb - xa) * (zc - za) - (zb - za) * (xc - xa)) || 1;
-      for (let e = 0; e < 3; e++) { // the polygon outside an edge of the triangle
-        const ax = e === 0 ? xa : e === 1 ? xb : xc, az = e === 0 ? za : e === 1 ? zb : zc, ex = (e === 0 ? xb : e === 1 ? xc : xa) - ax, ez = (e === 0 ? zb : e === 1 ? zc : za) - az, lim = EPS_P * Math.sqrt(ex * ex + ez * ez);
-        let all = true; for (let i = 0; i < qn && all; i++) all = ot * (ex * (cq[2 * i + 1] - az) - ez * (cq[2 * i] - ax)) <= lim;
-        if (all) return true;
-      }
-      return false;
-    };
-    const K = new TrimScratch(), stamp = new Int32Array(nc).fill(-1), drop = new Uint8Array(N);
-    let cand = new Int32Array(64);
-    const trimOne = (t) => {
-      const p = pri[t], a = I[3 * t], b = I[3 * t + 1], c = I[3 * t + 2];
-      const x0 = Math.min(P[3 * a], P[3 * b], P[3 * c]), x1 = Math.max(P[3 * a], P[3 * b], P[3 * c]), z0 = Math.min(P[3 * a + 2], P[3 * b + 2], P[3 * c + 2]), z1 = Math.max(P[3 * a + 2], P[3 * b + 2], P[3 * c + 2]);
-      const i0 = Math.floor((x0 - gx0) / C), i1 = Math.floor((x1 - gx0) / C), j0 = Math.floor((z0 - gz0) / C), j1 = Math.floor((z1 - gz0) / C);
-      let any = false;
-      for (let i = i0; i <= i1 && !any; i++) for (let j = j0; j <= j1; j++) if (top[i * NZ + j] >= p) { any = true; break; }
-      if (!any) return; // nothing that could keep this ground lies near
-      let n = 0;
-      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) for (let h = start[i * NZ + j], e = start[i * NZ + j + 1]; h < e; h++) {
-        const k = cell[h]; if (stamp[k] === t) continue; stamp[k] = t;
-        const u = cut0[k], q = pri[u];
-        if (q < p) break; // the rest of the cell is lower
-        // a higher surface; on one ribbon over itself (a tight bend) the earlier piece keeps the ground
-        if (q === p && (u >= t || (quad[u] && u + 1 === t))) continue;
-        if (!(box[4 * k] < x1 && box[4 * k + 2] > x0 && box[4 * k + 1] < z1 && box[4 * k + 3] > z0)) continue;
-        if (apart(a, b, c, cutterPoly(k)) || (!near(t, u) && !(quad[u] && near(t, u + 1)))) continue;
-        if (n === cand.length) { const m = new Int32Array(2 * n); m.set(cand); cand = m; }
-        cand[n++] = k;
-      }
-      if (!n) return;
-      for (let h = 1; h < n; h++) { const k = cand[h]; let m = h; while (m > 0 && cand[m - 1] > k) { cand[m] = cand[m - 1]; m--; } cand[m] = k; } // in cutter order
-      K.begin(P, a, b, c);
-      for (let h = 0; h < n && K.alive(); h++) K.subtract(cq, cutterPoly(cand[h]));
-      if (!K.hit) return;
-      drop[t] = 1; this.trimmed++;
-      K.emit(I, a, b, c, B.n);
-    };
-    for (const S of T) for (let t = S.t0; t < S.t1; t++) trimOne(t);
-    if (!this.trimmed) return 0;
-    // the triangles left, then only the corners they use (a dropped triangle's own corners go with it), and the new
-    // corners mixed from their triangle's: straight into the typed arrays the mesh is built from
-    let w = 0; const n3 = I.length;
-    for (let k = 0; k < n3; k += 3) if (k >= 3 * N || !drop[k / 3]) { I[w] = I[k]; I[w + 1] = I[k + 1]; I[w + 2] = I[k + 2]; w += 3; }
-    I.length = w;
-    const n0 = B.n, NV = K.nv, map = new Int32Array(n0 + K.nn / 6).fill(-1); let nv = 0;
-    for (let k = 0; k < w; k++) map[I[k]] = 0;
-    for (let v = 0; v < map.length; v++) if (map[v] === 0) map[v] = nv++;
-    const run = (F, d, v) => { // corners v.. kept in a row, moved down as one block: the next corner to look at
-      let e = v + 1; while (e < n0 && map[e] === map[e - 1] + 1) e++;
-      F.copyWithin(map[v] * d, v * d, e * d); return e;
-    };
-    const mix = (F, A, d, v) => {
-      const m = map[v], r = 6 * (v - n0), a = NV[r], b = NV[r + 1], c = NV[r + 2], w0 = NV[r + 3], w1 = NV[r + 4], w2 = NV[r + 5];
-      for (let j = 0; j < d; j++) F[m * d + j] = w0 * A[a * d + j] + w1 * A[b * d + j] + w2 * A[c * d + j];
-    };
-    for (let q = 0; q < ATTR_K.length; q++) {
-      const A = B[ATTR_K[q]], d = ATTR_N[q], F = new Float32Array(Math.max(n0, nv) * d);
-      F.set(A); // the old corners, converted natively, then moved down over the dropped ones run by run
-      for (let v = 0; v < n0;) v = map[v] < 0 || map[v] === v ? v + 1 : run(F, d, v);
-      for (let v = n0; v < map.length; v++) if (map[v] >= 0) mix(F, A, d, v);
-      B[ATTR_K[q]] = F.length === nv * d ? F : F.subarray(0, nv * d);
-    }
-    for (let k = 0; k < w; k++) I[k] = map[I[k]];
-    B.n = nv;
-    return this.trimmed;
+  ribbonPart(tier, rank, pts, pp, hs, st, ints, zone = null, E = null, white = null, kerb = false, apron = 0, use = 0) {
+    const V = this.paving, F = packRibbon(pts, pp, hs, st, ints, zone, E, white, kerb, apron, use);
+    const g = V.part(V.piece(tier, rank, st.hw), (B) => this.ribbon(B, F));
+    for (let i = 0; i + 1 < pts.length; i++) V.cover(g, ...boxOf(segQuad(pts, pp, E, i, st.hw)));
+    return g;
   }
-
 
   /** Drivable surface height - 0.05 of road R at arc s (its deck's solved profile, or the ground at (x, z)). */
   surfaceAt(R, s, x, z) {
@@ -954,15 +905,16 @@ export class RoadNetwork {
   /**
    * Traffic's polyline of a road with a profile or a merge (RoadMerges.js): the lane frame's shift applied (not at
    * the nodes where it starts), and a ramp's path along the extra lane into / out of the main road (R.tail / R.head,
-   * ending / starting on a main road vertex). -> { tpts, ths } (ths: heights for TrafficSim, decks only).
+   * ending / starting on a main road vertex, where that road's own traffic line is: shifted as it is there, so that
+   * TrafficSim joins them; an added lane's frame is still drifting back there). -> { tpts, ths } (ths: heights for
+   * TrafficSim, decks only).
    */
   trafficPath(R, pts, pp, hs) {
-    const tp = pts.map((p, i) => {
-      const f = R.prof && !this.tnodes.has(key(p)) ? profileAt(R, pp.s[i])[0] : 0;
-      return f ? [p[0] + pp.m[i][0] * f, p[1] + pp.m[i][1] * f] : p;
-    });
+    const shift = (Q, p, s, m) => { const f = Q.prof && !this.tnodes.has(key(p)) ? profileAt(Q, s)[0] : 0; return f && m ? [p[0] + m[0] * f, p[1] + m[1] * f] : p; };
+    const tp = pts.map((p, i) => shift(R, p, pp.s[i], pp.m[i]));
     const th = R.bridge ? hs.slice() : null;
-    const ext = (list, node) => list.map((q) => ({ p: q.p, h: q === node && !q.R.bridge ? 0 : this.surfaceAt(q.R, q.s, q.p[0], q.p[1]) }));
+    const joint = (q) => shift(q.R, q.p, q.s, q.R.pp0.m[q.R.pts.findIndex((p) => key(p) === key(q.p))]);
+    const ext = (list, node) => list.map((q) => ({ p: q === node ? joint(q) : q.p, h: q === node && !q.R.bridge ? 0 : this.surfaceAt(q.R, q.s, q.p[0], q.p[1]) }));
     const head = R.head ? ext(R.head, R.head[0]) : [], tail = R.tail ? ext(R.tail, R.tail[R.tail.length - 1]) : [];
     return {
       tpts: head.map((q) => q.p).concat(tp, tail.map((q) => q.p)),
@@ -973,26 +925,26 @@ export class RoadNetwork {
   /**
    * Gores (RoadMerges.js): the paved, chevron-painted strip between a ramp and the main road from the nose to where
    * they are GORE_W apart (road material, mode 3: ac across the strip, s from the nose, signed so the chevrons
-   * point at oncoming traffic). On a deck: a slab under it and a barrier across its wide end.
+   * point at oncoming traffic), a part of the road surface each (paving: one piece, tier 1.5). On a deck: a slab
+   * under it and a barrier across its wide end.
    */
   gores() {
-    const B = this.roadBuf, S = this.solid;
+    const S = this.solid, V = this.paving, pc = V.piece(1.5);
     this.goreCount = 0;
     for (const R of this.roads) for (const G of R.gores || []) {
       const M = G.pts.map((g) => g.main), deck = M.some((m) => m && m.R.bridge && this.deckClearance(m.R, m.s) > 0.25); // (a deck's foot zone is ground)
       // the ramp side follows the ramp ribbon's own edge (its miter at the bent vertex)
-      const rp = R.bridge ? R.dpts : (R.gpts || R.pts), rpp = prep(rp), at = new Map(rp.map((p, i) => [key(p), i]));
+      const rp = R.bridge ? R.dpts : (R.gpts || R.pts), rpp = R.bridge ? R.dpp : prep(rp), at = new Map(rp.map((p, i) => [key(p), i]));
       const row = G.pts.map((g, k) => {
         const c = G.chain.off(g.c, G.side * g.L), i = at.get(key(c)), m = M[k] || M[k - 1];
         const a = G.chain.off(g.c, G.side * G.hw), b = i === undefined ? G.chain.off(g.c, G.side * (g.L - G.hwR)) : [rp[i][0] - rpp.m[i][0] * G.side * G.hwR, rp[i][1] - rpp.m[i][1] * G.side * G.hwR];
         const y = (p) => (deck && m ? this.surfaceAt(m.R, m.s, p[0], p[1]) : this.gh(p[0], p[1])) + 0.05;
         return { a, b, ya: y(a), yb: y(b), w: Math.hypot(b[0] - a[0], b[1] - a[1]), s: G.merge ? g.x : -g.x };
       });
+      const g = V.part(pc, this.goreEmit(row, deck));
+      for (let k = 0; k + 1 < row.length; k++) { const Q = [row[k].a, row[k].b, row[k + 1].a, row[k + 1].b]; V.cover(g, ...boxOf(Q)); }
       for (let k = 0; k + 1 < row.length; k++) {
         const q = row[k], r = row[k + 1];
-        const v = (p, y, ac, o) => B.v(p[0], y, p[1], ac, o.s, o.w / 2, 0, 0, 0, 3, 0, 0, 0, 0, deck ? null : this.gn(p[0], p[1]));
-        const a0 = v(q.a, q.ya, -q.w / 2, q), b0 = v(q.b, q.yb, q.w / 2, q), a1 = v(r.a, r.ya, -r.w / 2, r), b1 = v(r.b, r.yb, r.w / 2, r);
-        upTri(B, a0, a1, b0); upTri(B, b0, a1, b1);
         const mid = (o) => [(o.a[0] + o.b[0]) / 2, (o.a[1] + o.b[1]) / 2];
         const seg = { ax: mid(q)[0], az: mid(q)[1], bx: mid(r)[0], bz: mid(r)[1], ha: (q.ya + q.yb) / 2, hb: (r.ya + r.yb) / 2, hw: Math.max(q.w, r.w) / 2, ext: 0.3, road: R };
         if (deck) {
@@ -1015,42 +967,60 @@ export class RoadNetwork {
     }
   }
 
+  /**
+   * A gore's paving part: its rows ({ a, b, ya, yb, w, s }) as quads. The part keeps them packed, 8 numbers a row
+   * (Atlanta's 18 gores held 1.5 MB of heap as row objects and the plan's scratch around them).
+   */
+  goreEmit(row, deck) {
+    const F = new Float64Array(8 * row.length);
+    row.forEach((o, k) => F.set([o.a[0], o.a[1], o.b[0], o.b[1], o.ya, o.yb, o.w, o.s], 8 * k));
+    return (B) => {
+      const v = (k, e) => { // row k's left (e 0) or right (e 1) corner
+        const o = 8 * k, x = F[o + 2 * e], z = F[o + 2 * e + 1], w = F[o + 6];
+        return B.v(x, F[o + 4 + e], z, e ? w / 2 : -w / 2, F[o + 7], w / 2, 0, 0, 0, 3, 0, 0, 0, 0, deck ? null : this.gn(x, z));
+      };
+      for (let k = 0; k + 1 < F.length / 8; k++) { const a0 = v(k, 0), b0 = v(k, 1), a1 = v(k + 1, 0), b1 = v(k + 1, 1); upTri(B, a0, a1, b0); upTri(B, b0, a1, b1); }
+    };
+  }
+
   // ---------------------------------------------------------------- carriageway ribbon
   /**
-   * E: segEdges (null: +-hw); white: [[s0, s1]] where the left edge line is white (a gore beside it); kerb: a kerbed
-   * street (its gutter pan); apron: a driveway's concrete apron this deep past each junction's edge (m, its sidewalk);
-   * use: the road's own marks (RoadMarkings.js laneUse).
+   * A carriageway's ribbon from its packed numbers F (packRibbon of ribbonPart's arguments): E: segEdges (none: +-hw);
+   * white: [[s0, s1]] where the left edge line is white (a gore beside it); kerb: a kerbed street (its gutter pan);
+   * apron: a driveway's concrete apron this deep past each junction's edge (m, its sidewalk); use: the road's own marks
+   * (RoadMarkings.js laneUse).
    */
-  ribbon(pts, pp, hs, st, ints, zone = null, E = null, white = null, kerb = false, apron = 0, use = 0) {
-    const B = this.roadBuf, n = pts.length;
-    const lanes = st.lanes, ow = st.oneway ? 1 : 0, mode = st.markings, hw = st.hw, pw = st.parkW, sh = st.sh;
+  ribbon(B, F) {
+    const n = F[0], nI = F[1], f = F[2], nW = F[3], hw = F[4], lanes = F[5], ow = F[6], mode = F[7], pw = F[8], sh = [F[9], F[10]];
+    const hs = f & 1, zone = f & 2, kerb = f & 8, apron = F[11], use = F[12];
+    // offsets: the heights, the foot zone, the edges (6 a segment), the junctions (s, r, a, b), the white edge (s0, s1)
+    const H = RB_HEAD + 5 * n, Z = H + (hs ? n : 0), E = Z + (zone ? n : 0), I = E + (f & 4 ? 6 * (n - 1) : 0), W = I + 4 * nI;
     const yBase = 0.05;
-    let ip = 0;
     for (let i = 0; i < n - 1; i++) {
-      const s0 = pp.s[i], s1 = pp.s[i + 1];
-      while (ip < ints.length && ints[ip].s < s0 - 1e-6) ip++;
-      // previous intersection: last with s <= s0; next: first with s >= s1
-      let prev = null, next = null;
-      for (let q = ints.length - 1; q >= 0; q--) if (ints[q].s <= s0 + 1e-6) { prev = ints[q]; break; }
-      for (let q = 0; q < ints.length; q++) if (ints[q].s >= s1 - 1e-6) { next = ints[q]; break; }
-      const sp = prev ? prev.s : -1e5, rp = prev ? prev.r : 0, sn = next ? next.s : 1e5, rn = next ? next.r : 0;
-      const a = pts[i], b = pts[i + 1], ma = pp.m[i], mb = pp.m[i + 1], e = E ? E[i] : null;
-      const lA = e ? e[0] : -hw, rA = e ? e[1] : hw, lB = e ? e[3] : -hw, rB = e ? e[4] : hw;
-      const P0 = [a[0] + ma[0] * lA, a[1] + ma[1] * lA], P1 = [a[0] + ma[0] * rA, a[1] + ma[1] * rA];
-      const P2 = [b[0] + mb[0] * lB, b[1] + mb[1] * lB], P3 = [b[0] + mb[0] * rB, b[1] + mb[1] * rB];
+      const o = RB_HEAD + 5 * i, s0 = F[o + 2], s1 = F[o + 7]; // a point: x, z, s, mitre x, mitre z
+      // previous intersection: last with s <= s0; next: first with s >= s1 (their offsets)
+      let prev = -1, next = -1;
+      for (let q = nI - 1; q >= 0; q--) if (F[I + 4 * q] <= s0 + 1e-6) { prev = I + 4 * q; break; }
+      for (let q = 0; q < nI; q++) if (F[I + 4 * q] >= s1 - 1e-6) { next = I + 4 * q; break; }
+      const sp = prev >= 0 ? F[prev] : -1e5, rp = prev >= 0 ? F[prev + 1] : 0, sn = next >= 0 ? F[next] : 1e5, rn = next >= 0 ? F[next + 1] : 0;
+      const e = f & 4 ? E + 6 * i : -1;
+      const lA = e >= 0 ? F[e] : -hw, rA = e >= 0 ? F[e + 1] : hw, lB = e >= 0 ? F[e + 3] : -hw, rB = e >= 0 ? F[e + 4] : hw;
+      const P0 = [F[o] + F[o + 3] * lA, F[o + 1] + F[o + 4] * lA], P1 = [F[o] + F[o + 3] * rA, F[o + 1] + F[o + 4] * rA];
+      const P2 = [F[o + 5] + F[o + 8] * lB, F[o + 6] + F[o + 9] * lB], P3 = [F[o + 5] + F[o + 8] * rB, F[o + 6] + F[o + 9] * rB];
       // profile: ac runs over the lane frame (its shift removed); [eR, eL, white]: the carriageway beyond the frame
       // flags (RoadMaterial.js): 1 white left edge, 2 kerbed street (gutter pan, drains), 4 bridge deck (joints), 8 x a
       // driveway's apron depth in decimetres
-      const wh = white && white.some(([w0, w1]) => (s0 + s1) / 2 > w0 && (s0 + s1) / 2 < w1) ? 1 : 0;
-      const flags = wh + (kerb ? 2 : 0) + (hs && !(zone && (zone[i] || zone[i + 1])) ? 4 : 0) + 8 * Math.round(apron * 10);
-      const fA = e ? e[2] : 0, fB = e ? e[5] : 0;
-      const xA = [e ? rA - fA - hw : 0, e ? fA - lA - hw : 0, flags], xB = [e ? rB - fB - hw : 0, e ? fB - lB - hw : 0, flags];
-      const x4 = [(next && next.a) || 0, (prev && prev.b) || 0, use]; // the marks (RoadMarkings.js)
+      let wh = 0;
+      for (let k = 0; k < nW; k++) if ((s0 + s1) / 2 > F[W + 2 * k] && (s0 + s1) / 2 < F[W + 2 * k + 1]) { wh = 1; break; }
+      const flags = wh + (kerb ? 2 : 0) + (hs && !(zone && (F[Z + i] || F[Z + i + 1])) ? 4 : 0) + 8 * Math.round(apron * 10);
+      const fA = e >= 0 ? F[e + 2] : 0, fB = e >= 0 ? F[e + 5] : 0;
+      const xA = [e >= 0 ? rA - fA - hw : 0, e >= 0 ? fA - lA - hw : 0, flags], xB = [e >= 0 ? rB - fB - hw : 0, e >= 0 ? fB - lB - hw : 0, flags];
+      const x4 = [next >= 0 ? F[next + 2] : 0, prev >= 0 ? F[prev + 3] : 0, use]; // the marks (RoadMarkings.js)
       // decks: flat cross-section at the solved deck height; ground roads: sampled from the ground
       // surface (whose road corridors are flattened to the centre-line profile) so it never pokes through;
       // a deck's ramp-foot zone (zone[k]) is ground too, ZONE_LIFT above the street it runs over
-      const flat = (k) => hs && !(zone && zone[k]);
-      const yv = (P, k) => (flat(k) ? hs[k] : hs ? this.top(P[0], P[1]) + ZONE_LIFT : this.gh(P[0], P[1])) + yBase;
+      const flat = (k) => hs && !(zone && F[Z + k]);
+      const yv = (P, k) => (flat(k) ? F[H + k] : hs ? this.top(P[0], P[1]) + ZONE_LIFT : this.gh(P[0], P[1])) + yBase;
       const nv = (P, k) => (flat(k) ? null : this.gn(P[0], P[1]));
       const v0 = B.v(P0[0], yv(P0, i), P0[1], lA - fA, s0, hw, pw, lanes, ow, mode, sp, rp, sn, rn, nv(P0, i), xA, sh, x4);
       const v1 = B.v(P1[0], yv(P1, i), P1[1], rA - fA, s0, hw, pw, lanes, ow, mode, sp, rp, sn, rn, nv(P1, i), xA, sh, x4);
@@ -1703,7 +1673,7 @@ export class RoadNetwork {
           if (L < 1e-6) continue;
           let gm = 1;
           for (const e of nodes[R.dn[i]].adj) if (e[0] === R.dn[i + 1]) gm = e[2] || 1;
-          const n = Math.max(1, Math.ceil(L / 3));
+          const n = Math.max(1, Math.ceil(L / 3 - 1e-6)); // (a whole 6 m between two crossing cuts is 2 at any origin)
           for (let k = 0; k <= n; k++) {
             const t = k / n, x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t;
             // both ends of the segment over the crossing get the full bound: the deck is level over what it crosses
@@ -1922,7 +1892,40 @@ export class RoadNetwork {
     if (!repin) fill();
     // dry run (prepare): the pieces that lie on the ground along their whole length, built as ordinary roads
     if (dry) return new Set(B.filter((R) => !R.wet && R.dn.every((i) => h[i] - nodes[i].g < 0.25)).map((R) => R.src));
-    const ease = this.rules ? this.easeChains(chains, nodes, h, fixed, need.map((v, i) => (v > -Infinity ? v : clear[i] - 0.2)), B) : new Map();
+    // the pieces that go on from each other at a node (R.join[end]: the other's end there): the two ends at a joint that
+    // turns under 45 degrees, or at a fork the two that run on most nearly straight, its trunk. Their ends are mitred to
+    // each other (R.dpp), not square to their own pieces (a bend's wedge was drawn twice inside, a step, and not at all
+    // outside), and the trunk is rounded as one (easeChains). A sharper turn keeps square ends: a mitre there twisted
+    // the outer wedge on a grade and left the wider piece's end beside the narrower one open (Chicago's Taylor Street)
+    const ends = new Map();
+    for (const R of B) {
+      R.join = [null, null]; R.lean = [null, null]; R.fmit = [];
+      R.end = [0, 1].map((e) => {
+        const k = e ? R.dn.length - 1 : 0, p = R.dpts[k], q = R.dpts[e ? k - 1 : 1], l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
+        const E = { R, e, p, dx: (q[0] - p[0]) / l, dz: (q[1] - p[1]) / l }; // (dx, dz: from the node into the piece)
+        const L = ends.get(R.dn[k]); if (L) L.push(E); else ends.set(R.dn[k], [E]);
+        return E;
+      });
+    }
+    for (const [i, L] of ends) {
+      let best = null;
+      for (const a of L) for (const b of L) {
+        const v = a.dx * b.dx + a.dz * b.dz + (a.R.st.link ? 1 : 0) + (b.R.st.link ? 1 : 0); // (a ramp is the branch where the road goes on)
+        if (a.R !== b.R && Math.hypot(a.p[0] - b.p[0], a.p[1] - b.p[1]) < 0.05 && a.dx * b.dx + a.dz * b.dz < (touch.get(i) === 2 ? -0.7 : -0.8) && !(best && best.v <= v)) best = { a, b, v };
+      }
+      if (!best) continue;
+      best.a.R.join[best.a.e] = best.b; best.b.R.join[best.b.e] = best.a;
+      // a branch leaving along the trunk starts on the trunk's mitre: the direction it would come from were the trunk
+      // its mirror (prep's a0 / a1), so the three ends share one edge line at their one height
+      let ux = best.a.dx - best.b.dx, uz = best.a.dz - best.b.dz;
+      const ul = Math.hypot(ux, uz); ux /= ul; uz /= ul;
+      for (const E of L) {
+        if (E === best.a || E === best.b || Math.hypot(E.p[0] - best.a.p[0], E.p[1] - best.a.p[1]) >= 0.05) continue;
+        const tx = E.e ? -E.dx : E.dx, tz = E.e ? -E.dz : E.dz, c = ux * tx + uz * tz; // (t: the branch's way at the node)
+        if (Math.abs(c) > 0.7) E.R.lean[E.e] = [2 * c * ux - tx, 2 * c * uz - tz];
+      }
+    }
+    const ease =this.rules ? this.easeChains(chains, nodes, h, fixed, need.map((v, i) => (v > -Infinity ? v : clear[i] - 0.2)), B) : new Map();
     for (const R of B) {
       R.hs = R.dn.map((i) => h[i]);
       R.hg = R.dn.map((i) => nodes[i].g);
@@ -1938,7 +1941,9 @@ export class RoadNetwork {
         }
         Object.assign(R, { dpts: P, dflags: F, ds: S, dzone: Z, hs: H, hg: G });
       }
-      const pp = prep(R.dpts);
+      const [J0, J1] = R.join, w = R.st.hw + (R.prof ? Math.max(...[profileAt(R, 0, 1), profileAt(R, R.ds[R.ds.length - 1], -1)].map(([f, eL, eR]) => Math.max(0, eL, eR) + Math.abs(f))) : 0);
+      const M = R.fmit.length ? R.ds.map((v) => { const f = R.fmit.find(([fs]) => Math.abs(fs - v) < 1e-3); return f ? f[1] : null; }) : null;
+      const pp = R.dpp = prep(R.dpts, J0 ? [-J0.dx, -J0.dz] : R.lean[0], J1 ? [J1.dx, J1.dz] : R.lean[1], w, M);
       R.dints = [];
       R.dflags.forEach((f, i) => { if (f) { const it = R.ints.find((q) => q.i !== undefined && R.pts[q.i] === R.dpts[i]); if (it) R.dints.push({ s: pp.s[i], r: it.r }); } });
       const E = segEdges(R, pp);
@@ -1957,9 +1962,11 @@ export class RoadNetwork {
   }
 
   /**
-   * Vertical curves (standard 2.4) along each chain of deck pieces (solveBridges), the longest first (a single piece
-   * only for its foot): the solved heights (a grounded node on its street) sampled every BRIDGE.ease.step m along the
-   * deck drawn and eased (DeckProfile.js) with the chain's ends, its held nodes, a node on the ground where a street
+   * Vertical curves (standard 2.4) along each chain of deck pieces (solveBridges; a fork's trunk, R.join, is one chain),
+   * the longest first (a single piece only for its foot); a branch from a deck already rounded takes that deck's height
+   * and cross-sections (R.fmit) as far as their pavings overlap. The solved heights (a grounded node on its street)
+   * sampled every BRIDGE.ease.step m along the deck drawn and eased (DeckProfile.js) with the chain's ends, its held
+   * nodes, a node on the ground where a street
    * meets it and a node an earlier chain has eased pinned (level ground goes on past an end on the ground; a node on the
    * ground where no street meets it, a deck landing between two bridges, is rounded over), never lower than `low`
    * (what passes under it; a hold that keeps a deck from sagging between two crossings 0.2 m below it, inside the sag
@@ -1971,9 +1978,31 @@ export class RoadNetwork {
    * (the curve to within 3 mm).
    */
   easeChains(chains, nodes, h, fixed, low, B) {
-    const { step, len } = BRIDGE.ease, out = new Map(), done = new Set(), links = new Set(), span = new Map();
-    // (the length between two nodes along the deck drawn: a merge's lane frame puts a node's own point metres off it)
-    for (const R of B) R.dn.forEach((i, k) => { if (R.st.link) links.add(i); if (k) span.set(`${R.dn[k - 1]},${i}`, R.ds[k] - R.ds[k - 1]).set(`${i},${R.dn[k - 1]}`, R.ds[k] - R.ds[k - 1]); });
+    const { step, len } = BRIDGE.ease, out = new Map(), done = new Map(), links = new Set(), seg = new Map(), laid = new SegmentHash(16); // done: node -> the chain that rounded it
+    // seg: the piece between two nodes and their places in it (the length between them along the deck drawn: a merge's
+    // lane frame puts a node's own point metres off it)
+    for (const R of B) R.dn.forEach((i, k) => { if (R.st.link) links.add(i); if (k) seg.set(`${R.dn[k - 1]},${i}`, [R, k - 1, k]).set(`${i},${R.dn[k - 1]}`, [R, k, k - 1]); });
+    const along = (j, i, t) => { // the deck drawn a share t of the way from node j to node i: [x, z, its paved half width, the length from j to i, the piece, the place on it]
+      const [R, a, b] = seg.get(`${j},${i}`), p = R.dpts[a], q = R.dpts[b], [f, eL, eR] = R.prof ? profileAt(R, R.ds[a] + (R.ds[b] - R.ds[a]) * t) : [0, 0, 0];
+      const dx = q[0] - p[0], dz = q[1] - p[1], l = Math.hypot(dx, dz) || 1;
+      return [p[0] + dx * t, p[1] + dz * t, R.st.hw + Math.max(0, eL, eR) + Math.abs(f), Math.abs(R.ds[b] - R.ds[a]), R, R.ds[a] + (R.ds[b] - R.ds[a]) * t];
+    };
+    // a fork's trunk (solveBridges, R.join) is one chain
+    const D = chains.map((d) => d.slice()), endOf = (d, e) => {
+      const g = seg.get(e ? `${d[d.length - 1]},${d[d.length - 2]}` : `${d[0]},${d[1]}`);
+      return g && (g[1] === 0 ? g[0].end[0] : g[1] === g[0].dn.length - 1 ? g[0].end[1] : null);
+    };
+    for (let more = true; more;) {
+      more = false;
+      const at = new Map(); // a piece's end -> [its chain, the chain's end]
+      D.forEach((d, c) => { if (d.length > 1) for (const e of [0, 1]) { const E = endOf(d, e); if (E) at.set(E, [c, e]); } });
+      for (const [E, [c, e]] of at) {
+        const o = E.R.join[E.e] && at.get(E.R.join[E.e]);
+        if (!o || o[0] === c) continue;
+        D[c] = (e ? D[c] : D[c].reverse()).concat((o[1] ? D[o[0]].reverse() : D[o[0]]).slice(1)); D[o[0]] = [];
+        more = true; break;
+      }
+    }
     nodes.forEach((nd, i) => { if (nd.grounded) h[i] = nd.g; }); // a grounded node (a foot, a ramp-foot zone) lies on its street (the solve leaves it up to 0.25 m off)
     const steep = (s, H) => { // the steepest grade over 5 m
       let w = 0;
@@ -1981,28 +2010,46 @@ export class RoadNetwork {
       return w;
     };
     const low0 = (i) => nodes[i].grounded || h[i] < nodes[i].g + 0.01; // on the ground
-    for (const d of [...chains].sort((a, b) => b.length - a.length)) { // longest first: a main line before what joins or runs beside it
+    for (const d of D.filter((d) => d.length).sort((a, b) => b.length - a.length)) { // longest first: a main line before what joins or runs beside it
       const n = d.length;
       if (n < 3 && !(n === 2 && (low0(d[0]) || low0(d[1])))) continue; // (one piece: only its foot to round)
-      const s = [], P = [], pin = [], lb = [], node = [];
-      const put = (x, v, p, b) => { s.push(x); P.push(v); pin.push(p); lb.push(Math.min(b, v)); };
+      const s = [], P = [], pin = [], lb = [], node = [], O = [];
+      const put = (x, v, p, b, o = null) => { s.push(x); P.push(v); pin.push(p); lb.push(Math.min(b, v)); O.push(o); };
       if (low0(d[0])) for (let e = 2; e >= 1; e--) put(-e * step, h[d[0]], 1, -Infinity);
       let at = 0;
       for (let k = 0; k < n; k++) {
         // (on the ground inside a chain where no street meets it, a deck that lands between two bridges: rounded over)
         const i = d[k], nd = nodes[i], hard = k === 0 || k === n - 1 || (low0(i) && (nd.zone || nd.street)) || (fixed[i] && !nd.grounded) || done.has(i) ? 1 : 0;
         if (k) {
-          const j = d[k - 1], L = span.get(`${j},${i}`), m = Math.max(1, Math.round(L / step));
+          const j = d[k - 1], L = along(j, i, 0)[3], m = Math.max(1, Math.round(L / step));
           if (L < 0.05) { node.push(s.length - 1); pin[s.length - 1] |= hard; continue; } // (a node on the last one: one sample)
           const both = low[j] > -Infinity && low[i] > -Infinity;
-          for (let q = 1; q < m; q++) { const t = q / m; put(at + L * t, h[j] + (h[i] - h[j]) * t, 0, Math.max(nodes[j].g + (nd.g - nodes[j].g) * t, both ? low[j] + (low[i] - low[j]) * t : -Infinity)); }
+          for (let q = 1; q < m; q++) { const t = q / m; put(at + L * t, h[j] + (h[i] - h[j]) * t, 0, Math.max(nodes[j].g + (nd.g - nodes[j].g) * t, both ? low[j] + (low[i] - low[j]) * t : -Infinity), along(j, i, t)); }
           at += L;
         }
         node.push(s.length);
-        put(at, h[i], hard, Math.max(nd.g, low[i]));
+        put(at, h[i], hard, Math.max(nd.g, low[i]), k ? along(d[k - 1], i, 1) : along(i, d[1], 0));
       }
       if (low0(d[n - 1])) for (let e = 1; e <= 2; e++) put(at + e * step, h[d[n - 1]], 1, -Infinity);
       const g0 = steep(s, P), cap = Math.max(g0, Math.min(g0 > BRIDGE.maxGrade + 0.002 ? BRIDGE.hardGrade : BRIDGE.maxGrade, d.some((i) => links.has(i)) ? CUT.rampGrade : 1));
+      // a branch from a deck already rounded (an end on it) follows that deck's surface as far as their pavings overlap,
+      // up to a held node: one surface where they share the road, the branch's own grade from where they part (pin 2: a
+      // node there moves). There its cross-sections are the deck's (R.fmit: prep draws them square to the deck), each at
+      // the deck's height at its station: one height across both pavings
+      for (const e of [0, 1]) {
+        const by = done.get(e ? d[n - 1] : d[0]), feet = node.filter((q, k) => nodes[d[k]].grounded).map((q) => s[q]);
+        if (!by) continue;
+        for (let q = node[e ? n - 1 : 0] + (e ? -1 : 1); O[q] && pin[q] !== 1 && feet.every((f) => Math.abs(f - s[q]) > 2 * len); q += e ? -1 : 1) {
+          const [x, z, w, , R, at] = O[q];
+          let y = NaN, N = null;
+          laid.forEachNear(x, z, w, (g, t) => { // (its paving within w of the deck's, t: the station square to it)
+            const v = g.ha + (g.hb - g.ha) * t;
+            if (g.c === by && Math.abs(v - P[q]) < 2 && !(Math.abs(y - P[q]) <= Math.abs(v - P[q]))) { y = v; N = [g.az - g.bz, g.bx - g.ax].map((c) => c / Math.hypot(g.bx - g.ax, g.bz - g.az)); }
+          });
+          if (y !== y) break;
+          P[q] = y; pin[q] = 2; lb[q] = Math.min(lb[q], y); R.fmit.push([at, N]);
+        }
+      }
       // too steep (over 5 m) or more than 0.3 m higher: part of the way, the whole chain's curve blended with its solved
       // heights to within both; or that only where it is, the rest eased in full again: whichever leaves the smaller
       // change of grade over a car length
@@ -2031,8 +2078,9 @@ export class RoadNetwork {
         return w;
       };
       if (f < 1 && kink(part) <= kink(S)) S = part;
-      for (const i of d) done.add(i);
-      for (let k = 0; k < n; k++) if (!pin[node[k]]) h[d[k]] = S[node[k]];
+      for (const i of d) if (!done.has(i)) done.set(i, d);
+      for (let k = 0; k < n; k++) if (pin[node[k]] !== 1) h[d[k]] = S[node[k]];
+      for (let q = 0; q + 1 < s.length; q++) { const a = O[q], b = O[q + 1]; if (a && b) laid.add({ ax: a[0], az: a[1], bx: b[0], bz: b[1], ha: S[q], hb: S[q + 1], hw: Math.max(a[2], b[2]), c: d }); }
       for (let k = 0; k + 1 < n; k++) { // the vertices between nodes k and k + 1: the curve to within 3 mm
         const a = node[k], b = node[k + 1], v = [];
         if (b <= a || out.has(`${d[k]},${d[k + 1]}`)) continue;
@@ -2194,7 +2242,8 @@ export class RoadNetwork {
    * where another road's paving lies there at the deck's height or less than the drop below it (a junction, a fork, a
    * ramp's mouth: the opening is that road's paved width), where open(t) and the ramp beside is at the deck's height
    * (a gore, whose slab is built later), or beside a higher deck that reaches down past a car on this one (its own edge
-   * carries the barrier). Every 0.5 m.
+   * carries the barrier), or where the barrier itself would stand on another road's paving at the deck's height (a
+   * fork's inner edge, which runs into the other branch from the point their edges share). Every 0.5 m.
    */
   barrierRuns(R, a, b, ya, yb, [nx, nz], open = null) {
     const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.5)), o = BRIDGE.barrier[0] + 0.3, runs = [];
@@ -2203,7 +2252,10 @@ export class RoadNetwork {
       let need = false;
       if (k < n) {
         const t = (k + 0.5) / n, x = a[0] + (b[0] - a[0]) * t + nx * o, z = a[1] + (b[1] - a[1]) * t + nz * o, y = ya + (yb - ya) * t;
+        const xi = x - nx * (o - 0.05), zi = z - nz * (o - 0.05);
         let land = this.isWater(x, z) ? -Infinity : this.gh(x, z), held = false;
+        const paved = (sg, u) => { if (sg.road !== R && pastEnd(sg, xi, zi) === 0 && Math.abs(sg.ha + (sg.hb - sg.ha) * u - y) <= BRIDGE.drop) held = true; };
+        this.deckHash.forEachNear(xi, zi, 0, paved); this.segHash.forEachNear(xi, zi, 0, paved);
         const f = (sg, u) => {
           if (pastEnd(sg, x, z) > 0.5) return; // (a road's paving stops at its end)
           const h = sg.ha + (sg.hb - sg.ha) * u;
@@ -2316,16 +2368,20 @@ export class RoadNetwork {
       }
       s += spacing(s);
     }
+    const hAt = (s) => { const P = samplePolyline(pts, pp, Math.max(0, Math.min(L, s))); return hs[P[4]] + (hs[P[4] + 1] - hs[P[4]]) * P[5]; };
     for (let s = 0; s < L; s += 6) {
       const s1 = Math.min(L, s + 6);
       const A = samplePolyline(pts, pp, s), Bp = samplePolyline(pts, pp, s1);
-      const ha = hs[A[4]] + (hs[A[4] + 1] - hs[A[4]]) * A[5], hb = hs[Bp[4]] + (hs[Bp[4] + 1] - hs[Bp[4]]) * Bp[5];
+      const ha = hAt(s), hb = hAt(s1);
       const ga = hg[A[4]] + (hg[A[4] + 1] - hg[A[4]]) * A[5], gb = hg[Bp[4]] + (hg[Bp[4] + 1] - hg[Bp[4]]) * Bp[5];
       const hmin = Math.min(ha, hb);
       if (Math.min(ha - ga, hb - gb) < 4.5) continue;
       const xs = [], zs = [];
       for (const P of [A, Bp]) for (const sg of [-1, 1]) { xs.push(P[0] - P[3] * hw * sg); zs.push(P[1] + P[2] * hw * sg); }
-      this.piers.push([Math.min(...xs), hmin - depth, Math.max(...xs), hmin - 0.35, Math.min(...zs), Math.max(...zs)]);
+      // its top under the deck everywhere the box reaches (a piece on the slant reaches 2 hw |dx dz| past its ends: on a
+      // grade the deck there is lower)
+      const e = 2 * hw * Math.abs(A[2] * A[3]), top = Math.min(hmin, hAt(s - e), hAt(s1 + e)) - 0.35;
+      this.piers.push([Math.min(...xs), hmin - depth, Math.max(...xs), top, Math.min(...zs), Math.max(...zs)]);
     }
   }
 
@@ -2381,10 +2437,25 @@ export class RoadNetwork {
     }
   }
 
-  /** The network's meshes; walkMat: the sidewalks' material when they have their own buffer (`walk`). */
+  /**
+   * After the load (MapWorld's first update): the plan let go of but what a game reads while it is played. Kept: the
+   * road surface's parts (`paving`: each draws from its own packed numbers, a tile at a time), the ground roads and
+   * the decks under the wheels (`segHash` packed for reading, PackedSegments; `deckHash`'s segments the fields a
+   * wheel reads), the corner map's lines (`minimap`) and the ground (`surface`, `raster`). Every other object
+   * (the roads, their junctions, the hashes and plans the load placed things by) goes.
+   */
+  dropPlan() {
+    if (this.segHash && !(this.segHash instanceof PackedSegments)) this.segHash = this.segHash.pack();
+    for (const s of this.deckHash.segs) s.road = null;
+    for (const k of Object.keys(this)) if (!PLAN_KEPT.has(k) && this[k] && typeof this[k] === 'object') this[k] = null;
+  }
+
+  /**
+   * The network's meshes but the road surface (built per tile: paving.build, MapWorld); walkMat: the sidewalks'
+   * material when they have their own buffer (`walk`).
+   */
   meshes(roadMat, concreteMat, railMat, walkMat = concreteMat) {
     const out = [];
-    const a = this.roadBuf.build(roadMat); if (a) { a.name = 'roads'; out.push(a); }
     if (roadMat.userData.markBoxes) roadMat.userData.markBoxes(this.markBoxes); // the hatched boxes (RoadMarkings.js)
     const b = this.solid.build(concreteMat, { cast: true, receive: true }); if (b) { b.name = 'sidewalks+structures'; out.push(b); }
     const w = this.walk !== this.solid && this.walk.build(walkMat, { cast: true, receive: true }); if (w) { w.name = 'sidewalks'; out.push(w); }
@@ -2448,206 +2519,6 @@ function triNormal(a, b, c) {
 /** Up-facing planar quad / triangle from 3D points (normal from the geometry). */
 function quad3(S, a, b, c, d, col) { const n = triNormal(a, b, c); S.quad(S.v(...a, ...n, col), S.v(...b, ...n, col), S.v(...c, ...n, col), S.v(...d, ...n, col)); }
 function tri3(S, a, b, c, col) { const n = triNormal(a, b, c); S.tri(S.v(...a, ...n, col), S.v(...b, ...n, col), S.v(...c, ...n, col)); }
-
-/** A road buffer vertex mixed from the vertices src by weights w (every attribute is linear across a triangle). */
-const ATTR_K = ['pos', 'nor', 'uv', 'r', 'r2', 'r3', 'int', 'r4'], ATTR_N = [3, 3, 2, 4, 4, 4, 4, 3];
-const EPS_P = 1e-6; // m: two points closer than this are one, a point closer than this to an edge lies on it
-/**
- * Working memory of RoadNetwork.trimUnder, reused for every triangle (typed arrays, no garbage per cut): one triangle
- * (points x, z and their weights of its three corners) cut by convex polygons into convex pieces (Sutherland-Hodgman
- * half-planes), then the pieces welded into outlines (the edges two pieces share cancel) and triangulated again, so a
- * cut triangle becomes as few triangles as its outline needs. Falls back to the convex pieces where an outline is
- * not one clean loop or its triangles do not add up to the pieces' area.
- */
-class TrimScratch {
-  constructor() {
-    this.np = 0; this.X = new Float64Array(0); this.Z = this.X; this.W = this.X; this.growP(1024);
-    const buf = () => ({ V: new Int32Array(8192), S: new Int32Array(2048), L: new Int32Array(2048), n: 0, top: 0 });
-    this.cur = buf(); this.nxt = buf();
-    this.R = new Int32Array(512); this.IN = new Int32Array(512); this.OUT = new Int32Array(512);
-    this.E = new Int32Array(8192); this.TRI = new Int32Array(8192); this.LP = new Int32Array(4096); this.LO = new Int32Array(4096);
-    this.hit = false; this.ar = 0.5; this.nv = new Float64Array(6 * 4096); this.nn = 0;
-  }
-  growP(n) {
-    const g = (A, k) => { const B = new Float64Array(n * k); B.set(A); return B; };
-    this.X = g(this.X, 1); this.Z = g(this.Z, 1); this.W = g(this.W, 3);
-    this.rep = new Int32Array(n); this.used = new Uint8Array(n); this.next = new Int32Array(n); this.vmap = new Int32Array(n);
-  }
-  add(x, z, w0, w1, w2) {
-    if (this.np === this.X.length) this.growP(2 * this.np);
-    const i = this.np++; this.X[i] = x; this.Z[i] = z; this.W[3 * i] = w0; this.W[3 * i + 1] = w1; this.W[3 * i + 2] = w2;
-    return i;
-  }
-  /** A new point at t along p-s (t passed in, not returned: a double crossing a call is a heap object). */
-  mid(p, s, t) {
-    if (this.np === this.X.length) this.growP(2 * this.np);
-    const i = this.np++, X = this.X, Z = this.Z, W = this.W;
-    X[i] = X[p] + (X[s] - X[p]) * t; Z[i] = Z[p] + (Z[s] - Z[p]) * t;
-    for (let k = 0; k < 3; k++) W[3 * i + k] = W[3 * p + k] + (W[3 * s + k] - W[3 * p + k]) * t;
-    return i;
-  }
-  push(buf, A, n, off = 0) {
-    if (buf.n === buf.S.length) { const g = (X) => { const Y = new Int32Array(2 * X.length); Y.set(X); return Y; }; buf.S = g(buf.S); buf.L = g(buf.L); }
-    while (buf.top + n > buf.V.length) { const Y = new Int32Array(2 * buf.V.length); Y.set(buf.V); buf.V = Y; }
-    buf.S[buf.n] = buf.top; buf.L[buf.n++] = n; for (let i = 0; i < n; i++) buf.V[buf.top++] = A[off + i];
-  }
-  /** Signed area of polygon A[off..off+n] into this.ar (not returned: a double crossing a call is a heap object). */
-  area(A, off, n) { const X = this.X, Z = this.Z; let s = 0; for (let i = 0; i < n; i++) { const p = A[off + i], q = A[off + (i + 1) % n]; s += X[p] * Z[q] - X[q] * Z[p]; } this.ar = s / 2; }
-  big(A, n) { const X = this.X, Z = this.Z; let s = 0; for (let i = 0; i < n; i++) { const p = A[i], q = A[(i + 1) % n]; s += X[p] * Z[q] - X[q] * Z[p]; } return Math.abs(s) > 2e-4; } // area over 1e-4 m2
-  /** Start on triangle (a, b, c) of positions P, as one counter-clockwise (x, z) piece. */
-  begin(P, a, b, c) {
-    this.np = 0; this.hit = false;
-    this.add(P[3 * a], P[3 * a + 2], 1, 0, 0); this.add(P[3 * b], P[3 * b + 2], 0, 1, 0); this.add(P[3 * c], P[3 * c + 2], 0, 0, 1);
-    const R = this.R; R[0] = 0; R[1] = 1; R[2] = 2; this.area(R, 0, 3); if (this.ar < 0) { R[1] = 2; R[2] = 1; }
-    this.cur.n = 0; this.cur.top = 0; this.push(this.cur, R, 3);
-  }
-  alive() { return this.cur.n > 0; }
-  /** Every piece minus convex polygon q (qn corners, x, z pairs). */
-  subtract(q, qn) {
-    let o = 0; for (let i = 0; i < qn; i++) { const j = (i + 1) % qn; o += q[2 * i] * q[2 * j + 1] - q[2 * j] * q[2 * i + 1]; }
-    o = Math.sign(o) || 1;
-    const cur = this.cur, nxt = this.nxt; nxt.n = 0; nxt.top = 0;
-    for (let g = 0; g < cur.n; g++) if (!this.cutPiece(cur.V, cur.S[g], cur.L[g], q, qn, o, nxt)) this.push(nxt, cur.V, cur.L[g], cur.S[g]);
-    this.cur = nxt; this.nxt = cur;
-  }
-  /** Piece (src[off..off+len]) minus q into dst: false when they do not overlap (dst unchanged). */
-  cutPiece(src, off, len, q, qn, o, dst) {
-    if (len + qn + 4 > this.R.length) { const n = 2 * (len + qn + 4); this.R = new Int32Array(n); this.IN = new Int32Array(n); this.OUT = new Int32Array(n); }
-    let X = this.X, Z = this.Z, R = this.R, rn = len;
-    for (let i = 0; i < len; i++) R[i] = src[off + i];
-    const n0 = dst.n, t0 = dst.top;
-    for (let e = 0; e < qn; e++) {
-      const ax = q[2 * e], az = q[2 * e + 1], bx = q[2 * ((e + 1) % qn)], bz = q[2 * ((e + 1) % qn) + 1];
-      const IN = this.IN, OUT = this.OUT; let ni = 0, no = 0;
-      for (let i = 0; i < rn; i++) {
-        const p = R[i], s = R[(i + 1) % rn];
-        const fa = o * ((bx - ax) * (Z[p] - az) - (bz - az) * (X[p] - ax)), fb = o * ((bx - ax) * (Z[s] - az) - (bz - az) * (X[s] - ax));
-        if (fa >= 0) IN[ni++] = p;
-        if (fa <= 0) OUT[no++] = p;
-        if ((fa > 0 && fb < 0) || (fa < 0 && fb > 0)) {
-          const x = this.mid(p, s, fa / (fa - fb)); X = this.X; Z = this.Z;
-          IN[ni++] = x; OUT[no++] = x;
-        }
-      }
-      if (no > 2 && this.big(OUT, no)) this.push(dst, OUT, no);
-      if (ni < 3 || !this.big(IN, ni)) { dst.n = n0; dst.top = t0; return false; } // nothing of the piece inside q
-      this.IN = R; this.R = R = IN; rn = ni; // what is inside this edge goes on to the next
-    }
-    this.hit = true;
-    return true; // what is left inside q is cut away
-  }
-  /**
-   * Triangles of what is left into index list I, facing up (corners a, b, c of the cut triangle; a new corner gets
-   * index n0 + its place in this.nv: its triangle's corners and weights, mixed when the mesh is written).
-   */
-  emit(I, a, b, c, n0) {
-    const cur = this.cur; if (!cur.n) return;
-    let nt = this.outline();
-    if (nt < 0) { // the convex pieces as fans
-      nt = 0;
-      for (let g = 0; g < cur.n; g++) for (let i = 1; i + 1 < cur.L[g]; i++) this.tri(nt++, cur.V[cur.S[g]], cur.V[cur.S[g] + i], cur.V[cur.S[g] + i + 1]);
-    }
-    const vm = this.vmap, X = this.X, Z = this.Z, T = this.TRI; vm.fill(-1, 0, this.np);
-    for (let i = 0; i < 3 * nt; i++) {
-      const k = T[i]; if (vm[k] >= 0) continue;
-      if (k < 3) { vm[k] = k === 0 ? a : k === 1 ? b : c; continue; }
-      if (this.nn + 6 > this.nv.length) { const Y = new Float64Array(2 * this.nv.length); Y.set(this.nv); this.nv = Y; }
-      vm[k] = n0 + this.nn / 6;
-      this.nv[this.nn++] = a; this.nv[this.nn++] = b; this.nv[this.nn++] = c; this.nv[this.nn++] = this.W[3 * k]; this.nv[this.nn++] = this.W[3 * k + 1]; this.nv[this.nn++] = this.W[3 * k + 2];
-    }
-    for (let i = 0; i < nt; i++) { // as upTri
-      const p = T[3 * i], q = T[3 * i + 1], r = T[3 * i + 2];
-      if ((Z[q] - Z[p]) * (X[r] - X[p]) - (X[q] - X[p]) * (Z[r] - Z[p]) > 0) I.push(vm[p], vm[q], vm[r]); else I.push(vm[p], vm[r], vm[q]);
-    }
-  }
-  tri(i, p, q, r) { if (3 * i + 3 > this.TRI.length) { const Y = new Int32Array(2 * this.TRI.length); Y.set(this.TRI); this.TRI = Y; } this.TRI[3 * i] = p; this.TRI[3 * i + 1] = q; this.TRI[3 * i + 2] = r; }
-  /** The pieces' outline loops, ear-clipped into TRI: the triangle count, or -1 to fall back to the pieces. */
-  outline() {
-    const cur = this.cur, X = this.X, Z = this.Z, rep = this.rep, used = this.used, np = this.np;
-    used.fill(0, 0, np);
-    let area = 0;
-    for (let g = 0; g < cur.n; g++) { this.area(cur.V, cur.S[g], cur.L[g]); area += this.ar; for (let i = 0; i < cur.L[g]; i++) used[cur.V[cur.S[g] + i]] = 1; }
-    for (let k = 0; k < np; k++) { // one point for points at one place
-      rep[k] = k; if (!used[k]) continue;
-      for (let m = 0; m < k; m++) if (used[m] && rep[m] === m && Math.abs(X[k] - X[m]) < EPS_P && Math.abs(Z[k] - Z[m]) < EPS_P) { rep[k] = m; break; }
-    }
-    // the pieces' edges, split where another piece's corner lies on them, as from, to pairs
-    let E = this.E, ne = 0;
-    for (let g = 0; g < cur.n; g++) for (let i = 0, L = cur.L[g], s = cur.S[g]; i < L; i++) {
-      const u0 = rep[cur.V[s + i]], v = rep[cur.V[s + (i + 1) % L]]; if (u0 === v) continue;
-      const dx = X[v] - X[u0], dz = Z[v] - Z[u0], l2 = dx * dx + dz * dz;
-      let u = u0, tc = 0;
-      for (;;) { // the next corner lying on u0-v past u, until none
-        let best = -1, bt = 1;
-        for (let k = 0; k < np; k++) {
-          if (!used[k] || rep[k] !== k || k === u0 || k === v) continue;
-          const t = ((X[k] - X[u0]) * dx + (Z[k] - Z[u0]) * dz) / l2; if (t <= tc + 1e-12 || t >= bt) continue;
-          const cx = (X[k] - X[u0]) * dz - (Z[k] - Z[u0]) * dx; if (cx * cx > EPS_P * EPS_P * l2) continue;
-          best = k; bt = t;
-        }
-        if (best < 0) break;
-        if (ne + 2 > E.length) { const Y = new Int32Array(2 * E.length); Y.set(E); this.E = E = Y; }
-        E[ne++] = u; E[ne++] = best; u = best; tc = bt;
-      }
-      if (ne + 2 > E.length) { const Y = new Int32Array(2 * E.length); Y.set(E); this.E = E = Y; }
-      E[ne++] = u; E[ne++] = v;
-    }
-    // an edge two pieces share (once each way) is inside: cancel it
-    for (let i = 0; i < ne; i += 2) if (E[i] >= 0) for (let j = i + 2; j < ne; j += 2) if (E[j] === E[i + 1] && E[j + 1] === E[i]) { E[i] = E[j] = -1; break; }
-    const nx = this.next; nx.fill(-1, 0, np);
-    let left = 0;
-    for (let i = 0; i < ne; i += 2) if (E[i] >= 0) { if (nx[E[i]] >= 0) return -1; nx[E[i]] = E[i + 1]; left++; } // a corner two loops touch at: fall back
-    // the loops, straight-through corners dropped
-    let LP = this.LP, nl = 0, nt = 0, sum = 0, nlo = 0;
-    if (LP.length < left + 4) { this.LP = LP = new Int32Array(2 * left + 8); this.LO = new Int32Array(2 * left + 8); }
-    const lo = this.LO;
-    for (let i = 0; i < ne; i += 2) {
-      if (E[i] < 0 || nx[E[i]] < 0) continue;
-      const s0 = nl; let k = E[i], steps = 0;
-      while (nx[k] >= 0) { LP[nl++] = k; const m = nx[k]; nx[k] = -1; k = m; if (++steps > left) return -1; }
-      if (k !== E[i]) return -1; // not closed
-      let n = nl - s0;
-      for (let changed = true; changed && n >= 3;) {
-        changed = false;
-        for (let j = 0; j < n && n >= 3; j++) {
-          const p = LP[s0 + (j + n - 1) % n], q = LP[s0 + j], r = LP[s0 + (j + 1) % n];
-          const cr = (X[q] - X[p]) * (Z[r] - Z[p]) - (Z[q] - Z[p]) * (X[r] - X[p]), l2 = (X[r] - X[p]) ** 2 + (Z[r] - Z[p]) ** 2;
-          if (cr * cr <= EPS_P * EPS_P * l2) { LP.copyWithin(s0 + j, s0 + j + 1, s0 + n); n--; j--; changed = true; }
-        }
-      }
-      nl = s0 + n;
-      if (n < 3) { nl = s0; continue; }
-      this.area(LP, s0, n); if (this.ar < 0) return -1; // a hole: fall back to the pieces
-      lo[nlo++] = s0; lo[nlo++] = n;
-    }
-    for (let h = 0; h < nlo; h += 2) { const r = this.clip(lo[h], lo[h + 1], nt); if (r < 0) return -1; nt = r; }
-    const T = this.TRI;
-    for (let i = 0; i < nt; i++) { const p = T[3 * i], q = T[3 * i + 1], r = T[3 * i + 2]; sum += ((X[q] - X[p]) * (Z[r] - Z[p]) - (Z[q] - Z[p]) * (X[r] - X[p])) / 2; }
-    return Math.abs(sum - area) < 1e-4 + 1e-6 * area ? nt : -1;
-  }
-  /** Ear clipping of counter-clockwise loop LP[s..s+n] into TRI from nt: the new count, or -1. */
-  clip(s, n, nt) {
-    const LP = this.LP, X = this.X, Z = this.Z;
-    const left = (p, q, r, e) => (X[q] - X[p]) * (Z[r] - Z[p]) - (Z[q] - Z[p]) * (X[r] - X[p]) > e; // r left of p-q by more than e
-    while (n > 3) {
-      let ok = false;
-      for (let j = 0; j < n; j++) {
-        const p = LP[s + (j + n - 1) % n], q = LP[s + j], r = LP[s + (j + 1) % n];
-        if (!left(p, q, r, 1e-12)) continue;
-        let inside = false;
-        for (let m = 0; m < n && !inside; m++) {
-          const k = LP[s + m]; if (k === p || k === q || k === r) continue;
-          inside = left(p, q, k, -1e-12) && left(q, r, k, -1e-12) && left(r, p, k, -1e-12);
-        }
-        if (inside) continue;
-        this.tri(nt++, p, q, r); LP.copyWithin(s + j, s + j + 1, s + n); n--; ok = true; break;
-      }
-      if (!ok) return -1;
-    }
-    this.tri(nt++, LP[s], LP[s + 1], LP[s + 2]);
-    return nt;
-  }
-}
 
 function upTri(B, a, b, c) {
   const P = B.pos;

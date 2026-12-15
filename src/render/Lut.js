@@ -28,6 +28,7 @@
 //   disposeLut(lut)                  frees the texture
 // size is an integer 2..256 (the loader's range). No DOM / WebGL: safe in Node.
 import * as THREE from 'three';
+import { lerp } from './noise.js';
 
 /** Grid points per axis of identityLut() when no size is given. */
 export const LUT_DEFAULT_SIZE = 16;
@@ -147,4 +148,3 @@ export function disposeLut(lut) {
 }
 
 const clamp01 = (v) => (v > 0 ? (v < 1 ? v : 1) : 0); // NaN -> 0
-const lerp = (a, b, t) => a + (b - a) * t;

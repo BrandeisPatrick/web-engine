@@ -1,0 +1,257 @@
+// Materials synthesised on the GPU at load (`TextureSets.options.synth`; Chicago's default, its pages' ?synth=0 turns
+// it off). A texture-array layer with no photo set is otherwise painted in JS at 256 px and nearest-tiled up to the
+// array size: bricks half a metre long, concrete in visible squares. Here a fragment shader draws the layer at the
+// array's own size from the tile's real size in metres (a modular brick is 203 x 68 mm whatever the tile), with the
+// height it implies turned into the normal, and the texels are read back into the same arrays. Nothing is downloaded
+// and a frame costs what it did: the layers are the same textures, only finer.
+//
+//   synthLayer(renderer, set, S, seed, A, N, o)   draw one layer into A / N at byte offset o
+//       set: { role, proc, size (m per tile), tint }; A: sRGB albedo + AO, N: tangent normal xy + roughness (RGBA8,
+//       row 0 at the bottom), as proceduralTexels + tileTexels fill them. Tintable sets are scaled to the photo sets'
+//       neutral mean (sRGB 200), measured by a 128 px pass that keeps the full size's texel widths.
+//   disposeSynth(renderer)   free the render targets once the arrays are built
+import * as THREE from 'three';
+
+// a set's material by its role, else by its fallback painter's kind (proceduralPbr's names)
+const KINDS = {
+  brick: 0, brick_painted: 1, brick_dark: 2, panel: 3, granite: 4, concrete: 5, roof_tar: 6, stucco: 7, siding: 8,
+  corrugated: 9, slate: 10, grass: 11, plain: 12, fabric: 13,
+};
+
+const VERT = /* glsl */`
+in vec3 position;
+void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }`;
+
+const FRAG = /* glsl */`
+precision highp float; precision highp int;
+uniform float uTile, uPx, uSeed, uRes; // metres per tile, metres per texel of the layer, the layer's seed, texels drawn per tile
+uniform int uKind, uOut;               // uOut 0: albedo + AO, 1: normal + roughness
+uniform vec3 uNorm;                    // sRGB scale of the albedo (tintable sets: to the neutral mean)
+out vec4 o;
+
+struct M { vec3 a; float r, o, h; };   // linear albedo, roughness, AO, height (m)
+float G, g1, cloud, aa;                // per sample (mat): the finest grain the layer holds (cells a tile), its noise,
+                                       // a mottle three cells a tile, an edge's width (m)
+float hsh(vec2 p) {
+  uvec2 q = uvec2(ivec2(floor(p + 0.5)) + 32768) * uvec2(374761393u, 668265263u);
+  uint h = q.x + q.y + uint(uSeed) * 2654435761u;
+  h = (h ^ (h >> 13u)) * 1274126177u; h ^= h >> 16u;
+  return float(h) / 4294967296.0;
+}
+// value noise that repeats every 'per' lattice cells (so the tile has no seam); k: a salt per use
+float vn(vec2 p, vec2 per, float k) {
+  vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  vec2 s = vec2(k * 131.0, k * 71.0);
+  return mix(mix(hsh(mod(i, per) + s), hsh(mod(i + vec2(1.0, 0.0), per) + s), f.x),
+             mix(hsh(mod(i + vec2(0.0, 1.0), per) + s), hsh(mod(i + vec2(1.0, 1.0), per) + s), f.x), f.y);
+}
+// fBm over the tile: f lattice cells per tile in the first octave (whole numbers), each octave twice as fine
+float fbm(vec2 uv, vec2 f, int oct, float k) {
+  float s = 0.0, a = 0.5, n = 0.0;
+  for (int i = 0; i < oct; i++) { s += a * vn(uv * f, f, k + float(i)); n += a; a *= 0.5; f *= 2.0; }
+  return s / n;
+}
+// nearest scattered point of a repeating grid: (distance in cells, the point's own random number)
+vec2 cells(vec2 p, vec2 per, float k) {
+  vec2 i = floor(p), f = fract(p), s = vec2(k * 37.0, k * 113.0); float d = 9.0, id = 0.0;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec2 g = vec2(float(x), float(y)), c = mod(i + g, per) + s;
+    vec2 r = g + vec2(hsh(c), hsh(c + 911.0)) - f; float q = dot(r, r);
+    if (q < d) { d = q; id = hsh(c + 1733.0); }
+  }
+  return vec2(sqrt(d), id);
+}
+// metres to the nearest edge of a cell of size sz, from the point f inside it
+float edge(vec2 f, vec2 sz) { return min(min(f.x, sz.x - f.x), min(f.y, sz.y - f.y)); }
+// bug holes: air voids 2 to 7 mm across in a share of the cells of size s (m)
+float voids(vec2 uv, float s, float share, float k) {
+  float P = floor(uTile / s); vec2 c = cells(uv * P, vec2(P), k);
+  float r = (0.001 + 0.0025 * fract(c.y * 7.31)) / s;
+  return (1.0 - smoothstep(r, r + aa / s, c.x)) * step(1.0 - share, c.y);
+}
+
+M brick(vec2 uv) { // modular bricks 203 x 68 mm with 10 mm joints, running bond; uKind 0 red, 1 painted, 2 dark
+  vec2 m = uv * uTile;
+  float rows = 2.0 * floor(uTile / 0.1354 + 0.5), cols = floor(uTile / 0.2032 + 0.5), Hc = uTile / rows, L = uTile / cols;
+  float row = floor(m.y / Hc), bx = m.x / L + 0.5 * mod(row, 2.0);
+  vec2 id = vec2(mod(floor(bx), cols), row), f = vec2(fract(bx) * L, m.y - row * Hc), c = vec2(L, Hc) * 0.5;
+  float k = hsh(id + 7.0), k2 = hsh(id + 131.0), W = floor(uTile / 0.02);
+  vec2 q = abs(f - c) - (c - 0.008);                   // a rounded box: 5 mm half joint, 3 mm arris
+  float d = 0.003 - length(max(q, 0.0)) - min(max(q.x, q.y), 0.0);   // metres inside the brick's face
+  d += (vn(uv * W, vec2(W), 3.0) - 0.5) * 0.003 + (g1 - 0.5) * 0.001; // a worn, chipped edge
+  float face = smoothstep(0.0, aa, d), streak = fbm(uv, vec2(cols * 2.0, rows * 3.0), 3, 4.0); // along the brick, as the wire cut it
+  vec3 b, mo; float r;
+  if (uKind == 0) {
+    b = mix(vec3(0.36, 0.13, 0.085), vec3(0.56, 0.25, 0.16), k);
+    b = mix(b, b * vec3(0.6, 0.57, 0.66), step(0.93, k2));     // clinkers: dark, a little purple
+    b = mix(b, vec3(0.6, 0.4, 0.28), 0.6 * step(k2, 0.07));    // a pale, under-fired one now and then
+    mo = vec3(0.52, 0.5, 0.46) * (0.82 + 0.3 * g1); r = 0.8 + 0.12 * k;
+  } else if (uKind == 1) {
+    b = vec3(0.58) * (0.94 + 0.1 * k); mo = vec3(0.58) * 0.84; r = 0.62 + 0.1 * k; // painted over, joints and all
+  } else {
+    b = mix(vec3(0.11, 0.075, 0.065), vec3(0.23, 0.15, 0.12), k);
+    b = mix(b, b * 1.5, step(k2, 0.1));
+    mo = vec3(0.19, 0.18, 0.17) * (0.85 + 0.3 * g1); r = 0.74 + 0.14 * k;
+  }
+  b *= (0.86 + 0.28 * streak) * (0.93 + 0.14 * g1) * (0.9 + 0.2 * cloud) * mix(0.8, 1.0, smoothstep(0.0, 0.012, d)); // soot at the arris
+  // the joint is recessed: the sky reaches its lower lip, not the strip under the brick above (the cell's lower half)
+  float sky = smoothstep(-0.002, 0.005, d);
+  return M(mix(mo * (0.9 + 0.2 * cloud), b, face), mix(0.96, r, face), mix(f.y < c.y ? 0.45 : 0.75, 1.0, sky),
+           face * (0.004 + (k2 - 0.5) * 0.0014 + (streak - 0.5) * 0.0009 + (g1 - 0.5) * 0.0005) + (1.0 - face) * g1 * 0.0007);
+}
+M panel(vec2 uv) { // a precast concrete panel a tile: reveals at its edges, four form-tie holes, a few bug holes
+  vec2 sz = vec2(uTile), f = uv * sz;
+  float joint = 1.0 - smoothstep(0.008, 0.008 + 2.0 * aa, edge(f, sz));
+  float hole = 1.0 - smoothstep(0.011, 0.011 + aa, length(abs(f - sz * 0.5) - sz * 0.3)), pore = voids(uv, 0.05, 0.25, 5.0);
+  float t = 0.58 * (0.86 + 0.28 * cloud) * (0.95 + 0.1 * g1);
+  return M(vec3(t) * vec3(1.0, 0.99, 0.965) * (1.0 - 0.35 * pore) * (1.0 - 0.55 * hole) * (1.0 - 0.4 * joint), 0.78 + 0.12 * g1,
+           (1.0 - 0.4 * joint) * (1.0 - 0.5 * hole) * (1.0 - 0.3 * pore),
+           -0.008 * joint - 0.006 * hole - 0.0012 * pore + (g1 - 0.5) * 0.0003 + (cloud - 0.5) * 0.0008);
+}
+M granite(vec2 uv) { // honed granite: slabs a half by a third of the tile, tight joints; crystals of three minerals
+  vec2 g = vec2(2.0, 3.0), sz = vec2(uTile) / g, f = fract(uv * g) * sz;
+  float joint = 1.0 - smoothstep(0.0015, 0.0015 + aa, edge(f, sz));
+  float S1 = floor(uTile / max(0.006, 3.0 * uPx)), x = cells(uv * S1, vec2(S1), 1.0).y;
+  float t = x < 0.1 ? 0.15 : x < 0.45 ? 0.52 + 0.1 * x : 0.66 + 0.12 * x; // biotite specks, quartz grey, feldspar white
+  t *= (0.96 + 0.08 * hsh(floor(uv * g) + 11.0)) * (0.94 + 0.12 * cloud);
+  return M(vec3(t) * vec3(1.0, 0.98, 0.96) * (1.0 - 0.6 * joint), mix(0.55 + 0.15 * x, 0.9, joint), 1.0 - 0.5 * joint,
+           -0.003 * joint + (x - 0.5) * 0.00012);
+}
+M poured(vec2 uv) { // cast concrete, board-formed: 15 cm boards printed faintly (their grain, a thin ridge at each joint)
+  float nb = floor(uTile / 0.15 + 0.5), bi = floor(uv.y * nb), fy = fract(uv.y * nb) * uTile / nb;
+  float fin = 1.0 - smoothstep(0.0015, 0.0015 + aa, min(fy, uTile / nb - fy));
+  float grain = fbm(uv + vec2(hsh(vec2(bi, 5.0)), 0.0), vec2(4.0, nb * 2.0), 3, 7.0), blot = fbm(uv, vec2(6.0), 4, 9.0);
+  float pore = voids(uv, 0.045, 0.35, 8.0);
+  float t = 0.58 * (0.86 + 0.28 * cloud) * (0.9 + 0.2 * blot) * (0.98 + 0.04 * hsh(vec2(bi, 9.0))) * (0.97 + 0.06 * grain) * (0.95 + 0.1 * g1);
+  return M(vec3(t) * vec3(1.0, 0.99, 0.96) * (1.0 - 0.35 * pore) * (1.0 - 0.08 * fin), 0.86 + 0.08 * g1, 1.0 - 0.3 * pore,
+           0.0006 * fin - 0.0012 * pore + (grain - 0.5) * 0.0004 + (g1 - 0.5) * 0.0004 + (blot - 0.5) * 0.0006);
+}
+M felt(vec2 uv) { // a bitumen roof: felt rolls a metre wide, lapped, mineral grit, ponding stains
+  float ry = fract(uv.y * floor(uTile + 0.5)) * uTile / floor(uTile + 0.5);
+  float lap = 1.0 - smoothstep(0.0, 0.04, ry), pond = fbm(uv, vec2(4.0), 4, 10.0);
+  return M(vec3(0.58) * (0.86 + 0.22 * g1) * (0.8 + 0.4 * pond) * (1.0 - 0.3 * lap), 0.9 - 0.25 * smoothstep(0.55, 0.75, pond),
+           1.0 - 0.2 * lap, 0.003 * lap + (g1 - 0.5) * 0.001);
+}
+M stucco(vec2 uv) { // stucco: a sand finish, floated
+  float P = floor(uTile / max(0.008, 3.0 * uPx)), lump = 1.0 - smoothstep(0.0, 0.7, cells(uv * P, vec2(P), 12.0).x);
+  float trowel = fbm(uv, vec2(6.0, 14.0), 4, 13.0);
+  return M(vec3(0.58) * (0.9 + 0.12 * cloud + 0.08 * trowel) * (0.9 + 0.12 * lump + 0.08 * g1), 0.9 + 0.06 * g1, 0.86 + 0.14 * lump,
+           lump * 0.0012 + (trowel - 0.5) * 0.0015 + (g1 - 0.5) * 0.0004);
+}
+M siding(vec2 uv) { // painted lap siding: boards an eighth of the tile, a butt joint in two boards of five, a faint grain
+  float nb = 8.0, bi = floor(uv.y * nb), fy = fract(uv.y * nb), bh = uTile / nb;
+  float grain = fbm(uv + vec2(hsh(vec2(bi, 3.0)), 0.0), vec2(3.0, nb * 4.0), 3, 14.0);
+  float butt = (1.0 - smoothstep(0.001, 0.001 + aa, abs(fract(uv.x + hsh(vec2(bi, 21.0))) - 0.5) * uTile)) * step(0.6, hsh(vec2(bi, 22.0)));
+  float under = 1.0 - smoothstep(0.0, 0.012, fy * bh); // the shadow under the board above
+  return M(vec3(0.58) * (0.97 + 0.06 * grain) * (0.97 + 0.06 * hsh(vec2(bi, 4.0))) * (1.0 - 0.45 * under) * (1.0 - 0.35 * butt),
+           0.7 + 0.1 * grain, (1.0 - 0.4 * under) * (1.0 - 0.3 * butt), (1.0 - fy) * 0.011 - 0.002 * butt + (grain - 0.5) * 0.0003);
+}
+M sheet(vec2 uv) { // corrugated sheet: 14 waves a tile, 9 mm deep, weathered down the troughs
+  float s = 0.5 + 0.5 * sin(uv.x * 6.2831853 * 14.0), run = fbm(uv, vec2(42.0, 2.0), 3, 15.0);
+  return M(vec3(0.58) * (0.94 + 0.1 * s) * (0.88 + 0.24 * run) * (0.97 + 0.06 * g1), 0.4 + 0.25 * run, 0.8 + 0.2 * s, s * 0.009);
+}
+M slate(vec2 uv) { // slate: ten courses a tile, half-lapped, riven faces
+  float rows = 10.0, row = floor(uv.y * rows), bx = uv.x * rows + 0.5 * mod(row, 2.0), fy = fract(uv.y * rows);
+  float k = hsh(vec2(mod(floor(bx), rows), row) + 5.0), riven = fbm(uv + k, vec2(12.0, 40.0), 4, 16.0), fx = fract(bx) * uTile / rows;
+  float gap = 1.0 - smoothstep(0.002, 0.002 + aa, min(fx, uTile / rows - fx)), lap = smoothstep(0.85, 1.0, fy);
+  return M((0.3 + 0.1 * k) * (0.88 + 0.24 * riven) * (1.0 - 0.3 * lap) * (1.0 - 0.4 * gap) * vec3(0.95, 0.97, 1.0), 0.7 + 0.1 * riven,
+           (1.0 - 0.3 * lap) * (1.0 - 0.4 * gap), fy * 0.006 - 0.004 * gap + (riven - 0.5) * 0.0015);
+}
+M grass(vec2 uv) { // grass, seen from above
+  float n = fbm(uv, vec2(8.0), 5, 17.0), b = fbm(uv, vec2(G * 0.25, G * 0.5), 2, 18.0);
+  return M(vec3(0.1 + 0.08 * n, 0.2 + 0.12 * n + 0.08 * b, 0.05 + 0.04 * n) * (0.7 + 0.6 * b), 0.95, 0.7 + 0.3 * b, b * 0.01);
+}
+M paint(vec2 uv) { return M(vec3(0.58) * (0.97 + 0.04 * cloud + 0.02 * g1), 0.55 + 0.06 * cloud, 1.0, (g1 - 0.5) * 0.0002); }
+M fabric(vec2 uv) { // a plain weave, 160 threads a tile
+  vec2 t = uv * 160.0; float over = mod(floor(t.x) + floor(t.y), 2.0);
+  float th = mix(sin(fract(t.x) * 3.14159), sin(fract(t.y) * 3.14159), over);
+  return M(vec3(0.58) * (0.82 + 0.26 * th) * (0.96 + 0.08 * cloud), 0.9, 0.8 + 0.2 * th, th * 0.0005);
+}
+
+M mat(vec2 uv) { // the material at uv (0..1 over the tile)
+  G = floor(uTile / max(0.004, 2.0 * uPx)); g1 = vn(uv * G, vec2(G), 1.0); cloud = fbm(uv, vec2(3.0), 5, 2.0); aa = max(0.0015, 1.5 * uPx);
+  if (uKind <= 2) return brick(uv);
+  if (uKind == 3) return panel(uv);
+  if (uKind == 4) return granite(uv);
+  if (uKind == 5) return poured(uv);
+  if (uKind == 6) return felt(uv);
+  if (uKind == 7) return stucco(uv);
+  if (uKind == 8) return siding(uv);
+  if (uKind == 9) return sheet(uv);
+  if (uKind == 10) return slate(uv);
+  if (uKind == 11) return grass(uv);
+  if (uKind == 12) return paint(uv);
+  return fabric(uv);
+}
+
+void main() {
+  vec2 uv = gl_FragCoord.xy / uRes;
+  M m = mat(uv);
+  if (uOut == 0) { o = vec4(pow(max(m.a, 0.0), vec3(1.0 / 2.2)) * uNorm, m.o); return; }
+  vec2 e = vec2(0.75 / uRes, 0.0);
+  o = vec4(normalize(vec3(mat(uv - e.xy).h - mat(uv + e.xy).h, mat(uv - e.yx).h - mat(uv + e.yx).h, 1.5 * uPx)).xy * 0.5 + 0.5, m.r, 1.0);
+}`;
+
+const kits = new WeakMap();
+function kit(renderer) {
+  let k = kits.get(renderer);
+  if (k) return k;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
+  const mat = new THREE.RawShaderMaterial({
+    glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader: FRAG, depthTest: false, depthWrite: false,
+    uniforms: { uTile: { value: 1 }, uPx: { value: 1 }, uSeed: { value: 0 }, uRes: { value: 1 }, uKind: { value: 0 }, uOut: { value: 0 }, uNorm: { value: new THREE.Vector3(1, 1, 1) } },
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.frustumCulled = false;
+  const scene = new THREE.Scene();
+  scene.add(mesh);
+  k = { scene, camera: new THREE.Camera(), u: mat.uniforms, targets: new Map() };
+  kits.set(renderer, k);
+  return k;
+}
+
+/**
+ * Draw one array layer on the GPU and read it into A (sRGB albedo + AO) and N (normal xy + roughness) at byte offset o.
+ * @param {THREE.WebGLRenderer} renderer
+ * @param {{ role?: string, proc?: string, size?: number, tint?: boolean }} set
+ * @param {number} S  the layer's edge in texels
+ * @param {number} seed
+ * @param {Uint8Array} A
+ * @param {Uint8Array} N
+ * @param {number} o
+ */
+export function synthLayer(renderer, set, S, seed, A, N, o) {
+  const k = kit(renderer), u = k.u, tile = set.size || 2;
+  const target = (n) => {
+    if (!k.targets.has(n)) k.targets.set(n, new THREE.WebGLRenderTarget(n, n, { depthBuffer: false, generateMipmaps: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, colorSpace: THREE.NoColorSpace }));
+    return k.targets.get(n);
+  };
+  const prevTarget = renderer.getRenderTarget(), prevClear = renderer.autoClear;
+  renderer.autoClear = false;
+  const draw = (n, out, into) => {
+    u.uRes.value = n; u.uOut.value = out;
+    renderer.setRenderTarget(target(n));
+    renderer.render(k.scene, k.camera);
+    renderer.readRenderTargetPixels(target(n), 0, 0, n, n, into);
+  };
+  u.uTile.value = tile; u.uPx.value = tile / S; u.uSeed.value = seed; u.uNorm.value.set(1, 1, 1);
+  u.uKind.value = KINDS[set.role] ?? KINDS[set.proc] ?? KINDS.concrete;
+  if (set.tint) { // the photo sets' neutral mean: sRGB 200 in every channel
+    const P = 128, px = new Uint8Array(P * P * 4), m = [0, 0, 0];
+    draw(P, 0, px);
+    for (let i = 0; i < px.length; i += 4) { m[0] += px[i]; m[1] += px[i + 1]; m[2] += px[i + 2]; }
+    u.uNorm.value.set(...m.map((v) => 200 / Math.max(8, v / (P * P))));
+  }
+  draw(S, 0, A.subarray(o, o + S * S * 4));
+  draw(S, 1, N.subarray(o, o + S * S * 4));
+  renderer.setRenderTarget(prevTarget); renderer.autoClear = prevClear;
+}
+
+/** Free the synthesiser's render targets (after the arrays are built). */
+export function disposeSynth(renderer) {
+  const k = kits.get(renderer);
+  if (!k) return;
+  for (const t of k.targets.values()) t.dispose();
+  k.targets.clear();
+}

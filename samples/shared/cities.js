@@ -4,6 +4,10 @@
 //   mb    the first-play download in MB, desktop tier, written by `node tools/city-cards.mjs` (do not type it);
 //         null: the city has no page yet, its card says "Coming soon" and is not a link
 // A new city: add a line here, run the command, and the card, its picture and its size appear.
+// FOCUS: while one city is the focus (the owner, 2026-12-08: "pause all other maps", "hide the map selection screen"),
+// the landing page opens it directly and its pause card has no "Change city". The other cities' pages still build and
+// run at their own URLs. null brings the picker back.
+export const FOCUS = 'atlanta-drive';
 export const CITIES = [
   { id: 'atlanta-drive', name: 'Atlanta', line: 'Golden hour on a freeway with merging ramps.', mb: 15.9 },
   { id: 'nyc-night', name: 'New York', line: 'Manhattan after dark: avenues, lit signs and street lamps.', mb: 22.6 },

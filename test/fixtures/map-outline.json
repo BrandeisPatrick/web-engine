@@ -1,0 +1,44 @@
+{
+  "comment": "Synthetic city.json v2 for test/map-outline.mjs and samples/dev/map-outline.html: an L-shaped charted area (a 1.6 km square without its south-east 900 m corner), four streets, a few buildings, a park, inland (ground land, no land rings). Long Avenue and Cross Street leave the outline (ends); two named starts.",
+  "v": 2,
+  "source": "fixture",
+  "center": { "lat": 0, "lon": 0 },
+  "charted": [[[-800, -800], [800, -800], [800, -100], [-100, -100], [-100, 800], [-800, 800]]],
+  "parts": [
+    { "name": "Core", "kind": "core" },
+    { "name": "South Arm", "kind": "district" },
+    { "name": "East Arm", "kind": "corridor", "ref": "Long Avenue" }
+  ],
+  "ends": [
+    { "p": [800, -450], "h": -1.5708, "c": "primary", "n": "Long Avenue" },
+    { "p": [-450, 800], "h": 3.1416, "c": "secondary", "n": "Cross Street" }
+  ],
+  "starts": [
+    { "name": "Long Avenue at Cross Street", "p": [-420, -446], "h": -1.5708 },
+    { "name": "South Arm", "p": [-454, 300], "h": 0 }
+  ],
+  "ground": "land",
+  "bounds": { "minX": -800, "maxX": 800, "minZ": -800, "maxZ": 800 },
+  "outer": { "minX": -1000, "maxX": 1000, "minZ": -1000, "maxZ": 1000 },
+  "buildings": [
+    { "p": [[-430, -520], [-360, -520], [-360, -470], [-430, -470]], "h": 38, "t": "office" },
+    { "p": [[-340, -520], [-270, -520], [-270, -470], [-340, -470]], "h": 22, "t": "commercial" },
+    { "p": [[-430, -430], [-360, -430], [-360, -380], [-430, -380]], "h": 16, "t": "apartments" },
+    { "p": [[-540, -430], [-470, -430], [-470, -380], [-540, -380]], "h": 26, "t": "office" },
+    { "p": [[-540, -520], [-470, -520], [-470, -470], [-540, -470]], "h": 14, "t": "yes" },
+    { "p": [[300, -520], [420, -520], [420, -470], [300, -470]], "h": 12, "t": "commercial" },
+    { "p": [[-430, 380], [-360, 380], [-360, 430], [-430, 430]], "h": 11, "t": "apartments" },
+    { "p": [[-540, 470], [-470, 470], [-470, 520], [-540, 520]], "h": 9, "t": "yes" }
+  ],
+  "roads": [
+    { "p": [[-800, -450], [-450, -450], [450, -450], [800, -450]], "c": "primary", "l": 4, "n": "Long Avenue", "x": [1, 2] },
+    { "p": [[-450, -800], [-450, -450], [-450, 450], [-450, 800]], "c": "secondary", "l": 2, "n": "Cross Street", "x": [1, 2] },
+    { "p": [[-800, 450], [-450, 450], [-100, 450]], "c": "residential", "l": 2, "n": "Short Street", "x": [1] },
+    { "p": [[450, -800], [450, -450], [450, -100]], "c": "residential", "l": 2, "n": "East Street", "x": [1] }
+  ],
+  "parks": [{ "p": [[-700, 100], [-520, 100], [-520, 300], [-700, 300]], "k": "park" }],
+  "water": [], "land": [], "piers": [], "parking": [], "plazas": [], "rail": [],
+  "trees": [[-600, 120], [-640, 200], [-560, 260]],
+  "signals": [[-450, -450]],
+  "lamps": []
+}

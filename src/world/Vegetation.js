@@ -33,6 +33,7 @@ import { getVegModels, SPECIES as SPECIES_DEFAULT, SPECIES_SE } from './VegModel
 import { createVegMaterial, createImpostorMaterial, applyFoliageLighting } from './VegMaterials.js';
 import { bakeImpostors as bakeAtlas, impostorViews, DEFAULT_RINGS } from '../render/Impostors.js';
 import { shadowCount } from './ShadowPasses.js';
+import { movingCaster } from '../render/ShadowCache.js';
 
 // Tree impostor bake: the engine's generic baker (render/Impostors.js). Every species is rendered from 20
 // directions (8 azimuths at 10 and 45 deg elevation, 4 at 80 deg) into an albedo atlas (sRGB, AO baked, alpha)
@@ -48,7 +49,8 @@ export function bakeVegImpostors(models, atlasLevels, { cols = 12, cellPx = 170,
   return bakeAtlas(models, { rings: DEFAULT_RINGS, map: atlasLevels, cols, cellPx, texSize, ss, label: 'trees', name: 'vegImpostor', failNote: ', near-only vegetation' });
 }
 
-const MAX_TREES = 12000, MAX_SHRUBS = 6000, MAX_GRASS = 24000;
+export const MAX_TREES = 12000;
+const MAX_SHRUBS = 6000, MAX_GRASS = 24000;
 const TREE_F = { start: 150, end: 185 };   // fades (m) at reach 1
 const SHRUB_F = { start: 95, end: 125 };
 const GRASS_F = { start: 48, end: 68 };
@@ -301,7 +303,7 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
     mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1);
     mesh.castShadow = shadow; mesh.receiveShadow = true;
     mesh.onBeforeRender = windClock;
-    if (shadow) mesh.customDepthMaterial = mat.userData.depth;
+    if (shadow) { mesh.customDepthMaterial = mat.userData.depth; movingCaster(mesh); } // its shadow sways and fades
     mesh.name = `veg-${name}${src === models[name].geo ? '' : '-hero'}`;
     group.add(mesh);
     return { mesh, tint, mat: mesh.instanceMatrix.array, tin: tint.array };

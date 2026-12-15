@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { Assets } from '@vibe/engine/core';
 import { registerRenderLoaders, applyPatches, weathering } from '@vibe/engine/render';
 import { CityAmbience } from '@vibe/engine/audio';
-import { roadStyle, applyFoliageLightingTo } from '@vibe/engine/world';
+import { roadStyle, applyFoliageLightingTo, screenSpots } from '@vibe/engine/world';
 import { makeStreetsWet, makeCityEnv } from './wet.js';
 import { buildSignage, updateSignage, quietBuildingSigns } from './signage.js';
 import { Steam } from './steam.js';
@@ -95,7 +95,7 @@ function tameNightEnv(im) {
 
 export async function dressNyc(game) {
   const { world, scene, renderer, params, postfx, desk: DESK, lookName: LOOK, S } = game, NY = S.nyc;
-  const data = world.data, physics = world.physics, NIGHT = params.get('t') === 'night';
+  const data = world.data, physics = world.physics, NIGHT = (params.get('time') ?? params.get('t')) === 'night';
   const SQUARE = squareOf(world);
   if (NIGHT) cityNightSky(world.atmo); else cityDuskSky(world.atmo, LOOK === 'open' ? OPEN_DUSK_SKY : undefined);
   // ---------------------------------------------------------------- wet streets, signs, steam
@@ -114,7 +114,10 @@ export async function dressNyc(game) {
   quietBuildingSigns(world);
   // lit windows dimmer than the engine's dusk tuning: rooms read as rooms (with the wet street and the signs brighter)
   if (world.mat.facade.userData.uniforms) world.mat.facade.userData.uniforms.uWinGain.value = DESK ? 0.5 : 0.42;
-  const signs = buildSignage({ world, square: SQUARE, squareRadius: 210, shopRadius: DESK ? 560 : 380, maxScreens: NY.maxScreens, lightScale: 0.6, interiors });
+  const signs = buildSignage({ world, square: SQUARE, squareRadius: 210, shopRadius: DESK ? 560 : 380, maxScreens: NY.maxScreens, lightScale: 0.6, interiors, signs: game.signs });
+  // LED screens on the 7th Avenue corner ahead of the start (world/Signs.js: the brands' ads; the square has its own),
+  // clear of the city's own signs
+  if (game.signs) { const st = nycStart(game); game.signs.screens(screenSpots(world, { road: /^7th Avenue$/, cross: /^West \d+\w* Street$/, at: { x: st.x - Math.sin(st.h) * 140, z: st.z - Math.cos(st.h) * 140 }, radius: 200, count: 4, gap: 30, avoid: signs.own })); }
   scene.add(signs.group);
   // mobile (no TAA, no SSR to darken the glossy street): the signs a little dimmer, so highlights keep their colour
   signs.uniforms.uSignGain.value = DESK ? 1 : 0.8;

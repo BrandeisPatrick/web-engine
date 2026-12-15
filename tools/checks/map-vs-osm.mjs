@@ -12,7 +12,7 @@
 //   node tools/checks/map-vs-osm.mjs <city | city.json> [--png=out.png] [--json=out.json] [--refresh]
 import fs from 'node:fs';
 import path from 'node:path';
-import { configure, overpass, roadsJob } from '../bake-map.mjs';
+import { configure, overpass, ringRegion, roadsJob } from '../bake-map.mjs';
 import { isMain } from '../cli.mjs';
 import { drawMap } from './draw-map.mjs';
 import { cityMap, mapEdits, outDir, parseArgs, saveSvg, segDist } from './lib.mjs';
@@ -69,7 +69,8 @@ export async function compareWithOsm({ name, data: c }, { refresh = false } = {}
   const R = 6378137, DEG = Math.PI / 180, COS = Math.cos(c.center.lat * DEG);
   const proj = (g) => [(g.lon - c.center.lon) * DEG * R * COS, -(g.lat - c.center.lat) * DEG * R];
   const nearest = segmentIndex(c.roads.filter((r) => !NOT_DRIVEN.has(r.c) && r.p).map((r) => [r.p, c.roads.indexOf(r)]));
-  const inside = (x, z) => x >= B.minX + MARGIN && x <= B.maxX - MARGIN && z >= B.minZ + MARGIN && z <= B.maxZ - MARGIN;
+  const C = c.charted && ringRegion(c.charted); // a v2 map: inside its charted outline
+  const inside = (x, z) => (C ? C.inside(x, z) && C.edges.dist(x, z, MARGIN) > MARGIN : x >= B.minX + MARGIN && x <= B.maxX - MARGIN && z >= B.minZ + MARGIN && z <= B.maxZ - MARGIN);
   const rd = (q) => [Math.round(q[0] * 10) / 10, Math.round(q[1] * 10) / 10];
   const left = [], squeezed = [], street = [], total = {};
   for (const wy of res.elements) {

@@ -106,7 +106,7 @@ export function miamiBuildingsPlugin(o = {}) {
         else if (h < 8.5 && fp.area < 1800 && (/commercial|retail/.test(t) || r() < 0.55)) kind = 'shop';
         else if (h < 30 && (dDeco < 90 || (h < 16 && r() < 0.55))) kind = 'deco';
         else kind = 'mimo';
-        const B = { fp, kind, seed, h, dDeco, dOcean, pitched, onOcean: kind !== 'raised' && kind !== 'house' && dOcean < 70 && h <= 40 && h >= 6 };
+        const B = { i, fp, kind, seed, h, dDeco, dOcean, pitched, onOcean: kind !== 'raised' && kind !== 'house' && dOcean < 70 && h <= 40 && h >= 6 };
         // colours: most white / cream / sand, a share in pastels; never the same as a neighbour
         const pastelShare = kind === 'deco' ? (dDeco < 60 ? 0.48 : 0.3) : kind === 'shop' ? 0.35 : kind === 'mimo' ? 0.16 : 0.04;
         const gx = Math.floor(fp.c[0] / 30), gz = Math.floor(fp.c[1] / 30);

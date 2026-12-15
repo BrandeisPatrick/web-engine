@@ -27,13 +27,17 @@
 // `shadowProxy` (default) they do not cast: a LOD-0 body per ring instance does. The HD level's wheels roll with the
 // car's speed and its front wheels steer with its yaw rate (patchWheels). refreshHD(cameraPosition) re-picks
 // immediately (frozen loops, bench captures). Without the option nothing changes.
+// Opt-in far cars (`far: { spacing, near, fade, far, max, minRank }`, FarTraffic.js): past the fleet, cars that only
+// ride the motorway lanes of the main-thread lane graph, drawn from `near` m of the camera to the haze (traffic.far).
 // Contact shadows: a soft dark quad under every moving car in view within 80 m and every parked car within 50 m (one
 // instanced draw), so a car sits on the street in shade and at night as well as in the sun.
 import * as THREE from 'three';
 import { makeVehicleGeometry, VEHICLE_SPECS, VEHICLE_HD_TYPES, createVehicleMaterial } from './Vehicles.js';
 import { shadowCount, shadowFrustum } from './ShadowPasses.js';
 import { releaseStaticGeometry } from '../render/Memory.js';
+import { movingCaster } from '../render/ShadowCache.js';
 import { TrafficSim, TRAFFIC_TYPES, POSE_STRIDE, buildSignalInfos, playerInfoFrom, vehicleSlices } from './TrafficSim.js';
+import { FarTraffic } from './FarTraffic.js';
 
 const TYPES = TRAFFIC_TYPES;
 const MAX_SLICES = 10;
@@ -176,6 +180,7 @@ export class Traffic {
    * @param {import('./Props.js').Props} o.props  traffic signal phases (props.signals[].state)
    * @param {number} [o.seed]
    * @param {number} [o.count] vehicles (default world.opts.traffic ?? 250 - a number, or { count }; 0/false disables)
+   * @param {{freeway: number, street: number}|null} [o.density] cars per lane-km round the camera in place of count (TrafficSim)
    * @param {THREE.Camera} [o.camera] for out-of-view respawns (also: setCamera, world.camera)
    * @param {{lower?: object, stripe?: object}} [o.busLivery] bus colours (Vehicles.js DEFAULT_BUS_LIVERY)
    * @param {boolean} [o.worker] simulate in a Web Worker (default trafficWorkerDefault())
@@ -187,12 +192,18 @@ export class Traffic {
    *        and tris / midTris: the most cars and triangles each ring draws (moving and parked together); behind: how
    *        many times farther a car outside the view counts. releaseCpu: the shared ring geometry drops its CPU arrays
    *        after upload
+   * @param {object|boolean|null} [o.far] opt-in cars past the simulated fleet along the motorways, to the horizon
+   *        (FarTraffic.js): true or { spacing, near, fade, far, max, minRank } (also read from world.opts.traffic.far); null = off
    */
-  constructor({ world, data, net, props, seed = 7, count, camera, busLivery = null, worker, mix = null, area = null, hd } = {}) {
-    const wh = hd ?? (world && world.opts && world.opts.traffic && typeof world.opts.traffic === 'object' ? world.opts.traffic.hd : null);
+  constructor({ world, data, net, props, seed = 7, count, density = null, camera, busLivery = null, worker, mix = null, area = null, hd, far } = {}) {
+    const wo0 = world && world.opts && world.opts.traffic && typeof world.opts.traffic === 'object' ? world.opts.traffic : null;
+    const wh = hd ?? (wo0 ? wo0.hd : null), wf = far ?? (wo0 ? wo0.far : null);
+    this.farOpts = wf ? (wf === true ? {} : wf) : null;
+    this.far = null;
     this.hd = wh ? { count: 3, radius: 18, tris: Infinity, midCount: 8, midRadius: 45, midTris: Infinity, behind: 3, parked: true, shadowProxy: true, releaseCpu: true, ...(wh === true ? {} : wh) } : null;
     this.area = area || null; // opt-in { recycleRadius, spawnRadius } (TrafficSim), handed to the worker's sim too
     this.mix = mix || null; // opt-in fleet mix (TrafficSim typeCounts), handed to the worker's sim too
+    this.density = density || null; // opt-in cars per lane-km (TrafficSim), handed to the worker's sim too
     this.world = world; this.data = data; this.net = net; this.props = props; this.seed = seed;
     this.busLivery = busLivery;
     const wo = world && world.opts ? world.opts.traffic : undefined;
@@ -232,10 +243,10 @@ export class Traffic {
     const W = this.world;
     const sim = this.sim = new TrafficSim({
       roads: TrafficSim.roadsFrom(this.net),
-      signals: buildSignalInfos({ data: this.data, net: this.net, props: this.props }),
+      signals: buildSignalInfos({ props: this.props }),
       groundAt: W && W.getGroundHeight ? (x, z, y) => W.getGroundHeight(x, z, y) : null,
       spawn: W && W.getSpawn ? W.getSpawn().position : { x: 0, z: 0 },
-      seed: this.seed, count: this.target, mix: this.mix, ...(this.area || {}),
+      seed: this.seed, count: this.target, density: this.density, mix: this.mix, ...(this.area || {}),
     });
     if (!sim.build()) { this.sim = null; return null; }
     this.count = sim.count;
@@ -251,6 +262,7 @@ export class Traffic {
     this._buildMeshes();
     this._buildBeams();
     this._buildContact();
+    if (this.farOpts) { this.far = new FarTraffic({ sim, seed: this.seed + 1, ...this.farOpts }); this.group.add(this.far.group); }
     this._present(this.poses, 0);
     if (this.wantWorker) this.ready = this._startWorker();
     this.stats.buildMs = Math.round(performance.now() - t0);
@@ -298,7 +310,7 @@ export class Traffic {
       const bk = sim.baked;
       // the worker gets its own copy of the baked heights (the main-thread sim keeps its graph as the fallback)
       const heights = bk.heights.slice(), index = bk.index.slice();
-      worker.postMessage({ type: 'init', roads: sim.roads, signals: sim.sigInfos, heights, index, spawn: { x: sim.spawn.x, z: sim.spawn.z }, seed: sim.seed, count: sim.target, mix: sim.mix, types: TYPES, area: this.area, n: N },
+      worker.postMessage({ type: 'init', roads: sim.roads, signals: sim.sigInfos, heights, index, spawn: { x: sim.spawn.x, z: sim.spawn.z }, seed: sim.seed, count: sim.target, density: sim.density, mix: sim.mix, types: TYPES, area: this.area, n: N },
         [heights.buffer, index.buffer]);
     });
   }
@@ -378,6 +390,7 @@ export class Traffic {
       this._present(this.poses, 0);
     }
     this._updateBeams(darkness);
+    if (this.far) this.far.update(dt, this._cam, this._hasFrustum ? this._frustum : null, this.material.userData.u.uDark.value);
     const ms = performance.now() - t0;
     this.perf.mainMs = this.perf.mainMs * 0.95 + ms * 0.05;
     this.perf.lastMs = ms;
@@ -411,7 +424,7 @@ export class Traffic {
       mesh.name = `traffic-${T.name}`;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.frustumCulled = false;
-      mesh.castShadow = true; mesh.receiveShadow = true;
+      mesh.castShadow = true; mesh.receiveShadow = true; movingCaster(mesh);
       const col = new THREE.Color();
       for (const v of this.sim.vehicles) if (v.type === ti) { col.setRGB(v.rgb[0], v.rgb[1], v.rgb[2]); mesh.setColorAt(v.ii, col); }
       for (let i = 0; i < n; i++) { _m.makeScale(0, 0, 0); mesh.setMatrixAt(i, _m); }
@@ -491,7 +504,7 @@ export class Traffic {
     if (brake) { const b = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); b.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aBrakeW', b); }
     if (velocity) { const p = new THREE.InstancedBufferAttribute(new Float32Array(cap * 16), 16); p.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('instancePrevMatrix', p); }
     const mesh = new THREE.InstancedMesh(geo, mats, cap);
-    mesh.name = label; mesh.count = 0; mesh.frustumCulled = false; mesh.castShadow = !H.shadowProxy; mesh.receiveShadow = true;
+    mesh.name = label; mesh.count = 0; mesh.frustumCulled = false; mesh.castShadow = !H.shadowProxy; mesh.receiveShadow = true; movingCaster(mesh);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     if (!brake) { mesh.setColorAt(0, new THREE.Color(1, 1, 1)); mesh.instanceColor.setUsage(THREE.DynamicDrawUsage); } // moving: colour in aBrakeW
     mesh.userData.tris = shared.userData.tris;
@@ -504,7 +517,7 @@ export class Traffic {
         pm.colorWrite = false; pm.depthWrite = false; pm.shadowSide = THREE.DoubleSide;
       }
       const px = new THREE.InstancedMesh(makeVehicleGeometry(name), this.proxyMat, 2 * (H.count + H.midCount));
-      px.name = `traffic-hd-shadow-${name}`; px.count = 0; px.frustumCulled = false; px.castShadow = true; px.receiveShadow = false;
+      px.name = `traffic-hd-shadow-${name}`; px.count = 0; px.frustumCulled = false; px.castShadow = true; px.receiveShadow = false; movingCaster(px);
       px.instanceMatrix.setUsage(THREE.DynamicDrawUsage); px.renderOrder = -1;
       this._proxies.set(name, px); this.group.add(px);
     }
@@ -999,6 +1012,7 @@ export class Traffic {
     if (this.contact) { this.contact.geometry.dispose(); this.contact.material.dispose(); }
     if (this.beams) { this.beams.geometry.dispose(); this.beams.material.dispose(); this.pools.geometry.dispose(); this.pools.material.dispose(); }
     if (this.material) this.material.dispose();
+    if (this.far) this.far.dispose();
     if (this.group && this.group.parent) this.group.parent.remove(this.group);
   }
 }

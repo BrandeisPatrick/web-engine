@@ -300,7 +300,7 @@ export function layoutLot(ring, holes, free, aisles) {
   if (aisles && aisles.length) {
     // the longest aisles first; a later one keeps only the stretches no earlier module covers (a cross aisle
     // through the rows gets no bays of its own); neighbours a few metres too close keep their rows, the first drawn
-    // keeps the ground where they overlap (trimUnder) and the later one's bays there are dropped
+    // keeps the ground where they overlap (RoadPaving's trim) and the later one's bays there are dropped
     const segs = aisles.flatMap((a) => a.slice(1).map((q, i) => [a[i], q, Math.hypot(q[0] - a[i][0], q[1] - a[i][1])]))
       .filter((g) => g[2] >= st.w).sort((a, b) => b[2] - a[2]);
     const out = [];

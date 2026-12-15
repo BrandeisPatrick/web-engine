@@ -24,6 +24,7 @@
 //   signStyle                       Furniture.js buildSignAtlas style (posters, manhole text, blade colours)
 //   trees                           buildTreeMeshes options (Vegetation.js: rules, mix, species, leaves, hero)
 //   reach                           (default 1) the furniture's, signs', decals' and parked cars' near distances x this
+//   lensReach                       m (a phone's): only the signal lenses within it drawn (`bulbs` keeps them all, hidden)
 //   lights                          { clustered: ClusteredLights, clusteredRange = 220, clusteredFade = 30 } lamp lights
 //                                   in a cluster list (NearestLights mode 'clustered'); default: the 8-PointLight pool
 //   skipLamps(st)                   true: no lamp poles on that road (MapWorld: the freeways, lit by Roadside.js)
@@ -49,6 +50,8 @@ import {
   createFurnitureMaterial, createPanelMaterial, createShelterGlassMaterial, buildSignAtlas,
 } from './Furniture.js';
 import { dressStreets, crossingZones, pieceColliders, pieceBoxes, streetLook } from './StreetKit.js';
+import { LevelClock } from '../render/LODGroup.js';
+import { CulledBatchedMesh } from '../render/CulledBatch.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _e = new THREE.Euler();
 const _q2 = new THREE.Quaternion(), _n = new THREE.Vector3();
@@ -100,6 +103,7 @@ function lineDist(P, x, z) {
 
 const POINT_LIGHTS = 8; // real lamp PointLights (see header)
 const SHELTER_BOX = { min: [-2.1, 0, -0.78], max: [2.1, 2.7, 0.78] }; // the plain bus shelter's collider (pieceColliders)
+const PLANTER_BOX = { min: [-0.7, 0, -0.3], max: [0.7, 0.62, 0.3] }; // a sidewalk planter's, along the street (one box round it turned reached 0.27 m into Park Avenue's tunnel road)
 const KERB_REACH = 0.2; // m a furniture collider may reach over the kerb: what a box round a turned piece bulges (standard 1.11)
 const square = (x, z, h) => [[x - h, z - h, x + h, z + h]]; // a pole's or a bin's collider box on the ground (Props.offRoad)
 // distance (m) beyond which a furniture type is hidden (per-instance culling in the BatchedMesh)
@@ -135,6 +139,16 @@ function farLenses(mesh) {
     uLensPx.value = cam.isPerspectiveCamera ? 2 * Math.tan((cam.fov * Math.PI) / 360) / (t ? t.height : r.getDrawingBufferSize(size).y) : 0;
   };
 }
+/** lensReach (a phone): a drawn copy of the lenses, filled with the near ones by updateCulling; bulbs stays, hidden. */
+function lensReach(P, bulbs) {
+  if (!P.lensReach || !bulbs.instanceColor) return false;
+  const N = P.lensNear = new THREE.InstancedMesh(bulbs.geometry, bulbs.material, bulbs.count);
+  N.instanceColor = bulbs.instanceColor.clone(); N.count = 0; N.frustumCulled = false; N.name = 'signal-lenses';
+  N.onBeforeRender = bulbs.onBeforeRender; // the kit's far lenses (farLenses)
+  P._lensAt = new Int32Array(bulbs.count).fill(-1); bulbs.visible = false;
+  return true;
+}
+
 /** A kit piece's draw distance: its type's (CULL x reach), less where its second-largest size falls under 1.5 px; a sign post and a mast arm go as far as what they carry. */
 function kitCull(type, meta, reach = 1) {
   const c = (CULL[type] || 300) * reach, e = meta.max.map((v, i) => v - meta.min[i]).sort((a, b) => b - a);
@@ -143,6 +157,7 @@ function kitCull(type, meta, reach = 1) {
 const CHAIR_COLS = [0x1d4d3a, 0x161616, 0x8a1c1c, 0x2a3f6b, 0x7a7d80, 0x4b3621];
 const BOARD_COLS = [0x1b1b1b, 0x5a3a22, 0x24452f, 0x7a1f1f, 0x1f3354];
 const RANK = { motorway: 6, trunk: 5, primary: 4, secondary: 3, tertiary: 2, unclassified: 1, residential: 1, road: 1, living_street: 0 };
+const PARK_CAP = 10;        // parked cars at most in a 256 m square (a cap per map filled the map's first roads only)
 const PARKED = [['sedan', 0.34], ['hatchback', 0.18], ['suv', 0.27], ['pickup', 0.08], ['minivan', 0.08], ['taxi', 0.01], ['police_sedan', 0.004]];
 const HYDRANT_TOPS = [[0xf2f2ee, 0.35], [0x1f4fa8, 0.25], [0xc62026, 0.18], [0x161616, 0.12], [0xe8b81e, 0.1]];
 const NEWS_COLS = [0xc62026, 0x1f4fa8, 0xe8b81e, 0xf2f2ee, 0x1d6b3a, 0x161616, 0x2c8fc9];
@@ -161,7 +176,7 @@ class FurnitureSet {
 const roadRule = (v, dflt) => (typeof v === 'function' ? v : v instanceof RegExp ? (name) => v.test(name) : () => dflt);
 
 export class Props {
-  constructor({ net, raster, colliders, data, isLand, groundAt, seed = 7, streets = null, signStyle = null, trees = null, lights = null, skipLamps = null, reach = 1, kit = null, city = null, lots = null, plant = null }) {
+  constructor({ net, raster, colliders, data, isLand, groundAt, seed = 7, streets = null, signStyle = null, trees = null, lights = null, skipLamps = null, reach = 1, lensReach = 0, kit = null, city = null, lots = null, plant = null }) {
     this.kit = kit; this.city = city; this.look = kit ? streetLook(city) : {}; // the city's look with the kit (StreetKit.js LOOKS)
     this.lots = lots || []; // car parks laid out in bays (MapWorld world.lots, Ground.js layoutLot): the kit's lot pieces keep off them
     this.net = net; this.raster = raster; this.colliders = colliders; this.data = data; this.isLand = isLand;
@@ -175,6 +190,7 @@ export class Props {
     };
     this.signStyle = signStyle; this.treeOpts = { ...trees, reach }; this.plant = plant || [];
     this.reach = reach; // furniture, sign, decal and parked-car near distances times this (MapWorld `reach`)
+    this.lensReach = lensReach;
     this.lightOpts = lights && lights.clustered ? lights : null;
     this.skipLamps = skipLamps || (() => false);
     this.rnd = mulberry32(seed);
@@ -183,8 +199,7 @@ export class Props {
     this.lampHeads = [];      // [x,y,z]
     this.signals = [];        // {heads:[{idx:[r,y,g], group}], peds:[{idx, group}], offset, state}
     this.pointLights = [];
-    this._cullCam = new THREE.Vector3(1e9, 0, 0);
-    this._cullTimer = 0;
+    this._cull = new LevelClock(kit ? 0.25 : 0.5, kit ? 4 : 6); // throttles updateCulling to camera movement
     this.counts = {};
     this.F = new FurnitureSet();
     this.panels = [];         // sign faces: {x,y,z,yaw,w,h,a,b,glow,pitch}
@@ -222,6 +237,16 @@ export class Props {
     this.finishFurniture();
     this.buildPointLights();
     return this.group;
+  }
+
+  /**
+   * Let go of what only placement reads: the point grids, the kerb and rail hashes, the crossings kept clear, the
+   * furniture, panel and decal lists (their meshes hold them), the bare ground's trees. build() and a game's dressing
+   * read them (night New York's street kit); MapWorld calls this at its first update (Atlanta: about 25 MB).
+   */
+  dropPlacement() {
+    this.grid = this.treeGrid = this.poleGrid = this.kerbHash = this.elHash = this.keep = this.F = this._sigPolePts = null;
+    this.panels = this.decals = this.plant = null;
   }
 
   rasterFree(x, z, r, bits) { return !this.raster || !this.raster.any(x, z, r, bits); }
@@ -361,9 +386,12 @@ export class Props {
   }
 
   // -------------------------------------------------------------- traffic signals
+  // One signal per junction: the map's signal nodes within 22 m of each other (a junction's nodes and stop lines) are
+  // clustered and its two crossing roads read from the road segments within 3 m of them. A road that is a pair of
+  // one-way carriageways (a divided road) counts whole (roadSpan): the junction is one box over both crossings, the
+  // poles stand at its outer corners and the traffic (TrafficSim.buildSignalInfos) gives every node in it the one signal.
   buildSignals() {
     const pts = (this.data.signals || []).filter((p) => p && isFinite(p[0]) && isFinite(p[1]));
-    // cluster nodes of the same junction (traffic.js repeats this exactly: infos[i] <-> signals[i])
     const clusters = [];
     for (const p of pts) {
       let c = clusters.find((c) => (c.x - p[0]) ** 2 + (c.z - p[1]) ** 2 < 22 * 22);
@@ -374,6 +402,7 @@ export class Props {
     for (const p of pts) this.sigGrid.add(p[0], p[1]);
     this._sigPolePts = [];
     const heads = [], peds = [];
+    let divided = 0;
     for (const c of clusters) {
       const found = [];
       for (const p of c.pts) {
@@ -386,13 +415,21 @@ export class Props {
       }
       if (!found.length) continue;
       found.sort((a, b) => b.hw - a.hw);
-      const A = found[0];
-      const B = found.find((f) => Math.abs(f.dir[0] * A.dir[0] + f.dir[1] * A.dir[1]) < 0.8);
-      if (!B) continue;
+      const A0 = found[0], B0 = found.find((f) => Math.abs(f.dir[0] * A0.dir[0] + f.dir[1] * A0.dir[1]) < 0.8);
+      if (!B0) continue;
+      const c0 = lineIntersect(A0.seg, B0.seg) || [c.x, c.z];
+      if ((c0[0] - c.x) ** 2 + (c0[1] - c.z) ** 2 > 30 * 30) continue;
+      // each road whole: a divided road's other carriageway is found beside the crossing (40 m round it)
+      const near = [];
+      this.net.segHash.forEachNear(c0[0], c0[1], 40, (seg) => { const st = seg.road && seg.road.st; if (!seg.zone && st && st.oneway && !st.minor && st.base !== 'service') near.push(seg); });
+      const A = roadSpan(A0, near), B = roadSpan(B0, near);
       // junction centre: intersection of the two centre lines
-      const cen = lineIntersect(A.seg, B.seg) || [c.x, c.z];
-      if ((cen[0] - c.x) ** 2 + (cen[1] - c.z) ** 2 > 30 * 30) continue;
-      const sig = { heads: [], peds: [], offset: this.rnd() * 60, state: -1, ped: -1 };
+      const cen = lineIntersect(A.seg, B.seg) || c0;
+      // the signal nodes of a divided road's two crossings may cluster apart: the second makes no second signal
+      if (this.signals.some((s) => inBox(s, cen[0], cen[1]))) continue;
+      if (A.pair || B.pair) divided++;
+      // the junction for the traffic: its centre, the roads' directions (the phase groups) and half widths (its box)
+      const sig = { heads: [], peds: [], offset: this.rnd() * 60, state: -1, ped: -1, x: cen[0], z: cen[1], a: A.dir, b: B.dir, ha: A.hw, hb: B.hw };
       this.sigGrid.add(cen[0], cen[1]);
       const addPole = (road, other, sgn, group) => {
         // pole on the far-right corner for traffic travelling sgn*dir along `road`
@@ -404,7 +441,7 @@ export class Props {
         if (!this.rasterFree(px, pz, 0.3, RBIT.BUILDING | RBIT.WATER) || !this.rasterFree(px, pz, 0.45, RBIT.ROAD | RBIT.SERVICE) || !this.offRoad(square(px, pz, 0.3))) return;
         const by = this.gy(px, pz) + 0.17; // pole base (sidewalk top)
         this._sigPolePts.push([px, pz, by, 0]);
-        const armLen = Math.max(2.5, Math.min(road.ow ? road.hw * 1.6 : road.hw * 0.95, 11));
+        const armLen = Math.max(2.5, Math.min(road.arm, 11));
         const armYaw = yawX(-r[0], -r[1]), face = [-f[0], -f[1]];
         // a mast (7 m, its arm across the approach) only where no road deck passes low over pole or arm (standard 2, rule 7),
         // and not in a city whose signals stand on the corner poles (Chicago's)
@@ -440,7 +477,7 @@ export class Props {
       addPole(A, B, 1, 0); addPole(A, B, -1, 0); addPole(B, A, 1, 1); addPole(B, A, -1, 1);
       this.signals.push(sig);
     }
-    this.counts.signals = this.signals.length;
+    this.counts.signals = this.signals.length; this.counts.signalsDivided = divided;
     if (!heads.length) return;
     for (const h of heads) this.F.add('sigHead', h.x, h.y, h.z, yawNegZ(h.face[0], h.face[1]));
     for (const p of peds) this.F.add('pedHead', p.x, p.y, p.z, yawNegZ(p.face[0], p.face[1]));
@@ -471,6 +508,7 @@ export class Props {
     bulbs.instanceMatrix.needsUpdate = true; bulbs.computeBoundingSphere(); bulbs.castShadow = false;
     if (bulbs.instanceColor) bulbs.instanceColor.needsUpdate = true;
     this.group.add(bulbs);
+    if (lensReach(this, bulbs)) this.group.add(this.lensNear);
     this.counts.signalHeads = heads.length; this.counts.pedHeads = peds.length;
     this._colors = {
       off: new THREE.Color(0.025, 0.025, 0.025),
@@ -494,9 +532,9 @@ export class Props {
           let light; // 0 red 1 yellow 2 green
           if (st === 0) light = a ? 2 : 0; else if (st === 1) light = a ? 1 : 0; else if (st === 3) light = a ? 0 : 2;
           else if (st === 4) light = a ? 0 : 1; else light = 0;
-          this.bulbs.setColorAt(h.idx[0], light === 0 ? C.red : C.off);
-          this.bulbs.setColorAt(h.idx[1], light === 1 ? C.yellow : C.off);
-          this.bulbs.setColorAt(h.idx[2], light === 2 ? C.green : C.off);
+          this._lens(h.idx[0], light === 0 ? C.red : C.off);
+          this._lens(h.idx[1], light === 1 ? C.yellow : C.off);
+          this._lens(h.idx[2], light === 2 ? C.green : C.off);
         }
       }
       // pedestrians walk with their parallel traffic: WALK, then flashing hand until the green ends
@@ -505,10 +543,17 @@ export class Props {
       const key = pa * 3 + pb;
       if (key !== s.ped && s.peds.length) {
         s.ped = key; dirty = true;
-        for (const p of s.peds) { const v = p.group === 0 ? pa : pb; this.bulbs.setColorAt(p.idx, v === 0 ? C.walk : v === 1 ? C.dont : C.off); }
+        for (const p of s.peds) { const v = p.group === 0 ? pa : pb; this._lens(p.idx, v === 0 ? C.walk : v === 1 ? C.dont : C.off); }
       }
     }
     if (dirty && this.bulbs.instanceColor) this.bulbs.instanceColor.needsUpdate = true;
+    if (dirty && this.lensNear) this.lensNear.instanceColor.needsUpdate = true;
+  }
+
+  /** Lens i's colour, in the drawn copy too while it is near (lensReach). */
+  _lens(i, c) {
+    this.bulbs.setColorAt(i, c);
+    if (this.lensNear && this._lensAt[i] >= 0) this.lensNear.setColorAt(this._lensAt[i], c);
   }
 
   // -------------------------------------------------------------- trees
@@ -574,7 +619,7 @@ export class Props {
 
   // -------------------------------------------------------------- parked cars
   buildParkedCars() {
-    const C = [];
+    const C = [], per = new Map(); // per: the cars in each 256 m square
     const rnd = this.rnd;
     for (const R of this.net.list) {
       const st = R.st;
@@ -584,9 +629,8 @@ export class Props {
       for (const side of [-1, 1]) {
         if (side < 0 && narrow) continue;
         if (rnd() < 0.12) continue;
-        const occ = 0.45 + rnd() * 0.4;
+        const occ = 0.25 + rnd() * 0.3;
         for (let s = 6 + rnd() * 4; s < R.pp.L - 5; s += 6.3) {
-          if (C.length > 900) break;
           if (rnd() > occ) continue;
           const [di, ri] = distToInt(R.ints, s);
           if (di < ri + 7.5) continue;
@@ -596,8 +640,15 @@ export class Props {
           // inside its parking lane: its middle and both ends 1 m or more from the lane's inner edge and from the kerb
           // (on the inside of a bend the next segment comes nearer; on the outside its ends run out to the kerb)
           if ([-2.2, 0, 2.2].some((e) => { const d = lineDist(R.pts, px + dx * e, pz + dz * e); return d < st.hw - st.parkW + 1 || d > st.hw - 0.9; })) continue;
+          // and off every other way's driving lanes (where two ways meet with no junction between them)
+          let cross = false;
+          for (const e of [-2.2, 0, 2.2]) this.net.segHash.forEachNear(px + dx * e, pz + dz * e, 1, (sg, t, lat) => { const Q = sg.road; if (Q && Q !== R && !sg.zone && Math.abs(lat) < sg.hw - (Q.st.parkW || 0) + 1) cross = true; });
+          if (cross) continue;
           if (this.raster && this.raster.any(px, pz, 1.2, RBIT.SERVICE | RBIT.BUILDING | RBIT.WATER)) continue;
           if (this.grid.near(px, pz, 2.5)) continue;
+          const sq = Math.floor(px / 256) * 65536 + Math.floor(pz / 256), m = per.get(sq) || 0;
+          if (m >= PARK_CAP) continue;
+          per.set(sq, m + 1);
           const fwd = st.oneway || side > 0 ? 1 : -1;
           C.push([px, pz, dx * fwd, dz * fwd]);
         }
@@ -613,7 +664,7 @@ export class Props {
     let maxV = 0; for (const pair of geos) for (const g of pair) maxV += g.attributes.position.count;
     const mat = patchParkedMaterial(createVehicleMaterial({ brake: false, lamps: false }));
     this.parkedMat = mat;
-    const cars = new THREE.BatchedMesh(n, maxV, maxV, mat);
+    const cars = new CulledBatchedMesh(n, maxV, maxV, mat);
     cars.name = 'parked-cars';
     const gids = geos.map(([a, b]) => [cars.addGeometry(a), cars.addGeometry(b)]);
     const col = new THREE.Color();
@@ -647,7 +698,7 @@ export class Props {
         this.colliders.add(cx - sx, y - dy, cx + sx, y + spec.H + dy, cz - sz, cz + sz, 4);
       }
     });
-    cars.perObjectFrustumCulled = true; cars.sortObjects = false; cars.frustumCulled = false;
+    cars.frustumCulled = false;
     cars.castShadow = true; cars.receiveShadow = true;
     this.group.add(cars);
   }
@@ -695,8 +746,7 @@ export class Props {
   buildStreetFurniture() {
     const rnd = mulberry32((this.seed * 7919) ^ 0x51f3), F = this.F, net = this.net;
     const r = this.raster;
-    this._swBits = false;
-    if (r) for (let i = 0; i < r.data.length; i += 61) if (r.data[i] & RBIT.SIDEWALK) { this._swBits = true; break; }
+    this._swBits = !!r && r.has(RBIT.SIDEWALK, 61);
     const at = (R, s, lat) => {
       const [x, z, dx, dz] = samplePolyline(R.pts, R.pp, clamp(s, 0, R.pp.L));
       return { x: x - dz * lat, z: z + dx * lat, dx, dz, cx: x, cz: z };
@@ -913,7 +963,7 @@ export class Props {
           const y = this.baseY(p.x, p.z);
           F.add('planter', p.x, y, p.z, yawX(p.dx, p.dz), { color: new THREE.Color().setHSL(0.24 + rnd() * 0.08, 0.35 + rnd() * 0.2, 0.42 + rnd() * 0.12) });
           this.grid.add(p.x, p.z); this.grid.add(q.x, q.z); this.grid.add(q2.x, q2.z);
-          this.collide(p.x, y, p.z, Math.abs(p.dx) * 0.7 + Math.abs(p.dz) * 0.3, Math.abs(p.dz) * 0.7 + Math.abs(p.dx) * 0.3, 0.62); cnt.planters++;
+          pieceColliders(this.colliders, PLANTER_BOX, p.x, y, p.z, yawX(p.dx, p.dz)); cnt.planters++;
         }
       }
       if (drivable) this.roadDecals(R, at, rnd, cnt);
@@ -1131,15 +1181,16 @@ export class Props {
       const c = geo.boundingSphere.center;
       entries.push({ type: 'wire:' + key, geo: [geo], clear: [], list: [{ x: c.x, y: c.y, z: c.z, yaw: 0, o: { identity: true } }], cull: 700 + geo.boundingSphere.radius });
     }
+    this.wireChunks.clear(); // their growable Float64 buffers (28 MB on Atlanta): the batch below copies the wires
     // the kit's geometries are indexed: the procedural ones beside them get an index too (BatchedMesh: all or none)
     const indexed = (g) => { if (!K || !g || g.index) return g; const h = g.clone(); h.setIndex([...Array(g.attributes.position.count).keys()]); h.userData = g.userData; return h; };
     for (const e of entries) e.geo = e.geo.map(indexed);
     const make = (geos, n, mat, name) => {
       const ids = new Map(); let V = 0, I = 0;
       for (const g of geos) if (g && !ids.has(g)) { ids.set(g, -1); V += g.attributes.position.count; I += g.index ? g.index.count : 0; }
-      const bm = new THREE.BatchedMesh(n, V, I || V, mat);
+      const bm = new CulledBatchedMesh(n, V, I || V, mat);
       for (const g of ids.keys()) ids.set(g, bm.addGeometry(g));
-      bm.name = name; bm.perObjectFrustumCulled = true; bm.sortObjects = false; bm.frustumCulled = false;
+      bm.name = name; bm.frustumCulled = false;
       this.group.add(bm);
       return { bm, gid: (g) => (g ? ids.get(g) : -1) };
     };
@@ -1242,10 +1293,7 @@ export class Props {
 
   /** Distance culling and the kit's levels of the furniture instances + parked-car LOD (throttled to camera movement). */
   updateCulling(dt, cam) {
-    const [T, D2] = this.kit ? [0.25, 16] : [0.5, 36];
-    this._cullTimer -= dt;
-    if (this._cullTimer > 0 && this._cullCam.distanceToSquared(cam) < D2) return;
-    this._cullTimer = T; this._cullCam.copy(cam);
+    if (!this._cull.due(dt, cam)) return;
     const F = this.furniture;
     if (F) {
       const { mesh, ids, cx, cy, cz, r2, vis, n, ty, lv, glass, cid } = F, n1 = LOD.near ** 2, n2 = LOD.mid ** 2;
@@ -1259,6 +1307,17 @@ export class Props {
         if (v >= 0 && (o < 0 || L.g[v] !== L.g[o])) mesh.setGeometryIdAt(ids[i], L.g[v]);
         if (cid[i] >= 0) { const c = v < 0 ? -1 : L.c[v]; glass.setVisibleAt(cid[i], c >= 0); if (c >= 0) glass.setGeometryIdAt(cid[i], c); }
       }
+    }
+    const N = this.lensNear;
+    if (N) { // the lenses within lensReach into the drawn copy
+      const B = this.bulbs, M = B.instanceMatrix.array, C = B.instanceColor.array, at = this._lensAt, r2 = this.lensReach ** 2;
+      let k = 0;
+      for (let i = 0; i < B.count; i++) {
+        if ((M[i * 16 + 12] - cam.x) ** 2 + (M[i * 16 + 14] - cam.z) ** 2 > r2) { at[i] = -1; continue; }
+        N.instanceMatrix.array.set(M.subarray(i * 16, i * 16 + 16), k * 16); N.instanceColor.array.set(C.subarray(i * 3, i * 3 + 3), k * 3);
+        at[i] = k++;
+      }
+      N.count = k; N.instanceMatrix.needsUpdate = true; N.instanceColor.needsUpdate = true;
     }
     const P = this.parked, near2 = (42 * this.reach) ** 2;
     if (P) {
@@ -1331,6 +1390,31 @@ else if ( aLamp > 4.5 ) {
   m.userData.pu = pu;
   return m;
 }
+
+/**
+ * A road at a signal's junction: itself, or with its twin when it is one carriageway of a divided road (`near`: one-way
+ * ground segments round the crossing; the twin is one of another way of the same road, by name or else by class, beside
+ * it, parallel, the other way, up to 40 m to its left as traffic keeps right). { dir, hw: half width to the outer edge,
+ * arm: its signal arms' length, ow, name, seg: a segment on its centre line (a pair's: midway between the
+ * carriageways), pair }.
+ */
+function roadSpan(X, near) {
+  const [dx, dz] = X.dir, ax = X.seg.ax, az = X.seg.az;
+  let T = null, off = 40;
+  if (X.ow) for (const s of near) {
+    const ex = s.bx - s.ax, ez = s.bz - s.az, l = Math.hypot(ex, ez) || 1;
+    const n = s.road.r && s.road.r.n; // the same road: its name, or unnamed, its class
+    if (s.road === X.R || (X.name && n ? n !== X.name : s.road.st.cls !== X.R.st.cls) || (ex * dx + ez * dz) / l > -0.95) continue;
+    const o = ((s.ax + s.bx) / 2 - ax) * dz - ((s.az + s.bz) / 2 - az) * dx; // to the left of travel
+    if (o > (X.hw + s.road.st.hw) / 2 && o <= off) { T = s.road; off = o; }
+  }
+  if (!T) return { dir: X.dir, hw: X.hw, arm: X.ow ? X.hw * 1.6 : X.hw * 0.95, ow: X.ow, name: X.name, seg: X.seg };
+  const w = Math.max(X.hw, T.st.hw), cx = ax + dz * off / 2, cz = az - dx * off / 2;
+  return { dir: X.dir, hw: off / 2 + w, arm: w * 1.6, ow: false, name: X.name, seg: { ax: cx, az: cz, bx: cx + dx, bz: cz + dz }, pair: true };
+}
+
+/** (x, z) lies in signal s's junction: within both its roads' half widths of their centre lines. */
+const inBox = (s, x, z) => Math.abs((x - s.x) * s.a[1] - (z - s.z) * s.a[0]) <= s.ha && Math.abs((x - s.x) * s.b[1] - (z - s.z) * s.b[0]) <= s.hb;
 
 function lineIntersect(s1, s2) {
   const x1 = s1.ax, z1 = s1.az, x2 = s1.bx, z2 = s1.bz, x3 = s2.ax, z3 = s2.az, x4 = s2.bx, z4 = s2.bz;

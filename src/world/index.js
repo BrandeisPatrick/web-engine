@@ -2,7 +2,9 @@
 // with game options and plugins; the systems are usable on their own too. Nothing here imports src/ (game code).
 export { MapWorld, DEFAULT_WATER_LEVEL, DEFAULT_STREAMING, ROAD_LIFT, SIDEWALK_LIFT, SURFACES } from './MapWorld.js';
 export { TileStreamer } from './TileStreamer.js';
-export { MAP_KEYS, assetBase, validateMapData, loadMapData, prepareMapData, findSpawn, generateProceduralCity } from './MapData.js';
+export { MAP_KEYS, assetBase, validateMapData, loadMapData, prepareMapData, findSpawn, generateProceduralCity, outerBake, Charted } from './MapData.js';
+// a large map as an index plus region files, loaded by region as the car comes (docs/bigmaps/regions.md)
+export { MapRegions } from './MapRegions.js';
 export { Terrain, GroundSurface, sampleLevel, drapePolygon, clipConvex, latticeSplit, groundQuery } from './Terrain.js';
 export { RoadNetwork, RBIT, roadStyle, createRoadMaterial, createTactileMaterial, SolidBuf, samplePolyline, quadUp, DEFAULT_DECK_HOLD, WALK } from './RoadNetwork.js';
 // the ground where the driver looks: the sidewalks' walk material and its city styles, mown lawns, car parks in bays
@@ -14,6 +16,10 @@ export { FACADE, WIN_RECTS, makeFacadeTextures, PBR, PBR_SETS, GROUND_SETS, load
 export { Props } from './Props.js';
 // the freeway kit placed by rule (median barrier, guardrail, gantries, gore barrels, lights, signs)
 export { Roadside, loadRoadsideKit, parseRoadsideKit, planRoadside, freewayRoads } from './Roadside.js';
+export { Edges } from './Edges.js';
+// the far city past the streamed tiles: a box per building, cars along the motorways to the horizon
+export { FarBuildings, enclosingRect } from './FarBuildings.js';
+export { FarTraffic } from './FarTraffic.js';
 export { Walls, loadWallKit, wallSite } from './WallKit.js';
 export { BuildingKit, loadBuildingKit, parseBuildingKit, KitPlan, kitTint, KIT_LEVELS, KIT_FAR, KIT_STRIDE } from './BuildingKit.js';
 export { loadStreetKit, parseStreetKit } from './StreetKit.js';
@@ -27,6 +33,9 @@ export { createCarVisual, carSpecFor } from './CarVisual.js';
 export { loadVehicleModel, registerVehicleModel } from './VehicleModel.js';
 // van liveries: made-up companies' colours, names and marks, drawn into one atlas (traffic picks one per van)
 export { LIVERIES, LIVERY_BODIES, pickLivery, liveryHash, liveryColor, liveryById, setLiveryAtlasWidth, getLiveryAtlas } from './Liveries.js';
+export { MARKS, drawMark, circ, ring, poly, star, rrect, arcBand } from './Marks.js';
+// a city's invented brands on its shop fronts, towers and LED screens, from its sign atlas (tools/sign-atlas.mjs)
+export { loadSigns, Signs, screenSpots, SIGN_MODES } from './Signs.js';
 /** @typedef {import('./CarVisual.js').CarVisual} CarVisual  what createCarVisual returns */
 /** @typedef {import('./CarVisual.js').CarVisualOptions} CarVisualOptions */
 /** @typedef {import('./CarVisual.js').CarVisualUpdateOptions} CarVisualUpdateOptions */

@@ -25,6 +25,658 @@
   draws, 2.37 to 2.41 M triangles; six street views in the area -3 to +18 draws and +1 to +15 % triangles (the
   kit's pre-war window units and shop fronts on buildings that drew glass before; the highest, Five Points, 3.42 to
   3.67 M). `tools/checks/shots.mjs` now prints each view's draw calls and triangles.
+- Chicago's materials are drawn on the GPU at load (`render/MaterialSynth.js`; ENGINE.md "Materials synthesised at
+  load"). Chicago downloads no photo sets, so every facade, roof and ground layer of its texture arrays was painted in
+  JS at 256 px and nearest-tiled up to 1024: bricks half a metre long, concrete in visible squares. Now each layer is
+  drawn at the array's size from the tile's real size in metres (modular bricks with their joints, precast panels,
+  granite, board-formed concrete, felt, stucco, lap siding, corrugated sheet, slate), with the normal its height
+  implies, roughness and AO, and read back into the same arrays. On by default in Chicago on both tiers; `?synth=0`
+  paints the layers in JS as before, `?synth=1` turns it on in another city. The tintable concretes are held to the
+  photo sets' neutral mean (the lab version measured it at a size whose texel widths differed and came out up to a
+  fifth too bright), and the concrete's board grain is toned down to read as cast concrete. Measured on the M4 Mac
+  mini, base 291d6565 against the tip, alternated: the GPU ms of Chicago's six bench poses the same (within 0.03 ms
+  in the quiet pair of runs), the texture memory the same (the same arrays: 72 MB desktop, 55 MB phone after
+  compression), nothing more downloaded; the arrays are ready about 90 ms later (main thread 14 to about 130 ms, the
+  painters' 200 ms in workers gone) and the page's ready time within load-to-load noise on both tiers. A 2,048 px
+  desktop array was tried and not kept: 0.7 s more to ready, 90 MB more GPU memory and 300 MB more heap at ready, for
+  texels finer than the screen's pixels past about 5 m. `test/browser/texture-compress.mjs` checks the synthesiser
+  (two layers drawn on the GPU, sized, not blank, the tinted one at the neutral mean).
+- The dirt band at the foot of every wall (all cities) is smooth noise of the same mean darkness instead of hash cells
+  that read as 20 x 11 cm blocks up close (`src/world/Buildings.js`, the facade shader and the massing's foot).
+- The road plan is let go of after the load, all but what play reads (`RoadNetwork.dropPlan`, at MapWorld's first
+  update; ENGINE.md "Sectors"). It is still solved whole at load (its junctions, decks and cuts cross any tile line);
+  then each part of the road surface keeps its own numbers in one Float64Array, decoded inside the tile's build steps,
+  and the roads under the wheels are read from `PackedSegments` (physics: 8 numbers a segment, the cells as sorted
+  keys, the same answers as `SegmentHash`); the parts' index, the decks' hash and the minimap's lines stay. The edge's
+  and the freeway kit's lists of roads go too. Every tile drawn again after the drop is the same to the bit and the
+  ground reads give the same answers in the four cities (`test/road-overlaps.mjs`); the pictures, the frames and a
+  tile's build time are the base's. The heap as played (headless) 185 to 55 MB in Atlanta, 146 to 47 on the 15 km2
+  metro map, 62.5 to 38.2 on the 20 km long map; in the browser Atlanta's heap at ready 488 to 439 MB on the desktop
+  tier, 308 to 259 on the phone (the other cities 12 to 32 MB less); the load's peak the same, as the plan is still
+  solved whole. `tools/checks/map-scale.mjs` builds the lane graph before the drop, as a browser's load does.
+- The road surface is built per tile near the camera only (`src/world/RoadPaving.js`; ENGINE.md "Sectors"). It was
+  one buffer for the whole map, cut by `RoadNetwork.trimUnder` and kept as one mesh: now every piece of it (ribbons,
+  gores, a cutting's floor, car parks, plazas, the roads past the outline) registers a part and the boxes it covers,
+  and a 'roads' layer of the tile streamer builds each 2,048 m tile within `roadReach(camera)` (the far plane's corner
+  plus 64 m: every road that can be seen) in steps of 0.5 ms and frees it, GPU buffers and all, 256 m past that
+  (streaming `roadTile`, `roadRadius`, `roadKeep`). A tile's triangles are the whole-map build's to the bit, so the
+  pictures are the same (21 of the 26 bench views to the bit, Miami's five within two base runs' difference); draw
+  calls up to 3 % more. The load's peak (headless) 1,463 to 1,332 MB on the 15 km2 metro map, 846 to 820 on the 20 km
+  long map, 1,576 to 1,548 in Atlanta; the long map's road surface on the GPU 17.2 to 5.1 MB (Atlanta's and the metro
+  map's tiles are all within reach of the middle); the frames the same; Atlanta's heap at ready 8 MB more (the parts).
+  `trimUnder`, `roadBuf` and the whole-map path are gone; `roadGeometry(world)` in `tools/road-overlaps.mjs` merges
+  the tiles for the road checks.
+- A frame sends less (lab: the frame sends far more than it shows). `tools/checks/draw-census.mjs` (docs/CHECKS.md)
+  counts each bench pose's draws, sub-draws and triangles by system and pass and times `render(scene)`: three's
+  BatchedMesh walked every instance in every pass and re-uploaded its whole draw list, and each streamed map tile was a
+  mesh of its own (Atlanta downtown: 340 draw calls, 3.1 ms to send a frame).
+  - `CulledBatchedMesh` (`render/CulledBatch.js`) for Props, Roadside, WallKit and NYC's street kit: the instances on,
+    each world sphere and a draw list per camera kept until they change (the draws are three's, checked by
+    `test/culled-batch.mjs`). WallKit culls per pass on phones only, as before: culled on the desktop too, Atlanta's
+    Connector at the 30 cap had a 43-66 ms frame in a cutting in four drives of five (none in three without).
+  - `TileBatch` (`world/MeshChunker.js`): a static map layer's tiles as one multi-draw, culled, ordered, detailed and
+    hidden behind walls (`OcclusionCuller.hiddenBox`) per pass as the tile meshes were. Its vertices are world space:
+    about one level of 255 in under 1 % of the pixels moves (float32 rounding, the far edges).
+  - The memory trim releases a finished batch's vertex arrays once uploaded (`geometry.userData.ownArrays`: TileBatch,
+    WallKit); without it the TileBatches held 148 MB of Atlanta's desktop heap.
+  - Base 536b9e7 against the tip, M4 Mac mini, two or three runs each: `render(scene)` per bench pose 8-55 % less
+    (Atlanta 3.1 to 1.6-1.8 ms desktop, 1.2 to 0.5-0.7 ms phone); draw calls 3-8 % fewer in New York, up to 48 % in
+    Atlanta; played routes' render submit on the desktop tier 0.3-0.45 ms less in New York, about 0.5 in Chicago,
+    1.4-1.6 in Atlanta (Miami within its run-to-run spread), on phones 0.1-0.8 ms less with tick p99 0.1-0.7 ms lower;
+    bench GPU ms the same within 0.25 ms except New York's desktop (0.6-0.85 ms more, the per-camera draw-list
+    textures: header of `render/CulledBatch.js`); visible triangles per GPU ms 4-5 % down in New York's desktop views,
+    the rest within 2.5 %.
+- Shop signs with the cities' invented brands (`src/world/Signs.js`, ENGINE.md "Signs", standard 9.7). Each city's
+  sign atlas (`tools/sign-atlas.mjs`, now for Atlanta, New York, Chicago and Miami, with a band and a blade panel for
+  every brand with a projecting sign, a neon brand's logo traced as tubes and each brand's kind and flags in
+  `signs.json`) goes on the facade kit's sign bands and blades (BuildingKit exposes `signFace` and `version`): one
+  brand per shop, a chain on about a quarter of the shops, none twice in a few blocks, a few bands plain. Lit at night
+  as lightboxes (a white or cream one as a routed face: its letters glow through a dark face), lit letters on dark
+  bands and halo-lit letters, each face's light held under what the night grade clips to white (a lightbox keeps its
+  colour and letters); bars, diners and late shops as neon tubes in saturated colours with a glow, a rare stutter and
+  now and then a dead letter, New York's tall blades as the brand's word in tubes, a letter a row. Each place's name
+  on its tower. LED screens with invented ads composed in the shader (no video) on New York's 7th Avenue corner and
+  Miami's Collins Avenue, on walls drivers see from the road 25 to 60 m off (no building taller than the line of
+  sight, street tree or sign in the way): each a dark cabinet with a thin frame filling one rectangle of a wall
+  between its bay and floor lines, a bay in from the corner, over its neighbours' roofs, up to 14 m wide, a plain wall
+  first (Miami's on the party walls its blocks leave plain; `MapWorld.facadeGrid` gives the engine's bays and floors).
+  New York keeps its painted neon fascias as they were (three renamed for the name check); its blades show the city's
+  brands; the brands go only where a city has no lit board of its own. `?time=dusk` (or `night`, or hours) shows a day
+  city after sunset with its lamps on (its dusk is New York's, 19.25 h); `?nosigns` leaves the signs out. Names
+  lettered in game code (Miami's neon, New York's screen ads and marquees, New York's fascias) pass the name check
+  (`test/names.mjs`; twelve renamed). Atlanta, New York and Chicago ship their atlas as two WebPs the browser decodes
+  (colour lossy, Chicago's at quality 0.6 for its download budget; alpha lossless), joined at load into one texture,
+  mipmapped on the GPU and compressed with the textures painted at load: those pages load no Basis transcoder for it
+  (Miami's page loads one anyway and keeps a KTX2 atlas; `tools/sign-atlas.mjs --format`). `test/signs.mjs`;
+  `tools/checks/street-shots.mjs` takes street pictures from the chase camera (`road`: the car on the street).
+- Roads curve as they are driven (standard 1.13; docs/stories/14-roads-that-zigzag.md). The owner found many of
+  Atlanta's roads zigzag where the real ones curve: the bake kept OpenStreetMap's straight pieces and the engine drew
+  them as given, and ended each way square to itself where a street goes on as another way.
+  - `tools/align-roads.mjs` (run by the bake after the fit; on a baked map: `node tools/align-roads.mjs <city.json>`)
+    chains ways into through routes and spreads each corner along the road as an easing curve (clothoid in and out)
+    over up to 40 to 120 m by class (`ALIGN` in `src/world/standard.js`), the line moved at most 1 m (2 m on motorways
+    and trunk roads) and pulled back exactly onto every junction node and way end (crossings and the edit lists' way
+    names stay put), the pull easing in and out between them. Kept as corners: a junction's of 30 degrees or more, and
+    one too tight for its road's width. A route the curve brings nearer a building, the carriageway beside it, the
+    other way of a gore where their pavings overlap, or a road a deck runs along above or below it is laid with less
+    room, or left as mapped. Service ways and decks keep their mapped lines (an eased deck in Chicago left a drop
+    without a barrier). The map is marked `aligned`; `--add` eases only the new roads.
+  - A `mapped` step in a city's edit list keeps a route on the line the map draws; `tools/align-roads.mjs` and the
+    bake read it. Atlanta's list keeps Spring Street NW and the northbound Downtown Connector beside the cutting
+    (eased, each moved under 0.3 m and the heights the cutting solves moved by up to 20 cm) and an on-ramp to the
+    Connector at (699, -298) (eased, 40 m of its edge had no rail or delineator). `CITY_PAGE` and `mapEdits` moved
+    from `tools/checks/lib.mjs` (which re-exports them) to `tools/map-edits.mjs`.
+  - `RoadNetwork.joinEnds`: where a ground road goes on as another turning under 45 degrees, both ends are mitred to
+    the joint (the outside of the bend was a wedge of open ground, the inside paved twice), as decks were.
+  - The gate: `bends()` in `tools/road-smoothness.mjs` counts a bend wherever a drawn centre line turns over 5 degrees
+    in a metre outside a junction, per km by class, and the notches; `test/road-smoothness.mjs` (`npm test`,
+    `map:check`'s `smooth`) fails a main road class (motorway to tertiary) over 3 bends a km. Bends per km before and
+    after: Atlanta trunk 4.1 to 0.4, tertiary 3.7 to 0.8, primary 2.8 to 1.3, secondary 2.7 to 0.6, motorway 0.8 to
+    0.6, ramps 20.6 to 11.3, streets 11.0 to 6.4; Chicago tertiary 5.5 to 1.2, secondary 1.7 to 0.3, trunk 2.0 to 1.3,
+    ramps 28.6 to 17.6, streets 23.4 to 12.1; Miami trunk 4.9 to 1.6, tertiary 3.6 to 0; New York's main roads 0.9 to
+    0, ramps 13.3 to 8.0; Miami's ramps (35.9 to 26.3) are mostly kept as mapped by the gore guard. Notches: 313 to
+    235, 106 to 57, 9 to 2, 40 to 28 (left: service ways, deck ends, turns of 45 degrees or more). The four maps
+    eased: Atlanta 570 routes (102 km), Chicago 188, New York 33, Miami 81; the line moved at most 1.03 m. Gzipped
+    size: Atlanta +43 KB (8.3 %), Chicago +12 KB, New York +1 KB, Miami +5 KB. Not done: banking.
+- Fewer cars in Atlanta, more detail on the ones near, and a full map on M (the owner drove Atlanta: "way too many
+  cars", the traffic cars lacked detail, and asked for a map on M).
+  - Traffic as busy as the roads around the player: `TrafficSim` / `Traffic` / MapWorld `traffic` take
+    `density: { freeway, street }`, cars per lane-km of freeway (motorway, trunk) and of street within the recycle
+    radius, in place of `count`; the pool is what the busiest place of the map asks, the cars a place does not need
+    wait unused. New cars go evenly over the lanes of the area (they bunched near the camera, placed evenly in
+    distance), each class kept to its share (a `count` is shared by lane-km too). "On a freeway" is the player's own
+    lane, not a freeway within 40 m of the camera (which sent 90 % of the respawns onto the Downtown Connector beside
+    the start and queued it). The kit's `FREEWAY_CARS` is gone; a city's density, area and far cars per tier are
+    `CITY_TRAFFIC` in `samples/shared/fleet.js` (Atlanta; the other cities keep their counts, `world.traffic`).
+    Atlanta: desktop 4 freeway / 2.5 street, far cars 280 m apart up to 180 (were 160 cars, 70 m, 700); phone 2 / 1.2,
+    300 m, 100 (were 36 cars, 100 m, 360). Cars seen (`tools/checks/traffic-count.mjs`): desktop 96 to 37 at the
+    Downtown start and 81 to 29 on the Connector, phone 41 to 20 and 35 to 16.
+  - Parked cars: 25 to 55 % of a kerb's spots (was 45 to 85 %), at most 10 in a 256 m square (was 901 a map, filled
+    in map order: some districts full, the rest bare), and none on another way's driving lanes (with the whole map
+    filled, three stood across Ted Turner Drive and Pratt Street, where two ways meet with no junction between them).
+  - Blender cars only in Atlanta's traffic: a city's `cityFleet(name).mix(own)` sets every type it does not name to 0
+    once its Blender cars are loaded (a type a mix left out kept its default share: about 70 % of Atlanta's traffic
+    was code-built bodies); New York and Chicago pass their cabs, buses and police as `own`, Miami's desktop has its
+    Blender cars only (its phones load none and keep the code-built ones). `typeCounts` gives the rounding to the largest share, not
+    the sedan. The box truck and bus have no close-up model (none is drawn in Atlanta now).
+  - Atlanta's detail rings, with the cars fewer: desktop HD up to 10 cars / 450,000 triangles within 50 m (was 8 /
+    320,000 / 40 m), mid 32 / 440,000 within 120 m (24 / 230,000 / 90 m); phone mid 12 within 45 m (8 / 30 m).
+  - The full map (`samples/shared/city-map.js`, every city): M, or the MAP button at the top of a touch screen, opens
+    the corner map's picture north up over the screen, the roads redrawn sharp when zoomed past it; drag or the
+    arrow keys pan, the wheel, a pinch or + and - zoom; the streets' names, the player's arrow and the map's starts.
+    The game pauses as under the pause card; M, Esc or the close button resume. Nothing of it runs while closed.
+    Miami's mute moved from M to N.
+  - Checks: `tools/checks/traffic-count.mjs` (new; docs/CHECKS.md) counts the cars a driver sees by source and
+    distance; `traffic-flow.mjs` reads a city's density; both build the world through `cityWorld` in `lib.mjs`.
+- Lean pass (refactor; the bench pictures the same to the bit, Miami's within its own load-to-load noise):
+  one `smoothstep` / `clamp` / `lerp` (render/noise.js, through world/geom.js) in place of the copies in eleven world,
+  render and tool modules; one level clock for the kits placed by distance (`LevelClock`, render/LODGroup.js:
+  BuildingKit, WallKit, Roadside); one sign-text core
+  (world/SignText.js: the font, a canvas maker, text shrunk to a width) for Roadside, Edges, Furniture and Liveries.
+  TextureCompress hands an owned array texture's RGBA source back (`releaseArray`) when it compresses it, instead of
+  leaving it to the GC. The world entry exports `MapRegions`. The package leaves out `tools/map/` (it runs
+  `tools/checks/`, which it does not ship). The map pipeline runs split (into `.cache/map/<city>/regions/`, never
+  `samples/public/`), must-keep (Atlanta's manifest names its list; a city without one skips it), schema
+  (`test/map-contracts.mjs`), budget and inspect (`--gpu`); map-scale stays out of it (not a per-city tool).
+- Cached shadow map (ENGINE.md "Cached shadow map"; `new Atmosphere({ shadows: { cache: true } })`, on in the city
+  kit's desktop tier, `?set=shadows.cache:false` or `:true` for the A/B): the near cascade draws its static casters into
+  a cache 15 % wider on every side only when they change, and every frame starts from a copy of it
+  (`blitFramebuffer`) with only the moving casters drawn on top (traffic, the player's car, loose props, trees,
+  pedestrians: `movingCaster(object)`, layer 2). Redrawn when the texel-snapped box moves past the margin, the sun
+  turns more than 0.25 degrees, a streamed tile with casters comes or goes, or a game invalidates a changed caster.
+  - Before (the per-pass study at 72f514e, Atlanta, desktop 2268x1473): the shadow maps 5.4 ms on their own, 2.4 ms
+    on top of the scene, 1.05 M shadow triangles a frame, trees about a third of them.
+  - After, the bench views on the desktop tier (M4), cache off to on: Atlanta (golden sun) downtown 15.63 to 13.45 ms,
+    merge 14.24 to 11.87, skyline 13.57 to 11.64 (1.9 to 2.4 ms saved); the near map's triangles a frame 662k to 157k,
+    817k to 429k, 653k to 185k. The trees stay in the moving pass (116k to 392k triangles, 0.1 to 0.3 ms of it): the
+    cache takes out the static share, not the trees'. Chicago ('pcf', the colour copied) 1.05, 0.28 and 0.00 ms saved;
+    nyc-night by day (`&t=16`) -0.17 to +0.10 ms; night New York and Miami unchanged (the cache is left out, below).
+    A frame that rebuilds the cache costs about what a frame without it does (+1.9 to 2.6 ms).
+  - The drive (Atlanta, desktop, render scale pinned at 1, vsync off, 60 s, two runs each): median 15.25 to 15.0 ms,
+    p99 39.8 to 31.4 ms, frames over 33 ms 117 to 27 a run; 44 to 68 rebuilds a minute (box about 50, tiles about 9).
+  - The pictures: every bench view of the four cities the same to the bit with the cache on and off (Chicago's second
+    view at most 0.67 of 255 on any pixel); Atlanta's day and night on both tiers; a 600 m fly-through on the desktop
+    tier and 400 m on the phone, every third frame drawn with and without the cache, the same to the bit. nyc-night by
+    day over 400 m: 9 of 200 frames differ, at most 0.44 % of the pixels over 8 (the image guard allows 1 %), where a
+    caster that changes with distance (a fire escape's level near the car) reaches the cache about 12 m late.
+  - Under the 'fast' kernel the street kit's pieces and the pedestrians still read three's packed colour map (no
+    kernel define): a rebuild checks the receivers in the cache's volume (`readsPackedShadow`, shadowKernel.js) and
+    copies the colour too while one does. A 4096 map's cache is about 110 MB with the depth alone, 180 MB with the
+    colour.
+  - Not on the phone tier: its one 1024 map costs 0.23 ms in all; the bench views gained 0.15 to 0.20 ms, but
+    Atlanta's drive (1280x720, scale 1, vsync off, two runs each) ran slower with it, median 4.9 to 5.45 ms, the p99
+    the same. Not under a night schedule either (`shadows.nearEvery` > 1, night New York and Miami): with the near
+    map drawn every other frame the copy every frame cost 0.1 to 0.5 ms more than it saved.
+  - Checks: `test/shadow-cache.mjs` (rebuilds by reason, a freed tile leaving the cache without its casters, the
+    colour rule); `played-frame --route` reports the cache's rebuilds a minute by reason.
+- Sectors, second part (step 7 of growing the maps; ENGINE.md "Sectors"): the colliders are kept per sector from the
+  load on, the ground raster's far pages packed, and the load's large arrays handed back at once instead of at a full
+  collection a minute into the drive.
+  - `ColliderGrid.page(size, true)` keeps every box in its sector as it is added and every sector live until the first
+    `focus`, which lets go of the far ones; a streamed `MapWorld` pages its grid when it is made, so its first
+    `update()` no longer packs every box (98 ms headless in Atlanta; the first focus takes 5 ms).
+  - `PagedRaster.pack(x, z, radius, max)` keeps the byte pages past `radius` run-length packed (a city's about 13
+    times smaller, the long map's about 50) and a read or write opens one again; a streamed `MapWorld` packs one a frame
+    past `streaming.rasterRadius` (1,500 m).
+  - `releaseArray(a)` (render/Memory.js) detaches an array nothing else reads, handing its memory back at once. Used
+    for each texture map decoded into the PBR arrays and for the two arrays once uploaded (`freeAfterUpload(t, own)`,
+    `makeDataArrayTexture(..., { own })`), a grown buffer's old copy (roads, sidewalks and structures, the vehicles'
+    part builders, the map edge's pieces) and a road buffer's arrays once its mesh is built. The map edge's pieces
+    grow float32 arrays instead of plain arrays, a paged terrain level samples without a closure per point, and the
+    wall kit's batched meshes drop their arrays after the upload on the desktop tier too.
+  - The static vertex arrays dropped after their upload no longer wait for a full collection: a geometry whose arrays
+    nothing else views (`userData.ownArrays`: every MeshChunker tile, the wall kit's batches) hands them back at its
+    upload, and `chunkMesh(mesh, { release: true })` (MapWorld's chunking; not a full build's buildings) hands back
+    the merged mesh's arrays once its tiles are cut. The four cities build the same meshes to the bit.
+  - In the browser, Atlanta (built copies of the base, 72f514e, and the tip; two pairs alternated): the phone's heap
+    high-water mark while loading 1,181 and 1,173 MB to 718 and 773, the desktop's 1,933 and 1,751 to 1,414 and 1,402;
+    the desktop heap at ready, as the drive starts with it, 1,943 and 1,748 MB to 839 and 803 (its ArrayBuffers 1,494
+    and 1,445 to 471 and 463); after GC 399 to 371 and 366 MB on the desktop, 260 to 255 and 257 on the phone;
+    standing 383 to 347 and 255 to 246. Ready in the same time (11.1 and 8.3 s): the world's phases take 0.1 to 0.3 s
+    longer (handing memory back is paid at once) and the warm-up as much less. The phone's heap at ready is 585 and 644
+    MB against 477 and 483: the base's load went high enough for a full collection before ready, the tip's does not, so
+    its highway drive starts with the same heap (626 MB against 622) and the first full collection, about 100 s in,
+    frees 444 MB against 411 (no frame over 50 ms in either; the longest 37.2 and 35.5 ms against 45.8 and 35.9).
+    The desktop's highway drive starts with 871 MB of heap instead of 1,804 (at most 1,247 instead of 2,074) and its
+    first full collection frees 512 MB instead of 1,404; median 13.4 and 13.3 ms (13.4 and 13.4), triangles at most
+    5.3 and 5.8 M (the same), and it fails as the base does: one frame over 50 ms in the first leg as that collection
+    runs (60.5 ms, 73.2 before) and two render stalls in the second (102.2 and 83.4 ms; 106.9 and 53.7, the longest at
+    the same place). `npm run perf`'s 25 views draw the same pictures (the same hashes, draw calls and triangles) at
+    the same frame times; Atlanta's bench heap 509 to 474 MB, its phone's 301 to 290.
+  - Checks: `tools/checks/long-map.mjs` reads the heap at ready before a GC beside after it, `--arrays` sums every
+    array of 1 MB and up the load made by where and what of it is still in memory at ready, `--held` lists the
+    arrays the meshes hold and every typed array the world reaches, `--query` adds a city's switches to the URL;
+    `world-load.mjs --sectors` loads as a streamed world does and `--held` lists the meshes' arrays.
+  - Not done in this part: the road build per sector, the placement of ground, verge, props, kits and trees with
+    sector seeds, and the colliders made per sector (ENGINE.md "Sectors", "Not yet", says what each needs).
+- Detail per millisecond, the headline number of the rendering work (`test/browser/detail-metric.mjs`, docs/CHECKS.md
+  "detail per millisecond"): per bench pose, the triangles that own a pixel of the main pass for each GPU millisecond,
+  from an ID pass that keeps every material's shaders and replays indexed draws de-indexed from the GPU buffers; with
+  the waste (submitted / visible, per group), the texture memory the page allocated and the share of magnified pixels.
+  A known scene is counted first and must come out exact. A measurement: the budgets and the picture guard are the
+  gates, as before.
+  - First reading (2026-12-10, M4, the game at 72f514e): visible triangles per GPU ms (waste in brackets) per pose.
+    Atlanta desktop: downtown 1,117 (151), merge 693 (231), skyline 1,271 (110); textures 1,020 MB, render targets
+    388 MB. Atlanta phone: 2,587 (114), 1,951 (146), 2,441 (108); 274 and 33 MB. New York at night: avenue 1,023
+    (120), square 1,728 (69), sidewalk 651 (188); 1,025 and 406 MB. Miami: chase 4,433 (29), strip 2,010 (78), beach
+    1,219 (73), car 3,604 (34); 536 and 478 MB. Chicago: el 316 (322), bridge 852 (126), lake 951 (118); 437 and 400
+    MB. The geometric mean of the 16 poses: 1,362. Magnified pixels: under 3 % on the phone, 1 to 32 % on the desktop.
+  - Where the triangles go unseen: every view submits 0.8 to 2.6 million triangles and shows 4,600 to 65,000 of them.
+    Whole-map meshes drawn in one call show almost nothing: Atlanta's roads 97 to 822 visible of 202,000, the
+    sidewalks, waterfronts and Chicago's el deck 0 to 10 of 86,000 to 160,000 in some poses. The props are the
+    largest load (Atlanta downtown on the desktop: 10,300 visible of 652,000), then the buildings' near detail (1,300
+    of 617,000). Miami, whose near car and palms are detailed and on screen, shows the most per millisecond.
+- Textures compressed at load (the texel budget; ENGINE.md "Textures compressed at load"): the textures a city makes
+  in the page (the facade arrays, the window layers, the tree and impostor atlases, the livery and sign atlases, the
+  kits' sheets) are encoded on the GPU into block formats under the loading screen, BC on desktops and Macs, ETC2 /
+  EAC on phones, and become compressed textures in place.
+  - `render/TextureCompress.js` (new): fragment-shader encoders into an integer render target, one 4 x 4 block a
+    texel, every mip level, one readback a texture (arrays layer by layer, four in flight): BC1 (principal axis,
+    then a least-squares refinement of the end points), BC3, BC4 and BC5; ETC2 RGB (individual, differential and
+    planar modes, both flips), ETC2 + EAC, EAC R11 and RG11. `markCompressible(texture, kind)`,
+    `markMaterialMaps(root)`, `compressTextures(renderer)`, `compressFormats(renderer)`. The owners mark their
+    textures: TextureSets, FacadeTextures, VegTextures, Impostors, Liveries, Furniture, Roadside, WallKit,
+    BuildingKit, the landmarks, night New York's signs and street kit.
+  - The tiers' `textures.compress` (on for both); `?set=textures.compress:false` is the A/B, `:etc` the phone
+    formats on a desktop that lists them, `?texpsnr` logs each texture's error.
+  - Apple M4, headless Chrome, the bench views: GPU textures on the desktop tier 1,345 to 559 MB (Atlanta) and
+    1,356 to 584 MB (night New York), on the phone tier 302 to 117 MB and 266 to 123 MB; the heap 5 MB lower, the
+    download the same. Each texture's error as the GPU decodes it: median 41 dB (BC, both tiers), 40 dB (ETC2, phone
+    tier), the lowest a kit's normal sheet at 27 dB. The bench views' pictures against the uncompressed ones: 0.03
+    to 1.4 % of pixels off by more than 8 of 255 (BC; ETC2 up to 2.6 %), mostly the leaves' alpha-tested edges and
+    sign outlines; no 4 x 4 blocks in the close shots of facades, signs and van liveries. The load: 0.3 to 0.55 s
+    longer on the desktop tier (the encoding 1.0 to 1.2 s), 0.25 to 0.5 s on the phone tier (ETC2 the slower), all
+    under the loading screen; no long frame after it; the played frame as before (night New York median 12.6 ms,
+    Atlanta 14.7, no shader compiled after ready). The GPU frame
+    is cheaper in every bench pose (`perf-ab`, base and tip alternated twice): 0.38 to 0.65 ms on Atlanta's desktop
+    tier (3 to 4 %), 0.19 to 0.27 ms on night New York's, 0.06 to 0.08 ms on the phone tiers (2 %).
+  - Left as they were, from the pictures: the ground sets' normal maps (BC1's coarse normals sparkle on night New
+    York's wet road) and the shop interiors (a room's photo seen up close shows the blocks).
+  - The phone tier keeps its 512 photo sets. Compressed, the 1024 sets would fit its memory (about 145 MB for Atlanta,
+    against 302 today and 458 uncompressed) and sharpen facades seen at a grazing angle, but they double the
+    download (19.5 MB against the phone budget of 10); KTX2 twins (Miami's are 61 % of their JPGs) would still be
+    about 15 MB. `?set=atl.textures:textures,atl.pbrSize:1024` shows it.
+  - Checks: `test/browser/texture-compress.mjs` (in `npm run check`: known pictures through every format the
+    browser lists, decoded by reference decoders in the test, error bounds, every mip level at its byte size);
+    `tools/checks/texture-budget.mjs` (new: GPU memory, heap, download, load time and pictures with and without);
+    phone-start leaves the compressor's readbacks out of its one-warm-up fence count.
+- Cluster LOD (ENGINE.md "Cluster LOD"): a model's levels of detail built as a hierarchy of clusters and drawn at the
+  cut where every part's error stays under a pixel threshold, in place of hand-made levels switched by distance.
+  Atlanta's six landmarks are drawn with it (`?noclod`: the three levels).
+  - `tools/cluster-lod.mjs` on meshoptimizer 0.22 (now a dev dependency): clusters of up to 128 triangles, groups of
+    4 to 8 simplified to half with their borders locked, up to a few root clusters; each group's sphere and error
+    grow up the hierarchy. `npm run landmarks:clusters` builds Atlanta's set: 39 to 138 ms a landmark (544 ms the
+    capitol tessellated once), 4 to 8 levels, 41 to 144 clusters, 931 KB for the six `<id>.clod.glb` against 697 KB
+    for the three-level files (which the game no longer downloads); the desktop's capitol tessellated once (4x its
+    triangles) adds 298 KB.
+  - `render/ClusterLOD.js` (`ClusterLODBatch`, `readClusterLOD`): one mesh per material over every landmark (one draw
+    call each, as before; no multi-draw, so no hidden sub-draws), its index rewritten from the first changed cluster
+    when the cut changes; frustum culling per cluster; hysteresis; the shadow from a cut of its own, 4 times coarser.
+    The tier's `lod.error`: 2 px desktop, 1.5 px phones.
+  - Fixed on the way: the three levels' shadow caster (`samples/shared/city-landmarks.js`) matched no mesh, so no
+    city's landmarks cast a shadow on the desktop (the sun came through the stadium onto its own canopy). It casts
+    now, in all four cities, and the numbers below compare both paths casting.
+  - Atlanta, M4, the same build with and without `?noclod` (both casting), 2 rounds of 3 runs over the 3 bench poses
+    and a foot and a 500 m view of each landmark (15 views; `tools/checks/cluster-ab.mjs`):
+    - Desktop (2268x1473): at 2 px the same GPU time as the three levels (+0.02 ms mean, -0.03 median, 7 views of 15
+      slower; the spread between rounds is 0.13 ms); at 1 px +0.07 ms mean for pictures within 0.3 % of 2 px's, so
+      the tier takes 2. Draw calls the same within 2, triangles within 0.4 %, no multi-draw sub-draws added (the
+      frame's 4,300 to 5,800 come from other systems, equal in both). Pictures: 0 to 0.05 % of pixels differ at the
+      bench poses, under 1 % at the landmarks (the stadium's foot 7.9 %: a faint difference in its wall's shading).
+    - Phones (1280x720, 1.5 px): the same (+0.00 ms mean over four repeats of the 15 views); they now draw a
+      landmark's finest cut near it where they drew the middle level (7 to 31 % of pixels at the foot views: the
+      stepped tower's granite base and piers instead of a flat texture).
+    - Pops: walking the camera past the capitol from 900 m before to 150 m past, every 6 m, the change of detail
+      alone changes at most 0.48 % of the full-size picture on the desktop (0.20 % at 1 px) and 0.37 % on phones;
+      no step over 0.5 %. `?set=lod.error:1` buys the smaller steps for about 0.05 ms.
+    - Density: the capitol tessellated once (4x its triangles, 35,232) costs +0.01 ms over the 15 views against the
+      plain one (at 1 px; +0.13 ms at its foot, where the cut holds 1.7 times the triangles).
+    - CPU: the update takes 0.01 to 0.04 ms a frame (at most 0.7 ms); copies of the six driven past at 120 m/s:
+      890 clusters 0.03 ms, 3,560 0.07, 14,240 0.26, 56,960 1.4 ms (p99 2.2 ms, one update of 17 ms).
+    - Memory: the landmarks' buffers are 5.3 MB on the desktop with the dense capitol (3.3 MB without; the levels:
+      5.1 MB with their caster), 2.4 MB on phones (0.7 MB: phones never loaded the near level).
+  - Checks: `test/cluster-lod.mjs` in `npm test` (monotone errors, the finest cut is the model, every cut sealed at
+    group borders, the file reads back as built, culling, hysteresis, the shadow's cut);
+    `tools/checks/cluster-ab.mjs` (docs/CHECKS.md) for the numbers above.
+- Sectors, first part (step 7 of growing the maps; ENGINE.md "Streaming", "Sectors"): the static colliders are kept
+  per 256 m sector and live only near the camera, and the load makes much less long-lived garbage.
+  - `ColliderGrid.page(size)` packs every box into the sector of its centre (about 70 bytes a box instead of about
+    400 with the dynamics' copy); `focus(x, z, radius, keep)` holds live the sectors whose boxes come within `radius`,
+    lets go of the far ones in one rebuild when they are as many as the rest, and bumps `epoch` (the dynamics and their
+    coupling re-adopt the grid). `count` is every box. A streamed `MapWorld` pages its colliders at its first
+    `update()` (`streaming.sector`, `colliderRadius`, `colliderKeep`; `sector: 0` keeps them all live). Atlanta,
+    headless: 164,615 boxes, about 10,000 live on a drive across, the longest focus 4 ms, 41 MB less heap.
+  - At its first `update()` a `MapWorld` lets go of what only the load and the game's dressing read: Props' placement
+    grids, kerb and rail hashes, furniture, panel and decal lists (`Props.dropPlacement`), the bare ground's and the
+    outline's tree lists, the freeway kit's plan. With the colliders paged, the heap after the load as played,
+    headless: Atlanta 290 to 204 MB, the 20 km long map 150 to 78 MB.
+  - The road, sidewalk and structure buffers grow typed arrays instead of plain arrays by `push` (every mesh the
+    same to the bit: the four cities' builds fingerprint the same); `SegmentHash.forEachNear` computes the lateral
+    offset and distance only for a callback that takes them; a scanline's crossings sort in place; the cutting's flood
+    fill builds no arrays. Atlanta, headless: the old garbage freed by full collections while loading 1,065 to 354 MB,
+    the heap's high-water mark 1,000 to 439 MB.
+  - In the browser: Atlanta's heap after GC at ready 474 to 396 MB (desktop tier) and 330 to 261 MB (phone), the
+    load's allocations 9.7 to 8.3 GB and 8.8 to 7.5 GB; the phone's highway drive starts with 594 MB of heap instead
+    of 1,274, and its first full collection frees 405 MB instead of 1,004; the long map's heap grows 9.6 MB a km
+    instead of 12.4 (desktop), 5.5 instead of 8.0 (phone). The bench views, base and tip back to back: the same
+    pictures, draw calls and triangles in all 26 poses, the times within noise (score 147.2 and 146.6), the heap
+    lower in every view (Atlanta 556 to 509 MB, its phone tier 341 to 301).
+  - Checks: `tools/checks/world-load.mjs` (new) builds a city's world in Node and gives the load by phase, the
+    collections and the old garbage, a fingerprint of everything built, and by function what was allocated, promoted
+    and kept (`--sectors`: the colliders paged); `tools/checks/long-map.mjs` measures a city page too (`--page`), by
+    function (`--heap`, `--cpu`), and serves a saved build (`--dist`).
+- A divided road's junction works as one junction, in all four cities (Atlanta's Boulevard queued at Freedom Parkway
+  in every Midtown drive; docs/cities/atlanta.md). A road built as two one-way carriageways makes a street it crosses
+  two junctions a median apart; the signal stood on one of them, and the traffic took in whatever lay within 20 m of
+  its centre.
+  - `Props.buildSignals` reads such a road whole: one signal box over both crossings, centred between the
+    carriageways, its poles at the box's outer corners; a second cluster of the map's signal nodes inside a box makes
+    no second signal. The traffic takes the layout from Props (`buildSignalInfos({ props })`; its own copy of the
+    clustering and the fallback from the drawn heads are gone).
+  - The lane graph (`TrafficSim`) gives a junction the signal whose box holds it (not the nearest within 20 m, which
+    also took in side streets a few metres off), and with it any junction joined to it by a lane too short to hold a
+    car (8 m). A way through such a lane is one movement: the connector into it takes on the crossings of those out of
+    it, so a car goes in only when it can clear both and never waits in the median for a car it would cross. A median
+    that holds a car has its own stop line.
+  - Trunk roads and ramps stop at a signal where a street crosses them; before, nothing of trunk class or above did
+    (Freedom Parkway crossed Boulevard on Boulevard's green). Freeway lanes, and ramp stubs too short to stop on, still
+    do not.
+  - After 12 s of waiting a car ignores a reservation only when its holder stands and is not moving off: one that had
+    just reserved from a standstill counted as stuck, so two cars could take crossing paths at once (the parkway's
+    opposed left turns in Boulevard's median locked for good).
+  - Divided junctions: Atlanta 19, Chicago 62, New York 2, Miami 23. Before, 73 of them took both crossings into one
+    signal with nothing to hold a car between (the Boulevard fault), 10 gave each crossing a signal of its own on its
+    own clock and 19 left a crossing with no signal; 4 have one junction in the lane graph. Signals: Atlanta 263 to
+    262, Chicago 188 to 179, Miami 61 to 60. Signal heads: Atlanta 2050 to 2084, Chicago 1682 to 1877, New York 1280
+    to 1287, Miami 278 to 293 (poles at the outer corners find a sidewalk more often).
+  - The traffic, 10 minutes at three points a city with three seeds (`tools/checks/traffic-flow.mjs`, new; the means,
+    before and after): Atlanta 3.6 and 3.9 m/s, 43 and 34 % of cars standing, 262 and 286 junction entries a minute,
+    7.0 and 2.1 cars stuck over 5 s inside a junction; Chicago 3.3 and 3.8 m/s, 50 and 43 %, 397 and 457, 22.2 and
+    11.7; New York 3.4 and 3.5 m/s, 33 and 33 %, 229 and 230, 9.9 and 9.0; Miami 5.4 and 5.6 m/s, 14 and 13 %, 318
+    and 322, 2.0 and 0.4. Where a trunk street meets signals it now waits at them (Miami's 5th Street: 12 and 13 %
+    standing).
+  - `test/browser/traffic-shots.mjs --run=<s>` lets the traffic run at the first shot before the pictures (a place
+    away from the bench poses); a shot may be given in the bake frame (`"bake": true`).
+- Highway speed (step 6 of the plan to grow the maps past their squares): Atlanta's city reaches the horizon from the
+  Connector. Measured first with a new judged drive (`played-frame.mjs --highway`, docs/CHECKS.md "The highway drive":
+  the Connector at up to 30 m/s both ways, both tiers): the phone held the 30 cap inside its budgets, but past the
+  streamed tiles the map was empty (the farthest building in view a median 1.4 km up the road, the farthest car 0.3 to
+  0.5 km, none past 600 m); tiles came in 860 m ahead and no near level came late, so nothing needed to load earlier.
+  - The far city (MapWorld `streaming: { far }`, `world/FarBuildings.js`): every district building is also a box (its
+    footprint's smallest enclosing rectangle shrunk to its area, foot to top, in the colour its walls show from afar,
+    `BuildingBuilder.farColour`, with painted windows that light at night), one instanced draw per 1.6 km square, hidden
+    while its tile is built. Atlanta: 4,820 boxes, 48,200 triangles in all.
+  - Cars to the horizon (MapWorld `traffic: { far }`, `world/FarTraffic.js`): past the simulated fleet, cars that ride
+    the motorway lanes of the lane graph at their lane's speed, drawn from 420 m to 2.6 km in one instanced draw (24
+    triangles a car); where a road ends a car comes in again at a freeway's start, out of view. Atlanta: 692 on the
+    desktop, 348 on a phone. `?nofar` leaves both out.
+  - After, on the phone: buildings to 3.2 and 3.4 km, cars to 2.5 and 1.2 km (86 and 48 in view past 600 m), the same
+    frame (median 33.3 ms), triangles 1.24 M of 1.3, heap 333 and 343 MB of 350, download 9.4 MB. The desktop: buildings
+    to 3.1 and 3.4 km, cars to 2.6 and 1.1 km, median 15.5 and 14.6 ms of 20.
+  - Not fixed: the first leg's one long frame on the phone (64 ms; 56 before) is V8's first full collection after the
+    load, about 100 s into the drive, freeing the 1 GB the load left behind; the cure is a load that leaves less
+    garbage. The desktop's other frames over 50 ms are the render waiting on the GPU with vsync off, before and after.
+  - `played-frame.mjs` also reports where the props, street kit and freeway kit came into view, `--dist` serves a saved
+    build (the before run) and `--query` adds to the page's URL. `test/far-city.mjs` checks the boxes and the far cars.
+  - Bench views (`npm run perf`): Atlanta's desktop pictures are unchanged (in its three views the far city stands
+    behind the near blocks), with 7 or 8 more draw calls and 24,000 to 36,000 more triangles and the same times as the
+    run before the far city; the phone's views draw 6 to 8 more calls, triangles 1.16 / 0.95 / 0.96 M (1.18 / 0.93 /
+    0.92), heap 341 MB (339), the same download. The other cities draw the same pictures in the same times.
+- No road under the ground (rule 2.1c). In Atlanta the lawns, parks, car parks and plazas lay over long stretches of
+  the cutting: Freedom Parkway east of Boulevard ran up to 6 m under an unbroken lawn, and so did parts of the
+  Connector, its ramps and the Northeast Expressway. A draped layer dropped only the triangles whose centre lay inside
+  the cutting, and on flat ground a triangle is the ground's whole 500 m cell. `outsideCut` (`Cutting.js`) now cuts
+  every draped layer along the cutting's outline, as the ground already was (ponds too, and the land of a city drawn
+  from land polygons, which had no hole for a cutting at all). New check `tools/checks/buried-roads.mjs`, held by `test/buried-roads.mjs`
+  (`npm test`, `map:check`'s `buried` gate): no ground drawn over a road, none over it beside its edge without a wall or
+  bank. Atlanta read 138 places of the first and 159 of the second (car parks drawn into the cutting beside a road), now
+  none but one known (a 0.5 m wall beside the Spring Techwood Connector's deck with no collider; docs/CHECKS.md);
+  Chicago, New York and Miami none before or after.
+- Atlanta's stage 1 (step 5 of the plan to grow the maps past their squares; docs/cities/atlanta.md): the whole
+  Downtown Connector from the I-20 crossing to the 17th Street bridge, Midtown, and Freedom Parkway with the fork round
+  the park and Ponce de Leon Avenue, added to the core with `--add` (`samples/atlanta-drive/area.json`). The map is
+  charted over 14.0 km² (the core's square: 7.8), with 344 km of road (192), 24 km of freeway (14), 4942 buildings
+  (2028) and 274 ends; 1.9 MB, 532 KB compressed (0.9 MB, 265 KB). The Downtown spawn is unchanged; the other three
+  starts are moved onto the lane going their way.
+  - 17 new edits in `samples/atlanta-drive/map-edits.json` (35): I-20 on its deck over the cutting and over Capitol
+    Avenue with no ramps; Fulton Street the south turn-round (the southbound exit onto it, the northbound on-ramp kept
+    20 m off the carriageway so it stays under the deck); 10th Street's northbound exit in Williams Street's place from
+    5th to 8th Street; the 17th Street exit leaving where the carriageway turns west, where the northbound Connector
+    ends; the fork's loop gone; a 226 m roof record over the parkway removed (a building at that height over a road
+    stops every car); the Beltline Eastside Trail left out for 54 m across the fork, where the parkway runs in its
+    cutting; slip roads, a ramp ending in the air and a driveway that loops back on itself dropped.
+  - `tools/map-edits.mjs` steps `shape`, a way redrawn along new points between two junctions, and `gap`, a way's
+    part between two points left out. `--add` moves the map's
+    end onto a junction its edge missed by under 0.5 m (Brownstones Circle had a 0.4 m stub there; `test/bake-area.mjs`
+    has the case).
+  - Traffic joins an on-ramp whose lane carries on as an added lane (`RoadNetwork.trafficPath`): the ramp's path now
+    ends where the main road's own traffic line is, which is still drifting back to the centre line there. Before, the
+    two missed each other by 2.5 m, and every car from the ramp stopped 43 m past the nose for good (Atlanta's Fulton
+    Street on-ramp; Miami's one such ramp, at (-499, 442), joins now too). Chicago's and New York's lane graphs are
+    unchanged.
+  - The bake fills the land the parts enclose: the core, the parkway, the fork and Ponce de Leon Avenue make a ring,
+    so the 1.7 km² inside it (two pieces round Boulevard, North Avenue and North Highland Avenue: 36 km of road, 1110
+    buildings) is charted though no part names it. It is kept, and the nine designed closures it put inside the map
+    are out of `samples/atlanta-drive/edges.json` (Boulevard, Highland Avenue, Randolph Street, Ralph McGill Boulevard,
+    North Avenue, Monroe Drive and North Highland Avenue run on); Piedmont Avenue north's is on the outline.
+  - Bumps a driver felt, fixed in the engine (`test/road-smoothness.mjs` passes with no new exemption):
+    - The cutting's outline and floor cells (`Cutting.js`) are laid from a point fixed in the bake frame (MapWorld
+      `roads.cut: { at: [x, z] }`, the bake centre by default; Atlanta's is its Downtown spawn, the grid the game
+      always had), not from the world's origin: a mouth is the same whatever the world is built round and however
+      large the map. The Connector's mouth under Leonard Tate Street read 6.8 cm round the test's origin and 2.6 cm
+      round the spawn; it now reads 3.9 cm round both and on the core map, under the cutting's 5 cm.
+    - A deck's clearance samples (`RoadNetwork.solveBridges`) split an exact 6 m between two cuts in two at any
+      origin; a rounding made it three round the spawn and left Leonard Tate's deck ends 28 cm off the street.
+    - The cutting's outline keeps a road's paving for the margin past an end where another road goes on.
+    - A lowered main line a street joins stays up until its cutting would clear the street's paving: Ralph McGill
+      Boulevard's last 6 m were a deck 8 to 10 cm under the street, and in the game Boulevard crossed the parkway's
+      junction on three short decks (now at street level, as the city's must-keep list has it).
+    - A deck's underside colliders stay under the deck over the whole reach of their box: on I-20's 7 % descent a box
+      round a diagonal piece stood 1.1 cm into the lane past the piece's end. Eight of Chicago's known places were
+      the same fault and are out of the test's list.
+    - The freeway kit keeps a median open under a street's deck at the median's height (`Roadside.js`): the game
+      had a median barrier across Jackson Street's deck over the parkway's cutting, which the test, built round
+      another origin, never saw until the cells stopped moving with it.
+    - Pictures (`npm run perf`): New York and Chicago unchanged, Miami within its run-to-run noise. In Atlanta's
+      three views the roads, the cutting and the decks are unchanged; parked cars, street trees, furniture and road
+      litter are re-rolled, because the props draw from one random stream along the road list, which lost the short
+      deck pieces fixed above.
+  - What it costs, with the edge (`npm run perf`, the same three views): desktop 13.5 to 15.7 ms of 20, heap 580 MB
+    (372; budget 600); phone 3.7 to 4.3 ms of 5 (2.7 to 3.0), triangles up to 1.86 M (1.12 M; budget 1.3 M), heap
+    400 MB (261; budget 350), download 10.15 MB (10): the phone is over budget on all three (the next entry brings it
+    back under). Load 9.6 s desktop, 6.8 s phone (6.4 and 4.4 s on the old map). The played frame passes (median
+    15.2 ms, longest 40 ms). Scripted
+    drives the length of the Connector (Fulton Street's on-ramp to the 17th Street exit) and from Midtown to the
+    parkway's fork stop only behind traffic (docs/cities/atlanta.md section 6).
+- Atlanta's phone tier back under its budgets on the bigger map (`?quality=mobile`). Bench views: triangles 1.86 / 1.48
+  / 1.61 M to 1.18 / 0.93 / 0.92 M (budget 1.3 M), draw calls 238 / 247 / 256 to 217 / 196 / 186, heap 400 to 339 MB
+  (350), download 10.15 to 9.36 MB (10). The 60 s scripted drive (`played-frame --route --quality=mobile`): triangles
+  1.83 M mean, 2.02 M at most to 1.17 and 1.25 M, draw calls 289 mean, 328 at most to 230 and 271, heap after two
+  collections 389 to 333 MB. Measured first by system: the sidewalks' and structures' tiles were drawn out to the 3.2 km
+  far plane (109 k triangles and 53 draws past 1.5 km at the drive's start), the wall kit drew every wall of the map in
+  every pass (225 k triangles), the 7 x 7 building tiles had grown to 770 m (each pass drew a whole tile's shells), the
+  signal lenses, railings and the edge are whole-map meshes, and the heap held 28 MB of the overhead wires' build
+  buffers and 25 MB of the wall kit's vertex arrays.
+  - The wall kit on a phone (`near: false`) culls per section in every pass and drops its vertex arrays after the upload
+    (`releaseGeometry`, render/Memory.js); the props drop the wires' build buffers on every tier (`wireChunks`).
+  - MapWorld `buildings.tileSize` / `cellSize` (m) size the building tiles and detail cells by the map instead of a fixed
+    grid; `buildings.windowShadows: false` takes the window units out of the shadow map; `farCull: { rails, structures,
+    edges, lenses }` hides the railings', the sidewalks' and structures' tiles, the edge's meshes and the signal lenses
+    past those distances. The city kit maps them from the tier: `world.buildingTile`, `buildingCell`, `heightReach`,
+    `windowShadows`, `looseShadows`, `farCull`. Atlanta's phone: 400 m tiles, 350 m cells, height reach 4 (its towers
+    seen as far as before), no window or loose-prop shadows, railings to 800 m, lenses to 700 m, sidewalks and
+    structures to 1.5 km, the edge to 1 km. The bench pictures change in under 0.2 % of the pixels.
+  - Phones load the hero level of the car they drive only (`loadVehicleModel(type, { hero: false })`, city-car.js
+    `heroLoad`): another car's comes when it is picked (0.79 MB less to download in Atlanta, 0.55 MB in Chicago, 0.26 MB
+    in New York; Miami's phone loads no Blender car).
+  - The desktop tier draws the same pictures (`npm run perf`: every desktop pose's hash as before, Miami's two that
+    differ from load to load aside); its heap is 10 MB lower in New York and 25 MB in Atlanta (the wires' buffers).
+- One city in focus (the owner: "pause all other maps", "hide the map selection screen"): `FOCUS` in
+  `samples/shared/cities.js` names Atlanta, so the landing page opens Atlanta instead of the picker and the pause card
+  has no "Change city". The other cities still build and run at their own URLs; `FOCUS = null` brings the picker back.
+  `test/browser/city-picker.mjs` checks whichever is set.
+- The edge of a map with an outline (step 4 of the plan to grow the maps, `world/Edges.js`, MapWorld `edges`; ENGINE.md
+  "A map that is not a square"): no road runs into a bare wall. Each road end on the outline is closed on the edge
+  wall's line (road-works barriers and a ROAD CLOSED sign across a street, a concrete barrier across a freeway) and
+  drawn on, empty, a short way past it; traffic turns round before the barrier. A board fence stands on the wall's line
+  between the roads, and past the outline the land goes on as the city's outskirts out to 1400 m (700 m on a phone): a
+  tree line, houses in rows along the roads drawn on and along a street grid carrying on the map's own, shops and car
+  parks on the main roads near the outline, round tree clumps, and a tree canopy on the ground (Shore's ground,
+  `uVergeOut`) that thickens further out. Atlanta's designed ends from docs/cities/atlanta.md section 4 are in
+  `samples/atlanta-drive/edges.json`: the Connector's two work-zone tapers into exits (a drum every 6 m, arrow boards
+  where each starts and halfway, ALL TRAFFIC MUST EXIT on both shoulders 40 and 220 m before it), concrete barriers
+  under the 17th Street and Fulton Street bridges, I-20 running on into the backdrop, and the street closures. The four
+  committed maps are box maps and build as before (the edge is built only with `charted`). On the Atlanta trial bake:
+  385 k triangles (236 k on a phone); in a driver's view +11 to +31 draw calls and +0.26 ms a frame on the desktop (a
+  phone +3 to +18 and +0.1 ms), from 300 m up and higher +49 to +63 draws and up to +1 ms (a phone +0.4 ms); +17 MB of
+  heap. `?noedges` leaves it out; `?map=<url>` (dev server only) runs a city on another bake, such as a trial one.
+  `test/map-edges.mjs`.
+- A map that is not a square (`city.json` v2, step 3 of the plan to grow the maps past their squares, Atlanta first):
+  the engine reads an outline instead of a square. New fields, additions only: `charted` (the outline's rings),
+  `parts`, `ends`, `starts`, `ground`, and `outer` as a box (ENGINE.md "A map that is not a square"). A map without
+  `charted` is charted over its `bounds` and builds as before: on the four cities the raster's cells and bytes, the
+  props, colliders, filler, outer lots, verge, corner map data and ground heights are identical to the last commit.
+  - `MapData.Charted` (`world.charted`, `world.isCharted(x, z)`): inside, the distance to the outline, the edge wall's
+    collider boxes; `world.starts`, `ends`, `parts`, `ground` in the world frame; `outerBake(data)`.
+  - The 1 m raster is a `PagedRaster` (physics): pages on a 512 m grid fixed to the bake centre, cut to the box at its
+    edges, allocated only within 60 m of the outline. Atlanta today: 8.53 MB either way (36 pages); a core with a
+    13 km arm 1 km wide (a 3.1 x 15.8 km box): 29.9 MB in 121 of 224 pages instead of 51.3 MB. `groundData()` posts
+    the pages.
+  - The city kit's edge wall: collider runs 6 m inside the outline with inward face normals (`charted.walls(6)`, the
+    cutting's `lineBoxes`) in place of four boxes inside `bounds`; the edge message counts the distance to the outline.
+  - The filler ring and the outer lots form a band round a v2 map's outline; the far land is built outside the outer
+    box (a box now, not only a centred square).
+  - The corner map draws a v2 map's outline and its uncharted land as paper (`Minimap` `fills.paper`, `fills.outline`;
+    `getMinimapData().charted`).
+  - `test/map-outline.mjs` (in `npm test`), the L-shaped fixture `test/fixtures/map-outline.json`, the viewer
+    `/dev/map-outline.html` and its pictures (`node test/browser/map-outline.mjs`).
+- What a longer map costs, measured before the maps grow past their squares: `test/fixtures/long-map.mjs` writes a
+  synthetic map of one freeway any number of km long (an interchange every 2 to 3 km, buildings along both sides),
+  `/dev/long-map.html?km=20` drives it dressed as Atlanta, and `tools/checks/long-map.mjs` (docs/CHECKS.md)
+  measures it per length and tier: the load by phase, the heap, the raster, colliders, what goes to the traffic
+  worker, the frame standing and driving. First reading, 5 to 20 km: the phone tier's heap grows about 11 MB a km and
+  meets its 350 MB at about 24 km, first of everything (about 8 km on a map turned 45 degrees, where the raster and the
+  cutting's mask grow with the square of the length); the frame barely moves; the traffic worker gets 0.03 MB a km and
+  no raster. Turned 45 degrees, 20 km does not load: the cutting's 1 m mask over the lowered freeway's bounding box
+  overflows an array.
+- The map builder learns outlines, the first step of growing the maps past their squares (Atlanta first).
+  `tools/bake-map.mjs --area area.json` bakes the union of an area's parts (the core box, districts drawn as a ring or
+  a circle, corridors a drive width each side of a highway's own centre lines, found by its `ref`) and cuts by that
+  outline instead of the box, fetching only the 900 m pieces it touches; `--area area.json --add city.json` stitches
+  new parts onto a baked map, its roads, buildings, edits and coordinates left byte for byte, each way the old box cut
+  going on from its cut point. The map is `city.json` v2: `charted` (the outline), `parts`, `ends` (every road that
+  leaves it, with its heading out, class and name), `starts` and `ground`; a map without `charted` is charted to its
+  bounds. `docs/MAP_GUIDE.md` "Shapes"; `test/bake-area.mjs` on a made-up world. A bake without `--area` is the bake
+  it was: the four cities' commands give the same `city.json` byte for byte on the same Overpass answers, apart from
+  the facilities below. `--bridge-ext` is gone (every city's was `0,0`; a long bridge is now a corridor part), and with
+  it the default San Francisco bake's bridge extension.
+- Facilities (step F1): every bake keeps what the places are, beside `uses`: a building's `f` (the shops, offices and
+  services in it), `pois` (points in no building, no names), `grounds` (a campus's, a hospital's, a stadium's, a
+  school's own ground), `stations` and `platforms` (MAP_GUIDE "Facilities").
+- The buffers that still grew with a map's box now follow its outline (the plan to grow the maps past their
+  squares): a long arm at an angle costs its length, not its box. On the four cities nothing changes: the raster,
+  verge (classes, texture, trees, islands), colliders, corner map data, ground heights, the worker's ground query and
+  Atlanta's cutting (outline, floor heights, normals) are identical to the last commit, and the 26 bench pictures are
+  within perf's limits of their goldens (19 the same picture, Miami's other seven off by the load-to-load noise the
+  last commit shows too).
+  - The cutting's floor lattice (2 m) and the 1 m mask its outline is traced from are `PagedRaster`s in 128 m pages
+    made only where a lowered way writes (`PagedRaster` gains `set`, `rect`, `type`, `init`); the mask's distances are
+    worked out over 512 m blocks of those pages with a 42 m margin (exact where they are read), its specks removed by
+    a flood that stops at 40 cells. `CutSurface(data, top)` and `sampleLevel(level, x, z, top)` read a lattice point on
+    no page as the ground's height.
+  - The verge's two sum tables (building and road counts, over the box: 125 MB each on a 20 km straight map) are a
+    band of 64 rows that moves down with the queries, the same counts; its land use (woods, rough grass, aprons) covers
+    charted land only, so the tree budget goes inside the outline (a map without an outline: as before).
+  - The long-map fixture is a v2 map with its strip as the outline, so a turned map shows what still grows with the
+    box.
+  On the long map (`tools/checks/long-map.mjs`, phone tier, heap after GC; the commit before, same fixture, in
+  brackets): turned 45 degrees 195 MB at 5 km (227), 280 at 10 km (398) and 477 at 20 km (did not load), 17 to 20 MB
+  a km instead of 34; at 10 km the high-water mark while loading about half (555 MB, 1,157) and the load 4.2 s (6.7).
+  Straight, the heap per km is unchanged (about 10.5 MB) and the high-water mark at 20 km a little lower (630 MB, 669),
+  but the load takes about 0.3 s (7 %) longer at 20 km (the paged cutting and the third pass of the sum band).
+- Logos for Atlanta's invented brands and places (the owner: "The logo should mimic real logos"; asked to choose:
+  real-looking, but invented). Before, most brands were one template, a shared icon in a rounded box beside the name in
+  a stock font, and 25 shapes served every brand.
+  - `samples/atlanta-drive/logos.js`: a recipe per brand (67) and per place without a brand (51), each one idea drawn
+    for it: 27 pure wordmarks, 15 symbols with a wordmark, 6 monograms, 6 emblems, 6 scripts and 7 stacked lockups
+    among the brands; a brand's mark is its own vector paths, its lettering one system typeface worked on (tracking,
+    slant, small caps, two tones, a letter replaced by a shape, cuts, rules, swashes, plates). `names.json` keeps the
+    names, colours and sign shapes; a brand's place takes the brand's colours.
+  - `tools/logo-draw.mjs` draws a recipe; `tools/sign-atlas.mjs` gives each sign shape the lockup that suits it (side
+    by side on a fascia, stacked on a pylon over tenant panels or a fuel brand's prices, the emblem on a disc, the
+    mark over the name on a blade) and adds a canopy fascia per fuel brand. The atlas keeps its sizes, 2048 and 1024
+    (1,096,635 and 445,841 bytes, the index 20,225; before 1,004,993, 414,076 and 19,905).
+  - `src/world/Marks.js` is down to the eleven shapes of the van liveries, which keep their look (a livery brand's
+    sign matches its van).
+  - The name check also judges logos: the deny list has 98 looks of real chains' logos (kind of business,
+    colours, shapes: a red and yellow shell for fuel, a green roundel with a figure for coffee, yellow arches, a red
+    bullseye, a red or green cross anywhere); a logo of that business with those colours and those shapes fails. Writing
+    the looks sent five of the first drawings back, two of them stopped by the check itself: a purple and amber
+    two-tone wordmark (a parcel carrier's), a red disc monogram on a shop (a convenience chain's), a red cluster of
+    rounds for an insurer, a green and red script, and a purple inn with a moon, all recoloured or redrawn. The
+    looks a logo declares are words its author wrote, so the sheets still need a person's eye. The
+    test builds a logo to every look and fails if one gets through.
+- Invented names, lettering and marks (world standard section 9; the owner: "avoid direct naming of the brand, but we
+  can use some off brand naming"). Real names stay only for geography; companies, universities, hospitals, hotels,
+  stadiums and teams get invented ones.
+  - `samples/atlanta-drive/names.json`: 78 named places of Atlanta's map (its six landmarks, every building over
+    100 m, each campus, hospital, hotel, arena and station), each with a name, a crown's short form, two colours and a
+    mark, keyed to its map records like a landmark (names near a point, or a campus area); 67 brand families of its own
+    (22 national) plus the 22 van liveries as brands.
+  - `src/world/Marks.js`: the 25 plain shapes marks are built from (the liveries' eleven and fourteen more); the
+    liveries draw with it. Three livery names the check caught are renamed: Fresh Basket to Green Crate (a grocer's
+    name two letters from a real one), Easy Lift to Easy Carry (sounds like a ride-hailing brand), and Crumb Street's
+    ring-and-dot mark is now a sun.
+  - `tools/checks/names.mjs` (in `npm test`: `test/names.mjs`): every name against `tools/checks/data/deny-names.txt`
+    (755 real companies, institutions, teams and venues; the only real brand names in the repository, read by the check
+    alone, never shipped) by spelling distance, a changed vowel and sound; the file's ids, colours, marks, references,
+    no brand's mark on another's place, a third national, every place matched to map records. The test also makes
+    1,382 one-letter, swapped-letter and vowel variants of the denied names and fails if one gets through.
+  - `tools/sign-atlas.mjs`: draws a city's words and marks into one sign atlas per tier at build time
+    (`samples/public/atlanta/signs/`: 2048 square, 1.0 MB, and 1024, 0.4 MB, KTX2 UASTC with alpha, and the index
+    `signs.json`), and `--sheet` writes a picture sheet of every sign for a person to look at. Not placed in the world
+    yet. `compress-textures.mjs` exports its encoder for a picture a tool draws (`encodeKtx2`).
+  - The landmark sets' "no logos or lettering" wording now says the models stay unlettered and signs come from the
+    invented names.
+- Deck forks, ramps side by side and the last rough places of rule 1.12 (the owner: "The road is not very flat.
+  Sometimes also it looks flat, but it's not very flat."). Before and after, per place:
+  - Where a ramp leaves a deck (a fork, three deck pieces at one node) each branch was rounded on its own and ended
+    square to itself, so the two pavings lay over each other at two heights: steps of 8.7 cm on the bus terminal's
+    ramps in New York (now 1.6), 11.2 cm on Miami's causeway (none), 5.6 cm on Atlanta's Connector (4.1, one place of
+    four), 2.3 cm on Lake Shore Drive (none), and two pieces meeting on a gentle bend stepped up to 4.1 cm (Atlanta 3,
+    Miami 2, Chicago 1: none now). The fork's trunk (the two pieces that run on most nearly straight) is now rounded
+    as one chain and mitred to each other, as are two pieces that turn under 45 degrees; the other branch starts on the
+    trunk's mitre line and, where its paving overlaps the trunk's and it runs within 45 degrees of it, lies at the
+    trunk's height at each station, its cross-sections square to the trunk (`RoadNetwork.solveBridges`, `easeChains`,
+    `prep`).
+  - Not fixed: Chicago's Taylor Street, where the street's deck turns 78 degrees into a narrower service deck, keeps its
+    33.8 cm step and 7.7 %. Mitred, their surfaces met (2.3 cm), but the wider deck's end stood open beside the
+    narrower one and its outer wedge twisted on the 7 % grade (`test/deck-barriers.mjs` failed), so a sharper turn
+    keeps square ends.
+  - Lake Shore Drive's exit to Randolph: 35 to 6.5 m/s2 on the drive. A merge's lane was read with an exact test at
+    its ends, so a lane ending on a vertex flipped with the world's offset: the page (offset at the spawn) had a
+    wedge-shaped hole in the deck that Node did not (`profileAt` compares within a micrometre).
+  - Atlanta's cutting: two ramps whose pavings overlap were tied to one height sample by sample, however far apart
+    along, so one ran deeper beside the other than its grade allowed (6.1 cm). The tie between them is now as long as
+    the way along the ramp: steps over 1 cm 17 to 13 (worst 4.7 cm), changes of grade over 5 % 18 to 12;
+    `test/road-smoothness.mjs` fails the cutting over 5 cm (was 7). Williams Street's gore keeps its 9.4 % (under
+    10 %): it sits on the main line's 6 % descent and the ramp turns to its 8 % climb at the nose, so rounding it
+    further means moving where the street crosses.
+  - New York's Park Avenue (rule 0, `map-edits.json`): its centre lanes stay on the ground from 40th to 41st Street
+    and end at a junction there; no viaduct. On the game's flat ground its 6.2 m climb in 58 m needs at least 11.7 %
+    (rule 2.1b: 10 %) and it only led to the map's edge; the real one works because the ground falls toward Grand
+    Central, which the map does not hold. Chicago's West Kinzie Street stays on the ground to the map's west edge (it
+    started up its river bridge 8 m before the edge, the bridge past it). Park Avenue's 7.4 % and 6.9 % changes of
+    grade and 1.1 cm steps and Kinzie's 5.6 % are gone; the routes `park-centre-north`, `park-centre-south` and
+    `41st-across-park` replace the viaduct's.
+  - A deck's barrier no longer stands on another road's paving at its height: a fork's inner edge ran 0.6 m into the
+    other branch for 2 m from the point their edges share (`barrierRuns`; New York 17 colliders fewer, Miami 14,
+    Atlanta 4, Chicago 1).
+  - Night New York's kerb piles read the street, not a deck over it: a pile of bags stood on the bus terminal's ramp,
+    and the car placed at `pabt-deck`'s start rested on its collider (216 m/s2 standing still). A sidewalk planter's
+    collider is sliced along the street like the kit's turned pieces (`pieceColliders`): one box round a planter on a
+    diagonal street reached 0.27 m into Park Avenue's tunnel road once the Park edit moved the placements.
+  - The test's list of known places went from 43 to 23; every route of the four cities DRIVES.
 - Miami's desktop heap after load is back from 760 to 295 MB (272 MB without the building kit; budget 600). The
   object that told the kit whether a tile showed its near version was a closure made inside the callback that took a
   building worker's result, so through its scope it kept that whole result alive with the tile's plan: every tile's

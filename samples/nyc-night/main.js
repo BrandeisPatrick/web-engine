@@ -59,6 +59,7 @@ startCity({
   // ---------------------------------------------------------------- the city
   map: { url: `${NYC}map/city.json` },
   landmarks: `${NYC}landmarks/`, // the six hand-built towers, windows lit with the city's (samples/shared/city-landmarks.js)
+  signs: `${NYC}signs/`, // its brands (names.json; world/Signs.js) on the shop boards signage.js hangs, LED screens on an avenue corner
   time: DUSK_HOURS, // late dusk (the afterglow down the cross streets); ?t=night = 1 a.m.
   world: ({ camera, S, desk, lookName, params }) => ({
     filler: !params.has('nofiller'), // the low context ring beyond the baked square (A/B: ?nofiller)
@@ -81,7 +82,7 @@ startCity({
   }),
   // cabs; a walking game's fleet: kept within ~300 m of the camera (denser streets, same fleet)
   models: ({ desk }) => (desk ? NYC_FLEET.types : NYC_FLEET.cars.map((c) => c.type)), // New York's Blender cars (the saloon is the default car); phones: only the drivable ones
-  traffic: ({ desk }) => ({ mix: { taxi: 0.3, police: 0.02, bus: 0.04, pickup: 0.02, ...NYC_FLEET.mix() }, area: { recycleRadius: desk ? 320 : 260, spawnRadius: desk ? 250 : 200 } }),
+  traffic: ({ desk }) => ({ mix: NYC_FLEET.mix({ taxi: 0.3, police: 0.02, bus: 0.04, pickup: 0.02 }), area: { recycleRadius: desk ? 320 : 260, spawnRadius: desk ? 250 : 200 } }),
   lights: ({ S }) => ({ signals: true, cars: S.nyc.cars, signRange: S.nyc.signRange }),
   load: loadNyc,
   postfx: ({ desk, lookName }) => {
