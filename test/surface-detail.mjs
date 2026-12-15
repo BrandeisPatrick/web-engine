@@ -89,10 +89,10 @@ const micro = { uniforms: { uMicro: { value: null }, uMicroF: { value: new THREE
 const mg = applyPatches(new THREE.MeshStandardMaterial(), [microDetail(micro, { layer: 'grain' })]), msh = compile(mg);
 const iM = msh.fragmentShader.indexOf('microAt( MICRO_GRAIN, mcUv');
 check('micro: the layer read after the normal maps, before lighting', iM > msh.fragmentShader.indexOf('#include <normal_fragment_maps>') && iM < msh.fragmentShader.indexOf('#include <lights_fragment_begin>'));
-check('micro: normal bent, G-buffer normal and roughness follow', /normal = microBend\( normal/.test(msh.fragmentShader) && msh.fragmentShader.includes('engineGbN = normal;') && msh.fragmentShader.includes('engineGbRoughness = roughnessFactor;'));
-check('micro: world uv by the normal\'s main axis, the vertex shader untouched (later patches anchor there), shared uniforms', msh.vertexShader === THREE.ShaderLib.standard.vertexShader && msh.fragmentShader.includes('vec2 mcW =') && msh.uniforms.uMicroF === micro.uniforms.uMicroF);
+check('micro: normal bent, G-buffer normal and roughness follow', msh.fragmentShader.includes('normal = normalize( normal + mcT * mcM.xy );') && msh.fragmentShader.includes('engineGbN = normal;') && msh.fragmentShader.includes('engineGbRoughness = roughnessFactor;'));
+check('micro: world uv by the normal\'s main axis, the vertex shader untouched (later patches anchor there), shared uniforms', msh.vertexShader === THREE.ShaderLib.standard.vertexShader && msh.fragmentShader.includes('mcT = microPlane( nonPerturbedNormal') && msh.uniforms.uMicroF === micro.uniforms.uMicroF);
 const mgr = compile(applyPatches(new THREE.MeshStandardMaterial(), [microDetail(micro, { layer: 'grass', uv: 'vMapUv * 2.0' })]));
-check('micro grass: a dry tint, roughness kept', mgr.fragmentShader.includes('microAt( MICRO_GRASS, mcUv') && !mgr.fragmentShader.includes('roughnessFactor = clamp( roughnessFactor + mcM.w'));
+check('micro grass: a dry tint, roughness kept', mgr.fragmentShader.includes('microAt( MICRO_GRASS, mcUv') && mgr.fragmentShader.includes('microBend( normal, mcX') && !mgr.fragmentShader.includes('roughnessFactor = clamp( roughnessFactor + mcM.w'));
 check('micro: layers and tiles agree', Object.keys(MICRO).length === MICRO_TILES.length && mg.customProgramCacheKey().includes('micro(grain'));
 const fsh = (o) => { const f = createFacadeMaterials({}, { sizes: [] }, o).facade, s = compile(f, 'physical'); return [f.defines || {}, s.fragmentShader]; };
 const [d0, f0] = fsh({}), [d1, f1] = fsh({ micro });

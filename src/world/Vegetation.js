@@ -59,7 +59,7 @@ const SHRUB_F = { start: 95, end: 125 };
 const GRASS_F = { start: 48, end: 68 };
 const HERO_F = { start: 30, end: 42 };
 // the micro detail's bark (render/MicroDetail.js): across, the strip's share of the way round (VegModels.js tube: once round
-// a trunk, 0.6 and 0.3 round a limb and a twig) x 2.5 m, whole tiles of 0.25 m in each; along, the strip's 1000 px = 9 m
+// a trunk, 0.6 and 0.3 round a limb and a twig) x 2.5 m, whole tiles of 0.5 m round a trunk; along, the strip's 1000 px = 9 m
 const BARK_UV = (() => {
   const S = VEG_ATLAS_SIZE, [a, b, c] = ['barkPlane', 'barkDark', 'barkPalm'].map((k) => VEG_REGIONS[k]), x = `vMapUv.x * ${S}.0`;
   const pick = (f) => `(${x} < ${a.x + a.w + 8}.0 ? ${f(a)}.0 : ${x} < ${b.x + b.w + 8}.0 ? ${f(b)}.0 : ${f(c)}.0)`;

@@ -187,8 +187,11 @@ float fAO = fPA.a;
 vec2 fNxy = fPN.rg * 2.0 - 1.0;
 #ifdef FACADE_MICRO
 { // micro detail near the camera (render/MicroDetail.js): grain, the siding's wood; the trim and the glass below replace it
-  vec4 m = microAt(fPi == ${PBR.WOOD_SIDING} ? MICRO_WOOD : MICRO_GRAIN, vWuv, fPi == ${PBR.METAL} ? 0.3 : 0.7);
-  m.xyw *= microGloss(fRough); fCol *= m.z; fNxy += m.xy; fRough = clamp(fRough + 0.15 * m.w, 0.04, 1.0);
+  float px = microPx(dFdx(-vViewPosition), dFdy(-vViewPosition)), k = microFade(px);
+  if (k > 0.0) {
+    vec4 m = microAt(fPi == ${PBR.WOOD_SIDING} ? MICRO_WOOD : MICRO_GRAIN, vWuv, px, k * (fPi == ${PBR.METAL} ? 0.3 : 0.7));
+    m.xyw *= microGloss(fRough); fCol *= m.z; fNxy += m.xy; fRough = clamp(fRough + 0.15 * m.w, 0.04, 1.0);
+  }
 }
 #endif
 float fNStr = 1.0;

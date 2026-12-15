@@ -56,22 +56,21 @@ float fbm(vec2 uv, vec2 f, int oct, float k) {
   for (int i = 0; i < oct; i++) { s += a * vn(uv * f, f, k + float(i)); n += a; a *= 0.5; f *= 2.0; }
   return s / n;
 }
-// nearest scattered point of a repeating grid: (distance in cells, the point's own random number, the second nearest's
-// distance: z - x is small along the border between two cells)
-vec3 cells(vec2 p, vec2 per, float k) {
-  vec2 i = floor(p), f = fract(p), s = vec2(k * 37.0, k * 113.0); float d = 9.0, d2 = 9.0, id = 0.0;
+// nearest scattered point of a repeating grid: (distance in cells, the point's own random number)
+vec2 cells(vec2 p, vec2 per, float k) {
+  vec2 i = floor(p), f = fract(p), s = vec2(k * 37.0, k * 113.0); float d = 9.0, id = 0.0;
   for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
     vec2 g = vec2(float(x), float(y)), c = mod(i + g, per) + s;
     vec2 r = g + vec2(hsh(c), hsh(c + 911.0)) - f; float q = dot(r, r);
-    if (q < d) { d2 = d; d = q; id = hsh(c + 1733.0); } else d2 = min(d2, q);
+    if (q < d) { d = q; id = hsh(c + 1733.0); }
   }
-  return vec3(sqrt(d), id, sqrt(d2));
+  return vec2(sqrt(d), id);
 }
 // metres to the nearest edge of a cell of size sz, from the point f inside it
 float edge(vec2 f, vec2 sz) { return min(min(f.x, sz.x - f.x), min(f.y, sz.y - f.y)); }
 // bug holes: air voids 2 to 7 mm across in a share of the cells of size s (m)
 float voids(vec2 uv, float s, float share, float k) {
-  float P = floor(uTile / s); vec3 c = cells(uv * P, vec2(P), k);
+  float P = floor(uTile / s); vec2 c = cells(uv * P, vec2(P), k);
   float r = (0.001 + 0.0025 * fract(c.y * 7.31)) / s;
   return (1.0 - smoothstep(r, r + aa / s, c.x)) * step(1.0 - share, c.y);
 }
@@ -178,10 +177,10 @@ M fabric(vec2 uv) { // a plain weave, 160 threads a tile
 // read as a factor around the layer's mean)
 M grain(vec2 uv) { // concrete and stone: sand grains, exposed aggregate (pale quartz, dark basalt), bug holes, a mottle
   float P1 = floor(uTile / 0.0025), P2 = floor(uTile / 0.009);
-  vec3 s = cells(uv * P1, vec2(P1), 21.0), c = cells(uv * P2, vec2(P2), 22.0);
+  vec2 s = cells(uv * P1, vec2(P1), 21.0), c = cells(uv * P2, vec2(P2), 22.0);
   float sand = (1.0 - smoothstep(0.2, 0.8, s.x)) * (0.4 + 0.6 * s.y), rs = 0.24 + 0.14 * fract(c.y * 5.3);
   float stone = (1.0 - smoothstep(rs, rs + 0.06, c.x)) * step(0.7, c.y);
-  float pit = voids(uv, 0.02, 0.2, 23.0), mot = fbm(uv, vec2(32.0), 2, 24.0); // (a fine mottle: nothing coarse to repeat)
+  float pit = voids(uv, 0.02, 0.1, 23.0), mot = fbm(uv, vec2(32.0), 2, 24.0); // (a fine mottle: nothing coarse to repeat)
   float a = (0.95 + 0.1 * mot) * (0.9 + 0.2 * s.y) * mix(1.0, fract(c.y * 13.7) < 0.4 ? 0.74 : 1.18, 0.85 * stone);
   return M(vec3(0.5 * a), 0.86 - 0.18 * stone + 0.1 * pit, 1.0 - 0.55 * pit,
            sand * 0.0003 + stone * 0.0005 - pit * 0.001 + (mot - 0.5) * 0.0006);
@@ -207,12 +206,13 @@ M blades(vec2 uv) { // a mown lawn from above: six blades a 2.5 cm cell, 2 to 4 
   return M(vec3(0.45 + 0.25 * tone) * (0.8 + 0.3 * along), dry, 0.75 + 0.25 * smoothstep(0.002, 0.014, top), top);
 }
 M bark(vec2 uv) { // bark close up, under the texture's own plates and furrows: fibres along the trunk, fine cracks
-  // between them, flakes lifting at their edges (x: a tenth of the way round a trunk, y: uTile along it)
-  float fib = fbm(uv, vec2(48.0, 4.0), 4, 31.0);
-  vec3 c = cells(uv * vec2(14.0, 3.0), vec2(14.0, 3.0), 32.0);
-  float crack = 1.0 - smoothstep(0.0, 0.06, c.z - c.x), flake = smoothstep(0.62, 0.8, fbm(uv, vec2(8.0, 2.0), 3, 33.0));
-  float a = (0.86 + 0.28 * fib) * (1.0 - 0.45 * crack) * (1.0 + 0.18 * flake * (1.0 - crack));
-  return M(vec3(0.5 * a), 0.88 + 0.08 * crack, 1.0 - 0.4 * crack,
+  // between them, flakes lifting at their edges (x: a fifth of the way round a trunk, y: uTile along it)
+  float fib = fbm(uv, vec2(96.0, 8.0), 4, 31.0);
+  float cx = uv.x * 28.0 + 3.0 * fbm(uv, vec2(8.0, 4.0), 3, 32.0); // (lines along the trunk that wander and break off)
+  float crack = (1.0 - smoothstep(0.02, 0.14, abs(fract(cx) - 0.5))) * smoothstep(0.4, 0.7, vn(uv * vec2(28.0, 7.0), vec2(28.0, 7.0), 34.0));
+  float flake = smoothstep(0.62, 0.8, fbm(uv, vec2(16.0, 4.0), 3, 33.0));
+  float a = (0.86 + 0.28 * fib) * (1.0 - 0.25 * crack) * (1.0 + 0.18 * flake * (1.0 - crack));
+  return M(vec3(0.5 * a), 0.88 + 0.08 * crack, 1.0 - 0.3 * crack,
            (fib - 0.5) * 0.0012 - crack * 0.0012 + flake * 0.0006);
 }
 M wood(vec2 uv) { // timber: the grain along x (late-wood lines that wander), pores in short dashes along it
@@ -297,7 +297,7 @@ export function synthLayer(renderer, set, S, seed, A, N, o) {
 /**
  * The micro detail's layers (MicroDetail.js), drawn on the GPU: one RGBA8 array of S x S texels a layer, texel =
  * (tangent normal xy, albedo factor / 2, 0.5 + half the second value), the factor and the second value (roughness, a
- * lawn's dry blades) around the layer's mean, so the detail darkens and lightens without shifting a surface's tone.
+ * lawn's dry blades) around the layer's (local) mean, so the detail darkens and lightens without shifting a surface's tone.
  * @param {THREE.WebGLRenderer} renderer
  * @param {number} S
  * @param {{ kind: 'grain'|'blades'|'bark'|'wood', size: number }[]} layers  size: metres a tile
@@ -308,10 +308,17 @@ export function synthMicro(renderer, S, layers) {
   layers.forEach((L, l) => {
     const d = D.subarray(l * n, (l + 1) * n);
     synthDraw(renderer, L.size, S, 300 + l, KINDS[L.kind], (draw) => draw(S, 2, d));
-    let b = 0, a = 0;
-    for (let i = 0; i < n; i += 4) { b += d[i + 2]; a += d[i + 3]; }
-    b = Math.max(1, b / (n / 4)); a /= n / 4;
-    for (let i = 0; i < n; i += 4) { d[i + 2] = Math.min(255, Math.round(d[i + 2] * 127.5 / b)); d[i + 3] = Math.max(0, Math.min(255, Math.round(127.5 + (d[i + 3] - a) / 2))); }
+    // the albedo around its local mean (a 16 x 16 grid of means, interpolated): no darker clump left to show the repeat
+    const G = 16, c = S / G, mean = new Float32Array(G * G);
+    let a = 0;
+    for (let i = 0; i < n / 4; i++) { mean[Math.floor(i / S / c) * G + Math.floor((i % S) / c)] += d[i * 4 + 2] / (c * c); a += d[i * 4 + 3] / (S * S); }
+    const at = (x, y) => Math.max(1, mean[((y + G) % G) * G + (x + G) % G]);
+    for (let i = 0; i < n / 4; i++) {
+      const x = ((i % S) + 0.5) / c - 0.5, y = (Math.floor(i / S) + 0.5) / c - 0.5, X = Math.floor(x), Y = Math.floor(y), u = x - X, v = y - Y;
+      const b = (at(X, Y) * (1 - u) + at(X + 1, Y) * u) * (1 - v) + (at(X, Y + 1) * (1 - u) + at(X + 1, Y + 1) * u) * v;
+      d[i * 4 + 2] = Math.min(255, Math.round(d[i * 4 + 2] * 127.5 / b));
+      d[i * 4 + 3] = Math.max(0, Math.min(255, Math.round(127.5 + (d[i * 4 + 3] - a) / 2)));
+    }
   });
   return D;
 }

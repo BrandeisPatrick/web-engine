@@ -57,7 +57,7 @@ export async function sheet(specFile) {
       for (const p of panels) {
         const box = document.createElement('div'), cv = document.createElement('canvas'), l = document.createElement('div'), im = await load(p.url), [x, y, w, h] = p.crop || [0, 0, 1, 1];
         cv.width = S; cv.height = keep ? Math.round(S * (h * im.height) / (w * im.width)) : S; // keep: the crop's own shape
-        cv.getContext('2d').drawImage(im, x * im.width, y * im.height, w * im.width, h * im.height, 0, 0, S, S);
+        cv.getContext('2d').drawImage(im, x * im.width, y * im.height, w * im.width, h * im.height, 0, 0, S, cv.height);
         l.textContent = p.label || ''; l.style.cssText = `padding:4px 0 6px;max-width:${S}px`;
         box.append(l, cv); document.getElementById('row').append(box);
       }

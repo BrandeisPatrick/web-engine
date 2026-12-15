@@ -620,7 +620,7 @@ export class MapWorld {
     // facades (and so the building kit, which shares their uniforms) and the trees' bark (Props)
     const micro = this.micro = this.opts.micro && this.renderer ? createMicroDetail(this.renderer) : null;
     const mic = (m, o) => (micro ? applyPatches(m, [microDetail(micro, o)]) : m);
-    const ground = mic(createGroundMaterial(T.ground, this.renderer, { lawn: !!GO.lawn }), { layer: 'grass', uv: 'vGWP.xz', strength: 'gGrass' });
+    const ground = mic(createGroundMaterial(T.ground, this.renderer, { lawn: !!GO.lawn }), { layer: 'grass', strength: 'gGrass' });
     // open water + ponds: Water.js (shore field / noise uniforms are filled in by the Waterfront)
     const refraction = (this.opts.water && this.opts.water.refraction) || false; // see setWaterRefraction
     const water = createWaterMaterial({ normalMap: T.water, noiseMap: null, refraction });
@@ -634,8 +634,8 @@ export class MapWorld {
       road: createRoadMaterial(T.asphalt, G.asphalt || null, { detail: R.detail !== false, freeway: R.freeway, wear: !!R.wear }),
       concrete: mic(this._makeConcreteMaterial(T, G.sidewalk), { layer: 'grain' }),
       // the sidewalks' own material (Ground.js; the detail tier), else they share the concrete
-      walk: GO.walk && R.detail !== false ? mic(createWalkMaterial(T.pbr, GO.walk === true ? 'default' : GO.walk), { layer: 'grain', uv: 'vWalkUv' }) : null,
-      grass: mic(this._makeGrassMaterial(T, G.grass, !!GO.lawn), { layer: 'grass', uv: 'mcP.xz' }),
+      walk: GO.walk && R.detail !== false ? mic(createWalkMaterial(T.pbr, GO.walk === true ? 'default' : GO.walk), { layer: 'grain' }) : null,
+      grass: mic(this._makeGrassMaterial(T, G.grass, !!GO.lawn), { layer: 'grass' }),
       rail: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.9 }),
       facade: fac.facade, facadeWin: fac.windows, facadeSet: fac,
     };

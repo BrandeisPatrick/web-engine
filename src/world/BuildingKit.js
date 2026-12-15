@@ -309,9 +309,8 @@ if (kM == 7) totalEmissiveRadiance += vec3(1.0, 0.74, 0.46) * uNight * 0.6 * ste
   m.customProgramCacheKey = () => 'building-kit';
   m.userData.u = u;
   // micro detail near the camera with the facades' uniforms (createFacadeMaterials o.micro): stone, brick and concrete
-  // grain in world metres (a stretched piece's sheet is stretched), timber's wood along its grain (the sheet's u, 8 m a
-  // repeat), a little on painted and dark metal
-  if (U.uMicro && sheet) applyPatches(m, [microDetail({ uniforms: U }, { layer: 'kM == 6 ? MICRO_WOOD : MICRO_GRAIN', uv: 'kM == 6 ? vMapUv * 8.0 : mcW', strength: 'kM <= 2 || kM == 6 ? 0.8 : kM == 3 ? 0.35 : kM == 4 ? 0.25 : 0.0' })]);
+  // grain and timber's wood in world metres (a stretched piece's sheet is stretched), a little on painted and dark metal
+  if (U.uMicro && sheet) applyPatches(m, [microDetail({ uniforms: U }, { layer: 'kM == 6 ? MICRO_WOOD : MICRO_GRAIN', strength: 'kM <= 2 || kM == 6 ? 0.8 : kM == 3 ? 0.35 : kM == 4 ? 0.25 : 0.0' })]);
   return m;
 }
 function kitDepth(U) {
