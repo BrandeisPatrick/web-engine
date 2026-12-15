@@ -1,0 +1,54 @@
+// The building looks (samples/shared/building-looks.js, ?buildings=<name>): shader patches found by their text in the
+// engine's facade materials, the building kit's, New York's facade patches and a plugin's own set (Miami's). A patch
+// point that moves in an engine change would leave a look half drawn without a word; here every one must be found, on
+// both tiers' materials, and 'current' must put each set's own numbers back.
+// Run: node test/building-looks.mjs
+import * as THREE from 'three';
+import { createFacadeMaterials, BuildingKit } from '../src/world/index.js';
+import { applyBuildingLook, lookStyle } from '../samples/shared/building-looks.js';
+import { dressWalls } from '../samples/nyc-night/walls.js';
+import { gradeFacades } from '../samples/nyc-night/facades.js';
+
+let failures = 0;
+const check = (name, ok, detail = '') => { if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); };
+
+function makeWorld(massing) {
+  const pbr = { albedo: null, normal: null, sizes: Array.from({ length: 15 }, (_, i) => 1 + i * 0.1), loaded: 9 };
+  const set = createFacadeMaterials({ albedo: null, data: null }, pbr, { massing, relief: true });
+  const kit = new BuildingKit({ kit: { pieces: {}, names: [], sheet: { map: null, normalMap: null, arm: null } }, uniforms: set.uniforms });
+  const col = () => ({ value: new THREE.Color() });
+  return { mat: { facadeSet: set, facade: set.facade, facadeWin: set.windows }, tex: { facade: { albedo: null, data: null }, pbr }, plugins: [], buildingKit: kit,
+    atmo: { darkness: 0, sky: { material: { uniforms: { uTwZen: col(), uTwHor: col(), uTwGlow: col() } } } } };
+}
+const compile = (m) => {
+  const lib = THREE.ShaderLib[m.isMeshPhysicalMaterial ? 'physical' : 'standard'], sh = { uniforms: {}, vertexShader: lib.vertexShader, fragmentShader: lib.fragmentShader };
+  m.onBeforeCompile(sh, null);
+  return sh;
+};
+
+const CITIES = {
+  'the engine (Atlanta, Chicago)': () => makeWorld(true),
+  'the phone tier': () => makeWorld(false),
+  'New York': () => { const w = makeWorld(false); dressWalls({ world: w }); gradeFacades({ world: w, west: { x: -1, z: 0 } }); return w; },
+  Miami: () => { const w = makeWorld(true); w.plugins.push({ name: 'miamiBuildings', mats: createFacadeMaterials(w.tex.facade, w.tex.pbr), kit: w.buildingKit }); return w; },
+};
+for (const [city, make] of Object.entries(CITIES)) {
+  const w = make(), sets = [w.mat.facadeSet, ...w.plugins.map((p) => p.mats)], sizes = JSON.stringify(sets.map((s) => s.uniforms.uPbrSize.value));
+  const mats = sets.flatMap((s) => [s.facade, s.windows, s.relief]).concat(w.buildingKit.material).filter(Boolean);
+  const before = mats.map((m) => m.customProgramCacheKey());
+  const look = applyBuildingLook({ world: w }, 'clean');
+  for (const m of mats) compile(m);
+  check(`${city}: every patch point found in ${mats.length} materials`, look.missing.size === 0, [...look.missing].join(', '));
+  check(`${city}: programs of their own`, mats.every((m, i) => m.customProgramCacheKey() !== before[i]));
+  for (const n of look.names) look.set(n);
+  look.set('current');
+  check(`${city}: 'current' puts the sets' sizes back`, JSON.stringify(sets.map((s) => s.uniforms.uPbrSize.value)) === sizes);
+}
+// the far city's boxes take the palette of a look that has one, and nothing without
+{
+  const t = lookStyle('stylized').farTint, c = t([0.3, 0.12, 0.08], {});
+  check('far boxes: a brick box takes a palette colour', c.length === 3 && c.every((v) => v > 0 && v <= 1) && c[0] > c[2], c.map((v) => v.toFixed(2)).join(' '));
+  check('far boxes: an unknown look changes nothing', Object.keys(lookStyle('nope')).length === 0);
+}
+console.log(failures ? `${failures} failure(s)` : 'All building-look checks passed.');
+process.exit(failures ? 1 : 0);
