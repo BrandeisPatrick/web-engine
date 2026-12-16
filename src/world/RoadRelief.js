@@ -9,7 +9,15 @@
 //               nothing is downloaded), read once per pixel at the mip of the pixel's long side and not at all past the
 //               fade (MicroDetail.js's lesson); small potholes where the failure is worst
 //   full        (the detail tier) a pothole's floor is found along the view ray (three more reads, on its pixels only)
-// The phone tier (`detail: false`) gets the lips, the shape and the layer's normal: no parallax.
+//   freeway     (a concrete one: RELIEF_SLABS) the slabs' sawn joints as grooves with their sealant below the surface,
+//               chipped wider where an edge has spalled, the concrete stained beside them; a slab in ten cracked across
+//               and sealed, one in twelve with a corner broken off, one in fourteen with a joint's edge cut out and
+//               patched in asphalt; the slab's edge standing over the asphalt shoulder, the shoulder cracked as old
+//               asphalt is; a deck one pour from barrier to barrier (no sawn joints across it, its shoulder concrete);
+//               the oil band down each lane in place of dark wheel paths; a raised marker in each gap of the lane
+//               lines at every distance a pixel holds one (the detail tier's markers and deck joints give way: the
+//               joints are placed pieces, RoadPieces.js)
+// The phone tier (`detail: false`) gets the lips, the shape, the freeway and the layer's normal: no parallax.
 // Figures: SURFACE in standard.js.
 //
 //   const relief = createRoadRelief(renderer, { size: 512 });  // { texture, uniforms: { uRelief, uReliefF } }, one per renderer
@@ -46,7 +54,7 @@ export function createRoadRelief(renderer, { size = 512, fade = SURFACE.fade } =
   return m;
 }
 
-const L = SURFACE.lip;
+const L = SURFACE.lip, SL = SURFACE.slab, MK = SURFACE.marker;
 
 /** GLSL: the uniforms and the globals the chunks share (after the road material's own). */
 export const RELIEF_PARS = /* glsl */`
@@ -93,6 +101,45 @@ export const RELIEF_GUTTER = /* glsl */`
 `;
 
 /**
+ * GLSL: in a concrete freeway's lanes, in place of its flat joints (conc, slab, dj, dl, mk, fw, fwx, fDeck in scope):
+ * the slabs as shapes.
+ */
+export const RELIEF_SLABS = /* glsl */`
+      {
+        float px = max(fw, fwx), onT = 1.0 - fDeck; // (a deck is one pour between its expansion joints)
+        // a sawn joint, its sealant below the surface, chipped wider in places; the concrete stained beside it (the
+        // stain reads from further than the cut)
+        float nT = rN1(lx * 1.7 + slab.x * 5.7, hw + 21.0), nA = rN1(s * 0.9 + slab.y * 9.1, hw + 23.0);
+        float jt = rThin(dj, ${F(SL.joint / 2)} + 0.035 * smoothstep(0.7, 0.95, nT), fw * 0.5) * onT;
+        float jl = rThin(dl, ${F(SL.joint / 2)} + 0.02 * smoothstep(0.8, 0.97, nA), fwx * 0.5);
+        float j = max(jt, jl);
+        float st = max((1.0 - smoothstep(0.0, ${F(SL.stain)}, abs(dj))) * onT, 1.0 - smoothstep(0.0, ${F(SL.stain * 0.6)}, abs(dl))) * (1.0 - smoothstep(0.12, 0.45, px));
+        diffuseColor.rgb *= 1.0 - conc * max(0.85 * j, 0.15 * st);
+        rH += conc * (${F(SL.lip)} - ${F(SL.depth)} * j);
+        rRough *= 1.0 + 0.15 * conc * j;
+        float hk = rHash(slab * 1.31 + hw + 31.0);
+        if (hk < ${F(SL.cracked + SL.corner + SL.patched)} && px < 0.3 && onT > 0.5) {
+          float u = s - slab.x * 4.5, v = lx - slab.y * lw, kc = 0.0;
+          if (hk < ${F(SL.cracked)}) { // cracked across and sealed: a line of tar wandering from edge to edge
+            float dc = u - 2.25 - 1.6 * (fract(hk * 91.0) - 0.5) - 0.5 * (rN1(v * 1.1, hk * 71.0 + 5.0) - 0.5) - 0.03 * sin(v * 11.0 + hk * 40.0);
+            kc = rThin(dc, 0.016, fw * 0.5);
+          } else if (hk < ${F(SL.cracked + SL.corner)}) { // a corner broken off: a crack from one edge to the next
+            float cu = fract(hk * 53.0) < 0.5 ? u : 4.5 - u, cv = fract(hk * 29.0) < 0.5 ? v : lw - v, r0 = 0.7 + 0.9 * fract(hk * 97.0);
+            kc = rThin((cu + cv - r0) * 0.707 + 0.04 * sin((cu - cv) * 7.0), 0.012, (fw + fwx) * 0.35) * step(max(cu, cv), r0 + 0.15);
+          } else { // a joint's edge spalled in a wheel path, cut out square and filled with asphalt
+            float pl = 0.45 + 0.8 * fract(hk * 31.0), pv = lw * 0.5 + (fract(hk * 17.0) < 0.5 ? -0.85 : 0.85), ph = 0.28 + 0.3 * fract(hk * 77.0);
+            float inP = rBand(u, 0.0, pl, max(aaS, 0.01)) * rBand(v, pv - ph, pv + ph, max(aaA, 0.01)) * conc;
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.085, 0.083, 0.079) * clamp(0.75 + 0.4 * mk, 0.7, 1.3), inP);
+            rH += ${F(SL.patch)} * inP; rRough *= 1.0 + 0.1 * inP;
+            conc *= 1.0 - inP; // (asphalt from here on: no slab wear, the relief layer's grain)
+          }
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.018), 0.8 * kc * conc);
+          rRough *= 1.0 - 0.4 * kc * conc; rH += 0.8 * kc * conc;
+        }
+      }
+`;
+
+/**
  * GLSL: after the gutter pan, in the street and freeway surface: the pan's lip, the street's fall, the distress and its
  * potholes from the relief layer.
  */
@@ -104,13 +151,22 @@ export const RELIEF_SURFACE = /* glsl */`
       float hC = -${F(SURFACE.crown)} * ad * street - ${F(SURFACE.pan)} * max(0.45 - eg, 0.0) * kerbed;
       rDH += vec2(dFdx(hC), dFdy(hC)) * box;
       vec2 sdx = vec2(dFdx(s), dFdy(s)), adx = vec2(dFdx(ac), dFdy(ac));
-      float asp = box * (1.0 - conc) * (1.0 - gut) * (1.0 - max(shR, shL));
+      float asp = box * (1.0 - conc) * (1.0 - gut);
+      if (mode > 1.5 && ow > 0.5) { // a freeway: a raised reflective marker in each gap of its lane lines, at every distance a pixel holds one
+        float kk = floor(lx / lw + 0.5), ms = (fract((s - 12.5) / ${F(MK.every)} + 0.5) - 0.5) * ${F(MK.every)};
+        float rpm = rThin(ms, 0.05, fw * 0.5) * rThin(lx - kk * lw, 0.05, fwx * 0.5) * step(1.0, kk) * step(kk, nL - 1.0) * box;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95, 0.94, 0.9), rpm);
+        rRough *= 1.0 - 0.75 * rpm; rH += ${F(MK.high)} * rpm;
+      }
       // where it fails: along the gutter seam in stretches (the band's width wanders), in the wheel paths of an old
       // section in runs, round an old patch (rkE); a little everywhere, more where the surface is darker with age
       float gn = rN1(s * 0.09, hw + 11.0), gw = 0.35 + 0.9 * rN1(s * 0.31, hw + 12.0);
       float kG = kerbed * step(0.45, eg) * (1.0 - smoothstep(0.45 + 0.3 * gw, 0.45 + gw, eg)) * smoothstep(0.42, 0.6, gn);
       float kW = wp * inLanes * street * smoothstep(0.35, 0.7, hs) * smoothstep(0.45, 0.65, rN1(s * 0.05 + lane * 7.0, hw + 13.0));
-      float kD = clamp(0.12 + 0.3 * (1.0 - smoothstep(0.6, 1.0, mk)) + max(max(rkE, kG), 0.9 * kW), 0.0, 1.0) * asp;
+      // (a freeway's asphalt, its ramps and patches, is kept better than a street's; its shoulder, which no tyre rolls
+      // and nobody seals, cracks in stretches)
+      float kS = 0.26 * max(shR, shL) * smoothstep(0.45, 0.7, rN1(s * 0.07, hw + 14.0));
+      float kD = clamp(mix(0.12 + 0.3 * (1.0 - smoothstep(0.6, 1.0, mk)), 0.1, step(1.5, mode)) + max(max(rkE, kG), max(0.9 * kW, kS)), 0.0, 1.0) * asp;
       float pxL = max(fw, fwx), rnear = 1.0 - smoothstep(uReliefF.y, uReliefF.z, pxL);
 #ifdef ROAD_RELIEF_FULL
       vec3 rN = normalize(vNormal), rP = -vViewPosition, qx = dFdx(rP), qy = dFdy(rP); // (derivatives outside the branch)

@@ -854,3 +854,52 @@ floor, dirt lies in what has sunk) and in things with an outline of their own.
     joints and the tyre scuffs are section 7's.
 11. **Tiers.** A phone gets the lips, the shape, the layer's normal and colour (256 px) and every placed piece; it has
     no parallax in the potholes and no chipped kerbs (the walk material is the detail tier's).
+
+### 10.1 The freeway surface
+
+Three rules hold for every city, with or without the relief: they were plain faults (docs/PILOT.md, the freeway part).
+
+1. **A ramp is one road.** Where the freeway is concrete, a ramp (a `*_link` road) is asphalt from edge to edge:
+   lane and shoulders one surface of one tone, bleached as the freeway's shoulders are. Before, its lane was pale concrete between two strips of black asphalt. The
+   ribbon carries the flag (RoadNetwork's `aRoad3.y`, 2048).
+2. **Lane lines a driver can read.** A freeway's lane lines are 15 cm wide (a street's 10), worn a third as much as a
+   street's. On concrete each dash is painted on a black band 4 cm wider on each side that runs on for a dash's
+   length behind it (a contrast marking: 3 m white, 3 m black, 6 m bare), and the right edge line has the band too:
+   white on pale grey alone left six lanes reading as one slab.
+3. **Slabs, not tiles.** A concrete slab's tone stays within 15 % of the mean (it was 25 %; a replaced slab, one in
+   25, is a fifth paler); a transverse joint is overbanded with tar slab by slab, never across every lane at once. A wider
+   spread of tone without joints that read from the driver's seat, and a black line from barrier to barrier, looked
+   like the seams between pieces of road.
+
+With the relief (`roads: { relief: true }`), a concrete freeway's surface is built up as the street's is (`SURFACE.slab`,
+`SURFACE.marker`, `PIECES.joint`, `.drain`, `.sweep`):
+
+4. **Joints with depth.** The sawn joints (every 4.5 m across, along every lane line and at the shoulder) are 24 mm
+   wide and 8 mm deep with their sealant below the surface, chipped wider in places where an edge has spalled, and
+   the concrete is stained 16 cm to each side: the stain carries the rhythm of the slabs further up the road than
+   the cut does. The longitudinal joints, which a pixel holds far longer, are what keeps the lanes apart between
+   two dashes.
+5. **Old slabs.** One slab in nine has cracked across and been sealed (a line of tar wandering from edge to edge),
+   one in twelve has a corner broken off, one in fourteen has a joint's edge in a wheel path cut out square and
+   filled with asphalt, 5 mm proud.
+6. **Wear.** On concrete the tyres keep their paths nearly clean (a shade of rubber, a fifth of an asphalt lane's):
+   what stains a lane is the drip band down its middle, 0.5 to 1.6 m wide and blotchy along the lane.
+7. **The shoulder is its own surface.** An asphalt shoulder lies 10 mm under the slabs' edge and cracks in
+   stretches as old asphalt does (the relief layer); a ramp's lane and a patch are kept better than a street. On a
+   deck the shoulder is the deck.
+8. **Markers.** A raised reflective marker stands in each gap of the lane lines, every 24 m, drawn at every distance
+   a pixel holds one, on both tiers.
+9. **Decks.** A deck is one pour between its expansion joints: no sawn joints across it, no slab's tone of its own,
+   no replaced slab. The expansion joints are
+   placed pieces: two steel plates whose fingers mesh over the gap (0.32 m over both) between concrete headers
+   (0.18 m each), a lane's length each, across the whole carriageway at each end of a deck (where it leaves the
+   ground; not where it goes on into the next road) and every 32 m or so between. They replace the joints the detail
+   tier's shader drew within 20 m.
+10. **Drains.** A grate (0.9 x 0.42 m in a concrete collar) lies at the outer edge of the right shoulder, where the
+    shoulder is 0.45 m wide or more (under 0.63 m: a narrower grate): a candidate every 60 m, six in ten taken, only
+    where the pavement ends at that edge.
+11. **What collects.** Grit, glass and bits of tyre are swept to a freeway's edges (a strip 4 x 0.7 m: a candidate
+    every 9 m of each edge, 45 % taken) and into its gores (along both sides of the chevrons, every 5 m where the
+    gore is 0.9 m wide or more, three in four taken). A strip lies only where the pavement ends at that edge: not
+    along a ramp's edge where it runs into the main road.
+

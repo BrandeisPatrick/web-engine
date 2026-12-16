@@ -54,5 +54,31 @@ const at = inlets[0], parked = { x: [at.x + 1], z: [at.z] }, without = place({ n
 check('no inlet where a car is parked; nothing else moves', !without.some((p) => p.type === 'inlet' && p.x === at.x && p.z === at.z)
   && key(without.filter((p) => p.type !== 'grit')) === key(all.filter((p) => p !== at && p.type !== 'grit')));
 
+
+// ---- a freeway: eastbound along z = -150, on a deck from x = -400 to 400 over a street, an exit ramp leaving at x = 700
+const FREE = [
+  { p: [[-600, -150], [-400, -150]], c: 'motorway', o: 1, l: 3, n: 'Freeway' },
+  { p: [[-400, -150], [-300, -150], [-100, -150], [100, -150], [300, -150], [400, -150]], c: 'motorway', o: 1, l: 3, n: 'Freeway', b: 1, ly: 1 },
+  { p: [[400, -150], [700, -150], [1000, -150]], c: 'motorway', o: 1, l: 3, n: 'Freeway' },
+  { p: [[700, -150], [800, -140], [880, -110], [920, -60]], c: 'motorway_link', o: 1, l: 1 },
+  { p: [[0, -400], [0, -150], [0, 100]], c: 'secondary', l: 2, n: 'Under Street' },
+];
+const fnet = new RoadNetwork({ roads: structuredClone(FREE), raster: null, isWater: () => false, surface: null, signals: [] });
+fnet.prepare(); fnet.build();
+const fall = place({ net: fnet, raster: null, trees: [] }), of = (t) => fall.filter((p) => p.type === t);
+const deckR = fnet.list.find((R) => R.bridge), fhw = deckR.st.hw, joints = of('joint'), rows = new Map();
+for (const p of joints) rows.set(Math.round(p.x), (rows.get(Math.round(p.x)) || 0) + p.s[0] * PIECES.joint.lane);
+check('a deck has an expansion joint at each end and every 32 m or so between, each across the whole carriageway, at the deck\'s height',
+  rows.has(-400) && rows.has(400) && rows.size === Math.round(800 / PIECES.joint.every) + 1 && [...rows.values()].every((w) => Math.abs(w - 2 * fhw) < 0.01)
+  && joints.every((p) => p.y !== undefined && p.g && Math.abs(p.z + 150) < fhw), `${rows.size} joints of ${[...rows.values()][0].toFixed(1)} m, the road ${(2 * fhw).toFixed(1)} m`);
+const grates = of('grate');
+check('a grate lies in the right shoulder, at the carriageway\'s edge', grates.length > 0 && grates.every((p) => p.z > -150 && p.z < 0), `${grates.length}`);
+const sweeps = of('sweep'), mainEdge = sweeps.filter((p) => p.x < 650 && Math.abs(Math.abs(p.z + 150) - fhw) < 0.05);
+check('grit is swept to both edges of the freeway, on the deck at the deck\'s height', mainEdge.some((p) => p.z < -150) && mainEdge.some((p) => p.z > -150)
+  && sweeps.filter((p) => Math.abs(p.x) < 380 && Math.abs(p.z + 150) < fhw + 1).every((p) => p.y !== undefined), `${sweeps.length} strips`);
+check('and never lies in a lane: not along the ramp\'s edge where it runs into the main road', sweeps.every((p) => p.x < 650 || Math.abs(p.z + 150) > fhw - 0.6 || p.x > 1000));
+check('a gore holds some', (fnet.goreRows || []).length === 1 && sweeps.some((p) => fnet.goreRows[0].rows.some((r) => Math.hypot(p.x - r[0], p.z - r[1]) < 0.01 || Math.hypot(p.x - r[2], p.z - r[3]) < 0.01)));
+check('the same freeway pieces with the roads in the other order', key(place({ net: { list: [...fnet.list].reverse(), segHash: fnet.segHash, deckHash: fnet.deckHash, goreRows: [...fnet.goreRows].reverse() }, raster: null, trees: [] })) === key(fall));
+
 console.log(failures ? `\nroad-pieces: ${failures} FAILED` : '\nroad-pieces: all passed');
 process.exit(failures ? 1 : 0);

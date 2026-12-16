@@ -22,16 +22,22 @@
 //   plazas      (mode 5, MapWorld: the map's plazas under the roads) square pavers 0.75 m, each its own tone
 //   paint       lane / edge / centre lines, stop lines, crosswalks, gore chevrons, bike lanes (lines, a hatched buffer,
 //               green, a bicycle), car-park stall lines (mode 4), worn where tyres run, a hair raised;
-//               (wear) each 12 m of line worn by its own amount
+//               (wear) each 12 m of line worn by its own amount (a freeway's a third of a street's); a freeway's lane
+//               lines are 15 cm wide (a street's 10) and on concrete lie on a black band that runs on for a dash's
+//               length behind each dash
 // Everything thin is box-filtered by its pixel footprint (rThin) or fades to its mean tone with distance.
-// Freeway concrete (`freeway: 'concrete'`): pale slabs with sawn joints every 4.5 m instead of asphalt on motorways;
-// (wear) slab-to-slab tone, a replaced slab now and then (paler, unworn), tar over some joints, fine tining.
+// Freeway concrete (`freeway: 'concrete'`): pale slabs with sawn joints every 4.5 m instead of asphalt on motorways,
+// their shoulders asphalt, their ramps (the ribbon's flag 2048: a `*_link` road) asphalt from edge to edge in one tone;
+// (wear) slab-to-slab tone (within 15 % of the mean), a replaced slab now and then (paler, unworn), tar over some slabs' joints,
+// fine tining. With `relief` (RoadRelief.js RELIEF_SLABS, docs/WORLD_STANDARD.md 10.1) the joints are grooves with
+// stained concrete beside them, slabs are cracked, broken at a corner or patched, a lane's stain is the oil band and
+// not its wheel paths, a deck is one pour (its shoulders too), the raised markers are drawn at every distance.
 // Names other patches read (samples/nyc-night/streetsurface.js, wet.js, samples/miami-drive/world.js): rPaint,
 // rPaintCol, rTrack, white, yellow, hw, pw, ch, ac, ad, s, lx, lw, nL, lanes, box, hasI, dI, rA and the line
 // `diffuseColor.rgb = mix(diffuseColor.rgb, rPaintCol, rPaint);`.
 import * as THREE from 'three';
 import { BIKE, GROUND } from './standard.js';
-import { RELIEF_PARS, RELIEF_PATCH, RELIEF_MAIN, RELIEF_GUTTER, RELIEF_SURFACE, RELIEF_NORMAL } from './RoadRelief.js';
+import { RELIEF_PARS, RELIEF_PATCH, RELIEF_MAIN, RELIEF_GUTTER, RELIEF_SURFACE, RELIEF_SLABS, RELIEF_NORMAL } from './RoadRelief.js';
 import { markUniforms, MARK_VARYINGS, MARK_VERTEX, MARK_FUNCS, MARK_DECODE, MARK_SURFACE, MARK_LANES, MARK_CROSSING, MARK_AFTER } from './RoadMarkings.js';
 
 const F = (v) => v.toFixed(3); // a figure into GLSL
@@ -113,14 +119,15 @@ ${pbr ? `{ // the photo's own cracks, tiled every few metres, lined up into one 
 // scale (a 32-texel mip against the canvas's mean) is taken out, the grain kept
 diffuseColor.rgb *= mix(1.0, texture2D(map, vMapUv, 10.0).g / max(texture2D(map, vMapUv, 5.0).g, 1e-3), 0.7);
 #endif`}
-float rPaint = 0.0; vec3 rPaintCol = vec3(0.86); float rTrack = 0.0; float rPatchK = 0.0;
+float rPaint = 0.0; vec3 rPaintCol = vec3(0.86); float rTrack = 0.0; float rPatchK = 0.0; float rConc = 0.0;
 float rH = 0.0, rRough = 1.0, rMetal = 0.0; // relief (mm), roughness factor, metalness of deck joints
 {
   float sL = vRoad3.z, sR = vRoad3.w;  // shoulders: paved, outside the lane frame and its edge lines
   float ac = vRoad.x - 0.5 * (sL - sR), s = vRoad.y, hw = vRoad.z, pw = vRoad.w;
   float lanes = vRoad2.x, ow = vRoad2.y, mode = vRoad2.z;
   float eR = vRoad2.w, eL = vRoad3.x;  // carriageway beyond the lane frame (RoadMerges.js): extra / closing lanes
-  float fl = floor(vRoad3.y + 0.5);    // flags: 1 white left edge, 2 kerbed street, 4 bridge deck, 8 x a driveway's apron (dm)
+  float fl = floor(vRoad3.y + 0.5);    // flags: 1 white left edge, 2 kerbed street, 4 bridge deck, 8 x a driveway's apron (dm), 2048 a ramp
+  float fLink = step(2048.0, fl); fl -= 2048.0 * fLink;
   float fWhite = mod(fl, 2.0), fKerb = step(2.0, mod(fl, 4.0)), fDeck = step(4.0, mod(fl, 8.0)), apW = floor(fl / 8.0) * 0.1;
   float ch = hw - pw - 0.5 * (sL + sR);
   float iL = sL > 0.05 ? 0.075 : 0.3, iR = sR > 0.05 ? 0.075 : 0.3; // edge line inset: on the lane's edge beside a shoulder
@@ -152,27 +159,47 @@ ${MARK_DECODE}  float paintWear = 0.0;
     }
     float conc = 0.0, rRep = 0.0; // concrete; a replaced slab (fresh: no wear yet)
 #ifdef ROAD_CONCRETE
-    conc = step(1.5, mode) * box * (1.0 - max(shR, shL));         // the shoulders stay asphalt
+    // (the shoulders stay asphalt, and a ramp is asphalt from edge to edge: one road, not a pale lane between dark strips)
+    float shc = max(shR, shL);
+#ifdef ROAD_RELIEF
+    shc *= 1.0 - fDeck; // (a deck is one pour from barrier to barrier)
+#endif
+    conc = step(1.5, mode) * box * (1.0 - fLink) * (1.0 - shc);
     if (conc > 0.0) { // ---- concrete freeway: pale slabs 4.5 m long, one lane wide, sawn and sealed joints
       vec2 slab = vec2(floor(s / 4.5), floor(lx / lw));
-      float tone = (0.9 + 0.2 * rHash(slab + hw)) * clamp(0.75 + 0.25 * mk, 0.7, 1.2);
+      float seed = hw;
+#ifdef ROAD_RELIEF
+      slab.x *= 1.0 - fDeck; seed *= 1.0 - fDeck; // (a deck is one pour: no slab's tone, no step where the road's width changes)
+#endif
+      float tone = (0.9 + 0.2 * rHash(slab + seed)) * clamp(0.75 + 0.25 * mk, 0.7, 1.2);
 #ifdef ROAD_WEAR
-      // every slab its own pour (a wider spread of tone), now and then a replaced one: paler, clean, a crisp edge
-      float hsl = rHash(slab + hw + 0.5), rep = step(hsl, 0.07);
-      tone = mix(tone * (0.84 + 0.3 * rHash(slab * 1.7 + 3.0)), 1.32, rep);
+      // every slab its own pour, now and then a replaced one: paler, clean (a wider spread of tone, without joints that
+      // read from the driver's seat, stood as tiles of another shade: seams, not repairs)
+      float hsl = rHash(slab + seed + 0.5), rep = step(hsl, 0.04);
+#ifdef ROAD_RELIEF
+      rep *= 1.0 - fDeck;
+#endif
+      tone = mix(tone * (0.95 + 0.1 * rHash(slab * 1.7 + 3.0)), 1.22, rep);
 #endif
       vec3 cc = vec3(0.26, 0.252, 0.236) * tone * clamp(0.55 + 0.45 * diffuseColor.g / 0.06, 0.7, 1.3);
       diffuseColor.rgb = mix(diffuseColor.rgb, cc, conc);
       float dj = (fract(s / 4.5 + 0.5) - 0.5) * 4.5, dl = (fract(lx / lw + 0.5) - 0.5) * lw;
+#ifdef ROAD_RELIEF
+${RELIEF_SLABS}#else
       float j = max(rThin(dj, 0.01, fwidth(dj) * 0.5), rThin(dl, 0.01, fwidth(dl) * 0.5));
       float halo = 1.0 - smoothstep(0.0, 0.12, min(abs(dj), abs(dl)));
       diffuseColor.rgb *= 1.0 - conc * (0.55 * j + 0.12 * halo * (1.0 - smoothstep(0.03, 0.08, fw)));
       rH -= conc * 1.2 * j;
+#endif
       rRough *= mix(1.0, 0.9, conc);
 #ifdef ROAD_WEAR
-      // transverse joints overbanded with tar in stretches (black, glossy, 5 cm: reads further than the sawn cut), and
-      // transverse tining grooves (19 mm) as relief only, gone once a pixel is over 6 mm
-      float tar = rThin(dj, 0.025, fwidth(dj) * 0.5) * step(0.4, rHash(vec2(slab.x, 7.0 + hw))) * conc;
+      // a slab's transverse joint overbanded with tar now and then (black, glossy, 5 cm; slab by slab: across every
+      // lane at once it read as the seam between two pieces of road), and transverse tining grooves (19 mm) as relief
+      // only, gone once a pixel is over 6 mm
+      float tar = rThin(dj, 0.025, fwidth(dj) * 0.5) * step(0.72, rHash(vec2(floor(s / 4.5 + 0.5), slab.y + 7.0 + hw))) * conc;
+#ifdef ROAD_RELIEF
+      tar *= 1.0 - fDeck; // (no joint there to seal)
+#endif
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.02), tar * 0.75);
       rRough *= 1.0 - 0.4 * tar; rH += 0.6 * tar;
       rH += conc * (1.0 - rep) * 0.35 * sin(s * 330.0) * (1.0 - smoothstep(0.003, 0.006, fw));
@@ -180,6 +207,7 @@ ${MARK_DECODE}  float paintWear = 0.0;
       rRough *= 1.0 + 0.12 * rRep;
 #endif
     }
+    rConc = conc;
 #endif
     // ---- resurfaced sections (a transverse joint where one ends) and per-lane paving strips: tone and texture
     float sec = floor((s + hw * 31.0) / 85.0), hs = rHash(vec2(sec, lanes + 0.37));
@@ -195,6 +223,11 @@ ${MARK_DECODE}  float paintWear = 0.0;
     float drip = (1.0 - smoothstep(0.1, 0.38, abs(f))) * max(stopZone, step(1.5, mode) * 0.45); // freeways: all along
     rTrack = clamp(wp * clamp(0.45 + 0.4 * mk, 0.3, 1.0) + drip * 0.8, 0.0, 1.0) * inLanes * box;
     paintWear = wp * inLanes;
+#ifdef ROAD_RELIEF
+    // on concrete the tyres keep their paths clean: what stains a lane is the drip band between them, blotchy along it
+    // (the paths themselves a shade darker with rubber, no more)
+    if (conc > 0.0) rTrack = mix(rTrack, max(0.22 * rTrack, (1.0 - smoothstep(0.25, 0.8, abs(f))) * (0.3 + 0.55 * rN1(s * 0.13 + lane * 5.3, hw + 27.0)) * inLanes * box), conc);
+#endif
 #ifdef ROAD_WEAR
     // ---- lane wear read from the driver's seat: tracks that come and go along the lane, a paler crown between them
     // (both milder on streets), a blotchy oil-drip stripe down the middle (freeways, and before a stop line), tyre
@@ -208,7 +241,11 @@ ${MARK_DECODE}  float paintWear = 0.0;
       float crown = mix(1.0 - smoothstep(0.25, 0.55, abs(abs(f) - 0.42)), 0.25, farX) * (1.0 - lw0);
       float oil = 0.0, oz = max(stopZone, fast) * (1.0 - 0.7 * rRep);
       if (oz > 0.0) oil = mix(1.0 - smoothstep(0.06, 0.3, abs(f + 0.08 * sin(s * 0.11 + lane))), 0.14, farX) * oz * (0.45 + 0.75 * rN1(s * 0.6, lane + 9.0)) * inW;
-      rTrack = clamp(rTrack + (lw0 * (wv - 0.6) * mix(0.3, 0.6, fast) + rub * lw0 * 0.9) * inW, 0.0, 1.0) * (1.0 - 0.7 * rRep);
+      float lwK = mix(0.3, 0.6, fast);
+#ifdef ROAD_RELIEF
+      lwK *= 1.0 - conc;
+#endif
+      rTrack = clamp(rTrack + (lw0 * (wv - 0.6) * lwK + rub * lw0 * 0.9) * inW, 0.0, 1.0) * (1.0 - 0.7 * rRep);
       diffuseColor.rgb *= (1.0 + mix(0.05, 0.1, fast) * crown * inW * (1.0 - conc * 0.5)) * (1.0 - 0.38 * oil);
       rRough *= 1.0 - 0.25 * oil;
       if (fast < 0.5) { // a tar-sealed paving seam 0.3 m inside a lane's right edge, in stretches
@@ -245,6 +282,12 @@ ${RELIEF_MAIN}    }
     rRough *= (1.0 - 0.3 * rTrack) * (rPatchK < 0.0 ? 1.0 + 0.2 * rPatchK : 1.0 + 0.12 * rPatchK);
     // ---- freeway shoulders: older, greyer, rougher asphalt
     float sh = max(shR, shL) * box;
+#ifdef ROAD_CONCRETE
+    sh = mix(sh, 0.7 * box, fLink); // (a ramp off a concrete freeway: one surface from edge to edge, bleached as its shoulders are)
+#endif
+#ifdef ROAD_RELIEF
+    sh *= 1.0 - conc; // (a deck's shoulder is the deck)
+#endif
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.333))) * 1.25, sh);
     rRough *= 1.0 + 0.08 * sh;
     // ---- gutter pan along a kerb: 0.45 m of concrete, joints every 3 m, grime toward the kerb
@@ -291,14 +334,17 @@ ${RELIEF_SURFACE}#ifdef ROAD_DETAIL
           diffuseColor.rgb *= 1.0 - 0.35 * groove * band;
           rH -= 1.5 * groove * band;
         }
+#ifndef ROAD_RELIEF
         float ms = s - (floor(s / 24.0) * 24.0 + 7.5);
         float dk = lx - kk * lw;
         float onDiv = step(1.0, kk) * step(kk, nL - 1.0);
         float rpm = rThin(ms, 0.05, fwidth(ms) * 0.5) * rThin(dk, 0.05, fwidth(dk) * 0.5) * onDiv * box;
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95, 0.94, 0.9), rpm);
         rRough *= 1.0 - 0.75 * rpm; rH += 3.0 * rpm;
+#endif
       }
-      // ---- bridge deck: a steel finger joint every 32 m
+#ifndef ROAD_RELIEF
+      // ---- bridge deck: a steel finger joint every 32 m (with the relief: placed pieces, RoadPieces.js)
       if (fDeck > 0.5) {
         float dd = (fract(s / 32.0 + 0.5) - 0.5) * 32.0;
         float plate = rBand(dd, -0.16, 0.16, aaS), gap = rThin(dd, 0.012, fwidth(dd) * 0.5);
@@ -309,6 +355,7 @@ ${RELIEF_SURFACE}#ifdef ROAD_DETAIL
         rMetal = max(rMetal, 0.6 * plate); rRough *= mix(1.0, 0.5, plate);
         rH += plate * (0.4 - 2.0 * max(gap, teeth));
       }
+#endif
     }
 #endif
 ${MARK_SURFACE}    // ---- a ragged verge where a freeway meets the ground (not on decks; not on streets, where a driveway or side
@@ -392,9 +439,15 @@ ${MARK_SURFACE}    // ---- a ragged verge where a freeway meets the ground (not 
     float d0 = ow > 0.5 || ac > 0.0 ? s - vInt.x - abs(vInt.y) : vInt.z - s - abs(vInt.w);
     float dash = max(rBand(fract(((d0 < 5e4 ? d0 : s) - 5.0) / 12.0), 0.0, 0.25, aaS / 12.0), mkIn * step(0.5, mkCtl) * step(dI, mkL.w + 15.0));
     float kk = floor(lx / lw + 0.5);                                // nearest lane divider
-    float divider = (kk >= 1.0 && kk < nL - 0.5) ? rLine(lx - kk * lw, 0.05, aaA) * dash : 0.0;
+    // (a freeway's lane lines are 15 cm wide, a street's 10; on concrete, white on pale grey, they are painted on a
+    // black band 4 cm wider on each side that runs on for a dash's length after each dash, a contrast marking:
+    // without it six lanes read as one slab from the driver's seat)
+    float dvW = mode > 1.5 ? 0.075 : 0.05, rim = 0.0;
+    float divider = (kk >= 1.0 && kk < nL - 0.5) ? rLine(lx - kk * lw, dvW, aaA) * dash : 0.0;
     // a lane line needs a (nearly) whole lane on both sides: lanes that open or close over a taper lose theirs
-    if (ow > 0.5) divider *= step(0.9 * lw, min(2.0 * ch + eR - kk * lw, kk * lw + eL));
+    float whole = ow > 0.5 ? step(0.9 * lw, min(2.0 * ch + eR - kk * lw, kk * lw + eL)) : 1.0;
+    divider *= whole;
+    if (rConc > 0.0 && kk >= 1.0 && kk < nL - 0.5) rim = rLine(lx - kk * lw, dvW + 0.04, aaA) * max(dash, rBand(fract(((d0 < 5e4 ? d0 : s) - 5.0) / 12.0), 0.25, 0.5, aaS / 12.0)) * whole;
 ${MARK_LANES}    if (ow < 0.5) {
       // two-way: double yellow centre line (two 10 cm lines, 10 cm apart)
       if (lanes >= 2.0) yellow = rLine(ad - 0.1, 0.05, aaA);
@@ -412,7 +465,12 @@ ${MARK_LANES}    if (ow < 0.5) {
       }
     }
     if (pw > 0.1) white = max(white, rLine(ad - ch, 0.05, aaA));     // parking-lane lines
-    else if (mode > 1.5) white = max(white, rLine(ow < 0.5 ? ad - (ch - iR) : lx - 2.0 * ch - eR + iR, 0.075, aaA));
+    else if (mode > 1.5) {
+      float dE = ow < 0.5 ? ad - (ch - iR) : lx - 2.0 * ch - eR + iR;
+      white = max(white, rLine(dE, 0.075, aaA));
+      if (rConc > 0.0) rim = max(rim, rLine(dE, 0.115, aaA));
+    }
+    if (rim > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.022), 0.85 * rim * rConc);
     // bike lanes (a street's shoulder ${F(BIKE.min)} m or wider: RoadNetwork roadStyle, map cycleway): a line at the lanes'
     // edge, before a track a buffer of diagonal hatching, the far line where a parking lane lies beyond, green paint
     // (a track all along, a painted lane before a junction) clear of the gutter pan, a bicycle every 60 m
@@ -440,7 +498,8 @@ ${MARK_CROSSING}      paintWear *= 1.0 - rBand(dI, cw0 - 0.5, st1 + 0.5, aaS) * 
 #ifdef ROAD_WEAR
   // paint ages unevenly: each 12 m dash (and stretch of a solid line) its own wear, thinner in blotches where tyres
   // cross it (metre scale: no fine term), so a lane line is no longer one clean white stripe
-  if (max(white, yellow) > 0.0) wear *= (1.0 - 0.35 * rHash(vec2(floor(s / 12.0), floor(vRoad.x * 0.25) + vRoad.z))) * (0.72 + 0.28 * rN1(s * 0.9, floor(vRoad.x * 2.0)));
+  // (a freeway's lines are kept up: a third of a street's wear)
+  if (max(white, yellow) > 0.0) wear *= mix((1.0 - 0.35 * rHash(vec2(floor(s / 12.0), floor(vRoad.x * 0.25) + vRoad.z))) * (0.72 + 0.28 * rN1(s * 0.9, floor(vRoad.x * 2.0))), 1.0, mode > 1.5 && mode < 2.5 ? 0.67 : 0.0);
 #endif
 #ifdef ROAD_RELIEF
   wear *= 1.0 - rPot; // (no paint left in a pothole)
