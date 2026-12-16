@@ -522,6 +522,11 @@ export class Atmosphere {
     this.envSky = patchSky(new Sky(), ct);
     this.envSky.scale.setScalar(500);
     this.envScene.add(this.envSky);
+    // PMREMGenerator.fromScene makes, compiles and frees its 'PMREM.Background' material on every call: a twin drawn
+    // with the sky (an empty box) keeps that program in use, so a clock's environment step links nothing in play
+    const keep = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ name: 'PMREM.Background', side: THREE.BackSide, depthWrite: false, depthTest: false }));
+    keep.frustumCulled = false;
+    this.envScene.add(keep);
     // sky radiance cube for the post fog (no sun disc, no clouds, no stars)
     this.skyCubeRT = new THREE.WebGLCubeRenderTarget(32, { type: THREE.HalfFloatType, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
     this.skyCubeRT.texture.name = 'skyCube';
