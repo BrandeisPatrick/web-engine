@@ -5,15 +5,18 @@
 Rebuilds one city's set from nothing (the map footprints in samples/public/<city>/map/city.json are the input; the
 models are the module named after the city, atlanta.py (the default) or chicago.py, on the helpers of models.py).
   samples/public/<city>/landmarks/   the game files
-    <name>.glb                one file per landmark, three nodes: <name> (near), <name>.mid, <name>.far
+    <name>.glb                one file per landmark, three nodes: <name> (near), <name>.mid, <name>.far; a landmark
+                              whose record gives `detail` (a triangle budget) has a fourth, <name>.detail: what a
+                              person sees from its sidewalk, drawn only through its dense cluster hierarchy
     tile_<t>_{diff,nor,arm}.jpg   the repeating tiles the files point at (materials.py), beside them: the ones the
                               city's models use
     landmarks.json            per landmark: file, origin, the map records it stands for, height, triangles, bytes;
                               and the distances at which the levels take over. Atlanta's game draws cluster LOD files
                               built from the near levels (tools/cluster-lod.mjs): after a bake run
                               `npm run landmarks:clusters`, which adds their entries again (until then, the three levels)
-    tile_<t>_lit.png          a city whose module sets LIT (New York, Miami): the night mask of each used tile with
-                              windows (materials.paint_lit; landmarks.json names it in tiles.<t>.lit and gives `night`)
+    tile_<t>_lit.png          a city whose module sets LIT (New York, Miami, Atlanta): the night mask of each used
+                              tile with windows (materials.paint_lit; landmarks.json names it in tiles.<t>.lit and
+                              gives `night`); LIT['tiles'] keeps it to the tiles named (Atlanta: only the glow cell)
   <out> (default tools/blender/out/landmarks/ for Atlanta, tools/blender/out/landmarks-<city>/ for another city)
     <name>.glb                as Blender wrote them, before compression (what check() reads)
     stats.json, landmarks.blend, tile_*.jpg
@@ -65,11 +68,16 @@ def node_name(name, lod):
     return name if lod == 'near' else f'{name}.{lod}'
 
 
+def levels_of(name):
+    """A landmark's levels: the three, and `detail` for one whose record gives that level's triangle budget."""
+    return LEVELS + (('detail',) if 'detail' in models.LANDMARKS[name] else ())
+
+
 def build_all(mats):
     out = {}
     for name, L in models.LANDMARKS.items():
         out[name] = {}
-        for lod in LEVELS:
+        for lod in levels_of(name):
             m = L['build'](lod)
             if m.roofs_down():
                 raise ContractError(f'{name} {lod}: {m.roofs_down()} roof faces look down (wrong winding)')
@@ -92,13 +100,13 @@ def export(objects, path):
 def check(name, path):
     """One landmark's file: every level against the contract. Returns its figures; raises listing every broken rule."""
     L = models.LANDMARKS[name]
-    budgets = models.BUDGETS[L['kind']]
+    budgets = dict(models.BUDGETS[L['kind']], detail=L.get('detail'))
     js, acc, _ = read_glb(path)
     nodes = {nd.get('name'): nd for nd in js['nodes']}
     bad, figs = [], {}
-    if set(nodes) != {node_name(name, lod) for lod in LEVELS} or len(js['scenes'][0]['nodes']) != len(nodes):
-        bad.append(f'nodes {sorted(nodes)}: expected the three levels, unnested')
-    for lod in LEVELS:
+    if set(nodes) != {node_name(name, lod) for lod in levels_of(name)} or len(js['scenes'][0]['nodes']) != len(nodes):
+        bad.append(f'nodes {sorted(nodes)}: expected its levels, unnested')
+    for lod in levels_of(name):
         nd = nodes.get(node_name(name, lod))
         if not nd:
             continue
@@ -151,7 +159,7 @@ def write_game(out, tiles, used):
         export_game.compress(path)
         js, _, rest = read_glb(path)
         # gltfpack may move primitives two levels share into a child node of each; no node may gain a transform
-        if {nd.get('name') for nd in js['nodes'] if 'name' in nd} != {node_name(name, lod) for lod in LEVELS} or any(
+        if {nd.get('name') for nd in js['nodes'] if 'name' in nd} != {node_name(name, lod) for lod in levels_of(name)} or any(
                 k in nd for nd in js['nodes'] for k in ('translation', 'rotation', 'scale', 'matrix')):
             raise ContractError(f'{name}: gltfpack changed the nodes')
         used = [m['name'] for m in js['materials']]
@@ -185,7 +193,9 @@ def manifest(stats, sizes, used):
             origin_is=L['origin_is'], height=L['height'], replaces=dict(name=L['replaces'], records=len(rs)),
             footprint_radius=round(max(max(abs(v) for v in stats[name][lod]['bbox'][k][::2]) for lod in LEVELS
                                        for k in ('min', 'max')), 1),
-            triangles={lod: stats[name][lod]['triangles'] for lod in LEVELS}, bytes=sizes[name + '.glb'])
+            triangles={lod: stats[name][lod]['triangles'] for lod in levels_of(name)}, bytes=sizes[name + '.glb'])
+        if 'detail' in L:                           # the node tools/cluster-lod.mjs builds its dense hierarchy from
+            recs[name]['detail'] = node_name(name, 'detail')
     doc = dict(about=f'Hand-built landmarks of the {models.CITY.title()} map (tools/blender/landmarks/landmarks.py). Frame: the bake '
                      'frame of map/city.json (x east, z south), metres, y up; a model is placed at its origin on the '
                      'ground with no rotation and stands in for every map record with the name in replaces.',
@@ -201,11 +211,11 @@ def manifest(stats, sizes, used):
 def night_layer(out, used, sizes, doc):
     """A city whose module sets LIT: the night masks of its used tiles (materials.paint_lit) beside the game files,
     named in landmarks.json (tiles.<t>.lit) with the night layer's settings (`night`); the set's size again."""
-    for t, path in materials.paint_lit(out, used).items():
+    for t, path in materials.paint_lit(out, [t for t in used if t in LIT.get('tiles', used)]).items():
         shutil.copy(path, PUBLIC)
         sizes[os.path.basename(path)] = os.path.getsize(path)
         doc['tiles'][t]['lit'] = materials.lit_file(t)
-    doc['night'] = dict(LIT, about='tiles.<t>.lit: R window glass, G a number per window, B the light (< 0.5 warm, '
+    doc['night'] = dict({k: v for k, v in LIT.items() if k != 'tiles'}, about='tiles.<t>.lit: R window glass, G a number per window, B the light (< 0.5 warm, '
                         'to 0.9 cool, 1 always on in the vertex colour); the game lights them by the city\'s night factor')
     sizes['total'] = sum(v for k, v in sizes.items() if k != 'total')
     if sizes['total'] > DOWNLOAD:
@@ -234,7 +244,7 @@ def main():
         path = os.path.join(out, name + '.glb')
         export(list(lv.values()), path)
         stats[name] = check(name, path)
-        print(f'{name:16s}' + ''.join(f'{stats[name][lod]["triangles"]:>7}' for lod in LEVELS))
+        print(f'{name:16s}' + ''.join(f'{stats[name][lod]["triangles"]:>7}' for lod in levels_of(name)))
     print('check: all', len(stats), 'landmarks pass at every level')
     used = used_tiles(stats)
     sizes = write_game(out, tiles, used)
