@@ -35,7 +35,7 @@ the query. A model that replaces an older one (a car, a landmark) is not behind 
 | Car | The crew-cab pickup the player drives, to the finish of Miami's hero car, with a level a phone can draw | `pilot/truck` |
 | Road | Depth: covers and grates with rims, patches with a lip, worn kerbs, a gutter with what collects in it | `pilot/road` |
 | Landmark | The twin tower from the street: its entrance, its first storeys, its crown | `pilot/landmark` |
-| Day and night | A time setting on the start and pause cards in every city, and a clock that can run | `pilot/time` |
+| Day and night | A time setting on the start and pause cards in every city, and a clock that can run: with `?pilot` the clock runs by default (`atlantaClock` in `samples/atlanta-drive/dress.js`; a day in about 24 minutes) | `pilot/time` |
 
 ## The fixed views
 

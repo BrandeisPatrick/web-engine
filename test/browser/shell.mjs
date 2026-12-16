@@ -19,7 +19,9 @@
 //      game has sound, the start tap asks for fullscreen and the landscape lock; in play the HUD panels, the touch
 //      controls and the pause button do not overlap and stay inside the safe area, the touch buttons are at least 44 px,
 //      RST is 30 px or more from GAS and from the pause button, the HUD text is at least 7 px; the pause card's targets
-//      are at least 44 px tall.
+//      are at least 44 px tall. The city kit's "Time of day" (samples/shared/city-game.js): a select on the start card and
+//      on the pause card with the six choices and a "Clock running" switch; a pick moves the hour (night: the lamps
+//      on, the moon up), is saved, and a reload with ?t=noon shows noon (the link wins) with the saved pick kept.
 // Screenshots of the start card (desktop, 375 px, phone sideways) and the pause card go to --out=<dir> (default: the
 // OS temp folder).
 // Needs Chrome and the GPU: run it through the machine's GPU lock.
@@ -282,7 +284,7 @@ try {
         font = Math.min(font, s);
       }
       const card = sh.state === 'title' ? sh.startCard : sh.state === 'paused' ? sh.pauseCard : null;
-      const targets = card ? [...card.querySelectorAll('button,a[href],input')].filter(shown).map((e) => ({ id: e.textContent.trim().slice(0, 16) || e.id, ...box(e.matches('.ui-shell-sw') ? e.closest('.ui-shell-row') : e) })) : [];
+      const targets = card ? [...card.querySelectorAll('button,a[href],input,select')].filter(shown).map((e) => ({ id: e.textContent.trim().slice(0, 16) || e.id, ...box(e.matches('.ui-shell-sw') ? e.closest('.ui-shell-row') : e) })) : [];
       return { safe, controls, hud, font, card: card && box(card), main: card && box(sh.state === 'title' ? sh.startButton : sh.resumeButton), targets,
         sound: !!document.querySelector('.ui-shell-card.show .ui-shell-snd'), state: sh.state };
     };
@@ -322,6 +324,22 @@ try {
       check(`${tag}: pause card targets at least 44 px tall`, tiny.length === 0, list(tiny));
       if (w === 844) await page.screenshot({ path: path.join(out, 'pause-card-phone-844.png') });
     }
+    // the Time of day: shown on both cards, a pick moves the hour and is saved, the link wins over it
+    const TOD = () => {
+      const g = window.__sample.game, a = g.world.atmo, sel = (id) => document.getElementById(id);
+      return { start: !!(sel('ui-shell-time-start') && g.shell.startCard.contains(sel('ui-shell-time-start'))), pause: !!(sel('ui-shell-time') && g.shell.pauseCard.contains(sel('ui-shell-time'))),
+        options: sel('ui-shell-time') ? [...sel('ui-shell-time').options].map((o) => o.value).join(',') : '', value: sel('ui-shell-time') && sel('ui-shell-time').value,
+        clock: !!sel(`ui-shell-${g.clock.key}`), hours: a.hours, dark: a.darkness, saved: JSON.parse(localStorage.getItem('atlanta-drive.settings') || '{}').values || {} };
+    };
+    let t = await page.evaluate(TOD);
+    check('time of day: a select on the start and the pause card, six choices, a clock switch', t.start && t.pause && t.options === 'city,morning,noon,golden,dusk,night' && t.clock, JSON.stringify(t));
+    await page.selectOption('#ui-shell-time', 'night'); await sleep(300);
+    t = await page.evaluate(TOD);
+    check('time of day: Night moves the hour and is saved', Math.abs(t.hours - 22) < 0.01 && t.dark > 0.9 && t.saved.time === 'night', `${t.hours} h, darkness ${t.dark.toFixed(2)}, saved ${t.saved.time}`);
+    await page.goto(page.url().replace(/\?.*$/, '') + '?t=noon');
+    await page.waitForFunction(() => window.__sample && window.__sample.ready, null, { timeout: 240000 });
+    t = await page.evaluate(TOD);
+    check('time of day: ?t=noon wins over the saved Night, which stays saved', Math.abs(t.hours - 13) < 0.01 && t.value === 'night' && t.saved.time === 'night', `${t.hours} h, select ${t.value}`);
     check('phone: no errors', errors.length === 0, errors.slice(0, 3).join(' | '));
     await ctx.close();
   }

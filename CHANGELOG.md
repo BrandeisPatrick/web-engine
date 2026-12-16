@@ -1,6 +1,21 @@
 # Changelog
 
 ## Unreleased
+- Day and night in every city (the city kit, `samples/shared/city-game.js`): a "Time of day" on the start and pause
+  cards (the city's own hour, Morning, Noon, Golden hour, Dusk, Night; saved; `?time=` / `?t=` still win) and a "Clock
+  running" switch (saved, default still; Atlanta's `?pilot` runs it by default; `?clock=<minutes a day>`): a day in about
+  24 minutes, slower round sunrise and sunset, the hour small on the corner map. Everything that depends on the hour
+  follows it in play: lamps, windows, signs, the car's and traffic's lamps, the moon's shadow schedule, exposure and
+  grade. The desktop tier of Atlanta and Chicago makes its clustered lights at every hour and switches its lamps with
+  the hour (the pool by day, the cluster after dark: before, the hour chose once at load). The other side of the day is
+  compiled under the loading bar by a warm-up of its own, so crossing dusk compiles nothing. A day city's dusk is its
+  sunset plus 0.65 h (Atlanta 19.25 h as before; Chicago 18.55 h, was 19.25 h, nearly night under its own sun). New
+  York's night stars and facade light follow the hour (they were read once from `?t=night`). Miami's 1 to 4 keys are
+  gone (the setting is the one way). New: `GameShell.addSelect(key, label, options, { start })` and `startSide()`;
+  `Atmosphere.setTime(h, { async, env })` for a clock's small steps (the horizon read back behind a fence: 0.1 to 0.3 ms
+  in place of 15 to 25 ms waiting on the GPU; the environment map every 8th step). `tools/checks/shots.mjs --time=`
+  picks the hour on the pause card. `VITE_CACHE_DIR` gives a dev server its own pre-bundled deps (worktrees sharing one
+  `node_modules` re-optimised each other's).
 - The pilot region (docs/PILOT.md): one part of downtown Atlanta, Peachtree Street from Andrew Young International
   Boulevard to the park, is finished first on both tiers before anything is spread over a city. `atlanta-drive/?pilot`
   starts there; its fixed views are `tools/checks/data/atlanta-pilot-cars.json` and `atlanta-pilot-shots.json`.
