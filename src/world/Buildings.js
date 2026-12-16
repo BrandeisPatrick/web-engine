@@ -726,6 +726,9 @@ if (fGlass > 0.5) { material.specularColor = fSpec; material.specularF90 = 1.0; 
   reflectedLight.indirectDiffuse *= aoI;
   reflectedLight.indirectSpecular *= aoI * fEnv;
 #ifdef FACADE_MASSING
+#ifdef ENGINE_LIGHT_VOLUME
+  fSky = mix(fSky, 1.0, engineLvK); fBounce *= 1.0 - engineLvK; // in a baked box the stored light holds the canyon's share (render/LightVolume.js)
+#endif
   reflectedLight.indirectDiffuse *= fSky * mix(vec3(1.0), vec3(1.12, 1.0, 0.84), fBounce);
   reflectedLight.indirectSpecular *= mix(1.0, fSky, 0.5 - 0.5 * fGlass); // glass mirrors the sky it sees, however little
 #endif

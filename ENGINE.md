@@ -672,6 +672,20 @@ Two paths, chosen per `PostFX` instance; the forward path is the default and ren
   `cl.setSpot(i, x, y, z, range, r, g, b, decay, dx, dy, dz, cosInner, cosOuter, near = 0)`; `near` (m, 0.25 m steps)
   fades the light in along the axis over its first `near` m (a luminaire's housing: the pole beside the head stays
   dark) and needs decay < 8.
+- **Stored light for baked regions** (`render/LightVolume.js`; unfinished, a trial: what is proved and what is
+  not is in [docs/LIGHT_VOLUME.md](docs/LIGHT_VOLUME.md)): inside a baked box the lit built-in materials take their indirect
+  light from a 3D texture of points in the air (8 bytes a point: the sky five of its sides see, three components of
+  the light the surroundings send back by the hour), in place of the hemisphere light and the environment's diffuse
+  part; the environment's mirror part is kept only where the mirrored ray would see sky. A `MapWorld` option,
+  `lightVolume: { regions: [BASE + 'atlanta/light/peachtree'], tier: 'desktop' | 'mobile', edge: 32 }`
+  (`world.lightVolume`; up to four boxes): the module is loaded only then (it is not in the render layer's index), its
+  code goes into three's light chunks before the materials compile, its files (`<region>-<tier>.json` and the data
+  file that names) are fetched at the first played frame, and until they arrive, outside the boxes (a blend over
+  `edge` metres) and at night the light is the engine's own. `world.lightVolume.enabled = false` switches it off live.
+  A material with its own stand-in for sky occlusion tests `#ifdef ENGINE_LIGHT_VOLUME` and scales it by
+  `1.0 - engineLvK` (the facades' canyon term in `world/Buildings.js`). The files are made by
+  `tools/checks/light-bake.mjs` (docs/CHECKS.md) and must be baked again when the region's streets, buildings or
+  trees change. In the demos: Atlanta with `?pilot&light` only, until it has passed its check against the reference.
 - **Cascades and PCSS** (`shadowCascade.js`, `shadowKernel.js`, `Atmosphere`): `shadows.cascades` 1-4 (middle
   cascades `sunMid` / `sunMid2` between the near `sun` and the far `sunFar`, round-robin map updates), `kernel:
   'pcss'` (8-tap blocker search on the packed map, penumbra from receiver - blocker, 12-tap rotated compare disc),
