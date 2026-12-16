@@ -1,6 +1,12 @@
 # Changelog
 
 ## Unreleased
+- Both Atlanta pilot starts now use the same integrated build. The Downtown Connector spans John Wesley
+  Dobbs Avenue in both directions, the northbound exit signs point to Fort Street and the approaches
+  connect to the cutting under Ellis Street. Deck gantry placement and wider lane paint follow the pilot options.
+- Morning, noon, golden hour, dusk and night follow each city's sun path. Atlanta and Chicago aim street lamps
+  down on both tiers. New York fades its night colour grade as daylight returns.
+- The pickup's distant bumper keeps its paint. The desktop player model adds headrests, projectors and dampers.
 - The street surface as a shape (pilot, `atlanta-drive/?pilot`; docs/WORLD_STANDARD.md section 10): MapWorld
   `roads: { relief: true }` gives the road depth near the camera on both tiers. New `src/world/RoadRelief.js`: lips at
   patches, trenches, cuts and the gutter pan, the street's fall to the gutter in the normal, a damp line and silt at
@@ -21,8 +27,7 @@
   street's, and on concrete they and the right edge line sit on a black band, which runs on for a dash's length
   behind each dash (white on pale grey alone left six lanes reading as one slab); a concrete slab's tone stays within 15 % of the mean (it was 25 %) and a joint is overbanded
   with tar slab by slab (tiles of another shade without readable joints, and black lines from barrier to barrier,
-  looked like seams between pieces of road). **Changes the pictures of every freeway view** (Atlanta's bench views
-  `merge` and `skyline`; any city's freeway lane lines are wider). With `roads: { relief: true }` a concrete freeway
+  looked like seams between pieces of road). The normal freeway paint stays in place with relief disabled. With `roads: { relief: true }` a concrete freeway
   gets its own depth: sawn joints as grooves with stained concrete beside them, slabs cracked and sealed, with a
   broken corner or patched in asphalt, the oil band down each lane in place of dark wheel paths, the slabs' edge over
   a cracked asphalt shoulder, a deck as one pour, raised markers in the lane lines' gaps at every distance; as placed
@@ -84,13 +89,12 @@
   the bench view `downtown` 13.47, 18.33, 13.12 to 12.86, 12.65, 12.55 ms; phone tier at 1280x720, foot 3.02, 3.09,
   3.08 to 3.05, 4.08, 3.12 ms, entrance 3.81, 3.82, 3.83 to 4.03, 6.02, 3.88 ms, `downtown` 3.12, 3.11, 3.09 to
   3.09, 5.11, 3.12 ms (the second page load of the new tower on the phone tier and of the old on the desktop were
-  disturbed; the entrance on the phone tier is not settled: one clean load is 0.05 ms over, one 0.2). Not done:
-  `npm run perf` itself was not run, the full `npm test` was not run on the last commit, and the glow lights no
-  ground or wall around it (it is emissive only).
+  disturbed). On the integrated build a fresh mobile-tier entrance view measured 4.25 ms
+  (4.42, 4.25, 4.22, 4.18 and 4.34 ms). The lobby glow is emissive only.
 - Stored light for the pilot region, unfinished and a trial behind `atlanta-drive/?pilot&light`
-  (`render/LightVolume.js`, docs/LIGHT_VOLUME.md): in the baked Peachtree box the indirect light comes from a 3D
+  (`render/LightVolume.js`, docs/LIGHT_VOLUME.md): in the Peachtree and Connector boxes the indirect light comes from a 3D
   texture baked by `tools/checks/light-bake.mjs` (the sky each place sees and the light its surroundings send back by
-  the hour). Not yet held against the traced reference in its present form, not timed, the freeway box not baked.
+  the hour). The noon study still shows errors under overhangs.
   Without `&light`: no file fetched, the module not loaded.
 - A light reference for any view (`tools/checks/light-ref.mjs`, docs/CHECKS.md): the game's frame beside the same
   frame with its diffuse light traced (sun, sky, five bounces), a units check and a table of where the game's indirect

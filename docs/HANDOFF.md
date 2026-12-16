@@ -1,5 +1,11 @@
 # Hand-off: the pilot region
 
+**Integration update, 16 December 2026.** The six branches now run together in a local preview.
+See [PILOT.md](PILOT.md) for the two starts and the [lighting study](stories/15-street-light.md) for the
+remaining experiment. The dated handoff below records the starting point. No release or deployment is implied.
+
+## Original handoff
+
 Written 16 December 2026 for the agent that takes over. Work stopped in the middle: **nothing here is merged, accepted
 by the owner, released or deployed.** Read this page, then [PILOT.md](PILOT.md) (the region, the bar, the switch, the
 fixed views), [AGENTS.md](../AGENTS.md) and [CHECKS.md](CHECKS.md).
