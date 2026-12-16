@@ -4,5 +4,12 @@
  {"name": "curve", "car": [252, 338, 206]},
  {"name": "park", "car": [186, 474, 23]},
  {"name": "avenue", "car": [408.1, 291.8, 3.5]},
- {"name": "cross", "car": [345, 100.5, 270]}
+ {"name": "cross", "car": [345, 100.5, 270]},
+ {"name": "fw-south-in", "car": [961, 37, 148]},
+ {"name": "fw-south-open", "car": [1087, 382, 172]},
+ {"name": "fw-south-deck", "car": [1098, 590, 183]},
+ {"name": "fw-north-deck", "car": [1126, 670, 6]},
+ {"name": "fw-north-open", "car": [1126, 400, 356]},
+ {"name": "fw-exit", "car": [976, 127, 176]},
+ {"name": "fw-under", "car": [1060, 564.9, 91.2]}
 ]

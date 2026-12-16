@@ -94,15 +94,17 @@ const LOOKS = DEFAULT_LOOKS.map((L) => (L.el >= 3 && L.el <= 18 ? { ...L, haze: 
 // the trees of the South-East (willow and water oaks, magnolias, crape myrtles, dogwoods, loblolly pines) with twig
 // cards baked in Blender (tools/blender/vegetation/leaf_cards.py) and, where the tier allows, the hero level near the car;
 // on the desktop tier the real buildings' designs (map/designs.json, Buildings.js style.designs; ?nodesign: none)
-export async function atlantaWorld({ camera, S, desk, flag }) {
+export async function atlantaWorld({ camera, S, desk, flag = () => false, params = new URLSearchParams() }) { // the dev pages pass no query
   const leaves = new Image();
   leaves.src = `${ATL}trees/leaf-cards.webp`;
   const [, designs] = await Promise.all([leaves.decode(), desk && !flag('nodesign') ? fetch(`${ATL}map/designs.json`).then((r) => r.json()) : null]);
   return {
     vegetation: { species: 'southeast', leaves, hero: S.atl.treeHero, max: S.atl.trees },
     atmosphere: { camera, shadows: S.shadows, looks: LOOKS, cloudStyle: 'lit', lowSunEnv: true, maxCasterHeight: S.atl.casterHeight },
-    // Fort Street at Edgewood Avenue, northbound (bake frame); ?pilot: the pilot region (docs/PILOT.md), southbound
-    spawn: { at: flag('pilot') ? { x: 265.6, z: 118, heading: Math.PI } : { x: 1155.5, z: 650, heading: -0.046 } },
+    // Fort Street at Edgewood Avenue, northbound (bake frame); ?pilot: the pilot region (docs/PILOT.md), southbound on
+    // Peachtree Street, or with ?pilot=highway southbound on the Downtown Connector
+    spawn: { at: params.get('pilot') === 'highway' ? { x: 943.6, z: 17.1, heading: -2.5 }
+      : flag('pilot') ? { x: 265.6, z: 118, heading: Math.PI } : { x: 1155.5, z: 650, heading: -0.046 } },
     buildings: { style: { ...ATL_STYLE, designs } },
     pbrSize: S.atl.pbrSize,
     roads: ATL_ROADS,

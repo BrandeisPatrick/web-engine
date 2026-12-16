@@ -19,10 +19,19 @@ Avenue (one way), west on Andrew Young International Boulevard (one way). In it:
 at the start, the round glass hotel (`tower-cylinder`) across the street, the researched buildings of Peachtree Street
 (`map/designs.json`), shop fronts, street trees and the park at the south end.
 
+**The freeway part** (the owner, the same afternoon: "I want to include a section of highway"). The Downtown Connector
+from the Andrew Young International Boulevard bridge south to Edgewood Avenue, 700 m of both carriageways 650 m east
+of Peachtree Street: the box x 880 to 1200, z -40 to 760. Southbound it runs under two street bridges (Andrew Young
+International Boulevard, Ellis Street), over John Wesley Dobbs Avenue on a short deck, then over Auburn and Edgewood
+Avenues on a 160 m viaduct; with it the exit ramp down to John Wesley Dobbs Avenue, the northbound exit to Fort Street
+and the on-ramp from it, and the streets under the decks. Two streets join the two parts, both two-way: John Wesley
+Dobbs Avenue (from Peachtree Street at the curve to the ramps) and Auburn Avenue (from the park, under the viaduct).
+They are the way between the parts, not part of the bar.
+
 ## The switch
 
 `atlanta-drive/?pilot` starts the car in the region (Peachtree Street at Andrew Young International Boulevard,
-southbound) and turns the pilot's features on. **A pilot feature is off without `?pilot` until the owner accepts it:**
+southbound; `?pilot=highway`: on the Connector, southbound, before the first bridge) and turns the pilot's features on. **A pilot feature is off without `?pilot` until the owner accepts it:**
 the shipped look, the bench pictures and the timings stay as they are. A feature is an option of its own module
 (`roads: { relief: true }`), set for the pilot in one place, `samples/atlanta-drive/dress.js`; nothing in `src/` reads
 the query. A model that replaces an older one (a car, a landmark) is not behind the switch: there is one copy of it.
@@ -36,13 +45,15 @@ the query. A model that replaces an older one (a car, a landmark) is not behind 
 | Road | Depth: covers and grates with rims, patches with a lip, worn kerbs, a gutter with what collects in it | `pilot/road` |
 | Landmark | The twin tower from the street: its entrance, its first storeys, its crown | `pilot/landmark` |
 | Day and night | A time setting on the start and pause cards in every city, and a clock that can run: with `?pilot` the clock runs by default (`atlantaClock` in `samples/atlanta-drive/dress.js`; a day in about 24 minutes) | `pilot/time` |
+| Freeway | What stands beside and over the freeway part: every deck edge with its barrier, bridges and the viaduct that read as built things from above and below, guide signs where a driver expects them, planted embankments. Its surface belongs to Road, its light to Light | `pilot/freeway` |
 
 ## The fixed views
 
 Every change is judged from the same places, before and after, on both tiers, at the city's own hour, noon and night:
 
 ```bash
-# from the chase camera: start, shops, curve, park, avenue, cross
+# from the chase camera: start, shops, curve, park, avenue, cross; on the freeway part: fw-south-in, fw-south-open,
+# fw-south-deck, fw-north-deck, fw-north-open, fw-exit, fw-under (Auburn Avenue under the viaduct)
 node tools/checks/street-shots.mjs atlanta-drive tools/checks/data/atlanta-pilot-cars.json <out>/car --query="&pilot"
 # on foot: tower-foot, tower-top, hotel-foot, walk, park-corner
 node tools/checks/shots.mjs atlanta-drive tools/checks/data/atlanta-pilot-shots.json <out>/cam --query="&pilot"
