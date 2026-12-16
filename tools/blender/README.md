@@ -36,6 +36,13 @@ each checked and then meshopt-compressed by gltfpack (`npm ci` installs it; abou
 names, materials and extras kept); add the type to `MODEL_CARS` in `tools/asset-registry.mjs` and run
 `npm run catalog`. Variants of one script: a .blend per type, or one .blend with a root node per type.
 
+A car may carry a fourth file for the car the player drives, `player.glb`: the same car built with its small parts and
+finer rounds (`pickup.py --player`, `pickup_detail.FINE`), written by `export_game.py -- --car <type> --player` (that
+file only; at most 200,000 triangles). The desktop tier draws it for the driven car and nothing else; traffic and
+phones draw the hero level, so a phone downloads no more for it. Name the type in `PLAYER`
+(`samples/shared/city-car.js`) and end its `MODEL_CARS` line with `'player'`. `tools/checks/car-ab.mjs` shows the car
+in the game against its older files and measures the frame (docs/CHECKS.md).
+
 The two lower levels are built for their distance, not only collapsed (a collapse of the whole car dents the panels,
 tears the lamps and leaves the wheels out of round):
 
@@ -95,7 +102,14 @@ these before committing new model files.
   reversing; without, the inner third of each tail lamp). The wheel's `Tyre Tread`, `Tyre Wall` and `Brake Disc` carry UVs laid out as the
   engine's own wheel (`lib/wheel.py`), and the loader gives them the atlas tread, sidewall and disc.
   Free: `Trim Black`, `Gloss Black`, `Chrome`, `Lens`, `Lens Red` (the clear lamp covers, named without "Glass"
-  on purpose), `Reflector`, `Tyre`, `Rim`, `Rim Dark`, `Caliper`, `Interior`, `Leather`, `Underbody`.
+  on purpose), `Reflector`, `Tyre`, `Rim`, `Rim Dark`, `Caliper`, `Interior`, `Leather`, `Underbody`, and any other
+  name (the pickup's `Badge`, `Rubber`, `Mesh`, `Bedliner`).
+- A material can name its surface in the engine's vehicle atlas (`src/world/Vehicles.js`, drawn on the player's GPU,
+  nothing downloaded): `tile=(t, per)` in the script's material table (`lib/kit.py` writes the custom properties
+  `tile` and `per`, exported as the glTF material's extras). The tile repeats `per` times a metre, laid by each
+  face's main axis, and brings its shade and its relief: 4 fluted lens, 5 prisms, 6 fabric, 7 plastic grain, 11
+  sprayed liner, 12 ribbed rubber, 13 perforated mesh, 14 leather. A part under half a metre with a tile takes the
+  sill's road dirt.
   No node may be named `*Emblem*` (the loader hides it).
 - Materials are plain Principled settings (colour, metallic, roughness, coat, emission, alpha): no image
   textures and no procedural nodes, so everything survives the glTF export.
