@@ -1424,8 +1424,10 @@ tier without clustered lamps by day (Atlanta, Chicago) makes the cluster anyway 
 with the headlights a cluster spot). The other side of the day (night by day, day by night) is drawn under the loading
 bar by a warm-up of its own (its defines and lights are not an `engine.warmUp` state's), so crossing dusk or dawn
 compiles nothing (`test/browser/played-frame.mjs` counts it). The clock moves the sky, sun and fog every 1/120 h
-(`Atmosphere.setTime(h, { async: true })`: the horizon read back behind a fence, 0.1 to 0.3 ms; a synchronous read
-waits for the GPU's frame, 15 to 25 ms) and makes the environment map again every 8th step (about 4 ms). New York's
+(`Atmosphere.setTime(h, { async: true })`, 0.1 to 0.3 ms: the horizon colour from `atmo.horizonTable()`, every quarter
+hour read back once under the loading bar or when the clock is switched on; any read back in play waits for every
+frame queued before it, 15 to 25 ms and 300 ms with vsync off, even behind a fence) and makes the environment map
+again every 8th step (about 4 ms; PMREM's background program is kept in use, so it links nothing). New York's
 night (the sun 12 to 20 degrees down and lower) adds a few stars and takes the sky's share of its facade light to 0.3,
 in play too (`followHour`, `samples/nyc-night/dress.js`); its `duskLooks` carries the night keyframes from -20
 degrees. Miami's 1 to 4 keys are gone: the setting is the one way.

@@ -12,8 +12,9 @@
   sunset plus 0.65 h (Atlanta 19.25 h as before; Chicago 18.55 h, was 19.25 h, nearly night under its own sun). New
   York's night stars and facade light follow the hour (they were read once from `?t=night`). Miami's 1 to 4 keys are
   gone (the setting is the one way). New: `GameShell.addSelect(key, label, options, { start })` and `startSide()`;
-  `Atmosphere.setTime(h, { async, env })` for a clock's small steps (the horizon read back behind a fence: 0.1 to 0.3 ms
-  in place of 15 to 25 ms waiting on the GPU; the environment map every 8th step). `tools/checks/shots.mjs --time=`
+  `Atmosphere.setTime(h, { async, env })` for a clock's small steps (0.1 to 0.3 ms: the horizon colour from
+  `atmo.horizonTable()`, read back once while nothing is played, in place of a read back that waits on the GPU, 15 to
+  300 ms; the environment map every 8th step, PMREM's background program kept so it links nothing). `tools/checks/shots.mjs --time=`
   picks the hour on the pause card. `VITE_CACHE_DIR` gives a dev server its own pre-bundled deps (worktrees sharing one
   `node_modules` re-optimised each other's).
 - The pilot region (docs/PILOT.md): one part of downtown Atlanta, Peachtree Street from Andrew Young International

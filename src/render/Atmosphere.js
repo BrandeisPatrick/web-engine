@@ -13,9 +13,10 @@
 //   (legacy: new Atmosphere(scene, renderer, opts) followed by atmo.build())
 //   atmo.update(cameraPos, dt?)    per frame: sky follows the camera, clouds drift, cascades + flare follow
 //   atmo.setTimeOfDay(hoursOrPreset) / atmo.setTime(hours, { async, env })
-//   (a clock's small steps in play: async, the horizon colour behind the fog and the hemisphere light read back from the
-//   GPU without a wait, the last one meanwhile (a synchronous read waits for the GPU to finish the frame before, 15-25
-//   ms); env: false keeps the environment map, made again only every few steps)
+//   (a clock's small steps in play: async, the horizon colour behind the fog and the hemisphere light taken from
+//   atmo.horizonTable(), made once while nothing is played (every quarter hour of the day in one read back, about
+//   50 ms): any read back in play waits for every frame queued before it, 15-25 ms, 300 ms with the GPU behind; env:
+//   false keeps the environment map, made again only every few steps)
 //   atmo.darkness (0 day .. 1 night), atmo.windowGlow (night emissive factor), atmo.sunDir, atmo.sunColor,
 //   atmo.fogColor, atmo.fogParams (post fog), atmo.skyCube, atmo.version (bumps on every time change)
 //   atmo.scatterDir / atmo.scatterColor: the light the post fog's forward-scatter glow and the volumetric pass use;
@@ -804,8 +805,9 @@ export class Atmosphere {
 
   /**
    * @param {number} hours
-   * @param {{ async?: boolean, env?: boolean }} [o]  async: the horizon sampled without a GPU wait (header); env
-   *   false: the environment map (PMREM, 4 ms of main thread) kept from the last time
+   * @param {{ async?: boolean, env?: boolean, table?: boolean }} [o]  async: the horizon from horizonTable() when it
+   *   is made, no read back (header); env false: the environment map (PMREM, 4 ms of main thread) kept from the last
+   *   time; table: (horizonTable) neither the sky cube nor the horizon
    */
   setTime(hours, o = {}) {
     this.hours = ((hours % 24) + 24) % 24;
@@ -889,8 +891,8 @@ export class Atmosphere {
     const eu = this.envSky.material.uniforms;
     const envWarm = eu.uEnvWarm.value;
     eu.uDisc.value = 0; eu.uClouds.value = 0; eu.uEnvWarm.value = 0;
-    if (this.renderer) this.cubeCam.update(this.renderer, this.envScene);
-    const hor = o.async && this.horizon ? this._horizonLater() : this.sampleHorizon();
+    if (this.renderer && !o.table) this.cubeCam.update(this.renderer, this.envScene);
+    const hor = o.table ? this.horizon : o.async && this._horTable ? this._horizonAt(this.hours) : this.sampleHorizon();
     eu.uDisc.value = 1; eu.uClouds.value = 1; eu.uEnvWarm.value = envWarm;
     this._applyHorizon(hor);
     this.fog.density = this.fogDensity[0] + this.fogDensity[1] * this.darkness;
@@ -922,55 +924,55 @@ export class Atmosphere {
     this.hemi.color.copy(hn).lerp(new THREE.Color(0.5, 0.66, 1.0), 0.5 + 0.3 * this.darkness);
   }
 
-  // setTime({ async }): the horizon of this hour read back without a wait and applied when it lands (version bumps);
-  // meanwhile the last one. One read at a time
-  _horizonLater() {
-    if (!this._horPending) {
-      this._horPending = this.sampleHorizon(true).then((c) => { this._horPending = null; this._applyHorizon(c); this.version++; }, () => { this._horPending = null; });
-    }
-    return this.horizon;
-  }
-
   /**
-   * The horizon's mean colour (8 views of the sky); async: a promise of it, read back without a GPU wait.
-   * @param {boolean} [async]
-   * @returns {any}
+   * The horizon of every `step` hours of the day in one read back (the clock's setTime({ async }) interpolates it):
+   * call it while nothing is played (under the loading bar, a pause). Made once; the hour is put back.
+   * @param {number} [step]
    */
-  sampleHorizon(async = false) {
-    if (async) { // one target, eight viewports, read into a pixel buffer behind a fence (no call that waits on the GPU)
-      const r = this.renderer, gl = r.getContext(), S = 16, rt = this._horRT || (this._horRT = new THREE.WebGLRenderTarget(S * 8, S, { type: THREE.FloatType, depthBuffer: false }));
-      const cam = this._horCam || (this._horCam = new THREE.PerspectiveCamera(60, 1, 0.1, 1000)), prevRT = r.getRenderTarget();
+  horizonTable(step = 0.25) {
+    const r = this.renderer;
+    if (!r || this._horTable) return;
+    const h0 = this.hours, n = Math.round(24 / step), S = 16, eu = this.envSky.material.uniforms, prevRT = r.getRenderTarget();
+    const rt = new THREE.WebGLRenderTarget(S * 8, S * n, { type: THREE.FloatType, depthBuffer: false }), cam = new THREE.PerspectiveCamera(60, 1, 0.1, 1000);
+    rt.scissorTest = true;
+    for (let i = 0; i < n; i++) {
+      this.setTime(i * step, { env: false, table: true });
+      const warm = eu.uEnvWarm.value;
+      eu.uDisc.value = 0; eu.uClouds.value = 0; eu.uEnvWarm.value = 0; // as sampleHorizon sees the sky
       for (let k = 0; k < 8; k++) {
         const a = (k / 8) * Math.PI * 2;
         cam.lookAt(Math.cos(a), -0.02, Math.sin(a));
-        rt.viewport.set(k * S, 0, S, S);
+        rt.viewport.set(k * S, i * S, S, S);
+        rt.scissor.copy(rt.viewport); // a render clears only its own view
         r.setRenderTarget(rt);
         r.render(this.envScene, cam);
       }
-      const buf = new Float32Array(S * S * 32), pbo = this._horPBO || (this._horPBO = gl.createBuffer());
-      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pbo);
-      gl.bufferData(gl.PIXEL_PACK_BUFFER, buf.byteLength, gl.STREAM_READ);
-      gl.readPixels(0, 0, S * 8, S, gl.RGBA, gl.FLOAT, 0);
-      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
-      r.setRenderTarget(prevRT);
-      const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-      gl.flush();
-      return new Promise((ok, no) => {
-        const poll = () => {
-          const st = gl.clientWaitSync(sync, 0, 0);
-          if (st === gl.TIMEOUT_EXPIRED) { setTimeout(poll, 4); return; }
-          gl.deleteSync(sync);
-          if (st === gl.WAIT_FAILED) { no(new Error('horizon read failed')); return; }
-          gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pbo);
-          gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, buf);
-          gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
-          let sr = 0, sg = 0, sb = 0, n = 0;
-          for (let i = 0; i < buf.length; i += 4) if (isFinite(buf[i]) && isFinite(buf[i + 1]) && isFinite(buf[i + 2])) { sr += buf[i]; sg += buf[i + 1]; sb += buf[i + 2]; n++; }
-          ok(n ? new THREE.Color(sr / n, sg / n, sb / n) : this.horizon);
-        };
-        setTimeout(poll, 4);
-      });
+      eu.uDisc.value = 1; eu.uClouds.value = 1; eu.uEnvWarm.value = warm;
     }
+    const buf = new Float32Array(S * 8 * S * n * 4);
+    r.readRenderTargetPixels(rt, 0, 0, S * 8, S * n, buf);
+    r.setRenderTarget(prevRT);
+    rt.dispose();
+    const row = S * 8 * S * 4, table = [];
+    for (let i = 0; i < n; i++) {
+      let sr = 0, sg = 0, sb = 0, m = 0;
+      for (let j = i * row; j < (i + 1) * row; j += 4) if (isFinite(buf[j]) && isFinite(buf[j + 1]) && isFinite(buf[j + 2])) { sr += buf[j]; sg += buf[j + 1]; sb += buf[j + 2]; m++; }
+      table.push(m ? new THREE.Color(sr / m, sg / m, sb / m) : new THREE.Color(0.6, 0.65, 0.7));
+    }
+    this._horTable = { step, table };
+    this.setTime(h0);
+  }
+
+  _horizonAt(h) { // horizonTable, between its two hours
+    const { step, table } = this._horTable, f = h / step, i = Math.floor(f) % table.length;
+    return table[i].clone().lerp(table[(i + 1) % table.length], f - Math.floor(f));
+  }
+
+  /**
+   * The horizon's mean colour (8 views of the sky, read back: a wait for the GPU).
+   * @returns {THREE.Color}
+   */
+  sampleHorizon() {
     const r = this.renderer;
     const out = new THREE.Color(0.6, 0.65, 0.7);
     if (!r) return out; // headless: a neutral horizon
@@ -1151,7 +1153,6 @@ export class Atmosphere {
     for (const l of this.cascadeLights) l.dispose();
     if (this.shadowCache) this.shadowCache.dispose();
     if (this.envRT) this.envRT.dispose();
-    if (this._horRT) { this._horRT.dispose(); this.renderer.getContext().deleteBuffer(this._horPBO); }
     if (this.skyCubeRT) this.skyCubeRT.dispose();
     if (this.pmrem) this.pmrem.dispose();
     if (this.cloudAtlas) this.cloudAtlas.texture.dispose();

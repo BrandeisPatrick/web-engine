@@ -447,10 +447,11 @@ async function boot(game, tag) {
   shell.addToggle(clock.key, 'Clock running');
   let follow = false; // (settings.on calls at once with the value: the link's hour stays until the player picks)
   shell.settings.on('time', (v) => { if (follow) setHour(v); });
-  shell.settings.on(clock.key, (v) => { if (follow) { clock.running = !!v; showHour(); } });
+  shell.settings.on(clock.key, (v) => { if (follow) { clock.running = !!v; if (v) atmo.horizonTable(); showHour(); } }); // switched in a pause
   follow = true;
   // a day in clock.dayMinutes (24), at 40 % of the pace with the sun within 2 deg of the horizon, back to the full
-  // pace by 12 deg; the sky, sun and fog move every STEP hours of the clock (the horizon read back without a GPU wait),
+  // pace by 12 deg; the sky, sun and fog move every STEP hours of the clock (the horizon from Atmosphere.horizonTable, made
+  // under the loading bar or when the clock is switched on: no read back in play),
   // the environment map every ENV_STEPS steps (Atmosphere.setTime async, env)
   const STEP = 1 / 120, ENV_STEPS = 8;
   let clockAcc = 0, clockN = 0;
@@ -652,7 +653,7 @@ async function boot(game, tag) {
   // the other side of the day, warmed up first (by day the night's lamps, lights and the programs they make; by night the
   // day's): an hour crossing dusk or dawn in play then compiles nothing. A warm-up of its own: the engine's warm-up states
   // compile a material as it is after them, and the hour changes defines and the light set (not on a bench page)
-  if (!bp.enabled) { const h = atmo.hours; setHour(atmo.darkness > 0.3 ? 'noon' : 'night'); await engine.warmUp(); setHour(h, { async: true }); }
+  if (!bp.enabled) { const h = atmo.hours; setHour(atmo.darkness > 0.3 ? 'noon' : 'night'); await engine.warmUp(); if (clock.running) atmo.horizonTable(); setHour(h); }
   // warm-up states: motion blur on; the sun's lens flare on screen (its programs draw only when the sun is in view:
   // Atlanta linked three of them 32 s into a drive); the look's own (dress `warm`)
   const states = [...((D && D.warm) || [])];
