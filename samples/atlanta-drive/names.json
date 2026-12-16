@@ -5,7 +5,7 @@
   "places": [
     { "id": "aurelian-plaza", "kind": "office", "name": "Aurelian Bank Plaza", "short": "AURELIAN", "reverse": true, "records": { "name": "Bank of America Plaza", "at": [404, -1143], "r": 30 }, "landmark": "tower-spire", "brand": "aurelian-bank" },
     { "id": "granite-trust-tower", "kind": "office", "name": "Granite Trust Tower", "short": "GRANITE TRUST", "reverse": true, "records": { "name": "Truist Plaza Building", "at": [365, -234], "r": 50 }, "landmark": "tower-stepped", "brand": "granite-trust" },
-    { "id": "whitlock-tower", "kind": "office", "name": "Whitlock Tower", "short": "WHITLOCK", "colors": ["#e9e2cf", "#6d1f2a"], "records": { "name": "191 Peachtree Tower", "at": [347, 178], "r": 60 }, "landmark": "tower-twin" },
+    { "id": "whitlock-tower", "kind": "office", "name": "Whitlock Tower", "short": "WHITLOCK", "colors": ["#e9e2cf", "#6d1f2a"], "records": { "name": "191 Peachtree Tower", "at": [347, 178], "r": 60, "top": 204.3 }, "landmark": "tower-twin" },
     { "id": "rondelle-hotel", "kind": "hotel", "name": "The Rondelle Hotel", "short": "RONDELLE", "colors": ["#c7d0d8", "#1b6f7a"], "records": { "name": "The Westin Peachtree Plaza, Atlanta", "at": [189, 129], "r": 25 }, "landmark": "tower-cylinder" },
     { "id": "state-capitol", "kind": "government", "name": "State Capitol", "short": "CAPITOL", "colors": ["#d4af37", "#2a3b55"], "records": { "name": "The Georgia State Capitol", "at": [217, 1288], "r": 20 }, "landmark": "capitol" },
     { "id": "varenne-stadium", "kind": "stadium", "name": "Varenne Motors Stadium", "short": "VARENNE", "records": { "name": "Mercedes-Benz Stadium", "at": [-961, 573], "r": 20 }, "landmark": "stadium", "brand": "varenne" },

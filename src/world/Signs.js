@@ -252,7 +252,9 @@ export class Signs {
   /**
    * Each place's name near the top of its tallest map record (signs.json places' records: the world's data, bake frame
    * shifted by world.offset), on the record's two widest walls that face apart, the letters' height a fifth of the wall's
-   * width up to 7 m; records under 30 m tall get none. Returns the number placed.
+   * width up to 7 m; records under 30 m tall get none. A place whose records give `top` (metres above the ground)
+   * hangs its name under that height instead of the record's: a tower whose crown stands back from its walls
+   * (Atlanta's twin tower: the name on its parapet). Returns the number placed.
    */
   crowns(world) {
     const B = (world.data.buildings || []).filter((b) => b && b.p && b.p.length > 2 && b.h > 30), off = world.offset || { x: 0, z: 0 }, faces = [];
@@ -282,7 +284,7 @@ export class Signs {
       const gy = world.getGroundHeight(...mid(p)) ?? 0;
       for (const e of pick) {
         const w = Math.min(e.L * 0.8, 7 * aspect), h = w / aspect, mx = (e.a[0] + e.c[0]) / 2, mz = (e.a[1] + e.c[1]) / 2;
-        const y = gy + top.h - h / 2 - Math.max(1.2, h * 0.4);
+        const y = gy + (K.top ?? top.h) - h / 2 - Math.max(1.2, h * 0.4);
         const s = { cell, mode: M.CROWN, back: new THREE.Color(0, 0, 0), light: lin('#ffffff') };
         faces.push(this._face(mx + e.nx * 0.35, y, mz + e.nz * 0.35, e.nz, -e.nx, w, h, s, hashKey(pl.id), FAR, 1.4));
       }
