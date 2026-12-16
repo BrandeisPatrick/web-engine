@@ -8,14 +8,16 @@
 // --minimap also saves the whole corner-map canvas; --time=<choice> picks the hour on the pause card's "Time of day" (the
 // menu path: city, morning, noon, golden, dusk, night) before the shots, where --query="&t=" sets it by link.
 // Compare two runs with pictures.mjs (diff, sheet).
-//   node tools/checks/shots.mjs <page | city> <shots.json> <out-prefix> [--query="&t=13"] [--time=night] [--minimap] [--quality=mobile] [--size=WxH] [--stream]
+//   node tools/checks/shots.mjs <page | city> <shots.json> <out-prefix> [--query="&t=13"] [--time=night] [--minimap] [--quality=mobile] [--size=WxH] [--stream] [--ms=N]
+// --minimap also saves the whole corner-map canvas; --ms=N also times each view (N bench runs of 24 frames as played,
+// their median and the runs: a measurement, so the main queue under quiet.sh; at a bench size, --size=2268x1473).
 import fs from 'node:fs';
 import path from 'node:path';
 import { isMain } from '../cli.mjs';
 import { openPage, parseArgs } from './lib.mjs';
 
 /** Take the shots; resolves the files written. */
-export async function takeShots(pageId, shots, prefix, { query = '', time = '', minimap = false, quality = 'desktop', size = '1280x800', stream = false } = {}) {
+export async function takeShots(pageId, shots, prefix, { query = '', time = '', minimap = false, quality = 'desktop', size = '1280x800', stream = false, ms = 0 } = {}) {
   fs.mkdirSync(path.dirname(path.resolve(prefix)), { recursive: true });
   const { page, errors, close } = await openPage(pageId, `bench=1&size=${size}&quality=${quality}${stream ? '' : '&nostream=1'}&notraffic${query}`, { size: size.split('x').map(Number) });
   const files = [];
@@ -50,6 +52,10 @@ export async function takeShots(pageId, shots, prefix, { query = '', time = '', 
       files.push(f);
       const i = await page.evaluate(() => window.__sample.info()); // one more frame of the same view: its counts
       console.log('shot', sh.name, `${i.drawCalls} draws ${i.triangles} triangles`);
+      if (ms) {
+        const r = await page.evaluate((n) => Array.from({ length: n }, () => window.__sample.bench(24)), ms), s = [...r].sort((a, b) => a - b);
+        console.log('ms', sh.name, s[s.length >> 1].toFixed(2), `(${r.map((v) => v.toFixed(2)).join(' ')})`);
+      }
     }
     if (errors.length) console.log('page errors:', errors.slice(0, 5).join(' | '));
   } finally { await close(); }
@@ -58,7 +64,7 @@ export async function takeShots(pageId, shots, prefix, { query = '', time = '', 
 
 if (isMain(import.meta.url)) {
   const a = parseArgs(), [pageId, shotsFile, prefix] = a._;
-  if (!prefix) { console.log('usage: node tools/checks/shots.mjs <page | city> <shots.json> <out-prefix> [--query=&t=13] [--time=night] [--minimap] [--quality=mobile] [--size=WxH] [--stream]'); process.exit(1); }
-  await takeShots(pageId, JSON.parse(fs.readFileSync(shotsFile, 'utf8')), prefix, { query: typeof a.query === 'string' ? a.query : '', time: typeof a.time === 'string' ? a.time : '', minimap: !!a.minimap, quality: a.quality, size: a.size, stream: !!a.stream });
+  if (!prefix) { console.log('usage: node tools/checks/shots.mjs <page | city> <shots.json> <out-prefix> [--query=&t=13] [--time=night] [--minimap] [--quality=mobile] [--size=WxH] [--stream] [--ms=N]'); process.exit(1); }
+  await takeShots(pageId, JSON.parse(fs.readFileSync(shotsFile, 'utf8')), prefix, { query: typeof a.query === 'string' ? a.query : '', time: typeof a.time === 'string' ? a.time : '', minimap: !!a.minimap, quality: a.quality, size: a.size, stream: !!a.stream, ms: Number(a.ms) || 0 });
   process.exit(0);
 }

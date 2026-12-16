@@ -68,6 +68,15 @@ MATS = {
     'GraniteRoseStone': dict(tile='stone', tu=3.2, tv=3.2, color=(0.66, 0.47, 0.40)),
     # its crowns from far away: a bay of the piers tile for each column, one "floor" the height of the colonnade
     'GraniteRoseCrown': dict(tile='piers', tu=9.36, tv=40.6, color=(0.66, 0.47, 0.40)),
+    # its street fronts and crowns: a frieze of small square grilles (the punched tile, a cell 1.8 x 1.6 m), a polished
+    # plinth, brick paving in the porch and the loggia, bronze door and window metal, brass pulls, the lit crown
+    'GraniteRoseGrille': dict(tile='punched', tu=3.6, tv=3.2, color=(0.66, 0.47, 0.40)),
+    'GraniteRosePlinth': dict(color=(0.40, 0.27, 0.23), cell=(1, 0), tu=4.0, tv=4.0),
+    'PavingBrick':      dict(tile='stone', tu=1.6, tv=1.6, color=(0.50, 0.29, 0.22)),
+    'BronzeDark':       dict(color=(0.16, 0.115, 0.07), cell=(0, 1), tu=4.0, tv=4.0),
+    'Brass':            dict(color=(0.72, 0.55, 0.25), cell=(0, 1), tu=4.0, tv=4.0),
+    'CrownGlow':        dict(color=(0.62, 0.45, 0.24), cell=(1, 1), tu=4.0, tv=4.0),      # lit at night (the glow cell)
+    'LobbyWall':        dict(color=(0.42, 0.31, 0.18), cell=(1, 1), tu=4.0, tv=4.0),      # a lobby's walls and ceiling, lit
     # the round hotel: 1.3 m panes, 3.02 m floors, mirror glass with a slight bronze tint
     'GlassBronze':     dict(tile='mirror', tu=5.2, tv=12.08, color=(0.58, 0.34, 0.17)),
     'GlassBronzeDeep': dict(tile='mirror', tu=5.2, tv=12.08, color=(0.34, 0.20, 0.10)),

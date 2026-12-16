@@ -31,7 +31,9 @@
 //     --node        the level to build from (default: the file's name, the landmarks' near level)
 //     --manifest    a landmark set (landmarks.json): every landmark's near level, its `clusters` entry written (file,
 //                   levels, clusters, triangles, root error, bytes, build ms); `--dense=id:N,...` those landmarks also
-//                   as <id>-dense.clod.glb, tessellated N times first, in `dense`. A Blender bake of the set rewrites
+//                   as <id>-dense.clod.glb, tessellated N times first, in `dense`; a landmark with a `detail` node (a
+//                   modelled fourth level: Atlanta's twin tower) has its dense file built from that, untessellated.
+//                   A Blender bake of the set rewrites
 //                   landmarks.json without these entries (the game then draws the three levels): run it again after
 //                   one (`npm run landmarks:clusters` for Atlanta)
 //   import { buildClusterLOD, readGlb, levelMesh } from './cluster-lod.mjs'   (test/cluster-lod.mjs)
@@ -466,11 +468,12 @@ if (isMain(import.meta.url)) {
   });
   if (help || (!files.length && !opts.manifest)) { console.log('usage: node tools/cluster-lod.mjs <file.glb ...> [--node=name] [--out=file] [--tessellate=N] [--manifest=landmarks.json [--dense=id:N,...]]'); process.exit(help ? 0 : 1); }
   const row = (r) => console.log(`${r.file}: ${r.levels.length} levels, ${r.clusters} clusters, ${r.groups} groups, triangles ${r.triangles.finest} finest / ${r.triangles.roots} at the roots (error ${r.rootError} m) / ${r.triangles.all} in all, ${(r.bytes / 1024).toFixed(1)} KiB, ${r.ms} ms\n  per level: ${r.levels.map((l, i) => `${i}: ${l.clusters} cl ${l.triangles} tri ${l.error} m`).join(', ')}`);
-  if (opts.manifest) { // every landmark's near level; the --dense ones also tessellated, as <id>-dense
+  if (opts.manifest) { // every landmark's near level; its detail level, or for the --dense ones the near level tessellated, as <id>-dense
     const man = JSON.parse(fs.readFileSync(opts.manifest, 'utf8')), dir = path.dirname(opts.manifest);
     const dense = Object.fromEntries((opts.dense || '').split(',').filter(Boolean).map((d) => d.split(':')).map(([id, n]) => [id, +n]));
-    for (const [id, L] of Object.entries(man.landmarks)) for (const [key, tess, suffix] of [['clusters', 0, ''], ...(dense[id] ? [['dense', dense[id], '-dense']] : [])]) {
-      const r = await clusterFile(path.join(dir, L.file), { node: L.nodes ? L.nodes.near : id, tessellate: tess, out: path.join(dir, `${id}${suffix}.clod.glb`) });
+    for (const [id, L] of Object.entries(man.landmarks)) for (const [key, tess, suffix, node] of [['clusters', 0, '', L.nodes ? L.nodes.near : id],
+      ...(L.detail ? [['dense', 0, '-dense', L.detail]] : dense[id] ? [['dense', dense[id], '-dense', L.nodes ? L.nodes.near : id]] : [])]) {
+      const r = await clusterFile(path.join(dir, L.file), { node, tessellate: tess, out: path.join(dir, `${id}${suffix}.clod.glb`) });
       L[key] = { file: r.file, ...(tess && { tessellate: tess }), levels: r.levels.length, clusters: r.clusters, triangles: r.triangles, rootError: r.rootError, bytes: r.bytes, ms: r.ms };
       row(r);
     }
