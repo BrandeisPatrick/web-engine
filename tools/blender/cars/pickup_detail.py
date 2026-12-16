@@ -3,11 +3,13 @@
 openings(skin), bed_openings(bed_skin)   outlines pickup.cut_skin() cuts into the cab and the bed: headlamp covers,
                       the grille, the vents under the lamps; the tail lamp covers round the bed's rear corners
 wing_seam()           the shut line under the headlamp, between the wing and the nose panel
-build_front(skin)     lamp units behind the headlamp covers, grille tub with its bars, vents, the front bumper
-                      (centre recess with the plate, fog lamp pockets), valance, skid plate, tow hooks
-build_rear(bed_skin)  tail lamp units, tailgate (pressed panel, handle, top cap), the step bumper (plate recess,
-                      corner steps, step pads), hitch receiver
-build_bed()           front wall, ribbed floor, wheel-well boxes, tie-down cleats
+build_front(skin)     lamp units behind the headlamp covers, the grille (a perforated mesh, blades, a spine with
+                      the maker's word), vents, the painted front bumper (centre recess with the plate, fog lamp
+                      pockets, black under its edge), valance, skid plate, tow hooks
+build_rear(bed_skin)  tail lamp units (light pipe, brake fins, amber and reversing cells), the tailgate (a pressed
+                      sheet with a rolled top lip, the handle in a sunk bezel, the word, a top cap), the painted
+                      step bumper (pad, plate recess, reflectors, black where it tucks under), hitch receiver
+build_bed()           front wall, ribbed floor, wheel-well boxes, tie-down cleats, rail caps
 build_exterior(...)   wheel-arch flare bands, mirrors on arms, door handles, wipers, aerial, the third brake
                       light's housing, side steps, mud flaps
 build_underside()     floors, frame rails, axles and differential, propshaft, tank, exhaust, spare wheel, liners
@@ -18,6 +20,10 @@ build_cabin(...)      trim inside the pillars and roof (glass cut out), back pan
 Outlines that wrap a corner are guide points dropped onto the skin: ('f', x, z) front view, ('r', x, z) rear
 view, ('s', y, z) side view; guides() turns them into the coordinates of the cutting view.
 The builders shared with the saloon (bucket, bar, slats, lathe, rounded_box ...) come from saloon_detail.
+FINE (pickup.py --player) is the level for the car the player drives: fine(a, b) picks a there and b on the hero
+level, which leaves out what only a camera beside the car sees (sensors, the lock, stake pockets, chain loops, the
+flank marks, the letters' sides, rounds on the seats) and keeps what the chase camera sees. MAKER is the invented
+word; the raised letters (letters()) are one object, `pickup_word`, which the lower levels leave out.
 """
 import math
 
@@ -403,7 +409,7 @@ def rear_bumper():
     pad_x, kind, rings, under = 0.80, [], [], []
     for (x, _), (_, out, _) in zip(line, frames):
         ax = abs(x)
-        a = BUMPER_R * (0.10 + 0.90 * max(0.0, -out.y) ** 3)
+        a = BUMPER_R * (0.16 + 0.84 * max(0.0, -out.y) ** 2)
         o = lambda k: a * (1 - k / BUMPER_R)                    # k behind the face where the bumper is full depth  # noqa: E731
         pad = 0.004 if ax <= pad_x + 1e-6 else 0.0
         ring = [(-0.012, zt + pad), (o(0.052), zt + pad), (o(0.048), zt), (o(0.030), zt), (o(0.012), zt - 0.005),
@@ -446,7 +452,8 @@ def tailgate():
     px, pz0, pz1, pr = PRESS
     hx, hz0, hz1 = POCKET
     step, edge, lip = fine(0.0075, 0.03), pr + PRESS_W + 0.004, fine(6, 3)
-    roll = fine([0.003, GATE_EDGE], [GATE_EDGE])             # lines in from the gate's edge, for its roll
+    roll = fine([0.003, GATE_EDGE], [])                      # lines in from the gate's edge, for its roll (the hero
+    #                                                          level's edge is square: a sliver of roll would sparkle)
     half = grid_lines([0.0, hx, GX, *(GX - e for e in roll)], [(px - edge, px + 0.004)], step, 0.16)
     xs = [-x for x in half[:0:-1]] + half
     zs = grid_lines([GZ0, GZ0 + 0.032, GZ0 + 0.056, hz0, hz1, GZ1, *(GZ0 + e for e in roll), *(GZ1 - e for e in roll)]
@@ -456,7 +463,7 @@ def tailgate():
 
     def face(x, z):
         e = min(GX - abs(x), z - GZ0, GZ1 - z)                   # the edge rolls back
-        return gate_y(x, z) + (GATE_EDGE - math.sqrt(max(0.0, GATE_EDGE ** 2 - (GATE_EDGE - e) ** 2)) if e < GATE_EDGE else 0.0)
+        return gate_y(x, z) + (GATE_EDGE - math.sqrt(max(0.0, GATE_EDGE ** 2 - (GATE_EDGE - e) ** 2)) if roll and e < GATE_EDGE else 0.0)
 
     verts = [(x, face(x, z), z) for z in zs for x in xs]
     faces, slot = [], []
@@ -554,9 +561,9 @@ def build_rear(skin):
     # ---- the step bumper with its valance, parking sensors and plate lamps; the hitch; the plate in its recess
     y_face = S.BED_R - BUMPER_R
     bumper = rear_bumper() + hitch(y_face)
+    for x in (-0.79, 0.79):
+        bumper.append(rounded_box('reflector', (0.105, 0.008, 0.030), (x, y_face + 0.001, 0.602), 'Reflector', 0.003))
     if FINE:
-        for x in (-0.79, 0.79):
-            bumper.append(rounded_box('reflector', (0.105, 0.008, 0.030), (x, y_face + 0.001, 0.602), 'Reflector', 0.003))
         for x in (-0.62, -0.33, 0.33, 0.62):
             bumper.append(lathe('sensor', [(0.0005, 0.0025), (0.010, 0.0025), (0.013, 0.0)], 10, (x, y_face - 0.007, 0.655), -Y,
                                 'Gloss Black'))
