@@ -64,7 +64,7 @@ tears the lamps and leaves the wheels out of round):
   underside, the plates are one quad each, and what is too small to see (handles, wipers, aerial, interior) goes.
 
 All eight cars at once, each Blender after the other: `tools/blender/build_cars.sh [build|export|views|all] [type ...]`
-(`RUN=<wrapper>` for a shared machine's queue). `views` runs `level_views.py`: each level as the engine draws it, from
+(`RUN=<wrapper>` for a shared machine's queue; the pickup's `player.glb` is built and exported with it). `views` runs `level_views.py`: each level as the engine draws it, from
 the views a driver has of another car, and both levels of a switch at the switch distance (`sw18`, `sw50`); look at
 these before committing new model files.
 

@@ -13,8 +13,7 @@
 //     [--out=dir] [--only=new] [--time [--rounds=2] [--repeats=5]]
 import fs from 'node:fs';
 import path from 'node:path';
-import { launchChrome, startVite, resolvePage, loadSample, watchErrors } from '../../test/browser/playwright.config.mjs';
-import { outDir, parseArgs, repoRoot } from './lib.mjs';
+import { launchChrome, startVite, resolvePage, loadSample, watchErrors, outDir, parseArgs, repoRoot } from './lib.mjs';
 
 /** The views round the car: camera and target as [right, up, forward] metres from the middle of its wheelbase on the ground, and the lens. */
 export const VIEWS = {
