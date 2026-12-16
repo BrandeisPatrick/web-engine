@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- A light reference for any view (`tools/checks/light-ref.mjs`, docs/CHECKS.md): the game's frame beside the same
+  frame with its diffuse light traced (sun, sky, five bounces), a units check and a table of where the game's indirect
+  light is most wrong. A dev tool: nothing in `src/` changes.
 - The pilot region (docs/PILOT.md): one part of downtown Atlanta, Peachtree Street from Andrew Young International
   Boulevard to the park, is finished first on both tiers before anything is spread over a city. `atlanta-drive/?pilot`
   starts there; its fixed views are `tools/checks/data/atlanta-pilot-cars.json` and `atlanta-pilot-shots.json`.

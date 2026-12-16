@@ -37,6 +37,7 @@ system temp folder. Coordinates are the bake frame: metres from the map's centre
 | What does this place look like from here? | `node tools/checks/shots.mjs <city> tools/checks/data/<city>-shots.json <prefix>` | the pictures | about 1 min; GPU, second lane | Every before/after of the round |
 | What does a driver see on this street (signs, shop fronts, lights), from the game's own chase camera? | `node tools/checks/street-shots.mjs <page \| city> <shots.json> <prefix> [--query="&time=dusk"] [--quality=mobile] [--close] [--aim] [--traffic]` (`--close`: four more pictures per shot from 2 to 20 m, the kerb, the wall beside the car, the road surface and the driver's eye; `--aim`: pictures on foot of the surfaces nearest the car, the sidewalk, a wall, a tree's bark and a lawn, each from 3 and 8 m; `--traffic`: the moving cars and the near car models stay; a shot: `{ "name", "car": [x, z, heading] }`, `{ "name", "start": true }` or `{ "name", "shops": k }`, the k-th street with the most shop fronts; `"road": true` puts the car on the nearest street's centre line, `"look": [x, z]` turns it toward a point; the place used is printed, to pin for the after pictures) | the pictures, the same places before and after | about 1 min a page; GPU | The shop signs: New York at night and Atlanta at dusk |
 | What do the micro detail's layers look like (sand, blades, bark, wood)? | `node tools/checks/micro-layers.mjs <out.png> [--size=512]` | a picture: per layer, lit, its albedo factor, its second value | about 30 s; GPU | Bark that read as snake skin |
+| How much of what a view lacks is light, and how much models and textures? | `node tools/checks/light-ref.mjs <out> [--query="&pilot&t=noon"] [--views=shops,walk] [--tag=noon]` | A (the game's frame) beside B (the same frame, its diffuse light traced), the units check and the table of the game's indirect light over the traced one | about 2 min a view; GPU, second lane with `GPU_LIMIT=1400`, and 8 CPU threads | The pilot's light reference |
 | How much did a picture change? | `node tools/checks/pictures.mjs diff a.png b.png [change.png]`, `... sheet spec.json` | `changed` near 0 % for "nothing should change" | seconds; Chrome | The test picture that differed between loads |
 | Can a car drive every ramp, bridge and main street? | `node tools/checks/drive.mjs <city> tools/checks/data/<city>-routes.json [--only=a,b]` | `all N route(s) clean` (no hits, no falls, every route done) | 1 min load, then about 30 s a route; GPU, second lane | The bridge work in Atlanta |
 | Does the traffic flow, or jam in a junction? | `node --import ./test/helpers/dom-shim.mjs tools/checks/traffic-flow.mjs <city> [--at=x,z] [--src=dir]` | measurements, no verdict: before and after a change on the same points and seeds, nothing worse | about 20 s a 10-minute run, three runs; no | "Every Midtown drive queues on Boulevard" (the divided roads' junctions) |
@@ -339,6 +340,41 @@ wrote .../pics/sheet.png
 sheet's spec: `{"out": "sheet.png", "title": "...", "size": 480, "panels": [{"label": "top", "src": "atl-top.png"},
 {"label": "Connector", "src": "atl-connector.png", "crop": [0.25, 0.25, 0.5, 0.5]}]}`, paths beside the spec; `"cols"`: panels
 a row (they wrap), `"aspect": true`: each panel the crop's own shape (else square).
+
+### `tools/checks/light-ref.mjs`: the same frame with traced light
+
+For each view (`VIEWS` in the file: the pilot's `shops`, `cross`, `walk`, `tower-foot`) it holds the settled frame and
+takes **A**, the game's frame, and **B**, the same frame with only the diffuse light replaced by traced light (the sun
+with traced visibility, the sky with true occlusion, five bounces): same albedo, specular, exposure, tone mapping and
+post. Nothing in `src/` changes: the lit materials get a chained `onBeforeCompile` whose uniform switches between the
+game's light, a probe output (view position, normals, the albedo and the diffuse light the shader computed, in six
+float targets) and the traced light read back by `gl_FragCoord`. The triangles are the ones the vertex shaders really
+place (transform feedback of `gl_Position` at every draw, so instancing, quantised and shader-made geometry come
+along; a BatchedMesh by its own matrices), within `--near` metres and the large ones out to 1500 m;
+`tools/checks/light-ref-trace.cpp` (built with `clang++` on the first run; `trace --selftest` checks it against five
+analytic cases) traces the irradiance at the pixels' own positions. **B2** is B with the game's eye adaptation left
+free, **B3** is B with one exposure factor so the frame meters as A did (the factor is printed in stops). The screen
+AO pass is off in B, B2 and B3: the traced light carries its own occlusion. Sample:
+
+```text
+UNITS CHECK (open flat plane; traced / game) {"ratio":[1.0139,1.0438,1.0382],"ratioLum":1.0366,"sunRatioLum":1}
+shops gathered: 1139306 triangles kept of 3943870 (1083137 in the view's own pass), 510 draws, 49 materials
+shops ground in shade   {"pixels":291760,"ratio":5.65,"median":5.8,"p10":3.46,"p90":11.73,"colour":[0.99,1,0.98],"skySeen":0.18}
+```
+
+**The units check** puts a flat plane 700 m over the city, where nothing shades it, and compares the game's own sun
+and sky on it with the traced ones on an empty scene: within a few percent, or nothing else is worth reading (the
+traced sky is the game's environment map times its intensity plus the hemisphere light's sky half; the sun disc drawn
+in that map is taken out and its energy given to the sun). **The table** is the game's indirect diffuse light over the
+traced one by kind of surface (`ratio`: of the sums; the median and the 10th and 90th percentile per pixel; `colour`:
+the ratio per channel over the ratio of the luminance; `skySeen`: the cosine-weighted share of the sky a pixel sees).
+**Read B knowing its limits:** a leaf card stops a ray with a fixed chance (`--leaf`, 0.5) and passes a fixed share of
+what it reflects to its far side (`--through`, 0.7): stand-ins, so trees and the ground under them are the least sure
+part; glass and metal send light on as if matt; a pixel's rays start 2 cm off its surface (a decal layer under it would
+else shade it); cut-out overlays (decals, sign faces) and blended materials (glass, stains, the car's contact shadow) are not
+in the traced scene and keep the game's light, as do the unlit materials it lists. The sheets:
+`node tools/checks/pictures.mjs sheet <out>/<tag>-<view>/sheet.json`; `parts.png` there shows the sky seen, the sun
+seen, the game's indirect light and the traced one.
 
 ### `tools/checks/drive.mjs`: can a car drive it?
 
