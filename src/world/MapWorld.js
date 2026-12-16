@@ -51,6 +51,8 @@ import { makeFacadeTextures, loadPbrTextures, PBR } from './FacadeTextures.js';
 import { BuildingBuilder, TileBuildingBuilder, BuildingHeights, createFacadeMaterials, releaseTileBuffers } from './Buildings.js';
 import { TileStreamer } from './TileStreamer.js';
 import { RoadNetwork, createRoadMaterial, RBIT, SolidBuf, deckTop, boxOf } from './RoadNetwork.js';
+import { createRoadRelief } from './RoadRelief.js';
+import { RoadPieces } from './RoadPieces.js';
 import { createWalkMaterial, walkStyle, LAWN, layoutLot, lotDetail, GroundDecals, treePits } from './Ground.js';
 import { GROUND } from './standard.js';
 import { Props } from './Props.js';
@@ -185,7 +187,10 @@ export class MapWorld {
    * @param {object} [o.roads]  RoadNetwork options ({ deckHolds, cut, bridgeRules, bascule }, rail: the tracks' decks, RailDecks.js: true, or 'steel' for steel girders) and the road surface's (RoadMaterial.js: detail = false
    *   for a phone's cheaper surface, freeway: 'concrete' for concrete motorways, wear: true for worn roads, markings:
    *   the city's marking style, 'nyc' or 'atlanta' (RoadMarkings.js MARKING_STYLES: crosswalks, bus lanes, box hatching);
-   *   cut: true, or { at: [x, z] }: the bake-frame point the cutting's cells are laid from (the bake centre by default))
+   *   cut: true, or { at: [x, z] }: the bake-frame point the cutting's cells are laid from (the bake centre by default),
+   *   relief: true for a street surface with depth (WORLD_STANDARD 10: lips at patches and cuts, the crown and gutter as
+   *   a shape, cracking and potholes from a relief layer drawn at load, RoadRelief.js; manhole covers, valves and kerb
+   *   inlets as placed pieces in place of the flat ones, RoadPieces.js, world.pieces))
    * @param {object} [o.buildings]  BuildingBuilder options ({ style, baseGrid (or tileSize: m), detailGrid (or cellSize: m), lodDist, detailFloors, maxWindows, windowShadows,
    *        kit: loadBuildingKit's, with style.massing (or style.kit 'upper': above the ground floor only): the facade kit on the street walls near the car, world.buildingKit })
    * @param {object} [o.props]  Props options ({ seed, streets, signStyle })
@@ -207,7 +212,8 @@ export class MapWorld {
    * @param {object} [o.ground]  the ground where the driver looks (Ground.js, WORLD_STANDARD 7): { walk: a WALK_STYLES
    *        name or style (the sidewalks' own material: flags, kerb, band, wear; the detail tier only), lawn: true (the parks
    *        and the verge a fresh mown green), lots: true (car parks laid out in bays: lines, wheel stops, accessible bays;
-   *        world.lots after load) }
+   *        world.lots after load), worn: true (chipped kerb arrises), litter: true (leaves in the gutter under the street
+   *        trees, grit before the corners: RoadPieces.js, world.pieces; WORLD_STANDARD 10) }
    * @param {boolean} [o.micro]  micro detail near the camera (render/MicroDetail.js): the sidewalks' and concrete's sand
    *        and bug holes, the lawns' blades, the trees' bark, the facades' and the building kit's grain within a few metres,
    *        from a small array drawn on the GPU at load (world.micro: its texture and shared uniforms); default off
@@ -403,12 +409,20 @@ export class MapWorld {
       net: this.net, raster: this.raster, colliders: this.colliders, data, isLand: (x, z) => this.isLand(x, z), groundAt: (x, z) => this._groundAt(x, z),
       seed: PO.seed ?? 4242, streets: PO.streets || null, signStyle: PO.signStyle || null, trees: { ...VO, micro: this.micro, ...(this.edges && { max: (VO.max || MAX_TREES) + this.edges.plant.length }) },
       lights: LO, skipLamps: RS ? (st) => RS.lampless.has(st) : null, reach: o.reach || 1, lensReach: (o.farCull && o.farCull.lenses) || 0,
+      covers: !(o.roads && o.roads.relief), // (with the relief the covers are placed pieces: RoadPieces.js)
       kit: o.street ? o.street.kit : null, city: o.street ? o.street.city : null, lots: this.lots, plant: this.edges ? [...this.edges.plant, ...((this.verge && this.verge.plant) || [])] : this.verge && this.verge.plant, // (the tree line before the bare ground's: past the cap the last are left out)
     });
     this.group.add(this.props.build());
     if (RS) { this.roadside = RS; this.group.add(RS.build({ colliders: this.colliders, lampHeads: this.props.lampHeads })); }
     if (this.edges) this.group.add(this.edges.build(this.colliders));
     this._buildDecals();
+    // what stands in and lies on the street surface (RoadPieces.js): covers and inlets with roads.relief, leaves and
+    // grit with ground.litter
+    const RR = !!(o.roads && o.roads.relief), LT = !!(o.ground && o.ground.litter);
+    if (RR || LT) {
+      this.pieces = new RoadPieces({ net: this.net, raster: this.raster, groundAt: (x, z) => this._groundAt(x, z), trees: (this.props.trees && this.props.trees.placements) || [], parked: this.props.parked, covers: RR, litter: LT, reach: o.reach || 1 });
+      if (this.pieces.mesh) this.group.add(this.pieces.mesh);
+    }
     await tick();
 
     // ---- plugins: after the street furniture (e.g. a bridge superstructure that hangs deck lamps)
@@ -631,10 +645,12 @@ export class MapWorld {
     const R = this.opts.roads || {};
     this.mat = {
       ground, water, pond,
-      road: createRoadMaterial(T.asphalt, G.asphalt || null, { detail: R.detail !== false, freeway: R.freeway, wear: !!R.wear }),
+      // (relief: the street surface as a shape, RoadRelief.js; its layer is drawn on the GPU, so not without a renderer)
+      road: createRoadMaterial(T.asphalt, G.asphalt || null, { detail: R.detail !== false, freeway: R.freeway, wear: !!R.wear,
+        relief: R.relief && this.renderer ? createRoadRelief(this.renderer, { size: R.detail !== false ? 512 : 256 }) : null }),
       concrete: mic(this._makeConcreteMaterial(T, G.sidewalk), { layer: 'grain' }),
       // the sidewalks' own material (Ground.js; the detail tier), else they share the concrete
-      walk: GO.walk && R.detail !== false ? mic(createWalkMaterial(T.pbr, GO.walk === true ? 'default' : GO.walk), { layer: 'grain' }) : null,
+      walk: GO.walk && R.detail !== false ? mic(createWalkMaterial(T.pbr, { ...walkStyle(GO.walk === true ? 'default' : GO.walk), worn: !!GO.worn }), { layer: 'grain' }) : null,
       grass: mic(this._makeGrassMaterial(T, G.grass, !!GO.lawn), { layer: 'grass' }),
       rail: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.9 }),
       facade: fac.facade, facadeWin: fac.windows, facadeSet: fac,
@@ -1528,6 +1544,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     if (this.waterfront) this.waterfront.update(dt, cameraPos, this.time, this.atmo);
     else this.mat.water.userData.u.uTime.value = this.time;
     this.props.update(dt, cameraPos, this.atmo.darkness, this.time, this._viewInfo(cameraPos));
+    if (this.pieces && cameraPos) this.pieces.update(dt, cameraPos);
     if (this.roadside) this.roadside.update(dt, cameraPos, this.atmo.darkness);
     if (this.edges) this.edges.update(this.atmo.darkness);
     if (this.farBuildings) this.farBuildings.update(this.atmo.windowGlow);

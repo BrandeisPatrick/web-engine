@@ -1,6 +1,34 @@
 # Changelog
 
 ## Unreleased
+- The street surface as a shape (pilot, `atlanta-drive/?pilot`; docs/WORLD_STANDARD.md section 10): MapWorld
+  `roads: { relief: true }` gives the road depth near the camera on both tiers. New `src/world/RoadRelief.js`: lips at
+  patches, trenches, cuts and the gutter pan, the street's fall to the gutter in the normal, a damp line and silt at
+  the kerb's foot, and ravelling, alligator cracks and small potholes from one relief layer drawn on the GPU at load
+  (`MaterialSynth.js` `synthRelief`), read once per pixel and not at all past its fade; on the detail tier a
+  pothole's floor is found along the view ray. New `src/world/RoadPieces.js` (`world.pieces`): manhole covers in a
+  frame and a collar of patched asphalt, water valves and kerb inlets (a grate, a hood with a dark throat) as real
+  geometry in one batch, in place of the flat covers, and with `ground: { litter: true }` leaf drifts and loose leaves
+  in the gutter under the street trees and grit before the corners; every piece is decided by a hash of its own
+  position. `ground: { worn: true }` chips the kerbs' arrises. Nothing is downloaded; without the options nothing is
+  compiled or built. Figures: `SURFACE` and `PIECES` in `standard.js`. New checks: `tools/checks/piece-shots.mjs`
+  (close pictures of each kind of piece) and `tools/checks/view-cost.mjs` (what an option costs at street views,
+  variants alternated).
+- The freeway surface (pilot, the Downtown Connector part; docs/WORLD_STANDARD.md section 10.1). For every city, with
+  or without the relief, three faults fixed in `RoadMaterial.js` and `RoadNetwork.js`: a ramp (`*_link`) on a concrete
+  freeway is asphalt from edge to edge, one road (its lane was pale concrete between two strips of black asphalt; the
+  ribbon's flag 2048); a freeway's lane lines are 15 cm wide (they were a street's 10), worn a third as much as a
+  street's, and on concrete they and the right edge line sit on a black band, which runs on for a dash's length
+  behind each dash (white on pale grey alone left six lanes reading as one slab); a concrete slab's tone stays within 15 % of the mean (it was 25 %) and a joint is overbanded
+  with tar slab by slab (tiles of another shade without readable joints, and black lines from barrier to barrier,
+  looked like seams between pieces of road). **Changes the pictures of every freeway view** (Atlanta's bench views
+  `merge` and `skyline`; any city's freeway lane lines are wider). With `roads: { relief: true }` a concrete freeway
+  gets its own depth: sawn joints as grooves with stained concrete beside them, slabs cracked and sealed, with a
+  broken corner or patched in asphalt, the oil band down each lane in place of dark wheel paths, the slabs' edge over
+  a cracked asphalt shoulder, a deck as one pour, raised markers in the lane lines' gaps at every distance; as placed
+  pieces a deck's expansion joints (at its ends and every 32 m, in place of the detail tier's drawn ones), grates in
+  the right shoulder and, with `ground: { litter: true }`, what is swept to the edges and into the gores.
+  `test/browser/flicker-move.mjs --pose=<name>` starts its paths from another bench pose (the freeway).
 - The pilot region (docs/PILOT.md): one part of downtown Atlanta, Peachtree Street from Andrew Young International
   Boulevard to the park, is finished first on both tiers before anything is spread over a city. `atlanta-drive/?pilot`
   starts there; its fixed views are `tools/checks/data/atlanta-pilot-cars.json` and `atlanta-pilot-shots.json`.

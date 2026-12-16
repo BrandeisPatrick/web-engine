@@ -41,6 +41,9 @@ system temp folder. Coordinates are the bake frame: metres from the map's centre
 | Can a car drive every ramp, bridge and main street? | `node tools/checks/drive.mjs <city> tools/checks/data/<city>-routes.json [--only=a,b]` | `all N route(s) clean` (no hits, no falls, every route done) | 1 min load, then about 30 s a route; GPU, second lane | The bridge work in Atlanta |
 | Does the traffic flow, or jam in a junction? | `node --import ./test/helpers/dom-shim.mjs tools/checks/traffic-flow.mjs <city> [--at=x,z] [--src=dir]` | measurements, no verdict: before and after a change on the same points and seeds, nothing worse | about 20 s a 10-minute run, three runs; no | "Every Midtown drive queues on Boulevard" (the divided roads' junctions) |
 | How many cars does the driver see, and from where? | `node --import ./test/helpers/dom-shim.mjs tools/checks/traffic-count.mjs <city> [--tier=mobile] [--route=a,b] [--src=dir --count=n --far=s,m]` | measurements, no verdict: cars seen at the start and on a drive at 27 m/s, by source (the fleet, the far cars, the parked cars) and distance, the cars per lane-km within 200 m and the share standing; before and after a change to the traffic | about 1 min a tier; no | "Way too many cars" (Atlanta) |
+| What does an option cost at a street view? | `node tools/checks/view-cost.mjs <page \| city> <shots.json> --queries="off=&pilot&norelief;on=&pilot" [--quality=mobile] [--hide=<object name>] [--rounds=3]` | measurements, no verdict: the variants' medians and each run | about 1.5 min per variant per round; GPU, main queue, quiet | The pilot's road surface (an option behind a query, not a commit) |
+| Do the street surface's placed pieces look right up close? | `node tools/checks/piece-shots.mjs <page \| city> <prefix> --query="&pilot" [--quality=mobile] [--at=x,z] [--types=cover,inlet]` | pictures to look at; prints each kind's count | 2 min; GPU, second lane | The first manhole collars were square by a mistaken option and the leaves were stripes |
+| Why has this carriageway no shoulder, where does this deck begin? | `node --import ./test/helpers/dom-shim.mjs tools/checks/road-list.mjs <city> x0,z0,x1,z1 [--all]` | a list to read: each freeway road in the box (bake frame) with its lanes, lane width, shoulders, and a deck's foot zones and clearance | 20 s; no browser |
 | Did this change make a view slower? | `node tools/checks/perf-ab.mjs <base-ref> [view ...]` | tip within the base's own spread, picture `same` | about 1.5 min per view per run, four runs; GPU, main queue, quiet | "One run is not a measurement" (attempts 18 and 19) |
 | Which systems make a frame's draws, and what does sending them cost the main thread? | `node tools/checks/draw-census.mjs [view ...] [--poses=a,b] [--query=k=v] [--out=f.json]` | measurements, no verdict: per pose the WebGL calls, sub-draws and triangles per pass and system, render(scene) and shadow ms, the hottest functions | about 4 min for the eight bench views; GPU, main queue, quiet | "The frame sends far more than it shows" (the batch culling lab) |
 | Is cluster LOD as good as the hand-made levels, and no slower? | `node tools/checks/cluster-ab.mjs [--tiers=desktop,mobile] [--variants=clod:,levels:noclod] [--only=text]`; a slow pass: `--pass=<landmark> [--shots]` | per view the variants' ms within each other's spread, picture change near 0 % at the bench poses; the pass: no step where the change of detail alone changes more than a few tenths of a percent of the pixels | about 15 min both tiers; GPU, main queue, quiet | The cluster LOD lab (render/ClusterLOD.js) |
@@ -497,6 +500,31 @@ the picture. It is a measurement: run it only in the main queue under `quiet.sh`
 queue stood two hours deep); its building blocks, `test/browser/perf.mjs` and the checkouts, are the ones `npm run
 perf` uses.
 
+### `tools/checks/view-cost.mjs`: what an option costs at a street view
+
+`perf-ab.mjs` compares two commits at the bench views. An option behind a query flag (a pilot feature, a `?no...`
+switch) at a place of your choosing needs something else: this loads the page once per variant and round with that
+variant's query, places the car at each view of a street-shots file (the chase camera, as played), freezes the loop
+and measures `bench()` (GPU-synchronised ms per frame) at the tier's bench size. The variants alternate over the
+rounds, so the machine's drift falls on all alike; every round is printed beside the rounds' median and lowest (when
+something else used the machine for part of the job, the lowest is the better figure: a disturbed round is only ever
+slower; the first run of this check had rounds 2 and 3 up to 6 ms over round 1). `--hide=<name>` measures
+each view again with the scene's objects of that name hidden: a part's own cost inside one page load, which is
+steadier than a difference between loads.
+
+```bash
+tools/team/gpu-run.sh tools/team/quiet.sh node tools/checks/view-cost.mjs atlanta-drive shots.json \
+  --queries="off=&pilot&norelief&nolitter&noworn;on=&pilot" --hide=road-pieces [--quality=mobile]
+```
+
+### `tools/checks/piece-shots.mjs`: the street surface's placed pieces, up close
+
+For each kind of piece of `world.pieces` (RoadPieces.js: covers, valves, inlets, drifts, loose leaves, grit) the
+nearest ones to a point, each from 2.6 m back along its own heading and from the road side, and each kind's count over
+the map. A piece that is a few centimetres high cannot be judged from the chase camera's pictures; these found a
+collar that was square by a mistaken option, leaves drawn as stripes (one texture coordinate clamped) and an inlet
+hood that read as a plank.
+
 ### `tools/checks/draw-census.mjs`: which systems make the draws, and what do they cost?
 
 Per bench view (`bench/budgets.json`) at its bench size and tier, per pose: a census of the scene graph (objects,
@@ -744,6 +772,11 @@ scripts in `tools/team/` that carry them (each says in its header which lost hou
   processes or kill what is not yours. The checks' levels take a wrapper: `node test/check.mjs full
   --gpu=tools/team/gpu-run.sh --keep-going` gives each browser step its own ticket in the main queue (the full level
   measures time: played frame, perf) and runs every step even after a failure.
+- **Before pictures from a copy, not from the worktree.** A picture job reads the files it finds when its turn comes,
+  so a worktree with a job in the queue must not change: one stood frozen for an hour behind six agents.
+  `tools/team/snap.sh <folder> [commit]` makes a copy of the worktree as of a commit (APFS clones: no disk for
+  unchanged files; no `.git`); run the copy's own `tools/checks/street-shots.mjs` for the before pictures and go on
+  working. `trash` the copy afterwards.
 - **Nothing else while someone measures.** A measurement runs inside its `gpu-run.sh` ticket under
   `tools/team/quiet.sh <command>`. It takes the quiet lock: no new second-lane job starts, and it waits for the
   running second-lane jobs, Blender runs and test suites to end. `QUIET_IDLE=1` also waits until the owner is not

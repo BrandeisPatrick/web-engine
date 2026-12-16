@@ -19,7 +19,7 @@
 // its own packed numbers (packRibbon); meshes() makes the rest (sidewalks, structures, rails, tactile pads). Once the
 // world is loaded, dropPlan() lets go of the plan but what play reads (MapWorld's first update).
 // Road vertex buffer (RoadBuf.v), read by the road shader: aRoad = (ac across, s along, hw, pw), aRoad2 = (lanes,
-// oneway, mode, eR), aRoad3 = (eL, flags: 1 white left edge + 2 kerbed + 4 deck + 8 x a driveway's apron in dm, left /
+// oneway, mode, eR), aRoad3 = (eL, flags: 1 white left edge + 2 kerbed + 4 deck + 8 x a driveway's apron in dm + 2048 a ramp (a link road), left /
 // right shoulder), aInt = junction data, aRoad4 = the marks (RoadMarkings.js: the next junction's code for traffic
 // arriving along the way, the previous one's against it, the road's own). mode = markings (0 none, 1 street, 2 freeway), 3 gore (chevrons; ac across the
 // strip, s from the nose) or 4 a car park laid out in bays (MapWorld ground.lots: ac / s a layout's frame, oneway the lot's tone). eR / eL: extra carriageway width (m) beyond the lane frame
@@ -412,7 +412,7 @@ const PLAN_KEPT = new Set(['paving', 'segHash', 'deckHash', 'minimap', 'minimapC
 function packRibbon(pts, pp, hs, st, ints, zone, E, white, kerb, apron, use) {
   const n = pts.length, nI = ints.length, nW = white ? white.length : -1;
   const F = new Float64Array(RB_HEAD + 5 * n + (hs ? n : 0) + (zone ? n : 0) + (E ? 6 * (n - 1) : 0) + 4 * nI + 2 * Math.max(nW, 0));
-  F.set([n, nI, (hs ? 1 : 0) + (zone ? 2 : 0) + (E ? 4 : 0) + (kerb ? 8 : 0), nW, st.hw, st.lanes, st.oneway ? 1 : 0, st.markings, st.parkW, st.sh[0], st.sh[1], apron, use, 0]);
+  F.set([n, nI, (hs ? 1 : 0) + (zone ? 2 : 0) + (E ? 4 : 0) + (kerb ? 8 : 0) + (st.link ? 16 : 0), nW, st.hw, st.lanes, st.oneway ? 1 : 0, st.markings, st.parkW, st.sh[0], st.sh[1], apron, use, 0]);
   let o = RB_HEAD;
   for (let i = 0; i < n; i++) { F[o++] = pts[i][0]; F[o++] = pts[i][1]; F[o++] = pp.s[i]; F[o++] = pp.m[i][0]; F[o++] = pp.m[i][1]; }
   if (hs) for (let i = 0; i < n; i++) F[o++] = hs[i];
@@ -869,7 +869,7 @@ export class RoadNetwork {
         // a ramp-foot zone is ground carriageway (asphalt lift, sidewalk cut), not deck: see footZones
         for (let i = 0; i < pts.length - 1; i++) if (R.dzone[i] && R.dzone[i + 1]) this.segHash.add({ ...carriageway(pts, pp, E, i, st.hw), ha: hs[i] + 0.05, hb: hs[i + 1] + 0.05, ext: 0.6, road: R, zone: true });
       }
-      const entry = { pts, pp, st, ints, bridge: R.bridge, hs, hg: R.bridge ? R.hg : null, filler: R.filler, name: R.r.n };
+      const entry = { pts, pp, st, ints, bridge: R.bridge, hs, hg: R.bridge ? R.hg : null, zone: R.bridge ? R.zone : null, filler: R.filler, name: R.r.n }; // (zone: a deck's foot zones, m from each end)
       // with a profile: the distance (m) from the centre line to the carriageway's edge on `side` (+1 right / -1 left)
       if (R.prof) entry.edge = (s, side) => { const [f, eL, eR] = profileAt(R, s); return side > 0 ? f + st.hw + eR : st.hw + eL - f; };
       if (R.prof || R.head || R.tail) Object.assign(entry, this.trafficPath(R, pts, pp, hs));
@@ -931,6 +931,8 @@ export class RoadNetwork {
   gores() {
     const S = this.solid, V = this.paving, pc = V.piece(1.5);
     this.goreCount = 0;
+    /** Each gore's rows, nose first: [main side x, z, ramp side x, z, their heights] (RoadPieces.js: what collects there). */
+    this.goreRows = [];
     for (const R of this.roads) for (const G of R.gores || []) {
       const M = G.pts.map((g) => g.main), deck = M.some((m) => m && m.R.bridge && this.deckClearance(m.R, m.s) > 0.25); // (a deck's foot zone is ground)
       // the ramp side follows the ramp ribbon's own edge (its miter at the bent vertex)
@@ -941,6 +943,7 @@ export class RoadNetwork {
         const y = (p) => (deck && m ? this.surfaceAt(m.R, m.s, p[0], p[1]) : this.gh(p[0], p[1])) + 0.05;
         return { a, b, ya: y(a), yb: y(b), w: Math.hypot(b[0] - a[0], b[1] - a[1]), s: G.merge ? g.x : -g.x };
       });
+      this.goreRows.push({ deck, rows: row.map((o) => [o.a[0], o.a[1], o.b[0], o.b[1], o.ya, o.yb]) });
       const g = V.part(pc, this.goreEmit(row, deck));
       for (let k = 0; k + 1 < row.length; k++) { const Q = [row[k].a, row[k].b, row[k + 1].a, row[k + 1].b]; V.cover(g, ...boxOf(Q)); }
       for (let k = 0; k + 1 < row.length; k++) {
@@ -992,7 +995,7 @@ export class RoadNetwork {
    */
   ribbon(B, F) {
     const n = F[0], nI = F[1], f = F[2], nW = F[3], hw = F[4], lanes = F[5], ow = F[6], mode = F[7], pw = F[8], sh = [F[9], F[10]];
-    const hs = f & 1, zone = f & 2, kerb = f & 8, apron = F[11], use = F[12];
+    const hs = f & 1, zone = f & 2, kerb = f & 8, link = f & 16, apron = F[11], use = F[12];
     // offsets: the heights, the foot zone, the edges (6 a segment), the junctions (s, r, a, b), the white edge (s0, s1)
     const H = RB_HEAD + 5 * n, Z = H + (hs ? n : 0), E = Z + (zone ? n : 0), I = E + (f & 4 ? 6 * (n - 1) : 0), W = I + 4 * nI;
     const yBase = 0.05;
@@ -1009,10 +1012,10 @@ export class RoadNetwork {
       const P2 = [F[o + 5] + F[o + 8] * lB, F[o + 6] + F[o + 9] * lB], P3 = [F[o + 5] + F[o + 8] * rB, F[o + 6] + F[o + 9] * rB];
       // profile: ac runs over the lane frame (its shift removed); [eR, eL, white]: the carriageway beyond the frame
       // flags (RoadMaterial.js): 1 white left edge, 2 kerbed street (gutter pan, drains), 4 bridge deck (joints), 8 x a
-      // driveway's apron depth in decimetres
+      // driveway's apron depth in decimetres, 2048 a ramp (asphalt where the freeway is concrete)
       let wh = 0;
       for (let k = 0; k < nW; k++) if ((s0 + s1) / 2 > F[W + 2 * k] && (s0 + s1) / 2 < F[W + 2 * k + 1]) { wh = 1; break; }
-      const flags = wh + (kerb ? 2 : 0) + (hs && !(zone && (F[Z + i] || F[Z + i + 1])) ? 4 : 0) + 8 * Math.round(apron * 10);
+      const flags = wh + (kerb ? 2 : 0) + (hs && !(zone && (F[Z + i] || F[Z + i + 1])) ? 4 : 0) + 8 * Math.round(apron * 10) + (link ? 2048 : 0);
       const fA = e >= 0 ? F[e + 2] : 0, fB = e >= 0 ? F[e + 5] : 0;
       const xA = [e >= 0 ? rA - fA - hw : 0, e >= 0 ? fA - lA - hw : 0, flags], xB = [e >= 0 ? rB - fB - hw : 0, e >= 0 ? fB - lB - hw : 0, flags];
       const x4 = [next >= 0 ? F[next + 2] : 0, prev >= 0 ? F[prev + 3] : 0, use]; // the marks (RoadMarkings.js)

@@ -253,3 +253,54 @@ export const LAND = {
   site: { gravel: true },
   vacant: { tree: 1 / 100, mix: 'wood', clear: 30, mown: 6, clump: 60, share: 0.55, road: 8 },
 };
+
+/**
+ * Section 10 of the standard: the street surface's depth (RoadRelief.js in the road material, RoadPieces.js's placed
+ * pieces, Ground.js's kerb; a city that opts in: MapWorld `roads.relief`, `ground.worn`, `ground.litter`).
+ * lip (mm over the old surface; under it when negative): a fresh utility patch, an old one, a main's trench along a
+ * lane, a cut across the road, the asphalt's edge over the gutter pan; crown, pan: the street's fall from its crown and
+ * the pan's to the kerb (m a metre; drawn, not driven: the physics keeps its flat road); pothole: depth (mm) and the
+ * share of a failed edge that opens; fade: the relief is whole up to this long side of a pixel and gone from this one (m).
+ * slab (a concrete freeway's): the sawn joint's width (m) and depth (mm), the stain beside it (m each side), the slab's
+ * edge over an asphalt shoulder (mm), the shares of slabs cracked across and sealed, with a corner broken off, with a
+ * spalled joint edge patched in asphalt (the patch proud, mm); marker: a raised reflective marker in a lane line's gap
+ * every this many metres, this high (mm).
+ */
+export const SURFACE = {
+  lip: { fresh: 6, old: -7, main: 5, cut: -6, pan: 12 },
+  crown: 0.03, pan: 0.07,
+  pothole: { depth: 30, share: 0.42 },
+  fade: [0.04, 0.1],
+  slab: { joint: 0.024, depth: 8, stain: 0.16, lip: 10, cracked: 0.11, corner: 0.08, patched: 0.07, patch: 5 },
+  marker: { every: 24, high: 12 },
+};
+
+/**
+ * Section 10, the placed pieces (RoadPieces.js): every one decided by a hash of its own position. cover: a manhole's lid,
+ * frame and collar (radii, m), one candidate every `every` m of street taken by `share`, in the middle of a lane, `clear`
+ * m clear of a junction's edge (its crossing, stop bar and arrows), one off the middle of a junction by `junction`, a
+ * `square` share in a square collar, standing `proud` (mm, from to) of the road; valve: a water valve's small lid, `off`
+ * m in from the kerb or the parked cars; inlet: a storm drain's grate (m along, m across the gutter) under a kerb hood
+ * `hood` (m long, m back from the kerb's face), `before` m short of a junction's edge on a kerbed side by `share`;
+ * leaves: under a tree within `reach` m of a kerb by `share`, a drift against the kerb by `drift` of those (sizes:
+ * length, width, height at the kerb) and loose leaves round it; grit: before a junction's corner where no inlet is, by
+ * `share`; joint: a deck's expansion joint, two steel finger plates (`plate` m over both) between concrete headers
+ * (`header` m each), at each end of a deck and every `every` m of it, laid across the carriageway in pieces a lane
+ * (`lane` m) long; drain: a grate in a freeway's right shoulder where it is `shoulder` m wide or more, in a concrete
+ * collar (`collar` m) `in` m from the pavement's edge (narrower where the shoulder is), a candidate every `every` m
+ * taken by `share`; sweep: what the traffic sweeps to a freeway's
+ * edges (grit, glass, bits of tyre), a strip (m along, m in from the edge) every `every` m of each edge by `share`,
+ * never where pavement goes on past the edge; in a gore every `gore` m of its length where it is `wide` m or more;
+ * far: the distance a piece is shown within (m, times the tier's reach).
+ */
+export const PIECES = {
+  cover: { lid: 0.3, frame: 0.36, collar: 0.6, every: 36, share: 0.5, junction: 0.6, square: 0.35, clear: 22, proud: [4, 14] },
+  valve: { lid: 0.085, frame: 0.115, collar: 0.25, every: 28, share: 0.3, off: 1.2 },
+  inlet: { grate: [0.9, 0.42], hood: [1.4, 0.55], before: 9, share: 0.5 },
+  leaves: { share: 0.5, drift: 0.7, reach: 5, sizes: [[1.4, 0.3, 0.025], [2.4, 0.42, 0.035], [3.6, 0.55, 0.045]] },
+  grit: { share: 0.5 },
+  joint: { plate: 0.32, header: 0.18, every: 32, lane: 3.7 },
+  drain: { every: 60, share: 0.6, shoulder: 0.45, in: 0.05, collar: 0.08 },
+  sweep: { size: [4, 0.7], every: 9, share: 0.45, gore: 5, wide: 0.9 },
+  far: { cover: 60, coverSq: 60, valve: 30, inlet: 70, drift: 45, loose: 20, grit: 25, joint: 120, grate: 60, sweep: 45 },
+};
