@@ -107,8 +107,8 @@ export async function atlantaWorld({ camera, S, desk, flag }) {
     roads: flag('pilot') ? { ...ATL_ROADS, relief: true } : ATL_ROADS,
     verge: true, // grass or concrete beside every road, kerbed islands behind the exits' gores (WORLD_STANDARD 6)
     // sidewalk flags with granite kerbs and a brick band on the main streets, mown lawns, car parks in bays (WORLD_STANDARD 7)
-    // (?pilot: leaves in the gutters under the street trees, grit in the junctions' corners)
-    ground: { walk: 'atlanta', lawn: true, lots: true, ...(flag('pilot') && { litter: true }) },
+    // (?pilot: chipped kerbs, leaves in the gutters under the street trees, grit before the corners)
+    ground: { walk: 'atlanta', lawn: true, lots: true, ...(flag('pilot') && { worn: true, litter: true }) },
     // the city past the streamed building tiles: a box per building, so the skyline and the blocks reach the horizon
     // at highway speed (world/FarBuildings.js)
     streaming: { far: true },

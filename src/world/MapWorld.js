@@ -187,7 +187,10 @@ export class MapWorld {
    * @param {object} [o.roads]  RoadNetwork options ({ deckHolds, cut, bridgeRules, bascule }, rail: the tracks' decks, RailDecks.js: true, or 'steel' for steel girders) and the road surface's (RoadMaterial.js: detail = false
    *   for a phone's cheaper surface, freeway: 'concrete' for concrete motorways, wear: true for worn roads, markings:
    *   the city's marking style, 'nyc' or 'atlanta' (RoadMarkings.js MARKING_STYLES: crosswalks, bus lanes, box hatching);
-   *   cut: true, or { at: [x, z] }: the bake-frame point the cutting's cells are laid from (the bake centre by default))
+   *   cut: true, or { at: [x, z] }: the bake-frame point the cutting's cells are laid from (the bake centre by default),
+   *   relief: true for a street surface with depth (WORLD_STANDARD 10: lips at patches and cuts, the crown and gutter as
+   *   a shape, cracking and potholes from a relief layer drawn at load, RoadRelief.js; manhole covers, valves and kerb
+   *   inlets as placed pieces in place of the flat ones, RoadPieces.js, world.pieces))
    * @param {object} [o.buildings]  BuildingBuilder options ({ style, baseGrid (or tileSize: m), detailGrid (or cellSize: m), lodDist, detailFloors, maxWindows, windowShadows,
    *        kit: loadBuildingKit's, with style.massing (or style.kit 'upper': above the ground floor only): the facade kit on the street walls near the car, world.buildingKit })
    * @param {object} [o.props]  Props options ({ seed, streets, signStyle })
@@ -209,7 +212,8 @@ export class MapWorld {
    * @param {object} [o.ground]  the ground where the driver looks (Ground.js, WORLD_STANDARD 7): { walk: a WALK_STYLES
    *        name or style (the sidewalks' own material: flags, kerb, band, wear; the detail tier only), lawn: true (the parks
    *        and the verge a fresh mown green), lots: true (car parks laid out in bays: lines, wheel stops, accessible bays;
-   *        world.lots after load) }
+   *        world.lots after load), worn: true (chipped kerb arrises), litter: true (leaves in the gutter under the street
+   *        trees, grit before the corners: RoadPieces.js, world.pieces; WORLD_STANDARD 10) }
    * @param {boolean} [o.micro]  micro detail near the camera (render/MicroDetail.js): the sidewalks' and concrete's sand
    *        and bug holes, the lawns' blades, the trees' bark, the facades' and the building kit's grain within a few metres,
    *        from a small array drawn on the GPU at load (world.micro: its texture and shared uniforms); default off
@@ -646,7 +650,7 @@ export class MapWorld {
         relief: R.relief && this.renderer ? createRoadRelief(this.renderer, { size: R.detail !== false ? 512 : 256 }) : null }),
       concrete: mic(this._makeConcreteMaterial(T, G.sidewalk), { layer: 'grain' }),
       // the sidewalks' own material (Ground.js; the detail tier), else they share the concrete
-      walk: GO.walk && R.detail !== false ? mic(createWalkMaterial(T.pbr, GO.walk === true ? 'default' : GO.walk), { layer: 'grain' }) : null,
+      walk: GO.walk && R.detail !== false ? mic(createWalkMaterial(T.pbr, { ...walkStyle(GO.walk === true ? 'default' : GO.walk), worn: !!GO.worn }), { layer: 'grain' }) : null,
       grass: mic(this._makeGrassMaterial(T, G.grass, !!GO.lawn), { layer: 'grass' }),
       rail: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.9 }),
       facade: fac.facade, facadeWin: fac.windows, facadeSet: fac,
