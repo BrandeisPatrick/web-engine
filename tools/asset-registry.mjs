@@ -33,7 +33,7 @@ export const CATEGORIES = {
 /** Files under samples/public that are not catalogue entries, with the reason. A path ending in / covers a folder. */
 export const IGNORE = [
   { path: 'samples/public/catalog/', reason: 'the catalogue itself (catalog.json and the thumbnails)' },
-  { path: 'samples/public/atlanta/light/', reason: 'the stored light of the pilot regions (docs/LIGHT_VOLUME.md), baked from this repository\'s own scene by tools/checks/light-bake.mjs and fetched only with ?pilot: not an asset' },
+  { path: 'samples/public/atlanta/light/', reason: 'the stored light of the pilot regions (docs/LIGHT_VOLUME.md), baked from this repository\'s own scene by tools/checks/light-bake.mjs and fetched only with ?pilot&light: not an asset' },
   { path: 'samples/public/cities/', reason: 'the landing page\'s city card pictures, screenshots of the city pages written by tools/city-cards.mjs: not assets' },
   { path: 'samples/public/miami/basis/', reason: 'Basis Universal transcoder (from three/examples/jsm/libs/basis, Apache-2.0): a runtime library for the KTX2 textures, not an asset' },
   { path: 'samples/public/miami/textures-lite/manifest.json', reason: 'phone-tier texture manifest of the Miami drive: it lists no sets (procedural layers)' },

@@ -1,8 +1,8 @@
 # Stored light for baked regions
 
-**A plan, half built (stopped on 2026-12-16 for a handover).** The design note of `src/render/LightVolume.js` and
+**Experimental lighting, 16 December 2026.** The design note of `src/render/LightVolume.js` and
 `tools/checks/light-bake.mjs`: what is stored, how the game reads it, what is proved and what is not. It is a trial
-inside the pilot (docs/PILOT.md): only in Atlanta, only inside the baked Peachtree box, and only with `?pilot&light`,
+inside the pilot (docs/PILOT.md): only in Atlanta, only inside the Peachtree and Connector boxes, and only with `?pilot&light`,
 because it has not yet passed its check against the traced reference ("Where it stands" below). `?pilot` alone is
 the pilot with the engine's own light.
 
@@ -106,6 +106,24 @@ for t in desktop mobile; do
   node tools/checks/light-bake.mjs pack $W/peachtree --tier=$t --name=peachtree --to=samples/public/atlanta/light
 done
 ```
+
+## Integrated preview
+
+The preview traces both tiers at 128 rays per point. Use the commands above with `&clock=0` on capture and
+`--rays=128` on trace. The Connector needs a tighter vertical grid to separate the ground and the decks.
+
+```sh
+tools/team/gpu-share.sh node tools/checks/light-bake.mjs capture "$W/connector" --box=880,-40,1200,760 --query="&pilot=highway&clock=0" --step=140 --near=260
+for t in desktop mobile; do
+  cell=4
+  if [ "$t" = mobile ]; then cell=8; fi
+  tools/team/cpu-run.sh node tools/checks/light-bake.mjs trace "$W/connector" --tier="$t" --cell="$cell" --layers=9 --rise=22 --base=1.10 --rays=128
+  node tools/checks/light-bake.mjs pack "$W/connector" --tier="$t" --name=connector --up=2.5 --to=samples/public/atlanta/light
+done
+```
+
+The [noon study](stories/15-street-light.md) explains why the option stays off by default.
+The observations below describe the earlier single-region prototype.
 
 ## Where it stands
 

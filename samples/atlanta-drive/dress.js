@@ -138,7 +138,7 @@ export async function atlantaWorld({ camera, S, desk, flag = () => false, params
     streaming: { far: true },
     // the pilot's stored light (docs/LIGHT_VOLUME.md), a trial behind ?pilot&light until it has passed its check
     // against the traced reference: in the baked box the indirect light comes from the stored volume
-    ...(flag('pilot') && flag('light') ? { lightVolume: { regions: [`${ATL}light/peachtree`], tier: desk ? 'desktop' : 'mobile' } } : {}),
+    ...(flag('pilot') && flag('light') ? { lightVolume: { regions: [`${ATL}light/peachtree`, `${ATL}light/connector`], tier: desk ? 'desktop' : 'mobile' } } : {}),
   };
 }
 

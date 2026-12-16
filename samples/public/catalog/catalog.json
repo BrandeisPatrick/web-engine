@@ -96,7 +96,7 @@
   },
   {
    "path": "samples/public/atlanta/light/",
-   "reason": "the stored light of the pilot regions (docs/LIGHT_VOLUME.md), baked from this repository's own scene by tools/checks/light-bake.mjs and fetched only with ?pilot: not an asset"
+   "reason": "the stored light of the pilot regions (docs/LIGHT_VOLUME.md), baked from this repository's own scene by tools/checks/light-bake.mjs and fetched only with ?pilot&light: not an asset"
   },
   {
    "path": "samples/public/cities/",

@@ -30,3 +30,7 @@ The owner's words are copied from the session's own record of what the owner typ
 from `metric/attempts.jsonl`, `bench/LOG.md`, the agents' reports or the orchestrator's working notes. Where those
 disagree, the later source is used and the story says so. Times are eastern time. Work that was unfinished when a
 story was written is marked unfinished.
+
+## Atlanta pilot
+
+[Why a shaded street looked flat](15-street-light.md) compares indirect light on Peachtree Street with a traced reference.
