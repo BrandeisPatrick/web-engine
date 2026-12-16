@@ -507,7 +507,8 @@ variant's query, places the car at each view of a street-shots file (the chase c
 and measures `bench()` (GPU-synchronised ms per frame) at the tier's bench size. The variants alternate over the
 rounds, so the machine's drift falls on all alike; every run is printed beside the medians. `--hide=<name>` measures
 each view again with the scene's objects of that name hidden: a part's own cost inside one page load, which is
-steadier than a difference between loads.
+steadier than a difference between loads. Each load's JS heap after its views (collected first) is printed per
+variant: what the option holds in memory.
 
 ```bash
 tools/team/gpu-run.sh tools/team/quiet.sh node tools/checks/view-cost.mjs atlanta-drive shots.json \
