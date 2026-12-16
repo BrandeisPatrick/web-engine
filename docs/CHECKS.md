@@ -509,8 +509,7 @@ rounds, so the machine's drift falls on all alike; every round is printed beside
 something else used the machine for part of the job, the lowest is the better figure: a disturbed round is only ever
 slower; the first run of this check had rounds 2 and 3 up to 6 ms over round 1). `--hide=<name>` measures
 each view again with the scene's objects of that name hidden: a part's own cost inside one page load, which is
-steadier than a difference between loads. Each load's JS heap after its views (collected first) is printed per
-variant: what the option holds in memory.
+steadier than a difference between loads.
 
 ```bash
 tools/team/gpu-run.sh tools/team/quiet.sh node tools/checks/view-cost.mjs atlanta-drive shots.json \
