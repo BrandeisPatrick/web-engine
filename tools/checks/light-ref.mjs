@@ -573,7 +573,7 @@ try {
       fs.writeFileSync(path.join(job, 'parts.bin'), Buffer.from(D.buffer));
       await page.evaluate(([w, h]) => window.__LR.png('parts.bin', w, h, 'parts.png'), [W, H]); fs.rmSync(path.join(job, 'parts.bin'), { force: true });
     }
-    const stops = X3.stops.toFixed(1), limits = `Reference limits: a leaf card stops a ray with chance ${leaf} and passes ${through} of what it reflects to its far side (a stand-in, not measured: trees and the ground under them are the least sure); glass and metal send light on as if matt.`;
+    const stops = X3.stops.toFixed(1), limits = `Reference limits: a leaf card stops a ray with chance ${leaf} and passes ${through} of what it reflects to its far side (a stand-in, not measured: trees and the ground under them are the least sure); glass and metal send light on as if matt; mirror light (road sheen, windows) and blended overlays (road cracks and patches, stains, glass) keep the game's own, unshaded, so cracks read pale in B; tree shade is grainy (16 sun samples).`;
     fs.writeFileSync(path.join(job, 'sheet.json'), JSON.stringify({ out: `../${tag}-${name}.png`, title: `${name}, ${tag}. A: the game's frame. B: the same frame, only the diffuse light traced (sun, sky, five bounces, true occlusion), same exposure. ${limits}`, size: 900, cols: 2, aspect: true, panels: [
       { label: 'A  the game as it ships', src: 'A.png' }, { label: 'B  traced diffuse light, exposure held at A\'s', src: 'B.png' },
       { label: 'B2  as B, the game\'s own eye adaptation left free', src: 'B2.png' }, { label: `B3  as B, one exposure factor (${stops} stops) so the frame meters as A did`, src: 'B3.png' },

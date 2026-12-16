@@ -371,8 +371,10 @@ the ratio per channel over the ratio of the luminance; `skySeen`: the cosine-wei
 **Read B knowing its limits:** a leaf card stops a ray with a fixed chance (`--leaf`, 0.5) and passes a fixed share of
 what it reflects to its far side (`--through`, 0.7): stand-ins, so trees and the ground under them are the least sure
 part; glass and metal send light on as if matt; a pixel's rays start 2 cm off its surface (a decal layer under it would
-else shade it); cut-out overlays (decals, sign faces) and blended materials (glass, stains, the car's contact shadow) are not
-in the traced scene and keep the game's light, as do the unlit materials it lists. The sheets:
+else shade it); cut-out overlays (decals, sign faces) are not in the traced scene; blended materials (road cracks and patches,
+stains, glass, the car's contact shadow) and all mirror light (road sheen, windows) keep the game's own, unshaded, so
+a crack reads pale on the darker road in B, as do the unlit materials it lists. The tracer runs inside the job, not
+through `cpu-run.sh`: a timing waits for the whole second-lane job, and a tracer waiting for that timing would hold both. The sheets:
 `node tools/checks/pictures.mjs sheet <out>/<tag>-<view>/sheet.json`; `parts.png` there shows the sky seen, the sun
 seen, the game's indirect light and the traced one.
 
