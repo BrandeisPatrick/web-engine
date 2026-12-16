@@ -3,19 +3,21 @@
 // The page is loaded afresh for each and the variants alternate over the rounds, so the machine's drift falls on all
 // alike. Per view and variant: each round's ms, the median and its difference to the first variant, draw calls and
 // triangles; with --hide=<name> each view is measured again with the scene's objects of that name hidden (that part's
-// own cost). A timing: one queue job on the GPU, quiet (tools/team/gpu-run.sh tools/team/quiet.sh).
+// own cost), and each load's JS heap after its views (collected first; what the option holds in memory). A timing: one
+// queue job on the GPU, quiet (tools/team/gpu-run.sh tools/team/quiet.sh).
 //   node tools/checks/view-cost.mjs <page | city> <shots.json> --queries="off=&pilot&norelief;on=&pilot"
 //     [--quality=mobile] [--size=WxH (the tier's bench size)] [--rounds=3] [--frames=40] [--hide=road-pieces] [--out=f.json]
 import fs from 'node:fs';
 import { isMain } from '../cli.mjs';
 import { openPage, parseArgs } from './lib.mjs';
+import { pageTotals } from '../../test/browser/playwright.config.mjs';
 
 const BENCH_SIZE = { desktop: [2268, 1473], mobile: [1280, 720] }; // (bench/budgets.json)
 const median = (v) => { const s = [...v].sort((a, b) => a - b); return s.length % 2 ? s[s.length >> 1] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2; };
 
-/** Resolves { views: { [view]: { [variant]: { ms: [], hidden: [], draws, tris } } } }; prints the table. */
+/** Resolves { views: { [view]: { [variant]: { ms: [], hidden: [], draws, tris } } }, heapMB: { [variant]: [] } }; prints the table. */
 export async function viewCost(pageId, shots, variants, { quality = 'desktop', size = BENCH_SIZE[quality], rounds = 3, frames = 40, hide = null } = {}) {
-  const views = {};
+  const views = {}, heapMB = {};
   for (let k = 1; k <= rounds; k++) for (const [name, query] of variants) {
     const { page, errors, close } = await openPage(pageId, `autostart=1&quality=${quality}&nostream=1&notraffic&bench=1&size=${size[0]}x${size[1]}${query}`, { size });
     try {
@@ -41,6 +43,7 @@ export async function viewCost(pageId, shots, variants, { quality = 'desktop', s
         v.ms.push(+r.ms.toFixed(3)); if (hide) v.hidden.push(+r.hidden.toFixed(3)); v.draws = r.draws; v.tris = r.tris;
         console.log(`round ${k}  ${name}  ${sh.name}  ${r.ms.toFixed(2)} ms${hide ? `  (${hide} hidden ${r.hidden.toFixed(2)})` : ''}  ${r.draws} draws  ${r.tris} tris`);
       }
+      (heapMB[name] ||= []).push(+((await page.evaluate(pageTotals)).heapMB || 0).toFixed(1));
       if (errors.length) console.log('page errors:', errors.slice(0, 5).join(' | '));
     } finally { await close(); }
   }
@@ -50,7 +53,8 @@ export async function viewCost(pageId, shots, variants, { quality = 'desktop', s
     const m = median(V[name].ms), d = m - median(V[first].ms), mh = hide ? median(V[name].hidden) : 0;
     console.log(`${view.padEnd(8)} ${name.padEnd(8)} ${m.toFixed(2)} (${d >= 0 ? '+' : ''}${d.toFixed(2)})  runs ${V[name].ms.join(' ')}${hide ? `  ${hide} hidden ${mh.toFixed(2)} (its cost ${(m - mh).toFixed(2)})` : ''}  ${V[name].draws} draws  ${V[name].tris} tris`);
   }
-  return { quality, size, views };
+  console.log(`JS heap after the views, MB: ${variants.map(([name]) => `${name} ${median(heapMB[name]).toFixed(1)} (${heapMB[name].join(' ')})`).join('; ')}`);
+  return { quality, size, views, heapMB };
 }
 
 if (isMain(import.meta.url)) {
