@@ -242,10 +242,11 @@ engineGbRoughness = roughnessFactor;
  * @param {boolean} [o.litter]  leaves, grit
  */
 export function place({ net, raster = null, trees = [], parked = null, covers = true, litter = true }) {
-  const out = [], seen = new Set(), C = PIECES.cover, VL = PIECES.valve, I = PIECES.inlet, LF = PIECES.leaves, GR = PIECES.grit;
+  const cand = [], C = PIECES.cover, VL = PIECES.valve, I = PIECES.inlet, LF = PIECES.leaves, GR = PIECES.grit;
   const bit = (x, z) => (raster ? raster.get(x, z) : RBIT.ROAD);
   const at = (R, s, lat) => { const [x, z, dx, dz] = samplePolyline(R.pts, R.pp, Math.min(Math.max(s, 0), R.pp.L)); return { x: x - dz * lat, z: z + dx * lat, dx, dz }; };
-  const once = (x, z, r = 1) => { const k = `${Math.round(x / r)},${Math.round(z / r)}`; if (seen.has(k)) return false; seen.add(k); return true; };
+  // a candidate: its pieces, and the cell (r m, round kx, kz) it would be alone of its kind in (settled at the end)
+  const add = (kx, kz, r, ...pieces) => cand.push({ h: placeHash(kx, kz, 99), kx, kz, r, pieces });
   const cars = new Map(); // parked cars by 4 m cell
   if (parked) for (let i = 0; i < parked.x.length; i++) { const k = `${Math.floor(parked.x[i] / 4)},${Math.floor(parked.z[i] / 4)}`; (cars.get(k) || cars.set(k, []).get(k)).push(parked.x[i], parked.z[i]); }
   const carNear = (x, z, r) => {
@@ -275,8 +276,8 @@ export function place({ net, raster = null, trees = [], parked = null, covers = 
         const sj = s + (placeHash(c.x, c.z, 2) - 0.5) * C.every * 0.6, lat = mids[Math.floor(placeHash(c.x, c.z, 3) * mids.length)] + (placeHash(c.x, c.z, 4) - 0.5) * 0.3; // (clear of the lane lines by a metre)
         if (!clear(sj, C.clear) || sj < 3 || sj > L - 3) continue;
         const p = at(R, sj, lat);
-        if (!(bit(p.x, p.z) & RBIT.ROAD) || !once(p.x, p.z, 2.5)) continue;
-        out.push({ type: placeHash(p.x, p.z, 5) < C.square ? 'coverSq' : 'cover', x: p.x, z: p.z, yaw: yawOf(p.dx, p.dz), s: [1, (C.proud[0] + (C.proud[1] - C.proud[0]) * placeHash(p.x, p.z, 6)) * 0.001, 1] });
+        if (!(bit(p.x, p.z) & RBIT.ROAD)) continue;
+        add(p.x, p.z, 2.5, { type: placeHash(p.x, p.z, 5) < C.square ? 'coverSq' : 'cover', x: p.x, z: p.z, yaw: yawOf(p.dx, p.dz), s: [1, (C.proud[0] + (C.proud[1] - C.proud[0]) * placeHash(p.x, p.z, 6)) * 0.001, 1] });
       }
       for (let s = VL.every / 2; s < L - 3; s += VL.every) { // a water valve a stride or two off the kerb or the parked cars
         const c = at(R, s, 0);
@@ -284,16 +285,16 @@ export function place({ net, raster = null, trees = [], parked = null, covers = 
           if (placeHash(c.x, c.z, 10 + side) > VL.share || !clear(s, C.clear)) continue;
           const sh = st.sh[side > 0 ? 1 : 0], off = sh >= 1.4 ? sh / 2 : VL.off + 0.5 * placeHash(c.x, c.z, 16 + side); // (in a bike lane: its middle)
           const p = at(R, s + (placeHash(c.x, c.z, 13 + side) - 0.5) * 8, side * (hw - st.parkW - off));
-          if ((bit(p.x, p.z) & RBIT.ROAD) && once(p.x, p.z, 2.5)) out.push({ type: 'valve', x: p.x, z: p.z, yaw: yawOf(p.dx, p.dz), s: [1, (3 + 6 * placeHash(p.x, p.z, 6)) * 0.001, 1] });
+          if (bit(p.x, p.z) & RBIT.ROAD) add(p.x, p.z, 2.5, { type: 'valve', x: p.x, z: p.z, yaw: yawOf(p.dx, p.dz), s: [1, (3 + 6 * placeHash(p.x, p.z, 6)) * 0.001, 1] });
         }
       }
     }
     for (const it of ints) {
       const r = Math.abs(it.r), c = at(R, it.s, 0);
-      // a manhole off the middle of a junction (the sewers meet under it): once, whichever street comes first
+      // a manhole off the middle of a junction (the sewers meet under it): the same one from each of its streets
       if (covers && r > 4 && placeHash(Math.round(c.x), Math.round(c.z), 20) < C.junction) {
-        const a = placeHash(Math.round(c.x), Math.round(c.z), 21) * 6.283, d = Math.min(1.6, r * 0.3), x = Math.round(c.x) + Math.cos(a) * d, z = Math.round(c.z) + Math.sin(a) * d;
-        if ((bit(x, z) & RBIT.ROAD) && once(c.x, c.z, 4)) out.push({ type: 'cover', x, z, yaw: a, s: [1, (C.proud[0] + (C.proud[1] - C.proud[0]) * placeHash(x, z, 6)) * 0.001, 1] });
+        const a = placeHash(Math.round(c.x), Math.round(c.z), 21) * 6.283, d = 1.2, x = Math.round(c.x) + Math.cos(a) * d, z = Math.round(c.z) + Math.sin(a) * d;
+        if (bit(x, z) & RBIT.ROAD) add(Math.round(c.x), Math.round(c.z), 4, { type: 'cover', x, z, yaw: a, s: [1, (C.proud[0] + (C.proud[1] - C.proud[0]) * placeHash(x, z, 6)) * 0.001, 1] });
       }
       if (!st.sidewalk) continue;
       for (const side of [-1, 1]) for (const dir of [-1, 1]) {
@@ -301,8 +302,8 @@ export function place({ net, raster = null, trees = [], parked = null, covers = 
         if (s < 2 || s > L - 2 || !clear(s, I.before - 1)) continue;
         if (!kerbAt(s, side) || !kerbAt(s - 1.2, side) || !kerbAt(s + 1.2, side)) continue;
         const e = at(R, s, side * hw), yaw = yawOf(e.dx * side, e.dz * side); // (local -z into the road)
-        if (covers && placeHash(e.x, e.z, 30) < I.share && !carNear(e.x, e.z, 3) && once(e.x, e.z, 3)) out.push({ type: 'inlet', x: e.x, z: e.z, yaw, s: [1, 1, 1] });
-        else if (litter && placeHash(e.x, e.z, 31) < GR.share && once(e.x, e.z, 3)) out.push({ type: 'grit', x: e.x, z: e.z, yaw, s: [1, 1, 1] });
+        if (covers && placeHash(e.x, e.z, 30) < I.share && !carNear(e.x, e.z, 3)) add(e.x, e.z, 3, { type: 'inlet', x: e.x, z: e.z, yaw, s: [1, 1, 1] });
+        else if (litter && placeHash(e.x, e.z, 31) < GR.share) add(e.x, e.z, 3, { type: 'grit', x: e.x, z: e.z, yaw, s: [1, 1, 1] });
       }
     }
   }
@@ -315,16 +316,20 @@ export function place({ net, raster = null, trees = [], parked = null, covers = 
       hash.forEachNear(t.x, t.z, LF.reach, (sg, u, lat, d) => { const R = sg.road; if (R && !sg.zone && R.st.markings === 1 && !R.bridge && Math.abs(lat) > sg.hw && Math.abs(lat) - sg.hw < bd) { bd = Math.abs(lat) - sg.hw; best = { ax: sg.ax, az: sg.az, bx: sg.bx, bz: sg.bz, hw: sg.hw, u, side: Math.sign(lat) }; } });
       if (!best || bd > LF.reach) continue;
       const ex = best.bx - best.ax, ez = best.bz - best.az, l = Math.hypot(ex, ez) || 1, dx = ex / l, dz = ez / l, side = best.side;
-      const along = best.u * l + (placeHash(t.x, t.z, 41) - 0.5) * 3;
-      if (along < 1 || along > l - 1) continue;
+      const along = Math.min(Math.max(best.u * l + (placeHash(t.x, t.z, 41) - 0.5) * 3, 0), l); // (on this stretch of the kerb)
       const x = best.ax + dx * along - dz * side * best.hw, z = best.az + dz * along + dx * side * best.hw;
       const gx = x + dz * side * 0.3, gz = z - dx * side * 0.3, ox = x - dz * side * 0.5, oz = z + dx * side * 0.5;
-      if (!(bit(gx, gz) & RBIT.ROAD) || !(bit(ox, oz) & RBIT.SIDEWALK) || (bit(ox, oz) & (RBIT.ROAD | RBIT.SERVICE)) || !once(x, z, 2)) continue;
+      if (!(bit(gx, gz) & RBIT.ROAD) || !(bit(ox, oz) & RBIT.SIDEWALK) || (bit(ox, oz) & (RBIT.ROAD | RBIT.SERVICE))) continue;
       const yaw = yawOf(dx * side, dz * side), k = Math.floor(placeHash(x, z, 42) * 3);
-      if (placeHash(x, z, 43) < LF.drift) out.push({ type: `drift${k}`, x, z, yaw, s: [1, 1, 1] });
-      out.push({ type: 'loose', x, z, yaw, s: [1, 1, 1] });
+      const loose = { type: 'loose', x, z, yaw, s: [1, 1, 1] };
+      if (placeHash(x, z, 43) < LF.drift) add(x, z, 2, { type: `drift${k}`, x, z, yaw, s: [1, 1, 1] }, loose); else add(x, z, 2, loose);
     }
   }
+  // one of a kind in a cell: of two that would share it, the one whose own place hashes lower stays, in whatever order
+  // they were found
+  const seen = new Set(), out = [];
+  cand.sort((a, b) => a.h - b.h || a.kx - b.kx || a.kz - b.kz);
+  for (const c of cand) { const k = `${c.r}:${Math.round(c.kx / c.r)},${Math.round(c.kz / c.r)}`; if (!seen.has(k)) { seen.add(k); out.push(...c.pieces); } }
   return out;
 }
 
@@ -384,6 +389,4 @@ export class RoadPieces {
       if (v !== vis[i]) { vis[i] = v; mesh.setVisibleAt(ids[i], !!v); }
     }
   }
-
-  dispose() { if (this.mesh) { this.mesh.material.dispose(); this.mesh.dispose(); } }
 }

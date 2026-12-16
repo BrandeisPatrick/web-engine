@@ -284,7 +284,7 @@ export const PIECES = {
   cover: { lid: 0.3, frame: 0.36, collar: 0.6, every: 36, share: 0.5, junction: 0.6, square: 0.35, clear: 22, proud: [4, 14] },
   valve: { lid: 0.085, frame: 0.115, collar: 0.25, every: 28, share: 0.3, off: 1.2 },
   inlet: { grate: [0.9, 0.42], hood: [1.4, 0.55], before: 9, share: 0.5 },
-  leaves: { share: 0.6, drift: 0.7, reach: 5, sizes: [[1.4, 0.3, 0.025], [2.4, 0.42, 0.035], [3.6, 0.55, 0.045]] },
+  leaves: { share: 0.5, drift: 0.7, reach: 5, sizes: [[1.4, 0.3, 0.025], [2.4, 0.42, 0.035], [3.6, 0.55, 0.045]] },
   grit: { share: 0.5 },
   far: { cover: 60, coverSq: 60, valve: 30, inlet: 70, drift: 45, loose: 20, grit: 25 },
 };

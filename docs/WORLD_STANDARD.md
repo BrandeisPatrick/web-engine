@@ -839,12 +839,14 @@ floor, dirt lies in what has sunk) and in things with an outline of their own.
    and 0.55 m back with a dark throat under its lip. 9 m short of a junction's edge on a kerbed approach, half of the
    places taken, only where 2.4 m of straight kerb has a sidewalk behind it and no driveway, and not within 3 m of a
    parked car. Half of the places without an inlet hold grit swept against the kerb (2 x 0.5 m).
-8. **Leaves.** Under six street trees in ten that stand within 5 m of a kerb: loose leaves over 2 x 1 m of gutter,
+8. **Leaves.** Under every second street tree that stands within 5 m of a kerb: loose leaves over 2 x 1 m of gutter,
    and for seven in ten of those a drift against the kerb (1.4, 2.4 or 3.6 m long; 0.3 to 0.55 m wide; 25 to 45 mm
    high at the kerb, a wedge with a ragged edge).
 9. **Each piece is decided by a hash of its own position** (to the decimetre), never by a shared random stream or by
    the order the roads are visited in: a part of the map places the same pieces whatever was placed before it
-   (ENGINE.md "Sectors"). A piece is drawn within its distance of the camera: an inlet 70 m, a cover 60 m, a drift
+   (ENGINE.md "Sectors"; `test/road-pieces.mjs` places a grid's pieces with the roads in both orders). Of two of a
+   kind that would share a cell, the one whose own place hashes lower stays. A piece is drawn within its distance of
+   the camera: an inlet 70 m, a cover 60 m, a drift
    45 m, a valve 30 m, grit 25 m, loose leaves 20 m (times the tier's `reach`). All are instances of one batch: one
    draw call.
 10. **Kerbs.** The arris is chipped (`ground: { worn: true }`): bites 6 to 20 cm long and 1 to 5 cm deep out of the
