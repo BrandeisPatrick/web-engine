@@ -171,6 +171,22 @@ done
 - `LightVolume.stats.fetched` counts the bytes the browser handed over: a dev server unpacks gzip on the way, so it
   showed the unpacked size.
 
+## Beyond the pilot (the first design page's plan; nothing of it is built)
+
+- **A whole city** would not be boxes side by side but one file per 128 m tile and tier, fetched by the tile streamer
+  after the first frame and written into a 3D texture that follows the car and wraps around (position / spacing,
+  repeat addressing, no index texture): 256 x 256 columns on the desktop (4.2 MB on the GPU, 512 m around the car),
+  96 x 96 on a phone (0.37 MB). Until a tile's light lands: a coarse map of the sky seen at street level, one byte
+  per 32 m (a few KB packed for Atlanta, which fits in what is left of a phone's first download).
+- **What it would weigh, from the pilot box as measured:** 12 MB sent per km2 on the desktop and 1.9 MB on a phone,
+  about three times the first estimate (4 to 5 MB and 0.7 MB), because the values are noisy. Filtering the bake or
+  tracing more rays comes before any plan for a city.
+- **Bake time, from the pilot box as measured:** about 50 minutes per km2 on this Mac's CPU at the desktop spacing
+  (25 hours of the sun; the first estimate was 25 minutes at 12 hours). The map's 32 km2: about a day, offline.
+- **Rejected:** light per vertex of the static meshes (a facade is a few large quads, instances share one vertex
+  buffer, and trees, cars and loose props get nothing); a small network per pixel (a phone has 5 ms for the frame).
+- **Asked for first and still open:** time the two texture reads on a real phone before more is built on them.
+
 The study scripts behind the numbers are in `tools/checks/light-study/` (`curves*.mjs`: the components, from a
 `trace --sample`; `walls*.mjs`: the direction of the bounce beside walls, from a bake; `gate.mjs` and `summary.mjs`:
 tables from `light-ref.mjs` reports).
