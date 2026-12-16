@@ -193,7 +193,7 @@ export class Props {
     this.signStyle = signStyle; this.treeOpts = { ...trees, reach }; this.plant = plant || [];
     this.reach = reach; // furniture, sign, decal and parked-car near distances times this (MapWorld `reach`)
     this.lensReach = lensReach;
-    this.lightOpts = lights && lights.clustered ? lights : null;
+    this.lightOpts = lights;
     this.skipLamps = skipLamps || (() => false);
     this.rnd = mulberry32(seed);
     this.group = new THREE.Group();
@@ -1288,7 +1288,8 @@ export class Props {
     const L = this.lightOpts; // clustered: no PointLights, lamps within clusteredRange go to the cluster list
     this.lightPool = new NearestLights({
       count: POINT_LIGHTS, color: 0xffc98a, distance: 48, decay: 2, parent: this.group, yOffset: -0.35, name: 'lamp-light',
-      ...(L ? { mode: 'clustered', clustered: L.clustered, clusteredRange: L.clusteredRange, clusteredFade: L.clusteredFade } : null),
+      poolSpot: L?.poolSpot,
+      ...(L?.clustered ? { mode: 'clustered', clustered: L.clustered, clusteredRange: L.clusteredRange, clusteredFade: L.clusteredFade } : null),
     });
     this.pointLights = this.lightPool.lights;
     this._lampN = -1;

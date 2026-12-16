@@ -33,6 +33,7 @@ export class NearestLights {
    * @param {number} [o.count=8]
    * @param {number|THREE.Color} [o.color=0xffffff] @param {number} [o.distance=40] @param {number} [o.decay=2]
    * @param {THREE.Object3D} [o.parent]  lights are added here
+   * @param {{ cosInner: number, cosOuter: number }} [o.poolSpot]  use downward cones for the pool, with inner and outer half-angle cosines
    * @param {number} [o.fade=0.25]  fade-in time (s) of a newly assigned light
    * @param {number} [o.lead=14]  ranking point ahead of the camera (m, horizontal)
    * @param {number} [o.heightWeight=0.25]  vertical distance weight in the ranking (lamps far below an aerial
@@ -63,6 +64,7 @@ export class NearestLights {
     this.clusteredRange = o.clusteredRange ?? 220;
     this.clusteredFade = o.clusteredFade ?? 30;
     this.spot = o.spot || null;
+    this.poolSpot = o.poolSpot;
     this.mode = o.mode === 'clustered' && this.clustered ? 'clustered' : 'pool';
     if (o.mode === 'clustered' && !this.clustered) console.warn('[NearestLights] mode \'clustered\' needs o.clustered (a ClusteredLights): using the pool');
     this.lights = [];
@@ -76,10 +78,17 @@ export class NearestLights {
     this._ci = -1; this.pushed = 0; this._warned = false; // clustered: intensity of the last push, lights in the cluster list
   }
 
-  /** The pool's PointLights (created by the constructor in mode 'pool', on the first switch to it otherwise). */
+  /** The pool's lights (created by the constructor in mode 'pool', on the first switch to it otherwise). */
   _makeLights(distance) {
     for (let i = 0; i < this.count; i++) {
-      const l = new THREE.PointLight(this.color, 0, distance, this.decay);
+      const cone = this.poolSpot;
+      const l = cone ? new THREE.SpotLight(this.color, 0, distance, Math.acos(cone.cosOuter), 1 - Math.acos(cone.cosInner) / Math.acos(cone.cosOuter), this.decay)
+        : new THREE.PointLight(this.color, 0, distance, this.decay);
+      if (l.isSpotLight) {
+        // The target moves with the light when the slot is assigned to another pole.
+        l.target.position.set(0, -1, 0);
+        l.add(l.target);
+      }
       l.visible = false; l.castShadow = false; l.name = this.name;
       this.lights.push(l);
       if (this.parent) this.parent.add(l);

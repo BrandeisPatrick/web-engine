@@ -234,7 +234,7 @@ export class MapWorld {
    * @param {object|boolean} [o.streaming]  building tiles built around the camera instead of all at load (default on
    *        with a renderer; false or ?nostream=1 = build everything at load): DEFAULT_STREAMING fields
    * @param {object} [o.lights]  lamp lights: { clustered: false | true | ClusteredLights, clusteredRange = 220,
-   *        clusteredFade = 30, cluster: ClusteredLights constructor options }. clustered false (default): the 8-PointLight
+   *        clusteredFade = 30, cluster: ClusteredLights constructor options, poolSpot: optional downward pool cone { cosInner, cosOuter } }. clustered false (default): the 8-PointLight
    *        pool. true: the world creates a render/ClusteredLights.js instance (world.clustered, loaded only then) and
    *        every lamp within clusteredRange (m) of the camera is a cluster light; an instance is used as is (the world
    *        neither creates nor disposes it). The world installs the cluster chunks (if three's light chunks changed:
@@ -418,7 +418,7 @@ export class MapWorld {
     this.props = new Props({
       net: this.net, raster: this.raster, colliders: this.colliders, data, isLand: (x, z) => this.isLand(x, z), groundAt: (x, z) => this._groundAt(x, z),
       seed: PO.seed ?? 4242, streets: PO.streets || null, signStyle: PO.signStyle || null, trees: { ...VO, micro: this.micro, ...(this.edges && { max: (VO.max || MAX_TREES) + this.edges.plant.length }) },
-      lights: LO, skipLamps: RS ? (st) => RS.lampless.has(st) : null, reach: o.reach || 1, lensReach: (o.farCull && o.farCull.lenses) || 0,
+      lights: o.lights?.poolSpot ? { ...LO, poolSpot: o.lights.poolSpot } : LO, skipLamps: RS ? (st) => RS.lampless.has(st) : null, reach: o.reach || 1, lensReach: (o.farCull && o.farCull.lenses) || 0,
       covers: !(o.roads && o.roads.relief), // (with the relief the covers are placed pieces: RoadPieces.js)
       kit: o.street ? o.street.kit : null, city: o.street ? o.street.city : null, lots: this.lots, plant: this.edges ? [...this.edges.plant, ...((this.verge && this.verge.plant) || [])] : this.verge && this.verge.plant, // (the tree line before the bare ground's: past the cap the last are left out)
     });

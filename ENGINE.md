@@ -568,6 +568,9 @@ surface above.
     lose it), `aoTint` colours what AO leaves (e.g. `[0, 0.03, 0.07]`), `lift` raises the floor black to a colour
     after the contrast curve (e.g. `[0.006, 0.0085, 0.011]`, about a third of it in a low-key look). Each adds its
     block to the final pass only while it is on; `postfx.set('look.aoLit', v)` at runtime.
+  - `NearestLights({ poolSpot: { cosInner, cosOuter } })` puts a downward spot in each slot of the nearby lamp
+    pool. The target is a child of the light and follows every reassignment. MapWorld accepts `lights.poolSpot`.
+    The default pool keeps its point lights.
   - `NearestLights({ mode: 'clustered', spot: { cosInner, cosOuter, near } })`: each lamp is a spot aimed straight
     down, a round soft-edged pool on the ground that leaves the wall above its head dark. `near` (m, default 0 = off)
     is a shield at the head: the light fades in over its first `near` m below it, so the lamp's own pole and the wall

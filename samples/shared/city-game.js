@@ -291,6 +291,8 @@ async function boot(game, tag) {
   const EDGE = 6; // a wall just inside the charted outline (beyond it there are no streets to drive): runs of boxes along each edge
   const presets = solarHours(look.atmosphere?.sun);
   const hourOf = game.hourOf = (v) => (v == null || v === 'city' ? city.time : Number.isFinite(+v) ? +v : Object.hasOwn(presets, v) ? presets[v] : v);
+  const shaded = city.name === 'atlanta-drive' || city.name === 'chicago-drive';
+  const cone = { cosInner: 0.89, cosOuter: 0.36 };
   const world = game.world = new MapWorld({
     scene, renderer, terrain: false, physics: true,
     data: { ...map, farlandUrl: false },
@@ -298,7 +300,7 @@ async function boot(game, tag) {
     // ?nofar: neither the far city's boxes nor the far cars (the city's streaming.far and traffic far), for an A/B
     traffic: flag('notraffic') || !S.world.traffic ? false : { ...(typeof S.world.traffic === 'number' ? { count: S.world.traffic } : { density: S.world.traffic }), seed: 11, hd: params.has('nohd') ? false : S.world.trafficHd || false, ...(CT && { area: CT.area, far: CT.far }), ...(city.traffic && city.traffic(game)), ...(flag('nofar') && { far: null }) },
     occlusion: S.world.occlusion && !params.has('noocclusion'),
-    lights: S.lights.clustered ? { clustered: true, clusteredRange: S.lights.clusteredRange, cluster: { maxLights: 1024, zFar: 420, cutoff: S.lights.cutoff || 0 } } : undefined,
+    lights: S.lights.clustered ? { clustered: true, clusteredRange: S.lights.clusteredRange, cluster: { maxLights: 1024, zFar: 420, cutoff: S.lights.cutoff || 0 } } : shaded ? { poolSpot: cone } : undefined,
     walls: walls ? { kit: walls, near: game.desk } : undefined,
     // the tier's detail: how far the near levels reach (furniture, parked cars, trees, the freeway kit), the buildings'
     // near level (its distance, the floors with real openings)
@@ -438,10 +440,11 @@ async function boot(game, tag) {
   };
   const { lampSwitch, clock } = game;
   // Shield the underside of elevated tracks and foliage above the lamp heads.
-  if (lampSwitch && world.props?.lightPool) {
-    const pool = world.props.lightPool;
-    pool.spot = { cosInner: 0.82, cosOuter: 0.12, near: 5 };
+  const pool = world.props?.lightPool;
+  if (pool && shaded) {
+    pool.spot = { ...cone, near: 6 };
     pool.reach = 24;
+    for (const light of pool.lights) light.distance = pool.reach;
   }
   /** The hour (hours, a preset name, or null: the city's own); the world, PostFX and the moon's shadow follow it. */
   const setHour = game.setHour = (v, step) => { v = hourOf(v); atmo.setTime(typeof v === 'number' ? v : atmo.timePresets[v] ?? atmo.hours, step); lamps(); showHour(); };
