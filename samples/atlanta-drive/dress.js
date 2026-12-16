@@ -101,7 +101,7 @@ export async function atlantaWorld({ camera, S, desk, flag = () => false, params
     atmosphere: { camera, shadows: S.shadows, looks: LOOKS, cloudStyle: 'lit', lowSunEnv: true, maxCasterHeight: S.atl.casterHeight },
     // Fort Street at Edgewood Avenue, northbound (bake frame); ?pilot: the pilot region (docs/PILOT.md), southbound on
     // Peachtree Street, or with ?pilot=highway southbound on the Downtown Connector
-    spawn: { at: params.get('pilot') === 'highway' ? { x: 945, z: 16, heading: -2.5 }
+    spawn: { at: params.get('pilot') === 'highway' ? { x: 943.6, z: 17.1, heading: -2.5 }
       : flag('pilot') ? { x: 265.6, z: 118, heading: Math.PI } : { x: 1155.5, z: 650, heading: -0.046 } },
     buildings: { style: { ...ATL_STYLE, designs } },
     pbrSize: S.atl.pbrSize,
