@@ -486,6 +486,19 @@ and 83 ms; 107 and 54), so the desktop fails as before, at the same median (13.4
 35.9); its load's high-water mark is 718 MB instead of 1,181, but its drive starts with the same heap (626 MB against
 622: the base's load reached a full collection before ready).
 
+### The hour of the day: `hour-menu`, `hour-lapse`, `hour-cost`, `hour-lab`, `capture-repeat`
+
+Probes of the day and night work, as they were used; no pass or fail. Views: `tools/checks/data/<city>-hours.json`.
+
+- `hour-menu.mjs <city> <views.json> <prefix> [mobile]`: the six Time of day choices picked on the pause card, in one load.
+- `hour-lapse.mjs <prefix> [tier]`: the pilot's start with the clock running, six pictures from golden hour to night.
+- `hour-cost.mjs <city> <desktop|mobile> <own hour|city> [rounds] [--pilot] [--q=t=night]`: ms per bench pose (`--pilot`:
+  the `shops` view) at the own hour, noon and night. Compare two commits only with the same `--q`; quiet, main queue.
+- `hour-lab.mjs <city> <tier> <views.json> <view> <prefix> <variants.json>`: one view with lamps, hemisphere, LUT or
+  environment switched (`data/hour-lab-{lamp,pool,nyc}.json`). Written, never run.
+- `capture-repeat.mjs <tier> <pose> <loads> <prefix>`: Atlanta's bench capture over several loads, a picture of each
+  distinct hash. Written, never run.
+
 ### `tools/checks/perf-ab.mjs`: did this change make a view slower?
 
 Runs `npm run perf` on the chosen views at a base commit and at the branch tip, alternated (base, tip, base, tip) in

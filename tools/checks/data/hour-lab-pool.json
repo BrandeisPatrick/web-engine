@@ -1,0 +1,25 @@
+[
+ {
+  "name": "night",
+  "time": "night"
+ },
+ {
+  "name": "nolamps",
+  "js": "LP.color.setScalar(0); for (const l of LP.lights) l.color.setScalar(0);",
+  "undo": "LP.color.setHex(0xffc98a); for (const l of LP.lights) l.color.copy(LP.color);"
+ },
+ {
+  "name": "d20",
+  "js": "LP.reach = 20; for (const l of LP.lights) l.distance = 20; LP._fresh = true;",
+  "undo": "LP.reach = 48; for (const l of LP.lights) l.distance = 48; LP._fresh = true;"
+ },
+ {
+  "name": "n4",
+  "js": "for (const l of LP.lights.slice(4)) l.intensity = 0;",
+  "undo": ""
+ },
+ {
+  "name": "noon",
+  "time": "noon"
+ }
+]

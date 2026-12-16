@@ -329,17 +329,17 @@ try {
       const g = window.__sample.game, a = g.world.atmo, sel = (id) => document.getElementById(id);
       return { start: !!(sel('ui-shell-time-start') && g.shell.startCard.contains(sel('ui-shell-time-start'))), pause: !!(sel('ui-shell-time') && g.shell.pauseCard.contains(sel('ui-shell-time'))),
         options: sel('ui-shell-time') ? [...sel('ui-shell-time').options].map((o) => o.value).join(',') : '', value: sel('ui-shell-time') && sel('ui-shell-time').value,
-        clock: !!sel(`ui-shell-${g.clock.key}`), hours: a.hours, dark: a.darkness, saved: JSON.parse(localStorage.getItem('atlanta-drive.settings') || '{}').values || {} };
+        clock: !!sel(`ui-shell-${g.clock.key}`), hours: a.hours, el: a.sunEl * 180 / Math.PI, dark: a.darkness, saved: JSON.parse(localStorage.getItem('atlanta-drive.settings') || '{}').values || {} };
     };
     let t = await page.evaluate(TOD);
     check('time of day: a select on the start and the pause card, six choices, a clock switch', t.start && t.pause && t.options === 'city,morning,noon,golden,dusk,night' && t.clock, JSON.stringify(t));
     await page.selectOption('#ui-shell-time', 'night'); await sleep(300);
     t = await page.evaluate(TOD);
-    check('time of day: Night moves the hour and is saved', Math.abs(t.hours - 22) < 0.01 && t.dark > 0.9 && t.saved.time === 'night', `${t.hours} h, darkness ${t.dark.toFixed(2)}, saved ${t.saved.time}`);
+    check('time of day: Night puts the sun 30 degrees down and is saved', Math.abs(t.el + 30) < 0.1 && t.dark > 0.9 && t.saved.time === 'night', `${t.el.toFixed(1)} deg, darkness ${t.dark.toFixed(2)}, saved ${t.saved.time}`);
     await page.goto(page.url().replace(/\?.*$/, '') + '?t=noon');
     await page.waitForFunction(() => window.__sample && window.__sample.ready, null, { timeout: 240000 });
     t = await page.evaluate(TOD);
-    check('time of day: ?t=noon wins over the saved Night, which stays saved', Math.abs(t.hours - 13) < 0.01 && t.value === 'night' && t.saved.time === 'night', `${t.hours} h, select ${t.value}`);
+    check('time of day: ?t=noon (the sun at its highest) wins over the saved Night, which stays saved', Math.abs(t.el - 46) < 0.1 && t.value === 'night' && t.saved.time === 'night', `${t.el.toFixed(1)} deg, select ${t.value}`);
     check('phone: no errors', errors.length === 0, errors.slice(0, 3).join(' | '));
     await ctx.close();
   }
