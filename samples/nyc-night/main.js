@@ -19,7 +19,7 @@ import { CARS, DEFAULT_CAR, NYC_FLEET } from './cars.js';
 import { drivable } from '../shared/fleet.js';
 import { NYC, loadNyc, dressNyc, nycStart } from './dress.js';
 import { nycBench } from './poses.js';
-import { nightLooks, duskLooks, nightGrade, nightLook, nightLut, NYC_SUN, DUSK_HOURS } from './look.js';
+import { duskLooks, nightGrade, nightLook, nightLut, NYC_SUN, DUSK_HOURS } from './look.js';
 import { HUD, applyTheme } from './hud.js';
 
 startCity({
@@ -64,7 +64,7 @@ startCity({
   world: ({ camera, S, desk, lookName, params }) => ({
     filler: !params.has('nofiller'), // the low context ring beyond the baked square (A/B: ?nofiller)
     atmosphere: {
-      camera, shadows: S.shadows, sun: NYC_SUN, looks: params.get('t') === 'night' ? nightLooks() : duskLooks(lookName),
+      camera, shadows: S.shadows, sun: NYC_SUN, looks: duskLooks(lookName), // every hour's (the hour can change in play)
       moonScatter: desk ? 0.35 : 0.2, moonIntensity: 0.14, // a weak moon: its building shadows edge the lamp pools softly, not as hard bright slabs
       moon: { azimuth: 200, elevation: 48 }, maxCasterHeight: 420, skyGain: 0.2,
     },

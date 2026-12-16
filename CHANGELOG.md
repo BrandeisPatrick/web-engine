@@ -14,8 +14,8 @@
   compiled or built. Figures: `SURFACE` and `PIECES` in `standard.js`. New checks: `tools/checks/piece-shots.mjs`
   (close pictures of each kind of piece) and `tools/checks/view-cost.mjs` (what an option costs at street views,
   variants alternated).
-- The freeway surface (pilot, the Downtown Connector part; docs/WORLD_STANDARD.md section 10.1). For every city, with
-  or without the relief, three faults fixed in `RoadMaterial.js` and `RoadNetwork.js`: a ramp (`*_link`) on a concrete
+- The freeway surface (pilot, the Downtown Connector part; docs/WORLD_STANDARD.md section 10.1). With concrete and
+  relief enabled, three faults fixed in `RoadMaterial.js` and `RoadNetwork.js`: a ramp (`*_link`) on a concrete
   freeway is asphalt from edge to edge, one road (its lane was pale concrete between two strips of black asphalt; the
   ribbon's flag 2048); a freeway's lane lines are 15 cm wide (they were a street's 10), worn a third as much as a
   street's, and on concrete they and the right edge line sit on a black band, which runs on for a dash's length
@@ -29,6 +29,20 @@
   pieces a deck's expansion joints (at its ends and every 32 m, in place of the detail tier's drawn ones), grates in
   the right shoulder and, with `ground: { litter: true }`, what is swept to the edges and into the gores.
   `test/browser/flicker-move.mjs --pose=<name>` starts its paths from another bench pose (the freeway).
+- Day and night in every city (the city kit, `samples/shared/city-game.js`): a "Time of day" on the start and pause
+  cards (the city's own hour, Morning, Noon, Golden hour, Dusk, Night; saved; `?time=` / `?t=` still win) and a "Clock
+  running" switch (saved, default still; Atlanta's `?pilot` runs it by default; `?clock=<minutes a day>`): a day in about
+  24 minutes, slower round sunrise and sunset, the hour small on the corner map. Everything that depends on the hour
+  follows it in play: lamps, windows, signs, the car's and traffic's lamps, the moon's shadow schedule, exposure and
+  grade. The desktop tier of Atlanta and Chicago makes its clustered lights at every hour and switches its lamps with
+  the hour (the pool by day, the cluster after dark: before, the hour chose once at load). The other side of the day is
+  compiled under the loading bar by a warm-up of its own, so crossing dusk compiles nothing. The presets follow sun elevation in each city. New York's night stars and facade light follow the hour (they were read once from `?t=night`). Miami's 1 to 4 keys are
+  gone (the setting is the one way). New: `GameShell.addSelect(key, label, options, { start })` and `startSide()`;
+  `Atmosphere.setTime(h, { async, env })` for a clock's small steps (0.1 to 0.3 ms: the horizon colour from
+  `atmo.horizonTable()`, read back once while nothing is played, in place of a read back that waits on the GPU, 15 to
+  300 ms; the environment map every 8th step, PMREM's background program kept so it links nothing). `tools/checks/shots.mjs --time=`
+  picks the hour on the pause card. `VITE_CACHE_DIR` gives a dev server its own pre-bundled deps (worktrees sharing one
+  `node_modules` re-optimised each other's).
 - The pilot region (docs/PILOT.md): one part of downtown Atlanta, Peachtree Street from Andrew Young International
   Boulevard to the park, is finished first on both tiers before anything is spread over a city. `atlanta-drive/?pilot`
   starts there; its fixed views are `tools/checks/data/atlanta-pilot-cars.json` and `atlanta-pilot-shots.json`.

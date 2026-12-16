@@ -26,8 +26,15 @@
 //   map*             { url, prepare?(json) }: the baked city.json; prepare: fetched first and changed before MapWorld
 //   landmarks        folder URL of hand-built landmarks (city-landmarks.js, imported only then; ?nolandmarks: none):
 //                    the map records they replace are claimed in prepare, the models placed after the world loaded
-//   time             the time of day without ?time= (or ?t=: hours or a preset name; a day city after sunset, e.g.
-//                    ?time=dusk, has its lamps on, the desktop tier's clustered lights)
+//   time             the city's own hour (hours or a preset name). The player picks another on the start and pause
+//                    cards ("Time of day": the city's own, Morning, Noon, Golden hour, Dusk, Night; saved, TIME_CHOICES);
+//                    ?time= (or ?t=: hours or a preset name) wins over the saved one. Everything that depends on the hour
+//                    follows it in play: lamps (the desktop tier's clustered lights after dark: a tier without them by day
+//                    switches its lamps with the hour, world.setLightMode), windows, signs, headlights, traffic lamps,
+//                    the moon's shadow schedule, exposure and grade; both sides are compiled under the loading bar
+//   clock(flag)      true: the clock runs by default (a setting of its own; Atlanta's ?pilot). "Clock running" on the
+//                    pause card (saved, default still): a day in about 24 minutes, slower round sunrise and sunset, the
+//                    hour small on the corner map; ?clock=<minutes a day> (0: still) wins over the setting
 //   signs            folder URL of the city's sign atlas (tools/sign-atlas.mjs; world/Signs.js, ?nosigns: none): its
 //                    brands on the facade kit's shop fronts, its places' names on their towers (game.signs; the city's
 //                    dress adds LED screens or its own boards)
@@ -79,7 +86,7 @@
 // params, flag, held, street).
 import { Vector3 } from 'three';
 import { Engine, createBenchHarness, readBenchParams, resolveQuality, defineTier, loadJobsSettled } from '@vibe/engine/core';
-import { PostFX, TextureSets, TextureCompress, compressTextures, TIME_PRESETS } from '@vibe/engine/render';
+import { DEFAULT_SUN, PostFX, TextureSets, TextureCompress, compressTextures } from '@vibe/engine/render';
 import { VehicleInput, VEHICLE_ACTIONS, PAD_BUTTONS as B } from '@vibe/engine/input';
 import { ChaseRig } from '@vibe/engine/camera';
 import { GameShell, injectStyle, UIDom } from '@vibe/engine/ui';
@@ -137,7 +144,14 @@ const CITY_DESKTOP = {
   postfx: { ao: { samples: 10, maxPixels: 0.6e6 }, taa: { ao: true } },
   textures: { anisotropy: 16 },
 };
-const LATE_DUSK = 19.25; // a city lit by day's ?time=dusk (New York's DUSK_HOURS)
+/** Invert Atmosphere.sunPosition. The city default can itself be an engine preset (Miami). */
+export function solarHours(model) {
+  const { rise, set, maxElevation, nightRate, nightDepth } = { ...DEFAULT_SUN, ...model };
+  const arc = (deg) => (set - rise) * Math.asin(Math.min(1, deg / maxElevation)) / Math.PI;
+  const after = (deg) => set + Math.min(deg, nightDepth) / nightRate;
+  return { morning: rise + arc(25), noon: (rise + set) / 2, golden: set - arc(4), dusk: after(4), night: after(30) };
+}
+export const TIME_CHOICES = [['city', "The city's own"], ['morning', 'Morning'], ['noon', 'Noon'], ['golden', 'Golden hour'], ['dusk', 'Dusk'], ['night', 'Night']];
 // the street furniture kit (world/StreetKit.js) on the desktop tier, by page: the city whose rules and paint dress its
 // streets (?nostreetkit: the engine's procedural pieces, as phones draw them)
 const STREET_KIT = { 'atlanta-drive': 'atlanta', 'nyc-night': 'new-york', 'chicago-drive': 'chicago', 'miami-drive': 'miami' };
@@ -166,27 +180,30 @@ export function startCity(city) {
   }
   // ?traffic=<cars>: a fixed fleet of that many in place of the density (?set=world.traffic.street:2 changes one)
   if (params.has('traffic')) S.world.traffic = Math.max(0, +params.get('traffic') || 0);
-  // ?time= (or ?t=): hours or a preset name. A city lit by day takes New York's late dusk for `dusk` (19.25 h, the sun
-  // 8.5 deg down: the sky deep blue, lamps, windows and signs reading; the engine's dusk, 18.95 h, is Miami's, whose
-  // look is made for it), and after sunset its lamps on (the desktop tier's clustered lights), unless ?set= says
-  const T = params.get('time') ?? params.get('t'), day = city.time > 6.4 && city.time < 18.6;
-  const time = T == null ? null : Number.isFinite(+T) ? +T : T === 'dusk' && day ? LATE_DUSK : T, hours = typeof time === 'string' ? TIME_PRESETS[time] : time;
-  if (Q.tier === 'desktop' && hours != null && (hours >= 18.6 || hours < 6.4) && !S.lights.clustered && !/lights\.clustered/.test(params.get('set') || '')) S.lights.clustered = true;
+  // the desktop tier of a city without clustered lamps by day (unless ?set= says) makes them anyway and switches its
+  // lamps with the hour (lampSwitch: the pool by day, the cluster after dark; boot's lamps())
+  const desk = Q.tier === 'desktop', lampSwitch = desk && !S.lights.clustered && !/lights\.clustered/.test(params.get('set') || '');
+  if (lampSwitch) S.lights.clustered = true;
   if (city.theme) city.theme();
-  const desk = Q.tier === 'desktop';
+  const clockKey = city.clock && city.clock(flag) ? 'pilotClock' : 'clock'; // a clock running by default: a setting of its own
   const cars = typeof city.cars === 'function' ? city.cars({ desk, Q, S, params }) : city.cars, assist = !city.input || city.input.assist !== false;
   const shell = new GameShell({
     landscape: true, soundNote: 'This game has sound', ...city.shell, quality: Q, storageKey: city.name,
     ...(city.shell.controls && { controls: [...city.shell.controls, ['M', 'Map']] }),
-    defaults: { ...(assist ? { assist: true } : {}), ...(cars.length > 1 ? { car: city.car || cars[0].id } : {}) },
+    defaults: { ...(assist ? { assist: true } : {}), ...(cars.length > 1 ? { car: city.car || cars[0].id } : {}), time: 'city', [clockKey]: clockKey === 'pilotClock' },
   });
   if (!FOCUS) { // back to the picker, unless one city is in focus (cities.js)
     const back = Object.assign(document.createElement('a'), { href: import.meta.env.BASE_URL, textContent: 'Change city' });
     back.style.cssText = 'display:block;margin-top:2px;padding:12px 0;font-size:13px;line-height:20px;text-align:center;color:inherit';
     shell.pauseCard.append(back);
   }
+  // the hour: ?time= (or ?t=) wins over the saved "Time of day" (a bench page reads the link only; boot's hourOf)
+  const T = params.get('time') ?? params.get('t'), bench = params.has('bench');
+  // the clock: ?clock=<minutes a day> wins over the setting (never on a bench page without it)
+  const clock = { running: params.has('clock') ? +params.get('clock') > 0 : !bench && !!shell.settings.get(clockKey), dayMinutes: +params.get('clock') || 24, key: clockKey };
   const game = {
-    city, params, flag, Q, S, shell, assist, desk, cars, held: false, street: ['', ''], time, // ?time= (hours or a preset name), or null
+    city, params, flag, Q, S, shell, assist, desk, cars, held: false, street: ['', ''], lampSwitch, lampsClustered: lampSwitch, clock,
+    time: T ?? (bench ? null : shell.settings.get('time')), // a TIME_CHOICES value, hours, or a preset name (null: the city's own)
     lookName: params.get('look') === 'low' ? 'low' : 'open', // the demos' looks: 'open' (default) or ?look=low
   };
   const tag = `[${city.tag || city.name}]`;
@@ -194,7 +211,7 @@ export function startCity(city) {
   return game;
 }
 
-// the car cards: a row in the shell's start card (above Play) and at the top of its pause card, bound to the saved
+// the car cards: a row in the shell's start card (its side column, above Play) and at the top of its pause card, bound to the saved
 // setting `car`: a click sets it, and both rows follow it
 const CARDS_CSS = `
 .city-cars{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:18px 0 0;text-align:left}
@@ -209,8 +226,8 @@ const CARDS_CSS = `
 function carCards(shell, cars) {
   injectStyle('city-cars', CARDS_CSS);
   const { el } = UIDom;
-  for (const [parent, before] of [[shell.startCard, shell.startButton], [shell.rows, shell.rows.firstChild]]) {
-    const box = el('div', parent === shell.startCard ? 'city-cars ui-shell-side' : 'city-cars'); // the start card's right column held sideways
+  for (const [parent, before] of [[shell.startSide(), shell.startSide().firstChild], [shell.rows, shell.rows.firstChild]]) {
+    const box = el('div', 'city-cars'); // (the start card's side column: its right column held sideways)
     box.setAttribute('role', 'radiogroup'); box.setAttribute('aria-label', 'Car');
     for (const c of cars) {
       const b = el('button', 'city-car', box);
@@ -271,10 +288,12 @@ async function boot(game, tag) {
   ]);
   const CT = (CITY_TRAFFIC[city.name] || {})[game.Q.tier]; // the city's area and far cars on this tier
   const EDGE = 6; // a wall just inside the charted outline (beyond it there are no streets to drive): runs of boxes along each edge
+  const presets = solarHours(look.atmosphere?.sun);
+  const hourOf = game.hourOf = (v) => (v == null || v === 'city' ? city.time : Number.isFinite(+v) ? +v : Object.hasOwn(presets, v) ? presets[v] : v);
   const world = game.world = new MapWorld({
     scene, renderer, terrain: false, physics: true,
     data: { ...map, farlandUrl: false },
-    timeOfDay: game.time ?? city.time,
+    timeOfDay: hourOf(game.time),
     // ?nofar: neither the far city's boxes nor the far cars (the city's streaming.far and traffic far), for an A/B
     traffic: flag('notraffic') || !S.world.traffic ? false : { ...(typeof S.world.traffic === 'number' ? { count: S.world.traffic } : { density: S.world.traffic }), seed: 11, hd: params.has('nohd') ? false : S.world.trafficHd || false, ...(CT && { area: CT.area, far: CT.far }), ...(city.traffic && city.traffic(game)), ...(flag('nofar') && { far: null }) },
     occlusion: S.world.occlusion && !params.has('noocclusion'),
@@ -409,6 +428,52 @@ async function boot(game, tag) {
       if (hero) hero.then(swap, (e) => console.warn(`${tag} car`, e)); else swap();
     });
   }
+  // ---------------------------------------------------------------- the hour: Time of day, the clock, the lamps
+  // a lampSwitch tier's lamps: the cluster after dark (Props lights the lamps over darkness 0.3), the pool by day (the
+  // player's headlights: then the phones' one spot light, city-car.js; after dark a cluster spot, clusterLamps)
+  const lamps = () => {
+    const on = atmo.darkness > 0.3;
+    if (lampSwitch && on !== game.lampsClustered) { game.lampsClustered = on; world.setLightMode(on ? 'clustered' : 'pool'); }
+  };
+  const { lampSwitch, clock } = game;
+  // Shield the underside of elevated tracks and foliage above the lamp heads.
+  if (lampSwitch && world.props?.lightPool) {
+    const pool = world.props.lightPool;
+    pool.spot = { cosInner: 0.82, cosOuter: 0.12, near: 5 };
+    pool.reach = 24;
+  }
+  /** The hour (hours, a preset name, or null: the city's own); the world, PostFX and the moon's shadow follow it. */
+  const setHour = game.setHour = (v, step) => { v = hourOf(v); atmo.setTime(typeof v === 'number' ? v : atmo.timePresets[v] ?? atmo.hours, step); lamps(); showHour(); };
+  injectStyle('city-clock', '.city-clock{position:absolute;top:6px;right:9px;font-size:11px;letter-spacing:.08em;color:#fff;opacity:.8;font-variant-numeric:tabular-nums;pointer-events:none}');
+  const clockEl = hud.minimap ? UIDom.el('div', 'city-clock', hud.minimap.panel.el) : null;
+  const showHour = () => {
+    if (!clockEl) return;
+    clockEl.hidden = !clock.running;
+    const m = Math.floor(atmo.hours * 60) % 1440;
+    clockEl.textContent = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  };
+  lamps(); showHour();
+  shell.addSelect('time', 'Time of day', TIME_CHOICES, { start: true });
+  shell.addToggle(clock.key, 'Clock running');
+  let follow = false; // (settings.on calls at once with the value: the link's hour stays until the player picks)
+  shell.settings.on('time', (v) => { if (follow) setHour(v); });
+  shell.settings.on(clock.key, (v) => { if (follow) { clock.running = !!v; if (v) atmo.horizonTable(); showHour(); } }); // switched in a pause
+  follow = true;
+  // a day in clock.dayMinutes (24), at 40 % of the pace with the sun within 2 deg of the horizon, back to the full
+  // pace by 12 deg; the sky, sun and fog move every STEP hours of the clock (the horizon from Atmosphere.horizonTable, made
+  // under the loading bar or when the clock is switched on: no read back in play),
+  // the environment map every ENV_STEPS steps (Atmosphere.setTime async, env)
+  const STEP = 1 / 120, ENV_STEPS = 8;
+  let clockAcc = 0, clockN = 0;
+  engine.addSystem({
+    earlyUpdate(dt) {
+      if (!clock.running || !dt || harness.frozen) return;
+      const el = Math.abs(atmo.sunEl) * 180 / Math.PI, k = Math.min(1, Math.max(0, (el - 2) / 10));
+      clockAcc += dt * (0.4 + 0.6 * k * k * (3 - 2 * k)) * 24 / (clock.dayMinutes * 60);
+      if (clockAcc >= STEP) { setHour(atmo.hours + clockAcc, { async: true, env: ++clockN % ENV_STEPS === 0 }); clockAcc = 0; }
+    },
+  }, 'clock');
+
   // the traffic brakes for the player's car and never drives into it (TrafficSim)
   if (world.traffic) world.traffic.setPlayer(() => (game.player.root.visible ? game.player.root : null));
 
@@ -582,7 +647,7 @@ async function boot(game, tag) {
       'shadows.kernel': { get: () => atmo.shadowKernel, set: (v) => atmo.setShadowKernel(v) },
       'shadows.cache': { get: () => cacheOn, set: (v) => { cacheOn = !!v; } },
       'lights.mode': { get: () => (world.props && world.props.lightPool ? world.props.lightPool.mode : null), set: (v) => world.setLightMode(v) },
-      'time': { get: () => atmo.timeOfDay, set: (v) => { atmo.setTimeOfDay(v); if (postfx) postfx.setTimeOfDay(atmo.darkness); } },
+      'time': { get: () => atmo.timeOfDay, set: (v) => { setHour(v); if (postfx) postfx.setTimeOfDay(atmo.darkness); } },
       ...Bn.settings,
     },
   });
@@ -595,6 +660,10 @@ async function boot(game, tag) {
   if (TextureCompress.options.enabled) { await loadJobsSettled(); game.textureCompress = await compressTextures(renderer); }
   if (D && D.memTrim) D.memTrim.sweep();
   if (bp.enabled) engine.start = () => engine;
+  // the other side of the day, warmed up first (by day the night's lamps, lights and the programs they make; by night the
+  // day's): an hour crossing dusk or dawn in play then compiles nothing. A warm-up of its own: the engine's warm-up states
+  // compile a material as it is after them, and the hour changes defines and the light set (not on a bench page)
+  if (!bp.enabled) { const h = atmo.hours; setHour(atmo.darkness > 0.3 ? 'noon' : 'night'); await engine.warmUp(); if (clock.running) atmo.horizonTable(); setHour(h); }
   // warm-up states: motion blur on; the sun's lens flare on screen (its programs draw only when the sun is in view:
   // Atlanta linked three of them 32 s into a drive); the look's own (dress `warm`)
   const states = [...((D && D.warm) || [])];

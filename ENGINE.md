@@ -1418,10 +1418,10 @@ MB) and the KTX2 cost those pages more than the atlas itself; the WebPs are 0.35
 MB on phones. In the city kit: the setting `signs: '<folder>/'` (`?nosigns` leaves it out); `game.signs`; a city's
 dress adds its screens (New York on the 7th Avenue corner ahead of the start, Miami on Collins Avenue). Phones load
 the 1024 atlas (a 512 one saves 0.1 MB and loses the screens' logos at 40 m) and draw the crowns and screens only (no
-facade kit). A day city after sunset: `?time=dusk` (or `night`, or hours; `?t=` too) turns its lamps on (the desktop
-tier's clustered lights, as at night in New York and Chicago); it is not a default. A day city's `dusk` is New York's
-late dusk, 19.25 h (the sun 8.5 degrees down: a deep blue sky, the lamps, windows and signs reading), not the engine's
-18.95 h (Miami's lit-by-day dusk).
+facade kit). A day city after sunset (the "Time of day" setting, or `?time=dusk`, `night` or hours, `?t=` too: the
+city kit's "Day and night") has its lamps on and its signs lit; it is not a default. The city presets use the local sun model. Morning is 25 degrees
+above the horizon on the rising side, noon is the peak, golden hour is 4 degrees above the western horizon, dusk
+is 4 degrees below it and night is 30 degrees below. The city's own setting retains its original hour or preset.
 
 ### A city (the demos' kit, `samples/shared/city-game.js`)
 The city demos are one kit plus each city's settings and look. `startCity(settings)` makes the game shell, quality
@@ -1455,7 +1455,28 @@ load first; a phone loads the hero level of the car it drives only, another's wh
 `const F = cityFleet('<city>')`, then `models: () => F.types`, `F.mix()` in the traffic `mix`, `F.cars.map(drivable)`
 among `cars` (a city downloads only its set; `FLEET_TYPES`, `fleetMix()`, `FLEET_CARS` are the whole fleet),
 `rig`, `sound`, `props` / `roadWorks` (a road name), `streets` (`keep`, `name`, `reset`), `messages` (`edge`: the
-map's edge is a wall). Add the page to `bench/budgets.json` and `test/browser/smoke.mjs` like the others.
+map's edge is a wall), `clock(flag)` (true: the clock runs by default). Add the page to `bench/budgets.json` and
+`test/browser/smoke.mjs` like the others.
+
+**Day and night.** Every city has a "Time of day" on its start and pause cards (`TIME_CHOICES`: the city's own hour,
+Morning, Noon, Golden hour, Dusk, Night; saved with the city's other settings; `?time=` / `?t=` win over it) and a
+"Clock running" switch (saved, default still; Atlanta's `?pilot` runs it by default, a setting of its own): a day in
+about 24 minutes, at 40 % of the pace with the sun within 2 degrees of the horizon, the hour small on the corner map;
+`?clock=<minutes a day>` (0: still) wins over the switch. `game.setHour(v)` sets it from code. Everything that depends
+on the hour follows it in play: lamps (Props lights them over darkness 0.3), windows, signs, the cars' and traffic's
+lamps, the moon's near shadow schedule (`shadows.nearEvery`) and the shadow cache, exposure and the grade. A desktop
+tier without clustered lamps by day (Atlanta, Chicago) makes the cluster anyway and switches its lamps with the hour
+(`game.lampSwitch`, `world.setLightMode`: the pool by day with the headlights' one spot light, the cluster after dark
+with the headlights a cluster spot). The other side of the day (night by day, day by night) is drawn under the loading
+bar by a warm-up of its own (its defines and lights are not an `engine.warmUp` state's), so crossing dusk or dawn
+compiles nothing (`test/browser/played-frame.mjs` counts it). The clock moves the sky, sun and fog every 1/120 h
+(`Atmosphere.setTime(h, { async: true })`, 0.1 to 0.3 ms: the horizon colour from `atmo.horizonTable()`, every quarter
+hour read back once under the loading bar or when the clock is switched on; any read back in play waits for every
+frame queued before it, 15 to 25 ms and 300 ms with vsync off, even behind a fence) and makes the environment map
+again every 8th step (about 4 ms; PMREM's background program is kept in use, so it links nothing). New York's
+night (the sun 12 to 20 degrees down and lower) adds a few stars and takes the sky's share of its facade light to 0.3,
+in play too (`followHour`, `samples/nyc-night/dress.js`); its `duskLooks` carries the night keyframes from -20
+degrees. Miami's 1 to 4 keys are gone: the setting is the one way.
 
 ### Streaming (building tiles, `src/world/TileStreamer.js`)
 `MapWorld` builds the city's building geometry per tile around the camera instead of all at load (default with a

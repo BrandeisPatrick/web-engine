@@ -100,10 +100,11 @@ export function cityNightSky(atmo, { zenith = [0.0011, 0.0012, 0.0016], horizon 
 export const NYC_SUN = { rise: 7.15, set: 18.6, maxElevation: 40, nightDepth: 35, nightRate: 13, azimuthStart: 135, azimuthSpan: 156 };
 export const DUSK_HOURS = 19.25; // sun ~8.5 deg below the horizon: afterglow on, lamps and windows on
 
-/** Atmosphere `looks` for late dusk: night keyframes below -12 deg (as nightLooks) and a dusk keyframe at -6 deg with
- *  urban haze thickening toward the glow and scattered dark cumulus lit warm from below. */
+/** Atmosphere `looks` for late dusk, and for every hour since the hour can change in play: the night keyframes
+ *  (nightLooks) from -20 deg down, the -12 deg one with dusk's thicker haze, a dusk keyframe at -6 deg with urban haze
+ *  thickening toward the glow and scattered dark cumulus lit warm from below. */
 export function duskLooks(look = 'low') {
-  const base = nightLooks({ haze: 0.0016, mist: 0.0011 });
+  const night = nightLooks(), base = nightLooks({ haze: 0.0016, mist: 0.0011 }).flatMap((k) => (k.el === -12 ? [{ ...night.find((n) => n.el === -12), el: -20 }, k] : k.el < -12 ? [night.find((n) => n.el === k.el)] : [k]));
   // clouds (both looks): lit warm from below by the afterglow (they were darker than the glow behind them, a hard dark
   // smudge down the avenue), fewer of them
   const dusk = {

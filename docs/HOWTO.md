@@ -93,6 +93,9 @@ smaller internal scale, so adaptive resolution's first step in play compiles no 
 (a pass switched on at speed, an effect on a key) goes in `states`, switched on and back off while the shaders compile:
 `engine.warmUp({ states: [() => { pass.enabled = true; return () => { pass.enabled = false; }; }] })` (the city kit's
 motion blur, `samples/shared/city-game.js`; with a `GameShell`, `shell.ready({ states })`). Switch it with `enabled` in play too: removing and re-creating a pass compiles its shaders again.
+A state compiles as its materials are once it is switched off again, so one that changes materials' defines or the
+set of lights (the hour: clustered lamps after dark, the lamp pool, a light shown or hidden) needs a warm-up of its own:
+switch it on, `await engine.warmUp()`, switch it back, then `shell.ready()` (the city kit's other side of the day).
 
 If the device drops the WebGL context later (phones do when GPU memory runs short), the engine stops the loop, shows
 a message with a Reload button (`engine.onContextLost` replaces it) and the next `resolveQuality()` in that tab comes up
@@ -621,7 +624,8 @@ page contract: it warms up under the loading bar and starts the loop ("Start wit
 `engine.start()` yourself; it does not wait for the click. A boot error goes on the loading screen with
 `boot().catch((e) => shell.error(e.message))`. A game setting in the pause card: `shell.addToggle('assist', 'Steering
 assist')` and `shell.settings.on('assist', (on) => { input.assist.enabled = !!on; })`, which runs at once with the saved
-value. Esc or P pauses (`engine.clock` stops, the loop keeps drawing, the bus fades out), and so does the round pause
+value; a choice of several, `shell.addSelect('time', 'Time of day', [['noon', 'Noon'], ['night', 'Night']], { start: true })`
+(a select; `start` puts it on the start card too, in its side column, `shell.startSide()`). Esc or P pauses (`engine.clock` stops, the loop keeps drawing, the bus fades out), and so does the round pause
 button at the top right (`pauseCorner`), shown on every device while playing so the settings are always one click
 away (`pauseButton: 'auto'` keeps it to touch screens); `shell.onPause((paused) =>
 ...)` to react, `shell.onStart(fn)` to start the run. The touch sticks hide while a card is up. Load the page with

@@ -12,6 +12,7 @@
 //   boot().catch((e) => shell.error(`Failed to start: ${e.message}`));      // a boot error on the loading screen
 //   shell.settings.get('volume'); shell.settings.on('assist', (on) => { input.assist.enabled = on; });
 //   shell.addToggle('assist', 'Steering assist'); shell.addSlider('fov', 'Field of view', { min: 50, max: 90, step: 1 });
+//   shell.addSelect('time', 'Time of day', [['noon', 'Noon'], ['night', 'Night']], { start: true }); // also on the start card
 //
 // What it does to the other layers, by duck typing only (each call is skipped when the method or field is missing):
 //   - audio: start() inside the start click (or key), setVolume(v) from the saved volume, setPaused(on) on pause and
@@ -133,6 +134,7 @@ canvas.ui-shell-veil.paused{filter:blur(.6vmax) brightness(.55);transform:scale(
 .ui-shell-snd svg{width:15px;height:15px;flex:0 0 auto}
 @media (pointer:coarse){
   .ui-shell-row{min-height:44px}
+  .ui-shell-row select{min-height:44px}
   .ui-shell-row input[type=range]{height:44px}
   .ui-shell-sw::before{content:"";position:absolute;inset:-11px -6px}
 }
@@ -381,6 +383,44 @@ export class GameShell {
   }
 
   /**
+   * Add a choice (a select) to the pause card, and with `start` to the start card's side column too (startSide()),
+   * saved under `key` (default the first option unless `defaults` gave one; a saved value no longer offered falls back
+   * to the first option). Both selects follow the setting.
+   * @param {string} key
+   * @param {string} label
+   * @param {Array<[string, string]>} options  [value, label] pairs
+   * @param {{ start?: boolean }} [o]
+   * @returns {this}
+   */
+  addSelect(key, label, options, { start = false } = {}) {
+    this.settings.define(key, options[0][0]);
+    if (!options.some(([v]) => v === this.settings.get(key))) this.settings.set(key, options[0][0]);
+    for (const rows of start ? [this.rows, this.startSide().firstChild] : [this.rows]) {
+      const row = this._row(label, rows), sel = document.createElement('select'), id = `ui-shell-${key}${rows === this.rows ? '' : '-start'}`;
+      sel.id = id; row.querySelector('label').htmlFor = id;
+      for (const [v, t] of options) sel.append(new Option(t, v));
+      sel.addEventListener('change', () => this.settings.set(key, sel.value));
+      this.settings.on(key, (v) => { sel.value = String(v); });
+      row.append(sel);
+    }
+    return this;
+  }
+
+  /**
+   * The start card's side column (created on first use, above the start button; the right column on a phone held
+   * sideways): a game's own choices go here (addSelect's `start`; a `.ui-shell-rows` is its first child).
+   * @returns {HTMLElement}
+   */
+  startSide() {
+    if (!this._startSide) {
+      const side = this._startSide = document.createElement('div'), rows = document.createElement('div');
+      side.className = 'ui-shell-side'; rows.className = 'ui-shell-rows'; side.append(rows);
+      this.startCard.insertBefore(side, this.startButton);
+    }
+    return this._startSide;
+  }
+
+  /**
    * Add a slider to the pause card, saved under `key` (default `min` unless `defaults` gave one).
    * @param {string} key
    * @param {string} label
@@ -497,10 +537,10 @@ export class GameShell {
     return p;
   }
 
-  _row(label) {
+  _row(label, rows = this.rows) {
     const row = document.createElement('div'); row.className = 'ui-shell-row';
     const l = document.createElement('label'); l.textContent = label; row.append(l);
-    this.rows.append(row);
+    rows.append(row);
     return row;
   }
 

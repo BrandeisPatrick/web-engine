@@ -29,6 +29,9 @@ for (const s of SAMPLES) if (isExtra(s)) extraInput[s] = here(`./samples/${s}/in
 export default defineConfig(({ mode }) => ({
   base: process.env.BASE_PATH || '/',
   root: here('./samples'),
+  // VITE_CACHE_DIR: a dev server's pre-bundled deps of its own (worktrees that share one node_modules otherwise
+  // re-optimise each other's: '504 Outdated Optimize Dep')
+  ...(process.env.VITE_CACHE_DIR ? { cacheDir: process.env.VITE_CACHE_DIR } : {}),
   server: { port: 5190, strictPort: true, fs: { allow: [here('.')] } },
   // the second pass adds to dist/ (and leaves the public files the first one copied)
   ...(mode === 'extras' ? { publicDir: false } : {}),

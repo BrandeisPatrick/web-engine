@@ -11,6 +11,8 @@ import { roadStyle, applyFoliageLightingTo, enableFacadeDetail } from '@vibe/eng
 
 export const ATL = `${(import.meta.env && import.meta.env.BASE_URL) || "/"}atlanta/`; // Node (test/world-bridges.mjs): no env
 export const ATL_TIME = 18.3; // the engine's default sun model: under 4 deg up, azimuth 253 (west-south-west)
+/** ?pilot (docs/PILOT.md): the clock runs by default (the city kit's `clock`: a day in about 24 minutes) */
+export const atlantaClock = (flag) => flag('pilot');
 /**
  * MapWorld roads: the Connector and its kin are concrete slabs, in a cutting under the streets' bridges (standard 2.1c);
  * the tracks on decks over the streets, the cutting and each other (MARTA's viaduct, standard 2.1d); worn roads;
