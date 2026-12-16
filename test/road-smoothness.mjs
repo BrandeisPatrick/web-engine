@@ -8,7 +8,7 @@
 // BENDS.km or more) bends over ALIGN.bend degrees in a metre at most BENDS.main times a km; the other classes and the
 // notches (two ways' ends meeting on different lines) are printed. One map with --city=<name> [--map=<city.json>]
 // (npm run map:check).
-// Run: node --import ./test/helpers/dom-shim.mjs test/road-smoothness.mjs
+// Run: node --import ./test/helpers/dom-shim.mjs test/road-smoothness.mjs [--city=atlanta --pilot]
 import { checkMapSmoothness, places, SMOOTH, bends } from '../tools/road-smoothness.mjs';
 import { mapCities } from './helpers/cities.mjs';
 import { ALIGN } from '../src/world/standard.js';
@@ -16,7 +16,9 @@ import { prepareAtlanta, ATL_ROADS } from '../samples/atlanta-drive/dress.js';
 import { CHI_ROADS } from '../samples/chicago-drive/dress.js';
 
 const CITIES = { // each with its game's road options: the decks' heights and the cutting decide the surface
-  atlanta: { prepare: prepareAtlanta, roads: ATL_ROADS },
+  atlanta: process.argv.includes('--pilot')
+    ? { prepare: (map) => prepareAtlanta(map, (key) => key === 'pilot'), roads: { ...ATL_ROADS, viaduct: true, relief: true } }
+    : { prepare: prepareAtlanta, roads: ATL_ROADS },
   chicago: { roads: CHI_ROADS },
   nyc: { roads: { bridgeRules: true } },
   miami: { roads: { bridgeRules: true } },

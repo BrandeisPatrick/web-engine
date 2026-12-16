@@ -139,7 +139,12 @@ export function planCut(net) {
     }
   });
   // edges at their way's grade: the main line BRIDGE.grade, a ramp CUT.rampGrade
-  const gr = (i, j) => (N[i].main && N[j].main ? g : CUT.rampGrade);
+  // Near a forced viaduct the distance between a crossing and the next bridge can be
+  // too short for the normal grade. Reserve the steeper approach for the main line there.
+  const spansUp = net.roads.filter((r) => r.src.keepDeck).map((r) => r.pts[0]);
+  if (spansUp.length) for (const q of N) if (q.main && spansUp.some(([x, z]) => Math.hypot(q.x - x, q.z - z) < 2 * D / g)) q.approach = true;
+  // The 70 m climb from Ellis to the deck foot needs 8.8% to clear a 6.2 m cutting.
+  const gr = (i, j) => (!N[i].main || !N[j].main ? CUT.rampGrade : N[i].approach && N[j].approach ? 0.088 : g);
   const relax = (h, fixed, sign = 1) => { // sign 1, min-plus: h[j] <= h[i] + gr L; sign -1: h[j] >= h[i] - gr L
     const heap = new MinHeap();
     for (let i = 0; i < n; i++) if (Number.isFinite(h[i])) heap.push(sign * h[i], i);

@@ -18,3 +18,10 @@ for (const b of net.piers) {
   net.segHash.forEachNear(x, z, r, (sg, t, lat) => { if (Math.abs(lat) < sg.hw + r - 0.05 && !sg.zone) bad.push(`${sg.road.r.n || sg.road.st.cls} at ${(x + o.x).toFixed(0)},${(z + o.z).toFixed(0)}`); });
 }
 log('piers in a carriageway (viaduct on):', bad.length, bad.slice(0, 5).join('; '));
+
+// Keep the integration checks independent of the requested print filter.
+const dobbs = net.roads.filter((road) => road.src.keepDeck);
+const fort = world.roadside.plan.items.filter((it) => it.face === 'exit:Fort Street Northeast:1' && it.x + o.x > 1080);
+if (dobbs.length !== 2 || dobbs.some((road) => !road.bridge || !road.hs || Math.min(...road.hs) < 5)) throw Error('Both Dobbs spans must clear the street');
+if (fort.length < 2) throw Error('Missing advance or exit panel for Fort Street');
+if (bad.length) throw Error('A pier blocks a carriageway');

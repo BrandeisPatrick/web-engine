@@ -297,8 +297,8 @@ export function prep(pts, a0 = null, a1 = null, w = 0, M = null) {
     const b = d[Math.min(n - 2, i)], c = M[i][0] * -b[1] + M[i][1] * b[0];
     if (Math.abs(c) > 0.7) m[i] = [M[i][0] / c, M[i][1] / c]; else M[i] = null;
   }
-  // past a mitred end (and the lines M gives from it) the cross-sections turn back to the road's own over three times the
-  // mitre's reach at the edge (a short segment after a sharp joint is not crossed by the joint's own mitre)
+  // At a skew joint, ease the cross-sections back over three times the mitre reach. Twice left a 1.1 cm
+  // wheel step on the Connector even without viaduct dressing. Keep short segments clear of the end mitre.
   for (const [j0, a, sg] of [[0, a0, 1], [n - 1, a1, -1]]) {
     let j = j0;
     while (M && M[j + sg] && j + sg > 0 && j + sg < n - 1) j += sg;
@@ -1952,7 +1952,9 @@ export class RoadNetwork {
       }
       const [J0, J1] = R.join, w = R.st.hw + (R.prof ? Math.max(...[profileAt(R, 0, 1), profileAt(R, R.ds[R.ds.length - 1], -1)].map(([f, eL, eR]) => Math.max(0, eL, eR) + Math.abs(f))) : 0);
       const M = R.fmit.length ? R.ds.map((v) => { const f = R.fmit.find(([fs]) => Math.abs(fs - v) < 1e-3); return f ? f[1] : null; }) : null;
-      const pp = R.dpp = prep(R.dpts, J0 ? [-J0.dx, -J0.dz] : R.lean[0], J1 ? [J1.dx, J1.dz] : R.lean[1], w, M);
+      // Spread the skew over a longer run on each side of a short forced span.
+      const skew = R.src.keepDeck || R.join.some((j) => j?.R.src.keepDeck);
+      const pp = R.dpp = prep(R.dpts, J0 ? [-J0.dx, -J0.dz] : R.lean[0], J1 ? [J1.dx, J1.dz] : R.lean[1], skew ? w * 3 : w, M);
       R.dints = [];
       R.dflags.forEach((f, i) => { if (f) { const it = R.ints.find((q) => q.i !== undefined && R.pts[q.i] === R.dpts[i]); if (it) R.dints.push({ s: pp.s[i], r: it.r }); } });
       const E = segEdges(R, pp);
@@ -1987,7 +1989,7 @@ export class RoadNetwork {
    * (the curve to within 3 mm).
    */
   easeChains(chains, nodes, h, fixed, low, B) {
-    const { step, len } = BRIDGE.ease, out = new Map(), done = new Map(), links = new Set(), seg = new Map(), laid = new SegmentHash(16); // done: node -> the chain that rounded it
+    const { step } = BRIDGE.ease, out = new Map(), done = new Map(), links = new Set(), seg = new Map(), laid = new SegmentHash(16); // done: node -> the chain that rounded it
     // seg: the piece between two nodes and their places in it (the length between them along the deck drawn: a merge's
     // lane frame puts a node's own point metres off it)
     for (const R of B) R.dn.forEach((i, k) => { if (R.st.link) links.add(i); if (k) seg.set(`${R.dn[k - 1]},${i}`, [R, k - 1, k]).set(`${i},${R.dn[k - 1]}`, [R, k, k - 1]); });
@@ -2040,7 +2042,12 @@ export class RoadNetwork {
         put(at, h[i], hard, Math.max(nd.g, low[i]), k ? along(d[k - 1], i, 1) : along(i, d[1], 0));
       }
       if (low0(d[n - 1])) for (let e = 1; e <= 2; e++) put(at + e * step, h[d[n - 1]], 1, -Infinity);
-      const g0 = steep(s, P), cap = Math.max(g0, Math.min(g0 > BRIDGE.maxGrade + 0.002 ? BRIDGE.hardGrade : BRIDGE.maxGrade, d.some((i) => links.has(i)) ? CUT.rampGrade : 1));
+      // The through deck can share a node with an exit. The ramp limit belongs to
+      // the branch, otherwise the crossing fixes the whole through chain at its uneased grades.
+      const through = O.some((a) => a?.[4].src.keepDeck), ramp = d.some((i) => links.has(i));
+      const len = this.viaduct && (through || ramp) ? 8 : BRIDGE.ease.len;
+      const g0 = steep(s, P), steepApproach = (through && g0 > 0.09) || g0 > BRIDGE.maxGrade + 0.002;
+      const cap = Math.max(g0, Math.min(steepApproach ? BRIDGE.hardGrade : BRIDGE.maxGrade, !through && ramp ? CUT.rampGrade : 1));
       // a branch from a deck already rounded (an end on it) follows that deck's surface as far as their pavings overlap,
       // up to a held node: one surface where they share the road, the branch's own grade from where they part (pin 2: a
       // node there moves). There its cross-sections are the deck's (R.fmit: prep draws them square to the deck), each at

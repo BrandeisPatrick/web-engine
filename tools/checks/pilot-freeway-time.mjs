@@ -1,6 +1,6 @@
 // What the pilot's freeway part costs: ms per frame (the bench harness with its live hooks), draws and triangles at the
 // fw-* views of data/atlanta-pilot-cars.json, with and without ?pilot, alternated over two rounds. A measurement, no
-// verdict: run it as one job of the main GPU queue under quiet.sh. Written 2026-12-16 and not run yet.
+// verdict: run it as one job of the main GPU queue under quiet.sh.
 //   node tools/checks/pilot-freeway-time.mjs <desktop|mobile> <out.json>
 import fs from 'node:fs';
 import { openPage } from './lib.mjs';
@@ -8,7 +8,7 @@ const [quality, out] = process.argv.slice(2);
 const shots = JSON.parse(fs.readFileSync(new URL('./data/atlanta-pilot-cars.json', import.meta.url), 'utf8')).filter((x) => x.name.startsWith('fw-'));
 const res = {};
 for (const round of [1, 2]) for (const side of ['off', 'on']) {
-  const { page, close } = await openPage('atlanta-drive', `autostart=1&quality=${quality}&nostream=1&notraffic${side === 'on' ? '&pilot=highway' : ''}`, { size: [1280, 800] });
+  const { page, close } = await openPage('atlanta-drive', `autostart=1&quality=${quality}&nostream=1&notraffic&clock=0${side === 'on' ? '&pilot=highway' : ''}`, { size: [1280, 800] });
   try {
     for (const sh of shots) {
       await page.evaluate((at) => { const g = window.__sample.game, o = g.world.offset; g.placeCar(at[0] - o.x, at[1] - o.z, -at[2] * Math.PI / 180); g.rig.snap(); }, sh.car);
