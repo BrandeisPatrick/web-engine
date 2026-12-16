@@ -6,7 +6,7 @@
 // knocked about by the car, a beach ramp: props.js). This file is the city's settings; its look is dress.js (the
 // grade, the sand, the sky, the roadside, the palms: see there) on world.js (MapWorld's options and the `miami`
 // plugin: neon, beach, wet asphalt) and buildings.js, its bench views poses.js, its HUD hud.js.
-// Keys beyond the kit's: 1-4 time of day, N mute (M is the kit's map), H the help card. R puts the car back on the Dune Road or the nearest
+// Keys beyond the kit's: N mute (M is the kit's map), H the help card (the time of day: the kit's setting, start and pause cards). R puts the car back on the Dune Road or the nearest
 // street.
 // Query: ?quality=desktop|mobile, ?t=dusk|night|noon|golden|<hours>, ?autostart=1, ?bench=1&size=WxH (window.__sample:
 // poses chase / strip / beach / car), ?look=low (the earlier low-key grade), ?exposure=<k>, ?car=concept|sedan,
@@ -25,23 +25,21 @@ import { HUD, applyTheme } from './hud.js';
 const MIAMI_FLEET = cityFleet('miami-drive');
 const HERO = { id: 'coupe', name: 'Corsa Vela', blurb: 'The hero car. A V8 grand tourer, its own sound and lights.', create: createHero };
 
-// input: the kit's driving actions with this car's pedal and steering ramps, its own handbrake and help keys, mute
-// and the time of day on 1-4 (touch: the kit's controls; the help line is on the pause card)
+// input: the kit's driving actions with this car's pedal and steering ramps, its own handbrake and help keys and mute
+// (touch: the kit's controls; the help line is on the pause card)
 const PEDAL = inputRamp(0.14, 0.07), STEER = inputRamp(0.2, 0.09), A = DRIVE_ACTIONS;
-const TIME_KEYS = ['dusk', 'night', 'golden', 'noon'];
 const ACTIONS = {
   ...A, throttle: { ...A.throttle, smoothing: PEDAL }, brake: { ...A.brake, smoothing: PEDAL }, steer: { ...A.steer, smoothing: STEER },
   handbrake: { type: 'button', bindings: ['Space', { padButton: B.B }, { padButton: B.RB }, { virtual: 'hb' }] },
   toggleHelp: { type: 'button', bindings: ['KeyH', { padButton: B.BACK }] },
   mute: { type: 'button', alwaysOn: true, bindings: ['KeyN'] },
 };
-TIME_KEYS.forEach((name, i) => { ACTIONS[`time.${name}`] = { type: 'button', alwaysOn: true, bindings: [`Digit${i + 1}`] }; });
 
 startCity({
   name: 'miami-drive', tag: 'miami',
   shell: {
     title: 'Neon Coast', subtitle: 'Miami Beach at dusk.', loading: 'Loading Miami Beach…',
-    controls: [['W S', 'Drive, brake / reverse'], ['A D', 'Steer'], ['Space', 'Handbrake'], ['R', 'Back on the road'], ['1 - 4', 'Time of day'], ['H', 'Help']],
+    controls: [['W S', 'Drive, brake / reverse'], ['A D', 'Steer'], ['Space', 'Handbrake'], ['R', 'Back on the road'], ['H', 'Help']],
     touchHelp: 'Left thumb steers; GAS, BRK and HB on the right',
   },
   theme: applyTheme,
@@ -97,9 +95,8 @@ startCity({
   // ---------------------------------------------------------------- the drive
   cars: ({ desk }) => [HERO, ...(desk ? MIAMI_FLEET.cars.map(drivable) : [])],
   input: { actions: ACTIONS, assist: false },
-  onInput: ({ input, hud, world, sound }) => {
+  onInput: ({ input, hud, sound }) => {
     const m = input.map;
-    for (const k of TIME_KEYS) if (m.justPressed(`time.${k}`)) { world.atmo.setTimeOfDay(k); hud.flash.show(k); }
     if (m.justPressed('mute')) hud.flash.show(sound.toggleMute() ? 'MUTED' : 'SOUND ON');
     if (input.toggleHelp) hud.toggleHelp();
   },

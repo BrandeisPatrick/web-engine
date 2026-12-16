@@ -10,11 +10,11 @@
 // the bench views poses.js, the HUD hud.js.
 // Query: ?quality=desktop|mobile, ?t=golden|<hours>, ?autostart=1, ?bench=1&size=WxH (window.__sample: poses downtown /
 // merge / skyline), ?notraffic, ?nostream=1, ?nofx=1, ?profile=N, ?nodesign (the buildings' looks drawn by chance in
-// place of their designs, map/designs.json), ?pilot (start in the pilot region, docs/PILOT.md). window.__atlanta for
+// place of their designs, map/designs.json), ?pilot (start in the pilot region, the clock running: docs/PILOT.md). window.__atlanta for
 // the console.
 import { startCity } from '../shared/city-game.js';
 import { cityFleet, drivable } from '../shared/fleet.js';
-import { ATL, ATL_TIME, atlantaWorld, prepareAtlanta, atlantaPostFX, dressAtlanta } from './dress.js';
+import { ATL, ATL_TIME, atlantaClock, atlantaWorld, prepareAtlanta, atlantaPostFX, dressAtlanta } from './dress.js';
 import { atlantaBench } from './poses.js';
 import { HUD, applyTheme } from './hud.js';
 import EDGES from './edges.json'; // the designed road ends (world/Edges.js; a box map ignores them)
@@ -67,6 +67,7 @@ startCity({
   landmarks: `${ATL}landmarks/`, // the six hand-built buildings (samples/shared/city-landmarks.js)
   signs: `${ATL}signs/`, // its brands and places (names.json; world/Signs.js): the shop fronts, the towers' names
   time: ATL_TIME,
+  clock: atlantaClock,
   world: async (game) => ({ ...(await atlantaWorld(game)), edges: { designed: EDGES.ends } }),
   models: ({ desk }) => (desk ? F.types : F.cars.map((c) => c.type)), // phones: only the car the player drives
   // the Blender cars only (the box truck and bus have no close-up model); how many, and the far cars along the freeways

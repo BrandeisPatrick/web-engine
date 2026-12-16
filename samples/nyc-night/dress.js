@@ -25,7 +25,7 @@ import { buildWindowKit } from './windowkit.js';
 import { buildCrowns } from './crowns.js';
 import { AirGlow } from './airglow.js';
 import { buildRooftops } from './rooftops.js';
-import { cityNightSky, cityDuskSky, OPEN_DUSK_SKY, NYC_SUN, DUSK_HOURS } from './look.js';
+import { cityDuskSky, OPEN_DUSK_SKY, NYC_SUN, DUSK_HOURS } from './look.js';
 
 export const NYC = `${import.meta.env.BASE_URL}nyc/`;
 const DEG = Math.PI / 180, R_EARTH = 6378137;
@@ -95,9 +95,9 @@ function tameNightEnv(im) {
 
 export async function dressNyc(game) {
   const { world, scene, renderer, params, postfx, desk: DESK, lookName: LOOK, S } = game, NY = S.nyc;
-  const data = world.data, physics = world.physics, NIGHT = (params.get('time') ?? params.get('t')) === 'night';
+  const data = world.data, physics = world.physics;
   const SQUARE = squareOf(world);
-  if (NIGHT) cityNightSky(world.atmo); else cityDuskSky(world.atmo, LOOK === 'open' ? OPEN_DUSK_SKY : undefined);
+  cityDuskSky(world.atmo, LOOK === 'open' ? OPEN_DUSK_SKY : undefined); // (the night's stars and facade light: followHour)
   // ---------------------------------------------------------------- wet streets, signs, steam
   const interiors = (await images.interiors).filter(Boolean);
   // the Atmosphere rebuilds scene.environment from its sky on a time change: put the city back after it
@@ -168,7 +168,7 @@ export async function dressNyc(game) {
   // facade light (facades.js), roof lines and wall clutter (rooftops.js), light in the air (airglow.js)
   const westAz = (NYC_SUN.azimuthStart + NYC_SUN.azimuthSpan * Math.min(1.15, (DUSK_HOURS - NYC_SUN.rise) / (NYC_SUN.set - NYC_SUN.rise))) * DEG;
   const WEST = { x: Math.sin(westAz), z: -Math.cos(westAz) }; // where the afterglow is (the set sun's azimuth)
-  const facadeGrade = gradeFacades({ world, west: WEST, lamps: 4, skyGain: NIGHT ? 0.3 : 1, canyon: LOOK === 'open' ? (DESK ? [0.62, 1.25] : [0.72, 1.25]) : (DESK ? [0.45, 1.25] : [0.58, 1.25]), detail: { variety: 0.6 } }); // the canyon floor dark, never black; each building's walls its own shade
+  const facadeGrade = gradeFacades({ world, west: WEST, lamps: 4, canyon: LOOK === 'open' ? (DESK ? [0.62, 1.25] : [0.72, 1.25]) : (DESK ? [0.45, 1.25] : [0.58, 1.25]), detail: { variety: 0.6 } }); // the canyon floor dark, never black; each building's walls its own shade
   // wall relief in the dusk light, grime, curtains (walls.js; mobile: no streaks under the sills)
   const walls = params.has('nowalls') ? null : dressWalls({ world, west: WEST, sills: DESK }); // A/B: ?nowalls
   const roofs = buildRooftops({ world, scene, center: SQUARE, skip: crowns.crowned, facades: signs.facades, max: DESK ? 900 : 450, ac: 0 }); // window AC units: windowkit.js (real window layout)
@@ -204,7 +204,6 @@ export async function dressNyc(game) {
   const steam = new Steam({ scene, renderer, gpu: NY.gpuParticles, vents, lights: signs.lights, lamps: lampPos, budget: NY.steam });
   // the city's hum (CityAmbience, no gulls: no water near Midtown)
   const hum = new CityAmbience(game.audio, { gulls: false, level: 0.8 });
-  hum.setEnvironment({ darkness: world.atmo.darkness });
   // the Broadway plaza point nearest the square (the people's first scatter and the sidewalk bench pose's shop front)
   const PLAZA = (() => {
     let best = null, bd = Infinity;
@@ -227,8 +226,22 @@ export async function dressNyc(game) {
   const peds = NY.pedestrians && people.length ? new Pedestrians({ scene, world, sources: people, count: NY.pedestrians, center: SQUARE, radius: 520, seed: 4711, postfx }) : null;
   if (peds) peds.scatter(game.start.x, game.start.z, 4711);
   const carInfo = { x: 0, z: 0, fx: 0, fz: -1, hl: 2.4, hw: 0.95, speed: 0 };
+  // the night, in play too (the sun 12 to 20 deg down and lower): a few stars, the sky's share of the facade light down
+  // to 0.3; the city's hum by the darkness
+  let atmoVer = -1;
+  const followHour = () => {
+    const a = world.atmo;
+    if (a.version === atmoVer) return;
+    atmoVer = a.version;
+    const k = THREE.MathUtils.smoothstep(-a.sunEl / DEG, 12, 20);
+    a.sky.material.uniforms.uStars.value = 0.08 * k;
+    facadeGrade.uniforms.uNycGrade.value.z = 1 - 0.7 * k;
+    hum.setEnvironment({ darkness: a.darkness });
+  };
+  followHour();
   let time = 0;
   return {
+    beforeRender: followHour,
     SQUARE, PLAZA, WEST, signs, steam, wet, ground, kit, crowns, air, roofs, walls, facadeGrade, carShadows, peds, lampPos, pinEnv,
     update(dt) {
       time += dt;

@@ -12,7 +12,10 @@
 //   and sunFar (always the farthest); shadows.kernel 'pcf' | 'fast' | 'pcss'; shadows.skipUnlit (DEFAULT_SHADOWS)
 //   (legacy: new Atmosphere(scene, renderer, opts) followed by atmo.build())
 //   atmo.update(cameraPos, dt?)    per frame: sky follows the camera, clouds drift, cascades + flare follow
-//   atmo.setTimeOfDay(hoursOrPreset) / atmo.setTime(hours)
+//   atmo.setTimeOfDay(hoursOrPreset) / atmo.setTime(hours, { async, env })
+//   (a clock's small steps in play: async, the horizon colour behind the fog and the hemisphere light read back from the
+//   GPU without a wait, the last one meanwhile (a synchronous read waits for the GPU to finish the frame before, 15-25
+//   ms); env: false keeps the environment map, made again only every few steps)
 //   atmo.darkness (0 day .. 1 night), atmo.windowGlow (night emissive factor), atmo.sunDir, atmo.sunColor,
 //   atmo.fogColor, atmo.fogParams (post fog), atmo.skyCube, atmo.version (bumps on every time change)
 //   atmo.scatterDir / atmo.scatterColor: the light the post fog's forward-scatter glow and the volumetric pass use;
@@ -794,7 +797,12 @@ export class Atmosphere {
   }
   get timeOfDay() { return this.hours; }
 
-  setTime(hours) {
+  /**
+   * @param {number} hours
+   * @param {{ async?: boolean, env?: boolean }} [o]  async: the horizon sampled without a GPU wait (header); env
+   *   false: the environment map (PMREM, 4 ms of main thread) kept from the last time
+   */
+  setTime(hours, o = {}) {
     this.hours = ((hours % 24) + 24) % 24;
     const { el, az } = sunPosition(this.hours, this.sunModel);
     this.sunEl = el;
@@ -865,7 +873,7 @@ export class Atmosphere {
     this.envSky.material.uniforms.uStars.value = 0;
 
     // environment from the sky (with clouds, without stars)
-    if (this.pmrem) {
+    if (this.pmrem && o.env !== false) {
       if (this.envRT) this.envRT.dispose();
       this.envRT = this.pmrem.fromScene(this.envScene, 0, 0.1, 1000);
       this.scene.environment = this.envRT.texture;
@@ -877,25 +885,17 @@ export class Atmosphere {
     const envWarm = eu.uEnvWarm.value;
     eu.uDisc.value = 0; eu.uClouds.value = 0; eu.uEnvWarm.value = 0;
     if (this.renderer) this.cubeCam.update(this.renderer, this.envScene);
-    const hor = this.sampleHorizon();
+    const hor = o.async && this.horizon ? this._horizonLater() : this.sampleHorizon();
     eu.uDisc.value = 1; eu.uClouds.value = 1; eu.uEnvWarm.value = envWarm;
-    this.horizon = hor;
-
-    // scene fog (no-post path): tone-mapped horizon colour (three applies fog after tone mapping)
-    const exp = (this.renderer && this.renderer.toneMappingExposure) ?? 1;
-    const tm = this.renderer && this.renderer.toneMapping === THREE.NoToneMapping ? new THREE.Color(clamp(hor.r * exp, 0, 1), clamp(hor.g * exp, 0, 1), clamp(hor.b * exp, 0, 1)) : acesFilmic(hor, exp);
-    this.fog.color.copy(tm);
+    this._applyHorizon(hor);
     this.fog.density = this.fogDensity[0] + this.fogDensity[1] * this.darkness;
-    this.fogPost.color.copy(hor);
     // post fog parameters
     const fp = this.fogParams;
     fp.haze = L.haze; fp.mist = L.mist;
     fp.sunScatter = moonLit ? this.moonScatter : 0.05 * day * (1 - smoothstep(25 * DEG, 45 * DEG, el));
     if (tk && !moonLit) fp.sunScatter = Math.max(fp.sunScatter, tk.scatter * this.twilightKeyAmount); // the haze glows toward the afterglow
 
-    // hemisphere: sky dome colour from the horizon, ground = warm bounce of the sun (city lights at night)
-    const hn = hor.clone().multiplyScalar(1 / Math.max(0.03, Math.max(hor.r, hor.g, hor.b)));
-    this.hemi.color.copy(hn).lerp(new THREE.Color(0.5, 0.66, 1.0), 0.5 + 0.3 * this.darkness); // shade reads cool/blue
+    // hemisphere: sky dome colour from the horizon (_applyHorizon), ground = warm bounce of the sun (city lights at night)
     const bounce = new THREE.Color(0.42, 0.37, 0.31).lerp(this.sunColor, 0.45 * day);
     this.hemi.groundColor.copy(bounce).lerp(new THREE.Color(0.55, 0.36, 0.2), this.darkness * 0.8);
     this.hemi.intensity = L.hemi;
@@ -905,7 +905,67 @@ export class Atmosphere {
     this.version++;
   }
 
-  sampleHorizon() {
+  // what follows the horizon colour: the scene fog (no-post path: tone-mapped, three applies fog after tone mapping),
+  // the post fog and the hemisphere light's sky colour (shade reads cool / blue)
+  _applyHorizon(hor) {
+    this.horizon = hor;
+    const exp = (this.renderer && this.renderer.toneMappingExposure) ?? 1;
+    const tm = this.renderer && this.renderer.toneMapping === THREE.NoToneMapping ? new THREE.Color(clamp(hor.r * exp, 0, 1), clamp(hor.g * exp, 0, 1), clamp(hor.b * exp, 0, 1)) : acesFilmic(hor, exp);
+    this.fog.color.copy(tm);
+    this.fogPost.color.copy(hor);
+    const hn = hor.clone().multiplyScalar(1 / Math.max(0.03, Math.max(hor.r, hor.g, hor.b)));
+    this.hemi.color.copy(hn).lerp(new THREE.Color(0.5, 0.66, 1.0), 0.5 + 0.3 * this.darkness);
+  }
+
+  // setTime({ async }): the horizon of this hour read back without a wait and applied when it lands (version bumps);
+  // meanwhile the last one. One read at a time
+  _horizonLater() {
+    if (!this._horPending) {
+      this._horPending = this.sampleHorizon(true).then((c) => { this._horPending = null; this._applyHorizon(c); this.version++; }, () => { this._horPending = null; });
+    }
+    return this.horizon;
+  }
+
+  /**
+   * The horizon's mean colour (8 views of the sky); async: a promise of it, read back without a GPU wait.
+   * @param {boolean} [async]
+   * @returns {any}
+   */
+  sampleHorizon(async = false) {
+    if (async) { // one target, eight viewports, read into a pixel buffer behind a fence (no call that waits on the GPU)
+      const r = this.renderer, gl = r.getContext(), S = 16, rt = this._horRT || (this._horRT = new THREE.WebGLRenderTarget(S * 8, S, { type: THREE.FloatType, depthBuffer: false }));
+      const cam = this._horCam || (this._horCam = new THREE.PerspectiveCamera(60, 1, 0.1, 1000)), prevRT = r.getRenderTarget();
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2;
+        cam.lookAt(Math.cos(a), -0.02, Math.sin(a));
+        rt.viewport.set(k * S, 0, S, S);
+        r.setRenderTarget(rt);
+        r.render(this.envScene, cam);
+      }
+      const buf = new Float32Array(S * S * 32), pbo = this._horPBO || (this._horPBO = gl.createBuffer());
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pbo);
+      gl.bufferData(gl.PIXEL_PACK_BUFFER, buf.byteLength, gl.STREAM_READ);
+      gl.readPixels(0, 0, S * 8, S, gl.RGBA, gl.FLOAT, 0);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+      r.setRenderTarget(prevRT);
+      const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      gl.flush();
+      return new Promise((ok, no) => {
+        const poll = () => {
+          const st = gl.clientWaitSync(sync, 0, 0);
+          if (st === gl.TIMEOUT_EXPIRED) { setTimeout(poll, 4); return; }
+          gl.deleteSync(sync);
+          if (st === gl.WAIT_FAILED) { no(new Error('horizon read failed')); return; }
+          gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pbo);
+          gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, buf);
+          gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+          let sr = 0, sg = 0, sb = 0, n = 0;
+          for (let i = 0; i < buf.length; i += 4) if (isFinite(buf[i]) && isFinite(buf[i + 1]) && isFinite(buf[i + 2])) { sr += buf[i]; sg += buf[i + 1]; sb += buf[i + 2]; n++; }
+          ok(n ? new THREE.Color(sr / n, sg / n, sb / n) : this.horizon);
+        };
+        setTimeout(poll, 4);
+      });
+    }
     const r = this.renderer;
     const out = new THREE.Color(0.6, 0.65, 0.7);
     if (!r) return out; // headless: a neutral horizon
@@ -1086,6 +1146,7 @@ export class Atmosphere {
     for (const l of this.cascadeLights) l.dispose();
     if (this.shadowCache) this.shadowCache.dispose();
     if (this.envRT) this.envRT.dispose();
+    if (this._horRT) { this._horRT.dispose(); this.renderer.getContext().deleteBuffer(this._horPBO); }
     if (this.skyCubeRT) this.skyCubeRT.dispose();
     if (this.pmrem) this.pmrem.dispose();
     if (this.cloudAtlas) this.cloudAtlas.texture.dispose();

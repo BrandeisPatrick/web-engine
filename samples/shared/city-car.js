@@ -57,8 +57,10 @@ class EngineCar {
     scene.add(this.root);
     if (postfx) postfx.track(this.root);
     // phones: the headlights as one real spot light between the lamps (docs/HOWTO.md "Headlights"), always in the
-    // scene (a light that comes and goes changes every lit material's program) and dark while the car is hidden
-    if (!game.world.clustered && !game.headSpot) { game.headSpot = new THREE.SpotLight(0xfff0dc, 0, 70, 0.5, 0.45, 1.6); scene.add(game.headSpot, game.headSpot.target); }
+    // scene (a light that comes and goes changes every lit material's program) and dark while the car is hidden; a
+    // desktop tier that switches its lamps with the hour (the kit's lampSwitch) has it by day, hidden after dark
+    // (its headlights are then a cluster spot, clusterLamps; both light sets are compiled under the loading bar)
+    if ((!game.world.clustered || game.lampSwitch) && !game.headSpot) { game.headSpot = new THREE.SpotLight(0xfff0dc, 0, 70, 0.5, 0.45, 1.6); scene.add(game.headSpot, game.headSpot.target); }
     this.headSpot = game.headSpot || null;
   }
 
@@ -101,6 +103,7 @@ class EngineCar {
     this.visual.update(dt, c, { darkness }); // wheels roll, steer and ride; brake / reverse / head lamps
     this.tyres.update(dt, c, body);
     const s = this.state; s.speedKmh = c.speed * 3.6; s.grounded = c.grounded; s.wheelSlip = c.wheelSlip;
+    if (this.headSpot) this.headSpot.visible = !this.game.lampsClustered;
     if (this.headSpot) { // aimed 20 m ahead and a little down
       const f = -this.spec.length / 2 - 0.05;
       body.updateMatrixWorld();
