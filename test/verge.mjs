@@ -21,6 +21,12 @@ for (const city of ['atlanta', 'chicago', 'nyc', 'miami']) {
   check(`${city}: ramp edges unguided at most ${UNGUIDED * 100} %`, r.ramps.unguidedM <= UNGUIDED * r.ramps.edgeM, `${r.ramps.unguidedM} m`, g);
   check(`${city}: no unguided stretch over ${RUN} m`, !long.length, long.slice(0, 3).map((p) => `${p.m} m ${p.side} ${p.from}..${p.to}`).join('; '), g);
   check(`${city}: every exit's nose has its barrels`, !r.gores.unprotected.length, r.gores.unprotected.join(' '), j);
+  // no delineator post stands in front of a guardrail (within 1.6 m of a rail module's line): a rail guides that edge
+  // already (one stood 1 m in front of the island rail's terminal at Atlanta's John Wesley Dobbs Avenue exit)
+  const items = (r.world.roadside && r.world.roadside.plan && r.world.roadside.plan.items) || [], o = r.world.offset, meta = r.world.roadside ? r.world.roadside.kit.pieces : {};
+  const rails = items.filter((it) => /^guardrail/.test(it.p)).map((it) => { const L = meta[it.p].meta.L * it.sz; return [it.x, it.z, it.x - Math.sin(it.yaw) * L, it.z - Math.cos(it.yaw) * L]; });
+  const posts = items.filter((it) => it.p === 'delineator' && rails.some(([ax, az, bx, bz]) => { const ex = bx - ax, ez = bz - az, t = Math.max(0, Math.min(1, ((it.x - ax) * ex + (it.z - az) * ez) / (ex * ex + ez * ez || 1))); return Math.hypot(it.x - ax - ex * t, it.z - az - ez * t) < 1.6; }));
+  check(`${city}: no delineator in front of a guardrail`, !posts.length, posts.slice(0, 3).map((it) => `${Math.round(it.x + o.x)},${Math.round(it.z + o.z)}`).join('; '), g);
 }
 console.log(failures ? `\n${failures} FAILED` : '\nall passed');
 process.exit(failures ? 1 : 0);

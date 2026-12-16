@@ -314,7 +314,12 @@ A bridge is a road that passes over something. That is the whole definition, and
    The reason: on flat ground rule 1b puts a city's sunken freeway on a viaduct, the opposite of the real city.
    - The freeway's surface is the street's clear height plus the street deck's depth below the ground (6.2 m).
      It stays level between crossings and climbs out at no more than 6 % only where the map says it returns to
-     the ground: where it meets a street at grade, or its own bridge. Where its lowered way ends with nothing
+     the ground: where it meets a street at grade, or its own bridge. Its own bridge is a deck over every street it
+     crosses, even where the map's bridge tag starts a few metres short of the street: the tag's end is no ramp's
+     foot on that street, and no freeway bridge lies on the ground with a street through it (the southbound
+     Connector over Auburn and Edgewood avenues did; test/world-bridges.mjs fails on it, and lists the two at-grade
+     crossings the cutting cannot climb to in time: John Wesley Dobbs Avenue and Leonard Tate Street). A deck's own
+     paving past its mitred end is no ground for its barriers' end. Where its lowered way ends with nothing
      going on from it (the map's edge), the cutting runs open through the end. A roof over it never makes a step.
    - A cutting is a hole with a footprint. Every drivable road crossing it that is not itself lowered is carried
      across on a flat deck at its own ground height, whether the map tags it bridge or not; the deck reaches 3 m
@@ -471,6 +476,15 @@ A bridge is a road that passes over something. That is the whole definition, and
    tall (on the median barrier's line, or within 3 m of a paved edge), else on a low plinth; columns and crash wall
    have colliders. Where no such ground lies under a span, the span stays as it is and is listed
    (test/world-bridges.mjs prints them).
+
+   **6c. A freeway's viaduct reads as a bridge from the street under it** (`roads.viaduct`, `VIADUCT` in
+   `standard.js`; Atlanta's `?pilot` turns it on for every Atlanta freeway, docs/PILOT.md). Under a freeway's deck
+   (1.6 m deep): a 0.45 m slab on girders 2.7 m apart, 0.5 m wide, down to the deck's depth; the piers are bents, a
+   cap beam 1.8 m wide and 1.2 m deep across the deck's whole width under the girders, on one 1.2 m column, or three
+   on a deck over 20 m wide; where the deck's underside stands less than 4.5 m over the ground at both ends of a
+   stretch (the approach), its sides are walls from the ground up (an abutment fill between retaining walls), and a
+   face closes each end where the walls start. Without the switch the underside stays one flat quad on rule 6's
+   piers.
 7. **Nothing stands in a deck.** No tree, lamp, sign or building rises through a deck or stands on the
    carriageway under it. A tree under a deck is removed; a lamp moves to the deck's edge; a traffic signal whose
    7 m mast or arm a road deck passes low over stands on a 4.7 m pedestal pole instead (`Props.buildSignals`).
@@ -578,7 +592,18 @@ What stands on and beside a freeway, placed by `src/world/Roadside.js` from the 
    than 300 m radius, on the outside where no rail stands (desktop tier only).
 9. **Not placed:** noise walls (no rule found that the map supports), manhole covers and drain grates (the road
    shader's job).
-10. **Collision.** Barrier and guardrail runs are long thin static boxes along the run (axis-aligned, so a diagonal
+10. **Dressed signs and light** (`roadside: { dressed: true }`; Atlanta's `?pilot`, every Atlanta freeway):
+    - an exit direction sign over the exit lane 10 m before each gore's start, from the same kit as rule 5's gantry
+      (tried 15 and 30 m earlier, else none); its panel names the street the ramp leads to, "EXIT" and an arrow;
+    - on the fascia of every street bridge over a main carriageway, facing the oncoming traffic: the next exit within
+      1,200 m on its side of the road, the freeway's name and compass direction over the through lanes, and the
+      bridge's street on a smaller panel at the left, as far as the carriageway is wide enough for each;
+    - the name of each named street a carriageway's deck passes over, on a plain panel standing on the deck's right
+      barrier 40 m before it;
+    - a light pole that cannot stand at its 60 m place is tried 10 and 20 m along each way, so no stretch goes dark for
+      twice the spacing (rule 7).
+    Text only, white on green: no route shields, no logos.
+11. **Collision.** Barrier and guardrail runs are long thin static boxes along the run (axis-aligned, so a diagonal
     run is a staircase within 0.5 m of the line; a guardrail's steps stand back from the road by what their corners stick
     out, so its road side is the rail's); gantry towers and light poles are a box each.
 
@@ -623,14 +648,16 @@ marked, protected and fenced where a car could leave the road.
    - chevron boards every 20 m outside curves sharper than 120 m: the kit's 0.76 x 0.91 m sign, black chevron on
      yellow pointing the way the road turns, no lettering (MUTCD W1-8), 1.6 m beyond the edge or behind the rail;
    - delineator posts every 24 m along both edges wherever no rail, wall, kerb or other paving guides it (MUTCD 3F:
-     delineators along every ramp), desktop tier only, like 5.8's;
+     delineators along every ramp), desktop tier only, like 5.8's; no delineator stands within 1.6 m of a guardrail's
+     line (a rail guides that edge; one stood in front of the island rail's terminal at John Wesley Dobbs Avenue);
    - nothing of it on a deck, in a carriageway, in a junction or across a gore.
 6. **The check** (`test/verge.mjs`, `vergeCheck(path)` in `tools/verge-check.mjs` for any `city.json`): every freeway
    and ramp walked every 4 m, a probe every metre out to 25 m beyond each paved edge (stopped by a building or a
    cutting's wall). It fails when more than 2 m of a step's probes are bare base ground over more than 0.5 % of the
    line, when a street (looking 15 m) has bare ground beside it over more than 0.5 % of its length, when more than 5 %
    of the ramp edges (outside their junctions with streets) have nothing guiding a car within 3 m of the paving and no
-   post within 14 m, or a stretch of that is over 30 m, or an exit's nose has no barrels. New York's guidance is printed, not judged (no kit).
+   post within 14 m, or a stretch of that is over 30 m, or an exit's nose has no barrels, or a delineator stands within
+   1.6 m of a guardrail. New York's guidance is printed, not judged (no kit).
 
 ## 7. The ground where the driver looks
 

@@ -30,7 +30,7 @@ import * as THREE from 'three';
 import { SegmentHash, PackedSegments, MinHeap } from '../physics/spatial.js';
 import { clamp, signedArea, pointInPoly } from './geom.js';
 import { shapeMerges, profileAt, GORE_W } from './RoadMerges.js';
-import { ROAD, LINK, MIN_PAVED, MIN_PAVED_TWO_WAY, MIN_MAP_LANE, MAX_MAP_WIDTH, BRIDGE, RANK, BIKE, GROUND, CUT } from './standard.js';
+import { ROAD, LINK, MIN_PAVED, MIN_PAVED_TWO_WAY, MIN_MAP_LANE, MAX_MAP_WIDTH, BRIDGE, RANK, BIKE, GROUND, CUT, VIADUCT } from './standard.js';
 import { easeProfile } from './DeckProfile.js';
 import { planCut, cutSurface, cutMeshes, bridgeOver, isFreeway, lineBoxes, pastEnd } from './Cutting.js';
 import { CutSurface } from './Terrain.js';
@@ -476,7 +476,7 @@ export const DEFAULT_DECK_HOLD = { top: 58, lowerGap: 9, anchorage: 146, minWet:
 
 export class RoadNetwork {
   /**
-   * @param {{ roads: object[], rail?: object[], buildings?: object[], raster: object, isWater: Function, surface: object, bounds?: object, deckHolds?: object[], cut?: boolean | string, cutAt?: number[], bridgeRules?: boolean, bascule?: boolean, railDecks?: boolean | string, walk?: boolean, signals?: number[][], markings?: string, sector?: number }} o
+   * @param {{ roads: object[], rail?: object[], buildings?: object[], raster: object, isWater: Function, surface: object, bounds?: object, deckHolds?: object[], cut?: boolean | string, cutAt?: number[], bridgeRules?: boolean, bascule?: boolean, railDecks?: boolean | string, walk?: boolean, signals?: number[][], markings?: string, sector?: number, viaduct?: boolean }} o
    *   roads, rail, buildings (city.json arrays; a deck clears a building's roof), raster (Raster with RBIT bits), isWater(x, z), surface (GroundSurface), bounds (the map's box),
    *   deckHolds: [{ name: RegExp, ...DEFAULT_DECK_HOLD }] suspended decks held level over the water (none by default)
    *   cut: the freeways ride in cuttings under the streets ('kit': a wall kit draws the walls); bridgeRules: the standard's bridge rules decide the decks (cut implies it)
@@ -486,9 +486,12 @@ export class RoadNetwork {
    *   walk: the sidewalks, kerbs and corners in their own buffer for the walk material (Ground.js; meshes(..., walkMat))
    *   signals: the map's traffic signals [[x, z]]; markings: the city's marking style (RoadMarkings.js MARKING_STYLES)
    *   sector: the grid (m) the road surface's pieces are indexed on (`paving`, RoadPaving.js; MapWorld: streaming.sector)
+   *   viaduct: a freeway's deck drawn as a built viaduct: girders under the slab, bents (a cap beam on its columns), its
+   *   low approaches walled down to the ground with an abutment face where it rises clear (VIADUCT, standard 2.6c)
    */
-  constructor({ roads, rail, buildings, raster, isWater, surface, bounds, deckHolds = [], cut = false, cutAt = null, bridgeRules = false, bascule = false, railDecks = false, walk = false, signals = [], markings = 'default', sector = 256 }) {
+  constructor({ roads, rail, buildings, raster, isWater, surface, bounds, deckHolds = [], cut = false, cutAt = null, bridgeRules = false, bascule = false, railDecks = false, viaduct = false, walk = false, signals = [], markings = 'default', sector = 256 }) {
     this.bascule = bascule;
+    this.viaduct = viaduct;         // a freeway's deck as a built viaduct (deckStructure, VIADUCT)
     this.railDecks = railDecks;     // the tracks' decks (RailDecks.js): this.railPlan, this.railDeckHash once built
     this.signals = signals || [];   // the map's traffic signals [[x, z]] and the city's marking style (RoadMarkings.js)
     this.markStyle = MARKING_STYLES[markings] || MARKING_STYLES.default;
@@ -2145,7 +2148,7 @@ export class RoadNetwork {
   }
 
   footZone(R, streets, end) {
-    const pts = R.pts, pp = R.pp0, L = pp.L, nm = R.r.n || '', street = !/^(motorway|trunk)/.test(R.st.cls) && !R.st.link;
+    const pts = R.pts, pp = R.pp0, L = pp.L, nm = R.r.n || '', street = !/^(motorway|trunk)/.test(R.st.cls) && !R.st.link, main = this.cut && R.st.cls === 'motorway';
     const fp = end ? pts[pts.length - 1] : pts[0], fk = key(fp);
     const d = end ? pp.d[pp.d.length - 1] : pp.d[0];
     let last = -1;
@@ -2157,7 +2160,10 @@ export class RoadNetwork {
       streets.forEachNear(x, z, 0, (sg, t, lat) => {
         if (over || Math.abs(lat) > sg.hw) return;
         const G = sg.road;
-        if ((nm && (G.r.n || '') === nm) || (G.st.cls === 'motorway' && street)) return; // a street never lands on a freeway
+        // a street never lands on a freeway; with cuttings (standard 2.1c) a freeway's own bridge rides its deck over the
+        // street, raised with the freeway around it: a main line's bridge tag starting just short of a street it crosses
+        // (Atlanta's viaduct over Auburn Avenue, 15 m in) is no foot on that street (it lay on the ground, the street through it)
+        if ((nm && (G.r.n || '') === nm) || (G.st.cls === 'motorway' && street) || (main && !/^motorway/.test(G.st.cls) && !G.pts.some((p) => key(p) === fk))) return;
         if (gap > FOOT_GAP && G.st.base !== 'service') return;
         if (key([sg.ax, sg.az]) === fk || key([sg.bx, sg.bz]) === fk) {
           const l = Math.hypot(sg.bx - sg.ax, sg.bz - sg.az) || 1;
@@ -2260,7 +2266,10 @@ export class RoadNetwork {
         const paved = (sg, u) => { if (sg.road !== R && pastEnd(sg, xi, zi) === 0 && Math.abs(sg.ha + (sg.hb - sg.ha) * u - y) <= BRIDGE.drop) held = true; };
         this.deckHash.forEachNear(xi, zi, 0, paved); this.segHash.forEachNear(xi, zi, 0, paved);
         const f = (sg, u) => {
-          if (pastEnd(sg, x, z) > 0.5) return; // (a road's paving stops at its end)
+          // (a road's paving stops at its end; the deck's own, past its end, is no ground: across a mitred end the probe
+          // 0.75 m out lay 0.1 m past its first segment's start and left a 0.9 m crack at Atlanta's viaduct by Edgewood Avenue)
+          const pe = pastEnd(sg, x, z);
+          if (pe > 0.5 || (sg.road === R && pe > 0)) return;
           const h = sg.ha + (sg.hb - sg.ha) * u;
           if (h <= y + BRIDGE.drop) land = Math.max(land, h);
           else if (!sg.road.bridge || h - deckDepth(sg.road) < y + 1) held = true;
@@ -2282,6 +2291,7 @@ export class RoadNetwork {
     const S = this.solid, hs = R.hs, hw = R.st.hw, hg = R.hg || hs.map(() => 0);
     const concrete = [0.62, 0.61, 0.58], under = [0.42, 0.41, 0.4], barrier = [0.75, 0.74, 0.7];
     const depth = deckDepth(R), [bw, bh, top] = BRIDGE.barrier;
+    const girders = this.viaduct && depth === BRIDGE.depth.freeway, girder = [0.56, 0.55, 0.52], wall = [0.66, 0.64, 0.6], wallFoot = [0.5, 0.48, 0.45];
     const n = pts.length;
     const edge = (i, d) => [pts[i][0] + pp.m[i][0] * d, pts[i][1] + pp.m[i][1] * d];
     const mix = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
@@ -2321,7 +2331,25 @@ export class RoadNetwork {
       if (flat) continue;
       // underside
       const l0 = edge(i, e[0] - bw), l1 = edge(i + 1, e[3] - bw), r0 = edge(i, e[1] + bw), r1 = edge(i + 1, e[4] + bw);
-      S.quadP([l0[0], h0 - depth, l0[1]], [l1[0], h1 - depth, l1[1]], [r1[0], h1 - depth, r1[1]], [r0[0], h0 - depth, r0[1]], [0, -1, 0], under);
+      if (!girders) { S.quadP([l0[0], h0 - depth, l0[1]], [l1[0], h1 - depth, l1[1]], [r1[0], h1 - depth, r1[1]], [r0[0], h0 - depth, r0[1]], [0, -1, 0], under); continue; }
+      // a viaduct: the slab's soffit, girders under it every VIADUCT.girder m across, and where the deck stands low over
+      // the ground (an approach) its sides walled down to the ground, an abutment face where it rises clear
+      const sl = VIADUCT.slab, g0 = hg[i], g1 = hg[i + 1], c0 = h0 - g0, c1 = h1 - g1;
+      S.quadP([l0[0], h0 - sl, l0[1]], [l1[0], h1 - sl, l1[1]], [r1[0], h1 - sl, r1[1]], [r0[0], h0 - sl, r0[1]], [0, -1, 0], under);
+      const w0 = e[1] - e[0] + 2 * bw, ng = Math.max(2, Math.round((w0 - 1.2) / VIADUCT.girder) + 1), gw = VIADUCT.web / 2;
+      for (let k = 0; k < ng; k++) {
+        const u0 = e[0] - bw + 0.6 + (w0 - 1.2) * k / (ng - 1), u1 = e[3] - bw + 0.6 + (e[4] - e[3] + 2 * bw - 1.2) * k / (ng - 1);
+        const a0 = edge(i, u0 - gw), a1 = edge(i + 1, u1 - gw), b0 = edge(i, u0 + gw), b1 = edge(i + 1, u1 + gw);
+        S.quadP([a0[0], h0 - depth, a0[1]], [a1[0], h1 - depth, a1[1]], [a1[0], h1 - sl, a1[1]], [a0[0], h0 - sl, a0[1]], left, girder);
+        S.quadP([b0[0], h0 - depth, b0[1]], [b1[0], h1 - depth, b1[1]], [b1[0], h1 - sl, b1[1]], [b0[0], h0 - sl, b0[1]], right, girder);
+        S.quadP([a0[0], h0 - depth, a0[1]], [a1[0], h1 - depth, a1[1]], [b1[0], h1 - depth, b1[1]], [b0[0], h0 - depth, b0[1]], [0, -1, 0], girder);
+      }
+      if (Math.max(c0, c1) < VIADUCT.wall && Math.min(c0, c1) > depth - 0.2) {
+        for (const [p0, p1, n] of [[l0, l1, left], [r0, r1, right]]) S.quadP([p0[0], g0 - 0.3, p0[1]], [p1[0], g1 - 0.3, p1[1]], [p1[0], h1 - depth, p1[1]], [p0[0], h0 - depth, p0[1]], n, wall, wallFoot);
+      }
+      for (const [lo, hi, a, b, y, g, n] of [[c0, c1, l0, r0, h0, g0, [dx, 0, dz]], [c1, c0, l1, r1, h1, g1, [-dx, 0, -dz]]]) {
+        if (lo < VIADUCT.wall && hi >= VIADUCT.wall && lo > depth - 0.2) S.quadP([a[0], g - 0.3, a[1]], [b[0], g - 0.3, b[1]], [b[0], y - sl, b[1]], [a[0], y - sl, a[1]], n, wall, wallFoot);
+      }
     }
     // the ends (not where it joins a main road): closed by a barrier where nothing goes on from them at their height
     // (one in the air: clipped at the map edge or unconnected; one on the ground: where the road it meets is narrower
@@ -2342,8 +2370,8 @@ export class RoadNetwork {
       const gg = hg[si] + (hg[si + 1] - hg[si]) * t;
       if (hh - gg > 4.2) {
         const water = this.isWater(x, z);
-        const cols = hw > 7.5 ? [-(hw - 2.6), hw - 2.6] : [0];
-        const cs = water ? 3.2 : hw > 7.5 ? 1.5 : 1.7;
+        const cols = girders && hw > 10 ? [-(hw - 2.8), 0, hw - 2.8] : hw > 7.5 ? [-(hw - 2.6), hw - 2.6] : [0];
+        const cs = water ? 3.2 : girders ? VIADUCT.column : hw > 7.5 ? 1.5 : 1.7;
         const ang = Math.atan2(dz, dx);
         let placed = 0;
         for (const off of cols) {
@@ -2359,13 +2387,15 @@ export class RoadNetwork {
           }
           if (!okp) continue;
           const yb = water ? -3 : this.gh(cx, cz) - 0.5;
-          const top = hh - depth;
+          const top = hh - depth - (girders ? VIADUCT.cap[1] - 0.05 : 0);
           S.box(cx, yb, cz, cs, top - yb, cs, ang, [0.6, 0.59, 0.56]);
           const ext = cs * 0.75;
           this.piers.push([cx - ext, yb, cx + ext, top, cz - ext, cz + ext]);
           placed++;
         }
-        if (placed === 2) { // cross beam
+        if (girders && placed) { // the bent's cap beam under the girders, the deck's width
+          S.box(x, hh - depth - VIADUCT.cap[1], z, VIADUCT.cap[0], VIADUCT.cap[1], hw * 2 + bw * 2 - 0.4, ang, [0.6, 0.59, 0.56]);
+        } else if (placed === 2) { // cross beam
           S.box(x, hh - depth - 1.1, z, 1.4, 1.1, hw * 2 - 2, ang, [0.58, 0.57, 0.54]);
         }
       }

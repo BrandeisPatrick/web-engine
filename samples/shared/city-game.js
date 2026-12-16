@@ -41,7 +41,8 @@
 //   traffic(game)    traffic options over the kit's (mix; the density, area and far cars per tier are the city's
 //                    CITY_TRAFFIC in fleet.js; a tier's world.traffic: a count, or { freeway, street } cars per lane-km)
 //   roadside         false (or ?noroadside): no freeway kit (world/Roadside.js: barriers, rails, gantries, lights, gore barrels along the
-//                    map's freeways; loaded beside the map, phones without its near level and with fewer small pieces);
+//                    map's freeways; loaded beside the map, phones without its near level and with fewer small pieces;
+//                    the world's own `roadside` object adds Roadside options, e.g. Atlanta's ?pilot `{ dressed: true }`);
 //                    a city whose world sets roads.cut also loads the retaining-wall kit (world/WallKit.js, ?nowalls: not)
 //                    the four cities dress their streets with the street kit on the desktop tier, each by its own look
 //                    (STREET_KIT, world/StreetKit.js LOOKS; ?nostreetkit: the engine's procedural furniture, as on phones)
@@ -278,7 +279,6 @@ async function boot(game, tag) {
     traffic: flag('notraffic') || !S.world.traffic ? false : { ...(typeof S.world.traffic === 'number' ? { count: S.world.traffic } : { density: S.world.traffic }), seed: 11, hd: params.has('nohd') ? false : S.world.trafficHd || false, ...(CT && { area: CT.area, far: CT.far }), ...(city.traffic && city.traffic(game)), ...(flag('nofar') && { far: null }) },
     occlusion: S.world.occlusion && !params.has('noocclusion'),
     lights: S.lights.clustered ? { clustered: true, clusteredRange: S.lights.clusteredRange, cluster: { maxLights: 1024, zFar: 420, cutoff: S.lights.cutoff || 0 } } : undefined,
-    roadside: kit ? { kit, near: game.desk, thin: !game.desk } : undefined,
     walls: walls ? { kit: walls, near: game.desk } : undefined,
     // the tier's detail: how far the near levels reach (furniture, parked cars, trees, the freeway kit), the buildings'
     // near level (its distance, the floors with real openings)
@@ -286,6 +286,8 @@ async function boot(game, tag) {
     micro: params.has('micro') ? flag('micro') : !!S.world.micro, // the micro detail near the camera (render/MicroDetail.js)
     street: street ? { kit: street, city: streetCity } : undefined,
     ...look,
+    // the freeway kit with the city's own roadside options (look.roadside: e.g. dressed, Atlanta's ?pilot)
+    roadside: kit ? { kit, near: game.desk, thin: !game.desk, ...look.roadside } : undefined,
     // the tier's streaming radii and the city's own streaming options (look.streaming: e.g. far, the far city's boxes)
     streaming: params.has('nostream') ? false : { radius: S.world.streamRadius, spawnRadius: S.world.streamSpawn, ...(S.world.heightReach && { heightReach: S.world.heightReach }), ...look.streaming, ...(flag('nofar') && { far: false }) },
     verge: !!look.verge && !flag('noverge'), // grass or concrete beside the roads, kerbed exit islands (world/Verge.js)

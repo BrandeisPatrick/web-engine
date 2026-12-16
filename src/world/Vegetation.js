@@ -16,6 +16,7 @@
 //          season tints, the leaf's luminance x rgb x 2.4 mixed in by weight (a city's climate or light: Miami's dusk)
 //   reach (optional, default 1): every fade distance (trees, hero level, shrubs, grass) times this (MapWorld `reach`)
 //   max (optional, default 12000): the most trees drawn; the placements past it are left out
+//   undergrowth (optional): the trees of a freeway verge's woods (park kind 'wood') stand in shrub masses and tall grass
 //   micro (optional): createMicroDetail's (render/MicroDetail.js, MapWorld `micro`): bark's fibres and fine cracks within a few metres
 //   returns { group: THREE.Object3D|null, count, update(dt, camPos, darkness, time) }
 //
@@ -136,12 +137,12 @@ const ruleTest = (r, name) => (typeof r.road === 'function' ? !!r.road(name) : r
 /**
  * Plant procedural trees (see the header for the placement fields, rules and mix).
  * @param {Array<{ x: number, z: number, s?: number, hue?: number, kind?: string, ctx?: object }>} placements
- * @param {{ groundAt?: (x: number, z: number) => number, colliders?: any, seed?: number, rules?: any[], mix?: object, foliageLight?: boolean|object, species?: 'default'|'southeast', leaves?: CanvasImageSource|null, hero?: boolean, leafTint?: Object<string, number[]>, reach?: number, max?: number, micro?: { uniforms: object } | null }} [opts]
+ * @param {{ groundAt?: (x: number, z: number) => number, colliders?: any, seed?: number, rules?: any[], mix?: object, foliageLight?: boolean|object, species?: 'default'|'southeast', leaves?: CanvasImageSource|null, hero?: boolean, leafTint?: Object<string, number[]>, reach?: number, max?: number, micro?: { uniforms: object } | null, undergrowth?: boolean }} [opts]
  *   groundAt(x, z): the ground height under a tree (default 0). foliageLight (default false): applyFoliageLighting
  *   (VegMaterials.js) on the leaves and impostors: true or its options
  * @returns {TreeMeshes}
  */
-export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = null, seed = 1, rules = [], mix = null, foliageLight = false, species = 'default', leaves = null, hero = false, leafTint = {}, reach = 1, max = MAX_TREES, micro = null } = {}) {
+export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = null, seed = 1, rules = [], mix = null, foliageLight = false, species = 'default', leaves = null, hero = false, leafTint = {}, reach = 1, max = MAX_TREES, micro = null, undergrowth = false } = {}) {
   const n = Math.min(placements.length, max); // past it the last placed are left out (the bare ground's, then parks')
   const far = (f) => ({ start: f.start * reach, end: f.end * reach });
   const TREE_FADE = far(TREE_F), SHRUB_FADE = far(SHRUB_F), GRASS_FADE = far(GRASS_F), HERO_FADE = far(HERO_F);
@@ -242,27 +243,27 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
   for (const i of parkTrees) {
     const p = placements[i], x = X[i], z = Z[i], yRef = Y[i];
     const interior = parkGrid.count(x, z, 16, 3) >= 2;
-    const pk = p.ctx && p.ctx.park;
-    const pShrub = pk === 'garden' ? 0.7 : 0.45;
+    const pk = p.ctx && p.ctx.park, wild = undergrowth && pk === 'wood'; // undergrowth: a freeway verge's woods in shrub masses and tall grass
+    const pShrub = wild ? 0.95 : pk === 'garden' ? 0.7 : 0.45;
     if (rnd() < pShrub && SH.length < MAX_SHRUBS * 5) {
-      const k = 1 + ((rnd() * 3) | 0);
+      const k = wild ? 3 + ((rnd() * 3) | 0) : 1 + ((rnd() * 3) | 0);
       for (let j = 0; j < k; j++) {
-        const a = rnd() * 6.28, d = 2.2 + rnd() * (interior ? 4.5 : 2.0);
+        const a = rnd() * 6.28, d = (wild ? 1.6 : 2.2) + rnd() * (interior || wild ? 4.5 : 2.0);
         const sx = x + Math.cos(a) * d, sz = z + Math.sin(a) * d;
         const g = freeSpot(sx, sz, yRef, 0.8);
-        if (g !== null) SH.push(sx, g, sz, rnd() * 6.28, 0.7 + rnd() * 0.7);
+        if (g !== null) SH.push(sx, g, sz, rnd() * 6.28, wild ? 1.0 + rnd() * 0.9 : 0.7 + rnd() * 0.7);
       }
     }
-    if (rnd() < 0.42 && GR.length < MAX_GRASS * 5) {
-      const a = rnd() * 6.28, d = 1.2 + rnd() * (interior ? 3.5 : 1.5);
+    if (rnd() < (wild ? 0.85 : 0.42) && GR.length < MAX_GRASS * 5) {
+      const a = rnd() * 6.28, d = 1.2 + rnd() * (interior || wild ? 3.5 : 1.5);
       const cx = x + Math.cos(a) * d, cz = z + Math.sin(a) * d;
-      const k = 8 + ((rnd() * 12) | 0);
+      const k = wild ? 16 + ((rnd() * 14) | 0) : 8 + ((rnd() * 12) | 0);
       for (let j = 0; j < k; j++) {
         const b = rnd() * 6.28, e = Math.sqrt(rnd()) * 2.6;
         const gx = cx + Math.cos(b) * e, gz = cz + Math.sin(b) * e;
         if ((gx - x) ** 2 + (gz - z) ** 2 < 0.8) continue;
         const g = freeSpot(gx, gz, yRef, 0.25);
-        if (g !== null) GR.push(gx, g, gz, rnd() * 6.28, 0.7 + rnd() * 0.6);
+        if (g !== null) GR.push(gx, g, gz, rnd() * 6.28, wild ? 1.1 + rnd() * 0.7 : 0.7 + rnd() * 0.6);
       }
     }
   }

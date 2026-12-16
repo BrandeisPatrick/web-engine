@@ -34,6 +34,18 @@
   starts there; its fixed views are `tools/checks/data/atlanta-pilot-cars.json` and `atlanta-pilot-shots.json`.
   The region has a freeway part too: 700 m of the Downtown Connector from the Andrew Young International Boulevard
   bridge to Edgewood Avenue, with its ramps (`?pilot=highway` starts on it, southbound; its views are named `fw-`).
+- Fixed: Atlanta's southbound Connector over Auburn and Edgewood Avenues lay on the ground with the streets through it,
+  a building's wall against its left edge and no barrier: the bridge tag starting 15 m short of Auburn Avenue was taken
+  for a ramp's foot on that street. It is a deck now, with its barriers (one 0.9 m gap at its mitred start closed too);
+  `test/world-bridges.mjs` fails on a freeway bridge on the ground with a street through it, and lists the two
+  at-grade crossings a cutting cannot climb to in time (John Wesley Dobbs Avenue, Leonard Tate Street).
+- Fixed: a delineator stood in front of a guardrail's terminal at the John Wesley Dobbs Avenue exit (26 such posts in
+  Atlanta). No delineator stands within 1.6 m of a guardrail now; `test/verge.mjs` checks it.
+- Pilot, freeway part (`?pilot`, Atlanta only, docs/PILOT.md): `roads.viaduct` (the freeway's viaducts with girders,
+  bents and walled approaches, WORLD_STANDARD rule 2.6c), `roadside.dressed` (exit direction signs at the gores, guide
+  and street-name panels on the street bridges, the names of the streets under a viaduct on its barrier, no light gap
+  of twice the spacing; rule 5.10) and Vegetation `undergrowth` (the freeway verge's woods in shrub masses and tall
+  grass, desktop only). Kit pieces reused: no new file, nothing more for a phone to download.
 - Fixed: Atlanta's world settings threw on the dev pages that pass no query (`samples/dev/landmarks.js`,
   `wall-kit.js`), since the pilot's start read the query unguarded.
 - Building designs: a real building can carry its own design, looked up and written by someone (here an AI) in place of

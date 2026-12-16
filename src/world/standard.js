@@ -123,6 +123,16 @@ export const BRIDGE = {
 };
 
 /**
+ * A freeway's viaduct as built (standard 2.6c; RoadNetwork.deckStructure with MapWorld `roads.viaduct`): slab: the deck
+ * slab's thickness (its soffit, between the girders); girder: the girders' spacing across the deck (m, edge girders
+ * 0.6 m in from the fascia), web: a girder's width; column: a bent's column (square, m); cap: the cap beam's [thickness
+ * along the deck, depth] under the girders, across the deck's whole width; wall: where the deck's surface stands less
+ * than this over the ground (an approach) its sides are walled down to the ground (fill behind retaining walls), and an
+ * abutment face closes it where the deck rises clear.
+ */
+export const VIADUCT = { slab: 0.45, girder: 2.7, web: 0.5, column: 1.2, cap: [1.8, 1.2], wall: 4.5 };
+
+/**
  * Rail decks (standard 2.1d, a city that opts in: MapWorld `roads.rail`): a track crosses a road, a cutting, water or a
  * lower track on a deck. depth: the deck's top (the ballast's bed) to its underside, by kind: a railway's through
  * girders stand beside its track, so its floor is shallow; a subway rides a box girder; grade: the steepest a track
@@ -183,9 +193,12 @@ export const BUILDING = { floor: 3.2, upper: 4.05, upperFrom: 8, roof: 1, max: 4
  * median: opposite carriageways whose edges are at most `gap` apart share one barrier on the line between them;
  * rail: guardrail face beyond the paved edge (a ramp's: ramp), shortest run, clearance around a junction, and from another
  * freeway's paving beside it (gore: the strip where a ramp splits from or joins a carriageway is painted, not railed); gantry: metres before an
- * exit's gore, tower clearance beyond the paved edge, road with no building on or over it each side of the span; light: spacing, set back; speed: first sign and spacing, mph by
+ * exit's gore, tower clearance beyond the paved edge, road with no building on or over it each side of the span; light: spacing, set back, the
+ * places tried along when a pole cannot stand at its own (dressed only); speed: first sign and spacing, mph by
  * class; merge: warning sign before an on-ramp's gore; delineator: spacing, sharpest radius that gets none;
- * deck: a road this far above the ground is on a deck (its own barriers); lod: near / mid ranges and the farthest
+ * deck: a road this far above the ground is on a deck (its own barriers); dressed (MapWorld roadside.dressed): the exit
+ * direction sign this far before its gore's start, an exit announced on a street bridge's fascia when its gore is within
+ * `next` m, a street under a deck named on its barrier `under` m before it; lod: near / mid ranges and the farthest
  * distance per size class (m), and the distance per size class within which a piece casts a shadow (m; the near
  * shadow cascade reaches about 65 m ahead).
  */
@@ -194,11 +207,12 @@ export const ROADSIDE = {
   median: { gap: 12, minRun: 24 },
   rail: { face: 0.5, ramp: 1.2, minRun: 30, junction: 8, gore: 6 },
   gantry: { before: 200, clear: 1.6, sky: 40 },
-  light: { spacing: 60, setback: 2.0 },
+  light: { spacing: 60, setback: 2.0, shift: [10, -10, 20, -20] },
   speed: { first: 150, spacing: 1000, mph: { motorway: 55, trunk: 45 } },
   merge: { before: 60 },
   delineator: { spacing: 12, radius: 300 },
   deck: 0.25,
+  dressed: { gore: 10, next: 1200, under: 40 },
   lod: { near: 30, mid: 120, far: { small: 200, run: 250, sign: 350, big: 700 }, shadow: { small: 45, run: 45, sign: 150, big: 250 } },
 };
 
