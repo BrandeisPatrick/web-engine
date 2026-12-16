@@ -53,6 +53,7 @@ struct Job {
   int W = 0, H = 0, spp = 128, sunSamples = 16, bounces = 3, threads = 8, skyW = 1, skyH = 1;
   uint32_t seed = 1;
   V3 sunDir{0, 1, 0}, sunE{0, 0, 0}, groundAlb{0.2f, 0.2f, 0.2f}, defAlb{0.5f, 0.5f, 0.5f};
+  bool bake = false; int probeRays = 256; vector<V3> suns;  // bake mode (job "mode": "bake")
   float sunRadDeg = 0.27f, groundY = 0, leafThrough = 0.7f, pixelEps = EPS; // pixelEps: how far a pixel's rays start off its surface (job "pixelEps"; over the depth of a decal layer under it)
   vector<float> cells{0.5f, 2.f, 8.f};
 };
@@ -81,7 +82,7 @@ static int bucketOf(V3 n) {
 
 struct Scene {
   Job job; vector<Tri> tris; vector<Node> nodes; vector<Mat> mats; vector<Grid> grids; vector<float> sky;
-  float cosMax = 1; V3 sunT, sunB;
+  float cosMax = 1; V3 sunT, sunB; vector<V3> bT, bB;  // bT/bB: frames of the bake suns
 
   // ---------------- BVH build: binned SAH, 16 bins, leaves <= 4 ----------------
   vector<float> bb; vector<V3> cen; vector<uint32_t> idx; atomic<uint32_t> nextNode{1};
@@ -237,9 +238,10 @@ struct Scene {
     if (m < mats.size() && mats[m].alb.x >= 0) return mats[m].alb;
     return job.defAlb;
   }
-  V3 sunSample(Rng &r) const {
+  V3 sunSample(Rng &r) const { return sunSample(r, job.sunDir, sunT, sunB); }
+  V3 sunSample(Rng &r, V3 s, V3 t, V3 b) const {
     float ct = 1 - r.f() * (1 - cosMax), st = sqrtf(max(0.f, 1 - ct * ct)), ph = 2 * PI * r.f();
-    return norm(sunT * (st * cosf(ph)) + sunB * (st * sinf(ph)) + job.sunDir * ct);
+    return norm(t * (st * cosf(ph)) + b * (st * sinf(ph)) + s * ct);
   }
   bool occluded(V3 o, V3 d, Rng &r, uint64_t &rays) const {
     rays++; if (d.y <= 0) return true;
@@ -257,6 +259,9 @@ struct Scene {
   void prepare() {
     job.sunDir = norm(job.sunDir); onb(job.sunDir, sunT, sunB);
     cosMax = cosf(job.sunRadDeg * PI / 180); job.bounces = max(1, job.bounces);
+    if (job.suns.size() > 64) job.suns.resize(64);
+    bT.resize(job.suns.size()); bB.resize(job.suns.size());
+    for (size_t h = 0; h < job.suns.size(); h++) { job.suns[h] = norm(job.suns[h]); onb(job.suns[h], bT[h], bB[h]); }
   }
   void buildGrids(const vector<float> &al) {
     size_t ns = al.size() / 9; grids.clear();
@@ -362,6 +367,75 @@ struct Scene {
     for (auto &t : th) t.join();
     return total;
   }
+
+  // ---------------- bake mode: light probes in the air ----------------
+  // White sky of radiance 1 above the horizon, H suns of irradiance 1. Per probe N spherical-Fibonacci
+  // directions under a random rotation; out (R = 8 + 6*(4+H) floats) is filled in place, no allocations.
+  void bakeProbe(size_t pi, V3 p, float *out, uint64_t &rays) const {
+    int N = max(1, job.probeRays), H = (int)job.suns.size(), R = 8 + 6 * (4 + H);
+    memset(out, 0, R * 4);
+    Rng r{mix64(pi * 0xD1B54A32D192ED03ULL ^ ((uint64_t)job.seed << 40) ^ 0xB4CEULL)};
+    float u1 = r.f(), u2 = r.f() * 2 * PI, u3 = r.f() * 2 * PI;  // uniform random rotation (Shoemake quaternion)
+    float qa = sqrtf(1 - u1), qb = sqrtf(u1), x = qa * sinf(u2), y = qa * cosf(u2), z = qb * sinf(u3), w = qb * cosf(u3);
+    V3 R0{1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)};
+    V3 R1{2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)};
+    V3 R2{2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)};
+    static const V3 face[6] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+    V3 Lsun[64]; int backs = 0, hits = 0; float dmin = INF, dsum = 0, k = 1.f / N;
+    for (int i = 0; i < N; i++) {
+      float cz = 1 - (2 * i + 1) * k, sz = sqrtf(max(0.f, 1 - cz * cz)), ph = 2 * PI * (i * 0.6180339887f - floorf(i * 0.6180339887f));
+      V3 f{sz * cosf(ph), cz, sz * sinf(ph)}, d{dot(R0, f), dot(R1, f), dot(R2, f)};
+      V3 yy, n, Lsky{0, 0, 0}; int tri; float V = 0;
+      for (int h = 0; h < H; h++) Lsun[h] = {0, 0, 0};
+      if (!closest(p, d, r, rays, yy, n, tri)) V = 1;  // closest() fails only for d.y > 0 with nothing hit
+      else {
+        float dist = sqrtf(dot(yy - p, yy - p)); hits++; dsum += dist; dmin = min(dmin, dist);
+        if (tri >= 0 && alphaOf(tris[tri]) >= 1 && dot(cross(tris[tri].e1, tris[tri].e2), d) > 0) backs++;
+        V3 thr{1, 1, 1}, dd = d;
+        for (int hit = 0;;) {  // the pixel gather's path, with H suns and the sky kept apart
+          V3 rho = albedo(yy, n, tri); hit++;
+          if (tri >= 0 && alphaOf(tris[tri]) < 1) {
+            float T = job.leafThrough;
+            if (r.f() * (1 + T) >= 1) n = n * -1.f;
+            rho = rho * (1 + T);
+          }
+          V3 yo = yy + n * EPS;
+          for (int h = 0; h < H; h++) {
+            float c = dot(n, job.suns[h]);
+            if (c > 0 && !occluded(yo, sunSample(r, job.suns[h], bT[h], bB[h]), r, rays)) Lsun[h] = Lsun[h] + thr * rho * (c / PI);
+          }
+          if (hit >= job.bounces) break;
+          thr = thr * rho; dd = cosDir(n, r.f(), r.f());
+          if (!closest(yo, dd, r, rays, yy, n, tri)) { Lsky = Lsky + thr; break; }
+        }
+      }
+      out[2] += V * k; out[3] += V * d.x * k; out[4] += V * d.y * k; out[5] += V * d.z * k;
+      for (int fi = 0; fi < 6; fi++) {
+        float g = max(dot(d, face[fi]), 0.f) * 4 * k; if (g <= 0) continue;
+        float *F = out + 8 + fi * (4 + H);
+        F[0] += V * g; F[1] += Lsky.x * g; F[2] += Lsky.y * g; F[3] += Lsky.z * g;
+        for (int h = 0; h < H; h++) F[4 + h] += (0.2126f * Lsun[h].x + 0.7152f * Lsun[h].y + 0.0722f * Lsun[h].z) * g;
+      }
+    }
+    out[0] = (float)backs * k; out[1] = hits ? dmin : INF; out[6] = hits ? dsum / hits : 0;
+  }
+  uint64_t bakeAll(const vector<float> &pr, vector<float> &out, bool progress) const {
+    size_t np = pr.size() / 3, R = 8 + 6 * (4 + job.suns.size()); out.assign(np * R, 0.f);
+    atomic<size_t> next{0}, done{0}; atomic<uint64_t> total{0};
+    vector<thread> th;
+    for (int w = 0; w < max(1, min(8, job.threads)); w++) th.emplace_back([&] {
+      uint64_t rays = 0;
+      for (size_t b; (b = next.fetch_add(16)) < np;) {
+        size_t e = min(np, b + 16);
+        for (size_t i = b; i < e; i++) bakeProbe(i, {pr[i * 3], pr[i * 3 + 1], pr[i * 3 + 2]}, &out[i * R], rays);
+        size_t d0 = done.fetch_add(e - b), d1 = d0 + e - b;
+        if (progress && d0 * 10 / np != d1 * 10 / np) { printf("  %zu%% (%zu probes)\n", d1 * 100 / np, d1); fflush(stdout); }
+      }
+      total += rays;
+    });
+    for (auto &t : th) t.join();
+    return total;
+  }
   void addTris(const float *f, size_t n, const uint16_t *mat) {
     for (size_t i = 0; i < n; i++) {
       V3 a{f[i * 9], f[i * 9 + 1], f[i * 9 + 2]}, b{f[i * 9 + 3], f[i * 9 + 4], f[i * 9 + 5]}, c{f[i * 9 + 6], f[i * 9 + 7], f[i * 9 + 8]};
@@ -400,6 +474,16 @@ static Job parseJob(const string &s) {
   if (jget(s, "seed", v)) j.seed = (uint32_t)v[0];
   V("sunDir", j.sunDir); V("sunE", j.sunE); V("groundAlbedo", j.groundAlb); V("defaultAlbedo", j.defAlb);
   F("sunRadiusDeg", j.sunRadDeg); F("leafThrough", j.leafThrough); F("pixelEps", j.pixelEps); F("groundY", j.groundY);
+  I("probeRays", j.probeRays);
+  { size_t p = s.find("\"mode\""); if (p != string::npos) { size_t q = s.find('"', s.find(':', p) + 1); j.bake = s.compare(q, 6, "\"bake\"") == 0; } }
+  { size_t p = s.find("\"suns\""); if (p != string::npos) {  // nested array: every number up to the closing ]]
+      v.clear(); p = s.find('[', p); int depth = 0;
+      for (; p < s.size(); p++) {
+        char c = s[p];
+        if (c == '[') depth++; else if (c == ']') { if (--depth == 0) break; }
+        else if (c == '-' || c == '+' || c == '.' || isdigit((unsigned char)c)) { char *e; v.push_back(strtod(s.c_str() + p, &e)); p = e - s.c_str() - 1; }
+      }
+      for (size_t i = 0; i + 2 < v.size(); i += 3) j.suns.push_back({(float)v[i], (float)v[i + 1], (float)v[i + 2]}); } }
   if (jget(s, "cells", v)) { j.cells.clear(); for (double c : v) j.cells.push_back((float)c); }
   return j;
 }
@@ -482,10 +566,28 @@ static int selftest() {
   m = runPix(S, {-0.35f, 5, -0.35f}, {0, -1, 0});
   check("g under: leaf flag", 1, m[10], 0); check("g under: sunVis", 0, m[3], .03);
   check("g under: Eind", 0.7 * PI + 1.4, m[0], .03); check("g under: Vback", 1, m[11], .03);
+  // h. bake: one probe 10 m over a grey (0.5) ground plane, white sky, suns overhead and at 30 deg.
+  //    Faces get 4*E[max(w.f,0) * ...]: Vf 1 (+y), 0 (-y), 0.5 (sides); the ground's radiance is 0.5 (sky)
+  //    and 0.5/pi * dot(up, sun) per sun; it is seen fully by -y and half by the sides.
+  baseScene(S, 5); S.job.bake = true; S.job.probeRays = 65536; S.job.suns = {{0, 1, 0}, {cosf(PI / 6), sinf(PI / 6), 0}};
+  S.prepare(); S.build();
+  { vector<float> pr{0, 10, 0}, o; S.bakeAll(pr, o, false); int H = 2;
+    auto F = [&](int f, int c) { return (double)o[8 + f * (4 + H) + c]; };
+    const char *fn[6] = {"+x", "-x", "+y", "-y", "+z", "-z"}; char nm[64];
+    check("h back share [0]", 0, o[0], .02); check("h Vbar", .5, o[2], .02);
+    check("h m.x", 0, o[3], .02); check("h m.y", .25, o[4], .02); check("h m.z", 0, o[5], .02);
+    for (int f = 0; f < 6; f++) {
+      double side = f == 2 ? 0 : f == 3 ? 1 : .5;  // share of the ground each face sees
+      snprintf(nm, 64, "h %s Vf", fn[f]); check(nm, f == 2 ? 1 : f == 3 ? 0 : .5, F(f, 0), .02);
+      snprintf(nm, 64, "h %s Sf.g", fn[f]); check(nm, .5 * side, F(f, 2), .02);
+      snprintf(nm, 64, "h %s Bf[0]", fn[f]); check(nm, .5 / M_PI * side, F(f, 4), .02);
+      snprintf(nm, 64, "h %s Bf[1]", fn[f]); check(nm, .5 / M_PI * .5 * side, F(f, 5), .02);
+    }
+  }
   printf(fails ? "SELFTEST: %d FAIL\n" : "SELFTEST: all ok\n", fails);
   return fails ? 1 : 0;
 }
-static int stress() {
+static int stress(bool bake) {
   Scene S; S.job = Job(); Job &j = S.job;
   j.sunDir = norm({0.4f, 0.8f, 0.3f}); j.sunE = {3, 3, 3}; j.spp = 64; j.bounces = 3; j.sunSamples = 16; j.threads = 8;
   j.skyW = 64; j.skyH = 32; S.sky.assign(64 * 32 * 3, 0.5f);
@@ -502,6 +604,13 @@ static int stress() {
   S.prepare(); S.buildGrids(al);
   double t0 = now(); S.build(); double t1 = now();
   // 200 000 ground pixels in image order (a 500 x 400 grid over the box, jittered), as a real pixels.bin
+  if (bake) {  // 20 000 random probes in the box, 25 suns over a day, 256 rays each
+    j.probeRays = 256; for (int h = 0; h < 25; h++) { float a = PI * (h + .5f) / 25; j.suns.push_back({cosf(a) * .9f, sinf(a) * .9f + .1f, .3f}); }
+    S.prepare(); vector<float> pr; for (int i = 0; i < 20000; i++) { pr.push_back(U(g) * 400 - 200); pr.push_back(U(g) * 60 + 1); pr.push_back(U(g) * 400 - 200); }
+    vector<float> out; uint64_t rays = S.bakeAll(pr, out, true); double t2 = now();
+    printf("bake: 20000 probes, build %.3f s, trace %.3f s, rays %llu, Mrays/s %.2f\n", t1 - t0, t2 - t1, (unsigned long long)rays, rays / (t2 - t1) / 1e6);
+    return 0;
+  }
   vector<float> px; for (int i = 0; i < 200000; i++) {
     float r[9] = {((i % 500) + U(g)) * 0.8f - 200, 0, ((i / 500) + U(g)) - 200, 0, 1, 0, 0, 1, 0}; px.insert(px.end(), r, r + 9); }
   vector<float> out; uint64_t rays = S.render(px, out); double t2 = now();
@@ -514,7 +623,7 @@ int main(int argc, char **argv) {
   if (argc < 2) { fprintf(stderr, "usage: trace <jobdir>\n"); return 2; }
   string a = argv[1];
   if (a == "--selftest") return selftest();
-  if (a == "--stress") return stress();
+  if (a == "--stress" || a == "--stress-bake") return stress(a == "--stress-bake");
   string jt; { ifstream f(a + "/job.json"); if (!f) { fprintf(stderr, "no job.json in %s\n", a.c_str()); return 2; } jt.assign(istreambuf_iterator<char>(f), {}); }
   Scene S; S.job = parseJob(jt);
   vector<float> tf = readBin<float>(a + "/tris.bin"); vector<uint16_t> tm = readBin<uint16_t>(a + "/trimat.bin");
@@ -522,6 +631,16 @@ int main(int argc, char **argv) {
   for (size_t i = 0; i + 3 < mf.size(); i += 4) S.mats.push_back({mf[i], {mf[i + 1], mf[i + 2], mf[i + 3]}});
   size_t nt = tf.size() / 9;
   S.addTris(tf.data(), nt, tm.size() >= nt ? tm.data() : nullptr); vector<float>().swap(tf); vector<uint16_t>().swap(tm);
+  if (S.job.bake) {
+    S.prepare(); S.buildGrids(readBin<float>(a + "/albedo.bin"));
+    vector<float> pr = readBin<float>(a + "/probes.bin");
+    double t0 = now(); S.build(); double t1 = now();
+    printf("bake: %zu probes, %d rays each, %zu suns, build %.3f s\n", pr.size() / 3, S.job.probeRays, S.job.suns.size(), t1 - t0);
+    vector<float> out; uint64_t rays = S.bakeAll(pr, out, true); double t2 = now();
+    ofstream o(a + "/bake.bin", ios::binary); o.write((const char *)out.data(), out.size() * 4);
+    printf("probes %zu\nrays %llu\nseconds %.3f\nMrays/s %.2f\n", pr.size() / 3, (unsigned long long)rays, t2 - t1, rays / max(1e-9, t2 - t1) / 1e6);
+    return 0;
+  }
   S.sky = readBin<float>(a + "/sky.bin");
   if (S.sky.size() < (size_t)S.job.skyW * S.job.skyH * 3) { S.job.skyW = S.job.skyH = 1; S.sky.assign(3, 0.f); }
   S.prepare(); S.buildGrids(readBin<float>(a + "/albedo.bin"));
