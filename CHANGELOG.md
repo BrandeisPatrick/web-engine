@@ -1,6 +1,19 @@
 # Changelog
 
 ## Unreleased
+- The street surface as a shape (pilot, `atlanta-drive/?pilot`; docs/WORLD_STANDARD.md section 10): MapWorld
+  `roads: { relief: true }` gives the road depth near the camera on both tiers. New `src/world/RoadRelief.js`: lips at
+  patches, trenches, cuts and the gutter pan, the street's fall to the gutter in the normal, a damp line and silt at
+  the kerb's foot, and ravelling, alligator cracks and small potholes from one relief layer drawn on the GPU at load
+  (`MaterialSynth.js` `synthRelief`), read once per pixel and not at all past its fade; on the detail tier a
+  pothole's floor is found along the view ray. New `src/world/RoadPieces.js` (`world.pieces`): manhole covers in a
+  frame and a collar of patched asphalt, water valves and kerb inlets (a grate, a hood with a dark throat) as real
+  geometry in one batch, in place of the flat covers, and with `ground: { litter: true }` leaf drifts and loose leaves
+  in the gutter under the street trees and grit before the corners; every piece is decided by a hash of its own
+  position. `ground: { worn: true }` chips the kerbs' arrises. Nothing is downloaded; without the options nothing is
+  compiled or built. Figures: `SURFACE` and `PIECES` in `standard.js`. New checks: `tools/checks/piece-shots.mjs`
+  (close pictures of each kind of piece) and `tools/checks/view-cost.mjs` (what an option costs at street views,
+  variants alternated).
 - The pilot region (docs/PILOT.md): one part of downtown Atlanta, Peachtree Street from Andrew Young International
   Boulevard to the park, is finished first on both tiers before anything is spread over a city. `atlanta-drive/?pilot`
   starts there; its fixed views are `tools/checks/data/atlanta-pilot-cars.json` and `atlanta-pilot-shots.json`.

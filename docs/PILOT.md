@@ -33,7 +33,7 @@ the query. A model that replaces an older one (a car, a landmark) is not behind 
 |---|---|---|
 | Light | Bounced light worked out ahead and stored small, for any hour: first a reference picture of the region with traced light beside the game's own, to know how much light explains | `lab/baked-light` |
 | Car | The crew-cab pickup the player drives, to the finish of Miami's hero car, with a level a phone can draw | `pilot/truck` |
-| Road | Depth: covers and grates with rims, patches with a lip, worn kerbs, a gutter with what collects in it | `pilot/road` |
+| Road | Depth: covers and grates with rims, patches with a lip, worn kerbs, a gutter with what collects in it. Built: `roads: { relief: true }`, `ground: { worn: true, litter: true }` (WORLD_STANDARD 10; `&norelief`, `&noworn`, `&nolitter` leave a part out for an A/B; close pictures of the pieces: `tools/checks/piece-shots.mjs`) | `pilot/road` |
 | Landmark | The twin tower from the street: its entrance, its first storeys, its crown | `pilot/landmark` |
 | Day and night | A time setting on the start and pause cards in every city, and a clock that can run | `pilot/time` |
 

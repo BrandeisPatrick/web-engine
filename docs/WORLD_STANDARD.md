@@ -797,3 +797,58 @@ to choose, real-looking but invented), and none copies or parodies a real one.
 
 Built for the four cities (Atlanta 78 places and 67 brands of its own; New York, Chicago and Miami their own names
 and logos beside the shared chains); placed on the shop fronts of the facade kit, the towers and the LED screens.
+
+## 10. The street surface as a shape
+
+The road was a flat plane with a good painted surface. This section gives it depth where a driver's eye rests: the
+metres in front of the car and the gutter beside it. Built by `src/world/RoadRelief.js` (what the road material adds),
+`src/world/RoadPieces.js` (what stands in and lies on the surface) and the walk material's kerb (`Ground.js`),
+figures in `SURFACE` and `PIECES` in `standard.js`. A city turns it on with `roads: { relief: true }` and
+`ground: { worn: true, litter: true }`; Atlanta does for the pilot region (`?pilot`, docs/PILOT.md). Nothing is
+downloaded for it: the relief is one layer drawn on the player's GPU at load, the pieces are made in code, the leaves
+and the grit are one canvas atlas painted at load. The physics keeps its flat road.
+
+The first lesson, from the pictures: at the city's hour the streets lie in the buildings' shade, and under that even
+light a bump in the normal alone does not read. Depth has to be in the colour too (a crack is dark, a pit has a dark
+floor, dirt lies in what has sunk) and in things with an outline of their own.
+
+1. **Lips.** A fresh utility patch stands 6 mm proud, an old one has settled 7 mm, a main's trench along a lane stands
+   5 mm proud between sealed edges, a cut across the road has sunk 6 mm, the asphalt stands 12 mm over the concrete
+   gutter pan. These bend the light and fade out with distance as the road's own relief does.
+2. **Shape.** The street falls 3 % from its crown to the gutters and the pan falls 7 % to the kerb (in the normal: it
+   never fades, a wheel does not feel it). At the kerb's foot the pan is damp in stretches (darker, smoother) and
+   holds silt in others.
+3. **Distress.** One relief layer (2 m square, 512 px, a phone 256: a normal, a height over 32 mm and a pothole field;
+   stones of 2 cm, plucked pits, alligator cracks round blocks of about 15 cm that have settled each its own way) is
+   laid along the road. It shows where a street fails: along the gutter seam in stretches (from the pan out 0.3 to
+   1.35 m), in the wheel paths of an old section in runs, round the edge of an old patch; faintly everywhere, more
+   where the surface is darker with age. Where the seam or a patch edge is worst the cracked blocks have gone: a
+   pothole 30 mm deep, its floor dark and rough, no tyre polish in it. On the detail tier a pothole's floor is found
+   along the view ray (three more reads on its pixels only), so its near wall hides part of it.
+4. **No shimmer.** The layer is read once per pixel, at the mip of the pixel's long side, and not at all once that
+   side is over 10 cm (full under 4 cm): from the chase camera that is the first 12 to 19 m of road on a desktop, 9 to
+   14 m on a phone. `test/browser/flicker-move.mjs` with and without `&norelief` is the check.
+5. **Manhole covers.** A cast-iron lid 0.6 m across with a pattern in relief, in a frame, in a collar of patched
+   asphalt with a sealed edge (round, 1.2 m across; one in three a square of 1.32 m), standing 4 to 14 mm proud. One
+   candidate every 36 m of street, half of them taken: in the middle of a lane (never on a line of paint), 22 m clear
+   of a junction's edge (its crossing, stop bar and arrows). Six junctions in ten have one off their middle, where
+   the sewers meet. With the relief on, these replace the flat covers Props and the road shader drew.
+6. **Valves.** A water valve's lid, 17 cm across in a 0.5 m collar: a candidate each side every 28 m, three in ten
+   taken, 1.2 to 1.7 m in from the kerb or the parked cars (in a bike lane: its middle).
+7. **Kerb inlets.** A grate 0.9 x 0.42 m in the gutter on a damp apron, and over the kerb a concrete hood 1.4 m long
+   and 0.55 m back with a dark throat under its lip. 9 m short of a junction's edge on a kerbed approach, half of the
+   places taken, only where 2.4 m of straight kerb has a sidewalk behind it and no driveway, and not within 3 m of a
+   parked car. Half of the places without an inlet hold grit swept against the kerb (2 x 0.5 m).
+8. **Leaves.** Under six street trees in ten that stand within 5 m of a kerb: loose leaves over 2 x 1 m of gutter,
+   and for seven in ten of those a drift against the kerb (1.4, 2.4 or 3.6 m long; 0.3 to 0.55 m wide; 25 to 45 mm
+   high at the kerb, a wedge with a ragged edge).
+9. **Each piece is decided by a hash of its own position** (to the decimetre), never by a shared random stream or by
+   the order the roads are visited in: a part of the map places the same pieces whatever was placed before it
+   (ENGINE.md "Sectors"). A piece is drawn within its distance of the camera: an inlet 70 m, a cover 60 m, a drift
+   45 m, a valve 30 m, grit 25 m, loose leaves 20 m (times the tier's `reach`). All are instances of one batch: one
+   draw call.
+10. **Kerbs.** The arris is chipped (`ground: { worn: true }`): bites 6 to 20 cm long and 1 to 5 cm deep out of the
+    edge, in about one 0.3 m of kerb in five and one in two beside a stone's joint. The drop kerbs at the crossings, the
+    joints and the tyre scuffs are section 7's.
+11. **Tiers.** A phone gets the lips, the shape, the layer's normal and colour (256 px) and every placed piece; it has
+    no parallax in the potholes and no chipped kerbs (the walk material is the detail tier's).
