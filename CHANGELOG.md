@@ -1,6 +1,18 @@
 # Changelog
 
 ## Unreleased
+- The crew-cab pickup, detailed (docs/PILOT.md "Car"): a pressed tailgate with a rolled top lip, a handle in a sunk
+  bezel and the invented maker's word TORVAL in raised letters; tail lamps with a light pipe, brake fins, an amber
+  cell and a reversing lamp behind a fluted cover; body-colour bumpers that are black where they tuck under, the
+  rear one a step with a pad, parking sensors, reflectors and plate lamps; a hitch receiver, a larger exhaust tip,
+  rail caps, a grille of blades over a perforated mesh with the word on its spine. Its surfaces come from the
+  vehicle atlas, drawn on the player's GPU: plastic grain, sprayed bed liner, ribbed rubber, perforated mesh,
+  leather (four new tiles; a model names a tile by a material's extras, `tools/blender/README.md`).
+- A level of its own for the car the player drives: `player.glb` beside `hero.glb`, `mid.glb` and `far.glb`
+  (`loadVehicleModel(type, { player: true })`, `makeVehicleParts(type, { lod: 'player' })`; `export_game.py
+  --player`). The desktop tier loads it for the driven car only; traffic and phones draw the hero level, and the
+  pickup's three files a phone downloads are smaller than before. `tools/checks/car-ab.mjs`: the driven car in the
+  game against its older files, pictures and frame cost.
 - The pilot region (docs/PILOT.md): one part of downtown Atlanta, Peachtree Street from Andrew Young International
   Boulevard to the park, is finished first on both tiers before anything is spread over a city. `atlanta-drive/?pilot`
   starts there; its fixed views are `tools/checks/data/atlanta-pilot-cars.json` and `atlanta-pilot-shots.json`.

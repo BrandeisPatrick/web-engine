@@ -32,7 +32,7 @@ the query. A model that replaces an older one (a car, a landmark) is not behind 
 | Part | What "finished" means here | Branch |
 |---|---|---|
 | Light | Bounced light worked out ahead and stored small, for any hour: first a reference picture of the region with traced light beside the game's own, to know how much light explains | `lab/baked-light` |
-| Car | The crew-cab pickup the player drives, to the finish of Miami's hero car, with a level a phone can draw | `pilot/truck` |
+| Car | The crew-cab pickup the player drives, to the finish of Miami's hero car, with a level a phone can draw: its detail is modelled (tailgate, lamps, bumpers, grille, hitch) and its surfaces come from the vehicle atlas; the desktop draws a level of its own for the driven car (`player.glb`), a phone the hero level, from files no larger than before. Not behind the switch: there is one copy of the car | `pilot/truck` |
 | Road | Depth: covers and grates with rims, patches with a lip, worn kerbs, a gutter with what collects in it | `pilot/road` |
 | Landmark | The twin tower from the street: its entrance, its first storeys, its crown | `pilot/landmark` |
 | Day and night | A time setting on the start and pause cards in every city, and a clock that can run | `pilot/time` |
