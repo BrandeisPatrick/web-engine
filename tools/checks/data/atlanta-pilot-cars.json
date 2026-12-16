@@ -1,0 +1,8 @@
+[
+ {"name": "start", "start": true},
+ {"name": "shops", "car": [265.6, 205, 178]},
+ {"name": "curve", "car": [252, 338, 206]},
+ {"name": "park", "car": [186, 474, 23]},
+ {"name": "avenue", "car": [408.1, 291.8, 3.5]},
+ {"name": "cross", "car": [345, 100.5, 270]}
+]

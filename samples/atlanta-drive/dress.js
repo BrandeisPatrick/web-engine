@@ -99,7 +99,8 @@ export async function atlantaWorld({ camera, S, desk, flag }) {
   return {
     vegetation: { species: 'southeast', leaves, hero: S.atl.treeHero, max: S.atl.trees },
     atmosphere: { camera, shadows: S.shadows, looks: LOOKS, cloudStyle: 'lit', lowSunEnv: true, maxCasterHeight: S.atl.casterHeight },
-    spawn: { at: { x: 1155.5, z: 650, heading: -0.046 } }, // Fort Street at Edgewood Avenue, northbound (bake frame)
+    // Fort Street at Edgewood Avenue, northbound (bake frame); ?pilot: the pilot region (docs/PILOT.md), southbound
+    spawn: { at: flag('pilot') ? { x: 265.6, z: 118, heading: Math.PI } : { x: 1155.5, z: 650, heading: -0.046 } },
     buildings: { style: { ...ATL_STYLE, designs } },
     pbrSize: S.atl.pbrSize,
     roads: ATL_ROADS,

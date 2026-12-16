@@ -10,7 +10,8 @@
 // the bench views poses.js, the HUD hud.js.
 // Query: ?quality=desktop|mobile, ?t=golden|<hours>, ?autostart=1, ?bench=1&size=WxH (window.__sample: poses downtown /
 // merge / skyline), ?notraffic, ?nostream=1, ?nofx=1, ?profile=N, ?nodesign (the buildings' looks drawn by chance in
-// place of their designs, map/designs.json). window.__atlanta for the console.
+// place of their designs, map/designs.json), ?pilot (start in the pilot region, docs/PILOT.md). window.__atlanta for
+// the console.
 import { startCity } from '../shared/city-game.js';
 import { cityFleet, drivable } from '../shared/fleet.js';
 import { ATL, ATL_TIME, atlantaWorld, prepareAtlanta, atlantaPostFX, dressAtlanta } from './dress.js';

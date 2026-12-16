@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- The pilot region (docs/PILOT.md): one part of downtown Atlanta, Peachtree Street from Andrew Young International
+  Boulevard to the park, is finished first on both tiers before anything is spread over a city. `atlanta-drive/?pilot`
+  starts there; its fixed views are `tools/checks/data/atlanta-pilot-cars.json` and `atlanta-pilot-shots.json`.
 - Building designs: a real building can carry its own design, looked up and written by someone (here an AI) in place of
   the style `pickStyle` draws by chance. A design file (`samples/public/<city>/map/designs.json`, ENGINE.md "Building
   designs") holds one small record per building: year, style family, wall material and colour, trim, window type and
