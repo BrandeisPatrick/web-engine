@@ -64,7 +64,8 @@ tears the lamps and leaves the wheels out of round):
   underside, the plates are one quad each, and what is too small to see (handles, wipers, aerial, interior) goes.
 
 All eight cars at once, each Blender after the other: `tools/blender/build_cars.sh [build|export|views|all] [type ...]`
-(`RUN=<wrapper>` for a shared machine's queue; the pickup's `player.glb` is built and exported with it). `views` runs `level_views.py`: each level as the engine draws it, from
+(`RUN=<wrapper>` for a shared machine's queue, `GLTFPACK=<path to gltfpack's cli.js>` where `node_modules` has none; the
+pickup's `player.glb` is built and exported with it). `views` runs `level_views.py`: each level as the engine draws it, from
 the views a driver has of another car, and both levels of a switch at the switch distance (`sw18`, `sw50`); look at
 these before committing new model files.
 
@@ -81,6 +82,7 @@ these before committing new model files.
 | `lib/wheel.py` | `build_wheel`: tyre, twin-spoke alloy, hub, bolts, cap, brake disc, caliper; `build_level`: the same wheel for the mid and far levels |
 | `export_game.py` | the three game levels of a built car (above) |
 | `level_views.py`, `build_cars.sh` | pictures of each level as the engine draws it; every car in one command |
+| `part_cost.py` | triangles and exported vertices of each part of a built car (what a level's bytes follow) |
 | `lib/studio.py` | `render_previews` (grey studio, EEVEE) and `render_beauty` (the one Cycles picture) |
 | `lib/export.py` | `export_glb(path)`, `stats(glb, json)`, `check_contract(glb)` (reads the file back, raises on a broken rule) |
 
