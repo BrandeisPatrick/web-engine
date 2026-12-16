@@ -97,7 +97,8 @@ export async function atlantaWorld({ camera, S, desk, flag = () => false, params
   leaves.src = `${ATL}trees/leaf-cards.webp`;
   const [, designs] = await Promise.all([leaves.decode(), desk && !flag('nodesign') ? fetch(`${ATL}map/designs.json`).then((r) => r.json()) : null]);
   return {
-    vegetation: { species: 'southeast', leaves, hero: S.atl.treeHero, max: S.atl.trees },
+    // ?pilot on the desktop tier: the Connector's verge woods stand in shrub masses and tall grass (Vegetation undergrowth)
+    vegetation: { species: 'southeast', leaves, hero: S.atl.treeHero, max: S.atl.trees, undergrowth: flag('pilot') && desk },
     atmosphere: { camera, shadows: S.shadows, looks: LOOKS, cloudStyle: 'lit', lowSunEnv: true, maxCasterHeight: S.atl.casterHeight },
     // Fort Street at Edgewood Avenue, northbound (bake frame); ?pilot: the pilot region (docs/PILOT.md), southbound on
     // Peachtree Street, or with ?pilot=highway southbound on the Downtown Connector
@@ -105,7 +106,11 @@ export async function atlantaWorld({ camera, S, desk, flag = () => false, params
       : flag('pilot') ? { x: 265.6, z: 118, heading: Math.PI } : { x: 1155.5, z: 650, heading: -0.046 } },
     buildings: { style: { ...ATL_STYLE, designs } },
     pbrSize: S.atl.pbrSize,
-    roads: ATL_ROADS,
+    // ?pilot (docs/PILOT.md): the freeway part's dressing on every Atlanta freeway: viaducts with girders, bents and
+    // walled approaches (roads.viaduct), the dressed signs (roadside.dressed: exit direction signs at the gores, panels
+    // on the street bridges, the names of the streets under a deck)
+    roads: flag('pilot') ? { ...ATL_ROADS, viaduct: true } : ATL_ROADS,
+    ...(flag('pilot') && { roadside: { dressed: true } }),
     verge: true, // grass or concrete beside every road, kerbed islands behind the exits' gores (WORLD_STANDARD 6)
     // sidewalk flags with granite kerbs and a brick band on the main streets, mown lawns, car parks in bays (WORLD_STANDARD 7)
     ground: { walk: 'atlanta', lawn: true, lots: true },
