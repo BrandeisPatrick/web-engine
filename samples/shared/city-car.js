@@ -17,18 +17,23 @@ import { TyreFx } from '@vibe/engine/render';
 import { EngineAudio } from '@vibe/engine/audio';
 import { createCarVisual, loadVehicleModel } from '@vibe/engine/world';
 
-const later = new Set(); // Blender cars registered without their hero level (a phone's cars nobody drives yet)
+const PLAYER = new Set(['pickup-crew']); // cars with a level of their own for the driven car (player.glb): the desktop draws it
+const later = new Set(); // Blender cars registered without the level the driven car is drawn with (nobody drives them yet)
+let desk = true;
 /**
- * Register the Blender cars among these vehicle types (their files in samples/public/vehicles/<type>/). hero: the one
- * type whose hero level loads now (a phone: the car it starts in; the traffic draws the others' mid and far levels),
- * the others' when picked (heroLoad).
+ * Register the Blender cars among these vehicle types (their files in samples/public/vehicles/<type>/). driven: the
+ * type the player starts in. A phone (desktop false) loads only that car's hero level (the traffic draws the others'
+ * mid and far levels); the desktop loads every hero level, and the player level of the driven car where it has one
+ * (PLAYER). The level a car was left without loads when it is picked (heroLoad).
  */
-export const loadCarModels = (types = [], hero = null) => Promise.all(types.map((type) => {
-  if (hero && hero !== type) later.add(type); else later.delete(type);
-  return loadVehicleModel(type, { base: `${import.meta.env.BASE_URL}vehicles/`, hero: !later.has(type) });
+export const loadCarModels = (types = [], driven = null, desktop = desk) => Promise.all(types.map((type) => {
+  desk = desktop;
+  const mine = !driven || driven === type, player = desk && mine && !!driven && PLAYER.has(type);
+  if (desk ? PLAYER.has(type) && !player : !mine) later.add(type); else later.delete(type);
+  return loadVehicleModel(type, { base: `${import.meta.env.BASE_URL}vehicles/`, hero: desk || mine, player });
 }));
-/** The load of a car's hero level when loadCarModels left it out, else null (nothing to wait for). */
-export const heroLoad = (type) => (later.has(type) ? loadCarModels([type]) : null);
+/** The load of the level a car is driven with when loadCarModels left it out, else null (nothing to wait for). */
+export const heroLoad = (type) => (later.has(type) ? loadCarModels([type], type) : null);
 
 /** The car a def describes, made for this game (synchronous: a car can be swapped from a settings change). */
 export function createPlayerCar(def, game) {

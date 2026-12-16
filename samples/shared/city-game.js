@@ -264,7 +264,7 @@ async function boot(game, tag) {
     city.map.prepare ? fetch(city.map.url).then((r) => { if (!r.ok) throw new Error(`city.json ${r.status}`); return r.json(); }).then((m) => ({ map: city.map.prepare(m) })) : { mapUrl: city.map.url },
     Promise.resolve(city.world(game)).then((l) => Promise.all([l, l.roads && l.roads.cut && !flag('nowalls') ? loadWallKit(`${import.meta.env.BASE_URL}roadside/`) : null,
       game.desk && (((l.buildings || {}).style || {}).massing !== false || ((l.buildings || {}).style || {}).kit) && !flag('nobuildingkit') ? loadBuildingKit(`${import.meta.env.BASE_URL}buildings/`) : null])),
-    loadCarModels(city.models && city.models(game), game.desk ? null : carDef(shell.settings.get('car')).type), // phones: the others' hero levels when picked
+    loadCarModels(city.models && city.models(game), carDef(shell.settings.get('car')).type, game.desk), // phones: the others' hero levels when picked; the desktop: a car's player level
     city.roadside === false || flag('noroadside') ? null : loadRoadsideKit(`${import.meta.env.BASE_URL}roadside/`),
     streetCity ? loadStreetKit(`${import.meta.env.BASE_URL}street/`, streetCity) : null,
   ]);
@@ -403,7 +403,7 @@ async function boot(game, tag) {
     shell.settings.on('car', (id) => {
       if (id === game.player.def.id) return;
       const swap = () => { if (shell.settings.get('car') === id) { game.setCar(id); hud.flash.show(game.player.def.name.toUpperCase()); } };
-      const hero = heroLoad(carDef(id).type); // a phone loads the car's hero level first
+      const hero = heroLoad(carDef(id).type); // a phone loads the car's hero level first, the desktop its player level
       if (hero) hero.then(swap, (e) => console.warn(`${tag} car`, e)); else swap();
     });
   }
