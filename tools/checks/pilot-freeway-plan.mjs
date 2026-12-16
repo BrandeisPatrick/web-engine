@@ -2,15 +2,12 @@
 // every roadside piece in a box (bake frame) whose name matches, the counts, and the piers standing in a carriageway.
 //   node --import ./test/helpers/dom-shim.mjs tools/checks/pilot-freeway-plan.mjs '[880,1200,-40,760]' 'gantry-panel|sign-wide|light'
 import { readFileSync } from 'node:fs';
-import * as THREE from 'three';
-import { MapWorld, parseRoadsideKit } from '@vibe/engine/world';
-import { prepareAtlanta, ATL_ROADS } from '../../samples/atlanta-drive/dress.js';
+import { parseRoadsideKit } from '@vibe/engine/world';
+import { cityWorld } from './lib.mjs';
 const log = console.log; for (const k of ['info', 'log', 'warn']) console[k] = () => {};
 const file = (p) => { const b = readFileSync('samples/public/' + p); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
 const kit = await parseRoadsideKit({ hero: file('roadside/kit-hero.glb'), mid: file('roadside/kit.glb') });
-const map = prepareAtlanta(JSON.parse(readFileSync('samples/public/atlanta/map/city.json', 'utf8')));
-const world = new MapWorld({ scene: new THREE.Scene(), renderer: null, terrain: false, data: { map, farlandUrl: false }, traffic: false, streaming: false, physics: false, roads: { ...ATL_ROADS, viaduct: true }, roadside: { kit, dressed: true }, verge: true });
-await world.load(() => {});
+const { world } = await cityWorld('atlanta', undefined, { pilot: true, roadside: { kit, dressed: true } });
 const o = world.offset, box = JSON.parse(process.argv[2] || '[880,1200,-40,760]'), re = new RegExp(process.argv[3] || '.');
 for (const it of world.roadside.plan.items) { const bx = it.x + o.x, bz = it.z + o.z; if (bx > box[0] && bx < box[1] && bz > box[2] && bz < box[3] && re.test(it.p)) log(it.p, bx.toFixed(1), bz.toFixed(1), 'y', it.y.toFixed(2), 'yaw', it.yaw.toFixed(2), it.face || ''); }
 log('counts', JSON.stringify(world.roadside.counts));

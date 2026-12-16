@@ -342,6 +342,9 @@ def build_front(skin):
                                            (r, 0.034)], 16, p, fwd, 'Chrome'))
         unit.append(lathe(f'hl_lens{i}', [(r, 0.034), (r * 0.86, 0.045), (r * 0.5, 0.053), (0.0005, 0.055)], 16,
                           p, fwd, 'Headlight Lens'))
+        if FINE:
+            unit.append(lathe(f'hl_retainer{i}', [(r, 0.050), (r + 0.002, 0.052), (r + 0.005, 0.050)], 20,
+                              p, fwd, 'Gloss Black'))
     parts.append(both_sides(unit, NAME + '_headlamps'))
     # ---- grille: the bright surround is a band on the skin (cut_skin); behind it a tub closed by a perforated
     # mesh, two blades across it on four struts and a wide spine with the maker's word
@@ -793,6 +796,8 @@ def build_underside():
     for sx in (-1, 1):
         parts.append(kit.box('rail', (sx * 0.475 - 0.035, S.BED_R + 0.10, 0.49), (sx * 0.475 + 0.035, 2.50, 0.60), m))
         if FINE:
+            parts.append(tube('damper', [(sx * 0.57, S.Y_RA, 0.40), (sx * 0.50, S.Y_RA + 0.22, 0.69)],
+                              0.026, 'Rim Dark', n=8))
             parts.append(kit.box('arm', (min(sx * 0.45, sx * 0.74), S.Y_FA - 0.05, 0.32), (max(sx * 0.45, sx * 0.74), S.Y_FA + 0.05, 0.37), m))
         parts.append(kit.box('spring', (sx * 0.56 - 0.03, S.Y_RA - 0.62, 0.465), (sx * 0.56 + 0.03, S.Y_RA + 0.62, 0.49), m))
     # ---- rear axle with its differential (the lowest point: the ground clearance), propshaft
@@ -839,6 +844,11 @@ def _seat(name, x, y, width, rear=False):
             p.append(rounded_box(name + f'_bolster{sx}', (0.075, 0.17, 0.54), (x + sx * (width / 2 - 0.03), back_y + 0.035, back_z - 0.03),
                                  lm, 0.03, tilt=0.24))
     p.append(rounded_box(name + '_head', (0.25, 0.10, 0.19), (x, back_y - 0.105, SEAT + 0.81), lm, 0.045, tilt=0.10, segments=fine(2, 1)))
+    if FINE:
+        for offset in (-0.065, 0.065):
+            p.append(tube(name + '_post', [(x + offset, back_y - 0.105, SEAT + z) for z in (0.65, 0.75)],
+                          0.007, 'Chrome', n=8))
+        return p
     p.append(kit.box(name + '_post', (x - 0.06, back_y - 0.105, SEAT + 0.66), (x + 0.06, back_y - 0.085, SEAT + 0.74), M['Chrome']))
     return p
 

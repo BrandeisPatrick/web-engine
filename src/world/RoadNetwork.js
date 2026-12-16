@@ -297,12 +297,12 @@ export function prep(pts, a0 = null, a1 = null, w = 0, M = null) {
     const b = d[Math.min(n - 2, i)], c = M[i][0] * -b[1] + M[i][1] * b[0];
     if (Math.abs(c) > 0.7) m[i] = [M[i][0] / c, M[i][1] / c]; else M[i] = null;
   }
-  // past a mitred end (and the lines M gives from it) the cross-sections turn back to the road's own over twice the
+  // past a mitred end (and the lines M gives from it) the cross-sections turn back to the road's own over three times the
   // mitre's reach at the edge (a short segment after a sharp joint is not crossed by the joint's own mitre)
   for (const [j0, a, sg] of [[0, a0, 1], [n - 1, a1, -1]]) {
     let j = j0;
     while (M && M[j + sg] && j + sg > 0 && j + sg < n - 1) j += sg;
-    const dj = d[sg > 0 ? j : j - 1], F = a ? 2 * w * Math.abs(m[j][0] * dj[0] + m[j][1] * dj[1]) : 0;
+    const dj = d[sg > 0 ? j : j - 1], F = a ? 3 * w * Math.abs(m[j][0] * dj[0] + m[j][1] * dj[1]) : 0;
     for (let i = j + sg; i > 0 && i < n - 1 && Math.abs(s[i] - s[j]) < F; i += sg) {
       const u = Math.abs(s[i] - s[j]) / F;
       m[i] = [m[j][0] * (1 - u) + m[i][0] * u, m[j][1] * (1 - u) + m[i][1] * u];
@@ -548,6 +548,9 @@ export class RoadNetwork {
     // (standard 2.1b): its whole freeway network becomes deck, solved again, and whatever of it lies on the ground
     // is an ordinary road again. A city that has not opted in (bridgeRules) builds every bridge the map tags.
     const ground = this.rules ? this.solveBridges(this.roads, true, true) : new Set(), { flat, raise } = this.rules ? this.swap : (this.swap = { flat: new Set(), raise: new Set() });
+    // Reconsider short mainline spans after the adjoining approaches have been raised.
+    // With their original feet pinned, both ends can fall within the 30 m landing zone.
+    for (const r of raise) if (r.keepDeck) ground.delete(r);
     for (const r of flat) ground.add(r);
     if (raise.size) { this.parse(ground, raise); for (const r of this.solveBridges(this.roads, true)) ground.add(r); }
     if (ground.size) this.parse(ground, raise);

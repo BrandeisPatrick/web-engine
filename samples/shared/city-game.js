@@ -23,7 +23,7 @@
 //                    props, `world.farCull` MapWorld's; a city adds its own groups (S.nyc, S.car, ...)
 //   engine           Engine options over the kit's ({ far, fov })
 //   textures(game)   TextureSets.configure options (the city's texture folder)
-//   map*             { url, prepare?(json) }: the baked city.json; prepare: fetched first and changed before MapWorld
+//   map*             { url, prepare?(json, flag) }: the baked city.json; prepare: fetched first and changed before MapWorld
 //   landmarks        folder URL of hand-built landmarks (city-landmarks.js, imported only then; ?nolandmarks: none):
 //                    the map records they replace are claimed in prepare, the models placed after the world loaded
 //   time             the city's own hour (hours or a preset name). The player picks another on the start and pause
@@ -270,7 +270,8 @@ async function boot(game, tag) {
 
   // ---------------------------------------------------------------- the world
   const marks = city.landmarks && !flag('nolandmarks') ? await (await import('./city-landmarks.js')).cityLandmarks(city.landmarks, game) : null;
-  if (marks) city.map = { ...city.map, prepare: marks.prepare(city.map.prepare) };
+  const prepare = city.map.prepare && ((map) => city.map.prepare(map, flag));
+  const prepareMap = marks ? marks.prepare(prepare) : prepare;
   // the map (prepare: fetched here and changed first), the city's world options (they may load) and its Blender cars
   // (vehicle types for the traffic and the player) side by side
   // (a city with cuttings, roads.cut, also loads the retaining-wall kit, world/WallKit.js; ?nowalls leaves it out; the
@@ -279,7 +280,7 @@ async function boot(game, tag) {
   // ?buildings=<look>: a trial of other building looks (building-looks.js; game.buildingLook.set(name) switches them)
   const bLooks = params.get('buildings') ? await import('./building-looks.js') : null;
   const [map, [look, walls, bkit], , kit, street] = await Promise.all([
-    city.map.prepare ? fetch(city.map.url).then((r) => { if (!r.ok) throw new Error(`city.json ${r.status}`); return r.json(); }).then((m) => ({ map: city.map.prepare(m) })) : { mapUrl: city.map.url },
+    prepareMap ? fetch(city.map.url).then((r) => { if (!r.ok) throw new Error(`city.json ${r.status}`); return r.json(); }).then((m) => ({ map: prepareMap(m) })) : { mapUrl: city.map.url },
     Promise.resolve(city.world(game)).then((l) => Promise.all([l, l.roads && l.roads.cut && !flag('nowalls') ? loadWallKit(`${import.meta.env.BASE_URL}roadside/`) : null,
       game.desk && (((l.buildings || {}).style || {}).massing !== false || ((l.buildings || {}).style || {}).kit) && !flag('nobuildingkit') ? loadBuildingKit(`${import.meta.env.BASE_URL}buildings/`) : null])),
     loadCarModels(city.models && city.models(game), carDef(shell.settings.get('car')).type, game.desk), // phones: the others' hero levels when picked; the desktop: a car's player level

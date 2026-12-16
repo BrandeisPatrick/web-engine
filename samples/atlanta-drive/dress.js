@@ -30,7 +30,8 @@ const key = (p) => `${Math.round(p[0])},${Math.round(p[1])}`;
 const dir = (a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l, l]; };
 
 /** city.json before MapWorld: the Connector's covered gaps joined, then the street trees and the verge woods. */
-export function prepareAtlanta(map) {
+export function prepareAtlanta(map, flag = () => false) {
+  const pilot = flag('pilot');
   const roads = map.roads, free = roads.filter((r) => r.c === 'motorway' && r.o && !r.b);
   // a oneway carriageway that ends where nothing goes on, met within 200 m straight ahead by one that starts from
   // nothing: joined to the nearest such start
@@ -54,7 +55,7 @@ export function prepareAtlanta(map) {
   // only on the outside of a oneway carriageway (its right: the median stays clear for its barrier) and 4 m clear of
   // every freeway or ramp's paved width (an interchange's ramps run close), marked 'wood' (pine woods, VegModels.js)
   const fast = [];
-  for (const r of roads) if (/^(motorway|trunk)/.test(r.c) && !r.b) { const hw = roadStyle(r).hw + 4; for (let i = 0; i < r.p.length - 1; i++) fast.push([r.p[i], r.p[i + 1], hw]); }
+  for (const r of roads) if (/^(motorway|trunk)/.test(r.c) && !r.b) { const hw = roadStyle(r).hw + (pilot ? 7 : 4); for (let i = 0; i < r.p.length - 1; i++) fast.push([r.p[i], r.p[i + 1], hw]); }
   const clear = (x, z) => fast.every(([a, b, hw]) => {
     const ex = b[0] - a[0], ez = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * ex + (z - a[1]) * ez) / (ex * ex + ez * ez || 1)));
     return Math.hypot(x - a[0] - ex * t, z - a[1] - ez * t) > hw;
@@ -81,6 +82,23 @@ export function prepareAtlanta(map) {
         }
       }
     }
+  }
+  if (pilot) {
+    // Both short bridge tags across Dobbs need their connecting approaches to rise with them.
+    for (const r of roads) if (r.b && r.c === 'motorway' && ['1077,313', '1122,341'].includes(key(r.p[0]))) r.keepDeck = true;
+    // The northbound approach over Dobbs and the cutting under Ellis share a single map way.
+    // Give the deck solver an independent approach and preserve the original junction indices.
+    const approach = roads.find((r) => r.c === 'motorway' && key(r.p[0]) === '1117,305');
+    const i = approach?.p.findIndex(([x, z]) => z < 235);
+    if (i > 0 && i < approach.p.length - 1) {
+      const xs = approach.x || [];
+      roads.push({ ...approach, p: [[...approach.p[i]], ...approach.p.slice(i + 1)], x: xs.filter((j) => j >= i).map((j) => j - i) });
+      approach.p = approach.p.slice(0, i + 1);
+      approach.x = xs.filter((j) => j <= i);
+    }
+    // The northbound exit lands on Irwin just before Fort. Sign the through destination.
+    const exit = roads.find((r) => r.c === 'motorway_link' && key(r.p[0]) === '1134,548');
+    if (exit) exit.destination = 'Fort Street Northeast';
   }
   console.info(`[atlanta] map: ${joined} Connector gaps joined, ${trees.length - n0} tree points added`);
   return map;

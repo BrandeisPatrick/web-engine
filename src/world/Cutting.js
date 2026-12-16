@@ -175,7 +175,14 @@ export function planCut(net) {
   relax(H, (j) => N[j].pin || N[j].main);
   // the envelope from the pins wins; a crossing it leaves short of its depth lifts the street's deck over it by the rest (the deck solve)
   const short = [];
-  N.forEach((q, i) => { if (lo[i] > H[i]) { H[i] = lo[i]; if (q.floor < Infinity && H[i] > q.floor + 0.05) short.push([q.x, q.z, H[i] - q.floor]); } });
+  N.forEach((q, i) => {
+    if (lo[i] <= H[i]) return;
+    H[i] = lo[i];
+    if (H[i] > q.floor + 0.05) short.push([q.x, q.z, H[i] - q.floor]);
+    // A short climb to a viaduct leaves some clearance to the street above. Rounding
+    // must not pull the pavement back down to an unreachable floor at a single sample.
+    if (net.viaduct) q.floor = Math.max(q.floor, H[i]);
+  });
   // vertical curves (standard 2.4): along each chain of samples (a main line through the splits where its ramps
   // leave, a ramp from the main line to its street) a parabola CUT.curve m long where two grades meet, never steeper
   // than either (vertical), then moved back onto its held samples (what a chain before it set: the main line before

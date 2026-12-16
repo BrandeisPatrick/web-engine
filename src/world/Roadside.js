@@ -376,7 +376,7 @@ export function planRoadside(net, { meta, raster = null, raised = null, freeway 
     }
     // gantry: `before` m upstream of the gore's start on the main carriageway
     const o = of.get(m0.R), ch = o.ch, c0 = o.c0 + m0.s - G.pts[0].c;
-    const dest = destination(net, Rr, freeway, of), i0 = Math.round(c0 - RS.gantry.before);
+    const dest = (dressed && Rr.r.destination) || destination(net, Rr, freeway, of), i0 = Math.round(c0 - RS.gantry.before);
     ahead.push({ ch, c: c0, dest, side });
     for (const i of i0 >= 10 ? [i0, i0 - 40, i0 + 40, i0 + 80] : [Math.round(c0 - 60)]) { // nearby if the place is taken
       if (i >= 10 && i < Math.min(ch.n, c0 - 30) && placeGantry(ch, i, side, dest, m0.R.r.n || '')) break;

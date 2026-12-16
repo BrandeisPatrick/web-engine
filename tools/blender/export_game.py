@@ -953,6 +953,15 @@ def far_parts(root, skins, room):
             remove(ob)
         elif 'mirror' in n or '_far_' in n:              # (made for this level already)
             continue
+        elif n.startswith('pickup_bumper_'):
+            # Keep the painted bar separate from the skirt. A single averaged hull lost the body colour.
+            paint = next(m for m in me.materials if m and m.name.startswith('Paint 1'))
+            trim = next(m for m in me.materials if m and m.name.startswith('Trim Black'))
+            bar = sorted({v for f in me.polygons if me.materials[f.material_index] == paint for v in f.vertices})
+            skirt = [v for v in world if v.z <= (0.615 if 'rear' in n else 0.505)]
+            solids.append(hull([world[v] for v in bar], ob.name + '_paint', paint, root, 26))
+            solids.append(hull(skirt, ob.name + '_skirt', trim, root, 14))
+            remove(ob)
         elif 'grille' in n or 'bumper' in n:             # (bright bars over black read as their mean from afar; a
             mean = far_lamp('Far ' + ob.name, [(me.materials[i], a) for i, a in area.items()])
             solids.append(hull(world, ob.name, mean, root, 28 if 'grille' in n else 40))    # bumper collapsed to its

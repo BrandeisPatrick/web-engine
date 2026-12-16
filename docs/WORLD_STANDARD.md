@@ -929,4 +929,3 @@ With the relief (`roads: { relief: true }`), a concrete freeway's surface is bui
     every 9 m of each edge, 45 % taken) and into its gores (along both sides of the chevrons, every 5 m where the
     gore is 0.9 m wide or more, three in four taken). A strip lies only where the pavement ends at that edge: not
     along a ramp's edge where it runs into the main road.
-
