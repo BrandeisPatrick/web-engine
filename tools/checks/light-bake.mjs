@@ -13,7 +13,8 @@
 // trace    the grid of a tier (TIERS) through the tracer's bake mode (light-ref-trace.cpp): CPU only, 8 threads, a
 //          few hundred MB; --cell, --layers, --base, --rise change the tier's grid. --sample=N: N random points of the grid and 8 x the rays, to judge a store before a bake.
 // pack     points inside a building or a thing take their light from the air beside them; the store's error against
-//          what was traced is printed; the files are written.
+//          what was traced is printed; the files are written. --up=m: how far above itself a face looking up reads
+//          (0.25; a region with decks: about one step of its heights, so a deck's top reads above the slab).
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -146,6 +147,13 @@ if (cmd === 'pack') {
   });
   // ---- a point that is not in the air takes the mean of its neighbours that are: beside it first, then above and below
   { const done = Uint8Array.from(ok), nx = g.nx, nxz = g.nx * g.nz; let left = n - nOk;
+    // (a deck: one or two heights inside a slab with air under and over it. What lies on it reads the sky from the
+    // point above, what hangs under it and stands beside it below reads the rest from the point below)
+    for (let c = 0; c < nxz; c++) for (let l = 1; l < g.layers - 1; l++) { if (done[l * nxz + c] || !ok[(l - 1) * nxz + c]) continue;
+      let top = l; while (top < g.layers - 1 && !ok[top * nxz + c]) top++;
+      if (top - l <= 2 && ok[top * nxz + c]) for (let i = l; i < top; i++) { const p = i * nxz + c, up = top * nxz + c, dn = (l - 1) * nxz + c;
+        V[p * 5] = V[up * 5]; for (let k = 1; k < 5; k++) V[p * 5 + k] = V[dn * 5 + k]; for (let k = 0; k < K; k++) co[p * K + k] = co[dn * K + k]; done[p] = 1; left--; }
+      l = top; }
     for (let pass = 0; left > 0 && pass < 400; pass++) {
       const set = [];
       for (let p = 0; p < n; p++) { if (done[p]) continue;
@@ -167,7 +175,7 @@ if (cmd === 'pack') {
     tex[p * 4] = byte(V[p * 5]); tex[p * 4 + 1] = byte(2 * V[p * 5 + 1]); tex[p * 4 + 2] = byte(2 * V[p * 5 + 2]); tex[p * 4 + 3] = byte(2 * V[p * 5 + 3]);
     tex[half + p * 4] = byte(2 * V[p * 5 + 4]); for (let k = 0; k < K; k++) tex[half + p * 4 + 1 + k] = byte((co[p * K + k] - lo[k]) / range[k]);
   }
-  const head = { version: 1, name, tier, box: info.box, y0: g.y0, cell: g.cell, nx: g.nx, nz: g.nz, layers: g.layers, base: g.base, rise: g.rise, lift: g.lift, data: `${name}-${tier}.bin.gz`,
+  const head = { version: 1, name, tier, box: info.box, y0: g.y0, cell: g.cell, nx: g.nx, nz: g.nz, layers: g.layers, base: g.base, rise: g.rise, lift: g.lift, up: num('up', 0.25), data: `${name}-${tier}.bin.gz`,
     day: [info.sun.rise, info.sun.set], tint: tint.map((v) => +v.toFixed(4)), lo, range, sky: basis.map((e) => e[0] / wt(0)), sun: info.hours.map((_, h) => basis.map((e) => e[1 + h] / wt(1 + h))), lean,
     baked: { rays: g.rays, seconds: Math.round(g.seconds), points: n, inAir: nOk } };
   // ---- the store against what was traced, on the points in the air: the bounce's error over all the indirect light of that face at that hour

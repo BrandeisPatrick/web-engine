@@ -7,14 +7,15 @@
 //   - the environment's mirror part stays where the mirrored ray would see sky and becomes the surroundings' light
 //     where it would not.
 // Outside every box, and until the files have arrived, the light is the engine's own; a box's edge blends over `edge`
-// metres. Lamps are not in the store: at night only the sky's share applies.
+// metres. Lamps are not in the store: from sunset to night the stored light fades out and the night is the engine's own.
 //
 //   installLightVolumeChunks();     // before any lit material compiles: the code goes into three's light chunks, so
 //                                   // every built-in lit material has it (chunk text is not in three's program key)
 //   const lv = new LightVolume({ regions: ['atlanta/light/peachtree'], tier: 'desktop', offset: world.offset });
 //   lv.load();                      // any time later: fetches `<region>-<tier>.json` and the data file it names
 //   lv.update(atmosphere);          // per frame: the bounce of this hour, the sun's light
-// MapWorld does all four with `lightVolume: { regions, tier }` (the module is loaded only then).
+// MapWorld does all four with `lightVolume: { regions, tier }`. The module is not in the render layer's index: a page
+// carries it only when that option asks (a dynamic import).
 //
 // A material's shader can test `#ifdef ENGINE_LIGHT_VOLUME` and read `engineLvK` (0 outside the boxes .. 1 inside)
 // after <lights_fragment_begin> to leave out its own stand-in for sky occlusion there (Buildings.js does).
@@ -51,11 +52,11 @@ function shared() {
   tex.wrapS = tex.wrapT = tex.wrapR = THREE.ClampToEdgeWrapping;
   tex.generateMipmaps = false; tex.unpackAlignment = 1; tex.name = 'engineLvTex'; tex.needsUpdate = true;
   const f = (n) => new Float32Array(n), M = LIGHT_VOLUME_MAX;
-  SH = { tex, box: f(4 * M), at: f(4 * M), skyW: f(4 * M), sunW: f(4 * M), lean: f(4 * M), tint: f(4 * M), size: f(4), sun: f(4) };
+  SH = { tex, box: f(4 * M), at: f(4 * M), skyW: f(4 * M), sunW: f(4 * M), lean: f(4 * M), tint: f(4 * M), size: f(4), sun: f(4), up: f(M) };
   SH.uniforms = {
     engineLvTex: { value: tex }, engineLvBox: { value: SH.box }, engineLvAt: { value: SH.at }, engineLvSkyW: { value: SH.skyW },
     engineLvSunW: { value: SH.sunW }, engineLvLean: { value: SH.lean }, engineLvTint: { value: SH.tint }, engineLvSize: { value: SH.size },
-    engineLvSun: { value: SH.sun },
+    engineLvSun: { value: SH.sun }, engineLvUp: { value: SH.up },
   };
   clear();
   return SH;
@@ -69,6 +70,8 @@ function clear() { // no box anywhere: the shader's k is 0
 export function lightVolumeUniforms() { return shared().uniforms; }
 
 const M = LIGHT_VOLUME_MAX;
+/** Atmosphere.darkness from which the stored light fades out, and where it is gone (the sun on the horizon: 0.35). */
+const NIGHT = [0.35, 0.9];
 const PARS = /* glsl */`
 #define ENGINE_LIGHT_VOLUME
 uniform highp sampler3D engineLvTex;
@@ -79,8 +82,10 @@ uniform vec4 engineLvSunW[ ${M} ]; // ... and under the sun, at this hour
 uniform vec4 engineLvLean[ ${M} ]; // the sun's bounce leans to this side, at this hour; w: the lowest layer's height (world)
 uniform vec4 engineLvTint[ ${M} ]; // the bounce's colour; w: 1 / rise
 uniform vec4 engineLvSize;         // 1 / the texture's width, height and depth; 1 / edge (m)
-uniform vec4 engineLvSun;          // the sun's light (0 while the key light is not the sun); w: how far off its surface a point reads (cells)
-// A surface reads the air half a cell off it along its normal (a wall: the street's points, not the building's); a
+uniform float engineLvUp[ ${M} ];  // how far above itself a face looking up reads, below itself one looking down (m)
+uniform vec4 engineLvSun;          // the sun's light (0 while the key light is not the sun); w: how much of the stored light applies (1 by day, 0 at night)
+// A surface reads the air half a cell off it along its normal (a wall: the street's points, not the building's) and
+// engineLvUp m above or below itself (0.25; more in a region with decks, so that a deck's top reads above the slab); a
 // tree's leaves and bark 2 m further: the air beside the crown, not the points inside it, which the grid cannot follow.
 #ifdef VEG_LIGHTING
 	#define ENGINE_LV_FAR 2.0
@@ -97,13 +102,14 @@ float engineLvRead( vec3 p, vec3 n, out vec4 t0, out vec4 t1, out int box ) {
 		float ki = clamp( min( e.x, e.y ), 0.0, 1.0 );
 		if ( ki > k ) {
 			k = ki; box = i;
-			g = clamp( g + n.xz * ( engineLvSun.w + ENGINE_LV_FAR * b.z ), vec2( 0.0 ), a.xy );
-			float l = clamp( log( max( ( p.y + ( 0.25 + ENGINE_LV_FAR ) * n.y - engineLvLean[ i ].w ) * engineLvTint[ i ].w + 1.0, 0.01 ) ) * a.w, 0.0, a.z );
+			g = clamp( g + n.xz * ( 0.5 + ENGINE_LV_FAR * b.z ), vec2( 0.0 ), a.xy );
+			float l = clamp( log( max( ( p.y + ( engineLvUp[ i ] + ENGINE_LV_FAR ) * n.y - engineLvLean[ i ].w ) * engineLvTint[ i ].w + 1.0, 0.01 ) ) * a.w, 0.0, a.z );
 			uvw = vec3( ( b.w + g.x + 0.5 ) * engineLvSize.x, ( g.y + 0.5 ) * engineLvSize.y, ( l + 0.5 ) * engineLvSize.z );
 		}
 	}
+	k *= k * ( 3.0 - 2.0 * k ) * engineLvSun.w;
 	if ( k > 0.0 ) { t0 = texture( engineLvTex, uvw ); t1 = texture( engineLvTex, uvw + vec3( 0.0, 0.0, 0.5 ) ); }
-	return k * k * ( 3.0 - 2.0 * k );
+	return k;
 }
 // The share of the open sky's light (on a face looking up) that a face looking along n gets
 float engineLvSeen( vec4 t0, vec4 t1, vec3 n ) {
@@ -245,9 +251,9 @@ export class LightVolume {
       S.skyW.set([...r.sky.map((w, k) => w * r.range[k]), r.sky.reduce((s, w, k) => s + w * r.lo[k], 0)], i * 4);
       S.tint.set([...r.tint, 1 / r.rise], i * 4);
       S.lean[i * 4 + 3] = r.y0 + r.lift;
+      S.up[i] = r.up ?? 0.25;
     });
     S.size.set([1 / im.width, 1 / im.height, 1 / im.depth, 1 / this.edge]);
-    S.sun[3] = 0.5;
   }
 
   /** False: the engine's own light everywhere (what has arrived stays, for switching back). */
@@ -258,6 +264,10 @@ export class LightVolume {
   update(atmo) {
     const S = this._sh, sun = atmo.sun, key = atmo.lightDir.distanceToSquared(atmo.sunDir) < 1e-6 ? sun.intensity : 0;
     S.sun[0] = sun.color.r * key; S.sun[1] = sun.color.g * key; S.sun[2] = sun.color.b * key;
+    // (lamps are not in the store, and at night they are the street's light: from sunset to night the stored light
+    // gives way to the engine's own)
+    const d = Math.min(1, Math.max(0, (atmo.darkness - NIGHT[0]) / (NIGHT[1] - NIGHT[0])));
+    S.sun[3] = this._on && this.loaded.length ? 1 - d * d * (3 - 2 * d) : 0;
     if (atmo.hours === this._hour || !this._on) return;
     this._hour = atmo.hours;
     this.loaded.forEach((r, i) => {

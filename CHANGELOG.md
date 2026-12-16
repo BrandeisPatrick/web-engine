@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+- Stored light for the pilot region, unfinished and a trial behind `atlanta-drive/?pilot&light`
+  (`render/LightVolume.js`, docs/LIGHT_VOLUME.md): in the baked Peachtree box the indirect light comes from a 3D
+  texture baked by `tools/checks/light-bake.mjs` (the sky each place sees and the light its surroundings send back by
+  the hour). Not yet held against the traced reference in its present form, not timed, the freeway box not baked.
+  Without `&light`: no file fetched, the module not loaded.
 - A light reference for any view (`tools/checks/light-ref.mjs`, docs/CHECKS.md): the game's frame beside the same
   frame with its diffuse light traced (sun, sky, five bounces), a units check and a table of where the game's indirect
   light is most wrong. A dev tool: nothing in `src/` changes.

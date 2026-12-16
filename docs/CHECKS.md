@@ -38,6 +38,7 @@ system temp folder. Coordinates are the bake frame: metres from the map's centre
 | What does a driver see on this street (signs, shop fronts, lights), from the game's own chase camera? | `node tools/checks/street-shots.mjs <page \| city> <shots.json> <prefix> [--query="&time=dusk"] [--quality=mobile] [--close] [--aim] [--traffic]` (`--close`: four more pictures per shot from 2 to 20 m, the kerb, the wall beside the car, the road surface and the driver's eye; `--aim`: pictures on foot of the surfaces nearest the car, the sidewalk, a wall, a tree's bark and a lawn, each from 3 and 8 m; `--traffic`: the moving cars and the near car models stay; a shot: `{ "name", "car": [x, z, heading] }`, `{ "name", "start": true }` or `{ "name", "shops": k }`, the k-th street with the most shop fronts; `"road": true` puts the car on the nearest street's centre line, `"look": [x, z]` turns it toward a point; the place used is printed, to pin for the after pictures) | the pictures, the same places before and after | about 1 min a page; GPU | The shop signs: New York at night and Atlanta at dusk |
 | What do the micro detail's layers look like (sand, blades, bark, wood)? | `node tools/checks/micro-layers.mjs <out.png> [--size=512]` | a picture: per layer, lit, its albedo factor, its second value | about 30 s; GPU | Bark that read as snake skin |
 | How much of what a view lacks is light, and how much models and textures? | `node tools/checks/light-ref.mjs <out> [--query="&pilot&t=noon"] [--views=shops,walk] [--tag=noon]` | A (the game's frame) beside B (the same frame, its diffuse light traced), the units check and the table of the game's indirect light over the traced one | about 2 min a view; GPU, second lane with `GPU_LIMIT=1400`, and 8 CPU threads | The pilot's light reference |
+| Bake the stored light of a region (docs/LIGHT_VOLUME.md), or bake it again after its streets changed | `node tools/checks/light-bake.mjs capture <work> --box=x0,z0,x1,z1`, then `trace <work> --tier=desktop`, then `pack <work> --tier=desktop --name=<region> --to=samples/public/<city>/light` (and the same two for `--tier=mobile`) | the store's error against the traced light by the way a face looks, and the two files a tier fetches | capture 2 to 4 min, GPU, second lane; trace 8 min for 0.16 km2 on the desktop grid, 8 CPU threads, through `cpu-run.sh` | The pilot's stored light |
 | How much did a picture change? | `node tools/checks/pictures.mjs diff a.png b.png [change.png]`, `... sheet spec.json` | `changed` near 0 % for "nothing should change" | seconds; Chrome | The test picture that differed between loads |
 | Can a car drive every ramp, bridge and main street? | `node tools/checks/drive.mjs <city> tools/checks/data/<city>-routes.json [--only=a,b]` | `all N route(s) clean` (no hits, no falls, every route done) | 1 min load, then about 30 s a route; GPU, second lane | The bridge work in Atlanta |
 | Does the traffic flow, or jam in a junction? | `node --import ./test/helpers/dom-shim.mjs tools/checks/traffic-flow.mjs <city> [--at=x,z] [--src=dir]` | measurements, no verdict: before and after a change on the same points and seeds, nothing worse | about 20 s a 10-minute run, three runs; no | "Every Midtown drive queues on Boulevard" (the divided roads' junctions) |
@@ -343,7 +344,7 @@ a row (they wrap), `"aspect": true`: each panel the crop's own shape (else squar
 
 ### `tools/checks/light-ref.mjs`: the same frame with traced light
 
-For each view (`VIEWS` in the file: the pilot's `shops`, `cross`, `walk`, `tower-foot`) it holds the settled frame and
+For each view (by default the pilot's `shops`, `cross`, `walk`, `tower-foot`) it holds the settled frame and
 takes **A**, the game's frame, and **B**, the same frame with only the diffuse light replaced by traced light (the sun
 with traced visibility, the sky with true occlusion, five bounces): same albedo, specular, exposure, tone mapping and
 post. Nothing in `src/` changes: the lit materials get a chained `onBeforeCompile` whose uniform switches between the
@@ -377,6 +378,47 @@ a crack reads pale on the darker road in B, as do the unlit materials it lists. 
 through `cpu-run.sh`: a timing waits for the whole second-lane job, and a tracer waiting for that timing would hold both. The sheets:
 `node tools/checks/pictures.mjs sheet <out>/<tag>-<view>/sheet.json`; `parts.png` there shows the sky seen, the sun
 seen, the game's indirect light and the traced one.
+
+The views are the pilot's by name (`tools/checks/data/atlanta-pilot-cars.json` and `atlanta-pilot-shots.json`;
+`--shots=` for other files); `--trace=a,b` traces only those and takes pictures of the rest, `--quality=mobile` is the
+phone tier (pictures only). With a page that has stored light (`--query="&pilot&light"`): `--volume=<region files without -<tier>.json>
+[--tier=desktop,mobile]` adds **V**, the frame drawn from the store on the CPU as the shader reads it, and the same
+table for it (`sheet-volume.json`: A, B, V); `--today` adds the frame with the stored light switched off beside the
+one with it (`sheet-today.json`); `--time` takes no picture and prints what the stored light costs in each view: ms a
+frame with it off and on in turn, at the bench's sizes. A timing goes through `gpu-run.sh` and `quiet.sh`.
+
+### `tools/checks/light-bake.mjs`: the stored light of a region
+
+Three steps make the two files a tier of `render/LightVolume.js` fetches for one baked box (docs/LIGHT_VOLUME.md):
+
+```text
+tools/team/gpu-share.sh node tools/checks/light-bake.mjs capture <work> --box=130,60,450,560 --query="&pilot"   # 2 min
+tools/team/cpu-run.sh nice -n 10 node tools/checks/light-bake.mjs trace <work> --tier=desktop                 # 8 min (mobile: 1.5)
+node tools/checks/light-bake.mjs pack <work> --tier=desktop --name=peachtree --to=samples/public/atlanta/light
+```
+
+**capture** (one browser, a picture job) takes the page's triangles as its vertex shaders place them, from a grid of
+stations `--step` metres apart through the box (each triangle from the station nearest to it, so every place is there
+once at its near level of detail; the player's car is left out), the surfaces' colours, and the sun and the open sky
+at `--hours` steps from sunrise to sunset. **trace** sends the tier's grid of points (`TIERS` in the file; `--cell`,
+`--layers`, `--base`, `--rise` for a region with its own heights) through the tracer's bake mode
+(`tools/checks/light-ref-trace.cpp`): for each point and each of its six sides the sky seen, the sky's light after
+its bounces and the sun's after its bounces at every hour; CPU only, a few hundred MB, so it goes through `cpu-run.sh`
+and waits while someone measures. `--sample=N` traces N random points with eight times the rays, to judge a store
+before a bake. **pack** fills the points inside buildings from the air beside them (inside a deck: the sky from the
+point above, the rest from the point below), reduces the hours to three components and writes `<name>-<tier>.json`
+and `<name>-<tier>.bin.gz`. It prints the store's error against what was traced, over all the indirect light of a
+face at an hour:
+
+```text
+faces looking up         stored against traced, all indirect light: rms 4.4 %, half within 2.3 %, nine in ten within 11.9 %
+faces looking sideways   stored against traced, all indirect light: rms 11.0 %, half within 6.1 %, nine in ten within 29.5 %
+peachtree-desktop: 161 x 251 x 8 points, 224542 in the air, 2586304 bytes (1919458 sent)
+```
+
+A region is baked again whenever its streets, buildings or trees change: the three commands, both tiers, from the
+map as it is on the branch. Whether the picture from the store is still the traced one is `light-ref.mjs --volume`
+(above); `--today` there takes the game's own frame with the stored light off and on.
 
 ### `tools/checks/drive.mjs`: can a car drive it?
 

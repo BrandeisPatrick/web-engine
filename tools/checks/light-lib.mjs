@@ -281,6 +281,21 @@ if ( engineRefMode == 1 ) {
     async storedReady() { const lv = world.lightVolume; if (!lv) return null; await lv.load(); return { regions: lv.loaded.map((r) => `${r.name}-${r.tier} ${r.nx}x${r.nz}x${r.layers}`), ...lv.stats }; },
     /** The page's stored light (world.lightVolume) on or off, the game running; false when the page has none. */
     stored(on) { const lv = world.lightVolume; if (!lv) return false; lv.enabled = on; h.resume(); return true; },
+    /**
+     * The settled view's frame cost with the page's stored light off and on, in turn, `rounds` times: ms a frame from
+     * the harness's GPU-synchronised bench (frames as played), the median of five runs each. Instead of hold(): no
+     * material is patched.
+     */
+    time(rounds = 3) {
+      const lv = world.lightVolume, med = (a) => a.sort((x, y) => x - y)[a.length >> 1], out = { off: [], on: [] };
+      h.freeze();
+      for (let r = 0; r < rounds; r++) for (const on of [false, true]) {
+        lv.enabled = on; lv.update(game.atmo); frames(3);
+        const ms = []; for (let i = 0; i < 5; i++) ms.push(h.bench(24));
+        out[on ? 'on' : 'off'].push(+med(ms).toFixed(3));
+      }
+      return out;
+    },
     /** Stop the loop on the settled frame; the patched programs compile here. */
     async hold() {
       h.freeze(); cam.updateMatrixWorld(true);
@@ -333,14 +348,15 @@ if ( engineRefMode == 1 ) {
     /**
      * For a bake: at each of n even steps from the sun's rise to its set, where the sun stands (`sunAt`; `sunDir`: the key light, the moon or a
      * twilight key when it is not the sun) and the game's light from the sky on an open flat plane (`open.indirect`), the clock put back; the sun's model, the map's offset and the
-     * ground's lowest and highest point over a box [x0, z0, x1, z1] (bake frame).
+     * ground's lowest and highest point over a box [x0, z0, x1, z1] (bake frame), with its heights every 8 m.
      */
     bakeInfo(n, box) {
       const A = game.atmo, h0 = A.hours, M = A.sunModel, hours = [], o = world.offset, g = [Infinity, -Infinity];
       for (let i = 0; i < n; i++) { A.setTime(M.rise + (M.set - M.rise) * i / (n - 1)); hours.push({ ...lights(), sunDir: A.lightDir.toArray(), sunAt: A.sunDir.toArray(), open: openPlane() }); }
       A.setTime(h0);
-      for (let z = box[1]; z <= box[3]; z += 4) for (let x = box[0]; x <= box[2]; x += 4) { const y = world.getGroundHeight(x - o.x, z - o.z) || 0; if (y < g[0]) g[0] = y; if (y > g[1]) g[1] = y; }
-      return { hours, sun: { rise: M.rise, set: M.set }, off: [o.x, o.z], ground: g };
+      const heights = []; // the ground every 8 m, rows along x from the box's corner (what a region's heights are chosen from)
+      for (let z = box[1]; z <= box[3]; z += 4) for (let x = box[0]; x <= box[2]; x += 4) { const y = world.getGroundHeight(x - o.x, z - o.z) || 0; if (y < g[0]) g[0] = y; if (y > g[1]) g[1] = y; if ((x - box[0]) % 8 === 0 && (z - box[1]) % 8 === 0) heights.push(+y.toFixed(1)); }
+      return { hours, sun: { rise: M.rise, set: M.set }, off: [o.x, o.z], ground: g, heights };
     },
     /** The sun, the sky map and the open-plane check: the game's own light on a flat plane with nothing above it. */
     async light(SW, SH) {
@@ -441,7 +457,7 @@ export function volumeLight(v, p, n, hours, { edge = 32, reach = 0.5, far = 0 } 
   const gx = (p[0] - v.box[0]) / v.cell, gz = (p[2] - v.box[1]) / v.cell, cl = (x, a, b) => Math.min(b, Math.max(a, x));
   let k = edge > 0 ? cl(Math.min(gx, v.nx - 1 - gx, gz, v.nz - 1 - gz) * v.cell / edge, 0, 1) : 1; k = k * k * (3 - 2 * k);
   if (!(k > 0)) return { k: 0, seen: 1, sky: 0, sun: 0 };
-  const x = cl(gx + n[0] * (reach + far / v.cell), 0, v.nx - 1), z = cl(gz + n[2] * (reach + far / v.cell), 0, v.nz - 1), l = cl(Math.log(Math.max((p[1] + (reach ? 0.25 + far : 0) * n[1] - v.y0 - v.lift) / v.rise + 1, 0.01)) / Math.log(v.base), 0, v.layers - 1);
+  const x = cl(gx + n[0] * (reach + far / v.cell), 0, v.nx - 1), z = cl(gz + n[2] * (reach + far / v.cell), 0, v.nz - 1), l = cl(Math.log(Math.max((p[1] + (reach ? (v.up ?? 0.25) + far : 0) * n[1] - v.y0 - v.lift) / v.rise + 1, 0.01)) / Math.log(v.base), 0, v.layers - 1);
   const x0 = Math.min(v.nx - 2, Math.floor(x)), z0 = Math.min(v.nz - 2, Math.floor(z)), l0 = Math.min(v.layers - 2, Math.floor(l)), fx = x - x0, fz = z - z0, fl = l - l0, t = new Float64Array(8), half = v.nx * v.nz * v.layers * 4;
   for (let c = 0; c < 8; c++) { const w = (c & 1 ? fx : 1 - fx) * (c & 2 ? fz : 1 - fz) * (c & 4 ? fl : 1 - fl), i = (((l0 + (c >> 2)) * v.nz + z0 + ((c >> 1) & 1)) * v.nx + x0 + (c & 1)) * 4; for (let j = 0; j < 4; j++) { t[j] += w * v.texels[i + j] / 255; t[4 + j] += w * v.texels[half + i + j] / 255; } }
   const qx = n[0] * n[0], qz = n[2] * n[2], side = 0.5 * (qx * (n[0] > 0 ? t[1] : t[2]) + qz * (n[2] > 0 ? t[3] : t[4])) / Math.max(qx + qz, 1e-4), seen = cl(side + n[1] * (n[1] > 0 ? t[0] - side : side), 0, 1);

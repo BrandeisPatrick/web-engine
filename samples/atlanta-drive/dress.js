@@ -112,9 +112,9 @@ export async function atlantaWorld({ camera, S, desk, flag = () => false, params
     // the city past the streamed building tiles: a box per building, so the skyline and the blocks reach the horizon
     // at highway speed (world/FarBuildings.js)
     streaming: { far: true },
-    // the pilot (docs/PILOT.md): in its baked boxes the indirect light comes from the stored volume
-    // (docs/LIGHT_VOLUME.md; ?nolight: the engine's own light there too, for a before picture)
-    ...(flag('pilot') && !flag('nolight') ? { lightVolume: { regions: [`${ATL}light/peachtree`], tier: desk ? 'desktop' : 'mobile' } } : {}),
+    // the pilot's stored light (docs/LIGHT_VOLUME.md), a trial behind ?pilot&light until it has passed its check
+    // against the traced reference: in the baked box the indirect light comes from the stored volume
+    ...(flag('pilot') && flag('light') ? { lightVolume: { regions: [`${ATL}light/peachtree`], tier: desk ? 'desktop' : 'mobile' } } : {}),
   };
 }
 

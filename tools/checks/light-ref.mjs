@@ -43,6 +43,7 @@ try {
   await page.addStyleTag({ content: 'body *{visibility:hidden} canvas{visibility:visible}' });
   await page.evaluate(install, port);
   const stored = await page.evaluate(() => window.__LR.storedReady()); // the page's own stored light, arrived
+  if (a.time) { if (!stored) throw new Error('--time: the page has no stored light'); const bench = quality === 'desktop' ? [2268, 1473] : [1280, 720]; await page.evaluate(([w, h]) => window.__sample.resize(w, h), bench); report.size = bench; } // the bench's sizes (bench/budgets.json)
   if (stored) log('the page has stored light:', JSON.stringify(stored));
   let light = null;
   for (const name of views) {
@@ -50,6 +51,12 @@ try {
     job = srv.job = path.join(O, `${tag}-${name}`); fs.mkdirSync(job, { recursive: true });
     await page.evaluate((v) => window.__LR.place(v), v);
     await page.waitForTimeout(3500);
+    if (a.time) { // --time: what the stored light costs in this view
+      const t = await page.evaluate((r) => window.__LR.time(r), +a.time > 1 ? +a.time : 3), m = (v) => [...v].sort((x, y) => x - y)[v.length >> 1];
+      report.views[name] = { ms: t, off: m(t.off), on: m(t.on), cost: +(m(t.on) - m(t.off)).toFixed(3) };
+      log(name, 'ms a frame, the stored light off', t.off.join(' '), '| on', t.on.join(' '), '| cost', report.views[name].cost);
+      continue;
+    }
     await page.screenshot({ path: path.join(job, 'live.png') });
     const held = await page.evaluate(() => window.__LR.hold());
     log(name, 'held', JSON.stringify(held).slice(0, 600));
@@ -231,6 +238,6 @@ try {
   }
   if (errors.length) log('page errors:', errors.slice(0, 8).join(' | '));
 } finally { await close(); srv.close(); }
-fs.writeFileSync(path.join(O, `${tag}-report.json`), JSON.stringify(report, null, 1));
+fs.writeFileSync(path.join(O, `${tag}${a.time ? `-time-${quality}` : ''}-report.json`), JSON.stringify(report, null, 1));
 log('wrote', path.join(O, `${tag}-report.json`), '- sheets: node tools/checks/pictures.mjs sheet <out>/<tag>-<view>/sheet.json');
 process.exit(0);

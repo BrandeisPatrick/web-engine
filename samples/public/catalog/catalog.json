@@ -95,6 +95,10 @@
    "reason": "the catalogue itself (catalog.json and the thumbnails)"
   },
   {
+   "path": "samples/public/atlanta/light/",
+   "reason": "the stored light of the pilot regions (docs/LIGHT_VOLUME.md), baked from this repository's own scene by tools/checks/light-bake.mjs and fetched only with ?pilot: not an asset"
+  },
+  {
    "path": "samples/public/cities/",
    "reason": "the landing page's city card pictures, screenshots of the city pages written by tools/city-cards.mjs: not assets"
   },
