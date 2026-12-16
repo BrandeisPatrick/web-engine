@@ -891,7 +891,10 @@ coarser clusters; no level switch pops, because neighbouring cuts differ by unde
   14- and 12-bit mantissas, normals octahedral 8-bit, colours 8-bit), one primitive per material holding every level,
   cluster after cluster, and a table (mesh `extras.clusterLod`: groups, cluster spheres, links, index offsets).
   `--manifest=landmarks.json [--dense=id:N]` builds a whole landmark set and writes each `clusters` entry
-  (`npm run landmarks:clusters` for Atlanta; run it again after a Blender bake of the set).
+  (`npm run landmarks:clusters` for Atlanta; run it again after a Blender bake of the set). A landmark whose
+  manifest entry names a `detail` node, a fourth level modelled for a person at its foot (Atlanta's twin tower:
+  `detail=<triangle budget>` in its record of `tools/blender/landmarks/atlanta.py`), gets its `dense` hierarchy from
+  that node, untessellated: the desktop draws it, the phone the hierarchy of the near level.
 - **Draw**: `readClusterLOD(gltf)` -> `[{ name, prims, lod }]`; `new ClusterLODBatch({ threshold, hysteresis,
   shadow, shadowError, cull })`, `add(model, matrix)` per placed model, `scene.add(batch.build())`, then every frame
   after the camera moved `batch.update(camera, drawingBufferHeight)`. One mesh per material over every model (one
@@ -1341,7 +1344,8 @@ letter spans). Cells: `brand:<id>` (its sign shape), `front:<id>` (a blade, disc
   tube; a pale tube takes the backer's hue) with a soft glow on the backer (PostFX bloom does the rest), a rare stutter,
   now and then a dead letter (the cell's letter spans). A tall blade of a city's own takes the brand's `neonv` cell.
 - **Crowns** (`crowns(world)`): each place's crown letters near the top of its tallest record (30 m and up), on its
-  two widest walls that face apart, lit at night.
+  two widest walls that face apart, lit at night. A place whose `records` give `top` (metres above the ground) hangs
+  its name under that height instead: a tower whose crown stands back from its walls carries it on its parapet.
 - **LED screens** (`screens(spots)`, `screenSpots(world, { road, cross, at, radius, count, gap, minW, maxW, base,
   avoid, facade })`): walls 10 m and up that drivers on a named road see, from its centre lines 25 to 60 m off and
   within 72 degrees of the wall's normal, with nothing in the way from two places or more (a building taller than the

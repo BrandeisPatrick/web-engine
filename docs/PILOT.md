@@ -34,7 +34,7 @@ the query. A model that replaces an older one (a car, a landmark) is not behind 
 | Light | Bounced light worked out ahead and stored small, for any hour: first a reference picture of the region with traced light beside the game's own, to know how much light explains | `lab/baked-light` |
 | Car | The crew-cab pickup the player drives, to the finish of Miami's hero car, with a level a phone can draw | `pilot/truck` |
 | Road | Depth: covers and grates with rims, patches with a lip, worn kerbs, a gutter with what collects in it | `pilot/road` |
-| Landmark | The twin tower from the street: its entrance, its first storeys, its crown | `pilot/landmark` |
+| Landmark | The twin tower from the street: its entrance, its first storeys, its crown. Built: a fourth level (`detail`) for the desktop and a rebuilt near level for the phone in `tools/blender/landmarks/atlanta.py` (its sources are in the notes there), lit at night; views in `tools/checks/data/atlanta-pilot-landmark-shots.json` | `pilot/landmark` |
 | Day and night | A time setting on the start and pause cards in every city, and a clock that can run | `pilot/time` |
 
 ## The fixed views

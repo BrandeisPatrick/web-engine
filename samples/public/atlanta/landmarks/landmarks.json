@@ -60,7 +60,8 @@
   "plain": {
    "diff": "tile_plain_diff.jpg",
    "nor": "tile_plain_nor.jpg",
-   "arm": "tile_plain_arm.jpg"
+   "arm": "tile_plain_arm.jpg",
+   "lit": "tile_plain_lit.png"
   }
  },
  "landmarks": {
@@ -99,7 +100,7 @@
     },
     "rootError": 10.408,
     "bytes": 104720,
-    "ms": 86
+    "ms": 88
    }
   },
   "tower-stepped": {
@@ -137,7 +138,7 @@
     },
     "rootError": 53.603,
     "bytes": 206772,
-    "ms": 107
+    "ms": 109
    }
   },
   "tower-twin": {
@@ -157,25 +158,40 @@
     "name": "191 Peachtree Tower",
     "records": 7
    },
-   "footprint_radius": 67.4,
+   "footprint_radius": 67.9,
    "triangles": {
-    "near": 4684,
-    "mid": 706,
-    "far": 180
+    "near": 4391,
+    "mid": 910,
+    "far": 178,
+    "detail": 22081
    },
-   "bytes": 106232,
+   "bytes": 422416,
+   "detail": "tower-twin.detail",
    "clusters": {
     "file": "tower-twin.clod.glb",
     "levels": 6,
-    "clusters": 79,
+    "clusters": 84,
     "triangles": {
-     "finest": 4684,
-     "all": 9679,
-     "roots": 359
+     "finest": 4391,
+     "all": 9785,
+     "roots": 607
     },
-    "rootError": 47.225,
-    "bytes": 145760,
-    "ms": 78
+    "rootError": 39.976,
+    "bytes": 136960,
+    "ms": 82
+   },
+   "dense": {
+    "file": "tower-twin-dense.clod.glb",
+    "levels": 6,
+    "clusters": 341,
+    "triangles": {
+     "finest": 22081,
+     "all": 41667,
+     "roots": 6317
+    },
+    "rootError": 31.658,
+    "bytes": 518064,
+    "ms": 321
    }
   },
   "tower-cylinder": {
@@ -213,7 +229,7 @@
     },
     "rootError": 56.311,
     "bytes": 108584,
-    "ms": 54
+    "ms": 55
    }
   },
   "capitol": {
@@ -251,7 +267,7 @@
     },
     "rootError": 11.749,
     "bytes": 282660,
-    "ms": 138
+    "ms": 136
    },
    "dense": {
     "file": "capitol-dense.clod.glb",
@@ -265,7 +281,7 @@
     },
     "rootError": 13.141,
     "bytes": 581172,
-    "ms": 544
+    "ms": 563
    }
   },
   "stadium": {
@@ -306,5 +322,10 @@
     "ms": 39
    }
   }
+ },
+ "night": {
+  "frac": 0.8,
+  "gain": 0.6,
+  "about": "tiles.<t>.lit: R window glass, G a number per window, B the light (< 0.5 warm, to 0.9 cool, 1 always on in the vertex colour); the game lights them by the city's night factor"
  }
 }
