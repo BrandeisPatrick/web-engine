@@ -100,7 +100,7 @@
     },
     "rootError": 10.408,
     "bytes": 104720,
-    "ms": 88
+    "ms": 202
    }
   },
   "tower-stepped": {
@@ -138,7 +138,7 @@
     },
     "rootError": 53.603,
     "bytes": 206772,
-    "ms": 109
+    "ms": 256
    }
   },
   "tower-twin": {
@@ -160,38 +160,38 @@
    },
    "footprint_radius": 67.9,
    "triangles": {
-    "near": 4391,
+    "near": 4603,
     "mid": 910,
     "far": 178,
-    "detail": 22081
+    "detail": 22197
    },
-   "bytes": 422416,
+   "bytes": 427020,
    "detail": "tower-twin.detail",
    "clusters": {
     "file": "tower-twin.clod.glb",
-    "levels": 6,
-    "clusters": 84,
+    "levels": 5,
+    "clusters": 77,
     "triangles": {
-     "finest": 4391,
-     "all": 9785,
-     "roots": 607
+     "finest": 4603,
+     "all": 9269,
+     "roots": 800
     },
-    "rootError": 39.976,
-    "bytes": 136960,
-    "ms": 82
+    "rootError": 35.144,
+    "bytes": 135936,
+    "ms": 129
    },
    "dense": {
     "file": "tower-twin-dense.clod.glb",
     "levels": 6,
-    "clusters": 341,
+    "clusters": 320,
     "triangles": {
-     "finest": 22081,
-     "all": 41667,
-     "roots": 6317
+     "finest": 22197,
+     "all": 39968,
+     "roots": 6461
     },
-    "rootError": 31.658,
-    "bytes": 518064,
-    "ms": 321
+    "rootError": 30.288,
+    "bytes": 519988,
+    "ms": 511
    }
   },
   "tower-cylinder": {
@@ -229,7 +229,7 @@
     },
     "rootError": 56.311,
     "bytes": 108584,
-    "ms": 55
+    "ms": 91
    }
   },
   "capitol": {
@@ -267,7 +267,7 @@
     },
     "rootError": 11.749,
     "bytes": 282660,
-    "ms": 136
+    "ms": 216
    },
    "dense": {
     "file": "capitol-dense.clod.glb",
@@ -281,7 +281,7 @@
     },
     "rootError": 13.141,
     "bytes": 581172,
-    "ms": 563
+    "ms": 1582
    }
   },
   "stadium": {
@@ -319,7 +319,7 @@
     },
     "rootError": 76,
     "bytes": 82600,
-    "ms": 39
+    "ms": 171
    }
   }
  },

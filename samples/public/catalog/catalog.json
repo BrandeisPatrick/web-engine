@@ -1409,11 +1409,11 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/atlanta/landmarks/CREDITS.md"
    },
-   "bytes": 3552780,
+   "bytes": 3558288,
    "facts": {
     "models": 6,
-    "levels": "tower-spire.glb: 4276 triangles; tower-spire.clod.glb: 6133 triangles; tower-stepped.glb: 7116 triangles; tower-stepped.clod.glb: 12079 triangles; tower-twin.glb: 27560 triangles; tower-twin.clod.glb: 9785 triangles; tower-cylinder.glb: 4702 triangles; tower-cylinder.clod.glb: 7157 triangles; capitol.glb: 10552 triangles; capitol.clod.glb: 17802 triangles; stadium.glb: 3810 triangles; stadium.clod.glb: 4982 triangles; capitol-dense.clod.glb: 70665 triangles; tower-twin-dense.clod.glb: 41667 triangles",
-    "clusterLod": "<id>.clod.glb: the near level as a cluster hierarchy (4 to 8 levels, 41 to 144 clusters of <= 128 triangles); capitol-dense.clod.glb: the capitol tessellated once (4x the triangles); tower-twin-dense.clod.glb: the twin tower's detail level (341 clusters), the desktop's",
+    "levels": "tower-spire.glb: 4276 triangles; tower-spire.clod.glb: 6133 triangles; tower-stepped.glb: 7116 triangles; tower-stepped.clod.glb: 12079 triangles; tower-twin.glb: 27888 triangles; tower-twin.clod.glb: 9269 triangles; tower-cylinder.glb: 4702 triangles; tower-cylinder.clod.glb: 7157 triangles; capitol.glb: 10552 triangles; capitol.clod.glb: 17802 triangles; stadium.glb: 3810 triangles; stadium.clod.glb: 4982 triangles; capitol-dense.clod.glb: 70665 triangles; tower-twin-dense.clod.glb: 39968 triangles",
+    "clusterLod": "<id>.clod.glb: the near level as a cluster hierarchy (4 to 8 levels, 41 to 144 clusters of <= 128 triangles); capitol-dense.clod.glb: the capitol tessellated once (4x the triangles); tower-twin-dense.clod.glb: the twin tower's detail level (320 clusters), the desktop's",
     "nightLayer": "tile_plain_lit.png: the glow cell (the twin tower's lobbies, lanterns and crowns)",
     "bakedWith": "blender -b --factory-startup -P tools/blender/landmarks/landmarks.py; npm run landmarks:clusters",
     "triangles": 26408

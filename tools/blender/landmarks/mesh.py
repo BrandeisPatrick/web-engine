@@ -287,9 +287,10 @@ class Front:
                 edge = _clip(up, sa, sb)
             self._piece(edge, [(sa, y1), (sb, y1)], mat, rust, d)
 
-    def reveal(self, hole, d0, d1, mat, glass=None, sill=True, k=0.8, fit=None):
+    def reveal(self, hole, d0, d1, mat, glass=None, sill=True, k=0.8, fit=None, base=None):
         """The sides of an opening from depth d0 back to d1 (jambs, head, sill unless sill is False), and its glass
-        at d1 (fit: (panes across, up) of the glass's tile over the opening, else the wall's uvs)."""
+        at d1 (fit: (panes across, up) of the glass's tile over the opening, else the wall's uvs; base: the glass
+        starts at this height, below the spring of a round head, and the opening is open under it)."""
         pts = outline(hole)
         for i, (p, q) in enumerate(zip(pts, pts[1:] + pts[:1])):
             L = math.dist(p, q)
@@ -301,7 +302,7 @@ class Front:
             sa, sb = hole[0][0][0], hole[0][-1][0]
             ya, yb = min(p[1] for p in hole[0]), max(p[1] for p in hole[1])
             with self.m.shaded(RECESS):
-                self.sheet(pts, d1, glass, fit and (sa, ya, (sb - sa) / fit[0], (yb - ya) / fit[1]))
+                self.sheet([(s, max(y, base or y)) for s, y in pts], d1, glass, fit and (sa, ya, (sb - sa) / fit[0], (yb - ya) / fit[1]))
 
     def ring(self, outer, inner, d, mat, sill=False):
         """The step between two openings of one shape (as many points), the smaller inside the larger, at depth d."""

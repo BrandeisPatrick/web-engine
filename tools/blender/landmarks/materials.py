@@ -76,6 +76,7 @@ MATS = {
     'BronzeDark':       dict(color=(0.16, 0.115, 0.07), cell=(0, 1), tu=4.0, tv=4.0),
     'Brass':            dict(color=(0.72, 0.55, 0.25), cell=(0, 1), tu=4.0, tv=4.0),
     'CrownGlow':        dict(color=(0.62, 0.45, 0.24), cell=(1, 1), tu=4.0, tv=4.0),      # lit at night (the glow cell)
+    'LobbyWall':        dict(color=(0.42, 0.31, 0.18), cell=(1, 1), tu=4.0, tv=4.0),      # a lobby's walls and ceiling, lit
     # the round hotel: 1.3 m panes, 3.02 m floors, mirror glass with a slight bronze tint
     'GlassBronze':     dict(tile='mirror', tu=5.2, tv=12.08, color=(0.58, 0.34, 0.17)),
     'GlassBronzeDeep': dict(tile='mirror', tu=5.2, tv=12.08, color=(0.34, 0.20, 0.10)),

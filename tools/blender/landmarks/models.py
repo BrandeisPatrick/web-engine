@@ -5,7 +5,8 @@ these helpers and mesh.Mesh; use(city) loads the city's map and its module, afte
   CITY, MAP            the city's name and the path of its samples/public/<city>/map/city.json
   LANDMARKS            name -> dict(replaces = the map name (or a list of names) whose records the model stands for,
                        height = the real height to the highest point, kind = a key of BUDGETS, build = fn(lod) -> Mesh,
-                       origin_is = how the origin was found)
+                       origin_is = how the origin was found; detail = a triangle budget: the landmark has a fourth
+                       level, build('detail'), for a person at its foot)
   ORIGINS              name -> (x, z): the model's origin in the bake frame (x east, z south), at ground level
   PICTURES             what pictures.py needs of the city: the skyline camera and where each near view stands
 

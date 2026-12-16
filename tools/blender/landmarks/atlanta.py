@@ -217,10 +217,10 @@ def tower_stepped(lod):
 #     warm from inside at night.
 # No open photograph of the west atrium front was found: it is designed here in the same vocabulary.
 #
-# Levels: far, mid and near as every landmark, and a fourth, `detail` (models.BUDGETS 'tower-detail'), the desktop's:
-# the same building with what a person sees from the sidewalk (rusticated courses, mouldings, mullions, doors with
-# pulls, lanterns, real window reveals on the lower floors). The game builds the desktop's cluster hierarchy from
-# it and the phone's from near (tools/cluster-lod.mjs).
+# Levels: far, mid and near as every landmark, and a fourth, `detail` (its triangle budget is `detail` in the table
+# below), the desktop's: the same building with what a person sees from the sidewalk (rusticated courses, mouldings,
+# mullions, doors with pulls, lanterns, real window reveals on the lower floors). The game builds the desktop's
+# cluster hierarchy from it and the phone's from near (tools/cluster-lod.mjs).
 TWIN = dict(far=0, mid=1, near=2, detail=3)
 
 
@@ -284,9 +284,10 @@ def bay_face(m, a, b, y0, y1, stone, glass, trim, pitch, depth, strip=12.0, real
 def pierce(F, q, y0, y1, stone, specs, rust=None, s0=0.0, s1=None):
     """The wall of a Front between y0 and y1 with real openings (near and detail; mid: flat, a great arch a dark
     panel). specs: one dict an opening: c, w its centre and width, ya, yb its sill and crown (round-headed unless
-    round is False), or r and y for a round window; depth to its glass, glass and panes (across, up); and for the
-    detail level frame (width, how far proud), orders (stepped mouldings of a great arch), bars (uprights, rails),
-    ledge (a sill stone). rust: Front.wall's courses (detail). Leaves each spec's innermost opening in spec['hole']."""
+    round is False), or r and y for a round window; depth to its glass, glass and panes (across, up); open: the
+    height its glass starts at (lobby() builds the room behind the part under it); and for the detail level frame
+    (width, how far proud), orders (stepped mouldings of a great arch), bars (uprights, rails), ledge (a sill
+    stone). rust: Front.wall's courses (detail). Leaves each spec's innermost opening in spec['hole']."""
     fine = q == 3
     if q < 2:
         F.wall(y0, y1, stone, s0=s0, s1=s1)
@@ -314,7 +315,7 @@ def pierce(F, q, y0, y1, stone, specs, rust=None, s0=0.0, s1=None):
             F.reveal(hole, d, (i + 1) * st, stone, sill=False)
             F.ring(hole, inner, (i + 1) * st, stone)
             hole, d = inner, (i + 1) * st
-        F.reveal(hole, d, o['depth'], stone, o.get('glass'), o.get('sill', True) or whole, fit=o.get('panes'))
+        F.reveal(hole, d, o['depth'], stone, o.get('glass'), o.get('sill', True) or whole, fit=o.get('panes'), base=o.get('open'))
         if fine and o.get('bars'):
             (nv, nh), sa, sb = o['bars'], hole[0][0][0], hole[0][-1][0]
             ya, yb = min(p[1] for p in hole[0]), max(p[1] for p in hole[1])
@@ -326,18 +327,18 @@ def pierce(F, q, y0, y1, stone, specs, rust=None, s0=0.0, s1=None):
 
 
 def doors(F, q, c, n, y0, d, w=2.0, h=2.5):
-    """n double doors side by side, centred on c, in front of the glass at depth d: bronze posts, a head rail and a
-    transom; at the detail level meeting stiles, kick plates and a brass pull on every leaf."""
+    """n double doors side by side, centred on c, at depth d: bronze posts, a head rail, a transom, meeting stiles
+    and kick plates; at the detail level their sides and a brass pull on every leaf."""
     B, t, x0, fine = 'BronzeDark', 0.12, c - n * w / 2, q == 3
     for i in range(n + 1):
         F.slab(x0 + i * w - 0.07, x0 + i * w + 0.07, y0, y0 + h + 0.5, d - t, d, B, 'flr' if fine else 'f')
     F.slab(x0, x0 + n * w, y0 + h, y0 + h + 0.12, d - t, d, B, 'ftb' if fine else 'f')
     F.slab(x0 - 0.07, x0 + n * w + 0.07, y0 + h + 0.5, y0 + h + 0.68, d - t - 0.05, d, B, 'ftb' if fine else 'f')
-    for i in range(n if fine else 0):
+    for i in range(n):
         mid = x0 + (i + 0.5) * w
-        F.slab(mid - 0.04, mid + 0.04, y0, y0 + h, d - t, d, B, 'flr')
-        F.slab(x0 + i * w + 0.07, x0 + (i + 1) * w - 0.07, y0, y0 + 0.28, d - 0.06, d, B, 'ft')
-        for sg in (-1, 1):
+        F.slab(mid - 0.04, mid + 0.04, y0, y0 + h, d - t, d, B, 'flr' if fine else 'f')
+        F.slab(x0 + i * w + 0.07, x0 + (i + 1) * w - 0.07, y0, y0 + 0.28, d - 0.06, d, B, 'ft' if fine else 'f')
+        for sg in (-1, 1) if fine else ():
             hx = mid + sg * 0.16
             F.slab(hx - 0.02, hx + 0.02, y0 + 0.85, y0 + 1.75, d - t - 0.09, d - t - 0.05, 'Brass', 'flrtb')
             for hy in (y0 + 0.95, y0 + 1.65):
@@ -349,7 +350,7 @@ def lantern(F, q, s, y, d=0.0):
     bronze cap; at the detail level its arm, back plate, foot and finial."""
     B = 'BronzeDark'
     F.slab(s - 0.17, s + 0.17, y, y + 0.62, d - 0.62, d - 0.28, 'GlowWarm', 'flrkb')
-    F.slab(s - 0.23, s + 0.23, y + 0.62, y + 0.7, d - 0.68, d - 0.22, B, 'flrtb' if q == 3 else 't')
+    F.slab(s - 0.23, s + 0.23, y + 0.62, y + 0.7, d - 0.68, d - 0.22, B, 'flrtb' if q == 3 else 'flrb')
     if q == 3:
         F.slab(s - 0.2, s + 0.2, y - 0.06, y, d - 0.65, d - 0.25, B, 'flrkb')
         F.slab(s - 0.05, s + 0.05, y + 0.7, y + 0.88, d - 0.5, d - 0.4, B, 'flrkt')
@@ -371,13 +372,24 @@ def pilaster(F, q, c, y0, y1, w=1.2, proud=0.3, stone='GraniteRoseStone'):
     F.slab(c - 0.08, c + 0.08, y0 + 0.8, y1 - 0.4, -proud + 0.12, 0.0, stone, 'f', 0.8)       # the channel between the strips
 
 
-def lobby(F, q, o, y, n, w=2.0, h=2.5):
-    """A doorway's lit lobby: warm glass up to height y just in front of the opening's own glass, a bronze transom
-    over it, n double doors."""
-    hole, d = o['hole'], o['depth'] - 0.03
+def lobby(F, q, o, n, w=2.0, h=2.5, deep=1.6):
+    """A doorway's lit lobby: a room `deep` behind the opening, under the height its glass starts at (o['open']):
+    walls and ceiling on the glow cell (lit at night), a stone floor, a bronze transom, n double doors. A deep one
+    has a desk, two columns, two dark doorways in its back wall and lights in its ceiling."""
+    hole, d, y = o['hole'], o['depth'] - 0.03, o['open']
     sa, sb, ya = hole[0][0][0], hole[0][-1][0], hole[0][0][1]
-    with F.m.shaded(RECESS):
-        F.sheet([(sa, ya), (sb, ya), (sb, y), (sa, y)], d, 'LobbyWarm')
+    g, back, c = o['depth'], o['depth'] + deep, (sa + sb) / 2
+    F.reveal(opening(sa, sb, ya, y), g, back, 'LobbyWall', 'LobbyWall', sill=False, k=0.85)
+    F.poly([(sa, g, ya + 0.01), (sb, g, ya + 0.01), (sb, back, ya + 0.01), (sa, back, ya + 0.01)], 'StoneTrim', 0.8)
+    if deep > 3:
+        for sg in (-1, 1):
+            F.slab(c + sg * 2.3 - 0.3, c + sg * 2.3 + 0.3, ya, y, back - 2.6, back - 2.0, 'StoneTrim', 'flr')
+            F.sheet([(c + sg * 3.3 - 0.7, ya), (c + sg * 3.3 + 0.7, ya), (c + sg * 3.3 + 0.7, ya + 2.6), (c + sg * 3.3 - 0.7, ya + 2.6)],
+                    back - 0.02, 'BronzeDark')
+        F.slab(c - 1.5, c + 1.5, ya, ya + 1.05, back - 1.3, back - 0.7, 'BronzeDark', 'flr')
+        F.slab(c - 1.6, c + 1.6, ya + 1.05, ya + 1.12, back - 1.4, back - 0.6, 'StoneTrim', 'flrt')
+        for x in (c - 2.8, c, c + 2.8):
+            F.poly([(x - 0.8, back - 0.6, y - 0.02), (x + 0.8, back - 0.6, y - 0.02), (x + 0.8, g + 0.6, y - 0.02), (x - 0.8, g + 0.6, y - 0.02)], 'GlowWarm')
     F.slab(sa, sb, y, y + 0.25, d - 0.18, d, 'BronzeDark', 'ftb' if q == 3 else 'f')
     if n:
         doors(F, q, o['c'], n, ya, d, w, h)
@@ -428,8 +440,8 @@ def twin_atrium(m, r, q):
         elif i == front:
             c, R, SPR, D = L / 2, 5.4, 15.2, 3.6
             arch = dict(c=c, w=2 * R, ya=0.2, yb=SPR + R, depth=D, glass='GlassDark', panes=(4, 5), frame=(0.55, 0.2), orders=2,
-                        bars=(8, 12), sill=False)
-            side = [dict(c=x, w=2.4, ya=0.2, yb=6.6, depth=0.8, glass='GlassDark', panes=(2, 2), frame=(0.3, 0.1), bars=(4, 4))
+                        bars=(8, 12), sill=False, open=4.4)
+            side = [dict(c=x, w=2.4, ya=0.2, yb=6.6, depth=0.8, glass='GlassDark', panes=(2, 2), frame=(0.3, 0.1), bars=(4, 4), open=3.1)
                     for x in (3.5, L - 3.5)]
             eyes = [dict(c=c + sg * 5.6, y=23.4, r=1.0, depth=0.5, glass='GlassDark', panes=(2, 2), frame=(0.25, 0.08), bars=(2, 2)) for sg in (-1, 1)]
             tablet = [dict(c=c, w=4.6, ya=23.0, yb=25.4, round=False, depth=0.1, glass=P, frame=(0.25, 0.08))] if fine else []
@@ -443,15 +455,14 @@ def twin_atrium(m, r, q):
             for x in (0.8, 6.2, L - 6.2, L - 0.8):
                 pilaster(F, q, x, PL, E0)
                 lantern(F, q, x, 3.1, -0.3)
-            hole = arch['hole']
             F.poly([(c - R, 0, 0.2), (c + R, 0, 0.2), (c + R, D, 0.2), (c - R, D, 0.2)], 'PavingBrick', 0.85)      # the porch floor
-            lobby(F, q, arch, 4.4, 3, 2.2, 2.6)
+            lobby(F, q, arch, 3, 2.2, 2.6, 4.0)
             F.slab(c - 3.7, c + 3.7, 3.5, 3.75, D - 2.0, D, 'BronzeDark', 'flrtb')                               # the canopy
             F.poly([(c - 3.4, D - 0.1, 3.49), (c + 3.4, D - 0.1, 3.49), (c + 3.4, D - 1.7, 3.49), (c - 3.4, D - 1.7, 3.49)], 'GlowWarm')
             for o in side:
-                lobby(F, q, o, 3.1, 1, 1.9, 2.4)
+                lobby(F, q, o, 1, 1.9, 2.4)
         elif L > 8:                                 # a wing: two shop arches, three windows a tier
-            shops = [dict(c=L * t, w=3.0, ya=0.2, yb=6.6, depth=0.7, glass='GlassDark', panes=(2, 2), frame=(0.3, 0.1), bars=(4, 4))
+            shops = [dict(c=L * t, w=3.0, ya=0.2, yb=6.6, depth=0.7, glass='GlassDark', panes=(2, 2), frame=(0.3, 0.1), bars=(4, 4), open=3.0)
                      for t in (0.27, 0.73)]
             pierce(F, q, SKIRT, ATR, S, shops + tier_windows((L * 0.18, L * 0.5, L * 0.82)), rust)
             if q < 2:
@@ -460,7 +471,7 @@ def twin_atrium(m, r, q):
                 pilaster(F, q, x, PL, E0)
             lantern(F, q, L / 2, 3.1, -0.3)
             for o in shops:
-                lobby(F, q, o, 3.0, 0)
+                lobby(F, q, o, 0)
         else:
             pierce(F, q, SKIRT, ATR, S, [], rust)
     if q >= 2:
@@ -486,8 +497,8 @@ def twin_east(m, F, q, strip, H, BASE):
     n, CAP, BEAM, c = 5, 7.7, 10.0, F.L / 2
     cs = [sa + 1.35 + k * (sb - sa - 2.7) / n for k in range(n + 1)]       # the pier pairs
     bays = [(cs[k] + cs[k + 1]) / 2 for k in range(n)]
-    door = [dict(c=bays[2], w=4.0, ya=0.2, yb=7.2, depth=0.8, glass='GlassDark', panes=(2, 2), frame=(0.35, 0.12), bars=(4, 5))] + \
-           [dict(c=bays[k], w=2.6, ya=0.2, yb=6.4, depth=0.7, glass='GlassDark', panes=(2, 2), frame=(0.3, 0.1), bars=(2, 4)) for k in (1, 3)]
+    door = [dict(c=bays[2], w=4.0, ya=0.2, yb=7.2, depth=0.8, glass='GlassDark', panes=(2, 2), frame=(0.35, 0.12), bars=(4, 5), open=3.3)] + \
+           [dict(c=bays[k], w=2.6, ya=0.2, yb=6.4, depth=0.7, glass='GlassDark', panes=(2, 2), frame=(0.3, 0.1), bars=(2, 4), open=3.1) for k in (1, 3)]
     blind = [dict(c=bays[k], w=2.6, ya=1.2, yb=6.4, depth=0.6, glass='GlassDark', panes=(2, 2), frame=(0.3, 0.1), bars=(2, 4), ledge=True) for k in (0, 4)]
     great = dict(c=c, w=8.0, ya=13.0, yb=28.6, depth=0.9, glass='GlassDark', panes=(4, 4), frame=(0.5, 0.18), orders=1, step=0.4, bars=(8, 10))
     eyes = [dict(c=c + sg * 5.6, y=27.0, r=0.8, depth=0.5, glass='GlassDark', panes=(2, 2), frame=(0.2, 0.08), bars=(2, 2)) for sg in (-1, 1)]
@@ -499,9 +510,9 @@ def twin_east(m, F, q, strip, H, BASE):
         m.wall(strip, SKIRT, H, S)
         m.cap(strip, H, 'Roof')
         return
-    lobby(F, q, door[0], 3.3, 2, 1.8, 2.5)
+    lobby(F, q, door[0], 2, 1.8, 2.5)
     for o in door[1:]:
-        lobby(F, q, o, 3.1, 1, 1.9, 2.4)
+        lobby(F, q, o, 1, 1.9, 2.4)
     F.slab(sa, sb, SKIRT, 0.2, df, 0.0, P, 'flr')                           # the floor
     F.poly([(sa, df, 0.2), (sb, df, 0.2), (sb, 0, 0.2), (sa, 0, 0.2)], 'PavingBrick', 0.85)
     for k, x in enumerate(cs):
