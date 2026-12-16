@@ -51,6 +51,8 @@ import { makeFacadeTextures, loadPbrTextures, PBR } from './FacadeTextures.js';
 import { BuildingBuilder, TileBuildingBuilder, BuildingHeights, createFacadeMaterials, releaseTileBuffers } from './Buildings.js';
 import { TileStreamer } from './TileStreamer.js';
 import { RoadNetwork, createRoadMaterial, RBIT, SolidBuf, deckTop, boxOf } from './RoadNetwork.js';
+import { createRoadRelief } from './RoadRelief.js';
+import { RoadPieces } from './RoadPieces.js';
 import { createWalkMaterial, walkStyle, LAWN, layoutLot, lotDetail, GroundDecals, treePits } from './Ground.js';
 import { GROUND } from './standard.js';
 import { Props } from './Props.js';
@@ -403,12 +405,20 @@ export class MapWorld {
       net: this.net, raster: this.raster, colliders: this.colliders, data, isLand: (x, z) => this.isLand(x, z), groundAt: (x, z) => this._groundAt(x, z),
       seed: PO.seed ?? 4242, streets: PO.streets || null, signStyle: PO.signStyle || null, trees: { ...VO, micro: this.micro, ...(this.edges && { max: (VO.max || MAX_TREES) + this.edges.plant.length }) },
       lights: LO, skipLamps: RS ? (st) => RS.lampless.has(st) : null, reach: o.reach || 1, lensReach: (o.farCull && o.farCull.lenses) || 0,
+      covers: !(o.roads && o.roads.relief), // (with the relief the covers are placed pieces: RoadPieces.js)
       kit: o.street ? o.street.kit : null, city: o.street ? o.street.city : null, lots: this.lots, plant: this.edges ? [...this.edges.plant, ...((this.verge && this.verge.plant) || [])] : this.verge && this.verge.plant, // (the tree line before the bare ground's: past the cap the last are left out)
     });
     this.group.add(this.props.build());
     if (RS) { this.roadside = RS; this.group.add(RS.build({ colliders: this.colliders, lampHeads: this.props.lampHeads })); }
     if (this.edges) this.group.add(this.edges.build(this.colliders));
     this._buildDecals();
+    // what stands in and lies on the street surface (RoadPieces.js): covers and inlets with roads.relief, leaves and
+    // grit with ground.litter
+    const RR = !!(o.roads && o.roads.relief), LT = !!(o.ground && o.ground.litter);
+    if (RR || LT) {
+      this.pieces = new RoadPieces({ net: this.net, raster: this.raster, groundAt: (x, z) => this._groundAt(x, z), trees: (this.props.trees && this.props.trees.placements) || [], parked: this.props.parked, covers: RR, litter: LT, reach: o.reach || 1 });
+      if (this.pieces.mesh) this.group.add(this.pieces.mesh);
+    }
     await tick();
 
     // ---- plugins: after the street furniture (e.g. a bridge superstructure that hangs deck lamps)
@@ -631,7 +641,9 @@ export class MapWorld {
     const R = this.opts.roads || {};
     this.mat = {
       ground, water, pond,
-      road: createRoadMaterial(T.asphalt, G.asphalt || null, { detail: R.detail !== false, freeway: R.freeway, wear: !!R.wear }),
+      // (relief: the street surface as a shape, RoadRelief.js; its layer is drawn on the GPU, so not without a renderer)
+      road: createRoadMaterial(T.asphalt, G.asphalt || null, { detail: R.detail !== false, freeway: R.freeway, wear: !!R.wear,
+        relief: R.relief && this.renderer ? createRoadRelief(this.renderer, { size: R.detail !== false ? 512 : 256 }) : null }),
       concrete: mic(this._makeConcreteMaterial(T, G.sidewalk), { layer: 'grain' }),
       // the sidewalks' own material (Ground.js; the detail tier), else they share the concrete
       walk: GO.walk && R.detail !== false ? mic(createWalkMaterial(T.pbr, GO.walk === true ? 'default' : GO.walk), { layer: 'grain' }) : null,
@@ -1528,6 +1540,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     if (this.waterfront) this.waterfront.update(dt, cameraPos, this.time, this.atmo);
     else this.mat.water.userData.u.uTime.value = this.time;
     this.props.update(dt, cameraPos, this.atmo.darkness, this.time, this._viewInfo(cameraPos));
+    if (this.pieces && cameraPos) this.pieces.update(dt, cameraPos);
     if (this.roadside) this.roadside.update(dt, cameraPos, this.atmo.darkness);
     if (this.edges) this.edges.update(this.atmo.darkness);
     if (this.farBuildings) this.farBuildings.update(this.atmo.windowGlow);

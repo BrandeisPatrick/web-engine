@@ -37,6 +37,7 @@
 //   lots                            car parks laid out in bays (MapWorld world.lots): the kit's lot lights stand on their
 //                                   head lines, its dumpsters and bins off their bays and aisles
 //   plant                           [[x, z, park kind]]: trees for the bare ground (Verge.js, standard section 8)
+//   covers                          false: no manhole or storm-drain decals (RoadPieces.js places covers and inlets)
 import * as THREE from 'three';
 import { RBIT, samplePolyline } from './RoadNetwork.js';
 import { pointInPoly, ringBounds, signedArea, mulberry32, hashStr, clamp } from './geom.js';
@@ -176,7 +177,8 @@ class FurnitureSet {
 const roadRule = (v, dflt) => (typeof v === 'function' ? v : v instanceof RegExp ? (name) => v.test(name) : () => dflt);
 
 export class Props {
-  constructor({ net, raster, colliders, data, isLand, groundAt, seed = 7, streets = null, signStyle = null, trees = null, lights = null, skipLamps = null, reach = 1, lensReach = 0, kit = null, city = null, lots = null, plant = null }) {
+  constructor({ net, raster, colliders, data, isLand, groundAt, seed = 7, streets = null, signStyle = null, trees = null, lights = null, skipLamps = null, reach = 1, lensReach = 0, kit = null, city = null, lots = null, plant = null, covers = true }) {
+    this.covers = covers; // false: no manhole or storm-drain decals (MapWorld: RoadPieces.js places covers and inlets)
     this.kit = kit; this.city = city; this.look = kit ? streetLook(city) : {}; // the city's look with the kit (StreetKit.js LOOKS)
     this.lots = lots || []; // car parks laid out in bays (MapWorld world.lots, Ground.js layoutLot): the kit's lot pieces keep off them
     this.net = net; this.raster = raster; this.colliders = colliders; this.data = data; this.isLand = isLand;
@@ -739,6 +741,7 @@ export class Props {
   }
   collide(x, y, z, hx, hz, h, kind = 3) { this.colliders.add(x - hx, y - 0.2, x + hx, y + h, z - hz, z + hz, kind); }
   decal(x, z, yaw, w, h, key) {
+    if (!this.covers && (key === 'manhole' || key === 'drain')) return;
     const e = 0.6, gx = (this.gy(x + e, z) - this.gy(x - e, z)) / (2 * e), gz = (this.gy(x, z + e) - this.gy(x, z - e)) / (2 * e);
     this.decals.push({ x, y: this.gy(x, z) + 0.05 + 0.012, z, yaw, w, h, a: key, nrm: [-gx, 1, -gz] });
   }

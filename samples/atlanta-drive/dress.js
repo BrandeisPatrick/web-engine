@@ -103,10 +103,12 @@ export async function atlantaWorld({ camera, S, desk, flag }) {
     spawn: { at: flag('pilot') ? { x: 265.6, z: 118, heading: Math.PI } : { x: 1155.5, z: 650, heading: -0.046 } },
     buildings: { style: { ...ATL_STYLE, designs } },
     pbrSize: S.atl.pbrSize,
-    roads: ATL_ROADS,
+    // ?pilot: the street surface as a shape (docs/PILOT.md "Road"; WORLD_STANDARD 10)
+    roads: flag('pilot') ? { ...ATL_ROADS, relief: true } : ATL_ROADS,
     verge: true, // grass or concrete beside every road, kerbed islands behind the exits' gores (WORLD_STANDARD 6)
     // sidewalk flags with granite kerbs and a brick band on the main streets, mown lawns, car parks in bays (WORLD_STANDARD 7)
-    ground: { walk: 'atlanta', lawn: true, lots: true },
+    // (?pilot: leaves in the gutters under the street trees, grit in the junctions' corners)
+    ground: { walk: 'atlanta', lawn: true, lots: true, ...(flag('pilot') && { litter: true }) },
     // the city past the streamed building tiles: a box per building, so the skyline and the blocks reach the horizon
     // at highway speed (world/FarBuildings.js)
     streaming: { far: true },
