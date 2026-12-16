@@ -102,4 +102,9 @@ export function planExits(k) {
       }
     }
   }
+  // no delineator in front of a guardrail (within 1.6 m of a module's line): the rail guides that edge, and a post laid
+  // before it (the kit's curve posts) stood 1 m in front of the island rail's terminal at John Wesley Dobbs Avenue's exit
+  const rails = items.filter((it) => /^guardrail/.test(it.p)).map((it) => { const L = meta[it.p].L * (it.sz || 1); return [it.x, it.z, -Math.sin(it.yaw) * L, -Math.cos(it.yaw) * L]; });
+  const onRail = (it) => rails.some(([ax, az, ex, ez]) => { const t = clamp(((it.x - ax) * ex + (it.z - az) * ez) / (ex * ex + ez * ez || 1), 0, 1); return (it.x - ax - ex * t) ** 2 + (it.z - az - ez * t) ** 2 < 1.6 * 1.6; });
+  for (let j = items.length - 1; j >= 0; j--) if (items[j].p === 'delineator' && onRail(items[j])) { items.splice(j, 1); counts.delineators--; }
 }

@@ -2142,7 +2142,7 @@ export class RoadNetwork {
   }
 
   footZone(R, streets, end) {
-    const pts = R.pts, pp = R.pp0, L = pp.L, nm = R.r.n || '', street = !/^(motorway|trunk)/.test(R.st.cls) && !R.st.link;
+    const pts = R.pts, pp = R.pp0, L = pp.L, nm = R.r.n || '', street = !/^(motorway|trunk)/.test(R.st.cls) && !R.st.link, main = this.cut && R.st.cls === 'motorway';
     const fp = end ? pts[pts.length - 1] : pts[0], fk = key(fp);
     const d = end ? pp.d[pp.d.length - 1] : pp.d[0];
     let last = -1;
@@ -2154,7 +2154,10 @@ export class RoadNetwork {
       streets.forEachNear(x, z, 0, (sg, t, lat) => {
         if (over || Math.abs(lat) > sg.hw) return;
         const G = sg.road;
-        if ((nm && (G.r.n || '') === nm) || (G.st.cls === 'motorway' && street)) return; // a street never lands on a freeway
+        // a street never lands on a freeway; with cuttings (standard 2.1c) a freeway's own bridge rides its deck over the
+        // street, raised with the freeway around it: a main line's bridge tag starting just short of a street it crosses
+        // (Atlanta's viaduct over Auburn Avenue, 15 m in) is no foot on that street (it lay on the ground, the street through it)
+        if ((nm && (G.r.n || '') === nm) || (G.st.cls === 'motorway' && street) || (main && !/^motorway/.test(G.st.cls) && !G.pts.some((p) => key(p) === fk))) return;
         if (gap > FOOT_GAP && G.st.base !== 'service') return;
         if (key([sg.ax, sg.az]) === fk || key([sg.bx, sg.bz]) === fk) {
           const l = Math.hypot(sg.bx - sg.ax, sg.bz - sg.az) || 1;
@@ -2257,7 +2260,10 @@ export class RoadNetwork {
         const paved = (sg, u) => { if (sg.road !== R && pastEnd(sg, xi, zi) === 0 && Math.abs(sg.ha + (sg.hb - sg.ha) * u - y) <= BRIDGE.drop) held = true; };
         this.deckHash.forEachNear(xi, zi, 0, paved); this.segHash.forEachNear(xi, zi, 0, paved);
         const f = (sg, u) => {
-          if (pastEnd(sg, x, z) > 0.5) return; // (a road's paving stops at its end)
+          // (a road's paving stops at its end; the deck's own, past its end, is no ground: across a mitred end the probe
+          // 0.75 m out lay 0.1 m past its first segment's start and left a 0.9 m crack at Atlanta's viaduct by Edgewood Avenue)
+          const pe = pastEnd(sg, x, z);
+          if (pe > 0.5 || (sg.road === R && pe > 0)) return;
           const h = sg.ha + (sg.hb - sg.ha) * u;
           if (h <= y + BRIDGE.drop) land = Math.max(land, h);
           else if (!sg.road.bridge || h - deckDepth(sg.road) < y + 1) held = true;
