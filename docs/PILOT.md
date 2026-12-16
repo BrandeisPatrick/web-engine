@@ -6,6 +6,8 @@ after weeks in which every city got a little better everywhere and no place look
 rule and goes to the rest of Atlanta, then to the other cities; what does not work is fixed or dropped here, where it
 is cheap.
 
+**Work stopped part-way on 16 December 2026.** What is built, what is not and what to do next: [HANDOFF.md](HANDOFF.md).
+
 **The bar.** The region looks as good as a good phone game and runs at a steady 30 frames a second on both tiers, a
 phone and a PC from the same link. Techniques a phone cannot run (hardware ray tracing, AI upscaling) are out. The
 budgets are `bench/budgets.json` as they stand: a phone's first download stays inside its 10 MB (Atlanta is at 9.92).
