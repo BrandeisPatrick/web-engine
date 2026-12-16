@@ -505,7 +505,9 @@ perf` uses.
 switch) at a place of your choosing needs something else: this loads the page once per variant and round with that
 variant's query, places the car at each view of a street-shots file (the chase camera, as played), freezes the loop
 and measures `bench()` (GPU-synchronised ms per frame) at the tier's bench size. The variants alternate over the
-rounds, so the machine's drift falls on all alike; every run is printed beside the medians. `--hide=<name>` measures
+rounds, so the machine's drift falls on all alike; every round is printed beside the rounds' median and lowest (when
+something else used the machine for part of the job, the lowest is the better figure: a disturbed round is only ever
+slower; the first run of this check had rounds 2 and 3 up to 6 ms over round 1). `--hide=<name>` measures
 each view again with the scene's objects of that name hidden: a part's own cost inside one page load, which is
 steadier than a difference between loads. Each load's JS heap after its views (collected first) is printed per
 variant: what the option holds in memory.
