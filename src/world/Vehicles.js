@@ -786,6 +786,7 @@ function buildBus(B, s, lod, livery = DEFAULT_BUS_LIVERY) {
 // 512 x 512 RGBA, 4 x 4 tiles of 128 px: RGB = albedo multiplier (64 = x1), A = height (bump). Tiles (aTex.x):
 //   0 paint flake   1 tread sipes   2 tyre sidewall lettering   3 disc machining   4 fluted lens   5 prismatic reflector
 //   6 seat fabric   7 plastic grain   8 licence plate             9 taxi sign face   10 orange peel (clear coat)
+//   11 sprayed bed liner   12 ribbed rubber (step pads, flaps)   13 perforated mesh (grille inserts)   14 leather grain
 // Mapped by the HD / mid geometry's aUv (box-mapped metres by default, explicit on wheels, plates, the sign) times
 // aTex.y (tiles per unit); read by createVehicleMaterial({ hd: true }). Built in plain JS (no DOM): Node and workers too.
 const FONT5x7 = {
@@ -854,7 +855,14 @@ export function getVehicleAtlas() {
     put(9, (u, v, x, y) => (x < 5 || x > 122 || y < 8 || y > 119 ? [12, 12, 12, 128] : w(x, y) ? [255, 255, 255, 128] : [22, 21, 18, 128]));
   }
   put(10, (u, v) => [64, 64, 64, Math.floor(255 * (0.55 * n3(u, v) + 0.45 * n1(u, v)))]);
-  for (const id of [11, 12, 13, 14, 15]) put(id, () => [64, 64, 64, 128]);
+  put(11, (u, v) => { const h = smoothstep(0.3, 0.7, 0.55 * n2(u, v) + 0.45 * n0(u, v)), k = 0.86 + 0.24 * h; return [64 * k, 64 * k, 64 * k, 255 * h]; }); // sprayed liner: pebbles
+  put(12, (u, v) => { const r = Math.abs(Math.sin(v * Math.PI * 4)), h = smoothstep(0.25, 0.6, r), k = 0.8 + 0.2 * h; return [64 * k, 64 * k, 64 * k, 255 * h]; }); // four ribs
+  put(13, (u, v) => { // holes in staggered rows (7 x 8: a hexagonal mesh), dark and sunk
+    const j = Math.floor(v * 8), x = ((u * 7 + (j & 1) * 0.5) % 1) - 0.5, y = (v * 8 - j) - 0.5, h = smoothstep(0.3, 0.42, Math.hypot(x, y * 0.875));
+    return [8 + 56 * h, 8 + 56 * h, 8 + 56 * h, 255 * h];
+  });
+  put(14, (u, v) => { const a = 1 - Math.abs(2 * n0(u, v) - 1), b2 = 1 - Math.abs(2 * n2(u, v) - 1), h = 0.6 * a + 0.4 * b2, k = 0.93 + 0.1 * h; return [64 * k, 64 * k, 64 * k, 255 * h]; }); // leather: creased pebbles
+  put(15, () => [64, 64, 64, 128]);
   const t = new THREE.DataTexture(D, N, N, THREE.RGBAFormat, THREE.UnsignedByteType);
   t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 4;
   t.colorSpace = THREE.NoColorSpace; t.needsUpdate = true; t.name = 'vehicle-atlas';
@@ -1916,9 +1924,10 @@ export function geometryBytes(g) {
 }
 const HD_TYPES = new Set(['sedan', 'hatchback', 'suv', 'pickup', 'minivan', 'police', 'taxi', 'police_sedan']);
 const _hdCache = new Map();
-/** HD ('hd') or mid ('mid') builders of a type (not cached: the packed geometry is, see hdGeometry). */
+/** HD ('hd'), mid ('mid') or driven-car ('player': a model's own level for it, else 'hd') builders of a type (not cached: the packed geometry is, see hdGeometry). */
 function hdBuild(type, level) {
   if (MODELS.has(type)) return MODELS.get(type)(level);
+  if (level === 'player') level = 'hd';
   const s = BASE[type] || BASE.sedan;
   if (!HD_TYPES.has(type)) { // vans / box truck / bus: the LOD-0 build, no separate glass
     const Bq = new PartBuilder();
@@ -1995,7 +2004,8 @@ const MODELS = new Map();
  * VEHICLE_TYPES, VEHICLE_HD_TYPES, makeVehicleGeometry (LOD 0 / 1 = its 'far' level) and makeVehicleParts know it.
  * @param {string} type
  * @param {{L: number, W: number, H: number, Hc: number, WB: number, wheelR: number, track: number, ohF: number}} spec
- * @param {(level: 'hd'|'mid'|'far') => any} build  fresh builders { B, G, I, wheels, calipers, pivots, reverse } per call
+ * @param {(level: 'hd'|'mid'|'far'|'player') => any} build  fresh builders { B, G, I, wheels, calipers, pivots, reverse } per call
+ *   ('player': the level drawn for the car the player drives, makeVehicleParts(type, { lod: 'player' }); the 'hd' one where a type has no other)
  */
 export function registerVehicleType(type, spec, build) {
   VEHICLE_SPECS[type] = spec;
@@ -2014,12 +2024,13 @@ export function registerVehicleType(type, spec, build) {
  * wheel about its local X, steer wheel + caliper about Y. body + interior + wheels + calipers use
  * createVehicleMaterial({ hd: true }); glass (windows, lenses) createVehicleMaterial({ glass: true, hd: true }). Merging every part
  * at its pivot gives makeVehicleGeometry(type, { lod: 'hd' }) (same triangles). Types outside VEHICLE_HD_TYPES:
- * the LOD-0 build as `body`, empty glass / interior, no wheels.
- * @param {string} type @param {{lod?: 'hd'}} [opts]
+ * the LOD-0 build as `body`, empty glass / interior, no wheels. lod 'player': the level a Blender car keeps for the
+ * car the player drives (VehicleModel.js: player.glb, loaded on request), the 'hd' level where there is none.
+ * @param {string} type @param {{lod?: 'hd'|'mid'|'player'}} [opts]
  */
 export function makeVehicleParts(type, opts = {}) {
   const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
-  const r = hdBuild(type, opts.lod === 'mid' ? 'mid' : 'hd');
+  const r = hdBuild(type, opts.lod === 'mid' || opts.lod === 'player' ? opts.lod : 'hd');
   const one = (B) => packGeometry([{ B }]), bw = (o) => (o ? Object.fromEntries(Object.entries(o).map(([k, B]) => [k, one(B)])) : null);
   const wheels = bw(r.wheels);
   const out = {
@@ -2151,7 +2162,7 @@ float vehId = floor( vTexP.z + 0.5 );
 vec2 vehGx = dFdx( vTexP.xy ), vehGy = dFdy( vTexP.xy );
 vec4 vehT = vehId > -0.5 ? vehTile( vehId, vTexP.xy, vehGx, vehGy ) : vehId < -1.5 ? vehLivery( -2.0 - vehId, vTexP.xy, vehGx, vehGy ) : vec4( 0.25, 0.25, 0.25, 0.5 );
 diffuseColor.rgb *= vehT.rgb * 4.0;
-float vehBs = vehId < -0.5 ? 0.0 : vehId < 0.5 ? 0.00003 : vehId < 1.5 ? 0.002 : vehId < 2.5 ? 0.0006 : vehId < 3.5 ? 0.0002 : vehId < 5.5 ? 0.0005 : vehId < 7.5 ? 0.00025 : vehId < 8.5 ? 0.0005 : 0.0;
+float vehBs = vehId < -0.5 ? 0.0 : vehId < 0.5 ? 0.00003 : vehId < 1.5 ? 0.002 : vehId < 2.5 ? 0.0006 : vehId < 3.5 ? 0.0002 : vehId < 5.5 ? 0.0005 : vehId < 7.5 ? 0.00025 : vehId < 8.5 ? 0.0005 : vehId < 10.5 ? 0.0 : vehId < 11.5 ? 0.0007 : vehId < 12.5 ? 0.0015 : vehId < 13.5 ? 0.001 : vehId < 14.5 ? 0.00018 : 0.0;
 float vehH = vehT.a * vehBs;
 vec2 vehPu = vTexP.xy * 0.15;
 float vehPeel = textureGrad( tVehAtlas, ( vec2( 2.0 ) + 0.0078125 + fract( vehPu ) * 0.984375 ) * 0.25, vehGx * 0.037, vehGy * 0.037 ).a * 0.00035 * vPaint;

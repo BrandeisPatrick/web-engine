@@ -376,7 +376,8 @@
     "files": [
      "samples/public/vehicles/pickup-crew/hero.glb",
      "samples/public/vehicles/pickup-crew/mid.glb",
-     "samples/public/vehicles/pickup-crew/far.glb"
+     "samples/public/vehicles/pickup-crew/far.glb",
+     "samples/public/vehicles/pickup-crew/player.glb"
     ]
    },
    "usedBy": [],
@@ -390,10 +391,10 @@
     "url": "https://github.com/BrandeisPatrick/web-engine",
     "creditsFile": "samples/public/vehicles/CREDITS.md"
    },
-   "bytes": 472080,
+   "bytes": 820168,
    "facts": {
     "type": "pickup-crew",
-    "levels": "hero.glb: 48158 triangles; mid.glb: 13792 triangles; far.glb: 1448 triangles",
+    "levels": "hero.glb: 47502 triangles; mid.glb: 13827 triangles; far.glb: 1447 triangles; player.glb: 57242 triangles",
     "triangles": 56151
    },
    "tags": [

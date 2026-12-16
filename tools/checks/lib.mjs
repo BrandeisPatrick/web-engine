@@ -10,7 +10,7 @@ import { CITY_PAGE, mapEdits } from '../map-edits.mjs';
 
 export { parseArgs, CITY_PAGE, mapEdits }; // (a city's designed-map edits: tools/map-edits.mjs)
 // the browser harness's helpers, for the checks (tools/ reaches test/browser through this file only: docs/bigmaps/layers.md)
-export { repoRoot, serveStatic, builtDist, launchChrome, headlessArgs, watchErrors, loadSample, pageTotals, formatTable };
+export { repoRoot, startVite, serveStatic, builtDist, launchChrome, headlessArgs, resolvePage, watchErrors, loadSample, pageTotals, formatTable };
 
 /** The output folder (and a sub-folder of it), created. */
 export function outDir(...sub) {
