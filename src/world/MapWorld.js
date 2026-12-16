@@ -235,6 +235,10 @@ export class MapWorld {
    *        clustered.update(atmo.camera) at the end of update() and forwards setSize(). Clustered mode needs
    *        `world.atmo.camera` (world.system({ camera }) sets it after load, or `atmosphere: { camera }`): without
    *        it the lamps do not light (warned once at night). setLightMode('pool' | 'clustered') switches at runtime.
+   * @param {{ regions: string[], tier?: 'desktop' | 'mobile', edge?: number }} [o.lightVolume]  the stored light of baked
+   *        regions (render/LightVolume.js, loaded only then; world.lightVolume): its code goes into three's light chunks
+   *        before the materials compile, its files are fetched at the first played frame, and until they arrive and
+   *        outside the baked boxes the light is the engine's own. Without the option nothing changes.
    * @param {object} [o.water]  { refraction: false | true | { strength, absorption, murk, foamDepth, maxDepth } }
    *        (Water.js WATER_REFRACTION_DEFAULTS). Refraction creates world.sceneCopy (render/SceneCopy.js, scale 0.5),
    *        attaches it to the bay mesh and the ponds (drawn after the opaque city from then on: renderOrder 1) and
@@ -397,6 +401,10 @@ export class MapWorld {
     P(0.86, 'Street furniture');
     const PO = o.props || {}, VO = o.vegetation || {};
     const LO = await this._initClustered(); // null unless o.lights.clustered
+    if (o.lightVolume) { // the stored light of baked regions: in the chunks before a material compiles
+      const M = await import('../render/LightVolume.js');
+      if (M.installLightVolumeChunks()) this.lightVolume = new M.LightVolume({ ...o.lightVolume, offset: this.offset });
+    }
     // the freeway kit (Roadside.js): its roads get no engine lamp poles, its own lights join the lamp pool
     const RS = o.roadside && o.roadside.kit ? new Roadside({ exits: !!o.verge, ...o.roadside, reach: o.reach || 1, net: this.net, raster: this.raster, raised: this.raised, walls: this.walls }) : null;
     this.props = new Props({
@@ -1525,6 +1533,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     }
     if (this.atmo.version !== this._timeVersion) this._applyTime();
     if (cameraPos) this.atmo.update(cameraPos);
+    if (this.lightVolume) { if (dt > 0) this.lightVolume.load(); this.lightVolume.update(this.atmo); } // (its files: once, after the first played frame)
     if (this.waterfront) this.waterfront.update(dt, cameraPos, this.time, this.atmo);
     else this.mat.water.userData.u.uTime.value = this.time;
     this.props.update(dt, cameraPos, this.atmo.darkness, this.time, this._viewInfo(cameraPos));

@@ -5,23 +5,20 @@
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { execFileSync } from 'node:child_process';
 import { repoRoot } from './lib.mjs';
 
 /** The views (bake frame): a car pose for the chase camera, or a camera on foot (heights above the ground). */
-export const VIEWS = {
-  shops: { car: [265.6, 205, 178] },
-  cross: { car: [345, 100.5, 270] },
-  walk: { cam: [276.5, 1.7, 215], look: [275.5, 1.2, 300], fov: 62 },
-  'tower-foot': { cam: [262, 1.7, 150], look: [292, 9, 184], fov: 62 },
-};
-
 // ------------------------------------------------------------------------------------------------ in the page
 /* eslint-disable no-undef */
 export async function install(port) {
   const THREE = await import(performance.getEntriesByType('resource').map((x) => x.name).find((u) => /\/deps\/three\.js/.test(u)));
   const h = window.__sample, game = h.game, E = h.engine, R = E.renderer, gl = R.getContext(), scene = E.scene, cam = E.camera, world = game.world, postfx = game.postfx;
-  const put = async (name, buf) => { const r = await fetch(`http://127.0.0.1:${port}/put?name=${name}`, { method: 'POST', body: buf }); if (!r.ok) throw new Error(`put ${name}`); };
+  const put = async (name, buf) => { // in parts of 32 MB (the browser's debugging pipe carries a request's body as one string)
+    const u8 = buf instanceof ArrayBuffer ? new Uint8Array(buf) : new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength), PART = 1 << 25;
+    for (let at = 0; at === 0 || at < u8.length; at += PART) { const r = await fetch(`http://127.0.0.1:${port}/put?name=${name}${at ? '&append=1' : ''}`, { method: 'POST', body: u8.subarray(at, at + PART) }); if (!r.ok) throw new Error(`put ${name}`); }
+  };
   const U = { mode: { value: 0 }, tex: { value: null }, sunDir: { value: new THREE.Vector3() }, sunE: { value: new THREE.Vector3() } };
   const DECL = `
 uniform int engineRefMode; uniform highp sampler2D engineRefTex; uniform vec3 engineRefSunDir; uniform vec3 engineRefSunE;
@@ -253,6 +250,7 @@ if ( engineRefMode == 1 ) {
     return { sunDir: d.toArray(), sunE: sun.color.clone().multiplyScalar(sun.intensity).toArray(), envIntensity: scene.environmentIntensity ?? 1, hemiSky: A.hemi.color.clone().multiplyScalar(A.hemi.intensity).toArray(), hemiGround: A.hemi.groundColor.clone().multiplyScalar(A.hemi.intensity).toArray(), hours: A.hours, sunEl: A.sunEl * 180 / Math.PI };
   };
   const openPlane = () => { // the game's own light on a grey plane 700 m up, nothing above it
+    const lv = world.lightVolume, was = lv && lv.enabled; if (was) lv.enabled = false; // (the engine's own light: no stored box reaches up there)
     const g = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x808080, roughness: 1, metalness: 0 }));
     g.position.set(cam.position.x, cam.position.y + 700, cam.position.z); g.receiveShadow = false; g.frustumCulled = false; scene.add(g); g.updateMatrixWorld(true);
     if (postfx.syncGBuffer) postfx.syncGBuffer();
@@ -261,6 +259,7 @@ if ( engineRefMode == 1 ) {
     const c2 = new THREE.PerspectiveCamera(30, 1, 0.5, 100); c2.position.copy(g.position); c2.position.y += 12; c2.up.set(0, 0, -1); c2.lookAt(g.position); c2.updateMatrixWorld(true);
     probe(c2, 32, 32); const P = probe(c2, 32, 32), i = (16 * 32 + 16) * 4, alb = [P[3][i], P[3][i + 1], P[3][i + 2]];
     scene.remove(g); g.geometry.dispose(); g.material.dispose(); chained.delete(g.material);
+    if (was) { lv.enabled = true; lv.update(game.atmo); }
     return { wrote: P[0][i + 3], albedo: alb, direct: [0, 1, 2].map((k) => P[4][i + k] * Math.PI / alb[k]), indirect: [0, 1, 2].map((k) => P[5][i + k] * Math.PI / alb[k]), normal: [P[1][i], P[1][i + 1], P[1][i + 2]] };
   };
   const frames = (n, dt = 0) => { for (let i = 0; i < n; i++) E.renderFn(scene, cam, dt); };
@@ -273,10 +272,15 @@ if ( engineRefMode == 1 ) {
       const o = world.offset;
       if (v.car) { game.placeCar(v.car[0] - o.x, v.car[1] - o.z, -v.car[2] * Math.PI / 180); game.rig.snap(); return; }
       const s = game.start; game.placeCar(s.x, s.z, s.h); game.rig.snap();
+      if (!v.cam) return; // { start: true }
       const gy = (x, z) => Math.max(0, world.getGroundHeight(x - o.x, z - o.z) || 0);
       const at = [v.cam[0] - o.x, gy(v.cam[0], v.cam[2]) + v.cam[1], v.cam[2] - o.z], to = [v.look[0] - o.x, gy(v.look[0], v.look[2]) + v.look[1], v.look[2] - o.z];
-      cam.lookAt = function () { cam.position.set(...at); cam.fov = v.fov; cam.updateProjectionMatrix(); Object.getPrototypeOf(cam).lookAt.call(cam, ...to); };
+      cam.lookAt = function () { cam.position.set(...at); cam.fov = v.fov || 62; cam.updateProjectionMatrix(); Object.getPrototypeOf(cam).lookAt.call(cam, ...to); };
     },
+    /** Resolves when the page's stored light has arrived: its regions' names, bytes fetched and bytes on the GPU; null when the page has none. */
+    async storedReady() { const lv = world.lightVolume; if (!lv) return null; await lv.load(); return { regions: lv.loaded.map((r) => `${r.name}-${r.tier} ${r.nx}x${r.nz}x${r.layers}`), ...lv.stats }; },
+    /** The page's stored light (world.lightVolume) on or off, the game running; false when the page has none. */
+    stored(on) { const lv = world.lightVolume; if (!lv) return false; lv.enabled = on; h.resume(); return true; },
     /** Stop the loop on the settled frame; the patched programs compile here. */
     async hold() {
       h.freeze(); cam.updateMatrixWorld(true);
@@ -327,13 +331,13 @@ if ( engineRefMode == 1 ) {
       return { cam: camInfo, tris: cap.n, seen: cap.total, firstPass: first, draws: cap.drawn, mats: cap.names, notes: [...cap.notes], ms: Math.round(performance.now() - t0) };
     },
     /**
-     * For a bake: at each of n even steps from the sun's rise to its set, where the sun stands and the game's light on
-     * an open flat plane (`open`, as light() gives it), the clock put back; the sun's model, the map's offset and the
+     * For a bake: at each of n even steps from the sun's rise to its set, where the sun stands (`sunAt`; `sunDir`: the key light, the moon or a
+     * twilight key when it is not the sun) and the game's light from the sky on an open flat plane (`open.indirect`), the clock put back; the sun's model, the map's offset and the
      * ground's lowest and highest point over a box [x0, z0, x1, z1] (bake frame).
      */
     bakeInfo(n, box) {
       const A = game.atmo, h0 = A.hours, M = A.sunModel, hours = [], o = world.offset, g = [Infinity, -Infinity];
-      for (let i = 0; i < n; i++) { A.setTime(M.rise + (M.set - M.rise) * i / (n - 1)); hours.push({ ...lights(), sunAt: A.sunDir.toArray(), open: openPlane() }); }
+      for (let i = 0; i < n; i++) { A.setTime(M.rise + (M.set - M.rise) * i / (n - 1)); hours.push({ ...lights(), sunDir: A.lightDir.toArray(), sunAt: A.sunDir.toArray(), open: openPlane() }); }
       A.setTime(h0);
       for (let z = box[1]; z <= box[3]; z += 4) for (let x = box[0]; x <= box[2]; x += 4) { const y = world.getGroundHeight(x - o.x, z - o.z) || 0; if (y < g[0]) g[0] = y; if (y > g[1]) g[1] = y; }
       return { hours, sun: { rise: M.rise, set: M.set }, off: [o.x, o.z], ground: g };
@@ -421,6 +425,32 @@ export function buildSky(raw, SW, SH, L) {
   return { sky, sunE, discE: disc.map((v) => v * L.envIntensity), openSky: up, brightest };
 }
 
+/** A packed region (light-bake.mjs pack) from its files: `base` is the path without `-<tier>.json`. */
+export function readVolume(base, tier) {
+  const head = JSON.parse(fs.readFileSync(`${base}-${tier}.json`, 'utf8'));
+  return { ...head, texels: new Uint8Array(zlib.gunzipSync(fs.readFileSync(path.join(path.dirname(base), head.data)))) };
+}
+
+/**
+ * The stored light as render/LightVolume.js's shader reads it, on the CPU (a check of the store, not of the shader): at
+ * p (bake frame) for a face looking along n at `hours`. { k: 0 outside .. 1 inside the box, seen: the share of the open
+ * sky's light the face sees, sky: what is not sky sends back of the sky's light (a share of it, for a face that sees
+ * none), sun: the same of the sun's, as radiance per unit of its irradiance, leaning by the hour }.
+ */
+export function volumeLight(v, p, n, hours, { edge = 32, reach = 0.5, far = 0 } = {}) { // far: 2 for a tree's leaves and bark, as the shader
+  const gx = (p[0] - v.box[0]) / v.cell, gz = (p[2] - v.box[1]) / v.cell, cl = (x, a, b) => Math.min(b, Math.max(a, x));
+  let k = edge > 0 ? cl(Math.min(gx, v.nx - 1 - gx, gz, v.nz - 1 - gz) * v.cell / edge, 0, 1) : 1; k = k * k * (3 - 2 * k);
+  if (!(k > 0)) return { k: 0, seen: 1, sky: 0, sun: 0 };
+  const x = cl(gx + n[0] * (reach + far / v.cell), 0, v.nx - 1), z = cl(gz + n[2] * (reach + far / v.cell), 0, v.nz - 1), l = cl(Math.log(Math.max((p[1] + (reach ? 0.25 + far : 0) * n[1] - v.y0 - v.lift) / v.rise + 1, 0.01)) / Math.log(v.base), 0, v.layers - 1);
+  const x0 = Math.min(v.nx - 2, Math.floor(x)), z0 = Math.min(v.nz - 2, Math.floor(z)), l0 = Math.min(v.layers - 2, Math.floor(l)), fx = x - x0, fz = z - z0, fl = l - l0, t = new Float64Array(8), half = v.nx * v.nz * v.layers * 4;
+  for (let c = 0; c < 8; c++) { const w = (c & 1 ? fx : 1 - fx) * (c & 2 ? fz : 1 - fz) * (c & 4 ? fl : 1 - fl), i = (((l0 + (c >> 2)) * v.nz + z0 + ((c >> 1) & 1)) * v.nx + x0 + (c & 1)) * 4; for (let j = 0; j < 4; j++) { t[j] += w * v.texels[i + j] / 255; t[4 + j] += w * v.texels[half + i + j] / 255; } }
+  const qx = n[0] * n[0], qz = n[2] * n[2], side = 0.5 * (qx * (n[0] > 0 ? t[1] : t[2]) + qz * (n[2] > 0 ? t[3] : t[4])) / Math.max(qx + qz, 1e-4), seen = cl(side + n[1] * (n[1] > 0 ? t[0] - side : side), 0, 1);
+  const m = v.sun.length - 1, f = cl((hours - v.day[0]) / (v.day[1] - v.day[0]), 0, 1) * m, a = Math.min(m - 1, Math.floor(f)), u = f - a;
+  let sky = 0, sun = 0, ln = 1;
+  for (let j = 0; j < 3; j++) { const c = v.lo[j] + v.range[j] * t[5 + j]; sky += c * v.sky[j]; sun += c * (v.sun[a][j] * (1 - u) + v.sun[a + 1][j] * u); ln += (v.lean[a][j] * (1 - u) + v.lean[a + 1][j] * u) * n[j]; }
+  return { k, seen, sky: Math.max(0, sky), sun: Math.max(0, sun) * Math.max(0, ln) };
+}
+
 /** The tracer, built on demand into `dir` (clang++): its path. */
 export function tracer(dir) {
   const bin = path.join(dir, 'trace'), src = path.join(repoRoot, 'tools/checks/light-ref-trace.cpp');
@@ -435,7 +465,7 @@ export async function serve(root) {
     const u = new URL(req.url, 'http://x'), name = path.basename(u.searchParams.get('name') || '');
     res.setHeader('Access-Control-Allow-Origin', '*'); res.setHeader('Access-Control-Allow-Headers', '*'); res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
     if (req.method === 'OPTIONS') { res.end(); return; }
-    if (u.pathname === '/put') { const w = fs.createWriteStream(path.join(at.job, name)); req.pipe(w); w.on('finish', () => res.end('ok')); return; }
+    if (u.pathname === '/put') { const w = fs.createWriteStream(path.join(at.job, name), { flags: u.searchParams.get('append') ? 'a' : 'w' }); req.pipe(w); w.on('finish', () => res.end('ok')); return; }
     const f = [path.join(at.job, name), path.join(root, name)].find((p) => fs.existsSync(p));
     if (!f) { res.statusCode = 404; res.end(); return; }
     fs.createReadStream(f).pipe(res);
