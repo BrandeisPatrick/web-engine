@@ -1,6 +1,38 @@
 # Changelog
 
 ## Unreleased
+- The pilot's landmark: Atlanta's twin tower (`tower-twin`) is rebuilt to be seen from its sidewalk. Its street
+  fronts, base and crowns were designed after reading public descriptions and looking at openly licensed photographs
+  (the sources and what was taken from them, in words, are in the notes of `tools/blender/landmarks/atlanta.py`,
+  section 3; nothing is traced or copied and the model carries no name or lettering of the building). West street: an
+  entrance front set back between two wings, one great round arch from the ground in two stepped orders with gridded
+  glass, a porch 3.6 m deep with three double bronze doors (posts, stiles, kick plates, brass pulls) under a canopy,
+  a lit lobby behind them (a room 4 m deep with a desk, columns and ceiling lights; no pane is drawn in the doors),
+  pilasters on plinth blocks, lanterns, rusticated courses cut on the stone tile's own joints, shop arches and side doors with rooms behind them,
+  two tiers of tall arched windows, round windows, an entablature and a cornice. Avenue side: an open loggia of
+  paired piers with a brick floor, lit ceiling panels and lanterns in front of arched doorways, a great window above.
+  Shafts: the punched windows are real openings 0.35 m deep up to the first belt (75 m), the tile above. Crowns: on
+  each shaft a set-back open pavilion of square piers and arches with a lit core, corner turrets, a pyramid and a
+  finial, over a parapet with a grille frieze and a plain band that carries the tower's invented name.
+  New in the landmark tools: `Front` (mesh.py), a wall line with real openings (reveals, mouldings, stepped orders,
+  mullions, V-jointed courses); a fourth level, `detail`, for a landmark seen from its sidewalk (`detail=<budget>` in
+  its record; `tools/cluster-lod.mjs` builds the desktop's dense hierarchy from it); a night layer kept to the tiles a
+  city names (`LIT.tiles`; Atlanta: the plain tile's glow cell, so lobbies, lanterns and crowns light at night and
+  every window stays as it was). A place in names.json can hang its crown name under a height (`records.top`).
+  `tools/checks/shots.mjs --ms=N` times each view.
+  The desktop draws the detail level (22,197 triangles, `tower-twin-dense.clod.glb`, 519,988 bytes); the phone the
+  hierarchy of a rebuilt near level (4,603 triangles, 81 fewer than before: the porch, the doors, the lobby room, the
+  loggia and the crowns, with the stone tile's painted joints and panes in place of the cut courses, mullions,
+  mouldings and deep shaft windows). Landmark files a phone fetches: 1,448,336 to 1,439,380 bytes; the desktop's
+  1,746,848 to 2,121,944. Frame cost, the old tower and the new by turns, three page loads each, the median of seven
+  runs a load (`tools/checks/pilot-landmark/ab-foot.sh`; `?pilot`, no traffic): desktop at 2268x1473, at the tower's
+  foot 12.13, 12.10, 12.57 to 12.55, 12.29, 12.42 ms, at the entrance 14.10, 15.11, 14.13 to 14.29, 14.25, 14.59 ms,
+  the bench view `downtown` 13.47, 18.33, 13.12 to 12.86, 12.65, 12.55 ms; phone tier at 1280x720, foot 3.02, 3.09,
+  3.08 to 3.05, 4.08, 3.12 ms, entrance 3.81, 3.82, 3.83 to 4.03, 6.02, 3.88 ms, `downtown` 3.12, 3.11, 3.09 to
+  3.09, 5.11, 3.12 ms (the second page load of the new tower on the phone tier and of the old on the desktop were
+  disturbed; the entrance on the phone tier is not settled: one clean load is 0.05 ms over, one 0.2). Not done:
+  `npm run perf` itself was not run, the full `npm test` was not run on the last commit, and the glow lights no
+  ground or wall around it (it is emissive only).
 - The pilot region (docs/PILOT.md): one part of downtown Atlanta, Peachtree Street from Andrew Young International
   Boulevard to the park, is finished first on both tiers before anything is spread over a city. `atlanta-drive/?pilot`
   starts there; its fixed views are `tools/checks/data/atlanta-pilot-cars.json` and `atlanta-pilot-shots.json`.

@@ -312,7 +312,11 @@ Loads a city page once (desktop tier, 1280 x 800, no traffic, every tile loaded;
 `--stream`: the tiles streamed round the camera as in play, with the far city's boxes) and takes one picture per shot. A
 shot is `{ "name", "cam": [x, height, z], "look": [x, height, z], "fov", "far", "top" }`, heights above the ground;
 each city's list is `tools/checks/data/<city>-shots.json` (a view straight down, an oblique, a few street views).
-`--minimap` also saves the whole corner map; `--query` adds page flags (`&t=13` for midday). Sample:
+`--minimap` also saves the whole corner map; `--query` adds page flags (`&t=13` for midday). `--ms=N` also times
+each view after its picture: N runs of 24 frames as played (the harness's `bench`), printed as the median and the runs
+(`ms tower-foot 12.42 (12.26 12.55 12.39 12.29 12.87 12.42 12.48)`). That is a measurement: main queue, under
+`quiet.sh`, at a bench size (`--size=2268x1473`, or `--quality=mobile --size=1280x720`), two commits compared by
+alternating page loads (`tools/checks/pilot-landmark/ab-foot.sh` does it for the pilot's tower). Sample:
 
 ```text
 shot ellis 243 draws 2829735 triangles
