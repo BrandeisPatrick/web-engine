@@ -251,13 +251,15 @@ function routeSetup({ sec, scale, highway, probe }) {
     legs.push(dense(pts.slice(1).map(([bx, bz, , , off], k) => [pts[k][0], pts[k][1], bx, bz, off, 1, 0])));
   } else {
     // the freeway: oneway motorway (else trunk) ways joined end to start, the straightest on (a ramp only where the main
-    // line ends), each chain from a way nothing leads into
+    // line ends). Start a chain where no other main carriageway leads in.
+    // A ramp can feed the first section at either edge of a connected map.
     const cls = W.data.roads.some((r) => r && r.c === 'motorway' && r.o) ? 'motorway' : 'trunk';
     const FW = W.data.roads.filter((r) => r && r.p && r.p.length > 1 && r.o && (r.c === cls || r.c === `${cls}_link`));
-    const from = new Map(), ends = new Set();
-    FW.forEach((r, i) => { const k = K(...r.p[0]); if (!from.has(k)) from.set(k, []); from.get(k).push(i); ends.add(K(...r.p.at(-1))); });
+    const from = new Map();
+    FW.forEach((r, i) => { const k = K(...r.p[0]); if (!from.has(k)) from.set(k, []); from.get(k).push(i); });
     const near = (p) => { const o = []; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const j of from.get(K(p[0] + a, p[1] + b)) || []) if (Math.hypot(FW[j].p[0][0] - p[0], FW[j].p[0][1] - p[1]) < 1.5) o.push(j); return o; };
-    const lead = new Set(); FW.forEach((r) => { for (const j of near(r.p.at(-1))) lead.add(j); });
+    const lead = new Set();
+    for (const r of FW) if (r.c === cls) for (const j of near(r.p.at(-1))) lead.add(j);
     const obs = W.edges ? [...W.edges.closures, ...W.edges.spots] : []; // closures and work-zone drums (world frame)
     const cand = [];
     FW.forEach((r0, i0) => {
