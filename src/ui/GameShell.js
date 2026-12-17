@@ -146,7 +146,8 @@ canvas.ui-shell-veil.paused{filter:blur(.6vmax) brightness(.55);transform:scale(
   .ui-shell-card:has(>.ui-shell-side){width:min(760px,100%);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.45fr);
     grid-template-rows:repeat(7,auto) minmax(0,1fr);column-gap:26px;align-content:start}
   .ui-shell-card:has(>.ui-shell-side)>*{grid-column:1}
-  .ui-shell-card>.ui-shell-side{grid-column:2;grid-row:1/-1;min-height:0;overflow:auto;margin:0;padding-right:2px}
+  /* Leave room for the switch's extended touch target. */
+  .ui-shell-card>.ui-shell-side{grid-column:2;grid-row:1/-1;min-height:0;overflow:auto;margin:0;padding-right:6px}
   .ui-shell-side>.ui-shell-rows{margin-top:0}
 }
 `;
@@ -395,7 +396,8 @@ export class GameShell {
   addSelect(key, label, options, { start = false } = {}) {
     this.settings.define(key, options[0][0]);
     if (!options.some(([v]) => v === this.settings.get(key))) this.settings.set(key, options[0][0]);
-    for (const rows of start ? [this.rows, this.startSide().firstChild] : [this.rows]) {
+    // The game can prepend its own controls (for example the car picker) before the settings.
+    for (const rows of start ? [this.rows, this.startSide().querySelector(':scope > .ui-shell-rows')] : [this.rows]) {
       const row = this._row(label, rows), sel = document.createElement('select'), id = `ui-shell-${key}${rows === this.rows ? '' : '-start'}`;
       sel.id = id; row.querySelector('label').htmlFor = id;
       for (const [v, t] of options) sel.append(new Option(t, v));
@@ -408,7 +410,7 @@ export class GameShell {
 
   /**
    * The start card's side column (created on first use, above the start button; the right column on a phone held
-   * sideways): a game's own choices go here (addSelect's `start`; a `.ui-shell-rows` is its first child).
+   * sideways). A game can add its own choices before or after the settings in `.ui-shell-rows`.
    * @returns {HTMLElement}
    */
   startSide() {

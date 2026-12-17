@@ -15,7 +15,26 @@ const CSS = `
 .at-compass{display:inline-flex;width:20px;height:20px;border-radius:50%;border:1px solid rgba(255,255,255,.25);position:relative}
 .at-compass i{position:absolute;left:50%;top:2px;width:2px;height:7px;margin-left:-1px;background:${ACCENT};border-radius:1px;transform-origin:50% 8px}
 .at-credit{position:fixed;left:50%;bottom:max(4px,env(safe-area-inset-bottom));transform:translateX(-50%);font-size:9px;letter-spacing:.08em;color:var(--ui-dim);opacity:.7;pointer-events:none;white-space:nowrap}
-body.at-touch .at-street{left:auto;right:calc(max(14px,env(safe-area-inset-right,0px)) + 72px);transform-origin:100% 0;transform:scale(calc(var(--ui-scale) * 1.25))}
+/* Keep MAP beside the minimap. A long cross street can occupy the rest of the top edge up to Pause. */
+body.at-touch{--at-map-factor:1;
+  --at-map-left:calc(max(var(--ui-gutter),env(safe-area-inset-left,0px)) + var(--at-map-width) * var(--at-map-factor) + 12px);
+  --at-street-right:calc(max(14px,env(safe-area-inset-right,0px)) + 72px)}
+body.at-touch .cmap-btn{left:var(--at-map-left)}
+body.at-touch .at-street{left:auto;right:var(--at-street-right);transform-origin:100% 0;transform:scale(calc(var(--ui-scale) * 1.25));
+  max-width:calc((100vw - var(--at-map-left) - 44px - 12px - var(--at-street-right)) / (var(--ui-scale) * 1.25))}
+body.at-touch .at-street :is(.name,.cross){white-space:normal;text-wrap:balance;overflow-wrap:anywhere}
+@media(max-width:740px){body.at-touch .at-street .cross{letter-spacing:.06em}}
+/* Short screens: leave space for the steering pad and use the compass in the map.
+   RST ends 145px from the top and GAS starts 156px from the bottom. Keep a 34px gap. */
+@media(max-height:356px){
+  body.at-touch{--at-map-factor:.75}
+  body.at-touch .cm-wrap{transform:scale(calc(var(--ui-scale) * var(--at-map-factor)))}
+  body.at-touch .city-clock{font-size:14px}
+  body.at-touch .at-street{padding:5px 9px}
+  body.at-touch .at-street .row{display:none}
+  body.at-touch .at-gas{translate:0 clamp(0px,calc(335px + env(safe-area-inset-top,0px) + env(safe-area-inset-bottom,0px) - 100dvh),56px)}
+}
+@media(max-height:312px){body.at-touch{--at-map-factor:.63}body.at-touch .city-clock{font-size:15px}}
 body.at-touch .at-speed{right:auto;left:50%;transform-origin:50% 100%;transform:translateX(-50%) scale(calc(var(--ui-scale) * 1.4))}
 body.at-touch .at-credit{display:none}
 `;
@@ -39,7 +58,13 @@ export class HUD {
     this.needle = el('i', '', el('span', 'at-compass', row));
     this.dir = el('span', '', row, 'N');
     if (flag('profile')) this.fps = el('span', 'ui-num', row, '');
-    this.minimap = cityMinimap({ layer: L, world, corner: touch ? 'tl' : 'bl', size: touch ? 150 : 200 });
+    const size = touch ? 150 : 200;
+    this.minimap = cityMinimap({ layer: L, world, corner: touch ? 'tl' : 'bl', size });
+    // The touch map button belongs to the document, outside the scaled HUD layer.
+    if (touch) {
+      L.onScale((scale) => document.body.style.setProperty('--at-map-width', size * scale + 'px'));
+      input.touch.get('gas')?.el.classList.add('at-gas');
+    }
     this.speed = new Panel({ parent: L, corner: 'br', className: 'at-speed' }).add(new Readout({ label: 'SPEED', value: '0', unit: 'km/h' }));
     el('div', 'at-credit', L.el, 'Map © OpenStreetMap contributors');
     this.flash = new Flash({ parent: L });

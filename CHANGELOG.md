@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- On touchscreens Atlanta places MAP beside the minimap and wraps long street names. Short
+  screens use the minimap's compass and leave room between the accelerator and reset buttons.
+- City start cards keep the time selector outside the car choices. On narrow phones all four
+  Atlanta cars fit in two rows.
 - The Atlanta pilot adds the Rondelle and Whitlock lobbies, furnished shop windows, a cinema, open
   parking decks, Woodruff Park's fountain, transit stops and fittings along the Connector. The Asset
   Library has 22 reusable pieces under `/assets/?q=peachtree+pilot`. The optional lighting maps

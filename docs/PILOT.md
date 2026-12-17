@@ -131,6 +131,18 @@ limits and accepted baseline are unchanged. Against the older regular Atlanta re
 the six reference pictures still exceed the image tolerance. A real phone and owner review are needed
 before extending the changes beyond the pilot.
 
+The five differences trace to the shared bridge fix in `70a1ed4c`. The old `RoadNetwork.footZone`
+treated the Connector's bridge over Auburn and Edgewood as a ramp landing on a street. Correcting
+that crossing changes the deck and the distribution of parked cars, including downtown. In an isolated
+browser comparison, using only the old landing rule made all six original views fall inside the
+image tolerance. Keep the crossing raised. The gate in `test/world-bridges.mjs` checks it.
+
+On the same Mac, the 13 fixed driving views at the city's hour and at night took at most 4.01 ms
+on the mobile tier and 16.92 ms on desktop with the pilot enabled. Each reading is the median of five
+24-frame runs with other automated browsers idle. Concurrent browser jobs pushed ten desktop views above
+20 ms in a separate run. The mobile tower entrance (`entrance-walk`) took 3.84 ms in low sun and
+4.07 ms at night across three fresh loads.
+
 The pickup completed the 1.27 km loop on both tiers at the signed 25 mph, with no impacts,
 falls or bottoming out. At the checker's usual 22 m/s (49 mph) it runs wide on the bend and
 at the lights on Auburn. Keep the higher speed for the freeway check. Changing the test driver's

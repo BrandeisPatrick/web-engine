@@ -15,10 +15,10 @@
 //   6. landscape: true on a 375 x 812 touch screen: the turn-sideways notice covers everything and play pauses under it;
 //      turned to 812 x 375 the notice goes and play resumes; a game the player paused stays paused through a turn.
 //   7. a city (atlanta-drive, the kit's GameShell) on a phone held sideways, touch, a notched phone's safe-area insets,
-//      at 844 x 390, 667 x 375, 740 x 360 and 932 x 430: Play and Resume show without scrolling, the start card says the
-//      game has sound, the start tap asks for fullscreen and the landscape lock; in play the HUD panels, the touch
-//      controls and the pause button do not overlap and stay inside the safe area, the touch buttons are at least 44 px,
-//      RST is 30 px or more from GAS and from the pause button, the HUD text is at least 7 px; the pause card's targets
+//      at 844 x 390, 568 x 320, 667 x 375, 740 x 360 and 932 x 430. The car and time controls fit on the small start card.
+//      Play and Resume show without scrolling. The start tap asks for fullscreen and a landscape lock. The HUD, touch
+//      controls and the pause button stay inside the safe area, clear of one another and of Peachtree's long label.
+//      The touch buttons are at least 44 px. RST is 30 px or more from GAS and pause. HUD text is at least 7 px. Pause targets
 //      are at least 44 px tall. The city kit's "Time of day" (samples/shared/city-game.js): a select on the start card and
 //      on the pause card with the six choices and a "Clock running" switch; a pick moves the hour (night: the lamps
 //      on, the moon up), is saved, and a reload with ?t=noon shows noon (the link wins) with the saved pick kept.
@@ -273,9 +273,16 @@ try {
       const safe = { x: parseFloat(ps.paddingLeft), y: parseFloat(ps.paddingTop), r: innerWidth - parseFloat(ps.paddingRight), b: innerHeight - parseFloat(ps.paddingBottom) };
       p.remove();
       const sh = window.__sample.shell, name = (e) => e.textContent.trim() || 'stick';
-      const controls = [...document.querySelectorAll('.ui-touch-stick,.ui-touch-btn')].filter(shown).map((e) => ({ id: name(e), ...box(e) }));
+      const controls = [...document.querySelectorAll('.ui-touch-stick,.ui-touch-btn,.cmap-btn')].filter(shown).map((e) => ({ id: name(e), ...box(e) }));
       if (shown(sh.pauseButton)) controls.push({ id: 'pause', ...box(sh.pauseButton) });
       const hud = [...document.querySelectorAll('.ui-root > *')].filter((e) => shown(e) && !e.matches('.ui-flash,.ui-help')).map((e) => ({ id: e.className, ...box(e) }));
+      // The Fort Street start has a shorter label than the Peachtree start. Measure both.
+      const street = document.querySelector('.at-street'), pilot = street.cloneNode(true);
+      pilot.querySelector('.name').textContent = 'Peachtree Street';
+      pilot.querySelector('.cross').textContent = 'at Andrew Young International Boulevard';
+      street.parentNode.append(pilot);
+      const longLabel = box(pilot);
+      pilot.remove();
       let font = 99; // the smallest HUD text as drawn (its CSS size times the scales above it)
       for (const e of document.querySelectorAll('.ui-root *')) {
         if (!shown(e) || ![...e.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim())) continue;
@@ -285,7 +292,7 @@ try {
       }
       const card = sh.state === 'title' ? sh.startCard : sh.state === 'paused' ? sh.pauseCard : null;
       const targets = card ? [...card.querySelectorAll('button,a[href],input,select')].filter(shown).map((e) => ({ id: e.textContent.trim().slice(0, 16) || e.id, ...box(e.matches('.ui-shell-sw') ? e.closest('.ui-shell-row') : e) })) : [];
-      return { safe, controls, hud, font, card: card && box(card), main: card && box(sh.state === 'title' ? sh.startButton : sh.resumeButton), targets,
+      return { safe, controls, hud, font, longLabel, card: card && box(card), main: card && box(sh.state === 'title' ? sh.startButton : sh.resumeButton), targets,
         sound: !!document.querySelector('.ui-shell-card.show .ui-shell-snd'), state: sh.state };
     };
     const hit = (a, b) => a.x < b.r && b.x < a.r && a.y < b.b && b.y < a.b;
@@ -293,7 +300,19 @@ try {
     const gap = (a, b) => Math.hypot(Math.max(0, a.x - b.r, b.x - a.r), Math.max(0, a.y - b.b, b.y - a.b));
     const list = (xs) => xs.slice(0, 4).join('; ');
     if (!insets) console.log('NOTE  this Chrome cannot emulate safe-area insets (Emulation.setSafeAreaInsetsOverride): checked without a notch');
-    for (const [w, h] of [[844, 390], [667, 375], [740, 360], [932, 430]]) {
+    await page.setViewportSize({ width: 568, height: 320 }); await sleep(600);
+    const choices = await page.evaluate(() => {
+      const side = window.__sample.shell.startCard.querySelector('.ui-shell-side');
+      const cars = [...side.querySelectorAll('.city-car')], time = side.querySelector('#ui-shell-time-start');
+      return { count: cars.length, timeSeparate: !!time && !time.closest('[role=radiogroup]'),
+        fits: side.scrollWidth <= side.clientWidth && side.scrollHeight <= side.clientHeight,
+        hittable: [...cars, time].every((e) => {
+          const b = e?.getBoundingClientRect();
+          return b && b.width >= 44 && b.height >= 44 && e.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2));
+        }) };
+    });
+    check('568x320: all four cars and time are separate, visible and tappable', choices.count === 4 && choices.timeSeparate && choices.fits && choices.hittable, JSON.stringify(choices));
+    for (const [w, h] of [[844, 390], [568, 320], [667, 375], [740, 360], [932, 430]]) {
       await page.setViewportSize({ width: w, height: h }); await sleep(400);
       const tag = `${w}x${h}`;
       if (w !== 844) { await page.evaluate(() => window.__sample.shell.resume('test')); await sleep(600); }
@@ -310,6 +329,8 @@ try {
       const all = [...s.controls, ...s.hud], over = [];
       for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) if (hit(all[i], all[j])) over.push(`${all[i].id} / ${all[j].id}`);
       check(`${tag}: HUD and touch controls do not overlap`, s.state === 'playing' && over.length === 0, list(over));
+      check(`${tag}: MAP clears the Peachtree cross street`, s.controls.some((e) => e.id === 'MAP')
+        && inside(s.longLabel, s.safe) && s.controls.every((e) => !hit(e, s.longLabel)));
       const outside = all.filter((e) => !inside(e, s.safe)).map((e) => e.id);
       check(`${tag}: nothing under the notch or the home indicator`, outside.length === 0, list(outside));
       const small = s.controls.filter((c) => Math.min(c.w, c.h) < 44).map((c) => `${c.id} ${c.w}x${c.h}`);

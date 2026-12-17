@@ -215,13 +215,23 @@ export function startCity(city) {
 // setting `car`: a click sets it, and both rows follow it
 const CARDS_CSS = `
 .city-cars{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:18px 0 0;text-align:left}
+.city-cars:has(>.city-car:nth-child(4)){grid-template-columns:repeat(2,minmax(0,1fr))}
 .city-car{padding:10px 10px 9px;border-radius:12px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);
   color:var(--ui-text);font:inherit;cursor:pointer;text-align:left;display:flex;flex-direction:column;justify-content:flex-start}
 .city-car b{display:block;font-size:13px;font-weight:600;letter-spacing:.03em;color:#fff}
 .city-car span{display:block;margin-top:4px;font-size:11px;line-height:1.35;font-weight:300;color:var(--ui-mute)}
 .city-car[aria-checked="true"]{border-color:rgba(var(--ui-accent-rgb),.95);background:rgba(var(--ui-accent-rgb),.2)}
 .ui-shell-rows .city-cars{margin:4px 0 12px}
-@media (orientation:landscape) and (max-height:500px){.ui-shell-rows .city-car{min-height:44px;justify-content:center}.ui-shell-rows .city-car span{display:none}}
+@media (orientation:landscape) and (max-height:500px){
+  .city-cars{margin:4px 0 8px}
+  .ui-shell-rows .city-car{min-height:44px;justify-content:center}
+  .ui-shell-rows .city-car span{display:none}
+}
+@media (orientation:landscape) and (max-height:500px) and (max-width:760px), (max-height:356px){
+  .city-cars{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .city-car{min-height:44px;justify-content:center}
+  .city-car span{display:none}
+}
 `;
 function carCards(shell, cars) {
   injectStyle('city-cars', CARDS_CSS);
