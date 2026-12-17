@@ -1238,14 +1238,16 @@ const world = new MapWorld({
                                                            ?noworker=1 (Node: in-thread); far: cars along the motorways
                                                            past the fleet (FarTraffic.js) */,
   streaming: { radius: 900, keep: 250, budgetMs: 3, spawnRadius: 500, pin(building, data) {}, far: false, sector: 256,
-               rasterRadius: 1500, roadTile: 2048, roadRadius: 0, roadKeep: 256 }
+               rasterRadius: 1500, roadTile: 2048, roadRadius: 0, roadKeep: 256, roadCell: 0 }
                                                         /* DEFAULT_STREAMING; false or ?nostream=1 = build everything at load; far: a box
                                                            per building past the tiles (FarBuildings.js); sector: the
                                                            colliders kept per sector, live near the camera (0: all);
                                                            rasterRadius: the ground raster's pages past it packed;
                                                            roadTile: the road surface's tiles (m), built within
                                                            roadRadius of the camera (0: roadReach(camera), all it can
-                                                           see) and freed past roadKeep more (RoadPaving.js) */,
+                                                           see) and freed past roadKeep more (RoadPaving.js).
+                                                           roadCell splits each tile for visibility in one multi-draw
+                                                           (m, 0 draws the full tile) */,
   shore: { ferryDock: { x, z, dir }, islandFill(landPoly) {}, boats: { ferryRoute, shipRoute, sailZones, avoidRoads },
            farland: { natural(bx, bz) {}, urbanMax(bx, bz) {}, clusters, cranes: { region, max, spacing }, blockAngle(bx, bz) {} } },
   ground: { walk: 'atlanta', lawn: true, lots: true },  // Ground.js: flags and kerbs (a WALK_STYLES name), lawns, car
@@ -1528,6 +1530,13 @@ renderer; `streaming: false` or `?nostream=1` = the full build, kept for A/B and
   measures). Freed beyond those + `keep` / `fillerKeep` / `detailKeep`. Far tiles never build near detail. The road
   surface is a layer of the same streamer ('roads', `world.roadLayer`): `roadTile` 2,048 m squares within the camera's
   reach (`roadReach(camera)`, or `roadRadius`), freed `roadKeep` 256 m past it ("Sectors" below).
+  Set `roadCell` to cull smaller sections of pavement within each tile. The engine checks their actual bounds after
+  trimming junctions, so a triangle extending beyond its cell still draws when visible. Each tile stays a single
+  `TileBatch` and uploads on its first frame even behind the camera. This lets `trimMemory` release its CPU arrays
+  before the driver turns. A smaller cell trades extra work at build time for fewer triangles per frame.
+- **Travel.** `await streamer.prewarm(view, { radius })` completes pending work near the destination. Requests run
+  in order. During a prewarm, `update` leaves the destination's build queue alone even when the old camera still
+  renders. The next update replans from the live camera.
 - **Load.** Only tiles within `spawnRadius` 500 m of the spawn (plus pinned ones), and the road tiles within the
   road reach of it, are built before `load()` resolves;
   the rest streams in during the first seconds of play. Plugin hooks see only those tiles: pin the tiles a plugin

@@ -50,7 +50,10 @@ try {
   assert.equal(await route(), null);
   console.log('PASS  add, change and cancel a route to Stone Mountain');
 
-  for (const name of args.all ? names : ['Emory Drive', 'Emory University', 'Stone Mountain', 'Buford Highway', 'Sandy Springs', 'Downtown']) {
+  // A second visit can expose duplicate meshes left behind during a jump.
+  const stops = args.all ? [...names, 'Emory Drive', 'Downtown', 'Emory University'] :
+    ['Emory Drive', 'Emory University', 'Stone Mountain', 'Buford Highway', 'Sandy Springs', 'Downtown'];
+  for (const [index, name] of stops.entries()) {
     await open();
     await select.selectOption({ label: name });
     await apply('Start here');
@@ -59,8 +62,40 @@ try {
       return Math.hypot(car.position.x - p[0], car.position.z - p[1]) < 1 &&
         car.wheels.every(w => w.contact && w.tag === 'asphalt');
     }, name, { timeout: 10000 });
-    console.log('PASS  four wheels on asphalt at', name);
+    const lost = await page.evaluate(() => {
+      const w = window.__sample.game.world;
+      const active = new Set(), unowned = [];
+      for (const t of w.streamer.tiles) {
+        if (!t.level) {
+          if (t.mesh || t.near || t.objs?.length) unowned.push(t.key);
+          continue;
+        }
+        if (t.mesh) active.add(t.mesh);
+        for (const object of t.objs || []) active.add(object);
+      }
+      for (const o of w.group.children) {
+        if ((o.userData.streamed || o.userData.tile) && !active.has(o)) unowned.push(o.name);
+      }
+      return unowned;
+    });
+    assert.deepEqual(lost, [], 'Streamed objects without an active tile at ' + name);
+    if (index < names.length) console.log('PASS  four wheels on asphalt at', name);
+    else console.log('PASS  returned without leftover geometry at', name);
   }
+
+  // Far pavement behind the camera must also have finished its first
+  // upload. A turn should not have to send a whole district at once.
+  await page.waitForFunction(() => window.__sample.game.world._streamIdle > 0.4);
+  const roads = await page.evaluate(() => {
+    const w = window.__sample.game.world;
+    return [...w.roadLayer.tiles.values()].filter(t => t.mesh).map(t => {
+      const g = t.mesh.geometry;
+      return { key: t.key, retained: [g.index, ...Object.values(g.attributes)].some(a => a.array.byteLength) };
+    });
+  });
+  assert.ok(roads.length);
+  assert.deepEqual(roads.filter(t => t.retained), []);
+  console.log('PASS  road geometry uploaded on both sides of the camera');
 
   // The first two probes are 6.2 m apart vertically. At the third, the outer lane
   // is nearer the centreline of the ramp overhead than the centre of the freeway.

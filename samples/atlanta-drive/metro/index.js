@@ -98,7 +98,7 @@ export async function metroWorld(game, edges) {
         storeDressing: (x, z, l) => !onBlock(x, z) && (!oldStyle.storeDressing || oldStyle.storeDressing(x, z, l)) } },
       // Keep ground queries unpacked around the resident districts. More
       // distant pages stay lossless and reopen on their first access.
-      streaming: { ...look.streaming, rasterRadius: game.desk ? 1100 : 820, far: { cell: 900 } },
+      streaming: { ...look.streaming, rasterRadius: game.desk ? 1100 : 820, roadCell: 256, far: { cell: 900 } },
       vegetation: { ...look.vegetation, impostorCell: 1400, max: 48000, keep: (x, z) =>
         (!look.vegetation.keep || look.vegetation.keep(x, z)) && !places.occupies(x, z, 2) &&
           !places.inSightline(x, z) && !onBlock(x, z, 0.5, true) },

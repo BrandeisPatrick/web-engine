@@ -96,6 +96,12 @@ silhouettes are always part of an active tile. Smaller detail cells keep steps
 and windows visible at the edge of a neighborhood. Distant tree billboards
 and building boxes are grouped spatially for camera culling.
 
+When a player chooses **Start here**, the previous camera can keep rendering
+while the destination loads. The tile streamer holds the destination's plan
+until its nearby tiles are ready. It loads road surfaces in 2,048 m tiles and
+checks visibility inside each tile in 256 m cells. The first upload releases
+the CPU copy of the pavement, including roads behind the car.
+
 ## Regenerating the extension
 
 A normal build uses the committed `samples/public/atlanta/map/metro.json.gz`.
@@ -156,9 +162,10 @@ compares wheel heights to the visible mesh so a missing bridge surface cannot pa
 just because the tire height stayed level.
 
 The full browser check includes `node test/browser/atlanta-city.mjs --all`. It changes
-and cancels a route, starts at all 28 destinations from the touch map and checks
-the street names and recovery on both levels where Andrew Young International
-Boulevard crosses the Downtown Connector.
+and cancels a route, starts at all 28 destinations from the touch map, then revisits
+Emory Drive, Downtown and Emory University. It checks for leftover meshes, retained
+road arrays, the street names and recovery on both levels where Andrew Young
+International Boulevard crosses the Downtown Connector.
 
 To export 10-second stereo samples of the playable cars in Chrome, run the following
 from the repository root.

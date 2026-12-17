@@ -60,6 +60,7 @@ const SUITES = [
   { file: 'must-keep.mjs' }, // a city's must-keep list on its map (tools/checks/must-keep.mjs): Atlanta's holds, a road taken out fails, one-way and length on the road graph
   // the far city past the streamed tiles: a box per building hidden while its tile is built, far cars along the motorways
   { file: 'far-city.mjs' },
+  { file: 'tile-prewarm.mjs' },
   { file: 'map-regions.mjs' }, // the map as an index plus region files (tools/split-map.mjs, world/MapRegions.js): the four cities split and assembled again
   { file: 'layers.mjs' }, // engine, toolchain and game kept apart (docs/bigmaps/layers.md): no layer crossing past test/fixtures/layer-baseline.json
   { file: 'map-contracts.mjs' }, // every file between the map stages and the engine against its versioned schema (tools/map/schemas/), a broken copy of each fails naming the field

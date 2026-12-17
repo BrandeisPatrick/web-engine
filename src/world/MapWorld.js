@@ -74,7 +74,7 @@ import { SceneCopy } from '../render/SceneCopy.js';
 import { OcclusionCuller, ChunkCuller } from '../render/Culling.js';
 import { createMemoryTrim, releaseStaticGeometry } from '../render/Memory.js';
 import { Waterfront, createGroundMaterial } from './Shore.js';
-import { replaceWithChunks, localizeMeshOrigin } from './MeshChunker.js';
+import { chunkMesh, replaceWithChunks, localizeMeshOrigin } from './MeshChunker.js';
 
 export const DEFAULT_WATER_LEVEL = -0.6;
 /** Asphalt ribbons are drawn this far above the ground mesh (RoadNetwork yBase); the physics ground follows. */
@@ -129,9 +129,11 @@ export const DEFAULT_STREAMING = {
   roadTile: 2048,       // m: the road surface's tiles (RoadPaving.js; a whole number of sectors), built where they come
   roadRadius: 0,        // within this of the camera (0: roadReach(camera), every road that can be seen),
   roadKeep: 256,        // freed past this much more
+  roadCell: 0,          // m: cull smaller sections within each road tile in one multi-draw (0: draw whole tiles)
 };
 /** m: how far a tile's road surface reaches out of its square (a triangle belongs to the tile its centre is in). */
 const ROAD_OVERHANG = 64;
+const disposeRoad = m => m.isBatchedMesh ? m.dispose() : m.geometry.dispose();
 /**
  * How far (m, along the ground) a perspective camera can see a road: to its far plane's corners (far x |(1, tan(fov /
  * 2) x aspect, tan(fov / 2))|: at the edge of the screen the far plane stands well past `far`), + ROAD_OVERHANG.
@@ -1166,7 +1168,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     });
     for (const t of tiles) {
       t.build = () => this._roadBuild(t);
-      t.dispose = () => { if (t.mesh) { this.group.remove(t.mesh); t.mesh.geometry.dispose(); t.mesh = null; } };
+      t.dispose = () => { if (t.mesh) { this.group.remove(t.mesh); disposeRoad(t.mesh); t.mesh = null; } };
       S.addTile(L, t.i, t.j, t);
     }
     const sp = this._spawn.position, t0 = performance.now();
@@ -1184,16 +1186,22 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
   * _roadBuild(t) {
     const B = yield* this.net.paving.build(t.minX, t.minZ, t.maxX, t.maxZ);
     if (!B) return { bytes: 0 };
-    const m = this._roadMesh(B, t), g = m.geometry;
-    let bytes = g.index.array.byteLength; for (const k in g.attributes) bytes += g.attributes[k].array.byteLength;
-    return { bytes, attach: () => { t.mesh = m; this.group.add(m); this._trimTile?.(m); }, discard: () => g.dispose() };
+    const m = this._roadMesh(B, t);
+    return {
+      bytes: geoBytes(m.geometry),
+      attach: () => { t.mesh = m; this.group.add(m); this._trimTile?.(m); },
+      discard: () => disposeRoad(m),
+    };
   }
 
   /** Road tile t's mesh from its RoadBuf (its arrays its own: render/Memory.js hands them back at the upload). */
   _roadMesh(B, t) {
     const m = B.build(this.mat.road);
     m.name = 'roads'; m.geometry.userData.ownArrays = true; m.userData.tile = { minX: t.minX, maxX: t.maxX, minZ: t.minZ, maxZ: t.maxZ };
-    return m;
+    // TileBatch culls inside the tile. The first frame uploads even an
+    // offscreen tile and releases its static arrays before a U-turn.
+    const cell = this.streamOpts?.roadCell;
+    return cell ? chunkMesh(m, { cell, batch: true, release: true }) : m;
   }
 
   /** Building tile build (level 1): generator, one building / one geometry per slice; nothing touches the scene. */
