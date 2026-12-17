@@ -42,7 +42,8 @@ if (cmd === 'capture') {
   const nx = Math.max(1, Math.round((box[2] - box[0]) / step)), nz = Math.max(1, Math.round((box[3] - box[1]) / step)), stations = [];
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) stations.push([box[0] + (i + 0.5) * (box[2] - box[0]) / nx, box[1] + (j + 0.5) * (box[3] - box[1]) / nz]);
   const srv = await serve(W);
-  const { page, errors, close } = await openPage(str('page', 'atlanta-drive'), `autostart=1&quality=desktop&nostream=1&notraffic${str('query', '&pilot')}`, { size: [1280, 800] });
+  // A probe looks in all directions. Include trees behind the station camera as occluders.
+  const { page, errors, close } = await openPage(str('page', 'atlanta-drive'), `autostart=1&quality=desktop&nostream=1&notraffic&notreecull${str('query', '&pilot')}`, { size: [1280, 800] });
   try {
     await page.addStyleTag({ content: 'body *{visibility:hidden} canvas{visibility:visible}' });
     await page.evaluate(install, srv.port);

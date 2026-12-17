@@ -2142,6 +2142,7 @@ vDirt = ( aLamp < 0.5 && aSurf.y < 0.95 && aTex.x > -0.5 ? 1.0 : 0.0 ) * ( 1.0 -
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vLampE;');
     if (hd) sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
+uniform float uDark;
 uniform sampler2D tVehAtlas; uniform sampler2D tLivery; varying vec3 vTexP; varying vec3 vObjPos; varying float vPaint; varying float vDirt;
 vec4 vehLivery( float cell, vec2 uv, vec2 gx, vec2 gy ) { // the cell's band (v: 0 rear, 1 right, 2 left; Liveries.js)
   float k = clamp( floor( uv.y * 3.0 ), 0.0, 2.0 ); vec2 f = clamp( vec2( uv.x, uv.y * 3.0 - k ), 0.0, 1.0 );
@@ -2162,6 +2163,13 @@ float vehId = floor( vTexP.z + 0.5 );
 vec2 vehGx = dFdx( vTexP.xy ), vehGy = dFdy( vTexP.xy );
 vec4 vehT = vehId > -0.5 ? vehTile( vehId, vTexP.xy, vehGx, vehGy ) : vehId < -1.5 ? vehLivery( -2.0 - vehId, vTexP.xy, vehGx, vehGy ) : vec4( 0.25, 0.25, 0.25, 0.5 );
 diffuseColor.rgb *= vehT.rgb * 4.0;
+${lamps ? `// The hood over the rear number plate washes the printed plate from the top. Keep the
+// embossed digits dark and leave the front plate to the street lights.
+if ( vehId == 8.0 && vObjPos.z > 0.0 ) {
+  vec2 plate = vTexP.xy - vec2( 0.5, 1.0 );
+  float wash = 0.32 / ( 1.0 + dot( plate * plate, vec2( 3.0, 1.75 ) ) );
+  totalEmissiveRadiance += diffuseColor.rgb * vec3( 1.0, 0.92, 0.79 ) * wash * uDark;
+}` : ''}
 float vehBs = vehId < -0.5 ? 0.0 : vehId < 0.5 ? 0.00003 : vehId < 1.5 ? 0.002 : vehId < 2.5 ? 0.0006 : vehId < 3.5 ? 0.0002 : vehId < 5.5 ? 0.0005 : vehId < 7.5 ? 0.00025 : vehId < 8.5 ? 0.0005 : vehId < 10.5 ? 0.0 : vehId < 11.5 ? 0.0007 : vehId < 12.5 ? 0.0015 : vehId < 13.5 ? 0.001 : vehId < 14.5 ? 0.00018 : 0.0;
 float vehH = vehT.a * vehBs;
 vec2 vehPu = vTexP.xy * 0.15;

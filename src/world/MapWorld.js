@@ -195,8 +195,10 @@ export class MapWorld {
    *   approaches closed by walls down to the ground and an abutment face: RoadNetwork.deckStructure; WORLD_STANDARD 2.6c)
    * @param {object} [o.buildings]  BuildingBuilder options ({ style, baseGrid (or tileSize: m), detailGrid (or cellSize: m), lodDist, detailFloors, maxWindows, windowShadows,
    *        kit: loadBuildingKit's, with style.massing (or style.kit 'upper': above the ground floor only): the facade kit on the street walls near the car, world.buildingKit })
-   * @param {object} [o.props]  Props options ({ seed, streets, signStyle })
-   * @param {object} [o.vegetation]  Vegetation options (buildTreeMeshes: { rules, mix, species, leaves, hero })
+   * @param {object} [o.props]  Props options ({ seed, streets, signStyle }); reserve(x, z, radius)
+   *   keeps sidewalk furniture out of a custom frontage, in the map's bake frame
+   * @param {object} [o.vegetation]  Vegetation options (buildTreeMeshes: { rules, mix, species, leaves, hero });
+   *   keep(x, z) receives bake-frame coordinates, e.g. to leave a canopy or plaza free of trunks
    * @param {number} [o.reach=1]  how far the near levels reach: street furniture, signs, decals, parked cars' near
    *        level, trees (and their hero level), shrubs, grass, the freeway kit and the sidewalks' kerb faces and the
    *        car parks' wheel stops (DETAIL_FAR), every distance x this
@@ -417,7 +419,10 @@ export class MapWorld {
     const RS = o.roadside && o.roadside.kit ? new Roadside({ exits: !!o.verge, ...o.roadside, reach: o.reach || 1, net: this.net, raster: this.raster, raised: this.raised, walls: this.walls }) : null;
     this.props = new Props({
       net: this.net, raster: this.raster, colliders: this.colliders, data, isLand: (x, z) => this.isLand(x, z), groundAt: (x, z) => this._groundAt(x, z),
-      seed: PO.seed ?? 4242, streets: PO.streets || null, signStyle: PO.signStyle || null, trees: { ...VO, micro: this.micro, ...(this.edges && { max: (VO.max || MAX_TREES) + this.edges.plant.length }) },
+      reserve: PO.reserve && ((x, z, r) => PO.reserve(x + this.offset.x, z + this.offset.z, r)),
+      seed: PO.seed ?? 4242, streets: PO.streets || null, signStyle: PO.signStyle || null,
+      trees: { ...VO, micro: this.micro, ...(this.edges && { max: (VO.max || MAX_TREES) + this.edges.plant.length }),
+        ...(VO.keep && { keep: (x, z) => VO.keep(x + this.offset.x, z + this.offset.z) }) },
       lights: o.lights?.poolSpot ? { ...LO, poolSpot: o.lights.poolSpot } : LO, skipLamps: RS ? (st) => RS.lampless.has(st) : null, reach: o.reach || 1, lensReach: (o.farCull && o.farCull.lenses) || 0,
       covers: !(o.roads && o.roads.relief), // (with the relief the covers are placed pieces: RoadPieces.js)
       kit: o.street ? o.street.kit : null, city: o.street ? o.street.city : null, lots: this.lots, plant: this.edges ? [...this.edges.plant, ...((this.verge && this.verge.plant) || [])] : this.verge && this.verge.plant, // (the tree line before the bare ground's: past the cap the last are left out)

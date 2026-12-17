@@ -43,7 +43,8 @@ system temp folder. Coordinates are the bake frame: metres from the map's centre
 | Can a car drive every ramp, bridge and main street? | `node tools/checks/drive.mjs <city> tools/checks/data/<city>-routes.json [--only=a,b]` | `all N route(s) clean` (no hits, no falls, every route done) | 1 min load, then about 30 s a route; GPU, second lane | The bridge work in Atlanta |
 | Does the traffic flow, or jam in a junction? | `node --import ./test/helpers/dom-shim.mjs tools/checks/traffic-flow.mjs <city> [--at=x,z] [--src=dir]` | measurements, no verdict: before and after a change on the same points and seeds, nothing worse | about 20 s a 10-minute run, three runs; no | "Every Midtown drive queues on Boulevard" (the divided roads' junctions) |
 | How many cars does the driver see, and from where? | `node --import ./test/helpers/dom-shim.mjs tools/checks/traffic-count.mjs <city> [--tier=mobile] [--route=a,b] [--src=dir --count=n --far=s,m]` | measurements, no verdict: cars seen at the start and on a drive at 27 m/s, by source (the fleet, the far cars, the parked cars) and distance, the cars per lane-km within 200 m and the share standing; before and after a change to the traffic | about 1 min a tier; no | "Way too many cars" (Atlanta) |
-| Do both pilot starts drive on both tiers within their first download budgets? | After the build run `tools/team/gpu-run.sh tools/team/quiet.sh node tools/checks/pilot-drive.mjs`. Checks the route, truck tier and clock, and prints the frame rate over eight seconds. |
+| Do the Peachtree models work at either spawn? | `node --import ./test/helpers/dom-shim.mjs test/atlanta-details.mjs` | The mobile files stay within budget, both tiers assemble the kit, placements clear the road, light slots recycle and trees survive camera turns | 1 s, no | [Pilot views and library](PILOT.md) |
+| Do both pilot starts drive on both tiers within their first download budgets? | After the build run `tools/team/gpu-run.sh tools/team/quiet.sh node tools/checks/pilot-drive.mjs`. | Checks the route, vehicle, model counts, lights, clock and first download. Prints the frame rate over eight seconds. | GPU, main queue, quiet | [Atlanta pilot](PILOT.md) |
 | How smooth are the raised spans and the cutting with the pilot on? | `node --import ./test/helpers/dom-shim.mjs test/road-smoothness.mjs --city=atlanta --pilot` uses the same limits as the regular route. |
 | Which lamps and guide signs appear on the Connector, and do any piers block a lane? | `node --import ./test/helpers/dom-shim.mjs tools/checks/pilot-freeway-plan.mjs` |
 | What do the seven freeway views cost over two rounds? | `node tools/checks/pilot-freeway-time.mjs mobile <out.json>` or replace `mobile` with `desktop`. Use the quiet GPU queue. |
@@ -442,6 +443,12 @@ from the map's edge`: the cities' edge wall stands 6 m in and a route is done 10
 22 m/s met the wall as it finished; every route now ends 16 m in or more).
 Atlanta's 40 routes (`tools/checks/data/atlanta-routes.json`) are the Connector both ways in two pieces each, every
 ramp the designed map keeps (`ramp-nb-on-spring`, ...), on-and-off pairs, and the streets over the cutting.
+For [the pilot](PILOT.md#checking-the-integrated-preview), use `atlanta-pilot-routes.json` with
+`--query="&pilot&fps=30&clock=0"`. It covers the Peachtree loop, both sides of the Connector and Auburn
+Avenue below the deck. Add `--quality=mobile` for the phone graphics or append `&t=night` inside the query
+to drive at night. Traffic stays off on these routes. Use `--only=peachtree-loop --speed=11.2` for the
+posted 25 mph on the block. The default target of 22 m/s suits the freeway. The driver's speed target is
+in metres per second. Downhill coasting can take the car over the target.
 Chicago's 22 (`chicago-routes.json`) are Lake Shore Drive both ways with its Randolph and Illinois exits, the river
 bridges, Upper Wacker, Roosevelt Road, the Eisenhower westbound, streets under the L and Lake Shore Drive, and Harrison
 and Polk Streets under the rail decks out of LaSalle Street Station with Financial Place beside them; New York's 11

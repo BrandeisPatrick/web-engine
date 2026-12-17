@@ -14,11 +14,14 @@ const browser = await launchChrome();
 
 function state() {
   const { game: g, engine } = window.__sample, p = g.player.vc.position, o = g.world.offset;
+  const details = g.world.streetDetails;
   return {
     x: p.x + o.x, z: p.z + o.z, clock: g.clock.running, hour: g.world.atmo.hours,
     tier: g.Q.tier, viaduct: g.world.net.viaduct, target: engine.targetFps,
     player: performance.getEntriesByType('resource').some((e) => e.name.endsWith('/player.glb')),
-    volume: !!g.world.lightVolume,
+    volume: !!g.world.lightVolume, details: details?.stats, fixtures: details?.lights.length, active: details?.active,
+    canopyTrees: g.world.props.trees.placements.filter(({ x, z }) =>
+      x + o.x >= 256 && x + o.x <= 263 && z + o.z >= 115 && z + o.z <= 144).length,
   };
 }
 
@@ -54,6 +57,13 @@ async function drive(tier, query, start) {
     assert.equal(a.tier, tier);
     assert.equal(a.target, 30);
     assert.equal(a.player, desktop);
+    assert.equal(a.canopyTrees, 0, 'A tree pierces the hotel canopy');
+    assert.ok(a.details && a.details.guards >= 90 && a.details.boxes >= 20, 'Missing street furniture');
+    assert.ok(a.details.shops >= 8 && a.details.bikes === 3 && a.details.shelters >= 3, 'Missing shops, cinema or transit');
+    assert.ok(a.details.columns >= 40 && a.details.bridgeMounts >= 11 && a.details.deckEdges >= 320, 'Missing highway fittings');
+    assert.equal(a.details.lightRuns, 4, 'The four runs need both clear space and support');
+    assert.ok(a.details.decks === 3 && a.details.parkedCars >= 90, 'Missing garage details');
+    assert.ok(desktop ? a.fixtures > 0 && a.active <= 24 : a.fixtures === 0, 'Check clustered-light slots');
     assert.ok(a.viaduct && !a.volume && a.clock && a.hour !== b.hour, 'Check pilot flags and clock');
     assert.ok(Math.hypot(a.x - start[0], a.z - start[1]) < 2 && travel > 5, 'Check spawn and driving');
     assert.ok(assetMB > 0 && assetMB <= budget.assetMB, 'First download outside budget');

@@ -484,7 +484,7 @@ async function boot(game, tag) {
   // ---------------------------------------------------------------- loose props, the map's edge, the streets
   const RS = world.roadside; // the gore barrels of the freeway kit (and the drums of the edge's work zones, world.edges)
   const spots = [...(city.props ? city.props(game) : []), ...(city.roadWorks ? roadWorksAhead(game, city.roadWorks) : []), ...(RS ? RS.spots : []), ...(world.edges ? world.edges.spots : [])];
-  const loose = game.loose = spots.length ? new LooseProps({ scene, physics, spots, types: { ...(city.propTypes || LOOSE_TYPES), ...(RS && RS.looseTypes) }, castShadow: S.world.looseShadows !== false }) : null;
+  const loose = game.loose = spots.length ? new LooseProps({ scene, physics, spots, types: { ...(city.propTypes || LOOSE_TYPES), ...(RS && RS.looseTypes) }, castShadow: S.world.looseShadows !== false, cell: look.props?.looseCell }) : null;
   const msg = { reset: 'BACK ON THE STREET', ...city.messages };
   if (msg.edge) for (const b of world.charted.walls(EDGE)) physics.grid.add(b[0], b[1], b[2], b[3], b[4], b[5], 'edge', b[6], b[7]);
   const sc = city.streets || {}, streets = streetIndex(world.data.roads, sc.keep || ((r, st) => !r.b && !st.minor));

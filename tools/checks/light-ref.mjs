@@ -37,7 +37,8 @@ const bin = tracer(O), srv = await serve(O), port = srv.port;
 let job = O; // the folder the page's files land in
 
 const t0 = Date.now(), log = (...s) => console.log(`[${((Date.now() - t0) / 1000).toFixed(0)} s]`, ...s);
-const { page, errors, close } = await openPage(typeof a.page === 'string' ? a.page : 'atlanta-drive', `autostart=1&quality=${quality}&nostream=1&notraffic${str('query', '&pilot')}`, { size });
+// Bounce and shadow rays also hit trees outside the camera view.
+const { page, errors, close } = await openPage(typeof a.page === 'string' ? a.page : 'atlanta-drive', `autostart=1&quality=${quality}&nostream=1&notraffic&notreecull${str('query', '&pilot')}`, { size });
 const report = { tag, views: {} };
 try {
   await page.addStyleTag({ content: 'body *{visibility:hidden} canvas{visibility:visible}' });

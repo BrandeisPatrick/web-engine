@@ -1,6 +1,14 @@
 # Changelog
 
 ## Unreleased
+- The Atlanta pilot adds the Rondelle and Whitlock lobbies, furnished shop windows, a cinema, open
+  parking decks, Woodruff Park's fountain, transit stops and fittings along the Connector. The Asset
+  Library has 22 reusable pieces under `/assets/?q=peachtree+pilot`. The optional lighting maps
+  include the new structures. Low lamps can share a streetlight pool at their own brightness.
+- The Torval pickup has new wheels, a toolbox, a step bumper, a detailed tailgate and a rolled
+  exhaust. All three files used by the mobile tier are smaller.
+- The southbound approach to the Dobbs viaduct curves up under Ellis. The pickup now crosses the
+  joint without bottoming its suspension in the 22 m/s drive check.
 - Both Atlanta pilot starts now use the same integrated build. The Downtown Connector spans John Wesley
   Dobbs Avenue in both directions, the northbound exit signs point to Fort Street and the approaches
   connect to the cutting under Ellis Street. Deck gantry placement and wider lane paint follow the pilot options.

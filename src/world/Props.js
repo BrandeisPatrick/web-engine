@@ -177,7 +177,8 @@ class FurnitureSet {
 const roadRule = (v, dflt) => (typeof v === 'function' ? v : v instanceof RegExp ? (name) => v.test(name) : () => dflt);
 
 export class Props {
-  constructor({ net, raster, colliders, data, isLand, groundAt, seed = 7, streets = null, signStyle = null, trees = null, lights = null, skipLamps = null, reach = 1, lensReach = 0, kit = null, city = null, lots = null, plant = null, covers = true }) {
+  constructor({ net, raster, colliders, data, isLand, groundAt, seed = 7, streets = null, signStyle = null, trees = null, lights = null, skipLamps = null, reach = 1, lensReach = 0, kit = null, city = null, lots = null, plant = null, covers = true, reserve = null }) {
+    this.reserve = reserve;
     this.covers = covers; // false: no manhole or storm-drain decals (MapWorld: RoadPieces.js places covers and inlets)
     this.kit = kit; this.city = city; this.look = kit ? streetLook(city) : {}; // the city's look with the kit (StreetKit.js LOOKS)
     this.lots = lots || []; // car parks laid out in bays (MapWorld world.lots, Ground.js layoutLot): the kit's lot pieces keep off them
@@ -198,7 +199,7 @@ export class Props {
     this.rnd = mulberry32(seed);
     this.group = new THREE.Group();
     this.group.name = 'props';
-    this.lampHeads = [];      // [x,y,z]
+    this.lampHeads = [];      // [x,y,z,gain?], relative to a 260 cd street lamp
     this.signals = [];        // {heads:[{idx:[r,y,g], group}], peds:[{idx, group}], offset, state}
     this.pointLights = [];
     this._cull = new LevelClock(kit ? 0.25 : 0.5, kit ? 4 : 6); // throttles updateCulling to camera movement
@@ -709,6 +710,7 @@ export class Props {
   /** Free sidewalk spot: not on a road / driveway / water, rb m square off the carriageway, clear of buildings and other props. */
   spot(x, z, rb = 0.4, gap = 0.8, walk = true) {
     if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
+    if (this.reserve && this.reserve(x, z, rb)) return false;
     const r = this.raster;
     if (r) {
       if (r.get(x, z) & (RBIT.ROAD | RBIT.SERVICE | RBIT.WATER)) return false;
@@ -835,7 +837,10 @@ export class Props {
         if (drivable && commercial && sw > 0) {
           for (const dir of st.oneway ? [1] : [1, -1]) {
             const s = it.s + dir * (it.r + 16); if (s < 2 || s > L - 2) continue;
-            const p = at(R, s, dir * (hw + 0.55));
+            let p = at(R, s, dir * (hw + 0.55));
+            // If a reserved entrance occupies the usual position, keep the speed sign on this
+            // approach, a few metres earlier. It still has to pass the same spot test.
+            if (this.reserve?.(p.x, p.z, 0.3)) p = at(R, s - 3.6 * dir, dir * (hw + 0.55));
             if (speeds.some((q) => q.name === name && (q.x - p.x) ** 2 + (q.z - p.z) ** 2 < 380 * 380 && q.dx * p.dx * dir + q.dz * p.dz * dir > 0.5)) continue;
             if (!this.spot(p.x, p.z, 0.3, 0.6)) continue;
             this.sign(p.x, this.baseY(p.x, p.z), p.z, rk >= 3 ? 'speed30' : 'speed25', yawFace(-p.dx * dir, -p.dz * dir), 0.6, 0.75, 2.2);

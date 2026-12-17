@@ -46,6 +46,7 @@ const SUITES = [
   { file: 'road-smoothness.mjs', shim: true, slow: true },
   // the freeway kit (world/Roadside.js) on the baked cities: placed where freeways are, out of every carriageway
   { file: 'roadside.mjs', shim: true },
+  { file: 'atlanta-details.mjs', shim: true },
   { file: 'verge.mjs', shim: true },
   // a map that is not a square (city.json v2): the paged raster, the charted area and its edge wall, the v2 fields, a fixture built
   { file: 'map-outline.mjs', shim: true },

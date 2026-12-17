@@ -213,6 +213,25 @@ for (const x of [0, 120]) {
   check('pool spot outer half-angle cosine', Math.cos(light.angle), 0.35999, 0.36001);
 }
 
+// A low lamp can share the streetlight pool without illuminating the pavement like a high mast.
+{
+  const position = new THREE.Vector3(), levels = [];
+  const pool = new NearestLights({ count: 1, color: 0xffffff });
+  pool.setPositions([[0, 2, 0, 0.0625], [60, 8, 0]]);
+  pool.update(1, { position }, 240);
+  check('low light uses its own gain', pool.lights[0].intensity, 15);
+  position.x = 60;
+  pool.update(1, { position }, 240);
+  check('recycled slot returns to full power', pool.lights[0].intensity, 240);
+  pool.setMode('clustered', { setLight: (i, x, y, z, r, red) => { levels[i] = red; } });
+  pool.update(1, { position }, 240);
+  check('cluster uses low lamp gain', levels[0], 15);
+  check('cluster leaves streetlight intensity unchanged', levels[1], 240);
+  pool.setPositions(new Float32Array([60, 8, 0]));
+  pool.update(1, { position }, 240);
+  check('packed positions clear previous gains', levels[0], 240);
+}
+
 // =============================================================================================== clustered: true
 const T = await build({ lights: { clustered: true } });
 const TC = T.clustered;

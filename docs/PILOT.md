@@ -6,7 +6,7 @@ after weeks in which every city got a little better everywhere and no place look
 rule and goes to the rest of Atlanta, then to the other cities; what does not work is fixed or dropped here, where it
 is cheap.
 
-**Integrated preview, 16 December 2026.** Start on Peachtree Street with
+**Detailed preview, 16 December 2026.** Start on Peachtree Street with
 `/atlanta-drive/?pilot` or on the Connector with `/atlanta-drive/?pilot=highway` from the local server.
 Both starts run the clock by default. Pick an hour on the start or pause card. Add `&clock=0` for a fixed hour,
 `&t=noon` or `&t=night` to override a saved hour, and `&quality=mobile` to try the phone graphics on a PC.
@@ -15,7 +15,7 @@ The optional `&light` study loads extra data. See [the lighting comparison](stor
 
 **The bar.** The region looks as good as a good phone game and runs at a steady 30 frames a second on both tiers, a
 phone and a PC from the same link. Techniques a phone cannot run (hardware ray tracing, AI upscaling) are out. The
-budgets are `bench/budgets.json` as they stand: a phone's first download stays inside its 10 MB (Atlanta is at 9.92).
+budgets are in `bench/budgets.json`. The initial mobile asset download remains under 10 MiB.
 
 ## Where
 
@@ -42,6 +42,33 @@ southbound; `?pilot=highway`: on the Connector, southbound, before the first bri
 (`roads: { relief: true }`), set for the pilot in one place, `samples/atlanta-drive/dress.js`; nothing in `src/` reads
 the query. A model that replaces an older one (a car, a landmark) is not behind the switch: there is one copy of it.
 
+## Street models and pickup
+
+The pilot starts with the Torval pickup beside the Rondelle. Drive south past the Whitlock entrance and
+the bookshop to Woodruff Park. Turn east along Auburn Avenue for the fountain and the Route 12 stop.
+The return along Peachtree Center Avenue passes the parking decks. Look for the Lyric marquee on
+Andrew Young International Boulevard. On the Connector, look at the road signs on the first bridge,
+then drive along Auburn Avenue beneath the viaduct to see the lights and pipe runs from below.
+
+- The pickup has a cross-bed toolbox, a camera and inset trim on the tailgate, a step bumper, lamp
+  surrounds, a rolled exhaust and new wheels. Desktop loads the player model. The three smaller files
+  cover the mobile player and traffic. Their source is in `tools/blender/cars/`.
+- `samples/atlanta-drive/details/` places models from `samples/shared/street/`. Look for eight shop
+  and entrance fronts including the cinema, two landmark lobbies, three open parking decks,
+  park and transit furniture and highway fittings. The game builds
+  a single lettering and surface atlas at the active tier. Repeated objects share geometry. Opaque
+  surfaces and display glass use separate batches. Extra layers appear close to the car.
+- The `/assets/?q=peachtree+pilot` library shows the pickup, the landmarks and 22 reusable pieces.
+  Open a card for an orbit view and a code example. Choose **Download GLB** on a new piece to save a
+  model in metres with the artwork embedded. Exports keep the geometry and glass, with the light
+  level and water highlights fixed. The standalone façades in `samples/shared/street-pieces.js`
+  include the supports the city normally supplies. Place several pieces in one kit before calling
+  `build()` so they share materials. The game never downloads the library thumbnails.
+- Add `&nodetails` to compare the base streets without the new placements. Shared vehicle and landmark
+  models still load. Add `&notreecull` to compare the same trees with and without camera culling.
+  The optional light maps were traced again with the models in place. Surfaces facing down still have
+  the largest errors. The regular drive continues to use the standard lighting.
+
 ## The work
 
 | Part | What "finished" means here | Branch |
@@ -63,6 +90,8 @@ Every change is judged from the same places, before and after, on both tiers, at
 node tools/checks/street-shots.mjs atlanta-drive tools/checks/data/atlanta-pilot-cars.json <out>/car --query="&pilot&clock=0"
 # on foot: tower-foot, tower-top, hotel-foot, walk, park-corner
 node tools/checks/shots.mjs atlanta-drive tools/checks/data/atlanta-pilot-shots.json <out>/cam --query="&pilot&clock=0"
+# close views including the cinema, shop windows, transit, fountain and the signs inside the cutting
+node tools/checks/shots.mjs atlanta-drive tools/checks/data/atlanta-pilot-detail-shots.json <out>/detail --query="&pilot&clock=0"
 # add --quality=mobile for the phone tier, &t=noon or &t=night in the query for the hour, --close for the surfaces
 ```
 
@@ -73,18 +102,36 @@ node tools/checks/shots.mjs atlanta-drive tools/checks/data/atlanta-pilot-shots.
 Use `npm ci`, then `npm run check`. Two checks cover the road geometry with the switch enabled.
 The first uses the same limits and existing exceptions as the regular route, including the separate
 limits in the cutting. The second checks the two spans, the two Fort Street panels and pier placement.
-The last command drives each start for eight seconds with traffic on both tiers using the production build.
+It also measures the change of slope along both wheel tracks under Ellis. On the southbound route
+the pickup used to bottom its suspension for eleven physics steps. The rounded approach brings
+the grade change to 2.43% in this check and the count of bottomed steps to zero.
+The route checks steer the pickup around the block at 25 mph, then along both carriageways and
+under the viaduct at up to 22 m/s with traffic off. The last command drives each start for eight
+seconds with traffic on both tiers using the production build.
 
 ```sh
+node --import ./test/helpers/dom-shim.mjs test/atlanta-details.mjs
 node --import ./test/helpers/dom-shim.mjs test/road-smoothness.mjs --city=atlanta --pilot
 node --import ./test/helpers/dom-shim.mjs tools/checks/pilot-freeway-plan.mjs
+routes=tools/checks/data/atlanta-pilot-routes.json
+for tier in desktop mobile; do
+  view="&pilot&fps=30&clock=0&t=city"
+  if [ "$tier" = mobile ]; then view="&pilot=highway&fps=30&clock=0&t=night"; fi
+  tools/team/gpu-share.sh node tools/checks/drive.mjs atlanta-drive "$routes" --quality="$tier" --query="$view" --only=peachtree-loop --speed=11.2
+  tools/team/gpu-share.sh node tools/checks/drive.mjs atlanta-drive "$routes" --quality="$tier" --query="$view" --only=connector-south,connector-north,auburn-east
+done
 tools/team/gpu-run.sh tools/team/quiet.sh node tools/checks/pilot-drive.mjs
 ```
 
-The first integration pass on the development Mac measured a 9.91 MiB mobile-tier download
-and 27.88 MiB on desktop. In a 1280 × 720 mobile-tier test the tower entrance took 4.25 ms
-and the tower foot 3.45 ms (medians of five runs). The Atlanta performance comparison against
-the earlier release is still open. The new pictures have no local baseline images, four of six
-poses varied by more than 6%, two desktop views were slower and mobile triangle counts grew in
-two views. The benchmark limits and accepted baseline are unchanged. A real phone and owner
-review are still needed before extending the changes beyond the pilot.
+With the street models, four fresh starts on the development Mac measured 9.903 MiB on the mobile
+tier and 27.912 MiB on desktop. The first eight seconds with traffic averaged 30.00 fps on mobile
+Peachtree, 29.99 on the mobile Connector and 30.10 at both desktop starts. Those short runs describe
+the two starts in Chrome. The mobile tier runs here at 1280 × 720 on the same Mac. The benchmark
+limits and accepted baseline are unchanged. Against the older regular Atlanta release, five of
+the six reference pictures still exceed the image tolerance. A real phone and owner review are needed
+before extending the changes beyond the pilot.
+
+The pickup completed the 1.27 km loop on both tiers at the signed 25 mph, with no impacts,
+falls or bottoming out. At the checker's usual 22 m/s (49 mph) it runs wide on the bend and
+at the lights on Auburn. Keep the higher speed for the freeway check. Changing the test driver's
+target speed leaves the player's controls and the street colliders alone.

@@ -1,6 +1,6 @@
 {
  "atlanta-landmarks": {
-  "triangles": 26408,
+  "triangles": 26503,
   "meshes": 22,
   "instanced": 0,
   "instances": 0,
@@ -1274,6 +1274,182 @@
   "skinned": 0,
   "points": 0
  },
+ "peachtree-bakery": {
+  "triangles": 3314,
+  "meshes": 2,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "peachtree-bench": {
+  "triangles": 408,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "peachtree-bike": {
+  "triangles": 2258,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "peachtree-books": {
+  "triangles": 444,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "peachtree-bookstore": {
+  "triangles": 5035,
+  "meshes": 2,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "peachtree-coffee": {
+  "triangles": 6198,
+  "meshes": 2,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "peachtree-creamery": {
+  "triangles": 2778,
+  "meshes": 2,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "peachtree-flower-box": {
+  "triangles": 2526,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "peachtree-fountain": {
+  "triangles": 4126,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "peachtree-grate": {
+  "triangles": 618,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "peachtree-lyric": {
+  "triangles": 5148,
+  "meshes": 2,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "peachtree-menu": {
+  "triangles": 112,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "peachtree-meter": {
+  "triangles": 148,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "peachtree-notice": {
+  "triangles": 184,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "peachtree-papers": {
+  "triangles": 262,
+  "meshes": 2,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "peachtree-park": {
+  "triangles": 3330,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "peachtree-parking": {
+  "triangles": 896,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "peachtree-patio": {
+  "triangles": 1062,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "peachtree-pier": {
+  "triangles": 352,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "peachtree-rondelle": {
+  "triangles": 16522,
+  "meshes": 2,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "peachtree-taproom": {
+  "triangles": 2548,
+  "meshes": 2,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "peachtree-whitlock": {
+  "triangles": 11266,
+  "meshes": 2,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
  "roadside-kit": {
   "triangles": 2950,
   "meshes": 8,
@@ -1307,7 +1483,7 @@
   "points": 0
  },
  "vehicle-model-pickup-crew": {
-  "triangles": 56151,
+  "triangles": 78002,
   "meshes": 12,
   "instanced": 2,
   "instances": 2,

@@ -3,7 +3,8 @@
 // streamed round the camera as in play, the far city's boxes past them) and for each shot puts the camera at `cam` looking at
 // `look`, both [x, height above the ground, z] in the bake frame (x east, z south; the map's coordinates, as
 // map-check and the drives print them), with `fov` (default 62) and `far` (4000); `top: true` turns the picture north
-// up for a view straight down (from 1500 m or lower: above that the fog hides the city). Shots are JSON: [{ "name", "cam": [x, y, z], "look": [x, y, z], "fov" }, ...]
+// up for a view straight down (from 1500 m or lower: above that the fog hides the city). Use absolute: true for
+// elevations in the map frame, e.g. under a bridge. Shots are JSON: [{ "name", "cam": [x, y, z], "look": [x, y, z], "fov" }, ...]
 // (tools/checks/data/<city>-shots.json). Writes <prefix>-<name>.png and prints each view's draw calls and triangles;
 // --minimap also saves the whole corner-map canvas; --time=<choice> picks the hour on the pause card's "Time of day" (the
 // menu path: city, morning, noon, golden, dusk, night) before the shots, where --query="&t=" sets it by link.
@@ -34,7 +35,7 @@ export async function takeShots(pageId, shots, prefix, { query = '', time = '', 
     for (const sh of shots) {
       await page.evaluate(async (sh) => {
         const h = window.__sample, w = h.game.world, o = w.offset, cam = h.engine.camera, orig = cam.lookAt;
-        const gy = (x, z) => Math.max(0, w.getGroundHeight(x - o.x, z - o.z) || 0);
+        const gy = (x, z) => sh.absolute ? 0 : Math.max(0, w.getGroundHeight(x - o.x, z - o.z) || 0);
         const lens = () => { cam.fov = sh.fov || 62; cam.far = sh.far || 4000; cam.updateProjectionMatrix(); };
         cam.lookAt = function () { // the pose's own lookAt is replaced, once, by the shot's camera
           cam.lookAt = orig;

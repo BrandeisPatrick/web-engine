@@ -7,7 +7,7 @@ import { createStage, stageEntry } from './runtime.js';
 /**
  * @param {HTMLCanvasElement} canvas
  * @param {object} entry  catalogue entry
- * @returns {Promise<{ close(): void, renderer: import('three').WebGLRenderer }>}
+ * @returns {Promise<{ close(): void, renderer: import('three').WebGLRenderer, glb?: () => Promise<ArrayBuffer> }>}
  */
 export async function openPreview(canvas, entry) {
   const host = canvas.parentElement;           // read now: the page may swap the canvas out while this loads
@@ -46,6 +46,12 @@ export async function openPreview(canvas, entry) {
   loop();
   return {
     renderer: stage.renderer,
+    ...(entry.preview?.export === 'street' && {
+      async glb() {
+        const { streetGLB } = await import('./street-glb.js');
+        return streetGLB(run.result, entry.name);
+      },
+    }),
     close() {
       closed = true; cancelAnimationFrame(raf); ro.disconnect(); controls.dispose();
       stage.renderer.dispose(); stage.renderer.forceContextLoss();

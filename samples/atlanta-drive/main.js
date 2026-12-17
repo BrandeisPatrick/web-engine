@@ -74,10 +74,11 @@ startCity({
   // the Blender cars only (the box truck and bus have no close-up model); how many, and the far cars along the freeways
   // to the horizon (world/FarTraffic.js), per tier: CITY_TRAFFIC in samples/shared/fleet.js
   traffic: () => ({ mix: F.mix() }),
+  lightSlots: 24, // near shop and entrance downlights, written by the pilot plugin
   postfx: atlantaPostFX,
   dress: dressAtlanta,
   // ---------------------------------------------------------------- the drive
-  cars: F.cars.map(drivable),
+  cars: ({ params }) => F.cars.map((c) => drivable(params.has('pilot') && params.get('pilot') !== '0' && c.id === 'pickup-crew' ? { ...c, color: 0x295775 } : c)),
   rig: { options: { thinKinds: [2, 3, 'vehicle'], feel: 'road' } },
   hud: (game) => new HUD(game),
   roadWorks: 'Fort Street Northeast',

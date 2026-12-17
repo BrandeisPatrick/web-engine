@@ -217,6 +217,60 @@ function paved(R, x, z) {
   return lat >= 0 ? f + R.st.hw + eR - lat : R.st.hw + eL - f + lat;
 }
 const yawOf = (dx, dz) => Math.atan2(-dx, -dz);
+
+// A deck sample can be a metre inside the pavement and does not include the parapet. Use the
+// approach edge of its actual paving quad. A slight turn keeps the sign parallel to a shallow
+// skew. For an oblique crossing keep it readable and leave room behind BOTH ends of the panel.
+function bridgeMount(decks, sg, x, z, dx, dz, panel) {
+  const face = panel.face_z, yaw = yawOf(dx, dz);
+  const fallback = { x: x - dx * 1.56, z: z - dz * 1.56, yaw, stand: [1.46, 1.46] };
+  if (!sg.q) return fallback;
+  const q = sg.q;
+  const side = (q[0][0] - q[1][0]) * dx + (q[0][1] - q[1][1]) * dz < 0 ? 0 : 1;
+  const [ax, az] = q[side], [bx, bz] = q[side + 2];
+  const length = Math.hypot(bx - ax, bz - az);
+  if (length < 0.01) return fallback;
+  let nx = (az - bz) / length, nz = (bx - ax) / length;
+  if (nx * dx + nz * dz > 0) { nx = -nx; nz = -nz; }
+  const approach = -(nx * dx + nz * dz);
+  if (approach < 0.25) return fallback;
+  const a = yaw + clamp(Math.atan2(dx * nz - dz * nx, approach), -0.42, 0.42);
+  const s = Math.sin(a), c = Math.cos(a), half = panel.W / 2;
+  // A panel may straddle a bend or a second adjoining deck. In the panel's frame the nearest
+  // parapet is the outer envelope of all the paving edges, expanded by their thickness. Find
+  // the distance out to that envelope at each bracket and over the width of the cabinet.
+  const project = ([u, v]) => [(u - x) * c - (v - z) * s, (u - x) * s + (v - z) * c];
+  const reach = (u, v, du, dv, at, radius) => {
+    // Offset the segment along its outward normal. Past either end the offset is a circular cap.
+    const t = Math.abs(du) < 1e-6 ? +(dv > 0)
+      : clamp((at - u + Math.sign(du) * dv * radius / Math.hypot(du, dv)) / du, 0, 1);
+    const h = radius * radius - (at - u - du * t) ** 2;
+    return h < 0 ? -Infinity : v + dv * t + Math.sqrt(h);
+  };
+  const r = BRIDGE.barrier[0], bracket = 0.327 * panel.W;
+  let front = -Infinity, left = -Infinity, right = -Infinity;
+  // forEachNear extends a road to its sides only. Here an end of the sign can be on
+  // another segment beyond the end of the one at its centre.
+  for (const other of decks.segs) {
+    if (!other.q || Math.min(other.ha, other.hb) > Math.max(sg.ha, sg.hb) + 0.6 ||
+      Math.max(other.ha, other.hb) < Math.min(sg.ha, sg.hb) - 0.6) continue;
+    const near = other.hw + half + 2;
+    if (x < Math.min(other.ax, other.bx) - near || x > Math.max(other.ax, other.bx) + near ||
+      z < Math.min(other.az, other.bz) - near || z > Math.max(other.az, other.bz) + near) continue;
+    for (const i of [0, 1]) {
+      const [u, v] = project(other.q[i]), [w, h] = project(other.q[i + 2]), du = w - u, dv = h - v;
+      // The closest point over an interval is below the most forward end, clamped to the interval.
+      const extent = reach(u, v, du, dv, clamp(dv > 0 ? w : u, -half, half), r + 0.416);
+      if (!Number.isFinite(extent) || Math.abs(extent) > half + 3) continue;
+      front = Math.max(front, extent);
+      left = Math.max(left, reach(u, v, du, dv, -bracket, r));
+      right = Math.max(right, reach(u, v, du, dv, bracket, r));
+    }
+  }
+  if (!Number.isFinite(front)) return fallback;
+  const arm = v => Number.isFinite(v) ? front - v : 1.46;
+  return { x: x + s * (front - face), z: z + c * (front - face), yaw: a, stand: [arm(left), arm(right)] };
+}
 /** local (lx, lz) of a piece turned by yaw -> world offset [x, z] */
 const rot = (yaw, lx, lz) => [lx * Math.cos(yaw) + lz * Math.sin(yaw), -lx * Math.sin(yaw) + lz * Math.cos(yaw)];
 
@@ -447,7 +501,7 @@ export function planRoadside(net, { meta, raster = null, raised = null, freeway 
     const over = (ch, i, u) => { // a street's deck over (u m right of the centre line at sample i): its road and surface height
       const [x, z] = at(ch, i, u), y = yAt(ch, i, x, z);
       let hit = null;
-      net.deckHash.forEachNear(x, z, 0, (sg, t) => { const h = sg.ha + (sg.hb - sg.ha) * t; if (!of.has(sg.road) && !freeway.has(sg.road) && h > y + 4 && (!hit || h < hit.h)) hit = { R: sg.road, h }; });
+      net.deckHash.forEachNear(x, z, 0, (sg, t) => { const h = sg.ha + (sg.hb - sg.ha) * t; if (!of.has(sg.road) && !freeway.has(sg.road) && h > y + 4 && (!hit || h < hit.h)) hit = { R: sg.road, h, sg }; });
       return hit;
     };
     for (const ch of chains) {
@@ -458,16 +512,17 @@ export function planRoadside(net, { meta, raster = null, raised = null, freeway 
         const b = over(ch, i, 0);
         if (!b || over(ch, i - 1, 0) || done.some((d) => (d[0] === b.R.r.n || !b.R.r.n || !d[0]) && i - d[1] < 40)) continue;
         done.push([b.R.r.n, i]);
-        const name = b.R.r.n || '', dx = ch.dx[i], dz = ch.dz[i], yaw = yawOf(dx, dz), eL = ch.eL[i], eR = ch.eR[i];
+        const name = b.R.r.n || '', dx = ch.dx[i], dz = ch.dz[i], eL = ch.eL[i], eR = ch.eR[i];
         const next = ahead.filter((a) => a.ch === ch && a.c > i + 20 && a.c < i + D.next).sort((p, q) => p.c - q.c)[0];
-        const L = meta['gantry-panel-large'], Sm = meta['gantry-panel-small'], fz = L.face_z;
+        const L = meta['gantry-panel-large'], Sm = meta['gantry-panel-small'];
         // the panel's face just in front of the fascia at its own lateral place (a skewed bridge's fascia runs across)
         const mount = (p, u, face) => {
-          let k = i; while (k > i - 12 && over(ch, k - 1, u)) k--;
+          let k = i; while (k > Math.max(0, i - 12) && over(ch, k - 1, u)) k--;
           while (k < Math.min(ch.n - 1, i + 12) && !over(ch, k, u)) k++;
           const h = over(ch, k, u); if (!h) return;
           const [x, z] = at(ch, k, u), y = h.h - BRIDGE.depth.other + 0.05 - meta[p].bottom_y;
-          add(p, x + dx * (fz - 0.85), y, z + dz * (fz - 0.85), yaw, { face });
+          const m = bridgeMount(net.deckHash, h.sg, x, z, dx, dz, meta[p]);
+          add(p, m.x, y, m.z, m.yaw, { face, stand: m.stand });
           counts.bridgeSigns = (counts.bridgeSigns || 0) + 1;
         };
         const width = eL + eR, road = ch.R[i].r.n || '';
@@ -629,7 +684,19 @@ function drawFace(ctx, k, w, h) {
   ctx.fillStyle = GREEN; ctx.fillRect(0, 0, w, h);
   ctx.strokeStyle = '#f4f4f0'; ctx.lineWidth = Math.max(3, h * 0.025); const m = h * 0.045; ctx.strokeRect(m, m, w - 2 * m, h - 2 * m);
   ctx.fillStyle = '#f4f4f0';
-  if (kind === 'name') { shrinkText(ctx, shortName(a), w / 2, h * 0.52, w * 0.84, h * 0.46, '600'); return; } // a street's name, as a bridge carries it
+  if (kind === 'name') {
+    const name = shortName(a), words = name.split(' ');
+    if (words.length > 2 && name.length > 15) {
+      // Balance the lengths of the two lines, keeping the street suffix with its direction.
+      let split = 1;
+      for (let i = 2; i <= words.length - 2; i++) {
+        if (Math.abs(words.slice(0, i).join(' ').length - name.length / 2) < Math.abs(words.slice(0, split).join(' ').length - name.length / 2)) split = i;
+      }
+      shrinkText(ctx, words.slice(0, split).join(' '), w / 2, h * 0.34, w * 0.84, h * 0.27, '600');
+      shrinkText(ctx, words.slice(split).join(' '), w / 2, h * 0.68, w * 0.84, h * 0.27, '600');
+    } else shrinkText(ctx, name, w / 2, h * 0.52, w * 0.84, h * 0.46, '600');
+    return;
+  }
   if (kind === 'gore') { shrinkText(ctx, 'EXIT', w / 2, h * 0.36, w * 0.8, h * 0.36); arrow(ctx, w / 2, h * 0.72, h * 0.17, (+a > 0 ? 1 : -1) * Math.PI / 4); return; }
   if (kind === 'exit') {
     const name = shortName(a) || 'Exit', words = name.split(' ');
@@ -704,7 +771,7 @@ export class Roadside {
     for (const h of plan.lamps) lampHeads.push(h);
     this.spots = plan.spots;
     const barrel = K['impact-barrel'].geo[1];
-    this.looseTypes = { impactBarrel: { mass: 160, half: [0.47, 0.47, 0.47], e: 0.2, geometry: () => barrelGeometry(barrel) } };
+    this.looseTypes = { impactBarrel: { mass: 160, half: [0.47, 0.47, 0.47], e: 0.2, geometry: this.dressed ? bandedBarrel : () => barrelGeometry(barrel) } };
     const items = plan.items, n = items.length;
     this.counts = { ...plan.counts, instances: n };
     if (!n) return this.group;
@@ -784,6 +851,26 @@ export class Roadside {
     }
     if (this.signs) { const S = this.signIds, O = this.signOf; for (let j = 0; j < S.length; j++) this.signs.setVisibleAt(S[j], state[O[j]] >= 0); }
   }
+}
+
+/** A moulded module for the dressed gore. A dark foot, stiffening ribs, reflective bands and a
+ * recessed lid. Part of the one moving instance, centred on the same 940 mm collision box. */
+function bandedBarrel() {
+  const gold = [1, 0.59, 0.014], amber = [0.85, 0.364, 0.015], dark = [0.032, 0.034, 0.038];
+  const white = [0.94, 0.94, 0.848], rubber = [0.064, 0.065, 0.068];
+  const rows = [
+    [0, 0], [0.397, 0, rubber], [0.44, 0.031, dark], [0.44, 0.096, dark], [0.419, 0.118, amber],
+    [0.424, 0.244, gold], [0.449, 0.265, amber], [0.449, 0.296, gold], [0.427, 0.307, gold],
+    [0.428, 0.398, gold], [0.431, 0.461, white], [0.439, 0.625, dark], [0.443, 0.693, white],
+    [0.451, 0.816, gold], [0.47, 0.836, amber], [0.47, 0.884, gold], [0.466, 0.899, rubber],
+    [0.466, 0.932, dark], [0.43, 0.94, rubber], [0.388, 0.94, dark], [0.372, 0.914, rubber], [0, 0.914, dark],
+  ];
+  const g = new THREE.LatheGeometry(rows.map(([r, y]) => new THREE.Vector2(r, y - 0.47)), 16).toNonIndexed();
+  const colors = new Float32Array(g.attributes.position.count * 3);
+  for (let i = 0; i < colors.length / 3; i++) colors.set(rows[1 + (Math.floor(i / 6) % (rows.length - 1))][2], 3 * i);
+  g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  g.deleteAttribute('uv');
+  return g;
 }
 
 /** The impact barrel for LooseProps: the kit's mid level, vertex-coloured (yellow body, black lid), centred on its box. */

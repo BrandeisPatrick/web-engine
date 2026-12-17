@@ -9,7 +9,7 @@ build_front(skin)     lamp units behind the headlamp covers, the grille (a perfo
 build_rear(bed_skin)  tail lamp units (light pipe, brake fins, amber and reversing cells), the tailgate (a pressed
                       sheet with a rolled top lip, the handle in a sunk bezel, the word, a top cap), the painted
                       step bumper (pad, plate recess, reflectors, black where it tucks under), hitch receiver
-build_bed()           front wall, ribbed floor, wheel-well boxes, tie-down cleats, rail caps
+build_bed()           front wall, ribbed floor, wheel-well boxes, tie-down cleats, rail caps and a locking saddle box
 build_exterior(...)   wheel-arch flare bands, mirrors on arms, door handles, wipers, aerial, the third brake
                       light's housing, side steps, mud flaps
 build_underside()     floors, frame rails, axles and differential, propshaft, tank, exhaust, spare wheel, liners
@@ -355,6 +355,11 @@ def build_front(skin):
     grille += slats(skin, FRONT, g_in, [lerp(z0, z1, t) for t in (0.17, 0.83)], 0.022, 0.026, 0.040, 'grille_blade',
                     'Gloss Black', steps=8)
     grille += slats(skin, FRONT, g_in, [zc], 0.012, 0.092, 0.050, 'grille_spine', 'Gloss Black', steps=8)
+    for s in (-1, 1):
+        for i in range(3):
+            z = zc + (i - 1) * 0.024
+            grille.append(bar(skin, FRONT, [(s * x, z) for x in (0.248 + 0.015 * abs(i - 1), 0.4, 0.580)], 0.006,
+                              0.012, 0.010, 'grille_rib', 'Copper' if i == 1 else 'Alloy'))
     for x in (-0.42, -0.14, 0.14, 0.42):
         grille.append(bar(skin, FRONT, [(x, z0 - 0.005), (x, zc), (x, z1 + 0.005)], 0.045, 0.016, 0.028, f'grille_strut{x}',
                           'Gloss Black'))
@@ -362,8 +367,8 @@ def build_front(skin):
                           Y, depth=0.004))
     parts.append(kit.join(grille, NAME + '_grille'))
     vent = vent_outline()
-    fins = [bar(skin, FRONT, [(0.762, z), (0.828, z)], 0.012, 0.012, 0.02, f'vent_fin{k}', 'Trim Black')
-            for k, z in enumerate((0.905, 0.995))]
+    fins = [bar(skin, FRONT, [(0.762, z), (0.828, z)], 0.010, 0.014, 0.02, f'vent_fin{k}', 'Graphite')
+            for k, z in enumerate((0.861, 0.905, 0.950, 0.995, 1.039))]
     parts.append(both_sides([bucket(skin, FRONT, vent, 0.06, 'vent_tub', wall='Trim Black', taper=0.8)] + fins,
                             NAME + '_vents'))
     # ---- bumper: the bar, bars and the plate in its centre recess, fog lamps, the valance with a bright skid
@@ -382,7 +387,7 @@ def build_front(skin):
         hx = sx * 0.50
         hook = [(hx - 0.034, y_face - 0.03, 0.418), (hx - 0.034, y_face + 0.012, 0.418), (hx - 0.014, y_face + 0.036, 0.418),
                 (hx + 0.014, y_face + 0.036, 0.418), (hx + 0.034, y_face + 0.012, 0.418), (hx + 0.034, y_face - 0.03, 0.418)]
-        bumper.append(tube(f'tow_hook{sx}', hook, 0.011, 'Chrome', n=6))
+        bumper.append(tube(f'tow_hook{sx}', hook, 0.011, 'Copper', n=8))
     for x in (-0.56, -0.30, 0.30, 0.56) if FINE else ():   # parking sensors
         bumper.append(lathe('sensor', [(0.0005, 0.0025), (0.010, 0.0025), (0.013, 0.0)], 10,
                             (x, S.nose_y(x) + BUMPER_F - 0.0005, 0.690), Y, 'Gloss Black'))
@@ -402,7 +407,7 @@ def rear_bumper():
     middle. Returns it and the black valance under it."""
     y0, r = S.BED_R, 0.05
     w = S.W_HALF(y0)
-    line = [(x, y0) for x in (0.0, 0.165, 0.205, 0.80, 0.84, w - r)]
+    line = [(x, y0) for x in (0.0, 0.165, 0.205, 0.61, 0.65, 0.80, 0.84, w - r)]
     turn = fine((15, 30, 45, 60, 75, 90), (30, 60, 90))
     line += [(w - r + r * math.sin(math.radians(a)), y0 + r - r * math.cos(math.radians(a))) for a in turn]
     line += [(w, y0 + 0.11), (w, y0 + 0.17)]
@@ -412,7 +417,8 @@ def rear_bumper():
     pad_x, kind, rings, under = 0.80, [], [], []
     for (x, _), (_, out, _) in zip(line, frames):
         ax = abs(x)
-        a = BUMPER_R * (0.16 + 0.84 * max(0.0, -out.y) ** 2)
+        # Recess the ends of the bar for the steps, keeping the original overhang.
+        a = (BUMPER_R - (0.014 if ax >= 0.65 and out.y < -0.5 else 0)) * (0.16 + 0.84 * max(0.0, -out.y) ** 2)
         o = lambda k: a * (1 - k / BUMPER_R)                    # k behind the face where the bumper is full depth  # noqa: E731
         pad = 0.004 if ax <= pad_x + 1e-6 else 0.0
         ring = [(-0.012, zt + pad), (o(0.052), zt + pad), (o(0.048), zt), (o(0.030), zt), (o(0.012), zt - 0.005),
@@ -446,6 +452,35 @@ def gate_y(x, z):
     y -= 0.018 * smoothstep(GZ1 - 0.125, GZ1 - 0.015, z)
     y += 0.014 * smoothstep(GZ0 + 0.080, GZ0 + 0.005, z)
     return y + PRESS_D * smoothstep(0.0, -PRESS_W, sd_rrect(x, z, *PRESS))
+
+
+def gate_trim():
+    """An anodized insert around the lettering. The two beads and the ribs in its ends follow the pressed sheet,
+    including the crown across the back. Keep the centre paint showing through behind the raised letters."""
+    def face(d):
+        return lambda x, z: gate_y(x, z) - d
+    half, bottom, top, r = PRESS
+    parts = [ring_loft('gate_frame', [(half - a, bottom + a, top - a, r - a * 0.6, face(d))
+                                     for a, d in ((0.004, -0.002), (0.010, 0.009), (0.022, 0.012),
+                                                  (0.035, 0.009), (0.041, 0.001))],
+                      ['Gloss Black', 'Alloy', 'Graphite', 'Gloss Black'], n=fine(5, 2), towards=-Y)]
+    for s in (-1, 1):
+        for i in range(5):
+            z = (bottom + top) / 2 + 0.036 * (i - 2)
+            x1 = half - 0.055
+            x0 = 0.476 + abs(i - 2) * 0.022
+            # Tapered chevrons of decreasing length.
+            path = [((s * x, gate_y(x, z) - 0.002, z), Y, Z) for x in (x0, x1)]
+            sec = [(-0.007, 0.003), (0.003, 0.011), (0.003, -0.011), (-0.007, -0.003)]
+            parts.append(vsweep('gate_flute', path, [sec] * 2, ['Copper' if i == 2 else 'Graphite']))
+    # A bright lip under the handle and a camera on centre below it.
+    z = POCKET[1] - 0.019
+    y = gate_y(0, z)
+    parts.append(rounded_box('paddle_lip', (0.188, 0.016, 0.013), (0, gate_y(0, z + 0.056), z + 0.056), 'Alloy', 0.004))
+    if FINE:
+        parts += [lathe('cam_rim', [(0.022, -0.007), (0.018, 0.015), (0.010, 0.015)], 12, (0, y, z), -Y, 'Graphite'),
+                  lathe('cam', [(0.011, 0.014), (0.006, 0.016), (0.0002, 0.017)], 12, (0, y, z), -Y, 'Gloss Black')]
+    return parts
 
 
 def tailgate():
@@ -513,7 +548,7 @@ def tailgate():
         rings.append([(yf, -0.014), (yf - 0.002, 0.004), (yf + 0.007, 0.012), (y1 - 0.004, 0.012), (y1 + 0.004, 0.004), (y1 + 0.004, -0.014)])
     parts.append(vsweep('gate_cap', frames, rings, ['Trim Black']))
     parts.append(kit.box('gate_sill', (-GX, S.BED_R + 0.004, 0.60), (GX, S.BED_R + 0.05, GZ0 - 0.006), M['Paint 1']))
-    return kit.join(parts, NAME + '_tailgate')
+    return kit.join(parts + gate_trim(), NAME + '_tailgate')
 
 
 def tail_lamp(skin):
@@ -559,15 +594,42 @@ def hitch(y_face):
     return parts
 
 
+def corner_steps(y):
+    """The black mouldings wrap up over the bar's corners. A cast lip under the bumper, grip strips and an
+    inset reflector. All the overlaps run into the bumper, within the overhang measured at its rolled nose."""
+    parts = []
+    for s in (-1, 1):
+        x = s * 0.789
+        parts.append(ring_loft('step_recess', [
+            (0.148, 0.478, 0.665, 0.039, y + 0.045),
+            (0.145, 0.481, 0.661, 0.036, y),
+            (0.132, 0.494, 0.646, 0.026, y - 0.008),
+            (0.120, 0.501, 0.635, 0.024, y - 0.008),
+            (0.109, 0.512, 0.624, 0.017, y + 0.003)],
+            ['Trim Black', 'Graphite', 'Alloy', 'Graphite'], cap='Rubber', x0=x, n=fine(3, 1), towards=-Y))
+        parts.append(rounded_box('reflector', (0.156, 0.009, 0.033), (x, y - 0.002, 0.593), 'Reflector', 0.004))
+        for z in (0.532, 0.554):
+            parts.append(kit.box('tread', (x - 0.094, y - 0.006, z - 0.004), (x + 0.094, y + 0.004, z + 0.004), M['Graphite']))
+        path = [((s * a, y, z), Y, Z) for a, z in ((0.196, 0.544), (0.230, 0.496), (0.260, 0.487), (0.616, 0.487), (0.654, 0.510))]
+        sec = [(0.015, 0.019), (0.008, -0.013), (0.034, -0.032), (0.068, -0.028), (0.052, 0.020)]
+        parts.append(vsweep('step_sill', path, [sec] * len(path), ['Alloy', 'Graphite'], lambda i, j: int(j > 0)))
+        if FINE:
+            for i in range(7):
+                x = s * (0.31 + i * 0.050)
+                parts.append(kit.box('bumper_pad', (x - 0.016, y + 0.046, 0.743), (x + 0.016, y + 0.132, 0.754), M['Rubber']))
+            for x in (0.235, 0.60):
+                parts.append(lathe('sill_bolt', [(0.011, 0), (0.010, 0.010), (0.0001, 0.010)], 6,
+                                   (s * x, y + 0.013, 0.550), -Y, 'Alloy'))
+    return parts
+
+
 def build_rear(skin):
     parts = [both_sides(tail_lamp(skin), NAME + '_taillamps'), tailgate()]
     # ---- the step bumper with its valance, parking sensors and plate lamps; the hitch; the plate in its recess
     y_face = S.BED_R - BUMPER_R
-    bumper = rear_bumper() + hitch(y_face)
-    for x in (-0.79, 0.79):
-        bumper.append(rounded_box('reflector', (0.105, 0.008, 0.030), (x, y_face + 0.001, 0.602), 'Reflector', 0.003))
+    bumper = rear_bumper() + hitch(y_face) + corner_steps(y_face)
     if FINE:
-        for x in (-0.62, -0.33, 0.33, 0.62):
+        for x in (-0.58, -0.33, 0.33, 0.58):
             bumper.append(lathe('sensor', [(0.0005, 0.0025), (0.010, 0.0025), (0.013, 0.0)], 10, (x, y_face - 0.007, 0.655), -Y,
                                 'Gloss Black'))
         for x in (-0.085, 0.085):
@@ -595,6 +657,46 @@ def _wheel_well():
     faces = [(k, k + 1, n + 2 + k, n + 1 + k) for k in range(n)] + [tuple(range(n, -1, -1))]
     ob = kit.recalc(kit.mesh('well', verts, faces, M['Bedliner']))
     return kit.sharp_by_angle(ob, 40)
+
+
+def saddle_box():
+    """A cross-bed tool chest clamped to both rails, below the back glass. Its shell drops between the wheel tubs,
+    the top overhangs the sides. Form the lid from a single ribbed section, its broad channels catch the sky."""
+    cy, rail = S.BED_F - 0.215, S.BED_RAIL + 0.014
+    parts = [rounded_box('chest', (1.160, 0.368, 0.368), (0, cy, rail - 0.158), 'Graphite', 0.028),
+             rounded_box('saddle', (1.792, 0.389, 0.098), (0, cy, rail + 0.044), 'Graphite', 0.016),
+             rounded_box('gasket', (1.782, 0.390, 0.014), (0, cy, rail + 0.092), 'Trim Black', 0.005),
+             rounded_box('lid', (1.820, 0.416, 0.039), (0, cy, rail + 0.117), 'Alloy', 0.012)]
+    n = fine(18, 12)
+    prof = [(-0.825, -0.006), (-0.814, 0)]
+    for i in range(n):
+        x = (i - (n - 1) / 2) * 1.60 / n
+        prof.extend([(x - 0.026, 0), (x - 0.016, 0.010), (x + 0.016, 0.010), (x + 0.026, 0)])
+    prof.extend([(0.814, 0), (0.825, -0.006)])
+    path = [((0, cy + d, rail + 0.139), X, Z) for d in (-0.166, 0.166)]
+    parts.append(vsweep('ribbed_lid', path, [prof] * 2, ['Alloy', 'Graphite'], lambda i, j: int(j % 4 != 3)))
+    # Latches, protective corner blocks and a maker's tag in the middle of the lock rail.
+    face = cy - 0.195
+    for s in (-1, 1):
+        x = s * 0.638
+        parts += [rounded_box('corner_block', (0.066, 0.424, 0.054), (s * 0.866, cy, rail + 0.122), 'Graphite', 0.009),
+                  rounded_box('latch_well', (0.162, 0.018, 0.086), (x, face, rail + 0.046), 'Trim Black', 0.007),
+                  rounded_box('paddle', (0.107, 0.016, 0.046), (x, face - 0.013, rail + 0.046), 'Alloy', 0.007)]
+        if FINE:
+            parts.append(lathe('lock', [(0.010, 0), (0.010, 0.004), (0.0005, 0.004)], 10,
+                               (x, face - 0.021, rail + 0.046), -Y, 'Gloss Black'))
+            for dx in (-0.014, 0.014):
+                for dy in (-0.162, 0.162):
+                    parts.append(lathe('stud', [(0.007, 0), (0.006, 0.005), (0.0005, 0.005)], 6,
+                                       (s * 0.866 + dx, cy + dy, rail + 0.149), Z, 'Alloy'))
+            for h in (-0.065, -0.144, -0.223):
+                parts.append(rounded_box('chest_press', (0.254, 0.014, 0.038), (s * 0.345, face + 0.011, rail + h),
+                                         'Trim Black', 0.007))
+    parts.append(kit.box('plaque', (-0.100, face - 0.004, rail + 0.016), (0.100, face + 0.004, rail + 0.072), M['Copper']))
+    if FINE:
+        WORDS.append(letters('box_mark', MAKER, 0.020, lambda u, v, d: (u, face - 0.005 - d, rail + 0.044 + v), -Y,
+                             'Trim Black', depth=0.001, bold=0.012))
+    return kit.join(parts, NAME + '_saddle')
 
 
 def build_bed():
@@ -638,7 +740,7 @@ def build_bed():
             for y in (S.BED_R + 0.20, S.Y_RA + 0.62, S.BED_F + 0.26):
                 parts.append(rounded_box('stake', (0.044, 0.095, 0.006), (sx * (S.bed_inner_x(y) + S.RAIL_W - 0.056), y,
                                                                          S.BED_RAIL + 0.0135), 'Gloss Black', 0.003))
-    return [kit.join(parts, NAME + '_bed_inside')]
+    return [kit.join(parts, NAME + '_bed_inside'), saddle_box()]
 
 
 # ---------------------------------------------------------------- flares, mirrors, handles, wipers ...
@@ -662,6 +764,10 @@ def flare_band(skin, ya, name, z_front=None):
              for i in range(len(path) - 1) for j in range(n - 1)]
     faces += [tuple(range(n)), tuple((len(path) - 1) * n + j for j in range(n))]
     ob = kit.recalc(kit.mesh(name, verts, faces, M['Paint 1']))
+    ob.data.materials.append(M['Graphite'])
+    ob.data.materials.append(M['Trim Black'])
+    for i, p in enumerate(ob.data.polygons):
+        p.material_index = (2, 1, 1, 0, 0)[i % (n - 1)] if i < len(faces) - 2 else 2
     _face(ob, X)
     return kit.sharp_by_angle(ob, 30)
 
@@ -682,9 +788,74 @@ def _mirror(skin, y_tip, belt_z):
                      [(0, 1, 2, 3)], M['Chrome'], smooth=False)
     _face(glass, -Y)
     parts.append(glass)
+    parts.append(rounded_box('mirror_cap', (0.163, 0.077, 0.059), c + Z * 0.10, 'Paint 1', 0.018))
+    parts.append(kit.box('blindspot_divider', (c.x - gx, c.y - d / 2 - 0.005, c.z - 0.060),
+                         (c.x + gx, c.y - d / 2, c.z - 0.052), M['Trim Black']))
     for dz in (-0.055, 0.055):
         parts.append(tube('mirror_arm', [(foot.x - 0.005, y + 0.005, belt_z(y) + 0.062 + dz * 0.7),
                                          (c.x - w / 2 + 0.02, c.y, c.z - 0.02 + dz)], 0.013, 'Trim Black', n=6))
+    return parts
+
+
+def backlight(skin, zt):
+    """Guides and a latch over the sliding centre pane. Each rail follows the back of the cab. The light over
+    the glass has two clear cargo lenses outboard of the stop light, under a common rain lip."""
+    parts = [rounded_box('stop_housing', (0.526, 0.060, 0.060), (0, S.Y_BACK - 0.008, zt - 0.031), 'Graphite', 0.014),
+             rounded_box('stop_lens', (0.332, 0.018, 0.035), (0, S.Y_BACK - 0.035, zt - 0.034), 'Brakelight High', 0.006)]
+    for s in (-1, 1):
+        x = s * 0.208
+        parts.append(rounded_box('cargo_lens', (0.072, 0.018, 0.034), (x, S.Y_BACK - 0.035, zt - 0.034), 'Prism', 0.007))
+        x = s * 0.230
+        points = [skin.drop(BACK, abs(x), z)[0] for z in (1.46, 1.62, 1.79)]
+        frames = [((x, p.y, p.z), X * s, -Y) for p in points]
+        sec = [(-0.016, -0.006), (-0.016, 0.009), (-0.010, 0.013), (0.012, 0.013), (0.018, 0.007), (0.018, -0.006)]
+        parts.append(vsweep('slider_post', frames, [sec] * 3, ['Trim Black', 'Graphite'], lambda i, j: int(j == 1)))
+    for z in (1.462, 1.789):
+        frames = []
+        for i in range(-4, 5):
+            x = 0.15 * i
+            p = skin.drop(BACK, abs(x), z)[0]
+            frames.append(((x, p.y - 0.003, z), Z, -Y))
+        sec = [(-0.013, -0.006), (0.013, -0.006), (0.012, 0.009), (0.009, 0.012), (-0.008, 0.012), (-0.013, 0.008)]
+        parts.append(vsweep('slider_track', frames, [sec] * len(frames), ['Gloss Black', 'Graphite'], lambda i, j: int(j == 3)))
+    if FINE:
+        y = skin.drop(BACK, 0.227, 1.625)[0].y
+        parts.append(rounded_box('latch', (0.068, 0.027, 0.048), (0.220, y - 0.007, 1.625), 'Graphite', 0.007))
+        for k in range(-3, 4):
+            z = 1.626 + k * 0.042
+            path = [((0.105 * i, skin.drop(BACK, 0.105 * abs(i), z)[0].y - 0.003, z), Z, -Y) for i in range(-6, 7)]
+            parts.append(kit.recalc(kit.sweep('heater', path, [(-0.0007, 0), (0.0007, 0), (0, 0.001)], M['Graphite'])))
+    return parts
+
+
+def flank(skin, belt_z):
+    """Protective strips on each door stop short of the shut lines. A small engine badge in a cast bezel
+    follows the shoulder, and a thin return of polished metal edges the bottom of the side glass."""
+    parts = []
+    for ya, yb in ((-0.998, 0.052), (0.088, 1.166)):
+        frame, section = [], []
+        for k in range(7):
+            y = lerp(ya, yb, k / 6)
+            p = skin.drop(SIDE, y, 0.643)[0]
+            frame.append((p, X, Z))
+            f = 0.70 if k in (0, 6) else 1
+            section.append([(-0.032, -0.064), (0.013, -0.064 * f), (0.017, -0.046 * f), (0.020, 0.022 * f),
+                            (0.016, 0.036 * f), (0.011, 0.045 * f), (-0.022, 0.045 * f)])
+        parts.append(vsweep('door_sill', frame, section, ['Graphite', 'Alloy', 'Trim Black'],
+                            lambda i, j: 1 if j == 3 else 2 if j < 2 else 0))
+        pts = [(y, belt_z(y) - 0.013) for y in (lerp(max(ya, -0.95), min(yb, 1.13), k / 8) for k in range(9))]
+        parts.append(bar(skin, SIDE, pts, -0.008, 0.015, 0.014, 'window_return', 'Alloy'))
+    y, z = 0.943, 1.119
+    pts = [(y + dy, z) for dy in (-0.141, 0, 0.141)]
+    parts.append(bar(skin, SIDE, pts, -0.012, 0.073, 0.022, 'engine_badge', 'Graphite'))
+    for i in range(3):
+        y0 = y - 0.133 + i * 0.032
+        parts.append(bar(skin, SIDE, [(y0, z - 0.027), (y0 + 0.025, z + 0.027)], -0.017, 0.017, 0.009, 'slash', 'Copper'))
+    if FINE:
+        for sx in (-1, 1):
+            WORDS.append(letters('v8', 'V8', 0.046, lambda u, v, d, sx=sx: (
+                sx * (skin.drop(SIDE, y + 0.052 + sx * u, z + v)[0].x + 0.014 + d), y + 0.052 + sx * u, z + v),
+                X * sx, depth=0.003, bold=0.012))
     return parts
 
 
@@ -693,6 +864,7 @@ def build_exterior(skin, bed_skin, y_tip, handles, belt_z):
     parts.append(both_sides([flare_band(skin, S.Y_FA, 'flare_f', z_front=Z_BUMPER + 0.012),
                              flare_band(bed_skin, S.Y_RA, 'flare_r')], NAME + '_flares'))
     parts.append(both_sides(_mirror(skin, y_tip, belt_z), NAME + '_mirrors'))
+    parts.append(both_sides(flank(skin, belt_z), NAME + '_flank'))
     # ---- door handles: a bar standing off the recess cut into the skin
     bars = []
     for i, (yc, zc) in enumerate(handles):
@@ -732,8 +904,7 @@ def build_exterior(skin, bed_skin, y_tip, handles, belt_z):
     parts.append(kit.join([kit.recalc(kit.mesh('aerial', verts, faces, M['Gloss Black']))], NAME + '_aerial'))
     # ---- the third brake light in its housing at the top of the cab's back
     zt = S.section(S.Y_R_END)[S.R_TOP][1]
-    trim = [rounded_box('stop_housing', (0.40, 0.045, 0.046), (0.0, S.Y_BACK - 0.008, zt - 0.026), 'Trim Black', 0.01),
-            kit.box('stop_lens', (-0.16, S.Y_BACK - 0.034, zt - 0.040), (0.16, S.Y_BACK - 0.028, zt - 0.014), M['Brakelight High'])]
+    trim = backlight(skin, zt)
     # ---- side steps: an oval bar under the doors on three brackets, black pads at each door; rear mud flaps
     for sx in (-1, 1):
         x, z = sx * 0.952, 0.415
@@ -753,6 +924,11 @@ def build_exterior(skin, bed_skin, y_tip, handles, belt_z):
         for sx in (-1, 1):
             WORDS.append(letters(f'mark{sx}', '4X4', 0.046, lambda u, v, d, sx=sx: (
                 sx * (bed_skin.drop(SIDE, yc + sx * u, zc + v)[0].x + d), yc + sx * u, zc + v), X * sx, depth=0.004))
+            for y in (S.BED_R + 0.23, S.BED_F - 0.57):
+                x = sx * (S.bed_inner_x(y) + 0.05)
+                trim.append(tube('tie_down', [(x, y + dy, S.BED_RAIL + h) for dy, h in
+                                               ((-0.060, 0), (-0.060, 0.046), (-0.044, 0.058), (0.044, 0.058),
+                                                (0.060, 0.046), (0.060, 0))], 0.009, 'Alloy', n=6))
     parts.append(kit.join(trim, NAME + '_trim'))
     return parts
 
@@ -812,9 +988,12 @@ def build_underside():
     parts.append(tube('exhaust', pipe, 0.034, 'Underbody', n=8))
     tip_dir = (Vector(pipe[-1]) - Vector(pipe[-2])).normalized()
     at = Vector(pipe[-1]) - tip_dir * 0.02
-    parts.append(lathe('exhaust_tip', [(0.036, 0.0), (0.046, 0.0), (0.050, 0.014), (0.050, 0.168), (0.047, 0.176), (0.042, 0.176),
-                                       (0.040, 0.165), (0.040, 0.02)], fine(20, 12), at, tip_dir, 'Chrome'))
-    parts.append(lathe('exhaust_bore', [(0.040, 0.06), (0.0005, 0.06)], fine(20, 12), at, tip_dir, 'Underbody'))
+    parts.append(lathe('exhaust_tip', [(0.036, 0.0), (0.049, 0.0), (0.054, 0.014), (0.054, 0.168), (0.051, 0.176), (0.044, 0.176)],
+                       fine(24, 12), at, tip_dir, 'Alloy'))
+    bore = lathe('exhaust_bore', [(0.044, 0.176), (0.042, 0.16), (0.042, 0.06), (0.0005, 0.06)],
+                 fine(24, 12), at, tip_dir, 'Bore')
+    _face(bore, tip_dir)
+    parts.append(bore)
     # ---- the spare wheel under the bed, behind the axle
     c = (0.0, S.BED_R + 0.50, 0.525)
     parts.append(lathe('spare_tyre', [(0.215, -0.10), (0.33, -0.115), (0.385, -0.085), (0.398, 0.0), (0.385, 0.085), (0.33, 0.115),

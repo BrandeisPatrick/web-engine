@@ -19,6 +19,7 @@ import { VEHICLE_SPECS } from '../src/world/Vehicles.js';
 import { makeFurnitureGeometry } from '../src/world/Furniture.js';
 
 export const DEMOS = {
+  'atlanta-drive': 'Atlanta drive',
   'nyc-night': 'Night NYC drive',
   'miami-drive': 'Miami drive',
   'chicago-drive': 'Chicago drive',
@@ -144,19 +145,19 @@ const MODEL_CARS = [
   ['van-shuttle', 'Shuttle van with side windows (Blender; liveries)', ['nyc-night', 'miami-drive']],
   ['coupe', 'Coupe (two-door fastback, Blender)', []],
   ['crossover', 'Crossover (compact, tall, Blender)', []],
-  ['pickup-crew', 'Pickup (full-size crew cab, open bed, Blender)', [], 'player'],   // (a level of its own for the driven car)
+  ['pickup-crew', 'Pickup (full-size crew cab, open bed, Blender)', ['atlanta-drive'], 'player'],
   ['step-van', 'Step van, walk-in delivery (Blender; liveries)', ['nyc-night']],
 ];
 const modelCar = ([type, name, usedBy, own]) => ({
   id: `vehicle-model-${type}`, name, category: 'vehicle', usedBy,
   files: ['hero', 'mid', 'far', ...(own ? [own] : [])].map((l) => `samples/public/vehicles/${type}/${l}.glb`),
   credit: { file: 'samples/public/vehicles/CREDITS.md', row: 'Every car in this folder', author: 'the repository', licence: 'MIT (the repository licence)', source: 'made for this repository', url: 'https://github.com/BrandeisPatrick/web-engine' },
-  tags: ['car', 'glb', 'blender', 'drivable', 'traffic', 'lod', 'player'],
+  tags: ['car', 'glb', 'blender', 'drivable', 'traffic', 'lod', 'player', ...(own ? ['peachtree pilot', 'torval'] : [])],
   facts: { type, levels: `${own ? 'player (the driven car on the desktop tier: the hero with its small parts and finer rounds), ' : ''}hero (as modelled), mid (<= 16,000 triangles: round spoked wheels, shut lines, seats as boxes), far (<= 1,500, one mesh)` },
   description: `A car modelled in Blender from code (tools/blender/cars/), registered as vehicle type '${type}' by loadVehicleModel (src/world/VehicleModel.js): from then on createCarVisual('${type}') drives it as the player's car (wheels that steer and roll, head / tail / brake / reverse lamps, setColor, visual.spec for VehicleController) and a traffic mix ({ ${type}: share }) draws its far level instanced and its mid and hero levels in the near rings. Faces -Z, origin on the ground at the middle of the body's length, like every engine vehicle. samples/dev/vehicles.html shows it on a turntable.${/van-/.test(type) ? ` A van: its side panels and rear doors (material \`Livery\`) wear one of the invented liveries in src/world/Liveries.js that fit it (traffic picks one per van; createCarVisual('${type}', { livery: id })); vehicles.html?lineup=1 lines them up.` : ''}`,
   snippet: `import { loadVehicleModel, createCarVisual } from '@vibe/engine/world';
-await loadVehicleModel('${type}', { base: ${B} + 'vehicles/' });   // hero.glb, mid.glb, far.glb
-const visual = createCarVisual('${type}', { color: 0x1f3f7c });
+await loadVehicleModel('${type}', { base: ${B} + 'vehicles/'${own ? ', player: true' : ''} });   // ${own ? 'player.glb, ' : ''}hero.glb, mid.glb, far.glb
+const visual = createCarVisual('${type}', { color: ${own ? '0x295775' : '0x1f3f7c'} });
 scene.add(visual.root);
 visual.update(0, null, { darkness: 0 });`,
   preview: { az: 140, el: 16 },
@@ -334,7 +335,7 @@ const map = await loadMapData(${B} + 'atlanta/map/city.json');`,
       'samples/public/atlanta/landmarks/landmarks.json',
     ],
     credit: { file: 'samples/public/atlanta/landmarks/CREDITS.md', row: 'Every file in this folder', author: 'the repository', licence: 'MIT (the repository licence)', source: 'made for this repository', url: 'https://github.com/BrandeisPatrick/web-engine' },
-    tags: ['skyscraper', 'tower', 'landmark', 'capitol', 'dome', 'stadium', 'glb', 'blender', 'lod', 'atlanta'],
+    tags: ['skyscraper', 'tower', 'landmark', 'capitol', 'dome', 'stadium', 'glb', 'blender', 'lod', 'atlanta', 'peachtree pilot'],
     facts: { models: 6, levels: 'near (towers <= 6,000 triangles, capitol and stadium <= 12,000), mid (~1,500), far (~300), three nodes per file; the twin tower a fourth, detail (22,197 triangles: its street fronts and crowns for a person at its foot)', clusterLod: '<id>.clod.glb: the near level as a cluster hierarchy (4 to 8 levels, 41 to 144 clusters of <= 128 triangles); capitol-dense.clod.glb: the capitol tessellated once (4x the triangles); tower-twin-dense.clod.glb: the twin tower\'s detail level (320 clusters), the desktop\'s', nightLayer: 'tile_plain_lit.png: the glow cell (the twin tower\'s lobbies, lanterns and crowns)', bakedWith: 'blender -b --factory-startup -P tools/blender/landmarks/landmarks.py; npm run landmarks:clusters' },
     description: 'Six of downtown Atlanta\'s landmark buildings modelled in Blender from code (tools/blender/landmarks/), each on its footprint in atlanta/map/city.json at its real height: a granite tower with an open gilded pyramid and obelisk, a stepped granite tower, a twin-shafted tower with an arched entrance front, a loggia and open arcaded crowns, a round glass hotel with a lift tube, the domed state capitol and a faceted stadium with a pinwheel roof. The models carry no lettering or marks: their crowns and boards come from the invented names in samples/atlanta-drive/names.json (docs/WORLD_STANDARD.md section 9). Each file holds three levels (nodes <name>, <name>.mid, <name>.far) in the bake frame with no rotation; landmarks.json gives each origin and the map records it stands in for. The near level has real depth (piers proud of the glass, colonnades, cornices, columns with capitals, the pyramid\'s open girders), the lower levels keep the same masses and leave the rest to small repeating tiles (wrap in u and v). A level is one material and one draw call for each tile it uses (two to five): each material\'s tint and a baked shade are in the vertex colours; landmarks.json also gives the distances the levels were built for. Beside each file, <id>.clod.glb is its near level built into a cluster hierarchy (tools/cluster-lod.mjs; capitol-dense.clod.glb the capitol tessellated once, for the desktop): the Atlanta drive draws those (render/ClusterLOD.js: one batch over all six, the cut chosen by the error on screen, one draw call per tile, colliders from the outlines; ?noclod the three levels by distance); samples/dev/landmarks.html shows them under its sky.',
     snippet: `import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -613,7 +614,45 @@ scene.add(tile);`,
   preview: { mode: 'flat', studio: false },
 });
 
+// Reusable pieces from the pilot. Each snippet calls the same builder as the streets in the game.
+const peachtree = [
+  ['lyric', 'Lyric Cinema', 'building', 'theatre', '', 'Cinema frontage with a two-sided blade sign, a marquee with a changeable letter board, a ticket booth, brass doors and two illustrated film bills.'],
+  ['rondelle', 'Rondelle Hotel entrance', 'building', 'rondelle', '', 'Five entrance bays with a deep canopy, inset lighting, decorative flags, a valet stand and a baggage cart. Fits the base of the round hotel.'],
+  ['whitlock', 'Whitlock tower entrance', 'building', 'whitlock', '', 'A lobby with an illuminated reception counter, display galleries and a metal entrance canopy. Fits the tower’s lower floors.'],
+  ['bookstore', 'Folio & Fern bookshop', 'building', 'shop', "13.2, 'FOLIO & FERN', 'book', 0x255f5b", 'Bookshop frontage with shelves, window displays, a striped awning and a projecting shop sign.'],
+  ['coffee', 'Porchlight Coffee', 'building', 'shop', "13.2, 'PORCHLIGHT', 'coffee', 0x1b2f52", 'Coffee house with counters, a modelled espresso machine, stacked cups, lighting and striped awnings.'],
+  ['bakery', 'Glazeworks bakery', 'building', 'shop', "12.5, 'GLAZEWORKS', 'donut', 0xcdb4e6", 'Pastel doughnut shop with glazed display cases and a matching overhead sign.'],
+  ['taproom', 'Hopvine taproom', 'building', 'shop', "13.2, 'HOPVINE', 'tap', 0x242520", 'A dark shopfront with a back bar, bottles, taps and illuminated trim.'],
+  ['creamery', 'Scoop Street ice cream shop', 'building', 'shop', "13.2, 'SCOOP STREET', 'scoop', 0xf6a5c0", 'Pink shopfront with ice cream cases, menu boards and a central glazed entrance.'],
+  ['parking', 'Center Parking gate', 'building', 'gatehouse', '', 'Closed shutter, illuminated sign, ticket machine and striped guards. Place against a garage wall.'],
+  ['fountain', 'Woodruff Park fountain', 'water', 'fountain', '', 'Tiered stone and bronze fountain with curved water jets, a stepped basin and moving highlights.', 34, 23],
+  ['bike', 'City bicycle and stand', 'prop', 'bicycle', '1', 'A bicycle locked to a street stand, with spoked wheels, guards, brake cables, a saddle and a wire basket. Pass 0 for the red diamond frame.', 23, 12],
+  ['papers', 'Newspaper dispenser', 'prop', 'dispenser', '0', 'Coin slot, handle and illustrated newspaper behind glass. Select edition and case colour with 0, 1 or 2.'],
+  ['books', 'Sidewalk book cart', 'prop', 'bookCart', '', 'Freestanding book display for a shop entrance.'],
+  ['patio', 'Café patio set', 'prop', 'patio', 'true', 'Outdoor table, two chairs, drinkware and a ribbed parasol. Pass false to omit the parasol.', 33, 15],
+  ['menu', 'Café sandwich board', 'sign', 'sandwichBoard', '', 'Freestanding hinged café menu.'],
+  ['meter', 'Parking meter', 'prop', 'meter', '', 'Street meter with a coin slot, status lamps, a lit screen and a printed reverse.'],
+  ['grate', 'Tree grate and guard', 'prop', 'treeGuard', '', 'Raised square guard and radial grating for a pavement tree. Centre it on the trunk.', 31, 26],
+  ['bench', 'Park bench', 'prop', 'bench', '', 'Freestanding slatted park seat with metal supports.'],
+  ['flower-box', 'Flower box', 'vegetation', 'flowerBox', '2.15', 'A trough of individually folded leaves and flowers. The second argument is the length in metres.', 28, 23],
+  ['pier', 'Park entrance lantern', 'prop', 'lampPier', '', 'A lantern on a masonry pier for a path or a park gate.'],
+  ['park', 'Woodruff Park nameplate', 'sign', 'nameplate', '', 'Framed, lettered stone park sign for the main entrance.'],
+  ['notice', 'Park noticeboard', 'sign', 'notice', '', 'A walking map and a poster for a park concert in a freestanding case.'],
+].map(([id, name, category, fn, args, description, az = 19, el = 9]) => ({
+  id: 'peachtree-' + id, name, category, module: 'samples/shared/street-pieces.js', export: fn,
+  usedBy: ['atlanta-drive'], tags: ['peachtree pilot', 'atlanta', 'street', 'procedural', id],
+  facts: { units: 'metres', axes: '+Y up, +Z facing the viewer', levels: 'three additive layers', textures: 'generated in the browser' },
+  description: description + ' Use one kit for all the pieces in a scene. The first placement of a name builds its geometry. Later placements with that name share it. Pass { desktop: false } to makeStreetKit for phone detail.',
+  snippet: `import { makeStreetKit, ${fn} } from '../shared/street-pieces.js';
+const kit = makeStreetKit();
+kit.put('${id}', 0, 0, 0, 0, ${args ? `b => ${fn}(b, ${args})` : fn});
+scene.add(kit.build());
+// every frame: kit.update(null, 0.28, dt);`,
+  preview: { az, el, result: 'kit', export: 'street' },
+}));
+
 export const CODE_ENTRIES = [
+  ...peachtree,
   ...Object.entries(VEH).map(vehicleEntry),
   {
     id: 'engine-car-visual', name: 'Drivable car (createCarVisual)', category: 'vehicle', module: 'src/world/CarVisual.js', export: 'createCarVisual',

@@ -79,6 +79,12 @@ each('area', pages.map((d) => `${d}/area.json`).filter(has));
 each('edges', pages.map((d) => `${d}/edges.json`).filter(has));
 each('routes', files('tools/checks/data', /-routes\.json$/));
 each('shots', files('tools/checks/data', /-shots\.json$/));
+{
+  const shot = { name: 'cutting', cam: [3, -4.5, 4], look: [7, 0, 5], absolute: true };
+  const schema = loadSchema('shots');
+  check('a shot can use absolute elevations in a cutting', validate([shot], schema).length === 0);
+  check('the absolute setting must be a boolean', validate([{ ...shot, absolute: 'true' }], schema).some(e => e.includes('absolute')));
+}
 each('budgets', ['bench/budgets.json']);
 each('must-keep', pages.map((d) => `${d}/must-keep.json`).filter(has), 'no samples/<page>/must-keep.json on this branch (feat/map-inspect writes Atlanta\'s): skipped');
 each('manifest', pages.map((d) => `${d}/city.manifest.json`).filter(has), 'no samples/<page>/city.manifest.json on this branch (feat/map-pipeline writes them): skipped');

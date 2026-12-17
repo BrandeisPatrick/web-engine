@@ -48,7 +48,8 @@
 // its lowest detailFloors floors (measured in Atlanta: 60-100 % of the buildings within 150 m, the rest glass towers,
 // pitched roofs or walls off the street).
 // Terrain: every footprint stands at the ground height of its LOWEST outline point; walls continue 1 m below.
-// style.storeDressing: false (opt-in) leaves the shop-front signs / awnings to the game.
+// style.storeDressing: false (opt-in) leaves shop signs / awnings to the game. A wall predicate can
+// reserve specific fronts, including the freestanding entrance canopy on a non-retail building.
 // buildingStyle(b, h, area, rnd, ctx, style) (additive, read-only): the style add() picks for a building with the same
 // seeded rnd (game code that dresses the facades, e.g. samples/nyc-night, reproduces the window layout from it).
 import * as THREE from 'three';
@@ -1148,7 +1149,10 @@ function facadeType(st, h, r) {
  *                         also gives other OSM building types (residential, theatre, civic, ...) one (not garages,
  *                         sheds, parking, industrial)
  *   storeDressing         (opt-in, absent = true) false: no shop-front sign boards / awnings / blade signs (the random
- *                         draws stay, so everything else is built exactly as before); for games that dress them
+ *                         draws stay, so everything else is built exactly as before); a function (xb, zb, length) gets
+ *                         each street wall's bake-frame midpoint and length, returning false to dress that wall by hand
+ *   dressedDeck           (opt-in) (xb, zb, length) => true on selected parking walls: open the floors near the
+ *                         camera even without massing and leave the parked vehicles to the game
  *   massing               (opt-in, absent = false) true: crowns, lobbies, corner piers, attic parapets, base courses and
  *                         entrances (see the header; BuildingBuilder.massing); pass createFacadeMaterials massing too
  *   walkupEscapes         (opt-in, absent = 0) share of the pre-war stone and stucco walk-ups (11-30 m) that get a fire
@@ -1466,7 +1470,13 @@ export class BuildingBuilder {
     let detailed = false;
     const ctx0 = { est: 0 };
     // style.massing's near level (relief, open parking decks, porches; streamed with the near detail of the cell)
-    const nearM = mass && cell && mh < 0.5, deck = nearM && st.cat === 'garage' && !rs && floors >= 2;
+    const nearM = mass && cell && mh < 0.5;
+    const garage = cell && mh < 0.5 && st.cat === 'garage' && !rs && floors >= 2;
+    const dressed = garage && this.style.dressedDeck ? outer.map(([x, z], i) => {
+      const [u, v] = outer[(i + 1) % outer.length];
+      return this.style.dressedDeck((x + u) * 0.5 + this.offset.x, (z + v) * 0.5 + this.offset.z, Math.hypot(u - x, v - z));
+    }) : null;
+    const deck = garage && (nearM || dressed?.some(Boolean));
     const ft = nearM && !rs ? facadeType(st, h, rm) : null;
     if (cell && !st.curtain && st.win >= 0 && !rs && !deck) {
       let est = 0;
@@ -1541,9 +1551,9 @@ export class BuildingBuilder {
           continue;
         }
         const info = [st.win, storeLayer, seed, enc(st.pbr, st.win >= 0 ? MODE.WALL : MODE.PLAIN)];
-        if (deck && isOuter && f.L >= 4) { // an open parking deck near the car (BuildingBuilder.deck), the shell far
+        if (deck && isOuter && f.L >= 4 && (nearM || dressed[i])) { // an open parking deck near the car, the shell far
           this.shellWall(cell.far, f, y0, ya, yb, u0, bw, fh, info, st.tint);
-          if (this.nearDetail) this.deck(ctx, f, y0, i);
+          if (this.nearDetail) this.deck(ctx, f, y0, i, !!dressed?.[i]);
           if (parapet > 0) this.shellWall(B, f, flatTop, flatTop + parapet, flatTop + parapet, u0, bw, fh, [-1, -1, seed, enc(st.pbr, MODE.WALLONLY)], st.tint);
         } else if (detailed && f.L >= 2.5 && street) {
           this.shellWall(cell.far, f, yBot, ya, yb, u0, bw, fh, info, st.tint); // far LOD (> lodDist): one quad
@@ -1587,7 +1597,7 @@ export class BuildingBuilder {
     if (M) this.massing(ctx, B, segInfo, yBot, lobby, lobbyRing, trimInfo);
     if (ft && this.nearDetail) this.relief(ctx, cell.rel, segInfo, ft, lobby);
     if (house) this.house(ctx, B, nearM && this.nearDetail ? cell.rel : null, segInfo, rs, wallTop, roofH, topH);
-    const nearOut = nearM && !!(ft || deck || house || M); // what this building puts in its cell's near level
+    const nearOut = deck || (nearM && !!(ft || house || M)); // what this building puts in its cell's near level
     if (nearOut) cell.keep = true;
 
     // ---- roof
@@ -1617,7 +1627,11 @@ export class BuildingBuilder {
         // style.storeDressing === false (opt-in): same random draws, nothing emitted (a game dresses its own shop fronts)
         // style.massing: the shop fronts' signs and awnings are near-level detail (they do not read from afar)
         // (with the building kit, the sign, awning and blade sign are its pieces near the car, these quads beyond: KitPlan)
-        if (sg.street && st.store && !lobby && mh < 0.5 && floors >= 1 && sg.f.L >= 4) this.storefront(this.style.storeDressing === false ? (this._nullSink || (this._nullSink = new NullBuf())) : ctx.kit ? cell : B, sg.f, st, fh, rnd, seed, u0, gl, this.style.storeDressing === false ? null : ctx.kit);
+        if (sg.street && st.store && !lobby && mh < 0.5 && floors >= 1 && sg.f.L >= 4) {
+          const f = sg.f, keep = this.style.storeDressing !== false && !this.reservedFront(f);
+          const out = keep ? (ctx.kit ? cell : B) : (this._nullSink || (this._nullSink = new NullBuf()));
+          this.storefront(out, f, st, fh, rnd, seed, u0, gl, keep ? ctx.kit : null);
+        }
         if (st.bays && sg.street && sg.f.L >= 4.5 && sg.f.L <= 16 && floors >= 2 && rnd() < 0.85) this.bayWindow(B, sg.f, st, fh, floors, flatTop, seed, gl, ctx.kit);
       }
       if (this.nearDetail && detailed && st.fireEscape && floors >= 3) {
@@ -1733,7 +1747,7 @@ export class BuildingBuilder {
     for (let row = minRow; row <= maxRow; row++) {
       const fy = row * fh;
       const store = row === 0 && storeLayer >= 0;
-      if (row === 0 && K && (K.bays || (K.doors && !store)) && (store || (!slot && !ribbon))) { // the kit's ground floor: a frontage piece per bay where one fits (style.entrances: the entrance's only)
+      if (row === 0 && K && (K.bays || (K.doors && !store)) && (store || (!slot && !ribbon)) && !this.reservedFront(f)) { // the kit's ground floor: a frontage piece per bay where one fits (style.entrances: the entrance's only)
         const R = WIN_RECTS[FACADE.STOREFRONT][0];
         for (let i = 0; i < nbI; i++) {
           if (this.kitBay(ctx, f, i, bw, nbI, add, gl)) continue;
@@ -2004,7 +2018,7 @@ export class BuildingBuilder {
     if (!R || floors < 2 || !/^(office|masonry|res|modern)$/.test(st.cat) || (st.store && floors < 3)) return;
     let best = null;
     for (const sg of segs) if (sg.street && !sg.hidden && sg.f.L >= 7 && (!best || sg.f.L > best.f.L)) best = sg;
-    if (!best || (st.store && ctx.kit)) return; // with the kit, its shop fronts
+    if (!best || (st.store && ctx.kit) || this.reservedFront(best.f)) return; // the kit or the game owns this entrance
     const D = ctx.kit && ctx.kit.door && ctx.kit.door.anchor && best.f.ax === ctx.kit.door.ax && best.f.az === ctx.kit.door.az ? ctx.kit.door : null; // the kit's entrance bay
     const f = best.f, w = st.cat === 'res' || st.store ? 1.8 : 2.6, dh = Math.min(fh * 0.8, 3), s = D ? D.s : st.store ? (r() < 0.5 ? 1.5 : f.L - 1.5) : w / 2 + 0.6 + (f.L - w - 1.2) * r();
     const gl = (q) => (this.groundAt ? this.groundAt(f.ax + f.dx * q, f.az + f.dz * q) - base : 0);
@@ -2023,6 +2037,11 @@ export class BuildingBuilder {
     const c = P(s, 0, 0.75);
     this.box(R, c[0], c[2], g + dh + 0.12, w + 1.2, 1.5, 0.28, Math.atan2(f.dz, f.dx), plain, tb([0.2, 0.2, 0.21]));
     R.kh = null;
+  }
+
+  reservedFront(f) {
+    const dress = this.style.storeDressing;
+    return typeof dress === 'function' && dress(f.mx + this.offset.x, f.mz + this.offset.z, f.L) === false;
   }
 
   // ---------------------------------------------------------------- relief (style.massing, the near level)
@@ -2119,7 +2138,7 @@ export class BuildingBuilder {
    * footprint inset by ctx.deckD) and the cars parked nose to the wall. In the relief buffer, with no fold: no shadow
    * draw for a cell whose near level is only decks (the roof in the base still casts the deck's shadow).
    */
-  deck(ctx, f, y0, i) {
+  deck(ctx, f, y0, i, dressed = false) {
     const { st, fh, floors, seed, flatTop, rm, cell, outer } = ctx;
     const N = cell.rel; cell.deck = true;
     const L = f.L, n = outer.length, DR = ctx.deckRing, D = DR ? ctx.deckD : 1.2;
@@ -2139,11 +2158,12 @@ export class BuildingBuilder {
       N.q([A(ia, y + 0.02), A(ie, y + 0.02), P(L, -0.25, y + 0.02), P(0, -0.25, y + 0.02)], up, con, tb([0.48, 0.48, 0.46]));
       N.q([A(ia, y), A(ie, y), A(ie, yc), A(ia, yc)], o, dark, tb([0.07, 0.07, 0.075]));
       N.wall = null;
-      if (D < 5.6 || y < y0 || y > 7) continue; // cars on the floors seen from the street
+      if (!rm || D < 5.6 || y < y0 || y > 7) continue; // cars on the floors seen from the street
       for (let q = 1.6; q + 1.2 < L; q += 2.6) {
         if (rm() > 0.62) continue;
         const c = P(q, -2.6, 0);
-        this.box(N, c[0], c[2], y + 0.02, 1.8, 4.3, 1.35, ang + Math.PI / 2, car, tb(pick(CAR_PAINT, rm())));
+        const colour = pick(CAR_PAINT, rm()); // preserve the generator sequence for adjoining walls
+        if (!dressed) this.box(N, c[0], c[2], y + 0.02, 1.8, 4.3, 1.35, ang + Math.PI / 2, car, tb(colour));
       }
     }
   }

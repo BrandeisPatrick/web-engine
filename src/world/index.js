@@ -7,6 +7,7 @@ export { MAP_KEYS, assetBase, validateMapData, loadMapData, prepareMapData, find
 export { MapRegions } from './MapRegions.js';
 export { Terrain, GroundSurface, sampleLevel, drapePolygon, clipConvex, latticeSplit, groundQuery } from './Terrain.js';
 export { RoadNetwork, RBIT, roadStyle, createRoadMaterial, createTactileMaterial, SolidBuf, samplePolyline, quadUp, DEFAULT_DECK_HOLD, WALK } from './RoadNetwork.js';
+export { BRIDGE, VIADUCT } from './standard.js';
 // the ground where the driver looks: the sidewalks' walk material and its city styles, mown lawns, car parks in bays
 export { createWalkMaterial, walkStyle, WALK_STYLES, LAWN, layoutLot } from './Ground.js';
 export {

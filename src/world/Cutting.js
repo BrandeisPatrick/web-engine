@@ -239,6 +239,29 @@ export function planCut(net) {
       const g = Math.max(gr(i, j), Math.abs(P[k] - P[k - dir]) / ds);
       H[i] = Math.min(N[i].top, N[i].floor, Math.max(H[i], H[j] - g * ds), link ? Math.max(P[k], H[j] + g * ds) : Infinity);
     }
+    // A short climb to a forced viaduct can clip the vertical curve at the last
+    // sample held down by the street overhead. The Dobbs approach went from 1%
+    // to 11% in one joint and bottomed the pickup. Round that joint, carrying
+    // the curve down far enough to keep the deck clearance, then blend back
+    // over two curve lengths on each side. Leave pins and shared heights alone.
+    if (!link && spansUp.length) {
+      let eased;
+      for (let k = 1; k + 1 < m; k++) {
+        const i = idx[k], q = N[i];
+        if (!q.approach || q.pin || done[i] || !Number.isFinite(q.floor)) continue;
+        const grade = (j) => Math.abs((H[idx[j]] - H[i]) / (s[j] - s[k]));
+        if (Math.max(grade(k - 1), grade(k + 1)) <= BRIDGE.maxGrade) continue;
+        eased ||= vertical(s, idx.map((j) => H[j]), T);
+        const drop = eased[k] - q.floor;
+        if (drop <= 0) continue;
+        for (let j = 0; j < m; j++) {
+          const p = idx[j], t = Math.abs(s[j] - s[k]) / (2 * T);
+          if (t >= 1 || done[p] || N[p].pin) continue;
+          const weight = 1 - t * t * (3 - 2 * t);
+          H[p] = Math.min(N[p].top, N[p].floor, H[p] + weight * (eased[j] - drop - H[p]));
+        }
+      }
+    }
     for (const i of idx) done[i] = 1;
   }
   const lowered = new Map();

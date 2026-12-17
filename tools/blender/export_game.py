@@ -1066,8 +1066,39 @@ def isolate(car):
     return root
 
 
+def pickup_finishes(ob, level):
+    """Use existing finishes for small fittings at the lighter levels. Keep full position precision:
+    a mobile player still sees the seams at arm's length. At distance a single metallic silver and
+    one black also suffice for the hand-sized parts. Lamps and the vehicle paint keep their slots."""
+    if level == 'player.glb':
+        return
+    same = {'Rubber': 'Trim Black', 'Bore': 'Trim Black', 'Tyre': 'Trim Black', 'Prism': 'Alloy',
+            'Rim Dark': 'Graphite', 'Underbody': 'Trim Black'}
+    if level == 'far.glb':
+        same.update({'Alloy': 'Rim', 'Prism': 'Rim', 'Copper': 'Chrome', 'Graphite': 'Trim Black',
+                     'Gloss Black': 'Trim Black', 'Rim Dark': 'Trim Black'})
+    mats = {m.name: i for i, m in enumerate(ob.data.materials) if m}
+    remap = {mats[a]: mats[b] for a, b in same.items() if a in mats and b in mats}
+    for face in ob.data.polygons:
+        if face.material_index in remap:
+            face.material_index = remap[face.material_index]
+
+
 def write(path):
-    """Export the scene (a wheel's build notes are not for the file)."""
+    """Export the scene (a wheel's build notes are not for the file). Keep the pickup's small fittings editable
+    until now. Join its rigid body by material for export: fewer glTF primitives and accessors on every level.
+    Leave the cabin, the moving wheels, and the plates with their own UVs separate for VehicleModel."""
+    body = [o for o in meshes() if o.parent and o.parent.name == 'pickup' and
+            'interior' not in o.name.lower() and not o.data.uv_layers]
+    if len(body) > 1:
+        body = [join(sorted(body, key=tris, reverse=True), 'pickup_shell')]
+    if os.path.basename(path) == 'far.glb':
+        # Far is already one mesh and includes the plates' UVs.
+        for ob in meshes():
+            if ob.name == 'pickup_far':
+                pickup_finishes(ob, 'far.glb')
+    elif body:
+        pickup_finishes(body[0], os.path.basename(path))
     for w in wheel_roots():
         del w['wheel']
     return export.export_glb(path)

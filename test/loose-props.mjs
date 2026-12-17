@@ -69,6 +69,25 @@ check('barrier: moves less than a cone (barrier / cone distance)', R.barrier.mov
   check('reset(): back on its spot, drawn there, asleep', Math.hypot(p.x - 0.3, p.z + 20) + r.loose.awake, 0, 1e-6, 'm');
 }
 
+// Spatial batches retain the prop's actual position, including movement beyond its starting cell.
+{
+  const scene = new THREE.Scene(), physics = new PhysicsWorld();
+  const loose = new LooseProps({ scene, physics, cell: 100, spots: [
+    { type: 'cone', x: 0.3, z: 2 }, { type: 'cone', x: 2, z: 3 }, { type: 'cone', x: 501, z: 2 },
+  ] });
+  const [a, b] = scene.children, body = loose.bodies[0];
+  check('two local cones in one batch, another 500 m away', a.count * 10 + b.count, 21, 21);
+  check('spatial groups share geometry and use frustum culling', +(a.geometry === b.geometry && a.frustumCulled && b.frustumCulled), 1, 1);
+  const sphere = a.boundingSphere;
+  body.pose.position.set(103, 1, 2); body.smooth.snap(); body.draw = true;
+  loose.render(1);
+  check('a moving object reuses the batch sphere', +(a.boundingSphere === sphere), 1, 1);
+  check('batch bounds contain the cone beyond its original cell', +a.boundingSphere.containsPoint(body.pose.position), 1, 1);
+  loose.reset();
+  check('reset restores local bounds', a.boundingSphere.radius, 1, 4);
+  loose.dispose(); check('removed all local batches', scene.children.length, 0, 0);
+}
+
 // ---- 3. roadworks: the closure inside its lane, the taper first
 {
   const W = 2.4, spots = roadworks({ x: 10, z: 5, heading: Math.PI / 2, width: W, length: 30 }); // heading +90 deg: along -X

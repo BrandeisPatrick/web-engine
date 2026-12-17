@@ -112,19 +112,25 @@ const LOOKS = DEFAULT_LOOKS.map((L) => (L.el >= 3 && L.el <= 18 ? { ...L, haze: 
 // the trees of the South-East (willow and water oaks, magnolias, crape myrtles, dogwoods, loblolly pines) with twig
 // cards baked in Blender (tools/blender/vegetation/leaf_cards.py) and, where the tier allows, the hero level near the car;
 // on the desktop tier the real buildings' designs (map/designs.json, Buildings.js style.designs; ?nodesign: none)
-export async function atlantaWorld({ camera, S, desk, flag = () => false, params = new URLSearchParams() }) { // the dev pages pass no query
+export async function atlantaWorld({ camera, S, desk, lights, flag = () => false, params = new URLSearchParams() }) { // the dev pages pass no query
   const leaves = new Image();
   leaves.src = `${ATL}trees/leaf-cards.webp`;
   const [, designs] = await Promise.all([leaves.decode(), desk && !flag('nodesign') ? fetch(`${ATL}map/designs.json`).then((r) => r.json()) : null]);
+  const detail = flag('pilot') && !flag('nodetails') ? (await import('./details/index.js')).streetDetails({ desk, flag, lights }) : null;
   return {
+    ...(detail && { plugins: [detail], props: { reserve: detail.reserve, looseCell: 180 } }),
     // ?pilot on the desktop tier: the Connector's verge woods stand in shrub masses and tall grass (Vegetation undergrowth)
-    vegetation: { species: 'southeast', leaves, hero: S.atl.treeHero, max: S.atl.trees, undergrowth: flag('pilot') && desk },
+    vegetation: { species: 'southeast', leaves, hero: S.atl.treeHero, max: S.atl.trees, undergrowth: flag('pilot') && desk,
+      ...(flag('pilot') && !flag('notreecull') && { view: camera }),
+      // The round hotel's 24 m entrance canopy and its clearance at both ends (landmarks/atlanta.py).
+      ...(!flag('nolandmarks') && { keep: (x, z) => x < 256 || x > 263 || z < 115 || z > 144 }) },
     atmosphere: { camera, shadows: S.shadows, looks: LOOKS, cloudStyle: 'lit', lowSunEnv: true, maxCasterHeight: S.atl.casterHeight },
     // Fort Street at Edgewood Avenue, northbound (bake frame); ?pilot: the pilot region (docs/PILOT.md), southbound on
     // Peachtree Street, or with ?pilot=highway southbound on the Downtown Connector
     spawn: { at: params.get('pilot') === 'highway' ? { x: 943.6, z: 17.1, heading: -2.5 }
       : flag('pilot') ? { x: 265.6, z: 118, heading: Math.PI } : { x: 1155.5, z: 650, heading: -0.046 } },
-    buildings: { style: { ...ATL_STYLE, designs } },
+    buildings: { style: { ...ATL_STYLE, designs,
+      ...(detail && { storeDressing: detail.storeDressing, dressedDeck: detail.dressedDeck }) } },
     pbrSize: S.atl.pbrSize,
     // Keep the surface independent of the viaduct and guide signs for comparisons.
     roads: flag('pilot') ? { ...ATL_ROADS, relief: !flag('norelief'), viaduct: true } : ATL_ROADS,

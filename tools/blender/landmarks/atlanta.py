@@ -768,14 +768,25 @@ def tower_cylinder(lod):
             n = max(1, round(L / 8.3))
             holes = [((j + 0.5) * L / n - 0.7, (j + 0.5) * L / n + 0.7, 10.0, 23.0) for j in range(n)]
             m.punch(a, b, G0, PH, 'Concrete', holes, 0.9, 'GlassDark')
-            if mid[0] > 60:                        # the street end: a canopy over the door
-                c = (mid[0] + o[0] * 4.0, mid[1] + o[1] * 4.0)
-                slab = outward([(c[0] + o[0] * sx * 4.0 - o[1] * sz * 12.0, c[1] + o[1] * sx * 4.0 + o[0] * sz * 12.0)
-                                for sx, sz in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
-                m.prism(slab, 5.3, 6.1, 'Steel', bottom=True)
+            if mid[0] > 60:                        # Peachtree: keep the supports inside the kerb (x ~262)
+                def point(t, d):
+                    return (mid[0] + o[0] * d - o[1] * t, mid[1] + o[1] * d + o[0] * t)
+
+                def band(hw, depth, y0, y1, mat):
+                    m.prism(outward([point(-hw, 0), point(-hw, depth), point(hw, depth), point(hw, 0)]),
+                            y0, y1, mat, bottom=True)
+
+                band(12.0, 5.20, 5.30, 5.43, 'BronzeDark')
+                band(12.1, 5.30, 5.43, 5.51, 'Brass')
+                band(12.0, 5.20, 5.51, 6.04, 'Steel')
+                band(12.1, 5.30, 6.04, 6.12, 'Brass')
+                band(12.2, 5.40, 6.12, 6.25, 'BronzeDark')
                 for sz in (-10.0, 10.0):
-                    q = (c[0] + o[0] * 3.2 - o[1] * sz, c[1] + o[1] * 3.2 + o[0] * sz)
-                    m.beam((q[0], SKIRT, q[1]), (q[0], 5.3, q[1]), 0.6, 'Steel')
+                    x, z = point(sz, 4.45)
+                    for y0, y1, w, mat in ((SKIRT, 0.86, 0.84, 'StoneTrim'), (0.86, 0.94, 0.80, 'Brass'),
+                                           (0.94, 4.84, 0.60, 'BronzeDark'), (4.84, 4.94, 0.75, 'Brass'),
+                                           (4.94, 5.1, 0.85, 'BronzeDark'), (5.1, 5.30, 1.02, 'Steel')):
+                        m.beam((x, y0, z), (x, y1, z), w, mat, ends=True)
         m.ledge(pr, PH - 1.2, PH + 0.6, 0.5, 'Concrete')
         PH += 0.6
     elif not far:

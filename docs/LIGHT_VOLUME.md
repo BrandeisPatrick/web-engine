@@ -100,7 +100,7 @@ the sun at 25 hours); `pack` writes the files. To bake a region again (after its
 
 ```text
 W=<a work folder>
-tools/team/gpu-share.sh node tools/checks/light-bake.mjs capture $W/peachtree --box=130,60,450,560 --query="&pilot"
+tools/team/gpu-share.sh node tools/checks/light-bake.mjs capture $W/peachtree --box=130,60,450,560 --query="&pilot&clock=0"
 for t in desktop mobile; do
   tools/team/cpu-run.sh nice -n 10 node tools/checks/light-bake.mjs trace $W/peachtree --tier=$t
   node tools/checks/light-bake.mjs pack $W/peachtree --tier=$t --name=peachtree --to=samples/public/atlanta/light
@@ -109,15 +109,16 @@ done
 
 ## Integrated preview
 
-The preview traces both tiers at 128 rays per point. Use the commands above with `&clock=0` on capture and
-`--rays=128` on trace. The Connector needs a tighter vertical grid to separate the ground and the decks.
+The detailed preview traces both tiers at 256 rays per point. Both capture tools disable camera
+culling of trees so bounce and shadow rays can see the whole canopy. The Connector needs a
+tighter vertical grid to separate the ground and the decks.
 
 ```sh
 tools/team/gpu-share.sh node tools/checks/light-bake.mjs capture "$W/connector" --box=880,-40,1200,760 --query="&pilot=highway&clock=0" --step=140 --near=260
 for t in desktop mobile; do
   cell=4
   if [ "$t" = mobile ]; then cell=8; fi
-  tools/team/cpu-run.sh node tools/checks/light-bake.mjs trace "$W/connector" --tier="$t" --cell="$cell" --layers=9 --rise=22 --base=1.10 --rays=128
+  tools/team/cpu-run.sh node tools/checks/light-bake.mjs trace "$W/connector" --tier="$t" --cell="$cell" --layers=9 --rise=22 --base=1.10 --rays=256
   node tools/checks/light-bake.mjs pack "$W/connector" --tier="$t" --name=connector --up=2.5 --to=samples/public/atlanta/light
 done
 ```
