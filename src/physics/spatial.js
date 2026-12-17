@@ -9,6 +9,8 @@
 //                 long thin map's box); pack() keeps the far byte pages run-length packed
 //   MinHeap       binary min-heap keyed by number
 
+import { releaseArray } from '../core/arrays.js';
+
 const KEY_OFF = 2048;
 /** Sort an array of numbers ascending in place (a scanline's crossings, most a few): Array.prototype.sort copies its array on every call. */
 function sortShort(a) {
@@ -124,7 +126,15 @@ export class ColliderGrid {
     return this;
   }
   /** No room left over in the sectors' arrays. */
-  _trim() { for (const s of this.paged.sectors.values()) if (s.n < s.K.length) { s.B = s.B.slice(0, s.n * 8); s.K = s.K.slice(0, s.n); } }
+  _trim() {
+    for (const s of this.paged.sectors.values()) {
+      if (s.n === s.K.length) continue;
+      const old = s.B;
+      s.B = old.slice(0, s.n * 8);
+      s.K = s.K.slice(0, s.n);
+      releaseArray(old);
+    }
+  }
 
   /**
    * Index repeated box coordinates inside each static sector, preserving the exact doubles.
@@ -150,6 +160,7 @@ export class ColliderGrid {
       }
       if (values.length > 65536 || index.byteLength + values.length * 8 >= s.B.byteLength) continue;
       s.values = Float64Array.from(values);
+      releaseArray(s.B); // the sector's private doubles are now in the dictionary
       s.B = packBoxIndices(index);
       if (this.paged.kinds.length <= 256) s.K = Uint8Array.from(s.K);
     }
@@ -165,7 +176,9 @@ export class ColliderGrid {
         for (let i = 0; i < indices.length; i++) B[i] = s.values[indices[i]];
         s.values = null;
       } else B.set(s.B);
-      K.set(s.K); s.B = B; s.K = K;
+      K.set(s.K);
+      if (s.B.byteLength >= 16384) releaseArray(s.B);
+      s.B = B; s.K = K;
     }
     let k = P.kindOf.get(kind);
     if (k === undefined) { k = P.kinds.length; P.kinds.push(kind); P.kindOf.set(kind, k); }
@@ -548,8 +561,9 @@ export class PagedRaster {
   /**
    * Byte pages whose box lies farther than `radius` from (x, z) packed (see the class), at most `max`; the pages packed.
    * A packed page opens again when a cell of it is read or written.
+   * Set release only for a one-way trim when no reader retains a view of the raw pages.
    */
-  pack(x, z, radius, max = Infinity) {
+  pack(x, z, radius, max = Infinity, { release = false } = {}) {
     let n = 0;
     for (let j = 0; j < this.pages.length && n < max; j++) {
       const pg = this.pages[j];
@@ -561,6 +575,7 @@ export class PagedRaster {
       const r = new Uint8Array(2 * runs);
       for (let i = 0, a = 0; i < pg.length; a += 2) { const v = pg[i], i0 = i++; for (let e = i0 + 255; i < pg.length && i < e && pg[i] === v;) i++; r[a] = v; r[a + 1] = i - i0; }
       (this.packed || (this.packed = []))[j] = r; this.pages[j] = null; n++;
+      if (release) releaseArray(pg);
     }
     return n;
   }

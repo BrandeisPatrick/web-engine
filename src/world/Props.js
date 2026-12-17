@@ -44,6 +44,7 @@ import { pointInPoly, ringBounds, signedArea, mulberry32, hashStr, clamp } from 
 import { buildTreeMeshes } from './Vegetation.js';
 import { BRIDGE, PARK_CLEAR } from './standard.js';
 import { SegmentHash } from '../physics/spatial.js';
+import { releaseArray } from '../core/arrays.js';
 import { NearestLights } from '../render/NearestLights.js';
 import { makeVehicleGeometry, VEHICLE_SPECS, pickVehicleColor, createVehicleMaterial, PartBuilder } from './Vehicles.js';
 import {
@@ -1235,14 +1236,28 @@ export class Props {
       const P = K && K[type];
       entries.push({ type, geo: P ? P.geo : [makeFurnitureGeometry(type)], clear: P ? P.clear : [], paint: P ? P.paint : null, list, cull: P ? kitCull(type, P.meta, this.reach) : (CULL[type] || 300) * this.reach });
     }
+    // Each wire geometry belongs to this batch alone. Its Float32
+    // attributes no longer need the builder's double-precision arrays.
+    const wires = new Set();
     for (const [key, B] of this.wireChunks) {
       const geo = B.build('furniture');
+      B.release();
+      wires.add(geo);
       const c = geo.boundingSphere.center;
       entries.push({ type: 'wire:' + key, geo: [geo], clear: [], list: [{ x: c.x, y: c.y, z: c.z, yaw: 0, o: { identity: true } }], cull: 700 + geo.boundingSphere.radius });
     }
-    this.wireChunks.clear(); // their growable Float64 buffers (28 MB on Atlanta): the batch below copies the wires
+    this.wireChunks.clear();
     // the kit's geometries are indexed: the procedural ones beside them get an index too (BatchedMesh: all or none)
-    const indexed = (g) => { if (!K || !g || g.index) return g; const h = g.clone(); h.setIndex([...Array(g.attributes.position.count).keys()]); h.userData = g.userData; return h; };
+    const indexed = (g) => {
+      if (!K || !g || g.index) return g;
+      const h = wires.has(g) ? g : g.clone();
+      const count = g.attributes.position.count;
+      const seq = count > 65535 ? new Uint32Array(count) : new Uint16Array(count);
+      for (let i = 0; i < count; i++) seq[i] = i;
+      h.setIndex(new THREE.BufferAttribute(seq, 1));
+      h.userData = g.userData;
+      return h;
+    };
     for (const e of entries) e.geo = e.geo.map(indexed);
     const make = (geos, n, mat, name) => {
       const ids = new Map(); let V = 0, I = 0;
@@ -1298,6 +1313,12 @@ export class Props {
       // vis: the level drawn (0 near, 1 mid, 2 far; -1 hidden; -2 not yet set)
       this.furniture = { mesh: bm, ids, cx, cy, cz, r2, vis: new Int8Array(maxI).fill(-2), n: maxI, ty, lv, glass: see && see.bm, cid };
       this.counts.furnitureInstances = maxI; this.counts.furnitureTris = tris;
+    }
+    // addGeometry copied the spans. Keep the shared kit and furniture
+    // geometries intact for other maps and the next detail level.
+    for (const g of wires) {
+      for (const a of Object.values(g.attributes)) releaseArray(a.array);
+      if (g.index) releaseArray(g.index.array);
     }
     this.counts.furniture = counts;
 

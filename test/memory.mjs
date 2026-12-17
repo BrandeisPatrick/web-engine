@@ -45,15 +45,20 @@ const upload = (g) => { for (const k in g.attributes) g.attributes[k].onUploadCa
   const bytes = releaseTextureData(root, null, { minBytes: 1e6 });
   check('bytes: the big data texture once and the compressed mip chain; small and image textures skipped', bytes === 1024 * 512 * 4 + 1200000, bytes);
   check('pixels stay until the upload', big.image.data.byteLength > 0 && comp.mipmaps[0].data.byteLength > 0);
+  const shared = big.image.data.subarray(0, 16);
   big.onUpdate(big); comp.onUpdate(comp);
+  check('the default trim preserves shared image views', shared.byteLength === 16);
   check('after upload: pixels and mips empty, size kept, hook cleared', big.image.data.byteLength === 0 && big.image.width === 1024 && comp.mipmaps[0].data.byteLength === 0 && comp.mipmaps[1].data.byteLength === 0 && big.onUpdate === null);
   check('small texture untouched', small.image.data.byteLength === 64 * 64 * 4 && !small.userData.cpuReleased);
   // an already-uploaded texture is released at once when the renderer knows it
   const t = new THREE.DataTexture(new Uint8Array(2e6), 1000, 500);
+  t.userData.ownPixels = true;
+  const owned = t.image.data;
   const r2 = new THREE.Group(); r2.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: t })));
   const fake = { properties: { get: (x) => (x === t ? { __webglTexture: {}, __version: t.version } : {}) } };
   releaseTextureData(r2, fake);
   check('already uploaded: released immediately', t.image.data.byteLength === 0);
+  check('exclusive pixels handed back on browsers with transfer', owned.byteLength === (ArrayBuffer.prototype.transfer ? 0 : 2e6));
   // an existing onUpdate hook still runs
   const t2 = new THREE.DataTexture(new Uint8Array(2e6), 1000, 500); let ran = 0; t2.onUpdate = () => { ran++; };
   const r3 = new THREE.Group(); r3.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: t2 })));

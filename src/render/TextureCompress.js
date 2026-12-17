@@ -44,6 +44,7 @@
 // uploaded and sampled by the GPU, compared with the source, and the PSNR per channel (dB, sRGB space for colour)
 // goes into stats.textures[i].psnr: the encoder's error as the hardware decodes it.
 import * as THREE from 'three';
+import { releaseArray } from '../core/arrays.js';
 
 /** Options (configure before the textures are marked) and the last compressTextures statistics. */
 export const TextureCompress = {
@@ -550,6 +551,7 @@ function scatter(buf, enc, bytes, mips, layer) {
     const row = bw * bytes, dst = mips[l].data, o = layer * row * bh;
     for (let j = 0; j < bh; j++) dst.set(src.subarray((y + j) * stride, (y + j) * stride + row), o + j * row);
   });
+  releaseArray(buf); // this layer's private GPU readback, now copied into the mip chain
 }
 
 /** PSNR per channel (dB) of level 0 as the GPU decodes `data` (one layer), against the source `src`. */
@@ -648,7 +650,10 @@ export async function compressTexture(renderer, tex, kind, { family, keep = fals
   // the texture, and the others that share its source (GLTFLoader's clones), become compressed and are uploaded now
   // (under the loading screen, not at their first draw); then the blocks' CPU copy goes unless `keep`
   for (const t of [tex, ...shared]) { becomeCompressed(t, F.format, mips, array ? layers : 0); renderer.initTexture(t); }
-  if (!keep) for (const m of mips) m.data = null;
+  if (!keep) for (const m of mips) {
+    if (m.data.byteLength >= 65536) releaseArray(m.data);
+    m.data = null;
+  }
   const before = w * h * 4 * layers * mips.reduce((s, m) => s + (m.width * m.height) / (w * h), 0);
   const after = mips.reduce((s, m) => s + Math.ceil(m.width / 4) * Math.ceil(m.height / 4) * F.bytes * layers, 0);
   /** @type {CompressedEntry} */

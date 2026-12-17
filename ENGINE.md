@@ -1607,6 +1607,13 @@ renderer; `streaming: false` or `?nostream=1` = the full build, kept for A/B and
     (`chunkMesh(..., { release: true })`; not a full build's buildings, whose buffers may be pooled), and so does each
     road tile. Not marked yet, so still left to the collector: the streamed building tiles (a tile's array can be its
     pooled build buffer itself, `GeoBuf.geometry`'s `cut`).
+    Temporary mesh sorting tables, vehicle packing arrays and texture encoder readbacks have a single owner.
+    They release their buffers after the last copy. The compressed mip chain stays intact through every shared
+    texture upload and is retained with `keep`. Ground textures opt in with `userData.ownPixels` when only the
+    texture owns its image buffer. Map tools that request the verge byte planes keep valid views across packing.
+    A game that calls `trimMemory` with `dropPlacement` also releases the raw pages packed at startup. Read the
+    raster through its accessors, which reopen a page on demand. Ordinary `PagedRaster.pack` keeps borrowed
+    views valid. The shared helper in `src/core/arrays.js` leaves reclamation to the browser without buffer transfer.
   - *Done: the load's scratch let go of* at the first `update()` (`MapWorld._dropLoadScratch`; the game's dressing
     still reads it): Props' placement grids, kerb and rail hashes and lists (`dropPlacement`), the bare ground's and the
     outline's tree lists, the freeway kit's plan. With the colliders paged, Atlanta's heap after the load 290 to 204 MB

@@ -39,7 +39,11 @@ const fixture = () => JSON.parse(fs.readFileSync(new URL('./fixtures/map-outline
   const Q = new PagedRaster(0, 0, 2048, 2048, 1);
   Q.fillPolygon([[[100, 100], [1900, 300], [1000, 1900]]], 5);
   const raw = Q.bytes, sum = (R) => { let v = 0; for (let k = 0; k < R.h; k += 7) for (let i = 0; i < R.w; i += 3) v += R.cell(i, k) * ((i + k) % 13); return v; }, s0 = sum(Q);
-  const one = Q.pack(0, 0, 100, 1), all = one + Q.pack(0, 0, 100), small = Q.bytes;
+  const [spawnPage, borrowed, owned] = Q.pages;
+  const one = Q.pack(0, 0, 100, 1), all = one + Q.pack(0, 0, 100, Infinity, { release: true }), small = Q.bytes;
+  check('PagedRaster.pack: a normal pack preserves borrowed views, trim releases only retired pages',
+    spawnPage.byteLength === 512 * 512 && borrowed.byteLength === spawnPage.byteLength &&
+    owned.byteLength === (ArrayBuffer.prototype.transfer ? 0 : spawnPage.byteLength));
   Q.set(2000, 2000, 9); // a write opens its page
   check('PagedRaster.pack: the far pages packed (one at a time with max), the same cells read, a write reopens its page', one === 1 && all === 15 && small < raw / 10 && Q.pages.filter(Boolean).length === 2 && Q.cell(2000, 2000) === 9 && (Q.set(2000, 2000, 0), sum(Q) === s0),
     `${one} + ${all - one} pages packed, ${raw} -> ${small} bytes`);

@@ -1637,7 +1637,8 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
    * it on a world you still edit, raycast against by mesh or want to survive a lost WebGL context. Returns a system
    * ({ update(dt), sweep(), releasedBytes }): add it to the engine so streamed tiles are swept as they arrive.
    * @param {THREE.WebGLRenderer|null} [renderer]
-   * With dropPlacement, release the placement lists once signs and street details are built.
+   * With dropPlacement, release the placement lists and old byte pages once street details are built.
+   * Read the raster through its accessors after trimming. Do not hold views into its raw pages.
    * @param {{ interval?: number, minBytes?: number, filter?: (mesh: THREE.Mesh) => boolean, dropPlacement?: boolean }} [o]
    */
   trimMemory(renderer = null, o = {}) {
@@ -1648,7 +1649,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     const radius = this.streamOpts?.rasterRadius;
     if (radius > 0 && this.raster?.bytes > 48 * 1024 * 1024 && this._spawn) {
       const p = this._spawn.position;
-      this.raster.pack(p.x, p.z, radius);
+      this.raster.pack(p.x, p.z, radius, Infinity, { release: o.dropPlacement });
     }
     this.verge?.pack?.();
     if (o.dropPlacement) {

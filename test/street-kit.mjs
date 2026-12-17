@@ -6,7 +6,7 @@
 // Run with the canvas shim: node --import ./test/helpers/dom-shim.mjs test/street-kit.mjs
 import fs from 'node:fs';
 import * as THREE from 'three';
-import { MapWorld, parseStreetKit, FURNITURE_TYPES, RBIT } from '@vibe/engine/world';
+import { MapWorld, parseStreetKit, FURNITURE_TYPES, FURNITURE_META, RBIT } from '@vibe/engine/world';
 import { crossingZones, pieceColliders } from '../src/world/StreetKit.js';
 import { mapCities } from './helpers/cities.mjs';
 
@@ -105,9 +105,29 @@ function offRoad(city, w) {
   check(`${city}: no furniture collider reaches 0.25 m onto a carriageway`, n === 0, `${n} ${first}`);
 }
 
+// Spans are appended after the shared pieces. Check the batch after the
+// double-precision builders and their temporary float copies are gone.
+function wireBatch(city, P) {
+  if (!P.counts.wireSpans) return;
+  const { mesh, lv } = P.furniture, n = P.counts.furniture.wires;
+  const index = mesh.geometry.index, pos = mesh.geometry.attributes.position;
+  let count = 0, valid = n > 0;
+  for (const level of lv.slice(-n)) {
+    const { vertexStart: v, vertexCount, indexStart: j } = mesh.getGeometryRangeAt(level.g[0]);
+    count += vertexCount;
+    for (let k = 0; k < vertexCount; k++) {
+      if (!Number.isFinite(pos.getY(v + k)) || (index && index.getX(j + k) !== v + k)) valid = false;
+    }
+  }
+  // Eight straight sections per cable, three faces of two triangles each.
+  const expected = P.counts.wireSpans * FURNITURE_META.utilityPole.wires.length * 8 * 3 * 6;
+  check(city + ': utility wire positions and indices survive batching', valid && count === expected && !P.wireChunks.size, count + ' vertices');
+}
+
 for (const { city, map } of mapCities(['atlanta', 'nyc', 'chicago', 'miami'])) {
   const name = city === 'nyc' ? 'new-york' : city;
   const w = await build(map, { kit, city: name }), P = w.props, r = w.raster, net = w.net;
+  wireBatch(city, P);
   if (city === 'atlanta') {
     // Every visible sign keeps its own front, back and glow across long teleports and a return.
     const m = P.panelMesh, U = m.geometry.attributes, n = m.instanceMatrix.count;
@@ -170,6 +190,7 @@ for (const { city, map } of mapCities(['atlanta', 'nyc', 'chicago', 'miami'])) {
   const again = await build(map, { kit, city: name });
   check(`${city}: the same placement on every build`, JSON.stringify(list(again)) === JSON.stringify(list(w)));
   const off = await build(map, undefined);
+  wireBatch(city + ' (kit off)', off.props);
   const types = [...off.props.F.types.keys()];
   check(`${city}: with the kit off only Furniture.js types are placed`, types.every((t) => FURNITURE_TYPES.includes(t)), types.filter((t) => !FURNITURE_TYPES.includes(t)).join(' '));
   check(`${city}: with the kit off nothing is kept out and one level is drawn`, !off.props.keep && off.props.furniture.lv.every((L) => L.g[0] === L.g[1] && L.g[1] === L.g[2]) && !off.props.furniture.glass);

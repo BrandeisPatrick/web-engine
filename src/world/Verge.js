@@ -17,6 +17,7 @@
 //   const v = buildVerge(world);     // world.verge: { kindAt(x, z), islands, data, grav, rough, plant, rect, cell, texture? }
 // kindAt(x, z): 'verge' where the class covers the ground (any land in the box), else null (tools/verge-check.mjs).
 import * as THREE from 'three';
+import { releaseArray } from '../core/arrays.js';
 import { RBIT } from './RoadNetwork.js';
 import { VERGE as V, LAND } from './standard.js';
 import { pointInRing, mulberry32 } from './geom.js';
@@ -118,6 +119,7 @@ function bareGround(world, data, grav, rough, own, nx, nz, x0, z0, C) {
     if (rnd() < L.tree * C * C * (kind !== 'vacant' ? 1 : clumps(x, z, VA.clump) > VA.share ? 1 : 0.06))
       plant.push([x + (rnd() - 0.5) * C, z + (rnd() - 0.5) * C, L.mix]);
   }
+  releaseArray(use);
   return plant;
 }
 
@@ -259,6 +261,7 @@ export function buildVerge(world) {
       }
     });
     const tx = new THREE.DataTexture(px, nx, nz, THREE.RGBAFormat, THREE.UnsignedByteType);
+    tx.userData.ownPixels = true;
     tx.magFilter = tx.minFilter = THREE.LinearFilter; tx.generateMipmaps = false; tx.unpackAlignment = 1; tx.needsUpdate = true;
     out.texture = tx;
     u.uVerge.value = tx;
@@ -270,6 +273,7 @@ export function buildVerge(world) {
     const T = world.tex && world.tex.pbr && world.tex.pbr.ground;
     u.uVSize.value.set((T && T.grass && T.grass.size) || 2, (T && T.sidewalk && T.sidewalk.size) || 1.8);
   }
+  releaseArray(own); // the land-use plane was only needed to build the ground texture
   return out;
 }
 
@@ -278,12 +282,15 @@ export function buildVerge(world) {
 // queries, and map tools can still ask for any original byte plane.
 function surfaceMasks(data, grav, rough, rect, nx, nz, cell, world) {
   const size = nx * nz, planes = [data, grav, rough], bits = [];
+  const exposed = [false, false, false];
   function pack() {
     for (let k = 0; k < planes.length; k++) {
       const src = planes[k];
       if (!src) continue;
       const dst = bits[k] = new Uint8Array(Math.ceil(size / 8));
       for (let i = 0; i < size; i++) if (src[i]) dst[i >> 3] |= 1 << (i & 7);
+      // A map tool may still hold a byte plane obtained from a getter.
+      if (!exposed[k]) releaseArray(src);
       planes[k] = null;
     }
   }
@@ -294,8 +301,10 @@ function surfaceMasks(data, grav, rough, rect, nx, nz, cell, world) {
     if (!planes[k]) {
       const a = new Uint8Array(size);
       for (let i = 0; i < size; i++) a[i] = read(k, i);
+      releaseArray(bits[k]);
       planes[k] = a; bits[k] = null;
     }
+    exposed[k] = true;
     return planes[k];
   }
   function at(x, z) {

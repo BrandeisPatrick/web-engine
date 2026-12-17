@@ -66,7 +66,7 @@ export function chunkGeometry(geo, o = {}) {
     kept++;
   }
   if (lastN) counts.set(lastKey, (counts.get(lastKey) || 0) + lastN);
-  if (!kept) return [];
+  if (!kept) { releaseArray(keyOf); return []; }
   // A city-wide rest tile can keep every sidewalk and bridge edge in
   // the shadow pass. Regroup the sparse parts into local tiles instead.
   const REST = -1;
@@ -100,6 +100,9 @@ export function chunkGeometry(geo, o = {}) {
       order[fill[pj]++] = t;
     }
   }
+  // City-wide sort and vertex maps can exceed the geometry of all the
+  // visible tiles combined. None of these arrays backs a tile attribute.
+  releaseArray(keyOf);
   const nV = P.length / 3;
   const remap = new Int32Array(nV), stamp = new Int32Array(nV).fill(-1);
   const names = Object.keys(geo.attributes);
@@ -141,6 +144,7 @@ export function chunkGeometry(geo, o = {}) {
       g.setAttribute(name, B);
     }
     g.setIndex(new THREE.BufferAttribute(nv > 65535 ? idx : Uint16Array.from(idx), 1));
+    if (nv <= 65535 && idx.byteLength >= 65536) releaseArray(idx);
     g.computeBoundingBox(); g.computeBoundingSphere();
     const { triClass, ...ud } = geo.userData || {}; void triClass;
     g.userData = ud; ud.ownArrays = true; // (fresh arrays: render/Memory.js hands them back at their upload)
@@ -153,6 +157,7 @@ export function chunkGeometry(geo, o = {}) {
     }
     out.push({ geometry: g, tris: t1 - t0, key: keys[j] === REST ? 'rest' : String(keys[j]), center: local ? [cx, 0, cz] : null });
   }
+  for (const a of [order, remap, stamp, src]) releaseArray(a);
   return out;
 }
 

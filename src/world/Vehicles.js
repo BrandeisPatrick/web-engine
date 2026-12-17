@@ -1920,6 +1920,11 @@ function packGeometry(list) {
   g.setAttribute('aUvT', new THREE.BufferAttribute(ut, 4));
   if (wh) g.setAttribute('aWheel', new THREE.BufferAttribute(wh.slice(0, u * 4), 4));
   g.setIndex(new THREE.BufferAttribute(u > 65535 ? index : new Uint16Array(index), 1));
+  // The packed attributes above are independent copies. Only the 32-bit
+  // path takes its index buffer directly from this build.
+  for (const a of [pos, nor, col, pai, lam, sur, uv, tx, table, wh, u > 65535 ? null : index]) {
+    if (a && a.byteLength >= 65536) releaseArray(a);
+  }
   g.computeBoundingBox(); g.computeBoundingSphere();
   g.userData.tris = n / 3;
   return g;
@@ -2088,6 +2093,11 @@ export function makeVehicleParts(type, opts = {}) {
     pivots: r.pivots ? Object.fromEntries(Object.entries(r.pivots).map(([k, p]) => [k, new THREE.Vector3(p[0], p[1], p[2])])) : null,
     spec: VEHICLE_SPECS[type] || VEHICLE_SPECS.sedan, reverse: r.reverse || null,
   };
+  // The builders are fresh per call. Finish all four wheels before
+  // releasing either side, in case two parts share a builder.
+  for (const B of [r.B, r.G, r.I, ...Object.values(r.wheels || {}), ...Object.values(r.calipers || {})]) {
+    if (B instanceof PartBuilder) B.release();
+  }
   out.tris = [out.body, out.glass, out.interior, ...Object.values(wheels || {}), ...Object.values(out.calipers || {})].reduce((a, g) => a + g.userData.tris, 0);
   out.buildMs = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
   if (wheels) { out.wheelFL = wheels.FL; out.wheelFR = wheels.FR; out.wheelRL = wheels.RL; out.wheelRR = wheels.RR; }

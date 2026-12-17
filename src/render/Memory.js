@@ -15,7 +15,9 @@
 //   releaseGeometry(geometry)                  -> bytes: the same for one geometry (a BatchedMesh whose arrays its owner
 //                                                 knows are never rewritten: WallKit)
 //   releaseTextureData(root, renderer, { minBytes }) -> bytes: DataTextures / DataArrayTextures / CompressedTextures
-//                                                 used by materials under root drop their pixels once uploaded
+//                                                 used by materials under root drop their pixels once uploaded.
+//                                                 A DataTexture with userData.ownPixels has no other reader of its
+//                                                 image buffer and hands it back immediately.
 //   releaseArray(a)                            an array's memory handed back at once, not at the next full collection
 //                                                 (its buffer detached: every view of it then empty): a grown buffer's
 //                                                 old copy, decoded pixels once packed. Only for an array nothing else reads
@@ -28,12 +30,11 @@
 // owns those), textures under `minBytes` (default 1 MB: not worth the risk). An InstancedMesh keeps its instance data and drops only the
 // per-vertex arrays of the shape it instances (a 40 k-triangle vehicle drawn eight times holds its vertices once).
 import * as THREE from 'three';
+import { releaseArray } from '../core/arrays.js';
+export { releaseArray };
 
 function dropArray() { this.array = new this.array.constructor(0); }
 function dropOwnArray() { const a = this.array; this.array = new a.constructor(0); releaseArray(a); }
-
-/** An array's memory handed back at once (see the header); a no-op where ArrayBuffer.transfer is missing. */
-export function releaseArray(a) { const b = a && a.buffer; if (b && b.transfer && !b.detached) b.transfer(0); }
 
 /** One geometry's static attributes drop their arrays after their next upload (bounds computed first); bytes. */
 export function releaseGeometry(g) {
@@ -77,7 +78,11 @@ const texBytes = (t) => {
   return b;
 };
 function dropPixels(t) {
-  if (t.image && t.image.data && t.image.data.byteLength) t.image.data = new t.image.data.constructor(0);
+  if (t.image && t.image.data && t.image.data.byteLength) {
+    const a = t.image.data;
+    t.image.data = new a.constructor(0);
+    if (t.isDataTexture && t.userData.ownPixels) releaseArray(a);
+  }
   if (t.mipmaps) for (const m of t.mipmaps) if (m && m.data && m.data.byteLength) m.data = new m.data.constructor(0);
 }
 

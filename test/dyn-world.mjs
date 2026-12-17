@@ -575,7 +575,10 @@ for (const mu of [0.6, 0.2]) {
   }
   const expected = G.boxes.slice();
   G.page(256);
+  const old = Array.from(G.paged.sectors.values(), s => s.B);
   G.compact(); G.compact();
+  check('compact colliders: release superseded sector doubles when supported',
+    !ArrayBuffer.prototype.transfer || old.every(a => !a.byteLength) ? 1 : 0, 1, 1);
   const reduced = [...G.paged.sectors.values()].every(s => s.values && s.B.byteLength + s.values.byteLength < s.n * 64);
   check('compact colliders: repeated dimensions stored once per sector', reduced ? 1 : 0, 1, 1);
   G.focus(0, 0, 320, 0);
