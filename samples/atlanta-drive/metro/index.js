@@ -6,6 +6,7 @@ import { parkTrees, insidePark } from './mountain.js';
 import { wayfinding } from './places.js';
 import { districtFronts, dressBlocks, onBlock } from './districts.js';
 import { travelControls } from './travel.js';
+import { findPlace } from './routes.js';
 import { plantStreets, meadow } from './landscape.js';
 
 function retained(end) {
@@ -63,7 +64,7 @@ export async function metroWorld(game, edges) {
       ...look, spawn,
       extendMap(map) {
         addCorridors(map, delta, places);
-        const start = id && map.starts.find(s => (s.id || s.name.toLowerCase().replaceAll(' ', '-')) === id);
+        const start = findPlace(map.starts, id);
         if (start) spawn.at = { x: start.p[0], z: start.p[1], heading: start.h, name: start.name };
       },
       plugins: [...(look.plugins || []), places, meadow(game.desk)],

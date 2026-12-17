@@ -1,7 +1,7 @@
 // Destination controls for the full map and a live route on the corner map.
 // The graph is built on demand after MapWorld puts the data in the spawn frame.
 import { injectStyle } from '@vibe/engine/ui';
-import { RouteGuide } from './routes.js';
+import { RouteGuide, findPlace } from './routes.js';
 
 const accent = '#ffc77b', route = '#5ce0cc';
 const css = `
@@ -53,6 +53,7 @@ body.ui-shell-carded .metro-map-btn{display:none}
 @media(max-width:505px){.metro-directions{grid-template-columns:1fr}.metro-directions select{height:34px}.metro-foot small{display:none}.cmap .metro-actions button{flex:1}}
 `;
 const distance = m => m >= 1000 ? (m / 1000).toFixed(1) + ' km' : Math.round(m / 10) * 10 + ' m';
+const arrived = (p, place) => Math.hypot(p.x - place.p[0], p.z - place.p[1]) < 23;
 function el(parent, tag, cls, label) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -65,15 +66,25 @@ export function travelControls(game, mini) {
   const { world } = game;
   const places = [...world.starts.filter(p => p.id), ...world.starts.filter(p => !p.id)];
   const first = places[0];
-  let nav, chosen, active, plan, panel, select, status, caption, routeButton, jumpButton;
+  let nav, chosen, plan, panel, select, status, caption, routeButton, jumpButton;
   let refresh, close, lock = false, remaining = '', redrawAt = -1;
   const buttons = [], modes = [], hits = [];
-  let streets = false, activeStreets = false;
+  // The HUD precedes the vehicle. Resolve links in the spawn frame now and
+  // let the first normal HUD update route from the car's actual lane.
+  const target = findPlace(places, game.params.get('to'));
+  let active = target && !arrived(game.start, target) ? target : null;
+  let streets = !!active && game.params.get('route') === 'city', activeStreets = streets;
   const vehicle = () => game.player.vc;
   const pos = () => vehicle().position;
-  const routeFromCar = (target, surface) => {
+  const prepareRoute = (target, surface) => {
     if (!nav) nav = new RouteGuide(world.data.roads);
     nav.select(target, surface);
+  };
+  // Build a linked drive's graph during loading, outside the first moving frame.
+  // Free driving still allocates nothing until the player opens the map.
+  if (active) prepareRoute(active, activeStreets);
+  const routeFromCar = (target, surface) => {
+    prepareRoute(target, surface);
     const p = pos();
     return nav.from(p.x, p.z, vehicle().heading, p.y);
   };
@@ -216,12 +227,12 @@ export function travelControls(game, mini) {
       const now = game.engine.time;
       if (now >= redrawAt) {
         redrawAt = now + 0.55;
-        const p = pos(), r = routeFromCar(active, activeStreets);
-        if (Math.hypot(p.x - active.p[0], p.z - active.p[1]) < 23) {
+        if (arrived(pos(), active)) {
           game.hud.flash.show(active.name.toUpperCase());
           stop();
           return '';
         }
+        const r = routeFromCar(active, activeStreets);
         if (r) {
           remaining = distance(r.distance);
           mini.map.setRoute(r.path);

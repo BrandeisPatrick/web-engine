@@ -7,7 +7,7 @@ const args = parseArgs(), vite = await startVite(), browser = await launchChrome
 try {
   const page = await browser.newPage({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
   const errors = watchErrors(page);
-  const query = '?autostart=1&clock=0&quality=mobile&touch=1&notraffic=1';
+  const query = '?autostart=1&clock=0&quality=mobile&touch=1&notraffic=1&start=downtown&to=stone&route=city';
   const session = await loadSample(page, vite.base + await resolvePage(vite, 'atlanta-drive') + query, errors);
   assert.equal(session.status, 'ready', session.note);
 
@@ -21,10 +21,19 @@ try {
     await map.waitFor({ state: 'hidden' });
   };
   const route = () => page.evaluate(() => window.__sample.game.hud.minimap.map.route);
+  await page.waitForFunction(() => window.__sample.game.hud.minimap.map.route?.length > 3);
+  const linked = await route();
+  await open();
+  assert.equal(await select.locator('option:checked').textContent(), 'Stone Mountain');
+  assert.equal(await map.getByRole('button', { name: 'City streets' }).getAttribute('aria-pressed'), 'true');
+  await apply('End route');
+  assert.equal(await route(), null);
+  console.log('PASS  launch and cancel Downtown to Stone Mountain on city streets from a link');
   await open();
   const names = await select.locator('option').allTextContents();
   assert.equal(new Set(names).size, 27);
   await select.selectOption({ label: 'Stone Mountain' });
+  await map.getByRole('button', { name: 'Fastest' }).tap();
   await apply('Route');
   const express = await route();
   assert.ok(express.length > 3);
@@ -34,6 +43,8 @@ try {
   const local = await route();
   assert.ok(local.length > 3);
   assert.notDeepEqual(local, express);
+  // A standing car can settle slightly between the two runs.
+  assert.deepEqual(linked.slice(1), local.slice(1));
   await open();
   await apply('End route');
   assert.equal(await route(), null);

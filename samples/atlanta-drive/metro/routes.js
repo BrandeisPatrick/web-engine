@@ -6,6 +6,13 @@ import { MinHeap } from '@vibe/engine/physics';
 const drive = /^(motorway|trunk|primary|secondary|tertiary)(_link)?$|^(unclassified|residential|living_street|road)$/;
 const factor = { motorway: 0.6, trunk: 0.85, primary: 1, secondary: 1.08, tertiary: 1.17, motorway_link: 0.98 };
 
+// The four original downtown starts predate the id field. Links to them use
+// the same slugs for the start and the destination.
+export function findPlace(starts, id) {
+  if (!id) return undefined;
+  return starts.find(p => (p.id || p.name.toLowerCase().replaceAll(' ', '-')) === id);
+}
+
 export class RouteGuide {
   constructor(roads) {
     const points = new Map();

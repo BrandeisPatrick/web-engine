@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { gunzipSync } from 'node:zlib';
-import { RouteGuide } from '../samples/atlanta-drive/metro/routes.js';
+import { RouteGuide, findPlace } from '../samples/atlanta-drive/metro/routes.js';
 
 const map = path => readFileSync(new URL('../samples/public/atlanta/map/' + path, import.meta.url));
 const core = JSON.parse(map('city.json'));
@@ -12,6 +12,13 @@ const guide = new RouteGuide([...core.roads, ...delta.roads]);
 
 assert.equal(new Set(points.map(p => p.name)).size, points.length);
 assert.equal(new Set(delta.starts.map(p => p.id)).size, delta.starts.length);
+for (const p of points) {
+  const id = p.id || p.name.toLowerCase().replaceAll(' ', '-');
+  assert.equal(findPlace(points, id), p, 'route link ' + id);
+}
+assert.equal(findPlace(points, 'freedom-parkway').name, 'Freedom Parkway');
+assert.equal(findPlace(points, 'stone').name, 'Stone Mountain');
+for (const id of [null, '', 'unknown']) assert.equal(findPlace(points, id), undefined);
 for (const name of ['Emory University', 'Stone Mountain', 'Sandy Springs', 'Buford Highway',
   'Old Fourth Ward', 'Piedmont Park', 'Little Five Points', 'West End', 'Georgia Tech', 'Grant Park']) {
   assert.ok(points.some(p => p.name === name), 'missing stop ' + name);

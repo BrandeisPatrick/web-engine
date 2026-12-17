@@ -7,7 +7,10 @@ including on the trip to Stone Mountain. If you switch modes while driving, use
 **Update** to replace your route. **R** recovers the car.
 
 The original downtown, the neighborhood streets and the outer drives share the same world.
-There is no region switch. These links change only your initial position.
+There is no region switch. Use `?start=downtown&to=stone` to follow the fastest
+route from Downtown to Stone Mountain. Add `&route=city` to stay on city streets.
+Both ends accept any of the 27 map stops. Leave out `to` for free driving.
+The special Connector start is on the freeway and has no matching destination.
 
 | Drive | Start |
 | --- | --- |
