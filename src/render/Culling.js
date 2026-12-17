@@ -14,6 +14,30 @@
 //   per frame: culler.update(camera);  culler.stats -> { total, visible, tested }
 import * as THREE from 'three';
 
+const instanceClip = new THREE.Matrix4(), instanceView = new THREE.Frustum(), limit = new THREE.Sphere();
+
+/**
+ * Draw through the last visible instance. The prefix keeps every original
+ * instance ID, so window lights and tints stay fixed when the camera turns.
+ * Spheres are packed as xyzw in object space (w is the radius), or xyzw
+ * positions with one conservative radius for the entire batch.
+ */
+export function visiblePrefix(camera, object, spheres, count, radius = 0, matrices = null) {
+  if (camera.isArrayCamera) return count;
+  instanceClip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(object.matrixWorld);
+  instanceView.setFromProjectionMatrix(instanceClip, camera.coordinateSystem, camera.reversedDepth);
+  while (count) {
+    const j = count - 1, k = j * 4;
+    if (!matrices || matrices[j * 16 + 15] !== 0) {
+      limit.center.fromArray(spheres, k);
+      limit.radius = (radius || spheres[k + 3]) + .1; // allow for float rounding
+      if (instanceView.intersectsSphere(limit)) break;
+    }
+    count--;
+  }
+  return count;
+}
+
 export class ChunkCuller {
   /**
    * @param {object} [o]

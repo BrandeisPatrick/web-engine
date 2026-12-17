@@ -57,6 +57,30 @@ const near = (a, b, t) => Math.abs(a - b) <= t;
   check('far boxes: a freed tile shows them again as they were', M.elements[13] === 1 && FB.counts.hidden === 0);
   FB.show([0], true);
   check('far boxes: showing a shown box changes nothing', FB.counts.hidden === 0);
+
+  const cut = new FarBuildings({ cell: 1000, trim: true });
+  for (let j = 0; j < 4; j++) cut.add(j, fp(50 + j * 200, 30, 40), [.6, .4, .3], 'block');
+  const row = cut.build().children[0], cam = new THREE.PerspectiveCamera(45, 1, 1, 250);
+  row.position.set(-3200, 0, -5300);
+  row.updateMatrixWorld();
+  const draw = x => {
+    cam.position.set(x - 3200, 8, -5150); cam.updateMatrixWorld();
+    row.onBeforeRender(null, null, cam);
+    const n = row.count;
+    row.onAfterRender();
+    return n;
+  };
+  const matrices = row.instanceMatrix.array.slice(), colors = row.instanceColor.array.slice();
+  check('far boxes: keep original instance IDs when the visible building is in the middle',
+    draw(250) === 2 && draw(450) === 3 && draw(650) === 4 && draw(900) === 0 && row.count === 4);
+  cut.show([1, 2], false);
+  check('far boxes: skip an entire hidden row and retain the other slots', draw(250) === 0 && draw(650) === 4);
+  cut.show([2], true);
+  check('far boxes: reopening part of a row preserves its remaining restore copy', draw(450) === 3 && draw(250) === 0);
+  cut.show([1], true);
+  check('far boxes: daytime and nighttime use unchanged positions, order and tints after streaming',
+    !row.userData.full && draw(250) === 2 && matrices.every((v, i) => row.instanceMatrix.array[i] === v) &&
+    colors.every((v, i) => row.instanceColor.array[i] === v));
 }
 
 // ---- the far cars

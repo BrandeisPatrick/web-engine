@@ -71,7 +71,7 @@ console.log(`culled-batch: ok (${phases * 120 * 4} passes against three's Batche
 // (painterSortStable: clip-space depth of the sphere centre, then creation order), detail past class 0 only within
 // detailFar of the view camera, tile order and the view's detail in a shadow pass, a tile hidden through its proxy, the
 // view's tiles the occlusion culler hides behind its walls dropped as it skipped the tile meshes
-const { chunkMesh } = await import('../src/world/MeshChunker.js');
+const { chunkMesh, chunkGeometry, localizeMeshOrigin } = await import('../src/world/MeshChunker.js');
 const { OcclusionCuller } = await import('../src/render/Culling.js');
 const merged = () => {
   const parts = [];
@@ -120,3 +120,43 @@ for (let step = 0; step < 60; step++) {
 }
 assert.ok(occluded > 20, `the walls hid tiles (${occluded})`);
 console.log(`culled-batch: TileBatch ok (${batch.instanceCount} tiles, 60 views and shadow passes as separate tile meshes, ${occluded} hidden behind walls)`);
+
+// Sparse sidewalk tiles share a parent in their own neighborhood. Every
+// original triangle keeps its coordinates and detail class.
+{
+  const g = new THREE.BufferGeometry();
+  const xs = [-2000, -1950, 24, 25, 26, 27, 2040, 2090];
+  g.setAttribute('position', new THREE.Float32BufferAttribute(xs.flatMap(x => [x,0,0, x,0,1, x+.5,1,0]), 3));
+  g.userData.triClass = Uint8Array.from(xs, (_, i) => i % 2);
+  const local = chunkGeometry(g, { cell: 32, minTris: 3, restCell: 400 });
+  const seen = [];
+  assert.equal(local.length, 3);
+  for (const { geometry, tris } of local) {
+    const a = geometry.attributes.position;
+    assert.ok(geometry.boundingBox.max.x - geometry.boundingBox.min.x < 100);
+    for (let j = 0; j < tris; j++) {
+      const x = a.getX(geometry.index.getX(3 * j));
+      assert.equal(xs.indexOf(x) % 2, Number(3 * j >= geometry.userData.classStarts[1]));
+      seen.push(x);
+    }
+    geometry.dispose();
+  }
+  assert.deepEqual(seen.sort((a,b) => a-b), xs);
+
+  // A building batch gets the same local origin as its source tile, even
+  // if the world runs the origin pass again after attaching the tile.
+  const shell = new THREE.Mesh(g, mat);
+  shell.castShadow = true;
+  shell.customDepthMaterial = new THREE.MeshDepthMaterial();
+  localizeMeshOrigin(shell);
+  const tiled = chunkMesh(shell, { cell: 64, batch: true });
+  assert.deepEqual(tiled.geometry.userData.localOrigin, g.userData.localOrigin);
+  localizeMeshOrigin(tiled);
+  assert.ok(tiled.isTileBatch && tiled.castShadow && tiled.customDepthMaterial === shell.customDepthMaterial);
+  assert.equal(tiled.position.x, (xs[0]+xs.at(-1)+.5)/2);
+  const pos = tiled.geometry.attributes.position;
+  assert.deepEqual(Array.from({length: pos.count/3}, (_, i) => pos.getX(i*3)+tiled.position.x).sort((a,b)=>a-b), xs);
+  tiled.dispose();
+  shell.customDepthMaterial.dispose();
+}
+console.log('culled-batch: local sidewalk groups and streamed building origins ok');

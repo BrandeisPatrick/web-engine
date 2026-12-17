@@ -5,6 +5,7 @@ import { statSync } from 'node:fs';
 import * as THREE from 'three';
 import { buildTreeMeshes } from '@vibe/engine/world';
 import { impostorBatches } from '../src/world/Vegetation.js';
+import { visiblePrefix } from '../src/render/Culling.js';
 import { streetDetails } from '../samples/atlanta-drive/details/index.js';
 import { streetArt } from '../samples/shared/street/art.js';
 import { makeStreetKit, gatehouse, rondelle, whitlock, fountain } from '../samples/shared/street-pieces.js';
@@ -58,9 +59,26 @@ assert.ok(garageSpace(415.68, 278.313, 0.4) && !garageSpace(413.71, 277.32, 0.42
       const a = j*Math.PI/4;
       const corner = centre.clone().add(new THREE.Vector3(12*iScl.getX(i)*Math.cos(a),y*12*iScl.getY(i),12*iScl.getX(i)*Math.sin(a)));
       assert.ok(batch.boundingSphere.containsPoint(corner));
+      assert.ok(p.distanceTo(corner) <= batch.userData.reach);
     }
   }
   assert.deepEqual(found.sort(), [0,1,2,3]);
+  const view = new THREE.OrthographicCamera(-5,5,5,-5,.1,150);
+  const grove = new THREE.Mesh(g);
+  grove.position.set(35, 0, -100);
+  grove.updateMatrixWorld();
+  view.position.x = 33;
+  view.updateMatrixWorld();
+  const pos = g.attributes.iPos.array;
+  assert.equal(visiblePrefix(view, grove, pos, 4, 20), 1);
+  // Only the crown is visible when the trunk is outside the image.
+  view.position.x = 148;
+  view.updateMatrixWorld();
+  assert.equal(visiblePrefix(view, grove, pos, 4, 20), 4);
+  view.position.x = -300;
+  view.updateMatrixWorld();
+  assert.equal(visiblePrefix(view, grove, pos, 4, 20), 0);
+  assert.equal(visiblePrefix(new THREE.ArrayCamera([view]), grove, pos, 4, 20), 4);
 }
 
 // Two groves on opposite sides of the camera. Shadows and secondary views must retain both.

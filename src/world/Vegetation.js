@@ -42,6 +42,7 @@ import { shadowCount } from './ShadowPasses.js';
 import { movingCaster } from '../render/ShadowCache.js';
 import { applyPatches } from '../render/MaterialPatches.js';
 import { microDetail } from '../render/MicroDetail.js';
+import { visiblePrefix } from '../render/Culling.js';
 
 // Tree impostor bake: the engine's generic baker (render/Impostors.js). Every species is rendered from 20
 // directions (8 azimuths at 10 and 45 deg elevation, 4 at 80 deg) into an albedo atlas (sRGB, AO baked, alpha)
@@ -87,6 +88,7 @@ export function impostorBatches(geometry, species, cell) {
       // Maximum distance from the trunk base to any corner, including
       // horizontal displacement of an asymmetric tree's bounding sphere.
       const radius = Math.hypot(s.cx*w, s.cy*h, s.cz*w) + s.r*Math.hypot(w, h);
+      g.userData.reach = Math.max(g.userData.reach || 0, radius);
       ball.set(p.fromBufferAttribute(iPos, i), radius);
       box.union(ball.getBoundingBox(_impostorBounds));
     }
@@ -431,6 +433,11 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
     for (const geometry of impostorBatches(ig, spec, impostorCell)) {
       const mesh = new THREE.Mesh(geometry, impMat);
       mesh.frustumCulled = geometry !== ig;
+      if (geometry !== ig && view) {
+        const all = geometry.instanceCount, positions = geometry.attributes.iPos.array;
+        mesh.onBeforeRender = (_r, _s, cam) => { geometry.instanceCount = visiblePrefix(cam, mesh, positions, all, geometry.userData.reach); };
+        mesh.onAfterRender = () => { geometry.instanceCount = all; };
+      }
       mesh.castShadow = false; mesh.receiveShadow = true;
       mesh.name = 'veg-impostors';
       group.add(mesh);

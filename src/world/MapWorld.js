@@ -130,6 +130,7 @@ export const DEFAULT_STREAMING = {
   roadRadius: 0,        // within this of the camera (0: roadReach(camera), every road that can be seen),
   roadKeep: 256,        // freed past this much more
   roadCell: 0,          // m: cull smaller sections within each road tile in one multi-draw (0: draw whole tiles)
+  shellCell: 0,         // m: cull building shells inside a streamed district in the view and shadow passes
 };
 /** m: how far a tile's road surface reaches out of its square (a triangle belongs to the tile its centre is in). */
 const ROAD_OVERHANG = 64;
@@ -164,7 +165,8 @@ function disposeStreamed(obj) {
     const g = m.geometry; if (!g) return;
     if (g.isInstancedBufferGeometry) { for (const k of ['position', 'normal', 'aOff', 'aPart']) g.deleteAttribute(k); g.setIndex(null); }
     freed += geoBytes(g);
-    g.dispose();
+    if (m.isBatchedMesh) m.dispose();
+    else g.dispose();
   });
   return freed;
 }
@@ -1221,6 +1223,15 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
       yield;
     }
     const out = yield* bld.meshes(this.mat.facadeSet);
+    const cell = this.streamOpts?.shellCell;
+    // Pinning reserves the original geometry for plugin edits. Otherwise
+    // one draw per district can skip whole blocks in each shadow pass.
+    if (cell > 0 && out.base && !t.pinned) {
+      const mesh = localizeMeshOrigin(out.base), g = mesh.geometry;
+      const batch = chunkMesh(mesh, { cell, batch: true });
+      out.bytes += geoBytes(batch.geometry) - geoBytes(g);
+      out.base = batch;
+    }
     t.stats = { detailed: bld.detailed, tris: out.tris };
     return { bytes: out.bytes, attach: () => this._tileAttach(t, out, byCell), discard: () => this._discardOut(out) };
   }
@@ -1475,7 +1486,9 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
       const batch = BATCH.has(m.name);
       if (!c || (!batch && m.geometry.boundingSphere && m.geometry.boundingSphere.radius < c)) continue; // already tile-sized
       // the merged arrays handed back at once (Atlanta's phone: about 0.1 GB), but a full build's buildings (pooled buffers)
-      const r = replaceWithChunks(m, { cellAt: ring(c, c * 2), minTris: 64, release: m.name !== 'buildings', batch });
+      const compact = C.structureRest && (m.name === 'sidewalks' || m.name === 'sidewalks+structures');
+      const r = replaceWithChunks(m, { cellAt: ring(c, c * 2), minTris: compact ? 220 : 64,
+        restCell: compact ? C.structureRest : 0, release: m.name !== 'buildings', batch });
       tiles += r === m ? 1 : r.userData.chunked;
     }
     // the walk's faces (kerb, arris, back, a corner's) and the wheel stops, the concrete's detail, only on the tiles near

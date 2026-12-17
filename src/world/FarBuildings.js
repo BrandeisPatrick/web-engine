@@ -16,6 +16,7 @@
 //   far.counts  { buildings, cells, tris, hidden };  far.farthest(test, x, z)  the farthest box in view (checks)
 import * as THREE from 'three';
 import { createBlockMaterial } from './Shore.js';
+import { visiblePrefix } from '../render/Culling.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color();
 const _up = new THREE.Vector3(0, 1, 0), ZERO = new Float32Array(16);
@@ -52,9 +53,10 @@ function boxGeometry() {
 }
 
 export class FarBuildings {
-  /** @param {{ cell?: number }} [o]  cell: m, the squares the boxes are drawn in (one InstancedMesh each) */
-  constructor({ cell = 1600 } = {}) {
+  /** @param {{ cell?: number, trim?: boolean }} [o]  cell: m, the squares the boxes are drawn in (one InstancedMesh each) */
+  constructor({ cell = 1600, trim = false } = {}) {
     this.cell = cell;
+    this.trim = trim;
     this.items = [];
     this.meshes = [];
     this.slotMesh = null; this.slotIdx = null; // building id -> mesh index (-1: none), instance
@@ -92,7 +94,12 @@ export class FarBuildings {
         box[b++] = it.cx; box[b++] = it.y0 + it.h / 2; box[b++] = it.cz; box[b++] = Math.hypot(it.w, it.h, it.d) / 2;
       });
       im.computeBoundingSphere(); // from every box, before any is hidden (a hidden one sits at the origin)
-      im.userData.full = im.instanceMatrix.array.slice();
+      if (this.trim) {
+        const n = im.count, bounds = box.subarray(b - n * 4, b);
+        im.onBeforeRender = (_r, _s, cam) => { im.count = visiblePrefix(cam, im, bounds, n, 0, im.instanceMatrix.array); };
+        im.onAfterRender = () => { im.count = n; };
+      }
+      im.userData.hidden = 0;
       im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       im.castShadow = false; im.receiveShadow = false;
       this.meshes.push(im); this.group.add(im);
@@ -112,7 +119,11 @@ export class FarBuildings {
       if (mi < 0) continue;
       const im = this.meshes[mi], i = SI[id], a = im.instanceMatrix.array;
       if ((a[i * 16 + 15] !== 0) === on) continue; // already so
+      // Only cells overlapping a resident district need a restore copy.
+      if (!on && !im.userData.hidden) im.userData.full = a.slice();
       a.set(on ? im.userData.full.subarray(i * 16, i * 16 + 16) : ZERO, i * 16);
+      im.userData.hidden += on ? -1 : 1;
+      if (!im.userData.hidden) im.userData.full = null;
       this.counts.hidden += on ? -1 : 1;
       const r = touched.get(im);
       if (!r) touched.set(im, [i, i]); else { if (i < r[0]) r[0] = i; if (i > r[1]) r[1] = i; }

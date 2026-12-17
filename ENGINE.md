@@ -1238,7 +1238,7 @@ const world = new MapWorld({
                                                            ?noworker=1 (Node: in-thread); far: cars along the motorways
                                                            past the fleet (FarTraffic.js) */,
   streaming: { radius: 900, keep: 250, budgetMs: 3, spawnRadius: 500, pin(building, data) {}, far: false, sector: 256,
-               rasterRadius: 1500, roadTile: 2048, roadRadius: 0, roadKeep: 256, roadCell: 0 }
+               rasterRadius: 1500, roadTile: 2048, roadRadius: 0, roadKeep: 256, roadCell: 0, shellCell: 0 }
                                                         /* DEFAULT_STREAMING; false or ?nostream=1 = build everything at load; far: a box
                                                            per building past the tiles (FarBuildings.js); sector: the
                                                            colliders kept per sector, live near the camera (0: all);
@@ -1535,6 +1535,10 @@ renderer; `streaming: false` or `?nostream=1` = the full build, kept for A/B and
   `TileBatch` and uploads on its first frame even behind the camera. This lets `trimMemory` release its CPU arrays
   before the driver turns. A smaller cell trades extra work at build time for fewer triangles per frame.
   Atlanta uses 1,024 m tiles with 256 m cells so that a single tile through a busy interchange fits the upload budget.
+  Set `shellCell` to subdivide a district's base buildings for the view and the shadow pass. Each camera draws the
+  cells it can see. The district keeps a single local origin, upload and lifetime. Pinned geometry stays intact
+  for plugins. Atlanta's mobile preset uses 64 m cells. It groups sidewalks into 128 m squares and combines small
+  groups within 512 m squares (`chunk.structureRest`) so a distant sidewalk can leave the shadow pass.
 - **Travel.** `await streamer.prewarm(view, { radius })` completes pending work near the destination. Requests run
   in order. During a prewarm, `update` leaves the destination's build queue alone even when the old camera still
   renders. The next update replans from the live camera.
@@ -1551,7 +1555,9 @@ renderer; `streaming: false` or `?nostream=1` = the full build, kept for A/B and
   windows at night). A tile's attach hides its buildings' boxes (their instance matrices zeroed, one upload range per
   mesh) and its dispose shows them again, so a building is either its tile or its box, never both. One InstancedMesh
   per `cell` (1,600 m) square, instances in tile order; about 10 triangles a building, no shadow. Landmarks keep
-  their own levels.
+  their own levels. With `far: { cell: 900, trim: true }`, the draw ends at the last potentially visible box
+  in each cell. Instance slots stay in the same order because the window shader uses the slot number to choose
+  lit rooms. Only cells containing hidden boxes retain a copy of their original transforms.
 - **Scratch buffers** of tile builds are pooled (`TileBuildingBuilder`, up to 4) while tiles stream and handed back to the
   GC after 5 s without streaming work.
 - **Sectors** (step 7 of growing the maps: roads, ground, props and colliders built per sector as the car comes,

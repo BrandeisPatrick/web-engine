@@ -32,6 +32,7 @@ import { CulledBatchedMesh } from '../render/CulledBatch.js';
  * @param {(x:number, z:number) => number} [o.cellAt]  tile size at a location (overrides `cell`; sizes should be
  *        powers of two times a base so tiles nest)
  * @param {number} [o.minTris=0]  tiles with fewer triangles are merged into one "rest" tile
+ * @param {number} [o.restCell]  m, gather sparse tiles into local squares instead of one city-wide tile
  * @param {Uint8Array} [o.triClass]  per source triangle class 0..255 (default geo.userData.triClass): each tile
  *        stores its triangles ordered by class and geometry.userData.classStarts[c] = first index of class c, so a
  *        pass can draw a class prefix with drawRange (e.g. shadowDrawRange)
@@ -66,9 +67,20 @@ export function chunkGeometry(geo, o = {}) {
   }
   if (lastN) counts.set(lastKey, (counts.get(lastKey) || 0) + lastN);
   if (!kept) return [];
-  // small tiles -> one shared rest tile
+  // A city-wide rest tile can keep every sidewalk and bridge edge in
+  // the shadow pass. Regroup the sparse parts into local tiles instead.
   const REST = -1;
-  if (o.minTris > 0) {
+  if (o.minTris > 0 && o.restCell) {
+    const sparse = new Set(), s = o.restCell;
+    for (const [k, n] of counts) if (n < o.minTris) { counts.delete(k); sparse.add(k); }
+    for (let t = 0; t < nTri; t++) if (sparse.has(keyOf[t])) {
+      const a = (I ? I[t * 3] : t * 3) * 3;
+      const i = Math.floor(P[a] / s), k = Math.floor(P[a + 2] / s);
+      const key = (s * 4096 + (i + 2048)) * 4096 + (k + 2048);
+      keyOf[t] = key;
+      counts.set(key, (counts.get(key) || 0) + 1);
+    }
+  } else if (o.minTris > 0) {
     let rest = 0;
     for (const [k, n] of [...counts]) if (n < o.minTris) { counts.delete(k); rest += n; }
     if (rest) counts.set(REST, rest);
@@ -174,7 +186,13 @@ export function chunkMesh(mesh, o = {}) {
     for (const k of ['customDepthMaterial', 'customDistanceMaterial', 'castShadow', 'receiveShadow', 'renderOrder', 'visible']) m[k] = mesh[k];
     m.layers.mask = mesh.layers.mask;
   };
-  if (batch) { flags(g); g.perObjectFrustumCulled = mesh.frustumCulled; }
+  if (batch) {
+    flags(g); g.perObjectFrustumCulled = mesh.frustumCulled;
+    // The submeshes keep the source frame. Do not rebase the combined
+    // array after computing the tile bounds in that frame.
+    const origin = mesh.geometry.userData.localOrigin;
+    if (origin) g.geometry.userData.localOrigin = origin;
+  }
   else for (const t of tiles) {
     const m = new THREE.Mesh(t.geometry, mesh.material);
     m.name = mesh.name;
