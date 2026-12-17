@@ -73,6 +73,11 @@ The 28,144 residential and 107 campus models share the normal streamed batches.
 Irregular outlines, courtyards and raised buildings retain their original
 footprints. The close level adds steps, trim, garden paths and shrubs.
 
+The sill and shutters use physical geometry. The glass shader draws the narrow
+window dividers after it computes room lighting. Each divider covers a
+fraction of a pixel at a distance, so it can dim part of the light without
+switching a whole pixel on and off as the camera moves.
+
 The designs draw on the [Druid Hills district design manual](https://dekalbcountyga.gov/sites/default/files/2026-01/Druid%20Hills%20Local%20Historic%20District%20Design%20Manual.pdf#page=114)
 and [Emory's description of its early campus](https://magazine.emory.edu/issues/2011/autumn/of-note/where-we-began/index.html).
 The campus uses pale marble courses, arched openings and red tile roofs. These
@@ -96,8 +101,9 @@ and building boxes are grouped spatially for camera culling.
 A normal build uses the committed `samples/public/atlanta/map/metro.json.gz`.
 Only regeneration requires Python. Install the repository's Node dependencies
 first. The game's own `samples/atlanta-drive/metro/street-context.mjs` exports
-curb and sidewalk widths, entrances and reserved space for the bake. Start in the repository root. Use a separate
-working directory for the large raw input and the intermediate file.
+curb and sidewalk widths, entrances and reserved space for the bake. Start in
+the repository root. Use a separate working directory for the large raw
+input and the intermediate file.
 The source for the checked-in version is Geofabrik's Georgia snapshot through
 2026-12-16 21:21:18 UTC, MD5 `82d8db2149a440d6d32a2d959a9fc6f4`.
 The latest download changes over time. If using a newer snapshot, inspect any

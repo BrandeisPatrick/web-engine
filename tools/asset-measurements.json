@@ -1,6 +1,6 @@
 {
  "atlanta-arcade": {
-  "triangles": 3986,
+  "triangles": 3726,
   "meshes": 1,
   "instanced": 0,
   "instances": 0,
@@ -8,7 +8,7 @@
   "points": 0
  },
  "atlanta-brick-bungalow": {
-  "triangles": 1116,
+  "triangles": 1092,
   "meshes": 1,
   "instanced": 0,
   "instances": 0,
@@ -16,7 +16,7 @@
   "points": 0
  },
  "atlanta-cape": {
-  "triangles": 1053,
+  "triangles": 1021,
   "meshes": 1,
   "instanced": 0,
   "instances": 0,
@@ -24,7 +24,7 @@
   "points": 0
  },
  "atlanta-colonial": {
-  "triangles": 1166,
+  "triangles": 1094,
   "meshes": 1,
   "instanced": 0,
   "instances": 0,
@@ -32,14 +32,6 @@
   "points": 0
  },
  "atlanta-craftsman": {
-  "triangles": 905,
-  "meshes": 1,
-  "instanced": 0,
-  "instances": 0,
-  "skinned": 0,
-  "points": 0
- },
- "atlanta-english-cottage": {
   "triangles": 881,
   "meshes": 1,
   "instanced": 0,
@@ -47,8 +39,16 @@
   "skinned": 0,
   "points": 0
  },
+ "atlanta-english-cottage": {
+  "triangles": 857,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
  "atlanta-foursquare": {
-  "triangles": 1000,
+  "triangles": 950,
   "meshes": 1,
   "instanced": 0,
   "instances": 0,
@@ -56,7 +56,7 @@
   "points": 0
  },
  "atlanta-front-gable": {
-  "triangles": 856,
+  "triangles": 840,
   "meshes": 1,
   "instanced": 0,
   "instances": 0,
@@ -64,7 +64,7 @@
   "points": 0
  },
  "atlanta-georgian": {
-  "triangles": 1365,
+  "triangles": 1293,
   "meshes": 1,
   "instanced": 0,
   "instances": 0,
@@ -91,7 +91,7 @@
   "ran": true
  },
  "atlanta-quadrangle": {
-  "triangles": 1366,
+  "triangles": 1206,
   "meshes": 1,
   "instanced": 0,
   "instances": 0,
@@ -107,7 +107,7 @@
   "points": 0
  },
  "atlanta-reading-room": {
-  "triangles": 2664,
+  "triangles": 2584,
   "meshes": 1,
   "instanced": 0,
   "instances": 0,
@@ -123,7 +123,7 @@
   "points": 0
  },
  "atlanta-tudor": {
-  "triangles": 1000,
+  "triangles": 930,
   "meshes": 1,
   "instanced": 0,
   "instances": 0,

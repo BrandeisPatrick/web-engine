@@ -1769,7 +1769,7 @@
     "footprint": "10.2 × 12.6 m",
     "axes": "+Y up, +Z facing the street",
     "levels": "shell and local detail",
-    "triangles": 1000
+    "triangles": 950
    },
    "tags": [
     "atlanta architecture",
@@ -1815,7 +1815,7 @@
     "footprint": "32 × 18 m",
     "axes": "+Y up, +Z facing the street",
     "levels": "shell and local detail",
-    "triangles": 3986
+    "triangles": 3726
    },
    "tags": [
     "atlanta architecture",
@@ -1861,7 +1861,7 @@
     "footprint": "12.4 × 13 m",
     "axes": "+Y up, +Z facing the street",
     "levels": "shell and local detail",
-    "triangles": 1116
+    "triangles": 1092
    },
    "tags": [
     "atlanta architecture",
@@ -1907,7 +1907,7 @@
     "footprint": "12.7 × 12.4 m",
     "axes": "+Y up, +Z facing the street",
     "levels": "shell and local detail",
-    "triangles": 1053
+    "triangles": 1021
    },
    "tags": [
     "atlanta architecture",
@@ -2000,7 +2000,7 @@
     "footprint": "14 × 11 m",
     "axes": "+Y up, +Z facing the street",
     "levels": "shell and local detail",
-    "triangles": 1166
+    "triangles": 1094
    },
    "tags": [
     "atlanta architecture",
@@ -2046,7 +2046,7 @@
     "footprint": "11.7 × 12 m",
     "axes": "+Y up, +Z facing the street",
     "levels": "shell and local detail",
-    "triangles": 905
+    "triangles": 881
    },
    "tags": [
     "atlanta architecture",
@@ -2132,7 +2132,7 @@
     "footprint": "10.7 × 11.8 m",
     "axes": "+Y up, +Z facing the street",
     "levels": "shell and local detail",
-    "triangles": 881
+    "triangles": 857
    },
    "tags": [
     "atlanta architecture",
@@ -2263,7 +2263,7 @@
     "footprint": "8.5 × 13 m",
     "axes": "+Y up, +Z facing the street",
     "levels": "shell and local detail",
-    "triangles": 856
+    "triangles": 840
    },
    "tags": [
     "atlanta architecture",
@@ -2309,7 +2309,7 @@
     "footprint": "15.6 × 12.4 m",
     "axes": "+Y up, +Z facing the street",
     "levels": "shell and local detail",
-    "triangles": 1365
+    "triangles": 1293
    },
    "tags": [
     "atlanta architecture",
@@ -2582,7 +2582,7 @@
     "footprint": "14 × 22.8 m",
     "axes": "+Y up, +Z facing the street",
     "levels": "shell and local detail",
-    "triangles": 1366
+    "triangles": 1206
    },
    "tags": [
     "atlanta architecture",
@@ -2674,7 +2674,7 @@
     "footprint": "32 × 19 m",
     "axes": "+Y up, +Z facing the street",
     "levels": "shell and local detail",
-    "triangles": 2664
+    "triangles": 2584
    },
    "tags": [
     "atlanta architecture",
@@ -2979,7 +2979,7 @@
     "footprint": "13.2 × 11.6 m",
     "axes": "+Y up, +Z facing the street",
     "levels": "shell and local detail",
-    "triangles": 1000
+    "triangles": 930
    },
    "tags": [
     "atlanta architecture",

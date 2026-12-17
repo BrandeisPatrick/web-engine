@@ -109,11 +109,12 @@ function hallWalls(b, g, m, p, light) {
             for (const s of [-1, 1]) sconce(G, x + s * 1.26, y + 2.14, z);
           }
         } else {
-          B?.window(x, y, z, bay, h, finish, i + side * 7, j, pair ? FACADE.PAIR : FACADE.SMALL);
+          const panes = pair ? 0 : bay > 3.2 ? 3 : 2;
+          B?.window(x, y, z, bay, h, finish, i + side * 7, j, pair ? FACADE.PAIR : FACADE.SMALL, panes);
           if (G) {
             const sill = y + h * (pair ? 0.18 : 0.22),
               height = h * (pair ? 0.68 : 0.62);
-            sash(G, x, sill, z, bay * (pair ? 0.9 : 0.5), height, trim, null, !pair, true, light);
+            sash(G, x, sill, z, bay * (pair ? 0.9 : 0.5), height, trim, null, true, light);
             if (pair) G.panel(x, sill, z + 0.073, 0.105, height, stone);
             if (!light && j === 1 && !pair) {
               G.box(x, sill + height + 0.17, z + 0.117, bay * 0.59 + 0.41, 0.102, 0.26, trim, 'flrt');

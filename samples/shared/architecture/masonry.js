@@ -18,7 +18,12 @@ export const lamp = finish(0xffdda4, PBR.PLAIN, -16);
 export const brick = finish(0xdcb6a1, PBR.BRICK_RED);
 export const chalk = finish(0xf5ebd5),
   stone = finish(0xf8ecd6, PBR.STUCCO_B, -13);
-const facade = (f, layer, seed) => ({ info: [layer, f.info[0], seed, enc(f.info[3] % 64, MODE.WALL)], tint: f.tint });
+// Negative wall tags keep the engine's default ground floor. The low
+// five bits describe the finish. Higher bits count panes across the glass.
+const facade = (f, layer, seed, panes) => ({
+  info: [layer, f.info[0] - 32 * panes, seed, enc(f.info[3] % 64, MODE.WALL)],
+  tint: f.tint,
+});
 const face = [0, 0, 1],
   top = [0, 1, 0],
   left = [-1, 0, 0],
@@ -176,8 +181,8 @@ export class Builder {
     );
   }
 
-  window(x, y, z, w, h, paint, col, row, layer = FACADE.SMALL) {
-    this.panel(x, y, z, w, h, facade(paint, layer, this.seed), col, row, 1, 1);
+  window(x, y, z, w, h, paint, col, row, layer = FACADE.SMALL, panes = 0) {
+    this.panel(x, y, z, w, h, facade(paint, layer, this.seed, panes), col, row, 1, 1);
   }
 
   // One watertight roofing profile for hips and gables. The UVs run down
@@ -256,5 +261,7 @@ export class Builder {
 }
 
 export function local(buf, m, offset) {
-  return buf ? new Builder(buf, m.x - offset.x, m.z - offset.z, m.nx, m.nz, (((m.seed >>> 12) % 990) + 5) / 1000) : null;
+  return buf
+    ? new Builder(buf, m.x - offset.x, m.z - offset.z, m.nx, m.nz, (((m.seed >>> 12) % 990) + 5) / 1000)
+    : null;
 }

@@ -4,7 +4,7 @@ import { finish, shade, iron, brass, dim, lamp } from './masonry.js';
 
 const glass = finish(0x354547),
   oak = finish(0x563927);
-export function sash(g, x, y, z, w, h, paint, shutters, divided, stone, light) {
+export function sash(g, x, y, z, w, h, paint, shutters, stone, light) {
   const t = stone ? 0.107 : 0.08,
     k = w / 2;
   if (light) g.panel(x, y - t, z + 0.077, w + 0.32, t, paint);
@@ -17,14 +17,6 @@ export function sash(g, x, y, z, w, h, paint, shutters, divided, stone, light) {
     if (shutters) {
       const width = Math.min(w * 0.42, 0.48);
       g.panel(x + s * (k + t + width * 0.5 + 0.037), y - 0.02, z + 0.066, width, h + 0.05, shutters);
-    }
-  }
-  if (divided) {
-    const divisions = w > 1.6 ? 3 : 2;
-    for (let i = 1; i < divisions; i++) g.panel(x + w * (i / divisions - 0.5), y, z + 0.049, 0.034, h, paint);
-    g.panel(x, y + h * 0.5 - 0.031, z + 0.052, w, 0.062, paint);
-    if (!light) {
-      for (const f of [0.25, 0.75]) g.panel(x, y + h * f - 0.014, z + 0.048, w, 0.029, paint);
     }
   }
 }

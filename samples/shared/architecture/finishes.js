@@ -3,6 +3,7 @@
 // The colour and normal detail below fades out as it approaches a pixel.
 const surfaces = /* glsl */ `
 float atlPattern = fMode == 3 ? -vInfo.x : fMode == 0 ? -vInfo.y : 0.0;
+if (atlPattern >= 64.0) atlPattern = mod(atlPattern, 32.0);
 if (atlPattern >= 10.0) {
   float kind = atlPattern;
   vec2 p = kind == 10.0 || kind == 13.0 ? vWuv : vFuv;
@@ -66,6 +67,28 @@ if (atlPattern >= 10.0) {
 }
 `;
 
+const muntins = /* glsl */ `
+// The small window occupies [0.25, 0.75] x [0.22, 0.84] of its bay.
+// The central rail is in the facade atlas. For the thinner bars, apply
+// the covered fraction of a pixel to both the paint and the light behind
+// it. A subpixel bar must never occlude a whole jittered window sample.
+if (fMode == 0 && vInfo.y <= -64.0) {
+  float panes = floor(-vInfo.y / 32.0);
+  vec2 cell = fract(vFuv);
+  vec2 px = max(fwidth(vFuv), vec2(0.0001));
+  vec2 edge = vec2(0.225,0.285) - abs(cell - vec2(0.5,0.53));
+  vec2 opening = smoothstep(-0.5*px,0.5*px,edge);
+  float vertical = fPulse((cell.x - 0.25)*2.0*panes, 0.011*panes, px.x*1.5*panes);
+  float horizontal = fPulse((cell.y - 0.375)/0.31, 0.015, px.y*2.42);
+  float bar = clamp((vertical + horizontal - vertical*horizontal)*opening.x*opening.y, 0.0, 1.0);
+  fEmis *= 1.0 - bar;
+  fCol = mix(fCol, vec3(0.71,0.67,0.59), bar);
+  fRough = mix(fRough, 0.63, bar);
+  fMetal *= 1.0 - bar;
+  fGlass *= 1.0 - bar;
+}
+`;
+
 export function residenceFinishes(mats) {
   // A detail cell with relief on even one building uses the relief material
   // for every other building in that cell, including the residential trim.
@@ -79,10 +102,15 @@ function enableFinishes(m) {
     key = m.customProgramCacheKey.bind(m);
   m.onBeforeCompile = function (s, renderer) {
     prev.call(this, s, renderer);
-    const point = 'float fDay = 1.0 - uNight;';
-    if (!s.fragmentShader.includes(point)) throw new Error('Atlanta facade material has no daylight input');
-    s.fragmentShader = s.fragmentShader.replace(point, surfaces + point);
+    // Prepare the wall finish before the glass shader. Only then can
+    // the bars modulate the completed room light and its reflections.
+    const start = 'float fDay = 1.0 - uNight;';
+    const end = 'diffuseColor.rgb *= fCol;';
+    if (!s.fragmentShader.includes(start) || !s.fragmentShader.includes(end)) {
+      throw new Error('Missing wall or glass stage in the facade material');
+    }
+    s.fragmentShader = s.fragmentShader.replace(start, surfaces + start).replace(end, muntins + end);
   };
-  m.customProgramCacheKey = () => key() + '-atlanta-masonry-1';
+  m.customProgramCacheKey = () => key() + '-atlanta-masonry-2';
   m.needsUpdate = true;
 }

@@ -4,7 +4,8 @@ import './helpers/dom-shim.mjs';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import assert from 'node:assert/strict';
-import { TileBuildingBuilder, BuildingBuilder } from '../src/world/Buildings.js';
+import { ShaderLib } from 'three';
+import { TileBuildingBuilder, BuildingBuilder, createFacadeMaterials } from '../src/world/Buildings.js';
 import { RoadNetwork, RBIT } from '../src/world/RoadNetwork.js';
 import { addCorridors } from '../samples/atlanta-drive/metro/index.js';
 import { wayfinding } from '../samples/atlanta-drive/metro/places.js';
@@ -152,7 +153,11 @@ for (const light of [false, true])
         ['fuv', 2],
         ['nor', 3],
       ]) {
-        assert.deepEqual(full[field].subarray(0, full.n * n), split[field].subarray(0, split.n * n), name + ' ' + field);
+        assert.deepEqual(
+          full[field].subarray(0, full.n * n),
+          split[field].subarray(0, split.n * n),
+          name + ' ' + field
+        );
       }
     }
     const one = new BuildingBuilder(region, opts);
@@ -161,20 +166,20 @@ for (const light of [false, true])
   }
 // A street tile that also contains relief uses a different material for the
 // porch detail. Both materials need the same surface finish extension.
-const material = () => ({
-  userData: {},
-  customProgramCacheKey: () => 'base',
-  onBeforeCompile(s) {
-    s.fragmentShader = 'float fDay = 1.0 - uNight;';
-  },
-});
-const mats = { facade: material(), relief: material() };
+const mats = createFacadeMaterials({}, {}, { relief: true });
 residenceFinishes(mats);
 residenceFinishes(mats);
-for (const mat of Object.values(mats)) {
-  const shader = {};
+for (const mat of [mats.facade, mats.relief]) {
+  const shader = { ...ShaderLib.physical, uniforms: {} };
   mat.onBeforeCompile(shader);
   assert.equal(shader.fragmentShader.split('float atlPattern').length, 2);
+  // Drawing the muntins before the rooms would silently drop the window grid.
+  const fragment = shader.fragmentShader;
+  const room = fragment.indexOf('vec3 room = fRoom(');
+  const bars = fragment.indexOf('fEmis *= 1.0 - bar;');
+  const surface = fragment.indexOf('diffuseColor.rgb *= fCol;');
+  assert.ok(room > 0 && room < bars && bars < surface);
+  assert.equal(fragment.indexOf('fEmis *= 1.0 - bar;', bars + 1), -1);
 }
 
 const original = city.buildings.filter(b => b.metroPlot);

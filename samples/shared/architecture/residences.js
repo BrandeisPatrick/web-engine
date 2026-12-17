@@ -126,7 +126,8 @@ function elevations(b, g, m, p, c, light) {
           continue;
         }
         const paired = !face && (form === 7 || ((form === 1 || form === 0) && widthBay > 3.14));
-        wall?.window(x, y, v, widthBay, fh, paint, i + face * 5, j, paired ? double : FACADE.SMALL);
+        const panes = !face && !paired && form !== 7 ? (widthBay > 3.2 ? 3 : 2) : 0;
+        wall?.window(x, y, v, widthBay, fh, paint, i + face * 5, j, paired ? double : FACADE.SMALL, panes);
         if (g && !face) {
           sash(
             g,
@@ -137,7 +138,6 @@ function elevations(b, g, m, p, c, light) {
             fh * (paired ? 0.68 : 0.62),
             c.accent,
             paired ? null : c.shut,
-            !paired && form !== 7,
             false,
             light
           );
@@ -198,7 +198,8 @@ function roofs(b, g, m, p, c) {
     const height = Math.min(rise * 0.95, Math.max(1.2, wing * (form === 2 || form === 6 ? 0.52 : 0.33)));
     const end = f - 0.06,
       length = inset + depth * 0.5;
-    if (form === 7) b?.roof(wx, end - length / 2, wing, length, eave - 0.08, 0.9, c.gable, c.roof, c.accent, true, 0.25);
+    if (form === 7)
+      b?.roof(wx, end - length / 2, wing, length, eave - 0.08, 0.9, c.gable, c.roof, c.accent, true, 0.25);
     else {
       b?.at(wx, end - length / 2, 1).roof(
         0,
@@ -242,7 +243,19 @@ function roofs(b, g, m, p, c) {
       const span = ((depth * 0.5 + 0.33) * (h + 0.39)) / rise;
       b.box(x, y, z - span / 2, width, h, span, c.gable, 'lr');
       b.window(x, y, z, width, h, c.gable, x > 0 ? 6 : 1, 3, wide ? double : FACADE.PUNCHED);
-      b.at(x, z - span / 2, 1).roof(0, 0, span, width, y + h, wide ? 0.5 : 0.68, c.gable, c.roof, c.accent, wide, 0.135);
+      b.at(x, z - span / 2, 1).roof(
+        0,
+        0,
+        span,
+        width,
+        y + h,
+        wide ? 0.5 : 0.68,
+        c.gable,
+        c.roof,
+        c.accent,
+        wide,
+        0.135
+      );
     }
   }
 }
