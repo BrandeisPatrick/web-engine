@@ -1785,7 +1785,8 @@
     "result": "building",
     "az": 23,
     "el": 13,
-    "zoom": 1.1
+    "zoom": 1.1,
+    "orbitFit": true
    }
   },
   {
@@ -1831,7 +1832,8 @@
     "result": "building",
     "az": 23,
     "el": 13,
-    "zoom": 1.1
+    "zoom": 1.1,
+    "orbitFit": true
    }
   },
   {
@@ -1877,7 +1879,8 @@
     "result": "building",
     "az": 23,
     "el": 13,
-    "zoom": 1.1
+    "zoom": 1.1,
+    "orbitFit": true
    }
   },
   {
@@ -1923,7 +1926,8 @@
     "result": "building",
     "az": 23,
     "el": 13,
-    "zoom": 1.1
+    "zoom": 1.1,
+    "orbitFit": true
    }
   },
   {
@@ -2016,7 +2020,8 @@
     "result": "building",
     "az": 23,
     "el": 13,
-    "zoom": 1.1
+    "zoom": 1.1,
+    "orbitFit": true
    }
   },
   {
@@ -2062,7 +2067,8 @@
     "result": "building",
     "az": 23,
     "el": 13,
-    "zoom": 1.1
+    "zoom": 1.1,
+    "orbitFit": true
    }
   },
   {
@@ -2148,7 +2154,8 @@
     "result": "building",
     "az": 23,
     "el": 13,
-    "zoom": 1.1
+    "zoom": 1.1,
+    "orbitFit": true
    }
   },
   {
@@ -2279,7 +2286,8 @@
     "result": "building",
     "az": 23,
     "el": 13,
-    "zoom": 1.1
+    "zoom": 1.1,
+    "orbitFit": true
    }
   },
   {
@@ -2325,7 +2333,8 @@
     "result": "building",
     "az": 23,
     "el": 13,
-    "zoom": 1.1
+    "zoom": 1.1,
+    "orbitFit": true
    }
   },
   {
@@ -2598,7 +2607,8 @@
     "result": "building",
     "az": 23,
     "el": 13,
-    "zoom": 1.1
+    "zoom": 1.1,
+    "orbitFit": true
    }
   },
   {
@@ -2644,7 +2654,8 @@
     "result": "building",
     "az": 23,
     "el": 13,
-    "zoom": 1.1
+    "zoom": 1.1,
+    "orbitFit": true
    }
   },
   {
@@ -2690,7 +2701,8 @@
     "result": "building",
     "az": 23,
     "el": 13,
-    "zoom": 1.1
+    "zoom": 1.1,
+    "orbitFit": true
    }
   },
   {
@@ -2995,7 +3007,8 @@
     "result": "building",
     "az": 23,
     "el": 13,
-    "zoom": 1.1
+    "zoom": 1.1,
+    "orbitFit": true
    }
   },
   {

@@ -666,7 +666,7 @@ const atlantaArchitecture = [...houses, ...halls].map(({ id, name, w, d, descrip
 const kit = await makeAtlantaKit(renderer);
 const building = kit.model('${id}');
 scene.add(building);`,
-  preview: { result: 'building', az: 23, el: 13, zoom: 1.1 },
+  preview: { result: 'building', az: 23, el: 13, zoom: 1.1, orbitFit: true },
 }));
 
 export const CODE_ENTRIES = [

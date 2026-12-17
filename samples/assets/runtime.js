@@ -11,7 +11,7 @@
 //   - a line `// every frame: <code>` is code the page runs once per frame; `dt` (s) and `t` (s) are in scope
 // Entry `preview` options: mode ('object' default | 'flat' | 'sky' | 'env' | 'lut' | 'card'), result (a snippet
 // variable to hand back), frames (frames to run before a capture), az / el (deg), zoom, target, studio (false: no
-// studio lights), ground (false: no shadow catcher).
+// studio lights), ground (false: no shadow catcher), orbitFit (keep the full model in view while rotating).
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
@@ -99,7 +99,7 @@ export async function runSnippet(snippet, ctx, resultName) {
  * A preview stage: renderer, scene with neutral studio lighting (room environment, key light with a soft shadow on a
  * shadow catcher), camera. `canvas` optional.
  */
-export function createStage({ canvas, width = THUMB_W, height = THUMB_H, pixelRatio = 1, preserve = false } = {}) {
+export function createStage({ canvas, width = THUMB_W, height = THUMB_H, pixelRatio = 1, preserve = false, orbitFit = false } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: preserve, powerPreference: 'high-performance' });
   renderer.setPixelRatio(pixelRatio);
   renderer.setSize(width, height, false);
@@ -127,7 +127,7 @@ export function createStage({ canvas, width = THUMB_W, height = THUMB_H, pixelRa
   const catcher = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: 0.35 }));
   catcher.receiveShadow = true;
   catcher.userData.stage = true;
-  return { renderer, scene, camera, studio, key, catcher, roomEnv, width, height };
+  return { renderer, scene, camera, studio, key, catcher, roomEnv, width, height, orbitFit };
 }
 
 function contentBox(scene) {
@@ -155,6 +155,12 @@ function contentBox(scene) {
 }
 
 const DEG = Math.PI / 180;
+
+/** Distance at which the sphere fits the narrower of the camera's two fields of view. */
+export function sphereDistance(camera, radius = 1) {
+  const vfov = camera.fov * DEG, hfov = 2 * Math.atan(Math.tan(vfov / 2) * camera.aspect);
+  return radius / Math.sin(Math.min(vfov, hfov) / 2);
+}
 
 /**
  * Place the camera, key light and shadow catcher around what the snippet added. Returns the framing { target, dist }.
@@ -185,17 +191,16 @@ export function frameStage(stage, opts = {}) {
     return { target: center, dist };
   }
   const az = (opts.az ?? 35) * DEG, el = (opts.el ?? 18) * DEG;
-  // fit the bounding sphere into the smaller of the two view angles
-  const vfov = camera.fov * DEG, hfov = 2 * Math.atan(Math.tan(vfov / 2) * camera.aspect);
+  const vfov = camera.fov * DEG;
   const dir = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
-  let dist = opts.dist || r / Math.sin(Math.min(vfov, hfov) / 2);
+  let dist = opts.dist || sphereDistance(camera, r);
   const place = () => {
     camera.position.copy(center).addScaledVector(dir, dist);
     camera.near = Math.max(0.01, dist - r * 4) / 4; camera.far = dist + r * 20;
     camera.lookAt(center); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
   };
   place();
-  if (!opts.dist && !opts.target) {
+  if (!opts.dist && !opts.target && !stage.orbitFit) {
     // fit the box's corners (not its sphere) into 84 % of the frame, and centre their projection
     const v = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3();
     for (let it = 0; it < 6; it++) {
@@ -212,7 +217,9 @@ export function frameStage(stage, opts = {}) {
       place();
     }
   }
-  dist /= opts.zoom || 1;
+  // An orbit needs room for the hidden corners too. A fixed thumbnail
+  // can use the tighter projection and zoom of its chosen view.
+  dist /= stage.orbitFit ? 0.94 : opts.zoom || 1;
   place();
   if (key) {
     key.position.copy(center).add(new THREE.Vector3(-0.55, 1.1, 0.75).normalize().multiplyScalar(r * 4));
