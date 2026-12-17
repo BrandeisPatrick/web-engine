@@ -1336,8 +1336,8 @@ imports `building-geometry.js` only: a 0.22 MB bundle, not 1.3 MB).
   context ring's lattice and quadrant angles), shops with car parks along the main roads near the outline, round tree
   clumps in the yards near it, and under them the ground material's far land (Shore's `uVergeOut`; Edges marks the
   texels past the outline in the verge texture, no new sampler): the grid's streets, lawns, car parks and a tree canopy
-  in clumps of crowns that thickens further out. A city's designed ends override the rule (`designed`, from its own
-  file: `samples/atlanta-drive/edges.json`): a barrier line at a point or both ways along a road, a work-zone taper
+  in clumps of crowns that thickens further out. A city's designed ends override the rule (`designed`, for example
+  `samples/atlanta-drive/edges.json` for the original downtown map only): a barrier line at a point or both ways along a road, a work-zone taper
   into an exit (a drum every 6 m, arrow boards where it starts and halfway, ALL TRAFFIC MUST EXIT on both shoulders 40
   and 220 m before it; the main line past the gore empty), a real end, or a road that runs on into the backdrop with
   its traffic. `world.edges` lists the closures,
@@ -1534,6 +1534,7 @@ renderer; `streaming: false` or `?nostream=1` = the full build, kept for A/B and
   trimming junctions, so a triangle extending beyond its cell still draws when visible. Each tile stays a single
   `TileBatch` and uploads on its first frame even behind the camera. This lets `trimMemory` release its CPU arrays
   before the driver turns. A smaller cell trades extra work at build time for fewer triangles per frame.
+  Atlanta uses 1,024 m tiles with 256 m cells so that a single tile through a busy interchange fits the upload budget.
 - **Travel.** `await streamer.prewarm(view, { radius })` completes pending work near the destination. Requests run
   in order. During a prewarm, `update` leaves the destination's build queue alone even when the old camera still
   renders. The next update replans from the live camera.

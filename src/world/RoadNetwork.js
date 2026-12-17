@@ -29,7 +29,7 @@
 import * as THREE from 'three';
 import { SegmentHash, PackedSegments, MinHeap } from '../physics/spatial.js';
 import { clamp, signedArea, pointInPoly } from './geom.js';
-import { shapeMerges, profileAt, GORE_W } from './RoadMerges.js';
+import { shapeMerges, profileAt, throughLanes, GORE_W } from './RoadMerges.js';
 import { ROAD, LINK, MIN_PAVED, MIN_PAVED_TWO_WAY, MIN_MAP_LANE, MAX_MAP_WIDTH, BRIDGE, RANK, BIKE, GROUND, CUT, VIADUCT } from './standard.js';
 import { easeProfile } from './DeckProfile.js';
 import { planCut, cutSurface, cutMeshes, bridgeOver, isFreeway, lineBoxes, pastEnd } from './Cutting.js';
@@ -924,13 +924,30 @@ export class RoadNetwork {
    */
   trafficPath(R, pts, pp, hs) {
     const shift = (Q, p, s, m) => { const f = Q.prof && !this.tnodes.has(key(p)) ? profileAt(Q, s)[0] : 0; return f && m ? [p[0] + m[0] * f, p[1] + m[1] * f] : p; };
-    const tp = pts.map((p, i) => shift(R, p, pp.s[i], pp.m[i]));
+    // Keep the common vertex for connecting roads. A wide carriageway
+    // can be several metres off that vertex at a taper. Follow its
+    // actual stripe through the join instead of steering to the node.
+    const main = R.st.base === 'motorway' && R.st.oneway && !R.st.link && R.prof;
+    const lanePts = [];
+    const tp = pts.map((p, i) => {
+      const m = pp.m[i], q = shift(R, p, pp.s[i], m);
+      if (main && q === p && m) {
+        const f = profileAt(R, pp.s[i], i === pts.length - 1 ? -1 : 1)[0];
+        if (Math.abs(f) > 1e-5) lanePts[i] = [p[0] + m[0] * f, p[1] + m[1] * f];
+      }
+      return q;
+    });
     const th = R.bridge ? hs.slice() : null;
     const joint = (q) => shift(q.R, q.p, q.s, q.R.pp0.m[q.R.pts.findIndex((p) => key(p) === key(q.p))]);
     const ext = (list, node) => list.map((q) => ({ p: q === node ? joint(q) : q.p, h: q === node && !q.R.bridge ? 0 : this.surfaceAt(q.R, q.s, q.p[0], q.p[1]) }));
     const head = R.head ? ext(R.head, R.head[0]) : [], tail = R.tail ? ext(R.tail, R.tail[R.tail.length - 1]) : [];
+    const tpts = head.map((q) => q.p).concat(tp, tail.map((q) => q.p));
+    const runs = throughLanes(R, pp.s);
     return {
-      tpts: head.map((q) => q.p).concat(tp, tail.map((q) => q.p)),
+      tpts,
+      // A closure can replace tpts later. Its indices then no longer
+      // refer to the original taper.
+      ...((runs || lanePts.length) && { taper: { pts: tpts, runs, lanePts } }),
       ths: th && head.map((q) => q.h).concat(th, tail.map((q) => q.h)),
     };
   }

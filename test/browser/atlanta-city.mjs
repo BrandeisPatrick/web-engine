@@ -7,9 +7,29 @@ const args = parseArgs(), vite = await startVite(), browser = await launchChrome
 try {
   const page = await browser.newPage({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
   const errors = watchErrors(page);
-  const query = '?autostart=1&clock=0&quality=mobile&touch=1&notraffic=1&start=downtown&to=stone&route=city';
+  const traffic = args.all ? 'noworker=1' : 'notraffic=1';
+  const query = `?autostart=1&clock=0&quality=mobile&touch=1&${traffic}&start=downtown&to=stone&route=city`;
   const session = await loadSample(page, vite.base + await resolvePage(vite, 'atlanta-drive') + query, errors);
   assert.equal(session.status, 'ready', session.note);
+
+  // The old northern barriers snapped to both carriageways of the
+  // Northeast Expressway and cut through traffic at the downtown seam.
+  const blocked = await page.evaluate(() => {
+    const w = window.__sample.game.world;
+    return w.edges.closures.filter(c => c.road === 'Northeast Expressway' && c.by === 'designed');
+  });
+  assert.deepEqual(blocked, [], 'Freeway closures inside the I-85 connection at 17th Street');
+  console.log('PASS  the I-85 connection at 17th Street stays open in both directions');
+  if (args.all) {
+    const graph = await page.evaluate(() => {
+      const lanes = window.__sample.game.world.traffic._sim.lanes;
+      const main = lanes.filter(l => l.edge?.st.base === 'motorway' && !l.edge.st.link && !l.off);
+      return { count: main.length, dead: main.filter(l => !l.outs.length).map(l => [l.edge.name, l.id]) };
+    });
+    assert.ok(graph.count > 0);
+    assert.deepEqual(graph.dead, [], 'Freeway traffic must continue or have an exit to city streets');
+    console.log('PASS  all', graph.count, 'mainline freeway lanes have an onward connection');
+  }
 
   const map = page.locator('.cmap'), select = map.locator('select');
   const open = async () => {

@@ -14,12 +14,6 @@ import { college } from '../../shared/architecture/campus.js';
 import { residenceFinishes } from '../../shared/architecture/finishes.js';
 import { outline, compactPlots } from './architecture/plots.js';
 
-function retained(end) {
-  // The I-75 side of the northern split is still closed. The old I-20 and
-  // southern Connector barriers would now block through traffic.
-  return end.c === 'motorway' && (end.at[0] === -23 || end.at[0] === -164);
-}
-
 // Centre and size in metres, rotation in degrees. Each plot goes through MapWorld's
 // usual building, detail, streaming and collision machinery, including its far level.
 function block(row, types) {
@@ -65,7 +59,7 @@ export function addCorridors(map, delta, places = null) {
   return map;
 }
 
-export async function metroWorld(game, edges) {
+export async function metroWorld(game) {
   const delta = await fetchCityData(ATL + 'map/metro.json.gz');
   const id = game.params.get('start') || game.params.get('metro');
   const places = wayfinding(delta, game.desk);
@@ -98,11 +92,14 @@ export async function metroWorld(game, edges) {
         storeDressing: (x, z, l) => !onBlock(x, z) && (!oldStyle.storeDressing || oldStyle.storeDressing(x, z, l)) } },
       // Keep ground queries unpacked around the resident districts. More
       // distant pages stay lossless and reopen on their first access.
-      streaming: { ...look.streaming, rasterRadius: game.desk ? 1100 : 820, roadCell: 256, far: { cell: 900 } },
+      // Keep a whole road tile within the streamer's upload budget on the Connector.
+      streaming: { ...look.streaming, rasterRadius: game.desk ? 1100 : 820, roadTile: 1024, roadCell: 256, far: { cell: 900 } },
       vegetation: { ...look.vegetation, impostorCell: 1400, max: 48000, keep: (x, z) =>
         (!look.vegetation.keep || look.vegetation.keep(x, z)) && !places.occupies(x, z, 2) &&
           !places.inSightline(x, z) && !onBlock(x, z, 0.5, true) },
-      edges: { designed: edges.filter(retained), thin: true },
+      // Only close roads on the new outline. The downtown map's old northern
+      // barriers would snap to the through lanes of I-85 and truncate traffic.
+      edges: { thin: true },
     };
   };
 }

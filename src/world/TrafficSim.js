@@ -253,7 +253,9 @@ const lineAngle = (ax, az, bx, bz) => { const d = Math.abs(ax * bx + az * bz); r
 const laneFrame = (st) => Math.max(1.3, st.hw - st.parkW - (st.sh ? (st.sh[0] + st.sh[1]) / 2 : 0));
 /** [lanes forward, lanes backward] for a road style (same rule as the lane builder). */
 function laneSplit(st) {
-  if (st.oneway) return [Math.max(1, Math.min(6, st.lanes)), 0];
+  // Keep the painted spacing on wide freeways (Atlanta has up to nine
+  // lanes on one carriageway). Retain a bound for bad map data.
+  if (st.oneway) return [Math.max(1, Math.min(st.base === 'motorway' ? 12 : 6, st.lanes)), 0];
   const n = Math.max(1, Math.min(4, Math.floor(st.lanes / 2)));
   return [n, n];
 }
@@ -338,10 +340,21 @@ export class TrafficSim {
       const st = R.st;
       if (!st || st.minor || !DRIVABLE.has(st.base) || !R.pts || R.pts.length < 2 || (R.tpts && R.tpts.length < 2)) continue; // (tpts []: closed, Edges.js)
       // hs: a deck's profile; a ground road's own surface where a cutting lowers some (the lane graph joins by it)
-      out.push({
-        pts: R.tpts || R.pts, bridge: !!R.bridge, hs: R.bridge ? R.ths || R.hs || null : net.cut ? (R.tpts || R.pts).map((p) => net.gh(p[0], p[1])) : null, filler: !!R.filler, name: R.name,
+      const pts = R.tpts || R.pts;
+      const road = {
+        pts, bridge: !!R.bridge, hs: R.bridge ? R.ths || R.hs || null : net.cut ? pts.map((p) => net.gh(p[0], p[1])) : null, filler: !!R.filler, name: R.name,
         st: { minor: st.minor, base: st.base, hw: st.hw, parkW: st.parkW, sh: st.sh, lanes: st.lanes, oneway: st.oneway, link: st.link, markings: st.markings },
-      });
+      };
+      if (R.taper?.pts !== pts) { out.push(road); continue; }
+      const { runs, lanePts } = R.taper;
+      if (!runs) { out.push({ ...road, lanePts }); continue; }
+      // Split where a full lane opens or closes. Keep the surviving
+      // centres fixed by counting the unavailable strip as shoulder.
+      for (const { start, end, left, right } of runs) {
+        const sh = [st.sh[0] + left * st.laneW, st.sh[1] + right * st.laneW];
+        out.push({ ...road, pts: pts.slice(start, end + 1), lanePts: lanePts.slice(start, end + 1), hs: road.hs && road.hs.slice(start, end + 1),
+          st: { ...road.st, lanes: st.lanes - left - right, sh } });
+      }
     }
     return out;
   }
@@ -427,10 +440,12 @@ export class TrafficSim {
       for (let k = 1; k < ids.length; k++) {
         if (!isNode(k)) continue;
         const a = nodeOf(ids[start].id), b = nodeOf(ids[k].id);
-        const pts = [[a.x, a.z]];
+        // The graph uses shared nodes. Offset a motorway's lane frame at
+        // the join only after snapping it to the adjoining carriageway.
+        const pts = [R.lanePts?.[ids[start].i] || [a.x, a.z]];
         const hs = R.bridge && R.hs ? [P[ids[start].id].h] : null; // the deck profile (height reference for the bake)
-        for (let q = start + 1; q < k; q++) { const v = R.pts[ids[q].i]; pts.push([v[0], v[1]]); if (hs) hs.push(R.hs[ids[q].i] || 0); }
-        pts.push([b.x, b.z]);
+        for (let q = start + 1; q < k; q++) { const i = ids[q].i, v = R.lanePts?.[i] || R.pts[i]; pts.push([v[0], v[1]]); if (hs) hs.push(R.hs[i] || 0); }
+        pts.push(R.lanePts?.[ids[k].i] || [b.x, b.z]);
         if (hs) hs.push(P[ids[k].id].h);
         start = k;
         const cum = cumPts(pts), len = cum[cum.length - 1];
@@ -585,6 +600,11 @@ export class TrafficSim {
           const i = arr[j + 1];
           const dx = M.x[i + 1] - M.x[i], dz = M.z[i + 1] - M.z[i], l = Math.hypot(dx, dz) || 1;
           if (Math.abs((dx * P0.dx + dz * P0.dz) / l) < 0.8) continue;
+          // Only count overlap along the other lane. On a 16 m section
+          // two of four samples can be within 2.2 m of the *ends* of its
+          // neighbours, cutting every lane of a continuous road.
+          const along = (P0.x - M.x[i]) * dx + (P0.z - M.z[i]) * dz;
+          if ((i === 0 && along < 0) || (i === M.x.length - 2 && along > l * l)) continue;
           if (ptSegD2(P0.x, P0.z, M.x[i], M.z[i], M.x[i + 1], M.z[i + 1]) < 2.2 * 2.2) hit = M.id;
         }
         if (hit >= 0) { hits++; votes.set(hit, (votes.get(hit) || 0) + 1); }

@@ -716,6 +716,7 @@ async function boot(game, tag) {
   if (TextureCompress.options.enabled) { await loadJobsSettled(); game.textureCompress = await compressTextures(renderer); }
   if (D && D.memTrim) D.memTrim.sweep();
   if (bp.enabled) engine.start = () => engine;
+  const wallStates = world.walls?.near ? [() => world.walls.warmCaster()] : [];
   // the other side of the day, warmed up first (by day the night's lamps, lights and the programs they make; by night the
   // day's): an hour crossing dusk or dawn in play then compiles nothing. A warm-up of its own: the engine's warm-up states
   // compile a material as it is after them, and the hour changes defines and the light set (not on a bench page)
@@ -724,13 +725,13 @@ async function boot(game, tag) {
     setHour(atmo.darkness > 0.3 ? 'noon' : 'night');
     // Both batches use the same context. Let the GPU keep working while the CPU switches
     // back to the chosen hour. The fence in shell.ready covers both sets of draws.
-    await engine.warmUp({ waitForGPU: false });
+    await engine.warmUp({ waitForGPU: false, states: wallStates });
     if (clock.running) atmo.horizonTable();
     setHour(h);
   }
   // warm-up states: motion blur on; the sun's lens flare on screen (its programs draw only when the sun is in view:
   // Atlanta linked three of them 32 s into a drive); the look's own (dress `warm`)
-  const states = [...((D && D.warm) || [])];
+  const states = [...wallStates, ...((D && D.warm) || [])];
   if (blur) states.push(() => { blurOn(true); return () => blurOn(false); });
   if (atmo.flare) states.push(() => { const f = atmo.flare, p = f.position.clone(), v = f.visible; f.position.copy(camera.position).addScaledVector(camera.getWorldDirection(new Vector3()), 1000); f.visible = true; f.updateMatrixWorld(); return () => { f.position.copy(p); f.visible = v; f.updateMatrixWorld(); }; });
   await shell.ready(states.length ? { states } : undefined);

@@ -43,7 +43,14 @@ The granite dome is a dedicated low-poly mesh.
 I-20 reaches Northside Drive on the west and Moreland Avenue on the east. Four ramps
 connect it to Boulevard SE. The south end of the Downtown Connector joins Ralph David
 Abernathy Boulevard. These shortened links let drivers leave the freeway and continue
-on city streets in either direction.
+on city streets in either direction. Both sides of I-85 continue under 17th Street.
+The expanded map places barriers at its own boundary. Only the original downtown
+map in development uses the old placements from `edges.json`.
+
+The Downtown Connector can have nine lanes in one direction. Traffic follows
+the painted centers across the changing road width. When a lane opens or
+closes, cars enter or leave it where there is room for a vehicle. A shared
+map vertex connects the two stretches even when their centers are offset.
 
 Downtown retains its survey scale. Outside a radius of 4,250 m, radial distances
 gradually compress toward 38% of their original lengths. Lane widths, vehicles and
@@ -98,9 +105,12 @@ and building boxes are grouped spatially for camera culling.
 
 When a player chooses **Start here**, the previous camera can keep rendering
 while the destination loads. The tile streamer holds the destination's plan
-until its nearby tiles are ready. It loads road surfaces in 2,048 m tiles and
-checks visibility inside each tile in 256 m cells. The first upload releases
-the CPU copy of the pavement, including roads behind the car.
+until its nearby tiles are ready. It loads road surfaces in 1,024 m tiles and
+checks visibility inside each tile in 256 m cells. Smaller tiles keep the
+largest Downtown Connector upload within the per-frame budget. The first
+upload releases the CPU copy of the pavement, including roads behind the car.
+Desktop startup also prepares the close retaining walls' shadows in daylight
+and at night, before the driver enters a cutting.
 
 ## Regenerating the extension
 

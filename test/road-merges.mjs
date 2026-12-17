@@ -9,6 +9,7 @@ import { MapWorld, SURFACES } from '../src/world/MapWorld.js';
 import { RoadNetwork, RBIT } from '../src/world/RoadNetwork.js';
 import { profileAt, MERGE_AUX, MERGE_TAPER, EXIT_AUX, EXIT_TAPER, LANE_TAPER, GORE_W } from '../src/world/RoadMerges.js';
 import { TrafficSim, POSE_STRIDE } from '../src/world/TrafficSim.js';
+import { highwayPlan } from './browser/freeway.mjs';
 
 let failures = 0;
 const check = (name, ok, detail = '') => { if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); };
@@ -115,6 +116,50 @@ check('deck: no end cap where the ramps join', D.on.joined[1] && D.off.joined[0]
   w.isLand = () => false;
   check('deck: water remains below the asphalt', physics.surfaceAt(0, 100, {}, 0).tag === 'water' &&
     physics.surfaceAt(0, 100, {}, top).tag === 'asphalt' && physics.surfaceAt(0, 100).tag === 'asphalt');
+}
+
+// ---- the Downtown Connector opens out from six lanes to nine
+{
+  const roads = [[6, 750, 400], [9, 400, -400], [6, -400, -750]].map(([l, a, b]) =>
+    ({ c: 'motorway', o: 1, l, p: [[0, a], [0, b]] }));
+  const net = new RoadNetwork({ roads, rail: [], raster: null, isWater: () => false, surface: null });
+  net.prepare(); net.build();
+  const input = TrafficSim.roadsFrom(net), wide = net.roads.find(r => r.st.lanes === 9);
+  const sim = new TrafficSim({ roads: input, count: 1, seed: 6, groundAt: () => 0 });
+  sim.build();
+  const through = sim.lanes.filter(l => !l.conn && l.z[0] > 0 && l.z.at(-1) < 0);
+  check('all nine lanes follow the painted centres across the wide section', through.length === 9 &&
+    through.every(l => near(l.x[Math.floor(l.x.length / 2)], -0.9 + (l.k - 4) * 3.7, 0.01)));
+  check('traffic gets six through lanes at each end of the taper', input[1].st.lanes === 6 && input.at(-2).st.lanes === 6);
+  check('a straight freeway keeps its cruising speed through the change in width',
+    sim.lanes.every(l => !l.conn || (l.turn === 'S' && l.v0 === sim.lanes[l.src].v0)));
+  const inside = (x, z) => {
+    if (Math.abs(z) > 400) return true;
+    const [f, left, right] = profileAt(wide, 400 - z, z > -400 ? 1 : -1);
+    return x - 1.2 >= f - wide.st.hw - left + wide.st.sh[0] && x + 1.2 <= f + wide.st.hw + right - wide.st.sh[1];
+  };
+  check('traffic and its connectors clear both edge lines through the taper',
+    sim.lanes.every(l => l.x.every((x, i) => inside(x, l.z[i]))));
+  const { pieces } = highwayPlan(roads).segments[1];
+  check('the highway test driver follows the same widening in the outside lanes',
+    pieces.every(([, z, , zz, , n, w, x, xx]) => [0, n - 1].every(k => inside(x + k * w, z) && inside(xx + k * w, zz))));
+  const path = net.list.find(r => r.st.lanes === 9);
+  path.tpts = path.tpts.slice(0, 2); // a later map closure replaces the traffic line
+  const cut = TrafficSim.roadsFrom(net).filter(r => r.st.lanes === 9);
+  check('the taper cannot reopen a closed section', cut.length === 1 && cut[0].pts.length === 2);
+}
+
+// A short bridge segment of I-20 has an endpoint near either neighbour.
+// Only a second road running alongside a lane should disable that lane.
+{
+  const st = { base: 'motorway', lanes: 3, oneway: true, parkW: 0, hw: 5.55, sh: [0, 0] };
+  const road = (x, a, b) => ({ st, pts: [[x, a], [x, b]] });
+  const roads = [road(0, 200, 16.1), road(0, 16.1, 0), road(0, 0, -180), road(1.9, -50, -130)];
+  const sim = new TrafficSim({ roads, count: 1, groundAt: () => 0 });
+  sim.build();
+  const lanes = sim.lanes.filter(l => !l.conn);
+  check('adjacent freeway endpoints cannot disable a short through segment', lanes.slice(0, 6).every(l => !l.off && l.outs.length === 1));
+  check('a duplicate road along the same stretch is still suppressed', lanes.slice(-3).every(l => l.off));
 }
 
 // ---- traffic on the new geometry
