@@ -299,8 +299,12 @@ function routeSetup({ sec, scale, highway, probe }) {
     }
   }
   if (!legs.length) throw new Error('no route: no freeway carriageway on this map');
-  let X, Z, S, NL, LW, LO, legN = 0;
-  const useLeg = (k) => { legN = k; ({ X, Z, S, NL, LW, LO } = legs[k]); };
+  let X, Z, S, NL, LW, LO, legN = 0, signalAtEnd = false;
+  const useLeg = (k) => {
+    legN = k;
+    ({ X, Z, S, NL, LW, LO } = legs[k]);
+    signalAtEnd = highway && W.props?.signals?.some(s => Math.hypot(s.x - X.at(-1), s.z - Z.at(-1)) < 24);
+  };
   useLeg(0);
   const nrm = (j) => { const a = Math.min(j, X.length - 2), l = Math.hypot(X[a + 1] - X[a], Z[a + 1] - Z[a]) || 1; return [-(Z[a + 1] - Z[a]) / l, (X[a + 1] - X[a]) / l]; };
   const offAt = (j, ln) => (highway ? LO[j] + Math.min(ln, NL[j] - 1) * LW[j] : 0); // lane ln's centre (m to the right)
@@ -319,7 +323,12 @@ function routeSetup({ sec, scale, highway, probe }) {
     for (let j = Math.max(0, si + Math.round(back / 2)); j < X.length && S[j] - S[si] < reach; j += 2) {
       const [rx, rz] = nrm(j), o = offAt(j, ln), x = X[j] + rx * o, z = Z[j] + rz * o;
       hits.length = 0; T.queryColliders(x, z, 1.5, hits);
-      if (hits.some((h) => x > h.minX - 1 && x < h.maxX + 1 && z > h.minZ - 1 && z < h.maxZ + 1)) return S[j] - S[si];
+      for (const h of hits) {
+        if (x <= h.minX - 1 || x >= h.maxX + 1 || z <= h.minZ - 1 || z >= h.maxZ + 1) continue;
+        // A car crossing on an overpass cannot block a lane in the cutting.
+        const y = W.getGroundHeight(x, z, G.player.vc.position.y);
+        if (h.minY < y + 2.5 && h.maxY > y) return S[j] - S[si];
+      }
     }
     return Infinity;
   };
@@ -355,8 +364,19 @@ function routeSetup({ sec, scale, highway, probe }) {
     if (ahead < Infinity) allow = Math.min(allow, Math.sqrt(Math.max(0, 10 * (ahead - 6))));
     this.throttle = v < allow - 1 ? 1 : v < allow ? 0.4 : 0;
     this.brake = v > allow + 1 ? Math.min(1, (v - allow) / 4) : 0;
-    if (S.at(-1) - S[si] < 15) st.done = true;
-    st.stuck = v < 3 && st.T > 3 && !st.done ? st.stuck + (dt || 0) : 0;
+    const remaining = S.at(-1) - S[si];
+    if (remaining < 15) st.done = true;
+    // The last ramp can end at a city signal. Wait behind an actual
+    // queue for up to one signal cycle. All waiting frames are measured.
+    // Holding the foot brake at rest puts the player vehicle in reverse.
+    const queue = signalAtEnd && remaining < 100 && ahead < 10 && v < 3;
+    st.queue = queue ? st.queue + (dt || 0) : 0;
+    if (queue) st.waited += dt || 0;
+    if (highway && allow === 0 && c.forwardSpeed < 1.2) {
+      this.brake = 0;
+      this.handbrake = true;
+    }
+    st.stuck = v < 3 && st.T > 3 && !st.done && !(queue && st.queue <= 40) ? st.stuck + (dt || 0) : 0;
     // Measure departure from the driver's lane. A legal outside lane can
     // be more than 15 m from the centre of a wide divided motorway.
     if (highway) {
@@ -535,7 +555,7 @@ function routeSetup({ sec, scale, highway, probe }) {
     leg(k) { useLeg(k); st.si = 0; st.lane = highway ? Math.max(0, NL[0] - 2) : 0; st.done = false; place(0, st.lane); return { routeM: Math.round(S.at(-1)), start: [Math.round(X[0]), Math.round(Z[0])] }; },
     go() {
       place(st.si, st.lane); t0m = performance.now(); performance.mark('route'); commits = Ss ? Ss.builds + Ss.upgrades : 0;
-      n = 0; nextSeen = 0; events.length = 0; seen.length = 0; prime = true; appeared[0].length = 0; appeared[1].length = 0; Object.assign(st, { T: 0, top: 0, track: [], resetAt: [], resets: 0, laneChanges: 0, stuck: 0, done: false });
+      n = 0; nextSeen = 0; events.length = 0; seen.length = 0; prime = true; appeared[0].length = 0; appeared[1].length = 0; Object.assign(st, { T: 0, top: 0, track: [], resetAt: [], resets: 0, laneChanges: 0, laneT: 0, stuck: 0, queue: 0, waited: 0, done: false });
       window.__played.late = { compileShader: 0, linkProgram: 0, at: [] }; progs.clear(); for (const p of info.programs) progs.add(p);
       if (shadowCache) shadow0 = { ...shadowCache.rebuilds };
       xclear(); XP.ev.length = XP.pairs.length = 0; XP.rb = xrb();
@@ -548,7 +568,7 @@ function routeSetup({ sec, scale, highway, probe }) {
       if (n >= cap) throw new Error('route frame buffer full: refusing to report an incomplete drive');
       const rows = []; for (let i = 0; i < n; i++) rows.push(Array.from(buf.subarray(i * NC, i * NC + NC)));
       return { cols, rows, resets: st.resets, resetAt: st.resetAt, track: st.track, routeM: Math.round(S.at(-1)), driven: Math.round(S[st.si]), turns, top: st.top, gpuApprox: P.gpuApprox, tier: G.Q.tier, frameRate: E.frameRate, fixedDt: E.fixedDt,
-        leg: legN, laneChanges: st.laneChanges, probe: probe ? { lists: XP.ev.slice(), pairs: XP.pairs.slice() } : undefined, events: events.slice(), seen: seen.slice(), lodDist, appeared: appeared.map((a) => a.slice()),
+        leg: legN, laneChanges: st.laneChanges, signalWaitS: st.waited, probe: probe ? { lists: XP.ev.slice(), pairs: XP.pairs.slice() } : undefined, events: events.slice(), seen: seen.slice(), lodDist, appeared: appeared.map((a) => a.slice()),
         shadowRebuilds: shadowCache ? Object.fromEntries(Object.entries(shadowCache.rebuilds).map(([k, v]) => [k, v - (shadow0[k] || 0)]).filter(([, v]) => v)) : null,
         late: { ...window.__played.late, programs: info.programs.filter((p) => !progs.has(p)).map((p) => p.name || p.cacheKey.slice(0, 100)), at: window.__played.late.at.map(([t, w]) => [+((t - t0m) / 1000).toFixed(2), w]) } };
     },
@@ -581,7 +601,7 @@ function routeSummary(id, r) {
   const p99set = order.slice(0, Math.max(1, Math.round(n / 100)));
   const med = (a) => (a.length ? [...a].sort((x, y) => x - y)[a.length >> 1] : null);
   return {
-    page: id, tier: r.tier, frames: n, leftOut: N - n, track: r.track, resetAt: r.resetAt, seconds: +dur.toFixed(1), routeM: r.routeM, drivenM: r.driven, turns: r.turns, resets: r.resets, topSpeed: +r.top.toFixed(1),
+    page: id, tier: r.tier, frames: n, leftOut: N - n, track: r.track, resetAt: r.resetAt, signalWaitS: +r.signalWaitS.toFixed(2), seconds: +dur.toFixed(1), routeM: r.routeM, drivenM: r.driven, turns: r.turns, resets: r.resets, topSpeed: +r.top.toFixed(1),
     medianMs: +q(0.5).toFixed(2), p95Ms: +q(0.95).toFixed(2), p99Ms: +q(0.99).toFixed(2), longestMs: +s[n - 1].toFixed(1),
     tickMs: (() => { const t = col('tick').sort((a, b) => a - b); return { p50: +t[n >> 1].toFixed(2), p99: +t[Math.floor(n * 0.99)].toFixed(2), max: +t[n - 1].toFixed(1) }; })(),
     missedPct: +(100 * ivK.filter((x) => x > 20.8).length / n).toFixed(1), // over 1.25 x 16.7 ms: a refresh missed (vsync on)

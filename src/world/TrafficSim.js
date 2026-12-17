@@ -259,6 +259,7 @@ function laneSplit(st) {
   const n = Math.max(1, Math.min(4, Math.floor(st.lanes / 2)));
   return [n, n];
 }
+
 /** 2D oriented-box overlap (SAT). Boxes: centre, forward unit (fx,fz), half length / half width. */
 function obb2(ax, az, afx, afz, ahl, ahw, bx, bz, bfx, bfz, bhl, bhw) {
   const dx = bx - ax, dz = bz - az;
@@ -398,7 +399,7 @@ export class TrafficSim {
     const roads = this.roads;
     // ---- snap vertices (height-aware so decks don't join the streets below)
     const SN2 = 1.6 * 1.6, cell = 4, P = [], grid = new Map();
-    const snap = (x, z, h, ri) => {
+    const snap = (x, z, h, interior) => {
       const i0 = Math.floor(x / cell), k0 = Math.floor(z / cell);
       let best = -1, bd = SN2;
       for (let di = -1; di <= 1; di++) for (let dk = -1; dk <= 1; dk++) {
@@ -406,23 +407,34 @@ export class TrafficSim {
         for (const id of a) {
           const p = P[id]; if (Math.abs(p.h - h) > 1.2) continue;
           const d2 = (p.x - x) ** 2 + (p.z - z) ** 2;
+          // The first samples after a freeway fork can still lie inside
+          // the snap radius. Joining the roads again here creates a false
+          // crossing and forces every through lane to turn into the ramp.
+          // Keep actual shared vertices and all endpoint connections.
+          if (d2 > 0.2 ** 2 && interior && p.interior && interior !== p.interior) continue;
           if (d2 < bd) { bd = d2; best = id; }
         }
       }
       if (best < 0) {
-        best = P.length; P.push({ x, z, h, n: 0, last: -1, self: 0, node: -1 });
+        best = P.length; P.push({ x, z, h, n: 0, last: -1, self: 0, node: -1, interior });
         const k = ckey(i0, k0); let a = grid.get(k); if (!a) { a = []; grid.set(k, a); } a.push(best);
       }
-      const p = P[best];
-      if (p.last !== ri) { p.n++; p.last = ri; } else p.self++;
       return best;
     };
     const rv = roads.map((R, ri) => {
       const ids = [];
+      const kind = R.st.base === 'motorway' ? (R.st.link ? 2 : 1) : 0;
       for (let i = 0; i < R.pts.length; i++) {
         const h = R.hs ? R.hs[i] || 0 : 0;
-        const id = snap(R.pts[i][0], R.pts[i][1], h, ri);
-        if (ids.length && ids[ids.length - 1].id === id) continue;
+        const interior = i > 0 && i < R.pts.length - 1 ? kind : 0;
+        const id = snap(R.pts[i][0], R.pts[i][1], h, interior), p = P[id];
+        const adjacent = ids.length && ids[ids.length - 1].id === id;
+        if (!interior) p.interior = 0;
+        // Nearby samples of one motorway segment collapse into one
+        // point. Only a later return to it creates a self-intersection.
+        if (p.last !== ri) { p.n++; p.last = ri; }
+        else if (!kind || !adjacent) p.self++;
+        if (adjacent) continue;
         ids.push({ id, i });
       }
       return ids;

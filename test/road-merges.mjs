@@ -162,6 +162,34 @@ check('deck: no end cap where the ramps join', D.on.joined[1] && D.off.joined[0]
   check('a duplicate road along the same stretch is still suppressed', lanes.slice(-3).every(l => l.off));
 }
 
+// A northbound exit on the Downtown Connector branches just before
+// a short span. The first interpolated points are still 1.5 m apart.
+for (const reverse of [false, true]) {
+  const st = { base: 'motorway', lanes: 8, oneway: true, parkW: 0, hw: 14.8, sh: [0, 0] };
+  const incoming = { st, pts: [[0, 140], [0, 0]] };
+  const through = { st: { ...st, lanes: 7, hw: 12.95 }, pts: [[0, 0], [0, -4], [0, -22]] };
+  const exit = { st: { ...st, lanes: 2, hw: 3.7, link: true }, pts: [[0, 0], [1.5, -4], [6, -15]] };
+  const roads = reverse ? [exit, through, incoming] : [incoming, through, exit];
+  const sim = new TrafficSim({ roads, count: 1, groundAt: () => 0 });
+  sim.build();
+  const moves = sim.lanes.filter(l => l.conn);
+  const main = moves.filter(c => !sim.lanes[c.dst].edge.st.link);
+  check('one fork even when the first ramp sample is near a lane', sim.edges.length === 3 &&
+    moves.some(c => sim.lanes[c.dst].edge.st.link) && main.length === 8 && main.every(c => c.turn === 'S' && c.v0 === 27));
+}
+
+// Preserve a deliberate meeting of ramp and motorway away from their
+// ends. Consecutive near-duplicate samples are not junctions themselves.
+{
+  const st = { base: 'motorway', lanes: 3, oneway: true, parkW: 0, hw: 5.55, sh: [0, 0] };
+  const main = { st, pts: [[0, 190], [0, 130], [0, 129.4], [0, 90], [0, 0]] };
+  const ramp = { st: { ...st, lanes: 1, hw: 2, link: true }, pts: [[20, 140], [0, 90], [20, 30]] };
+  const sim = new TrafficSim({ roads: [main, ramp], count: 1, groundAt: () => 0 });
+  sim.build();
+  check('real mid-segment freeway junction survives and dense samples stay on one edge',
+    sim.edges.length === 4 && sim.nodes.some(n => n.z === 90 && n.ends.length === 4));
+}
+
 // ---- traffic on the new geometry
 for (const [label, N] of [['ground', G], ['deck', D]]) {
   const sim = new TrafficSim({ roads: TrafficSim.roadsFrom(N.net), count: 120, seed: 3, spawn: { x: 0, z: 300 }, recycleRadius: 2000, spawnRadius: 1500 });
