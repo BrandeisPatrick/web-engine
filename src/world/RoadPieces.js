@@ -420,7 +420,11 @@ export function place({ net, raster = null, trees = [], parked = null, covers = 
       for (const [x0, z0, x1, z1, ox, oz, y] of [[ax, az, cx, cz, bx, bz, ya], [bx, bz, ex, ez, ax, az, yb]]) {
         const l = Math.hypot(x1 - x0, z1 - z0) || 1, dx = (x1 - x0) / l, dz = (z1 - z0) / l, side = Math.sign((ox - x0) * -dz + (oz - z0) * dx) || 1;
         if (placeHash(x0, z0, 62) > 0.75) continue;
-        add(x0, z0, 2, { type: 'sweep', x: x0, z: z0, yaw: yawOf(-dx * side, -dz * side), s: [1, 1, 1], ...(G.deck && { y, g: [0, 0] }) });
+        // Keep gravel in the unpainted margin. The white edge stripe in
+        // RoadMaterial starts 29.5 cm from a full-width gore's side.
+        const width = Math.min(0.23, Math.hypot(ox - x0, oz - z0) * 0.14);
+        add(x0, z0, 2, { type: 'sweep', x: x0, z: z0, yaw: yawOf(-dx * side, -dz * side),
+          s: [0.68, 1, width / SW.size[1]], ...(G.deck && { y, g: [0, 0] }) });
       }
     }
   }

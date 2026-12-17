@@ -863,7 +863,8 @@ export class RoadNetwork {
       }
       const pp = R.bridge ? R.dpp : prep(pts, R.a0, R.a1, st.hw), E = segEdges(R, pp);
       const apron = st.base === 'service' && !R.bridge ? Math.max(0, ...R.ints.map((q) => q.w || 0)) : 0;
-      this.ribbonPart(st.markings ? 2 : 1, (RANK[st.base] || 0) + (st.link ? -0.5 : 0), pts, pp, R.bridge ? R.hs : null, st, mints, R.bridge ? R.dzone : null, R.prof ? E : null, R.whiteEdge, !R.bridge && !R.filler && st.sidewalk > 0, apron, R.use);
+      const lowered = !R.bridge && this.cutPlan?.lowered.has(R.src);
+      this.ribbonPart(st.markings ? 2 : 1, (RANK[st.base] || 0) + (st.link ? -0.5 : 0), pts, pp, R.bridge ? R.hs : null, st, mints, R.bridge ? R.dzone : null, R.prof ? E : null, R.whiteEdge, !R.bridge && !R.filler && st.sidewalk > 0, apron, R.use, lowered);
       if (R.bridge) decks.push([R, pts, pp, E]);
       else if (!R.filler) this.sidewalks(R, pts, pp);
       // hs: per-point height such that the drivable surface is hs + 0.05 (decks AND ground roads)
@@ -894,8 +895,9 @@ export class RoadNetwork {
    * by segment. tier: 2 a road with markings, 1 without; rank: its class (a ramp half a class below); the rest:
    * ribbon()'s inputs, packed (packRibbon).
    */
-  ribbonPart(tier, rank, pts, pp, hs, st, ints, zone = null, E = null, white = null, kerb = false, apron = 0, use = 0) {
+  ribbonPart(tier, rank, pts, pp, hs, st, ints, zone = null, E = null, white = null, kerb = false, apron = 0, use = 0, lowered = false) {
     const V = this.paving, F = packRibbon(pts, pp, hs, st, ints, zone, E, white, kerb, apron, use);
+    F[13] = lowered ? 1 : 0; // keep this after the cutting plan has been freed
     const g = V.part(V.piece(tier, rank, st.hw), (B) => this.ribbon(B, F));
     for (let i = 0; i + 1 < pts.length; i++) V.cover(g, ...boxOf(segQuad(pts, pp, E, i, st.hw)));
     return g;
@@ -957,7 +959,7 @@ export class RoadNetwork {
         const mid = (o) => [(o.a[0] + o.b[0]) / 2, (o.a[1] + o.b[1]) / 2];
         const seg = { ax: mid(q)[0], az: mid(q)[1], bx: mid(r)[0], bz: mid(r)[1], ha: (q.ya + q.yb) / 2, hb: (r.ya + r.yb) / 2, hw: Math.max(q.w, r.w) / 2, ext: 0.3, road: R };
         if (deck) {
-          this.deckHash.add({ ...seg, hw: seg.hw + 0.1 });
+          this.deckHash.add({ ...seg, hw: seg.hw + 0.1, name: R.r.n, oneWay: !!R.r.o });
           S.quadP([q.a[0], q.ya - 1.65, q.a[1]], [r.a[0], r.ya - 1.65, r.a[1]], [r.b[0], r.yb - 1.65, r.b[1]], [q.b[0], q.yb - 1.65, q.b[1]], [0, -1, 0], [0.42, 0.41, 0.4]);
         } else {
           this.segHash.add(seg);
@@ -1002,6 +1004,7 @@ export class RoadNetwork {
   ribbon(B, F) {
     const n = F[0], nI = F[1], f = F[2], nW = F[3], hw = F[4], lanes = F[5], ow = F[6], mode = F[7], pw = F[8], sh = [F[9], F[10]];
     const hs = f & 1, zone = f & 2, kerb = f & 8, link = f & 16, apron = F[11], use = F[12];
+    const cut = F[13] && this.surface?.cut;
     // offsets: the heights, the foot zone, the edges (6 a segment), the junctions (s, r, a, b), the white edge (s0, s1)
     const H = RB_HEAD + 5 * n, Z = H + (hs ? n : 0), E = Z + (zone ? n : 0), I = E + (f & 4 ? 6 * (n - 1) : 0), W = I + 4 * nI;
     const yBase = 0.05;
@@ -1029,7 +1032,12 @@ export class RoadNetwork {
       // surface (whose road corridors are flattened to the centre-line profile) so it never pokes through;
       // a deck's ramp-foot zone (zone[k]) is ground too, ZONE_LIFT above the street it runs over
       const flat = (k) => hs && !(zone && F[Z + k]);
-      const yv = (P, k) => (flat(k) ? F[H + k] : hs ? this.top(P[0], P[1]) + ZONE_LIFT : this.gh(P[0], P[1])) + yBase;
+      // A shoulder can meet the retaining wall just outside its simplified outline.
+      // Sample the floor across that section. A single corner at street height would
+      // pull every lane up through the bridge and cut a hole in its upper surface.
+      const floor = (k) => cut && cut.inside(F[RB_HEAD + 5 * k], F[RB_HEAD + 5 * k + 1]);
+      const yv = (P, k) => (flat(k) ? F[H + k] : hs ? this.top(P[0], P[1]) + ZONE_LIFT
+        : floor(k) ? cut.floorAt(P[0], P[1]) : this.gh(P[0], P[1])) + yBase;
       const nv = (P, k) => (flat(k) ? null : this.gn(P[0], P[1]));
       const v0 = B.v(P0[0], yv(P0, i), P0[1], lA - fA, s0, hw, pw, lanes, ow, mode, sp, rp, sn, rn, nv(P0, i), xA, sh, x4);
       const v1 = B.v(P1[0], yv(P1, i), P1[1], rA - fA, s0, hw, pw, lanes, ow, mode, sp, rp, sn, rn, nv(P1, i), xA, sh, x4);
@@ -1966,7 +1974,8 @@ export class RoadNetwork {
         // q: the drawn quad, read by deckTop; ext reaches its corners past the ends (a bend's outer wedge)
         const q = segQuad(R.dpts, pp, E, i, R.st.hw), past = (p, o, k) => (k * ((p[0] - o[0]) * gx + (p[1] - o[1]) * gz)) / gl;
         const ext = Math.max(0.6, past(q[0], [g.ax, g.az], -1), past(q[1], [g.ax, g.az], -1), past(q[2], [g.bx, g.bz], 1), past(q[3], [g.bx, g.bz], 1));
-        this.deckHash.add({ ...g, ha: R.hs[i] + 0.05, hb: R.hs[i + 1] + 0.05, hw: g.hw - 0.1, ext, road: R, q });
+        this.deckHash.add({ ...g, ha: R.hs[i] + 0.05, hb: R.hs[i + 1] + 0.05, hw: g.hw - 0.1, ext,
+          road: R, q, name: R.r.n, oneWay: !!R.r.o });
       }
     }
     this.bridgeCount = B.length;
@@ -1989,6 +1998,9 @@ export class RoadNetwork {
    * (the curve to within 3 mm).
    */
   easeChains(chains, nodes, h, fixed, low, B) {
+    // A kept deck and its ramps share a short easing interval. The fitted
+    // road height must survive a headless build that omits the girders.
+    const shortBlend = this.viaduct || B.some(r => r.src.keepDeck);
     const { step } = BRIDGE.ease, out = new Map(), done = new Map(), links = new Set(), seg = new Map(), laid = new SegmentHash(16); // done: node -> the chain that rounded it
     // seg: the piece between two nodes and their places in it (the length between them along the deck drawn: a merge's
     // lane frame puts a node's own point metres off it)
@@ -2045,7 +2057,10 @@ export class RoadNetwork {
       // The through deck can share a node with an exit. The ramp limit belongs to
       // the branch, otherwise the crossing fixes the whole through chain at its uneased grades.
       const through = O.some((a) => a?.[4].src.keepDeck), ramp = d.some((i) => links.has(i));
-      const len = this.viaduct && (through || ramp) ? 8 : BRIDGE.ease.len;
+      // Longer approaches can start rounding the grade sooner. Short city
+      // spans retain their original profile, as do all unannotated decks.
+      let len = shortBlend && (through || ramp) ? 8 : BRIDGE.ease.len;
+      for (const segment of O) if (segment?.[4].src.ease > len) len = Math.min(30,segment[4].src.ease);
       const g0 = steep(s, P), steepApproach = (through && g0 > 0.09) || g0 > BRIDGE.maxGrade + 0.002;
       const cap = Math.max(g0, Math.min(steepApproach ? BRIDGE.hardGrade : BRIDGE.maxGrade, !through && ramp ? CUT.rampGrade : 1));
       // a branch from a deck already rounded (an end on it) follows that deck's surface as far as their pavings overlap,

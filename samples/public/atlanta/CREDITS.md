@@ -8,9 +8,22 @@ page borrows New York's photo texture sets (`samples/public/nyc/CREDITS.md`) and
 
 | File | Source | Licence | Bytes |
 |---|---|---|---|
-| `map/city.json` (Downtown Atlanta and SoNo: a 2.8 km square centred on 33.7606, -84.3905, from 3rd Street and the Fox Theatre in the north to the State Capitol and City Hall in the south, from Mercedes-Benz Stadium in the west to the Downtown Connector and the Old Fourth Ward in the east; baked with `tools/bake-map.mjs --lat 33.7606 --lon -84.3905 --size 2800 --outer 9000 --bridge-ext 0,0 --keep-outlines 0.6` from the Overpass API, OSM data of 2026-11-28; on 2026-12-06 its freeway pieces under a deck or building (`u: 1`) were added and the two Downtown Connector ways the old fit had squeezed restored, from the bake's own road step (`bakeRoads`) run on the Overpass roads of the same box fetched that day, then fitted with `tools/fit-roads.mjs`'s rules to those records only; the trunk ways OpenStreetMap calls an expressway (Freedom Parkway) flagged `ex: 1` the same day) | © OpenStreetMap contributors, <https://www.openstreetmap.org/copyright> | ODbL 1.0 (attribution required: "© OpenStreetMap contributors") | 880,543 |
+| `map/city.json` (downtown, Midtown, the Downtown Connector, I-20 and Freedom Parkway, centred on 33.7606, -84.3905). Overpass data, with the earlier downtown bake and later corridor passes described below. | © OpenStreetMap contributors, <https://www.openstreetmap.org/copyright> | ODbL 1.0 (attribution required, "© OpenStreetMap contributors") | 2,030,842 |
+| `map/metro.json.gz` (connected roads, district extents, plot dimensions and building classes, derived with `tools/atlanta-metro/` from [Geofabrik Georgia](https://download.geofabrik.de/north-america/us/georgia.html), OSM data through 2026-12-16 21:21 UTC) | © OpenStreetMap contributors, <https://www.openstreetmap.org/copyright> | ODbL 1.0 (attribution required: "© OpenStreetMap contributors") | 282,648 |
 
-The bake was made on an earlier branch (`claude/bold-carson-l82pl1`) together with street-detail keys (`crossings`,
+Atlanta Drive combines the two maps during loading. The outer roads are shortened for play, with simplified
+junctions and stand-in buildings. Google Maps was used for a visual check of relative locations only.
+The game contains no Google imagery, tiles or road coordinates.
+
+### Downtown data
+
+The first 2.8 km square used the Overpass API on 2026-11-28. The Connector's missing
+covered roads were restored from the same source on 2026-12-06. The current file
+also includes the eight additions to the original square listed in
+`samples/atlanta-drive/area.json`. The `--add` bake and junction edits are described in
+`docs/cities/atlanta.md`. The build also serves a lossless gzip copy as `map/city.json.gz`.
+
+The original downtown bake was made on an earlier branch (`claude/bold-carson-l82pl1`) together with street-detail keys (`crossings`,
 `kerbs`, `entrances`, `pois`) that nothing on this branch reads. They were taken out once, when the file was copied
 here (a one-off: `JSON.parse`, delete those four keys, `JSON.stringify`); every other byte of data is the bake's, except the heights made from `building:levels`, re-derived in place with
 `levelHeight` from `tools/bake-map.mjs` (2026-12-06), and the parking aisles and drive-throughs taken out (the bake's rule

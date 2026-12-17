@@ -146,7 +146,8 @@ const ruleTest = (r, name) => (typeof r.road === 'function' ? !!r.road(name) : r
  * @returns {TreeMeshes}
  */
 export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = null, seed = 1, rules = [], mix = null, foliageLight = false, species = 'default', leaves = null, hero = false, leafTint = {}, reach = 1, max = MAX_TREES, micro = null, undergrowth = false, keep = null, view = null } = {}) {
-  const input = placements, limit = Math.min(input.length, max);
+  let input = placements;
+  const limit = Math.min(input.length, max);
   if (keep) placements = input.filter((p, i) => i < limit && keep(p.x, p.z));
   const n = Math.min(placements.length, limit);
   const far = (f) => ({ start: f.start * reach, end: f.end * reach });
@@ -247,6 +248,9 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
   }
 
   if (keep) skipTo(null);
+  // skipTo shares a scope with update(). Do not keep every rejected
+  // candidate alive for the lifetime of the rendered trees.
+  input = null;
   // ---------------------------------------------------------- shrubs + grass tufts around some park trees
   const SH = [], GR = []; // [x, y, z, yaw, scale]
   const colOut = [];

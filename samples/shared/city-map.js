@@ -34,8 +34,9 @@ const el = (tag, cls, parent, text) => { const e = document.createElement(tag); 
  * @param {any} o.shell  the GameShell (pause, resume)
  * @param {() => { position: { x: number, z: number }, heading: number }} o.player
  * @param {boolean} [o.touch]  a MAP button at the top centre while playing
+ * @param {any} [o.travel] optional destination picker supplied by the city's HUD
  */
-export function cityMap({ minimap, world, shell, player, touch = false }) {
+export function cityMap({ minimap, world, shell, player, touch = false, travel }) {
   const mm = minimap && minimap.map, pic = mm && mm.map, data = minimap && minimap.data;
   if (!pic || !data) return null;
   injectStyle('city-map', CSS);
@@ -45,7 +46,12 @@ export function cityMap({ minimap, world, shell, player, touch = false }) {
   el('button', 'ui-glass', zb, '+').addEventListener('click', () => zoomAt(W / 2, H / 2, 1.5));
   el('button', 'ui-glass', zb, '−').addEventListener('click', () => zoomAt(W / 2, H / 2, 1 / 1.5));
   el('div', 'cmap-help', root, touch ? 'Drag to move · pinch to zoom' : 'Drag or arrow keys to move · wheel or + − to zoom · M or Esc to close');
-  if (touch) el('button', 'cmap-btn ui-glass', document.body, 'MAP').addEventListener('click', () => open());
+  if (touch || travel) {
+    const b = el('button', 'cmap-btn ui-glass', document.body, 'MAP');
+    if (!touch) { b.classList.add('metro-map-btn'); el('kbd', '', b, 'M'); }
+    b.setAttribute('aria-label', 'Open map');
+    b.addEventListener('click', () => open());
+  }
 
   // the roads for the sharp view, as the corner map groups them: per class (its strokes), per width
   const cs = mm.classStrokes, keys = Object.keys(cs), groups = keys.map(() => new Map());
@@ -73,19 +79,33 @@ export function cityMap({ minimap, world, shell, player, touch = false }) {
   const starts = world.starts || [];
 
   let W = 0, H = 0, dpr = 1, cx = 0, cz = 0, s = 1, raf = 0, isOpen = false;
-  const fit = () => 0.9 * Math.min(W / (pic.maxX - pic.minX), H / (pic.maxZ - pic.minZ));
+  let left = 0, top = 0;
+  const right = travel ? 72 : 0, bottom = travel ? 30 : 0;
+  const fit = () => 0.9 * Math.min(Math.max(90, W - left - right) / (pic.maxX - pic.minX),
+    Math.max(90, H - top - bottom) / (pic.maxZ - pic.minZ));
+  const centre = () => {
+    cx = (pic.minX + pic.maxX) / 2 - (left - right) / (2 * s);
+    cz = (pic.minZ + pic.maxZ) / 2 - (top - bottom) / (2 * s);
+  };
   const clampView = () => {
     s = Math.min(6, Math.max(fit(), s));
+    if (travel && s === fit()) { centre(); return; }
     cx = Math.min(pic.maxX, Math.max(pic.minX, cx)); cz = Math.min(pic.maxZ, Math.max(pic.minZ, cz));
   };
   const need = () => { if (!raf && isOpen) raf = requestAnimationFrame(draw); };
+  travel?.mount(root, need, close);
   const zoomAt = (px, py, f) => {
     const wx = cx + (px - W / 2) / s, wz = cz + (py - H / 2) / s;
     s = Math.min(6, Math.max(fit(), s * f)); cx = wx - (px - W / 2) / s; cz = wz - (py - H / 2) / s;
     clampView(); need();
   };
   const size = () => {
+    const overview = !s || s <= fit();
     dpr = Math.min(window.devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight;
+    if (travel) {
+      ({ left, top } = travel.inset());
+      if (overview) s = fit();
+    }
     cvs.width = Math.round(W * dpr); cvs.height = Math.round(H * dpr); clampView(); need();
   };
 
@@ -115,6 +135,7 @@ export function cityMap({ minimap, world, shell, player, touch = false }) {
       }
       ctx.setLineDash([]);
     }
+    travel?.draw(ctx, X, Z);
     // the names: none over another, the same name not again within 260 px, a name only where its stretch is as long
     const boxes = [], seen = new Map(), fits = (x, y, hw, hh) => !boxes.some((b) => Math.abs(b[0] - x) < b[2] + hw && Math.abs(b[1] - y) < b[3] + hh);
     const text = (t, x, y, ang, font, fill) => {
@@ -122,10 +143,33 @@ export function cityMap({ minimap, world, shell, player, touch = false }) {
       ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(6,8,12,.85)'; ctx.strokeText(t, 0, 0); ctx.fillStyle = fill; ctx.fillText(t, 0, 0); ctx.restore();
     };
     ctx.font = '700 13px system-ui, sans-serif';
-    for (const p of starts) { // the named starts: a pin and the name beside it
-      const x = X(p.p[0]), y = Z(p.p[1]), w = ctx.measureText(p.name).width;
-      ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2); ctx.fillStyle = theme.accent; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke();
-      if (fits(x + 12 + w / 2, y, w / 2 + 4, 10)) { boxes.push([x + 12 + w / 2, y, w / 2 + 4, 10]); text(p.name, x + 12 + w / 2, y, 0, ctx.font, '#fff'); }
+    // Reserve the driver and every visible pin first. A name should never be
+    // crossed by a pin drawn later, even where the overview has many stops.
+    const car = player().position;
+    boxes.push([X(car.x), Z(car.z), 13, 13]);
+    const pins = [];
+    const priority = p => p === travel?.chosen ? 2 : p.id ? 1 : 0;
+    for (const p of [...starts].sort((a, b) => priority(b) - priority(a))) {
+      const x = X(p.p[0]), y = Z(p.p[1]), selected = p === travel?.chosen;
+      const radius = selected ? 8 : travel && s < 0.065 ? s < 0.029 ? 3.2 : 4.7 : 6;
+      if (x < -radius || x > W + radius || y < -radius || y > H + radius) continue;
+      if (travel && !selected && !fits(x, y, radius, radius)) continue;
+      pins.push({ p, x, y, selected, radius });
+      boxes.push([x, y, radius + 2, radius + 2]);
+    }
+    for (const { p, x, y, selected, radius } of pins) {
+      ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.fillStyle = selected ? '#5ce0cc' : theme.accent; ctx.fill();
+      ctx.lineWidth = 1.6; ctx.strokeStyle = '#fff'; ctx.stroke();
+      const hw = ctx.measureText(p.name).width / 2 + 3;
+      const side = radius + 3 + hw, up = radius + 13;
+      let box;
+      for (const [u, v] of [[x + side, y], [x - side, y], [x, y - up], [x, y + up]]) {
+        if (u - hw < left || u + hw > W - 4 || v - 10 < top || v + 10 > H - bottom || !fits(u, v, hw, 10)) continue;
+        box = [u, v, hw, 10]; boxes.push(box);
+        text(p.name, u, v, 0, ctx.font, selected ? '#8af5df' : '#fff'); break;
+      }
+      travel?.pin(p, x, y, box);
     }
     for (const l of labels) {
       if (s < NAMED_FROM[l.rank] || l.x < x0 || l.x > x1 || l.z < z0 || l.z > z1) continue;
@@ -152,16 +196,25 @@ export function cityMap({ minimap, world, shell, player, touch = false }) {
 
   // drag to pan, two fingers to pinch
   const pts = new Map();
-  cvs.addEventListener('pointerdown', (e) => { cvs.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); });
+  let tap;
+  cvs.addEventListener('pointerdown', (e) => {
+    cvs.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]);
+    tap = travel && pts.size === 1 ? [e.clientX, e.clientY] : null;
+  });
   cvs.addEventListener('pointermove', (e) => {
     const p = pts.get(e.pointerId); if (!p) return;
+    if (tap && Math.hypot(e.clientX - tap[0], e.clientY - tap[1]) > 6) tap = null;
     if (pts.size === 1) { cx -= (e.clientX - p[0]) / s; cz -= (e.clientY - p[1]) / s; p[0] = e.clientX; p[1] = e.clientY; clampView(); need(); return; }
     const [a, b] = [...pts.values()], d0 = Math.hypot(a[0] - b[0], a[1] - b[1]), m0 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
     p[0] = e.clientX; p[1] = e.clientY;
     const d1 = Math.hypot(a[0] - b[0], a[1] - b[1]), m1 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
     cx -= (m1[0] - m0[0]) / s; cz -= (m1[1] - m0[1]) / s; zoomAt(m1[0], m1[1], d1 / (d0 || 1));
   });
-  for (const t of ['pointerup', 'pointercancel']) cvs.addEventListener(t, (e) => pts.delete(e.pointerId));
+  for (const t of ['pointerup', 'pointercancel']) cvs.addEventListener(t, (e) => {
+    if (tap && t === 'pointerup' && pts.has(e.pointerId)) travel.pick(...tap);
+    tap = null;
+    pts.delete(e.pointerId);
+  });
   cvs.addEventListener('wheel', (e) => { e.preventDefault(); zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0015))); }, { passive: false });
   // M opens it while playing; open, every key is the map's (the game's and the shell's keys wait): M or Esc closes
   const PAN = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
@@ -171,6 +224,8 @@ export function cityMap({ minimap, world, shell, player, touch = false }) {
       if (e.code === 'KeyM' && !e.repeat && shell.state === 'playing') { e.stopPropagation(); e.preventDefault(); open(); }
       return;
     }
+    if (travel && e.code !== 'Escape' && e.code !== 'KeyM' && (e.key === 'Tab' || e.target instanceof HTMLSelectElement ||
+      (e.target instanceof HTMLButtonElement && (e.key === 'Enter' || e.code === 'Space')))) return;
     e.stopPropagation(); e.preventDefault();
     if (e.repeat && !PAN[e.code]) return;
     if (e.code === 'KeyM' || e.code === 'Escape') close();
@@ -187,7 +242,9 @@ export function cityMap({ minimap, world, shell, player, touch = false }) {
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     const v = player(); cx = v.position.x; cz = v.position.z;
     isOpen = true; root.classList.add('open'); addEventListener('resize', size);
-    s = 0; size(); s = Math.max(fit(), Math.min(W, H) / 1400); clampView(); // about 1.4 km across round the car
+    s = 0; size();
+    if (travel) travel.open();
+    else { s = Math.max(fit(), Math.min(W, H) / 1400); clampView(); } // about 1.4 km across round the car
   }
   function close() { if (!isOpen) return; hide(); if (shell.state === 'paused') shell.resume('map'); }
   return { open, close, get isOpen() { return isOpen; } };

@@ -17,7 +17,7 @@
 // (groundHeight / queryStatic are accepted too). Colliders are AABBs {minX,minY,maxX,maxY,minZ,maxZ,kind};
 // kind 'vehicle' boxes only shove a grounded vehicle sideways and may carry a velocity (vx, vz) that the
 // contact response uses (a moving car shoves with its momentum). Optional surface hook: when the world has
-// surfaceAt(x, z, out) (PhysicsWorld.setSurfaceProvider), it is asked once per wheel per step for { mu, crr }
+// surfaceAt(x, z, out, y) (PhysicsWorld.setSurfaceProvider), it is asked once per wheel per step for { mu, crr }
 // multipliers (default 1, 1; optional `tag`), which scale the tyre grip per axle and the rolling resistance.
 //
 // `hold = true` freezes the vehicle in place (zero velocity, no integration, still rests on the ground), e.g.
@@ -1162,7 +1162,7 @@ export class VehicleController {
     t[7] = clamp(retro + att * Math.max(0, ya), 0, 1);
   }
 
-  // Per-wheel surface multipliers from world.surfaceAt(x, z, out) at the wheel contact points (_wheelW).
+  // Include the wheel's contact height to distinguish a bridge deck from the surface underneath.
   _querySurfaces(world) {
     const W = this.wheels;
     if (!world || typeof world.surfaceAt !== 'function') {
@@ -1173,7 +1173,7 @@ export class VehicleController {
     for (let i = 0; i < 4; i++) {
       const wp = this._wheelW[i], w = W[i];
       o.mu = 1; o.crr = 1; o.tag = null;
-      const r = world.surfaceAt(wp.x, wp.z, o) || o;
+      const r = world.surfaceAt(wp.x, wp.z, o, wp.y) || o;
       w.mu = mult(r.mu); w.crr = mult(r.crr); w.tag = r.tag ?? null;
     }
   }

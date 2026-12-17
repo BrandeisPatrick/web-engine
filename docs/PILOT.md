@@ -1,4 +1,8 @@
-# The pilot region
+# Archived pilot scope
+
+**Complete.** The game now starts at `/atlanta-drive/` and opens the entire
+[Metro Atlanta map](ATLANTA_METRO.md). The earlier switches below describe the
+December 16 build only.
 
 One small part of Atlanta is finished first, to the standard the whole game should reach, before anything is spread
 over a city. The owner asked for it on 16 December 2026 ("lets work one small region of the map, for pilot testing"),

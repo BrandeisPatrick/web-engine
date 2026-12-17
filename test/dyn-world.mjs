@@ -567,6 +567,26 @@ for (const mu of [0.6, 0.2]) {
   check('paged while loading: the first focus lets go of the far sectors (a new epoch), every box kept, no room left over', G.epoch > e0 && G.boxes.length < 900 && G.count === 9000 && trimmed ? 1 : 0, 1, 1);
 }
 
+{ // Compact sectors, move between them, and write another box after compaction.
+  const G = new PhysicsWorld().grid;
+  for (const origin of [0, 1600]) for (let i = 0; i < 160; i++) {
+    const x = origin + i * 0.75, z = 25 + (i % 3);
+    G.add(x, 0, x + 0.8, 1 + (i % 4), z, z + 0.75, 'wall', i % 2 ? -0 : 0.8660254037844386, i % 2 ? 1 : -0.5);
+  }
+  const expected = G.boxes.slice();
+  G.page(256);
+  G.compact(); G.compact();
+  const reduced = [...G.paged.sectors.values()].every(s => s.values && s.B.byteLength + s.values.byteLength < s.n * 64);
+  check('compact colliders: repeated dimensions stored once per sector', reduced ? 1 : 0, 1, 1);
+  G.focus(0, 0, 320, 0);
+  G.add(1601, 0, 1602, 5, 36, 38, 'post');
+  G.compact();
+  G.focus(1600, 0, 320, 0);
+  const exact = expected.every(a => G.boxes.some(b => Object.keys(a).every(k => Object.is(b[k], a[k]))));
+  check('compact colliders: exact boxes and wall normals', exact ? 1 : 0, 1, 1);
+  check('compact colliders: addition after indexing', G.query(1601, 37, 1).filter(b => b.kind === 'post').length, 1, 1);
+}
+
 console.log(results.join('\n'));
 console.log(failures ? `\n${failures} check(s) FAILED` : '\nAll dyn-world checks passed.');
 process.exit(failures ? 1 : 0);

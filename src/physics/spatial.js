@@ -87,11 +87,46 @@ export class ColliderGrid {
   }
   /** No room left over in the sectors' arrays. */
   _trim() { for (const s of this.paged.sectors.values()) if (s.n < s.K.length) { s.B = s.B.slice(0, s.n * 8); s.K = s.K.slice(0, s.n); } }
+
+  /**
+   * Index repeated box coordinates inside each static sector, preserving the exact doubles.
+   * Adjacent wall sections share endpoints and most boxes share elevations and normals.
+   * The live grid is untouched. Adding a box reopens just its sector for writing.
+   */
+  compact() {
+    if (!this.paged) return;
+    this._trim();
+    for (const s of this.paged.sectors.values()) {
+      if (s.values || s.n < 64) continue;
+      const ids = new Map(), values = [], index = new Uint16Array(s.B.length);
+      for (let i = 0; i < s.B.length; i++) {
+        const value = s.B[i], key = Object.is(value, -0) ? '-0' : value;
+        let id = ids.get(key);
+        if (id === undefined) {
+          id = values.length;
+          ids.set(key, id);
+          values.push(value);
+          if (id > 65535) break;
+        }
+        index[i] = id;
+      }
+      if (values.length > 65536 || index.byteLength + values.length * 8 >= s.B.byteLength) continue;
+      s.values = Float64Array.from(values);
+      s.B = index;
+    }
+  }
   _store(minX, minY, maxX, maxY, minZ, maxZ, kind, nx, nz) {
     const P = this.paged, i = Math.floor((minX + maxX) / 2 / P.size), j = Math.floor((minZ + maxZ) / 2 / P.size), key = cellKey(i, j);
     let s = P.sectors.get(key);
     if (!s) P.sectors.set(key, (s = { n: 0, B: new Float64Array(64 * 8), K: new Uint16Array(64), minX, maxX, minZ, maxZ, live: P.loading, objs: P.loading ? [] : null }));
-    if (s.n === s.K.length) { const B = new Float64Array(s.B.length * 2), K = new Uint16Array(s.K.length * 2); B.set(s.B); K.set(s.K); s.B = B; s.K = K; }
+    if (s.n === s.K.length) {
+      const B = new Float64Array(s.B.length * 2), K = new Uint16Array(s.K.length * 2);
+      if (s.values) {
+        for (let i = 0; i < s.B.length; i++) B[i] = s.values[s.B[i]];
+        s.values = null;
+      } else B.set(s.B);
+      K.set(s.K); s.B = B; s.K = K;
+    }
     let k = P.kindOf.get(kind);
     if (k === undefined) { k = P.kinds.length; P.kinds.push(kind); P.kindOf.set(kind, k); }
     const B = s.B, o = s.n * 8;
@@ -116,9 +151,10 @@ export class ColliderGrid {
       if (!s.live) {
         if (d > radius) continue;
         s.live = true; s.objs = []; changed = true;
-        const B = s.B;
+        const B = s.B, V = s.values;
+        const read = V ? i => V[B[i]] : i => B[i];
         for (let q = 0, o = 0; q < s.n; q++, o += 8) {
-          this._index({ minX: B[o], minY: B[o + 1], maxX: B[o + 2], maxY: B[o + 3], minZ: B[o + 4], maxZ: B[o + 5], kind: P.kinds[s.K[q]], nx: B[o + 6], nz: B[o + 7] }, s.objs);
+          this._index({ minX: read(o), minY: read(o + 1), maxX: read(o + 2), maxY: read(o + 3), minZ: read(o + 4), maxZ: read(o + 5), kind: P.kinds[s.K[q]], nx: read(o + 6), nz: read(o + 7) }, s.objs);
         }
       }
       s.stale = d > radius + keep;
@@ -126,6 +162,11 @@ export class ColliderGrid {
     }
     if (stale > Math.max(held, 4096)) { // let go of the far sectors: the live grid again from the sectors held
       this.boxes = []; this.cells = new Map(); this.epoch++; P.rebuilds++;
+      // The initial placement pass visits the entire map. Future queries
+      // only need stamps for the live sectors. Grow again via _index.
+      if (this._stamp.length > 4 * Math.max(held, 4096)) {
+        this._stamp = new Uint32Array(2 ** Math.ceil(Math.log2(Math.max(held * 2, 4096))));
+      }
       for (const s of P.sectors.values()) {
         if (!s.live) continue;
         if (s.stale) { s.live = false; s.objs = null; continue; }
@@ -519,8 +560,8 @@ export class PagedRaster {
   fill(v) { for (let j = 0; j < this.pages.length; j++) { const p = this.pages[j] || this.open(j); if (p) p.fill(v); } }
   /** True if any cell has any of `bits`, every `step`th of each page read. */
   has(bits, step = 1) { for (let j = 0; j < this.pages.length; j++) { const p = this.pages[j] || this.open(j); if (p) for (let i = 0; i < p.length; i += step) if (p[i] & bits) return true; } return false; }
-  /** Raster.fillPolygon on the allocated pages. */
-  fillPolygon(rings, bits, mode = 'or') {
+  /** Raster.fillPolygon on allocated pages. With allocate, also create pages under the filled spans. */
+  fillPolygon(rings, bits, mode = 'or', allocate = false) {
     let minZ = Infinity, maxZ = -Infinity;
     for (const r of rings) for (const p of r) { if (p[1] < minZ) minZ = p[1]; if (p[1] > maxZ) maxZ = p[1]; }
     const k0 = Math.max(0, Math.floor((minZ - this.minZ) / this.res)), k1 = Math.min(this.h - 1, Math.ceil((maxZ - this.minZ) / this.res));
@@ -539,7 +580,9 @@ export class PagedRaster {
         const i0 = Math.max(0, Math.ceil((xs[s] - this.minX) / this.res - 0.5));
         const i1 = Math.min(this.w - 1, Math.floor((xs[s + 1] - this.minX) / this.res - 0.5));
         for (let i = i0; i <= i1;) { // the span page by page
-          const p = ((i + this.pi) / P) | 0, end = Math.min(i1, this.cx[p] + this.sw[p] - 1), pg = this.pages[row + p] || this.open(row + p), o = rk * this.sw[p] - this.cx[p];
+          const p = ((i + this.pi) / P) | 0, end = Math.min(i1, this.cx[p] + this.sw[p] - 1), o = rk * this.sw[p] - this.cx[p];
+          let pg = this.pages[row + p] || this.open(row + p);
+          if (!pg && allocate) pg = this.pages[row + p] = this.make(p, q);
           if (pg) {
             if (mode === 'or') for (let j = i; j <= end; j++) pg[o + j] |= bits;
             else if (mode === 'clear') for (let j = i; j <= end; j++) pg[o + j] &= ~bits;

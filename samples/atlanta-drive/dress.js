@@ -11,8 +11,8 @@ import { roadStyle, applyFoliageLightingTo, enableFacadeDetail } from '@vibe/eng
 
 export const ATL = `${(import.meta.env && import.meta.env.BASE_URL) || "/"}atlanta/`; // Node (test/world-bridges.mjs): no env
 export const ATL_TIME = 18.3; // the engine's default sun model: under 4 deg up, azimuth 253 (west-south-west)
-/** ?pilot (docs/PILOT.md): the clock runs by default (the city kit's `clock`: a day in about 24 minutes) */
-export const atlantaClock = (flag) => flag('pilot');
+/** The local day lasts about 24 minutes, with more time at dusk. */
+export const atlantaClock = () => true;
 /**
  * MapWorld roads: the Connector and its kin are concrete slabs, in a cutting under the streets' bridges (standard 2.1c);
  * the tracks on decks over the streets, the cutting and each other (MARTA's viaduct, standard 2.1d); worn roads;
@@ -30,8 +30,7 @@ const key = (p) => `${Math.round(p[0])},${Math.round(p[1])}`;
 const dir = (a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l, l]; };
 
 /** city.json before MapWorld: the Connector's covered gaps joined, then the street trees and the verge woods. */
-export function prepareAtlanta(map, flag = () => false) {
-  const pilot = flag('pilot');
+export function prepareAtlanta(map) {
   const roads = map.roads, free = roads.filter((r) => r.c === 'motorway' && r.o && !r.b);
   // a oneway carriageway that ends where nothing goes on, met within 200 m straight ahead by one that starts from
   // nothing: joined to the nearest such start
@@ -55,7 +54,7 @@ export function prepareAtlanta(map, flag = () => false) {
   // only on the outside of a oneway carriageway (its right: the median stays clear for its barrier) and 4 m clear of
   // every freeway or ramp's paved width (an interchange's ramps run close), marked 'wood' (pine woods, VegModels.js)
   const fast = [];
-  for (const r of roads) if (/^(motorway|trunk)/.test(r.c) && !r.b) { const hw = roadStyle(r).hw + (pilot ? 7 : 4); for (let i = 0; i < r.p.length - 1; i++) fast.push([r.p[i], r.p[i + 1], hw]); }
+  for (const r of roads) if (/^(motorway|trunk)/.test(r.c) && !r.b) { const hw = roadStyle(r).hw + 7; for (let i = 0; i < r.p.length - 1; i++) fast.push([r.p[i], r.p[i + 1], hw]); }
   const clear = (x, z) => fast.every(([a, b, hw]) => {
     const ex = b[0] - a[0], ez = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * ex + (z - a[1]) * ez) / (ex * ex + ez * ez || 1)));
     return Math.hypot(x - a[0] - ex * t, z - a[1] - ez * t) > hw;
@@ -83,7 +82,7 @@ export function prepareAtlanta(map, flag = () => false) {
       }
     }
   }
-  if (pilot) {
+  {
     // Both short bridge tags across Dobbs need their connecting approaches to rise with them.
     for (const r of roads) if (r.b && r.c === 'motorway' && ['1077,313', '1122,341'].includes(key(r.p[0]))) r.keepDeck = true;
     // The northbound approach over Dobbs and the cutting under Ellis share a single map way.
@@ -92,7 +91,11 @@ export function prepareAtlanta(map, flag = () => false) {
     const i = approach?.p.findIndex(([x, z]) => z < 235);
     if (i > 0 && i < approach.p.length - 1) {
       const xs = approach.x || [];
-      roads.push({ ...approach, p: [[...approach.p[i]], ...approach.p.slice(i + 1)], x: xs.filter((j) => j >= i).map((j) => j - i) });
+      // Start the common slope half a station earlier so that the exit and
+      // the Connector can both reach the cutting at the 8% ramp limit.
+      const prior = approach.p[i-1], here = approach.p[i];
+      approach.p[i] = [(prior[0]+here[0])/2, (prior[1]+here[1])/2];
+      roads.push({ ...approach, sharedRamp: true, p: [[...approach.p[i]], ...approach.p.slice(i + 1)], x: xs.filter((j) => j >= i).map((j) => j - i) });
       approach.p = approach.p.slice(0, i + 1);
       approach.x = xs.filter((j) => j <= i);
     }
@@ -116,35 +119,33 @@ export async function atlantaWorld({ camera, S, desk, lights, flag = () => false
   const leaves = new Image();
   leaves.src = `${ATL}trees/leaf-cards.webp`;
   const [, designs] = await Promise.all([leaves.decode(), desk && !flag('nodesign') ? fetch(`${ATL}map/designs.json`).then((r) => r.json()) : null]);
-  const detail = flag('pilot') && !flag('nodetails') ? (await import('./details/index.js')).streetDetails({ desk, flag, lights }) : null;
+  const detail = !flag('nodetails') ? (await import('./details/index.js')).streetDetails({ desk, flag, lights }) : null;
   return {
     ...(detail && { plugins: [detail], props: { reserve: detail.reserve, looseCell: 180 } }),
-    // ?pilot on the desktop tier: the Connector's verge woods stand in shrub masses and tall grass (Vegetation undergrowth)
-    vegetation: { species: 'southeast', leaves, hero: S.atl.treeHero, max: S.atl.trees, undergrowth: flag('pilot') && desk,
-      ...(flag('pilot') && !flag('notreecull') && { view: camera }),
+    // On the desktop tier: the Connector's verge woods stand in shrub masses and tall grass (Vegetation undergrowth)
+    vegetation: { species: 'southeast', leaves, hero: S.atl.treeHero, max: S.atl.trees, undergrowth: desk,
+      ...(!flag('notreecull') && { view: camera }),
       // The round hotel's 24 m entrance canopy and its clearance at both ends (landmarks/atlanta.py).
       ...(!flag('nolandmarks') && { keep: (x, z) => x < 256 || x > 263 || z < 115 || z > 144 }) },
     atmosphere: { camera, shadows: S.shadows, looks: LOOKS, cloudStyle: 'lit', lowSunEnv: true, maxCasterHeight: S.atl.casterHeight },
-    // Fort Street at Edgewood Avenue, northbound (bake frame); ?pilot: the pilot region (docs/PILOT.md), southbound on
-    // Peachtree Street, or with ?pilot=highway southbound on the Downtown Connector
-    spawn: { at: params.get('pilot') === 'highway' ? { x: 943.6, z: 17.1, heading: -2.5 }
-      : flag('pilot') ? { x: 265.6, z: 118, heading: Math.PI } : { x: 1155.5, z: 650, heading: -0.046 } },
+    spawn: { at: params.get('start') === 'connector' ? { x: 942.10, z: 18.15, heading: -2.5297 }
+      : { x: 266.40, z: 118.01, heading: 3.1253 } },
     buildings: { style: { ...ATL_STYLE, designs,
       ...(detail && { storeDressing: detail.storeDressing, dressedDeck: detail.dressedDeck }) } },
     pbrSize: S.atl.pbrSize,
     // Keep the surface independent of the viaduct and guide signs for comparisons.
-    roads: flag('pilot') ? { ...ATL_ROADS, relief: !flag('norelief'), viaduct: true } : ATL_ROADS,
-    ...(flag('pilot') && { roadside: { dressed: true } }),
+    roads: { ...ATL_ROADS, relief: !flag('norelief'), viaduct: true },
+    roadside: { dressed: true },
     verge: true, // grass or concrete beside every road, kerbed islands behind the exits' gores (WORLD_STANDARD 6)
     // sidewalk flags with granite kerbs and a brick band on the main streets, mown lawns, car parks in bays (WORLD_STANDARD 7)
-    // (?pilot: chipped kerbs, leaves in the gutters under the street trees, grit before the corners)
-    ground: { walk: 'atlanta', lawn: true, lots: true, ...(flag('pilot') && { worn: !flag('noworn'), litter: !flag('nolitter') }) },
+    // (chipped kerbs, leaves in the gutters under the street trees, grit before the corners)
+    ground: { walk: 'atlanta', lawn: true, lots: true, worn: !flag('noworn'), litter: !flag('nolitter') },
     // the city past the streamed building tiles: a box per building, so the skyline and the blocks reach the horizon
     // at highway speed (world/FarBuildings.js)
     streaming: { far: true },
-    // the pilot's stored light (docs/LIGHT_VOLUME.md), a trial behind ?pilot&light until it has passed its check
+    // Stored light for downtown (docs/LIGHT_VOLUME.md), a trial behind ?light until it has passed its check
     // against the traced reference: in the baked box the indirect light comes from the stored volume
-    ...(flag('pilot') && flag('light') ? { lightVolume: { regions: [`${ATL}light/peachtree`, `${ATL}light/connector`], tier: desk ? 'desktop' : 'mobile' } } : {}),
+    ...(flag('light') ? { lightVolume: { regions: [`${ATL}light/peachtree`, `${ATL}light/connector`], tier: desk ? 'desktop' : 'mobile' } } : {}),
   };
 }
 
@@ -159,7 +160,7 @@ const GRADE = DEFAULT_GRADE.map((g) => (g.el >= 0 && g.el <= 25 ? {
 export const atlantaPostFX = () => ({ grade: GRADE, ao: { radius: 1.3, thickness: 1.2, samples: 6, maxPixels: 0.3e6 }, look: { aoLit: 0.8 } });
 
 // ------------------------------------------------------------------ after the world loads
-export function dressAtlanta({ world, S }) {
+export function dressAtlanta({ world, S, postfx }) {
   // the trees lit as leaves (wrap, the low sun through the crowns, a rim against the bright sky); on phones they cast
   // no shadow (their shadow pass is a third of the triangles)
   const isTree = (m, o) => /^veg-/.test(o.name);
@@ -176,5 +177,18 @@ export function dressAtlanta({ world, S }) {
   // at the foot, under the cornices and the sills) and each building its own shade
   if (world.mat.facadeSet) enableFacadeDetail(world.mat.facadeSet, { dimRooms: 0.3, shades: 0.45, grime: 1, variety: 1 });
   const v = world.stats || {};
-  return { info: () => `${v.trees ?? '?'} trees` };
+  // Near the horizon, concentrate the light in the sun's direction. Ease
+  // back to a broader lobe above the treetops so noon streets stay clear.
+  let last = -1;
+  function beforeRender() {
+    if (!postfx?.volumetric || !S.postfx.volumetric) return;
+    const t = Math.max(0, Math.min(1, (0.42 - world.atmo.sunDir.y) / 0.33));
+    const low = t * t * (3 - 2 * t);
+    if (Math.abs(last - low) < 0.002) return;
+    last = low;
+    const { g, density } = S.postfx.volumetric;
+    postfx.set('volumetric.g', 0.55 + (g - 0.55) * low);
+    postfx.set('volumetric.density', 1 + (density - 1) * low);
+  }
+  return { beforeRender, info: () => `${v.trees ?? '?'} trees` };
 }

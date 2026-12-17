@@ -89,7 +89,7 @@
 // (G-buffer only) } (see AOPass), bloom { strength, radius, threshold, resolutionScale }, fog (bool), fogFarFade
 // (fraction of camera.far where the far fade starts), fogMinSkyElevation, autoExposure; fogColor (null: no fog
 // without a sky cube), fogParams ({ haze, hazeK, hazeBase, mist, mistK }, used without an atmosphere), gbuffer
-// (false), aa ('auto'), taa { blend 0.9, clamp 'variance', gamma 1, sharpen 0, filter 'catmull-rom', historyFormat
+// (false), aa ('auto'), taa { blend 0.9, motionBlend 1, clamp 'variance', gamma 1, stillGamma 0, sharpen 0, filter 'catmull-rom', historyFormat
 // 'rgba16f' (see TAAPass; 'r11g11b10' measured 0.5 mean worse), stableDepth false (see above), reject 'quad',
 // velocityFirst false, snap false (cost knobs, see TAAPass), ao false (AO before the resolve, see above); unknown
 // keys / values throw }, jitter (true; with TAA
@@ -586,7 +586,7 @@ const PASS_ORDER = ['scene', 'exposure', 'ao', 'ssr', 'volumetric', 'taa', 'moti
 
 // the 0.8.0 option groups: defaults (the pass modules' own; volumetric.intensity is the final pass's), and the
 // set() / get() paths '<group>.<key>' resolved through one Map, so set() parses nothing (no string slicing per call)
-const TAA_KEYS = ['blend', 'clamp', 'gamma', 'sharpen', 'filter', 'historyFormat', 'stableDepth', 'reject', 'velocityFirst', 'snap', 'ao'];
+const TAA_KEYS = ['blend', 'clamp', 'gamma', 'stillGamma', 'motionBlend', 'sharpen', 'filter', 'historyFormat', 'stableDepth', 'reject', 'velocityFirst', 'snap', 'ao'];
 const GROUP_DEFAULTS = {
   ssr: SSR_DEFAULTS,
   volumetric: { ...VOLUMETRIC_DEFAULTS, intensity: 1 },
@@ -735,7 +735,7 @@ export class PostFX {
     this.aa = o.aa ?? 'auto';
     /** TAA settings, kept across setGBuffer rebuilds (set('taa.*') updates them and the live pass). */
     this.taaOptions = {
-      blend: 0.9, clamp: 'variance', gamma: 1, sharpen: 0, filter: 'catmull-rom', historyFormat: 'rgba16f', stableDepth: false,
+      blend: 0.9, clamp: 'variance', gamma: 1, stillGamma: 0, motionBlend: 1, sharpen: 0, filter: 'catmull-rom', historyFormat: 'rgba16f', stableDepth: false,
       reject: 'quad', velocityFirst: false, snap: false, // cost knobs (see TAAPass)
       ao: false, // AO before the resolve (TAAPass `ao`)
     };
@@ -1022,7 +1022,10 @@ export class PostFX {
 
   _setTaaOption(key, value) {
     switch (key) {
-      case 'blend': case 'sharpen': case 'gamma':
+      case 'motionBlend':
+        if (!Number.isFinite(value) || value < 0 || value > 1) throw new Error('[PostFX] taa.motionBlend: expected a number from 0 to 1');
+        break;
+      case 'blend': case 'sharpen': case 'gamma': case 'stillGamma':
         if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error(`[PostFX] taa.${key}: expected a finite number, got ${value}`);
         break;
       case 'clamp': checkOption(value, TAA_CLAMPS, 'taa.clamp'); break;
@@ -1037,7 +1040,7 @@ export class PostFX {
 
   /**
    * Runtime knob by path, for harness settings: 'aa' (setAA), 'gbuffer' (setGBuffer), 'jitter', 'renderScale',
-   * 'timing', 'ao.enabled', 'ao.normals' ('depth' | 'gbuffer'), 'bloom.enabled', 'taa.<option>' (blend, sharpen, gamma,
+   * 'timing', 'ao.enabled', 'ao.normals' ('depth' | 'gbuffer'), 'bloom.enabled', 'taa.<option>' (blend, motionBlend, sharpen, gamma, stillGamma,
    * clamp, filter, historyFormat, stableDepth, reject, velocityFirst, snap, ao), 'ssr' / 'volumetric' (false | true |
    * options), 'ssr.<option>', 'volumetric.<option>' (incl. intensity), 'motionBlur' (strength, 0 removes the pass, or
    * options), 'motionBlur.<option>', 'dof' (null | true | options), 'dof.<option>', 'lut' (null | { texture, size,

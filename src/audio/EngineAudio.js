@@ -21,6 +21,7 @@
 // Every change is a setTargetAtTime ramp (no zipper noise); the waves are band-limited by the browser (no aliasing).
 import { noiseBuffer, makeFilter, makeGain, makeShaper, chain, playNoiseBurst } from './Synth.js';
 import { AudioBus } from './AudioBus.js';
+import { exhaust } from './Exhaust.js';
 import { rng } from './dsp.js';
 import { clamp } from '../core/mathDet.js';
 
@@ -51,6 +52,8 @@ export function engineCycle(cylinders, sharp, amp, lag) {
  * @property {number} rpm
  * @property {number} [load]  0..1 engine load (else `throttle`)
  * @property {number} [throttle]  0..1
+ * @property {number} [cut]  torque cut on an upshift
+ * @property {number} [shifted]  gearbox shift direction on this frame
  */
 
 export class EngineAudio {
@@ -63,6 +66,7 @@ export class EngineAudio {
    * @param {number} [o.gain=1]  level
    * @param {string} [o.out='engine']  the bus it plays on
    * @param {number} [o.seed=1]  the pulse scatter and the overrun pops
+   * @param {'truck'|'sport'|'touring'|'compact'} [o.profile]  stereo exhaust, intake and gear engagement
    */
   constructor(o = {}) {
     this._ownBus = !o.bus;
@@ -72,6 +76,7 @@ export class EngineAudio {
     this.gain = o.gain ?? 1;
     this.outName = o.out || 'engine';
     this.seed = o.seed ?? 1;
+    this.profile = o.profile;
     this._rand = rng(this.seed * 7919 + 1);
     this._lift = 9; this._prevLoad = 0; this._popT = 0;
     this._n = null;
@@ -83,7 +88,19 @@ export class EngineAudio {
     const n = this._n = {}, C = this.cylinders, r = rng(this.seed);
     const amp = [], lag = [];
     for (let k = 0; k < C; k++) { amp.push(C === 8 ? V8_BANKS[k] : 1 - 0.22 * r()); lag.push((r() - 0.5) * 0.06); }
-    const wave = (sharp) => { const c = engineCycle(C, sharp, amp, lag); return ctx.createPeriodicWave(c.real, c.imag); };
+    const wave = (sharp) => {
+      const c = engineCycle(C, sharp, amp, lag);
+      if (this.profile) {
+        // The pressure rises quickly and falls more slowly. Round the very
+        // highest orders and delay each component of the pressure tail.
+        for (let h = 1; h < c.real.length; h++) {
+          const w = h / (C * sharp), a = c.real[h], b = c.imag[h];
+          c.real[h] = (a + b * w) / (1 + w * w);
+          c.imag[h] = (b - a * w) / (1 + w * w);
+        }
+      }
+      return ctx.createPeriodicWave(c.real, c.imag);
+    };
     const osc = (w) => { const s = ctx.createOscillator(); s.setPeriodicWave(w); s.frequency.value = this.idle / 120; s.start(); return s; };
     const onWave = wave(5), offWave = wave(2.5);
     n.on = osc(onWave); n.off = osc(offWave); n.am = osc(onWave);
@@ -115,6 +132,7 @@ export class EngineAudio {
     n.inBp = makeFilter(ctx, { type: 'bandpass', frequency: 600, Q: 1.2 });
     n.gIn = makeGain(ctx, 0);
     chain(n.intake, n.inBp, n.gIn, n.out);
+    if (this.profile) n.exhaust = exhaust(ctx, this.profile, n, C, amp, this.idle, this.seed, white);
     n.out.connect(this.bus.bus(this.outName));
   }
 
@@ -131,21 +149,28 @@ export class EngineAudio {
     const load = clamp(s.load ?? s.throttle ?? 0, 0, 1), rN = clamp((rpm - this.idle) / (this.redline - this.idle), 0, 1);
     const f = rpm / 120;
     for (const o of [n.on, n.off, n.am]) this._set(o.frequency, f, 0.012);
-    this._set(n.jitDepth.gain, 14 - 10 * rN, 0.2);
-    this._set(n.gOn.gain, 0.15 + 0.85 * load, 0.04);
-    this._set(n.gOff.gain, 0.9 - 0.6 * load, 0.04);
-    this._set(n.gRasp.gain, 0.45 + 0.8 * load, 0.04);
+    const pipes = n.exhaust;
+    const tone = pipes?.spec;
+    if (pipes) pipes.update(dt, s, f, rN, load);
+    this._set(n.jitDepth.gain, pipes ? 47 - 31 * rN : 14 - 10 * rN, 0.2);
+    this._set(n.gOn.gain, pipes ? 0.015 + 0.17 * load : 0.15 + 0.85 * load, 0.04);
+    this._set(n.gOff.gain, pipes ? 0.16 - 0.09 * load : 0.9 - 0.6 * load, 0.04);
+    this._set(n.gRasp.gain, pipes ? 0.34 + 0.94 * load * tone.bark : 0.45 + 0.8 * load, 0.04);
     this._set(n.raspBp.frequency, 700 + 1400 * rN + 500 * load, 0.05);
-    this._set(n.drive.gain, 0.7 + 1.1 * load, 0.04);
-    this._set(n.lp.frequency, 650 + 1700 * rN + 2200 * load * (0.4 + 0.6 * rN), 0.04);
+    this._set(n.drive.gain, pipes ? 0.69 + 0.84 * load : 0.7 + 1.1 * load, 0.04);
+    this._set(n.lp.frequency, pipes ? 435 + 570 * rN + tone.cut * load * (0.32 + 0.68 * rN)
+      : 650 + 1700 * rN + 2200 * load * (0.4 + 0.6 * rN), 0.04);
     this._set(n.inBp.frequency, 350 + 0.22 * rpm, 0.05);
     this._set(n.gIn.gain, 0.05 * load * (0.3 + rN), 0.05);
-    this._set(n.out.gain, this.gain * 0.2 * (0.6 + 0.25 * rN + 0.3 * load), 0.04);
+    const level = pipes ? (0.122 + 0.025 * rN + 0.063 * load) * (1 - 0.17 * (s.cut || 0))
+      : 0.2 * (0.6 + 0.25 * rN + 0.3 * load);
+    this._set(n.out.gain, this.gain * level, 0.04);
     // overrun: off the throttle from high revs, a few pops over the next two seconds
-    if (load < 0.05 && this._prevLoad >= 0.05) this._lift = 0;
+    if (load < 0.05 && this._prevLoad >= 0.05 && !s.cut) this._lift = 0;
     this._prevLoad = load;
     this._lift += dt; this._popT -= dt;
-    const want = load < 0.05 && this._lift < 2 && rN > 0.35 ? 6 * (rN - 0.3) * (1 - this._lift / 2) : 0;
+    const crackle = pipes ? this.profile === 'sport' ? 4.5 : 1.45 : 6;
+    const want = load < 0.05 && this._lift < 2 && rN > 0.35 ? crackle * (rN - 0.3) * (1 - this._lift / 2) : 0;
     if (want > 0 && this._popT <= 0 && this._rand() < want * dt * 4) { this.pop(0.25 + 0.4 * this._rand()); this._popT = 0.07; }
   }
 
@@ -159,6 +184,7 @@ export class EngineAudio {
   /** Stop (and close the bus if the engine made it). Before the bus starts: the engine is never built. */
   dispose() {
     this._disposed = true;
+    this._n?.exhaust?.stop();
     if (this._ownBus) this.bus.dispose();
     else if (this._n) { for (const k of ['on', 'off', 'am', 'jit', 'raspSrc', 'intake']) this._n[k].stop(); this._n.out.disconnect(); }
     this._n = null;

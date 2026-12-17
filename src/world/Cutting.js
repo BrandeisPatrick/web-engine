@@ -72,6 +72,7 @@ export function planCut(net) {
       const [f, la, ra] = R.prof ? profileAt(R, s[j]) : [0, 0, 0]; // the paved half-width with a merge's lane and taper
       N[i].hw = Math.max(N[i].hw || 0, R.st.hw + Math.max(la, ra, 0) + Math.abs(f));
       if (!R.st.link) N[i].main = true;
+      if (R.src.sharedRamp) N[i].sharedRamp = true;
       if (j) { const L = s[j] - s[j - 1]; N[i].adj.push([R.cn[j - 1], L]); N[R.cn[j - 1]].adj.push([i, L]); }
     });
   }
@@ -143,8 +144,13 @@ export function planCut(net) {
   // too short for the normal grade. Reserve the steeper approach for the main line there.
   const spansUp = net.roads.filter((r) => r.src.keepDeck).map((r) => r.pts[0]);
   if (spansUp.length) for (const q of N) if (q.main && spansUp.some(([x, z]) => Math.hypot(q.x - x, q.z - z) < 2 * D / g)) q.approach = true;
-  // The 70 m climb from Ellis to the deck foot needs 8.8% to clear a 6.2 m cutting.
-  const gr = (i, j) => (!N[i].main || !N[j].main ? CUT.rampGrade : N[i].approach && N[j].approach ? 0.088 : g);
+  // A ramp and the main line share pavement through the gore. Hold the
+  // approach to the ramp grade there too. The crossing can rise for clearance.
+  const gr = (i, j) => {
+    if (!N[i].main || !N[j].main) return CUT.rampGrade;
+    if (!N[i].approach || !N[j].approach) return g;
+    return N[i].sharedRamp && N[j].sharedRamp ? CUT.rampGrade : 0.088;
+  };
   const relax = (h, fixed, sign = 1) => { // sign 1, min-plus: h[j] <= h[i] + gr L; sign -1: h[j] >= h[i] - gr L
     const heap = new MinHeap();
     for (let i = 0; i < n; i++) if (Number.isFinite(h[i])) heap.push(sign * h[i], i);
@@ -186,7 +192,7 @@ export function planCut(net) {
     if (H[i] > q.floor + 0.05) short.push([q.x, q.z, H[i] - q.floor]);
     // A short climb to a viaduct leaves some clearance to the street above. Rounding
     // must not pull the pavement back down to an unreachable floor at a single sample.
-    if (net.viaduct) q.floor = Math.max(q.floor, H[i]);
+    if (net.viaduct || spansUp.length) q.floor = Math.max(q.floor, H[i]);
   });
   // vertical curves (standard 2.4): along each chain of samples (a main line through the splits where its ramps
   // leave, a ramp from the main line to its street) a parabola CUT.curve m long where two grades meet, never steeper

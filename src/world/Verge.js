@@ -22,13 +22,16 @@ import { VERGE as V, LAND } from './standard.js';
 import { pointInRing, mulberry32 } from './geom.js';
 
 /**
- * The raster's cells with bits b (1 m cells; a PagedRaster) counted in a box: count(x0, z0, x1, z1), a box under
- * BAND m tall. A sum table whose rows are kept as a band of BAND rows that moves down with the boxes (made again
- * from the top for a box above it): the whole table's counts, in memory that follows the map's width, not its area.
+ * Scan the 1 m raster once for both land tests. A box is smaller than BAND
+ * squared, so each count fits in 16 bits. The integral image can overflow,
+ * but subtracting its four corners modulo 2^32 recovers the exact packed
+ * counts for a box. Only the last BAND rows need to be kept.
  */
 const BAND = 64;
-function sumTable(r, b) {
+function sumTable(r) {
   const W = r.w + 1, T = new Uint32Array(W * BAND), line = new Uint8Array(r.w);
+  const bits = Uint32Array.from({ length: 256 }, (_, v) =>
+    (v & RBIT.BUILDING ? 1 : 0) + (v & (RBIT.ROAD | RBIT.SERVICE) ? 65536 : 0));
   let n = 0; // rows 0 .. n - 1 of the table made (row k: the cells above row k of the raster), the last BAND of them kept
   const row = (k) => {
     if (k < n - BAND) n = 0;
@@ -37,14 +40,14 @@ function sumTable(r, b) {
       if (!n) { T.fill(0, o, o + W); continue; }
       let s = 0;
       r.row(n - 1, line);
-      for (let i = 0; i < r.w; i++) { s += line[i] & b ? 1 : 0; T[o + i + 1] = T[p + i + 1] + s; }
+      for (let i = 0; i < r.w; i++) { s += bits[line[i]]; T[o + i + 1] = T[p + i + 1] + s; }
     }
     return (k % BAND) * W;
   };
   const cl = (v, n) => Math.max(0, Math.min(n, v));
-  return (x0, z0, x1, z1) => {
-    const i0 = cl(Math.floor((x0 - r.minX) / r.res), r.w), i1 = cl(Math.floor((x1 - r.minX) / r.res), r.w);
-    const k0 = cl(Math.floor((z0 - r.minZ) / r.res), r.h), k1 = cl(Math.floor((z1 - r.minZ) / r.res), r.h);
+  return (x, z, radius) => {
+    const i0 = cl(Math.floor((x - radius - r.minX) / r.res), r.w), i1 = cl(Math.floor((x + radius - r.minX) / r.res), r.w);
+    const k0 = cl(Math.floor((z - radius - r.minZ) / r.res), r.h), k1 = cl(Math.floor((z + radius - r.minZ) / r.res), r.h);
     if (k1 - k0 >= BAND) throw new Error(`sumTable: a box ${k1 - k0} rows tall (at most ${BAND - 1})`);
     const a = row(k0), c = row(k1);
     return T[c + i1] - T[a + i1] - T[c + i0] + T[a + i0];
@@ -76,9 +79,8 @@ function clumps(x, z, s) {
  * grids, the ground it says something about into `own` (drawn as the verge whatever the land class's urban weight),
  * and returns the trees of its open ground: [[x, z, park kind]].
  */
-function bareGround(world, data, grav, rough, own, nx, nz, x0, z0, C, built) {
+function bareGround(world, data, grav, rough, own, nx, nz, x0, z0, C) {
   const d = world.data || {}, b = world.bounds, r = world.raster, kinds = Object.keys(LAND), VA = LAND.vacant;
-  if (!d.uses) return []; // a map baked before its land use (Chicago, Miami): the verge as it was
   const use = new Uint8Array(nx * nz), plant = [], rnd = mulberry32(911);
   for (const u of d.uses || []) { const k = kinds.indexOf(u.k); if (k >= 0 && u.p) fillCells(use, nx, nz, x0, z0, C, [u.p, ...(u.hl || [])], k + 1); }
   // covered: parks, car parks, plazas, water, and 4 m either side of a track
@@ -90,18 +92,26 @@ function bareGround(world, data, grav, rough, own, nx, nz, x0, z0, C, built) {
       if (i >= 0 && k >= 0 && i < nx && k < nz) use[k * nx + i] = 255;
     }
   }
-  const roads = r ? sumTable(r, RBIT.ROAD | RBIT.SERVICE) : () => 0, near = (S, x, z, m) => S(x - m, z - m, x + m, z + m) > 0;
+  const count = r ? sumTable(r) : () => 0;
+  const D = V.block.radius, full = V.block.density * (2 * D) ** 2;
+  // Scan the outline at the same cell centres the loop will query. The spare
+  // channel is overwritten below, avoiding a map-sized temporary allocation.
+  const indexed = d.uses && d.charted && world.charted.outerCount === 1;
+  if (indexed) fillCells(own, nx, nz, x0, z0, C, world.charted.rings, 1);
   for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
     const c = k * nx + i, x = x0 + (i + 0.5) * C, z = z0 + (k + 0.5) * C;
-    if (use[c] === 255 || x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ || (d.charted && !world.charted.has(x, z))) continue;
-    const kind = use[c] ? kinds[use[c] - 1] : near(built, x, z, VA.clear) ? null : 'vacant';
+    const inside = indexed ? own[c] !== 0 : !d.charted || !d.uses || world.charted.has(x, z);
+    own[c] = 0;
+    if ((count(x,z,D) & 65535) >= full || (count(x,z,V.foot) & 65535)) data[c] = 255;
+    if (!d.uses || !inside || use[c] === 255 || x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ) continue;
+    const kind = use[c] ? kinds[use[c] - 1] : (count(x,z,VA.clear) & 65535) ? null : 'vacant';
     if (!kind) continue;
     const L = LAND[kind];
     own[c] = 255;
-    if (L.apron && near(built, x, z, L.apron)) data[c] = 255;
+    if (L.apron && (count(x,z,L.apron) & 65535)) data[c] = 255;
     if (L.gravel) grav[c] = 255;
-    if (kind === 'vacant' && !near(roads, x, z, VA.mown)) rough[c] = 255;
-    if (!L.tree || data[c] || near(roads, x, z, L.road) || near(built, x, z, 2)) continue;
+    if (kind === 'vacant' && !(count(x,z,VA.mown) >>> 16)) rough[c] = 255;
+    if (!L.tree || data[c] || (count(x,z,L.road) >>> 16) || (count(x,z,2) & 65535)) continue;
     let edge = false; // no tree in a cell beside a park, car park, plaza, water or track (its crown would stand over it)
     for (let dk = -1; dk <= 1; dk++) for (let di = -1; di <= 1; di++) if (use[Math.min(nz - 1, Math.max(0, k + dk)) * nx + Math.min(nx - 1, Math.max(0, i + di))] === 255) edge = true;
     if (edge) continue;
@@ -196,14 +206,8 @@ export function buildVerge(world) {
   for (const R of net.roads) if (!R.st.minor) for (const p of R.pts) { ax = Math.min(ax, p[0]); bx = Math.max(bx, p[0]); az = Math.min(az, p[1]); bz = Math.max(bz, p[1]); }
   const x0 = ax - m, z0 = az - m, nx = Math.ceil((bx - ax + 2 * m) / C), nz = Math.ceil((bz - az + 2 * m) / C);
   const data = new Uint8Array(nx * nz);
-  const built = r ? sumTable(r, RBIT.BUILDING) : () => 0, D = V.block.radius, foot = V.foot;
-  for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
-    const x = x0 + (i + 0.5) * C, z = z0 + (k + 0.5) * C;
-    const dens = built(x - D, z - D, x + D, z + D) / ((2 * D) * (2 * D));
-    if (dens >= V.block.density || built(x - foot, z - foot, x + foot, z + foot) > 0) data[k * nx + i] = 255;
-  }
   const grav = new Uint8Array(nx * nz), rough = new Uint8Array(nx * nz), own = new Uint8Array(nx * nz);
-  const plant = bareGround(world, data, grav, rough, own, nx, nz, x0, z0, C, built);
+  const plant = bareGround(world, data, grav, rough, own, nx, nz, x0, z0, C);
   const stamp = (x, z, rad, v) => {
     for (let k = Math.max(0, Math.floor((z - rad - z0) / C)); k <= Math.min(nz - 1, Math.floor((z + rad - z0) / C)); k++)
       for (let i = Math.max(0, Math.floor((x - rad - x0) / C)); i <= Math.min(nx - 1, Math.floor((x + rad - x0) / C)); i++)
@@ -227,22 +231,31 @@ export function buildVerge(world) {
   for (const I of islands) if (!I.cut) I.L.forEach((p, k) => { if (I.deck[k]) return; const q = I.R[k]; for (let t = 0; t <= 1; t += 0.25) stamp(p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, Math.max(1, Math.hypot(q[0] - p[0], q[1] - p[1]) / 8), 0); });
   const tris = islandMeshes(islands, net.solid);
   const rect = { x0, z0, x1: x0 + nx * C, z1: z0 + nz * C };
-  const kindAt = (x, z) => (x >= rect.x0 && x < rect.x1 && z >= rect.z0 && z < rect.z1 && world.isLand(x, z) ? 'verge' : null);
-  const concreteAt = (x, z) => { const i = Math.floor((x - x0) / C), k = Math.floor((z - z0) / C); return i >= 0 && k >= 0 && i < nx && k < nz && data[k * nx + i] > 127; };
-  const out = { data, grav, rough, nx, nz, cell: C, rect, islands, tris, kindAt, concreteAt, plant, texture: null };
+  // Keep the persistent queries in a separate scope from stamp(), whose
+  // construction buffers would otherwise survive in the shared closure.
+  const out = surfaceMasks(data, grav, rough, rect, nx, nz, C, world);
+  Object.assign(out, { islands, tris, plant, texture: null });
   // the ground material reads it: a texel per cell, R concrete, G gravel, B rough grass, A the land use's own ground,
   // each smoothed 1-2-1 (rounded corners, no stair steps), linear filtering
   const u = world.mat && world.mat.ground && world.mat.ground.userData.u;
   if (u && u.uVerge) {
-    const px = new Uint8Array(nx * nz * 4), w = [1, 2, 1];
+    // Factor the 3 x 3 filter into two 1-2-1 passes. Retain only three
+    // unrounded scanlines and normalise once, including the cropped borders.
+    const px = new Uint8Array(nx * nz * 4);
+    const rows = Array.from({ length: 3 }, () => new Uint16Array(nx));
     [data, grav, rough, own].forEach((A, ch) => {
-      for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
-        let s = 0, n = 0;
-        for (let dk = -1; dk <= 1; dk++) for (let di = -1; di <= 1; di++) {
-          const ii = i + di, kk = k + dk; if (ii < 0 || kk < 0 || ii >= nx || kk >= nz) continue;
-          s += A[kk * nx + ii] * w[di + 1] * w[dk + 1]; n += w[di + 1] * w[dk + 1];
+      rows[2].fill(0);
+      for (let k = 0; k <= nz; k++) {
+        const below = rows[k % 3], mid = rows[(k+2) % 3], above = rows[(k+1) % 3], offset = k * nx;
+        if (k === nz) below.fill(0);
+        else for (let i = 0; i < nx; i++) below[i] = 2 * A[offset+i] +
+          (i > 0 ? A[offset+i-1] : 0) + (i+1 < nx ? A[offset+i+1] : 0);
+        if (!k) continue;
+        const height = 2 + (k > 1 ? 1 : 0) + (k < nz ? 1 : 0);
+        for (let i = 0, o = (offset - nx) * 4 + ch; i < nx; i++, o += 4) {
+          const width = 2 + (i > 0 ? 1 : 0) + (i+1 < nx ? 1 : 0);
+          px[o] = Math.round((above[i] + 2 * mid[i] + below[i]) / (width * height));
         }
-        px[(k * nx + i) * 4 + ch] = Math.round(s / n);
       }
     });
     const tx = new THREE.DataTexture(px, nx, nz, THREE.RGBAFormat, THREE.UnsignedByteType);
@@ -258,4 +271,46 @@ export function buildVerge(world) {
     u.uVSize.value.set((T && T.grass && T.grass.size) || 2, (T && T.sidewalk && T.sidewalk.size) || 1.8);
   }
   return out;
+}
+
+// The raw classification planes are binary. The smoothed RGBA texture is
+// separate. Trimmed games read three bits per cell for tyre and vegetation
+// queries, and map tools can still ask for any original byte plane.
+function surfaceMasks(data, grav, rough, rect, nx, nz, cell, world) {
+  const size = nx * nz, planes = [data, grav, rough], bits = [];
+  function pack() {
+    for (let k = 0; k < planes.length; k++) {
+      const src = planes[k];
+      if (!src) continue;
+      const dst = bits[k] = new Uint8Array(Math.ceil(size / 8));
+      for (let i = 0; i < size; i++) if (src[i]) dst[i >> 3] |= 1 << (i & 7);
+      planes[k] = null;
+    }
+  }
+  function read(k, i) {
+    return planes[k] ? planes[k][i] : ((bits[k][i >> 3] >> (i & 7)) & 1) * 255;
+  }
+  function plane(k) {
+    if (!planes[k]) {
+      const a = new Uint8Array(size);
+      for (let i = 0; i < size; i++) a[i] = read(k, i);
+      planes[k] = a; bits[k] = null;
+    }
+    return planes[k];
+  }
+  function at(x, z) {
+    const i = Math.floor((x - rect.x0) / cell), k = Math.floor((z - rect.z0) / cell);
+    return i >= 0 && k >= 0 && i < nx && k < nz ? k * nx + i : -1;
+  }
+  return {
+    nx, nz, cell, rect, pack,
+    kindAt(x, z) { return at(x, z) >= 0 && world.isLand(x, z) ? 'verge' : null; },
+    get data() { return plane(0); }, get grav() { return plane(1); }, get rough() { return plane(2); },
+    concreteAt(x, z) { const i = at(x, z); return i >= 0 && read(0, i) > 127; },
+    grassAt(x, z) {
+      const i = at(x, z);
+      if (i < 0 || read(0, i) || read(1, i)) return null;
+      return read(2, i) ? 'rough' : 'mown';
+    },
+  };
 }

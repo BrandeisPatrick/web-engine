@@ -103,6 +103,35 @@ function lineDist(P, x, z) {
 }
 
 const POINT_LIGHTS = 8; // real lamp PointLights (see header)
+
+// The panel shader clips individual signs exactly at uCull. On large maps avoid submitting the
+// whole city's vertices first. Keep nearby panels together in the existing buffers and only
+// upload the drawn prefix. The guard band covers the camera travel between culling updates.
+function nearbyPanels(mesh, cam) {
+  const m = mesh.instanceMatrix, a = m.array, u = mesh.geometry.attributes;
+  const limit = (mesh.material.userData.u.uCull.value + 24) ** 2;
+  const attrs = [m, u.aUvA, u.aUvB, u.aGlow];
+  let count = 0, changed = false;
+  for (let i = 0; i < m.count; i++) {
+    if ((a[16 * i + 12] - cam.x) ** 2 + (a[16 * i + 14] - cam.z) ** 2 > limit) continue;
+    if (i !== count) {
+      for (const { array, itemSize: n } of attrs) {
+        for (let j = 0; j < n; j++) {
+          const src = i * n + j, dst = count * n + j;
+          const v = array[dst]; array[dst] = array[src]; array[src] = v;
+        }
+      }
+      changed = true;
+    }
+    count++;
+  }
+  if (count && (changed || count > mesh.count)) for (const attr of attrs) {
+    attr.clearUpdateRanges();
+    attr.addUpdateRange(0, count * attr.itemSize);
+    attr.needsUpdate = true;
+  }
+  mesh.count = count;
+}
 const SHELTER_BOX = { min: [-2.1, 0, -0.78], max: [2.1, 2.7, 0.78] }; // the plain bus shelter's collider (pieceColliders)
 const PLANTER_BOX = { min: [-0.7, 0, -0.3], max: [0.7, 0.62, 0.3] }; // a sidewalk planter's, along the street (one box round it turned reached 0.27 m into Park Avenue's tunnel road)
 const KERB_REACH = 0.2; // m a furniture collider may reach over the kerb: what a box round a turned piece bulges (standard 1.11)
@@ -1075,6 +1104,9 @@ export class Props {
     const [di, ri] = distToInt(R.ints, s);
     if (di < ri + hl + 1) return;
     const ends = [at(R, s - hl, dir * lat), at(R, s + hl, dir * lat)];
+    // A six-metre roof can obstruct a reserved entrance or a sign even
+    // when the stop's centre is clear of the approach.
+    if (this.reserve && [p, ...ends].some(q => this.reserve(q.x, q.z, 1.4))) return;
     const y = Math.min(this.baseY(p.x, p.z), ...ends.map((q) => this.baseY(q.x, q.z))); // legs reach the low end
     const yaw = yawNegZ(dir * p.dz, -dir * p.dx); // open side (local -Z) toward the kerb
     const box = big ? this.kit.pieces.transitShelter.meta : SHELTER_BOX;
@@ -1198,6 +1230,14 @@ export class Props {
       for (const g of geos) if (g && !ids.has(g)) { ids.set(g, -1); V += g.attributes.position.count; I += g.index ? g.index.count : 0; }
       const bm = new CulledBatchedMesh(n, V, I || V, mat);
       for (const g of ids.keys()) ids.set(g, bm.addGeometry(g));
+      // Resolve even the far-off pieces' bounds before trimMemory drops
+      // the batch's private arrays. LOD changes swap ids, never geometry.
+      const box = new THREE.Box3(), sphere = new THREE.Sphere();
+      for (const id of ids.values()) {
+        bm.getBoundingBoxAt(id, box);
+        bm.getBoundingSphereAt(id, sphere);
+      }
+      bm.geometry.userData.ownArrays = true;
       bm.name = name; bm.frustumCulled = false;
       this.group.add(bm);
       return { bm, gid: (g) => (g ? ids.get(g) : -1) };
@@ -1303,6 +1343,7 @@ export class Props {
   /** Distance culling and the kit's levels of the furniture instances + parked-car LOD (throttled to camera movement). */
   updateCulling(dt, cam) {
     if (!this._cull.due(dt, cam)) return;
+    if (this.panelMesh && this.panelMesh.instanceMatrix.count > 1024) nearbyPanels(this.panelMesh, cam);
     const F = this.furniture;
     if (F) {
       const { mesh, ids, cx, cy, cz, r2, vis, n, ty, lv, glass, cid } = F, n1 = LOD.near ** 2, n2 = LOD.mid ** 2;

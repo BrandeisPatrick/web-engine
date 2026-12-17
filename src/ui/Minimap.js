@@ -87,12 +87,13 @@ export class Minimap extends Widget {
 
   /**
    * data: { roads: [[ [x,z], ... ], ...], bounds?: {minX,maxX,minZ,maxZ}, roadClasses?: string[] (one per road),
-   * roadWidths?: number[] (m, one per road, added to the strokes' widths),
+   * roadWidths?: number[] (m, one per road, added to the strokes' widths), localDetail?: boolean (cache a sharper crop),
    * land?, parks?, buildings?, charted? (the outline: the land outside it is drawn as fills.paper): [[ [x,z], ... ], ...]
    * rings } (null clears -> grid fallback). MapWorld.getMinimapData()
    * returns this shape. The polygons are drawn only with the `fills` option, the classes only with `classStrokes`.
    */
   setData(data) {
+    this._region = this._detail = null;
     if (!data || !data.roads) { this.map = null; return; }
     let b = data.bounds;
     if (!b) {
@@ -102,23 +103,32 @@ export class Minimap extends Widget {
         if (p[1] < b.minZ) b.minZ = p[1]; if (p[1] > b.maxZ) b.maxZ = p[1];
       }
     }
-    const pad = this.pad;
+    this.map = this._raster(data, b, this.pad, this.maxDim);
+    if (data.localDetail && this.map.ppm < 0.45) this._region = indexLocal(data);
+  }
+
+  // Keep the overview at its normal resolution. One small higher resolution
+  // canvas around the driver is enough even when the whole map spans 15 km.
+  _raster(data, b, pad, maxDim, cached = null) {
     const minX = b.minX - pad, minZ = b.minZ - pad;
     const wM = Math.max(1, b.maxX - b.minX + 2 * pad), hM = Math.max(1, b.maxZ - b.minZ + 2 * pad);
-    const ppm = Math.min(this.maxPpm, this.maxDim / wM, this.maxDim / hM);
+    const ppm = Math.min(this.maxPpm, maxDim / wM, maxDim / hM);
     const cw = Math.ceil(wM * ppm), ch = Math.ceil(hM * ppm);
-    const c = document.createElement('canvas');
+    const c = cached || document.createElement('canvas');
     c.width = cw; c.height = ch;
     const g = c.getContext('2d');
     g.lineCap = 'round';
     g.lineJoin = 'round';
-    const path = (lines, close) => {
+    // Canvas fill and clip already close each ring. Explicitly closing
+    // thousands of footprints makes Chrome rescan the growing path for
+    // bounds. Only a stroked outline needs the closing edge.
+    const path = (lines, polygon, outline = false) => {
       g.beginPath();
       for (const r of lines) {
-        if (!r || r.length < (close ? 3 : 2)) continue;
+        if (!r || r.length < (polygon ? 3 : 2)) continue;
         g.moveTo((r[0][0] - minX) * ppm, (r[0][1] - minZ) * ppm);
         for (let i = 1; i < r.length; i++) g.lineTo((r[i][0] - minX) * ppm, (r[i][1] - minZ) * ppm);
-        if (close) g.closePath();
+        if (outline) g.closePath();
       }
     };
     const f = this.fills;
@@ -167,8 +177,18 @@ export class Minimap extends Widget {
         }
       }
     }
-    if (data.charted && f && f.outline) { g.strokeStyle = f.outline; g.lineWidth = roadW(4); g.setLineDash([]); path(data.charted, true); g.stroke(); }
-    this.map = { canvas: c, ppm, minX, minZ, maxX: minX + wM, maxZ: minZ + hM };
+    if (data.charted && f && f.outline) { g.strokeStyle = f.outline; g.lineWidth = roadW(4); g.setLineDash([]); path(data.charted, true, true); g.stroke(); }
+    return { canvas: c, ppm, minX, minZ, maxX: minX + wM, maxZ: minZ + hM };
+  }
+
+  _local(x, z) {
+    const m = this._detail;
+    if (m && x >= m.minX + 460 && z >= m.minZ + 460 && x <= m.maxX - 460 && z <= m.maxZ - 460) return m;
+    // Align to the metre lattice, so lines retain their subpixel position at a redraw.
+    const a = Math.round(x), b = Math.round(z);
+    const bounds = { minX: a - 640, minZ: b - 640, maxX: a + 640, maxZ: b + 640 };
+    this._detail = this._raster(this._region(bounds), bounds, 0, 1280, m?.canvas);
+    return this._detail;
   }
 
   /**
@@ -251,7 +271,7 @@ export class Minimap extends Widget {
     ctx.translate(cx, cy);
     ctx.rotate(theta);
     if (this.map) {
-      const m = this.map;
+      const m = this._region && this.viewMeters < 640 ? this._local(px, pz) : this.map;
       const sc = zoom / m.ppm;
       ctx.scale(sc, sc);
       ctx.translate(-(px - m.minX) * m.ppm, -(pz - m.minZ) * m.ppm);
@@ -359,4 +379,37 @@ export class Minimap extends Widget {
     ctx.fill();
     ctx.restore();
   }
+}
+
+// Index only things that can be clipped independently. Keep the outline and
+// land rings whole because the fill rule depends on the surrounding polygons.
+function indexLocal(data) {
+  const keys = ['roads', 'parks', 'buildings'], bins = new Map();
+  function cells(x0, z0, x1, z1, put) {
+    for (let x = Math.floor(x0 / 320); x <= Math.floor(x1 / 320); x++)
+      for (let z = Math.floor(z0 / 320); z <= Math.floor(z1 / 320); z++) put(x + ',' + z);
+  }
+  for (const key of keys) data[key]?.forEach((ring, i) => {
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const [x, z] of ring) {
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z);
+    }
+    cells(x0, z0, x1, z1, k => {
+      if (!bins.has(k)) bins.set(k, { roads: [], parks: [], buildings: [] });
+      bins.get(k)[key].push(i);
+    });
+  });
+  return ({ minX, minZ, maxX, maxZ }) => {
+    const hit = { roads: new Set(), parks: new Set(), buildings: new Set() };
+    cells(minX - 12, minZ - 12, maxX + 12, maxZ + 12, k => {
+      const bin = bins.get(k);
+      if (bin) for (const key of keys) for (const i of bin[key]) hit[key].add(i);
+    });
+    const local = { ...data };
+    for (const key of keys) local[key] = Array.from(hit[key], i => data[key][i]);
+    for (const key of ['roadClasses', 'roadWidths']) {
+      if (data[key]) local[key] = Array.from(hit.roads, i => data[key][i]);
+    }
+    return local;
+  };
 }

@@ -10,6 +10,7 @@ import { RoadNetwork } from '../src/world/RoadNetwork.js';
 import { TrafficSim } from '../src/world/TrafficSim.js';
 import { FarBuildings, enclosingRect } from '../src/world/FarBuildings.js';
 import { FarTraffic } from '../src/world/FarTraffic.js';
+import { Traffic } from '../src/world/Traffic.js';
 
 let failures = 0;
 const check = (name, ok, detail = '') => { if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); };
@@ -93,6 +94,18 @@ function drive(sim, opts, label, steps = 600, cam = new THREE.Vector3(0, 2, 0)) 
   let behind = 0; for (let k = 0; k < F.drawn; k++) if (F.pos[k * 3 + 2] > 3) behind++;
   check('fixture freeway: the frustum culls', behind === 0 && F.drawn > 0, `${F.drawn} drawn, ${behind} outside`);
   const seen = F.inView(() => true, 0, 0);
+  const ref = new FarTraffic({ sim, spacing: 60 }), second = new FarTraffic({ sim, spacing: 60 });
+  const host = new Traffic();
+  host._sim = sim; host.mode = 'worker'; host.far = second;
+  host.snap = sim.writePoses(new Float32Array(sim.vehicles.length * 9));
+  host.trimWorkerGraph();
+  check('worker: compact host keeps vehicle slots and releases the lane graph', host.vehicles === sim.vehicles && !host._sim.lanes.length);
+  const origin = new THREE.Vector3(0, 2, 0);
+  for (let i = 0; i < 600; i++) { ref.update(0.1, origin, null); second.update(0.1, origin, null); }
+  check('worker: detached freeway paths draw exactly the same cars', second.drawn === ref.drawn && second.pos.every((v,i) => v === ref.pos[i]));
+  const rebuilt = host.sim.writePoses(new Float32Array(host.snap.length));
+  check('worker: an inspector can recover all lanes and original poses', host.lanes.length === sim.lanes.length &&
+    rebuilt.every((v,i) => v === host.snap[i]));
   check('fixture freeway: inView counts the drawn cars by distance', seen.bands.reduce((a, b) => a + b, 0) === F.drawn && seen.farthest <= 900);
 }
 {

@@ -97,7 +97,7 @@
   },
   {
    "path": "samples/public/atlanta/light/",
-   "reason": "the stored light of the pilot regions (docs/LIGHT_VOLUME.md), baked from this repository's own scene by tools/checks/light-bake.mjs and fetched only with ?pilot&light: not an asset"
+   "reason": "the stored light of the downtown districts (docs/LIGHT_VOLUME.md), baked from this repository's own scene by tools/checks/light-bake.mjs and fetched only with ?light"
   },
   {
    "path": "samples/public/cities/",
@@ -412,7 +412,7 @@
     "traffic",
     "lod",
     "player",
-    "peachtree pilot",
+    "peachtree street",
     "torval"
    ],
    "thumb": "catalog/thumbs/vehicle-model-pickup-crew.jpg",
@@ -1439,7 +1439,7 @@
     "blender",
     "lod",
     "atlanta",
-    "peachtree pilot"
+    "peachtree street"
    ],
    "thumb": "catalog/thumbs/atlanta-landmarks.jpg",
    "preview3d": true,
@@ -1772,7 +1772,7 @@
     "triangles": 896
    },
    "tags": [
-    "peachtree pilot",
+    "peachtree street",
     "atlanta",
     "street",
     "procedural",
@@ -1897,7 +1897,7 @@
     "triangles": 5035
    },
    "tags": [
-    "peachtree pilot",
+    "peachtree street",
     "atlanta",
     "street",
     "procedural",
@@ -1944,7 +1944,7 @@
     "triangles": 3314
    },
    "tags": [
-    "peachtree pilot",
+    "peachtree street",
     "atlanta",
     "street",
     "procedural",
@@ -1991,7 +1991,7 @@
     "triangles": 2548
    },
    "tags": [
-    "peachtree pilot",
+    "peachtree street",
     "atlanta",
     "street",
     "procedural",
@@ -2038,7 +2038,7 @@
     "triangles": 5148
    },
    "tags": [
-    "peachtree pilot",
+    "peachtree street",
     "atlanta",
     "street",
     "procedural",
@@ -2124,7 +2124,7 @@
     "triangles": 6198
    },
    "tags": [
-    "peachtree pilot",
+    "peachtree street",
     "atlanta",
     "street",
     "procedural",
@@ -2171,7 +2171,7 @@
     "triangles": 16522
    },
    "tags": [
-    "peachtree pilot",
+    "peachtree street",
     "atlanta",
     "street",
     "procedural",
@@ -2302,7 +2302,7 @@
     "triangles": 2778
    },
    "tags": [
-    "peachtree pilot",
+    "peachtree street",
     "atlanta",
     "street",
     "procedural",
@@ -2430,7 +2430,7 @@
     "triangles": 11266
    },
    "tags": [
-    "peachtree pilot",
+    "peachtree street",
     "atlanta",
     "street",
     "procedural",
@@ -3538,7 +3538,7 @@
     "triangles": 1062
    },
    "tags": [
-    "peachtree pilot",
+    "peachtree street",
     "atlanta",
     "street",
     "procedural",
@@ -3753,7 +3753,7 @@
     "triangles": 2258
    },
    "tags": [
-    "peachtree pilot",
+    "peachtree street",
     "atlanta",
     "street",
     "procedural",
@@ -4056,7 +4056,7 @@
     "triangles": 262
    },
    "tags": [
-    "peachtree pilot",
+    "peachtree street",
     "atlanta",
     "street",
     "procedural",
@@ -4103,7 +4103,7 @@
     "triangles": 408
    },
    "tags": [
-    "peachtree pilot",
+    "peachtree street",
     "atlanta",
     "street",
     "procedural",
@@ -4150,7 +4150,7 @@
     "triangles": 352
    },
    "tags": [
-    "peachtree pilot",
+    "peachtree street",
     "atlanta",
     "street",
     "procedural",
@@ -4240,7 +4240,7 @@
     "triangles": 148
    },
    "tags": [
-    "peachtree pilot",
+    "peachtree street",
     "atlanta",
     "street",
     "procedural",
@@ -4545,7 +4545,7 @@
     "triangles": 444
    },
    "tags": [
-    "peachtree pilot",
+    "peachtree street",
     "atlanta",
     "street",
     "procedural",
@@ -4889,7 +4889,7 @@
     "triangles": 618
    },
    "tags": [
-    "peachtree pilot",
+    "peachtree street",
     "atlanta",
     "street",
     "procedural",
@@ -5245,7 +5245,7 @@
     "triangles": 2526
    },
    "tags": [
-    "peachtree pilot",
+    "peachtree street",
     "atlanta",
     "street",
     "procedural",
@@ -5794,7 +5794,7 @@
     "triangles": 112
    },
    "tags": [
-    "peachtree pilot",
+    "peachtree street",
     "atlanta",
     "street",
     "procedural",
@@ -5924,7 +5924,7 @@
     "triangles": 184
    },
    "tags": [
-    "peachtree pilot",
+    "peachtree street",
     "atlanta",
     "street",
     "procedural",
@@ -6101,7 +6101,7 @@
     "triangles": 3330
    },
    "tags": [
-    "peachtree pilot",
+    "peachtree street",
     "atlanta",
     "street",
     "procedural",
@@ -6331,7 +6331,7 @@
     "triangles": 4126
    },
    "tags": [
-    "peachtree pilot",
+    "peachtree street",
     "atlanta",
     "street",
     "procedural",
@@ -9363,6 +9363,60 @@
    }
   },
   {
+   "id": "atlanta-map",
+   "name": "Atlanta map and metro routes",
+   "category": "map",
+   "categoryLabel": "Map data",
+   "kind": "file",
+   "scope": "demo",
+   "demo": "atlanta-drive",
+   "where": {
+    "files": [
+     "samples/public/atlanta/map/city.json",
+     "samples/public/atlanta/map/designs.json",
+     "samples/public/atlanta/map/metro.json.gz"
+    ]
+   },
+   "usedBy": [
+    "atlanta-drive"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": {
+    "source": "OpenStreetMap (Overpass and Geofabrik Georgia), baked by tools/bake-map.mjs and tools/atlanta-metro/",
+    "author": "OpenStreetMap contributors",
+    "licence": "ODbL 1.0 (attribution required: \"© OpenStreetMap contributors\")",
+    "url": "https://www.openstreetmap.org/copyright",
+    "creditsFile": "samples/public/atlanta/CREDITS.md"
+   },
+   "bytes": 2345903,
+   "facts": {
+    "area": "Atlanta and connected neighborhoods, with outlying distances compressed for play",
+    "bakedWith": "tools/bake-map.mjs --lat 33.7606 --lon -84.3905 --size 2800 --outer 9000 --bridge-ext 0,0 --keep-outlines 0.6"
+   },
+   "tags": [
+    "openstreetmap",
+    "osm",
+    "city",
+    "roads",
+    "buildings",
+    "atlanta",
+    "freeway",
+    "downtown connector"
+   ],
+   "thumb": "catalog/thumbs/atlanta-map.jpg",
+   "preview3d": false,
+   "description": "Atlanta Drive uses baked OpenStreetMap streets, footprints, and the Downtown Connector. The metro.json.gz extension connects city streets with Emory, Stone Mountain, Buford Highway, and Sandy Springs. designs.json beside it, written in this repository and keyed by the map's names and positions, gives 70 real buildings of Peachtree Street and the Fairlie-Poplar district their own design (era, wall and colour, windows, ground floor, top), read by BuildingBuilder style.designs (ENGINE.md \"Building designs\").",
+   "snippet": "import { loadMapData } from '@vibe/engine/world';\nconst map = await loadMapData(import.meta.env.BASE_URL + 'atlanta/map/city.json');",
+   "preview": {
+    "mode": "card",
+    "result": "map",
+    "label": "Map data",
+    "note": "OpenStreetMap, ODbL"
+   }
+  },
+  {
    "id": "chicago-map",
    "name": "Chicago Loop map",
    "category": "map",
@@ -9409,59 +9463,6 @@
    "preview3d": false,
    "description": "Baked OpenStreetMap data for the engine's MapWorld, with the river and Lake Michigan as land polygons and the elevated railway tracks (`el`): the Chicago drive builds the Loop from it.",
    "snippet": "import { loadMapData } from '@vibe/engine/world';\nconst map = await loadMapData(import.meta.env.BASE_URL + 'chicago/map/city.json');",
-   "preview": {
-    "mode": "card",
-    "result": "map",
-    "label": "Map data",
-    "note": "OpenStreetMap, ODbL"
-   }
-  },
-  {
-   "id": "atlanta-map",
-   "name": "Downtown Atlanta map",
-   "category": "map",
-   "categoryLabel": "Map data",
-   "kind": "file",
-   "scope": "demo",
-   "demo": "atlanta-drive",
-   "where": {
-    "files": [
-     "samples/public/atlanta/map/city.json",
-     "samples/public/atlanta/map/designs.json"
-    ]
-   },
-   "usedBy": [
-    "atlanta-drive"
-   ],
-   "via": null,
-   "reusable": true,
-   "reason": null,
-   "credit": {
-    "source": "OpenStreetMap (Overpass API), baked by tools/bake-map.mjs",
-    "author": "OpenStreetMap contributors",
-    "licence": "ODbL 1.0 (attribution required: \"© OpenStreetMap contributors\")",
-    "url": "https://www.openstreetmap.org/copyright",
-    "creditsFile": "samples/public/atlanta/CREDITS.md"
-   },
-   "bytes": 2063255,
-   "facts": {
-    "area": "2.8 km square around 33.7606, -84.3905 (downtown Atlanta), outer ring 9 km",
-    "bakedWith": "tools/bake-map.mjs --lat 33.7606 --lon -84.3905 --size 2800 --outer 9000 --bridge-ext 0,0 --keep-outlines 0.6"
-   },
-   "tags": [
-    "openstreetmap",
-    "osm",
-    "city",
-    "roads",
-    "buildings",
-    "atlanta",
-    "freeway",
-    "downtown connector"
-   ],
-   "thumb": "catalog/thumbs/atlanta-map.jpg",
-   "preview3d": false,
-   "description": "Baked OpenStreetMap data for the engine's MapWorld: the Atlanta drive builds downtown and the Downtown Connector, with its on-ramps and exits, from it. designs.json beside it, written in this repository and keyed by the map's names and positions, gives 70 real buildings of Peachtree Street and the Fairlie-Poplar district their own design (era, wall and colour, windows, ground floor, top), read by BuildingBuilder style.designs (ENGINE.md \"Building designs\").",
-   "snippet": "import { loadMapData } from '@vibe/engine/world';\nconst map = await loadMapData(import.meta.env.BASE_URL + 'atlanta/map/city.json');",
    "preview": {
     "mode": "card",
     "result": "map",

@@ -1,4 +1,4 @@
-// Details tied to surveyed frontages in the Atlanta pilot. Install as a MapWorld plugin so placement sees
+// Details tied to surveyed frontages in Atlanta. Install as a MapWorld plugin so placement sees
 // the sampled trees and furniture before the loader releases their arrays. All authoring coordinates are in
 // the map's bake frame. The artist can inspect the base scenery independently with &nodetails.
 import { streetArt } from '../../shared/street/art.js';
@@ -49,6 +49,7 @@ export function streetDetails({ desk, flag, lights }) {
       park(models, ctx, this.lights);
       const parking = garages(models, ctx, this.lights);
       const highway = connector(models, ctx, this.lights);
+      this.districtFronts?.(models, ctx);
       const group = models.build();
       this.stats = { ...models.stats, ...furniture, ...highway, ...parking, shops };
       return group;

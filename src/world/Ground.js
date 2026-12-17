@@ -249,10 +249,21 @@ float lwNoise(vec2 p) {
 }
 vec3 gLawn(vec3 photo, vec2 P, float stripes) {
   float lum = dot(photo, vec3(0.3, 0.59, 0.11)) / 0.245;
-  float big = lwNoise(P * 0.035) * 0.6 + lwNoise(P * 0.13 + 7.0) * 0.25 + lwNoise(P * 0.6 + 3.0) * 0.15;
-  vec3 lawn = mix(vec3(0.085, 0.165, 0.035), vec3(0.17, 0.185, 0.07), smoothstep(0.45, 0.85, big));
-  float st = stripes * step(0.5, fract(dot(P, vec2(0.7071)) / 12.0));
-  return lawn * clamp(0.2 + 0.8 * lum, 0.3, 1.9) * (0.85 + 0.3 * big) * (1.0 + 0.1 * st);
+  // Damp pockets, patches of clover and the drier warm ends of the blades.
+  // Rotate the second scale so the grains never share the photo's tile grid.
+  vec2 p = mat2(0.8, -0.6, 0.6, 0.8) * P;
+  float dryness = lwNoise(P * 0.049), clover = lwNoise(p * 0.294 + 7.0);
+  float detail = 1.0 - smoothstep(0.13, 0.6, max(fwidth(p.x),fwidth(p.y)));
+  float tips = mix(0.5, lwNoise(p * vec2(2.9, 4.1) + 5.4), detail);
+  float dry = smoothstep(0.34,0.8,dryness*0.56 + clover*0.29 + tips*0.15);
+  vec3 lawn = mix(vec3(0.052,0.146,0.046),vec3(0.226,0.232,0.067),dry);
+  float straw = smoothstep(0.68,0.89,0.47*clover + 0.36*tips + 0.17*dryness);
+  lawn = mix(lawn, vec3(0.325,0.245,0.113), straw*(0.57 - 0.33*stripes));
+  // Soft mowing stripes, attenuated once a footprint spans a swath.
+  float across = dot(P,vec2(0.77,0.638)) + (dryness-0.5)*0.46;
+  float bands = smoothstep(-0.27,0.27,sin(across*0.524)) - 0.5;
+  float cut = (0.056 + 0.086*stripes) * (1.0-smoothstep(1.4,5.0,fwidth(across)));
+  return lawn * clamp(0.18 + 0.86*lum,0.34,1.78) * (0.84 + 0.2*clover + 0.18*tips + cut*bands);
 }
 `;
 

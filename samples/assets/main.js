@@ -96,8 +96,7 @@ function factRows(e) {
   } else add('Source', 'Made in code in this repository (MIT)');
   const used = e.usedBy.length
     ? el('span', {}, ...e.usedBy.flatMap((d, i) => {
-      const pilot = d === 'atlanta-drive' && e.tags?.includes('peachtree pilot');
-      return [i ? ', ' : null, el('a', { href: `${BASE}${d}/` + (pilot ? '?pilot' : ''), textContent: cat.demos[d] || d })];
+      return [i ? ', ' : null, el('a', { href: `${BASE}${d}/`, textContent: cat.demos[d] || d })];
     }), e.via ? ` (through ${e.via})` : null)
     : 'No demo uses it today';
   add('Used by', used);

@@ -3147,12 +3147,23 @@ const lut = nightLut();
 
 | | Asset | Where | Credit | Use |
 |---|---|---|---|---|
+| <img src="../samples/public/catalog/thumbs/atlanta-map.jpg" width="120" alt=""> | **Atlanta map and metro routes**<br>file, demo: atlanta-drive<br><sub>`atlanta-map`</sub> | `atlanta/map/city.json`<br>`atlanta/map/designs.json`<br>`atlanta/map/metro.json.gz` | OpenStreetMap contributors, ODbL 1.0 (attribution required: "© OpenStreetMap contributors") ([source](https://www.openstreetmap.org/copyright)) | `const map = await loadMapData(import.meta.env.BASE_URL + 'atlanta/map/city.json');`<br>[full snippet](#snippet-atlanta-map) |
 | <img src="../samples/public/catalog/thumbs/chicago-map.jpg" width="120" alt=""> | **Chicago Loop map**<br>file, demo: chicago-drive<br><sub>`chicago-map`</sub> | `chicago/map/city.json` | OpenStreetMap contributors, ODbL 1.0 (attribution required: "© OpenStreetMap contributors") ([source](https://www.openstreetmap.org/copyright)) | `const map = await loadMapData(import.meta.env.BASE_URL + 'chicago/map/city.json');`<br>[full snippet](#snippet-chicago-map) |
-| <img src="../samples/public/catalog/thumbs/atlanta-map.jpg" width="120" alt=""> | **Downtown Atlanta map**<br>file, demo: atlanta-drive<br><sub>`atlanta-map`</sub> | `atlanta/map/city.json`<br>`atlanta/map/designs.json` | OpenStreetMap contributors, ODbL 1.0 (attribution required: "© OpenStreetMap contributors") ([source](https://www.openstreetmap.org/copyright)) | `const map = await loadMapData(import.meta.env.BASE_URL + 'atlanta/map/city.json');`<br>[full snippet](#snippet-atlanta-map) |
 | <img src="../samples/public/catalog/thumbs/nyc-map.jpg" width="120" alt=""> | **Midtown Manhattan map**<br>file, demo: nyc-night<br><sub>`nyc-map`</sub> | `nyc/map/city.json` | OpenStreetMap contributors, ODbL 1.0 (attribution required: "© OpenStreetMap contributors") ([source](https://www.openstreetmap.org/copyright)) | `const map = await loadMapData(import.meta.env.BASE_URL + 'nyc/map/city.json');`<br>[full snippet](#snippet-nyc-map) |
 | <img src="../samples/public/catalog/thumbs/miami-map.jpg" width="120" alt=""> | **South Beach map**<br>file, demo: miami-drive<br><sub>`miami-map`</sub> | `miami/map/city.json` | OpenStreetMap contributors, ODbL 1.0 (attribution required: "© OpenStreetMap contributors") ([source](https://www.openstreetmap.org/copyright)) | `const map = await loadMapData(import.meta.env.BASE_URL + 'miami/map/city.json');`<br>[full snippet](#snippet-miami-map) |
 
 Snippets (map data):
+
+<details id="snippet-atlanta-map"><summary><b>Atlanta map and metro routes</b> <code>atlanta-map</code></summary>
+
+Atlanta Drive uses baked OpenStreetMap streets, footprints, and the Downtown Connector. The metro.json.gz extension connects city streets with Emory, Stone Mountain, Buford Highway, and Sandy Springs. designs.json beside it, written in this repository and keyed by the map's names and positions, gives 70 real buildings of Peachtree Street and the Fairlie-Poplar district their own design (era, wall and colour, windows, ground floor, top), read by BuildingBuilder style.designs (ENGINE.md "Building designs").
+
+```js
+import { loadMapData } from '@vibe/engine/world';
+const map = await loadMapData(import.meta.env.BASE_URL + 'atlanta/map/city.json');
+```
+
+</details>
 
 <details id="snippet-chicago-map"><summary><b>Chicago Loop map</b> <code>chicago-map</code></summary>
 
@@ -3161,17 +3172,6 @@ Baked OpenStreetMap data for the engine's MapWorld, with the river and Lake Mich
 ```js
 import { loadMapData } from '@vibe/engine/world';
 const map = await loadMapData(import.meta.env.BASE_URL + 'chicago/map/city.json');
-```
-
-</details>
-
-<details id="snippet-atlanta-map"><summary><b>Downtown Atlanta map</b> <code>atlanta-map</code></summary>
-
-Baked OpenStreetMap data for the engine's MapWorld: the Atlanta drive builds downtown and the Downtown Connector, with its on-ramps and exits, from it. designs.json beside it, written in this repository and keyed by the map's names and positions, gives 70 real buildings of Peachtree Street and the Fairlie-Poplar district their own design (era, wall and colour, windows, ground floor, top), read by BuildingBuilder style.designs (ENGINE.md "Building designs").
-
-```js
-import { loadMapData } from '@vibe/engine/world';
-const map = await loadMapData(import.meta.env.BASE_URL + 'atlanta/map/city.json');
 ```
 
 </details>
@@ -3255,7 +3255,7 @@ audio.bus.unlockOnGesture();                 // starts on the first click / key
 Files under `samples/public` that are not assets:
 
 - `samples/public/catalog/`: the catalogue itself (catalog.json and the thumbnails)
-- `samples/public/atlanta/light/`: the stored light of the pilot regions (docs/LIGHT_VOLUME.md), baked from this repository's own scene by tools/checks/light-bake.mjs and fetched only with ?pilot&light: not an asset
+- `samples/public/atlanta/light/`: the stored light of the downtown districts (docs/LIGHT_VOLUME.md), baked from this repository's own scene by tools/checks/light-bake.mjs and fetched only with ?light
 - `samples/public/cities/`: the landing page's city card pictures, screenshots of the city pages written by tools/city-cards.mjs: not assets
 - `samples/public/miami/basis/`: Basis Universal transcoder (from three/examples/jsm/libs/basis, Apache-2.0): a runtime library for the KTX2 textures, not an asset
 - `samples/public/miami/textures-lite/manifest.json`: phone-tier texture manifest of the Miami drive: it lists no sets (procedural layers)

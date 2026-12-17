@@ -54,7 +54,7 @@ import { RoadNetwork, createRoadMaterial, RBIT, SolidBuf, deckTop, boxOf } from 
 import { createRoadRelief } from './RoadRelief.js';
 import { RoadPieces } from './RoadPieces.js';
 import { createWalkMaterial, walkStyle, LAWN, layoutLot, lotDetail, GroundDecals, treePits } from './Ground.js';
-import { GROUND } from './standard.js';
+import { BRIDGE, GROUND } from './standard.js';
 import { Props } from './Props.js';
 import { Roadside } from './Roadside.js';
 import { Walls, wallSite, deckCasters } from './WallKit.js';
@@ -72,7 +72,7 @@ import { Traffic } from './Traffic.js';
 import { createWaterMaterial, makeWaterNormalMap, setWaterRefraction as setMaterialRefraction, setWaterSceneTextures, updateWaterRefraction } from './Water.js';
 import { SceneCopy } from '../render/SceneCopy.js';
 import { OcclusionCuller, ChunkCuller } from '../render/Culling.js';
-import { createMemoryTrim } from '../render/Memory.js';
+import { createMemoryTrim, releaseStaticGeometry } from '../render/Memory.js';
 import { Waterfront, createGroundMaterial } from './Shore.js';
 import { replaceWithChunks, localizeMeshOrigin } from './MeshChunker.js';
 
@@ -992,6 +992,16 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
       // street-facing wall test: road / sidewalk just outside the wall
       streetAt: raster ? (x, z) => raster.any(x, z, 1.6, RBIT.ROAD | RBIT.SIDEWALK) : null,
       roadAt: raster ? (x, z) => raster.any(x, z, 0.3, RBIT.ROAD) : null,
+      // Bridge clearances are measured from the bare roof. Keep a stair bulkhead (3.6 m) or
+      // an air handler out of the girders, including along the sloping edges of a viaduct.
+      roofBlocked: this.deckHash ? (x, z, y, radius) => {
+        let blocked = false;
+        this.deckHash.forEachNear(x, z, radius, (s, t) => {
+          const gap = s.ha + (s.hb - s.ha) * t - y;
+          if (gap >= 0 && gap < BRIDGE.depth.freeway + 3.6 + radius * BRIDGE.hardGrade) blocked = true;
+        });
+        return blocked;
+      } : null,
       offset: this.offset, kit: BO.kit || null,
       // tileSize / cellSize (m): the district tiles' and the detail cells' size whatever the map's (a fixed 7 x 7 made a
       // 5 km map's tiles 770 m)
@@ -1175,7 +1185,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     if (!B) return { bytes: 0 };
     const m = this._roadMesh(B, t), g = m.geometry;
     let bytes = g.index.array.byteLength; for (const k in g.attributes) bytes += g.attributes[k].array.byteLength;
-    return { bytes, attach: () => { t.mesh = m; this.group.add(m); }, discard: () => g.dispose() };
+    return { bytes, attach: () => { t.mesh = m; this.group.add(m); this._trimTile?.(m); }, discard: () => g.dispose() };
   }
 
   /** Road tile t's mesh from its RoadBuf (its arrays its own: render/Memory.js hands them back at the upload). */
@@ -1228,6 +1238,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
       this.group.add(lod); t.objs.push(lod);
       t.lods.set(e.key, { lod, far });
     }
+    if (this._trimTile) for (const obj of t.objs) this._trimTile(obj);
     shadowTile(this.atmo, t);
   }
 
@@ -1261,6 +1272,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
         this._localizeBuildings(e.near);
         L.lod.addLevel(e.near, 0); c.near = e.near; c.lod = L; shadowTile(this.atmo, c);
         this._kitPlan(c, e.kit, L.lod); // keyed by the detail tile: a cell shared by two district tiles has a plan from each
+        this._trimTile?.(e.near);
       },
       discard: () => { if (e) disposeStreamed(e.near); },
     };
@@ -1525,6 +1537,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
    */
   _dropLoadScratch() {
     this._played = true;
+    if (this._compactColliders) this.colliders.compact(); // the game's edge walls have been added, too
     this.props.dropPlacement();
     if (this.net) this.net.dropPlan(); // the road plan but what play reads (RoadNetwork.dropPlan)
     this.raised = null;
@@ -1606,10 +1619,32 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
    * it on a world you still edit, raycast against by mesh or want to survive a lost WebGL context. Returns a system
    * ({ update(dt), sweep(), releasedBytes }): add it to the engine so streamed tiles are swept as they arrive.
    * @param {THREE.WebGLRenderer|null} [renderer]
-   * @param {{ interval?: number, minBytes?: number, filter?: (mesh: THREE.Mesh) => boolean }} [o]
+   * With dropPlacement, release the tree and map-edge layout lists once signs and street details are built.
+   * @param {{ interval?: number, minBytes?: number, filter?: (mesh: THREE.Mesh) => boolean, dropPlacement?: boolean }} [o]
    */
   trimMemory(renderer = null, o = {}) {
     if (this.net) { this.net.solid = null; this.net.walk = null; this.net.railBuf = null; this.net.tactile = null; } // build buffers: only read while load() builds the meshes
+    // On a large map the normal one-page-per-frame sweep can take tens of
+    // seconds. Compress the distant pages once at load, before the first
+    // frame. Reads reopen the original bytes, just like the streaming path.
+    const radius = this.streamOpts?.rasterRadius;
+    if (radius > 0 && this.raster?.bytes > 48 * 1024 * 1024 && this._spawn) {
+      const p = this._spawn.position;
+      this.raster.pack(p.x, p.z, radius);
+    }
+    this.verge?.pack?.();
+    if (o.dropPlacement) {
+      if (this.props?.trees) this.props.trees.placements = [];
+      if (this.edges) for (const k of ['pieces', 'houses', 'shops', 'lots', 'clumps']) this.edges[k] = [];
+      this.data.trees = [];
+      if (this._played) this.colliders.compact();
+      else this._compactColliders = true;
+    }
+    this.traffic?.trimWorkerGraph?.();
+    // A newly streamed mesh is often drawn before the next periodic
+    // sweep. Register onUpload before its first draw, while it still has
+    // a chance to release the static arrays.
+    this._trimTile = root => releaseStaticGeometry(root, o);
     return createMemoryTrim(this.group, { renderer: renderer || this.renderer || null, ...o });
   }
 
@@ -1714,16 +1749,34 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
   }
 
   /**
-   * Tyre surface at (x,z) for the vehicle physics (PhysicsWorld.setSurfaceProvider contract): grip and rolling-
+   * Deck at a contact height, or null under the bridge. Match the drawn surface and the short
+   * edges used by getGroundHeight. The default tolerance covers suspension travel at a step.
+   * Read-only segment with a centre line, direction and street name, even after dropPlan().
+   */
+  deckAt(x, z, y, tolerance = 0.35) {
+    if (!this.deckHash || !Number.isFinite(y)) return null;
+    let best = null, distance = Infinity;
+    this.deckHash.forEachNear(x, z, DECK_EDGE, (s, t, lat, d) => {
+      const h = s.q ? deckTop(s, x, z) : NaN;
+      if (Number.isNaN(h) && Math.abs(lat) > s.hw && d > Math.abs(lat) + 1e-3) return;
+      const top = Number.isNaN(h) ? s.ha + (s.hb - s.ha) * t : h;
+      if (Math.abs(top - y) <= tolerance && d < distance) { best = s; distance = d; }
+    });
+    return best;
+  }
+
+  /**
+   * Tyre surface at (x,z) and optional wheel contact height y (PhysicsWorld.setSurfaceProvider): grip and rolling-
    * resistance multipliers + tag. Asphalt 1/1, sidewalk paving, park grass, bare ground, and the bay: water is
    * not a road (almost no grip, enormous drag), so a car that drives into it bogs down and needs its thrusters.
    */
-  surfaceAt(x, z, out) {
+  surfaceAt(x, z, out, y = undefined) {
     out.mu = 1; out.crr = 1; out.tag = 'asphalt';
     if (!Number.isFinite(x) || !Number.isFinite(z)) return out;
+    if (this.deckAt(x, z, y)) return out;
     if (!this.isLand(x, z)) {
-      let deck = false; // a bridge deck over the water is a road
-      if (this.deckHash) this.deckHash.forEachNear(x, z, 0, () => { deck = true; });
+      let deck = false; // preserve a 2D lookup over water for callers without a contact height
+      if (!Number.isFinite(y) && this.deckHash) this.deckHash.forEachNear(x, z, 0, () => { deck = true; });
       if (deck) return out;
       out.mu = SURFACES.water.mu; out.crr = SURFACES.water.crr; out.tag = 'water'; return out;
     }

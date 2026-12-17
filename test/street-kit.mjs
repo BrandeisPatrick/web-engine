@@ -108,6 +108,24 @@ function offRoad(city, w) {
 for (const { city, map } of mapCities(['atlanta', 'nyc', 'chicago', 'miami'])) {
   const name = city === 'nyc' ? 'new-york' : city;
   const w = await build(map, { kit, city: name }), P = w.props, r = w.raster, net = w.net;
+  if (city === 'atlanta') {
+    // Every visible sign keeps its own front, back and glow across long teleports and a return.
+    const m = P.panelMesh, U = m.geometry.attributes, n = m.instanceMatrix.count;
+    const record = i => [m.instanceMatrix, U.aUvA, U.aUvB, U.aGlow].map(a =>
+      a.array.subarray(i * a.itemSize, (i + 1) * a.itemSize).join(',')).join('/');
+    const all = Array.from({ length: n }, (_, i) => ({
+      x: m.instanceMatrix.array[16 * i + 12], z: m.instanceMatrix.array[16 * i + 14], key: record(i),
+    }));
+    let valid = true;
+    for (const i of [0, n >> 1, n - 1, 0]) {
+      const { x, z } = all[i];
+      P.updateCulling(1, new THREE.Vector3(x, 2, z));
+      const shown = new Set(Array.from({ length: m.count }, (_, j) => record(j)));
+      valid &&= m.count < n && all.every(p =>
+        Math.hypot(p.x - x, p.z - z) > m.material.userData.u.uCull.value || shown.has(p.key));
+    }
+    check(city + ': sign panels keep their faces after a district change', valid);
+  }
   const zones = crossingZones(net);
   const extra = P.counts.streetKit || {};
   log(`-- ${city}: ${P.counts.furnitureInstances} instances, kit added ${JSON.stringify(extra)}`);

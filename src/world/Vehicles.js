@@ -420,7 +420,7 @@ function wheel(B, x, z, r, w, side, style, lod) {
   const prof = lod
     ? [[r, -0.45 * w], [r, 0.4 * w], [0.66 * r, 0.5 * w], [0, 0.44 * w]]
     : [[r, -0.45 * w], [r, 0.38 * w], [0.9 * r, 0.5 * w], [0.64 * r, 0.47 * w], [0.2 * r, 0.4 * w], [0, 0.42 * w]];
-  const rimM = style === 'chrome' ? VM.chrome : style === 'steel' ? VM.steelRim : style === 'truck' ? VM.steelRim : VM.rim;
+  const rimM = style === 'chrome' ? VM.chrome : style === 'steel' || style === 'truck' ? VM.steelRim : style === 'dark' ? VM.rimDark : VM.rim;
   const spokes = style === 'steel' ? 0 : style === 'truck' ? 2 : 1;
   const mat = (j, i) => {
     if (lod) return j < 2 ? VM.tyre : rimM;
@@ -526,7 +526,7 @@ function buildCar(B, s, lod) {
   const fw = planF(0) * hwMax;
   if (!lod) {
     const gy = lerp(y0, yTopF, 0.62);
-    B.box(0, gy, z0 - 0.006, Math.min(0.75, fw * 0.85), (yTopF - y0) * 0.36, 0.03, VM.grille);
+    if (!s.electric) B.box(0, gy, z0 - 0.006, Math.min(0.75, fw * 0.85), (yTopF - y0) * 0.36, 0.03, VM.grille);
     B.box(0, lerp(y0, yTopF, 0.17), z0 - 0.004, fw * 1.25, (yTopF - y0) * 0.2, 0.03, VM.trim);
     B.box(0, lerp(y0, yTopF, 0.3), z0 - 0.012, 0.305, 0.152, 0.012, VM.plate);
     const yr = lerp(secs[S].yb, topF(1), 0.62);
@@ -1195,7 +1195,7 @@ function wheelHD(s, side, lo = false) {
     if (id === 2) return [-ang * 2 * side, 1 - clamp((rho - rimR) / (r - rimR), 0, 1), 2];
     return [ang * 6, rho * 12, 6];
   };
-  const rimM = style === 'chrome' ? VM.chrome : style === 'steel' ? VM.steelRim : HM.alloy;
+  const rimM = style === 'chrome' ? VM.chrome : style === 'steel' ? VM.steelRim : style === 'dark' ? VM.rimDark : HM.alloy;
   // lathe around X: prof [[rho, a]], ring angles angs, rmod(j, i, rho) -> rho, mat(j, i) -> material
   const lx = (prof, angs, mat, rmod = null) => {
     const np = prof.length, sn = [];
@@ -1442,7 +1442,7 @@ function buildCarHD(s, lo = false) {
       case 'A': case 'B1': return s.cladding ? VM.trim : bumper ? VM.trim : paint;
       case 'DB': return a.door && b.door ? HM.seam : s.cladding ? VM.trim : paint;
       case 'B1b': return s.cladding ? VM.trim : paint;
-      case 'RS': return Math.min(a.rsOn, b.rsOn) > 0.5 ? VM.trim : paint;
+      case 'RS': return !s.electric && Math.min(a.rsOn, b.rsOn) > 0.5 ? VM.trim : paint;
       case 'BT': return a.bump && b.bump ? HM.seam : paint;
       case 'HG': return a.hood && b.hood ? HM.seam : paint;
       case 'Ds': if (kmin > 0.5 && region !== 'nose' && region !== 'tail') { const g = inSide(f); if (g === 1) return HM.rubber; } return paint;
@@ -1452,6 +1452,7 @@ function buildCarHD(s, lo = false) {
       case 'Fs': if (kmin > 0.5 && region !== 'nose' && region !== 'tail' && inSide(f)) return HM.rubber; return paint;
       case 'Gf': return (region === 'ws' || region === 'rw') && kmin > 0.03 ? HM.frit : paint;
       case 'G':
+        if (s.panorama && region === 'roof') return VM.glass;
         if ((region === 'ws' || region === 'rw') && kmin > 0.03) {
           const e = region === 'ws' ? z < F(Z.cowl) + 0.03 || z > F(Z.roofF) - 0.025 : z < F(Z.roofR) + 0.025 || z > F(Z.deck) - 0.03;
           return e ? HM.frit : HM.glass;
@@ -1593,7 +1594,7 @@ function buildCarHD(s, lo = false) {
     plate(B, 0, R.plateY, zb + 0.004, 1);
   } else plate(B, 0, R.plateY, zr + 0.012, 1);
   // bumpers with depth: a bar rounded along its length (profile in Y-Z), proud of the panel, rubbing strip on its face
-  const bumpM = s.cladding ? VM.trim : liv ? VM.black : VM.paint;
+  const bumpM = s.cladding && !s.electric ? VM.trim : liv ? VM.black : VM.paint;
   const bar = (x0, x1, y0, y1, za, zb, r, m) => {
     const T = new PartBuilder();
     roundedBox(T, za, zb, y0, y1, x0, x1, r, m, { seg: lo ? 2 : 4 }); // built with X and Z swapped ...
@@ -1601,7 +1602,7 @@ function buildCarHD(s, lo = false) {
   };
   if (!R.bed) {
     bar(-xeR - 0.012, xeR + 0.012, yloR - 0.02, lay.yBtR - 0.006, zr - 0.05, zr + 0.045, 0.035, bumpM);
-    B.box(0, lay.yRsR, zr + 0.049, 2 * (xeR - 0.03), 0.035, 0.008, VM.trim);
+    if (!s.electric) B.box(0, lay.yRsR, zr + 0.049, 2 * (xeR - 0.03), 0.035, 0.008, VM.trim);
     { // the tail lamps' light spilling on the bumper top: a faint glow strongest under each lamp's middle
       const yT = lay.yBtR - 0.006 + 0.0012, sp = (k) => ({ ...bumpM, lamp: k }), mC = sp(2.4), mE = sp(2.49);
       for (const sd of [-1, 1]) {
@@ -1616,7 +1617,7 @@ function buildCarHD(s, lo = false) {
   let hy1 = Math.min(ringYAt(ringF, hx1), ringYAt(ringF, hx0)) - 0.026, hy0 = yBtF + 0.016;
   if (hy1 - hy0 < 0.07) hy0 = hy1 - 0.07;
   const headL = rrect(hx0, hy0, hx1, hy1, 0.012), gx = hx0 - 0.03, grille = rrect(-gx, hy0 + 0.006, gx, hy1 - 0.004, 0.012);
-  planar(B, ringF, zf, -1, [mirrorX(headL), headL, grille], panelMat(yBtF, yloF));
+  planar(B, ringF, zf, -1, s.electric ? [mirrorX(headL), headL] : [mirrorX(headL), headL, grille], panelMat(yBtF, yloF));
   void tailL;
   for (const sd of [-1, 1]) {
     const poly = sd > 0 ? headL : mirrorX(headL);
@@ -1633,7 +1634,7 @@ function buildCarHD(s, lo = false) {
     }
     if (!lo) planar(G, poly, zf - 0.0015, -1, [], (cy, cx) => (Math.abs(cx) > xa ? HM.lensAmber : HM.lensHead));
   }
-  { // grille: pocket, chrome surround, horizontal slats, centre bar
+  if (!s.electric) { // grille: pocket, chrome surround, horizontal slats, centre bar
     const zb = pocketWalls(B, grille, zf, -1, 0.05, HM.housing);
     planar(B, grille, zb, -1, [], HM.housing);
     const gy0 = hy0 + 0.006, gy1 = hy1 - 0.004, ns = lo ? 4 : Math.max(3, Math.round((gy1 - gy0) / 0.02));
@@ -1645,10 +1646,21 @@ function buildCarHD(s, lo = false) {
   }
   bar(-xeF - 0.012, xeF + 0.012, yloF - 0.025, yBtF - 0.006, zf - 0.05, zf + 0.05, 0.035, bumpM);
   B.box(0, yloF - 0.032, zf - 0.02, 2 * (xeF - 0.1), 0.026, 0.07, VM.trim); // air dam lip
-  B.box(0, lay.yRsF, zf - 0.054, 2 * (xeF - 0.03), 0.035, 0.008, VM.trim);
-  const fpY = yBtF - 0.03;
-  B.box(0, fpY, zf - 0.054, 0.33, 0.17, 0.008, VM.trim);
-  plate(B, 0, fpY, zf - 0.06, -1);
+  if (s.electric) {
+    // A closed nose with a low cooling slot and a narrow running light.
+    const y = yloF + 0.041;
+    B.box(0, y, zf - 0.051, 1.22, 0.086, 0.01, VM.trimGloss);
+    for (const sd of [-1, 1]) {
+      B.box(sd * 0.64, y + 0.017, zf - 0.051, 0.113, 0.062, 0.009, VM.trimGloss, { roll: sd * 0.51 });
+      B.box(sd * (hx0 + hx1) / 2, hy1 - 0.004, zf - 0.008, hx1 - hx0 + 0.038, 0.026, 0.015, VM.head);
+      B.box(sd * (hx0 - 0.01), hy1 - 0.022, zf - 0.009, 0.018, 0.053, 0.013, VM.head, { roll: sd * 0.39 });
+    }
+  } else {
+    B.box(0, lay.yRsF, zf - 0.054, 2 * (xeF - 0.03), 0.035, 0.008, VM.trim);
+    const fpY = yBtF - 0.03;
+    B.box(0, fpY, zf - 0.054, 0.33, 0.17, 0.008, VM.trim);
+    plate(B, 0, fpY, zf - 0.06, -1);
+  }
   // side markers (front amber / rear red) on the bumper corners
   for (const [zc, m, d] of [[zA + 0.09, HM.amberCell, -1], [zB - 0.09, HM.tailCell, 1]]) {
     const y = (d < 0 ? yBtF : lay.yBtR) - 0.045, sc = secF(st(zc)), sc2 = secF(st(zc + 0.02)), p = sideAt(sc, y), p2 = sideAt(sc2, y);
@@ -1691,7 +1703,7 @@ function buildCarHD(s, lo = false) {
       B.box(x - 0.02, yw + 0.008, zw + 0.012, len * 0.85, 0.008, 0.012, VM.trim, { yaw: 0.06 });
     }
   }
-  if (!lo) { // whip antenna at the rear of the roof
+  if (!lo && !s.electric) { // whip antenna at the rear of the roof
     const fa = s.bed ? Z.roofR - 0.03 : Z.roofR - 0.06, za = F(fa), ya = topF(fa) + 0.015;
     B.box(0, ya + 0.008, za, 0.03, 0.016, 0.05, VM.trim);
     B.tube([[0, ya + 0.01, za], [0, ya + 0.33, za + 0.08], [0, ya + 0.62, za + 0.16]], [0.0035, 0.0025, 0.0018], 5, VM.trimGloss);
@@ -1761,7 +1773,8 @@ function buildCarHD(s, lo = false) {
     const xw = Math.min(hwAt(za), hwAt(zb2)) * 0.86, n = [0, -1, 0];
     B.quad([-xw, yy, za], [xw, yy, za], [xw, yy, zb2], [-xw, yy, zb2], VM.under, n);
   }
-  if (lo) B.tube([[-0.42, 0.24, zR + 0.4], [-0.42, Math.max(0.2, K.botF(1) - 0.06), zB - 0.03]], 0.03, 6, HM.exhaust);
+  if (s.electric) B.box(0, sill + 0.01, (zF + zR) / 2, s.track - 0.21, 0.07, s.WB - 2 * rA, VM.under);
+  else if (lo) B.tube([[-0.42, 0.24, zR + 0.4], [-0.42, Math.max(0.2, K.botF(1) - 0.06), zB - 0.03]], 0.03, 6, HM.exhaust);
   else { // exhaust: pipe to a transverse silencer, tail pipe under the rear bumper (left)
     const xp = -0.42, yp = 0.24, zs0 = zR + 0.15;
     B.tube([[0, yp + 0.02, zF + 0.4], [-0.05, yp, zF + 1.2], [xp + 0.1, yp, zR - 0.4], [xp, yp, zR - 0.2]], 0.026, 8, HM.exhaust);
@@ -1772,12 +1785,7 @@ function buildCarHD(s, lo = false) {
     B.lathe([[0.034, -0.03], [0.036, 0.02], [0.03, 0.022], [0.028, -0.01], [0, -0.012]], 14, (j) => (j < 3 ? VM.chrome : VM.under), Mt);
   }
   // ---- interior: floor, dash, steering wheel, seats + headrests, shelf, mirror (HD only: mid glass is opaque)
-  const pivots = {}, wheels = {}, calipers = {};
-  const wh = { 1: wheelHD(s, 1, lo), [-1]: wheelHD(s, -1, lo) };
-  for (const [nm, sd, za] of [['FL', -1, zF], ['FR', 1, zF], ['RL', -1, zR], ['RR', 1, zR]]) {
-    pivots[nm] = [sd * (s.track / 2), s.wheelR, za];
-    wheels[nm] = wh[sd].W; calipers[nm] = wh[sd].C;
-  }
+  const { pivots, wheels, calipers } = wheelSet(s, lo);
   if (lo) {
     if (!s.bed && Z.deck >= 0.95) { const fh = Z.roofR + 0.005, yh = topF(fh) + 0.02; B.box(0, yh - 0.01, F(fh) + 0.0305, 0.32, 0.03, 0.03, VM.tail); }
     return { B, G, I, wheels, calipers, pivots };
@@ -2015,6 +2023,48 @@ export function registerVehicleType(type, spec, build) {
   for (const c of [_cache, _hdCache]) for (const k of [...c.keys()]) if (k.startsWith(`${type}:`)) c.delete(k);
 }
 
+function wheelSet(s, lo) {
+  const pivots = {}, wheels = {}, calipers = {};
+  const zF = -s.L / 2 + s.ohF, zR = zF + s.WB;
+  const wh = { 1: wheelHD(s, 1, lo), [-1]: wheelHD(s, -1, lo) };
+  for (const [nm, sd, za] of [['FL', -1, zF], ['FR', 1, zF], ['RL', -1, zR], ['RR', 1, zR]]) {
+    pivots[nm] = [sd * (s.track / 2), s.wheelR, za];
+    wheels[nm] = wh[sd].W; calipers[nm] = wh[sd].C;
+  }
+  return { pivots, wheels, calipers };
+}
+
+/**
+ * Register a variant of a procedural car. It shares the original kit's wheel
+ * pivots, far meshes, material channels and traffic limits. Use a custom body
+ * for shapes that can't be described by the kit's smooth station profiles.
+ * @param {string} type
+ * @param {'sedan'|'hatchback'|'suv'|'pickup'|'minivan'} base
+ * @param {object} changes dimensional and body profile overrides (metres)
+ * @param {(body: PartBuilder, spec: any, level: string) => void} [detail]
+ * @param {boolean} [customBody]
+ */
+export function registerCarVariant(type, base, changes, detail, customBody = false) {
+  const s = { ...BASE[base], ...changes };
+  const { L, W, H, WB, wheelR, track, ohF } = s;
+  registerVehicleType(type, { L, W, H, Hc: s.Hc ?? H, WB, wheelR, track, ohF }, level => {
+    let parts;
+    if (level === 'far') {
+      const B = new PartBuilder();
+      if (customBody) {
+        const front = -L / 2 + ohF;
+        for (const z of [front, front + WB]) for (const side of [-1, 1])
+          wheel(B, side * track / 2, z, wheelR, s.wheelW, side, s.rim, 1);
+      } else buildCar(B, s, 1);
+      parts = { B };
+    } else if (customBody) {
+      parts = { B: new TexBuilder(), G: new TexBuilder(), I: new TexBuilder(), ...wheelSet(s, level === 'mid') };
+    } else parts = buildCarHD(s, level === 'mid');
+    if (detail) detail(parts.B, s, level);
+    return parts;
+  });
+}
+
 /**
  * HD car as separate geometries for a drivable / hero car (built fresh on every call, not cached: the caller owns
  * them; packed and indexed like the 'hd' level):
@@ -2055,7 +2105,7 @@ const PALETTES = {
   ],
   taxi: [[0.7, [0xf2b705, 0xf5c518]], [0.15, [0x2e7d4f]], [0.1, [0xc8202a]], [0.05, [0xeeeeea]]],
   truck: [[0.68, [0xf2f2f0, 0xe9eae8]], [0.08, [0xc8102e]], [0.08, [0x1f4e9a]], [0.07, [0xd8d9db]], [0.05, [0xf2b705]], [0.04, [0x0f5a2c]]],
-  bus: [[1, [0xffffff]]], police: [[1, [0xffffff]]],
+  bus: [[1, [0xffffff]]], police: [[1, [0xffffff]]], white: [[1, [0xf7f9fa]]],
 };
 /** Realistic paint colour into `out` (linear THREE.Color). rnd: () => [0,1). */
 export function pickVehicleColor(rnd, kind = 'car', out = new THREE.Color()) {

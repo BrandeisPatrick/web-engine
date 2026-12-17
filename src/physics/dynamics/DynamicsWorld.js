@@ -69,7 +69,7 @@
 //                                      the body's kind, 'rigid' by default) of the alive non-static bodies within r
 //                                      of (x, z) in XZ; `colliderProvider` is the same as a stable bound function
 //                                      (marked fn[DYN_RECORD] = true). Attach with it OR with bridge.js, not both
-//   getGroundHeight(x, z, y), surfaceAt(x, z, out)   passthrough to physics (0 / { mu: 1, crr: 1, tag: null } without)
+//   getGroundHeight(x, z, y), surfaceAt(x, z, out, y?)   passthrough to physics (0 / { mu: 1, crr: 1, tag: null } without)
 //   debugLines(out, max, opts?, colors?) -> count   (debug.js writeDebugLines)
 //   serialize() -> { version, desc, time, stepCount, bodies, shapes, joints, narrowphase, friction, events
 //                    (, particles, solvers: [{ name, data }] when the world has particles) }
@@ -2104,8 +2104,8 @@ export class DynamicsWorld {
   getGroundHeight(x, z, y) { return this.physics ? this.physics.groundHeight(x, z, y) : 0; }
 
   /** Surface multipliers from the PhysicsWorld (defaults without one). */
-  surfaceAt(x, z, out = { mu: 1, crr: 1, tag: null }) {
-    if (this.physics) return this.physics.surfaceAt(x, z, out);
+  surfaceAt(x, z, out = { mu: 1, crr: 1, tag: null }, y = undefined) {
+    if (this.physics) return this.physics.surfaceAt(x, z, out, y);
     out.mu = 1; out.crr = 1; out.tag = null;
     return out;
   }

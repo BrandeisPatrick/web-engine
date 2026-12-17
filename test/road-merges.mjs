@@ -3,7 +3,10 @@
 // RoadNetwork in Node on the ground and on decks: the extra lanes and tapers, the gores, no junction box, continuous
 // edges, deck heights and barriers, and traffic on the new geometry (TrafficSim).
 import fs from 'node:fs';
-import { RoadNetwork } from '../src/world/RoadNetwork.js';
+import { Vector3 } from 'three';
+import { PhysicsWorld, VehicleController } from '@vibe/engine/physics';
+import { MapWorld, SURFACES } from '../src/world/MapWorld.js';
+import { RoadNetwork, RBIT } from '../src/world/RoadNetwork.js';
 import { profileAt, MERGE_AUX, MERGE_TAPER, EXIT_AUX, EXIT_TAPER, LANE_TAPER, GORE_W } from '../src/world/RoadMerges.js';
 import { TrafficSim, POSE_STRIDE } from '../src/world/TrafficSim.js';
 
@@ -84,6 +87,31 @@ for (let v = 0; v < S2.n; v++) {
 }
 check('deck: no barrier inside the gore (only across its wide end)', inGore === 0, `${inGore} barrier vertices`);
 check('deck: no end cap where the ramps join', D.on.joined[1] && D.off.joined[0]);
+
+// Same horizontal position, different levels. A grass verge (or water) under an elevated road
+// must not change the engine's rolling resistance or the sound of tyres on the deck.
+{
+  const w = Object.assign(Object.create(MapWorld.prototype), {
+    net: D.net, deckHash: D.net.deckHash, waterLevel: 0, isLand: () => true,
+    raster: { get: () => RBIT.PARK }, queryColliders: () => [],
+  });
+  const physics = PhysicsWorld.fromWorld(w, { deckStep: 0.35 });
+  const top = physics.groundHeight(0, 100);
+  check('deck: the fixture has two drivable levels', top > 3 && physics.groundHeight(0, 100, 0) === 0);
+  const deck = w.deckAt(0, 100, top);
+  check('deck: a street name and direction apply only on the correct level',
+    deck?.name === 'Test Freeway' && deck.oneWay && !w.deckAt(0, 100, 0));
+  for (const [y, expected] of [[top, SURFACES.asphalt], [0, SURFACES.grass]]) {
+    const car = new VehicleController();
+    car.reset(new Vector3(0, y, 100), 0, physics);
+    car.step(1 / 120, {}, physics);
+    check('deck: all four tyres on ' + expected.tag,
+      car.wheels.every(t => t.contact && t.tag === expected.tag && t.mu === expected.mu && t.crr === expected.crr));
+  }
+  w.isLand = () => false;
+  check('deck: water remains below the asphalt', physics.surfaceAt(0, 100, {}, 0).tag === 'water' &&
+    physics.surfaceAt(0, 100, {}, top).tag === 'asphalt' && physics.surfaceAt(0, 100).tag === 'asphalt');
+}
 
 // ---- traffic on the new geometry
 for (const [label, N] of [['ground', G], ['deck', D]]) {

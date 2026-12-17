@@ -176,6 +176,9 @@ export class StreetModels {
       batch.castShadow = !pass && this.desk; batch.receiveShadow = !pass;
       if (pass) batch.renderOrder = 2;
       for (const g of ids.keys()) ids.set(g, batch.addGeometry(g));
+      // Every source already has both bounds. After upload this batch
+      // only updates the visibility of its placements.
+      batch.geometry.userData.ownArrays = true;
       for (const { g, matrix, distance } of pieces) {
         const id = batch.addInstance(ids.get(g)), c = g.boundingSphere.center.clone().applyMatrix4(matrix);
         batch.setMatrixAt(id, matrix);

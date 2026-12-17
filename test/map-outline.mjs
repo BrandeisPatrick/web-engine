@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import * as THREE from 'three';
 import { Raster, PagedRaster, VehicleController, ROAD_CAR_SPEC } from '../src/physics/index.js';
 import { MapWorld, prepareMapData, outerBake, signedArea } from '../src/world/index.js';
+import { BuildingHeights } from '../src/world/Buildings.js';
 
 let failures = 0;
 const check = (name, ok, detail = '') => { if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail !== '' ? `  (${detail})` : ''}`); };
@@ -46,6 +47,39 @@ const fixture = () => JSON.parse(fs.readFileSync(new URL('./fixtures/map-outline
   P.fillPolygon([[[-10, -10], [2100, -10], [2100, 2100], [-10, 2100]]], 3);
   check('PagedRaster: only the kept pages are allocated', P.pages.filter(Boolean).length === 1 && P.bytes === 512 * 512, `${P.pages.filter(Boolean).length} of ${P.pages.length} pages`);
   check('PagedRaster: an unallocated page reads 0 (get, row) and -1 (at), and drops writes', P.get(100, 100) === 3 && P.get(1000, 1000) === 0 && P.at(1000, 1000) === -1 && P.at(-5, 5) === -1 && !P.any(1000, 1000, 5, 3) && P.has(3) && P.row(100, new Uint8Array(2048).fill(9)).every((v, i) => v === (i < 512 ? 3 : 0)));
+}
+
+// Sparse building heights must give the dense raster's exact shadow samples,
+// including a courtyard, overlaps and the unallocated gap between districts.
+{
+  const square = (x, z, d) => [[x,z],[x+d,z],[x+d,z+d],[x,z+d]];
+  const fps = [
+    { outer: square(0,0,94), holes: [square(40,40,30)], h: 4.6, mh: 0, base: 2.3 },
+    { outer: square(75,50,18), holes: [], h: 12, mh: 0, base: -1.5 },
+    { outer: square(1900,1400,20), holes: [], h: 3, mh: 0, base: -3.1 },
+  ];
+  const sparse = new BuildingHeights(fps), ref = new Raster(-2,-2,1922,1422,2);
+  ref.data = new Int16Array(ref.data.length).fill(-32768);
+  for (const f of fps) ref.fillPolygon([f.outer, ...f.holes], Math.round((f.h + f.base) * 10), 'max');
+  let bad = 0;
+  for (let k = 0; k < ref.data.length; k++) {
+    const t = sparse.top((k % ref.w) * 2 - 1, Math.floor(k / ref.w) * 2 - 1);
+    if (t !== (ref.data[k] === -32768 ? -Infinity : ref.data[k] / 10)) bad++;
+  }
+  check('Sparse building tops match the dense height field', !bad && sparse.R.bytes < ref.data.byteLength / 10);
+}
+
+// An outer corridor can loop back around unmapped ground. Both orientations of
+// the inner ring give a fence inside the driveable land, facing away from the gap.
+for (const reverse of [false, true]) {
+  const hole = [[40, 40], [80, 40], [80, 80], [40, 80]];
+  const d = { roads: [], bounds: { minX: 0, minZ: 0, maxX: 120, maxZ: 120 },
+    charted: [[[0, 0], [120, 0], [120, 120], [0, 120]]], chartHoles: [reverse ? hole.reverse() : hole] };
+  const c = prepareMapData(d, { at: { x: 10, z: 20 } }).charted;
+  check('loop: gap moves with the spawn', !c.has(50, 40) && c.has(20, 40) && c.edge(20, 40) === 10);
+  check('loop: a page entirely in a gap is skipped', !c.touches(34, 25, 60, 45) && c.touches(25, 25, 34, 35));
+  check('loop: the wall faces the road on the left of the gap', c.walls(6).some(b =>
+    Math.abs(b[0] - 24) < 1 && b[4] <= 40 && b[5] >= 40 && b[6] < -0.99));
 }
 
 // ---- prepareMapData: the v2 fields in the world frame; a v1 map is charted over its bounds

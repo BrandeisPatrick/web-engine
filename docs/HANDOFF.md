@@ -1,8 +1,9 @@
-# Hand-off: the pilot region
+# Atlanta Drive handoff
 
-**Integration update, 16 December 2026.** The six branches now run together in a local preview.
-See [PILOT.md](PILOT.md) for the two starts and the [lighting study](stories/15-street-light.md) for the
-remaining experiment. The dated handoff below records the starting point. No release or deployment is implied.
+**17 December 2026.** Atlanta now loads the full street network on the main route.
+See [Metro Atlanta](ATLANTA_METRO.md) for controls, map provenance, routing, traffic,
+audio and local build checks. The original handoff below is historical. Its branch
+integration tasks and preview flags have been superseded.
 
 ## Original handoff
 

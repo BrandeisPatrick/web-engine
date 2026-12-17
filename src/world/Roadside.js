@@ -653,7 +653,11 @@ function destination(net, Rr, freeway, of) {
 
 // ------------------------------------------------------------------ sign faces (a canvas atlas)
 const GREEN = '#0b6b3c', ABBR = { Street: 'St', Avenue: 'Ave', Boulevard: 'Blvd', Drive: 'Dr', Road: 'Rd', Parkway: 'Pkwy', Place: 'Pl', Expressway: 'Expy', Northeast: 'NE', Northwest: 'NW', Southeast: 'SE', Southwest: 'SW' };
-const shortName = (n) => String(n || '').split(/\s+/).map((w, i, a) => (ABBR[w] || (i > 0 && i === a.length - 1 && /^(North|South|East|West)$/.test(w) ? w[0] : w))).join(' ');
+const shortName = (n) => String(n || '').split(/\s+/).map((w, i, a) => {
+  if (i === 0 && w === 'Boulevard') return w; // Atlanta's Boulevard SE is a street name in its own right
+  if (i > 0 && i === a.length - 1 && /^(North|South|East|West)$/.test(w)) return w[0];
+  return ABBR[w] || w;
+}).join(' ');
 function arrow(ctx, x, y, s, ang) { // a thick arrow pointing at angle ang (0 up, + clockwise)
   ctx.save(); ctx.translate(x, y); ctx.rotate(ang); ctx.beginPath();
   ctx.moveTo(0, -s); ctx.lineTo(s * 0.6, -s * 0.25); ctx.lineTo(s * 0.2, -s * 0.25); ctx.lineTo(s * 0.2, s); ctx.lineTo(-s * 0.2, s); ctx.lineTo(-s * 0.2, -s * 0.25); ctx.lineTo(-s * 0.6, -s * 0.25);

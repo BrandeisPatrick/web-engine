@@ -80,8 +80,8 @@ export const FLEET = [
  */
 export const CITY_TRAFFIC = {
   'atlanta-drive': {
-    desktop: { density: { freeway: 4, street: 2.5 }, area: { recycleRadius: 340, spawnRadius: 270 }, far: { spacing: 280, max: 180 } },
-    mobile: { density: { freeway: 2, street: 1.2 }, area: { recycleRadius: 260, spawnRadius: 200 }, far: { spacing: 300, max: 100 } },
+    desktop: { density: { freeway: 4, street: 2.5 }, area: { recycleRadius: 340, spawnRadius: 270, minCars: 16, anticipate: true, populateOnJump: true }, far: { spacing: 280, max: 180 } },
+    mobile: { density: { freeway: 2, street: 1.2 }, area: { recycleRadius: 260, spawnRadius: 200, minCars: 9, anticipate: true, populateOnJump: true }, far: { spacing: 300, max: 100 } },
   },
 };
 

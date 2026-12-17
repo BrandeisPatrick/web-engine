@@ -386,14 +386,15 @@ export class Engine {
    * Draw frames and let the GPU finish them before the loop starts (see "Start-up" in the header). Call it after the
    * scene, the camera and renderFn are set up and the canvas has its final size, while a loading screen covers the
    * page; then start() and hide the loading screen.
-   * @param {{ frames?: number, systems?: boolean, timeout?: number, compile?: boolean, states?: Array<() => (void | (() => void))> }} [o]
+   * @param {{ frames?: number, systems?: boolean, timeout?: number, compile?: boolean, waitForGPU?: boolean, states?: Array<() => (void | (() => void))> }} [o]
    *   frames: warm frames (default 4); systems: run the systems' per-frame phases at dt 0 before each render (default
    *   true; false: renderFn only); timeout: ms for each wait (compile, GPU fence; default 15000); compile:
    *   the precompile first (default true); states: functions that switch on a state play reaches and return its undo,
-   *   compiled under the loading screen too (header "Start-up")
+   *   compiled under the loading screen too (header "Start-up"). Set waitForGPU to false only for an
+   *   intermediate batch. The final warm-up on this context waits for all previous draws.
    * @returns {Promise<{ frames: number, ms: number, compileMs: number, fence: 'signaled' | 'timeout' | 'none' | 'lost', lost: boolean }>}
    */
-  async warmUp({ frames = 4, systems = true, timeout = 15000, compile = true, states = [] } = {}) {
+  async warmUp({ frames = 4, systems = true, timeout = 15000, compile = true, waitForGPU = true, states = [] } = {}) {
     const R = this.renderer, gl = R.getContext(), t0 = now();
     const out = { frames: 0, ms: 0, compileMs: 0, fence: 'none', lost: false };
     const lost = () => {
@@ -429,7 +430,8 @@ export class Engine {
       await sleep(0);
       if (lost()) return out;
     }
-    if (typeof gl.fenceSync === 'function') {
+    if (!waitForGPU) gl.flush();
+    else if (typeof gl.fenceSync === 'function') {
       const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       gl.flush();
       const tf = now();

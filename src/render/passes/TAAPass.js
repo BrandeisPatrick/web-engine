@@ -24,7 +24,7 @@
 // Output: history[cur] of a ping-pong pair (rgb = resolved scene-linear HDR, a = linear depth), `texture`. The first
 // frame after a reset outputs the input texel unchanged (NaN / Inf written as black). needsSwap is false: the
 // composer's buffers are untouched.
-// Options (defaults): blend 0.9, clamp 'variance' | 'minmax', gamma 1, sharpen 0, filter 'catmull-rom' | 'bilinear',
+// Options (defaults): blend 0.9, motionBlend 1 (history cap at 4 px/frame), stillGamma 0 (use gamma), clamp 'variance' | 'minmax', gamma 1, sharpen 0, filter 'catmull-rom' | 'bilinear',
 // historyFormat 'rgba16f' | 'r11g11b10' (half the history traffic; no alpha, so no disocclusion test, and the 6 / 5-bit
 // mantissas freeze the 10 % update: 0.4-0.7 mean / 255 off at Canyon Run's poses; stochastic rounding traded that for
 // per-frame noise, 0.5-1.0 off, so it was dropped), and the cost knobs below. All are live properties.
@@ -401,6 +401,13 @@ function withAO(frag, up) {
 export const TAA_AO_FRAGMENT = withAO(TAA_SHADER.fragmentShader, false);
 export const TAA_UPSCALE_AO_FRAGMENT = withAO(TAA_UPSCALE_FRAGMENT, true);
 
+// Keep subpixel lights through a jitter cycle where a surface moves less than a pixel. Moving glass
+// needs a tighter clip or the previous pane bleeds across it. Velocity excludes camera jitter.
+function withStillGamma(frag) {
+  return replaceOnce('uniform float uStillGamma;\n' + frag, '* uGamma, vec3( 1e-5 )',
+    '* mix( uStillGamma, uGamma, smoothstep( 0.08, 1.1, length( vel * uRes ) ) ), vec3( 1e-5 )');
+}
+
 /** @internal `text` with `from` replaced by `to`, exactly once (a derived shader text must not silently miss its anchor). */
 export function replaceOnce(text, from, to) {
   const i = text.indexOf(from);
@@ -428,7 +435,7 @@ export class TAAPass extends Pass {
    * @param {THREE.PerspectiveCamera} camera
    * @param {import('../CameraHistory.js').CameraHistory} history
    * @param {import('../GBuffer.js').GBuffer} gbuffer velocity + normal (flags) attachments
-   * @param {object} [o] blend (0.9), clamp ('variance'), gamma (1), sharpen (0), filter ('catmull-rom'),
+   * @param {object} [o] blend (0.9), motionBlend (1), stillGamma (0), clamp ('variance'), gamma (1), sharpen (0), filter ('catmull-rom'),
    *   historyFormat ('rgba16f'), reject ('quad'), velocityFirst (false), snap (false), ao (false)
    */
   constructor(camera, history, gbuffer, o = {}) {
@@ -441,6 +448,8 @@ export class TAAPass extends Pass {
     this.blend = o.blend ?? 0.9;
     /** Variance clip box half-size in standard deviations. */
     this.gamma = o.gamma ?? 1;
+    this._stillGamma = o.stillGamma ?? 0;
+    this._motionBlend = o.motionBlend ?? 1;
     /** Sharpening of the current sample (0 = off). */
     this.sharpen = o.sharpen ?? 0;
     this._clamp = check(o.clamp ?? 'variance', TAA_CLAMPS, 'clamp');
@@ -485,7 +494,7 @@ export class TAAPass extends Pass {
         uReproj: hu.uReproj, uJitter: hu.uJitter, // CameraHistory's own uniform objects
         uInvVPw: { value: new THREE.Vector4() },
         uWeights: { value: new Float32Array(9) },
-        uBlend: { value: 0.9 }, uGamma: { value: 1 }, uSharpen: { value: 0 }, uFresh: { value: 1 },
+        uBlend: { value: 0.9 }, uGamma: { value: 1 }, uStillGamma: { value: 0 }, uMotionBlend: { value: 1 }, uSharpen: { value: 0 }, uFresh: { value: 1 },
         uNear: { value: 0.1 }, uFar: { value: 1000 },
         uRes: { value: new THREE.Vector2(1, 1) },
         uInRes: { value: new THREE.Vector2(1, 1) }, uUp: { value: new THREE.Vector3(1, 1, 1) }, // TAA_UPSCALE only
@@ -497,6 +506,7 @@ export class TAAPass extends Pass {
       fragmentShader: TAA_SHADER.fragmentShader,
       blending: THREE.NoBlending, depthTest: false, depthWrite: false,
     });
+    this._syncText();
     this._syncDefines();
     this._quad = new FullScreenQuad(this.material);
   }
@@ -504,6 +514,20 @@ export class TAAPass extends Pass {
   /** The resolved colour of the last render (scene-linear HDR; alpha = linear depth with the 'rgba16f' history). */
   get texture() { return this._rt[this._cur].texture; }
 
+  /** Upper limit on history weight in motion. One keeps the regular blend. */
+  get motionBlend() { return this._motionBlend; }
+  set motionBlend(v) {
+    const change = (v < 1) !== (this._motionBlend < 1);
+    this._motionBlend = v;
+    if (change) { this._syncText(); this.material.needsUpdate = true; }
+  }
+  /** Variance width at rest. Zero keeps gamma at every velocity. */
+  get stillGamma() { return this._stillGamma; }
+  set stillGamma(v) {
+    const change = (v > 0) !== (this._stillGamma > 0);
+    this._stillGamma = v;
+    if (change) { this._syncText(); this.material.needsUpdate = true; }
+  }
   /** 'variance' | 'minmax' */
   get clamp() { return this._clamp; }
   set clamp(v) { this._clamp = check(v, TAA_CLAMPS, 'clamp'); this._syncDefines(); }
@@ -572,7 +596,13 @@ export class TAAPass extends Pass {
 
   _syncText() {
     const up = this._inW > 0, ao = this._aoOn;
-    this.material.fragmentShader = up ? (ao ? TAA_UPSCALE_AO_FRAGMENT : TAA_UPSCALE_FRAGMENT) : (ao ? TAA_AO_FRAGMENT : TAA_SHADER.fragmentShader);
+    const frag = up ? (ao ? TAA_UPSCALE_AO_FRAGMENT : TAA_UPSCALE_FRAGMENT) : (ao ? TAA_AO_FRAGMENT : TAA_SHADER.fragmentShader);
+    const resolved = this._stillGamma > 0 ? withStillGamma(frag) : frag;
+    // Release stale panes before they streak into the next window. Apply
+    // the cap before rejection so a disocclusion still discards all history.
+    this.material.fragmentShader = this._motionBlend >= 1 ? resolved : replaceOnce(
+      'uniform float uMotionBlend;\n' + resolved, 'float a = uBlend;',
+      'float a = mix( uBlend, min( uBlend, uMotionBlend ), smoothstep( 0.3, 4.0, length( vel * uRes ) ) );');
   }
 
   render(renderer, writeBuffer, readBuffer) {
@@ -603,7 +633,9 @@ export class TAAPass extends Pass {
     // widens with the internal pixel (gamma / sqrt(k)), the reconstruction window is in internal px (see the header)
     const k = this._density;
     u.uBlend.value = k < 1 ? 1 - (1 - this.blend) * k : this.blend;
+    u.uMotionBlend.value = k < 1 ? 1 - (1 - this.motionBlend) * k : this.motionBlend;
     u.uGamma.value = k < 1 ? this.gamma / Math.sqrt(k) : this.gamma;
+    u.uStillGamma.value = k < 1 ? this.stillGamma / Math.sqrt(k) : this.stillGamma;
     u.uSharpen.value = this.sharpen;
     u.uNear.value = cam.near; u.uFar.value = cam.far;
     const iv = h.uniforms.uInvViewProj.value.elements;
