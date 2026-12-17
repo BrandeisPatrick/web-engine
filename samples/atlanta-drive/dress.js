@@ -99,6 +99,29 @@ export function prepareAtlanta(map) {
       approach.p = approach.p.slice(0, i + 1);
       approach.x = xs.filter((j) => j <= i);
     }
+    // The public footprint spans two decks of different heights. Recess
+    // its west wall one bay so the shop fits under the northbound deck
+    // without putting a roof through the lower southbound passing lane.
+    const depot = map.buildings?.find(b => b.n === 'Atlanta Streetcar Maintenance Facility');
+    if (depot?.p.length === 4 && key(depot.p[0]) === '1103,590') {
+      for (const [west, east] of [[0, 1], [3, 2]]) {
+        const a = depot.p[west], b = depot.p[east];
+        depot.p[west] = [a[0] + (b[0] - a[0]) / 4, a[1] + (b[1] - a[1]) / 4];
+      }
+    }
+    // The fitted width dropped both shoulders halfway up Dobbs. Carry the
+    // approach width across it, and match the six-lane spans to the Fort
+    // exit. Continue the five-lane approach over Edgewood, leaving the
+    // following merge alone so the ramp has room for its edge posts.
+    const widths = new Map([
+      ['1077,313', 22.5], ['1082,349', 22.5], ['1096,455', 23.8],
+      ['1099,550', 20.8], ['1118,713', 23.8], ['1122,694', 23.8],
+    ]);
+    for (const r of roads) {
+      if (r.c !== 'motorway' || r.n !== 'Downtown Connector') continue;
+      const width = widths.get(key(r.p[0]));
+      if (width) r.w = width;
+    }
     // The northbound exit lands on Irwin just before Fort. Sign the through destination.
     const exit = roads.find((r) => r.c === 'motorway_link' && key(r.p[0]) === '1134,548');
     if (exit) exit.destination = 'Fort Street Northeast';

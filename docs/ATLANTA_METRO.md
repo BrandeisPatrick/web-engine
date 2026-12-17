@@ -53,6 +53,16 @@ the painted centers across the changing road width. When a lane opens or
 closes, cars enter or leave it where there is room for a vehicle. A shared
 map vertex connects the two stretches even when their centers are offset.
 
+At John Wesley Dobbs Avenue the shoulders now continue across the bridge.
+Six short map sections use fitted widths to keep transitions away from
+the barrier ends. The southbound lanes keep the same width across Edgewood
+and widen at the merge, leaving room for ramp edge posts. The streetcar shop sits
+under the higher northbound deck. Its west wall is recessed in the game
+to clear the southbound passing lane. Its height sets the profile of the
+northbound ramp. The browser test checks both road levels, the median,
+the bridge ends and the lane beside the gantry. The roadside test checks
+both feet of every gantry tower.
+
 Downtown retains its survey scale. Outside a radius of 4,250 m, radial distances
 gradually compress toward 38% of their original lengths. Lane widths, vehicles and
 floor heights stay in metres. This makes a direct cross-town drive possible within a

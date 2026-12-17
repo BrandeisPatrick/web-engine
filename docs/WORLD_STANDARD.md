@@ -603,9 +603,10 @@ What stands on and beside a freeway, placed by `src/world/Roadside.js` from the 
     - a light pole that cannot stand at its 60 m place is tried 10 and 20 m along each way, so no stretch goes dark for
       twice the spacing (rule 7).
     Text only, white on green: no route shields, no logos.
-11. **Collision.** Barrier and guardrail runs are long thin static boxes along the run (axis-aligned, so a diagonal
-    run is a staircase within 0.5 m of the line; a guardrail's steps stand back from the road by what their corners stick
-    out, so its road side is the rail's); gantry towers and light poles are a box each.
+11. **Collision.** Barrier and guardrail runs use long, thin, axis-aligned boxes. Their steps follow the line
+    within 0.5 m. A guardrail's boxes sit back from the road to keep their corners behind the face of the rail.
+    A median has traffic on both sides. Its boxes stay centered on the barrier and carry the face normal so
+    a sliding car follows the rail. Each light pole and each of the two feet of a gantry tower has its own box.
 
 ## 6. Exits, entrances and the verge
 

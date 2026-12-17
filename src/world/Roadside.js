@@ -17,7 +17,7 @@
 // never uses the near level; thin: true drops the delineators and draws everything to 70 % of the distance; reach
 // (MapWorld's, default 1) multiplies the level and draw distances.
 // Colliders (MapWorld's static ColliderGrid): runs of barrier and rail as thin axis-aligned boxes along the run
-// (kind 6), gantry towers and light poles one box each (kind 3). No guardrail where a retaining wall's foot barrier
+// (kind 6), gantry feet and light poles one box each (kind 3). No guardrail where a retaining wall's foot barrier
 // (WallKit.js, `walls`) already stands beside the carriageway. The lamp heads join the engine's lamp light pool
 // (Props.lampHeads); MapWorld keeps the engine's own lamp poles off these roads (Props skipLamps).
 //
@@ -278,7 +278,7 @@ const rot = (yaw, lx, lz) => [lx * Math.cos(yaw) + lz * Math.sin(yaw), -lx * Mat
 /**
  * Where every piece goes (pure data; MapWorld runs it through Roadside). meta: the kit's per-piece extras.
  * -> { items: [{ p, x, y, z, yaw, pitch, sz, face? }], faces: Map(key -> face spec), boxes: [[minX, minY, maxX, maxY,
- * minZ, maxZ, kind]], lamps: [[x, y, z]], spots: LooseSpot[], counts }
+ * minZ, maxZ, kind, nx?, nz?]], lamps: [[x, y, z]], spots: LooseSpot[], counts }
  * @param {import('./RoadNetwork.js').RoadNetwork} net @param {{ meta: Record<string, any>, raster?: any, raised?: { ring: number[][], minX: number, maxX: number, minZ: number, maxZ: number }[] | null, freeway?: Set<any>, thin?: boolean, walls?: { barrierAt: Function } | null, exits?: boolean, dressed?: boolean }} o
  */
 export function planRoadside(net, { meta, raster = null, raised = null, freeway = freewayRoads(net), thin = false, walls = null, exits: withExits = true, dressed = false }) {
@@ -334,19 +334,31 @@ export function planRoadside(net, { meta, raster = null, raised = null, freeway 
     // collider: the body's line in long thin boxes, each a staircase step within 0.5 m of the line. A rail faces
     // traffic on its left only: its boxes stand back by what a step's corner sticks out, so their road side is the
     // rail's (a step at an angle to the axes stood up to 1 m out into the road)
+    // A median has traffic on both sides. Keep the boxes centred, limit
+    // the corner overhang and give sliding contacts the barrier's normal.
+    const median = mid === 'median-barrier', limit = median ? 0.4 : 0.5;
     const B = [];
     for (let k = 0; k <= i1 - i0; k++) {
       const i = I(k), [x, z] = at(ch, i, u(i) + bodyU), q = [x, z, yAt(ch, i, x, z)], p = B[B.length - 1];
-      if (p) { const dx = x - p[0], dz = z - p[1], n = Math.ceil(Math.abs(dx * dz) / (Math.hypot(dx, dz) || 1) / 0.5); for (let k = 1; k < n; k++) B.push(p.map((v, j) => v + (q[j] - v) * k / n)); }
+      if (p) { const dx = x - p[0], dz = z - p[1], n = Math.ceil(Math.abs(dx * dz) / (Math.hypot(dx, dz) || 1) / limit); for (let k = 1; k < n; k++) B.push(p.map((v, j) => v + (q[j] - v) * k / n)); }
       B.push(q);
     }
     for (let k = 0; k < B.length - 1;) {
       let j = k + 1;
-      while (j + 1 < B.length) { const dx = B[j + 1][0] - B[k][0], dz = B[j + 1][1] - B[k][1], l = Math.hypot(dx, dz); if (l > 14 || Math.abs(dx * dz) / l > 0.5) break; j++; }
+      while (j + 1 < B.length) { const dx = B[j + 1][0] - B[k][0], dz = B[j + 1][1] - B[k][1], l = Math.hypot(dx, dz); if (l > 14 || Math.abs(dx * dz) / l > limit) break; j++; }
       let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, y0 = Infinity, y1 = -Infinity;
       for (let q = k; q <= j; q++) { x0 = Math.min(x0, B[q][0]); x1 = Math.max(x1, B[q][0]); z0 = Math.min(z0, B[q][1]); z1 = Math.max(z1, B[q][1]); y0 = Math.min(y0, B[q][2]); y1 = Math.max(y1, B[q][2]); }
-      const dx = B[j][0] - B[k][0], dz = B[j][1] - B[k][1], l = Math.hypot(dx, dz) || 1, e = kind === 6 ? Math.abs(dx * dz) / l + half * (Math.abs(dx) + Math.abs(dz) - l) / l : 0, sx = -dz / l * e, sz = dx / l * e;
-      boxes.push([x0 - half + sx, y0 - 0.2, x1 + half + sx, y1 + meta[mid].H, z0 - half + sz, z1 + half + sz, kind]);
+      const dx = B[j][0] - B[k][0], dz = B[j][1] - B[k][1], l = Math.hypot(dx, dz) || 1;
+      if (median) {
+        // Project the XZ box on the normal. The endpoints already contribute
+        // |dx * dz| / l to its half-width. Pad the rest and overlap the ends.
+        const pad = clamp((half * l - Math.abs(dx * dz)) / (Math.abs(dx) + Math.abs(dz) || 1), 0.08, half);
+        boxes.push([x0 - pad, y0 - 0.2, x1 + pad, y1 + meta[mid].H, z0 - pad, z1 + pad, kind, -dz / l, dx / l]);
+      } else {
+        const e = kind === 6 ? Math.abs(dx * dz) / l + half * (Math.abs(dx) + Math.abs(dz) - l) / l : 0;
+        const sx = -dz / l * e, sz = dx / l * e;
+        boxes.push([x0 - half + sx, y0 - 0.2, x1 + half + sx, y1 + meta[mid].H, z0 - half + sz, z1 + half + sz, kind]);
+      }
       k = j;
     }
     return len;
@@ -439,8 +451,9 @@ export function planRoadside(net, { meta, raster = null, raised = null, freeway 
 
   function placeGantry(ch, i, side, dest, road) {
     const dx = ch.dx[i], dz = ch.dz[i], yaw = yawOf(dx, dz), dk = isDeck(ch, i), eL = ch.eL[i], eR = ch.eR[i], R = ch.R[i];
-    const cl = RS.gantry.clear, W = meta['gantry-panel-large'].W, lane = R.st.laneW, sh = R.st.sh;
-    let uL = dk ? -eL : -(eL + cl), uR = dk ? eR : eR + cl;
+    // On a bridge the tower straddles the barrier at the edge of the deck.
+    const cl = dk ? BRIDGE.barrier[0] / 2 : RS.gantry.clear, W = meta['gantry-panel-large'].W, lane = R.st.laneW, sh = R.st.sh;
+    const uL = -(eL + cl), uR = eR + cl;
     const P = (u) => at(ch, i, u);
     const leftOk = dk || (!blocked(ch, ...P(uL), 1.2, 8) && !(med.get(ch) && med.get(ch).gap[i] >= 0));
     const rightOk = dk || !blocked(ch, ...P(uR), 1.2, 8);
@@ -464,7 +477,10 @@ export function planRoadside(net, { meta, raster = null, raised = null, freeway 
       const [xl, zl] = P(uL), [xr, zr] = P(uR), yl = yAt(ch, i, xl, zl), yr = yAt(ch, i, xr, zr), y = (yl + yr) / 2;
       for (const [x, z, yy] of [[xl, zl, yl], [xr, zr, yr]]) {
         add('gantry-tower', x, yy, z, yaw);
-        const c = Math.abs(Math.cos(yaw)), s = Math.abs(Math.sin(yaw)); box(x, z, c * 0.38 + s * 0.99, s * 0.38 + c * 0.99, yy - 0.2, yy + 7.8, 3);
+        // The two round footings follow the road. A single bounding box
+        // around the rotated pair could clip a car in the adjacent lane.
+        const half = (meta['gantry-tower'].truss_depth ?? 1.22) / 2;
+        for (const a of [-half, half]) box(x + a * dx, z + a * dz, 0.38, 0.38, yy - 0.2, yy + 7.8, 3);
       }
       for (let k = 0; k < n; k++) { const [x, z] = P(uL + k * meta['gantry-truss'].L * sz); add('gantry-truss', x, y, z, yaw - Math.PI / 2, { sz }); }
       const lo = uL + 0.6 + W / 2, hi = uR - 0.6 - W / 2, ue = clamp(ex, lo, hi);

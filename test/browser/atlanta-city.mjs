@@ -4,6 +4,36 @@ import assert from 'node:assert/strict';
 import { parseArgs, startVite, launchChrome, loadSample, resolvePage, watchErrors } from './playwright.config.mjs';
 
 const args = parseArgs(), vite = await startVite(), browser = await launchChrome();
+
+// The route graph can be intact even when the pickup hits a narrow barrier
+// end or a roof protruding from below. Probe the full scene, including
+// collision sectors away from the initial camera, at the recorded lane points.
+function connectorClearance() {
+  const g = window.__sample.game, w = g.world, car = g.player.vc.position;
+  const points = [ // map x, z, approximate road height (picks the right deck)
+    ['southbound median', 579.55, -413.30, -6.15],
+    ['Dobbs inside barrier', 1084.98, 311.41, 5.9],
+    ['Dobbs exit taper', 1087.70, 455.70, 0.55],
+    ['southbound past the shop', 1104.76, 590.79, 6.65],
+    ['Edgewood barrier end', 1094.29, 714.75, 6.58],
+    ['northbound above the shop', 1125.55, 608.49, 11.85],
+    ['northbound gantry', 1097.35, 743.35, 4.35],
+  ];
+  try {
+    return points.map(([name, east, south, height]) => {
+      const x = east - w.offset.x, z = south - w.offset.z;
+      w.colliders.focus(x, z);
+      const y = w.getGroundHeight(x, z, height);
+      const boxes = w.colliders.query(x, z, 1.2);
+      return { name, y, height, surface: w.surfaceAt(x, z, {}, y).tag,
+        obstacles: boxes.filter(b => b.maxY > y + 0.2 && b.minY < y + 1.9).map(b => b.kind),
+        roofs: boxes.filter(b => b.kind === 1).map(b => y - b.maxY) };
+    });
+  } finally {
+    w.colliders.focus(car.x, car.z);
+  }
+}
+
 try {
   const page = await browser.newPage({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
   const errors = watchErrors(page);
@@ -20,6 +50,14 @@ try {
   });
   assert.deepEqual(blocked, [], 'Freeway closures inside the I-85 connection at 17th Street');
   console.log('PASS  the I-85 connection at 17th Street stays open in both directions');
+  for (const p of await page.evaluate(connectorClearance)) {
+    assert.ok(Math.abs(p.y - p.height) < 0.4, p.name + ' road level');
+    assert.equal(p.surface, 'asphalt', p.name);
+    assert.deepEqual(p.obstacles, [], p.name + ' lane obstruction');
+    // The 1.6 m deck and at least 0.5 m of clear space fit over the roof.
+    if (p.name === 'northbound above the shop') assert.ok(p.roofs.length && Math.min(...p.roofs) >= 2.1, 'shop below the deck');
+  }
+  console.log('PASS  Connector median, bridge ends, workshop roof and gantry clear the traffic lanes');
   if (args.all) {
     const graph = await page.evaluate(() => {
       const lanes = window.__sample.game.world.traffic._sim.lanes;

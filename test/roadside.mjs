@@ -62,6 +62,20 @@ for (const { city, map } of mapCities(['atlanta', 'chicago', 'miami'])) { // one
   const under = R.plan.items.filter((it) => /^gantry/.test(it.p) && world.raised.some((b) => pointInRing(it.x, it.z, b.ring)));
   check(`${city}: no gantry under a building that spans the road`, under.length === 0, under.map((it) => `${it.p} at ${it.x.toFixed(0)},${it.z.toFixed(0)}`).join('; '));
   check(`${city}: no barrier or rail on a deck`, onDeck === 0, `${onDeck} ${deckAt}`);
+  // A single box enclosing both feet cuts across a lane on a diagonal span.
+  const towers = R.plan.items.filter(it => it.p === 'gantry-tower');
+  const feet = R.plan.boxes.filter(b => b[6] === 3);
+  const half = kit.pieces['gantry-tower'].meta.truss_depth / 2;
+  const fits = towers.every(t => [-half, half].every(d => {
+    const x = t.x + Math.sin(t.yaw) * d, z = t.z + Math.cos(t.yaw) * d;
+    return feet.some(([x0, y0, x1, y1, z0, z1]) => y0 <= t.y && y1 > t.y + 7 &&
+      Math.hypot((x0 + x1) / 2 - x, (z0 + z1) / 2 - z) < 0.001 &&
+      Math.abs(x1 - x0 - 0.76) < 0.001 && Math.abs(z1 - z0 - 0.76) < 0.001);
+  }));
+  check(`${city}: colliders follow both round gantry feet`, fits && towers.length === 2 * c.gantries, towers.length);
+  const walls = R.plan.boxes.filter(b => b[6] === 6 && b.length === 9);
+  check(`${city}: median contacts have unit face normals`, (!c.barrierM || walls.length > 0) &&
+    walls.every(b => Math.abs(Math.hypot(b[7], b[8]) - 1) < 1e-5), walls.length);
   check(`${city}: barrels are LooseProps spots of a type it gives`, R.spots.every((s) => R.looseTypes[s.type] && Number.isFinite(s.x)), R.spots.length);
   check(`${city}: colliders, fewer than one per metre of run`, c.colliders > 0 && c.colliders < c.railM + c.barrierM, c.colliders);
   check(`${city}: the kit's lamp heads are in the lamp pool`, world.props.lampHeads.length >= c.lights);
