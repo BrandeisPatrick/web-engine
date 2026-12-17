@@ -1306,6 +1306,9 @@ export class BuildingBuilder {
    *   offset {x,z} (world -> bake frame),
    *   baseGrid [nx,nz]=[2,2], detailGrid [nx,nz]=[4,4], lodDist=700, maxWindows (instances) = 70000,
    *   style: overrides of DEFAULT_BUILDING_STYLE (era / Victorian district rules, historic-name hints),
+   *   style.modelFor(b): optionally return a district model to write into the normal building batches.
+   *   Its argument is { building, footprint, offset, base, near }. Either GeoBuf can be null while streaming.
+   *   The base is always visible in a loaded tile. The near level adds detail. Emit heights above grade.
    *   nearDetail (true): false = skip the near-LOD outputs (real openings, window units, fire escapes, balconies) - the
    *   base and far-LOD geometry is identical either way; grid: false = no global base / detail buffers (tile builders);
    *   windowShadows (true): false = the window units cast no shadow (the shell's covers theirs at a phone's shadow size)
@@ -1448,6 +1451,21 @@ export class BuildingBuilder {
     const F = fp || this.footprint(b);
     if (!F) { this.skipped++; return false; }
     const { outer, holes, h, mh, area, c, base } = F;
+    const model = !b.lod && this.style.modelFor?.(b);
+    if (model) {
+      const shell = this.baseFor(c[0], c[1]);
+      const cell = this.inRegion(c[0], c[1]) ? this.cellFor(c[0], c[1]) : null;
+      const near = this.nearDetail ? cell?.near : null;
+      const start = shell.n, detail = near?.n;
+      model({ building: b, footprint: F, offset: this.offset, base: shell instanceof NullBuf ? null : shell, near });
+      shell.lift(start, base);
+      if (near) near.lift(detail, base);
+      if (cell) cell.keep = true; // the low tile must register its additive detail cell
+      this.lastDetailed = !!cell;
+      this.colliders.push([outer, holes, mh, h, base]);
+      this.count++;
+      return true;
+    }
     const st = pickStyle(b, h, area, rnd, { xb: c[0] + this.offset.x, zb: c[1] + this.offset.z }, this.style);
     const seed = rnd();
     const B = this.baseFor(c[0], c[1]);

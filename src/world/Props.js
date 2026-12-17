@@ -219,6 +219,7 @@ export class Props {
       lampStyle: typeof S.lampStyle === 'function' ? S.lampStyle : () => null,
       featureLamps: (S.featureLamps || []).filter((f) => f && f.road && f.style),
       boulevard: roadRule(S.boulevard, false), promenade: roadRule(S.promenade, false), utilityPoles: roadRule(S.utilityPoles, true),
+      parkingMeters: roadRule(S.parkingMeters, true),
     };
     this.signStyle = signStyle; this.treeOpts = { ...trees, reach }; this.plant = plant || [];
     this.reach = reach; // furniture, sign, decal and parked-car near distances times this (MapWorld `reach`)
@@ -953,7 +954,7 @@ export class Props {
       }
       for (const side of [-1, 1]) {
         // parking meters, one per stall on commercial parking lanes
-        if (/^(secondary|tertiary)$/.test(st.base) && st.parkW > 0 && !blvd) {
+        if (/^(secondary|tertiary)$/.test(st.base) && st.parkW > 0 && !blvd && this.streets.parkingMeters(name, R)) {
           for (let s = 11.15; s < L - 5; s += 6.3) {
             const [di, ri] = distToInt(R.ints, s);
             if (di < ri + 7.5 || rnd() > 0.6) continue;

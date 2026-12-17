@@ -160,7 +160,7 @@ const GRADE = DEFAULT_GRADE.map((g) => (g.el >= 0 && g.el <= 25 ? {
 export const atlantaPostFX = () => ({ grade: GRADE, ao: { radius: 1.3, thickness: 1.2, samples: 6, maxPixels: 0.3e6 }, look: { aoLit: 0.8 } });
 
 // ------------------------------------------------------------------ after the world loads
-export function dressAtlanta({ world, S, postfx }) {
+export function dressAtlanta({ world, S, postfx, metro }) {
   // the trees lit as leaves (wrap, the low sun through the crowns, a rim against the bright sky); on phones they cast
   // no shadow (their shadow pass is a third of the triangles)
   const isTree = (m, o) => /^veg-/.test(o.name);
@@ -176,6 +176,8 @@ export function dressAtlanta({ world, S, postfx }) {
   // facades: panes that differ, shades, dim rooms behind the glass (no lit rooms by day); walls with their age (grime
   // at the foot, under the cornices and the sills) and each building its own shade
   if (world.mat.facadeSet) enableFacadeDetail(world.mat.facadeSet, { dimRooms: 0.3, shades: 0.45, grime: 1, variety: 1 });
+  metro?.residenceFinishes(world.mat.facadeSet);
+  metro?.compactPlots(world);
   const v = world.stats || {};
   // Near the horizon, concentrate the light in the sun's direction. Ease
   // back to a broader lobe above the treetops so noon streets stay clear.

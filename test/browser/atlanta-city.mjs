@@ -31,7 +31,7 @@ try {
   console.log('PASS  launch and cancel Downtown to Stone Mountain on city streets from a link');
   await open();
   const names = await select.locator('option').allTextContents();
-  assert.equal(new Set(names).size, 27);
+  assert.equal(new Set(names).size, 28);
   await select.selectOption({ label: 'Stone Mountain' });
   await map.getByRole('button', { name: 'Fastest' }).tap();
   await apply('Route');
@@ -50,7 +50,7 @@ try {
   assert.equal(await route(), null);
   console.log('PASS  add, change and cancel a route to Stone Mountain');
 
-  for (const name of args.all ? names : ['Emory University', 'Stone Mountain', 'Buford Highway', 'Sandy Springs', 'Downtown']) {
+  for (const name of args.all ? names : ['Emory Drive', 'Emory University', 'Stone Mountain', 'Buford Highway', 'Sandy Springs', 'Downtown']) {
     await open();
     await select.selectOption({ label: name });
     await apply('Start here');

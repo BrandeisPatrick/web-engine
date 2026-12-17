@@ -1,7 +1,7 @@
 # Atlanta Drive
 
 Open `/atlanta-drive/`. Peachtree Street is the default. Press **M** or tap **Map** to
-choose one of 27 destinations. **Route** draws directions from the car. **Start here**
+choose one of 28 destinations. **Route** draws directions from the car. **Start here**
 warms the destination tiles and moves the car there. **City streets** avoids freeways,
 including on the trip to Stone Mountain. If you switch modes while driving, use
 **Update** to replace your route. **R** recovers the car.
@@ -9,7 +9,7 @@ including on the trip to Stone Mountain. If you switch modes while driving, use
 The original downtown, the neighborhood streets and the outer drives share the same world.
 There is no region switch. Use `?start=downtown&to=stone` to follow the fastest
 route from Downtown to Stone Mountain. Add `&route=city` to stay on city streets.
-Both ends accept any of the 27 map stops. Leave out `to` for free driving.
+Both ends accept any of the 28 map stops. Leave out `to` for free driving.
 The special Connector start is on the freeway and has no matching destination.
 
 | Drive | Start |
@@ -18,6 +18,8 @@ The special Connector start is on the freeway and has no matching destination.
 | Capitol Avenue and Freedom Parkway | `?start=capitol-avenue` or `?start=freedom-parkway` |
 | Downtown Connector | `?start=connector` |
 | Campus to Decatur | `?start=emory` |
+| Residential streets to the Emory gates | `?start=emory-drive&to=emory&route=city` |
+| Druid Hills to campus | `?start=druid&to=emory&route=city` |
 | Stone Mountain Village and the park loop | `?start=village` or `?start=stone` |
 | Buford Highway to Doraville | `?start=buford` |
 | Roswell Road and City Springs | `?start=sandy` |
@@ -32,9 +34,11 @@ The special Connector start is on the freeway and has no matching destination.
 The combined playable outline covers about 83.1 km². The extension adds 532.5 km of road
 centerlines, counting each divided carriageway separately. About 401.5 km come from
 the neighborhood pass. All 152 joins match existing street endpoints. The build
-uses 12,174 compact plot records from the extension, filtering some out around
-custom shop fronts, campus buildings and signs. Houses, offices and retail use the
-same procedural kit as downtown. The granite dome is a dedicated low-poly mesh.
+uses 13,105 mapped plot records from the extension. At the outer scale a house
+can land on the pavement. On selected Druid Hills streets the bake looks for
+space to set these homes back on the same side. Existing lots stay in place
+when the game fills gaps with additional homes, shops and apartment buildings.
+The granite dome is a dedicated low-poly mesh.
 
 I-20 reaches Northside Drive on the west and Moreland Avenue on the east. Four ramps
 connect it to Boulevard SE. The south end of the Downtown Connector joins Ralph David
@@ -54,10 +58,45 @@ and the separate visual check of regional geography. The compressed extension is
 a JSON database distributed under the same ODbL licence. It contains no map tiles
 and the game makes no calls to an online map provider.
 
+## Residential streets and Emory
+
+Open `/assets/?q=atlanta+architecture` to rotate each of the ten house and three
+campus designs. Each card has a working example. The viewer loads its own
+thumbnails. Driving only needs the map, the procedural code and the texture
+arrays Atlanta already uses. No building model is fetched per address.
+
+The side of the house facing the nearest street gets the entrance. Roof
+pitch, front gables, chimneys, dormers, porch depth, window proportions,
+cladding and planting vary with the lot. The plan and colors use the original
+map coordinates, so a different start or a return drive gives the same house.
+The 28,144 residential and 107 campus models share the normal streamed batches.
+Irregular outlines, courtyards and raised buildings retain their original
+footprints. The close level adds steps, trim, garden paths and shrubs.
+
+The designs draw on the [Druid Hills district design manual](https://dekalbcountyga.gov/sites/default/files/2026-01/Druid%20Hills%20Local%20Historic%20District%20Design%20Manual.pdf#page=114)
+and [Emory's description of its early campus](https://magazine.emory.edu/issues/2011/autumn/of-note/where-we-began/index.html).
+The campus uses pale marble courses, arched openings and red tile roofs. These
+are original interpretations. No photos from those sources ship with the game.
+
+The bake places 25,099 supplemental lots alongside the projected street
+network, respecting mapped buildings, parks, water, railways, sidewalks,
+entrances and the Stone Mountain outcrop. At load time the district and sign
+checks leave 25,087 of those lots. The use of each building follows the street
+class and nearby mapped uses. These added buildings have no real addresses.
+The desktop and phone versions use the same positions.
+
+Rectangular plots are compacted after the street and collision passes. The
+minimap and streamed tiles read the same coordinates. The low roof and porch
+silhouettes are always part of an active tile. Smaller detail cells keep steps
+and windows visible at the edge of a neighborhood. Distant tree billboards
+and building boxes are grouped spatially for camera culling.
+
 ## Regenerating the extension
 
 A normal build uses the committed `samples/public/atlanta/map/metro.json.gz`.
-Only regeneration requires Python. Start in the repository root. Use a separate
+Only regeneration requires Python. Install the repository's Node dependencies
+first. The bake runs `street-context.mjs` to read the game's actual curb and
+sidewalk widths. Start in the repository root. Use a separate
 working directory for the large raw input and the intermediate file.
 The source for the checked-in version is Geofabrik's Georgia snapshot through
 2026-12-16 21:21:18 UTC, MD5 `82d8db2149a440d6d32a2d959a9fc6f4`.
@@ -72,6 +111,7 @@ python tools/atlanta-metro/extract.py ../georgia.osm.pbf ../atlanta.ndjson
 python tools/atlanta-metro/bake.py ../atlanta.ndjson samples/public/atlanta/map/metro.json.gz
 npm run catalog
 node test/atlanta-metro.mjs
+node test/atlanta-architecture.mjs
 ```
 
 The extractor excludes private access ways, driveways and addresses. The bake
@@ -93,7 +133,16 @@ each wheel. Sound starts after a keyboard or touch gesture.
 
 `npm run check` includes the route tests, mixed traffic, corner and merge checks
 and vehicle geometry at three distances. The city route test checks each of the
-702 ordered pairs in both modes. Run `npm run check:atlanta` to check road widths,
+756 ordered pairs in both modes. The architecture test checks both levels of
+each design, each quality tier and every compact plot at two different origins.
+The spacing test samples each side of 472 km of surface streets in the
+extension every 5 m. It looks for a footprint within 35 m of the curb and
+counts runs of at least 60 m without one, ending runs at road record boundaries.
+With the additional lots the two sides have 58.9% and 60.3% coverage, up
+from 20.0% and 20.1%. Long gaps on those sides total 53.2 km, down from
+467.8 km. These measurements describe the game geometry.
+
+Run `npm run check:atlanta` to check road widths,
 connections, building clearance, overlaps, buried roads, bridges, slope changes and
 roadside objects on the combined map. This command builds a temporary copy of the
 city with the extension and runs all six map suites against it. The road test also
@@ -101,7 +150,7 @@ compares wheel heights to the visible mesh so a missing bridge surface cannot pa
 just because the tire height stayed level.
 
 The full browser check includes `node test/browser/atlanta-city.mjs --all`. It changes
-and cancels a route, starts at all 27 destinations from the touch map and checks
+and cancels a route, starts at all 28 destinations from the touch map and checks
 the street names and recovery on both levels where Andrew Young International
 Boulevard crosses the Downtown Connector.
 

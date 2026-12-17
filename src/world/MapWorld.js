@@ -750,7 +750,8 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     for (const bd of d.buildings) {
       const r = sanitizeRing(bd && bd.p); if (!r) continue;
       if ((bd.mh || 0) > 2.2) { this.raised.push({ ring: r, mh: bd.mh, ...ringBounds(r) }); continue; } // raised parts (skybridges, canopies) do not block the street
-      this.raster.fillPolygon([r, ...((bd.hl || []).map((h) => sanitizeRing(h)).filter(Boolean))], RBIT.BUILDING);
+      const bits = RBIT.BUILDING | (bd.garden ? RBIT.SETBACK : 0);
+      this.raster.fillPolygon([r, ...((bd.hl || []).map((h) => sanitizeRing(h)).filter(Boolean))], bits);
       maxH = Math.max(maxH, Math.min(400, bd.h || 0));
     }
     this.maxBuildingHeight = maxH;
@@ -1805,16 +1806,17 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
   }
 
   /** Minimap.setData's input: road polylines and their OSM classes, bounds, land (piers too), park and building rings, a v2 map's outline (`charted`). */
-  getMinimapData() {
+  getMinimapData({ buildingRecords = false } = {}) {
     const net = this.net;
     const parks = (this.data?.parks || []).map((p) => p.p);
+    const lots = (this.data?.buildings || []).filter(b => !b.lod && b.p);
     return {
       ...(this.data?.charted ? { charted: this.charted.rings } : {}),
       roads: net ? net.minimap : [],
       roadClasses: net ? net.minimapClass : [],
       roadLanes: net ? net.minimapLanes : [], // lanes of each carriageway (a one-way road's own; defaults by class)
       bounds: { ...this.bounds },
-      buildings: (this.data?.buildings || []).filter((b) => !b.lod && b.p).map((b) => b.p),
+      buildings: buildingRecords ? lots : lots.map(b => b.p),
       land: this.landPolys.concat(this.pierPolys || []).map((l) => l.ring), // piers are land (isLand)
       parks,
       spawn: [0, 0],

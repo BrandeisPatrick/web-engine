@@ -18,6 +18,44 @@ function sortShort(a) {
 }
 const cellKey = (i, k) => (i + KEY_OFF) * 4096 + (k + KEY_OFF);
 
+// Static sectors have many adjacent wall strips. Their dictionary indices
+// either repeat the previous box's coordinate or introduce the next entry.
+// Two masks cover those cases. Keep the full 16 bits for other references,
+// and the exact 64-bit coordinates (including signed zero) in the dictionary.
+function packBoxIndices(indices) {
+  const bytes = new Uint8Array(indices.byteLength);
+  let used = 0, next = 0;
+  for (let i = 0; i < indices.length; i += 8) {
+    if (used + 18 >= bytes.length) return indices;
+    const at = used;
+    used += 2;
+    for (let j = i, bit = 1; j < i + 8; j++, bit <<= 1) {
+      const id = indices[j];
+      if (id === next) { bytes[at] |= bit; next++; }
+      else if (i && id === indices[j - 8]) bytes[at + 1] |= bit;
+      else { bytes[used++] = id & 255; bytes[used++] = id >>> 8; }
+    }
+  }
+  return bytes.slice(0, used);
+}
+
+// Only on sector entry or when reopening the sector to add a box.
+function boxIndices(s) {
+  const B = s.B;
+  if (!(B instanceof Uint8Array)) return B;
+  const out = new Uint16Array(s.n * 8);
+  let at = 0, next = 0;
+  for (let i = 0; i < out.length; i += 8) {
+    const fresh = B[at++], same = B[at++];
+    for (let j = i, bit = 1; j < i + 8; j++, bit <<= 1) {
+      if (fresh & bit) out[j] = next++;
+      else if (same & bit) out[j] = out[j - 8];
+      else { out[j] = B[at] | (B[at + 1] << 8); at += 2; }
+    }
+  }
+  return out;
+}
+
 /**
  * Uniform-grid spatial hash of axis-aligned boxes {minX,minY,maxX,maxY,minZ,maxZ,kind,nx,nz} (nx, nz: a wall piece's
  * face normal, else 0).
@@ -112,7 +150,8 @@ export class ColliderGrid {
       }
       if (values.length > 65536 || index.byteLength + values.length * 8 >= s.B.byteLength) continue;
       s.values = Float64Array.from(values);
-      s.B = index;
+      s.B = packBoxIndices(index);
+      if (this.paged.kinds.length <= 256) s.K = Uint8Array.from(s.K);
     }
   }
   _store(minX, minY, maxX, maxY, minZ, maxZ, kind, nx, nz) {
@@ -120,9 +159,10 @@ export class ColliderGrid {
     let s = P.sectors.get(key);
     if (!s) P.sectors.set(key, (s = { n: 0, B: new Float64Array(64 * 8), K: new Uint16Array(64), minX, maxX, minZ, maxZ, live: P.loading, objs: P.loading ? [] : null }));
     if (s.n === s.K.length) {
-      const B = new Float64Array(s.B.length * 2), K = new Uint16Array(s.K.length * 2);
+      const B = new Float64Array(s.n * 16), K = new Uint16Array(s.K.length * 2);
       if (s.values) {
-        for (let i = 0; i < s.B.length; i++) B[i] = s.values[s.B[i]];
+        const indices = boxIndices(s);
+        for (let i = 0; i < indices.length; i++) B[i] = s.values[indices[i]];
         s.values = null;
       } else B.set(s.B);
       K.set(s.K); s.B = B; s.K = K;
@@ -151,7 +191,7 @@ export class ColliderGrid {
       if (!s.live) {
         if (d > radius) continue;
         s.live = true; s.objs = []; changed = true;
-        const B = s.B, V = s.values;
+        const B = boxIndices(s), V = s.values;
         const read = V ? i => V[B[i]] : i => B[i];
         for (let q = 0, o = 0; q < s.n; q++, o += 8) {
           this._index({ minX: read(o), minY: read(o + 1), maxX: read(o + 2), maxY: read(o + 3), minZ: read(o + 4), maxZ: read(o + 5), kind: P.kinds[s.K[q]], nx: read(o + 6), nz: read(o + 7) }, s.objs);

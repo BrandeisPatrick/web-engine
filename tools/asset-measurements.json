@@ -1,4 +1,76 @@
 {
+ "atlanta-arcade": {
+  "triangles": 3986,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "atlanta-brick-bungalow": {
+  "triangles": 1116,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "atlanta-cape": {
+  "triangles": 1053,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "atlanta-colonial": {
+  "triangles": 1166,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "atlanta-craftsman": {
+  "triangles": 905,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "atlanta-english-cottage": {
+  "triangles": 881,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "atlanta-foursquare": {
+  "triangles": 1000,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "atlanta-front-gable": {
+  "triangles": 856,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "atlanta-georgian": {
+  "triangles": 1365,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
  "atlanta-landmarks": {
   "triangles": 26503,
   "meshes": 22,
@@ -18,8 +90,40 @@
  "atlanta-map": {
   "ran": true
  },
+ "atlanta-quadrangle": {
+  "triangles": 1366,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "atlanta-ranch": {
+  "triangles": 848,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "atlanta-reading-room": {
+  "triangles": 2664,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
  "atlanta-signs": {
   "triangles": 2,
+  "meshes": 1,
+  "instanced": 0,
+  "instances": 0,
+  "skinned": 0,
+  "points": 0
+ },
+ "atlanta-tudor": {
+  "triangles": 1000,
   "meshes": 1,
   "instanced": 0,
   "instances": 0,

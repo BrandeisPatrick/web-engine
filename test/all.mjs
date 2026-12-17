@@ -49,6 +49,8 @@ const SUITES = [
   { file: 'atlanta-details.mjs', shim: true },
   { file: 'atlanta-metro.mjs' },
   { file: 'atlanta-frontages.mjs' },
+  { file: 'atlanta-architecture.mjs' },
+  { file: 'atlanta-spacing.mjs' },
   { file: 'atlanta-traffic.mjs', shim: true },
   { file: 'verge.mjs', shim: true },
   // a map that is not a square (city.json v2): the paged raster, the charted area and its edge wall, the v2 fields, a fixture built

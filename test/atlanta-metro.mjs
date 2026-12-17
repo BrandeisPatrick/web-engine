@@ -19,7 +19,7 @@ for (const p of points) {
 assert.equal(findPlace(points, 'freedom-parkway').name, 'Freedom Parkway');
 assert.equal(findPlace(points, 'stone').name, 'Stone Mountain');
 for (const id of [null, '', 'unknown']) assert.equal(findPlace(points, id), undefined);
-for (const name of ['Emory University', 'Stone Mountain', 'Sandy Springs', 'Buford Highway',
+for (const name of ['Emory University', 'Emory Drive', 'Stone Mountain', 'Sandy Springs', 'Buford Highway',
   'Old Fourth Ward', 'Piedmont Park', 'Little Five Points', 'West End', 'Georgia Tech', 'Grant Park']) {
   assert.ok(points.some(p => p.name === name), 'missing stop ' + name);
 }

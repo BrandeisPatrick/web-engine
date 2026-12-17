@@ -89,7 +89,8 @@ export class Minimap extends Widget {
    * data: { roads: [[ [x,z], ... ], ...], bounds?: {minX,maxX,minZ,maxZ}, roadClasses?: string[] (one per road),
    * roadWidths?: number[] (m, one per road, added to the strokes' widths), localDetail?: boolean (cache a sharper crop),
    * land?, parks?, buildings?, charted? (the outline: the land outside it is drawn as fills.paper): [[ [x,z], ... ], ...]
-   * rings } (null clears -> grid fallback). MapWorld.getMinimapData()
+   * rings } (null clears -> grid fallback). A building can also be a record
+   * with a p ring, so the local crop can read compact plots on demand.
    * returns this shape. The polygons are drawn only with the `fills` option, the classes only with `classStrokes`.
    */
   setData(data) {
@@ -124,7 +125,8 @@ export class Minimap extends Widget {
     // bounds. Only a stroked outline needs the closing edge.
     const path = (lines, polygon, outline = false) => {
       g.beginPath();
-      for (const r of lines) {
+      for (const entry of lines) {
+        const r = entry?.p || entry;
         if (!r || r.length < (polygon ? 3 : 2)) continue;
         g.moveTo((r[0][0] - minX) * ppm, (r[0][1] - minZ) * ppm);
         for (let i = 1; i < r.length; i++) g.lineTo((r[i][0] - minX) * ppm, (r[i][1] - minZ) * ppm);
@@ -389,7 +391,8 @@ function indexLocal(data) {
     for (let x = Math.floor(x0 / 320); x <= Math.floor(x1 / 320); x++)
       for (let z = Math.floor(z0 / 320); z <= Math.floor(z1 / 320); z++) put(x + ',' + z);
   }
-  for (const key of keys) data[key]?.forEach((ring, i) => {
+  for (const key of keys) data[key]?.forEach((entry, i) => {
+    const ring = entry.p || entry;
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (const [x, z] of ring) {
       x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z);

@@ -43,7 +43,7 @@ import { RoadPaving } from './RoadPaving.js';
 const KERB_FOOT = [0.42, 0.41, 0.39];
 const hash01 = (x, z) => { const h = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return h - Math.floor(h); };
 
-export const RBIT = { ROAD: 1, BUILDING: 2, WATER: 4, PARK: 8, SERVICE: 16, SIDEWALK: 32, PROP: 64 };
+export const RBIT = { ROAD: 1, BUILDING: 2, WATER: 4, PARK: 8, SERVICE: 16, SIDEWALK: 32, PROP: 64, SETBACK: 128 };
 
 const MINOR = new Set(['pedestrian', 'footway', 'path', 'cycleway', 'track', 'steps', 'bridleway']);
 const MAJOR = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'living_street', 'road']);
@@ -1132,6 +1132,8 @@ export class RoadNetwork {
     if (!r) return d0;
     for (let d = d0 + 0.5; d <= d0 + 7.01; d += 0.5) {
       const v = r.get(x + nx * d, z + nz * d);
+      // A house with a garden keeps the standard walk and a separate path.
+      if (v & RBIT.SETBACK) return d0;
       if (v & RBIT.BUILDING) return d + 0.35;
       if (v & (RBIT.ROAD | RBIT.SERVICE | RBIT.WATER | RBIT.PARK)) return Math.max(d0, d - 0.9);
     }

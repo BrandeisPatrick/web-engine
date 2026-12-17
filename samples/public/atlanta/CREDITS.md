@@ -9,7 +9,7 @@ page borrows New York's photo texture sets (`samples/public/nyc/CREDITS.md`) and
 | File | Source | Licence | Bytes |
 |---|---|---|---|
 | `map/city.json` (downtown, Midtown, the Downtown Connector, I-20 and Freedom Parkway, centred on 33.7606, -84.3905). Overpass data, with the earlier downtown bake and later corridor passes described below. | © OpenStreetMap contributors, <https://www.openstreetmap.org/copyright> | ODbL 1.0 (attribution required, "© OpenStreetMap contributors") | 2,030,842 |
-| `map/metro.json.gz` (connected roads, district extents, plot dimensions and building classes, derived with `tools/atlanta-metro/` from [Geofabrik Georgia](https://download.geofabrik.de/north-america/us/georgia.html), OSM data through 2026-12-16 21:21 UTC) | © OpenStreetMap contributors, <https://www.openstreetmap.org/copyright> | ODbL 1.0 (attribution required: "© OpenStreetMap contributors") | 282,648 |
+| `map/metro.json.gz` (connected roads, district extents, mapped and supplemental plots, dimensions and building classes, derived with `tools/atlanta-metro/` from [Geofabrik Georgia](https://download.geofabrik.de/north-america/us/georgia.html), OSM data through 2026-12-16 21:21 UTC) | © OpenStreetMap contributors, <https://www.openstreetmap.org/copyright> | ODbL 1.0 (attribution required: "© OpenStreetMap contributors") | 489,791 |
 
 Atlanta Drive combines the two maps during loading. The outer roads are shortened for play, with simplified
 junctions and stand-in buildings. Google Maps was used for a visual check of relative locations only.

@@ -1,0 +1,99 @@
+// A drive should pass buildings regularly on *both* sides. Counting lots
+// would miss a regression that clustered them all in one dense patch.
+import './helpers/dom-shim.mjs';
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import assert from 'node:assert/strict';
+import { SegmentHash } from '../src/physics/spatial.js';
+import { signedArea } from '../src/world/geom.js';
+import { prep, samplePolyline, roadStyle } from '../src/world/RoadNetwork.js';
+import { addCorridors } from '../samples/atlanta-drive/metro/index.js';
+import { wayfinding } from '../samples/atlanta-drive/metro/places.js';
+
+const file = (name) => readFileSync(new URL('../samples/public/atlanta/map/' + name, import.meta.url));
+const delta = JSON.parse(gunzipSync(file('metro.json.gz')));
+const city = JSON.parse(file('city.json'));
+addCorridors(city, delta, wayfinding(delta, true));
+
+const walls = new SegmentHash(32);
+for (const { p, infill, mh, lod } of city.buildings) {
+  if (!p || lod || mh > 2.2 || Math.abs(signedArea(p)) < 9) continue;
+  for (let i = 0; i < p.length; i++) {
+    const [ax, az] = p[i],
+      [bx, bz] = p[(i + 1) % p.length];
+    // Test the ends of walls too. By default, SegmentHash skips a segment
+    // if the sample's nearest point on its supporting line lies past an end.
+    walls.add({ ax, az, bx, bz, hw: 0, ext: Infinity, infill });
+  }
+}
+
+// At 5 m intervals intersect the street normal with actual footprint edges,
+// up to 35 m beyond each curb. Count at most once per side per sample.
+function section(road, path, s) {
+  const { p } = road;
+  const hw = roadStyle(road).hw;
+  const [x, z] = samplePolyline(p, path, s);
+  const [x0, z0] = samplePolyline(p, path, s - 1);
+  const [x1, z1] = samplePolyline(p, path, s + 1);
+  const length = Math.hypot(x1 - x0, z1 - z0);
+  const dx = (x1 - x0) / length,
+    dz = (z1 - z0) / length;
+  let original = 0,
+    complete = 0;
+  walls.forEachNear(x, z, hw + 35, ({ ax, az, bx, bz, infill }) => {
+    const a = (ax - x) * dx + (az - z) * dz,
+      b = (bx - x) * dx + (bz - z) * dz;
+    if (a * b > 0 || a === b) return;
+    const t = a / (a - b);
+    const offset = (az - z + t * (bz - az)) * dx - (ax - x + t * (bx - ax)) * dz;
+    if (Math.abs(offset) < hw || Math.abs(offset) > hw + 35) return;
+    const bit = offset < 0 ? 1 : 2;
+    complete |= bit;
+    if (!infill) original |= bit;
+  });
+  return { original, complete };
+}
+
+const surface = new Set(['residential', 'primary', 'secondary', 'tertiary', 'unclassified', 'living_street', 'road']);
+const samples = [];
+for (const road of delta.roads) {
+  if (road.b || !surface.has(road.c) || road.p.length < 2) continue;
+  const path = prep(road.p);
+  if (path.L < 5) continue;
+  const row = [];
+  for (let s = 2.5; s < path.L; s += 5) row.push(section(road, path, s));
+  samples.push(row);
+}
+
+// Count long gaps within individual road records. Crossing an intersection
+// or reaching the end of a road must not join unrelated empty stretches.
+function measure(side, key) {
+  let total = 0,
+    hits = 0,
+    gaps = 0;
+  for (const row of samples) {
+    let run = 0;
+    for (const sample of row) {
+      total++;
+      if (sample[key] & side) {
+        hits++;
+        run = 0;
+      } else {
+        run++;
+        if (run === 12) gaps += run;
+        else if (run > 12) gaps++;
+      }
+    }
+  }
+  return { km: total * 0.005, coverage: hits / total, empty: gaps * 0.005 };
+}
+
+for (const side of [1, 2]) {
+  const before = measure(side, 'original');
+  const after = measure(side, 'complete');
+  console.log('Street side', side, before, 'with infill', after);
+  assert.ok(after.km > 450);
+  assert.ok(after.coverage > 0.52);
+  assert.ok(after.empty < 0.1 * after.km);
+  assert.ok(after.empty < 0.25 * before.empty);
+}

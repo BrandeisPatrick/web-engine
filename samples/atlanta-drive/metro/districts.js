@@ -50,7 +50,7 @@ export function onBlock(x, z, r = 0, shopsOnly = false) {
 }
 
 export function dressBlocks(map) {
-  for (const { kind, at, box, shops, width, front } of rows) {
+  for (const { kind, at, box, shops, width, front, yaw } of rows) {
     if (shops) {
       map.buildings.push({ p: box(0, -8.5, width, 17), t: 'retail',
         h: kind === 'main' ? 9.4 : kind === 'corner' ? 12.6 : 5.2, m: 'brick' });
@@ -61,9 +61,18 @@ export function dressBlocks(map) {
       map.plazas.push({ p: box(0, 2.05, width + 0.1, 4.08) });
     } else {
       const campus = kind === 'college';
-      map.buildings.push({ p: box(0, -10, width, 20), h: campus ? 14 : 20, m: campus ? 'limestone' : 'glass', t: campus ? 'university' : 'public' });
+      // Each Emory hall has a recessed centre and two taller end pavilions.
+      // Keep their envelopes disjoint so neither the windows nor the roofs fight.
+      if (campus) {
+        map.buildings.push({ p: box(0,-10,width-28,20), h: 14, m: 'limestone', t: 'university',
+          college: { yaw, w: width-28, d: 20, form: width===63 ? 0 : 1 } });
+      } else map.buildings.push({ p: box(0, -10, width, 20), h: 20, m: 'glass', t: 'public' });
       for (const sign of [-1, 1]) {
-        map.buildings.push({ p: box((width / 2 - 7) * sign, 2.6, 14, 5.2), h: campus ? 15 : 18, m: campus ? 'stone' : 'limestone', t: 'public' });
+        const x = (width / 2 - 7) * sign;
+        if (campus) {
+          map.buildings.push({ p: box(x,-8.6,14,22.8), h: 16.6, m: 'limestone', t: 'university',
+            college: { yaw, w: 14, d: 22.8, form: 2 } });
+        } else map.buildings.push({ p: box(x, 2.6, 14, 5.2), h: 18, m: 'limestone', t: 'public' });
         for (let i = 0; i < 5; i++) map.trees.push(at((width / 2 - 3.5 - 4.5 * i) * sign, front - 5.5));
       }
       map.plazas.push({ p: box(0, front / 2, campus ? 5 : width - 8, front) });

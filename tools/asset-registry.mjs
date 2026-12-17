@@ -17,6 +17,7 @@
 import * as THREE from 'three';
 import { VEHICLE_SPECS } from '../src/world/Vehicles.js';
 import { makeFurnitureGeometry } from '../src/world/Furniture.js';
+import { houses, halls } from '../samples/atlanta-drive/metro/architecture/plans.js';
 
 export const DEMOS = {
   'atlanta-drive': 'Atlanta drive',
@@ -651,7 +652,22 @@ scene.add(kit.build());
   preview: { az, el, result: 'kit', export: 'street' },
 }));
 
+const atlantaArchitecture = [...houses, ...halls].map(([id, name, w, d, , , description]) => ({
+  id: 'atlanta-' + id, name, category: 'building',
+  module: 'samples/atlanta-drive/metro/architecture/kit.js', export: 'makeAtlantaKit',
+  tags: ['atlanta architecture', 'atlanta', id, halls.some(h => h[0] === id) ? 'emory campus' : 'druid hills house'],
+  usedBy: ['atlanta-drive'],
+  facts: { units: 'metres', footprint: w + ' × ' + d + ' m', axes: '+Y up, +Z facing the street', levels: 'shell and local detail' },
+  description: description + ' Use one kit for the whole street. Change the seed for another finish, light for phone detail, or detail to keep only the outer shell.',
+  snippet: `import { makeAtlantaKit } from '../atlanta-drive/metro/architecture/kit.js';
+const kit = await makeAtlantaKit(renderer);
+const building = kit.model('${id}');
+scene.add(building);`,
+  preview: { result: 'building', az: 23, el: 13, zoom: 1.1 },
+}));
+
 export const CODE_ENTRIES = [
+  ...atlantaArchitecture,
   ...peachtree,
   ...Object.entries(VEH).map(vehicleEntry),
   {

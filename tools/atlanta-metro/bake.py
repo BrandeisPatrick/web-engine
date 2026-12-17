@@ -16,6 +16,7 @@ from routes import CITY, Network, surface
 from express import at, freeways, tangent, shift, curve
 from neighborhoods import neighborhoods
 from lots import parcels
+from frontages import street_lots
 from approaches import approaches
 
 # Photogenic, accessible approaches on public streets. Fractions are along the
@@ -47,6 +48,7 @@ NEIGHBORHOODS = [
     ('tech','Georgia Tech','Ferst Drive Northwest',(-840,-1960)),
     ('atlantic','Atlantic Station','17th Street Northwest',(-865,-3410)),
     ('west-midtown','West Midtown','West Marietta Street Northwest',(-2620,-2540)),
+    ('emory-drive','Emory Drive','Emory Drive Northeast',(5203,-2306)),
 ]
 
 def rounded(p):
@@ -72,6 +74,10 @@ def stops(surfaces, lines):
                         key=lambda item: item[0].distance(Point(near)))
         d = min(road.length-40,max(40,road.project(Point(near))))
         dx,dz = tangent(road,d)
+        # On Emory Drive, travel north through the houses to North Decatur.
+        if key == 'emory-drive' and dz > 0:
+            assert not opts.get('o') and not opts.get('bk')
+            dx,dz=-dx,-dz
         offset = 1.7 if not opts.get('o') or opts['l']==2 else 0
         # A one-sided cycle lane shifts the driving lanes (17th Street at
         # Atlantic Station). Use the same lane and path widths as BIKE.
@@ -189,6 +195,7 @@ def bake(file, dest):
           'signals',len(signals),'area',round(poly.area/1e6,1),'holes',len(bounds['chartHoles']))
     if dest.endswith('.gz'):
         data.update(parcels(file, lines, poly))
+        data['infill'] = street_lots(file, data)
         raw = json.dumps(data,separators=(',',':')).encode()
         Path(dest).write_bytes(gzip.compress(raw,compresslevel=9,mtime=0))
         print('Map bytes',len(raw),'gzipped',Path(dest).stat().st_size)

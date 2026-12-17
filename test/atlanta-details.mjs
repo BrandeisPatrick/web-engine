@@ -1,9 +1,10 @@
-// Pilot assets in the two spawn frames, including the mobile models. The DOM shim supplies a blank
+// Atlanta assets in the two original spawn frames, including the mobile models. The DOM shim supplies a blank
 // texture. Geometry, buffers, placements, illumination and collisions run exactly as in the game.
 import assert from 'node:assert/strict';
 import { statSync } from 'node:fs';
 import * as THREE from 'three';
 import { buildTreeMeshes } from '@vibe/engine/world';
+import { impostorBatches } from '../src/world/Vegetation.js';
 import { streetDetails } from '../samples/atlanta-drive/details/index.js';
 import { streetArt } from '../samples/shared/street/art.js';
 import { makeStreetKit, gatehouse, rondelle, whitlock, fountain } from '../samples/shared/street-pieces.js';
@@ -29,6 +30,38 @@ assert.equal(storeDressing(330.15, 108.65, 18.502), false);
 assert.ok(shopSpace(330.16, 107.21, 0.3) && !shopSpace(330.16, 104.93, 0.3));
 assert.ok(dressedDeck(416.65, 279.55, 53.901) && !dressedDeck(416.65, 279.55, 5.21));
 assert.ok(garageSpace(415.68, 278.313, 0.4) && !garageSpace(413.71, 277.32, 0.42));
+
+// Camera culling may skip a distant grove, never any corner of a tree
+// billboard in view. Keep every placement, yaw, scale and color exactly once.
+{
+  const g = new THREE.InstancedBufferGeometry();
+  g.instanceCount = 4;
+  const attribute = values => new THREE.InstancedBufferAttribute(new Float32Array(values), 4);
+  g.setAttribute('iPos', attribute([-2, 1, -4, 1, 201, 3, 21, 0, -68, 1, -27, 2, 132, 4, 8, 3]));
+  g.setAttribute('iScl', attribute([1, 1, 0, 0, 1, 2, 0, 0, .5, 1.5, 0, 0, 1.5, 1, 0, 0]));
+  g.setAttribute('aTint', attribute([1, .3, .5, 1, 2, .2, .6, 1, 3, .7, .6, 0, 4, .6, .6, 1]));
+  const species = [{ cx: 1, cy: 11, cz: -2, r: 12 }];
+  assert.equal(impostorBatches(g, species, 0)[0], g);
+  const bins = impostorBatches(g, species, 100), found = [];
+  assert.equal(bins.length, 3);
+  for (const batch of bins) for (let i = 0; i < batch.instanceCount; i++) {
+    const { iPos, iScl, aTint } = batch.attributes;
+    const k = aTint.getX(i) - 1;
+    found.push(k);
+    for (const key of Object.keys(g.attributes)) {
+      assert.deepEqual(batch.attributes[key].array.slice(i*4,i*4+4), g.attributes[key].array.slice(k*4,k*4+4));
+    }
+    const p = new THREE.Vector3().fromBufferAttribute(iPos, i);
+    const centre = new THREE.Vector3(1, 11, -2).applyAxisAngle(new THREE.Vector3(0,1,0), iPos.getW(i))
+      .multiply(new THREE.Vector3(iScl.getX(i), iScl.getY(i), iScl.getX(i))).add(p);
+    for (let j = 0; j < 8; j++) for (const y of [-1,1]) {
+      const a = j*Math.PI/4;
+      const corner = centre.clone().add(new THREE.Vector3(12*iScl.getX(i)*Math.cos(a),y*12*iScl.getY(i),12*iScl.getX(i)*Math.sin(a)));
+      assert.ok(batch.boundingSphere.containsPoint(corner));
+    }
+  }
+  assert.deepEqual(found.sort(), [0,1,2,3]);
+}
 
 // Two groves on opposite sides of the camera. Shadows and secondary views must retain both.
 {

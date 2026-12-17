@@ -26,11 +26,11 @@
   "sound": "Sound"
  },
  "counts": {
-  "total": 200,
+  "total": 213,
   "byCategory": {
    "vehicle": 21,
    "character": 3,
-   "building": 22,
+   "building": 35,
    "prop": 56,
    "vegetation": 10,
    "boat": 5,
@@ -48,11 +48,11 @@
   },
   "byKind": {
    "file": 70,
-   "code": 130
+   "code": 143
   },
   "byScope": {
    "engine": 74,
-   "demo": 126
+   "demo": 139
   },
   "notReusable": 10
  },
@@ -1743,6 +1743,190 @@
    }
   },
   {
+   "id": "atlanta-foursquare",
+   "name": "American Foursquare",
+   "category": "building",
+   "categoryLabel": "Building",
+   "kind": "code",
+   "scope": "demo",
+   "demo": "atlanta-drive",
+   "where": {
+    "module": "samples/atlanta-drive/metro/architecture/kit.js",
+    "export": "makeAtlantaKit",
+    "symbol": null,
+    "import": "../atlanta-drive/metro/architecture/kit.js"
+   },
+   "usedBy": [
+    "atlanta-drive"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": null,
+   "bytes": null,
+   "facts": {
+    "units": "metres",
+    "footprint": "10.2 × 12.6 m",
+    "axes": "+Y up, +Z facing the street",
+    "levels": "shell and local detail",
+    "triangles": 1000
+   },
+   "tags": [
+    "atlanta architecture",
+    "atlanta",
+    "foursquare",
+    "druid hills house"
+   ],
+   "thumb": "catalog/thumbs/atlanta-foursquare.jpg",
+   "preview3d": true,
+   "description": "Square two-story volume, hipped dormer and a wide porch. Use one kit for the whole street. Change the seed for another finish, light for phone detail, or detail to keep only the outer shell.",
+   "snippet": "import { makeAtlantaKit } from '../atlanta-drive/metro/architecture/kit.js';\nconst kit = await makeAtlantaKit(renderer);\nconst building = kit.model('foursquare');\nscene.add(building);",
+   "preview": {
+    "result": "building",
+    "az": 23,
+    "el": 13,
+    "zoom": 1.1
+   }
+  },
+  {
+   "id": "atlanta-arcade",
+   "name": "Arcade hall",
+   "category": "building",
+   "categoryLabel": "Building",
+   "kind": "code",
+   "scope": "demo",
+   "demo": "atlanta-drive",
+   "where": {
+    "module": "samples/atlanta-drive/metro/architecture/kit.js",
+    "export": "makeAtlantaKit",
+    "symbol": null,
+    "import": "../atlanta-drive/metro/architecture/kit.js"
+   },
+   "usedBy": [
+    "atlanta-drive"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": null,
+   "bytes": null,
+   "facts": {
+    "units": "metres",
+    "footprint": "32 × 18 m",
+    "axes": "+Y up, +Z facing the street",
+    "levels": "shell and local detail",
+    "triangles": 3986
+   },
+   "tags": [
+    "atlanta architecture",
+    "atlanta",
+    "arcade",
+    "emory campus"
+   ],
+   "thumb": "catalog/thumbs/atlanta-arcade.jpg",
+   "preview3d": true,
+   "description": "Emory-inspired limestone and marble arcade with a shaded loggia. Use one kit for the whole street. Change the seed for another finish, light for phone detail, or detail to keep only the outer shell.",
+   "snippet": "import { makeAtlantaKit } from '../atlanta-drive/metro/architecture/kit.js';\nconst kit = await makeAtlantaKit(renderer);\nconst building = kit.model('arcade');\nscene.add(building);",
+   "preview": {
+    "result": "building",
+    "az": 23,
+    "el": 13,
+    "zoom": 1.1
+   }
+  },
+  {
+   "id": "atlanta-brick-bungalow",
+   "name": "Brick bungalow",
+   "category": "building",
+   "categoryLabel": "Building",
+   "kind": "code",
+   "scope": "demo",
+   "demo": "atlanta-drive",
+   "where": {
+    "module": "samples/atlanta-drive/metro/architecture/kit.js",
+    "export": "makeAtlantaKit",
+    "symbol": null,
+    "import": "../atlanta-drive/metro/architecture/kit.js"
+   },
+   "usedBy": [
+    "atlanta-drive"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": null,
+   "bytes": null,
+   "facts": {
+    "units": "metres",
+    "footprint": "12.4 × 13 m",
+    "axes": "+Y up, +Z facing the street",
+    "levels": "shell and local detail",
+    "triangles": 1116
+   },
+   "tags": [
+    "atlanta architecture",
+    "atlanta",
+    "brick-bungalow",
+    "druid hills house"
+   ],
+   "thumb": "catalog/thumbs/atlanta-brick-bungalow.jpg",
+   "preview3d": true,
+   "description": "Low roof, full porch and square timber columns on brick piers. Use one kit for the whole street. Change the seed for another finish, light for phone detail, or detail to keep only the outer shell.",
+   "snippet": "import { makeAtlantaKit } from '../atlanta-drive/metro/architecture/kit.js';\nconst kit = await makeAtlantaKit(renderer);\nconst building = kit.model('brick-bungalow');\nscene.add(building);",
+   "preview": {
+    "result": "building",
+    "az": 23,
+    "el": 13,
+    "zoom": 1.1
+   }
+  },
+  {
+   "id": "atlanta-cape",
+   "name": "Cape cottage",
+   "category": "building",
+   "categoryLabel": "Building",
+   "kind": "code",
+   "scope": "demo",
+   "demo": "atlanta-drive",
+   "where": {
+    "module": "samples/atlanta-drive/metro/architecture/kit.js",
+    "export": "makeAtlantaKit",
+    "symbol": null,
+    "import": "../atlanta-drive/metro/architecture/kit.js"
+   },
+   "usedBy": [
+    "atlanta-drive"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": null,
+   "bytes": null,
+   "facts": {
+    "units": "metres",
+    "footprint": "12.7 × 12.4 m",
+    "axes": "+Y up, +Z facing the street",
+    "levels": "shell and local detail",
+    "triangles": 1053
+   },
+   "tags": [
+    "atlanta architecture",
+    "atlanta",
+    "cape",
+    "druid hills house"
+   ],
+   "thumb": "catalog/thumbs/atlanta-cape.jpg",
+   "preview3d": true,
+   "description": "Two gabled dormers and louvered shutters on a symmetrical cottage. Use one kit for the whole street. Change the seed for another finish, light for phone detail, or detail to keep only the outer shell.",
+   "snippet": "import { makeAtlantaKit } from '../atlanta-drive/metro/architecture/kit.js';\nconst kit = await makeAtlantaKit(renderer);\nconst building = kit.model('cape');\nscene.add(building);",
+   "preview": {
+    "result": "building",
+    "az": 23,
+    "el": 13,
+    "zoom": 1.1
+   }
+  },
+  {
    "id": "peachtree-parking",
    "name": "Center Parking gate",
    "category": "building",
@@ -1790,6 +1974,98 @@
    }
   },
   {
+   "id": "atlanta-colonial",
+   "name": "Colonial Revival",
+   "category": "building",
+   "categoryLabel": "Building",
+   "kind": "code",
+   "scope": "demo",
+   "demo": "atlanta-drive",
+   "where": {
+    "module": "samples/atlanta-drive/metro/architecture/kit.js",
+    "export": "makeAtlantaKit",
+    "symbol": null,
+    "import": "../atlanta-drive/metro/architecture/kit.js"
+   },
+   "usedBy": [
+    "atlanta-drive"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": null,
+   "bytes": null,
+   "facts": {
+    "units": "metres",
+    "footprint": "14 × 11 m",
+    "axes": "+Y up, +Z facing the street",
+    "levels": "shell and local detail",
+    "triangles": 1166
+   },
+   "tags": [
+    "atlanta architecture",
+    "atlanta",
+    "colonial",
+    "druid hills house"
+   ],
+   "thumb": "catalog/thumbs/atlanta-colonial.jpg",
+   "preview3d": true,
+   "description": "A five-bay front and a pediment over the central stair. Use one kit for the whole street. Change the seed for another finish, light for phone detail, or detail to keep only the outer shell.",
+   "snippet": "import { makeAtlantaKit } from '../atlanta-drive/metro/architecture/kit.js';\nconst kit = await makeAtlantaKit(renderer);\nconst building = kit.model('colonial');\nscene.add(building);",
+   "preview": {
+    "result": "building",
+    "az": 23,
+    "el": 13,
+    "zoom": 1.1
+   }
+  },
+  {
+   "id": "atlanta-craftsman",
+   "name": "Craftsman",
+   "category": "building",
+   "categoryLabel": "Building",
+   "kind": "code",
+   "scope": "demo",
+   "demo": "atlanta-drive",
+   "where": {
+    "module": "samples/atlanta-drive/metro/architecture/kit.js",
+    "export": "makeAtlantaKit",
+    "symbol": null,
+    "import": "../atlanta-drive/metro/architecture/kit.js"
+   },
+   "usedBy": [
+    "atlanta-drive"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": null,
+   "bytes": null,
+   "facts": {
+    "units": "metres",
+    "footprint": "11.7 × 12 m",
+    "axes": "+Y up, +Z facing the street",
+    "levels": "shell and local detail",
+    "triangles": 905
+   },
+   "tags": [
+    "atlanta architecture",
+    "atlanta",
+    "craftsman",
+    "druid hills house"
+   ],
+   "thumb": "catalog/thumbs/atlanta-craftsman.jpg",
+   "preview3d": true,
+   "description": "Clapboard cross gable and a deep side porch with a balustrade. Use one kit for the whole street. Change the seed for another finish, light for phone detail, or detail to keep only the outer shell.",
+   "snippet": "import { makeAtlantaKit } from '../atlanta-drive/metro/architecture/kit.js';\nconst kit = await makeAtlantaKit(renderer);\nconst building = kit.model('craftsman');\nscene.add(building);",
+   "preview": {
+    "result": "building",
+    "az": 23,
+    "el": 13,
+    "zoom": 1.1
+   }
+  },
+  {
    "id": "chicago-el",
    "name": "Elevated railway (the L)",
    "category": "building",
@@ -1827,6 +2103,52 @@
     "mode": "card",
     "label": "Building",
     "note": "Not reusable as is"
+   }
+  },
+  {
+   "id": "atlanta-english-cottage",
+   "name": "English cottage",
+   "category": "building",
+   "categoryLabel": "Building",
+   "kind": "code",
+   "scope": "demo",
+   "demo": "atlanta-drive",
+   "where": {
+    "module": "samples/atlanta-drive/metro/architecture/kit.js",
+    "export": "makeAtlantaKit",
+    "symbol": null,
+    "import": "../atlanta-drive/metro/architecture/kit.js"
+   },
+   "usedBy": [
+    "atlanta-drive"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": null,
+   "bytes": null,
+   "facts": {
+    "units": "metres",
+    "footprint": "10.7 × 11.8 m",
+    "axes": "+Y up, +Z facing the street",
+    "levels": "shell and local detail",
+    "triangles": 881
+   },
+   "tags": [
+    "atlanta architecture",
+    "atlanta",
+    "english-cottage",
+    "druid hills house"
+   ],
+   "thumb": "catalog/thumbs/atlanta-english-cottage.jpg",
+   "preview3d": true,
+   "description": "Brick cross wing, steep pitches and a recessed round-headed entrance. Use one kit for the whole street. Change the seed for another finish, light for phone detail, or detail to keep only the outer shell.",
+   "snippet": "import { makeAtlantaKit } from '../atlanta-drive/metro/architecture/kit.js';\nconst kit = await makeAtlantaKit(renderer);\nconst building = kit.model('english-cottage');\nscene.add(building);",
+   "preview": {
+    "result": "building",
+    "az": 23,
+    "el": 13,
+    "zoom": 1.1
    }
   },
   {
@@ -1912,6 +2234,98 @@
     "el": 9,
     "result": "kit",
     "export": "street"
+   }
+  },
+  {
+   "id": "atlanta-front-gable",
+   "name": "Front-gable cottage",
+   "category": "building",
+   "categoryLabel": "Building",
+   "kind": "code",
+   "scope": "demo",
+   "demo": "atlanta-drive",
+   "where": {
+    "module": "samples/atlanta-drive/metro/architecture/kit.js",
+    "export": "makeAtlantaKit",
+    "symbol": null,
+    "import": "../atlanta-drive/metro/architecture/kit.js"
+   },
+   "usedBy": [
+    "atlanta-drive"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": null,
+   "bytes": null,
+   "facts": {
+    "units": "metres",
+    "footprint": "8.5 × 13 m",
+    "axes": "+Y up, +Z facing the street",
+    "levels": "shell and local detail",
+    "triangles": 856
+   },
+   "tags": [
+    "atlanta architecture",
+    "atlanta",
+    "front-gable",
+    "druid hills house"
+   ],
+   "thumb": "catalog/thumbs/atlanta-front-gable.jpg",
+   "preview3d": true,
+   "description": "Street-facing ridge on a narrow lot with a porch across its width. Use one kit for the whole street. Change the seed for another finish, light for phone detail, or detail to keep only the outer shell.",
+   "snippet": "import { makeAtlantaKit } from '../atlanta-drive/metro/architecture/kit.js';\nconst kit = await makeAtlantaKit(renderer);\nconst building = kit.model('front-gable');\nscene.add(building);",
+   "preview": {
+    "result": "building",
+    "az": 23,
+    "el": 13,
+    "zoom": 1.1
+   }
+  },
+  {
+   "id": "atlanta-georgian",
+   "name": "Georgian",
+   "category": "building",
+   "categoryLabel": "Building",
+   "kind": "code",
+   "scope": "demo",
+   "demo": "atlanta-drive",
+   "where": {
+    "module": "samples/atlanta-drive/metro/architecture/kit.js",
+    "export": "makeAtlantaKit",
+    "symbol": null,
+    "import": "../atlanta-drive/metro/architecture/kit.js"
+   },
+   "usedBy": [
+    "atlanta-drive"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": null,
+   "bytes": null,
+   "facts": {
+    "units": "metres",
+    "footprint": "15.6 × 12.4 m",
+    "axes": "+Y up, +Z facing the street",
+    "levels": "shell and local detail",
+    "triangles": 1365
+   },
+   "tags": [
+    "atlanta architecture",
+    "atlanta",
+    "georgian",
+    "druid hills house"
+   ],
+   "thumb": "catalog/thumbs/atlanta-georgian.jpg",
+   "preview3d": true,
+   "description": "Hipped roof, paired chimneys and alternating corner stones. Use one kit for the whole street. Change the seed for another finish, light for phone detail, or detail to keep only the outer shell.",
+   "snippet": "import { makeAtlantaKit } from '../atlanta-drive/metro/architecture/kit.js';\nconst kit = await makeAtlantaKit(renderer);\nconst building = kit.model('georgian');\nscene.add(building);",
+   "preview": {
+    "result": "building",
+    "az": 23,
+    "el": 13,
+    "zoom": 1.1
    }
   },
   {
@@ -2139,6 +2553,144 @@
     "el": 9,
     "result": "kit",
     "export": "street"
+   }
+  },
+  {
+   "id": "atlanta-quadrangle",
+   "name": "Quadrangle wing",
+   "category": "building",
+   "categoryLabel": "Building",
+   "kind": "code",
+   "scope": "demo",
+   "demo": "atlanta-drive",
+   "where": {
+    "module": "samples/atlanta-drive/metro/architecture/kit.js",
+    "export": "makeAtlantaKit",
+    "symbol": null,
+    "import": "../atlanta-drive/metro/architecture/kit.js"
+   },
+   "usedBy": [
+    "atlanta-drive"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": null,
+   "bytes": null,
+   "facts": {
+    "units": "metres",
+    "footprint": "14 × 22.8 m",
+    "axes": "+Y up, +Z facing the street",
+    "levels": "shell and local detail",
+    "triangles": 1366
+   },
+   "tags": [
+    "atlanta architecture",
+    "atlanta",
+    "quadrangle",
+    "emory campus"
+   ],
+   "thumb": "catalog/thumbs/atlanta-quadrangle.jpg",
+   "preview3d": true,
+   "description": "A taller end pavilion with a terracotta roof and a deep cornice. Use one kit for the whole street. Change the seed for another finish, light for phone detail, or detail to keep only the outer shell.",
+   "snippet": "import { makeAtlantaKit } from '../atlanta-drive/metro/architecture/kit.js';\nconst kit = await makeAtlantaKit(renderer);\nconst building = kit.model('quadrangle');\nscene.add(building);",
+   "preview": {
+    "result": "building",
+    "az": 23,
+    "el": 13,
+    "zoom": 1.1
+   }
+  },
+  {
+   "id": "atlanta-ranch",
+   "name": "Ranch",
+   "category": "building",
+   "categoryLabel": "Building",
+   "kind": "code",
+   "scope": "demo",
+   "demo": "atlanta-drive",
+   "where": {
+    "module": "samples/atlanta-drive/metro/architecture/kit.js",
+    "export": "makeAtlantaKit",
+    "symbol": null,
+    "import": "../atlanta-drive/metro/architecture/kit.js"
+   },
+   "usedBy": [
+    "atlanta-drive"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": null,
+   "bytes": null,
+   "facts": {
+    "units": "metres",
+    "footprint": "16.4 × 11 m",
+    "axes": "+Y up, +Z facing the street",
+    "levels": "shell and local detail",
+    "triangles": 848
+   },
+   "tags": [
+    "atlanta architecture",
+    "atlanta",
+    "ranch",
+    "druid hills house"
+   ],
+   "thumb": "catalog/thumbs/atlanta-ranch.jpg",
+   "preview3d": true,
+   "description": "Single story with pairs of windows beneath a long hipped roof. Use one kit for the whole street. Change the seed for another finish, light for phone detail, or detail to keep only the outer shell.",
+   "snippet": "import { makeAtlantaKit } from '../atlanta-drive/metro/architecture/kit.js';\nconst kit = await makeAtlantaKit(renderer);\nconst building = kit.model('ranch');\nscene.add(building);",
+   "preview": {
+    "result": "building",
+    "az": 23,
+    "el": 13,
+    "zoom": 1.1
+   }
+  },
+  {
+   "id": "atlanta-reading-room",
+   "name": "Reading room",
+   "category": "building",
+   "categoryLabel": "Building",
+   "kind": "code",
+   "scope": "demo",
+   "demo": "atlanta-drive",
+   "where": {
+    "module": "samples/atlanta-drive/metro/architecture/kit.js",
+    "export": "makeAtlantaKit",
+    "symbol": null,
+    "import": "../atlanta-drive/metro/architecture/kit.js"
+   },
+   "usedBy": [
+    "atlanta-drive"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": null,
+   "bytes": null,
+   "facts": {
+    "units": "metres",
+    "footprint": "32 × 19 m",
+    "axes": "+Y up, +Z facing the street",
+    "levels": "shell and local detail",
+    "triangles": 2664
+   },
+   "tags": [
+    "atlanta architecture",
+    "atlanta",
+    "reading-room",
+    "emory campus"
+   ],
+   "thumb": "catalog/thumbs/atlanta-reading-room.jpg",
+   "preview3d": true,
+   "description": "Emory-inspired college building with tall piers, paired windows and a roof lantern. Use one kit for the whole street. Change the seed for another finish, light for phone detail, or detail to keep only the outer shell.",
+   "snippet": "import { makeAtlantaKit } from '../atlanta-drive/metro/architecture/kit.js';\nconst kit = await makeAtlantaKit(renderer);\nconst building = kit.model('reading-room');\nscene.add(building);",
+   "preview": {
+    "result": "building",
+    "az": 23,
+    "el": 13,
+    "zoom": 1.1
    }
   },
   {
@@ -2398,6 +2950,52 @@
     "mode": "card",
     "label": "Building",
     "note": "Not reusable as is"
+   }
+  },
+  {
+   "id": "atlanta-tudor",
+   "name": "Tudor Revival",
+   "category": "building",
+   "categoryLabel": "Building",
+   "kind": "code",
+   "scope": "demo",
+   "demo": "atlanta-drive",
+   "where": {
+    "module": "samples/atlanta-drive/metro/architecture/kit.js",
+    "export": "makeAtlantaKit",
+    "symbol": null,
+    "import": "../atlanta-drive/metro/architecture/kit.js"
+   },
+   "usedBy": [
+    "atlanta-drive"
+   ],
+   "via": null,
+   "reusable": true,
+   "reason": null,
+   "credit": null,
+   "bytes": null,
+   "facts": {
+    "units": "metres",
+    "footprint": "13.2 × 11.6 m",
+    "axes": "+Y up, +Z facing the street",
+    "levels": "shell and local detail",
+    "triangles": 1000
+   },
+   "tags": [
+    "atlanta architecture",
+    "atlanta",
+    "tudor",
+    "druid hills house"
+   ],
+   "thumb": "catalog/thumbs/atlanta-tudor.jpg",
+   "preview3d": true,
+   "description": "Half-timbered front gable over a projecting brick bay. Use one kit for the whole street. Change the seed for another finish, light for phone detail, or detail to keep only the outer shell.",
+   "snippet": "import { makeAtlantaKit } from '../atlanta-drive/metro/architecture/kit.js';\nconst kit = await makeAtlantaKit(renderer);\nconst building = kit.model('tudor');\nscene.add(building);",
+   "preview": {
+    "result": "building",
+    "az": 23,
+    "el": 13,
+    "zoom": 1.1
    }
   },
   {
@@ -9390,7 +9988,7 @@
     "url": "https://www.openstreetmap.org/copyright",
     "creditsFile": "samples/public/atlanta/CREDITS.md"
    },
-   "bytes": 2345903,
+   "bytes": 2553046,
    "facts": {
     "area": "Atlanta and connected neighborhoods, with outlying distances compressed for play",
     "bakedWith": "tools/bake-map.mjs --lat 33.7606 --lon -84.3905 --size 2800 --outer 9000 --bridge-ext 0,0 --keep-outlines 0.6"

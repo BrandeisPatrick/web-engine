@@ -16,6 +16,7 @@
 //          season tints, the leaf's luminance x rgb x 2.4 mixed in by weight (a city's climate or light: Miami's dusk)
 //   reach (optional, default 1): every fade distance (trees, hero level, shrubs, grass) times this (MapWorld `reach`)
 //   max (optional, default 12000): the most trees drawn; the placements past it are left out
+//   impostorCell (m, optional): batch distant trees by location to skip cells outside the view on large maps
 //   keep(x, z) (optional): omit a tree, its collider and pit without changing the species of its neighbours
 //   view (optional): the main perspective camera. Only trees inside its padded frustum are submitted to
 //   the colour pass. Shadow maps and other cameras retain the full surrounding stand.
@@ -58,6 +59,46 @@ export function bakeVegImpostors(models, atlasLevels, { cols = 12, cellPx = 170,
 
 export const MAX_TREES = 12000;
 const MAX_SHRUBS = 6000, MAX_GRASS = 24000;
+// The shader moves a unit quad to the tree's centre and turns it to face the
+// camera. Give each cell bounds for the *rotated* quads, not the unit plane.
+// No per-frame copies. All original instance values survive, including tint.
+export function impostorBatches(geometry, species, cell) {
+  if (!(cell > 0) || !geometry.instanceCount) return [geometry];
+  const cells = new Map(), { iPos, iScl } = geometry.attributes;
+  for (let i = 0; i < geometry.instanceCount; i++) {
+    const k = Math.floor(iPos.getX(i) / cell) + ',' + Math.floor(iPos.getZ(i) / cell);
+    let slots = cells.get(k);
+    if (!slots) cells.set(k, slots = []);
+    slots.push(i);
+  }
+  if (cells.size <= 1) return [geometry];
+  const result = [], p = new THREE.Vector3(), ball = new THREE.Sphere();
+  for (const slots of cells.values()) {
+    const g = new THREE.InstancedBufferGeometry(), box = new THREE.Box3();
+    g.setIndex(geometry.index);
+    for (const [name, a] of Object.entries(geometry.attributes)) {
+      if (!a.isInstancedBufferAttribute) { g.setAttribute(name, a); continue; }
+      const b = new THREE.InstancedBufferAttribute(new Float32Array(slots.length * a.itemSize), a.itemSize);
+      for (let i = 0; i < slots.length; i++) b.copyAt(i, a, slots[i]);
+      g.setAttribute(name, b);
+    }
+    for (const i of slots) {
+      const s = species[iScl.getZ(i)], h = iScl.getY(i), w = iScl.getX(i);
+      // Maximum distance from the trunk base to any corner, including
+      // horizontal displacement of an asymmetric tree's bounding sphere.
+      const radius = Math.hypot(s.cx*w, s.cy*h, s.cz*w) + s.r*Math.hypot(w, h);
+      ball.set(p.fromBufferAttribute(iPos, i), radius);
+      box.union(ball.getBoundingBox(_impostorBounds));
+    }
+    g.boundingBox = box;
+    g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+    g.instanceCount = slots.length;
+    result.push(g);
+  }
+  return result;
+}
+const _impostorBounds = new THREE.Box3();
+
 const TREE_F = { start: 150, end: 185 };   // fades (m) at reach 1
 const SHRUB_F = { start: 95, end: 125 };
 const GRASS_F = { start: 48, end: 68 };
@@ -140,12 +181,12 @@ const ruleTest = (r, name) => (typeof r.road === 'function' ? !!r.road(name) : r
 /**
  * Plant procedural trees (see the header for the placement fields, rules and mix).
  * @param {Array<{ x: number, z: number, s?: number, hue?: number, kind?: string, ctx?: object }>} placements
- * @param {{ groundAt?: (x: number, z: number) => number, colliders?: any, seed?: number, rules?: any[], mix?: object, foliageLight?: boolean|object, species?: 'default'|'southeast', leaves?: CanvasImageSource|null, hero?: boolean, leafTint?: Object<string, number[]>, reach?: number, max?: number, micro?: { uniforms: object } | null, undergrowth?: boolean, keep?: (x: number, z: number) => boolean, view?: THREE.PerspectiveCamera }} [opts]
+ * @param {{ groundAt?: (x: number, z: number) => number, colliders?: any, seed?: number, rules?: any[], mix?: object, foliageLight?: boolean|object, species?: 'default'|'southeast', leaves?: CanvasImageSource|null, hero?: boolean, leafTint?: Object<string, number[]>, reach?: number, max?: number, micro?: { uniforms: object } | null, undergrowth?: boolean, keep?: (x: number, z: number) => boolean, view?: THREE.PerspectiveCamera, impostorCell?: number }} [opts]
  *   groundAt(x, z): the ground height under a tree (default 0). foliageLight (default false): applyFoliageLighting
  *   (VegMaterials.js) on the leaves and impostors: true or its options
  * @returns {TreeMeshes}
  */
-export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = null, seed = 1, rules = [], mix = null, foliageLight = false, species = 'default', leaves = null, hero = false, leafTint = {}, reach = 1, max = MAX_TREES, micro = null, undergrowth = false, keep = null, view = null } = {}) {
+export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = null, seed = 1, rules = [], mix = null, foliageLight = false, species = 'default', leaves = null, hero = false, leafTint = {}, reach = 1, max = MAX_TREES, micro = null, undergrowth = false, keep = null, view = null, impostorCell = 0 } = {}) {
   let input = placements;
   const limit = Math.min(input.length, max);
   if (keep) placements = input.filter((p, i) => i < limit && keep(p.x, p.z));
@@ -363,7 +404,6 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
   if (grassMesh) grassMesh.tin.fill(0);
 
   // ---------------------------------------------------------- impostors
-  let impMesh = null;
   const bakeModels = SPECIES.map((name) => { const g = models[name].geo; return { geo: g, center: g.boundingSphere.center.clone(), radius: g.boundingSphere.radius }; });
   const baked = bakeVegImpostors(bakeModels, atlas.levels);
   if (baked) {
@@ -379,11 +419,13 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
     const spec = bakeModels.map((b) => ({ cx: b.center.x, cy: b.center.y, cz: b.center.z, r: b.radius }));
     const impMat = createImpostorMaterial(baked.albedo, baked.normal, U, spec, baked.layout, TREE_FADE);
     applyFoliageLighting(impMat, foliageLight);
-    impMesh = new THREE.Mesh(ig, impMat);
-    impMesh.frustumCulled = false;
-    impMesh.castShadow = false; impMesh.receiveShadow = true;
-    impMesh.name = 'veg-impostors';
-    group.add(impMesh);
+    for (const geometry of impostorBatches(ig, spec, impostorCell)) {
+      const mesh = new THREE.Mesh(geometry, impMat);
+      mesh.frustumCulled = geometry !== ig;
+      mesh.castShadow = false; mesh.receiveShadow = true;
+      mesh.name = 'veg-impostors';
+      group.add(mesh);
+    }
     stats.impostors = true;
   } else {
     // no impostors: keep near models out to a longer range instead
