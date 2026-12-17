@@ -55,6 +55,25 @@ for (const [city, make] of Object.entries(worlds)) {
   const { data, width } = compile(mats[0]).uniforms.uLkSnap.value.image, z = 18, o = (((z >> 3) * 64 + 21) * width + (z & 7) * 64 + 21) * 4;
   check(`${city}: the palette table keeps a grey wall grey`, Math.max(...data.slice(o, o + 3)) - Math.min(...data.slice(o, o + 3)) < 20, data.slice(o, o + 3).join(' '));
 }
+// The NYC dusk pattern must cover punched windows, both offices on a filtered
+// edge and the two wall averages. A missing patch used to fall back silently.
+{
+  const world = makeWorld(false), { facade, windows, relief } = world.mat.facadeSet;
+  const mats = [facade, windows, relief];
+  const enabled = f => f.includes('#define FACADE_CUSTOM_OCCUPANCY');
+  check('standard facades keep gradual dusk lighting', mats.every(m => {
+    const f = compile(m).fragmentShader;
+    return !enabled(f) && f.includes('smoothstep(-0.009, 0.009, score - threshold)');
+  }));
+  gradeFacades({ world, west: { x: -1, z: 0 } });
+  for (const [i, m] of mats.entries()) {
+    const f = compile(m).fragmentShader;
+    check(`NYC ${['facade', 'windows', 'relief'][i]}: custom occupancy reaches both rooms and their averages`,
+      enabled(f) && f.includes('return max(rowLit, single);') &&
+      f.includes('fOccupancy(uv, id, store,') && f.includes('fOccupancy(cell, id,') &&
+      f.includes('fOccupancy(cell + stepCell, nearId,') && (f.match(/litM = fMeanOccupancy\(/g) || []).length === 2);
+  }
+}
 // the far city's boxes take the palette of a look that has one, and nothing without
 {
   const t = lookStyle('stylized').farTint, c = t([0.3, 0.12, 0.08], {});

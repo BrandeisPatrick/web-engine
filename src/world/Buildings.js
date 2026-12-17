@@ -104,6 +104,17 @@ float fAbove(float c, float a) {
   float b = 1.0 - a; c = clamp(c, 0.0, 1.0);
   return 1.0 - (c < a ? c * c / (2.0 * a * b) : c < b ? (c - 0.5 * a) / b : 1.0 - (1.0 - c) * (1.0 - c) / (2.0 * a * b));
 }
+// A city with a different occupancy pattern supplies these two functions together.
+// The near room, its neighbour at a glass edge and the distant mean must agree.
+#ifndef FACADE_CUSTOM_OCCUPANCY
+float fOccupancy(vec2 uv, vec2 id, float store, float score, float threshold) {
+  // Fade through the threshold as the clock advances. A whole floor mustn't switch in one frame.
+  return smoothstep(-0.009, 0.009, score - threshold);
+}
+float fMeanOccupancy(float store, float threshold, float spread) {
+  return fAbove(threshold, spread);
+}
+#endif
 // interior mapping: room box behind the glass. id = room cell, f = entry point (0..1), rt = tangent-space ray
 // (x along the wall, y up, z out of the wall; rt.z < 0 looking in). Returns lit colour (pre-exposure).
 #ifdef FACADE_DETAIL
@@ -229,8 +240,7 @@ if (fMode == 0 || fMode == 2) {
     if (d0.a > 0.0 || px > 0.1) { // glass in this pixel, or the band-limited glow below: the room counts
       float fl = fHash(vec2(vInfo.z * 17.0, floor(uv.y)));
       float hp = mix(fHash(id + 3.7), fl, 0.55);
-      // Fade through the threshold as the clock advances. A whole floor mustn't switch in one frame.
-      lit = smoothstep(-0.009, 0.009, hp + litP - 1.0);
+      lit = fOccupancy(uv, id, store, hp, 1.0 - litP);
       lc = mix(vec3(1.0, 0.66, 0.36), vec3(0.78, 0.87, 1.0), step(0.72, fHash(id + 9.1)));
       if (store > 0.5) lc = vec3(1.0, 0.84, 0.64);
       lc *= uWinGain * (0.55 + 0.8 * fHash(id + 5.3)) * (1.0 + 0.6 * store) * uNight;
@@ -308,7 +318,7 @@ if (fMode == 0 || fMode == 2) {
     float farW = smoothstep(0.1, 0.3, px);
     if (farW > 0.0) {
       float cov = a0;
-      float litM = fAbove(1.0 - litP, 0.45);
+      float litM = fMeanOccupancy(store, 1.0 - litP, 0.45);
       float coolM = 0.28;
       vec3 glowM = (store > 0.5 ? vec3(1.0, 0.84, 0.64) * 1.6 : mix(vec3(1.0, 0.66, 0.36), vec3(0.78, 0.87, 1.0), coolM)) * litM * 0.95;
 #ifdef FACADE_DETAIL
@@ -349,8 +359,8 @@ if (fMode == 0 || fMode == 2) {
   float fl = fHash(vec2(vInfo.z * 17.0, cell.y));
   float hp = mix(fHash(id + 3.7), fl, 0.75);
   float threshold = 1.0 - uLitFrac * (0.6 + 0.9 * fract(vInfo.z * 5.7));
-  float lit = smoothstep(-0.009, 0.009, hp - threshold);
-  float litM = fAbove(threshold, 0.25);
+  float lit = fOccupancy(cell, id, 0.0, hp, threshold);
+  float litM = fMeanOccupancy(0.0, threshold, 0.25);
   vec3 lc = mix(vec3(1.0, 0.86, 0.66), vec3(0.85, 0.92, 1.0), step(0.5, fHash(vec2(vInfo.z, cell.y)))) * uWinGain * (0.6 + 0.6 * fHash(id + 5.3)) * uNight;
   vec3 lcM = vec3(0.925, 0.89, 0.83) * uWinGain * 0.9 * uNight;
   float glow = 0.0;
@@ -377,7 +387,7 @@ if (fMode == 0 || fMode == 2) {
     float floorId = cell.y + stepCell.y;
     float hpNext = mix(fHash(nearId + 3.7), fHash(vec2(vInfo.z * 17.0, floorId)), 0.75);
     vec3 adjacent = mix(vec3(1.0, 0.86, 0.66), vec3(0.85, 0.92, 1.0), step(0.5, fHash(vec2(vInfo.z, floorId))));
-    adjacent *= uWinGain * (0.6 + 0.6 * fHash(nearId + 5.3)) * uNight * smoothstep(-0.009, 0.009, hpNext - threshold);
+    adjacent *= uWinGain * (0.6 + 0.6 * fHash(nearId + 5.3)) * uNight * fOccupancy(cell + stepCell, nearId, 0.0, hpNext, threshold);
     room = mix(room, vec3(0.55) * (0.04 * fDayR + adjacent * 0.55), 0.5 * (1.0 - min(edge.x, edge.y) / 0.86));
   }
   room = mix(room, vec3(0.55) * (0.04 * fDayR + lcM * litM * 0.55), farM);
