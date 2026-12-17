@@ -18,9 +18,9 @@ from lots import box
 from routes import project
 
 
-def context(data):
+def context(data, *args):
     script = Path(__file__).resolve().parents[2] / 'samples/atlanta-drive/metro/street-context.mjs'
-    raw = subprocess.check_output(['node', str(script)], input=json.dumps(data).encode())
+    raw = subprocess.check_output(['node', str(script), *args], input=json.dumps(data).encode())
     return json.loads(raw)
 
 

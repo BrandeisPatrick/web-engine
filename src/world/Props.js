@@ -605,8 +605,14 @@ export class Props {
       T.push([x, z, s, rnd(), kind, ctx]);
       return true;
     };
-    // a tree point is [x, z] or [x, z, park kind] (e.g. 'wood': it takes that park's species mix)
-    for (const p of this.data.trees || []) if (p) tryAdd(p[0], p[1], 0.8 + rnd() * 0.5, 2.5, 'osm', { road: null, park: p[2] });
+    // Authored beds use the same map coordinates as trees. Leave them
+    // out of the tree spacing and species draws so nearby trees keep their identity.
+    const shrubs = [];
+    for (const p of this.data.trees || []) if (p) {
+      if (p[2] === 'shrub') {
+        if (this.rasterFree(p[0], p[1], .7, blocked | RBIT.SIDEWALK)) shrubs.push(p);
+      } else tryAdd(p[0], p[1], 0.8 + rnd() * 0.5, 2.5, 'osm', { road: null, park: p[2] });
+    }
     // street trees
     for (const R of this.net.list) {
       const st = R.st;
@@ -645,7 +651,7 @@ export class Props {
     for (const [x, z, k] of this.plant) tryAdd(x, z, 0.75 + rnd() * 0.6, k === 'wood' ? 3 : 5, 'park', { park: k });
     // ---- rendering is delegated to trees.js (species, LOD, wind); placement stays here
     const placements = T.map(([x, z, s, hue, kind, ctx]) => ({ x, z, s, hue, kind, ctx }));
-    this.trees = buildTreeMeshes(placements, { ...this.treeOpts, groundAt: this.gy, colliders: this.colliders, seed: 1234 });
+    this.trees = buildTreeMeshes(placements, { ...this.treeOpts, shrubs, groundAt: this.gy, colliders: this.colliders, seed: 1234 });
     this.counts.trees = this.trees.count;
     if (this.trees.group) this.group.add(this.trees.group);
   }
@@ -687,6 +693,17 @@ export class Props {
         }
       }
     }
+    // Occupied stalls share the kerbside fleet, grades, LODs and collision
+    // shapes. Keep their random choices independent of the street furniture.
+    const curb = C.length, lotRandom = mulberry32(this.seed ^ 0x74ab);
+    for (const lot of this.data.parking || []) {
+      if (!Array.isArray(lot?.cars)) continue;
+      for (const car of lot.cars) {
+        if (!Array.isArray(car) || car.length !== 4 || !car.every(Number.isFinite)) continue;
+        const [x, z, fx, fz] = car, length = Math.hypot(fx, fz);
+        if (length > 1e-6 && Number.isFinite(length)) C.push([x, z, fx / length, fz / length]);
+      }
+    }
     const n = C.length;
     this.counts.parkedCars = n;
     if (!n) return;
@@ -705,7 +722,8 @@ export class Props {
     // typeNames: type index -> vehicle type (read by Traffic's opt-in HD swap of the nearest parked cars)
     const P = this.parked = { mesh: cars, ids: new Int32Array(n), type: new Uint8Array(n), x: new Float32Array(n), y: new Float32Array(n), z: new Float32Array(n), st: new Int8Array(n).fill(-2), gids, typeNames: types };
     C.forEach(([x, z, fx, fz], i) => {
-      let r = rnd() * wsum, ti = 0; while (ti < PARKED.length - 1 && r > PARKED[ti][1]) { r -= PARKED[ti][1]; ti++; }
+      const random = i < curb ? rnd : lotRandom;
+      let r = random() * wsum, ti = 0; while (ti < PARKED.length - 1 && r > PARKED[ti][1]) { r -= PARKED[ti][1]; ti++; }
       const spec = VEHICLE_SPECS[types[ti]];
       const yaw = yawNegZ(fx, fz);
       // sit on the street, pitched to its grade (nose up when the street climbs ahead)
@@ -716,7 +734,7 @@ export class Props {
       const id = cars.addInstance(gids[ti][1]);
       cars.setMatrixAt(id, _m);
       const kind = types[ti] === 'taxi' ? 'taxi' : types[ti].startsWith('police') ? 'police' : 'car';
-      cars.setColorAt(id, pickVehicleColor(rnd, kind, col));
+      cars.setColorAt(id, pickVehicleColor(random, kind, col));
       P.ids[i] = id; P.type[i] = ti; P.x[i] = x; P.y[i] = y; P.z[i] = z;
       // colliders: a car parked at an angle to the axes is reported as thin AABB slices along its length, each short
       // enough to bulge no more than 0.2 m past the car's side (a slice of length sl bulges afx * afz * sl: three

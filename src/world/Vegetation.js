@@ -171,7 +171,7 @@ const ruleTest = (r, name) => (typeof r.road === 'function' ? !!r.road(name) : r
 
 /**
  * @typedef {object} TreeMeshes  what buildTreeMeshes returns
- * @property {THREE.Object3D|null} group  add it to the scene (null when there are no trees, or outside a page: Node builds the colliders only)
+ * @property {THREE.Object3D|null} group  add it to the scene (null with no plants, or outside a page: Node builds the colliders only)
  * @property {number} count  trees planted
  * @property {Array<object>} [placements]  the placements given (MapWorld's tree pits read the street trees')
  * @property {object} [stats]  build statistics (per species counts, buildMs)
@@ -181,19 +181,20 @@ const ruleTest = (r, name) => (typeof r.road === 'function' ? !!r.road(name) : r
 /**
  * Plant procedural trees (see the header for the placement fields, rules and mix).
  * @param {Array<{ x: number, z: number, s?: number, hue?: number, kind?: string, ctx?: object }>} placements
- * @param {{ groundAt?: (x: number, z: number) => number, colliders?: any, seed?: number, rules?: any[], mix?: object, foliageLight?: boolean|object, species?: 'default'|'southeast', leaves?: CanvasImageSource|null, hero?: boolean, leafTint?: Object<string, number[]>, reach?: number, max?: number, micro?: { uniforms: object } | null, undergrowth?: boolean, keep?: (x: number, z: number) => boolean, view?: THREE.PerspectiveCamera, impostorCell?: number }} [opts]
+ * @param {{ groundAt?: (x: number, z: number) => number, colliders?: any, seed?: number, rules?: any[], mix?: object, foliageLight?: boolean|object, species?: 'default'|'southeast', leaves?: CanvasImageSource|null, hero?: boolean, leafTint?: Object<string, number[]>, reach?: number, max?: number, micro?: { uniforms: object } | null, undergrowth?: boolean, keep?: (x: number, z: number) => boolean, view?: THREE.PerspectiveCamera, impostorCell?: number, shrubs?: Array<[number, number, 'shrub', number?, number?]> }} [opts]
+ *   shrubs: authored beds in world coordinates [x, z, 'shrub', scale, yaw] (yaw in radians).
  *   groundAt(x, z): the ground height under a tree (default 0). foliageLight (default false): applyFoliageLighting
  *   (VegMaterials.js) on the leaves and impostors: true or its options
  * @returns {TreeMeshes}
  */
-export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = null, seed = 1, rules = [], mix = null, foliageLight = false, species = 'default', leaves = null, hero = false, leafTint = {}, reach = 1, max = MAX_TREES, micro = null, undergrowth = false, keep = null, view = null, impostorCell = 0 } = {}) {
+export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = null, seed = 1, rules = [], mix = null, foliageLight = false, species = 'default', leaves = null, hero = false, leafTint = {}, reach = 1, max = MAX_TREES, micro = null, undergrowth = false, keep = null, view = null, impostorCell = 0, shrubs = [] } = {}) {
   let input = placements;
   const limit = Math.min(input.length, max);
   if (keep) placements = input.filter((p, i) => i < limit && keep(p.x, p.z));
   const n = Math.min(placements.length, limit);
   const far = (f) => ({ start: f.start * reach, end: f.end * reach });
   const TREE_FADE = far(TREE_F), SHRUB_FADE = far(SHRUB_F), GRASS_FADE = far(GRASS_F), HERO_FADE = far(HERO_F);
-  if (!n) return { group: null, count: 0, placements: [], update() {} };
+  if (!n && !shrubs.length) return { group: null, count: 0, placements: [], update() {} };
   const t0 = (globalThis.performance || Date).now();
   const rnd = mulberry32(seed);
   const se = species === 'southeast', SPECIES = se ? SPECIES_SE : SPECIES_DEFAULT;
@@ -297,7 +298,7 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
   const colOut = [];
   const freeSpot = (x, z, yRef, r) => {
     const g = groundAt(x, z);
-    if (!Number.isFinite(g) || Math.abs(g - yRef) > 0.9) return null;
+    if (!Number.isFinite(g) || (yRef != null && Math.abs(g - yRef) > 0.9)) return null;
     if (colliders && colliders.query(x, z, r, colOut).length) return null;
     return g;
   };
@@ -328,7 +329,15 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
       }
     }
   }
-  const nSh = Math.min(MAX_SHRUBS, SH.length / 5), nGr = Math.min(MAX_GRASS, GR.length / 5);
+  // Authored beds share the park shrubs' mesh, wind and distance fade.
+  // The random undergrowth cap must not cut off the end of a long road.
+  SH.length = Math.min(SH.length, MAX_SHRUBS * 5);
+  for (const [x, z, , scale = 1, yaw = 0] of shrubs) {
+    if (!Number.isFinite(x) || !Number.isFinite(z) || !(scale > 0) || !Number.isFinite(scale) || !Number.isFinite(yaw)) continue;
+    const y = freeSpot(x, z, null, .5);
+    if (y !== null) SH.push(x, y, z, yaw, scale);
+  }
+  const nSh = SH.length / 5, nGr = Math.min(MAX_GRASS, GR.length / 5);
 
   const stats = {
     species: Object.fromEntries(SPECIES.map((s, i) => [s, counts[i]])),

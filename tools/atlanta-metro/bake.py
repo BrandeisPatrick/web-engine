@@ -17,6 +17,7 @@ from express import at, freeways, tangent, shift, curve
 from neighborhoods import neighborhoods
 from lots import parcels
 from frontages import street_lots
+from roadside import roadside
 from approaches import approaches
 
 # Photogenic, accessible approaches on public streets. Fractions are along the
@@ -196,6 +197,7 @@ def bake(file, dest):
     if dest.endswith('.gz'):
         data.update(parcels(file, lines, poly))
         data['infill'] = street_lots(file, data)
+        data.update(roadside(file, data))
         raw = json.dumps(data,separators=(',',':')).encode()
         Path(dest).write_bytes(gzip.compress(raw,compresslevel=9,mtime=0))
         print('Map bytes',len(raw),'gzipped',Path(dest).stat().st_size)

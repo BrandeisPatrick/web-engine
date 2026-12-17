@@ -10,13 +10,14 @@ The original downtown, the neighborhood streets and the outer drives share the s
 There is no region switch. Use `?start=downtown&to=stone` to follow the fastest
 route from Downtown to Stone Mountain. Add `&route=city` to stay on city streets.
 Both ends accept any of the 28 map stops. Leave out `to` for free driving.
-The special Connector start is on the freeway and has no matching destination.
+The two freeway links start on a through lane, outside the destination list.
 
 | Drive | Start |
 | --- | --- |
 | Downtown and Midtown | `?start=downtown` or `?start=midtown` |
 | Capitol Avenue and Freedom Parkway | `?start=capitol-avenue` or `?start=freedom-parkway` |
 | Downtown Connector | `?start=connector` |
+| Northeast Expressway near the Buford Highway shops | `?start=northeast` |
 | Campus to Decatur | `?start=emory` |
 | Residential streets to the Emory gates | `?start=emory-drive&to=emory&route=city` |
 | Druid Hills to campus | `?start=druid&to=emory&route=city` |
@@ -97,6 +98,22 @@ checks leave 25,087 of those lots. The use of each building follows the street
 class and nearby mapped uses. These added buildings have no real addresses.
 The desktop and phone versions use the same positions.
 
+The second placement pass adds 10,674 offices, apartments and shops along
+major roads and behind the first row, for 35,761 extra buildings in play.
+It uses the game's merge profiles to keep lots out of exit tapers. Only
+walls that survive the landmark and sign checks can receive shop windows.
+The street kit supplies 1,037 shopfronts. The 234 cars outside use the same
+vehicle models as curbside parking. Low shrubs behind the guardrails use
+the existing park vegetation. The compressed map extension is 604,422 bytes.
+
+To check the view beside Buford Highway, open
+`/atlanta-drive/?start=northeast&time=19.62&clock=0`. The spacing test
+samples each side of the surface streets every 5 m. It also samples the
+outside of each one-way freeway, excluding ramps and bridges. On Northeast
+Expressway, 1,856 of 2,539 samples now meet a wall within 35 m of the
+outside edge, up from 284 before the second pass. Gaps of at least 60 m
+total 425 m, down from 10.5 km. A gap ends at a road record boundary.
+
 Rectangular plots are compacted after the street and collision passes. The
 minimap and streamed tiles read the same coordinates. The low roof and porch
 silhouettes are always part of an active tile. Smaller detail cells keep steps
@@ -134,6 +151,8 @@ python tools/atlanta-metro/bake.py ../atlanta.ndjson samples/public/atlanta/map/
 npm run catalog
 node test/atlanta-metro.mjs
 node test/atlanta-architecture.mjs
+node test/atlanta-frontages.mjs
+node test/atlanta-spacing.mjs
 ```
 
 The extractor excludes private access ways, driveways and addresses. The bake
@@ -144,6 +163,12 @@ name ending in `.json` produces a road-only preview. The gzip build also places
 plots and parks, avoiding street surfaces and reserved areas.
 
 ## Cars and sound
+
+Where an exit runs close to the freeway, resampling can put two interior
+vertices within the normal junction tolerance. The lane graph keeps the
+two paths apart unless the vertices match within 20 cm. It still joins
+real endpoints and preserves intersections. Neighboring samples of the
+same motorway that snap to a single point do not create a second junction.
 
 The NPCs include the Arc fastback, Fold pickup, Orbit robotaxi, Kiri family sedan
 and Nori hatch. These are original models generated from the shared vehicle kit.

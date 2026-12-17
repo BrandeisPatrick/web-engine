@@ -16,6 +16,14 @@ function randomPair(x, z) {
 // The OSM tree hints supplied by the base map stop at the old boundary. Carry
 // its verges out along the new routes. Props will reject occupied locations.
 export function plantStreets(map, delta) {
+  for (const [x,z,angle] of delta.vergeBeds || []) {
+    const a = angle * Math.PI / 180, dx = Math.cos(a), dz = Math.sin(a);
+    const rng = randomPair(Math.round(x*10), Math.round(z*10));
+    for (const u of [-2.1,-.7,.7,2.1]) {
+      const v = (rng()-.5)*.55;
+      map.trees.push([x + u*dx - v*dz, z + u*dz + v*dx, 'shrub', .87 + rng()*.55, rng()*2*Math.PI]);
+    }
+  }
   const rnd = randomPair(892, 18);
   for (const road of delta.roads) {
     const express = road.c === 'motorway', local = road.c === 'residential';

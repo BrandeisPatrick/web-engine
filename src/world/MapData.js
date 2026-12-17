@@ -9,8 +9,10 @@
 //               bk?: [left, right] bike lanes, 1 painted, 2 a track, sw?: sidewalk each side out to the building
 //               line, tools/fit-roads.mjs walkWidths }],
 //     water / land / piers / parks (k: kind) / parking / plazas: [{ p: ring, hl?: holes }] (parking: a?: its aisles,
-//               polylines a row of bays lines either side of, tools/bake-map.mjs lotAisles),
+//               polylines a row of bays lines either side of, tools/bake-map.mjs lotAisles,
+//               cars?: occupied stalls [x, z, forwardX, forwardZ] with a unit direction),
 //     rail: [{ p, k, b?, e? }], trees / signals / lamps: [[x, z]],
+//     trees also accept [x, z, park kind] or [x, z, 'shrub', scale, yaw in radians],
 //     el?: [{ p: polyline, m? }] an elevated railway the game builds (one polyline per track; Props keeps trees and
 //          lamp poles out from under it) }
 // Version 2 (v: 2) adds a map that is not a square; a city.json without `charted` is charted over its `bounds` box:
@@ -80,7 +82,9 @@ export function prepareMapData(data, spawnOpts = {}) {
   const shRing = (r) => { if (Array.isArray(r)) for (const p of r) sh(p); };
   const shPoly = (o) => { if (!o) return; shRing(o.p); if (Array.isArray(o.hl)) o.hl.forEach(shRing); };
   data.buildings.forEach(shPoly); data.water.forEach(shPoly); data.land.forEach(shPoly); data.piers.forEach(shPoly);
-  data.parks.forEach(shPoly); data.parking.forEach((o) => { shPoly(o); if (o && Array.isArray(o.a)) o.a.forEach(shRing); }); data.plazas.forEach(shPoly);
+  data.parks.forEach(shPoly);
+  data.parking.forEach((o) => { shPoly(o); shRing(o?.cars); if (Array.isArray(o?.a)) o.a.forEach(shRing); });
+  data.plazas.forEach(shPoly);
   if (Array.isArray(data.uses)) data.uses.forEach(shPoly); // (kept absent in a map baked before its land use: Verge.js)
   data.roads.forEach((r) => shRing(r && r.p)); data.rail.forEach((r) => shRing(r && r.p)); data.el.forEach((r) => shRing(r && r.p));
   data.trees.forEach(sh); data.signals.forEach(sh); data.lamps.forEach(sh);

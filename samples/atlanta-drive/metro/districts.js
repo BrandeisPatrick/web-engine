@@ -80,7 +80,7 @@ export function dressBlocks(map) {
   }
 }
 
-const tenants = {
+export const tenants = {
   book: ['FOLIO & FERN', 0x255f5b], coffee: ['COPPERPOT', 0xb4612f],
   scoop: ['SCOOP STREET', 0xf6a5c0], donut: ['GLAZEWORKS', 0xcdb4e6], tap: ['HOPVINE', 0x242520],
 };

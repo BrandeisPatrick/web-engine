@@ -6,13 +6,25 @@ import { gunzipSync } from 'node:zlib';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { ColliderGrid, SegmentHash } from '../src/physics/spatial.js';
-import { meadow } from '../samples/atlanta-drive/metro/landscape.js';
+import { meadow, plantStreets } from '../samples/atlanta-drive/metro/landscape.js';
+import { commercialFronts, paveShops } from '../samples/atlanta-drive/metro/commercial.js';
+import { prepareMapData } from '../src/world/MapData.js';
+import { Props } from '../src/world/Props.js';
+import { buildTreeMeshes } from '../src/world/Vegetation.js';
 import { roadStyle } from '../src/world/RoadNetwork.js';
 import { districtFronts } from '../samples/atlanta-drive/metro/districts.js';
 import { wayfinding } from '../samples/atlanta-drive/metro/places.js';
 
 const map = new URL('../samples/public/atlanta/map/metro.json.gz', import.meta.url);
-const { starts, roads } = JSON.parse(gunzipSync(readFileSync(map)));
+const { starts, roads, shopfronts, vergeBeds } = JSON.parse(gunzipSync(readFileSync(map)));
+const shops = commercialFronts(shopfronts);
+const flat = { parking: [], plazas: [], trees: [] };
+paveShops(flat, shopfronts);
+plantStreets(flat, { vergeBeds, roads: [] });
+const stalls = flat.parking.flatMap(p => p.cars);
+assert.equal(flat.plazas.length, shopfronts.length);
+assert.ok(stalls.length > 0 && flat.trees.length > 0);
+for (const [x, z] of stalls) assert.ok(shops.covers(x, z));
 
 function obstacles([x, z], desk) {
   const grid = new ColliderGrid();
@@ -23,6 +35,32 @@ function obstacles([x, z], desk) {
   };
   const ctx = { offset: { x, z }, colliders };
   districtFronts({ put() {} }, ctx);
+  const lights = [];
+  shops.build({ put() {} }, { ...ctx, world: { clustered: desk } }, lights);
+  assert.equal(lights.length, desk ? shopfronts.reduce((sum, f) => sum + f[3], 0) : 0);
+  // Build the real parked fleet on a synthetic slope. Both origins
+  // should produce the same stalls and the same collision slices.
+  const data = structuredClone(flat);
+  prepareMapData(data, { at: { x, z } });
+  const gy = (a, b) => .007 * (a + x) - .004 * (b + z);
+  const props = { data, net: { list: [] }, group: new THREE.Group(), colliders, gy, counts: {}, seed: 42 };
+  Props.prototype.buildParkedCars.call(props);
+  assert.equal(props.counts.parkedCars, stalls.length);
+  const matrix = new THREE.Matrix4();
+  for (let i = 0; i < stalls.length; i++) {
+    const [a, b, fx, fz] = stalls[i];
+    props.parked.mesh.getMatrixAt(props.parked.ids[i], matrix);
+    const p = new THREE.Vector3().setFromMatrixPosition(matrix);
+    assert.ok(Math.hypot(p.x + x - a, p.z + z - b, p.y - gy(p.x, p.z) - .05) < .003);
+    const forward = new THREE.Vector3(0, 0, -1).transformDirection(matrix);
+    const expected = new THREE.Vector3(fx, .007 * fx - .004 * fz, fz).normalize();
+    assert.ok(forward.distanceTo(expected) < .00001);
+  }
+  for (let i = 0; i < data.trees.length; i++) {
+    const [a, b, type, scale, yaw] = data.trees[i];
+    assert.ok(Math.hypot(a + x - flat.trees[i][0], b + z - flat.trees[i][1]) < 1e-6);
+    assert.ok(type === 'shrub' && scale > 0 && Number.isFinite(yaw));
+  }
   const places = wayfinding({ starts, roads }, desk);
   places.afterProps(ctx);
   const boxes = grid.boxes.map(b => [
@@ -44,23 +82,32 @@ assert.ok(shifted.every((b, i) => b.every((x, k) => Math.abs(x - boxes[i][k]) < 
 
 // The projected half-width of each box along the normal must leave the
 // travelled lanes clear. Use an endpoint distance beyond the segment ends.
+const lanes = new SegmentHash(32);
 for (const r of roads) {
   const st = roadStyle(r), lane = st.lanes * st.laneW / 2;
-  const xs = r.p.map(p => p[0]), zs = r.p.map(p => p[1]);
-  const x0 = Math.min(...xs) - lane - 10, x1 = Math.max(...xs) + lane + 10;
-  const z0 = Math.min(...zs) - lane - 10, z1 = Math.max(...zs) + lane + 10;
-  for (const [x,z,w,d] of boxes) {
-    if (x < x0 || x > x1 || z < z0 || z > z1) continue;
-    for (let j = 1; j < r.p.length; j++) {
-      const [a,b] = r.p[j - 1], [c,e] = r.p[j];
-      const dx = c - a, dz = e - b, l = Math.hypot(dx, dz);
-      const t = Math.max(0, Math.min(1, ((x - a) * dx + (z - b) * dz) / (l * l)));
-      const u = x - a - t * dx, v = z - b - t * dz, gap = Math.hypot(u,v);
-      assert.ok(gap > lane + (w * Math.abs(u) + d * Math.abs(v)) / gap, r.n + ' blocked at ' + [x,z]);
-    }
+  for (let j = 1; j < r.p.length; j++) {
+    const [ax, az] = r.p[j - 1], [bx, bz] = r.p[j];
+    lanes.add({ ax, az, bx, bz, hw: lane, ext: Infinity, name: r.n });
   }
 }
-console.log('PASS', boxes.length, 'district and park obstacles, two origins, lanes clear');
+for (const [x, z, w, d] of boxes.concat(flat.trees.map(([x,z]) => [x,z,1,1]))) {
+  lanes.forEachNear(x, z, Math.hypot(w, d), ({ ax, az, bx, bz, hw, name }, t) => {
+    const u = x - ax - t * (bx-ax), v = z - az - t * (bz-az), gap = Math.hypot(u,v);
+    assert.ok(gap > hw + (w * Math.abs(u) + d * Math.abs(v)) / gap, name + ' blocked at ' + [x,z]);
+  });
+}
+console.log('PASS', boxes.length, 'obstacles including', stalls.length, 'parked cars and', flat.trees.length, 'plants, two origins, lanes clear');
+
+// A street can have planted beds without any other trees. Check visible
+// instances, including the height on sloped ground and removal at distance.
+const bed = buildTreeMeshes([], { shrubs: [[4, 6, 'shrub', 1.2, .7]], groundAt: (x,z) => .1*x + .1*z });
+assert.equal(bed.count, 0);
+const shrub = bed.group.getObjectByName('veg-shrub');
+for (const x of [0, 5000, 0]) {
+  bed.update(1, new THREE.Vector3(x, 0, 0));
+  assert.equal(shrub.count, x ? 0 : 1);
+  if (!x) assert.deepEqual(Array.from(shrub.instanceMatrix.array.slice(12,15)), [4, 1, 6]);
+}
 
 // A grass raster under a road and under a deck just touching down, as on I-20 at Windsor.
 // Verify the actual instanced blades, including after a jump has replaced the tile cache.

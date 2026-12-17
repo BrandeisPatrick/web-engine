@@ -16,16 +16,31 @@ const city = JSON.parse(file('city.json'));
 addCorridors(city, delta, wayfinding(delta, true));
 
 const walls = new SegmentHash(32);
-for (const { p, infill, mh, lod } of city.buildings) {
+for (const { p, infill, edgeLot, mh, lod, t } of city.buildings) {
   if (!p || lod || mh > 2.2 || Math.abs(signedArea(p)) < 9) continue;
   for (let i = 0; i < p.length; i++) {
     const [ax, az] = p[i],
       [bx, bz] = p[(i + 1) % p.length];
     // Test the ends of walls too. By default, SegmentHash skips a segment
     // if the sample's nearest point on its supporting line lies past an end.
-    walls.add({ ax, az, bx, bz, hw: 0, ext: Infinity, infill });
+    walls.add({ ax, az, bx, bz, hw: 0, ext: Infinity, infill, edgeLot, type: t });
   }
 }
+
+// The map omits plots reserved for a landmark or its sightline. A shop
+// must still have a real supporting wall, across its entire frontage.
+assert.ok(delta.shopfronts.length > 900);
+const missing = [];
+for (const [x, z, angle, bays, span] of delta.shopfronts) {
+  let found = false;
+  walls.forEachNear(x, z, .02, ({ ax, az, bx, bz, type }) => {
+    if (type !== 'retail' || Math.hypot((ax+bx)/2-x, (az+bz)/2-z) > .01) return;
+    const a = angle * Math.PI / 180;
+    if (Math.abs((ax-bx)*Math.cos(a) + (az-bz)*Math.sin(a)) >= bays * span) found = true;
+  });
+  if (!found) missing.push([x, z]);
+}
+assert.deepEqual(missing, []);
 
 // At 5 m intervals intersect the street normal with actual footprint edges,
 // up to 35 m beyond each curb. Count at most once per side per sample.
@@ -39,8 +54,9 @@ function section(road, path, s) {
   const dx = (x1 - x0) / length,
     dz = (z1 - z0) / length;
   let original = 0,
+    previous = 0,
     complete = 0;
-  walls.forEachNear(x, z, hw + 35, ({ ax, az, bx, bz, infill }) => {
+  walls.forEachNear(x, z, hw + 35, ({ ax, az, bx, bz, infill, edgeLot }) => {
     const a = (ax - x) * dx + (az - z) * dz,
       b = (bx - x) * dx + (bz - z) * dz;
     if (a * b > 0 || a === b) return;
@@ -50,8 +66,9 @@ function section(road, path, s) {
     const bit = offset < 0 ? 1 : 2;
     complete |= bit;
     if (!infill) original |= bit;
+    if (!edgeLot) previous |= bit;
   });
-  return { original, complete };
+  return { original, previous, complete };
 }
 
 const surface = new Set(['residential', 'primary', 'secondary', 'tertiary', 'unclassified', 'living_street', 'road']);
@@ -67,11 +84,11 @@ for (const road of delta.roads) {
 
 // Count long gaps within individual road records. Crossing an intersection
 // or reaching the end of a road must not join unrelated empty stretches.
-function measure(side, key) {
+function measure(side, key, rows = samples) {
   let total = 0,
     hits = 0,
     gaps = 0;
-  for (const row of samples) {
+  for (const row of rows) {
     let run = 0;
     for (const sample of row) {
       total++;
@@ -96,4 +113,25 @@ for (const side of [1, 2]) {
   assert.ok(after.coverage > 0.52);
   assert.ok(after.empty < 0.1 * after.km);
   assert.ok(after.empty < 0.25 * before.empty);
+}
+
+// Each divided motorway has its own line in the direction of travel.
+// Sample the right of both carriageways, never the median. The old
+// surface-street test missed the I-85 drive beside Buford Highway.
+const freeway = [], northeast = [];
+for (const r of delta.roads) {
+  if (r.b || r.c !== 'motorway' || !r.o || r.p.length < 2) continue;
+  const path = prep(r.p), row = [];
+  for (let s = 2.5; s < path.L; s += 5) row.push(section(r, path, s));
+  if (!row.length) continue;
+  freeway.push(row);
+  if (r.n === 'Northeast Expressway') northeast.push(row);
+}
+for (const [key, rows] of [['Freeways', freeway], ['Northeast Expressway', northeast]]) {
+  const before = measure(2, 'previous', rows), after = measure(2, 'complete', rows);
+  console.log(key, 'outside shoulder', before, 'now', after);
+  assert.ok(after.km > (rows === northeast ? 12 : 35));
+  assert.ok(after.coverage > .65 && after.coverage > before.coverage);
+  assert.ok(after.empty < before.empty * .2);
+  assert.ok(after.empty < after.km * (rows === northeast ? .06 : .12));
 }
