@@ -17,7 +17,7 @@
 import * as THREE from 'three';
 import { VEHICLE_SPECS } from '../src/world/Vehicles.js';
 import { makeFurnitureGeometry } from '../src/world/Furniture.js';
-import { houses, halls } from '../samples/atlanta-drive/metro/architecture/plans.js';
+import { readFileSync } from 'node:fs';
 
 export const DEMOS = {
   'atlanta-drive': 'Atlanta drive',
@@ -652,14 +652,17 @@ scene.add(kit.build());
   preview: { az, el, result: 'kit', export: 'street' },
 }));
 
-const atlantaArchitecture = [...houses, ...halls].map(([id, name, w, d, , , description]) => ({
+const plans = new URL('../samples/shared/architecture/plans.json', import.meta.url);
+const { houses, halls } = JSON.parse(readFileSync(plans, 'utf8'));
+const atlantaArchitecture = [...houses, ...halls].map(({ id, name, w, d, description }) => ({
   id: 'atlanta-' + id, name, category: 'building',
-  module: 'samples/atlanta-drive/metro/architecture/kit.js', export: 'makeAtlantaKit',
-  tags: ['atlanta architecture', 'atlanta', id, halls.some(h => h[0] === id) ? 'emory campus' : 'druid hills house'],
-  usedBy: ['atlanta-drive'],
+  module: 'samples/shared/architecture/kit.js', export: 'makeAtlantaKit',
+  tags: ['atlanta architecture', 'atlanta', id, halls.some(h => h.id === id) ? 'emory campus' : 'druid hills house'],
+  // MapWorld calls the model on each lot. The snippet builds one in isolation.
+  usedBy: ['atlanta-drive'], via: 'MapWorld',
   facts: { units: 'metres', footprint: w + ' × ' + d + ' m', axes: '+Y up, +Z facing the street', levels: 'shell and local detail' },
   description: description + ' Use one kit for the whole street. Change the seed for another finish, light for phone detail, or detail to keep only the outer shell.',
-  snippet: `import { makeAtlantaKit } from '../atlanta-drive/metro/architecture/kit.js';
+  snippet: `import { makeAtlantaKit } from '../shared/architecture/kit.js';
 const kit = await makeAtlantaKit(renderer);
 const building = kit.model('${id}');
 scene.add(building);`,

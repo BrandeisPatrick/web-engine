@@ -487,34 +487,34 @@ mixer.clipAction(gltf.animations.find((c) => c.name === 'HumanArmature|Man_Walk'
 | <img src="../samples/public/catalog/thumbs/chicago-landmarks.jpg" width="120" alt=""> | **Chicago landmark buildings (Blender)**<br>file, demo: chicago-drive<br><sub>`chicago-landmarks`</sub> | `chicago/landmarks/tower-antennas.glb`<br>`chicago/landmarks/tower-setback-spire.glb`<br>`chicago/landmarks/tower-round-twins.glb`<br>+22 more | the repository, MIT (the repository licence) ([source](https://github.com/BrandeisPatrick/web-engine)) | `const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);`<br>[full snippet](#snippet-chicago-landmarks) |
 | <img src="../samples/public/catalog/thumbs/miami-landmarks.jpg" width="120" alt=""> | **Miami landmark buildings (Blender)**<br>file, demo: miami-drive<br><sub>`miami-landmarks`</sub> | `miami/landmarks/tower-tiered-crown.glb`<br>`miami/landmarks/tower-oval-glass.glb`<br>`miami/landmarks/tower-curved-glass.glb`<br>+20 more | the repository, MIT (the repository licence) ([source](https://github.com/BrandeisPatrick/web-engine)) | `const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);`<br>[full snippet](#snippet-miami-landmarks) |
 | <img src="../samples/public/catalog/thumbs/nyc-landmarks.jpg" width="120" alt=""> | **New York landmark buildings (Blender)**<br>file, demo: nyc-night<br><sub>`nyc-landmarks`</sub> | `nyc/landmarks/tower-tapered-spire.glb`<br>`nyc/landmarks/tower-crystal-spire.glb`<br>`nyc/landmarks/tower-lattice-mast.glb`<br>+16 more | the repository, MIT (the repository licence) ([source](https://github.com/BrandeisPatrick/web-engine)) | `const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);`<br>[full snippet](#snippet-nyc-landmarks) |
-| <img src="../samples/public/catalog/thumbs/atlanta-foursquare.jpg" width="120" alt=""> | **American Foursquare**<br>code, demo: atlanta-drive<br><sub>`atlanta-foursquare`</sub> | `samples/atlanta-drive/metro/architecture/kit.js`<br>`makeAtlantaKit` | made in code | `const kit = await makeAtlantaKit(renderer);`<br>[full snippet](#snippet-atlanta-foursquare) |
-| <img src="../samples/public/catalog/thumbs/atlanta-arcade.jpg" width="120" alt=""> | **Arcade hall**<br>code, demo: atlanta-drive<br><sub>`atlanta-arcade`</sub> | `samples/atlanta-drive/metro/architecture/kit.js`<br>`makeAtlantaKit` | made in code | `const kit = await makeAtlantaKit(renderer);`<br>[full snippet](#snippet-atlanta-arcade) |
-| <img src="../samples/public/catalog/thumbs/atlanta-brick-bungalow.jpg" width="120" alt=""> | **Brick bungalow**<br>code, demo: atlanta-drive<br><sub>`atlanta-brick-bungalow`</sub> | `samples/atlanta-drive/metro/architecture/kit.js`<br>`makeAtlantaKit` | made in code | `const kit = await makeAtlantaKit(renderer);`<br>[full snippet](#snippet-atlanta-brick-bungalow) |
-| <img src="../samples/public/catalog/thumbs/atlanta-cape.jpg" width="120" alt=""> | **Cape cottage**<br>code, demo: atlanta-drive<br><sub>`atlanta-cape`</sub> | `samples/atlanta-drive/metro/architecture/kit.js`<br>`makeAtlantaKit` | made in code | `const kit = await makeAtlantaKit(renderer);`<br>[full snippet](#snippet-atlanta-cape) |
+| <img src="../samples/public/catalog/thumbs/atlanta-foursquare.jpg" width="120" alt=""> | **American Foursquare**<br>code, demo: atlanta-drive<br><sub>`atlanta-foursquare`</sub> | `samples/shared/architecture/kit.js`<br>`makeAtlantaKit` | made in code | `const kit = await makeAtlantaKit(renderer);`<br>[full snippet](#snippet-atlanta-foursquare) |
+| <img src="../samples/public/catalog/thumbs/atlanta-arcade.jpg" width="120" alt=""> | **Arcade hall**<br>code, demo: atlanta-drive<br><sub>`atlanta-arcade`</sub> | `samples/shared/architecture/kit.js`<br>`makeAtlantaKit` | made in code | `const kit = await makeAtlantaKit(renderer);`<br>[full snippet](#snippet-atlanta-arcade) |
+| <img src="../samples/public/catalog/thumbs/atlanta-brick-bungalow.jpg" width="120" alt=""> | **Brick bungalow**<br>code, demo: atlanta-drive<br><sub>`atlanta-brick-bungalow`</sub> | `samples/shared/architecture/kit.js`<br>`makeAtlantaKit` | made in code | `const kit = await makeAtlantaKit(renderer);`<br>[full snippet](#snippet-atlanta-brick-bungalow) |
+| <img src="../samples/public/catalog/thumbs/atlanta-cape.jpg" width="120" alt=""> | **Cape cottage**<br>code, demo: atlanta-drive<br><sub>`atlanta-cape`</sub> | `samples/shared/architecture/kit.js`<br>`makeAtlantaKit` | made in code | `const kit = await makeAtlantaKit(renderer);`<br>[full snippet](#snippet-atlanta-cape) |
 | <img src="../samples/public/catalog/thumbs/peachtree-parking.jpg" width="120" alt=""> | **Center Parking gate**<br>code, demo: atlanta-drive<br><sub>`peachtree-parking`</sub> | `samples/shared/street-pieces.js`<br>`gatehouse` | made in code | `kit.put('parking', 0, 0, 0, 0, gatehouse);`<br>[full snippet](#snippet-peachtree-parking) |
-| <img src="../samples/public/catalog/thumbs/atlanta-colonial.jpg" width="120" alt=""> | **Colonial Revival**<br>code, demo: atlanta-drive<br><sub>`atlanta-colonial`</sub> | `samples/atlanta-drive/metro/architecture/kit.js`<br>`makeAtlantaKit` | made in code | `const kit = await makeAtlantaKit(renderer);`<br>[full snippet](#snippet-atlanta-colonial) |
-| <img src="../samples/public/catalog/thumbs/atlanta-craftsman.jpg" width="120" alt=""> | **Craftsman**<br>code, demo: atlanta-drive<br><sub>`atlanta-craftsman`</sub> | `samples/atlanta-drive/metro/architecture/kit.js`<br>`makeAtlantaKit` | made in code | `const kit = await makeAtlantaKit(renderer);`<br>[full snippet](#snippet-atlanta-craftsman) |
+| <img src="../samples/public/catalog/thumbs/atlanta-colonial.jpg" width="120" alt=""> | **Colonial Revival**<br>code, demo: atlanta-drive<br><sub>`atlanta-colonial`</sub> | `samples/shared/architecture/kit.js`<br>`makeAtlantaKit` | made in code | `const kit = await makeAtlantaKit(renderer);`<br>[full snippet](#snippet-atlanta-colonial) |
+| <img src="../samples/public/catalog/thumbs/atlanta-craftsman.jpg" width="120" alt=""> | **Craftsman**<br>code, demo: atlanta-drive<br><sub>`atlanta-craftsman`</sub> | `samples/shared/architecture/kit.js`<br>`makeAtlantaKit` | made in code | `const kit = await makeAtlantaKit(renderer);`<br>[full snippet](#snippet-atlanta-craftsman) |
 | <img src="../samples/public/catalog/thumbs/chicago-el.jpg" width="120" alt=""> | **Elevated railway (the L)**<br>code, demo: chicago-drive<br><sub>`chicago-el`</sub> | `samples/chicago-drive/el.js`<br>`buildEl` | made in code | Not reusable as is: built along the `el` tracks of a loaded MapWorld's city.json and its road network (the bents stand at the kerbs of the street under the tracks) |
-| <img src="../samples/public/catalog/thumbs/atlanta-english-cottage.jpg" width="120" alt=""> | **English cottage**<br>code, demo: atlanta-drive<br><sub>`atlanta-english-cottage`</sub> | `samples/atlanta-drive/metro/architecture/kit.js`<br>`makeAtlantaKit` | made in code | `const kit = await makeAtlantaKit(renderer);`<br>[full snippet](#snippet-atlanta-english-cottage) |
+| <img src="../samples/public/catalog/thumbs/atlanta-english-cottage.jpg" width="120" alt=""> | **English cottage**<br>code, demo: atlanta-drive<br><sub>`atlanta-english-cottage`</sub> | `samples/shared/architecture/kit.js`<br>`makeAtlantaKit` | made in code | `const kit = await makeAtlantaKit(renderer);`<br>[full snippet](#snippet-atlanta-english-cottage) |
 | <img src="../samples/public/catalog/thumbs/nyc-facade-grade.jpg" width="120" alt=""> | **Facade grade and wall dressing**<br>code, demo: nyc-night<br><sub>`nyc-facade-grade`</sub> | `samples/nyc-night/facades.js`<br>`gradeFacades` | made in code | Not reusable as is: string-patches the engine's facade shader of a loaded MapWorld (gradeFacades, dressWalls in walls.js, quietBuildingSigns in signage.js) |
 | <img src="../samples/public/catalog/thumbs/peachtree-bookstore.jpg" width="120" alt=""> | **Folio & Fern bookshop**<br>code, demo: atlanta-drive<br><sub>`peachtree-bookstore`</sub> | `samples/shared/street-pieces.js`<br>`shop` | made in code | `kit.put('bookstore', 0, 0, 0, 0, b => shop(b, 13.2, 'FOLIO & FERN', 'book', 0x255f5b));`<br>[full snippet](#snippet-peachtree-bookstore) |
-| <img src="../samples/public/catalog/thumbs/atlanta-front-gable.jpg" width="120" alt=""> | **Front-gable cottage**<br>code, demo: atlanta-drive<br><sub>`atlanta-front-gable`</sub> | `samples/atlanta-drive/metro/architecture/kit.js`<br>`makeAtlantaKit` | made in code | `const kit = await makeAtlantaKit(renderer);`<br>[full snippet](#snippet-atlanta-front-gable) |
-| <img src="../samples/public/catalog/thumbs/atlanta-georgian.jpg" width="120" alt=""> | **Georgian**<br>code, demo: atlanta-drive<br><sub>`atlanta-georgian`</sub> | `samples/atlanta-drive/metro/architecture/kit.js`<br>`makeAtlantaKit` | made in code | `const kit = await makeAtlantaKit(renderer);`<br>[full snippet](#snippet-atlanta-georgian) |
+| <img src="../samples/public/catalog/thumbs/atlanta-front-gable.jpg" width="120" alt=""> | **Front-gable cottage**<br>code, demo: atlanta-drive<br><sub>`atlanta-front-gable`</sub> | `samples/shared/architecture/kit.js`<br>`makeAtlantaKit` | made in code | `const kit = await makeAtlantaKit(renderer);`<br>[full snippet](#snippet-atlanta-front-gable) |
+| <img src="../samples/public/catalog/thumbs/atlanta-georgian.jpg" width="120" alt=""> | **Georgian**<br>code, demo: atlanta-drive<br><sub>`atlanta-georgian`</sub> | `samples/shared/architecture/kit.js`<br>`makeAtlantaKit` | made in code | `const kit = await makeAtlantaKit(renderer);`<br>[full snippet](#snippet-atlanta-georgian) |
 | <img src="../samples/public/catalog/thumbs/peachtree-bakery.jpg" width="120" alt=""> | **Glazeworks bakery**<br>code, demo: atlanta-drive<br><sub>`peachtree-bakery`</sub> | `samples/shared/street-pieces.js`<br>`shop` | made in code | `kit.put('bakery', 0, 0, 0, 0, b => shop(b, 12.5, 'GLAZEWORKS', 'donut', 0xcdb4e6));`<br>[full snippet](#snippet-peachtree-bakery) |
 | <img src="../samples/public/catalog/thumbs/peachtree-taproom.jpg" width="120" alt=""> | **Hopvine taproom**<br>code, demo: atlanta-drive<br><sub>`peachtree-taproom`</sub> | `samples/shared/street-pieces.js`<br>`shop` | made in code | `kit.put('taproom', 0, 0, 0, 0, b => shop(b, 13.2, 'HOPVINE', 'tap', 0x242520));`<br>[full snippet](#snippet-peachtree-taproom) |
 | <img src="../samples/public/catalog/thumbs/peachtree-lyric.jpg" width="120" alt=""> | **Lyric Cinema**<br>code, demo: atlanta-drive<br><sub>`peachtree-lyric`</sub> | `samples/shared/street-pieces.js`<br>`theatre` | made in code | `kit.put('lyric', 0, 0, 0, 0, theatre);`<br>[full snippet](#snippet-peachtree-lyric) |
 | <img src="../samples/public/catalog/thumbs/miami-buildings.jpg" width="120" alt=""> | **Miami Beach buildings**<br>code, demo: miami-drive<br><sub>`miami-buildings`</sub> | `samples/miami-drive/buildings.js`<br>`miamiBuildingsPlugin` | made in code | Not reusable as is: a MapWorld plugin: needs the world context, city.json and the world's facade texture arrays |
 | <img src="../samples/public/catalog/thumbs/peachtree-coffee.jpg" width="120" alt=""> | **Porchlight Coffee**<br>code, demo: atlanta-drive<br><sub>`peachtree-coffee`</sub> | `samples/shared/street-pieces.js`<br>`shop` | made in code | `kit.put('coffee', 0, 0, 0, 0, b => shop(b, 13.2, 'PORCHLIGHT', 'coffee', 0x1b2f52));`<br>[full snippet](#snippet-peachtree-coffee) |
-| <img src="../samples/public/catalog/thumbs/atlanta-quadrangle.jpg" width="120" alt=""> | **Quadrangle wing**<br>code, demo: atlanta-drive<br><sub>`atlanta-quadrangle`</sub> | `samples/atlanta-drive/metro/architecture/kit.js`<br>`makeAtlantaKit` | made in code | `const kit = await makeAtlantaKit(renderer);`<br>[full snippet](#snippet-atlanta-quadrangle) |
-| <img src="../samples/public/catalog/thumbs/atlanta-ranch.jpg" width="120" alt=""> | **Ranch**<br>code, demo: atlanta-drive<br><sub>`atlanta-ranch`</sub> | `samples/atlanta-drive/metro/architecture/kit.js`<br>`makeAtlantaKit` | made in code | `const kit = await makeAtlantaKit(renderer);`<br>[full snippet](#snippet-atlanta-ranch) |
-| <img src="../samples/public/catalog/thumbs/atlanta-reading-room.jpg" width="120" alt=""> | **Reading room**<br>code, demo: atlanta-drive<br><sub>`atlanta-reading-room`</sub> | `samples/atlanta-drive/metro/architecture/kit.js`<br>`makeAtlantaKit` | made in code | `const kit = await makeAtlantaKit(renderer);`<br>[full snippet](#snippet-atlanta-reading-room) |
+| <img src="../samples/public/catalog/thumbs/atlanta-quadrangle.jpg" width="120" alt=""> | **Quadrangle wing**<br>code, demo: atlanta-drive<br><sub>`atlanta-quadrangle`</sub> | `samples/shared/architecture/kit.js`<br>`makeAtlantaKit` | made in code | `const kit = await makeAtlantaKit(renderer);`<br>[full snippet](#snippet-atlanta-quadrangle) |
+| <img src="../samples/public/catalog/thumbs/atlanta-ranch.jpg" width="120" alt=""> | **Ranch**<br>code, demo: atlanta-drive<br><sub>`atlanta-ranch`</sub> | `samples/shared/architecture/kit.js`<br>`makeAtlantaKit` | made in code | `const kit = await makeAtlantaKit(renderer);`<br>[full snippet](#snippet-atlanta-ranch) |
+| <img src="../samples/public/catalog/thumbs/atlanta-reading-room.jpg" width="120" alt=""> | **Reading room**<br>code, demo: atlanta-drive<br><sub>`atlanta-reading-room`</sub> | `samples/shared/architecture/kit.js`<br>`makeAtlantaKit` | made in code | `const kit = await makeAtlantaKit(renderer);`<br>[full snippet](#snippet-atlanta-reading-room) |
 | <img src="../samples/public/catalog/thumbs/peachtree-rondelle.jpg" width="120" alt=""> | **Rondelle Hotel entrance**<br>code, demo: atlanta-drive<br><sub>`peachtree-rondelle`</sub> | `samples/shared/street-pieces.js`<br>`rondelle` | made in code | `kit.put('rondelle', 0, 0, 0, 0, rondelle);`<br>[full snippet](#snippet-peachtree-rondelle) |
 | <img src="../samples/public/catalog/thumbs/nyc-rooftops.jpg" width="120" alt=""> | **Rooftop plant**<br>code, demo: nyc-night<br><sub>`nyc-rooftops`</sub> | `samples/nyc-night/rooftops.js`<br>`buildRooftops` | made in code | `const roofs = buildRooftops({ world, scene, center: { x: 0, z: 0 }, radius: 100, ac: 0 });`<br>[full snippet](#snippet-nyc-rooftops) |
 | <img src="../samples/public/catalog/thumbs/nyc-water-tower.jpg" width="120" alt=""> | **Rooftop water tank**<br>code, demo: nyc-night<br><sub>`nyc-water-tower`</sub> | `samples/nyc-night/structures.js`<br>`buildStructures` | made in code | `buildStructures({ world, scene, square: { x: 165, z: 7 }, radius: 400, towers: 1, sheds: 0 });`<br>[full snippet](#snippet-nyc-water-tower) |
 | <img src="../samples/public/catalog/thumbs/peachtree-creamery.jpg" width="120" alt=""> | **Scoop Street ice cream shop**<br>code, demo: atlanta-drive<br><sub>`peachtree-creamery`</sub> | `samples/shared/street-pieces.js`<br>`shop` | made in code | `kit.put('creamery', 0, 0, 0, 0, b => shop(b, 13.2, 'SCOOP STREET', 'scoop', 0xf6a5c0));`<br>[full snippet](#snippet-peachtree-creamery) |
 | <img src="../samples/public/catalog/thumbs/nyc-shop-fronts.jpg" width="120" alt=""> | **Shop fronts and lobbies**<br>code, demo: nyc-night<br><sub>`nyc-shop-fronts`</sub> | `samples/nyc-night/groundfloors.js`<br>`buildGroundFloors` | made in code | `const ground = buildGroundFloors({ world, scene, signs, center: { x: 0, z: 0 }, radius: 100 });`<br>[full snippet](#snippet-nyc-shop-fronts) |
 | <img src="../samples/public/catalog/thumbs/nyc-crowns.jpg" width="120" alt=""> | **Tower crowns**<br>code, demo: nyc-night<br><sub>`nyc-crowns`</sub> | `samples/nyc-night/crowns.js`<br>`buildCrowns` | made in code | Not reusable as is: reads a loaded MapWorld's footprints and draws with its facade material set (world._footprints, world.mat.facadeSet) |
-| <img src="../samples/public/catalog/thumbs/atlanta-tudor.jpg" width="120" alt=""> | **Tudor Revival**<br>code, demo: atlanta-drive<br><sub>`atlanta-tudor`</sub> | `samples/atlanta-drive/metro/architecture/kit.js`<br>`makeAtlantaKit` | made in code | `const kit = await makeAtlantaKit(renderer);`<br>[full snippet](#snippet-atlanta-tudor) |
+| <img src="../samples/public/catalog/thumbs/atlanta-tudor.jpg" width="120" alt=""> | **Tudor Revival**<br>code, demo: atlanta-drive<br><sub>`atlanta-tudor`</sub> | `samples/shared/architecture/kit.js`<br>`makeAtlantaKit` | made in code | `const kit = await makeAtlantaKit(renderer);`<br>[full snippet](#snippet-atlanta-tudor) |
 | <img src="../samples/public/catalog/thumbs/peachtree-whitlock.jpg" width="120" alt=""> | **Whitlock tower entrance**<br>code, demo: atlanta-drive<br><sub>`peachtree-whitlock`</sub> | `samples/shared/street-pieces.js`<br>`whitlock` | made in code | `kit.put('whitlock', 0, 0, 0, 0, whitlock);`<br>[full snippet](#snippet-peachtree-whitlock) |
 | <img src="../samples/public/catalog/thumbs/nyc-window-kit.jpg" width="120" alt=""> | **Window frames and AC units**<br>code, demo: nyc-night<br><sub>`nyc-window-kit`</sub> | `samples/nyc-night/windowkit.js`<br>`buildWindowKit` | made in code | Not reusable as is: reads a loaded MapWorld's private building footprints and style (world._footprints, world._bopts) |
 
@@ -621,7 +621,7 @@ for (const [i, n] of names.entries()) {
 Square two-story volume, hipped dormer and a wide porch. Use one kit for the whole street. Change the seed for another finish, light for phone detail, or detail to keep only the outer shell.
 
 ```js
-import { makeAtlantaKit } from '../atlanta-drive/metro/architecture/kit.js';
+import { makeAtlantaKit } from '../shared/architecture/kit.js';
 const kit = await makeAtlantaKit(renderer);
 const building = kit.model('foursquare');
 scene.add(building);
@@ -634,7 +634,7 @@ scene.add(building);
 Emory-inspired limestone and marble arcade with a shaded loggia. Use one kit for the whole street. Change the seed for another finish, light for phone detail, or detail to keep only the outer shell.
 
 ```js
-import { makeAtlantaKit } from '../atlanta-drive/metro/architecture/kit.js';
+import { makeAtlantaKit } from '../shared/architecture/kit.js';
 const kit = await makeAtlantaKit(renderer);
 const building = kit.model('arcade');
 scene.add(building);
@@ -647,7 +647,7 @@ scene.add(building);
 Low roof, full porch and square timber columns on brick piers. Use one kit for the whole street. Change the seed for another finish, light for phone detail, or detail to keep only the outer shell.
 
 ```js
-import { makeAtlantaKit } from '../atlanta-drive/metro/architecture/kit.js';
+import { makeAtlantaKit } from '../shared/architecture/kit.js';
 const kit = await makeAtlantaKit(renderer);
 const building = kit.model('brick-bungalow');
 scene.add(building);
@@ -660,7 +660,7 @@ scene.add(building);
 Two gabled dormers and louvered shutters on a symmetrical cottage. Use one kit for the whole street. Change the seed for another finish, light for phone detail, or detail to keep only the outer shell.
 
 ```js
-import { makeAtlantaKit } from '../atlanta-drive/metro/architecture/kit.js';
+import { makeAtlantaKit } from '../shared/architecture/kit.js';
 const kit = await makeAtlantaKit(renderer);
 const building = kit.model('cape');
 scene.add(building);
@@ -687,7 +687,7 @@ scene.add(kit.build());
 A five-bay front and a pediment over the central stair. Use one kit for the whole street. Change the seed for another finish, light for phone detail, or detail to keep only the outer shell.
 
 ```js
-import { makeAtlantaKit } from '../atlanta-drive/metro/architecture/kit.js';
+import { makeAtlantaKit } from '../shared/architecture/kit.js';
 const kit = await makeAtlantaKit(renderer);
 const building = kit.model('colonial');
 scene.add(building);
@@ -700,7 +700,7 @@ scene.add(building);
 Clapboard cross gable and a deep side porch with a balustrade. Use one kit for the whole street. Change the seed for another finish, light for phone detail, or detail to keep only the outer shell.
 
 ```js
-import { makeAtlantaKit } from '../atlanta-drive/metro/architecture/kit.js';
+import { makeAtlantaKit } from '../shared/architecture/kit.js';
 const kit = await makeAtlantaKit(renderer);
 const building = kit.model('craftsman');
 scene.add(building);
@@ -713,7 +713,7 @@ scene.add(building);
 Brick cross wing, steep pitches and a recessed round-headed entrance. Use one kit for the whole street. Change the seed for another finish, light for phone detail, or detail to keep only the outer shell.
 
 ```js
-import { makeAtlantaKit } from '../atlanta-drive/metro/architecture/kit.js';
+import { makeAtlantaKit } from '../shared/architecture/kit.js';
 const kit = await makeAtlantaKit(renderer);
 const building = kit.model('english-cottage');
 scene.add(building);
@@ -740,7 +740,7 @@ scene.add(kit.build());
 Street-facing ridge on a narrow lot with a porch across its width. Use one kit for the whole street. Change the seed for another finish, light for phone detail, or detail to keep only the outer shell.
 
 ```js
-import { makeAtlantaKit } from '../atlanta-drive/metro/architecture/kit.js';
+import { makeAtlantaKit } from '../shared/architecture/kit.js';
 const kit = await makeAtlantaKit(renderer);
 const building = kit.model('front-gable');
 scene.add(building);
@@ -753,7 +753,7 @@ scene.add(building);
 Hipped roof, paired chimneys and alternating corner stones. Use one kit for the whole street. Change the seed for another finish, light for phone detail, or detail to keep only the outer shell.
 
 ```js
-import { makeAtlantaKit } from '../atlanta-drive/metro/architecture/kit.js';
+import { makeAtlantaKit } from '../shared/architecture/kit.js';
 const kit = await makeAtlantaKit(renderer);
 const building = kit.model('georgian');
 scene.add(building);
@@ -822,7 +822,7 @@ scene.add(kit.build());
 A taller end pavilion with a terracotta roof and a deep cornice. Use one kit for the whole street. Change the seed for another finish, light for phone detail, or detail to keep only the outer shell.
 
 ```js
-import { makeAtlantaKit } from '../atlanta-drive/metro/architecture/kit.js';
+import { makeAtlantaKit } from '../shared/architecture/kit.js';
 const kit = await makeAtlantaKit(renderer);
 const building = kit.model('quadrangle');
 scene.add(building);
@@ -835,7 +835,7 @@ scene.add(building);
 Single story with pairs of windows beneath a long hipped roof. Use one kit for the whole street. Change the seed for another finish, light for phone detail, or detail to keep only the outer shell.
 
 ```js
-import { makeAtlantaKit } from '../atlanta-drive/metro/architecture/kit.js';
+import { makeAtlantaKit } from '../shared/architecture/kit.js';
 const kit = await makeAtlantaKit(renderer);
 const building = kit.model('ranch');
 scene.add(building);
@@ -848,7 +848,7 @@ scene.add(building);
 Emory-inspired college building with tall piers, paired windows and a roof lantern. Use one kit for the whole street. Change the seed for another finish, light for phone detail, or detail to keep only the outer shell.
 
 ```js
-import { makeAtlantaKit } from '../atlanta-drive/metro/architecture/kit.js';
+import { makeAtlantaKit } from '../shared/architecture/kit.js';
 const kit = await makeAtlantaKit(renderer);
 const building = kit.model('reading-room');
 scene.add(building);
@@ -934,7 +934,7 @@ const ground = buildGroundFloors({ world, scene, signs, center: { x: 0, z: 0 }, 
 Half-timbered front gable over a projecting brick bay. Use one kit for the whole street. Change the seed for another finish, light for phone detail, or detail to keep only the outer shell.
 
 ```js
-import { makeAtlantaKit } from '../atlanta-drive/metro/architecture/kit.js';
+import { makeAtlantaKit } from '../shared/architecture/kit.js';
 const kit = await makeAtlantaKit(renderer);
 const building = kit.model('tudor');
 scene.add(building);

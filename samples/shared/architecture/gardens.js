@@ -1,7 +1,7 @@
 // A lot's proportions come from the same street edge used to orient the
 // front door. Short paths stay inside the yard, even on oblique lots.
 import { PBR } from '@vibe/engine/world';
-import { clamp, hash } from './sites.js';
+import { clamp, hash } from './layout.js';
 import { finish, flags, dim, iron, brick, chalk } from './masonry.js';
 
 const bed = finish(0x624434, PBR.CONCRETE_ROUGH);

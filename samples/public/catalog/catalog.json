@@ -1749,17 +1749,17 @@
    "categoryLabel": "Building",
    "kind": "code",
    "scope": "demo",
-   "demo": "atlanta-drive",
+   "demo": null,
    "where": {
-    "module": "samples/atlanta-drive/metro/architecture/kit.js",
+    "module": "samples/shared/architecture/kit.js",
     "export": "makeAtlantaKit",
     "symbol": null,
-    "import": "../atlanta-drive/metro/architecture/kit.js"
+    "import": "../shared/architecture/kit.js"
    },
    "usedBy": [
     "atlanta-drive"
    ],
-   "via": null,
+   "via": "MapWorld",
    "reusable": true,
    "reason": null,
    "credit": null,
@@ -1780,7 +1780,7 @@
    "thumb": "catalog/thumbs/atlanta-foursquare.jpg",
    "preview3d": true,
    "description": "Square two-story volume, hipped dormer and a wide porch. Use one kit for the whole street. Change the seed for another finish, light for phone detail, or detail to keep only the outer shell.",
-   "snippet": "import { makeAtlantaKit } from '../atlanta-drive/metro/architecture/kit.js';\nconst kit = await makeAtlantaKit(renderer);\nconst building = kit.model('foursquare');\nscene.add(building);",
+   "snippet": "import { makeAtlantaKit } from '../shared/architecture/kit.js';\nconst kit = await makeAtlantaKit(renderer);\nconst building = kit.model('foursquare');\nscene.add(building);",
    "preview": {
     "result": "building",
     "az": 23,
@@ -1795,17 +1795,17 @@
    "categoryLabel": "Building",
    "kind": "code",
    "scope": "demo",
-   "demo": "atlanta-drive",
+   "demo": null,
    "where": {
-    "module": "samples/atlanta-drive/metro/architecture/kit.js",
+    "module": "samples/shared/architecture/kit.js",
     "export": "makeAtlantaKit",
     "symbol": null,
-    "import": "../atlanta-drive/metro/architecture/kit.js"
+    "import": "../shared/architecture/kit.js"
    },
    "usedBy": [
     "atlanta-drive"
    ],
-   "via": null,
+   "via": "MapWorld",
    "reusable": true,
    "reason": null,
    "credit": null,
@@ -1826,7 +1826,7 @@
    "thumb": "catalog/thumbs/atlanta-arcade.jpg",
    "preview3d": true,
    "description": "Emory-inspired limestone and marble arcade with a shaded loggia. Use one kit for the whole street. Change the seed for another finish, light for phone detail, or detail to keep only the outer shell.",
-   "snippet": "import { makeAtlantaKit } from '../atlanta-drive/metro/architecture/kit.js';\nconst kit = await makeAtlantaKit(renderer);\nconst building = kit.model('arcade');\nscene.add(building);",
+   "snippet": "import { makeAtlantaKit } from '../shared/architecture/kit.js';\nconst kit = await makeAtlantaKit(renderer);\nconst building = kit.model('arcade');\nscene.add(building);",
    "preview": {
     "result": "building",
     "az": 23,
@@ -1841,17 +1841,17 @@
    "categoryLabel": "Building",
    "kind": "code",
    "scope": "demo",
-   "demo": "atlanta-drive",
+   "demo": null,
    "where": {
-    "module": "samples/atlanta-drive/metro/architecture/kit.js",
+    "module": "samples/shared/architecture/kit.js",
     "export": "makeAtlantaKit",
     "symbol": null,
-    "import": "../atlanta-drive/metro/architecture/kit.js"
+    "import": "../shared/architecture/kit.js"
    },
    "usedBy": [
     "atlanta-drive"
    ],
-   "via": null,
+   "via": "MapWorld",
    "reusable": true,
    "reason": null,
    "credit": null,
@@ -1872,7 +1872,7 @@
    "thumb": "catalog/thumbs/atlanta-brick-bungalow.jpg",
    "preview3d": true,
    "description": "Low roof, full porch and square timber columns on brick piers. Use one kit for the whole street. Change the seed for another finish, light for phone detail, or detail to keep only the outer shell.",
-   "snippet": "import { makeAtlantaKit } from '../atlanta-drive/metro/architecture/kit.js';\nconst kit = await makeAtlantaKit(renderer);\nconst building = kit.model('brick-bungalow');\nscene.add(building);",
+   "snippet": "import { makeAtlantaKit } from '../shared/architecture/kit.js';\nconst kit = await makeAtlantaKit(renderer);\nconst building = kit.model('brick-bungalow');\nscene.add(building);",
    "preview": {
     "result": "building",
     "az": 23,
@@ -1887,17 +1887,17 @@
    "categoryLabel": "Building",
    "kind": "code",
    "scope": "demo",
-   "demo": "atlanta-drive",
+   "demo": null,
    "where": {
-    "module": "samples/atlanta-drive/metro/architecture/kit.js",
+    "module": "samples/shared/architecture/kit.js",
     "export": "makeAtlantaKit",
     "symbol": null,
-    "import": "../atlanta-drive/metro/architecture/kit.js"
+    "import": "../shared/architecture/kit.js"
    },
    "usedBy": [
     "atlanta-drive"
    ],
-   "via": null,
+   "via": "MapWorld",
    "reusable": true,
    "reason": null,
    "credit": null,
@@ -1918,7 +1918,7 @@
    "thumb": "catalog/thumbs/atlanta-cape.jpg",
    "preview3d": true,
    "description": "Two gabled dormers and louvered shutters on a symmetrical cottage. Use one kit for the whole street. Change the seed for another finish, light for phone detail, or detail to keep only the outer shell.",
-   "snippet": "import { makeAtlantaKit } from '../atlanta-drive/metro/architecture/kit.js';\nconst kit = await makeAtlantaKit(renderer);\nconst building = kit.model('cape');\nscene.add(building);",
+   "snippet": "import { makeAtlantaKit } from '../shared/architecture/kit.js';\nconst kit = await makeAtlantaKit(renderer);\nconst building = kit.model('cape');\nscene.add(building);",
    "preview": {
     "result": "building",
     "az": 23,
@@ -1980,17 +1980,17 @@
    "categoryLabel": "Building",
    "kind": "code",
    "scope": "demo",
-   "demo": "atlanta-drive",
+   "demo": null,
    "where": {
-    "module": "samples/atlanta-drive/metro/architecture/kit.js",
+    "module": "samples/shared/architecture/kit.js",
     "export": "makeAtlantaKit",
     "symbol": null,
-    "import": "../atlanta-drive/metro/architecture/kit.js"
+    "import": "../shared/architecture/kit.js"
    },
    "usedBy": [
     "atlanta-drive"
    ],
-   "via": null,
+   "via": "MapWorld",
    "reusable": true,
    "reason": null,
    "credit": null,
@@ -2011,7 +2011,7 @@
    "thumb": "catalog/thumbs/atlanta-colonial.jpg",
    "preview3d": true,
    "description": "A five-bay front and a pediment over the central stair. Use one kit for the whole street. Change the seed for another finish, light for phone detail, or detail to keep only the outer shell.",
-   "snippet": "import { makeAtlantaKit } from '../atlanta-drive/metro/architecture/kit.js';\nconst kit = await makeAtlantaKit(renderer);\nconst building = kit.model('colonial');\nscene.add(building);",
+   "snippet": "import { makeAtlantaKit } from '../shared/architecture/kit.js';\nconst kit = await makeAtlantaKit(renderer);\nconst building = kit.model('colonial');\nscene.add(building);",
    "preview": {
     "result": "building",
     "az": 23,
@@ -2026,17 +2026,17 @@
    "categoryLabel": "Building",
    "kind": "code",
    "scope": "demo",
-   "demo": "atlanta-drive",
+   "demo": null,
    "where": {
-    "module": "samples/atlanta-drive/metro/architecture/kit.js",
+    "module": "samples/shared/architecture/kit.js",
     "export": "makeAtlantaKit",
     "symbol": null,
-    "import": "../atlanta-drive/metro/architecture/kit.js"
+    "import": "../shared/architecture/kit.js"
    },
    "usedBy": [
     "atlanta-drive"
    ],
-   "via": null,
+   "via": "MapWorld",
    "reusable": true,
    "reason": null,
    "credit": null,
@@ -2057,7 +2057,7 @@
    "thumb": "catalog/thumbs/atlanta-craftsman.jpg",
    "preview3d": true,
    "description": "Clapboard cross gable and a deep side porch with a balustrade. Use one kit for the whole street. Change the seed for another finish, light for phone detail, or detail to keep only the outer shell.",
-   "snippet": "import { makeAtlantaKit } from '../atlanta-drive/metro/architecture/kit.js';\nconst kit = await makeAtlantaKit(renderer);\nconst building = kit.model('craftsman');\nscene.add(building);",
+   "snippet": "import { makeAtlantaKit } from '../shared/architecture/kit.js';\nconst kit = await makeAtlantaKit(renderer);\nconst building = kit.model('craftsman');\nscene.add(building);",
    "preview": {
     "result": "building",
     "az": 23,
@@ -2112,17 +2112,17 @@
    "categoryLabel": "Building",
    "kind": "code",
    "scope": "demo",
-   "demo": "atlanta-drive",
+   "demo": null,
    "where": {
-    "module": "samples/atlanta-drive/metro/architecture/kit.js",
+    "module": "samples/shared/architecture/kit.js",
     "export": "makeAtlantaKit",
     "symbol": null,
-    "import": "../atlanta-drive/metro/architecture/kit.js"
+    "import": "../shared/architecture/kit.js"
    },
    "usedBy": [
     "atlanta-drive"
    ],
-   "via": null,
+   "via": "MapWorld",
    "reusable": true,
    "reason": null,
    "credit": null,
@@ -2143,7 +2143,7 @@
    "thumb": "catalog/thumbs/atlanta-english-cottage.jpg",
    "preview3d": true,
    "description": "Brick cross wing, steep pitches and a recessed round-headed entrance. Use one kit for the whole street. Change the seed for another finish, light for phone detail, or detail to keep only the outer shell.",
-   "snippet": "import { makeAtlantaKit } from '../atlanta-drive/metro/architecture/kit.js';\nconst kit = await makeAtlantaKit(renderer);\nconst building = kit.model('english-cottage');\nscene.add(building);",
+   "snippet": "import { makeAtlantaKit } from '../shared/architecture/kit.js';\nconst kit = await makeAtlantaKit(renderer);\nconst building = kit.model('english-cottage');\nscene.add(building);",
    "preview": {
     "result": "building",
     "az": 23,
@@ -2243,17 +2243,17 @@
    "categoryLabel": "Building",
    "kind": "code",
    "scope": "demo",
-   "demo": "atlanta-drive",
+   "demo": null,
    "where": {
-    "module": "samples/atlanta-drive/metro/architecture/kit.js",
+    "module": "samples/shared/architecture/kit.js",
     "export": "makeAtlantaKit",
     "symbol": null,
-    "import": "../atlanta-drive/metro/architecture/kit.js"
+    "import": "../shared/architecture/kit.js"
    },
    "usedBy": [
     "atlanta-drive"
    ],
-   "via": null,
+   "via": "MapWorld",
    "reusable": true,
    "reason": null,
    "credit": null,
@@ -2274,7 +2274,7 @@
    "thumb": "catalog/thumbs/atlanta-front-gable.jpg",
    "preview3d": true,
    "description": "Street-facing ridge on a narrow lot with a porch across its width. Use one kit for the whole street. Change the seed for another finish, light for phone detail, or detail to keep only the outer shell.",
-   "snippet": "import { makeAtlantaKit } from '../atlanta-drive/metro/architecture/kit.js';\nconst kit = await makeAtlantaKit(renderer);\nconst building = kit.model('front-gable');\nscene.add(building);",
+   "snippet": "import { makeAtlantaKit } from '../shared/architecture/kit.js';\nconst kit = await makeAtlantaKit(renderer);\nconst building = kit.model('front-gable');\nscene.add(building);",
    "preview": {
     "result": "building",
     "az": 23,
@@ -2289,17 +2289,17 @@
    "categoryLabel": "Building",
    "kind": "code",
    "scope": "demo",
-   "demo": "atlanta-drive",
+   "demo": null,
    "where": {
-    "module": "samples/atlanta-drive/metro/architecture/kit.js",
+    "module": "samples/shared/architecture/kit.js",
     "export": "makeAtlantaKit",
     "symbol": null,
-    "import": "../atlanta-drive/metro/architecture/kit.js"
+    "import": "../shared/architecture/kit.js"
    },
    "usedBy": [
     "atlanta-drive"
    ],
-   "via": null,
+   "via": "MapWorld",
    "reusable": true,
    "reason": null,
    "credit": null,
@@ -2320,7 +2320,7 @@
    "thumb": "catalog/thumbs/atlanta-georgian.jpg",
    "preview3d": true,
    "description": "Hipped roof, paired chimneys and alternating corner stones. Use one kit for the whole street. Change the seed for another finish, light for phone detail, or detail to keep only the outer shell.",
-   "snippet": "import { makeAtlantaKit } from '../atlanta-drive/metro/architecture/kit.js';\nconst kit = await makeAtlantaKit(renderer);\nconst building = kit.model('georgian');\nscene.add(building);",
+   "snippet": "import { makeAtlantaKit } from '../shared/architecture/kit.js';\nconst kit = await makeAtlantaKit(renderer);\nconst building = kit.model('georgian');\nscene.add(building);",
    "preview": {
     "result": "building",
     "az": 23,
@@ -2562,17 +2562,17 @@
    "categoryLabel": "Building",
    "kind": "code",
    "scope": "demo",
-   "demo": "atlanta-drive",
+   "demo": null,
    "where": {
-    "module": "samples/atlanta-drive/metro/architecture/kit.js",
+    "module": "samples/shared/architecture/kit.js",
     "export": "makeAtlantaKit",
     "symbol": null,
-    "import": "../atlanta-drive/metro/architecture/kit.js"
+    "import": "../shared/architecture/kit.js"
    },
    "usedBy": [
     "atlanta-drive"
    ],
-   "via": null,
+   "via": "MapWorld",
    "reusable": true,
    "reason": null,
    "credit": null,
@@ -2593,7 +2593,7 @@
    "thumb": "catalog/thumbs/atlanta-quadrangle.jpg",
    "preview3d": true,
    "description": "A taller end pavilion with a terracotta roof and a deep cornice. Use one kit for the whole street. Change the seed for another finish, light for phone detail, or detail to keep only the outer shell.",
-   "snippet": "import { makeAtlantaKit } from '../atlanta-drive/metro/architecture/kit.js';\nconst kit = await makeAtlantaKit(renderer);\nconst building = kit.model('quadrangle');\nscene.add(building);",
+   "snippet": "import { makeAtlantaKit } from '../shared/architecture/kit.js';\nconst kit = await makeAtlantaKit(renderer);\nconst building = kit.model('quadrangle');\nscene.add(building);",
    "preview": {
     "result": "building",
     "az": 23,
@@ -2608,17 +2608,17 @@
    "categoryLabel": "Building",
    "kind": "code",
    "scope": "demo",
-   "demo": "atlanta-drive",
+   "demo": null,
    "where": {
-    "module": "samples/atlanta-drive/metro/architecture/kit.js",
+    "module": "samples/shared/architecture/kit.js",
     "export": "makeAtlantaKit",
     "symbol": null,
-    "import": "../atlanta-drive/metro/architecture/kit.js"
+    "import": "../shared/architecture/kit.js"
    },
    "usedBy": [
     "atlanta-drive"
    ],
-   "via": null,
+   "via": "MapWorld",
    "reusable": true,
    "reason": null,
    "credit": null,
@@ -2639,7 +2639,7 @@
    "thumb": "catalog/thumbs/atlanta-ranch.jpg",
    "preview3d": true,
    "description": "Single story with pairs of windows beneath a long hipped roof. Use one kit for the whole street. Change the seed for another finish, light for phone detail, or detail to keep only the outer shell.",
-   "snippet": "import { makeAtlantaKit } from '../atlanta-drive/metro/architecture/kit.js';\nconst kit = await makeAtlantaKit(renderer);\nconst building = kit.model('ranch');\nscene.add(building);",
+   "snippet": "import { makeAtlantaKit } from '../shared/architecture/kit.js';\nconst kit = await makeAtlantaKit(renderer);\nconst building = kit.model('ranch');\nscene.add(building);",
    "preview": {
     "result": "building",
     "az": 23,
@@ -2654,17 +2654,17 @@
    "categoryLabel": "Building",
    "kind": "code",
    "scope": "demo",
-   "demo": "atlanta-drive",
+   "demo": null,
    "where": {
-    "module": "samples/atlanta-drive/metro/architecture/kit.js",
+    "module": "samples/shared/architecture/kit.js",
     "export": "makeAtlantaKit",
     "symbol": null,
-    "import": "../atlanta-drive/metro/architecture/kit.js"
+    "import": "../shared/architecture/kit.js"
    },
    "usedBy": [
     "atlanta-drive"
    ],
-   "via": null,
+   "via": "MapWorld",
    "reusable": true,
    "reason": null,
    "credit": null,
@@ -2685,7 +2685,7 @@
    "thumb": "catalog/thumbs/atlanta-reading-room.jpg",
    "preview3d": true,
    "description": "Emory-inspired college building with tall piers, paired windows and a roof lantern. Use one kit for the whole street. Change the seed for another finish, light for phone detail, or detail to keep only the outer shell.",
-   "snippet": "import { makeAtlantaKit } from '../atlanta-drive/metro/architecture/kit.js';\nconst kit = await makeAtlantaKit(renderer);\nconst building = kit.model('reading-room');\nscene.add(building);",
+   "snippet": "import { makeAtlantaKit } from '../shared/architecture/kit.js';\nconst kit = await makeAtlantaKit(renderer);\nconst building = kit.model('reading-room');\nscene.add(building);",
    "preview": {
     "result": "building",
     "az": 23,
@@ -2959,17 +2959,17 @@
    "categoryLabel": "Building",
    "kind": "code",
    "scope": "demo",
-   "demo": "atlanta-drive",
+   "demo": null,
    "where": {
-    "module": "samples/atlanta-drive/metro/architecture/kit.js",
+    "module": "samples/shared/architecture/kit.js",
     "export": "makeAtlantaKit",
     "symbol": null,
-    "import": "../atlanta-drive/metro/architecture/kit.js"
+    "import": "../shared/architecture/kit.js"
    },
    "usedBy": [
     "atlanta-drive"
    ],
-   "via": null,
+   "via": "MapWorld",
    "reusable": true,
    "reason": null,
    "credit": null,
@@ -2990,7 +2990,7 @@
    "thumb": "catalog/thumbs/atlanta-tudor.jpg",
    "preview3d": true,
    "description": "Half-timbered front gable over a projecting brick bay. Use one kit for the whole street. Change the seed for another finish, light for phone detail, or detail to keep only the outer shell.",
-   "snippet": "import { makeAtlantaKit } from '../atlanta-drive/metro/architecture/kit.js';\nconst kit = await makeAtlantaKit(renderer);\nconst building = kit.model('tudor');\nscene.add(building);",
+   "snippet": "import { makeAtlantaKit } from '../shared/architecture/kit.js';\nconst kit = await makeAtlantaKit(renderer);\nconst building = kit.model('tudor');\nscene.add(building);",
    "preview": {
     "result": "building",
     "az": 23,

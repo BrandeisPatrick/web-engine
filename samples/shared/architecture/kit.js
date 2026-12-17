@@ -2,8 +2,8 @@
 // set and building buffers, so it needs no separate loader or per-house mesh.
 import { GeoBuf, makeFacadeTextures, createFacadeMaterials, enableFacadeDetail, PBR_SETS } from '@vibe/engine/world';
 import { makeTextureArray, sharedTextureManifest } from '@vibe/engine/render';
-import { houses, halls } from './plans.js';
-import { hash } from './sites.js';
+import models from './plans.json' with { type: 'json' };
+import { hash } from './layout.js';
 import { residence } from './residences.js';
 import { college } from './campus.js';
 import { residenceFinishes } from './finishes.js';
@@ -21,11 +21,14 @@ export async function makeAtlantaKit(
 
   // Build many models from the same kit. Position their origins at grade.
   function model(id, { light = false, seed, detail = true } = {}) {
-    const campus = halls.some(row => row[0] === id);
+    // The inspector uses reference dimensions in metres. In the city, the
+    // same elevations are fitted to the width and depth of each lot.
+    const { houses, halls } = models;
+    const campus = halls.some(row => row.id === id);
     const plans = campus ? halls : houses;
-    const form = plans.findIndex(row => row[0] === id);
+    const form = plans.findIndex(row => row.id === id);
     if (form < 0) throw new RangeError('Unknown Atlanta building ' + id);
-    const [, name, w, d, h, key] = plans[form];
+    const { name, w, d, h, seed: key } = plans[form];
     const code = hash(seed ?? key, form);
     const atl = {
       x: 0,

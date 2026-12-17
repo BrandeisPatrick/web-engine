@@ -1,12 +1,12 @@
 // Feed the offline placement pass the actual playable road widths, lots and
 // reserved entrances. These come from the game so the two cannot drift apart.
 import { readFileSync } from 'node:fs';
-import { roadStyle } from '../../src/world/RoadNetwork.js';
-import { addCorridors } from '../../samples/atlanta-drive/metro/index.js';
-import { wayfinding } from '../../samples/atlanta-drive/metro/places.js';
+import { roadStyle } from '@vibe/engine/world';
+import { addCorridors } from './index.js';
+import { wayfinding } from './places.js';
 
 const delta = JSON.parse(readFileSync(0, 'utf8'));
-const city = JSON.parse(readFileSync(new URL('../../samples/public/atlanta/map/city.json', import.meta.url)));
+const city = JSON.parse(readFileSync(new URL('../../public/atlanta/map/city.json', import.meta.url)));
 const split = city.roads.length;
 const places = wayfinding(delta, true);
 addCorridors(city, delta, places);

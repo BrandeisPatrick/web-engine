@@ -9,9 +9,9 @@ import { travelControls } from './travel.js';
 import { findPlace } from './routes.js';
 import { plantStreets, meadow } from './landscape.js';
 import { prepareArchitecture, plantGardens } from './architecture/sites.js';
-import { residence } from './architecture/residences.js';
-import { college } from './architecture/campus.js';
-import { residenceFinishes } from './architecture/finishes.js';
+import { residence } from '../../shared/architecture/residences.js';
+import { college } from '../../shared/architecture/campus.js';
+import { residenceFinishes } from '../../shared/architecture/finishes.js';
 import { outline, compactPlots } from './architecture/plots.js';
 
 function retained(end) {

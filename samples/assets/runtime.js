@@ -34,7 +34,7 @@ const MODULES = {
 };
 // the demos' modules, loaded only when a snippet imports one (their entry points and viewers are left out: they boot)
 const DEMO = import.meta.glob(['../nyc-night/*.js', '../miami-drive/*.js', '../shared/street-pieces.js',
-  '../atlanta-drive/metro/architecture/kit.js',
+  '../shared/architecture/kit.js',
   '!../*/main.js', '!../*/hud.js', '!../miami-drive/car-viewer.js']);
 
 const IMPORT_RE = /^\s*import\s+(.+?)\s+from\s+['"]([^'"]+)['"];?\s*$/;

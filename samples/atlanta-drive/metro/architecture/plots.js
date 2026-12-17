@@ -1,7 +1,7 @@
 // The map needs explicit rings until the roads, colliders and signs have
 // been placed. Afterwards keep the measured lot and reconstruct its ring
 // only when a tile or an inset on the minimap actually asks for it.
-import { hash } from './sites.js';
+import { hash } from '../../../shared/architecture/layout.js';
 
 export function outline(x, z, w, d, angle, ox = 0, oz = 0) {
   const a = (angle * Math.PI) / 180,

@@ -19,7 +19,7 @@ from routes import project
 
 
 def context(data):
-    script = Path(__file__).with_name('street-context.mjs')
+    script = Path(__file__).resolve().parents[2] / 'samples/atlanta-drive/metro/street-context.mjs'
     raw = subprocess.check_output(['node', str(script)], input=json.dumps(data).encode())
     return json.loads(raw)
 

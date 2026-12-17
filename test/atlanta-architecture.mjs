@@ -9,14 +9,14 @@ import { RoadNetwork, RBIT } from '../src/world/RoadNetwork.js';
 import { addCorridors } from '../samples/atlanta-drive/metro/index.js';
 import { wayfinding } from '../samples/atlanta-drive/metro/places.js';
 import { prepareArchitecture } from '../samples/atlanta-drive/metro/architecture/sites.js';
-import { houses, halls as collegePlans } from '../samples/atlanta-drive/metro/architecture/plans.js';
-import { college } from '../samples/atlanta-drive/metro/architecture/campus.js';
-import { residence } from '../samples/atlanta-drive/metro/architecture/residences.js';
+import plans from '../samples/shared/architecture/plans.json' with { type: 'json' };
+import { college } from '../samples/shared/architecture/campus.js';
+import { residence } from '../samples/shared/architecture/residences.js';
 import { compactPlots } from '../samples/atlanta-drive/metro/architecture/plots.js';
-import { residenceFinishes } from '../samples/atlanta-drive/metro/architecture/finishes.js';
+import { residenceFinishes } from '../samples/shared/architecture/finishes.js';
 
-const HOUSES = houses.map(a => a[1]),
-  HALLS = collegePlans.map(a => a[1]);
+const HOUSES = plans.houses.map(a => a.name),
+  HALLS = plans.halls.map(a => a.name);
 const file = name => readFileSync(new URL('../samples/public/atlanta/map/' + name, import.meta.url));
 const delta = JSON.parse(gunzipSync(file('metro.json.gz')));
 const city = JSON.parse(file('city.json'));

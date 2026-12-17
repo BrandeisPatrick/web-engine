@@ -4,7 +4,7 @@ import { FACADE, PBR } from '@vibe/engine/world';
 import { local, finish, dim, flags, shade, stone, iron, lamp, brass } from './masonry.js';
 import { arch, door, sash, stairs, sconce } from './openings.js';
 import { shrub } from './gardens.js';
-import { clamp } from './sites.js';
+import { clamp } from './layout.js';
 
 const marble = finish(0xffede3, PBR.STUCCO_A, -13);
 const blush = finish(0xfce0cf, PBR.STUCCO_B, -13);

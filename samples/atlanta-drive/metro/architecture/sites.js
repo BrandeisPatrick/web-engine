@@ -2,14 +2,7 @@
 // Resolve the front before MapWorld rebases the city to the selected start.
 // A tile can then be evicted and rebuilt with exactly the same plan.
 import { roadStyle } from '@vibe/engine/world';
-
-export const clamp = (n, a, b) => Math.max(a, Math.min(n, b));
-export function hash(a, b) {
-  let n = Math.imul(a, 0x9e3779b1) ^ Math.imul(b, 0x85ebca77);
-  n = Math.imul(n ^ (n >>> 16), 0x7feb352d);
-  n = Math.imul(n ^ (n >>> 15), 0x846ca68b);
-  return (n ^ (n >>> 16)) >>> 0;
-}
+import { clamp, hash } from '../../../shared/architecture/layout.js';
 
 const tile = 72;
 const bin = (x, z) => Math.floor(x / tile) * 65536 + Math.floor(z / tile);
@@ -128,10 +121,6 @@ function houseType(m, h) {
     m.w < 8.9 ? narrow : m.w < 11.8 ? compact : east && h >= 7 ? traditional : h <= 6.5 || m.z < -5800 ? low : broad;
   return types[m.seed % types.length];
 }
-export function floors(m) {
-  return [3, 4, 5].includes(m.form) || (m.form === 6 && m.w >= 11) ? 2 : 1;
-}
-
 export function prepareArchitecture(map) {
   const nearest = streets(map.roads);
   const sites = [];

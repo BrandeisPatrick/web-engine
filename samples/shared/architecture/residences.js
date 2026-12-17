@@ -1,7 +1,7 @@
 // Ten street elevations share measured openings, roofing, porch parts and
 // landscaping. Only the envelope and silhouette need to be in the low tile.
 import { PBR, FACADE } from '@vibe/engine/world';
-import { clamp, floors } from './sites.js';
+import { clamp, floors } from './layout.js';
 import { local, finish, dim, brick, flags, chalk, foundation } from './masonry.js';
 import { sash, door, sconce, stairs, arch } from './openings.js';
 import { garden } from './gardens.js';

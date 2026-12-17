@@ -95,8 +95,8 @@ and building boxes are grouped spatially for camera culling.
 
 A normal build uses the committed `samples/public/atlanta/map/metro.json.gz`.
 Only regeneration requires Python. Install the repository's Node dependencies
-first. The bake runs `street-context.mjs` to read the game's actual curb and
-sidewalk widths. Start in the repository root. Use a separate
+first. The game's own `samples/atlanta-drive/metro/street-context.mjs` exports
+curb and sidewalk widths, entrances and reserved space for the bake. Start in the repository root. Use a separate
 working directory for the large raw input and the intermediate file.
 The source for the checked-in version is Geofabrik's Georgia snapshot through
 2026-12-16 21:21:18 UTC, MD5 `82d8db2149a440d6d32a2d959a9fc6f4`.
