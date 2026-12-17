@@ -881,7 +881,12 @@ export class RoadNetwork {
       if (R.prof) entry.edge = (s, side) => { const [f, eL, eR] = profileAt(R, s); return side > 0 ? f + st.hw + eR : st.hw + eL - f; };
       if (R.prof || R.head || R.tail) Object.assign(entry, this.trafficPath(R, pts, pp, hs));
       this.list.push(entry);
-      if (!R.filler) { this.minimap.push(pts.map((p) => [p[0], p[1]])); this.minimapClass.push(st.cls); this.minimapLanes.push(st.lanes); }
+      if (!R.filler) {
+        // The traffic graph and both maps read the same finished centreline. Keep
+        // only one copy, stripping extra coordinates from extended input points.
+        this.minimap.push(pts.every(p => p.length === 2) ? pts : pts.map(p => [p[0], p[1]]));
+        this.minimapClass.push(st.cls); this.minimapLanes.push(st.lanes);
+      }
     }
     this.minorRibbons();
     for (const d of decks) this.deckStructure(...d);

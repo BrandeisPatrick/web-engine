@@ -32,6 +32,10 @@ const edges = (R, s, b = 1) => { const [f, eL, eR] = profileAt(R, s, b); return 
 const span = (R, fn, L) => { let n = 0; for (let s = 0.125; s < L; s += 0.25) if (fn(s)) n++; return n * 0.25; };
 
 const G = build(false), { net, M2, M3, M4, on, off } = G;
+const drawnRoads = net.list.filter(r => !r.filler && !r.st.minor);
+check('minimap reuses finished centre lines and exposes only coordinate pairs',
+  drawnRoads.length === net.minimap.length && drawnRoads.length > 0 &&
+  drawnRoads.every((r, i) => r.pts === net.minimap[i] && r.pts.every(p => p.length === 2)));
 const hw = M2.st.hw, W = 2 * on.st.hw, L2 = arcOf(M2.pts).at(-1), L3 = arcOf(M3.pts).at(-1);
 check('events: 1 merge, 1 exit, 1 lane drop, none skipped', net.merges.merges === 1 && net.merges.exits === 1 && net.merges.laneChanges === 1 && net.merges.skipped === 0, JSON.stringify(net.merges));
 

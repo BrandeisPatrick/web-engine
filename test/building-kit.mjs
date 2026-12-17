@@ -154,6 +154,19 @@ check('kit on: every relief vertex the kit hides has a piece at its anchor', hid
     bounds: region, _bopts: bopts, data: { buildings: list }, _footprints: fps, mat: { facadeSet: createFacadeMaterials({}, {}, { relief: true }) }, _localizeBuildings() {},
     buildingKit: { plans: new Map(), add(k, plan) { this.plans.set(k, plan); }, remove(k) { this.plans.delete(k); } }, colliders: { add: (...b) => added.push(b) }, _kitPlan: MapWorld.prototype._kitPlan,
   };
+  // The large map drops the derived footprints once its colliders and skyline are built.
+  // The next streamed tile must still assign its detailed buildings to the same cells.
+  const visit = (cached) => {
+    const world = { ...W, _footprints: cached, _tileAttach(t, out, cells) {
+      return { ...t.stats, cells: [...cells], bytes: out.bytes };
+    } };
+    const build = MapWorld.prototype._tileBuild.call(world, { ids: list.map((_, i) => i) });
+    let part; do part = build.next(); while (!part.done);
+    return part.value.attach();
+  };
+  const warm = visit(fps), fresh = visit(null);
+  check('streamed buildings: identical geometry counts and cell membership without cached footprints',
+    warm.tris > 0 && warm.detailed > 0 && JSON.stringify(warm) === JSON.stringify(fresh));
   const tiles = [ids, [si]].map((part) => {
     const parent = { detailedByCell: new Map([[key, part]]), lods: new Map([[key, { lod: new THREE.LOD(), far: new THREE.Object3D() }]]) };
     const c = { parent, cellKey: key }, g = MapWorld.prototype._detailBuild.call(W, c);

@@ -1203,8 +1203,9 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
       const bd = list[i];
       const seedR = buildingRnd(bd, i); // as the full build
       try {
-        if (bld.add(bd, seedR, fps[i]) && bld.lastDetailed) {
-          const k = bld.cellIndex(fps[i].c[0], fps[i].c[1]);
+        const fp = fps ? fps[i] : bld.footprint(bd);
+        if (fp && bld.add(bd, seedR, fp) && bld.lastDetailed) {
+          const k = bld.cellIndex(fp.c[0], fp.c[1]);
           let a = byCell.get(k); if (!a) byCell.set(k, (a = [])); a.push(i);
         }
       } catch (e) { bld.skipped++; }
@@ -1257,7 +1258,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     for (const i of ids) {
       const bd = list[i];
       const seedR = buildingRnd(bd, i);
-      try { bld.add(bd, seedR, fps[i]); } catch (e) { bld.skipped++; }
+      try { bld.add(bd, seedR, fps?.[i]); } catch (e) { bld.skipped++; }
       yield;
     }
     const out = yield* bld.meshes(this.mat.facadeSet);
@@ -1619,7 +1620,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
    * it on a world you still edit, raycast against by mesh or want to survive a lost WebGL context. Returns a system
    * ({ update(dt), sweep(), releasedBytes }): add it to the engine so streamed tiles are swept as they arrive.
    * @param {THREE.WebGLRenderer|null} [renderer]
-   * With dropPlacement, release the tree and map-edge layout lists once signs and street details are built.
+   * With dropPlacement, release the placement lists once signs and street details are built.
    * @param {{ interval?: number, minBytes?: number, filter?: (mesh: THREE.Mesh) => boolean, dropPlacement?: boolean }} [o]
    */
   trimMemory(renderer = null, o = {}) {
@@ -1634,6 +1635,9 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     }
     this.verge?.pack?.();
     if (o.dropPlacement) {
+      // The collider grid and skyline are already built. Recreate a building's derived
+      // footprint from its original map polygon only while streaming its district.
+      this._footprints = null;
       if (this.props?.trees) this.props.trees.placements = [];
       if (this.edges) for (const k of ['pieces', 'houses', 'shops', 'lots', 'clumps']) this.edges[k] = [];
       this.data.trees = [];
