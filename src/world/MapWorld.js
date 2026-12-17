@@ -74,7 +74,7 @@ import { SceneCopy } from '../render/SceneCopy.js';
 import { OcclusionCuller, ChunkCuller } from '../render/Culling.js';
 import { createMemoryTrim, releaseStaticGeometry } from '../render/Memory.js';
 import { Waterfront, createGroundMaterial } from './Shore.js';
-import { chunkMesh, replaceWithChunks, localizeMeshOrigin } from './MeshChunker.js';
+import { chunkMesh, replaceWithChunks, localizeMeshOrigin, shellRanges } from './MeshChunker.js';
 
 export const DEFAULT_WATER_LEVEL = -0.6;
 /** Asphalt ribbons are drawn this far above the ground mesh (RoadNetwork yBase); the physics ground follows. */
@@ -1226,12 +1226,7 @@ ${lawn ? `  diffuseColor.rgb = gLawn(diffuseColor.rgb, vMapUv * ${(gs.size || 2)
     const cell = this.streamOpts?.shellCell;
     // Pinning reserves the original geometry for plugin edits. Otherwise
     // one draw per district can skip whole blocks in each shadow pass.
-    if (cell > 0 && out.base && !t.pinned) {
-      const mesh = localizeMeshOrigin(out.base), g = mesh.geometry;
-      const batch = chunkMesh(mesh, { cell, batch: true });
-      out.bytes += geoBytes(batch.geometry) - geoBytes(g);
-      out.base = batch;
-    }
+    if (cell > 0 && out.base && !t.pinned) shellRanges(localizeMeshOrigin(out.base), cell);
     t.stats = { detailed: bld.detailed, tris: out.tris };
     return { bytes: out.bytes, attach: () => this._tileAttach(t, out, byCell), discard: () => this._discardOut(out) };
   }

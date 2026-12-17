@@ -211,6 +211,80 @@ export function chunkMesh(mesh, o = {}) {
 }
 
 const _eye = new THREE.Vector3(), _c = new THREE.Vector4(), _pv = new THREE.Matrix4(), _b = new THREE.Box3();
+const _shellView = new THREE.Frustum();
+
+/**
+ * Cull the base shells of one streamed district. The mesh has a single
+ * material and owns its indices and render hooks. Keep the existing vertex
+ * attributes and material. The view and each shadow pass select one range.
+ * Where indices fit in 16 bits we can afford two orderings in the same
+ * space as the builder's 32-bit index buffer, one along each street axis.
+ * @param {THREE.Mesh} mesh
+ * @param {number} size cell width in metres
+ */
+export function shellRanges(mesh, size) {
+  const geo = mesh.geometry, idx = geo.index, pos = geo.attributes.position;
+  if (!idx || !idx.count || !(size > 0)) return mesh;
+  const p = pos.array, a = idx.array, n = idx.count;
+  const bins = new Map(), groups = [], groupFor = new Uint32Array(n / 3);
+  for (let i = 0; i < n; i += 3) {
+    const u = 3 * a[i], v = 3 * a[i + 1], w = 3 * a[i + 2];
+    const x = Math.floor((p[u] + p[v] + p[w]) / (3 * size));
+    const z = Math.floor((p[u + 2] + p[v + 2] + p[w + 2]) / (3 * size));
+    const key = x * 65536 + z;
+    let cell = bins.get(key);
+    if (!cell) {
+      cell = { id: groups.length, x, z, count: 0, endX: 0, endZ: 0, bounds: new THREE.Box3() };
+      groups.push(cell); bins.set(key, cell);
+    }
+    // The centre chooses the cell. Include all three corners in the
+    // bounds so a long wall across the cell boundary stays visible.
+    const { min, max } = cell.bounds;
+    min.x = Math.min(min.x, p[u], p[v], p[w]); max.x = Math.max(max.x, p[u], p[v], p[w]);
+    min.y = Math.min(min.y, p[u + 1], p[v + 1], p[w + 1]); max.y = Math.max(max.y, p[u + 1], p[v + 1], p[w + 1]);
+    min.z = Math.min(min.z, p[u + 2], p[v + 2], p[w + 2]); max.z = Math.max(max.z, p[u + 2], p[v + 2], p[w + 2]);
+    cell.count += 3;
+    groupFor[i / 3] = cell.id;
+  }
+  if (groups.length < 2) return mesh;
+  const dual = pos.count < 65535 && a instanceof Uint32Array;
+  const indices = dual ? new Uint16Array(2 * n) : new a.constructor(n);
+  const ordered = groups.slice();
+  let offset = 0;
+  for (const c of ordered.sort((a, b) => a.x - b.x || a.z - b.z)) { c.endX = offset; offset += c.count; }
+  if (dual) for (const c of ordered.sort((a, b) => a.z - b.z || a.x - b.x)) { c.endZ = offset; offset += c.count; }
+  for (let i = 0; i < n; i += 3) {
+    const c = groups[groupFor[i / 3]];
+    indices[c.endX++] = a[i]; indices[c.endX++] = a[i + 1]; indices[c.endX++] = a[i + 2];
+    if (dual) { indices[c.endZ++] = a[i]; indices[c.endZ++] = a[i + 1]; indices[c.endZ++] = a[i + 2]; }
+  }
+  geo.setIndex(new THREE.BufferAttribute(indices, 1));
+  function reset() { geo.setDrawRange(0, n); }
+  function trim(cam) {
+    if (cam.isArrayCamera) { reset(); return; }
+    _pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).multiply(mesh.matrixWorld);
+    _shellView.setFromProjectionMatrix(_pv, cam.coordinateSystem, cam.reversedDepth);
+    let x0 = n, x1 = 0, z0 = 2 * n, z1 = n;
+    for (const c of groups) if (_shellView.intersectsBox(c.bounds)) {
+      x0 = Math.min(x0, c.endX - c.count); x1 = Math.max(x1, c.endX);
+      if (dual) { z0 = Math.min(z0, c.endZ - c.count); z1 = Math.max(z1, c.endZ); }
+    }
+    if (!x1) geo.setDrawRange(0, 0);
+    else if (dual && z1 - z0 < x1 - x0) geo.setDrawRange(z0, z1 - z0);
+    else geo.setDrawRange(x0, x1 - x0);
+  }
+  // Submit the first frame even if the district is behind the driver.
+  // A zero-length draw still uploads the tile, which frees the CPU copy
+  // when memory trimming is on. Resume whole-tile culling after upload.
+  const cull = mesh.frustumCulled;
+  mesh.frustumCulled = false;
+  mesh.onBeforeRender = (renderer, scene, camera) => trim(camera);
+  mesh.onBeforeShadow = (renderer, object, camera, shadow) => trim(shadow);
+  mesh.onAfterShadow = reset;
+  mesh.onAfterRender = () => { mesh.frustumCulled = cull; reset(); };
+  reset();
+  return mesh;
+}
 const ALL = 0x7fffffff;
 /**
  * A tiled static mesh as one multi-draw (chunkMesh's batch). Per pass it draws the tiles in the camera's frustum: the

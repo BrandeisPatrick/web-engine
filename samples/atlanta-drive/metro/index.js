@@ -108,7 +108,7 @@ export async function metroWorld(game) {
       // Keep a whole road tile within the streamer's upload budget on the Connector.
       chunk: game.desk ? look.chunk : { ...look.chunk, structures: 128, structureRest: 512 },
       streaming: { ...look.streaming, rasterRadius: game.desk ? 1100 : 820, roadTile: 1024, roadCell: 256,
-        shellCell: game.desk ? 0 : 64, far: { cell: 900, trim: !game.desk } },
+        shellCell: game.desk ? 0 : 40, far: { cell: 900, trim: !game.desk } },
       vegetation: { ...look.vegetation, impostorCell: 1400, max: 48000, keep: (x, z) =>
         (!look.vegetation.keep || look.vegetation.keep(x, z)) && !places.occupies(x, z, 2) &&
           !places.inSightline(x, z) && !onBlock(x, z, 0.5, true) && !shops.covers(x, z, 1) },

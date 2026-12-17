@@ -1537,7 +1537,9 @@ renderer; `streaming: false` or `?nostream=1` = the full build, kept for A/B and
   Atlanta uses 1,024 m tiles with 256 m cells so that a single tile through a busy interchange fits the upload budget.
   Set `shellCell` to subdivide a district's base buildings for the view and the shadow pass. Each camera draws the
   cells it can see. The district keeps a single local origin, upload and lifetime. Pinned geometry stays intact
-  for plugins. Atlanta's mobile preset uses 64 m cells. It groups sidewalks into 128 m squares and combines small
+  for plugins. Atlanta's mobile preset uses 40 m cells. When the vertex count permits, two 16-bit index orders
+  share the space of the original 32-bit indices. Each pass chooses the shorter visible range. Larger districts
+  keep one 32-bit ordering. The mobile preset groups sidewalks into 128 m squares and combines small
   groups within 512 m squares (`chunk.structureRest`) so a distant sidewalk can leave the shadow pass.
 - **Travel.** `await streamer.prewarm(view, { radius })` completes pending work near the destination. Requests run
   in order. During a prewarm, `update` leaves the destination's build queue alone even when the old camera still

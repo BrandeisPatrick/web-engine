@@ -71,7 +71,7 @@ console.log(`culled-batch: ok (${phases * 120 * 4} passes against three's Batche
 // (painterSortStable: clip-space depth of the sphere centre, then creation order), detail past class 0 only within
 // detailFar of the view camera, tile order and the view's detail in a shadow pass, a tile hidden through its proxy, the
 // view's tiles the occlusion culler hides behind its walls dropped as it skipped the tile meshes
-const { chunkMesh, chunkGeometry, localizeMeshOrigin } = await import('../src/world/MeshChunker.js');
+const { chunkMesh, chunkGeometry, localizeMeshOrigin, shellRanges } = await import('../src/world/MeshChunker.js');
 const { OcclusionCuller } = await import('../src/render/Culling.js');
 const merged = () => {
   const parts = [];
@@ -160,3 +160,76 @@ console.log(`culled-batch: TileBatch ok (${batch.instanceCount} tiles, 60 views 
   shell.customDepthMaterial.dispose();
 }
 console.log('culled-batch: local sidewalk groups and streamed building origins ok');
+
+// A district can use either index order. Both orders must keep every
+// visible triangle, also during the light's pass, including across the
+// 16-bit index limit. Test the triangles against the original coordinates.
+for (const wide of [false, true]) {
+  const positions = new Float32Array(3 * (wide ? 66000 : 960));
+  const indices = new Uint32Array(960);
+  for (let i = 0; i < 320; i++) {
+    const x = -1700 + Math.floor(i / 16) * 19, z = 650 + (i % 16) * 24;
+    const j = i * 3 + (wide ? 65000 : 0);
+    positions.set([x, 0, z, x + 17, 0, z + 1, x + 6, 5 + i % 26, z + 28], j * 3);
+    indices.set([j, j + 1, j + 2], i * 3);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  g.setIndex(new THREE.BufferAttribute(indices, 1));
+  const shell = new THREE.Mesh(g, mat);
+  shell.position.set(2000, 0, -1000); shell.rotation.y = .12; shell.updateMatrixWorld();
+  const cam = new THREE.PerspectiveCamera(54, 1.7, .5, 500), light = new THREE.OrthographicCamera(-95, 95, 95, -95, 1, 800);
+  const bounds = [];
+  const p = new THREE.Vector3();
+  for (let i = 0; i < indices.length; i += 3) {
+    const box = new THREE.Box3();
+    for (let j = 0; j < 3; j++) box.expandByPoint(p.fromArray(positions, indices[i + j] * 3));
+    bounds.push(box);
+  }
+  const bytes = g.index.array.byteLength;
+  shellRanges(shell, 40);
+  assert.equal(shell.frustumCulled, false);
+  assert.ok(g.index.array.byteLength <= bytes);
+  assert.equal(g.index.count, indices.length * (wide ? 1 : 2));
+  const original = new Set(indices);
+  let alongZ = false;
+  const check = c => {
+    const pv = new THREE.Matrix4().multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse).multiply(shell.matrixWorld);
+    const fr = new THREE.Frustum().setFromProjectionMatrix(pv);
+    const range = g.drawRange;
+    if (range.start >= indices.length) alongZ = true;
+    const slice = g.index.array.subarray(range.start, range.start + range.count), ids = new Set(slice);
+    assert.equal(slice.length % 3, 0);
+    assert.equal(ids.size, range.count);
+    for (let i = 0; i < slice.length; i += 3) {
+      assert.ok(original.has(slice[i]));
+      assert.equal(slice[i + 1], slice[i] + 1);
+      assert.equal(slice[i + 2], slice[i] + 2);
+    }
+    for (let i = 0; i < bounds.length; i++) if (fr.intersectsBox(bounds[i])) assert.ok(ids.has(indices[i * 3]));
+    return range.count;
+  };
+  let skipped = 0;
+  for (let k = 0; k < 45; k++) {
+    const t = k * Math.PI * 2 / 45;
+    cam.position.set(620 + Math.cos(t) * 180, 15, -80 + Math.sin(t) * 180);
+    cam.lookAt(610, 20, -80); cam.updateMatrixWorld(true);
+    light.position.set(620 + 150 * Math.cos(t), 180, -80 + 150 * Math.sin(t));
+    light.lookAt(610, 0, -80); light.updateMatrixWorld(true);
+    shell.onBeforeShadow(null, shell, cam, light);
+    if (check(light) < indices.length) skipped++;
+    shell.onAfterShadow();
+    assert.equal(g.drawRange.count, indices.length);
+    shell.onBeforeRender(null, null, cam);
+    if (check(cam) < indices.length) skipped++;
+    shell.onAfterRender();
+    assert.equal(shell.frustumCulled, true);
+    assert.equal(g.drawRange.count, indices.length);
+  }
+  assert.ok(skipped > 25);
+  assert.equal(alongZ, !wide);
+  shell.onBeforeRender(null, null, new THREE.ArrayCamera([cam]));
+  assert.equal(g.drawRange.count, indices.length);
+  g.dispose();
+}
+console.log('building ranges: all visible triangles retained in 180 view and shadow passes');
