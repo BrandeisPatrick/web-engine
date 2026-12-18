@@ -16,7 +16,7 @@
 //          season tints, the leaf's luminance x rgb x 2.4 mixed in by weight (a city's climate or light: Miami's dusk)
 //   reach (optional, default 1): every fade distance (trees, hero level, shrubs, grass) times this (MapWorld `reach`)
 //   max (optional, default 12000): the most trees drawn; the placements past it are left out
-//   impostorCell (m, optional): batch distant trees by location to skip cells outside the view on large maps
+//   impostorCell (m, optional): batch distant trees by location and size the near buffers by local density
 //   keep(x, z) (optional): omit a tree, its collider and pit without changing the species of its neighbours
 //   view (optional): the main perspective camera. Only trees inside its padded frustum are submitted to
 //   the colour pass. Shadow maps and other cameras retain the full surrounding stand.
@@ -170,6 +170,26 @@ class PtGrid {
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _e = new THREE.Euler();
 
 const ruleTest = (r, name) => (typeof r.road === 'function' ? !!r.road(name) : r.road.test(name));
+
+// A near set fits in a disc of radius r, including trees behind the camera
+// that can cast a shadow. Cells wider than its diameter limit that disc to
+// two neighbouring rows and columns. Count each plant at its cell's four
+// corners: one corner is shared by the whole disc. Wrapping the grid bounds
+// scratch space on sparse maps. A collision can only raise the estimate.
+function localCapacity(r, totals, visit) {
+  if (!Number.isFinite(r) || r < 0 || !totals.some(n => n > 128)) return totals;
+  const width = Math.ceil(2 * r) + 1, side = 64, mask = side - 1;
+  const bins = new Uint32Array(totals.length * side * side), peak = totals.map(() => 0);
+  visit((s, x, y, z) => {
+    if (!Number.isFinite(x + y + z)) { peak[s] = totals[s]; return; }
+    const i = Math.floor(x / width), j = Math.floor(z / width);
+    for (let k = 0; k < 2; k++) {
+      const row = (s * side + ((j + k) & mask)) * side;
+      peak[s] = Math.max(peak[s], ++bins[row + (i & mask)], ++bins[row + ((i + 1) & mask)]);
+    }
+  });
+  return peak;
+}
 
 /**
  * @typedef {object} TreeMeshes  what buildTreeMeshes returns
@@ -392,10 +412,24 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
     group.add(mesh);
     return { mesh, tint, mat: mesh.instanceMatrix.array, tin: tint.array };
   };
-  const near = SPECIES.map((name, i) => mkNear(name, treeMat, counts[i], true));
-  const heroes = heroOn ? SPECIES.map((name, i) => mkNear(name, heroMat, counts[i], true, models[name].hero.geo)) : [];
-  const shrubMesh = nSh ? mkNear('shrub', shrubMat, nSh, true) : null;
-  const grassMesh = nGr ? mkNear('grass', grassMat, nGr, false) : null;
+  // If the impostor bake fails the near geometry has to cover 420 m.
+  const bakeModels = SPECIES.map((name) => { const g = models[name].geo; return { geo: g, center: g.boundingSphere.center.clone(), radius: g.boundingSphere.radius }; });
+  const baked = bakeVegImpostors(bakeModels, atlas.levels);
+  const treeFadeEnd = baked ? TREE_FADE.end : 420;
+  // The bake was the last CPU reader. All materials share these same
+  // texture objects, so an opt-in memory trim can return their pixel buffers.
+  for (const t of [atlas.texture, baked?.albedo, baked?.normal]) if (t) t.userData.ownPixels = true;
+  // Include camera travel until the next repartition.
+  const margin = heroOn ? HERO_MARGIN + 10 : MARGIN;
+  // Use the rounded positions and distance bounds of repartition. Both
+  // levels coexist during the cross-fade and need independent storage.
+  const treeCapacity = radius => impostorCell > 0 ? localCapacity(radius, counts, add => {
+    for (let i = 0; i < n; i++) add(SP[i], X[i], Y[i], Z[i]);
+  }) : counts;
+  const limits = treeCapacity(treeFadeEnd + margin);
+  const heroLimits = heroOn ? treeCapacity(HERO_FADE.end + HERO_MARGIN) : [];
+  const near = SPECIES.map((name, i) => mkNear(name, treeMat, limits[i], true));
+  const heroes = heroOn ? SPECIES.map((name, i) => mkNear(name, heroMat, heroLimits[i], true, models[name].hero.geo)) : [];
 
   // shrub / grass instance data (static per instance; partitioned like trees)
   const mkSmall = (arr, cnt) => {
@@ -409,14 +443,15 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
     }
     return { M: Mx, P, n: cnt };
   };
-  const shrubData = shrubMesh ? mkSmall(SH, nSh) : null;
-  const grassData = grassMesh ? mkSmall(GR, nGr) : null;
-  if (shrubMesh) shrubMesh.tin.fill(0); // no tint
-  if (grassMesh) grassMesh.tin.fill(0);
+  const smallCapacity = ({ P, n }, end) => impostorCell > 0 ? localCapacity(end + margin, [n], add => {
+    for (let i = 0; i < n * 3; i += 3) add(0, P[i], P[i + 1], P[i + 2]);
+  })[0] : n;
+  const shrubData = nSh ? mkSmall(SH, nSh) : null;
+  const grassData = nGr ? mkSmall(GR, nGr) : null;
+  const shrubMesh = shrubData ? mkNear('shrub', shrubMat, smallCapacity(shrubData, SHRUB_FADE.end), true) : null;
+  const grassMesh = grassData ? mkNear('grass', grassMat, smallCapacity(grassData, GRASS_FADE.end), false) : null;
 
   // ---------------------------------------------------------- impostors
-  const bakeModels = SPECIES.map((name) => { const g = models[name].geo; return { geo: g, center: g.boundingSphere.center.clone(), radius: g.boundingSphere.radius }; });
-  const baked = bakeVegImpostors(bakeModels, atlas.levels);
   if (baked) {
     const ig = new THREE.InstancedBufferGeometry();
     ig.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
@@ -447,15 +482,14 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
     // no impostors: keep near models out to a longer range instead
     treeMat.userData.uFade.value.set(380, 420, 1, 0.1);
   }
-  const treeFadeEnd = baked ? TREE_FADE.end : 420;
 
   // ---------------------------------------------------------- near-set partitioning
   const last = new THREE.Vector3(Infinity, 0, 0);
   let sinceRepart = 1e9;
   const cnt = new Int32Array(SPECIES.length), hcnt = new Int32Array(SPECIES.length);
   const viewCount = new Int32Array(SPECIES.length), heroCount = new Int32Array(SPECIES.length);
-  const deferred = view && heroOn ? new Int32Array(n) : null;
-  // Keep a visible prefix of each tree mesh. Every instance remains in its buffer so the shadow
+  const deferred = view && heroOn ? new Int32Array(heroLimits.reduce((a, b) => a + b, 0)) : null;
+  // Keep a visible prefix of each tree mesh. All nearby instances stay in the buffer so the shadow
   // cameras see trees outside the main view. Only the colour passes use the shorter count.
   const cameraSet = view && treeView(view, SPECIES.map(s => models[s]), heroOn);
   if (cameraSet) for (const list of [near, heroes]) list.forEach(({ mesh }, i) => {
@@ -470,15 +504,12 @@ export function buildTreeMeshes(placements, { groundAt = () => 0, colliders = nu
   });
   const heroR2 = heroOn ? (HERO_FADE.end + HERO_MARGIN) ** 2 : -1, midMin2 = heroOn ? (HERO_FADE.start - HERO_MARGIN) ** 2 : -1;
   const repartDist = heroOn ? HERO_MARGIN : REPART_DIST;
-  // past the fade's end a tree is dithered out: the set reaches only as far as the camera can travel before the next
-  // re-partition (10 m with the hero level, at most 0.1 s later: 15 m at 50 m/s)
-  const margin = heroOn ? HERO_MARGIN + 10 : MARGIN;
   // shadow casters first: each species' near set in the order of how close across the sun's direction (seen from above)
   // a tree's crown comes to the camera; a shadow map draws only the prefix that can reach its box (shadowCount: the
   // near cascade's 120 m box drew the whole 800 m disc). The light's axis is the last shadow pass's (sun); none yet, or
   // the sun moved since: every tree casts
   const sun = { x: 0, z: 0, seen: false }, ord = { x: 0, z: 0, cx: 0, cz: 0, on: false }, SHIFT = 2 ** Math.ceil(Math.log2(n + 1));
-  const KEY = SPECIES.map((_, i) => new Float64Array(Math.max(1, counts[i]))), LAT = SPECIES.map((_, i) => new Float32Array(Math.max(1, counts[i])));
+  const KEY = limits.map(n => new Float64Array(Math.max(1, n))), LAT = limits.map(n => new Float32Array(Math.max(1, n)));
   const HR = SPECIES.map((s) => { const g = models[s].geo; if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox; return Math.hypot(Math.max(-b.min.x, b.max.x), Math.max(-b.min.z, b.max.z)) + 2; }); // + tilt and wind
   near.forEach((o, si) => shadowCount(o.mesh, (cam, n) => {
     if (!cam.isOrthographicCamera) return n;

@@ -33,6 +33,7 @@
 // the last 40 m of `range`. Phones: no kit, so only the crowns and screens, which cost a few instances.
 //   export loadSigns, Signs, screenSpots, SIGN_MODES
 import * as THREE from 'three';
+import { releaseArray } from '../core/arrays.js';
 import { ktx2Support, makeCanvas, ctx2d } from '../render/TextureSets.js';
 import { markCompressible } from '../render/TextureCompress.js';
 import { kitStretch } from './BuildingKit.js';
@@ -73,6 +74,8 @@ export async function loadSigns(base, { renderer, tier = 'desktop', anisotropy =
       px.set(c.subarray(i0, i0 + row), o);
       for (let i = 3; i < row; i += 4) px[o + i] = al[i0 + i - 3];
     }
+    // Both canvas snapshots are private. Only the packed RGBA atlas is used from here on.
+    releaseArray(c); releaseArray(al);
     texture = markCompressible(Object.assign(new THREE.DataTexture(px, W, H), { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, needsUpdate: true }), 'rgba');
   }
   texture.anisotropy = anisotropy; texture.colorSpace = THREE.SRGBColorSpace; texture.name = 'signs';

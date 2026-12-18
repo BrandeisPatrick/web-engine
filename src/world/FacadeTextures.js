@@ -3,6 +3,7 @@
 // building-specific: the facade window-style layers (FACADE / WIN_RECTS, drawn procedurally) and the table of
 // PBR material roles the building shader indexes (PBR / PBR_SETS / GROUND_SETS).
 import { mulberry32 } from './geom.js';
+import { releaseArray } from '../core/arrays.js';
 import { markCompressible } from '../render/TextureCompress.js';
 import {
   makeCanvas, ctx2d, makeDataArrayTexture, makeTextureArray, loadTextureSet, loadTextureManifest, sharedTextureManifest, textureBase,
@@ -152,6 +153,7 @@ export function makeFacadeTextures(renderer) {
       alb.set(ia.subarray(src, src + rowB), dst);
       dat.set(id.subarray(src, src + rowB), dst);
     }
+    releaseArray(ia); releaseArray(id); // single-layer canvas snapshots, already copied
     for (let i = base + 3; i < base + CS * CS * 4; i += 4) dat[i] = dat[i - 3] > 191 ? 255 : 0; // a = glass: its mips are the glass's share
   }
   // the albedo's colour only (Buildings.js reads .rgb); the data layers are categories, kept exact

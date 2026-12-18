@@ -153,6 +153,18 @@ silhouettes are always part of an active tile. Smaller detail cells keep steps
 and windows visible at the edge of a neighborhood. Distant tree billboards
 and building boxes are grouped spatially for camera culling.
 
+The entire map keeps its original planting positions. The nearby tree,
+shrub and grass meshes only need space for one neighborhood at a time.
+At load, each species counts the plants in overlapping blocks wider than
+the camera's detail range. The largest count bounds the space needed for
+any camera position, including shadows cast from outside the view. Each
+level gets its own buffer so the two can overlap during the fade. If the
+tree billboard bake fails, the count covers the extended 420 m range.
+
+After packing the window and sign textures the game releases their
+temporary canvas copies. The foliage atlas stays on the CPU through the
+billboard bake. The memory trim can release its pixels after upload.
+
 When a player chooses **Start here**, the previous camera can keep rendering
 while the destination loads. The tile streamer holds the destination's plan
 until its nearby tiles are ready. It loads road surfaces in 1,024 m tiles and

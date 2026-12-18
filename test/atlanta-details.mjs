@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { buildTreeMeshes } from '@vibe/engine/world';
 import { impostorBatches } from '../src/world/Vegetation.js';
 import { visiblePrefix } from '../src/render/Culling.js';
+import { releaseTextureData } from '../src/render/Memory.js';
 import { streetDetails } from '../samples/atlanta-drive/details/index.js';
 import { streetArt } from '../samples/shared/street/art.js';
 import { makeStreetKit, gatehouse, rondelle, whitlock, fountain } from '../samples/shared/street-pieces.js';
@@ -119,6 +120,56 @@ assert.ok(garageSpace(415.68, 278.313, 0.4) && !garageSpace(413.71, 277.32, 0.42
   };
   const original = transforms(trees);
   for (const [z, row] of transforms(cleared)) assert.deepEqual(row, original.get(z));
+}
+
+// The camera can straddle a cell corner, teleport across the city or turn
+// away from an off-screen shadow caster. Compare every submitted instance
+// with the full-size buffers. The DOM shim exercises the 420 m fallback.
+{
+  const camera = new THREE.PerspectiveCamera(70, 1.7, .1, 2500);
+  const bases = [-3524, -881, 0, 2643, 14000, 64 * 881];
+  const points = bases.flatMap(t => Array.from({length: 320}, (_, i) => ({
+    x: t + (i % 20 - 9.5) * 4, z: t + (Math.floor(i / 20) - 7.5) * 4, kind: 'park', ctx: { park: 'garden' },
+  })));
+  for (const x of [-440, -52, 52, 440]) points.push({ x, z: 0, kind: 'park', ctx: { park: 'garden' } });
+  const options = { view: camera, species: 'southeast', hero: true, reach: 1 };
+  const full = buildTreeMeshes(points, options), local = buildTreeMeshes(points, { ...options, impostorCell: 1400 });
+  const instances = trees => trees.group.children.filter(m => m.isInstancedMesh);
+  const size = trees => instances(trees).reduce((n, m) => n + m.instanceMatrix.count, 0);
+  assert.ok(size(local) < size(full) * .6);
+  assert.deepEqual(local.stats.species, full.stats.species);
+  const renderer = { getRenderTarget: () => null, info: { render: { frame: 0 } } };
+  const sun = new THREE.OrthographicCamera(-60, 60, 60, -60);
+  for (const t of [...bases, 0]) for (const dx of [0, -1, 52, 440, -440, 0]) {
+    camera.position.set(t + dx, 0, t);
+    camera.rotation.y += Math.PI / 2;
+    camera.updateMatrixWorld();
+    sun.position.copy(camera.position); sun.updateMatrixWorld();
+    for (const trees of [full, local]) trees.update(1, camera.position);
+    for (const a of instances(full)) {
+      const b = local.group.getObjectByName(a.name);
+      assert.equal(b.count, a.count, a.name);
+      for (const [m, n] of [[a.instanceMatrix, b.instanceMatrix], [a.geometry.attributes.aTint, b.geometry.attributes.aTint]]) {
+        assert.ok(n.count >= a.count);
+        const length = a.count * m.itemSize;
+        assert.deepEqual(n.array.subarray(0, length), m.array.subarray(0, length));
+      }
+      for (const mesh of [a, b]) mesh.onBeforeRender(renderer, null, camera);
+      assert.equal(b.count, a.count);
+      for (const mesh of [a, b]) { mesh.onAfterRender(); mesh.onBeforeShadow(renderer, null, camera, sun); }
+      assert.equal(b.count, a.count);
+      for (const mesh of [a, b]) mesh.onAfterShadow();
+    }
+  }
+  const atlas = instances(local)[0].material.map;
+  const pixels = atlas.image.data;
+  assert.ok(pixels.byteLength > 0);
+  releaseTextureData(local.group);
+  assert.ok(pixels.byteLength > 0, 'Tree pixels must survive until upload');
+  atlas.onUpdate(atlas);
+  assert.equal(atlas.image.data.byteLength, 0);
+  if (pixels.buffer.transfer) assert.equal(pixels.byteLength, 0, 'The uploaded tree atlas can return its buffer');
+  console.log('PASS  tree, grass and shrub buffers cover every camera and shadow caster', size(full), size(local));
 }
 
 for (const desk of [false, true]) {
