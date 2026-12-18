@@ -118,7 +118,7 @@ export function createTactileMaterial() {
 // push: at a city's load those were hundreds of MB of large arrays copied on growth, garbage that outlived the young
 // collections (heap high-water, and a long full collection later in the drive). Float64 where the build reads values
 // back (positions, normals; every attribute of the road buffer, which RoadPaving's trim mixes), so the mesh is what plain
-// arrays made, to the bit; the rest Float32, as the mesh holds them. Indices stay plain arrays (small integers).
+// arrays made, to the bit; the rest Float32, as the mesh holds them. Road tiles keep their small index lists as arrays.
 /** Room for `n` more vertices in buffer B (attrs: [name, size, array type]): every attribute doubled when full (the old
  *  copy handed back at once: at Atlanta's load 0.5 GB of them waited for a full collection). */
 function room(B, attrs, n) {
@@ -177,13 +177,55 @@ class RoadBuf {
 }
 
 const SOLID_ATTRS = [['pos', 3, Float64Array], ['nor', 3, Float64Array], ['uv', 2, Float32Array], ['col', 3, Float32Array]];
+
+// The sidewalks alone can have ten million indices. Grow the two triangle lists in
+// private storage, returning each old allocation immediately. Callers that read or
+// replace idx or idxD still get an ordinary, editable array.
+class Triangles {
+  constructor() { this.data = new Uint32Array(0); this.length = 0; }
+  push(a, b, c) {
+    const i = this.length;
+    if (i === this.data.length) {
+      const old = this.data;
+      this.data = new Uint32Array(Math.max(768, i * 2));
+      this.data.set(old);
+      releaseArray(old);
+    }
+    this.data[i] = a; this.data[i + 1] = b; this.data[i + 2] = c;
+    this.length += 3;
+  }
+}
+const indices = (list) => list instanceof Triangles ? list.data.subarray(0, list.length) : list;
+function editable(list) {
+  if (Array.isArray(list)) return list;
+  const out = list.length ? Array.from(indices(list)) : [];
+  if (list instanceof Triangles) releaseArray(list.data);
+  return out;
+}
+function copyIndices(list, dst, offset) {
+  dst.set(indices(list), offset);
+  if (!(list instanceof Triangles)) return list;
+  releaseArray(list.data);
+  // Preserve read access until the finished mesh itself is trimmed. A later
+  // request for an editable array copies the view and never detaches the mesh.
+  return dst.subarray(offset, offset + list.length);
+}
+
 /**
  * Generic buffer: position, normal, uv, color. Triangles added while `detail` is set (the walk's faces: tag; a car
  * park's wheel stops) are the low relief: kept apart (idxD) and built last, as MeshChunker's triangle class 1
  * (geometry.userData.triClass, classStarts), for a TileBatch (MeshChunker.js detailFar) to draw near the camera only.
  */
 export class SolidBuf {
-  constructor(uvScale = 1) { this.idx = []; this.idxD = []; this.detail = false; this.n = 0; this.cap = 0; this.uvScale = uvScale; room(this, this.attrs, 0); }
+  #base = new Triangles();
+  #faces = new Triangles();
+  constructor(uvScale = 1) { this.detail = false; this.n = 0; this.cap = 0; this.uvScale = uvScale; room(this, this.attrs, 0); }
+  /** @returns {number[]} */
+  get idx() { return this.#base = editable(this.#base); }
+  set idx(a) { this.#base = a; }
+  /** @returns {number[]} */
+  get idxD() { return this.#faces = editable(this.#faces); }
+  set idxD(a) { this.#faces = a; }
   get attrs() { return SOLID_ATTRS; }
   v(x, y, z, nx, ny, nz, c, u, w) {
     if (this.n === this.cap) room(this, this.attrs, 1);
@@ -202,7 +244,7 @@ export class SolidBuf {
     const ax = P[a * 3], ay = P[a * 3 + 1], az = P[a * 3 + 2];
     const ux = P[b * 3] - ax, uy = P[b * 3 + 1] - ay, uz = P[b * 3 + 2] - az;
     const vx = P[c * 3] - ax, vy = P[c * 3 + 1] - ay, vz = P[c * 3 + 2] - az;
-    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, I = this.detail ? this.idxD : this.idx;
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, I = this.detail ? this.#faces : this.#base;
     if (nx * N[a * 3] + ny * N[a * 3 + 1] + nz * N[a * 3 + 2] >= 0) I.push(a, b, c); else I.push(a, c, b);
   }
   quad(a, b, c, d) { this.tri(a, b, c); this.tri(a, c, d); }
@@ -227,16 +269,34 @@ export class SolidBuf {
   }
   /** The WALK kind of what follows (WalkBuf's vertices): a face (WALK.face) is detail. @param {number} [kind] */
   tag(kind = 0) { this.detail = (kind & WALK.face) !== 0; }
+  /** Move selected triangles to a separate mesh. Compact in order so both detail ranges remain stable. */
+  extractTriangles(select) {
+    const out = [];
+    for (const list of [this.#base, this.#faces]) {
+      const I = indices(list);
+      let w = 0;
+      for (let i = 0; i < I.length; i += 3) {
+        const a = I[i], b = I[i + 1], c = I[i + 2];
+        if (select(a, b, c)) out.push(a, b, c);
+        else { I[w++] = a; I[w++] = b; I[w++] = c; }
+      }
+      list.length = w;
+    }
+    return out;
+  }
   build(mat, { cast = false, receive = true } = {}) {
     if (!this.n) return null;
-    const g = new THREE.BufferGeometry(), D = this.idxD.length, I = D ? this.idx.concat(this.idxD) : this.idx, n = this.n;
+    const g = new THREE.BufferGeometry(), n = this.n, split = this.#base.length, count = split + this.#faces.length;
     g.setAttribute('position', attr(this.pos, n, 3));
     g.setAttribute('normal', attr(this.nor, n, 3));
     g.setAttribute('uv', attr(this.uv, n, 2));
     g.setAttribute('color', attr(this.col, n, 3));
     if (this.aux) g.setAttribute('aWalk', attr(this.aux, n, 3));
-    g.setIndex(this.n > 65535 ? new THREE.Uint32BufferAttribute(I, 1) : new THREE.Uint16BufferAttribute(I, 1));
-    if (D) Object.assign(g.userData, { triClass: new Uint8Array(I.length / 3).fill(1, this.idx.length / 3), classStarts: [0, this.idx.length, I.length] });
+    const I = n > 65535 ? new Uint32Array(count) : new Uint16Array(count);
+    this.#base = copyIndices(this.#base, I, 0);
+    this.#faces = copyIndices(this.#faces, I, split);
+    g.setIndex(new THREE.BufferAttribute(I, 1));
+    if (count > split) Object.assign(g.userData, { triClass: new Uint8Array(count / 3).fill(1, split / 3), classStarts: [0, split, count] });
     g.computeBoundingSphere(); spent(this, g);
     const m = new THREE.Mesh(g, mat);
     m.castShadow = cast; m.receiveShadow = receive; m.matrixAutoUpdate = false; m.updateMatrix();

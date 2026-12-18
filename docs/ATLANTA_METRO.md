@@ -153,6 +153,20 @@ silhouettes are always part of an active tile. Smaller detail cells keep steps
 and windows visible at the edge of a neighborhood. Distant tree billboards
 and building boxes are grouped spatially for camera culling.
 
+Each streamed building mesh owns its vertex and index arrays. A block can
+finish loading before the renderer draws it. Reusing its builder for a
+neighbor must leave the first mesh intact, even if the vertices filled
+the builder exactly. The idle sweep releases only the unused builder
+storage. A packed mesh received from a worker still uses its transferred
+arrays directly.
+
+The sidewalk builder stores the main surface and close-up curb faces in
+separate lists of triangle indices. It removes the faces used by the
+retaining walls in place, then writes both lists into one index buffer.
+The split lets the renderer leave out small curb details in the distance.
+`test/memory.mjs` checks the split, triangle winding, editable geometry
+and reuse of a full building buffer.
+
 The entire map keeps its original planting positions. The nearby tree,
 shrub and grass meshes only need space for one neighborhood at a time.
 At load, each species counts the plants in overlapping blocks wider than

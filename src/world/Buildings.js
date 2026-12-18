@@ -53,6 +53,7 @@
 // buildingStyle(b, h, area, rnd, ctx, style) (additive, read-only): the style add() picks for a building with the same
 // seeded rnd (game code that dresses the facades, e.g. samples/nyc-night, reproduces the window layout from it).
 import * as THREE from 'three';
+import { releaseArray } from '../core/arrays.js';
 import { FACADE, WIN_RECTS, PBR, PBR_SETS } from './FacadeTextures.js';
 import { signedArea, sanitizeRing, pointInPoly, ringBounds, centroid, clamp, hashStr, mulberry32 } from './geom.js';
 import { PagedRaster } from '../physics/spatial.js';
@@ -825,6 +826,10 @@ export function enableFacadeDetail(mats, o = {}) {
 }
 
 // ================================================================== geometry buffers
+// Only a tile writer's reusable scratch is owned here. A plain GeoBuf may
+// still have external readers, including arrays transferred from a worker.
+const tileScratch = new WeakSet();
+
 /**
  * Growable merged-geometry buffer with the facade vertex layout (pos f32, normal i8, aFuv f32x2, aInfo i16x4,
  * aTint u8x3, aWu f32, aGy i16x2). While `wall` is set ({u0, sg, k, ax, az, dx, dz, gy(x,z), ao}) every vertex
@@ -832,13 +837,22 @@ export function enableFacadeDetail(mats, o = {}) {
  * 0.05 m units + 16384; 0 = not a wall vertex).
  */
 export class GeoBuf {
-  constructor(cap = 1024) {
+  constructor(cap = 1024, indexCap = cap * 2) {
     this.n = 0; this.ni = 0; this.wall = null;
     this.occ = null; // occluder walls (x0, z0, x1, z1, y0, y1) when a builder collects them (OcclusionCuller)
-    this._alloc(cap, cap * 2);
+    this._alloc(cap, indexCap);
   }
   _alloc(vc, ic) {
-    const grow = (Old, T, size) => { const a = new T(size); if (Old) a.set(Old.subarray(0, Math.min(Old.length, size))); return a; };
+    const scratch = tileScratch.has(this);
+    const grow = (old, T, size) => {
+      if (scratch && old?.length === size) return old; // growing indices leaves the vertices alone
+      const a = new T(size);
+      if (old) {
+        a.set(old.subarray(0, Math.min(old.length, size)));
+        if (scratch) releaseArray(old);
+      }
+      return a;
+    };
     this.pos = grow(this.pos, Float32Array, vc * 3); this.nor = grow(this.nor, Int8Array, vc * 3);
     this.fuv = grow(this.fuv, Float32Array, vc * 2); this.info = grow(this.info, Int16Array, vc * 4);
     this.tint = grow(this.tint, Uint8Array, vc * 3);
@@ -847,7 +861,7 @@ export class GeoBuf {
     this.vcap = vc; this.icap = ic;
   }
   v(x, y, z, nx, ny, nz, fu, fv, info, tint) {
-    if (this.n >= this.vcap) this._alloc(this.vcap * 2, this.icap);
+    if (this.n >= this.vcap) this._alloc(Math.max(this.n + 1, this.vcap * 2), this.icap);
     const i = this.n, p = this.pos, N = this.nor, F = this.fuv, I = this.info, T = this.tint;
     p[i * 3] = x; p[i * 3 + 1] = y; p[i * 3 + 2] = z;
     N[i * 3] = Math.round(nx * 127); N[i * 3 + 1] = Math.round(ny * 127); N[i * 3 + 2] = Math.round(nz * 127);
@@ -870,7 +884,7 @@ export class GeoBuf {
   }
   /** Triangle, wound so that its face normal agrees with vertex a's normal. */
   tri(a, b, c) {
-    if (this.ni + 3 > this.icap) this._alloc(this.vcap, this.icap * 2);
+    if (this.ni + 3 > this.icap) this._alloc(this.vcap, Math.max(this.ni + 3, this.icap * 2));
     const P = this.pos, N = this.nor;
     const ax = P[a * 3], ay = P[a * 3 + 1], az = P[a * 3 + 2];
     const ux = P[b * 3] - ax, uy = P[b * 3 + 1] - ay, uz = P[b * 3 + 2] - az;
@@ -903,7 +917,10 @@ export class GeoBuf {
   geometry() {
     if (!this.n) return null;
     const g = new THREE.BufferGeometry(), n = this.n;
-    const cut = (a, k) => (a.length === k ? a : a.slice(0, k)); // trimmed arrays (pack()ed in a worker) are taken as they are
+    // An exactly full scratch buffer will be refilled by another tile,
+    // sometimes before this mesh's first draw. It must never back a mesh.
+    const scratch = tileScratch.has(this);
+    const cut = (a, k) => (!scratch && a.length === k ? a : a.slice(0, k));
     g.setAttribute('position', new THREE.BufferAttribute(cut(this.pos, n * 3), 3));
     g.setAttribute('normal', new THREE.BufferAttribute(cut(this.nor, n * 3), 3, true));
     g.setAttribute('aFuv', new THREE.BufferAttribute(cut(this.fuv, n * 2), 2));
@@ -960,8 +977,10 @@ export class RelBuf extends GeoBuf {
    * only the walls' (drawRange), so the relief costs no draw call and no shadow triangles.
    */
   static merge(W, R) {
-    const o = new RelBuf(W.n + R.n), n = W.n;
-    o.ni = W.ni + R.ni; o._alloc(Math.max(W.n + R.n, 1), Math.max(o.ni, 1));
+    // Allocate the merged attributes once, with the exact index count.
+    const n = W.n, ni = W.ni + R.ni;
+    const o = new RelBuf(Math.max(n + R.n, 1), Math.max(ni, 1));
+    o.ni = ni;
     for (const k of ['pos', 'nor', 'fuv', 'info', 'tint', 'wu', 'gy', 'sk']) { const per = W[k].length / W.vcap; o[k].set(W[k].subarray(0, n * per)); o[k].set(R[k].subarray(0, R.n * per), n * per); }
     o.rl.set(R.rl.subarray(0, R.n * 4), n * 4);
     o.idx.set(W.idx.subarray(0, W.ni));
@@ -2915,13 +2934,30 @@ const _bufPool = [];
 const POOL_MAX = 4, POOL_MAX_VERTS = 1 << 17;
 function takeGeoBuf(cap) {
   const b = _bufPool.pop();
-  if (!b) return new GeoBuf(cap);
+  if (!b) {
+    const scratch = new GeoBuf(cap);
+    tileScratch.add(scratch);
+    return scratch;
+  }
   b.n = 0; b.ni = 0; b.wall = null; b.occ = null; b.hasSk = false;
   return b;
 }
-function releaseGeoBuf(b) { if (b instanceof GeoBuf && !(b instanceof RelBuf) && _bufPool.length < POOL_MAX && b.vcap <= POOL_MAX_VERTS) _bufPool.push(b); }
+function freeScratch(b) {
+  for (const k of ['pos', 'nor', 'fuv', 'info', 'tint', 'wu', 'gy', 'sk', 'idx']) releaseArray(b[k]);
+}
+function releaseGeoBuf(b) {
+  if (!tileScratch.has(b)) return;
+  b.occ = null;
+  if (_bufPool.length < POOL_MAX && b.vcap <= POOL_MAX_VERTS) _bufPool.push(b);
+  else freeScratch(b);
+}
 /** Drop the pooled tile-build scratch buffers (MapWorld calls this once streaming has been idle for a while). */
-export function releaseTileBuffers() { const n = _bufPool.length; _bufPool.length = 0; return n; }
+export function releaseTileBuffers() {
+  const n = _bufPool.length;
+  for (const b of _bufPool) freeScratch(b);
+  _bufPool.length = 0;
+  return n;
+}
 
 /** Geometry sink with the GeoBuf interface that stores nothing (tile builds that need only some of the outputs). */
 export class NullBuf {
