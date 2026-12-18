@@ -114,6 +114,21 @@ try {
   assert.equal(graphics.exposure,0);
   assert.match(graphics.gear,/^D[1-9]$/);
   console.log('PASS  reflected city and trees, hillside, gear display and all three surfaces on a touch screen');
+  const fleet = await page.evaluate(() => {
+    const g=window.__sample.game;
+    const t=g.world.traffic, sheet=g.dress.reflection.trafficPlates?.image;
+    if (!t || !sheet) return null;
+    const surfaces=[t.materialHD,t.glassHD,t.parkedMatHD,t.parkedGlassHD];
+    const drawn=new Set(), ctx=sheet.getContext('2d');
+    const width=sheet.width/4, height=sheet.height/8;
+    for(let y=0;y<8;y++) for(let x=0;x<4;x++) {
+      const rgba=ctx.getImageData(x*width,y*height,width,height).data;
+      drawn.add(rgba.reduce((hash,v)=>Math.imul(hash^v,16777619),2166136261));
+    }
+    return [sheet.width,sheet.height,drawn.size,surfaces.filter(m=>m?.userData.atlTraffic).length];
+  });
+  assert.deepEqual(fleet, args.all ? [256,256,32,4] : null);
+  console.log('PASS  moving and parked cars share one local plate sheet only when traffic is active');
 
   // The old northern barriers snapped to both carriageways of the
   // Northeast Expressway and cut through traffic at the downtown seam.

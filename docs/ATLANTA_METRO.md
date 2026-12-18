@@ -313,6 +313,17 @@ Only traffic uses them. The four playable cars use different exhaust, intake,
 transmission and induction settings. Tire noise changes with the surface below
 each wheel. Sound starts after a keyboard or touch gesture.
 
+Nearby moving and parked cars share the driver's street reflection and
+shade map. The reflection fades between 12 and 39 metres. The materials
+use the instance's local axes to bend the reflected street around the
+body. The Arc, Orbit, Kiri and Nori have distinct rear light guides in
+their two nearest levels. The high centre stop lamp stays dark until
+braking. Traffic draws from 32 fictional Georgia plates painted once on a
+512 × 512 sheet on desktop and 256 × 256 on mobile. The paint colour
+selects the design so it stays fixed as cars switch detail levels.
+Identical paint can yield the same registration. These details share
+existing meshes and require no extra model or image requests.
+
 ## Verification
 
 `node test/atlanta-graphics.mjs` checks the stability of the street shade

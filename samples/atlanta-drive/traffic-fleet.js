@@ -9,6 +9,34 @@ const iris = { c: [0.006, 0.026, 0.049], rough: 0.05, metal: 0.35, cc: 1 };
 const alloy = { c: [0.43, 0.455, 0.48], rough: 0.34, metal: 0.78, cc: 0.16 };
 const satin = { c: [0.29, 0.32, 0.35], rough: 0.46, metal: 0.69 };
 
+// A light guide inside a red lens, a dark surround and a pale reverse
+// strip. Profile coordinates are in metres. They follow the recesses in
+// the existing rear end and use the same stop light signal as the cells.
+const garnet = { c:[.19,.002,.004], rough:.16, metal:.23, cc:1, lamp:2.38 };
+const smoked = { c:[.014,.003,.006], rough:.13, metal:.19, cc:.8 };
+const guide = { c:[.93,.038,.009], rough:.19, metal:.14, cc:.78, lamp:2 };
+
+function pair(b,z,points,width,m) {
+  for(const d of [-1,1])for(let j=1;j<points.length;j++){
+    const [x,y]=points[j-1], [x1,y1]=points[j];
+    const k=width/(2*Math.hypot(x1-x,y1-y));
+    const u=(y1-y)*k, v=(x-x1)*k;
+    b.quad([d*(x-u),y-v,z],[d*(x+u),y+v,z],[d*(x1+u),y1+v,z],[d*(x1-u),y1-v,z],m,[0,0,1]);
+  }
+}
+
+function optics(b,z,profile,lower,light,level) {
+  if(level==='far') return;
+  pair(b,z+.008,profile,.069,smoked);
+  pair(b,z+.011,profile,.046,garnet);
+  pair(b,z+.013,profile,.021,guide);
+  pair(b,z+.009,lower,.023,satin);
+  if(level==='hd'){
+    pair(b,z+.012,lower,.009,VM.chrome);
+    pair(b,z+.014,light,.011,guide);
+  }
+}
+
 // Short hood, panoramic roof and a continuous arc to the hatch.
 const fastback = {
   electric: true, L: 4.76, W: 1.88, H: 1.44, WB: 2.92, ohF: 0.84, track: 1.615,
@@ -22,11 +50,16 @@ const fastback = {
 
 function fastbackTrim(b, s, level) {
   const z = s.L / 2, far = level === 'far';
-  b.box(0, 0.823, z + 0.002, 1.41, 0.045, 0.012, graphite);
-  b.box(0, 0.834, z + 0.01, 1.36, 0.019, 0.009, VM.tail);
+  b.box(0, .847, z + .004, 1.412, .061, .015, smoked);
+  b.box(0, .848, z + .015, .88, .017, .01, guide);
   if (far) return;
+  optics(b,z+.01,[[.432,.848],[.729,.845],[.821,.783],[.735,.713],[.585,.719]],
+    [[.438,.77],[.624,.765]],[[.49,.8],[.698,.799],[.757,.773]],level);
+  b.box(0,.894,z-.041,1.266,.021,.12,graphite,{pitch:-.036});
+  b.box(0,.335,z+.042,1.36,.074,.035,graphite);
   for (const side of [-1,1]) {
     b.box(side * 0.66, 0.36, z - 0.013, 0.18, 0.025, 0.033, VM.tail);
+    if(level==='hd') for(const x of [.29,.49])b.box(side*x,.303,z+.043,.019,.082,.089,graphite,{pitch:-.18});
   }
 }
 
@@ -50,6 +83,14 @@ function robotaxi(b, s, level) {
   drum(0,1.786,0.16,0.18,0.224,iris,hd ? 24 : 12);
   drum(0,1.967,0.16,0.066,0.228,VM.white,hd ? 24 : 12);
   b.box(0,0.565,z+0.055,1.33,0.024,0.009,green);
+  optics(b,z,[[.474,.953],[.819,.953],[.84,.92],[.825,.845],[.524,.845]],
+    [[.382,.886],[.563,.886]],[[.603,.9],[.776,.9]],level);
+  if(!far){
+    b.box(0,1.012,z+.004,.961,.035,.012,graphite);
+    b.box(0,1.012,z+.014,.253,.021,.012,green);
+    b.box(0,.698,z+.012,1.23,.041,.036,graphite);
+    b.box(0,.709,z+.03,.97,.011,.009,alloy);
+  }
   if (hd) {
     drum(0,1.797,0.16,0.018,0.226,green,24);
     drum(0,1.879,0.16,0.014,0.226,graphite,24);
@@ -197,10 +238,20 @@ function compactTrim(b,s,level) {
   const z = s.L/2, hatch = s.L < 4.4;
   if (hatch) {
     b.box(0,1.427,1.717,1.305,0.049,0.249,graphite,{pitch:0.12});
-    for (const d of [-1,1]) b.box(d*0.65,0.941,z-0.011,0.137,0.244,0.047,VM.tail);
+    optics(b,z,[[.389,.931],[.685,.938],[.736,.913],[.729,.826],[.53,.824]],
+      [[.38,.875],[.536,.875]],[[.55,.883],[.684,.884]],level);
+    if(level!=='far'){
+      b.box(0,.973,z-.01,.944,.041,.041,graphite);
+      b.box(0,.955,z+.019,.22,.021,.018,satin);
+      b.box(0,.671,z+.059,1.254,.049,.027,graphite);
+      for (const d of [-1,1]) b.box(d*.639,.552,z+.039,.137,.032,.021,garnet);
+    }
   } else {
-    b.box(0,0.858,z+0.009,0.924,0.023,0.018,VM.chrome);
+    b.box(0,.829,z+.004,.924,.026,.017,alloy);
+    optics(b,z,[[.186,.799],[.625,.783],[.792,.794],[.697,.691],[.615,.684]],
+      [[.424,.715],[.572,.716]],[[.4,.752],[.63,.745]],level);
     if (level !== 'far') for (const side of [-1,1]) {
+      b.box(.66*side,.405,z+.036,.193,.022,.025,garnet);
       b.box(0.64*side,0.433,-z-0.021,0.184,0.048,0.032,graphite);
       b.box(0.64*side,0.433,-z-0.038,0.116,0.022,0.01,bright);
     }

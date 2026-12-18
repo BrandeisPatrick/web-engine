@@ -26,6 +26,17 @@ for (const type of Object.keys(metroMix)) {
       const channels = g.attributes.aLamp.array;
       assert.ok(channels.includes(1) && channels.includes(2), type + ' lamps');
       assert.ok(g.attributes.position.count < 2400, type + ' far mesh');
+    } else {
+      const pos=g.attributes.position, packed=g.attributes.aUvT;
+      // The light guides must use the same stop-lamp channel and stay
+      // in the original body group, inside the traffic triangle limits.
+      let diodes=0;
+      for (let i=0;i<pos.count;i++) {
+        if (pos.getZ(i)>spec.L*.5+.004 && pos.getY(i)>.68 && Math.abs(packed.getW(i)-2)<.01) diodes++;
+      }
+      assert.ok(diodes>=16, type+' '+lod+' rear light guide');
+      assert.ok(g.index.count/3 < (lod==='mid'?9600:39000), type+' '+lod+' detail cost');
+      assert.ok(g.index.array.every(i=>i<pos.count));
     }
   }
 }

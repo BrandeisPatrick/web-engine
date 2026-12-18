@@ -2,7 +2,8 @@
 // transparent in the probe: the engine provides the real sky, clouds,
 // direct sun and street lamps. The probe masks only blocked sky radiance.
 import { Vector3, Vector4 } from 'three';
-import { plateTexture } from './tags.js';
+import { plateTexture, tagSurface } from './tags.js';
+import { trafficFinish } from './traffic-finish.js';
 import { panorama } from './panorama.js';
 
 const SKYLINE = /* glsl */`
@@ -113,12 +114,7 @@ if (abs(aLamp-2.) < .5) {
     const tag='diffuseColor.rgb *= vehT.rgb * 4.0;';
     if (!s.fragmentShader.includes(tag)) throw Error('Missing Atlanta vehicle atlas');
     s.fragmentShader=s.fragmentShader.replace('#include <common>', '#include <common>\n'+SKYLINE)
-      .replace(tag,`if(vehId==8.){
-  vec2 size=vec2(1.,.5);
-  vec3 tag = textureGrad(uAtlTag, vTexP.xy*size+vec2(0.,.5), vehGx*size, vehGy*size).rgb;
-  diffuseColor.rgb = tag*.65;
-  vehT.a=.38+.19*tag.b;
-} else { ${tag} }`)
+      .replace(tag,tagSurface(tag,false))
       .replace(hook,hook+`
 {
   vec3 toCamera=normalize(vViewPosition)*mat3(viewMatrix);
@@ -297,9 +293,10 @@ export function neighborhoodReflection(game, skyLight) {
     uAtlEye:{value:new Vector3()},uAtlTag:{value:tag.map},uAtlTrim:{value:new Vector4()},uAtlRain:{value:0},
   };
   const eye=U.uAtlEye.value;
+  const trafficPlates=trafficFinish(world.traffic,U,desk);
   let car;
   return {
-    uniforms:U,probe,
+    uniforms:U,probe,trafficPlates,
     update(player) {
       U.uAtlNight.value=atmo.darkness;
       if(!player?.visual)return;
@@ -317,6 +314,6 @@ export function neighborhoodReflection(game, skyLight) {
       updateLamps();
       probe.update(eye);
     },
-    dispose(){probe.dispose();tag.map.dispose();},
+    dispose(){probe.dispose();tag.map.dispose();trafficPlates?.dispose();},
   };
 }
