@@ -272,6 +272,12 @@ For office windows the opening in the wall texture sets the proportions
 of the blind, desk and light spilling from the hallway. The shelf and
 hallway are at different depths. This adds no texture requests or passes.
 
+On both presets, the renderer groups building walls into 40 m cells
+within each streamed district. The main camera and each shadow camera
+check the cells independently. The bounds include all three corners of
+each triangle, so a long wall can cross a cell boundary without being
+clipped. This saves work while keeping the same view and shadow distances.
+
 The four cars have individual trim built into their own body meshes.
 On the coupe the spoiler has a separate bank of brake LEDs beneath it.
 The pickup has ribbed steps and tie-downs on its bed rails. Each car uses
