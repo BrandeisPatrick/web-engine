@@ -16,12 +16,16 @@ const F = cityFleet('atlanta-drive'); // Atlanta's Blender cars (samples/shared/
 // Aim the core at the tarmac. The top rim (outer - atan(slope)) sits
 // 0.72 degrees above level, below the rear glass of a nearby car.
 const lowBeam = { slope: 0.78, inner: 0.605, outer: 0.675 };
+// Keep the default chase view sharp at speed if the system asks for less
+// motion. Decide before warm-up, so a disabled pass uses no render targets.
+const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 startCity({
   name: 'atlanta-drive', tag: 'atlanta',
   headlights: {
     spot: { ...lowBeam, intensity: 260, decay: 1.38 },
     cluster: { ...lowBeam, rgb: [324, 306, 277], near: 12 },
+    rear: { slope: .93, inner: .52, outer: 1.31, running: .12, braking: .68, reach: 3.9, setback: .055 },
   },
   shell: {
     title: 'Atlanta', subtitle: 'From Peachtree Street to Stone Mountain.', loading: 'Planting the city in a forest…',
@@ -37,9 +41,13 @@ startCity({
         engine: { maxPixelRatio: 1.5, adaptiveResolution: true }, // 2268x1473 on a 14" Retina, as the other cities
         // the low sun: long shadows down the streets (the far map every 4th frame: the traffic's shadows keep up)
         shadows: { cascades: 2, kernel: 'fast', farInterval: 4 },
-        // a dry city: no screen-space reflections; light shafts in the low sun
+        // A short reflection trace puts the actual shop windows, traffic,
+        // painted signs and tree crowns into the polished parts of the road.
         // A centred pattern keeps each subpixel sample inside narrow illuminated openings.
-        postfx: { ssr: false, taa: { stillGamma: 2.1, gamma: 0.82, blend: 0.905, motionBlend: 0.60 },
+        postfx: { ssr: { scale: 0.48, maxPixels: 520000, steps: 23, refine: 4, maxDistance: 112,
+            thickness: 0.43, thicknessScale: 0.001, maxRoughness: 0.37, edgeFade: 0.135, jitter: false, denoise: 2.5 },
+          motionBlur: reduceMotion ? 0 : { strength: .46, shutter: 1/36, maxBlur: 18, samples: 6 },
+          taa: { stillGamma: 2.1, gamma: 0.82, blend: 0.905, motionBlend: 0.60 },
           jitterPattern: [[-7, -1], [1, -5], [5, 3], [-3, 7], [-5, -3], [3, -7], [7, 1], [-1, 5]].map(([x, y]) => [x / 38, y / 38]),
           // Sample the gaps between near trees and bridge columns more closely.
           // Shorter history keeps a shaft from following the car out of shade.
@@ -96,7 +104,19 @@ startCity({
   // ---------------------------------------------------------------- the drive
   cars: () => F.cars.map(c => drivable({ ...c, engine: atlantaEngine(c), color: c.id === 'pickup-crew' ? 0x295775 : c.color })),
   sound: game => driveSound(game, { surfaces: true }),
-  rig: { options: { thinKinds: [2, 3, 'vehicle'], feel: 'road' } },
+  rig: {
+    options: { thinKinds: [2, 3, 'vehicle'], feel: 'road' },
+    // A closer tracking shot in town. Keep the tires in frame at rest and
+    // open up the lens with road speed for the longer sight lines on I-85.
+    frameCar(rig, { spec, game }) {
+      const tall = Math.max(0, Math.min(1, (spec.height - 1.38) / .58));
+      // The speed readout sits below the bumper on a touch screen.
+      const touch = game.input.touch?.visible;
+      const base = spec.length * .5 + 3.52 + tall * .48 + (touch ? .41 : 0);
+      Object.assign(rig, { distMin: base, distMax: base + .77 + .93*tall, heightMin: 1.95 + .43*tall,
+        heightMax: 2.29 + .46*tall, fovMin: touch ? 51 : 48, fovMax: 56 + 5*tall, speedForMax: 70 });
+    },
+  },
   hud: (game) => new HUD(game),
   roadWorks: 'Fort Street Northeast',
   streets: { keep: (r, st) => !r.b && !st.minor, decks: true },

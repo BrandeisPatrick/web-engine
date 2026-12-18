@@ -90,10 +90,10 @@ export async function metroWorld(game) {
         // the Connector link. Keep the list of surface destinations intact.
         else if (id === 'northeast') spawn.at = { x: 2946.38, z: -5341.98, heading: 1.8884 };
       },
-      plugins: [...(look.plugins || []), places, meadow(game.desk)],
+      plugins: [...(look.plugins || []), places, meadow(game.desk, places)],
       props: { ...look.props,
         streets: { ...look.props?.streets,
-          parkingMeters: name => !/^(Dowman Drive|Eagle Row|Fishburne Drive|North Decatur Road|Oxford Road|Oakdale Road|Fairview Road|Clifton Road|Emory Drive|Lullwater Road)/.test(name) },
+          parkingMeters: name => !/^(North Gate Road|Robert E Lee Boulevard|Dowman Drive|Eagle Row|Fishburne Drive|North Decatur Road|Oxford Road|Oakdale Road|Fairview Road|Clifton Road|Emory Drive|Lullwater Road)/.test(name) },
         reserve: (x, z, r) => look.props?.reserve?.(x, z, r) ||
           places.occupies(x, z, r) || places.inSightline(x, z) || onBlock(x, z, r) || shops.covers(x, z, r) },
       // With a fixed grid over the expanded map a detail cell could be two

@@ -46,6 +46,7 @@ const HEADLIGHTS = {
   spot: { slope: 0.061, inner: 0.275, outer: 0.5, intensity: 520, decay: 1.6 },
   cluster: { slope: 0.06, inner: 0.36, outer: 0.55, rgb: [180, 170, 154], near: 0 },
 };
+const REAR = { slope: .3, inner: 1, outer: 1.45, running: .5, braking: 2.5, reach: 5, setback: .25 };
 
 class EngineCar {
   constructor(def, game) {
@@ -139,15 +140,16 @@ class EngineCar {
     const R = this.root;
     if (!R.visible) return n;
     R.updateMatrixWorld();
-    const L = this.spec.length / 2, hw = this.spec.width / 2 - 0.3, tk = 0.5 + 2.5 * this.visual.lamps.brake;
+    const tail = this.headlights.rear || REAR;
+    const L = this.spec.length / 2, hw = this.spec.width / 2 - 0.3, tk = tail.running + tail.braking * this.visual.lamps.brake;
     _lp.set(0, 0.65, -L - 0.05).applyMatrix4(R.matrixWorld);
     const { slope, inner, outer, rgb, near } = this.headlights.cluster;
     _aim.set(0, -slope, -1).transformDirection(R.matrixWorld);
     cl.setSpot(n++, _lp.x, _lp.y, _lp.z, 60, rgb[0], rgb[1], rgb[2], 2, _aim.x, _aim.y, _aim.z, Math.cos(inner), Math.cos(outer), near);
-    _aim.set(0, -0.3, 1).transformDirection(R.matrixWorld); // backwards and a little down: not into an open bed
+    _aim.set(0, -tail.slope, 1).transformDirection(R.matrixWorld);
     for (const side of [-1, 1]) {
-      _lp.set(side * hw, 0.85, L + 0.25).applyMatrix4(R.matrixWorld);
-      cl.setSpot(n++, _lp.x, _lp.y, _lp.z, 5, tk, 0.02 * tk, 0.01 * tk, 2, _aim.x, _aim.y, _aim.z, Math.cos(1.0), Math.cos(1.45));
+      _lp.set(side * hw, 0.85, L + tail.setback).applyMatrix4(R.matrixWorld);
+      cl.setSpot(n++, _lp.x, _lp.y, _lp.z, tail.reach, tk, 0.02 * tk, 0.01 * tk, 2, _aim.x, _aim.y, _aim.z, Math.cos(tail.inner), Math.cos(tail.outer));
     }
     return n;
   }

@@ -195,6 +195,37 @@ one-way streets and simplifies blocks without moving junctions. Passing an outpu
 name ending in `.json` produces a road-only preview. The gzip build also places
 plots and parks, avoiding street surfaces and reserved areas.
 
+## Lighting and road surfaces
+
+Open the pause menu to change **Road surface**. **Drying** is the default.
+**After rain** leaves standing water along the wheel tracks and gutters.
+**Dry** shows the original road grain. The game saves your choice.
+The links `?surface=damp`, `?surface=wet` and `?surface=dry` set an initial
+surface for one visit. Opening a link leaves the saved setting alone.
+
+The water follows the map coordinates, even after starting in a different
+district. Lane paint, seams and repairs still show through. Moving tires
+kick up spray according to speed and the local water level. This is a
+visual effect. The three surface choices all use the same tire grip.
+Desktop uses
+a screen-space reflection pass capped at 520,000 pixels. The mobile preset
+uses the car’s local reflection texture for nearby puddles. Surfaces can
+reflect objects outside the screen more approximately than those on screen.
+
+The four cars reflect a small view of the surrounding buildings and trees,
+including those behind the camera. It uses the existing building shells
+and tree atlas at 208 × 208 pixels on desktop and 128 × 128 on mobile.
+A separate 256 m square grid tracks shelter under trees, between buildings
+and at the foot of walls. These textures are generated locally. No separate
+district lighting packs are required. Room lighting falls off at the
+window edges and behind partitions. Narrow details fade as they approach
+the size of a pixel to keep distant rooms steady while driving.
+
+The chase camera frames each car using its length and height. On desktop,
+motion blur fades in above 22 m/s (79 km/h). It stays off on the mobile
+preset and when the system requests reduced motion at page load. Use
+`?set=postfx.motionBlur:0` to disable it for one drive.
+
 ## Cars and sound
 
 The Atlanta player cars use the existing forward spot for their low
@@ -202,8 +233,9 @@ beams. The upper edge of the cone sits about 0.72 degrees above level
 relative to the car. At 15 m on level pavement the beam illuminates
 the lane and falls below the rear window of a car ahead. The desktop
 cluster fades the light in over 12 m to reduce glare from nearby
-bodywork. Both presets use the same angles, with no additional light,
-texture or shader pass.
+bodywork. Both presets use the same angles. The road shader also softens
+the first few metres of the beam. This leaves the other light sources alone
+and avoids a bright disk of light immediately in front of the car.
 
 Where an exit runs close to the freeway, resampling can put two interior
 vertices within the normal junction tolerance. The lane graph keeps the
@@ -218,6 +250,13 @@ transmission and induction settings. Tire noise changes with the surface below
 each wheel. Sound starts after a keyboard or touch gesture.
 
 ## Verification
+
+`node test/atlanta-graphics.mjs` checks the stability of the street shade
+grid as the car changes districts, the reflection camera during warm-up
+and after an interrupted frame, water spray on both quality presets
+and the seam on Stone Mountain.
+The browser city check also switches all three road surfaces and
+compares the saved choice with a temporary override.
 
 `npm run check` includes the route tests, mixed traffic, corner and merge checks
 and vehicle geometry at three distances. The traffic test drives six staggered

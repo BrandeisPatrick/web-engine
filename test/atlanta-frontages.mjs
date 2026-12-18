@@ -113,23 +113,47 @@ for (const x of [0, 5000, 0]) {
 // Verify the actual instanced blades, including after a jump has replaced the tile cache.
 for (const desk of [true, false]) {
   const ground = new SegmentHash(), deckHash = new SegmentHash();
-  ground.add({ ax: -90, az: 0, bx: 90, bz: 0, hw: 4, ha: 0.05, hb: 0.05 });
-  deckHash.add({ ax: 0, az: -90, bx: 0, bz: 90, hw: 5, ha: 0.15, hb: 0.05 });
+  // The camera travels 59 m and the new planting reaches another 37 m.
+  // Both road segments must extend beyond the entire visible patch.
+  ground.add({ ax: -120, az: 0, bx: 120, bz: 0, hw: 4, ha: 0.05, hb: 0.05 });
+  deckHash.add({ ax: 0, az: -120, bx: 0, bz: 120, hw: 5, ha: 0.15, hb: 0.05 });
   const group = new THREE.Group(), source = new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial());
   source.name = 'veg-grass'; group.add(source);
+  const bush=source.clone(); bush.name='veg-shrub'; group.add(bush);
   const w = {
     props: { trees: { group } }, net: { segHash: ground.pack() }, deckHash,
     verge: { grassAt: () => 'rough' }, raster: { get: () => 0, any: () => false },
   };
-  const grass = meadow(desk);
+  let requested=0;
+  const reserved={
+    occupies(x,z,r){ requested++; return Math.abs(x-724) < r + 3; },
+    inSightline(x,z){ return z < -151; },
+  };
+  const grass = meadow(desk,reserved);
   const mesh = grass.afterProps({ world: w, offset: { x: 712.6, z: -141.8 }, groundAt: () => 0 });
-  for (const x of [0, 59, 0]) {
+  const brush=group.getObjectByName('veg-understory');
+  assert.ok(brush?.isInstancedMesh);
+  const first=new Map();
+  for (const x of [0, 59, -59, 0]) {
     grass.update(1 / 30, { x, z: 0 });
-    assert.ok(mesh.count > 0, 'grass remains on the verges');
-    for (let i = 0; i < mesh.count; i++) {
-      const a = mesh.instanceMatrix.array, u = a[i * 16 + 12], v = a[i * 16 + 14];
-      assert.ok(Math.abs(u) > 5 && Math.abs(v) > 4, 'grass in a lane at ' + [u, v]);
+    for (const plants of [mesh,brush]) {
+      assert.ok(plants.count>0, plants.name+' remains on the verges');
+      const a=plants.instanceMatrix.array;
+      for (let i=0;i<plants.count;i++) {
+        const u=a[i*16+12], v=a[i*16+14], width=Math.hypot(a[i*16],a[i*16+2]);
+        assert.ok(Math.abs(u)>5+width-.001 && Math.abs(v)>4+width-.001, plants.name+' in a lane at '+[u,v]);
+        if (plants===brush) {
+          assert.ok(Math.abs(u+712.6-724)>=width+2.999);
+          assert.ok(!reserved.inSightline(u+712.6,v-141.8));
+        }
+      }
+      if (x===0) {
+        const snapshot=a.slice(0,16*plants.count);
+        if (first.has(plants)) assert.deepEqual(snapshot,first.get(plants),'same planting on return');
+        else first.set(plants,snapshot);
+      }
     }
   }
+  assert.ok(requested>0);
 }
-console.log('PASS grass stays off ground roads and low bridge decks at both quality levels');
+console.log('PASS grass and undergrowth clear roads and low decks, keep entrance signs visible and return in place');

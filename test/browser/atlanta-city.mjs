@@ -63,7 +63,7 @@ try {
   const page = await browser.newPage({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
   const errors = watchErrors(page);
   const traffic = args.all ? 'noworker=1' : 'notraffic=1';
-  const query = `?autostart=1&clock=0&quality=mobile&touch=1&${traffic}&start=downtown&to=stone&route=city`;
+  const query = `?autostart=1&clock=0&quality=mobile&touch=1&${traffic}&start=downtown&to=stone&route=city&surface=wet`;
   const session = await loadSample(page, vite.base + await resolvePage(vite, 'atlanta-drive') + query, errors);
   assert.equal(session.status, 'ready', session.note);
   const lamps = await page.evaluate(headlightCoverage);
@@ -74,6 +74,28 @@ try {
     assert.equal(beam.glass, 0, tier + ' low beams wash out the rear window');
   }
   console.log('PASS  both headlight cones cover the road and fall below rear glass at 15 m');
+
+  const graphics = await page.evaluate(() => {
+    const g=window.__sample.game;
+    const surface=g.dress.surface.uniforms.uAtlFilm;
+    const menu=document.getElementById('ui-shell-pavement');
+    const levels=[[menu.value,surface.value,g.shell.settings.get('pavement')]];
+    for (const value of ['damp','dry','wet','damp']) {
+      menu.value=value;
+      menu.dispatchEvent(new Event('change',{bubbles:true}));
+      levels.push([menu.value,surface.value,g.shell.settings.get('pavement')]);
+    }
+    const {probe}=g.dress.reflection;
+    const plants=g.world.group.getObjectByName('veg-stone-slope');
+    return {levels, buildings:probe.items[0].mesh.count, trees:probe.items[1]?.mesh.geometry.instanceCount,
+      hillside:plants?.geometry.instanceCount, gear:document.querySelector('.at-ratio .gear')?.textContent,
+      exposure:g.engine.renderer.getContext().getError()};
+  });
+  assert.deepEqual(graphics.levels,[['wet',1,'damp'],['damp',.82,'damp'],['dry',0,'dry'],['wet',1,'wet'],['damp',.82,'damp']]);
+  assert.ok(graphics.buildings>0 && graphics.trees>0 && graphics.hillside>0);
+  assert.equal(graphics.exposure,0);
+  assert.match(graphics.gear,/^D[1-9]$/);
+  console.log('PASS  reflected city and trees, hillside, gear display and all three surfaces on a touch screen');
 
   // The old northern barriers snapped to both carriageways of the
   // Northeast Expressway and cut through traffic at the downtown seam.

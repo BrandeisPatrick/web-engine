@@ -34,7 +34,8 @@
 //                    the moon's shadow schedule, exposure and grade; both sides are compiled under the loading bar
 //   headlights       optional player beam settings (city-car.js). Both spot and cluster use slope (down/forward)
 //                    and inner/outer half angles in radians. Spot takes intensity and decay, cluster takes rgb
-//                    intensities and near (metres of fade-in from the lamp).
+//                    intensities and near (metres of fade-in from the lamp). Optional rear overrides the red
+//                    cluster spots' aim, half angles, running and braking gains, setback and reach.
 //   clock(flag)      true: the clock runs by default (a setting of its own; Atlanta). "Clock running" on the
 //                    pause card (saved, default still): a day in about 24 minutes, slower round sunrise and sunset, the
 //                    hour small on the corner map; ?clock=<minutes a day> (0: still) wins over the setting
@@ -72,7 +73,7 @@
 //   car              the default car id
 //   input            { actions, touch, assist (default true) }: VehicleInput's (DRIVE_ACTIONS / DRIVE_TOUCH by default)
 //   onInput(game)    per frame after input: the city's own keys
-//   rig              { options, tune(rig) }: ChaseRig options and changes after it is made
+//   rig              { options, tune(rig), frameCar(rig, player) }: ChaseRig setup and framing on a car change
 //   hud*(game)       the HUD: { update(dt, game), flash, minimap? (cityMinimap: the full map on M draws from it) }; the
 //                    frame rate is for developers, shown only with ?profile
 //   sound(game)      the car sound: { bus, update(dt, car) }; default driveSound (EngineAudio per engine car, road,
@@ -465,6 +466,7 @@ async function boot(game, tag) {
     p.def = def;
     game.placeCar(at.x, at.z, at.h);
     if (game.lights) game.lights.player = p;
+    city.rig?.frameCar?.(rig, p);
     rig.setTarget(p.root, () => p.state); rig.snap();
   };
   game.setCar(cars.length > 1 ? shell.settings.get('car') : cars[0].id);

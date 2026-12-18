@@ -1,0 +1,240 @@
+// The city after a shower. Vary the water film over the same asphalt, joints
+// and wheel paths that dry out underneath it. Position is in metres, measured
+// from the map origin so moving the player to a new start cannot move a puddle.
+import { Vector3, Vector4 } from 'three';
+
+const HELPERS = /* glsl */`
+uniform float uAtlFilm;
+uniform vec3 uAtlOrigin;
+uniform vec4 uAtlRear[2];
+uniform vec4 uAtlCar;
+uniform vec3 uAtlAxis;
+uniform sampler2D uAtlStreetView;
+
+float atlRandom(vec2 p) {
+  vec3 v = fract(p.xyx * vec3(.1031, .0973, .1099));
+  v += dot(v, v.yzx + 33.33);
+  return fract((v.x + v.y) * v.z);
+}
+float atlRainNoise(vec2 p) {
+  vec2 i = floor(p), t = fract(p);
+  t = t*t*(3.-2.*t);
+  return mix(mix(atlRandom(i), atlRandom(i+vec2(1.,0.)), t.x),
+             mix(atlRandom(i+vec2(0.,1.)), atlRandom(i+1.), t.x), t.y);
+}
+`;
+
+// Soften only the driver's low beam where it first touches the ground.
+// The single spot (mobile and dusk) has no near attenuation. The cluster
+// version at night already has an axial shield. Both use the same position,
+// and this road material leaves the other spots and all sun light alone.
+const HEADLIGHT = /* glsl */`
+float atlHeadFalloff(vec3 lamp, vec3 receiver, bool singleSpot) {
+  vec2 source = (cameraPosition + lamp * mat3(viewMatrix)).xz;
+  vec2 tip = uAtlCar.xy-uAtlAxis.xy*(uAtlCar.w+.05);
+  vec2 delta = source-tip;
+  if (uAtlCar.z<=0. || dot(delta,delta)>.16) return 1.;
+  float d = distance(lamp,receiver);
+  float k = smoothstep(.84,5.4,d);
+  return singleSpot ? k*k*mix(.056,1.,smoothstep(2.,9.7,d)) : k;
+}
+#if NUM_SPOT_LIGHTS > 0
+void atlReadSpot(const in SpotLight lamp, const in vec3 p, out IncidentLight hit) {
+  getSpotLightInfo(lamp,p,hit);
+  if (hit.visible) hit.color *= atlHeadFalloff(lamp.position,p,true);
+}
+#define getSpotLightInfo atlReadSpot
+#endif
+#ifdef ENGINE_CLUSTERED
+void atlReadCluster(const in EngineClLight lamp, const in vec3 p, out IncidentLight hit) {
+  engineClLightInfo(lamp,p,hit);
+  if (lamp.spot && hit.visible) hit.color *= atlHeadFalloff(lamp.position,p,false);
+}
+#define engineClLightInfo atlReadCluster
+#endif
+`;
+
+const FILM = /* glsl */`
+vec3 atlLocal = cameraPosition - vViewPosition * mat3(viewMatrix);
+vec2 atlMap = atlLocal.xz + uAtlOrigin.xz;
+vec2 atlP = mat2(.8, -.6, .6, .8) * atlMap;
+float atlPatch = atlRainNoise(atlP * .137) * .34 + atlRainNoise(atlMap * .54) * .36
+  + atlRainNoise(atlP * 1.32) * .19 + atlRainNoise(atlMap * 4.15) * .11;
+float atlDry = 1. - uAtlFilm;
+float atlDamp = 0., atlPool = 0., atlSeal = 0.;
+float atlContact=0.;
+`;
+
+const ROAD = /* glsl */`
+{
+  // Water collects near the pan, along the lane and in low patches.
+  float hw = vRoad.z;
+  float edge = hw - abs(vRoad.x);
+  float gutter = step(1., hw) * (1.-smoothstep(.12,1.58,abs(edge-.46)));
+  float lanes = max(1.,vRoad2.x);
+  float lw = max(2.5, (2.*(hw-vRoad.w)-vRoad3.z-vRoad3.w)/lanes);
+  float tyre = abs(abs(fract((vRoad.x+hw-vRoad3.z-vRoad.w)/lw)-.5)-.24);
+  float tracks = (1.-smoothstep(.035,.129,tyre))*smoothstep(.36,1.6,edge);
+  // Use the elevation of the binder and the longitudinal ruts as well as
+  // the larger depressions. Keep the edge crisp near the car only.
+  float level = atlPatch+.113*gutter+.048*tracks-.04*rConc-.032*rPaint
+    +.030*rTrack-.027*rPatchK+clamp(-.016*rH,-.025,.056);
+  float feather = .011+min(.107,fwidth(level)*.42);
+  float bank = .539+.45*atlDry;
+  atlPool = smoothstep(bank-feather,bank+feather,level)*smoothstep(.44,.76,uAtlFilm);
+  atlDamp = uAtlFilm * (.28+.72*smoothstep(.20,.61,level));
+  atlSeal = mix(.34*atlDamp,.965,atlPool);
+  // Preserve legibility of the lane paint. Only the binder between
+  // stones darkens completely, and the concrete takes up less water.
+  float tint = mix(.62,.42,rConc)*(1.-.72*rPaint);
+  diffuseColor.rgb *= (1.-tint*atlDamp)*(1.-.32*atlPool);
+  float wetRough = mix(.69,.30,clamp(level+.22*tracks,0.,1.));
+  wetRough += .045*rConc + .055*rPaint;
+  float gloss = mix(roughnessFactor, wetRough, atlDamp);
+  roughnessFactor = mix(gloss,.084,atlPool);
+  // Transparent contact shadows do not write the buffer used for
+  // reflections. Mask the underside in the receiver itself, otherwise
+  // a bright sign can show through the shadow between a pair of tires.
+  if (uAtlCar.z>0.) {
+    vec2 d=atlLocal.xz-uAtlCar.xy;
+    float across=abs(dot(d,vec2(uAtlAxis.y,-uAtlAxis.x)));
+    float along=dot(d,uAtlAxis.xy);
+    float roadY=1.-smoothstep(.58,1.73,abs(atlLocal.y-uAtlAxis.z));
+    vec2 q=vec2(across,abs(along))-uAtlCar.zw+.31;
+    float margin=length(max(q,vec2(0.)))+min(max(q.x,q.y),0.)-.31;
+    atlContact=roadY*(1.-smoothstep(-.27,.36,margin));
+    roughnessFactor=mix(roughnessFactor,.87,atlContact*atlContact);
+  }
+}
+`;
+
+const PAVEMENT = /* glsl */`
+{
+  vec3 atlUp = vec3(0.,1.,0.);
+  float facing = smoothstep(.80,.97,abs(dot(normalize(vNormal)*mat3(viewMatrix),atlUp)));
+  atlPool = smoothstep(.68,.78,atlPatch-.24*atlDry)*uAtlFilm*facing;
+  atlDamp = uAtlFilm * (.38 + .57*atlPatch) * facing;
+  atlSeal = .28*atlDamp+.48*atlPool;
+  diffuseColor.rgb *= 1.-.48*atlDamp-.16*atlPool;
+  roughnessFactor = mix(mix(roughnessFactor,.39,atlDamp),.17,atlPool);
+}
+`;
+
+const RELIEF = /* glsl */`
+// Shallow water keeps the large slope and fills the fine grain first.
+// Keep the normal used by the reflection pass in step with the color pass.
+normal = normalize(mix(normal,nonPerturbedNormal,atlSeal));
+#ifdef ENGINE_GBUFFER
+  engineGbRoughness = roughnessFactor;
+  engineGbN = normal;
+#endif
+`;
+
+const REAR = /* glsl */`
+// The real rear lamps remain visible in the road when they leave the screen.
+// Stretch the reflection in the viewing direction on the rougher patches.
+if (uAtlRear[0].w>0. && atlDamp>0.) {
+  vec3 R = reflect(-normalize(vViewPosition),normal)*mat3(viewMatrix);
+  vec2 across = normalize(vec2(R.z,-R.x)+.00001);
+  for (int i=0; i<2; i++) {
+    vec3 toLight = uAtlRear[i].xyz-atlLocal;
+    float l2 = dot(toLight,toLight);
+    if (l2 < 30. && toLight.y>.07 && dot(toLight.xz,R.xz)>0.) {
+      float dx = dot(across,toLight.xz);
+      float dy = toLight.y-R.y*sqrt(l2);
+      float w = .10 + roughnessFactor*.39;
+      float blur = .16+.10*sqrt(l2)+.55*roughnessFactor;
+      float spec = 1./(1.+dx*dx/(w*w)+dy*dy/(blur*blur));
+      float pool = spec*spec*(.14+.59*atlPool)/(1.+.15*l2);
+      totalEmissiveRadiance += vec3(1.,.023,.009)*pool*atlDamp*uAtlRear[i].w;
+    }
+  }
+}
+`;
+
+const RECEIVER = /* glsl */`
+#ifndef ENGINE_GBUFFER
+// Phones have no screen trace. Reuse the reflection panorama at the car,
+// parallax corrected in the immediate lane, with a smooth handoff to sky.
+if (uAtlCar.z>0. && atlPool>.001) {
+  vec2 at=atlLocal.xz-uAtlCar.xy;
+  float local=1.-smoothstep(12.,44.,length(at));
+  vec3 view=normalize(vViewPosition);
+  vec3 r=reflect(-view,normal)*mat3(viewMatrix);
+  vec3 ray=normalize(r+vec3(at.x,0.,at.y)*.042);
+  vec2 st=.5+.443*ray.xz/max(.6,1.+ray.y);
+  vec2 d=vec2(.40,.65)/vec2(textureSize(uAtlStreetView,0));
+  vec4 city=.5*(textureLod(uAtlStreetView,st+d,0.)+textureLod(uAtlStreetView,st-d,0.));
+  float fresnel=.044+.8*pow(1.-clamp(dot(view,normal),0.,1.),4.);
+  float reflectivity=local*atlPool*smoothstep(.0,.10,ray.y);
+  reflectedLight.indirectSpecular*=1.-city.a*reflectivity*.89;
+  reflectedLight.indirectSpecular+=city.rgb*fresnel*reflectivity*.69;
+}
+#endif
+reflectedLight.indirectSpecular *= 1.-.94*atlContact;
+reflectedLight.indirectDiffuse *= 1.-.33*atlContact;
+`;
+
+function finish(material, uniforms, road) {
+  const prev=material.onBeforeCompile, key=material.customProgramCacheKey.bind(material);
+  material.onBeforeCompile=function(s,renderer) {
+    prev.call(this,s,renderer);
+    Object.assign(s.uniforms,uniforms);
+    const rough='#include <metalnessmap_fragment>', light='#include <emissivemap_fragment>';
+    if (!s.fragmentShader.includes(rough)||!s.fragmentShader.includes(light)) throw Error('Missing Atlanta pavement shader stage');
+    s.fragmentShader=s.fragmentShader
+      .replace('#include <common>', '#include <common>\n'+HELPERS)
+      .replace(rough, FILM+(road?ROAD:PAVEMENT)+'\n'+rough)
+      .replace(light, RELIEF+'\n'+light+'\n'+(road?REAR:''));
+    if (road) {
+      const lamps='#include <lights_pars_begin>', ao='#include <aomap_fragment>';
+      if (!s.fragmentShader.includes(lamps) || !s.fragmentShader.includes(ao)) throw Error('Missing Atlanta road light stage');
+      s.fragmentShader=s.fragmentShader.replace(lamps,lamps+'\n'+HEADLIGHT).replace(ao,ao+'\n'+RECEIVER);
+    }
+  };
+  material.customProgramCacheKey=()=>key()+(road?'|atl-road-film':'|atl-paver-film');
+  material.needsUpdate=true;
+}
+
+const LEVELS={damp:.82,wet:1,dry:0};
+
+export function roadSurface({world,shell,params},reflection) {
+  const rear=[new Vector4(),new Vector4()];
+  const base=new Vector4(0,0,0,0), axis=new Vector3();
+  const U={
+    uAtlOrigin:{value:new Vector3(world.offset.x,0,world.offset.z)},
+    uAtlFilm:{value:LEVELS.damp}, uAtlRear:{value:rear}, uAtlCar:{value:base}, uAtlAxis:{value:axis},
+    uAtlStreetView:reflection.uniforms.uAtlView,
+  };
+  finish(world.mat.road,U,true);
+  if (world.mat.walk) finish(world.mat.walk,U,false);
+  shell.addSelect('pavement','Road surface',[['damp','Drying'],['wet','After rain'],['dry','Dry']]);
+  const apply=key=>{ U.uAtlFilm.value=LEVELS[key]??LEVELS.damp; };
+  shell.settings.on('pavement', apply);
+  const link=params.get('surface');
+  if (Object.hasOwn(LEVELS,link)) {
+    // A shared drive can open with different pavement without overwriting
+    // the driver's saved setting. Re-selecting that same setting emits no
+    // settings event, so honour the first actual selection as well.
+    apply(link);
+    const select=shell.rows.querySelector('#ui-shell-pavement');
+    select.value=link;
+    select.addEventListener('change',()=>apply(select.value),{once:true});
+  }
+  return {
+    uniforms:U,
+    update(player) {
+      if (!player?.root.visible || !player.visual) { base.z=rear[0].w=rear[1].w=0;return; }
+      const {root,spec,visual}=player;
+      root.updateWorldMatrix(true,false);
+      const pose=root.matrixWorld.elements;
+      base.set(pose[12],pose[14],spec.width*.50,spec.length*.5);
+      axis.set(pose[8],pose[10],pose[13]);
+      const energy=(.035+world.atmo.darkness*.025)*(.54+visual.lamps.brake*2.5);
+      for (let i=0;i<2;i++) {
+        rear[i].set((i?1:-1)*(spec.width*.5-.20),.78,spec.length*.5,1).applyMatrix4(root.matrixWorld);
+        rear[i].w=energy;
+      }
+    },
+  };
+}

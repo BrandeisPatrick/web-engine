@@ -52,10 +52,65 @@ export function plantStreets(map, delta) {
 
 const exclude = RBIT.ROAD | RBIT.SERVICE | RBIT.BUILDING | RBIT.WATER | RBIT.SIDEWALK;
 const tile = 8;
-export function meadow(desk) {
-  const radius = desk ? 31 : 20;
-  const cap = desk ? 5700 : 1700;
-  let mesh, ctx, lastX = Infinity, lastZ = Infinity;
+const woodland = (x,z) => (x-11391)**2 + (z+2622)**2 < 705**2;
+
+// Small, uneven stands beyond the cut strip at the curb. Keep the roots
+// and the outside of the whole shrub clear of roads and bridge landings.
+// They use the existing hedge geometry and atlased leaves, in one draw.
+function brushLayer(source,desk) {
+  if (!source) return null;
+  const cap=desk?730:260;
+  const geo=new THREE.BufferGeometry();
+  for (const [k,a] of Object.entries(source.geometry.attributes)) if(k!=='aTint')geo.setAttribute(k,a);
+  geo.setIndex(source.geometry.index);
+  const tint=new THREE.InstancedBufferAttribute(new Float32Array(4*cap),4);
+  geo.setAttribute('aTint',tint);
+  const mesh=new THREE.InstancedMesh(geo,source.material,cap);
+  mesh.name='veg-understory';
+  mesh.frustumCulled=false;
+  mesh.receiveShadow=true;
+  mesh.onBeforeRender=source.onBeforeRender;
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  tint.setUsage(THREE.DynamicDrawUsage);
+  mesh.count=0;
+  return {mesh,cap,tint};
+}
+
+function brushPlot(i,j,ctx,places) {
+  const {world:w,offset,groundAt}=ctx;
+  const rnd=randomPair(i+7357,j-979), list=[];
+  const x=(i+.22+rnd()*.56)*tile-offset.x, z=(j+.22+rnd()*.56)*tile-offset.z;
+  const forest=woodland(x+offset.x,z+offset.z);
+  if(!forest && (w.verge.grassAt(x,z)!=='rough' || rnd()>.6))return list;
+  if (w.raster.any(x,z,.8,exclude))return list;
+  const elongated=rnd()*Math.PI, c=Math.cos(elongated), s=Math.sin(elongated);
+  const n=2+Math.floor(rnd()*(forest?8:5));
+  let paved;
+  const test=()=>{paved=true;};
+  for (let k=0;k<n;k++) {
+    const along=5*(k/n-.5), away=2.7*(rnd()-.5);
+    const a=x+along*c+away*s, b=z+along*s-away*c;
+    const tall=(forest ? .59 : .36)+rnd()*(forest ? 1.13 : .62);
+    const wide=tall*(.89+.49*rnd());
+    if(!w.verge.grassAt(a,b)||w.raster.any(a,b,wide+.42,exclude))continue;
+    paved=false;
+    w.net.segHash.forEachNear(a,b,wide+.74,test);
+    if(!paved)w.deckHash.forEachNear(a,b,wide+1.35,test);
+    if(paved)continue;
+    // The park and campus markers have their own planting. Keep taller
+    // shrubs outside both the flower beds and the approach sightline.
+    if (places && (places.occupies(a+offset.x,b+offset.z,wide) ||
+        places.inSightline(a+offset.x,b+offset.z))) continue;
+    const hue=rnd();
+    list.push(a,groundAt(a,b)-.093*tall,b,rnd()*6.28,tall,wide,hue);
+  }
+  return list;
+}
+
+export function meadow(desk,places) {
+  const radius = desk ? 37 : 25;
+  const cap = desk ? 6500 : 2300;
+  let mesh, ctx, brush, lastX = Infinity, lastZ = Infinity;
   const cache = new Map(), p = new THREE.Vector3(), rot = new THREE.Quaternion();
   const up = new THREE.Vector3(0,1,0), scale = new THREE.Vector3(), m = new THREE.Matrix4();
   function plot(i, j) {
@@ -69,17 +124,17 @@ export function meadow(desk) {
       const park = !!(w.raster.get(x,z) & RBIT.PARK);
       const grass = park ? 'mown' : v.grassAt(x, z);
       if (!grass || w.raster.any(x,z,0.62,exclude)) continue;
-      const wild = grass === 'rough';
+      const wild = grass === 'rough'||woodland(x+offset.x,z+offset.z);
       const patch = 0.5 + 0.22 * Math.sin(x*0.37+z*0.17) + 0.26 * Math.cos(z*0.64-x*0.31);
       if (!wild && rnd() > 0.16 + patch * 0.73) continue;
-      const size = (wild ? 0.42 : park ? 0.13 : 0.18) * (0.65 + rnd()*0.92) * (0.7 + patch);
+      const size = (wild ? 0.69 : park ? 0.19 : 0.23) * (0.65 + rnd()*0.92) * (0.7 + patch);
       const n = wild ? 4 : 3;
       for (let a = 0; a < n; a++) {
         const u = x + (rnd()-0.5)*0.84, t = z + (rnd()-0.5)*0.84;
         // Sink the dense root of each card into the ground. Only the
         // separate blades should be visible at the edge of a cluster.
         const h = size*(0.75+rnd()*0.85), yaw = rnd()*Math.PI*2;
-        const width = 0.145 + rnd() * (wild ? 0.58 : 0.215);
+        const width = 0.18 + rnd() * (wild ? 0.72 : 0.267);
         // Low bridge ends are paved even when the land raster under them is grass.
         // Check each scattered plant against both ribbons with room for swaying blades.
         paved = false;
@@ -96,11 +151,13 @@ export function meadow(desk) {
       ctx = c;
       const source = c.world.props?.trees?.group?.getObjectByName('veg-grass');
       if (!source || !c.world.verge) return;
+      brush=brushLayer(c.world.props.trees.group.getObjectByName('veg-shrub'),desk);
+      if (brush)c.world.props.trees.group.add(brush.mesh);
       const geo = new THREE.BufferGeometry();
       for (const [id, attr] of Object.entries(source.geometry.attributes)) if (id !== 'aTint') geo.setAttribute(id, attr);
       geo.setIndex(source.geometry.index);
       const tint = new Float32Array(cap*4);
-      for (let i = 0; i < cap; i++) tint.set([0.61,0.82,0.235,0.7],i*4);
+      for (let i = 0; i < cap; i++) tint.set([0.37,0.49,0.17,0.78],i*4);
       geo.setAttribute('aTint', new THREE.InstancedBufferAttribute(tint,4));
       mesh = new THREE.InstancedMesh(geo, source.material, cap);
       mesh.name = 'veg-grass-verge'; mesh.frustumCulled = false; mesh.receiveShadow = true;
@@ -112,13 +169,25 @@ export function meadow(desk) {
       if (!mesh || !camera || Math.hypot(camera.x-lastX,camera.z-lastZ) < 1.15) return;
       lastX = camera.x; lastZ = camera.z;
       const a = Math.floor((camera.x+ctx.offset.x)/tile), b = Math.floor((camera.z+ctx.offset.z)/tile);
-      const span = Math.ceil(radius/tile), used = new Set();
-      let n = 0;
+      const span = Math.ceil(radius/tile)+1, used = new Set();
+      let n = 0, count=0;
       for (let i = a-span; i <= a+span; i++) for (let j = b-span; j <= b+span; j++) {
         const key = i*65536+j;
         used.add(key);
-        if (!cache.has(key)) cache.set(key, plot(i,j));
-        const spots = cache.get(key);
+        if (!cache.has(key)) cache.set(key, {spots:plot(i,j), shrubs:brush&&brushPlot(i,j,ctx,places)});
+        const {spots,shrubs} = cache.get(key);
+        if (brush) for (let k=0;k<shrubs.length&&count<brush.cap;k+=7) {
+          const x=shrubs[k], z=shrubs[k+2], d2=(x-camera.x)**2+(z-camera.z)**2;
+          if(d2>=radius*radius)continue;
+          const fade=THREE.MathUtils.smoothstep(radius-Math.sqrt(d2),0,11);
+          const h=shrubs[k+4], w=shrubs[k+5], hue=shrubs[k+6];
+          const height=Math.max(.005,fade*h);
+          scale.set(w,height,w);
+          m.compose(p.set(x,shrubs[k+1]-.55*h*(1.-fade),z),rot.setFromAxisAngle(up,shrubs[k+3]),scale);
+          brush.mesh.setMatrixAt(count,m);
+          brush.tint.setXYZW(count,.19+.19*hue,.33+.11*hue,.12+.04*hue,.72);
+          count++;
+        }
         for (let k = 0; k < spots.length && n < cap; k += 6) {
           const x = spots[k], z = spots[k+2], dsq = (x-camera.x)**2 + (z-camera.z)**2;
           if (dsq > radius*radius) continue;
@@ -130,6 +199,17 @@ export function meadow(desk) {
       }
       for (const key of cache.keys()) if (!used.has(key)) cache.delete(key);
       mesh.visible = n > 0; mesh.count = n;
+      if (brush) {
+        brush.mesh.count=count;
+        brush.mesh.visible=count>0;
+        if (count) {
+          for (const attr of [brush.mesh.instanceMatrix,brush.tint]) {
+            attr.clearUpdateRanges();
+            attr.addUpdateRange(0,count*attr.itemSize);
+            attr.needsUpdate=true;
+          }
+        }
+      }
       if (n) {
         mesh.instanceMatrix.clearUpdateRanges(); mesh.instanceMatrix.addUpdateRange(0,n*16);
         mesh.instanceMatrix.needsUpdate = true;

@@ -14,7 +14,23 @@ const CSS = `
 .at-street .row{display:flex;align-items:center;gap:8px;margin-top:5px;font-size:11px;letter-spacing:.16em;color:var(--ui-dim)}
 .at-compass{display:inline-flex;width:20px;height:20px;border-radius:50%;border:1px solid rgba(255,255,255,.25);position:relative}
 .at-compass i{position:absolute;left:50%;top:2px;width:2px;height:7px;margin-left:-1px;background:${ACCENT};border-radius:1px;transform-origin:50% 8px}
-.at-credit{position:fixed;left:50%;bottom:max(4px,env(safe-area-inset-bottom));transform:translateX(-50%);font-size:9px;letter-spacing:.08em;color:var(--ui-dim);opacity:.7;pointer-events:none;white-space:nowrap}
+.at-credit{position:fixed;left:50%;bottom:max(5px,env(safe-area-inset-bottom));transform:translateX(-50%);font-size:10px;letter-spacing:.05em;color:#ffffffc9;text-shadow:0 1px 3px #000;pointer-events:none;white-space:nowrap}
+/* Speed, current ratio and a strip of rev lights. No fixed silhouette
+   over the scene. A soft local shade keeps the numbers clear in sun. */
+.ui-panel.at-speed{display:grid;grid-template-columns:1fr auto;grid-template-rows:auto 5px;
+  gap:10px 13px;align-items:center;color:#fff;min-width:153px;padding:0 5px 6px 0;
+  font-variant-numeric:tabular-nums;text-shadow:0 2px 5px #0009;isolation:isolate}
+.at-speed::before{content:"";position:absolute;inset:-40% -46% -51% -45%;z-index:-1;
+  background:radial-gradient(ellipse,rgba(3,11,17,.75),rgba(3,11,17,.35) 46%,transparent 71%)}
+.at-speed .ui-rv{font-size:59px;font-weight:430;line-height:1;letter-spacing:-.055em;text-align:right}
+.at-ratio{display:grid;justify-items:center;gap:7px;align-self:end}
+.at-ratio .gear{font-size:16px;line-height:22px;letter-spacing:.02em;color:${ACCENT};font-weight:640;
+  border:1px solid #ffbd7175;border-radius:5px;box-sizing:border-box;min-width:34px;text-align:center;background:#140e0961}
+.at-ratio small{font-size:11px;line-height:16px;letter-spacing:.09em;color:#fff;text-transform:uppercase;font-weight:550}
+.at-revs{grid-column:1/-1;position:relative;height:5px;background:#e4edf24d;
+  mask:repeating-linear-gradient(90deg,#000 0 4.2%,transparent 4.2% 5%)}
+.at-revs i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#fff 40%,${ACCENT} 78%,#ff7041 90%,#f43b22);
+  clip-path:inset(0 var(--rest,90%) 0 0)}
 /* Arrival titles stay legible against the sun. On phones use the gap below the compass and
    inside the minimap edge. Keep the title width constant while it fades in and out. */
 .ui-flash.at-arrival{width:max-content;max-width:80vw;box-sizing:border-box;text-align:center;text-wrap:balance;
@@ -46,7 +62,13 @@ body.at-touch .at-street :is(.name,.cross){white-space:normal;text-wrap:balance;
   body.at-touch .at-gas{translate:0 clamp(0px,calc(335px + env(safe-area-inset-top,0px) + env(safe-area-inset-bottom,0px) - 100dvh),56px)}
 }
 @media(max-height:312px){body.at-touch{--at-map-factor:.63}body.at-touch .city-clock{font-size:15px}}
-body.at-touch .at-speed{right:auto;left:50%;transform-origin:50% 100%;transform:translateX(-50%) scale(calc(var(--ui-scale) * 1.4))}
+body.at-touch .at-speed{right:auto;left:50%;transform-origin:50% 100%;transform:translateX(-50%) scale(var(--ui-scale));
+  display:flex;justify-content:center;gap:9px;min-width:0;padding:0}
+body.at-touch .at-speed .ui-rv{font-size:30px;letter-spacing:-.025em}
+body.at-touch .at-ratio{display:flex;align-items:center;gap:12px;align-self:center}
+body.at-touch .at-ratio .gear{font-size:15px;line-height:20px;min-width:30px;order:2}
+body.at-touch .at-ratio small{font-size:13px}
+body.at-touch .at-revs{display:none}
 body.at-touch .at-credit{display:none}
 `;
 const DIRS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
@@ -81,7 +103,12 @@ export class HUD {
       L.onScale((scale) => document.body.style.setProperty('--at-map-width', size * scale + 'px'));
       input.touch.get('gas')?.el.classList.add('at-gas');
     }
-    this.speed = new Panel({ parent: L, corner: 'br', className: 'at-speed' }).add(new Readout({ label: 'SPEED', value: '0', unit: 'km/h' }));
+    const instrument = new Panel({ parent: L, corner: 'br', className: 'at-speed', glass: false });
+    this.speed = instrument.add(new Readout({ value: '0' }));
+    const ratio = el('div','at-ratio',instrument.el);
+    this.gear = el('span','gear ui-num',ratio,'D1');
+    el('small','',ratio,'km/h');
+    this.revs = touch ? null : el('i','',el('div','at-revs',instrument.el));
     el('div', 'at-credit', L.el, 'Map © OpenStreetMap contributors');
     this.flash = new Flash({ parent: L, className: 'at-arrival' });
     this._t = 1; this._street = null; this._cross = null;
@@ -94,6 +121,14 @@ export class HUD {
     this.needle.style.transform = `rotate(${-deg}deg)`;
     this.minimap.update(dt, c.position.x, c.position.z, deg, kmh);
     this.speed.set(String(Math.round(kmh)));
+    const gearbox=player.gearbox;
+    const gear=gearbox.gear<0?'R':'D'+gearbox.gear;
+    if (this.gear.textContent!==gear) this.gear.textContent=gear;
+    const level=Math.max(0,Math.min(20,Math.round(20*gearbox.rpm/gearbox.o.redline)));
+    if (this.revs && this._level!==level) {
+      this._level=level;
+      this.revs.style.setProperty('--rest',(100-level*5)+'%');
+    }
     if ((this._t += dt) < 0.25) return;
     this._t = 0;
     this.dir.textContent = DIRS[Math.round(deg / 45) % 8];

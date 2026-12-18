@@ -1,0 +1,169 @@
+// Atlanta's local lighting is derived from the existing city instances.
+// Exercise both the rolling shade texture and the separate reflection view
+// without requiring a GPU. atlanta-city.mjs covers the running browser.
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { ColliderGrid } from '../src/physics/spatial.js';
+import { streetField } from '../samples/atlanta-drive/street-field.js';
+import { panorama } from '../samples/atlanta-drive/panorama.js';
+import { tireSpray, waterAt } from '../samples/atlanta-drive/spray.js';
+import { graniteDome } from '../samples/atlanta-drive/metro/mountain.js';
+
+{
+  const grid = new ColliderGrid();
+  grid.add(-9, 0, -2, 27, 7, 20, 1); // house
+  grid.add(4, -.25, 4.52, 5, 1, 1.52, 2); // tree
+  grid.add(9, -.2, 9.45, 8, 13, 13.45, 3); // mast
+  grid.add(23, 6, 32, 13, -4, 2, 1); // above the street
+  const f = streetField();
+  const cell = (x,z) => {
+    const i = Math.floor(2*(x-f.centre.x)) + 256, j = Math.floor(2*(z-f.centre.y)) + 256;
+    return Array.from(f.data.subarray(4*(j*512+i), 4*(j*512+i+1)));
+  };
+  assert.ok(f.update(grid, 0, 0));
+  const origin = f.data.slice();
+  assert.ok(cell(-6,13)[0]>158 && cell(-6,13)[2]===255);
+  assert.ok(cell(4.25,1.25)[1]>cell(7.5,1.25)[1] && cell(4.25,1.25)[2]>225);
+  assert.ok(cell(4.25,1.25)[3]>cell(7.5,1.25)[3] && cell(9.25,13.25)[3]===0,'only tree crowns store a height');
+  assert.ok(cell(9.25,13.25)[2]>175);
+  assert.deepEqual(cell(26,0),[0,0,0,0]);
+  assert.equal(f.update(grid, 18, 12),false,'no texture upload within a block');
+  const samples=[];
+  for(let x=-48;x<=48;x+=.5)for(let z=-40;z<48;z+=.5)samples.push(cell(x,z));
+  assert.ok(f.update(grid, 25,-25));
+  assert.equal(f.centre.x%32,0);
+  let i=0;
+  for(let x=-48;x<=48;x+=.5)for(let z=-40;z<48;z+=.5)assert.deepEqual(cell(x,z),samples[i++]);
+  assert.ok(f.update(grid, 6200,-1730));
+  assert.equal(f.data.some(Boolean),false,'no stale shadows after travel');
+  assert.ok(f.update(grid, 0, 0));
+  assert.deepEqual(f.data,origin);
+  console.log('PASS street shade remains fixed on the world through a grid shift and a district jump');
+}
+
+{
+  const source = new THREE.InstancedMesh(new THREE.BoxGeometry(),new THREE.MeshBasicMaterial(),2);
+  source.setMatrixAt(0,new THREE.Matrix4().makeTranslation(10,0,15));
+  source.setMatrixAt(1,new THREE.Matrix4().makeTranslation(721,0,503));
+  source.setColorAt(0,new THREE.Color(0x912844));
+  source.setColorAt(1,new THREE.Color(0xddddee));
+  source.computeBoundingSphere();
+  // Loaded tiles hide their skyline stand-ins. These still need to appear
+  // in the car even when the main view is looking away from them.
+  source.userData.full = source.instanceMatrix.array.slice();
+  source.instanceMatrix.array.fill(0);
+  const world={ group:new THREE.Group(), farBuildings:{meshes:[source]},
+    atmo:{version:1,darkness:0,sunDir:new THREE.Vector3(0,1,0)} };
+  const previous={}, saved=new THREE.Color(0x123456);
+  let draws=0;
+  const renderer={
+    target:previous,autoClear:false,alpha:.73,colour:saved.clone(),info:{render:{calls:0,triangles:0}},
+    getClearAlpha(){return this.alpha;}, getClearColor(c){return c.copy(this.colour);},
+    setClearColor(c,a){this.colour.set(c);this.alpha=a;},
+    getRenderTarget(){return this.target;},getActiveCubeFace(){return 0;},getActiveMipmapLevel(){return 0;},
+    setRenderTarget(t){this.target=t;},
+    render(scene){
+      draws++;
+      assert.ok(this.target!==previous && this.alpha===0 && this.autoClear);
+      assert.equal(scene.children[0].count,1);
+      this.info.render.calls++;
+    },
+  };
+  const probe=panorama({world,renderer,desk:true});
+  const pos=new THREE.Vector3(0,1.2,0);
+  const draw=renderer.render;
+  renderer.render=()=>{};
+  probe.update(pos);
+  assert.equal(probe.stats.calls,0);
+  renderer.render=draw;
+  probe.update(pos);
+  assert.equal(draws,1,'compile-only passes must not replace the first real draw');
+  assert.equal(probe.items[0].mesh.instanceMatrix.getX(0),1);
+  assert.equal(probe.items[0].mesh.instanceMatrix.array[12],10);
+  probe.update(pos);
+  assert.equal(draws,1,'reuse a parked reflection');
+  world.atmo.version++;
+  probe.update(pos);
+  assert.equal(draws,2,'refresh on hour change');
+  probe.update(pos.set(736,1.4,500));
+  assert.equal(probe.items[0].mesh.instanceMatrix.array[12],721);
+  assert.equal(probe.stats.calls,1);
+  renderer.render=()=>{throw new Error('aborted draw');};
+  assert.throws(()=>probe.update(pos.set(720,1.4,500)),/aborted draw/);
+  assert.equal(renderer.target,previous);
+  assert.equal(renderer.autoClear,false);
+  assert.equal(renderer.alpha,.73);
+  assert.ok(renderer.colour.equals(saved));
+  assert.equal(source.instanceMatrix.array.some(Boolean),false);
+  probe.dispose();
+  console.log('PASS probe sees hidden skyline instances, refreshes on travel and restores the render target');
+}
+
+{
+  const offset={x:2946.38,z:-5341.98};
+  const scene=new THREE.Scene(), world={offset,atmo:{sunDir:new THREE.Vector3(1,0,0),darkness:0}};
+  const root=new THREE.Object3D();
+  const wheels=[[-1,-1],[1,-1],[-1,1],[1,1]].map(([x,z])=>({x,y:0,z,tag:'asphalt',contact:true}));
+  const player={root,vc:{wheels,speed:28,velocity:new THREE.Vector3(0,0,-28)}};
+  const film={value:0};
+  let wet=0, dry=0, range=0;
+  for(let i=-200;i<=200;i++){
+    const x=offset.x+i*.17, z=offset.z+i*.32;
+    const puddle=waterAt(x,z,1),damp=waterAt(x,z,.82);
+    assert.ok(puddle>=damp && damp>=0 && puddle<=1);
+    assert.equal(waterAt(x,z,0),0);
+    range=Math.max(range,puddle);
+    wet+=puddle;
+    dry+=damp;
+  }
+  assert.ok(wet>dry && range>.9);
+  for(const desk of [true,false]) {
+    const spray=tireSpray({scene,world,desk},film);
+    const advance=(frames=12)=>{
+      for(let i=0;i<frames;i++){
+        root.position.addScaledVector(player.vc.velocity,1/30);
+        spray.update(1/30,player);
+      }
+    };
+    advance();
+    assert.equal(spray.drops.count,0,'dry pavement');
+    film.value=1;
+    advance(30);
+    assert.ok(spray.drops.count>0 && spray.drops.count<spray.drops.max);
+    assert.ok(spray.drops.p.every(Number.isFinite));
+    for(const w of wheels)w.contact=false;
+    advance(20);
+    assert.equal(spray.drops.count,0,'no emission without contact');
+    for(const w of wheels){w.contact=true;w.tag='grass';}
+    advance();
+    assert.equal(spray.drops.count,0,'no spray on grass');
+    for(const w of wheels)w.tag='asphalt';
+    advance();
+    assert.ok(spray.drops.count>0);
+    root.position.x+=1500;
+    advance(1);
+    assert.equal(spray.drops.count,0,'a reset clears the wake');
+    advance();
+    film.value=0;
+    advance(1);
+    assert.equal(spray.drops.count,0,'switching to dry clears the wake');
+    spray.dispose();
+    assert.equal(scene.children.length,0);
+  }
+  console.log('PASS tire spray follows tire contact, surface, water level, reset and vehicle budget');
+}
+
+{
+  const grid = new ColliderGrid();
+  const dome = graniteDome({offset:{x:10530,z:-2200},colliders:grid});
+  const {position:p,normal:n,uv}=dome.geometry.attributes;
+  assert.equal(grid.count,360);
+  assert.ok([p,n,uv].every(a=>a.array.every(Number.isFinite)));
+  const pole = new THREE.Vector3(), seam = new THREE.Vector3();
+  for (let i=0;i<p.count;i++) if(uv.getX(i)===0) {
+    let j=i+1;
+    while(j<p.count && uv.getX(j)>0)j++;
+    for (const a of [p,n])assert.ok(pole.fromBufferAttribute(a,i).distanceTo(seam.fromBufferAttribute(a,j-1))<.001);
+  }
+  console.log('PASS granite dome has finite attributes and a continuous perimeter seam');
+}

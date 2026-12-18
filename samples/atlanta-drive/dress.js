@@ -6,8 +6,14 @@
 // to the map as tree points (prepareAtlanta) and drawn by the engine's instanced trees and impostors, lit as leaves.
 // Also the map fix: the bake skips covered ways, so the Connector stopped short on both sides of the Baker Street /
 // Piedmont Avenue overpasses; prepareAtlanta joins each such gap with a straight piece.
+import { Vector2 } from 'three';
 import { DEFAULT_GRADE, DEFAULT_LOOKS } from '@vibe/engine/render';
 import { roadStyle, applyFoliageLightingTo, enableFacadeDetail } from '@vibe/engine/world';
+import { roadSurface } from './road-surface.js';
+import { neighborhoodReflection } from './reflections.js';
+import { streetLight } from './street-field.js';
+import { glazing } from './glazing.js';
+import { tireSpray } from './spray.js';
 
 export const ATL = `${(import.meta.env && import.meta.env.BASE_URL) || "/"}atlanta/`; // Node (test/world-bridges.mjs): no env
 export const ATL_TIME = 18.3; // the engine's default sun model: under 4 deg up, azimuth 253 (west-south-west)
@@ -132,8 +138,17 @@ export function prepareAtlanta(map) {
 
 // ------------------------------------------------------------------ the world's look (MapWorld options)
 // warmer, hazier air at low sun: more haze and Mie scatter between 3 and 18 deg (the hazy horizon of a southern
-// afternoon); the rest of the engine's day as it is
-const LOOKS = DEFAULT_LOOKS.map((L) => (L.el >= 3 && L.el <= 18 ? { ...L, haze: L.haze * 2.6, mist: L.mist * 1.5, mie: L.mie * 1.4, turb: L.turb * 1.35 } : L));
+// afternoon), slightly deeper haze after dark and cooler light under cloud.
+const LOOKS = DEFAULT_LOOKS.map((L) => {
+  const low = L.el >= 3 && L.el <= 18;
+  return {
+    ...L, cover: L.cover + (L.el < 0 ? .075 : .142), cirrus: L.cirrus * .68, cop: L.cop * 1.05,
+    haze: L.haze * (low ? 2.93 : 1.68), mist: L.mist * (low ? 2.23 : L.el < 0 ? 1.45 : 3.57),
+    mie: L.mie * (low ? 1.32 : 1), turb: L.turb * (low ? 1.2 : 1),
+    hemi: L.hemi * (L.el < 0 ? 1.12 : .84),
+    env: L.env * (L.el < 0 ? 1 : .89),
+  };
+});
 
 // the trees of the South-East (willow and water oaks, magnolias, crape myrtles, dogwoods, loblolly pines) with twig
 // cards baked in Blender (tools/blender/vegetation/leaf_cards.py) and, where the tier allows, the hero level near the car;
@@ -147,10 +162,15 @@ export async function atlantaWorld({ camera, S, desk, lights, flag = () => false
     ...(detail && { plugins: [detail], props: { reserve: detail.reserve, looseCell: 180 } }),
     // On the desktop tier: the Connector's verge woods stand in shrub masses and tall grass (Vegetation undergrowth)
     vegetation: { species: 'southeast', leaves, hero: S.atl.treeHero, max: S.atl.trees, undergrowth: desk,
+      leafTint: {
+        willowOak: [.33,.41,.21,.48], waterOak: [.26,.37,.17,.55], magnolia: [.23,.32,.17,.60],
+        loblolly: [.21,.32,.21,.59], crapeMyrtle: [.35,.40,.2,.37], dogwood: [.37,.46,.23,.38],
+      },
       ...(!flag('notreecull') && { view: camera }),
       // The round hotel's 24 m entrance canopy and its clearance at both ends (landmarks/atlanta.py).
       ...(!flag('nolandmarks') && { keep: (x, z) => x < 256 || x > 263 || z < 115 || z > 144 }) },
-    atmosphere: { camera, shadows: S.shadows, looks: LOOKS, cloudStyle: 'lit', lowSunEnv: true, maxCasterHeight: S.atl.casterHeight },
+    atmosphere: { camera, shadows: S.shadows, looks: LOOKS, cloudStyle: 'lit',
+      lowSunEnv: { intensity: 1.46, warm: .42, below: 18 }, twilightKey: true, maxCasterHeight: S.atl.casterHeight },
     spawn: { at: params.get('start') === 'connector' ? { x: 942.10, z: 18.15, heading: -2.5297 }
       : { x: 266.40, z: 118.01, heading: 3.1253 } },
     buildings: { style: { ...ATL_STYLE, designs,
@@ -176,23 +196,58 @@ export async function atlantaWorld({ camera, S, desk, lights, flag = () => false
 // the engine's day grade at low sun, warmer: white balance toward gold, warm highlights over cool shadows, a firmer
 // curve, and eye adaptation that lifts a street in the towers' shade without flattening the sunlit faces
 const GRADE = DEFAULT_GRADE.map((g) => (g.el >= 0 && g.el <= 25 ? {
-  ...g, wb: [g.wb[0] * 1.03, g.wb[1], g.wb[2] * 0.95], aeS: 0.7, aeMax: 2.6, con: 0.2, sat: g.sat * 1.04,
-  sh: [-0.008, 0.002, 0.016], hi: [0.034, 0.014, -0.016], bT: g.bT * 0.9,
+  ...g, wb: [g.wb[0] * 1.018, g.wb[1], g.wb[2]], aeS: .62, aeMax: 2.3, con: .224, sat: g.sat * .89,
+  exp: g.exp * .92, vig: .355, aeK: g.aeK*.91,
+  sh: [-0.007, 0.005, 0.013], hi: [0.029, 0.012, -0.008], bT: g.bT * 0.86,
+} : g.el < 0 ? {
+  ...g, wb: [1.0, 1.0, 1.02], sat: 1.03, con: .16, bS: g.bS*.90,
+  exp: g.exp*1.06, sh: [-.001,.003,.009], hi: [.018,.005,-.009],
 } : g));
 
-export const atlantaPostFX = () => ({ grade: GRADE, ao: { radius: 1.3, thickness: 1.2, samples: 6, maxPixels: 0.3e6 }, look: { aoLit: 0.8 } });
+export const atlantaPostFX = () => ({ grade: GRADE, ao: { radius: 1.75, thickness: 1.35, samples: 6, maxPixels: 0.3e6 }, look: { aoLit: 0.88 } });
 
 // ------------------------------------------------------------------ after the world loads
-export function dressAtlanta({ world, S, postfx, metro }) {
+export function dressAtlanta(game) {
+  const { world, S, postfx, metro } = game;
+  for (const sky of [world.atmo.sky,world.atmo.envSky]) {
+    sky.material.uniforms.uCloudScale.value=1/17200;
+    sky.material.uniforms.uCloudH.value=1510;
+  }
   // the trees lit as leaves (wrap, the low sun through the crowns, a rim against the bright sky); on phones they cast
   // no shadow (their shadow pass is a third of the triangles)
   const isTree = (m, o) => /^veg-/.test(o.name);
-  applyFoliageLightingTo(world.group, { wrap: 0.45, translucency: 0.6, rim: 0.8, ambient: 0.3, tint: [1.0, 0.82, 0.55] }, isTree);
+  applyFoliageLightingTo(world.group, { wrap: 0.29, translucency: 0.48, rim: 0.46, ambient: 0.19, tint: [1.0, 0.84, 0.53] }, isTree);
+  const trees = new Set();
+  world.group.traverse(o => {
+    if (!o.isMesh || !isTree(o.material,o) || !o.material.color || trees.has(o.material)) return;
+    trees.add(o.material);
+    o.material.color.setRGB(.68,.64,.69);
+  });
   if (!S.atl.treeShadows) world.group.traverse((o) => { if (/^veg-/.test(o.name)) o.castShadow = false; });
   // the open ground (lawns, the freeway verges): the engine's natural ground mix (earth, dry grass, scrub) greener,
   // a multiplier patched into its shader (no land classes here: all of it is natural ground)
   const G = world.mat.ground, ob = G.onBeforeCompile;
-  G.onBeforeCompile = (sh, r) => { ob.call(G, sh, r); sh.fragmentShader = sh.fragmentShader.replace('diffuseColor.rgb = mix(nat, built, urban);', 'diffuseColor.rgb = mix(nat * vec3(0.72, 1.0, 0.5), built, urban);'); };
+  G.onBeforeCompile = (sh, r) => {
+    ob.call(G, sh, r);
+    sh.uniforms.uAtlPark={ value:new Vector2(11391-world.offset.x,-2622-world.offset.z) };
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec2 uAtlPark;')
+      .replace('diffuseColor.rgb = mix(nat, built, urban);', `
+         float forest = 1.-smoothstep(615.,780.,length(p-uAtlPark));
+         vec3 base=mix(vec3(.72,1.,.5),vec3(.5,.94,.57),forest);
+         diffuseColor.rgb = mix(nat * base, built, urban);`)
+      .replace('gr = gLawn(gr, p, 0.0);', `
+         // Swaths of clover and straw crossing the fine photo grain.
+         // Hold the texture to the ground under the sparse grass cards.
+         vec2 turf=mat2(.82,.57,-.57,.82)*p;
+         float mown=lwNoise(turf*.13);
+         vec3 other=texture2D(uVGrass,turf*(.623/uVSize.x)+.42).rgb;
+         gr = gLawn(mix(gr,other,.18+.53*mown),p,1.);
+         float mixed=lwNoise(turf*.72)*.34+lwNoise(turf/17.)*.38+.28*mown;
+         gr *= mix(vec3(.73,.84,.82),vec3(1.08,1.01,.76),mixed);
+         rg = mix(rg,gr*vec3(.85,.97,.80),.34+.32*forest);
+         gr *= 1.-.23*forest;`);
+  };
   const ok = G.customProgramCacheKey;
   G.customProgramCacheKey = () => `${ok.call(G)}-atl-green`;
   G.needsUpdate = true;
@@ -200,12 +255,28 @@ export function dressAtlanta({ world, S, postfx, metro }) {
   // at the foot, under the cornices and the sills) and each building its own shade
   if (world.mat.facadeSet) enableFacadeDetail(world.mat.facadeSet, { dimRooms: 0.3, shades: 0.45, grime: 1, variety: 1 });
   metro?.residenceFinishes(world.mat.facadeSet);
+  glazing(world.mat.facadeSet);
   metro?.compactPlots(world);
+  const skyLight = streetLight(game);
+  const reflection = neighborhoodReflection(game, skyLight);
+  const surface = roadSurface(game,reflection);
+  const spray = tireSpray(game, surface.uniforms.uAtlFilm);
   const v = world.stats || {};
   // Near the horizon, concentrate the light in the sun's direction. Ease
   // back to a broader lobe above the treetops so noon streets stay clear.
   let last = -1;
   function beforeRender() {
+    if (!game.player?.root.visible && spray.drops.count) spray.reset();
+    skyLight.update();
+    surface.update(game.player);
+    reflection.update(game.player);
+    const blur=postfx?.motionBlurPass;
+    if (blur?.enabled && S.postfx.motionBlur?.strength) {
+      // The shared driving camera switches the pass in at 22 m/s.
+      // Ease into the longer streaks instead of snapping at that speed.
+      const k=Math.min(1,Math.max(0,(game.player.vc.speed-22)/10));
+      blur.strength=S.postfx.motionBlur.strength*(.07+.93*k*k*(3-2*k));
+    }
     if (!postfx?.volumetric || !S.postfx.volumetric) return;
     const t = Math.max(0, Math.min(1, (0.42 - world.atmo.sunDir.y) / 0.33));
     const low = t * t * (3 - 2 * t);
@@ -215,5 +286,6 @@ export function dressAtlanta({ world, S, postfx, metro }) {
     postfx.set('volumetric.g', 0.55 + (g - 0.55) * low);
     postfx.set('volumetric.density', 1 + (density - 1) * low);
   }
-  return { beforeRender, info: () => `${v.trees ?? '?'} trees` };
+  return { beforeRender, update: dt => spray.update(dt,game.player), surface, reflection, skyLight, spray,
+    info: () => `${v.trees ?? '?'} trees` };
 }
